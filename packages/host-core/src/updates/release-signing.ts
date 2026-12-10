@@ -5,6 +5,7 @@ import {
   type ReleaseIndex,
   releaseIndexSchema,
 } from '@openatelier/protocol';
+import { isFullVersion, parseVersion } from '@openatelier/sdk';
 
 /**
  * 总清单的签名（需求 0225）：发布流水线签、host 核，两边都调这一份，格式只在这里。签的是 `index.json` 的原始字节，
@@ -52,8 +53,24 @@ function isSignedBy(bytes: Buffer, signature: Buffer, publicKey: string): boolea
   return verify(null, bytes, key, signature);
 }
 
+const APP_CHANNELS = ['beta', 'release'] as const;
+
 /**
- * 核对一份总清单：签名文件格式对、用认的那把公钥核得过，清单格式对、仓库是这个仓库。哪一条不对都整份不用，
+ * 清单里哪个通道那一版的版本号不对：不是完整版本号（比如流水线写成 `0.3.1`）、或者通道跟所在的那一节对不上。
+ * 版本号的写法归 sdk，protocol 在它下面引不到，所以在这里核：读的一方拿它比版本、拼路径，格式不对就会出错。
+ */
+function badVersionChannelOf(index: ReleaseIndex): string | undefined {
+  return APP_CHANNELS.find((channel) => {
+    const entry = index.app[channel];
+    if (entry === null) {
+      return false;
+    }
+    return !isFullVersion(entry.version) || parseVersion(entry.version).channel !== channel;
+  });
+}
+
+/**
+ * 核对一份总清单：签名文件格式对、用认的那把公钥核得过，清单格式对、各通道的版本号对、仓库是这个仓库。哪一条不对都整份不用，
  * 不悄悄丢几条。`sequence` 只增这一条要记着见过的最大值，由读的一方自己管。
  */
 export function readSignedIndex(input: {
@@ -74,6 +91,10 @@ export function readSignedIndex(input: {
   const index = releaseIndexSchema.safeParse(parseJson(input.indexBytes));
   if (!index.success) {
     return { ok: false, problem: '清单的格式不认识' };
+  }
+  const badChannel = badVersionChannelOf(index.data);
+  if (badChannel !== undefined) {
+    return { ok: false, problem: `清单里 ${badChannel} 那一版的版本号不对` };
   }
   if (index.data.repository !== input.repository) {
     return {

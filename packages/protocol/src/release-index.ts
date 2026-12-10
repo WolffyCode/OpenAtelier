@@ -8,6 +8,8 @@ import { z } from 'zod';
 export const RELEASE_INDEX_FORMAT = 1;
 /** 发布在哪个 GitHub 仓库：软件只认这里的清单，流水线和生成钥匙的命令只往这里写。 */
 export const RELEASE_REPOSITORY = 'WolffyCode/OpenAtelier';
+/** 去哪下：GitHub 的网页下载（`<这里>/<仓库>/releases/...`），不调 api.github.com。测试包可以换成本机的假服务。 */
+export const RELEASE_SITE_URL = 'https://github.com';
 /** `index.json.sig`（以后插件包的 `plugin.sig` 也是）的格式号。 */
 export const INDEX_SIGNATURE_FORMAT = 1;
 
@@ -18,9 +20,15 @@ export const appChangeSchema = z.object({
   commit: z.string(),
 });
 
+/**
+ * 附件的文件名：只许字母、数字和 `.`、`_`、`+`、`-`，不许 `/`、`..` 打头。读的一方要把它拼进本机路径（下载到哪），
+ * 清单签过名也先核一遍。流水线打的是 `OpenAtelier-<完整版本号>-<平台>.zip`。
+ */
+const RELEASE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/;
+
 /** release 里的一个附件：文件名、字节数、sha256（小写十六进制）。 */
 export const releaseFileSchema = z.object({
-  name: z.string(),
+  name: z.string().regex(RELEASE_FILE_NAME, '附件文件名只许字母、数字和 . _ + -，不许带目录'),
   size: z.number().int().nonnegative(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
 });

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { afterAll, describe, expect, test, vi } from 'vitest';
 import { APPEARANCE_STYLE_ATTRIBUTE, APPEARANCE_STYLE_KEY } from './src/boot/appearance-boot.ts';
-import { APP_INFO_FILE } from './src/desktop-bridge.ts';
+import { APP_INFO_FILE, RELEASE_KEYS_VARIABLE } from './src/desktop-bridge.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('.', import.meta.url));
 // 卡片夹具包的插件 id 和测试钩子在全局上的名字：出现在产物里就说明它们被打进去了
@@ -87,12 +87,13 @@ describe('浏览器端页面的构建', () => {
   test('产物旁边写着 app.json：版本号跟页面里的一样，按通道定应用身份，正式构建不认测试变量（需求 0182）', async () => {
     const { bundle, appInfo } = await buildPage('production');
     expect(appInfo).toMatchObject({
-      format: 1,
+      format: 2,
       channel: 'alpha',
       identity: { appName: 'OpenAtelier Alpha', bundleId: 'com.wolffycode.openatelier.alpha' },
       pluginApi: { level: expect.any(Number), minLevel: expect.any(Number) },
       dataFormats: { canvas: expect.any(Number) },
       hasTestHooks: false,
+      releaseKeys: null,
     });
     const version: unknown = Reflect.get(Object(appInfo), 'version');
     expect(version).toMatch(/^\d+\.\d+\.\d+-alpha\+[0-9a-f]{8}$/);
@@ -104,8 +105,13 @@ describe('浏览器端页面的构建', () => {
     expect(appInfo).toMatchObject({ hasTestHooks: true });
   });
 
-  test('打包时指定的版本号决定通道和身份：beta 叫 OpenAtelier Beta，数据放 .openatelier-beta', async () => {
+  test('打包时给的版本号和发版钥匙写进 app.json：beta 叫 OpenAtelier Beta，数据放 .openatelier-beta', async () => {
+    const releaseKeys = {
+      certificateSha1: '00112233445566778899AABBCCDDEEFF00112233',
+      indexPublicKey: 'cHVibGljLWtleQ==',
+    };
     vi.stubEnv('OPENATELIER_APP_VERSION', '0.3.1-beta');
+    vi.stubEnv(RELEASE_KEYS_VARIABLE, JSON.stringify(releaseKeys));
     try {
       const { appInfo } = await buildPage('production');
       expect(appInfo).toMatchObject({
@@ -116,6 +122,7 @@ describe('浏览器端页面的构建', () => {
           bundleId: 'com.wolffycode.openatelier.beta',
           hostHomeName: '.openatelier-beta',
         },
+        releaseKeys,
       });
     } finally {
       vi.unstubAllEnvs();

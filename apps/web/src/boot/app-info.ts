@@ -5,7 +5,12 @@ import {
   PLUGIN_API_MIN_LEVEL,
   type ReleaseChannel,
 } from '@openatelier/sdk';
-import { APP_INFO_FORMAT, type AppBuildInfo, type AppIdentity } from '../desktop-bridge.ts';
+import {
+  APP_INFO_FORMAT,
+  type AppBuildInfo,
+  type AppIdentity,
+  type ReleaseKeys,
+} from '../desktop-bridge.ts';
 
 // 这次构建的 app.json 怎么填（需求 0182）；格式在 desktop-bridge.ts 定义，Mac 客户端的主进程按那边读
 
@@ -37,6 +42,7 @@ export function appBuildInfoOf(input: {
   readonly commit: string;
   readonly builtAt: string;
   readonly hasTestHooks: boolean;
+  readonly releaseKeys: ReleaseKeys | null;
 }): AppBuildInfo {
   const { channel } = parseVersion(input.version);
   return {
@@ -49,6 +55,7 @@ export function appBuildInfoOf(input: {
     pluginApi: { level: PLUGIN_API_LEVEL, minLevel: PLUGIN_API_MIN_LEVEL },
     dataFormats: { canvas: WORKBENCH_STORAGE_VERSION },
     hasTestHooks: input.hasTestHooks,
+    releaseKeys: input.releaseKeys,
   };
 }
 

@@ -4,7 +4,8 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
-import { checkZip, readFuses, testHookCheckOf } from './package-checks.ts';
+import { TEST_HOOK_VARIABLES } from '@openatelier/desktop/test-hooks';
+import { checkZip, hostTestHookCheckOf, readFuses, testHookCheckOf } from './package-checks.ts';
 
 const SENTINEL = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
 // electron 包导出的是可执行文件的路径（…/Electron.app/Contents/MacOS/Electron）
@@ -73,10 +74,8 @@ describe('zip', () => {
   });
 });
 
-describe('主进程的测试开关（需求 0226）', () => {
-  const withHooks = Buffer.from(
-    'x OPENATELIER_TEST_SKIP_HEALTHY_VERSION y OPENATELIER_TEST_LAUNCH_DIRECTLY z',
-  );
+describe('测试开关（需求 0226、0225）', () => {
+  const withHooks = Buffer.from(`x ${Object.values(TEST_HOOK_VARIABLES).join(' y ')} z`);
   const withoutHooks = Buffer.from('x OPENATELIER_TEST_HIDDEN y');
 
   test('正式包：一个变量名都不能有', () => {
@@ -86,8 +85,15 @@ describe('主进程的测试开关（需求 0226）', () => {
     expect(leaked.detail).toContain('OPENATELIER_TEST_SKIP_HEALTHY_VERSION');
   });
 
-  test('测试包：两个都要在', () => {
+  test('测试包：几个都要在', () => {
     expect(testHookCheckOf(withHooks, true).isPassed).toBe(true);
     expect(testHookCheckOf(withoutHooks, true).isPassed).toBe(false);
+  });
+
+  test('host 不管哪种包都不读测试开关：测试用的更新地址也不能在 host.js 里', () => {
+    expect(hostTestHookCheckOf(withoutHooks).isPassed).toBe(true);
+    const leaked = hostTestHookCheckOf(Buffer.from('x OPENATELIER_UPDATE_BASE_URL y'));
+    expect(leaked.isPassed).toBe(false);
+    expect(leaked.detail).toBe('OPENATELIER_UPDATE_BASE_URL');
   });
 });

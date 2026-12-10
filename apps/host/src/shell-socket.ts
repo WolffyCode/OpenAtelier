@@ -4,11 +4,8 @@
 import { chmod, unlink } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
-import {
-  type AppInstallResult,
-  appInstallResultSchema,
-  type InstallConfirmation,
-} from '@openatelier/protocol';
+import type { AppInstallChecker } from '@openatelier/host-core';
+import { appInstallResultSchema } from '@openatelier/protocol';
 import { z } from 'zod';
 
 /** 套接字在数据目录里的名字。 */
@@ -32,18 +29,12 @@ const INTERNAL_ERROR = 500;
 const credentialBodySchema = z.object({ credential: z.string() });
 const confirmInstallBodySchema = z.object({ version: z.string() });
 
-/** 检查器给主进程的两样（需求 0225）：装之前再问一次、交上换包结果。 */
-export interface AppUpdateInstallHandlers {
-  confirmInstall(version: string): Promise<InstallConfirmation>;
-  recordInstallResult(result: AppInstallResult): Promise<void>;
-}
-
 /** host.sock 背后由 host 接的事。 */
 export interface ShellSocketHandlers {
   /** 认一份窗口凭据；凭据不对（太短）就抛错。 */
   readonly allowWindowCredential: (credential: string) => void;
-  /** 软件更新的检查器；没有（不查更新的 host）时那两条路由回 404。 */
-  readonly appUpdate: AppUpdateInstallHandlers | undefined;
+  /** 软件更新的检查器（需求 0225）；没有时那两条路由回 404。 */
+  readonly appUpdate: AppInstallChecker | undefined;
 }
 
 /** 在监听的 `host.sock`。 */
@@ -104,7 +95,7 @@ function allowCredential(text: string, handlers: ShellSocketHandlers): Reply {
   return { status: NO_CONTENT };
 }
 
-async function confirmInstall(text: string, appUpdate: AppUpdateInstallHandlers): Promise<Reply> {
+async function confirmInstall(text: string, appUpdate: AppInstallChecker): Promise<Reply> {
   const body = parseBody(text, confirmInstallBodySchema);
   if (body === undefined) {
     return { status: BAD_REQUEST };
@@ -112,10 +103,7 @@ async function confirmInstall(text: string, appUpdate: AppUpdateInstallHandlers)
   return { status: OK, body: await appUpdate.confirmInstall(body.version) };
 }
 
-async function recordInstallResult(
-  text: string,
-  appUpdate: AppUpdateInstallHandlers,
-): Promise<Reply> {
+async function recordInstallResult(text: string, appUpdate: AppInstallChecker): Promise<Reply> {
   const result = parseBody(text, appInstallResultSchema);
   if (result === undefined) {
     return { status: BAD_REQUEST };

@@ -34,6 +34,13 @@ import { provideStateService } from './state/state-service.ts';
 import { provideHostService } from './remote/host-service.ts';
 import { RemoteHub } from './remote/remote-hub.ts';
 import { SYSTEM_TIMERS, type HostTimers } from './timers.ts';
+import { provideAppUpdateService } from './updates/app-update-remote.ts';
+import {
+  type AppInstallChecker,
+  type AppUpdateSettings,
+  AppUpdateService,
+  type DisabledAppUpdate,
+} from './updates/app-update-service.ts';
 
 /** 建 host 要的东西。 */
 export interface HostOptions {
@@ -53,6 +60,11 @@ export interface HostOptions {
   readonly windowCredential?: string | undefined;
   /** 握手超时、心跳用的计时器；测试注入一个手动推进的。默认用 Node 的。 */
   readonly timers?: HostTimers;
+  /**
+   * 软件更新怎么查（需求 0225）：主进程交来的上下文、代理、GitHub 的地址。不给就不查（开发版、测试 host）；
+   * alpha 通道的版本给了也不查。
+   */
+  readonly appUpdate?: AppUpdateSettings | DisabledAppUpdate;
 }
 
 /** 往 host 的日志文件里写一行；`stop` 之后写不进去。 */
@@ -65,6 +77,8 @@ export interface HostLogger {
 /** 建好的 host。按 `startPlugins` → `listen` 的顺序用，最后 `stop`。 */
 export interface Host {
   readonly hostId: HostId;
+  /** 软件更新的检查器给主进程的两样（经 `host.sock`，需求 0225）。 */
+  readonly appUpdate: AppInstallChecker;
   /** 这次启动的编号。 */
   readonly hostEpoch: string;
   /** 日志文件的路径。 */
@@ -106,6 +120,7 @@ class RunningHost implements Host {
   private readonly credentials: WindowCredentials;
   private readonly logs: LogFile;
   private readonly plugins: PluginService;
+  readonly #appUpdate: AppUpdateService;
 
   constructor(parts: {
     readonly root: Context;
@@ -115,6 +130,7 @@ class RunningHost implements Host {
     readonly credentials: WindowCredentials;
     readonly logs: LogFile;
     readonly plugins: PluginService;
+    readonly appUpdate: AppUpdateService;
     readonly identity: { readonly hostId: HostId; readonly hostEpoch: string };
   }) {
     this.server = parts.server;
@@ -123,6 +139,7 @@ class RunningHost implements Host {
     this.credentials = parts.credentials;
     this.logs = parts.logs;
     this.plugins = parts.plugins;
+    this.#appUpdate = parts.appUpdate;
     this.logFile = parts.logs.path;
     this.hostId = parts.identity.hostId;
     this.hostEpoch = parts.identity.hostEpoch;
@@ -133,6 +150,10 @@ class RunningHost implements Host {
       warn: (message) => logger.warn('%s', message),
       error: (message) => logger.error('%s', message),
     };
+  }
+
+  get appUpdate(): AppInstallChecker {
+    return this.#appUpdate;
   }
 
   startPlugins(): Promise<void> {
@@ -148,6 +169,7 @@ class RunningHost implements Host {
   }
 
   async stop(): Promise<void> {
+    this.#appUpdate.stop();
     await this.plugins.stop();
     this.logger.info('插件都停了');
     await this.server.close();
@@ -215,7 +237,7 @@ function createCoreServices(parts: CoreServiceParts): CoreServices {
 }
 
 /**
- * host 自己提供的服务，不经插件：`host`、`fs`、`config`、`state`、`plugins`，都登记在同一个 hub 上。
+ * host 自己提供的服务，不经插件：`host`、`fs`、`config`、`state`、`plugins`、`appUpdate`，都登记在同一个 hub 上。
  * `fs` 要先读一遍目录才可用，所以是异步的。
  */
 async function provideCoreServices(
@@ -227,6 +249,7 @@ async function provideCoreServices(
     readonly config: HostConfigService;
     readonly state: HostStateService;
     readonly plugins: PluginService;
+    readonly appUpdate: AppUpdateService;
   },
 ): Promise<void> {
   provideHostService(hub);
@@ -238,6 +261,7 @@ async function provideCoreServices(
   provideConfigService(hub, services.config);
   provideStateService(hub, services.state);
   providePluginsService(hub, services.plugins);
+  provideAppUpdateService(hub, services.appUpdate);
 }
 
 /**
@@ -247,7 +271,7 @@ async function provideCoreServices(
  * @throws 数据目录建不了、`hostId` 文件坏了、凭据文件写不了、软件版本号不合格式时
  */
 export async function createHost(options: HostOptions): Promise<Host> {
-  const { home, appVersion } = options;
+  const { home, appVersion, userHome } = options;
   const app = appInfoOf(home, appVersion);
   await mkdir(home, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   const root = new Context();
@@ -269,8 +293,15 @@ export async function createHost(options: HostOptions): Promise<Host> {
   });
   const { config, state, plugins } = services;
   await config.start();
+  const appUpdate = createAppUpdateService(root, {
+    home,
+    app,
+    timers,
+    settings: options.appUpdate,
+  });
   const hub = new RemoteHub(root, (ctx, serviceName) => plugins.assertCanProvide(ctx, serviceName));
-  await provideCoreServices(hub, { home, userHome: options.userHome, timers, ...services });
+  await provideCoreServices(hub, { home, userHome, timers, ...services, appUpdate });
+  await appUpdate.start();
   const logger = root.logger('host');
   await secureSecretsDirectory(app.paths.secrets, (message) => logger.warn('%s', message));
   const server = new HostServer({
@@ -294,7 +325,32 @@ export async function createHost(options: HostOptions): Promise<Host> {
     credentials,
     logs,
     plugins,
+    appUpdate,
     identity,
     root,
+  });
+}
+
+const NO_UPDATES_REASON = '开发版、本机打的包不查更新';
+
+/** 软件更新的检查器（需求 0225）：alpha 通道（开发版、本机打的包）给了上下文也不查，发布的只有 beta 和正式版。 */
+function createAppUpdateService(
+  root: Context,
+  parts: {
+    readonly home: string;
+    readonly app: AppInfo;
+    readonly timers: HostTimers;
+    readonly settings: AppUpdateSettings | DisabledAppUpdate | undefined;
+  },
+): AppUpdateService {
+  const { app, settings } = parts;
+  const isChecking = settings !== undefined && app.channel !== 'alpha';
+  const logger = root.logger('app-update');
+  return new AppUpdateService({
+    home: parts.home,
+    appVersion: app.version,
+    timers: parts.timers,
+    log: (message) => logger.info('%s', message),
+    settings: isChecking ? settings : { disabledReason: NO_UPDATES_REASON },
   });
 }

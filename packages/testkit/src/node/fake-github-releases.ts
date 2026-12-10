@@ -1,15 +1,16 @@
 /**
  * 冒充 GitHub Release 的假服务（需求 0225）：一份内存里的 release 模型，加两个本机端口照 GitHub 的下载路径读它。
  * 软件更新、插件、发布流水线的测试共用：
- * - 检查器、下载器经 `OPENATELIER_UPDATE_BASE_URL` 把 `https://github.com` 换成 {@link FakeGitHubReleases.baseUrl}，
+ * - 检查器、下载器照更新上下文里的 `baseUrl` 去查，测试把它换成 {@link FakeGitHubReleases.baseUrl}（测试包里是主进程的测试开关换的），
  *   走的跟真的一样：`latest/download/` 302 到具体 tag 的绝对地址，`releases/download/` 再 302 到**另一个源**上的附件
  *   存储（地址不透明、带查询串，跟真 GitHub 的 release-assets 域名一样），附件支持 `Range`。客户端只能用
  *   `new URL(location, 请求地址)` 跟着走，不能从跳转地址里推文件名；
  * - 发布流水线不走 HTTP：它的 gh 薄接口换成直接改这份模型的假实现（建、传附件、发布、设 latest、删），
  *   发完再经下载端口自检，看到的跟客户端一致。
- * 规矩照 GitHub，并按主人要开的「不可改 release」：草稿不建 tag、附件下不到；发布以后不能再传附件；删过的 tag
- * 名不能再用；预发布当不了 latest；新发布的正式 release 默认就是 latest；删了 latest 那条，回落到最近发布的那条
- * 正式 release〔推理：GitHub 文档说 latest 按创建时间和版本号算，没实测删掉以后的行为〕。
+ * 规矩照 GitHub，并按主人要开的「不可改 release」：草稿不建 tag、附件下不到；发布以后不能再传附件；发布过的 tag
+ * 名删了 release、删了 tag 都不能再用（没发布过的草稿删了能再建）；预发布当不了 latest；新发布的正式 release
+ * 默认就是 latest；删了 latest 那条，回落到最近发布的那条正式 release〔推理：GitHub 文档说 latest 按创建时间和
+ * 版本号算，没实测删掉以后的行为〕。
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -69,25 +70,35 @@ export interface FakeGitHubReleases {
   readonly repository: string;
   /** 收到过的附件下载，按先后。 */
   readonly downloads: readonly FakeDownload[];
-  /** @throws 这个 tag 已经有 release、或者这个 tag 名删过时 */
+  /** @throws 这个 tag 已经有 release、或者这个 tag 名发布过时 */
   createRelease(input: FakeReleaseInput): void;
   /** 同名的附件覆盖掉。@throws 没有这条 release、它已经发布了时（不可改 release） */
   uploadAsset(tag: string, name: string, content: Buffer | string): void;
   /** 草稿转正式，这时才建 tag；正式版默认成为 latest。@throws 没有这条 release 时 */
   publishRelease(tag: string): void;
+  /**
+   * 照发布流水线发一条：先建草稿、传齐附件，再发布（不可改 release 发布以后就传不了了）。
+   * @throws 同 {@link createRelease}
+   */
+  publishWithAssets(
+    input: Omit<FakeReleaseInput, 'isDraft'>,
+    assets: Readonly<Record<string, Buffer | string>>,
+  ): void;
   /** @throws 没有这条 release、它是预发布或草稿时 */
   setLatest(tag: string): void;
   /** 改标题：草稿和已发布的都能改（不可改 release 只锁附件和 tag）。@throws 没有这条 release 时 */
   setReleaseTitle(tag: string, title: string): void;
   /** 删 release，tag 留着；删的是 latest 就回落到最近发布的那条正式 release。@throws 没有这条 release 时 */
   deleteRelease(tag: string): void;
-  /** 删了的名字不能再用。@throws 没有这个 tag、或者它还有 release 时（先删 release） */
+  /** 删了以后名字也不能再用（发布过）。@throws 没有这个 tag（比如草稿）、或者它还有 release 时（先删 release） */
   deleteTag(tag: string): void;
   releases(): readonly FakeReleaseView[];
   tags(): readonly string[];
   latestTag(): string | undefined;
   /** 下一次附件下载只发前 `bytes` 个字节就断开，用来测断点续传。 */
   interruptNextDownload(bytes: number): void;
+  /** 下一次附件下载发了前 `bytes` 个字节就停住、连接不断，用来测下到一半取消。 */
+  stallNextDownload(bytes: number): void;
   close(): Promise<void>;
 }
 
@@ -111,7 +122,8 @@ interface StoredAsset {
 class FakeReleaseStore {
   readonly #releases = new Map<string, StoredRelease>();
   readonly #tags = new Set<string>();
-  readonly #deletedTags = new Set<string>();
+  /** 发布过的 tag 名：不可改 release 发布以后，删了 release、删了 tag，这个名字都不能再用。草稿没发布过，不算。 */
+  readonly #publishedTagNames = new Set<string>();
   readonly #assetIds = new Map<string, StoredAsset>();
   #latest: string | undefined;
   #publishCount = 0;
@@ -121,8 +133,8 @@ class FakeReleaseStore {
     if (this.#releases.has(input.tag)) {
       throw new Error(`已经有 ${input.tag} 这条 release 了`);
     }
-    if (this.#deletedTags.has(input.tag)) {
-      throw new Error(`${input.tag} 这个 tag 名删过，不能再用（不可改 release）`);
+    if (this.#publishedTagNames.has(input.tag)) {
+      throw new Error(`${input.tag} 这个 tag 名发布过，不能再用（不可改 release）`);
     }
     const release: StoredRelease = {
       tag: input.tag,
@@ -164,6 +176,7 @@ class FakeReleaseStore {
     this.#publishCount += 1;
     release.publishedOrder = this.#publishCount;
     this.#tags.add(tag);
+    this.#publishedTagNames.add(tag);
     for (const name of release.assets.keys()) {
       this.#assetCount += 1;
       this.#assetIds.set(String(this.#assetCount), { tag, name });
@@ -203,7 +216,6 @@ class FakeReleaseStore {
       throw new Error(`${tag} 还有 release，先删 release`);
     }
     this.#tags.delete(tag);
-    this.#deletedTags.add(tag);
   }
 
   views(): FakeReleaseView[] {
@@ -297,11 +309,17 @@ function answerSite(
   redirect(response, `${urls.storage}/release-assets/${assetId}?${STORAGE_QUERY}`);
 }
 
+/** 下一次附件下载怎么发：`cut` 发 `bytes` 个字节就断开；`stall` 发 `bytes` 个字节就停住不发也不断，等客户端自己放弃。 */
+interface DownloadMischief {
+  readonly kind: 'cut' | 'stall';
+  readonly bytes: number;
+}
+
 /** 发附件：带 `Range: bytes=N-` 的从第 N 个字节发（206），N 超出就 416。 */
 function sendAsset(
   response: ServerResponse,
   content: Buffer,
-  input: { readonly range: string | undefined; readonly cutAfter: number | undefined },
+  input: { readonly range: string | undefined; readonly mischief: DownloadMischief | undefined },
 ): void {
   const match = input.range === undefined ? null : RANGE_PATTERN.exec(input.range);
   const start = match === null ? 0 : Number(match[1]);
@@ -323,12 +341,18 @@ function sendAsset(
       `bytes ${String(start)}-${String(content.length - 1)}/${String(content.length)}`;
   }
   response.writeHead(match === null ? OK : PARTIAL_CONTENT, headers);
-  if (input.cutAfter === undefined) {
+  const { mischief } = input;
+  if (mischief === undefined) {
     response.end(body);
     return;
   }
+  if (mischief.kind === 'stall') {
+    // 发一部分就停住：连接开着，客户端取消或者假 GitHub 关掉时才断
+    response.write(body.subarray(0, mischief.bytes));
+    return;
+  }
   // 发一部分就断开：客户端会收到一个提前结束的响应
-  response.write(body.subarray(0, input.cutAfter), () => response.destroy());
+  response.write(body.subarray(0, mischief.bytes), () => response.destroy());
 }
 
 interface Urls {
@@ -360,7 +384,7 @@ export async function startFakeGitHubReleases(repository: string): Promise<FakeG
   const store = new FakeReleaseStore();
   const downloads: FakeDownload[] = [];
   const urls = { site: '', storage: '' };
-  let cutNextAfter: number | undefined;
+  let nextMischief: DownloadMischief | undefined;
   const site = createServer((request, response) =>
     answerSite(request, response, { store, repository, urls }),
   );
@@ -373,9 +397,9 @@ export async function startFakeGitHubReleases(repository: string): Promise<FakeG
     }
     const range = request.headers.range;
     downloads.push({ tag: found.asset.tag, name: found.asset.name, range });
-    const cutAfter = cutNextAfter;
-    cutNextAfter = undefined;
-    sendAsset(response, found.content, { range, cutAfter });
+    const mischief = nextMischief;
+    nextMischief = undefined;
+    sendAsset(response, found.content, { range, mischief });
   });
   urls.site = await listen(site, '网站');
   urls.storage = await listen(storage, '附件存储');
@@ -386,6 +410,13 @@ export async function startFakeGitHubReleases(repository: string): Promise<FakeG
     createRelease: (input) => store.create(input),
     uploadAsset: (tag, name, content) => store.upload(tag, name, Buffer.from(content)),
     publishRelease: (tag) => store.publish(tag),
+    publishWithAssets: (input, assets) => {
+      store.create({ ...input, isDraft: true });
+      for (const [name, content] of Object.entries(assets)) {
+        store.upload(input.tag, name, Buffer.from(content));
+      }
+      store.publish(input.tag);
+    },
     setLatest: (tag) => store.setLatest(tag),
     setReleaseTitle: (tag, title) => {
       store.release(tag).title = title;
@@ -396,7 +427,10 @@ export async function startFakeGitHubReleases(repository: string): Promise<FakeG
     tags: () => store.tags(),
     latestTag: () => store.latest(),
     interruptNextDownload: (bytes) => {
-      cutNextAfter = bytes;
+      nextMischief = { kind: 'cut', bytes };
+    },
+    stallNextDownload: (bytes) => {
+      nextMischief = { kind: 'stall', bytes };
     },
     close: async () => {
       await Promise.all([closeServer(site), closeServer(storage)]);

@@ -5,11 +5,8 @@ import { join } from 'node:path';
 import type { AppInstallResult } from '@openatelier/protocol';
 import { afterEach, describe, expect, test } from 'vitest';
 import { confirmAppInstall, recordAppInstallResult } from './launcher.ts';
-import {
-  type AppUpdateInstallHandlers,
-  listenShellSocket,
-  type ShellSocket,
-} from './shell-socket.ts';
+import type { AppInstallChecker } from '@openatelier/host-core';
+import { listenShellSocket, type ShellSocket } from './shell-socket.ts';
 
 const PRIVATE_FILE_MODE = 0o600;
 const roots: string[] = [];
@@ -27,7 +24,7 @@ async function newRoot(): Promise<string> {
 }
 
 async function listening(
-  appUpdate?: AppUpdateInstallHandlers,
+  appUpdate?: AppInstallChecker,
 ): Promise<{ socket: ShellSocket; allowed: string[]; home: string }> {
   const home = await newRoot();
   const allowed: string[] = [];
@@ -54,7 +51,7 @@ const INSTALLED: AppInstallResult = {
 };
 
 /** 假的检查器：0.1.1-beta 能装，别的版本已撤回；记下交来的换包结果。 */
-function fakeChecker(): AppUpdateInstallHandlers & { readonly results: AppInstallResult[] } {
+function fakeChecker(): AppInstallChecker & { readonly results: AppInstallResult[] } {
   const results: AppInstallResult[] = [];
   return {
     results,

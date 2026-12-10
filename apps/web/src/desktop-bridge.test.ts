@@ -69,7 +69,7 @@ describe('主进程要让给画布的缩放键（需求 0189）', () => {
 
 describe('app.json（需求 0182）', () => {
   const BETA_INFO = {
-    format: 1,
+    format: 2,
     version: '0.1.1-beta',
     channel: 'beta',
     commit: '1a2b3c4d',
@@ -82,17 +82,33 @@ describe('app.json（需求 0182）', () => {
     pluginApi: { level: 1, minLevel: 1 },
     dataFormats: { canvas: 1 },
     hasTestHooks: false,
+    releaseKeys: {
+      certificateSha1: '00112233445566778899AABBCCDDEEFF00112233',
+      indexPublicKey: 'cHVibGljLWtleQ==',
+    },
   };
 
-  test('字段都对就原样读出来', () => {
+  test('字段都对就原样读出来；没有发版钥匙（ad-hoc 签的包）写 null', () => {
     expect(parseAppBuildInfo(JSON.stringify(BETA_INFO))).toEqual(BETA_INFO);
+    const adHoc = { ...BETA_INFO, releaseKeys: null };
+    expect(parseAppBuildInfo(JSON.stringify(adHoc))).toEqual(adHoc);
   });
 
   test.each([
     ['通道不是那三个之一', { channel: 'nightly' }, 'channel'],
     ['通道跟版本号里的不一样', { channel: 'release' }, 'channel'],
     ['版本号没写通道', { version: '0.1.1' }, 'version'],
-    ['格式号不认识', { format: 2 }, 'format'],
+    ['格式号是旧的', { format: 1 }, 'format'],
+    [
+      '没写发版钥匙',
+      { releaseKeys: undefined },
+      'releaseKeys.certificateSha1、releaseKeys.indexPublicKey',
+    ],
+    [
+      '发版钥匙少了清单公钥',
+      { releaseKeys: { certificateSha1: 'AA' } },
+      'releaseKeys.indexPublicKey',
+    ],
   ])('%s：报出是哪个字段', (_case, change, field) => {
     expect(() => parseAppBuildInfo(JSON.stringify({ ...BETA_INFO, ...change }))).toThrow(
       `不对的字段：${field}`,

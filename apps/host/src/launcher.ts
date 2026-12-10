@@ -13,9 +13,11 @@ import { isPidRunning } from './host-lock.ts';
 import { parseLaunchLine, type LaunchLine, type RunningLine } from './launch-lines.ts';
 import {
   type AppInstallResult,
+  type AppUpdateContext,
   type InstallConfirmation,
   installConfirmationSchema,
 } from '@openatelier/protocol';
+import { UPDATE_CONTEXT_VARIABLE, UPDATE_PROXY_VARIABLE } from './environment.ts';
 import {
   CONFIRM_INSTALL_PATH,
   INSTALL_RESULT_PATH,
@@ -36,6 +38,13 @@ export interface HostCommand {
 /** host 的正式入口：Mac 客户端、开发脚本拉起的就是它。 */
 export const HOST_ENTRY = fileURLToPath(new URL('main.ts', import.meta.url));
 
+/** 主进程交给 host 的软件更新上下文和代理（需求 0225）。 */
+export interface HostAppUpdate {
+  readonly context: AppUpdateContext;
+  /** 系统设置里给 GitHub 用的代理，`http://主机:端口`；直连是 undefined。 */
+  readonly proxy: string | undefined;
+}
+
 /** 建启动器要的东西。 */
 export interface LocalHostOptions {
   /** 数据目录（`OPENATELIER_HOME`）。 */
@@ -47,8 +56,24 @@ export interface LocalHostOptions {
    * 同一版（不看提交号）才接上。
    */
   readonly appVersion: string;
+  /** 软件更新：给了才查（正式签名的打包版）；开发版、ad-hoc 签的包不给，host 不查。 */
+  readonly appUpdate?: HostAppUpdate | undefined;
   /** 启动器自己的事（拉起、接回、重启、host 的标准错误）写到哪；不给就不记。 */
   readonly log?: ((message: string) => void) | undefined;
+}
+
+/**
+ * 交给 host 的两个更新变量，每次都由这里显式写：没给的写成 undefined（子进程就没有这个变量），免得从登录 shell
+ * 继承来的同名变量被 host 当真（比如主进程判了直连，shell 里却有一个旧的代理）。
+ */
+function appUpdateVariablesOf(
+  appUpdate: HostAppUpdate | undefined,
+): Record<string, string | undefined> {
+  return {
+    [UPDATE_CONTEXT_VARIABLE]:
+      appUpdate === undefined ? undefined : JSON.stringify(appUpdate.context),
+    [UPDATE_PROXY_VARIABLE]: appUpdate?.proxy,
+  };
 }
 
 /** 本机 host 的地址和这次会话的窗口凭据。 */
@@ -363,6 +388,7 @@ export class LocalHost {
         OPENATELIER_PORT: String(port),
         OPENATELIER_WINDOW_CREDENTIAL: this.credential,
         OPENATELIER_APP_VERSION: this.options.appVersion,
+        ...appUpdateVariablesOf(this.options.appUpdate),
       },
       stdio: ['pipe', 'pipe', 'pipe'],
     });

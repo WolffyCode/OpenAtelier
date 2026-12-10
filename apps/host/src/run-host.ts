@@ -47,14 +47,14 @@ async function bringUp(
       testCredentialFile: environment.testCredentialFile,
       windowCredential: environment.windowCredential,
       userHome: environment.userHome,
+      appUpdate: environment.appUpdate,
     });
     await host.startPlugins();
     const port = await host.listen(environment.port);
     const started = host;
     shellSocket = await listenShellSocket(environment.home, {
       allowWindowCredential: (credential) => started.allowWindowCredential(credential),
-      // 软件更新的检查器在需求 0225 里接上
-      appUpdate: undefined,
+      appUpdate: started.appUpdate,
     });
     await lock.update({ port, hostId: host.hostId });
     return { host, shellSocket, lock, port };

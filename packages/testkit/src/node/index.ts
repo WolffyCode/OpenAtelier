@@ -30,6 +30,7 @@ export {
   type FakeReleaseInput,
   type FakeReleaseView,
 } from './fake-github-releases.ts';
+export { type FakeAppBundleInput, writeFakeAppBundle } from './fake-app-bundle.ts';
 export { fillDirectory } from './fill-directory.ts';
 export {
   startHostIn,

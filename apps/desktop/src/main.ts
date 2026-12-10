@@ -8,9 +8,10 @@ import {
   parseShortcutOverrides,
   PREPARE_TO_CLOSE,
 } from '@openatelier/web/desktop-bridge';
-import { HOST_ENTRY, LocalHost } from '@openatelier/host/launcher';
-import { designatedRequirementOf } from '@openatelier/host-core/app-update-install';
-import { app, BrowserWindow, ipcMain, net, protocol } from 'electron';
+import { HOST_ENTRY, type HostAppUpdate, LocalHost } from '@openatelier/host/launcher';
+import { appRequirementOf } from '@openatelier/host-core/app-update-install';
+import { RELEASE_SITE_URL } from '@openatelier/protocol';
+import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
@@ -25,6 +26,7 @@ import {
   type RelayPlan,
   type RunningApp,
 } from './app-update-install.ts';
+import { appUpdateContextOf, proxyUrlOf } from './app-update-context.ts';
 import { InstallGate } from './install-gate.ts';
 import { settleAfterStart } from './install-outcome.ts';
 import { appBundleOf, packagedHostScriptIn, packagedWebRootIn } from './packaged-layout.ts';
@@ -70,8 +72,6 @@ const IS_HIDDEN_FOR_TESTS = process.env.OPENATELIER_TEST_HIDDEN === '1';
 // 软件更新的测试开关：只有测试包里有，正式包里这个函数永远给 undefined（test-hooks.ts）
 const testHooks = readTestHooks(process.env);
 const UPDATE_LOG_FILE = 'update.log';
-// codesign 给 ad-hoc 签名的应用打出来的身份是「cdhash H"…"」
-const AD_HOC_REQUIREMENT_PREFIX = 'cdhash ';
 const LOGS_DIRECTORY = 'logs';
 
 // 页面构建写在产物旁边的版本和身份；读不出来就是构建坏了，启动直接失败
@@ -121,17 +121,47 @@ async function hostEnvironment(signal: AbortSignal): Promise<NodeJS.ProcessEnv> 
 }
 
 /**
+ * 交给 host 的软件更新（需求 0225）：只有打包版、而且 app.json 里有发版钥匙（正式签名的包）才给，开发版和 ad-hoc 签的
+ * 包不查。代理照系统设置里给 GitHub 用的那个（Electron 要 ready 以后才问得到）。
+ */
+async function hostAppUpdate(): Promise<HostAppUpdate | undefined> {
+  if (!app.isPackaged) {
+    return undefined;
+  }
+  // 测试开关在正式构建里整个裁掉（test-hooks.ts），正式包永远去 GitHub 查
+  const baseUrl = testHooks?.updateBaseUrl ?? RELEASE_SITE_URL;
+  const context = appUpdateContextOf({
+    appInfo,
+    appBundle: appBundleOf(process.resourcesPath),
+    previous: await readPreviousRelease(hostHome(), (message) => console.error(message)),
+    baseUrl,
+  });
+  if (context === undefined) {
+    return undefined;
+  }
+  await app.whenReady();
+  const proxyRule = await session.defaultSession.resolveProxy(baseUrl);
+  const proxy = proxyUrlOf(proxyRule);
+  if (proxy === undefined && proxyRule.trim() !== 'DIRECT') {
+    console.error(`系统给 ${baseUrl} 的代理是「${proxyRule}」，查更新用不了，直连`);
+  }
+  return { context, proxy };
+}
+
+/**
  * 用 Electron 自带的 Node 跑 host（技术方案第 5.2 节）：开发时直接跑入口的 TS 源码，打包后跑打好的 host.js。
  * 取环境时应用就要退出了（`signal` 已取消），就不建 host，给 undefined。
  */
 async function createLocalHost(signal: AbortSignal): Promise<LocalHost | undefined> {
   const environment = await hostEnvironment(signal);
+  const appUpdate = await hostAppUpdate();
   if (signal.aborted) {
     return undefined;
   }
   return new LocalHost({
     home: hostHome(),
     appVersion: appInfo.version,
+    appUpdate,
     command: {
       executable: process.execPath,
       args: [HOST_SCRIPT],
@@ -161,9 +191,7 @@ async function runningApp(): Promise<RunningApp | undefined> {
     return undefined;
   }
   const appBundle = appBundleOf(process.resourcesPath);
-  const signedRequirement = await designatedRequirementOf(appBundle);
-  // ad-hoc 签的只认这一版自己的 cdhash，等于没有能认新包的身份：当没有正式签名
-  const isAdHoc = signedRequirement?.startsWith(AD_HOC_REQUIREMENT_PREFIX) === true;
+  const { releaseKeys } = appInfo;
   return {
     hostHome: hostHome(),
     appName: identity.appName,
@@ -174,9 +202,12 @@ async function runningApp(): Promise<RunningApp | undefined> {
     singletonLock: join(app.getPath('userData'), 'SingletonLock'),
     updateLog: updateLogFile(),
     isLaunchedDirectly: testHooks?.isLaunchedDirectly === true,
-    // 正式签名的包认的身份就是「包名 + signing.json 那张证书」（scripts/release/sign-app.ts 照 appRequirementOf 写进签名）。
-    // 过渡做法：0225 本体给 app.json 加上证书指纹以后，改成用它拼（需求文档「以后再做」）
-    requirement: isAdHoc ? undefined : signedRequirement,
+    // 新包要满足的身份由 app.json 的包名和证书指纹拼（跟签名、检查器同一个 appRequirementOf），不在运行时读自己的签名：
+    // 读失败就会退化成认不出身份。ad-hoc 签的包和开发版没有 releaseKeys，没有能认新包的身份，不装
+    requirement:
+      releaseKeys === null
+        ? undefined
+        : appRequirementOf(appInfo.identity.bundleId, releaseKeys.certificateSha1),
     log: logUpdate,
   };
 }

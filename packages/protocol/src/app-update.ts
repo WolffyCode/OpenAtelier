@@ -70,8 +70,11 @@ export const appUpdateContextSchema = z.object({
   certificateSha1: z
     .string()
     .regex(CERTIFICATE_SHA1_PATTERN, '证书指纹不是 40 位十六进制，拼不出新包要满足的身份'),
-  /** 测试包才认测试用的更新地址。 */
-  hasTestHooks: z.boolean(),
+  /**
+   * 去哪查：正式包永远是 `https://github.com`（`RELEASE_SITE_URL`）；测试包换成本机的假 GitHub。换地址的测试开关在
+   * 主进程里，正式构建时整个裁掉（apps/desktop/src/test-hooks.ts），host 不读任何测试变量。
+   */
+  baseUrl: z.url({ protocol: /^https?$/ }),
   /** 运行中的 `.app`：核新包的身份、看能不能就地换包。 */
   appBundle: z.string(),
   appName: z.string(),
@@ -199,13 +202,14 @@ export const appUpdateContract = defineService('appUpdate', {
       input: z.object({ version: z.string() }),
       output: emptySchema,
       risk: 'safe',
-      describe: '跳过这一版：不再提示它，直到有更新的版本',
+      describe: '跳过这一版：不再提示它，直到有更新的版本。正在下载时回 CONFLICT，先取消再跳过',
     }),
     dismiss: defineRpc({
       input: emptySchema,
       output: emptySchema,
       risk: 'safe',
-      describe: '关掉「已经是最新」「失败」、一次性的提示和上次换包的结果',
+      describe:
+        '「已经是最新」和不带版本的「失败」回到 idle；一次性的提示（notice）和上次换包的结果（lastResult）一并清掉',
     }),
   },
   topics: {

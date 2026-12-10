@@ -142,8 +142,10 @@ export function isCanvasZoomShortcut(press: KeyPress, keyboard: KeyboardSettings
 
 /** 页面产物目录里的 app.json（需求 0182）：构建时写下，主进程从这里读版本和应用身份，装好的应用不再调 git。 */
 export const APP_INFO_FILE = 'app.json';
+/** 打包脚本经这个环境变量把发版钥匙（{@link ReleaseKeys}，一行 JSON）交给页面构建，构建写进 app.json。 */
+export const RELEASE_KEYS_VARIABLE = 'OPENATELIER_RELEASE_KEYS';
 /** app.json 的格式号：字段改了就加一，读的一方不认旧的。 */
-export const APP_INFO_FORMAT = 1;
+export const APP_INFO_FORMAT = 2;
 
 /**
  * 一个通道打包出来的应用叫什么、包名是什么、host 数据放哪。包名跟签名证书一起决定「系统认不认得是同一个应用」，
@@ -154,6 +156,14 @@ export interface AppIdentity {
   readonly bundleId: string;
   /** host 数据目录在用户主目录下的名字。 */
   readonly hostHomeName: string;
+}
+
+/** 正式签名的包认的发版钥匙：`scripts/release/signing.json` 的公开部分，打包时抄进来，软件自己更新时用（需求 0225）。 */
+export interface ReleaseKeys {
+  /** 签名证书的 SHA-1 指纹：新包要满足「包名 + 这张证书」才装。 */
+  readonly certificateSha1: string;
+  /** 清单公钥：Ed25519 原始 32 字节的 base64，只认它签的总清单。 */
+  readonly indexPublicKey: string;
 }
 
 /** app.json 的内容。 */
@@ -172,6 +182,8 @@ export interface AppBuildInfo {
   readonly dataFormats: { readonly canvas: number };
   /** 只有测试构建是 true：认测试用的环境变量。发给用户的包一律 false。 */
   readonly hasTestHooks: boolean;
+  /** 只有正式签名的包有；开发版和 ad-hoc 签的 alpha 包是 null，不查更新。 */
+  readonly releaseKeys: ReleaseKeys | null;
 }
 
 function fieldOf(value: unknown, path: readonly string[]): unknown {
@@ -205,6 +217,16 @@ function badVersionFields(value: unknown): string[][] {
   return parseVersion(version).channel === fieldOf(value, ['channel']) ? [] : [['channel']];
 }
 
+function badReleaseKeysFields(value: unknown): string[][] {
+  const releaseKeys = fieldOf(value, ['releaseKeys']);
+  if (releaseKeys === null) {
+    return [];
+  }
+  return (['certificateSha1', 'indexPublicKey'] as const)
+    .filter((key) => typeof fieldOf(releaseKeys, [key]) !== 'string')
+    .map((key) => ['releaseKeys', key]);
+}
+
 /** app.json 里缺了或者类型不对的字段，按 `a.b` 写；格式号不对算 `format`。 */
 function badAppInfoFields(value: unknown): string[] {
   const badFields = [
@@ -212,6 +234,7 @@ function badAppInfoFields(value: unknown): string[] {
     ...STRING_FIELDS.filter((path) => typeof fieldOf(value, path) !== 'string'),
     ...NUMBER_FIELDS.filter((path) => typeof fieldOf(value, path) !== 'number'),
     ...(typeof fieldOf(value, ['hasTestHooks']) === 'boolean' ? [] : [['hasTestHooks']]),
+    ...badReleaseKeysFields(value),
     ...(fieldOf(value, ['format']) === APP_INFO_FORMAT ? [] : [['format']]),
   ];
   return badFields.map((path) => path.join('.'));

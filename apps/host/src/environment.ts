@@ -1,4 +1,6 @@
 import { join } from 'node:path';
+import type { AppUpdateSettings, DisabledAppUpdate } from '@openatelier/host-core';
+import { appUpdateContextSchema } from '@openatelier/protocol';
 
 /** host 从环境变量里读的全部东西。 */
 export interface HostEnvironment {
@@ -25,6 +27,11 @@ export interface HostEnvironment {
    * 没给（直接跑入口、测试）是 {@link DEV_APP_VERSION}。读完就从环境里删掉，agent 在里面再起的 host 不会认错版本。
    */
   readonly appVersion: string;
+  /**
+   * 软件更新怎么查（需求 0225）：`OPENATELIER_UPDATE_CONTEXT`（主进程交来的一行 JSON，去哪查也写在里面）和
+   * `OPENATELIER_UPDATE_PROXY`，都由启动器每次显式写。host 不读任何测试变量。没给上下文（开发版、测试 host）就不查。
+   */
+  readonly appUpdate: AppUpdateSettings | DisabledAppUpdate;
 }
 
 /** 没人告诉版本时的版本号：没打包的开发版。 */
@@ -37,6 +44,10 @@ const TEST_CREDENTIAL_VARIABLE = 'OPENATELIER_TEST_CREDENTIAL_FILE';
 const WINDOW_CREDENTIAL_VARIABLE = 'OPENATELIER_WINDOW_CREDENTIAL';
 const SAFE_MODE_VARIABLE = 'OPENATELIER_SAFE_MODE';
 const APP_VERSION_VARIABLE = 'OPENATELIER_APP_VERSION';
+/** 主进程交来的更新上下文（一行 JSON，`AppUpdateContext`）；启动器按这个名字放。 */
+export const UPDATE_CONTEXT_VARIABLE = 'OPENATELIER_UPDATE_CONTEXT';
+/** 查更新、下载走的代理（`http://主机:端口`）；启动器按这个名字放。 */
+export const UPDATE_PROXY_VARIABLE = 'OPENATELIER_UPDATE_PROXY';
 const SAFE_MODE_ON = '1';
 const USED_VARIABLES: ReadonlySet<string> = new Set([
   HOME_VARIABLE,
@@ -63,6 +74,33 @@ function parsePort(value: string | undefined): number {
   return port;
 }
 
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // 不是 JSON：跟格式不对一样，由 schema 报
+    return undefined;
+  }
+}
+
+/** 主进程交来的更新上下文：没有就不查；格式不对也不查，原因写进状态（界面看得到）。 */
+function appUpdateOf(
+  environment: Readonly<Record<string, string | undefined>>,
+): AppUpdateSettings | DisabledAppUpdate {
+  const text = nonEmpty(environment[UPDATE_CONTEXT_VARIABLE]);
+  if (text === undefined) {
+    return { disabledReason: '开发版、本机打的包不查更新' };
+  }
+  const context = appUpdateContextSchema.safeParse(parseJson(text));
+  if (!context.success) {
+    return { disabledReason: `主进程交来的更新上下文不对，这次不查更新：${context.error.message}` };
+  }
+  return {
+    proxy: nonEmpty(environment[UPDATE_PROXY_VARIABLE]),
+    context: context.data,
+  };
+}
+
 /**
  * 读 host 的环境变量。没有默认端口：端口跟浏览器页面的地址绑在一起，由拉起 host 的一方定。
  * @throws `OPENATELIER_PORT` 没给或者不是合法端口时
@@ -79,6 +117,7 @@ export function readHostEnvironment(
     userHome,
     isSafeMode: environment[SAFE_MODE_VARIABLE] === SAFE_MODE_ON,
     appVersion: nonEmpty(environment[APP_VERSION_VARIABLE]) ?? DEV_APP_VERSION,
+    appUpdate: appUpdateOf(environment),
   };
 }
 

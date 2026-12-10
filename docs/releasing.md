@@ -20,7 +20,7 @@ git tag major/app@0 <提交号>
 git push origin major/app@0
 ```
 
-页面构建时把这次的版本、通道、提交号和应用身份写进产物旁边的 `app.json`（格式在 `apps/web/src/desktop-bridge.ts`，怎么填在 `apps/web/src/boot/app-info.ts`），Mac 客户端从那里读，装好的应用不再调 git。应用身份按通道定：beta 叫「OpenAtelier Beta」、包名 `com.wolffycode.openatelier.beta`、数据放 `~/.openatelier-beta`；正式版叫「OpenAtelier」、`com.wolffycode.openatelier`、`~/.openatelier`；本机打的 alpha 包是「OpenAtelier Alpha」。**包名定了就永远不改**：系统靠「包名 + 签名证书」认同一个应用，改了等于换了一个应用。
+页面构建时把这次的版本、通道、提交号和应用身份写进产物旁边的 `app.json`（格式在 `apps/web/src/desktop-bridge.ts`，怎么填在 `apps/web/src/boot/app-info.ts`），Mac 客户端从那里读，装好的应用不再调 git。应用身份按通道定：beta 叫「OpenAtelier Beta」、包名 `com.wolffycode.openatelier.beta`、数据放 `~/.openatelier-beta`；正式版叫「OpenAtelier」、`com.wolffycode.openatelier`、`~/.openatelier`；本机打的 alpha 包是「OpenAtelier Alpha」。**包名定了就永远不改**：系统靠「包名 + 签名证书」认同一个应用，改了等于换了一个应用。正式签名的包，`app.json` 里还有 `releaseKeys`（`signing.json` 的证书指纹和清单公钥）：软件自己更新时只认这把公钥签的总清单、只装「包名 + 这张证书」签的新包；ad-hoc 签的 alpha 包和开发版这一项是 `null`，不查更新。
 
 ## 打包
 
@@ -30,7 +30,7 @@ pnpm package:app
 
 本机和发布流水线跑的是同一条命令（`scripts/release/package-app.ts`），依次做：
 
-1. 构建页面，写出 `app.json`；
+1. 构建页面，写出 `app.json`（给了证书就把 `signing.json` 的公开部分一起写进去）；
 2. 把 host 和 Mac 客户端的主进程各打成 JS（`scripts/release/bundles.ts`）：装好的应用里没有仓库，出厂插件的清单和两半在这一步静态编进 host；
 3. electron-builder 只出应用目录、不签名，用仓库里装好的 Electron；
 4. 照锁文件单独装一棵内部引擎的 `node_modules` 放进应用包：引擎要从磁盘上找自己的文件、用同一个程序起自己的进程，不能编进 JS。用不到的两样不进安装包：Claude SDK 按平台自带的 claude 原生程序（三百多兆）在仓库根的 `pnpm-workspace.yaml` 里用 `ignoredOptionalDependencies` 从源头不装，开发版也没有——claude 从 PATH 找，以后模型提供方配置文件可以指定本地命令的路径；node-pty 里别的平台的预编译文件（它运行时只加载本平台那一份）在拷进应用包时按 `scripts/release/engine-modules.ts` 里声明的排除规则不拷；
@@ -48,7 +48,7 @@ pnpm package:app
 | `--version <完整版本号>`                  | 指定版本号（测试包用），通道和应用身份跟着它走                                                                                                                                  |
 | `--empty-shell`                           | 空壳版：一个插件都不编进去，只验「0 个插件也能起来」                                                                                                                            |
 | `--p12 <文件> --p12-password-file <文件>` | 用这张证书正式签名（只用于本机现生成的测试证书，配 `--signing-config`；正式的私钥只在 GitHub）                                                                                  |
-| `--signing-config <文件>`                 | 应用认的证书指纹从这里读，默认 `scripts/release/signing.json`                                                                                                                   |
+| `--signing-config <文件>`                 | 证书指纹和清单公钥从这里读（给了证书才读），签名照它、写进 `app.json`，默认 `scripts/release/signing.json`                                                                      |
 | `--out <目录>`                            | 产物放哪，默认 `dist/app`                                                                                                                                                       |
 | `--skip-smoke`                            | 不跑冒烟                                                                                                                                                                        |
 | `--result <文件>`                         | 打完把版本、通道、提交号、最低系统版本、插件接口级别、数据格式号和 zip（路径、文件名、大小、sha256）写成一行 JSON，发布流水线读它（格式在 `scripts/release/package-result.ts`） |

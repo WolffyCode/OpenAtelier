@@ -16,17 +16,6 @@ async function started(): Promise<FakeGitHubReleases> {
 }
 
 /** 照流水线的做法发一条：先建草稿、传齐附件、再发布。 */
-function publish(
-  fake: FakeGitHubReleases,
-  input: { tag: string; isPrerelease?: boolean; assets: Record<string, string> },
-): void {
-  fake.createRelease({ tag: input.tag, isPrerelease: input.isPrerelease ?? false, isDraft: true });
-  for (const [name, content] of Object.entries(input.assets)) {
-    fake.uploadAsset(input.tag, name, content);
-  }
-  fake.publishRelease(input.tag);
-}
-
 interface Reply {
   readonly status: number | undefined;
   readonly location: string | undefined;
@@ -72,7 +61,7 @@ async function assetUrlOf(url: string): Promise<string> {
 describe('下载路径照 GitHub', () => {
   test('latest/download 跳到 latest 那条 download 的绝对地址，再跳到另一个源上不透明的附件地址', async () => {
     const fake = await started();
-    publish(fake, { tag: 'index-1', assets: { 'index.json': '{"sequence":1}' } });
+    fake.publishWithAssets({ tag: 'index-1' }, { 'index.json': '{"sequence":1}' });
     const releases = `${fake.baseUrl}/${REPOSITORY}/releases`;
     const latest = await get(`${releases}/latest/download/index.json`);
     expect(latest.status).toBe(302);
@@ -101,11 +90,10 @@ describe('下载路径照 GitHub', () => {
 
   test('Range：从中间接着发 206，超出 416；可以让下一次下载发一半就断', async () => {
     const fake = await started();
-    publish(fake, {
-      tag: 'app-v0.1.1-beta',
-      isPrerelease: true,
-      assets: { 'a.zip': '0123456789' },
-    });
+    fake.publishWithAssets(
+      { tag: 'app-v0.1.1-beta', isPrerelease: true },
+      { 'a.zip': '0123456789' },
+    );
     const asset = await assetUrlOf(
       `${fake.baseUrl}/${REPOSITORY}/releases/download/app-v0.1.1-beta/a.zip`,
     );
@@ -113,6 +101,33 @@ describe('下载路径照 GitHub', () => {
     expect((await get(asset, 'bytes=10-')).status).toBe(416);
     fake.interruptNextDownload(3);
     expect(await get(asset)).toMatchObject({ status: 200, body: '012', isCut: true });
+    expect(await get(asset)).toMatchObject({ status: 200, body: '0123456789', isCut: false });
+  });
+
+  test('可以让下一次下载发一部分就停住、连接不断，客户端自己放弃', async () => {
+    const fake = await started();
+    fake.publishWithAssets(
+      { tag: 'app-v0.1.1-beta', isPrerelease: true },
+      { 'a.zip': '0123456789' },
+    );
+    const asset = await assetUrlOf(
+      `${fake.baseUrl}/${REPOSITORY}/releases/download/app-v0.1.1-beta/a.zip`,
+    );
+    fake.stallNextDownload(3);
+    const firstChunk = await new Promise<string>((resolve, reject) => {
+      const sent = request(asset, (response) => {
+        response.setEncoding('utf8');
+        // 收到第一段就放弃：停住的连接不会自己结束
+        response.once('data', (chunk: string) => {
+          sent.destroy();
+          resolve(chunk);
+        });
+        response.once('end', () => reject(new Error('停住的下载不该结束')));
+      });
+      sent.on('error', () => undefined);
+      sent.end();
+    });
+    expect(firstChunk).toBe('012');
     expect(await get(asset)).toMatchObject({ status: 200, body: '0123456789', isCut: false });
   });
 });
@@ -129,7 +144,7 @@ describe('模型的规矩照 GitHub 和「不可改 release」', () => {
 
   test('预发布、草稿当不了 latest；新发布的正式版默认就是 latest', async () => {
     const fake = await started();
-    publish(fake, { tag: 'app-v0.1.1-beta', isPrerelease: true, assets: {} });
+    fake.publishWithAssets({ tag: 'app-v0.1.1-beta', isPrerelease: true }, {});
     expect(() => fake.setLatest('app-v0.1.1-beta')).toThrow('当不了 latest');
     fake.createRelease({ tag: 'index-2', isDraft: true });
     expect(() => fake.setLatest('index-2')).toThrow('当不了 latest');
@@ -140,8 +155,8 @@ describe('模型的规矩照 GitHub 和「不可改 release」', () => {
 
   test('删了 latest 那条：回落到最近发布的正式 release，tag 还在', async () => {
     const fake = await started();
-    publish(fake, { tag: 'index-1', assets: {} });
-    publish(fake, { tag: 'index-2', assets: {} });
+    fake.publishWithAssets({ tag: 'index-1' }, {});
+    fake.publishWithAssets({ tag: 'index-2' }, {});
     fake.deleteRelease('index-2');
     expect(fake.latestTag()).toBe('index-1');
     expect(fake.tags()).toEqual(['index-1', 'index-2']);
@@ -149,15 +164,25 @@ describe('模型的规矩照 GitHub 和「不可改 release」', () => {
     expect(fake.latestTag()).toBeUndefined();
   });
 
-  test('同一个 tag 不能建两条；有 release 的 tag 删不掉；删过的 tag 名不能再用', async () => {
+  test('同一个 tag 不能建两条；有 release 的 tag 删不掉；发布过的 tag 名删了 release、删了 tag 都不能再用', async () => {
     const fake = await started();
-    publish(fake, { tag: 'index-1', assets: {} });
+    fake.publishWithAssets({ tag: 'index-1' }, {});
     expect(() => fake.createRelease({ tag: 'index-1' })).toThrow('已经有');
     expect(() => fake.deleteTag('index-1')).toThrow('先删 release');
     fake.deleteRelease('index-1');
+    expect(() => fake.createRelease({ tag: 'index-1' })).toThrow('不能再用');
     fake.deleteTag('index-1');
     expect(fake.tags()).toEqual([]);
     expect(() => fake.createRelease({ tag: 'index-1' })).toThrow('不能再用');
+  });
+
+  test('没发布过的草稿：删掉只删 release（没有 tag 可删），同一个名字能再建', async () => {
+    const fake = await started();
+    fake.createRelease({ tag: 'app-v0.1.1-beta', isPrerelease: true, isDraft: true });
+    fake.deleteRelease('app-v0.1.1-beta');
+    expect(() => fake.deleteTag('app-v0.1.1-beta')).toThrow('没有 app-v0.1.1-beta 这个 tag');
+    fake.createRelease({ tag: 'app-v0.1.1-beta', isPrerelease: true, isDraft: true });
+    expect(fake.releases().map((release) => release.tag)).toEqual(['app-v0.1.1-beta']);
   });
 
   test('列出来的 release 带着目标提交和每个附件的大小', async () => {
