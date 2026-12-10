@@ -4,13 +4,13 @@ import type { AppUpdateActions } from '../app-update/app-update-context.ts';
 import { updateMessages } from '../app-update/update-text.ts';
 
 /** 要换到哪一版：装下好的新版，或者回到上一个版本。 */
-export interface InstallTarget {
+interface InstallTarget {
   readonly kind: 'install' | 'swapBack';
   readonly version: string;
 }
 
 /** 点了确认以后：等主进程回话（装得了应用就退出），或者装不了的原因。 */
-export type InstallProgress =
+type InstallProgress =
   | { readonly kind: 'idle' }
   | { readonly kind: 'preparing' }
   | { readonly kind: 'refused'; readonly reason: string };
