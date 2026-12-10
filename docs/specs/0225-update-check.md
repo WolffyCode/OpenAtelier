@@ -1,7 +1,7 @@
 # 0225 软件更新：检查和下载
 
-> **状态：** 进行中（给 0184、0226 用的共享接口和假 GitHub 已完成，跟 0232 一批送审、合进 alpha；检查器、下载器、协议话题还在做）
-> **分支：** `feat/update-check`
+> **状态：** 进行中（共享接口和假 GitHub 已跟 0232 一批合进 alpha；检查器的主体在 `feat/update-core` 上做，见下面「检查和下载」）
+> **分支：** `feat/update-check`（共享接口，已合）、`feat/update-core`（检查和下载）
 
 ## 背景
 
@@ -27,7 +27,18 @@
 - [x] Mac 客户端能读「上一个版本」的版本和画布格式号（`readPreviousRelease`）；应用包里页面、host 的位置只写在 `packaged-layout.ts` 一处。
 - [x] `@openatelier/protocol` 的 `appUpdate` 话题单独提交（设计第 7.6 节），0227 的浮岛入口和应用菜单照它写，不等检查器做完：整份状态 `state`（阶段、正在用的版本、发现的版本和变更、下载进度、原因、一次性提示、上次检查时间、正在用的被撤回、上一个版本、上次换包结果）和六个方法（`check`、`download`、`cancelDownload`、`retry`、`skip`、`dismiss`）；主进程交给 host 的上下文 schema 也在这里。`appUpdate` 只有核心能提供。界面要靠的规则写在 schema 的注释里：`failed` 不带 `release` 是检查失败、带着是下载或核对失败可以重试；`problem` 不带「检查失败：」「更新失败：」前缀，由界面加；位置不对带 `blockedBy`（`translocated`、`notWritable`、`otherVolume`），界面按它给按钮；换包结果 `aborted`、`rolled-back` 一定有 `reason`。
 
-检查和下载（还在做）：照设计第 6、7 节，做完补在这里。
+检查和下载（照设计第 6、7 节；没打勾的还在做）：
+
+- [x] `app.json` 格式 2 带上发版钥匙 `releaseKeys`（signing.json 的证书指纹和清单公钥）：打包时给了证书才从 signing.json 读、经构建写进去，签名也照这一份；ad-hoc 签的包和开发版是 `null`，不查更新。
+- [x] 主进程只在打包版、`releaseKeys` 不为 `null` 时把更新上下文（清单公钥、证书指纹、测试钩子、运行中的应用、「上一个版本」）和系统给 GitHub 的代理经启动器交给 host；没交就不查，状态里写原因。
+- [x] 新包要满足的身份由上下文里的包名和证书指纹拼（`appRequirementOf`），不读运行中应用的签名；证书指纹不是 40 位十六进制、拼不出身份时整份上下文不认，不查也不装，原因写进状态。
+- [x] 检查器：先认准 latest 那一份（只从第一跳的 `Location` 取 tag），核签名、序号（比见过的小、同号不同内容都不用）、仓库；同通道比现在新、没撤回、没跳过、有本平台的包、系统版本够才提示；变更只列现在这版之后的。
+- [x] 下载核对：下到 `.part`，大小和 sha256 不对删掉重下一次；解开后核包名、版本、签名和身份，不对就失败、写明原因，不放进待装。
+- [x] 已下好的那一版被撤回、或者出了更新的：删掉下好的，提示换成新的（`#recheckReady`）。
+- [ ] 下载断了接着下、取消再下、磁盘空间不够：照设计第 7.4 节，测试还没写。
+- [ ] 装前再问一次（`confirmInstall`）经 `host.sock` 的端到端：撤回了回 `withdrawn`、出了更新的回 `newer`、拿不到回 `unreachable`。
+- [ ] 日志写进 `~/Library/Logs/<应用名>/update.log`（0183 留下的建议）。
+- [ ] 用测试证书打一个测试包，经假 GitHub 走一遍「查到 → 下载 → 核过 → 待装」。
 
 ## 设计
 

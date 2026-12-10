@@ -268,4 +268,13 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
     await invoke('check', { isManual: true });
     await stateWhere((candidate) => candidate.phase === 'upToDate');
   });
+
+  test('latest 退回到旧的那份清单（比见过的序号小）：整份不用，原因写明', async () => {
+    // 删掉最新的 index-4，GitHub 的 latest 回落到 index-3：签名照样核得过，只能靠序号认出它是旧的
+    fake.deleteRelease('index-4');
+    await invoke('dismiss', {});
+    await invoke('check', { isManual: true });
+    const state = await stateWhere((candidate) => candidate.phase === 'failed');
+    expect(state.problem).toContain('比上次的旧');
+  });
 });
