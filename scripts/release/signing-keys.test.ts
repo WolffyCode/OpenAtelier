@@ -16,7 +16,6 @@ import {
   checkSigningKeys,
   createSigningKeys,
   formatSigningConfig,
-  indexKeyIdOf,
   KEY_FILES,
   keyDirectory,
   readSigningConfig,
@@ -265,11 +264,6 @@ describe('换钥匙', () => {
 });
 
 describe('signing.json', () => {
-  test('钥匙编号是公钥原始字节 sha256 的前 16 位', () => {
-    const allZeroKey = Buffer.alloc(32).toString('base64');
-    expect(indexKeyIdOf(allZeroKey)).toBe('ed25519:66687aadf862bd77');
-  });
-
   test('读回来跟写进去的一样', () => {
     expect(readSigningConfig(join(keysDirectory, SIGNING_CONFIG_FILE))).toEqual(config);
   });

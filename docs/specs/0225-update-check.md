@@ -1,0 +1,46 @@
+# 0225 软件更新：检查和下载
+
+> **状态：** 进行中（先提交了给 0184、0226 用的共享接口；检查器、下载器、协议话题还在做）
+> **分支：** `feat/update-check`
+
+## 背景
+
+第一次 beta 发出去以后，装好的应用要自己发现新版本、下载、核对，等你点了再装。发布流水线（0184）往 GitHub 上发软件和一份签过名的总清单，安装和退回（0226）由 Mac 客户端的主进程做；这一份是中间那段：host 里的检查器拉总清单、核签名、下载、核软件包。三份同时做，所以总清单的格式、签名、给安装那一半的接口先单独提交，另外两份从那个提交拉分支。
+
+## 用户场景
+
+1. 用户开着 OpenAtelier Beta，过了 5 秒、之后每 4 小时查一次；有新版本时浮岛上出现提示（界面在 0227）。
+2. 用户点「更新」：后台下载，断了下次接着下；下完核大小、sha256、包名、版本、签名和身份，核过了等你点「重启并安装」。
+3. 有人拿旧的、或者被改过的清单骗软件：签名核不过、序号比见过的小，整份不用。
+4. 已下好的那一版被撤回了、或者又出了更新的：下好的删掉，提示换成新的。
+
+## 验收标准
+
+共享接口（先单独提交）：
+
+- [ ] `@openatelier/protocol` 有总清单、软件条目（也是 `app-entry.json`）、`changes[]` 项、签名文件的 schema 和格式号；插件条目先不拆，`app.beta`、`app.release` 可以是 `null`。
+- [ ] `@openatelier/host-core/release-signing` 签总清单、核签名、算钥匙编号，发布流水线和 host 共用这一份；0229 的钥匙脚本改用这里的钥匙编号算法。核签名时签名文件格式不对、钥匙不认识、签名核不过、清单格式不认识、仓库不对，都整份不用，说出原因。
+- [ ] `@openatelier/protocol` 有换包结果（就是 `swap-result.json`）、装前再问一次的回答、「上一个版本」的 schema。
+- [ ] `@openatelier/host-core/app-update-install`（只用 node）给出：数据目录里软件更新的文件放哪（`appUpdatePaths`）、核软件包（`verifyAppPackage`，措辞照 yyvpn）、读应用认的身份（`designatedRequirementOf`）、能不能就地换包（`installBlockOf`：临时位置、目录或包本身写不进、跨卷）。
+- [ ] `host.sock` 多两条只给主进程的路由：装前再问一次（`POST /app-update/confirm-install`）、交上换包结果（`POST /app-update/install-result`）；`@openatelier/host/launcher` 导出 `confirmAppInstall`、`recordAppInstallResult`。正文不对回 400、检查器出错回 500、没有检查器回 404；页面连不上 `host.sock`。
+- [ ] Mac 客户端能读「上一个版本」的版本和画布格式号（`readPreviousRelease`）；应用包里页面、host 的位置只写在 `packaged-layout.ts` 一处。
+
+检查和下载（还在做）：照设计第 6、7 节，做完补在这里。
+
+## 设计
+
+- **为什么先单独提交共享接口**：主人同意软件更新剩下的几份分三条线同时做（0225、0184、0226）。总清单格式、签名、给安装的接口三份都要用，先定下来、单独提交，另外两份从这个提交拉分支，免得各写一份。
+- **签名为什么放 host-core 不放 protocol**：protocol 浏览器端也引，不能带 `node:crypto`。host 本来就要核签名，签和核放在一起归 host-core，开一个只用 node 的子路径，根目录的发布脚本也能引。
+- **为什么 `confirmInstall`、`recordInstallResult` 走 `host.sock`**：窗口凭据页面也有，挂在协议的话题、方法上页面也调得到；设计要求这两个只给主进程调。`host.sock` 是数据目录里 0600 的 Unix 套接字，开沙箱的页面连不上，接回 host 时登记凭据走的也是它。
+- **为什么「上一个版本」在 Mac 客户端读**：它的 `app.json` 格式归 `apps/web` 的 `desktop-bridge.ts`，host-core 引不了页面的包；主进程本来就读自己的 `app.json`。
+- 根 `package.json` 加了 `@openatelier/host-core` 工作区依赖（0229 的钥匙脚本用它算钥匙编号，发布脚本也要用；发布脚本用到 protocol 的 schema 时由 0184 再加 `@openatelier/protocol`），`apps/host` 加了 `@openatelier/protocol` 和 `zod`，`apps/desktop` 加了 `@openatelier/host-core` 和 `@openatelier/protocol`。
+
+## 验收记录
+
+| 验收标准                   | 怎么验的                                                                                                                                                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 总清单 schema、签名        | `packages/host-core/src/updates/release-signing.test.ts`：钥匙编号（全零公钥的已知结果）、签了核得过、现用备用都认、签名文件格式不对、不认识的钥匙、清单被改过、格式不认识、仓库不对                            |
+| 0229 改用这里的钥匙编号    | `scripts/release/signing-keys.test.ts` 照常过（生成、核对、换钥匙都用新的算法）                                                                                                                                 |
+| 核软件包、身份、能不能换包 | `packages/host-core/src/updates/app-update-install.test.ts`：文件位置、previous 只认 `app-<版本>`、ad-hoc 签的假应用包名 / 版本 / 签名被改 / 身份不对各报各的原因、没签名读不出身份、临时位置、目录写不进、能装 |
+| host.sock 两条路由和启动器 | `apps/host/src/shell-socket.test.ts`「软件更新的两条路由」四条                                                                                                                                                  |
+| 读「上一个版本」           | `apps/desktop/src/previous-release.test.ts` 三条                                                                                                                                                                |

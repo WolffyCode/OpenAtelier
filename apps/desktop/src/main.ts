@@ -16,15 +16,15 @@ import { join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isAppPage, PAGE_URL, SCHEME } from './app-page.ts';
+import { packagedHostScriptIn, packagedWebRootIn } from './packaged-layout.ts';
 import { loginShellOf, readShellEnvironment } from './shell-environment.ts';
 import { createWindowBackgroundStore, type WindowBackgroundStore } from './window-background.ts';
 
-// 打包以后页面产物、host 都在应用包的 Resources/app 下（需求 0224）；开发时在仓库里
-const PACKAGED_RESOURCES = join(process.resourcesPath, 'app');
+// 打包以后页面产物、host 都在应用包里（布局见 packaged-layout.ts）；开发时在仓库里
 const WEB_ROOT = app.isPackaged
-  ? join(PACKAGED_RESOURCES, 'web')
+  ? packagedWebRootIn(process.resourcesPath)
   : fileURLToPath(new URL('../../web/dist/', import.meta.url));
-const HOST_SCRIPT = app.isPackaged ? join(PACKAGED_RESOURCES, 'host', 'host.js') : HOST_ENTRY;
+const HOST_SCRIPT = app.isPackaged ? packagedHostScriptIn(process.resourcesPath) : HOST_ENTRY;
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url));
 // 跟 preload.cjs 里的一样，改了要一起改
 const LOCAL_HOST_CHANNEL = 'openatelier:local-host';

@@ -57,6 +57,7 @@
   },
   "devDependencies": {
     "@openatelier/host": "workspace:*",
+    "@openatelier/host-core": "workspace:*",
     "@openatelier/sdk": "workspace:*",
     "@openatelier/testkit": "workspace:*",
     "@openatelier/web": "workspace:*",
