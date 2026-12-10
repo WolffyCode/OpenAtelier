@@ -14,6 +14,9 @@ importers:
       '@openatelier/host-core':
         specifier: workspace:*
         version: link:packages/host-core
+      '@openatelier/protocol':
+        specifier: workspace:*
+        version: link:packages/protocol
       '@openatelier/sdk':
         specifier: workspace:*
         version: link:packages/sdk

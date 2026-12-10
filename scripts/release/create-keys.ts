@@ -1,20 +1,31 @@
 /**
- * 生成发版用的钥匙（维护者在自己的 Mac 上跑一次）：`pnpm release:create-keys <加密映像的挂载点>`。
- * 私钥只写进那个目录；屏幕上打印的是要进仓库的公开部分，原样存成 `scripts/release/signing.json`。
- * 步骤和备份见 docs/releasing.md。
+ * 生成发版用的钥匙（维护者跑一次，需求 0232）：`pnpm release:create-keys`。生成一张证书和一把清单钥匙，私钥经 gh 直接写进
+ * GitHub `publish` 环境的机密、本机不留；公开的部分写成 `scripts/release/signing.json`，照常提交。步骤见 docs/releasing.md。
  */
-import { resolve } from 'node:path';
-import { createSigningKeys, formatSigningConfig } from './signing-keys.ts';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { RELEASE_REPOSITORY } from '@openatelier/protocol';
+import { createSigningKeys, formatSigningConfig, SIGNING_CONFIG_FILE } from './signing-keys.ts';
 
-const USAGE_ERROR = 2;
+const PUBLISH_ENVIRONMENT = 'publish';
+const FAILED = 1;
 
-const target = process.argv[2];
-if (target === undefined) {
-  console.error('用法：pnpm release:create-keys <加密磁盘映像的挂载点>');
-  process.exit(USAGE_ERROR);
+try {
+  const config = createSigningKeys(
+    join(import.meta.dirname, SIGNING_CONFIG_FILE),
+    (name, value) => {
+      // 值经标准输入交给 gh，不上命令行、不落盘
+      execFileSync(
+        'gh',
+        ['secret', 'set', name, '--env', PUBLISH_ENVIRONMENT, '--repo', RELEASE_REPOSITORY],
+        { input: value, stdio: ['pipe', 'inherit', 'inherit'] },
+      );
+      console.log(`已写进 GitHub 的 ${PUBLISH_ENVIRONMENT} 环境：${name}`);
+    },
+  );
+  console.log(`\n公开的部分已写进 scripts/release/${SIGNING_CONFIG_FILE}，照常提交：\n`);
+  console.log(formatSigningConfig(config));
+} catch (error) {
+  console.error(`没生成成：${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = FAILED;
 }
-const directory = resolve(target);
-const config = createSigningKeys(directory);
-console.log(`钥匙已生成在 ${directory}（certificates/、index-keys/ 下现用、备用各一把）。`);
-console.log('下面是要进仓库的公开部分，存成 scripts/release/signing.json：\n');
-console.log(formatSigningConfig(config));

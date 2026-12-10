@@ -62,12 +62,12 @@ const EXPECTED = {
   appName: APP_NAME,
   bundleId: BUNDLE_ID,
   version: '0.1.1-beta',
-  requirement: appRequirementOf(BUNDLE_ID, ['00']),
+  requirement: appRequirementOf(BUNDLE_ID, '00'),
 };
 
-test('应用认的身份：包名，加上给的几张证书之一（指纹按 codesign 的写法小写）', () => {
-  expect(appRequirementOf('com.wolffycode.openatelier.beta', ['AAA', 'BBB'])).toBe(
-    'identifier "com.wolffycode.openatelier.beta" and (certificate leaf = H"aaa" or certificate leaf = H"bbb")',
+test('应用认的身份：包名，加上 signing.json 里那张证书（指纹按 codesign 的写法小写）', () => {
+  expect(appRequirementOf('com.wolffycode.openatelier.beta', 'AABB')).toBe(
+    'identifier "com.wolffycode.openatelier.beta" and certificate leaf = H"aabb"',
   );
 });
 

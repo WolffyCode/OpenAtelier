@@ -1,15 +1,15 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { rcodesignPath } from './rcodesign.ts';
 import {
   appRequirementOf,
   designatedRequirementOf,
 } from '@openatelier/host-core/app-update-install';
-import { rcodesignPath } from './rcodesign.ts';
 import { fillHelperExecutables, plistValueOf, signApp, type SigningIdentity } from './sign-app.ts';
-import { createSigningKeys, KEY_FILES, keyDirectory, type SigningConfig } from './signing-keys.ts';
+import { type GeneratedKeys, generateSigningKeys, SIGNING_SECRETS } from './signing-keys.ts';
 
 const BUNDLE_ID = 'com.example.openatelier-sign-test';
 // 现生成两套证书要几秒；签名、校验也是起进程
@@ -52,29 +52,24 @@ function fakeApp(): string {
   return app;
 }
 
-function identityOf(
-  keys: string,
-  config: SigningConfig,
-  role: 'current' | 'backup',
-): SigningIdentity {
-  const certificates = keyDirectory(keys, 'certificates', role);
-  return {
-    p12File: join(certificates, KEY_FILES.p12),
-    p12PasswordFile: join(certificates, KEY_FILES.p12Password),
-    certificateSha1s: config.certificates.map((entry) => entry.sha1),
-  };
+/** 把现生成的测试证书写成 p12 和口令文件（测试用；正式的私钥只在 GitHub 的机密里）。 */
+function identityOf(keys: GeneratedKeys): SigningIdentity {
+  const directory = newDirectory();
+  const p12File = join(directory, 'signing.p12');
+  const p12PasswordFile = join(directory, 'p12-password.txt');
+  writeFileSync(p12File, Buffer.from(keys.secrets[SIGNING_SECRETS.p12], 'base64'));
+  writeFileSync(p12PasswordFile, keys.secrets[SIGNING_SECRETS.p12Password]);
+  return { p12File, p12PasswordFile, certificateSha1: keys.config.certificateSha1 };
 }
 
 function satisfies(app: string, requirement: string): boolean {
   return spawnSync('/usr/bin/codesign', ['--verify', '-R', `=${requirement}`, app]).status === 0;
 }
 
-let keys = '';
-let config: SigningConfig;
+let keys: GeneratedKeys;
 
 beforeAll(() => {
-  keys = newDirectory();
-  config = createSigningKeys(keys);
+  keys = generateSigningKeys();
 }, SIGN_TEST_TIMEOUT_MS);
 
 afterAll(() => {
@@ -106,14 +101,12 @@ test.each(['beta', 'release'] as const)('%s 的包没给证书就拒绝，不 ad
 // 跳过时测试报告里能看到这个标题：本机没下载过 rcodesign，先跑一次 pnpm package:app
 describe.runIf(hasRcodesign)('签名（要缓存里的 rcodesign，没有就跳过）', () => {
   test(
-    '现用证书签的：严格校验过，签名里认的身份就是「包名 + 现用或备用」',
+    '正式证书签的：严格校验过，签名里认的身份就是「包名 + 这张证书」',
     async () => {
       const app = fakeApp();
-      signApp(app, { channel: 'beta', identity: identityOf(keys, config, 'current') });
-      const requirement = appRequirementOf(
-        BUNDLE_ID,
-        identityOf(keys, config, 'current').certificateSha1s,
-      );
+      const identity = identityOf(keys);
+      signApp(app, { channel: 'beta', identity });
+      const requirement = appRequirementOf(BUNDLE_ID, identity.certificateSha1);
       expect(await designatedRequirementOf(app)).toBe(requirement);
       expect(satisfies(app, requirement)).toBe(true);
     },
@@ -121,22 +114,11 @@ describe.runIf(hasRcodesign)('签名（要缓存里的 rcodesign，没有就跳�
   );
 
   test(
-    '备用证书签的新版，旧版按自己认的身份核得过；别的证书签的核不过',
+    '别的证书签的核不过：钥匙丢了换一套，已装的软件就认不出新版',
     () => {
-      const requirement = appRequirementOf(
-        BUNDLE_ID,
-        identityOf(keys, config, 'current').certificateSha1s,
-      );
-      const byBackup = fakeApp();
-      signApp(byBackup, { channel: 'beta', identity: identityOf(keys, config, 'backup') });
-      expect(satisfies(byBackup, requirement)).toBe(true);
-      const otherKeys = newDirectory();
-      const otherConfig = createSigningKeys(otherKeys);
+      const requirement = appRequirementOf(BUNDLE_ID, keys.config.certificateSha1);
       const byStranger = fakeApp();
-      signApp(byStranger, {
-        channel: 'beta',
-        identity: identityOf(otherKeys, otherConfig, 'current'),
-      });
+      signApp(byStranger, { channel: 'beta', identity: identityOf(generateSigningKeys()) });
       expect(satisfies(byStranger, requirement)).toBe(false);
     },
     SIGN_TEST_TIMEOUT_MS,
@@ -148,11 +130,7 @@ describe.runIf(hasRcodesign)('签名（要缓存里的 rcodesign，没有就跳�
       const app = fakeApp();
       signApp(app, { channel: 'alpha', identity: undefined });
       expect(await designatedRequirementOf(app)).toMatch(/^cdhash H"[0-9a-f]+"/);
-      const requirement = appRequirementOf(
-        BUNDLE_ID,
-        identityOf(keys, config, 'current').certificateSha1s,
-      );
-      expect(satisfies(app, requirement)).toBe(false);
+      expect(satisfies(app, appRequirementOf(BUNDLE_ID, keys.config.certificateSha1))).toBe(false);
     },
     SIGN_TEST_TIMEOUT_MS,
   );

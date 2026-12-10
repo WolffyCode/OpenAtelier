@@ -1,6 +1,6 @@
 # 0224 Mac 打包和签名
 
-> **状态：** 已完成（瘦身那一条还差主人在开发版和测试包里各开一次 Claude 对话的人工确认）
+> **状态：** 已完成（瘦身那一条：开发版主人已验过，测试包待验）
 > **分支：** `feat/desktop-packaging`
 
 ## 背景
@@ -67,7 +67,7 @@
 | 无窗口冒烟                   | 三遍都过；跑完 `pgrep` 查过没有留下应用、host、引擎进程。复审后改成脚本自己查、强杀、算没过（`processesUnder`、`quitApp`），冒烟没过删 zip：在 0183 分支上 ad-hoc 打了一遍，第一遍撞到 host 的锁文件刚建好还没写完（读到空文件就报错），冒烟按新规矩算没过、zip 删了、没有包里的进程留下；改成「锁文件读不出就下一轮再读」后再打一遍，冒烟过，zip 209.6 MB   |
 | 空壳版、测试包、指定版本     | 空壳版那一遍；`--test`、`--version` 经 `apps/web/build.test.ts` 的「测试构建的 app.json 认测试变量」「打包时指定的版本号决定通道和身份」验                                                                                                                                                                                                                   |
 | rcodesign 钉版本、核 sha256  | 用空的临时缓存目录（`XDG_CACHE_HOME`）调一次 `ensureRcodesign()`：经代理下载、核过 sha256、解出 0.29.0                                                                                                                                                                                                                                                       |
-| 瘦身：自带的 claude 不装     | `pnpm-workspace.yaml` 加了 `ignoredOptionalDependencies` 以后，锁文件里没有 `claude-agent-sdk-darwin-arm64`，开发版的依赖里 Claude SDK 也解析不到它；`pnpm check:engine`（真实引擎、本机真实的 claude 和 codex）107 条全过，没有哪条用到自带的那份；维护者在开发版和测试包里各开一次 Claude 对话（待验）                                                     |
+| 瘦身：自带的 claude 不装     | `pnpm-workspace.yaml` 加了 `ignoredOptionalDependencies` 以后，锁文件里没有 `claude-agent-sdk-darwin-arm64`，开发版的依赖里 Claude SDK 也解析不到它；`pnpm check:engine`（真实引擎、本机真实的 claude 和 codex）107 条全过，没有哪条用到自带的那份；2026-12-10 主人在开发版里验过，通过；测试包待验                                                          |
 | 瘦身：node-pty 别平台的不拷  | `scripts/release/engine-modules.test.ts`：排除规则逐条、拷进应用包以后只剩本平台、自带的 claude 装上了会报、少了引擎用得到的会报                                                                                                                                                                                                                             |
 | 瘦身后的包                   | 在 0183 分支（含 0224）上用测试证书打了一遍：打包检查全过（含「自带的 claude 没装」「node-pty 只留 darwin-arm64」「引擎直接依赖的包和 Claude SDK 都在」「node-pty 的 darwin-arm64 原生模块在」），冒烟过，zip 从 368 MB 降到 209.6 MB                                                                                                                        |
 | 文档                         | `docs/releasing.md` 的「打包」一节                                                                                                                                                                                                                                                                                                                           |

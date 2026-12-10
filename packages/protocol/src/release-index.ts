@@ -6,6 +6,8 @@ import { z } from 'zod';
  * 自己这一版的格式，对不上整份不用。
  */
 export const RELEASE_INDEX_FORMAT = 1;
+/** 发布在哪个 GitHub 仓库：软件只认这里的清单，流水线和生成钥匙的命令只往这里写。 */
+export const RELEASE_REPOSITORY = 'WolffyCode/OpenAtelier';
 /** `index.json.sig`（以后插件包的 `plugin.sig` 也是）的格式号。 */
 export const INDEX_SIGNATURE_FORMAT = 1;
 
@@ -59,10 +61,9 @@ export const releaseIndexSchema = z.object({
   }),
 });
 
-/** 签名文件：签的是被签文件的原始字节；`keyId` = `ed25519:` + 公钥原始 32 字节 sha256 的前 16 位十六进制。 */
+/** 签名文件：签的是被签文件的原始字节。清单钥匙只有一把（需求 0232），不带钥匙编号。 */
 export const indexSignatureSchema = z.object({
   format: z.literal(INDEX_SIGNATURE_FORMAT),
-  keyId: z.string(),
   /** Ed25519 签名的 base64。 */
   signature: z.string(),
 });
