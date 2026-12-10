@@ -11,7 +11,7 @@ import {
   type ProtocolClient,
 } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test } from 'vitest';
-import { readAppVersion } from './app-version.ts';
+import { DEV_APP_VERSION } from './environment.ts';
 import { deadPid } from './testing/dead-pid.ts';
 
 const EXAMPLE_ENTRY = new URL('testing/example-host.ts', import.meta.url);
@@ -131,7 +131,7 @@ describe('host 进程', () => {
       expect(failure.exit.code).toBe(0);
       const owner = {
         pid: first.child.pid,
-        version: readAppVersion(),
+        version: DEV_APP_VERSION,
         port: first.port,
         hostId: first.hostId,
       };

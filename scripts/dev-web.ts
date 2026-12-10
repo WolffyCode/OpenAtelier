@@ -6,15 +6,21 @@
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { HOST_ENTRY, LocalHost } from '@openatelier/host/launcher';
+import { appVersionOf } from './release/versions.ts';
 
 const DEV_HOST_HOME_NAME = '.openatelier-dev';
+const REPOSITORY = fileURLToPath(new URL('..', import.meta.url));
 // argv 的前两项是 node 和这个脚本的路径，后面的原样交给 vite
 const ARGUMENTS_START = 2;
 
 const home = process.env.OPENATELIER_HOME ?? join(homedir(), DEV_HOST_HOME_NAME);
+// 页面和 host 用同一个版本号：算一次，host 经启动器拿、Vite 经环境变量拿
+const appVersion = appVersionOf(REPOSITORY);
 const localHost = new LocalHost({
   home,
+  appVersion,
   command: { executable: process.execPath, args: [HOST_ENTRY], env: process.env },
   log: (message) => console.log(`[host] ${message}`),
 });
@@ -25,7 +31,11 @@ const vite = spawn(
   ['--filter', '@openatelier/web', 'run', 'dev', ...process.argv.slice(ARGUMENTS_START)],
   {
     stdio: 'inherit',
-    env: { ...process.env, VITE_OPENATELIER_LOCAL_HOST: JSON.stringify(endpoint) },
+    env: {
+      ...process.env,
+      VITE_OPENATELIER_LOCAL_HOST: JSON.stringify(endpoint),
+      OPENATELIER_APP_VERSION: appVersion,
+    },
   },
 );
 // Ctrl+C 交给 vite 自己收尾，它退出后这里再停 host

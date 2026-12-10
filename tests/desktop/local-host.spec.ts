@@ -27,9 +27,15 @@ function localHostsOf(window: Page): Promise<LocalHostState[]> {
   );
 }
 
+// 页面构建写在产物旁边的 app.json（需求 0182）
+const APP_INFO = new URL('../../apps/web/dist/app.json', import.meta.url);
+
+async function hostLockOf(home: string): Promise<object> {
+  return Object(JSON.parse(await readFile(join(home, 'host.lock'), 'utf8')));
+}
+
 async function hostPidOf(home: string): Promise<number> {
-  const lock: unknown = JSON.parse(await readFile(join(home, 'host.lock'), 'utf8'));
-  return Number(typeof lock === 'object' && lock !== null ? Reflect.get(lock, 'pid') : Number.NaN);
+  return Number(Reflect.get(await hostLockOf(home), 'pid'));
 }
 
 function isPidRunning(pid: number): boolean {
@@ -52,6 +58,18 @@ test('启动后拉起本机 host，页面经 preload 拿到地址和凭据连上
   await desktop.quit(app);
   expect(isPidRunning(pid)).toBe(false);
   await expect(access(join(desktop.home, 'host.lock'))).rejects.toThrow('ENOENT');
+});
+
+test('主进程把 app.json 里的版本交给 host：host 记在锁里的就是它（需求 0182）', async () => {
+  const { app, window } = await desktop.launchWithTestHook();
+  await expect
+    .poll(() => localHostsOf(window), HOST_WAIT)
+    .toEqual([expect.objectContaining({ isLocal: true, state: 'online' })]);
+  const appInfo: unknown = JSON.parse(await readFile(APP_INFO, 'utf8'));
+  expect(Reflect.get(await hostLockOf(desktop.home), 'version')).toBe(
+    Reflect.get(Object(appInfo), 'version'),
+  );
+  await desktop.quit(app);
 });
 
 test('杀掉 host：主进程重新拉起它，页面先断开、再自己回到在线，hostId 不变、换了一次启动', async () => {

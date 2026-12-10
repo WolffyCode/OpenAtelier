@@ -1,6 +1,5 @@
 {
   "name": "@openatelier/root",
-  "version": "0.0.0",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -56,7 +55,8 @@
     "new:plugin": "node scripts/new-plugin.ts",
     "release:create-keys": "node scripts/release/create-keys.ts",
     "release:check-keys": "node scripts/release/check-keys.ts",
-    "release:rotate-keys": "node scripts/release/rotate-keys.ts"
+    "release:rotate-keys": "node scripts/release/rotate-keys.ts",
+    "release:app-version": "node scripts/release/app-version.ts"
   },
   "devDependencies": {
     "@openatelier/host": "workspace:*",

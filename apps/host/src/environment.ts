@@ -20,14 +20,23 @@ export interface HostEnvironment {
    * agent 在里面再起的 host 都不跟着进安全模式。
    */
   readonly isSafeMode: boolean;
+  /**
+   * `OPENATELIER_APP_VERSION`：软件的完整版本号，由拉起 host 的一方从构建出来的 app.json 读了交过来（需求 0182）；
+   * 没给（直接跑入口、测试）是 {@link DEV_APP_VERSION}。读完就从环境里删掉，agent 在里面再起的 host 不会认错版本。
+   */
+  readonly appVersion: string;
 }
+
+/** 没人告诉版本时的版本号：没打包的开发版。 */
+export const DEV_APP_VERSION = '0.0.0-alpha';
 
 const HOME_VARIABLE = 'OPENATELIER_HOME';
 const PORT_VARIABLE = 'OPENATELIER_PORT';
 const TEST_CREDENTIAL_VARIABLE = 'OPENATELIER_TEST_CREDENTIAL_FILE';
-// 这两个不在 USED_VARIABLES 里：读完由 removeUnusedVariables 删掉
+// 这几个不在 USED_VARIABLES 里：读完由 removeUnusedVariables 删掉
 const WINDOW_CREDENTIAL_VARIABLE = 'OPENATELIER_WINDOW_CREDENTIAL';
 const SAFE_MODE_VARIABLE = 'OPENATELIER_SAFE_MODE';
+const APP_VERSION_VARIABLE = 'OPENATELIER_APP_VERSION';
 const SAFE_MODE_ON = '1';
 const USED_VARIABLES: ReadonlySet<string> = new Set([
   HOME_VARIABLE,
@@ -35,9 +44,6 @@ const USED_VARIABLES: ReadonlySet<string> = new Set([
   TEST_CREDENTIAL_VARIABLE,
 ]);
 const OWN_PREFIX = 'OPENATELIER_';
-// Mac 客户端为了用 Electron 自带的 Node 跑 host 才设的；往下传，agent 跑的 Electron 应用（比如 VS Code 的命令行）
-// 也会被当成 Node 跑
-const ELECTRON_AS_NODE_VARIABLE = 'ELECTRON_RUN_AS_NODE';
 const DEFAULT_HOME_NAME = '.openatelier';
 const MAX_PORT = 65_535;
 const PORT_PATTERN = /^\d+$/;
@@ -72,14 +78,19 @@ export function readHostEnvironment(
     windowCredential: nonEmpty(environment[WINDOW_CREDENTIAL_VARIABLE]),
     userHome,
     isSafeMode: environment[SAFE_MODE_VARIABLE] === SAFE_MODE_ON,
+    appVersion: nonEmpty(environment[APP_VERSION_VARIABLE]) ?? DEV_APP_VERSION,
   };
 }
 
-/** 删掉继承来的、这次不用的 `OPENATELIER_*` 和 `ELECTRON_RUN_AS_NODE`，免得往下传给插件拉起的进程。 */
+/**
+ * 删掉继承来的、这次不用的 `OPENATELIER_*`，免得往下传给插件拉起的进程。
+ * `ELECTRON_RUN_AS_NODE` 留着（需求 0182）：Mac 客户端用它让 Electron 自带的 Node 跑 host，引擎再用同一个程序起它的
+ * 后台进程，正要它；内部引擎起 agent 和终端时会自己去掉它，agent 跑的 Electron 应用不受影响。
+ */
 export function removeUnusedVariables(environment: Record<string, string | undefined>): void {
   for (const name of Object.keys(environment)) {
     const isUnusedOwnVariable = name.startsWith(OWN_PREFIX) && !USED_VARIABLES.has(name);
-    if (isUnusedOwnVariable || name === ELECTRON_AS_NODE_VARIABLE) {
+    if (isUnusedOwnVariable) {
       Reflect.deleteProperty(environment, name);
     }
   }

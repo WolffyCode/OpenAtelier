@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { isSameRelease, readAppVersion } from './app-version.ts';
+import { isSameRelease } from './app-version.ts';
 import { isPidRunning } from './host-lock.ts';
 import { parseLaunchLine, type LaunchLine, type RunningLine } from './launch-lines.ts';
 import { SHELL_SOCKET_NAME, WINDOW_CREDENTIALS_PATH } from './shell-socket.ts';
@@ -29,6 +29,11 @@ export interface LocalHostOptions {
   readonly home: string;
   /** 怎么跑 host：一般是 {@link HOST_ENTRY}；已经在跑的 host 版本跟这个包不同就请它退出。 */
   readonly command: HostCommand;
+  /**
+   * 软件的完整版本号（构建出来的 app.json 里的），经 `OPENATELIER_APP_VERSION` 交给拉起的 host；在跑的 host 跟它
+   * 同一版（不看提交号）才接上。
+   */
+  readonly appVersion: string;
   /** 启动器自己的事（拉起、接回、重启、host 的标准错误）写到哪；不给就不记。 */
   readonly log?: ((message: string) => void) | undefined;
 }
@@ -161,8 +166,6 @@ function registerCredential(home: string, credential: string): Promise<void> {
 export class LocalHost {
   private readonly options: LocalHostOptions;
   private readonly credential = randomBytes(CREDENTIAL_BYTES).toString('base64url');
-  // 这份代码的软件版本：在跑的 host 跟它同一版（不看提交号）才接上
-  private readonly appVersion = readAppVersion();
   private readonly listeners = new Set<(endpoint: LocalHostEndpoint) => void>();
   private endpoint: LocalHostEndpoint | undefined;
   private starting: Promise<LocalHostEndpoint> | undefined;
@@ -256,6 +259,7 @@ export class LocalHost {
         OPENATELIER_HOME: home,
         OPENATELIER_PORT: String(port),
         OPENATELIER_WINDOW_CREDENTIAL: this.credential,
+        OPENATELIER_APP_VERSION: this.options.appVersion,
       },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -272,7 +276,7 @@ export class LocalHost {
 
   // 已经有 host 在跑：同版本、监听好了就接上；还没监听好就等一会儿再试；版本不同就请它退出，再试一次
   private async settleRunning(running: RunningLine): Promise<LocalHostEndpoint | undefined> {
-    const isSameVersion = isSameRelease(running.version, this.appVersion);
+    const isSameVersion = isSameRelease(running.version, this.options.appVersion);
     if (isSameVersion && running.port !== null) {
       await registerCredential(this.options.home, this.credential);
       this.watchAttached(running.pid);

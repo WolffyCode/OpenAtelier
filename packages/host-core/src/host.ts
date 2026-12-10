@@ -18,6 +18,7 @@ import { provideConfigService } from './config/config-service.ts';
 import { HostConfigService } from './config/host-config.ts';
 import { HostServer } from './connection/host-server.ts';
 import { provideFsService } from './fs/fs-service.ts';
+import { secureSecretsDirectory } from './fs/secure-secrets-directory.ts';
 import {
   issueWindowCredential,
   loadHostId,
@@ -271,6 +272,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
   const hub = new RemoteHub(root, (ctx, serviceName) => plugins.assertCanProvide(ctx, serviceName));
   await provideCoreServices(hub, { home, userHome: options.userHome, timers, ...services });
   const logger = root.logger('host');
+  await secureSecretsDirectory(app.paths.secrets, (message) => logger.warn('%s', message));
   const server = new HostServer({
     hub,
     identity: { hostId, hostEpoch, hostVersion: appVersion },

@@ -13,6 +13,6 @@ declare module 'virtual:openatelier/test-plugins' {
 }
 
 declare module 'virtual:openatelier/app-version' {
-  /** 软件的完整版本号：根 package.json 的三段 + 通道 + 提交号。 */
+  /** 软件的完整版本号：按 Git 历史算的三段 + 通道（alpha 带提交号），跟 app.json 里的一样。 */
   export const appVersion: string;
 }

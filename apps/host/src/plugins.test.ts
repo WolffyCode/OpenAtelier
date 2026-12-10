@@ -14,7 +14,7 @@ import {
   type ProtocolClient,
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { readAppVersion } from './app-version.ts';
+import { DEV_APP_VERSION } from './environment.ts';
 import { BROKEN, DEMO_BACKEND, IMPOSTOR_ID } from './testing/plugin-lab.ts';
 import {
   call,
@@ -63,8 +63,8 @@ describe('插件机制（真实 host 进程）', () => {
     await host.stop();
   });
 
-  test('welcome 报这台 host 上的插件、插件接口级别、是不是安全模式；hostVersion 是软件的完整版本号', () => {
-    expect(welcome.hostVersion).toBe(readAppVersion());
+  test('welcome 报这台 host 上的插件、插件接口级别、是不是安全模式；hostVersion 是软件的完整版本号（测试里没人交版本，是开发版的号）', () => {
+    expect(welcome.hostVersion).toBe(DEV_APP_VERSION);
     expect(welcome.pluginApi).toEqual({ level: PLUGIN_API_LEVEL, min: PLUGIN_API_MIN_LEVEL });
     expect(welcome.safeMode).toBe(false);
     expect(pluginIn(welcome.plugins, EXAMPLE_ID)).toMatchObject({

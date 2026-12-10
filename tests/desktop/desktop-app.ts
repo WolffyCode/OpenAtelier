@@ -4,6 +4,8 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -119,6 +121,16 @@ export class DesktopUnderTest {
       throw new Error('页面上没有测试钩子：要先跑测试构建，用 pnpm test:desktop 跑');
     }
     return launched;
+  }
+
+  /** 用同一个数据目录再起一个应用进程（不经 Playwright），等它自己退出，给出退出码。 */
+  async runAnotherInstance(): Promise<number | null> {
+    const child = spawn(electronExecutable, [desktopApp], {
+      env: environmentWithHome(this.home),
+      stdio: 'ignore',
+    });
+    const [exitCode]: unknown[] = await once(child, 'exit');
+    return typeof exitCode === 'number' ? exitCode : null;
   }
 
   /** 关掉一个应用。 */

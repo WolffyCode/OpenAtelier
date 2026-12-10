@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   isCanvasZoomShortcut,
+  parseAppBuildInfo,
   parseBackgroundColor,
   parseShortcutOverrides,
 } from './desktop-bridge.ts';
@@ -63,5 +64,38 @@ describe('主进程要让给画布的缩放键（需求 0189）', () => {
     const keyboard = { platform: 'mac', overrides: { 'shell:zoomReset': ['Meta+Alt+0'] } } as const;
     expect(isCanvasZoomShortcut(pressOf('0', 'Digit0'), keyboard)).toBe(false);
     expect(isCanvasZoomShortcut(pressOf('0', 'Digit0', ['Meta', 'Alt']), keyboard)).toBe(true);
+  });
+});
+
+describe('app.json（需求 0182）', () => {
+  const BETA_INFO = {
+    format: 1,
+    version: '0.1.1-beta',
+    channel: 'beta',
+    commit: '1a2b3c4d',
+    builtAt: '2026-12-10T00:00:00.000Z',
+    identity: {
+      appName: 'OpenAtelier Beta',
+      bundleId: 'com.wolffycode.openatelier.beta',
+      hostHomeName: '.openatelier-beta',
+    },
+    pluginApi: { level: 1, minLevel: 1 },
+    dataFormats: { canvas: 1 },
+    hasTestHooks: false,
+  };
+
+  test('字段都对就原样读出来', () => {
+    expect(parseAppBuildInfo(JSON.stringify(BETA_INFO))).toEqual(BETA_INFO);
+  });
+
+  test.each([
+    ['通道不是那三个之一', { channel: 'nightly' }, 'channel'],
+    ['通道跟版本号里的不一样', { channel: 'release' }, 'channel'],
+    ['版本号没写通道', { version: '0.1.1' }, 'version'],
+    ['格式号不认识', { format: 2 }, 'format'],
+  ])('%s：报出是哪个字段', (_case, change, field) => {
+    expect(() => parseAppBuildInfo(JSON.stringify({ ...BETA_INFO, ...change }))).toThrow(
+      `不对的字段：${field}`,
+    );
   });
 });

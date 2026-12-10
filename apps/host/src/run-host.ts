@@ -1,7 +1,6 @@
 import { homedir } from 'node:os';
 import { createHost, type Host, type PluginCandidate } from '@openatelier/host-core';
 import { HOST_STOP_TIMEOUT_MS } from '@openatelier/sdk';
-import { readAppVersion } from './app-version.ts';
 import { readHostEnvironment, removeUnusedVariables, type HostEnvironment } from './environment.ts';
 import { acquireHostLock, type HostLock } from './host-lock.ts';
 import { formatLaunchLine } from './launch-lines.ts';
@@ -109,7 +108,7 @@ export type HostPluginsOf = () => Promise<readonly PluginCandidate[]>;
 async function startHostProcess(pluginsOf: HostPluginsOf): Promise<void> {
   const environment = readHostEnvironment(process.env, homedir());
   removeUnusedVariables(process.env);
-  const appVersion = readAppVersion();
+  const { appVersion } = environment;
   const attempt = await acquireHostLock(environment.home, appVersion);
   if (attempt.kind === 'held') {
     // 照内部引擎：数据目录上已经有 host 在跑，告诉调用方去连它，自己退出；带上版本，调用方据此接回或者请它退出
