@@ -138,7 +138,8 @@ describe('设置面板的容器（需求 0219）', () => {
   });
 
   test('缩回途中又打开：从此刻的样子接着长，不先跳回 0.42 倍', async () => {
-    const { runtime } = await renderWorkbench();
+    // 测的是缩放的那段动画：单测默认减少动态效果（需求 0218），这里要开着
+    const { runtime } = await renderWorkbench({ motion: 'full' });
     await openPanel();
     await motionSettled();
     runtime.settings.close();
