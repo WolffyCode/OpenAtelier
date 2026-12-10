@@ -53,6 +53,14 @@ export type InstallConfirmation = z.output<typeof installConfirmationSchema>;
 /** 「上一个版本」，见 {@link previousReleaseSchema}。 */
 export type PreviousRelease = z.output<typeof previousReleaseSchema>;
 
+/**
+ * 换到画布格式号是 `target` 的那一版，画布布局会不会清空：跟现在这一版的格式号（`current`）不一样就清空，那边按全局规矩
+ * 当没有（设计第 9.3 节）。浮岛的确认卡和主进程的「回到上一个版本…」对话框都按它说。
+ */
+export function willClearCanvas(target: number, current: number): boolean {
+  return target !== current;
+}
+
 /** 证书的 SHA-1 指纹：40 位十六进制（signing.json 里是大写，codesign 打出来是小写，都认）。 */
 const CERTIFICATE_SHA1_PATTERN = /^[0-9a-f]{40}$/i;
 

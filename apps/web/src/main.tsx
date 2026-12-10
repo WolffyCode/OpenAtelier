@@ -1,5 +1,6 @@
 import {
   AppearanceRuntimeService,
+  AppUpdateService,
   ConfigService,
   ConversationsService,
   createClientAppInfo,
@@ -19,7 +20,12 @@ import {
   type Locale,
 } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
-import { firstCanvasOf, unreadableCanvasOf } from '@openatelier/workbench';
+import {
+  firstCanvasOf,
+  unreadableCanvasOf,
+  type AppUpdateActions,
+  type AppUpdateEntry,
+} from '@openatelier/workbench';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { appVersion } from 'virtual:openatelier/app-version';
@@ -144,10 +150,31 @@ function connectLocalHost(
   );
 }
 
-// Mac 客户端判新换上的版本起好了要它（需求 0226）；浏览器页面里没有这座桥
-function workbenchReadyReporter(): (() => void) | undefined {
-  const appUpdate = globalThis.openatelierAppUpdate;
-  return appUpdate === undefined ? undefined : () => appUpdate.reportWorkbenchReady();
+/**
+ * 软件更新交给工作台的（需求 0226、0227）：浮岛的更新入口，状态跟着本机 host；装、退回、在访达里显示、打开 release 页面、
+ * 菜单的「检查更新…」，和判新换上的版本起好了要的「工作台起来了」，都走 Mac 客户端的 preload。浏览器页面里没有这座桥：
+ * 面板里写只能在 Mac 客户端里装。只交工作台要的那几样，不把整座桥交出去。
+ */
+function appUpdatePropsOf(
+  hosts: HostsService,
+): Pick<LiveWorkbenchProps, 'appUpdate' | 'onWorkbenchReady'> {
+  const service = new AppUpdateService(hosts);
+  const bridge = globalThis.openatelierAppUpdate;
+  if (bridge === undefined) {
+    return { appUpdate: { service, actions: undefined, onOpenRequest: undefined } };
+  }
+  const actions: AppUpdateActions = {
+    install: (version) => bridge.install(version),
+    swapBack: () => bridge.swapBack(),
+    revealApp: () => bridge.revealApp(),
+    openReleasesPage: () => bridge.openReleasesPage(),
+  };
+  const appUpdate: AppUpdateEntry = {
+    service,
+    actions,
+    onOpenRequest: (listener) => bridge.onOpenPanel(listener),
+  };
+  return { appUpdate, onWorkbenchReady: () => bridge.reportWorkbenchReady() };
 }
 
 async function start(): Promise<void> {
@@ -210,7 +237,7 @@ async function start(): Promise<void> {
     platform: browserPlatform,
     keyboard,
     onRecordingChange: fullScreen.setRecording,
-    onWorkbenchReady: workbenchReadyReporter(),
+    ...appUpdatePropsOf(hosts),
   });
   // 冒烟测试靠它确认脚本在浏览器里真的执行完了
   document.body.dataset.ready = 'true';

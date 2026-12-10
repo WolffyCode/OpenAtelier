@@ -61,7 +61,7 @@
       ],
     },
     "packages/workbench": {
-      "ignoreDependencies": ["@openatelier/config", "@openatelier/protocol"],
+      "ignoreDependencies": ["@openatelier/config"],
     },
     "plugins/chat": {
       "ignoreDependencies": ["@tanstack/react-virtual"],

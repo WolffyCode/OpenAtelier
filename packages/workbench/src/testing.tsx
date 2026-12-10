@@ -38,6 +38,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, onTestFinished, vi } from 'vitest';
 import { locators, page, type Locator } from 'vitest/browser';
+import type { AppUpdateEntry } from './app-update/app-update-context.ts';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
 import { REDUCED_MOTION_QUERY } from './motion.ts';
 import { createUiStore, UiStoreContext } from './ui-store.ts';
@@ -233,6 +234,8 @@ export async function renderWorkbench(
      * 量位置、量大小的测试不用等动画播完；专门测动画的用例给 `full`。
      */
     readonly motion?: 'reduced' | 'full';
+    /** 浮岛上的软件更新入口（需求 0227）；不给就没有更新按钮。 */
+    readonly appUpdate?: AppUpdateEntry;
   } = {},
 ): Promise<Rendered> {
   await page.viewport(WORKBENCH_VIEWPORT.width, WORKBENCH_VIEWPORT.height);
@@ -246,6 +249,7 @@ export async function renderWorkbench(
       locale={options.locale ?? 'zh-CN'}
       platform={options.platform ?? NO_CAPABILITIES}
       keyboard={options.keyboard ?? MAC_KEYBOARD}
+      appUpdate={options.appUpdate}
     />,
   );
   onTestFinished(async () => {

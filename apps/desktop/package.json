@@ -13,7 +13,8 @@
     "@openatelier/host-core": "workspace:*",
     "@openatelier/protocol": "workspace:*",
     "@openatelier/sdk": "workspace:*",
-    "@openatelier/web": "workspace:*"
+    "@openatelier/web": "workspace:*",
+    "@openatelier/workbench": "workspace:*"
   },
   "devDependencies": {
     "electron": "44.2.0",

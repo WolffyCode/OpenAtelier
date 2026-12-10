@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./update-text": "./src/app-update/update-text.ts"
   },
   "dependencies": {
     "@openatelier/client-core": "workspace:*",

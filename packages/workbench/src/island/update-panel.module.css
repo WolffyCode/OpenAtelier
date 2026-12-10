@@ -1,0 +1,114 @@
+/* 「更新」面板（需求 0227，设计第 9.2、9.3 节）：从浮岛的更新按钮弹出，外框照画布列表；位置、长出来的动画由 update-panel.tsx 写 */
+.panel {
+  -webkit-app-region: no-drag;
+  position: fixed;
+  z-index: 1;
+  width: 320px;
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: auto;
+  background: var(--oa-menu);
+  border: 1px solid var(--oa-menu-border);
+  border-radius: 9px;
+  box-shadow: var(--oa-shadow-pop);
+  color: var(--oa-fg);
+  font-size: var(--oa-text-base);
+}
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--oa-menu-border);
+}
+.headerText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.version {
+  font-variant-numeric: tabular-nums;
+}
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-height: 28px;
+}
+.row > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.muted {
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+}
+.warning {
+  color: var(--oa-warning);
+}
+/* 下载进度：只动 transform，不动宽度 */
+.progress {
+  flex: none;
+  width: 72px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--oa-wash-2);
+}
+.progressFill {
+  display: block;
+  height: 100%;
+  background: var(--oa-info);
+  transform-origin: left;
+}
+.disclosure {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--oa-link);
+  font: inherit;
+  font-size: var(--oa-text-sm);
+  cursor: pointer;
+}
+.changeList {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.change {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: var(--oa-text-sm);
+}
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--oa-menu-border);
+  border-radius: 6px;
+  background: var(--oa-wash-1);
+}
+.confirmTitle {
+  font-weight: 600;
+}
+.confirmLines {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+}
+.confirmButtons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

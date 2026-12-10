@@ -2,6 +2,7 @@ import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { KeyboardSettings, Locale, PlatformCapabilities } from '@openatelier/sdk';
 import { ChatFallbackProvider, LocaleProvider } from '@openatelier/ui';
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { AppUpdateContext, type AppUpdateEntry } from './app-update/app-update-context.ts';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
 import { CanvasCoverContext } from './canvas/canvas-cover.ts';
 import { readMinimapShown } from './canvas/minimap-prefs.ts';
@@ -32,6 +33,8 @@ export interface WorkbenchProps {
   readonly keyboard: KeyboardSettings;
   /** 用户开始在设置里录键、录完了；在页面之前就截走的键（全屏键）录的时候要放开，不然录不到（需求 0052）。 */
   readonly onRecordingChange?: ((isRecording: boolean) => void) | undefined;
+  /** 浮岛上的软件更新入口（需求 0227）；不给就没有更新按钮。 */
+  readonly appUpdate?: AppUpdateEntry | undefined;
 }
 
 /**
@@ -87,24 +90,26 @@ export function Workbench(props: WorkbenchProps): ReactNode {
     <LocaleProvider locale={locale}>
       <WorkbenchContext value={services}>
         <UiStoreContext value={uiStore}>
-          <IslandSlotContext value={islandSlot}>
-            <WorkbenchShortcuts
-              keyboard={props.keyboard}
-              onRecordingChange={props.onRecordingChange}
-            >
-              <ChatFallbackProvider view={RawChatItem}>
-                <div ref={windowRef} className={styles.window}>
-                  <CanvasAndSettings />
-                  <Island className={styles.islandLayer} slotRef={setIslandSlot} />
-                  <WindowChrome />
-                  <PersistenceBanner />
-                  <OverlayLayer />
-                  <OpenFeedback />
-                  <BrowserFallbacks rootRef={windowRef} />
-                </div>
-              </ChatFallbackProvider>
-            </WorkbenchShortcuts>
-          </IslandSlotContext>
+          <AppUpdateContext value={props.appUpdate}>
+            <IslandSlotContext value={islandSlot}>
+              <WorkbenchShortcuts
+                keyboard={props.keyboard}
+                onRecordingChange={props.onRecordingChange}
+              >
+                <ChatFallbackProvider view={RawChatItem}>
+                  <div ref={windowRef} className={styles.window}>
+                    <CanvasAndSettings />
+                    <Island className={styles.islandLayer} slotRef={setIslandSlot} />
+                    <WindowChrome />
+                    <PersistenceBanner />
+                    <OverlayLayer />
+                    <OpenFeedback />
+                    <BrowserFallbacks rootRef={windowRef} />
+                  </div>
+                </ChatFallbackProvider>
+              </WorkbenchShortcuts>
+            </IslandSlotContext>
+          </AppUpdateContext>
         </UiStoreContext>
       </WorkbenchContext>
     </LocaleProvider>
