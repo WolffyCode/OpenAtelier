@@ -15,6 +15,15 @@ const PROBE_COMMAND = `"$${PROBE_EXECUTABLE_VARIABLE}" -e "$${PROBE_CODE_VARIABL
 const PROBE_CODE = `process.stdout.write(${JSON.stringify(START_MARKER)} + JSON.stringify(process.env) + ${JSON.stringify(END_MARKER)})`;
 const ELECTRON_AS_NODE_VARIABLE = 'ELECTRON_RUN_AS_NODE';
 const OWN_PREFIX = 'OPENATELIER_';
+const CANCELLED_REASON = '应用在退出，不等了';
+/** macOS 10.15 起新账号的默认 shell。 */
+const DEFAULT_SHELL = '/bin/zsh';
+
+/** 用户的登录 shell：`$SHELL`；没有或者是空的（有的启动方式会给空串）就用系统默认的 zsh。 */
+export function loginShellOf(environment: NodeJS.ProcessEnv): string {
+  const shell = environment.SHELL;
+  return shell === undefined || shell === '' ? DEFAULT_SHELL : shell;
+}
 
 /** 拿登录 shell 的环境要的东西。 */
 export interface ShellProbe {
@@ -25,6 +34,8 @@ export interface ShellProbe {
   readonly timeoutMs: number;
   /** 起 shell 时带的环境：应用现在的环境。 */
   readonly environment: NodeJS.ProcessEnv;
+  /** 应用要退出时取消：不再等，shell 和它起的进程一起停掉。 */
+  readonly signal?: AbortSignal;
 }
 
 /** 拿到的环境，或者拿不到的原因。 */
@@ -65,9 +76,25 @@ export function parseShellEnvironment(output: string): Record<string, string> | 
   return Object.fromEntries(entries);
 }
 
-/** 跑一次登录 shell 拿环境；超时、退出码不对、输出认不出，都给出原因，不抛错。 */
+/** 停掉 shell 和它起的所有进程：shell 单独一个进程组，配置文件里起的东西（比如卡住的 nvm）都在这一组里。 */
+function killProcessGroup(pid: number | undefined): void {
+  if (pid === undefined) {
+    return;
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    // 这一组已经都退出了（ESRCH），没有要停的
+  }
+}
+
+/** 跑一次登录 shell 拿环境；超时、被取消、退出码不对、输出认不出，都给出原因，不抛错。 */
 export function readShellEnvironment(probe: ShellProbe): Promise<ShellEnvironment> {
   return new Promise((resolve) => {
+    if (probe.signal?.aborted === true) {
+      resolve({ kind: 'failed', reason: CANCELLED_REASON });
+      return;
+    }
     const child = spawn(probe.shell, ['-ilc', PROBE_COMMAND], {
       env: {
         ...probe.environment,
@@ -76,28 +103,37 @@ export function readShellEnvironment(probe: ShellProbe): Promise<ShellEnvironmen
         [PROBE_CODE_VARIABLE]: PROBE_CODE,
       },
       stdio: ['ignore', 'pipe', 'ignore'],
+      // 自成一个进程组，超时、取消时连它起的进程一起停
+      detached: true,
     });
     let output = '';
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
       output += chunk;
     });
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL');
-      resolve({ kind: 'failed', reason: `${String(probe.timeoutMs)} 毫秒还没跑完` });
-    }, probe.timeoutMs);
-    child.once('error', (error) => {
+    const finish = (result: ShellEnvironment): void => {
       clearTimeout(timer);
-      resolve({ kind: 'failed', reason: `起不来：${error.message}` });
-    });
+      probe.signal?.removeEventListener('abort', cancel);
+      resolve(result);
+    };
+    const giveUp = (reason: string): void => {
+      killProcessGroup(child.pid);
+      finish({ kind: 'failed', reason });
+    };
+    const cancel = (): void => giveUp(CANCELLED_REASON);
+    const timer = setTimeout(
+      () => giveUp(`${String(probe.timeoutMs)} 毫秒还没跑完`),
+      probe.timeoutMs,
+    );
+    probe.signal?.addEventListener('abort', cancel, { once: true });
+    child.once('error', (error) => finish({ kind: 'failed', reason: `起不来：${error.message}` }));
     child.once('close', (exitCode) => {
-      clearTimeout(timer);
       const variables = parseShellEnvironment(output);
       if (variables === undefined) {
-        resolve({ kind: 'failed', reason: `退出码 ${String(exitCode)}，输出里认不出环境` });
+        finish({ kind: 'failed', reason: `退出码 ${String(exitCode)}，输出里认不出环境` });
         return;
       }
-      resolve({ kind: 'read', variables });
+      finish({ kind: 'read', variables });
     });
   });
 }
