@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { confirmAppInstall } from '@openatelier/host/launcher';
 import {
   appUpdatePaths,
-  designatedRequirementOf,
   installBlockOf,
   TRASH_PREFIX,
   verifyAppPackage,
@@ -52,6 +51,11 @@ export interface RunningApp {
   readonly updateLog: string;
   /** 测试包里换包脚本直接执行主程序（见 test-hooks.ts）；正式包永远是 false。 */
   readonly isLaunchedDirectly: boolean;
+  /**
+   * 新包、「上一个」要满足的身份（host-core 的 `appRequirementOf` 拼的那种）。没有正式签名的包（ad-hoc、没签）
+   * 是 undefined：认不出身份就不装。
+   */
+  readonly requirement: string | undefined;
   readonly log: (message: string) => void;
 }
 
@@ -108,12 +112,15 @@ async function packageRefusal(
   packagePath: string,
   version: string,
 ): Promise<string | undefined> {
+  if (app.requirement === undefined) {
+    return '这个版本没有正式签名，不能自动更新，请去 GitHub 手动下载';
+  }
   // 下载目录别人也写得进：核过以后被换掉也要当场发现
   const verification = await verifyAppPackage(packagePath, {
     appName: app.appName,
     bundleId: app.bundleId,
     version,
-    requirement: await designatedRequirementOf(app.appBundle),
+    requirement: app.requirement,
   });
   return verification.ok ? undefined : verification.problem;
 }

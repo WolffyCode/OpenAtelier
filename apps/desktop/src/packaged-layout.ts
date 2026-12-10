@@ -26,7 +26,7 @@ export function swapScriptIn(resources: string): string {
   return join(resources, 'update', 'swap.sh');
 }
 
-/** 运行中的主程序（`…/<应用名>.app/Contents/MacOS/<应用名>`）所在的应用包。 */
-export function appBundleOf(mainExecutable: string): string {
-  return dirname(dirname(dirname(mainExecutable)));
+/** 一个 Resources 目录（`…/<应用名>.app/Contents/Resources`，运行中的应用就是 `process.resourcesPath`）所在的应用包。 */
+export function appBundleOf(resources: string): string {
+  return dirname(dirname(resources));
 }

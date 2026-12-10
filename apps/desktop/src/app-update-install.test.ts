@@ -74,6 +74,8 @@ function runningAppIn(root: string, overrides: Partial<RunningApp> = {}): Runnin
     singletonLock: join(root, 'window-data', 'SingletonLock'),
     updateLog: join(root, 'logs', 'update.log'),
     isLaunchedDirectly: false,
+    // 测试包都是 ad-hoc 签的，按包名认身份就能核过；正式包认的是「包名 + 证书」（appRequirementOf）
+    requirement: `identifier "${BUNDLE_ID}"`,
     log: () => undefined,
     ...overrides,
   };
@@ -184,6 +186,36 @@ describe('装下好的版本', () => {
       expect(await prepareInstall(app, NEXT)).toEqual({
         kind: 'refused',
         reason: '安装包版本与发布信息不一致',
+      });
+    },
+    SIGNING_TIMEOUT_MS,
+  );
+
+  test(
+    '运行中的应用认不出身份（没有正式签名）：不装，不去核包',
+    async () => {
+      const app = runningAppIn(newRoot(), { requirement: undefined });
+      signedApp(appUpdatePaths(app.hostHome).stagedAppOf(NEXT, APP_NAME), '1.1.0');
+      await hostAnswering(app.hostHome, { verdict: 'install' });
+
+      expect(await prepareInstall(app, NEXT)).toEqual({
+        kind: 'refused',
+        reason: '这个版本没有正式签名，不能自动更新，请去 GitHub 手动下载',
+      });
+    },
+    SIGNING_TIMEOUT_MS,
+  );
+
+  test(
+    '新包签名的身份跟运行中的应用认的不一样：不装',
+    async () => {
+      const app = runningAppIn(newRoot(), { requirement: 'identifier "com.example.someone-else"' });
+      signedApp(appUpdatePaths(app.hostHome).stagedAppOf(NEXT, APP_NAME), '1.1.0');
+      await hostAnswering(app.hostHome, { verdict: 'install' });
+
+      expect(await prepareInstall(app, NEXT)).toEqual({
+        kind: 'refused',
+        reason: '安装包签名校验失败：不是同一个身份签的',
       });
     },
     SIGNING_TIMEOUT_MS,

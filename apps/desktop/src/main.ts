@@ -9,6 +9,7 @@ import {
   PREPARE_TO_CLOSE,
 } from '@openatelier/web/desktop-bridge';
 import { HOST_ENTRY, LocalHost } from '@openatelier/host/launcher';
+import { designatedRequirementOf } from '@openatelier/host-core/app-update-install';
 import { app, BrowserWindow, ipcMain, net, protocol } from 'electron';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -152,20 +153,24 @@ function updateLogFile(): string {
 }
 
 /** 装更新、退回要知道的运行中的这个应用。没打包的开发版不装更新，是 undefined。 */
-function runningApp(): RunningApp | undefined {
+async function runningApp(): Promise<RunningApp | undefined> {
   if (!app.isPackaged) {
     return undefined;
   }
+  const appBundle = appBundleOf(process.resourcesPath);
   return {
     hostHome: hostHome(),
     appName: identity.appName,
     bundleId: appInfo.identity.bundleId,
     version: appInfo.version,
-    appBundle: appBundleOf(process.execPath),
+    appBundle,
     resources: process.resourcesPath,
     singletonLock: join(app.getPath('userData'), 'SingletonLock'),
     updateLog: updateLogFile(),
     isLaunchedDirectly: testHooks?.isLaunchedDirectly === true,
+    // 正式签名的包认的身份就是「包名 + signing.json 那张证书」（scripts/release/sign-app.ts 照 appRequirementOf 写进签名）；
+    // ad-hoc 签的只认这一版的 cdhash，新包核不过；没签名的读不出，不装
+    requirement: await designatedRequirementOf(appBundle),
     log: logUpdate,
   };
 }
@@ -343,7 +348,7 @@ const NOT_APP_PAGE = { reason: '不是应用自己的页面' } as const;
 async function decideAndQuit(
   decide: (running: RunningApp) => Promise<InstallDecision>,
 ): Promise<{ readonly reason: string } | undefined> {
-  const running = runningApp();
+  const running = await runningApp();
   if (running === undefined) {
     return { reason: '开发版不装更新' };
   }
@@ -391,12 +396,11 @@ function serveAppUpdate(): void {
 
 /** 打包的应用每次启动：host 起好以后交上次的换包结果；这一版在试用中的，等工作台起来再报起好。 */
 function settleAppUpdate(): void {
-  const running = runningApp();
-  if (running === undefined) {
+  if (!app.isPackaged) {
     return;
   }
   settleAfterStart(
-    { hostHome: running.hostHome, version: running.version, log: logUpdate },
+    { hostHome: hostHome(), version: appInfo.version, log: logUpdate },
     {
       hostReady: localHostReady.then((localHost) => localHost?.start()),
       workbenchReady,

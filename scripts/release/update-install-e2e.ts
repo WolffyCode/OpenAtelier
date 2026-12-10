@@ -11,7 +11,15 @@
  * 三个场景：另一张证书签的包被拒；换上新版、新版报起好；新版不报起好，90 秒后自动换回旧版并打开（起不来自动退回的验收）。
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -22,10 +30,10 @@ import { TEST_HOOK_VARIABLES } from '@openatelier/desktop/test-hooks';
 import { holdMachineLock, describeQueue, lockPathFor } from '../lib/machine-lock.ts';
 import { signApp } from './sign-app.ts';
 import {
-  createSigningKeys,
-  keyDirectory,
-  readSigningConfig,
+  formatSigningConfig,
+  generateSigningKeys,
   SIGNING_CONFIG_FILE,
+  SIGNING_SECRETS,
 } from './signing-keys.ts';
 
 const REPOSITORY = resolve(import.meta.dirname, '..', '..');
@@ -40,17 +48,19 @@ const STARTUP_TIMEOUT_MS = 90_000;
 /** 换包脚本等起好最多 90 秒，再加上旧版退出、新版起来、退回的时间。 */
 const SWAP_TIMEOUT_MS = 240_000;
 const FAILED = 1;
+const PRIVATE_FILE_MODE = 0o600;
 const STOP_TIMEOUT_MS = 10_000;
 /** 删临时目录时遇到 ENOTEMPTY（刚停的进程还在落盘）重试几次。 */
 const REMOVE_RETRIES = 5;
 const REMOVE_RETRY_DELAY_MS = 500;
 const MILLISECONDS_PER_SECOND = 1000;
 
+/** 一套一次性钥匙落到临时目录里的样子：签名配置（公开）、p12 和口令（权限 600，跑完随临时目录删掉）。 */
 interface Keys {
-  readonly directory: string;
   readonly signingConfig: string;
   readonly p12File: string;
   readonly p12PasswordFile: string;
+  readonly certificateSha1: string;
 }
 
 function step(message: string): void {
@@ -64,17 +74,22 @@ function check(isPassed: boolean, item: string): void {
   }
 }
 
+/** 现生成一套钥匙（不进仓库、不进钥匙串、不碰 GitHub），写进临时目录给 package:app 和 signApp 用。 */
 function makeKeys(root: string, name: string): Keys {
   const directory = join(root, name);
   mkdirSync(directory);
-  createSigningKeys(directory);
-  const certificate = keyDirectory(directory, 'certificates', 'current');
-  return {
-    directory,
-    signingConfig: join(directory, SIGNING_CONFIG_FILE),
-    p12File: join(certificate, P12_FILE),
-    p12PasswordFile: join(certificate, P12_PASSWORD_FILE),
-  };
+  const keys = generateSigningKeys();
+  const signingConfig = join(directory, SIGNING_CONFIG_FILE);
+  const p12File = join(directory, P12_FILE);
+  const p12PasswordFile = join(directory, P12_PASSWORD_FILE);
+  writeFileSync(signingConfig, formatSigningConfig(keys.config));
+  writeFileSync(p12File, Buffer.from(keys.secrets[SIGNING_SECRETS.p12], 'base64'), {
+    mode: PRIVATE_FILE_MODE,
+  });
+  writeFileSync(p12PasswordFile, keys.secrets[SIGNING_SECRETS.p12Password], {
+    mode: PRIVATE_FILE_MODE,
+  });
+  return { signingConfig, p12File, p12PasswordFile, certificateSha1: keys.config.certificateSha1 };
 }
 
 function packageTestApp(keys: Keys, version: string, out: string): string {
@@ -268,15 +283,12 @@ async function rejectsOtherIdentity(world: World, otherKeys: Keys, newApp: strin
   step('另一张证书签的新包：装之前按运行中应用的身份核，拒掉');
   const staged = world.paths.stagedAppOf(NEW_VERSION, APP_NAME);
   copyApp(newApp, staged);
-  const certificateSha1s = readSigningConfig(otherKeys.signingConfig).certificates.map(
-    (entry) => entry.sha1,
-  );
   signApp(staged, {
     channel: 'alpha',
     identity: {
       p12File: otherKeys.p12File,
       p12PasswordFile: otherKeys.p12PasswordFile,
-      certificateSha1s,
+      certificateSha1: otherKeys.certificateSha1,
     },
   });
   launch(world, {});

@@ -197,6 +197,8 @@ function argumentsOf(world: World, run: SwapRun): string[] {
     singletonLock: join(world.windowData, 'SingletonLock'),
     updateLog: world.logFile,
     isLaunchedDirectly: true,
+    // 换包脚本不核身份（主进程装之前核过了）
+    requirement: undefined,
     log: () => undefined,
   };
   return relayArguments(
