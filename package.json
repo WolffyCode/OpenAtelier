@@ -51,7 +51,12 @@
     "new:plugin": "node scripts/new-plugin.ts",
     "release:create-keys": "node scripts/release/create-keys.ts",
     "release:app-version": "node scripts/release/app-version.ts",
-    "package:app": "node scripts/release/package-app.ts"
+    "package:app": "node scripts/release/package-app.ts",
+    "release:plan": "node scripts/release/plan.ts",
+    "release:publish-app": "node scripts/release/publish-app.ts",
+    "release:build-index": "node scripts/release/build-index.ts",
+    "release:sign-index": "node scripts/release/sign-index.ts",
+    "release:publish-index": "node scripts/release/publish-index.ts"
   },
   "devDependencies": {
     "@openatelier/host": "workspace:*",

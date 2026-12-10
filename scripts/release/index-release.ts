@@ -1,0 +1,179 @@
+/**
+ * 发总清单（需求 0184，设计第 5.2 节 index）：按已发布的 release 重算一份、发成正式的 latest release `index-<n>`、
+ * 发完自检 latest 确实跳到它、只留最近 10 条。签名在单独的一步做（只有那一步拿得到私钥），不在这里。
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { type AppEntry, type ReleaseIndex, releaseIndexSchema } from '@openatelier/protocol';
+import type { ReleaseStore } from './github-releases.ts';
+import {
+  composeIndex,
+  nextIndexSequence,
+  readPublishedApps,
+  readWithdrawals,
+} from './release-index.ts';
+import {
+  appTagOf,
+  INDEX_FILE,
+  INDEX_SIGNATURE_FILE,
+  indexSequenceOfTag,
+  indexTagOf,
+} from './release-tags.ts';
+
+/** 装好的软件和自检都从这个根拼地址（`<根>/<owner/name>/releases/...`）；测试换成本机的假服务。 */
+export const GITHUB_WEB_BASE = 'https://github.com';
+/** 总清单 release 只留最近这么多条。 */
+const INDEX_RELEASES_KEPT = 10;
+/** 刚发布时 latest 的跳转可能还没换过来，隔一会再看几次。 */
+const SELF_CHECK_ATTEMPTS = 10;
+const SELF_CHECK_INTERVAL_MS = 3000;
+const HTTP_FOUND = 302;
+const JSON_INDENT = 2;
+const LATEST_TAG_IN_LOCATION = /\/releases\/download\/(?<tag>[^/]+)\/index\.json$/;
+
+/** 总清单写成文件的样子：带缩进、末尾换行。签名签的就是这些字节。 */
+export function indexBytesOf(index: ReleaseIndex): Buffer {
+  return Buffer.from(`${JSON.stringify(index, null, JSON_INDENT)}\n`);
+}
+
+/**
+ * 按 GitHub 上全部已发布的 release 和本地检出里的撤回记号重算一份总清单，序号取下一个。`pending` 是 dry-run 时
+ * 这次构建出来、还没发布的那一版，当作已发布的一起算。
+ * @throws 已发布的软件 release 读不出、撤回记号不对时
+ */
+export async function composeCurrentIndex(input: {
+  readonly store: ReleaseStore;
+  /** 本地检出（要有 tag）。 */
+  readonly repository: string;
+  readonly githubRepository: string;
+  readonly pending: AppEntry | undefined;
+  readonly now: Date;
+}): Promise<ReleaseIndex> {
+  const releases = await input.store.list();
+  const published = await readPublishedApps(input.store, releases);
+  const apps = published.map((app) => app.entry);
+  return composeIndex({
+    apps: input.pending === undefined ? apps : [...apps, input.pending],
+    withdrawals: readWithdrawals(input.repository),
+    sequence: nextIndexSequence(releases),
+    generatedAt: input.now.toISOString(),
+    repository: input.githubRepository,
+  });
+}
+
+function releaseNotesOf(index: ReleaseIndex, webBase: string): string {
+  const beta = index.app.beta;
+  const lines = [`第 ${String(index.sequence)} 份总清单，装好的 OpenAtelier 从这里查更新。`, ''];
+  if (beta === null) {
+    lines.push('beta：现在没有可用的版本。');
+  } else {
+    const downloads = Object.values(beta.files).map(
+      (file) =>
+        `- [${file.name}](${webBase}/${index.repository}/releases/download/${appTagOf(beta.version)}/${file.name})`,
+    );
+    lines.push(`beta：${beta.version}`, '', ...downloads);
+  }
+  lines.push(
+    '',
+    '第一次安装：',
+    '',
+    '1. 下载上面的 zip，解开后先把 OpenAtelier Beta 拖进「应用程序」再打开（在别处打开更新不了）。',
+    '2. 双击被拦时，去「系统设置 › 隐私与安全性」点「仍要打开」，输登录密码。',
+    '   也可以在终端里执行 `xattr -dr com.apple.quarantine "/Applications/OpenAtelier Beta.app"`。',
+  );
+  return lines.join('\n');
+}
+
+/**
+ * 请求 latest 不跟跳转，跳到的必须是刚发的那条；再下载下来，字节必须跟刚签的一样。刚发布时跳转可能还没换过来，
+ * 隔一会再看，几次都不对才算失败。
+ * @throws 跳到的不是刚发的、或者内容不一样时
+ */
+async function checkLatestIndex(input: {
+  readonly webBase: string;
+  readonly githubRepository: string;
+  readonly tag: string;
+  readonly indexBytes: Buffer;
+}): Promise<void> {
+  const latestUrl = `${input.webBase}/${input.githubRepository}/releases/latest/download/${INDEX_FILE}`;
+  let problem = '';
+  for (let attempt = 1; attempt <= SELF_CHECK_ATTEMPTS; attempt += 1) {
+    const response = await fetch(latestUrl, { redirect: 'manual' });
+    const location = response.headers.get('location') ?? '';
+    const tag = LATEST_TAG_IN_LOCATION.exec(location)?.groups?.tag;
+    if (response.status === HTTP_FOUND && tag === input.tag) {
+      const downloaded = Buffer.from(
+        await (await fetch(new URL(location, latestUrl))).arrayBuffer(),
+      );
+      if (downloaded.equals(input.indexBytes)) {
+        return;
+      }
+      problem = `latest 下载下来的 ${INDEX_FILE} 跟刚签的不一样`;
+    } else {
+      problem = `latest 跳到的是 ${tag ?? `（${String(response.status)} ${location}）`}，不是 ${input.tag}`;
+    }
+    await sleep(SELF_CHECK_INTERVAL_MS);
+  }
+  throw new Error(`发完自检没过：${problem}`);
+}
+
+/** 总清单 release 只留最近 10 条，删 release 连 tag 一起删。软件 release 不清。 */
+async function pruneIndexReleases(store: ReleaseStore): Promise<void> {
+  const sequences = (await store.list())
+    .filter((release) => !release.isDraft)
+    .map((release) => indexSequenceOfTag(release.tag))
+    .filter((sequence) => sequence !== undefined)
+    .toSorted((left, right) => right - left);
+  for (const sequence of sequences.slice(INDEX_RELEASES_KEPT)) {
+    console.log(`清掉旧的总清单 ${indexTagOf(sequence)}`);
+    await store.remove(indexTagOf(sequence));
+  }
+}
+
+/**
+ * 发一份签好的总清单：先删掉上次留下的 `index-*` 草稿；建草稿、传齐两个附件、再发布并显式设成 latest；发完自检，
+ * 过了才清理旧的。
+ * @throws GitHub 操作失败、这个序号已经发布过、自检没过时
+ */
+export async function publishIndex(input: {
+  readonly store: ReleaseStore;
+  /** 放着 `index.json` 和签好的 `index.json.sig` 的目录。 */
+  readonly directory: string;
+  /** beta 当前的提交：不写的话 tag 会打在默认分支 alpha 上。 */
+  readonly targetCommit: string;
+  readonly webBase: string;
+}): Promise<void> {
+  const { store } = input;
+  const indexFile = join(input.directory, INDEX_FILE);
+  const indexBytes = readFileSync(indexFile);
+  const index = releaseIndexSchema.parse(JSON.parse(indexBytes.toString('utf8')));
+  const tag = indexTagOf(index.sequence);
+  for (const release of await store.list()) {
+    const isIndexRelease = indexSequenceOfTag(release.tag) !== undefined;
+    if (isIndexRelease && !release.isDraft && release.tag === tag) {
+      throw new Error(`${tag} 已经发布过：序号只增，不覆盖`);
+    }
+    if (isIndexRelease && release.isDraft) {
+      console.log(`删掉上次留下的草稿 ${release.tag}`);
+      await store.remove(release.tag);
+    }
+  }
+  await store.createDraft({
+    tag,
+    targetCommit: input.targetCommit,
+    title: `OpenAtelier 总清单 ${String(index.sequence)}`,
+    notes: releaseNotesOf(index, input.webBase),
+    isPrerelease: false,
+  });
+  await store.uploadAsset(tag, indexFile);
+  await store.uploadAsset(tag, join(input.directory, INDEX_SIGNATURE_FILE));
+  await store.publish(tag, { isLatest: true });
+  await checkLatestIndex({
+    webBase: input.webBase,
+    githubRepository: index.repository,
+    tag,
+    indexBytes,
+  });
+  await pruneIndexReleases(store);
+}
