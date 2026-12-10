@@ -16,6 +16,7 @@ import {
   formatSigningConfig,
   type GeneratedKeys,
   generateSigningKeys,
+  type PublishSecrets,
   readSigningConfig,
   SIGNING_CONFIG_FILE,
   SIGNING_SECRETS,
@@ -49,6 +50,20 @@ function openP12(keys: GeneratedKeys): string {
       stdio: ['pipe', 'pipe', 'pipe'],
     },
   ).toString();
+}
+
+/** 假的 publish 环境：一开始有 `existingNames` 这几个机密，写进去的名字记在 `written` 里。 */
+function fakeSecrets(existingNames: readonly string[] = []): PublishSecrets & {
+  written: SigningSecretName[];
+} {
+  const written: SigningSecretName[] = [];
+  return {
+    written,
+    listNames: () => existingNames,
+    set: (name) => {
+      written.push(name);
+    },
+  };
 }
 
 function pemBlock(pem: string, label: string): string {
@@ -114,9 +129,13 @@ describe('写进 GitHub 和 signing.json', () => {
     () => {
       const configPath = join(newDirectory(), SIGNING_CONFIG_FILE);
       const written: SigningSecretName[] = [];
-      const config = createSigningKeys(configPath, (name) => {
-        expect(existsSync(configPath)).toBe(false);
-        written.push(name);
+      const config = createSigningKeys(configPath, {
+        // 别的机密不挡
+        listNames: () => ['SOMETHING_ELSE'],
+        set: (name) => {
+          expect(existsSync(configPath)).toBe(false);
+          written.push(name);
+        },
       });
       expect(written).toEqual([
         'OA_MAC_SIGNING_P12',
@@ -134,8 +153,11 @@ describe('写进 GitHub 和 signing.json', () => {
     () => {
       const configPath = join(newDirectory(), SIGNING_CONFIG_FILE);
       expect(() =>
-        createSigningKeys(configPath, () => {
-          throw new Error('gh 没登录');
+        createSigningKeys(configPath, {
+          listNames: () => [],
+          set: () => {
+            throw new Error('gh 没登录');
+          },
         }),
       ).toThrow('gh 没登录');
       expect(existsSync(configPath)).toBe(false);
@@ -146,11 +168,19 @@ describe('写进 GitHub 和 signing.json', () => {
   test('已经有 signing.json 就拒绝，什么都不交给 GitHub', () => {
     const configPath = join(newDirectory(), SIGNING_CONFIG_FILE);
     writeFileSync(configPath, formatSigningConfig(keys.config));
-    const written: SigningSecretName[] = [];
-    expect(() => createSigningKeys(configPath, (name) => written.push(name))).toThrow(
-      '换了一个应用',
+    const secrets = fakeSecrets();
+    expect(() => createSigningKeys(configPath, secrets)).toThrow('换了一个应用');
+    expect(secrets.written).toEqual([]);
+  });
+
+  test('GitHub 上已经有就拒绝：不生成、不写，报错里给出删掉它的命令', () => {
+    const configPath = join(newDirectory(), SIGNING_CONFIG_FILE);
+    const secrets = fakeSecrets(['OTHER', SIGNING_SECRETS.indexKey]);
+    expect(() => createSigningKeys(configPath, secrets)).toThrow(
+      'gh secret delete OA_INDEX_SIGNING_KEY --env publish --repo WolffyCode/OpenAtelier',
     );
-    expect(written).toEqual([]);
+    expect(secrets.written).toEqual([]);
+    expect(existsSync(configPath)).toBe(false);
   });
 });
 

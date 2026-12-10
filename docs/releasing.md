@@ -79,12 +79,19 @@ pnpm release:create-keys
 
 - 生成一张自签名代码签名证书（RSA 3072，20 年，只能签代码）和一把 Ed25519，私钥只在内存里，经管道交给 `gh secret set` 写进 `publish` 环境的三个机密：`OA_MAC_SIGNING_P12`（p12 的 base64）、`OA_MAC_SIGNING_P12_PASSWORD`（随机口令）、`OA_INDEX_SIGNING_KEY`（Ed25519 私钥）。本机不留。
 - 三个都写进去以后，把公开的部分写成 `scripts/release/signing.json` 并打印出来。照常提交、合进 `alpha`。
-- 已经有 `signing.json` 就拒绝：重新生成等于换了一个应用（见下一节），不能顺手覆盖。中途出错（比如 `gh` 没登录）时 `signing.json` 不会写，修好再跑一遍，整套重新生成。
+- 已经有 `signing.json`，或者 `publish` 环境里已经有这三个机密中的任何一个，就拒绝：重新生成等于换了一个应用（见下一节），不能顺手覆盖。只看本机的 `signing.json` 不够，在还没有它的检出里（提交还没合进 `alpha`、更早拉出的 worktree、另一台电脑还没 `pull`）再跑一次，就会悄悄覆盖正在用的钥匙，所以生成前先用 `gh secret list` 查 GitHub 上有没有。
+- 中途出错（比如 `gh` 没登录、写到第二个断了）时 `signing.json` 不会写。已经写进去的机密，下次跑时会被拒绝，报错里给出删掉它们的 `gh secret delete …` 命令；照着删掉再跑一遍，整套重新生成。
 - 写完可以用 `gh secret list --env publish --repo WolffyCode/OpenAtelier` 看三个名字都在。
 
 ## 丢了或泄露了
 
-没有备份、没有备用，所以钥匙出事就只能整套重新生成：删掉 `scripts/release/signing.json`，照上一节再跑一遍，提交、合进 `alpha`、带到 `beta` 发一版。
+没有备份、没有备用，所以钥匙出事就只能整套重新生成：先删掉 GitHub 上的三个机密和仓库里的 `scripts/release/signing.json`，再照上一节跑一遍，提交、合进 `alpha`、带到 `beta` 发一版。删机密的命令：
+
+```sh
+gh secret delete OA_MAC_SIGNING_P12 --env publish --repo WolffyCode/OpenAtelier
+gh secret delete OA_MAC_SIGNING_P12_PASSWORD --env publish --repo WolffyCode/OpenAtelier
+gh secret delete OA_INDEX_SIGNING_KEY --env publish --repo WolffyCode/OpenAtelier
+```
 
 代价：新的一版换了签名身份和清单钥匙，**已装的软件认不出它**，自己更新不了；所有人都要去 GitHub 的 release 页面手动下载重装，文件夹、完全磁盘访问这些授权全部重给。那一版的更新说明里写清楚。
 

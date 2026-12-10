@@ -13,6 +13,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rawPublicKeyOf } from '@openatelier/host-core/release-signing';
+import { RELEASE_REPOSITORY } from '@openatelier/protocol';
 
 const OPENSSL = '/usr/bin/openssl';
 const SIGNING_CONFIG_FORMAT = 1;
@@ -28,6 +29,9 @@ const PASSWORD_VARIABLE = 'OPENATELIER_P12_PASSWORD';
 const STDIN = '/dev/stdin';
 
 export const SIGNING_CONFIG_FILE = 'signing.json';
+
+/** 机密放在 GitHub 的这个环境里，只许 `beta` 分支用（发布流水线的发布那一步读）。 */
+export const PUBLISH_ENVIRONMENT = 'publish';
 
 /** GitHub `publish` 环境里的三个机密（发布流水线按这几个名字读）。p12 是 base64。 */
 export const SIGNING_SECRETS = {
@@ -45,6 +49,12 @@ export interface SigningConfig {
   readonly certificateSha1: string;
   /** 清单公钥：Ed25519 原始 32 字节的 base64，软件只认它签的总清单。 */
   readonly indexPublicKey: string;
+}
+
+/** GitHub `publish` 环境的机密：列出已有的名字、写一个（正式由 gh 做）。GitHub 的机密只能写不能读，所以只列名字。 */
+export interface PublishSecrets {
+  listNames(): readonly string[];
+  set(name: SigningSecretName, value: string): void;
 }
 
 /** 刚生成的一套钥匙：公开的部分，和要写进 GitHub 的三个机密（只在内存里）。 */
@@ -152,22 +162,43 @@ export function formatSigningConfig(config: SigningConfig): string {
 }
 
 /**
- * 生成一套钥匙：三个机密交给 `setSecret`（正式是 gh 写进 publish 环境），都写进去了才把公开部分写成 `configPath`。
- * 已经有 signing.json 就拒绝：换一套钥匙等于换了一个应用，已装的软件都认不出新版，不能顺手覆盖。
- * @throws 已经有 signing.json、openssl 或 `setSecret` 失败时（失败时什么都没写进仓库，重跑会整套重新生成）
+ * 换一套钥匙等于换了一个应用，已装的软件都认不出新版，所以本机已经有 signing.json、或者 GitHub 上已经有这几个机密，
+ * 都不往下走。只看本机不够：没有 signing.json 的检出（提交还没合进 alpha、更早拉出的 worktree、另一台电脑还没 pull）
+ * 里再跑一次，就会悄悄覆盖正在用的钥匙，又没有备份，跟丢了一样。
  */
-export function createSigningKeys(
-  configPath: string,
-  setSecret: (name: SigningSecretName, value: string) => void,
-): SigningConfig {
+function refuseIfKeysExist(configPath: string, secrets: PublishSecrets): void {
   if (existsSync(configPath)) {
     throw new Error(
       `已经有「${configPath}」：换一套钥匙等于换了一个应用，已装的软件都认不出新版。真要换，照 docs/releasing.md 先删掉它`,
     );
   }
+  const ourNames: readonly string[] = Object.values(SIGNING_SECRETS);
+  const existingNames = secrets.listNames().filter((name) => ourNames.includes(name));
+  if (existingNames.length === 0) {
+    return;
+  }
+  const deleteCommands = existingNames.map(
+    (name) => `gh secret delete ${name} --env ${PUBLISH_ENVIRONMENT} --repo ${RELEASE_REPOSITORY}`,
+  );
+  throw new Error(
+    [
+      `GitHub 的 ${PUBLISH_ENVIRONMENT} 环境里已经有 ${existingNames.join('、')}：换一套钥匙等于换了一个应用，已装的软件都认不出新版。`,
+      '真要换（或者上次写到一半），照 docs/releasing.md 先删掉再跑：',
+      ...deleteCommands,
+    ].join('\n'),
+  );
+}
+
+/**
+ * 生成一套钥匙：三个机密交给 `secrets.set`（正式是 gh 写进 publish 环境），都写进去了才把公开部分写成 `configPath`。
+ * @throws 已经有 signing.json 或 GitHub 上已经有这几个机密时；openssl 或 gh 失败时（失败时什么都没写进仓库，
+ * 写了一半的机密照报错里的命令删掉再跑）
+ */
+export function createSigningKeys(configPath: string, secrets: PublishSecrets): SigningConfig {
+  refuseIfKeysExist(configPath, secrets);
   const generated = generateSigningKeys();
   for (const name of Object.values(SIGNING_SECRETS)) {
-    setSecret(name, generated.secrets[name]);
+    secrets.set(name, generated.secrets[name]);
   }
   writeFileSync(configPath, formatSigningConfig(generated.config));
   return generated.config;
