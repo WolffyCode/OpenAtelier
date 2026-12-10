@@ -21,7 +21,7 @@
 
 工作流 `.github/workflows/withdraw.yml`：
 
-- [x] 只能手动触发（`workflow_dispatch`），输入 tag、原因、`undo`（撤回的撤回）；只在 `beta` 上、发布开关开着时跑：打记号那一步的脚本核，后两步的 job 级 `if:` 也核。
+- [x] 只能手动触发（`workflow_dispatch`），输入 tag、原因、`undo`（撤回的撤回）；只在 `beta` 上、发布开关开着时跑：三个 job 都有分支的 `if:`，打记号那一步的脚本再核开关，后两步的 `if:` 也核开关。
 - [x] 三个 job：
   - 记号：不进任何并发组，`contents: write`，不进 `publish` 环境、不拿机密；
   - 重算总清单：进并发组 `openatelier-index`（跟发布共用），`cancel-in-progress: false`，在 `publish` 环境里，跟发布流水线的 index 是同一段脚本（`release:build-index`、`release:sign-index`、`release:publish-index`），清单私钥只挂在签名那一步；
@@ -49,6 +49,7 @@
 
 - [x] `docs/releasing.md` 加「撤回」一节：什么时候撤、能照着敲的 `gh workflow run withdraw.yml …`（撤回和撤回的撤回各一条）、软件那头会看到什么、失败了怎么重跑（Re-run failed jobs）、撤错了怎么办。
 - [x] 发布流水线 dry-run 的 index 不进 `openatelier-index`，不会顶掉在等的撤回重算。
+- [x] `docs/releasing.md` 的「撤回」一节附上演练清单：只有在真 GitHub 上撤回才能验的 8 项，首发以后照它勾。
 
 ## 设计
 
@@ -61,7 +62,7 @@
 - **撤回的撤回用 `undo` 输入**（线 A 定）：重算要用 `publish` 环境里的清单私钥，本机没有，手动做也得跑工作流；放在同一个工作流里，跟撤回守同一套规矩。
 - **记号经 GitHub API 打**：检出不留令牌（0184 复审定的），`git push` 用不了；而且打记号的 job 要装依赖，令牌留在 `.git/config` 里，依赖的安装脚本就读得到。API 的做法：`POST git/tags`（tag、说明、指向的提交、打 tag 的人和时间）再 `POST git/refs`；删是 `DELETE git/refs/tags/<名字>`。tag 记在 GitHub Actions 机器人名下。
 - **失败了用「Re-run failed jobs」**（审核员 `a7ecbca9` 指出）：撤回的撤回第一步已经删了记号、改了标题，要是从头重跑，第一步找不到记号也找不到标题前缀，会报「没有撤回过」，后面的重算就跑不到。所以文档写的是「Re-run failed jobs」，只重跑失败的和它后面的。第一步自己失败时重跑它也补得上：撤回时，记号已经在、原因一样就不再打，只补标题；撤回的撤回时，记号已经删了、标题还带前缀，就只改标题。「什么都没有也成功」不做：没撤回过就失败，能挡住填错 tag。
-- **后两步也核分支和开关**：job 级 `if: github.ref == 'refs/heads/beta' && vars.OA_PUBLISH_ENABLED == 'true'`，关掉开关以后对它们点重跑也发不出去。
+- **三个 job 都核分支，后两步还核开关**：打记号是 job 级 `if: github.ref == 'refs/heads/beta'`（脚本里再核开关），重算和补发是 `if: github.ref == 'refs/heads/beta' && vars.OA_PUBLISH_ENABLED == 'true'`，关掉开关以后对它们点重跑也发不出去。
 - **打 tag 的时间到秒**：GitHub REST（Create a tag object）写的格式是 `YYYY-MM-DDTHH:MM:SSZ`，`toISOString()` 带毫秒，去掉。
 - **输入写成 `--选项=值`**：原因、tag 以「-」开头时，`--reason "$REASON"` 会被 parseArgs 当成选项报错；写成 `--reason="$REASON"` 就是值。
 - **发布流水线的 dry-run 不进 `openatelier-index`**（0184 的工作流，审核员建议）：并发组只留一个在等，dry-run 的 index 会顶掉一个在等的撤回重算，那次撤回就要等下一次真发布才进总清单。dry-run 不发布总清单，用不着排在这个组里，组名按 `is-publishing` 算。
@@ -85,6 +86,6 @@
 | 总清单                             | `scripts/release/withdrawal.test.ts`「撤回以后重算：beta 回到上一个没撤回的版本，withdrawn.app 里有它；全撤回时是 null」（0184 的 `composeCurrentIndex` 加假 GitHub）                                                                                                                                                                                                                                                               |
 | 假 GitHub 的标题                   | `packages/testkit/src/node/fake-github-releases.test.ts`「标题：不给是空串；草稿和发布以后都能改……」                                                                                                                                                                                                                                                                                                                                |
 | 0184 两个脚本不要 plan             | `scripts/release/publish-beta.test.ts`「dry-run 时把这次的 plan 和打包结果下到同一个目录，当作待发布的那一版交给重算」（两个下载的 `if:`、落到同一个目录、build-index 那一行的参数）和「开关开着才发布总清单……」                                                                                                                                                                                                                    |
-| 文档                               | `docs/releasing.md` 的「撤回」一节（失败了用「Re-run failed jobs」、后两步也核分支和开关）                                                                                                                                                                                                                                                                                                                                          |
+| 文档                               | `docs/releasing.md` 的「撤回」一节（失败了用「Re-run failed jobs」、三步都只在 beta 上跑）和「撤回演练清单」                                                                                                                                                                                                                                                                                                                        |
 
 静态检查和单测：`pnpm check:quick` 在分支上跑（结果见批次报告）。

@@ -28,6 +28,8 @@ jobs:
   # 记号放在并发组外：组里只留一个在等，后来的会顶掉还在等的。记号要是也排在组里，被顶掉就连记号都没打上，
   # 这次撤回等于没做；先在组外打好，哪怕重算被顶掉，下一次任何人重算总清单都会读到它
   mark:
+    # 脚本里还会核一遍分支和开关
+    if: github.ref == 'refs/heads/beta'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

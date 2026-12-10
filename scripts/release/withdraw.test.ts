@@ -39,6 +39,7 @@ describe('触发和权限', () => {
     expect(job('republish').needs).toBe('index');
     // 关掉开关以后对后面的 job 点「Re-run failed jobs」也发不出去
     const gate = "github.ref == 'refs/heads/beta' && vars.OA_PUBLISH_ENABLED == 'true'";
+    expect(job('mark').if).toBe("github.ref == 'refs/heads/beta'");
     expect(job('index').if).toBe(gate);
     expect(job('republish').if).toBe(gate);
   });
