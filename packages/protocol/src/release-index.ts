@@ -10,6 +10,11 @@ export const RELEASE_INDEX_FORMAT = 1;
 export const RELEASE_REPOSITORY = 'WolffyCode/OpenAtelier';
 /** 去哪下：GitHub 的网页下载（`<这里>/<仓库>/releases/...`），不调 api.github.com。测试包可以换成本机的假服务。 */
 export const RELEASE_SITE_URL = 'https://github.com';
+/**
+ * release 页面：手动下载、重装都去这里（位置不对时的「去 GitHub 下载」、没有「上一个」时的链接，0227）。
+ * 永远是真 GitHub 上的这一页，测试换掉的只是检查器去哪查，不是给人看的这个链接。
+ */
+export const RELEASES_PAGE_URL = `${RELEASE_SITE_URL}/${RELEASE_REPOSITORY}/releases`;
 /** `index.json.sig`（以后插件包的 `plugin.sig` 也是）的格式号。 */
 export const INDEX_SIGNATURE_FORMAT = 1;
 
