@@ -37,6 +37,10 @@ describe('触发和权限', () => {
     expect(job('republish').environment).toBeUndefined();
     expect(job('index').needs).toBe('mark');
     expect(job('republish').needs).toBe('index');
+    // 关掉开关以后对后面的 job 点「Re-run failed jobs」也发不出去
+    const gate = "github.ref == 'refs/heads/beta' && vars.OA_PUBLISH_ENABLED == 'true'";
+    expect(job('index').if).toBe(gate);
+    expect(job('republish').if).toBe(gate);
   });
 
   test('记号在并发组外；重算跟发布共用 openatelier-index，不取消在跑的；整个工作流不进 publish-beta', () => {
@@ -79,8 +83,9 @@ describe('每一步', () => {
       REASON: '${{ inputs.reason }}',
       UNDO: '${{ inputs.undo }}',
     });
-    expect(mark.run).toContain('pnpm release:withdraw --tag "$TAG" --undo');
-    expect(mark.run).toContain('pnpm release:withdraw --tag "$TAG" --reason "$REASON"');
+    // 写成 --选项=值：原因、tag 以「-」开头也不会被当成选项
+    expect(mark.run).toContain('pnpm release:withdraw --tag="$TAG" --undo');
+    expect(mark.run).toContain('pnpm release:withdraw --tag="$TAG" --reason="$REASON"');
   });
 
   test('重算跟发布流水线的 index 是同一段脚本：重算、签名、发布', () => {

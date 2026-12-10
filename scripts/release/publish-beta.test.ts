@@ -43,14 +43,16 @@ describe('权限、环境、并发', () => {
     ]);
   });
 
-  test('整次运行进并发组 publish-beta 排队；改总清单的 index 另进 openatelier-index（跟撤回共用）；都不取消在跑的', () => {
+  test('整次运行进并发组 publish-beta 排队；真发布时 index 另进 openatelier-index（跟撤回共用），dry-run 的不进；都不取消在跑的', () => {
     expect(workflow.concurrency).toEqual({ group: 'publish-beta', 'cancel-in-progress': false });
     const grouped = Object.entries(workflow.jobs).filter(
       ([, current]) => current.concurrency !== undefined,
     );
     expect(grouped.map(([name]) => name)).toEqual(['index']);
+    // dry-run 不发布总清单，进了这个组只会顶掉在等的撤回重算
     expect(job('index').concurrency).toEqual({
-      group: 'openatelier-index',
+      group:
+        "${{ needs.plan.outputs.is-publishing == 'true' && 'openatelier-index' || format('openatelier-index-dry-run-{0}', github.run_id) }}",
       'cancel-in-progress': false,
     });
   });
@@ -153,6 +155,25 @@ describe('发布开关', () => {
     expect(condition).toContain(`contains(fromJSON('["success", "skipped"]'), needs.build.result)`);
     expect(condition).toContain(
       `contains(fromJSON('["success", "skipped"]'), needs.publish.result)`,
+    );
+  });
+
+  test('dry-run 时把这次的 plan 和打包结果下到同一个目录，当作待发布的那一版交给重算', () => {
+    const isPending =
+      "needs.plan.outputs.decision == 'publish' && needs.plan.outputs.is-publishing != 'true'";
+    const downloads = job('index')
+      .steps.filter((step) => step.uses?.startsWith('actions/download-artifact@') === true)
+      .map((step) => ({ if: step.if, with: step.with }));
+    expect(downloads).toEqual([
+      { if: isPending, with: { name: 'plan', path: '${{ runner.temp }}/pending' } },
+      { if: isPending, with: { name: 'app-result', path: '${{ runner.temp }}/pending' } },
+    ]);
+    const rebuild = stepNamed('index', '重算总清单').run ?? '';
+    expect(rebuild).toContain(
+      'pending=(--pending-plan "$RUNNER_TEMP/pending/plan.json" --pending-result "$RUNNER_TEMP/pending/result.json")',
+    );
+    expect(rebuild).toContain(
+      'pnpm release:build-index --dir "$RUNNER_TEMP/index" "${pending[@]}"',
     );
   });
 

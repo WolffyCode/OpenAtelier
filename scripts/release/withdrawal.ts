@@ -10,6 +10,7 @@ import { appVersionOfTag, WITHDRAWN_TAG_PREFIX } from './release-tags.ts';
 /** 撤回了的 release 标题前面加的字，给在 GitHub 页面上看的人。 */
 const WITHDRAWN_TITLE_PREFIX = '（已撤回）';
 const LINE_BREAK = /[\r\n]/;
+const FRACTIONAL_SECONDS = /\.\d+Z$/;
 
 /**
  * 被撤回的只能是已发布的软件 release（插件的等插件开始发布再加）。
@@ -24,6 +25,14 @@ async function publishedAppRelease(store: ReleaseStore, tag: string): Promise<Gi
     throw new Error(`${tag} 不是已发布的 release`);
   }
   return release;
+}
+
+/**
+ * 打 tag 的时间：GitHub REST（Create a tag object）写的格式是 `YYYY-MM-DDTHH:MM:SSZ`，到秒、不带毫秒。撤回是救急用的，
+ * 别在那时候因为格式被拒（422）。
+ */
+function tagTimestampOf(now: Date): string {
+  return now.toISOString().replace(FRACTIONAL_SECONDS, 'Z');
 }
 
 /** 这一版现有的撤回原因；没撤回过是 undefined。 */
@@ -60,7 +69,7 @@ export async function withdrawRelease(input: {
       name: `${WITHDRAWN_TAG_PREFIX}${input.tag}`,
       targetCommit: release.targetCommit,
       message: reason,
-      at: input.now.toISOString(),
+      at: tagTimestampOf(input.now),
     });
   }
   if (!release.title.startsWith(WITHDRAWN_TITLE_PREFIX)) {

@@ -151,9 +151,10 @@ jobs:
     permissions:
       contents: write
     # 撤回（withdraw.yml）改总清单的那一步也在这个组里，两边不会同时改。组里只留一个在等，被顶掉的那次要做的，
-    # 后面那次整份重算时会一起做。
+    # 后面那次整份重算时会一起做。dry-run 不发布总清单，不进这个组：不然它会顶掉一个在等的撤回重算，那次撤回
+    # 就要等下一次真发布才进总清单
     concurrency:
-      group: openatelier-index
+      group: ${{ needs.plan.outputs.is-publishing == 'true' && 'openatelier-index' || format('openatelier-index-dry-run-{0}', github.run_id) }}
       cancel-in-progress: false
     steps:
       # 撤回记号是 git tag，要 tag

@@ -13,7 +13,7 @@ import { undoWithdrawal, withdrawRelease } from './withdrawal.ts';
 afterEach(removeTemporaryRepositories);
 afterEach(closeFakeGitHubs);
 
-const NOW = new Date('2026-12-12T09:00:00.000Z');
+const NOW = new Date('2026-12-12T09:00:00.789Z');
 const REASON = '启动时会把画布清空';
 
 /** 一个本地仓库（撤回记号打在这里）和假 GitHub：0.1.0-beta、0.2.0-beta 两版都发过，标题照流水线起。 */
@@ -49,6 +49,12 @@ function indexOf(store: FakeReleaseStore, repository: string) {
 describe('撤回', () => {
   test('先打附注 tag withdrawn/<tag>（说明是原因、指向 release 的目标提交），再给标题加「（已撤回）」', async () => {
     const { store, repository, target } = await released();
+    const createTag = store.createAnnotatedTag.bind(store);
+    const createdAt: string[] = [];
+    store.createAnnotatedTag = async (tag) => {
+      createdAt.push(tag.at);
+      await createTag(tag);
+    };
     await withdrawRelease({
       store,
       repository,
@@ -56,6 +62,8 @@ describe('撤回', () => {
       reason: `  ${REASON} `,
       now: NOW,
     });
+    // GitHub REST（Create a tag object）写的格式是 YYYY-MM-DDTHH:MM:SSZ：到秒，毫秒去掉
+    expect(createdAt).toEqual(['2026-12-12T09:00:00Z']);
     expect(store.calls).toEqual([
       'create-tag withdrawn/app-v0.2.0-beta',
       'set-title app-v0.2.0-beta （已撤回）OpenAtelier Beta 0.2.0-beta',
@@ -64,7 +72,7 @@ describe('撤回', () => {
     expect(git(repository, 'rev-parse', 'withdrawn/app-v0.2.0-beta^{commit}')).toBe(target);
     const [withdrawal] = readWithdrawals(repository);
     expect(withdrawal).toMatchObject({ tag: 'app-v0.2.0-beta', reason: REASON });
-    expect(Date.parse(withdrawal?.at ?? '')).toBe(NOW.getTime());
+    expect(Date.parse(withdrawal?.at ?? '')).toBe(Date.parse('2026-12-12T09:00:00Z'));
   });
 
   test('撤回以后重算：beta 回到上一个没撤回的版本，withdrawn.app 里有它；全撤回时是 null', async () => {
