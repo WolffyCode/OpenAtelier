@@ -102,6 +102,20 @@ interface PackageDownload {
   readonly signal: AbortSignal;
 }
 
+/**
+ * 换包结果里不要了的那一版：装上去起不来、退回了的新版（设计第 8.4 节）；手动回到上一个版本时换下来的那一版（第 8.5 节）。
+ * 中止的、装上了的都没有。
+ */
+function skippedVersionOf(result: AppInstallResult): string | undefined {
+  if (result.mode === 'install' && result.outcome === 'rolled-back') {
+    return result.to;
+  }
+  if (result.mode === 'swap-back' && result.outcome === 'installed') {
+    return result.from;
+  }
+  return undefined;
+}
+
 function isComparable(version: string): boolean {
   try {
     parseVersion(version);
@@ -265,14 +279,15 @@ export class AppUpdateService implements AppInstallChecker {
   }
 
   /**
-   * 记下换包结果（主进程启动时读 `swap-result.json` 交来的）：给下次的提示用；装上去起不来退回了的那一版记成跳过，
-   * 不再提示它（设计第 8.4 节）。中止的不记跳过，下好的包留着可以再装。
+   * 记下换包结果（主进程启动时读 `swap-result.json` 交来的）：给下次的提示用；不要了的那一版记成跳过，不再提示它
+   * （{@link skippedVersionOf}）。中止的不记跳过，下好的包留着可以再装。
    */
   async recordInstallResult(result: AppInstallResult): Promise<void> {
-    const isRolledBack = result.mode === 'install' && result.outcome === 'rolled-back';
-    const skipped = isRolledBack
-      ? [...new Set([...this.#saved.skipped, result.to])]
-      : this.#saved.skipped;
+    const skippedVersion = skippedVersionOf(result);
+    const skipped =
+      skippedVersion === undefined
+        ? this.#saved.skipped
+        : [...new Set([...this.#saved.skipped, skippedVersion])];
     this.#saved = { ...this.#saved, skipped, lastResult: result };
     await this.#writeSaved();
     this.#update({ ...this.#state, lastResult: result });
@@ -348,10 +363,15 @@ export class AppUpdateService implements AppInstallChecker {
       this.#update({
         phase: 'blocked',
         current: this.#state.current,
-        problem: block,
+        problem: block.message,
+        blockedBy: block.kind,
         ...this.#keptFields(),
       });
       return;
+    }
+    if (this.#state.phase === 'blocked') {
+      // 位置好了（比如拖进了「应用程序」）：先回到 idle，后面别照着「位置不对」的旧状态改，查失败了也不留在那里
+      this.#update({ phase: 'idle', current: this.#state.current, ...this.#keptFields() });
     }
     if (isManual && this.#state.phase !== 'ready') {
       this.#update({ ...this.#state, phase: 'checking' });
@@ -377,7 +397,8 @@ export class AppUpdateService implements AppInstallChecker {
     this.#update({
       phase: 'failed',
       current: this.#state.current,
-      problem: `检查失败：${problem}`,
+      // 不加「检查失败：」：界面看不带 release 就知道是检查失败，自己加前缀（appUpdate 话题的约定）
+      problem,
       ...this.#keptFields(),
       lastCheckedAt: checkedAt,
     });

@@ -2,7 +2,7 @@
 // 总清单，经协议调 appUpdate、读 state 话题。核签名、核软件包、下载续传的细节由 host-core 的单测验。
 import { execFileSync } from 'node:child_process';
 import { createHash, generateKeyPairSync } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rawPublicKeyOf, signIndex } from '@openatelier/host-core/release-signing';
@@ -24,7 +24,7 @@ import {
   startHostProcess,
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { confirmAppInstall } from './launcher.ts';
+import { confirmAppInstall, recordAppInstallResult } from './launcher.ts';
 import { call, nextId, openClient } from './testing/protocol-session.ts';
 
 // 起真实进程、起 codesign 和 ditto，机器忙时慢
@@ -41,6 +41,8 @@ const INDEX_FILE = 'index.json';
 const SIGNATURE_FILE = 'index.json.sig';
 /** 下载发到这里就断开，测接着下。 */
 const CUT_BYTES = 1000;
+const READ_ONLY_DIRECTORY_MODE = 0o555;
+const PRIVATE_DIRECTORY_MODE = 0o700;
 const NETWORK_PROBLEM = '网络不通，稍后再试';
 
 type StateFrame = Extract<HostFrame, { t: 'sub.open' } | { t: 'sub.event' }>;
@@ -144,6 +146,8 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
   let host: HostProcess;
   let client: ProtocolClient;
   let subscription: string;
+  /** 运行中的应用所在的目录（带中文和空格），测「位置不对」时临时改成只读。 */
+  let applications: string;
 
   function isStateFrame(frame: HostFrame): frame is StateFrame {
     return (frame.t === 'sub.open' || frame.t === 'sub.event') && frame.id === subscription;
@@ -168,8 +172,9 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
   beforeAll(async () => {
     fake = await startFakeGitHubReleases(RELEASE_REPOSITORY);
     // 运行中的应用：只要它所在的目录写得进、跟数据目录在同一个卷上，检查器就肯查
-    const appBundle = join(newDirectory(), `${APP_NAME}.app`);
-    mkdirSync(appBundle);
+    applications = join(newDirectory(), '应用 程序');
+    const appBundle = join(applications, `${APP_NAME}.app`);
+    mkdirSync(appBundle, { recursive: true });
     const context = {
       indexPublicKey: indexKey.publicKey,
       certificateSha1: CERTIFICATE_SHA1,
@@ -204,10 +209,24 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
     }
   });
 
-  test('还没发过总清单：手动查说「还没有发布过的清单」', async () => {
-    expect(await invoke('check', { isManual: true })).toMatchObject({ ok: true });
+  test('位置不对：带着是哪一种；位置好了接着查', async () => {
+    chmodSync(applications, READ_ONLY_DIRECTORY_MODE);
+    try {
+      expect(await invoke('check', { isManual: true })).toMatchObject({ ok: true });
+      const blocked = await stateWhere((candidate) => candidate.phase === 'blocked');
+      expect(blocked).toMatchObject({
+        blockedBy: 'notWritable',
+        problem: '这个账号不能往「应用程序」里装，请用管理员账号更新，或者去 GitHub 手动下载',
+      });
+    } finally {
+      chmodSync(applications, PRIVATE_DIRECTORY_MODE);
+    }
+    await invoke('check', { isManual: true });
+    // 还没发过总清单：检查失败，不带版本；原因不带「检查失败：」前缀，界面自己加
     const state = await stateWhere((candidate) => candidate.phase === 'failed');
-    expect(state.problem).toContain('还没有发布过的清单');
+    expect(state.problem).toBe('还没有发布过的清单');
+    expect(state.blockedBy).toBeUndefined();
+    expect(state.release).toBeUndefined();
   });
 
   test('有新版本：给出版本、大小和这之间的变更', async () => {
@@ -244,6 +263,24 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
     },
     HOST_START_TIMEOUT_MS,
   );
+
+  test('手动回到上一个版本：换下来的那一版记跳过，不再提示它；上次换包的结果给出来，dismiss 以后清掉', async () => {
+    const swapBack = {
+      format: 1,
+      mode: 'swap-back',
+      outcome: 'installed',
+      from: NEXT,
+      to: CURRENT,
+      at: PUBLISHED_AT,
+    } as const;
+    await recordAppInstallResult(host.home, swapBack);
+    await invoke('check', { isManual: true });
+    const state = await stateWhere((candidate) => candidate.phase === 'upToDate');
+    expect(state.lastResult).toEqual(swapBack);
+    await invoke('dismiss', {});
+    const dismissed = await stateWhere((candidate) => candidate.phase === 'idle');
+    expect(dismissed.lastResult).toBeUndefined();
+  });
 
   test('清单不是认的那把钥匙签的：整份不用，原因写明', async () => {
     const otherKey = newIndexKey();

@@ -205,7 +205,8 @@ export const appUpdateContract = defineService('appUpdate', {
       input: emptySchema,
       output: emptySchema,
       risk: 'safe',
-      describe: '关掉「已经是最新」「失败」、一次性的提示和上次换包的结果',
+      describe:
+        '「已经是最新」和不带版本的「失败」回到 idle；一次性的提示（notice）和上次换包的结果（lastResult）一并清掉',
     }),
   },
   topics: {
