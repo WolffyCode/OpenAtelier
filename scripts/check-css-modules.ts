@@ -1,23 +1,15 @@
 /**
  * CSS 模块类名门禁（需求 0223）：代码里 `import styles from './x.module.css'` 以后用的 `styles.foo`、`styles['foo']`，
  * `x.module.css` 里得真有 `.foo`（或叫 `foo` 的 `@keyframes`）。用了不存在的类，Vite 给的是 `undefined`，界面上那块
- * 默默没了样式（0195 误删设置页 `.status` 就是这样漏过去的）。`styles[变量]` 这种看不出名字的不查。
- * 插件机制发版前插件冻结：插件里（`plugins/settings` 除外，它归壳子）已有的问题记在基线表里，只许删、不许加；
- * 别处查出来的一律当场改对。
+ * 默默没了样式（0195 误删设置页 `.status` 就是这样漏过去的）。`styles[变量]` 这种看不出名字的不查。全仓库有一处对不上就挂。
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, extname, join, normalize } from 'node:path';
 import { listRepositoryFiles } from './lib/git.ts';
 import { isReadableTextFile } from './lib/text-files.ts';
 
-/** 基线表：冻结中的插件里已有的问题，一条一个。 */
-export const BASELINE_PATH = 'scripts/css-modules-baseline.json';
-
 const SCANNED_ROOTS = ['packages/', 'plugins/', 'apps/', 'tests/'];
 const SCRIPT_EXTENSIONS: ReadonlySet<string> = new Set(['.ts', '.tsx']);
-const PLUGINS_ROOT = 'plugins/';
-// 设置归壳子，不在插件冻结里，查出来照样当场改
-const UNFROZEN_PLUGINS: ReadonlySet<string> = new Set(['settings']);
 
 const MODULE_IMPORT =
   /import\s+([A-Za-z_$][\w$]*)\s+from\s+['"](\.{1,2}\/[^'"]+\.module\.css)['"]/g;
@@ -127,61 +119,9 @@ export function findMissingClasses(
   });
 }
 
-/** 基线表里的一条，也是报错时的一行：`<插件> <文件>:<行> <写法> → <CSS 文件> 里没有`。 */
-export function entryOf(missing: MissingClass): string {
-  const plugin = pluginOf(missing.file) ?? '-';
-  return `${plugin} ${missing.file}:${String(missing.line)} ${missing.usage} → ${missing.cssFile} 里没有`;
-}
-
-/** 文件在哪个插件里；不在插件里是 `undefined`。 */
-function pluginOf(file: string): string | undefined {
-  if (!file.startsWith(PLUGINS_ROOT)) {
-    return undefined;
-  }
-  return file.slice(PLUGINS_ROOT.length).split('/')[0];
-}
-
-/** 这个文件里的问题能不能记进基线：只有冻结中的插件（`plugins/settings` 除外）。 */
-export function isFrozen(file: string): boolean {
-  const plugin = pluginOf(file);
-  return plugin !== undefined && !UNFROZEN_PLUGINS.has(plugin);
-}
-
-/** 跟基线比：基线外的新问题、基线里已经改好了的条目、基线里不该出现的条目，都算没过。 */
-export function compareWithBaseline(
-  found: readonly MissingClass[],
-  baseline: readonly string[],
-): string[] {
-  const foundEntries = new Set(found.map(entryOf));
-  const allowed = new Set(baseline);
-  const failures: string[] = [];
-  for (const missing of found) {
-    const entry = entryOf(missing);
-    if (!allowed.has(entry)) {
-      failures.push(`用了 CSS 模块里没有的类：${entry}`);
-    }
-  }
-  for (const entry of baseline) {
-    const file = entry.split(' ')[1]?.split(':')[0] ?? '';
-    if (!isFrozen(file)) {
-      failures.push(`基线只放冻结中的插件里的问题，这条要当场改对：${entry}`);
-    } else if (!foundEntries.has(entry)) {
-      failures.push(`已经改好了（或行号变了），从 ${BASELINE_PATH} 删掉：${entry}`);
-    }
-  }
-  return failures;
-}
-
-/**
- * 读基线表。
- * @throws 不是字符串数组时
- */
-export function parseBaseline(text: string): string[] {
-  const parsed: unknown = JSON.parse(text);
-  if (!Array.isArray(parsed) || parsed.some((entry) => typeof entry !== 'string')) {
-    throw new Error(`${BASELINE_PATH} 要是一串字符串，一条一个问题`);
-  }
-  return parsed.map(String);
+/** 报错时的一行：`<文件>:<行> <写法> → <CSS 文件> 里没有`。 */
+export function describeMissing(missing: MissingClass): string {
+  return `${missing.file}:${String(missing.line)} ${missing.usage} → ${missing.cssFile} 里没有`;
 }
 
 /** 这个文件归不归门禁查。 */
@@ -203,12 +143,13 @@ function readRepositoryCss(cssFile: string): string | undefined {
 }
 
 if (import.meta.main) {
-  const failures = compareWithBaseline(
-    scanRepository(),
-    parseBaseline(readFileSync(BASELINE_PATH, 'utf8')),
-  );
-  if (failures.length > 0) {
-    console.error(failures.join('\n'));
+  const missing = scanRepository();
+  if (missing.length > 0) {
+    console.error(
+      ['用了 CSS 模块里没有的类：', ...missing.map((each) => `  ${describeMissing(each)}`)].join(
+        '\n',
+      ),
+    );
     process.exit(1);
   }
   console.log('CSS 模块类名门禁通过');

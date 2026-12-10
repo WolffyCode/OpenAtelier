@@ -1,12 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import {
-  compareWithBaseline,
-  entryOf,
-  exportedNames,
-  findMissingClasses,
-  isFrozen,
-  parseBaseline,
-} from './check-css-modules.ts';
+import { describeMissing, exportedNames, findMissingClasses } from './check-css-modules.ts';
 
 const CSS_FILE = 'packages/workbench/src/canvas/canvas.module.css';
 const CSS = `
@@ -89,43 +82,17 @@ describe('代码里用了不存在的类', () => {
   });
 });
 
-describe('基线', () => {
-  const inFiles = {
-    file: 'plugins/files/src/client/views/tree.tsx',
-    line: 12,
-    usage: 'styles.gone',
-    cssFile: 'plugins/files/src/client/views/tree.module.css',
-  };
-  const inShell = { ...inFiles, file: 'packages/workbench/src/canvas/view.tsx' };
-  const inSettings = { ...inFiles, file: 'plugins/settings/src/client/views/tab.tsx' };
-
-  test('只有冻结中的插件能进基线：plugins/settings 和插件以外的不行', () => {
-    expect(isFrozen(inFiles.file)).toBe(true);
-    expect(isFrozen(inSettings.file)).toBe(false);
-    expect(isFrozen(inShell.file)).toBe(false);
-  });
-
-  test('基线里的照旧放过；基线外的新问题挂；改好了的基线条目要删', () => {
-    const entry = entryOf(inFiles);
-    expect(entry).toBe(
-      'files plugins/files/src/client/views/tree.tsx:12 styles.gone → plugins/files/src/client/views/tree.module.css 里没有',
+describe('报出来的样子', () => {
+  test('一行写明文件、行号、写法和哪个 CSS 文件里没有', () => {
+    expect(
+      describeMissing({
+        file: 'packages/workbench/src/settings/settings-status.tsx',
+        line: 50,
+        usage: 'canvasStyles.status',
+        cssFile: CSS_FILE,
+      }),
+    ).toBe(
+      `packages/workbench/src/settings/settings-status.tsx:50 canvasStyles.status → ${CSS_FILE} 里没有`,
     );
-    expect(compareWithBaseline([inFiles], [entry])).toEqual([]);
-    expect(compareWithBaseline([inFiles, inShell], [entry])).toHaveLength(1);
-    expect(compareWithBaseline([], [entry])[0]).toContain(
-      '从 scripts/css-modules-baseline.json 删掉',
-    );
-  });
-
-  test('壳子和 plugins/settings 里的问题写进基线也不放过', () => {
-    const failures = compareWithBaseline([inSettings], [entryOf(inSettings)]);
-    expect(failures).toEqual([
-      `基线只放冻结中的插件里的问题，这条要当场改对：${entryOf(inSettings)}`,
-    ]);
-  });
-
-  test('基线表要是一串字符串', () => {
-    expect(parseBaseline('["a", "b"]')).toEqual(['a', 'b']);
-    expect(() => parseBaseline('{"a": 1}')).toThrow('一串字符串');
   });
 });

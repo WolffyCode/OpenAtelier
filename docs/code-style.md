@@ -133,7 +133,7 @@ try {
 - **界面文案走字典**，不写死在组件里；中文和英文都要有。字典用 `@openatelier/sdk` 的 `defineMessages` 定义，两种语言的键必须一样；视图里用 `@openatelier/ui` 的 `useText` 取当前语言的那一份。〔门禁：JSX 里的字符串字面量由 `react/jsx-no-literals` 拦下，属性也算，模板字符串也算；两种语言的键由类型检查〕
 - **样式用 CSS Modules**：每个组件一个 `*.module.css`，写 `className={styles.card}`；几个类名拼起来用 `@openatelier/ui` 的 `joinClassNames`。`role`、`type` 这类固定的属性值先起常量再用。全局样式只有 `@openatelier/ui/theme.css` 里不随外观变的常量（间距、圆角、动效）和全局规则。〔部分门禁：同上，JSX 里写不了字符串字面量〕
 - **颜色、字号只用外观令牌**：颜色写 `var(--oa-<名字>)`（名字按用在哪起，清单是 `@openatelier/sdk` 的 `THEME_COLOR_NAMES`），字号写 `var(--oa-text-…)`，行高 `var(--oa-row-compact)`、`var(--oa-row)`，字族 `var(--oa-font-ui)`、`var(--oa-font-code)`；这些由外观运行时按主题和用户设置贴到页面上，写死的值换主题、改字号时跟不上。图形里的字这类确实不该跟主题、字号变的，同一行写 `/* style-tokens: <理由> */` 放行，理由不能空。〔门禁：`pnpm check:style-tokens`（`scripts/check-style-tokens.ts`）；还没收完的文件记在 `scripts/style-tokens-baseline.json`，只许往下降，收完一批跑 `pnpm check:style-tokens --lower-baseline` 把基线改小（需求 0103）〕
-- **CSS 模块里没有的类不许用**：`import styles from './x.module.css'` 以后用的 `styles.foo`、`styles['foo']`，`x.module.css` 里得真有 `.foo`（或叫 `foo` 的 `@keyframes`）；用了不存在的类拿到的是 `undefined`，那块界面默默没了样式。删样式之前先搜谁还在用。〔门禁：`pnpm check:css-modules`（`scripts/check-css-modules.ts`）；插件机制发版前冻结的插件里已有的问题记在 `scripts/css-modules-baseline.json`，只许删、不许加，`plugins/settings` 和插件以外的不进基线（需求 0223）〕
+- **CSS 模块里没有的类不许用**：`import styles from './x.module.css'` 以后用的 `styles.foo`、`styles['foo']`，`x.module.css` 里得真有 `.foo`（或叫 `foo` 的 `@keyframes`）；用了不存在的类拿到的是 `undefined`，那块界面默默没了样式。删样式之前先搜谁还在用。〔门禁：`pnpm check:css-modules`（`scripts/check-css-modules.ts`），全仓库一处对不上就挂（需求 0223）〕
 - **模型的 `create` 两个参数都写类型注解**（`create(ctx: Context, params: Params)`），否则推不出状态的类型。〔门禁：tsc，命令实现里的 `getState()` 会变成 `unknown`〕
 
 ## 日志
