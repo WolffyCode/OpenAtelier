@@ -164,7 +164,10 @@ describe('能不能就地换包', () => {
       appName: APP_NAME,
       hostHome: home,
     });
-    expect(block).toBe(`先把 ${APP_NAME} 拖进「应用程序」文件夹再更新`);
+    expect(block).toEqual({
+      kind: 'translocated',
+      message: `先把 ${APP_NAME} 拖进「应用程序」文件夹再更新`,
+    });
   });
 
   test('所在目录写不进：不能装', async () => {
@@ -173,15 +176,17 @@ describe('能不能就地换包', () => {
     const appBundle = join(applications, `${APP_NAME}.app`);
     mkdirSync(appBundle);
     chmodSync(applications, READ_ONLY_DIRECTORY_MODE);
-    expect(await installBlockOf({ appBundle, appName: APP_NAME, hostHome: home })).toBe(
-      '这个账号不能往「应用程序」里装，请用管理员账号更新，或者去 GitHub 手动下载',
-    );
+    expect(await installBlockOf({ appBundle, appName: APP_NAME, hostHome: home })).toEqual({
+      kind: 'notWritable',
+      message: '这个账号不能往「应用程序」里装，请用管理员账号更新，或者去 GitHub 手动下载',
+    });
   });
 
-  test('目录写得进、跟数据目录在同一个卷上：能装', async () => {
-    const home = newDirectory();
-    const appBundle = join(newDirectory(), `${APP_NAME}.app`);
-    mkdirSync(appBundle);
+  test('目录写得进、跟数据目录在同一个卷上：能装（路径带中文和空格也一样）', async () => {
+    const home = join(newDirectory(), '我的 数据');
+    mkdirSync(home);
+    const appBundle = join(newDirectory(), '应用 程序', `${APP_NAME}.app`);
+    mkdirSync(appBundle, { recursive: true });
     expect(await installBlockOf({ appBundle, appName: APP_NAME, hostHome: home })).toBeUndefined();
   });
 });

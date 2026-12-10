@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineRpc, defineService, defineTopic } from './contract.ts';
+import { defineRpc, defineService, defineTopic, emptySchema } from './contract.ts';
 
 /** `fs.list` 不给 `limit` 时一页几项：第一页小，界面能先画出来。 */
 export const FS_PAGE_DEFAULT = 200;
@@ -250,7 +250,6 @@ const placementSchema = z.object({
   onConflict: fsConflictPolicySchema.optional(),
 });
 const onePathSchema = z.object({ path: pathSchema });
-const nothingSchema = z.object({});
 
 /** `fs.watchDir` 的推送，见 {@link fsWatchEventSchema}。 */
 export type FsWatchEvent = z.output<typeof fsWatchEventSchema>;
@@ -387,13 +386,13 @@ export const fsContract = defineService('fs', {
     }),
     trash: defineRpc({
       input: onePathSchema,
-      output: nothingSchema,
+      output: emptySchema,
       risk: 'destructive',
       describe: '移到这台电脑的废纸篓',
     }),
     reveal: defineRpc({
       input: onePathSchema,
-      output: nothingSchema,
+      output: emptySchema,
       risk: 'safe',
       describe: '在这台电脑的文件管理器里显示这一项（Mac 上是访达：打开它所在的目录并选中它）',
     }),

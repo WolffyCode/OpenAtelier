@@ -116,6 +116,9 @@ function assertDescribed(kind: string, name: string, describe: string): void {
   }
 }
 
+/** 没有字段的入参或出参（「不用给」「什么都不回」）：各服务共用这一份。 */
+export const emptySchema = z.object({});
+
 /** 声明一个方法；跟 {@link defineService} 一起用，单独存在没有意义。 */
 export function defineRpc<Input extends z.ZodType, Output extends z.ZodType>(
   spec: RpcSpec<Input, Output>,

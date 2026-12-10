@@ -20,12 +20,11 @@ import {
   timelineEventSchema,
   timelinePageSchema,
 } from './agents/timeline.ts';
-import { defineRpc, defineService, defineTopic } from './contract.ts';
+import { defineRpc, defineService, defineTopic, emptySchema } from './contract.ts';
 import { cursorSchema } from './frames.ts';
 import { agentIdSchema, workspaceIdSchema } from './ids.ts';
 
 const agentRef = { agentId: agentIdSchema };
-const emptyOutput = z.object({});
 const commandsOutput = z.object({ commands: z.array(agentCommandSchema) });
 
 /**
@@ -121,7 +120,7 @@ const methods = {
   }),
   cancel: defineRpc({
     input: z.object(agentRef),
-    output: emptyOutput,
+    output: emptySchema,
     risk: 'safe',
     describe: '停掉正在跑的这一回合；排队的消息挂起，等下一条消息时一起发',
   }),
@@ -131,7 +130,7 @@ const methods = {
       requestId: z.string().min(1),
       response: permissionResponseSchema,
     }),
-    output: emptyOutput,
+    output: emptySchema,
     risk: 'privileged',
     describe: '回答待处理请求；照内部引擎直接转发，没有回执，处理掉以后对话的待处理请求跟着更新',
   }),
@@ -149,7 +148,7 @@ const methods = {
   }),
   rename: defineRpc({
     input: z.object({ ...agentRef, title: z.string().trim().min(1) }),
-    output: emptyOutput,
+    output: emptySchema,
     risk: 'safe',
     describe: '改对话的标题，去掉首尾空白后不能为空；归档的也能改',
   }),
@@ -163,13 +162,13 @@ const methods = {
   }),
   clearAttention: defineRpc({
     input: z.object(agentRef),
-    output: emptyOutput,
+    output: emptySchema,
     risk: 'safe',
     describe: '清掉对话的未读标记，所有客户端一起消失；已归档的对话照内部引擎不动',
   }),
   markUnread: defineRpc({
     input: z.object(agentRef),
-    output: emptyOutput,
+    output: emptySchema,
     risk: 'safe',
     describe:
       '把看过的对话标回未读，所有客户端一起出蓝点；清掉未读、再跑起来、归档时去掉。在跑、要输入、已归档、本来就未读的回 CONFLICT',
@@ -193,14 +192,14 @@ const methods = {
       /** 照内部引擎，提前发出时运行中只能打断或插话，不能再排队。 */
       activeTurnBehavior: activeTurnBehaviorSchema.exclude(['queue']),
     }),
-    output: emptyOutput,
+    output: emptySchema,
     risk: 'privileged',
     describe:
       '现在就发出这一条和排在它前面的，运行中按 activeTurnBehavior 处理；没有这一条回 NOT_FOUND，已经在发了回 CONFLICT',
   }),
   stopBackgroundWork: defineRpc({
     input: z.object({ ...agentRef, itemId: z.string().min(1) }),
-    output: emptyOutput,
+    output: emptySchema,
     risk: 'destructive',
     describe:
       '停掉一件后台任务（`agents.backgroundWork` 里的一项）；没有这一项回 NOT_FOUND，这一项不能停、没停成回 CONFLICT',
@@ -228,7 +227,7 @@ const methods = {
   }),
   rewind: defineRpc({
     input: z.object({ ...agentRef, messageId: z.string().min(1), mode: rewindModeSchema }),
-    output: emptyOutput,
+    output: emptySchema,
     risk: 'destructive',
     describe:
       '撤回到一条用户消息之前（`messageId` 是那条消息条目上的）：只撤对话、只把文件改回去，或者两样一起；正在跑的回合先停掉。这个 CLI 不支持这一种回 CONFLICT（details.reason 为 unsupported），内部引擎没撤成回 CONFLICT（details.reason 为 rejected）',

@@ -3,6 +3,7 @@ import { constants, existsSync } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import type { AppInstallBlock } from '@openatelier/protocol';
 import { coreVersionOf } from '@openatelier/sdk';
 
 /**
@@ -195,8 +196,14 @@ async function isWritable(path: string): Promise<boolean> {
   }
 }
 
+/** 换不了包的位置：哪一种（界面按它给按钮）和给人看的那句话。 */
+export interface InstallBlock {
+  readonly kind: AppInstallBlock;
+  readonly message: string;
+}
+
 /**
- * 应用放的位置能不能就地换包（设计第 8.1 节的前四种，照 yyvpn：装在哪就换在哪），不能就给出原因，能是 undefined。
+ * 应用放的位置能不能就地换包（设计第 8.1 节的前四种，照 yyvpn：装在哪就换在哪），不能就给出是哪种、原因，能是 undefined。
  * 检查器每次查之前、主进程装之前都看。「还有别的窗口」只在装的时候由换包脚本看，不在这里。
  * 换包靠同一个卷里的改名：跨卷就成了「拷一份再删」，几百兆拷到一半断电两头都不完整。
  */
@@ -205,19 +212,25 @@ export async function installBlockOf(input: {
   readonly appName: string;
   /** host 数据目录：「上一个版本」和下载都放在它下面，要跟应用在同一个卷上。 */
   readonly hostHome: string;
-}): Promise<string | undefined> {
+}): Promise<InstallBlock | undefined> {
   if (input.appBundle.includes(TRANSLOCATION_MARKER)) {
-    return `先把 ${input.appName} 拖进「应用程序」文件夹再更新`;
+    return {
+      kind: 'translocated',
+      message: `先把 ${input.appName} 拖进「应用程序」文件夹再更新`,
+    };
   }
   const parent = dirname(input.appBundle);
   // 把一个文件夹挪到别的父目录，除了父目录要能写，它自己也要能写（要改它的 ..）
   const canMove = (await isWritable(parent)) && (await isWritable(input.appBundle));
   if (!canMove) {
-    return '这个账号不能往「应用程序」里装，请用管理员账号更新，或者去 GitHub 手动下载';
+    return {
+      kind: 'notWritable',
+      message: '这个账号不能往「应用程序」里装，请用管理员账号更新，或者去 GitHub 手动下载',
+    };
   }
   const [parentStat, homeStat] = await Promise.all([stat(parent), stat(input.hostHome)]);
   if (parentStat.dev !== homeStat.dev) {
-    return '装在别的磁盘上的不能自动更新，请拖回「应用程序」';
+    return { kind: 'otherVolume', message: '装在别的磁盘上的不能自动更新，请拖回「应用程序」' };
   }
   return undefined;
 }
