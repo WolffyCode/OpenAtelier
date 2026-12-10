@@ -9,6 +9,7 @@ import { formatMessage, type CardId, type KeyboardPlatform } from '@openatelier/
 import { useKeyboardSettings, useText } from '@openatelier/ui';
 import { useCallback, type PointerEvent } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
+import { flyMergeStrip } from '../card/arrival-motion.ts';
 import type { CardActions } from '../card/card-actions.ts';
 import { useTabTitleText } from '../card/tab-display.ts';
 import {
@@ -20,7 +21,8 @@ import {
 } from '../canvas/canvas-environment.ts';
 import { moveGhost, useDragStore, type DragState } from '../canvas/drag-store.ts';
 import { messages } from '../messages.ts';
-import { closestCardElement, placeCardElement } from './card-element.ts';
+import { prefersReducedMotion } from '../motion.ts';
+import { cardElementIn, closestCardElement, placeCardElement } from './card-element.ts';
 import { EdgePan } from './edge-pan.ts';
 import { HeaderDwell } from './header-dwell.ts';
 import {
@@ -31,6 +33,9 @@ import {
 } from './header-targets.ts';
 import { beginPointerDrag, type DragHandlers } from './pointer-drag.ts';
 import { SnapSession } from './snap-guides.ts';
+
+// 目标卡页签条里标出插到哪的那根竖线（card/tab-strip.tsx）
+const TAB_INSERTION = '[data-tab-insertion]';
 
 /** 一次拖卡要用到的东西。 */
 interface MoveContext {
@@ -118,6 +123,21 @@ class CardMoveSession {
     return isInArea(this.context.environment, this.areaOrigin, this.client);
   }
 
+  /**
+   * 要合并时松手的过渡（需求 0218）：跟着指针的小条飞进目标卡页签条里插进去的位置，并过去的页签挂上时淡入。
+   * 竖线在拖动状态清掉之前量；模型照常在松手时改，这里只管看的。
+   */
+  playMergeMotion(): void {
+    const { card, environment, dragStore } = this.context;
+    const strip = dragStore.getState().ghostRef.current;
+    if (this.mergeTarget === undefined || strip === null) {
+      return;
+    }
+    const target = cardElementIn(environment.areaRef.current, this.mergeTarget.cardId);
+    flyMergeStrip(strip, target?.querySelector(TAB_INSERTION) ?? null);
+    environment.arrivals.mark(card.tabs.map((tab) => tab.id));
+  }
+
   /** 把这次拖动写进模型：要合并就并进去，不然挪到松手的地方；没挪地方返回 `undefined`。 */
   commit(): Promise<unknown> | undefined {
     const { card, environment } = this.context;
@@ -135,10 +155,17 @@ class CardMoveSession {
     return environment.canvas.dispatch('moveCard', { cardId: card.id, rect: this.rect });
   }
 
-  /** 卡滑回拖之前的地方：只动 transform（动画只动 transform 和 opacity）。 */
+  /**
+   * 卡滑回拖之前的地方：只动 transform（动画只动 transform 和 opacity）。减少动态效果时直接放回去：主题把过渡时长定成 0，
+   * 不会有 transitionend，标上「在滑回去」就撤不掉了。
+   */
   restore(): void {
     const { element, card } = this.context;
     Reflect.deleteProperty(element.dataset, 'merging');
+    if (prefersReducedMotion()) {
+      placeCardElement(element, card.rect);
+      return;
+    }
     element.dataset.returning = 'true';
     placeCardElement(element, card.rect);
     element.addEventListener(
@@ -256,6 +283,7 @@ export function useCardMove(
             settle();
             return;
           }
+          session.playMergeMotion();
           const command = session.commit();
           if (command === undefined) {
             settle();

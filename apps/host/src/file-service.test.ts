@@ -14,7 +14,7 @@ import {
 } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   fsEntrySchema,
   fsFileContentSchema,
@@ -22,6 +22,7 @@ import {
   fsPageSchema,
   fsStatSchema,
   fsSuggestionSchema,
+  fsWatchEventSchema,
   placeSchema,
   z,
   type FsPage,
@@ -430,24 +431,62 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
     },
   );
 
-  test('watchDir：先订再改，增推 upsert、删推 remove，目录本身删掉推 reset；不存在的目录订不上', async () => {
+  /**
+   * 照 `watchDir` 的推送跟着记目录里有哪些名字，跟客户端一样：先订再列，upsert 加上、remove 去掉、reset 整个重新列。
+   * 推送里随时可能夹着 reset（变化太多、同一进程里别的监听开关后对账，需求 0167），也可能重复报同一项，所以断言的是
+   * 照推送算出来的目录内容，不盯着某一条推送（需求 0221）。
+   */
+  async function followDirectory(directory: string) {
+    const watch = await fs.watch(directory);
+    const names = new Set<string>();
+    const relist = async (): Promise<void> => {
+      const listed = namesOf(await list({ path: directory }));
+      names.clear();
+      listed.forEach((name) => names.add(name));
+    };
+    await relist();
+    const nextEvent = async () => {
+      const frame = await watch.next();
+      if (frame.t !== 'sub.event') {
+        throw new Error(`订阅没在推送：${frame.t}`);
+      }
+      return fsWatchEventSchema.parse(frame.data);
+    };
+    return {
+      watch,
+      nextEvent,
+      /** 一条条处理推送，直到目录里的名字合 `isDone`；等不到就一直等，由用例超时挂。 */
+      async until(isDone: (current: ReadonlySet<string>) => boolean): Promise<void> {
+        while (!isDone(names)) {
+          const event = await nextEvent();
+          if (event.kind === 'upsert') {
+            names.add(event.entry.name);
+          } else if (event.kind === 'remove') {
+            names.delete(basename(event.path));
+          } else {
+            await relist();
+          }
+        }
+      },
+    };
+  }
+
+  test('watchDir：先订再改，照推送跟着记的目录内容跟盘上一致（加上、删掉都跟得上）；目录本身删掉推 reset；不存在的目录订不上', async () => {
     const directory = join(host.userHome, 'watched');
     await mkdir(directory);
-    const watch = await fs.watch(directory);
+    const followed = await followDirectory(directory);
     // 订上马上改：系统的监听可能还没起来，靠订阅时记下的、过一会儿再对一次账补上
     await writeFile(join(directory, 'new.txt'), 'x');
-    expect(await watch.next()).toMatchObject({
-      t: 'sub.event',
-      data: { kind: 'upsert', entry: { name: 'new.txt' } },
-    });
+    await followed.until((names) => names.has('new.txt'));
     await rm(join(directory, 'new.txt'));
-    expect(await watch.next()).toMatchObject({
-      t: 'sub.event',
-      data: { kind: 'remove', path: join(directory, 'new.txt') },
-    });
+    await followed.until((names) => !names.has('new.txt'));
     await rm(directory, { recursive: true });
-    expect(await watch.next()).toMatchObject({ t: 'sub.event', data: { kind: 'reset' } });
-    fs.client.send({ t: 'unsub', id: watch.id });
+    // 删掉之前已经在路上的 upsert、remove 不算，等到 reset
+    let event = await followed.nextEvent();
+    while (event.kind !== 'reset') {
+      event = await followed.nextEvent();
+    }
+    fs.client.send({ t: 'unsub', id: followed.watch.id });
 
     const missing = fs.nextId();
     fs.client.send({ t: 'sub', id: missing, topic: 'fs.watchDir', args: { path: directory } });

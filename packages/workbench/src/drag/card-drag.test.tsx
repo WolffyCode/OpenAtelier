@@ -86,7 +86,8 @@ describe('拖标题栏挪卡（需求 0186）', () => {
   });
 
   test('拖动中按 Esc：卡滑回原处（只动 transform），不发命令', async () => {
-    const { runtime, left } = await renderTwoCards();
+    // 测的就是滑回去的动画：不按「减少动态效果」来
+    const { runtime, left } = await renderTwoCards({ motion: 'full' });
     const dispatch = vi.spyOn(activeCanvasOf(runtime), 'dispatch');
     dragHeaderBy(left, { x: 200, y: 200 });
     await userEvent.keyboard('{Escape}');
@@ -95,6 +96,16 @@ describe('拖标题栏挪卡（需求 0186）', () => {
       `translate(${String(LEFT_CARD.x)}px, ${String(LEFT_CARD.y)}px)`,
     );
     expect(dispatch.mock.calls.filter(([name]) => name === 'moveCard')).toHaveLength(0);
+  });
+
+  test('减少动态效果时拖动中按 Esc：卡直接放回原处，不标「在滑回去」（主题把过渡时长定成 0，等不到 transitionend）', async () => {
+    const { left } = await renderTwoCards();
+    dragHeaderBy(left, { x: 200, y: 200 });
+    await userEvent.keyboard('{Escape}');
+    expect(cardElement(left).dataset.returning).toBeUndefined();
+    expect(cardElement(left).style.transform).toBe(
+      `translate(${String(LEFT_CARD.x)}px, ${String(LEFT_CARD.y)}px)`,
+    );
   });
 
   test('移动的命令被拒时，卡回到原处并提示原因', async () => {

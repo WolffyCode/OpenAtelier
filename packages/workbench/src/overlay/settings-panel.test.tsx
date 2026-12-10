@@ -19,7 +19,6 @@ const OPEN_MS = 420;
 const CLOSE_MS = 260;
 const HALF = 2;
 const GROW_FROM = 'scale(0.42)';
-const ALWAYS_MATCHES = '(min-width: 0px)';
 const ORIGIN_PATTERN = /^(-?[\d.]+)px (-?[\d.]+)px$/;
 
 afterEach(() => {
@@ -118,7 +117,8 @@ describe('设置面板的容器（需求 0219）', () => {
   });
 
   test('从齿轮长出来（420 毫秒，从 0.42 倍），缩回齿轮里（260 毫秒）', async () => {
-    const { runtime } = await renderWorkbench();
+    // 测的就是长出来的动画：不按「减少动态效果」来（测试帮手默认按）
+    const { runtime } = await renderWorkbench({ motion: 'full' });
     await openPanel();
     const opening = panelElement().getAnimations()[0];
     expect(opening?.effect?.getTiming().duration).toBe(OPEN_MS);
@@ -181,11 +181,7 @@ describe('设置面板的容器（需求 0219）', () => {
   });
 
   test('减少动态效果时只淡入淡出，不缩放', async () => {
-    const realMatchMedia = window.matchMedia.bind(window);
-    // 问「减少动态效果」时换成一条永远成立的条件
-    vi.spyOn(window, 'matchMedia').mockImplementation((query) =>
-      realMatchMedia(query.includes('prefers-reduced-motion') ? ALWAYS_MATCHES : query),
-    );
+    // 测试帮手默认就按「减少动态效果」来
     await renderWorkbench();
     await openPanel();
     const frames = keyframesOf(panelElement().getAnimations()[0]);

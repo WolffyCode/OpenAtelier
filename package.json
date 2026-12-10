@@ -47,7 +47,7 @@
     "test:perf:canvas": "node scripts/with-machine-lock.ts playwright test --config playwright.perf.config.ts",
     "test:perf:host": "node scripts/with-machine-lock.ts vitest run --config vitest.perf.config.ts",
     "test:trace": "playwright show-report test-results/e2e-report",
-    "test:desktop": "pnpm --filter @openatelier/web run build:test && playwright test --config tests/desktop/playwright.config.ts",
+    "test:desktop": "pnpm --filter @openatelier/web run build:test && node scripts/with-machine-lock.ts playwright test --config tests/desktop/playwright.config.ts",
     "dev:web": "node scripts/dev-web.ts",
     "write:plugin-schema": "node scripts/write-plugin-schema.ts",
     "dev:desktop": "pnpm --filter @openatelier/web run build && pnpm --filter @openatelier/desktop exec electron .",

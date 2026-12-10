@@ -48,13 +48,32 @@
   opacity: 0;
   transition: opacity 0.12s var(--oa-ease);
 }
-/* 松手就并进来的那张卡：标题栏染绿、描一圈绿边 */
-.card[data-merge-target='true'] > .inner {
-  border-color: var(--oa-success);
+/* 松手就并进来的那张卡：标题栏染绿、描一圈绿边。绿边和绿底是盖在上面的两层，亮起、退掉都只动 opacity（需求 0218）：
+   并进去以后跟着淡掉，不是一下没了 */
+.card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--oa-success);
+  border-radius: 9px;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--oa-success) 30%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s var(--oa-ease);
 }
-.card[data-merge-target='true'] .header {
+.header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background: color-mix(in srgb, var(--oa-success) 16%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s var(--oa-ease);
+}
+.card[data-merge-target='true']::after,
+.card[data-merge-target='true'] .header::before {
+  opacity: 1;
 }
 .card[data-merge-target='true'] .tabInsertion {
   background: var(--oa-success);
@@ -77,6 +96,8 @@
   content-visibility: hidden;
 }
 .header {
+  /* 绿底那层（::before）垫在标题栏的东西下面 */
+  isolation: isolate;
   height: calc(var(--oa-row) + 8px);
   flex: none;
   display: flex;

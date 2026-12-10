@@ -92,6 +92,33 @@ test.describe('画布：缩放三档（需求 0189、0217）', () => {
     await expect(page.locator('[data-canvas-area]')).toHaveAttribute('data-zoom-tier', 'full');
   });
 
+  test('减少动态效果时缩放换档：没有元素起过渡（主题把时长定成 0；0.01ms 会让所有卡一起起过渡，一帧一百多毫秒，需求 0218）', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    await workbench.placeCard(CARDS.note, NOTE_RECT);
+    await workbench.placeCard(CARDS.counter, { ...NOTE_RECT, x: NOTE_RECT.x + 500 });
+    await page.evaluate(() => {
+      const started: string[] = [];
+      Reflect.set(globalThis, 'startedTransitions', started);
+      document.addEventListener(
+        'transitionrun',
+        (event) => started.push(event instanceof TransitionEvent ? event.propertyName : ''),
+        true,
+      );
+    });
+    const area = page.locator('[data-canvas-area]');
+    await workbench.setCamera({ x: 0, y: 0, zoom: 0.2 });
+    await expect(area).toHaveAttribute('data-zoom-tier', 'summary');
+    await workbench.setCamera({ x: 0, y: 0, zoom: 1 });
+    await expect(area).toHaveAttribute('data-zoom-tier', 'full');
+    const started: unknown = await page.evaluate(() =>
+      Reflect.get(globalThis, 'startedTransitions'),
+    );
+    expect(started).toEqual([]);
+  });
+
   test('摘要档（20%）：标题栏藏起来、盖上摘要面写页签名；放大回 100% 摘要面就没了', async ({
     page,
   }) => {
