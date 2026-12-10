@@ -15,7 +15,7 @@ function setUp() {
       apply: (ctx: Context) =>
         tabIds.forEach((tabId) => ctx.settingsTabs.register(settingsTab(tabId))),
     });
-  return { root, tabs, plugins, installTabs };
+  return { root, tabs, plugins, install, installTabs };
 }
 
 function badgeSource(initial: SettingsTabBadge | null) {
@@ -73,6 +73,35 @@ describe('设置页签的登记表（需求 0048）', () => {
       'openatelier.engine/settings',
       'openatelier.settings/sneaky',
     ]);
+  });
+
+  test('插件经 ctx.settingsTabs 硬调 registerSystem 被拒：这个插件失败，系统组里没有它（需求 0235）', async () => {
+    const { tabs, plugins, install } = setUp();
+    await install({
+      id: 'carol.regex',
+      role: 'system',
+      inject: ['settingsTabs'],
+      // 插件拿到的是 sdk 的接口，没有 registerSystem；不用 TypeScript 写的插件照样能调到
+      apply: (ctx: Context) => {
+        const registry = ctx.settingsTabs;
+        if (registry instanceof SettingsTabRegistryService) {
+          registry.registerSystem({ definition: settingsTab('carol.regex/system'), order: 1 });
+        }
+      },
+    });
+    expect(tabs.list('system')).toEqual([]);
+    expect(plugins.list()[0]).toMatchObject({
+      state: 'failed',
+      diagnostics: [
+        {
+          code: 'apply-failed',
+          params: {
+            message:
+              '插件 carol.regex 不能登记系统设置页签 carol.regex/system：系统页签只由壳子登记',
+          },
+        },
+      ],
+    });
   });
 
   test('系统页签撤掉登记就没了，再撤一次不碰后来同 id 登记的那份；id 跟谁撞了都报错（需求 0235）', async () => {

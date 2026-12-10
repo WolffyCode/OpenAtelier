@@ -135,22 +135,33 @@ function systemTabsOf(ctx: Context): readonly SystemSettingsTab[] {
 }
 
 /**
- * 壳子登记设置的四个系统页签（需求 0235）：不经插件加载器，0 个插件时设置也打得开。在根上起一个没有插件身份的 cordis 插件，
- * 等它要的服务都就绪了登记；配置的读写按壳子算。兑现时已经登记好；这个插件停掉时组件和页签一起撤掉。入口在装插件之前调。
+ * 壳子登记设置的四个系统页签（需求 0235）：不经插件加载器，0 个插件时设置也打得开。在根上起一个没有插件身份的 cordis 插件
+ * 登记；配置的读写按壳子算。兑现时已经登记好；这个插件停掉时组件和页签一起撤掉。入口在装插件之前、要的服务都放好以后调。
+ * @throws（Promise 失败）要的服务还没放到根上时（不然会一直等下去，页面空白），登记出错时
  */
 export function installSystemSettings(
   root: Context,
   settingsTabs: SettingsTabRegistryService,
 ): Promise<void> {
-  return new Promise((resolve) => {
+  const missing = SYSTEM_SETTINGS_INJECT.filter((name) => root.get(name) === undefined);
+  if (missing.length > 0) {
+    return Promise.reject(new Error(`设置的系统页签要的服务还没就绪：${missing.join('、')}`));
+  }
+  return new Promise((resolve, reject) => {
     root.plugin({
       name: SYSTEM_SETTINGS_NAME,
       inject: SYSTEM_SETTINGS_INJECT,
       apply: (ctx: Context) => {
-        for (const tab of systemTabsOf(ctx)) {
-          ctx.effect(() => settingsTabs.registerSystem(tab), `系统设置页签 ${tab.definition.id}`);
+        try {
+          for (const tab of systemTabsOf(ctx)) {
+            ctx.effect(() => settingsTabs.registerSystem(tab), `系统设置页签 ${tab.definition.id}`);
+          }
+          resolve();
+        } catch (error: unknown) {
+          reject(error);
+          // 照样抛给 cordis：这个插件记成没起来，已经登记的跟着撤掉
+          throw error;
         }
-        resolve();
       },
     });
   });

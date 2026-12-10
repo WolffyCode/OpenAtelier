@@ -55,7 +55,7 @@ export interface SystemSettingsTab {
 }
 
 class SettingsTabRegistryService {
-  /** 壳子登记系统页签；返回撤掉登记的函数。 */
+  /** 壳子登记系统页签；返回撤掉登记的函数。调用方是插件（经 `ctx.settingsTabs` 硬调）时报错。 */
   registerSystem(tab: SystemSettingsTab): () => void;
   /** 这个页签的角标；没有时是 `null`。 */
   badgeOf(tabId: string): SettingsTabBadge | null;
@@ -70,7 +70,7 @@ class SettingsTabRegistryService {
 
 `@openatelier/workbench` 导出：
 
-- `installSystemSettings(root, tabs)`：登记四个系统页签和它们用的组件，返回兑现时已经登记好。它是根上的一个 cordis 插件（等 `config`、`themes`、`appearance`、`installedPlugins` 这些服务就绪），没有插件身份，配置的读写按壳子算。入口（`apps/web` 的 `main.tsx`）在装出厂插件之前调。
+- `installSystemSettings(root, tabs)`：登记四个系统页签和它们用的组件，返回兑现时已经登记好；要的服务没放到根上、登记出错时 Promise 失败，不会一直等着让页面空白。它是根上的一个 cordis 插件（等 `config`、`themes`、`appearance`、`installedPlugins` 这些服务就绪），没有插件身份，配置的读写按壳子算。入口（`apps/web` 的 `main.tsx`）在装出厂插件之前调。
 - `SYSTEM_SETTINGS_TABS`：四个页签的 id；`pluginDetailStep(pluginId)`：往右开到某个插件详情的那一步。外面打开设置写成 `runtime.settings.open(SYSTEM_SETTINGS_TABS.plugins, { path: [pluginDetailStep(id)] })`。
 
 ### 代码放在哪
@@ -101,8 +101,16 @@ class SettingsTabRegistryService {
 4. **插件经 `ctx.settingsTabs` 登记的页签一律归「组件设置」**：系统角色的插件也一样（现在有前端半的系统插件只有设置一个）。
 5. **角标两种**：数字（蓝色的数，跟搜索命中数分开，搜索时只显示命中数）、红点；浮岛齿轮上只出一个小点，不写数字；浮岛收成圆点时不叠这个点。
 6. **四个页签的顺序**写成常量 10、20、30、40，中间留空给以后插进来的系统页签。
+7. **改了硬规则第 10 条和插件规范的开头**：「功能组件都做成插件」加上唯一的例外——设置的四个系统页签在壳子里（硬规则第 9 条：规则不适用时改规则本身）。
+8. **角标的信号源每次现做一个新对象也行**：界面按「数字是几 / 红点 / 没有」比较，不会一直重画。
 
 ## 验收记录
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+| 验收标准                       | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 四个系统页签不再由插件提供     | `plugins/settings` 整个删掉（`git mv` 到 `packages/workbench/src/settings/system-tabs/`），`plugins/bundled.json` 去掉 `openatelier.settings`；`apps/web/src/main.tsx` 在装出厂插件之前 `await installSystemSettings(…)`。`tests/e2e/canvas-shell/plugins.spec.ts`「出厂插件按出厂清单装上」列出的插件里没有它；`tests/e2e/settings/plugins-tab.spec.ts`「已安装」里没有「设置」那一行                                                                          |
+| 样子和行为跟搬之前一样         | 原设置插件的 12 个单测文件原样搬过来全过（只改了文案的导入路径）；`apps/web/src/settings.test.tsx`、`tests/e2e/settings/` 全部（42 个用例，连同冒烟两条）全过，只改了「插件列表里少了设置这一行」的断言。截图对比：同一份临时用例在 `alpha`（961b77f1）和本分支上各截一遍「通用」「外观」「快捷键」「快捷键 › 外壳」「插件」五张，前四张逐字节相同，「插件」只差列表里少了「设置」那一行和顶上的个数（截图不入库）                                              |
+| 一个插件都不装时设置照样打得开 | `apps/web/src/settings.test.tsx`「一个插件都没有（需求 0235）」：不装任何插件，⌘, 打开，系统组是四个、按顺序，点开每个都有第一张卡；`apps/web/build.test.ts`「空壳版一个插件都不编进来，设置的四个系统页签照样在」：`OPENATELIER_EMPTY_SHELL=1` 打正式构建，产物里有四个页签 id，没有出厂插件的清单                                                                                                                                                             |
+| 系统页签的登记口               | `packages/client-core/src/settings/settings-tab-registry.test.ts`：「壳子登记的归系统、按给的顺序排，跟登记先后无关；插件登记的归组件」「插件经 ctx.settingsTabs 登记的一律归组件」「插件经 ctx.settingsTabs 硬调 registerSystem 被拒」「系统页签撤掉登记就没了……id 跟谁撞了都报错」；`packages/workbench/src/settings/system-tabs/install.test.ts`：四个页签按顺序登记好、不靠任何插件；要的服务没放好时马上失败、说缺哪几个；装两次第二次失败、第一次的照旧在 |
+| 页签的角标                     | `settings-tab-registry.test.ts`「角标：从信号源现取，信号变了通知……」；`packages/workbench/src/settings/settings-page.test.tsx`「系统页签的角标」：数字、红点、没有，齿轮上的小点和颜色，搜索时让给命中数，信号源每次现做新对象也不一直重画                                                                                                                                                                                                                     |
+| 从外面打开                     | `apps/web/src/settings.test.tsx`「壳子从外面打开设置：停在「插件」页签，再往右开到某个插件的详情」：关掉设置后用 `runtime.settings.open(SYSTEM_SETTINGS_TABS.plugins, { path: [pluginDetailStep(…)] })`                                                                                                                                                                                                                                                         |

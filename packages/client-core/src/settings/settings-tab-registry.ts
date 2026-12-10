@@ -64,11 +64,17 @@ export class SettingsTabRegistryService extends Service implements SettingsTabRe
   }
 
   /**
-   * 壳子登记一个系统页签；返回撤掉登记的函数。插件拿不到它：插件经 `ctx.settingsTabs` 只有 `register`。
-   * @throws 同一个页签 id 已经登记过时
+   * 壳子登记一个系统页签；返回撤掉登记的函数。只给壳子：sdk 的接口里没有它，插件经 `ctx.settingsTabs` 硬调也被拒。
+   * @throws 调用方是插件加载器装的插件时；同一个页签 id 已经登记过时
    */
   registerSystem(tab: SystemSettingsTab): () => void {
     const { id } = tab.definition;
+    const caller = this.roster.identityOf(this.ctx.fiber);
+    if (caller !== undefined) {
+      throw new Error(
+        `插件 ${caller.manifest.id} 不能登记系统设置页签 ${id}：系统页签只由壳子登记`,
+      );
+    }
     this.assertFree(id);
     const notifyBadge = (): void => this.badgeChanges.notify();
     const entry: SystemEntry = {
