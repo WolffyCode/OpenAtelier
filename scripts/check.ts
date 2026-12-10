@@ -17,7 +17,7 @@
  *
  * 性能用例（画布帧率、host 的性能基准）不在这里：它们要独占机器，合到 beta 之前用 `pnpm test:perf` 单独跑。
  * 整趟（静态检查和测试）先拿到机器级的锁（scripts/lib/machine-lock.ts），别的 worktree 正在跑门禁或全量测试时排队：
- * 12 项静态检查一起跑也能占满几个核，跟别人的测试叠在一起就把整机打满（需求 0156）。
+ * 静态检查一起跑也能占满几个核，跟别人的测试叠在一起就把整机打满（需求 0156）。
  */
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';

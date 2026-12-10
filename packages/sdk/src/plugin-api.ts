@@ -9,9 +9,7 @@ import type { ReleaseChannel } from './version.ts';
  * 什么时候加一：追加了任何一样（新服务或登记位置、新贡献种类、清单的新可选字段、`ctx.app` / `ctx.self` 的新字段）；
  * 删了、改了也加一，并把 {@link PLUGIN_API_MIN_LEVEL} 抬到新级别。
  *
- * 第一次合到 beta 之前冻结在 1，追加导出也不加（需求 0142 定）：那之前只有出厂插件，没有按级别装的外置插件，
- * 加一只会逼着每个出厂插件一起改 `engines.api`，什么也挡不住。合 beta 前把级别定下来（docs/development.md
- * 「分支和发布」），从那以后照上面的规矩加。
+ * 级别定在 1（第一次 beta 0.0.0-beta 时定下）：从此照上面的规矩加一。
  */
 export const PLUGIN_API_LEVEL = 1;
 

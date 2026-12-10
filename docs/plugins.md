@@ -107,7 +107,7 @@ pnpm install
 
 - **`contributes.components` 是对外的承诺**：列出插件登记的每个组件（弹层也算）的模型类型 id，都要以插件 id 开头。登记了清单里没有的组件，登记被拒；写了没登记的，状态里标出来。画布找不到某个组件时，外壳按它查出「需要插件『正则』」。卡片类型、设置页签、快捷键这些围绕组件的登记不写在清单里，由加载器记下来。
 - **软件怎么读清单**：格式比软件新的不装，写「清单格式比软件新」；`engines.api` 比软件的插件接口级别高的不装；不认识的字段、贡献种类、分类跳过、记一条诊断，插件照装；`x-` 开头的字段留给作者和工具，不管；`requires`、`dependencies`、`permissions` 是保留名，写了就是清单写错。
-- **以后怎么扩展**：同一个格式里只追加可选字段，加必填字段、改含义才把 `formatVersion` 加一并写转换；新的贡献种类、服务追加进 `sdk` 的 `CONTRIBUTION_KINDS`、`PLUGIN_SERVICES`；插件接口级别第一次合到 beta 之前冻结在 1，以后怎么加见 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 的注释，用到新东西的插件把 `engines.api` 提到那一级。
+- **以后怎么扩展**：同一个格式里只追加可选字段，加必填字段、改含义才把 `formatVersion` 加一并写转换；新的贡献种类、服务追加进 `sdk` 的 `CONTRIBUTION_KINDS`、`PLUGIN_SERVICES`；插件接口级别怎么加见 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 的注释，用到新东西的插件把 `engines.api` 提到那一级。
 - 插件的 `package.json` 不写 `version`，版本只在清单里；软件的版本号按 Git 历史算，见 [releasing.md 的版本号](releasing.md#版本号)。
 
 ## 出厂插件和角色
@@ -188,7 +188,7 @@ pnpm install
 3. 在 `workbench` 里把登记了的画出来；外壳自己要放在那里的东西，也经同一张表登记。
 4. 在 `tests/fixtures/plugins/` 里放一个用它的测试夹具插件，测装上、卸掉。
 5. 在上面「能注册到哪些位置」里加一行。
-6. 把位置的名字追加进 `sdk` 的 `PLUGIN_SERVICES`（写 `since`、风险、说明）。插件接口级别第一次合到 beta 之前冻结在 1，`since` 写 1；以后怎么加见 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 的注释。
+6. 把位置的名字追加进 `sdk` 的 `PLUGIN_SERVICES`（写 `since`、风险、说明）。插件接口级别照 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 注释的规矩加一，`since` 写加完以后的级别。
 7. 登记表的实现里把每次登记报给插件身份表（`roster.note(调用方的 fiber, 种类, id)`），「已安装」能列出谁登记了什么；要在清单里声明的贡献，在 `sdk` 的 `CONTRIBUTION_KINDS` 里追加一种。
 
 这动的是公开接口，按 [development.md 的协议变更](development.md#协议变更)走。
