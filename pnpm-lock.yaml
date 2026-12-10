@@ -94,6 +94,9 @@ importers:
       '@openatelier/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@openatelier/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       '@openatelier/web':
         specifier: workspace:*
         version: link:../web

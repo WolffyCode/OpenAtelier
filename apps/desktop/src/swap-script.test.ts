@@ -108,10 +108,11 @@ function versionOf(app: string): string {
   return readFileSync(join(app, 'Contents', 'version'), 'utf8');
 }
 
-function makeWorld(currentVersion: string): World {
+/** `applicationsName`：放应用的目录叫什么，默认 Applications；中文路径的用例用带中文和空格的名字。 */
+function makeWorld(currentVersion: string, applicationsName = 'Applications'): World {
   const root = mkdtempSync(join(tmpdir(), 'openatelier-swap-'));
   worlds.push(root);
-  const applications = join(root, 'Applications');
+  const applications = join(root, applicationsName);
   const currentApp = join(applications, `${APP_NAME}.app`);
   makeFakeApp(currentApp, currentVersion);
   const home = join(root, 'home');
@@ -559,6 +560,77 @@ describe('回到上一个版本（swap-back）', () => {
     expect(readdirSync(world.paths.previous)).toEqual(['app-1.0.0']);
     expect(await launchesAfter(world, 2)).toEqual(['1.0.0', '2.0.0']);
     expect(resultOf(world)).toMatchObject({ mode: 'swap-back', outcome: 'rolled-back' });
+  });
+});
+
+/** 装新版、新版不报起好；等它起来以后在 staging 那边动点手脚，再等脚本换回。 */
+async function installAndTamper(world: World, tamper: () => void): Promise<number> {
+  const swapping = install(world, { isNewHealthy: false });
+  await launchesAfter(world, 1);
+  tamper();
+  return swapping;
+}
+
+describe('换回时原处已经变了', () => {
+  test('staging/<版本>/ 整个被清掉了：照样换回，旧版回到原位，不会被挪进坏的新包里', async () => {
+    const world = makeWorld('1.0.0');
+    stage(world, '2.0.0');
+
+    const code = await installAndTamper(world, () =>
+      rmSync(join(world.paths.staging, '2.0.0'), { recursive: true, force: true }),
+    );
+
+    expect(code).toBe(1);
+    expect(versionOf(world.currentApp)).toBe('1.0.0');
+    expect(existsSync(join(world.currentApp, 'app-1.0.0')), '旧版不能被挪进别的包里').toBe(false);
+    expect(versionOf(world.paths.stagedAppOf('2.0.0', APP_NAME))).toBe('2.0.0');
+    expect(resultOf(world)).toMatchObject({
+      outcome: 'rolled-back',
+      reason: '2.0.0 没能起来，已回到 1.0.0',
+    });
+  });
+
+  test('staging 里原处已经有东西了：坏的新包挪进 trash，旧版照样回到原位', async () => {
+    const world = makeWorld('1.0.0');
+    stage(world, '2.0.0');
+
+    const code = await installAndTamper(world, () =>
+      mkdirSync(world.paths.stagedAppOf('2.0.0', APP_NAME), { recursive: true }),
+    );
+
+    expect(code).toBe(1);
+    expect(versionOf(world.currentApp)).toBe('1.0.0');
+    const trashes = readdirSync(world.paths.root).filter((entry) => entry.startsWith(TRASH_PREFIX));
+    expect(trashes.map((entry) => versionOf(join(world.paths.root, entry)))).toEqual(['2.0.0']);
+    expect(resultOf(world).reason).toBe('2.0.0 没能起来，已回到 1.0.0');
+  });
+});
+
+describe('路径里有中文和空格（脚本自己用 UTF-8，不靠调用方的环境）', () => {
+  const CHINESE_APPLICATIONS = '应用 程序';
+
+  test('还有进程在跑这个包的主程序：认得出来，中止', async () => {
+    const world = makeWorld('1.0.0', CHINESE_APPLICATIONS);
+    stage(world, '2.0.0');
+    runningHelper('/bin/sh', [
+      join(world.currentApp, 'Contents', 'MacOS', APP_NAME),
+      '--some-switch',
+    ]);
+
+    expect(await install(world)).toBe(1);
+
+    await expectAborted(world, `还有别的 ${APP_NAME} 窗口开着`);
+  });
+
+  test('新版没报起好：认得出新版的进程、停掉它，换回旧版', async () => {
+    const world = makeWorld('1.0.0', CHINESE_APPLICATIONS);
+    stage(world, '2.0.0');
+
+    expect(await install(world, { isNewHealthy: false })).toBe(1);
+
+    expect(isRunning(launchedPidOf(world, '2.0.0')), '没起来的新版要停掉').toBe(false);
+    expect(versionOf(world.currentApp)).toBe('1.0.0');
+    expect(resultOf(world).outcome).toBe('rolled-back');
   });
 });
 

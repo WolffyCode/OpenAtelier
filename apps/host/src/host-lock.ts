@@ -137,8 +137,11 @@ function writtenDuringThisBoot(startedAt: string): boolean {
   return stamped >= bootInstant - BOOT_INSTANT_TOLERANCE_MS;
 }
 
-/** 写锁的进程还在不在：pid 活着，且锁是这次开机之后写的。 */
-export function isLockOwnerRunning(lock: HostLockInfo): boolean {
+/**
+ * 写锁的进程还在不在：pid 活着，且锁是这次开机之后写的（重启以后 pid 可能被别的进程占了）。
+ * 换包脚本的「试用中」记录也按这个口径认脚本还在不在（需求 0226）。
+ */
+export function isLockOwnerRunning(lock: Pick<HostLockInfo, 'pid' | 'startedAt'>): boolean {
   return writtenDuringThisBoot(lock.startedAt) && isPidRunning(lock.pid);
 }
 

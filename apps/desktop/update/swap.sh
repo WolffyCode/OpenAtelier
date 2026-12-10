@@ -6,11 +6,16 @@
 # 两种模式：
 #   install    装新版：更旧的「上一个」挪进 trash 目录（新版打开后在后台删），当前包挪成「上一个」，新包放回原位
 #   swap-back  回到上一个版本：当前包和「上一个」对调，不动别的
-# 等不到起好标记时照原样对调回去（装新版时新包回到 staging，由主进程下次启动清掉）。
+# 等不到起好标记时照原样对调回去（装新版时新包回到 staging，由主进程下次启动清掉；回不去的挪进 trash，不留在原位）。
+#
+# 每次挪都先确认目标还没有东西：BSD mv 的目标是已有的目录时，会把源挪进它里面（A.app/app-<版本>），而不是换掉它。
 #
 # 变量一律写成 ${变量}：$变量 后面紧跟中文时 bash 会把中文当成变量名的一部分，set -u 下正好在换到一半时退出
 # （pnpm check:shell 查）。
 set -u
+# 从访达打开的应用环境里没有 LANG，脚本会跑在 C locale 下：ps 把路径里的中文转义成 M-dM-8… 这样，按路径就认不出进程
+LC_ALL=en_US.UTF-8
+export LC_ALL
 
 # 结果文件的格式号，跟 @openatelier/protocol 的 APP_INSTALL_RESULT_FORMAT 一致；测试拿那边的 schema 核这里写出的 JSON
 RESULT_FORMAT=1
@@ -263,12 +268,43 @@ stop_current_app() {
   fi
 }
 
+# 挪到一个还没有东西的位置（父目录没有就建上）；目标已经有东西就不挪，返回 1
+move_to_vacant() {
+  if [ -e "${2}" ]; then
+    log "不挪：${2} 已经有东西了"
+    return 1
+  fi
+  mkdir -p "$(dirname "${2}")" && mv "${1}" "${2}" 2>> "${log_file}"
+}
+
 # 装新版时挪走了更旧的「上一个」，换不成就挪回来
 restore_previous_dir() {
   if [ "${mode}" = 'install' ] && [ -d "${trash_dir}" ]; then
     rmdir "${previous_dir}" 2> /dev/null
-    mv "${trash_dir}" "${previous_dir}" 2>> "${log_file}" || log "更旧的「上一个」没挪回来，还在 ${trash_dir}"
+    move_to_vacant "${trash_dir}" "${previous_dir}" || log "更旧的「上一个」没挪回来，还在 ${trash_dir}"
   fi
+}
+
+# 新版时限内没报起好：停掉它，照原样对调回去，打开旧版。旧版真回到原位才说「已回到」
+roll_back() {
+  log "${to_version} ${health_wait_seconds} 秒内没报告起好，换回 ${from_version}"
+  stop_current_app
+  if ! move_to_vacant "${current_app}" "${new_app}"; then
+    # 回不到原处（比如 staging 被清掉又被占了）：挪进 trash（同一个卷，下次启动清掉），不能留在原位挡着旧版
+    move_to_vacant "${current_app}" "${trash_dir}-failed" || log "没起来的 ${to_version} 挪不走，还在原位"
+  fi
+  if move_to_vacant "${previous_app}" "${current_app}"; then
+    write_result 'rolled-back' "${to_version} 没能起来，已回到 ${from_version}"
+  else
+    log "退回失败：${from_version} 还在 ${previous_app}"
+    write_result 'rolled-back' "${to_version} 没能起来，也没能换回 ${from_version}：它还在数据目录的 previous 里，照发版说明拖回「应用程序」"
+  fi
+  rm -f "${trial_file}"
+  if [ -e "${current_app}" ]; then
+    launch_app "${current_app}"
+  fi
+  rm -f "$0"
+  exit 1
 }
 
 log "开始：${from_version} → ${to_version}"
@@ -288,11 +324,15 @@ if [ -n "${blocking_reason}" ]; then
 fi
 
 # 4. 试用中：挪包前一刻才写，前面中止时不留下假的「试用中」
-write_json "${trial_file}" "{\"mode\":\"${mode}\",\"version\":\"${to_version}\",\"previousVersion\":\"${from_version}\",\"startedAt\":\"$(now)\",\"relayPid\":$$}"
+if ! write_json "${trial_file}" "{\"mode\":\"${mode}\",\"version\":\"${to_version}\",\"previousVersion\":\"${from_version}\",\"startedAt\":\"$(now)\",\"relayPid\":$$}"; then
+  # 写不下（比如磁盘满）：换上去新版也报不了起好，90 秒后白退回一次，不如不换
+  rm -f "${trial_file}" "${trial_file}.writing"
+  abort '试用中的记录写不进去（磁盘满了？）'
+fi
 
 # 5. 装新版时更旧的「上一个」整个改名挪走（同一个卷，一瞬间），新版打开以后再在后台删
 if [ "${mode}" = 'install' ] && [ -d "${previous_dir}" ]; then
-  if ! mv "${previous_dir}" "${trash_dir}" 2>> "${log_file}"; then
+  if ! move_to_vacant "${previous_dir}" "${trash_dir}"; then
     rm -f "${trial_file}"
     abort '更旧的上一个版本挪不走'
   fi
@@ -300,14 +340,14 @@ fi
 mkdir -p "${previous_dir}"
 
 # 6. 当前包挪成「上一个」
-if ! mv "${current_app}" "${previous_app}" 2>> "${log_file}"; then
+if ! move_to_vacant "${current_app}" "${previous_app}"; then
   restore_previous_dir
   rm -f "${trial_file}"
   abort '当前版本挪不走（看日志里上一行的系统报错）'
 fi
 # 7. 新包放回原位
-if ! mv "${new_app}" "${current_app}" 2>> "${log_file}"; then
-  mv "${previous_app}" "${current_app}" 2>> "${log_file}" || log "当前版本没挪回来，还在 ${previous_app}"
+if ! move_to_vacant "${new_app}" "${current_app}"; then
+  move_to_vacant "${previous_app}" "${current_app}" || log "当前版本没挪回来，还在 ${previous_app}"
   restore_previous_dir
   rm -f "${trial_file}"
   abort '新版本放不进去（看日志里上一行的系统报错）'
@@ -326,17 +366,7 @@ fi
 ticks_left=$((health_wait_seconds * TICKS_PER_SECOND))
 while [ ! -e "${healthy_marker}" ]; do
   if [ "${ticks_left}" -le 0 ]; then
-    log "${to_version} ${health_wait_seconds} 秒内没报告起好，换回 ${from_version}"
-    stop_current_app
-    mv "${current_app}" "${new_app}" 2>> "${log_file}" || log "没起来的 ${to_version} 挪不走"
-    if ! mv "${previous_app}" "${current_app}" 2>> "${log_file}"; then
-      log "退回失败：${from_version} 还在 ${previous_app}"
-    fi
-    write_result 'rolled-back' "${to_version} 没能起来，已回到 ${from_version}"
-    rm -f "${trial_file}"
-    launch_app "${current_app}"
-    rm -f "$0"
-    exit 1
+    roll_back
   fi
   sleep "${TICK_SECONDS}"
   ticks_left=$((ticks_left - 1))

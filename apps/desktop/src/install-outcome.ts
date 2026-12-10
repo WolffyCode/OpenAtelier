@@ -1,7 +1,7 @@
 import { readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { isPidRunning, recordAppInstallResult } from '@openatelier/host/launcher';
+import { isLockOwnerRunning, recordAppInstallResult } from '@openatelier/host/launcher';
 import { appUpdatePaths, TRASH_PREFIX } from '@openatelier/host-core/app-update-install';
 import {
   APP_INSTALL_RESULT_FORMAT,
@@ -32,6 +32,7 @@ interface Trial {
   readonly mode: AppInstallResult['mode'];
   readonly version: string;
   readonly previousVersion: string;
+  readonly startedAt: string;
   readonly relayPid: number;
 }
 
@@ -64,15 +65,22 @@ function parseTrial(value: unknown): Trial | undefined {
   const mode: unknown = Reflect.get(value, 'mode');
   const version: unknown = Reflect.get(value, 'version');
   const previousVersion: unknown = Reflect.get(value, 'previousVersion');
+  const startedAt: unknown = Reflect.get(value, 'startedAt');
   const relayPid: unknown = Reflect.get(value, 'relayPid');
   const isMode = mode === 'install' || mode === 'swap-back';
   const isComplete =
     isMode &&
     typeof version === 'string' &&
     typeof previousVersion === 'string' &&
+    typeof startedAt === 'string' &&
     typeof relayPid === 'number' &&
     Number.isSafeInteger(relayPid);
-  return isComplete ? { mode, version, previousVersion, relayPid } : undefined;
+  return isComplete ? { mode, version, previousVersion, startedAt, relayPid } : undefined;
+}
+
+/** 换包脚本还在不在：进程号活着，而且「试用中」是这次开机以后写的（重启以后进程号可能被别的进程占了）。 */
+function isRelayRunning(trial: Trial): boolean {
+  return isLockOwnerRunning({ pid: trial.relayPid, startedAt: trial.startedAt });
 }
 
 /**
@@ -134,7 +142,7 @@ async function readOwnTrial(context: OutcomeContext): Promise<Trial | undefined>
   if (trial?.version === context.version) {
     return trial;
   }
-  if (trial !== undefined && isPidRunning(trial.relayPid)) {
+  if (trial !== undefined && isRelayRunning(trial)) {
     return undefined;
   }
   context.log(`删掉换到一半留下的「试用中」：${JSON.stringify(raw)}`);
@@ -161,7 +169,7 @@ async function confirmHealthy(context: OutcomeContext, trial: Trial): Promise<vo
   const paths = appUpdatePaths(context.hostHome);
   await writeFile(paths.healthyMarkerOf(trial.version), '');
   context.log(`${trial.version} 起好了`);
-  if (isPidRunning(trial.relayPid)) {
+  if (isRelayRunning(trial)) {
     const hasResult = await waitForFile(paths.swapResultFile, RELAY_RESULT_WAIT_MS);
     if (!hasResult) {
       context.log('换包脚本没写结果，留到下次启动再交');

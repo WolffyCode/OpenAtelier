@@ -13,6 +13,7 @@ import {
   verifyAppPackage,
 } from '@openatelier/host-core/app-update-install';
 import type { InstallConfirmation, PreviousRelease } from '@openatelier/protocol';
+import { isFullVersion } from '@openatelier/sdk';
 import { swapScriptIn } from './packaged-layout.ts';
 
 /**
@@ -81,21 +82,33 @@ async function confirmationOf(app: RunningApp, version: string): Promise<Install
   }
 }
 
-/** 位置、身份都核过才放行；`version` 是这个包该有的版本。 */
+/** 再问一次 host（设计第 8.2 节第 2 步）：撤回了、有更新的给出原因；能装、问不到是 undefined。 */
+async function withdrawalRefusal(app: RunningApp, version: string): Promise<string | undefined> {
+  const confirmation = await confirmationOf(app, version);
+  if (confirmation.verdict === 'withdrawn') {
+    return `${version} 已撤回：${confirmation.reason ?? '没写原因'}`;
+  }
+  if (confirmation.verdict === 'newer') {
+    return confirmation.reason ?? `${version} 之后又出了更新的版本`;
+  }
+  if (confirmation.verdict === 'unreachable') {
+    app.log(`拿不到最新的总清单，按上次核过的装 ${version}`);
+  }
+  return undefined;
+}
+
+/** 应用放的位置能不能就地换包（设计第 8.1 节），不能给出原因。先看它：位置不对就不用白等 host、白核包。 */
+function locationRefusal(app: RunningApp): Promise<string | undefined> {
+  return installBlockOf({ appBundle: app.appBundle, appName: app.appName, hostHome: app.hostHome });
+}
+
+/** 装之前再核一遍包，含按运行中应用的身份核；`version` 是这个包该有的版本。没过给出原因。 */
 async function packageRefusal(
   app: RunningApp,
   packagePath: string,
   version: string,
 ): Promise<string | undefined> {
-  const block = await installBlockOf({
-    appBundle: app.appBundle,
-    appName: app.appName,
-    hostHome: app.hostHome,
-  });
-  if (block !== undefined) {
-    return block;
-  }
-  // 下载目录别人也写得进：核过以后被换掉也要当场发现，所以装之前再核一遍，含按运行中应用的身份核
+  // 下载目录别人也写得进：核过以后被换掉也要当场发现
   const verification = await verifyAppPackage(packagePath, {
     appName: app.appName,
     bundleId: app.bundleId,
@@ -106,31 +119,21 @@ async function packageRefusal(
 }
 
 /**
- * 装已经下好、核过的这一版（设计第 8.2 节第 1～3 步）。不信页面给的路径：只按版本去 staging 里找。
- * 撤回了、有更新的、位置不对、包不对都不装，给出原因。
+ * 装已经下好、核过的这一版（设计第 8.2 节第 1～3 步）。不信页面给的路径：版本号格式对了才按它去 staging 里找。
+ * 位置不对、撤回了、有更新的、包不对都不装，给出原因。
  */
 export async function prepareInstall(app: RunningApp, version: string): Promise<InstallDecision> {
+  if (!isFullVersion(version)) {
+    return refused('要装的版本号不对');
+  }
   const stagedApp = appUpdatePaths(app.hostHome).stagedAppOf(version, app.appName);
   if (!existsSync(stagedApp)) {
     return refused(`没有下好的 ${version}`);
   }
-  const confirmation = await confirmationOf(app, version);
-  switch (confirmation.verdict) {
-    case 'withdrawn': {
-      return refused(`${version} 已撤回：${confirmation.reason ?? '没写原因'}`);
-    }
-    case 'newer': {
-      return refused(confirmation.reason ?? `${version} 之后又出了更新的版本`);
-    }
-    case 'unreachable': {
-      app.log(`拿不到最新的总清单，按上次核过的装 ${version}`);
-      break;
-    }
-    case 'install': {
-      break;
-    }
-  }
-  const problem = await packageRefusal(app, stagedApp, version);
+  const problem =
+    (await locationRefusal(app)) ??
+    (await withdrawalRefusal(app, version)) ??
+    (await packageRefusal(app, stagedApp, version));
   if (problem !== undefined) {
     return refused(problem);
   }
@@ -149,7 +152,8 @@ export async function prepareSwapBack(
     return refused('没有上一个版本，去 GitHub 上下载旧版本');
   }
   const previousApp = appUpdatePaths(app.hostHome).previousAppOf(previous.version);
-  const problem = await packageRefusal(app, previousApp, previous.version);
+  const problem =
+    (await locationRefusal(app)) ?? (await packageRefusal(app, previousApp, previous.version));
   if (problem !== undefined) {
     return refused(problem);
   }
@@ -194,12 +198,12 @@ export async function launchRelay(app: RunningApp, relay: RelayPlan): Promise<vo
   const script = join(tmpdir(), `openatelier-swap-${randomBytes(RANDOM_BYTES).toString('hex')}.sh`);
   await copyFile(swapScriptIn(app.resources), script);
   app.log(`起换包脚本：${relay.mode} ${relay.from} → ${relay.to}`);
-  spawn(
-    '/bin/sh',
-    [script, ...relayArguments(app, relay, { oldPid: process.pid, timings: RELAY_TIMINGS })],
-    {
-      detached: true,
-      stdio: 'ignore',
-    },
-  ).unref();
+  const relayArgs = relayArguments(app, relay, { oldPid: process.pid, timings: RELAY_TIMINGS });
+  const relayProcess = spawn('/bin/sh', [script, ...relayArgs], {
+    detached: true,
+    stdio: 'ignore',
+  });
+  // 起不来（几乎不会）：记一条；应用照常退出，包没动过，下次打开还是旧版
+  relayProcess.on('error', (error) => app.log(`换包脚本没起来：${error.message}`));
+  relayProcess.unref();
 }

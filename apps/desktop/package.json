@@ -11,6 +11,7 @@
     "@openatelier/host": "workspace:*",
     "@openatelier/host-core": "workspace:*",
     "@openatelier/protocol": "workspace:*",
+    "@openatelier/sdk": "workspace:*",
     "@openatelier/web": "workspace:*"
   },
   "devDependencies": {

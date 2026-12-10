@@ -109,16 +109,15 @@ function writeResult(paths: Setup['paths'], result: Partial<AppInstallResult>): 
   );
 }
 
-function writeTrial(paths: Setup['paths'], version: string, relayPid: number): void {
+/** 换包脚本写的「试用中」；不给 startedAt 就是现在写的。 */
+function writeTrial(
+  paths: Setup['paths'],
+  trial: { readonly version: string; readonly relayPid: number; readonly startedAt?: string },
+): void {
+  const { version, relayPid, startedAt = new Date().toISOString() } = trial;
   writeFileSync(
     paths.trialFile,
-    JSON.stringify({
-      mode: 'install',
-      version,
-      previousVersion: PREVIOUS,
-      startedAt: '2026-12-10T08:00:00Z',
-      relayPid,
-    }),
+    JSON.stringify({ mode: 'install', version, previousVersion: PREVIOUS, startedAt, relayPid }),
   );
 }
 
@@ -243,7 +242,7 @@ describe('这一版在试用中', () => {
   test('等画布第一帧才写起好标记；换包脚本还在就等它写结果，再交给 host', async () => {
     const state = setup();
     const received = await fakeHost(state.home);
-    writeTrial(state.paths, VERSION, runningPid());
+    writeTrial(state.paths, { version: VERSION, relayPid: runningPid() });
     const { promise: firstFrame, resolve: drawFirstFrame } = Promise.withResolvers<void>();
 
     const settled = settle(state, signals({ firstFrame }));
@@ -262,7 +261,7 @@ describe('这一版在试用中', () => {
   test('换包脚本已经不在了（换到一半关机）：自己判装上了，删掉「试用中」和标记，交给 host', async () => {
     const state = setup();
     const received = await fakeHost(state.home);
-    writeTrial(state.paths, VERSION, await exitedPid());
+    writeTrial(state.paths, { version: VERSION, relayPid: await exitedPid() });
 
     await settle(state);
 
@@ -277,10 +276,24 @@ describe('这一版在试用中', () => {
     expect(readdirSync(state.paths.root)).toEqual([]);
   });
 
+  test('「试用中」是开机以前写的：进程号再像活着也是别人的，当换包脚本已经不在，自己判', async () => {
+    const state = setup();
+    const received = await fakeHost(state.home);
+    writeTrial(state.paths, {
+      version: VERSION,
+      relayPid: runningPid(),
+      startedAt: '2000-01-01T00:00:00.000Z',
+    });
+
+    await settle(state);
+
+    expect(received).toEqual([expect.objectContaining({ outcome: 'installed', to: VERSION })]);
+  });
+
   test('测试开关指定这一版不报起好：不写标记', async () => {
     const state = setup();
     await fakeHost(state.home);
-    writeTrial(state.paths, VERSION, runningPid());
+    writeTrial(state.paths, { version: VERSION, relayPid: runningPid() });
 
     await settle(state, signals({ skipHealthyVersion: VERSION }));
 
@@ -290,13 +303,13 @@ describe('这一版在试用中', () => {
   test('「试用中」写的是别的版本：换包脚本不在了就删掉；还在就不动', async () => {
     const stale = setup();
     await fakeHost(stale.home);
-    writeTrial(stale.paths, '9.0.0-beta', await exitedPid());
+    writeTrial(stale.paths, { version: '9.0.0-beta', relayPid: await exitedPid() });
     await settle(stale);
     expect(existsSync(stale.paths.trialFile)).toBe(false);
 
     const busy = setup();
     await fakeHost(busy.home);
-    writeTrial(busy.paths, '9.0.0-beta', runningPid());
+    writeTrial(busy.paths, { version: '9.0.0-beta', relayPid: runningPid() });
     await settle(busy);
     expect(existsSync(busy.paths.trialFile)).toBe(true);
     expect(existsSync(busy.paths.healthyMarkerOf(VERSION))).toBe(false);

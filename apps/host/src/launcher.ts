@@ -10,9 +10,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { isSameRelease } from './app-version.ts';
 import { isPidRunning } from './host-lock.ts';
-
-// 主进程看换包脚本还在不在，跟 host 判锁用同一个口径（EPERM 也算在）
-export { isPidRunning } from './host-lock.ts';
 import { parseLaunchLine, type LaunchLine, type RunningLine } from './launch-lines.ts';
 import {
   type AppInstallResult,
@@ -25,6 +22,9 @@ import {
   SHELL_SOCKET_NAME,
   WINDOW_CREDENTIALS_PATH,
 } from './shell-socket.ts';
+
+// 主进程认换包脚本还在不在，跟 host 判锁用同一个口径（需求 0226）
+export { isLockOwnerRunning } from './host-lock.ts';
 
 /** 怎么跑 host 的入口：可执行文件、参数，和给它的环境变量（数据目录、端口、凭据由启动器加上）。 */
 export interface HostCommand {

@@ -332,6 +332,13 @@ function keepZoomKeysForCanvas(window: BrowserWindow): void {
 // 页面画出画布第一帧时经 preload 报一声（需求 0226）：判这一版「起好了」要它
 const { promise: firstFrame, resolve: reportFirstFrame } = Promise.withResolvers<void>();
 
+/** 只认应用自己的页面发来的：页面本来跳不出去、子框架也拿不到 preload，这里再兜一层（纵深防御）。 */
+function isFromAppPage(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
+  return isAppPage(event.senderFrame?.url ?? '');
+}
+
+const NOT_APP_PAGE = { reason: '不是应用自己的页面' } as const;
+
 /** 判能不能装（换包），能就记下换包脚本的参数、退出应用；不能就回原因给页面。 */
 async function decideAndQuit(
   decide: (running: RunningApp) => Promise<InstallDecision>,
@@ -358,18 +365,28 @@ async function decideAndQuit(
  * 这次调用不再有回音。页面只给版本号，路径由主进程自己找。
  */
 function serveAppUpdate(): void {
-  ipcMain.on(FIRST_FRAME_CHANNEL, () => reportFirstFrame());
-  ipcMain.handle(APP_UPDATE_INSTALL_CHANNEL, (_event, version: unknown) => {
+  ipcMain.on(FIRST_FRAME_CHANNEL, (event) => {
+    if (isFromAppPage(event)) {
+      reportFirstFrame();
+    }
+  });
+  ipcMain.handle(APP_UPDATE_INSTALL_CHANNEL, (event, version: unknown) => {
+    if (!isFromAppPage(event)) {
+      return NOT_APP_PAGE;
+    }
     if (typeof version !== 'string') {
       return { reason: '要装的版本号不对' };
     }
     return decideAndQuit((running) => prepareInstall(running, version));
   });
-  ipcMain.handle(APP_UPDATE_SWAP_BACK_CHANNEL, () =>
-    decideAndQuit(async (running) =>
+  ipcMain.handle(APP_UPDATE_SWAP_BACK_CHANNEL, (event) => {
+    if (!isFromAppPage(event)) {
+      return NOT_APP_PAGE;
+    }
+    return decideAndQuit(async (running) =>
       prepareSwapBack(running, await readPreviousRelease(running.hostHome, logUpdate)),
-    ),
-  );
+    );
+  });
 }
 
 /** 打包的应用每次启动：host 起好以后交上次的换包结果；这一版在试用中的，等画布第一帧再报起好。 */

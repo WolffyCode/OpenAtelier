@@ -119,6 +119,15 @@ describe('装下好的版本', () => {
     SIGNING_TIMEOUT_MS,
   );
 
+  test('版本号格式不对（页面给的）：不拿它拼路径，直接不装', async () => {
+    const app = runningAppIn(newRoot());
+
+    expect(await prepareInstall(app, '../../../etc')).toEqual({
+      kind: 'refused',
+      reason: '要装的版本号不对',
+    });
+  });
+
   test('staging 里没有这一版：不装，也不去问 host', async () => {
     const app = runningAppIn(newRoot());
 
