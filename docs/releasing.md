@@ -1,6 +1,6 @@
 # 发版
 
-本文讲 OpenAtelier 发版的版本号怎么来、Mac 版怎么打包、要用的钥匙有哪几把、怎么生成、放在哪，丢了会怎样。分支怎么流转见 [development.md 的分支和发布](development.md#分支和发布)。
+本文讲 OpenAtelier 发版的版本号怎么来、Mac 版怎么打包、发布流水线怎么跑、要用的钥匙有哪几把、怎么生成、放在哪，丢了会怎样。分支怎么流转见 [development.md 的分支和发布](development.md#分支和发布)。
 
 ## 版本号
 
@@ -42,21 +42,84 @@ pnpm package:app
 
 产物在 `dist/app/`。选项：
 
-| 选项                                      | 做什么                                                                                         |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `--test`                                  | 测试包：`app.json` 里 `hasTestHooks` 是 true，认测试用的环境变量；主进程带着软件更新的测试开关 |
-| `--version <完整版本号>`                  | 指定版本号（测试包用），通道和应用身份跟着它走                                                 |
-| `--empty-shell`                           | 空壳版：一个插件都不编进去，只验「0 个插件也能起来」                                           |
-| `--p12 <文件> --p12-password-file <文件>` | 用这张证书正式签名（只用于本机现生成的测试证书，配 `--signing-config`；正式的私钥只在 GitHub） |
-| `--signing-config <文件>`                 | 应用认的证书指纹从这里读，默认 `scripts/release/signing.json`                                  |
-| `--out <目录>`                            | 产物放哪，默认 `dist/app`                                                                      |
-| `--skip-smoke`                            | 不跑冒烟                                                                                       |
+| 选项                                      | 做什么                                                                                                                                                                          |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--test`                                  | 测试包：`app.json` 里 `hasTestHooks` 是 true，认测试用的环境变量；主进程带着软件更新的测试开关                                                                                  |
+| `--version <完整版本号>`                  | 指定版本号（测试包用），通道和应用身份跟着它走                                                                                                                                  |
+| `--empty-shell`                           | 空壳版：一个插件都不编进去，只验「0 个插件也能起来」                                                                                                                            |
+| `--p12 <文件> --p12-password-file <文件>` | 用这张证书正式签名（只用于本机现生成的测试证书，配 `--signing-config`；正式的私钥只在 GitHub）                                                                                  |
+| `--signing-config <文件>`                 | 应用认的证书指纹从这里读，默认 `scripts/release/signing.json`                                                                                                                   |
+| `--out <目录>`                            | 产物放哪，默认 `dist/app`                                                                                                                                                       |
+| `--skip-smoke`                            | 不跑冒烟                                                                                                                                                                        |
+| `--result <文件>`                         | 打完把版本、通道、提交号、最低系统版本、插件接口级别、数据格式号和 zip（路径、文件名、大小、sha256）写成一行 JSON，发布流水线读它（格式在 `scripts/release/package-result.ts`） |
 
 **签名**：发布流水线从环境变量 `OA_MAC_SIGNING_P12`（p12 的 base64）和 `OA_MAC_SIGNING_P12_PASSWORD` 拿证书，本机用 `--p12` 和 `--p12-password-file`（两个一起给）；p12 只在签名那一刻写进权限 600 的临时文件，签完就删。都没给时，只有本机的 alpha 包 ad-hoc 签并警告：ad-hoc 的身份绑在这一版上，这个包更新不了、授权每次重来，只能自己试用；beta、release 的包没给证书直接失败。签名工具是 rcodesign（版本钉死），第一次用时下载到本机缓存、核过 sha256 才用；下载走 `curl`，要代理时设 `HTTPS_PROXY`。
 
 **大小**：不去掉这两样时 zip 约 368 MB，去掉以后见 0224 的验收记录。
 
 换包脚本 `apps/desktop/update/swap.sh` 放在应用包的 `Resources/update/` 下：装更新时主进程把它拷到包外独立拉起（需求 0226）。
+
+## 发布流水线
+
+只发 `beta`。把 `alpha` 合进 `beta` 并推送，GitHub 上的工作流 `.github/workflows/publish-beta.yml` 就会跑；也能在 Actions 页面手动跑（`workflow_dispatch`），可以勾 `dry-run`。一次只跑一次：连着推两次，后一次排队等前一次跑完（并发组 `publish-beta`）。四个 job：
+
+| job     | 在哪跑      | 权限                                                           | 做什么                                                                                                                                                                                                                             |
+| ------- | ----------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| plan    | ubuntu      | 只读                                                           | `pnpm release:plan`：核 `beta` 上只有从 `alpha` 合进来的东西，算版本号和变更记录，过版本门禁，判断这次是「发布」「只补总清单」还是「什么都不做」                                                                                   |
+| build   | macOS arm64 | 只读，`publish` 环境                                           | `pnpm package:app` 打正式包，`--empty-shell` 打空壳版只冒烟；两个都在拿签名证书的那一步里                                                                                                                                          |
+| publish | ubuntu      | 能写，不拿机密                                                 | `pnpm release:publish-app`：删掉上次留下的同名草稿，生成 `app-entry.json`，建草稿预发布 `app-v<版本>`、传 zip 和 `app-entry.json`、再发布                                                                                          |
+| index   | ubuntu      | 能写，`publish` 环境，并发组 `openatelier-index`（跟撤回共用） | `pnpm release:build-index` 从全部已发布的 release 和撤回记号重算总清单 → `pnpm release:sign-index` 签名（只有这一步拿清单私钥）→ `pnpm release:publish-index` 发成 latest 的 `index-<n>`、自检 latest 跳到它、总清单只留最近 10 条 |
+
+**发布开关**：仓库变量 `OA_PUBLISH_ENABLED` 不是 `true`，或者手动跑时勾了 `dry-run`，就只构建、签名、冒烟、生成并签好总清单，不建、不改、不删任何 release；签好的总清单留在这次运行的产物 `index` 里，可以下下来看。
+
+**版本门禁**（跟已发布的软件 release 比，撤回过的也算已发布）：
+
+- 没发过，或者比已发布的最高版本大：发。
+- 跟已发布的某一版一样，而且那一版的提交是这次合进来的 `alpha` 提交的祖先、附件齐全：软件没改（比如只改了文档）。线上的总清单不是最新的就只补总清单，是最新的就到此为止。
+- 比已发布的小、一样但提交接不上、一样但附件不齐：失败，不覆盖已经发出去的包。
+- `beta` 上有直接提交的改动、或者合并时夹带了改动：失败。`beta` 只从 `alpha` 合，有问题从 `alpha` 拉 `fix/` 分支修。
+
+**失败了怎么办**：在 Actions 页面对这次运行点「Re-run all jobs」，从 plan 重新算起。软件已经发出去、总清单没发的，plan 会认出来，只补总清单；publish 留下的草稿，重跑时先删掉再发。总清单每次都从已发布的 release 整份重算，并发组顶掉、重跑都不会丢东西。
+
+- **别用「Re-run failed jobs」**：它跳过 plan，只重跑挂了的那个 job。比如 publish 在最后一步网络出错、GitHub 其实已经发布了，单独重跑 publish 会报「已经发布过」，index 就永远跑不到；重跑全部时 plan 会判「只补总清单」。
+- 重跑一次手动触发的运行，沿用当时选的 `dry-run`。
+- **别手动删最新的那份总清单**：开了「不可改 release」以后，删掉的 release 的 tag 名再也不能用，而下一份总清单的序号是按现存的 `index-<n>` 算的，会撞上那个名字。流水线自己清理时只删最旧的，最新的一直在。
+
+**机密**：`OA_MAC_SIGNING_P12`、`OA_MAC_SIGNING_P12_PASSWORD` 只挂在 build 的「打包并签名」那一步，`OA_INDEX_SIGNING_KEY` 只挂在 index 的「签总清单」那一步，都放在 `publish` 环境里，环境只许 `beta` 用。能往 `beta` 推、能改工作流的人就能拿走它们，所以 `beta` 要设分支保护：只有维护者能推、禁止强推和删除。
+
+### 第一次推 beta
+
+这些是在 GitHub 上的对外操作，由维护者自己做：
+
+1. 建 `publish` 环境，部署分支只许 `beta`；生成钥匙（见下面的「生成（一次）」），`signing.json` 已经提交进 `alpha`。
+2. 设仓库变量 `OA_PUBLISH_ENABLED=false`；设 `beta` 的分支保护；打开「不可改 release」（Settings › Releases）。
+3. 在要发的那个 `alpha` 提交上打起点标签 `major/app@0` 并推送（见上面的「版本号」）。
+4. 把 `alpha` 合进 `beta` 并推送：开关关着，只跑一遍不发布的。看四个 job 都过了，下载产物 `index` 看一眼总清单。再设 `OA_REHEARSE_INDEX_FAILURE=true` 手动跑一次 dry-run，看 index 在发布总清单之前失败，然后改回 `false`。
+5. 把 `OA_PUBLISH_ENABLED` 改成 `true`，在 `beta` 上手动跑一次：真发布 `0.0.0-beta`，仓库首页的「Latest」就是这份总清单。
+6. 在自己的 Mac 上装 `0.0.0-beta`（照总清单 release 正文里的「第一次安装」）。
+7. 发下一版（`0.0.1-beta`）时演练「发到一半失败再重跑」：先设 `OA_REHEARSE_INDEX_FAILURE=true`，软件发出去以后 index 会在发布总清单之前失败；改回 `false`，对这次运行点「Re-run all jobs」，plan 应当判「只补总清单」，最后 latest 指向新的总清单。装着的 `0.0.0-beta` 应当能自己更新到 `0.0.1-beta`。
+8. 再演练一次「publish 留下草稿」：在 publish 传 zip 的时候取消这次运行（或者先在 release 页面手动建一份同名的草稿 `app-v<版本>`），然后「Re-run all jobs」，确认开了「不可改 release」以后草稿照样能删、能重发。
+
+#### 演练清单
+
+首发和演练时照这一份逐项勾（这些在本机的测试里验不到）。
+
+dry-run 能验的：
+
+- [ ] macos-15 的新机器上第一次下载 Electron；rcodesign 下载、核 sha256；用真证书签正式包和空壳版。
+- [ ] `signing.json` 里的公钥跟 `OA_INDEX_SIGNING_KEY` 配得上：签总清单那一步签完自己核得过。
+- [ ] CI 检出后 HEAD 是 `beta`、有 `origin/alpha`、找得到 `major/app@0`；plan 用只读令牌能列 release、下附件。
+- [ ] upload-artifact 和 download-artifact 两个版本配合得上；产物 `app` 里 `result.json` 和 zip 在同一层。
+- [ ] dry-run 时 index 会下 `app-result`、带上 `--pending-result`；产物 `index` 里总清单的内容对。
+- [ ] 从 `beta` 以外的分支手动触发，会被 plan 和 `publish` 环境的分支限制挡住。
+
+只有真发布才能验的：
+
+- [ ] 开了「不可改 release」以后，草稿照样能删、能重发（上面第 8 步）。
+- [ ] `--latest=true` 以后，仓库首页的「Latest」就是 `index-<n>`；发完自检在 30 秒（10 次 × 3 秒）里对得上。
+- [ ] 「总清单故意失败 → 重跑只补总清单」：「Re-run all jobs」和「Re-run failed jobs」各试一次，两种都应当补上（总清单从已发布的 release 整份重算，软件 release 这时已经发出去了）。「Re-run failed jobs」补不上的只有 publish 在 GitHub 已经发布以后才报错那一种（见「失败了怎么办」），这种不用专门演练。
+- [ ] 连着推两次 `beta`：第二次排队等第一次跑完，plan 判「软件没改」或「什么都不做」。
+- [ ] 总清单超过 10 份以后的清理：多出来的 release 和 tag 都删掉了。
 
 ## 装更新到一半断了
 

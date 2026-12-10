@@ -7,7 +7,8 @@
  * 私钥只在那里），或者 `--p12`、`--p12-password-file`（本机用现生成的测试证书时，两个一起给，配 `--signing-config`）；
  * 应用认的证书读 signing.json。都没有时只有 alpha 包能 ad-hoc 签（警告），beta、release 直接失败。
  * 选项：`--test`（测试包：认测试用的环境变量）、`--version <完整版本号>`（测试包指定版本）、`--empty-shell`（不编进任何
- * 插件，只验「0 个插件也能起来」）、`--out <目录>`（默认 dist/app）、`--signing-config <文件>`、`--skip-smoke`。
+ * 插件，只验「0 个插件也能起来」）、`--out <目录>`（默认 dist/app）、`--signing-config <文件>`、`--skip-smoke`、
+ * `--result <文件>`（打完把版本、zip 的大小和 sha256 等写成一行 JSON，发布流水线读它，格式在 package-result.ts）。
  */
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -23,7 +24,8 @@ import {
 } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { coreVersionOf } from '@openatelier/sdk';
 import { readEngineDeclaration } from '../lib/engine-declaration.ts';
@@ -36,6 +38,8 @@ import {
 } from '@openatelier/web/desktop-bridge';
 import { checkPackagedApp, checkZip, type PackageCheck } from './package-checks.ts';
 import { appRequirementOf } from '@openatelier/host-core/app-update-install';
+import { jsonFileBytes } from './json-file.ts';
+import { writePackageResult } from './package-result.ts';
 import { signApp, type SigningIdentity } from './sign-app.ts';
 import { readSigningConfig, SIGNING_CONFIG_FILE } from './signing-keys.ts';
 
@@ -44,6 +48,8 @@ const DEFAULT_OUT = join(REPOSITORY, 'dist', 'app');
 // 换包脚本（需求 0226）：放在应用包的 Resources/update/ 下，跟 apps/desktop/src/packaged-layout.ts 的 swapScriptIn 一致
 const UPDATE_SCRIPTS = join(REPOSITORY, 'apps', 'desktop', 'update');
 const ARCHITECTURE = 'arm64';
+/** 软件条目 `files` 里这个包的键。 */
+const PLATFORM = `darwin-${ARCHITECTURE}`;
 const MINIMUM_SYSTEM_VERSION = '13.0';
 const PRIVATE_FILE_MODE = 0o600;
 const SMOKE_TIMEOUT_MS = 90_000;
@@ -53,7 +59,6 @@ const QUIT_TIMEOUT_MS = 30_000;
 const LEFTOVER_TIMEOUT_MS = 10_000;
 const MEBIBYTE = 1_048_576;
 const FAILED = 1;
-const JSON_INDENT = 2;
 /** host 日志里插件起不来的那一行（host-core 的插件服务写的）。 */
 const PLUGIN_FAILURE_MARKER = '次失败';
 // 文稿、桌面、下载这几个文件夹第一次读时系统会问，问的时候显示这几句
@@ -104,10 +109,7 @@ function writeAppPackage(appDirectory: string, info: AppBuildInfo): void {
     type: 'module',
     main: MAIN_BUNDLE_FILE,
   };
-  writeFileSync(
-    join(appDirectory, 'package.json'),
-    `${JSON.stringify(appPackage, null, JSON_INDENT)}\n`,
-  );
+  writeFileSync(join(appDirectory, 'package.json'), jsonFileBytes(appPackage));
 }
 
 function electronVersion(): string {
@@ -121,6 +123,20 @@ function electronVersion(): string {
   return version;
 }
 
+/**
+ * 仓库里装好的 Electron 的 dist 目录。electron 包的安装脚本没放行（pnpm-workspace.yaml 的 allowBuilds），二进制是第一次
+ * `require('electron')` 时才下载的；CI 的新机器上还没下过，所以先 require 一次。
+ * @throws 下载失败时
+ */
+function electronDistDirectory(): string {
+  const desktopRequire = createRequire(join(REPOSITORY, 'apps/desktop/package.json'));
+  const executable: unknown = desktopRequire('electron');
+  if (typeof executable !== 'string' || !existsSync(executable)) {
+    throw new Error('Electron 的二进制没装上');
+  }
+  return join(dirname(desktopRequire.resolve('electron')), 'dist');
+}
+
 /** electron-builder 只出目录、不签名（签名我们自己做），用仓库里装好的 Electron，不另外下载。 */
 function runElectronBuilder(staging: string, info: AppBuildInfo): string {
   const coreVersion = coreVersionOf(info.version);
@@ -129,7 +145,7 @@ function runElectronBuilder(staging: string, info: AppBuildInfo): string {
     appId: info.identity.bundleId,
     productName: info.identity.appName,
     electronVersion: electronVersion(),
-    electronDist: join(REPOSITORY, 'apps/desktop/node_modules/electron/dist'),
+    electronDist: electronDistDirectory(),
     directories: { output, app: join(staging, 'app') },
     asar: true,
     npmRebuild: false,
@@ -150,7 +166,7 @@ function runElectronBuilder(staging: string, info: AppBuildInfo): string {
     },
   };
   const configFile = join(staging, 'electron-builder.json');
-  writeFileSync(configFile, JSON.stringify(config, null, JSON_INDENT));
+  writeFileSync(configFile, jsonFileBytes(config));
   run('pnpm', [
     '--filter',
     '@openatelier/desktop',
@@ -357,7 +373,7 @@ async function smoke(appPath: string, info: AppBuildInfo): Promise<void> {
 }
 
 function zip(appPath: string, out: string, info: AppBuildInfo): string {
-  const zipPath = join(out, `OpenAtelier-${info.version}-darwin-${ARCHITECTURE}.zip`);
+  const zipPath = join(out, `OpenAtelier-${info.version}-${PLATFORM}.zip`);
   rmSync(zipPath, { force: true });
   // 保住框架里的符号链接；不带资源分叉和扩展属性（不然会多出几百条构建机上的 __MACOSX）
   run('ditto', [
@@ -382,6 +398,8 @@ interface Options {
   /** 命令行给的 p12（本机的测试证书）；发布流水线用环境变量，这里是 undefined。 */
   readonly p12: P12Files | undefined;
   readonly isSmokeSkipped: boolean;
+  /** 打完把结果写到这里（发布流水线用）；不给就只打印。 */
+  readonly result: string | undefined;
 }
 
 function parseOptions(): Options {
@@ -395,6 +413,7 @@ function parseOptions(): Options {
       p12: { type: 'string' },
       'p12-password-file': { type: 'string' },
       'skip-smoke': { type: 'boolean', default: false },
+      result: { type: 'string' },
     },
   });
   const p12File = values.p12;
@@ -413,6 +432,7 @@ function parseOptions(): Options {
         ? undefined
         : { p12File: resolve(p12File), p12PasswordFile: resolve(p12PasswordFile) },
     isSmokeSkipped: values['skip-smoke'],
+    result: values.result === undefined ? undefined : resolve(values.result),
   };
 }
 
@@ -463,6 +483,17 @@ async function packageApp(options: Options): Promise<void> {
   console.log(
     `\n打好了：${info.version}\n  应用 ${appPath}\n  zip ${zipPath}（${(size / MEBIBYTE).toFixed(1)} MB）\n  sha256 ${sha256}`,
   );
+  if (options.result !== undefined) {
+    writePackageResult(options.result, {
+      version: info.version,
+      commit: info.commit,
+      platform: PLATFORM,
+      minimumOS: MINIMUM_SYSTEM_VERSION,
+      pluginApi: info.pluginApi,
+      dataFormats: info.dataFormats,
+      zip: { path: zipPath, name: basename(zipPath), size, sha256 },
+    });
+  }
 }
 
 try {

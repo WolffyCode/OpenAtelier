@@ -102,8 +102,13 @@ async function withdrawalRefusal(app: RunningApp, version: string): Promise<stri
 }
 
 /** 应用放的位置能不能就地换包（设计第 8.1 节），不能给出原因。先看它：位置不对就不用白等 host、白核包。 */
-function locationRefusal(app: RunningApp): Promise<string | undefined> {
-  return installBlockOf({ appBundle: app.appBundle, appName: app.appName, hostHome: app.hostHome });
+async function locationRefusal(app: RunningApp): Promise<string | undefined> {
+  const block = await installBlockOf({
+    appBundle: app.appBundle,
+    appName: app.appName,
+    hostHome: app.hostHome,
+  });
+  return block?.message;
 }
 
 /** 装之前再核一遍包，含按运行中应用的身份核；`version` 是这个包该有的版本。没过给出原因。 */

@@ -1,4 +1,5 @@
 import {
+  appUpdateContract,
   configContract,
   fsContract,
   hostContract,
@@ -16,7 +17,7 @@ export interface ServiceProvider {
 
 // 只有核心能提供的服务：出厂插件在 provides 里写了也不行
 const CORE_ONLY_SERVICES: ReadonlySet<string> = new Set(
-  [hostContract, fsContract, configContract, pluginsContract, stateContract].map(
+  [hostContract, fsContract, configContract, pluginsContract, stateContract, appUpdateContract].map(
     (contract) => contract.name,
   ),
 );
@@ -34,7 +35,7 @@ export class ServiceNotOwnedError extends Error {
 
 /**
  * 插件能不能提供这个名字的服务（插件机制设计第 9.4 节）：插件自己的服务写成 `<插件 id>/<名字>`，只有那个插件能提供；
- * `host`、`fs`、`config`、`plugins`、`state` 只有核心能提供；别的短名只有出厂清单 `provides` 里写了它的出厂插件能提供。
+ * `host`、`fs`、`config`、`plugins`、`state`、`appUpdate` 只有核心能提供；别的短名只有出厂清单 `provides` 里写了它的出厂插件能提供。
  * 核心自己（`provider` 是 undefined）什么都能提供。
  * @throws {@link ServiceNotOwnedError} 不能时
  */
