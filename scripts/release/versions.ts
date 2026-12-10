@@ -7,9 +7,9 @@
  * 新规则从那里开始算（docs/releasing.md）。
  * beta、release 分支上只有一次次「把 alpha 的某个提交合进来」，号按合进来的那个 alpha 提交算，不按它们自己的第一父链。
  */
-import { execFileSync } from 'node:child_process';
 import { matchesGlob } from 'node:path';
 import { fullVersionOf, type ReleaseChannel, releaseChannelOfBranch } from '@openatelier/sdk';
+import { FIELD_SEPARATOR, git, RECORD_SEPARATOR } from './repository-git.ts';
 
 /** 哪些文件算这个单元的：命中 `include`、又不命中 `exclude` 的。 */
 export interface PathRules {
@@ -70,14 +70,10 @@ export const APP_RELEASE_UNIT: ReleaseUnit = {
 };
 
 const COMMIT_LENGTH = 8;
-const RECORD_SEPARATOR = '\u001E';
-const FIELD_SEPARATOR = '\u001F';
 const FEATURE_TYPE = 'feat';
 /** 提交标题的类型：`feat: …`、`fix(agents): …`、`feat!: …` 里冒号前那个词。 */
 const TITLE_TYPE = /^(?<type>[a-z]+)(?:\([^)]*\))?!?:/;
 const NO_MAJOR = 0;
-/** 256 MB：一个大版本里的提交多了，文件列表能有几兆；给足，免得被截断。 */
-const GIT_OUTPUT_LIMIT_BYTES = 268_435_456;
 /** alpha 分支在本地可能叫的名字：本机是 `alpha`，CI 里 checkout 带全历史时只有 `origin/alpha`。 */
 const ALPHA_REFS = ['alpha', 'origin/alpha'] as const;
 
@@ -91,14 +87,6 @@ interface CoreVersion {
   readonly major: number;
   readonly minor: number;
   readonly patch: number;
-}
-
-function git(repository: string, args: readonly string[]): string {
-  return execFileSync('git', ['-C', repository, ...args], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    maxBuffer: GIT_OUTPUT_LIMIT_BYTES,
-  });
 }
 
 export function isInUnit(file: string, rules: PathRules): boolean {
@@ -232,9 +220,14 @@ export function computeVersion(
   return { core: formatCore(version), majorTag: start.tag, changes: changes.toReversed() };
 }
 
-/** 当前检出的提交号前 8 位。 */
-export function headCommitOf(repository: string): string {
-  return git(repository, ['rev-parse', `--short=${String(COMMIT_LENGTH)}`, 'HEAD']).trim();
+/**
+ * 当前检出构建出来的软件算哪个提交（前 8 位）：就是 `versionCommitOf` 那个。alpha 和功能分支上是当前提交；beta、release
+ * 上是合进来的那个 alpha 提交，跟版本号、软件 release 的 tag、变更记录说的是同一个提交（beta 的代码跟它一模一样，
+ * 发布流水线的 plan 核过）。
+ * @throws 浅克隆、beta 和 release 上没有 alpha 分支的历史时
+ */
+export function buildCommitOf(repository: string): string {
+  return versionCommitOf(repository).slice(0, COMMIT_LENGTH);
 }
 
 /**
@@ -245,6 +238,6 @@ export function headCommitOf(repository: string): string {
 export function appVersionOf(repository: string): string {
   const channel = channelOf(repository);
   const { core } = computeVersion(repository, versionCommitOf(repository), APP_RELEASE_UNIT);
-  const build = channel === 'alpha' ? headCommitOf(repository) : null;
+  const build = channel === 'alpha' ? buildCommitOf(repository) : null;
   return fullVersionOf(core, { channel, build });
 }

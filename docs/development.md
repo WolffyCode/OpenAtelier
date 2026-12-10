@@ -115,7 +115,7 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 | `beta`    | 打包试用             | 只从 `alpha` 合并             |
 | `release` | 正式发布             | 只从 `beta` 合并              |
 
-不直接在这三个分支上提交。需求分支合回 `alpha` 由做需求的人或 agent 自己完成；合到 `beta`、`release` 只在维护者说了之后做：要试用时把 `alpha` 合并到 `beta`，在 `beta` 上打包；试用通过后把 `beta` 合并到 `release`。在 `beta` 上发现的问题，同样从 `alpha` 拉 `fix/` 分支修，合进 `alpha` 之后再带到 `beta`。
+不直接在这三个分支上提交。需求分支合回 `alpha` 由做需求的人或 agent 自己完成；合到 `beta`、`release` 只在维护者说了之后做：要试用时把 `alpha` 合并到 `beta` 并推送，发布流水线会打包、发布（[releasing.md 的发布流水线](releasing.md#发布流水线)）；试用通过后把 `beta` 合并到 `release`。在 `beta` 上发现的问题，同样从 `alpha` 拉 `fix/` 分支修，合进 `alpha` 之后再带到 `beta`。
 
 发版用的钥匙（签名证书、清单私钥）怎么生成、放在哪、丢了会怎样，见 [releasing.md](releasing.md)。
 

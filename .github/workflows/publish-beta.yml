@@ -1,0 +1,211 @@
+# 发布 beta（需求 0184）：alpha 合进 beta 并推送后，打 Mac 版、发成预发布 release，再从全部已发布的 release
+# 重算一份签了名的总清单，发成唯一的 latest。怎么用、首发流程见 docs/releasing.md 的「发布流水线」。
+#
+# 结构由 scripts/release/publish-beta.test.ts 钉住：触发条件、按 job 给的权限、publish 环境、并发组、
+# 机密只挂在用到它的那一步、发布开关。改这里要一起改那份测试。
+name: publish-beta
+
+on:
+  push:
+    branches: [beta]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: 只构建、签名、冒烟、生成并签好总清单，不建任何 release
+        type: boolean
+        default: false
+
+# 顶层不给任何权限，每个 job 自己要
+permissions: {}
+
+# 整次运行排队：两次运行要是同时算出同一个版本、同时去建、传、发同一条软件 release，会发出一条 zip 跟
+# app-entry.json 对不上、又改不了的 release。排在后面的那次，plan 能看到前一次已经发了。组里只留一个在等，
+# 被顶掉的那次要做的，排在后面那次整份重算总清单时会补上。
+concurrency:
+  group: publish-beta
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      decision: ${{ steps.plan.outputs.decision }}
+      is-publishing: ${{ steps.plan.outputs.is-publishing }}
+    steps:
+      # 版本号从起点标签起数 alpha 的第一父链，要完整历史和 tag
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: 装依赖
+        run: pnpm install --frozen-lockfile
+      - name: 算这次要做什么
+        id: plan
+        run: pnpm release:plan --out "$RUNNER_TEMP/plan/plan.json"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OA_PUBLISH_ENABLED: ${{ vars.OA_PUBLISH_ENABLED }}
+          OA_DRY_RUN: ${{ inputs.dry-run }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan/plan.json
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.decision == 'publish'
+    runs-on: macos-15
+    timeout-minutes: 45
+    environment: publish
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # 在拿证书的那一步之前装完：依赖包的安装脚本读不到证书。这个 job 拿机密，不从缓存恢复依赖，
+      # 少一个从别的分支带东西进来的口子
+      - name: 装依赖
+        run: pnpm install --frozen-lockfile
+      # electron 包的安装脚本没放行，二进制要第一次 require 时才下；在拿证书之前先下好，下载脚本读不到证书
+      - name: 下载 Electron
+        run: pnpm --filter @openatelier/desktop exec node -e "require('electron')"
+      # 签名在打包脚本里面，证书只能挂在整条命令上；冒烟起应用时用干净的环境，应用读不到证书。
+      # 空壳版也是 beta 的身份，没证书会失败，所以在同一步签，只冒烟、不发布。
+      - name: 打包并签名
+        run: |
+          pnpm package:app --out "$RUNNER_TEMP/app" --result "$RUNNER_TEMP/app/result.json"
+          pnpm package:app --empty-shell --out "$RUNNER_TEMP/empty-shell"
+        env:
+          OA_MAC_SIGNING_P12: ${{ secrets.OA_MAC_SIGNING_P12 }}
+          OA_MAC_SIGNING_P12_PASSWORD: ${{ secrets.OA_MAC_SIGNING_P12_PASSWORD }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app
+          path: |
+            ${{ runner.temp }}/app/result.json
+            ${{ runner.temp }}/app/*.zip
+          if-no-files-found: error
+      # 只有打包结果，给 dry-run 的 index 用，免得为了它把整个 zip 再下一遍
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-result
+          path: ${{ runner.temp }}/app/result.json
+          if-no-files-found: error
+
+  publish:
+    needs: [plan, build]
+    if: needs.plan.outputs.decision == 'publish' && needs.plan.outputs.is-publishing == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # 不进 publish 环境，什么机密都不拿：只用工作流自带的令牌建 release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: 装依赖
+        run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app
+          path: ${{ runner.temp }}/app
+      - name: 发布软件
+        run: pnpm release:publish-app --plan "$RUNNER_TEMP/plan/plan.json" --result "$RUNNER_TEMP/app/result.json"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  index:
+    needs: [plan, build, publish]
+    # build、publish 没跑（只补总清单、dry-run）也照样跑；它们失败了就不跑
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.decision != 'nothing' &&
+      contains(fromJSON('["success", "skipped"]'), needs.build.result) &&
+      contains(fromJSON('["success", "skipped"]'), needs.publish.result)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: publish
+    permissions:
+      contents: write
+    # 撤回（withdraw.yml）改总清单的那一步也在这个组里，两边不会同时改。组里只留一个在等，被顶掉的那次要做的，
+    # 后面那次整份重算时会一起做。
+    concurrency:
+      group: openatelier-index
+      cancel-in-progress: false
+    steps:
+      # 撤回记号是 git tag，要 tag
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # 这个 job 拿机密，不从缓存恢复依赖
+      - name: 装依赖
+        run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan
+      # dry-run 时这一版还没发布，拿这次的打包结果当作已发布的一起算
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.decision == 'publish' && needs.plan.outputs.is-publishing != 'true'
+        with:
+          name: app-result
+          path: ${{ runner.temp }}/app
+      - name: 重算总清单
+        run: |
+          pending=()
+          if [ -f "$RUNNER_TEMP/app/result.json" ]; then
+            pending=(--pending-result "$RUNNER_TEMP/app/result.json")
+          fi
+          pnpm release:build-index --plan "$RUNNER_TEMP/plan/plan.json" --dir "$RUNNER_TEMP/index" "${pending[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # 整个流水线里只有这一步拿得到清单私钥
+      - name: 签总清单
+        run: pnpm release:sign-index --dir "$RUNNER_TEMP/index"
+        env:
+          OA_INDEX_SIGNING_KEY: ${{ secrets.OA_INDEX_SIGNING_KEY }}
+      # 首发演练用（docs/releasing.md）：软件已经发出去、总清单还没发时失败，再重跑应当只补总清单
+      - name: 首发演练：总清单故意失败
+        if: vars.OA_REHEARSE_INDEX_FAILURE == 'true'
+        run: |
+          echo "仓库变量 OA_REHEARSE_INDEX_FAILURE 是 true：照首发演练在发布总清单之前失败"
+          exit 1
+      - name: 发布总清单
+        if: needs.plan.outputs.is-publishing == 'true'
+        run: pnpm release:publish-index --plan "$RUNNER_TEMP/plan/plan.json" --dir "$RUNNER_TEMP/index"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: 留下没发布的总清单
+        if: needs.plan.outputs.is-publishing != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: index
+          path: ${{ runner.temp }}/index

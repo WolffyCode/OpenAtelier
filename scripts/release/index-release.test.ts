@@ -1,0 +1,195 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { signIndex } from '@openatelier/host-core/release-signing';
+import { afterEach, describe, expect, test } from 'vitest';
+import { composeCurrentIndex, publishIndex } from './index-release.ts';
+import { jsonFileBytes } from './json-file.ts';
+import { INDEX_FILE, INDEX_SIGNATURE_FILE } from './release-tags.ts';
+import {
+  closeFakeGitHubs,
+  fakeReleaseStore,
+  FakeReleaseStore,
+} from './testing/fake-release-store.ts';
+import {
+  commit,
+  git,
+  newDirectory,
+  newRepository,
+  removeTemporaryRepositories,
+} from './testing/git-history.ts';
+import {
+  appEntryFixture,
+  indexKeyFixture,
+  seedApp,
+  TEST_GITHUB_REPOSITORY,
+} from './testing/release-fixtures.ts';
+
+afterEach(removeTemporaryRepositories);
+afterEach(closeFakeGitHubs);
+
+const NOW = new Date('2026-12-12T08:05:00.000Z');
+
+function repositoryWithWithdrawal(tag: string | undefined): string {
+  const repository = newRepository();
+  commit(repository, 'chore: 搭骨架', ['apps/host/src/main.ts']);
+  if (tag !== undefined) {
+    git(repository, 'tag', '-a', `withdrawn/${tag}`, '-m', '启动时会把画布清空');
+  }
+  return repository;
+}
+
+describe('按 GitHub 上现在的样子重算总清单', () => {
+  test('读全部已发布的软件 release 和撤回记号，序号取下一个', async () => {
+    const store = await fakeReleaseStore();
+    seedApp(store, appEntryFixture('0.1.0-beta'), 'c1');
+    seedApp(store, appEntryFixture('0.2.0-beta'), 'c2');
+    store.seed({ tag: 'index-4', targetCommit: 'b', isPrerelease: false, files: {} });
+    const index = await composeCurrentIndex({
+      store,
+      repository: repositoryWithWithdrawal('app-v0.2.0-beta'),
+      githubRepository: TEST_GITHUB_REPOSITORY,
+      pending: undefined,
+      now: NOW,
+    });
+    expect(index.sequence).toBe(5);
+    expect(index.generatedAt).toBe(NOW.toISOString());
+    expect(index.app.beta?.version).toBe('0.1.0-beta');
+    expect(index.withdrawn.app.map((item) => item.version)).toEqual(['0.2.0-beta']);
+  });
+
+  test('dry-run：还没发布的这一版当作已发布的一起算', async () => {
+    const store = await fakeReleaseStore();
+    seedApp(store, appEntryFixture('0.1.0-beta'), 'c1');
+    const index = await composeCurrentIndex({
+      store,
+      repository: repositoryWithWithdrawal(undefined),
+      githubRepository: TEST_GITHUB_REPOSITORY,
+      pending: appEntryFixture('0.1.1-beta'),
+      now: NOW,
+    });
+    expect(index.sequence).toBe(1);
+    expect(index.app.beta?.version).toBe('0.1.1-beta');
+  });
+});
+
+const BETA_HEAD = 'beadbeadbeadbeadbeadbeadbeadbeadbeadbead';
+const key = indexKeyFixture();
+
+/** 已经发过 `count` 份总清单（index-1 … index-count），上面放着一条已发布的软件 release。 */
+async function storeWithIndexes(count: number, options: { readonly failOn?: string } = {}) {
+  const store = await fakeReleaseStore(options);
+  seedApp(store, appEntryFixture('0.1.0-beta'), 'c1');
+  for (let sequence = 1; sequence <= count; sequence += 1) {
+    store.seed({
+      tag: `index-${String(sequence)}`,
+      targetCommit: BETA_HEAD,
+      isPrerelease: false,
+      files: {},
+    });
+  }
+  return store;
+}
+
+/** 照流水线的做法重算、签好，写进一个新目录；返回目录和总清单的字节。 */
+async function signedIndexIn(store: FakeReleaseStore) {
+  const index = await composeCurrentIndex({
+    store,
+    repository: repositoryWithWithdrawal(undefined),
+    githubRepository: TEST_GITHUB_REPOSITORY,
+    pending: undefined,
+    now: NOW,
+  });
+  const directory = newDirectory();
+  const bytes = jsonFileBytes(index);
+  writeFileSync(join(directory, INDEX_FILE), bytes);
+  writeFileSync(join(directory, INDEX_SIGNATURE_FILE), signIndex(bytes, key.privateKeyPem));
+  return { directory, bytes, sequence: index.sequence };
+}
+
+function publish(store: FakeReleaseStore, directory: string) {
+  return publishIndex({
+    store,
+    directory,
+    targetCommit: BETA_HEAD,
+    webBase: store.github.baseUrl,
+    selfCheckIntervalMs: 1,
+  });
+}
+
+describe('发总清单', () => {
+  test('删掉上次留下的草稿，建草稿、传齐两个附件、发布并设成 latest；latest 跳到它，旧的只留 10 条', async () => {
+    const store = await storeWithIndexes(11);
+    store.seed({
+      tag: 'index-12',
+      targetCommit: BETA_HEAD,
+      isPrerelease: false,
+      isDraft: true,
+      files: {},
+    });
+    const { directory, bytes, sequence } = await signedIndexIn(store);
+    expect(sequence).toBe(13);
+    await publish(store, directory);
+    expect(store.calls).toEqual([
+      'remove-draft index-12',
+      'create-draft index-13',
+      `upload index-13 ${INDEX_FILE}`,
+      `upload index-13 ${INDEX_SIGNATURE_FILE}`,
+      'publish index-13 latest',
+      'remove index-2',
+      'remove index-1',
+    ]);
+    expect(store.github.latestTag()).toBe('index-13');
+    const published = store.github.releases().find((release) => release.tag === 'index-13');
+    expect(published).toMatchObject({
+      isDraft: false,
+      isPrerelease: false,
+      targetCommit: BETA_HEAD,
+    });
+    const indexTags = store.github.releases().filter((release) => release.tag.startsWith('index-'));
+    expect(indexTags).toHaveLength(10);
+    expect(store.github.tags()).not.toContain('index-1');
+    expect(await store.downloadAsset('index-13', INDEX_FILE)).toEqual(bytes);
+    // 自检确实是经 latest 跳过去下的
+    expect(store.github.downloads.map((download) => `${download.tag}/${download.name}`)).toContain(
+      `index-13/${INDEX_FILE}`,
+    );
+  });
+
+  test('latest 没跳到刚发的那条：自检失败，不清理旧的', async () => {
+    const store = await storeWithIndexes(11);
+    const { directory } = await signedIndexIn(store);
+    // 模拟 GitHub 发布以后 latest 没换过来：发完马上把 latest 拨回旧的那条
+    const original = store.publish.bind(store);
+    store.publish = async (tag, options) => {
+      await original(tag, options);
+      store.github.setLatest('index-11');
+    };
+    await expect(publish(store, directory)).rejects.toThrow(
+      'latest 跳到的是 index-11，不是 index-12',
+    );
+    expect(store.calls.filter((call) => call.startsWith('remove '))).toEqual([]);
+  });
+
+  test('发到一半失败（草稿传了附件还没发布）：重跑时先删草稿，序号往上走一个，照常发完', async () => {
+    const failing = await storeWithIndexes(2, { failOn: 'publish index-3 latest' });
+    const { directory } = await signedIndexIn(failing);
+    await expect(publish(failing, directory)).rejects.toThrow('publish index-3 latest 失败');
+    expect(failing.github.releases().find((release) => release.tag === 'index-3')?.isDraft).toBe(
+      true,
+    );
+
+    const rerun = new FakeReleaseStore(failing.github, undefined);
+    const again = await signedIndexIn(rerun);
+    expect(again.sequence).toBe(4);
+    await publish(rerun, again.directory);
+    expect(rerun.calls.slice(0, 2)).toEqual(['remove-draft index-3', 'create-draft index-4']);
+    expect(rerun.github.latestTag()).toBe('index-4');
+  });
+
+  test('这个序号已经发布过：不覆盖', async () => {
+    const store = await storeWithIndexes(1);
+    const { directory } = await signedIndexIn(store);
+    store.seed({ tag: 'index-2', targetCommit: BETA_HEAD, isPrerelease: false, files: {} });
+    await expect(publish(store, directory)).rejects.toThrow('index-2 已经发布过');
+  });
+});
