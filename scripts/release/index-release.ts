@@ -124,7 +124,7 @@ async function pruneIndexReleases(store: ReleaseStore): Promise<void> {
     .toSorted((left, right) => right - left);
   for (const sequence of sequences.slice(INDEX_RELEASES_KEPT)) {
     console.log(`清掉旧的总清单 ${indexTagOf(sequence)}`);
-    await store.remove(indexTagOf(sequence));
+    await store.removePublished(indexTagOf(sequence));
   }
 }
 
@@ -155,7 +155,7 @@ export async function publishIndex(input: {
     }
     if (isIndexRelease && release.isDraft) {
       console.log(`删掉上次留下的草稿 ${release.tag}`);
-      await store.remove(release.tag);
+      await store.removeDraft(release.tag);
     }
   }
   await store.createDraft({

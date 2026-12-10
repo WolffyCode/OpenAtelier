@@ -41,8 +41,10 @@ export interface ReleaseStore {
   uploadAsset(tag: string, file: string): Promise<void>;
   /** 草稿转正。`isLatest` 显式给，不靠 GitHub 的默认值。 */
   publish(tag: string, options: { readonly isLatest: boolean }): Promise<void>;
-  /** 删掉 release，有 tag 的连 tag 一起删（先删 release 再删 tag）。 */
-  remove(tag: string): Promise<void>;
+  /** 删一条草稿。草稿还没有 tag（GitHub 等发布时才建），只删 release。 */
+  removeDraft(tag: string): Promise<void>;
+  /** 删一条已发布的 release，连 tag 一起删（先删 release 再删 tag）。 */
+  removePublished(tag: string): Promise<void>;
 }
 
 interface GhOptions {
@@ -159,7 +161,11 @@ export function ghReleaseStore(repository: string): ReleaseStore {
         `--latest=${String(options.isLatest)}`,
       ]);
     },
-    async remove(tag) {
+    async removeDraft(tag) {
+      // 不能带 --cleanup-tag：gh 删完 release 会无条件去删 tag，草稿没有 tag，这一步会失败
+      await gh(['release', 'delete', tag, ...repo, '--yes']);
+    },
+    async removePublished(tag) {
       await gh(['release', 'delete', tag, ...repo, '--yes', '--cleanup-tag']);
     },
   };

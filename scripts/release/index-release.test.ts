@@ -130,7 +130,7 @@ describe('发总清单', () => {
     expect(sequence).toBe(13);
     await publish(store, directory);
     expect(store.calls).toEqual([
-      'remove index-12',
+      'remove-draft index-12',
       'create-draft index-13',
       `upload index-13 ${INDEX_FILE}`,
       `upload index-13 ${INDEX_SIGNATURE_FILE}`,
@@ -165,7 +165,7 @@ describe('发总清单', () => {
     await expect(publish(store, directory)).rejects.toThrow(
       'latest 跳到的是 index-11，不是 index-12',
     );
-    expect(store.calls.filter((call) => call.startsWith('remove'))).toEqual([]);
+    expect(store.calls.filter((call) => call.startsWith('remove '))).toEqual([]);
   });
 
   test('发到一半失败（草稿传了附件还没发布）：重跑时先删草稿，序号往上走一个，照常发完', async () => {
@@ -180,7 +180,7 @@ describe('发总清单', () => {
     const again = await signedIndexIn(rerun);
     expect(again.sequence).toBe(4);
     await publish(rerun, again.directory);
-    expect(rerun.calls.slice(0, 2)).toEqual(['remove index-3', 'create-draft index-4']);
+    expect(rerun.calls.slice(0, 2)).toEqual(['remove-draft index-3', 'create-draft index-4']);
     expect(rerun.github.latestTag()).toBe('index-4');
   });
 

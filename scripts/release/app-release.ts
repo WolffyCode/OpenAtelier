@@ -71,7 +71,7 @@ export async function publishApp(input: {
   }
   if (existing !== undefined) {
     console.log(`删掉上次留下的草稿 ${plan.tag}`);
-    await store.remove(plan.tag);
+    await store.removeDraft(plan.tag);
   }
   const entry = appEntryOf({ ...input, publishedAt: input.now.toISOString() });
   const entryFile = join(input.workDirectory, APP_ENTRY_FILE);

@@ -101,12 +101,17 @@ export class FakeReleaseStore implements ReleaseStore {
     }
   }
 
-  async remove(tag: string): Promise<void> {
+  /** 跟 `gh release delete`（不带 --cleanup-tag）一样：只删 release，不碰 tag。 */
+  async removeDraft(tag: string): Promise<void> {
+    this.record(`remove-draft ${tag}`);
+    this.github.deleteRelease(tag);
+  }
+
+  /** 跟 `gh release delete --cleanup-tag` 一样：先删 release，再删 tag；tag 不在就失败。 */
+  async removePublished(tag: string): Promise<void> {
     this.record(`remove ${tag}`);
     this.github.deleteRelease(tag);
-    if (this.github.tags().includes(tag)) {
-      this.github.deleteTag(tag);
-    }
+    this.github.deleteTag(tag);
   }
 
   private record(call: string): void {

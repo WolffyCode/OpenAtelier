@@ -169,7 +169,7 @@ describe('发布软件', () => {
       files: {},
     });
     await publish(halfDone);
-    expect(halfDone.calls[0]).toBe('remove app-v0.3.1-beta');
+    expect(halfDone.calls[0]).toBe('remove-draft app-v0.3.1-beta');
     expect(halfDone.github.releases()).toHaveLength(1);
 
     const done = await fakeReleaseStore();
