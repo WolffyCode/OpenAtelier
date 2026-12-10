@@ -34,16 +34,33 @@
   display: grid;
   place-items: center;
 }
-/* 设置面板（需求 0219，设置界面重新设计第 3.1 节）：压暗层在整窗弹层那一段，浮岛、红绿灯那块在它上面；居中，
-   最大 1080 × 860、离窗口四边至少 56（浮岛贴边时占到 44，红绿灯那块也到 44，永远在面板外面点得到）；窗口小于
-   760 × 560 时离边只留 12。圆角 14，比卡片、浮岛大一档：它是最大的浮块 */
+/* 设置面板（需求 0219，设置界面重新设计第 3.1 节）：压暗层在整窗弹层那一段，浮岛、红绿灯那块在它上面。面板在压暗层
+   留出的那一块里居中，最大 1080 × 860；四边至少留 56，窗口小于 760 × 560 时 12。浮岛停的那条边至少让开到浮岛里侧再隔 8、
+   有红绿灯时顶上让开那一条（--panel-clear-*，由 settings-panel.tsx 按浮岛交出来的框给）：窗口再小四个角也点得到。
+   圆角 14，比卡片、浮岛大一档：它是最大的浮块 */
 .settingsScrim {
+  --panel-gap: 56px;
+  --panel-inset-top: max(
+    var(--panel-gap),
+    var(--panel-clear-top, 0px),
+    var(--panel-clear-traffic, 0px)
+  );
+  --panel-inset-right: max(var(--panel-gap), var(--panel-clear-right, 0px));
+  --panel-inset-bottom: max(var(--panel-gap), var(--panel-clear-bottom, 0px));
+  --panel-inset-left: max(var(--panel-gap), var(--panel-clear-left, 0px));
   z-index: var(--oa-z-overlay);
+  padding: var(--panel-inset-top) var(--panel-inset-right) var(--panel-inset-bottom)
+    var(--panel-inset-left);
+}
+@media (max-width: 759px), (max-height: 559px) {
+  .settingsScrim {
+    --panel-gap: 12px;
+  }
 }
 .settingsPanel {
   -webkit-app-region: no-drag;
-  width: min(1080px, 100vw - 112px);
-  height: min(860px, 100vh - 112px);
+  width: min(1080px, 100vw - var(--panel-inset-left) - var(--panel-inset-right));
+  height: min(860px, 100vh - var(--panel-inset-top) - var(--panel-inset-bottom));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -51,12 +68,6 @@
   border: 1px solid var(--oa-menu-border);
   border-radius: 14px;
   box-shadow: var(--oa-shadow-pop);
-}
-@media (max-width: 759px), (max-height: 559px) {
-  .settingsPanel {
-    width: min(1080px, 100vw - 24px);
-    height: min(860px, 100vh - 24px);
-  }
 }
 .settingsPanel:focus {
   outline: none;

@@ -14,6 +14,7 @@ const MAX_WIDTH = 1080;
 const MAX_HEIGHT = 860;
 const WINDOW_GAP = 56;
 const SMALL_WINDOW_GAP = 12;
+const ISLAND_PANEL_GAP = 8;
 const OPEN_MS = 420;
 const CLOSE_MS = 260;
 const GROW_FROM = 'scale(0.42)';
@@ -199,15 +200,16 @@ describe('设置面板多大（需求 0219）', () => {
     expect(window.innerHeight - box.bottom).toBe(WINDOW_GAP);
   });
 
-  test('窗口小于 760 × 560 时离四边 12', async () => {
+  test('窗口小于 760 × 560 时离边 12；浮岛停的下边让开到浮岛上沿再隔 8', async () => {
     await renderWorkbench();
     await page.viewport(700, 520);
     await openPanel();
     await motionSettled();
     const box = panelElement().getBoundingClientRect();
+    const islandTop = island.element().getBoundingClientRect().top;
     expect(box.left).toBe(SMALL_WINDOW_GAP);
     expect(window.innerWidth - box.right).toBe(SMALL_WINDOW_GAP);
     expect(box.top).toBe(SMALL_WINDOW_GAP);
-    expect(window.innerHeight - box.bottom).toBe(SMALL_WINDOW_GAP);
+    expect(box.bottom).toBeCloseTo(islandTop - ISLAND_PANEL_GAP, 0);
   });
 });

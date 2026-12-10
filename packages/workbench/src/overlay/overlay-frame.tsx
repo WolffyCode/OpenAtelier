@@ -4,6 +4,7 @@ import {
   useEffect,
   useLayoutEffect,
   useState,
+  type CSSProperties,
   type PointerEvent,
   type ReactNode,
 } from 'react';
@@ -62,6 +63,7 @@ export function OverlayFrame(props: {
   /** 按 Esc 做什么；不给就不管 Esc，由里面自己处理（设置面板一层层往外退）。 */
   readonly onEscape?: (() => void) | undefined;
   readonly scrimClassName?: string | undefined;
+  readonly scrimStyle?: CSSProperties | undefined;
   readonly boxClassName: string | undefined;
   readonly onScrim?: ((scrim: HTMLDivElement | null) => void) | undefined;
   readonly onBox?: ((box: HTMLDivElement | null) => void) | undefined;
@@ -87,6 +89,7 @@ export function OverlayFrame(props: {
     <div
       ref={props.onScrim}
       className={joinClassNames(styles.scrim, props.scrimClassName)}
+      style={props.scrimStyle}
       onPointerDown={dismissOnScrim}
     >
       <div

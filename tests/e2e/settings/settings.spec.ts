@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
+import { installPointerLog } from '../canvas-shell/synced-mouse.ts';
 import { CARD_GAP, CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { connectHost } from '@openatelier/testkit/e2e';
 import { HOST_START_TIMEOUT_MS } from '../file-picker/picker-page.ts';
@@ -168,6 +169,8 @@ test.describe('设置（需求 0048）', () => {
     test('往右开五张：最后一张露全、右边留出间距，第一张钉在左边；Esc 一张张收，收完离开', async ({
       page,
     }) => {
+      // 后面要用 WorkbenchPage 的 mouse 横着滚：打开页面之前装好指针事件的记录
+      await installPointerLog(page);
       const settings = await openConnectedSettings(page, pluginsHost);
       const { workbench } = settings;
       await settings.enableFixtureTabs(pluginsHost);

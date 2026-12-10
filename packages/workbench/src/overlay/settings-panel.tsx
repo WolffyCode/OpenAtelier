@@ -1,10 +1,11 @@
 import { useText } from '@openatelier/ui';
-import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react';
-import type { Box } from '../island/island-geometry.ts';
+import { useCallback, useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import type { Box, IslandEdge } from '../island/island-geometry.ts';
 import { messages } from '../messages.ts';
 import { prefersReducedMotion } from '../motion.ts';
 import { SettingsPage } from '../settings/settings-page.tsx';
-import { useUiStore } from '../ui-store.ts';
+import { useUi, useUiStore } from '../ui-store.ts';
+import { useTrafficBandTop } from '../window-chrome/window-controls.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { OverlayFrame } from './overlay-frame.tsx';
 import styles from './overlay.module.css';
@@ -17,6 +18,35 @@ const CLOSE_EASING = 'cubic-bezier(0.4, 0, 1, 1)';
 const GROW_FROM_SCALE = 0.42;
 const HALF = 2;
 const CENTER = 'center';
+
+// 面板跟浮岛（收成圆点时是圆点）之间至少隔 8：浮岛停的那条边，窗口再小四个角也不被它压住
+const ISLAND_GAP_PX = 8;
+
+/** 从窗口那条边量到浮岛里侧再加 8：面板在这条边上至少要留这么多。窗口多大由样式算，这里只用浮岛交出来的框。 */
+const CLEARANCE_ON_EDGE: Readonly<Record<IslandEdge, (island: Box) => string>> = {
+  top: (island) => `${String(island.y + island.height + ISLAND_GAP_PX)}px`,
+  left: (island) => `${String(island.x + island.width + ISLAND_GAP_PX)}px`,
+  bottom: (island) => `calc(100vh - ${String(island.y - ISLAND_GAP_PX)}px)`,
+  right: (island) => `calc(100vw - ${String(island.x - ISLAND_GAP_PX)}px)`,
+};
+
+/**
+ * 面板四边要让开的（交给压暗层的样式变量，最小留白 56 或 12 写在样式里）：浮岛停的那条边让开浮岛，顶上让开红绿灯那一条。
+ * 浮岛挪了、收成圆点、窗口变了大小，浮岛都会重新交框，面板跟着重新摆。
+ */
+function usePanelClearance(): CSSProperties {
+  const island = useUi((state) => state.islandBox);
+  const edge = useUi((state) => state.islandPlacement.edge);
+  const trafficBandTop = useTrafficBandTop();
+  const clearance: Record<string, string> = {
+    '--panel-clear-traffic': `${String(trafficBandTop)}px`,
+  };
+  if (island !== null) {
+    clearance[`--panel-clear-${edge}`] = CLEARANCE_ON_EDGE[edge](island);
+  }
+  const style: CSSProperties = clearance;
+  return style;
+}
 
 /** 面板放大缩小的原点：齿轮（收成圆点时是圆点）的中心，按面板自己的左上角算；没有浮岛时从面板正中。 */
 function transformOriginOf(panel: DOMRect, origin: Box | null): string {
@@ -85,7 +115,8 @@ function usePanelMotion(input: {
 }
 
 /**
- * 设置面板（需求 0219，设置界面重新设计第 3.1 节）：浮在压暗的画布上，居中，最大 1080 × 860、离窗口四边至少 56，
+ * 设置面板（需求 0219，设置界面重新设计第 3.1 节）：浮在压暗的画布上，居中，最大 1080 × 860、离窗口四边至少 56
+ * （窗口小时 12），浮岛停的那条边让开浮岛、顶上让开红绿灯那一条，
  * 从浮岛的齿轮长出来、缩回齿轮里。点暗处关；Esc 由设置自己一层层往外退，第一层再按就关。里面照旧是设置页。
  */
 export function SettingsPanel(props: {
@@ -97,12 +128,14 @@ export function SettingsPanel(props: {
   const [scrim, setScrim] = useState<HTMLDivElement | null>(null);
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   usePanelMotion({ scrim, panel, isClosing: props.isClosing, onClosed: props.onClosed });
+  const clearance = usePanelClearance();
   const close = useCallback(() => runtime.settings.close(), [runtime]);
   return (
     <OverlayFrame
       label={text.settings}
       onDismiss={close}
       scrimClassName={styles.settingsScrim}
+      scrimStyle={clearance}
       boxClassName={styles.settingsPanel}
       onScrim={setScrim}
       onBox={setPanel}
