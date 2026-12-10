@@ -26,8 +26,8 @@ import { fetchLatestIndex, type LatestIndex } from './release-source.ts';
 import { unpackAndVerify } from './unpack-package.ts';
 
 /** 启动后多久查第一次、之后隔多久查一次（照 yyvpn，主人 2026-12-10 定）。 */
-export const FIRST_CHECK_DELAY_MS = 5000;
-export const CHECK_INTERVAL_MS = 14_400_000;
+const FIRST_CHECK_DELAY_MS = 5000;
+const CHECK_INTERVAL_MS = 14_400_000;
 /** 装之前再问一次时，拿总清单最多等这么久（设计第 8.2 节）；拿不到按上次核过的装。 */
 const CONFIRM_TIMEOUT_MS = 10_000;
 /** 磁盘上至少要留下载大小的几倍：zip、解开的新包、挪走的旧包。 */

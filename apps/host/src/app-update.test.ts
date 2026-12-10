@@ -2,7 +2,7 @@
 // 总清单，经协议调 appUpdate、读 state 话题。核签名、核软件包、下载续传的细节由 host-core 的单测验。
 import { execFileSync } from 'node:child_process';
 import { createHash, generateKeyPairSync } from 'node:crypto';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appUpdatePaths } from '@openatelier/host-core/app-update-install';
@@ -23,6 +23,7 @@ import {
   type ProtocolClient,
   startFakeGitHubReleases,
   startHostProcess,
+  writeFakeAppBundle,
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { confirmAppInstall, recordAppInstallResult } from './launcher.ts';
@@ -62,20 +63,11 @@ function newDirectory(): string {
  */
 function adHocPackage(coreVersion: string): Buffer {
   const directory = newDirectory();
-  const app = join(directory, `${APP_NAME}.app`);
-  mkdirSync(join(app, 'Contents', 'MacOS'), { recursive: true });
-  copyFileSync('/usr/bin/true', join(app, 'Contents', 'MacOS', APP_NAME));
-  const plist = join(app, 'Contents', 'Info.plist');
-  execFileSync('plutil', ['-create', 'xml1', plist]);
-  const entries = {
-    CFBundleIdentifier: BUNDLE_ID,
-    CFBundleExecutable: APP_NAME,
-    CFBundlePackageType: 'APPL',
-    CFBundleShortVersionString: coreVersion,
-  };
-  for (const [key, value] of Object.entries(entries)) {
-    execFileSync('plutil', ['-insert', key, '-string', value, plist]);
-  }
+  const app = writeFakeAppBundle(directory, {
+    appName: APP_NAME,
+    bundleId: BUNDLE_ID,
+    coreVersion,
+  });
   execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', app], { stdio: 'pipe' });
   const zip = join(directory, 'app.zip');
   execFileSync('ditto', ['-c', '-k', '--keepParent', '--noextattr', '--norsrc', app, zip]);

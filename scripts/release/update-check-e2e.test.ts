@@ -3,15 +3,7 @@
 // 被拒的各种情况在 apps/host/src/app-update.test.ts。
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appRequirementOf, appUpdatePaths } from '@openatelier/host-core/app-update-install';
@@ -34,6 +26,7 @@ import {
   type ProtocolClient,
   startFakeGitHubReleases,
   startHostProcess,
+  writeFakeAppBundle,
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { rcodesignPath } from './rcodesign.ts';
@@ -63,21 +56,11 @@ function newDirectory(): string {
 /** 一个最小的应用包（主程序是系统的 true），用测试证书正式签，打成 zip，给出 zip 的字节。 */
 function signedPackage(keys: GeneratedKeys, coreVersion: string): Buffer {
   const directory = newDirectory();
-  const app = join(directory, `${APP_NAME}.app`);
-  mkdirSync(join(app, 'Contents', 'MacOS'), { recursive: true });
-  mkdirSync(join(app, 'Contents', 'Frameworks'));
-  copyFileSync('/usr/bin/true', join(app, 'Contents', 'MacOS', APP_NAME));
-  const plist = join(app, 'Contents', 'Info.plist');
-  execFileSync('plutil', ['-create', 'xml1', plist]);
-  const entries = {
-    CFBundleIdentifier: BUNDLE_ID,
-    CFBundleExecutable: APP_NAME,
-    CFBundlePackageType: 'APPL',
-    CFBundleShortVersionString: coreVersion,
-  };
-  for (const [key, value] of Object.entries(entries)) {
-    execFileSync('plutil', ['-insert', key, '-string', value, plist]);
-  }
+  const app = writeFakeAppBundle(directory, {
+    appName: APP_NAME,
+    bundleId: BUNDLE_ID,
+    coreVersion,
+  });
   const p12File = join(directory, 'signing.p12');
   const p12PasswordFile = join(directory, 'p12-password.txt');
   writeFileSync(p12File, Buffer.from(keys.secrets[SIGNING_SECRETS.p12], 'base64'));
