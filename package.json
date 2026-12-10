@@ -30,6 +30,7 @@
     "check:engine-name": "node scripts/check-engine-name.ts",
     "check:style-tokens": "node scripts/check-style-tokens.ts",
     "check:css-modules": "node scripts/check-css-modules.ts",
+    "check:shell": "node scripts/check-shell-scripts.ts",
     "check:branch": "node scripts/check-branch.ts",
     "check:secrets": "secretlint --maskSecrets --secretlintignore .gitignore \"**/*\"",
     "test": "node scripts/with-machine-lock.ts vitest run",

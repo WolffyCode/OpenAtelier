@@ -136,6 +136,11 @@ try {
 - **CSS 模块里没有的类不许用**：`import styles from './x.module.css'` 以后用的 `styles.foo`、`styles['foo']`，`x.module.css` 里得真有 `.foo`（或叫 `foo` 的 `@keyframes`）；用了不存在的类拿到的是 `undefined`，那块界面默默没了样式。删样式之前先搜谁还在用。〔门禁：`pnpm check:css-modules`（`scripts/check-css-modules.ts`），全仓库一处对不上就挂（需求 0223）〕
 - **模型的 `create` 两个参数都写类型注解**（`create(ctx: Context, params: Params)`），否则推不出状态的类型。〔门禁：tsc，命令实现里的 `getState()` 会变成 `unknown`〕
 
+## shell 脚本
+
+- **能用 TS 写的不写 shell。** 只有跑在应用外面、Node 用不上的才写（比如换包脚本：换包时应用包本身正被挪走），用 POSIX `sh`。〔自查〕
+- **开头 `set -u`，变量一律写成 `${变量}`**：`$变量` 后面紧跟中文时 bash 会把中文当成变量名的一部分，`set -u` 下正好在半中间退出。〔门禁：`pnpm check:shell`（`scripts/check-shell-scripts.ts`），还查 `sh -n` 语法（需求 0226）〕
+
 ## 日志
 
 用 logger，不直接打控制台。入口进程在 logger 建起来之前、以及仓库脚本，可以直接写控制台。〔门禁：`no-console`〕

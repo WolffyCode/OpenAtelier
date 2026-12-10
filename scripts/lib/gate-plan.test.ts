@@ -25,27 +25,28 @@ function commandsOf(gates: readonly { readonly command: readonly string[] }[]): 
 }
 
 describe('静态检查', () => {
-  test('全量：13 项照旧（需求 0223 加了 CSS 模块类名）', () => {
+  test('全量：14 项照旧（需求 0223 加了 CSS 模块类名，0226 加了 shell 脚本）', () => {
     expect(commandsOf(staticGatesFor(FULL)).slice(0, 2)).toEqual([
       'run --silent format:check',
       'run --silent lint',
     ]);
-    expect(staticGatesFor(FULL)).toHaveLength(13);
+    expect(staticGatesFor(FULL)).toHaveLength(14);
   });
 
-  test('挑着跑：格式只查改到的文件，lint 只查挑出的目录，其余 11 项照旧', () => {
+  test('挑着跑：格式只查改到的文件，lint 只查挑出的目录，其余 12 项照旧', () => {
     const gates = staticGatesFor(AGENTS_ONLY);
     expect(commandsOf(gates).slice(0, 2)).toEqual([
       'exec prettier --check --ignore-unknown plugins/agent-tree/src/a.ts',
       'run --silent lint apps/web plugins/agent-tree',
     ]);
-    expect(gates).toHaveLength(13);
+    expect(gates).toHaveLength(14);
   });
 
-  test('插件合规、CSS 模块类名始终全仓库运行', () => {
+  test('插件合规、CSS 模块类名、shell 脚本始终全仓库运行', () => {
     for (const selection of [FULL, AGENTS_ONLY, DOCS_ONLY]) {
       expect(commandsOf(staticGatesFor(selection))).toContain('run --silent check:plugins');
       expect(commandsOf(staticGatesFor(selection))).toContain('run --silent check:css-modules');
+      expect(commandsOf(staticGatesFor(selection))).toContain('run --silent check:shell');
     }
   });
 

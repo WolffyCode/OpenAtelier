@@ -34,6 +34,7 @@ const WHOLE_REPOSITORY_GATES: readonly Gate[] = [
   scriptGate('引擎名', 'check:engine-name'),
   scriptGate('写死的颜色和字号', 'check:style-tokens'),
   scriptGate('CSS 模块类名', 'check:css-modules'),
+  scriptGate('shell 脚本', 'check:shell'),
   scriptGate('插件合规', 'check:plugins'),
   scriptGate('密钥', 'check:secrets'),
   scriptGate('分支约定', 'check:branch'),
