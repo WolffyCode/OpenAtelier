@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { appEntrySchema } from '@openatelier/protocol';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -38,7 +38,9 @@ const plan: ReleasePlan = {
 
 /** 在一个新目录里放一个假 zip 和对应的打包结果，返回打包结果文件。 */
 function packaged(overrides: Partial<Omit<PackageResult, 'format'>> = {}): string {
-  const directory = newDirectory();
+  // 工作流的临时目录、本机的目录都可能带中文和空格
+  const directory = join(newDirectory(), '打包 结果');
+  mkdirSync(directory);
   const name = zipNameOf('0.3.1-beta');
   writeFileSync(join(directory, name), ZIP_BYTES);
   const resultFile = join(directory, 'result.json');
@@ -70,6 +72,13 @@ describe('打包结果', () => {
     );
     writeFileSync(join(resultFile, '..', zipNameOf('0.3.1-beta')), '传坏了');
     expect(() => zipBesideResult(resultFile, result)).toThrow('对不上');
+  });
+
+  test('zip 文件名带目录：拼路径之前就挡掉', () => {
+    const resultFile = packaged();
+    const result = readPackageResult(resultFile);
+    const escaping = { ...result, zip: { ...result.zip, name: `../${result.zip.name}` } };
+    expect(() => zipBesideResult(resultFile, escaping)).toThrow('带了目录');
   });
 
   test('格式不对就失败', () => {

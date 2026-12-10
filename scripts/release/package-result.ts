@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { appEntrySchema, type ReleaseFile, releaseFileSchema } from '@openatelier/protocol';
 
 const PACKAGE_RESULT_FORMAT = 1;
@@ -66,9 +66,13 @@ export function readPackageResult(file: string): PackageResult {
 /**
  * 跟打包结果放在同一个目录里的那个 zip。工作流产物从打包的机器传到发布的机器以后，结果里写的绝对路径已经不对了，
  * 所以按文件名在结果旁边找，并核一遍大小和 sha256：传过来的就是打包时核过的那一个。
- * @throws 找不到、大小或 sha256 对不上时
+ * @throws 文件名带目录、找不到、大小或 sha256 对不上时
  */
 export function zipBesideResult(resultFile: string, result: PackageResult): string {
+  // 文件名是从工作流产物里读出来的，拼进路径之前先挡掉带目录的
+  if (basename(result.zip.name) !== result.zip.name) {
+    throw new Error(`打包结果里的 zip 文件名「${result.zip.name}」带了目录`);
+  }
   const zipFile = join(dirname(resultFile), result.zip.name);
   const bytes = readFileSync(zipFile);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
