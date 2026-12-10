@@ -53,7 +53,9 @@
     "write:plugin-schema": "node scripts/write-plugin-schema.ts",
     "dev:desktop": "pnpm --filter @openatelier/web run build && pnpm --filter @openatelier/desktop exec electron .",
     "check:plugins": "node scripts/check-plugins.ts",
-    "new:plugin": "node scripts/new-plugin.ts"
+    "new:plugin": "node scripts/new-plugin.ts",
+    "release:create-keys": "node scripts/release/create-keys.ts",
+    "release:check-keys": "node scripts/release/check-keys.ts"
   },
   "devDependencies": {
     "@openatelier/host": "workspace:*",
