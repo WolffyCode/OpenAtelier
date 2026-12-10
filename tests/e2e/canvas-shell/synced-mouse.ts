@@ -1,7 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  isSamePosition,
   POINTER_SHIFTED_ANNOTATION,
+  stepOutcomeOf,
   type PointerShiftDetail,
+  type StepOutcome,
+  type WindowPosition,
 } from '../../../scripts/lib/pointer-shift.ts';
 import {
   POINTER_STALL_ANNOTATION,
@@ -14,14 +18,9 @@ interface ReceivedPointerEvent {
   readonly type: string;
   readonly x: number;
   readonly y: number;
-  /**
-   * 事件的 screenX 减 clientX：换算这次坐标时窗口在屏幕上的横向位置（需求 0097）。平时一直不变（无头 WebKit 是 -10000）；
-   * 纵向 WebKit 给的是翻转过的屏幕坐标，不能这样减。
-   */
-  readonly windowOffsetX: number;
 }
 
-/** 发一次、等一次的结果：对上了；收到的就是这一步，但横坐标被交错了；到时限还没收到。 */
+/** 发一次、等一次的结果：对上了；收到的就是这一步，但横坐标不对；到时限还没收到。 */
 type Arrival =
   | { readonly kind: 'matched' }
   | { readonly kind: 'shifted'; readonly event: ReceivedPointerEvent }
@@ -31,6 +30,9 @@ interface Attempt {
   /** 发之前页面记到第几个事件。 */
   readonly before: number;
   readonly arrival: Arrival;
+  /** 发之前、收到（或到时限）之后页面读到的窗口位置。 */
+  readonly windowBefore: WindowPosition;
+  readonly windowAfter: WindowPosition;
   /** 到时限还没收到时，等待的那个超时错。 */
   readonly timeout?: unknown;
 }
@@ -57,8 +59,8 @@ const LOG_LIMIT = 40;
 const RECORDED_TYPES = ['pointerdown', 'pointermove', 'pointerup', 'wheel'];
 // WebKit 把指针坐标截成整数（实测 100.6 → 100）：位置差在一个像素以内算收到的就是这次
 const POSITION_TOLERANCE_PX = 1;
-// 横坐标被交错时最多原样重发几次：今晚见到的都是一次就过，连着几次都错就当真有问题
-const SHIFT_RESEND_LIMIT = 3;
+// 窗口被挪了以后，隔这么久再读一次位置，两次一样才算停下来了（Mac 切桌面的滑动不到半秒）
+const WINDOW_SETTLE_INTERVAL_MS = 100;
 const PENDING: Arrival = { kind: 'pending' };
 const DOUBLE_CLICK = 2;
 
@@ -79,8 +81,7 @@ export async function installPointerLog(page: Page): Promise<void> {
             const isMouse = event instanceof MouseEvent;
             const x = isMouse ? event.clientX : 0;
             const y = isMouse ? event.clientY : 0;
-            const windowOffsetX = isMouse ? event.screenX - event.clientX : 0;
-            log.events.push({ seq: log.seq, type, x, y, windowOffsetX });
+            log.events.push({ seq: log.seq, type, x, y });
             if (log.events.length > limit) {
               log.events.shift();
             }
@@ -93,7 +94,7 @@ export async function installPointerLog(page: Page): Promise<void> {
   );
 }
 
-const NUMBER_FIELDS = ['seq', 'x', 'y', 'windowOffsetX'] as const;
+const NUMBER_FIELDS = ['seq', 'x', 'y'] as const;
 
 function isReceivedEvent(value: unknown): value is ReceivedPointerEvent {
   if (typeof value !== 'object' || value === null) {
@@ -105,6 +106,46 @@ function isReceivedEvent(value: unknown): value is ReceivedPointerEvent {
 
 function isCloseTo(received: number, expected: number): boolean {
   return Math.abs(received - expected) <= POSITION_TOLERANCE_PX;
+}
+
+/** 这一步接下来怎么办：带坐标的是移动，只有移动能重做。 */
+function outcomeOf(
+  attempt: Attempt,
+  step: { readonly at: Point | undefined; readonly redos: number },
+): StepOutcome {
+  return stepOutcomeOf({
+    isMove: step.at !== undefined,
+    arrival: attempt.arrival.kind,
+    windowBefore: attempt.windowBefore,
+    windowAfter: attempt.windowAfter,
+    redos: step.redos,
+  });
+}
+
+/** 重做一步时打一条标注：发的、收到的，和发之前、收到之后窗口的位置，留在报告里攒证据。 */
+function noteRedo(
+  attempt: Attempt,
+  context: { readonly type: string; readonly at: Point | undefined; readonly redos: number },
+): void {
+  if (context.at === undefined) {
+    return;
+  }
+  const received =
+    attempt.arrival.kind === 'shifted'
+      ? { x: attempt.arrival.event.x, y: attempt.arrival.event.y }
+      : null;
+  const detail: PointerShiftDetail = {
+    type: context.type,
+    sent: context.at,
+    received,
+    windowBefore: attempt.windowBefore,
+    windowAfter: attempt.windowAfter,
+    redo: context.redos,
+  };
+  test.info().annotations.push({
+    type: POINTER_SHIFTED_ANNOTATION,
+    description: JSON.stringify(detail),
+  });
 }
 
 /**
@@ -185,20 +226,24 @@ export class SyncedMouse {
   }
 
   /**
-   * 发一个事件，等页面收到。移动收到的就是这一步、纵坐标对、横坐标不对时，原样重发这一步（需求 0097）：指针记录挂在
-   * window 的捕获阶段，记的是浏览器交进页面的原始坐标，应用代码改不了它，对不上只能是浏览器交错的，重发不会盖住产品的毛病。
-   * 拖动按最后一个指针位置算，重发对的那一步以后跟没出错一样。按下、松手不比坐标，不重发。
+   * 发一个事件，等页面收到。没对上时，只有页面自己看到窗口在这一步前后被系统挪了（需求 0230：Mac 切桌面时屏幕外的
+   * 无头窗口跟着滑，那一下的坐标按滑到半路的窗口换算），才等窗口停下、重做这一步，规则见 scripts/lib/pointer-shift.ts；
+   * 窗口没动、坐标照样偏的照常判失败。拖动按最后一个指针位置算，重做对的那一步以后跟没出错一样。
    */
   private async sendAndWait(type: string, send: () => Promise<void>, at?: Point): Promise<void> {
-    let attempt = await this.sendOnce({ type, send, at });
-    let resends = 0;
-    while (attempt.arrival.kind === 'shifted' && resends < SHIFT_RESEND_LIMIT) {
-      resends += 1;
-      await this.noteShift(attempt, { type, at, resends });
-      attempt = await this.sendOnce({ type, send, at });
+    const wanted = { type, send, at };
+    let redos = 0;
+    let attempt = await this.sendOnce(wanted);
+    let outcome = outcomeOf(attempt, { at, redos });
+    while (outcome === 'redo') {
+      redos += 1;
+      noteRedo(attempt, { type, at, redos });
+      await this.waitForWindowToSettle();
+      attempt = await this.sendOnce(wanted);
+      outcome = outcomeOf(attempt, { at, redos });
     }
-    if (attempt.arrival.kind !== 'matched') {
-      await this.failWaiting(attempt, { type, at, resends });
+    if (outcome === 'fail') {
+      await this.failWaiting(attempt, { type, at, redos });
     }
   }
 
@@ -208,8 +253,10 @@ export class SyncedMouse {
     readonly at: Point | undefined;
   }): Promise<Attempt> {
     const before = await this.lastSeq();
+    const windowBefore = await this.windowPosition();
     await wanted.send();
     let arrival: Arrival = PENDING;
+    let timeout: unknown;
     try {
       await expect
         .poll(async () => {
@@ -217,48 +264,40 @@ export class SyncedMouse {
           return arrival.kind;
         })
         .not.toBe(PENDING.kind);
-      return { before, arrival };
-    } catch (timeout) {
+    } catch (error) {
       // 到时限还没收到：交给 failWaiting 按「没收到」报，这个超时错作为原因带上
-      return { before, arrival: PENDING, timeout };
+      arrival = PENDING;
+      timeout = error;
     }
+    const windowAfter = await this.windowPosition();
+    return { before, arrival, windowBefore, windowAfter, timeout };
   }
 
-  /** 横坐标被交错、要重发时打一条标注：发的、收到的，和发之前、收到时窗口的横向位置，留着查原因。 */
-  private async noteShift(
-    attempt: Attempt,
-    context: { readonly type: string; readonly at: Point | undefined; readonly resends: number },
-  ): Promise<void> {
-    if (attempt.arrival.kind !== 'shifted' || context.at === undefined) {
-      return;
-    }
-    const { event } = attempt.arrival;
-    const previous = (await this.eventsAfter(0))
-      .filter((each) => each.seq <= attempt.before)
-      .at(-1);
-    const detail: PointerShiftDetail = {
-      type: context.type,
-      sent: context.at,
-      received: { x: event.x, y: event.y, windowOffsetX: event.windowOffsetX },
-      windowOffsetXBefore: previous?.windowOffsetX ?? null,
-      resend: context.resends,
-    };
-    test.info().annotations.push({
-      type: POINTER_SHIFTED_ANNOTATION,
-      description: JSON.stringify(detail),
-    });
+  /** 等窗口停下：隔一小会儿读两次位置，一样了才往下走；一直在挪就按超时挂。 */
+  private async waitForWindowToSettle(): Promise<void> {
+    let previous: WindowPosition | undefined;
+    await expect
+      .poll(
+        async () => {
+          const current = await this.windowPosition();
+          const isSettled = previous !== undefined && isSamePosition(previous, current);
+          previous = current;
+          return isSettled;
+        },
+        { message: '窗口一直在被系统挪动，等不到它停下', intervals: [WINDOW_SETTLE_INTERVAL_MS] },
+      )
+      .toBe(true);
   }
 
   private async failWaiting(
     attempt: Attempt,
-    context: { readonly type: string; readonly at: Point | undefined; readonly resends: number },
+    context: { readonly type: string; readonly at: Point | undefined; readonly redos: number },
   ): Promise<never> {
     const events = await this.eventsAfter(0);
     const sinceSend = events.filter((event) => event.seq > attempt.before);
     const recent = events
       .map((event) => `${event.type}(${Math.round(event.x)}, ${Math.round(event.y)})`)
       .join(' ');
-    const windowOffsets = [...new Set(events.map((event) => event.windowOffsetX))].join(' → ');
     // 打一条结构化的标注：这次发出之后一个事件都没进来的那种，由 scripts/e2e.ts 重跑一次（lib/pointer-stall.ts）
     const detail: PointerStallDetail = {
       type: context.type,
@@ -275,11 +314,13 @@ export class SyncedMouse {
         : `（${Math.round(context.at.x)}, ${Math.round(context.at.y)}）`;
     const what =
       attempt.arrival.kind === 'shifted'
-        ? `页面收到的这次 ${context.type}${sent} 横坐标对不上，收到的是（${Math.round(attempt.arrival.event.x)}, ${Math.round(attempt.arrival.event.y)}），原样重发了 ${String(context.resends)} 次都没对上`
+        ? `页面收到的这次 ${context.type}${sent} 横坐标对不上，收到的是（${Math.round(attempt.arrival.event.x)}, ${Math.round(attempt.arrival.event.y)}）`
         : `页面一直没收到这次 ${context.type}${sent}`;
+    const { windowBefore, windowAfter } = attempt;
     throw new Error(
-      `${what}；发出之后页面收到 ${String(sinceSend.length)} 个指针事件；最近收到的指针事件：${recent}；` +
-        `窗口的横向位置（screenX − clientX）：${windowOffsets}`,
+      `${what}；窗口被挪后重做了 ${String(context.redos)} 次；发出之后页面收到 ${String(sinceSend.length)} 个指针事件；` +
+        `最近收到的指针事件：${recent}；这次发之前和之后页面读到的窗口位置（screenX, screenY）：` +
+        `(${String(windowBefore.x)}, ${String(windowBefore.y)}) → (${String(windowAfter.x)}, ${String(windowAfter.y)})`,
       { cause: attempt.timeout },
     );
   }
@@ -299,7 +340,12 @@ export class SyncedMouse {
     }, LOG_KEY);
   }
 
-  /** 发之后收到了什么：有对上的就是对上了；没有对上的，但有同一种事件纵坐标对、横坐标不对，就是被交错了。 */
+  /** 页面自己读到的窗口在屏幕上的位置。 */
+  private windowPosition(): Promise<WindowPosition> {
+    return this.page.evaluate(() => ({ x: window.screenX, y: window.screenY }));
+  }
+
+  /** 发之后收到了什么：有对上的就是对上了；没有对上的，但有同一种事件纵坐标对、横坐标不对，就是横坐标偏了。 */
   private async arrivalOf(wanted: {
     readonly type: string;
     readonly after: number;

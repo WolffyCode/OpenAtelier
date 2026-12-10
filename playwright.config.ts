@@ -35,7 +35,7 @@ export default defineConfig({
   // 唯一的例外是 WebKit 在负载尖峰时整段不把鼠标输入送进页面，由 scripts/e2e.ts 单独重跑那一条，不要掩盖
   retries: 0,
   // stall 这个报告器记下「页面整段没收到鼠标输入」而挂的用例，scripts/e2e.ts 据此只重跑这一种；
-  // pointer-shift 把同步鼠标重发了被交错的那一步的标注打到输出里（需求 0097），用例过了也看得到
+  // pointer-shift 把同步鼠标因为窗口被挪而重做一步的标注打到输出里（需求 0230），用例过了也看得到
   reporter: [
     ['list'],
     ['html', { outputFolder: 'test-results/e2e-report', open: 'never' }],
