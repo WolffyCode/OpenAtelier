@@ -169,7 +169,7 @@ describe('页签原地改名（需求 0151）', () => {
     expect(renameTab).not.toHaveBeenCalled();
   });
 
-  test('输入法选字时按 ↩ 是选字、不算保存；选完字再按 ↩ 才保存（Chromium 的事件顺序）', async () => {
+  test('输入法选字时按 ↩ 是选字、不算保存；选完字再按 ↩ 才保存（Chromium 给的事件形状）', async () => {
     const { renameTab } = await startRenaming(PLAIN);
     // 先改了字：选字时的 ↩ 要是当成保存，就会发命令
     await userEvent.fill(nameField, '周报');
