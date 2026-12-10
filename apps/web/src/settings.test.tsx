@@ -1,10 +1,9 @@
 import { createClientAppInfo } from '@openatelier/client-core';
 import * as filePicker from '@openatelier/plugin-file-picker';
 import filePickerManifest from '@openatelier/plugin-file-picker/plugin.json' with { type: 'json' };
-import * as settings from '@openatelier/plugin-settings';
-import settingsManifest from '@openatelier/plugin-settings/plugin.json' with { type: 'json' };
 import { hostIdSchema, RemoteError, SHELL_SHORTCUTS } from '@openatelier/sdk';
 import { createFakeFileService } from '@openatelier/testkit';
+import { pluginDetailStep, SYSTEM_SETTINGS_TABS } from '@openatelier/workbench';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { renderWithPlugins } from './workbench-testing.tsx';
@@ -69,7 +68,7 @@ async function expectSettingsTip(tip: string): Promise<void> {
   await expect.element(gear).toHaveAttribute('title', tip);
 }
 
-/** 起工作台、经加载器装上文件选择器和系统的设置页签（角色照出厂清单），打开设置。 */
+/** 起工作台（系统的设置页签在壳子里）、经加载器装上文件选择器，打开设置。 */
 async function openSettings(appVersion = '1.2.0-release') {
   const rendered = await renderWithPlugins({
     services: (root) =>
@@ -77,10 +76,7 @@ async function openSettings(appVersion = '1.2.0-release') {
         'fs',
         createFakeFileService({ hostId: HOST_ID, home: '/data/tester', entries: {} }).proxy,
       ),
-    plugins: [
-      { manifest: filePickerManifest, module: filePicker, role: 'builtin' },
-      { manifest: settingsManifest, module: settings, role: 'system' },
-    ],
+    plugins: [{ manifest: filePickerManifest, module: filePicker, role: 'builtin' }],
     app: createClientAppInfo({ version: appVersion, keyboardPlatform: 'mac' }),
   });
   await userEvent.keyboard('{Meta>},{/Meta}');
@@ -179,6 +175,18 @@ describe('系统的设置页签（需求 0048）', () => {
     await expect.element(tabButton('快捷键')).toHaveAttribute('aria-current', 'true');
   });
 
+  test('壳子从外面打开设置：停在「插件」页签，再往右开到某个插件的详情（需求 0235）', async () => {
+    const { runtime } = await openSettings();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(settingsPage).not.toBeInTheDocument();
+    await runtime.settings.open(SYSTEM_SETTINGS_TABS.plugins, {
+      path: [pluginDetailStep('openatelier.file-picker')],
+    });
+    await expect.element(tabButton('插件')).toHaveAttribute('aria-current', 'true');
+    await expect.element(card('已安装')).toBeVisible();
+    await expect.element(card(PICKER).getByText('openatelier.file-picker')).toBeVisible();
+  });
+
   test('插件弹层盖在设置上：Esc、⌘, 先归它，关掉以后设置还在', async () => {
     const { root } = await openSettings();
     const pending = root.filePicker.pick({
@@ -214,6 +222,33 @@ function isFlashing(inside: Element): boolean {
   return row instanceof HTMLElement && row.getAnimations().length > 0;
 }
 
+describe('一个插件都没有（需求 0235）', () => {
+  test('设置照样打得开：系统组还是「通用」「外观」「快捷键」「插件」四个，点开每个都有内容', async () => {
+    await renderWithPlugins({ plugins: [] });
+    await userEvent.keyboard('{Meta>},{/Meta}');
+    await expect.element(settingsPage).toBeVisible();
+    const nav = page.getByRole('navigation', { name: '设置页签' });
+    expect(
+      nav
+        .getByRole('button')
+        .elements()
+        .map((tab) => tab.textContent),
+    ).toEqual(['通用', '外观', '快捷键', '插件']);
+    await expect.element(nav.getByText('暂时为空')).toBeVisible();
+    const firstCards = [
+      ['通用', '通用'],
+      ['外观', '外观'],
+      ['快捷键', '快捷键'],
+      ['插件', '已安装'],
+    ] as const;
+    for (const [tab, firstCard] of firstCards) {
+      await userEvent.click(tabButton(tab));
+      await expect.element(card(firstCard)).toBeVisible();
+      expect(card(firstCard).element().textContent).not.toBe('');
+    }
+  });
+});
+
 describe('外壳交给 reveal 的入参，严格的 schema 都收（需求 0117）', () => {
   test('搜索跳到一行、往右开卡、点插件开详情、别处带多余字段打开到一处：没记下一条错误（reveal 一次都没被拒），带了行的那一行亮了', async () => {
     const { root } = await openSettings();
@@ -235,8 +270,10 @@ describe('外壳交给 reveal 的入参，严格的 schema 都收（需求 0117�
     await userEvent.click(card('快捷键').getByRole('button', { name: PICKER, exact: true }));
     await expect.element(card(PICKER).getByRole('table', { name: PICKER })).toBeVisible();
     await userEvent.click(tabButton('插件'));
-    await userEvent.click(card('已安装').getByRole('button', { name: /^设置\s/ }));
-    await expect.element(card('设置')).toBeVisible();
+    await userEvent.click(
+      card('已安装').getByRole('button', { name: new RegExp(`^${PICKER}\\s`) }),
+    );
+    await expect.element(card(PICKER)).toBeVisible();
 
     // 别的插件打开设置到一处，target 多带了字段：外壳按 params 规范化掉，reveal 收到的只有 { owner }
     await root.settings.open('openatelier.settings/shortcuts-tab', {

@@ -5,7 +5,7 @@ import {
   type ContributionKindName,
 } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
-import { messages } from '../../../i18n/messages.ts';
+import { messages } from '../messages.ts';
 import {
   isRetryExhausted,
   type DetailAlert,

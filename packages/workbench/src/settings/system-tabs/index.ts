@@ -1,0 +1,157 @@
+import type { SettingsTabRegistryService, SystemSettingsTab } from '@openatelier/client-core';
+import {
+  appearanceConfig,
+  defineComponent,
+  defineSettingsTab,
+  keyboardSettingsOf,
+  type Context,
+} from '@openatelier/sdk';
+import { webView } from '@openatelier/ui';
+import { messages } from './messages.ts';
+import { appearanceModel } from './models/appearance.ts';
+import { appearanceSearchItems } from './models/appearance-search.ts';
+import { createGeneralModel, generalSearchItems } from './models/general.ts';
+import {
+  createShortcutGroupModel,
+  SHORTCUT_GROUP_KIND,
+  shortcutOwnersModel,
+  shortcutSearchItems,
+} from './models/shortcuts.ts';
+import { PLUGINS_TAB_ID, pluginsTabOf } from './plugins-tab.ts';
+import { AppearanceView } from './views/appearance-view.tsx';
+import { GeneralView } from './views/general-view.tsx';
+import { ShortcutGroupView, ShortcutOwnersView } from './views/shortcut-views.tsx';
+
+/** 四个系统页签的 id：从外面打开设置到某个页签时用（需求 0235）。 */
+export const SYSTEM_SETTINGS_TABS = {
+  general: 'openatelier.settings/general-tab',
+  appearance: 'openatelier.settings/appearance-tab',
+  shortcuts: 'openatelier.settings/shortcuts-tab',
+  plugins: PLUGINS_TAB_ID,
+} as const;
+
+// 页签和组件的 id 还是设置插件时的样子：以后设置改造成系统插件，id 不用再变（需求 0235）
+const SYSTEM_SETTINGS_NAME = 'openatelier.settings';
+/**
+ * 要等组件、快捷键清单、配置、主题和外观、页面的插件加载器、打开请求就绪；版本号、插件接口级别、键盘按哪个系统认从 `ctx.app`
+ * 拿。本机 host 的连接可有可无，模型里用 `ctx.get('hosts')` 看有没有。
+ */
+const SYSTEM_SETTINGS_INJECT = [
+  'components',
+  'shortcuts',
+  'config',
+  'themes',
+  'appearance',
+  'installedPlugins',
+  'app',
+  'open',
+];
+// 系统页签之间留空，以后插进来的不用挪别人
+const GENERAL_ORDER = 10;
+const APPEARANCE_ORDER = 20;
+const SHORTCUTS_ORDER = 30;
+const GENERAL_ICON = 'sliders-horizontal';
+const APPEARANCE_ICON = 'palette';
+const SHORTCUTS_ICON = 'keyboard';
+const isNeverDirty = (): boolean => false;
+
+const appearance = defineComponent({
+  model: appearanceModel,
+  views: { web: webView(AppearanceView) },
+  tab: {
+    title: () => messages.ref('appearance'),
+    icon: () => APPEARANCE_ICON,
+    isDirty: isNeverDirty,
+  },
+});
+
+const shortcutOwners = defineComponent({
+  model: shortcutOwnersModel,
+  views: { web: webView(ShortcutOwnersView) },
+  tab: {
+    title: () => messages.ref('shortcuts'),
+    icon: () => SHORTCUTS_ICON,
+    isDirty: isNeverDirty,
+  },
+  // 一处的表至少要宽表那一档，撑满时更宽（需求 0081）
+  opens: { [SHORTCUT_GROUP_KIND]: { target: 'next', width: 'wide' } },
+});
+
+/** 登记四个页签用的组件，返回要交给系统页签登记口的「通用」「外观」「快捷键」「插件」四个页签。 */
+function systemTabsOf(ctx: Context): readonly SystemSettingsTab[] {
+  const { version, api, keyboardPlatform } = ctx.app;
+  const general = defineComponent({
+    model: createGeneralModel({ version, api }),
+    views: { web: webView(GeneralView) },
+    tab: { title: () => messages.ref('general'), icon: () => GENERAL_ICON, isDirty: isNeverDirty },
+  });
+  // 改键在一处的表里展开，要知道键盘按哪个系统认（需求 0081）
+  const shortcutGroup = defineComponent({
+    model: createShortcutGroupModel(keyboardPlatform),
+    views: { web: webView(ShortcutGroupView) },
+    tab: {
+      title: (state) => state.group?.title ?? state.owner,
+      icon: () => SHORTCUTS_ICON,
+      isDirty: isNeverDirty,
+    },
+    accepts: [SHORTCUT_GROUP_KIND],
+  });
+  ctx.components.register(general);
+  ctx.components.register(appearance);
+  ctx.components.register(shortcutOwners);
+  ctx.components.register(shortcutGroup);
+  const generalTab = defineSettingsTab({
+    id: SYSTEM_SETTINGS_TABS.general,
+    title: messages.ref('general'),
+    icon: GENERAL_ICON,
+    color: 'teal',
+    columns: [{ width: 'form', components: [general.id] }],
+    search: () => generalSearchItems(version),
+  });
+  const appearanceTab = defineSettingsTab({
+    id: SYSTEM_SETTINGS_TABS.appearance,
+    title: messages.ref('appearance'),
+    icon: APPEARANCE_ICON,
+    color: 'purple',
+    columns: [{ width: 'form', components: [appearance.id] }],
+    search: () => appearanceSearchItems(ctx.config.get(appearanceConfig), ctx.themes),
+  });
+  const shortcutsTab = defineSettingsTab({
+    id: SYSTEM_SETTINGS_TABS.shortcuts,
+    title: messages.ref('shortcuts'),
+    icon: SHORTCUTS_ICON,
+    color: 'blue',
+    // 一打开只有速查，点一处再往右开它的表（需求 0081）
+    columns: [{ width: 'list', components: [shortcutOwners.id] }],
+    search: () =>
+      shortcutSearchItems(ctx.shortcuts.list(), keyboardSettingsOf(ctx.config, keyboardPlatform)),
+  });
+  return [
+    { definition: generalTab, order: GENERAL_ORDER },
+    { definition: appearanceTab, order: APPEARANCE_ORDER },
+    { definition: shortcutsTab, order: SHORTCUTS_ORDER },
+    pluginsTabOf(ctx),
+  ];
+}
+
+/**
+ * 壳子登记设置的四个系统页签（需求 0235）：不经插件加载器，0 个插件时设置也打得开。在根上起一个没有插件身份的 cordis 插件，
+ * 等它要的服务都就绪了登记；配置的读写按壳子算。兑现时已经登记好；这个插件停掉时组件和页签一起撤掉。入口在装插件之前调。
+ */
+export function installSystemSettings(
+  root: Context,
+  settingsTabs: SettingsTabRegistryService,
+): Promise<void> {
+  return new Promise((resolve) => {
+    root.plugin({
+      name: SYSTEM_SETTINGS_NAME,
+      inject: SYSTEM_SETTINGS_INJECT,
+      apply: (ctx: Context) => {
+        for (const tab of systemTabsOf(ctx)) {
+          ctx.effect(() => settingsTabs.registerSystem(tab), `系统设置页签 ${tab.definition.id}`);
+        }
+        resolve();
+      },
+    });
+  });
+}

@@ -198,6 +198,9 @@ button.item:hover {
 .hintDot[data-update-signal='warning'] {
   background: var(--oa-warning);
 }
+.hintDot[data-settings-badge='alert'] {
+  background: var(--oa-danger);
+}
 /* 收成圆点时，更新有消息就叠一个小圆点在上面：跟按钮上的同一个，只是贴得更靠角、描边换成圆点的底色 */
 .hintDot.onDot {
   top: 2px;

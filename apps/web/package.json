@@ -21,7 +21,6 @@
     "@openatelier/plugin-test-settings": "workspace:*",
     "@openatelier/plugin-file-picker": "workspace:*",
     "@openatelier/plugin-files": "workspace:*",
-    "@openatelier/plugin-settings": "workspace:*",
     "@openatelier/sdk": "workspace:*",
     "@openatelier/ui": "workspace:*",
     "@openatelier/workbench": "workspace:*",

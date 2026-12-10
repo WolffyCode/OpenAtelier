@@ -32,11 +32,11 @@ test('打进 host 的出厂插件表：按出厂清单每个一项，有后台�
   expect(source).toContain(
     `import(${JSON.stringify(`${REPOSITORY}plugins/engine/src/host/index.ts`)})`,
   );
-  expect(source).toContain('"id":"openatelier.settings"');
+  expect(source).toContain('"id":"openatelier.agent-tree"');
   expect(source).toContain(
     `loadShared: () => import(${JSON.stringify(`${REPOSITORY}plugins/files/src/shared/index.ts`)})`,
   );
-  expect(source.match(/loadHost: undefined/g)?.length).toBe(6);
+  expect(source.match(/loadHost: undefined/g)?.length).toBe(5);
 });
 
 test('空壳版的表是空的', () => {

@@ -25,7 +25,7 @@ import {
   type ViewProps,
 } from '@openatelier/ui';
 import { useId, type ReactNode } from 'react';
-import { messages } from '../../../i18n/messages.ts';
+import { messages } from '../messages.ts';
 import { revealCountOf } from '../models/revealed-row.ts';
 import { isChanged } from '../models/shortcut-rules.ts';
 import {

@@ -1,7 +1,7 @@
 import { formatMessage, type ConfigProblem } from '@openatelier/sdk';
 import { SettingsNotice, useText } from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import { messages } from '../../../i18n/messages.ts';
+import { messages } from '../messages.ts';
 import type { SaveFailure } from '../models/saving.ts';
 import styles from './settings-views.module.css';
 

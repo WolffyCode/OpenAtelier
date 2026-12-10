@@ -14,16 +14,18 @@ const TEST_SETTINGS_MARKER = 'alice.test-settings/single-tab';
 // 后台示例也只经测试构建的插件表装：开发页面不再带它
 const DEMO_BACKEND_MARKER = 'alice.demo-backend';
 const TEST_HOOK_MARKER = 'openatelierTest';
-// agent对话树、agent对话框、目录树、系统的设置页签是产品本身，正式构建里也要装（agent对话框认组件类型，插件 id 会撞上渲染器插件）
-const PRODUCT_MARKERS = [
-  'openatelier.agent-tree',
-  'openatelier.chat/chat',
-  'openatelier.files',
-  'openatelier.settings/shortcuts-tab',
-];
+// agent对话树、agent对话框、目录树是产品本身，正式构建里也要装（agent对话框认组件类型，插件 id 会撞上渲染器插件）
+const PRODUCT_MARKERS = ['openatelier.agent-tree', 'openatelier.chat/chat', 'openatelier.files'];
 // 出厂表内联了 plugin.json；版本号是按 Git 历史算的三段加通道，alpha 还带 8 位提交号
 // （压缩以后对象的键不带引号，字符串可能换成模板字面量）
-const INLINED_MANIFEST_PATTERN = /formatVersion:1,id:["'`]openatelier\.settings["'`]/;
+const INLINED_MANIFEST_PATTERN = /formatVersion:1,id:["'`]openatelier\.agent-tree["'`]/;
+// 设置的四个系统页签在壳子里（需求 0235），空壳版里也在
+const SYSTEM_SETTINGS_MARKERS = [
+  'openatelier.settings/general-tab',
+  'openatelier.settings/appearance-tab',
+  'openatelier.settings/shortcuts-tab',
+  'openatelier.settings/plugins-tab',
+];
 const FULL_VERSION_PATTERN = /["'`]\d+\.\d+\.\d+-(alpha|beta|release)(\+[0-9a-f]{8})?["'`]/;
 // 测试用的 ctx.app 不该打进正式构建
 const TEST_APP_MARKER = '0.0.0-alpha+test';
@@ -61,9 +63,9 @@ afterAll(async () => {
 });
 
 describe('浏览器端页面的构建', () => {
-  test('正式构建的产物里有 agent对话树、agent对话框、目录树和系统的设置页签，没有卡片夹具、设置夹具页签和测试钩子的代码', async () => {
+  test('正式构建的产物里有 agent对话树、agent对话框、目录树和设置的系统页签，没有卡片夹具、设置夹具页签和测试钩子的代码', async () => {
     const { bundle, html } = await buildPage('production');
-    for (const marker of PRODUCT_MARKERS) {
+    for (const marker of [...PRODUCT_MARKERS, ...SYSTEM_SETTINGS_MARKERS]) {
       expect(bundle).toContain(marker);
     }
     expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
@@ -107,6 +109,19 @@ describe('浏览器端页面的构建', () => {
     const version: unknown = Reflect.get(Object(appInfo), 'version');
     expect(version).toMatch(/^\d+\.\d+\.\d+-alpha\+[0-9a-f]{8}$/);
     expect(bundle).toContain(String(version));
+  });
+
+  test('空壳版一个插件都不编进来，设置的四个系统页签照样在（需求 0224、0235）', async () => {
+    vi.stubEnv('OPENATELIER_EMPTY_SHELL', '1');
+    try {
+      const { bundle } = await buildPage('production');
+      for (const marker of SYSTEM_SETTINGS_MARKERS) {
+        expect(bundle).toContain(marker);
+      }
+      expect(bundle).not.toMatch(INLINED_MANIFEST_PATTERN);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   test('测试构建的 app.json 认测试变量', async () => {

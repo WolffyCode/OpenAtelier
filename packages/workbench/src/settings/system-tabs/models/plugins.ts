@@ -9,6 +9,7 @@ import {
   type InstalledPlugin,
   type ReleaseChannel,
   type SettingsSearchItem,
+  type SettingsStep,
   revealCommandOf,
 } from '@openatelier/sdk';
 import {
@@ -22,6 +23,11 @@ import {
 
 /** 场景：打开一个插件的详情。 */
 export const PLUGIN_DETAIL_KIND = 'openatelier.settings/plugin-detail';
+
+/** 从「插件」页签往右开到这个插件详情的那一步：搜索结果、从外面打开设置（需求 0235）都用它。 */
+export function pluginDetailStep(pluginId: string): SettingsStep {
+  return { kind: PLUGIN_DETAIL_KIND, target: { id: pluginId } };
+}
 
 const ONLINE_STATE = 'online';
 
@@ -110,7 +116,7 @@ export function pluginSearchItems(
 ): readonly SettingsSearchItem[] {
   return plugins.map((plugin) => ({
     title: plugin.name,
-    path: [{ kind: PLUGIN_DETAIL_KIND, target: { id: plugin.id } }],
+    path: [pluginDetailStep(plugin.id)],
   }));
 }
 
@@ -165,7 +171,7 @@ export const pluginsListModel = defineModel({
       state,
       commands: {
         open: async ({ id }) => {
-          await ctx.open.request({ kind: PLUGIN_DETAIL_KIND, target: { id } });
+          await ctx.open.request(pluginDetailStep(id));
         },
         setEnabled: async ({ id, isEnabled }, { getState, setState }) => {
           const failure = await attempt(ctx, { id, action: 'toggle' }, () =>

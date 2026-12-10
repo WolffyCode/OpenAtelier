@@ -24,7 +24,6 @@ test.describe('按清单装插件（需求 0106）', () => {
       { id: 'openatelier.chat-renderers', role: 'builtin', state: 'running' },
       { id: 'openatelier.file-picker', role: 'builtin', state: 'running' },
       { id: 'openatelier.files', role: 'builtin', state: 'running' },
-      { id: 'openatelier.settings', role: 'system', state: 'running' },
     ]);
   });
 });

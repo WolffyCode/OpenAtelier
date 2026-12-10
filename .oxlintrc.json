@@ -97,6 +97,7 @@
         "packages/config/src/**",
         "packages/sdk/src/**",
         "packages/client-core/src/**",
+        "packages/workbench/src/settings/system-tabs/models/**",
         "plugins/*/src/shared/**",
         "plugins/*/src/client/models/**",
         "tests/fixtures/plugins/*/src/shared/**",

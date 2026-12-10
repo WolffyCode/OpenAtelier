@@ -16,7 +16,7 @@ import {
   type ViewProps,
 } from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import { messages } from '../../../i18n/messages.ts';
+import { messages } from '../messages.ts';
 import type { PluginDetail } from '../models/plugin-data.ts';
 import type { pluginDetailModel } from '../models/plugins.ts';
 import { useAlertLines, usePluginText } from './plugin-text.ts';

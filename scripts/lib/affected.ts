@@ -53,7 +53,6 @@ const PLUGIN_E2E: ReadonlyMap<string, readonly string[]> = new Map([
   ['plugins/engine', ['plugins/chat/e2e/']],
   ['plugins/files', ['tests/e2e/file-tree/']],
   ['plugins/file-picker', ['tests/e2e/file-picker/']],
-  ['plugins/settings', ['tests/e2e/settings/']],
 ]);
 
 /** 挑着跑端到端时总带上的：页面能打开、控制台没报错（插件注册出错在这报）；英文界面列出所有插件登记的卡片。 */
