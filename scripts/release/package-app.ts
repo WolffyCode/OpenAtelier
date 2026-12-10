@@ -35,6 +35,7 @@ import {
   APP_INFO_FILE,
   type AppBuildInfo,
   parseAppBuildInfo,
+  RELEASE_KEYS_VARIABLE,
   type ReleaseKeys,
 } from '@openatelier/web/desktop-bridge';
 import { checkPackagedApp, checkZip, type PackageCheck } from './package-checks.ts';
@@ -94,7 +95,7 @@ function buildWeb(webDirectory: string, options: Options): AppBuildInfo {
   const releaseKeys = releaseKeysOf(options);
   const env = {
     ...process.env,
-    ...(releaseKeys === null ? {} : { OPENATELIER_RELEASE_KEYS: JSON.stringify(releaseKeys) }),
+    ...(releaseKeys === null ? {} : { [RELEASE_KEYS_VARIABLE]: JSON.stringify(releaseKeys) }),
     ...(options.version === undefined ? {} : { OPENATELIER_APP_VERSION: options.version }),
     ...(options.isTest ? { OPENATELIER_TEST_HOOKS: '1' } : {}),
     ...(options.isEmptyShell ? { OPENATELIER_EMPTY_SHELL: '1' } : {}),

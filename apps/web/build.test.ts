@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { afterAll, describe, expect, test, vi } from 'vitest';
 import { APPEARANCE_STYLE_ATTRIBUTE, APPEARANCE_STYLE_KEY } from './src/boot/appearance-boot.ts';
-import { APP_INFO_FILE } from './src/desktop-bridge.ts';
+import { APP_INFO_FILE, RELEASE_KEYS_VARIABLE } from './src/desktop-bridge.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('.', import.meta.url));
 // 卡片夹具包的插件 id 和测试钩子在全局上的名字：出现在产物里就说明它们被打进去了
@@ -111,7 +111,7 @@ describe('浏览器端页面的构建', () => {
       indexPublicKey: 'cHVibGljLWtleQ==',
     };
     vi.stubEnv('OPENATELIER_APP_VERSION', '0.3.1-beta');
-    vi.stubEnv('OPENATELIER_RELEASE_KEYS', JSON.stringify(releaseKeys));
+    vi.stubEnv(RELEASE_KEYS_VARIABLE, JSON.stringify(releaseKeys));
     try {
       const { appInfo } = await buildPage('production');
       expect(appInfo).toMatchObject({

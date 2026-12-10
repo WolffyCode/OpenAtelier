@@ -7,7 +7,12 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { appBuildInfoOf, appBuildInfoSource } from './src/boot/app-info.ts';
 import { appearanceBootScript } from './src/boot/appearance-boot.ts';
-import { APP_INFO_FILE, type AppBuildInfo, type ReleaseKeys } from './src/desktop-bridge.ts';
+import {
+  APP_INFO_FILE,
+  type AppBuildInfo,
+  RELEASE_KEYS_VARIABLE,
+  type ReleaseKeys,
+} from './src/desktop-bridge.ts';
 import {
   APP_VERSION_MODULE,
   appVersionSource,
@@ -92,11 +97,11 @@ const releaseKeysSchema = z.strictObject({
 });
 
 /**
- * 正式签名的包认的发版钥匙（需求 0225）：打包脚本读 signing.json，经 `OPENATELIER_RELEASE_KEYS`（一行 JSON）交过来；
+ * 正式签名的包认的发版钥匙（需求 0225）：打包脚本读 signing.json，经 {@link RELEASE_KEYS_VARIABLE} 交过来；
  * 页面构建不自己读 signing.json，因为签不签名、用哪份 signing.json（测试包用测试钥匙）是打包时才定的。
  */
 function releaseKeysOf(): ReleaseKeys | null {
-  const text = process.env.OPENATELIER_RELEASE_KEYS;
+  const text = process.env[RELEASE_KEYS_VARIABLE];
   return text === undefined ? null : releaseKeysSchema.parse(JSON.parse(text));
 }
 

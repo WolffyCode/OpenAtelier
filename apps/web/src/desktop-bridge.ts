@@ -142,6 +142,8 @@ export function isCanvasZoomShortcut(press: KeyPress, keyboard: KeyboardSettings
 
 /** 页面产物目录里的 app.json（需求 0182）：构建时写下，主进程从这里读版本和应用身份，装好的应用不再调 git。 */
 export const APP_INFO_FILE = 'app.json';
+/** 打包脚本经这个环境变量把发版钥匙（{@link ReleaseKeys}，一行 JSON）交给页面构建，构建写进 app.json。 */
+export const RELEASE_KEYS_VARIABLE = 'OPENATELIER_RELEASE_KEYS';
 /** app.json 的格式号：字段改了就加一，读的一方不认旧的。 */
 export const APP_INFO_FORMAT = 2;
 
