@@ -202,7 +202,7 @@ export const appUpdateContract = defineService('appUpdate', {
       input: z.object({ version: z.string() }),
       output: emptySchema,
       risk: 'safe',
-      describe: '跳过这一版：不再提示它，直到有更新的版本',
+      describe: '跳过这一版：不再提示它，直到有更新的版本。正在下载时回 CONFLICT，先取消再跳过',
     }),
     dismiss: defineRpc({
       input: emptySchema,

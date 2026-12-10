@@ -39,6 +39,11 @@ const PROGRESS_STEPS = 100;
 /** 下好的包校验不对时删掉重下，最多下这么多次。 */
 const DOWNLOAD_ATTEMPTS = 2;
 const run = promisify(execFile);
+/** 查的路上出了没料到的错（比如磁盘写满、状态文件写不进），给人看的那句话；细节在日志里。 */
+const CHECK_ERROR_PROBLEM = '检查时出了错，稍后再试';
+const DISK_FULL_PROBLEM = '磁盘空间不够，腾出一些再试';
+const NETWORK_PROBLEM = '网络不通，稍后再试';
+const UNPACK_PROBLEM = '新版本没能放好，请重试';
 
 /** 主进程经 `host.sock` 调的两样（需求 0225）：装之前再问一次、交上换包结果。 */
 export interface AppInstallChecker {
@@ -112,6 +117,14 @@ function skippedVersionOf(result: AppInstallResult): string | undefined {
     return result.from;
   }
   return undefined;
+}
+
+/** 下载、解包时抛的错换成给人看的那句话：磁盘写满单独说；解包那一步出的错不是网络的事。细节在日志里。 */
+function downloadProblemOf(error: unknown, isUnpacking: boolean): string {
+  if (error instanceof Error && Reflect.get(error, 'code') === 'ENOSPC') {
+    return DISK_FULL_PROBLEM;
+  }
+  return isUnpacking ? UNPACK_PROBLEM : NETWORK_PROBLEM;
 }
 
 function isComparable(version: string): boolean {
@@ -205,6 +218,11 @@ export class AppUpdateService implements AppInstallChecker {
     this.#isChecking = true;
     try {
       await this.#checkWith(settings, isManual);
+    } catch (error) {
+      // 查的一路上哪一步抛了错（状态文件写不进、位置读不了……）都在这里接住：定时检查没有人接，抛出去 host 就崩了。
+      // 记一条；手动查的转成检查失败（不带版本），定时查的照旧
+      this.#options.log(`检查更新出错：${messageOf(error)}`);
+      this.#afterFailedCheck(isManual, CHECK_ERROR_PROBLEM, this.#now());
     } finally {
       this.#isChecking = false;
     }
@@ -233,7 +251,14 @@ export class AppUpdateService implements AppInstallChecker {
     await this.download();
   }
 
+  /**
+   * 跳过一版。正在下载时不让跳：下载还在往 `.part` 里写、进度还在推，这时删掉下载、改状态会乱，先取消再跳过。
+   * @throws RemoteError CONFLICT：正在下载
+   */
   async skip(version: string): Promise<void> {
+    if (this.#state.phase === 'downloading') {
+      throw new RemoteError({ code: 'CONFLICT', message: '正在下载，先取消再跳过' });
+    }
     this.#saved = { ...this.#saved, skipped: [...new Set([...this.#saved.skipped, version])] };
     await this.#writeSaved();
     if (this.#state.release?.version === version) {
@@ -519,35 +544,36 @@ export class AppUpdateService implements AppInstallChecker {
       return;
     }
     const release = this.#releaseOf(entry);
-    const { downloads } = appUpdatePaths(this.#options.home);
-    await mkdir(downloads, { recursive: true });
-    const { bavail, bsize } = await statfs(downloads);
-    if (bavail * bsize < file.size * FREE_SPACE_FACTOR) {
-      this.#fail(release, '磁盘空间不够，腾出一些再试');
-      return;
-    }
     const controller = new AbortController();
     this.#download = controller;
-    this.#update({
-      phase: 'downloading',
-      current: this.#state.current,
-      release,
-      progress: { received: 0, total: file.size },
-      ...this.#keptFields(),
-    });
-    const zip = join(downloads, file.name);
+    let isUnpacking = false;
     try {
+      const { downloads } = appUpdatePaths(this.#options.home);
+      await mkdir(downloads, { recursive: true });
+      const { bavail, bsize } = await statfs(downloads);
+      if (bavail * bsize < file.size * FREE_SPACE_FACTOR) {
+        this.#fail(release, DISK_FULL_PROBLEM);
+        return;
+      }
+      this.#update({
+        phase: 'downloading',
+        current: this.#state.current,
+        release,
+        progress: { received: 0, total: file.size },
+        ...this.#keptFields(),
+      });
       const isIntact = await this.#fetchVerified({
         url: `${settings.context.baseUrl}/${RELEASE_REPOSITORY}/releases/download/${entry.tag}/${file.name}`,
         file,
-        zip,
+        zip: join(downloads, file.name),
         signal: controller.signal,
       });
       if (!isIntact) {
         this.#fail(release, '安装包下载不完整或已损坏，请重试');
         return;
       }
-      await this.#unpack(settings, entry, zip);
+      isUnpacking = true;
+      await this.#unpack(settings, entry, join(downloads, file.name));
     } catch (error) {
       if (controller.signal.aborted) {
         // 用户点了取消：回到「有新版本」，下了一半的留着，下次接着下
@@ -560,7 +586,7 @@ export class AppUpdateService implements AppInstallChecker {
         return;
       }
       this.#options.log(`下载更新没成：${messageOf(error)}`);
-      this.#fail(release, '网络不通，稍后再试');
+      this.#fail(release, downloadProblemOf(error, isUnpacking));
     } finally {
       this.#download = undefined;
     }

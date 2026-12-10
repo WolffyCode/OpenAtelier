@@ -57,10 +57,21 @@ function send(
   });
 }
 
+/** 清单、签名这类小文件最多读这么多（16 MiB）：对面发个没完的就停下，不把内存吃光。 */
+const SMALL_FILE_MAX_BYTES = 16_777_216;
+
 function readAll(response: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    response.on('data', (chunk: Buffer) => chunks.push(chunk));
+    let size = 0;
+    response.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > SMALL_FILE_MAX_BYTES) {
+        response.destroy(new Error(`超过 ${String(SMALL_FILE_MAX_BYTES)} 字节，不像是清单`));
+        return;
+      }
+      chunks.push(chunk);
+    });
     response.on('end', () => resolve(Buffer.concat(chunks)));
     response.on('error', reject);
   });
@@ -96,7 +107,12 @@ async function follow(
       return response;
     }
     response.resume();
-    current = new URL(location, current).href;
+    const next = new URL(location, current).href;
+    // 不许从 https 跳到 http：完整性有签名和 sha256 兜着，但没理由让连接降级
+    if (current.startsWith('https:') && !next.startsWith('https:')) {
+      throw new Error(`不跟着从 https 跳到别的协议：${next}`);
+    }
+    current = next;
   }
   throw new Error(`跳转超过 ${String(MAX_REDIRECTS)} 次：${url}`);
 }
@@ -135,7 +151,9 @@ export async function downloadTo(input: {
   readonly request: ReleaseRequest;
   readonly onProgress: (received: number) => void;
 }): Promise<void> {
-  const existing = sizeOf(input.file);
+  // 比清单里写的还大：不是这个文件的前一截，从头下（不然每次都带一个越界的 Range，回 416，永远下不完）
+  const existingSize = sizeOf(input.file);
+  const existing = existingSize > input.totalBytes ? 0 : existingSize;
   if (existing === input.totalBytes) {
     return;
   }
@@ -161,7 +179,11 @@ export async function downloadTo(input: {
       response.unpipe(output);
       output.end();
     });
-    output.on('error', reject);
+    // 写不进（比如磁盘满了）：连接也断掉，别让它挂着
+    output.on('error', (error) => {
+      response.destroy();
+      reject(error);
+    });
     output.on('close', () => (failure === undefined ? resolve() : reject(failure)));
     response.pipe(output);
   });

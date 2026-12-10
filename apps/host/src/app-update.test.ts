@@ -5,6 +5,7 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { appUpdatePaths } from '@openatelier/host-core/app-update-install';
 import { rawPublicKeyOf, signIndex } from '@openatelier/host-core/release-signing';
 import {
   type AppEntry,
@@ -246,6 +247,11 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
       await stateWhere(
         (candidate) => candidate.phase === 'downloading' && (candidate.progress?.received ?? 0) > 0,
       );
+      // 正在下的时候不让跳过：要先取消
+      expect(await invoke('skip', { version: NEXT })).toMatchObject({
+        ok: false,
+        error: { code: 'CONFLICT' },
+      });
       expect(await invoke('cancelDownload', {})).toMatchObject({ ok: true });
       const cancelled = await stateWhere((candidate) => candidate.phase === 'available');
       expect(cancelled.release?.version).toBe(NEXT);
@@ -368,5 +374,39 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
     const state = await stateWhere((candidate) => candidate.phase === 'failed');
     expect(state.problem).toContain('比上次的旧');
     expect(await confirmAppInstall(host.home, NEWER)).toMatchObject({ verdict: 'unreachable' });
+  });
+
+  test('签名核得过、版本号格式不对的清单：整份不用，原因写明；host 不崩', async () => {
+    // 流水线要是把版本号写成没有通道的 0.1.3，读的一方比版本时会出错：核清单时就挡掉
+    const malformed = publishApp(fake, '0.1.3', Buffer.from('不会被下载'));
+    publishIndex(fake, { sequence: 6, beta: malformed }, indexKey.privateKeyPem);
+    await invoke('dismiss', {});
+    await invoke('check', { isManual: true });
+    const state = await stateWhere((candidate) => candidate.phase === 'failed');
+    expect(state.problem).toBe('清单里 beta 那一版的版本号不对');
+    expect(host.child.exitCode).toBeNull();
+  });
+
+  test('查的路上出了没料到的错（状态文件写不进）：手动查转成不带版本的检查失败，host 不崩；好了以后照常查', async () => {
+    await invoke('dismiss', {});
+    const { stateFile } = appUpdatePaths(host.home);
+    rmSync(stateFile, { force: true });
+    // 状态文件的位置被一个目录占了，写的时候就会抛错
+    mkdirSync(stateFile);
+    try {
+      expect(await invoke('check', { isManual: true })).toMatchObject({ ok: true });
+      const state = await stateWhere(
+        (candidate) =>
+          candidate.phase === 'failed' && candidate.problem === '检查时出了错，稍后再试',
+      );
+      expect(state.release).toBeUndefined();
+      expect(host.child.exitCode).toBeNull();
+    } finally {
+      rmSync(stateFile, { recursive: true, force: true });
+    }
+    expect(await invoke('check', { isManual: true })).toMatchObject({ ok: true });
+    await stateWhere(
+      (candidate) => candidate.phase === 'failed' && candidate.problem !== '检查时出了错，稍后再试',
+    );
   });
 });

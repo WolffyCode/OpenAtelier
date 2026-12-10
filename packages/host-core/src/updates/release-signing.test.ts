@@ -92,4 +92,35 @@ describe('签和核', () => {
       }),
     ).toEqual({ ok: false, problem: `清单写的仓库是 someone/else，不是 ${REPOSITORY}` });
   });
+
+  test.each([
+    ['没写通道', 'beta', '0.3.1'],
+    ['通道跟所在那一节对不上', 'beta', '0.3.1-release'],
+    ['正式版那一节放了 beta', 'release', '0.3.1-beta'],
+  ])(
+    '签名核得过、版本号不对（%s）：整份不用，不留给后面比版本时出错',
+    (_case, channel, version) => {
+      const key = newKey();
+      const entry = {
+        version,
+        commit: '1a2b3c4d',
+        tag: `app-v${version}`,
+        publishedAt: '2026-12-10T00:00:00.000Z',
+        minimumOS: '13.0',
+        pluginApi: { level: 1, minLevel: 1 },
+        dataFormats: { canvas: 1 },
+        files: {},
+        changes: [],
+      };
+      const bytes = indexBytes({ app: { beta: null, release: null, [channel]: entry } });
+      expect(
+        readSignedIndex({
+          indexBytes: bytes,
+          signatureBytes: signIndex(bytes, key.privateKeyPem),
+          publicKey: key.publicKey,
+          repository: REPOSITORY,
+        }),
+      ).toEqual({ ok: false, problem: `清单里 ${channel} 那一版的版本号不对` });
+    },
+  );
 });
