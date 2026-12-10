@@ -12,7 +12,7 @@ import {
   signApp,
   type SigningIdentity,
 } from './sign-app.ts';
-import { createSigningKeys, KEY_FILES, type SigningConfig } from './signing-keys.ts';
+import { createSigningKeys, KEY_FILES, keyDirectory, type SigningConfig } from './signing-keys.ts';
 
 const BUNDLE_ID = 'com.example.openatelier-sign-test';
 // 现生成两套证书要几秒；签名、校验也是起进程
@@ -60,9 +60,10 @@ function identityOf(
   config: SigningConfig,
   role: 'current' | 'backup',
 ): SigningIdentity {
+  const certificates = keyDirectory(keys, 'certificates', role);
   return {
-    p12File: join(keys, role, KEY_FILES.p12),
-    p12PasswordFile: join(keys, role, KEY_FILES.p12Password),
+    p12File: join(certificates, KEY_FILES.p12),
+    p12PasswordFile: join(certificates, KEY_FILES.p12Password),
     certificateSha1s: config.certificates.map((entry) => entry.sha1),
   };
 }
@@ -106,12 +107,18 @@ test('Helper 没写 CFBundleExecutable 就按目录名补上，写了的不动',
   expect(fillHelperExecutables(app)).toEqual([]);
 });
 
-describe.runIf(hasRcodesign)('签名（缓存里有 rcodesign 时跑）', () => {
+test.each(['beta', 'release'] as const)('%s 的包没给证书就拒绝，不 ad-hoc 签', (channel) => {
+  const app = fakeApp();
+  expect(() => signApp(app, { channel, identity: undefined })).toThrow('要用正式证书签');
+});
+
+// 跳过时测试报告里能看到这个标题：本机没下载过 rcodesign，先跑一次 pnpm package:app
+describe.runIf(hasRcodesign)('签名（要缓存里的 rcodesign，没有就跳过）', () => {
   test(
     '现用证书签的：严格校验过，签名里认的身份就是「包名 + 现用或备用」',
     () => {
       const app = fakeApp();
-      signApp(app, identityOf(keys, config, 'current'));
+      signApp(app, { channel: 'beta', identity: identityOf(keys, config, 'current') });
       const requirement = appRequirementOf(
         BUNDLE_ID,
         identityOf(keys, config, 'current').certificateSha1s,
@@ -130,22 +137,25 @@ describe.runIf(hasRcodesign)('签名（缓存里有 rcodesign 时跑）', () => 
         identityOf(keys, config, 'current').certificateSha1s,
       );
       const byBackup = fakeApp();
-      signApp(byBackup, identityOf(keys, config, 'backup'));
+      signApp(byBackup, { channel: 'beta', identity: identityOf(keys, config, 'backup') });
       expect(satisfies(byBackup, requirement)).toBe(true);
       const otherKeys = newDirectory();
       const otherConfig = createSigningKeys(otherKeys);
       const byStranger = fakeApp();
-      signApp(byStranger, identityOf(otherKeys, otherConfig, 'current'));
+      signApp(byStranger, {
+        channel: 'beta',
+        identity: identityOf(otherKeys, otherConfig, 'current'),
+      });
       expect(satisfies(byStranger, requirement)).toBe(false);
     },
     SIGN_TEST_TIMEOUT_MS,
   );
 
   test(
-    '没给证书就 ad-hoc 签：校验过，但身份绑在这一版上，正式的身份核不过',
+    '本机的 alpha 包没给证书就 ad-hoc 签：校验过，但身份绑在这一版上，正式的身份核不过',
     () => {
       const app = fakeApp();
-      signApp(app, undefined);
+      signApp(app, { channel: 'alpha', identity: undefined });
       expect(designatedRequirementOf(app)).toMatch(/^cdhash H"[0-9a-f]+"/);
       const requirement = appRequirementOf(
         BUNDLE_ID,

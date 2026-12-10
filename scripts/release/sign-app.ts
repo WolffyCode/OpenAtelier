@@ -1,12 +1,13 @@
 /**
  * 给打好的应用签名（需求 0224）：用固定的自签名证书签，应用认的身份写成「现用证书或备用证书」，
  * 现用的出事时用备用的签下一版，旧版更新器和系统记的授权都照样认（docs/releasing.md）。
- * 没给证书就 ad-hoc 签，只能自己试用：每一版身份都不一样，更新时核不过、授权每次重来。
+ * 没给证书就 ad-hoc 签，只能本机的 alpha 包自己试用：每一版身份都不一样，更新时核不过、授权每次重来。
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import type { ReleaseChannel } from '@openatelier/sdk';
 import { ensureRcodesign } from './rcodesign.ts';
 
 const HELPER_SUFFIX = '.app';
@@ -109,11 +110,24 @@ function signWithIdentity(rcodesign: string, appPath: string, identity: SigningI
   }
 }
 
+/** 怎么签：哪个通道的包，用哪套证书（没有就是 ad-hoc）。 */
+export interface Signing {
+  readonly channel: ReleaseChannel;
+  readonly identity: SigningIdentity | undefined;
+}
+
 /**
  * 签名并自检：Apple 的 codesign 严格校验要过；正式签名的还要按应用认的身份核一遍。
- * @throws 签名失败、校验不过时
+ * 发给用户的通道（beta、release）不许 ad-hoc：那样的包装上以后自己更新核不过，所以在签之前就拒绝。
+ * @throws beta、release 没给证书，签名失败、校验不过时
  */
-export function signApp(appPath: string, identity: SigningIdentity | undefined): void {
+export function signApp(appPath: string, signing: Signing): void {
+  const { channel, identity } = signing;
+  if (identity === undefined && channel !== 'alpha') {
+    throw new Error(
+      `${channel} 的包要用正式证书签：给 OA_MAC_SIGNING_P12 和 OA_MAC_SIGNING_P12_PASSWORD，或者 --p12 和 --p12-password-file；ad-hoc 只给本机的 alpha 包`,
+    );
+  }
   const rcodesign = ensureRcodesign();
   fillHelperExecutables(appPath);
   if (identity === undefined) {
