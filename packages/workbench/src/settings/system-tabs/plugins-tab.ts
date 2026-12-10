@@ -2,21 +2,25 @@ import type { SystemSettingsTab } from '@openatelier/client-core';
 import { defineComponent, defineSettingsTab, type Context } from '@openatelier/sdk';
 import { webView } from '@openatelier/ui';
 import { messages } from './messages.ts';
+import { isNeverDirty } from './never-dirty.ts';
 import {
   PLUGIN_DETAIL_KIND,
   pluginDetailModel,
+  pluginDetailStep,
   pluginSearchItems,
   pluginsListModel,
 } from './models/plugins.ts';
 import { PluginDetailView } from './views/plugin-detail-view.tsx';
 import { PluginsListView } from './views/plugins-view.tsx';
 
+// 从外面打开到某个插件的详情经这个文件拿：骨架合回时只换这一个文件（需求 0235）
+export { pluginDetailStep };
+
 /** 「插件」页签的 id：从外面打开到这个页签用（需求 0235）。 */
 export const PLUGINS_TAB_ID = 'openatelier.settings/plugins-tab';
 // 系统页签里排第四（需求 0235）
 const PLUGINS_TAB_ORDER = 40;
 const PLUGINS_ICON = 'puzzle';
-const isNeverDirty = (): boolean => false;
 
 const pluginsList = defineComponent({
   model: pluginsListModel,

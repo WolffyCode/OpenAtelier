@@ -65,6 +65,7 @@ export class SettingsTabRegistryService extends Service implements SettingsTabRe
 
   /**
    * 壳子登记一个系统页签；返回撤掉登记的函数。只给壳子：sdk 的接口里没有它，插件经 `ctx.settingsTabs` 硬调也被拒。
+   * 这是防误用、不是隔离：认的是调用方的 fiber 上有没有插件身份，没有身份的一律当壳子（插件本来就不是沙箱）。
    * @throws 调用方是插件加载器装的插件时；同一个页签 id 已经登记过时
    */
   registerSystem(tab: SystemSettingsTab): () => void {
@@ -125,9 +126,21 @@ export class SettingsTabRegistryService extends Service implements SettingsTabRe
     return this.changes.subscribe(listener);
   }
 
-  /** 这个页签现在的角标；不是系统页签、没给信号源、信号源说没有时是 `null`。 */
+  /**
+   * 这个页签现在的角标；不是系统页签、没给信号源、信号源说没有时是 `null`。信号源出错也当没有、记一条日志：
+   * 出错只影响角标，不把设置左栏和浮岛齿轮一起弄崩。
+   */
   badgeOf(tabId: string): SettingsTabBadge | null {
-    return this.systemTabs.get(tabId)?.tab.badge?.get() ?? null;
+    const source = this.systemTabs.get(tabId)?.tab.badge;
+    if (source === undefined) {
+      return null;
+    }
+    try {
+      return source.get();
+    } catch (error: unknown) {
+      this.ctx.logger('settings').error(`设置页签 ${tabId} 的角标读不出来`, error);
+      return null;
+    }
   }
 
   /** 所有系统页签的角标合起来（浮岛齿轮上的小点用）：有红点是 `'alert'`，只有数字是 `'count'`，都没有是 `null`。 */

@@ -1,6 +1,6 @@
 # 0235 设置照现在的样子搬进壳子
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/settings-into-shell`
 
 ## 背景
@@ -16,12 +16,12 @@
 
 ## 验收标准
 
-- [ ] 四个系统页签不再由插件提供：`plugins/settings` 整个删掉，出厂清单里没有 `openatelier.settings`，代码在壳子里，由入口在装插件之前登记。
-- [ ] 设置的样子和行为跟搬之前一样：原来设置插件和设置相关的单测、端到端全过（只改导入路径和「插件列表里少了设置这一行」），四个页签搬前搬后截图一致。
-- [ ] 一个插件都不装时，打开设置，左栏系统一组是「通用」「外观」「快捷键」「插件」四个，按这个顺序，点开每个都有内容；正式构建打空壳版时产物里也有这四个页签。
-- [ ] 系统页签的登记口：壳子按 id、标题、图标、颜色、顺序、起始的卡登记，按顺序排，跟登记的先后无关；同一个 id 登记两次报错；撤掉登记页签就没了。插件经 `ctx.settingsTabs` 登记的页签一律归「组件设置」。
-- [ ] 页签的角标：系统页签带一个信号源，给数字时左栏这一项后面画数字，给红点时画红点，没有就不画，信号变了跟着变；有任何一个系统页签带角标时，浮岛齿轮右上角出一个小点（有红点时是红的）。
-- [ ] 从外面打开：壳子代码（不是插件）调设置的打开，能打开到「插件」页签，再往右开到某个插件的详情。
+- [x] 四个系统页签不再由插件提供：`plugins/settings` 整个删掉，出厂清单里没有 `openatelier.settings`，代码在壳子里，由入口在装插件之前登记。
+- [x] 设置的样子和行为跟搬之前一样：原来设置插件和设置相关的单测、端到端全过（只改导入路径和「插件列表里少了设置这一行」），四个页签搬前搬后截图一致。
+- [x] 一个插件都不装时，打开设置，左栏系统一组是「通用」「外观」「快捷键」「插件」四个，按这个顺序，点开每个都有内容；正式构建打空壳版时产物里也有这四个页签。
+- [x] 系统页签的登记口：壳子按 id、标题、图标、颜色、顺序、起始的卡登记，按顺序排，跟登记的先后无关；同一个 id 登记两次报错；撤掉登记页签就没了。插件经 `ctx.settingsTabs` 登记的页签一律归「组件设置」。
+- [x] 页签的角标：系统页签带一个信号源，给数字时左栏这一项后面画数字，给红点时画红点，没有就不画，信号变了跟着变；有任何一个系统页签带角标时，浮岛齿轮右上角出一个小点（有红点时是红的）。
+- [x] 从外面打开：壳子代码（不是插件）调设置的打开，能打开到「插件」页签，再往右开到某个插件的详情。
 
 ## 设计
 
@@ -70,7 +70,7 @@ class SettingsTabRegistryService {
 
 `@openatelier/workbench` 导出：
 
-- `installSystemSettings(root, tabs)`：登记四个系统页签和它们用的组件，返回兑现时已经登记好；要的服务没放到根上、登记出错时 Promise 失败，不会一直等着让页面空白。它是根上的一个 cordis 插件（等 `config`、`themes`、`appearance`、`installedPlugins` 这些服务就绪），没有插件身份，配置的读写按壳子算。入口（`apps/web` 的 `main.tsx`）在装出厂插件之前调。
+- `installSystemSettings(root, tabs)`：登记四个系统页签和它们用的组件，返回兑现时已经登记好。出错只影响设置的系统组：要的服务没放到根上、登记出错时记一条日志（`settings`），系统组空着，软件照常起来、照常装插件，不会一直等着、也不会白屏——搬之前设置插件出错由加载器隔离，这里保持一样。它是根上的一个 cordis 插件（等 `config`、`themes`、`appearance`、`installedPlugins` 这些服务就绪），没有插件身份，配置的读写按壳子算。入口（`apps/web` 的 `main.tsx`）在装出厂插件之前调。
 - `SYSTEM_SETTINGS_TABS`：四个页签的 id；`pluginDetailStep(pluginId)`：往右开到某个插件详情的那一步。外面打开设置写成 `runtime.settings.open(SYSTEM_SETTINGS_TABS.plugins, { path: [pluginDetailStep(id)] })`。
 
 ### 代码放在哪
@@ -102,7 +102,9 @@ class SettingsTabRegistryService {
 5. **角标两种**：数字（蓝色的数，跟搜索命中数分开，搜索时只显示命中数）、红点；浮岛齿轮上只出一个小点，不写数字；浮岛收成圆点时不叠这个点。
 6. **四个页签的顺序**写成常量 10、20、30、40，中间留空给以后插进来的系统页签。
 7. **改了硬规则第 10 条和插件规范的开头**：「功能组件都做成插件」加上唯一的例外——设置的四个系统页签在壳子里（硬规则第 9 条：规则不适用时改规则本身）。
-8. **角标的信号源每次现做一个新对象也行**：界面按「数字是几 / 红点 / 没有」比较，不会一直重画。
+8. **角标的信号源每次现做一个新对象也行**：界面按「数字是几 / 红点 / 没有」比较，不会一直重画；信号源读的时候出错当没有角标、记一条日志，只影响角标。
+9. **系统页签登记口认的是调用方有没有插件身份**：防误用，不是隔离（插件本来就不是沙箱）；以后要更严，改成只交给 runtime 的句柄。
+10. **`system-tabs` 的 import 边界这次不加 lint**：oxlint 的分路径规则是整条替换，要守边界得把纯逻辑组、界面组的 Node、React 限制在三四处重抄一遍；设置改造成系统插件时，插件的依赖边界检查自然管上。
 
 ## 验收记录
 
@@ -111,6 +113,8 @@ class SettingsTabRegistryService {
 | 四个系统页签不再由插件提供     | `plugins/settings` 整个删掉（`git mv` 到 `packages/workbench/src/settings/system-tabs/`），`plugins/bundled.json` 去掉 `openatelier.settings`；`apps/web/src/main.tsx` 在装出厂插件之前 `await installSystemSettings(…)`。`tests/e2e/canvas-shell/plugins.spec.ts`「出厂插件按出厂清单装上」列出的插件里没有它；`tests/e2e/settings/plugins-tab.spec.ts`「已安装」里没有「设置」那一行                                                                          |
 | 样子和行为跟搬之前一样         | 原设置插件的 12 个单测文件原样搬过来全过（只改了文案的导入路径）；`apps/web/src/settings.test.tsx`、`tests/e2e/settings/` 全部（42 个用例，连同冒烟两条）全过，只改了「插件列表里少了设置这一行」的断言。截图对比：同一份临时用例在 `alpha`（961b77f1）和本分支上各截一遍「通用」「外观」「快捷键」「快捷键 › 外壳」「插件」五张，前四张逐字节相同，「插件」只差列表里少了「设置」那一行和顶上的个数（截图不入库）                                              |
 | 一个插件都不装时设置照样打得开 | `apps/web/src/settings.test.tsx`「一个插件都没有（需求 0235）」：不装任何插件，⌘, 打开，系统组是四个、按顺序，点开每个都有第一张卡；`apps/web/build.test.ts`「空壳版一个插件都不编进来，设置的四个系统页签照样在」：`OPENATELIER_EMPTY_SHELL=1` 打正式构建，产物里有四个页签 id，没有出厂插件的清单                                                                                                                                                             |
+| 登记失败不白屏                 | `packages/workbench/src/settings/system-tabs/install.test.ts`「要的服务没放好：不一直等着，记一条说缺哪几个的日志」「登记出错（装了两次）：第二次记日志……第一次的照旧在」「登记失败时工作台照样画出来：画布在，设置打得开、系统组空着」；`settings-tab-registry.test.ts`「信号源读的时候出错：当没有角标、记一条日志」                                                                                                                                          |
 | 系统页签的登记口               | `packages/client-core/src/settings/settings-tab-registry.test.ts`：「壳子登记的归系统、按给的顺序排，跟登记先后无关；插件登记的归组件」「插件经 ctx.settingsTabs 登记的一律归组件」「插件经 ctx.settingsTabs 硬调 registerSystem 被拒」「系统页签撤掉登记就没了……id 跟谁撞了都报错」；`packages/workbench/src/settings/system-tabs/install.test.ts`：四个页签按顺序登记好、不靠任何插件；要的服务没放好时马上失败、说缺哪几个；装两次第二次失败、第一次的照旧在 |
 | 页签的角标                     | `settings-tab-registry.test.ts`「角标：从信号源现取，信号变了通知……」；`packages/workbench/src/settings/settings-page.test.tsx`「系统页签的角标」：数字、红点、没有，齿轮上的小点和颜色，搜索时让给命中数，信号源每次现做新对象也不一直重画                                                                                                                                                                                                                     |
 | 从外面打开                     | `apps/web/src/settings.test.tsx`「壳子从外面打开设置：停在「插件」页签，再往右开到某个插件的详情」：关掉设置后用 `runtime.settings.open(SYSTEM_SETTINGS_TABS.plugins, { path: [pluginDetailStep(…)] })`                                                                                                                                                                                                                                                         |
+| 送审前的检查                   | `pnpm check:quick` 全量（改到了 `.oxlintrc.json`）15 项全过；Chromium 端到端 `tests/e2e/settings/` 全组、`tests/e2e/canvas-shell/plugins.spec.ts` 和冒烟两条共 42 个全过（只跑 1 遍）；Mac 客户端 `tests/desktop/settings.spec.ts`、`shortcuts.spec.ts`、`window-chrome.spec.ts` 三组 9 个全过（不显示窗口）。一审改动后，改到的单测（设置、浮岛、`apps/web` 的设置）374 条全过                                                                                 |

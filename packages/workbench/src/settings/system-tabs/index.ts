@@ -17,6 +17,7 @@ import {
   shortcutOwnersModel,
   shortcutSearchItems,
 } from './models/shortcuts.ts';
+import { isNeverDirty } from './never-dirty.ts';
 import { PLUGINS_TAB_ID, pluginsTabOf } from './plugins-tab.ts';
 import { AppearanceView } from './views/appearance-view.tsx';
 import { GeneralView } from './views/general-view.tsx';
@@ -53,7 +54,6 @@ const SHORTCUTS_ORDER = 30;
 const GENERAL_ICON = 'sliders-horizontal';
 const APPEARANCE_ICON = 'palette';
 const SHORTCUTS_ICON = 'keyboard';
-const isNeverDirty = (): boolean => false;
 
 const appearance = defineComponent({
   model: appearanceModel,
@@ -137,15 +137,27 @@ function systemTabsOf(ctx: Context): readonly SystemSettingsTab[] {
 /**
  * 壳子登记设置的四个系统页签（需求 0235）：不经插件加载器，0 个插件时设置也打得开。在根上起一个没有插件身份的 cordis 插件
  * 登记；配置的读写按壳子算。兑现时已经登记好；这个插件停掉时组件和页签一起撤掉。入口在装插件之前、要的服务都放好以后调。
- * @throws（Promise 失败）要的服务还没放到根上时（不然会一直等下去，页面空白），登记出错时
+ * 出错只影响设置的系统组：记一条日志，系统组空着，软件照常起来，所以总是兑现。
  */
-export function installSystemSettings(
+export async function installSystemSettings(
   root: Context,
   settingsTabs: SettingsTabRegistryService,
 ): Promise<void> {
+  try {
+    await registerOnRoot(root, settingsTabs);
+  } catch (error: unknown) {
+    root.logger('settings').error('设置的系统页签没登记上', error);
+  }
+}
+
+/**
+ * 在根上起登记系统页签的 cordis 插件。
+ * @throws（Promise 失败）要的服务还没放到根上时（不然会一直等下去），登记出错时
+ */
+function registerOnRoot(root: Context, settingsTabs: SettingsTabRegistryService): Promise<void> {
   const missing = SYSTEM_SETTINGS_INJECT.filter((name) => root.get(name) === undefined);
   if (missing.length > 0) {
-    return Promise.reject(new Error(`设置的系统页签要的服务还没就绪：${missing.join('、')}`));
+    return Promise.reject(new Error(`要的服务还没就绪：${missing.join('、')}`));
   }
   return new Promise((resolve, reject) => {
     root.plugin({

@@ -168,6 +168,31 @@ describe('设置页签的登记表（需求 0048）', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  test('信号源读的时候出错：当没有角标、记一条日志，别的页签照常（需求 0235）', () => {
+    const { root, tabs } = setUp();
+    tabs.registerSystem({
+      definition: settingsTab('openatelier.settings/broken'),
+      order: 1,
+      badge: {
+        get: () => {
+          throw new Error('信号源坏了');
+        },
+        subscribe: () => () => undefined,
+      },
+    });
+    tabs.registerSystem({
+      definition: settingsTab('openatelier.settings/fine'),
+      order: 2,
+      badge: badgeSource({ kind: 'count', count: 1 }),
+    });
+    expect(tabs.badgeOf('openatelier.settings/broken')).toBeNull();
+    expect(tabs.systemBadge()).toBe('count');
+    const errors = root.logger.buffer
+      .filter((message) => message.type === 'error')
+      .map((message) => String(message.args[0]));
+    expect(errors).toContain('设置页签 openatelier.settings/broken 的角标读不出来');
+  });
+
   test('没有系统页签时第一个是组件的；一个都没有时是 undefined', async () => {
     const { tabs, installTabs } = setUp();
     expect(tabs.first()).toBeUndefined();

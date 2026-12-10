@@ -69,16 +69,22 @@ export function useSettingsTabs(group: SettingsTabGroup): readonly SettingsTabDe
   return useSyncExternalStore(subscribe, () => runtime.settingsTabs.list(group));
 }
 
-/**
- * 一个系统页签现在的角标：数字是几，红点是 `'alert'`，没有是 `null`。变了就重画（需求 0235）。拆成值再比，信号源每次
- * 现做一个新对象也不会一直重画。
- */
-export function useSettingsTabBadge(tabId: string): number | 'alert' | null {
+// 两个角标钩子共用：订阅系统页签角标的变化
+function useBadgeSubscription() {
   const { runtime } = useWorkbench();
   const subscribe = useCallback(
     (listener: () => void) => runtime.settingsTabs.subscribeBadges(listener),
     [runtime],
   );
+  return { runtime, subscribe };
+}
+
+/**
+ * 一个系统页签现在的角标：数字是几，红点是 `'alert'`，没有是 `null`。变了就重画（需求 0235）。拆成值再比，信号源每次
+ * 现做一个新对象也不会一直重画。
+ */
+export function useSettingsTabBadge(tabId: string): number | 'alert' | null {
+  const { runtime, subscribe } = useBadgeSubscription();
   return useSyncExternalStore(subscribe, () => {
     const badge = runtime.settingsTabs.badgeOf(tabId);
     if (badge === null) {
@@ -90,11 +96,7 @@ export function useSettingsTabBadge(tabId: string): number | 'alert' | null {
 
 /** 所有系统页签的角标合起来，浮岛齿轮上的小点按它画；变了就重画（需求 0235）。 */
 export function useSystemSettingsBadge(): SettingsTabBadge['kind'] | null {
-  const { runtime } = useWorkbench();
-  const subscribe = useCallback(
-    (listener: () => void) => runtime.settingsTabs.subscribeBadges(listener),
-    [runtime],
-  );
+  const { runtime, subscribe } = useBadgeSubscription();
   return useSyncExternalStore(subscribe, () => runtime.settingsTabs.systemBadge());
 }
 
