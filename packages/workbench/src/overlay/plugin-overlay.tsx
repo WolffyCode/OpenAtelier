@@ -14,20 +14,18 @@ import {
 import {
   createElement,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
-  type PointerEvent,
   type ReactNode,
 } from 'react';
 import { messages } from '../messages.ts';
 import { OVERLAY_SCOPE_KEY } from '../shortcuts/workbench-shortcuts.tsx';
 import { useWorkbench } from '../workbench-context.ts';
+import { OverlayFrame } from './overlay-frame.tsx';
 import styles from './overlay.module.css';
 
-const DIALOG_ROLE = 'dialog';
 const ALERT_ROLE = 'alert';
 const POPUP_LAYER = 'popup';
 // 弹层不在画布的格子上，没有列数行数
@@ -60,43 +58,6 @@ function useBoxSize(element: HTMLElement | null): ContentSize {
     return () => observer.disconnect();
   }, [element]);
   return size;
-}
-
-/**
- * 按 Esc 关掉弹层。听在 document 的冒泡阶段：React 把视图的键盘事件派在根容器上，先到；视图处理了（`preventDefault`）
- * 就不关。关的这一下也 `preventDefault`，window 上「Esc 还原放大的卡」看见了就不还原（需求 0035）。
- */
-function useEscapeToDismiss(dismiss: () => void): void {
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.defaultPrevented) {
-        return;
-      }
-      event.preventDefault();
-      dismiss();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [dismiss]);
-}
-
-/** 打开时焦点挪进弹层（视图自己已经聚焦了里面的东西就不动），关掉时还给打开之前有焦点的元素。 */
-function useFocusInside(element: HTMLElement | null): void {
-  // 第一次渲染时弹层还没挂上去，这时的焦点就是打开之前的那个
-  const [previousFocus] = useState(() => document.activeElement);
-  useLayoutEffect(() => {
-    if (element !== null && !element.contains(document.activeElement)) {
-      element.focus({ preventScroll: true });
-    }
-  }, [element]);
-  useLayoutEffect(
-    () => () => {
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
-        previousFocus.focus({ preventScroll: true });
-      }
-    },
-    [previousFocus],
-  );
 }
 
 // 无障碍名是插件算的，算不出来就用弹层 id 顶上，不让整个工作台跟着出错
@@ -177,26 +138,16 @@ function OpenOverlay(props: { readonly session: OverlaySession }): ReactNode {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const size = useBoxSize(box);
   const dismiss = useCallback(() => runtime.overlays.dismiss(), [runtime]);
-  useEscapeToDismiss(dismiss);
-  useFocusInside(box);
-  const dismissOnScrim = (event: PointerEvent): void => {
-    if (event.target === event.currentTarget) {
-      dismiss();
-    }
-  };
   return (
-    <div className={styles.scrim} onPointerDown={dismissOnScrim}>
-      <div
-        ref={setBox}
-        role={DIALOG_ROLE}
-        aria-modal
-        aria-label={display(title)}
-        tabIndex={-1}
-        className={styles.overlayBox}
-      >
-        <OverlayContent session={session} size={size} onDismiss={dismiss} />
-      </div>
-    </div>
+    <OverlayFrame
+      label={display(title)}
+      onDismiss={dismiss}
+      onEscape={dismiss}
+      boxClassName={styles.overlayBox}
+      onBox={setBox}
+    >
+      <OverlayContent session={session} size={size} onDismiss={dismiss} />
+    </OverlayFrame>
   );
 }
 

@@ -59,6 +59,31 @@ const SETTINGS_CORNER_PLACEMENTS = (['top', 'right', 'bottom', 'left'] as const)
   { edge, ratio: 1 },
 ]);
 const EDGE_NAMES = { top: '上', right: '右', bottom: '下', left: '左' } as const;
+// 窗口小于 760 × 560 时面板离边只留 12，浮岛停的那条边要另外让开浮岛（需求 0219）
+const SMALL_WINDOW = { width: 720, height: 540 } as const;
+const SETTINGS_WINDOWS = [
+  { name: '默认窗口', size: null },
+  { name: '小窗口 720 × 540', size: SMALL_WINDOW },
+] as const;
+// 面板跟浮岛（圆点）之间至少隔 8
+const ISLAND_PANEL_GAP = 8;
+const settingsPanel = page.getByRole('dialog', { name: '设置' });
+
+/** 等设置面板长完：长的时候在缩放，量出来的四个角是半路上的，会躲开浮岛。 */
+async function panelSettled(): Promise<void> {
+  await expect.element(settingsPanel).toBeVisible();
+  const animations = settingsPanel.element().getAnimations();
+  await Promise.all(animations.map((animation) => animation.finished));
+}
+
+/** 换窗口大小；`null` 是不换（照 renderWorkbench 摆好的）。 */
+async function resizeWindowTo(
+  size: { readonly width: number; readonly height: number } | null,
+): Promise<void> {
+  if (size !== null) {
+    await page.viewport(size.width, size.height);
+  }
+}
 
 function gripOf(): HTMLElement {
   const grip = islandElement().querySelector<HTMLElement>('[data-island-grip]');
@@ -304,52 +329,64 @@ describe('浮岛（需求 0195）', () => {
     await expect
       .element(island.getByRole('button', { name: '设置' }))
       .toHaveAttribute('aria-current', 'true');
-    // 还贴在右边：右边不动，只是变窄（下边跟着设置页自己的状态栏往上让，那一栏归设置部门）
+    // 还贴在右下角：右边不动，只是变窄
     await expect.poll(() => boxOf(islandElement()).width).toBeLessThan(before.width);
     await expect.poll(() => boxOf(islandElement()).right).toBeCloseTo(before.right, 0);
     runtime.settings.toggle();
     await expect.element(island.getByRole('button', { name: '画布列表' })).toBeVisible();
   });
-  // 浮岛贴着四条边、停在两头（挨着设置页的角）各摆一次：设置页四个角往里缩一点都点得到，不落在浮岛上
-  for (const placement of SETTINGS_CORNER_PLACEMENTS) {
-    test(`开着设置时设置页让开浮岛：浮岛贴${EDGE_NAMES[placement.edge]}边、停在 ${String(placement.ratio)}，设置页四个角都点得到`, async () => {
-      localStorage.setItem(PLACEMENT_KEY, JSON.stringify(placement));
-      const { runtime } = await renderWorkbench();
-      runtime.settings.toggle();
-      const settingsRegion = page.getByRole('region', { name: '设置' });
-      await expect.element(settingsRegion).toBeVisible();
-      await expect.poll(() => coveredCornersOf(settingsRegion.element())).toEqual([]);
-    });
+  // 浮岛贴着四条边、停在两头各摆一次，大窗口和 720 × 540 的小窗口各一组：设置面板四个角往里缩一点都点得到，
+  // 不落在浮岛上（面板在浮岛停的那条边让开到浮岛里侧再隔 8，需求 0219）
+  for (const windowSize of SETTINGS_WINDOWS) {
+    for (const placement of SETTINGS_CORNER_PLACEMENTS) {
+      test(`开着设置时设置面板不被浮岛压着：${windowSize.name}，浮岛贴${EDGE_NAMES[placement.edge]}边、停在 ${String(placement.ratio)}，四个角都点得到`, async () => {
+        localStorage.setItem(PLACEMENT_KEY, JSON.stringify(placement));
+        const { runtime } = await renderWorkbench();
+        await resizeWindowTo(windowSize.size);
+        runtime.settings.toggle();
+        await panelSettled();
+        expect(coveredCornersOf(settingsPanel.element())).toEqual([]);
+      });
+    }
   }
 
-  test('设置开着时 ⌘\\ 也收成圆点（加一圈项目蓝细环），再按一次回到设置时的浮岛；关上设置还是圆点、看得见', async () => {
+  test('小窗口里浮岛收成圆点再打开设置：面板让开圆点，四个角都点得到', async () => {
+    const { runtime } = await renderWorkbench();
+    await resizeWindowTo(SMALL_WINDOW);
+    await userEvent.keyboard(HIDE_OVERLAYS);
+    await expect.element(dot).toBeVisible();
+    runtime.settings.toggle();
+    await panelSettled();
+    expect(coveredCornersOf(settingsPanel.element())).toEqual([]);
+    expect(boxOf(settingsPanel.element()).bottom).toBeLessThanOrEqual(
+      boxOf(dotElement()).top - ISLAND_PANEL_GAP,
+    );
+  });
+
+  test('设置开着时 ⌘\\ 被设置截下、浮岛不收（设置设计第 6 节）', async () => {
     const { runtime } = await renderWorkbench();
     runtime.settings.toggle();
     await expect.element(island.getByRole('button', { name: '回到「画布 1」' })).toBeVisible();
     await userEvent.keyboard(HIDE_OVERLAYS);
-    await expect.element(dot).toBeVisible();
-    expect(getComputedStyle(dotElement()).boxShadow).toContain(PROJECT_RGB);
-    await userEvent.keyboard(HIDE_OVERLAYS);
     await expect.element(island.getByRole('button', { name: '回到「画布 1」' })).toBeVisible();
+    expect(dotElement().inert).toBe(true);
+  });
+
+  test('打开设置前就收成圆点的：开着时还是圆点、加一圈项目蓝细环；点圆点展开成设置态，不关设置', async () => {
+    const { runtime } = await renderWorkbench();
     await userEvent.keyboard(HIDE_OVERLAYS);
-    runtime.settings.toggle();
     await expect.element(dot).toBeVisible();
     expect(getComputedStyle(dotElement()).boxShadow).not.toContain(PROJECT_RGB);
-  });
-
-  test('浮岛收成圆点时设置页不让，铺回整块', async () => {
-    const { runtime } = await renderWorkbench();
-    await expectAtBottomRight();
     runtime.settings.toggle();
-    const settingsRegion = page.getByRole('region', { name: '设置' });
-    await expect.element(settingsRegion).toBeVisible();
-    await userEvent.keyboard(HIDE_OVERLAYS);
+    await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
     await expect.element(dot).toBeVisible();
-    const areaBottom = boxOf(islandElement().parentElement ?? islandElement()).bottom;
-    await expect.poll(() => boxOf(settingsRegion.element()).bottom).toBeCloseTo(areaBottom, 0);
+    expect(getComputedStyle(dotElement()).boxShadow).toContain(PROJECT_RGB);
+    await dot.click();
+    await expect.element(island.getByRole('button', { name: '回到「画布 1」' })).toBeVisible();
+    expect(runtime.settings.getState().isOpen).toBe(true);
   });
 
-  test('浮岛贴在左边时，开着的设置页从浮岛那一条右边开始', async () => {
+  test('浮岛贴在左边时，开着的设置面板在浮岛右边', async () => {
     localStorage.setItem(PLACEMENT_KEY, JSON.stringify({ edge: 'left', ratio: 0.5 }));
     const { runtime } = await renderWorkbench();
     runtime.settings.toggle();

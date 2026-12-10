@@ -32,6 +32,7 @@ import { useIslandPresence, type IslandPresence } from '../island/use-island-pre
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import { useIsCanvasCovered } from './canvas-cover.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import styles from './minimap.module.css';
 import { revealCard } from './reveal-card.ts';
@@ -315,14 +316,16 @@ function MinimapView(props: {
 
 /**
  * 小地图（需求 0191，设计第 3.6 节）：从浮岛朝画布里那一侧长出来，按卡片类型的颜色画每张卡，选中的描一圈，眼前这一块是亮框。
- * 开着、画布上有卡、没有放大的卡时才画；关开关时缩回浮岛；⌘\ 把浮岛收成圆点时一起藏起来（设计第 10.5 节）。
+ * 开着、画布上有卡、没有放大的卡时才画；关开关时缩回浮岛；⌘\ 把浮岛收成圆点时、设置面板盖着画布时一起藏起来（设计第 10.5 节）。
  */
 export function Minimap(props: { readonly state: CanvasState }): ReactNode {
   const isShown = useUi((ui) => ui.isMinimapShown);
   const isHiddenWithIsland = useUi((ui) => ui.isIslandCollapsed);
+  const isCovered = useIsCanvasCovered();
   const presence = useIslandPresence(isShown);
   const { cards, maximizedCardId } = props.state;
-  const isHidden = isHiddenWithIsland || cards.length === 0 || maximizedCardId !== null;
+  const isHidden =
+    isHiddenWithIsland || isCovered || cards.length === 0 || maximizedCardId !== null;
   if (!presence.isMounted || isHidden) {
     return null;
   }

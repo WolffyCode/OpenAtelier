@@ -32,7 +32,8 @@
   width: 12px;
   height: 1px;
 }
-/* 第一张卡钉在左边，别的卡从它底下滚过去；底下垫一块画布色，缝里不露出别的卡 */
+/* 第一张卡钉在左边，别的卡从它底下滚过去；底下垫一块跟设置面板一样的底色（需求 0219：设置浮在面板里，不再是整页画布色），
+   缝里不露出别的卡，也不在面板里多出一层整页的底 */
 .navColumn {
   position: sticky;
   left: 12px;
@@ -44,7 +45,7 @@
   position: absolute;
   z-index: -1;
   inset: -12px -6px -12px -12px;
-  background: var(--oa-canvas);
+  background: var(--oa-island);
 }
 .navColumn[data-covering='true']::after {
   content: '';

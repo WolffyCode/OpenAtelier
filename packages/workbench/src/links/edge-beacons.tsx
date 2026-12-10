@@ -10,6 +10,7 @@ import {
 import { formatMessage, type CardId } from '@openatelier/sdk';
 import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { useIsCanvasCovered } from '../canvas/canvas-cover.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { revealCard } from '../canvas/reveal-card.ts';
 import { useTabDisplay } from '../card/tab-display.ts';
@@ -178,13 +179,15 @@ function shownBeaconsOf(
 /**
  * 画布边上的小胶囊（需求 0190，设计第 3.9 节）：不是用户亲手开的新卡不在眼前时，朝它的方向出一个；点它飞过去。
  * 落在不在前台的画布上的，切过去才画。最多摆 5 个，再多的收成「+N」；目标卡露出来一大半、或者画出来 14 秒后撤掉。
- * 跟着镜头挪的位置直接改 DOM，不走 React。⌘\ 把浮岛收成圆点时一起藏起来（需求 0195，设计第 10.5 节）。
+ * 跟着镜头挪的位置直接改 DOM，不走 React。⌘\ 把浮岛收成圆点时、设置面板盖着画布时一起藏起来、先不算 14 秒（需求 0195、0219，设计第 10.5 节）。
  */
 export function EdgeBeacons(props: { readonly state: CanvasState }): ReactNode {
   const text = useText(messages);
   const { canvasId } = useCanvasEnvironment();
   const allBeacons = useUi((state) => state.beacons);
   const isHiddenWithIsland = useUi((state) => state.isIslandCollapsed);
+  const isCovered = useIsCanvasCovered();
+  const isHidden = isHiddenWithIsland || isCovered;
   const beacons = useMemo(
     () => allBeacons.filter((beacon) => beacon.canvasId === canvasId),
     [allBeacons, canvasId],
@@ -195,8 +198,8 @@ export function EdgeBeacons(props: { readonly state: CanvasState }): ReactNode {
     [beacons, props.state.cards],
   );
   useBeaconPlacement(shown, elementsRef);
-  useBeaconLifetime(beacons, isHiddenWithIsland);
-  if (shown.length === 0 || isHiddenWithIsland) {
+  useBeaconLifetime(beacons, isHidden);
+  if (shown.length === 0 || isHidden) {
     return null;
   }
   const hiddenCount = Math.max(0, shown.length - MAX_BEACONS);

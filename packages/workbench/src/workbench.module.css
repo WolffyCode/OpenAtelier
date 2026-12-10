@@ -1,5 +1,5 @@
 /* 画布铺满整个窗口，不留外框、不要圆角（需求 0197，设计第 10.6 节第 1 条）：顶栏和左边的窄条都没了，浮岛和左上角
-   红绿灯那块浮在画布上（需求 0195、0196）。最下面那一行只有设置页的状态栏用（归设置部门），画布时收成 0 */
+   红绿灯那块浮在画布上（需求 0195、0196），设置是盖在压暗画布上的面板（需求 0219） */
 .window {
   /* 层级三段（需求 0196，跟设置部门约定）：整窗弹层从 overlay 起按打开先后往上叠；浮岛、红绿灯那块、「改动没能保存」
      永远在整窗弹层之上；确认框和提示在最上。变量名不带 settings：壳子不认识设置 */
@@ -10,7 +10,7 @@
   height: 100vh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   background: var(--oa-canvas);
   user-select: none;
   overflow: hidden;
@@ -23,21 +23,9 @@
   min-height: 0;
   background: var(--oa-canvas);
 }
-.status {
-  grid-row: 2;
-  grid-column: 1 / -1;
-  min-width: 0;
-  /* 至少 30，界面字号调大时跟着字长高（这一行是 auto，写死高度字就被切） */
-  min-height: 30px;
-}
-/* 设置页那两格（设置区、状态栏）照旧摆在工作台的格子里：这一层只用来把浮岛那一条的大小传下去 */
-.settingsLayout {
+/* 画布那一层只是为了整个设成 inert（设置面板盖着时），不占格子 */
+.canvasLayer {
   display: contents;
-}
-/* 设置页让开浮岛那一条（workbench.tsx 的 SettingsBesideIsland） */
-.settingsArea {
-  margin: var(--island-band-top) var(--island-band-right) var(--island-band-bottom)
-    var(--island-band-left);
 }
 /* 浮岛那一层跟画布区叠在同一格、一样大 */
 .islandLayer {
