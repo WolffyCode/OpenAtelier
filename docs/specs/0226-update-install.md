@@ -92,10 +92,23 @@
 
 开关要是在运行时读环境变量，正式版里谁设一个变量就能让它不报起好、自己退回去，或者换包时绕开 LaunchServices。所以开关写在 `apps/desktop/src/test-hooks.ts`，正式构建打主进程时由 `scripts/release/bundles.ts` 换成一个什么都没有的模块（判断用的就是写 `hasTestHooks: true` 的那个 `--test`，不另起开关）；打包检查再核一遍正式包里没有这两个名字。没打包的开发版不装更新，用的是原文件，不影响。
 
+### 「起好了」为什么不等动画帧
+
+最早的写法是工作台第一次提交以后再等两个动画帧才报。审核时查了依据，macOS 上窗口被遮住时动画帧会停：
+
+- Electron 文档（BrowserWindow 的 Page visibility 一节）：macOS 上可见性还跟着窗口遮挡走，窗口被别的窗口完全盖住时是 `hidden`；`backgroundThrottling` 关掉才一直是 `visible`。用 `show: false` 建的窗口一开始算 `visible`，所以无头测试（窗口不显示）造不出这种情况。
+- HTML 规范「update the rendering」：可见性是 `hidden` 的文档会被去掉，不给它更新渲染，动画帧回调就是在这一步里跑的。
+
+所以用户点了「重启并安装」马上切到别的应用、新版窗口被盖住时，等动画帧就可能等满 90 秒，被误判成起不来。现在改成工作台（含画布）第一次提交（`useEffect`）就报：画布渲染出错的版本提交不了，照样不会报。不关 `backgroundThrottling`：那样整个应用在后台也照常跑动画和计时器，费电，只为这一次判定不值。
+
 ### 没选的做法
 
 - 端到端里「起不来的版本」不另打第三个包，用上面的测试开关：打一个包要几分钟，第三个包跟第二个只差「报不报起好」。
 - 测试驱动安装不用 Playwright 的 Electron 驱动：它要给应用加调试参数、接管主进程。端到端直接执行打好的主程序，带上 `--remote-debugging-port`，经 CDP 在页面里调 `openatelierAppUpdate.install`，跟用户点按钮走的是同一条路。
+
+## 以后再做
+
+- `pnpm check:shell` 只按行粗看、不真的解析 shell：引号里的「空格 + #」会被当成注释漏查，单引号里 awk 的 `$NF` 这类写法会误报。仓库里现在只有换包脚本一个 `.sh`，两种写法都没有；真解析要引入 shell 解析器，先在规则说明里写明局限，等脚本多了再换。
 
 ## 验收记录
 
