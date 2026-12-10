@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  appInstallResultSchema,
   appUpdateContextSchema,
   appUpdateContract,
   appUpdatePhaseSchema,
@@ -53,6 +54,40 @@ describe('appUpdate 话题（需求 0225，0227 的界面照它写）', () => {
       withdrawnCurrent: { reason: '画布会丢卡片' },
     };
     expect(appUpdateStateSchema.parse(failed)).toEqual(failed);
+  });
+
+  test('位置不对：带着是哪一种，界面按它给按钮', () => {
+    const blocked = {
+      phase: 'blocked',
+      current: '0.1.0-beta',
+      problem: '先把 OpenAtelier Beta 拖进「应用程序」文件夹再更新',
+      blockedBy: 'translocated',
+    };
+    expect(appUpdateStateSchema.parse(blocked)).toEqual(blocked);
+    expect(appUpdateStateSchema.safeParse({ ...blocked, blockedBy: 'elsewhere' }).success).toBe(
+      false,
+    );
+  });
+
+  test('换包结果：中止、退回的一定有原因，装上了的可以没有', () => {
+    const result = {
+      format: 1,
+      mode: 'install',
+      from: '0.1.0-beta',
+      to: '0.1.1-beta',
+      at: '2026-12-10T00:00:00.000Z',
+    };
+    expect(appInstallResultSchema.safeParse({ ...result, outcome: 'installed' }).success).toBe(
+      true,
+    );
+    for (const outcome of ['aborted', 'rolled-back']) {
+      const missing = appInstallResultSchema.safeParse({ ...result, outcome });
+      expect(missing.error?.issues[0]?.message).toBe('中止、退回的结果要写原因');
+      expect(
+        appInstallResultSchema.safeParse({ ...result, outcome, reason: '还有别的窗口开着' })
+          .success,
+      ).toBe(true);
+    }
   });
 
   test('主进程交的上下文：证书指纹不是 40 位十六进制就不认', () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineRpc, defineService, defineTopic } from './contract.ts';
+import { defineRpc, defineService, defineTopic, emptySchema } from './contract.ts';
 import { appChangeSchema } from './release-index.ts';
 
 /**
@@ -13,18 +13,23 @@ export const APP_INSTALL_RESULT_FORMAT = 1;
  * 换包的结果：换包脚本每次结束都写进 `app-updates/swap-result.json`，主进程下次启动读到后交给 host 记下（`recordInstallResult`），
  * 状态里的「上次结果」也是它。`install` 是装新版，`swap-back` 是手动回到上一个版本；`aborted` 是什么包都没动就停了。
  */
-export const appInstallResultSchema = z.object({
-  format: z.literal(APP_INSTALL_RESULT_FORMAT),
-  mode: z.enum(['install', 'swap-back']),
-  outcome: z.enum(['aborted', 'installed', 'rolled-back']),
-  /** 换之前在用的完整版本号。 */
-  from: z.string(),
-  /** 要换上的完整版本号。 */
-  to: z.string(),
-  /** 中止、退回的原因，给人看的一句话。 */
-  reason: z.string().optional(),
-  at: z.string(),
-});
+export const appInstallResultSchema = z
+  .object({
+    format: z.literal(APP_INSTALL_RESULT_FORMAT),
+    mode: z.enum(['install', 'swap-back']),
+    outcome: z.enum(['aborted', 'installed', 'rolled-back']),
+    /** 换之前在用的完整版本号。 */
+    from: z.string(),
+    /** 要换上的完整版本号。 */
+    to: z.string(),
+    /** 中止、退回的原因，给人看的一句话；`aborted`、`rolled-back` 一定有，界面要显示它。 */
+    reason: z.string().optional(),
+    at: z.string(),
+  })
+  .refine((result) => result.outcome === 'installed' || result.reason !== undefined, {
+    message: '中止、退回的结果要写原因',
+    path: ['reason'],
+  });
 
 /**
  * 装之前再问一次（`confirmInstall`）的回答：`install` 可以装；`withdrawn` 这一版被撤回了；`newer` 出了更新的一版；
@@ -86,20 +91,40 @@ export const appReleaseSchema = z.object({
   canvasFormat: z.number().int(),
 });
 
-/** 更新走到哪一步（状态照 yyvpn 的更新服务，多一个「不查」和「位置不对」）。 */
+/**
+ * 更新走到哪一步（状态照 yyvpn 的更新服务，多一个「不查」和「位置不对」）。没有「安装中」：装在主进程做，host 不知道，
+ * 点了「重启并安装」到应用退出之间由页面自己显示。
+ */
 export const appUpdatePhaseSchema = z.enum([
-  /** 不查更新：开发版、本机打的 alpha 包。 */
+  /**
+   * 不查更新，`problem` 写原因：开发版、本机打的 alpha 包、ad-hoc 签的包（`app.json` 的 `releaseKeys` 是 null）、
+   * 主进程交来的上下文不对。
+   */
   'disabled',
   'idle',
   'checking',
   'upToDate',
+  /** 发现了新版本，`release` 是它。 */
   'available',
+  /** 正在下 `release`，`progress` 是进度。 */
   'downloading',
+  /** `release` 下好、核过了，等你点「重启并安装」。 */
   'ready',
+  /**
+   * 失败，`problem` 写原因。**不带 `release` 是检查失败**，不能重试，再查一次就行；**带着 `release` 是下载或核对失败**，
+   * 可以 `retry`。
+   */
   'failed',
-  /** 应用放的位置换不了包（临时位置、目录写不进、跨卷），只提示。 */
+  /** 应用放的位置换不了包，只提示：`blockedBy` 是哪种，`problem` 是给人看的那句话。 */
   'blocked',
 ]);
+
+/**
+ * 换不了包的几种位置（设计第 8.1 节），界面按它给不同的按钮：`translocated` 在系统的临时位置跑（没拖进「应用程序」），
+ * 给「在访达里显示」；`notWritable` 所在目录写不进或者挪不动，给 release 页面链接去手动下载；`otherVolume` 装在别的磁盘上，
+ * 只提示拖回「应用程序」。
+ */
+export const appInstallBlockSchema = z.enum(['translocated', 'notWritable', 'otherVolume']);
 
 /** `appUpdate.state` 的整份状态。每次变化推一份新的整份。 */
 export const appUpdateStateSchema = z.object({
@@ -109,9 +134,16 @@ export const appUpdateStateSchema = z.object({
   /** 发现的、正在下的、下好的那一版；失败时带着它就能重试。 */
   release: appReleaseSchema.optional(),
   /** 下载进度，字节。 */
-  progress: z.object({ received: z.number(), total: z.number() }).optional(),
-  /** 不查、失败、位置不对的原因，给人看的一句话。 */
+  progress: z
+    .object({ received: z.number().int().nonnegative(), total: z.number().int().nonnegative() })
+    .optional(),
+  /**
+   * 不查、失败、位置不对的原因，给人看的一句话。不带「检查失败：」「更新失败：」这类前缀：失败时界面按带不带 `release`
+   * 自己加（设计第 9.2 节）。
+   */
   problem: z.string().optional(),
+  /** 位置不对是哪一种，只在 `phase` 是 `blocked` 时有。 */
+  blockedBy: appInstallBlockSchema.optional(),
   /** 一次性的提示：比如「已下好的 0.3.1-beta 被撤回了：<原因>」；`dismiss` 以后没有。 */
   notice: z.string().optional(),
   lastCheckedAt: z.string().optional(),
@@ -129,8 +161,8 @@ export type AppUpdateContext = z.output<typeof appUpdateContextSchema>;
 export type AppUpdateState = z.output<typeof appUpdateStateSchema>;
 /** 一个可更新的版本，见 {@link appReleaseSchema}。 */
 export type AppRelease = z.output<typeof appReleaseSchema>;
-
-const EMPTY = z.object({});
+/** 换不了包的哪种位置，见 {@link appInstallBlockSchema}。 */
+export type AppInstallBlock = z.output<typeof appInstallBlockSchema>;
 
 /**
  * 软件更新（核心服务，只有 host 自己能提供）：查 GitHub 上的总清单、下载、核对。装和退回不在这里，由 Mac 客户端的
@@ -140,45 +172,45 @@ export const appUpdateContract = defineService('appUpdate', {
   methods: {
     check: defineRpc({
       input: z.object({ isManual: z.boolean() }),
-      output: EMPTY,
+      output: emptySchema,
       risk: 'read',
       describe:
-        '马上查一次。手动查的结果都写进状态（已经是最新、失败原因）；定时查的只在有新版本时改状态。下载中不查',
+        '马上查一次。手动查的结果都写进状态（已经是最新、失败原因）；定时查的只在有新版本时改状态。不查（disabled）、正在查、下载中时什么都不做直接返回；位置不对（blocked）时先再看一次位置，好了就接着查',
     }),
     download: defineRpc({
-      input: EMPTY,
-      output: EMPTY,
+      input: emptySchema,
+      output: emptySchema,
       risk: 'safe',
       describe: '下载发现的新版本并核对，进度和结果经 state 话题推。没有可下的版本回 CONFLICT',
     }),
     cancelDownload: defineRpc({
-      input: EMPTY,
-      output: EMPTY,
+      input: emptySchema,
+      output: emptySchema,
       risk: 'safe',
       describe: '停下正在下的，回到「有新版本」；已经下的部分留着，下次接着下',
     }),
     retry: defineRpc({
-      input: EMPTY,
-      output: EMPTY,
+      input: emptySchema,
+      output: emptySchema,
       risk: 'safe',
       describe: '下载或核对失败后重下同一版。没有失败过的版本回 CONFLICT',
     }),
     skip: defineRpc({
       input: z.object({ version: z.string() }),
-      output: EMPTY,
+      output: emptySchema,
       risk: 'safe',
       describe: '跳过这一版：不再提示它，直到有更新的版本',
     }),
     dismiss: defineRpc({
-      input: EMPTY,
-      output: EMPTY,
+      input: emptySchema,
+      output: emptySchema,
       risk: 'safe',
       describe: '关掉「已经是最新」「失败」、一次性的提示和上次换包的结果',
     }),
   },
   topics: {
     state: defineTopic({
-      args: EMPTY,
+      args: emptySchema,
       snapshot: appUpdateStateSchema,
       event: appUpdateStateSchema,
       sequence: 'host',
