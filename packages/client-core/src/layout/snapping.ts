@@ -168,8 +168,14 @@ function guideAlong(snapped: Span, snap: AxisSnap): number {
 function horizontalGuide(snapped: WorldRect, snap: AxisSnap): SnapGuide {
   const { other } = snap;
   if (snap.kind === 'gap') {
+    // 两张卡上下有重叠就画在重叠那一段的正中；没重叠（另一条轴上隔着、但在 160 以内）就画在拖着的那张卡的中线上，
+    // 不然那一小段落在两张卡之间的空处，跟哪张都不挨着
+    const overlapTop = Math.max(snapped.y, other.y);
+    const overlapBottom = Math.min(snapped.y + snapped.h, other.y + other.h);
     const y =
-      (Math.max(snapped.y, other.y) + Math.min(snapped.y + snapped.h, other.y + other.h)) / HALF;
+      overlapTop < overlapBottom
+        ? (overlapTop + overlapBottom) / HALF
+        : snapped.y + snapped.h / HALF;
     const fromX = snap.isStartSide ? other.x + other.w : snapped.x + snapped.w;
     const toX = snap.isStartSide ? snapped.x : other.x;
     return { kind: 'gap', from: { x: fromX, y }, to: { x: toX, y } };

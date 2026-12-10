@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import {
   cameraAtActualSize,
+  cameraBetween,
   cameraCenteredOn,
   cameraFitting,
   cameraRevealing,
   cameraShowing,
+  easeInOutCubic,
+  flightDurationOf,
   nextZoomStep,
   zoomAfter,
   zoomTierOf,
@@ -181,5 +184,46 @@ describe('让眼前这一块的中心对着一点（需求 0191：小地图上�
     // 画布区正中在世界里：镜头左上角 + 半个画布区 ÷ 缩放
     expect(camera.x + area.width / 2 / camera.zoom).toBe(1000);
     expect(camera.y + area.height / 2 / camera.zoom).toBe(400);
+  });
+});
+
+describe('镜头飞过去：每帧怎么插、飞多久（需求 0189、0190）', () => {
+  const area = { width: 1200, height: 900 };
+
+  test('easeInOutCubic：起点 0、中点 0.5、终点 1，两头慢', () => {
+    expect(easeInOutCubic(0)).toBe(0);
+    expect(easeInOutCubic(0.5)).toBeCloseTo(0.5, 5);
+    expect(easeInOutCubic(1)).toBe(1);
+    expect(easeInOutCubic(0.1)).toBeLessThan(0.1);
+    expect(easeInOutCubic(0.9)).toBeGreaterThan(0.9);
+  });
+
+  test('飞多久：320 毫秒起，越远越长，最长 560 毫秒', () => {
+    const home = { x: 0, y: 0, zoom: 1 };
+    expect(flightDurationOf(home, home, area)).toBe(320);
+    expect(flightDurationOf(home, { x: 1200, y: 900, zoom: 1 }, area)).toBeCloseTo(440, 0);
+    expect(flightDurationOf(home, { x: 50_000, y: 0, zoom: 1 }, area)).toBe(560);
+  });
+
+  test('缩放按对数插：从 25% 飞回 100%，一半时是 50%（每一段缩的倍数一样），不是线性的 62.5%', () => {
+    const from = { x: 0, y: 0, zoom: 0.25 };
+    const to = { x: 0, y: 0, zoom: 1 };
+    expect(cameraBetween({ from, to, area }, 0.5).zoom).toBeCloseTo(0.5, 9);
+  });
+
+  test('位置按画布区正中对着的世界点插：一半时正中对着两头正中的中点', () => {
+    const from = { x: 0, y: 0, zoom: 0.25 };
+    const to = { x: 4000, y: 2000, zoom: 1 };
+    const half = cameraBetween({ from, to, area }, 0.5);
+    // 起点正中对着 (2400, 1800)，终点正中对着 (4600, 2450)
+    expect(half.x + area.width / 2 / half.zoom).toBeCloseTo(3500, 6);
+    expect(half.y + area.height / 2 / half.zoom).toBeCloseTo(2125, 6);
+  });
+
+  test('两头原样给出起点、终点（不带浮点误差）', () => {
+    const from = { x: 13, y: -7, zoom: 0.3 };
+    const to = { x: 400, y: 200, zoom: 1 };
+    expect(cameraBetween({ from, to, area }, 0)).toBe(from);
+    expect(cameraBetween({ from, to, area }, 1)).toBe(to);
   });
 });

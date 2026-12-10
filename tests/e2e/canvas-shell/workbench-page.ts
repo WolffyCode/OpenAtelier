@@ -145,6 +145,14 @@ export function expectRectNear(actual: WorldRect, expected: WorldRect): void {
   expect(isNear, `位置 ${JSON.stringify(actual)}，应该是 ${JSON.stringify(expected)}`).toBe(true);
 }
 
+/** 世界里的一点此刻在屏幕上的哪儿：画布区左上角加上（点 − 镜头）× 缩放。跟 client-core 的 screenPointOf 同一条公式。 */
+function onScreen(area: Box, camera: Camera, point: { x: number; y: number }): Point {
+  return {
+    x: area.x + (point.x - camera.x) * camera.zoom,
+    y: area.y + (point.y - camera.y) * camera.zoom,
+  };
+}
+
 /**
  * 端到端测试操作工作台的入口：打开测试构建的页面，经测试钩子读模型状态、摆卡片，
  * 再从界面核对。按中文名字找的定位（画布区、卡片按钮）只在中文页面里能用；量网格的方法不看语言。
@@ -298,10 +306,7 @@ export class WorkbenchPage {
   /** 世界里的一点此刻在屏幕上的哪儿（按界面上的镜头算）。 */
   async screenPointOf(point: { x: number; y: number }): Promise<Point> {
     const [area, camera] = await Promise.all([this.areaBox(), this.camera()]);
-    return {
-      x: area.x + (point.x - camera.x) * camera.zoom,
-      y: area.y + (point.y - camera.y) * camera.zoom,
-    };
+    return onScreen(area, camera, point);
   }
 
   /** 一张卡在模型里的样子。 */
@@ -624,8 +629,7 @@ export class WorkbenchPage {
   async screenBoxOf(rect: WorldRect): Promise<Box> {
     const [area, camera] = await Promise.all([this.areaBox(), this.camera()]);
     return {
-      x: area.x + (rect.x - camera.x) * camera.zoom,
-      y: area.y + (rect.y - camera.y) * camera.zoom,
+      ...onScreen(area, camera, rect),
       width: rect.w * camera.zoom,
       height: rect.h * camera.zoom,
     };

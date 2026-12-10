@@ -16,6 +16,9 @@ const BOTTOM = { x: 40, y: 40, w: 300, h: 200 };
 // 叠在 BOTTOM 右下：往右挪最近
 const TOP = { x: 300, y: 80, w: 300, h: 200 };
 const FAR = { x: 3000, y: 1500, w: 300, h: 200 };
+const THIRD = { x: 1200, y: 900, w: 300, h: 200 };
+// 整理完用户亲手把卡挪到这儿（不是整理前、也不是整理后的位置）
+const MOVED_BY_HAND_X = 777;
 const newCardMenu = page.getByRole('menu', { name: '新增卡片' });
 const zoomMenu = page.getByRole('menu', { name: '缩放' });
 const zoomButton = page
@@ -123,7 +126,7 @@ describe('一键整理（需求 0194）', () => {
     const { runtime } = await renderWorkbench();
     const first = await placeCard(runtime, BOTTOM);
     const second = await placeCard(runtime, FAR);
-    const third = await placeCard(runtime, { x: 1200, y: 900, w: 300, h: 200 });
+    const third = await placeCard(runtime, THIRD);
     await pickFromBlankMenu('排成网格');
     await expect.poll(() => cardRectOf(runtime, second)).not.toEqual(FAR);
     await activeCanvasOf(runtime).dispatch('closeCard', { cardId: third });
@@ -131,6 +134,20 @@ describe('一键整理（需求 0194）', () => {
     await expect.poll(() => cardRectOf(runtime, second)).toEqual(FAR);
     expect(cardRectOf(runtime, first)).toEqual(BOTTOM);
     expect(activeCanvasOf(runtime).getState().cards).toHaveLength(2);
+  });
+
+  test('「排成网格」以后用户又亲手挪了一张，再撤销：那张留在用户挪到的地方，其余滑回原处', async () => {
+    const { runtime } = await renderWorkbench();
+    await placeCard(runtime, BOTTOM);
+    const second = await placeCard(runtime, FAR);
+    const third = await placeCard(runtime, THIRD);
+    await pickFromBlankMenu('排成网格');
+    await expect.poll(() => cardRectOf(runtime, third)).not.toEqual(THIRD);
+    const movedByHand = { ...cardRectOf(runtime, third), x: MOVED_BY_HAND_X };
+    await activeCanvasOf(runtime).dispatch('moveCard', { cardId: third, rect: movedByHand });
+    await userEvent.click(undoButton);
+    await expect.poll(() => cardRectOf(runtime, second)).toEqual(FAR);
+    expect(cardRectOf(runtime, third)).toEqual(movedByHand);
   });
 
   test('没东西可排的点不了：只有一张卡时一行、网格都不行；放大着一张卡时三种都不行', async () => {

@@ -1,42 +1,12 @@
-import type { Camera } from '@openatelier/client-core';
+import {
+  cameraBetween,
+  easeInOutCubic,
+  flightDurationOf,
+  type Camera,
+} from '@openatelier/client-core';
 import type { CameraStore } from './camera-store.ts';
 
-// 镜头飞过去（设计第 3.1 节）：320 毫秒起、越远越长、最长 560 毫秒，缓动 easeInOutCubic；用户一碰滚轮、按下指针就停
-const MIN_FLIGHT_MS = 320;
-const MAX_FLIGHT_MS = 560;
-// 每飞过一屏（画布区对角线那么长）多用这么久
-const MS_PER_SCREEN = 120;
-const HALF = 2;
-const CUBIC = 3;
-const FOUR = 4;
-
-/** easeInOutCubic：起步、到站都慢，中间快。 */
-export function easeInOutCubic(progress: number): number {
-  if (progress < 1 / HALF) {
-    return FOUR * progress ** CUBIC;
-  }
-  return 1 - (-HALF * progress + HALF) ** CUBIC / HALF;
-}
-
-/** 飞多久：按镜头挪过的屏幕距离（以画布区对角线为一屏）算，夹在 320～560 毫秒。 */
-export function flightDurationOf(
-  from: Camera,
-  to: Camera,
-  area: { readonly width: number; readonly height: number },
-): number {
-  const distance = Math.hypot((to.x - from.x) * from.zoom, (to.y - from.y) * from.zoom);
-  const screens = distance / Math.max(1, Math.hypot(area.width, area.height));
-  return Math.min(MAX_FLIGHT_MS, MIN_FLIGHT_MS + screens * MS_PER_SCREEN);
-}
-
-/** 两个镜头之间的一帧：位置和缩放都按进度线性插。 */
-export function cameraBetween(from: Camera, to: Camera, progress: number): Camera {
-  return {
-    x: from.x + (to.x - from.x) * progress,
-    y: from.y + (to.y - from.y) * progress,
-    zoom: from.zoom + (to.zoom - from.zoom) * progress,
-  };
-}
+// 镜头飞过去（设计第 3.1 节）：每帧怎么插、飞多久都在 client-core 的 layout/camera.ts，这里只管每帧改镜头、用户一碰就停
 
 // 每份镜头同时只飞一趟：新的一趟开始时停掉上一趟
 const flights = new WeakMap<CameraStore, () => void>();
@@ -63,6 +33,7 @@ export function flyCamera(
 ): () => void {
   stopCameraFlight(camera);
   const from = camera.get();
+  const flight = { from, to, area: options.size };
   const duration = flightDurationOf(from, to, options.size);
   let frameId = 0;
   let startedAt: number | undefined;
@@ -75,7 +46,7 @@ export function flyCamera(
   const step = (now: number): void => {
     startedAt ??= now;
     const progress = Math.min(1, (now - startedAt) / duration);
-    camera.set(cameraBetween(from, to, easeInOutCubic(progress)));
+    camera.set(cameraBetween(flight, easeInOutCubic(progress)));
     if (progress < 1) {
       frameId = requestAnimationFrame(step);
       return;

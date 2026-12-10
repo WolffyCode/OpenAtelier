@@ -58,3 +58,29 @@ describe('是不是用户亲手开的（需求 0190）', () => {
     expect(isUserGesture()).toBe(true);
   });
 });
+
+describe('是不是用户亲手开的：空格和按久了的点击（需求 0190 复审建议）', () => {
+  test('焦点在按钮上按空格（点它）算；在输入框里按空格是打字，不算', async () => {
+    const button = document.createElement('button');
+    button.textContent = 'open';
+    const input = document.createElement('input');
+    input.setAttribute('aria-label', 'composer');
+    document.body.append(button, input);
+    const isUserGesture = track();
+    input.focus();
+    await userEvent.keyboard(' ');
+    expect(isUserGesture()).toBe(false);
+    button.focus();
+    await userEvent.keyboard(' ');
+    expect(isUserGesture()).toBe(true);
+  });
+
+  test('按住超过 1 秒才松手的点击：松手那一刻还算', async () => {
+    const button = document.createElement('button');
+    button.textContent = 'hold';
+    document.body.append(button);
+    const isUserGesture = track();
+    await userEvent.click(page.getByRole('button', { name: 'hold' }), { delay: PAST_WINDOW_MS });
+    expect(isUserGesture()).toBe(true);
+  });
+});

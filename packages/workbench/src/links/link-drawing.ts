@@ -55,6 +55,8 @@ function boxIn(element: Element, area: DOMRect): AreaBox {
 /** 没画出来的卡（滚出视口的普通卡，需求 0023）按模型里的位置算的框；算不了时是 `undefined`。 */
 export type UndrawnCardBox = (card: CardState) => AreaBox | undefined;
 
+const PARKED_CARD = '[data-parked="true"]';
+
 // 放大时被挡住的卡不画：线连到看不见的卡上没有意义；滚出去没画的卡按模型里的位置算，线照样连过去
 function measureCards(
   root: HTMLElement,
@@ -79,7 +81,8 @@ function measureCards(
   return boxes;
 }
 
-// 卡里只有一个页签时没有页签条，标题那一块就是它
+// 卡里只有一个页签时没有页签条，标题那一块就是它。藏着的卡（需求 0193）里的页签不量：它是 content-visibility: hidden，
+// 量里面的东西会逼浏览器给跳过的内容排一次版，每帧一次；线照样连到卡框，起点的小点本来也看不见
 function measureTabs(
   root: HTMLElement,
   tabIds: Iterable<TabId>,
@@ -88,7 +91,8 @@ function measureTabs(
   const boxes = new Map<TabId, AreaBox>();
   for (const tabId of tabIds) {
     const element = root.querySelector(`[data-tab-id="${tabId}"], [data-sole-tab-id="${tabId}"]`);
-    if (element !== null) {
+    const isInParkedCard = element?.closest(PARKED_CARD) !== null;
+    if (element !== null && !isInParkedCard) {
       boxes.set(tabId, boxIn(element, area));
     }
   }

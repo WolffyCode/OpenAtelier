@@ -1,5 +1,6 @@
 import { zoomTierOf, type ZoomTier } from '@openatelier/client-core';
 import { useLayoutEffect, useState, useSyncExternalStore, type RefObject } from 'react';
+import { closestCardElement } from '../drag/card-element.ts';
 import type { CameraStore } from './camera-store.ts';
 import { RASTER_SETTLE_MS } from './canvas-hooks.ts';
 
@@ -16,6 +17,23 @@ export interface ZoomTierStore {
 /** 画布区上「1 / 缩放」的变量：摘要面、缩放把手按屏幕大小画。 */
 const INVERSE_ZOOM_VARIABLE = '--canvas-inverse-zoom';
 const TIER_ATTRIBUTE = 'zoomTier';
+
+const FULL_TIER: ZoomTier = 'full';
+
+/**
+ * 缩到缩略、摘要档时把卡里的焦点挪到卡框上（需求 0189 用户场景第 2 条：缩小了的卡不接鼠标键盘）：不然缩小前光标在便签里，
+ * 缩到 50% 以后照样能打字，改到看不清（摘要档里根本没画）的内容里。焦点本来就在卡框上、不在卡里的不动。
+ */
+function moveFocusOutOfCardContent(area: HTMLElement): void {
+  const active = area.ownerDocument.activeElement;
+  if (!(active instanceof HTMLElement) || !area.contains(active)) {
+    return;
+  }
+  const card = closestCardElement(active);
+  if (card !== null && card !== active) {
+    card.focus({ preventScroll: true });
+  }
+}
 
 function createZoomTierStore(
   initial: ZoomTier,
@@ -68,6 +86,9 @@ export function useZoomTierStore(
       if (tier !== store.get()) {
         store.set(tier);
         writeTier();
+        if (tier !== FULL_TIER) {
+          moveFocusOutOfCardContent(area);
+        }
       }
       clearTimeout(settleTimer);
       // 跟世界层去掉 will-change 同一个时刻：停稳了再按新的缩放重算样式

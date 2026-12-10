@@ -73,10 +73,13 @@ export {
 } from './layout/world.ts';
 export {
   cameraAtActualSize,
+  cameraBetween,
   cameraCenteredOn,
   cameraFitting,
   cameraRevealing,
   cameraShowing,
+  easeInOutCubic,
+  flightDurationOf,
   visibleShareOf,
   zoomAfter,
   zoomTierOf,

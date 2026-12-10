@@ -332,7 +332,7 @@ describe('只画眼前的卡（需求 0186）', () => {
     }
   });
 
-  test('缩放到一半时卡片变了：变了的卡照常画，新进眼前的卡还是一帧挂一张，不一下挂一片（需求 0193）', async () => {
+  test('缩放到一半时卡片变了：变了的卡照常画，可挂哪些卡还是等缩放停下才结算，到点以后新进眼前的卡一帧挂一张（需求 0193）', async () => {
     const { runtime } = await renderWorkbench();
     const area = canvasArea().getBoundingClientRect();
     const near = await placeCard(runtime, SMALL_CARD);
@@ -351,9 +351,15 @@ describe('只画眼前的卡（需求 0186）', () => {
       // 还在等缩放停下：这时挪一下眼前那张卡，画布的卡片变了
       const moved = { ...SMALL_CARD, x: SMALL_CARD.x + 40 };
       await canvas.dispatch('moveCard', { cardId: near, rect: moved });
-      expect(await framesUntil(() => cardElement(near).style.transform.includes('52px'))).toBe(
+      const movedX = `${String(moved.x)}px`;
+      expect(await framesUntil(() => cardElement(near).style.transform.includes(movedX))).toBe(
         true,
       );
+      // 等了好多帧，缩放结算还没到点：远处的卡一张都不挂
+      await framesUntil(() => false);
+      expect(far.filter(isDrawn)).toEqual([]);
+      vi.advanceTimersByTime(SETTLE_AFTER_ZOOM_MS);
+      expect(await framesUntil(() => far.some(isDrawn))).toBe(true);
       expect(far.filter(isDrawn).length).toBeLessThanOrEqual(1);
       expect(await framesUntil(() => far.every(isDrawn))).toBe(true);
     } finally {

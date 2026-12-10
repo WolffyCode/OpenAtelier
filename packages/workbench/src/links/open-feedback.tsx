@@ -46,7 +46,12 @@ export function OpenFeedback(): ReactNode {
         }
         // 不是用户亲手开的，镜头不跟：那张画布画出来时卡不在眼前，就在边上朝它出胶囊（需求 0190）
         if (!event.isUserInitiated) {
-          addBeacon({ canvasId: event.canvasId, cardId: event.cardId, tabId: event.tabId });
+          addBeacon({
+            canvasId: event.canvasId,
+            cardId: event.cardId,
+            tabId: event.tabId,
+            isNewCard: event.isNewCard,
+          });
         }
         const isActiveCanvas = event.canvasId === runtime.canvasList.getState().activeCanvasId;
         // 设置盖着时当前画布也看不见
