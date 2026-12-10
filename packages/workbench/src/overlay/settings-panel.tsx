@@ -1,5 +1,12 @@
 import { useText } from '@openatelier/ui';
-import { useCallback, useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import type { Box, IslandEdge } from '../island/island-geometry.ts';
 import { messages } from '../messages.ts';
 import { prefersReducedMotion } from '../motion.ts';
@@ -58,35 +65,74 @@ function transformOriginOf(panel: DOMRect, origin: Box | null): string {
   return `${String(x)}px ${String(y)}px`;
 }
 
-/**
- * 播一次开或关的动画：只动 transform 和 opacity，「减少动态效果」时只淡入淡出。原点是 `origin` 的中心（没有就是面板正中）。
- * 返回面板和压暗层这两段动画；关的那段停在最后一帧，等外面把面板拿掉。
- */
-function playPanelMotion(
+/** 面板和压暗层动到一半时的样子：换方向时从这里接着走，不跳回起点。 */
+interface MotionFrame {
+  readonly panel: Keyframe;
+  readonly scrim: Keyframe;
+}
+
+/** 面板还在动（播着或停着）时读出此刻的样子；已经播完的不算。要在取消动画之前读。 */
+function frameInMotion(
   parts: { readonly scrim: HTMLElement; readonly panel: HTMLElement },
-  motion: { readonly isClosing: boolean; readonly origin: Box | null },
-): { readonly panel: Animation; readonly scrim: Animation } {
-  const { scrim, panel } = parts;
-  const { isClosing } = motion;
-  panel.style.transformOrigin = transformOriginOf(panel.getBoundingClientRect(), motion.origin);
+  panelAnimation: Animation,
+): MotionFrame | null {
+  const isMoving = panelAnimation.playState === 'running' || panelAnimation.playState === 'paused';
+  if (!isMoving) {
+    return null;
+  }
+  const panelStyle = getComputedStyle(parts.panel);
+  return {
+    panel: { opacity: panelStyle.opacity, transform: panelStyle.transform },
+    scrim: { opacity: getComputedStyle(parts.scrim).opacity },
+  };
+}
+
+/** 没被打断时一个方向的起点和终点：开是从缩小、透明到原样，关反过来；「减少动态效果」时只有透明度。 */
+function motionEnds(isClosing: boolean): MotionFrame & { readonly to: MotionFrame } {
   const isReduced = prefersReducedMotion();
   const hidden: Keyframe = isReduced
     ? { opacity: 0 }
     : { opacity: 0, transform: `scale(${String(GROW_FROM_SCALE)})` };
   const shown: Keyframe = isReduced ? { opacity: 1 } : { opacity: 1, transform: 'none' };
+  const away: MotionFrame = { panel: hidden, scrim: { opacity: 0 } };
+  const there: MotionFrame = { panel: shown, scrim: { opacity: 1 } };
+  return isClosing ? { ...there, to: away } : { ...away, to: there };
+}
+
+/**
+ * 播一次开或关的动画：只动 transform 和 opacity，「减少动态效果」时只淡入淡出。原点是 `origin` 的中心（没有就是面板正中）。
+ * `from` 是换方向时上一段停下的样子：从它接着走，不跳回起点。返回面板和压暗层这两段动画；关的那段停在最后一帧，
+ * 等外面把面板拿掉。
+ */
+function playPanelMotion(
+  parts: { readonly scrim: HTMLElement; readonly panel: HTMLElement },
+  motion: {
+    readonly isClosing: boolean;
+    readonly origin: Box | null;
+    readonly from: MotionFrame | null;
+  },
+): { readonly panel: Animation; readonly scrim: Animation } {
+  const { scrim, panel } = parts;
+  const { isClosing, from } = motion;
+  // 换方向时原点不动：面板还在原来那条缩放的路上
+  if (from === null) {
+    panel.style.transformOrigin = transformOriginOf(panel.getBoundingClientRect(), motion.origin);
+  }
+  const ends = motionEnds(isClosing);
+  const start = from ?? ends;
   const timing: KeyframeAnimationOptions = isClosing
     ? { duration: CLOSE_MS, easing: CLOSE_EASING, fill: 'forwards' }
     : { duration: OPEN_MS, easing: OPEN_EASING };
   return {
-    panel: panel.animate(isClosing ? [shown, hidden] : [hidden, shown], timing),
-    scrim: scrim.animate(
-      isClosing ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }],
-      timing,
-    ),
+    panel: panel.animate([start.panel, ends.to.panel], timing),
+    scrim: scrim.animate([start.scrim, ends.to.scrim], timing),
   };
 }
 
-/** 设置一开就从齿轮长出来，一关就缩回去、播完调 `onClosed` 由外面把面板拿掉；关到一半又打开，换成长出来。 */
+/**
+ * 设置一开就从齿轮长出来，一关就缩回去、播完调 `onClosed` 由外面把面板拿掉；缩到一半又打开（长到一半又关）时，
+ * 从此刻的样子接着往回走，不先跳回起点。
+ */
 function usePanelMotion(input: {
   readonly scrim: HTMLDivElement | null;
   readonly panel: HTMLDivElement | null;
@@ -95,18 +141,23 @@ function usePanelMotion(input: {
 }): void {
   const { scrim, panel, isClosing, onClosed } = input;
   const ui = useUiStore();
+  // 上一段被换方向打断时停在哪：下一段从这里接着走
+  const interrupted = useRef<MotionFrame | null>(null);
   useLayoutEffect(() => {
     if (scrim === null || panel === null) {
       return undefined;
     }
     const animations = playPanelMotion(
       { scrim, panel },
-      { isClosing, origin: ui.getState().settingsOrigin },
+      { isClosing, origin: ui.getState().settingsOrigin, from: interrupted.current },
     );
+    interrupted.current = null;
     if (isClosing) {
       animations.panel.addEventListener('finish', onClosed);
     }
     return () => {
+      // 先记下此刻的样子再取消：取消以后读到的是没动画时的样子
+      interrupted.current = frameInMotion({ scrim, panel }, animations.panel);
       animations.panel.removeEventListener('finish', onClosed);
       animations.panel.cancel();
       animations.scrim.cancel();

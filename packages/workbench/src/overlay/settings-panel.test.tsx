@@ -17,6 +17,7 @@ const SMALL_WINDOW_GAP = 12;
 const ISLAND_PANEL_GAP = 8;
 const OPEN_MS = 420;
 const CLOSE_MS = 260;
+const HALF = 2;
 const GROW_FROM = 'scale(0.42)';
 const ORIGIN_PATTERN = /^(-?[\d.]+)px (-?[\d.]+)px$/;
 
@@ -134,6 +135,37 @@ describe('设置面板的容器（需求 0219）', () => {
       .toBe(CLOSE_MS);
     const closing = keyframesOf(panelElement().getAnimations()[0]);
     expect(closing.at(-1)?.['transform']).toBe(GROW_FROM);
+  });
+
+  test('缩回途中又打开：从此刻的样子接着长，不先跳回 0.42 倍', async () => {
+    // 测的是缩放的那段动画：单测默认减少动态效果（需求 0218），这里要开着
+    const { runtime } = await renderWorkbench({ motion: 'full' });
+    await openPanel();
+    await motionSettled();
+    runtime.settings.close();
+    await expect
+      .poll(() => panelElement().getAnimations()[0]?.effect?.getTiming().duration)
+      .toBe(CLOSE_MS);
+    const closing = panelElement().getAnimations()[0];
+    closing?.pause();
+    if (closing !== undefined) {
+      closing.currentTime = CLOSE_MS / HALF;
+    }
+    const midway = getComputedStyle(panelElement()).transform;
+    expect(midway).not.toBe('none');
+
+    runtime.settings.toggle();
+    await expect
+      .poll(() => panelElement().getAnimations()[0]?.effect?.getTiming().duration)
+      .toBe(OPEN_MS);
+    const reopening = panelElement().getAnimations()[0];
+    expect(keyframesOf(reopening)[0]?.['transform']).toBe(midway);
+    // 接着长的头一帧跟停下时一样大：没有先跳回去
+    reopening?.pause();
+    if (reopening !== undefined) {
+      reopening.currentTime = 0;
+    }
+    expect(getComputedStyle(panelElement()).transform).toBe(midway);
   });
 
   test('浮岛收成圆点时从圆点长出来', async () => {
