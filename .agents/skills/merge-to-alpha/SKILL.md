@@ -69,7 +69,7 @@ git switch alpha
 git pull --ff-only origin alpha
 git merge --no-ff <分支> -m "<类型>: <描述>" -m "需求：docs/specs/<编号>-<简述>.md"
 git push origin alpha
-pnpm check:after-merge        # WebKit 端到端、Mac 客户端；在 ../OpenAtelier-after-merge 里跑，不占当前目录；挂了用 pnpm check:last 看
+pnpm check:after-merge        # Mac 客户端；在 ../OpenAtelier-after-merge 里跑，不占当前目录；挂了用 pnpm check:last 看
 ```
 
 - 合并提交的标题跟普通提交一样写成 `<类型>: <描述>`，commit-msg 钩子会检查。
@@ -81,4 +81,4 @@ pnpm check:after-merge        # WebKit 端到端、Mac 客户端；在 ../OpenAt
 
 ## 发布合并
 
-只在维护者说了之后才做。方式一样：在 `beta` 上 `git merge --no-ff alpha`，在 `release` 上 `git merge --no-ff beta`，然后推送。**合到 `beta` 之前**要在 `alpha` 上把 `pnpm check:all`（含 WebKit 端到端、Mac 客户端）和 `pnpm test:perf` 都跑一遍全过，少一项都不合。
+只在维护者说了之后才做。方式一样：在 `beta` 上 `git merge --no-ff alpha`，在 `release` 上 `git merge --no-ff beta`，然后推送。**合到 `beta` 之前**要在 `alpha` 上把 `pnpm check:all`（含 Mac 客户端）和 `pnpm test:perf` 都跑一遍全过，少一项都不合。

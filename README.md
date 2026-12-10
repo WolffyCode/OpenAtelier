@@ -13,7 +13,7 @@
 ```sh
 corepack enable
 pnpm install
-pnpm exec playwright install chromium webkit
+pnpm exec playwright install chromium
 pnpm check
 ```
 

@@ -1,17 +1,17 @@
 # 测试
 
-测试以浏览器为主：前端、模型、两边共用的纯逻辑，都在 Playwright 驱动的真实浏览器里跑；只有跑在 host 进程（Node）里的代码在 Node 里测。
+测试以浏览器为主：前端、模型、两边共用的纯逻辑，都在 Playwright 驱动的真实浏览器里跑；只有跑在 host 进程（Node）里的代码在 Node 里测。浏览器只有 Chromium：OpenAtelier 只支持 Chromium 内核（[decisions/0004](decisions/0004-chromium-only.md)），Mac 客户端的 Electron 也是它。
 
 ## 测试通道
 
-| 通道         | 测什么                                                                                                                                                       | 在哪跑                                        | 命令                            |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- | ------------------------------- |
-| 浏览器单测   | `protocol`、`config`、`sdk`、`client-core`、`ui`、`workbench`、`testkit`（Node 半边除外）、浏览器端入口，以及插件的 `client`、`shared`                       | Vitest 浏览器模式，Chromium                   | `pnpm test`（项目名 `browser`） |
-| Node 单测    | `host-core`，host、命令行、Mac 客户端这几个入口，插件的 `host`，`testkit` 的 Node 半边（`src/node/`），仓库脚本                                              | Vitest，Node                                  | `pnpm test`（项目名 `node`）    |
-| 引擎契约     | 内部引擎的行为，按引擎没承诺稳定的点分组（`plugins/engine/README.md`）；加上对话主链路的无头验收。都是真实引擎、本机真实的 claude 和 codex、脚本化假模型接口 | Vitest，Node，`vitest.engine.config.ts`       | `pnpm check:engine`             |
-| 浏览器端到端 | 打开真实页面，走完用户能看到的流程                                                                                                                           | Playwright Test，Chromium 和 WebKit           | `pnpm test:e2e`                 |
-| 性能         | 画布拖动、缩放时的帧率；文件服务列目录、推送变化的延迟和事件循环阻塞                                                                                         | Playwright Test，一次一个浏览器；Vitest，Node | `pnpm test:perf`                |
-| Mac 客户端   | 窗口、Electron 特有的能力、打包后的应用                                                                                                                      | Playwright 的 Electron 驱动，只在 macOS 上    | `pnpm test:desktop`             |
+| 通道         | 测什么                                                                                                                                                       | 在哪跑                                     | 命令                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ | ------------------------------- |
+| 浏览器单测   | `protocol`、`config`、`sdk`、`client-core`、`ui`、`workbench`、`testkit`（Node 半边除外）、浏览器端入口，以及插件的 `client`、`shared`                       | Vitest 浏览器模式，Chromium                | `pnpm test`（项目名 `browser`） |
+| Node 单测    | `host-core`，host、命令行、Mac 客户端这几个入口，插件的 `host`，`testkit` 的 Node 半边（`src/node/`），仓库脚本                                              | Vitest，Node                               | `pnpm test`（项目名 `node`）    |
+| 引擎契约     | 内部引擎的行为，按引擎没承诺稳定的点分组（`plugins/engine/README.md`）；加上对话主链路的无头验收。都是真实引擎、本机真实的 claude 和 codex、脚本化假模型接口 | Vitest，Node，`vitest.engine.config.ts`    | `pnpm check:engine`             |
+| 浏览器端到端 | 打开真实页面，走完用户能看到的流程                                                                                                                           | Playwright Test，Chromium                  | `pnpm test:e2e`                 |
+| 性能         | 画布拖动、缩放时的帧率；文件服务列目录、推送变化的延迟和事件循环阻塞                                                                                         | Playwright Test，Chromium；Vitest，Node    | `pnpm test:perf`                |
+| Mac 客户端   | 窗口、Electron 特有的能力、打包后的应用                                                                                                                      | Playwright 的 Electron 驱动，只在 macOS 上 | `pnpm test:desktop`             |
 
 Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这只是测试工具的做法，跟产品无关。所以整套前端的流程和性能，都用 Playwright Test 直接打开真实页面来测。
 
@@ -46,7 +46,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 | `pnpm test:desktop`           | Mac 客户端测试，会先构建浏览器端页面                                                                                                                                         |
 | `pnpm check:engine`           | 引擎契约测试和主链路验收；`--engine-version <版本或标签>` 对着 npm 上那个版本跑，`--engine-tarballs <目录>` 对着本地打好的引擎包跑（上游还没发版时预演），仓库里的文件都不变 |
 
-快检（`pnpm check:quick`，交给攒批之前在分支上跑）：13 项静态检查、单测（不带覆盖率，比合并门槛少了覆盖率和端到端）。快检和合并门槛都按改动挑着跑，见下面「按改动挑测试」。哪些进合并门槛（攒批时在批次分支上一批跑一遍）：13 项静态检查、单测和覆盖率、**Chromium** 端到端；改动碰到引擎插件、host 的入口（`apps/host/src/`）、主链路经过的协议、host-core、客户端的连接和对话、无头客户端、`tests/chain/`、`testkit` 的 Node 半边或锁文件里引擎的包时，再加上引擎契约测试和主链路验收（路径以 `scripts/lib/engine-contract.ts` 为准）。**WebKit** 端到端和 Mac 客户端测试移出了合并门槛，合进 `alpha` 之后跑 `pnpm check:after-merge`（它在主检出旁边的 `OpenAtelier-after-merge` worktree 里检出刚合的提交跑，主检出马上能接着合；攒批一批跑一次），结果用 `pnpm check:last` 看——WebKit 跑得慢，而且有下面那条「负载尖峰时收不到鼠标输入」的毛病，拦在合并上只会让大家排队等。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
+快检（`pnpm check:quick`，交给攒批之前在分支上跑）：13 项静态检查、单测（不带覆盖率，比合并门槛少了覆盖率和端到端）。快检和合并门槛都按改动挑着跑，见下面「按改动挑测试」。哪些进合并门槛（攒批时在批次分支上一批跑一遍）：13 项静态检查、单测和覆盖率、Chromium 端到端；改动碰到引擎插件、host 的入口（`apps/host/src/`）、主链路经过的协议、host-core、客户端的连接和对话、无头客户端、`tests/chain/`、`testkit` 的 Node 半边或锁文件里引擎的包时，再加上引擎契约测试和主链路验收（路径以 `scripts/lib/engine-contract.ts` 为准）。Mac 客户端测试要起真窗口、跑得慢，移出了合并门槛，合进 `alpha` 之后跑 `pnpm check:after-merge`（它在主检出旁边的 `OpenAtelier-after-merge` worktree 里检出刚合的提交跑，主检出马上能接着合；攒批一批跑一次），结果用 `pnpm check:last` 看。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
 
 端到端测试按 worktree 的路径算出一个固定端口（4173～5172）来起浏览器端页面，几个 worktree 同时跑也不会抢端口；要指定端口，设环境变量 `OPENATELIER_E2E_PORT`。端口已经被占用时测试直接报错，不会去测别人起的页面。
 
@@ -60,11 +60,11 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 挑选只看 `package.json` 里写的依赖，运行时才连上的关系看不到，会漏：两个插件登记了同一个快捷键或命令、外壳的用例里出现某个插件登记的菜单项、用例在运行时读别的包的文件、覆盖率掉到门槛以下。冒烟用例接住注册时报错和卡片清单这两类；其余的由合并后检查接住：凭据里记着这一轮是不是挑着跑的，挑着跑的树（或者找不到凭据的）合进 `alpha` 以后，`pnpm check:after-merge` 再补跑全量的格式、lint、单测和覆盖率、Chromium 端到端，挂了照常马上拉 `fix/` 分支修。怀疑挑漏了，随时 `pnpm check:merge --full`。
 
-重的测试一台机器同一时间只跑一套：门禁（`pnpm check`、`check:quick`、`check:merge`、`check:all`、`check:after-merge`）整趟（静态检查和测试，需求 0156）、整套单测（`pnpm test`、`pnpm test:coverage`）、`pnpm test:e2e`、`pnpm test:perf`、`pnpm test:desktop`（需求 0221：构建浏览器端页面在锁外，跑用例才拿锁）、`pnpm check:engine` 开跑前先拿机器级的锁（`scripts/lib/machine-lock.ts`）。锁文件是系统临时目录里的 `openatelier-heavy-tests.lock`，所有 worktree 共用。**按先来后到排队（需求 0099）**：等锁的先在锁旁边的队列目录（`openatelier-heavy-tests.lock.queue/`）里领一个号，只有排在最前面的去拿锁，后来的不会插队；排队时打印「排队中：前面还有几个；锁在哪个目录手里、从几点起在跑什么」。拿着锁或者领了号的进程意外退出（包括等的时候被 Ctrl+C），后面的人发现那个进程不在了就把锁接过来、把号清掉。门禁里套着跑的命令（已经拿着机器锁）不会自己等自己。**只跑一部分的走轻锁**：`pnpm test`、`pnpm test:unit`、`pnpm test:e2e`、`pnpm test:desktop` 这类命令参数里带了仓库里的文件或目录（`--config` 的值不算）时，拿 `openatelier-light-tests.lock` 这把轻锁，不等机器锁上的门槛、也不挡它；轻锁同样按先来后到、一次一个。开发时 `pnpm test:watch`、`pnpm exec vitest run <路径>` 不拿锁。
+重的测试一台机器同一时间只跑一套：门禁（`pnpm check`、`check:quick`、`check:merge`、`check:all`、`check:after-merge`）整趟（静态检查和测试，需求 0156）、整套单测（`pnpm test`、`pnpm test:coverage`）、`pnpm test:e2e`、`pnpm test:perf`、`pnpm test:desktop`（需求 0221：构建浏览器端页面在锁外，跑用例才拿锁）、`pnpm check:engine` 开跑前先拿机器级的锁（`scripts/lib/machine-lock.ts`）。锁文件是系统临时目录里的 `openatelier-heavy-tests.lock`，所有 worktree 共用。**按先来后到排队（需求 0099）**：等锁的先在锁旁边的队列目录（`openatelier-heavy-tests.lock.queue/`）里领一个号，只有排在最前面的去拿锁，后来的不会插队；排队时打印「排队中：前面还有几个；锁在哪个目录手里、从几点起在跑什么」。拿着锁或者领了号的进程意外退出（包括等的时候被 Ctrl+C），后面的人发现那个进程不在了就把锁接过来、把号清掉。门禁里套着跑的命令（已经拿着机器锁）不会自己等自己。**只跑一部分的走轻锁**：`pnpm test`、`pnpm test:e2e`、`pnpm test:desktop` 这类命令参数里带了仓库里的文件或目录（`--config` 的值不算）时，拿 `openatelier-light-tests.lock` 这把轻锁，不等机器锁上的门槛、也不挡它；轻锁同样按先来后到、一次一个。开发时 `pnpm test:watch`、`pnpm exec vitest run <路径>` 不拿锁。
 
-**并发上限（需求 0156）。** 单测最多同时跑 4 个文件（`vitest.config.ts` 的 `maxWorkers`；它是每个池子各算各的，所以 Node 项目用 `sequence.groupOrder` 排在两个浏览器项目后面跑，不然两边同时跑就是 8 个），端到端最多 3 个 worker（`playwright.config.ts` 的 `workers`），写在配置里，任何跑法都照这个来。不用默认值（单测是核数减一、端到端是核数一半）：机器锁只排得住门禁和整套测试，轻锁上只跑一部分的、开发时不拿锁的、别的工作区的任务都会同时在跑；每个端到端 worker 还要起一个 host 和一个浏览器，默认值叠上这些能把 10 核机器的负载推到 40～55，用例一片超时。用例照样要做到机器再忙也不挂（见下面「测试纪律」），上限是为了不把整机打满，不是为了让用例过。
+**并发上限（需求 0156）。** 单测最多同时跑 4 个文件（`vitest.config.ts` 的 `maxWorkers`；它是每个池子各算各的，所以 Node 项目用 `sequence.groupOrder` 排在浏览器项目后面跑，不然两边同时跑就是 8 个），端到端最多 3 个 worker（`playwright.config.ts` 的 `workers`），写在配置里，任何跑法都照这个来。不用默认值（单测是核数减一、端到端是核数一半）：机器锁只排得住门禁和整套测试，轻锁上只跑一部分的、开发时不拿锁的、别的工作区的任务都会同时在跑；每个端到端 worker 还要起一个 host 和一个浏览器，默认值叠上这些能把 10 核机器的负载推到 40～55，用例一片超时。用例照样要做到机器再忙也不挂（见下面「测试纪律」），上限是为了不把整机打满，不是为了让用例过。
 
-**开发时怎么跑。** 只跑改到的测试：单测 `pnpm exec vitest run <文件…>`，端到端 `pnpm test:e2e --project=chromium <文件或目录…>`。端到端一律经 `pnpm test:e2e`，它按上面的规矩拿锁排队、只给「页面整段没收到鼠标输入」重跑；直接调 `playwright test` 不排队，会跟门槛抢机器。整套和门禁留到交给攒批之前跑 `pnpm check:quick`。
+**开发时怎么跑。** 只跑改到的测试：单测 `pnpm exec vitest run <文件…>`，端到端 `pnpm test:e2e <文件或目录…>`。端到端一律经 `pnpm test:e2e`，它按上面的规矩拿锁排队；直接调 `playwright test` 不排队，会跟门槛抢机器。整套和门禁留到交给攒批之前跑 `pnpm check:quick`。
 
 ## 测试纪律
 
@@ -86,12 +86,9 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
   - **不让 Playwright 替用户滚动。** 点、悬停、拖（`click`、`dblclick`、`hover`、`tap`、`check`、`uncheck`、`setChecked`、`dragTo`、`dragAndDrop`）一律带 `WITHOUT_SCROLLING`，点的是卡片里的东西还是菜单、确认框都一样。元素没停稳或被挡住时，Playwright 会重试，从第 2 次起依次按 end、center、start 对齐自己调 `scrollIntoView`，把卡里能滚的地方滚走，后面按位置算的屏幕坐标就全错了。
   - `fill`、`press`、`focus` 这类会聚焦的操作没有这个选项，它们调的 `focus()` 会把没整个露出来的元素滚进视野。改用 `WorkbenchPage` 的 `fillWithoutScrolling`、`focusWithoutScrolling`，按键用 `page.keyboard`。按坐标操作鼠标不会滚。要挪镜头，显式调 `setCamera`。〔门禁：`openatelier/e2e-no-auto-scroll`，管 `tests/e2e`、`tests/desktop` 和插件的 `e2e/`。它按方法名查：在 `evaluate` 里直接调 DOM 的 `click()` 也会被拦，改用 `dispatchEvent`；DOM 的 `focus()` 要带 `{ preventScroll: true }`〕
   - **按坐标操作鼠标走 `workbench.mouse`，不直接用 `page.mouse`。** `page.mouse` 在 WebKit 里不等页面处理完就返回，按下和后面几步移动不到 2 毫秒就全发出去；页面没收到其中哪一下，测试也不知道，要到后面的断言才挂，报的是「拖动没开始」这类看不出原因的错。`workbench.mouse`（`synced-mouse.ts`）用法跟 `page.mouse` 一样，但每发一个事件都等页面在 window 上真的收到了（位置差一个像素以内）再发下一个，没收到就当场报错，附上最近收到的指针事件。量帧率的 `performance.spec.ts` 要的就是连续不停的指针流，不走它。〔门禁：`openatelier/e2e-synced-pointer`，查名字叫 `page` 的对象上的 `.mouse`；页面变量起了别的名字就查不到〕
-  - **负载尖峰时 WebKit 收不到鼠标输入：唯一准重跑一次的失败。** 0007 排查时（2026-12-04）全量端到端跑 10 遍：换同步鼠标之前挂了 4 次，都是「拖动没开始」；换了以后挂了 2 次，报错是「页面一直没收到这次 pointermove」，其中一页从打开起一个指针事件都没收到，而测试往页面里跑的脚本照常执行。每次都在 WebKit，都挤在同一个几十秒的整机负载尖峰里，分在不同的 worker。也就是说 WebKit 有时整整 5 秒以上不把鼠标输入送进页面，跟用例的写法无关，改用例绕不过去。
-    对这一种、也只对这一种，`pnpm test:e2e`（`scripts/e2e.ts`）单独把那一条重跑一次：重跑过了算过，再挂就算挂。怎么认：`workbench.mouse` 等不到时会在用例上打一条结构化标注（类型 `openatelier:pointer-stall`，带着这次发出之后、以及从打开起各收到过几个指针事件），判定看标注、不看报错文字（`scripts/lib/pointer-stall.ts`）；**只有「这次发出之后一个指针事件都没进来」才算**，跟之前收到过多少无关——停摆常常发生在一次拖动的中途，前半段的事件都在记录里、后半段整段进不来（实测 2026-12-04）。等待期间收到过事件，说明输入是通的、只是没对上（位置不对、被别的元素截走），那是真问题，不重跑。别的任何失败一概不重跑，同一条也不会重跑第二次；同一轮里还有别的原因挂的用例，整体照样算挂。每次重跑都会在输出里写明是哪一条、第几次、当时的负载，`check:all` 的日志里也看得到。
-  - **WebKit 偶尔把一次移动的横坐标换算错：页面自己看到窗口被挪了，`workbench.mouse` 才重做这一步。** 合并后检查时不时冒一条：发 pointermove(366, 180)，页面收到 (429, 179)；纵坐标对（差一个像素以内），横坐标偏几十到上千像素，每次偏的量都不一样，单独重跑都过（需求 0097、0230）。偏的量对得上 Mac 切桌面时窗口滑动的距离（2026-12-10 两次都是 -1279），推测是屏幕外的无头窗口被系统跟着挪了。所以 `workbench.mouse` 每一步都在发之前、收到（或等到时限）之后让页面读一次自己的 `window.screenX`、`window.screenY`：一步没对上（横坐标偏了，或者一个都没收到），而且这两次读的不一样，才等窗口停下（隔 100 毫秒读两次一样）、重做这一步，最多 3 次；每次在用例上打一条标注（类型 `openatelier:pointer-shifted`，带发的、收到的坐标和前后两次的窗口位置），输出里同时打一行「窗口被系统挪了，已重做这一步」（`scripts/e2e-pointer-shift-reporter.ts`），用例过了也看得到。**窗口没动、坐标照样偏的照常算挂，不放宽**，报错写「横坐标对不上」，附上前后两次读到的窗口位置。只重做移动：按下、松手、滚轮重发一次就多按一下、多滚一下。这不算「靠重试过关」：指针记录挂在 window 的捕获阶段，记的是浏览器交进页面的原始坐标，应用代码改不了它；拖动按最后一个指针位置算，重做对的那一步以后跟没出错一样。判法在 `scripts/lib/pointer-shift.ts` 的 `stepOutcomeOf`，跟上面整条重跑的规则是一套：这一步重做够了还不行、或者窗口没动，就照常判失败、照常打停摆标注，一个都没收到的那种再由 `scripts/e2e.ts` 整条重跑一次。
   - 结果取决于「眼前这一屏」的用例（在眼前找空位），在那一步之前用 `camera()` 核对镜头停在预期的位置，免得错在别处、报在这里。`camera()` 读的是界面上世界层的 `transform`，模型里的镜头要停 220 毫秒才写。
   - 世界坐标和屏幕坐标之间用 `screenPointOf`、`screenBoxOf` 换，都按界面上此刻的镜头算。
-  - WebKit 的指针坐标是整数（实测 100.6 会变成 100）。拖出来、右键点出来的位置用 `expectRectNear` 核对，差一个多像素以内算对。
+  - 浏览器把元素摆在小数像素上。拖出来、右键点出来的位置用 `expectRectNear` 核对，差一个多像素以内算对。
 - **测试描述行为。** 测试名写清楚「什么情况下会怎样」；行为改了就改测试，并在需求文档里说明为什么。
 
 ## 手动系统剪贴板验收
@@ -132,8 +129,8 @@ pnpm exec node scripts/with-machine-lock.ts playwright test --config tests/deskt
 
 ## 性能测试
 
-画布的帧率用 Playwright 打开测试构建来测（`tests/e2e/canvas-shell/performance.spec.ts`，量法在 `frame-timing.ts`，目录树的展开收起和滚动 `tests/e2e/file-tree/performance.spec.ts` 也用它）：每拖一步等一帧，用 `requestAnimationFrame` 的时间戳记帧间隔。无头浏览器的帧时钟不一定是 60 Hz（无头的 WebKit 连空页面的帧间隔 p95 也在 18 毫秒左右），所以先在同一个浏览器里量一段空闲时的帧间隔，要求拖动时不超过「指标值和空闲值取大的那个」，再加两个时间戳取整单位的余量（Chromium 0.1 毫秒，WebKit 1 毫秒）；真掉一帧是 33 毫秒以上，照样抓得到。
+画布的帧率用 Playwright 打开测试构建来测（`tests/e2e/canvas-shell/performance.spec.ts`，量法在 `frame-timing.ts`，目录树的展开收起和滚动 `tests/e2e/file-tree/performance.spec.ts` 也用它）：每拖一步等一帧，用 `requestAnimationFrame` 的时间戳记帧间隔。机器忙时空闲的帧间隔也会被拉高，所以先在同一个浏览器里量一段空闲时的帧间隔，要求拖动时不超过「指标值和空闲值取大的那个」，再加两个时间戳取整单位的余量（0.2 毫秒）；真掉一帧是 33 毫秒以上，照样抓得到。
 
-性能用例要独占机器，所以不在 `pnpm test:e2e` 和任何一套门禁里，合并钩子也不跑它：跟别的用例、跟另一个浏览器并行跑时，几个浏览器一起抢 CPU，空闲基线和拖动时量到的负载不一样，结果跟着别的进程时好时坏。它用 `pnpm test:perf` 单独跑（`playwright.perf.config.ts`，只跑性能用例，一次一个浏览器），在机器空闲时、合到 `beta` 之前跑，把量到的帧间隔写进验收记录（[development.md](development.md#分支和发布)）。阈值不因为机器忙而放宽。
+性能用例要独占机器，所以不在 `pnpm test:e2e` 和任何一套门禁里，合并钩子也不跑它：跟别的用例并行跑时，几个浏览器一起抢 CPU，空闲基线和拖动时量到的负载不一样，结果跟着别的进程时好时坏。它用 `pnpm test:perf` 单独跑（`playwright.perf.config.ts`，只跑性能用例，一次一个），在机器空闲时、合到 `beta` 之前跑，把量到的帧间隔写进验收记录（[development.md](development.md#分支和发布)）。阈值不因为机器忙而放宽。
 
 host 的性能基准放在 `apps/host/src/` 的 `*.perf.ts`，由 `vitest.perf.config.ts` 跑（`pnpm test:perf:host`，`pnpm test:perf` 里也有）：在测试进程里直接起 host，经协议帧计时，事件循环的阻塞用 `monitorEventLoopDelay` 量的就是 host 自己的。现在有文件服务的一份（`file-service.perf.ts`：列 1 万项、10 万项目录的第一页，翻完 5000 项，`watchDir` 推送，10 万个文件建清单、按名字找、清单占的内存）。量到的数打印在输出里，抄进需求文档的验收记录；跟帧率一样要独占机器，同样在合到 `beta` 之前跑。

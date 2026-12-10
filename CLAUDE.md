@@ -45,12 +45,12 @@ pnpm check            # 格式、lint、类型、依赖边界、没人用的代�
 pnpm check:quick      # 快检：静态检查 + 单测（不带覆盖率）；要合之前在自己的分支上跑
 pnpm check:merge      # 合并门槛：再加上单测和覆盖率、Chromium 端到端，按改动挑着跑（--full 强制全量）；改动碰到引擎或对话主链路时加上引擎契约测试和主链路验收
 pnpm merge:batch      # 攒一批一起合：几个分支合到批次上过一遍合并门槛，挂了找出是哪份踢掉，过了快进 alpha、推送、跑合并后检查
-pnpm check:after-merge # 合进 alpha 之后在 alpha 上跑：WebKit 端到端、Mac 客户端
+pnpm check:after-merge # 合进 alpha 之后在 alpha 上跑：Mac 客户端
 pnpm check:last       # 看最近一次合并后检查的结果
-pnpm check:all        # 全部：合并门槛 + 引擎契约测试和主链路验收 + WebKit 端到端 + Mac 客户端；合到 beta 前跑
+pnpm check:all        # 全部：合并门槛 + 引擎契约测试和主链路验收 + Mac 客户端；合到 beta 前跑
 pnpm check:engine     # 引擎契约测试和主链路验收；--engine-version <版本> 对着 npm 上那个引擎版本跑，--engine-tarballs <目录> 对着本地打好的引擎包跑
 pnpm test             # 单测：浏览器项目 + Node 项目
-pnpm test:e2e         # 浏览器端到端测试（Chromium、WebKit）
+pnpm test:e2e         # 浏览器端到端测试（只支持 Chromium）
 pnpm test:perf        # 画布帧率和文件服务的性能基准；不在上面任何一条里，合到 beta 前在机器空闲时跑
 pnpm test:desktop     # Mac 客户端测试（只在 macOS 上跑）
 pnpm dev:web          # 浏览器开发页面，连本机的开发 host（~/.openatelier-dev）

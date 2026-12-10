@@ -13,5 +13,5 @@
 计数卡的「拷贝计数」调用模型命令 `copyCount`，经 `ctx.clipboard.writeText` 写当前显示的文字；命令风险是 `read`，只读窗口也能拷贝。平台失败保存为 `ClipboardErrorCode`，视图显示对应文案；编程错误继续抛出。插件入口 `inject` 声明 `clipboard`，模型单测用 testkit 的 `createRecordingClipboard` 记录尝试并模拟三种失败。
 
 - `src/client/models/counter.test.ts`：拷贝内容、失败恢复、没有计数、普通异常传播。
-- `tests/e2e/platform-clipboard.spec.ts`：真实可信点击的任务、两个反例、只读窗口与平台失败；Chromium 授权读回，WebKit 验真实写入完成。
+- `tests/e2e/platform-clipboard.spec.ts`：真实可信点击的任务、两个反例、只读窗口与平台失败；授权读剪贴板后读回核对。
 - `tests/desktop/manual/clipboard.spec.ts`：显式手动的 Mac 系统剪贴板验收，先写唯一哨兵再点拷贝；会覆盖系统剪贴板，不进入自动检查。运行方式与原因见 `docs/testing.md` 的「手动系统剪贴板验收」。

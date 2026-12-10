@@ -7,8 +7,8 @@
  * - `--merge`：合并门槛——静态检查、单测和覆盖率、Chromium 端到端；改动碰到引擎这一套测试要测的东西时
  *   （scripts/lib/engine-contract.ts），再加上引擎契约测试和对话主链路验收（需求 0017、0021）。全过就记一张凭据
  *   （scripts/lib/check-receipt.ts）；合并钩子发现合并结果的代码跟凭据里那棵树一模一样，就直接放行不再重跑。
- * - `--all`：上面这些（引擎契约测试和主链路验收每次都跑）再加 WebKit 端到端和（只在 macOS 上）Mac 客户端测试，合到 beta 之前跑。
- * - `--after-merge`：只跑移出合并门槛的那几项（WebKit 单测和端到端、Mac 客户端），合进 alpha 之后由
+ * - `--all`：上面这些（引擎契约测试和主链路验收每次都跑）再加（只在 macOS 上）Mac 客户端测试，合到 beta 之前跑。
+ * - `--after-merge`：只跑移出合并门槛的 Mac 客户端测试，合进 alpha 之后由
  *   `pnpm check:after-merge`（scripts/run-after-merge.ts）在单独的 worktree 里调起，结果写进文件，用 `pnpm check:last` 看
  *   （scripts/lib/after-merge.ts）。这棵树的门槛是按改动挑着跑的（或者找不到凭据），
  *   再把门槛里没跑全的几项补跑全量。

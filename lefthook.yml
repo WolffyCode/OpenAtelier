@@ -25,7 +25,7 @@ commit-msg:
 
 pre-merge-commit:
   jobs:
-    # 合并门槛只拦快的那些；WebKit 端到端和 Mac 客户端测试合进 alpha 之后再跑（docs/development.md）。
+    # 合并门槛只拦快的那些；Mac 客户端测试合进 alpha 之后再跑（docs/development.md）。
     # 分支上刚跑过、合并结果的代码一模一样时，check:merge 会沿用那次结果，不重跑。
     - name: 合进长期分支前跑合并门槛
       run: |

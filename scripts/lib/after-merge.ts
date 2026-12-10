@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cacheDir } from './cache-dir.ts';
 
-// WebKit 端到端和 Mac 客户端测试不进合并门槛，合进 alpha 之后在单独的 worktree 里检出刚合的提交跑
+// Mac 客户端测试不进合并门槛，合进 alpha 之后在单独的 worktree 里检出刚合的提交跑
 // （scripts/run-after-merge.ts → scripts/check.ts --after-merge）。
 // 跑完把结果写在固定位置，`pnpm check:last` 读它：挂了要一眼看得到是哪个提交、哪一项。
 

@@ -1,5 +1,5 @@
 /**
- * 看最近一次「合并后检查」（WebKit 端到端、Mac 客户端）跑成什么样：哪个提交、哪一项挂了、挂的输出。
+ * 看最近一次「合并后检查」（Mac 客户端，门槛挑着跑时再补全量）跑成什么样：哪个提交、哪一项挂了、挂的输出。
  * 结果由 `pnpm check:after-merge` 写下（scripts/lib/after-merge.ts）。挂了就以 1 退出，脚本里好判断。
  */
 import { readLatestResult } from './lib/after-merge.ts';

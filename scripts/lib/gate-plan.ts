@@ -39,27 +39,20 @@ const WHOLE_REPOSITORY_GATES: readonly Gate[] = [
   scriptGate('分支约定', 'check:branch'),
 ];
 const UNIT = '单测';
-const UNIT_SCRIPT = 'test:unit';
+const UNIT_SCRIPT = 'test';
 const UNIT_GATE = scriptGate(UNIT, UNIT_SCRIPT);
 // 挑出来的包里可能一个用例都没有（比如只有类型的包），这不算挂
 const NO_TESTS_IS_FINE = '--passWithNoTests';
 const COVERAGE_GATE = scriptGate('单测和覆盖率', 'test:coverage');
-const CHROMIUM = 'Chromium 端到端';
-const CHROMIUM_SCRIPT = 'test:e2e:chromium';
-const CHROMIUM_GATE = scriptGate(CHROMIUM, CHROMIUM_SCRIPT);
+const E2E = 'Chromium 端到端';
+const E2E_SCRIPT = 'test:e2e';
+const E2E_GATE = scriptGate(E2E, E2E_SCRIPT);
 /** 真实引擎加真实 CLI，要一两分钟：合并门槛只在改动碰到引擎时带上，check:all 每次都跑。 */
 const ENGINE_SUITE_GATE = scriptGate('引擎契约和主链路验收', 'check:engine');
-/** Mac 客户端测试只在 macOS 上能跑，调用方据此筛掉。 */
+/** Mac 客户端测试只在 macOS 上能跑，调用方据此筛掉。移出了合并门槛，合进 alpha 之后再跑：起真窗口，慢。 */
 export const DESKTOP_GATE = scriptGate('Mac 客户端', 'test:desktop');
-/** 移出合并门槛、合进 alpha 之后再跑的：慢，而且 WebKit 偶发停摆要靠重跑兜（docs/testing.md）。
- * WebKit 单测也在这里：v8 覆盖率只能从 Chromium 里收，带 `--coverage` 的那一轮不能带 WebKit 项目。 */
-const AFTER_MERGE_GATES: readonly Gate[] = [
-  scriptGate('WebKit 单测', 'test:webkit'),
-  scriptGate('WebKit 端到端', 'test:e2e:webkit'),
-  DESKTOP_GATE,
-];
 /** 门槛挑着跑时没跑全的那几项，合并后检查补上。 */
-const SELECTED_IN_GATE: readonly Gate[] = [FORMAT_GATE, LINT_GATE, COVERAGE_GATE, CHROMIUM_GATE];
+const SELECTED_IN_GATE: readonly Gate[] = [FORMAT_GATE, LINT_GATE, COVERAGE_GATE, E2E_GATE];
 
 /** 静态检查：挑着跑时格式只查改到的文件、lint 只查挑出的目录和文件；没东西可查的那项不跑。 */
 export function staticGatesFor(selection: TestSelection): Gate[] {
@@ -94,18 +87,18 @@ function unitGatesFor(kind: GateMode['kind'], selection: TestSelection): Gate[] 
 
 function e2eGatesFor(selection: TestSelection): Gate[] {
   if (selection.isFull || selection.e2eTargets === 'all') {
-    return [CHROMIUM_GATE];
+    return [E2E_GATE];
   }
   if (selection.e2eTargets.length === 0) {
     return [];
   }
-  return [scriptGate(CHROMIUM, CHROMIUM_SCRIPT, selection.e2eTargets)];
+  return [scriptGate(E2E, E2E_SCRIPT, selection.e2eTargets)];
 }
 
 /** 这一趟要跑哪几项测试。check:all 一直全量；只跑静态检查的没有测试。 */
 export function testGatesFor(mode: GateMode, selection: TestSelection): Gate[] {
   if (mode.kind === 'all') {
-    return [COVERAGE_GATE, CHROMIUM_GATE, ENGINE_SUITE_GATE, ...AFTER_MERGE_GATES];
+    return [COVERAGE_GATE, E2E_GATE, ENGINE_SUITE_GATE, DESKTOP_GATE];
   }
   if (mode.kind === 'quick') {
     return unitGatesFor(mode.kind, selection);
@@ -117,7 +110,7 @@ export function testGatesFor(mode: GateMode, selection: TestSelection): Gate[] {
   return [...unitGatesFor(mode.kind, selection), ...e2eGatesFor(selection), ...engine];
 }
 
-/** 合并后检查：门槛是全量跑的，只跑移出门槛的那几项；挑着跑的（或者找不到凭据），把没跑全的补跑全量。 */
+/** 合并后检查：门槛是全量跑的，只跑移出门槛的 Mac 客户端；挑着跑的（或者找不到凭据），把没跑全的补跑全量。 */
 export function afterMergeGatesFor(gate: { readonly isGateFull: boolean }): Gate[] {
-  return gate.isGateFull ? [...AFTER_MERGE_GATES] : [...AFTER_MERGE_GATES, ...SELECTED_IN_GATE];
+  return gate.isGateFull ? [DESKTOP_GATE] : [DESKTOP_GATE, ...SELECTED_IN_GATE];
 }
