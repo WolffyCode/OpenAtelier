@@ -1,20 +1,50 @@
-// host.sock：给拉起 host 的一方（Mac 客户端的主进程、开发脚本）用的本机入口，接回已经在跑的 host 时经它登记凭据。
-// 窗口和页面开着沙箱，连不了 Unix socket，所以它们只能走 WebSocket 的那个端口（技术方案第 5.3 节）。
+// host.sock：给拉起 host 的一方（Mac 客户端的主进程、开发脚本）用的本机入口：接回已经在跑的 host 时登记凭据；
+// 装软件更新前后问检查器（需求 0225、0226）。窗口和页面开着沙箱，连不了 Unix socket，所以这几样页面调不到，
+// 它们只能走 WebSocket 的那个端口（技术方案第 5.3 节）。
 import { chmod, unlink } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
+import {
+  type AppInstallResult,
+  appInstallResultSchema,
+  type InstallConfirmation,
+} from '@openatelier/protocol';
+import { z } from 'zod';
 
 /** 套接字在数据目录里的名字。 */
 export const SHELL_SOCKET_NAME = 'host.sock';
-/** 登记窗口凭据：`POST`，正文 `{ "credential": "…" }`。 */
+/** 登记窗口凭据：`POST`，正文 `{ "credential": "…" }`，回 204。 */
 export const WINDOW_CREDENTIALS_PATH = '/window-credentials';
+/** 装之前再问一次能不能装：`POST`，正文 `{ "version": "…" }`，回 200 和 `InstallConfirmation`。 */
+export const CONFIRM_INSTALL_PATH = '/app-update/confirm-install';
+/** 交上换包结果：`POST`，正文就是 `swap-result.json`（`AppInstallResult`），回 204。 */
+export const INSTALL_RESULT_PATH = '/app-update/install-result';
 
 const MAX_BODY_BYTES = 4096;
 const PRIVATE_FILE_MODE = 0o600;
+const OK = 200;
 const NO_CONTENT = 204;
 const BAD_REQUEST = 400;
 const NOT_FOUND = 404;
 const PAYLOAD_TOO_LARGE = 413;
+const INTERNAL_ERROR = 500;
+
+const credentialBodySchema = z.object({ credential: z.string() });
+const confirmInstallBodySchema = z.object({ version: z.string() });
+
+/** 检查器给主进程的两样（需求 0225）：装之前再问一次、交上换包结果。 */
+export interface AppUpdateInstallHandlers {
+  confirmInstall(version: string): Promise<InstallConfirmation>;
+  recordInstallResult(result: AppInstallResult): Promise<void>;
+}
+
+/** host.sock 背后由 host 接的事。 */
+export interface ShellSocketHandlers {
+  /** 认一份窗口凭据；凭据不对（太短）就抛错。 */
+  readonly allowWindowCredential: (credential: string) => void;
+  /** 软件更新的检查器；没有（不查更新的 host）时那两条路由回 404。 */
+  readonly appUpdate: AppUpdateInstallHandlers | undefined;
+}
 
 /** 在监听的 `host.sock`。 */
 export interface ShellSocket {
@@ -22,6 +52,13 @@ export interface ShellSocket {
   /** 不再接新的连接，删掉套接字文件。 */
   close(): Promise<void>;
 }
+
+interface Reply {
+  readonly status: number;
+  readonly body?: unknown;
+}
+
+type Route = (body: string) => Reply | Promise<Reply>;
 
 function hasErrorCode(error: unknown, code: string): boolean {
   return error instanceof Error && Reflect.get(error, 'code') === code;
@@ -43,63 +80,107 @@ async function readBody(request: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-function credentialIn(body: string): string | undefined {
+function parseBody<T>(text: string, schema: z.ZodType<T>): T | undefined {
   try {
-    const parsed: unknown = JSON.parse(body);
-    const credential: unknown =
-      typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'credential') : undefined;
-    return typeof credential === 'string' ? credential : undefined;
+    const parsed = schema.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : undefined;
   } catch {
-    // 不是 JSON 跟没给凭据一样，由调用方回 400
+    // 不是 JSON 跟格式不对一样，由调用方回 400
     return undefined;
   }
 }
 
-// 只认一种请求：登记窗口凭据。凭据不对（缺、太短）回 400，`allow` 报的原因不往外说
-async function handle(
-  request: IncomingMessage,
-  allow: (credential: string) => void,
-): Promise<number> {
-  const isCredentialRequest = request.method === 'POST' && request.url === WINDOW_CREDENTIALS_PATH;
-  if (!isCredentialRequest) {
-    return NOT_FOUND;
+function allowCredential(text: string, handlers: ShellSocketHandlers): Reply {
+  const body = parseBody(text, credentialBodySchema);
+  if (body === undefined) {
+    return { status: BAD_REQUEST };
   }
-  let body: string;
   try {
-    body = await readBody(request);
+    handlers.allowWindowCredential(body.credential);
+  } catch {
+    // 太短之类：是请求方的错，回 400 就够了，原因不往外说
+    return { status: BAD_REQUEST };
+  }
+  return { status: NO_CONTENT };
+}
+
+async function confirmInstall(text: string, appUpdate: AppUpdateInstallHandlers): Promise<Reply> {
+  const body = parseBody(text, confirmInstallBodySchema);
+  if (body === undefined) {
+    return { status: BAD_REQUEST };
+  }
+  return { status: OK, body: await appUpdate.confirmInstall(body.version) };
+}
+
+async function recordInstallResult(
+  text: string,
+  appUpdate: AppUpdateInstallHandlers,
+): Promise<Reply> {
+  const result = parseBody(text, appInstallResultSchema);
+  if (result === undefined) {
+    return { status: BAD_REQUEST };
+  }
+  await appUpdate.recordInstallResult(result);
+  return { status: NO_CONTENT };
+}
+
+/** 这个请求由谁接；没有这条路由（或者没有检查器）是 undefined。 */
+function routeOf(request: IncomingMessage, handlers: ShellSocketHandlers): Route | undefined {
+  if (request.method !== 'POST') {
+    return undefined;
+  }
+  if (request.url === WINDOW_CREDENTIALS_PATH) {
+    return (text) => allowCredential(text, handlers);
+  }
+  const { appUpdate } = handlers;
+  if (appUpdate === undefined) {
+    return undefined;
+  }
+  if (request.url === CONFIRM_INSTALL_PATH) {
+    return (text) => confirmInstall(text, appUpdate);
+  }
+  if (request.url === INSTALL_RESULT_PATH) {
+    return (text) => recordInstallResult(text, appUpdate);
+  }
+  return undefined;
+}
+
+async function handle(request: IncomingMessage, handlers: ShellSocketHandlers): Promise<Reply> {
+  const route = routeOf(request, handlers);
+  if (route === undefined) {
+    return { status: NOT_FOUND };
+  }
+  let text: string;
+  try {
+    text = await readBody(request);
   } catch (error) {
     if (error instanceof BodyTooLarge) {
-      return PAYLOAD_TOO_LARGE;
+      return { status: PAYLOAD_TOO_LARGE };
     }
     throw error;
   }
-  const credential = credentialIn(body);
-  if (credential === undefined) {
-    return BAD_REQUEST;
-  }
-  try {
-    allow(credential);
-  } catch {
-    // 太短之类：是请求方的错，回 400 就够了
-    return BAD_REQUEST;
-  }
-  return NO_CONTENT;
+  return route(text);
 }
 
-function respond(response: ServerResponse, status: number): void {
-  response.statusCode = status;
-  response.end();
+function respond(response: ServerResponse, reply: Reply): void {
+  response.statusCode = reply.status;
+  if (reply.body === undefined) {
+    response.end();
+    return;
+  }
+  response.setHeader('content-type', 'application/json');
+  response.end(JSON.stringify(reply.body));
 }
 
 /**
- * 在 `<数据目录>/host.sock` 上监听：`POST /window-credentials` 经 `allow` 认一份窗口凭据，回 204。套接字 0600，数据目录本来就是
- * 0700，别的用户连不上。同一个用户的进程都能登记，host 还验不了对方是不是带我们签名的应用（需求 0037 记为已知缺口）。
+ * 在 `<数据目录>/host.sock` 上监听，路由见上面几个路径常量。套接字 0600，数据目录本来就是 0700，别的用户连不上。
+ * 同一个用户的进程都能调，host 还验不了对方是不是带我们签名的应用（需求 0037 记为已知缺口）。
  * 调用方拿着 host 的锁，套接字文件要是还在，就是上一个 host 没来得及删的，先删掉。
  * @throws 监听不了时（比如路径超过系统对 Unix socket 的长度限制）
  */
 export async function listenShellSocket(
   home: string,
-  allow: (credential: string) => void,
+  handlers: ShellSocketHandlers,
 ): Promise<ShellSocket> {
   const path = join(home, SHELL_SOCKET_NAME);
   await unlink(path).catch((error: unknown) => {
@@ -108,9 +189,10 @@ export async function listenShellSocket(
     }
   });
   const server = createServer((request, response) => {
-    handle(request, allow).then(
-      (status) => respond(response, status),
-      () => respond(response, BAD_REQUEST),
+    handle(request, handlers).then(
+      (reply) => respond(response, reply),
+      // 检查器自己出了错：回 500，调用方当「拿不到」处理
+      () => respond(response, { status: INTERNAL_ERROR }),
     );
   });
   await new Promise<void>((resolve, reject) => {

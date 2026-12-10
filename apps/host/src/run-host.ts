@@ -51,9 +51,11 @@ async function bringUp(
     await host.startPlugins();
     const port = await host.listen(environment.port);
     const started = host;
-    shellSocket = await listenShellSocket(environment.home, (credential) =>
-      started.allowWindowCredential(credential),
-    );
+    shellSocket = await listenShellSocket(environment.home, {
+      allowWindowCredential: (credential) => started.allowWindowCredential(credential),
+      // 软件更新的检查器在需求 0225 里接上
+      appUpdate: undefined,
+    });
     await lock.update({ port, hostId: host.hostId });
     return { host, shellSocket, lock, port };
   } catch (error) {

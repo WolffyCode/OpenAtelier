@@ -5,6 +5,8 @@
   "main": "./src/main.ts",
   "dependencies": {
     "@openatelier/host": "workspace:*",
+    "@openatelier/host-core": "workspace:*",
+    "@openatelier/protocol": "workspace:*",
     "@openatelier/web": "workspace:*"
   },
   "devDependencies": {

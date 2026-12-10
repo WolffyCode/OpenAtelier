@@ -11,6 +11,9 @@ importers:
       '@openatelier/host':
         specifier: workspace:*
         version: link:apps/host
+      '@openatelier/host-core':
+        specifier: workspace:*
+        version: link:packages/host-core
       '@openatelier/sdk':
         specifier: workspace:*
         version: link:packages/sdk
@@ -79,6 +82,12 @@ importers:
       '@openatelier/host':
         specifier: workspace:*
         version: link:../host
+      '@openatelier/host-core':
+        specifier: workspace:*
+        version: link:../../packages/host-core
+      '@openatelier/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       '@openatelier/web':
         specifier: workspace:*
         version: link:../web
@@ -95,9 +104,15 @@ importers:
       '@openatelier/host-core':
         specifier: workspace:*
         version: link:../../packages/host-core
+      '@openatelier/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       '@openatelier/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@openatelier/testkit':
         specifier: workspace:*

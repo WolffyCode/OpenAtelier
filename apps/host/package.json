@@ -7,7 +7,9 @@
   },
   "dependencies": {
     "@openatelier/host-core": "workspace:*",
-    "@openatelier/sdk": "workspace:*"
+    "@openatelier/protocol": "workspace:*",
+    "@openatelier/sdk": "workspace:*",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@openatelier/testkit": "workspace:*"

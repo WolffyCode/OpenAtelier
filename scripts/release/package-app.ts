@@ -25,7 +25,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { parseVersion } from '@openatelier/sdk';
+import { coreVersionOf } from '@openatelier/sdk';
 import { readEngineDeclaration } from '../lib/engine-declaration.ts';
 import { buildHostBundle, buildMainBundle, MAIN_BUNDLE_FILE } from './bundles.ts';
 import { checkEngineModules, deployEngineModules } from './engine-modules.ts';
@@ -35,7 +35,8 @@ import {
   parseAppBuildInfo,
 } from '@openatelier/web/desktop-bridge';
 import { checkPackagedApp, checkZip, type PackageCheck } from './package-checks.ts';
-import { appRequirementOf, signApp, type SigningIdentity } from './sign-app.ts';
+import { appRequirementOf } from '@openatelier/host-core/app-update-install';
+import { signApp, type SigningIdentity } from './sign-app.ts';
 import { readSigningConfig, SIGNING_CONFIG_FILE } from './signing-keys.ts';
 
 const REPOSITORY = resolve(import.meta.dirname, '..', '..');
@@ -66,11 +67,6 @@ function run(command: string, args: readonly string[], env: NodeJS.ProcessEnv = 
 
 function step(message: string): void {
   console.log(`\n▶ ${message}`);
-}
-
-function coreVersionOf(version: string): string {
-  const { major, minor, patch } = parseVersion(version);
-  return `${String(major)}.${String(minor)}.${String(patch)}`;
 }
 
 function buildWeb(webDirectory: string, options: Options): AppBuildInfo {
@@ -436,11 +432,11 @@ async function packageApp(options: Options): Promise<void> {
   const requirement = sign(appPath, info, options);
   step('打包检查');
   report([
-    ...checkPackagedApp(appPath, {
+    ...(await checkPackagedApp(appPath, {
       coreVersion: coreVersionOf(info.version),
       bundleId: info.identity.bundleId,
       requirement,
-    }),
+    })),
     ...checkEngineModules(engineModules, readEngineDeclaration().pluginDependencies),
   ]);
   step('打 zip');

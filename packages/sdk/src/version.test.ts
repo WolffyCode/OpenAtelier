@@ -8,6 +8,7 @@ import {
   isFullVersion,
   parseVersion,
   releaseChannelOfBranch,
+  coreVersionOf,
 } from './version.ts';
 
 describe('版本号（需求 0106）', () => {
@@ -100,5 +101,16 @@ describe('不抛错的判断（需求 0111）', () => {
     expect(isChannelAheadOf('beta', 'release')).toBe(true);
     expect(isChannelAheadOf('beta', 'beta')).toBe(false);
     expect(isChannelAheadOf('release', 'beta')).toBe(false);
+  });
+});
+
+describe('三段号（需求 0225）', () => {
+  test('去掉通道、序号和构建信息', () => {
+    expect(coreVersionOf('0.3.1-beta')).toBe('0.3.1');
+    expect(coreVersionOf('0.4.1-alpha.2+1a2b3c4d')).toBe('0.4.1');
+  });
+
+  test('格式不对就报错', () => {
+    expect(() => coreVersionOf('0.3.1')).toThrow('要写成 <三段>-<通道>');
   });
 });

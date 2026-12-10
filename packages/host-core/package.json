@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./app-update-install": "./src/updates/app-update-install.ts",
+    "./release-signing": "./src/updates/release-signing.ts"
   },
   "dependencies": {
     "@cordisjs/fs": "workspace:*",

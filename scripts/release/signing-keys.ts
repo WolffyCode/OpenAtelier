@@ -8,7 +8,6 @@
  */
 import { execFileSync } from 'node:child_process';
 import {
-  createHash,
   createPrivateKey,
   createPublicKey,
   generateKeyPairSync,
@@ -30,6 +29,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { indexKeyIdOf, rawPublicKeyOf } from '@openatelier/host-core/release-signing';
 
 const OPENSSL = '/usr/bin/openssl';
 const SIGNING_CONFIG_FORMAT = 1;
@@ -46,9 +46,6 @@ const RSA_BITS = 3072;
 const P12_PASSWORD_BYTES = 24;
 /** 演练时随手签一段多长的随机字节。 */
 const SIGNATURE_SAMPLE_BYTES = 32;
-/** 钥匙编号取公钥 sha256 的前几位十六进制，总清单和插件包的签名文件里都写它。 */
-const KEY_ID_HEX_LENGTH = 16;
-const ED25519_RAW_KEY_BYTES = 32;
 /** Ed25519 公钥 SPKI 编码的固定前缀（RFC 8410），后面接原始 32 字节。 */
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 const CODE_SIGNING_USAGE = '1.3.6.1.5.5.7.3.3';
@@ -105,17 +102,6 @@ export interface KeyCheck {
   readonly item: string;
   readonly isPassed: boolean;
   readonly detail: string;
-}
-
-/** Ed25519 公钥原始 32 字节（base64）算出的钥匙编号：`ed25519:` + sha256 的前 16 位十六进制。 */
-export function indexKeyIdOf(publicKeyBase64: string): string {
-  const digest = createHash('sha256').update(Buffer.from(publicKeyBase64, 'base64')).digest('hex');
-  return `ed25519:${digest.slice(0, KEY_ID_HEX_LENGTH)}`;
-}
-
-function rawPublicKeyBase64(privateKey: KeyObject): string {
-  const spki = createPublicKey(privateKey).export({ type: 'spki', format: 'der' });
-  return spki.subarray(-ED25519_RAW_KEY_BYTES).toString('base64');
 }
 
 function writePrivateFile(path: string, content: string): void {
@@ -258,7 +244,7 @@ function indexKeyEntryOf(directory: string, role: KeyRole): IndexKeyEntry {
   if ('problem' in reading) {
     throw new Error(reading.problem);
   }
-  const publicKey = rawPublicKeyBase64(reading.privateKey);
+  const publicKey = rawPublicKeyOf(reading.privateKey);
   return { role, keyId: indexKeyIdOf(publicKey), publicKey };
 }
 
@@ -510,7 +496,7 @@ function checkIndexKey(roleDirectory: string, expected: IndexKeyEntry): KeyCheck
   if ('problem' in reading) {
     return [{ role, item: OPEN_INDEX_KEY_ITEM, isPassed: false, detail: reading.problem }];
   }
-  const publicKey = rawPublicKeyBase64(reading.privateKey);
+  const publicKey = rawPublicKeyOf(reading.privateKey);
   const sample = randomBytes(SIGNATURE_SAMPLE_BYTES);
   const signature = sign(null, sample, reading.privateKey);
   const expectedPublicKey = createPublicKey({

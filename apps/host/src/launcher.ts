@@ -11,7 +11,17 @@ import { fileURLToPath } from 'node:url';
 import { isSameRelease } from './app-version.ts';
 import { isPidRunning } from './host-lock.ts';
 import { parseLaunchLine, type LaunchLine, type RunningLine } from './launch-lines.ts';
-import { SHELL_SOCKET_NAME, WINDOW_CREDENTIALS_PATH } from './shell-socket.ts';
+import {
+  type AppInstallResult,
+  type InstallConfirmation,
+  installConfirmationSchema,
+} from '@openatelier/protocol';
+import {
+  CONFIRM_INSTALL_PATH,
+  INSTALL_RESULT_PATH,
+  SHELL_SOCKET_NAME,
+  WINDOW_CREDENTIALS_PATH,
+} from './shell-socket.ts';
 
 /** 怎么跑 host 的入口：可执行文件、参数，和给它的环境变量（数据目录、端口、凭据由启动器加上）。 */
 export interface HostCommand {
@@ -73,7 +83,10 @@ const EXIT_POLL_MS = 100;
 const NOT_LISTENING_RETRY_MS = 500;
 const MAX_LAUNCH_ATTEMPTS = 20;
 const STDERR_TAIL_CHARACTERS = 4000;
+const OK = 200;
 const NO_CONTENT = 204;
+/** 经 host.sock 问 host 的事最多等这么久：装更新前 host 拿一次总清单最多 10 秒（设计第 8.2 节），再留些余量。 */
+const SHELL_SOCKET_TIMEOUT_MS = 15_000;
 
 function addressOf(port: number): string {
   return `ws://127.0.0.1:${port}/ws`;
@@ -135,28 +148,90 @@ function firstLaunchLine(child: HostChild, exited: Promise<void>): Promise<Launc
   });
 }
 
-/** 经 `host.sock` 给已经在跑的 host 登记这份凭据。 */
-function registerCredential(home: string, credential: string): Promise<void> {
+interface ShellSocketReply {
+  readonly status: number | undefined;
+  readonly text: string;
+}
+
+/**
+ * 经 `<数据目录>/host.sock` 发一个 `POST`，正文是 JSON。{@link SHELL_SOCKET_TIMEOUT_MS} 内没回就放弃。
+ * @throws 连不上（host 不在）、超时
+ */
+function postToShellSocket(home: string, path: string, body: unknown): Promise<ShellSocketReply> {
   return new Promise((resolve, reject) => {
     const sent = request(
       {
         socketPath: join(home, SHELL_SOCKET_NAME),
-        path: WINDOW_CREDENTIALS_PATH,
+        path,
         method: 'POST',
         headers: { 'content-type': 'application/json' },
+        timeout: SHELL_SOCKET_TIMEOUT_MS,
       },
       (response) => {
-        response.resume();
-        if (response.statusCode === NO_CONTENT) {
-          resolve();
-          return;
-        }
-        reject(new Error(`host.sock 没收下凭据：${response.statusCode ?? '没有状态码'}`));
+        let text = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk: string) => {
+          text += chunk;
+        });
+        response.on('end', () => resolve({ status: response.statusCode, text }));
+        response.on('error', reject);
       },
     );
+    sent.on('timeout', () =>
+      sent.destroy(new Error(`host.sock ${String(SHELL_SOCKET_TIMEOUT_MS)} 毫秒没有回应`)),
+    );
     sent.on('error', reject);
-    sent.end(JSON.stringify({ credential }));
+    sent.end(JSON.stringify(body));
   });
+}
+
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // 不是 JSON：跟格式不对一样，由调用方报「host 没回能不能装」
+    return undefined;
+  }
+}
+
+/** 经 `host.sock` 给已经在跑的 host 登记这份凭据。 */
+async function registerCredential(home: string, credential: string): Promise<void> {
+  const reply = await postToShellSocket(home, WINDOW_CREDENTIALS_PATH, { credential });
+  if (reply.status !== NO_CONTENT) {
+    throw new Error(`host.sock 没收下凭据：${reply.status ?? '没有状态码'}`);
+  }
+}
+
+/**
+ * 装软件更新之前，请本机 host 的检查器马上再拿一次总清单，看这一版还能不能装（需求 0225，设计第 8.2 节第 2 步）。
+ * 只有拉起 host 的一方（主进程）调得到：走 `host.sock`，页面连不上。
+ * @throws 连不上 host、超时、host 回的不对时（调用方当「拿不到」处理）
+ */
+export async function confirmAppInstall(
+  home: string,
+  version: string,
+): Promise<InstallConfirmation> {
+  const reply = await postToShellSocket(home, CONFIRM_INSTALL_PATH, { version });
+  const parsed =
+    reply.status === OK ? installConfirmationSchema.safeParse(jsonOf(reply.text)) : undefined;
+  if (parsed?.success !== true) {
+    throw new Error(`host 没回能不能装：${reply.status ?? '没有状态码'}`);
+  }
+  return parsed.data;
+}
+
+/**
+ * 把换包结果（`swap-result.json` 的内容）交给本机 host 的检查器记下（需求 0225，设计第 8.4 节）。
+ * @throws 连不上 host、超时、host 没收下时
+ */
+export async function recordAppInstallResult(
+  home: string,
+  result: AppInstallResult,
+): Promise<void> {
+  const reply = await postToShellSocket(home, INSTALL_RESULT_PATH, result);
+  if (reply.status !== NO_CONTENT) {
+    throw new Error(`host 没收下换包结果：${reply.status ?? '没有状态码'}`);
+  }
 }
 
 /**

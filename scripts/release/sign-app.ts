@@ -8,26 +8,17 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { ReleaseChannel } from '@openatelier/sdk';
+import { appRequirementOf } from '@openatelier/host-core/app-update-install';
 import { ensureRcodesign } from './rcodesign.ts';
 
 const HELPER_SUFFIX = '.app';
 const FRAMEWORKS = join('Contents', 'Frameworks');
-const DESIGNATED_PREFIX = 'designated => ';
 
 /** 正式签名要的东西：p12 和口令文件，以及应用要认的两张证书的 SHA-1（现用、备用）。 */
 export interface SigningIdentity {
   readonly p12File: string;
   readonly p12PasswordFile: string;
   readonly certificateSha1s: readonly string[];
-}
-
-/** 应用认的身份：包名是这个，签名证书是现用或备用中的一张。 */
-export function appRequirementOf(bundleId: string, certificateSha1s: readonly string[]): string {
-  // codesign 打出来的指纹是小写，跟它比时一个写法
-  const leaves = certificateSha1s
-    .map((sha1) => `certificate leaf = H"${sha1.toLowerCase()}"`)
-    .join(' or ');
-  return `identifier "${bundleId}" and (${leaves})`;
 }
 
 export function plistValueOf(plist: string, key: string): string | undefined {
@@ -136,20 +127,4 @@ export function signApp(appPath: string, signing: Signing): void {
     signWithIdentity(rcodesign, appPath, identity);
   }
   execFileSync('/usr/bin/codesign', ['--verify', '--strict', '--deep', appPath], { stdio: 'pipe' });
-}
-
-/**
- * 应用签名里写的「认哪个身份」：`codesign -d -r-` 打的 `designated => …` 后面那段。ad-hoc 签的没有显式写，
- * codesign 打的是推出来的 `# designated => cdhash …`，也认。
- */
-export function designatedRequirementOf(appPath: string): string {
-  const output = execFileSync('/usr/bin/codesign', ['-d', '-r-', appPath], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-  });
-  const line = output
-    .split('\n')
-    .map((text) => text.replace(/^# /, ''))
-    .find((text) => text.startsWith(DESIGNATED_PREFIX));
-  return line?.slice(DESIGNATED_PREFIX.length) ?? '';
 }
