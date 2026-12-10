@@ -1,13 +1,14 @@
-import { changesSince, willClearCanvas } from '@openatelier/client-core';
-import type { AppInstallResult, AppUpdateState } from '@openatelier/protocol';
-import { formatMessage } from '@openatelier/sdk';
-import { Button, useLocale, useText, type ButtonVariant, type PlaceMenu } from '@openatelier/ui';
+import { changesSince, WORKBENCH_STORAGE_VERSION } from '@openatelier/client-core';
+import { willClearCanvas, type AppInstallResult, type AppUpdateState } from '@openatelier/protocol';
+import { formatMessage, relativeTimeOf, type RelativeTime } from '@openatelier/sdk';
+import { Button, useText, type ButtonVariant, type PlaceMenu } from '@openatelier/ui';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { AppUpdateActions, AppUpdateEntry } from '../app-update/app-update-context.ts';
 import { confirmationLines, updateMessages, type UpdateText } from '../app-update/update-text.ts';
 import { useDismiss } from '../overlay/use-dismiss.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import type { IslandEdge } from './island-geometry.ts';
+import type { InstallRequest } from './use-install-request.ts';
 import { usePlacedFromIsland, useShrinkIntoIsland } from './use-island-popover.ts';
 import styles from './update-panel.module.css';
 
@@ -28,12 +29,6 @@ interface Confirmation {
   readonly version: string;
   readonly canvasFormat: number;
 }
-
-/** 点了确认以后：等主进程回话（装得了应用就退出），或者装不了的原因。 */
-type InstallProgress =
-  | { readonly kind: 'idle' }
-  | { readonly kind: 'preparing' }
-  | { readonly kind: 'refused'; readonly reason: string };
 
 /** 面板里一行上的一个按钮；`id` 写进 `data-update-action`。 */
 interface RowAction {
@@ -57,7 +52,8 @@ interface RowContext {
   readonly state: AppUpdateState;
   readonly entry: AppUpdateEntry;
   readonly text: UpdateText;
-  readonly call: (label: string, action: () => Promise<unknown>) => void;
+  /** 调 host 的方法；`failure` 是失败时记进日志的那句话。 */
+  readonly call: (failure: string, action: () => Promise<unknown>) => void;
   readonly onConfirm: (confirmation: Confirmation) => void;
 }
 
@@ -83,7 +79,7 @@ function dismissAction(context: RowContext): RowAction {
   return {
     id: 'dismiss',
     label: text.updateDismiss,
-    run: () => call(text.updateDismiss, () => entry.service.dismiss()),
+    run: () => call('没能关掉这条提示', () => entry.service.dismiss()),
   };
 }
 
@@ -105,12 +101,12 @@ function availableRow(context: RowContext): RowContent | null {
         id: 'download',
         label: text.updateDownload,
         variant: PRIMARY,
-        run: () => call(text.updateDownload, () => entry.service.download()),
+        run: () => call('没能开始下载更新', () => entry.service.download()),
       },
       {
         id: 'skip',
         label: text.updateSkip,
-        run: () => call(text.updateSkip, () => entry.service.skip(release.version)),
+        run: () => call('没能跳过这一版', () => entry.service.skip(release.version)),
       },
     ],
   };
@@ -128,7 +124,7 @@ function downloadingRow(context: RowContext): RowContent {
       {
         id: 'cancel',
         label: text.updateCancel,
-        run: () => call(text.updateCancel, () => entry.service.cancelDownload()),
+        run: () => call('没能取消下载', () => entry.service.cancelDownload()),
       },
     ],
   };
@@ -180,7 +176,7 @@ function failedRow(context: RowContext): RowContent {
       {
         id: 'retry',
         label: text.updateRetry,
-        run: () => call(text.updateRetry, () => entry.service.retry()),
+        run: () => call('没能重新下载更新', () => entry.service.retry()),
       },
     ],
   };
@@ -377,21 +373,41 @@ function UpdateRow(props: { readonly row: RowContent | null }): ReactNode {
   );
 }
 
+/** 正在查、正在下、不查的时候点不了「检查更新」。 */
+const UNCHECKABLE_PHASES: ReadonlySet<Phase> = new Set(['disabled', 'checking', 'downloading']);
+
+/** 上次检查离现在多久，写成「10 分钟前」这样（设计第 9.2 节）。 */
+function relativeTextOf(relative: RelativeTime, text: UpdateText): string {
+  if (relative.unit === 'justNow') {
+    return text.updateCheckedJustNow;
+  }
+  if (relative.unit === 'yesterday') {
+    return text.updateCheckedYesterday;
+  }
+  const template = {
+    minutes: text.updateCheckedMinutesAgo,
+    hours: text.updateCheckedHoursAgo,
+    days: text.updateCheckedDaysAgo,
+  }[relative.unit];
+  return formatMessage(template, { count: String(relative.count) });
+}
+
 /** 第一行：当前版本、上次检查是什么时候、「检查更新」（正在查、正在下、不查时点不了）。 */
 function UpdateHeader(props: { readonly context: RowContext }): ReactNode {
   const { state, entry, text, call } = props.context;
-  const locale = useLocale();
+  // 打开面板那一刻的时间：面板开着的那一会儿不跟着走
+  const [nowMs] = useState(() => Date.now());
   const lastChecked =
     state.lastCheckedAt === undefined
       ? text.updateNeverChecked
       : formatMessage(text.updateLastChecked, {
-          time: new Date(state.lastCheckedAt).toLocaleString(locale),
+          time: relativeTextOf(relativeTimeOf(state.lastCheckedAt, nowMs), text),
         });
-  const isCheckable = !['disabled', 'checking', 'downloading'].includes(state.phase);
+  const isCheckable = !UNCHECKABLE_PHASES.has(state.phase);
   const check: RowAction = {
     id: 'check',
     label: text.updateCheck,
-    run: () => call(text.updateCheck, () => entry.service.check(true)),
+    run: () => call('没能检查更新', () => entry.service.check(true)),
   };
   return (
     <div className={styles.header}>
@@ -443,48 +459,18 @@ function ChangesList(props: { readonly state: AppUpdateState }): ReactNode {
 }
 
 /**
- * 确认以后交给 Mac 客户端的主进程去装（需求 0226）：装得了应用就退出，这次调用不再有回音；装不了回原因，照原话显示，
- * 能再点一次。浏览器页面里没有主进程，直接说只能在 Mac 客户端里装。
+ * 确认卡：确认以后交给浮岛那一层去装（`install`），等回话期间写「正在准备安装…」、两个按钮都点不了；装不了的原因写在
+ * 面板上面那一行，卡还开着能再点。
  */
-function useInstallRequest(
-  actions: AppUpdateActions | undefined,
-  confirmation: Confirmation,
-  text: UpdateText,
-): { readonly progress: InstallProgress; readonly confirm: () => void } {
-  const [progress, setProgress] = useState<InstallProgress>({ kind: 'idle' });
-  const confirm = (): void => {
-    if (actions === undefined) {
-      setProgress({ kind: 'refused', reason: text.updateDesktopOnly });
-      return;
-    }
-    setProgress({ kind: 'preparing' });
-    const request =
-      confirmation.kind === 'install' ? actions.install(confirmation.version) : actions.swapBack();
-    request.then(
-      (refusal) => {
-        if (refusal !== undefined) {
-          setProgress({ kind: 'refused', reason: refusal.reason });
-        }
-      },
-      (error: unknown) => {
-        const reason = error instanceof Error ? error.message : String(error);
-        setProgress({ kind: 'refused', reason });
-      },
-    );
-  };
-  return { progress, confirm };
-}
-
 function ConfirmCard(props: {
-  readonly entry: AppUpdateEntry;
+  readonly install: InstallRequest;
   readonly confirmation: Confirmation;
   readonly current: string;
   readonly onCancel: () => void;
 }): ReactNode {
-  const { confirmation } = props;
+  const { confirmation, install } = props;
   const text = useText(updateMessages);
-  const { progress, confirm } = useInstallRequest(props.entry.actions, confirmation, text);
-  const isPreparing = progress.kind === 'preparing';
+  const isPreparing = install.progress.kind === 'preparing';
   const isInstall = confirmation.kind === 'install';
   const title = formatMessage(isInstall ? text.updateConfirmInstall : text.updateConfirmSwapBack, {
     version: confirmation.version,
@@ -494,7 +480,7 @@ function ConfirmCard(props: {
     id: 'confirm',
     label: isInstall ? text.updateRestartInstall : text.updateConfirmGoBack,
     variant: PRIMARY,
-    run: confirm,
+    run: () => install.start({ kind: confirmation.kind, version: confirmation.version }),
   };
   return (
     <div className={styles.confirm} data-update-confirm={confirmation.kind}>
@@ -502,13 +488,12 @@ function ConfirmCard(props: {
       <ul className={styles.confirmLines}>
         {confirmationLines(text, {
           kind: confirmation.kind,
-          isCanvasCleared: willClearCanvas(confirmation.canvasFormat),
+          isCanvasCleared: willClearCanvas(confirmation.canvasFormat, WORKBENCH_STORAGE_VERSION),
           current: props.current,
         }).map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>
-      {progress.kind === 'refused' ? <div className={styles.warning}>{progress.reason}</div> : null}
       {isPreparing ? <div className={styles.muted}>{text.updatePreparing}</div> : null}
       <div className={styles.confirmButtons}>
         <ActionButton action={cancel} isDisabled={isPreparing} />
@@ -518,11 +503,34 @@ function ConfirmCard(props: {
   );
 }
 
+/** 装不了、退不回的原因：关了面板再开也还在，看过点「知道了」才拿掉。 */
+function refusalRowOf(install: InstallRequest, text: UpdateText): RowContent | null {
+  const { progress } = install;
+  if (progress.kind !== 'refused') {
+    return null;
+  }
+  return {
+    kind: 'refused',
+    tone: 'warning',
+    message: progress.reason,
+    actions: [{ id: 'dismissRefusal', label: text.updateDismiss, run: install.clearRefusal }],
+  };
+}
+
+/** 确认卡要换到的那一版还在不在：已下好的被撤回、上一个版本没了，卡就收起来，不停在旧版本上。 */
+function isStillOffered(confirmation: Confirmation, state: AppUpdateState): boolean {
+  if (confirmation.kind === 'install') {
+    return state.phase === 'ready' && state.release?.version === confirmation.version;
+  }
+  return state.previous?.version === confirmation.version;
+}
+
 function UpdatePanelBody(props: {
   readonly entry: AppUpdateEntry;
   readonly state: AppUpdateState;
+  readonly install: InstallRequest;
 }): ReactNode {
-  const { entry, state } = props;
+  const { entry, state, install } = props;
   const text = useText(updateMessages);
   const { runtime } = useWorkbench();
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -530,24 +538,27 @@ function UpdatePanelBody(props: {
     state,
     entry,
     text,
-    call: (label, action) => {
-      action().catch((error: unknown) => runtime.reportError(label, error));
+    call: (failure, action) => {
+      action().catch((error: unknown) => runtime.reportError(failure, error));
     },
     onConfirm: setConfirmation,
   };
+  const shownConfirmation =
+    confirmation !== null && isStillOffered(confirmation, state) ? confirmation : null;
   return (
     <>
       <UpdateHeader context={context} />
+      <UpdateRow row={refusalRowOf(install, text)} />
       <UpdateRow row={withdrawnRowOf(context)} />
       <UpdateRow row={noticeRowOf(context)} />
       <UpdateRow row={STATUS_ROWS[state.phase](context)} />
       <ChangesList state={state} />
       <UpdateRow row={previousRowOf(context)} />
-      {confirmation === null ? null : (
+      {shownConfirmation === null ? null : (
         <ConfirmCard
-          key={confirmation.version}
-          entry={entry}
-          confirmation={confirmation}
+          key={shownConfirmation.version}
+          install={install}
+          confirmation={shownConfirmation}
           current={state.current}
           onCancel={() => setConfirmation(null)}
         />
@@ -564,6 +575,7 @@ function UpdatePanelBody(props: {
 export function UpdatePanel(props: {
   readonly entry: AppUpdateEntry;
   readonly state: AppUpdateState | undefined;
+  readonly install: InstallRequest;
   readonly edge: IslandEdge;
   readonly place: PlaceMenu;
   readonly openerRef: RefObject<HTMLElement | null>;
@@ -590,7 +602,7 @@ export function UpdatePanel(props: {
       {state === undefined ? (
         <div className={styles.muted}>{text.updateNotConnected}</div>
       ) : (
-        <UpdatePanelBody entry={props.entry} state={state} />
+        <UpdatePanelBody entry={props.entry} state={state} install={props.install} />
       )}
     </div>
   );

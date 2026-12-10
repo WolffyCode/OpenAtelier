@@ -10,7 +10,7 @@ import {
 } from '@openatelier/web/desktop-bridge';
 import { HOST_ENTRY, type HostAppUpdate, LocalHost } from '@openatelier/host/launcher';
 import { appRequirementOf } from '@openatelier/host-core/app-update-install';
-import { RELEASE_SITE_URL, RELEASES_PAGE_URL } from '@openatelier/protocol';
+import { RELEASE_SITE_URL, RELEASES_PAGE_URL, willClearCanvas } from '@openatelier/protocol';
 import type { Locale } from '@openatelier/sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } from 'electron';
 import { readFileSync } from 'node:fs';
@@ -483,7 +483,7 @@ async function swapBackFromMenu(locale: Locale): Promise<void> {
         locale,
         previous,
         current: appInfo.version,
-        isCanvasCleared: previous.canvasFormat !== appInfo.dataFormats.canvas,
+        isCanvasCleared: willClearCanvas(previous.canvasFormat, appInfo.dataFormats.canvas),
       }),
     );
     if (response !== SWAP_BACK_CONFIRM) {

@@ -80,7 +80,7 @@ test('应用菜单：应用、编辑、显示、窗口四组；关于下面是�
   await desktop.quit(app);
 });
 
-test('点「检查更新…」：浮岛弹出更新面板', async () => {
+test('点「检查更新…」：浮岛弹出更新面板，开发版写不检查的原因（host 推来的真状态）', async () => {
   const { app, window } = await desktop.launch();
   await expect
     .poll(async () => (await menuOf(app)).appItems.some((item) => item.id === 'check-for-updates'))
@@ -96,19 +96,26 @@ test('点「检查更新…」：浮岛弹出更新面板', async () => {
   });
   const panel = window.getByRole('dialog', { name: '软件更新' });
   await expect(panel).toBeVisible();
+  await expect(panel.getByText(/^不检查更新：/)).toBeVisible();
   await desktop.quit(app);
 });
 
 test('页面让主进程在访达里显示应用、打开 release 页面：显示哪个包、开哪个地址都由主进程定', async () => {
   const { app, window } = await desktop.launch();
   const shellCalls = await recordShellCalls(app);
+  // 页面硬塞路径和地址进来也不认：preload 不往主进程传参数，显示哪个包、开哪个地址只由主进程定
   await window.evaluate(() => {
-    globalThis.openatelierAppUpdate?.revealApp();
-    globalThis.openatelierAppUpdate?.openReleasesPage();
+    const bridge = globalThis.openatelierAppUpdate;
+    if (bridge === undefined) {
+      throw new Error('页面里没有 openatelierAppUpdate');
+    }
+    Reflect.apply(Reflect.get(bridge, 'revealApp'), bridge, ['/etc']);
+    Reflect.apply(Reflect.get(bridge, 'openReleasesPage'), bridge, ['https://example.com']);
   });
   await expect.poll(shellCalls).toHaveLength(2);
   const [reveal, open] = await shellCalls();
   expect(reveal).toMatch(/^showItemInFolder:.+\.app$/);
+  expect(reveal).not.toContain('/etc');
   expect(open).toBe(`openExternal:${RELEASES_PAGE}`);
   await desktop.quit(app);
 });

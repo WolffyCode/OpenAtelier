@@ -2,12 +2,7 @@ import type { AppUpdateState } from '@openatelier/protocol';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestHosts, settle, TEST_ENDPOINT } from '../hosts/testing.ts';
 import { WORKBENCH_STORAGE_VERSION } from '../storage/schema.ts';
-import {
-  appUpdateSignalOf,
-  AppUpdateService,
-  changesSince,
-  willClearCanvas,
-} from './app-update-service.ts';
+import { appUpdateSignalOf, AppUpdateService, changesSince } from './app-update-service.ts';
 
 const TOPIC = 'appUpdate.state';
 const LOCAL_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test/ws', isLocal: true };
@@ -85,11 +80,6 @@ describe('按钮出不出、小圆点什么颜色（需求 0227）', () => {
 });
 
 describe('确认卡要的', () => {
-  test('画布格式号跟这一版不一样才会清空', () => {
-    expect(willClearCanvas(WORKBENCH_STORAGE_VERSION)).toBe(false);
-    expect(willClearCanvas(WORKBENCH_STORAGE_VERSION + 1)).toBe(true);
-  });
-
   test('更新内容只列现在用的这一版之后的；版本号认不出的不列', () => {
     const changes = [
       { version: '0.3.1-beta', title: 'fix: 新的', commit: 'aaaaaaaa' },

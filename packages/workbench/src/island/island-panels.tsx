@@ -93,7 +93,7 @@ export function IslandPanelView(props: {
   const place: PlaceMenu = (popup) =>
     placeFromIsland(barRef.current, openerRef.current, edge)(popup);
   if (panel.kind === 'update') {
-    const { entry, view } = props.update;
+    const { entry, view, install } = props.update;
     if (entry === undefined) {
       return null;
     }
@@ -101,6 +101,7 @@ export function IslandPanelView(props: {
       <UpdatePanel
         entry={entry}
         state={view.state}
+        install={install}
         edge={edge}
         place={place}
         openerRef={updateButtonRef}

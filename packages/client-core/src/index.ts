@@ -1,8 +1,8 @@
 export {
+  APP_UPDATE_NOT_CONNECTED,
   appUpdateSignalOf,
   AppUpdateService,
   changesSince,
-  willClearCanvas,
   type AppUpdateSignal,
   type AppUpdateView,
 } from './app-update/app-update-service.ts';

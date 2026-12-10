@@ -1,16 +1,19 @@
 import '@openatelier/ui/theme.css';
 import { WORKBENCH_STORAGE_VERSION } from '@openatelier/client-core';
 import type { AppInstallResult, AppUpdateState } from '@openatelier/protocol';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { InstallRefusal } from '../app-update/app-update-context.ts';
 import { createFakeAppUpdate, type FakeAppUpdate } from '../app-update/app-update-testing.ts';
 import { renderWorkbench } from '../testing.tsx';
+import type { IslandEdge } from './island-geometry.ts';
+import { placeFromIsland } from './place-from-island.ts';
 
 const island = page.getByRole('toolbar', { name: '浮岛' });
 const updateButton = island.getByRole('button', { name: '软件更新' });
 const panel = page.getByRole('dialog', { name: '软件更新' });
 const HIDE_OVERLAYS = '{Meta>}{Backslash}{/Meta}';
+const ISLAND_EDGES: readonly IslandEdge[] = ['top', 'right', 'bottom', 'left'];
 const CURRENT = '0.3.0-beta';
 const NEXT = '0.3.1-beta';
 const PREVIOUS = '0.2.9-beta';
@@ -62,14 +65,62 @@ function actionIn(name: string): HTMLButtonElement {
 
 async function renderWithUpdate(
   state: AppUpdateState,
-  options: { readonly hasActions?: boolean } = {},
+  options: { readonly hasActions?: boolean; readonly motion?: 'reduced' | 'full' } = {},
 ): Promise<
   FakeAppUpdate & { readonly runtime: Awaited<ReturnType<typeof renderWorkbench>>['runtime'] }
 > {
   const fake = createFakeAppUpdate(options);
   fake.show(state);
-  const { runtime } = await renderWorkbench({ appUpdate: fake.entry });
+  const { runtime } = await renderWorkbench({
+    appUpdate: fake.entry,
+    ...(options.motion === undefined ? {} : { motion: options.motion }),
+  });
   return { ...fake, runtime };
+}
+
+/** 等浮岛那一层里的动画（展开、按钮长出来、面板长出来）都播完。 */
+async function islandSettled(): Promise<void> {
+  const layer = document.querySelector('[data-island-layer]');
+  const animations = layer?.getAnimations({ subtree: true }) ?? [];
+  await Promise.allSettled(animations.map((animation) => animation.finished));
+}
+
+/** 面板摆的位置，跟停稳以后从更新按钮弹出该在的位置差多少像素（左、上取大的那个）。 */
+function panelOffsetFromButton(): number {
+  const bar = island.element();
+  const panelElement = panel.element();
+  if (!(panelElement instanceof HTMLElement)) {
+    throw new Error('更新面板不是 HTML 元素');
+  }
+  const edge = ISLAND_EDGES.find((each) => each === bar.getAttribute('data-island-edge'));
+  if (edge === undefined) {
+    throw new Error('浮岛上没写贴在哪条边');
+  }
+  const expected = placeFromIsland(
+    bar,
+    updateButton.element(),
+    edge,
+  )({
+    width: panelElement.offsetWidth,
+    height: panelElement.offsetHeight,
+  });
+  return Math.max(
+    Math.abs(Number.parseFloat(panelElement.style.left) - expected.left),
+    Math.abs(Number.parseFloat(panelElement.style.top) - expected.top),
+  );
+}
+
+/** 更新按钮播过的动画的关键帧：照常播，只是记下来。 */
+function recordButtonKeyframes(): () => unknown[] {
+  const spy = vi.spyOn(Element.prototype, 'animate');
+  onTestFinished(() => spy.mockRestore());
+  return () =>
+    spy.mock.calls.flatMap(([keyframes], index) => {
+      const element = spy.mock.contexts[index];
+      const isUpdateButton =
+        element instanceof Element && element.hasAttribute('data-island-update');
+      return isUpdateButton && Array.isArray(keyframes) ? keyframes : [];
+    });
 }
 
 async function openPanel(): Promise<void> {
@@ -142,12 +193,35 @@ describe('浮岛上的更新按钮（需求 0227，设计第 9.1 节）', () => 
   });
 });
 
+describe('按钮出现、消失的动画', () => {
+  test('平常：淡入加一点缩放', async () => {
+    const recorded = recordButtonKeyframes();
+    const fake = await renderWithUpdate(stateOf(), { motion: 'full' });
+    fake.show(stateOf({ phase: 'available', release: RELEASE }));
+    await expect.element(updateButton).toBeVisible();
+    expect(JSON.stringify(recorded())).toContain('scale(');
+  });
+
+  test('开了「减少动态效果」：只淡入淡出，关键帧里没有 transform', async () => {
+    const recorded = recordButtonKeyframes();
+    const fake = await renderWithUpdate(stateOf());
+    fake.show(stateOf({ phase: 'available', release: RELEASE }));
+    await expect.element(updateButton).toBeVisible();
+    expect(recorded().length).toBeGreaterThan(0);
+    expect(JSON.stringify(recorded())).not.toContain('transform');
+  });
+});
+
 describe('更新面板（设计第 9.2 节）', () => {
   test('点按钮开关面板；第一行当前版本和「检查更新」，点了手动查一次', async () => {
     const fake = await renderWithUpdate(stateOf({ phase: 'available', release: RELEASE }));
     await openPanel();
     await expect.element(panel.getByText(`当前版本 ${CURRENT}`)).toBeVisible();
     await expect.element(panel.getByText('还没检查过')).toBeVisible();
+    // 面板按打开那一刻算，取十分半钟前，不卡在整十分钟的边上
+    const tenMinutesAgo = new Date(Date.now() - 10.5 * 60_000).toISOString();
+    fake.show(stateOf({ phase: 'available', release: RELEASE, lastCheckedAt: tenMinutesAgo }));
+    await expect.element(panel.getByText('上次检查：10 分钟前')).toBeVisible();
     actionIn('check').click();
     expect(fake.service.check).toHaveBeenCalledWith(true);
     await updateButton.click();
@@ -256,6 +330,37 @@ describe('确认卡（设计第 9.3 节）', () => {
     expect(actionIn('confirm').disabled).toBe(false);
   });
 
+  test('等回话时关掉面板：按钮写「正在准备安装…」点不了；装不了以后再打开还看得到原因，「知道了」拿掉', async () => {
+    const fake = await renderWithUpdate(stateOf({ phase: 'ready', release: RELEASE }));
+    const pending = Promise.withResolvers<InstallRefusal | undefined>();
+    fake.actions.install.mockReturnValue(pending.promise);
+    await openPanel();
+    actionIn('install').click();
+    await expect.element(panel.getByText(`重启并安装到 ${NEXT}？`)).toBeVisible();
+    actionIn('confirm').click();
+    await expect.element(panel.getByText('正在准备安装…')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => panel.query()).toBeNull();
+    await expect.element(updateButton).toHaveTextContent('正在准备安装…');
+    await expect.element(updateButton).toBeDisabled();
+    pending.resolve({ reason: '还有一次安装没结束' });
+    await expect.element(updateButton).toBeEnabled();
+    await openPanel();
+    await expect.element(panel.getByText('还有一次安装没结束')).toBeVisible();
+    actionIn('dismissRefusal').click();
+    await expect.poll(() => panel.getByText('还有一次安装没结束').query()).toBeNull();
+  });
+
+  test('确认卡开着时那一版不再提供（已下好的被撤回）：卡收起来', async () => {
+    const fake = await renderWithUpdate(stateOf({ phase: 'ready', release: RELEASE }));
+    await openPanel();
+    actionIn('install').click();
+    await expect.element(panel.getByText(`重启并安装到 ${NEXT}？`)).toBeVisible();
+    fake.show(stateOf({ notice: `${NEXT} 已撤回` }));
+    await expect.element(panel.getByText(`${NEXT} 已撤回`)).toBeVisible();
+    expect(panel.getByText(`重启并安装到 ${NEXT}？`).query()).toBeNull();
+  });
+
   test('新版画布格式不一样：写明画布会清空、退回以后也是空的', async () => {
     const release = { ...RELEASE, canvasFormat: WORKBENCH_STORAGE_VERSION + 1 };
     await renderWithUpdate(stateOf({ phase: 'ready', release }));
@@ -311,10 +416,27 @@ describe('应用菜单的「检查更新…」（设计第 9.6 节）', () => {
     expect(fake.runtime.settings.getState().isOpen).toBe(false);
     await expect.element(updateButton).toBeVisible();
     expect(fake.service.check).toHaveBeenCalledWith(true);
-    // 等浮岛停稳才弹：面板贴着浮岛，不在缩着的半路上量
-    const islandBox = island.element().getBoundingClientRect();
-    const panelBox = panel.element().getBoundingClientRect();
-    expect(panelBox.bottom).toBeLessThanOrEqual(islandBox.top);
+  });
+
+  // 真播动画：开了「减少动态效果」时浮岛不缩放，量歪了也看不出来（画布交接里的坑）
+  test('从圆点展开时等浮岛和更新按钮都停稳再弹：面板摆在停稳以后从按钮弹出的位置', async () => {
+    const fake = await renderWithUpdate(stateOf({ phase: 'upToDate' }), { motion: 'full' });
+    await userEvent.keyboard(HIDE_OVERLAYS);
+    await islandSettled();
+    fake.requestOpen();
+    await expect.element(panel).toBeVisible();
+    await islandSettled();
+    expect(panelOffsetFromButton()).toBeLessThan(1);
+  });
+
+  test('按钮平时不出时：先让按钮长出来，停稳再从它那里弹', async () => {
+    const fake = await renderWithUpdate(stateOf({ phase: 'upToDate' }), { motion: 'full' });
+    await expect.element(island).toBeVisible();
+    expect(updateButton.query()).toBeNull();
+    fake.requestOpen();
+    await expect.element(panel).toBeVisible();
+    await islandSettled();
+    expect(panelOffsetFromButton()).toBeLessThan(1);
   });
 
   test('还没连上本机后台：从菜单打开面板，写还没连上', async () => {

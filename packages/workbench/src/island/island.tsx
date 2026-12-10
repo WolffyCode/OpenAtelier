@@ -31,7 +31,7 @@ import { IslandBackButton, IslandCanvasButton, IslandGearButton } from './island
 import { IslandPanelView, useIslandPanels, type IslandPanels } from './island-panels.tsx';
 import { saveIslandPlacement } from './island-prefs.ts';
 import { IslandUpdateButton } from './island-update-button.tsx';
-import { useIslandUpdate, type IslandUpdate } from './use-island-update.ts';
+import { isUpdateButtonShown, useIslandUpdate, type IslandUpdate } from './use-island-update.ts';
 import styles from './island.module.css';
 
 const TOOLBAR_ROLE = 'toolbar';
@@ -500,7 +500,10 @@ function IslandDot(props: {
     >
       <span className={styles.dotMark} />
       {props.signal === 'none' ? null : (
-        <span className={styles.dotHint} data-update-signal={props.signal} />
+        <span
+          className={joinClassNames(styles.hintDot, styles.onDot)}
+          data-update-signal={props.signal}
+        />
       )}
     </button>
   );
@@ -521,6 +524,7 @@ function IslandBarContents(props: {
   const { isOpen: isSettingsOpen } = useSettingsState();
   // 面板缩回去的那一下按钮也还在：面板是从它那里长出来、缩回去的
   const isUpdatePanelShown = panels.panel?.kind === 'update';
+  const isPreparingInstall = update.install.progress.kind === 'preparing';
   return (
     <>
       <span
@@ -545,8 +549,12 @@ function IslandBarContents(props: {
         <IslandUpdateButton
           buttonRef={refs.updateButton}
           signal={update.view.signal}
-          isShown={!isSettingsOpen && (update.view.signal !== 'none' || isUpdatePanelShown)}
+          isShown={isUpdateButtonShown(update, {
+            isPanelShown: isUpdatePanelShown,
+            isSettingsOpen,
+          })}
           isPanelOpen={isUpdatePanelShown && !panels.isClosing}
+          isPreparing={isPreparingInstall}
           onToggle={panels.toggleUpdate}
         />
       )}

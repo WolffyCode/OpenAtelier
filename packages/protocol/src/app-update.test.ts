@@ -5,7 +5,16 @@ import {
   appUpdateContract,
   appUpdatePhaseSchema,
   appUpdateStateSchema,
+  willClearCanvas,
 } from './app-update.ts';
+
+describe('换过去画布会不会清空（需求 0227）', () => {
+  test('格式号跟现在这一版不一样才清空', () => {
+    expect(willClearCanvas(3, 3)).toBe(false);
+    expect(willClearCanvas(4, 3)).toBe(true);
+    expect(willClearCanvas(2, 3)).toBe(true);
+  });
+});
 
 describe('appUpdate 话题（需求 0225，0227 的界面照它写）', () => {
   test('方法和话题', () => {

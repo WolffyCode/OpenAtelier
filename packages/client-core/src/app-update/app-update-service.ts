@@ -12,7 +12,6 @@ import {
   type TopicHandle,
 } from '@openatelier/sdk';
 import { createChangeNotifier } from '../notifier.ts';
-import { WORKBENCH_STORAGE_VERSION } from '../storage/schema.ts';
 
 /**
  * 软件更新在页面这一侧的状态（需求 0227）：跟着本机 host 订阅 `appUpdate.state`，算浮岛上的「更新」按钮出不出、
@@ -29,7 +28,8 @@ export interface AppUpdateView {
   readonly signal: AppUpdateSignal;
 }
 
-const NOT_CONNECTED: AppUpdateView = { state: undefined, signal: 'none' };
+/** 还没连上本机 host：没有状态，按钮不出。 */
+export const APP_UPDATE_NOT_CONNECTED: AppUpdateView = { state: undefined, signal: 'none' };
 
 /** 有了就该让人看一眼的：有新版本、正在下、下好了。 */
 const INFO_PHASES: ReadonlySet<AppUpdateState['phase']> = new Set([
@@ -62,13 +62,6 @@ export function appUpdateSignalOf(state: AppUpdateState | undefined): AppUpdateS
   return isInfo ? 'info' : 'none';
 }
 
-/**
- * 换到画布格式号是 `canvasFormat` 的版本，画布布局会不会清空：跟这一版的格式不一样，那边按全局规矩当没有（设计第 9.3 节）。
- */
-export function willClearCanvas(canvasFormat: number): boolean {
-  return canvasFormat !== WORKBENCH_STORAGE_VERSION;
-}
-
 /** 新版本的更新内容里，只留「现在用的」之后的那几条（设计第 6.3 节）；版本号认不出的当不在这之后。 */
 export function changesSince(current: string, changes: readonly AppChange[]): AppChange[] {
   return changes.filter((change) => {
@@ -89,7 +82,7 @@ export class AppUpdateService {
   private readonly stopFollowing: () => void;
   private followedHostId: HostId | null = null;
   private subscription: TopicHandle | undefined;
-  private view: AppUpdateView = NOT_CONNECTED;
+  private view: AppUpdateView = APP_UPDATE_NOT_CONNECTED;
 
   constructor(hosts: HostConnections) {
     this.hosts = hosts;
@@ -183,7 +176,8 @@ export class AppUpdateService {
     if (state === this.view.state) {
       return;
     }
-    this.view = state === undefined ? NOT_CONNECTED : { state, signal: appUpdateSignalOf(state) };
+    this.view =
+      state === undefined ? APP_UPDATE_NOT_CONNECTED : { state, signal: appUpdateSignalOf(state) };
     this.changes.notify();
   }
 }

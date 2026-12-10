@@ -16,10 +16,12 @@ const ENTER_MS = 160;
 const LEAVE_MS = 120;
 
 function playPresence(element: HTMLElement, isEntering: boolean): Animation {
-  const hidden: Keyframe = prefersReducedMotion()
+  // 开了「减少动态效果」只淡入淡出，关键帧里一点 transform 都不带
+  const isReduced = prefersReducedMotion();
+  const hidden: Keyframe = isReduced
     ? { opacity: 0 }
     : { opacity: 0, transform: `scale(${String(ENTER_FROM_SCALE)})` };
-  const shown: Keyframe = { opacity: 1, transform: 'none' };
+  const shown: Keyframe = isReduced ? { opacity: 1 } : { opacity: 1, transform: 'none' };
   return element.animate(isEntering ? [hidden, shown] : [shown, hidden], {
     duration: isEntering ? ENTER_MS : LEAVE_MS,
     easing: MOTION_EASING,
@@ -32,6 +34,7 @@ function UpdateButtonView(props: {
   readonly signal: AppUpdateSignal;
   readonly presence: IslandPresence;
   readonly isPanelOpen: boolean;
+  readonly isPreparing: boolean;
   readonly onToggle: () => void;
 }): ReactNode {
   const { buttonRef } = props;
@@ -61,11 +64,15 @@ function UpdateButtonView(props: {
       aria-expanded={props.isPanelOpen}
       title={text.updatePanelLabel}
       inert={isClosing}
+      disabled={props.isPreparing}
+      aria-busy={props.isPreparing}
       data-island-update
       onClick={props.onToggle}
     >
       <Icon name={UPDATE_ICON} size={ICON_SIZE} />
-      <span className={styles.itemLabel}>{text.updateButton}</span>
+      <span className={styles.itemLabel}>
+        {props.isPreparing ? text.updatePreparing : text.updateButton}
+      </span>
       {props.signal === 'none' ? null : (
         <span className={styles.hintDot} data-update-signal={props.signal} />
       )}
@@ -83,6 +90,7 @@ export function IslandUpdateButton(props: {
   readonly signal: AppUpdateSignal;
   readonly isShown: boolean;
   readonly isPanelOpen: boolean;
+  readonly isPreparing: boolean;
   readonly onToggle: () => void;
 }): ReactNode {
   const presence = useIslandPresence(props.isShown);
@@ -96,6 +104,7 @@ export function IslandUpdateButton(props: {
       signal={props.signal}
       presence={presence}
       isPanelOpen={props.isPanelOpen}
+      isPreparing={props.isPreparing}
       onToggle={props.onToggle}
     />
   );

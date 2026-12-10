@@ -1,4 +1,8 @@
-import type { AppUpdateService, AppUpdateView } from '@openatelier/client-core';
+import {
+  APP_UPDATE_NOT_CONNECTED,
+  type AppUpdateService,
+  type AppUpdateView,
+} from '@openatelier/client-core';
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 
 /**
@@ -47,7 +51,6 @@ export function useAppUpdateEntry(): AppUpdateEntry | undefined {
 }
 
 const NOTHING_TO_SUBSCRIBE = (): (() => void) => () => undefined;
-const NOT_CONNECTED: AppUpdateView = { state: undefined, signal: 'none' };
 
 /** 软件更新此刻的样子，变了就重画。 */
 export function useAppUpdateView(entry: AppUpdateEntry | undefined): AppUpdateView {
@@ -58,5 +61,5 @@ export function useAppUpdateView(entry: AppUpdateEntry | undefined): AppUpdateVi
       service === undefined ? NOTHING_TO_SUBSCRIBE() : service.subscribe(listener),
     [service],
   );
-  return useSyncExternalStore(subscribe, () => service?.current() ?? NOT_CONNECTED);
+  return useSyncExternalStore(subscribe, () => service?.current() ?? APP_UPDATE_NOT_CONNECTED);
 }

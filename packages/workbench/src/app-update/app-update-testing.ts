@@ -1,4 +1,8 @@
-import { appUpdateSignalOf, type AppUpdateView } from '@openatelier/client-core';
+import {
+  APP_UPDATE_NOT_CONNECTED,
+  appUpdateSignalOf,
+  type AppUpdateView,
+} from '@openatelier/client-core';
 import type { AppUpdateState } from '@openatelier/protocol';
 import { vi, type Mock } from 'vitest';
 import type { AppUpdateActions, AppUpdateCalls, AppUpdateEntry } from './app-update-context.ts';
@@ -20,7 +24,7 @@ export interface FakeAppUpdate {
 export function createFakeAppUpdate(
   options: { readonly hasActions?: boolean } = {},
 ): FakeAppUpdate {
-  let view: AppUpdateView = { state: undefined, signal: 'none' };
+  let view: AppUpdateView = APP_UPDATE_NOT_CONNECTED;
   const listeners = new Set<() => void>();
   const openListeners = new Set<() => void>();
   const service = {

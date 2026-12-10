@@ -198,20 +198,11 @@ button.item:hover {
 .hintDot[data-update-signal='warning'] {
   background: var(--oa-warning);
 }
-/* 收成圆点时，更新有消息就叠一个小圆点在上面 */
-.dotHint {
-  position: absolute;
+/* 收成圆点时，更新有消息就叠一个小圆点在上面：跟按钮上的同一个，只是贴得更靠角、描边换成圆点的底色 */
+.hintDot.onDot {
   top: 2px;
   right: 2px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--oa-info);
   box-shadow: 0 0 0 2px var(--oa-island);
-  pointer-events: none;
-}
-.dotHint[data-update-signal='warning'] {
-  background: var(--oa-warning);
 }
 /* 齿轮：设置开着时亮着，底变项目蓝、转 90° */
 .gear svg {
