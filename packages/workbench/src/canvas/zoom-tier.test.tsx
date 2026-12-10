@@ -63,11 +63,11 @@ function fireMouse(type: 'dblclick' | 'contextmenu', target: Element): MouseEven
   return event;
 }
 
-describe('缩放的三档（需求 0189）', () => {
-  test('≥ 60% 照常：卡里的内容接鼠标，没有摘要面', async () => {
+describe('缩放的三档（需求 0189、0217）', () => {
+  test('≥ 50% 照常：卡里的内容接鼠标，没有摘要面', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, CARD);
-    await zoomTo(runtime, 0.6);
+    await zoomTo(runtime, 0.5);
     expect(tierOnScreen()).toBe('full');
     expect(getComputedStyle(bodyOf(cardId)).pointerEvents).toBe('auto');
     expect(summaryOf(cardId)).toBeNull();
@@ -79,7 +79,7 @@ describe('缩放的三档（需求 0189）', () => {
     const textbox = cardLocator(cardId).getByRole('textbox');
     await userEvent.fill(textbox, '原样');
     expect(document.activeElement).toBe(textbox.element());
-    await zoomTo(runtime, 0.5);
+    await zoomTo(runtime, 0.45);
     expect(tierOnScreen()).toBe('glance');
     await expect.poll(() => document.activeElement).toBe(cardElement(cardId));
     // 焦点不在卡里（在页面上）时缩小：不去抢焦点
@@ -89,10 +89,10 @@ describe('缩放的三档（需求 0189）', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  test('30%～60% 缩略：内容照常画但不接鼠标；按住卡里面拖是挪整张卡，挪的是屏幕距离除以缩放', async () => {
+  test('30%～50% 缩略：内容照常画但不接鼠标；按住卡里面拖是挪整张卡，挪的是屏幕距离除以缩放', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, CARD);
-    await zoomTo(runtime, 0.5);
+    await zoomTo(runtime, 0.4);
     expect(tierOnScreen()).toBe('glance');
     const body = bodyOf(cardId);
     expect(getComputedStyle(body).pointerEvents).toBe('none');
@@ -101,7 +101,7 @@ describe('缩放的三档（需求 0189）', () => {
     pressAndDrag(body, from, { x: from.x + 40, y: from.y + 20 });
     await expect.poll(() => cardElement(cardId).getAttribute('data-lifted')).toBe('true');
     releasePointer({ x: from.x + 40, y: from.y + 20 });
-    await expect.poll(() => cardRectOf(runtime, cardId)).toMatchObject({ x: 120, y: 80 });
+    await expect.poll(() => cardRectOf(runtime, cardId)).toMatchObject({ x: 140, y: 90 });
     expect(cardElement(cardId).getAttribute('data-focused')).toBe('true');
   });
 
@@ -120,7 +120,7 @@ describe('缩放的三档（需求 0189）', () => {
   test('缩略档双击卡：镜头飞回 100%，卡放得下就停在画布区正中', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, CARD);
-    await zoomTo(runtime, 0.5);
+    await zoomTo(runtime, 0.4);
     fireMouse('dblclick', bodyOf(cardId));
     await expect.poll(() => cameraOnScreen().zoom, { timeout: 2000 }).toBe(1);
     expect(activeCanvasOf(runtime).getState().maximizedCardId).toBeNull();
@@ -133,7 +133,7 @@ describe('缩放的三档（需求 0189）', () => {
   test('镜头飞回 100% 的半路按 ⌘-：飞行停下，从半路那个比例缩一档，不再飞回 100%（需求 0189）', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, CARD);
-    await zoomTo(runtime, 0.5);
+    await zoomTo(runtime, 0.4);
     fireMouse('dblclick', bodyOf(cardId));
     await expect.poll(() => cameraOnScreen().zoom).toBeGreaterThan(0.6);
     const midway = cameraOnScreen().zoom;
@@ -153,7 +153,7 @@ describe('缩放的三档（需求 0189）', () => {
   test('缩略档在卡里面点右键：出当前页签的菜单，不出「新增卡片」', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, CARD);
-    await zoomTo(runtime, 0.5);
+    await zoomTo(runtime, 0.4);
     const event = fireMouse('contextmenu', bodyOf(cardId));
     expect(event.defaultPrevented).toBe(true);
     await expect.element(page.getByRole('menuitem', { name: /^新增页签/u })).toBeInTheDocument();
@@ -201,9 +201,9 @@ describe('缩放的三档（需求 0189）', () => {
     expect(tierOnScreen()).toBe('summary');
     await zoomTo(runtime, 0.34);
     expect(tierOnScreen()).toBe('glance');
-    await zoomTo(runtime, 0.62);
+    await zoomTo(runtime, 0.52);
     expect(tierOnScreen()).toBe('glance');
-    await zoomTo(runtime, 0.64);
+    await zoomTo(runtime, 0.54);
     expect(tierOnScreen()).toBe('full');
   });
 

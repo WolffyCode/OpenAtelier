@@ -269,6 +269,56 @@ describe('平移和滚轮（需求 0186）', () => {
     expect(stillThere.y).toBeCloseTo(anchor.y, 1);
   });
 
+  test('⌘ + 滚轮跟 ⌃ 一样以指针为中心缩放（需求 0217）：指针在选中的卡的内容上也是缩放画布，内容不滚', async () => {
+    const { runtime } = await renderWorkbench();
+    const cardId = await placeCard(runtime, SMALL_CARD);
+    const textArea = await fillNoteWithLines(cardId);
+    await userEvent.click(textArea);
+    const scrolledBefore = textArea.scrollTop;
+    await waitForNextWheelGesture();
+    const anchor = clientPointOf({ x: 100, y: 150 });
+    const event = fireWheel(textArea, {
+      deltaY: -100,
+      metaKey: true,
+      clientX: anchor.x,
+      clientY: anchor.y,
+    });
+    expect(event.defaultPrevented).toBe(true);
+    const camera = cameraOnScreen();
+    expect(camera.zoom).toBeGreaterThan(1);
+    const stillThere = clientPointOf({ x: 100, y: 150 }, camera);
+    expect(stillThere.x).toBeCloseTo(anchor.x, 1);
+    expect(stillThere.y).toBeCloseTo(anchor.y, 1);
+    expect(textArea.scrollTop).toBe(scrolledBefore);
+  });
+
+  test.each([
+    ['⌃', { ctrlKey: true }],
+    ['⌘', { metaKey: true }],
+  ])(
+    '临时放大着一张卡时 %s + 滚轮：先还原（跟 Esc 同一条路），这一下接着以指针为中心缩放画布（需求 0217）',
+    async (_key, modifier) => {
+      const { runtime } = await renderWorkbench();
+      const cardId = await placeCard(runtime, SMALL_CARD);
+      await activeCanvasOf(runtime).dispatch('maximizeCard', { cardId });
+      await expect.poll(() => cardElement(cardId).getAttribute('data-maximized')).toBe('true');
+      const anchor = clientPointOf({ x: 100, y: 150 });
+      const event = fireWheel(cardLocator(cardId).getByRole('textbox').element(), {
+        deltaY: -100,
+        clientX: anchor.x,
+        clientY: anchor.y,
+        ...modifier,
+      });
+      expect(event.defaultPrevented).toBe(true);
+      await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBeNull();
+      const camera = cameraOnScreen();
+      expect(camera.zoom).toBeGreaterThan(1);
+      const stillThere = clientPointOf({ x: 100, y: 150 }, camera);
+      expect(stillThere.x).toBeCloseTo(anchor.x, 1);
+      expect(stillThere.y).toBeCloseTo(anchor.y, 1);
+    },
+  );
+
   test('镜头停下后记进画布模型；切到别的画布再切回来，镜头还在原处', async () => {
     const { runtime } = await renderWorkbench();
     await placeCard(runtime, SMALL_CARD);

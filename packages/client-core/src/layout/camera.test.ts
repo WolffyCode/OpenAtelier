@@ -13,43 +13,58 @@ import {
   zoomTierOf,
   visibleShareOf,
 } from './camera.ts';
+import { ZOOM_MAX, ZOOM_MIN } from './world.ts';
 
-describe('缩放的三档（需求 0189）', () => {
-  test('≥ 60% 照常，30%～60% 缩略，< 30% 摘要', () => {
+describe('缩放的三档（需求 0189、0217）', () => {
+  test('≥ 50% 照常，30%～50% 缩略，< 30% 摘要', () => {
     expect(zoomTierOf(1, 'full')).toBe('full');
-    expect(zoomTierOf(0.6, 'full')).toBe('full');
-    expect(zoomTierOf(0.59, 'full')).toBe('glance');
+    expect(zoomTierOf(0.55, 'full')).toBe('full');
+    expect(zoomTierOf(0.5, 'full')).toBe('full');
+    expect(zoomTierOf(0.49, 'full')).toBe('glance');
     expect(zoomTierOf(0.3, 'glance')).toBe('glance');
     expect(zoomTierOf(0.29, 'glance')).toBe('summary');
     expect(zoomTierOf(0.1, 'full')).toBe('summary');
   });
 
   test('往回换档要多过 3% 才换：停在边上不来回闪', () => {
-    expect(zoomTierOf(0.61, 'glance')).toBe('glance');
-    expect(zoomTierOf(0.62, 'glance')).toBe('glance');
-    expect(zoomTierOf(0.63, 'glance')).toBe('full');
+    expect(zoomTierOf(0.51, 'glance')).toBe('glance');
+    expect(zoomTierOf(0.52, 'glance')).toBe('glance');
+    expect(zoomTierOf(0.53, 'glance')).toBe('full');
     expect(zoomTierOf(0.31, 'summary')).toBe('summary');
     expect(zoomTierOf(0.33, 'summary')).toBe('glance');
     // 从摘要一下放大到 100%：直接回照常
     expect(zoomTierOf(1, 'summary')).toBe('full');
   });
 
-  test('0.6 乘除过几次的浮点误差算在 60% 上', () => {
-    const almostReadable = (0.6 * 3) / 3 - 1e-9;
+  test('0.5 乘除过几次的浮点误差算在 50% 上', () => {
+    const almostReadable = (0.5 * 3) / 3 - 1e-9;
     expect(zoomTierOf(almostReadable, 'full')).toBe('full');
   });
 });
 
-describe('⌘= ⌘- 按档跳（需求 0189）', () => {
+describe('⌘= ⌘- 按档跳（需求 0189、0217）', () => {
+  test('10%～200% 每 10% 一档：从 10% 一路往上按，依次是 20%、30% … 200%，档位上没有浮点尾巴', () => {
+    const visited = [ZOOM_MIN];
+    while ((visited.at(-1) ?? ZOOM_MAX) < ZOOM_MAX) {
+      visited.push(nextZoomStep(visited.at(-1) ?? ZOOM_MAX, 1));
+    }
+    expect(visited).toEqual(Array.from({ length: 20 }, (_, index) => (index + 1) / 10));
+  });
+
   test('在一档上：跳到相邻的那一档', () => {
-    expect(nextZoomStep(1, 1)).toBe(1.25);
-    expect(nextZoomStep(1, -1)).toBe(0.75);
-    expect(nextZoomStep(0.25, -1)).toBe(0.1);
+    expect(nextZoomStep(1, 1)).toBe(1.1);
+    expect(nextZoomStep(1, -1)).toBe(0.9);
+    expect(nextZoomStep(0.2, -1)).toBe(0.1);
   });
 
   test('停在两档之间：往哪边按就跳到那边最近的一档', () => {
-    expect(nextZoomStep(0.6, 1)).toBe(0.75);
-    expect(nextZoomStep(0.6, -1)).toBe(0.5);
+    expect(nextZoomStep(0.65, 1)).toBe(0.7);
+    expect(nextZoomStep(0.65, -1)).toBe(0.6);
+  });
+
+  test('浮点误差算在档上：0.7 乘除过几次，往上按跳到 80%，不是停在 70%', () => {
+    const almostSeventy = (0.7 * 3) / 3 - 1e-9;
+    expect(nextZoomStep(almostSeventy, 1)).toBe(0.8);
   });
 
   test('到头了停在 10% 和 200%', () => {
@@ -58,10 +73,10 @@ describe('⌘= ⌘- 按档跳（需求 0189）', () => {
   });
 });
 
-describe('缩放菜单和 ⌘= ⌘- ⌘0 的三条（需求 0189）', () => {
+describe('缩放菜单和 ⌘= ⌘- ⌘0 的三条（需求 0189、0217）', () => {
   test('放大、缩小按档跳，缩放到 100% 不管此刻多少都回 1', () => {
-    expect(zoomAfter('zoomIn', 0.5)).toBe(0.75);
-    expect(zoomAfter('zoomOut', 0.5)).toBe(0.25);
+    expect(zoomAfter('zoomIn', 0.5)).toBe(0.6);
+    expect(zoomAfter('zoomOut', 0.5)).toBe(0.4);
     expect(zoomAfter('zoomReset', 0.37)).toBe(1);
   });
 });
@@ -122,7 +137,12 @@ describe('镜头跟过去要到哪（需求 0190）', () => {
     expect(cameraRevealing(HOME, rect, AREA)).toEqual({ x: 1200 + 28 - 1000, y: 0, zoom: 1 });
   });
 
-  test('缩得看不清（小于 60%）：回到 100%，卡摆在画布区正中', () => {
+  test('55% 还算看得清（照常档，需求 0217）：不回 100%，只挪最少的距离', () => {
+    const rect = { x: 2000, y: 1000, w: 400, h: 200 };
+    expect(cameraRevealing({ x: 0, y: 0, zoom: 0.55 }, rect, AREA).zoom).toBe(0.55);
+  });
+
+  test('缩得看不清（小于 50%）：回到 100%，卡摆在画布区正中', () => {
     const rect = { x: 2000, y: 1000, w: 400, h: 200 };
     expect(cameraRevealing({ x: 0, y: 0, zoom: 0.4 }, rect, AREA)).toEqual({
       x: 2000 + 200 - 500,

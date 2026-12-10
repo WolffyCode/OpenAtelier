@@ -49,6 +49,7 @@ import {
   useCameraPersistence,
   useDrawnCards,
   useElementSize,
+  restoreMaximized,
   useEscapeToRestore,
   useWorldTransform,
 } from './canvas-hooks.ts';
@@ -214,11 +215,15 @@ function CanvasArea(props: {
   const { state } = props;
   const text = useText(messages);
   const openNewCardMenu = useNewCardMenu();
-  const { areaRef, canvasId, camera } = useCanvasEnvironment();
+  const { areaRef, canvasId, camera, canvas } = useCanvasEnvironment();
   const { runtime } = useWorkbench();
   const focusCard = useUi((ui) => ui.focusCard);
   const situation = useWheelSituation(state);
-  useCanvasWheel(areaRef, { camera, situation });
+  const restoreMaximizedCard = useCallback(
+    () => restoreMaximized(canvas, (message, error) => runtime.reportError(message, error)),
+    [canvas, runtime],
+  );
+  useCanvasWheel(areaRef, { camera, situation, restoreMaximized: restoreMaximizedCard });
   useControlHeldMarker(areaRef);
   // 读不出来的画布显示为空白，说一声原数据另外留了一份；空画布的提示就不用再说了
   const isUnreadable = runtime.isCanvasUnreadable(canvasId);
