@@ -8,6 +8,7 @@ function isSafeModeOf(value: string | undefined): boolean {
 
 const UPDATE_CONTEXT = {
   indexPublicKey: 'cHVibGljLWtleQ==',
+  certificateSha1: '00112233445566778899AABBCCDDEEFF00112233',
   hasTestHooks: false,
   appBundle: '/Applications/OpenAtelier Beta.app',
   appName: 'OpenAtelier Beta',

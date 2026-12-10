@@ -20,7 +20,7 @@ import {
 import { compareVersions, parseVersion } from '@openatelier/sdk';
 import { z } from 'zod';
 import type { HostTimers } from '../timers.ts';
-import { appUpdatePaths, designatedRequirementOf, installBlockOf } from './app-update-install.ts';
+import { appRequirementOf, appUpdatePaths, installBlockOf } from './app-update-install.ts';
 import { downloadTo, releaseAgentOf, type ReleaseRequest } from './release-http.ts';
 import { fetchLatestIndex, type LatestIndex } from './release-source.ts';
 import { unpackAndVerify } from './unpack-package.ts';
@@ -588,7 +588,7 @@ export class AppUpdateService implements AppInstallChecker {
         appName: context.appName,
         bundleId: context.bundleId,
         version: entry.version,
-        requirement: await designatedRequirementOf(context.appBundle),
+        requirement: appRequirementOf(context.bundleId, context.certificateSha1),
       },
     });
     if (!checked.ok) {
