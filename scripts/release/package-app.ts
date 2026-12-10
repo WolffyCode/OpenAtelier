@@ -3,9 +3,9 @@
  * 构建页面（写出 app.json）→ 把 host 和主进程打成 JS → electron-builder 只出目录、不签 → 单独装内部引擎的包 →
  * 签名 → 打包检查 → zip（不带扩展属性）→ 无窗口冒烟（没过就删掉 zip）→ 打印版本、大小、sha256。
  *
- * 签名：环境变量 `OA_MAC_SIGNING_P12`（base64）和 `OA_MAC_SIGNING_P12_PASSWORD`（CI），或者 `--p12`、`--p12-password-file`
- * （本机从加密映像里拿，两个一起给）；应用认的两张证书读 `scripts/release/signing.json`。都没有时只有 alpha 包能
- * ad-hoc 签（警告），beta、release 直接失败。
+ * 签名：环境变量 `OA_MAC_SIGNING_P12`（base64）和 `OA_MAC_SIGNING_P12_PASSWORD`（发布流水线从 GitHub 的机密拿；正式的
+ * 私钥只在那里），或者 `--p12`、`--p12-password-file`（本机用现生成的测试证书时，两个一起给，配 `--signing-config`）；
+ * 应用认的证书读 signing.json。都没有时只有 alpha 包能 ad-hoc 签（警告），beta、release 直接失败。
  * 选项：`--test`（测试包：认测试用的环境变量）、`--version <完整版本号>`（测试包指定版本）、`--empty-shell`（不编进任何
  * 插件，只验「0 个插件也能起来」）、`--out <目录>`（默认 dist/app）、`--signing-config <文件>`、`--skip-smoke`。
  */
@@ -189,14 +189,14 @@ function p12FilesOf(options: Options, workDirectory: string): P12Files | undefin
   return { p12File, p12PasswordFile };
 }
 
-/** 正式签名要的东西：p12 加上应用要认的两张证书（`signing.json`）。没有 p12 是 undefined（ad-hoc）。 */
+/** 正式签名要的东西：p12 加上应用要认的那张证书（`signing.json`）。没有 p12 是 undefined（ad-hoc）。 */
 function signingIdentityOf(options: Options, workDirectory: string): SigningIdentity | undefined {
   const p12Files = p12FilesOf(options, workDirectory);
   if (p12Files === undefined) {
     return undefined;
   }
   const config = readSigningConfig(options.signingConfig);
-  return { ...p12Files, certificateSha1s: config.certificates.map((entry) => entry.sha1) };
+  return { ...p12Files, certificateSha1: config.certificateSha1 };
 }
 
 function sign(appPath: string, info: AppBuildInfo, options: Options): string | undefined {
@@ -209,7 +209,7 @@ function sign(appPath: string, info: AppBuildInfo, options: Options): string | u
     }
     return identity === undefined
       ? undefined
-      : appRequirementOf(info.identity.bundleId, identity.certificateSha1s);
+      : appRequirementOf(info.identity.bundleId, identity.certificateSha1);
   } finally {
     // 里面是 p12 的副本，签完立刻抹掉，不进废纸篓
     rmSync(workDirectory, { recursive: true, force: true });
@@ -374,7 +374,7 @@ interface Options {
   readonly isEmptyShell: boolean;
   readonly out: string;
   readonly signingConfig: string;
-  /** 本机从加密映像里拿的 p12；CI 用环境变量，这里是 undefined。 */
+  /** 命令行给的 p12（本机的测试证书）；发布流水线用环境变量，这里是 undefined。 */
   readonly p12: P12Files | undefined;
   readonly isSmokeSkipped: boolean;
 }

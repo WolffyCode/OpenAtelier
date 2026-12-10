@@ -1,6 +1,6 @@
 /**
- * 给打好的应用签名（需求 0224）：用固定的自签名证书签，应用认的身份写成「现用证书或备用证书」，
- * 现用的出事时用备用的签下一版，旧版更新器和系统记的授权都照样认（docs/releasing.md）。
+ * 给打好的应用签名（需求 0224）：用固定的自签名证书签，应用认的身份写成「包名 + 这张证书」（需求 0232：只有一张，
+ * 不要备用）。旧版更新器和系统记的授权都靠这个身份认新版，证书丢了就认不出（docs/releasing.md）。
  * 没给证书就 ad-hoc 签，只能本机的 alpha 包自己试用：每一版身份都不一样，更新时核不过、授权每次重来。
  */
 import { execFileSync } from 'node:child_process';
@@ -14,11 +14,11 @@ import { ensureRcodesign } from './rcodesign.ts';
 const HELPER_SUFFIX = '.app';
 const FRAMEWORKS = join('Contents', 'Frameworks');
 
-/** 正式签名要的东西：p12 和口令文件，以及应用要认的两张证书的 SHA-1（现用、备用）。 */
+/** 正式签名要的东西：p12 和口令文件，以及应用要认的那张证书的 SHA-1（signing.json 的 `certificateSha1`）。 */
 export interface SigningIdentity {
   readonly p12File: string;
   readonly p12PasswordFile: string;
-  readonly certificateSha1s: readonly string[];
+  readonly certificateSha1: string;
 }
 
 export function plistValueOf(plist: string, key: string): string | undefined {
@@ -74,7 +74,7 @@ function signWithIdentity(rcodesign: string, appPath: string, identity: SigningI
     // rcodesign 只认编译好的要求，用系统的 csreq 编；只给主程序：Helper 各有各的身份，套上就核不过自己了
     execFileSync('/usr/bin/csreq', [
       '-r',
-      `=${appRequirementOf(bundleId, identity.certificateSha1s)}`,
+      `=${appRequirementOf(bundleId, identity.certificateSha1)}`,
       '-b',
       requirementFile,
     ]);

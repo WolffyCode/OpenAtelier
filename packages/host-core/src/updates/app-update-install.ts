@@ -67,15 +67,13 @@ export function previousVersionOf(entryName: string): string | undefined {
 }
 
 /**
- * 应用认的身份（显式 DR）：包名是这个，签名证书是给的几张之一。签名时写进应用、打包检查对照、装新包前核新包，
- * 都用这一份拼出来的，不在运行时去读运行中应用的签名（读失败就会退化成谁签的都放行）。
+ * 应用认的身份（显式 DR）：包名是这个，签名证书是这一张（signing.json 的 `certificateSha1`，需求 0232：只有一张）。
+ * 签名时写进应用、打包检查对照、装新包前核新包，都用这一份拼出来的，不在运行时去读运行中应用的签名
+ * （读失败就会退化成谁签的都放行）。
  */
-export function appRequirementOf(bundleId: string, certificateSha1s: readonly string[]): string {
+export function appRequirementOf(bundleId: string, certificateSha1: string): string {
   // codesign 打出来的指纹是小写，跟它比时一个写法
-  const leaves = certificateSha1s
-    .map((sha1) => `certificate leaf = H"${sha1.toLowerCase()}"`)
-    .join(' or ');
-  return `identifier "${bundleId}" and (${leaves})`;
+  return `identifier "${bundleId}" and certificate leaf = H"${certificateSha1.toLowerCase()}"`;
 }
 
 /** 要对照的：应用名（写原因用）、包名、完整版本号、新包要满足的身份（{@link appRequirementOf} 拼的）。 */

@@ -115,7 +115,7 @@ async function signatureChecks(
     expected.requirement === undefined
       ? { item: '签名身份（ad-hoc，只能自己试用）', isPassed: true, detail: designated }
       : {
-          item: '签名里认的身份是「包名 + 现用或备用证书」',
+          item: '签名里认的身份是「包名 + signing.json 里那张证书」',
           isPassed: designated === expected.requirement,
           detail: `签名里是 ${designated}，应该是 ${expected.requirement}`,
         };

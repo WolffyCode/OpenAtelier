@@ -117,7 +117,7 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 
 不直接在这三个分支上提交。需求分支合回 `alpha` 由做需求的人或 agent 自己完成；合到 `beta`、`release` 只在维护者说了之后做：要试用时把 `alpha` 合并到 `beta`，在 `beta` 上打包；试用通过后把 `beta` 合并到 `release`。在 `beta` 上发现的问题，同样从 `alpha` 拉 `fix/` 分支修，合进 `alpha` 之后再带到 `beta`。
 
-发版用的钥匙（签名证书、清单私钥）怎么生成、备份、演练和更换，见 [releasing.md](releasing.md)。
+发版用的钥匙（签名证书、清单私钥）怎么生成、放在哪、丢了会怎样，见 [releasing.md](releasing.md)。
 
 第一次合到 `beta` 之前，把插件接口级别定下来（规矩见 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 的注释）。
 
