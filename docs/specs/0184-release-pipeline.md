@@ -29,7 +29,7 @@
 - [x] 发布开关：仓库变量 `OA_PUBLISH_ENABLED` 不是 `true`，或者手动触发时选了 `dry-run`，就不建、不改、不删任何 release：总清单签好以后作为工作流产物上传。
 - [x] 首发演练用的「index 故意失败」：仓库变量 `OA_REHEARSE_INDEX_FAILURE` 是 `true` 时，index 在签完总清单、发布之前失败。
 - [x] build 在 macOS arm64 的机器上跑，时限 45 分钟；要算版本号的 job（plan、build、index）都取完整历史和 tag。
-- [x] 第三方 action 都钉到提交号。
+- [x] 第三方 action 都钉到提交号；checkout 都不把令牌留在 `.git/config` 里（`persist-credentials: false`）；拿机密的 build、index 不从缓存恢复依赖。
 - [x] 只在软件认的那个仓库（`RELEASE_REPOSITORY`）里跑：别的仓库（比如 fork）里 plan 和后面每一步都直接失败；总清单的 `repository` 也写它。
 
 plan：
@@ -48,11 +48,11 @@ build：
 
 - [x] `pnpm package:app` 打正式包，`pnpm package:app --empty-shell` 打空壳版只冒烟；两个都在拿证书的那一步里。打包结果用新加的 `--result <文件>` 写成一行 JSON：格式号、版本、通道、提交号、最低系统版本、插件接口级别、数据格式号，以及 zip 的路径、文件名、大小、sha256。流水线从这里拿，不另外去找产物、不另写最低系统版本。
 - [x] 打包结果和 zip 作为工作流产物交给 publish；空壳版的不交。publish 按文件名在打包结果旁边找 zip，核大小和 sha256 跟打包时一样。
-- [x] 新机器上 Electron 的二进制还没下过时，打包先把它下好（electron 包的安装脚本没放行，二进制是第一次用时才下）。
+- [x] 新机器上 Electron 的二进制还没下过时先下好（electron 包的安装脚本没放行，二进制是第一次用时才下）：工作流在拿证书之前单独一步下；打包脚本里照样核一遍。
 
 publish（开关关着时跳过）：
 
-- [x] 同名的软件草稿（上次 publish 做到一半留下的）先删掉。
+- [x] 同名的软件草稿（上次 publish 做到一半留下的）先删掉。删草稿只删 release，不带 `--cleanup-tag`（草稿还没有 tag）；删已发布的连 tag 一起删。
 - [x] 生成 `app-entry.json`（`publishedAt` 是这一刻）→ 建草稿预发布 `app-v<版本>`，目标是合进来的那个 alpha 提交 → 传 zip 和 `app-entry.json` → 再发布。附件传齐以后才发布。
 
 index：
@@ -66,7 +66,7 @@ index：
 
 文档：
 
-- [x] `docs/releasing.md` 加「发布流水线」一节：什么时候跑、四个 job、发布开关、门禁、失败了怎么重跑、首发流程。
+- [x] `docs/releasing.md` 加「发布流水线」一节：什么时候跑、四个 job、发布开关、门禁、失败了怎么重跑（要 Re-run all jobs）、首发流程和演练清单。
 
 ## 设计
 
@@ -84,6 +84,13 @@ index：
 - 这几处跟设计第 5 节原文不同的地方（门禁、上一个 beta、撤回记号归这一份、`app-entry.json` 在 publish 生成、提交号），设计负责人 `d2a4b14f` 已同意并在设计里原处改了。
 - **信任边界**：能往 `beta` 推、能改工作流的人，能拿走 `publish` 环境里的两把钥匙。这一份能做的只是把机密收到最少的步骤上、让 `publish` 环境只许 `beta` 用；分支保护、环境设置是维护者在 GitHub 上做的对外操作，写在 `docs/releasing.md` 的首发流程里。
 - **考虑过没选**：①用 `softprops/action-gh-release` 这类 action 发 release：多一个第三方依赖拿写权限，「先草稿、传齐、再发布、显式 latest」还是得自己控制；②总清单增量改：并发组会顶掉在等的运行，增量改会丢东西。
+
+### 复审意见怎么处理的
+
+审核员 `acd58f30`（2026-12-10）：两条必改都改了（删草稿不带 `--cleanup-tag`；整次运行进并发组）。建议里采纳的：checkout 不留令牌、拿证书之前先下 Electron、拿机密的 job 不用缓存、「失败了怎么办」写明 Re-run all jobs、首发流程补齐和演练清单、撤回原因不带签名 tag 的 PGP 签名、常量和 git 帮手只写一份、打包结果去掉没人读的 `channel`。没改的：
+
+- **序号撞上已删掉的不可改 release 的名字**：GitHub 不提供「哪些名字已经作废」的查询，删掉的 release 连 tag 也没了，流水线看不到。流水线自己清理时只删最旧的、最新的一直在，所以只在有人手动删最新那份时才会撞；`docs/releasing.md` 写明了别这么做。
+- **`signing-keys.ts` 里的 `JSON_INDENT`**：那个文件归 0232，跟这一份同时在改，不去碰它，等它合进来以后一起收。
 
 ### 新增依赖
 

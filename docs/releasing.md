@@ -98,6 +98,27 @@ pnpm package:app
 7. 发下一版（`0.0.1-beta`）时演练「发到一半失败再重跑」：先设 `OA_REHEARSE_INDEX_FAILURE=true`，软件发出去以后 index 会在发布总清单之前失败；改回 `false`，对这次运行点「Re-run all jobs」，plan 应当判「只补总清单」，最后 latest 指向新的总清单。装着的 `0.0.0-beta` 应当能自己更新到 `0.0.1-beta`。
 8. 再演练一次「publish 留下草稿」：在 publish 传 zip 的时候取消这次运行（或者先在 release 页面手动建一份同名的草稿 `app-v<版本>`），然后「Re-run all jobs」，确认开了「不可改 release」以后草稿照样能删、能重发。
 
+#### 演练清单
+
+首发和演练时照这一份逐项勾（这些在本机的测试里验不到）。
+
+dry-run 能验的：
+
+- [ ] macos-15 的新机器上第一次下载 Electron；rcodesign 下载、核 sha256；用真证书签正式包和空壳版。
+- [ ] `signing.json` 里的公钥跟 `OA_INDEX_SIGNING_KEY` 配得上：签总清单那一步签完自己核得过。
+- [ ] CI 检出后 HEAD 是 `beta`、有 `origin/alpha`、找得到 `major/app@0`；plan 用只读令牌能列 release、下附件。
+- [ ] upload-artifact 和 download-artifact 两个版本配合得上；产物 `app` 里 `result.json` 和 zip 在同一层。
+- [ ] dry-run 时 index 会下 `app-result`、带上 `--pending-result`；产物 `index` 里总清单的内容对。
+- [ ] 从 `beta` 以外的分支手动触发，会被 plan 和 `publish` 环境的分支限制挡住。
+
+只有真发布才能验的：
+
+- [ ] 开了「不可改 release」以后，草稿照样能删、能重发（上面第 8 步）。
+- [ ] `--latest=true` 以后，仓库首页的「Latest」就是 `index-<n>`；发完自检在 30 秒（10 次 × 3 秒）里对得上。
+- [ ] 「总清单故意失败 → 重跑只补总清单」：「Re-run all jobs」和「Re-run failed jobs」各试一次，后者应当补不上（见「失败了怎么办」）。
+- [ ] 连着推两次 `beta`：第二次排队等第一次跑完，plan 判「软件没改」或「什么都不做」。
+- [ ] 总清单超过 10 份以后的清理：多出来的 release 和 tag 都删掉了。
+
 ## 钥匙
 
 Mac 版不用苹果开发者证书，用我们自己的一张固定的自签名证书签名。系统靠「包名 + 签名证书」认出这是同一个应用：文件夹、完全磁盘访问这些授权，以及软件自己更新时核对新包，都靠它。发布用的总清单另用一把 Ed25519 私钥签名，软件只认它签的清单。
