@@ -1,7 +1,7 @@
 # 0225 软件更新：检查和下载
 
-> **状态：** 进行中（共享接口和假 GitHub 已跟 0232 一批合进 alpha，`appUpdate` 话题已单独合进 alpha；检查和下载在 `feat/update-core` 上，送审中）
-> **分支：** `feat/update-check`（共享接口，已合）、`feat/update-topic`（话题，已合）、`feat/update-core`（检查和下载）
+> **状态：** 已完成（只有「磁盘空间不够」那条没测，理由写在那一条里）
+> **分支：** `feat/update-check`（共享接口）、`feat/update-topic`（`appUpdate` 话题）、`feat/update-core`（检查和下载）、`feat/update-followups`（后续）
 
 ## 背景
 
