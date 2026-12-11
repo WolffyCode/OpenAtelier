@@ -39,6 +39,7 @@
 1. **内核服务 `openatelier.shell/plugins` 从 K9 挪进 K3**。删了编进页面的插件表以后，页面只能从 host 拿「有哪些插件、什么版本、第几代」，线上的那份是 0238 冻结设计第 1 条的 `registry` 话题。K3 照冻结的写法落整个契约，实现 `registry` 话题和 `reportPageStart`（页面报「起不来」），同一次删掉旧的 `pluginsContract`、`installed` 话题、`pluginInfoSchema` / `PluginInfo`、`pluginChangesSchema` / `PluginChanges`、`installedListSchema`；装、更新、导入、退回、卸载、确认这些方法由 K9 实现，K3 期间 host 回「这一版还没有」的错误。0238「旧东西由谁删」表那一行在这份提交里原处改成 K3。没选的：临时改旧的 `installed` 话题带版本和代数（等于写一份要扔的线上格式）；K3 只做 host 那半（送审时验不了页面取得到）。
 2. **K3 只换「代码从哪来」**：照现在装上就起（页面收到注册表就逐个 `import`、`apply`）；按需触发、「`install` 不再全起」落在 K5。
 3. **`plugins/` 只删 `bundled.json`**（方案定的），插件目录一个不改；待改造名单只引用路径。
+4. **`pluginFilesBase` 回字符串不回 `URL`**：0238 第 8 条冻结的是 `URL | undefined`，可它在 `packages/client-core`，那一层不带 DOM、不带 Node（`tsconfig.core.json`），没有 `URL` 类型。改成回 `<页面的源>/plugins/` 这个字符串，`PageContext` 定成 `{ origin, localHostId }`（提供页面的就是本机 host），文件地址由同一文件的 `pluginFileUrl` 拼；0238 那一行原处改了。
 
 ### 已定的（照方案）
 
