@@ -373,3 +373,30 @@ describe('起不来的报给 host（需求 0242、0250）', () => {
     );
   });
 });
+
+describe('前端部分的 ctx（需求 0248 A3）', () => {
+  test('self 是它自己的；读 self.dataDir、ctx.secrets 的哪一项都抛中文；两个插件各起各的', async () => {
+    const wired = startWired();
+    const contexts = new Map<string, Context>();
+    const remember = (id: string) => (ctx: Context) => {
+      contexts.set(id, ctx);
+    };
+    const board = pluginOf(remember('alice.board'));
+    const notes = pluginOf(remember('alice.notes'), 'alice.notes');
+    for (const plugin of [board, notes]) {
+      wired.modules.set(testPageFileUrl(plugin.entry), plugin.module);
+    }
+    wired.handshake([board.entry, notes.entry]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(board.condition);
+    await wired.activator.trigger(notes.condition);
+    for (const [id, ctx] of contexts) {
+      expect(ctx.self.id).toBe(id);
+      expect(() => ctx.self.dataDir).toThrow('前端部分没有私有目录');
+      expect(() => ctx.secrets.put('token', '明文')).toThrow('前端部分没有 ctx.secrets');
+      expect(() => ctx.secrets.list()).toThrow('前端部分没有 ctx.secrets');
+    }
+    expect([...contexts.keys()]).toEqual(['alice.board', 'alice.notes']);
+    expectNoErrors(wired);
+  });
+});

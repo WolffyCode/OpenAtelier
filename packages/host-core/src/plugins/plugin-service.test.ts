@@ -22,11 +22,13 @@ import {
   type Context,
   type PluginSelf,
   type RegistryEntry,
+  type SecretRef,
 } from '@openatelier/sdk';
 import { Context as CordisContext } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { HostConfigService } from '../config/host-config.ts';
 import { RemoteHub } from '../remote/remote-hub.ts';
+import { SecretStore } from '../secrets/secret-store.ts';
 import { HostStateService } from '../state/host-state.ts';
 import { SYSTEM_TIMERS } from '../timers.ts';
 import type { PluginCandidate } from './plugin-candidates.ts';
@@ -167,6 +169,7 @@ async function startPlugins(
     ...(options.repoPlugins === undefined ? {} : { repoPlugins: options.repoPlugins }),
     config,
     state,
+    secrets: new SecretStore({ home, logger: root.logger('secrets') }),
   });
   await config.start();
   if (options.disabled !== undefined) {
@@ -226,6 +229,37 @@ describe('从版本目录起后台部分（需求 0242）', () => {
     expect(seen).toEqual([{ id: 'alice.good', version: VERSION, dataDir }]);
     expect((await stat(dataDir)).mode & PERMISSION_BITS).toBe(0o700);
     expect(hub.isAvailable('alice.good/echo')).toBe(true);
+  });
+
+  test('ctx.secrets 按候选的 id 给：存下的引用带自己的 id，别的插件拿去换不回明文（需求 0248）', async () => {
+    const directory = await scratch();
+    const refs: SecretRef[] = [];
+    const refusals: unknown[] = [];
+    const keeper = await candidateOf(directory, {
+      id: 'alice.keeper',
+      host: {
+        inject: [],
+        async apply(ctx: Context) {
+          refs.push(await ctx.secrets.put('token', '明文'));
+        },
+      },
+    });
+    const thief = await candidateOf(directory, {
+      id: 'alice.thief',
+      host: {
+        inject: [],
+        async apply(ctx: Context) {
+          for (const ref of refs) {
+            await ctx.secrets.resolve(ref).catch((error: unknown) => refusals.push(error));
+          }
+        },
+      },
+    });
+    const { plugins } = await startPlugins([keeper, thief]);
+    await plugins.activate('alice.keeper');
+    await plugins.activate('alice.thief');
+    expect(refs).toEqual(['secret:alice.keeper/token']);
+    expect(refusals).toEqual([expect.objectContaining({ code: 'PERMISSION_DENIED' })]);
   });
 
   test('地址带代数：换一个代数重新求值，同一代不再求值', async () => {

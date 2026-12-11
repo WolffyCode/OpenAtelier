@@ -80,6 +80,21 @@ function selfOf(entry: RegistryEntry): PluginSelf {
   };
 }
 
+const NO_SECRETS_ON_PAGE = '前端部分没有 ctx.secrets：密钥只在后台部分存取';
+
+/**
+ * 前端部分的 `ctx.secrets`（需求 0248）：类型上就没有（sdk 的 `PagePluginContext`），运行时读它的哪一项都抛一句中文。
+ * 不挂的话 cordis 也会抛，可只说 cannot get property，看不出为什么。符号属性放行：cordis 取服务时要查它上面的标记。
+ */
+const PAGE_SECRETS: unknown = new Proxy(Object.freeze({}), {
+  get(_target, property) {
+    if (typeof property === 'symbol') {
+      return undefined;
+    }
+    throw new Error(NO_SECRETS_ON_PAGE);
+  },
+});
+
 /**
  * 页面的插件加载器（需求 0242、0250，方案第 1.1 节的 `PageLoader`）：触发器叫它时才起一个插件的前端部分——先同源取一次
  * `page.js`，取不到只在这个窗口算；取得到再 import、建 fiber、跑 `apply`，10 秒没完算起不来；结果经 `reportPageStart`
@@ -183,8 +198,9 @@ export class PageLoader {
       apply: (outer: Context) => {
         // 身份挂在真的 fiber 上：plugin() 返回的是包了一层 then 的对象，登记表从调用方往上找到的是这个
         this.options.pluginTable.attach(outer.fiber, pluginIdentityOf(entry));
-        const scope = outer.isolate('self');
+        const scope = outer.isolate('self').isolate('secrets');
         scope.provide('self', selfOf(entry));
+        scope.provide('secrets', PAGE_SECRETS);
         scope.plugin({
           name: entry.id,
           inject: [...module.inject],

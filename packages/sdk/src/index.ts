@@ -186,7 +186,7 @@ export {
   type ExtensionPointReader,
   type RuntimeOf,
 } from './extensions.ts';
-export { type SecretListing, type SecretRef, type SecretsApi } from './secrets.ts';
+export { type SecretListing, type SecretsApi } from './secrets.ts';
 export {
   effectiveKeys,
   formatShortcut,

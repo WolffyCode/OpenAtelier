@@ -4,6 +4,7 @@ import type { CardTypeDefinition } from './card-type.ts';
 import type { ChatRendererRegistry } from './chat-renderers.ts';
 import type { ComponentDefinition } from './component.ts';
 import type { AppInfo, HostPaths, PluginSelf } from './plugin-api.ts';
+import type { SecretsApi } from './secrets.ts';
 import type { StateStore } from './state.ts';
 import type { ThemeRegistry } from './theme.ts';
 
@@ -35,6 +36,7 @@ declare module 'cordis' {
     app: AppInfo;
     paths: HostPaths;
     self: PluginSelf;
+    secrets: SecretsApi;
     state: StateStore;
     clipboard: Clipboard;
   }
