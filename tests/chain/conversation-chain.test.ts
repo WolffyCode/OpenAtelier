@@ -10,6 +10,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  isServiceOnline,
   agentsContract,
   fsContract,
   workspacesContract,
@@ -227,7 +228,7 @@ describe('对话主链路', () => {
     for (const client of [clientA, clientB]) {
       await waitUntil(async () => {
         const services = client.hosts.get(hostId)?.services ?? {};
-        const isReady = ENGINE_SERVICES.every((name) => services[name]?.available === true);
+        const isReady = ENGINE_SERVICES.every((name) => isServiceOnline(services[name]));
         return isReady ? true : undefined;
       }, '对话服务可用');
     }

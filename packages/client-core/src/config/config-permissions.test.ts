@@ -96,7 +96,7 @@ test.each(['system', 'official', 'personal'] as const)(
         code: 'PERMISSION_DENIED',
       });
     }
-    expect(peer.requests('config.update')).toHaveLength(0);
+    expect(peer.requests('openatelier.shell/config.update')).toHaveLength(0);
   },
 );
 
@@ -112,8 +112,8 @@ test('system 模型能写通用、快捷键和外观配置', async () => {
   for (const [config, key] of CORE_SETTINGS) {
     const writing = modelContext.config.update(config, [{ op: 'remove', path: [key] }]);
     await settle();
-    expect(peer.requests('config.update')).toHaveLength(1);
-    peer.reply('config.update', { output: {} });
+    expect(peer.requests('openatelier.shell/config.update')).toHaveLength(1);
+    peer.reply('openatelier.shell/config.update', { output: {} });
     await expect(writing).resolves.toBeUndefined();
   }
 });
@@ -126,5 +126,5 @@ test.each(['official', 'personal'] as const)('%s 模型写核心配置被拒，�
       modelContext.config.update(config, [{ op: 'remove', path: [key] }]),
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   }
-  expect(peer.requests('config.update')).toHaveLength(0);
+  expect(peer.requests('openatelier.shell/config.update')).toHaveLength(0);
 });

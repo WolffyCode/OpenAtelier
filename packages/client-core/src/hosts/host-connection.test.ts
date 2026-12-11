@@ -2,10 +2,11 @@ import {
   agentsContract,
   hostContract,
   hostIdSchema,
-  PROTOCOL_VERSION,
+  PROTOCOL_RANGE,
   workspacesContract,
   type RemoteError,
 } from '@openatelier/protocol';
+import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import {
   agentIdOf,
@@ -57,14 +58,15 @@ describe('握手', () => {
     peer.socket().open();
     expect(peer.socket().received[0]).toEqual({
       t: 'hello',
-      protocol: PROTOCOL_VERSION,
+      protocol: PROTOCOL_RANGE,
+      features: [],
       credential: TEST_ENDPOINT.credential,
       clientId: TEST_IDENTITY.clientId,
       client: { kind: TEST_IDENTITY.kind, version: TEST_IDENTITY.version },
     });
     peer.accept({
       hostEpoch: 'boot-7',
-      services: { agents: { available: false, reason: 'starting' } },
+      services: { agents: { state: 'starting' } },
     });
     await expect(online).resolves.toBe(hostId);
     await expect(hosts.whenOnline(address)).resolves.toBe(hostId);
@@ -72,33 +74,32 @@ describe('握手', () => {
       address,
       state: 'online',
       hostEpoch: 'boot-7',
-      services: { agents: { available: false, reason: 'starting' } },
+      services: { agents: { state: 'starting' } },
     });
     expect(hosts.list()).toHaveLength(1);
   });
 
   test('host.status 推来的变化更新服务的可用状态', () => {
     const { hosts, peer } = createTestHosts();
-    peer.accept({ services: { agents: { available: false, reason: 'starting' } } });
-    peer.event('host.status', {
-      data: { services: { agents: { available: true } } },
+    peer.accept({ services: { agents: { state: 'starting' } } });
+    peer.event('openatelier.shell/host.status', {
+      data: { services: { agents: { state: 'online' } } },
       epoch: 'boot-1',
       prevSeq: 0,
       seq: 1,
     });
-    expect(hosts.get(hostId)?.services).toEqual({ agents: { available: true } });
+    expect(hosts.get(hostId)?.services).toEqual({ agents: { state: 'online' } });
   });
 
   test('hello 被拒：状态是 rejected、写明原因，关掉传输，不再重连', async () => {
     const { hosts, peer, scheduler } = createTestHosts();
     const online = hosts.whenOnline(address);
     peer.socket().open();
-    peer
-      .socket()
-      .push({ t: 'hello.rejected', reason: 'bad-credential', hostProtocol: PROTOCOL_VERSION });
+    const host = { protocol: { min: 2, max: 2 }, version: '0.1.0-beta' };
+    peer.socket().push({ t: 'hello.rejected', reason: 'bad-credential', host });
     expect(hosts.byAddress(address)).toMatchObject({
       state: 'rejected',
-      rejection: 'bad-credential',
+      rejection: { reason: 'bad-credential', host },
     });
     await expect(online).rejects.toThrow('bad-credential');
     expect(peer.socket().isClosedByClient()).toBe(true);
@@ -115,12 +116,16 @@ describe('握手', () => {
     peer.socket().open();
     peer.socket().push({
       t: 'welcome',
-      protocol: PROTOCOL_VERSION,
+      protocol: PROTOCOL_RANGE.max,
+      features: [],
       hostId: hostIdSchema.parse('other-host'),
       hostEpoch: 'boot-2',
       hostVersion: '1',
       role: 'shell',
       services: {},
+      plugins: [],
+      pluginApi: PLUGIN_API_LEVELS,
+      safeMode: false,
     });
     expect(hosts.byAddress(address)).toMatchObject({ hostId, state: 'offline' });
     expect(hosts.get(hostIdSchema.parse('other-host'))).toBeUndefined();
@@ -258,7 +263,12 @@ describe('断线重连', () => {
     scheduler.advance(10_000);
     scheduler.advance(15_000);
     scheduler.advance(10_000);
-    peer.event('host.status', { data: { services: {} }, epoch: 'boot-1', prevSeq: 0, seq: 1 });
+    peer.event('openatelier.shell/host.status', {
+      data: { services: {} },
+      epoch: 'boot-1',
+      prevSeq: 0,
+      seq: 1,
+    });
     scheduler.advance(15_000);
     scheduler.advance(10_000);
     scheduler.advance(15_000);
@@ -399,7 +409,7 @@ describe('调用代理', () => {
     void hosts.proxy(agentsContract).call('listProviders', { hostId });
     expect(peer.requests('agents.listProviders')[0]?.input).toEqual({});
     hosts.proxy(hostContract).watch('status', { hostId }, { onOpening: ignore, onEvent: ignore });
-    expect(peer.subscriptions('host.status')).toHaveLength(2);
+    expect(peer.subscriptions('openatelier.shell/host.status')).toHaveLength(2);
   });
 });
 
@@ -579,17 +589,17 @@ describe('持久订阅', () => {
     scheduler.advance(1500);
     peer.accept({ hostEpoch: 'boot-2' });
     expect(peer.subscriptions('agents.queue')[0]).not.toHaveProperty('cursor');
-    expect(peer.subscriptions('host.status')[0]).not.toHaveProperty('cursor');
+    expect(peer.subscriptions('openatelier.shell/host.status')[0]).not.toHaveProperty('cursor');
     expect(peer.subscriptions('agents.timeline')[0]?.cursor).toEqual(cursorOf(3));
   });
 
   test('服务不可用时先不订；host 因为不可用关掉订阅后，服务恢复了自己重订', () => {
     const { hosts, peer } = createTestHosts();
     watchTimeline(hosts);
-    peer.accept({ services: { agents: { available: false, reason: 'starting' } } });
+    peer.accept({ services: { agents: { state: 'starting' } } });
     expect(peer.subscriptions('agents.timeline')).toEqual([]);
-    peer.event('host.status', {
-      data: { services: { agents: { available: true } } },
+    peer.event('openatelier.shell/host.status', {
+      data: { services: { agents: { state: 'online' } } },
       epoch: 'boot-1',
       prevSeq: 0,
       seq: 1,
@@ -603,8 +613,10 @@ describe('持久订阅', () => {
       error: { code: 'UNAVAILABLE', message: '崩了' },
     });
     expect(peer.subscriptions('agents.timeline')).toHaveLength(1);
-    peer.event('host.status', {
-      data: { services: { agents: { available: false, reason: 'crashed' } } },
+    peer.event('openatelier.shell/host.status', {
+      data: {
+        services: { agents: { state: 'offline', reason: { 'zh-CN': '停了', en: 'Stopped' } } },
+      },
       epoch: 'boot-1',
       prevSeq: 1,
       seq: 2,
@@ -622,8 +634,8 @@ describe('持久订阅', () => {
       id: reopened()[1]?.id ?? '',
       error: { code: 'UNAVAILABLE', message: '崩了' },
     });
-    peer.event('host.status', {
-      data: { services: { agents: { available: true } } },
+    peer.event('openatelier.shell/host.status', {
+      data: { services: { agents: { state: 'online' } } },
       epoch: 'boot-1',
       prevSeq: 2,
       seq: 3,

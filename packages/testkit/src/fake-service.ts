@@ -1,6 +1,7 @@
 import {
   clientIdSchema,
   createCancellation,
+  isServiceOnline,
   parseRpcOutput,
   RemoteError,
   wireName,
@@ -36,7 +37,7 @@ export interface FakeServiceOptions {
 
 const FAKE_CLIENT_ID = clientIdSchema.parse('fake-service-client');
 const FAKE_EPOCH = 'fake-service';
-const AVAILABLE: ServiceStatus = { available: true };
+const ONLINE: ServiceStatus = { state: 'online' };
 
 type AnyTopicListener = TopicListener<TopicSpec>;
 type AnyImplementation = ServiceImplementation<ServiceContract>;
@@ -174,7 +175,7 @@ class FakeServiceSide<Contract extends ServiceContract> {
   private readonly topics: AnyImplementation['topics'];
   private readonly hostId: HostId | undefined;
   private readonly subscriptions = new Set<FakeSubscription>();
-  private status = AVAILABLE;
+  private status = ONLINE;
 
   constructor(
     contract: Contract,
@@ -249,12 +250,12 @@ class FakeServiceSide<Contract extends ServiceContract> {
   };
 
   setStatus(next: ServiceStatus): void {
-    const wasAvailable = this.status.available;
+    const wasOnline = isServiceOnline(this.status);
     this.status = next;
     for (const subscription of this.subscriptions) {
-      if (!next.available) {
+      if (!isServiceOnline(next)) {
         subscription.pause();
-      } else if (!wasAvailable) {
+      } else if (!wasOnline) {
         subscription.start().catch((error: unknown) => subscription.fail(error));
       }
     }
@@ -262,7 +263,7 @@ class FakeServiceSide<Contract extends ServiceContract> {
 
   private isReachable(hostId: HostId): boolean {
     const isThisHost = this.hostId === undefined || hostId === this.hostId;
-    return isThisHost && this.status.available;
+    return isThisHost && isServiceOnline(this.status);
   }
 }
 

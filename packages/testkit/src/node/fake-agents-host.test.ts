@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  isServiceOnline,
   agentIdSchema,
   agentsContract,
   hostContract,
@@ -101,18 +102,18 @@ describe('假 host：起和服务状态', () => {
       },
     );
     await waitFor(() => statuses.length > 0, '拿到 host.status 的开场');
-    expect(statuses.at(-1)?.services['agents']).toEqual({ available: true });
-    expect(statuses.at(-1)?.services['workspaces']).toEqual({ available: true });
-    await fake.control.setServiceStatus('agents', { available: false, reason: 'starting' });
+    expect(statuses.at(-1)?.services['agents']).toMatchObject({ state: 'online' });
+    expect(statuses.at(-1)?.services['workspaces']).toMatchObject({ state: 'online' });
+    await fake.control.setServiceStatus('agents', { state: 'starting' });
     await waitFor(
-      () => statuses.at(-1)?.services['agents']?.reason === 'starting',
+      () => statuses.at(-1)?.services['agents']?.state === 'starting',
       '对话服务变成启动中',
     );
     await expect(agents().call('listProviders', { hostId })).rejects.toMatchObject({
       code: 'UNAVAILABLE',
     });
-    await fake.control.setServiceStatus('agents', { available: true });
-    await waitFor(() => statuses.at(-1)?.services['agents']?.available === true, '对话服务恢复');
+    await fake.control.setServiceStatus('agents', { state: 'online' });
+    await waitFor(() => isServiceOnline(statuses.at(-1)?.services['agents']), '对话服务恢复');
   });
 });
 

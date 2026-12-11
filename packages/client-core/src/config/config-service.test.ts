@@ -5,7 +5,7 @@ import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/t
 import { PluginRoster } from '../plugins/plugin-roster.ts';
 import { ConfigService } from './config-service.ts';
 
-const TOPIC = 'config.values';
+const TOPIC = 'openatelier.shell/config.values';
 const LOCAL_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test/ws', isLocal: true };
 const MOVED_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test:2/ws', isLocal: true };
 const SYNTAX_PROBLEM: ConfigProblem = {
@@ -125,12 +125,14 @@ describe('连上以后', () => {
     const changes = [{ op: 'set' as const, path: ['language'], value: 'en' }];
     const accepted = config.update(generalConfig, changes);
     await settle();
-    const request = peer.reply('config.update', { output: {} });
+    const request = peer.reply('openatelier.shell/config.update', { output: {} });
     expect(request.input).toEqual({ category: 'general', changes });
     await expect(accepted).resolves.toBeUndefined();
     const refused = config.update(generalConfig, changes);
     await settle();
-    peer.reply('config.update', { error: { code: 'CONFLICT', message: '文件解析不了' } });
+    peer.reply('openatelier.shell/config.update', {
+      error: { code: 'CONFLICT', message: '文件解析不了' },
+    });
     await expect(refused).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
@@ -187,7 +189,9 @@ test('分类撤着时 update 被拒并清理句柄，恢复后直接写入 get �
   const refused = config.update(generalConfig, [{ op: 'remove', path: ['language'] }]);
   await settle();
   closeCategory(peer);
-  peer.reply('config.update', { error: { code: 'NOT_FOUND', message: '分类已撤销' } });
+  peer.reply('openatelier.shell/config.update', {
+    error: { code: 'NOT_FOUND', message: '分类已撤销' },
+  });
   await expect(refused).rejects.toMatchObject({ code: 'NOT_FOUND' });
   expect(peer.subscriptions(TOPIC)).toHaveLength(0);
   expect(config.get(generalConfig).language).toBe('en');
@@ -195,7 +199,7 @@ test('分类撤着时 update 被拒并清理句柄，恢复后直接写入 get �
   await settle();
   expect(peer.subscriptions(TOPIC)).toHaveLength(1);
   open({ language: 'zh-CN' });
-  peer.reply('config.update', { output: {} });
+  peer.reply('openatelier.shell/config.update', { output: {} });
   await writing;
   expect(config.get(generalConfig).language).toBe('zh-CN');
 });

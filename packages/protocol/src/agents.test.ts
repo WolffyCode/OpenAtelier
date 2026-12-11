@@ -701,7 +701,7 @@ const samples: Record<string, Sample> = {
   },
   'host.status 的开场': {
     schema: hostContract.topics.status.snapshot,
-    valid: [{ services: { agents: { available: false, reason: 'starting' } } }],
+    valid: [{ services: { agents: { state: 'starting' } } }],
     invalid: [{ services: { agents: { available: 'no' } } }],
   },
 };

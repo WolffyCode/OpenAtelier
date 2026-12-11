@@ -44,7 +44,7 @@ test(
             { onOpening: ({ data }) => resolve(data), onEvent: () => undefined },
           );
       });
-      expect(status.services['example']?.available).toBe(true);
+      expect(status.services['example']?.state).toBe('online');
       await expect(
         client.hosts.proxy(exampleEcho).call('echo', { hostId, text: '你好' }),
       ).resolves.toEqual({ text: '你好' });

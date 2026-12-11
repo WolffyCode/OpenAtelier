@@ -1,4 +1,6 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
+  isServiceOnline,
   serviceStatusSchema,
   splitWireName,
   type RpcSpec,
@@ -36,17 +38,11 @@ export interface ResolvedTopic {
   readonly implementation: TopicImplementation<TopicSpec>;
 }
 
-const INITIAL_STATUS: ServiceStatus = { available: true };
-
 /**
  * 调用方能不能提供这个名字的服务，不能就抛错。由插件服务给（服务名的归属按调用方属于哪个插件认）；
  * `ctx` 是调用 `provide` 的那个上下文。
  */
 export type ProvideCheck = (ctx: Context, serviceName: string) => void;
-
-function isSameStatus(left: ServiceStatus, right: ServiceStatus): boolean {
-  return left.available === right.available && left.reason === right.reason;
-}
 
 // 线上名是 `<服务名>.<名字>`；只认契约自己的键，`toString` 这类原型上的名字找不到
 function lookupMember<Spec, Implementation>(
@@ -87,7 +83,12 @@ export class RemoteHub extends Service implements RemoteService {
     implementation: ServiceImplementation<Contract>,
   ): ProvidedService {
     this.checkProvider(this.ctx, contract.name);
-    const registered: RegisteredService = { contract, implementation, status: INITIAL_STATUS };
+    // 提供了就算在线，版本是契约的；启动中、停了由提供方经 setStatus 改
+    const registered: RegisteredService = {
+      contract,
+      implementation,
+      status: { state: 'online', version: contract.version },
+    };
     const disposeEffect = this.ctx.effect(() => {
       if (this.services.has(contract.name)) {
         throw new Error(`服务 ${contract.name} 已经有人提供了`);
@@ -122,7 +123,7 @@ export class RemoteHub extends Service implements RemoteService {
 
   /** 这个服务现在是否可用；没有这个服务（没提供、已撤掉）也算不可用。 */
   isAvailable(serviceName: string): boolean {
-    return this.services.get(serviceName)?.status.available === true;
+    return isServiceOnline(this.services.get(serviceName)?.status);
   }
 
   /** 按线上名找方法；只认契约自己的键，碰不到原型上的名字。 */
@@ -165,7 +166,7 @@ export class RemoteHub extends Service implements RemoteService {
     if (this.services.get(name) !== registered) {
       throw new Error(`服务 ${name} 已经撤掉了，不能再改它的状态`);
     }
-    if (isSameStatus(registered.status, parsed)) {
+    if (isDeepStrictEqual(registered.status, parsed)) {
       return;
     }
     registered.status = parsed;

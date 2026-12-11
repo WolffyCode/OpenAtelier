@@ -105,7 +105,7 @@ export class HostsService extends Service implements HostConnections {
           return true;
         }
         if (info === undefined || info.state === 'rejected') {
-          reject(new Error(`连不上 ${address}：${info?.rejection ?? '没有登记'}`));
+          reject(new Error(`连不上 ${address}：${info?.rejection?.reason ?? '没有登记'}`));
           return true;
         }
         return false;

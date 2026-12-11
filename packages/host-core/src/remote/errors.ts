@@ -1,4 +1,4 @@
-import { RemoteError, type ProtocolError } from '@openatelier/protocol';
+import { RemoteError, type ProtocolError, type ServiceStatus } from '@openatelier/protocol';
 import type { Logger } from 'cordis';
 import type { z } from 'zod';
 import { prettifyError } from 'zod';
@@ -13,15 +13,15 @@ export function invalidInput(error: z.ZodError): ProtocolError {
   return { code: 'INVALID_INPUT', message: prettifyError(error) };
 }
 
-/** 服务暂时不可用；细节带上不可用的原因。 */
-export function unavailable(serviceName: string, reason: string | undefined): ProtocolError {
-  if (reason === undefined) {
+/** 服务暂时不能用；细节带上它现在处在哪种状态（已经撤掉的服务没有状态）。 */
+export function unavailable(serviceName: string, status: ServiceStatus | undefined): ProtocolError {
+  if (status === undefined) {
     return { code: 'UNAVAILABLE', message: `服务 ${serviceName} 现在不可用` };
   }
   return {
     code: 'UNAVAILABLE',
-    message: `服务 ${serviceName} 现在不可用（${reason}）`,
-    details: { reason },
+    message: `服务 ${serviceName} 现在不可用（${status.state}）`,
+    details: { state: status.state },
   };
 }
 

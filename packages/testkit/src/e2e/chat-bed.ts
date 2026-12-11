@@ -1,5 +1,6 @@
 // 对话的端到端要真回合（渲染器画的东西只有真回合才有），照对话主链路的搭法：真 host、真引擎、本机的 CLI，模型走脚本化的假接口（需求 0148）
 import {
+  isServiceOnline,
   workspacesContract,
   type ConversationKey,
   type HostId,
@@ -35,7 +36,7 @@ export async function startChatBed(): Promise<ChatBed> {
   const hostId = await client.hosts.whenOnline(host.url);
   await waitUntil(async () => {
     const services = client.hosts.get(hostId)?.services ?? {};
-    return ENGINE_SERVICES.every((name) => services[name]?.available ?? false) ? true : undefined;
+    return ENGINE_SERVICES.every((name) => isServiceOnline(services[name])) ? true : undefined;
   }, '对话服务可用');
   const workspace = await client.hosts
     .proxy(workspacesContract)

@@ -379,7 +379,7 @@ function pluginReportOf(plugins: PluginService, isSafeMode: boolean): ServerCont
   return {
     registry: () => plugins.registry(),
     files: (id, version, generation) => plugins.registeredFiles(id, version, generation),
-    api: { level: PLUGIN_API_LEVELS.page.level, min: PLUGIN_API_LEVELS.page.minLevel },
+    api: PLUGIN_API_LEVELS,
     isSafeMode,
   };
 }

@@ -20,7 +20,7 @@ const LAB_ENTRY = new URL('testing/example-host.ts', import.meta.url);
 // 现构建插件、起真实进程，机器忙时要十几秒
 const HOST_START_TIMEOUT_MS = 60_000;
 const STATE_NAME = 'count';
-const STATE_TOPIC = 'state.changes';
+const STATE_TOPIC = 'openatelier.shell/state.changes';
 const REF = { plugin: DEMO_BACKEND.id, name: STATE_NAME };
 // 这份状态的值是数字
 const snapshotSchema = stateContract.methods.get.output.extend({ value: z.number() });
@@ -52,7 +52,7 @@ async function nextData<T>(
 type Snapshot = z.output<typeof snapshotSchema>;
 
 async function getCount(client: ProtocolClient): Promise<Snapshot> {
-  const { result } = await call(client, 'state.get', REF);
+  const { result } = await call(client, 'openatelier.shell/state.get', REF);
   if (!result.ok) {
     throw new Error(`读不到状态：${result.error.code}`);
   }
@@ -62,7 +62,7 @@ async function getCount(client: ProtocolClient): Promise<Snapshot> {
 /** 等到这份状态登记着（插件起回来、重新登记要一会儿）。 */
 function waitUntilRegistered(client: ProtocolClient): Promise<true> {
   const probe = async (): Promise<true | undefined> => {
-    const { result } = await call(client, 'state.get', REF);
+    const { result } = await call(client, 'openatelier.shell/state.get', REF);
     return result.ok ? true : undefined;
   };
   return waitUntil(probe, 'demo-backend 的状态登记回来');
@@ -108,7 +108,7 @@ describe('插件状态（真实 host 进程）', () => {
 
   test('welcome 的服务表里有核心服务 state', async () => {
     const { welcome } = await openClient(host);
-    expect(welcome.services.state).toEqual({ available: true });
+    expect(welcome.services[stateContract.name]).toMatchObject({ state: 'online' });
   });
 
   test('demo-backend 的计数记在 state/<插件 id>/<状态名>.json：加一次，文件的 revision 加一、值跟着变', async () => {
@@ -126,14 +126,14 @@ describe('插件状态（真实 host 进程）', () => {
 
   test('update 带 expectedRevision：对不上 CONFLICT、什么都不写；值不合声明或者太大 INVALID_INPUT；对得上就写', async () => {
     const before = await getCount(client);
-    const stale = await call(client, 'state.update', {
+    const stale = await call(client, 'openatelier.shell/state.update', {
       ...REF,
       value: 100,
       expectedRevision: before.revision + 1,
     });
     expect(errorCodeOf(stale.result)).toBe(CONFLICT);
     for (const value of ['不是数字', 'x'.repeat(STATE_VALUE_MAX_BYTES)]) {
-      const wrong = await call(client, 'state.update', {
+      const wrong = await call(client, 'openatelier.shell/state.update', {
         ...REF,
         value,
         expectedRevision: before.revision,
@@ -142,7 +142,7 @@ describe('插件状态（真实 host 进程）', () => {
     }
     expect(await getCount(client)).toEqual(before);
 
-    const accepted = await call(client, 'state.update', {
+    const accepted = await call(client, 'openatelier.shell/state.update', {
       ...REF,
       value: SET_ASIDE,
       expectedRevision: before.revision,
@@ -153,12 +153,15 @@ describe('插件状态（真实 host 进程）', () => {
   });
 
   test('没声明的名字、没装的插件：NOT_FOUND', async () => {
-    const undeclared = await call(client, 'state.get', {
+    const undeclared = await call(client, 'openatelier.shell/state.get', {
       plugin: DEMO_BACKEND.id,
       name: 'nope',
     });
     expect(errorCodeOf(undeclared.result)).toBe(NOT_FOUND);
-    const stranger = await call(client, 'state.get', { plugin: 'bob.nobody', name: STATE_NAME });
+    const stranger = await call(client, 'openatelier.shell/state.get', {
+      plugin: 'bob.nobody',
+      name: STATE_NAME,
+    });
     expect(errorCodeOf(stranger.result)).toBe(NOT_FOUND);
   });
 
@@ -170,7 +173,7 @@ describe('插件状态（真实 host 进程）', () => {
     expect(await firstWatch.next()).toEqual(before);
     expect(await secondWatch.next()).toEqual(before);
 
-    const change = await call(client, 'state.update', {
+    const change = await call(client, 'openatelier.shell/state.update', {
       ...REF,
       value: before.value + 1,
       expectedRevision: before.revision,
@@ -191,7 +194,9 @@ describe('插件状态（真实 host 进程）', () => {
     await setBackendEnabled(host.home, false);
     // 撤登记的那一下：这条订阅被 reset，之后状态读不到
     await client.next(frameOf('sub.reset', watch.id));
-    expect(errorCodeOf((await call(client, 'state.get', REF)).result)).toBe(NOT_FOUND);
+    expect(errorCodeOf((await call(client, 'openatelier.shell/state.get', REF)).result)).toBe(
+      NOT_FOUND,
+    );
     expect(JSON.parse(await readFile(stateFile(host.home), 'utf8')).value).toBe(before.value);
     expect(await watchCount(client).closedCode()).toBe(NOT_FOUND);
 

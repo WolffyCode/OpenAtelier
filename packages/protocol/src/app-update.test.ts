@@ -18,7 +18,7 @@ describe('换过去画布会不会清空（需求 0227）', () => {
 
 describe('appUpdate 话题（需求 0225，0227 的界面照它写）', () => {
   test('方法和话题', () => {
-    expect(appUpdateContract.name).toBe('appUpdate');
+    expect(appUpdateContract.name).toBe('openatelier.shell/app-update');
     expect(Object.keys(appUpdateContract.methods)).toEqual([
       'check',
       'download',

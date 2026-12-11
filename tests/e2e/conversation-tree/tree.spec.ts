@@ -41,13 +41,13 @@ test('对话服务还在启动时顶上黄条、不闪「暂无项目」；起�
   const workbench = new TreePage(page);
   await workbench.open();
   const tree = await workbench.openTree();
-  await fakeHost.control.setServiceStatus('agents', { available: false, reason: 'starting' });
+  await fakeHost.control.setServiceStatus('agents', { state: 'starting' });
   try {
     await workbench.connect(fakeHost);
     await expect(tree.card.getByRole('status')).toHaveText('对话服务启动中…');
     await expect(tree.card.getByText('暂无项目', { exact: true })).toHaveCount(0);
   } finally {
-    await fakeHost.control.setServiceStatus('agents', { available: true });
+    await fakeHost.control.setServiceStatus('agents', { state: 'online' });
   }
   await expect(tree.card.getByRole('status')).toHaveCount(0);
   // 顶上一行只有「新对话」和搜索；分区标题右边的 ＋ 空着时也是悬停才出（照 Codex，需求 0168）

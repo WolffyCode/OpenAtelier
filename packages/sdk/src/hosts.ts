@@ -3,8 +3,9 @@ import type {
   Cursor,
   fsContract,
   HostId,
+  PluginApiRange,
+  ProtocolRange,
   RegistryEntry,
-  PluginApiLevels,
   RemoteError,
   RpcInput,
   RpcOutput,
@@ -21,8 +22,11 @@ import type { CancelSignal } from './model.ts';
 /** 到一台 host 的连接现在怎样：在连、在线、断了（等着重连）、被拒（不再重连）。 */
 export type HostConnectionState = 'connecting' | 'online' | 'offline' | 'rejected';
 
-/** 被拒的原因：凭据不对、协议版本不一致。 */
-export type HostRejection = 'bad-credential' | 'protocol-mismatch';
+/** host 为什么拒了这次握手：凭据不对，或者协议范围不交；带上 host 认的协议范围和它的软件版本，说得清要更新哪一边。 */
+export interface HostRejection {
+  readonly reason: 'bad-credential' | 'protocol-mismatch';
+  readonly host: { readonly protocol: ProtocolRange; readonly version: string };
+}
 
 /**
  * 要连的一台 host：地址和凭据。由入口给出（Mac 客户端从 preload，浏览器页面从配对时存下的记录，测试构建从测试钩子）。
@@ -47,13 +51,13 @@ export interface HostConnectionInfo {
   /** host 这次启动的编号；还没连上过为 `null`。变了说明 host 重启过。 */
   readonly hostEpoch: string | null;
   readonly hostVersion: string | null;
-  /** 各服务可不可用：`welcome` 里一份，之后跟着 `host.status` 话题变。 */
+  /** 各服务的状态：`welcome` 里一份，之后跟着 `openatelier.shell/host` 的 `status` 话题变。 */
   readonly services: Readonly<Record<string, ServiceStatus>>;
-  /** 这台 host 的注册表：握手后跟着 registry 话题变；未握手或老 host 不报时为 null，空表为 []。断线保留。 */
+  /** 这台 host 的注册表：握手后跟着 registry 话题变；还没握手过为 null，空表为 []。断线保留。 */
   readonly plugins: readonly RegistryEntry[] | null;
-  /** 这次握手报告的插件接口级别；未报告时为 null。 */
-  readonly pluginApi: PluginApiLevels | null;
-  /** 这次启动是否处于安全模式；未报告时为 null。 */
+  /** 这次握手报的两侧插件接口级别；还没握手过为 null。 */
+  readonly pluginApi: { readonly host: PluginApiRange; readonly page: PluginApiRange } | null;
+  /** 这次启动是否处于安全模式；还没握手过为 null。 */
   readonly safeMode: boolean | null;
   readonly rejection: HostRejection | null;
 }
@@ -64,7 +68,7 @@ export interface HostRef {
 }
 
 /**
- * 入参加上 `hostId`。入参是空对象的方法和话题（比如 `host.status`、`agents.listProviders`），zod 给的输入类型是
+ * 入参加上 `hostId`。入参是空对象的方法和话题（比如 `openatelier.shell/host` 的 `status`、`agents.listProviders`），zod 给的输入类型是
  * `Record<string, never>`，直接跟 `HostRef` 交叉会让 `hostId` 也变成 `never`，所以这时只要 `hostId`。
  */
 export type WithHost<Input> = (Input extends Record<string, never> ? unknown : Input) & HostRef;

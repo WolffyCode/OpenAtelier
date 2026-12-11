@@ -97,7 +97,7 @@ export interface ServiceImplementation<Contract extends ServiceContract> {
 /** {@link RemoteService.provide} 返回的句柄。 */
 export interface ProvidedService {
   /**
-   * 改这个服务的可用状态。不可用时调用回 `UNAVAILABLE`、订阅被关掉；变化经 `host.status` 话题推给所有客户端。
+   * 改这个服务的可用状态。不可用时调用回 `UNAVAILABLE`、订阅被关掉；变化经 `openatelier.shell/host` 的 `status` 话题推给所有客户端。
    * 服务常驻：不可用时不撤掉，恢复后客户端自己重订。
    */
   setStatus(status: ServiceStatus): void;

@@ -134,9 +134,9 @@ export class HostServer {
     if (hub.isAvailable(serviceName)) {
       return;
     }
-    const reason = hub.statuses()[serviceName]?.reason;
+    const status = hub.statuses()[serviceName];
     for (const connection of this.connections) {
-      connection.closeSubscriptionsOf(serviceName, reason);
+      connection.closeSubscriptionsOf(serviceName, status);
     }
   }
 }

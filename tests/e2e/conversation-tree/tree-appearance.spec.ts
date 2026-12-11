@@ -75,13 +75,13 @@ async function visitTreeScenes(page: Page, inspect: Inspect): Promise<void> {
   // 只查树自己画的部分：卡片外框上外壳的标题栏归外壳
   const root = `[data-card-id="${tree.cardId}"] [data-agent-tree]`;
   const inspectTree = (scene: string): Promise<void> => inspect(scene, root);
-  await fakeHost.control.setServiceStatus('agents', { available: false, reason: 'starting' });
+  await fakeHost.control.setServiceStatus('agents', { state: 'starting' });
   try {
     await workbench.connect(fakeHost);
     await expect(tree.card.getByRole('status')).toBeVisible();
     await inspectTree('启动中');
   } finally {
-    await fakeHost.control.setServiceStatus('agents', { available: true });
+    await fakeHost.control.setServiceStatus('agents', { state: 'online' });
   }
   const { repo, running, done, keyOf } = await seedTree(workbench, tree);
   await workbench.row(tree, keyOf(done)).hover(WITHOUT_SCROLLING);

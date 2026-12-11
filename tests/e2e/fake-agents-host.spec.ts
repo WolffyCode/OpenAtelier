@@ -29,10 +29,10 @@ test('页面经测试钩子接上假 host：连上，对话服务和目录服务
           : {
               hostId: connection.hostId,
               state: connection.state,
-              agents: connection.services['agents']?.available,
-              workspaces: connection.services['workspaces']?.available,
+              agents: connection.services['agents']?.state,
+              workspaces: connection.services['workspaces']?.state,
             };
       }),
     )
-    .toEqual({ hostId: fakeHost.hostId, state: 'online', agents: true, workspaces: true });
+    .toEqual({ hostId: fakeHost.hostId, state: 'online', agents: 'online', workspaces: 'online' });
 });
