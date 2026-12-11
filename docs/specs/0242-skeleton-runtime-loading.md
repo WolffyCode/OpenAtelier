@@ -28,7 +28,7 @@
 - [ ] A5：三条同源转发各有一条测试：Mac 客户端主进程、Vite 开发服务器的代理、testkit 端到端的 `page.route`。
 - [ ] A6：仓库插件：只有开发入口 `apps/host/src/main.ts` import `repo-plugins.ts`；watch 构建到 `plugins/repo-builds/<id>/<代数>/`，留最近两个代数；`scripts/release/package-checks.ts` 新加一条：正式包、测试包的 `host.js` 里找不到 `repo-plugins.ts` 独有的记号。
 - [ ] A7：0 个插件的开发版、测试构建、空壳版起得来，控制台没有错误；K13a 的 demo v1 作为仓库插件在开发 host 里登记、前端部分按地址取得到并 import 成功（K13a 合进来以后验；demo 照新 ctx 写，建卡跑通挪到 K6 验，主对话 2026-12-11 定）；验收 2（页面里插件和壳子同一份 React、sdk）。
-- [ ] A8：待改造插件的名单 `scripts/lib/pending-plugins.ts` 一份、只减不加，接进单测、端到端、类型检查、lint、重复代码、未用代码、引擎契约、按改动挑测试（方案块 D 的表）；`check-plugins.ts` 在 K13a（0243）的基础上（K13a 已让它认第 2 版清单：格式号 2 按 `sourceManifestSchema` 核，其余照旧）加名单和两条门禁：名单外出现格式号 1 的插件目录失败；名单里的路径有改动（删除除外）失败，除非同一次改动把它从名单删掉；名单写的路径不存在也失败；正在合进来的是 alpha 时跳过（`mergingRef()`）；比较基准上没有名单时，本地或 origin 的长期分支上已经有了就是基准取错了、失败，都没有是引入名单的这一次、只核路径都在；每条报错写上比较基准和它取自哪里。门禁都有单测。
+- [ ] A8：待改造插件的名单 `scripts/lib/pending-plugins.ts` 一份、只减不加，接进单测（含覆盖率的统计范围）、端到端、类型检查、lint、重复代码、未用代码、引擎契约、按改动挑测试（方案块 D 的表）；`check-plugins.ts` 在 K13a（0243）的基础上（K13a 已让它认第 2 版清单：格式号 2 按 `sourceManifestSchema` 核，其余照旧）加名单和两条门禁：名单外出现格式号 1 的插件目录失败；名单里的路径有改动（删除除外）失败，除非同一次改动把它从名单删掉；名单写的路径不存在也失败；正在合进来的是 alpha 时跳过（`mergingRef()`）；比较基准上没有名单时，本地或 origin 的长期分支上已经有了就是基准取错了、失败，都没有是引入名单的这一次、只核路径都在；每条报错写上比较基准和它取自哪里。门禁都有单测。
 - [ ] A9：测试夹具（`tests/fixtures/plugins/*`）改成第 2 版，走新的装载。
 - [ ] A10：长期分支上 `pnpm check:quick` 全绿；`pnpm test:update-install` 跑一遍（删了打包进 host 的静态表）。
 

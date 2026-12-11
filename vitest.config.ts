@@ -114,8 +114,14 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**', 'apps/*/src/**', 'plugins/*/src/**'],
-      // 入口文件只在真正启动页面和应用时执行，由端到端测试和 Mac 客户端测试覆盖；testkit 给端到端用的帮手只在端到端里跑
-      exclude: ['**/*.test.{ts,tsx}', 'apps/*/src/main.{ts,tsx}', 'packages/testkit/src/e2e/**'],
+      // 入口文件只在真正启动页面和应用时执行，由端到端测试和 Mac 客户端测试覆盖；testkit 给端到端用的帮手只在端到端里跑；
+      // 待改造名单里的插件不加载、测试也不跑（需求 0242），不算进覆盖率
+      exclude: [
+        '**/*.test.{ts,tsx}',
+        'apps/*/src/main.{ts,tsx}',
+        'packages/testkit/src/e2e/**',
+        ...PENDING_GLOBS,
+      ],
       reportsDirectory: 'coverage',
       thresholds: {
         lines: DEFAULT_LINE_COVERAGE,
