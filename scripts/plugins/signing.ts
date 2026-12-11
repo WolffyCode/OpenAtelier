@@ -4,9 +4,9 @@
  * 不起 Vite、不起子进程：插件代码只在打包那一步跑，那一步拿不到私钥（两步不同进程，流水线里也是两个作业）。
  * 这里只收签名函数，私钥怎么来由命令行管。
  */
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import {
   MANIFEST_FILE,
   SIGNATURE_FILE,
@@ -54,7 +54,14 @@ export async function signPluginPackage(request: SigningRequest): Promise<void> 
     const signed = join(workDirectory, 'signed.oaplugin');
     await writeZip(signed, sources);
     await selfCheckPackage(signed, workDirectory, request.publicKey);
-    copyFileSync(signed, request.file);
+    // 先拷到原包旁边再 rename 过去：rename 是原子的，拷到一半中断坏的只是旁边的临时文件，原包不动
+    const replacement = join(dirname(request.file), `.${basename(request.file)}.signing`);
+    try {
+      copyFileSync(signed, replacement);
+      renameSync(replacement, request.file);
+    } finally {
+      rmSync(replacement, { force: true });
+    }
   } finally {
     // 拆包、重打用的临时目录，不是用户的东西
     rmSync(workDirectory, { recursive: true, force: true });

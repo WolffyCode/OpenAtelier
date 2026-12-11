@@ -1,6 +1,6 @@
 # 0241 插件机制骨架：插件包、产物清单、打包命令
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/skeleton-package`（从集成分支 `next/plugin-skeleton` 拉，合回它）
 
 ## 背景
@@ -71,7 +71,7 @@ zip 自己写一个只读写「存储 + deflate」的小实现（`packages/host-
 私钥 `OA_INDEX_SIGNING_KEY` 同时签总清单，漏了就是全部用户的更新通道。打包那一步要跑插件代码：构建时 Vite 会执行插件目录里的配置（postcss 那条已经写死空配置关掉），记录登记要在子进程里把两侧的 `apply` 跑一遍，插件打进来的 npm 依赖也一起跑；同一个进程里的代码还能改写 `crypto`，在签名时截走私钥，光删环境变量挡不住。所以签名拆成单独一步：
 
 - `pnpm package:plugin` 不再收 `--sign`，只出没签名的包；
-- `pnpm sign:plugin <包>`（`scripts/plugins/sign-plugin.ts`、`signing.ts`）一开头读出私钥、马上从 `process.env` 删掉（`takeEnvironment`），然后只碰包的字节：用 host-core 的 `unpackPluginPackage` 拆到临时目录、先自查没签的包（文件表、多余文件），读 `plugin.json` 的原始字节签名，按文件表连同 `plugin.sig` 用 `writeZip` 重打，用 `signing.json` 的公钥自查，过了才原地换掉。不 import 插件代码、不起 Vite、不起子进程；它只引 `self-check.ts`，不引连着 Vite 的 `packaging.ts`；
+- `pnpm sign:plugin <包>`（`scripts/plugins/sign-plugin.ts`、`signing.ts`）一开头读出私钥、马上从 `process.env` 删掉（`takeEnvironment`），然后只碰包的字节：用 host-core 的 `unpackPluginPackage` 拆到临时目录、先自查没签的包（文件表、多余文件），读 `plugin.json` 的原始字节签名，按文件表连同 `plugin.sig` 用 `writeZip` 重打，用 `signing.json` 的公钥自查，过了才原地换掉（先拷到原包旁边再 rename，换到一半中断原包也不坏）。不 import 插件代码、不起 Vite、不起子进程；它只引 `self-check.ts`，不引连着 Vite 的 `packaging.ts`；
 - K12 的流水线照这个分成「构建」「签名」两个作业：构建作业跑 `package:plugin`，拿不到私钥（不进 `publish` 环境）；签名作业在 `publish` 环境里，只拿构建作业交出的包跑 `sign:plugin`。插件代码跟私钥不在同一个进程、也不在同一个作业。
 
 自查（`selfCheckPackage`）两步共用一份：拆开再 `verifyPluginPackage`；身份那关要总清单条目，自查没有，没签名时官方 id 拒成 `impostor`、系统插件拒成 `system-not-trusted`，这两种放过。身份那关一拒第五关就不跑，接口级别是构建时按 `PLUGIN_API_LEVELS` 写的，总在范围里，不另核。
