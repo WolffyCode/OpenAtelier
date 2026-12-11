@@ -38,7 +38,7 @@ const PLUGIN_ENTRY_SCRIPT = fileURLToPath(
 /** 测试里市场上的插件都按这个最低软件版本发，host 用 {@link MARKET_APP_VERSION}。 */
 const MARKET_MIN_APP = '0.0.1-beta';
 /** 测 host 装、更新插件时的软件版本：beta 通道，共用检查才会拉总清单。 */
-export const MARKET_APP_VERSION = '0.1.0-beta';
+const MARKET_APP_VERSION = '0.1.0-beta';
 const PUBLISHED_AT = '2026-12-11T00:00:00.000Z';
 
 // SHA-1 指纹是 40 个十六进制字符
@@ -141,7 +141,7 @@ export async function installedIn(home: string): Promise<InstalledRecord> {
 /**
  * 发到假市场的一个包。`minApp`、`changes` 是流水线另算的（按软件 release、git 记录），测试里按需直接给。
  */
-export interface PublishedPackage {
+interface PublishedPackage {
   readonly id: string;
   readonly file: string;
   readonly minApp?: string;

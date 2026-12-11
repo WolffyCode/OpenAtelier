@@ -325,7 +325,7 @@ await ctx.state.update(recentFolders, (current) => [...current, folder].slice(-5
 
 ### host
 
-host 起来时先整理插件仓（清孤儿、移除总清单里撤下的系统插件、清 `staging/`，需求 0244），再读插件仓里装着、启用的当前版本，加载前核文件、身份和接口级别，核不过的这次不登记、记一条警告。后台部分按 `<版本目录>/host.js?gen=<代数>` import：Node 按地址缓存模块，同一个版本换一个代数就重新求值。版本目录里的代码 import 的共享模块（zod、cordis、sdk、protocol、config）经 Node 的模块钩子拿到 host 自己那一份。每个插件一个隔离的上下文，`ctx.self` 给它自己的 id、版本和 host 上的私有目录 `dataDir`；`apply` 抛错只坏它自己。`config/plugins.json` 里写 `{ "plugins": { "<id>": { "enabled": false } } }` 就停用（系统插件停不了）；`OPENATELIER_SAFE_MODE=1` 起的 host 不起个人插件。登记着的插件经 `welcome.plugins` 和 `registry` 话题报给客户端；页面经 `reportPageStart` 报前端部分起没起来，这一版 host 只记日志。
+host 起来时先整理插件仓（清孤儿、移除总清单里撤下的系统插件、清 `staging/`，需求 0244），再读插件仓里装着、启用的当前版本，加载前核文件、身份和接口级别，核不过的这次不登记、记一条警告。后台部分按 `<版本目录>/host.js?gen=<代数>` import：Node 按地址缓存模块，同一个版本换一个代数就重新求值。版本目录里的代码 import 的共享模块（zod、cordis、sdk、protocol、config）经 Node 的模块钩子拿到 host 自己那一份。每个插件一个隔离的上下文，`ctx.self` 给它自己的 id、版本和 host 上的私有目录 `dataDir`；`apply` 抛错只坏它自己。装、更新、回到上一个版本、卸载、停用、启用都经内核服务 `openatelier.shell/plugins`：先出确认卡、你亲手点确认，再排队换上（需求 0254）；停用只认插件仓 `installed.json` 里的 `isEnabled`（系统插件停不了、不能卸载），卸载时这个插件的密钥一律进废纸篓，「同时把它的设置和数据移到废纸篓」只管配置和状态。`OPENATELIER_SAFE_MODE=1` 起的 host 不起个人插件。登记着的插件经 `welcome.plugins` 和 `registry` 话题报给客户端；页面经 `reportPageStart` 报前端部分起没起来，host 据此记转正或起不来（需求 0250）。
 
 **仓库插件**（只在开发版里有）：开发入口 `apps/host/src/main.ts` 把仓库 `plugins/` 下第 2 版的插件构建到数据目录的 `plugins/repo-builds/<id>/<代数>/`（跟打包同一条构建，不签名），登记成来源 `repo` 的插件；改了源码就重新构建、换一个代数，页面跟着重新取。打包入口不 import 这段，正式包、测试包里没有这条路（打包检查核）。
 

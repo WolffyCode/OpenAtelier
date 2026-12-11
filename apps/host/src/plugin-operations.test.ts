@@ -164,6 +164,14 @@ afterAll(async () => {
   await rm(packagesDirectory, { recursive: true, force: true });
 });
 
+// 演示卡存的状态：更新、退回都不动它（只有格式变了才回到默认，两个 demo 的格式没变）
+async function keptStateOf(home: string): Promise<string> {
+  const file = join(home, 'state', CARD, 'kept.json');
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, '{}');
+  return file;
+}
+
 // 换上了这一版、操作也结束了
 function settled(watch: PluginWatch, id: string, version: string): true | undefined {
   const plugin = watch.plugin(id);
@@ -293,8 +301,11 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
       ]);
       await checkAgain(context, V2);
       expect(watch.plugin(SERVICE)?.latest?.version).toBe(V2);
+      const kept = await keptStateOf(context.home);
 
       const card = await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
+
+      expect((await stat(kept)).isFile()).toBe(true);
 
       const [cardItem, serviceItem] = card.items;
       expect(cardItem).toMatchObject({ reason: 'asked', change: 'update', current: V1 });
@@ -436,6 +447,7 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
       ]);
       await checkAgain(context, V2);
       await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
+      const kept = await keptStateOf(context.home);
 
       const serviceCard = await confirmed(
         context,
@@ -452,6 +464,7 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
       expect(watch.plugin(CARD)?.state).toBe('incompatible');
       await confirmed(context, callPlugins(client, 'rollback', { id: CARD }));
       expect(watch.plugin(CARD)).toMatchObject({ version: V1, state: 'running' });
+      expect((await stat(kept)).isFile()).toBe(true);
       expect(await callOk(client, ECHO_METHOD, { text: '还在' })).toMatchObject({
         text: '还在',
         version: V1,
@@ -462,7 +475,7 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
   );
 
   test(
-    'A6（验收 35）：卸载演示卡先出卡；不勾时配置和状态还在、两个版本目录和密钥进废纸篓；能重新装；勾了配置和状态也进；系统插件不能卸',
+    'A6（验收 35）、A11：卸载演示卡先出卡；不勾时配置和状态还在、两个版本目录和密钥进废纸篓；能重新装；勾了配置和状态也进；系统插件不能卸、不能停',
     async () => {
       const context = await marketHost([
         { id: SERVICE, file: demos.service.v1 },
@@ -502,6 +515,11 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
 
       const refused = await call(client, wireName(pluginsContract, 'uninstall'), { id: SERVICE });
       expect(refused.result).toMatchObject({ ok: false, error: { code: 'PERMISSION_DENIED' } });
+      const notStopped = await call(client, wireName(pluginsContract, 'setEnabled'), {
+        id: SERVICE,
+        enabled: false,
+      });
+      expect(notStopped.result).toMatchObject({ ok: false, error: { code: 'PERMISSION_DENIED' } });
       client.close();
     },
     TEST_TIMEOUT_MS,
@@ -634,3 +652,45 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
     TEST_TIMEOUT_MS,
   );
 });
+
+test(
+  'A12：卡出来以后卡上的插件变了（起不来被停用）：确认回 CONFLICT「情况变了」、卡撤掉、什么都没换',
+  async () => {
+    const context = await marketHost([
+      { id: SERVICE, file: demos.service.v1 },
+      { id: CARD, file: demos.card.v1 },
+    ]);
+    const { client, watch, market } = context;
+    await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+    await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+    await market.publish([
+      { id: SERVICE, file: demos.service.v2 },
+      { id: CARD, file: demos.card.v2 },
+    ]);
+    await checkAgain(context, V2);
+    const card = await cardFor(watch, callPlugins(client, 'update', { ids: [CARD] }));
+    await callPlugins(client, 'reportPageStart', {
+      id: CARD,
+      version: V1,
+      generation: await generationOf(client, CARD),
+      outcome: { failed: { code: 'apply-failed' } },
+    });
+    await watch.until(() => (watch.plugin(CARD)?.disabledReason === 'problem' ? true : undefined));
+
+    const refused = await call(client, wireName(pluginsContract, 'confirm'), {
+      cardId: card.id,
+      unchecked: [],
+    });
+
+    expect(refused.result).toMatchObject({
+      ok: false,
+      error: { code: 'CONFLICT', message: '情况变了，重新点一次' },
+    });
+    await watch.until(() =>
+      watch.cards().length === 0 && watch.plugin(CARD)?.operation === undefined ? true : undefined,
+    );
+    expect(watch.plugin(CARD)?.version).toBe(V1);
+    client.close();
+  },
+  TEST_TIMEOUT_MS,
+);
