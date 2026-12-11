@@ -190,7 +190,6 @@ export {
   type PluginSide,
   type PluginState,
 } from './plugin-api.ts';
-export { type CapabilityReport } from './capability.ts';
 export {
   defineExtensionPoint,
   type EntryOf,

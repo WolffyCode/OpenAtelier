@@ -132,6 +132,8 @@ const methods = {
     }),
     output: emptySchema,
     risk: 'privileged',
+    // 能替你放行或拦下 agent 的操作，只给系统和官方插件（主人定，需求 0238）；host 还不核 allow，行为不变
+    allow: ['system', 'official'],
     describe: '回答待处理请求；照内部引擎直接转发，没有回执，处理掉以后对话的待处理请求跟着更新',
   }),
   archive: defineRpc({

@@ -7,10 +7,16 @@ import {
 } from './plugin-manifest.ts';
 import { appChangeSchema, releaseFileSchema } from './release-index.ts';
 
+/** 要一个系统插件：最早第几版、是不是可选的（`requires.plugins` 的一项，插件条目和插件列表共用）。 */
+export const requiredPluginSchema = z.object({ minVersion: z.string(), optional: z.boolean() });
+
 /**
  * 总清单里一个插件的一版（需求 0238）。`releaseIndexSchema.plugins` 照旧是未知内容，整份解析时谁都不核插件条目；
  * 插件这边逐条用这个 schema 解析，坏一条（字段不对、`kind` 不认识）只丢这一条，不挡软件更新和别的插件。
  * 单放一个文件：它要用清单和总清单两边的 schema，放进任何一边都会互相引用。
+ *
+ * 外层形状（流水线 K12、K16 写，K8 读）：`releaseIndex.plugins` 是 `{ [插件 id]: { beta: PluginEntry | null;
+ * release: PluginEntry | null } }`，读的一方对每个通道的值逐个 `safeParse`。
  */
 export const pluginEntrySchema = z.object({
   version: z.string(),
@@ -30,7 +36,7 @@ export const pluginEntrySchema = z.object({
   requires: z.object({
     services: z.record(z.string(), serviceRequirementSchema),
     /** 要哪些系统插件、最早第几版；`openatelier.shell/…` 不在里面。 */
-    plugins: z.record(z.string(), z.object({ minVersion: z.string(), optional: z.boolean() })),
+    plugins: z.record(z.string(), requiredPluginSchema),
   }),
   provides: z.object({
     services: z.array(z.object({ name: z.string(), version: z.string() })),
@@ -38,7 +44,7 @@ export const pluginEntrySchema = z.object({
       z.object({ name: z.string(), version: z.string(), side: z.string(), role: z.string() }),
     ),
   }),
-  native: z.boolean(),
+  hasNative: z.boolean(),
   hasPage: z.boolean(),
   hasHost: z.boolean(),
   capabilities: z.array(pluginCapabilitySchema),

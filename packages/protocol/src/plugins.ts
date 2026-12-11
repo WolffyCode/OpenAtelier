@@ -3,11 +3,12 @@ import { defineRpc, defineService, defineTopic } from './contract.ts';
 import { displayTextSchema } from './display-text.ts';
 import { hostIdSchema, pluginIdSchema } from './ids.ts';
 import { pluginKindSchema, pluginOriginSchema } from './plugin-kinds.ts';
+import { requiredPluginSchema } from './plugin-entry.ts';
 import {
   confirmRiskSchema,
   PLUGIN_PARTS,
-  productManifestSchema,
   registrationsSchema,
+  requiresSchema,
 } from './plugin-manifest.ts';
 import { appChangeSchema, pluginApiRangeSchema } from './release-index.ts';
 
@@ -107,6 +108,8 @@ export const pluginsContract = defineService('plugins', {
 /*
  * 下面是内核服务 `openatelier.shell/plugins` 的零件（需求 0238）。契约对象本身跟上面的 `pluginsContract` 同名，
  * 由 K9 照 docs/specs/0238 的「设计」一节写进来，同一次改动删掉上面的旧契约和 `PluginInfo` 那一套。
+ * 线上会长的集合（状态、操作、原因、换法）一律收字符串，照上面的规矩「只追加」：客户端碰到不认识的值显示「未知」。
+ * 只有插件的种类固定三种，用枚举。
  */
 
 /** 页面登记一个插件要的那部分产物清单：有哪几部分、静态登记、页面这一侧的触发条件、要什么、用了哪些壳子服务和共享模块。 */
@@ -114,7 +117,7 @@ export const registryPageSchema = z.object({
   parts: z.array(z.enum(PLUGIN_PARTS)),
   registrations: registrationsSchema,
   activation: z.array(z.string()),
-  requires: productManifestSchema.shape.requires,
+  requires: requiresSchema.optional(),
   inject: z.array(z.string()),
   imports: z.record(z.string(), z.array(z.string())),
 });
@@ -164,7 +167,7 @@ export const pluginProblemSchema = pluginDiagnosticSchema.extend({ at: z.string(
 export const indexStatusSchema = z.object({
   fetchedAt: z.string().nullable(),
   sequence: z.number().int().nullable(),
-  checking: z.boolean(),
+  isChecking: z.boolean(),
   error: z.object({ kind: z.string().min(1), status: z.number().int().optional() }).optional(),
 });
 
@@ -191,6 +194,18 @@ export const latestPluginSchema = z.object({
   /** 装不了的原因（要先更新软件、要先装系统插件……）。 */
   blockedBy: pluginDiagnosticSchema.optional(),
 });
+
+/**
+ * 提供方报的「这台主机有没有这项能力」（设计第 5.3 节）：在 `provide` 时报，之后能改；没有时门面是 `unavailable`，
+ * 不算起不来。插件列表里系统插件的这一项由它提供的服务汇总。
+ */
+export const capabilityReportSchema = z.union([
+  z.object({ available: z.literal(true) }),
+  z.object({ available: z.literal(false), reason: displayTextSchema }),
+]);
+
+/** 能力自检的结果，见 {@link capabilityReportSchema}。 */
+export type CapabilityReport = z.output<typeof capabilityReportSchema>;
 
 /** 插件列表里的一个插件（设计第 14.4 节）。装着的、总清单里看得到的、卸载过的都在。 */
 export const marketPluginSchema = z.object({
@@ -221,26 +236,23 @@ export const marketPluginSchema = z.object({
   activation: z.string().min(1),
   operation: pluginOperationSchema.optional(),
   isEnabled: z.boolean(),
-  disabledReason: z.enum(['you', 'problem']).optional(),
+  /** `you` 你停的、`problem` 起不来自动停的。 */
+  disabledReason: z.string().min(1).optional(),
   problem: pluginProblemSchema.optional(),
   fallback: z
     .object({
       bad: z.string(),
-      now: z.enum(['previous', 'bundled', 'none']),
+      /** 现在用的：`previous` 上一个、`bundled` 安装包带的、`none` 没有可换的。 */
+      now: z.string().min(1),
       problem: pluginProblemSchema,
     })
     .optional(),
   shadowedBy: z.literal('repo').optional(),
   hasPage: z.boolean(),
   hasHost: z.boolean(),
-  native: z.boolean(),
+  hasNative: z.boolean(),
   /** 系统插件启动自检报的这台主机有没有这项能力，由它提供的服务汇总。 */
-  capability: z
-    .union([
-      z.object({ available: z.literal(true) }),
-      z.object({ available: z.literal(false), reason: displayTextSchema }),
-    ])
-    .optional(),
+  capability: capabilityReportSchema.optional(),
   contributes: z.object({
     cardTypes: z.array(z.string()),
     commands: z.number().int().nonnegative(),
@@ -252,7 +264,7 @@ export const marketPluginSchema = z.object({
   requires: z.object({
     services: z.record(z.string(), z.object({ version: z.string(), optional: z.boolean() })),
     extensionPoints: z.record(z.string(), z.string()),
-    plugins: z.record(z.string(), z.object({ minVersion: z.string(), optional: z.boolean() })),
+    plugins: z.record(z.string(), requiredPluginSchema),
   }),
   capabilities: z.array(capabilityLineSchema),
   changes: z.array(appChangeSchema),
@@ -289,8 +301,9 @@ export type PluginListChanges = z.output<typeof pluginListChangesSchema>;
 /** 确认卡上的一个插件（设计第 14.5 节）。 */
 export const confirmCardItemSchema = z.object({
   /** `asked` 你点的、`required` 它要的系统插件、`changedTogether` 一起改过的（默认勾上、可以勾掉）。 */
-  reason: z.enum(['asked', 'required', 'changedTogether']),
-  change: z.enum(['install', 'update', 'import', 'rollback', 'uninstall']),
+  reason: z.string().min(1),
+  /** `install`、`update`、`import`、`rollback`、`uninstall`。 */
+  change: z.string().min(1),
   plugin: z.object({
     id: pluginIdSchema,
     name: displayTextSchema,
@@ -303,9 +316,7 @@ export const confirmCardItemSchema = z.object({
   trust: z.array(z.string()),
   capabilities: z.array(capabilityLineSchema.extend({ isNew: z.boolean() })),
   changes: z.array(appChangeSchema),
-  resets: z.array(
-    z.object({ what: z.enum(['config', 'state', 'content']), component: z.string().optional() }),
-  ),
+  resets: z.array(z.object({ what: z.string().min(1), component: z.string().optional() })),
   interrupts: displayTextSchema.optional(),
 });
 
@@ -319,7 +330,7 @@ export const confirmCardSchema = z.object({
   /** 装不上的原因，按插件分；有就灰掉确认按钮。 */
   problems: z.array(z.object({ id: pluginIdSchema, problem: pluginDiagnosticSchema })),
   /** 卸载的卡上有「同时把它的设置和数据移到废纸篓」这一勾。 */
-  offersTrashData: z.boolean(),
+  canTrashData: z.boolean(),
 });
 
 /** 一张确认卡，见 {@link confirmCardSchema}。 */

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { RemoteError } from './errors.ts';
 import { isPluginId } from './ids.ts';
-import type { PluginKind } from './plugin-kinds.ts';
+import { RESERVED_PLUGIN_IDS, type PluginKind } from './plugin-kinds.ts';
 
 /**
  * 调用的风险等级，按对应用里的东西（画布上的卡片和页签、文件、配置、对话）有什么影响定：`read` 不改这些，只动「怎么看」的
@@ -193,7 +193,7 @@ export function defineTopic<
 
 /**
  * 声明一个服务。方法和话题在线上的名字是 `<服务名>.<名字>`（见 {@link wireName}）。
- * @throws 服务名不合 {@link isServiceName}，版本不是 `大.小`，方法名、话题名不是小驼峰，或者方法、话题没写说明时
+ * @throws 服务名不合 {@link isServiceName}，版本不是 `大.小`，内核的服务没写 `allow`，方法名、话题名不是小驼峰，或者方法、话题没写说明时
  */
 export function defineService<
   Name extends string,
@@ -215,6 +215,11 @@ export function defineService<
   }
   if (!contractVersionSchema.safeParse(parts.version).success) {
     throw new Error(`服务 ${name} 的版本 ${parts.version} 要写成 大.小，比如 1.0`);
+  }
+  // 内核的契约不经打包检查，「内核的服务必须写 allow」只能在这里守（需求 0238）
+  const isKernelService = RESERVED_PLUGIN_IDS.includes(pluginIdOfService(name) ?? '');
+  if (isKernelService && parts.allow === undefined) {
+    throw new Error(`内核的服务 ${name} 要写 allow：只给哪几种插件用`);
   }
   for (const [methodName, spec] of Object.entries(parts.methods)) {
     assertName('方法', methodName);

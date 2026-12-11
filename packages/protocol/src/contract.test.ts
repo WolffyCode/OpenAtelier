@@ -159,11 +159,20 @@ describe('服务名、扩展点名的短名用短横线写法（需求 0238）',
 
   test('短横线写法的服务能声明，小驼峰的报错', () => {
     expect(
-      defineService('openatelier.shell/app-update', { version: '1.0', methods: {}, topics: {} })
-        .name,
+      defineService('openatelier.shell/app-update', {
+        version: '1.0',
+        allow: ['system'],
+        methods: {},
+        topics: {},
+      }).name,
     ).toBe('openatelier.shell/app-update');
     expect(() =>
-      defineService('openatelier.shell/appUpdate', { version: '1.0', methods: {}, topics: {} }),
+      defineService('openatelier.shell/appUpdate', {
+        version: '1.0',
+        allow: ['system'],
+        methods: {},
+        topics: {},
+      }),
     ).toThrow(/短横线/);
   });
 });
@@ -198,4 +207,13 @@ test('契约的四档风险换成确认卡上的三档：只有这一张表（�
   expect(confirmRiskOf('safe')).toBe('mid');
   expect(confirmRiskOf('destructive')).toBe('high');
   expect(confirmRiskOf('privileged')).toBe('high');
+});
+
+test('内核的服务（openatelier.shell 名下）不写 allow 就报错；插件自己的服务可以不写（需求 0238）', () => {
+  expect(() =>
+    defineService('openatelier.shell/config', { version: '1.0', methods: {}, topics: {} }),
+  ).toThrow(/allow/);
+  expect(
+    defineService('alice.req-board/board', { version: '1.0', methods: {}, topics: {} }).allow,
+  ).toBeUndefined();
 });

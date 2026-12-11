@@ -10,10 +10,9 @@ import { pluginApiSchema, pluginInfoSchema } from './plugins.ts';
 export const PROTOCOL_VERSION = 1;
 
 /** 协议号的范围：`hello` 带客户端认的范围，`hello.rejected` 带 host 认的范围（需求 0238，协议 2 起用）。 */
-export const protocolRangeSchema = z.object({
-  min: z.number().int().positive(),
-  max: z.number().int().positive(),
-});
+export const protocolRangeSchema = z
+  .object({ min: z.number().int().positive(), max: z.number().int().positive() })
+  .refine((range) => range.min <= range.max, '范围的 min 不能大于 max');
 
 /** 协议号的范围，见 {@link protocolRangeSchema}。 */
 export type ProtocolRange = z.output<typeof protocolRangeSchema>;
