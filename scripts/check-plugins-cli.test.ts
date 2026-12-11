@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, onTestFinished, test } from 'vitest';
-import { environmentWithout, GIT_LOCATION_VARIABLES } from './lib/git-test-environment.ts';
+import { environmentWithout, GIT_LOCATION_VARIABLES } from './lib/git-environment.ts';
 
 const CLI = fileURLToPath(new URL('./check-plugins.ts', import.meta.url));
 const CHILD_ENVIRONMENT = environmentWithout(GIT_LOCATION_VARIABLES);

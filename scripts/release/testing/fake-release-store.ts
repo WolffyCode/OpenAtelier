@@ -11,6 +11,7 @@ import { basename } from 'node:path';
 import { type FakeGitHubReleases, startFakeGitHubReleases } from '@openatelier/testkit/node';
 import type { AnnotatedTag, GitHubRelease, NewRelease, ReleaseStore } from '../github-releases.ts';
 import { TEST_GITHUB_REPOSITORY } from './release-fixtures.ts';
+import { environmentWithout, GIT_LOCATION_VARIABLES } from '../../lib/git-environment.ts';
 
 const started: FakeGitHubReleases[] = [];
 
@@ -143,14 +144,20 @@ export class FakeReleaseStore implements ReleaseStore {
     execFileSync(
       'git',
       ['-C', this.tagRepository(), 'tag', '-a', tag.name, tag.targetCommit, '-m', tag.message],
-      { stdio: 'ignore', env: { ...process.env, GIT_COMMITTER_DATE: tag.at } },
+      {
+        stdio: 'ignore',
+        env: { ...environmentWithout(GIT_LOCATION_VARIABLES), GIT_COMMITTER_DATE: tag.at },
+      },
     );
   }
 
   /** 跟 GitHub 一样：tag 不在就失败。 */
   async removeTag(name: string): Promise<void> {
     this.record(`remove-tag ${name}`);
-    execFileSync('git', ['-C', this.tagRepository(), 'tag', '-d', name], { stdio: 'ignore' });
+    execFileSync('git', ['-C', this.tagRepository(), 'tag', '-d', name], {
+      stdio: 'ignore',
+      env: environmentWithout(GIT_LOCATION_VARIABLES),
+    });
   }
 
   private tagRepository(): string {
