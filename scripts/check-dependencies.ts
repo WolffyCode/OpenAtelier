@@ -4,6 +4,7 @@
  */
 import { globSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { parseAst } from 'vite';
 import {
   ENGINE_PLUGIN_PACKAGE,
   readEngineDeclaration,
@@ -107,11 +108,9 @@ const REACT_PACKAGES: ReadonlySet<string> = new Set(['react', 'react-dom']);
 const PINNED_DEPENDENCIES: ReadonlySet<string> = new Set(['electron']);
 const EXACT_VERSION_PATTERN = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
 const RELATIVE_IMPORT_PATTERN = /(?:from\s+|import\s*\(\s*|import\s+)['"](\.{1,2}\/[^'"]+)['"]/g;
-// 静态的 import / export … from（第 2 组是 `type`），以及不带 from 的 `import '…'`
-const STATIC_IMPORT_PATTERN =
-  /\b(import|export)\s+(type\s+)?(?:[\w$*{}\s,]+?\s+from\s+)?['"](@openatelier\/[^'"]+)['"]/g;
 const TYPE_ONLY_REASON = '别的插件的代码只能 import type，运行时经服务中介和扩展点';
-const DYNAMIC_IMPORT_PATTERN = /\bimport\s*\(\s*['"](@openatelier\/[^'"]+)['"]/g;
+/** 来源不是写死的字符串的动态 `import()`：看不出导入的是谁。 */
+const UNKNOWN_SOURCE = '（看不出来源的动态 import）';
 
 // 内部引擎的包认 scope，scope 由引擎插件自己声明
 function restrictedDependencies(engine: EngineDeclaration): readonly RestrictedDependency[] {
@@ -259,7 +258,86 @@ function isImportOf(specifier: string, packageNames: ReadonlySet<string>): boole
   return [...packageNames].some((name) => specifier === name || specifier.startsWith(`${name}/`));
 }
 
-/** 插件从别的插件那里只许 `import type` / `export type`：值导入会把别的插件的代码打进来，或者运行时找不到。 */
+/** 解析出来的语法树节点：只认 `type` 字段，别的字段按名字取。 */
+interface AstNode {
+  readonly type: string;
+  readonly [field: string]: unknown;
+}
+
+function isAstNode(value: unknown): value is AstNode {
+  return (
+    typeof value === 'object' && value !== null && typeof Reflect.get(value, 'type') === 'string'
+  );
+}
+
+function childrenOf(node: AstNode): AstNode[] {
+  return Object.values(node).flatMap((value) => {
+    if (Array.isArray(value)) {
+      return value.filter(isAstNode);
+    }
+    return isAstNode(value) ? [value] : [];
+  });
+}
+
+/** 不带插值的模板字符串的内容；带插值的、不是模板字符串的回 undefined。 */
+function plainTemplateOf(node: AstNode): string | undefined {
+  const expressions = node['expressions'];
+  const quasis = node['quasis'];
+  if (!Array.isArray(expressions) || expressions.length > 0 || !Array.isArray(quasis)) {
+    return undefined;
+  }
+  const [quasi]: unknown[] = quasis;
+  const value = isAstNode(quasi) ? quasi['value'] : undefined;
+  const cooked: unknown =
+    typeof value === 'object' && value !== null ? Reflect.get(value, 'cooked') : undefined;
+  return typeof cooked === 'string' ? cooked : undefined;
+}
+
+/** 写死的模块地址：字符串字面量，或者不带插值的模板字符串；别的回 undefined。 */
+function staticSourceOf(source: unknown): string | undefined {
+  if (!isAstNode(source)) {
+    return undefined;
+  }
+  if (source.type === 'Literal') {
+    return typeof source['value'] === 'string' ? source['value'] : undefined;
+  }
+  return source.type === 'TemplateLiteral' ? plainTemplateOf(source) : undefined;
+}
+
+// 每种会在运行时导入的节点按值导入算；`import type`、`export type`、类型位置的 `import('…')`（TSImportType）打包时擦掉，不算。
+// `import { type X } from` 的 importKind 是 value：仓库开着 verbatimModuleSyntax，这句照样留下导入
+const VALUE_IMPORTS: Readonly<Record<string, (node: AstNode) => string | undefined>> = {
+  ImportDeclaration: (node) =>
+    node['importKind'] === 'type' ? undefined : staticSourceOf(node['source']),
+  ExportNamedDeclaration: (node) =>
+    node['exportKind'] === 'type' ? undefined : staticSourceOf(node['source']),
+  ExportAllDeclaration: (node) =>
+    node['exportKind'] === 'type' ? undefined : staticSourceOf(node['source']),
+  ImportExpression: (node) => staticSourceOf(node['source']) ?? UNKNOWN_SOURCE,
+  TSExternalModuleReference: (node) => staticSourceOf(node['expression']),
+};
+
+/** 一个源码文件按值导入的模块地址（解析语法树，注释、字符串里的字样不算）。@throws 解析不了时 */
+function valueImportsOf(file: SourceFile): string[] {
+  const lang = file.path.endsWith('.tsx') ? 'tsx' : 'ts';
+  // 语法树按 ESTree 的形状逐个节点走，不靠解析器的具体类型
+  const program: unknown = parseAst(file.content, { lang });
+  const pending = isAstNode(program) ? [program] : [];
+  const sources: string[] = [];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    const source = VALUE_IMPORTS[node.type]?.(node);
+    if (source !== undefined) {
+      sources.push(source);
+    }
+    pending.push(...childrenOf(node));
+  }
+  return sources;
+}
+
+/**
+ * 插件从别的插件那里只许 `import type` / `export type`：值导入会把别的插件的代码打进来，或者运行时找不到。
+ * 看不出来源的动态 import 也不许：核不了它是不是别的插件。
+ */
 export function checkPluginTypeImports(
   pkg: WorkspacePackage,
   files: readonly SourceFile[],
@@ -269,19 +347,15 @@ export function checkPluginTypeImports(
     return [];
   }
   const pluginNames = otherPluginNames(pkg, allPackages);
-  const violations: string[] = [];
-  for (const file of files) {
-    const valueImports = [
-      ...[...file.content.matchAll(STATIC_IMPORT_PATTERN)]
-        .filter((match) => match[2] === undefined)
-        .map((match) => match[3] ?? ''),
-      ...[...file.content.matchAll(DYNAMIC_IMPORT_PATTERN)].map((match) => match[1] ?? ''),
-    ];
-    for (const specifier of valueImports.filter((value) => isImportOf(value, pluginNames))) {
-      violations.push(`${file.path}：'${specifier}' 是别的插件，${TYPE_ONLY_REASON}`);
-    }
-  }
-  return violations;
+  return files.flatMap((file) =>
+    valueImportsOf(file)
+      .filter((source) => source === UNKNOWN_SOURCE || isImportOf(source, pluginNames))
+      .map((source) =>
+        source === UNKNOWN_SOURCE
+          ? `${file.path}：动态 import 的来源不是写死的地址，核不了是不是别的插件，插件里不许`
+          : `${file.path}：'${source}' 是别的插件，${TYPE_ONLY_REASON}`,
+      ),
+  );
 }
 
 function readJson(path: string): unknown {

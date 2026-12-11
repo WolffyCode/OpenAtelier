@@ -223,7 +223,7 @@ describe('插件依赖别的插件（需求 0243）', () => {
     ]);
   });
 
-  test('从别的插件只许 import type、export type', () => {
+  test('从别的插件只许 import type、export type；类型位置的 import()、注释和字符串里的字样不算', () => {
     const consumer = makePackage('@openatelier/plugin-consumer', 'plugins/consumer');
     const files = [
       {
@@ -232,6 +232,10 @@ describe('插件依赖别的插件（需求 0243）', () => {
           "import type { EchoContract } from '@openatelier/plugin-provider/shared';",
           "import type {\n  A,\n  B,\n} from '@openatelier/plugin-provider';",
           "export type { EchoContract } from '@openatelier/plugin-provider/shared';",
+          "type Echo = import('@openatelier/plugin-provider/shared').EchoContract;",
+          "type Point = typeof import('@openatelier/plugin-provider/shared');",
+          "// import { echoContract } from '@openatelier/plugin-provider/shared';",
+          'const text = "import(\'@openatelier/plugin-provider\')";',
           "import { defineRpc } from '@openatelier/sdk';",
         ].join('\n'),
       },
@@ -239,7 +243,7 @@ describe('插件依赖别的插件（需求 0243）', () => {
     expect(checkPluginTypeImports(consumer, files, [consumer, provider])).toEqual([]);
   });
 
-  test('值导入、只给名字标 type、副作用导入、export *、动态 import 都不行', () => {
+  test('值导入（含带注释的多行写法、紧挨着的 from）、只给名字标 type、副作用导入、export *、动态 import（含模板字符串）都不行', () => {
     const consumer = makePackage('@openatelier/plugin-consumer', 'plugins/consumer');
     const statements = [
       "import { echoContract } from '@openatelier/plugin-provider/shared';",
@@ -247,6 +251,10 @@ describe('插件依赖别的插件（需求 0243）', () => {
       "import '@openatelier/plugin-provider';",
       "export * from '@openatelier/plugin-provider';",
       "const loaded = await import('@openatelier/plugin-provider');",
+      "import {\n  echoContract, // 说明\n} from '@openatelier/plugin-provider/shared';",
+      "import { echo /* 说明 */ } from '@openatelier/plugin-provider/shared';",
+      'const loaded = await import(`@openatelier/plugin-provider`);',
+      "import {echo}from'@openatelier/plugin-provider';",
     ];
     const files = statements.map((content, index) => ({
       path: `plugins/consumer/src/file-${index}.ts`,
@@ -255,6 +263,16 @@ describe('插件依赖别的插件（需求 0243）', () => {
     expect(checkPluginTypeImports(consumer, files, [consumer, provider])).toHaveLength(
       statements.length,
     );
+  });
+
+  test('来源不是写死的地址的动态 import 核不了，插件里不许', () => {
+    const consumer = makePackage('@openatelier/plugin-consumer', 'plugins/consumer');
+    const files = [
+      { path: 'plugins/consumer/src/a.ts', content: 'const loaded = await import(`./${name}`);' },
+    ];
+    expect(checkPluginTypeImports(consumer, files, [consumer, provider])).toEqual([
+      expect.stringContaining('动态 import 的来源不是写死的地址'),
+    ]);
   });
 
   test('名字只是前缀相同的包不算那个插件；不是插件的包不查', () => {

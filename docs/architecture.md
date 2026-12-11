@@ -102,7 +102,7 @@ plugins/<名字>/
 - 内部引擎的包只能出现在 `plugins/engine`；哪些包算引擎的，由引擎插件在自己 `package.json` 的 `openatelier.engine` 里声明（引擎的名字和包的 scope），依赖边界检查和引擎名门禁都读这一处。Electron 只能出现在 `apps/desktop`。
 - `protocol`、`config`、`client-core`、`host-core`、`apps/host`、`apps/cli`、`plugins/engine` 不依赖 React。
 - 内部包之间的依赖写 `workspace:*`；内部引擎的包和 Electron 的版本写死。
-- 插件用别的插件发布的契约（服务契约、扩展点契约）：把那个插件写进 `devDependencies`，只用 `import type` / `export type` 拿类型，打包时擦掉；值导入、副作用导入、`export *`、动态 `import()` 一律不行，运行时只经服务中介和扩展点（[specs/0243](specs/0243-skeleton-demos.md)）。
+- 插件用别的插件发布的契约（服务契约、扩展点契约）：把那个插件写进 `devDependencies`，只用 `import type` / `export type` 拿类型，打包时擦掉；值导入、副作用导入、`export *`、动态 `import()` 一律不行（类型位置的 `import('…')` 可以），来源不是写死地址的动态 `import()` 也不行，运行时只经服务中介和扩展点（[specs/0243](specs/0243-skeleton-demos.md)）。
 
 ## 画布外壳和卡片
 

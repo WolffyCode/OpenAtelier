@@ -7,7 +7,14 @@ import {
 } from '@openatelier/sdk';
 import type { ServiceStatus } from '@openatelier/sdk/plugin-context';
 import { Button, TextInput, useModelState, useText, type ViewProps } from '@openatelier/ui';
-import { useEffect, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { messages } from '../../../i18n/messages.ts';
 import type { BadgesPoint } from '../../shared/index.ts';
 import type { demoCardModel } from '../models/demo-card.ts';
@@ -31,21 +38,38 @@ function badgeKeyOf(badge: ExtensionItem<Badge>): string {
 }
 
 /**
- * 回声服务在这台主机上的状态，变了就跟着变。初值在建组件时取；换主机时外面按 `hostId` 换 key 重建，
- * 所以这里不用在 effect 里再取一次。
+ * 订一个外面的值（门面的状态、口子的条目）：React 挂上监听以后会再取一次，取初值和挂监听之间变了也不会漏
+ * （0243 一审 S1）。外面每次取可能回新对象，内容没变就还回上一个，免得 React 当成一直在变。
  */
+function useExternalValue<Value>(
+  subscribe: (onChange: () => void) => () => void,
+  read: () => Value,
+): Value {
+  const last = useRef<{ readonly value: Value; readonly json: string }>(undefined);
+  const snapshot = useCallback(() => {
+    const value = read();
+    const json = JSON.stringify(value);
+    if (last.current?.json !== json) {
+      last.current = { value, json };
+    }
+    return last.current.value;
+  }, [read]);
+  return useSyncExternalStore(subscribe, snapshot);
+}
+
+/** 回声服务在这台主机上的状态，变了就跟着变。 */
 function useEchoStatus(links: DemoCardLinks, hostId: HostId): ServiceStatus {
-  const [status, setStatus] = useState(() => links.echo.status(hostId));
-  useEffect(
-    () =>
-      links.echo.onStatus((changedHostId, changed) => {
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      links.echo.onStatus((changedHostId) => {
         if (changedHostId === hostId) {
-          setStatus(changed);
+          onChange();
         }
       }),
     [links, hostId],
   );
-  return status;
+  const read = useCallback(() => links.echo.status(hostId), [links, hostId]);
+  return useExternalValue(subscribe, read);
 }
 
 /** `ticks` 最新的数；还没开场时是 `undefined`。换代以后会收到 `epoch-changed` 的整份，照样取里面的数。 */
@@ -68,9 +92,12 @@ function useTicks(links: DemoCardLinks, hostId: HostId): number | undefined {
 
 /** 徽章口子里现在登记着的条目，有增有减就重画。 */
 function useBadges(links: DemoCardLinks): readonly ExtensionItem<Badge>[] {
-  const [badges, setBadges] = useState(() => links.badges.items());
-  useEffect(() => links.badges.subscribe(() => setBadges(links.badges.items())), [links]);
-  return badges;
+  const subscribe = useCallback(
+    (onChange: () => void) => links.badges.subscribe(onChange),
+    [links],
+  );
+  const read = useCallback(() => links.badges.items(), [links]);
+  return useExternalValue(subscribe, read);
 }
 
 interface HostedProps {
@@ -150,6 +177,7 @@ export function demoCardViewOf(
     if (hostId === undefined) {
       return <p className={styles.hint}>{text.reopen}</p>;
     }
+    // 换了主机整张卡从头来：回来的字、ticks 都是那台主机的
     return (
       <HostedDemoCard
         key={hostId}
