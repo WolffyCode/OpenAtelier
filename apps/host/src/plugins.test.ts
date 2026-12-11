@@ -101,7 +101,7 @@ describe('插件机制（真实 host 进程）', () => {
   test('个人插件登记着、后台部分启动时不起，页面要了才起（需求 0250）', () => {
     expect(entryIn(firstWelcome.plugins, DEMO_BACKEND.id)).toBeDefined();
     expect(firstWelcome.services[DEMO_BACKEND.service]).toBeUndefined();
-    expect(welcome.services[DEMO_BACKEND.service]).toEqual({ available: true });
+    expect(welcome.services[DEMO_BACKEND.service]).toMatchObject({ state: 'online' });
   });
 
   test('冒用别人服务名的插件起不来，日志写明是哪个服务；demo-backend 的服务不受影响', async () => {

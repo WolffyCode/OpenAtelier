@@ -96,10 +96,10 @@
 | K14 ②：前端 ctx 读 `secrets` 抛错         | 前端部分的 ctx 是 cordis 上下文，没提供的成员一读就抛 cordis 的「cannot get property … without inject」。要「前端部分没有 ctx.secrets」这句话，K14 在 `PageLoader` 挂 `self` 那一处给 `secrets` 挂一个读就抛的值（跟 `self.dataDir` 同一个写法） |
 | K14 ③：`paths`                            | K5 把 `paths` 从 `ctx.app` 整个拿掉，后台部分另给 `ctx.paths = { privateWorkspaces }`，没有 `secrets`；K14 只删剩下的（`protocol/src/config.ts` 的注释、`host.ts` 里给 `secureSecretsDirectory` 用的那个路径改由 `SecretStore` 管）              |
 | K14 ④：卸载、移除的数据位置               | 不碰；`createCoreServices` 的 `dataLocators` 照 0242，K14 加 `secretStore.filesOf`                                                                                                                                                               |
-| K15：`welcome.plugins` 改必填、帧改协议 2 | K5 不碰帧和握手，`PluginTable` 只读 `hosts.local().plugins`（没有时当空表）；K15 改必填后那一句「没有时当空表」跟着删                                                                                                                            |
+| K15：`welcome.plugins` 改必填、帧改协议 2 | K5 不碰帧和握手；`PageActivator` 只读本机 host 的 `hosts.local().plugins`（K15 已改必填，还没连上本机 host 时是空表）                                                                                                                            |
 | K15：服务改全名、`ServiceStatus` 新形状   | K5 不碰；正在启动时门面报 `starting` 是 K6                                                                                                                                                                                                       |
 
-两边都改 `host.ts`、`host-connection.ts` 附近，谁后合谁变基。K5 不靠新握手，不等 K15 送审（主对话 2026-12-11 确认）。
+K15（0245）先合进长期分支（0135a956），K5 已变基上去。K5 不靠新握手。
 
 ### 0238「旧东西由谁删」表这份动的行
 
