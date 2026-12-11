@@ -211,7 +211,7 @@ describe('密钥保管（需求 0248）', () => {
     expect((await stat(fileOf(KEEPER))).isDirectory()).toBe(true);
   });
 
-  test('卸载勾了数据：trash-data 时密钥文件跟着进废纸篓，别的插件的不动；不勾不动（A6）', async () => {
+  test('trash-data 时密钥文件跟着进废纸篓，别的插件的不动；没有 trash-data 就不动（A6）', async () => {
     const trashBin = join(root, '废纸篓');
     await mkdir(trashBin);
     const plugins = new PluginStore({

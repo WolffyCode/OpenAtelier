@@ -1,6 +1,6 @@
 # 0248 插件机制骨架：密钥保管
 
-> **状态：** 进行中（已送审）
+> **状态：** 已完成
 > **分支：** `feat/skeleton-secrets`（从集成分支 `next/plugin-skeleton` 拉，合回它）
 
 ## 背景
@@ -105,5 +105,5 @@ sdk 给 cordis 的 `Context` 补的成员表（`registries.ts`）加 `secrets: S
 | A3       | `packages/client-core/src/plugins/page-activator.test.ts`「前端部分的 ctx（需求 0248 A3）」：两个插件经 `PageLoader` 起，`self` 各是自己的，读 `self.dataDir`、`ctx.secrets.put(...)`、`ctx.secrets.list()` 都抛中文，`await ctx.secrets`、`JSON.stringify` 不抛，没有错误日志                                                                                                                                                        |
 | A4       | `packages/protocol/src/secrets.test.ts`：名字合规、不合规的各 7、9 个；拼出来拆回去一样；拼不出（报错不带传进来的值）、拆不开的 9 种写法                                                                                                                                                                                                                                                                                              |
 | A5       | `git grep -nE "paths\.secrets\|SECRETS_DIRECTORY\|app\.paths\|AppInfo\['paths'\]" -- ':!docs' ':!uninstalled-plugins'` 没有输出；`pnpm typecheck` 过；`apps/host/src/config-service.test.ts`（真实进程、进程内各起 host）照过                                                                                                                                                                                                         |
-| A6       | `secret-store.test.ts`「卸载勾了数据：trash-data 时密钥文件跟着进废纸篓，别的插件的不动；不勾不动」（真的 `applyDiskEffects`、`PluginStore`，废纸篓换成临时目录）；「filesOf 报这个插件的密钥文件……连同写到一半留下的临时文件；别的插件的不报……」                                                                                                                                                                                     |
+| A6       | `secret-store.test.ts`「trash-data 时密钥文件跟着进废纸篓，别的插件的不动；没有 trash-data 就不动」（真的 `applyDiskEffects`、`PluginStore`，废纸篓换成临时目录）；「filesOf 报这个插件的密钥文件……连同写到一半留下的临时文件；别的插件的不报……」                                                                                                                                                                                     |
 | A7       | `packages/host-core/src/secrets/secret-fixtures.test.ts`「甲存拿到引用、换回明文；乙拿甲的引用去换，回『不是你存的』；各列各的；文件 600、目录 700」「乙拿自己 id 下没有的名字、拆不开的引用去换……」；`packages/host-core/src/plugins/package/demo-packages.test.ts` 两个密钥夹具不签名打得出、按签名算个人插件                                                                                                                       |
