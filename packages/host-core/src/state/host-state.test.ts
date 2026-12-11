@@ -132,7 +132,7 @@ async function outcomeOf(promise: Promise<unknown>): Promise<unknown> {
 
 // 不走帧，直接调 hub 上登记的实现：入参出参的校验在协议那一层，这里只看实现的做法
 function peerOf(state: HostStateService) {
-  const hub = new RemoteHub(new CordisContext(), () => undefined);
+  const hub = new RemoteHub();
   provideStateService(hub, state);
   const call = (method: 'get' | 'update', input: unknown): Promise<unknown> => {
     const target = hub.findMethod(wireName(stateContract, method));

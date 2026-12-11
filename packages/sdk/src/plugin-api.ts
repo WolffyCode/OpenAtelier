@@ -132,6 +132,10 @@ export interface PluginCaller {
  * - `missing-system-plugin`：要的系统插件本机没装够版本，总清单里也没有够版本的（`id`、`minVersion`）
  * 触发的（需求 0250）：
  * - `start-timeout`：触发以后没在时限里起好（`seconds`）：前端部分 import 加 `apply` 10 秒，后台部分 30 秒
+ * 服务中介和扩展点的（需求 0252）：
+ * - `undeclared-service`：`provide` 了清单里没声明的服务、或契约版本跟清单写的不一样（`service`）
+ * - `extension-rejected`：往口子里插的一条没登记上（`point`、`entry`、`reason`，按原因另有 `by`、`kind`、`wanted`、
+ *   `provided`、`message`）；运行时交了清单里没静态声明的条目时 `reason` 是 `undeclared`
  */
 export const PLUGIN_DIAGNOSTIC_CODES = [
   'unknown-field',
@@ -164,6 +168,8 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'no-package-for-platform',
   'missing-system-plugin',
   'start-timeout',
+  'undeclared-service',
+  'extension-rejected',
 ] as const;
 
 /** 诊断的种类，见 {@link PLUGIN_DIAGNOSTIC_CODES}。 */

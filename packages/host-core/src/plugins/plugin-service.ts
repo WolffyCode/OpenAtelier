@@ -2,16 +2,23 @@ import { existsSync, realpathSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { PluginId, RegistryEntry } from '@openatelier/protocol';
+import { extensionCondition, type PluginId, type RegistryEntry } from '@openatelier/protocol';
 import {
   isPluginDisabledIn,
   pluginsConfig,
   type PluginCaller,
   type PluginSelf,
 } from '@openatelier/sdk';
+import {
+  ExtensionRegistry,
+  mountExtensions,
+  type ExtensionRejection,
+} from '@openatelier/sdk/extension-registry';
 import type { Context, Fiber, Logger } from 'cordis';
 import type { HostConfigService } from '../config/host-config.ts';
+import type { RemoteHub } from '../remote/remote-hub.ts';
 import type { SecretStore } from '../secrets/secret-store.ts';
+import { HostServices } from '../services/host-services.ts';
 import type { HostStateService } from '../state/host-state.ts';
 import type { HostTimers } from '../timers.ts';
 import {
@@ -30,7 +37,6 @@ import {
 } from './plugin-candidates.ts';
 import { HostRegistrar } from './registration/host-registrar.ts';
 import type { RepoPluginSource } from './repo-candidate.ts';
-import { assertCanProvide } from './service-ownership.ts';
 import type { PluginDataLocator } from './store/disk-effects.ts';
 import type { PluginStore } from './store/plugin-store.ts';
 
@@ -60,6 +66,10 @@ export interface PluginServiceParts {
   /** 后台部分的 `ctx.secrets` 从这里按插件 id 拿。 */
   readonly secrets: SecretStore;
   readonly timers: HostTimers;
+  /** host 的服务表：插件提供的服务的门面槽挂在这里（需求 0252）。 */
+  readonly hub: RemoteHub;
+  /** 这次启动的 `hostEpoch`：由提供方编序号的话题 epoch 要带上它。 */
+  readonly hostEpoch: string;
 }
 
 interface Installed {
@@ -116,22 +126,42 @@ export class PluginService {
   private readonly registered = new Set<PluginId>();
   private readonly registrar: HostRegistrar;
   private readonly activator: HostActivator;
+  private readonly services: HostServices;
+  private readonly extensions: ExtensionRegistry;
+  private readonly rejections: ExtensionRejection[] = [];
   private readonly listeners = new Set<(entries: readonly RegistryEntry[]) => void>();
   private reported = '';
   private queue: Promise<void> = Promise.resolve();
   private isStopped = false;
   private stopWatching: (() => void) | undefined;
   private stopWatchingRepo: (() => void) | undefined;
-  private readonly stopRefreshing: () => void;
   private readonly stopSharing: () => void;
 
   constructor(parts: PluginServiceParts) {
     this.parts = parts;
     this.logger = parts.root.logger('plugins');
+    this.services = new HostServices(parts.hub, {
+      hostEpoch: parts.hostEpoch,
+      logger: parts.root.logger('services'),
+    });
+    this.extensions = new ExtensionRegistry({
+      side: 'host',
+      activatePlugin: (id) => this.activator.activate(id),
+      activatePoint: (name) => this.activator.trigger(extensionCondition(name)),
+      onRejected: (rejection) => {
+        this.logger.warn('往口子里插的一条没登记上：%s', JSON.stringify(rejection));
+        this.rejections.push(rejection);
+      },
+    });
     for (const candidate of parts.candidates) {
       this.installed.set(candidate.id, this.install(candidate));
     }
-    this.registrar = new HostRegistrar({ config: parts.config, state: parts.state });
+    this.registrar = new HostRegistrar({
+      config: parts.config,
+      state: parts.state,
+      services: this.services,
+      extensions: this.extensions,
+    });
     const { store } = parts;
     this.activator = new HostActivator({
       runtime: this.activationRuntime(),
@@ -147,10 +177,6 @@ export class PluginService {
         moduleRoots.some((root) => url.startsWith(root)),
       ),
     );
-    // cordis 报后台部分的 fiber 状态变了（要的服务来了、走了，或者重新 apply 抛错），交给它自己重新认
-    this.stopRefreshing = parts.root.on('internal/status', (fiber: Fiber) => {
-      this.ownerOf(fiber)?.loader?.refresh();
-    });
   }
 
   /**
@@ -189,7 +215,6 @@ export class PluginService {
       this.registered.clear();
     });
     this.stopSharing();
-    this.stopRefreshing();
   }
 
   /**
@@ -246,12 +271,9 @@ export class PluginService {
     return { directory: found.directory, files: new Set(Object.keys(found.manifest.files)) };
   }
 
-  /**
-   * `ctx.remote.provide` 的归属检查：按调用方的 fiber 往上找它属于哪个插件，见 {@link assertCanProvide}。
-   * @throws 服务名不归它时
-   */
-  assertCanProvide(ctx: Context, serviceName: string): void {
-    assertCanProvide(this.ownerOf(ctx.fiber)?.candidate.id, serviceName);
+  /** 往口子里插的、没登记上的条目（需求 0252）：「界面插件」页签以后按它列诊断。 */
+  extensionRejections(): readonly ExtensionRejection[] {
+    return this.rejections;
   }
 
   /** 框架服务识别调用方插件的唯一入口；核心调用返回 undefined，子 fiber 沿用后台部分的归属。 */
@@ -264,7 +286,7 @@ export class PluginService {
   private activationRuntime(): ActivationRuntime {
     return {
       targetOf: (id) => this.targetOf(id),
-      load: (id) => this.installed.get(id)?.loader?.load() ?? Promise.resolve(STARTED),
+      load: (id) => this.load(id),
       isRunning: (id, generation) => {
         const installed = this.installed.get(id);
         const isThisGeneration = installed?.candidate.generation === generation;
@@ -273,6 +295,20 @@ export class PluginService {
       switchVersion: (id, version) => this.enqueue(() => this.switchVersion(id, version)),
       withdraw: (id) => this.enqueue(() => this.withdraw(id)),
     };
+  }
+
+  // 起后台部分；它提供的服务在起的时候报 `starting`，这一次没起来回 `offline`
+  private async load(id: PluginId): Promise<LoadOutcome> {
+    const loader = this.installed.get(id)?.loader;
+    if (loader === undefined) {
+      return STARTED;
+    }
+    this.services.markStarting(id);
+    const outcome = await loader.load();
+    if (outcome.kind !== 'started') {
+      this.services.markStopped(id);
+    }
+    return outcome;
   }
 
   private targetOf(id: PluginId): ActivationTarget | undefined {
@@ -299,9 +335,15 @@ export class PluginService {
     }
     const dataDir = join(this.parts.home, DATA_DIRECTORY_NAME, candidate.id);
     const self: PluginSelf = { id: candidate.id, version: candidate.manifest.version, dataDir };
-    const scope = this.parts.root.isolate('self').isolate('secrets');
+    const scope = this.parts.root
+      .isolate('self')
+      .isolate('secrets')
+      .isolate('services')
+      .isolate('extensions');
     scope.provide('self', self);
     scope.provide('secrets', this.parts.secrets.apiFor(candidate.id));
+    this.services.mount(scope, candidate.id);
+    mountExtensions(scope, this.extensions, () => this.services.pluginOf(candidate.id));
     const loader: HostLoader = new HostLoader({
       id: candidate.id,
       scope,
@@ -329,8 +371,10 @@ export class PluginService {
   private async swap(candidate: PluginCandidate): Promise<void> {
     this.activator.forget(candidate.id);
     const old = this.installed.get(candidate.id);
+    // 门面槽留着、报更新中，新一代挂上再回在线：使用方的门面不断（设计第 5.3 节）
+    this.services.markUpdating(candidate.id);
     await old?.loader?.unload();
-    await this.registrar.unregister(candidate.id);
+    await this.registrar.unregister(candidate.id, { isSwapping: true });
     this.registered.delete(candidate.id);
     this.installed.set(candidate.id, this.install(candidate));
   }
@@ -427,6 +471,9 @@ export class PluginService {
         await loader?.unload();
         await this.registrar.unregister(id);
         this.registered.delete(id);
+      } else if (!isWanted) {
+        // 换代以后不再登记的（换上的这一代被停用了）：换代时留着的门面槽也撤掉
+        this.services.unregister(id);
       }
     }
     this.notifyRegistryChange();

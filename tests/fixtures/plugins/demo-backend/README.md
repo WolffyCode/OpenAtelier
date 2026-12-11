@@ -1,6 +1,6 @@
 # 示例插件：demo-backend
 
-带前后两半的第三方示例（需求 0107、0112、0113）。后台用 `ctx.remote.provide` 提供 `alice.demo-backend/counter`：`increment` 加一，`count` 话题推计数。计数的保存方式由后台决定，前端恢复后重新取话题开场。契约在 `src/shared/`。
+带前后两半的第三方示例（需求 0107、0112、0113、0252）。后台用 `ctx.services.provide` 提供 `alice.demo-backend/counter`：`increment` 加一，`count` 话题推计数。计数的保存方式由后台决定，前端恢复后重新取话题开场。契约在 `src/shared/`。
 
 计数记在插件状态里（需求 0110）：`src/shared/index.ts` 导出的 `states` 里声明了一份 `count`，后台半用 `ctx.state` 读写它，所以插件停用再启用、host 重启，数都还在；文件在 host 数据目录的 `state/alice.demo-backend/count.json`。
 

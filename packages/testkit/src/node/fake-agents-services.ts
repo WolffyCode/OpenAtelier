@@ -16,9 +16,10 @@ import {
   type BackgroundWorkItem,
   type BackgroundWorkState,
   type Context,
-  type ProvidedService,
   type ProviderInfo,
+  type ServiceContract,
   type ServiceImplementation,
+  type ServiceStatus,
   type Subagent,
   type SubagentEvent,
   type TimelinePage,
@@ -689,12 +690,25 @@ function workspacesImplementation(data: FakeData): WorkspacesImplementation {
   };
 }
 
+/** 内核提供了一个服务以后的句柄（跟 host-core 的 `RemoteHub.provide` 回的同一个形状）。 */
+interface KernelService {
+  setStatus(status: ServiceStatus): void;
+}
+
+/** host 交给测试入口服务的内核服务表（跟 host-core 的 `RemoteHub` 同一个形状，testkit 不依赖 host-core）。 */
+interface KernelServiceTable {
+  provide<Contract extends ServiceContract>(
+    contract: Contract,
+    implementation: ServiceImplementation<Contract>,
+  ): KernelService;
+}
+
 function provideControl(
-  ctx: Context,
+  kernel: KernelServiceTable,
   data: FakeData,
-  services: Readonly<Record<'agents' | 'workspaces', ProvidedService>>,
+  services: Readonly<Record<'agents' | 'workspaces', KernelService>>,
 ): void {
-  ctx.remote.provide(fakeAgentsControlContract, {
+  kernel.provide(fakeAgentsControlContract, {
     methods: {
       putAgent: async ({ agent }) => {
         data.agents.put(agent);
@@ -728,16 +742,16 @@ function provideControl(
 }
 
 /**
- * 假 host 的服务：在 `ctx.remote` 上提供内存里的 `agents`、`workspaces`，以及测试用的 `fakeAgentsControl`。
+ * 假 host 的服务：在内核的服务表上提供内存里的 `agents`、`workspaces`，以及测试用的 `fakeAgentsControl`。
  * 不带目录新建的对话照引擎插件放在 `ctx.paths.privateWorkspaces` 下。只有测试入口
  * （`apps/host/src/testing/fake-agents-host.ts`）把它直接挂在 host 上（不经插件），正式入口、开发入口不挂。
  */
 export const fakeAgentsServices = {
   name: 'fake-agents',
-  inject: ['remote', 'paths'],
-  apply(ctx: Context): void {
+  inject: ['paths'],
+  apply(ctx: Context, kernel: KernelServiceTable): void {
     const data = new FakeData(ctx.paths.privateWorkspaces);
-    const agents = ctx.remote.provide(agentsContract, {
+    const agents = kernel.provide(agentsContract, {
       methods: {
         ...agentReadMethods(data),
         ...agentCommandMethods(data),
@@ -754,7 +768,7 @@ export const fakeAgentsServices = {
       },
       topics: agentTopics(data),
     });
-    const workspaces = ctx.remote.provide(workspacesContract, workspacesImplementation(data));
-    provideControl(ctx, data, { agents, workspaces });
+    const workspaces = kernel.provide(workspacesContract, workspacesImplementation(data));
+    provideControl(kernel, data, { agents, workspaces });
   },
 };

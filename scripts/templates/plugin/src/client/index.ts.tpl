@@ -1,5 +1,5 @@
 import { defineCardType, defineComponent } from '@openatelier/sdk';
-import type { PagePluginContext } from '@openatelier/sdk/plugin-context';
+import type { PagePluginContext } from '@openatelier/sdk';
 import { webView } from '@openatelier/ui';
 import { messages } from '../../i18n/messages.ts';
 import { cardModel } from './models/card.ts';

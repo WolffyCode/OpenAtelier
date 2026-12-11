@@ -11,16 +11,22 @@ import { Context as RootContext } from 'cordis';
 import type { z } from 'zod';
 import { createTestHosts, TEST_ENDPOINT, TEST_HOST_ID, type TestHosts } from '../hosts/testing.ts';
 import type { HostsService } from '../hosts/hosts-service.ts';
-import { PageActivator } from './page-activator.ts';
-import { PageLoader } from './page-loader.ts';
+import { startPagePlugins } from './page-plugins.ts';
+import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
+import { ComponentRegistryService } from '../registries/component-registry.ts';
+import { TEST_APP } from './app-info.ts';
 import { pluginFilesBase, pluginFileUrl } from './plugin-files-base.ts';
 import { PluginTable } from './plugin-table.ts';
 
-/** 测试里要装的一个插件：id、种类（不写是个人插件）、要等的服务、静态登记的组件和卡片种类、入口。 */
+/** 测试里要装的一个插件：id、种类（不写是个人插件）、要摸的内核登记表、静态登记的组件和卡片种类、入口。 */
 export interface TestPluginSpec {
   readonly id: string;
   readonly kind?: PluginKind;
-  readonly inject: readonly string[];
+  /**
+   * 第 2 版 ctx 里没有、只有内核测试摸的登记表（chatRenderers、overlays、settingsTabs、open 等）：测试工具把 `apply` 包进
+   * `ctx.inject` 拿（需求 0252 出入）。第 2 版的成员由加载器替插件声明，不用写。
+   */
+  readonly inject?: readonly string[];
   readonly components?: readonly string[];
   readonly cardTypes?: Registrations['cardTypes'];
   readonly apply: (ctx: Context) => unknown;
@@ -55,9 +61,33 @@ export function testRegistryEntryOf(spec: TestPluginSpec): RegistryEntry {
         themes: [],
       },
       activation: (spec.components ?? []).map(componentCondition),
-      inject: [...spec.inject],
+      inject: [],
       imports: {},
     },
+  };
+}
+
+// 加载器只替插件声明第 2 版 ctx 的成员；内核测试要摸的别的登记表在这一处经 cordis 的 inject 拿，加载器不碰（需求 0252 出入）
+function testApplyOf(spec: TestPluginSpec): (ctx: Context) => unknown {
+  const registries = spec.inject ?? [];
+  if (registries.length === 0) {
+    return spec.apply;
+  }
+  // 等里面那层 apply 跑完再算起好（它抛错也算这个插件起不来）：cordis 的 inject 回调在微任务里才跑
+  return async (ctx) => {
+    await ctx.inject([...registries], (inner) => spec.apply(inner));
+  };
+}
+
+/**
+ * 在一个没有工作台的根上提供页面上第 2 版前端 ctx 的内核成员（`app`、`components`、`cardTypes`），跟工作台起来时一样：
+ * 加载器替插件声明了它们，缺一个插件就不起。回两个登记表。
+ */
+export function provideTestPageKernel(root: Context, pluginTable: PluginTable) {
+  root.provide('app', TEST_APP);
+  return {
+    components: new ComponentRegistryService(root, pluginTable),
+    cardTypes: new CardTypeRegistryService(root, pluginTable),
   };
 }
 
@@ -143,20 +173,17 @@ export function createTestPageLoader(parts: TestPageLoaderParts) {
     modules.has(url)
       ? Promise.resolve(modules.get(url))
       : Promise.reject(new Error(`测试页面上没有 ${url}`));
-  const loader = new PageLoader(parts.root, {
+  const { activator } = startPagePlugins(parts.root, {
     pluginTable: parts.pluginTable,
     importModule,
     isReachable: (url) => Promise.resolve(modules.has(url)),
     afterDelay: () => () => undefined,
-  });
-  const activator = new PageActivator(parts.root, {
-    pluginTable: parts.pluginTable,
-    loader,
     origin: TEST_PAGE_ORIGIN,
+    isUserGesture: () => false,
   });
   const install = async (spec: TestPluginSpec): Promise<() => Promise<void>> => {
     const entry = testRegistryEntryOf(spec);
-    modules.set(testPageFileUrl(entry), { inject: spec.inject, apply: spec.apply });
+    modules.set(testPageFileUrl(entry), { apply: testApplyOf(spec) });
     parts.host.register([entry]);
     await activator.whenSettled();
     await activator.activate(spec.id);
@@ -168,12 +195,22 @@ export function createTestPageLoader(parts: TestPageLoaderParts) {
   return { activator, install };
 }
 
-/** 一个只有身份表和加载器的根上下文，加载器连着一台假本机 host：登记表由调用方建，构造时把 `pluginTable` 交给它们。 */
+/**
+ * 一个只有身份表、第 2 版前端 ctx 的内核成员和加载器的根上下文，加载器连着一台假本机 host：别的登记表由调用方建，构造时把
+ * `pluginTable` 交给它们。
+ */
 export function createTestPlugins() {
   const root = new RootContext();
   const pluginTable = new PluginTable();
+  const kernel = provideTestPageKernel(root, pluginTable);
   const host = createTestLocalHost({ root });
-  return { root, pluginTable, host, ...createTestPageLoader({ root, pluginTable, host }) };
+  return {
+    root,
+    pluginTable,
+    host,
+    ...kernel,
+    ...createTestPageLoader({ root, pluginTable, host }),
+  };
 }
 
 /**
@@ -197,7 +234,7 @@ export function startTestPlugin(
         cardTypes: (spec.cardTypes ?? []).map(({ id }) => id),
       });
       outer.plugin({
-        inject: [...spec.inject],
+        inject: [...(spec.inject ?? [])],
         apply(ctx: Context) {
           started.resolve(ctx);
           return spec.apply(ctx);

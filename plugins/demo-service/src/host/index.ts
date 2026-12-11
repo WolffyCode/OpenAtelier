@@ -1,6 +1,6 @@
 // 演示服务的后台部分（需求 0243，设计第 13.1 节）：启动就跑，提供回声服务，自己往「回声的说法」里插 plain
 import { configContract, RemoteError, type CapabilityReport } from '@openatelier/sdk';
-import type { HostPluginContext, ProvidedService } from '@openatelier/sdk/plugin-context';
+import type { HostPluginContext, ProvidedService } from '@openatelier/sdk';
 import {
   demoServiceConfig,
   echoContract,

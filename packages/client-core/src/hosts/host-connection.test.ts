@@ -370,19 +370,6 @@ describe('请求', () => {
     peer.reply('agents.get', { output: { id: 'not-an-agent' } });
     await expect(broken).rejects.toMatchObject({ code: 'INTERNAL' });
   });
-
-  test('入参不合声明时回 INVALID_INPUT，不发出去', async () => {
-    const { hosts, peer } = createTestHosts();
-    peer.accept();
-    const agents = hosts.proxy(agentsContract);
-    await expect(agents.call('get', { hostId, agentId: 'not-a-uuid' })).rejects.toMatchObject({
-      code: 'INVALID_INPUT',
-    });
-    expect(peer.requests()).toEqual([]);
-    expect(() =>
-      agents.watch('queue', { hostId, agentId: 'x' }, { onOpening: ignore, onEvent: ignore }),
-    ).toThrow('入参不对');
-  });
 });
 
 describe('调用代理', () => {

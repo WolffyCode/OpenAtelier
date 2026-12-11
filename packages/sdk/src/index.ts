@@ -188,6 +188,30 @@ export {
 } from './extensions.ts';
 export { type SecretListing, type SecretsApi } from './secrets.ts';
 export {
+  checkExtensionEntry,
+  dependencyViolations,
+  facadeStatusOf,
+  isCallerAllowed,
+  isExtensionPointDeclared,
+  isServiceDeclared,
+  wantedServiceVersion,
+  type AllowRules,
+  type DependencyViolation,
+  type EntryRejection,
+  type RuleOccupant,
+  type RulePlugin,
+  type RulePoint,
+} from './plugin-rules.ts';
+export type {
+  HostPluginContext,
+  LocalServiceFacade,
+  PagePluginContext,
+  PageServiceFacade,
+  PluginContextBase,
+  ProvidedService,
+  ProvideOptions,
+} from './plugin-context.ts';
+export {
   effectiveKeys,
   formatShortcut,
   hasCommandModifier,
@@ -215,8 +239,6 @@ export {
   HOST_STOP_TIMEOUT_MS,
   type CallContext,
   type MethodImplementation,
-  type ProvidedService,
-  type RemoteService,
   type ServiceImplementation,
   type SourcePosition,
   type TopicImplementation,

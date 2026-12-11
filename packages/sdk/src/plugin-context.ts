@@ -1,43 +1,29 @@
 /**
- * 第 2 版插件拿到的 ctx（需求 0238「设计」第 3～5 条冻结，需求 0243 先落类型）：两侧的门面、提供服务的句柄、两侧的
- * ctx。这里只有类型，实现归 K5（`app`、`paths`，需求 0250 已落：运行时就是插件自己的隔离上下文，成员挂在上面）、K6（`services`、`extensions`、门面）、K14（`secrets`）、K15（服务状态）。
- * 在那之前插件照这里写、打包（K2 的记录登记就按这几样跑），但还加载不起来：第 2 版插件要等 K3、K5 的装载和触发。
- *
- * 放在子路径 `@openatelier/sdk/plugin-context`、不进主入口：`ProvidedService`、`ServiceStatus`、`TopicListener` 跟现在
- * 主入口里同名的旧东西撞名，而旧的还有冻结中的插件按名字在用。K6（服务状态是 K15）删旧的时把这里并回主入口
- * （需求 0238「旧东西由谁删」）。
+ * 第 2 版插件拿到的 ctx（需求 0238「设计」第 4、5 条冻结，0243 先落类型，0250、0252 落实现）：两侧的门面、提供服务的句柄、
+ * 两侧的 ctx。运行时就是插件自己的隔离上下文，成员在 `apply` 之前都挂好：`self`、`app`（0250），`services`、`extensions`、
+ * 后台的 `config`（0252），后台的 `secrets`（K14）。
  */
 import type {
   CapabilityReport,
-  DisplayText,
   HostId,
   RpcInput,
   RpcOutput,
   ServiceContract,
+  ServiceStatus,
   TopicArgs,
 } from '@openatelier/protocol';
+import type { HostConfigStore } from './config.ts';
 import type {
   EntryOf,
   ExtensionPointContract,
   ExtensionPointReader,
   RuntimeOf,
 } from './extensions.ts';
-import type { CallOptions, TopicListener as SpecTopicListener, WithHost } from './hosts.ts';
+import type { CallOptions, TopicListener, WithHost } from './hosts.ts';
 import type { AppInfo, HostPaths, PluginSelf } from './plugin-api.ts';
 import type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 import type { ServiceImplementation } from './remote.ts';
 import type { SecretsApi } from './secrets.ts';
-
-/**
- * 门面上一个服务现在的状态（需求 0238「设计」第 3 条，设计第 5.3 节）。`updating` 时调用回「暂时不可用」、订阅照「不可用」
- * 关掉，回 `online` 后订阅方自己带游标重订；`unavailable` 是提供方好好的、这台主机没这项能力。
- * K15 换掉线上的旧状态时把它挪进 protocol，这里改成从那里转出去。
- */
-export type ServiceStatus =
-  | { readonly state: 'starting' | 'online' | 'updating'; readonly version?: string }
-  | { readonly state: 'offline' | 'missing'; readonly reason: DisplayText }
-  | { readonly state: 'incompatible'; readonly wanted: string; readonly provided: string }
-  | { readonly state: 'unavailable'; readonly reason: DisplayText };
 
 type MethodOf<Contract extends ServiceContract> = keyof Contract['methods'] & string;
 type TopicOf<Contract extends ServiceContract> = keyof Contract['topics'] & string;
@@ -50,12 +36,6 @@ type OutputOf<Contract extends ServiceContract, Method extends MethodOf<Contract
 type ArgsOf<Contract extends ServiceContract, Topic extends TopicOf<Contract>> = TopicArgs<
   Contract['topics'][Topic]
 >;
-
-/** 订一个服务的一个话题的订阅方：开场、增量、被关掉（同主入口按话题声明写的那一种，这里按契约和话题名取）。 */
-export type TopicListener<
-  Contract extends ServiceContract,
-  Topic extends TopicOf<Contract>,
-> = SpecTopicListener<Contract['topics'][Topic]>;
 
 /**
  * 页面上用 host 上的服务（需求 0238「设计」第 4 条）：每次写明调哪台 host。门面在注册时就建好，提供方换代时它不变，
@@ -71,7 +51,7 @@ export interface PageServiceFacade<Contract extends ServiceContract> {
   subscribe<Topic extends TopicOf<Contract>>(
     topic: Topic,
     args: WithHost<ArgsOf<Contract, Topic>>,
-    listener: TopicListener<Contract, Topic>,
+    listener: TopicListener<Contract['topics'][Topic]>,
   ): () => void;
   status(hostId: HostId): ServiceStatus;
   /** 状态变了就调；回取消的函数。 */
@@ -89,7 +69,7 @@ export interface LocalServiceFacade<Contract extends ServiceContract> {
   subscribe<Topic extends TopicOf<Contract>>(
     topic: Topic,
     args: ArgsOf<Contract, Topic>,
-    listener: TopicListener<Contract, Topic>,
+    listener: TopicListener<Contract['topics'][Topic]>,
   ): () => void;
   status(): ServiceStatus;
   /** 状态变了就调；回取消的函数。 */
@@ -106,7 +86,7 @@ export interface ProvidedService {
 }
 
 /** 提供服务时可以带的：启动自检的结果，不写就是「有」（设计第 5.3 节）。 */
-interface ProvideOptions {
+export interface ProvideOptions {
   readonly capability?: CapabilityReport;
 }
 
@@ -115,11 +95,15 @@ export interface PluginContextBase {
   readonly self: PluginSelf;
   /** 软件的版本、通道，这一侧内核公布的插件接口级别范围，按这一侧认的键盘。 */
   readonly app: AppInfo;
-  /** 扩展点：读别人往一个口子里插的条目，或者往别人的口子里插。名字不在清单 `requires.extensionPoints` 里就抛「没有声明」。 */
+  /**
+   * 扩展点：读一个口子里的条目，或者往口子里插。名字不在清单 `requires.extensionPoints` 里、也不是自己开的口子，
+   * 就抛「没有声明」。
+   */
   readonly extensions: {
     read<Point extends ExtensionPointContract>(
       name: string,
     ): ExtensionPointReader<EntryOf<Point>, RuntimeOf<Point>>;
+    /** 只收清单里静态声明了的那一条（同口子、同 `id`），交它运行时的部分。 */
     contribute<Point extends ExtensionPointContract>(
       name: string,
       entry: EntryOf<Point> & RuntimeOf<Point>,
@@ -127,32 +111,36 @@ export interface PluginContextBase {
   };
 }
 
-/** 前端部分拿到的 ctx：用 host 上的服务回 {@link PageServiceFacade}，另有组件、卡片种类的登记表。 */
+/**
+ * 前端部分拿到的 ctx：用 host 上的服务回 {@link PageServiceFacade}，另有组件、卡片种类的登记表。页面上还没有页面侧的服务，
+ * 所以没有 `provide`（需求 0252 出入第 3 条）。
+ */
 export interface PagePluginContext extends PluginContextBase {
   readonly services: {
-    /** 名字不在清单 `requires.services` 里就抛「没有声明」。 */
+    /** 名字不在清单 `requires.services` 里、也不是自己名下的，就抛「没有声明」。 */
     use<Contract extends ServiceContract>(name: string): PageServiceFacade<Contract>;
-    provide<Contract extends ServiceContract>(
-      contract: Contract,
-      implementation: ServiceImplementation<Contract>,
-      options?: ProvideOptions,
-    ): ProvidedService;
   };
   readonly components: ComponentRegistry;
   readonly cardTypes: CardTypeRegistry;
 }
 
-/** 后台部分拿到的 ctx：用同一台 host 上的服务回 {@link LocalServiceFacade}，另有密钥和私有工作区的位置。 */
+/** 后台部分拿到的 ctx：用同一台 host 上的服务回 {@link LocalServiceFacade}，另有配置、密钥和私有工作区的位置。 */
 export interface HostPluginContext extends PluginContextBase {
   readonly services: {
-    /** 名字不在清单 `requires.services` 里就抛「没有声明」。 */
+    /** 名字不在清单 `requires.services` 里、也不是自己名下的，就抛「没有声明」。 */
     use<Contract extends ServiceContract>(name: string): LocalServiceFacade<Contract>;
+    /**
+     * 给自己清单里声明了的服务挂上实现。
+     * @throws 清单里没声明这个服务、契约版本跟清单写的不一样、已经挂着实现时
+     */
     provide<Contract extends ServiceContract>(
       contract: Contract,
       implementation: ServiceImplementation<Contract>,
       options?: ProvideOptions,
     ): ProvidedService;
   };
+  /** 这台 host 上的配置：主机范围的、窗口范围的都收（需求 0245）。 */
+  readonly config: HostConfigStore;
   readonly secrets: SecretsApi;
   readonly paths: HostPaths;
 }

@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./plugin-context": "./src/plugin-context.ts"
+    "./extension-registry": "./src/extension-registry.ts",
+    "./fiber-bound": "./src/fiber-bound.ts"
   },
   "dependencies": {
     "@openatelier/config": "workspace:*",

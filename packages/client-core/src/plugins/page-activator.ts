@@ -4,10 +4,11 @@ import {
   type PluginId,
   type RegistryEntry,
 } from '@openatelier/protocol';
+import type { ExtensionRegistry } from '@openatelier/sdk/extension-registry';
 import type { Context } from 'cordis';
 import type { PageLoader, PageLoadOutcome, PageLoadTarget } from './page-loader.ts';
 import { pluginFilesBase, pluginFileUrl } from './plugin-files-base.ts';
-import type { PluginTable, TableEntry } from './plugin-table.ts';
+import { rulePluginOf, type PluginTable, type TableEntry } from './plugin-table.ts';
 
 /**
  * 测试构建编进页面的一个夹具插件（需求 0242，主对话定的出入：删的是出厂表，测试构建的夹具表留着、改成第 2 版）：注册表的
@@ -22,6 +23,8 @@ export interface BuiltInPlugin {
 export interface PageActivatorOptions {
   readonly pluginTable: PluginTable;
   readonly loader: PageLoader;
+  /** 页面侧的扩展点登记表：跟着插件表登记口子和条目（需求 0252）。 */
+  readonly extensions: ExtensionRegistry;
   /** 页面的源（`location.origin`）：前端部分一律同源取（方案第 2.10 节）。 */
   readonly origin: string;
   /** 测试构建编进页面的夹具插件（只有 mode=test 的构建有，别的构建不给）。 */
@@ -42,6 +45,7 @@ export class PageActivator {
   private readonly home: Context;
   private readonly options: PageActivatorOptions;
   private readonly activations = new Map<PluginId, Promise<void>>();
+  private readonly extensionOwners = new Set<PluginId>();
   // 每个插件的后台部分在哪几台连着的 host 上：按各台 host 的注册表认（测试构建编进页面的夹具自己那一条只写前端部分；
   // 别的 host 只提供后台部分、不往页面登记，设计第 18 节）；只算在线的。过渡做法：触发时这几台都叫醒，多主机下会多起；K7 页签带上
   // hostId 以后收窄成只叫页签所在的那台（需求 0250「已定的默认」）
@@ -188,10 +192,28 @@ export class PageActivator {
     const registered: TableEntry[] = (local?.plugins ?? [])
       .filter((entry) => entry.page.parts.includes(PAGE_PART))
       .map((entry) => ({ entry, hostId }));
-    const stale = this.options.pluginTable.apply([...builtIn, ...registered]);
+    const entries = [...builtIn, ...registered];
+    const stale = this.options.pluginTable.apply(entries);
+    this.syncExtensions(entries);
     for (const id of stale) {
       this.activations.delete(id);
       await this.options.loader.unload(id);
+    }
+  }
+
+  // 口子和条目的静态部分跟着插件表登记：没了的撤掉，在的按这一代重新登记（登记表自己重核一遍）
+  private syncExtensions(entries: readonly TableEntry[]): void {
+    const { extensions } = this.options;
+    const present = new Set(entries.map(({ entry }) => entry.id));
+    for (const id of this.extensionOwners) {
+      if (!present.has(id)) {
+        extensions.unregister(id);
+        this.extensionOwners.delete(id);
+      }
+    }
+    for (const { entry } of entries) {
+      extensions.register({ ...rulePluginOf(entry), registrations: entry.page.registrations });
+      this.extensionOwners.add(entry.id);
     }
   }
 }

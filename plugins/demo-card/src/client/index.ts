@@ -1,4 +1,4 @@
-import type { PagePluginContext } from '@openatelier/sdk/plugin-context';
+import type { PagePluginContext } from '@openatelier/sdk';
 import type { EchoContract } from '@openatelier/plugin-demo-service/shared';
 import { badgesPoint, type BadgesPoint } from '../shared/index.ts';
 import { demoCardComponentOf, demoCardType } from './components.ts';

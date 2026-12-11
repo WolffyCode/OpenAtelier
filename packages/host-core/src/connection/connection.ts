@@ -301,21 +301,26 @@ export class Connection {
     // 同一个 id 再订：照内部引擎旧客户端那一路，先撤掉旧的
     this.unsubscribe(frame.id);
     const { hub, identity, logger } = this.context;
+    const notFound = { code: 'NOT_FOUND', message: `没有话题 ${frame.topic}` } as const;
+    // 插件服务的门面槽常驻服务表：提供方没在跑时先回不可用，页面挂起、等它回来再订
+    const service = hub.serviceOfMember(frame.topic);
+    if (service === undefined) {
+      this.send({ t: 'sub.closed', id: frame.id, error: notFound });
+      return;
+    }
+    if (!isServiceOnline(service.status)) {
+      const error = unavailable(service.name, service.status);
+      this.send({ t: 'sub.closed', id: frame.id, error });
+      return;
+    }
     const topic = hub.findTopic(frame.topic);
     if (topic === undefined) {
-      const error = { code: 'NOT_FOUND', message: `没有话题 ${frame.topic}` } as const;
-      this.send({ t: 'sub.closed', id: frame.id, error });
+      this.send({ t: 'sub.closed', id: frame.id, error: notFound });
       return;
     }
     const args = topic.spec.args.safeParse(frame.args);
     if (!args.success) {
       this.send({ t: 'sub.closed', id: frame.id, error: invalidInput(args.error) });
-      return;
-    }
-    const { contract, status } = topic.service;
-    if (!isServiceOnline(status)) {
-      const error = unavailable(contract.name, status);
-      this.send({ t: 'sub.closed', id: frame.id, error });
       return;
     }
     const subscription: HostSubscription = new HostSubscription({

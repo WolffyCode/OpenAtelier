@@ -51,7 +51,7 @@ export class HostSubscription {
 
   constructor(options: SubscriptionOptions) {
     this.options = options;
-    this.serviceName = options.topic.service.contract.name;
+    this.serviceName = options.topic.service.name;
     this.sequencer = new EventSequencer(options.topic.spec.sequence);
     this.sink = {
       push: (event, position) => this.push(event, (data) => this.sequencer.accept(data, position)),

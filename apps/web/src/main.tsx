@@ -1,3 +1,4 @@
+import type { PageActivator } from '@openatelier/client-core';
 import {
   AppearanceRuntimeService,
   AppUpdateService,
@@ -7,8 +8,7 @@ import {
   createClientRoot,
   createWebSocketConnector,
   HostsService,
-  PageActivator,
-  PageLoader,
+  startPagePlugins,
   PluginTable,
   startWorkbench,
   StateService,
@@ -85,7 +85,7 @@ function afterDelay(delayMs: number, callback: () => void): () => void {
 function startHosts(
   root: ClientRoot,
   pluginTable: PluginTable,
-  builtIn: readonly BuiltInPlugin[],
+  plugins: { readonly builtIn: readonly BuiltInPlugin[]; readonly isUserGesture: () => boolean },
 ): {
   readonly hosts: HostsService;
   readonly config: ConfigService;
@@ -112,7 +112,7 @@ function startHosts(
     hosts,
     randomUUID: () => crypto.randomUUID(),
   });
-  const loader = new PageLoader(root, {
+  const { activator: pages } = startPagePlugins(root, {
     pluginTable,
     importModule: (url) => import(/* @vite-ignore */ url),
     // 先同源取一次：取不到（断网、连接断了）只在这个窗口算，取得到以后 import 出错才是插件起不来；第二次取走浏览器缓存
@@ -122,8 +122,10 @@ function startHosts(
         () => false,
       ),
     afterDelay,
+    origin: location.origin,
+    builtIn: plugins.builtIn,
+    isUserGesture: plugins.isUserGesture,
   });
-  const pages = new PageActivator(root, { pluginTable, loader, origin: location.origin, builtIn });
   return { hosts, config, state, conversations, pages };
 }
 
@@ -206,6 +208,14 @@ function appUpdatePropsOf(
   return { appUpdate, onWorkbenchReady: () => bridge.reportWorkbenchReady() };
 }
 
+// 帧率读数只给开发版：动态引入，正式构建里这一段连同它的文案整个去掉
+async function installDevFrameMeter(locale: () => Locale): Promise<void> {
+  if (import.meta.env.DEV) {
+    const { installFrameMeter } = await import('./frame-meter.ts');
+    installFrameMeter(locale);
+  }
+}
+
 async function start(): Promise<void> {
   const root = createClientRoot();
   logToConsole(root);
@@ -213,7 +223,12 @@ async function start(): Promise<void> {
   const pluginTable = new PluginTable();
   // 正式构建里 MODE 是 production，这一段连同测试钩子在打包时整个去掉
   const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
-  const { hosts, config, pages } = startHosts(root, pluginTable, testing?.testPlugins ?? []);
+  // 页面门面的「亲手点」和打开时镜头跟不跟过去认的是同一个
+  const { isUserGesture } = trackUserGestures(window);
+  const { hosts, config, pages } = startHosts(root, pluginTable, {
+    builtIn: testing?.testPlugins ?? [],
+    isUserGesture,
+  });
   const keyboardPlatform = keyboardPlatformOf(navigator.platform);
   const keyboard = liveKeyboard(config, keyboardPlatform);
   const fullScreen = fullScreenKeyboardOf(keyboard);
@@ -231,7 +246,7 @@ async function start(): Promise<void> {
     platform: testing?.faults.wrap(platform) ?? platform,
     app: createClientAppInfo({ version: appVersion, keyboardPlatform }),
     startupCanvas: config.get(generalConfig).startup,
-    isUserGesture: trackUserGestures(window).isUserGesture,
+    isUserGesture,
   });
   startAppearance(root, config, runtime);
   // 设置的系统页签在壳子里（需求 0235）
@@ -250,11 +265,7 @@ async function start(): Promise<void> {
     });
   }
   installFullScreen(root, fullScreen.keyboard);
-  // 帧率读数只给开发版：动态引入，正式构建里这一段连同它的文案整个去掉
-  if (import.meta.env.DEV) {
-    const { installFrameMeter } = await import('./frame-meter.ts');
-    installFrameMeter(() => locale.get());
-  }
+  await installDevFrameMeter(() => locale.get());
   mount({
     runtime,
     locale,

@@ -5,7 +5,7 @@ import {
   type ExtensionItem,
   type ModelHandleOf,
 } from '@openatelier/sdk';
-import type { ServiceStatus } from '@openatelier/sdk/plugin-context';
+import type { ServiceStatus } from '@openatelier/sdk';
 import { Button, TextInput, useModelState, useText, type ViewProps } from '@openatelier/ui';
 import {
   useCallback,

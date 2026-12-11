@@ -15,6 +15,7 @@ export * from './features.ts';
 export * from './frames.ts';
 export * from './fs.ts';
 export * from './host.ts';
+export * from './kernel-contracts.ts';
 export * from './ids.ts';
 export * from './json.ts';
 export * from './plugin-entry.ts';

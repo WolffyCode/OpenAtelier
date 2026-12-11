@@ -12,17 +12,20 @@ import {
   webPage,
 } from './components.ts';
 
-/** 要等组件、卡片类型、渲染器的登记表，打开服务（模型发打开请求）和配置（配置组件读写自己的分类）。 */
-export const inject = ['components', 'cardTypes', 'open', 'chatRenderers', 'config'];
+// 夹具只编进测试构建、不经打包（需求 0252 出入）：渲染器、打开、配置这几个登记表第 2 版 ctx 里没有，经 cordis 的 inject 拿
+const KERNEL_REGISTRIES = ['open', 'chatRenderers', 'config'];
 
 /** 登记卡片夹具的组件、卡片类型、配置组件、渲染器和输入区控件；插件卸掉时登记自动撤掉。 */
-export function apply(ctx: Context): void {
-  registerRenderers(ctx);
-  ctx.components.register(configComponent);
-  for (const component of [note, counter, faulty, broken, links, textPage, webPage]) {
-    ctx.components.register(component);
-  }
-  for (const cardType of cardTypes) {
-    ctx.cardTypes.register(cardType);
-  }
+export async function apply(ctx: Context): Promise<void> {
+  // 等里面那层跑完再算起好：cordis 的 inject 回调在微任务里才跑
+  await ctx.inject(KERNEL_REGISTRIES, (inner) => {
+    registerRenderers(inner);
+    inner.components.register(configComponent);
+    for (const component of [note, counter, faulty, broken, links, textPage, webPage]) {
+      inner.components.register(component);
+    }
+    for (const cardType of cardTypes) {
+      inner.cardTypes.register(cardType);
+    }
+  });
 }

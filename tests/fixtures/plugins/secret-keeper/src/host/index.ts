@@ -1,5 +1,5 @@
 // 甲（需求 0248，设计验收 28）：经 ctx.secrets 存密钥、拿引用、换回明文
-import type { HostPluginContext } from '@openatelier/sdk/plugin-context';
+import type { HostPluginContext } from '@openatelier/sdk';
 import { vaultContract } from '../shared/index.ts';
 
 /** 提供保险箱服务：存、换回、列名字都只经自己的 `ctx.secrets`。 */

@@ -10,6 +10,24 @@
     "en": "A demo third-party plugin with a host half: counts on the host"
   },
   "license": "Apache-2.0",
+  "requires": {
+    "services": {
+      "openatelier.shell/state": "1.0"
+    }
+  },
+  "provides": {
+    "services": [
+      {
+        "name": "alice.demo-backend/counter",
+        "version": "1.0",
+        "side": "host",
+        "title": {
+          "zh-CN": "计数器：在 host 上数数",
+          "en": "Counter: counts on the host"
+        }
+      }
+    ]
+  },
   "contributes": {
     "components": [
       {

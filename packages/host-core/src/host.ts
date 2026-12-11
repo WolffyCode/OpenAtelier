@@ -1,21 +1,11 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  PRIVATE_WORKSPACES_DIRECTORY,
-  RELEASE_REPOSITORY,
-  RELEASE_SITE_URL,
-  type HostId,
-} from '@openatelier/protocol';
-import {
-  parseVersion,
-  PLUGIN_API_LEVELS,
-  type AppInfo,
-  type HostPaths,
-  type PluginCaller,
-} from '@openatelier/sdk';
+import { RELEASE_REPOSITORY, RELEASE_SITE_URL, type HostId } from '@openatelier/protocol';
+import { PLUGIN_API_LEVELS, type AppInfo, type PluginCaller } from '@openatelier/sdk';
 import type { Fiber, Logger } from 'cordis';
 import type { TestServices } from './testing/test-services.ts';
 import { Context } from 'cordis';
+import { hostAppInfoOf, hostPathsOf } from './app-info.ts';
 import { provideConfigService } from './config/config-service.ts';
 import { HostConfigService } from './config/host-config.ts';
 import { HostServer, type ServerContext } from './connection/host-server.ts';
@@ -123,7 +113,6 @@ export interface Host {
 
 const PRIVATE_DIRECTORY_MODE = 0o700;
 const LOGS_DIRECTORY_NAME = 'logs';
-const MAC_PLATFORM = 'darwin';
 
 class RunningHost implements Host {
   readonly hostId: HostId;
@@ -210,17 +199,6 @@ class RunningHost implements Host {
   }
 }
 
-// host 上的 `ctx.app`：软件的版本和通道、主机这一侧的插件接口级别范围、按 host 这台机器认的键盘
-function appInfoOf(appVersion: string): AppInfo {
-  const { channel } = parseVersion(appVersion);
-  return {
-    version: appVersion,
-    channel,
-    pluginApi: PLUGIN_API_LEVELS.host,
-    keyboardPlatform: process.platform === MAC_PLATFORM ? 'mac' : 'other',
-  };
-}
-
 /** 建配置、状态、插件这三个服务要的东西。 */
 interface CoreServiceParts {
   readonly root: Context;
@@ -229,6 +207,9 @@ interface CoreServiceParts {
   readonly options: HostOptions;
   /** 共用检查（已经起好）；开发版、alpha 没有。 */
   readonly feed: ReleaseIndexFeed | undefined;
+  /** 服务表：内核的服务、插件服务的门面槽都在这里。 */
+  readonly hub: RemoteHub;
+  readonly hostEpoch: string;
 }
 
 /** host 上按调用方认插件的那三个服务，和插件起来之前整理插件仓时建的检索。 */
@@ -251,8 +232,7 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
   const config = new HostConfigService(root, { home, timers, ownerOf });
   const state = new HostStateService(root, { home, ownerOf });
   root.provide('app', app);
-  const paths: HostPaths = { privateWorkspaces: join(home, PRIVATE_WORKSPACES_DIRECTORY) };
-  root.provide('paths', paths);
+  root.provide('paths', hostPathsOf(home));
   await config.start();
   const secrets = new SecretStore({ home, logger: root.logger('secrets') });
   await secrets.start();
@@ -286,6 +266,8 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
     state,
     secrets,
     timers,
+    hub: parts.hub,
+    hostEpoch: parts.hostEpoch,
   });
   return { config, state, plugins, catalog: prepared.catalog };
 }
@@ -319,14 +301,14 @@ async function provideCoreServices(
 }
 
 /**
- * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、配置 `ctx.config`、状态 `ctx.state`、`ctx.app`、`ctx.paths`、`ctx.remote`
+ * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、配置 `ctx.config`、状态 `ctx.state`、`ctx.app`、`ctx.paths`、服务表
  * 和内置的 `host`、`fs`、`config`、`state`、`plugins` 服务、WebSocket 服务。
  * 还没起插件、没监听。
  * @throws 数据目录建不了、`hostId` 文件坏了、凭据文件写不了、软件版本号不合格式时
  */
 export async function createHost(options: HostOptions): Promise<Host> {
   const { home, appVersion, userHome } = options;
-  const app = appInfoOf(appVersion);
+  const app = hostAppInfoOf(appVersion);
   await mkdir(home, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   const root = new Context();
   const logs = await exportLogsToFile(root, join(home, LOGS_DIRECTORY_NAME));
@@ -344,11 +326,19 @@ export async function createHost(options: HostOptions): Promise<Host> {
     timers,
     settings: options.appUpdate,
   });
-  const services = await createCoreServices({ root, app, timers, options, feed: releaseIndexFeed });
+  const hub = new RemoteHub();
+  const services = await createCoreServices({
+    root,
+    app,
+    timers,
+    options,
+    feed: releaseIndexFeed,
+    hub,
+    hostEpoch,
+  });
   const { config, state, plugins, catalog } = services;
-  const hub = new RemoteHub(root, (ctx, serviceName) => plugins.assertCanProvide(ctx, serviceName));
   await provideCoreServices(hub, { home, userHome, timers, ...services, appUpdate });
-  const testServices = await startTestServices(root, options.testServices ?? []);
+  const testServices = await startTestServices(root, hub, options.testServices ?? []);
   const logger = root.logger('host');
   const server = new HostServer({
     hub,
@@ -379,6 +369,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
 /** 把测试入口交的服务挂在根上下文上，按核心算归属；`apply` 抛错就让建 host 失败（测试入口自己写错了）。 */
 async function startTestServices(
   root: Context,
+  hub: RemoteHub,
   services: readonly TestServices[],
 ): Promise<Fiber[]> {
   const fibers: Fiber[] = [];
@@ -386,7 +377,7 @@ async function startTestServices(
     const { fiber } = root.plugin({
       name: service.name,
       inject: [...service.inject],
-      apply: (ctx: Context) => service.apply(ctx),
+      apply: (ctx: Context) => service.apply(ctx, hub),
     }).ctx;
     await fiber.await();
     fibers.push(fiber);

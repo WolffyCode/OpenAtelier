@@ -3,9 +3,16 @@ import {
   type PluginDiagnosticInfo,
   type RegistryEntry,
 } from '@openatelier/protocol';
-import type { PluginSelf } from '@openatelier/sdk';
+import type { PagePluginContext, PluginSelf } from '@openatelier/sdk';
+import { mountExtensions, type ExtensionRegistry } from '@openatelier/sdk/extension-registry';
 import type { Context, Fiber } from 'cordis';
-import { pluginIdentityOf, type PluginTable, type TableEntry } from './plugin-table.ts';
+import type { PageServices } from './page-services.ts';
+import {
+  pluginIdentityOf,
+  rulePluginOf,
+  type PluginTable,
+  type TableEntry,
+} from './plugin-table.ts';
 
 /** {@link PageLoader} 要的东西。 */
 export interface PageLoaderOptions {
@@ -16,6 +23,10 @@ export interface PageLoaderOptions {
   readonly isReachable: (url: string) => Promise<boolean>;
   /** 过 `delayMs` 毫秒调 `callback`；返回取消的函数。 */
   readonly afterDelay: (delayMs: number, callback: () => void) => () => void;
+  /** 前端部分的 `ctx.services` 由它挂（需求 0252）。 */
+  readonly services: PageServices;
+  /** 页面侧的扩展点登记表：前端部分的 `ctx.extensions` 读、插的就是它。 */
+  readonly extensions: ExtensionRegistry;
 }
 
 /** 要起的一个插件：注册表里的哪一条、结果报给哪台 host，入口从哪 import（地址，或者测试构建编进页面的夹具）。 */
@@ -29,9 +40,8 @@ export interface PageLoadTarget extends TableEntry {
  */
 export type PageLoadOutcome = 'started' | 'unreachable' | 'failed';
 
-/** 入口模块的形状：第 2 版只导出 `apply`；测试夹具还是旧写法、自己导出 `inject`（K6 删）。 */
+/** 入口模块的形状：第 2 版只导出 `apply`，ctx 成员在它之前都挂好了（需求 0250、0252）。 */
 interface PageModule {
-  readonly inject: readonly string[];
   readonly apply: (ctx: Context) => unknown;
 }
 
@@ -46,6 +56,13 @@ interface PageRun {
 // 前端部分 import 加 apply 这么久没完算起不来（设计第 4.3 节）
 const START_TIMEOUT_MS = 10_000;
 const MS_PER_SECOND = 1000;
+// 第 2 版前端 ctx 里由内核在根上提供的成员（需求 0238「设计」第 5 条）：入口不写 inject，由加载器替它声明，cordis 才让它读；
+// self、secrets、services、extensions 挂在插件自己的隔离上下文上，不用声明
+const KERNEL_MEMBERS = [
+  'app',
+  'components',
+  'cardTypes',
+] as const satisfies readonly (keyof PagePluginContext)[];
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -55,19 +72,10 @@ function messageOf(error: unknown): string {
 function moduleOf(raw: unknown): PageModule {
   const apply: unknown =
     typeof raw === 'object' && raw !== null ? Reflect.get(raw, 'apply') : undefined;
-  const inject: unknown =
-    typeof raw === 'object' && raw !== null ? Reflect.get(raw, 'inject') : undefined;
   if (typeof apply !== 'function') {
     throw new TypeError('前端部分的入口要导出 apply 函数');
   }
-  const isInjectValid =
-    inject === undefined ||
-    (Array.isArray(inject) && inject.every((name) => typeof name === 'string'));
-  if (!isInjectValid) {
-    throw new TypeError('前端部分的入口的 inject 要是服务名的字符串数组');
-  }
-  const names: readonly string[] = Array.isArray(inject) ? inject.map(String) : [];
-  return { inject: names, apply: (ctx) => Reflect.apply(apply, undefined, [ctx]) };
+  return { apply: (ctx) => Reflect.apply(apply, undefined, [ctx]) };
 }
 
 function selfOf(entry: RegistryEntry): PluginSelf {
@@ -102,7 +110,7 @@ const PAGE_SECRETS: unknown = new Proxy(Object.freeze({}), {
 /**
  * 页面的插件加载器（需求 0242、0250，方案第 1.1 节的 `PageLoader`）：触发器叫它时才起一个插件的前端部分——先同源取一次
  * `page.js`，取不到只在这个窗口算；取得到再 import、建 fiber、跑 `apply`，10 秒没完算起不来；结果经 `reportPageStart`
- * 报给 host（取不到的不报）。每个插件一个外层 fiber，里面 `isolate('self')` 挂上 `ctx.self`，身份记进插件表。一个插件
+ * 报给 host（取不到的不报）。每个插件一个外层 fiber，里面隔离出这个插件自己的 `self`、`services`、`extensions`，身份记进插件表。一个插件
  * 起不来只有它不起。
  */
 export class PageLoader {
@@ -202,12 +210,21 @@ export class PageLoader {
       apply: (outer: Context) => {
         // 身份挂在真的 fiber 上：plugin() 返回的是包了一层 then 的对象，登记表从调用方往上找到的是这个
         this.options.pluginTable.attach(outer.fiber, pluginIdentityOf(entry));
-        const scope = outer.isolate('self').isolate('secrets');
+        const scope = outer
+          .isolate('self')
+          .isolate('secrets')
+          .isolate('services')
+          .isolate('extensions');
         scope.provide('self', selfOf(entry));
         scope.provide('secrets', PAGE_SECRETS);
+        this.options.services.mount(scope, entry.id);
+        mountExtensions(scope, this.options.extensions, () => {
+          const current = this.options.pluginTable.entryOf(entry.id);
+          return current === undefined ? undefined : rulePluginOf(current.entry);
+        });
         scope.plugin({
           name: entry.id,
-          inject: [...module.inject],
+          inject: [...KERNEL_MEMBERS],
           apply: (ctx: Context) => this.applyModule({ target, attempt, module, applied }, ctx),
         });
       },

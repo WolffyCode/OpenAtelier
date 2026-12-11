@@ -14,7 +14,7 @@ import {
   type TopicOpening,
   type TopicSink,
 } from '@openatelier/sdk';
-import { testOnlyServices } from '@openatelier/host-core/test-services';
+import { testOnlyServices, type KernelServiceTable } from '@openatelier/host-core/test-services';
 
 const itemSchema = z.object({ seq: z.number().int(), text: z.string() });
 
@@ -284,13 +284,13 @@ function exampleTopics(ctx: Context, state: ExampleState): ExampleImplementation
 }
 
 /** 提供两个示例服务；`hangOnStop` 之后，停的时候永远停不完。 */
-function apply(ctx: Context): void {
+function apply(ctx: Context, kernel: KernelServiceTable): void {
   const state = new ExampleState();
-  const example = ctx.remote.provide(exampleContract, {
+  const example = kernel.provide(exampleContract, {
     methods: exampleMethods(state),
     topics: exampleTopics(ctx, state),
   });
-  ctx.remote.provide(exampleControlContract, {
+  kernel.provide(exampleControlContract, {
     methods: {
       setStatus: async (status) => {
         example.setStatus(status);
@@ -319,5 +319,5 @@ function apply(ctx: Context): void {
   );
 }
 
-/** 测试入口交给 host 的示例服务，要等 `ctx.remote` 就绪。 */
-export const exampleServices = testOnlyServices({ name: 'example', inject: ['remote'], apply });
+/** 测试入口交给 host 的示例服务，提供在内核的服务表上。 */
+export const exampleServices = testOnlyServices({ name: 'example', inject: [], apply });
