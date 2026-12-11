@@ -38,7 +38,7 @@ export type SecretRef = z.output<typeof secretRefSchema>;
 export function secretRefOf(pluginId: PluginId, name: string): SecretRef; // `secret:<插件 id>/<名字>`，不合规就抛
 export function parseSecretRef(ref: string): SecretRefParts | undefined; // 去掉 secret: 按第一个 / 拆
 
-// packages/host-core/src/secrets/secret-store.ts（0238 冻结的 SECRET_FILE_FORMAT、secretFileSchema 也在这里）
+// packages/host-core/src/secrets/secret-store.ts（0238 冻结的 SECRET_FILE_FORMAT、secretFileSchema 也在这里；secretFileSchema 只在这个文件里用，不导出）
 class SecretStore {
   constructor(options: { home: string; logger: Pick<Logger, 'warn'> });
   start(): Promise<void>; // host 启动时：secrets/ 收成 700、查一遍里面文件的权限（原来 host.ts 直接调 secureSecretsDirectory）
@@ -90,6 +90,7 @@ sdk 给 cordis 的 `Context` 补的成员表（`registries.ts`）加 `secrets: S
 | 删到一个也不剩时照样留一份 `secrets: {}` 的文件，不删文件                                                                                                             | 卸载勾了数据才把文件挪进废纸篓，平时只改内容，路子只有一条                                         |
 | 值只要求是字符串，空字符串、多长都不拦                                                                                                                                | 0238 冻结的 `SecretsApi` 没有这一条；值是插件自己的事                                              |
 | 报错不带传进来的名字、引用（只说该怎么写）                                                                                                                            | 插件把名字和值传反了，明文就会跟着错误回给调用方、进日志                                           |
+| `secretFileSchema` 不导出（0238 第 7 条原处改）                                                                                                                       | 只有 `SecretStore` 读写密钥文件，导出了没人用，knip 不让过                                         |
 
 ## 验收记录
 

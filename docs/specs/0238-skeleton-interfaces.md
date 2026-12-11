@@ -439,8 +439,8 @@ export function nextInstalled(
  */
 export const SECRET_FILE_FORMAT = 1;
 
-/** 密钥文件的格式。 */
-export const secretFileSchema = z.object({
+/** 密钥文件的格式：只有这个文件读写它，不导出（需求 0248，knip 不许没人用的导出）。 */
+const secretFileSchema = z.object({
   format: z.literal(SECRET_FILE_FORMAT),
   secrets: z.record(z.string(), z.object({ value: z.string(), updatedAt: z.string() })),
 });
