@@ -314,12 +314,6 @@ export const installedVersionSchema = z.object({
   confirmedCapabilities: z.string(),
 });
 
-const problemRecordSchema = z.object({
-  code: z.string().min(1),
-  params: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
-  at: z.string(),
-});
-
 /** 装着的一个插件。仓库插件不进 installed.json，所以来源没有 `repo`。 */
 export const installedPluginSchema = z.object({
   kind: pluginKindSchema,
@@ -334,13 +328,13 @@ export const installedPluginSchema = z.object({
   skipped: z.string().optional(),
   isEnabled: z.boolean(),
   disabledReason: z.enum(['you', 'problem']).optional(),
-  problem: problemRecordSchema.optional(),
+  problem: pluginProblemSchema.optional(), // protocol 的那一份，不另写
   /** 系统插件自动换回过。 */
   fallback: z
     .object({
       bad: z.string(),
       now: z.enum(['previous', 'none']),
-      problem: problemRecordSchema.omit({ params: true }),
+      problem: pluginProblemSchema.omit({ params: true }),
     })
     .optional(),
 });

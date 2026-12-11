@@ -154,7 +154,8 @@ export const capabilityLineSchema = z.object({
 /** 一行能力，见 {@link capabilityLineSchema}。 */
 export type CapabilityLine = z.output<typeof capabilityLineSchema>;
 
-const problemSchema = pluginDiagnosticSchema.extend({ at: z.string() });
+/** 插件出的一次问题：诊断加上发生的时间。插件列表、提示、`installed.json` 都用这一份。 */
+export const pluginProblemSchema = pluginDiagnosticSchema.extend({ at: z.string() });
 
 /**
  * 拉总清单的情况：`fetchedAt`、`sequence` 从没拉到过是 null；`error` 是最近一次失败的原因
@@ -221,12 +222,12 @@ export const marketPluginSchema = z.object({
   operation: pluginOperationSchema.optional(),
   isEnabled: z.boolean(),
   disabledReason: z.enum(['you', 'problem']).optional(),
-  problem: problemSchema.optional(),
+  problem: pluginProblemSchema.optional(),
   fallback: z
     .object({
       bad: z.string(),
       now: z.enum(['previous', 'bundled', 'none']),
-      problem: problemSchema,
+      problem: pluginProblemSchema,
     })
     .optional(),
   shadowedBy: z.literal('repo').optional(),
@@ -334,7 +335,7 @@ export const confirmCardChangesSchema = z.object({
 export const pluginNoticeSchema = z.object({
   id: z.string().min(1),
   pluginId: pluginIdSchema,
-  problem: problemSchema,
+  problem: pluginProblemSchema,
 });
 
 /** 一条插件提示，见 {@link pluginNoticeSchema}。 */

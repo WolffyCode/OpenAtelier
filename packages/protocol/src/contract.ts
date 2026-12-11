@@ -210,7 +210,7 @@ export function defineService<
 ): ServiceContract<Name, Methods, Topics> {
   if (!isServiceName(name)) {
     throw new Error(
-      `服务名 ${name} 要写成 <插件 id>/<短名>，短名用短横线写法（比如 openatelier.shell/app-update）`,
+      `服务名 ${name} 要写成 <插件 id>/<短名>，短名用短横线写法（比如 openatelier.shell/app-update）；还没搬走的老短名是小驼峰（比如 agents）`,
     );
   }
   if (!contractVersionSchema.safeParse(parts.version).success) {
