@@ -32,7 +32,7 @@
 - [ ] A4：客户端收到 `hello.rejected` 时，把 host 的范围和版本交给连接状态，界面按它说「要更新的是 host」还是「要更新的是这个客户端」；`welcome` 不合新形状（缺字段）当连接失败处理，不当成「没报插件」。
 - [ ] A5：`hasFeature(welcome, 名字)` 只认 `PROTOCOL_FEATURES` 里的名字（类型上就限定），`welcome.features` 里没有就回 false。表是空的，用单测里的临时表验。
 - [ ] A6：`ServiceStatus` 是 0238「设计」第 3 条冻结的联合类型，`welcome.services` 和 `status` 话题都用它；现有的三种情况照下面「设计」第 3 节的对照表换过去，崩了、关掉时 `reason` 是中英两份的 `LocalizedText`。旧的 `serviceStatusSchema`（`available`、`reason`）在代码里搜不到。
-- [ ] A7：`config`、`state`、`host`、`appUpdate` 四个契约改成 `openatelier.shell/config`、`openatelier.shell/state`、`openatelier.shell/host`、`openatelier.shell/app-update`，各写了 `allow`（见「设计」第 4 节）；按名字认这几个服务的地方（服务归属、host 的提供方表、客户端代理）跟着改，旧短名在代码里搜不到。插件按 `allow` 调不到的方法回 `PERMISSION_DENIED`，有单测。
+- [ ] A7：`config`、`state`、`host`、`appUpdate` 四个契约改成 `openatelier.shell/config`、`openatelier.shell/state`、`openatelier.shell/host`、`openatelier.shell/app-update`，各写了 `allow`（见「设计」第 4 节）；按名字认这几个服务的地方（服务归属、host 的提供方表、客户端代理）跟着改，旧短名在代码里搜不到。插件按 `allow` 调不到的方法回 `PERMISSION_DENIED`，有单测；`openatelier.shell/app-update` 的 `download` 不是亲手点的调用会被挡，有单测。
 - [ ] A8：配置分类声明时必须写 `scope: 'device' | 'host'`，不写、写错 `defineConfig` 就抛；五个核心分类各自标好（见「设计」第 5 节）。设备范围的分类，页面内核把调用发给提供页面的那台主机；主机范围的分类，调用必须写明 `hostId`，发给那台。拿设备范围的接口读主机范围的分类（或反过来）在类型上编不过，运行时也抛。
 - [ ] A9：`openatelier.shell/app-update` 的调用和订阅都带 `hostId`，只有提供页面的那台 host 提供（现在就是这样，这份只核、不改行为）。
 - [ ] A10：`pluginApiSchema`、`PluginApiLevels`（`{ level, min }`）删掉，`welcome.pluginApi` 和 host 的连接上下文都用 `pluginApiRangeSchema`（`{ level, minLevel }`），只此一份。
@@ -83,12 +83,12 @@ export function negotiateProtocol(
 
 照《插件扩展能力设计》第 2.8 节：
 
-| 契约            | 新名字                         | `allow`                                                                          | 亲手点                |
-| --------------- | ------------------------------ | -------------------------------------------------------------------------------- | --------------------- |
-| 配置            | `openatelier.shell/config`     | 全部（`system`、`official`、`personal`）；写核心分类只系统，照现在的分类权限检查 | 无                    |
-| 状态            | `openatelier.shell/state`      | 全部                                                                             | 无                    |
-| host 自己的状态 | `openatelier.shell/host`       | 全部（只有 `status` 话题，只读）                                                 | 无                    |
-| 软件更新        | `openatelier.shell/app-update` | `system`                                                                         | 见下面「出入」第 3 条 |
+| 契约            | 新名字                         | `allow`                                                                          | 亲手点                        |
+| --------------- | ------------------------------ | -------------------------------------------------------------------------------- | ----------------------------- |
+| 配置            | `openatelier.shell/config`     | 全部（`system`、`official`、`personal`）；写核心分类只系统，照现在的分类权限检查 | 无                            |
+| 状态            | `openatelier.shell/state`      | 全部                                                                             | 无                            |
+| host 自己的状态 | `openatelier.shell/host`       | 全部（只有 `status` 话题，只读）                                                 | 无                            |
+| 软件更新        | `openatelier.shell/app-update` | `system`                                                                         | `download`（「出入」第 3 条） |
 
 `fs` 第三版随文件服务搬走，引擎的短名服务第四版跟引擎走，这份都不动（《代码架构设计》第 18 节）。
 
@@ -104,7 +104,7 @@ export function negotiateProtocol(
 | `models`（模型提供方）          | `host`   | 「主机」例子：引擎和模型提供方  |
 | `plugins`（启用、停用）         | `host`   | 「主机」例子：那台的插件        |
 
-接口形状见「出入」第 2 条（0238 没冻结，要先定）。
+设备范围的分类走 `ConfigStore` 现有的四个方法，主机范围的走 `forHost(hostId)`，见「出入」第 2 条。
 
 ### 怎么验证
 
@@ -113,12 +113,12 @@ export function negotiateProtocol(
 - client-core：连接收到 `hello.rejected` 时带出 host 的范围和版本；配置按范围发给对的主机。
 - `pnpm test:update-install` 跑一遍。
 
-## 跟方案、0238 的出入（开写前请主对话定）
+## 跟方案、0238 的出入（主对话 2026-12-11 定）
 
-1. **要排在 K3 之后合。** `ServiceStatus` 换形状以后，冻结中的 `plugins/agent-tree`、`plugins/chat`、`plugins/engine` 还在读 `available`，靠 K3 的「待改造插件名单」把它们移出类型检查和测试；`welcome.plugins` 的元素也由 K3 先换成注册表的一条。代码可以先写，送审、合并排在 K3 进长期分支之后，到时变基到它上面（主对话 2026-12-11 已定，写进了方案的依赖表）。
-2. **配置的范围参数怎么带**（0238 没冻结，方案只写「配置分类带 `scope`」）。推荐：`ConfigStore` 现有的 `get`、`problems`、`watch`、`update` 只收设备范围的分类，签名不变；另加 `forHost(hostId): HostConfigStore`，同样四个方法、只收主机范围的分类。类型靠 `ConfigDefinition` 带上 `scope` 的字面类型来限制，运行时再核一次。好处是设备范围的调用方（大多数）一行不改，主机范围的调用方显式写哪台。没选的：给每个方法加可选的 `hostId`（漏写了不报错，正是多主机那一版要防的事）。host 上的插件拿到的 `ctx.config` 就是「这台」，不带 `hostId`。
-3. **`openatelier.shell/app-update` 没有「会装、换软件」的方法。** 0238 第 9 条要给这类方法写 `requiresGesture: true`，但这个契约只有查、下载、取消、重试、跳过、不再提醒；装和退回在 Mac 客户端主进程里（`apps/desktop/src/app-update-install.ts`），不经这个契约。推荐：这份不给任何方法写 `requiresGesture`，把 `allow` 限成 `system`；要是主对话认为「下载」也算，就只给 `download` 写。
-4. **服务状态的 `reason` 文字**：0238 只冻结了形状。崩了、关掉两种原因由 host 写成 `LocalizedText`（中英各一份，跟 host 报插件显示名一样），文字只在 host-core 产生状态的那一处写一份；页面照 `DisplayText` 按当前语言显示，不再自己把 `crashed`、`disabled` 翻成文字。
+1. **排在 K3 之后合。** `ServiceStatus` 换形状以后，冻结中的 `plugins/agent-tree`、`plugins/chat`、`plugins/engine` 还在读 `available`，靠 K3 的「待改造插件名单」把它们移出类型检查和测试；`welcome.plugins` 的元素也由 K3 先换成注册表的一条。代码可以先写，送审、合并排在 K3 进长期分支之后，到时变基到它上面（已写进方案的依赖表）。
+2. **配置的范围参数用 `forHost(hostId)` 带**（0238 没冻结，方案只写「配置分类带 `scope`」）。`ConfigStore` 现有的 `get`、`problems`、`watch`、`update` 只收设备范围的分类，签名不变；`forHost(hostId)` 返回同样四个方法、只收主机范围的分类。类型靠 `ConfigDefinition` 带上 `scope` 的字面类型来限制，运行时再核一次。设备范围的调用方（大多数）一行不改，主机范围的调用方显式写哪台。没选给每个方法加可选的 `hostId`：漏写了不报错，正是多主机那一版要防的事。host 上的插件拿到的 `ctx.config` 就是「这台」，不带 `hostId`。
+3. **`openatelier.shell/app-update` 只给 `download` 写 `requiresGesture`。** 0238 第 9 条要给「会装、换软件」的方法写亲手点，这个契约里没有装和退回（它们在 Mac 客户端主进程里，`apps/desktop/src/app-update-install.ts`，不经这个契约）；维护者早定过「点了『更新』才下载」，下载就是要用户亲手点的那一步。`allow` 限成 `system`，其余方法不写亲手点。
+4. **服务状态的 `reason` 由 host 写成 `LocalizedText`**（0238 只冻结了形状）：崩了、关掉两种原因中英各一份，跟 host 报插件显示名一样，文字只在 host-core 产生状态的那一处写一份；页面照 `DisplayText` 按当前语言显示，不再自己把 `crashed`、`disabled` 翻成文字。
 
 ## 验收记录
 
