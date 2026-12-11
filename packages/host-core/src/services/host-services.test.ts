@@ -281,6 +281,57 @@ describe('使用方（需求 0252 A2、A4、A5）', () => {
   });
 });
 
+describe('进程内调内核服务带上调用方（0252 一审 M4）', () => {
+  test('方法、话题的实现都拿到壳子填的调用方：只有 id 和种类', async () => {
+    const { root, hub, broker } = setUp();
+    const kernel = defineService('openatelier.shell/probe', {
+      version: '1.0',
+      allow: ['system', 'official', 'personal'],
+      methods: {
+        who: defineRpc({
+          input: z.object({}),
+          output: z.unknown(),
+          risk: 'read',
+          describe: '谁在调',
+        }),
+      },
+      topics: {
+        whoTopic: defineTopic({
+          args: z.object({}),
+          snapshot: z.unknown(),
+          event: z.unknown(),
+          sequence: 'host',
+          describe: '谁在订',
+        }),
+      },
+    });
+    hub.provide(kernel, {
+      methods: { who: async (_input, call) => call.caller },
+      topics: {
+        whoTopic: async (_args, request) => ({
+          opening: { mode: 'snapshot', data: request.caller },
+          dispose: () => undefined,
+        }),
+      },
+    });
+    const prober = pluginOf('alice.prober', { requires: { services: { [kernel.name]: '1.0' } } });
+    broker.register(prober, []);
+    const { services } = await startPlugin(root, broker, prober.id);
+    const facade = services.use<typeof kernel>(kernel.name);
+    const opened = Promise.withResolvers<unknown>();
+
+    facade.subscribe(
+      'whoTopic',
+      {},
+      { onOpening: ({ data }) => opened.resolve(data), onEvent: () => undefined },
+    );
+
+    const expected = { id: 'alice.prober', kind: 'personal' };
+    await expect(facade.call('who', {})).resolves.toEqual(expected);
+    await expect(opened.promise).resolves.toEqual(expected);
+  });
+});
+
 describe('跟着使用方的 fiber 走（需求 0252）', () => {
   test('使用方停了：门面上的订阅退掉（提供方那边 dispose）、状态监听不再调', async () => {
     const { root, broker } = setUp();

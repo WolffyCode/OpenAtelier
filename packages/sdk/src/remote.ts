@@ -1,4 +1,5 @@
 import type { ClientId, Cursor, RpcSpec, ServiceContract, TopicSpec } from '@openatelier/protocol';
+import type { PluginCaller } from './plugin-api.ts';
 import type { z } from 'zod';
 import type { BivariantFunction } from './bivariant.ts';
 import type { CancelSignal } from './model.ts';
@@ -12,6 +13,17 @@ export interface CallContext {
    * 已经交出去停不下的写照常做完，返回结果照常送回。
    */
   readonly signal: CancelSignal;
+  /**
+   * 后台插件经 `ctx.services.use` 在进程内调时，壳子填的调用方（插件填不了）；经连接来的没有，页面插件的调用方在页面那侧核
+   * （需求 0252 出入第 2 条）。按调用方分权限的内核服务（状态、配置）有它就按它核，不认入参里自报的插件 id。
+   */
+  readonly caller?: PluginCaller;
+}
+
+/** 订阅一个话题时实现拿到的：客户端带来的游标，进程内订时还有调用方（同 {@link CallContext.caller}）。 */
+export interface TopicRequest {
+  readonly cursor: Cursor | undefined;
+  readonly caller?: PluginCaller;
 }
 
 /**
@@ -69,11 +81,7 @@ export interface TopicSubscription<Spec extends TopicSpec> {
 
 /** 一个话题的实现：拿到校验过的参数和订阅方带来的游标，返回开场数据；之后经 `sink` 推增量。 */
 export type TopicImplementation<Spec extends TopicSpec> = BivariantFunction<
-  [
-    args: z.output<Spec['args']>,
-    request: { readonly cursor: Cursor | undefined },
-    sink: TopicSink<Spec>,
-  ],
+  [args: z.output<Spec['args']>, request: TopicRequest, sink: TopicSink<Spec>],
   Promise<TopicSubscription<Spec>>
 >;
 

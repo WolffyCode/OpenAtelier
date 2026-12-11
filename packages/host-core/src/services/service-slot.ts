@@ -52,7 +52,7 @@ function taggedTopic(
       refresh: (event) => sink.refresh(event),
       reset: () => sink.reset(),
     };
-    const subscription = await implementation(args, { cursor: inner }, taggedSink);
+    const subscription = await implementation(args, { ...request, cursor: inner }, taggedSink);
     const { opening } = subscription;
     const isCursorStripped = cursor !== undefined && !isThisGeneration;
     return {

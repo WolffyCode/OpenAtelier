@@ -1,5 +1,5 @@
 import type { Cursor, HostFrame, ProtocolError, TopicSpec } from '@openatelier/protocol';
-import type { TopicOpening, TopicSink, TopicSubscription } from '@openatelier/sdk';
+import type { PluginCaller, TopicOpening, TopicSink, TopicSubscription } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
 import { prettifyError } from 'zod';
 import { describeError, errorFromImplementation, INTERNAL_ERROR } from './errors.ts';
@@ -24,6 +24,8 @@ export interface SubscriptionOptions {
   readonly hostEpoch: string;
   readonly channel: SubscriptionChannel;
   readonly logger: Logger;
+  /** 后台插件在进程内订时的调用方，交给话题实现（见 sdk 的 `TopicRequest`）。 */
+  readonly caller?: PluginCaller;
 }
 
 // host 编号的话题没法按游标补，一律回整份；原因按客户端带来的游标写
@@ -64,7 +66,11 @@ export class HostSubscription {
   async start(args: unknown, cursor: Cursor | undefined): Promise<void> {
     const { spec, implementation } = this.options.topic;
     // host 编号的游标对实现没有意义
-    const request = { cursor: spec.sequence === 'host' ? undefined : cursor };
+    const { caller } = this.options;
+    const request = {
+      cursor: spec.sequence === 'host' ? undefined : cursor,
+      ...(caller === undefined ? {} : { caller }),
+    };
     let handle: TopicSubscription<TopicSpec>;
     try {
       handle = await implementation(args, request, this.sink);

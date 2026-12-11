@@ -21,6 +21,7 @@ import {
   type CallOptions,
   type HostPluginContext,
   type LocalServiceFacade,
+  type PluginCaller,
   type ProvidedService,
   type ProvideOptions,
   type RulePlugin,
@@ -62,6 +63,11 @@ function forbidden(plugin: ServicePlugin, member: string): RemoteError {
  * 进程内的一条持久订阅（`LocalServiceFacade.subscribe`）：跟连接上的订阅同一套（`HostSubscription` 校验、编号），帧转成
  * 订阅方的回调。服务不可用时关掉、等它回来带着游标重订，跟页面的连接一样（设计第 5.3 节）。
  */
+// 交给内核服务的调用方只有 id 和种类：清单里别的（要的服务、代数）不是给提供方看的
+function identityOf(plugin: ServicePlugin): PluginCaller {
+  return { id: plugin.id, kind: plugin.kind };
+}
+
 class LocalWatch {
   private readonly hub: RemoteHub;
   private readonly parts: {
@@ -71,6 +77,7 @@ class LocalWatch {
     readonly listener: TopicListener<TopicSpec>;
     readonly hostEpoch: string;
     readonly logger: Logger;
+    readonly caller: PluginCaller;
   };
   private cursor: Cursor | undefined;
   private current: HostSubscription | undefined;
@@ -127,6 +134,7 @@ class LocalWatch {
       topic,
       hostEpoch: parts.hostEpoch,
       logger: parts.logger,
+      caller: parts.caller,
       channel: {
         send: (frame) => this.receive(subscription, frame),
         ended: () => {
@@ -327,7 +335,7 @@ export class HostServices {
         const result = await callMethod(hub, {
           method: wire(method),
           input,
-          call: { clientId: clientIdOf(caller), signal },
+          call: { clientId: clientIdOf(caller), signal, caller: identityOf(caller) },
           logger: this.logger,
         });
         if (!result.ok) {
@@ -336,7 +344,8 @@ export class HostServices {
         return result.output;
       },
       subscribe: (topic, args, listener) => {
-        this.assertAllowed(this.callerOf(id), name, { kind: 'topic', name: topic });
+        const caller = this.callerOf(id);
+        this.assertAllowed(caller, name, { kind: 'topic', name: topic });
         const watch = new LocalWatch(hub, {
           service: name,
           topic: wire(topic),
@@ -344,6 +353,7 @@ export class HostServices {
           listener: listener,
           hostEpoch: this.hostEpoch,
           logger: this.logger,
+          caller: identityOf(caller),
         });
         return () => watch.close();
       },

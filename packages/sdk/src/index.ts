@@ -244,6 +244,7 @@ export {
   type SourcePosition,
   type TopicImplementation,
   type TopicOpening,
+  type TopicRequest,
   type TopicSink,
   type TopicSubscription,
 } from './remote.ts';
