@@ -61,7 +61,7 @@ function hostNoticeOf(notice: PluginNotice): NoticeView {
     id: notice.id,
     tone: toneOfNotice(notice.problem.code),
     code: notice.problem.code,
-    params: { ...notice.problem.params, at: notice.problem.at },
+    params: { ...notice.problem.params },
     pluginId: notice.pluginId,
     actions: actionsOf(notice),
   };

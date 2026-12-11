@@ -73,12 +73,15 @@ function withCardChanges(
  */
 export class PluginMarketService extends Service {
   private readonly changes = createChangeNotifier();
+  // 建它的那个上下文：别处经自己的 ctx 拿到这个服务时，cordis 给的 this.ctx 是调用方的，那里不一定有 hosts
+  private readonly home: Context;
   private readonly isUserGesture: () => boolean;
   private view: PluginMarketView = NOT_CONNECTED;
   private handles: readonly TopicHandle[] = [];
 
   constructor(ctx: Context, options: { readonly isUserGesture: () => boolean }) {
     super(ctx, 'pluginMarket');
+    this.home = ctx;
     this.isUserGesture = options.isUserGesture;
     ctx.inject(['hosts'], (scope) => {
       const follow = (): void => this.follow(scope);
@@ -118,7 +121,7 @@ export class PluginMarketService extends Service {
         message: `${pluginsContract.name}.${method} 要在你亲手点的时候才能调`,
       });
     }
-    const hosts = this.ctx.get('hosts');
+    const hosts = this.home.get('hosts');
     if (hosts === undefined) {
       throw new RemoteError({ code: 'UNAVAILABLE', message: '还没连上本机的后台，管不了插件' });
     }

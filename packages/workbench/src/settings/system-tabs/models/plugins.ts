@@ -103,7 +103,9 @@ function sendInGesture<Output>(
   self.setState({ ...self.getState(), failure: null });
   return request
     .send()
-    .then(request.onDone)
+    .then(async (output) => {
+      await request.onDone?.(output);
+    })
     .catch((error: unknown) => {
       ctx.logger('settings').warn(`插件的 ${request.action} 没做成`, error);
       self.setState({ ...self.getState(), failure: failureOf(request.action, error) });

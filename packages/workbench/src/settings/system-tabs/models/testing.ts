@@ -1,3 +1,10 @@
+import {
+  createClientRoot,
+  createTestLocalHost,
+  PluginMarketService,
+} from '@openatelier/client-core';
+import type { ConfirmCard, PluginList, PluginListChanges } from '@openatelier/protocol';
+import { expect, vi } from 'vitest';
 import type { CatalogedShortcut, ShortcutCatalog, ShortcutGroup } from '@openatelier/sdk';
 
 // 只给这个插件自己的模型测试用
@@ -89,4 +96,35 @@ export function pickerGroupOf(shortcuts: readonly CatalogedShortcut[]): Shortcut
     source: 'overlay',
     shortcuts,
   };
+}
+
+const LIST_TOPIC = 'openatelier.shell/plugins.list';
+const CARDS_TOPIC = 'openatelier.shell/plugins.confirmCards';
+const TOPIC_EPOCH = 'boot-test';
+
+/**
+ * 连着假本机 host 的真插件市场服务（「插件」页签的模型、视图测试用）：开场推 `list`、`confirmCards` 两份，`pushList` 再推一份
+ * 列表增量；`peer` 是假 host 那一头，看页签调了什么方法、回它。
+ */
+export async function connectedPluginMarket(
+  list: PluginList,
+  cards: readonly ConfirmCard[] = [],
+  options: { readonly isUserGesture?: () => boolean } = {},
+) {
+  const root = createClientRoot();
+  const local = createTestLocalHost({ root });
+  const market = new PluginMarketService(root, {
+    isUserGesture: options.isUserGesture ?? (() => true),
+  });
+  await vi.waitFor(() => {
+    expect(local.peer.subscriptions(CARDS_TOPIC)).toHaveLength(1);
+  });
+  local.peer.open(LIST_TOPIC, { data: list, epoch: TOPIC_EPOCH, seq: 0 });
+  local.peer.open(CARDS_TOPIC, { data: cards, epoch: TOPIC_EPOCH, seq: 0 });
+  let seq = 0;
+  const pushList = (changes: PluginListChanges): void => {
+    local.peer.event(LIST_TOPIC, { data: changes, epoch: TOPIC_EPOCH, prevSeq: seq, seq: seq + 1 });
+    seq += 1;
+  };
+  return { market, hosts: local.hosts, peer: local.peer, pushList };
 }

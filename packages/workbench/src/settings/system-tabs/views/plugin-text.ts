@@ -9,8 +9,8 @@ import { pluginMessages } from '../plugin-messages.ts';
 type Texts = ReturnType<typeof pluginMessages.pick>;
 type Params = Readonly<Record<string, string | number>>;
 
-// 还没填上的 `{参数}` 去掉：host 报的诊断不一定带齐文案要的参数
-const LEFT_PLACEHOLDER = /\s*\{\w+\}/gu;
+// 还没填上的 `{参数}` 连同前面引出它的冒号一起去掉：host 报的诊断不一定带齐文案要的参数
+const LEFT_PLACEHOLDER = /[：:]?\s*\{\w+\}/gu;
 const PERCENT = 100;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -128,8 +128,11 @@ export function usePluginText() {
     },
     /** 顶上一条提示写成一句话：host 的提示按诊断码表写，名字取插件列表里的。 */
     notice: (notice: NoticeView, nameOf: (id: string) => DisplayText | undefined): string => {
-      const name = notice.pluginId === undefined ? undefined : nameOf(notice.pluginId);
-      const extra = { name: name === undefined ? (notice.pluginId ?? '') : display(name) };
+      const { pluginId } = notice;
+      const name = pluginId === undefined ? undefined : nameOf(pluginId);
+      // 名字取插件列表里的；列表里没有写 id；跟插件无关的不带
+      const extra =
+        pluginId === undefined ? {} : { name: name === undefined ? pluginId : display(name) };
       if (notice.id === undefined) {
         const template = lookup(texts, `notice:${notice.code}`) ?? texts.noticeUnknown;
         return filled(template, { ...notice.params, code: notice.code });
