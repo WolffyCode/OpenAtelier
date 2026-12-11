@@ -22,12 +22,9 @@ import { z } from 'zod';
 import type { HostTimers } from '../timers.ts';
 import { appRequirementOf, appUpdatePaths, installBlockOf } from './app-update-install.ts';
 import { downloadTo, releaseAgentOf, type ReleaseRequest } from './release-http.ts';
-import { fetchLatestIndex, type LatestIndex } from './release-source.ts';
+import type { ReleaseIndexCheck, ReleaseIndexFeed } from './release-index-feed.ts';
 import { unpackAndVerify } from './unpack-package.ts';
 
-/** 启动后多久查第一次、之后隔多久查一次（照 yyvpn，主人 2026-12-10 定）。 */
-const FIRST_CHECK_DELAY_MS = 5000;
-const CHECK_INTERVAL_MS = 14_400_000;
 /** 装之前再问一次时，拿总清单最多等这么久（设计第 8.2 节）；拿不到按上次核过的装。 */
 const CONFIRM_TIMEOUT_MS = 10_000;
 /** 磁盘上至少要留下载大小的几倍：zip、解开的新包、挪走的旧包。 */
@@ -71,6 +68,7 @@ export interface AppUpdateOptions {
   readonly log: (message: string) => void;
   /** 不查更新时（开发版、本机打的包）给不查的原因。 */
   readonly settings: AppUpdateSettings | DisabledAppUpdate;
+  readonly feed: ReleaseIndexFeed | undefined;
 }
 
 const savedStateSchema = z.object({
@@ -146,7 +144,7 @@ function messageOf(error: unknown): string {
 }
 
 /**
- * 软件更新（需求 0225）：定时和手动查 GitHub 上的总清单，点了才下载，下完核对，状态整份推给页面。照 yyvpn 的
+ * 软件更新（需求 0225、0240）：订阅共用总清单，点了才下载，下完核对，状态整份推给页面。照 yyvpn 的
  * 更新服务：定时查只在有新版本时出声，手动查都给答复；下载中不查；已下好以后照常查（下好可能放好几天才装，这期间
  * 被撤回了、或者出了更新的，要知道）。装和退回由主进程做，装前经 `host.sock` 再问一次（{@link confirmInstall}），
  * 换完把结果交回来（{@link recordInstallResult}）。
@@ -159,9 +157,10 @@ export class AppUpdateService implements AppInstallChecker {
   #state: AppUpdateState;
   #entry: AppEntry | undefined;
   #saved: SavedState = EMPTY_SAVED;
-  #cancelTimer: (() => void) | undefined;
+  #unsubscribe: (() => void) | undefined;
   #download: AbortController | undefined;
   #isChecking = false;
+  #confirmations = 0;
 
   constructor(options: AppUpdateOptions) {
     this.#options = options;
@@ -179,7 +178,7 @@ export class AppUpdateService implements AppInstallChecker {
         : { phase: 'idle', current: options.appVersion, ...kept };
   }
 
-  /** 读上次记下的状态，排第一次检查。不查更新的什么都不排。 */
+  /** 先恢复软件状态，再订共用检查；Feed 的生命周期归 host。 */
   async start(): Promise<void> {
     if (this.#settings === undefined) {
       return;
@@ -191,11 +190,11 @@ export class AppUpdateService implements AppInstallChecker {
       ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),
       ...(lastResult === undefined ? {} : { lastResult }),
     });
-    this.#scheduleCheck(FIRST_CHECK_DELAY_MS);
+    this.#unsubscribe = this.#options.feed?.subscribe((check) => this.#receiveCheck(check));
   }
 
   stop(): void {
-    this.#cancelTimer?.();
+    this.#unsubscribe?.();
     this.#download?.abort();
   }
 
@@ -211,13 +210,15 @@ export class AppUpdateService implements AppInstallChecker {
   /** 查一次。手动查的结果都写进状态；定时查的只在有新版本、或者已下好的那一版不能装了时改状态。 */
   async check(isManual: boolean): Promise<void> {
     const settings = this.#settings;
-    const isBusy = this.#isChecking || this.#state.phase === 'downloading';
+    const isBusy = this.#isChecking || this.#download !== undefined;
     if (settings === undefined || isBusy) {
       return;
     }
     this.#isChecking = true;
     try {
-      await this.#checkWith(settings, isManual);
+      if (await this.#prepareCheck(settings, isManual)) {
+        await this.#options.feed?.check({ isManual });
+      }
     } catch (error) {
       // 查的一路上哪一步抛了错（状态文件写不进、位置读不了……）都在这里接住：定时检查没有人接，抛出去 host 就崩了。
       // 记一条；手动查的转成检查失败（不带版本），定时查的照旧
@@ -286,19 +287,20 @@ export class AppUpdateService implements AppInstallChecker {
    * 状态跟着变（删掉下好的、换成新的「有新版本」）。拿不到回 `unreachable`，主进程按上次核过的装。
    */
   async confirmInstall(version: string): Promise<InstallConfirmation> {
-    const settings = this.#settings;
-    if (settings === undefined) {
+    const feed = this.#options.feed;
+    if (feed === undefined) {
       return { verdict: 'unreachable', reason: '这个版本不查更新' };
     }
-    const latest = await this.#fetchIndex(settings, AbortSignal.timeout(CONFIRM_TIMEOUT_MS));
+    this.#confirmations += 1;
+    const latest = await feed.check({ timeoutMs: CONFIRM_TIMEOUT_MS }).finally(() => {
+      this.#confirmations -= 1;
+    });
     if (!latest.ok) {
       this.#options.log(`装之前再查一次没成，按上次核过的装：${latest.problem}`);
       return { verdict: 'unreachable', reason: latest.problem };
     }
     const withdrawals = withdrawalsOf(latest.index);
-    const verdict = await this.#verdictOf(version, latest.index, withdrawals);
-    await this.#applyIndex(latest.index, false, this.#now());
-    return verdict;
+    return this.#verdictOf(version, latest.index, withdrawals);
   }
 
   /**
@@ -338,13 +340,6 @@ export class AppUpdateService implements AppInstallChecker {
     }
   }
 
-  #scheduleCheck(delayMs: number): void {
-    this.#cancelTimer?.();
-    this.#cancelTimer = this.#options.timers.schedule(() => {
-      void this.check(false).finally(() => this.#scheduleCheck(CHECK_INTERVAL_MS));
-    }, delayMs);
-  }
-
   async #readSaved(): Promise<SavedState> {
     try {
       const parsed = savedStateSchema.safeParse(
@@ -364,24 +359,15 @@ export class AppUpdateService implements AppInstallChecker {
     await writeFile(paths.stateFile, `${JSON.stringify(this.#saved, null, JSON_INDENT)}\n`);
   }
 
-  #fetchIndex(settings: AppUpdateSettings, signal?: AbortSignal): Promise<LatestIndex> {
-    return fetchLatestIndex(
-      {
-        baseUrl: settings.context.baseUrl,
-        repository: RELEASE_REPOSITORY,
-        publicKey: settings.context.indexPublicKey,
-        home: this.#options.home,
-      },
-      signal === undefined ? this.#request : { ...this.#request, signal },
-    );
-  }
-
-  async #checkWith(settings: AppUpdateSettings, isManual: boolean): Promise<void> {
+  async #prepareCheck(settings: AppUpdateSettings, isManual: boolean): Promise<boolean> {
     const block = await installBlockOf({
       appBundle: settings.context.appBundle,
       appName: settings.context.appName,
       hostHome: this.#options.home,
     });
+    if (this.#download !== undefined) {
+      return false;
+    }
     if (block !== undefined) {
       this.#update({
         phase: 'blocked',
@@ -390,7 +376,7 @@ export class AppUpdateService implements AppInstallChecker {
         blockedBy: block.kind,
         ...this.#keptFields(),
       });
-      return;
+      return false;
     }
     if (this.#state.phase === 'blocked') {
       // 位置好了（比如拖进了「应用程序」）：先回到 idle，后面别照着「位置不对」的旧状态改，查失败了也不留在那里
@@ -399,19 +385,46 @@ export class AppUpdateService implements AppInstallChecker {
     if (isManual && this.#state.phase !== 'ready') {
       this.#update({ ...this.#state, phase: 'checking' });
     }
-    const latest = await this.#fetchIndex(settings);
-    const checkedAt = this.#now();
-    this.#saved = { ...this.#saved, lastCheckedAt: checkedAt };
-    await this.#writeSaved();
-    if (!latest.ok) {
-      this.#options.log(`检查更新没成：${latest.problem}`);
-      this.#afterFailedCheck(isManual, latest.problem, checkedAt);
+    return true;
+  }
+
+  async #receiveCheck(check: ReleaseIndexCheck): Promise<void> {
+    const settings = this.#settings;
+    if (settings === undefined || this.#download !== undefined) {
       return;
     }
-    await this.#applyIndex(latest.index, isManual, checkedAt);
+    // 安装确认查不到时只回 unreachable，不改原来的软件状态；一起点的手动检查仍给答复。
+    if (!check.result.ok && this.#confirmations > 0 && !check.isManual) {
+      return;
+    }
+    try {
+      if (this.#isChecking || (await this.#prepareCheck(settings, check.isManual))) {
+        await this.#applyCheck(check);
+      }
+    } catch (error) {
+      this.#options.log(`检查更新出错：${messageOf(error)}`);
+      this.#afterFailedCheck(check.isManual, CHECK_ERROR_PROBLEM, check.checkedAt);
+    }
+  }
+
+  async #applyCheck({ result, isManual, checkedAt }: ReleaseIndexCheck): Promise<void> {
+    this.#saved = { ...this.#saved, lastCheckedAt: checkedAt };
+    await this.#writeSaved();
+    if (this.#download !== undefined) {
+      return;
+    }
+    if (!result.ok) {
+      this.#options.log(`检查更新没成：${result.problem}`);
+      this.#afterFailedCheck(isManual, result.problem, checkedAt);
+      return;
+    }
+    await this.#applyIndex(result.index, isManual, checkedAt);
   }
 
   #afterFailedCheck(isManual: boolean, problem: string, checkedAt: string): void {
+    if (this.#download !== undefined) {
+      return;
+    }
     if (this.#state.phase === 'ready' || !isManual) {
       const phase = this.#state.phase === 'checking' ? 'idle' : this.#state.phase;
       this.#update({ ...this.#state, phase, lastCheckedAt: checkedAt });
@@ -455,6 +468,10 @@ export class AppUpdateService implements AppInstallChecker {
     };
     const candidate = await this.#candidateOf(index, withdrawals);
     const ready = this.#state.phase === 'ready' ? this.#state.release : undefined;
+    // 候选检查要读系统版本；这期间用户可能已经开始下载，不能用迟到的检查结果覆盖下载状态。
+    if (this.#download !== undefined) {
+      return;
+    }
     if (ready !== undefined) {
       await this.#recheckReady(ready, { candidate, withdrawals, kept });
       return;

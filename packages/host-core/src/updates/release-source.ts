@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import type { ReleaseIndex } from '@openatelier/protocol';
@@ -17,6 +17,7 @@ const INDEX_FILE = 'index.json';
 const SIGNATURE_FILE = 'index.json.sig';
 const INDEX_TAG_PATTERN = /\/releases\/download\/(index-(\d+))\/index\.json$/;
 const INDEX_STATE_FORMAT = 1;
+const INDEX_CACHE_FORMAT = 1;
 const JSON_INDENT = 2;
 
 const indexStateSchema = z.object({
@@ -26,6 +27,19 @@ const indexStateSchema = z.object({
 });
 
 type IndexState = z.output<typeof indexStateSchema>;
+
+const indexCacheSchema = z.object({
+  format: z.literal(INDEX_CACHE_FORMAT),
+  checkedAt: z.iso.datetime(),
+  index: z.string(),
+  signature: z.string(),
+});
+
+/** 上一份成功核过的总清单，离线时给订阅者展示列表和检查时间。 */
+export interface CachedReleaseIndex {
+  readonly index: ReleaseIndex;
+  readonly checkedAt: string;
+}
 
 /** 去哪拿、认哪一把清单公钥。 */
 export interface ReleaseSourceOptions {
@@ -60,10 +74,40 @@ async function readIndexState(home: string): Promise<IndexState | undefined> {
   }
 }
 
-async function writeIndexState(home: string, state: IndexState): Promise<void> {
-  const path = indexStatePath(home);
+async function writeJson(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `${JSON.stringify(state, null, JSON_INDENT)}\n`);
+  const pending = `${path}.pending`;
+  await writeFile(pending, `${JSON.stringify(value, null, JSON_INDENT)}\n`);
+  await rename(pending, path);
+}
+
+/** 缓存不凭本地 JSON 自称可信：重新核原始签名，并与防回退记录核对。 */
+export async function readCachedIndex(
+  options: ReleaseSourceOptions,
+): Promise<CachedReleaseIndex | undefined> {
+  try {
+    const cached = indexCacheSchema.parse(
+      JSON.parse(await readFile(join(options.home, 'updates', 'index-cache.json'), 'utf8')),
+    );
+    const indexBytes = Buffer.from(cached.index, 'base64');
+    const reading = readSignedIndex({
+      indexBytes,
+      signatureBytes: Buffer.from(cached.signature, 'base64'),
+      publicKey: options.publicKey,
+      repository: options.repository,
+    });
+    const state = await readIndexState(options.home);
+    if (!reading.ok || state === undefined) {
+      return undefined;
+    }
+    const sha256 = createHash('sha256').update(indexBytes).digest('hex');
+    // 缓存必须就是记录的那一份；写缓存之前中断也不能把更早的那份重新当最新。
+    const matches = reading.index.sequence === state.maxSequence && sha256 === state.sha256;
+    return matches ? { index: reading.index, checkedAt: cached.checkedAt } : undefined;
+  } catch {
+    // 尚无缓存、格式不认识、被改坏了都当没有，不影响下一次联网检查。
+    return undefined;
+  }
 }
 
 function networkProblem(error: unknown): LatestIndex {
@@ -85,12 +129,36 @@ function sequenceProblem(
   return sha256 === state.sha256 ? undefined : '拿到的清单跟上次同一个序号、内容却不一样，已忽略';
 }
 
+async function saveVerifiedIndex(
+  home: string,
+  snapshot: {
+    indexBytes: Buffer;
+    signatureBytes: Buffer;
+    sequence: number;
+    sha256: string;
+    checkedAt: string;
+  },
+): Promise<void> {
+  await writeJson(indexStatePath(home), {
+    format: INDEX_STATE_FORMAT,
+    maxSequence: snapshot.sequence,
+    sha256: snapshot.sha256,
+  });
+  await writeJson(join(home, 'updates', 'index-cache.json'), {
+    format: INDEX_CACHE_FORMAT,
+    checkedAt: snapshot.checkedAt,
+    index: snapshot.indexBytes.toString('base64'),
+    signature: snapshot.signatureBytes.toString('base64'),
+  });
+}
+
 /**
  * 拿最新的总清单并核对。拿不到、核不过都给一句原因，不抛错。
  */
 export async function fetchLatestIndex(
   options: ReleaseSourceOptions,
   request: ReleaseRequest,
+  now: () => number,
 ): Promise<LatestIndex> {
   const releases = `${options.baseUrl}/${options.repository}/releases`;
   let target: string | undefined;
@@ -138,10 +206,12 @@ export async function fetchLatestIndex(
   if (problem !== undefined) {
     return { ok: false, problem };
   }
-  await writeIndexState(options.home, {
-    format: INDEX_STATE_FORMAT,
-    maxSequence: reading.index.sequence,
+  await saveVerifiedIndex(options.home, {
+    indexBytes,
+    signatureBytes,
+    sequence: reading.index.sequence,
     sha256,
+    checkedAt: new Date(now()).toISOString(),
   });
   return reading;
 }
