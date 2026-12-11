@@ -1,9 +1,8 @@
 import '@openatelier/ui/theme.css';
 import {
   createTestLocalHost,
+  createTestPageLoader,
   startWorkbench,
-  testHostReport,
-  testManifestOf,
   type WorldRect,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
@@ -159,9 +158,10 @@ describe('组件打不开', () => {
     await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
   });
 
-  test('组件是某个插件声明的：写出需要哪个插件、它现在怎么了；本机 host 报它运行以后自己显示出来（需求 0106、0111）', async () => {
+  test('组件没登记：说打不开；本机 host 登记了提供它的插件以后自己显示出来（需求 0106、0242）', async () => {
     const options = testWorkbenchOptions();
     const host = createTestLocalHost({ root: options.root });
+    const pages = createTestPageLoader({ root: options.root, roster: options.roster, host });
     const runtime = await startWorkbench(options);
     runtime.components.register(testNote.component);
     runtime.cardTypes.register(testNote.cardType);
@@ -172,23 +172,15 @@ describe('组件打不开', () => {
       views: testNote.component.views,
       tab: testNote.component.tab,
     });
-    await runtime.installedPlugins.install([
-      {
-        id: LATER_PLUGIN,
-        role: 'third-party',
-        manifest: { ...testManifestOf(LATER_PLUGIN, [LATER_TYPE]), name: '晚到的卡' },
-        load: () =>
-          Promise.resolve({
-            inject: ['components'],
-            apply: (ctx: Context) => ctx.components.register(later),
-          }),
-        isDisabled: true,
-      },
-    ]);
     const card = await createCardWithComponent(runtime, LATER_TYPE);
     const notice = cardLocator(card).getByRole('alert');
-    await expect.element(notice).toMatchTextContent(`需要插件「晚到的卡」（已停用）${LATER_TYPE}`);
-    host.report([testHostReport(LATER_PLUGIN, 'running')]);
+    await expect.element(notice).toMatchTextContent(`这个内容现在打不开${LATER_TYPE}`);
+    await pages.install({
+      id: LATER_PLUGIN,
+      components: [LATER_TYPE],
+      inject: ['components'],
+      apply: (ctx: Context) => ctx.components.register(later),
+    });
     await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
   });
 

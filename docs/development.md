@@ -208,7 +208,7 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 
 ## 依赖
 
-- 第三方依赖在搭骨架时按预计用途一次装好，锁文件一次生成。还没用上的依赖记在 `knip.jsonc` 的 `ignoreDependencies` 里；用上之后 `pnpm check` 会要求把它从那里删掉。
+- 第三方依赖在搭骨架时按预计用途一次装好，锁文件一次生成。还没用上的依赖记在 `knip.config.ts` 的 `ignoreDependencies` 里；用上之后 `pnpm check` 会要求把它从那里删掉。
 - 内部引擎的包和 Electron 的版本写死，升级要单独写需求，并跑完对应的测试。内部引擎的版本只写在 `plugins/engine/package.json` 一处；升级前先用 `pnpm check:engine --engine-version <新版本>` 看新版本会坏在哪，上游还没发版时可以用 `--engine-tarballs` 对着它的代码预演，步骤见 `plugins/engine/README.md` 的「升级」。其他依赖用 `^` 锁主版本，具体版本由锁文件固定。
 - 需要运行安装脚本的依赖，要在 `pnpm-workspace.yaml` 的 `allowBuilds` 里明确放行；新出现的会让安装失败，审过再放行。
 - 内部包之间的依赖写 `workspace:*`，方向见 [architecture.md](architecture.md#依赖方向)。

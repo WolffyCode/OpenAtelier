@@ -31,7 +31,6 @@ import {
 import { createChangeNotifier } from '../notifier.ts';
 import { FilePickerRegistryService } from '../overlays/file-picker-service.ts';
 import { OverlayRegistryService } from '../overlays/overlay-service.ts';
-import { InstalledPluginsService } from '../plugins/installed-plugins-service.ts';
 import type { PluginRoster } from '../plugins/plugin-roster.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ChatRendererRegistryService } from '../registries/chat-renderer-registry.ts';
@@ -143,8 +142,6 @@ export class WorkbenchRuntime {
   readonly shortcuts: ShortcutCatalogService;
   /** 主题 `ctx.themes`：外壳自带的两套在这里登记，插件的主题也登记在这里（需求 0103）。 */
   readonly themes: ThemeRegistryService;
-  /** 插件加载器 `ctx.installedPlugins`：入口把出厂清单交给它装插件（需求 0106）。 */
-  readonly installedPlugins: InstalledPluginsService;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   /** 存储会话：能编辑还是只读、写入有没有问题、页签和画布上的提示、「在这里编辑」。 */
   readonly persistence: WorkbenchPersistence;
@@ -179,7 +176,6 @@ export class WorkbenchRuntime {
     this.settingsTabs = new SettingsTabRegistryService(context, roster);
     this.themes = new ThemeRegistryService(context, roster);
     // 到 host 的连接和配置由入口放在根上：它们在，加载器就跟着本机 host 的插件表起停前端半、装插件前先读缓存的启用配置
-    this.installedPlugins = new InstalledPluginsService(context, { roster, app });
     BUILT_IN_THEMES.forEach((theme) => this.themes.register(theme));
     this.settings = new SettingsPageService(context, {
       roster,
@@ -699,8 +695,8 @@ export class WorkbenchRuntime {
 /**
  * 在 cordis 根上下文上启动工作台：打开存储会话（能编辑还是只读、读出并修好数据），建组件和卡片类型的登记表
  * （`ctx.components`、`ctx.cardTypes`）、插件弹层（`ctx.overlays`）、设置（`ctx.settingsTabs`、`ctx.settings`）、
- * 画布列表模型和当前画布，以及 `ctx.app` 和插件加载器 `ctx.installedPlugins`。插件由入口经
- * `runtime.installedPlugins.install(来源)` 按清单装，要等的服务写在各自的 `inject` 里。
+ * 画布列表模型和当前画布，以及 `ctx.app`。插件由入口另建的 `PageLoader` 按本机 host 的注册表装（需求 0242），
+ * 要等的服务写在各自的 `inject` 里。
  */
 export function startWorkbench(options: WorkbenchOptions): Promise<WorkbenchRuntime> {
   return WorkbenchRuntime.start(options);

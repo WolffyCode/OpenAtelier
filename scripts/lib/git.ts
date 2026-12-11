@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { INTEGRATION_BRANCH_PREFIX, isLongLivedBranch, parseWorkBranch } from './branch.ts';
 
-const BASE_BRANCH = 'alpha';
+export const BASE_BRANCH = 'alpha';
 /** 手动指定比较基准的环境变量：`pnpm check --base <分支>` 设上，各项子检查（比如分支约定）跟着用同一个。 */
 export const BASE_OVERRIDE_ENV = 'OPENATELIER_CHECK_BASE';
 
@@ -127,8 +127,30 @@ export function comparisonBranch(): string {
  * 都算到工作树为止，没提交的改动也算。比较基准不存在时抛错，消息是给人看的。
  */
 export function changeBase(): string {
-  const isMergingIntoLongLived = isLongLivedBranch(currentBranch()) && mergingRef() !== undefined;
-  return isMergingIntoLongLived ? resolveCommit('HEAD') : mergeBaseWithHead(comparisonBranch());
+  return changeBaseWithSource().commit;
+}
+
+/** {@link changeBase} 和它取自哪里（给人看的：分支名，或者「合并前的 <长期分支>」），报错时写上好查基准对不对。 */
+export function changeBaseWithSource(): { readonly commit: string; readonly from: string } {
+  const branch = currentBranch();
+  const isMergingIntoLongLived = isLongLivedBranch(branch) && mergingRef() !== undefined;
+  if (isMergingIntoLongLived) {
+    return { commit: resolveCommit('HEAD'), from: `合并前的 ${branch}` };
+  }
+  const comparison = comparisonBranch();
+  return { commit: mergeBaseWithHead(comparison), from: comparison };
+}
+
+/** 本地和 origin 上的长期分支（alpha、集成分支 next/*）的引用短名。 */
+export function listLongLivedRefs(): string[] {
+  return runGit([
+    'for-each-ref',
+    '--format=%(refname:short)',
+    `refs/heads/${BASE_BRANCH}`,
+    `refs/remotes/origin/${BASE_BRANCH}`,
+    `refs/heads/${INTEGRATION_BRANCH_PREFIX}`,
+    `refs/remotes/origin/${INTEGRATION_BRANCH_PREFIX}`,
+  ]);
 }
 
 /**
@@ -144,6 +166,12 @@ export function integrationBranchesCarriedBy(tip: string, into: string): string[
 /** 从某个提交到工作树，一个文件的 diff。 */
 export function fileDiffSince(base: string, path: string): string {
   return execFileSync('git', ['diff', base, '--', path], { encoding: 'utf8' });
+}
+
+/** 某个提交里一个文件的内容；那个提交里没有这个文件时是 undefined。 */
+export function fileAt(commit: string, path: string): string | undefined {
+  const result = spawnSync('git', ['show', `${commit}:${path}`], { encoding: 'utf8' });
+  return result.status === 0 ? result.stdout : undefined;
 }
 
 /** 两个提交之间改动的文件，range 写成 `base...head`，按合并基点比较。 */

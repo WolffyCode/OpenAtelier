@@ -1,26 +1,4 @@
-import {
-  appUpdateContract,
-  configContract,
-  fsContract,
-  hostContract,
-  pluginIdOfService,
-  pluginsContract,
-  stateContract,
-} from '@openatelier/protocol';
-import type { BundledPlugin } from '@openatelier/sdk';
-
-/** 提供服务的是哪个插件：它的 id 和出厂清单里的那一项（第三方没有）。 */
-export interface ServiceProvider {
-  readonly id: string;
-  readonly bundled: BundledPlugin | undefined;
-}
-
-// 只有核心能提供的服务：出厂插件在 provides 里写了也不行
-const CORE_ONLY_SERVICES: ReadonlySet<string> = new Set(
-  [hostContract, fsContract, configContract, pluginsContract, stateContract, appUpdateContract].map(
-    (contract) => contract.name,
-  ),
-);
+import { pluginIdOfService, type PluginId } from '@openatelier/protocol';
 
 /** 插件提供了不归它的服务名。插件服务按它记诊断 `service-not-owned`。 */
 export class ServiceNotOwnedError extends Error {
@@ -34,36 +12,19 @@ export class ServiceNotOwnedError extends Error {
 }
 
 /**
- * 插件能不能提供这个名字的服务（插件机制设计第 9.4 节）：插件自己的服务写成 `<插件 id>/<名字>`，只有那个插件能提供；
- * `host`、`fs`、`config`、`plugins`、`state`、`appUpdate` 只有核心能提供；别的短名只有出厂清单 `provides` 里写了它的出厂插件能提供。
- * 核心自己（`provider` 是 undefined）什么都能提供。
+ * 插件能不能提供这个名字的服务（设计第 5.2 节）：只能提供自己名下的 `<插件 id>/<名字>`。核心自己（`providerId` 是
+ * undefined）什么都能提供。清单 schema 只管写进清单的；后台部分运行时经 `ctx.remote.provide` 交的服务名在这里拦，
+ * 直到 K6 换成按产物清单登记的 `ctx.services.provide`（0238「旧东西由谁删」表）。
  * @throws {@link ServiceNotOwnedError} 不能时
  */
-export function assertCanProvide(provider: ServiceProvider | undefined, service: string): void {
-  if (provider === undefined) {
+export function assertCanProvide(providerId: PluginId | undefined, service: string): void {
+  if (providerId === undefined) {
     return;
   }
-  const owner = pluginIdOfService(service);
-  if (owner === provider.id) {
-    return;
-  }
-  if (owner !== undefined) {
+  if (pluginIdOfService(service) !== providerId) {
     throw new ServiceNotOwnedError(
       service,
-      `插件 ${provider.id} 不能提供 ${owner} 的服务 ${service}`,
-    );
-  }
-  if (CORE_ONLY_SERVICES.has(service)) {
-    throw new ServiceNotOwnedError(
-      service,
-      `服务 ${service} 只有核心能提供，插件 ${provider.id} 不能`,
-    );
-  }
-  const isGranted = provider.bundled?.provides?.includes(service) === true;
-  if (!isGranted) {
-    throw new ServiceNotOwnedError(
-      service,
-      `插件 ${provider.id} 的服务要写成 ${provider.id}/<名字>；短名 ${service} 只有出厂清单里写明的插件能提供`,
+      `插件 ${providerId} 只能提供自己名下的服务（${providerId}/<名字>），不能提供 ${service}`,
     );
   }
 }

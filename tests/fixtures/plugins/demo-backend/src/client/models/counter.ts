@@ -2,45 +2,34 @@ import {
   clipboardFailureOf,
   defineModel,
   hostIdSchema,
-  isPluginLinkUsable,
   RemoteError,
-  pluginLinkOf,
   z,
   type CommandContext,
   type ClipboardErrorCode,
   type Context,
   type HostRef,
   type HostConnectionState,
-  type PluginLink,
 } from '@openatelier/sdk';
 import manifest from '../../../plugin.json' with { type: 'json' };
 import { counterContract } from '../../shared/index.ts';
 
-/** 计数来自后台话题；连接与两半关系来自这张卡指定的 host。 */
+/** 计数来自后台话题；连接、这台 host 上有没有登记这个插件来自这张卡指定的 host。 */
 export interface CounterState {
   readonly count: number | null;
-  readonly link: PluginLink;
+  /** 这台 host 的注册表里有这个插件（后台部分在它那里）。 */
+  readonly isRegistered: boolean;
   readonly connectionState: HostConnectionState;
   readonly canIncrement: boolean;
-  readonly pageContract: number;
-  readonly hostContract: number | null;
   readonly hasFailure: boolean;
   readonly copyFailure: ClipboardErrorCode | null;
 }
 
 function connectionStateOf(ctx: Context, params: HostRef) {
   const host = ctx.hosts.get(params.hostId);
-  const plugins = host?.plugins ?? null;
   const connectionState = host?.state ?? 'connecting';
-  const link = pluginLinkOf(plugins, manifest.id, manifest.contract);
+  const isRegistered = host?.plugins?.some((plugin) => plugin.id === manifest.id) ?? false;
   const isOnline = connectionState === 'online';
-  return {
-    link,
-    connectionState,
-    canIncrement: isOnline && isPluginLinkUsable(link),
-    pageContract: manifest.contract,
-    hostContract: plugins?.find((plugin) => plugin.id === manifest.id)?.contract ?? null,
-  };
+  return { isRegistered, connectionState, canIncrement: isOnline && isRegistered };
 }
 
 /** 带后台的计数模型：同一个前端插件可开多张卡，每张明确指定 hostId。 */
@@ -89,7 +78,8 @@ export const counterModel = defineModel({
           const previous = self.getState();
           const hasOnlineChanged =
             (connection.connectionState === 'online') !== (previous.connectionState === 'online');
-          const hasConnectionChanged = connection.link !== previous.link || hasOnlineChanged;
+          const hasConnectionChanged =
+            connection.isRegistered !== previous.isRegistered || hasOnlineChanged;
           self.setState({
             ...previous,
             ...connection,

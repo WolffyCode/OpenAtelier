@@ -82,7 +82,7 @@ describe('渲染器的匹配和优先级', () => {
     const { registry, install } = setUp();
     await install({
       id: 'openatelier.chat-renderers',
-      role: 'builtin',
+      kind: 'official',
       inject: ['chatRenderers'],
       apply: (ctx: Context) =>
         ctx.chatRenderers.register(

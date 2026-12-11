@@ -52,17 +52,28 @@ const welcome = {
   services: { agents: { available: false, reason: 'starting' }, host: { available: true } },
 };
 
+// welcome 里的插件是这台 host 的注册表（需求 0242）
 const plugin = {
-  id: 'openatelier.engine',
-  name: '内部引擎',
-  version: '0.0.0-alpha+1a2b3c4d',
-  role: 'system',
-  state: 'running',
-  hasClient: false,
-  hasHost: true,
-  components: [],
-  diagnostics: [],
-  failures: 0,
+  id: 'openatelier.demo-service',
+  version: '0.1.0-beta',
+  generation: 1,
+  kind: 'system',
+  origin: 'market',
+  page: {
+    parts: ['host', 'shared'],
+    registrations: {
+      components: [],
+      cardTypes: [],
+      services: [],
+      extensionPoints: [],
+      extensions: {},
+      commands: [],
+      themes: [],
+    },
+    activation: [],
+    inject: [],
+    imports: {},
+  },
 };
 
 const validHostFrames: Record<string, unknown> = {
@@ -72,10 +83,6 @@ const validHostFrames: Record<string, unknown> = {
     plugins: [plugin],
     pluginApi: { level: 1, min: 1 },
     safeMode: false,
-  },
-  'welcome 里的插件状态是以后才有的值': {
-    ...welcome,
-    plugins: [{ ...plugin, state: 'updating' }],
   },
   'hello.rejected': { t: 'hello.rejected', reason: 'protocol-mismatch', hostProtocol: 2 },
   '成功的 res': { t: 'res', id: 'r1', result: { ok: true, output: {} } },

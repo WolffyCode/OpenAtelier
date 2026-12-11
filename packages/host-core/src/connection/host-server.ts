@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer } from 'ws';
+import { servePluginFile } from '../plugins/plugin-files-route.ts';
 import { describeError } from '../remote/errors.ts';
 import { Connection, type ConnectionContext } from './connection.ts';
 import { SocketLease } from './socket-lease.ts';
@@ -36,7 +37,8 @@ function listenOn(server: Server, port: number): Promise<number> {
 }
 
 /**
- * host 的 WebSocket 服务：只听本机回环 `ws://127.0.0.1:<端口>/ws`，每条连接一个 {@link Connection}。
+ * host 的 WebSocket 服务：只听本机回环 `ws://127.0.0.1:<端口>/ws`，每条连接一个 {@link Connection}；同一个端口的
+ * HTTP 只回插件文件 `/plugins/…`。
  * 服务变成不可用、或者撤掉时，关掉各连接上它的订阅；每 10 秒查一次心跳租约，到期的连接直接断开（照内部引擎
  * `websocket-server.ts` 的 `startApplicationSocketLeaseInterval`）。
  */
@@ -54,8 +56,19 @@ export class HostServer {
       lease: new SocketLease<Connection>(serverContext.timers),
     };
     this.context = context;
-    this.httpServer = createServer((_request, response) => {
-      response.writeHead(NOT_FOUND_STATUS).end();
+    // 只回 `/plugins/` 下登记过的文件（设计第 10.5 节），别的路径照旧 404
+    this.httpServer = createServer((request, response) => {
+      servePluginFile(request, response, context.plugins.files).then(
+        (isServed) => {
+          if (!isServed) {
+            response.writeHead(NOT_FOUND_STATUS).end();
+          }
+        },
+        (error: unknown) => {
+          context.logger.warn('回插件文件 %s 时出错：%s', request.url, describeError(error));
+          response.destroy();
+        },
+      );
     });
     this.socketServer = new WebSocketServer({ server: this.httpServer, path: SOCKET_PATH });
     // ws 把 HTTP 服务的错误转发到这里；监听失败由 listen 报给调用方，这里只记日志，不让它变成没人接的异常

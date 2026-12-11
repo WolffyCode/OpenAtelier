@@ -211,13 +211,11 @@ describe('机密', () => {
     expect(order).toEqual(order.toSorted((left, right) => left - right));
   });
 
-  test('空壳版跟正式包在同一步签，只冒烟不上传', () => {
+  test('只打一个正式包：插件不编进安装包，它就是 0 个插件的那一份（需求 0242）', () => {
     const lines = (stepNamed('build', '打包并签名').run ?? '').trim().split('\n');
     expect(lines).toEqual([
       'pnpm package:app --out "$RUNNER_TEMP/app" --result "$RUNNER_TEMP/app/result.json"',
-      'pnpm package:app --empty-shell --out "$RUNNER_TEMP/empty-shell"',
     ]);
-    expect(JSON.stringify(job('build').steps)).not.toContain('empty-shell/');
   });
 });
 

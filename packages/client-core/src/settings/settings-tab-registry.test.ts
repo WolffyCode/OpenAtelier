@@ -1,21 +1,22 @@
-import type { Context, PluginRole } from '@openatelier/sdk';
+import type { PluginKind } from '@openatelier/protocol';
+import type { Context } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestPlugins } from '../plugins/testing.ts';
 import { SettingsTabRegistryService, type SettingsTabBadge } from './settings-tab-registry.ts';
 import { settingsTab } from './testing.ts';
 
 function setUp() {
-  const { root, roster, plugins, install } = createTestPlugins();
+  const { root, roster, host, install } = createTestPlugins();
   const tabs = new SettingsTabRegistryService(root, roster);
-  const installTabs = (id: string, tabIds: readonly string[], role?: PluginRole) =>
+  const installTabs = (id: string, tabIds: readonly string[], kind?: PluginKind) =>
     install({
       id,
-      ...(role === undefined ? {} : { role }),
+      ...(kind === undefined ? {} : { kind }),
       inject: ['settingsTabs'],
       apply: (ctx: Context) =>
         tabIds.forEach((tabId) => ctx.settingsTabs.register(settingsTab(tabId))),
     });
-  return { root, tabs, plugins, install, installTabs };
+  return { root, tabs, host, install, installTabs };
 }
 
 function badgeSource(initial: SettingsTabBadge | null) {
@@ -76,10 +77,10 @@ describe('设置页签的登记表（需求 0048）', () => {
   });
 
   test('插件经 ctx.settingsTabs 硬调 registerSystem 被拒：这个插件失败，系统组里没有它（需求 0235）', async () => {
-    const { tabs, plugins, install } = setUp();
+    const { tabs, host, install } = setUp();
     await install({
       id: 'carol.regex',
-      role: 'system',
+      kind: 'system',
       inject: ['settingsTabs'],
       // 插件拿到的是 sdk 的接口，没有 registerSystem；不用 TypeScript 写的插件照样能调到
       apply: (ctx: Context) => {
@@ -90,18 +91,19 @@ describe('设置页签的登记表（需求 0048）', () => {
       },
     });
     expect(tabs.list('system')).toEqual([]);
-    expect(plugins.list()[0]).toMatchObject({
-      state: 'failed',
-      diagnostics: [
-        {
-          code: 'apply-failed',
-          params: {
-            message:
-              '插件 carol.regex 不能登记系统设置页签 carol.regex/system：系统页签只由壳子登记',
+    expect(host.pageStarts()).toEqual([
+      expect.objectContaining({
+        outcome: {
+          failed: {
+            code: 'apply-failed',
+            params: {
+              message:
+                '插件 carol.regex 不能登记系统设置页签 carol.regex/system：系统页签只由壳子登记',
+            },
           },
         },
-      ],
-    });
+      }),
+    ]);
   });
 
   test('系统页签撤掉登记就没了，再撤一次不碰后来同 id 登记的那份；id 跟谁撞了都报错（需求 0235）', async () => {
@@ -219,14 +221,18 @@ describe('设置页签的登记表（需求 0048）', () => {
     expect(listener).toHaveBeenCalledTimes(2);
   });
 
-  test('同一个 id 登记两次报错：这个插件失败，原因记进诊断', async () => {
-    const { plugins, installTabs } = setUp();
+  test('同一个 id 登记两次报错：这个插件起不来，原因报给 host', async () => {
+    const { host, installTabs } = setUp();
     await installTabs('carol.regex', ['carol.regex/tab', 'carol.regex/tab']);
-    expect(plugins.list()[0]).toMatchObject({
-      state: 'failed',
-      diagnostics: [
-        { code: 'apply-failed', params: { message: '设置页签 carol.regex/tab 已经登记过了' } },
-      ],
-    });
+    expect(host.pageStarts()).toEqual([
+      expect.objectContaining({
+        outcome: {
+          failed: {
+            code: 'apply-failed',
+            params: { message: '设置页签 carol.regex/tab 已经登记过了' },
+          },
+        },
+      }),
+    ]);
   });
 });

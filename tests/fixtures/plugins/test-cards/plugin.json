@@ -1,8 +1,6 @@
 {
-  "$schema": "../../../../packages/sdk/plugin.schema.json",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "id": "alice.test-cards",
-  "version": "0.0.0",
   "name": {
     "zh-CN": "卡片契约夹具",
     "en": "Card contract fixture"
@@ -12,12 +10,8 @@
     "en": "Tests shell cards, persistence, routing and third-party config and renderer contracts; test builds only"
   },
   "icon": "puzzle",
-  "engines": {
-    "api": 1
-  },
   "categories": ["chat", "dev"],
   "license": "Apache-2.0",
-  "repository": "github:WolffyCode/OpenAtelier",
   "contributes": {
     "components": [
       {

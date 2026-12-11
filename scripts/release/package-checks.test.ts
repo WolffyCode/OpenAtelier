@@ -3,12 +3,14 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, describe, expect, test } from 'vitest';
 import { releaseIconOf } from '@openatelier/desktop/app-icons';
 import { TEST_HOOK_VARIABLES } from '@openatelier/desktop/test-hooks';
+import { REPO_PLUGINS_MARKER } from '@openatelier/host/repo-plugins';
+import { afterAll, describe, expect, test } from 'vitest';
 import {
   checkZip,
   hostTestHookCheckOf,
+  repoPluginsCheckOf,
   iconCheckOf,
   readFuses,
   testHookCheckOf,
@@ -102,6 +104,12 @@ describe('测试开关（需求 0226、0225）', () => {
     const leaked = hostTestHookCheckOf(Buffer.from('x OPENATELIER_UPDATE_BASE_URL y'));
     expect(leaked.isPassed).toBe(false);
     expect(leaked.detail).toBe('OPENATELIER_UPDATE_BASE_URL');
+  });
+
+  test('仓库插件这条路不进任何包：开发入口的 host 有它的记号，打包入口的没有（需求 0242）', () => {
+    expect(repoPluginsCheckOf(withoutHooks).isPassed).toBe(true);
+    const leaked = repoPluginsCheckOf(Buffer.from(`x ${REPO_PLUGINS_MARKER} y`));
+    expect(leaked.isPassed).toBe(false);
   });
 });
 

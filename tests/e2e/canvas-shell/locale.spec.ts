@@ -65,7 +65,7 @@ test.describe('英文环境', () => {
     const card = workbench.card(note.id);
     await expect(workbench.header(note.id)).toContainText('New tab');
     const grid = card.getByRole('group', { name: 'Choose a card' });
-    // 按卡片类型 id 排：卡片夹具（alice.）在出厂插件的前面
+    // 按卡片类型 id 排：只有测试构建编进去的卡片夹具（alice.），待改造的插件不加载（需求 0242）
     await expect(grid.getByRole('button')).toHaveText([
       'Card that fails to load',
       'Counter',
@@ -74,9 +74,6 @@ test.describe('英文环境', () => {
       'Note',
       'Text',
       'Web page',
-      'Agent conversation tree',
-      'Agent chat box',
-      'Files',
     ]);
     await workbench.clickGridTile(grid.getByRole('button', { name: 'Note', exact: true }));
     for (const name of ['Add tab', 'Maximize', 'Close card']) {

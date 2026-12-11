@@ -1,61 +1,63 @@
 import { describe, expect, test } from 'vitest';
-import { pluginChangesSchema, pluginInfoSchema, pluginsContract } from './plugins.ts';
+import { pluginsContract, registryChangesSchema, registryEntrySchema } from './plugins.ts';
 
-const engine = {
-  id: 'openatelier.engine',
-  name: { 'zh-CN': '内部引擎', en: 'Engine' },
-  version: '0.0.0-alpha+1a2b3c4d',
-  role: 'system',
-  state: 'running',
-  hasClient: false,
-  hasHost: true,
-  components: [],
-  diagnostics: [],
-  failures: 0,
+const demoCard = {
+  id: 'openatelier.demo-card',
+  version: '1.0.0',
+  generation: 1,
+  kind: 'official',
+  origin: 'market',
+  page: {
+    parts: ['page'],
+    registrations: {
+      components: [{ type: 'openatelier.demo-card/card' }],
+      cardTypes: [],
+      services: [],
+      extensionPoints: [],
+      extensions: {},
+      commands: [],
+      themes: [],
+    },
+    activation: ['component:openatelier.demo-card/card'],
+    inject: [],
+    imports: { react: ['useState'] },
+  },
 };
 
-describe('插件信息', () => {
-  test('host 报的一条插件信息合 schema', () => {
-    const failed = {
-      ...engine,
-      id: 'alice.demo-backend',
-      role: 'third-party',
-      state: 'failed',
-      contract: 1,
-      diagnostics: [{ code: 'apply-failed', params: { message: '起不来' } }],
-      failures: 3,
-    };
-    expect(pluginInfoSchema.safeParse(failed).success).toBe(true);
+describe('注册表（需求 0242）', () => {
+  test('一条注册表合 schema；增量分 changed 和 removed', () => {
+    expect(registryEntrySchema.safeParse(demoCard).success).toBe(true);
+    const event = registryChangesSchema.parse({ changed: [demoCard], removed: ['alice.gone'] });
+    expect(event.removed).toEqual(['alice.gone']);
   });
 
-  test('不认识的状态、角色、诊断码照样收：老客户端显示成未知，不让整帧解析失败', () => {
-    const later = {
-      ...engine,
-      role: 'store',
-      state: 'updating',
-      diagnostics: [{ code: 'signature-changed', params: { count: 2 } }],
-    };
-    expect(pluginInfoSchema.parse(later).state).toBe('updating');
-  });
-
-  test('以后追加的字段丢掉、不报错', () => {
-    const parsed = pluginInfoSchema.parse({ ...engine, source: 'github:alice/x' });
-    expect(parsed).not.toHaveProperty('source');
-  });
-
-  test('插件 id 不合写法的不收', () => {
-    expect(pluginInfoSchema.safeParse({ ...engine, id: 'Engine' }).success).toBe(false);
+  test('种类只有三种，来源认 repo', () => {
+    expect(registryEntrySchema.safeParse({ ...demoCard, kind: 'builtin' }).success).toBe(false);
+    expect(registryEntrySchema.safeParse({ ...demoCard, origin: 'repo' }).success).toBe(true);
   });
 });
 
-describe('plugins 服务', () => {
-  test('停用是改设置，风险 privileged；重新加载不丢数据，风险 safe', () => {
-    expect(pluginsContract.methods.setEnabled.risk).toBe('privileged');
-    expect(pluginsContract.methods.reload.risk).toBe('safe');
+describe('openatelier.shell/plugins 服务（0238「设计」第 1 条）', () => {
+  test('只给系统插件；改东西的方法要亲手点', () => {
+    expect(pluginsContract.name).toBe('openatelier.shell/plugins');
+    expect(pluginsContract.allow).toEqual(['system']);
+    const gestureMethods = Object.entries(pluginsContract.methods)
+      .filter(([, method]) => method.requiresGesture === true)
+      .map(([name]) => name);
+    expect(gestureMethods.toSorted()).toEqual([
+      'confirm',
+      'importLocal',
+      'install',
+      'reload',
+      'rollback',
+      'setEnabled',
+      'uninstall',
+      'update',
+    ]);
   });
 
-  test('installed 的增量分 changed 和 removed', () => {
-    const event = pluginChangesSchema.parse({ changed: [engine], removed: ['alice.gone'] });
-    expect(event.removed).toEqual(['alice.gone']);
+  test('activate、reportPageStart 只给页面内核（allow 是空的）', () => {
+    expect(pluginsContract.methods.activate.allow).toEqual([]);
+    expect(pluginsContract.methods.reportPageStart.allow).toEqual([]);
   });
 });

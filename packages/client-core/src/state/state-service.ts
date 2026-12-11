@@ -219,7 +219,7 @@ export class StateService extends Service implements StateStore {
 
   // 认不出调用方就没有它的目录：不给自报插件 id 的口子
   private entryFor(state: StateDefinition): Entry {
-    const pluginId = this.roster.identityOf(this.ctx.fiber)?.manifest.id;
+    const pluginId = this.roster.identityOf(this.ctx.fiber)?.id;
     if (pluginId === undefined) {
       throw new RemoteError({
         code: 'PERMISSION_DENIED',

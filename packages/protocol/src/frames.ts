@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { protocolErrorSchema } from './errors.ts';
 import { clientIdSchema, hostIdSchema } from './ids.ts';
-import { pluginApiSchema, pluginInfoSchema } from './plugins.ts';
+import { pluginApiSchema, registryEntrySchema } from './plugins.ts';
 
 /**
  * 协议的主版本。两端不一致时 host 回 `hello.rejected`，客户端提示升级；只有不兼容的改动才加一，
@@ -115,7 +115,7 @@ const welcomeFrameSchema = z.object({
   hostVersion: z.string(),
   role: z.enum(['window', 'shell']),
   services: serviceStatusesSchema,
-  plugins: z.array(pluginInfoSchema).optional(),
+  plugins: z.array(registryEntrySchema).optional(),
   pluginApi: pluginApiSchema.optional(),
   safeMode: z.boolean().optional(),
 });

@@ -1,29 +1,16 @@
-import type { LocalizedText, PluginApiRange, Risk } from '@openatelier/protocol';
+import type { LocalizedText, PluginApiRange, PluginKind, Risk } from '@openatelier/protocol';
 import type { KeyboardPlatform } from './shortcut.ts';
 import type { ReleaseChannel } from './version.ts';
 
 /**
- * 插件接口级别（需求 0106）：插件在运行时绑到的所有东西（`sdk`、`ui` 的导出，共享模块的大版本，核心服务的契约，
- * 清单格式里能写的东西）合起来的一个整数。插件能不能在这个软件上跑只看它，不看软件版本号。
- *
- * 什么时候加一：追加了任何一样（新服务或登记位置、新贡献种类、清单的新可选字段、`ctx.app` / `ctx.self` 的新字段）；
- * 删了、改了也加一，并把 {@link PLUGIN_API_MIN_LEVEL} 抬到新级别。
- *
- * 级别定在 1（第一次 beta 0.0.0-beta 时定下）：从此照上面的规矩加一。
- */
-export const PLUGIN_API_LEVEL = 1;
-
-/**
- * 插件接口级别的范围，主机内核、客户端内核各一个，都从 2 起（需求 0238）。K3 换上新的装载时删掉上面的
- * {@link PLUGIN_API_LEVEL} 和 {@link PLUGIN_API_MIN_LEVEL}。
+ * 插件接口级别的范围，主机内核、页面内核各一个，都从 2 起（需求 0238）：插件在运行时绑到的所有东西（`sdk`、`ui` 的导出、
+ * 共享模块的大版本、内核服务的契约、清单格式里能写的东西）合起来一个整数。插件能不能在这个软件上跑只看它，不看软件版本号。
+ * 追加了任何一样就把那一侧的 `level` 加一；删了、改了也加一，并把 `minLevel` 抬到新级别。
  */
 export const PLUGIN_API_LEVELS = {
   host: { level: 2, minLevel: 2 },
   page: { level: 2, minLevel: 2 },
 } as const satisfies Readonly<Record<'host' | 'page', PluginApiRange>>;
-
-/** 还认的最老一级：插件构建时的级别低于它，用到的接口已经被删改，不装。 */
-export const PLUGIN_API_MIN_LEVEL = 1;
 
 /**
  * host 起一个插件的后台半，连着失败这么多次就停下，不再自动重起，等主人「重新加载」或改启用配置（需求 0107）。
@@ -49,7 +36,7 @@ const CLIENT: readonly PluginSide[] = ['client'];
 const HOST: readonly PluginSide[] = ['host'];
 
 /**
- * 插件能 `inject` 的服务，唯一出处。只追加：加一项照 {@link PLUGIN_API_LEVEL} 的规矩定级别，`since` 写加完以后的
+ * 插件能 `inject` 的服务，唯一出处。只追加：加一项照 {@link PLUGIN_API_LEVELS} 的规矩定级别，`since` 写加完以后的
  * 级别；不删不改，真要删改照接口级别的规矩走。加载器和合规检查都读它：`inject` 了表外的名字是写错了；表里有、
  * 本机没提供的，插件等着、状态写「等待服务」。可选的服务用 cordis 的可选注入（`{ 名字: { required: false } }`），
  * 插件自己判断有没有。
@@ -184,15 +171,6 @@ export const PLUGIN_SERVICES = {
     risk: 'read',
     title: { 'zh-CN': '读插件自己的 id 和版本', en: 'Read its own id and version' },
   },
-  installedPlugins: {
-    since: 1,
-    side: CLIENT,
-    risk: 'read',
-    title: {
-      'zh-CN': '看这页上装了哪些插件、各在什么状态',
-      en: 'See the plugins on this page and their states',
-    },
-  },
   remote: {
     since: 1,
     side: HOST,
@@ -235,7 +213,7 @@ export interface AppInfo {
   /** 软件的完整版本号，比如 `0.4.0-beta`；本机构建带 `+<提交号>`。 */
   readonly version: string;
   readonly channel: ReleaseChannel;
-  /** 这个软件的插件接口级别，就是 {@link PLUGIN_API_LEVEL}。 */
+  /** 这一侧的插件接口级别，就是 {@link PLUGIN_API_LEVELS} 里这一侧的 `level`（K5 换成 `pluginApi` 范围）。 */
   readonly api: number;
   /** 这一半跑在的系统按哪种键盘认：页面里是用户这台电脑，host 上是 host 那台。改快捷键改的是这个系统的那张表。 */
   readonly keyboardPlatform: KeyboardPlatform;
@@ -292,24 +270,10 @@ export function isPluginState(value: string): value is PluginState {
   return PLUGIN_STATES.some((state) => state === value);
 }
 
-/**
- * 插件的角色：出厂清单里写的 `system`（设置分在「系统」，不能停用）、`builtin`（随软件出厂，能停用），
- * 不在出厂清单里的是 `third-party`。是软件认的，插件不能自报。
- */
-export const PLUGIN_ROLES = ['system', 'builtin', 'third-party'] as const;
-
-/** 插件的角色，见 {@link PLUGIN_ROLES}。 */
-export type PluginRole = (typeof PLUGIN_ROLES)[number];
-
-/** 是不是本机认得的插件角色；host 可能报更新的值，界面碰到不认识的显示「未知（<值>）」。 */
-export function isPluginRole(value: string): value is PluginRole {
-  return PLUGIN_ROLES.some((role) => role === value);
-}
-
 /** 框架按调用方 fiber 识别出的插件身份；服务权限检查共用，插件不能自报。 */
 export interface PluginCaller {
   readonly id: string;
-  readonly role: PluginRole;
+  readonly kind: PluginKind;
 }
 
 /**

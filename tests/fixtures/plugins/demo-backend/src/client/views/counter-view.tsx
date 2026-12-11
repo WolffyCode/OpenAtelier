@@ -18,19 +18,8 @@ function unavailableText(
   if (state.connectionState !== 'online') {
     return text[state.connectionState];
   }
-  switch (state.link) {
-    case 'not-installed':
-      return formatMessage(text.notInstalled, { plugin });
-    case 'not-running':
-      return formatMessage(text.notRunning, { plugin });
-    case 'contract-mismatch':
-      return formatMessage(text.mismatch, {
-        page: state.pageContract,
-        host: String(state.hostContract),
-      });
-    case 'linked':
-    case 'unknown':
-      break;
+  if (!state.isRegistered) {
+    return formatMessage(text.notInstalled, { plugin });
   }
   return state.hasFailure ? text.failed : null;
 }

@@ -1,5 +1,5 @@
 import { WORKBENCH_STORAGE_VERSION } from '@openatelier/client-core';
-import { parseVersion, PLUGIN_API_LEVEL, PLUGIN_API_MIN_LEVEL } from '@openatelier/sdk';
+import { parseVersion, PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import {
   APP_INFO_FORMAT,
   type AppBuildInfo,
@@ -27,7 +27,8 @@ export function appBuildInfoOf(input: {
     commit: input.commit,
     builtAt: input.builtAt,
     identity: RELEASE_IDENTITIES[channel],
-    pluginApi: { level: PLUGIN_API_LEVEL, minLevel: PLUGIN_API_MIN_LEVEL },
+    // 页面包写进 app.json 的是页面那一侧的范围（需求 0242）
+    pluginApi: PLUGIN_API_LEVELS.page,
     dataFormats: { canvas: WORKBENCH_STORAGE_VERSION },
     hasTestHooks: input.hasTestHooks,
     releaseKeys: input.releaseKeys,

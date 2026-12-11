@@ -7,10 +7,12 @@ import {
   createClientRoot,
   createWebSocketConnector,
   HostsService,
+  PageLoader,
   PluginRoster,
   startWorkbench,
   StateService,
   WORKBENCH_DATABASE,
+  type BuiltInPlugin,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import {
@@ -30,7 +32,6 @@ import {
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { appVersion } from 'virtual:openatelier/app-version';
-import { bundledPlugins } from 'virtual:openatelier/bundled-plugins';
 import { colorSchemeOf, followAppearance } from './appearance.ts';
 import { createBrowserClipboard, browserPlatform } from './clipboard.ts';
 import type { LocalHostSource } from './desktop-bridge.ts';
@@ -72,15 +73,18 @@ function mount(props: LiveWorkbenchProps): void {
 }
 
 // 页面上的 ctx.hosts、ctx.config、ctx.state、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
-// 开发页面从 pnpm dev:web，测试构建从测试钩子
+// 开发页面从 pnpm dev:web，测试构建从测试钩子。插件不编进页面：加载器按本机 host 的注册表从同源地址取前端部分（需求 0242），
+// 插件要的登记表由工作台建好以后它们才 apply
 function startHosts(
   root: ClientRoot,
   roster: PluginRoster,
+  builtIn: readonly BuiltInPlugin[],
 ): {
   readonly hosts: HostsService;
   readonly config: ConfigService;
   readonly state: StateService;
   readonly conversations: ConversationsService;
+  readonly pages: PageLoader;
 } {
   const hosts = new HostsService(root, {
     platform: {
@@ -104,7 +108,13 @@ function startHosts(
     hosts,
     randomUUID: () => crypto.randomUUID(),
   });
-  return { hosts, config, state, conversations };
+  const pages = new PageLoader(root, {
+    roster,
+    origin: location.origin,
+    importModule: (url) => import(/* @vite-ignore */ url),
+    builtIn,
+  });
+  return { hosts, config, state, conversations, pages };
 }
 
 function logToConsole(root: ClientRoot): void {
@@ -191,14 +201,14 @@ async function start(): Promise<void> {
   logToConsole(root);
   root.provide('clipboard', createBrowserClipboard());
   const roster = new PluginRoster();
-  const { hosts, config } = startHosts(root, roster);
+  // 正式构建里 MODE 是 production，这一段连同测试钩子在打包时整个去掉
+  const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
+  const { hosts, config, pages } = startHosts(root, roster, testing?.testPlugins ?? []);
   const keyboardPlatform = keyboardPlatformOf(navigator.platform);
   const keyboard = liveKeyboard(config, keyboardPlatform);
   const fullScreen = fullScreenKeyboardOf(keyboard);
   const locale = liveLocale(config, navigator.language);
   follow(locale, setPageLanguage);
-  // 正式构建里 MODE 是 production，这一段连同测试钩子在打包时整个去掉
-  const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
   performance.mark(STORAGE_READ_MARK);
   const platform = await createBrowserStoragePlatform({
     onError: (error) => root.logger('storage').error('编辑锁出错了', error),
@@ -214,10 +224,8 @@ async function start(): Promise<void> {
     isUserGesture: trackUserGestures(window).isUserGesture,
   });
   startAppearance(root, config, runtime);
-  // 设置的系统页签在壳子里，先登记（需求 0235）；出厂插件按出厂清单装（需求 0106），测试构建另装夹具插件，当第三方。
-  // 等它们都有了结果再画界面，页签不会先闪一下「打不开」
+  // 设置的系统页签在壳子里（需求 0235）
   await installSystemSettings(root, runtime.settingsTabs);
-  await runtime.installedPlugins.install([...bundledPlugins, ...(testing?.testPlugins ?? [])]);
   connectLocalHost(root, hosts, testing?.devLocalHost());
   if (testing !== undefined) {
     testing.installTestHook(runtime, {
@@ -245,6 +253,10 @@ async function start(): Promise<void> {
     onRecordingChange: fullScreen.setRecording,
     ...appUpdatePropsOf(hosts),
   });
+  // 测试构建编进页面的夹具经加载器异步起：起好了再标 ready，端到端一 ready 就要用它们登记的卡片类型
+  if (testing !== undefined) {
+    await pages.whenSettled();
+  }
   // 冒烟测试靠它确认脚本在浏览器里真的执行完了
   document.body.dataset.ready = 'true';
 }

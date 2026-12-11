@@ -1,9 +1,11 @@
+import { existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { startHostProcess, type HostProcess, type HostProcessOptions } from './host-process.ts';
 
 const runFile = promisify(execFile);
 
@@ -11,6 +13,9 @@ const runFile = promisify(execFile);
 const REPOSITORY_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const PACK_SCRIPT = fileURLToPath(
   new URL('../../../../scripts/plugins/testing/pack-fixture.ts', import.meta.url),
+);
+const INSTALL_SCRIPT = fileURLToPath(
+  new URL('../../../../scripts/plugins/testing/install-fixture.ts', import.meta.url),
 );
 const KEY_FILE_MODE = 0o600;
 /** 打包要构建、跑记录子进程，输出可能不少。 */
@@ -24,6 +29,8 @@ const PACK_TIMEOUT_MS = 60_000;
 export const PLUGIN_SOURCES = {
   demoService: 'plugins/demo-service',
   demoCard: 'plugins/demo-card',
+  demoBackend: 'tests/fixtures/plugins/demo-backend',
+  testCards: 'tests/fixtures/plugins/test-cards',
   greeterNew: 'tests/fixtures/plugins/greeter-new',
   greeterPlain: 'tests/fixtures/plugins/greeter-plain',
   greeterTakes: 'tests/fixtures/plugins/greeter-takes',
@@ -183,4 +190,77 @@ export async function packPluginFixture(request: PluginFixtureRequest): Promise<
   } finally {
     await rm(workDirectory, { recursive: true, force: true });
   }
+}
+
+/**
+ * 把一个夹具的后台部分（`host.js`、`shared.js`）现构建好、直接放进数据目录 `home` 的插件仓，记成装着（需求 0242）：起在这个
+ * 数据目录上的 host 照真的装载路登记它。前端部分在测试构建的页面里编着。K3 加、K6 删，换成 packPluginFixture。
+ * 回放进去的插件 id 和版本号。
+ * @throws 构建、放进插件仓没成时（带命令说的原因）
+ */
+export async function installPluginFixture(request: {
+  /** 插件目录：相对仓库根（见 {@link PLUGIN_SOURCES}）或者绝对路径。 */
+  readonly source: string;
+  readonly home: string;
+}): Promise<{ readonly id: string; readonly version: string }> {
+  const { stdout } = await runFile(
+    process.execPath,
+    [INSTALL_SCRIPT, resolve(REPOSITORY_ROOT, request.source), '--home', request.home],
+    {
+      cwd: REPOSITORY_ROOT,
+      maxBuffer: MAX_OUTPUT_BYTES,
+      timeout: PACK_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
+    },
+  );
+  const installed: unknown = JSON.parse(stdout.trim().split('\n').at(-1) ?? '');
+  const id: unknown =
+    typeof installed === 'object' && installed !== null ? Reflect.get(installed, 'id') : undefined;
+  const version: unknown =
+    typeof installed === 'object' && installed !== null
+      ? Reflect.get(installed, 'version')
+      : undefined;
+  if (typeof id !== 'string' || typeof version !== 'string') {
+    throw new Error(`放进插件仓的命令回的不对：${stdout}`);
+  }
+  return { id, version };
+}
+
+/** 删掉装过插件的数据目录：插件仓的版本目录是只读的，先放开再删（测试自己的临时目录）。 */
+export async function removePluginHome(home: string): Promise<void> {
+  // 停两次 host 时第二次已经删过了
+  if (!existsSync(home)) {
+    return;
+  }
+  await runFile('chmod', ['-R', 'u+rwx', home]);
+  await rm(home, { recursive: true, force: true });
+}
+
+/**
+ * 起一台真实 host 进程，插件仓里先装好这几个夹具（见 {@link installPluginFixture}）。不给 `home` 就建临时的，停的时候连它一起删；
+ * 给了就装进它、不删（调用方自己收拾）。
+ */
+export async function startHostWithPlugins(
+  options: HostProcessOptions & { readonly plugins: readonly string[] },
+): Promise<HostProcess> {
+  const { plugins, ...hostOptions } = options;
+  const ownHome =
+    hostOptions.home === undefined
+      ? await mkdtemp(join(tmpdir(), 'openatelier-host-plugins-'))
+      : undefined;
+  const home = hostOptions.home ?? ownHome ?? '';
+  for (const source of plugins) {
+    await installPluginFixture({ source, home });
+  }
+  const host = await startHostProcess({ ...hostOptions, home });
+  return {
+    ...host,
+    async stop() {
+      const exit = await host.stop();
+      if (ownHome !== undefined) {
+        await removePluginHome(ownHome);
+      }
+      return exit;
+    },
+  };
 }

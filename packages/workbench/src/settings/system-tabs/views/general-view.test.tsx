@@ -1,10 +1,7 @@
 // 「通用」里「关于」的组件测试（需求 0111）
 import '@openatelier/ui/theme.css';
-import {
-  createMemoryConfig,
-  createTestInstalledPlugins,
-  createTestModel,
-} from '@openatelier/testkit';
+import { createTestLocalHost } from '@openatelier/client-core';
+import { createMemoryConfig, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { createGeneralModel } from '../models/general.ts';
@@ -16,10 +13,9 @@ const LOCAL_VERSION = '0.5.0-beta+1a2b3c4d';
 const PLUGIN_API = 3;
 
 async function showAbout(version: string, options: { readonly hasHost: boolean }) {
-  const plugins = createTestInstalledPlugins();
   const services = {
     config: createMemoryConfig(),
-    ...(options.hasHost ? { hosts: plugins.hosts } : {}),
+    ...(options.hasHost ? { hosts: createTestLocalHost().hosts } : {}),
   };
   const model = await createTestModel(
     createGeneralModel({ version, api: PLUGIN_API }),
@@ -34,7 +30,7 @@ describe('「关于」', () => {
     await showAbout(RELEASE_VERSION, { hasHost: true });
     await expect.element(page.getByText('1.2.0', { exact: true })).toBeVisible();
     await expect.element(page.getByText('release', { exact: true })).toBeVisible();
-    await expect.element(page.getByText('第 3 级，还认第 1 级起的插件')).toBeVisible();
+    await expect.element(page.getByText('第 3 级，还认第 2 级起的插件')).toBeVisible();
   });
 
   test('本机 host 没报插件接口：只写软件自己这一级', async () => {

@@ -34,7 +34,7 @@ export const SYSTEM_SETTINGS_TABS = {
 // 页签和组件的 id 还是设置插件时的样子：以后设置改造成系统插件，id 不用再变（需求 0235）
 const SYSTEM_SETTINGS_NAME = 'openatelier.settings';
 /**
- * 要等组件、快捷键清单、配置、主题和外观、页面的插件加载器、打开请求就绪；版本号、插件接口级别、键盘按哪个系统认从 `ctx.app`
+ * 要等组件、快捷键清单、配置、主题和外观、打开请求就绪；版本号、插件接口级别、键盘按哪个系统认从 `ctx.app`
  * 拿。本机 host 的连接可有可无，模型里用 `ctx.get('hosts')` 看有没有。
  */
 const SYSTEM_SETTINGS_INJECT = [
@@ -43,7 +43,6 @@ const SYSTEM_SETTINGS_INJECT = [
   'config',
   'themes',
   'appearance',
-  'installedPlugins',
   'app',
   'open',
 ];

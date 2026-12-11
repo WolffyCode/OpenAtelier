@@ -94,11 +94,9 @@ jobs:
       - name: 下载 Electron
         run: pnpm --filter @openatelier/desktop exec node -e "require('electron')"
       # 签名在打包脚本里面，证书只能挂在整条命令上；冒烟起应用时用干净的环境，应用读不到证书。
-      # 空壳版也是 beta 的身份，没证书会失败，所以在同一步签，只冒烟、不发布。
+      # 插件不编进安装包（需求 0242），正式包就是「0 个插件也能起来」的那一份
       - name: 打包并签名
-        run: |
-          pnpm package:app --out "$RUNNER_TEMP/app" --result "$RUNNER_TEMP/app/result.json"
-          pnpm package:app --empty-shell --out "$RUNNER_TEMP/empty-shell"
+        run: pnpm package:app --out "$RUNNER_TEMP/app" --result "$RUNNER_TEMP/app/result.json"
         env:
           OA_MAC_SIGNING_P12: ${{ secrets.OA_MAC_SIGNING_P12 }}
           OA_MAC_SIGNING_P12_PASSWORD: ${{ secrets.OA_MAC_SIGNING_P12_PASSWORD }}

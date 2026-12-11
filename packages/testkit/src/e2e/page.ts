@@ -1,7 +1,7 @@
 // 端到端（Playwright 那一侧）几个插件都要的帮手（需求 0148）。插件自己的端到端只能按包名导入，tests/e2e 下的帮手用不到，
 // 所以放在 testkit；只给浏览器端到端用，不进单测
 import type { NewTab } from '@openatelier/client-core';
-import { z } from '@openatelier/sdk';
+import { PLUGIN_FILES_PATH, z } from '@openatelier/sdk';
 import { expect, type Page } from '@playwright/test';
 import type { HostProcess } from '../node/index.ts';
 
@@ -22,8 +22,26 @@ export interface CreatedCard {
 
 const createdCardSchema = z.object({ cardId: z.string(), tabId: z.string() });
 
-/** 打开测试构建的页面，把 host 接进来，等它在线；返回 host 报的 hostId。 */
+/**
+ * 把页面同源的 `/plugins/…` 原样转给这台 host（需求 0242，方案第 2.10 节）：页面一律从自己的源取本机 host 上插件的前端部分，
+ * 测试构建的页面由测试服务器提供，插件文件在这条用例的 host 那里。路径不解码、不改写，由 host 按段解码。
+ */
+export async function routePluginFiles(page: Page, host: Pick<HostProcess, 'url'>): Promise<void> {
+  const hostOrigin = `http://${new URL(host.url).host}`;
+  await page.route(
+    (url) => url.pathname.startsWith(PLUGIN_FILES_PATH),
+    async (route) => {
+      const { pathname, search } = new URL(route.request().url());
+      await route.fulfill({
+        response: await route.fetch({ url: `${hostOrigin}${pathname}${search}` }),
+      });
+    },
+  );
+}
+
+/** 打开测试构建的页面，把 host 当本机 host 接进来（插件文件转给它），等它在线；返回 host 报的 hostId。 */
 export async function connectHost(page: Page, host: HostProcess): Promise<string> {
+  await routePluginFiles(page, host);
   await page.goto('/');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
   const endpoint = { address: host.url, credential: host.credential, isLocal: true };

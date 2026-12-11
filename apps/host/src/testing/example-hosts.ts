@@ -1,39 +1,17 @@
 // 契约测试的两种 host：真实进程（经 testkit 起 example-host.ts），和同一个进程里直接用 host-core 建的。
 // 协议行为两种都跑一遍：真实进程验入口，进程内的能注入时钟、能收覆盖率。
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createHost, type HostTimers } from '@openatelier/host-core';
 import {
-  createHost,
-  readPluginDirectory,
-  type HostTimers,
-  type PluginCandidate,
-} from '@openatelier/host-core';
-import { startHostProcess } from '@openatelier/testkit/node';
-import * as examplePlugin from './example-plugin.ts';
-import { exampleContract, exampleControlContract } from './example-plugin.ts';
-import { testCandidate } from './test-candidates.ts';
+  installPluginFixture,
+  removePluginHome,
+  startHostWithPlugins,
+} from '@openatelier/testkit/node';
+import { exampleServices } from './example-services.ts';
 
-/** 示例插件当出厂插件装：它提供短名的 `example`、`exampleControl`。 */
-export const EXAMPLE_PLUGINS: readonly PluginCandidate[] = [
-  testCandidate({
-    id: 'openatelier.example',
-    name: '示例插件',
-    provides: [exampleContract.name, exampleControlContract.name],
-    module: examplePlugin,
-  }),
-];
-
-/** 测试入口共用的候选：示例服务作为出厂项，卡片夹具的配置分类走真实第三方目录加载。 */
-export async function examplePlugins(): Promise<readonly PluginCandidate[]> {
-  const directory = fileURLToPath(
-    new URL('../../../../tests/fixtures/plugins/test-cards/', import.meta.url),
-  );
-  return [...EXAMPLE_PLUGINS, await readPluginDirectory(directory)];
-}
-
-/** 装了示例插件、正在跑的 host。 */
+/** 挂着示例服务、正在跑的 host。 */
 export interface ExampleHost {
   readonly url: string;
   readonly hostId: string;
@@ -46,9 +24,14 @@ export interface ExampleHost {
   stop(): Promise<void>;
 }
 
-/** 起一个装了示例插件的真实 host 进程。 */
-export async function startExampleHostProcess(): Promise<ExampleHost> {
-  const host = await startHostProcess({ entry: new URL('example-host.ts', import.meta.url) });
+/** 起一个挂着示例服务的真实 host 进程；`plugins` 是先放进插件仓的夹具。 */
+export async function startExampleHostProcess(
+  plugins: readonly string[] = [],
+): Promise<ExampleHost> {
+  const host = await startHostWithPlugins({
+    entry: new URL('example-host.ts', import.meta.url),
+    plugins,
+  });
   return {
     url: host.url,
     hostId: host.hostId,
@@ -62,17 +45,26 @@ export async function startExampleHostProcess(): Promise<ExampleHost> {
   };
 }
 
-/** 在测试进程里建一个装了示例插件的 host；`timers` 给了就用它计时。 */
-export async function startExampleHostInProcess(timers?: HostTimers): Promise<ExampleHost> {
+/** 在测试进程里建一个挂着示例服务的 host；`timers` 给了就用它计时，`plugins` 是先放进插件仓的夹具。 */
+export async function startExampleHostInProcess(
+  timers?: HostTimers,
+  plugins: readonly string[] = [],
+): Promise<ExampleHost> {
   const root = await mkdtemp(join(tmpdir(), 'openatelier-host-core-'));
   const credentialFile = join(root, 'credential');
   const userHome = join(root, 'home');
+  const home = join(root, 'data');
   await mkdir(userHome);
+  // 跟 host 自己建的一样只给自己读写；先建好，插件仓要放在它下面
+  await mkdir(home, { mode: PRIVATE_DIRECTORY_MODE });
+  for (const source of plugins) {
+    await installPluginFixture({ source, home });
+  }
   const host = await createHost({
-    home: join(root, 'data'),
+    home,
     userHome,
     appVersion: '0.0.0-alpha',
-    plugins: await examplePlugins(),
+    testServices: [exampleServices],
     isSafeMode: false,
     testCredentialFile: credentialFile,
     ...(timers === undefined ? {} : { timers }),
@@ -84,14 +76,16 @@ export async function startExampleHostInProcess(timers?: HostTimers): Promise<Ex
     hostId: host.hostId,
     credential: await readFile(credentialFile, 'utf8'),
     logFile: host.logFile,
-    home: join(root, 'data'),
+    home,
     userHome,
     async stop() {
       await host.stop();
-      await rm(root, { recursive: true, force: true });
+      await removePluginHome(root);
     },
   };
 }
+
+const PRIVATE_DIRECTORY_MODE = 0o700;
 
 interface ScheduledTimer {
   readonly at: number;

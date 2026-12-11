@@ -115,8 +115,8 @@ export const CARDS = {
 } as const;
 
 /**
- * 空白页签的宫格里列出的卡片类型的名字（中文），按卡片类型 id 排序：卡片夹具（alice.），agent对话树插件的 agent对话树，
- * agent对话框插件的 agent对话框，目录树插件的目录树。
+ * 空白页签的宫格里列出的卡片类型的名字（中文），按卡片类型 id 排序：只有测试构建编进去的卡片夹具（alice.）；
+ * 待改造的插件（agent对话树、agent对话框、目录树）不加载（需求 0242）。
  */
 export const CARD_GRID_NAMES = [
   '建不起来的卡',
@@ -126,9 +126,6 @@ export const CARD_GRID_NAMES = [
   '便签',
   '文本',
   '网页',
-  'agent对话树',
-  'agent对话框',
-  '目录树',
 ] as const;
 
 /** 模型里的位置跟期望的差不到一个多像素（拖动、右键算出来的位置跟着指针，指针坐标可能被取整）。 */

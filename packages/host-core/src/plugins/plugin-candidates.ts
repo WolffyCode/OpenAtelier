@@ -1,193 +1,81 @@
-import { readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import {
-  bundledPluginsSchema,
-  isPluginId,
-  readPluginManifest,
-  type BundledPlugin,
-  type BundledPlugins,
-  type ManifestReading,
-} from '@openatelier/sdk';
-import { systemErrorCodeOf } from '../fs/fs-errors.ts';
-import { messageOf } from '../remote/errors.ts';
+import type {
+  PluginApiRange,
+  PluginDiagnosticInfo,
+  PluginId,
+  PluginKind,
+  PluginOrigin,
+  ProductManifest,
+} from '@openatelier/protocol';
+import { loadProblemOf } from './package/verify-plugin.ts';
+import type { PluginStore } from './store/plugin-store.ts';
 
 /**
- * 一个要装的插件（需求 0107）：清单读成了什么、出厂清单里的那一项、有哪几半。插件服务只认它，不管它是从仓库的插件目录
- * 读来的（{@link readPluginCandidates}），还是测试入口在内存里拼的。
+ * 一个要登记的插件版本（需求 0242，设计第 10.5、12 节）：插件仓里装着、启用的那一版，或者开发入口交来的仓库插件的一次
+ * 构建。产物清单已经核过（插件仓的 `verifyBeforeLoad`、仓库插件自己构建出来的），插件服务只认它，不再读第 1 版清单。
  */
 export interface PluginCandidate {
-  /** 出厂项的 id；第三方是清单里的 id。 */
-  readonly id: string;
-  /** `plugin.json` 读成了什么；读不出、不是 JSON 也在这里写明。 */
-  readonly reading: ManifestReading;
-  /** 出厂清单里的那一项；第三方插件没有。 */
-  readonly bundled: BundledPlugin | undefined;
-  readonly hasClient: boolean;
-  /** 只有允许该插件运行时才加载共用声明；没有 shared 入口时省略。 */
-  readonly loadShared?: () => Promise<unknown>;
-  /** 加载后台半的模块；没有后台半是 undefined。 */
-  readonly loadHost: (() => Promise<unknown>) | undefined;
+  readonly id: PluginId;
+  readonly kind: PluginKind;
+  readonly origin: PluginOrigin;
+  /** 代数：同一个版本每换一次构建或重新起都换一个，页面和 host 的模块地址都带着它躲开模块缓存。 */
+  readonly generation: number;
+  /** 版本目录：`host.js`、`shared.js`、`page.js` 和产物清单都在它下面。 */
+  readonly directory: string;
+  readonly manifest: ProductManifest;
 }
 
-/** 去哪找出厂插件。 */
-export interface PluginLocations {
-  /** 出厂清单 `bundled.json` 的路径。 */
-  readonly bundledFile: string;
-  /** 出厂插件的目录都在它下面：`openatelier.engine` 在 `<pluginsRoot>/engine/`。 */
-  readonly pluginsRoot: string;
+/** 插件仓里一个装着的插件这次没登记上：是哪个、为什么（给日志和以后的插件列表）。 */
+export interface SkippedPlugin {
+  readonly id: PluginId;
+  readonly problem: PluginDiagnosticInfo;
 }
 
-const MANIFEST_FILE = 'plugin.json';
-// 第 ② 步从源码装：入口按目录约定（插件机制设计第 3.1 节）
-const HOST_ENTRY = join('src', 'host', 'index.ts');
-const SHARED_ENTRY = join('src', 'shared', 'index.ts');
-const CLIENT_ENTRY = join('src', 'client', 'index.ts');
-const ID_SEPARATOR = '.';
-
-function unreadable(message: string): ManifestReading {
-  return {
-    ok: false,
-    state: 'failed',
-    diagnostics: [{ code: 'invalid-manifest', params: { field: '', message } }],
-  };
+/** 读插件仓要对照的：软件认的公钥（开发版是 null）、软件两侧的插件接口级别范围。 */
+export interface StoreExpectation {
+  readonly publicKey: string | null;
+  readonly pluginApi: { readonly host: PluginApiRange; readonly page: PluginApiRange };
 }
 
-async function readJson(path: string): Promise<{ value: unknown } | { problem: string }> {
-  let text: string;
-  try {
-    text = await readFile(path, 'utf8');
-  } catch (error) {
-    return { problem: `读不了 ${MANIFEST_FILE}：${messageOf(error)}` };
-  }
-  try {
-    return { value: JSON.parse(text) };
-  } catch (error) {
-    return { problem: `${MANIFEST_FILE} 不是合法的 JSON：${messageOf(error)}` };
-  }
-}
+/** 这次启动装着的插件第一次登记用的代数；以后重新起、换版本由插件服务往上加（K5、K9）。 */
+const FIRST_GENERATION = 1;
 
-async function isFile(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isFile();
-  } catch (error) {
-    if (systemErrorCodeOf(error) === 'ENOENT') {
-      return false;
+/**
+ * 读插件仓里装着、启用的插件（当前那一版），加载前逐个核文件、身份和接口级别。`installed.json` 内容坏了时当什么都
+ * 没装（插件仓自己的规矩），核不过的跳过、放进 `skipped`。仓库插件不在插件仓里，由开发入口另交。
+ * @throws 读盘出错时（插件仓原样抛出的系统错误）；host 启动时插件仓已经读不出就不调这里，这次不登记插件仓里的插件
+ *   （见 `preparePluginStore`）
+ */
+export async function readStoreCandidates(
+  store: PluginStore,
+  expectation: StoreExpectation,
+): Promise<{ candidates: PluginCandidate[]; skipped: SkippedPlugin[] }> {
+  const { state } = await store.read();
+  const candidates: PluginCandidate[] = [];
+  const skipped: SkippedPlugin[] = [];
+  for (const [id, plugin] of Object.entries(state.plugins)) {
+    if (!plugin.isEnabled) {
+      continue;
     }
-    throw error;
+    const { version } = plugin.current;
+    const verification = await store.verifyBeforeLoad(id, version, expectation.publicKey);
+    if (!verification.ok) {
+      skipped.push({ id, problem: verification.problem });
+      continue;
+    }
+    const { manifest, signature } = verification;
+    const problem = loadProblemOf(manifest, signature, expectation.pluginApi);
+    if (problem !== undefined) {
+      skipped.push({ id, problem });
+      continue;
+    }
+    candidates.push({
+      id,
+      kind: plugin.kind,
+      origin: plugin.origin,
+      generation: FIRST_GENERATION,
+      directory: store.versionDirectory(id, version),
+      manifest,
+    });
   }
-}
-
-async function halvesIn(
-  directory: string,
-): Promise<Pick<PluginCandidate, 'hasClient' | 'loadHost' | 'loadShared'>> {
-  const hostEntry = join(directory, HOST_ENTRY);
-  const hasHost = await isFile(hostEntry);
-  const hostUrl = pathToFileURL(hostEntry).href;
-  const sharedEntry = join(directory, SHARED_ENTRY);
-  const hasShared = await isFile(sharedEntry);
-  const sharedUrl = pathToFileURL(sharedEntry).href;
-  return {
-    ...(hasShared ? { loadShared: () => import(sharedUrl) } : {}),
-    hasClient: await isFile(join(directory, CLIENT_ENTRY)),
-    loadHost: hasHost ? () => import(hostUrl) : undefined,
-  };
-}
-
-// 出厂项的 id 跟清单里的对不上，算清单写错：不然一个目录就能冒充别的出厂插件
-function readingOfBundled(read: { value: unknown } | { problem: string }, id: string) {
-  if ('problem' in read) {
-    return unreadable(read.problem);
-  }
-  const reading = readPluginManifest(read.value);
-  if (reading.ok && reading.manifest.id !== id) {
-    return unreadable(`清单里的 id 是 ${reading.manifest.id}，出厂清单里写的是 ${id}`);
-  }
-  return reading;
-}
-
-async function bundledCandidate(
-  bundled: BundledPlugin,
-  pluginsRoot: string,
-): Promise<PluginCandidate> {
-  const directory = join(pluginsRoot, bundled.id.slice(bundled.id.indexOf(ID_SEPARATOR) + 1));
-  const read = await readJson(join(directory, MANIFEST_FILE));
-  return {
-    id: bundled.id,
-    reading: readingOfBundled(read, bundled.id),
-    bundled,
-    ...(await halvesIn(directory)),
-  };
-}
-
-/**
- * 打包进 host 的一个出厂插件（需求 0224）：装好的应用里没有仓库，构建时把清单内联、把两半静态编进 host，
- * 由 {@link packagedCandidateOf} 换成候选。
- */
-export interface PackagedPlugin {
-  readonly bundled: BundledPlugin;
-  /** `plugin.json` 的内容，原样内联。 */
-  readonly manifest: unknown;
-  readonly hasClient: boolean;
-  readonly loadShared?: () => Promise<unknown>;
-  readonly loadHost: (() => Promise<unknown>) | undefined;
-}
-
-/** 打包进 host 的出厂插件换成候选：清单照样校验，id 跟出厂项对不上照样算清单写错，跟从仓库读的一个规矩。 */
-export function packagedCandidateOf(plugin: PackagedPlugin): PluginCandidate {
-  return {
-    id: plugin.bundled.id,
-    reading: readingOfBundled({ value: plugin.manifest }, plugin.bundled.id),
-    bundled: plugin.bundled,
-    hasClient: plugin.hasClient,
-    ...(plugin.loadShared === undefined ? {} : { loadShared: plugin.loadShared }),
-    loadHost: plugin.loadHost,
-  };
-}
-
-/**
- * 读一个第三方插件的目录（开发和测试用；以后的安装从安装目录读）。
- * @throws 清单读不出、或者连 id 都认不出时：不知道是哪个插件，没法报给客户端
- */
-export async function readPluginDirectory(directory: string): Promise<PluginCandidate> {
-  const read = await readJson(join(directory, MANIFEST_FILE));
-  if ('problem' in read) {
-    throw new Error(`插件目录 ${directory} 的${read.problem}`);
-  }
-  const id: unknown =
-    typeof read.value === 'object' && read.value !== null ? Reflect.get(read.value, 'id') : '';
-  if (typeof id !== 'string' || !isPluginId(id)) {
-    throw new Error(`插件目录 ${directory} 的清单里没有合规的 id`);
-  }
-  return {
-    id,
-    reading: readPluginManifest(read.value),
-    bundled: undefined,
-    ...(await halvesIn(directory)),
-  };
-}
-
-/**
- * 读出厂清单。
- * @throws 读不了、不是 JSON、不合格式（包括格式版本比本机新）时：出厂清单跟软件一起发，它坏了是打包出了错
- */
-export async function readBundledPlugins(file: string): Promise<BundledPlugins> {
-  const read = await readJson(file);
-  if ('problem' in read) {
-    throw new Error(`出厂清单 ${file} ${read.problem}`);
-  }
-  const parsed = bundledPluginsSchema.safeParse(read.value);
-  if (!parsed.success) {
-    throw new Error(`出厂清单 ${file} 不合格式：${parsed.error.message}`);
-  }
-  return parsed.data;
-}
-
-/**
- * 按出厂清单读出要装的出厂插件。清单读不出的照样给一个候选（插件服务把它标成失败、报给客户端）。
- * @throws 出厂清单坏了时（见 {@link readBundledPlugins}）
- */
-export async function readPluginCandidates(locations: PluginLocations): Promise<PluginCandidate[]> {
-  const { plugins } = await readBundledPlugins(locations.bundledFile);
-  return Promise.all(plugins.map((plugin) => bundledCandidate(plugin, locations.pluginsRoot)));
+  return { candidates, skipped };
 }

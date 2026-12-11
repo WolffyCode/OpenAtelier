@@ -170,3 +170,10 @@
   line-height: 1.6;
   color: var(--oa-fg-muted);
 }
+
+/* 「插件」页签这一版只有的那一行（需求 0242） */
+.notYet {
+  margin: 0;
+  font-size: var(--oa-text-sm);
+  color: var(--oa-fg-muted);
+}
