@@ -39,14 +39,13 @@ pnpm package:app
 本机和发布流水线跑的是同一条命令（`scripts/release/package-app.ts`），依次做：
 
 1. 构建页面，写出 `app.json`（给了证书就把 `signing.json` 的公开部分一起写进去）；
-2. 把 host 和 Mac 客户端的主进程各打成 JS（`scripts/release/bundles.ts`）：装好的应用里没有仓库，出厂插件的清单和两半在这一步静态编进 host；
+2. 把 host 和 Mac 客户端的主进程各打成 JS（`scripts/release/bundles.ts`）：装好的应用里没有仓库，插件不编进 host，都从插件仓装（需求 0242）；
 3. electron-builder 只出应用目录、不签名，用仓库里装好的 Electron；
-4. 照锁文件单独装一棵内部引擎的 `node_modules` 放进应用包：引擎要从磁盘上找自己的文件、用同一个程序起自己的进程，不能编进 JS。用不到的两样不进安装包：Claude SDK 按平台自带的 claude 原生程序（三百多兆）在仓库根的 `pnpm-workspace.yaml` 里用 `ignoredOptionalDependencies` 从源头不装，开发版也没有——claude 从 PATH 找，以后模型提供方配置文件可以指定本地命令的路径；node-pty 里别的平台的预编译文件（它运行时只加载本平台那一份）在拷进应用包时按 `scripts/release/engine-modules.ts` 里声明的排除规则不拷；
-5. 签名（见下）；
-6. 打包检查：主进程里的测试开关正式包没有、测试包有（`apps/desktop/src/test-hooks.ts`，正式构建打主进程时整个换成空的）；`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`、`CFBundleIconFile` 指到的 `.icns` 在包里而且是这个通道的那份（见下面的软件图标）；Electron 开关 `runAsNode` 开着（引擎靠它）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；Claude SDK 自带的 claude 没装、node-pty 只有本平台的文件，引擎直接依赖的包、Claude SDK 的 JS 部分、node-pty 本平台的原生模块都在；
-7. 用 `ditto` 打 zip，不带资源分叉和扩展属性，核一遍里面没有 `__MACOSX`；
-8. 无窗口冒烟：用临时数据目录打开打好的应用（窗口不显示、不进程序坞），等 host 起好、插件都装上，再让它退出，确认这个包里起的进程（host、引擎）都停了；没过就删掉 zip；
-9. 打印版本、zip 的大小和 sha256。
+4. 签名（见下）；
+5. 打包检查：主进程里的测试开关正式包没有、测试包有（`apps/desktop/src/test-hooks.ts`，正式构建打主进程时整个换成空的）；`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`、`CFBundleIconFile` 指到的 `.icns` 在包里而且是这个通道的那份（见下面的软件图标）；Electron 开关 `runAsNode` 开着（引擎靠它）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；
+6. 用 `ditto` 打 zip，不带资源分叉和扩展属性，核一遍里面没有 `__MACOSX`；
+7. 无窗口冒烟：用临时数据目录打开打好的应用（窗口不显示、不进程序坞），等 host 起好、插件都装上，再让它退出，确认这个包里起的进程都停了；没过就删掉 zip；
+8. 打印版本、zip 的大小和 sha256。
 
 产物在 `dist/app/`。选项：
 
@@ -95,7 +94,7 @@ pnpm package:app
 **插件代码只在 build-plugin 的容器里跑**（需求 0247）：打包要构建、在子进程里跑插件的登记，插件代码（含打进包的第三方依赖）起的孙进程能活过这一步；GitHub 的 runner 上它还有免密 sudo，能找到这次运行的令牌，删掉重传本次运行的任何产物（别的插件的包、plan.json）。所以：
 
 - 一个插件一个构建 job，没有任何机密；打包那一步关进 `docker run --rm --network none` 的容器：没网、看不到 runner 的进程和令牌，仓库只读，只有输出目录能写，跑完容器连同孙进程一起没了。镜像按 digest 钉住（`publish-beta.yml` 里 build-plugin 的 `PLUGIN_BUILD_IMAGE`，Node 跟 `.node-version` 一致、带 git）。换 Node 版本时一起换这个镜像。
-- 别的 job 装依赖都带 `--ignore-scripts`（工作区里的插件包也是插件的代码；插件的 `package.json` 本来就不许有 `scripts`，打包检查拦），根上要的 `build:vendor` 单列一步。只有 macOS 的 build 要装 node-pty，跑安装脚本。
+- 别的 job 装依赖都带 `--ignore-scripts`（工作区里的插件包也是插件的代码；插件的 `package.json` 本来就不许有 `scripts`，打包检查拦），根上要的 `build:vendor` 单列一步。
 - plan 不跑插件代码（它的结论是后面所有 job 的依据）；`plan.json` 和软件的打包结果经产物传，用它们的 job 先按 job 输出带来的 sha256 核过（job 输出只有写它的 job 改得了；打包结果里写着 zip 的 sha256，zip 跟着核）。
 - 签名 job 只读包的字节，核过（id、版本、按清单现算的指纹、构建提交）才签；发布前再用公钥核一遍，要确实签了名。
 

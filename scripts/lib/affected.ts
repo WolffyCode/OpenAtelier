@@ -30,30 +30,9 @@ const DOC_FILES: ReadonlySet<string> = new Set(['LICENSE']);
 const MARKDOWN = '.md';
 const E2E_ROOT = 'tests/e2e/';
 const E2E_SPEC = '.spec.ts';
-// 门槛里不跑的测试：Mac 客户端在合并后检查里跑，主链路验收跟着引擎契约测试的规则走
-const OUTSIDE_GATE_TESTS: readonly string[] = ['tests/desktop/', 'tests/chain/'];
+// 门槛里不跑的测试：Mac 客户端在合并后检查里跑
+const OUTSIDE_GATE_TESTS: readonly string[] = ['tests/desktop/'];
 const ALL_E2E = 'all';
-
-// agent对话框的端到端从 agent对话树上开新对话，agent对话树的端到端点开 agent对话框：两边改了都跑这几组
-const CONVERSATION_E2E: readonly string[] = [
-  'tests/e2e/conversation-tree/',
-  'plugins/chat/e2e/',
-  'tests/e2e/fake-agents-host.spec.ts',
-];
-
-const CHAT_APPEARANCE_E2E = 'tests/e2e/chat-appearance/';
-
-/** 插件对应哪几组端到端用例。表里没有的插件改了，端到端跑全量。 */
-const PLUGIN_E2E: ReadonlyMap<string, readonly string[]> = new Map([
-  ['plugins/agent-tree', CONVERSATION_E2E],
-  // 外观的端到端（需求 0135）查整张 agent对话框，里面有对话内容显示画的东西
-  ['plugins/chat', [...CONVERSATION_E2E, CHAT_APPEARANCE_E2E]],
-  ['plugins/chat-renderers', ['plugins/chat/e2e/', CHAT_APPEARANCE_E2E]],
-  // agent对话框的端到端起的是真引擎
-  ['plugins/engine', ['plugins/chat/e2e/']],
-  ['plugins/files', ['tests/e2e/file-tree/']],
-  ['plugins/file-picker', ['tests/e2e/file-picker/']],
-]);
 
 /** 挑着跑端到端时总带上的：页面能打开、控制台没报错（插件注册出错在这报）；英文界面列出所有插件登记的卡片。 */
 export const SMOKE_E2E: readonly string[] = [
@@ -127,17 +106,16 @@ function withDependents(dirs: readonly string[], packages: readonly WorkspacePac
   return [...affected].toSorted();
 }
 
+// 改了插件端到端跑全量：插件的用例不按插件分组，挑不出来
 function e2eTargetsOf(
   pluginDirs: readonly string[],
   e2eTargets: readonly string[],
 ): readonly string[] | 'all' {
-  const pluginTargets = pluginDirs.map((dir) => PLUGIN_E2E.get(dir));
-  const hasUnmappedPlugin = pluginTargets.some((targets) => targets === undefined);
-  if (hasUnmappedPlugin || e2eTargets.includes(ALL_E2E)) {
+  const hasPluginChanges = pluginDirs.length > 0;
+  if (hasPluginChanges || e2eTargets.includes(ALL_E2E)) {
     return ALL_E2E;
   }
-  const targets = [...pluginTargets.flatMap((each) => each ?? []), ...e2eTargets];
-  return targets.length === 0 ? [] : sortedUnique([...targets, ...SMOKE_E2E]);
+  return e2eTargets.length === 0 ? [] : sortedUnique([...e2eTargets, ...SMOKE_E2E]);
 }
 
 /** 照改了哪些文件挑这一轮要跑什么。 */

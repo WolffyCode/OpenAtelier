@@ -2,13 +2,11 @@
  * 打包时把 host 和 Mac 客户端的主进程各打成 JS（需求 0224）：装好的应用里没有仓库、没有 TS 源码。
  * - host：入口 `apps/host/src/packaged-main.ts`，不编进任何插件：插件都从插件仓装（需求 0242）；
  * - 主进程：入口 `apps/desktop/src/main.ts`，旁边带上 preload。
- * 内部引擎的包不编进 host：它要从磁盘上找自己的文件、用同一个程序起自己的进程，单独装进 node_modules（package-app.ts）。
  */
 import { copyFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { join } from 'node:path';
 import { build, type Plugin } from 'vite';
-import { readEngineDeclaration } from '../lib/engine-declaration.ts';
 
 const HOST_ENTRY = 'apps/host/src/packaged-main.ts';
 const MAIN_ENTRY = 'apps/desktop/src/main.ts';
@@ -37,13 +35,13 @@ function packageNameOf(id: string): string {
   return id.startsWith('@') ? parts.slice(0, SCOPED_PACKAGE_PARTS).join('/') : (parts[0] ?? id);
 }
 
-/** 把 host 打成 `<outDir>/host.js`（加上动态加载的分块）；内部引擎的包留给 node_modules。 */
+// Node 自带的模块和 ws 可选的原生加速包不编进 host
+function isExternal(id: string): boolean {
+  return isNodeBuiltin(id) || OPTIONAL_NATIVE_PACKAGES.has(packageNameOf(id));
+}
+
+/** 把 host 打成 `<outDir>/host.js`（加上动态加载的分块）。 */
 export async function buildHostBundle(repository: string, outDir: string): Promise<void> {
-  const engineScope = readEngineDeclaration().packageScope;
-  const isExternal = (id: string): boolean =>
-    isNodeBuiltin(id) ||
-    id.startsWith(engineScope) ||
-    OPTIONAL_NATIVE_PACKAGES.has(packageNameOf(id));
   await build({
     configFile: false,
     root: repository,

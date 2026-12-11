@@ -61,11 +61,9 @@ plugins/<名字>/                  名字是插件 id 中点后面的部分
 
 扫描时跳过不含任何仓库文件（已跟踪或没被忽略的新文件）的目录，其余目录仍按插件检查，没有第 2 版清单照常报错。
 
-**待改造插件的名单**（`scripts/lib/pending-plugins.ts`，需求 0242）：还是第 1 版清单、冻结着的插件和依赖它们的测试。名单里的路径，单测、端到端、类型检查、lint、重复代码、未用代码、引擎契约一律跳过；名单只减不加，门禁核名单本身：名单外出现第 1 版清单的插件目录失败（`first-format`）；名单里的路径有改动（删除除外）失败，除非同一次改动把它从名单删掉；名单写的路径不存在也失败；正在合进来的是 `alpha` 时这几条跳过。改造完一个插件，同一个提交里把它和它的测试从名单删掉。
-
 源码检查不执行插件：通过词法扫描排除注释，字符串中的示例代码不算能力访问。动态拼接、别名传播、从 navigator 解构属性仍需自查，不把静态检查当隔离机制。词法扫描依赖 `typescript/unstable/ast`，升级 TypeScript 时要复验源码扫描测试。
 
-公共层检查只扫 `packages/*/src`、`apps/*/src` 的 TS/TSX 字符串和导入，禁止写实际清单中的插件 id、其类型 id 和插件包名（名单里冻结的插件也算）。测试、测试夹具、testkit、注释不扫描；核心类型 id 和单独的命名空间前缀不算插件。
+公共层检查只扫 `packages/*/src`、`apps/*/src` 的 TS/TSX 字符串和导入，禁止写实际清单中的插件 id、其类型 id 和插件包名。测试、测试夹具、testkit、注释不扫描；核心类型 id 和单独的命名空间前缀不算插件。
 
 现存违规在 `scripts/plugins-baseline.json` 按「规则|文件 → 处数」登记，仅允许下降。新增、增多报错；修掉后运行 `pnpm check:plugins --lower-baseline` 下调，命令不会增加额度。
 
@@ -102,26 +100,26 @@ pnpm install
 
 | 位置                             | 怎么注册                                                                                                                                                                                      | 例子                                                                |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| 组件：一张卡里的内容             | `ctx.components.register(defineComponent(…))`                                                                                                                                                 | `plugins/agent-tree`、`plugins/chat`                                |
-| 「新增卡片」宫格里的一格         | `ctx.cardTypes.register(defineCardType(…))`                                                                                                                                                   | `plugins/agent-tree`                                                |
-| 快捷键                           | 写在组件、弹层的 `shortcuts` 里；自动出现在设置的「快捷键」里，用户能改                                                                                                                       | `plugins/agent-tree`、`plugins/file-picker`                         |
-| 在画布上哪都能按的快捷键         | `ctx.shortcuts.register({ id, title, keys, run })`，列在设置「快捷键」的外壳那一组，跟外壳的键一起查冲突                                                                                      | `plugins/files` 的 ⌘P                                               |
-| 页签右键菜单的中间那段           | 写在组件的 `menus` 里，规矩见下面「右键菜单」                                                                                                                                                 | `plugins/chat`                                                      |
-| 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，命令里调 `ctx.open.request`                                                                                                                                 | `plugins/agent-tree` 发、`plugins/chat` 接                          |
+| 组件：一张卡里的内容             | `ctx.components.register(defineComponent(…))`                                                                                                                                                 | `plugins/demo-card`、`tests/fixtures/plugins/test-cards`            |
+| 「新增卡片」宫格里的一格         | `ctx.cardTypes.register(defineCardType(…))`                                                                                                                                                   | `plugins/demo-card`                                                 |
+| 快捷键                           | 写在组件、弹层的 `shortcuts` 里；自动出现在设置的「快捷键」里，用户能改                                                                                                                       | `tests/fixtures/plugins/test-cards`                                 |
+| 在画布上哪都能按的快捷键         | `ctx.shortcuts.register({ id, title, keys, run })`，列在设置「快捷键」的外壳那一组，跟外壳的键一起查冲突                                                                                      | —                                                                   |
+| 页签右键菜单的中间那段           | 写在组件的 `menus` 里，规矩见下面「右键菜单」                                                                                                                                                 | `tests/fixtures/plugins/test-cards`                                 |
+| 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，命令里调 `ctx.open.request`                                                                                                                                 | `tests/fixtures/plugins/test-cards`、`test-settings`                |
 | 设置页签                         | `ctx.settingsTabs.register(defineSettingsTab(…))`                                                                                                                                             | `tests/fixtures/plugins/test-settings`                              |
-| 盖在整个窗口上的弹层             | `ctx.overlays.register(defineOverlay(…))`                                                                                                                                                     | `plugins/file-picker`                                               |
-| 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`                                                                                                                                           | `plugins/chat-renderers`                                            |
-| 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                                                                                                     | `plugins/chat`                                                      |
-| 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                                                                                                                                                | `plugins/file-picker`                                               |
+| 盖在整个窗口上的弹层             | `ctx.overlays.register(defineOverlay(…))`                                                                                                                                                     | —                                                                   |
+| 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`                                                                                                                                           | `tests/fixtures/plugins/test-cards`                                 |
+| 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                                                                                                     | `tests/fixtures/plugins/test-cards`                                 |
+| 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                                                                                                                                                | —                                                                   |
 | 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里；服务名写成 `<插件 id>/<名字>`，名字用短横线写法（比如 `alice.req-board/board`），契约要写版本（`大.小`），放在两半共用的 `src/shared/` 里       | `tests/fixtures/plugins/demo-backend`                               |
 | 插件自己的状态                   | 在 `shared/` 导出 `states`（`defineState` 造的声明的数组），两半用 `ctx.state` 读写                                                                                                           | `tests/fixtures/plugins/demo-backend`                               |
 | 主题                             | `ctx.themes.register(defineTheme(…))`，每套一种明暗，颜色令牌要给全（`OPTIONAL_THEME_COLOR_NAMES` 里的可以不给，用同一种明暗的内置主题那一份）；`appearance.json` 的 `theme` 写它的 id 就用上 | 外壳的两套内置主题（`packages/client-core/src/appearance/themes/`） |
 
 **打开场景**（`opens` 的键、`accepts` 里的项、`ctx.open.request` 的 `kind`）跟组件类型一样写成 `<插件 id>/<名字>`。只在自己插件里发、自己接的场景归插件自己（目录树的 `openatelier.files/file`）；几个插件之间都要发、要接的，由 `sdk` 在核心保留的 `openatelier.core/` 下定义，发的和接的都从 `sdk` 拿，谁也不认得谁：
 
-| 场景                                      | `target`                                 | 谁发、谁接                                                           |
-| ----------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------- |
-| `AGENT_SCENE`（`openatelier.core/agent`） | `ConversationKey`：`{ hostId, agentId }` | agent对话树打开对话、agent对话框分叉时发；agent对话框接（需求 0119） |
+| 场景                                      | `target`                                 | 谁发、谁接                                                                                                                  |
+| ----------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `AGENT_SCENE`（`openatelier.core/agent`） | `ConversationKey`：`{ hostId, agentId }` | agent对话树打开对话、agent对话框分叉时发；agent对话框接（需求 0119）；这两个插件按新实现重做之前没人发、没人接（需求 0251） |
 
 不能拿别的插件的组件类型当场景：拆开或换掉那个插件，发的一方就接不住了。
 
@@ -259,7 +257,7 @@ await ctx.state.update(recentFolders, (current) => [...current, folder].slice(-5
 - `get` 在值没变时每次给同一个冻结的对象，要改只能 `update`；视图拿它当快照是稳的。
 - `update` 整份换：`updater` 拿到现在的值、交回新的值。交回的值先过一遍 JSON 再按声明校验，不合回 `INVALID_INPUT`，一次最多 1 MiB。客户端发现别的窗口刚改过，会取最新的重跑 `updater`，最多 3 次，还冲突回 `CONFLICT`——`updater` 不能有副作用。没连上本机 host 回 `UNAVAILABLE`。
 - `watch` 返回取消的函数；调用方的上下文销毁时（插件卸掉、模型销毁）自动取消。
-- 状态在第一次 `get`、`watch` 时才向本机 host 订。要在某个时刻同步读到 host 上的值（比如打开选择器时就定从哪个目录开始），在 `apply` 里 `watch` 它，插件装上就订着，host 一连上值就到；例子见 `plugins/file-picker` 的入口。
+- 状态在第一次 `get`、`watch` 时才向本机 host 订。要在某个时刻同步读到 host 上的值（比如打开选择器时就定从哪个目录开始），在 `apply` 里 `watch` 它，插件装上就订着，host 一连上值就到。
 - 存下来的版本跟声明不一样（插件升级了）当读不懂：用默认值、记一条日志，不做迁移。
 - host 在插件该跑的时候读 `shared`、登记 `states`，然后才起后台半；只有前端半的插件也登记。停用就撤，文件留着。`states` 不是数组、里面有不是 `defineState` 造的、名字重复，记诊断 `invalid-manifest`（`field: states`），整份不登记，插件照装。
 - 认不出调用方是哪个插件的（外壳、核心代码）回 `PERMISSION_DENIED`：状态只有插件能用。

@@ -64,7 +64,7 @@ describe('插件脚手架', () => {
     const files = readdirSync(root, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map((entry) => relative(root, join(entry.parentPath, entry.name)));
-    expect(scanPlugins(root, files, [])).toEqual([]);
+    expect(scanPlugins(root, files)).toEqual([]);
     expect(existsSync(join(root, 'pnpm-lock.yaml'))).toBe(false);
   });
   test('不传编号就不建需求；不覆盖已有目录', async () => {

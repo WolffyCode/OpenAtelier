@@ -2,12 +2,7 @@ import { chmodSync, mkdtempDisposableSync, mkdirSync, symlinkSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, onTestFinished, test } from 'vitest';
-import { baseListOf, pendingListProblems, pendingPathsIn } from './check-plugins.ts';
 import { scanPlugins } from './lib/plugin-repository.ts';
-
-/** 这些测试自己的待改造名单：一个冻结的插件目录、一个依赖它的用例。 */
-const PENDING = ['plugins/frozen', 'tests/e2e/frozen.spec.ts'];
-const BASE = { commit: '1a2b3c4d5e6f', from: 'alpha', pendingPaths: PENDING };
 
 function secondFormat(id: string, extra: Readonly<Record<string, unknown>> = {}): string {
   return JSON.stringify({ formatVersion: 2, id, name: '演示', categories: ['dev'], ...extra });
@@ -38,7 +33,7 @@ function fixture(files: Readonly<Record<string, string>> = {}) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
   }
-  return [root, Object.keys(contents), PENDING] as const;
+  return [root, Object.keys(contents)] as const;
 }
 
 function rulesOf(files: Readonly<Record<string, string>>) {
@@ -53,14 +48,14 @@ describe.each(['plugins', 'tests/fixtures/plugins'])('插件目录识别：%s', 
       const directory = join(root, parent, 'leftover');
       mkdirSync(join(directory, 'node_modules'), { recursive: true });
       writeFileSync(join(directory, artifact), '');
-      expect(scanPlugins(root, files, PENDING)).toEqual([]);
+      expect(scanPlugins(root, files)).toEqual([]);
     },
   );
   test.each(['dist', '.cache', '.turbo', 'src'])('没有仓库文件的 %s 目录不算插件', (entry) => {
     const [root, files] = fixture();
     // Git 不记录空目录，所以空 src 也不能作为插件存在的依据。
     mkdirSync(join(root, parent, 'leftover', entry), { recursive: true });
-    expect(scanPlugins(root, files, PENDING)).toEqual([]);
+    expect(scanPlugins(root, files)).toEqual([]);
   });
   test('文件表里没有的路径不算仓库文件，即使磁盘上有软链', () => {
     // node_modules/ 的忽略规则不匹配软链；真实 Git 会列出它，此例只验证注入文件表的语义。
@@ -68,7 +63,7 @@ describe.each(['plugins', 'tests/fixtures/plugins'])('插件目录识别：%s', 
     const directory = join(root, parent, 'leftover');
     mkdirSync(directory, { recursive: true });
     symlinkSync(join(root, 'plugins/sample'), join(directory, 'node_modules'), 'dir');
-    expect(scanPlugins(root, files, PENDING)).toEqual([]);
+    expect(scanPlugins(root, files)).toEqual([]);
   });
   test.each([false, true])('读不了的目录按仓库文件清单判断，是否有文件：%s', (hasFiles) => {
     const [root, files] = fixture();
@@ -77,7 +72,7 @@ describe.each(['plugins', 'tests/fixtures/plugins'])('插件目录识别：%s', 
     chmodSync(join(root, directory), 0);
     try {
       const listed = hasFiles ? [...files, `${directory}/README.md`] : files;
-      const problems = scanPlugins(root, listed, PENDING);
+      const problems = scanPlugins(root, listed);
       expect(problems.map(({ rule }) => rule)).toEqual(hasFiles ? ['first-format'] : []);
     } finally {
       chmodSync(join(root, directory), 0o700);
@@ -89,7 +84,7 @@ describe.each(['plugins', 'tests/fixtures/plugins'])('插件目录识别：%s', 
       const directory = `${parent}/unfinished`;
       const [root, files] = fixture({ [`${directory}/${entry}`]: '{}' });
       mkdirSync(join(root, directory, 'node_modules'));
-      expect(scanPlugins(root, files, PENDING)).toContainEqual(
+      expect(scanPlugins(root, files)).toContainEqual(
         expect.objectContaining({ rule: 'first-format', path: `${directory}/plugin.json` }),
       );
     },
@@ -97,7 +92,7 @@ describe.each(['plugins', 'tests/fixtures/plugins'])('插件目录识别：%s', 
   test('相邻目录的仓库文件不能让残留目录被当成插件', () => {
     const [root, files] = fixture({ [`${parent}/leftover-next/README.md`]: '' });
     mkdirSync(join(root, parent, 'leftover'), { recursive: true });
-    expect(scanPlugins(root, files, PENDING).map(({ path }) => path)).toEqual([
+    expect(scanPlugins(root, files).map(({ path }) => path)).toEqual([
       `${parent}/leftover-next/plugin.json`,
     ]);
   });
@@ -106,12 +101,10 @@ describe.each(['plugins', 'tests/fixtures/plugins'])('插件目录识别：%s', 
   });
 });
 
-describe('待改造插件的名单（需求 0242）', () => {
-  test('名单里的第 1 版插件不核；名单外的第 1 版报 first-format，写明照第 2 版写', () => {
+describe('第 1 版清单（需求 0242）', () => {
+  test('报 first-format，写明照第 2 版写', () => {
     const problems = scanPlugins(
       ...fixture({
-        'plugins/frozen/plugin.json': firstFormat('alice.frozen'),
-        'plugins/frozen/src/client/store.ts': "localStorage.getItem('key');",
         'tests/fixtures/plugins/stale/plugin.json': firstFormat('alice.stale'),
         'tests/fixtures/plugins/stale/package.json': '{}',
       }),
@@ -123,102 +116,6 @@ describe('待改造插件的名单（需求 0242）', () => {
         message: expect.stringContaining('formatVersion: 2'),
       }),
     ]);
-  });
-
-  test('名单里的插件照样记 id：公共层不许认识它', () => {
-    expect(
-      rulesOf({
-        'plugins/frozen/plugin.json': firstFormat('alice.frozen'),
-        'packages/workbench/src/shell.ts': "const type = 'alice.frozen/card';",
-      }),
-    ).toEqual(['public-plugin']);
-  });
-
-  test('基准上没有名单：长期分支上都没有是引入名单的这一次（不拿名单比）；某条长期分支上有了是基准取错了', () => {
-    const lookup = {
-      baseSource: undefined,
-      longLivedRefs: ['alpha', 'next/plugin-skeleton', 'origin/next/plugin-skeleton'],
-    };
-    expect(baseListOf({ ...lookup, hasList: () => false })).toEqual({
-      ok: true,
-      pendingPaths: undefined,
-    });
-    expect(
-      baseListOf({ ...lookup, hasList: (ref) => ref.endsWith('next/plugin-skeleton') }),
-    ).toEqual({ ok: false, refWithList: 'next/plugin-skeleton' });
-    expect(
-      baseListOf({ ...lookup, baseSource: "['plugins/frozen']", hasList: () => true }),
-    ).toEqual({ ok: true, pendingPaths: ['plugins/frozen'] });
-  });
-
-  test('名单文件里写的路径都读得出来（比较基准那一版只能读源码）', () => {
-    const source = [
-      "export const PENDING_PLUGINS = [\n  'plugins/agent-tree',\n];",
-      "// 说明里的 'x' 不算",
-      "export const PENDING_TESTS = ['tests/chain', 'tests/e2e/a b.spec.ts'];",
-    ].join('\n');
-    expect(pendingPathsIn(source)).toEqual([
-      'plugins/agent-tree',
-      'tests/chain',
-      'tests/e2e/a b.spec.ts',
-    ]);
-  });
-
-  test('只减不加：比基准多出来的报错；少了的不报', () => {
-    const problems = pendingListProblems({
-      pendingPaths: ['plugins/frozen', 'tests/e2e/new.spec.ts'],
-      base: { ...BASE, pendingPaths: ['plugins/frozen', 'plugins/done'] },
-      changes: [],
-      exists: () => true,
-    });
-    expect(problems).toEqual([
-      '待改造名单只减不加：新加了 tests/e2e/new.spec.ts（比较基准 1a2b3c4d，取自 alpha）',
-    ]);
-  });
-
-  test('引入名单的这一次（基准上没有名单）：只核路径都在，名单里的文件这次可以新写、改', () => {
-    const problems = pendingListProblems({
-      pendingPaths: PENDING,
-      base: { ...BASE, pendingPaths: undefined },
-      changes: [{ path: 'tests/e2e/frozen.spec.ts', isDeleted: false }],
-      exists: (path) => path !== 'plugins/frozen',
-    });
-    expect(problems).toEqual([expect.stringContaining('plugins/frozen 不存在')]);
-  });
-
-  test('名单写的路径不存在报错', () => {
-    const problems = pendingListProblems({
-      pendingPaths: PENDING,
-      base: BASE,
-      changes: [],
-      exists: (path) => path !== 'tests/e2e/frozen.spec.ts',
-    });
-    expect(problems).toEqual([expect.stringContaining('tests/e2e/frozen.spec.ts 不存在')]);
-  });
-
-  test('名单里的路径有改动报错，删掉的不算；从名单删掉以后改它不算', () => {
-    const problems = pendingListProblems({
-      pendingPaths: PENDING,
-      base: BASE,
-      changes: [
-        { path: 'plugins/frozen/src/client/index.ts', isDeleted: false },
-        { path: 'plugins/frozen/README.md', isDeleted: true },
-        { path: 'tests/e2e/frozen.spec.ts', isDeleted: false },
-        { path: 'plugins/frozen-next/plugin.json', isDeleted: false },
-      ],
-      exists: () => true,
-    });
-    expect(problems).toEqual([
-      expect.stringContaining('plugins/frozen/src/client/index.ts 在待改造名单里'),
-      expect.stringContaining('tests/e2e/frozen.spec.ts 在待改造名单里'),
-    ]);
-    const afterRework = pendingListProblems({
-      pendingPaths: ['tests/e2e/frozen.spec.ts'],
-      base: BASE,
-      changes: [{ path: 'plugins/frozen/src/client/index.ts', isDeleted: false }],
-      exists: () => true,
-    });
-    expect(afterRework).toEqual([]);
   });
 });
 

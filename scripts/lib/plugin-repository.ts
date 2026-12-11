@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { SOURCE_MANIFEST_FORMAT, sourceManifestSchema } from '@openatelier/sdk';
 import { packageScriptProblemsOf } from '../plugins/plugin-directory.ts';
-import { isPendingPath } from './pending-plugins.ts';
 import { checkPluginSource, checkPublicSource } from './plugin-source-rules.ts';
 import {
   isProductSource,
@@ -119,23 +118,14 @@ function checkPackage(root: string, directory: string): PluginProblem[] {
 
 /**
  * 仓库里插件的合规问题（需求 0106、0243、0242）：`plugins/`、`tests/fixtures/plugins/` 下的目录按第 2 版源清单核，源码按
- * 插件的源码规则核；待改造名单里的插件冻结着，不核，只记下 id（公共层照样不许认识它们）；名单外还是第 1 版（或者清单读
- * 不出来）的直接报错。`packages/`、`apps/` 的源码不许写死插件 id。
+ * 插件的源码规则核；还是第 1 版（或者清单读不出来）的直接报错。`packages/`、`apps/` 的源码不许写死插件 id。
  */
-export function scanPlugins(
-  root: string,
-  repositoryFiles: readonly string[],
-  pendingPaths: readonly string[],
-): PluginProblem[] {
+export function scanPlugins(root: string, repositoryFiles: readonly string[]): PluginProblem[] {
   const problems: PluginProblem[] = [];
   const ids: string[] = [];
   for (const directory of PLUGIN_ROOTS.flatMap((parent) => directories(root, parent))) {
     const hasRepositoryFiles = repositoryFiles.some((path) => path.startsWith(`${directory}/`));
     if (!hasRepositoryFiles) {
-      continue;
-    }
-    if (isPendingPath(directory, pendingPaths)) {
-      ids.push(...pendingIdOf(root, directory));
       continue;
     }
     if (formatVersionAt(root, directory) !== SOURCE_MANIFEST_FORMAT) {
@@ -163,16 +153,9 @@ export function scanPlugins(
   return problems;
 }
 
-// 冻结的插件不按哪一版核，只取清单里的 id；读不出就不记（它在名单里，改不了，也就不会变坏）
-function pendingIdOf(root: string, directory: string): string[] {
-  const raw = jsonAt(root, `${directory}/plugin.json`);
-  const id: unknown = typeof raw === 'object' && raw !== null ? Reflect.get(raw, 'id') : undefined;
-  return typeof id === 'string' ? [id] : [];
-}
-
 function firstFormatProblem(directory: string): PluginProblem {
   return problemAt(readSource(`${directory}/plugin.json`, ''), 'first-format', [
-    `只有待改造名单（scripts/lib/pending-plugins.ts）里的插件还能是第 1 版清单；照第 2 版写（formatVersion: ${String(SOURCE_MANIFEST_FORMAT)}）`,
+    `插件清单照第 2 版写（formatVersion: ${String(SOURCE_MANIFEST_FORMAT)}）`,
     0,
   ]);
 }

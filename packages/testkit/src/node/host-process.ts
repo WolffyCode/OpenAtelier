@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import type { IsolatedEnvironment } from './isolated-environment.ts';
 
 /** 起 host 进程的选项，都可以不给。 */
 export interface HostProcessOptions {
@@ -223,23 +222,4 @@ export async function startHostProcess(options: HostProcessOptions = {}): Promis
       return exit;
     },
   };
-}
-
-/**
- * 在一套隔离环境里起正式入口的 host（装着内部引擎）：数据目录是这套环境的 `openatelierHome`，`HOME` 是它的 `home`，
- * 其余环境变量是它的基础环境（两家 CLI 的配置目录、假模型接口）。几样必须取自同一套环境，所以不让调用方分开给。
- * 子进程的环境变量是继承白名单里的几项加上这份基础环境；基础环境由 `createIsolatedEnvironment` 从零拼出来，不是测试进程的全部环境变量。
- * @throws {Error} 基础环境里带着 `OPENATELIER_HOME` 这类由 host 进程自己定的变量时（建环境时经 `inherited` 塞进去的），不起进程
- * @throws {HostStartError} 进程没打 `READY` 就退出时
- */
-export function startHostIn(environment: IsolatedEnvironment): Promise<HostProcess> {
-  // 基础环境的 HOME 就是这套环境的 home，改由 userHome 交出去
-  const env = Object.fromEntries(
-    Object.entries(environment.baseEnvironment).filter(([name]) => name !== USER_HOME_VARIABLE),
-  );
-  return startHostProcess({
-    home: environment.openatelierHome,
-    userHome: environment.home,
-    env,
-  });
 }

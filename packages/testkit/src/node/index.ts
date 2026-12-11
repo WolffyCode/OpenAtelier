@@ -14,15 +14,6 @@ export {
 } from './fake-agents-host.ts';
 export { fakeAgentsServices } from './fake-agents-services.ts';
 export {
-  isConversationTurn,
-  startFakeModelServer,
-  type FakeModelServer,
-  type FakeModelServerOptions,
-  type ScriptedReply,
-  type ScriptedTurn,
-  type ScriptedTurnInput,
-} from './fake-model-server.ts';
-export {
   startFakeGitHubReleases,
   type FakeAssetView,
   type FakeDownload,
@@ -55,19 +46,12 @@ export {
 } from './plugin-fixtures.ts';
 export { RECORDED_SCRIPT, startRecordingHost, type RecordingHost } from './recording-host.ts';
 export {
-  startHostIn,
   startHostProcess,
   HostStartError,
   type HostExit,
   type HostProcess,
   type HostProcessOptions,
 } from './host-process.ts';
-export {
-  CONFIG_MARKERS,
-  createIsolatedEnvironment,
-  type IsolatedEnvironment,
-} from './isolated-environment.ts';
-export type { ModelApi, RecordedModelRequest } from './model-request.ts';
 export {
   connectProtocolClient,
   frameOf,

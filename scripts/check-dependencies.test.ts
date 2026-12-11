@@ -12,7 +12,6 @@ import {
   checkThirdPartyDependencies,
   type WorkspacePackage,
 } from './check-dependencies.ts';
-import type { EngineDeclaration } from './lib/engine-declaration.ts';
 
 function makePackage(
   name: string,
@@ -29,13 +28,6 @@ function makePluginWithDevDependencies(
 ): WorkspacePackage {
   return { ...makePackage(name, 'plugins/consumer'), devDependencies };
 }
-
-// 编出来的引擎，免得本文件自己被引擎名门禁拦下
-const ENGINE: EngineDeclaration = {
-  name: 'zorbo',
-  packageScope: '@getzorbo/',
-  pluginDependencies: ['@getzorbo/client', '@getzorbo/server'],
-};
 
 const ALL_PACKAGES = [
   makePackage('@openatelier/protocol', 'packages/protocol'),
@@ -133,28 +125,14 @@ describe('内部依赖方向', () => {
 });
 
 describe('第三方依赖', () => {
-  test('引擎的包只在引擎插件里，且版本写死；哪些包算引擎的按引擎插件声明的 scope 认', () => {
-    const engine = makePackage('@openatelier/plugin-engine', 'plugins/engine', {
-      '@getzorbo/server': '0.19.0',
-      '@getzorbo/client': '^0.19.0',
-      '@getzorbo/protocol': '~0.19.0',
-    });
-    const agents = makePackage('@openatelier/plugin-agent-tree', 'plugins/agent-tree', {
-      '@getzorbo/client': '0.19.0',
-    });
-    expect(checkThirdPartyDependencies(engine, ENGINE)).toEqual([
-      expect.stringContaining('@getzorbo/client 要写死版本'),
-      expect.stringContaining('@getzorbo/protocol 要写死版本'),
-    ]);
-    expect(checkThirdPartyDependencies(agents, ENGINE)).toEqual([
-      expect.stringContaining('内部引擎的包只在引擎插件里出现'),
-    ]);
-  });
-
-  test('Electron 只在 Mac 客户端里', () => {
+  test('Electron 只在 Mac 客户端里，且版本写死', () => {
     const web = makePackage('@openatelier/web', 'apps/web', { electron: '44.2.0' });
-    expect(checkThirdPartyDependencies(web, ENGINE)).toEqual([
+    expect(checkThirdPartyDependencies(web)).toEqual([
       expect.stringContaining('Electron 只在 Mac 客户端入口里出现'),
+    ]);
+    const desktop = makePackage('@openatelier/desktop', 'apps/desktop', { electron: '^44.2.0' });
+    expect(checkThirdPartyDependencies(desktop)).toEqual([
+      expect.stringContaining('electron 要写死版本'),
     ]);
   });
 
@@ -163,8 +141,8 @@ describe('第三方依赖', () => {
       react: '^19.3.1',
     });
     const ui = makePackage('@openatelier/ui', 'packages/ui', { react: '^19.3.1' });
-    expect(checkThirdPartyDependencies(clientCore, ENGINE)).toHaveLength(1);
-    expect(checkThirdPartyDependencies(ui, ENGINE)).toEqual([]);
+    expect(checkThirdPartyDependencies(clientCore)).toHaveLength(1);
+    expect(checkThirdPartyDependencies(ui)).toEqual([]);
   });
 });
 
@@ -300,11 +278,6 @@ test('依赖门禁真实入口拒绝假插件导入另一插件包', () => {
   onTestFinished(() => temporary.remove());
   const root = temporary.path;
   const packages = [
-    {
-      path: 'engine',
-      name: '@openatelier/plugin-engine',
-      openatelier: { engine: { name: 'zorbo', packageScope: '@getzorbo/' } },
-    },
     {
       path: 'consumer',
       name: '@openatelier/plugin-consumer',

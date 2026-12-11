@@ -62,8 +62,3 @@ export async function createCard(page: Page, tab: NewTab, size: CardSize): Promi
   }, input);
   return createdCardSchema.parse(created);
 }
-
-/** 只选中这张卡的 CSS 选择器：外观探针只查一张卡时当 `root` 传。 */
-export function cardRoot(cardId: string): string {
-  return `[data-card-id="${cardId}"]`;
-}
