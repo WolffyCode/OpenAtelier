@@ -1,11 +1,12 @@
 import { PLUGIN_API_LEVELS, type AppInfo } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
+import type { HostTimers } from '../timers.ts';
 import { HOST_PLATFORM, releaseAgentOf } from '../updates/release-http.ts';
 import type { ReleaseIndexFeed } from '../updates/release-index-feed.ts';
 import { PluginCatalog } from './market/plugin-catalog.ts';
 import { PluginDownloads } from './market/plugin-downloads.ts';
 import { removeDelistedSystemPlugins } from './market/remove-delisted.ts';
-import type { PluginDataLocator } from './store/disk-effects.ts';
+import type { PluginDataLocator, RuntimeEffect } from './store/disk-effects.ts';
 import type { PluginStore } from './store/plugin-store.ts';
 
 /** 整理插件仓要的东西。 */
@@ -19,6 +20,7 @@ export interface PluginStoreStartup {
   /** 插件的数据在哪：配置服务、状态服务各一份（移除系统插件时数据进废纸篓）。 */
   readonly dataLocators: readonly PluginDataLocator[];
   readonly logger: Pick<Logger, 'info' | 'warn'>;
+  readonly timers: Pick<HostTimers, 'now'>;
 }
 
 /** 整理完的插件仓。 */
@@ -29,9 +31,19 @@ export interface PreparedPluginStore {
   readonly isReadable: boolean;
 }
 
+// 第 8 条只回两种起停：系统插件换回的那一版要起（start），自定义插件停用（stop）
+function logCrashedTrial(logger: Pick<Logger, 'warn'>, effect: RuntimeEffect): void {
+  if (effect.type === 'start') {
+    logger.warn('插件 %s 上次崩在试用中，换回了 %s', effect.id, effect.version);
+  } else if (effect.type === 'stop') {
+    logger.warn('插件 %s 上次崩在试用中，停用了', effect.id);
+  }
+}
+
 /**
  * host 起插件之前整理插件仓（需求 0244 定的顺序，0242 接进 host 启动）：清孤儿和没进成废纸篓的 → 检索读共用检查的总清单 →
- * 移除总清单里已经没有的系统插件 → 清 `staging/`、删不是最新一版的下载。
+ * 移除总清单里已经没有的系统插件 → 上次留下的「试用中」判起不来（需求 0250，设计第 10.6 节第 8 条：系统插件换回上一版、
+ * 别的停用；插件都还没起，起停交给之后的读候选）→ 清 `staging/`、删不是最新一版的下载。
  * 读不了 `installed.json`（读盘出错，没权限、IO 出错这类）不让 host 起不来：记一条警告，这次不清孤儿、不移除系统插件、
  * 不登记插件仓里的插件（之后每一步还要读它，照样会出错），只有仓库插件；下次启动再读。
  * @throws 写不了 `installed.json`、删不掉版本目录、清不了 `staging/` 时
@@ -74,6 +86,12 @@ export async function preparePluginStore(
     for (const { id } of removed) {
       logger.info('系统插件 %s 已经从总清单里撤下，移除了', id);
     }
+    const at = new Date(startup.timers.now()).toISOString();
+    const { runtimeEffects } = await store.apply(
+      [{ type: 'host-starting', at }],
+      startup.dataLocators,
+    );
+    runtimeEffects.forEach((effect) => logCrashedTrial(logger, effect));
   }
   const downloads = new PluginDownloads({
     store,

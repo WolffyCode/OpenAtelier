@@ -14,7 +14,7 @@ import {
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { errorCodeOf } from './testing/fs-connection.ts';
 import { DEMO_BACKEND, labHome } from './testing/plugin-lab.ts';
-import { call, nextId, openClient } from './testing/protocol-session.ts';
+import { activatePlugins, call, nextId, openClient } from './testing/protocol-session.ts';
 
 const LAB_ENTRY = new URL('testing/example-host.ts', import.meta.url);
 // 现构建插件、起真实进程，机器忙时要十几秒
@@ -98,6 +98,7 @@ describe('插件状态（真实 host 进程）', () => {
     home = await labHome();
     host = await startHostProcess({ entry: LAB_ENTRY, home });
     ({ client } = await openClient(host));
+    await activatePlugins(client, [DEMO_BACKEND.id]);
   }, HOST_START_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -216,6 +217,7 @@ test(
     let second: HostProcess | undefined;
     try {
       const firstClient = await openClient(first);
+      await activatePlugins(firstClient.client, [DEMO_BACKEND.id]);
       await call(firstClient.client, `${DEMO_BACKEND.service}.increment`, {});
       await call(firstClient.client, `${DEMO_BACKEND.service}.increment`, {});
       const before = await getCount(firstClient.client);
@@ -226,6 +228,7 @@ test(
       second = await startHostProcess({ entry: LAB_ENTRY, home });
       const reopened = await openClient(second);
       expect(await getCount(reopened.client)).toEqual(before);
+      await activatePlugins(reopened.client, [DEMO_BACKEND.id]);
       // 后台半起来时读的就是这份状态：话题的开场是上次的数，再加一接着往上
       const subscription = nextId('count');
       reopened.client.send({

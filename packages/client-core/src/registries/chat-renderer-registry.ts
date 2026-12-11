@@ -10,7 +10,7 @@ import type {
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
-import type { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginTable } from '../plugins/plugin-table.ts';
 import { rankRenderers } from './chat-renderer-ranking.ts';
 
 /** 同一个渲染器在一张卡里出错几次就停用（需求 0029）。 */
@@ -24,22 +24,22 @@ export class ChatRendererRegistryService extends Service implements ChatRenderer
   private readonly renderers = new Map<string, ChatRendererDefinition>();
   private readonly controls = new Map<string, ComposerControlDefinition>();
   private readonly changes = createChangeNotifier();
-  private readonly roster: PluginRoster;
+  private readonly pluginTable: PluginTable;
   // 出厂插件登记的那几份定义：同样具体时排在第三方的后面
   private readonly bundled = new WeakSet<ChatRendererDefinition>();
 
-  constructor(ctx: Context, roster: PluginRoster) {
+  constructor(ctx: Context, pluginTable: PluginTable) {
     super(ctx, 'chatRenderers');
-    this.roster = roster;
+    this.pluginTable = pluginTable;
   }
 
   register(renderer: ChatRendererDefinition): () => Promise<void> {
-    const kind = this.roster.identityOf(this.ctx.fiber)?.kind;
+    const kind = this.pluginTable.identityOf(this.ctx.fiber)?.kind;
     return this.ctx.effect(() => {
       if (this.renderers.has(renderer.id)) {
         throw new Error(`渲染器 ${renderer.id} 已经登记过了`);
       }
-      const forget = this.roster.note(this.ctx.fiber, 'chatRenderers', renderer.id);
+      const forget = this.pluginTable.note(this.ctx.fiber, 'chatRenderers', renderer.id);
       this.renderers.set(renderer.id, renderer);
       if (kind === 'system' || kind === 'official') {
         this.bundled.add(renderer);
@@ -59,7 +59,7 @@ export class ChatRendererRegistryService extends Service implements ChatRenderer
       if (this.controls.has(control.id)) {
         throw new Error(`输入区控件 ${control.id} 已经加过了`);
       }
-      const forget = this.roster.note(this.ctx.fiber, 'composerControls', control.id);
+      const forget = this.pluginTable.note(this.ctx.fiber, 'composerControls', control.id);
       this.controls.set(control.id, control);
       this.changes.notify();
       return () => {

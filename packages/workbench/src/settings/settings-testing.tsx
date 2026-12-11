@@ -1,9 +1,4 @@
-import {
-  createTestLocalHost,
-  createTestPageLoader,
-  startWorkbench,
-  type WorkbenchRuntime,
-} from '@openatelier/client-core';
+import type { createTestPageLoader, WorkbenchRuntime } from '@openatelier/client-core';
 import {
   defineComponent,
   defineModel,
@@ -28,7 +23,7 @@ import {
 import type { ReactNode } from 'react';
 import { page, type Locator } from 'vitest/browser';
 import { registerTestCards } from '../test-cards.tsx';
-import { renderWorkbench, testNote, testWorkbenchOptions } from '../testing.tsx';
+import { renderWorkbench, startWorkbenchWithLocalHost } from '../testing.tsx';
 
 // 只给设置页的组件测试用：一张有输入框的表单、一张能一直往右开的列表，和几个页签
 
@@ -244,13 +239,7 @@ export async function renderWithSettings(): Promise<{
   /** 装上一个插件，它登记这个设置页签；返回卸掉它的函数。 */
   readonly installPluginTab: (tab: SettingsTabDefinition) => Promise<() => Promise<void>>;
 }> {
-  const options = testWorkbenchOptions();
-  // ctx.hosts 要在工作台之前就位，加载器才跟着本机 host 走
-  const host = createTestLocalHost({ root: options.root });
-  const pages = createTestPageLoader({ root: options.root, roster: options.roster, host });
-  const runtime = await startWorkbench(options);
-  runtime.components.register(testNote.component);
-  runtime.cardTypes.register(testNote.cardType);
+  const { pages, runtime } = await startWorkbenchWithLocalHost();
   registerTestCards(runtime);
   runtime.components.register(form);
   runtime.components.register(level);

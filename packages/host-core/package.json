@@ -8,7 +8,8 @@
     "./release-signing": "./src/updates/release-signing.ts",
     "./plugin-package": "./src/plugins/package/plugin-package.ts",
     "./test-services": "./src/testing/test-services.ts",
-    "./install-fixture": "./src/plugins/store/testing/install-fixture.ts"
+    "./install-fixture": "./src/plugins/store/testing/install-fixture.ts",
+    "./place-package": "./src/plugins/store/testing/place-package.ts"
   },
   "dependencies": {
     "@cordisjs/fs": "workspace:*",

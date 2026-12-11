@@ -1,0 +1,251 @@
+import {
+  componentCondition,
+  isPageCondition,
+  type HostId,
+  type PluginId,
+  type PluginKind,
+  type RegistryEntry,
+} from '@openatelier/protocol';
+import { CARD_COLORS, type CardTypeDefinition, type PluginDiagnostic } from '@openatelier/sdk';
+import type { Context, Fiber } from 'cordis';
+import { fiberChain } from '../fiber-chain.ts';
+import { createChangeNotifier } from '../notifier.ts';
+
+/** 加载器装上的一个插件是谁：id、种类、版本，和产物清单里静态登记的组件、卡片种类（只有这些能登记）。 */
+export interface PluginIdentity {
+  readonly id: PluginId;
+  readonly kind: PluginKind;
+  readonly version: string;
+  readonly components: readonly string[];
+  readonly cardTypes: readonly string[];
+}
+
+/** 一个插件这一次起来以后攒下的：登记了什么（贡献种类 → id）、核对登记时记的诊断。 */
+export interface PluginActivity {
+  readonly identity: PluginIdentity;
+  readonly registered: ReadonlyMap<string, readonly string[]>;
+  readonly diagnostics: readonly PluginDiagnostic[];
+}
+
+interface MutableActivity extends PluginActivity {
+  readonly registered: Map<string, string[]>;
+  readonly diagnostics: PluginDiagnostic[];
+}
+
+/**
+ * 页面上登记着的一个插件：注册表里的那一条，结果报给哪台 host（测试构建编进页面的夹具没连上本机 host 时是 null）。
+ */
+export interface TableEntry {
+  readonly entry: RegistryEntry;
+  readonly hostId: HostId | null;
+}
+
+const COMPONENT_KIND = 'components';
+const CARD_TYPE_KIND = 'cardTypes';
+
+/** 注册表的一条在页面上的身份：静态登记了哪些组件、卡片种类。 */
+export function pluginIdentityOf(entry: RegistryEntry): PluginIdentity {
+  const { registrations } = entry.page;
+  return {
+    id: entry.id,
+    kind: entry.kind,
+    version: entry.version,
+    components: registrations.components.map(({ type }) => type),
+    cardTypes: registrations.cardTypes.map(({ id }) => id),
+  };
+}
+
+function isSameGeneration(first: RegistryEntry, second: RegistryEntry): boolean {
+  return first.version === second.version && first.generation === second.generation;
+}
+
+// 页面这一侧认的条件（设计第 4.2 节）：组件的页签要画了、页面侧的口子被查
+function pageConditionsOf(entry: RegistryEntry): string[] {
+  return entry.page.activation.filter((condition) => isPageCondition(condition));
+}
+
+// 产物清单里的卡片种类跟 sdk 的定义同样的字段；颜色是线上的字符串，不认识的那一种不进宫格
+function declaredCardTypesOf(entry: RegistryEntry): CardTypeDefinition[] {
+  return entry.page.registrations.cardTypes.flatMap((cardType) => {
+    const color = CARD_COLORS.find((each) => each === cardType.color);
+    return color === undefined ? [] : [{ ...cardType, color }];
+  });
+}
+
+/**
+ * 页面上的插件表（需求 0106、0250，方案第 1.1 节的 `PluginTable`，原来的插件身份表并进来）：
+ * - 注册：提供页面的本机 host 推来的注册表里每个有前端部分的插件，产物清单里的组件、卡片种类登记成「已声明」，代码不跑
+ *   （宫格看得到、页签知道组件归谁、该触发谁）；页面这一侧的触发条件也记在这里（设计第 3.2、3.5 节）。
+ * - 身份：哪个 fiber 是哪个插件，它登记了什么。身份只由加载器记，插件改不了，所以登记表能放心按它分种类（系统、官方、
+ *   个人）；登记表从调用方的 fiber 往上找，不是任何插件登记的（外壳自己、测试直接装的）就没有身份。
+ */
+export class PluginTable {
+  private readonly entries = new Map<PluginId, TableEntry>();
+  private readonly byFiber = new WeakMap<Fiber, MutableActivity>();
+  private readonly byComponent = new Map<string, MutableActivity>();
+  private readonly changes = createChangeNotifier();
+  private readonly requestListeners = new Set<(condition: string) => void>();
+
+  /**
+   * 换成这一份注册表（只放有前端部分的）：新加的登记上，没了的撤掉。回撤掉的、换了版本或代数的插件，调用方停掉它们在跑的
+   * 那一代。
+   */
+  apply(entries: readonly TableEntry[]): PluginId[] {
+    const next = new Map(entries.map((each) => [each.entry.id, each]));
+    const stale = [...this.entries].filter(([id, { entry }]) => {
+      const replacement = next.get(id)?.entry;
+      return replacement === undefined || !isSameGeneration(entry, replacement);
+    });
+    const isUnchanged = stale.length === 0 && [...next.keys()].every((id) => this.entries.has(id));
+    this.entries.clear();
+    for (const [id, each] of next) {
+      this.entries.set(id, each);
+    }
+    if (!isUnchanged) {
+      this.changes.notify();
+    }
+    return stale.map(([id]) => id);
+  }
+
+  /** 登记着的这个插件；没登记是 undefined。 */
+  entryOf(id: PluginId): TableEntry | undefined {
+    return this.entries.get(id);
+  }
+
+  /** 页面这一侧认这个条件（`component:<组件 id>`、`extension:<口子>`）的插件。 */
+  idsFor(condition: string): PluginId[] {
+    return [...this.entries.values()]
+      .filter(({ entry }) => pageConditionsOf(entry).includes(condition))
+      .map(({ entry }) => entry.id);
+  }
+
+  /** 声明了这个组件的插件（代码跑没跑都算）；没有插件声明它是 undefined。 */
+  declaredOwnerOf(componentId: string): PluginId | undefined {
+    const found = [...this.entries.values()].find(({ entry }) =>
+      entry.page.registrations.components.some(({ type }) => type === componentId),
+    );
+    return found?.entry.id;
+  }
+
+  /** 登记着的插件声明的卡片种类（宫格里这些格子不等代码跑就在，设计第 3.2 节）。 */
+  declaredCardTypes(): CardTypeDefinition[] {
+    return [...this.entries.values()].flatMap(({ entry }) => declaredCardTypesOf(entry));
+  }
+
+  /**
+   * 外壳要画一个组件、它没挂上：声明了它的插件就触发（交给 {@link PluginTable.onRequest} 的触发器）。返回有没有插件声明它；
+   * 没有就是真的「没这个组件」。
+   */
+  requestComponent(componentId: string): boolean {
+    if (this.declaredOwnerOf(componentId) === undefined) {
+      return false;
+    }
+    const condition = componentCondition(componentId);
+    for (const listener of this.requestListeners) {
+      listener(condition);
+    }
+    return true;
+  }
+
+  /** 触发器订外壳发来的条件；返回取消的函数。 */
+  onRequest(listener: (condition: string) => void): () => void {
+    this.requestListeners.add(listener);
+    return () => this.requestListeners.delete(listener);
+  }
+
+  /** 加载器起插件时调：这个 fiber 和它下面的都算这个插件。返回这一次攒下的东西，插件重起时换一份新的。 */
+  attach(fiber: Fiber, identity: PluginIdentity): PluginActivity {
+    const activity: MutableActivity = { identity, registered: new Map(), diagnostics: [] };
+    this.byFiber.set(fiber, activity);
+    return activity;
+  }
+
+  /** 调用方是哪个插件；不是加载器装的插件时是 `undefined`。 */
+  identityOf(fiber: Fiber): PluginIdentity | undefined {
+    return this.activityOf(fiber)?.identity;
+  }
+
+  /**
+   * 记下调用方登记了一项，登记撤掉时调返回的函数忘掉它。不是插件登记的不记。
+   * @throws 登记的是组件或卡片种类、产物清单的静态登记里却没有这一项时：这次登记被拒，诊断记在这个插件上
+   */
+  note(fiber: Fiber, kindName: string, id: string): () => void {
+    const activity = this.activityOf(fiber);
+    if (activity === undefined) {
+      return () => undefined;
+    }
+    this.assertDeclared(activity, kindName, id);
+    if (kindName === COMPONENT_KIND) {
+      if (this.byComponent.has(id)) {
+        throw new Error(`组件 ${id} 已经有插件归属，不能重复登记`);
+      }
+      this.byComponent.set(id, activity);
+    }
+    const ids = activity.registered.get(kindName) ?? [];
+    activity.registered.set(kindName, [...ids, id]);
+    this.changes.notify();
+    return () => {
+      if (kindName === COMPONENT_KIND) {
+        this.byComponent.delete(id);
+      }
+      const remaining = (activity.registered.get(kindName) ?? []).filter((each) => each !== id);
+      activity.registered.set(kindName, remaining);
+      this.changes.notify();
+    };
+  }
+
+  /**
+   * 外壳在模型 create 之前调用：按实际组件登记认领模型及其子 fiber，不按类型名前缀猜身份。
+   * 不是插件登记的组件不认领；归属随模型上下文销毁而撤销，已有直接归属时拒绝覆盖。
+   */
+  adopt(context: Context, componentId: string): void {
+    const activity = this.byComponent.get(componentId);
+    if (activity === undefined) {
+      return;
+    }
+    if (this.byFiber.has(context.fiber)) {
+      throw new Error(`模型 ${context.fiber.name} 已经有插件归属，不能再次认领`);
+    }
+    context.effect(() => {
+      this.byFiber.set(context.fiber, activity);
+      return () => {
+        this.byFiber.delete(context.fiber);
+      };
+    }, `plugin ownership: ${componentId}`);
+  }
+
+  /** 注册表换了、有插件登记或撤掉了什么、记了诊断就调 `listener`；返回取消订阅的函数。 */
+  subscribe(listener: () => void): () => void {
+    return this.changes.subscribe(listener);
+  }
+
+  private activityOf(fiber: Fiber): MutableActivity | undefined {
+    for (const each of fiberChain(fiber)) {
+      const activity = this.byFiber.get(each);
+      if (activity !== undefined) {
+        return activity;
+      }
+    }
+    return undefined;
+  }
+
+  // 组件、卡片种类按产物清单的静态登记核对（设计第 3.2、3.3 节）；别的种类运行时才记，不查
+  private assertDeclared(activity: MutableActivity, kindName: string, id: string) {
+    const { identity } = activity;
+    const declared = new Map<string, readonly string[]>([
+      [COMPONENT_KIND, identity.components],
+      [CARD_TYPE_KIND, identity.cardTypes],
+    ]).get(kindName);
+    if (declared === undefined || declared.includes(id)) {
+      return;
+    }
+    activity.diagnostics.push({
+      code: 'undeclared-component',
+      params: { kind: kindName, type: id },
+    });
+    this.changes.notify();
+    throw new Error(
+      `插件 ${identity.id} 的产物清单 registrations.${kindName} 里没有 ${id}，不能登记：先在源清单里声明`,
+    );
+  }
+}

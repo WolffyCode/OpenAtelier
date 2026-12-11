@@ -10,7 +10,7 @@ import {
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { OverlayRegistryService } from '../overlays/overlay-service.ts';
-import { PluginRoster } from '../plugins/plugin-roster.ts';
+import { PluginTable } from '../plugins/plugin-table.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
 import { ShortcutCatalogService } from './shortcut-catalog.ts';
@@ -41,11 +41,16 @@ function component(type: string, options: { name?: string; hasShortcuts?: boolea
 
 function setUp() {
   const root = new RootContext();
-  const roster = new PluginRoster();
-  const components = new ComponentRegistryService(root, roster);
-  const cardTypes = new CardTypeRegistryService(root, roster);
-  const overlays = new OverlayRegistryService(root, roster);
-  const catalog = new ShortcutCatalogService(root, { components, cardTypes, overlays, roster });
+  const pluginTable = new PluginTable();
+  const components = new ComponentRegistryService(root, pluginTable);
+  const cardTypes = new CardTypeRegistryService(root, pluginTable);
+  const overlays = new OverlayRegistryService(root, pluginTable);
+  const catalog = new ShortcutCatalogService(root, {
+    components,
+    cardTypes,
+    overlays,
+    pluginTable,
+  });
   return { root, components, cardTypes, overlays, catalog };
 }
 

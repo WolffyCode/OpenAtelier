@@ -184,8 +184,18 @@ export {
 export type { OpenDelivery } from './routing/open-delivery.ts';
 export { FilePickerRegistryService } from './overlays/file-picker-service.ts';
 export { createClientAppInfo, TEST_APP } from './plugins/app-info.ts';
-export { PageLoader, type BuiltInPlugin, type PageLoaderOptions } from './plugins/page-loader.ts';
-export { PluginRoster, type PluginActivity, type PluginIdentity } from './plugins/plugin-roster.ts';
+export {
+  PageActivator,
+  type BuiltInPlugin,
+  type PageActivatorOptions,
+} from './plugins/page-activator.ts';
+export { PageLoader, type PageLoaderOptions } from './plugins/page-loader.ts';
+export {
+  PluginTable,
+  type PluginActivity,
+  type PluginIdentity,
+  type TableEntry,
+} from './plugins/plugin-table.ts';
 export {
   createTestLocalHost,
   createTestPageLoader,

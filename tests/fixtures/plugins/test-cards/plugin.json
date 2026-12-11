@@ -38,6 +38,106 @@
       {
         "type": "alice.test-cards/config"
       }
+    ],
+    "cardTypes": [
+      {
+        "id": "alice.test-cards/note",
+        "title": {
+          "zh-CN": "便签",
+          "en": "Note"
+        },
+        "icon": "sticky-note",
+        "color": "yellow",
+        "defaultSize": {
+          "w": 8,
+          "h": 8
+        },
+        "component": "alice.test-cards/note"
+      },
+      {
+        "id": "alice.test-cards/counter",
+        "title": {
+          "zh-CN": "计数器",
+          "en": "Counter"
+        },
+        "icon": "calculator",
+        "color": "blue",
+        "defaultSize": {
+          "w": 8,
+          "h": 8
+        },
+        "component": "alice.test-cards/counter"
+      },
+      {
+        "id": "alice.test-cards/faulty",
+        "title": {
+          "zh-CN": "出错卡",
+          "en": "Faulty card"
+        },
+        "icon": "bug",
+        "color": "red",
+        "defaultSize": {
+          "w": 8,
+          "h": 8
+        },
+        "component": "alice.test-cards/faulty"
+      },
+      {
+        "id": "alice.test-cards/links",
+        "title": {
+          "zh-CN": "链接",
+          "en": "Links"
+        },
+        "icon": "link",
+        "color": "purple",
+        "defaultSize": {
+          "w": 6,
+          "h": 9
+        },
+        "component": "alice.test-cards/links"
+      },
+      {
+        "id": "alice.test-cards/text-page",
+        "title": {
+          "zh-CN": "文本",
+          "en": "Text"
+        },
+        "icon": "file-text",
+        "color": "teal",
+        "defaultSize": {
+          "w": 8,
+          "h": 7
+        },
+        "component": "alice.test-cards/text-page"
+      },
+      {
+        "id": "alice.test-cards/web-page",
+        "title": {
+          "zh-CN": "网页",
+          "en": "Web page"
+        },
+        "icon": "globe",
+        "color": "green",
+        "defaultSize": {
+          "w": 9,
+          "h": 8
+        },
+        "component": "alice.test-cards/web-page"
+      },
+      {
+        "id": "alice.test-cards/broken",
+        "title": {
+          "zh-CN": "建不起来的卡",
+          "en": "Card that fails to load"
+        },
+        "icon": "triangle-alert",
+        "color": "brown",
+        "defaultSize": {
+          "w": 8,
+          "h": 8
+        },
+        "component": "alice.test-cards/broken"
+      }
     ]
   }
 }

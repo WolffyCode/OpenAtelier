@@ -7,8 +7,9 @@ import {
   createClientRoot,
   createWebSocketConnector,
   HostsService,
+  PageActivator,
   PageLoader,
-  PluginRoster,
+  PluginTable,
   startWorkbench,
   StateService,
   WORKBENCH_DATABASE,
@@ -72,27 +73,30 @@ function mount(props: LiveWorkbenchProps): void {
   );
 }
 
+// 浏览器的计时器：host 连接重连、插件前端部分的时限都用它
+function afterDelay(delayMs: number, callback: () => void): () => void {
+  const timer = setTimeout(callback, delayMs);
+  return () => clearTimeout(timer);
+}
+
 // 页面上的 ctx.hosts、ctx.config、ctx.state、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
-// 开发页面从 pnpm dev:web，测试构建从测试钩子。插件不编进页面：加载器按本机 host 的注册表从同源地址取前端部分（需求 0242），
-// 插件要的登记表由工作台建好以后它们才 apply
+// 开发页面从 pnpm dev:web，测试构建从测试钩子。插件不编进页面：按本机 host 的注册表登记，触发了才从同源地址取前端部分
+// （需求 0242、0250），插件要的登记表由工作台建好以后它们才 apply
 function startHosts(
   root: ClientRoot,
-  roster: PluginRoster,
+  pluginTable: PluginTable,
   builtIn: readonly BuiltInPlugin[],
 ): {
   readonly hosts: HostsService;
   readonly config: ConfigService;
   readonly state: StateService;
   readonly conversations: ConversationsService;
-  readonly pages: PageLoader;
+  readonly pages: PageActivator;
 } {
   const hosts = new HostsService(root, {
     platform: {
       connect: createWebSocketConnector(WebSocket),
-      afterDelay: (delayMs, callback) => {
-        const timer = setTimeout(callback, delayMs);
-        return () => clearTimeout(timer);
-      },
+      afterDelay,
       now: () => Date.now(),
     },
     identity: {
@@ -101,19 +105,25 @@ function startHosts(
       version: appVersion,
     },
   });
-  const config = new ConfigService(root, { hosts, cache: createConfigCache(), roster });
+  const config = new ConfigService(root, { hosts, cache: createConfigCache(), pluginTable });
   // 归属跟配置共用同一张身份表：模型里的调用按登记组件的插件算
-  const state = new StateService(root, { hosts, roster, cache: createStateCache() });
+  const state = new StateService(root, { hosts, pluginTable, cache: createStateCache() });
   const conversations = new ConversationsService(root, {
     hosts,
     randomUUID: () => crypto.randomUUID(),
   });
-  const pages = new PageLoader(root, {
-    roster,
-    origin: location.origin,
+  const loader = new PageLoader(root, {
+    pluginTable,
     importModule: (url) => import(/* @vite-ignore */ url),
-    builtIn,
+    // 先同源取一次：取不到（断网、连接断了）只在这个窗口算，取得到以后 import 出错才是插件起不来；第二次取走浏览器缓存
+    isReachable: (url) =>
+      fetch(url).then(
+        (response) => response.ok,
+        () => false,
+      ),
+    afterDelay,
   });
+  const pages = new PageActivator(root, { pluginTable, loader, origin: location.origin, builtIn });
   return { hosts, config, state, conversations, pages };
 }
 
@@ -200,10 +210,10 @@ async function start(): Promise<void> {
   const root = createClientRoot();
   logToConsole(root);
   root.provide('clipboard', createBrowserClipboard());
-  const roster = new PluginRoster();
+  const pluginTable = new PluginTable();
   // 正式构建里 MODE 是 production，这一段连同测试钩子在打包时整个去掉
   const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
-  const { hosts, config, pages } = startHosts(root, roster, testing?.testPlugins ?? []);
+  const { hosts, config, pages } = startHosts(root, pluginTable, testing?.testPlugins ?? []);
   const keyboardPlatform = keyboardPlatformOf(navigator.platform);
   const keyboard = liveKeyboard(config, keyboardPlatform);
   const fullScreen = fullScreenKeyboardOf(keyboard);
@@ -215,7 +225,7 @@ async function start(): Promise<void> {
   });
   const runtime = await startWorkbench({
     root,
-    roster,
+    pluginTable,
     firstCanvas: firstCanvasOf(locale.get()),
     unreadableCanvas: unreadableCanvasOf(locale.get()),
     platform: testing?.faults.wrap(platform) ?? platform,
@@ -253,7 +263,7 @@ async function start(): Promise<void> {
     onRecordingChange: fullScreen.setRecording,
     ...appUpdatePropsOf(hosts),
   });
-  // 测试构建编进页面的夹具经加载器异步起：起好了再标 ready，端到端一 ready 就要用它们登记的卡片类型
+  // 测试构建编进页面的夹具先登记、要画时才起：登记和画布打开时触发的那些都做完了再标 ready
   if (testing !== undefined) {
     await pages.whenSettled();
   }

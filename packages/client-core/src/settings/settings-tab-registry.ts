@@ -1,7 +1,7 @@
 import type { SettingsTabDefinition, SettingsTabRegistry } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
-import type { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginTable } from '../plugins/plugin-table.ts';
 
 /** 设置页签分两组：壳子登记的是系统的，插件登记的都是组件的（需求 0235）。 */
 export type SettingsTabGroup = 'system' | 'component';
@@ -44,17 +44,17 @@ export class SettingsTabRegistryService extends Service implements SettingsTabRe
   // 角标读出错过的页签：界面每次重画都会读，同一个页签只记第一次
   private readonly failedBadges = new Set<string>();
   private listCache: Partial<Record<SettingsTabGroup, readonly SettingsTabDefinition[]>> = {};
-  private readonly roster: PluginRoster;
+  private readonly pluginTable: PluginTable;
 
-  constructor(ctx: Context, roster: PluginRoster) {
+  constructor(ctx: Context, pluginTable: PluginTable) {
     super(ctx, 'settingsTabs');
-    this.roster = roster;
+    this.pluginTable = pluginTable;
   }
 
   register(tab: SettingsTabDefinition): () => Promise<void> {
     return this.ctx.effect(() => {
       this.assertFree(tab.id);
-      const forget = this.roster.note(this.ctx.fiber, 'settingsTabs', tab.id);
+      const forget = this.pluginTable.note(this.ctx.fiber, 'settingsTabs', tab.id);
       this.componentTabs.set(tab.id, tab);
       this.handleChange();
       return () => {
@@ -72,7 +72,7 @@ export class SettingsTabRegistryService extends Service implements SettingsTabRe
    */
   registerSystem(tab: SystemSettingsTab): () => void {
     const { id } = tab.definition;
-    const caller = this.roster.identityOf(this.ctx.fiber);
+    const caller = this.pluginTable.identityOf(this.ctx.fiber);
     if (caller !== undefined) {
       throw new Error(`插件 ${caller.id} 不能登记系统设置页签 ${id}：系统页签只由壳子登记`);
     }

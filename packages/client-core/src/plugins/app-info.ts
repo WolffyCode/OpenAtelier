@@ -6,8 +6,8 @@ import {
 } from '@openatelier/sdk';
 
 /**
- * 页面上的 `ctx.app`（需求 0106）：入口给完整版本号（构建时写进页面）和键盘按哪个系统认，通道从版本号里取，接口级别
- * 就是本机的。`paths` 只有后台半有，前端半读它抛错。
+ * 页面上的 `ctx.app`（需求 0106、0250）：入口给完整版本号（构建时写进页面）和键盘按哪个系统认，通道从版本号里取，插件接口级别
+ * 是页面这一侧的范围。
  * @throws 版本号不是完整写法时
  */
 export function createClientAppInfo(input: {
@@ -18,12 +18,8 @@ export function createClientAppInfo(input: {
   return {
     version: input.version,
     channel,
-    // AppInfo 换成两侧的范围归 K5（0238「旧东西由谁删」表）；这之前页面报页面那一侧的级别
-    api: PLUGIN_API_LEVELS.page.level,
+    pluginApi: PLUGIN_API_LEVELS.page,
     keyboardPlatform: input.keyboardPlatform,
-    get paths(): AppInfo['paths'] {
-      throw new Error('前端半没有 host 上的目录：ctx.app.paths 只在后台半有');
-    },
   };
 }
 

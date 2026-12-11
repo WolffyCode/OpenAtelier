@@ -1,4 +1,5 @@
-// host 起插件之前整理插件仓（需求 0242 接线，顺序是 0244 定的）：撤下的系统插件移除、staging 清掉，读候选时已经看不到它们
+// host 起插件之前整理插件仓（需求 0242 接线，顺序是 0244 定的）：撤下的系统插件移除、上次留下的 trial 判起不来（0250）、
+// staging 清掉，读候选时已经看不到它们
 import { execFile } from 'node:child_process';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -7,6 +8,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { indexFixture } from '../updates/release-index-testing.ts';
 import { installedWith, pluginEntryOf } from './market/market-testing.ts';
 import { preparePluginStore } from './plugin-startup.ts';
+import { nextInstalled } from './store/installed-record.ts';
 import { PluginStore } from './store/plugin-store.ts';
 
 const DELISTED = 'openatelier.demo-service';
@@ -58,6 +60,7 @@ test('有共用检查：移除总清单里没有的系统插件、清掉 staging
     app: { version: '1.0.0-beta', channel: 'beta' },
     downloads: { baseUrl: 'https://github.invalid', proxy: undefined },
     dataLocators: [],
+    timers: { now: () => 0 },
     logger: { info: (...args: unknown[]) => infos.push(args.join(' ')), warn: () => undefined },
   });
   const { state } = await store.read();
@@ -76,6 +79,7 @@ test('没有共用检查（开发版、alpha、测试 host）：什么都不移�
     app: { version: '0.0.0-alpha', channel: 'alpha' },
     downloads: { baseUrl: 'https://github.invalid', proxy: undefined },
     dataLocators: [],
+    timers: { now: () => 0 },
     logger: { info: () => undefined, warn: () => undefined },
   });
   const { state } = await store.read();
@@ -98,6 +102,7 @@ test('installed.json 读盘出错：只记警告、不移除任何东西，回�
     app: { version: '1.0.0-beta', channel: 'beta' },
     downloads: { baseUrl: 'https://github.invalid', proxy: undefined },
     dataLocators: [],
+    timers: { now: () => 0 },
     logger: { info: () => undefined, warn: (...args: unknown[]) => warnings.push(args.join(' ')) },
   });
   expect(isReadable).toBe(false);
@@ -106,4 +111,34 @@ test('installed.json 读盘出错：只记警告、不移除任何东西，回�
   expect(await readdir(join(store.paths.store, DELISTED))).toEqual([VERSION]);
   expect(await readdir(store.paths.staging)).toEqual([]);
   catalog.stop();
+});
+
+test('上次留下的「试用中」：判成崩在试用中（第 8 条），trial 删掉、记下换回的结果', async () => {
+  const { state } = await store.read();
+  const onTrial = nextInstalled(state, {
+    type: 'trial-started',
+    id: KEPT,
+    version: VERSION,
+    generation: 1,
+    at: '2026-12-11T00:00:00.000Z',
+  }).state;
+  await store.write(onTrial);
+  const warnings: string[] = [];
+  await preparePluginStore({
+    store,
+    feed: undefined,
+    app: { version: '0.0.0-alpha', channel: 'alpha' },
+    downloads: { baseUrl: 'https://github.invalid', proxy: undefined },
+    dataLocators: [],
+    timers: { now: () => Date.parse('2026-12-11T01:00:00.000Z') },
+    logger: { info: () => undefined, warn: (...args: unknown[]) => warnings.push(args.join(' ')) },
+  });
+  const after = (await store.read()).state.plugins[KEPT];
+  expect(after?.trial).toBeUndefined();
+  // 系统插件没有上一版：记下「没得换」，等更新软件
+  expect(after?.fallback).toEqual({
+    bad: VERSION,
+    now: 'none',
+    problem: { code: 'crashed-during-trial', at: '2026-12-11T01:00:00.000Z' },
+  });
 });

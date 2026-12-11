@@ -1,7 +1,7 @@
 import type { ComponentDefinition, ComponentRegistry } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
-import type { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginTable } from '../plugins/plugin-table.ts';
 
 /**
  * 组件登记表 `ctx.components` 的实现：登记是登记方 fiber 上的副作用，插件卸掉时自动撤掉。插件只能登记它清单里声明了的
@@ -10,11 +10,11 @@ import type { PluginRoster } from '../plugins/plugin-roster.ts';
 export class ComponentRegistryService extends Service implements ComponentRegistry {
   private readonly byId = new Map<string, ComponentDefinition>();
   private readonly changes = createChangeNotifier();
-  private readonly roster: PluginRoster;
+  private readonly pluginTable: PluginTable;
 
-  constructor(ctx: Context, roster: PluginRoster) {
+  constructor(ctx: Context, pluginTable: PluginTable) {
     super(ctx, 'components');
-    this.roster = roster;
+    this.pluginTable = pluginTable;
   }
 
   register(component: ComponentDefinition): () => Promise<void> {
@@ -22,7 +22,7 @@ export class ComponentRegistryService extends Service implements ComponentRegist
       if (this.byId.has(component.id)) {
         throw new Error(`组件 ${component.id} 已经登记过了`);
       }
-      const forget = this.roster.note(this.ctx.fiber, 'components', component.id);
+      const forget = this.pluginTable.note(this.ctx.fiber, 'components', component.id);
       this.byId.set(component.id, component);
       this.changes.notify();
       return () => {

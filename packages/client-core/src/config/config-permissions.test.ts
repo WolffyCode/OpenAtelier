@@ -12,7 +12,7 @@ import type { PluginKind } from '@openatelier/protocol';
 import { afterEach, expect, test } from 'vitest';
 import { createTestHosts, settle, TEST_ENDPOINT } from '../hosts/testing.ts';
 import { createModelInstance } from '../models/model-instance.ts';
-import { PluginRoster } from '../plugins/plugin-roster.ts';
+import { PluginTable } from '../plugins/plugin-table.ts';
 import { startTestPlugin } from '../plugins/testing.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
 import { ConfigService } from './config-service.ts';
@@ -38,13 +38,13 @@ async function setup(kind: PluginKind) {
   const testHosts = createTestHosts({ endpoint: { ...TEST_ENDPOINT, isLocal: true } });
   const { root } = testHosts;
   roots.push(root);
-  const roster = new PluginRoster();
+  const pluginTable = new PluginTable();
   const config = new ConfigService(root, {
     hosts: testHosts.hosts,
-    roster,
+    pluginTable,
     cache: { read: () => undefined, write: () => undefined },
   });
-  const registry = new ComponentRegistryService(root, roster);
+  const registry = new ComponentRegistryService(root, pluginTable);
   const model = defineModel({
     type: `${OWN.category}/settings`,
     params: z.object({}),
@@ -55,7 +55,7 @@ async function setup(kind: PluginKind) {
       return { state: {}, commands: {} };
     },
   });
-  const pluginContext = await startTestPlugin(root, roster, {
+  const pluginContext = await startTestPlugin(root, pluginTable, {
     id: OWN.category,
     kind,
     inject: ['config', 'components'],
@@ -79,7 +79,7 @@ async function setup(kind: PluginKind) {
     id: 'settings-instance',
     definition: model,
     params: {},
-    prepareContext: (context) => roster.adopt(context, component.id),
+    prepareContext: (context) => pluginTable.adopt(context, component.id),
   });
   return { ...testHosts, config, pluginContext, modelContext: instance.context };
 }

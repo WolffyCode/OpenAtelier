@@ -1,6 +1,6 @@
 /**
  * 第 2 版插件拿到的 ctx（需求 0238「设计」第 3～5 条冻结，需求 0243 先落类型）：两侧的门面、提供服务的句柄、两侧的
- * ctx。这里只有类型，实现归 K5（`app.pluginApi`）、K6（`services`、`extensions`、门面）、K14（`secrets`）、K15（服务状态）。
+ * ctx。这里只有类型，实现归 K5（`app`、`paths`，需求 0250 已落：运行时就是插件自己的隔离上下文，成员挂在上面）、K6（`services`、`extensions`、门面）、K14（`secrets`）、K15（服务状态）。
  * 在那之前插件照这里写、打包（K2 的记录登记就按这几样跑），但还加载不起来：第 2 版插件要等 K3、K5 的装载和触发。
  *
  * 放在子路径 `@openatelier/sdk/plugin-context`、不进主入口：`ProvidedService`、`ServiceStatus`、`TopicListener` 跟现在
@@ -11,7 +11,6 @@ import type {
   CapabilityReport,
   DisplayText,
   HostId,
-  PluginApiRange,
   RpcInput,
   RpcOutput,
   ServiceContract,
@@ -24,12 +23,10 @@ import type {
   RuntimeOf,
 } from './extensions.ts';
 import type { CallOptions, TopicListener as SpecTopicListener, WithHost } from './hosts.ts';
-import type { PluginSelf } from './plugin-api.ts';
+import type { AppInfo, HostPaths, PluginSelf } from './plugin-api.ts';
 import type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 import type { ServiceImplementation } from './remote.ts';
 import type { SecretsApi } from './secrets.ts';
-import type { KeyboardPlatform } from './shortcut.ts';
-import type { ReleaseChannel } from './version.ts';
 
 /**
  * 门面上一个服务现在的状态（需求 0238「设计」第 3 条，设计第 5.3 节）。`updating` 时调用回「暂时不可用」、订阅照「不可用」
@@ -117,12 +114,7 @@ interface ProvideOptions {
 export interface PluginContextBase {
   readonly self: PluginSelf;
   /** 软件的版本、通道，这一侧内核公布的插件接口级别范围，按这一侧认的键盘。 */
-  readonly app: {
-    readonly version: string;
-    readonly channel: ReleaseChannel;
-    readonly pluginApi: PluginApiRange;
-    readonly keyboardPlatform: KeyboardPlatform;
-  };
+  readonly app: AppInfo;
   /** 扩展点：读别人往一个口子里插的条目，或者往别人的口子里插。名字不在清单 `requires.extensionPoints` 里就抛「没有声明」。 */
   readonly extensions: {
     read<Point extends ExtensionPointContract>(
@@ -162,5 +154,5 @@ export interface HostPluginContext extends PluginContextBase {
     ): ProvidedService;
   };
   readonly secrets: SecretsApi;
-  readonly paths: { readonly privateWorkspaces: string };
+  readonly paths: HostPaths;
 }

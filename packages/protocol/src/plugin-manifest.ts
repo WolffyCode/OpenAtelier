@@ -383,6 +383,58 @@ export const registrationsSchema = z.object({
 /** 静态登记，见 {@link registrationsSchema}。 */
 export type Registrations = z.output<typeof registrationsSchema>;
 
+/** 触发条件（设计第 4.2 节）的写法只在这里：host 起来（系统插件）。 */
+export const STARTUP_CONDITION = 'startup';
+const COMPONENT_CONDITION_PREFIX = 'component:';
+const EXTENSION_CONDITION_PREFIX = 'extension:';
+// 内核开的口子：被查的时候不用叫醒谁（内核自己一直在）
+const KERNEL_NAME_PREFIX = 'openatelier.shell/';
+
+/** 这个组件的页签要画了。 */
+export function componentCondition(componentId: string): string {
+  return `${COMPONENT_CONDITION_PREFIX}${componentId}`;
+}
+
+/** 有人查这个口子里的条目。 */
+export function extensionCondition(point: string): string {
+  return `${EXTENSION_CONDITION_PREFIX}${point}`;
+}
+
+/** 后台部分认的条件：host 起来、host 侧的口子被查。 */
+export function isHostCondition(condition: string): boolean {
+  return condition === STARTUP_CONDITION || condition.startsWith(EXTENSION_CONDITION_PREFIX);
+}
+
+/** 前端部分认的条件：组件的页签要画了、页面侧的口子被查。 */
+export function isPageCondition(condition: string): boolean {
+  return (
+    condition.startsWith(COMPONENT_CONDITION_PREFIX) ||
+    condition.startsWith(EXTENSION_CONDITION_PREFIX)
+  );
+}
+
+/**
+ * 触发条件（设计第 4.2 节，作者一般不用写）：系统插件 `startup`，组件 `component:<id>`，插进别的插件口子的 `extension:<口子>`，
+ * 加上作者写的。打包写进产物清单、测试构建拼夹具的注册表都用它，只此一份。
+ */
+export function activationOf(
+  manifest: {
+    readonly kind?: string | undefined;
+    readonly activation?: readonly string[] | undefined;
+  },
+  registrations: Pick<Registrations, 'components' | 'extensions'>,
+): string[] {
+  const conditions = [
+    ...(manifest.kind === 'system' ? [STARTUP_CONDITION] : []),
+    ...registrations.components.map((component) => componentCondition(component.type)),
+    ...Object.keys(registrations.extensions)
+      .filter((point) => !point.startsWith(KERNEL_NAME_PREFIX))
+      .map((point) => extensionCondition(point)),
+    ...(manifest.activation ?? []),
+  ];
+  return [...new Set(conditions)];
+}
+
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 
 /** 两侧各用了第几级插件接口；没有那一侧就不写。 */

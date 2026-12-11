@@ -600,3 +600,55 @@ describe('一审改的（需求 0239）', () => {
     });
   });
 });
+
+function placedEvent(version: string) {
+  return {
+    type: 'placed',
+    id: ID,
+    version,
+    fingerprint: version,
+    kind: 'official',
+    origin: 'market',
+    name: { 'zh-CN': '演示', en: 'Demo' },
+    confirmedCapabilities: '',
+  } as const;
+}
+
+describe('照状态机记事件 apply（需求 0250）', () => {
+  test('几次一起调排成一队：后写的不盖掉先写的；回剩下要编排做的起停', async () => {
+    const { home, trashBin } = await setUp();
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: trashInto(trashBin) });
+    await store.apply([placedEvent(V1)], []);
+    const [trial, failed] = await Promise.all([
+      store.apply([{ type: 'trial-started', id: ID, version: V1, generation: 1, at: 'a' }], []),
+      store.apply(
+        [
+          {
+            type: 'failed',
+            id: ID,
+            version: V1,
+            problem: { code: 'apply-failed' },
+            at: 'b',
+          },
+        ],
+        [],
+      ),
+    ]);
+    expect(trial.state.plugins[ID]?.trial).toBeDefined();
+    expect(failed.runtimeEffects).toEqual([{ type: 'stop', id: ID }]);
+    const { state } = await store.read();
+    expect(state.plugins[ID]).toMatchObject({ isEnabled: false, disabledReason: 'problem' });
+    expect(state.plugins[ID]?.trial).toBeUndefined();
+  });
+
+  test('installed.json 内容坏了：什么都不改、不写，回没记上', async () => {
+    const { home, trashBin } = await setUp();
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: trashInto(trashBin) });
+    await store.apply([placedEvent(V1)], []);
+    const broken = '{"format": 1, "plu';
+    await writeFile(store.paths.installedFile, broken);
+    const change = await store.apply([{ type: 'host-stopping' }], []);
+    expect(change).toMatchObject({ isRecorded: false, runtimeEffects: [] });
+    expect(await readFile(store.paths.installedFile, 'utf8')).toBe(broken);
+  });
+});

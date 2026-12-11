@@ -729,14 +729,14 @@ function provideControl(
 
 /**
  * 假 host 的服务：在 `ctx.remote` 上提供内存里的 `agents`、`workspaces`，以及测试用的 `fakeAgentsControl`。
- * 不带目录新建的对话照引擎插件放在 `ctx.app.paths.privateWorkspaces` 下。只有测试入口
+ * 不带目录新建的对话照引擎插件放在 `ctx.paths.privateWorkspaces` 下。只有测试入口
  * （`apps/host/src/testing/fake-agents-host.ts`）把它直接挂在 host 上（不经插件），正式入口、开发入口不挂。
  */
 export const fakeAgentsServices = {
   name: 'fake-agents',
-  inject: ['remote', 'app'],
+  inject: ['remote', 'paths'],
   apply(ctx: Context): void {
-    const data = new FakeData(ctx.app.paths.privateWorkspaces);
+    const data = new FakeData(ctx.paths.privateWorkspaces);
     const agents = ctx.remote.provide(agentsContract, {
       methods: {
         ...agentReadMethods(data),

@@ -164,22 +164,18 @@ export {
 export type { PlatformCapabilities } from './platform.ts';
 export {
   isPluginDiagnosticCode,
-  isPluginServiceName,
   isPluginState,
   isStoppedByHost,
   PLUGIN_DIAGNOSTIC_CODES,
   PLUGIN_MAX_FAILURES,
-  PLUGIN_SERVICES,
   PLUGIN_API_LEVELS,
   PLUGIN_STATES,
   type AppInfo,
+  type HostPaths,
   type PluginDiagnostic,
   type PluginDiagnosticCode,
   type PluginCaller,
   type PluginSelf,
-  type PluginServiceInfo,
-  type PluginServiceName,
-  type PluginSide,
   type PluginState,
 } from './plugin-api.ts';
 export {

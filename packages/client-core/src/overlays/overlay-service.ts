@@ -3,7 +3,7 @@ import { Service, type Context } from 'cordis';
 import { fiberChain } from '../fiber-chain.ts';
 import { createModelInstance, type ModelInstance } from '../models/model-instance.ts';
 import { createChangeNotifier } from '../notifier.ts';
-import type { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginTable } from '../plugins/plugin-table.ts';
 
 /** 开着的弹层：是哪个弹层、它的模型。界面拿它画遮罩、无障碍名和视图。 */
 export interface OverlaySession {
@@ -33,12 +33,12 @@ export class OverlayRegistryService extends Service implements OverlayService {
   // 弹层模型挂在这下面：建这个服务的上下文，不是调 open 的那个插件
   private readonly home: Context;
   private slot: OpenSlot | undefined;
-  private readonly roster: PluginRoster;
+  private readonly pluginTable: PluginTable;
 
-  constructor(ctx: Context, roster: PluginRoster) {
+  constructor(ctx: Context, pluginTable: PluginTable) {
     super(ctx, 'overlays');
     this.home = ctx;
-    this.roster = roster;
+    this.pluginTable = pluginTable;
   }
 
   register(overlay: OverlayDefinition): () => Promise<void> {
@@ -47,8 +47,8 @@ export class OverlayRegistryService extends Service implements OverlayService {
         throw new Error(`弹层 ${overlay.id} 已经登记过了`);
       }
       // 弹层的内容也是组件（id 是它模型的类型 id），要在清单的组件里声明
-      const forgetComponent = this.roster.note(this.ctx.fiber, 'components', overlay.id);
-      const forgetOverlay = this.roster.note(this.ctx.fiber, 'overlays', overlay.id);
+      const forgetComponent = this.pluginTable.note(this.ctx.fiber, 'components', overlay.id);
+      const forgetOverlay = this.pluginTable.note(this.ctx.fiber, 'overlays', overlay.id);
       this.byId.set(overlay.id, overlay);
       this.registrations.notify();
       return () => {
@@ -91,7 +91,7 @@ export class OverlayRegistryService extends Service implements OverlayService {
         id: overlay.id,
         definition: overlay.model,
         params,
-        prepareContext: (context) => this.roster.adopt(context, overlay.id),
+        prepareContext: (context) => this.pluginTable.adopt(context, overlay.id),
       });
     } catch (error) {
       if (this.slot === slot) {

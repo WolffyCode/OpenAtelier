@@ -2,7 +2,7 @@ import '@openatelier/ui/theme.css';
 import {
   ChatRendererRegistryService,
   createClientRoot,
-  PluginRoster,
+  PluginTable,
 } from '@openatelier/client-core';
 import { agentIdSchema, hostIdSchema, type PermissionRequest } from '@openatelier/sdk';
 import {
@@ -37,7 +37,7 @@ describe('兜底渲染器', () => {
   test('没有渲染器认这一类时原样显示：种类、认得出的文字，原始数据能展开', async () => {
     const scope = new ChatRendererRegistryService(
       createClientRoot(),
-      new PluginRoster(),
+      new PluginTable(),
     ).createScope();
     Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
     const container = document.createElement('div');

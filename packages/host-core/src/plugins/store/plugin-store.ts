@@ -15,7 +15,15 @@ import { ensurePrivateDirectory } from '../../fs/ensure-private-directory.ts';
 import { systemErrorCodeOf } from '../../fs/fs-errors.ts';
 import { moveToTrash } from '../../fs/trash.ts';
 import { messageOf } from '../../remote/errors.ts';
-import { readInstalled, type InstalledReading, type InstalledState } from './installed-record.ts';
+import { applyDiskEffects, type PluginDataLocator, type RuntimeEffect } from './disk-effects.ts';
+import {
+  nextInstalled,
+  readInstalled,
+  type InstalledReading,
+  type InstalledState,
+  type StoreEffect,
+  type StoreEvent,
+} from './installed-record.ts';
 import {
   MANIFEST_FILE,
   verifyPluginFiles,
@@ -65,6 +73,17 @@ const NO_ORPHANS: Readonly<OrphanReport> = { orphansTrashed: 0, orphansLeft: 0 }
 
 /** 启动时读到的记录，以及清孤儿、重试废纸篓的结果；`pendingTrash` 是 `trash-pending/` 里还剩几个。 */
 export interface StartUpReport extends InstalledReading, Readonly<OrphanReport> {
+  readonly pendingTrash: number;
+}
+
+/**
+ * 记一串事件的结果：`isRecorded` 为假是 `installed.json` 读不出（内容坏了），什么都没改；`runtimeEffects` 是剩下要编排
+ * 去做的起停、取消，按状态机给的顺序；`pendingTrash` 是这次没进废纸篓、挪进 `trash-pending/` 的有几个。
+ */
+export interface StoreChange {
+  readonly isRecorded: boolean;
+  readonly state: InstalledState;
+  readonly runtimeEffects: readonly RuntimeEffect[];
   readonly pendingTrash: number;
 }
 
@@ -223,6 +242,8 @@ export class PluginStore {
   readonly paths: PluginStorePaths;
   private readonly moveItemToTrash: (path: string) => Promise<void>;
   private readonly logger: Pick<Logger, 'warn'>;
+  // 记事件排成一队：读、改、写 installed.json 是一整步，两次不能交错，不然后写的盖掉先写的
+  private recording: Promise<unknown> = Promise.resolve();
 
   constructor(options: PluginStoreOptions) {
     const root = join(options.home, PLUGINS_DIRECTORY);
@@ -262,6 +283,22 @@ export class PluginStore {
       text: `${JSON.stringify(state, null, JSON_INDENT)}\n`,
       mode: INSTALLED_FILE_MODE,
     });
+  }
+
+  /**
+   * 照状态机记一串事件（设计第 10.6 节）：读 `installed.json` → 逐个 `nextInstalled` → 有改动就整份写下去 → 做盘上的副作用
+   * （删版本目录、进废纸篓，`dataLocators` 报每个插件的数据在哪）→ 回剩下的起停。先写记录再动盘：中途崩了，留下的版本目录
+   * 由下次启动的清孤儿收拾。几次调用排成一队，一次做完再做下一次。`installed.json` 内容坏了时什么都不改、不写（不然真的
+   * 记录就被几乎空的一份盖掉了）。
+   * @throws 读盘出错、写不了 `installed.json`、删不掉版本目录时（系统错误原样抛出）；这一次出错不挡后面排着的
+   */
+  apply(
+    events: readonly StoreEvent[],
+    dataLocators: readonly PluginDataLocator[],
+  ): Promise<StoreChange> {
+    const change = this.recording.then(() => this.record(events, dataLocators));
+    this.recording = change.catch(() => undefined);
+    return change;
   }
 
   /** 建好 `plugins/` 和 `staging/`（0700），不连数据目录一起建；下载、解包往里放东西之前调。@throws 数据目录不在时 */
@@ -405,6 +442,28 @@ export class PluginStore {
       return { ok: false, problem: tampered('not-this-plugin', MANIFEST_FILE) };
     }
     return { ok: true, manifest, signature };
+  }
+
+  private async record(
+    events: readonly StoreEvent[],
+    dataLocators: readonly PluginDataLocator[],
+  ): Promise<StoreChange> {
+    const reading = await this.read();
+    if (!reading.isReadable) {
+      return { isRecorded: false, state: reading.state, runtimeEffects: [], pendingTrash: 0 };
+    }
+    let state = reading.state;
+    const effects: StoreEffect[] = [];
+    for (const event of events) {
+      const next = nextInstalled(state, event);
+      state = next.state;
+      effects.push(...next.effects);
+    }
+    if (state !== reading.state) {
+      await this.write(state);
+    }
+    const { runtimeEffects, pendingTrash } = await applyDiskEffects(this, effects, dataLocators);
+    return { isRecorded: true, state, runtimeEffects, pendingTrash };
   }
 
   private async retryPendingTrash(): Promise<void> {

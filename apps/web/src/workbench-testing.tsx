@@ -1,5 +1,5 @@
 import {
-  PluginRoster,
+  PluginTable,
   AppearanceRuntimeService,
   createClientRoot,
   createMemoryPage,
@@ -62,11 +62,11 @@ export async function renderWithPlugins(setup: PluginsToRender): Promise<{
   root.provide('config', config);
   root.provide('state', createMemoryState());
   root.provide('clipboard', createRecordingClipboard().clipboard);
-  const roster = new PluginRoster();
+  const pluginTable = new PluginTable();
   const host = createTestLocalHost({ root });
-  const pages = createTestPageLoader({ root, roster, host });
+  const pages = createTestPageLoader({ root, pluginTable, host });
   const runtime = await startWorkbench({
-    roster,
+    pluginTable,
     root,
     firstCanvas: { name: '画布 1', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
