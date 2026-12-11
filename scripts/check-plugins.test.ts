@@ -137,12 +137,11 @@ describe('待改造插件的名单（需求 0242）', () => {
   test('基准上没有名单：长期分支上都没有是引入名单的这一次，用现在这份；某条长期分支上有了是基准取错了', () => {
     const lookup = {
       baseSource: undefined,
-      currentPaths: PENDING,
       longLivedRefs: ['alpha', 'next/plugin-skeleton', 'origin/next/plugin-skeleton'],
     };
     expect(baseListOf({ ...lookup, hasList: () => false })).toEqual({
       ok: true,
-      pendingPaths: PENDING,
+      pendingPaths: undefined,
     });
     expect(
       baseListOf({ ...lookup, hasList: (ref) => ref.endsWith('next/plugin-skeleton') }),
@@ -175,6 +174,16 @@ describe('待改造插件的名单（需求 0242）', () => {
     expect(problems).toEqual([
       '待改造名单只减不加：新加了 tests/e2e/new.spec.ts（比较基准 1a2b3c4d，取自 alpha）',
     ]);
+  });
+
+  test('引入名单的这一次（基准上没有名单）：只核路径都在，名单里的文件这次可以新写、改', () => {
+    const problems = pendingListProblems({
+      pendingPaths: PENDING,
+      base: { ...BASE, pendingPaths: undefined },
+      changes: [{ path: 'tests/e2e/frozen.spec.ts', isDeleted: false }],
+      exists: (path) => path !== 'plugins/frozen',
+    });
+    expect(problems).toEqual([expect.stringContaining('plugins/frozen 不存在')]);
   });
 
   test('名单写的路径不存在报错', () => {

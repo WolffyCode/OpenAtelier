@@ -26,16 +26,17 @@ export function pendingPathsIn(listSource: string): string[] {
   return [...listSource.matchAll(LISTED_PATH)].map((match) => match[1] ?? '');
 }
 
-/** 名单门禁跟哪一版比：基准的提交、取自哪里、那一版名单里的路径。 */
+/** 名单门禁跟哪一版比：基准的提交、取自哪里、那一版名单里的路径（基准上还没有名单、这次是引入名单时是 undefined）。 */
 export interface PendingListBase {
   readonly commit: string;
   readonly from: string;
-  readonly pendingPaths: readonly string[];
+  readonly pendingPaths: readonly string[] | undefined;
 }
 
 /**
  * 待改造名单本身的门禁（需求 0242）：只减不加；名单里的路径都在；名单里的路径没有改动（删除除外）。改造完一个插件要在
- * 同一次改动里把它从名单删掉，删掉以后它的改动就不算名单里的了。每条报错末尾写上比较基准，基准取错时一眼看得出。
+ * 同一次改动里把它从名单删掉，删掉以后它的改动就不算名单里的了。引入名单的这一次只核路径都在：冻结从名单进了长期分支
+ * 起算，这一次要把依赖冻结插件的用例拆进单独的文件放进名单。每条报错末尾写上比较基准，基准取错时一眼看得出。
  */
 export function pendingListProblems(check: {
   readonly pendingPaths: readonly string[];
@@ -44,14 +45,17 @@ export function pendingListProblems(check: {
   readonly exists: (path: string) => boolean;
 }): string[] {
   const problems: string[] = [];
-  const isInBase = (path: string): boolean => check.base.pendingPaths.includes(path);
-  for (const added of check.pendingPaths.filter((path) => !isInBase(path))) {
-    problems.push(`待改造名单只减不加：新加了 ${added}`);
-  }
   for (const missing of check.pendingPaths.filter((path) => !check.exists(path))) {
     problems.push(`待改造名单里的 ${missing} 不存在：删掉了就同时从名单删掉`);
   }
-  for (const { path, isDeleted } of check.changes) {
+  const basePaths = check.base.pendingPaths;
+  const isIntroducingList = basePaths === undefined;
+  for (const added of isIntroducingList
+    ? []
+    : check.pendingPaths.filter((path) => !basePaths.includes(path))) {
+    problems.push(`待改造名单只减不加：新加了 ${added}`);
+  }
+  for (const { path, isDeleted } of isIntroducingList ? [] : check.changes) {
     if (!isDeleted && isPendingPath(path, check.pendingPaths)) {
       problems.push(
         `${path} 在待改造名单里，冻结着不能改；改造完要在同一次改动里把它从名单删掉（${PENDING_LIST_PATH}）`,
@@ -62,18 +66,17 @@ export function pendingListProblems(check: {
   return problems.map((problem) => `${problem}${baseNote}`);
 }
 
-/** 比较基准那一版名单：读到了是里面的路径；基准取错了是已经有名单的那条长期分支。 */
+/** 比较基准那一版名单：读到了是里面的路径（引入名单的这一次是 undefined）；基准取错了是已经有名单的那条长期分支。 */
 export type BaseList =
-  | { readonly ok: true; readonly pendingPaths: readonly string[] }
+  | { readonly ok: true; readonly pendingPaths: readonly string[] | undefined }
   | { readonly ok: false; readonly refWithList: string };
 
 /**
- * 比较基准那一版名单。基准上没有名单时：长期分支上都还没有，就是引入名单的这一次（0242 自己），当跟现在一样；某条长期
+ * 比较基准那一版名单。基准上没有名单时：长期分支上都还没有，就是引入名单的这一次（0242 自己）；某条长期
  * 分支上已经有了，说明基准取错了（本地分支太旧，挑到了名单进来之前的提交），这时放行会让新加的条目漏过去，判取错。
  */
 export function baseListOf(found: {
   readonly baseSource: string | undefined;
-  readonly currentPaths: readonly string[];
   readonly longLivedRefs: readonly string[];
   readonly hasList: (ref: string) => boolean;
 }): BaseList {
@@ -82,7 +85,7 @@ export function baseListOf(found: {
   }
   const refWithList = found.longLivedRefs.find((ref) => found.hasList(ref));
   return refWithList === undefined
-    ? { ok: true, pendingPaths: found.currentPaths }
+    ? { ok: true, pendingPaths: undefined }
     : { ok: false, refWithList };
 }
 
@@ -100,7 +103,6 @@ function pendingGateProblems(): string[] {
   const { commit, from } = changeBaseWithSource();
   const baseList = baseListOf({
     baseSource: fileAt(commit, PENDING_LIST_PATH),
-    currentPaths: PENDING_PATHS,
     longLivedRefs: listLongLivedRefs(),
     hasList: (ref) => fileAt(ref, PENDING_LIST_PATH) !== undefined,
   });
