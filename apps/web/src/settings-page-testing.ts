@@ -22,7 +22,7 @@ export function tabButton(title: string) {
 const SETTINGS_ROW = '[data-settings-row]';
 
 /** 里面这个元素所在的那一行设置（或表里的一行）。 */
-export function settingsRowAround(inside: Element): Element | null {
+function settingsRowAround(inside: Element): Element | null {
   return inside.closest(SETTINGS_ROW);
 }
 

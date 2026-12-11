@@ -1,14 +1,17 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, onTestFinished, test } from 'vitest';
+import { BASE_OVERRIDE_ENV } from './lib/git.ts';
 import { environmentWithout, GIT_LOCATION_VARIABLES } from './lib/git-environment.ts';
 import { PENDING_PATHS } from './lib/pending-plugins.ts';
 
 const CLI = fileURLToPath(new URL('./check-plugins.ts', import.meta.url));
-const CHILD_ENVIRONMENT = environmentWithout(GIT_LOCATION_VARIABLES);
+// 临时仓库里只有它自己的分支：外面 `pnpm check --base` 设的比较基准不带进去
+const PENDING_LIST_SOURCE = fileURLToPath(new URL('lib/pending-plugins.ts', import.meta.url));
+const CHILD_ENVIRONMENT = environmentWithout([...GIT_LOCATION_VARIABLES, BASE_OVERRIDE_ENV]);
 
 function workspace(): string {
   const temporary = mkdtempDisposableSync(join(tmpdir(), 'openatelier-plugin-cli-'));
@@ -22,8 +25,11 @@ function workspace(): string {
   return root;
 }
 
-// 名单上的路径都要在（不然名单门禁报「不存在」）：文件写一个空文件，目录里放一份第 1 版清单
+// 名单文件本身和名单上的路径都要在：基准上有名单才核冻结（没有是引入名单的那一次），路径不在名单门禁报「不存在」。
+// 名单上的文件写一个空文件，目录里放一份第 1 版清单
 function seedPendingPaths(root: string): void {
+  mkdirSync(join(root, 'scripts/lib'), { recursive: true });
+  copyFileSync(PENDING_LIST_SOURCE, join(root, 'scripts/lib/pending-plugins.ts'));
   for (const path of PENDING_PATHS) {
     const isFile = /\.[a-z]+$/.test(path);
     const file = isFile ? join(root, path) : join(root, path, 'plugin.json');
