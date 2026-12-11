@@ -104,7 +104,7 @@ export function negotiateProtocol(
 | `models`（模型提供方）          | `host`   | 「主机」例子：引擎和模型提供方  |
 | `plugins`（启用、停用）         | `host`   | 「主机」例子：那台的插件        |
 
-设备范围的分类走 `ConfigStore` 现有的四个方法，主机范围的走 `forHost(hostId)`，见「出入」第 2 条。现在页面的配置只跟着本机 host，`forHost` 只认它；连上之前不知道本机 host 是哪台，读不了主机范围的（页面上读 `plugins` 的「已安装插件」和设置的插件页由 K3、K11 换掉，这份先改成连上以后才读）。
+设备范围的分类走 `ConfigStore` 现有的四个方法，主机范围的走 `forHost(hostId)`，见「出入」第 2 条。现在页面的配置只跟着本机 host，`forHost` 只认它；连上之前不知道本机 host 是哪台，读不了主机范围的。演示服务的配置是主机范围（这台主机有没有回声是主机自己的事）。
 
 ### 怎么验证
 
@@ -115,7 +115,7 @@ export function negotiateProtocol(
 
 ## 跟方案、0238 的出入（主对话 2026-12-11 定）
 
-1. **排在 K3 之后合。** `ServiceStatus` 换形状以后，冻结中的 `plugins/agent-tree`、`plugins/chat`、`plugins/engine` 还在读 `available`，靠 K3 的「待改造插件名单」把它们移出类型检查和测试；`welcome.plugins` 的元素也由 K3 先换成注册表的一条。代码可以先写，送审、合并排在 K3 进长期分支之后，到时变基到它上面（已写进方案的依赖表）。
+1. **排在 K3 之后合。** `ServiceStatus` 换形状以后，冻结中的 `plugins/agent-tree`、`plugins/chat`、`plugins/engine` 还在读 `available`，靠 K3 的「待改造插件名单」把它们移出类型检查和测试；`welcome.plugins` 的元素也由 K3 先换成注册表的一条。代码先写，K3 进长期分支（61399424）后变基到它上面再送审、合并（已写进方案的依赖表）。待改造名单里的测试（`tests/chain/`、`tests/e2e/conversation-tree/`、`tests/e2e/settings/plugins-tab.spec.ts`）照名单的规矩不改，跟着插件改造回来时再换成新形状。
 2. **配置的范围参数用 `forHost(hostId)` 带**（0238 没冻结，方案只写「配置分类带 `scope`」）。`ConfigStore` 现有的 `get`、`problems`、`watch`、`update` 只收设备范围的分类，签名不变；`forHost(hostId)` 返回同样四个方法、只收主机范围的分类。类型靠 `ConfigDefinition` 带上 `scope` 的字面类型来限制，运行时再核一次。设备范围的调用方（大多数）一行不改，主机范围的调用方显式写哪台。没选给每个方法加可选的 `hostId`：漏写了不报错，正是多主机那一版要防的事。host 上的插件拿到的 `ctx.config` 就是「这台」，不带 `hostId`。
 3. **`openatelier.shell/app-update` 只给 `download` 写 `requiresGesture`。** 0238 第 9 条要给「会装、换软件」的方法写亲手点，这个契约里没有装和退回（它们在 Mac 客户端主进程里，`apps/desktop/src/app-update-install.ts`，不经这个契约）；维护者早定过「点了『更新』才下载」，下载就是要用户亲手点的那一步。`allow` 限成 `system`，其余方法不写亲手点。
 4. **服务状态的 `reason` 是 `DisplayText`，由给出这个状态的一方写一份**（0238 只冻结了形状）：开写后查实 host-core 自己不产生「停了」「关掉」，这两种都是提供方（现在是内部引擎）经 `setStatus` 给的，所以原因文字由提供方写成中英两份的 `LocalizedText`，host 原样转发；页面按当前语言显示，不再自己把 `crashed`、`disabled` 翻成文字。内部引擎冻结中，它的写法等第四版改造时换。
