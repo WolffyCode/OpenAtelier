@@ -3,12 +3,11 @@
  * （`record-runtime.ts`）一起按 Node 条件打成一个包——插件、sdk、zod 在同一个包里，记录器认得出插件的契约；页面那份
  * 共享模块的浏览器版（顶层碰 `document` 的依赖）按 Node 条件打就绕开了。在子进程里跑，超过 5 秒杀掉（第三条规矩）。
  */
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { build } from 'vite';
 import type { PluginEntries } from './plugin-directory.ts';
 import type { Recording } from './record-runtime.ts';
@@ -24,7 +23,10 @@ const BUNDLE_FILE = 'record.mjs';
 const RESULT_FILE = 'recording.json';
 const NODE_PREFIX = 'node:';
 
-const execFileAsync = promisify(execFile);
+/**
+ * 记录子进程只拿这几个环境变量：插件代码和它打进来的依赖在子进程里跑，不该看到打包进程的任何秘密（一审 M1）。
+ */
+const INHERITED_VARIABLES = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR'] as const;
 
 function loaderOf(path: string | undefined): string {
   return path === undefined ? 'undefined' : `() => import(${JSON.stringify(path)})`;
@@ -55,6 +57,8 @@ async function buildRecorder(
     root: plugin.directory,
     mode: 'production',
     logLevel: 'warn',
+    // 同 build-plugin.ts：不找、不执行插件目录里的 postcss 配置
+    css: { postcss: {} },
     ssr: { noExternal: true, target: 'node' },
     build: {
       outDir: workDirectory,
@@ -78,8 +82,52 @@ function isRecording(value: unknown): value is Recording {
   );
 }
 
-function isTimeout(error: unknown): boolean {
-  return error instanceof Error && Reflect.get(error, 'killed') === true;
+function recordEnvironment(): Record<string, string> {
+  const entries = INHERITED_VARIABLES.flatMap((name) => {
+    const value = process.env[name];
+    return value === undefined ? [] : [[name, value] as const];
+  });
+  return Object.fromEntries(entries);
+}
+
+interface RecorderExit {
+  readonly code: number | null;
+  readonly isTimedOut: boolean;
+  readonly stderr: string;
+}
+
+/**
+ * 跑记录子进程。它自成一个进程组，超时用 SIGKILL 杀整组：插件（或它的依赖）可能装了 SIGTERM 的监听再死循环，
+ * 也可能起了孙进程（一审 M4）。
+ */
+function runRecorder(bundle: string, resultFile: string, cwd: string): Promise<RecorderExit> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [bundle, resultFile], {
+      cwd,
+      env: recordEnvironment(),
+      detached: true,
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let stderr = '';
+    let isTimedOut = false;
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8');
+    });
+    const timer = setTimeout(() => {
+      isTimedOut = true;
+      if (child.pid !== undefined) {
+        process.kill(-child.pid, 'SIGKILL');
+      }
+    }, RECORD_TIMEOUT_MS);
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code, isTimedOut, stderr });
+    });
+  });
 }
 
 /**
@@ -93,20 +141,14 @@ export async function recordRegistrations(
   mkdirSync(workDirectory, { recursive: true });
   const bundle = await buildRecorder(plugin, workDirectory);
   const resultFile = join(workDirectory, RESULT_FILE);
-  try {
-    await execFileAsync(process.execPath, [bundle, resultFile], {
-      cwd: workDirectory,
-      timeout: RECORD_TIMEOUT_MS,
-    });
-  } catch (error) {
-    if (isTimeout(error)) {
-      throw new Error(
-        `记录登记超过 ${String(RECORD_TIMEOUT_SECONDS)} 秒：登记要在 apply 里同步做完，顶层不能等`,
-        { cause: error },
-      );
-    }
-    const stderr = error instanceof Error ? String(Reflect.get(error, 'stderr') ?? '') : '';
-    throw new Error(`记录登记的子进程出错：${stderr || String(error)}`, { cause: error });
+  const exit = await runRecorder(bundle, resultFile, workDirectory);
+  if (exit.isTimedOut) {
+    throw new Error(
+      `记录登记超过 ${String(RECORD_TIMEOUT_SECONDS)} 秒：登记要在 apply 里同步做完，顶层不能等`,
+    );
+  }
+  if (exit.code !== 0) {
+    throw new Error(`记录登记的子进程出错：${exit.stderr || `退出码 ${String(exit.code)}`}`);
   }
   const result: unknown = JSON.parse(readFileSync(resultFile, 'utf8'));
   if (!isRecording(result)) {

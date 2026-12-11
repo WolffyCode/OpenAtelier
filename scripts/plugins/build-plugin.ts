@@ -71,6 +71,8 @@ function commonConfig(root: string): InlineConfig {
     root,
     mode: 'production',
     logLevel: 'warn',
+    // 写死空的 postcss 配置：不然 Vite 会从插件目录往上找 postcss 配置、在打包进程里执行它（一审 M1）
+    css: { postcss: {} },
     plugins: [rejectDeepSharedImports()],
   };
 }

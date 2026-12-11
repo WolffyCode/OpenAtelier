@@ -286,7 +286,7 @@ async function record(input: RecordInput): Promise<Recording> {
   return { ok: true, sides, extensionPoints: extensionPointsOf(modules) };
 }
 
-/** 生成的入口调它：记录，把结果写进 `outputFile`。失败也写结果，不抛。 */
+/** 生成的入口调它：记录，把结果写进 `outputFile`，然后退出进程。失败也写结果，不抛。 */
 export async function recordAndWrite(input: RecordInput): Promise<void> {
   let result: Recording;
   try {
@@ -296,4 +296,6 @@ export async function recordAndWrite(input: RecordInput): Promise<void> {
     result = { ok: false, step, message: messageOf(error) };
   }
   writeFileSync(input.outputFile, JSON.stringify(result));
+  // 插件顶层留下的计时器、监听会让进程退不了，被当成超时（一审 S4）；结果写好了就退
+  process.exit(0);
 }

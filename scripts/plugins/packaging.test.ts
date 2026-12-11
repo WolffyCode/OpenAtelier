@@ -263,6 +263,64 @@ describe('打包检查和记录登记拦下的（需求 0241）', () => {
   );
 
   test(
+    '装了 SIGTERM 监听再死循环：照样 5 秒杀掉',
+    async () => {
+      const directory = plugin(
+        withFile(
+          'src/page/index.ts',
+          "process.on('SIGTERM', () => {});\nexport function apply() { for (;;) {} }\n",
+        ),
+      );
+      expect(await problemsOf(packagePlugin(request(directory)))).toContain('超过 5 秒');
+    },
+    SLOW_TEST_MS,
+  );
+
+  test(
+    '记录子进程拿不到打包进程的环境变量（私钥这类），顶层留下的计时器不让记录变成超时',
+    async () => {
+      process.env['OA_RECORD_LEAK_PROBE'] = 'secret';
+      try {
+        const directory = plugin(
+          withFile(
+            'src/host/index.ts',
+            [
+              "import { echoContract } from '../shared/index.ts';",
+              'setInterval(() => {}, 1000);',
+              "if (process.env.OA_RECORD_LEAK_PROBE !== undefined) { throw new Error('看得到秘密'); }",
+              'export function apply(ctx: any): void {',
+              '  ctx.services.provide(echoContract, { echo: async ({ text }: { text: string }) => ({ text }) });',
+              '}',
+              '',
+            ].join('\n'),
+          ),
+        );
+        const result = await packagePlugin(request(directory));
+        expect(result.publish).toBe(true);
+      } finally {
+        delete process.env['OA_RECORD_LEAK_PROBE'];
+      }
+    },
+    BUILD_TEST_MS,
+  );
+
+  test(
+    '插件目录里的 postcss 配置不执行',
+    async () => {
+      const marker = join(root, 'postcss 跑过了');
+      const directory = plugin({
+        files: {
+          ...MINIMAL_FILES,
+          'postcss.config.mjs': `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'x');\nexport default {};\n`,
+        },
+      });
+      await packagePlugin(request(directory));
+      expect(existsSync(marker)).toBe(false);
+    },
+    BUILD_TEST_MS,
+  );
+
+  test(
     '记录超过 5 秒（apply 里死循环）：杀掉、打包失败',
     async () => {
       const directory = plugin(
