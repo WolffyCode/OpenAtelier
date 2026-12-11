@@ -51,16 +51,15 @@ export interface PluginSelf {
 }
 
 /**
- * 一个插件现在的状态，只追加：`running` 起好了；`disabled` 主人停用了；`incompatible` 跟这个软件对不上（清单格式、接口
- * 级别），写明要什么；`failed` 清单写错、代码装不上或 `apply` 抛错；`waiting` 要的服务还没有；`safe-mode` 安全模式下
- * 没起的第三方插件。host 和页面用同一套。
+ * 一个插件现在的状态（协议 2 发布以后只追加）：`running` 起好了；`disabled` 主人停用了；`incompatible` 跟这个软件对不上（清单格式、接口
+ * 级别），写明要什么；`failed` 清单写错、代码装不上或 `apply` 抛错；`safe-mode` 安全模式下没起的第三方插件。host 和页面
+ * 用同一套。
  */
 export const PLUGIN_STATES = [
   'running',
   'disabled',
   'incompatible',
   'failed',
-  'waiting',
   'safe-mode',
 ] as const;
 
@@ -91,7 +90,7 @@ export interface PluginCaller {
 }
 
 /**
- * 诊断的种类，只追加；协议里收的是开放字符串，页面按码选文案、把 `params` 填进去，不认识的码原样显示。
+ * 诊断的种类（协议 2 发布以后只追加）；协议里收的是开放字符串，页面按码选文案、把 `params` 填进去，不认识的码原样显示。
  * 清单的：
  * - `unknown-field`：本机不认识的字段，跳过了（`field`）
  * - `unknown-contribution-kind`：本机不认识的贡献种类，跳过了（`kind`）
@@ -108,9 +107,6 @@ export interface PluginCaller {
  * 起的时候：
  * - `load-failed`：代码 import 失败、模块形状不对（`message`）
  * - `apply-failed`：`apply` 抛错（`message`）
- * - `missing-service`：`inject` 了本机没有的服务，可能要更新软件（`service`）
- * - `waiting-for-service`：要的服务本机有、现在没人提供（`services`，逗号分开）
- * - `service-not-owned`：后台半提供了不归它的服务名（`service`）
  * - `system-cannot-disable`：`system` 角色的插件写了停用，不生效
  * 登记的：
  * - `undeclared-component`：登记了清单里没声明的组件，被拒了（`type`）
@@ -151,9 +147,6 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'reserved-namespace',
   'load-failed',
   'apply-failed',
-  'missing-service',
-  'waiting-for-service',
-  'service-not-owned',
   'system-cannot-disable',
   'undeclared-component',
   'declared-not-registered',
