@@ -11,3 +11,4 @@ export {
   type RepoBuildFailure,
   type RepoPluginSource,
 } from './plugins/repo-candidate.ts';
+export { moveToSystemTrash } from './fs/trash.ts';

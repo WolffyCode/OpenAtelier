@@ -13,6 +13,7 @@ import { PluginStore } from '../store/plugin-store.ts';
 import { pluginEntryOf } from './market-testing.ts';
 import { fetchVerifiedPlugin } from './fetch-verified.ts';
 import { PluginDownloads } from './plugin-downloads.ts';
+import { forbiddenTrash } from '../store/testing/forbidden-trash.ts';
 
 const VERSION = '0.1.0-beta';
 const FINGERPRINT = 'fp-demo';
@@ -48,7 +49,11 @@ describe('在线装的下载和五关校验（需求 0244，验收 20 的包那�
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), '下载 核包-'));
     fake = await startFakeGitHubReleases(RELEASE_REPOSITORY);
-    store = new PluginStore({ home: root, logger: { warn: () => undefined } });
+    store = new PluginStore({
+      home: root,
+      logger: { warn: () => undefined },
+      moveToTrash: forbiddenTrash,
+    });
     downloads = new PluginDownloads({ store, baseUrl: fake.baseUrl, agent: undefined });
   });
   afterEach(async () => {

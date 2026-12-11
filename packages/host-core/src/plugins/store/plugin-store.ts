@@ -13,7 +13,6 @@ import { z } from 'zod';
 import { writeFileAtomically } from '../../fs/atomic-write.ts';
 import { ensurePrivateDirectory } from '../../fs/ensure-private-directory.ts';
 import { systemErrorCodeOf } from '../../fs/fs-errors.ts';
-import { moveToTrash } from '../../fs/trash.ts';
 import { messageOf } from '../../remote/errors.ts';
 import { applyDiskEffects, type PluginDataLocators, type RuntimeEffect } from './disk-effects.ts';
 import {
@@ -37,10 +36,10 @@ export interface PluginStoreOptions {
   /** 数据目录（`OPENATELIER_HOME`）：插件仓在它下面的 `plugins/`。 */
   readonly home: string;
   /**
-   * 把一项移进这台电脑的废纸篓；移不进时抛错。默认用 host-core 的 `moveToTrash`；测试换成移进临时目录，
-   * 不碰主人的废纸篓（设计第 10.1 节）。
+   * 把一项移进废纸篓；移不进时抛错。没有默认值：host 交它拿到的（正式入口是这台电脑的废纸篓），测试交临时目录，忘了交就编译
+   * 不过，不会悄悄动到主人的废纸篓（设计第 10.1 节，需求 0254）。
    */
-  readonly moveToTrash?: (path: string) => Promise<void>;
+  readonly moveToTrash: (path: string) => Promise<void>;
   /** 清孤儿时一项没清掉，记一条警告（host 的日志）。 */
   readonly logger: Pick<Logger, 'warn'>;
 }
@@ -256,11 +255,7 @@ export class PluginStore {
       staging: join(root, STAGING_DIRECTORY),
     };
     this.logger = options.logger;
-    this.moveItemToTrash =
-      options.moveToTrash ??
-      (async (path) => {
-        await moveToTrash(path, process.platform);
-      });
+    this.moveItemToTrash = options.moveToTrash;
   }
 
   /**

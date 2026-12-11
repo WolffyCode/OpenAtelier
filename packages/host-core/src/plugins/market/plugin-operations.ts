@@ -269,8 +269,9 @@ export class PluginOperations {
 
   /**
    * 停用、启用（P8，第 10.6 节第 9 条）：只给官方、个人插件，经队列换上、撤掉（软件换包前队列关着时，这个调用等到它打开）。
-   * 已经是这样的什么都不做。
-   * @throws `NOT_FOUND` 没装；`PERMISSION_DENIED` 系统插件；`CONFLICT` 有别的操作在进行
+   * 启用也改变了会跑什么，按当时真正会跑的样子走一遍整包核，过不了就拒、照旧停着（主对话 2026-12-11 定）。已经是这样的
+   * 什么都不做。
+   * @throws `NOT_FOUND` 没装；`PERMISSION_DENIED` 系统插件；`CONFLICT` 有别的操作在进行；`INVALID_INPUT` 启用不了（带原因）
    */
   async setEnabled(id: PluginId, isEnabled: boolean): Promise<void> {
     const plugin = await this.customPluginOf(id, '系统插件停不了');
@@ -278,6 +279,9 @@ export class PluginOperations {
       return;
     }
     await this.swapNow(id, async () => {
+      if (isEnabled) {
+        await this.assertRunnable(id);
+      }
       const change = await this.record({ type: isEnabled ? 'enabled' : 'disabled', id });
       await this.useCurrent(id, change.state);
     });
@@ -285,7 +289,8 @@ export class PluginOperations {
 
   /**
    * 重新加载（P9，第 10.6 节第 11 条）：起不来自动停用的，删掉问题、重新登记；在跑的，同一版换一代重起。
-   * @throws `NOT_FOUND` 没装；`INVALID_INPUT` 是你停用的（要先启用）；`CONFLICT` 有别的操作在进行
+   * 起不来停用的重新跑起来，跟启用一样先整包核。
+   * @throws `NOT_FOUND` 没装；`INVALID_INPUT` 是你停用的（要先启用）、核不过；`CONFLICT` 有别的操作在进行
    */
   async reload(id: PluginId): Promise<void> {
     const plugin = await this.installedPluginOf(id);
@@ -293,12 +298,34 @@ export class PluginOperations {
       throw refused('INVALID_INPUT', `插件 ${id} 是你停用的，先启用`);
     }
     await this.swapNow(id, async () => {
-      const state =
-        plugin.disabledReason === 'problem'
-          ? (await this.record({ type: 'reloaded', id })).state
-          : await this.readInstalled();
+      const isReenabling = plugin.disabledReason === 'problem';
+      if (isReenabling) {
+        await this.assertRunnable(id);
+      }
+      const state = isReenabling
+        ? (await this.record({ type: 'reloaded', id })).state
+        : await this.readInstalled();
       await this.useCurrent(id, state);
     });
+  }
+
+  // 一个停着的插件要重新跑起来（启用、把起不来停用的重新加载）：按现在真正会跑的样子加上它，整包核一遍
+  private async assertRunnable(id: PluginId): Promise<void> {
+    const state = await this.readInstalled();
+    const plugin = this.pluginIn(state, id);
+    const manifest = await this.parts.store.store.manifestOf(id, plugin.current.version);
+    if (manifest === undefined) {
+      throw refused('NOT_FOUND', `${id} 现在这一版的文件不在了`);
+    }
+    const world = await this.worldOf(state, {
+      replaced: new Map([[id, worldPluginOf(manifest, plugin.kind)]]),
+      removed: NOTHING_REMOVED,
+    });
+    const problems = installProblems([id], world);
+    if (problems.length > 0) {
+      const reasons = problems.map(({ problem }) => problem.code).join('、');
+      throw refused('INVALID_INPUT', `${id} 启用不了：${reasons}`);
+    }
   }
 
   // 装、更新：要装的（你点的、硬依赖的系统插件）按条目列出来
@@ -657,14 +684,16 @@ export class PluginOperations {
   }
 
   // 先撤掉（停掉后台部分、撤掉登记），再记「卸载过」、把版本目录和数据移进废纸篓：插件还在跑时挪它的文件，它收尾时可能
-  // 把密钥、状态又写回来（一审 M4）。记不上就把它换回来
+  // 把密钥、状态又写回来（一审 M4）。记不上（写盘出错、installed.json 读不出）就照撤掉之前的记录把它换回来：读不出时现读只
+  // 拿得到空的，换不回来
   private async uninstallNow(id: PluginId, shouldTrashData: boolean): Promise<StoreChange> {
+    const before = await this.readInstalled();
     await this.parts.plugins.remove(id);
     const at = new Date(this.parts.timers.now()).toISOString();
     try {
       return await this.record({ type: 'uninstalled', id, shouldTrashData, at });
     } catch (error) {
-      await this.useCurrent(id, await this.readInstalled());
+      await this.useCurrent(id, before);
       throw error;
     }
   }

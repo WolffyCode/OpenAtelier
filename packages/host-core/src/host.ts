@@ -66,10 +66,11 @@ export interface HostOptions {
   /** 安全模式：个人插件一个都不起，`installed.json` 不动。 */
   readonly isSafeMode: boolean;
   /**
-   * 插件仓「移进废纸篓」用的函数（卸载、移除系统插件）：只有测试入口换，移进临时目录、不碰主人的废纸篓（设计第 10.1 节）；
-   * 不给就是这台电脑的废纸篓。
+   * 移进废纸篓（文件服务的「移到废纸篓」、插件仓的卸载和移除）：没有默认值，正式入口交这台电脑的废纸篓（`moveToSystemTrash`），
+   * 测试入口交临时目录；忘了交就编译不过，不会悄悄动到主人的废纸篓（需求 0254）。约定跟 `moveToSystemTrash` 一样：东西不在抛
+   * `RemoteError` `NOT_FOUND`，没权限抛 `PERMISSION_DENIED`。
    */
-  readonly moveToTrash?: (path: string) => Promise<void>;
+  readonly moveToTrash: (path: string) => Promise<void>;
   /** 给了就签一份窗口凭据写进这个文件（0600）。只给测试和开发用。 */
   readonly testCredentialFile?: string | undefined;
   /** 拉起 host 的一方（Mac 客户端的主进程、开发脚本）给的窗口凭据。跟测试凭据一份都没有时谁都连不上。 */
@@ -243,11 +244,7 @@ async function openPluginStore(
 ): Promise<{ pluginStore: PluginServiceStore | undefined; prepared: PreparedPluginStore }> {
   const { options } = parts;
   const { dataLocators, logger } = known;
-  const store = new PluginStore({
-    home: options.home,
-    logger,
-    ...(options.moveToTrash === undefined ? {} : { moveToTrash: options.moveToTrash }),
-  });
+  const store = new PluginStore({ home: options.home, logger, moveToTrash: options.moveToTrash });
   const prepared = await preparePluginStore({
     store,
     feed: parts.feed,
@@ -332,6 +329,7 @@ async function provideCoreServices(
     readonly plugins: PluginService;
     readonly market: PluginMarket | undefined;
     readonly appUpdate: AppUpdateService;
+    readonly moveToTrash: (path: string) => Promise<void>;
   },
 ): Promise<void> {
   provideHostService(hub);
@@ -339,6 +337,7 @@ async function provideCoreServices(
     home: services.home,
     userHome: services.userHome,
     timers: services.timers,
+    moveToTrash: services.moveToTrash,
   });
   provideConfigService(hub, services.config);
   provideStateService(hub, services.state);
@@ -353,7 +352,7 @@ async function provideCoreServices(
  * @throws 数据目录建不了、`hostId` 文件坏了、凭据文件写不了、软件版本号不合格式时
  */
 export async function createHost(options: HostOptions): Promise<Host> {
-  const { home, appVersion, userHome } = options;
+  const { home, appVersion, userHome, moveToTrash } = options;
   const app = hostAppInfoOf(appVersion);
   await mkdir(home, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   const root = new Context();
@@ -384,7 +383,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
     hostId,
   });
   const { config, state, plugins, catalog } = services;
-  await provideCoreServices(hub, { home, userHome, timers, ...services, appUpdate });
+  await provideCoreServices(hub, { home, userHome, moveToTrash, timers, ...services, appUpdate });
   const testServices = await startTestServices(root, hub, options.testServices ?? []);
   const logger = root.logger('host');
   const server = new HostServer({

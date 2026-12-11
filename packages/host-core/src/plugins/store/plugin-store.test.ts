@@ -23,6 +23,7 @@ import { rawPublicKeyOf, signIndex } from '../../updates/release-signing.ts';
 import { emptyInstalled, nextInstalled, type InstalledState } from './installed-record.ts';
 import { PluginStore } from './plugin-store.ts';
 import { verifyPluginFiles } from './verify-files.ts';
+import { forbiddenTrash } from './testing/forbidden-trash.ts';
 
 const runCommand = promisify(execFile);
 const PERMISSION_BITS = 0o777;
@@ -178,7 +179,7 @@ function installedWith(...versions: string[]): InstalledState {
 describe('放版本目录（需求 0239）', () => {
   test('放进去以后只读：目录 555、文件 444；同版本同内容回已放过，不同内容拒绝、原来的不动', async () => {
     const { home } = await setUp();
-    const store = new PluginStore({ logger: quietLogger, home });
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: forbiddenTrash });
     expect(await store.place(ID, V1, await staged(store, { version: V1 }))).toBe('placed');
     const target = store.versionDirectory(ID, V1);
     expect(await modeOf(target)).toBe(READ_ONLY_DIRECTORY);
@@ -195,7 +196,7 @@ describe('放版本目录（需求 0239）', () => {
 
   test('版本目录只从合规的 id 和完整版本号拼，越界的拼不出来', async () => {
     const { home } = await setUp();
-    const store = new PluginStore({ logger: quietLogger, home });
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: forbiddenTrash });
     expect(store.versionDirectory(ID, V1)).toBe(join(home, 'plugins', 'store', ID, V1));
     expect(() => store.versionDirectory(ID, '../../x')).toThrow('不合规');
     expect(() => store.versionDirectory(ID, '0.1.0')).toThrow('不合规');
@@ -206,7 +207,7 @@ describe('放版本目录（需求 0239）', () => {
 describe('删和移进废纸篓（需求 0239）', () => {
   test('只读的版本目录能直接删；不在也不算错', async () => {
     const { home } = await setUp();
-    const store = new PluginStore({ logger: quietLogger, home });
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: forbiddenTrash });
     await store.place(ID, V1, await staged(store, { version: V1 }));
     await store.deleteVersion(ID, V1);
     await expect(stat(store.versionDirectory(ID, V1))).rejects.toThrow('ENOENT');
@@ -249,7 +250,7 @@ describe('删和移进废纸篓（需求 0239）', () => {
 describe('installed.json 和启动（需求 0239）', () => {
   test('写了再读回来一样；文件是 0600', async () => {
     const { home } = await setUp();
-    const store = new PluginStore({ logger: quietLogger, home });
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: forbiddenTrash });
     const state = installedWith(V1, V2);
     await store.write(state);
     expect(await store.read()).toEqual({ state, isReadable: true });
@@ -298,7 +299,7 @@ describe('installed.json 和启动（需求 0239）', () => {
     '写 installed.json 时进程被杀，下次读到的是完整的旧记录或新记录',
     async () => {
       const { home } = await setUp();
-      const store = new PluginStore({ logger: quietLogger, home });
+      const store = new PluginStore({ logger: quietLogger, home, moveToTrash: forbiddenTrash });
       // 每份约 10 MB：写一次要几十毫秒，看到临时文件再杀，基本都杀在写到一半
       const padding = '卸'.repeat(PADDING_LENGTH);
       const full = {
@@ -357,7 +358,7 @@ describe('installed.json 和启动（需求 0239）', () => {
 /** 放好一个版本，再放开写权限，好模拟有人动了它。 */
 async function placedVersion(options: { privateKeyPem?: string } = {}) {
   const { home } = await setUp();
-  const store = new PluginStore({ logger: quietLogger, home });
+  const store = new PluginStore({ logger: quietLogger, home, moveToTrash: forbiddenTrash });
   await store.place(ID, V1, await staged(store, { version: V1, ...options }));
   const directory = store.versionDirectory(ID, V1);
   // 模拟有人动了版本目录：先放开写权限
@@ -532,14 +533,18 @@ describe('一审改的（需求 0239）', () => {
 
   test('第一次放版本目录就把 plugins/、store/ 建成 0700；数据目录不在时不替它建', async () => {
     const { root, home } = await setUp();
-    const store = new PluginStore({ logger: quietLogger, home });
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: forbiddenTrash });
     const from = join(root, `unpack-${randomUUID()}`);
     await writePluginDirectory(from, { version: V1 });
     expect(await store.place(ID, V1, from)).toBe('placed');
     expect(await modeOf(store.paths.root)).toBe(0o700);
     expect(await modeOf(store.paths.store)).toBe(0o700);
     const missingHome = join(root, '没有 这个');
-    const orphanStore = new PluginStore({ logger: quietLogger, home: missingHome });
+    const orphanStore = new PluginStore({
+      logger: quietLogger,
+      home: missingHome,
+      moveToTrash: forbiddenTrash,
+    });
     const other = join(root, `unpack-${randomUUID()}`);
     await writePluginDirectory(other, { version: V1 });
     await expect(orphanStore.place(ID, V1, other)).rejects.toThrow('ENOENT');
@@ -548,7 +553,7 @@ describe('一审改的（需求 0239）', () => {
 
   test('设只读失败（里面有符号链接）时目录挪回原处再抛，插件仓里不留半放好的版本', async () => {
     const { home } = await setUp();
-    const store = new PluginStore({ logger: quietLogger, home });
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: forbiddenTrash });
     const from = await staged(store, { version: V1 });
     await symlink('/etc/hosts', join(from, 'link.js'));
     await expect(store.place(ID, V1, from)).rejects.toThrow('符号链接');
@@ -572,7 +577,7 @@ describe('一审改的（需求 0239）', () => {
 
   test('读 installed.json 出错（不是内容坏）原样抛，不当成「什么都没装」', async () => {
     const { home } = await setUp();
-    const store = new PluginStore({ logger: quietLogger, home });
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: forbiddenTrash });
     await mkdir(store.paths.installedFile, { recursive: true });
     await expect(store.read()).rejects.toThrow('EISDIR');
     await expect(store.startUp()).rejects.toThrow('EISDIR');
@@ -580,7 +585,7 @@ describe('一审改的（需求 0239）', () => {
 
   test('版本目录本身是符号链接：不跟进去，报 symlink', async () => {
     const { root, home } = await setUp();
-    const store = new PluginStore({ logger: quietLogger, home });
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: forbiddenTrash });
     const elsewhere = join(root, 'elsewhere');
     await writePluginDirectory(elsewhere, { version: V1 });
     await mkdir(join(store.paths.store, ID), { recursive: true });

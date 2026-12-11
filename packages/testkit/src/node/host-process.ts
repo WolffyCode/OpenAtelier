@@ -71,8 +71,9 @@ export class HostStartError extends Error {
   }
 }
 
-// testkit 不能依赖 apps/host（依赖方向），按仓库里的位置找入口：这个文件在 packages/testkit/src/node/ 下
-const DEFAULT_ENTRY = new URL('../../../../apps/host/src/main.ts', import.meta.url);
+// testkit 不能依赖 apps/host（依赖方向），按仓库里的位置找入口：这个文件在 packages/testkit/src/node/ 下。默认是测试入口，
+// 移进废纸篓的移进临时目录；开发入口 main.ts 用的是这台电脑的废纸篓（需求 0254）
+const DEFAULT_ENTRY = new URL('../../../../apps/host/src/testing/test-host.ts', import.meta.url);
 const READY_PREFIX = 'READY ';
 // 子进程只带这些环境变量：测试机上的 OPENATELIER_*、引擎和各家 CLI 的变量一个都进不去
 const INHERITED_VARIABLES = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR'];

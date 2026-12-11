@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { PluginStore } from '../store/plugin-store.ts';
 import { pluginEntryOf } from './market-testing.ts';
 import { PluginDownloads } from './plugin-downloads.ts';
+import { forbiddenTrash } from '../store/testing/forbidden-trash.ts';
 
 const CARD = 'openatelier.demo-card';
 const PACKAGE_BYTES = 64 * 1024;
@@ -36,7 +37,11 @@ describe('下载插件包（PluginDownloads，需求 0244）', () => {
     const sha256 = createHash('sha256').update(content).digest('hex');
     entry = { ...base, files: { any: { name, size: content.length, sha256, fingerprint: 'f' } } };
     fake.publishWithAssets({ tag: entry.tag, isPrerelease: true }, { [name]: content });
-    const store = new PluginStore({ home, logger: { warn: () => undefined } });
+    const store = new PluginStore({
+      home,
+      logger: { warn: () => undefined },
+      moveToTrash: forbiddenTrash,
+    });
     downloads = new PluginDownloads({ store, baseUrl: fake.baseUrl, agent: undefined });
   });
   afterEach(async () => {

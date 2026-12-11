@@ -35,7 +35,6 @@ import { readFinderSidebar } from './finder-sidebar.ts';
 import { revealInFileManager } from './reveal.ts';
 import { runSystemCommand } from './system-command.ts';
 import { taggedEntries } from './tagged.ts';
-import { moveToTrash } from './trash.ts';
 
 /** 建文件服务要的东西。 */
 export interface FsServiceOptions {
@@ -44,6 +43,8 @@ export interface FsServiceOptions {
   /** 用户的主目录：个人收藏和目录建议从这里开始。 */
   readonly userHome: string;
   readonly timers: HostTimers;
+  /** 移到废纸篓：host 拿到什么用什么（正式入口是这台电脑的废纸篓，测试入口是临时目录）。 */
+  readonly moveToTrash: (path: string) => Promise<void>;
 }
 
 type WatchSink = TopicSink<typeof fsContract.topics.watchDir>;
@@ -172,13 +173,14 @@ type OperationMethod = 'mkdir' | 'createFile' | 'move' | 'copy' | 'trash' | 'rev
  */
 function operationMethods(
   entries: PathEntryContext & Pick<FileOperationContext, 'protectedPaths'>,
-  system: { readonly platform: NodeJS.Platform; readonly fileIndexes: FileIndexes },
+  system: {
+    readonly platform: NodeJS.Platform;
+    readonly fileIndexes: FileIndexes;
+    readonly moveToTrash: (path: string) => Promise<void>;
+  },
 ): Pick<FsMethods, OperationMethod> {
   const { platform, fileIndexes } = system;
-  const operations: FileOperationContext = {
-    ...entries,
-    moveToTrash: (path) => moveToTrash(path, platform),
-  };
+  const operations: FileOperationContext = { ...entries, moveToTrash: system.moveToTrash };
   const noted = async (writing: Promise<FsEntry>, before: readonly string[] = []) => {
     const entry = await writing;
     fileIndexes.noteChanged([...before, entry.path]);
@@ -330,7 +332,11 @@ export async function provideFsService(hub: RemoteHub, options: FsServiceOptions
       ...sidebarMethods({ platform, home: userHome, entries: entryContext }),
       ...itemMethods({ platform, rules, timers }),
       ...searchMethods(searchers),
-      ...operationMethods(operations, { platform, fileIndexes: searchers.fileIndexes }),
+      ...operationMethods(operations, {
+        platform,
+        fileIndexes: searchers.fileIndexes,
+        moveToTrash: options.moveToTrash,
+      }),
     },
     topics: {
       watchDir: async (args, _request, sink) => {

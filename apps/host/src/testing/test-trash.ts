@@ -3,18 +3,32 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, rename } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
+import { RemoteError } from '@openatelier/protocol';
 
 const TEST_TRASH_DIRECTORY = '废纸篓';
 
 // 移进去的名字是「<uuid>-<原来的名字>」，uuid 是 36 个字符加一个短横线
 const TRASHED_PREFIX_LENGTH = 37;
 
-/** 这个数据目录的测试废纸篓：把一项移进去（同一个卷，改名一定成）。 */
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && Reflect.get(error, 'code') === 'ENOENT';
+}
+
+/**
+ * 这个数据目录的测试废纸篓：把一项移进去（同一个卷，改名一定成）。跟这台电脑的废纸篓守同一个约定：东西不在回 `NOT_FOUND`。
+ */
 export function intoTestTrash(home: string): (path: string) => Promise<void> {
   const trash = join(dirname(home), TEST_TRASH_DIRECTORY);
   return async (path) => {
     await mkdir(trash, { recursive: true });
-    await rename(path, join(trash, `${randomUUID()}-${basename(path)}`));
+    try {
+      await rename(path, join(trash, `${randomUUID()}-${basename(path)}`));
+    } catch (error) {
+      if (isMissing(error)) {
+        throw new RemoteError({ code: 'NOT_FOUND', message: `找不到 ${path}` }, { cause: error });
+      }
+      throw error;
+    }
   };
 }
 

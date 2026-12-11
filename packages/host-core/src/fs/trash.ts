@@ -46,6 +46,14 @@ function trashErrorOf(error: unknown, path: string): unknown {
 }
 
 /**
+ * 这台电脑的废纸篓（`HostOptions.moveToTrash` 的正式实现）：只有正式入口、开发入口交给 host；测试入口一律交临时目录（需求 0254）。
+ * @throws 同 {@link moveToTrash}
+ */
+export async function moveToSystemTrash(path: string): Promise<void> {
+  await moveToTrash(path, process.platform);
+}
+
+/**
  * 把一项移到这台电脑的废纸篓，返回它在废纸篓里的路径。
  * @throws `RemoteError`：不存在 `NOT_FOUND`；没权限 `PERMISSION_DENIED`；这个系统的后台还不会移到废纸篓 `UNAVAILABLE`
  */

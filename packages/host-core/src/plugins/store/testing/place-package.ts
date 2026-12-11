@@ -11,6 +11,7 @@ import { MANIFEST_FILE } from '../../package/plugin-package.ts';
 import { unpackPluginPackage } from '../../package/unpack-plugin.ts';
 import type { StoreEvent } from '../installed-record.ts';
 import { PluginStore } from '../plugin-store.ts';
+import { forbiddenTrash } from './forbidden-trash.ts';
 
 const QUIET_LOGGER = { warn: (): void => undefined };
 
@@ -24,7 +25,8 @@ function kindOf(manifest: { readonly id: string; readonly kind?: string | undefi
 
 /** `home` 的插件仓的 `installed.json` 在哪：测试要读它、弄坏它时用。 */
 export function installedFileOf(home: string): string {
-  return new PluginStore({ home, logger: QUIET_LOGGER }).paths.installedFile;
+  return new PluginStore({ home, logger: QUIET_LOGGER, moveToTrash: forbiddenTrash }).paths
+    .installedFile;
 }
 
 /**
@@ -41,7 +43,7 @@ export async function placePluginPackage(
     readonly origin?: Extract<StoreEvent, { type: 'placed' }>['origin'];
   } = {},
 ): Promise<{ readonly id: string; readonly version: string }> {
-  const store = new PluginStore({ home, logger: QUIET_LOGGER });
+  const store = new PluginStore({ home, logger: QUIET_LOGGER, moveToTrash: forbiddenTrash });
   await store.ensureStaging();
   const unpacked = await unpackPluginPackage(packageFile, store.paths.staging);
   if (!unpacked.ok) {

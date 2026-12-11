@@ -809,4 +809,27 @@ describe('卡挂着、排着队的时候情况变了（一审 M1、M3）', () =>
     },
     TEST_TIMEOUT_MS,
   );
+
+  test(
+    '停着的时候它要的服务被退回了：启用按现在会跑的样子整包核，核不过回 INVALID_INPUT、照旧停着',
+    async () => {
+      const context = await v1InstalledWithV2Published();
+      const { client, watch, home } = context;
+      await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
+      await callPlugins(client, 'setEnabled', { id: CARD, enabled: false });
+      await confirmed(context, callPlugins(client, 'rollback', { id: SERVICE }));
+
+      const refused = await call(client, wireName(pluginsContract, 'setEnabled'), {
+        id: CARD,
+        enabled: true,
+      });
+
+      expect(refused.result).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+      expect(watch.plugin(CARD)).toMatchObject({ version: V2, isEnabled: false });
+      expect(await registeredIds(client)).not.toContain(CARD);
+      expect((await installedIn(home)).plugins[CARD]).toMatchObject({ isEnabled: false });
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
 });

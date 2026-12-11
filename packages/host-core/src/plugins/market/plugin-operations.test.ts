@@ -12,6 +12,7 @@ import { PluginDownloads } from './plugin-downloads.ts';
 import { PluginNotices } from './plugin-notices.ts';
 import { PluginOperations, type PluginOperationsParts } from './plugin-operations.ts';
 import { CARD, contributor } from './world-testing.ts';
+import { forbiddenTrash } from '../store/testing/forbidden-trash.ts';
 
 const CARD_MANIFEST = contributor(CARD, 'official').manifest;
 
@@ -28,20 +29,28 @@ function installedCard(): InstalledState {
   }).state;
 }
 
+/** 假插件仓记「卸载过」时怎样：照常记上、写盘出错抛、installed.json 读不出（之后再读是空的）。 */
+type Recording = 'ok' | 'throws' | 'unreadable';
+
 // 一个卸载要的全部：插件仓、插件服务是假的，把调到的先后记进 `steps`
-function setUp(options: { readonly isRecordBroken?: boolean } = {}) {
+function setUp(recording: Recording = 'ok') {
   const steps: string[] = [];
   let state = installedCard();
   const realStore = new PluginStore({
     home: join(tmpdir(), '不会写的 数据目录'),
     logger: { warn: () => undefined },
+    moveToTrash: forbiddenTrash,
   });
   const store: PluginOperationsParts['store']['store'] = {
     read: async () => ({ state, isReadable: true }),
     apply: async (events): Promise<StoreChange> => {
       steps.push(`记 ${events.map(({ type }) => type).join('、')}`);
-      if (options.isRecordBroken === true) {
+      if (recording === 'throws') {
         throw new Error('写不了 installed.json');
+      }
+      if (recording === 'unreadable') {
+        state = emptyInstalled();
+        return { isRecorded: false, state, runtimeEffects: [], pendingTrash: 0 };
       }
       state = events.reduce((current, event) => nextInstalled(current, event).state, state);
       return { isRecorded: true, state, runtimeEffects: [], pendingTrash: 0 };
@@ -86,10 +95,24 @@ function setUp(options: { readonly isRecordBroken?: boolean } = {}) {
     timers: { now: () => 0 },
     logger: { warn: () => undefined },
   });
-  return { steps, operations, queue, cards, notices };
+  return {
+    steps,
+    operations,
+    queue,
+    cards,
+    notices,
+    /** 别的操作改了 installed.json：直接换掉假插件仓里的记录。 */
+    replaceState: (next: InstalledState) => {
+      state = next;
+    },
+  };
 }
 
-async function uninstallConfirmed(context: ReturnType<typeof setUp>): Promise<void> {
+// 卸载演示卡：等卡、确认、等操作结束。给了 `whileQueued`，确认前先关上队列（软件换包前），确认后在排队时调它，再打开
+async function uninstallConfirmed(
+  context: ReturnType<typeof setUp>,
+  whileQueued?: () => void,
+): Promise<void> {
   const { operations, queue, cards } = context;
   const { promise: carded, resolve } = Promise.withResolvers<string>();
   const stop = cards.onChange(({ changed }) => {
@@ -107,7 +130,14 @@ async function uninstallConfirmed(context: ReturnType<typeof setUp>): Promise<vo
       done();
     }
   });
+  if (whileQueued !== undefined) {
+    queue.holdForAppSwap();
+  }
   await operations.confirm(cardId, { unchecked: [] });
+  if (whileQueued !== undefined) {
+    whileQueued();
+    queue.release();
+  }
   await finished;
 }
 
@@ -119,11 +149,38 @@ describe('卸载的先后（需求 0254 一审 M4）', () => {
   });
 
   test('记不上：把它换回来，出一条「没做完」', async () => {
-    const context = setUp({ isRecordBroken: true });
+    const context = setUp('throws');
     await uninstallConfirmed(context);
     expect(context.steps).toEqual([`撤掉 ${CARD}`, '记 uninstalled', `换上 ${CARD}`]);
     expect(context.notices.current([]).map(({ problem }) => problem.code)).toEqual([
       'operation-failed',
+    ]);
+  });
+
+  test('installed.json 读不出（没记上）：照撤掉之前的记录把它换回来，出一条「没做完」（一审留的第 2 条）', async () => {
+    const context = setUp('unreadable');
+    await uninstallConfirmed(context);
+    expect(context.steps).toEqual([`撤掉 ${CARD}`, '记 uninstalled', `换上 ${CARD}`]);
+    expect(context.notices.current([]).map(({ problem }) => problem.code)).toEqual([
+      'operation-failed',
+    ]);
+  });
+});
+
+describe('排到队、真换上之前再核（一审 M1 的第二个调用点）', () => {
+  test('确认以后排着队（软件换包前队列关着），这期间插件变了：打开后回「情况变了」，什么都不动', async () => {
+    const context = setUp();
+    const stopped = nextInstalled(installedCard(), { type: 'disabled', id: CARD }).state;
+    await uninstallConfirmed(context, () => context.replaceState(stopped));
+    expect(context.steps).toEqual([]);
+    expect(context.notices.current([])).toEqual([
+      expect.objectContaining({
+        pluginId: CARD,
+        problem: expect.objectContaining({
+          code: 'operation-failed',
+          params: { cause: '情况变了，重新点一次' },
+        }),
+      }),
     ]);
   });
 });
