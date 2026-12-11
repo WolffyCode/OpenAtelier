@@ -1,49 +1,54 @@
-import type { InstalledPluginsService, PluginSource } from '@openatelier/client-core';
-import type { Context, PluginRole } from '@openatelier/sdk';
+import type { createTestPageLoader, TestLocalHost } from '@openatelier/client-core';
+import type { PluginKind } from '@openatelier/protocol';
+import type { Context } from '@openatelier/sdk';
 
-/** 插件的入口模块：要等的服务和入口。插件包的入口文件导出的就是这两样。 */
+/** 插件前端部分的入口模块：要等的服务和入口。`page.js` 导出的就是这两样。 */
 export interface TestPluginModule {
   readonly inject?: readonly string[];
   apply(ctx: Context): void;
 }
 
-/** 测试里装的一个插件：清单（`plugin.json` 的内容）、入口模块、角色（不写是第三方）。 */
+/** 测试里装的一个插件：id、种类（不写是个人插件）、静态登记的组件（产物清单里的那几个）、入口模块。 */
 export interface TestPlugin {
-  readonly manifest: unknown;
+  readonly id: string;
+  readonly kind?: PluginKind;
+  readonly components?: readonly string[];
   readonly module: TestPluginModule;
-  readonly role?: PluginRole;
 }
 
-function idOf(manifest: unknown): string {
-  const id: unknown =
-    typeof manifest === 'object' && manifest !== null ? Reflect.get(manifest, 'id') : undefined;
-  if (typeof id !== 'string') {
-    throw new TypeError('清单里要有 id');
-  }
-  return id;
-}
+/** 装测试插件的那一套：页面加载器和它连着的假本机 host（client-core 的 `createTestPageLoader`）。 */
+export type TestPages = ReturnType<typeof createTestPageLoader> & { readonly host: TestLocalHost };
 
 /**
- * 经加载器把这几个插件装上（跟页面上一样：按清单起名、挂身份），等它们的 `apply` 跑完（需求 0106）；返回它们的 id。
- * @throws 有插件没起来时（清单写错、`apply` 抛错、等不到服务），带上它的诊断
+ * 经页面加载器把这几个插件装上（跟页面上一样：假本机 host 的注册表里多一条，加载器按地址 import、挂身份、apply），
+ * 等它们都报了「起好了」；回卸掉它们的函数（从注册表撤掉，登记跟着撤掉）。
+ * @throws 有插件没起来时（入口形状不对、`apply` 抛错），带上报给 host 的原因
  */
 export async function installTestPlugins(
-  loader: InstalledPluginsService,
+  pages: TestPages,
   plugins: readonly TestPlugin[],
-): Promise<readonly string[]> {
-  const sources: PluginSource[] = plugins.map((plugin) => ({
-    id: idOf(plugin.manifest),
-    role: plugin.role ?? 'third-party',
-    manifest: plugin.manifest,
-    load: () => Promise.resolve(plugin.module),
-  }));
-  await loader.install(sources);
-  const ids = sources.map((source) => source.id);
-  const notRunning = loader
-    .list()
-    .filter((each) => ids.includes(each.id) && each.state !== 'running');
-  if (notRunning.length > 0) {
-    throw new Error(`插件没起来：${JSON.stringify(notRunning)}`);
+): Promise<() => Promise<void>> {
+  const uninstalls: (() => Promise<void>)[] = [];
+  for (const plugin of plugins) {
+    const uninstall = await pages.install({
+      id: plugin.id,
+      ...(plugin.kind === undefined ? {} : { kind: plugin.kind }),
+      ...(plugin.components === undefined ? {} : { components: plugin.components }),
+      inject: plugin.module.inject ?? [],
+      apply: (ctx) => plugin.module.apply(ctx),
+    });
+    uninstalls.push(uninstall);
   }
-  return ids;
+  const ids = new Set(plugins.map(({ id }) => id));
+  const failed = pages.host
+    .pageStarts()
+    .filter((report) => ids.has(report.id) && report.outcome !== 'started');
+  if (failed.length > 0) {
+    throw new Error(`插件没起来：${JSON.stringify(failed)}`);
+  }
+  return async () => {
+    for (const uninstall of uninstalls.toReversed()) {
+      await uninstall();
+    }
+  };
 }

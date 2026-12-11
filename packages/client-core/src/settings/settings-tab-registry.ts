@@ -74,9 +74,7 @@ export class SettingsTabRegistryService extends Service implements SettingsTabRe
     const { id } = tab.definition;
     const caller = this.roster.identityOf(this.ctx.fiber);
     if (caller !== undefined) {
-      throw new Error(
-        `插件 ${caller.manifest.id} 不能登记系统设置页签 ${id}：系统页签只由壳子登记`,
-      );
+      throw new Error(`插件 ${caller.id} 不能登记系统设置页签 ${id}：系统页签只由壳子登记`);
     }
     this.assertFree(id);
     const notifyBadge = (): void => this.badgeChanges.notify();

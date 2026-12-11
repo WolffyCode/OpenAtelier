@@ -15,7 +15,6 @@ import type {
   FilePicker,
   HostConnectionInfo,
   HostEndpoint,
-  InstalledPlugin,
   SharedModuleName,
   TabId,
 } from '@openatelier/sdk';
@@ -64,14 +63,6 @@ export interface TestOverlaysHook {
 }
 
 /**
- * 列出页面上的插件和状态（`ctx.installedPlugins`，需求 0106）。
- * 启用、停用经本机 host 的 `plugins.setEnabled`，跟用户点开关一样（需求 0111）。
- */
-export interface TestPluginsHook {
-  list(): readonly InstalledPlugin[];
-}
-
-/**
  * 测试钩子：只在开发模式和测试构建里挂在页面的 `globalThis.openatelierTest` 上，端到端测试经它
  * 直接调模型命令、读模型状态，再从界面核对结果。正式构建里没有它。
  */
@@ -110,7 +101,6 @@ export interface TestHook {
   readonly storage: TestStorageHook;
   readonly hosts: TestHostsHook;
   readonly overlays: TestOverlaysHook;
-  readonly plugins: TestPluginsHook;
   /** 起文件选择器，跟别的插件调 `ctx.filePicker.pick` 走同一条路；用 `overlays` 驱动它。 */
   readonly filePicker: FilePicker;
   /**

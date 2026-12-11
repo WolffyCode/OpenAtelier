@@ -15,7 +15,7 @@ export function assertConfigAccess(
   }
   const isAllowed = isPluginId(category)
     ? category === owner.id
-    : operation === 'read' || owner.role === 'system';
+    : operation === 'read' || owner.kind === 'system';
   if (!isAllowed) {
     throw new RemoteError({
       code: 'PERMISSION_DENIED',

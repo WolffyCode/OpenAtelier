@@ -6,18 +6,12 @@ import {
   SECRETS_DIRECTORY,
   type HostId,
 } from '@openatelier/protocol';
-import {
-  parseVersion,
-  PLUGIN_API_LEVEL,
-  PLUGIN_API_MIN_LEVEL,
-  type AppInfo,
-  type PluginCaller,
-} from '@openatelier/sdk';
+import { parseVersion, PLUGIN_API_LEVELS, type AppInfo, type PluginCaller } from '@openatelier/sdk';
 import type { Fiber } from 'cordis';
 import { Context } from 'cordis';
 import { provideConfigService } from './config/config-service.ts';
 import { HostConfigService } from './config/host-config.ts';
-import { HostServer } from './connection/host-server.ts';
+import { HostServer, type ServerContext } from './connection/host-server.ts';
 import { provideFsService } from './fs/fs-service.ts';
 import { secureSecretsDirectory } from './fs/secure-secrets-directory.ts';
 import {
@@ -27,9 +21,10 @@ import {
   type WindowCredentials,
 } from './identity.ts';
 import { exportLogsToFile, type LogFile } from './log-file.ts';
-import type { PluginCandidate } from './plugins/plugin-candidates.ts';
+import { readStoreCandidates, type PluginCandidate } from './plugins/plugin-candidates.ts';
 import { PluginService } from './plugins/plugin-service.ts';
 import { providePluginsService } from './plugins/plugins-remote.ts';
+import { PluginStore } from './plugins/store/plugin-store.ts';
 import { HostStateService } from './state/host-state.ts';
 import { provideStateService } from './state/state-service.ts';
 import { provideHostService } from './remote/host-service.ts';
@@ -52,9 +47,11 @@ export interface HostOptions {
   readonly userHome: string;
   /** 软件的完整版本号（比如 `0.0.0-alpha+1a2b3c4d`）：`welcome` 里给客户端，插件的版本按它的通道和构建信息拼。 */
   readonly appVersion: string;
-  /** 要装的插件，按这个顺序起后台半、倒着停。 */
-  readonly plugins: readonly PluginCandidate[];
-  /** 安全模式：第三方插件一个都不起，`config/plugins.json` 不动。 */
+  /**
+   * 仓库插件（设计第 12 节）：只有开发入口交，主机内核自己不读任何环境变量。插件仓里有同 id 的，那一份这次不登记。
+   */
+  readonly repoPlugins?: readonly PluginCandidate[];
+  /** 安全模式：个人插件一个都不起，`config/plugins.json` 不动。 */
   readonly isSafeMode: boolean;
   /** 给了就签一份窗口凭据写进这个文件（0600）。只给测试和开发用。 */
   readonly testCredentialFile?: string | undefined;
@@ -192,7 +189,7 @@ function appInfoOf(home: string, appVersion: string): AppInfo {
   return {
     version: appVersion,
     channel,
-    api: PLUGIN_API_LEVEL,
+    api: PLUGIN_API_LEVELS.host.level,
     keyboardPlatform: process.platform === MAC_PLATFORM ? 'mac' : 'other',
     paths: {
       privateWorkspaces: join(home, PRIVATE_WORKSPACES_DIRECTORY),
@@ -228,12 +225,10 @@ function createCoreServices(parts: CoreServiceParts): CoreServices {
   const config = new HostConfigService(root, { home, timers, ownerOf });
   const state = new HostStateService(root, { home, ownerOf });
   root.provide('app', app);
-  const { build } = parseVersion(app.version);
   const plugins = new PluginService({
     root,
     home,
     candidates: parts.candidates,
-    release: { channel: app.channel, build },
     isSafeMode: parts.isSafeMode,
     config,
     state,
@@ -294,7 +289,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
     home,
     app,
     timers,
-    candidates: options.plugins,
+    candidates: await pluginCandidatesOf(root, options),
     isSafeMode: options.isSafeMode,
   });
   const { config, state, plugins } = services;
@@ -312,11 +307,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
   const server = new HostServer({
     hub,
     identity: { hostId, hostEpoch, hostVersion: appVersion },
-    plugins: {
-      infos: () => plugins.infos(),
-      api: { level: PLUGIN_API_LEVEL, min: PLUGIN_API_MIN_LEVEL },
-      isSafeMode: options.isSafeMode,
-    },
+    plugins: pluginReportOf(plugins, options.isSafeMode),
     credentials,
     timers,
     logger,
@@ -335,6 +326,43 @@ export async function createHost(options: HostOptions): Promise<Host> {
     identity,
     root,
   });
+}
+
+/** 连接要的插件那几样：`welcome` 里的注册表和接口级别、安全模式，`/plugins/` 路由找文件。 */
+function pluginReportOf(plugins: PluginService, isSafeMode: boolean): ServerContext['plugins'] {
+  return {
+    registry: () => plugins.registry(),
+    files: (id, version, generation) => plugins.registeredFiles(id, version, generation),
+    api: { level: PLUGIN_API_LEVELS.page.level, min: PLUGIN_API_LEVELS.page.minLevel },
+    isSafeMode,
+  };
+}
+
+/** 核插件包用的公钥：主进程交来的上下文里 `app.json` 的那一把；开发版、测试 host 没有，当没有签名。 */
+function pluginPublicKeyOf(settings: HostOptions['appUpdate']): string | null {
+  if (settings === undefined || 'disabledReason' in settings) {
+    return null;
+  }
+  return settings.context.indexPublicKey;
+}
+
+/**
+ * 这次要登记的插件（需求 0242）：插件仓里装着、启用的，加上开发入口交来的仓库插件；同 id 的仓库插件顶替插件仓那一份。
+ * 插件仓里核不过的记一条警告、这次不登记。
+ */
+async function pluginCandidatesOf(root: Context, options: HostOptions): Promise<PluginCandidate[]> {
+  const logger = root.logger('plugins');
+  const store = new PluginStore({ home: options.home, logger });
+  const { candidates, skipped } = await readStoreCandidates(store, {
+    publicKey: pluginPublicKeyOf(options.appUpdate),
+    pluginApi: { host: PLUGIN_API_LEVELS.host, page: PLUGIN_API_LEVELS.page },
+  });
+  for (const { id, problem } of skipped) {
+    logger.warn('插件仓里的 %s 加载前没核过，这次不登记：%s', id, JSON.stringify(problem));
+  }
+  const repoPlugins = options.repoPlugins ?? [];
+  const repoIds = new Set(repoPlugins.map(({ id }) => id));
+  return [...candidates.filter(({ id }) => !repoIds.has(id)), ...repoPlugins];
 }
 
 const NO_UPDATES_REASON = '开发版、本机打的包不查更新';

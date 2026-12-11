@@ -1,20 +1,15 @@
-import {
-  CONTRIBUTION_KINDS,
-  contributionIdsOf,
-  type ContributionKindName,
-  type PluginDiagnostic,
-  type PluginManifest,
-  type PluginRole,
-} from '@openatelier/sdk';
+import type { PluginId, PluginKind } from '@openatelier/protocol';
+import type { ContributionKindName, PluginDiagnostic } from '@openatelier/sdk';
 import type { Context, Fiber } from 'cordis';
 import { fiberChain } from '../fiber-chain.ts';
 import { createChangeNotifier } from '../notifier.ts';
 
-/** 加载器装上的一个插件是谁：清单、角色、完整版本号。 */
+/** 加载器装上的一个插件是谁：id、种类、版本，和产物清单里静态登记的组件（只有这些能登记）。 */
 export interface PluginIdentity {
-  readonly manifest: PluginManifest;
-  readonly role: PluginRole;
+  readonly id: PluginId;
+  readonly kind: PluginKind;
   readonly version: string;
+  readonly components: readonly string[];
 }
 
 /** 一个插件这一次起来以后攒下的：登记了什么（贡献种类 → id）、核对登记时记的诊断。 */
@@ -31,7 +26,7 @@ interface MutableActivity extends PluginActivity {
 
 /**
  * 插件身份表（需求 0106）：哪个 fiber 是哪个插件，它登记了什么。身份只由加载器记，插件改不了，所以登记表能放心按它分
- * 「系统」「出厂」「第三方」；登记表从调用方的 fiber 往上找，不是任何插件登记的（外壳自己、测试直接装的）就没有身份。
+ * 种类（系统、官方、个人）；登记表从调用方的 fiber 往上找，不是任何插件登记的（外壳自己、测试直接装的）就没有身份。
  */
 export class PluginRoster {
   private readonly byFiber = new WeakMap<Fiber, MutableActivity>();
@@ -52,7 +47,7 @@ export class PluginRoster {
 
   /**
    * 记下调用方登记了一项，登记撤掉时调返回的函数忘掉它。不是插件登记的不记。
-   * @throws 这一种是清单里声明的（组件），清单里却没写这一项时：这次登记被拒，诊断记在这个插件上
+   * @throws 登记的是组件、产物清单的静态登记里却没有这一项时：这次登记被拒，诊断记在这个插件上
    */
   note(fiber: Fiber, kindName: ContributionKindName, id: string): () => void {
     const activity = this.activityOf(fiber);
@@ -114,20 +109,19 @@ export class PluginRoster {
     return undefined;
   }
 
-  // 清单里声明的那几种按表核对；运行时才记的种类不查
+  // 组件按产物清单的静态登记核对（设计第 3.2 节）；别的种类运行时才记，不查
   private assertDeclared(activity: MutableActivity, kindName: ContributionKindName, id: string) {
-    const kind = CONTRIBUTION_KINDS[kindName];
-    const { manifest } = activity.identity;
-    if (kind.declared !== 'manifest' || contributionIdsOf(manifest, kindName).includes(id)) {
+    const { identity } = activity;
+    if (kindName !== 'components' || identity.components.includes(id)) {
       return;
     }
     activity.diagnostics.push({
       code: 'undeclared-component',
-      params: { kind: kindName, [kind.key]: id },
+      params: { kind: kindName, type: id },
     });
     this.changes.notify();
     throw new Error(
-      `插件 ${manifest.id} 的清单 contributes.${kindName} 里没有 ${id}，不能登记：先在 plugin.json 里声明`,
+      `插件 ${identity.id} 的产物清单 registrations.components 里没有 ${id}，不能登记：先在源清单里声明`,
     );
   }
 }

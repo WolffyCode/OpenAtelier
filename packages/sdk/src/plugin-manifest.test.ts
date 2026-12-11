@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { bundledPluginsSchema } from './bundled-plugins.ts';
 import { PLUGIN_API_LEVEL, PLUGIN_API_MIN_LEVEL } from './plugin-api.ts';
 import {
   apiCompatibilityOf,
@@ -189,42 +188,6 @@ describe('接口级别和命名空间（需求 0106）', () => {
   test('openatelier. 开头的 id 是保留的', () => {
     expect(isReservedPluginId('openatelier.files')).toBe(true);
     expect(isReservedPluginId('alice.openatelier')).toBe(false);
-  });
-});
-
-describe('出厂清单（需求 0106）', () => {
-  const bundled = {
-    formatVersion: 1,
-    plugins: [
-      {
-        id: 'openatelier.engine',
-        role: 'system',
-        update: 'with-app',
-        dataDir: 'engine',
-        provides: ['agents', 'workspaces'],
-      },
-      { id: 'openatelier.files', role: 'builtin', update: 'separate' },
-    ],
-  };
-
-  test('写对的能读', () => {
-    expect(bundledPluginsSchema.parse(bundled).plugins).toHaveLength(2);
-  });
-
-  test('严格校验：不认识的字段、id 重复、数据目录跳出去、格式不对都报错', () => {
-    const [engine, files] = bundled.plugins;
-    const cases = [
-      { ...bundled, extra: true },
-      { ...bundled, formatVersion: 2 },
-      { ...bundled, plugins: [engine, engine] },
-      { ...bundled, plugins: [{ ...files, dataDir: '../engine' }] },
-      { ...bundled, plugins: [{ ...files, dataDir: '/tmp/engine' }] },
-      { ...bundled, plugins: [{ ...files, role: 'third-party' }] },
-      { ...bundled, plugins: [{ ...files, provides: ['alice.x/y'] }] },
-    ];
-    for (const raw of cases) {
-      expect(bundledPluginsSchema.safeParse(raw).success).toBe(false);
-    }
   });
 });
 

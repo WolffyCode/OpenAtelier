@@ -22,7 +22,7 @@ import type { HostsService } from '../hosts/hosts-service.ts';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
 import { TEST_APP } from '../plugins/app-info.ts';
 import { PluginRoster } from '../plugins/plugin-roster.ts';
-import { testSourceOf } from '../plugins/testing.ts';
+import { startTestPlugin } from '../plugins/testing.ts';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';
 import {
@@ -341,45 +341,40 @@ async function openWindow(
     roster,
     cache: cache.cache,
   });
-  const seen = Promise.withResolvers<Context>();
   const models: Context[] = [];
   const views = { web: { platform: 'web' } } as const;
-  await runtime.installedPlugins.install([
-    testSourceOf({
-      id: PLUGIN,
-      inject: ['state', 'components', 'cardTypes'],
-      components: [COMPONENT],
-      apply(ctx) {
-        seen.resolve(ctx);
-        ctx.components.register(
-          defineComponent({
-            model: defineModel({
-              type: COMPONENT,
-              params: z.object({}),
-              commands: {},
-              create(modelCtx: Context) {
-                models.push(modelCtx);
-                return { state: {}, commands: {} };
-              },
-            }),
-            views,
-            tab: { title: () => '目录树', icon: () => 'house', isDirty: () => false },
+  const ctx = await startTestPlugin(testHosts.root, roster, {
+    id: PLUGIN,
+    inject: ['state', 'components', 'cardTypes'],
+    components: [COMPONENT],
+    apply(pluginCtx) {
+      pluginCtx.components.register(
+        defineComponent({
+          model: defineModel({
+            type: COMPONENT,
+            params: z.object({}),
+            commands: {},
+            create(modelCtx: Context) {
+              models.push(modelCtx);
+              return { state: {}, commands: {} };
+            },
           }),
-        );
-        ctx.cardTypes.register(
-          defineCardType({
-            id: COMPONENT,
-            title: '目录树',
-            icon: 'house',
-            color: 'teal',
-            defaultSize: { w: 6, h: 6 },
-            component: COMPONENT,
-          }),
-        );
-      },
-    }),
-  ]);
-  const ctx = await seen.promise;
+          views,
+          tab: { title: () => '目录树', icon: () => 'house', isDirty: () => false },
+        }),
+      );
+      ctx.cardTypes.register(
+        defineCardType({
+          id: COMPONENT,
+          title: '目录树',
+          icon: 'house',
+          color: 'teal',
+          defaultSize: { w: 6, h: 6 },
+          component: COMPONENT,
+        }),
+      );
+    },
+  });
   const isConnecting = options.isConnecting ?? true;
   if (isConnecting) {
     acceptAs(testHosts.peer, options.hostId ?? TEST_HOST_ID);

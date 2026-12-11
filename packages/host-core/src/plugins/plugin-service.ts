@@ -1,24 +1,25 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { RemoteError, type PluginInfo } from '@openatelier/protocol';
+import { pathToFileURL } from 'node:url';
+import type { pluginsContract, PluginPart, RegistryEntry } from '@openatelier/protocol';
+import type { z } from 'zod';
 import {
-  contributionIdsOf,
   isPluginDisabledIn,
   pluginsConfig,
   type PluginCaller,
-  type PluginDiagnostic,
   type PluginSelf,
-  type PluginState,
 } from '@openatelier/sdk';
 import type { Context, Fiber, Logger } from 'cordis';
 import type { HostConfigService } from '../config/host-config.ts';
 import type { HostStateService } from '../state/host-state.ts';
 import type { HostTimers } from '../timers.ts';
 import { PluginShared } from './plugin-shared.ts';
-import { HostHalf, type HostHalfPhase } from './host-half.ts';
+import { HostHalf } from './host-half.ts';
 import type { PluginCandidate } from './plugin-candidates.ts';
-import { entryOf, type PluginEntry, type ReleaseInfo } from './plugin-entry.ts';
 import { assertCanProvide } from './service-ownership.ts';
+
+/** 页面经 `reportPageStart` 报来的一次结果。 */
+type PageStartReport = z.output<typeof pluginsContract.methods.reportPageStart.input>;
 
 /** 建插件服务要的东西。 */
 export interface PluginServiceParts {
@@ -26,50 +27,73 @@ export interface PluginServiceParts {
   /** 数据目录：插件的私有目录在它下面。 */
   readonly home: string;
   readonly candidates: readonly PluginCandidate[];
-  readonly release: ReleaseInfo;
-  /** 安全模式：第三方插件一个都不起，配置不动。 */
+  /** 安全模式：个人插件一个都不起，配置不动。 */
   readonly isSafeMode: boolean;
   readonly config: HostConfigService;
-  /** 插件在 `shared/` 里声明的状态登记在这里。 */
+  /** 插件在 `shared` 里声明的状态登记在这里。 */
   readonly state: HostStateService;
   readonly timers: HostTimers;
 }
 
 interface Installed {
-  readonly entry: PluginEntry;
+  readonly candidate: PluginCandidate;
   readonly shared: PluginShared;
-  /** 有后台半、清单也能装的才有。 */
+  /** 有后台部分的才有。 */
   readonly half: HostHalf | undefined;
 }
 
 const PRIVATE_DIRECTORY_MODE = 0o700;
 const DATA_DIRECTORY_NAME = 'data';
+const GENERATION_QUERY = 'gen';
 
-// 后台半还在起、还没起（马上要起）都报「在等」：协议里没有「起动中」这一档
-const STATE_OF_PHASE: Readonly<Record<HostHalfPhase, PluginState>> = {
-  stopped: 'waiting',
-  starting: 'waiting',
-  running: 'running',
-  waiting: 'waiting',
-  failed: 'failed',
-};
-
-function dataDirOf(home: string, entry: PluginEntry): string {
-  const relative =
-    entry.candidate.bundled?.dataDir ?? join(DATA_DIRECTORY_NAME, entry.candidate.id);
-  return join(home, relative);
+function hasPart(candidate: PluginCandidate, part: PluginPart): boolean {
+  return candidate.manifest.parts.includes(part);
 }
 
 /**
- * host 的插件服务（需求 0107）：按候选逐个起后台半，每个插件一个隔离的上下文（里面是它自己的 `ctx.self`），出错只坏
- * 它自己；跟着 `config/plugins.json` 起停；认服务名的归属；给 `welcome` 和 `plugins.installed` 报每个插件的状态。
+ * 版本目录里一部分代码的模块地址，带代数（设计第 10.5 节）：Node 按地址缓存模块，同一个版本换一个代数就重新求值。
+ */
+function moduleUrlOf(candidate: PluginCandidate, file: string): string {
+  const url = pathToFileURL(join(candidate.directory, file));
+  url.searchParams.set(GENERATION_QUERY, String(candidate.generation));
+  return url.href;
+}
+
+function registryEntryOf({
+  id,
+  kind,
+  origin,
+  generation,
+  manifest,
+}: PluginCandidate): RegistryEntry {
+  return {
+    id,
+    version: manifest.version,
+    generation,
+    kind,
+    origin,
+    page: {
+      parts: manifest.parts,
+      registrations: manifest.registrations,
+      activation: manifest.activation,
+      ...(manifest.requires === undefined ? {} : { requires: manifest.requires }),
+      inject: manifest.inject.page,
+      imports: manifest.imports.page,
+    },
+  };
+}
+
+/**
+ * host 的插件服务（需求 0107、0242）：按候选逐个起后台部分（版本目录里的 `host.js`，带代数），每个插件一个隔离的上下文
+ * （里面是它自己的 `ctx.self`），出错只坏它自己；跟着 `config/plugins.json` 起停；认服务名的归属；给 `welcome` 和
+ * `registry` 话题报这台 host 上登记着的插件。按需触发、试用、换版本留给 K5、K9。
  */
 export class PluginService {
   private readonly parts: PluginServiceParts;
   private readonly logger: Logger;
   private readonly installed: readonly Installed[];
-  private readonly listeners = new Set<(plugin: PluginInfo) => void>();
-  private readonly reported = new Map<string, string>();
+  private readonly listeners = new Set<(entries: readonly RegistryEntry[]) => void>();
+  private reported = '';
   private queue: Promise<void> = Promise.resolve();
   private isStopped = false;
   private stopWatching: (() => void) | undefined;
@@ -78,13 +102,13 @@ export class PluginService {
     this.parts = parts;
     this.logger = parts.root.logger('plugins');
     this.installed = parts.candidates.map((candidate) => this.install(candidate));
-    // cordis 报后台半的 fiber 状态变了（要的服务来了、走了，或者重新 apply 抛错），交给它自己重新认
+    // cordis 报后台部分的 fiber 状态变了（要的服务来了、走了，或者重新 apply 抛错），交给它自己重新认
     parts.root.on('internal/status', (fiber: Fiber) => {
       this.ownerOf(fiber)?.half?.refresh();
     });
   }
 
-  /** 按顺序起要起的后台半，等它们都有了结果（起好、在等服务、失败）；之后跟着配置起停。单个插件失败不抛。 */
+  /** 按顺序起要起的后台部分，等它们都有了结果（起好、在等服务、失败）；之后跟着配置起停。单个插件失败不抛。 */
   async start(): Promise<void> {
     this.stopWatching = this.parts.config.watch(pluginsConfig, () => {
       this.reconcile().catch((error: unknown) => this.logger.error('%s', String(error)));
@@ -92,7 +116,7 @@ export class PluginService {
     await this.reconcile();
   }
 
-  /** 不再跟着配置，倒着停掉所有后台半。 */
+  /** 不再跟着配置，倒着停掉所有后台部分。 */
   async stop(): Promise<void> {
     this.stopWatching?.();
     this.isStopped = true;
@@ -104,44 +128,53 @@ export class PluginService {
     });
   }
 
-  /** 每个插件现在的信息，按候选的顺序。 */
-  infos(): PluginInfo[] {
-    return this.installed.map((installed) => this.infoOf(installed));
+  /** 注册表：这台 host 上登记着的插件（装着、启用、没被安全模式挡住的），按候选的顺序。 */
+  registry(): RegistryEntry[] {
+    return this.installed
+      .filter(({ candidate }) => this.shouldRun(candidate))
+      .map(({ candidate }) => registryEntryOf(candidate));
   }
 
-  /** 某个插件的信息变了就调 `listener`（带它的整条新信息）；返回取消的函数。 */
-  onChange(listener: (plugin: PluginInfo) => void): () => void {
+  /** 注册表变了就调 `listener`（带整份新表）；返回取消的函数。 */
+  onRegistryChange(listener: (entries: readonly RegistryEntry[]) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
-  /**
-   * 启用或停用：写进配置文件就返回，起停跟着配置走。
-   * @throws `RemoteError`：没有这个插件 `NOT_FOUND`；系统插件不能停用 `CONFLICT`；配置写不进去时配置服务的错误
-   */
-  async setEnabled(id: string, isEnabled: boolean): Promise<void> {
-    const { entry } = this.find(id);
-    if (entry.role === 'system' && !isEnabled) {
-      throw new RemoteError({ code: 'CONFLICT', message: `系统插件 ${id} 不能停用` });
+  /** 登记着的这一版插件的版本目录；不是这一版、这一代（或者没登记）是 undefined。`/plugins/` 路由按它回文件。 */
+  registeredFiles(
+    id: string,
+    version: string,
+    generation: number,
+  ): { directory: string; files: ReadonlySet<string> } | undefined {
+    const found = this.installed.find(({ candidate }) => {
+      const isThisVersion =
+        candidate.id === id &&
+        candidate.manifest.version === version &&
+        candidate.generation === generation;
+      return isThisVersion && this.shouldRun(candidate);
+    });
+    if (found === undefined) {
+      return undefined;
     }
-    await this.parts.config.update(pluginsConfig, [
-      { op: 'set', path: ['plugins', id, 'enabled'], value: isEnabled },
-    ]);
+    const { directory, manifest } = found.candidate;
+    return { directory, files: new Set(Object.keys(manifest.files)) };
   }
 
-  /**
-   * 清零失败次数，停掉再起后台半；没有后台半的什么都不做。
-   * @throws `RemoteError`：没有这个插件 `NOT_FOUND`；停用着、安全模式下没起、清单不能装的 `CONFLICT`
-   */
-  async reload(id: string): Promise<void> {
-    const { entry, half, shared } = this.find(id);
-    await this.enqueue(async () => {
-      this.assertCanReload(entry);
-      await shared.retry();
-      this.assertCanReload(entry);
-      await half?.reload();
-      this.notifyChanges();
-    });
+  /** 页面报来这一代前端部分起没起好：这一版只记日志，试用、转正由 K5 接上。 */
+  notePageStart(report: PageStartReport): void {
+    const { id, version, generation, outcome } = report;
+    if (outcome === 'started') {
+      this.logger.debug('插件 %s %s 第 %d 代的前端部分起好了', id, version, generation);
+      return;
+    }
+    this.logger.warn(
+      '插件 %s %s 第 %d 代的前端部分起不来：%s',
+      id,
+      version,
+      generation,
+      JSON.stringify(outcome.failed),
+    );
   }
 
   /**
@@ -149,58 +182,45 @@ export class PluginService {
    * @throws 服务名不归它时
    */
   assertCanProvide(ctx: Context, serviceName: string): void {
-    const owner = this.ownerOf(ctx.fiber);
-    assertCanProvide(
-      owner === undefined
-        ? undefined
-        : { id: owner.entry.candidate.id, bundled: owner.entry.candidate.bundled },
-      serviceName,
-    );
+    assertCanProvide(this.ownerOf(ctx.fiber)?.candidate.id, serviceName);
   }
 
-  /** 框架服务识别调用方插件的唯一入口；核心调用返回 undefined，子 fiber 沿用后台半归属。 */
+  /** 框架服务识别调用方插件的唯一入口；核心调用返回 undefined，子 fiber 沿用后台部分的归属。 */
   identityOf(fiber: Fiber): PluginCaller | undefined {
     const owner = this.ownerOf(fiber);
-    return owner === undefined
-      ? undefined
-      : { id: owner.entry.candidate.id, role: owner.entry.role };
+    return owner === undefined ? undefined : { id: owner.candidate.id, kind: owner.candidate.kind };
   }
 
   private install(candidate: PluginCandidate): Installed {
-    const entry = entryOf(candidate, this.parts.release);
-    const shared = new PluginShared(candidate, {
+    const shared = new PluginShared(candidate.id, {
       config: this.parts.config,
       state: this.parts.state,
+      load: hasPart(candidate, 'shared')
+        ? () => import(moduleUrlOf(candidate, 'shared.js'))
+        : undefined,
     });
-    if (candidate.loadHost === undefined || entry.blocked !== undefined) {
-      return { entry, half: undefined, shared };
+    if (!hasPart(candidate, 'host')) {
+      return { candidate, half: undefined, shared };
     }
-    const dataDir = dataDirOf(this.parts.home, entry);
-    const self: PluginSelf = { id: candidate.id, version: entry.version, dataDir };
+    const dataDir = join(this.parts.home, DATA_DIRECTORY_NAME, candidate.id);
+    const self: PluginSelf = { id: candidate.id, version: candidate.manifest.version, dataDir };
     const scope = this.parts.root.isolate('self');
     scope.provide('self', self);
-    const { loadHost } = candidate;
     const half = new HostHalf({
       id: candidate.id,
       scope,
-      // 私有目录在起后台半之前建好：插件拿到 ctx.self.dataDir 时它就该在
+      // 私有目录在起后台部分之前建好：插件拿到 ctx.self.dataDir 时它就该在
       load: async () => {
         await mkdir(dataDir, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
-        return loadHost();
+        return import(moduleUrlOf(candidate, 'host.js'));
       },
       timers: this.parts.timers,
       logger: this.logger,
-      onChange: () => this.notifyChanges(),
+      onChange: () => {
+        this.logger.debug('插件 %s 的后台部分：%s', candidate.id, half.snapshot().phase);
+      },
     });
-    return { entry, half, shared };
-  }
-
-  private find(id: string): Installed {
-    const found = this.installed.find(({ entry }) => entry.candidate.id === id);
-    if (found === undefined) {
-      throw new RemoteError({ code: 'NOT_FOUND', message: `这台 host 上没有插件 ${id}` });
-    }
-    return found;
+    return { candidate, half, shared };
   }
 
   // 插件在 apply 里再起的子 fiber 也算它的：往上找到它的后台半为止，到了根就是核心
@@ -217,23 +237,15 @@ export class PluginService {
     return undefined;
   }
 
-  private isDisabled(entry: PluginEntry): boolean {
-    return isPluginDisabledIn(this.parts.config.get(pluginsConfig), entry.candidate.id);
+  private isDisabled(candidate: PluginCandidate): boolean {
+    return isPluginDisabledIn(this.parts.config.get(pluginsConfig), candidate.id);
   }
 
-  private shouldRun(entry: PluginEntry): boolean {
-    const isHeldBySafeMode = this.parts.isSafeMode && entry.role === 'third-party';
-    const isStoppedByOwner = this.isDisabled(entry) && entry.role !== 'system';
-    return entry.blocked === undefined && !isHeldBySafeMode && !isStoppedByOwner;
-  }
-
-  private assertCanReload(entry: PluginEntry): void {
-    if (this.isStopped || !this.shouldRun(entry)) {
-      throw new RemoteError({
-        code: 'CONFLICT',
-        message: `插件 ${entry.candidate.id} 现在没在用，不能重新加载`,
-      });
-    }
+  // 系统插件停不了；安全模式只挡个人插件
+  private shouldRun(candidate: PluginCandidate): boolean {
+    const isHeldBySafeMode = this.parts.isSafeMode && candidate.kind === 'personal';
+    const isStoppedByOwner = this.isDisabled(candidate) && candidate.kind !== 'system';
+    return !isHeldBySafeMode && !isStoppedByOwner;
   }
 
   private enqueue(task: () => Promise<void>): Promise<void> {
@@ -248,11 +260,11 @@ export class PluginService {
       if (this.isStopped) {
         return;
       }
-      for (const { entry, half, shared } of this.installed) {
-        if (this.shouldRun(entry)) {
+      for (const { candidate, half, shared } of this.installed) {
+        if (this.shouldRun(candidate)) {
           await shared.start();
           // import 期间用户可能停用插件或关闭 host，不能按开始等待时的条件继续启动。
-          if (!this.isStopped && this.shouldRun(entry)) {
+          if (!this.isStopped && this.shouldRun(candidate)) {
             await half?.start();
             continue;
           }
@@ -260,69 +272,20 @@ export class PluginService {
         await half?.stop();
         await shared.stop();
       }
-      this.notifyChanges();
+      this.notifyRegistryChange();
     });
   }
 
-  private stateOf({ entry, half, shared }: Installed): PluginState {
-    if (entry.blocked !== undefined) {
-      return entry.blocked;
+  // 只推真变了的：配置改了别的插件、改回原样都不算
+  private notifyRegistryChange(): void {
+    const entries = this.registry();
+    const text = JSON.stringify(entries);
+    if (this.reported === text) {
+      return;
     }
-    if (this.parts.isSafeMode && entry.role === 'third-party') {
-      return 'safe-mode';
-    }
-    if (!this.shouldRun(entry)) {
-      return 'disabled';
-    }
-    if (!shared.isReady()) {
-      return 'waiting';
-    }
-    return half === undefined ? 'running' : STATE_OF_PHASE[half.snapshot().phase];
-  }
-
-  private diagnosticsOf({ entry, half, shared }: Installed): PluginDiagnostic[] {
-    const diagnostics = [...entry.diagnostics, ...shared.diagnostics()];
-    const isIgnoredStop = entry.role === 'system' && this.isDisabled(entry);
-    if (isIgnoredStop) {
-      diagnostics.push({ code: 'system-cannot-disable' });
-    }
-    if (half !== undefined && this.shouldRun(entry)) {
-      diagnostics.push(...half.snapshot().diagnostics);
-    }
-    return diagnostics;
-  }
-
-  private infoOf(installed: Installed): PluginInfo {
-    const { entry, half } = installed;
-    const { candidate, manifest } = entry;
-    const components = manifest === undefined ? [] : contributionIdsOf(manifest, 'components');
-    return {
-      id: candidate.id,
-      name: entry.name,
-      version: entry.version,
-      role: entry.role,
-      state: this.stateOf(installed),
-      ...(manifest?.contract === undefined ? {} : { contract: manifest.contract }),
-      hasClient: candidate.hasClient,
-      hasHost: candidate.loadHost !== undefined,
-      components: components.map((type) => ({ type })),
-      diagnostics: this.diagnosticsOf(installed),
-      failures: half?.snapshot().failures ?? 0,
-    };
-  }
-
-  // 只推真变了的：后台半起、停的中间几步可能不改报出去的样子
-  private notifyChanges(): void {
-    for (const installed of this.installed) {
-      const info = this.infoOf(installed);
-      const text = JSON.stringify(info);
-      if (this.reported.get(info.id) === text) {
-        continue;
-      }
-      this.reported.set(info.id, text);
-      for (const listener of this.listeners) {
-        listener(info);
-      }
+    this.reported = text;
+    for (const listener of this.listeners) {
+      listener(entries);
     }
   }
 }

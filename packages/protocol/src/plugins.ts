@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineRpc, defineService, defineTopic } from './contract.ts';
+import { defineRpc, defineService, defineTopic, emptySchema } from './contract.ts';
 import { displayTextSchema } from './display-text.ts';
 import { hostIdSchema, pluginIdSchema } from './ids.ts';
 import { pluginKindSchema, pluginOriginSchema } from './plugin-kinds.ts';
@@ -12,10 +12,10 @@ import {
 } from './plugin-manifest.ts';
 import { appChangeSchema, pluginApiRangeSchema } from './release-index.ts';
 
-/**
- * host 报给客户端的插件信息（需求 0107）。这里收的是线上的数据，按「只追加」写：会长的集合（状态、角色、诊断码）
- * 收字符串，客户端碰到不认识的值显示「未知（<值>）」，不让整帧解析失败；每项是普通的对象，不认识的字段丢掉。
- * 本机产出的取值表在 `sdk`（`PLUGIN_STATES`、`PluginRole`、`PLUGIN_DIAGNOSTIC_CODES`）。
+/*
+ * 内核服务 `openatelier.shell/plugins`（需求 0238「设计」第 1 条，0242 落代码）和它用到的线上数据。线上会长的集合（状态、
+ * 诊断码、操作、原因、换法）一律收字符串、只追加：客户端碰到不认识的值显示「未知」，不让整帧解析失败；只有插件的种类
+ * 固定三种，用枚举。
  */
 
 /** 给插件记的一条诊断：`code` 是诊断的种类，界面按它选文案、把 `params` 填进去。 */
@@ -27,28 +27,6 @@ export const pluginDiagnosticSchema = z.object({
 /** 一条诊断，见 {@link pluginDiagnosticSchema}。 */
 export type PluginDiagnosticInfo = z.output<typeof pluginDiagnosticSchema>;
 
-/**
- * 一台 host 上的一个插件：`version` 是完整版本号（清单读不出时是空串）；`role` 现在是 `system`、`builtin`、`third-party`；`state` 说的是
- * host 这边（没有后台半的插件启用着就是 `running`）；`contract` 是两半之间的契约级别，没有自己的契约就不写；
- * `components` 是清单里声明的组件；`failures` 是后台半连着失败了几次。
- */
-export const pluginInfoSchema = z.object({
-  id: pluginIdSchema,
-  name: displayTextSchema,
-  version: z.string(),
-  role: z.string().min(1),
-  state: z.string().min(1),
-  contract: z.number().int().positive().optional(),
-  hasClient: z.boolean(),
-  hasHost: z.boolean(),
-  components: z.array(z.object({ type: z.string().min(1) })),
-  diagnostics: z.array(pluginDiagnosticSchema),
-  failures: z.number().int().nonnegative(),
-});
-
-/** 一个插件的信息，见 {@link pluginInfoSchema}。 */
-export type PluginInfo = z.output<typeof pluginInfoSchema>;
-
 /** 这台 host 的插件接口级别：现在是第几级，还认的最老一级。 */
 export const pluginApiSchema = z.object({
   level: z.number().int().positive(),
@@ -57,60 +35,6 @@ export const pluginApiSchema = z.object({
 
 /** 插件接口级别，见 {@link pluginApiSchema}。 */
 export type PluginApiLevels = z.output<typeof pluginApiSchema>;
-
-const installedListSchema = z.object({ plugins: z.array(pluginInfoSchema) });
-
-/**
- * `plugins.installed` 的增量：`changed` 里是变了的插件的整条信息，按 `id` 换掉手里的；`removed` 是不在了的插件
- * （卸载做了以后才会有）。
- */
-export const pluginChangesSchema = z.object({
-  changed: z.array(pluginInfoSchema),
-  removed: z.array(pluginIdSchema),
-});
-
-/** `plugins.installed` 的一条增量，见 {@link pluginChangesSchema}。 */
-export type PluginChanges = z.output<typeof pluginChangesSchema>;
-
-/**
- * host 的插件服务（核心服务，只有 host 自己能提供）。只追加方法和话题，不改已有的入参出参：以后的安装、更新、回滚、
- * 卸载加在这里。
- */
-export const pluginsContract = defineService('plugins', {
-  version: '1.0',
-  methods: {
-    setEnabled: defineRpc({
-      input: z.object({ id: pluginIdSchema, enabled: z.boolean() }),
-      output: z.object({}),
-      risk: 'privileged',
-      describe:
-        '启用或停用一个插件：写进 config/plugins.json 就返回，起停的结果经 installed 话题推。没有这个插件回 NOT_FOUND，系统插件不能停用回 CONFLICT',
-    }),
-    reload: defineRpc({
-      input: z.object({ id: pluginIdSchema }),
-      output: z.object({}),
-      risk: 'safe',
-      describe:
-        '清零失败次数，停掉再起这个插件的后台半；没有后台半的什么都不做。没有这个插件回 NOT_FOUND，停用着的回 CONFLICT',
-    }),
-  },
-  topics: {
-    installed: defineTopic({
-      args: z.object({}),
-      snapshot: installedListSchema,
-      event: pluginChangesSchema,
-      sequence: 'host',
-      describe: '这台 host 上的插件：开场是整份，之后每次变化推变了的那几个',
-    }),
-  },
-});
-
-/*
- * 下面是内核服务 `openatelier.shell/plugins` 的零件（需求 0238）。契约对象本身跟上面的 `pluginsContract` 同名，
- * 由 K9 照 docs/specs/0238 的「设计」一节写进来，同一次改动删掉上面的旧契约和 `PluginInfo` 那一套。
- * 线上会长的集合（状态、操作、原因、换法）一律收字符串，照上面的规矩「只追加」：客户端碰到不认识的值显示「未知」。
- * 只有插件的种类固定三种，用枚举。
- */
 
 /** 页面登记一个插件要的那部分产物清单：有哪几部分、静态登记、页面这一侧的触发条件、要什么、用了哪些壳子服务和共享模块。 */
 export const registryPageSchema = z.object({
@@ -357,3 +281,152 @@ export const pluginNoticeSchema = z.object({
 
 /** 一条插件提示，见 {@link pluginNoticeSchema}。 */
 export type PluginNotice = z.output<typeof pluginNoticeSchema>;
+
+const operationOutput = z.object({ operationId: z.string() });
+const gesture = { requiresGesture: true } as const;
+
+/**
+ * 内核服务 `openatelier.shell/plugins`（设计第 14 节，方案第 2.7 节）：给设置（系统插件）和页面内核用。装、更新、导入、
+ * 退回、卸载马上回 `operationId`，进度经 `list`、校验完的确认卡经 `confirmCards` 推；会改东西的只有 `confirm`、
+ * `setEnabled`、`reload`。`allow: []` 的两个方法只有页面内核自己调。
+ */
+export const pluginsContract = defineService('openatelier.shell/plugins', {
+  version: '1.0',
+  allow: ['system'],
+  methods: {
+    check: defineRpc({
+      input: emptySchema,
+      output: emptySchema,
+      risk: 'read',
+      describe: '马上拉一次总清单，看有没有能装、能更新的插件；结果经 list 话题推',
+    }),
+    install: defineRpc({
+      input: z.object({ ids: z.array(pluginIdSchema) }),
+      output: operationOutput,
+      risk: 'privileged',
+      ...gesture,
+      describe: '从总清单装这几个插件：马上回 operationId，下载、校验完出确认卡，确认了才装',
+    }),
+    update: defineRpc({
+      input: z.object({ ids: z.array(pluginIdSchema) }),
+      output: operationOutput,
+      risk: 'privileged',
+      ...gesture,
+      describe: '把这几个插件更新到总清单里的最新版：马上回 operationId，校验完出确认卡',
+    }),
+    importLocal: defineRpc({
+      input: z.object({ source: z.object({ kind: z.literal('path'), path: z.string() }) }),
+      output: operationOutput,
+      risk: 'privileged',
+      ...gesture,
+      describe: '从这台主机上的一个插件包导入：马上回 operationId，校验完出确认卡',
+    }),
+    rollback: defineRpc({
+      input: z.object({ id: pluginIdSchema }),
+      output: operationOutput,
+      risk: 'privileged',
+      ...gesture,
+      describe: '回到这个插件的上一个版本：马上回 operationId，出确认卡',
+    }),
+    uninstall: defineRpc({
+      input: z.object({ id: pluginIdSchema }),
+      output: operationOutput,
+      risk: 'destructive',
+      ...gesture,
+      describe: '卸载这个插件：马上回 operationId，出确认卡，卡上可以勾「设置和数据也移到废纸篓」',
+    }),
+    confirm: defineRpc({
+      input: z.object({
+        cardId: z.string(),
+        unchecked: z.array(pluginIdSchema),
+        shouldTrashData: z.boolean().optional(),
+      }),
+      output: emptySchema,
+      risk: 'privileged',
+      ...gesture,
+      describe: '确认一张确认卡：去掉勾的插件不做；装、更新、导入、退回、卸载只在这里真的改东西',
+    }),
+    cancel: defineRpc({
+      input: z.object({ operationId: z.string() }),
+      output: emptySchema,
+      risk: 'safe',
+      describe: '取消一次还没确认的操作（下载中、等确认、排队的）',
+    }),
+    setEnabled: defineRpc({
+      input: z.object({ id: pluginIdSchema, enabled: z.boolean() }),
+      output: emptySchema,
+      risk: 'privileged',
+      ...gesture,
+      describe: '启用或停用一个插件；系统插件不能停用',
+    }),
+    reload: defineRpc({
+      input: z.object({ id: pluginIdSchema }),
+      output: emptySchema,
+      risk: 'safe',
+      ...gesture,
+      describe: '换一个代数重新起这个插件',
+    }),
+    dismissUninstalled: defineRpc({
+      input: z.object({ id: pluginIdSchema }),
+      output: emptySchema,
+      risk: 'safe',
+      describe: '市场里「以前装过」的这一个不再显示',
+    }),
+    openLog: defineRpc({
+      input: z.object({ id: pluginIdSchema }),
+      output: emptySchema,
+      risk: 'read',
+      describe: '在这台主机上打开这个插件的日志',
+    }),
+    dismissNotice: defineRpc({
+      input: z.object({ noticeId: z.string() }),
+      output: emptySchema,
+      risk: 'safe',
+      describe: '关掉一条插件提示',
+    }),
+    activate: defineRpc({
+      input: z.object({ id: pluginIdSchema }),
+      output: emptySchema,
+      risk: 'safe',
+      allow: [],
+      describe: '前端部分带起这个插件的后台部分（只给页面内核）',
+    }),
+    reportPageStart: defineRpc({
+      input: z.object({
+        id: pluginIdSchema,
+        version: z.string(),
+        generation: z.number().int(),
+        outcome: z.union([z.literal('started'), z.object({ failed: pluginDiagnosticSchema })]),
+      }),
+      output: emptySchema,
+      risk: 'safe',
+      allow: [],
+      describe:
+        '页面报这一代前端部分起好了，或者起不来（import 求值、apply 抛错、超时）及原因（只给页面内核）',
+    }),
+  },
+  topics: {
+    registry: defineTopic({
+      args: emptySchema,
+      snapshot: z.array(registryEntrySchema),
+      event: registryChangesSchema,
+      sequence: 'host',
+      describe:
+        '这台 host 上登记着的插件：开场是整份（跟 welcome.plugins 一样），之后推变了的和撤掉的',
+    }),
+    list: defineTopic({
+      args: emptySchema,
+      snapshot: pluginListSchema,
+      event: pluginListChangesSchema,
+      sequence: 'host',
+      describe: '「界面插件」页签的市场数据：装着的、总清单里能看到的、下载进度、确认卡 id',
+    }),
+    confirmCards: defineTopic({
+      args: emptySchema,
+      snapshot: z.array(confirmCardSchema),
+      event: confirmCardChangesSchema,
+      sequence: 'host',
+      describe: '等你确认的确认卡：开场是整份，之后推变了的和撤掉的',
+    }),
+  },
+});

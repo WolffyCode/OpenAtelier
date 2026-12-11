@@ -184,17 +184,17 @@ export {
 export type { OpenDelivery } from './routing/open-delivery.ts';
 export { FilePickerRegistryService } from './overlays/file-picker-service.ts';
 export { createClientAppInfo, TEST_APP } from './plugins/app-info.ts';
-export {
-  InstalledPluginsService,
-  type InstalledPluginsOptions,
-  type PluginSource,
-} from './plugins/installed-plugins-service.ts';
+export { PageLoader, type PageLoaderOptions } from './plugins/page-loader.ts';
 export { PluginRoster, type PluginActivity, type PluginIdentity } from './plugins/plugin-roster.ts';
 export {
   createTestLocalHost,
-  testHostReport,
-  testManifestOf,
+  createTestPageLoader,
+  testPageFileUrl,
+  testRegistryEntryOf,
+  TEST_PAGE_ORIGIN,
+  type PageStartReport,
   type TestLocalHost,
+  type TestPluginSpec,
 } from './plugins/testing.ts';
 export { OverlayRegistryService, type OverlaySession } from './overlays/overlay-service.ts';
 export type { FocusEvent, OpenEvent, TabSource } from './runtime/open-router.ts';
