@@ -12,7 +12,7 @@ export {
   type FakeAgentsControl,
   type FakeAgentsHost,
 } from './fake-agents-host.ts';
-export { fakeAgentsPlugin } from './fake-agents-plugin.ts';
+export { fakeAgentsServices } from './fake-agents-services.ts';
 export {
   isConversationTurn,
   startFakeModelServer,

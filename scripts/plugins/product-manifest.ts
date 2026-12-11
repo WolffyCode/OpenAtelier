@@ -20,7 +20,7 @@ import type { PluginEntries } from './plugin-directory.ts';
 import type { RecordedSide, Recording, SideRecording } from './record-runtime.ts';
 
 /** 产物清单里打包时就定下、不随发布变的部分。 */
-type ProductCore = Pick<
+export type ProductCore = Pick<
   ProductManifest,
   Exclude<KnownKeyOf<ProductManifest>, 'version' | 'build' | 'changes' | 'files' | 'fingerprint'>
 >;

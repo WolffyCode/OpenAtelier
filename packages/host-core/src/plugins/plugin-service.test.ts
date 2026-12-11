@@ -4,13 +4,21 @@
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   defineService,
   type PluginKind,
   type PluginPart,
   type ProductManifest,
 } from '@openatelier/protocol';
-import { defineConfig, pluginsConfig, z, type Context, type PluginSelf } from '@openatelier/sdk';
+import {
+  defineConfig,
+  pluginsConfig,
+  RemoteError,
+  z,
+  type Context,
+  type PluginSelf,
+} from '@openatelier/sdk';
 import { Context as CordisContext } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { HostConfigService } from '../config/host-config.ts';
@@ -230,6 +238,34 @@ describe('从版本目录起后台部分（需求 0242）', () => {
     await startPlugins([{ ...first, generation: 2 }]);
     expect(first.evaluations()).toBe(2);
     expect(apply).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('共享模块（需求 0237、0242）', () => {
+  test('版本目录里的代码 import 共享模块拿到 host 那一份；host 没有的（React）解析失败', async () => {
+    const candidate = await candidateOf(await scratch(), { id: 'alice.shared-modules' });
+    await mkdir(join(candidate.directory, 'chunks'));
+    await writeFile(
+      join(candidate.directory, 'chunks', 'part.js'),
+      "export * as sdk from '@openatelier/sdk';\nexport { z } from 'zod';\nexport * as cordis from 'cordis';\n",
+    );
+    await writeFile(
+      join(candidate.directory, 'host.js'),
+      `export * from './chunks/part.js';\nexport const inject = [];\nexport function apply() {}\n`,
+    );
+    const hostPart = { ...candidate, manifest: manifestOf(candidate.id, ['host']) };
+    await startPlugins([hostPart]);
+    const url = pathToFileURL(join(candidate.directory, 'host.js'));
+    url.searchParams.set('gen', '1');
+    const loaded: { sdk: { RemoteError: unknown }; z: unknown; cordis: { Context: unknown } } =
+      await import(url.href);
+    expect(loaded.sdk.RemoteError).toBe(RemoteError);
+    expect(loaded.z).toBe(z);
+    expect(loaded.cordis.Context).toBe(CordisContext);
+    await writeFile(join(candidate.directory, 'react.js'), "export * from 'react';\n");
+    await expect(import(pathToFileURL(join(candidate.directory, 'react.js')).href)).rejects.toThrow(
+      "'react'",
+    );
   });
 });
 

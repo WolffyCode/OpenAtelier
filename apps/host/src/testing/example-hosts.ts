@@ -3,37 +3,11 @@
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import {
-  createHost,
-  readPluginDirectory,
-  type HostTimers,
-  type PluginCandidate,
-} from '@openatelier/host-core';
+import { createHost, type HostTimers } from '@openatelier/host-core';
 import { startHostProcess } from '@openatelier/testkit/node';
-import * as examplePlugin from './example-plugin.ts';
-import { exampleContract, exampleControlContract } from './example-plugin.ts';
-import { testCandidate } from './test-candidates.ts';
+import { exampleServices } from './example-services.ts';
 
-/** 示例插件当出厂插件装：它提供短名的 `example`、`exampleControl`。 */
-export const EXAMPLE_PLUGINS: readonly PluginCandidate[] = [
-  testCandidate({
-    id: 'openatelier.example',
-    name: '示例插件',
-    provides: [exampleContract.name, exampleControlContract.name],
-    module: examplePlugin,
-  }),
-];
-
-/** 测试入口共用的候选：示例服务作为出厂项，卡片夹具的配置分类走真实第三方目录加载。 */
-export async function examplePlugins(): Promise<readonly PluginCandidate[]> {
-  const directory = fileURLToPath(
-    new URL('../../../../tests/fixtures/plugins/test-cards/', import.meta.url),
-  );
-  return [...EXAMPLE_PLUGINS, await readPluginDirectory(directory)];
-}
-
-/** 装了示例插件、正在跑的 host。 */
+/** 挂着示例服务、正在跑的 host。 */
 export interface ExampleHost {
   readonly url: string;
   readonly hostId: string;
@@ -46,7 +20,7 @@ export interface ExampleHost {
   stop(): Promise<void>;
 }
 
-/** 起一个装了示例插件的真实 host 进程。 */
+/** 起一个挂着示例服务的真实 host 进程。 */
 export async function startExampleHostProcess(): Promise<ExampleHost> {
   const host = await startHostProcess({ entry: new URL('example-host.ts', import.meta.url) });
   return {
@@ -62,7 +36,7 @@ export async function startExampleHostProcess(): Promise<ExampleHost> {
   };
 }
 
-/** 在测试进程里建一个装了示例插件的 host；`timers` 给了就用它计时。 */
+/** 在测试进程里建一个挂着示例服务的 host；`timers` 给了就用它计时。 */
 export async function startExampleHostInProcess(timers?: HostTimers): Promise<ExampleHost> {
   const root = await mkdtemp(join(tmpdir(), 'openatelier-host-core-'));
   const credentialFile = join(root, 'credential');
@@ -72,7 +46,7 @@ export async function startExampleHostInProcess(timers?: HostTimers): Promise<Ex
     home: join(root, 'data'),
     userHome,
     appVersion: '0.0.0-alpha',
-    plugins: await examplePlugins(),
+    testServices: [exampleServices],
     isSafeMode: false,
     testCredentialFile: credentialFile,
     ...(timers === undefined ? {} : { timers }),

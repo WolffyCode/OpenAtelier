@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./launcher": "./src/launcher.ts"
+    "./launcher": "./src/launcher.ts",
+    "./repo-plugins": "./src/repo-plugins.ts"
   },
   "dependencies": {
     "@openatelier/host-core": "workspace:*",

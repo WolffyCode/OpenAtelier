@@ -1,5 +1,5 @@
-// 测试用的示例插件后台半：只给 host 契约测试用，不进出厂清单，测试入口当出厂插件交给 host（id 是 openatelier.example）。
-// 它提供两个服务：`example`（被测的，带方法、source 话题、host 话题）和 `exampleControl`（测试用来改 `example` 的状态、查计数）。
+// 测试用的示例服务：只给 host 契约测试用，测试入口直接挂在 host 上（不经插件，见 host-core 的 HostOptions.testServices）。
+// 两个服务：`example`（被测的，带方法、source 话题、host 话题）和 `exampleControl`（测试用来改 `example` 的状态、查计数）。
 import { randomUUID } from 'node:crypto';
 import {
   defineRpc,
@@ -192,9 +192,6 @@ class ExampleState {
   }
 }
 
-/** 要等 `ctx.remote` 就绪。 */
-export const inject = ['remote'];
-
 type ExampleImplementation = ServiceImplementation<typeof exampleContract>;
 
 function exampleMethods(state: ExampleState): ExampleImplementation['methods'] {
@@ -285,8 +282,8 @@ function exampleTopics(ctx: Context, state: ExampleState): ExampleImplementation
   };
 }
 
-/** 提供两个示例服务；`hangOnStop` 之后，插件停的时候永远停不完。 */
-export function apply(ctx: Context): void {
+/** 提供两个示例服务；`hangOnStop` 之后，停的时候永远停不完。 */
+function apply(ctx: Context): void {
   const state = new ExampleState();
   const example = ctx.remote.provide(exampleContract, {
     methods: exampleMethods(state),
@@ -320,3 +317,6 @@ export function apply(ctx: Context): void {
     'example.stop',
   );
 }
+
+/** 测试入口交给 host 的示例服务，要等 `ctx.remote` 就绪。 */
+export const exampleServices = { name: 'example', inject: ['remote'], apply };

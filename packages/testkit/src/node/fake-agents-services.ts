@@ -728,11 +728,12 @@ function provideControl(
 }
 
 /**
- * 假 host 的插件后台半：在 `ctx.remote` 上提供内存里的 `agents`、`workspaces`，以及测试用的 `fakeAgentsControl`。
- * 不带目录新建的对话照引擎插件放在 `ctx.app.paths.privateWorkspaces` 下。只给测试用的 host 入口装
- * （`apps/host/src/testing/fake-agents-host.ts`，当出厂插件 `openatelier.fake-agents`），正式入口不装。
+ * 假 host 的服务：在 `ctx.remote` 上提供内存里的 `agents`、`workspaces`，以及测试用的 `fakeAgentsControl`。
+ * 不带目录新建的对话照引擎插件放在 `ctx.app.paths.privateWorkspaces` 下。只有测试入口
+ * （`apps/host/src/testing/fake-agents-host.ts`）把它直接挂在 host 上（不经插件），正式入口、开发入口不挂。
  */
-export const fakeAgentsPlugin = {
+export const fakeAgentsServices = {
+  name: 'fake-agents',
   inject: ['remote', 'app'],
   apply(ctx: Context): void {
     const data = new FakeData(ctx.app.paths.privateWorkspaces);

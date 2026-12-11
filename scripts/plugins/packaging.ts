@@ -25,7 +25,7 @@ import {
   type PluginDirectory,
   readPluginDirectory,
 } from './plugin-directory.ts';
-import { checkSourceManifest, productCoreOf } from './product-manifest.ts';
+import { checkSourceManifest, productCoreOf, type ProductCore } from './product-manifest.ts';
 import type { PluginRelease } from './plugin-units.ts';
 import { recordRegistrations } from './record-registrations.ts';
 import { PackagingError, selfCheckPackage } from './self-check.ts';
@@ -65,8 +65,55 @@ function passthroughFiles(directory: string, files: Map<string, Buffer>): void {
   }
 }
 
-function manifestBytesOf(manifest: ProductManifest): Buffer {
+export function manifestBytesOf(manifest: ProductManifest): Buffer {
   return Buffer.from(`${JSON.stringify(manifest, null, JSON_INDENT)}\n`);
+}
+
+/** 构建好的一个插件：没有版本号的产物清单、进包的文件和它们的 sha256、指纹。 */
+export interface BuiltProduct {
+  readonly id: string;
+  readonly core: ProductCore;
+  readonly files: ReadonlyMap<string, Buffer>;
+  readonly fileHashes: Readonly<Record<string, string>>;
+  readonly fingerprint: string;
+}
+
+/**
+ * 打包和开发版的仓库插件共用的一条（设计第 12 节）：读源清单、核 `package.json` 没有 `scripts` → 构建 → 记录登记 → 产物清单 → 文件表和指纹。
+ * `workDirectory` 是调用方的临时目录，构建、记录的中间产物放在里面。
+ * @throws {@link PackagingError} 源清单、登记对不上、`package.json` 带 `scripts` 时；构建失败时 Vite 的错误原样抛出
+ */
+export async function buildProduct(
+  directory: string,
+  workDirectory: string,
+): Promise<BuiltProduct> {
+  const plugin = readPluginDirectory(directory);
+  const { id } = checkedSourceOf(plugin);
+  const built = await buildPluginParts(plugin, join(workDirectory, 'build'));
+  const recording = await recordRegistrations({ ...plugin, id }, join(workDirectory, 'record'));
+  if (!recording.ok) {
+    throw new PackagingError([`记录登记（${recording.step}）：${recording.message}`]);
+  }
+  const core = productCoreOf({
+    rawManifest: plugin.rawManifest,
+    entries: plugin.entries,
+    hasStyle: built.hasStyle,
+    recording,
+    imports: built.imports,
+  });
+  if (!core.ok) {
+    throw new PackagingError(core.problems);
+  }
+  const files = new Map(built.files);
+  passthroughFiles(plugin.directory, files);
+  const fileHashes = Object.fromEntries([...files].map(([path, bytes]) => [path, sha256Of(bytes)]));
+  return {
+    id,
+    core: core.manifest,
+    files,
+    fileHashes,
+    fingerprint: fingerprintOfManifest(core.manifest, fileHashes),
+  };
 }
 
 /**
@@ -90,37 +137,18 @@ function checkedSourceOf(plugin: PluginDirectory): SourceManifest {
  * @throws {@link PackagingError} 源清单、登记对不上、自查没过时；构建失败时 Vite 的错误原样抛出
  */
 export async function packagePlugin(request: PackageRequest): Promise<PackageResult> {
-  const plugin = readPluginDirectory(request.directory);
-  const { id } = checkedSourceOf(plugin);
   const workDirectory = mkdtempSync(join(tmpdir(), 'openatelier-package-'));
   try {
-    const built = await buildPluginParts(plugin, join(workDirectory, 'build'));
-    const recording = await recordRegistrations({ ...plugin, id }, join(workDirectory, 'record'));
-    if (!recording.ok) {
-      throw new PackagingError([`记录登记（${recording.step}）：${recording.message}`]);
-    }
-    const core = productCoreOf({
-      rawManifest: plugin.rawManifest,
-      entries: plugin.entries,
-      hasStyle: built.hasStyle,
-      recording,
-      imports: built.imports,
-    });
-    if (!core.ok) {
-      throw new PackagingError(core.problems);
-    }
-    const files = new Map(built.files);
-    passthroughFiles(plugin.directory, files);
-    const fileHashes = Object.fromEntries(
-      [...files].map(([path, bytes]) => [path, sha256Of(bytes)]),
+    const { id, core, files, fileHashes, fingerprint } = await buildProduct(
+      request.directory,
+      workDirectory,
     );
-    const fingerprint = fingerprintOfManifest(core.manifest, fileHashes);
     if (fingerprint === request.previousFingerprint) {
       return { id, fingerprint, publish: false };
     }
     const release = request.releaseOf(id);
     const manifest: ProductManifest = {
-      ...core.manifest,
+      ...core,
       files: fileHashes,
       fingerprint,
       version: release.version,

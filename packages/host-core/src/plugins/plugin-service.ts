@@ -1,5 +1,6 @@
+import { existsSync, realpathSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { pluginsContract, PluginPart, RegistryEntry } from '@openatelier/protocol';
 import type { z } from 'zod';
@@ -15,7 +16,9 @@ import type { HostStateService } from '../state/host-state.ts';
 import type { HostTimers } from '../timers.ts';
 import { PluginShared } from './plugin-shared.ts';
 import { HostHalf } from './host-half.ts';
+import { pointSharedModulesToHost } from './host-shared-modules.ts';
 import type { PluginCandidate } from './plugin-candidates.ts';
+import type { RepoPluginSource } from './repo-candidate.ts';
 import { assertCanProvide } from './service-ownership.ts';
 
 /** 页面经 `reportPageStart` 报来的一次结果。 */
@@ -27,6 +30,8 @@ export interface PluginServiceParts {
   /** 数据目录：插件的私有目录在它下面。 */
   readonly home: string;
   readonly candidates: readonly PluginCandidate[];
+  /** 开发入口交来的仓库插件：重新构建好一代就换上（设计第 12 节）。 */
+  readonly repoPlugins?: Pick<RepoPluginSource, 'watch'>;
   /** 安全模式：个人插件一个都不起，配置不动。 */
   readonly isSafeMode: boolean;
   readonly config: HostConfigService;
@@ -37,6 +42,8 @@ export interface PluginServiceParts {
 
 interface Installed {
   readonly candidate: PluginCandidate;
+  /** 版本目录的地址前缀（原样的和真实路径的）：这里面的模块 import 共享模块拿 host 那一份。 */
+  readonly moduleRoots: readonly string[];
   readonly shared: PluginShared;
   /** 有后台部分的才有。 */
   readonly half: HostHalf | undefined;
@@ -45,6 +52,11 @@ interface Installed {
 const PRIVATE_DIRECTORY_MODE = 0o700;
 const DATA_DIRECTORY_NAME = 'data';
 const GENERATION_QUERY = 'gen';
+
+// 版本目录不在时（插件仓被人动过）照原样认：import 时它自己就报 load-failed
+function realPathOf(directory: string): string {
+  return existsSync(directory) ? realpathSync(directory) : directory;
+}
 
 function hasPart(candidate: PluginCandidate, part: PluginPart): boolean {
   return candidate.manifest.parts.includes(part);
@@ -91,17 +103,23 @@ function registryEntryOf({
 export class PluginService {
   private readonly parts: PluginServiceParts;
   private readonly logger: Logger;
-  private readonly installed: readonly Installed[];
+  private installed: readonly Installed[];
   private readonly listeners = new Set<(entries: readonly RegistryEntry[]) => void>();
   private reported = '';
   private queue: Promise<void> = Promise.resolve();
   private isStopped = false;
   private stopWatching: (() => void) | undefined;
+  private stopWatchingRepo: (() => void) | undefined;
+  private readonly stopSharing: () => void;
 
   constructor(parts: PluginServiceParts) {
     this.parts = parts;
     this.logger = parts.root.logger('plugins');
     this.installed = parts.candidates.map((candidate) => this.install(candidate));
+    // 版本目录里的代码（host.js、shared.js 和它们拆出来的块）import 共享模块时拿 host 这一份
+    this.stopSharing = pointSharedModulesToHost((url) =>
+      this.installed.some(({ moduleRoots }) => moduleRoots.some((root) => url.startsWith(root))),
+    );
     // cordis 报后台部分的 fiber 状态变了（要的服务来了、走了，或者重新 apply 抛错），交给它自己重新认
     parts.root.on('internal/status', (fiber: Fiber) => {
       this.ownerOf(fiber)?.half?.refresh();
@@ -113,12 +131,21 @@ export class PluginService {
     this.stopWatching = this.parts.config.watch(pluginsConfig, () => {
       this.reconcile().catch((error: unknown) => this.logger.error('%s', String(error)));
     });
+    this.stopWatchingRepo = this.parts.repoPlugins?.watch(
+      (candidate) => {
+        this.replace(candidate).catch((error: unknown) => this.logger.error('%s', String(error)));
+      },
+      ({ directory, message }) => {
+        this.logger.warn('仓库插件 %s 重新构建失败，接着用上一代：%s', directory, message);
+      },
+    );
     await this.reconcile();
   }
 
   /** 不再跟着配置，倒着停掉所有后台部分。 */
   async stop(): Promise<void> {
     this.stopWatching?.();
+    this.stopWatchingRepo?.();
     this.isStopped = true;
     await this.enqueue(async () => {
       for (const { half, shared } of this.installed.toReversed()) {
@@ -126,6 +153,22 @@ export class PluginService {
         await shared.stop();
       }
     });
+    this.stopSharing();
+  }
+
+  /**
+   * 同一个插件换上新的一代（开发版的仓库插件重新构建好了）：停掉旧的、照配置起新的，注册表推一次新表，页面按新代数重新取。
+   * 没登记过的 id 当新加的。
+   */
+  async replace(candidate: PluginCandidate): Promise<void> {
+    await this.enqueue(async () => {
+      const old = this.installed.find((installed) => installed.candidate.id === candidate.id);
+      await old?.half?.stop();
+      await old?.shared.stop();
+      const others = this.installed.filter((installed) => installed !== old);
+      this.installed = [...others, this.install(candidate)];
+    });
+    await this.reconcile();
   }
 
   /** 注册表：这台 host 上登记着的插件（装着、启用、没被安全模式挡住的），按候选的顺序。 */
@@ -192,6 +235,10 @@ export class PluginService {
   }
 
   private install(candidate: PluginCandidate): Installed {
+    // Node 按真实路径给出 import 方的地址（比如 macOS 的 /var 其实是 /private/var），两种写法都认
+    const moduleRoots = [candidate.directory, realPathOf(candidate.directory)].map(
+      (directory) => pathToFileURL(directory + sep).href,
+    );
     const shared = new PluginShared(candidate.id, {
       config: this.parts.config,
       state: this.parts.state,
@@ -200,7 +247,7 @@ export class PluginService {
         : undefined,
     });
     if (!hasPart(candidate, 'host')) {
-      return { candidate, half: undefined, shared };
+      return { candidate, moduleRoots, half: undefined, shared };
     }
     const dataDir = join(this.parts.home, DATA_DIRECTORY_NAME, candidate.id);
     const self: PluginSelf = { id: candidate.id, version: candidate.manifest.version, dataDir };
@@ -220,7 +267,7 @@ export class PluginService {
         this.logger.debug('插件 %s 的后台部分：%s', candidate.id, half.snapshot().phase);
       },
     });
-    return { candidate, half, shared };
+    return { candidate, moduleRoots, half, shared };
   }
 
   // 插件在 apply 里再起的子 fiber 也算它的：往上找到它的后台半为止，到了根就是核心

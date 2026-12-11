@@ -23,6 +23,7 @@ import {
 import { exportLogsToFile, type LogFile } from './log-file.ts';
 import { readStoreCandidates, type PluginCandidate } from './plugins/plugin-candidates.ts';
 import { PluginService } from './plugins/plugin-service.ts';
+import type { RepoPluginSource } from './plugins/repo-candidate.ts';
 import { providePluginsService } from './plugins/plugins-remote.ts';
 import { PluginStore } from './plugins/store/plugin-store.ts';
 import { HostStateService } from './state/host-state.ts';
@@ -50,7 +51,12 @@ export interface HostOptions {
   /**
    * 仓库插件（设计第 12 节）：只有开发入口交，主机内核自己不读任何环境变量。插件仓里有同 id 的，那一份这次不登记。
    */
-  readonly repoPlugins?: readonly PluginCandidate[];
+  readonly repoPlugins?: RepoPluginSource;
+  /**
+   * 测试入口直接挂在根上下文上的服务（需求 0242）：host 契约测试的示例服务、端到端的假对话。它们测的是协议和页面，
+   * 不是插件机制，又要用 `example`、`agents` 这类不归任何插件的名字，所以按核心算、不经插件仓；正式入口、开发入口不交。
+   */
+  readonly testServices?: readonly TestServices[];
   /** 安全模式：个人插件一个都不起，`config/plugins.json` 不动。 */
   readonly isSafeMode: boolean;
   /** 给了就签一份窗口凭据写进这个文件（0600）。只给测试和开发用。 */
@@ -64,6 +70,13 @@ export interface HostOptions {
    * alpha 通道的版本给了也不查。
    */
   readonly appUpdate?: AppUpdateSettings | DisabledAppUpdate;
+}
+
+/** 测试入口交的一组服务：一个 cordis 插件，`apply` 在 `ctx.remote` 上提供。 */
+export interface TestServices {
+  readonly name: string;
+  readonly inject: readonly string[];
+  apply(ctx: Context): void;
 }
 
 /** 往 host 的日志文件里写一行；`stop` 之后写不进去。 */
@@ -119,6 +132,7 @@ class RunningHost implements Host {
   private readonly credentials: WindowCredentials;
   private readonly logs: LogFile;
   private readonly plugins: PluginService;
+  private readonly testServices: readonly Fiber[];
   readonly #appUpdate: AppUpdateService;
   readonly #releaseIndexFeed: ReleaseIndexFeed | undefined;
 
@@ -130,6 +144,7 @@ class RunningHost implements Host {
     readonly credentials: WindowCredentials;
     readonly logs: LogFile;
     readonly plugins: PluginService;
+    readonly testServices: readonly Fiber[];
     readonly appUpdate: AppUpdateService;
     readonly releaseIndexFeed: ReleaseIndexFeed | undefined;
     readonly identity: { readonly hostId: HostId; readonly hostEpoch: string };
@@ -140,6 +155,7 @@ class RunningHost implements Host {
     this.credentials = parts.credentials;
     this.logs = parts.logs;
     this.plugins = parts.plugins;
+    this.testServices = parts.testServices;
     this.#appUpdate = parts.appUpdate;
     this.#releaseIndexFeed = parts.releaseIndexFeed;
     this.logFile = parts.logs.path;
@@ -174,6 +190,9 @@ class RunningHost implements Host {
     this.#releaseIndexFeed?.stop();
     this.#appUpdate.stop();
     await this.plugins.stop();
+    for (const fiber of this.testServices.toReversed()) {
+      await fiber.dispose();
+    }
     this.logger.info('插件都停了');
     await this.server.close();
     this.logger.info('监听和连接都关了');
@@ -206,6 +225,7 @@ interface CoreServiceParts {
   readonly timers: HostTimers;
   readonly candidates: readonly PluginCandidate[];
   readonly isSafeMode: boolean;
+  readonly repoPlugins: RepoPluginSource | undefined;
 }
 
 /** host 上按调用方认插件的那三个服务。 */
@@ -230,6 +250,7 @@ function createCoreServices(parts: CoreServiceParts): CoreServices {
     home,
     candidates: parts.candidates,
     isSafeMode: parts.isSafeMode,
+    ...(parts.repoPlugins === undefined ? {} : { repoPlugins: parts.repoPlugins }),
     config,
     state,
     timers,
@@ -291,6 +312,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
     timers,
     candidates: await pluginCandidatesOf(root, options),
     isSafeMode: options.isSafeMode,
+    repoPlugins: options.repoPlugins,
   });
   const { config, state, plugins } = services;
   await config.start();
@@ -302,6 +324,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
   });
   const hub = new RemoteHub(root, (ctx, serviceName) => plugins.assertCanProvide(ctx, serviceName));
   await provideCoreServices(hub, { home, userHome, timers, ...services, appUpdate });
+  const testServices = await startTestServices(root, options.testServices ?? []);
   const logger = root.logger('host');
   await secureSecretsDirectory(app.paths.secrets, (message) => logger.warn('%s', message));
   const server = new HostServer({
@@ -321,11 +344,30 @@ export async function createHost(options: HostOptions): Promise<Host> {
     credentials,
     logs,
     plugins,
+    testServices,
     appUpdate,
     releaseIndexFeed,
     identity,
     root,
   });
+}
+
+/** 把测试入口交的服务挂在根上下文上，按核心算归属；`apply` 抛错就让建 host 失败（测试入口自己写错了）。 */
+async function startTestServices(
+  root: Context,
+  services: readonly TestServices[],
+): Promise<Fiber[]> {
+  const fibers: Fiber[] = [];
+  for (const service of services) {
+    const { fiber } = root.plugin({
+      name: service.name,
+      inject: [...service.inject],
+      apply: (ctx: Context) => service.apply(ctx),
+    }).ctx;
+    await fiber.await();
+    fibers.push(fiber);
+  }
+  return fibers;
 }
 
 /** 连接要的插件那几样：`welcome` 里的注册表和接口级别、安全模式，`/plugins/` 路由找文件。 */
@@ -360,7 +402,10 @@ async function pluginCandidatesOf(root: Context, options: HostOptions): Promise<
   for (const { id, problem } of skipped) {
     logger.warn('插件仓里的 %s 加载前没核过，这次不登记：%s', id, JSON.stringify(problem));
   }
-  const repoPlugins = options.repoPlugins ?? [];
+  const repoPlugins = options.repoPlugins?.candidates ?? [];
+  for (const { directory, message } of options.repoPlugins?.failures ?? []) {
+    logger.warn('仓库插件 %s 没构建成，这次不登记：%s', directory, message);
+  }
   const repoIds = new Set(repoPlugins.map(({ id }) => id));
   return [...candidates.filter(({ id }) => !repoIds.has(id)), ...repoPlugins];
 }

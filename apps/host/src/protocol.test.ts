@@ -11,7 +11,7 @@ import {
   exampleContract,
   exampleControlContract,
   SECRET_FAILURE_TEXT,
-} from './testing/example-plugin.ts';
+} from './testing/example-services.ts';
 import {
   startExampleHostInProcess,
   startExampleHostProcess,
