@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { testProductManifestOf } from './testing/product-manifest.ts';
 import { pluginEntrySchema } from './plugin-entry.ts';
 import {
   firstDuplicatePluginFile,
@@ -115,30 +116,25 @@ describe('源清单第 2 版（需求 0238）', () => {
 });
 
 test('产物清单在源清单上加打包时算的字段，文件指纹是 sha256', () => {
-  const product = {
+  const demoRegistrations = {
+    components: [{ type: 'openatelier.demo-card/card' }],
+    cardTypes: [],
+    services: [],
+    extensionPoints: [],
+    extensions: {},
+    commands: [],
+    themes: [],
+  };
+  const product = testProductManifestOf({
     ...demoCardSource,
-    pluginApi: { page: 2 },
-    parts: ['page'],
-    registrations: {
-      components: [{ type: 'openatelier.demo-card/card' }],
-      cardTypes: [],
-      services: [],
-      extensionPoints: [],
-      extensions: {},
-      commands: [],
-      themes: [],
-    },
+    registrations: demoRegistrations,
     activation: ['component:openatelier.demo-card/card'],
-    inject: { page: [], host: [] },
     imports: { page: { react: ['useState'] }, host: {} },
-    hasNative: false,
-    formats: {},
     files: { 'page.js': 'a'.repeat(64) },
     fingerprint: 'f1',
     version: '0.1.0',
     build: { commit: 'abc', committedAt: '2026-12-10T00:00:00Z' },
-    changes: [],
-  };
+  });
   expect(productManifestSchema.safeParse(product).success).toBe(true);
   expect(productManifestSchema.safeParse({ ...product, files: { 'page.js': 'xyz' } }).success).toBe(
     false,
@@ -154,7 +150,7 @@ test('产物清单在源清单上加打包时算的字段，文件指纹是 sha2
     title: 'x',
     contract: { name: 'openatelier.engine/agents', version: '1.0', methods: {}, topics: {} },
   };
-  const registrations = { ...product.registrations, services: [othersService] };
+  const registrations = { ...demoRegistrations, services: [othersService] };
   expect(productManifestSchema.safeParse({ ...product, registrations }).success).toBe(false);
   const othersProvides = {
     services: [{ name: 'openatelier.engine/agents', version: '1.0', side: 'host', title: 'x' }],

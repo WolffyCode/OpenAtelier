@@ -2,7 +2,7 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { PluginEntry } from '@openatelier/protocol';
+import { testProductManifestOf, type PluginEntry } from '@openatelier/protocol';
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import { afterEach, describe, expect, test } from 'vitest';
 import { rawPublicKeyOf, signIndex } from '../../updates/release-signing.ts';
@@ -47,34 +47,14 @@ function manifestOf(options: PackageOptions) {
   const files = Object.fromEntries(
     Object.entries(CONTENT).map(([path, text]) => [path, sha256(text)]),
   );
-  return {
-    formatVersion: 2,
+  return testProductManifestOf({
     id: options.id,
     ...(options.kind === undefined ? {} : { kind: options.kind }),
-    name: { 'zh-CN': '核包演示', en: 'Verify demo' },
-    categories: ['cards'],
     pluginApi: { page: options.pageLevel ?? PLUGIN_API_LEVELS.page.level },
-    parts: ['page'],
-    registrations: {
-      components: [],
-      cardTypes: [],
-      services: [],
-      extensionPoints: [],
-      extensions: {},
-      commands: [],
-      themes: [],
-    },
-    activation: [],
-    inject: { page: [], host: [] },
-    imports: { page: {}, host: {} },
-    hasNative: false,
-    formats: {},
     files,
     fingerprint: FINGERPRINT,
     version: VERSION,
-    build: { commit: 'abcd1234', committedAt: '2026-12-11T00:00:00Z' },
-    changes: [],
-  };
+  });
 }
 
 const directories: string[] = [];

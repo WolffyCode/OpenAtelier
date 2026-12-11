@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { RemoteError } from '@openatelier/protocol';
+import { RemoteError, testProductManifestOf } from '@openatelier/protocol';
 import { afterEach, describe, expect, test } from 'vitest';
 import { rawPublicKeyOf, signIndex } from '../../updates/release-signing.ts';
 import { emptyInstalled, nextInstalled, type InstalledState } from './installed-record.ts';
@@ -114,14 +114,10 @@ async function writePluginDirectory(
   const files = Object.fromEntries(
     Object.entries(CONTENT_FILES).map(([path, text]) => [path, sha256(text)]),
   );
-  const manifest = {
-    formatVersion: 2,
+  const manifest = testProductManifestOf({
     id: ID,
     name: { 'zh-CN': '插件仓演示', en: 'Store demo' },
-    categories: ['cards'],
     contributes: { components: [{ type: `${ID}/card` }] },
-    pluginApi: { page: 2 },
-    parts: ['page'],
     registrations: {
       components: [{ type: `${ID}/card` }],
       cardTypes: [],
@@ -132,16 +128,11 @@ async function writePluginDirectory(
       themes: [],
     },
     activation: [`component:${ID}/card`],
-    inject: { page: [], host: [] },
-    imports: { page: {}, host: {} },
-    hasNative: false,
-    formats: {},
     files,
     fingerprint: options.fingerprint ?? `fp-${options.version}`,
     version: options.version,
     build: { commit: 'abc', committedAt: '2026-12-10T00:00:00Z' },
-    changes: [],
-  };
+  });
   await mkdir(join(directory, 'assets'), { recursive: true });
   for (const [path, text] of Object.entries(CONTENT_FILES)) {
     await writeFile(join(directory, path), text);

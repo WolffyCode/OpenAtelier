@@ -1,4 +1,8 @@
-import { pluginEntrySchema, productManifestSchema } from '@openatelier/protocol';
+import {
+  pluginEntrySchema,
+  productManifestSchema,
+  testProductManifestOf,
+} from '@openatelier/protocol';
 import { describe, expect, test } from 'vitest';
 import { pluginEntryDraftOf, pluginTagOf, requiredPluginsOf } from './entry-draft.ts';
 
@@ -11,35 +15,19 @@ const PUBLISHED_AT = '2026-12-11T08:00:00Z';
 const CHANNEL = 'beta';
 
 function manifestOf(requires: unknown = {}) {
-  return productManifestSchema.parse({
-    formatVersion: 2,
-    id: 'openatelier.demo-card',
-    name: { 'zh-CN': '演示卡', en: 'Demo card' },
-    icon: 'square',
-    categories: ['cards'],
-    requires,
-    pluginApi: { page: 2 },
-    parts: ['page', 'style'],
-    registrations: {
-      components: [{ type: 'openatelier.demo-card/card' }],
-      cardTypes: [],
-      services: [],
-      extensionPoints: [],
-      extensions: {},
-      commands: [],
-      themes: [],
-    },
-    activation: ['component:openatelier.demo-card/card'],
-    inject: { page: [], host: [] },
-    imports: { page: {}, host: {} },
-    hasNative: false,
-    formats: {},
-    files: {},
-    fingerprint: 'fp-card',
-    version: '0.2.0-beta',
-    build: { commit: '1a2b3c4d', committedAt: '2026-12-11T00:00:00Z' },
-    changes: [{ version: '0.2.0-beta', title: 'feat: 演示卡', commit: '1a2b3c4d' }],
-  });
+  return productManifestSchema.parse(
+    testProductManifestOf({
+      id: 'openatelier.demo-card',
+      name: { 'zh-CN': '演示卡', en: 'Demo card' },
+      icon: 'square',
+      requires,
+      parts: ['page', 'style'],
+      fingerprint: 'fp-card',
+      version: '0.2.0-beta',
+      build: { commit: '1a2b3c4d', committedAt: '2026-12-11T00:00:00Z' },
+      changes: [{ version: '0.2.0-beta', title: 'feat: 演示卡', commit: '1a2b3c4d' }],
+    }),
+  );
 }
 
 function providerEntry(provides: { services?: unknown[]; extensionPoints?: unknown[] }) {

@@ -24,3 +24,4 @@ export * from './plugins.ts';
 export * from './release-index.ts';
 export * from './state.ts';
 export * from './workspaces.ts';
+export * from './testing/product-manifest.ts';
