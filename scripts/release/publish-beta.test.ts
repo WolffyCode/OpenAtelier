@@ -349,8 +349,8 @@ describe('插件（需求 0247）', () => {
   });
 
   test.each([
-    ['带等号的挂载', '--volume=/home/runner:/h'],
-    ['短写的挂载', '-v /home/runner:/h'],
+    ['带等号的挂载', '--volume=$HOME:/h'],
+    ['短写的挂载', '-v $HOME:/h'],
     ['带等号、不带值的环境变量（会把宿主的值带进去）', '--env=ACTIONS_RUNTIME_TOKEN'],
     ['不带值的环境变量', '--env GH_TOKEN'],
     ['带等号的网络', '--network=host'],
