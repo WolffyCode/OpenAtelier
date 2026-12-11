@@ -26,7 +26,7 @@ const WORK_DIRECTORY_PREFIX = '.rcodesign-download-';
 type RenamePath = (from: string, to: string) => void;
 
 /**
- * 在 `binary` 所在的缓存目录里建一个临时目录，交给 `prepare` 下载、核对、解开（回解开的程序在哪），再改名放到 `binary`，
+ * 在 `binary` 的上两级目录（缓存的 tools 目录，跟 `binary` 同卷）里建一个临时目录，交给 `prepare` 下载、核对、解开（回解开的程序在哪），再改名放到 `binary`，
  * 临时目录随即删掉。临时目录不放系统临时目录：家目录（缓存）在外置卷上时两边不同卷，改名会 EXDEV（Mac mini 就是这样）；
  * 放在同一个缓存目录里，改名不跨卷、一步换上，没有拷到一半的程序。`rename` 只给单测换成「跨卷就失败」的改名。
  * @throws `prepare` 失败、改名失败时（临时目录照样删掉）
