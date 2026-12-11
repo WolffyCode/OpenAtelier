@@ -239,22 +239,6 @@ describe('组件打不开', () => {
     await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
   });
 
-  test('插件的前端部分起不来：「<插件> 起不来」带原话，内容不动（需求 0255）', async () => {
-    const { pages, runtime } = await startWorkbenchWithLocalHost();
-    await renderWorkbench({ runtime });
-    await placeCard(runtime, NOTE_CARD);
-    await pages.install({
-      id: LATER_PLUGIN,
-      components: [LATER_TYPE],
-      apply: () => {
-        throw new Error('入口坏了');
-      },
-    });
-    const card = await createCardWithComponent(runtime, LATER_TYPE);
-    const notice = cardLocator(card).getByRole('alert');
-    await expect.element(notice).toHaveTextContent(`${LATER_PLUGIN} 起不来入口坏了`);
-  });
-
   test('前端部分这会儿取不到：「这会儿取不到 <插件>，重连后重试」（需求 0255）', async () => {
     const { host, runtime } = await startWorkbenchWithLocalHost();
     await renderWorkbench({ runtime });
@@ -269,7 +253,7 @@ describe('组件打不开', () => {
       .toHaveTextContent(`这会儿取不到 ${LATER_PLUGIN}，重连后重试`);
   });
 
-  test('前端部分起不来、注册表换了代：页签触发新一代，起好了画出来（需求 0255）', async () => {
+  test('前端部分起不来：「<插件> 起不来」带原话；注册表换了代，页签触发新一代，起好了画出来（需求 0255）', async () => {
     const { pages, runtime } = await startWorkbenchWithLocalHost();
     await renderWorkbench({ runtime });
     await placeCard(runtime, NOTE_CARD);
