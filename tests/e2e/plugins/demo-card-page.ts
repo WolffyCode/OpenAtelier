@@ -60,11 +60,14 @@ export function recordDemoCardPageFiles(page: Page): () => number {
   return () => count;
 }
 
-/** 右键新增一张空白卡，在宫格里选这种卡片，回卡的 id。 */
+/** 右键新增一张空白卡，在宫格里选这种卡片，等模型建好，回卡的 id。 */
 export async function createDemoCard(page: Page, title = '演示卡'): Promise<string> {
   const workbench = new WorkbenchPage(page);
   const cardId = await workbench.createBlankCardByRightClick(AT);
   await workbench.chooseCardType(cardId, title);
+  // 选了以后插件要先起：「正在启动」也算选好了，等模型真的建好再往下
+  const { activeTabId } = await workbench.cardState(cardId);
+  await expect.poll(() => workbench.tabState(activeTabId)).toBeDefined();
   return cardId;
 }
 
