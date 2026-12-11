@@ -1,7 +1,7 @@
 import { pluginEntrySchema, productManifestSchema } from '@openatelier/protocol';
 import { testProductManifestOf } from '@openatelier/protocol/testing';
 import { describe, expect, test } from 'vitest';
-import { pluginEntryDraftOf, requiredPluginsOf } from './entry-draft.ts';
+import { offeredPluginsOf, pluginEntryDraftOf, requiredPluginsOf } from './entry-draft.ts';
 
 const ATTACHMENT = {
   name: 'openatelier.demo-card-0.2.0-beta.oaplugin',
@@ -73,7 +73,10 @@ const INDEX = {
 };
 
 function required(requires: unknown) {
-  return requiredPluginsOf({ manifest: manifestOf(requires), index: INDEX, channel: CHANNEL });
+  return requiredPluginsOf({
+    manifest: manifestOf(requires),
+    offered: offeredPluginsOf(INDEX, CHANNEL),
+  });
 }
 
 describe('推 requires.plugins（需求 0241，方案第 2.3 节）', () => {
@@ -127,8 +130,7 @@ describe('生成条目（需求 0241，设计第 9.1 节）', () => {
       manifest: manifestOf(),
       attachment: ATTACHMENT,
       publishedAt: PUBLISHED_AT,
-      index: INDEX,
-      channel: CHANNEL,
+      offered: offeredPluginsOf(INDEX, CHANNEL),
     });
     expect(draft).toMatchObject({
       version: '0.2.0-beta',

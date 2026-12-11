@@ -7,15 +7,12 @@ import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { appUpdatePaths } from '@openatelier/host-core/app-update-install';
-import {
-  type AppEntry,
-  RELEASES_PAGE_URL,
-  type ReleaseIndex,
-  releaseIndexSchema,
-} from '@openatelier/protocol';
+import { RELEASES_PAGE_URL, type ReleaseIndex, releaseIndexSchema } from '@openatelier/protocol';
 import { compareVersions } from '@openatelier/sdk';
 import { RELEASE_IDENTITIES } from '@openatelier/web/desktop-bridge';
 import type { ReleaseStore } from './github-releases.ts';
+import type { PendingRelease } from './pending-release.ts';
+import { readPublishedPlugins } from './plugin-entries.ts';
 import {
   composeIndex,
   nextIndexSequence,
@@ -43,23 +40,34 @@ const HTTP_FOUND = 302;
 
 /**
  * 按 GitHub 上全部已发布的 release 和本地检出里的撤回记号重算一份总清单，序号取下一个。`pending` 是 dry-run 时
- * 这次构建出来、还没发布的那一版，当作已发布的一起算。
- * @throws 已发布的软件 release 读不出、撤回记号不对时
+ * 这次构建出来、还没发布的，当作已发布的一起算：待发布的插件版本比它已发布的都新，换掉它那一条。
+ * @throws 已发布的软件 release 读不出、撤回记号不对、附件下载失败时
  */
 export async function composeCurrentIndex(input: {
   readonly store: ReleaseStore;
   /** 本地检出（要有 tag）。 */
   readonly repository: string;
   readonly githubRepository: string;
-  readonly pending: AppEntry | undefined;
+  readonly pending: PendingRelease;
   readonly now: Date;
 }): Promise<ReleaseIndex> {
   const releases = await input.store.list();
   const published = await readPublishedApps(input.store, releases);
   const apps = published.map((app) => app.entry);
+  const withdrawals = readWithdrawals(input.repository);
+  const publishedPlugins = await readPublishedPlugins({
+    store: input.store,
+    releases,
+    withdrawals,
+  });
+  const pendingIds = new Set(input.pending.plugins.map((plugin) => plugin.manifest.id));
   return composeIndex({
-    apps: input.pending === undefined ? apps : [...apps, input.pending],
-    withdrawals: readWithdrawals(input.repository),
+    apps: input.pending.app === undefined ? apps : [...apps, input.pending.app],
+    plugins: [
+      ...publishedPlugins.filter((plugin) => !pendingIds.has(plugin.manifest.id)),
+      ...input.pending.plugins,
+    ],
+    withdrawals,
     sequence: nextIndexSequence(releases),
     generatedAt: input.now.toISOString(),
     repository: input.githubRepository,

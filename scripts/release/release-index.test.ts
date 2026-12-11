@@ -1,6 +1,9 @@
 import { signIndex } from '@openatelier/host-core/release-signing';
+import { productManifestSchema } from '@openatelier/protocol';
+import { testProductManifestOf } from '@openatelier/protocol/testing';
 import { afterEach, describe, expect, test } from 'vitest';
 import { jsonFileBytes } from './json-file.ts';
+import type { PluginCandidate } from './plugin-entries.ts';
 import {
   composeIndex,
   hasSameContent,
@@ -33,9 +36,14 @@ function withdrawal(tag: string, reason = '启动时会把画布清空'): Withdr
   return { tag, reason, at: '2026-12-12T09:00:00+08:00' };
 }
 
-function compose(apps: ReturnType<typeof appEntryFixture>[], withdrawals: Withdrawal[] = []) {
+function compose(
+  apps: ReturnType<typeof appEntryFixture>[],
+  withdrawals: Withdrawal[] = [],
+  plugins: PluginCandidate[] = [],
+) {
   return composeIndex({
     apps,
+    plugins,
     withdrawals,
     sequence: 3,
     generatedAt: GENERATED_AT,
@@ -107,6 +115,25 @@ describe('按已发布的 release 重算总清单', () => {
       },
     });
     expect(index.app.beta?.version).toBe('0.1.0-beta');
+  });
+
+  test('插件条目的 minApp 只看没撤回的 beta 软件版本（需求 0249）', () => {
+    const levelTwo = {
+      pluginApi: { level: 2, minLevel: 2 },
+      hostPluginApi: { level: 2, minLevel: 2 },
+    };
+    const apps = [appEntryFixture('0.1.0-beta', levelTwo), appEntryFixture('0.2.0-beta', levelTwo)];
+    const plugin: PluginCandidate = {
+      manifest: productManifestSchema.parse(testProductManifestOf()),
+      attachment: { name: 'tester.product-0.1.0-beta.oaplugin', size: 1, sha256: 'c'.repeat(64) },
+      publishedAt: '2026-12-12T08:00:00Z',
+    };
+    expect(compose(apps, [], [plugin]).plugins['tester.product']).toMatchObject({
+      beta: { version: '0.1.0-beta', minApp: '0.1.0-beta' },
+      release: null,
+    });
+    const withdrawn = compose(apps, [withdrawal('app-v0.1.0-beta')], [plugin]);
+    expect(withdrawn.plugins['tester.product']).toMatchObject({ beta: { minApp: '0.2.0-beta' } });
   });
 
   test('比内容时不看序号和生成时间、不看键的顺序', () => {

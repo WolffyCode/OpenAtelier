@@ -242,10 +242,10 @@ describe('发布开关', () => {
     expect(job('publish').environment).toBeUndefined();
   });
 
-  test('index：软件要发、总清单不是最新的、或者发了插件才跑；软件的 job 失败了不跑，插件的 job 只等跑完、挂了也照样跑', () => {
+  test('index：软件要发、总清单不是最新的、发了插件、或者 dry-run 有插件要发才跑；软件的 job 失败了不跑，插件的 job 只等跑完、挂了也照样跑', () => {
     const condition = job('index').if ?? '';
     expect(condition).toContain(
-      "(needs.plan.outputs.index == 'rebuild' || needs.publish-plugins.outputs.published == 'true')",
+      "(needs.plan.outputs.index == 'rebuild' || needs.publish-plugins.outputs.published == 'true' || (needs.plan.outputs.is-publishing != 'true' && needs.plan.outputs.plugins != '[]'))",
     );
     expect(condition).toContain('!cancelled()');
     for (const name of ['build', 'publish']) {
@@ -267,20 +267,32 @@ describe('发布开关', () => {
     ]);
   });
 
-  test('dry-run 时把这次的 plan 和打包结果下到同一个目录，当作待发布的那一版交给重算', () => {
-    const isPending =
+  test('dry-run 时把这次的 plan、打包结果、签好的插件下到同一个目录，当作待发布的交给重算（需求 0249）', () => {
+    const isAppPending =
       "needs.plan.outputs.app-decision == 'publish' && needs.plan.outputs.is-publishing != 'true'";
+    const arePluginsPending =
+      "needs.plan.outputs.plugins != '[]' && needs.plan.outputs.is-publishing != 'true'";
+    const isAnythingPending =
+      "needs.plan.outputs.is-publishing != 'true' && (needs.plan.outputs.app-decision == 'publish' || needs.plan.outputs.plugins != '[]')";
     const downloads = job('index')
       .steps.filter((step) => step.uses?.startsWith('actions/download-artifact@') === true)
       .map((step) => ({ if: step.if, with: step.with }));
     expect(downloads).toEqual([
-      { if: isPending, with: { name: 'plan', path: '${{ runner.temp }}/pending' } },
-      { if: isPending, with: { name: 'app-result', path: '${{ runner.temp }}/pending' } },
+      { if: isAnythingPending, with: { name: 'plan', path: '${{ runner.temp }}/pending' } },
+      { if: isAppPending, with: { name: 'app-result', path: '${{ runner.temp }}/pending' } },
+      {
+        if: arePluginsPending,
+        with: { pattern: pluginArtifactNameOf('*'), path: '${{ runner.temp }}/pending/signed' },
+      },
     ]);
     const rebuild = stepNamed('index', '重算总清单').run ?? '';
-    expect(rebuild).toContain(
-      'pending=(--pending-plan "$RUNNER_TEMP/pending/plan.json" --pending-result "$RUNNER_TEMP/pending/result.json")',
-    );
+    for (const argument of [
+      'pending+=(--pending-plan "$RUNNER_TEMP/pending/plan.json")',
+      'pending+=(--pending-result "$RUNNER_TEMP/pending/result.json")',
+      'pending+=(--pending-plugins "$RUNNER_TEMP/pending/signed")',
+    ]) {
+      expect(rebuild).toContain(argument);
+    }
     expect(rebuild).toContain(
       'pnpm release:build-index --dir "$RUNNER_TEMP/index" "${pending[@]}"',
     );

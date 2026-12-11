@@ -6,12 +6,14 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
-/** 列 release 时附件的名字和大小都在里面，几百条 release 也只有几兆。 */
+/** 列 release 时附件的名字、大小和 digest 都在里面，几百条 release 也只有几兆。 */
 const GH_OUTPUT_LIMIT_BYTES = 67_108_864;
 
-interface ReleaseAsset {
+export interface ReleaseAsset {
   readonly name: string;
   readonly size: number;
+  /** GitHub 上传时算的 `sha256:<十六进制>`；2025 年 6 月以前传的附件没有，是 null。 */
+  readonly digest: string | null;
 }
 
 /** GitHub 上的一条 release。草稿只有带写权限的令牌才看得到。 */
@@ -23,6 +25,8 @@ export interface GitHubRelease {
   readonly targetCommit: string;
   /** 标题（GitHub 的 `name`）；没填过是空串。 */
   readonly title: string;
+  /** 发布时间（ISO 8601，精确到秒）；草稿是 null。 */
+  readonly publishedAt: string | null;
   readonly assets: readonly ReleaseAsset[];
 }
 
@@ -90,7 +94,7 @@ const TAGGER = {
 
 /** `gh api --paginate --jq` 每条 release 一行 JSON。 */
 const RELEASE_FIELDS =
-  '.[] | {tag: .tag_name, isDraft: .draft, isPrerelease: .prerelease, targetCommit: .target_commitish, title: (.name // ""), assets: [.assets[] | {name, size}]}';
+  '.[] | {tag: .tag_name, isDraft: .draft, isPrerelease: .prerelease, targetCommit: .target_commitish, title: (.name // ""), publishedAt: .published_at, assets: [.assets[] | {name, size, digest}]}';
 
 function stringField(record: unknown, key: string): string {
   const value: unknown = Reflect.get(Object(record), key);
@@ -108,12 +112,17 @@ function booleanField(record: unknown, key: string): boolean {
   return value;
 }
 
+function nullableStringField(record: unknown, key: string): string | null {
+  const value: unknown = Reflect.get(Object(record), key);
+  return value === null ? null : stringField(record, key);
+}
+
 function parseAsset(record: unknown): ReleaseAsset {
   const size: unknown = Reflect.get(Object(record), 'size');
   if (typeof size !== 'number') {
     throw new TypeError('gh 列出的附件没有大小');
   }
-  return { name: stringField(record, 'name'), size };
+  return { name: stringField(record, 'name'), size, digest: nullableStringField(record, 'digest') };
 }
 
 function parseReleaseLine(line: string): GitHubRelease {
@@ -128,6 +137,7 @@ function parseReleaseLine(line: string): GitHubRelease {
     isPrerelease: booleanField(record, 'isPrerelease'),
     targetCommit: stringField(record, 'targetCommit'),
     title: stringField(record, 'title'),
+    publishedAt: nullableStringField(record, 'publishedAt'),
     assets: assets.map((asset: unknown) => parseAsset(asset)),
   };
 }

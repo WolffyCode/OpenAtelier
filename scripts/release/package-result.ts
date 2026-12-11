@@ -1,11 +1,16 @@
 /**
- * `pnpm package:app --result <文件>` 写下的打包结果（需求 0184）：发布流水线从这里拿版本、最低系统版本、插件接口级别、
+ * `pnpm package:app --result <文件>` 写下的打包结果（需求 0184）：发布流水线从这里拿版本、最低系统版本、两边的插件接口级别、
  * 数据格式号和 zip，不去产物目录里找，也不另写一份常量。写和读都在这里，格式只此一处。
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { appEntrySchema, type ReleaseFile, releaseFileSchema } from '@openatelier/protocol';
+import {
+  appEntrySchema,
+  type PluginApiRange,
+  type ReleaseFile,
+  releaseFileSchema,
+} from '@openatelier/protocol';
 
 const PACKAGE_RESULT_FORMAT = 1;
 
@@ -18,18 +23,24 @@ export interface PackageResult {
   /** 软件条目 `files` 里的键，比如 `darwin-arm64`。 */
   readonly platform: string;
   readonly minimumOS: string;
-  readonly pluginApi: { readonly level: number; readonly minLevel: number };
+  /** 对客户端内核的插件接口级别。 */
+  readonly pluginApi: PluginApiRange;
+  /** 对主机内核的插件接口级别（需求 0249）：这次打的包一定有，总清单按它算插件的 `minApp`。 */
+  readonly hostPluginApi: PluginApiRange;
   readonly dataFormats: { readonly canvas: number };
   readonly zip: ReleaseFile & { readonly path: string };
 }
 
-const appPartSchema = appEntrySchema.pick({
-  version: true,
-  commit: true,
-  minimumOS: true,
-  pluginApi: true,
-  dataFormats: true,
-});
+const appPartSchema = appEntrySchema
+  .pick({
+    version: true,
+    commit: true,
+    minimumOS: true,
+    pluginApi: true,
+    hostPluginApi: true,
+    dataFormats: true,
+  })
+  .required({ hostPluginApi: true });
 
 export function writePackageResult(file: string, result: Omit<PackageResult, 'format'>): void {
   writeFileSync(file, `${JSON.stringify({ format: PACKAGE_RESULT_FORMAT, ...result })}\n`);

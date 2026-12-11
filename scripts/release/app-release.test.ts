@@ -53,7 +53,8 @@ function packaged(overrides: Partial<Omit<PackageResult, 'format'>> = {}): strin
     commit: '1a2b3c4d',
     platform: 'darwin-arm64',
     minimumOS: '13.0',
-    pluginApi: { level: 1, minLevel: 1 },
+    pluginApi: { level: 2, minLevel: 2 },
+    hostPluginApi: { level: 3, minLevel: 2 },
     dataFormats: { canvas: 2 },
     zip: {
       path: join('/打包机器上的', name),
@@ -91,6 +92,14 @@ describe('打包结果', () => {
     expect(() => readPackageResult(resultFile)).toThrow('不是 package:app --result 写的格式');
   });
 
+  test('少了对主机内核的插件接口级别：失败（这次打的包一定有，需求 0249）', () => {
+    const resultFile = packaged();
+    const written: unknown = JSON.parse(readFileSync(resultFile, 'utf8'));
+    Reflect.deleteProperty(Object(written), 'hostPluginApi');
+    writeFileSync(resultFile, JSON.stringify(written));
+    expect(() => readPackageResult(resultFile)).toThrow('不是 package:app --result 写的格式');
+  });
+
   test('格式不对就失败', () => {
     const resultFile = packaged();
     writeFileSync(resultFile, JSON.stringify({ format: 2 }));
@@ -111,7 +120,8 @@ describe('软件条目', () => {
       tag: 'app-v0.3.1-beta',
       publishedAt: '2026-12-12T08:00:00.000Z',
       minimumOS: '13.0',
-      pluginApi: { level: 1, minLevel: 1 },
+      pluginApi: { level: 2, minLevel: 2 },
+      hostPluginApi: { level: 3, minLevel: 2 },
       dataFormats: { canvas: 2 },
       files: {
         'darwin-arm64': {

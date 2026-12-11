@@ -207,8 +207,13 @@ export interface AppBuildInfo {
   readonly commit: string;
   readonly builtAt: string;
   readonly identity: AppIdentity;
-  /** 插件接口级别：发布时按它算插件的 `minApp`。 */
+  /** 对客户端内核（页面）的插件接口级别：发布时按它和 {@link hostPluginApi} 算插件的 `minApp`。 */
   readonly pluginApi: { readonly level: number; readonly minLevel: number };
+  /**
+   * 对主机内核的插件接口级别（需求 0249）。0249 以前构建的包没有：换包以后「上一个版本」还是那样的包，读它的 app.json
+   * 不能因为少这一项就读不出（不然退不回去），所以只加不改、格式号不变。
+   */
+  readonly hostPluginApi?: { readonly level: number; readonly minLevel: number };
   /** 数据格式号：更新前据此提示「画布布局会清空」。 */
   readonly dataFormats: { readonly canvas: number };
   /** 只有测试构建是 true：认测试用的环境变量。发给用户的包一律 false。 */
@@ -248,6 +253,15 @@ function badVersionFields(value: unknown): string[][] {
   return parseVersion(version).channel === fieldOf(value, ['channel']) ? [] : [['channel']];
 }
 
+function badHostPluginApiFields(value: unknown): string[][] {
+  if (fieldOf(value, ['hostPluginApi']) === undefined) {
+    return [];
+  }
+  return (['level', 'minLevel'] as const)
+    .filter((key) => typeof fieldOf(value, ['hostPluginApi', key]) !== 'number')
+    .map((key) => ['hostPluginApi', key]);
+}
+
 function badReleaseKeysFields(value: unknown): string[][] {
   const releaseKeys = fieldOf(value, ['releaseKeys']);
   if (releaseKeys === null) {
@@ -264,6 +278,7 @@ function badAppInfoFields(value: unknown): string[] {
     ...badVersionFields(value),
     ...STRING_FIELDS.filter((path) => typeof fieldOf(value, path) !== 'string'),
     ...NUMBER_FIELDS.filter((path) => typeof fieldOf(value, path) !== 'number'),
+    ...badHostPluginApiFields(value),
     ...(typeof fieldOf(value, ['hasTestHooks']) === 'boolean' ? [] : [['hasTestHooks']]),
     ...badReleaseKeysFields(value),
     ...(fieldOf(value, ['format']) === APP_INFO_FORMAT ? [] : [['format']]),

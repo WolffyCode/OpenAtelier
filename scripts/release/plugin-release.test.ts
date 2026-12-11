@@ -1,6 +1,7 @@
 /**
- * 〔流水线〕发插件（需求 0247，设计第 20.2 节验收 29、30 的流水线那半）：仓库里两个 demo 的 v1 源码拷进一个临时仓库，
- * 照流水线的顺序走 plan → 每个插件构建 → 核包、用测试钥匙签名 → 用公钥再核、发预发布 release → 撤回，都对着假 GitHub。
+ * 〔流水线〕发插件（需求 0247、0249，设计第 20.2 节验收 29、30）：仓库里两个 demo 的 v1 源码拷进一个临时仓库，
+ * 照流水线的顺序走 plan → 每个插件构建 → 核包、用测试钥匙签名 → 用公钥再核、发预发布 release → 重算总清单 → 撤回，
+ * 都对着假 GitHub。
  */
 import {
   appendFileSync,
@@ -13,16 +14,26 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import { signIndex } from '@openatelier/host-core/release-signing';
-import { productManifestSchema } from '@openatelier/protocol';
-import { afterEach, describe, expect, test } from 'vitest';
+import {
+  type PluginEntry,
+  pluginEntrySchema,
+  productManifestSchema,
+  type ReleaseIndex,
+} from '@openatelier/protocol';
+import { z } from '@openatelier/sdk';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { packagePlugin } from '../plugins/packaging.ts';
 import { signPluginPackage } from '../plugins/signing.ts';
 import { composeCurrentIndex } from './index-release.ts';
+import { NOTHING_PENDING, type PendingRelease, readPendingRelease } from './pending-release.ts';
+import { PIPELINE_ENV } from './pipeline-environment.ts';
 import { buildPluginRelease } from './plugin-build.ts';
 import {
   checkPluginBuild,
   PLUGIN_BUILD_RESULT_FILE,
+  pluginArtifactNameOf,
   publishPlannedPlugins,
 } from './plugin-release.ts';
 import type { PluginPlan } from './plugin-plan.ts';
@@ -40,17 +51,32 @@ import {
   newRepository,
   removeTemporaryRepositories,
 } from './testing/git-history.ts';
-import { indexKeyFixture, TEST_GITHUB_REPOSITORY } from './testing/release-fixtures.ts';
+import {
+  appEntryFixture,
+  indexKeyFixture,
+  seedApp,
+  TEST_GITHUB_REPOSITORY,
+} from './testing/release-fixtures.ts';
 import { withdrawRelease } from './withdrawal.ts';
 
 afterEach(removeTemporaryRepositories);
 afterEach(closeFakeGitHubs);
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '..', '..');
 const DEMOS = { 'openatelier.demo-service': 'demo-service', 'openatelier.demo-card': 'demo-card' };
 const DEMO_IDS = Object.keys(DEMOS);
 const SERVICE = 'openatelier.demo-service';
+const CARD = 'openatelier.demo-card';
 const SERVICE_SOURCE = 'plugins/demo-service/src/host/index.ts';
+/** 两边都是第 2 级接口的软件：两个 demo 的 minApp 就是它（没有 hostPluginApi 的旧版本装不了，见 plugin-entries.test.ts）。 */
+const LEVEL_TWO_APP = appEntryFixture('0.0.0-beta', {
+  pluginApi: { level: 2, minLevel: 2 },
+  hostPluginApi: { level: 2, minLevel: 2 },
+});
+const INDEX_TIME = new Date('2026-12-12T09:00:00.000Z');
 /** 构建两个真插件，负载高时也给够。 */
 const PIPELINE_TIMEOUT_MS = 120_000;
 
@@ -147,6 +173,38 @@ async function publishAll(
     publicKey: key.publicKey,
     workDirectory: newDirectory(),
   });
+}
+
+/** 软件 0.0.0-beta 已经从 alpha 现在的提交发过：临时仓库里软件算出来的也是这一版，plan 判「没改」。 */
+function seedAppAtAlpha(store: FakeReleaseStore, repository: string): void {
+  seedApp(store, LEVEL_TWO_APP, git(repository, 'rev-parse', 'alpha'));
+}
+
+/** 照 index 那一步重算一份总清单。 */
+async function indexOf(
+  store: FakeReleaseStore,
+  repository: string,
+  pending: PendingRelease = NOTHING_PENDING,
+): Promise<ReleaseIndex> {
+  return composeCurrentIndex({
+    store,
+    repository,
+    githubRepository: TEST_GITHUB_REPOSITORY,
+    pending,
+    now: INDEX_TIME,
+  });
+}
+
+const channelsSchema = z.object({ beta: pluginEntrySchema, release: z.null() });
+
+/** 总清单里这个插件的 beta 条目；没有、或者不是合格的条目是 undefined。 */
+function betaOf(index: ReleaseIndex, id: string): PluginEntry | undefined {
+  const parsed = channelsSchema.safeParse(index.plugins[id]);
+  return parsed.success ? parsed.data.beta : undefined;
+}
+
+function sha256Of(bytes: Buffer): string {
+  return createHash('sha256').update(bytes).digest('hex');
 }
 
 describe('〔流水线〕发插件', () => {
@@ -356,12 +414,134 @@ describe('〔流水线〕发插件', () => {
         store,
         repository,
         githubRepository: TEST_GITHUB_REPOSITORY,
-        pending: undefined,
+        pending: NOTHING_PENDING,
         now,
       });
       expect(index.withdrawn.plugins).toEqual({
         [SERVICE]: [{ version: '0.0.0-beta', reason: '演示完了', at: expect.any(String) }],
       });
+    },
+    PIPELINE_TIMEOUT_MS,
+  );
+  test(
+    '验收 30：两个 demo 发出去，重算的总清单有它们的条目；改了再发换新版；撤回一版回到前一版，全撤回连带硬依赖它的演示卡都不进（需求 0249）',
+    async () => {
+      const repository = repositoryWithDemos();
+      const store = await fakeReleaseStore({ tagRepository: repository });
+      seedAppAtAlpha(store, repository);
+      const first = await planOf(repository, store);
+      await publishAll(store, first, await buildAndSign(repository, first));
+
+      const v0 = await indexOf(store, repository);
+      expect(Object.keys(v0.plugins).toSorted()).toEqual(DEMO_IDS.toSorted());
+      const serviceTag = pluginTagOf(SERVICE, '0.0.0-beta');
+      const packageBytes = await store.downloadAsset(
+        serviceTag,
+        pluginPackageNameOf(SERVICE, '0.0.0-beta'),
+      );
+      expect(betaOf(v0, SERVICE)).toMatchObject({
+        version: '0.0.0-beta',
+        tag: serviceTag,
+        kind: 'system',
+        hasHost: true,
+        minApp: LEVEL_TWO_APP.version,
+        files: {
+          any: {
+            name: pluginPackageNameOf(SERVICE, '0.0.0-beta'),
+            size: packageBytes.length,
+            sha256: sha256Of(packageBytes),
+          },
+        },
+      });
+      expect(betaOf(v0, CARD)).toMatchObject({
+        kind: 'official',
+        minApp: LEVEL_TWO_APP.version,
+        requires: { plugins: { [SERVICE]: { minVersion: '0.0.0-beta', optional: false } } },
+      });
+
+      changeOnAlpha(repository, 'fix: 演示服务改一句说明', () => {
+        const file = join(repository, SERVICE_SOURCE);
+        const source = readFileSync(file, 'utf8');
+        writeFileSync(file, source.replace('假装这台主机没有回声', '假装这台主机上没有回声'));
+      });
+      const second = await planOf(repository, store);
+      expect(second.plugins[SERVICE]).toMatchObject({ decision: 'build', version: '0.0.1-beta' });
+      await publishAll(store, second, await buildAndSign(repository, second));
+      const v1 = await indexOf(store, repository);
+      expect(betaOf(v1, SERVICE)?.version).toBe('0.0.1-beta');
+      expect(betaOf(v1, CARD)?.requires.plugins).toEqual({
+        [SERVICE]: { minVersion: '0.0.1-beta', optional: false },
+      });
+
+      const reason = '演示完了';
+      const newest = pluginTagOf(SERVICE, '0.0.1-beta');
+      await withdrawRelease({ store, repository, tag: newest, reason, now: INDEX_TIME });
+      const rolledBack = await indexOf(store, repository);
+      expect(betaOf(rolledBack, SERVICE)?.version).toBe('0.0.0-beta');
+      expect(betaOf(rolledBack, CARD)?.requires.plugins[SERVICE]?.minVersion).toBe('0.0.0-beta');
+
+      await withdrawRelease({ store, repository, tag: serviceTag, reason, now: INDEX_TIME });
+      const allWithdrawn = await indexOf(store, repository);
+      expect(allWithdrawn.plugins).toEqual({});
+      expect(allWithdrawn.withdrawn.plugins[SERVICE]?.map((record) => record.version)).toEqual([
+        '0.0.0-beta',
+        '0.0.1-beta',
+      ]);
+      expect(allWithdrawn.app.beta?.version).toBe(LEVEL_TWO_APP.version);
+    },
+    PIPELINE_TIMEOUT_MS,
+  );
+
+  test(
+    'dry-run：签好还没发布的插件当作已发布的一起算，附件信息从包本身算，什么都不发；核不过就一个都不算、不失败（需求 0249）',
+    async () => {
+      const repository = repositoryWithDemos();
+      const store = await fakeReleaseStore();
+      seedAppAtAlpha(store, repository);
+      const plan: ReleasePlan = { ...(await planOf(repository, store)), isPublishing: false };
+      expect(plan.app.decision).toBe('nothing');
+      const directoryOf = await buildAndSign(repository, plan);
+      // 照 index job 下产物的样子：每个签名 job 的产物在以产物名命名的子目录里
+      const signed = join(newDirectory(), '签好的 插件');
+      for (const id of DEMO_IDS) {
+        cpSync(directoryOf(id), join(signed, pluginArtifactNameOf(id)), { recursive: true });
+      }
+      const planFile = join(newDirectory(), 'plan.json');
+      writeFileSync(planFile, JSON.stringify(plan));
+      vi.stubEnv(PIPELINE_ENV.planSha256, sha256Of(readFileSync(planFile)));
+      const files = { plan: planFile, appResult: undefined, signedPlugins: signed };
+      const pending = await readPendingRelease({
+        files,
+        publicKey: key.publicKey,
+        now: INDEX_TIME,
+      });
+      expect(pending.app).toBeUndefined();
+      const callsBefore = store.calls.length;
+
+      const index = await indexOf(store, repository, pending);
+      expect(Object.keys(index.plugins).toSorted()).toEqual(DEMO_IDS.toSorted());
+      const file = join(directoryOf(SERVICE), pluginPackageNameOf(SERVICE, '0.0.0-beta'));
+      const bytes = readFileSync(file);
+      expect(betaOf(index, SERVICE)).toMatchObject({
+        publishedAt: INDEX_TIME.toISOString(),
+        files: { any: { size: bytes.length, sha256: sha256Of(bytes) } },
+      });
+      expect(store.calls).toHaveLength(callsBefore);
+      expect(
+        store.github.releases().filter((release) => release.tag.startsWith('plugin-')),
+      ).toEqual([]);
+
+      // 演示卡的签名 job 没交出东西：真发布时 publish-plugins 整个失败、一个都不发，这里也一个都不算
+      rmSync(join(signed, pluginArtifactNameOf(CARD)), { recursive: true });
+      const broken = await readPendingRelease({ files, publicKey: key.publicKey, now: INDEX_TIME });
+      expect(broken.plugins).toEqual([]);
+      await expect(
+        readPendingRelease({
+          files: { ...files, plan: undefined },
+          publicKey: key.publicKey,
+          now: INDEX_TIME,
+        }),
+      ).rejects.toThrow('要跟 --pending-plan 一起给');
     },
     PIPELINE_TIMEOUT_MS,
   );

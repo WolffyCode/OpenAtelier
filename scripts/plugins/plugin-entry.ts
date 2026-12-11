@@ -12,7 +12,7 @@ import { MANIFEST_FILE, unpackPluginPackage } from '@openatelier/host-core/plugi
 import { productManifestSchema, type ProductManifest } from '@openatelier/protocol';
 import { parseVersion, z } from '@openatelier/sdk';
 import { runStep } from '../release/pipeline-environment.ts';
-import { pluginEntryDraftOf, type AttachmentInfo } from './entry-draft.ts';
+import { offeredPluginsOf, pluginEntryDraftOf, type AttachmentInfo } from './entry-draft.ts';
 
 const USAGE =
   '用法：pnpm plugin:entry (<包> | --manifest <产物清单> --file <附件信息 JSON>) --index <当前总清单> [--published-at <时间>]';
@@ -79,8 +79,10 @@ await runStep('生成插件条目', async () => {
   const entry = pluginEntryDraftOf({
     ...source,
     publishedAt: values['published-at'] ?? new Date().toISOString(),
-    index: JSON.parse(readFileSync(resolve(values.index), 'utf8')),
-    channel: parseVersion(source.manifest.version).channel,
+    offered: offeredPluginsOf(
+      JSON.parse(readFileSync(resolve(values.index), 'utf8')),
+      parseVersion(source.manifest.version).channel,
+    ),
   });
   console.log(JSON.stringify(entry));
 });

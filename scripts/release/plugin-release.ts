@@ -271,24 +271,27 @@ export function pluginArtifactNameOf(id: string): string {
   return `signed-plugin-${id}`;
 }
 
+/** plan 里这次要构建的一个插件，核过、要发的包。 */
+export interface PlannedPluginPackage {
+  readonly id: string;
+  readonly checked: CheckedPluginPackage;
+}
+
 /**
- * 发 plan 里这次要构建的每个插件：先把每个签名 job 交出来的东西都用软件认的公钥核完，全过了才开始发，不会核到一半发出去
- * 几个；「不用发」的跳过。
- * @returns 发了的 release 的 tag
- * @throws 有一个核不过、GitHub 操作失败时
+ * 把 plan 里这次要构建的每个插件的签名 job 交出来的东西都用软件认的公钥核一遍；「不用发」的跳过。发布和 dry-run 重算总清单
+ * 都用它，两边看到的「这次要发哪些」是同一份。
+ * @throws 有一个核不过时
  */
-export async function publishPlannedPlugins(input: {
-  readonly store: ReleaseStore;
+export async function checkPlannedPlugins(input: {
   readonly plan: ReleasePlan;
   /** 这个插件的签名 job 的产物目录。 */
   readonly directoryOf: (id: string) => string;
   readonly publicKey: string;
-  readonly workDirectory: string;
-}): Promise<string[]> {
+}): Promise<PlannedPluginPackage[]> {
   const ids = Object.entries(input.plan.plugins)
     .filter(([, plugin]) => plugin.decision === 'build')
     .map(([id]) => id);
-  const checked: { readonly id: string; readonly checked: CheckedPluginPackage }[] = [];
+  const checked: PlannedPluginPackage[] = [];
   for (const id of ids) {
     const signed = await checkPluginBuild({
       plan: input.plan,
@@ -302,6 +305,23 @@ export async function publishPlannedPlugins(input: {
       checked.push({ id, checked: signed });
     }
   }
+  return checked;
+}
+
+/**
+ * 发 plan 里这次要构建的每个插件：先全部核完（{@link checkPlannedPlugins}），全过了才开始发，不会核到一半发出去几个。
+ * @returns 发了的 release 的 tag
+ * @throws 有一个核不过、GitHub 操作失败时
+ */
+export async function publishPlannedPlugins(input: {
+  readonly store: ReleaseStore;
+  readonly plan: ReleasePlan;
+  /** 这个插件的签名 job 的产物目录。 */
+  readonly directoryOf: (id: string) => string;
+  readonly publicKey: string;
+  readonly workDirectory: string;
+}): Promise<string[]> {
+  const checked = await checkPlannedPlugins(input);
   for (const item of checked) {
     await publishPlugin({ ...input, ...item });
   }
