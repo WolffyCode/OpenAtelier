@@ -39,22 +39,21 @@
 - [ ] A10：**`plugin-rules`**（sdk 新文件，纯函数，注册和 K9 的装共用）：贡献方 `requires.extensionPoints` 写了这个口子、版本够；种类在口子的 `allow` 里；`takeover: declared` 的口子里同一位置已被系统、官方插件占着，没写 `takes: <它的 id>` 的拒（写清撞了谁）、`never` 的口子后来的拒；静态字段对得上口子的 `entry`（JSON Schema）；依赖方向（设计第 2.2 节）。每种拒法一条单测。注册时每次都核（种类按签名算，换版本、导入以后会变），被拒的条目不进登记表、记诊断，插件其余部分照常登记。〔服务〕K13a 的个人插件夹具放进插件仓：`tester.badge` 插只收系统和官方的「演示卡上的徽章」被拒；`tester.greeter-plain` 在 `greeters` 里登记 `plain`、不写 `takes` 被拒（撞了演示服务）；`tester.greeter-takes` 写了 `takes` 照常登记（验收 23～25 的规则那半）。
 - [ ] A11：**demo 建卡跑通**（K3 挪过来的）：端到端里演示服务、演示卡 v1 打包放进测试 host 的插件仓，从宫格建一张演示卡：「发送」→ `echo` 回来，徽章显示「点」，`ticks` 在跳。
 - [ ] A12：**0250 验收 17 改回真 v1**：`apps/host/src/activation.test.ts` 里「后台入口换成空 `apply`」的覆盖（`QUIET_IN_HOST`）去掉，上一版用真的演示服务 v1；换回以后断言回声服务真的能调（0250 复审建议 d）。
-- [ ] A13：**插件登记的设置页签**端到端按新写法重写（原 `tests/e2e/settings/plugin-settings-tabs.spec.ts`，在 `uninstalled-plugins/related-tests/` 里留作参考）。新写法见「跟方案、0238 的出入」第 1 条，等主对话定。
-- [ ] A14：**删旧的**（需求 0238「旧东西由谁删」表归 K6 的行）：`ctx.remote`、sdk 的 `RemoteService` 和旧 `ProvidedService`、`service-ownership.ts`（`assertCanProvide`、`ServiceNotOwnedError`）；两个加载器里「入口自己导出 `inject`」的读法，夹具 `test-cards`、`demo-backend`、`test-settings` 改成第 2 版入口；`installFixture`、`scripts/plugins/testing/install-fixture.ts`、testkit 的 `installPluginFixture`、`startHostWithPlugins` 换成 `packPluginFixture` 打包再放；子路径 `@openatelier/sdk/plugin-context` 并回主入口（新旧 `TopicListener` 合成一个名字，`ServiceStatus` 从 protocol 转出）；host 侧 `ctx.config` 的类型改成 `HostConfigStore`、落在 `HostPluginContext`（K15 审核员 357d90b9 提）。附 grep 命令和输出。
+- [ ] A13：**设置夹具卸载**（出入第 1 条）：插件登记设置页签的端到端 K6 不重写；夹具 `tests/fixtures/plugins/test-settings` 移进 `uninstalled-plugins/related-tests/tests/fixtures/plugins/test-settings`（git 认得出是改名），`apps/web/src/test-hook.test.ts` 「夹具开关只有保存配置的命令需要 privileged」里设置夹具那一半随它移过去、卡片夹具那一半留在原处，`apps/web` 的依赖撤掉，`uninstalled-plugins/README.md` 的对照表补一行；`ctx.settingsTabs` 的插件那一半（sdk 的 `SettingsTabRegistry` 接口、`declare module` 里的 `settingsTabs`）从类型里删，壳子的 `registerSystem` 照旧。
+- [ ] A14：**删旧的**（需求 0238「旧东西由谁删」表归 K6 的行）：`ctx.remote`、sdk 的 `RemoteService` 和旧 `ProvidedService`、`service-ownership.ts`（`assertCanProvide`、`ServiceNotOwnedError`）；两个加载器里「入口自己导出 `inject`」的读法，夹具 `test-cards`、`demo-backend` 改成第 2 版入口；`installFixture`、`scripts/plugins/testing/install-fixture.ts`、testkit 的 `installPluginFixture`、`startHostWithPlugins` 换成 `packPluginFixture` 打包再放；子路径 `@openatelier/sdk/plugin-context` 并回主入口（新旧 `TopicListener` 合成一个名字，`ServiceStatus` 从 protocol 转出）；host 侧 `ctx.config` 的类型改成 `HostConfigStore`、落在 `HostPluginContext`（K15 审核员 357d90b9 提）。附 grep 命令和输出。
 - [ ] A15：现有测试照过：全量单测、Chromium 端到端全量、`apps/host` 的契约测试；`pnpm typecheck`、`pnpm lint`、`check:quick` 全绿。
 
 ## 设计
 
-### 跟方案、0238 的出入（待主对话定）
+### 跟方案、0238 的出入（主对话 0cb83fb4 2026-12-11 都已定）
 
-1. **「插件登记的设置页签」没有可依的新写法**。方案 K6 要「按新写法重写」它的端到端，可第 2 版清单把 `settingsTabs` 列为保留字段（出现就构建失败），设计第 3.2 节、第 15.2 节写的是「插件怎么往设置里贡献页等设置的扩展机制定了再加」；冻结的两侧 ctx 也没有 `settingsTabs`。夹具 `test-settings` 现在靠 `ctx.settingsTabs.register`（旧写法、导出 `inject`）。
-   - **推荐**：内核在页面侧开一个口子 `openatelier.shell/settings-tabs`（`side: page`、`allow` 三种都收、`takeover: never`、`entry` 是页签的静态字段：`id`、`title`、`icon`、`color`、`columns`，`id` 必须以贡献方的 id 开头、`columns` 只能写自己声明的组件），设置框架读这个口子列出插件页签；页签里的卡按 `component:` 触发起。设置夹具在清单 `contributes.extensions` 里静态写页签，没有运行时部分。这样设置页签是扩展点「内核开口子」的第一个真用户，端到端按原来那条用例的意思重写（三种排法、停用就没了），`ctx.settingsTabs` 的插件那一半删掉，`registerSystem` 照旧给壳子。以后设置搬成插件时，口子跟着改名 `openatelier.settings/tabs`（扩展点规范第 256 行），形状照设置部门定稿再加字段。
-   - 另一条路：这条端到端不在 K6 做，等设置的扩展机制定了再写；`test-settings` 夹具和用它的用例一起删。缺点是插件页签这条链路骨架期间没有测试。
-2. **`allow` 在门面里核，不加线上字段**。设计第 5.2 节说「调用方是谁是页面内核的门面自己报的」。推荐页面门面在发之前自己按调用方种类核（页面从注册表拿得到提供方的契约描述和调用方的 `kind`），线上的 `req` 帧不加字段、host 不再核页面调用方；host 上的 `LocalServiceFacade` 同样在进程内核。两边防的都是「诚实的插件没声明就用」（设计第 5.2 节「不是安全边界」），在哪核效果一样，少改协议。
-3. **页面侧的 `provide` 先从类型里拿掉**。0238 冻结的 `PagePluginContext.services` 有 `provide`，可页面上没有「用页面侧服务」的门面（`use` 只回带 `hostId` 的 `PageServiceFacade`），两个 demo、夹具都不用它；实现它就只能写一个调了就抛的桩。推荐这份从类型里删掉，等页面侧服务有了使用方的接口再一起加（设计第 5.2 节注释里已写「以后页面上用页面侧的服务」）。
-4. **「第一次调用会触发提供方」留到第一个按需起的提供方**。设计第 5.2 节写了这条、也写了「骨架里提供服务的只有系统插件，它启动就跑，这条以后验」。按需起要让页面在 `starting` 时照样发订阅、host 收下挂着等提供方起好（现在 `starting` 算不可用，订阅挂起、请求不发，`connection.ts:305` 也拒），改动跨两侧。推荐这份门面槽只报状态（提供方正在起 `starting`、没在跑 `offline`），不在调用时触发；放进设计第 15.2 节「以后」。
-5. **`topic-subscriptions.ts` 不改**。方案第 1.2 节文件表写 K6 改它「按 hostEpoch + 提供方 + 代数处理 epoch-changed」；设计第 5.3 节（主对话 2026-12-10 定）后来定的是「认游标的是 host 的门面……页面这一侧一行不改」。照设计：页面照旧带着游标重订，由 host 剥游标、回整份。
-6. **`ctx.config` 只加后台那一侧**。0238 冻结的两侧 ctx 都没有 `config`；方案 K6 写了「host 侧 `ctx.config` 的类型改成 `HostConfigStore`、落在 `HostPluginContext`」。照方案只给后台部分加 `config: HostConfigStore`（在插件的隔离上下文上挂 host 的配置服务），前端部分不加（演示服务读配置走 `services.use`，前端插件的模型拿到的是画布的 ctx，读配置照旧）。
+1. **插件登记设置页签的端到端 K6 不重写**。方案 K6 要「按新写法重写」它，可第 2 版清单把 `settingsTabs` 列为保留字段，冻结的两侧 ctx 也没有 `settingsTabs`，没有可依的新写法；主人早定过「设置界面的扩展机制等设置的新 UI 出来后再设计」，所以现在不开设置页签的口子。夹具 `test-settings` 照「代码只卸载不删」移进 `uninstalled-plugins/related-tests/`，跟原来那条端到端放在一起；`ctx.settingsTabs` 的插件那一半从类型里删（没设计的口子不留），壳子的 `registerSystem` 照旧。设计第 15.2 节「以后」记一条「插件往设置里加页签，等设置的扩展机制」。
+   - 没选：内核先在页面侧开 `openatelier.shell/settings-tabs`。那是替设置的扩展机制抢先做设计，设置新 UI 出来后多半要改形状、改名。
+2. **`allow` 由两侧门面按调用方种类在本侧核，线上不加字段**。设计第 5.2 节说「调用方是谁是页面内核的门面自己报的」：页面门面在发之前按调用方插件的 `kind` 核（提供方的契约描述在注册表里），`req` 帧不加「调用方」字段，host 不核页面上的调用方；host 上的 `LocalServiceFacade` 在进程内核。前端部分和页面内核在同一个 JS 环境里，防的本来就是「诚实的插件没声明就用」（设计第 5.2 节「不是安全边界」），在哪核效果一样，少改协议。
+3. **`PagePluginContext.services.provide` 从类型里删**。页面上没有用页面侧服务的门面（`use` 只回带 `hostId` 的 `PageServiceFacade`），两个 demo、夹具都不用它，实现它只能写一个调了就抛的桩。等页面侧服务有了使用方的接口再一起加。
+4. **「第一次调用会触发提供方」留到以后**。设计第 5.2 节写了这条，也写了「骨架里提供服务的只有系统插件，它启动就跑，这条以后验」；按需起要让页面在 `starting` 时照样发订阅、host 收下挂着（现在 `starting` 算不可用，`connection.ts:305` 也拒），改动跨两侧。这份的门面槽只报状态（提供方正在起 `starting`、没在跑 `offline`），不在调用时触发；记进设计第 15.2 节「以后」。
+5. **`topic-subscriptions.ts` 不改**。方案第 1.2 节文件表写 K6 改它；设计第 5.3 节（主对话 2026-12-10 定）是「认游标的是 host 的门面……页面这一侧一行不改」，照设计做。方案那一行由主对话改。
+6. **`ctx.config` 只加后台那一侧**。0238 冻结的两侧 ctx 都没有 `config`；照方案 K6 只给后台部分加 `config: HostConfigStore`（在插件的隔离上下文上挂 host 的配置服务），前端部分不加（演示服务读配置走 `services.use`，前端插件的模型拿到的是画布的 ctx，读配置照旧）。
 
 ### host 这一侧（`packages/host-core/src/`）
 
@@ -70,12 +69,12 @@
 
 ### 页面这一侧（`packages/client-core/src/`）
 
-| 类                    | 文件                         | 做什么                                                                                                                                                                                                                                    |
-| --------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `service-proxy.ts` 改 | `hosts/service-proxy.ts`     | 去掉入参、出参校验，只剩按 `hostId` 路由；内核的 `hosts.proxy` 和插件的门面共用                                                                                                                                                           |
-| `PageServices` 新     | `plugins/page-services.ts`   | 前端 ctx 的 `services`：`use` 回 `PageServiceFacade`（按插件、名字缓存同一个对象），契约描述从本机 host 注册表里提供方那一条（内核服务从 protocol 的契约）来；核 `requires`、`allow`、`requiresGesture`；状态按连接和 host 报的服务状态算 |
-| `PageExtensions` 新   | `plugins/page-extensions.ts` | 页面侧的扩展点登记表和前端 ctx 的 `extensions`：跟着 `PluginTable` 的注册表登记口子、条目，`load` 经 `PageActivator.activate(id)` 只叫醒那一个                                                                                            |
-| `PageLoader` 改       | `plugins/page-loader.ts`     | 删「入口自己导出 `inject`」；起之前在插件的隔离上下文上挂 `services`、`extensions`                                                                                                                                                        |
+| 类                    | 文件                         | 做什么                                                                                                                                                                                                                                                               |
+| --------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `service-proxy.ts` 改 | `hosts/service-proxy.ts`     | 去掉入参、出参校验，只剩按 `hostId` 路由；内核的 `hosts.proxy` 和插件的门面共用                                                                                                                                                                                      |
+| `PageServices` 新     | `plugins/page-services.ts`   | 前端 ctx 的 `services`（只有 `use`，出入第 3 条）：`use` 回 `PageServiceFacade`（按插件、名字缓存同一个对象），契约描述从本机 host 注册表里提供方那一条（内核服务从 protocol 的契约）来；核 `requires`、`allow`、`requiresGesture`；状态按连接和 host 报的服务状态算 |
+| `PageExtensions` 新   | `plugins/page-extensions.ts` | 页面侧的扩展点登记表和前端 ctx 的 `extensions`：跟着 `PluginTable` 的注册表登记口子、条目，`load` 经 `PageActivator.activate(id)` 只叫醒那一个                                                                                                                       |
+| `PageLoader` 改       | `plugins/page-loader.ts`     | 删「入口自己导出 `inject`」；起之前在插件的隔离上下文上挂 `services`、`extensions`                                                                                                                                                                                   |
 
 ### 两侧共用（`packages/sdk/src/`、`packages/protocol/src/`）
 
