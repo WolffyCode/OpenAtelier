@@ -5,11 +5,10 @@ import {
   MAX_UNPACKED_BYTES,
   type PackageExpectation,
   unpackPluginPackage,
-  verifyPluginPackage,
   type VerifyResult,
 } from '../package/plugin-package.ts';
 import type { PluginStore } from '../store/plugin-store.ts';
-import type { FetchedPlugin } from './fetch-verified.ts';
+import { type FetchedPlugin, verifyUnpackedPlugin } from './fetch-verified.ts';
 
 /** 读一个本地插件包要的东西。 */
 interface LocalPackageInput {
@@ -70,15 +69,8 @@ export async function readLocalPackage(input: LocalPackageInput): Promise<Fetche
   if (!unpacked.ok) {
     return unpacked;
   }
-  let verified: VerifyResult;
-  try {
-    verified = await verifyPluginPackage(unpacked, input.expectation);
-  } catch (error) {
-    await rm(unpacked.directory, { recursive: true, force: true });
-    throw error;
-  }
+  const verified = await verifyUnpackedPlugin(unpacked, input.expectation);
   if (!verified.ok) {
-    await rm(unpacked.directory, { recursive: true, force: true });
     return verified;
   }
   const wrongPlatform = platformProblemOf(verified, input.platform);

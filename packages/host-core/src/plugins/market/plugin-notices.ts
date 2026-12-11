@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { PluginDiagnosticInfo, PluginId, PluginNotice } from '@openatelier/protocol';
+import type { PluginDiagnosticCode } from '@openatelier/sdk';
 import type { InstalledState } from '../store/installed-record.ts';
 import type { PluginCatalog } from './plugin-catalog.ts';
 
 /**
- * 提示的种类（`problem.code`，界面按它选文案，需求 0254 出入第 1 条）。前三种按 `installed.json` 和总清单算，host 重启后照样出；
+ * 提示的种类（`problem.code`，界面按它选文案，需求 0254 出入第 1 条）；码和参数写在 sdk 的诊断码表里，这里按名字取。前三种按 `installed.json` 和总清单算，host 重启后照样出；
  * 后面几种是这次运行里发生的事，重启就没了。
  */
 export const NOTICE_CODES = {
@@ -28,7 +29,7 @@ export const NOTICE_CODES = {
   operationFailed: 'operation-failed',
   /** 本地导入的包拆不开、核不过，没出卡（需求 0256 出入第 3 条）：带原因码 `cause` 和原因的参数，不带插件。 */
   importRejected: 'import-rejected',
-} as const;
+} as const satisfies Readonly<Record<string, PluginDiagnosticCode>>;
 
 function derived(key: string, pluginId: PluginId, problem: PluginNotice['problem']): PluginNotice {
   return { id: `${problem.code}:${pluginId}:${key}`, pluginId, problem };

@@ -4,18 +4,23 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, rename, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import type { ConfirmCard, PluginNotice } from '@openatelier/protocol';
+import type { ConfirmCard, PluginEntry, PluginNotice } from '@openatelier/protocol';
 import { removePluginHome } from '@openatelier/testkit/node';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { manualTimers } from '../../fs/fs-testing.ts';
 import { MAX_UNPACKED_BYTES } from '../package/plugin-package.ts';
 import { PluginStore } from '../store/plugin-store.ts';
-import { newSigningKey, writeTestPluginPackage, type TestPluginPackage } from './market-testing.ts';
+import {
+  newSigningKey,
+  pluginEntryOf,
+  writeTestPluginPackage,
+  type TestPluginPackage,
+} from './market-testing.ts';
 import { OperationQueue } from './operation-queue.ts';
 import { PendingCards } from './pending-cards.ts';
-import { PluginDownloads } from './plugin-downloads.ts';
+import { PluginDownloads, type DownloadedPackage } from './plugin-downloads.ts';
 import { PluginNotices } from './plugin-notices.ts';
-import { PluginOperations } from './plugin-operations.ts';
+import { PluginOperations, type PluginOperationsParts } from './plugin-operations.ts';
 
 const OUR_KEY = newSigningKey();
 const OTHER_KEY = newSigningKey();
@@ -38,9 +43,51 @@ interface Context {
   readonly steps: string[];
   /** 设成 true 以后移进废纸篓一律失败（没权限这种）。 */
   isTrashRefused: boolean;
+  /** 插件仓这几步故意出错：挪开旧目录、放进去（放好以后才抛，像设只读失败）、记「已登记」、移进废纸篓（连 trash-pending/ 也挪不进）。 */
+  readonly faults: Set<'set-aside' | 'place' | 'record' | 'trash'>;
+  /** 总清单里的条目（市场装的那几条测试用）。 */
+  readonly catalog: Map<string, PluginEntry>;
 }
 
 let context: Context;
+
+// 市场装的下载一直不回、取消才结束：市场装的操作停在「下载中」，跟导入撞上（测完取消）
+class HangingDownloads extends PluginDownloads {
+  override download(
+    _entry: PluginEntry,
+    input: Parameters<PluginDownloads['download']>[1],
+  ): Promise<DownloadedPackage> {
+    const { promise, reject } = Promise.withResolvers<DownloadedPackage>();
+    input.signal.addEventListener('abort', () => reject(input.signal.reason), { once: true });
+    return promise;
+  }
+}
+
+function failing(step: string): Promise<never> {
+  return Promise.reject(new Error(`故意出错：${step}`));
+}
+
+// 真的插件仓外面包一层：`faults` 里的那几步故意出错
+function faultyStore(store: PluginStore): PluginOperationsParts['store']['store'] {
+  return {
+    read: () => store.read(),
+    apply: (events, locators) =>
+      context.faults.has('record') && events.some(({ type }) => type === 'placed')
+        ? failing('记「已登记」')
+        : store.apply(events, locators),
+    manifestOf: (id, version) => store.manifestOf(id, version),
+    place: async (id, version, from) => {
+      const placed = await store.place(id, version, from);
+      return context.faults.has('place') ? failing('设只读') : placed;
+    },
+    setAside: (id, version) =>
+      context.faults.has('set-aside') ? failing('挪开旧目录') : store.setAside(id, version),
+    putBack: (id, version, aside) => store.putBack(id, version, aside),
+    trash: (path) => (context.faults.has('trash') ? failing('移进废纸篓') : store.trash(path)),
+    paths: store.paths,
+    ensureStaging: () => store.ensureStaging(),
+  };
+}
 
 beforeEach(async () => {
   const root = await mkdtemp(join(tmpdir(), '本地 导入-'));
@@ -49,6 +96,7 @@ beforeEach(async () => {
   await mkdir(home);
   await mkdir(trashBin);
   const steps: string[] = [];
+  const catalog = new Map<string, PluginEntry>();
   const store = new PluginStore({
     home,
     logger: { warn: () => undefined },
@@ -64,7 +112,7 @@ beforeEach(async () => {
   const notices = new PluginNotices(() => 0);
   const operations = new PluginOperations({
     store: {
-      store,
+      store: faultyStore(store),
       expectation: {
         publicKey: OUR_KEY.publicKey,
         pluginApi: { host: { level: 2, minLevel: 2 }, page: { level: 2, minLevel: 2 } },
@@ -80,8 +128,8 @@ beforeEach(async () => {
         return { ok: true };
       },
     },
-    catalog: { entries: () => new Map(), latestOf: () => null, hasUpdate: () => false },
-    downloads: new PluginDownloads({
+    catalog: { entries: () => catalog, latestOf: () => null, hasUpdate: () => false },
+    downloads: new HangingDownloads({
       store,
       baseUrl: 'http://127.0.0.1:9',
       agent: undefined,
@@ -93,7 +141,7 @@ beforeEach(async () => {
     notices,
     list: { refresh: () => undefined },
     timers: { now: () => 0 },
-    logger: { warn: () => undefined },
+    logger: { warn: () => undefined, info: () => undefined },
   });
   context = {
     root,
@@ -106,6 +154,8 @@ beforeEach(async () => {
     notices,
     steps,
     isTrashRefused: false,
+    faults: new Set(),
+    catalog,
   };
 });
 
@@ -282,7 +332,7 @@ describe('本地导入的七种比较结果各自怎么换上（需求 0256 B4�
     expect(await stagingLeft()).toEqual([]);
   });
 
-  test('同号不同内容（现在用的）：先撤掉、旧目录进废纸篓、再放新的、记新指纹、换上', async () => {
+  test('同号不同内容（现在用的）：先撤掉、旧目录挪开、放新的、记新指纹、换上，再把旧的移进废纸篓；现在用的没变，不记跳过', async () => {
     await importConfirmed(await packageFile('v1.oaplugin', personal(V1)));
     context.steps.length = 0;
     const card = await importConfirmed(
@@ -290,14 +340,15 @@ describe('本地导入的七种比较结果各自怎么换上（需求 0256 B4�
     );
     expect(card.items[0]?.imported?.comparison).toBe('replace');
     expect(context.steps).toEqual([`撤掉 ${PERSONAL}`, `换上 ${PERSONAL} ${V1}`]);
-    expect(await readdir(context.trashBin)).toEqual([expect.stringMatching(new RegExp(`-${V1}$`))]);
+    expect(await readdir(context.trashBin)).toEqual([expect.stringMatching(/-replaced-/)]);
     expect(await installedPlugin()).toMatchObject({
       current: { version: V1, fingerprint: 'fp-new' },
     });
     expect((await context.store.manifestOf(PERSONAL, V1))?.fingerprint).toBe('fp-new');
+    expect((await installedPlugin())?.skipped).toBeUndefined();
   });
 
-  test('同号不同内容（上一个）：旧的上一个进废纸篓，新内容成了现在用的；不撤掉在跑的那个', async () => {
+  test('同号不同内容（上一个）：旧的上一个进废纸篓，新内容成了现在用的、被换下的记跳过（跟回到上一个版本一个口径，一审 S2）；不撤掉在跑的那个', async () => {
     await importConfirmed(await packageFile('v1.oaplugin', personal(V1)));
     await importConfirmed(await packageFile('v2.oaplugin', personal(V2)));
     context.steps.length = 0;
@@ -307,6 +358,7 @@ describe('本地导入的七种比较结果各自怎么换上（需求 0256 B4�
     expect(await installedPlugin()).toMatchObject({
       current: { version: V1, fingerprint: 'fp-new' },
       previous: { version: V2 },
+      skipped: V2,
     });
   });
 
@@ -424,5 +476,89 @@ describe('导入的操作和再核（需求 0256 B7）', () => {
       message: '情况变了，重新点一次',
     });
     expect(context.cards.list()).toEqual([]);
+  });
+});
+
+/** 等这个插件的操作结束。 */
+function finishedFor(id: string): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const stop = context.queue.onChange(() => {
+    if (context.queue.operationOf(id) === undefined) {
+      stop();
+      resolve();
+    }
+  });
+  return promise;
+}
+
+describe('同号不同内容出错时换回来（需求 0256 一审 M1）', () => {
+  test.each(['set-aside', 'place', 'record'] as const)(
+    '%s 出错：旧目录挪回原位，照原来的记录换回来，跑的还是旧内容；出 operation-failed，staging 不留东西',
+    async (fault) => {
+      await importConfirmed(await packageFile('v1.oaplugin', personal(V1)));
+      context.steps.length = 0;
+      context.faults.add(fault);
+      const failed = nextNotice('operation-failed');
+      await importConfirmed(await packageFile('v1-again.oaplugin', personal(V1, 'fp-new')));
+      expect((await failed).problem.params).toMatchObject({
+        cause: expect.stringContaining('故意出错'),
+      });
+      expect(context.steps).toEqual([`撤掉 ${PERSONAL}`, `换上 ${PERSONAL} ${V1}`]);
+      expect((await installedPlugin())?.current.fingerprint).toBe(`fp-${V1}`);
+      expect((await context.store.manifestOf(PERSONAL, V1))?.fingerprint).toBe(`fp-${V1}`);
+      expect(await stagingLeft()).toEqual([]);
+      expect(await readdir(context.trashBin)).toEqual([]);
+    },
+  );
+
+  test('新的放好、记上以后挪开的那份连 trash-pending/ 都进不去：新内容照常换上，出 operation-failed，挪开的那份留在 staging（启动时清）', async () => {
+    await importConfirmed(await packageFile('v1.oaplugin', personal(V1)));
+    context.steps.length = 0;
+    context.faults.add('trash');
+    const failed = nextNotice('operation-failed');
+    await importConfirmed(await packageFile('v1-again.oaplugin', personal(V1, 'fp-new')));
+    await failed;
+    expect(context.steps).toEqual([`撤掉 ${PERSONAL}`, `换上 ${PERSONAL} ${V1}`]);
+    expect((await installedPlugin())?.current.fingerprint).toBe('fp-new');
+    expect((await context.store.manifestOf(PERSONAL, V1))?.fingerprint).toBe('fp-new');
+    expect(await stagingLeft()).toEqual([expect.stringMatching(/^replaced-/)]);
+  });
+});
+
+describe('导入跟市场装撞上同一个插件（需求 0256 一审 S5）', () => {
+  const MARKET = 'tester.market';
+  const marketPackage = (): Promise<string> =>
+    packageFile('m.oaplugin', { manifest: { id: MARKET, version: V1, fingerprint: 'f' } });
+
+  test('导入先占上（等确认）：市场装回 CONFLICT「正在进行别的操作」，导入的卡照旧', async () => {
+    context.catalog.set(MARKET, pluginEntryOf(MARKET, V1));
+    const card = await importedCard(await marketPackage());
+    await expect(context.operations.install([MARKET])).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('正在进行别的操作'),
+    });
+    expect(context.cards.list().map(({ id }) => id)).toEqual([card.id]);
+    const finished = finishedFor(MARKET);
+    context.operations.cancel(card.operationId);
+    await finished;
+  });
+
+  test('市场装先开了（下载中）：导入读出同一个插件，这次导入结束、出 operation-failed；市场装照旧在下载', async () => {
+    context.catalog.set(MARKET, pluginEntryOf(MARKET, V1));
+    const { operationId } = await context.operations.install([MARKET]);
+    const failed = nextNotice('operation-failed');
+    await context.operations.importLocal({ kind: 'path', path: await marketPackage() });
+    expect((await failed).problem.params).toMatchObject({
+      cause: expect.stringContaining('正在进行别的操作'),
+    });
+    expect(context.queue.operationOf(MARKET)).toMatchObject({
+      id: operationId,
+      step: { kind: 'downloading' },
+    });
+    expect(context.cards.list()).toEqual([]);
+    expect(await stagingLeft()).toEqual([]);
+    const finished = finishedFor(MARKET);
+    context.operations.cancel(operationId);
+    await finished;
   });
 });

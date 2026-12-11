@@ -31,7 +31,7 @@ export interface PluginMarketParts {
   /** 这次启动时移除了的系统插件（出「已不再提供，已移除」的提示）。 */
   readonly removed: readonly { readonly id: string; readonly name: DisplayText }[];
   readonly timers: Pick<HostTimers, 'now' | 'schedule'>;
-  readonly logger: Pick<Logger, 'warn'>;
+  readonly logger: Pick<Logger, 'warn' | 'info'>;
 }
 
 function zhOf(name: DisplayText): string {

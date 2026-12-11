@@ -355,6 +355,35 @@ export class PluginStore {
   }
 
   /**
+   * 把一个版本目录挪到 `staging/` 底下、让开位置（本地导入「同号不同内容」，需求 0256 一审 M1）：同一个数据目录里改名（先解除
+   * 只读），一定成。新的放好、记上以后由调用方把挪开的那份移进废纸篓；没换成就 {@link putBack}。崩在中间时，挪开的那份
+   * 跟别的暂存一样在启动清 `staging/` 时删掉。版本目录不在回 `undefined`。
+   * @throws 改名、解除只读失败时
+   */
+  async setAside(id: PluginId, version: string): Promise<string | undefined> {
+    const target = this.versionDirectory(id, version);
+    if ((await entryKindOf(target)) === 'missing') {
+      return undefined;
+    }
+    await this.ensureStaging();
+    const aside = join(this.paths.staging, `replaced-${randomUUID()}`);
+    await makeWritable(target);
+    await rename(target, aside);
+    return aside;
+  }
+
+  /**
+   * 把 {@link setAside} 挪开的那份挪回原位、设回只读；原位上已经放了别的（没换成的新内容）先删掉。
+   * @throws 删、改名、设只读失败时
+   */
+  async putBack(id: PluginId, version: string, aside: string): Promise<void> {
+    await this.deleteVersion(id, version);
+    const target = this.versionDirectory(id, version);
+    await rename(aside, target);
+    await makeReadOnly(target);
+  }
+
+  /**
    * 直接删一个版本目录（先解除只读）。只用在设计第 10.6 节第 1、6、12 条：比上一个更旧的、换回时的坏版本、移除的
    * 系统插件，都是软件自己的东西、随时能重新拿到（主人定的例外）。不在也不算错。
    */

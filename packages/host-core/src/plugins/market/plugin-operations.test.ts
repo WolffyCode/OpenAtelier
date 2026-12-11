@@ -58,7 +58,8 @@ function setUp(recording: Recording = 'ok') {
     manifestOf: async () => CARD_MANIFEST,
     place: () => Promise.reject(new Error('卸载不放东西')),
     trash: () => Promise.reject(new Error('卸载的版本目录由状态机的副作用移')),
-    versionDirectory: (id, version) => realStore.versionDirectory(id, version),
+    setAside: () => Promise.reject(new Error('卸载不替换版本目录')),
+    putBack: () => Promise.reject(new Error('卸载不替换版本目录')),
     paths: realStore.paths,
     ensureStaging: () => Promise.reject(new Error('卸载不下载')),
   };
@@ -95,7 +96,7 @@ function setUp(recording: Recording = 'ok') {
     notices,
     list: { refresh: () => undefined },
     timers: { now: () => 0 },
-    logger: { warn: () => undefined },
+    logger: { warn: () => undefined, info: () => undefined },
   });
   return {
     steps,

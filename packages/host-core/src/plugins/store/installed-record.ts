@@ -95,7 +95,10 @@ export type StoreEvent =
       readonly name: DisplayText;
       readonly icon?: string;
       readonly confirmedCapabilities: string;
-      /** 本地导入「版本过低」强制覆盖的：被换下的那一版记成跳过的版本（需求 0256 出入第 5 条）。 */
+      /**
+       * 有意退回到旧的那份：本地导入「版本过低」强制覆盖、「同号不同内容」替换的是上一个（需求 0256 出入第 5 条、一审 S2）。
+       * 被换下的那一版记成跳过的版本，跟第 10 条一个口径。
+       */
       readonly isDowngrade?: boolean;
     } // 1
   | {
@@ -159,8 +162,8 @@ function versionRecordOf(event: EventOf<'placed'>): InstalledVersion {
 }
 
 // 第 1 条：新版本成了现在用的，原来的挪成上一个；比上一个更旧的那一版目录直接删（主人定的例外，它随时能重新拿到）。
-// 强制覆盖成旧版本的，被换下的记成跳过的版本（业务机制第五稿第 5.2 节「记成退回掉的」）；按比较结果定，不按版本号推：换通道
-// 按版本号也可能变小，可它不记
+// 有意退回到旧的那份（`isDowngrade`：版本过低强制覆盖、同号不同内容替换的是上一个），被换下的记成跳过的版本（业务机制第五稿
+// 第 5.2 节「记成退回掉的」，跟第 10 条一个口径）；按比较结果定，不按版本号推：换通道按版本号也可能变小，可它不记
 function place(draft: InstalledState, event: EventOf<'placed'>): Change {
   const { id, kind, origin } = event;
   const current = versionRecordOf(event);

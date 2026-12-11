@@ -93,8 +93,27 @@ export interface PluginCaller {
  * - `app-too-old`：这一版要更新的软件，要先把软件更新到 `minApp` 以上（`minApp`）
  * - `no-package-for-platform`：这一版没有给这台机器的包（`platform`）；本地导入的包是给别的平台打的，另带 `built`（需求 0256）
  * - `missing-system-plugin`：要的系统插件本机没装够版本，总清单里也没有够版本的（`id`、`minVersion`）
+ * 装、更新、退回时整包核的（需求 0254，确认卡的 `problems`）：
+ * - `service-missing`：硬依赖的服务装好以后没人提供（`service`、`wanted`）
+ * - `service-not-allowed`：服务的提供方不给这种插件用（`service`、`kind`）
+ * - `service-too-old`：提供的服务版本不够（`service`、`wanted`、`provided`）
+ * - `extension-point-missing`：要插的口子没人开（`point`、`wanted`）
+ * - `extension-point-too-old`：要插的口子版本不够（`point`、`wanted`、`provided`）
+ * - `dependency-upward`：硬依赖往上指，用了比自己高一层的插件的服务（`service`、`providerKind`）
+ * - `version-conflict`：插件仓里已经有同一个版本号、内容不一样的（`version`）
  * 本地导入的（需求 0256）：
  * - `already-installed`：要导入的包跟现在用的版本号、内容都一样，没什么可导入的
+ * 插件提示的（需求 0254、0256，跟着插件列表推，`problem.code`；host-core 的 `NOTICE_CODES` 按名字取它们）：
+ * - `fallback`：系统插件更新起不来，自动换回了上一版（`bad`、`now`、`cause`）
+ * - `disabled-by-problem`：自定义插件起不来，自动停用了（`cause`、`version`）
+ * - `withdrawn`：现在用的这一版撤回了（`version`、`reason`）
+ * - `removed`：总清单里没有了的系统插件，启动时移除了（`name`）
+ * - `uninstalled`：卸载完了（`kind`、`version`）
+ * - `partial-install`：一起装时有的装上了、有的没装上（`installed`、`failed`、`cause`）
+ * - `pending-trash`：有文件夹没能移进废纸篓（`count`）
+ * - `app-updating`：软件正在更新，插件的换上等它完成
+ * - `operation-failed`：装、更新、导入、退回、卸载没做完（`cause`）
+ * - `import-rejected`：本地导入的包拆不开、核不过，没出卡（`cause` 是原因码，另带那个原因的参数）
  * 触发的（需求 0250）：
  * - `start-timeout`：触发以后没在时限里起好（`seconds`）：前端部分 import 加 `apply` 10 秒，后台部分 30 秒
  * 服务中介和扩展点的（需求 0252）：
@@ -129,7 +148,24 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'app-too-old',
   'no-package-for-platform',
   'missing-system-plugin',
+  'service-missing',
+  'service-not-allowed',
+  'service-too-old',
+  'extension-point-missing',
+  'extension-point-too-old',
+  'dependency-upward',
+  'version-conflict',
   'already-installed',
+  'fallback',
+  'disabled-by-problem',
+  'withdrawn',
+  'removed',
+  'uninstalled',
+  'partial-install',
+  'pending-trash',
+  'app-updating',
+  'operation-failed',
+  'import-rejected',
   'start-timeout',
   'undeclared-service',
   'extension-rejected',

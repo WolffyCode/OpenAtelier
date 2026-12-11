@@ -53,7 +53,8 @@ export interface PluginOperationsParts {
       | 'paths'
       | 'ensureStaging'
       | 'trash'
-      | 'versionDirectory'
+      | 'setAside'
+      | 'putBack'
     >;
   };
   readonly plugins: Pick<PluginService, 'useStoreVersion' | 'remove'>;
@@ -67,7 +68,7 @@ export interface PluginOperationsParts {
   readonly notices: PluginNotices;
   readonly list: Pick<PluginListSource, 'refresh'>;
   readonly timers: Pick<HostTimers, 'now'>;
-  readonly logger: Pick<Logger, 'warn'>;
+  readonly logger: Pick<Logger, 'warn' | 'info'>;
 }
 
 type InstalledPlugin = InstalledState['plugins'][string];
@@ -639,51 +640,86 @@ export class PluginOperations {
   }
 
   private async swapInOne(item: Fetched): Promise<PluginDiagnosticInfo | undefined> {
-    if (comparisonOf(item) !== 'replace') {
-      return this.placeAndUse(item);
+    if (comparisonOf(item) === 'replace') {
+      return this.replaceAndUse(item);
     }
-    const before = await this.readInstalled();
-    const isReplacingCurrent = before.plugins[item.id]?.current.version === item.manifest.version;
-    await this.trashReplacedVersion(item, isReplacingCurrent);
-    try {
-      return await this.placeAndUse(item);
-    } catch (error) {
-      // 撤掉了现在用的那一版、新的没放上或没记上：照原来的记录换回来（旧目录已经移走时起不来，加载前的核对会报出来，
-      // 需求 0256 出入第 9 条的已知限制）
-      if (isReplacingCurrent) {
-        await this.useCurrent(item.id, before);
-      }
-      throw error;
+    const recorded = await this.placeAndRecord(item);
+    if (!recorded.ok) {
+      return recorded.problem;
     }
+    const used = await this.useCurrent(item.id, recorded.state);
+    await this.discardDownload(item);
+    return used;
   }
 
-  // 同号不同内容（需求 0256 出入第 9 条）：替换的是现在用的那一版时先撤掉（照卸载，一审 M4），再把旧的版本目录移进废纸篓，
-  // 腾出位置放新的；移不进的挪进 trash-pending/、出提示
-  private async trashReplacedVersion(item: Fetched, isCurrent: boolean): Promise<void> {
-    const { store, plugins, notices, logger } = this.parts;
+  // 同号不同内容（需求 0256 出入第 9 条、一审 M1）：替换的是现在用的那一版时先撤掉（照卸载，0254 一审 M4）；旧的版本目录挪到
+  // staging/ 让开位置；新的放好、记上以后才把挪开的那份移进废纸篓。挪开、放、记哪一步出错，都把旧的挪回原位、照原来的记录
+  // 换回来，跑的还是旧内容
+  private async replaceAndUse(item: Fetched): Promise<PluginDiagnosticInfo | undefined> {
+    const { store, plugins } = this.parts;
     const { id, manifest } = item;
+    const before = await this.readInstalled();
+    const isCurrent = before.plugins[id]?.current.version === manifest.version;
     if (isCurrent) {
       await plugins.remove(id);
     }
-    const trashed = await store.store.trash(store.store.versionDirectory(id, manifest.version));
-    logger.warn(
+    let aside: string | undefined;
+    let recorded: Awaited<ReturnType<PluginOperations['placeAndRecord']>>;
+    try {
+      aside = await store.store.setAside(id, manifest.version);
+      recorded = await this.placeAndRecord(item);
+    } catch (error) {
+      if (aside !== undefined) {
+        await store.store.putBack(id, manifest.version, aside);
+      }
+      await this.useCurrent(id, before);
+      throw error;
+    }
+    const used = recorded.ok ? await this.useCurrent(id, recorded.state) : recorded.problem;
+    if (aside !== undefined) {
+      await this.trashReplaced(item, aside);
+    }
+    return used;
+  }
+
+  // 被替换的那份移进废纸篓；移不进的挪进 trash-pending/、出提示
+  private async trashReplaced(item: Fetched, aside: string): Promise<void> {
+    const { store, notices, logger } = this.parts;
+    const trashed = await store.store.trash(aside);
+    logger.info(
       '本地导入替换了 %s %s 的内容（同号不同内容），旧的移进了废纸篓',
-      id,
-      manifest.version,
+      item.id,
+      item.manifest.version,
     );
     if (trashed.kind === 'pending') {
       notices.add({ problem: { code: NOTICE_CODES.pendingTrash, params: { count: 1 } } });
     }
   }
 
-  // 放进插件仓 → 记「已登记」（确认过的能力指纹、来源）→ 让插件服务换上；回起不来的原因
-  private async placeAndUse(item: Fetched): Promise<PluginDiagnosticInfo | undefined> {
+  // 放进插件仓 → 记「已登记」（确认过的能力指纹、来源）；同版本号已有别的内容回 `version-conflict`。有意退回到旧的那份
+  // （版本过低强制覆盖；同号不同内容替换的是上一个、它成了现在用的，一审 S2 主对话定）把被换下的记成跳过的版本，跟状态表第
+  // 10 条「回到上一个版本」一个口径；按比较结果和替换的是哪一格定，不比版本号
+
+  private async placeAndRecord(
+    item: Fetched,
+  ): Promise<
+    | { readonly ok: true; readonly state: InstalledState }
+    | { readonly ok: false; readonly problem: PluginDiagnosticInfo }
+  > {
     const { id, manifest, kind } = item;
     const placed = await this.parts.store.store.place(id, manifest.version, item.directory);
     if (placed === 'conflict') {
-      return { code: 'version-conflict', params: { version: manifest.version } };
+      return {
+        ok: false,
+        problem: { code: 'version-conflict', params: { version: manifest.version } },
+      };
     }
-    const world = await this.worldOf(await this.readInstalled(), {
+    const state = await this.readInstalled();
+    const comparison = comparisonOf(item);
+    const isReplacingPrevious =
+      comparison === 'replace' && state.plugins[id]?.current.version !== manifest.version;
+    const isDowngrade = comparison === 'downgrade' || isReplacingPrevious;
+    const world = await this.worldOf(state, {
       replaced: replacedBy([item]),
       removed: NOTHING_REMOVED,
     });
@@ -697,11 +733,9 @@ export class PluginOperations {
       name: manifest.name,
       ...(manifest.icon === undefined ? {} : { icon: manifest.icon }),
       confirmedCapabilities: capabilityFingerprintOf(capabilityLinesOf(manifest, world)),
-      ...(comparisonOf(item) === 'downgrade' ? { isDowngrade: true } : {}),
+      ...(isDowngrade ? { isDowngrade: true } : {}),
     });
-    const used = await this.useCurrent(id, change.state);
-    await this.discardDownload(item);
-    return used;
+    return { ok: true, state: change.state };
   }
 
   // 没换上的（取消了、没过、没勾）：解开的目录删掉，下好的包也删（你不要了，或者装完了）；本地的包不动
@@ -720,8 +754,6 @@ export class PluginOperations {
 
   private async runImport(operation: Operation, path: string): Promise<void> {
     const { store, downloads, queue, notices } = this.parts;
-    // 先读记录再拆包：读不出时还没有解开的目录要收拾。读完以后插件变了，确认时、换上前的再核会重算比较结果
-    const state = await this.readInstalled();
     const read = await readLocalPackage({
       path,
       store: store.store,
@@ -736,42 +768,49 @@ export class PluginOperations {
       return;
     }
     const { manifest } = read;
-    const comparison = importComparisonOf(state.plugins[manifest.id], manifest);
-    const item: Fetched = {
-      id: manifest.id,
-      reason: 'asked',
-      directory: read.directory,
-      manifest,
-      kind: read.kind,
-      source: { origin: 'local', path, comparison },
-    };
     try {
-      queue.claim(operation.id, [item.id]);
-      const revalidate = await this.importRevalidation(item, comparison);
-      const alreadyInstalled = { id: item.id, problem: { code: 'already-installed' } };
-      const decision = await this.askToSwap(operation, [item], {
-        problems: comparison === 'installed' ? [alreadyInstalled] : [],
-        revalidate,
-      });
-      await queue.swap(operation.id, async () => {
-        await revalidate(decision);
-        await (comparison === 'previous' ? this.rollbackNow(item.id) : this.swapIn([item]));
+      queue.claim(operation.id, [manifest.id]);
+      // 占上以后再读记录、算比较结果：卡上的 current、确认前的再核读的都是这之后的样子（一审 S1）
+      const state = await this.readInstalled();
+      const comparison = importComparisonOf(state.plugins[manifest.id], manifest);
+      await this.offerImport(operation, {
+        id: manifest.id,
+        reason: 'asked',
+        directory: read.directory,
+        manifest,
+        kind: read.kind,
+        source: { origin: 'local', path, comparison },
       });
     } finally {
-      await this.discardLeftovers([item]);
+      // 换上了的已经挪进插件仓；没换上的（取消、没过、没确认）删掉解开的目录。选的那个包不动
+      await rm(read.directory, { recursive: true, force: true });
     }
+  }
+
+  // 出导入的卡、等确认、排队换上：「就是上一个」走退回那条边，「已经装了」卡上写明、确认不了
+  private async offerImport(operation: Operation, item: Fetched): Promise<void> {
+    const comparison = comparisonOf(item);
+    const revalidate = await this.importRevalidation(item);
+    const alreadyInstalled = { id: item.id, problem: { code: 'already-installed' } };
+    const decision = await this.askToSwap(operation, [item], {
+      problems: comparison === 'installed' ? [alreadyInstalled] : [],
+      revalidate,
+    });
+    await this.parts.queue.swap(operation.id, async () => {
+      await revalidate(decision);
+      await (comparison === 'previous' ? this.rollbackNow(item.id) : this.swapIn([item]));
+    });
   }
 
   // 导入卡的再核：跟装、更新一样（世界指纹、整包核），另外比较结果要跟出卡时一样——世界指纹不看指纹，同号换了内容它看不出来
   private async importRevalidation(
     item: Fetched,
-    comparison: ImportComparison,
   ): Promise<(decision: CardDecision) => Promise<void>> {
     const revalidateWorld = await this.offerRevalidation([item]);
     return async (decision) => {
       await revalidateWorld(decision);
       const state = await this.readInstalled();
-      if (importComparisonOf(state.plugins[item.id], item.manifest) !== comparison) {
+      if (importComparisonOf(state.plugins[item.id], item.manifest) !== comparisonOf(item)) {
         throw situationChanged();
       }
     };

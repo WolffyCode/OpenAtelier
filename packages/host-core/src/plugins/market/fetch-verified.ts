@@ -8,6 +8,7 @@ import type {
 } from '@openatelier/protocol';
 import {
   type PackageExpectation,
+  type Unpacked,
   unpackPluginPackage,
   verifyPluginPackage,
   type VerifyResult,
@@ -39,6 +40,28 @@ interface FetchInput {
 }
 
 /**
+ * 核一个解开的包（`verifyPluginPackage`）：没过、核的时候抛了，都删掉解开的目录；过了的目录留给调用方换上或清掉。在线装、
+ * 本地导入共用（需求 0256 一审 S3）。
+ * @throws 核的时候读不了解开的目录（系统错误原样抛出）
+ */
+export async function verifyUnpackedPlugin(
+  unpacked: Unpacked,
+  expectation: PackageExpectation,
+): Promise<VerifyResult> {
+  let verified: VerifyResult;
+  try {
+    verified = await verifyPluginPackage(unpacked, expectation);
+  } catch (error) {
+    await rm(unpacked.directory, { recursive: true, force: true });
+    throw error;
+  }
+  if (!verified.ok) {
+    await rm(unpacked.directory, { recursive: true, force: true });
+  }
+  return verified;
+}
+
+/**
  * 在线装的下载和五关校验（设计第 10.4 节，需求 0244）：下包 → 按条目的 sha256 拆包（第一关，K2 的 `unpackPluginPackage`）→
  * 签名、文件表、多余文件、跟条目对得上、系统插件身份、接口级别（K2 的 `verifyPluginPackage`）。哪一关没过都删掉下的包和
  * 解开的目录，回诊断，插件仓什么都没变。取消、断网照 {@link PluginDownloads.download} 抛。
@@ -57,19 +80,12 @@ export async function fetchVerifiedPlugin(input: FetchInput): Promise<FetchedPlu
     await downloads.discard(entry);
     return unpacked;
   }
-  let verified: VerifyResult;
-  try {
-    verified = await verifyPluginPackage(unpacked, {
-      ...input.expectation,
-      listed: { id, entry, platform: downloads.platform },
-    });
-  } catch (error) {
-    // 核的时候抛了（目录读不了这类）：解开的目录删掉，下的包留着、下次再核
-    await rm(unpacked.directory, { recursive: true, force: true });
-    throw error;
-  }
+  // 核的时候抛了（目录读不了这类）：解开的目录删掉，下的包留着、下次再核
+  const verified = await verifyUnpackedPlugin(unpacked, {
+    ...input.expectation,
+    listed: { id, entry, platform: downloads.platform },
+  });
   if (!verified.ok) {
-    await rm(unpacked.directory, { recursive: true, force: true });
     await downloads.discard(entry);
     return verified;
   }
