@@ -1,8 +1,5 @@
-import {
-  pluginEntrySchema,
-  productManifestSchema,
-  testProductManifestOf,
-} from '@openatelier/protocol';
+import { pluginEntrySchema, productManifestSchema } from '@openatelier/protocol';
+import { testProductManifestOf } from '@openatelier/protocol/testing';
 import { describe, expect, test } from 'vitest';
 import { pluginEntryDraftOf, pluginTagOf, requiredPluginsOf } from './entry-draft.ts';
 
