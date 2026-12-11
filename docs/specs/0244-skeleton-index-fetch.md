@@ -1,6 +1,6 @@
 # 0244 插件机制骨架：检索、下载、校验
 
-> **状态：** 待审
+> **状态：** 已完成
 > **分支：** `feat/skeleton-index-fetch`（从集成分支 `next/plugin-skeleton` 拉，合回它）
 
 ## 背景
