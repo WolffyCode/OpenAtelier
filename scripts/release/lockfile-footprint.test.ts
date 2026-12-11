@@ -1,9 +1,12 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { stringify } from 'yaml';
 import { pluginReleaseUnitOf } from '../plugins/plugin-units.ts';
-import { git, newRepository, removeTemporaryRepositories } from './testing/git-history.ts';
+import {
+  commitContents,
+  git,
+  newRepository,
+  removeTemporaryRepositories,
+} from './testing/git-history.ts';
 import { computeVersion } from './versions.ts';
 
 afterEach(removeTemporaryRepositories);
@@ -58,24 +61,9 @@ function lockfileOf(versions: LockVersions): string {
   });
 }
 
-function commitFiles(
-  repository: string,
-  title: string,
-  files: Readonly<Record<string, string>>,
-): string {
-  for (const [file, content] of Object.entries(files)) {
-    const path = join(repository, file);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, content);
-  }
-  git(repository, 'add', '--all');
-  git(repository, 'commit', '--quiet', '-m', title);
-  return git(repository, 'rev-parse', 'HEAD');
-}
-
 function startedRepository(): string {
   const repository = newRepository();
-  commitFiles(repository, 'chore: 搭骨架', {
+  commitContents(repository, 'chore: 搭骨架', {
     'plugins/demo-card/plugin.json': '{}',
     'pnpm-lock.yaml': lockfileOf(BASE),
   });
@@ -85,7 +73,7 @@ function startedRepository(): string {
 
 function versionAfterLockChange(change: Partial<LockVersions>): string {
   const repository = startedRepository();
-  const head = commitFiles(repository, 'chore(deps): 升级依赖', {
+  const head = commitContents(repository, 'chore(deps): 升级依赖', {
     'pnpm-lock.yaml': lockfileOf({ ...BASE, ...change }),
   });
   return computeVersion(repository, head, UNIT).core;
@@ -109,7 +97,7 @@ describe('只改锁文件时插件的版本号（需求 0247，设计第 8.5 节
 
   test('锁文件只是重新排了版、内容一样：不涨', () => {
     const repository = startedRepository();
-    const head = commitFiles(repository, 'chore: 重新生成锁文件', {
+    const head = commitContents(repository, 'chore: 重新生成锁文件', {
       'pnpm-lock.yaml': `${lockfileOf(BASE)}\n`,
     });
     expect(computeVersion(repository, head, UNIT).core).toBe('0.0.0');
@@ -117,9 +105,9 @@ describe('只改锁文件时插件的版本号（需求 0247，设计第 8.5 节
 
   test('第一次加进锁文件也算改到', () => {
     const repository = newRepository();
-    commitFiles(repository, 'chore: 搭骨架', { 'plugins/demo-card/plugin.json': '{}' });
+    commitContents(repository, 'chore: 搭骨架', { 'plugins/demo-card/plugin.json': '{}' });
     git(repository, 'tag', 'major/openatelier.demo-card@0');
-    const head = commitFiles(repository, 'feat: 用 left-pad', {
+    const head = commitContents(repository, 'feat: 用 left-pad', {
       'pnpm-lock.yaml': lockfileOf(BASE),
     });
     expect(computeVersion(repository, head, UNIT).changes).toEqual([

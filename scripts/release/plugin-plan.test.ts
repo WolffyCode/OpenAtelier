@@ -1,5 +1,3 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { planPlugins } from './plugin-plan.ts';
 import {
@@ -7,7 +5,12 @@ import {
   fakeReleaseStore,
   type FakeReleaseStore,
 } from './testing/fake-release-store.ts';
-import { git, newRepository, removeTemporaryRepositories } from './testing/git-history.ts';
+import {
+  commitContents,
+  git,
+  newRepository,
+  removeTemporaryRepositories,
+} from './testing/git-history.ts';
 import { seedPlugin } from './testing/release-fixtures.ts';
 
 afterEach(removeTemporaryRepositories);
@@ -16,24 +19,9 @@ afterEach(closeFakeGitHubs);
 const ID = 'openatelier.demo-service';
 const SOURCE = 'plugins/demo-service/src/host/index.ts';
 
-function commitFiles(
-  repository: string,
-  title: string,
-  files: Readonly<Record<string, string>>,
-): string {
-  for (const [file, content] of Object.entries(files)) {
-    const path = join(repository, file);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, content);
-  }
-  git(repository, 'add', '--all');
-  git(repository, 'commit', '--quiet', '-m', title);
-  return git(repository, 'rev-parse', 'HEAD');
-}
-
 /** alpha 上搭骨架：演示服务（源清单读得出 id）、一个没打起点标签的插件；演示服务打起点标签。返回起点那个提交。 */
 function started(repository: string): string {
-  const start = commitFiles(repository, 'chore: 搭骨架', {
+  const start = commitContents(repository, 'chore: 搭骨架', {
     'plugins/demo-service/plugin.json': JSON.stringify({ formatVersion: 2, id: ID }),
     [SOURCE]: 'export {};\n',
     'plugins/chat/plugin.json': JSON.stringify({ id: 'openatelier.chat' }),
@@ -66,8 +54,8 @@ describe('plan 里每个插件的结论（需求 0247）', () => {
   test('这一版已经发过、之后没改到它（改的是别处）：nothing', async () => {
     const repository = newRepository();
     const start = started(repository);
-    commitFiles(repository, 'feat: 软件加个功能', { 'apps/host/src/feature.ts': 'x\n' });
-    commitFiles(repository, 'fix: 演示服务的测试', {
+    commitContents(repository, 'feat: 软件加个功能', { 'apps/host/src/feature.ts': 'x\n' });
+    commitContents(repository, 'fix: 演示服务的测试', {
       'plugins/demo-service/src/host/index.test.ts': 'x\n',
     });
     const store = await fakeReleaseStore();
@@ -82,8 +70,8 @@ describe('plan 里每个插件的结论（需求 0247）', () => {
   test('改到了：build，上一次的指纹取版本最高的那条（撤回的也算）', async () => {
     const repository = newRepository();
     const start = started(repository);
-    commitFiles(repository, 'feat: echo 加 reverse', { [SOURCE]: 'export const a = 1;\n' });
-    commitFiles(repository, 'fix: 改回去', { [SOURCE]: 'export {};\n' });
+    commitContents(repository, 'feat: echo 加 reverse', { [SOURCE]: 'export const a = 1;\n' });
+    commitContents(repository, 'fix: 改回去', { [SOURCE]: 'export {};\n' });
     const store = await fakeReleaseStore();
     seedPlugin(store, { id: ID, version: '0.0.0-beta', targetCommit: start, fingerprint: 'fp-0' });
     seedPlugin(store, { id: ID, version: '0.1.0-beta', targetCommit: start, fingerprint: 'fp-1' });
@@ -117,7 +105,7 @@ describe('plan 里每个插件的结论（需求 0247）', () => {
 
   test('开始发版的插件 id 写法不对：失败（id 要拼进 tag、附件名和路径）', async () => {
     const repository = newRepository();
-    commitFiles(repository, 'chore: 搭骨架', {
+    commitContents(repository, 'chore: 搭骨架', {
       'plugins/bad/plugin.json': JSON.stringify({ id: 'Bad.Id' }),
     });
     git(repository, 'tag', 'major/Bad.Id@0');

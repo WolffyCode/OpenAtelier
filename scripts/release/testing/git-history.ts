@@ -45,6 +45,22 @@ export function commit(repository: string, title: string, files: readonly string
   return git(repository, 'rev-parse', 'HEAD');
 }
 
+/** 提交时把文件写成给定的内容（`commit` 写的是随机文本），返回提交号。 */
+export function commitContents(
+  repository: string,
+  title: string,
+  files: Readonly<Record<string, string>>,
+): string {
+  for (const [file, content] of Object.entries(files)) {
+    const path = join(repository, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  }
+  git(repository, 'add', '--all');
+  git(repository, 'commit', '--quiet', '-m', title);
+  return git(repository, 'rev-parse', 'HEAD');
+}
+
 export function newDirectory(): string {
   const directory = mkdtempSync(join(tmpdir(), 'openatelier-versions 中文-'));
   repositories.push(directory);

@@ -22,7 +22,7 @@ export const PLUGIN_BUILD_RESULT_FILE = 'result.json';
  * 构建 job 的结果：`package:plugin` 那一行，包只记文件名（跟结果文件在同一个目录）。指纹跟上一次发布的一样就是
  * `publish: false`（「不用发」），不出包。
  */
-export const pluginBuildResultSchema = z.discriminatedUnion('publish', [
+const pluginBuildResultSchema = z.discriminatedUnion('publish', [
   z.object({ id: z.string(), fingerprint: z.string(), publish: z.literal(false) }),
   z.object({
     id: z.string(),
@@ -57,7 +57,7 @@ export function pluginToBuild(plan: ReleasePlan, id: string): PluginPlan {
  * 读构建 job 留下的结果。
  * @throws 结果文件没有、格式不对时
  */
-export function readPluginBuildResult(directory: string): PluginBuildResult {
+function readPluginBuildResult(directory: string): PluginBuildResult {
   const file = join(directory, PLUGIN_BUILD_RESULT_FILE);
   const parsed = pluginBuildResultSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')));
   if (!parsed.success) {
@@ -182,7 +182,7 @@ function releaseNotesOf(manifest: ProductManifest): string {
  * （从包里取的那份字节，跟包里的一模一样，重算总清单和下次 plan 只下它）以后才发布；不设 latest。
  * @throws 这一版已经发布过（plan 该挡住的）、GitHub 操作失败时
  */
-export async function publishPlugin(input: {
+async function publishPlugin(input: {
   readonly store: ReleaseStore;
   readonly plan: ReleasePlan;
   readonly id: string;
