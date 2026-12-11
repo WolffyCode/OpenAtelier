@@ -22,15 +22,18 @@ import {
   comparisonBranch,
   currentBranch,
   listChangedFiles,
+  integrationBranchesCarriedBy,
   listCommitSubjects,
   mergingRef,
+  resolveCommit,
 } from './lib/git.ts';
 import { findUnloggedVendorChanges } from './check-vendor-manifest.ts';
 
+/** 要查的分支：叫什么、它的尖、要合进哪里。 */
 interface BranchUnderCheck {
   readonly name: string;
-  readonly commitRange: string;
-  readonly diffRange: string;
+  readonly tip: string;
+  readonly into: string;
 }
 
 function resolveBranchUnderCheck(base: string): BranchUnderCheck | undefined {
@@ -39,7 +42,7 @@ function resolveBranchUnderCheck(base: string): BranchUnderCheck | undefined {
     return undefined;
   }
   if (!isLongLivedBranch(branch)) {
-    return { name: branch, commitRange: `${base}..HEAD`, diffRange: `${base}...HEAD` };
+    return { name: branch, tip: 'HEAD', into: base };
   }
   const incomingRef = mergingRef();
   if (incomingRef === undefined) {
@@ -49,29 +52,33 @@ function resolveBranchUnderCheck(base: string): BranchUnderCheck | undefined {
   if (isReleaseLineBranch(incomingBranch)) {
     return undefined;
   }
-  return {
-    name: incomingBranch,
-    commitRange: `HEAD..${incomingRef}`,
-    diffRange: `HEAD...${incomingRef}`,
-  };
+  return { name: incomingBranch, tip: incomingRef, into: 'HEAD' };
 }
 
 function findProblems(target: BranchUnderCheck): string[] {
   const problems: string[] = [];
-  const isNameValid =
-    parseWorkBranch(target.name) !== undefined || isIntegrationBranch(target.name);
-  if (!isNameValid) {
+  const isWorkBranch = parseWorkBranch(target.name) !== undefined;
+  if (!isWorkBranch && !isIntegrationBranch(target.name)) {
     problems.push(
       `分支名 ${target.name} 不合规则：要写成 <类型>/<简述>，比如 feat/canvas-scroll；类型是 ${BRANCH_TYPES.join('、')} 之一；集成分支写成 next/<简述>`,
     );
   }
-  const invalidSubjects = listCommitSubjects(target.commitRange).filter(
+  if (isWorkBranch) {
+    const carried = integrationBranchesCarriedBy(target.tip, target.into);
+    problems.push(
+      ...carried.map(
+        (branch) =>
+          `分支 ${target.name} 带着集成分支 ${branch} 上还没合进 ${target.into} 的提交：从集成分支拉的需求合回那个集成分支；还没提交过的先提交一次，或者用 --base 指定`,
+      ),
+    );
+  }
+  const invalidSubjects = listCommitSubjects(`${target.into}..${target.tip}`).filter(
     (subject) => !isValidSubject(subject),
   );
   problems.push(
     ...invalidSubjects.map((subject) => `提交信息不合规范（<类型>: <描述>）：${subject}`),
   );
-  const changedFiles = listChangedFiles(target.diffRange);
+  const changedFiles = listChangedFiles(`${target.into}...${target.tip}`);
   const unloggedVendorChanges = findUnloggedVendorChanges(changedFiles);
   problems.push(
     ...unloggedVendorChanges.map((path) => `改了 vendor 源码但没更新 vendor/README.md：${path}`),
@@ -84,16 +91,24 @@ function findProblems(target: BranchUnderCheck): string[] {
 const { values } = parseArgs({
   options: { base: { type: 'string' }, branch: { type: 'string' } },
 });
-const base = values.base ?? comparisonBranch();
+/** 比较基准；不存在时报一句人话退出，不打 git 的原始栈。 */
+function baseOrExit(): string {
+  try {
+    const base = values.base ?? comparisonBranch();
+    resolveCommit(base);
+    return base;
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return process.exit(1);
+  }
+}
+
+const base = baseOrExit();
 // --branch：攒批时对着批次的基点逐个查要合进来的分支（scripts/merge-batch.ts）
 const target =
   values.branch === undefined
     ? resolveBranchUnderCheck(base)
-    : {
-        name: values.branch,
-        commitRange: `${base}..${values.branch}`,
-        diffRange: `${base}...${values.branch}`,
-      };
+    : { name: values.branch, tip: values.branch, into: base };
 if (target === undefined) {
   console.log(
     '当前不在需求分支上，也没有需求分支或集成分支正在合进来，不做分支检查（批次分支上的各分支在攒批时已经查过）',

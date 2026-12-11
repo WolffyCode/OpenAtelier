@@ -8,6 +8,7 @@ import {
   branchNameOfRef,
   changeBase,
   comparisonBranch,
+  integrationBranchesCarriedBy,
   mergingRef,
 } from './git.ts';
 import { GIT_LOCATION_VARIABLES } from './git-test-environment.ts';
@@ -138,7 +139,43 @@ describe('改动跟哪个分支比（需求 0236）', () => {
     git('switch', '-qc', 'next/skeleton');
     commit('others.txt');
     process.env.GIT_REFLOG_ACTION = 'merge feat/skeleton-a';
-    expect(changeBase()).toBe('HEAD');
+    expect(changeBase()).toBe(git('rev-parse', 'HEAD'));
+  });
+
+  test('批次分支合进了集成分支时跟 alpha 比，整批的改动都算', () => {
+    const alphaTip = git('rev-parse', 'HEAD');
+    git('switch', '-qc', 'next/skeleton');
+    commit('others.txt');
+    git('switch', '-qc', 'batch/20261210-000000', 'alpha');
+    git('merge', '-q', '--no-ff', '-m', 'feat: 骨架', 'next/skeleton');
+    expect(comparisonBranch()).toBe('alpha');
+    expect(changeBase()).toBe(alphaTip);
+  });
+
+  test('跟 alpha 没有共同祖先的集成分支不当基准，也不让门禁挂', () => {
+    git('switch', '-q', '--orphan', 'next/unrelated');
+    commit('lonely.txt');
+    git('switch', '-qc', 'feat/a', 'alpha');
+    commit('b.txt');
+    expect(comparisonBranch()).toBe('alpha');
+  });
+
+  test('比较基准不存在时报一句人话', () => {
+    git('switch', '-qc', 'feat/a');
+    process.env[BASE_OVERRIDE_ENV] = 'next/typo';
+    expect(() => changeBase()).toThrow('比较基准 next/typo 不存在');
+  });
+
+  test('从集成分支拉的需求带着集成分支上还没进 alpha 的提交，从 alpha 拉的不带', () => {
+    git('switch', '-qc', 'next/skeleton');
+    commit('others.txt');
+    git('switch', '-qc', 'feat/skeleton-a');
+    commit('mine.txt');
+    expect(integrationBranchesCarriedBy('feat/skeleton-a', 'alpha')).toEqual(['next/skeleton']);
+    expect(integrationBranchesCarriedBy('feat/skeleton-a', 'next/skeleton')).toEqual([]);
+    git('switch', '-qc', 'feat/gate', 'alpha');
+    commit('gate.txt');
+    expect(integrationBranchesCarriedBy('feat/gate', 'alpha')).toEqual([]);
   });
 
   test('手动指定的比较基准优先', () => {

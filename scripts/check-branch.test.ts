@@ -116,3 +116,27 @@ test('alpha 同步进集成分支时不查', () => {
   expect(result.status).toBe(0);
   expect(result.stdout).toContain('不做分支检查');
 });
+
+test('从集成分支拉的需求误合进 alpha 时挡住', () => {
+  const repo = repositoryWithIntegrationBranch();
+  git(repo, 'switch', '-qc', 'feat/skeleton-a');
+  commit(repo, 'packages/host-core/src/a.ts', 'feat: 骨架的一份');
+  git(repo, 'switch', '-q', 'alpha');
+  const result = checkBranch(repo, { GIT_REFLOG_ACTION: 'merge feat/skeleton-a' });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(
+    '分支 feat/skeleton-a 带着集成分支 next/plugin-skeleton 上还没合进 HEAD 的提交',
+  );
+});
+
+test('--base 写错时报一句人话，不打 git 的原始栈', () => {
+  const repo = repository();
+  git(repo, 'switch', '-qc', 'feat/a');
+  const result = spawnSync(process.execPath, [CLI, '--base', 'next/typo'], {
+    cwd: repo,
+    env: CHILD_ENVIRONMENT,
+    encoding: 'utf8',
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr.trim()).toBe('比较基准 next/typo 不存在；用 --base <分支> 指一个');
+});

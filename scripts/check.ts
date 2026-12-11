@@ -173,25 +173,35 @@ function receiptScopeOf(kind: GateMode['kind']): string | undefined {
 }
 
 /** 照改动挑这一趟跑什么；check:all 和 --full 一直全量。 */
-function selectionOf(kind: GateMode['kind']): TestSelection {
+function selectionOf(kind: GateMode['kind'], base: string): TestSelection {
   if (kind === 'all') {
     return { isFull: true, reason: 'check:all 一直跑全量' };
   }
   if (values.full) {
     return { isFull: true, reason: '加了 --full' };
   }
-  return selectTests(listChangesSince(changeBase()), readWorkspacePackages(process.cwd()));
+  return selectTests(listChangesSince(base), readWorkspacePackages(process.cwd()));
 }
 
-// 刚跑过、代码一模一样：直接放行，不重跑。快检也认合并门槛的凭据；要全量的不认挑着跑的凭据
-function reusableReceipt(tree: string, kind: GateMode['kind']) {
+/** 改动从哪个提交算起；比较基准不对时报那句人话退出，不打 git 的原始栈。 */
+function changeBaseOrExit(): string {
+  try {
+    return changeBase();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return process.exit(1);
+  }
+}
+
+// 刚跑过、代码一模一样、跟同一个提交比：直接放行，不重跑。快检也认合并门槛的凭据；要全量的不认挑着跑的凭据
+function reusableReceipt(tree: string, kind: GateMode['kind'], base: string) {
   const scope = receiptScopeOf(kind);
   if (scope === undefined || kind === 'all') {
     return undefined;
   }
-  const own = readReceipt({ tree, scope });
+  const own = readReceipt({ tree, scope, base });
   const receipt =
-    own ?? (scope === QUICK_SCOPE ? readReceipt({ tree, scope: MERGE_SCOPE }) : undefined);
+    own ?? (scope === QUICK_SCOPE ? readReceipt({ tree, scope: MERGE_SCOPE, base }) : undefined);
   const isEnough = receipt?.isFull === true || !values.full;
   return isEnough ? receipt : undefined;
 }
@@ -204,12 +214,17 @@ const LOCK_LABELS: Readonly<Record<GateMode['kind'], string>> = {
 };
 
 /** 全过了就给跑之前那棵树记一张凭据；跑的中途树被改过就对不上，不记，下次照常跑。 */
-function rememberPassed(tree: string, kind: GateMode['kind'], selection: TestSelection): void {
+function rememberPassed(
+  run: { readonly tree: string; readonly base: string },
+  kind: GateMode['kind'],
+  selection: TestSelection,
+): void {
+  const { tree, base } = run;
   const scope = receiptScopeOf(kind);
   if (scope === undefined || tree !== worktreeTree()) {
     return;
   }
-  writeReceipt({ scope, isFull: selection.isFull });
+  writeReceipt({ scope, isFull: selection.isFull, base });
   const scopeName = scope === QUICK_SCOPE ? '快检' : '合并门槛';
   const fullness = selection.isFull ? '全量' : '按改动挑着跑';
   console.log(
@@ -223,12 +238,13 @@ function rememberPassed(tree: string, kind: GateMode['kind'], selection: TestSel
  */
 async function runGatesOnCurrentTree(kind: GateMode['kind']): Promise<boolean> {
   const tree = worktreeTree();
-  const reused = reusableReceipt(tree, kind);
+  const base = changeBaseOrExit();
+  const reused = reusableReceipt(tree, kind, base);
   if (reused !== undefined) {
     console.log(describeReceipt(reused));
     return true;
   }
-  const selection = selectionOf(kind);
+  const selection = selectionOf(kind, base);
   console.log(`${describeSelection(selection, { hasE2e: kind === 'merge' })}\n`);
   const mode: GateMode = { kind, hasEngineChanges: kind === 'merge' && branchTouchesEngineSuite() };
   // 静态检查之间互不相干，一起跑；测试一套一套跑
@@ -236,14 +252,14 @@ async function runGatesOnCurrentTree(kind: GateMode['kind']): Promise<boolean> {
   const testResults = await runSequentially(onThisMachine(testGatesFor(mode, selection)));
   const isAllPassed = report([...staticResults, ...testResults]);
   if (isAllPassed) {
-    rememberPassed(tree, kind, selection);
+    rememberPassed({ tree, base }, kind, selection);
   }
   return isAllPassed;
 }
 
 const kind = modeKindOf(values);
 // 排队之前先看一次：刚跑过、代码一模一样的不用排队
-const reusedBeforeQueue = reusableReceipt(worktreeTree(), kind);
+const reusedBeforeQueue = reusableReceipt(worktreeTree(), kind, changeBaseOrExit());
 if (reusedBeforeQueue !== undefined) {
   console.log(describeReceipt(reusedBeforeQueue));
   process.exit(0);
