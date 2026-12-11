@@ -151,6 +151,22 @@ describe('跟着使用方的 fiber 走（需求 0252）', () => {
   });
 });
 
+describe('没有这个服务（0252 一审建议 d）', () => {
+  test('那台 host 的注册表里没人提供：NOT_FOUND，跟 host 回的一样；还没连上过：UNAVAILABLE', async () => {
+    const neverConnected = setUp();
+    await expect(
+      neverConnected.broker.facadeFor(user.id, ECHO).call('echo', { hostId: TEST_HOST_ID }),
+    ).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+
+    const empty = setUp();
+    empty.peer.accept({ plugins: [] });
+    await settle();
+    await expect(
+      empty.broker.facadeFor(user.id, ECHO).call('echo', { hostId: TEST_HOST_ID }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
 describe('页面这一侧核调用方（0252 出入第 2 条）', () => {
   test('allow 不收这种插件：拒、不发出去；别的方法照发、出参原样交回', async () => {
     const { broker, peer } = setUp();

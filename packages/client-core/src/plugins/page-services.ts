@@ -152,6 +152,15 @@ export class PageServices {
     return undefined;
   }
 
+  // 跟 host 收到没有的服务回的一样：那台 host 的注册表报上来了、里面没人提供是 NOT_FOUND；还没连上过、不知道有没有是 UNAVAILABLE
+  private missingService(hostId: HostId, name: string): RemoteError {
+    const isRegistryKnown = (this.parts.hosts()?.get(hostId)?.plugins ?? null) !== null;
+    return new RemoteError({
+      code: isRegistryKnown ? 'NOT_FOUND' : 'UNAVAILABLE',
+      message: `主机 ${hostId} 上没有服务 ${name}`,
+    });
+  }
+
   private statusOf(id: PluginId, hostId: HostId, name: string): ServiceStatus {
     const host = this.parts.hosts()?.get(hostId);
     if (host?.state !== 'online') {
@@ -172,10 +181,7 @@ export class PageServices {
     const { hostId, name } = target;
     const rules = this.rulesOf(hostId, name);
     if (rules === undefined) {
-      throw new RemoteError({
-        code: 'UNAVAILABLE',
-        message: `主机 ${hostId} 上没有服务 ${name}`,
-      });
+      throw this.missingService(hostId, name);
     }
     if (!isCallerAllowed(rules, member, plugin.kind)) {
       throw refused(`${name}.${member.name} 不给 ${plugin.kind} 插件用（插件 ${id}）`);
