@@ -120,8 +120,11 @@ export function negotiateProtocol(
 3. **`openatelier.shell/app-update` 只给 `download` 写 `requiresGesture`。** 0238 第 9 条要给「会装、换软件」的方法写亲手点，这个契约里没有装和退回（它们在 Mac 客户端主进程里，`apps/desktop/src/app-update-install.ts`，不经这个契约）；维护者早定过「点了『更新』才下载」，下载就是要用户亲手点的那一步。`allow` 限成 `system`，其余方法不写亲手点。
 4. **服务状态的 `reason` 是 `DisplayText`，由给出这个状态的一方写一份**（0238 只冻结了形状）：开写后查实 host-core 自己不产生「停了」「关掉」，这两种都是提供方（现在是内部引擎）经 `setStatus` 给的，所以原因文字由提供方写成中英两份的 `LocalizedText`，host 原样转发；页面按当前语言显示，不再自己把 `crashed`、`disabled` 翻成文字。内部引擎冻结中，它的写法等第四版改造时换。
 5. **调用时按 `allow`、亲手点挡，不在这份。** 开写后查实现在没有任何地方在调用时核 `allow` 和 `requiresGesture`：要知道是哪个插件在调，归 K6 的门面（和 K9 装的时候核的那一次）。这份只把四个内核契约的 `allow`、`download` 的亲手点写上并用单测钉住。
-6. **host 侧 `ctx.config` 的类型交给 K6。** cordis 的 `Context.config` 只有一份声明，这里写的是页面的 `ConfigStore`；host 上的实现是 `HostConfigStore`（两种范围都收、没有 `forHost`）。现在过类型检查的代码都不受影响，冻结中的内部引擎在 host 上读 `modelsConfig` 的写法第四版改造时会撞上：host 侧插件拿到的类型由 K6 的 `HostPluginContext` 给（`config: HostConfigStore`）。
-7. **新页面连协议 1 的旧 host 只会一直重连，不提示。** 旧 host 解析不了新的 `hello`，用坏帧的断开码（4002）断开，客户端按退避重连、停在 offline，不会有 `rejection`。照「不做兼容」不处理：Mac 客户端里页面是打包进去的，版本不同的 host 会被换掉退出，只有浏览器调试会碰到。
+6. **新页面连协议 1 的旧 host 只会一直重连，不提示。** 旧 host 解析不了新的 `hello`，用坏帧的断开码（4002）断开，客户端按退避重连、停在 offline，不会有 `rejection`。照「不做兼容」不处理：Mac 客户端里页面是打包进去的，launcher 会让版本不同的 host 退出（`apps/host/src/launcher.ts`），只有浏览器调试会碰到。
+
+## 以后
+
+- **host 侧 `ctx.config` 的类型交给 K6。** cordis 的 `Context.config` 只有一份声明，这里写的是页面的 `ConfigStore`；host 上的实现是 `HostConfigStore`（两种范围都收、没有 `forHost`）。现在过类型检查的代码都不受影响，冻结中的内部引擎在 host 上读 `modelsConfig` 的写法第四版改造时会撞上：host 侧插件拿到的类型由 K6 的 `HostPluginContext` 给（`config: HostConfigStore`）。
 
 ## 验收记录
 

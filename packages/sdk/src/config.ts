@@ -40,7 +40,7 @@ export interface ConfigStore extends ScopedConfigStore<'device'> {
 export type HostConfigStore = ScopedConfigStore;
 
 // 这里只声明页面上的 ctx.config。host 上的实现是 HostConfigStore（两种范围都收、没有 forHost），host 侧插件拿到的类型
-// 由 K6 的 HostPluginContext 给（config: HostConfigStore），见需求 0245「出入」第 6 条
+// 由 K6 的 HostPluginContext 给（config: HostConfigStore），见需求 0245「以后」一节
 declare module 'cordis' {
   interface Context {
     config: ConfigStore;
