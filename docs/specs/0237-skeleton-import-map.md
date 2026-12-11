@@ -1,6 +1,6 @@
 # 0237 共享模块和 import map
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/skeleton-import-map`
 
 ## 背景
@@ -17,14 +17,14 @@
 
 ## 验收标准
 
-- [ ] 共享模块表只在 sdk 写一份，分两层：插件能 import 的 `SHARED_MODULES`（`react`、`react/jsx-runtime`、`react-dom`、`react-dom/client`、`zod`、`cordis`、`@openatelier/sdk`、`@openatelier/ui`），只给壳子和 sdk 共用的 `APP_SHARED_MODULES`（`@openatelier/protocol`、`@openatelier/config`、`react/jsx-dev-runtime`）。
-- [ ] 正式构建（测试构建、Mac 客户端用的同一份）把共享模块单独构建进产物的 `shared/`，每个模块一个入口。`<head>` 里的 import map 在任何模块脚本之前，每个共享模块一项，指的文件都在。页面自己的脚本里不带共享模块的代码，共享构建产出的样式挂在页面上。
-- [ ] 测试构建的页面运行时 import 一个没经过构建、只有裸导入的模块：它经 import map 拿到的每个共享模块的每个导出，都跟页面自己的代码拿到的是同一个。它用 hooks 的组件交给页面的 React 画得出来、点得动，控制台没有错误。
-- [ ] 开发模式（Vite 开发服务器）做同样的事，结果一样。
-- [ ] 页面构建和共享构建打进了同一个模块时构建失败，报错里写着是哪些模块。
-- [ ] 页面里的 CommonJS 代码 `require` 共享模块时构建失败，报错里写着是哪个模块：不然它会变成浏览器里没有的 `require` 垫片，构建能过、运行时才报错。
-- [ ] `apps/web` 直接依赖全部共享模块，依赖边界随之只给壳子放开 `cordis`。sdk 的子路径 `@openatelier/sdk/shortcut` 删掉：它是页面和共享构建里会出两份的那一处。
-- [ ] 现有行为不变：0 个插件的空壳版照样起得来，Chromium 端到端和 Mac 客户端照常。
+- [x] 共享模块表只在 sdk 写一份，分两层：插件能 import 的 `SHARED_MODULES`（`react`、`react/jsx-runtime`、`react-dom`、`react-dom/client`、`zod`、`cordis`、`@openatelier/sdk`、`@openatelier/ui`），只给壳子和 sdk 共用的 `APP_SHARED_MODULES`（`@openatelier/protocol`、`@openatelier/config`、`react/jsx-dev-runtime`）。
+- [x] 正式构建（测试构建、Mac 客户端用的同一份）把共享模块单独构建进产物的 `shared/`，每个模块一个入口。`<head>` 里的 import map 在任何模块脚本之前，每个共享模块一项，指的文件都在。页面自己的脚本里不带共享模块的代码，共享构建产出的样式挂在页面上。
+- [x] 测试构建的页面运行时 import 一个没经过构建、只有裸导入的模块：它经 import map 拿到的每个共享模块的每个导出，都跟页面自己的代码拿到的是同一个。它用 hooks 的组件交给页面的 React 画得出来、点得动，控制台没有错误。
+- [x] 开发模式（Vite 开发服务器）做同样的事，结果一样。
+- [x] 页面构建和共享构建打进了同一个模块时构建失败，报错里写着是哪些模块。
+- [x] 页面里的 CommonJS 代码 `require` 共享模块时构建失败，报错里写着是哪个模块：不然它会变成浏览器里没有的 `require` 垫片，构建能过、运行时才报错。
+- [x] `apps/web` 直接依赖全部共享模块，依赖边界随之只给壳子放开 `cordis`。sdk 的子路径 `@openatelier/sdk/shortcut` 删掉：它是页面和共享构建里会出两份的那一处。
+- [x] 现有行为不变：0 个插件的空壳版照样起得来，Chromium 端到端和 Mac 客户端照常。
 
 ## 设计
 
