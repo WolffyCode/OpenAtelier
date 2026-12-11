@@ -1,6 +1,6 @@
 // 画布上的生效（需求 0255，设计验收 6、7、8，23 的页面那半，27 的界面那半）：签了名的演示服务、演示卡现打成包放进真实 host 的
 // 插件仓（不走「装」），页面连上它；演示卡的前端部分从 host 同源取，后台部分只请页签对着的那台主机带起来
-import { connectHost, WITHOUT_SCROLLING } from '@openatelier/testkit/e2e';
+import { connectHost } from '@openatelier/testkit/e2e';
 import {
   combineOverlays,
   connectProtocolClient,
@@ -8,34 +8,25 @@ import {
   DEMO_SERVICE_V2,
   frameOf,
   PLUGIN_SOURCES,
-  startHostWithPlugins,
   type HostProcess,
   type PlacedPluginRequest,
   type PluginOverlay,
 } from '@openatelier/testkit/node';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
+import {
+  AT,
+  CARD_V1,
+  createDemoCard,
+  recordDemoCardPageFiles,
+  sendEcho,
+  SERVICE_V1,
+  TEST_TIMEOUT_MS,
+  V1,
+  V2,
+  withDemoHost,
+} from './demo-card-page.ts';
 
-// 只挂示例服务的测试入口：插件都从插件仓读
-const HOST_ENTRY = new URL('../../../apps/host/src/testing/example-host.ts', import.meta.url);
-// 每个包都要构建、跑一遍记录子进程，再起真实进程
-const TEST_TIMEOUT_MS = 240_000;
-const V1 = '0.1.0-beta';
-const V2 = '0.2.0-beta';
-const DEMO_CARD = 'openatelier.demo-card';
-const DEMO_CARD_PAGE_FILE = new RegExp(`/plugins/${DEMO_CARD}/[^/]+/~\\d+/page\\.js`);
-const SERVICE_V1: PlacedPluginRequest = {
-  source: PLUGIN_SOURCES.demoService,
-  version: V1,
-  isSigned: true,
-};
-const CARD_V1: PlacedPluginRequest = {
-  source: PLUGIN_SOURCES.demoCard,
-  version: V1,
-  isSigned: true,
-};
-const AT = { x: 200, y: 200 };
-const SCRIPT_RESOURCE = 'script';
 const SECOND_WINDOW_TIMEOUT_MS = 30_000;
 const EXTENSION_REJECTED = '往口子里插的一条没登记上';
 const HOST_APPLIED = 'DEMO_CARD_HOST_PART_APPLIED';
@@ -57,45 +48,6 @@ const COUNT_HOST_APPLIES: PluginOverlay = {
 test.describe.configure({ timeout: TEST_TIMEOUT_MS });
 // 断言按中文文案找：浏览器语言定成中文
 test.use({ locale: 'zh-CN' });
-
-async function withDemoHost(
-  plugins: readonly PlacedPluginRequest[],
-  work: (host: HostProcess) => Promise<void>,
-): Promise<void> {
-  const host = await startHostWithPlugins({ entry: HOST_ENTRY, plugins });
-  try {
-    await work(host);
-  } finally {
-    await host.stop();
-  }
-}
-
-// 这个窗口 import 了几次演示卡的前端部分（加载器先 fetch 一次看取不取得到，那一次不算）
-function recordDemoCardPageFiles(page: Page): () => number {
-  let count = 0;
-  page.on('request', (request) => {
-    const isImport = request.resourceType() === SCRIPT_RESOURCE;
-    if (isImport && DEMO_CARD_PAGE_FILE.test(request.url())) {
-      count += 1;
-    }
-  });
-  return () => count;
-}
-
-async function createDemoCard(page: Page, title = '演示卡'): Promise<string> {
-  const workbench = new WorkbenchPage(page);
-  const cardId = await workbench.createBlankCardByRightClick(AT);
-  await workbench.chooseCardType(cardId, title);
-  return cardId;
-}
-
-async function sendEcho(page: Page, cardId: string, text: string): Promise<void> {
-  const workbench = new WorkbenchPage(page);
-  const card = workbench.card(cardId);
-  await workbench.fillWithoutScrolling(card.getByRole('textbox', { name: '要发的字' }), text);
-  await card.getByRole('button', { name: '发送' }).click(WITHOUT_SCROLLING);
-  await expect(card.getByText(`回来的：${text}`)).toBeVisible();
-}
 
 // 演示服务的「假装这台主机没有回声」：像设置界面那样经 host 的配置服务改
 async function setPretendNoEcho(host: HostProcess, isPretending: boolean): Promise<void> {

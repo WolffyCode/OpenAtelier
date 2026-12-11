@@ -15,11 +15,11 @@ const signingKey = generateKeyPairSync('ed25519').privateKey;
 /** 这个测试进程的签名私钥（PEM）。 */
 export const TEST_SIGNING_KEY_PEM = signingKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 
-/**
- * 交给测试 host 的更新上下文（环境变量 `OPENATELIER_UPDATE_CONTEXT` 的值）：认这个测试进程的签名钥匙，总清单从 `baseUrl` 拉
- * （不给就不查更新）。
- */
-export function testUpdateContextOf(baseUrl: string = NO_UPDATES_URL): string {
+/** 测 host 装、更新插件时的软件版本：beta 通道，共用检查才会拉总清单（假市场的条目按 0.0.1-beta 起发）。 */
+export const TEST_MARKET_APP_VERSION = '0.1.0-beta';
+
+// 更新上下文：认这个测试进程的签名钥匙，总清单从 baseUrl 拉
+function updateContextOf(baseUrl: string): string {
   return JSON.stringify({
     indexPublicKey: createPublicKey(signingKey)
       .export({ type: 'spki', format: 'der' })
@@ -31,4 +31,20 @@ export function testUpdateContextOf(baseUrl: string = NO_UPDATES_URL): string {
     appName: 'OpenAtelier',
     bundleId: 'com.openatelier.test',
   });
+}
+
+/**
+ * 起测试 host 时要加的环境变量：经更新上下文认这个测试进程的签名钥匙；给了假市场就按 beta 版本起、总清单从它那里拉，不给就
+ * 不查更新。
+ */
+export function testTrustEnvironmentOf(market?: {
+  readonly baseUrl: string;
+}): Readonly<Record<string, string>> {
+  if (market === undefined) {
+    return { OPENATELIER_UPDATE_CONTEXT: updateContextOf(NO_UPDATES_URL) };
+  }
+  return {
+    OPENATELIER_UPDATE_CONTEXT: updateContextOf(market.baseUrl),
+    OPENATELIER_APP_VERSION: TEST_MARKET_APP_VERSION,
+  };
 }

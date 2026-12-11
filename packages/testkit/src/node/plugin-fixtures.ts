@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startHostProcess, type HostProcess, type HostProcessOptions } from './host-process.ts';
-import { TEST_SIGNING_KEY_PEM, testUpdateContextOf } from './test-signing.ts';
+import { TEST_SIGNING_KEY_PEM, testTrustEnvironmentOf } from './test-signing.ts';
 
 const runFile = promisify(execFile);
 
@@ -283,9 +283,11 @@ export async function removePluginHome(home: string): Promise<void> {
 export async function startHostWithPlugins(
   options: HostProcessOptions & {
     readonly plugins: readonly (string | PlacedPluginRequest)[];
+    /** 给了就按 beta 版本起、总清单从这个假市场拉（见 plugin-market.ts），能经 host 装、更新插件。 */
+    readonly market?: { readonly baseUrl: string };
   },
 ): Promise<HostProcess> {
-  const { plugins, env, ...hostOptions } = options;
+  const { plugins, market, env, ...hostOptions } = options;
   const ownHome =
     hostOptions.home === undefined
       ? await mkdtemp(join(tmpdir(), 'openatelier-host-plugins-'))
@@ -295,11 +297,12 @@ export async function startHostWithPlugins(
     const request = typeof plugin === 'string' ? { source: plugin } : plugin;
     await placePluginFixture({ ...request, home });
   }
-  // 只有放了签名插件才交更新上下文：别的测试的 host 照旧不带它
+  // 只有放了签名插件、接了假市场才交更新上下文：别的测试的 host 照旧不带它
   const hasSigned = plugins.some(
     (plugin) => typeof plugin !== 'string' && plugin.isSigned === true,
   );
-  const trust = hasSigned ? { OPENATELIER_UPDATE_CONTEXT: testUpdateContextOf() } : {};
+  const isTrusting = hasSigned || market !== undefined;
+  const trust = isTrusting ? testTrustEnvironmentOf(market) : {};
   const host = await startHostProcess({ ...hostOptions, home, env: { ...trust, ...env } });
   return {
     ...host,
