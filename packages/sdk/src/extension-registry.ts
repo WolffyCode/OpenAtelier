@@ -17,6 +17,7 @@ import type { PluginContextBase } from './plugin-context.ts';
 import {
   checkExtensionEntry,
   isExtensionPointDeclared,
+  occupantOf,
   type EntryRejection,
   type RulePlugin,
   type RulePoint,
@@ -236,8 +237,8 @@ export class ExtensionRegistry {
     for (const { plugin, name, point, fields } of candidates) {
       const list = accepted.get(name) ?? [];
       accepted.set(name, list);
-      const occupant = list.findLast(
-        (other) => other.fields.id === fields.id && other.owner.id !== plugin.id,
+      const occupant = occupantOf(
+        list.filter((other) => other.fields.id === fields.id && other.owner.id !== plugin.id),
       );
       const rejection = checkExtensionEntry({
         point,

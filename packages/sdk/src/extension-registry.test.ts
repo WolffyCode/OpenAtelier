@@ -118,6 +118,26 @@ describe('登记和挑选', () => {
     expect(rejections).toHaveLength(2);
   });
 
+  test('个人插件先写 takes 顶替了内置的那条，后来不写 takes 的个人插件照样被拒：跟登记先后无关', () => {
+    const { registry, rejections } = setUp();
+    registry.register(owner);
+    registry.register(
+      plugin('tester.takes', 'personal', {
+        [GREETERS]: [{ id: 'plain', takes: 'openatelier.demo-service' }],
+      }),
+    );
+    registry.register(plugin('tester.plain', 'personal', { [GREETERS]: [{ id: 'plain' }] }));
+    expect(idsAndOwners(registry)).toEqual(['plain@tester.takes']);
+    expect(rejections).toEqual([
+      {
+        plugin: 'tester.plain',
+        point: GREETERS,
+        entry: 'plain',
+        rejection: { reason: 'taken', by: 'openatelier.demo-service' },
+      },
+    ]);
+  });
+
   test('读没声明的口子当场抛；插清单里没写的条目报 undeclared 再抛', () => {
     const { registry, rejections } = setUp();
     registry.register(owner);

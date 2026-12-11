@@ -111,6 +111,16 @@ function takeoverRejection(
 }
 
 /**
+ * 同一位置上别人登记着的几条里，算谁占着这个位置：有系统、官方插件的就是它（内置的实现，`takes` 要写的就是它），不然是最后
+ * 登记上的那条。跟登记的先后无关：个人插件先顶替了内置的那条，别的个人插件照样得写 `takes`。
+ */
+export function occupantOf<Occupant extends RuleOccupant>(
+  others: readonly Occupant[],
+): Occupant | undefined {
+  return others.find((other) => BUILT_IN_KINDS.includes(other.owner.kind)) ?? others.at(-1);
+}
+
+/**
  * 一条往口子里插的条目能不能登记（设计第 6.1 节「壳子核这几件」）：贡献方的清单写了这个口子、要的版本够（自己开的口子不用写）；
  * 种类在口子的 `allow` 里（不写是谁都收）；同一位置已有人占着时照 `takeover`；静态字段对得上口子的 `entry`。
  * `occupant` 是这一位置现在登记着的那一条（不含贡献方自己）。能登记回 undefined。

@@ -194,6 +194,7 @@ export {
   isCallerAllowed,
   isExtensionPointDeclared,
   isServiceDeclared,
+  occupantOf,
   wantedServiceVersion,
   type AllowRules,
   type DependencyViolation,
