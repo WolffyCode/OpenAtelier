@@ -138,6 +138,11 @@ describe('跨重启（需求 0250）', () => {
         host.child.kill(stopping);
         await host.exited;
       }
+      // 被强杀以后再起一次：启动时的第 8 条不把它判成起不来
+      const restarted = await startHost(home);
+      const reopened = await openClient(restarted);
+      expect(reopened.welcome.plugins.map(({ id }) => id)).toContain(CARD);
+      reopened.client.close();
       const card = (await installedIn(home)).plugins[CARD];
       expect(card).toMatchObject({
         isEnabled: true,

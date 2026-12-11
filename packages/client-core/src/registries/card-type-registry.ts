@@ -60,10 +60,10 @@ export class CardTypeRegistryService extends Service implements CardTypeRegistry
     return this.changes.subscribe(listener);
   }
 
-  // 插件声明的和运行时登记的按 id 合成一份：插件起好以后登记的就是它声明的那一种
+  // 插件声明的和运行时登记的按 id 合成一份；同一种以声明为准：宫格在插件跑前跑后一样，插件运行时改不了标题、颜色、指向的组件
   private mergedCardTypes(): readonly CardTypeDefinition[] {
     const declared = this.pluginTable.declaredCardTypes();
-    const byId = new Map([...declared, ...this.byId.values()].map((each) => [each.id, each]));
+    const byId = new Map([...this.byId.values(), ...declared].map((each) => [each.id, each]));
     return [...byId.values()].toSorted((first, second) => first.id.localeCompare(second.id));
   }
 
