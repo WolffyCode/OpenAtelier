@@ -11,7 +11,7 @@ const BROWSER_TEST_FILES = [
   'plugins/*/src/{client,shared}/**/*.test.{ts,tsx}',
   'tests/fixtures/plugins/*/src/{client,shared}/**/*.test.{ts,tsx}',
 ];
-// testkit 的 Node 半边（假模型接口这类）在浏览器目录下，但只能在 Node 里跑
+// testkit 的 Node 半边（起 host 进程这类）在浏览器目录下，但只能在 Node 里跑
 const NODE_ONLY_TESTKIT_FILES = ['packages/testkit/src/node/**'];
 // 组件测试不起整个页面，颜色、字号令牌没人贴；每个浏览器测试文件先贴上默认外观（需求 0103）。开跑前先等测试进程
 // 认出这个文件自己的 iframe（需求 0121，见 own-frame.ts）

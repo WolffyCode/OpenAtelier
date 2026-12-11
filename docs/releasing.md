@@ -42,7 +42,7 @@ pnpm package:app
 2. 把 host 和 Mac 客户端的主进程各打成 JS（`scripts/release/bundles.ts`）：装好的应用里没有仓库，插件不编进 host，都从插件仓装（需求 0242）；
 3. electron-builder 只出应用目录、不签名，用仓库里装好的 Electron；
 4. 签名（见下）；
-5. 打包检查：主进程里的测试开关正式包没有、测试包有（`apps/desktop/src/test-hooks.ts`，正式构建打主进程时整个换成空的）；`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`、`CFBundleIconFile` 指到的 `.icns` 在包里而且是这个通道的那份（见下面的软件图标）；Electron 开关 `runAsNode` 开着（引擎靠它）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；
+5. 打包检查：主进程里的测试开关正式包没有、测试包有（`apps/desktop/src/test-hooks.ts`，正式构建打主进程时整个换成空的）；`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`、`CFBundleIconFile` 指到的 `.icns` 在包里而且是这个通道的那份（见下面的软件图标）；Electron 开关 `runAsNode` 开着（Mac 客户端靠它用同一个程序起 host）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；
 6. 用 `ditto` 打 zip，不带资源分叉和扩展属性，核一遍里面没有 `__MACOSX`；
 7. 无窗口冒烟：用临时数据目录打开打好的应用（窗口不显示、不进程序坞），等 host 起好、插件都装上，再让它退出，确认这个包里起的进程都停了；没过就删掉 zip；
 8. 打印版本、zip 的大小和 sha256。

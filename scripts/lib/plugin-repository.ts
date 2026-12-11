@@ -46,7 +46,7 @@ function formatVersionAt(root: string, directory: string): unknown {
     const raw = jsonAt(root, `${directory}/plugin.json`);
     return typeof raw === 'object' && raw !== null ? Reflect.get(raw, 'formatVersion') : undefined;
   } catch {
-    // 读不出、不是 JSON：当成不是第 2 版，由「名单外的第 1 版」报出来
+    // 读不出、不是 JSON：当成不是第 2 版，由 first-format 报出来
     return undefined;
   }
 }

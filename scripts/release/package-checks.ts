@@ -126,7 +126,7 @@ function fuseChecks(appPath: string): PackageCheck[] {
   const fuses = readFuses(readFileSync(join(appPath, ELECTRON_FRAMEWORK)));
   return [
     {
-      // 引擎靠 ELECTRON_RUN_AS_NODE 用同一个程序起它的后台进程，这个开关一关，打包后引擎就起不来
+      // Mac 客户端靠 ELECTRON_RUN_AS_NODE 用同一个程序起 host（apps/desktop/src/main.ts），这个开关一关，打包后 host 就起不来
       item: 'Electron 开关 runAsNode 开着',
       isPassed: fuses[RUN_AS_NODE_FUSE] === true,
       detail: String(fuses[RUN_AS_NODE_FUSE]),

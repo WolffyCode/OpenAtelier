@@ -17,7 +17,7 @@ export interface HostProcessOptions {
   /** 端口，默认 0（随机）。 */
   readonly port?: number;
   /**
-   * 再加的环境变量，比如假模型接口的地址。不能有 {@link HOST_MANAGED_VARIABLES} 里的：它们由上面几项定，
+   * 再加的环境变量，比如测试入口要的开关。不能有 {@link HOST_MANAGED_VARIABLES} 里的：它们由上面几项定，
    * 盖掉了返回值里的数据目录、主目录就跟子进程实际用的对不上。
    */
   readonly env?: Readonly<Record<string, string>>;

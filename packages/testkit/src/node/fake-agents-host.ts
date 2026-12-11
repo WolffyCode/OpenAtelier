@@ -62,7 +62,7 @@ export interface FakeAgentsHost extends Pick<
 
 /**
  * 起一台假 host：真实的 host 进程，只装内存里的假对话、目录服务（不带内部引擎），前面放一个能掐断的转发，
- * 再直连一个控制用的无头客户端。给端到端测试用，要真实回合的放主链路验收。数据只在内存里，停了就没了。
+ * 再直连一个控制用的无头客户端。给端到端测试用，不跑真实回合。数据只在内存里，停了就没了。
  * @throws（Promise 失败）host 进程没起来时
  */
 export async function startFakeAgentsHost(): Promise<FakeAgentsHost> {
