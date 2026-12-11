@@ -203,7 +203,7 @@ async function start(): Promise<void> {
   const roster = new PluginRoster();
   // 正式构建里 MODE 是 production，这一段连同测试钩子在打包时整个去掉
   const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
-  const { hosts, config } = startHosts(root, roster, testing?.testPlugins ?? []);
+  const { hosts, config, pages } = startHosts(root, roster, testing?.testPlugins ?? []);
   const keyboardPlatform = keyboardPlatformOf(navigator.platform);
   const keyboard = liveKeyboard(config, keyboardPlatform);
   const fullScreen = fullScreenKeyboardOf(keyboard);
@@ -253,6 +253,10 @@ async function start(): Promise<void> {
     onRecordingChange: fullScreen.setRecording,
     ...appUpdatePropsOf(hosts),
   });
+  // 测试构建编进页面的夹具经加载器异步起：起好了再标 ready，端到端一 ready 就要用它们登记的卡片类型
+  if (testing !== undefined) {
+    await pages.whenSettled();
+  }
   // 冒烟测试靠它确认脚本在浏览器里真的执行完了
   document.body.dataset.ready = 'true';
 }
