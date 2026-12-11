@@ -144,16 +144,22 @@ function mergeByKey<Item>(input: {
   readonly recorded: readonly Item[];
   readonly keyOf: (item: Item) => string;
   readonly problems: Problems;
+  /** 源清单里写的哪部分要跟代码里登记的一样；不给就是整条。 */
+  readonly comparableOf?: (declared: Item) => unknown;
 }): Item[] {
+  const comparableOf = input.comparableOf ?? ((declared: Item) => declared);
   const merged = new Map(input.declared.map((item) => [input.keyOf(item), item]));
   for (const item of input.recorded) {
     const key = input.keyOf(item);
     const declared = merged.get(key);
-    if (declared !== undefined && !sameJson(declared, item)) {
+    if (declared !== undefined && !sameJson(comparableOf(declared), item)) {
       input.problems.push(`${input.what} ${key}：源清单里写的跟代码里登记的不一样`);
       continue;
     }
-    merged.set(key, item);
+    // 两边都有时留源清单那份：比过的部分一样，它还多着只写在源清单里的字段（比如 takes）
+    if (declared === undefined) {
+      merged.set(key, item);
+    }
   }
   return [...merged.values()];
 }
@@ -265,6 +271,8 @@ function mergeExtensions(
       recorded: recordedByPoint.get(point) ?? [],
       keyOf: (entry) => entry.id,
       problems,
+      // takes（要顶替谁）只写在源清单里，代码登记的条目里没有它（设计第 13.4 节 tester.greeter-takes）
+      comparableOf: ({ takes: _takes, ...entry }) => entry,
     });
   }
   return extensions;

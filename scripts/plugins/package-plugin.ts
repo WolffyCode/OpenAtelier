@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { REPOSITORY_ROOT, runStep } from '../release/pipeline-environment.ts';
 import { findPluginDirectory } from './plugin-directory.ts';
 import { packagePlugin } from './packaging.ts';
-import { PackagingError } from './self-check.ts';
+import { readablePackagingError } from './self-check.ts';
 import { pluginReleaseOf } from './plugin-units.ts';
 
 /** 不给 `--out` 时包放这里（`out/` 不入库）。 */
@@ -37,11 +37,6 @@ await runStep('打插件包', async () => {
     });
     console.log(JSON.stringify(result));
   } catch (error) {
-    if (error instanceof PackagingError) {
-      throw new Error(`\n${error.problems.map((problem) => `- ${problem}`).join('\n')}`, {
-        cause: error,
-      });
-    }
-    throw error;
+    throw readablePackagingError(error);
   }
 });

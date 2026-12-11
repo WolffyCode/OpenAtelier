@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { signIndex } from '@openatelier/host-core/release-signing';
 import { indexPublicKey, runStep, takeEnvironment } from '../release/pipeline-environment.ts';
 import { SIGNING_SECRETS } from '../release/signing-keys.ts';
-import { PackagingError } from './self-check.ts';
+import { readablePackagingError } from './self-check.ts';
 import { signPluginPackage } from './signing.ts';
 
 const USAGE = '用法：pnpm sign:plugin <包>';
@@ -27,12 +27,7 @@ await runStep('签插件包', async () => {
       publicKey: indexPublicKey(),
     });
   } catch (error) {
-    if (error instanceof PackagingError) {
-      throw new Error(`\n${error.problems.map((problem) => `- ${problem}`).join('\n')}`, {
-        cause: error,
-      });
-    }
-    throw error;
+    throw readablePackagingError(error);
   }
   console.log(JSON.stringify({ file: resolve(file), signed: true }));
 });
