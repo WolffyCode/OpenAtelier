@@ -1,4 +1,9 @@
-import type { HostId, PluginId } from '@openatelier/protocol';
+import {
+  PLUGIN_FILES_PATH,
+  PLUGIN_GENERATION_MARK,
+  type HostId,
+  type PluginId,
+} from '@openatelier/protocol';
 
 /**
  * 页面内核里唯一拼插件文件地址的地方（需求 0242，方案第 2.10 节）。页面一律同源取前端部分：谁发的页面，谁把 `/plugins/`
@@ -20,15 +25,12 @@ export interface PluginFilesAddress {
   readonly generation: number;
 }
 
-const PLUGINS_PATH = '/plugins/';
-const GENERATION_MARK = '~';
-
 /** `hostId` 这台 host 的插件文件从哪取：本机 host 是 `<页面的源>/plugins/`，别的 host 这一版取不了。 */
 export function pluginFilesBase(hostId: HostId, context: PageContext): string | undefined {
   if (hostId !== context.localHostId) {
     return undefined;
   }
-  return `${context.origin}${PLUGINS_PATH}`;
+  return `${context.origin}${PLUGIN_FILES_PATH}`;
 }
 
 /** 一个插件版本里 `file`（相对版本目录，用 `/`）的地址：id、版本、文件名每一段各自 `encodeURIComponent`。 */
@@ -36,7 +38,7 @@ export function pluginFileUrl(base: string, address: PluginFilesAddress, file: s
   const segments = [
     address.id,
     address.version,
-    `${GENERATION_MARK}${String(address.generation)}`,
+    `${PLUGIN_GENERATION_MARK}${String(address.generation)}`,
     ...file.split('/'),
   ];
   return `${base}${segments.map(encodeURIComponent).join('/')}`;

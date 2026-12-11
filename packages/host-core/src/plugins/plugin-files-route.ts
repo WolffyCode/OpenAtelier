@@ -2,7 +2,7 @@ import { open, type FileHandle } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import type { PluginId } from '@openatelier/protocol';
+import { PLUGIN_FILES_PATH, PLUGIN_GENERATION_MARK, type PluginId } from '@openatelier/protocol';
 import { systemErrorCodeOf } from '../fs/fs-errors.ts';
 
 /**
@@ -31,8 +31,6 @@ interface RequestedFile {
   readonly contentType: string;
 }
 
-const ROUTE_PREFIX = '/plugins/';
-const GENERATION_MARK = '~';
 const POSIX_SEPARATOR = '/';
 const PARENT_DIRECTORY = '..';
 /** id、版本、代数三段，后面至少一段文件名。 */
@@ -86,7 +84,7 @@ function decodeSegment(segment: string): string | undefined {
 
 function generationOf(segment: string): number | undefined {
   return GENERATION_PATTERN.test(segment)
-    ? Number(segment.slice(GENERATION_MARK.length))
+    ? Number(segment.slice(PLUGIN_GENERATION_MARK.length))
     : undefined;
 }
 
@@ -110,7 +108,7 @@ interface PluginFileAddress {
 
 /** 按段解码 `/plugins/<id>/<版本>/~<代数>/<文件>`；段数不够、解码不了、代数不是 `~<整数>` 回 `undefined`。 */
 function addressOf(pathname: string): PluginFileAddress | undefined {
-  const rawSegments = pathname.slice(ROUTE_PREFIX.length).split(POSIX_SEPARATOR);
+  const rawSegments = pathname.slice(PLUGIN_FILES_PATH.length).split(POSIX_SEPARATOR);
   if (rawSegments.length <= LEADING_SEGMENTS) {
     return undefined;
   }
@@ -135,7 +133,7 @@ export function requestedPluginFile(
   pathname: string,
   lookup: ServedVersionLookup,
 ): RequestedFile | undefined {
-  const address = pathname.startsWith(ROUTE_PREFIX) ? addressOf(pathname) : undefined;
+  const address = pathname.startsWith(PLUGIN_FILES_PATH) ? addressOf(pathname) : undefined;
   if (address === undefined) {
     return undefined;
   }
@@ -162,7 +160,7 @@ export async function servePluginFile(
   lookup: ServedVersionLookup,
 ): Promise<boolean> {
   const pathname = new URL(request.url ?? POSIX_SEPARATOR, 'http://host').pathname;
-  if (!pathname.startsWith(ROUTE_PREFIX)) {
+  if (!pathname.startsWith(PLUGIN_FILES_PATH)) {
     return false;
   }
   if (!READ_METHODS.has(request.method ?? '')) {

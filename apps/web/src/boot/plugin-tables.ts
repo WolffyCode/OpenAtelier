@@ -3,8 +3,6 @@ import type { PluginRole } from '@openatelier/sdk';
 // 构建时生成的几个模块（需求 0106）：Vite 插件按出厂清单、测试构建的夹具插件表、这次构建的版本号现生成，仓库里没有这些文件，
 // 入口的源码里也就没有任何插件 id、不 import 插件包
 
-/** 出厂插件表：`bundledPlugins`，每个有前端半的出厂插件一项。 */
-export const BUNDLED_PLUGINS_MODULE = 'virtual:openatelier/bundled-plugins';
 /** 夹具插件表：`testPlugins`，仅测试构建有内容、当第三方装；开发模式是空表，正式构建不引用它。 */
 export const TEST_PLUGINS_MODULE = 'virtual:openatelier/test-plugins';
 /** 软件的完整版本号：`appVersion`。 */

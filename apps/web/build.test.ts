@@ -1,8 +1,11 @@
+import { once } from 'node:events';
 import { access, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { createServer as createHttpServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, type Plugin } from 'vite';
+import { build, createServer, type Plugin } from 'vite';
 import { afterAll, describe, expect, test, vi } from 'vitest';
 import { APPEARANCE_STYLE_ATTRIBUTE, APPEARANCE_STYLE_KEY } from './src/boot/appearance-boot.ts';
 import { APP_INFO_FILE, RELEASE_KEYS_VARIABLE } from './src/desktop-bridge.ts';
@@ -15,12 +18,10 @@ const TEST_SETTINGS_MARKER = 'alice.test-settings/single-tab';
 // 后台示例也只经测试构建的插件表装：开发页面不再带它
 const DEMO_BACKEND_MARKER = 'alice.demo-backend';
 const TEST_HOOK_MARKER = 'openatelierTest';
-// agent对话树、agent对话框、目录树是产品本身，正式构建里也要装（agent对话框认组件类型，插件 id 会撞上渲染器插件）
-const PRODUCT_MARKERS = ['openatelier.agent-tree', 'openatelier.chat/chat', 'openatelier.files'];
-// 出厂表内联了 plugin.json；版本号是按 Git 历史算的三段加通道，alpha 还带 8 位提交号
-// （压缩以后对象的键不带引号，字符串可能换成模板字面量）
-const INLINED_MANIFEST_PATTERN = /formatVersion:1,id:["'`]openatelier\.agent-tree["'`]/;
-// 设置的四个系统页签在壳子里（需求 0235），空壳版里也在
+// 插件不编进页面（需求 0242）：原来编进来的几个插件，正式构建里一个都不该有
+const PLUGIN_MARKERS = ['openatelier.agent-tree', 'openatelier.chat/chat', 'openatelier.files'];
+// 版本号是按 Git 历史算的三段加通道，alpha 还带 8 位提交号（字符串压缩后可能换成模板字面量）
+// 设置的四个系统页签在壳子里（需求 0235）
 const SYSTEM_SETTINGS_MARKERS = [
   'openatelier.settings/general-tab',
   'openatelier.settings/appearance-tab',
@@ -49,6 +50,14 @@ function importAtPageEntry(specifier: string): Plugin {
 // React 运行时里的一个字符串：在页面自己的脚本里出现，就说明 React 被打进了页面，没走共享模块
 const REACT_RUNTIME_MARKER = 'react.transitional.element';
 const outDirs: string[] = [];
+
+function addressOf(server: Server | null): AddressInfo {
+  const address = server?.address();
+  if (address === null || address === undefined || typeof address === 'string') {
+    throw new Error('服务器没在 TCP 端口上监听');
+  }
+  return address;
+}
 
 interface BuiltPage {
   /** 打包出来的脚本和样式连在一起。 */
@@ -86,10 +95,13 @@ afterAll(async () => {
 });
 
 describe('浏览器端页面的构建', () => {
-  test('正式构建的产物里有 agent对话树、agent对话框、目录树和设置的系统页签，没有卡片夹具、设置夹具页签和测试钩子的代码', async () => {
+  test('正式构建的产物里一个插件都不编进来、设置的系统页签在，没有卡片夹具、设置夹具页签和测试钩子的代码（需求 0242）', async () => {
     const { bundle, html } = await buildPage('production');
-    for (const marker of [...PRODUCT_MARKERS, ...SYSTEM_SETTINGS_MARKERS]) {
+    for (const marker of SYSTEM_SETTINGS_MARKERS) {
       expect(bundle).toContain(marker);
+    }
+    for (const marker of PLUGIN_MARKERS) {
+      expect(bundle).not.toContain(marker);
     }
     expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
     expect(bundle).not.toContain(TEST_SETTINGS_MARKER);
@@ -143,9 +155,8 @@ describe('浏览器端页面的构建', () => {
     ).rejects.toThrow(/用 require 引了共享模块 react/);
   });
 
-  test('插件按出厂清单装：产物里内联着各插件的清单，软件版本号带通道和提交号（需求 0106）', async () => {
+  test('软件版本号带通道和提交号，测试用的 ctx.app 不打进去（需求 0106）', async () => {
     const { bundle } = await buildPage('production');
-    expect(bundle).toMatch(INLINED_MANIFEST_PATTERN);
     expect(bundle).toMatch(FULL_VERSION_PATTERN);
     expect(bundle).not.toContain(TEST_APP_MARKER);
   });
@@ -164,19 +175,6 @@ describe('浏览器端页面的构建', () => {
     const version: unknown = Reflect.get(Object(appInfo), 'version');
     expect(version).toMatch(/^\d+\.\d+\.\d+-alpha\+[0-9a-f]{8}$/);
     expect(bundle).toContain(String(version));
-  });
-
-  test('空壳版一个插件都不编进来，设置的四个系统页签照样在（需求 0224、0235）', async () => {
-    vi.stubEnv('OPENATELIER_EMPTY_SHELL', '1');
-    try {
-      const { bundle } = await buildPage('production');
-      for (const marker of SYSTEM_SETTINGS_MARKERS) {
-        expect(bundle).toContain(marker);
-      }
-      expect(bundle).not.toMatch(INLINED_MANIFEST_PATTERN);
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 
   test('测试构建的 app.json 认测试变量', async () => {
@@ -223,5 +221,39 @@ describe('浏览器端页面的构建', () => {
     expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
     expect(bundle).not.toContain(TEST_SETTINGS_MARKER);
     expect(bundle).not.toContain(DEMO_BACKEND_MARKER);
+  });
+
+  test('开发服务器把 /plugins/ 原样转给开发 host：地址里的中文、空格、+ 不被改写（需求 0242）', async () => {
+    const requested: string[] = [];
+    const fakeHost = createHttpServer((request, response) => {
+      requested.push(request.url ?? '');
+      response.setHeader('content-type', 'text/javascript');
+      response.end('export const fromHost = true;\n');
+    });
+    fakeHost.listen(0, '127.0.0.1');
+    await once(fakeHost, 'listening');
+    const { port: hostPort } = addressOf(fakeHost);
+    vi.stubEnv(
+      'VITE_OPENATELIER_LOCAL_HOST',
+      JSON.stringify({ address: `ws://127.0.0.1:${String(hostPort)}/ws`, credential: 'x' }),
+    );
+    const devServer = await createServer({
+      root: WEB_ROOT,
+      configFile: join(WEB_ROOT, 'vite.config.ts'),
+      logLevel: 'silent',
+      server: { port: 0, host: '127.0.0.1' },
+    });
+    try {
+      await devServer.listen();
+      const { port } = addressOf(devServer.httpServer);
+      const path = '/plugins/alice.%E6%BC%94%E7%A4%BA/1.0.0%2Bbuild/~3/page.js';
+      const response = await fetch(`http://127.0.0.1:${String(port)}${path}`);
+      expect(await response.text()).toBe('export const fromHost = true;\n');
+      expect(requested).toEqual([path]);
+    } finally {
+      vi.unstubAllEnvs();
+      await devServer.close();
+      fakeHost.close();
+    }
   });
 });

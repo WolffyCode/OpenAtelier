@@ -18,6 +18,15 @@ import { appChangeSchema, pluginApiRangeSchema } from './release-index.ts';
  * 固定三种，用枚举。
  */
 
+/**
+ * 插件文件的地址前缀（需求 0242，方案第 2.10 节）：前端部分一律从页面的源取 `<源>/plugins/<id>/<版本>/~<代数>/<文件>`。host 的
+ * 路由、页面拼地址、三条同源转发（Mac 客户端主进程、Vite 开发服务器、端到端测试）都认这一个。
+ */
+export const PLUGIN_FILES_PATH = '/plugins/';
+
+/** 地址里代数那一段的记号：`~<代数>`，跟版本号区分开。 */
+export const PLUGIN_GENERATION_MARK = '~';
+
 /** 给插件记的一条诊断：`code` 是诊断的种类，界面按它选文案、把 `params` 填进去。 */
 export const pluginDiagnosticSchema = z.object({
   code: z.string().min(1),
