@@ -36,12 +36,15 @@ const HOST_PART = 'host';
  * 页面这一侧的触发器（需求 0250，方案第 1.1 节的 `PageActivator`，设计第 4 节）：跟着提供这个页面的本机 host 的注册表
  * （开场是 `welcome.plugins`，之后是 `registry` 话题）和测试构建的夹具表，交给插件表登记（代码不跑）；条件来了才叫加载器起
  * 插件的前端部分。同一个插件同时只起一次，起过的不再起，直到注册表撤掉它、换了版本或代数；取不到的下次触发再取。前端部分
- * 触发时插件有后台部分，顺带请 host 把它带起来（`activate`，不等）。
+ * 触发时插件有后台部分，先请 host 把它带起来（`activate`），有了结果再起前端部分。
  */
 export class PageActivator {
   private readonly home: Context;
   private readonly options: PageActivatorOptions;
   private readonly activations = new Map<PluginId, Promise<void>>();
+  // 每个插件的后台部分在哪几台连着的 host 上：按各台 host 的注册表认（测试构建编进页面的夹具自己那一条只写前端部分；
+  // 别的 host 只提供后台部分、不往页面登记，设计第 18 节）
+  private hostPartsOf: ReadonlyMap<PluginId, readonly HostId[]> = new Map();
   // 注册表一次次变，登记、停掉排成一队，一个做完再做下一个，每次都按那时的最新表来
   private syncing: Promise<void> = Promise.resolve();
   // ctx.hosts 就位、订上它的变化那一刻：inject 的回调在微任务里才跑，那之前登记还没开始
@@ -98,10 +101,9 @@ export class PageActivator {
   }
 
   private async run(target: PageLoadTarget): Promise<void> {
-    const { entry, hostId } = target;
-    if (entry.page.parts.includes(HOST_PART) && hostId !== null) {
-      this.activateHostPart(hostId, entry.id);
-    }
+    const { entry } = target;
+    const hostIds = this.hostPartsOf.get(entry.id) ?? [];
+    await Promise.all(hostIds.map((hostId) => this.activateHostPart(hostId, entry.id)));
     const outcome = await this.options.loader.load(target);
     // 取不到只在这个窗口算：忘掉这次，下次触发（重连后）再取
     if (outcome === 'unreachable') {
@@ -109,15 +111,15 @@ export class PageActivator {
     }
   }
 
-  // 后台部分在 host 上只有一份，host 那边同一个插件只起一次；不等它，前端部分照样起
-  private activateHostPart(hostId: HostId, id: PluginId): void {
+  // 后台部分在 host 上只有一份，host 那边同一个插件只起一次。等它有了结果再起前端部分：前端部分一起来就要跟它说话
+  // （设计第 4.2 节）；起不来、请不到也照样起前端部分，由它自己显示连不上
+  private async activateHostPart(hostId: HostId, id: PluginId): Promise<void> {
     const hosts = this.home.get('hosts');
-    hosts
-      ?.proxy(pluginsContract)
-      .call('activate', { hostId, id })
-      .catch((error: unknown) => {
-        this.home.logger('plugins').warn(`插件 ${id} 的后台部分没请 host 带起来`, error);
-      });
+    try {
+      await hosts?.proxy(pluginsContract).call('activate', { hostId, id });
+    } catch (error) {
+      this.home.logger('plugins').warn(`插件 ${id} 的后台部分没请 host 带起来`, error);
+    }
   }
 
   private targetOf(id: PluginId): PageLoadTarget | undefined {
@@ -148,6 +150,20 @@ export class PageActivator {
       );
   }
 
+  private hostPartsOnConnectedHosts(): Map<PluginId, HostId[]> {
+    const hostParts = new Map<PluginId, HostId[]>();
+    for (const { hostId, plugins } of this.home.get('hosts')?.list() ?? []) {
+      if (hostId === null) {
+        continue;
+      }
+      const withHostPart = (plugins ?? []).filter((entry) => entry.page.parts.includes(HOST_PART));
+      for (const { id } of withHostPart) {
+        hostParts.set(id, [...(hostParts.get(id) ?? []), hostId]);
+      }
+    }
+    return hostParts;
+  }
+
   // 本机 host 注册表里有前端部分的，加上夹具：交给插件表登记；撤掉、换了版本或代数的停掉在跑的那一代
   private async sync(): Promise<void> {
     const local = this.home.get('hosts')?.local();
@@ -156,6 +172,7 @@ export class PageActivator {
       entry,
       hostId,
     }));
+    this.hostPartsOf = this.hostPartsOnConnectedHosts();
     const registered: TableEntry[] = (local?.plugins ?? [])
       .filter((entry) => entry.page.parts.includes(PAGE_PART))
       .map((entry) => ({ entry, hostId }));
