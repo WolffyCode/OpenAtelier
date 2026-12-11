@@ -105,6 +105,8 @@ export class PageLoader {
   private readonly loaded = new Map<string, Loaded>();
   // 注册表一次次变，起停排成一队，一个做完再做下一个，每次都按那时的最新表来
   private reconciling: Promise<void> = Promise.resolve();
+  // ctx.hosts 就位、订上它的变化那一刻：inject 的回调在微任务里才跑，那之前起停还没开始
+  private readonly watching = Promise.withResolvers<void>();
 
   constructor(ctx: Context, options: PageLoaderOptions) {
     this.home = ctx;
@@ -112,12 +114,14 @@ export class PageLoader {
     ctx.inject(['hosts'], (scope) => {
       scope.effect(() => scope.hosts.subscribe(() => this.handleHostChange()), 'pageLoader.hosts');
       this.handleHostChange();
+      this.watching.resolve();
     });
   }
 
-  /** 等注册表引起的起停都做完；测试等页面稳下来用。 */
-  whenSettled(): Promise<void> {
-    return this.reconciling;
+  /** 等订上 `ctx.hosts`、注册表引起的起停都做完；测试等页面稳下来用（`ctx.hosts` 一直不来就一直等）。 */
+  async whenSettled(): Promise<void> {
+    await this.watching.promise;
+    await this.reconciling;
   }
 
   private handleHostChange(): void {

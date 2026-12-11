@@ -57,22 +57,17 @@ plugins/<名字>/                  名字是插件 id 中点后面的部分
 
 ### 检查和存量基线
 
-`pnpm check:plugins` 随 `pnpm check` 和快检运行：复用 SDK 严格检查清单、核对目录和入口，查深路径导入、入口全局、浏览器存储、平台信息、剪贴板、组件类型和配置分类。导入只能用公开入口，合法子路径取自包的 `exports`。依赖方向和模型的平台隔离仍由依赖门禁、lint、类型检查负责。
+`pnpm check:plugins` 随 `pnpm check` 和快检运行：`plugins/`、`tests/fixtures/plugins/` 下的目录按第 2 版源清单核（protocol 的 `sourceManifestSchema`，目录名要是 id 的名字段，id 不重，`package.json` 不写 `version`）；源码查入口全局、浏览器存储、平台信息、剪贴板。能 import 什么由 `check:deps` 管，组件和别的登记由打包时的记录核（需求 0241）。
 
-扫描正式和示例插件时，跳过不含任何仓库文件（已跟踪或没被忽略的新文件）的目录，其余目录仍按插件检查，缺清单照常报错。
+扫描时跳过不含任何仓库文件（已跟踪或没被忽略的新文件）的目录，其余目录仍按插件检查，没有第 2 版清单照常报错。
 
-| 规则              | 检查内容                                                                     |
-| ----------------- | ---------------------------------------------------------------------------- |
-| `bundled-plugin`  | 每个出厂项必须对应 `plugins/<名字>/plugin.json`，且清单 id 与出厂项一致。    |
-| `initial-version` | 第一次送 beta 前插件版本必须是 `0.0.0`；发版脚本升版本时要同时替换这条规则。 |
+**待改造插件的名单**（`scripts/lib/pending-plugins.ts`，需求 0242）：还是第 1 版清单、冻结着的插件和依赖它们的测试。名单里的路径，单测、端到端、类型检查、lint、重复代码、未用代码、引擎契约一律跳过；名单只减不加，门禁核名单本身：名单外出现第 1 版清单的插件目录失败（`first-format`）；名单里的路径有改动（删除除外）失败，除非同一次改动把它从名单删掉；名单写的路径不存在也失败；正在合进来的是 `alpha` 时这几条跳过。改造完一个插件，同一个提交里把它和它的测试从名单删掉。
 
-源码检查不执行插件：通过词法扫描排除注释，字符串中的示例代码不算能力访问；服务对照只认名为 `ctx` 的变量（含可选链）和从 ctx 解构服务；参数改名或直接在参数位置解构不参与对照。组件检查模型声明的 type，以及符合类型 id 格式的 type 字面量，不把 MIME 当组件。动态拼接、别名传播、从 navigator 解构属性仍需自查，不把静态检查当隔离机制。词法扫描依赖 `typescript/unstable/ast`，升级 TypeScript 时要复验源码扫描测试。
+源码检查不执行插件：通过词法扫描排除注释，字符串中的示例代码不算能力访问。动态拼接、别名传播、从 navigator 解构属性仍需自查，不把静态检查当隔离机制。词法扫描依赖 `typescript/unstable/ast`，升级 TypeScript 时要复验源码扫描测试。
 
-公共层检查只扫 `packages/*/src`、`apps/*/src` 的 TS/TSX 字符串和导入，禁止写实际清单中的插件 id、其类型 id 和插件包名。测试、测试夹具、testkit、注释不扫描；核心类型 id 和单独的命名空间前缀不算插件。入口的包依赖收紧留给后续构建需求。
+公共层检查只扫 `packages/*/src`、`apps/*/src` 的 TS/TSX 字符串和导入，禁止写实际清单中的插件 id、其类型 id 和插件包名（名单里冻结的插件也算）。测试、测试夹具、testkit、注释不扫描；核心类型 id 和单独的命名空间前缀不算插件。
 
-现存违规在 `scripts/plugins-baseline.json` 按「规则|文件 → 处数」登记，仅允许下降。新增、增多报错；修掉后运行 `pnpm check:plugins --lower-baseline` 下调，命令不会增加额度。具体存量以基线文件为准；每个额外导出各计一处，后续迁移在各自需求内完成。
-
-目前没有废弃项。第一次废弃服务、贡献或清单字段时，同一份需求在 SDK 的唯一声明上加 `deprecated: { since; use? }` 并补检查；移除声明后按未知项报错，不另建一份废弃名单。
+现存违规在 `scripts/plugins-baseline.json` 按「规则|文件 → 处数」登记，仅允许下降。新增、增多报错；修掉后运行 `pnpm check:plugins --lower-baseline` 下调，命令不会增加额度。
 
 ### 创建骨架
 
@@ -81,38 +76,27 @@ pnpm new:plugin sample --author alice --spec 0120
 pnpm install
 ```
 
-作者必须显式指定，生成 `plugins/sample/`，插件 id 为 `alice.sample`。`--spec` 可选，给了才创建需求文档空模板；已有目录、已占用的编号不会覆盖；名称沿用 SDK 的插件 id 规则，`openatelier.core` 是核心保留身份，不能生成插件。骨架含当前接口级别、`0.0.0` 清单、最小卡片、字典、模型单测、类型检查配置和可入库的 e2e 说明；全部生成文件使用工作区 Prettier 配置格式化；按提示更新锁文件，和骨架一起提交，再交给组件开发分支。
-
-作者写 `openatelier` 时脚本仅提示向出厂清单登记，不修改 `plugins/bundled.json`；登记前 `check:plugins` 会报 `reserved-namespace`；出厂清单由维护者通过独立需求修改。
+作者必须显式指定，生成 `plugins/sample/`，插件 id 为 `alice.sample`。`--spec` 可选，给了才创建需求文档空模板；已有目录、已占用的编号不会覆盖；名称沿用 SDK 的插件 id 规则，`openatelier.core` 是核心保留身份，不能生成插件。骨架含第 2 版源清单（版本号、接口级别由打包算，不写）、最小卡片、字典、模型单测、类型检查配置和可入库的 e2e 说明；全部生成文件使用工作区 Prettier 配置格式化；按提示更新锁文件，和骨架一起提交，再交给组件开发分支。
 
 ## 清单 plugin.json
 
-每个插件根目录一份，手写、入库；`packages/sdk/plugin.schema.json` 是它的 JSON Schema，`$schema` 指过去编辑器就有补全（改了 `sdk` 里清单的声明跑 `pnpm write:plugin-schema`）。
+每个插件根目录一份源清单，手写、入库，第 2 版（需求 0238）；字段、规矩只在 protocol 的 `sourceManifestSchema` 一处。`packages/sdk/plugin.schema.json` 是它的 JSON Schema，给编辑器补全用（改了源清单的声明跑 `pnpm write:plugin-schema`）。版本号、接口级别、文件指纹由打包算，写进产物清单（见下面「第 2 版：插件包和打包命令」）。
 
 ```jsonc
 {
-  "$schema": "../../packages/sdk/plugin.schema.json",
-  "formatVersion": 1, // 清单格式版本，sdk 的 PLUGIN_MANIFEST_FORMAT
-  "id": "carol.regex", // <作者>.<名字>，目录名就是 . 后面那段；openatelier. 只给出厂插件
-  "version": "0.0.0", // 只写三段，通道和提交号由构建加
+  "formatVersion": 2,
+  "id": "carol.regex", // <作者>.<名字>，目录名就是 . 后面那段；openatelier. 开头要有我们的签名
   "name": { "zh-CN": "正则", "en": "Regex" },
   "description": { "zh-CN": "试正则表达式", "en": "Try regular expressions" },
   "icon": "braces", // @openatelier/ui 图标表里的名字
-  "engines": { "api": 1 }, // 至少要第几级插件接口
+  "categories": ["tools"], // 市场分类，最多两个
   "contributes": { "components": [{ "type": "carol.regex/tester" }] },
-  "categories": ["tools"], // 最多两个
-  "license": "Apache-2.0",
 }
 ```
 
-- **`contributes.components` 是对外的承诺**：列出插件登记的每个组件（弹层也算）的模型类型 id，都要以插件 id 开头。登记了清单里没有的组件，登记被拒；写了没登记的，状态里标出来。画布找不到某个组件时，外壳按它查出「需要插件『正则』」。卡片类型、设置页签、快捷键这些围绕组件的登记不写在清单里，由加载器记下来。
-- **软件怎么读清单**：格式比软件新的不装，写「清单格式比软件新」；`engines.api` 比软件的插件接口级别高的不装；不认识的字段、贡献种类、分类跳过、记一条诊断，插件照装；`x-` 开头的字段留给作者和工具，不管；`requires`、`dependencies`、`permissions` 是保留名，写了就是清单写错。
-- **以后怎么扩展**：同一个格式里只追加可选字段，加必填字段、改含义才把 `formatVersion` 加一并写转换；新的贡献种类、服务追加进 `sdk` 的 `CONTRIBUTION_KINDS`、`PLUGIN_SERVICES`；插件接口级别怎么加见 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 的注释，用到新东西的插件把 `engines.api` 提到那一级。
-- 插件的 `package.json` 不写 `version`，版本只在清单里；软件的版本号按 Git 历史算，见 [releasing.md 的版本号](releasing.md#版本号)。
-
-## 出厂插件和角色
-
-`plugins/bundled.json` 列随软件出厂的插件和它们的角色，只写 id 和角色，不写版本：`system`（引擎）在设置的「插件」页签里写「系统」、不能停用；`builtin`（其余出厂插件）能停用。不在里面的就是第三方。角色是软件认的、插件改不了：同样具体的渲染器第三方的排在出厂的前面，看的是加载器挂上的身份，不看 id。插件登记的设置页签不论角色都在「组件」一组，「系统」一组只有壳子登记的。加一个出厂插件、改角色，改这个文件。
+- **插件的种类**：`kind: "system"` 只给我们签名、总清单也写着系统的插件；不写就是自定义插件，有我们的签名算官方，没有算个人。开发版里的仓库插件免签名，种类照清单写的算（下面「插件怎么装上」）。
+- **不认识的字段**：打包时报错，装、导入时放过；`x-` 开头的留给作者和工具。保留字段写了就是清单写错。
+- 插件的 `package.json` 不写 `version`；软件的版本号按 Git 历史算，见 [releasing.md 的版本号](releasing.md#版本号)。
 
 ## 能注册到哪些位置
 
@@ -195,11 +179,9 @@ pnpm install
 
 ## 前后两半怎么对接
 
-页面用 `ctx.hosts.proxy(契约)` 调后台，参数写明 `hostId`。每台 host 的插件表只由连接层维护：`ctx.hosts.get(hostId).plugins`（也可按地址或本机连接读取），握手给初值，之后跟着 `plugins.installed` 变；`null` 是还没报告，`[]` 是确实没装。`pluginApi` 和 `safeMode` 来自握手，断线保留最后的信息，是否在线看 `state`。
+页面用 `ctx.hosts.proxy(契约)` 调后台，参数写明 `hostId`。每台 host 上登记着的插件只由连接层维护：`ctx.hosts.get(hostId).plugins`（也可按地址或本机连接读取）是那台 host 的注册表，握手给初值，之后跟着 `openatelier.shell/plugins` 的 `registry` 话题变；`null` 是还没报告，`[]` 是确实没有。`pluginApi` 和 `safeMode` 来自握手，断线保留最后的信息，是否在线看 `state`。
 
-`sdk` 的 `pluginLinkOf(plugins, pluginId, pageContract)` 给五种结果：`unknown`、`not-installed`、`not-running`、`contract-mismatch`、`linked`。先判断安装和运行，再比较双方都有的契约级别；没写契约只跳过级别比较。连接层按目标插件 id 从 `ctx.installedPlugins.list()` 的 `contract` 读页面级别；插件判断自己时也可以直接读自己的 `plugin.json`，示例计数卡使用这条路径。host 的级别从连接插件表读，两份不能互相覆盖。
-
-`isPluginLinkUsable(link)` 统一判断 `linked` 和 `unknown` 是否允许调用；模型另结合连接状态算出按钮可用性，视图直接画模型状态。调用 `<插件 id>/<服务>` 时，连接层统一使用这条规则。方法遇到没装、没运行、不匹配时不发请求，回 `UNAVAILABLE`，详情包含 `reason`、`plugin` 及已有的双方级别；话题保留登记、等待恢复，不把这种等待当关闭。核心短名服务、老 host 的未知状态照常走原有流程。卡片用同一个纯函数显示原因，示例见 `tests/fixtures/plugins/demo-backend`。
+两半对不对得上，看那台 host 的注册表里有没有这个插件（需求 0242：原来的两半契约级别作废）。示例计数卡（`tests/fixtures/plugins/demo-backend`）在模型里按它和连接状态算出按钮可用性，视图直接画模型状态。
 
 ## 系统剪贴板
 
@@ -291,21 +273,26 @@ await ctx.state.update(recentFolders, (current) => [...current, folder].slice(-5
 
 ## 插件怎么装上
 
-### 页面
-
-入口不 import 任何插件，只把两张表交给加载器 `ctx.installedPlugins`（需求 0106）：构建时 Vite 按 `plugins/bundled.json` 生成出厂插件表（每个有前端半的插件：清单内联、按包名 import 前端半），仅测试构建另按 `tests/fixtures/plugins/test-build.json` 生成夹具插件表，当第三方装。加载器对每个插件读清单、查格式和接口级别、查命名空间，import 前端半，起一个名字就是插件 id 的 fiber，挂上 `ctx.self`；import 失败、`apply` 抛错只有它不起，状态和原因在 `ctx.installedPlugins.list()` 里。
-
-对本机 host，`ctx.installedPlugins` 跟着它的插件表走（需求 0111，只读 `ctx.hosts.local()` 的 `plugins`，不另订话题）：`list()` 把页面装着的和只有 host 报的（比如只有后台半的）合成一份，每一项带 host 的原样报告（`host`）和页面前端半自己的状态（`clientState`），`state` 取两边里更差的；host 对某个插件报 `disabled`、`safe-mode`，页面就停它的前端半（登记撤掉，卡变占位），其余状态不动前端半；装插件之前先读本地缓存的 `plugins` 配置，写了停用的一开始就不起。`setEnabled`、`reload` 经本机 host 的 `plugins` 服务，状态等 host 推回来，不另有只改页面的路。设置的「插件」页签读的就是它。
-
-测试里装插件也走加载器：`@openatelier/testkit` 的 `installTestPlugins`、`createTestChatRenderers().install` 收清单和入口模块，跟页面上一样起名、挂身份。
+插件不编进软件（需求 0242）：后台部分由 host 从插件仓的版本目录 import，前端部分由页面从提供它的本机 host 同源取。两边认的都是产物清单。
 
 ### host
 
-后台半由 host 的插件服务按出厂清单 `plugins/bundled.json` 装（需求 0107）：每个插件一个隔离的上下文，`ctx.self` 给它自己的 id、完整版本号和 host 上的私有目录 `dataDir`（起后台半之前按 0700 建好），`ctx.app` 给软件的版本、通道、插件接口级别和核心约定的位置 `paths`；`apply` 抛错只坏它自己，1 秒、2 秒后重起，连着 3 次失败停下，等「重新加载」；缺服务时等着，服务来了自动起。`config/plugins.json` 里写 `{ "plugins": { "<id>": { "enabled": false } } }` 就停用（系统插件停不了）；`OPENATELIER_SAFE_MODE=1` 起的 host 不起第三方插件。每个插件的状态经 `welcome.plugins` 和 `plugins.installed` 话题报给客户端，`plugins.setEnabled`、`plugins.reload` 改它。
+host 起来时先整理插件仓（清孤儿、移除总清单里撤下的系统插件、清 `staging/`，需求 0244），再读插件仓里装着、启用的当前版本，加载前核文件、身份和接口级别，核不过的这次不登记、记一条警告。后台部分按 `<版本目录>/host.js?gen=<代数>` import：Node 按地址缓存模块，同一个版本换一个代数就重新求值。版本目录里的代码 import 的共享模块（zod、cordis、sdk、protocol、config）经 Node 的模块钩子拿到 host 自己那一份。每个插件一个隔离的上下文，`ctx.self` 给它自己的 id、版本和 host 上的私有目录 `dataDir`；`apply` 抛错只坏它自己。`config/plugins.json` 里写 `{ "plugins": { "<id>": { "enabled": false } } }` 就停用（系统插件停不了）；`OPENATELIER_SAFE_MODE=1` 起的 host 不起个人插件。登记着的插件经 `welcome.plugins` 和 `registry` 话题报给客户端；页面经 `reportPageStart` 报前端部分起没起来，这一版 host 只记日志。
 
-服务名的归属：插件只能提供自己 id 下的 `<插件 id>/<名字>`；`agents` 这类短名只有核心和出厂清单 `provides` 里写明的出厂插件能提供，`host`、`fs`、`config`、`plugins` 只有核心能提供。
+**仓库插件**（只在开发版里有）：开发入口 `apps/host/src/main.ts` 把仓库 `plugins/` 下第 2 版的插件构建到数据目录的 `plugins/repo-builds/<id>/<代数>/`（跟打包同一条构建，不签名），登记成来源 `repo` 的插件；改了源码就重新构建、换一个代数，页面跟着重新取。打包入口不 import 这段，正式包、测试包里没有这条路（打包检查核）。
 
-测试里起 host 时自己拼要装的插件（`apps/host/src/testing/test-candidates.ts` 的 `testCandidate`）；第三方插件的目录用 `host-core` 的 `readPluginDirectory` 读，照 `apps/host/src/testing/plugin-lab.ts`。
+服务名的归属：插件只能提供自己名下的 `<插件 id>/<名字>`。
+
+### 页面
+
+页面的加载器 `PageLoader` 跟着本机 host 的注册表：有前端部分的插件按 `<页面的源>/plugins/<id>/<版本>/~<代数>/page.js` import（地址由 `pluginFilesBase`、`pluginFileUrl` 拼，id、版本各自编码），起一个名字就是插件 id 的 fiber，挂上 `ctx.self` 和身份；换了版本或代数的停掉旧的、起新的。import 不上、`apply` 抛错只有它不起，结果经 `reportPageStart` 报给 host。页面的 `/plugins/` 由三处转给本机 host：Mac 客户端的主进程、开发时的 Vite 开发服务器、端到端测试里 testkit 的 `routePluginFiles`。
+
+测试构建另把 `tests/fixtures/plugins/test-build.json` 列的夹具编进页面，走同一个启动函数，只是模块按包名 import。
+
+### 测试里
+
+- 页面这边：`@openatelier/testkit` 的 `installTestPlugins`、`createTestChatRenderers().install` 让假本机 host 的注册表里多一条，加载器照常按地址取（测试的 import 查表）、起名、挂身份。
+- host 这边：testkit 的 `installPluginFixture`、`startHostWithPlugins` 把夹具的后台部分现构建、直接放进插件仓，host 照真的装载路登记它（K6 换成打包再装）。只测协议、不测插件的测试入口用 `@openatelier/host-core/test-services` 的 `testOnlyServices` 把服务直接挂在 host 上。
 
 ## 第 2 版：插件包和打包命令
 

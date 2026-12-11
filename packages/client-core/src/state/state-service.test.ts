@@ -363,7 +363,7 @@ async function openWindow(
           tab: { title: () => '目录树', icon: () => 'house', isDirty: () => false },
         }),
       );
-      ctx.cardTypes.register(
+      pluginCtx.cardTypes.register(
         defineCardType({
           id: COMPONENT,
           title: '目录树',
