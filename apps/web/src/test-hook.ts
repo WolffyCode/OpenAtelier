@@ -6,6 +6,7 @@ import {
 } from '@openatelier/client-core';
 import type { CanvasId, FilePicker, HostConnections, TabId } from '@openatelier/sdk';
 import type { TestHook, TestOverlaysHook, TestStorageHook } from '@openatelier/testkit';
+import { pageSharedModules } from './page-shared-modules.ts';
 import {
   bumpDatabaseVersion,
   dumpDatabase,
@@ -158,6 +159,7 @@ export function installTestHook(runtime: WorkbenchRuntime, sources: TestHookSour
       list: () => runtime.installedPlugins.list(),
     },
     filePicker: sources.filePicker,
+    sharedModules: pageSharedModules,
   };
   globalThis.openatelierTest = hook;
 }

@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { access, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +6,7 @@ import { build } from 'vite';
 import { afterAll, describe, expect, test, vi } from 'vitest';
 import { APPEARANCE_STYLE_ATTRIBUTE, APPEARANCE_STYLE_KEY } from './src/boot/appearance-boot.ts';
 import { APP_INFO_FILE, RELEASE_KEYS_VARIABLE } from './src/desktop-bridge.ts';
+import { PAGE_SHARED_MODULES, SHARED_DIRECTORY } from './src/boot/import-map.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('.', import.meta.url));
 // 卡片夹具包的插件 id 和测试钩子在全局上的名字：出现在产物里就说明它们被打进去了
@@ -29,6 +30,8 @@ const SYSTEM_SETTINGS_MARKERS = [
 const FULL_VERSION_PATTERN = /["'`]\d+\.\d+\.\d+-(alpha|beta|release)(\+[0-9a-f]{8})?["'`]/;
 // 测试用的 ctx.app 不该打进正式构建
 const TEST_APP_MARKER = '0.0.0-alpha+test';
+// React 运行时里的一个字符串：在页面自己的脚本里出现，就说明 React 被打进了页面，没走共享模块
+const REACT_RUNTIME_MARKER = 'react.transitional.element';
 const outDirs: string[] = [];
 
 interface BuiltPage {
@@ -86,6 +89,32 @@ describe('浏览器端页面的构建', () => {
     expect(html).toContain('<link rel="icon" type="image/png" href="./favicon.png" />');
     const favicon = await readFile(join(outDir, 'favicon.png'));
     expect(favicon).toEqual(await readFile(join(WEB_ROOT, 'public', 'favicon.png')));
+  });
+
+  test('共享模块单独构建进 shared/，页面经 <head> 里的 import map 取，自己的脚本里不带它们（需求 0237）', async () => {
+    const { bundle, html, outDir } = await buildPage('production');
+    const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
+    const importMapText = /<script type="importmap">(.*?)<\/script>/s.exec(head)?.[1];
+    expect(importMapText).toBeDefined();
+    // import map 要在任何模块脚本之前，浏览器才按它解析
+    expect(head.indexOf('type="importmap"')).toBeLessThan(head.indexOf('type="module"'));
+    const imports: unknown = Reflect.get(Object(JSON.parse(importMapText ?? '{}')), 'imports');
+    expect(Object.keys(Object(imports))).toEqual([...PAGE_SHARED_MODULES]);
+    for (const url of Object.values(Object(imports))) {
+      expect(url).toMatch(new RegExp(`^\\./${SHARED_DIRECTORY}/`));
+      await access(join(outDir, String(url)));
+    }
+    // 共享构建出的 ui 样式挂在页面上
+    expect(head).toMatch(
+      new RegExp(`<link rel="stylesheet" href="\\./${SHARED_DIRECTORY}/[^"]+\\.css">`),
+    );
+    expect(bundle).not.toContain(REACT_RUNTIME_MARKER);
+    const reactFile = await readFile(join(outDir, SHARED_DIRECTORY, 'react.js'), 'utf8');
+    const sharedChunks = await readdir(join(outDir, SHARED_DIRECTORY, 'chunks'));
+    const sharedCode = await Promise.all(
+      sharedChunks.map((file) => readFile(join(outDir, SHARED_DIRECTORY, 'chunks', file), 'utf8')),
+    );
+    expect([reactFile, ...sharedCode].join('\n')).toContain(REACT_RUNTIME_MARKER);
   });
 
   test('插件按出厂清单装：产物里内联着各插件的清单，软件版本号带通道和提交号（需求 0106）', async () => {

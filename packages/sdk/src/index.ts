@@ -250,6 +250,7 @@ export {
   type TopicSubscription,
 } from './remote.ts';
 export { shortPathOf, type PathBases } from './short-path.ts';
+export { APP_SHARED_MODULES, SHARED_MODULES, type SharedModuleName } from './shared-modules.ts';
 export {
   checkEntryName,
   copyName,

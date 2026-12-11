@@ -3,8 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./shortcut": "./src/shortcut.ts"
+    ".": "./src/index.ts"
   },
   "dependencies": {
     "@openatelier/config": "workspace:*",

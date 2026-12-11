@@ -1,14 +1,16 @@
 import {
   effectiveKeys,
+  isFullVersion,
   matchesShortcut,
+  parseVersion,
   SHELL_SHORTCUT_OWNER,
   SHELL_SHORTCUTS,
   shortcutIdOf,
   type KeyboardSettings,
   type KeyPress,
+  type ReleaseChannel,
   type ShortcutOverrides,
-} from '@openatelier/sdk/shortcut';
-import { isFullVersion, parseVersion, type ReleaseChannel } from '@openatelier/sdk';
+} from '@openatelier/sdk';
 
 /**
  * 页面和 Mac 客户端主进程之间的约定：页面在 `globalThis` 上挂一个这个名字的函数，主进程关窗口、退出应用前

@@ -1,12 +1,31 @@
-import { bundledPluginsSchema, z } from '@openatelier/sdk';
+import { bundledPluginsSchema, type SharedModuleName, z } from '@openatelier/sdk';
 import react from '@vitejs/plugin-react';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import {
+  build,
+  defineConfig,
+  type HtmlTagDescriptor,
+  type Plugin,
+  type ResolvedConfig,
+  type Rolldown,
+} from 'vite';
 import { appBuildInfoOf, appBuildInfoSource } from './src/boot/app-info.ts';
 import { appearanceBootScript } from './src/boot/appearance-boot.ts';
+import {
+  importMapOf,
+  isSharedModule,
+  overlappingModules,
+  PAGE_SHARED_MODULES,
+  SHARED_DIRECTORY,
+  SHARED_ENTRY_PREFIX,
+  sharedEntrySource,
+  sharedFileNameOf,
+  sharedModuleOfFileName,
+} from './src/boot/import-map.ts';
 import {
   APP_INFO_FILE,
   type AppBuildInfo,
@@ -23,6 +42,7 @@ import {
 } from './src/boot/plugin-tables.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const WEB_ROOT = fileURLToPath(new URL('.', import.meta.url));
 const APP_VERSION_SCRIPT = join(REPO_ROOT, 'scripts', 'release', 'app-version.ts');
 const BUNDLED_PLUGINS_FILE = join(REPO_ROOT, 'plugins', 'bundled.json');
 const TEST_PLUGINS_DIR = join(REPO_ROOT, 'tests', 'fixtures', 'plugins');
@@ -161,10 +181,185 @@ function appearanceBoot(): Plugin {
   };
 }
 
+// 共享模块按 import 条件解析到的文件是不是 CommonJS：.cjs，或者最近的 package.json 没写 "type": "module" 的 .js
+function isCommonJs(fileUrl: string): boolean {
+  const file = fileURLToPath(fileUrl);
+  const extension = extname(file);
+  if (extension !== '.js') {
+    return extension === '.cjs';
+  }
+  let directory = dirname(file);
+  while (!existsSync(join(directory, 'package.json'))) {
+    const parent = dirname(directory);
+    if (parent === directory) {
+      throw new Error(`${file} 往上找不到 package.json，认不出是不是 CommonJS`);
+    }
+    directory = parent;
+  }
+  const packageJson = z
+    .object({ type: z.string().optional() })
+    .parse(readJson(join(directory, 'package.json')));
+  return packageJson.type !== 'module';
+}
+
+// 共享入口的源码：CommonJS 包在 Node 里 require 一次读出导出名（需求 0237）
+function sharedSourceOf(name: SharedModuleName): string {
+  if (!isCommonJs(import.meta.resolve(name))) {
+    return sharedEntrySource(name);
+  }
+  const exportsObject: unknown = createRequire(import.meta.url)(name);
+  return sharedEntrySource(name, Object.keys(Object(exportsObject)));
+}
+
+// 共享入口是虚拟模块：开发服务器和共享构建都用这一对钩子认它、给它源码
+function sharedEntryHooks(): Pick<Plugin, 'resolveId' | 'load'> {
+  const resolvedPrefix = VIRTUAL_PREFIX + SHARED_ENTRY_PREFIX;
+  return {
+    resolveId: (id) => (id.startsWith(SHARED_ENTRY_PREFIX) ? VIRTUAL_PREFIX + id : undefined),
+    load: (id) => {
+      const name = id.startsWith(resolvedPrefix)
+        ? sharedModuleOfFileName(id.slice(resolvedPrefix.length))
+        : undefined;
+      return name === undefined ? undefined : sharedSourceOf(name);
+    },
+  };
+}
+
+// 开发模式：每个共享模块一个虚拟入口，<head> 里的 import map 指向 Vite 给它的地址（需求 0237）
+function sharedModulesForDev(): Plugin {
+  return {
+    name: 'openatelier-shared-modules-dev',
+    apply: 'serve',
+    ...sharedEntryHooks(),
+    transformIndexHtml: () => [
+      {
+        tag: 'script',
+        attrs: { type: 'importmap' },
+        // Vite 开发服务器把虚拟模块放在 /@id/ 下，\0 写成 __x00__
+        children: importMapOf(
+          (name) => `/@id/__x00__${SHARED_ENTRY_PREFIX}${sharedFileNameOf(name)}`,
+        ),
+        injectTo: 'head-prepend',
+      },
+    ],
+  };
+}
+
+interface SharedBuild {
+  readonly files: readonly (Rolldown.OutputChunk | Rolldown.OutputAsset)[];
+  readonly moduleIds: readonly string[];
+}
+
+// 正式构建的共享模块：一次构建、每个共享模块一个入口，互相引用的部分落进共用的块，所以全局一份。只在内存里产出，
+// 由页面构建一起写进 shared/
+async function buildSharedModules(page: ResolvedConfig): Promise<SharedBuild> {
+  const moduleIds: string[] = [];
+  const entries: Plugin = {
+    name: 'openatelier-shared-entries',
+    ...sharedEntryHooks(),
+    generateBundle() {
+      moduleIds.push(...this.getModuleIds());
+    },
+  };
+  const result = await build({
+    configFile: false,
+    root: WEB_ROOT,
+    base: './',
+    mode: page.mode,
+    // 跟页面构建用同一个日志：页面构建静默时它也静默
+    customLogger: page.logger,
+    plugins: [entries],
+    build: {
+      write: false,
+      minify: page.build.minify,
+      rolldownOptions: {
+        input: Object.fromEntries(
+          PAGE_SHARED_MODULES.map((name) => [
+            sharedFileNameOf(name),
+            SHARED_ENTRY_PREFIX + sharedFileNameOf(name),
+          ]),
+        ),
+        // 入口要原样保住导出：import map 按名字指过来，插件要什么就得有什么
+        preserveEntrySignatures: 'strict',
+        output: { entryFileNames: '[name].js', chunkFileNames: 'chunks/[name]-[hash].js' },
+      },
+    },
+  });
+  const outputs = (Array.isArray(result) ? result : [result]).filter(
+    (output): output is Rolldown.RolldownOutput => 'output' in output,
+  );
+  return { files: outputs.flatMap((output) => output.output), moduleIds };
+}
+
+// 共享构建产出的样式（ui 组件的）挂在页面上，不然经共享模块用的组件没有样式
+function sharedHeadTags(shared: SharedBuild): HtmlTagDescriptor[] {
+  const styles = shared.files.filter((file) => file.fileName.endsWith('.css'));
+  return [
+    {
+      tag: 'script',
+      attrs: { type: 'importmap' },
+      children: importMapOf((name) => `./${SHARED_DIRECTORY}/${sharedFileNameOf(name)}.js`),
+      injectTo: 'head-prepend',
+    },
+    ...styles.map((file): HtmlTagDescriptor => ({
+      tag: 'link',
+      attrs: { rel: 'stylesheet', href: `./${SHARED_DIRECTORY}/${file.fileName}` },
+      injectTo: 'head-prepend',
+    })),
+  ];
+}
+
+// 正式构建：页面自己的代码也经 import map 取共享模块（设成 external），共享模块另行构建进 shared/；两边打进了同一个模块就构建
+// 失败（需求 0237）
+function sharedModulesForBuild(): Plugin {
+  let page: ResolvedConfig | undefined;
+  let shared: SharedBuild | undefined;
+  const requireShared = (): SharedBuild => {
+    if (shared === undefined) {
+      throw new Error('共享模块还没构建');
+    }
+    return shared;
+  };
+  return {
+    name: 'openatelier-shared-modules-build',
+    apply: 'build',
+    config: () => ({ build: { rolldownOptions: { external: (id) => isSharedModule(id) } } }),
+    configResolved: (config) => {
+      page = config;
+    },
+    async buildStart() {
+      if (page === undefined) {
+        throw new Error('页面构建的配置还没定');
+      }
+      shared = await buildSharedModules(page);
+    },
+    transformIndexHtml: () => sharedHeadTags(requireShared()),
+    generateBundle() {
+      const built = requireShared();
+      for (const file of built.files) {
+        const source = file.type === 'chunk' ? file.code : file.source;
+        this.emitFile({ type: 'asset', fileName: `${SHARED_DIRECTORY}/${file.fileName}`, source });
+      }
+      const overlap = overlappingModules(this.getModuleIds(), built.moduleIds);
+      if (overlap.length > 0) {
+        this.error(`页面构建和共享构建都打进了这些模块，页面上会有两份：${overlap.join('、')}`);
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const info = buildInfoOf(mode);
   return {
-    plugins: [generatedModules(mode, info), appInfoFile(info), appearanceBoot(), react()],
+    // 都往 <head> 最前面放的，排在后面的插件放得更靠前：首屏脚本要在共享模块的样式之前，所以排在它们后面
+    plugins: [
+      generatedModules(mode, info),
+      appInfoFile(info),
+      sharedModulesForDev(),
+      sharedModulesForBuild(),
+      appearanceBoot(),
+      react(),
+    ],
     // 用相对路径引用资源，Mac 客户端从本地文件加载构建产物时才找得到
     base: './',
   };
