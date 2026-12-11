@@ -1,23 +1,23 @@
-import type { MarketPlugin, PluginList } from '@openatelier/protocol';
 import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
 import { SettingsNotice, Switch, useModelState, type ViewProps } from '@openatelier/ui';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { pluginDetailOf, type PluginDetailView as Detail } from '../models/plugin-detail.ts';
-import { stepCardOf } from '../models/plugin-steps.ts';
-import type { PluginDetailState, pluginDetailModel } from '../models/plugins.ts';
+import type { pluginDetailModel } from '../models/plugins.ts';
+import { DisableImpactBlock, PluginIcon } from './plugin-card.tsx';
 import { CapabilityList, TrustLines } from './plugin-confirm.tsx';
-import { PluginIcon } from './plugin-card.tsx';
-import { NoticeLine } from './plugins-list-view.tsx';
+import { NoticeLines } from './plugins-list-view.tsx';
 import { rowKey, usePluginText } from './plugin-text.ts';
 import styles from './plugins-view.module.css';
 
 type DetailHandle = ModelHandleOf<typeof pluginDetailModel>;
+type Text = ReturnType<typeof usePluginText>;
+type RequirementLine = Detail['requirements']['lines'][number];
+type ContributeLine = Detail['contributes'][number];
 
 const PLAIN_BUTTON = 'button';
 const DANGER = 'danger';
 const CHECKBOX = 'checkbox';
 const NOTHING = '';
-const BYTES_PER_KB = 1024;
 
 function Block(props: { readonly title: string; readonly children: ReactNode }): ReactNode {
   return (
@@ -28,70 +28,63 @@ function Block(props: { readonly title: string; readonly children: ReactNode }):
   );
 }
 
+const HEAD_PRIMARY_KEYS = { update: 'updateTo', install: 'installVersion' } as const;
+
 function Head(props: { readonly detail: Detail; readonly model: DetailHandle }): ReactNode {
   const { detail, model } = props;
-  const { plugin, card, actions } = detail;
+  const { card, head } = detail;
+  const { primary, toggle } = head;
   const text = usePluginText();
-  const name = text.display(plugin.name);
+  const name = text.display(card.name);
   return (
     <div className={styles.head}>
-      <PluginIcon icon={plugin.icon} />
+      <PluginIcon icon={card.icon} />
       <div className={styles.headText}>
         <span className={styles.headName}>{name}</span>
         <span className={styles.cardSource}>{text.source(card)}</span>
-        {plugin.description === undefined ? null : (
-          <span className={styles.muted}>{text.display(plugin.description)}</span>
+        {card.description === undefined ? null : (
+          <span className={styles.muted}>{text.display(card.description)}</span>
         )}
       </div>
-      {actions.canUpdate && plugin.latest !== null ? (
+      {primary === null ? null : (
         <button
           type={PLAIN_BUTTON}
           className={styles.primary}
-          onClick={() => void model.dispatch('update', {})}
+          disabled={!primary.isEnabled}
+          onClick={() => void model.dispatch(primary.kind, {})}
         >
-          {formatMessage(text.texts.updateTo, { version: plugin.latest.version })}
+          {formatMessage(text.texts[HEAD_PRIMARY_KEYS[primary.kind]], {
+            version: primary.version,
+          })}
         </button>
-      ) : null}
-      {actions.canInstall && plugin.latest !== null ? (
-        <button
-          type={PLAIN_BUTTON}
-          className={styles.primary}
-          onClick={() => void model.dispatch('install', {})}
-        >
-          {formatMessage(text.texts.installVersion, { version: plugin.latest.version })}
-        </button>
-      ) : null}
-      {actions.canToggle ? (
+      )}
+      {toggle === null ? null : (
         <Switch
           label={formatMessage(text.texts.switchLabel, { name })}
-          isOn={plugin.isEnabled}
+          isOn={toggle.isOn}
           onChange={(isEnabled) => void model.dispatch('setEnabled', { isEnabled })}
         />
-      ) : null}
+      )}
     </div>
   );
 }
 
 function StatusBlock(props: { readonly detail: Detail; readonly model: DetailHandle }): ReactNode {
   const { detail, model } = props;
-  const { plugin, card, actions } = detail;
+  const { status } = detail;
   const text = usePluginText();
-  const status =
-    card.status === null
-      ? text.texts.statusRunning
-      : text.pick(`cardStatus:${card.status}`, card.status);
   return (
     <Block title={text.texts.detailStatus}>
       <div className={styles.row}>
-        <span>{status}</span>
-        {plugin.problem === undefined ? null : (
-          <span className={styles.statusBad}>{text.diagnostic(plugin.problem)}</span>
+        <span>{text.pick(`cardStatus:${status.status}`, text.texts.statusRunning)}</span>
+        {status.problem === undefined ? null : (
+          <span className={styles.statusBad}>{text.diagnostic(status.problem)}</span>
         )}
-        {plugin.capability?.available === false ? (
-          <span className={styles.muted}>{text.display(plugin.capability.reason)}</span>
-        ) : null}
+        {status.unavailableReason === undefined ? null : (
+          <span className={styles.muted}>{text.display(status.unavailableReason)}</span>
+        )}
         <span className={styles.spacer} />
-        {actions.canReload ? (
+        {status.canReload ? (
           <button
             type={PLAIN_BUTTON}
             className={styles.button}
@@ -100,7 +93,7 @@ function StatusBlock(props: { readonly detail: Detail; readonly model: DetailHan
             {text.texts.actionReload}
           </button>
         ) : null}
-        {plugin.version === undefined ? null : (
+        {status.canOpenLog ? (
           <button
             type={PLAIN_BUTTON}
             className={styles.button}
@@ -108,69 +101,87 @@ function StatusBlock(props: { readonly detail: Detail; readonly model: DetailHan
           >
             {text.texts.actionLogs}
           </button>
-        )}
+        ) : null}
       </div>
+      {detail.disable === null ? null : (
+        <DisableImpactBlock
+          impact={detail.disable}
+          onConfirm={() => void model.dispatch('confirmDisable', {})}
+          onCancel={() => void model.dispatch('cancelDisable', {})}
+        />
+      )}
     </Block>
   );
 }
 
 function VersionsBlock(props: {
-  readonly plugin: MarketPlugin;
+  readonly versions: NonNullable<Detail['versions']>;
   readonly model: DetailHandle;
-  readonly canRollback: boolean;
 }): ReactNode {
-  const { plugin, model } = props;
+  const { versions, model } = props;
   const text = usePluginText();
-  if (plugin.version === undefined) {
-    return null;
-  }
-  const origin = text.pick(`origin:${plugin.origin ?? 'market'}`, plugin.origin ?? '');
+  const origin = text.pick(`origin:${versions.origin}`, versions.origin);
   return (
     <Block title={text.texts.detailVersions}>
-      <span>{formatMessage(text.texts.versionCurrent, { version: plugin.version, origin })}</span>
-      {plugin.previousVersion === undefined ? (
+      <span>{formatMessage(text.texts.versionCurrent, { version: versions.current, origin })}</span>
+      {versions.previous === undefined ? (
         <span className={styles.muted}>{text.texts.versionNoPrevious}</span>
       ) : (
         <div className={styles.row}>
           <span className={styles.muted}>
-            {formatMessage(text.texts.versionPrevious, { version: plugin.previousVersion })}
+            {formatMessage(text.texts.versionPrevious, { version: versions.previous })}
           </span>
-          {props.canRollback ? (
+          {versions.canRollback ? (
             <button
               type={PLAIN_BUTTON}
               className={styles.button}
               onClick={() => void model.dispatch('rollback', {})}
             >
-              {formatMessage(text.texts.rollbackTo, { version: plugin.previousVersion })}
+              {formatMessage(text.texts.rollbackTo, { version: versions.previous })}
             </button>
           ) : null}
         </div>
       )}
-      {plugin.skippedVersion === undefined ? null : (
+      {versions.skipped === undefined ? null : (
         <span className={styles.muted}>
-          {formatMessage(text.texts.versionSkipped, { version: plugin.skippedVersion })}
+          {formatMessage(text.texts.versionSkipped, { version: versions.skipped })}
         </span>
       )}
     </Block>
   );
 }
 
-function LatestBlock(props: { readonly plugin: MarketPlugin }): ReactNode {
-  const { plugin } = props;
+function requirementText(text: Text, line: RequirementLine): string {
+  const template =
+    line.kind === 'plugin' ? text.texts.requirementPlugin : text.texts.requirementService;
+  return formatMessage(text.texts.requirementLine, {
+    requirement: formatMessage(template, { name: line.name, wanted: line.wanted }),
+    optional: line.isOptional ? text.texts.requirementOptional : NOTHING,
+    met: line.isMet ? text.texts.requirementMet : text.texts.requirementUnmet,
+  });
+}
+
+function RequirementLines(props: { readonly lines: readonly RequirementLine[] }): ReactNode {
   const text = usePluginText();
-  const { latest } = plugin;
-  const isShown = latest !== null && (plugin.hasUpdate || plugin.version === undefined);
-  if (!isShown) {
-    return null;
-  }
-  const title = plugin.version === undefined ? text.texts.latestVersion : text.texts.newVersion;
-  const size = `${Math.max(1, Math.round(latest.size / BYTES_PER_KB))} KB`;
+  return (
+    <>
+      {props.lines.map((line) => (
+        <span key={rowKey(line.kind, line.name)}>{requirementText(text, line)}</span>
+      ))}
+    </>
+  );
+}
+
+function LatestBlock(props: { readonly latest: NonNullable<Detail['latest']> }): ReactNode {
+  const { latest } = props;
+  const text = usePluginText();
+  const title = latest.isNew ? text.texts.newVersion : text.texts.latestVersion;
   return (
     <Block title={formatMessage(title, { version: latest.version })}>
       <span className={styles.muted}>
         {formatMessage(text.texts.published, {
           date: new Date(latest.publishedAt).toLocaleDateString(),
-          size,
+          size: formatMessage(text.texts.sizeKb, { size: latest.sizeKb }),
         })}
       </span>
       {latest.blockedBy === undefined ? null : (
@@ -185,193 +196,103 @@ function LatestBlock(props: { readonly plugin: MarketPlugin }): ReactNode {
           ))}
         </ul>
       )}
+      <RequirementLines lines={latest.requirements} />
     </Block>
   );
 }
 
-function RequirementsBlock(props: {
-  readonly detail: Detail;
-  readonly list: PluginList;
-}): ReactNode {
-  const { detail, list } = props;
+function RequirementsBlock(props: { readonly requirements: Detail['requirements'] }): ReactNode {
+  const { requirements } = props;
   const text = usePluginText();
-  const { host, page } = list.app.pluginApi;
   return (
     <Block title={text.texts.requirements}>
       <span className={styles.muted}>
-        {formatMessage(text.texts.requirementApi, { host: host.level, page: page.level })}
+        {formatMessage(text.texts.requirementApi, {
+          host: requirements.hostApi,
+          page: requirements.pageApi,
+        })}
       </span>
-      {detail.requirements.map((line) => (
-        <span key={rowKey(line.kind, line.name)}>
-          {formatMessage(text.texts.requirementLine, {
-            requirement: formatMessage(
-              line.kind === 'plugin' ? text.texts.requirementPlugin : text.texts.requirementService,
-              { name: line.name, wanted: line.wanted },
-            ),
-            optional: line.isOptional ? text.texts.requirementOptional : NOTHING,
-            met: line.isMet ? text.texts.requirementMet : text.texts.requirementUnmet,
-          })}
-        </span>
-      ))}
+      <RequirementLines lines={requirements.lines} />
     </Block>
   );
 }
 
-function namesOf(list: readonly string[]): string {
-  return list.join('、');
+const CONTRIBUTE_KEYS = {
+  cards: 'contributesCards',
+  commands: 'contributesCommands',
+  services: 'contributesServices',
+  points: 'contributesPoints',
+  extensions: 'contributesExtensions',
+} as const;
+
+function contributeText(text: Text, line: ContributeLine): string {
+  const params = 'count' in line ? { count: line.count } : { names: line.names.join('、') };
+  return formatMessage(text.texts[CONTRIBUTE_KEYS[line.kind]], params);
 }
 
 function ContributesBlock(props: { readonly detail: Detail }): ReactNode {
-  const { plugin, usedBy } = props.detail;
+  const { contributes, usedBy } = props.detail;
   const text = usePluginText();
-  const { cardTypes, commands, services, extensionPoints, extensions } = plugin.contributes;
-  const lines = [
-    cardTypes.length > 0
-      ? formatMessage(text.texts.contributesCards, { count: cardTypes.length })
-      : null,
-    commands > 0 ? formatMessage(text.texts.contributesCommands, { count: commands }) : null,
-    services.length > 0
-      ? formatMessage(text.texts.contributesServices, { names: namesOf(services) })
-      : null,
-    extensionPoints.length > 0
-      ? formatMessage(text.texts.contributesPoints, { names: namesOf(extensionPoints) })
-      : null,
-    Object.keys(extensions).length > 0
-      ? formatMessage(text.texts.contributesExtensions, { names: namesOf(Object.keys(extensions)) })
-      : null,
-  ].filter((line) => line !== null);
-  const users = usedBy.map((name) => text.display(name));
+  const users = usedBy.map((name) => text.display(name)).join('、');
   return (
     <Block title={text.texts.contributesTitle}>
-      {lines.length === 0 ? (
+      {contributes.length === 0 ? (
         <span className={styles.muted}>{text.texts.contributesNothing}</span>
       ) : null}
-      {lines.map((line) => (
-        <span key={line}>{line}</span>
+      {contributes.map((line) => (
+        <span key={line.kind}>{contributeText(text, line)}</span>
       ))}
       <span className={styles.muted}>
-        {users.length === 0
+        {users === ''
           ? text.texts.usedByNobody
-          : formatMessage(text.texts.usedBy, { names: namesOf(users) })}
+          : formatMessage(text.texts.usedBy, { names: users })}
       </span>
     </Block>
   );
 }
 
-function InfoBlock(props: { readonly plugin: MarketPlugin }): ReactNode {
-  const { plugin } = props;
+function InfoBlock(props: { readonly detail: Detail }): ReactNode {
+  const { id, info } = props.detail;
   const text = usePluginText();
-  const isPersonal = plugin.kind === 'personal';
   return (
     <Block title={text.texts.infoTitle}>
-      <span>{formatMessage(text.texts.infoId, { id: plugin.id })}</span>
-      <span>{formatMessage(text.texts.infoKind, { kind: text.texts[`kind:${plugin.kind}`] })}</span>
-      {plugin.author === undefined ? null : (
-        <span>{formatMessage(text.texts.infoAuthor, { author: plugin.author })}</span>
+      <span>{formatMessage(text.texts.infoId, { id })}</span>
+      <span>{formatMessage(text.texts.infoKind, { kind: text.texts[`kind:${info.kind}`] })}</span>
+      {info.author === undefined ? null : (
+        <span>{formatMessage(text.texts.infoAuthor, { author: info.author })}</span>
       )}
-      {plugin.homepage === undefined ? null : (
-        <span>{formatMessage(text.texts.infoHomepage, { homepage: plugin.homepage })}</span>
+      {info.homepage === undefined ? null : (
+        <span>{formatMessage(text.texts.infoHomepage, { homepage: info.homepage })}</span>
       )}
-      {plugin.license === undefined ? null : (
-        <span>{formatMessage(text.texts.infoLicense, { license: plugin.license })}</span>
+      {info.license === undefined ? null : (
+        <span>{formatMessage(text.texts.infoLicense, { license: info.license })}</span>
       )}
-      <span>{isPersonal ? text.texts.signaturePersonal : text.texts.signatureOfficial}</span>
+      <span>{info.isSigned ? text.texts.signatureOfficial : text.texts.signaturePersonal}</span>
     </Block>
   );
 }
 
-function UninstallBlock(props: {
-  readonly detail: Detail;
-  readonly state: PluginDetailState;
-  readonly model: DetailHandle;
-}): ReactNode {
-  const { detail, state, model } = props;
-  const { plugin } = detail;
-  const text = usePluginText();
-  if (!detail.actions.canUninstall && !state.uninstall.isOpen) {
-    return plugin.kind === 'system' ? (
-      <p className={styles.muted}>{text.texts.systemNote}</p>
-    ) : null;
-  }
-  const name = text.display(plugin.name);
-  const hint =
-    plugin.kind === 'personal' ? text.texts.uninstallHintPersonal : text.texts.uninstallHint;
-  return (
-    <Block title={formatMessage(text.texts.uninstallTitle, { name })}>
-      <span className={styles.muted}>{formatMessage(hint, { version: plugin.version ?? '' })}</span>
-      <UninstallBody state={state} model={model} />
-    </Block>
-  );
-}
+type Uninstall = NonNullable<Detail['uninstall']>;
 
-// 卸载那一块：没展开是「卸载…」按钮；展开以后是确认，走完、没做成写结果
-function UninstallBody(props: {
-  readonly state: PluginDetailState;
-  readonly model: DetailHandle;
-}): ReactNode {
-  const { state, model } = props;
-  const text = usePluginText();
-  if (state.uninstall.isOpen) {
-    return isUninstallSettled(state) ? (
-      <UninstallOutcome state={state} />
-    ) : (
-      <UninstallConfirm state={state} model={model} />
-    );
-  }
-  return (
-    <div className={styles.actions}>
-      <button
-        type={PLAIN_BUTTON}
-        className={styles.button}
-        onClick={() => void model.dispatch('startUninstall', {})}
-      >
-        {text.texts.uninstallStart}
-      </button>
-    </div>
-  );
-}
-
-// 卸载走完、没做成：写结果，不再给按钮；还在走的回 null
-function UninstallOutcome(props: { readonly state: PluginDetailState }): ReactNode {
-  const { uninstall, market } = props.state;
-  const text = usePluginText();
-  const phase = uninstall.tracking === null ? null : stepCardOf(uninstall.tracking, market).phase;
-  if (phase?.step === 'done') {
-    return <span>{text.texts.uninstallDone}</span>;
-  }
-  if (phase?.step === 'failed') {
-    const reason = text.diagnostic(phase.problem);
-    return (
-      <SettingsNotice tone={DANGER} text={formatMessage(text.texts.failedTitle, { reason })} />
-    );
-  }
-  return null;
-}
-
-function isUninstallSettled(state: PluginDetailState): boolean {
-  const { tracking } = state.uninstall;
-  const step = tracking === null ? null : stepCardOf(tracking, state.market).phase.step;
-  return step === 'done' || step === 'failed';
-}
-
-// 卸载那一块展开以后：画布上的卡变占位、密钥一律进废纸篓、会用不了的插件、「设置和数据也移到废纸篓」一勾
+// 卸载那一块展开以后、还没卸完：画布上的卡变占位、密钥一律进废纸篓、会用不了的插件、「设置和数据也移到废纸篓」一勾
 function UninstallConfirm(props: {
-  readonly state: PluginDetailState;
+  readonly uninstall: Uninstall;
   readonly model: DetailHandle;
 }): ReactNode {
-  const { state, model } = props;
+  const { uninstall, model } = props;
   const text = usePluginText();
-  const { uninstall, market } = state;
-  const card = market.cards.find((each) => each.operationId === uninstall.operationId);
-  const breaks = card?.breaks.map((each) => text.display(each.name)) ?? [];
-  const isWaiting = card === undefined || uninstall.tracking?.confirmed !== null;
+  const breaks = uninstall.breaks.map((name) => text.display(name)).join('、');
+  const confirmLabels: Partial<Record<Uninstall['step'], string>> = {
+    preparing: text.texts.uninstallPreparing,
+    confirming: text.texts.uninstallRunning,
+  };
   return (
     <>
       <span>{text.texts.uninstallPlaceholder}</span>
       <span>{text.texts.uninstallSecrets}</span>
-      {breaks.length === 0 ? null : (
+      {breaks === '' ? null : (
         <span className={styles.warning}>
-          {formatMessage(text.texts.uninstallBreaks, { names: namesOf(breaks) })}
+          {formatMessage(text.texts.uninstallBreaks, { names: breaks })}
         </span>
       )}
       <label className={styles.row}>
@@ -395,13 +316,69 @@ function UninstallConfirm(props: {
         <button
           type={PLAIN_BUTTON}
           className={styles.danger}
-          disabled={isWaiting}
+          disabled={!uninstall.canConfirm}
           onClick={() => void model.dispatch('confirmUninstall', {})}
         >
-          {card === undefined ? text.texts.uninstallPreparing : text.texts.uninstallConfirm}
+          {confirmLabels[uninstall.step] ?? text.texts.uninstallConfirm}
         </button>
       </div>
     </>
+  );
+}
+
+// 卸载那一块的内容：没展开是「卸载…」按钮；展开以后是确认；卸完、没做成写结果
+function UninstallBody(props: {
+  readonly uninstall: Uninstall;
+  readonly model: DetailHandle;
+}): ReactNode {
+  const { uninstall, model } = props;
+  const text = usePluginText();
+  if (uninstall.step === 'done') {
+    return <span>{text.texts.uninstallDone}</span>;
+  }
+  if (uninstall.step === 'failed' && uninstall.problem !== undefined) {
+    const reason = text.diagnostic(uninstall.problem);
+    return (
+      <SettingsNotice tone={DANGER} text={formatMessage(text.texts.failedTitle, { reason })} />
+    );
+  }
+  if (uninstall.step === 'idle') {
+    return (
+      <div className={styles.actions}>
+        <button
+          type={PLAIN_BUTTON}
+          className={styles.button}
+          onClick={() => void model.dispatch('startUninstall', {})}
+        >
+          {text.texts.uninstallStart}
+        </button>
+      </div>
+    );
+  }
+  return <UninstallConfirm uninstall={uninstall} model={model} />;
+}
+
+function UninstallBlock(props: {
+  readonly detail: Detail;
+  readonly model: DetailHandle;
+}): ReactNode {
+  const { detail, model } = props;
+  const { uninstall } = detail;
+  const text = usePluginText();
+  if (uninstall === null) {
+    return null;
+  }
+  if (uninstall.step === 'system') {
+    return <p className={styles.muted}>{text.texts.systemNote}</p>;
+  }
+  const hint = uninstall.isPersonal ? text.texts.uninstallHintPersonal : text.texts.uninstallHint;
+  return (
+    <Block
+      title={formatMessage(text.texts.uninstallTitle, { name: text.display(detail.card.name) })}
+    >
+      <span className={styles.muted}>{formatMessage(hint, { version: uninstall.version })}</span>
+      <UninstallBody uninstall={uninstall} model={model} />
+    </Block>
   );
 }
 
@@ -410,46 +387,47 @@ export function PluginDetailView(props: ViewProps<DetailHandle>): ReactNode {
   const { model } = props;
   const state = useModelState(model);
   const text = usePluginText();
-  const { list } = state.market;
-  const detail = list === undefined ? null : pluginDetailOf(list, state.id);
+  const { list, cards } = state.market;
+  const detail = useMemo(
+    () =>
+      list === undefined
+        ? null
+        : pluginDetailOf({
+            list,
+            cards,
+            id: state.id,
+            uninstall: state.uninstall,
+            isDisableOpen: state.isDisableOpen,
+          }),
+    [list, cards, state.id, state.uninstall, state.isDisableOpen],
+  );
   if (list === undefined || detail === null) {
     return <p className={styles.empty}>{text.texts.gone}</p>;
   }
+  const nameOf = (id: string) => list.plugins.find((plugin) => plugin.id === id)?.name;
   return (
     <div className={styles.body}>
       <Head detail={detail} model={model} />
-      {detail.notices.map((notice, index) => (
-        <NoticeLine
-          key={notice.id ?? index}
-          notice={{ ...notice, actions: notice.actions.filter((action) => action !== 'details') }}
-          list={list}
-          onAction={(action) => {
-            const commands = { logs: 'openLog', reload: 'reload', rollback: 'rollback' } as const;
-            if (action === 'logs' || action === 'reload' || action === 'rollback') {
-              void model.dispatch(commands[action], {});
-            }
-          }}
-          onDismiss={(noticeId) => void model.dispatch('dismissNotice', { noticeId })}
-        />
-      ))}
+      <NoticeLines
+        notices={detail.notices}
+        nameOf={nameOf}
+        onAction={(key, action) => void model.dispatch('runNoticeAction', { key, action })}
+        onDismiss={(noticeId) => void model.dispatch('dismissNotice', { noticeId })}
+      />
       {state.failure === null ? null : (
         <SettingsNotice tone={DANGER} text={text.failure(state.failure)} />
       )}
       <StatusBlock detail={detail} model={model} />
-      <VersionsBlock
-        plugin={detail.plugin}
-        model={model}
-        canRollback={detail.actions.canRollback}
-      />
-      <LatestBlock plugin={detail.plugin} />
-      <RequirementsBlock detail={detail} list={list} />
+      {detail.versions === null ? null : <VersionsBlock versions={detail.versions} model={model} />}
+      {detail.latest === null ? null : <LatestBlock latest={detail.latest} />}
+      <RequirementsBlock requirements={detail.requirements} />
       <Block title={text.texts.capabilitiesTitle}>
         <TrustLines trust={detail.trust} />
         <CapabilityList capabilities={detail.capabilities} />
       </Block>
       <ContributesBlock detail={detail} />
-      <InfoBlock plugin={detail.plugin} />
-      <UninstallBlock detail={detail} state={state} model={model} />
+      <InfoBlock detail={detail} />
+      <UninstallBlock detail={detail} model={model} />
     </div>
   );
 }

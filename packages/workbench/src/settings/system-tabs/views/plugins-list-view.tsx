@@ -1,4 +1,4 @@
-import type { MarketPlugin, PluginList } from '@openatelier/protocol';
+import type { DisplayText, MarketPlugin } from '@openatelier/protocol';
 import { MARKET_CATEGORIES } from '@openatelier/protocol';
 import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
 import {
@@ -10,24 +10,20 @@ import {
   type ViewProps,
 } from '@openatelier/ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { PluginCardAction, PluginCardView } from '../models/plugin-cards.ts';
+import type { NoticeAction, NoticeView } from '../models/plugin-notices.ts';
 import {
-  noticesOf,
-  updateCountOf,
-  type NoticeAction,
-  type NoticeView,
-} from '../models/plugin-notices.ts';
-import {
-  installedPageOf,
-  marketPageOf,
+  pluginsListViewOf,
   type DisplayOf,
   type InstalledFilters,
   type InstalledPage,
+  type ListedCard,
+  type MarketPage,
   type MarketStatusFilter,
   type PluginFilters,
+  type PluginsListView as ListView,
 } from '../models/plugin-pages.ts';
 import { PLUGIN_DETAIL_KIND, type pluginsListModel } from '../models/plugins.ts';
-import { PluginCard } from './plugin-card.tsx';
+import { PluginCard, type PluginCardHandlers } from './plugin-card.tsx';
 import { usePluginText } from './plugin-text.ts';
 import styles from './plugins-view.module.css';
 
@@ -45,44 +41,6 @@ const INSTALLED_STATUSES = ['all', 'enabled', 'disabled', 'updates', 'problems']
 const MARKET_STATUSES = ['all', 'not-installed', 'installed', 'updates'] as const;
 const SORTS = ['updates-first', 'name'] as const;
 
-function ignore(): void {
-  // 只是写出来的主操作：点了什么都不做
-}
-
-// 卡上主操作对应的命令；只是写出来的（在做的、已装、一直开着、要先更新软件）什么都不做
-function cardCommandsOf(
-  model: ListHandle,
-  id: string,
-): Readonly<Record<PluginCardAction['kind'], (isOn: boolean) => void>> {
-  return {
-    update: () => void model.dispatch('update', { ids: [id] }),
-    install: () => void model.dispatch('install', { ids: [id] }),
-    retry: () => void model.dispatch('reload', { id }),
-    rollback: () => void model.dispatch('rollback', { id }),
-    logs: () => void model.dispatch('openLog', { id }),
-    toggle: (isOn) => void model.dispatch('setEnabled', { id, isEnabled: isOn }),
-    import: () => void model.dispatch('openImport', {}),
-    details: () => void model.dispatch('openDetail', { id }),
-    progress: ignore,
-    installed: ignore,
-    locked: ignore,
-    'needs-app': ignore,
-  };
-}
-
-function dispatchNoticeAction(model: ListHandle, notice: NoticeView, action: NoticeAction): void {
-  const id = notice.pluginId ?? '';
-  const commands: Readonly<Record<NoticeAction, () => void>> = {
-    details: () => void model.dispatch('openDetail', { id }),
-    logs: () => void model.dispatch('openLog', { id }),
-    reload: () => void model.dispatch('reload', { id }),
-    rollback: () => void model.dispatch('rollback', { id }),
-    'update-all': () => void model.dispatch('update', { ids: [] }),
-    check: () => void model.dispatch('check', {}),
-  };
-  commands[action]();
-}
-
 const NOTICE_ACTION_KEYS = {
   details: 'actionDetails',
   logs: 'actionLogs',
@@ -92,16 +50,16 @@ const NOTICE_ACTION_KEYS = {
   check: 'actionCheckAgain',
 } as const;
 
-/** 顶上的一条提示：一句话、出路按钮、能关的带「×」。 */
-export function NoticeLine(props: {
+/** 顶上的一条提示：一句话、出路按钮、能关的带「×」。`nameOf` 取插件的名字，`now` 算「几分钟前」。 */
+function NoticeLine(props: {
   readonly notice: NoticeView;
-  readonly list: PluginList;
+  readonly nameOf: (id: string) => DisplayText | undefined;
   readonly onAction: (action: NoticeAction) => void;
   readonly onDismiss: (noticeId: string) => void;
 }): ReactNode {
-  const { notice, list, onAction, onDismiss } = props;
+  const { notice, nameOf, onAction, onDismiss } = props;
   const text = usePluginText();
-  const nameOf = (id: string) => list.plugins.find((plugin) => plugin.id === id)?.name;
+  const now = useNow();
   const toneClass = { bad: styles.noticeBad, warn: styles.noticeWarn, info: undefined }[
     notice.tone
   ];
@@ -112,7 +70,7 @@ export function NoticeLine(props: {
       role={ROLE_STATUS}
       data-notice={notice.code}
     >
-      <span className={styles.noticeText}>{text.notice(notice, nameOf)}</span>
+      <span className={styles.noticeText}>{text.notice(notice, nameOf, now)}</span>
       {notice.actions.map((action) => (
         <button
           key={action}
@@ -133,6 +91,29 @@ export function NoticeLine(props: {
           {CLOSE_MARK}
         </button>
       )}
+    </div>
+  );
+}
+
+/** 一排提示：列表卡顶上、详情里这个插件的都用它。 */
+export function NoticeLines(props: {
+  readonly notices: readonly NoticeView[];
+  readonly nameOf: (id: string) => DisplayText | undefined;
+  readonly onAction: (key: string, action: NoticeAction) => void;
+  readonly onDismiss: (noticeId: string) => void;
+}): ReactNode {
+  const { nameOf, onAction, onDismiss } = props;
+  return (
+    <div className={styles.notices}>
+      {props.notices.map((notice) => (
+        <NoticeLine
+          key={notice.key}
+          notice={notice}
+          nameOf={nameOf}
+          onAction={(action) => onAction(notice.key, action)}
+          onDismiss={onDismiss}
+        />
+      ))}
     </div>
   );
 }
@@ -212,12 +193,21 @@ function CommonFilters<Status extends string>(props: {
   );
 }
 
+function handlersOf(model: ListHandle, id: string): PluginCardHandlers {
+  return {
+    onOpen: () => void model.dispatch('openDetail', { id }),
+    onAction: () => void model.dispatch('runCardAction', { id }),
+    onDismiss: () => void model.dispatch('dismissUninstalled', { id }),
+    onConfirmDisable: () => void model.dispatch('confirmDisable', { id }),
+    onCancelDisable: () => void model.dispatch('cancelDisable', {}),
+  };
+}
+
 function CardGrid(props: {
-  readonly cards: readonly PluginCardView[];
+  readonly cards: readonly ListedCard[];
   readonly model: ListHandle;
-  readonly onDismiss?: (id: string) => void;
 }): ReactNode {
-  const { model, onDismiss } = props;
+  const { model } = props;
   const isOpenNext = useIsOpenNext();
   return (
     <div className={styles.grid}>
@@ -226,15 +216,7 @@ function CardGrid(props: {
           key={card.id}
           card={card}
           isCurrent={isOpenNext(PLUGIN_DETAIL_KIND, { id: card.id })}
-          onOpen={() => void model.dispatch('openDetail', { id: card.id })}
-          onAction={(action, isOn) => cardCommandsOf(model, card.id)[action.kind](isOn ?? true)}
-          onDismiss={
-            onDismiss !== undefined &&
-            card.status === 'formerly-installed' &&
-            card.action.kind === 'import'
-              ? () => onDismiss(card.id)
-              : undefined
-          }
+          handlers={handlersOf(model, card.id)}
         />
       ))}
     </div>
@@ -279,14 +261,12 @@ function InstalledGroups(props: {
 }
 
 function InstalledPageView(props: {
-  readonly list: PluginList;
+  readonly page: InstalledPage;
   readonly filters: InstalledFilters;
-  readonly displayOf: DisplayOf;
   readonly model: ListHandle;
 }): ReactNode {
-  const { list, filters, displayOf, model } = props;
+  const { page, filters, model } = props;
   const text = usePluginText();
-  const page = useMemo(() => installedPageOf(list, filters, displayOf), [list, filters, displayOf]);
   return (
     <>
       <CommonFilters
@@ -315,9 +295,7 @@ function InstalledPageView(props: {
           <CardGrid cards={page.attention} model={model} />
         </section>
       )}
-      {page.total === 0 && page.groups.every((group) => group.cards.length === 0) ? (
-        <p className={styles.empty}>{text.texts.noInstalled}</p>
-      ) : null}
+      {page.isEmpty ? <p className={styles.empty}>{text.texts.noInstalled}</p> : null}
       <InstalledGroups groups={page.groups} model={model} />
       <div className={styles.note}>
         <button
@@ -333,14 +311,12 @@ function InstalledPageView(props: {
 }
 
 function MarketPageView(props: {
-  readonly list: PluginList;
+  readonly page: MarketPage;
   readonly filters: PluginFilters<MarketStatusFilter>;
-  readonly displayOf: DisplayOf;
   readonly model: ListHandle;
 }): ReactNode {
-  const { list, filters, displayOf, model } = props;
+  const { page, filters, model } = props;
   const text = usePluginText();
-  const page = useMemo(() => marketPageOf(list, filters, displayOf), [list, filters, displayOf]);
   return (
     <>
       <CommonFilters
@@ -364,15 +340,9 @@ function MarketPageView(props: {
         </div>
       ) : null}
       {page.isIndexMissing ? <p className={styles.empty}>{text.texts.indexMissing}</p> : null}
-      {page.cards.length === 0 && !page.isIndexMissing ? (
-        <p className={styles.empty}>{text.texts.noneMatched}</p>
-      ) : null}
+      {page.isNoneMatched ? <p className={styles.empty}>{text.texts.noneMatched}</p> : null}
       <section className={styles.group}>
-        <CardGrid
-          cards={page.cards}
-          model={model}
-          onDismiss={(id) => void model.dispatch('dismissUninstalled', { id })}
-        />
+        <CardGrid cards={page.cards} model={model} />
       </section>
     </>
   );
@@ -388,15 +358,10 @@ function useNow(): number {
   return now;
 }
 
-function TopBar(props: {
-  readonly list: PluginList;
-  readonly page: 'installed' | 'market';
-  readonly model: ListHandle;
-}): ReactNode {
-  const { list, page, model } = props;
+function TopBar(props: { readonly top: ListView['top']; readonly model: ListHandle }): ReactNode {
+  const { top, model } = props;
   const text = usePluginText();
   const now = useNow();
-  const updates = updateCountOf(list);
   return (
     <div className={styles.top}>
       <div className={styles.segments}>
@@ -405,7 +370,7 @@ function TopBar(props: {
             key={each}
             type={PLAIN_BUTTON}
             className={styles.segment}
-            aria-pressed={page === each}
+            aria-pressed={top.page === each}
             onClick={() => void model.dispatch('setPage', { page: each })}
           >
             {each === 'installed' ? text.texts.pageInstalled : text.texts.pageMarket}
@@ -414,23 +379,23 @@ function TopBar(props: {
       </div>
       <span className={styles.spacer} />
       <span className={styles.muted}>
-        {list.index.isChecking ? text.texts.checking : text.checked(list.index.fetchedAt, now)}
+        {top.isChecking ? text.texts.checking : text.checked(top.fetchedAt, now)}
       </span>
       <button
         type={PLAIN_BUTTON}
         className={styles.button}
-        disabled={list.index.isChecking}
+        disabled={top.isChecking}
         onClick={() => void model.dispatch('check', {})}
       >
         {text.texts.checkUpdates}
       </button>
-      {updates === 0 ? null : (
+      {top.updateAllCount === 0 ? null : (
         <button
           type={PLAIN_BUTTON}
           className={styles.primary}
-          onClick={() => void model.dispatch('update', { ids: [] })}
+          onClick={() => void model.dispatch('updateAll', {})}
         >
-          {formatMessage(text.texts.updateAll, { count: updates })}
+          {formatMessage(text.texts.updateAll, { count: top.updateAllCount })}
         </button>
       )}
       <button
@@ -462,42 +427,33 @@ export function PluginsListView(props: ViewProps<ListHandle>): ReactNode {
   const text = usePluginText();
   const displayOf = useDisplayOf(text);
   const { list } = state.market;
-  if (list === undefined) {
+  const view = useMemo(
+    () => (list === undefined ? null : pluginsListViewOf({ ...state, list }, displayOf)),
+    [state, list, displayOf],
+  );
+  if (list === undefined || view === null) {
     return <p className={styles.empty}>{text.texts['failure:UNAVAILABLE']}</p>;
   }
+  const nameOf = (id: string) => list.plugins.find((plugin) => plugin.id === id)?.name;
   return (
-    <div className={subtleScrollbar} data-plugins-page={state.page}>
-      <TopBar list={list} page={state.page} model={model} />
-      <div className={styles.notices}>
-        {noticesOf(list).map((notice, index) => (
-          <NoticeLine
-            key={notice.id ?? `${notice.code}-${index}`}
-            notice={notice}
-            list={list}
-            onAction={(action) => dispatchNoticeAction(model, notice, action)}
-            onDismiss={(noticeId) => void model.dispatch('dismissNotice', { noticeId })}
-          />
-        ))}
-      </div>
+    <div className={subtleScrollbar} data-plugins-page={view.top.page}>
+      <TopBar top={view.top} model={model} />
+      <NoticeLines
+        notices={view.notices}
+        nameOf={nameOf}
+        onAction={(key, action) => void model.dispatch('runNoticeAction', { key, action })}
+        onDismiss={(noticeId) => void model.dispatch('dismissNotice', { noticeId })}
+      />
       {state.failure === null ? null : (
         <div className={styles.failure}>
           <SettingsNotice tone={DANGER} text={text.failure(state.failure)} />
         </div>
       )}
-      {state.page === 'installed' ? (
-        <InstalledPageView
-          list={list}
-          filters={state.installedFilters}
-          displayOf={displayOf}
-          model={model}
-        />
-      ) : (
-        <MarketPageView
-          list={list}
-          filters={state.marketFilters}
-          displayOf={displayOf}
-          model={model}
-        />
+      {view.installed === null ? null : (
+        <InstalledPageView page={view.installed} filters={state.installedFilters} model={model} />
+      )}
+      {view.market === null ? null : (
+        <MarketPageView page={view.market} filters={state.marketFilters} model={model} />
       )}
     </div>
   );

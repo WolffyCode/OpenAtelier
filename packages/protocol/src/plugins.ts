@@ -123,6 +123,8 @@ export const latestPluginSchema = z.object({
   isInstallable: z.boolean(),
   /** 装不了的原因（要先更新软件、要先装系统插件……）。 */
   blockedBy: pluginDiagnosticSchema.optional(),
+  /** 这一版要哪些系统插件、最早第几版（总清单条目里流水线推的），详情「新版本」那一节写它。 */
+  requires: z.object({ plugins: z.record(z.string(), requiredPluginSchema) }),
 });
 
 /** 总清单里最新的一版，见 {@link latestPluginSchema}。 */
@@ -235,6 +237,10 @@ export const marketPluginSchema = z.object({
     /** 插进了哪些扩展点，各几条。 */
     extensions: z.record(z.string(), z.number().int().nonnegative()),
   }),
+  /**
+   * 在用的这一版要什么：装着的取它自己的产物清单（服务、口子；系统插件的最低版本只有总清单条目里推过，装着的这一版不带），
+   * 没装的取总清单那一版。新版本要什么在 `latest.requires`。
+   */
   requires: z.object({
     services: z.record(z.string(), z.object({ version: z.string(), optional: z.boolean() })),
     extensionPoints: z.record(z.string(), z.string()),

@@ -1,6 +1,6 @@
 import { testConfirmCard, testMarketPlugin, testPluginList } from '@openatelier/protocol/testing';
 import { describe, expect, test } from 'vitest';
-import { confirmedTargetsOf, stepCardOf, type StepTracking } from './plugin-steps.ts';
+import { confirmedTargetsOf, stepCardOf, stepViewOf, type StepTracking } from './plugin-steps.ts';
 
 const AT = '2026-12-11T08:00:00.000Z';
 const OPERATION = 'operation-1';
@@ -10,6 +10,7 @@ const MARKET: StepTracking = {
   operationId: OPERATION,
   confirmed: null,
   isCanceled: false,
+  retry: { action: 'install', ids: [PLUGIN] },
 };
 
 function withOperation(kind: string, progress?: number) {
@@ -84,6 +85,7 @@ describe('步骤卡走到哪一步（需求 0257）', () => {
       operationId: null,
       confirmed: null,
       isCanceled: false,
+      retry: null,
     };
     expect(stepCardOf(picking, { list: testPluginList(), cards: [] })).toMatchObject({
       steps: ['pick', 'verify', 'confirm', 'swap', 'done'],
@@ -115,13 +117,163 @@ describe('步骤卡走到哪一步（需求 0257）', () => {
       items: [{ ...item, change: 'uninstall' }, other],
     });
     const targets = confirmedTargetsOf(card, ['tester.other']);
-    expect(targets).toEqual([{ id: PLUGIN, version: null }]);
+    expect(targets).toEqual([{ id: PLUGIN, name: item.plugin.name, version: null, isAsked: true }]);
     const uninstall: StepTracking = {
       flow: 'uninstall',
       operationId: OPERATION,
       confirmed: targets,
       isCanceled: false,
+      retry: null,
     };
     expect(stepCardOf(uninstall, { list: testPluginList(), cards: [] }).phase.step).toBe('done');
+  });
+
+  test('退回、卸载还在准备确认卡（host 在核对）：算在确认那一步，能取消', () => {
+    const rollback: StepTracking = { ...MARKET, flow: 'rollback', retry: null };
+    expect(stepCardOf(rollback, { list: withOperation('verifying'), cards: [] })).toMatchObject({
+      steps: ['confirm', 'swap', 'done'],
+      currentIndex: 0,
+      canCancel: true,
+    });
+  });
+});
+
+describe('步骤卡要画的（需求 0257，定稿第 4.4.7 节）', () => {
+  const empty = { list: testPluginList(), cards: [] };
+
+  test('步骤条：做完的打勾、正在的高亮、没轮到的写数字；换上那一步各流程叫法不同', () => {
+    const view = stepViewOf({
+      tracking: MARKET,
+      market: { list: withOperation('verifying'), cards: [] },
+      unchecked: [],
+      path: '',
+    });
+    expect(view.steps.map(({ state }) => state)).toEqual([
+      'done',
+      'current',
+      'todo',
+      'todo',
+      'todo',
+    ]);
+    expect(view.steps.map(({ labelKey }) => labelKey)).toEqual([
+      'download',
+      'verify',
+      'confirm',
+      'swap',
+      'done',
+    ]);
+    const importing: StepTracking = { ...MARKET, flow: 'import', operationId: null, retry: null };
+    expect(
+      stepViewOf({ tracking: importing, market: empty, unchecked: [], path: '' }).steps[3]
+        ?.labelKey,
+    ).toBe('swap-import');
+  });
+
+  test('还点不了的主操作灰着写在做什么，不藏；选包时路径空着「导入」灰着；换上中「取消」也灰着', () => {
+    expect(
+      stepViewOf({
+        tracking: MARKET,
+        market: { list: withOperation('verifying'), cards: [] },
+        unchecked: [],
+        path: '',
+      }),
+    ).toMatchObject({
+      primary: { kind: 'busy', labelKey: 'verify', isEnabled: false },
+      cancel: { isEnabled: true },
+    });
+    const picking: StepTracking = { ...MARKET, flow: 'import', operationId: null, retry: null };
+    expect(
+      stepViewOf({ tracking: picking, market: empty, unchecked: [], path: '  ' }).primary,
+    ).toEqual({ kind: 'import', isEnabled: false });
+    expect(
+      stepViewOf({ tracking: picking, market: empty, unchecked: [], path: '/a.oaplugin' }).primary,
+    ).toEqual({ kind: 'import', isEnabled: true });
+    const confirmed = { ...MARKET, confirmed: [] };
+    expect(
+      stepViewOf({
+        tracking: confirmed,
+        market: { list: withOperation('swapping'), cards: [] },
+        unchecked: [],
+        path: '',
+      }),
+    ).toMatchObject({
+      primary: { kind: 'busy', labelKey: 'swap', isEnabled: false },
+      cancel: { isEnabled: false },
+    });
+  });
+
+  test('确认那一步：主按钮按卡写、勾掉的不算个数', () => {
+    const [item] = testConfirmCard().items;
+    if (item === undefined) {
+      throw new Error('测试的确认卡上要有一项');
+    }
+    const other = {
+      ...item,
+      reason: 'changedTogether',
+      change: 'update',
+      plugin: { ...item.plugin, id: 'tester.other' },
+    };
+    const card = testConfirmCard({
+      operationId: OPERATION,
+      items: [{ ...item, change: 'update' }, other],
+    });
+    const market = { list: withOperation('awaiting-confirm'), cards: [card] };
+    expect(stepViewOf({ tracking: MARKET, market, unchecked: [], path: '' }).primary).toEqual({
+      kind: 'confirm',
+      label: 'update',
+      count: 2,
+      isEnabled: true,
+    });
+    expect(
+      stepViewOf({ tracking: MARKET, market, unchecked: ['tester.other'], path: '' }).primary,
+    ).toMatchObject({ count: 1 });
+  });
+
+  test('生效：只点了一个插件时「看「x」」；没做成：导入「换一个文件…」、装记着发了什么就「重试」；左下写什么都没变', () => {
+    const card = testConfirmCard({ operationId: OPERATION });
+    const confirmed = { ...MARKET, confirmed: confirmedTargetsOf(card, []) };
+    const live = testPluginList({ plugins: [testMarketPlugin({ version: '0.1.0-beta' })] });
+    expect(
+      stepViewOf({
+        tracking: confirmed,
+        market: { list: live, cards: [] },
+        unchecked: [],
+        path: '',
+      }),
+    ).toMatchObject({
+      primary: { kind: 'view-plugin', pluginId: PLUGIN },
+      cancel: null,
+      isNothingChanged: false,
+    });
+    const failed = {
+      list: testPluginList({
+        notices: [
+          { id: 'n', operationId: OPERATION, problem: { code: 'operation-failed', at: AT } },
+        ],
+      }),
+      cards: [],
+    };
+    expect(stepViewOf({ tracking: MARKET, market: failed, unchecked: [], path: '' })).toMatchObject(
+      {
+        primary: { kind: 'retry' },
+        isNothingChanged: true,
+      },
+    );
+    const importing: StepTracking = { ...MARKET, flow: 'import', retry: null };
+    expect(
+      stepViewOf({ tracking: importing, market: failed, unchecked: [], path: '' }).primary,
+    ).toEqual({ kind: 'pick-again', isEnabled: true });
+    expect(
+      stepViewOf({
+        tracking: { ...MARKET, isCanceled: true },
+        market: empty,
+        unchecked: [],
+        path: '',
+      }),
+    ).toMatchObject({
+      primary: null,
+      cancel: null,
+      isNothingChanged: true,
+    });
   });
 });

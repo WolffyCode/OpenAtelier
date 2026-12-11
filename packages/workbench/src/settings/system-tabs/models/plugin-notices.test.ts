@@ -1,4 +1,4 @@
-import { testMarketPlugin, testPluginList } from '@openatelier/protocol/testing';
+import { testLatestPlugin, testMarketPlugin, testPluginList } from '@openatelier/protocol/testing';
 import { describe, expect, test } from 'vitest';
 import { badgeOf, noticesOf, shouldAutoCheck, toneOfNotice } from './plugin-notices.ts';
 
@@ -57,8 +57,8 @@ describe('顶上的提示（需求 0257）', () => {
         error: { kind: 'http', status: 503 },
       },
       plugins: [
-        testMarketPlugin({ id: 'a.b', hasUpdate: true }),
-        testMarketPlugin({ id: 'a.c', hasUpdate: true }),
+        testMarketPlugin({ id: 'a.b', hasUpdate: true, latest: testLatestPlugin() }),
+        testMarketPlugin({ id: 'a.c', hasUpdate: true, latest: testLatestPlugin() }),
       ],
     });
     const notices = noticesOf(list);
@@ -74,6 +74,17 @@ describe('顶上的提示（需求 0257）', () => {
         code: 'updates-available',
         params: { count: 2 },
         actions: ['update-all'],
+      }),
+    ]);
+    // 从没拉到过：换一句，不带上次的时间（不留空括号）
+    const never = testPluginList({
+      index: { fetchedAt: null, sequence: null, isChecking: false, error: { kind: 'network' } },
+    });
+    expect(noticesOf(never)).toEqual([
+      expect.objectContaining({
+        key: 'index-network-never',
+        code: 'index-network-never',
+        params: {},
       }),
     ]);
   });

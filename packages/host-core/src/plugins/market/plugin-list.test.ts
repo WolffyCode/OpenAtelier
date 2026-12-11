@@ -114,6 +114,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       changes: [],
       capabilities: [],
       isInstallable: true,
+      requires: { plugins: {} },
     };
     const plugin = marketPluginOf({
       id: CARD,
@@ -131,6 +132,34 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       hasUpdate: false,
     });
     expect(plugin).not.toHaveProperty('version');
+  });
+
+  test('装着旧版、总清单里是新版：要求取装着那一版自己的清单，新版要的系统插件只在 latest 里（不拿新版的要求当在用的）', () => {
+    const entry = pluginEntryOf(CARD, '0.3.0-beta', {
+      requires: {
+        services: { [`${SERVICE}/other`]: '2.0' },
+        plugins: { [SERVICE]: { minVersion: '0.3.0-beta', optional: false } },
+      },
+    });
+    const latest = {
+      version: '0.3.0-beta',
+      publishedAt: AT,
+      size: 1,
+      minApp: '0.0.1-beta',
+      changes: [],
+      capabilities: [],
+      isInstallable: true,
+      requires: { plugins: entry.requires.plugins },
+    };
+    const plugin = marketPluginOf(viewOf({ entry, latest, hasUpdate: true }));
+    expect(plugin.requires).toEqual({
+      services: { [ECHO]: { version: '1.1', optional: false } },
+      extensionPoints: CARD_V2.manifest.requires?.extensionPoints,
+      plugins: {},
+    });
+    expect(plugin.latest?.requires.plugins).toEqual({
+      [SERVICE]: { minVersion: '0.3.0-beta', optional: false },
+    });
   });
 
   test('卸载过的个人插件：名字、图标取卸载记录，带「以前装过」，latest 是 null', () => {

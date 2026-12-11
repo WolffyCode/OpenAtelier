@@ -192,6 +192,7 @@ export {
 export { PageLoader, type PageLoaderOptions } from './plugins/page-loader.ts';
 export { startPagePlugins, type PagePluginsParts } from './plugins/page-plugins.ts';
 export {
+  PLUGIN_MARKET_NOT_CONNECTED,
   PluginMarketService,
   type PluginMarketMethod,
   type PluginMarketView,

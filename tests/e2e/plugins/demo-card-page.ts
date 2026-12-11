@@ -47,16 +47,24 @@ export const CARD_V2: PlacedPluginRequest = { ...CARD_V1, version: V2, overlay: 
 export const AT = { x: 200, y: 200 };
 const SCRIPT_RESOURCE = 'script';
 
+/** {@link withDemoHost} 的选项：从哪个假市场拉总清单、数据目录放哪（不给就建一个临时的）。 */
+interface DemoHostOptions {
+  readonly market?: { readonly baseUrl: string };
+  readonly home?: string;
+}
+
 /** 起一台插件仓里放好这几个插件的 host（给了假市场就从它拉总清单），跑完 `work` 停掉。 */
 export async function withDemoHost(
   plugins: readonly PlacedPluginRequest[],
   work: (host: HostProcess) => Promise<void>,
-  market?: { readonly baseUrl: string },
+  options: DemoHostOptions = {},
 ): Promise<void> {
+  const { market, home } = options;
   const host = await startHostWithPlugins({
     entry: HOST_ENTRY,
     plugins,
     ...(market === undefined ? {} : { market }),
+    ...(home === undefined ? {} : { home }),
   });
   try {
     await work(host);
@@ -68,11 +76,12 @@ export async function withDemoHost(
 /** 发到假市场的一个插件：现打成包（用测试钥匙签）再发。 */
 export type PublishedDemo = PlacedPluginRequest & { readonly id: string };
 
-/** {@link withDemoMarket} 交给 `work` 的：host、管插件的客户端、再发一批包（连同新的总清单）。 */
+/** {@link withDemoMarket} 交给 `work` 的：host、管插件的客户端、再发一批包（连同新的总清单）、关掉假市场（之后连不上）。 */
 export interface DemoMarket {
   readonly host: HostProcess;
   readonly control: PluginControl;
   readonly publish: (plugins: readonly PublishedDemo[]) => Promise<void>;
+  readonly goOffline: () => Promise<void>;
 }
 
 /**
@@ -105,17 +114,22 @@ export async function withDemoMarket(
       await started.publish(published);
     };
     await publish(setup.published);
+    // 关掉以后收尾就不用再关
+    const goOffline = async (): Promise<void> => {
+      market = undefined;
+      await started.close();
+    };
     await withDemoHost(
       setup.placed,
       async (host) => {
         const control = await openPluginControl(host);
         try {
-          await work({ host, control, publish });
+          await work({ host, control, publish, goOffline });
         } finally {
           control.close();
         }
       },
-      started,
+      { market: started },
     );
   } finally {
     await market?.close();

@@ -3,6 +3,7 @@ export { testProductManifestOf } from './product-manifest.ts';
 export {
   testAvailablePlugin,
   testConfirmCard,
+  testLatestPlugin,
   testMarketPlugin,
   testPluginList,
 } from './plugin-list.ts';

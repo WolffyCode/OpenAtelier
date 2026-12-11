@@ -356,6 +356,28 @@
   height: 100%;
   background: var(--oa-accent);
 }
+/* 步骤卡底下一排固定在卡的下边：内容长了只滚中间，它不动（定稿第 4.4.7 节） */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -18px -18px;
+  padding: 10px 18px;
+  background: var(--oa-island);
+  border-top: 1px solid var(--oa-card-border);
+}
+.impact {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--oa-card-border);
+  cursor: default;
+}
 .actions {
   display: flex;
   justify-content: flex-end;

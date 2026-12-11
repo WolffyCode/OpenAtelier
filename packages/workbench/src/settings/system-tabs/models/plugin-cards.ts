@@ -1,4 +1,4 @@
-import type { DisplayText, MarketPlugin, PluginOperation } from '@openatelier/protocol';
+import type { DisplayText, MarketPlugin, PluginList, PluginOperation } from '@openatelier/protocol';
 
 /*
  * 「界面插件」页签上一张插件卡要的东西（需求 0257，设置定稿第 4.4.4 节「一张卡只留六样」）：已安装、插件市场两页用同一种卡。
@@ -51,6 +51,27 @@ type PluginCardStatus =
   | 'not-installed'
   | 'formerly-installed';
 
+/** 卡上「谁做的」：OpenAtelier 出的，或者个人插件自报的作者。 */
+type CardSource =
+  | { readonly by: 'openatelier' }
+  | { readonly by: 'author'; readonly author: string }
+  | { readonly by: 'unknown-author' };
+
+function sourceOf(plugin: MarketPlugin): CardSource {
+  if (plugin.kind !== 'personal') {
+    return { by: 'openatelier' };
+  }
+  return plugin.author === undefined
+    ? { by: 'unknown-author' }
+    : { by: 'author', author: plugin.author };
+}
+
+/**
+ * 主操作那一格怎么画：`switch` 开关；`button` 能点的按钮（`isPrimary` 蓝色）；`label` 只写出来、点不了（在做的、已装、一直开着、
+ * 要先更新软件）。
+ */
+type ActionMode = 'switch' | 'button' | 'label';
+
 /** 一张插件卡：图标、名字、来源、一句话、版本和状态、一个主操作。 */
 export interface PluginCardView {
   readonly id: string;
@@ -58,18 +79,39 @@ export interface PluginCardView {
   readonly icon: string | undefined;
   readonly description: DisplayText | undefined;
   readonly kind: MarketPlugin['kind'];
-  /** 个人插件自报的作者；系统、官方插件写 OpenAtelier，不用这一项。 */
-  readonly author: string | undefined;
-  /** 装着的这一版从哪来；没装是 undefined。 */
-  readonly origin: MarketPlugin['origin'];
-  /** 在用的版本；没装的是 undefined（市场里写最新的那一版）。 */
+  /** 来源那一行：系统、官方插件「OpenAtelier · 种类」，个人插件「作者 · 个人插件」（没写作者只写「个人插件」）。 */
+  readonly source: CardSource;
+  /** 版本那一格先写的：在用的；没装的写最新那一版，以前装过的写最后装的那一版。 */
   readonly version: string | undefined;
-  /** 有新版本时「在用 → 新」的新那一个；市场里没装的是最新的那一版。 */
+  /** 有新版本时「在用 → 新」的新那一个；别的时候没有箭头。 */
   readonly nextVersion: string | undefined;
   readonly status: PluginCardStatus | null;
+  /** 状态写红字（有问题的卡）。 */
+  readonly isStatusBad: boolean;
   readonly action: PluginCardAction;
+  readonly actionMode: ActionMode;
+  /** 开关此刻开着没有（`actionMode` 是 `switch` 时用）。 */
+  readonly isSwitchOn: boolean;
+  readonly isActionPrimary: boolean;
+  /** 连不上时「安装」「更新」灰着（定稿第 4.4.5 节）；别的照常能点。 */
+  readonly isActionEnabled: boolean;
+  /** 「一直开着」悬停时说为什么。 */
+  readonly hasLockedHint: boolean;
+  /** 以前装过的个人插件卡上多一个「不再显示」（只在插件市场里）。 */
+  readonly canDismiss: boolean;
   /** 卡的框：有新版本淡蓝、有问题淡红、停用的淡下去、没装的系统插件虚线。 */
   readonly tone: 'normal' | 'update' | 'problem' | 'dimmed' | 'placeholder';
+}
+
+/** 算卡要的此刻的情况：连没连上总清单。 */
+export interface CardContext {
+  /** 上一次拉总清单是连不上（装、更新要下载，灰着）。 */
+  readonly isOffline: boolean;
+}
+
+/** 此刻能不能下载：上一次拉总清单连不上就当不能（`index.error.kind` 是 `network`）。 */
+export function cardContextOf(list: PluginList): CardContext {
+  return { isOffline: list.index.error?.kind === 'network' };
 }
 
 /** 装着没有：卸载过的、只在总清单里的都没有 `version`。 */
@@ -204,47 +246,98 @@ function notInstalledStatusOf(plugin: MarketPlugin): PluginCardStatus {
 /**
  * 「已安装」里的一张卡（没装的系统插件也在这一页，灰着带「安装」）。
  */
-export function installedCardOf(plugin: MarketPlugin): PluginCardView {
+export function installedCardOf(plugin: MarketPlugin, context: CardContext): PluginCardView {
   const isThere = isInstalled(plugin);
   const action = isThere
     ? (pendingActionOf(plugin) ?? idleActionOf(plugin))
     : notInstalledActionOf(plugin);
   const status = isThere ? installedStatusOf(plugin) : notInstalledStatusOf(plugin);
-  return cardOf(plugin, { action, status });
+  return cardOf(plugin, { action, status, context, canDismiss: false });
 }
 
 /**
- * 「插件市场」里的一张卡：没装的「安装」，装了的有新版本「更新」、没有「✓ 已安装」，以前装过的个人插件「从本地导入…」。
+ * 「插件市场」里的一张卡：没装的「安装」，装了的有新版本「更新」、没有「✓ 已安装」，以前装过的个人插件「从本地导入…」
+ * 「不再显示」。
  */
-export function marketCardOf(plugin: MarketPlugin): PluginCardView {
+export function marketCardOf(plugin: MarketPlugin, context: CardContext): PluginCardView {
   if (!isInstalled(plugin)) {
-    return cardOf(plugin, {
-      action: notInstalledActionOf(plugin),
-      status: plugin.uninstalled === undefined ? null : 'formerly-installed',
-    });
+    const action = notInstalledActionOf(plugin);
+    const status = plugin.uninstalled === undefined ? null : 'formerly-installed';
+    return cardOf(plugin, { action, status, context, canDismiss: action.kind === 'import' });
   }
   const pending = plugin.operation === undefined ? updateActionOf(plugin) : pendingActionOf(plugin);
-  return cardOf(plugin, { action: pending ?? { kind: 'installed' }, status: null });
+  const action = pending ?? { kind: 'installed' };
+  return cardOf(plugin, { action, status: null, context, canDismiss: false });
+}
+
+// 只写出来、点不了的：在做的操作、已装、一直开着、要先更新软件
+const LABEL_ACTIONS: ReadonlySet<PluginCardAction['kind']> = new Set([
+  'progress',
+  'installed',
+  'locked',
+  'needs-app',
+]);
+const PRIMARY_ACTIONS: ReadonlySet<PluginCardAction['kind']> = new Set(['update', 'install']);
+// 要下载的：连不上时灰着
+const DOWNLOADING_ACTIONS: ReadonlySet<PluginCardAction['kind']> = new Set(['update', 'install']);
+
+function actionModeOf(action: PluginCardAction): ActionMode {
+  if (action.kind === 'toggle') {
+    return 'switch';
+  }
+  return LABEL_ACTIONS.has(action.kind) ? 'label' : 'button';
+}
+
+// 版本那一格：装着的写在用的、有新版本再加箭头；没装的写最后装过的那一版，从没装过的写最新那一版
+function versionsOf(plugin: MarketPlugin): Pick<PluginCardView, 'version' | 'nextVersion'> {
+  if (isInstalled(plugin)) {
+    return {
+      version: plugin.version,
+      nextVersion: plugin.hasUpdate ? plugin.latest?.version : undefined,
+    };
+  }
+  return {
+    version: plugin.uninstalled?.lastVersion ?? plugin.latest?.version,
+    nextVersion: undefined,
+  };
 }
 
 function cardOf(
   plugin: MarketPlugin,
-  shown: { readonly action: PluginCardAction; readonly status: PluginCardStatus | null },
+  shown: {
+    readonly action: PluginCardAction;
+    readonly status: PluginCardStatus | null;
+    readonly context: CardContext;
+    readonly canDismiss: boolean;
+  },
 ): PluginCardView {
-  const { action, status } = shown;
-  const nextVersion = plugin.hasUpdate || !isInstalled(plugin) ? plugin.latest?.version : undefined;
+  const { action, status, context } = shown;
+  const tone = toneOf(plugin, action);
+  const isDownload = DOWNLOADING_ACTIONS.has(action.kind);
   return {
     id: plugin.id,
     name: plugin.name,
     icon: plugin.icon,
     description: plugin.description,
     kind: plugin.kind,
-    author: plugin.author,
-    origin: plugin.origin,
-    version: plugin.version ?? plugin.uninstalled?.lastVersion,
-    nextVersion,
+    source: sourceOf(plugin),
+    ...versionsOf(plugin),
     status,
+    isStatusBad: tone === 'problem',
     action,
-    tone: toneOf(plugin, action),
+    actionMode: actionModeOf(action),
+    isSwitchOn: action.kind === 'toggle' && action.isOn,
+    isActionPrimary: PRIMARY_ACTIONS.has(action.kind),
+    isActionEnabled: !(isDownload && context.isOffline),
+    hasLockedHint: action.kind === 'locked',
+    canDismiss: shown.canDismiss,
+    tone,
   };
+}
+
+/** 有新版本、能装的插件 id（「全部更新」带它们）；要先更新软件的不在里面。 */
+export function updatableIdsOf(list: PluginList): string[] {
+  return list.plugins
+    .filter((plugin) => plugin.hasUpdate && plugin.latest?.isInstallable === true)
+    .map(({ id }) => id);
 }

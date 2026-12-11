@@ -72,8 +72,9 @@ async function readTail(path: string): Promise<{ text: string; hasMore: boolean 
     const { size } = await handle.stat();
     const start = Math.max(0, size - PLUGIN_LOG_TAIL_BYTES);
     const buffer = Buffer.alloc(size - start);
-    await handle.read(buffer, 0, buffer.length, start);
-    return { text: buffer.toString('utf8'), hasMore: start > 0 };
+    // 量过大小以后文件可能又变短了（轮转、截断）：只要真读到的那些，不把没填的 \0 当成日志
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, start);
+    return { text: buffer.toString('utf8', 0, bytesRead), hasMore: start > 0 };
   } finally {
     await handle.close();
   }

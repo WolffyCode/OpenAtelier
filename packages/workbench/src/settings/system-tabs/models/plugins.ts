@@ -1,4 +1,8 @@
-import type { PluginMarketMethod, PluginMarketView } from '@openatelier/client-core';
+import {
+  PLUGIN_MARKET_NOT_CONNECTED,
+  type PluginMarketMethod,
+  type PluginMarketView,
+} from '@openatelier/client-core';
 import {
   fsContract,
   RemoteError,
@@ -19,19 +23,32 @@ import {
   type WithHost,
 } from '@openatelier/sdk';
 import {
+  cardContextOf,
+  installedCardOf,
+  marketCardOf,
+  updatableIdsOf,
+  type PluginCardAction,
+} from './plugin-cards.ts';
+import { disableImpactOf, type DetailUninstallState } from './plugin-detail.ts';
+import { noticesOf, shouldAutoCheck, type NoticeAction } from './plugin-notices.ts';
+import {
   DEFAULT_INSTALLED_FILTERS,
   DEFAULT_MARKET_FILTERS,
-  updatableIdsOf,
   type InstalledFilters,
   type MarketStatusFilter,
   type PluginFilters,
 } from './plugin-pages.ts';
-import { shouldAutoCheck } from './plugin-notices.ts';
-import { confirmedTargetsOf, type StepFlow, type StepTracking } from './plugin-steps.ts';
+import {
+  confirmedTargetsOf,
+  stepCardOf,
+  type StepFlow,
+  type StepRetry,
+  type StepTracking,
+} from './plugin-steps.ts';
 
 /*
  * 「界面插件」页签的模型（需求 0257）：列表（两页）、详情、步骤卡、日志四种卡。数据都从 `ctx.pluginMarket`（本机 host 的插件
- * 列表和确认卡）来，操作都经它发；页面上要的样子由同目录的纯函数算，视图只画。
+ * 列表和确认卡）来，操作都经它发；页面上要的样子由同目录的纯函数算，视图只画、只发命令。
  */
 
 /** 打开一个插件的详情。 */
@@ -41,13 +58,22 @@ export const PLUGIN_STEP_KIND = 'openatelier.settings/plugin-step';
 /** 打开一个插件的日志。 */
 export const PLUGIN_LOG_KIND = 'openatelier.settings/plugin-log';
 
-/** 从「插件」页签往右开到这个插件详情的那一步：搜索结果、提示里的「看详情」、从外面打开设置都用它。 */
+/** 从「插件」页签往右开到这个插件详情的那一步：搜索结果、提示里的「看详情」、点卡片都用它。 */
 function pluginDetailStep(pluginId: string): SettingsStep {
   return { kind: PLUGIN_DETAIL_KIND, target: { id: pluginId } };
 }
 
-function stepCardStep(flow: StepFlow, operationId: string | null): SettingsStep {
-  return { kind: PLUGIN_STEP_KIND, target: { flow, operationId } };
+function stepCardStep(
+  flow: StepFlow,
+  retry: StepRetry | null,
+  operationId: string | null,
+): SettingsStep {
+  const target = retry === null ? null : { action: retry.action, ids: [...retry.ids] };
+  return { kind: PLUGIN_STEP_KIND, target: { flow, operationId, retry: target } };
+}
+
+function logStep(pluginId: string): SettingsStep {
+  return { kind: PLUGIN_LOG_KIND, target: { id: pluginId } };
 }
 
 /** 一件事没做成：哪个操作、host 回的错误码（界面按码选话，不把 host 的中文原样写出来）。 */
@@ -56,10 +82,8 @@ export interface PluginActionFailure {
   readonly code: string;
 }
 
-const NOT_CONNECTED: PluginMarketView = { hostId: null, list: undefined, cards: [] };
-
 function marketOf(ctx: Context): PluginMarketView {
-  return ctx.get('pluginMarket')?.current() ?? NOT_CONNECTED;
+  return ctx.get('pluginMarket')?.current() ?? PLUGIN_MARKET_NOT_CONNECTED;
 }
 
 // 有的上下文里没有插件市场（只测页面的）：当没连上
@@ -87,6 +111,11 @@ function failureOf(action: PluginActionFailure['action'], error: unknown): Plugi
   return { action, code: error instanceof RemoteError ? error.code : 'INTERNAL' };
 }
 
+type FailureSelf = Pick<
+  CommandContext<{ readonly failure: PluginActionFailure | null }>,
+  'getState' | 'setState'
+>;
+
 /**
  * 在你点的那一下里发一个方法：先同步发出去（要亲手点的方法按此刻核），之后只记没做成的原因。`onDone` 是做成以后接着做的
  * （往右开步骤卡、记下操作 id、交出读到的日志）。
@@ -112,14 +141,11 @@ function sendInGesture<Output>(
     });
 }
 
-/** 本机 host 的 id；还没连上时回 null，调用方不发。 */
-function hostIdOf(ctx: Context): HostId | null {
-  return marketOf(ctx).hostId;
-}
+type Methods = typeof pluginsContract.methods;
 
 /**
  * 经本机 host 调一个方法。
- * @throws {@link RemoteError} 还没连上（`UNAVAILABLE`）、要亲手点却不在点击里、host 回的错误
+ * @throws {@link RemoteError} 没有插件市场（`UNAVAILABLE`）、要亲手点却不在点击里、host 回的错误
  */
 async function callHost<Name extends PluginMarketMethod>(
   ctx: Context,
@@ -133,185 +159,42 @@ async function callHost<Name extends PluginMarketMethod>(
   return service.call(method, input);
 }
 
-type Methods = typeof pluginsContract.methods;
-
-const GESTURE = { visibility: 'internal', runsInGesture: true } as const;
-const OPEN = { visibility: 'internal', risk: 'read' } as const;
-const emptyInput = z.object({});
-const idInput = z.object({ id: z.string() });
-const idsInput = z.object({ ids: z.array(z.string()) });
-
-/** 列表卡显示什么：哪一页、两页各自的筛选、本机 host 的插件市场、最近一次没做成的。 */
-interface PluginsListState {
-  readonly page: 'installed' | 'market';
-  readonly installedFilters: InstalledFilters;
-  readonly marketFilters: PluginFilters<MarketStatusFilter>;
-  readonly market: PluginMarketView;
-  readonly failure: PluginActionFailure | null;
-}
-
-const installedFiltersSchema = z.object({
-  query: z.string(),
-  category: z.string(),
-  kind: z.enum(['all', 'system', 'official', 'personal']),
-  status: z.enum(['all', 'enabled', 'disabled', 'updates', 'problems']),
-  sort: z.enum(['updates-first', 'name']),
-});
-const marketFiltersSchema = z.object({
-  query: z.string(),
-  category: z.string(),
-  kind: z.enum(['all', 'system', 'official', 'personal']),
-  status: z.enum(['all', 'not-installed', 'installed', 'updates']),
-});
-
-const LIST_COMMANDS = {
-  setPage: {
-    input: z.object({ page: z.enum(['installed', 'market']) }),
-    output: z.void(),
-    describe: '切到「已安装」或「插件市场」',
-    ...OPEN,
-  },
-  setInstalledFilters: {
-    input: installedFiltersSchema,
-    output: z.void(),
-    describe: '改已安装的搜索、筛选、排序',
-    ...OPEN,
-  },
-  setMarketFilters: {
-    input: marketFiltersSchema,
-    output: z.void(),
-    describe: '改插件市场的搜索、筛选',
-    ...OPEN,
-  },
-  check: { input: emptyInput, output: z.void(), describe: '马上查一次更新', ...OPEN },
-  install: {
-    input: idsInput,
-    output: z.void(),
-    describe: '装这几个插件，往右开步骤卡',
-    ...GESTURE,
-    risk: 'privileged',
-  },
-  update: {
-    input: idsInput,
-    output: z.void(),
-    describe: '更新这几个插件（空的就是全部更新），往右开步骤卡',
-    ...GESTURE,
-    risk: 'privileged',
-  },
-  setEnabled: {
-    input: z.object({ id: z.string(), isEnabled: z.boolean() }),
-    output: z.void(),
-    describe: '启用或停用一个插件',
-    ...GESTURE,
-    risk: 'privileged',
-  },
-  reload: {
-    input: idInput,
-    output: z.void(),
-    describe: '重新加载一个插件',
-    ...GESTURE,
-    risk: 'safe',
-  },
-  rollback: {
-    input: idInput,
-    output: z.void(),
-    describe: '回到这个插件的上一个版本，往右开步骤卡',
-    ...GESTURE,
-    risk: 'privileged',
-  },
-  dismissNotice: {
-    input: z.object({ noticeId: z.string() }),
-    output: z.void(),
-    describe: '关掉一条提示',
-    ...OPEN,
-  },
-  dismissUninstalled: {
-    input: idInput,
-    output: z.void(),
-    describe: '市场里不再显示这个以前装过的个人插件',
-    ...OPEN,
-  },
-  openDetail: { input: idInput, output: z.void(), describe: '往右开这个插件的详情', ...OPEN },
-  openLog: { input: idInput, output: z.void(), describe: '往右开这个插件的日志', ...OPEN },
-  openImport: {
-    input: emptyInput,
-    output: z.void(),
-    describe: '往右开从本地导入的步骤卡',
-    ...OPEN,
-  },
-} as const;
-
-type ListSelf = CommandContext<PluginsListState>;
-
-// 打开这个页签时（卡建好、切回来显示、第一次收到列表）离上次拉到总清单超过 10 分钟就自己查一次（主人定）；不自动更新
-function checkIfStale(ctx: Context, self: ListSelf): void {
-  const index = self.getState().market.list?.index;
-  if (index !== undefined && shouldAutoCheck(index, Date.now())) {
-    void sendInGesture(ctx, self, { action: 'check', send: () => checkNow(ctx) });
-  }
-}
-
-function checkNow(ctx: Context): Promise<unknown> {
-  return callHost(ctx, 'check', withHost(ctx, {}));
-}
-
 /**
  * 入参带上本机 host 的 id。
  * @throws {@link RemoteError} 还没连上（`UNAVAILABLE`）
  */
 function withHost<Input extends object>(ctx: Context, input: Input): Input & { hostId: HostId } {
-  const hostId = hostIdOf(ctx);
+  const { hostId } = marketOf(ctx);
   if (hostId === null) {
     throw new RemoteError({ code: 'UNAVAILABLE', message: '还没连上本机的后台' });
   }
   return { ...input, hostId };
 }
 
-type FailureSelf = Pick<
-  CommandContext<{ readonly failure: PluginActionFailure | null }>,
-  'getState' | 'setState'
->;
+const GESTURE = { visibility: 'internal', runsInGesture: true } as const;
+const OPEN = { visibility: 'internal', risk: 'read' } as const;
+const emptyInput = z.object({});
+const idInput = z.object({ id: z.string() });
 
-// 装、更新、退回：发出去，回来的操作 id 往右开步骤卡
-function startFlow(
-  ctx: Context,
-  self: FailureSelf,
-  request: {
-    readonly action: 'install' | 'update' | 'rollback';
-    readonly send: () => Promise<{ readonly operationId: string }>;
-  },
-): Promise<void> {
-  const flow: StepFlow = request.action === 'rollback' ? 'rollback' : 'market';
+// 装、更新、退回：发出去，回来的操作 id 往右开步骤卡（记着发的是什么，没做成能重试）
+function startFlow(ctx: Context, self: FailureSelf, retry: StepRetry): Promise<void> {
+  const flow: StepFlow = retry.action === 'rollback' ? 'rollback' : 'market';
   return sendInGesture(ctx, self, {
-    ...request,
+    action: retry.action,
+    send: async () => sendFlow(ctx, retry),
     onDone: async ({ operationId }) => {
-      await ctx.open.request(stepCardStep(flow, operationId));
+      await ctx.open.request(stepCardStep(flow, retry, operationId));
     },
   });
 }
 
-/** 装这几个插件，往右开步骤卡。 */
-function installPlugins(ctx: Context, self: FailureSelf, ids: readonly string[]): Promise<void> {
-  return startFlow(ctx, self, {
-    action: 'install',
-    send: async () => callHost(ctx, 'install', withHost(ctx, { ids: [...ids] })),
-  });
-}
-
-/** 更新这几个插件，往右开步骤卡。 */
-function updatePlugins(ctx: Context, self: FailureSelf, ids: readonly string[]): Promise<void> {
-  return startFlow(ctx, self, {
-    action: 'update',
-    send: async () => callHost(ctx, 'update', withHost(ctx, { ids: [...ids] })),
-  });
-}
-
-/** 回到这个插件的上一个版本，往右开步骤卡。 */
-function rollbackPlugin(ctx: Context, self: FailureSelf, id: string): Promise<void> {
-  return startFlow(ctx, self, {
-    action: 'rollback',
-    send: async () => callHost(ctx, 'rollback', withHost(ctx, { id })),
-  });
+/** 发一次装、更新、退回，回操作 id。 */
+function sendFlow(ctx: Context, retry: StepRetry): Promise<{ readonly operationId: string }> {
+  const ids = [...retry.ids];
+  if (retry.action === 'rollback') {
+    return callHost(ctx, 'rollback', withHost(ctx, { id: ids[0] ?? '' }));
+  }
+  return callHost(ctx, retry.action, withHost(ctx, { ids }));
 }
 
 /** 启用、停用这个插件。 */
@@ -343,6 +226,244 @@ function dismissNotice(ctx: Context, self: FailureSelf, noticeId: string): Promi
   });
 }
 
+/** 列表卡显示什么：哪一页、两页各自的筛选、停用前展开着的是哪一个、本机 host 的插件市场、最近一次没做成的。 */
+interface PluginsListState {
+  readonly page: 'installed' | 'market';
+  readonly installedFilters: InstalledFilters;
+  readonly marketFilters: PluginFilters<MarketStatusFilter>;
+  readonly disablingId: string | null;
+  readonly market: PluginMarketView;
+  readonly failure: PluginActionFailure | null;
+}
+
+const installedFiltersSchema = z.object({
+  query: z.string(),
+  category: z.string(),
+  kind: z.enum(['all', 'system', 'official', 'personal']),
+  status: z.enum(['all', 'enabled', 'disabled', 'updates', 'problems']),
+  sort: z.enum(['updates-first', 'name']),
+});
+const marketFiltersSchema = z.object({
+  query: z.string(),
+  category: z.string(),
+  kind: z.enum(['all', 'system', 'official', 'personal']),
+  status: z.enum(['all', 'not-installed', 'installed', 'updates']),
+});
+const noticeActionSchema = z.enum(['details', 'logs', 'reload', 'rollback', 'update-all', 'check']);
+
+const LIST_COMMANDS = {
+  setPage: {
+    input: z.object({ page: z.enum(['installed', 'market']) }),
+    output: z.void(),
+    describe: '切到「已安装」或「插件市场」',
+    ...OPEN,
+  },
+  setInstalledFilters: {
+    input: installedFiltersSchema,
+    output: z.void(),
+    describe: '改已安装的搜索、筛选、排序',
+    ...OPEN,
+  },
+  setMarketFilters: {
+    input: marketFiltersSchema,
+    output: z.void(),
+    describe: '改插件市场的搜索、筛选',
+    ...OPEN,
+  },
+  check: { input: emptyInput, output: z.void(), describe: '马上查一次更新', ...OPEN },
+  updateAll: {
+    input: emptyInput,
+    output: z.void(),
+    describe: '更新所有有新版本、能装的插件（要先更新软件的不带），往右开步骤卡',
+    ...GESTURE,
+    risk: 'privileged',
+  },
+  runCardAction: {
+    input: idInput,
+    output: z.void(),
+    describe:
+      '点这个插件卡上的主操作：安装、更新、再试一次、回到上一个版本、看日志、看详情、从本地导入、开关（停用前有影响先展开说）',
+    ...GESTURE,
+    risk: 'privileged',
+  },
+  confirmDisable: {
+    input: idInput,
+    output: z.void(),
+    describe: '看过影响以后停用这个插件',
+    ...GESTURE,
+    risk: 'privileged',
+  },
+  cancelDisable: { input: emptyInput, output: z.void(), describe: '收起停用前那一块', ...OPEN },
+  runNoticeAction: {
+    input: z.object({ key: z.string(), action: noticeActionSchema }),
+    output: z.void(),
+    describe: '点顶上一条提示的出路：看详情、看日志、重新加载、回到上一个版本、全部更新、重试',
+    ...GESTURE,
+    risk: 'privileged',
+  },
+  dismissNotice: {
+    input: z.object({ noticeId: z.string() }),
+    output: z.void(),
+    describe: '关掉一条提示',
+    ...OPEN,
+  },
+  dismissUninstalled: {
+    input: idInput,
+    output: z.void(),
+    describe: '市场里不再显示这个以前装过的个人插件',
+    ...OPEN,
+  },
+  openDetail: { input: idInput, output: z.void(), describe: '往右开这个插件的详情', ...OPEN },
+  openImport: {
+    input: emptyInput,
+    output: z.void(),
+    describe: '往右开从本地导入的步骤卡',
+    ...OPEN,
+  },
+} as const;
+
+type ListSelf = CommandContext<PluginsListState>;
+
+/** 更新所有能更新的；一个都没有就什么都不发。 */
+function updateAll(ctx: Context, self: FailureSelf, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) {
+    return Promise.resolve();
+  }
+  return startFlow(ctx, self, { action: 'update', ids });
+}
+
+// 开关：开着的先看停用有没有影响，有就在卡下面展开说（定稿第 4.4.8 节），没有直接停；关着的直接启用
+function toggle(ctx: Context, self: ListSelf, id: string): Promise<void> {
+  const { list } = self.getState().market;
+  const plugin = list?.plugins.find((each) => each.id === id);
+  if (list === undefined || plugin === undefined) {
+    return Promise.resolve();
+  }
+  const isTurningOff = plugin.isEnabled;
+  if (isTurningOff && disableImpactOf(plugin, list) !== null) {
+    self.setState({ ...self.getState(), disablingId: id });
+    return Promise.resolve();
+  }
+  return setPluginEnabled(ctx, self, { id, isEnabled: !isTurningOff });
+}
+
+// 卡上的主操作是什么由卡片模型按此刻的列表定（视图点的就是它画出来的那一个）；只写出来的那几种什么都不做
+function cardActionOf(state: PluginsListState, id: string): PluginCardAction | undefined {
+  const { list } = state.market;
+  const plugin = list?.plugins.find((each) => each.id === id);
+  if (list === undefined || plugin === undefined) {
+    return undefined;
+  }
+  const cardOf = state.page === 'installed' ? installedCardOf : marketCardOf;
+  const card = cardOf(plugin, cardContextOf(list));
+  return card.isActionEnabled ? card.action : undefined;
+}
+
+function runCardAction(ctx: Context, self: ListSelf, id: string): Promise<void> {
+  const action = cardActionOf(self.getState(), id);
+  const runs: Partial<Record<PluginCardAction['kind'], () => Promise<void>>> = {
+    install: () => startFlow(ctx, self, { action: 'install', ids: [id] }),
+    update: () => startFlow(ctx, self, { action: 'update', ids: [id] }),
+    rollback: () => startFlow(ctx, self, { action: 'rollback', ids: [id] }),
+    retry: () => reloadPlugin(ctx, self, id),
+    toggle: () => toggle(ctx, self, id),
+    logs: () => openStep(ctx, logStep(id)),
+    details: () => openStep(ctx, pluginDetailStep(id)),
+    import: () => openStep(ctx, stepCardStep('import', null, null)),
+  };
+  const run = action === undefined ? undefined : runs[action.kind];
+  return run === undefined ? Promise.resolve() : run();
+}
+
+async function openStep(ctx: Context, step: SettingsStep): Promise<void> {
+  await ctx.open.request(step);
+}
+
+// 提示的出路：只认这条提示此刻真带着的（视图画出来的就是这些）
+function runNoticeAction(
+  ctx: Context,
+  self: ListSelf,
+  request: { readonly key: string; readonly action: NoticeAction },
+): Promise<void> {
+  const { list } = self.getState().market;
+  const notice =
+    list === undefined ? undefined : noticesOf(list).find((each) => each.key === request.key);
+  if (list === undefined || notice === undefined || !notice.actions.includes(request.action)) {
+    return Promise.resolve();
+  }
+  const id = notice.pluginId ?? '';
+  const runs: Readonly<Record<NoticeAction, () => Promise<void>>> = {
+    details: () => openStep(ctx, pluginDetailStep(id)),
+    logs: () => openStep(ctx, logStep(id)),
+    reload: () => reloadPlugin(ctx, self, id),
+    rollback: () => startFlow(ctx, self, { action: 'rollback', ids: [id] }),
+    'update-all': () => updateAll(ctx, self, updatableIdsOf(list)),
+    check: () => checkNow(ctx, self),
+  };
+  return runs[request.action]();
+}
+
+function checkNow(ctx: Context, self: FailureSelf): Promise<void> {
+  return sendInGesture(ctx, self, {
+    action: 'check',
+    send: async () => callHost(ctx, 'check', withHost(ctx, {})),
+  });
+}
+
+/**
+ * 打开这个页签时（卡建好、切回来显示、第一次收到列表）离上次拉到总清单超过 10 分钟就自己查一次（主人定），不自动更新。三处都
+ * 走这一个口子：上一次自己查的还没回来就不再发（建好和显示是挨着来的，host 还没推「在查」，不挡就会连发两次）。
+ */
+function autoCheckerOf(ctx: Context): (self: ListSelf) => void {
+  let isPending = false;
+  return (self) => {
+    const index = self.getState().market.list?.index;
+    if (isPending || index === undefined || !shouldAutoCheck(index, Date.now())) {
+      return;
+    }
+    isPending = true;
+    void checkNow(ctx, self).finally(() => {
+      isPending = false;
+    });
+  };
+}
+
+function listCommandsOf(ctx: Context) {
+  return {
+    setPage: ({ page }: { page: PluginsListState['page'] }, { getState, setState }: ListSelf) =>
+      setState({ ...getState(), page }),
+    setInstalledFilters: (installedFilters: InstalledFilters, { getState, setState }: ListSelf) =>
+      setState({ ...getState(), installedFilters }),
+    setMarketFilters: (
+      marketFilters: PluginFilters<MarketStatusFilter>,
+      { getState, setState }: ListSelf,
+    ) => setState({ ...getState(), marketFilters }),
+    check: (_input: unknown, self: ListSelf) => checkNow(ctx, self),
+    updateAll: (_input: unknown, self: ListSelf) => {
+      const { list } = self.getState().market;
+      return updateAll(ctx, self, list === undefined ? [] : updatableIdsOf(list));
+    },
+    runCardAction: ({ id }: { id: string }, self: ListSelf) => runCardAction(ctx, self, id),
+    confirmDisable: ({ id }: { id: string }, self: ListSelf) => {
+      self.setState({ ...self.getState(), disablingId: null });
+      return setPluginEnabled(ctx, self, { id, isEnabled: false });
+    },
+    cancelDisable: (_input: unknown, { getState, setState }: ListSelf) =>
+      setState({ ...getState(), disablingId: null }),
+    runNoticeAction: (request: { key: string; action: NoticeAction }, self: ListSelf) =>
+      runNoticeAction(ctx, self, request),
+    dismissNotice: ({ noticeId }: { noticeId: string }, self: ListSelf) =>
+      dismissNotice(ctx, self, noticeId),
+    dismissUninstalled: ({ id }: { id: string }, self: ListSelf) =>
+      sendInGesture(ctx, self, {
+        action: 'dismissUninstalled',
+        send: async () => callHost(ctx, 'dismissUninstalled', withHost(ctx, { id })),
+      }),
+    openDetail: ({ id }: { id: string }) => openStep(ctx, pluginDetailStep(id)),
+    openImport: () => openStep(ctx, stepCardStep('import', null, null)),
+  };
+}
+
 /** 「插件」页签起始那张卡：已安装和插件市场两页、顶上一条、提示。 */
 export const pluginsListModel = defineModel({
   type: 'openatelier.settings/plugins-list',
@@ -350,56 +471,26 @@ export const pluginsListModel = defineModel({
   commands: LIST_COMMANDS,
   create(ctx: Context, _params: Record<string, never>) {
     let shown: ListSelf | undefined;
+    const autoCheck = autoCheckerOf(ctx);
     const state: PluginsListState = {
       page: 'installed',
       installedFilters: DEFAULT_INSTALLED_FILTERS,
       marketFilters: DEFAULT_MARKET_FILTERS,
+      disablingId: null,
       market: marketOf(ctx),
       failure: null,
     };
     return {
       state,
-      commands: {
-        setPage: ({ page }, { getState, setState }) => setState({ ...getState(), page }),
-        setInstalledFilters: (installedFilters, { getState, setState }) =>
-          setState({ ...getState(), installedFilters }),
-        setMarketFilters: (marketFilters, { getState, setState }) =>
-          setState({ ...getState(), marketFilters }),
-        check: (_input, self) =>
-          sendInGesture(ctx, self, { action: 'check', send: () => checkNow(ctx) }),
-        install: ({ ids }, self) => installPlugins(ctx, self, ids),
-        update: ({ ids }, self) => {
-          const list = self.getState().market.list;
-          const wanted = ids.length > 0 || list === undefined ? ids : updatableIdsOf(list);
-          return updatePlugins(ctx, self, wanted);
-        },
-        rollback: ({ id }, self) => rollbackPlugin(ctx, self, id),
-        setEnabled: (change, self) => setPluginEnabled(ctx, self, change),
-        reload: ({ id }, self) => reloadPlugin(ctx, self, id),
-        dismissNotice: ({ noticeId }, self) => dismissNotice(ctx, self, noticeId),
-        dismissUninstalled: ({ id }, self) =>
-          sendInGesture(ctx, self, {
-            action: 'dismissUninstalled',
-            send: async () => callHost(ctx, 'dismissUninstalled', withHost(ctx, { id })),
-          }),
-        openDetail: async ({ id }) => {
-          await ctx.open.request(pluginDetailStep(id));
-        },
-        openLog: async ({ id }) => {
-          await ctx.open.request({ kind: PLUGIN_LOG_KIND, target: { id } });
-        },
-        openImport: async () => {
-          await ctx.open.request(stepCardStep('import', null));
-        },
-      },
+      commands: listCommandsOf(ctx),
       start: (self) => {
         shown = self;
-        followMarket(ctx, self, () => checkIfStale(ctx, self));
-        checkIfStale(ctx, self);
+        followMarket(ctx, self, () => autoCheck(self));
+        autoCheck(self);
       },
       activate: () => {
         if (shown !== undefined) {
-          checkIfStale(ctx, shown);
+          autoCheck(shown);
         }
       },
     };
@@ -414,20 +505,16 @@ export function pluginSearchItems(market: PluginMarketView): readonly SettingsSe
   }));
 }
 
-/** 详情卡显示什么：`id` 是哪个插件，卸载那一块展开着没有、勾没勾「设置和数据也移到废纸篓」、卸载的操作 id。 */
+/** 详情卡显示什么：`id` 是哪个插件，卸载那一块、停用前那一块展没展开。 */
 export interface PluginDetailState {
   readonly id: string;
   readonly market: PluginMarketView;
-  readonly uninstall: {
-    readonly isOpen: boolean;
-    readonly shouldTrashData: boolean;
-    readonly operationId: string | null;
-    readonly tracking: StepTracking | null;
-  };
+  readonly uninstall: DetailUninstallState;
+  readonly isDisableOpen: boolean;
   readonly failure: PluginActionFailure | null;
 }
 
-const CLOSED_UNINSTALL: PluginDetailState['uninstall'] = {
+const CLOSED_UNINSTALL: DetailUninstallState = {
   isOpen: false,
   shouldTrashData: false,
   operationId: null,
@@ -462,10 +549,18 @@ const DETAIL_COMMANDS = {
   setEnabled: {
     input: z.object({ isEnabled: z.boolean() }),
     output: z.void(),
-    describe: '启用或停用这个插件',
+    describe: '启用或停用这个插件（停用前有影响先展开说）',
     ...GESTURE,
     risk: 'privileged',
   },
+  confirmDisable: {
+    input: emptyInput,
+    output: z.void(),
+    describe: '看过影响以后停用这个插件',
+    ...GESTURE,
+    risk: 'privileged',
+  },
+  cancelDisable: { input: emptyInput, output: z.void(), describe: '收起停用前那一块', ...OPEN },
   reload: {
     input: emptyInput,
     output: z.void(),
@@ -474,6 +569,13 @@ const DETAIL_COMMANDS = {
     risk: 'safe',
   },
   openLog: { input: emptyInput, output: z.void(), describe: '往右开这个插件的日志', ...OPEN },
+  runNoticeAction: {
+    input: z.object({ key: z.string(), action: noticeActionSchema }),
+    output: z.void(),
+    describe: '点这个插件的一条提示的出路：看日志、重新加载、回到上一个版本',
+    ...GESTURE,
+    risk: 'privileged',
+  },
   dismissNotice: {
     input: z.object({ noticeId: z.string() }),
     output: z.void(),
@@ -520,7 +622,7 @@ function confirmUninstall(ctx: Context, self: DetailSelf): Promise<void> {
   self.setState({ ...self.getState(), uninstall: { ...uninstall, tracking } });
   return sendInGesture(ctx, self, {
     action: 'confirm',
-    send: async () =>
+    send: () =>
       callHost(
         ctx,
         'confirm',
@@ -533,8 +635,17 @@ function confirmUninstall(ctx: Context, self: DetailSelf): Promise<void> {
   });
 }
 
+// 卸载还没确认：卡上还在等确认，这时收起、关掉详情都要跟 host 说取消，不然这次操作一直挂着
+function pendingUninstallOf(state: PluginDetailState): string | null {
+  const { operationId, tracking } = state.uninstall;
+  if (operationId === null || tracking === null) {
+    return null;
+  }
+  return stepCardOf(tracking, state.market).canCancel ? operationId : null;
+}
+
 function cancelUninstall(ctx: Context, self: DetailSelf): Promise<void> {
-  const { operationId } = self.getState().uninstall;
+  const operationId = pendingUninstallOf(self.getState());
   self.setState({ ...self.getState(), uninstall: CLOSED_UNINSTALL });
   if (operationId === null) {
     return Promise.resolve();
@@ -557,12 +668,96 @@ function startUninstall(ctx: Context, self: DetailSelf, id: string): Promise<voi
         operationId,
         confirmed: null,
         isCanceled: false,
+        retry: null,
       };
       self.setState({
         ...self.getState(),
         uninstall: { ...self.getState().uninstall, operationId, tracking },
       });
     },
+  });
+}
+
+// 详情的开关：停用前有影响（画布上有它的卡、别的插件用着它）先展开说，点了「停用」才停
+function setDetailEnabled(ctx: Context, self: DetailSelf, isEnabled: boolean): Promise<void> {
+  const { id, market } = self.getState();
+  const plugin = market.list?.plugins.find((each) => each.id === id);
+  const impact =
+    plugin === undefined || market.list === undefined ? null : disableImpactOf(plugin, market.list);
+  if (!isEnabled && impact !== null) {
+    self.setState({ ...self.getState(), isDisableOpen: true });
+    return Promise.resolve();
+  }
+  return setPluginEnabled(ctx, self, { id, isEnabled });
+}
+
+// 详情里提示的出路：看日志、重新加载、回到上一个版本（「看详情」已经在详情里了）
+function runDetailNoticeAction(
+  ctx: Context,
+  self: DetailSelf,
+  request: { readonly key: string; readonly action: NoticeAction },
+): Promise<void> {
+  const { id, market } = self.getState();
+  const notice =
+    market.list === undefined
+      ? undefined
+      : noticesOf(market.list).find((each) => each.key === request.key);
+  const isOffered = notice?.pluginId === id && notice.actions.includes(request.action);
+  const runs: Partial<Record<NoticeAction, () => Promise<void>>> = {
+    logs: () => openStep(ctx, logStep(id)),
+    reload: () => reloadPlugin(ctx, self, id),
+    rollback: () => startFlow(ctx, self, { action: 'rollback', ids: [id] }),
+  };
+  const run = isOffered ? runs[request.action] : undefined;
+  return run === undefined ? Promise.resolve() : run();
+}
+
+function detailCommandsOf(ctx: Context, id: string) {
+  return {
+    // 搜索、别处打开到这个插件只是开到这张卡，卡里没有要亮一下的行
+    reveal: () => undefined,
+    install: (_input: unknown, self: DetailSelf) =>
+      startFlow(ctx, self, { action: 'install', ids: [id] }),
+    update: (_input: unknown, self: DetailSelf) =>
+      startFlow(ctx, self, { action: 'update', ids: [id] }),
+    rollback: (_input: unknown, self: DetailSelf) =>
+      startFlow(ctx, self, { action: 'rollback', ids: [id] }),
+    setEnabled: ({ isEnabled }: { isEnabled: boolean }, self: DetailSelf) =>
+      setDetailEnabled(ctx, self, isEnabled),
+    confirmDisable: (_input: unknown, self: DetailSelf) => {
+      self.setState({ ...self.getState(), isDisableOpen: false });
+      return setPluginEnabled(ctx, self, { id, isEnabled: false });
+    },
+    cancelDisable: (_input: unknown, { getState, setState }: DetailSelf) =>
+      setState({ ...getState(), isDisableOpen: false }),
+    reload: (_input: unknown, self: DetailSelf) => reloadPlugin(ctx, self, id),
+    openLog: () => openStep(ctx, logStep(id)),
+    runNoticeAction: (request: { key: string; action: NoticeAction }, self: DetailSelf) =>
+      runDetailNoticeAction(ctx, self, request),
+    dismissNotice: ({ noticeId }: { noticeId: string }, self: DetailSelf) =>
+      dismissNotice(ctx, self, noticeId),
+    startUninstall: (_input: unknown, self: DetailSelf) => startUninstall(ctx, self, id),
+    setTrashData: (
+      { shouldTrashData }: { shouldTrashData: boolean },
+      { getState, setState }: DetailSelf,
+    ) => setState({ ...getState(), uninstall: { ...getState().uninstall, shouldTrashData } }),
+    confirmUninstall: (_input: unknown, self: DetailSelf) => confirmUninstall(ctx, self),
+    cancelUninstall: (_input: unknown, self: DetailSelf) => cancelUninstall(ctx, self),
+  };
+}
+
+/**
+ * 卡关掉时还挂着、能取消的操作跟 host 说取消（定稿：离开这一层就是取消）。卡已经没了，没做成只能记日志。
+ */
+function cancelOnClose(ctx: Context, operationId: string | null): void {
+  if (operationId === null) {
+    return;
+  }
+  const cancel = async (): Promise<unknown> =>
+    callHost(ctx, 'cancel', withHost(ctx, { operationId }));
+  cancel().catch((error: unknown) => {
+    // 卡已经关了，没处显示：记一条，操作照 host 的超时收掉
+    ctx.logger('settings').warn('关卡时取消插件操作没成', error);
   });
 }
 
@@ -573,33 +768,26 @@ export const pluginDetailModel = defineModel({
   commands: DETAIL_COMMANDS,
   identity: (state: PluginDetailState) => ({ id: state.id }),
   create(ctx: Context, { id }: { id: string }) {
+    let shown: DetailSelf | undefined;
     const state: PluginDetailState = {
       id,
       market: marketOf(ctx),
       uninstall: CLOSED_UNINSTALL,
+      isDisableOpen: false,
       failure: null,
     };
     return {
       state,
-      commands: {
-        // 搜索、别处打开到这个插件只是开到这张卡，卡里没有要亮一下的行
-        reveal: () => undefined,
-        install: (_input, self) => installPlugins(ctx, self, [id]),
-        update: (_input, self) => updatePlugins(ctx, self, [id]),
-        rollback: (_input, self) => rollbackPlugin(ctx, self, id),
-        setEnabled: ({ isEnabled }, self) => setPluginEnabled(ctx, self, { id, isEnabled }),
-        reload: (_input, self) => reloadPlugin(ctx, self, id),
-        openLog: async () => {
-          await ctx.open.request({ kind: PLUGIN_LOG_KIND, target: { id } });
-        },
-        dismissNotice: ({ noticeId }, self) => dismissNotice(ctx, self, noticeId),
-        startUninstall: (_input, self) => startUninstall(ctx, self, id),
-        setTrashData: ({ shouldTrashData }, { getState, setState }) =>
-          setState({ ...getState(), uninstall: { ...getState().uninstall, shouldTrashData } }),
-        confirmUninstall: (_input, self) => confirmUninstall(ctx, self),
-        cancelUninstall: (_input, self) => cancelUninstall(ctx, self),
+      commands: detailCommandsOf(ctx, id),
+      start: (self) => {
+        shown = self;
+        followMarket(ctx, self);
       },
-      start: (self) => followMarket(ctx, self),
+      dispose: () => {
+        if (shown !== undefined) {
+          cancelOnClose(ctx, pendingUninstallOf(shown.getState()));
+        }
+      },
     };
   },
 });
@@ -620,6 +808,9 @@ export interface PluginStepState {
 const stepParams = z.object({
   flow: z.enum(['market', 'import', 'rollback', 'uninstall']),
   operationId: z.string().nullable(),
+  retry: z
+    .object({ action: z.enum(['install', 'update', 'rollback']), ids: z.array(z.string()) })
+    .nullable(),
 });
 
 const STEP_COMMANDS = {
@@ -651,6 +842,19 @@ const STEP_COMMANDS = {
     risk: 'privileged',
   },
   cancel: { input: emptyInput, output: z.void(), describe: '取消这次操作', ...OPEN },
+  retry: {
+    input: emptyInput,
+    output: z.void(),
+    describe: '没做成以后再装、更新、退回一次',
+    ...GESTURE,
+    risk: 'privileged',
+  },
+  pickAgain: {
+    input: emptyInput,
+    output: z.void(),
+    describe: '导入没做成以后换一个文件：回到选包那一步',
+    ...OPEN,
+  },
   openDetail: { input: idInput, output: z.void(), describe: '往右开这个插件的详情', ...OPEN },
 } as const;
 
@@ -662,7 +866,7 @@ const SUGGESTION_LIMIT = 20;
 /** 主机上照这几个字补全的路径：文件夹和 .oaplugin 包；连不上、出错就不给（路径框照样能手写）。 */
 async function suggestionsFor(ctx: Context, path: string): Promise<string[]> {
   const hosts = ctx.get('hosts');
-  const hostId = hostIdOf(ctx);
+  const { hostId } = marketOf(ctx);
   if (hosts === undefined || hostId === null || path.trim() === '') {
     return [];
   }
@@ -681,10 +885,9 @@ async function suggestionsFor(ctx: Context, path: string): Promise<string[]> {
 }
 
 // 导入卡一打开，路径框先放主机的「下载」目录（包多半是下载来的）；没有就空着
-async function startAtDownloads(ctx: Context, self: StepSelf): Promise<void> {
+async function startAtDownloads(ctx: Context, self: StepSelf, hostId: HostId): Promise<void> {
   const hosts = ctx.get('hosts');
-  const hostId = hostIdOf(ctx);
-  if (hosts === undefined || hostId === null) {
+  if (hosts === undefined) {
     return;
   }
   try {
@@ -699,12 +902,13 @@ async function startAtDownloads(ctx: Context, self: StepSelf): Promise<void> {
 }
 
 function importNow(ctx: Context, self: StepSelf): Promise<void> {
-  const { path, tracking } = self.getState();
+  const { path } = self.getState();
   const source = { kind: 'path', path: path.trim() } as const;
   return sendInGesture(ctx, self, {
     action: 'importLocal',
     send: async () => callHost(ctx, 'importLocal', withHost(ctx, { source })),
     onDone: ({ operationId }) => {
+      const { tracking } = self.getState();
       self.setState({ ...self.getState(), tracking: { ...tracking, operationId } });
     },
   });
@@ -725,17 +929,76 @@ function confirmStep(ctx: Context, self: StepSelf): Promise<void> {
   });
 }
 
-function cancelStep(ctx: Context, self: StepSelf): Promise<void> {
+function markCanceled(self: StepSelf): void {
   const { tracking } = self.getState();
   self.setState({ ...self.getState(), tracking: { ...tracking, isCanceled: true } });
-  const { operationId } = tracking;
+}
+
+// host 回了取消成功才写「已取消」：没成的（已经换上了、没连上）照列表接着显示，原因写在卡上
+function cancelStep(ctx: Context, self: StepSelf): Promise<void> {
+  const { operationId } = self.getState().tracking;
   if (operationId === null) {
+    // 还没发给 host（选包那一步）：没什么要撤的
+    markCanceled(self);
     return Promise.resolve();
   }
   return sendInGesture(ctx, self, {
     action: 'cancel',
     send: async () => callHost(ctx, 'cancel', withHost(ctx, { operationId })),
+    onDone: () => markCanceled(self),
   });
+}
+
+// 没做成以后再发一次同样的装、更新、退回，跟着新的那次
+function retryStep(ctx: Context, self: StepSelf): Promise<void> {
+  const { retry } = self.getState().tracking;
+  if (retry === null) {
+    return Promise.resolve();
+  }
+  return sendInGesture(ctx, self, {
+    action: retry.action,
+    send: async () => sendFlow(ctx, retry),
+    onDone: ({ operationId }) => {
+      const { tracking } = self.getState();
+      const next = { ...tracking, operationId, confirmed: null, isCanceled: false };
+      self.setState({ ...self.getState(), tracking: next, unchecked: [] });
+    },
+  });
+}
+
+function stepCommandsOf(ctx: Context) {
+  return {
+    reveal: () => undefined,
+    setPath: async ({ path }: { path: string }, self: StepSelf) => {
+      self.setState({ ...self.getState(), path });
+      const suggestions = await suggestionsFor(ctx, path);
+      // 等补全的时候又改了字：这一份作废
+      if (self.getState().path === path) {
+        self.setState({ ...self.getState(), suggestions });
+      }
+    },
+    importLocal: (_input: unknown, self: StepSelf) => importNow(ctx, self),
+    setChecked: (
+      { id, isChecked }: { id: string; isChecked: boolean },
+      { getState, setState }: StepSelf,
+    ) => {
+      const others = getState().unchecked.filter((each) => each !== id);
+      setState({ ...getState(), unchecked: isChecked ? others : [...others, id] });
+    },
+    confirm: (_input: unknown, self: StepSelf) => confirmStep(ctx, self),
+    cancel: (_input: unknown, self: StepSelf) => cancelStep(ctx, self),
+    retry: (_input: unknown, self: StepSelf) => retryStep(ctx, self),
+    pickAgain: (_input: unknown, { getState, setState }: StepSelf) => {
+      const tracking = { ...getState().tracking, operationId: null, confirmed: null };
+      setState({ ...getState(), tracking, unchecked: [], failure: null });
+    },
+    openDetail: ({ id }: { id: string }) => openStep(ctx, pluginDetailStep(id)),
+  };
+}
+
+// 步骤卡关掉时：这次操作还在能取消的那几步（下载、核对、等确认）就取消
+function cancelableOperationOf(state: PluginStepState): string | null {
+  return stepCardOf(state.tracking, state.market).canCancel ? state.tracking.operationId : null;
 }
 
 /** 一次装、更新、导入、退回的步骤卡。 */
@@ -743,11 +1006,16 @@ export const pluginStepModel = defineModel({
   type: PLUGIN_STEP_KIND,
   params: stepParams,
   commands: STEP_COMMANDS,
-  identity: (state: PluginStepState) => ({
-    flow: state.tracking.flow,
-    operationId: state.tracking.operationId,
-  }),
+  identity: (state: PluginStepState) => {
+    const { flow, operationId, retry } = state.tracking;
+    return {
+      flow,
+      operationId,
+      retry: retry === null ? null : { action: retry.action, ids: [...retry.ids] },
+    };
+  },
   create(ctx: Context, params: z.output<typeof stepParams>) {
+    let shown: StepSelf | undefined;
     const state: PluginStepState = {
       tracking: { ...params, confirmed: null, isCanceled: false },
       market: marketOf(ctx),
@@ -758,31 +1026,18 @@ export const pluginStepModel = defineModel({
     };
     return {
       state,
-      commands: {
-        reveal: () => undefined,
-        setPath: async ({ path }, self) => {
-          self.setState({ ...self.getState(), path });
-          const suggestions = await suggestionsFor(ctx, path);
-          // 等补全的时候又改了字：这一份作废
-          if (self.getState().path === path) {
-            self.setState({ ...self.getState(), suggestions });
-          }
-        },
-        importLocal: (_input, self) => importNow(ctx, self),
-        setChecked: ({ id, isChecked }, { getState, setState }) => {
-          const others = getState().unchecked.filter((each) => each !== id);
-          setState({ ...getState(), unchecked: isChecked ? others : [...others, id] });
-        },
-        confirm: (_input, self) => confirmStep(ctx, self),
-        cancel: (_input, self) => cancelStep(ctx, self),
-        openDetail: async ({ id }) => {
-          await ctx.open.request(pluginDetailStep(id));
-        },
-      },
+      commands: stepCommandsOf(ctx),
       start: (self) => {
+        shown = self;
         followMarket(ctx, self);
-        if (params.flow === 'import') {
-          void startAtDownloads(ctx, self);
+        const { hostId } = marketOf(ctx);
+        if (params.flow === 'import' && hostId !== null) {
+          void startAtDownloads(ctx, self, hostId);
+        }
+      },
+      dispose: () => {
+        if (shown !== undefined) {
+          cancelOnClose(ctx, cancelableOperationOf(shown.getState()));
         }
       },
     };

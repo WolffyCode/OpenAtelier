@@ -1,5 +1,10 @@
-import { hostIdSchema } from '../ids.ts';
-import type { ConfirmCard, MarketPlugin, PluginList } from '../plugins.ts';
+import {
+  hostIdSchema,
+  type ConfirmCard,
+  type LatestPlugin,
+  type MarketPlugin,
+  type PluginList,
+} from '@openatelier/protocol';
 
 /**
  * 测试用的插件列表里的一条（需求 0257）：一个装着、在跑、只有前端部分、什么都没加的官方插件，`overrides` 浅覆盖。页面这一侧的
@@ -28,6 +33,21 @@ export function testMarketPlugin(overrides: Partial<MarketPlugin> = {}): MarketP
     requires: { services: {}, extensionPoints: {}, plugins: {} },
     capabilities: [],
     changes: [],
+    ...overrides,
+  };
+}
+
+/** 测试用的总清单里最新的一版：0.2.0-beta，能装，什么都不要，`overrides` 浅覆盖。 */
+export function testLatestPlugin(overrides: Partial<LatestPlugin> = {}): LatestPlugin {
+  return {
+    version: '0.2.0-beta',
+    publishedAt: '2026-12-11T08:00:00.000Z',
+    size: 1,
+    minApp: '1.0.0-beta',
+    changes: [],
+    capabilities: [],
+    isInstallable: true,
+    requires: { plugins: {} },
     ...overrides,
   };
 }

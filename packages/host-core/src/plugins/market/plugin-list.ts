@@ -109,19 +109,33 @@ function contributesOf(view: PluginView): MarketPlugin['contributes'] {
   };
 }
 
+function serviceRequirementsOf(
+  services: Readonly<Record<string, string | { readonly version: string }>>,
+): MarketPlugin['requires']['services'] {
+  return Object.fromEntries(
+    Object.entries(services).map(([name, requirement]) => [
+      name,
+      typeof requirement === 'string'
+        ? { version: requirement, optional: false }
+        : { version: requirement.version, optional: true },
+    ]),
+  );
+}
+
+// 在用的这一版要什么：装着的只看它自己的产物清单，不拿总清单里别的版本的条目来填；没装的看总清单那一版
 function requiresOf(view: PluginView): MarketPlugin['requires'] {
-  const services = view.manifest?.requires?.services ?? view.entry?.requires.services ?? {};
+  const { manifest, entry } = view;
+  if (manifest !== undefined) {
+    return {
+      services: serviceRequirementsOf(manifest.requires?.services ?? {}),
+      extensionPoints: { ...manifest.requires?.extensionPoints },
+      plugins: {},
+    };
+  }
   return {
-    services: Object.fromEntries(
-      Object.entries(services).map(([name, requirement]) => [
-        name,
-        typeof requirement === 'string'
-          ? { version: requirement, optional: false }
-          : { version: requirement.version, optional: true },
-      ]),
-    ),
-    extensionPoints: { ...view.manifest?.requires?.extensionPoints },
-    plugins: { ...view.entry?.requires.plugins },
+    services: serviceRequirementsOf(entry?.requires.services ?? {}),
+    extensionPoints: {},
+    plugins: { ...entry?.requires.plugins },
   };
 }
 

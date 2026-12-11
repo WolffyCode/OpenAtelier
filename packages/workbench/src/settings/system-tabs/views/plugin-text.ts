@@ -77,22 +77,53 @@ function actionTextOf(texts: Texts, action: PluginCardAction): string {
   return texts[PLAIN_ACTION_KEYS[action.kind]];
 }
 
+// 一个时刻离现在多久：刚刚、几分钟前、几小时前，再早写日子和时刻
+function agoTextOf(texts: Texts, at: string, now: number): string {
+  const age = now - Date.parse(at);
+  if (age < MINUTE_MS) {
+    return texts.agoJustNow;
+  }
+  if (age < HOUR_MS) {
+    return formatMessage(texts.agoMinutes, { minutes: Math.floor(age / MINUTE_MS) });
+  }
+  if (age < DAY_MS) {
+    return formatMessage(texts.agoHours, { hours: Math.floor(age / HOUR_MS) });
+  }
+  return new Date(at).toLocaleString();
+}
+
 function checkedTextOf(texts: Texts, fetchedAt: string | null, now: number): string {
   if (fetchedAt === null) {
     return texts.checkedNever;
   }
-  const age = now - Date.parse(fetchedAt);
-  if (age < MINUTE_MS) {
-    return texts.checkedJustNow;
-  }
-  if (age < HOUR_MS) {
-    return formatMessage(texts.checkedMinutes, { minutes: Math.floor(age / MINUTE_MS) });
-  }
-  if (age < DAY_MS) {
-    return formatMessage(texts.checkedHours, { hours: Math.floor(age / HOUR_MS) });
-  }
-  return formatMessage(texts.checkedAt, { time: new Date(fetchedAt).toLocaleString() });
+  return formatMessage(texts.checkedAgo, { ago: agoTextOf(texts, fetchedAt, now) });
 }
+
+// 顶上一条提示写成一句话：host 的按诊断码表写，页面算的按 notice: 写（上次拉到的时间写成「几分钟前」）
+function noticeTextOf(
+  texts: Texts,
+  notice: NoticeView,
+  shown: { readonly name: string | undefined; readonly now: number },
+): string {
+  const extra = shown.name === undefined ? {} : { name: shown.name };
+  if (notice.wording === 'uninstalled-personal') {
+    return formatMessage(texts.uninstalledPersonalNotice, extra);
+  }
+  if (notice.wording === 'diagnostic') {
+    return diagnosticTextOf(texts, { code: notice.code, params: notice.params }, extra);
+  }
+  const template = lookup(texts, `notice:${notice.code}`) ?? texts.noticeUnknown;
+  const { fetchedAt } = notice.params;
+  const when =
+    typeof fetchedAt === 'string' ? { fetchedAt: agoTextOf(texts, fetchedAt, shown.now) } : {};
+  return filled(template, { ...notice.params, ...when, code: notice.code });
+}
+
+const SOURCE_KEYS = {
+  openatelier: 'sourceOpenAtelier',
+  author: 'sourcePersonal',
+  'unknown-author': 'sourceUnknownAuthor',
+} as const;
 
 /** 列表里一行的 key：几段拼起来。 */
 export function rowKey(...parts: readonly (string | number)[]): string {
@@ -114,31 +145,17 @@ export function usePluginText() {
     operation: (operation: PluginOperation) => operationTextOf(texts, operation),
     checked: (fetchedAt: string | null, now: number) => checkedTextOf(texts, fetchedAt, now),
     /** 卡上的来源：系统、官方插件「OpenAtelier · 种类」，个人插件「作者 · 个人插件」。 */
-    source: (card: Pick<PluginCardView, 'kind' | 'author'>): string => {
-      if (card.kind !== 'personal') {
-        return formatMessage(texts.sourceOpenAtelier, { kind: texts[`kind:${card.kind}`] });
-      }
-      return card.author === undefined
-        ? texts.sourceUnknownAuthor
-        : formatMessage(texts.sourcePersonal, { author: card.author });
-    },
-    /** 顶上一条提示写成一句话：host 的提示按诊断码表写，名字取插件列表里的。 */
-    notice: (notice: NoticeView, nameOf: (id: string) => DisplayText | undefined): string => {
+    source: (card: Pick<PluginCardView, 'kind' | 'source'>): string =>
+      formatMessage(texts[SOURCE_KEYS[card.source.by]], {
+        kind: texts[`kind:${card.kind}`],
+        author: 'author' in card.source ? card.source.author : '',
+      }),
+    /** 顶上一条提示写成一句话：名字取插件列表里的，列表里没有写 id；`now` 算「几分钟前」。 */
+    notice: (notice: NoticeView, nameOf: (id: string) => DisplayText | undefined, now: number) => {
       const { pluginId } = notice;
       const name = pluginId === undefined ? undefined : nameOf(pluginId);
-      // 名字取插件列表里的；列表里没有写 id；跟插件无关的不带
-      const extra =
-        pluginId === undefined ? {} : { name: name === undefined ? pluginId : display(name) };
-      if (notice.id === undefined) {
-        const template = lookup(texts, `notice:${notice.code}`) ?? texts.noticeUnknown;
-        return filled(template, { ...notice.params, code: notice.code });
-      }
-      const isPersonalUninstall =
-        notice.code === 'uninstalled' && notice.params['kind'] === 'personal';
-      if (isPersonalUninstall) {
-        return formatMessage(texts.uninstalledPersonalNotice, extra);
-      }
-      return diagnosticTextOf(texts, { code: notice.code, params: notice.params }, extra);
+      const shownName = name === undefined ? pluginId : display(name);
+      return noticeTextOf(texts, notice, { name: shownName, now });
     },
     /** 没做成的原因：按错误码写，不把 host 的中文原样写出来。 */
     failure: (failure: PluginActionFailure): string =>

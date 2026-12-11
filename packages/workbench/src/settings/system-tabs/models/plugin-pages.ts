@@ -1,11 +1,16 @@
 import type { MarketPlugin, PluginList } from '@openatelier/protocol';
 import {
+  cardContextOf,
   hasProblem,
   installedCardOf,
   isInstalled,
   marketCardOf,
+  updatableIdsOf,
+  type CardContext,
   type PluginCardView,
 } from './plugin-cards.ts';
+import { disableImpactOf, type DisableImpact } from './plugin-detail.ts';
+import { noticesOf, type NoticeView } from './plugin-notices.ts';
 
 /*
  * 「界面插件」页签的两页（需求 0257，设置定稿第 4.4.3、4.4.5 节）：已安装分组、「要处理」、搜索和筛选、个数；插件市场的搜索、
@@ -58,10 +63,13 @@ export type DisplayOf = (plugin: MarketPlugin) => {
   readonly description: string;
 };
 
+/** 列表里的一张卡：卡本身，加上停用前展开着的那一块（只有点了停用、又有影响的那张有）。 */
+export type ListedCard = PluginCardView & { readonly disable: DisableImpact | null };
+
 /** 已安装里的一组：系统插件写「装了 n 个，共 m 个」，官方、个人插件只写个数。 */
 interface InstalledGroup {
   readonly kind: MarketPlugin['kind'];
-  readonly cards: readonly PluginCardView[];
+  readonly cards: readonly ListedCard[];
   /** 这一组装着的个数。 */
   readonly installedCount: number;
   /** 系统插件一共有几个（装着的加上总清单里 `kind: system` 的）；别的组是 null。 */
@@ -75,24 +83,34 @@ const KIND_ORDER: readonly MarketPlugin['kind'][] = ['system', 'official', 'pers
 /** 已安装这一页。 */
 export interface InstalledPage {
   /** 要处理：有问题的在前、有新版本的在后，最多 3 张；搜了、筛了不出（定稿第 4.4.3 节）。 */
-  readonly attention: readonly PluginCardView[];
+  readonly attention: readonly ListedCard[];
   /** 要处理的一共几个（「看全部 n 个」）。 */
   readonly attentionCount: number;
   readonly groups: readonly InstalledGroup[];
   /** 筛出几个、共几个（装着的）。 */
   readonly shown: number;
   readonly total: number;
+  /** 一个插件都没装、也没有没装的系统插件：写「还没有装插件」。 */
+  readonly isEmpty: boolean;
 }
 
 /** 插件市场这一页。 */
 export interface MarketPage {
-  readonly cards: readonly PluginCardView[];
+  readonly cards: readonly ListedCard[];
   /** 筛了「个人插件」：那一格写「这一版个人插件要从本地导入」，带「从本地导入…」。 */
   readonly isPersonalNote: boolean;
   /** 从没拉到过总清单：整块写「还没拉到过总更新清单」。 */
   readonly isIndexMissing: boolean;
+  /** 拉到过清单、筛完一个都没有：写「没有符合的插件」。 */
+  readonly isNoneMatched: boolean;
   readonly shown: number;
   readonly total: number;
+}
+
+/** 算一页要的：按现在的语言写名字、简介（搜索、排序用），停用前展开着的是哪一个。 */
+export interface PageOptions {
+  readonly displayOf: DisplayOf;
+  readonly disablingId: string | null;
 }
 
 function isFiltered<Status>(filters: PluginFilters<Status>): boolean {
@@ -130,7 +148,8 @@ const INSTALLED_STATUS_TESTS: Readonly<
 > = {
   all: () => true,
   enabled: (plugin) => plugin.isEnabled,
-  disabled: (plugin) => !plugin.isEnabled,
+  // 没装的系统插件也在这一页（灰着），它不算「已停用」
+  disabled: (plugin) => isInstalled(plugin) && !plugin.isEnabled,
   updates: (plugin) => plugin.hasUpdate,
   problems: hasProblem,
 };
@@ -179,12 +198,29 @@ function attentionOf(plugins: readonly MarketPlugin[]): MarketPlugin[] {
   return [...problems, ...updates];
 }
 
+type CardOf = (plugin: MarketPlugin, context: CardContext) => PluginCardView;
+
+// 一张卡加上停用前展开的那一块：只有停用前点着的那个插件、又有影响时才有
+function listedCardsOf(
+  plugins: readonly MarketPlugin[],
+  list: PluginList,
+  shown: { readonly cardOf: CardOf; readonly disablingId: string | null },
+): ListedCard[] {
+  const context = cardContextOf(list);
+  return plugins.map((plugin) => ({
+    ...shown.cardOf(plugin, context),
+    disable: plugin.id === shown.disablingId ? disableImpactOf(plugin, list) : null,
+  }));
+}
+
 /** 已安装这一页：按筛选、排序分组，算「要处理」和个数。 */
 export function installedPageOf(
   list: PluginList,
   filters: InstalledFilters,
-  displayOf: DisplayOf,
+  options: PageOptions,
 ): InstalledPage {
+  const { displayOf, disablingId } = options;
+  const shown = { cardOf: installedCardOf, disablingId };
   const candidates = list.plugins.filter(belongsToInstalled);
   const shownPlugins = candidates.filter(
     (plugin) =>
@@ -196,18 +232,20 @@ export function installedPageOf(
     const sorted = sortedGroup(inGroup, { kind, sort: filters.sort, displayOf });
     return {
       kind,
-      cards: sorted.map(installedCardOf),
+      cards: listedCardsOf(sorted, list, shown),
       installedCount: all.filter(isInstalled).length,
       totalCount: kind === 'system' ? all.length : null,
     };
   });
   const attention = isFiltered(filters) ? [] : attentionOf(candidates);
+  const total = candidates.filter(isInstalled).length;
   return {
-    attention: attention.slice(0, ATTENTION_MAX).map(installedCardOf),
+    attention: listedCardsOf(attention.slice(0, ATTENTION_MAX), list, shown),
     attentionCount: attention.length,
     groups,
     shown: shownPlugins.filter(isInstalled).length,
-    total: candidates.filter(isInstalled).length,
+    total,
+    isEmpty: candidates.length === 0,
   };
 }
 
@@ -220,8 +258,9 @@ function belongsToMarket(plugin: MarketPlugin): boolean {
 export function marketPageOf(
   list: PluginList,
   filters: PluginFilters<MarketStatusFilter>,
-  displayOf: DisplayOf,
+  options: PageOptions,
 ): MarketPage {
+  const { displayOf, disablingId } = options;
   const candidates = list.plugins.filter(belongsToMarket);
   const shownPlugins = candidates.filter(
     (plugin) =>
@@ -229,18 +268,56 @@ export function marketPageOf(
   );
   const inIndex = shownPlugins.filter((plugin) => plugin.latest !== null);
   const formerlyPersonal = shownPlugins.filter((plugin) => plugin.latest === null);
+  const isIndexMissing = list.index.fetchedAt === null;
   return {
-    cards: [...inIndex, ...formerlyPersonal].map(marketCardOf),
+    cards: listedCardsOf([...inIndex, ...formerlyPersonal], list, {
+      cardOf: marketCardOf,
+      disablingId,
+    }),
     isPersonalNote: filters.kind === 'personal',
-    isIndexMissing: list.index.fetchedAt === null,
+    isIndexMissing,
+    isNoneMatched: shownPlugins.length === 0 && !isIndexMissing,
     shown: shownPlugins.length,
     total: candidates.length,
   };
 }
 
-/** 有新版本、能装的插件 id（「全部更新」带它们）；要先更新软件的不在里面。 */
-export function updatableIdsOf(list: PluginList): string[] {
-  return list.plugins
-    .filter((plugin) => plugin.hasUpdate && plugin.latest?.isInstallable === true)
-    .map(({ id }) => id);
+/** 列表卡记着的：哪一页、两页各自的筛选、停用前展开着的是哪一个。 */
+export interface ListInput {
+  readonly list: PluginList;
+  readonly page: 'installed' | 'market';
+  readonly installedFilters: InstalledFilters;
+  readonly marketFilters: PluginFilters<MarketStatusFilter>;
+  readonly disablingId: string | null;
+}
+
+/** 列表卡要画的全部：顶上一条、提示、此刻那一页（另一页是 null）。 */
+export interface PluginsListView {
+  readonly top: {
+    readonly page: 'installed' | 'market';
+    readonly fetchedAt: string | null;
+    readonly isChecking: boolean;
+    /** 「全部更新（n）」的 n：能更新的个数，0 不出按钮。 */
+    readonly updateAllCount: number;
+  };
+  readonly notices: readonly NoticeView[];
+  readonly installed: InstalledPage | null;
+  readonly market: MarketPage | null;
+}
+
+/** 列表卡此刻要画的。 */
+export function pluginsListViewOf(input: ListInput, displayOf: DisplayOf): PluginsListView {
+  const { list, page, disablingId } = input;
+  const options = { displayOf, disablingId };
+  return {
+    top: {
+      page,
+      fetchedAt: list.index.fetchedAt,
+      isChecking: list.index.isChecking,
+      updateAllCount: updatableIdsOf(list).length,
+    },
+    notices: noticesOf(list),
+    installed: page === 'installed' ? installedPageOf(list, input.installedFilters, options) : null,
+    market: page === 'market' ? marketPageOf(list, input.marketFilters, options) : null,
+  };
 }

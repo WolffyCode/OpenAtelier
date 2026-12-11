@@ -1,7 +1,9 @@
 import { formatMessage } from '@openatelier/sdk';
 import { hasIcon, Icon, joinClassNames, Switch } from '@openatelier/ui';
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
-import type { PluginCardAction, PluginCardView } from '../models/plugin-cards.ts';
+import type { PluginCardView } from '../models/plugin-cards.ts';
+import type { DisableImpact } from '../models/plugin-detail.ts';
+import type { ListedCard } from '../models/plugin-pages.ts';
 import { usePluginText } from './plugin-text.ts';
 import styles from './plugins-view.module.css';
 
@@ -21,9 +23,6 @@ export function PluginIcon(props: { readonly icon: string | undefined }): ReactN
   );
 }
 
-/** 卡上主操作被点了：交出是哪一种，页签按它调模型（开关另外带开还是关）。 */
-export type CardActionHandler = (action: PluginCardAction, isOn?: boolean) => void;
-
 const TONE_CLASSES: Readonly<Record<PluginCardView['tone'], string | undefined>> = {
   normal: undefined,
   update: styles.cardUpdate,
@@ -31,15 +30,6 @@ const TONE_CLASSES: Readonly<Record<PluginCardView['tone'], string | undefined>>
   dimmed: styles.cardDimmed,
   placeholder: styles.cardPlaceholder,
 };
-
-const PRIMARY_ACTIONS: ReadonlySet<PluginCardAction['kind']> = new Set(['update', 'install']);
-// 只是写出来、点不了的：在做的操作、已装、一直开着、要先更新软件
-const SHOWN_ONLY: ReadonlySet<PluginCardAction['kind']> = new Set([
-  'progress',
-  'installed',
-  'locked',
-  'needs-app',
-]);
 
 function stopping(handler: () => void): (event: MouseEvent) => void {
   return (event) => {
@@ -51,27 +41,26 @@ function stopping(handler: () => void): (event: MouseEvent) => void {
 
 function ActionCell(props: {
   readonly card: PluginCardView;
-  readonly onAction: CardActionHandler;
+  readonly onAction: () => void;
 }): ReactNode {
   const { card, onAction } = props;
   const text = usePluginText();
   const { action } = card;
-  if (action.kind === 'toggle') {
+  if (card.actionMode === 'switch') {
     return (
       <span onClick={(event) => event.stopPropagation()}>
         <Switch
           label={formatMessage(text.texts.switchLabel, { name: text.display(card.name) })}
-          isOn={action.isOn}
-          onChange={(isOn) => onAction(action, isOn)}
+          isOn={card.isSwitchOn}
+          onChange={() => onAction()}
         />
       </span>
     );
   }
   const label = text.action(action);
-  if (SHOWN_ONLY.has(action.kind)) {
-    const title = action.kind === 'locked' ? text.texts.lockedHint : undefined;
+  if (card.actionMode === 'label') {
     return (
-      <span className={styles.muted} title={title}>
+      <span className={styles.muted} title={card.hasLockedHint ? text.texts.lockedHint : undefined}>
         {label}
       </span>
     );
@@ -79,33 +68,103 @@ function ActionCell(props: {
   return (
     <button
       type={PLAIN_BUTTON}
-      className={PRIMARY_ACTIONS.has(action.kind) ? styles.primary : styles.button}
-      onClick={stopping(() => onAction(action))}
+      className={card.isActionPrimary ? styles.primary : styles.button}
+      disabled={!card.isActionEnabled}
+      onClick={stopping(onAction)}
     >
       {label}
     </button>
   );
 }
 
+/** 停用前在卡下面展开说影响（定稿第 4.4.8 节）：画布上的卡变占位、谁会用不了，「停用」「取消」。 */
+export function DisableImpactBlock(props: {
+  readonly impact: DisableImpact;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}): ReactNode {
+  const { impact, onConfirm, onCancel } = props;
+  const text = usePluginText();
+  const users = impact.usedBy.map((name) => text.display(name)).join('、');
+  return (
+    <div className={styles.impact} onClick={(event) => event.stopPropagation()}>
+      {impact.hasCards ? <span>{text.texts.disableCards}</span> : null}
+      {users === '' ? null : (
+        <span className={styles.warning}>
+          {formatMessage(text.texts.disableUsedBy, { names: users })}
+        </span>
+      )}
+      <div className={styles.actions}>
+        <button type={PLAIN_BUTTON} className={styles.button} onClick={onCancel}>
+          {text.texts.cancel}
+        </button>
+        <button type={PLAIN_BUTTON} className={styles.danger} onClick={onConfirm}>
+          {text.texts.disable}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** 卡上能点的几样：进详情、主操作、「不再显示」、停用前那一块的「停用」「取消」。 */
+export interface PluginCardHandlers {
+  readonly onOpen: () => void;
+  readonly onAction: () => void;
+  readonly onDismiss: () => void;
+  readonly onConfirmDisable: () => void;
+  readonly onCancelDisable: () => void;
+}
+
+// 卡底一行：版本（有新版本加箭头）、状态、主操作、以前装过的「不再显示」
+function CardFoot(props: {
+  readonly card: ListedCard;
+  readonly handlers: PluginCardHandlers;
+}): ReactNode {
+  const { card, handlers } = props;
+  const text = usePluginText();
+  return (
+    <div className={styles.cardFoot}>
+      <span className={styles.version}>{card.version}</span>
+      {card.nextVersion === undefined ? null : (
+        <span className={styles.next}>
+          {formatMessage(text.texts.nextVersion, { version: card.nextVersion })}
+        </span>
+      )}
+      {card.status === null ? null : (
+        <span className={card.isStatusBad ? styles.statusBad : styles.status}>
+          {text.pick(`cardStatus:${card.status}`, card.status)}
+        </span>
+      )}
+      <span className={styles.spacer} />
+      <ActionCell card={card} onAction={handlers.onAction} />
+      {card.canDismiss ? (
+        <button
+          type={PLAIN_BUTTON}
+          className={styles.button}
+          onClick={stopping(handlers.onDismiss)}
+        >
+          {text.texts.actionDismissFormer}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 /** 一张插件卡：图标、名字、来源、一句话、版本和状态、一个主操作；点空白处（或回车、空格）进详情。 */
 export function PluginCard(props: {
-  readonly card: PluginCardView;
+  readonly card: ListedCard;
   readonly isCurrent: boolean;
-  readonly onOpen: () => void;
-  readonly onAction: CardActionHandler;
-  /** 以前装过的个人插件卡上多一个「不再显示」。 */
-  readonly onDismiss?: (() => void) | undefined;
+  readonly handlers: PluginCardHandlers;
 }): ReactNode {
-  const { card, onOpen, onAction, onDismiss } = props;
+  const { card, handlers } = props;
   const text = usePluginText();
   const name = text.display(card.name);
   const handleKey = (event: KeyboardEvent): void => {
     if (event.target === event.currentTarget && OPEN_KEYS.has(event.key)) {
       event.preventDefault();
-      onOpen();
+      handlers.onOpen();
     }
   };
-  const isBad = card.tone === 'problem';
   return (
     <div
       role={ROLE_BUTTON}
@@ -114,7 +173,7 @@ export function PluginCard(props: {
       aria-current={props.isCurrent}
       data-plugin-id={card.id}
       className={joinClassNames(styles.card, TONE_CLASSES[card.tone])}
-      onClick={onOpen}
+      onClick={handlers.onOpen}
       onKeyDown={handleKey}
     >
       <PluginIcon icon={card.icon} />
@@ -123,26 +182,14 @@ export function PluginCard(props: {
       {card.description === undefined ? null : (
         <span className={styles.cardLine}>{text.display(card.description)}</span>
       )}
-      <div className={styles.cardFoot}>
-        <span className={styles.version}>{card.version ?? card.nextVersion}</span>
-        {card.version !== undefined && card.nextVersion !== undefined ? (
-          <span className={styles.next}>
-            {formatMessage(text.texts.nextVersion, { version: card.nextVersion })}
-          </span>
-        ) : null}
-        {card.status === null ? null : (
-          <span className={isBad ? styles.statusBad : styles.status}>
-            {text.pick(`cardStatus:${card.status}`, card.status)}
-          </span>
-        )}
-        <span className={styles.spacer} />
-        <ActionCell card={card} onAction={onAction} />
-        {onDismiss === undefined ? null : (
-          <button type={PLAIN_BUTTON} className={styles.button} onClick={stopping(onDismiss)}>
-            {text.texts.actionDismissFormer}
-          </button>
-        )}
-      </div>
+      <CardFoot card={card} handlers={handlers} />
+      {card.disable === null ? null : (
+        <DisableImpactBlock
+          impact={card.disable}
+          onConfirm={handlers.onConfirmDisable}
+          onCancel={handlers.onCancelDisable}
+        />
+      )}
     </div>
   );
 }

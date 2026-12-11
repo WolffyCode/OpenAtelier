@@ -1,18 +1,29 @@
-import type { LatestPlugin } from '@openatelier/protocol';
-import { testAvailablePlugin, testMarketPlugin } from '@openatelier/protocol/testing';
+import {
+  testAvailablePlugin,
+  testLatestPlugin,
+  testMarketPlugin,
+} from '@openatelier/protocol/testing';
 import { describe, expect, test } from 'vitest';
-import { hasProblem, installedCardOf, marketCardOf } from './plugin-cards.ts';
+import {
+  hasProblem,
+  installedCardOf as installedCardIn,
+  marketCardOf as marketCardIn,
+  type CardContext,
+} from './plugin-cards.ts';
+import type { MarketPlugin } from '@openatelier/protocol';
 
 const AT = '2026-12-11T08:00:00.000Z';
-const LATEST: LatestPlugin = {
-  version: '0.2.0-beta',
-  publishedAt: AT,
-  size: 1024,
-  minApp: '1.0.0-beta',
-  changes: [],
-  capabilities: [],
-  isInstallable: true,
-};
+const LATEST = testLatestPlugin({ size: 1024 });
+const ONLINE: CardContext = { isOffline: false };
+const OFFLINE: CardContext = { isOffline: true };
+
+function installedCardOf(plugin: MarketPlugin) {
+  return installedCardIn(plugin, ONLINE);
+}
+
+function marketCardOf(plugin: MarketPlugin) {
+  return marketCardIn(plugin, ONLINE);
+}
 const PROBLEM = { code: 'apply-failed', at: AT };
 
 describe('卡底右边那一格只放一样，按定稿的顺序取（需求 0257）', () => {
@@ -118,6 +129,56 @@ describe('卡底右边那一格只放一样，按定稿的顺序取（需求 025
       action: { kind: 'import' },
       status: 'formerly-installed',
       version: '0.1.0',
+      canDismiss: true,
+    });
+    // 已安装那一页、没装过的都没有「不再显示」
+    expect(installedCardOf(missing).canDismiss).toBe(false);
+    expect(marketCardOf(testAvailablePlugin({ latest: LATEST })).canDismiss).toBe(false);
+  });
+
+  test('主操作那一格：开关、能点的按钮（安装、更新是蓝的）、只写出来的；连不上时安装、更新灰着，别的照常', () => {
+    expect(installedCardOf(testMarketPlugin())).toMatchObject({
+      actionMode: 'switch',
+      isSwitchOn: true,
+    });
+    expect(installedCardOf(testMarketPlugin({ kind: 'system' }))).toMatchObject({
+      actionMode: 'label',
+      hasLockedHint: true,
+    });
+    const available = testAvailablePlugin({ latest: LATEST });
+    expect(marketCardOf(available)).toMatchObject({
+      actionMode: 'button',
+      isActionPrimary: true,
+      isActionEnabled: true,
+      version: '0.2.0-beta',
+      nextVersion: undefined,
+    });
+    expect(marketCardIn(available, OFFLINE).isActionEnabled).toBe(false);
+    const updatable = testMarketPlugin({ hasUpdate: true, latest: LATEST });
+    expect(installedCardIn(updatable, OFFLINE)).toMatchObject({
+      action: { kind: 'update' },
+      isActionEnabled: false,
+    });
+    const stopped = testMarketPlugin({
+      state: 'disabled',
+      isEnabled: false,
+      disabledReason: 'problem',
+    });
+    expect(installedCardIn(stopped, OFFLINE)).toMatchObject({
+      action: { kind: 'retry' },
+      isActionEnabled: true,
+      isStatusBad: true,
+    });
+  });
+
+  test('来源：系统、官方插件是 OpenAtelier；个人插件写自报的作者，没写就只写个人插件', () => {
+    expect(installedCardOf(testMarketPlugin()).source).toEqual({ by: 'openatelier' });
+    expect(installedCardOf(testMarketPlugin({ kind: 'personal', author: 'mira' })).source).toEqual({
+      by: 'author',
+      author: 'mira',
+    });
+    expect(installedCardOf(testMarketPlugin({ kind: 'personal' })).source).toEqual({
+      by: 'unknown-author',
     });
   });
 

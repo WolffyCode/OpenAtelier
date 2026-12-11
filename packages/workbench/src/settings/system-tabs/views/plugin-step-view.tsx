@@ -1,7 +1,7 @@
 import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
 import { SettingsNotice, useModelState, type ViewProps } from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import { stepCardOf, type StepCardView, type StepName } from '../models/plugin-steps.ts';
+import { stepViewOf, type StepPrimary, type StepView } from '../models/plugin-steps.ts';
 import type { PluginStepState, pluginStepModel } from '../models/plugins.ts';
 import { ConfirmCardView, confirmLabelOf } from './plugin-confirm.tsx';
 import { usePluginText } from './plugin-text.ts';
@@ -17,41 +17,34 @@ const PATH_INPUT_ID = 'openatelier-plugin-import-path';
 const PERCENT = 100;
 const SUGGESTIONS_ID = 'openatelier-plugin-import-suggestions';
 
-function stepLabel(text: Text, view: StepCardView, step: StepName): string {
-  const isSwap = step === 'swap' && view.flow !== 'market';
-  const key = isSwap
-    ? `step:swap-${view.flow === 'import' ? 'import' : 'rollback'}`
-    : `step:${step}`;
-  return text.pick(key, step);
+const STEP_MARKS: Readonly<Record<StepView['steps'][number]['state'], string | null>> = {
+  done: '✓',
+  failed: '✕',
+  current: null,
+  todo: null,
+};
+
+// 步骤条上一步的字：做完的打勾、停下的打叉，别的写第几步，后面是步骤名
+function stepText(text: Text, step: StepView['steps'][number], index: number): string {
+  const mark = STEP_MARKS[step.state] ?? String(index + 1);
+  return `${mark} ${text.pick(`step:${step.labelKey}`, step.name)}`;
 }
 
-function stepState(view: StepCardView, index: number): 'done' | 'current' | 'failed' | 'todo' {
-  const isStopped = view.phase.step === 'failed' || view.phase.step === 'canceled';
-  if (index === view.currentIndex) {
-    return isStopped ? 'failed' : 'current';
-  }
-  const isDone = index < view.currentIndex || view.phase.step === 'done';
-  return isDone ? 'done' : 'todo';
-}
-
-function Steps(props: { readonly view: StepCardView }): ReactNode {
+function Steps(props: { readonly view: StepView }): ReactNode {
   const { view } = props;
   const text = usePluginText();
   return (
     <ol className={styles.steps} aria-label={text.pick(`flow:${view.flow}`, view.flow)}>
-      {view.steps.map((step, index) => {
-        const state = stepState(view, index);
-        return (
-          <li
-            key={step}
-            className={styles.step}
-            data-state={state}
-            aria-current={state === 'current' ? 'step' : undefined}
-          >
-            {state === 'done' ? '✓' : String(index + 1)} {stepLabel(text, view, step)}
-          </li>
-        );
-      })}
+      {view.steps.map((step, index) => (
+        <li
+          key={step.name}
+          className={styles.step}
+          data-state={step.state}
+          aria-current={step.state === 'current' ? 'step' : undefined}
+        >
+          {stepText(text, step, index)}
+        </li>
+      ))}
     </ol>
   );
 }
@@ -112,13 +105,13 @@ function ProgressStep(props: {
 
 // 还在走的几步：选包、下载、核对、确认、换上
 function RunningBody(props: {
-  readonly view: StepCardView;
+  readonly view: StepView;
   readonly state: PluginStepState;
   readonly model: StepHandle;
 }): ReactNode {
   const { view, state, model } = props;
   const text = usePluginText();
-  const { phase } = view;
+  const { phase, confirm } = view;
   if (phase.step === 'pick') {
     return <PickStep state={state} model={model} />;
   }
@@ -127,11 +120,10 @@ function RunningBody(props: {
     const label = formatMessage(text.texts.downloadingPercent, { percent });
     return <ProgressStep progress={phase.progress} label={label} />;
   }
-  if (phase.step === 'confirm') {
+  if (confirm !== null) {
     return (
       <ConfirmCardView
-        card={phase.card}
-        unchecked={state.unchecked}
+        confirm={confirm}
         onCheck={(id, isChecked) => void model.dispatch('setChecked', { id, isChecked })}
       />
     );
@@ -142,7 +134,7 @@ function RunningBody(props: {
 
 // 这一步的内容：走完的写生效，没做成的写哪一关、为什么，取消的写什么都没变
 function PhaseBody(props: {
-  readonly view: StepCardView;
+  readonly view: StepView;
   readonly state: PluginStepState;
   readonly model: StepHandle;
 }): ReactNode {
@@ -155,7 +147,7 @@ function PhaseBody(props: {
     const reason = formatMessage(text.texts.failedTitle, {
       reason: text.diagnostic(phase.problem),
     });
-    return <SettingsNotice tone={DANGER} text={[reason, text.texts.nothingChanged].join(' ')} />;
+    return <SettingsNotice tone={DANGER} text={reason} />;
   }
   if (phase.step === 'canceled') {
     return <SettingsNotice text={text.texts.canceledTitle} />;
@@ -163,49 +155,71 @@ function PhaseBody(props: {
   return <RunningBody {...props} />;
 }
 
-// 底下一排：左边「取消」，右边这一步的主操作（还点不了的灰着）
-function Footer(props: {
-  readonly view: StepCardView;
-  readonly state: PluginStepState;
-  readonly model: StepHandle;
-}): ReactNode {
-  const { view, state, model } = props;
+function primaryLabelOf(text: Text, primary: StepPrimary): string {
+  if (primary.kind === 'confirm') {
+    return confirmLabelOf(text, { label: primary.label, checkedCount: primary.count });
+  }
+  if (primary.kind === 'busy') {
+    return text.pick(`busy:${primary.labelKey}`, primary.labelKey);
+  }
+  if (primary.kind === 'view-plugin') {
+    return formatMessage(text.texts.viewPlugin, { name: text.display(primary.name) });
+  }
+  return text.texts[PRIMARY_KEYS[primary.kind]];
+}
+
+const PRIMARY_KEYS = {
+  import: 'importButton',
+  'pick-again': 'pickAgain',
+  retry: 'stepRetry',
+} as const;
+
+// 主操作点了发哪条命令；灰着的（在做的）不发
+function runPrimary(model: StepHandle, primary: StepPrimary): void {
+  const commands = {
+    import: () => void model.dispatch('importLocal', {}),
+    confirm: () => void model.dispatch('confirm', {}),
+    'view-plugin': () => {
+      if ('pluginId' in primary) {
+        void model.dispatch('openDetail', { id: primary.pluginId });
+      }
+    },
+    'pick-again': () => void model.dispatch('pickAgain', {}),
+    retry: () => void model.dispatch('retry', {}),
+    busy: () => undefined,
+  } as const;
+  commands[primary.kind]();
+}
+
+// 底下一排：左边「什么都没变」，右边「取消」和这一步的主操作（还点不了的灰着写在做什么）
+function Footer(props: { readonly view: StepView; readonly model: StepHandle }): ReactNode {
+  const { view, model } = props;
   const text = usePluginText();
-  const { phase } = view;
-  const card = phase.step === 'confirm' ? phase.card : undefined;
-  const checkedCount =
-    card === undefined
-      ? 0
-      : card.items.filter((item) => !state.unchecked.includes(item.plugin.id)).length;
+  const { primary, cancel } = view;
   return (
-    <div className={styles.actions}>
-      {view.canCancel || phase.step === 'pick' ? (
+    <div className={styles.footer}>
+      {view.isNothingChanged ? (
+        <span className={styles.muted}>{text.texts.nothingChanged}</span>
+      ) : null}
+      <span className={styles.spacer} />
+      {cancel === null ? null : (
         <button
           type={PLAIN_BUTTON}
           className={styles.button}
+          disabled={!cancel.isEnabled}
           onClick={() => void model.dispatch('cancel', {})}
         >
           {text.texts.cancel}
         </button>
-      ) : null}
-      {phase.step === 'pick' ? (
+      )}
+      {primary === null ? null : (
         <button
           type={PLAIN_BUTTON}
           className={styles.primary}
-          disabled={state.path.trim().length === 0}
-          onClick={() => void model.dispatch('importLocal', {})}
+          disabled={!primary.isEnabled}
+          onClick={() => runPrimary(model, primary)}
         >
-          {text.texts.importButton}
-        </button>
-      ) : null}
-      {card === undefined ? null : (
-        <button
-          type={PLAIN_BUTTON}
-          className={styles.primary}
-          disabled={card.problems.length > 0}
-          onClick={() => void model.dispatch('confirm', {})}
-        >
-          {confirmLabelOf(text, card, checkedCount)}
+          {primaryLabelOf(text, primary)}
         </button>
       )}
     </div>
@@ -217,7 +231,7 @@ export function PluginStepView(props: ViewProps<StepHandle>): ReactNode {
   const { model } = props;
   const state = useModelState(model);
   const text = usePluginText();
-  const view = stepCardOf(state.tracking, state.market);
+  const view = stepViewOf(state);
   return (
     <div className={styles.body} data-step={view.phase.step}>
       <h2 className={styles.headName}>{text.pick(`flow:${view.flow}`, view.flow)}</h2>
@@ -226,7 +240,7 @@ export function PluginStepView(props: ViewProps<StepHandle>): ReactNode {
         <SettingsNotice tone={DANGER} text={text.failure(state.failure)} />
       )}
       <PhaseBody view={view} state={state} model={model} />
-      <Footer view={view} state={state} model={model} />
+      <Footer view={view} model={model} />
     </div>
   );
 }

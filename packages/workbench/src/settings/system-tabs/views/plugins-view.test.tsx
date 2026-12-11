@@ -1,9 +1,10 @@
 // 「插件」页签的视图测试（需求 0257）：真插件市场服务连着假本机 host，点界面、看假 host 收到什么
 import '@openatelier/ui/theme.css';
-import type { ConfirmCard, LatestPlugin, MarketPlugin } from '@openatelier/protocol';
+import type { ConfirmCard, MarketPlugin, PluginList } from '@openatelier/protocol';
 import {
   testAvailablePlugin,
   testConfirmCard,
+  testLatestPlugin,
   testMarketPlugin,
   testPluginList,
 } from '@openatelier/protocol/testing';
@@ -30,15 +31,22 @@ import { mountView, viewProps } from './view-testing.tsx';
 
 const AT = '2026-12-11T08:00:00.000Z';
 const METHOD = 'openatelier.shell/plugins.';
-const LATEST: LatestPlugin = {
-  version: '0.2.0-beta',
-  publishedAt: AT,
+const LATEST = testLatestPlugin({
   size: 2048,
-  minApp: '1.0.0-beta',
   changes: [{ version: '0.2.0-beta', title: 'feat: 多一个徽章', commit: 'aaaaaaaa' }],
-  capabilities: [],
-  isInstallable: true,
-};
+});
+
+// 只在真点击派发的那一下里算「亲手点」：捕获阶段一开始记上，冒泡到 window 时（React 的处理都跑完了）抹掉。await 以后才发的
+// 请求就不算——比软件里「1 秒以内」更严，正好测出哪个命令没有先同步发请求
+let isClicking = false;
+window.addEventListener('click', () => (isClicking = true), { capture: true });
+window.addEventListener('click', () => (isClicking = false));
+const isUserGesture = (): boolean => isClicking;
+
+function connect(list: PluginList, cards: readonly ConfirmCard[] = []) {
+  return connectedPluginMarket(list, cards, { isUserGesture });
+}
+
 const SERVICE = testMarketPlugin({
   id: 'openatelier.demo-service',
   name: '演示服务',
@@ -64,9 +72,7 @@ async function showList(
   plugins: readonly MarketPlugin[],
   extra: Parameters<typeof testPluginList>[0] = {},
 ) {
-  const connected = await connectedPluginMarket(
-    testPluginList({ plugins: [...plugins], ...extra }),
-  );
+  const connected = await connect(testPluginList({ plugins: [...plugins], ...extra }));
   const { open, requests } = createRecordingOpen();
   const model = await createTestModel(
     pluginsListModel,
@@ -102,7 +108,11 @@ describe('列表卡：已安装和插件市场（需求 0257）', () => {
       expect(requests).toContainEqual(
         expect.objectContaining({
           kind: PLUGIN_STEP_KIND,
-          target: { flow: 'market', operationId: 'op-1' },
+          target: {
+            flow: 'market',
+            operationId: 'op-1',
+            retry: { action: 'install', ids: [CARD.id] },
+          },
         }),
       ),
     );
@@ -147,20 +157,98 @@ describe('列表卡：已安装和插件市场（需求 0257）', () => {
       ids: [SERVICE.id],
     });
   });
+
+  test('手势：点「安装」在点的那一下里发出去；不在点击里发（反例）被拒，写「这一步要你亲手点」，host 什么都没收到', async () => {
+    const { peer, model } = await showList([SERVICE, CARD]);
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await model.dispatch('runCardAction', { id: CARD.id });
+    await expect.element(page.getByText('这一步要你亲手点')).toBeVisible();
+    expect(peer.requests(`${METHOD}install`)).toHaveLength(0);
+    await userEvent.click(page.getByRole('button', { name: '安装' }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}install`)).toHaveLength(1));
+  });
+
+  test('连不上：黄条写「连不上」和上次拉到的时间，列表照旧，「安装」灰着', async () => {
+    const offline = { fetchedAt: AT, sequence: 1, isChecking: false, error: { kind: 'network' } };
+    await showList([SERVICE, CARD], { index: offline });
+    await expect.element(page.getByText(/连不上，先用上次拉到的清单/u)).toBeVisible();
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await expect.element(page.getByRole('button', { name: '安装' })).toBeDisabled();
+  });
+
+  test('从没拉到过又连不上：黄条换一句，不留空括号', async () => {
+    const never = {
+      fetchedAt: null,
+      sequence: null,
+      isChecking: false,
+      error: { kind: 'network' },
+    };
+    await showList([SERVICE], { index: never });
+    await expect.element(page.getByText('连不上，还没拉到过总更新清单')).toBeVisible();
+  });
+
+  test('打开页签时从没拉到过：只自己查一次（建好、显示挨着来也不连发）', async () => {
+    const never = { fetchedAt: null, sequence: null, isChecking: false };
+    const { peer, model } = await showList([SERVICE], { index: never });
+    model.activate();
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}check`)).toHaveLength(1));
+    model.activate();
+    expect(peer.requests(`${METHOD}check`)).toHaveLength(1);
+  });
+
+  test('关开关：有卡片种类的先在卡下面展开说影响，点「停用」才发 setEnabled；没影响的直接发', async () => {
+    const withCards = testMarketPlugin({
+      id: 'tester.cards',
+      name: '有卡的',
+      contributes: {
+        cardTypes: ['x'],
+        commands: 0,
+        services: [],
+        extensionPoints: [],
+        extensions: {},
+      },
+    });
+    const { peer } = await showList([withCards, GREETER]);
+    await userEvent.click(page.getByRole('switch', { name: '启用「有卡的」' }));
+    await expect.element(page.getByText(/画布上它的卡变成「需要插件（已停用）」/u)).toBeVisible();
+    expect(peer.requests(`${METHOD}setEnabled`)).toHaveLength(0);
+    await userEvent.click(page.getByRole('button', { name: '停用', exact: true }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}setEnabled`)).toHaveLength(1));
+    expect(peer.reply(`${METHOD}setEnabled`, { output: {} }).input).toEqual({
+      id: 'tester.cards',
+      enabled: false,
+    });
+    await userEvent.click(page.getByRole('switch', { name: '启用「新的打招呼」' }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}setEnabled`)).toHaveLength(1));
+  });
+
+  test('以前装过的个人插件：市场里「不再显示」发 dismissUninstalled', async () => {
+    const former = testAvailablePlugin({
+      id: 'tester.old',
+      name: '旧的',
+      kind: 'personal',
+      latest: null,
+      uninstalled: { lastVersion: '0.1.0', at: AT },
+    });
+    const { peer } = await showList([former]);
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await userEvent.click(page.getByRole('button', { name: '不再显示' }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}dismissUninstalled`)).toHaveLength(1));
+  });
 });
 
 async function showStep(card: ConfirmCard, flow: 'market' | 'import' = 'market') {
   const plugin = testMarketPlugin({
     operation: { id: card.operationId, kind: 'awaiting-confirm', cardId: card.id },
   });
-  const connected = await connectedPluginMarket(testPluginList({ plugins: [plugin] }), [card]);
+  const connected = await connect(testPluginList({ plugins: [plugin] }), [card]);
   const model = await createTestModel(
     pluginStepModel,
-    { flow, operationId: card.operationId },
+    { flow, operationId: card.operationId, retry: null },
     { pluginMarket: connected.market, open: createRecordingOpen().open },
   );
   mountView(<PluginStepView {...viewProps(model)} />);
-  return connected;
+  return { ...connected, model };
 }
 
 const [BASE_ITEM] = testConfirmCard().items;
@@ -242,17 +330,62 @@ describe('步骤卡：确认那一步（需求 0257，设计第 14.5 节）', ()
     await expect.element(page.getByText(/是否强制覆盖？/u)).toBeVisible();
     await expect.element(page.getByRole('button', { name: '强制覆盖' })).toBeEnabled();
   });
+
+  test('取消：等 host 回了成功才写「已取消，什么都没变」', async () => {
+    const card = testConfirmCard();
+    const { peer } = await showStep(card);
+    await userEvent.click(page.getByRole('button', { name: '取消' }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}cancel`)).toHaveLength(1));
+    await expect.element(page.getByText('已取消，什么都没变')).not.toBeInTheDocument();
+    peer.reply(`${METHOD}cancel`, { output: {} });
+    await expect.element(page.getByText('已取消，什么都没变')).toBeVisible();
+  });
+
+  test('关掉还在等确认的步骤卡：跟 host 说取消', async () => {
+    const card = testConfirmCard();
+    const { peer, model } = await showStep(card);
+    await model.dispose();
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}cancel`)).toHaveLength(1));
+    expect(peer.reply(`${METHOD}cancel`, { output: {} }).input).toEqual({
+      operationId: card.operationId,
+    });
+  });
 });
+
+async function showDetail(plugins: readonly MarketPlugin[], id: string) {
+  const connected = await connect(testPluginList({ plugins: [...plugins] }));
+  const model = await createTestModel(
+    pluginDetailModel,
+    { id },
+    { pluginMarket: connected.market },
+  );
+  mountView(<PluginDetailView {...viewProps(model)} />);
+  return { connected, model };
+}
+
+// 打开个人插件的详情，点「卸载…」，host 回操作 id、推来卸载的确认卡
+async function openUninstall(card: Partial<ConfirmCard> = {}) {
+  const shown = await showDetail([GREETER], GREETER.id);
+  const { peer } = shown.connected;
+  await userEvent.click(page.getByRole('button', { name: '卸载…' }));
+  await vi.waitFor(() => expect(peer.requests(`${METHOD}uninstall`)).toHaveLength(1));
+  peer.reply(`${METHOD}uninstall`, { output: { operationId: 'op-u' } });
+  await expect.element(page.getByText('它存的密钥一律移到废纸篓')).toBeVisible();
+  peer.event(`${METHOD}confirmCards`, {
+    data: {
+      changed: [testConfirmCard({ id: 'card-u', operationId: 'op-u', ...card })],
+      removed: [],
+    },
+    epoch: 'boot-test',
+    prevSeq: 0,
+    seq: 1,
+  });
+  return shown;
+}
 
 describe('详情：卸载（需求 0257，验收 35 的界面那半）', () => {
   test('系统插件没有「卸载」，写不能停用、不能卸载', async () => {
-    const connected = await connectedPluginMarket(testPluginList({ plugins: [SERVICE] }));
-    const model = await createTestModel(
-      pluginDetailModel,
-      { id: SERVICE.id },
-      { pluginMarket: connected.market },
-    );
-    mountView(<PluginDetailView {...viewProps(model)} />);
+    await showDetail([SERVICE], SERVICE.id);
     await expect
       .element(page.getByText('系统插件不能停用、不能卸载；别的插件都建在它上面'))
       .toBeVisible();
@@ -260,24 +393,7 @@ describe('详情：卸载（需求 0257，验收 35 的界面那半）', () => {
   });
 
   test('点「卸载…」发 uninstall；卡来了展开：卡变占位、密钥一律进废纸篓、默认不勾；勾上点「卸载」发 confirm 带 shouldTrashData', async () => {
-    const connected = await connectedPluginMarket(testPluginList({ plugins: [GREETER] }));
-    const model = await createTestModel(
-      pluginDetailModel,
-      { id: GREETER.id },
-      { pluginMarket: connected.market },
-    );
-    mountView(<PluginDetailView {...viewProps(model)} />);
-    await userEvent.click(page.getByRole('button', { name: '卸载…' }));
-    await vi.waitFor(() => expect(connected.peer.requests(`${METHOD}uninstall`)).toHaveLength(1));
-    connected.peer.reply(`${METHOD}uninstall`, { output: { operationId: 'op-u' } });
-    await expect.element(page.getByText('它存的密钥一律移到废纸篓')).toBeVisible();
-    const card = testConfirmCard({ id: 'card-u', operationId: 'op-u', canTrashData: true });
-    connected.peer.event(`${METHOD}confirmCards`, {
-      data: { changed: [card], removed: [] },
-      epoch: 'boot-test',
-      prevSeq: 0,
-      seq: 1,
-    });
+    const { connected } = await openUninstall({ canTrashData: true });
     const trashData = page.getByRole('checkbox', { name: '同时把它的设置和数据移到废纸篓' });
     await expect.element(trashData).not.toBeChecked();
     await userEvent.click(trashData);
@@ -289,11 +405,46 @@ describe('详情：卸载（需求 0257，验收 35 的界面那半）', () => {
       shouldTrashData: true,
     });
   });
+
+  test('卸载展开着、还没确认就关掉详情：跟 host 说取消', async () => {
+    const { connected, model } = await openUninstall();
+    await expect.element(page.getByRole('button', { name: '卸载', exact: true })).toBeEnabled();
+    await model.dispose();
+    await vi.waitFor(() => expect(connected.peer.requests(`${METHOD}cancel`)).toHaveLength(1));
+  });
+
+  test('详情的开关：别的插件用着它，停用前在原处列出来，点「停用」才发', async () => {
+    const provider = testMarketPlugin({
+      id: 'tester.provider',
+      name: '提供方',
+      contributes: {
+        cardTypes: [],
+        commands: 0,
+        services: ['tester.provider/x'],
+        extensionPoints: [],
+        extensions: {},
+      },
+    });
+    const user = testMarketPlugin({
+      id: 'tester.user',
+      name: '用它的',
+      requires: {
+        services: { 'tester.provider/x': { version: '1.0', optional: false } },
+        extensionPoints: {},
+        plugins: {},
+      },
+    });
+    const { connected } = await showDetail([provider, user], provider.id);
+    await userEvent.click(page.getByRole('switch', { name: '启用「提供方」' }));
+    await expect.element(page.getByText('这些插件会用不了：用它的')).toBeVisible();
+    await userEvent.click(page.getByRole('button', { name: '停用', exact: true }));
+    await vi.waitFor(() => expect(connected.peer.requests(`${METHOD}setEnabled`)).toHaveLength(1));
+  });
 });
 
 describe('日志卡（需求 0257，P10）', () => {
   test('读回来的行一行一条，错的、警告的分开上色；「拷贝日志」拷进剪贴板', async () => {
-    const connected = await connectedPluginMarket(testPluginList({ plugins: [GREETER] }));
+    const connected = await connect(testPluginList({ plugins: [GREETER] }));
     const clipboard = createRecordingClipboard();
     const model = await createTestModel(
       pluginLogModel,

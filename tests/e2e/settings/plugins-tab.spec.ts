@@ -1,12 +1,13 @@
 // 设置的「插件」页签（需求 0257，设计验收 1、3、9、22、35 的界面那半）：签了名的演示服务、演示卡现打成包，放进插件仓或发到假插件
 // 市场，真 host 连上，在页签上点装、卸载、导入、看日志，从页签和画布上看结果
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connectHost } from '@openatelier/testkit/e2e';
 import {
   packPluginFixture,
   PLUGIN_SOURCES,
+  removePluginHome,
   type HostProcess,
   type PlacedPluginRequest,
 } from '@openatelier/testkit/node';
@@ -161,10 +162,20 @@ test('卸载演示卡：先展开写清后果，设置和数据默认不勾；�
     { ...SERVICE_V1, id: DEMO_SERVICE },
     { ...CARD_V1, id: DEMO_CARD },
   ];
-  await withDemoMarket({ placed: [SERVICE_V1, CARD_V1, GREETER], published }, async ({ host }) => {
+  const setup = { placed: [SERVICE_V1, CARD_V1, GREETER], published };
+  await withDemoMarket(setup, async ({ host, goOffline }) => {
     const { settings } = await openPluginsTab(page, host);
     const list = settings.card('插件');
-    await click(pluginCard(list, '演示服务'));
+    // 停用前先在卡下面说影响（演示卡有卡片种类），点「停用」才停；再打开就启用回来
+    const demoSwitch = list.getByRole('switch', { name: '启用「演示卡」' });
+    await click(await reveal(demoSwitch));
+    await expect(list.getByText(/画布上它的卡变成「需要插件（已停用）」/u)).toBeVisible();
+    await click(await reveal(list.getByRole('button', { name: '停用', exact: true })));
+    await expect(pluginCard(list, '演示卡').getByText('已停用', { exact: true })).toBeVisible();
+    await click(await reveal(demoSwitch));
+    await expect(pluginCard(list, '演示卡').getByText('已停用', { exact: true })).toHaveCount(0);
+
+    await click(await reveal(pluginCard(list, '演示服务')));
     const service = settings.card('演示服务');
     await expect(await reveal(service.getByText(/系统插件不能停用、不能卸载/u))).toBeVisible();
     await expect(service.getByRole('button', { name: '卸载…' })).toHaveCount(0);
@@ -187,6 +198,12 @@ test('卸载演示卡：先展开写清后果，设置和数据默认不勾；�
     await expect(formerPersonal.getByText('以前装过')).toBeVisible();
     await click(await reveal(formerPersonal.getByRole('button', { name: '不再显示' })));
     await expect(formerPersonal).toHaveCount(0);
+
+    // 连不上（验收 3 的离线那半）：黄条写连不上和上次拉到的时间，列表照旧，「安装」灰着
+    await goOffline();
+    await click(list.getByRole('button', { name: '检查更新' }));
+    await expect(list.getByText(/连不上，先用上次拉到的清单/u)).toBeVisible();
+    await expect(former.getByRole('button', { name: '安装' })).toBeDisabled();
   });
 });
 
@@ -202,29 +219,39 @@ test('从本地导入个人插件（包的路径带中文和空格）：第一�
     });
     const broken = join(packages, '坏的 包.oaplugin');
     await writeFile(broken, '这不是插件包');
-    await withDemoHost([SERVICE_V2, CARD_V1], async (host) => {
-      const { settings, tab } = await openPluginsTab(page, host);
-      const path = tab.getByRole('combobox', { name: '插件包在主机上的路径' });
+    // 数据目录也带中文和空格（验收 22：路径都要经得起）
+    const home = join(packages, '数据 目录');
+    await mkdir(home);
+    await withDemoHost(
+      [SERVICE_V2, CARD_V1],
+      async (host) => {
+        const { settings, tab } = await openPluginsTab(page, host);
+        const path = tab.getByRole('combobox', { name: '插件包在主机上的路径' });
 
-      await click(tab.getByRole('button', { name: '从本地导入…' }).first());
-      await settings.workbench.fillWithoutScrolling(path, broken);
-      await click(tab.getByRole('button', { name: '导入', exact: true }));
-      await expect(tab.getByText(/没做成：.*什么都没变/u)).toBeVisible();
-      await page.keyboard.press('Escape');
+        await click(tab.getByRole('button', { name: '从本地导入…' }).first());
+        await settings.workbench.fillWithoutScrolling(path, broken);
+        await click(tab.getByRole('button', { name: '导入', exact: true }));
+        await expect(tab.getByText(/没做成：/u)).toBeVisible();
+        await expect(tab.getByText('什么都没变', { exact: true })).toBeVisible();
+        await page.keyboard.press('Escape');
 
-      await click(tab.getByRole('button', { name: '从本地导入…' }).first());
-      await settings.workbench.fillWithoutScrolling(path.last(), packed.file);
-      await click(tab.getByRole('button', { name: '导入', exact: true }).last());
-      await expect(tab.getByText('第一次导入：这不是官方插件，只装你信得过的')).toBeVisible();
-      await expect(tab.getByText('它会在这台电脑上以你的权限运行代码').last()).toBeVisible();
-      await expect(tab.getByText('这不是官方插件', { exact: true }).last()).toBeVisible();
-      await click(tab.getByRole('button', { name: '导入', exact: true }).last());
-      await expect(tab.getByText('已经生效 · 没有重启软件')).toBeVisible();
-      await page.keyboard.press('Escape');
-      const personal = tab.getByRole('region', { name: '个人插件' });
-      await expect(pluginCard(personal, GREETER_NAME)).toBeVisible();
-    });
+        await click(tab.getByRole('button', { name: '从本地导入…' }).first());
+        await settings.workbench.fillWithoutScrolling(path.last(), packed.file);
+        await click(tab.getByRole('button', { name: '导入', exact: true }).last());
+        await expect(tab.getByText('第一次导入：这不是官方插件，只装你信得过的')).toBeVisible();
+        await expect(tab.getByText('它会在这台电脑上以你的权限运行代码').last()).toBeVisible();
+        await expect(tab.getByText('这不是官方插件', { exact: true }).last()).toBeVisible();
+        await click(tab.getByRole('button', { name: '导入', exact: true }).last());
+        await expect(tab.getByText('已经生效 · 没有重启软件')).toBeVisible();
+        await page.keyboard.press('Escape');
+        const personal = tab.getByRole('region', { name: '个人插件' });
+        await expect(pluginCard(personal, GREETER_NAME)).toBeVisible();
+      },
+      { home },
+    );
   } finally {
+    // 插件仓里的文件是只读的：数据目录先按插件仓的办法清，再删整个临时目录
+    await removePluginHome(join(packages, '数据 目录'));
     await rm(packages, { recursive: true, force: true });
   }
 });

@@ -30,7 +30,12 @@ export interface PluginMarketView {
   readonly cards: readonly ConfirmCard[];
 }
 
-const NOT_CONNECTED: PluginMarketView = { hostId: null, list: undefined, cards: [] };
+/** 还没连上本机 host 时的插件市场：没有列表、没有确认卡（没有插件市场的上下文也当它）。 */
+export const PLUGIN_MARKET_NOT_CONNECTED: PluginMarketView = {
+  hostId: null,
+  list: undefined,
+  cards: [],
+};
 
 // cordis 的服务表：壳子自己的，插件的 ctx 上没有
 declare module 'cordis' {
@@ -76,7 +81,7 @@ export class PluginMarketService extends Service {
   // 建它的那个上下文：别处经自己的 ctx 拿到这个服务时，cordis 给的 this.ctx 是调用方的，那里不一定有 hosts
   private readonly home: Context;
   private readonly isUserGesture: () => boolean;
-  private view: PluginMarketView = NOT_CONNECTED;
+  private view: PluginMarketView = PLUGIN_MARKET_NOT_CONNECTED;
   private handles: readonly TopicHandle[] = [];
 
   constructor(ctx: Context, options: { readonly isUserGesture: () => boolean }) {
@@ -134,7 +139,7 @@ export class PluginMarketService extends Service {
       return;
     }
     this.unfollow();
-    this.publish({ ...NOT_CONNECTED, hostId });
+    this.publish({ ...PLUGIN_MARKET_NOT_CONNECTED, hostId });
     if (hostId === null) {
       return;
     }
@@ -170,8 +175,8 @@ export class PluginMarketService extends Service {
       handle.close();
     }
     this.handles = [];
-    if (this.view !== NOT_CONNECTED) {
-      this.publish(NOT_CONNECTED);
+    if (this.view !== PLUGIN_MARKET_NOT_CONNECTED) {
+      this.publish(PLUGIN_MARKET_NOT_CONNECTED);
     }
   }
 

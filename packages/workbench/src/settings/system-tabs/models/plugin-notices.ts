@@ -1,5 +1,5 @@
 import type { IndexStatus, PluginList, PluginNotice } from '@openatelier/protocol';
-import { hasProblem, isInstalled } from './plugin-cards.ts';
+import { hasProblem, isInstalled, updatableIdsOf } from './plugin-cards.ts';
 
 /*
  * 「界面插件」页签顶上的提示和左栏的角标（需求 0257，设计第 14.1、14.7 节，设置定稿第 4.4.2、4.4.9 节）。都是纯函数。
@@ -13,7 +13,9 @@ export type NoticeAction = 'details' | 'logs' | 'reload' | 'rollback' | 'update-
 
 /** 顶上的一条提示：host 推来的（能关），或者页面按列表算的（有新版本、拉不到清单，不能关）。 */
 export interface NoticeView {
-  /** host 推来的提示的 id；页面算的没有。 */
+  /** 在这一排里认它：host 推来的是提示 id，页面算的是码（每种最多一条）。出路按钮按它找回这一条。 */
+  readonly key: string;
+  /** host 推来的提示的 id（能关）；页面算的没有。 */
   readonly id: string | undefined;
   readonly tone: NoticeTone;
   /** 按它选文案：host 的提示码，页面算的是 `updates-available`、`index-<原因>`、`index-missing`。 */
@@ -21,6 +23,11 @@ export interface NoticeView {
   readonly params: Readonly<Record<string, string | number>>;
   readonly pluginId: string | undefined;
   readonly actions: readonly NoticeAction[];
+  /**
+   * 怎么写成一句话：`diagnostic` host 的提示按诊断码表写（`diag:<码>`），`page` 页面算的按 `notice:<码>` 写，
+   * `uninstalled-personal` 卸载了个人插件另有一句（之后市场里留一张「以前装过」的卡）。
+   */
+  readonly wording: 'diagnostic' | 'page' | 'uninstalled-personal';
 }
 
 const BAD_CODES: ReadonlySet<string> = new Set([
@@ -63,47 +70,65 @@ function actionsOf(notice: PluginNotice, list: PluginList): readonly NoticeActio
   return actions.filter((action) => action !== 'rollback' || hasPrevious);
 }
 
+function isPersonalUninstall(notice: PluginNotice): boolean {
+  return notice.problem.code === 'uninstalled' && notice.problem.params?.['kind'] === 'personal';
+}
+
 function hostNoticeOf(notice: PluginNotice, list: PluginList): NoticeView {
   return {
+    key: notice.id,
     id: notice.id,
     tone: toneOfNotice(notice.problem.code),
     code: notice.problem.code,
     params: { ...notice.problem.params },
     pluginId: notice.pluginId,
     actions: actionsOf(notice, list),
+    wording: isPersonalUninstall(notice) ? 'uninstalled-personal' : 'diagnostic',
   };
 }
 
-/** 拉不到清单的那一条（连不上、GitHub 报错带状态码、清单有问题），写原因和上次拉到的时间，带「重试」；没出错是 undefined。 */
+/**
+ * 拉不到清单的那一条（连不上、GitHub 报错带状态码、清单有问题），写原因和上次拉到的时间，带「重试」；从没拉到过的换一句
+ * （`index-<原因>-never`），不留空括号。没出错是 undefined。
+ */
 function indexNoticeOf(index: IndexStatus): NoticeView | undefined {
   if (index.error === undefined) {
     return undefined;
   }
+  const isNever = index.fetchedAt === null;
+  const code = `index-${index.error.kind}${isNever ? '-never' : ''}`;
   return {
+    key: code,
     id: undefined,
     tone: 'warn',
-    code: `index-${index.error.kind}`,
+    code,
     params: {
       ...(index.error.status === undefined ? {} : { status: index.error.status }),
       ...(index.fetchedAt === null ? {} : { fetchedAt: index.fetchedAt }),
     },
     pluginId: undefined,
     actions: ['check'],
+    wording: 'page',
   };
 }
 
+// 「n 个插件有新版本」数装着、有新版本的；「全部更新」只在有能更新的（不用先更新软件的）时候给
 function updatesNoticeOf(list: PluginList): NoticeView | undefined {
   const count = updateCountOf(list);
-  return count === 0
-    ? undefined
-    : {
-        id: undefined,
-        tone: 'info',
-        code: 'updates-available',
-        params: { count },
-        pluginId: undefined,
-        actions: ['update-all'],
-      };
+  if (count === 0) {
+    return undefined;
+  }
+  const code = 'updates-available';
+  return {
+    key: code,
+    id: undefined,
+    tone: 'info',
+    code,
+    params: { count },
+    pluginId: undefined,
+    actions: updatableIdsOf(list).length > 0 ? ['update-all'] : [],
+    wording: 'page',
+  };
 }
 
 const TONE_ORDER: readonly NoticeTone[] = ['bad', 'warn', 'info'];
@@ -119,7 +144,7 @@ export function noticesOf(list: PluginList): NoticeView[] {
 }
 
 /** 装着、有新版本的个数（左栏数字、顶上「n 个插件有新版本」、「全部更新（n）」）。 */
-export function updateCountOf(list: PluginList): number {
+function updateCountOf(list: PluginList): number {
   return list.plugins.filter((plugin) => isInstalled(plugin) && plugin.hasUpdate).length;
 }
 

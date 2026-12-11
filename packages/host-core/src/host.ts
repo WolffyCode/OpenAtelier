@@ -413,7 +413,6 @@ export async function createHost(options: HostOptions): Promise<Host> {
     logger,
   });
   logger.info('host %s 启动（%s，版本 %s）', hostId, hostEpoch, appVersion);
-  const identity = { hostId, hostEpoch };
   return new RunningHost({
     server,
     config,
@@ -426,7 +425,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
     market,
     appUpdate,
     releaseIndexFeed,
-    identity,
+    identity: { hostId, hostEpoch },
     root,
   });
 }

@@ -2,6 +2,7 @@ import { commandRisksOf } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { appearanceModel } from './appearance.ts';
 import { createGeneralModel } from './general.ts';
+import { pluginDetailModel, pluginLogModel, pluginsListModel, pluginStepModel } from './plugins.ts';
 import { createShortcutGroupModel, shortcutOwnersModel } from './shortcuts.ts';
 
 const APP = { version: '1.2.0-release', api: 1 } as const;
@@ -41,6 +42,68 @@ const EXPECTED_RISKS = [
       removeKey: 'privileged',
       reset: 'privileged',
     },
+  },
+  // 「插件」页签（需求 0257）：装、更新、停用、导入、确认改插件是 privileged，卸载 destructive，重新加载、拷贝 safe；
+  // 切页、筛选、往右开卡、展开收起、关提示、取消一次还没换上的操作是 read
+  {
+    name: '插件列表',
+    model: pluginsListModel,
+    risks: {
+      setPage: 'read',
+      setInstalledFilters: 'read',
+      setMarketFilters: 'read',
+      check: 'read',
+      updateAll: 'privileged',
+      runCardAction: 'privileged',
+      confirmDisable: 'privileged',
+      cancelDisable: 'read',
+      runNoticeAction: 'privileged',
+      dismissNotice: 'read',
+      dismissUninstalled: 'read',
+      openDetail: 'read',
+      openImport: 'read',
+    },
+  },
+  {
+    name: '插件详情',
+    model: pluginDetailModel,
+    risks: {
+      reveal: 'read',
+      install: 'privileged',
+      update: 'privileged',
+      rollback: 'privileged',
+      setEnabled: 'privileged',
+      confirmDisable: 'privileged',
+      cancelDisable: 'read',
+      reload: 'safe',
+      openLog: 'read',
+      runNoticeAction: 'privileged',
+      dismissNotice: 'read',
+      startUninstall: 'destructive',
+      setTrashData: 'read',
+      confirmUninstall: 'destructive',
+      cancelUninstall: 'read',
+    },
+  },
+  {
+    name: '插件步骤卡',
+    model: pluginStepModel,
+    risks: {
+      reveal: 'read',
+      setPath: 'read',
+      importLocal: 'privileged',
+      setChecked: 'read',
+      confirm: 'privileged',
+      cancel: 'read',
+      retry: 'privileged',
+      pickAgain: 'read',
+      openDetail: 'read',
+    },
+  },
+  {
+    name: '插件日志',
+    model: pluginLogModel,
+    risks: { reveal: 'read', refresh: 'read', copy: 'safe' },
   },
 ] as const;
 
