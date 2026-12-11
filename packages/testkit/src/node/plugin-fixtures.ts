@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -31,9 +31,37 @@ export const PLUGIN_SOURCES = {
 } as const;
 
 /**
- * 盖在源码的临时副本上的文件：路径相对插件目录；值是新内容，或者从原来的内容算新内容。K13b 的 demo v2 也用它。
+ * 盖一个文件的一步：新内容；从原来的内容算新内容；或者整份拷仓库里的一个文件（`copyFrom` 相对仓库根，新加的文件用它）。
  */
-export type PluginOverlay = Readonly<Record<string, string | ((original: string) => string)>>;
+export type OverlayStep = string | ((original: string) => string) | { readonly copyFrom: string };
+
+/**
+ * 盖在源码的临时副本上的文件：路径相对插件目录；一个文件可以按顺序盖几步（{@link combineOverlays} 拼出来的）。
+ * K13b 的 demo v2、坏的 v3 也用它。
+ */
+export type PluginOverlay = Readonly<Record<string, OverlayStep | readonly OverlayStep[]>>;
+
+// Array.isArray 收窄不了只读数组，单写一个判断
+function isStepList(
+  content: OverlayStep | readonly OverlayStep[],
+): content is readonly OverlayStep[] {
+  return Array.isArray(content);
+}
+
+function stepsOf(content: OverlayStep | readonly OverlayStep[]): readonly OverlayStep[] {
+  return isStepList(content) ? content : [content];
+}
+
+/** 几份覆盖按顺序叠起来：同一个文件先盖前面那份、再盖后面那份。 */
+export function combineOverlays(...overlays: readonly PluginOverlay[]): PluginOverlay {
+  const combined: Record<string, OverlayStep[]> = {};
+  for (const overlay of overlays) {
+    for (const [path, content] of Object.entries(overlay)) {
+      combined[path] = [...(combined[path] ?? []), ...stepsOf(content)];
+    }
+  }
+  return combined;
+}
 
 /**
  * 「import 时就让 host 退出」那一版演示服务（设计第 13.3 节，验第 10.6 节第 8 条「host 启动时看到上次留下的 trial」）：
@@ -84,18 +112,40 @@ function isPackedPlugin(value: unknown): value is PackedPlugin {
   );
 }
 
-/** 把源码拷进临时目录、盖上覆盖。拷贝里 node_modules 的链接换成绝对路径，在仓库外照样找得到依赖。 */
-async function overlaidCopyOf(
+async function applyStep(step: OverlayStep, file: string): Promise<string> {
+  if (typeof step === 'string') {
+    return step;
+  }
+  if (typeof step === 'function') {
+    return step(await readFile(file, 'utf8'));
+  }
+  return readFile(resolve(REPOSITORY_ROOT, step.copyFrom), 'utf8');
+}
+
+/**
+ * 把插件源码（相对仓库根或绝对路径）拷进 `parentDirectory`、盖上覆盖，回拷贝的位置。拷贝里 node_modules 的链接换成
+ * 绝对路径，在仓库外照样找得到依赖。打夹具包、给盖好的源码过类型检查都用它。
+ */
+export async function overlaidPluginCopy(
   source: string,
   overlay: PluginOverlay,
-  workDirectory: string,
+  parentDirectory: string,
 ): Promise<string> {
-  const copy = join(workDirectory, basename(source));
-  await cp(source, copy, { recursive: true, verbatimSymlinks: false });
+  const from = resolve(REPOSITORY_ROOT, source);
+  const copy = join(parentDirectory, basename(from));
+  await cp(from, copy, { recursive: true, verbatimSymlinks: false });
   for (const [path, content] of Object.entries(overlay)) {
     const file = join(copy, path);
-    const text = typeof content === 'string' ? content : content(await readFile(file, 'utf8'));
-    await writeFile(file, text);
+    await mkdir(dirname(file), { recursive: true });
+    try {
+      for (const step of stepsOf(content)) {
+        await writeFile(file, await applyStep(step, file));
+      }
+    } catch (error) {
+      // 锚点对不上时报错只带锚点原文，补上是哪个插件的哪个文件，v1 改了以后好找
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(`覆盖 ${basename(from)}/${path} 没盖上：${reason}`, { cause: error });
+    }
   }
   return copy;
 }
@@ -108,11 +158,10 @@ async function overlaidCopyOf(
 export async function packPluginFixture(request: PluginFixtureRequest): Promise<PackedPlugin> {
   const workDirectory = await mkdtemp(join(tmpdir(), 'openatelier-plugin-fixture-'));
   try {
-    const source = resolve(REPOSITORY_ROOT, request.source);
     const directory =
       request.overlay === undefined
-        ? source
-        : await overlaidCopyOf(source, request.overlay, workDirectory);
+        ? resolve(REPOSITORY_ROOT, request.source)
+        : await overlaidPluginCopy(request.source, request.overlay, workDirectory);
     const signing: string[] = [];
     if (request.signingKeyPem !== undefined) {
       const keyFile = join(workDirectory, 'signing-key.pem');
