@@ -176,7 +176,7 @@ describe('总清单的序号和线上那一份', () => {
         publicKey,
         repository: TEST_GITHUB_REPOSITORY,
       });
-    expect(await read()).toEqual({ ok: false, problem: '还没有发过总清单' });
+    expect(await read()).toEqual({ ok: false, kind: 'invalid', problem: '还没有发过总清单' });
     for (const sequence of [2, 10]) {
       const bytes = jsonFileBytes({ ...compose([appEntryFixture('0.1.0-beta')]), sequence });
       store.seed({

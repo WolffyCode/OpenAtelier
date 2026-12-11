@@ -98,7 +98,7 @@ export class PluginDownloads {
   async sweep(latestEntries: readonly PluginEntry[]): Promise<number> {
     const kept = new Set(
       latestEntries.flatMap((entry) => {
-        const file = pluginFileOf(entry, this.#platform());
+        const file = pluginFileOf(entry, this.platform);
         return file === undefined ? [] : [file.name, `${file.name}${PART_SUFFIX}`];
       }),
     );
@@ -113,16 +113,17 @@ export class PluginDownloads {
     return stale.length;
   }
 
-  #platform(): string {
+  /** 这台机器在 `files` 里的键：下哪个包、核包时对照条目的哪一项，都按它。 */
+  get platform(): string {
     return this.#options.platform ?? HOST_PLATFORM;
   }
 
   #fileOf(entry: PluginEntry): NonNullable<ReturnType<typeof pluginFileOf>> {
-    const file = pluginFileOf(entry, this.#platform());
+    const file = pluginFileOf(entry, this.platform);
     if (file === undefined) {
       throw new RemoteError({
         code: 'NOT_FOUND',
-        message: `${entry.tag} 没有给这台机器（${this.#platform()}）的包`,
+        message: `${entry.tag} 没有给这台机器（${this.platform}）的包`,
       });
     }
     return file;

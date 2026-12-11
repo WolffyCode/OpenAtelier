@@ -1,6 +1,6 @@
 # 0244 插件机制骨架：检索、下载、校验
 
-> **状态：** 进行中（五关校验等 K2〔0241〕合进集成分支再接）
+> **状态：** 待审
 > **分支：** `feat/skeleton-index-fetch`（从集成分支 `next/plugin-skeleton` 拉，合回它）
 
 ## 背景
@@ -20,13 +20,13 @@
 
 ## 验收标准
 
-- [ ] A1：`PluginCatalog` 订 `ReleaseIndexFeed`（开发版、alpha 没有 feed，就只有空的检索结果），按软件的通道读 `plugins.<id>.<beta|release>`，逐条 `pluginEntrySchema.safeParse`；坏一条只丢这一条、记一条诊断（同一份总清单的同一条只记一次），别的照用（设计验收 36 的列表那半）。
-- [ ] A2：按这台主机算每个插件的 `latest`（0238 冻结的 `latestPluginSchema`）：`isInstallable` 和 `blockedBy`（要先更新软件：接口级别不在本机范围、`minApp` 比本机新；要先装系统插件：`requires.plugins` 里硬依赖的，本机没装够版本、总清单里也没有够版本的）；有没有新版本（比现在用的新、不是跳过的那版）；`withdrawn`（现在用的版本在总清单顶层 `withdrawn.plugins.<id>` 里）；`index` 状态（`fetchedAt`、`sequence`、`isChecking`、`error`）；变了通知订阅方（设计验收 3、9 的列表那半）。
-- [ ] A3：`ReleaseIndexFeed` 的失败结果带 `kind`（`network`、`http` 带状态码、`invalid`、`signature`、`stale`），加 `isChecking()`；软件更新现有测试原样过。
-- [ ] A4：`PluginDownloads`：下到 `staging/downloads/<文件名>.part`，下完改名；断网、超时 `.part` 留着，下次用 `Range` 接着下；取消删掉下了的；host 启动时删掉不是总清单里哪个插件最新那一版的包（设计验收 14）。
-- [ ] A5：五关校验：下完调 K2 的 `verifyPluginPackage`（带 `expectedSha256`），没过删包、写清原因、什么都没变（设计验收 20 的包那几项）。总清单序号变小沿用共用检查：整份不用，用上一份核过的（验收 20 最后一项）。**等 0241 合进集成分支再做**。
-- [ ] A6：启动时移除：有一份能用的总清单时，总清单里没有、安装包里也没有的系统插件，经状态机 `removed` 移除：删版本目录，数据进废纸篓；一份能用的总清单都没有时什么都不删；仓库插件不受这条管（设计验收 32）。
-- [ ] A7：盘上副作用（`delete-version`、`trash-version`、`trash-data`）的执行只此一份，在 `PluginStore` 旁边；`trash-data` 经配置服务、状态服务各自的公开方法拿「这个插件的文件在哪」，不自己拼路径。
+- [x] A1：`PluginCatalog` 订 `ReleaseIndexFeed`（开发版、alpha 没有 feed，就只有空的检索结果），按软件的通道读 `plugins.<id>.<beta|release>`，逐条 `pluginEntrySchema.safeParse`；坏一条只丢这一条、记一条诊断（同一份总清单的同一条只记一次），别的照用（设计验收 36 的列表那半）。
+- [x] A2：按这台主机算每个插件的 `latest`（0238 冻结的 `latestPluginSchema`）：`isInstallable` 和 `blockedBy`（要先更新软件：接口级别不在本机范围、`minApp` 比本机新；要先装系统插件：`requires.plugins` 里硬依赖的，本机没装够版本、总清单里也没有够版本的）；有没有新版本（比现在用的新、不是跳过的那版）；`withdrawn`（现在用的版本在总清单顶层 `withdrawn.plugins.<id>` 里）；`index` 状态（`fetchedAt`、`sequence`、`isChecking`、`error`）；变了通知订阅方（设计验收 3、9 的列表那半）。
+- [x] A3：`ReleaseIndexFeed` 的失败结果带 `kind`（`network`、`http` 带状态码、`invalid`、`signature`、`stale`），加 `isChecking()`；软件更新现有测试原样过。
+- [x] A4：`PluginDownloads`：下到 `staging/downloads/<文件名>.part`，下完改名；断网、超时 `.part` 留着，下次用 `Range` 接着下；取消删掉下了的；host 启动时删掉不是总清单里哪个插件最新那一版的包（设计验收 14）。
+- [x] A5：五关校验：下完按条目的 sha256 拆包（K2 的 `unpackPluginPackage`，带 `expectedSha256`）、再调 `verifyPluginPackage`（带总清单的条目），没过删包、写清原因、什么都没变（设计验收 20 的包那几项）。总清单序号变小沿用共用检查：整份不用，用上一份核过的（验收 20 最后一项）。
+- [x] A6：启动时移除：有一份能用的总清单时，总清单里没有、安装包里也没有的系统插件，经状态机 `removed` 移除：删版本目录，数据进废纸篓；一份能用的总清单都没有时什么都不删；仓库插件不受这条管（设计验收 32）。
+- [x] A7：盘上副作用（`delete-version`、`trash-version`、`trash-data`）的执行只此一份，在 `PluginStore` 旁边；`trash-data` 经配置服务、状态服务各自的公开方法拿「这个插件的文件在哪」，不自己拼路径。
 
 ## 设计
 
@@ -36,6 +36,7 @@
 | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | 检索：`PluginCatalog`、纯函数 `latestPluginOf`                                  | `packages/host-core/src/plugins/market/plugin-catalog.ts`                                                            |
 | 下载：`PluginDownloads`                                                         | `packages/host-core/src/plugins/market/plugin-downloads.ts`                                                          |
+| 下载加五关校验：`fetchVerifiedPlugin`                                           | `packages/host-core/src/plugins/market/fetch-verified.ts`                                                            |
 | 启动时移除：`removeDelistedSystemPlugins`                                       | `packages/host-core/src/plugins/market/remove-delisted.ts`                                                           |
 | 盘上副作用的执行：`applyDiskEffects`                                            | `packages/host-core/src/plugins/store/disk-effects.ts`                                                               |
 | 插件仓建 `staging/`：`PluginStore.ensureStaging()`                              | `packages/host-core/src/plugins/store/plugin-store.ts`                                                               |
@@ -64,6 +65,10 @@ new PluginDownloads({ store, baseUrl, agent });
 downloads.download(entry, { signal, onProgress }): Promise<{ file, size, sha256 }>;  // CANCELED、NOT_FOUND、网络错原样
 downloads.discard(entry); downloads.sweep(latestEntries): Promise<number>;
 
+// 在线装的下载和五关校验：没过删包和解开的目录，回诊断（bad-package、package-mismatch、bad-signature、impostor……）
+fetchVerifiedPlugin({ downloads, store, id, entry, expectation: { publicKey, pluginApi }, signal, onProgress })
+  : Promise<{ ok: true; directory; manifest; kind } | { ok: false; problem }>;
+
 // 启动时移除；盘上副作用
 removeDelistedSystemPlugins({ store, catalog, dataLocators }): Promise<{ removed: { id, name }[]; pendingTrash }>;
 applyDiskEffects(store, effects, dataLocators): Promise<{ pendingTrash; runtimeEffects }>;
@@ -87,10 +92,6 @@ feed.isChecking(): boolean; feed.onCheckingChange(listener: (isChecking: boolean
 | 盘上副作用的执行只写一份，放在 `PluginStore` 旁边；`trash-data` 经配置服务、状态服务各加一个公开方法取路径；K14 往里加密钥那一项，K9 卸载复用；`stop`、`start`、`cancel-operations` 归 K5、K9 的编排 | 状态机 `removed` 要执行副作用，现在没人执行；数据在配置、状态服务的地盘上，不伸手拼它们的路径。启动时移除发生在插件起来之前，用不到 `stop`                               |
 | K8 交可单测的类和「启动时移除」函数；**接进 host 启动由 K3（0242）、K8 里后合进集成分支的那份来做**                                                                                                  | `PluginStore` 还没接进 host，K3 会接；谁先合都不用等谁                                                                                                                   |
 
-## 待定
-
-- 五关校验（A5）：等 0241 合进集成分支再接，接之前不写桩（主对话 2026-12-11 定）。
-
 ## 已定的默认
 
 | 默认                                                                                                                                                                                                                                                         | 理由                                                                                    |
@@ -108,5 +109,12 @@ feed.isChecking(): boolean; feed.onCheckingChange(listener: (isChecking: boolean
 
 ## 验收记录
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+| 验收标准 | 怎么验的                                                                                                                                                                                                                                                                                              |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1       | `plugin-catalog.test.ts`「坏一条只丢这一条……（验收 36）」：五种读不懂（`kind` 不认识、缺字段、版本号不合规、外层不是两格）各跳过、各记一次，同一份再拉不重记；软件那边的订阅照常收到总清单；只在 release 通道发过的不算坏；「开发版、alpha 没有总清单」                                               |
+| A2       | `plugin-catalog.test.ts`「能不能装」五条（都够、接口级别两头、`minApp`、没有本机的包、硬依赖的系统插件三种来源和可选的）；「列表那半」（最新一版、新版本、跳过的、撤回）；「拉总清单的情况」（`isChecking` 先后、时间和序号、失败带种类、上一份照用）；「离线」                                       |
+| A3       | `release-index-feed.test.ts`「失败带种类」（还没发布、签名文件缺了带 404、签名不对、序号回退、连不上）、「检查中 isChecking……」；软件更新原有测试全过，7 条断言只多了 `kind`                                                                                                                          |
+| A4       | `plugin-downloads.test.ts`：下完的位置和大小、已下好的不再下；断网后 `Range` 接着下；取消删掉、回 `CANCELED`；没有本机的包不发请求；校验没过丢掉；启动时清旧包                                                                                                                                        |
+| A5       | `fetch-verified.test.ts`：五关都过交出解开的目录；包被改过（`package-mismatch`）、签名不是我们的（`bad-signature`）、冒用官方 id（`impostor`）、多一个文件（`bad-package`）都拒，下的包和解开的目录都删；序号变小见 A3 和 `release-index-feed.test.ts` 原有的「签名不对和序号回退都不替换上一份缓存」 |
+| A6       | `remove-delisted.test.ts`：撤下的系统插件被移除（记录、版本目录、数据进废纸篓），读不懂的条目算还在、官方插件不管；没有能用的总清单不动；`installed.json` 读不出不动                                                                                                                                  |
+| A7       | `disk-effects.test.ts`：删版本目录（只读的也删）、版本和数据进废纸篓、起停和取消原样回；移不进废纸篓挪进 `trash-pending/`；`host-config.test.ts`、`host-state.test.ts` 的 `filesOf` 各一条                                                                                                            |
