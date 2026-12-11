@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 /** 起 host 进程的选项，都可以不给。 */
 export interface HostProcessOptions {
-  /** 要跑的入口文件。默认是 `apps/host/src/main.ts`；要多装一个测试插件时，照它的写法另写一个入口传进来。 */
+  /** 要跑的入口文件。默认是测试入口 `apps/host/src/testing/test-host.ts`（不带仓库插件，移进废纸篓进临时目录）；要多装一个测试插件时，照它的写法另写一个入口传进来。 */
   readonly entry?: URL;
   /** 数据目录。不给就用临时目录里的，停止时删掉；给了就用它、不删（测重启后 `hostId` 不变这类）。 */
   readonly home?: string;
