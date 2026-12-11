@@ -2,7 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { connectHost } from '@openatelier/testkit/e2e';
-import { HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
+import { HOST_START_TIMEOUT_MS, startSettingsHost } from './settings-host.ts';
 import { FILE_CHANGE_WAIT, writeConfigFile } from './config-files.ts';
 
 test.use({ locale: 'zh-CN' });
@@ -19,7 +19,7 @@ let host: HostProcess;
 
 test.beforeEach(async () => {
   test.setTimeout(HOST_START_TIMEOUT_MS * 2);
-  host = await startPickerHost();
+  host = await startSettingsHost();
 });
 
 test.afterEach(async () => {

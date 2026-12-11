@@ -1,6 +1,7 @@
 import { playwright } from '@vitest/browser-playwright';
 import { configDefaults, defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
 import type { BrowserCommand } from 'vitest/node';
+import { PENDING_GLOBS } from './scripts/lib/pending-plugins.ts';
 
 const isHeaded = process.env.OPENATELIER_HEADED === '1';
 
@@ -75,7 +76,8 @@ const BROWSER_PROJECT: TestProjectInlineConfiguration = {
   test: {
     name: 'browser',
     include: BROWSER_TEST_FILES,
-    exclude: [...configDefaults.exclude, ...NODE_ONLY_TESTKIT_FILES],
+    // 待改造名单里的插件和依赖它们的测试不跑（需求 0242）
+    exclude: [...configDefaults.exclude, ...NODE_ONLY_TESTKIT_FILES, ...PENDING_GLOBS],
     setupFiles: BROWSER_SETUP_FILES,
     browser: {
       enabled: true,
@@ -99,6 +101,7 @@ export default defineConfig({
         test: {
           name: 'node',
           include: NODE_TEST_FILES,
+          exclude: [...configDefaults.exclude, ...PENDING_GLOBS],
           environment: 'node',
           server: { deps: { external: [PLUGIN_VERSION_MODULES] } },
           // Node 的进程池和浏览器的各按 maxWorkers 算，同一组里一起跑就是两倍；排到浏览器那组跑完以后

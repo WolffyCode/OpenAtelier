@@ -111,10 +111,12 @@ describe('放行清单', () => {
     ]);
   });
 
-  test('knip.jsonc 不再放行：引擎插件已经用上引擎的包，那里不该再记引擎的包名（需求 0017）', () => {
-    const files = [{ path: 'knip.jsonc', content: '"ignoreDependencies": ["@getzorbo/client"],' }];
+  test('knip.config.ts 不再放行：引擎插件已经用上引擎的包，那里不该再记引擎的包名（需求 0017）', () => {
+    const files = [
+      { path: 'knip.config.ts', content: '"ignoreDependencies": ["@getzorbo/client"],' },
+    ];
     expect(violationsIn(files)).toEqual([
-      'knip.jsonc:1："ignoreDependencies": ["@getzorbo/client"],',
+      'knip.config.ts:1："ignoreDependencies": ["@getzorbo/client"],',
     ]);
   });
 });

@@ -7,7 +7,7 @@ import { createHost, type HostTimers } from '@openatelier/host-core';
 import {
   installPluginFixture,
   removePluginHome,
-  startHostProcess,
+  startHostWithPlugins,
 } from '@openatelier/testkit/node';
 import { exampleServices } from './example-services.ts';
 
@@ -24,29 +24,13 @@ export interface ExampleHost {
   stop(): Promise<void>;
 }
 
-/**
- * 建一个数据目录，插件仓里先放好这几个夹具（插件目录，相对仓库根），host 起来时照真的装载路登记它们；不给就不建，
- * 由 host 自己用临时目录。
- */
-async function homeWithPlugins(plugins: readonly string[]): Promise<string | undefined> {
-  if (plugins.length === 0) {
-    return undefined;
-  }
-  const home = await mkdtemp(join(tmpdir(), 'openatelier-example-home-'));
-  for (const source of plugins) {
-    await installPluginFixture({ source, home });
-  }
-  return home;
-}
-
 /** 起一个挂着示例服务的真实 host 进程；`plugins` 是先放进插件仓的夹具。 */
 export async function startExampleHostProcess(
   plugins: readonly string[] = [],
 ): Promise<ExampleHost> {
-  const home = await homeWithPlugins(plugins);
-  const host = await startHostProcess({
+  const host = await startHostWithPlugins({
     entry: new URL('example-host.ts', import.meta.url),
-    ...(home === undefined ? {} : { home }),
+    plugins,
   });
   return {
     url: host.url,
@@ -57,9 +41,6 @@ export async function startExampleHostProcess(
     userHome: host.userHome,
     async stop() {
       await host.stop();
-      if (home !== undefined) {
-        await removePluginHome(home);
-      }
     },
   };
 }

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { startHostProcess, type HostProcess, type HostProcessOptions } from './host-process.ts';
 
 const runFile = promisify(execFile);
 
@@ -228,4 +229,33 @@ export async function installPluginFixture(request: {
 export async function removePluginHome(home: string): Promise<void> {
   await runFile('chmod', ['-R', 'u+rwx', home]);
   await rm(home, { recursive: true, force: true });
+}
+
+/**
+ * 起一台真实 host 进程，插件仓里先装好这几个夹具（见 {@link installPluginFixture}）。不给 `home` 就建临时的，停的时候连它一起删；
+ * 给了就装进它、不删（调用方自己收拾）。
+ */
+export async function startHostWithPlugins(
+  options: HostProcessOptions & { readonly plugins: readonly string[] },
+): Promise<HostProcess> {
+  const { plugins, ...hostOptions } = options;
+  const ownHome =
+    hostOptions.home === undefined
+      ? await mkdtemp(join(tmpdir(), 'openatelier-host-plugins-'))
+      : undefined;
+  const home = hostOptions.home ?? ownHome ?? '';
+  for (const source of plugins) {
+    await installPluginFixture({ source, home });
+  }
+  const host = await startHostProcess({ ...hostOptions, home });
+  return {
+    ...host,
+    async stop() {
+      const exit = await host.stop();
+      if (ownHome !== undefined) {
+        await removePluginHome(ownHome);
+      }
+      return exit;
+    },
+  };
 }

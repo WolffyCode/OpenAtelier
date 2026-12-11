@@ -168,14 +168,13 @@ describe.each(HOSTS_WITH_CARDS)('插件配置生命周期（%s，0109、0242）'
       await client.next(frameOf('sub.open', registry));
       await writeFile(join(host.home, 'config', 'plugins.json'), '{}');
       // 注册表推回它的时候，它的 shared 已经起好、配置分类登记回去了，再去订
-      await client.next(
-        (frame) =>
-          frame.t === 'sub.event' &&
-          frame.id === registry &&
-          pluginsContract.topics.registry.event
-            .parse(frame.data)
-            .changed.some((entry) => entry.id === category),
-      );
+      for (;;) {
+        const event = await client.next(frameOf('sub.event', registry));
+        const { changed } = pluginsContract.topics.registry.event.parse(event.data);
+        if (changed.some((entry) => entry.id === category)) {
+          break;
+        }
+      }
       const resumed = nextId('plugin-config');
       client.send({ t: 'sub', id: resumed, topic: 'config.values', args: { category } });
       expect((await client.next(frameOf('sub.open', resumed))).data).toMatchObject({

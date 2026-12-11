@@ -141,24 +141,12 @@ importers:
       '@openatelier/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@openatelier/plugin-agent-tree':
-        specifier: workspace:*
-        version: link:../../plugins/agent-tree
-      '@openatelier/plugin-chat':
-        specifier: workspace:*
-        version: link:../../plugins/chat
-      '@openatelier/plugin-chat-renderers':
-        specifier: workspace:*
-        version: link:../../plugins/chat-renderers
       '@openatelier/plugin-demo-backend':
         specifier: workspace:*
         version: link:../../tests/fixtures/plugins/demo-backend
       '@openatelier/plugin-file-picker':
         specifier: workspace:*
         version: link:../../plugins/file-picker
-      '@openatelier/plugin-files':
-        specifier: workspace:*
-        version: link:../../plugins/files
       '@openatelier/plugin-test-cards':
         specifier: workspace:*
         version: link:../../tests/fixtures/plugins/test-cards

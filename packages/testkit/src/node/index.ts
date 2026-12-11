@@ -44,6 +44,7 @@ export {
   CRASH_ON_IMPORT,
   installPluginFixture,
   removePluginHome,
+  startHostWithPlugins,
   overlaidPluginCopy,
   packPluginFixture,
   PLUGIN_SOURCES,

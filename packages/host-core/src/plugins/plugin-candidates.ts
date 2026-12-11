@@ -37,7 +37,7 @@ export interface StoreExpectation {
 }
 
 /** 这次启动装着的插件第一次登记用的代数；以后重新起、换版本由插件服务往上加（K5、K9）。 */
-export const FIRST_GENERATION = 1;
+const FIRST_GENERATION = 1;
 
 /**
  * 读插件仓里装着、启用的插件（当前那一版），加载前逐个核文件、身份和接口级别。`installed.json` 读不出时当什么都没装

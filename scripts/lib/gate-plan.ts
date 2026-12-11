@@ -3,6 +3,8 @@
  * 单测、端到端照挑出来的范围加参数；挑着跑的树合进 alpha 之后，合并后检查把这几项补跑全量。
  */
 import type { TestSelection } from './affected.ts';
+import { ENGINE_PLUGIN_DIR } from './engine-declaration.ts';
+import { isPendingPath } from './pending-plugins.ts';
 
 /** 一项检查：给人看的名字和交给 pnpm 的参数。 */
 export interface Gate {
@@ -50,6 +52,8 @@ const E2E_SCRIPT = 'test:e2e';
 const E2E_GATE = scriptGate(E2E, E2E_SCRIPT);
 /** 真实引擎加真实 CLI，要一两分钟：合并门槛只在改动碰到引擎时带上，check:all 每次都跑。 */
 const ENGINE_SUITE_GATE = scriptGate('引擎契约和主链路验收', 'check:engine');
+// 引擎还在待改造名单里时（需求 0242）它不加载，契约测试和主链路验收都不排
+const ENGINE_GATES: readonly Gate[] = isPendingPath(ENGINE_PLUGIN_DIR) ? [] : [ENGINE_SUITE_GATE];
 /** Mac 客户端测试只在 macOS 上能跑，调用方据此筛掉。移出了合并门槛，合进 alpha 之后再跑：起真窗口，慢。 */
 export const DESKTOP_GATE = scriptGate('Mac 客户端', 'test:desktop');
 /** 门槛挑着跑时没跑全的那几项，合并后检查补上。 */
@@ -99,7 +103,7 @@ function e2eGatesFor(selection: TestSelection): Gate[] {
 /** 这一趟要跑哪几项测试。check:all 一直全量；只跑静态检查的没有测试。 */
 export function testGatesFor(mode: GateMode, selection: TestSelection): Gate[] {
   if (mode.kind === 'all') {
-    return [COVERAGE_GATE, E2E_GATE, ENGINE_SUITE_GATE, DESKTOP_GATE];
+    return [COVERAGE_GATE, E2E_GATE, ...ENGINE_GATES, DESKTOP_GATE];
   }
   if (mode.kind === 'quick') {
     return unitGatesFor(mode.kind, selection);
@@ -107,7 +111,7 @@ export function testGatesFor(mode: GateMode, selection: TestSelection): Gate[] {
   if (mode.kind === 'static') {
     return [];
   }
-  const engine = mode.hasEngineChanges ? [ENGINE_SUITE_GATE] : [];
+  const engine = mode.hasEngineChanges ? ENGINE_GATES : [];
   return [...unitGatesFor(mode.kind, selection), ...e2eGatesFor(selection), ...engine];
 }
 

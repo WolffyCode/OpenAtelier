@@ -9,7 +9,7 @@ pre-commit:
       glob: '*.{ts,tsx}'
       exclude:
         - 'vendor/**'
-      run: node_modules/.bin/oxlint --type-aware --fix {staged_files}
+      run: node scripts/lint.ts --fix {staged_files}
       stage_fixed: true
     - name: 密钥
       run: node_modules/.bin/secretlint --maskSecrets {staged_files}

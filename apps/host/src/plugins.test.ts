@@ -33,6 +33,12 @@ function entryIn(entries: readonly RegistryEntry[] | undefined, id: string) {
   return entries?.find((entry) => entry.id === id);
 }
 
+/** host 日志里带着 `text` 的那一行；还没有是 undefined。 */
+async function logLineWith(host: HostProcess, text: string): Promise<string | undefined> {
+  const log = await readFile(host.logFile, 'utf8');
+  return log.split('\n').find((line) => line.includes(text));
+}
+
 /** 订注册表，等到某次推来的变化里 `matches` 成立。 */
 async function nextRegistryChange(
   client: ProtocolClient,
@@ -83,13 +89,12 @@ describe('插件机制（真实 host 进程）', () => {
 
   test('冒用别人服务名的插件起不来，日志写明是哪个服务；demo-backend 的服务不受影响', async () => {
     expect(welcome.services[DEMO_BACKEND.service]).toEqual({ available: true });
-    await waitUntil(async () => (await readFile(host.logFile, 'utf8')).includes(IMPOSTOR_ID));
-    const log = await readFile(host.logFile, 'utf8');
-    expect(log).toContain(`插件 ${IMPOSTOR_ID} 只能提供自己名下的服务`);
+    const line = await waitUntil(() => logLineWith(host, IMPOSTOR_ID), '日志里记下冒名的插件');
+    expect(line).toContain(`插件 ${IMPOSTOR_ID} 只能提供自己名下的服务`);
   });
 
   test('apply 抛错的插件：日志写明原因，别的插件照常', async () => {
-    await waitUntil(async () => (await readFile(host.logFile, 'utf8')).includes(BROKEN.message));
+    await waitUntil(() => logLineWith(host, BROKEN.message), '日志里记下抛错的插件');
     expect(welcome.services[DEMO_BACKEND.service]).toEqual({ available: true });
   });
 
