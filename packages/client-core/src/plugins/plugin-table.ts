@@ -77,7 +77,8 @@ export function pluginIdentityOf(entry: RegistryEntry): PluginIdentity {
   };
 }
 
-function isSameGeneration(first: RegistryEntry, second: RegistryEntry): boolean {
+/** 两条注册表是不是同一个版本的同一代。 */
+export function isSameGeneration(first: RegistryEntry, second: RegistryEntry): boolean {
   return first.version === second.version && first.generation === second.generation;
 }
 
@@ -164,6 +165,15 @@ export class PluginTable {
   declaredHostOf(componentId: string): HostId | undefined {
     const owner = this.declaredOwnerOf(componentId);
     return owner === undefined ? undefined : (this.entries.get(owner)?.hostId ?? undefined);
+  }
+
+  /**
+   * 声明了这个组件的插件这一代还没触发过（需求 0255）：注册表后到、换了代以后组件没挂上的页签要再请一次。没有插件声明它、
+   * 或已经触发过（正在起、起好了、起不来、取不到）都不算。
+   */
+  isAwaitingTrigger(componentId: string): boolean {
+    const owner = this.declaredOwnerOf(componentId);
+    return owner !== undefined && !this.pageStatuses.has(owner);
   }
 
   /** 这个插件的前端部分在这个窗口里到了哪一步；还没触发过、或注册表撤掉、换了代以后是 undefined。 */

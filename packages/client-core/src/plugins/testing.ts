@@ -29,6 +29,10 @@ export interface TestPluginSpec {
   readonly inject?: readonly string[];
   readonly components?: readonly string[];
   readonly cardTypes?: Registrations['cardTypes'];
+  /** 有哪几部分，不写只有前端部分；写了 `host` 就是有后台部分，页面触发它时要请 host 带起来。 */
+  readonly parts?: readonly ('page' | 'host')[];
+  /** 第几代，不写是第 1 代：同一个插件换一代，测换代以后页面怎么跟。 */
+  readonly generation?: number;
   readonly apply: (ctx: Context) => unknown;
 }
 
@@ -46,11 +50,11 @@ export function testRegistryEntryOf(spec: TestPluginSpec): RegistryEntry {
   return {
     id: spec.id,
     version: TEST_VERSION,
-    generation: TEST_GENERATION,
+    generation: spec.generation ?? TEST_GENERATION,
     kind: spec.kind ?? 'personal',
     origin: 'local',
     page: {
-      parts: ['page'],
+      parts: [...(spec.parts ?? ['page'])],
       registrations: {
         components: (spec.components ?? []).map((type) => ({ type })),
         cardTypes: [...(spec.cardTypes ?? [])],
@@ -181,18 +185,22 @@ export function createTestPageLoader(parts: TestPageLoaderParts) {
     origin: TEST_PAGE_ORIGIN,
     isUserGesture: () => false,
   });
-  const install = async (spec: TestPluginSpec): Promise<() => Promise<void>> => {
+  // 放进假 host 的注册表，页面上备好它的前端部分；不触发
+  const place = async (spec: TestPluginSpec): Promise<void> => {
     const entry = testRegistryEntryOf(spec);
     modules.set(testPageFileUrl(entry), { apply: testApplyOf(spec) });
     parts.host.register([entry]);
     await activator.whenSettled();
+  };
+  const install = async (spec: TestPluginSpec): Promise<() => Promise<void>> => {
+    await place(spec);
     await activator.activate(spec.id);
     return async () => {
       parts.host.unregister([spec.id]);
       await activator.whenSettled();
     };
   };
-  return { activator, install };
+  return { activator, place, install };
 }
 
 /**

@@ -4,6 +4,7 @@ import {
   type WorldRect,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
+import { pluginsContract, wireName, type HostId } from '@openatelier/protocol';
 import { defineCardType, defineComponent, type CardId, type Context } from '@openatelier/sdk';
 import { webView, type ViewProps } from '@openatelier/ui';
 import type { ReactNode } from 'react';
@@ -36,6 +37,7 @@ const LATER_TYPE = 'alice.later/note';
 const OTHER_CARD: WorldRect = { x: 312, y: 12, w: 228, h: 308 };
 const confirmDialog = page.getByRole('alertdialog');
 const HOSTED_TYPE = 'alice.later/hosted';
+const ACTIVATE_METHOD = wireName(pluginsContract, 'activate');
 const NO_HOST = '没有主机';
 const HOST_LABEL = '主机';
 
@@ -84,9 +86,15 @@ async function renderBesideNote(
 async function createCardWithComponent(
   runtime: WorkbenchRuntime,
   componentId: string,
+  hostId?: HostId,
 ): Promise<CardId> {
   const { cardId } = await activeCanvasOf(runtime).dispatch('createCard', {
-    tab: { kind: 'content', component: componentId, params: {} },
+    tab: {
+      kind: 'content',
+      component: componentId,
+      params: {},
+      ...(hostId === undefined ? {} : { hostId }),
+    },
     size: { w: 6, h: 6 },
     at: { x: 612, y: 12 },
     view: {
@@ -259,6 +267,60 @@ describe('组件打不开', () => {
     await expect
       .element(cardLocator(card).getByRole('alert'))
       .toHaveTextContent(`这会儿取不到 ${LATER_PLUGIN}，重连后重试`);
+  });
+
+  test('前端部分起不来、注册表换了代：页签触发新一代，起好了画出来（需求 0255）', async () => {
+    const { pages, runtime } = await startWorkbenchWithLocalHost();
+    await renderWorkbench({ runtime });
+    await placeCard(runtime, NOTE_CARD);
+    await pages.install({
+      id: LATER_PLUGIN,
+      components: [LATER_TYPE],
+      apply: () => {
+        throw new Error('入口坏了');
+      },
+    });
+    const card = await createCardWithComponent(runtime, LATER_TYPE);
+    await expect
+      .element(cardLocator(card).getByRole('alert'))
+      .toHaveTextContent(`${LATER_PLUGIN} 起不来入口坏了`);
+    const later = laterNote();
+    await pages.place({
+      id: LATER_PLUGIN,
+      generation: 2,
+      components: [LATER_TYPE],
+      inject: ['components'],
+      apply: (ctx: Context) => ctx.components.register(later),
+    });
+    await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
+  });
+
+  test('组件已经挂上：没记主机的页签不请主机，后来对着那台主机的新页签照样请它带起后台部分（需求 0255）', async () => {
+    const { host, pages, runtime } = await startWorkbenchWithLocalHost();
+    await renderWorkbench({ runtime });
+    const spec = {
+      id: LATER_PLUGIN,
+      components: [LATER_TYPE],
+      inject: ['components'],
+      apply: (ctx: Context) => ctx.components.register(laterNote()),
+    };
+    await pages.install(spec);
+    // 同一代的注册表多了后台部分
+    host.register([testRegistryEntryOf({ ...spec, parts: ['page', 'host'] })]);
+    await pages.activator.whenSettled();
+    const old = await createCardWithComponent(runtime, LATER_TYPE);
+    await expect.element(cardLocator(old).getByRole('textbox')).toBeInTheDocument();
+    expect(host.peer.requests(ACTIVATE_METHOD)).toEqual([]);
+    const hostId = host.hosts.local()?.hostId ?? null;
+    if (hostId === null) {
+      throw new Error('假本机 host 没连上');
+    }
+    await createCardWithComponent(runtime, LATER_TYPE, hostId);
+    await vi.waitFor(() =>
+      expect(host.peer.requests(ACTIVATE_METHOD).map(({ input }) => input)).toEqual([
+        { id: LATER_PLUGIN },
+      ]),
+    );
   });
 
   test('从宫格建的页签记上插件的主机，视图拿到 ViewProps.hostId；没记主机的页签不给（需求 0255）', async () => {

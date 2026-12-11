@@ -120,11 +120,13 @@ export function installTestHook(runtime: WorkbenchRuntime, sources: TestHookSour
       }
       return canvas.dispatch(command, input);
     },
-    // 跟用户点宫格走同一条路：先建空白卡，再把空白页签换成这种卡片
+    // 跟用户点宫格走同一条路：先建空白卡，再把空白页签换成这种卡片；等内容的模型建好（插件要先起的等它起好）再回，
+    // 测试拿到页签就能往里发命令
     createCard: async (cardTypeId, at) => {
       const canvasId = requireActiveCanvasId(runtime);
       const created = await runtime.createBlankCard({ canvasId, at });
       await runtime.fillBlankTab({ canvasId, tabId: created.tabId, cardTypeId });
+      await runtime.whenTabReady(created.tabId);
       return created;
     },
     canvasView: () => runtime.canvasView(requireActiveCanvasId(runtime)),

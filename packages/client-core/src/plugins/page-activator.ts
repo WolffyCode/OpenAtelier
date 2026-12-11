@@ -8,7 +8,12 @@ import type { ExtensionRegistry } from '@openatelier/sdk/extension-registry';
 import type { Context } from 'cordis';
 import type { PageLoader, PageLoadOutcome, PageLoadTarget } from './page-loader.ts';
 import { pluginFilesBase, pluginFileUrl } from './plugin-files-base.ts';
-import { rulePluginOf, type PluginTable, type TableEntry } from './plugin-table.ts';
+import {
+  isSameGeneration,
+  rulePluginOf,
+  type PluginTable,
+  type TableEntry,
+} from './plugin-table.ts';
 
 /**
  * 测试构建编进页面的一个夹具插件（需求 0242，主对话定的出入：删的是出厂表，测试构建的夹具表留着、改成第 2 版）：注册表的
@@ -31,6 +36,12 @@ export interface PageActivatorOptions {
   readonly builtIn?: readonly BuiltInPlugin[];
 }
 
+/** 起一个插件前端部分的一次：起的是注册表里哪一代，什么时候有结果。 */
+interface Activation {
+  readonly entry: RegistryEntry;
+  readonly done: Promise<void>;
+}
+
 const PAGE_FILE = 'page.js';
 const PAGE_PART = 'page';
 const HOST_PART = 'host';
@@ -46,7 +57,7 @@ const HOST_PART = 'host';
 export class PageActivator {
   private readonly home: Context;
   private readonly options: PageActivatorOptions;
-  private readonly activations = new Map<PluginId, Promise<void>>();
+  private readonly activations = new Map<PluginId, Activation>();
   // 请过哪台主机带起哪个插件的后台部分（键是主机加插件）：host 那边同一个插件只起一次，这里只省掉重复的请求。连接一变就清，
   // host 重起过的要再请
   private readonly hostRequests = new Map<string, Promise<void>>();
@@ -95,7 +106,7 @@ export class PageActivator {
   async whenSettled(): Promise<void> {
     await this.watching.promise;
     await this.syncing;
-    await Promise.all(this.activations.values());
+    await Promise.all([...this.activations.values()].map(({ done }) => done));
   }
 
   /**
@@ -104,26 +115,27 @@ export class PageActivator {
    */
   activate(id: PluginId, hostIds?: readonly HostId[]): Promise<void> {
     const target = this.targetOf(id);
+    const existing = this.activations.get(id);
     if (target === undefined) {
-      return this.activations.get(id) ?? Promise.resolve();
+      return existing?.done ?? Promise.resolve();
     }
     const hostParts = this.requestHostParts(id, hostIds);
-    const existing = this.activations.get(id);
-    if (existing !== undefined) {
-      return Promise.all([existing, hostParts]).then(() => undefined);
+    // 注册表换了代、插件表一变就有页签来要：旧那一代的那一次还没被清掉，不算数，起新一代
+    if (existing !== undefined && isSameGeneration(existing.entry, target.entry)) {
+      return Promise.all([existing.done, hostParts]).then(() => undefined);
     }
     this.retryOnReconnect.delete(id);
     this.options.pluginTable.setPageStatus(id, { phase: 'starting' });
-    const activation: Promise<void> = hostParts
+    const done: Promise<void> = hostParts
       .then(() => this.load(target))
       .then((outcome) => {
-        // 换代以后这一条可能已经是新一代的：不是这一次的结果不记
-        if (this.activations.get(id) === activation) {
+        // 又起了一次、换了代：不是这一次的结果不记
+        if (this.activations.get(id)?.done === done) {
           this.settle(id, { outcome, hostIds });
         }
       });
-    this.activations.set(id, activation);
-    return activation;
+    this.activations.set(id, { entry: target.entry, done });
+    return done;
   }
 
   private async load(target: PageLoadTarget): Promise<PageLoadOutcome> {
@@ -176,7 +188,7 @@ export class PageActivator {
 
   private isRegisteredGeneration(entry: RegistryEntry): boolean {
     const current = this.options.pluginTable.entryOf(entry.id)?.entry;
-    return current?.version === entry.version && current.generation === entry.generation;
+    return current !== undefined && isSameGeneration(current, entry);
   }
 
   // 后台部分在 host 上只有一份，host 那边同一个插件只起一次。等它有了结果再起前端部分：前端部分一起来就要跟它说话
@@ -266,8 +278,13 @@ export class PageActivator {
     const stale = this.options.pluginTable.apply(entries);
     this.syncExtensions(entries);
     for (const id of stale) {
-      this.activations.delete(id);
       this.retryOnReconnect.delete(id);
+      // 插件表一换就有页签请了新一代：它起的时候自己停掉旧的那一代，这里再停会把它作废
+      const current = this.activations.get(id);
+      if (current !== undefined && this.isRegisteredGeneration(current.entry)) {
+        continue;
+      }
+      this.activations.delete(id);
       await this.options.loader.unload(id);
     }
   }

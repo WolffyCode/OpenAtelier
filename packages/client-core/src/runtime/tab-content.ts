@@ -75,7 +75,13 @@ export function waitingContentOf(pluginTable: PluginTable, componentId: string):
   return { status: 'plugin-starting', componentId, pluginId };
 }
 
-/** 等内容的模型建好；建不起来、打不开、页签没了时得到 `undefined`。`subscribe` 在内容变了时调监听者。 */
+// 还会自己往下走的几种：建模型中、插件正在起（起好了组件挂上就建模型，起不来、取不到会换成那两种占位）
+const PENDING_STATUSES: ReadonlySet<TabContent['status']> = new Set(['loading', 'plugin-starting']);
+
+/**
+ * 等内容的模型建好，插件正在起的也等；建不起来、打不开、插件起不来或取不到、页签没了时得到 `undefined`。`subscribe` 在内容
+ * 变了时调监听者。
+ */
 export function whenModelReady(
   readContent: () => TabContent | undefined,
   subscribe: (listener: () => void) => () => void,
@@ -83,7 +89,7 @@ export function whenModelReady(
   return new Promise((resolve) => {
     const settle = (): boolean => {
       const content = readContent();
-      if (content?.status === 'loading') {
+      if (content !== undefined && PENDING_STATUSES.has(content.status)) {
         return false;
       }
       resolve(content?.status === 'ready' ? content.model : undefined);

@@ -55,6 +55,7 @@ export class SettingsContents {
     this.pluginTable = pluginTable;
     this.components = components;
     components.subscribe(() => this.handleComponentsChange());
+    pluginTable.subscribe(() => this.handlePluginTableChange());
   }
 
   get(contentId: TabId): TabContent | undefined {
@@ -69,12 +70,12 @@ export class SettingsContents {
 
   /** 建这张卡的模型；建失败了再调一次就是重试。 */
   start(card: SettingsCard): void {
+    // 卡要画了就触发它的插件；设置里的卡不对着哪台主机，跟没记主机的页签一样只起前端部分（需求 0255）
+    this.pluginTable.requestComponent(card.component, null);
     const component = this.components.get(card.component);
     if (component === undefined) {
+      // 组件挂上以后重起这张卡（需求 0250）
       this.set(card, waitingContentOf(this.pluginTable, card.component));
-      // 声明了它的插件还没起：触发它，组件挂上以后重起这张卡（需求 0250）。设置里的卡不对着哪台主机，跟没记主机的页签一样
-      // 只起前端部分（需求 0255）
-      this.pluginTable.requestComponent(card.component, null);
       return;
     }
     const loading: TabContent = { status: 'loading', componentId: card.component };
@@ -158,6 +159,22 @@ export class SettingsContents {
       if (isMissing === isRegistered) {
         this.drop(card);
         this.start(card);
+      }
+    }
+  }
+
+  // 组件没挂上的卡跟着插件表换占位，跟画布上的页签同一个规矩（需求 0255）
+  private handlePluginTableChange(): void {
+    for (const { card, content } of this.entries.values()) {
+      if (!isWaitingContent(content)) {
+        continue;
+      }
+      if (this.pluginTable.isAwaitingTrigger(card.component)) {
+        this.pluginTable.requestComponent(card.component, null);
+      }
+      const next = waitingContentOf(this.pluginTable, card.component);
+      if (JSON.stringify(next) !== JSON.stringify(content)) {
+        this.set(card, next);
       }
     }
   }

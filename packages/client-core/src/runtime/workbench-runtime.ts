@@ -435,7 +435,10 @@ export class WorkbenchRuntime {
   }
 
   // 页签刚加进画布时模型还在建；等它建好再交代 reveal，建不起来或者页签没了就算了
-  private whenTabReady(tabId: TabId): Promise<ModelInstance | undefined> {
+  /**
+   * 等这个页签的模型建好（它的插件正在起的也等）；建不起来、打不开、插件起不来或取不到、页签没了时得到 `undefined`。
+   */
+  whenTabReady(tabId: TabId): Promise<ModelInstance | undefined> {
     return whenModelReady(
       () => this.tabContent(tabId),
       (listener) => this.changes.subscribe(listener),
@@ -548,8 +551,8 @@ export class WorkbenchRuntime {
     }
   }
 
-  // 组件还没挂上的页签跟着插件表换占位（需求 0255）：正在启动、起不来、取不到。原来没人声明、现在有插件声明了的（注册表比
-  // 画布晚到）才触发，别的已经触发过，不再叫：取不到的由触发器等重连再取
+  // 组件还没挂上的页签跟着插件表换占位（需求 0255）：正在启动、起不来、取不到。声明它的插件这一代还没触发过的（注册表比画布
+  // 晚到、换了代）再请一次；触发过的不再叫：取不到的由触发器等重连再取
   private handlePluginTableChange(): void {
     for (const entry of this.entries.values()) {
       for (const tab of contentTabsOn(entry)) {
@@ -557,13 +560,12 @@ export class WorkbenchRuntime {
         if (content === undefined || !isWaitingContent(content)) {
           continue;
         }
-        const next = waitingContentOf(this.pluginTable, tab.component);
-        if (JSON.stringify(next) === JSON.stringify(content)) {
-          continue;
-        }
-        this.setTabContent(entry, tab.id, next);
-        if (content.status === 'missing-component') {
+        if (this.pluginTable.isAwaitingTrigger(tab.component)) {
           this.pluginTable.requestComponent(tab.component, tab.hostId ?? null);
+        }
+        const next = waitingContentOf(this.pluginTable, tab.component);
+        if (JSON.stringify(next) !== JSON.stringify(content)) {
+          this.setTabContent(entry, tab.id, next);
         }
       }
     }
@@ -600,12 +602,13 @@ export class WorkbenchRuntime {
   }
 
   private startTab(entry: CanvasEntry, tab: ContentTabState): void {
+    // 页签要画了就触发它的插件（设计第 7.2 节）：前端部分起过了也照样叫，页签对着的主机还没请过的这时请它带起后台部分
+    this.pluginTable.requestComponent(tab.component, tab.hostId ?? null);
     const component = this.components.get(tab.component);
     const parent = entry.model?.context;
     if (component === undefined || parent === undefined) {
+      // 组件挂上以后按「组件来了就重起页签」画出来
       this.setTabContent(entry, tab.id, waitingContentOf(this.pluginTable, tab.component));
-      // 声明了它的插件还没起：触发它，后台部分只请页签对着的主机带起来；组件挂上以后按「组件来了就重起页签」画出来
-      this.pluginTable.requestComponent(tab.component, tab.hostId ?? null);
       return;
     }
     const restored = this.persistence.restoreTab(tab.id, component.model);

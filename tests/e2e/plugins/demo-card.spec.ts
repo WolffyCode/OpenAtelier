@@ -211,8 +211,12 @@ test('「假装没有回声」打开：演示卡写「这台主机没这项能�
     await setPretendNoEcho(host, true);
     await expect(card.getByText('这台主机没这项能力')).toBeVisible();
     await expect(card.getByText('服务状态：unavailable')).toBeVisible();
+    // 不算起不来：页签不换成「起不来」的占位
+    await expect(card.getByRole('alert')).toHaveCount(0);
     await setPretendNoEcho(host, false);
     await expect(card.getByText('这台主机没这项能力')).toHaveCount(0);
     await sendEcho(page, cardId, '又有了');
+    // 也没触发换回：回声还是放进去的那一版说的
+    await expect(card.getByText(`演示服务 ${V1}`)).toBeVisible();
   });
 });
