@@ -30,7 +30,7 @@ export interface HeadlessClientOptions {
 const HEADLESS_VERSION = '0.0.0-headless';
 
 /**
- * 起一个无头客户端，用来在没有界面时验收对话主链路。平台能力取运行环境的全局对象：`WebSocket`、`setTimeout`、
+ * 起一个无头客户端，没有界面时连 host 收发协议（假对话 host 的控制连接就用它）。平台能力取运行环境的全局对象：`WebSocket`、`setTimeout`、
  * `crypto.randomUUID`，浏览器和 Node 24 都有，所以在 Node 里也能直接起。
  */
 export function startHeadlessClient(options: HeadlessClientOptions): HeadlessClient {

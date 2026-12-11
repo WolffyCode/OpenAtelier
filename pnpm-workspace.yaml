@@ -5,20 +5,10 @@ packages:
   - tests/fixtures/plugins/*
   - vendor/cordis/*
 minimumReleaseAgeExclude:
-  - '@getpaseo/*'
-  - '@tanstack/react-virtual@3.14.32'
-  - '@tanstack/virtual-core@3.19.17'
   - prettier@3.10.2
-
-# 不装 Claude SDK 按平台自带的 claude 原生程序（三百多兆，需求 0224），开发版和安装包里都没有它。
-# claude 从 PATH 找，以后模型提供方配置文件可以指定本地命令的路径
-ignoredOptionalDependencies:
-  - '@anthropic-ai/claude-agent-sdk-*'
 
 # 只放行确实需要安装脚本的依赖；其余拒绝，新出现的会让安装失败，逼着先审一遍。
 allowBuilds:
   electron-winstaller: false
   esbuild: true
   lefthook: false
-  msgpackr-extract: false
-  node-pty: true

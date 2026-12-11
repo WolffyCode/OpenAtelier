@@ -16,8 +16,6 @@ const CARD_FIXTURE_MARKER = 'alice.test-cards';
 // 后台示例也只经测试构建的插件表装：开发页面不再带它
 const DEMO_BACKEND_MARKER = 'alice.demo-backend';
 const TEST_HOOK_MARKER = 'openatelierTest';
-// 插件不编进页面（需求 0242）：原来编进来的几个插件，正式构建里一个都不该有
-const PLUGIN_MARKERS = ['openatelier.agent-tree', 'openatelier.chat/chat', 'openatelier.files'];
 // 版本号是按 Git 历史算的三段加通道，alpha 还带 8 位提交号（字符串压缩后可能换成模板字面量）
 // 设置的四个系统页签在壳子里（需求 0235）
 const SYSTEM_SETTINGS_MARKERS = [
@@ -97,9 +95,6 @@ describe('浏览器端页面的构建', () => {
     const { bundle, html } = await buildPage('production');
     for (const marker of SYSTEM_SETTINGS_MARKERS) {
       expect(bundle).toContain(marker);
-    }
-    for (const marker of PLUGIN_MARKERS) {
-      expect(bundle).not.toContain(marker);
     }
     expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
     expect(bundle).not.toContain(TEST_HOOK_MARKER);

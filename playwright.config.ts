@@ -1,5 +1,4 @@
 import { defineConfig, devices } from '@playwright/test';
-import { PENDING_GLOBS } from './scripts/lib/pending-plugins.ts';
 
 const isHeaded = process.env.OPENATELIER_HEADED === '1';
 const BASE_E2E_PORT = 4173;
@@ -27,8 +26,7 @@ export const PERFORMANCE_SPECS = '**/performance.spec.ts';
 
 export default defineConfig({
   testMatch: ['tests/e2e/**/*.spec.ts', 'plugins/*/e2e/**/*.spec.ts'],
-  // 待改造名单里的插件和依赖它们的用例不跑（需求 0242）
-  testIgnore: [PERFORMANCE_SPECS, ...PENDING_GLOBS],
+  testIgnore: PERFORMANCE_SPECS,
   outputDir: 'test-results/e2e',
   // 留在代码里的 .only 会让别的用例被悄悄跳过，直接判失败；只跑一部分用 --grep
   forbidOnly: true,

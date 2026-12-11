@@ -18,7 +18,7 @@ describe('工作区里的包', () => {
     const packages = readWorkspacePackages(process.cwd());
     const dependenciesOf = (dir: string) =>
       packages.find((pkg) => pkg.dir === dir)?.dependencies ?? [];
-    expect(dependenciesOf('plugins/agent-tree')).toContain('packages/sdk');
+    expect(dependenciesOf('plugins/demo-card')).toContain('packages/sdk');
     expect(dependenciesOf('apps/web')).toContain('tests/fixtures/plugins/test-cards');
     expect(dependenciesOf('packages/protocol')).toEqual([]);
   });

@@ -1,5 +1,4 @@
-// 设置（需求 0048、0219）。快捷键里 agent对话树 那一处在 settings-agent-tree.spec.ts，插件登记的设置页签在
-// plugin-settings-tabs.spec.ts（都在待改造名单里，需求 0242）
+// 设置（需求 0048、0219）。插件登记的设置页签由 K6 重写（需求 0251）
 import { expect, test } from '@playwright/test';
 import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { connectHost } from '@openatelier/testkit/e2e';

@@ -53,7 +53,7 @@ async function isSecondFormat(directory: string): Promise<boolean> {
   }
 }
 
-/** plugins/ 下清单是第 2 版的插件目录；第 1 版的是待改造的插件，不构建。 */
+/** plugins/ 下清单是第 2 版的插件目录；别的不构建（check:plugins 会报 first-format）。 */
 async function secondFormatPluginDirectories(): Promise<string[]> {
   const entries = await readdir(PLUGINS_ROOT, { withFileTypes: true });
   const directories = entries

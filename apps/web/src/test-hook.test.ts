@@ -1,5 +1,4 @@
-// 测试钩子（需求 0106、0242）：端到端经它读写工作台的状态。用文件选择器的两条在 test-hook-file-picker.test.ts（文件选择器
-// 在待改造名单里）
+// 测试钩子（需求 0106、0242）：端到端经它读写工作台的状态
 import * as settingsFixture from '@openatelier/plugin-test-settings';
 import settingsFixtureManifest from '@openatelier/plugin-test-settings/plugin.json' with { type: 'json' };
 import { config as fixtureConfig } from '@openatelier/plugin-test-cards/shared';

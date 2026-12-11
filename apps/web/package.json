@@ -17,7 +17,6 @@
     "@openatelier/plugin-demo-backend": "workspace:*",
     "@openatelier/plugin-test-cards": "workspace:*",
     "@openatelier/plugin-test-settings": "workspace:*",
-    "@openatelier/plugin-file-picker": "workspace:*",
     "@openatelier/protocol": "workspace:*",
     "@openatelier/sdk": "workspace:*",
     "@openatelier/ui": "workspace:*",

@@ -1,7 +1,6 @@
 import { playwright } from '@vitest/browser-playwright';
 import { configDefaults, defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
 import type { BrowserCommand } from 'vitest/node';
-import { PENDING_GLOBS } from './scripts/lib/pending-plugins.ts';
 
 const isHeaded = process.env.OPENATELIER_HEADED === '1';
 
@@ -12,7 +11,7 @@ const BROWSER_TEST_FILES = [
   'plugins/*/src/{client,shared}/**/*.test.{ts,tsx}',
   'tests/fixtures/plugins/*/src/{client,shared}/**/*.test.{ts,tsx}',
 ];
-// testkit 的 Node 半边（假模型接口这类）在浏览器目录下，但只能在 Node 里跑
+// testkit 的 Node 半边（起 host 进程这类）在浏览器目录下，但只能在 Node 里跑
 const NODE_ONLY_TESTKIT_FILES = ['packages/testkit/src/node/**'];
 // 组件测试不起整个页面，颜色、字号令牌没人贴；每个浏览器测试文件先贴上默认外观（需求 0103）。开跑前先等测试进程
 // 认出这个文件自己的 iframe（需求 0121，见 own-frame.ts）
@@ -76,8 +75,7 @@ const BROWSER_PROJECT: TestProjectInlineConfiguration = {
   test: {
     name: 'browser',
     include: BROWSER_TEST_FILES,
-    // 待改造名单里的插件和依赖它们的测试不跑（需求 0242）
-    exclude: [...configDefaults.exclude, ...NODE_ONLY_TESTKIT_FILES, ...PENDING_GLOBS],
+    exclude: [...configDefaults.exclude, ...NODE_ONLY_TESTKIT_FILES],
     setupFiles: BROWSER_SETUP_FILES,
     browser: {
       enabled: true,
@@ -101,7 +99,6 @@ export default defineConfig({
         test: {
           name: 'node',
           include: NODE_TEST_FILES,
-          exclude: [...configDefaults.exclude, ...PENDING_GLOBS],
           environment: 'node',
           server: { deps: { external: [PLUGIN_VERSION_MODULES] } },
           // Node 的进程池和浏览器的各按 maxWorkers 算，同一组里一起跑就是两倍；排到浏览器那组跑完以后
@@ -114,14 +111,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**', 'apps/*/src/**', 'plugins/*/src/**'],
-      // 入口文件只在真正启动页面和应用时执行，由端到端测试和 Mac 客户端测试覆盖；testkit 给端到端用的帮手只在端到端里跑；
-      // 待改造名单里的插件不加载、测试也不跑（需求 0242），不算进覆盖率
-      exclude: [
-        '**/*.test.{ts,tsx}',
-        'apps/*/src/main.{ts,tsx}',
-        'packages/testkit/src/e2e/**',
-        ...PENDING_GLOBS,
-      ],
+      // 入口文件只在真正启动页面和应用时执行，由端到端测试和 Mac 客户端测试覆盖；testkit 给端到端用的帮手只在端到端里跑
+      exclude: ['**/*.test.{ts,tsx}', 'apps/*/src/main.{ts,tsx}', 'packages/testkit/src/e2e/**'],
       reportsDirectory: 'coverage',
       thresholds: {
         lines: DEFAULT_LINE_COVERAGE,

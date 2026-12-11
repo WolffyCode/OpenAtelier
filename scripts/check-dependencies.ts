@@ -5,11 +5,6 @@
 import { globSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { parseAst } from 'vite';
-import {
-  ENGINE_PLUGIN_PACKAGE,
-  readEngineDeclaration,
-  type EngineDeclaration,
-} from './lib/engine-declaration.ts';
 
 /** 工作区里的一个包，只取检查要用的字段。 */
 export interface WorkspacePackage {
@@ -101,28 +96,15 @@ const REACT_FREE_PACKAGES: ReadonlySet<string> = new Set([
   HOST_CORE,
   '@openatelier/host',
   '@openatelier/cli',
-  ENGINE_PLUGIN_PACKAGE,
 ]);
 const REACT_PACKAGES: ReadonlySet<string> = new Set(['react', 'react-dom']);
-// 升级要专门做一次并跑完对应测试的依赖，版本必须写死：内部引擎的全部包（认 scope），以及这里列的
+// 升级要专门做一次并跑完对应测试的依赖，版本必须写死
 const PINNED_DEPENDENCIES: ReadonlySet<string> = new Set(['electron']);
 const EXACT_VERSION_PATTERN = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
 const RELATIVE_IMPORT_PATTERN = /(?:from\s+|import\s*\(\s*|import\s+)['"](\.{1,2}\/[^'"]+)['"]/g;
 const TYPE_ONLY_REASON = '别的插件的代码只能 import type，运行时经服务中介和扩展点';
 /** 来源不是写死的字符串的动态 `import()`：看不出导入的是谁。 */
 const UNKNOWN_SOURCE = '（看不出来源的动态 import）';
-
-// 内部引擎的包认 scope，scope 由引擎插件自己声明
-function restrictedDependencies(engine: EngineDeclaration): readonly RestrictedDependency[] {
-  return [
-    {
-      matches: (dependencyName) => dependencyName.startsWith(engine.packageScope),
-      allowedIn: [ENGINE_PLUGIN_PACKAGE],
-      reason: '内部引擎的包只在引擎插件里出现',
-    },
-    ELECTRON_RESTRICTION,
-  ];
-}
 
 function isPluginPackage(pkg: WorkspacePackage): boolean {
   return PLUGIN_DIRECTORIES.some((directory) => pkg.dir.startsWith(directory));
@@ -210,22 +192,17 @@ export function checkPluginDependencies(
 }
 
 /** 只许出现在特定包里的第三方依赖，以及必须写死版本的依赖。 */
-export function checkThirdPartyDependencies(
-  pkg: WorkspacePackage,
-  engine: EngineDeclaration,
-): string[] {
-  const restrictions = restrictedDependencies(engine);
+export function checkThirdPartyDependencies(pkg: WorkspacePackage): string[] {
   const violations: string[] = [];
   for (const [dependencyName, version] of Object.entries(allDependenciesOf(pkg))) {
-    const restriction = restrictions.find((rule) => rule.matches(dependencyName));
-    if (restriction !== undefined && !restriction.allowedIn.includes(pkg.name)) {
-      violations.push(`${pkg.name} 不能依赖 ${dependencyName}：${restriction.reason}`);
+    const isRestricted = ELECTRON_RESTRICTION.matches(dependencyName);
+    if (isRestricted && !ELECTRON_RESTRICTION.allowedIn.includes(pkg.name)) {
+      violations.push(`${pkg.name} 不能依赖 ${dependencyName}：${ELECTRON_RESTRICTION.reason}`);
     }
     if (REACT_PACKAGES.has(dependencyName) && REACT_FREE_PACKAGES.has(pkg.name)) {
       violations.push(`${pkg.name} 不能依赖 ${dependencyName}：核心和 host 侧不依赖 React`);
     }
-    const mustPinVersion =
-      dependencyName.startsWith(engine.packageScope) || PINNED_DEPENDENCIES.has(dependencyName);
+    const mustPinVersion = PINNED_DEPENDENCIES.has(dependencyName);
     if (mustPinVersion && !EXACT_VERSION_PATTERN.test(version)) {
       violations.push(`${pkg.name}：${dependencyName} 要写死版本，现在是 ${version}`);
     }
@@ -391,7 +368,6 @@ function loadSourceFiles(pkg: WorkspacePackage): SourceFile[] {
 }
 
 if (import.meta.main) {
-  const engine = readEngineDeclaration();
   const packages = globSync('{apps,packages,plugins,tests/fixtures/plugins}/*/package.json').map(
     loadWorkspacePackage,
   );
@@ -400,7 +376,7 @@ if (import.meta.main) {
     return [
       ...checkInternalDependencies(pkg, packages),
       ...checkPluginDependencies(pkg, packages),
-      ...checkThirdPartyDependencies(pkg, engine),
+      ...checkThirdPartyDependencies(pkg),
       ...checkRelativeImports(pkg, files),
       ...checkPluginTypeImports(pkg, files, packages),
     ];

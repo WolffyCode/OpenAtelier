@@ -25,7 +25,6 @@ function started(repository: string): string {
     'plugins/demo-service/plugin.json': JSON.stringify({ formatVersion: 2, id: ID }),
     [SOURCE]: 'export {};\n',
     'plugins/chat/plugin.json': JSON.stringify({ id: 'openatelier.chat' }),
-    'plugins/bundled.json': '[]\n',
   });
   git(repository, 'tag', `major/${ID}@0`);
   return start;

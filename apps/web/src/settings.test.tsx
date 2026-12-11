@@ -1,5 +1,4 @@
-// 设置页面（需求 0048、0052、0117、0235）：真的工作台，系统的设置页签。用文件选择器的几条在 settings-file-picker.test.tsx，
-// 「插件」页签的在 settings-plugins-tab.test.tsx（都在待改造名单里，需求 0242）
+// 设置页面（需求 0048、0052、0117、0235）：真的工作台，系统的设置页签。「插件」页签的由 K11 重写（需求 0251）
 import { RemoteError } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';

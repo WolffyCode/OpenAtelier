@@ -3,8 +3,6 @@
  * 单测、端到端照挑出来的范围加参数；挑着跑的树合进 alpha 之后，合并后检查把这几项补跑全量。
  */
 import type { TestSelection } from './affected.ts';
-import { ENGINE_PLUGIN_DIR } from './engine-declaration.ts';
-import { isPendingPath } from './pending-plugins.ts';
 
 /** 一项检查：给人看的名字和交给 pnpm 的参数。 */
 export interface Gate {
@@ -12,11 +10,8 @@ export interface Gate {
   readonly command: readonly string[];
 }
 
-/** 这一趟是哪种门禁：只跑静态检查、快检、合并门槛、合到 beta 之前的全部；改动碰没碰到引擎那一套。 */
-export interface GateMode {
-  readonly kind: 'static' | 'quick' | 'merge' | 'all';
-  readonly hasEngineChanges: boolean;
-}
+/** 这一趟是哪种门禁：只跑静态检查、快检、合并门槛、合到 beta 之前的全部。 */
+export type GateKind = 'static' | 'quick' | 'merge' | 'all';
 
 function scriptGate(name: string, script: string, args: readonly string[] = []): Gate {
   return { name, command: ['run', '--silent', script, ...args] };
@@ -50,10 +45,6 @@ const COVERAGE_GATE = scriptGate('单测和覆盖率', 'test:coverage');
 const E2E = 'Chromium 端到端';
 const E2E_SCRIPT = 'test:e2e';
 const E2E_GATE = scriptGate(E2E, E2E_SCRIPT);
-/** 真实引擎加真实 CLI，要一两分钟：合并门槛只在改动碰到引擎时带上，check:all 每次都跑。 */
-const ENGINE_SUITE_GATE = scriptGate('引擎契约和主链路验收', 'check:engine');
-// 引擎还在待改造名单里时（需求 0242）它不加载，契约测试和主链路验收都不排
-const ENGINE_GATES: readonly Gate[] = isPendingPath(ENGINE_PLUGIN_DIR) ? [] : [ENGINE_SUITE_GATE];
 /** Mac 客户端测试只在 macOS 上能跑，调用方据此筛掉。移出了合并门槛，合进 alpha 之后再跑：起真窗口，慢。 */
 export const DESKTOP_GATE = scriptGate('Mac 客户端', 'test:desktop');
 /** 门槛挑着跑时没跑全的那几项，合并后检查补上。 */
@@ -79,7 +70,7 @@ export function staticGatesFor(selection: TestSelection): Gate[] {
 }
 
 /** 单测：全量时合并门槛带覆盖率、快检不带；挑着跑时按包的目录过滤，不带覆盖率，一个包都没挑出来就不跑。 */
-function unitGatesFor(kind: GateMode['kind'], selection: TestSelection): Gate[] {
+function unitGatesFor(kind: GateKind, selection: TestSelection): Gate[] {
   if (selection.isFull) {
     return [kind === 'quick' ? UNIT_GATE : COVERAGE_GATE];
   }
@@ -101,18 +92,17 @@ function e2eGatesFor(selection: TestSelection): Gate[] {
 }
 
 /** 这一趟要跑哪几项测试。check:all 一直全量；只跑静态检查的没有测试。 */
-export function testGatesFor(mode: GateMode, selection: TestSelection): Gate[] {
-  if (mode.kind === 'all') {
-    return [COVERAGE_GATE, E2E_GATE, ...ENGINE_GATES, DESKTOP_GATE];
+export function testGatesFor(kind: GateKind, selection: TestSelection): Gate[] {
+  if (kind === 'all') {
+    return [COVERAGE_GATE, E2E_GATE, DESKTOP_GATE];
   }
-  if (mode.kind === 'quick') {
-    return unitGatesFor(mode.kind, selection);
+  if (kind === 'quick') {
+    return unitGatesFor(kind, selection);
   }
-  if (mode.kind === 'static') {
+  if (kind === 'static') {
     return [];
   }
-  const engine = mode.hasEngineChanges ? ENGINE_GATES : [];
-  return [...unitGatesFor(mode.kind, selection), ...e2eGatesFor(selection), ...engine];
+  return [...unitGatesFor(kind, selection), ...e2eGatesFor(selection)];
 }
 
 /** 合并后检查：门槛是全量跑的，只跑移出门槛的 Mac 客户端；挑着跑的（或者找不到凭据），把没跑全的补跑全量。 */

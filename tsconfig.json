@@ -7,6 +7,6 @@
   },
   "include": ["scripts", "tests", "*.config.ts", "apps/*/*.config.ts", "apps/web/build.test.ts"],
   // 示例插件是浏览器端代码，归核心和界面两个检查程序管；
-  // 端到端测试的 page.evaluate 回调跑在浏览器里，归 tsconfig.e2e.json；主链路验收跟引擎契约测试一起归 tsconfig.host.json
-  "exclude": ["tests/fixtures/plugins", "tests/e2e", "tests/desktop", "tests/chain"]
+  // 端到端测试的 page.evaluate 回调跑在浏览器里，归 tsconfig.e2e.json
+  "exclude": ["tests/fixtures/plugins", "tests/e2e", "tests/desktop"]
 }

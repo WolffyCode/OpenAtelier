@@ -14,13 +14,11 @@ import {
   defineCardType,
   defineComponent,
   defineModel,
-  hostIdSchema,
   sourceManifestSchema,
   z,
   type Context,
 } from '@openatelier/sdk';
 import {
-  createFakeFileService,
   createMemoryState,
   createRecordingClipboard,
   installTestPlugins,
@@ -33,8 +31,6 @@ import { installTestHook } from './test-hook.ts';
 // 测试钩子的单测共用的搭法（需求 0242）：真的工作台，经页面加载器装上卡片夹具，挂上测试钩子
 
 export const TALLY = 'openatelier.test/tally';
-export const HOST_ID = hostIdSchema.parse('host-test');
-export const HOME = '/data/tester';
 
 const tallyModel = defineModel({
   type: TALLY,
@@ -59,26 +55,20 @@ const tallyModel = defineModel({
 });
 
 /** 照夹具的第 2 版源清单装：id、静态登记的组件取清单里写的。 */
-export function fixturePluginOf(
-  rawManifest: unknown,
-  module: TestPluginModule,
-  kind?: TestPlugin['kind'],
-): TestPlugin {
+export function fixturePluginOf(rawManifest: unknown, module: TestPluginModule): TestPlugin {
   const manifest = sourceManifestSchema.parse(rawManifest);
   const components = (manifest.contributes?.components ?? []).map(({ type }) => type);
-  return { id: manifest.id, components, module, ...(kind === undefined ? {} : { kind }) };
+  return { id: manifest.id, components, module };
 }
 
 /**
- * 起工作台、登记累加器卡片、装上卡片夹具和 `plugins`，挂上测试钩子。文件服务是假的（家目录下有一个目录），插件状态在
- * 内存里，系统剪贴板只记下写了什么。
+ * 起工作台、登记累加器卡片、装上卡片夹具和 `plugins`，挂上测试钩子。插件状态在内存里，系统剪贴板只记下写了什么。
  * @throws 有插件没起来、测试钩子没挂上时
  */
 export async function setUpTestHook(plugins: readonly TestPlugin[] = []) {
   const root = createClientRoot();
   const roster = new PluginRoster();
-  // 假本机 host 的 ctx.hosts 顺带提供的 ctx.fs 隔开，根上的 ctx.fs 换成下面的假文件服务
-  const localHost = createTestLocalHost({ root: root.isolate('fs') });
+  const localHost = createTestLocalHost({ root });
   const pages = createTestPageLoader({ root, roster, host: localHost });
   const runtime = await startWorkbench({
     roster,
@@ -107,12 +97,6 @@ export async function setUpTestHook(plugins: readonly TestPlugin[] = []) {
     roster: runtime.roster,
     cache: { read: () => undefined, write: () => undefined },
   });
-  const files = createFakeFileService({
-    hostId: HOST_ID,
-    home: HOME,
-    entries: { [`${HOME}/Developer/liwa`]: 'dir' },
-  });
-  root.provide('fs', files.proxy);
   root.provide('state', createMemoryState());
   root.provide('clipboard', createRecordingClipboard().clipboard);
   await installTestPlugins({ ...pages, host: localHost }, [
