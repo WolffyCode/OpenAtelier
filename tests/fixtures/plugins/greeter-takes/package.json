@@ -1,0 +1,15 @@
+{
+  "name": "@openatelier/plugin-tester-greeter-takes",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./host": "./src/host/index.ts",
+    "./plugin.json": "./plugin.json"
+  },
+  "dependencies": {
+    "@openatelier/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@openatelier/plugin-demo-service": "workspace:*"
+  }
+}

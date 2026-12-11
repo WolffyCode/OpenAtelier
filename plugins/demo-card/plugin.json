@@ -1,0 +1,41 @@
+{
+  "formatVersion": 2,
+  "id": "openatelier.demo-card",
+  "name": { "zh-CN": "演示卡", "en": "Demo card" },
+  "description": {
+    "zh-CN": "验证插件机制用的官方插件，验完撤下",
+    "en": "An official plugin for trying out the plugin mechanism; removed after the trial"
+  },
+  "icon": "square-dashed",
+  "categories": ["cards", "dev"],
+  "clients": ["canvas"],
+  "requires": { "services": { "openatelier.demo-service/echo": "1.0" } },
+  "provides": {
+    "extensionPoints": [
+      {
+        "name": "openatelier.demo-card/badges",
+        "version": "1.0",
+        "side": "page",
+        "cardinality": "multiple",
+        "allow": ["system", "official"],
+        "takeover": "open",
+        "title": { "zh-CN": "演示卡上的徽章", "en": "Badges on the demo card" },
+        "risk": "low"
+      }
+    ]
+  },
+  "contributes": {
+    "components": [{ "type": "openatelier.demo-card/card" }],
+    "cardTypes": [
+      {
+        "id": "openatelier.demo-card/card",
+        "title": { "zh-CN": "演示卡", "en": "Demo card" },
+        "icon": "square-dashed",
+        "color": "blue",
+        "defaultSize": { "w": 6, "h": 4 },
+        "component": "openatelier.demo-card/card"
+      }
+    ],
+    "extensions": { "openatelier.demo-card/badges": [{ "id": "dot", "label": "点" }] }
+  }
+}

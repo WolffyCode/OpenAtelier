@@ -1,0 +1,71 @@
+{
+  "formatVersion": 2,
+  "id": "openatelier.demo-service",
+  "kind": "system",
+  "name": {
+    "zh-CN": "演示服务",
+    "en": "Demo service"
+  },
+  "description": {
+    "zh-CN": "验证插件机制用的系统插件，验完撤下",
+    "en": "A system plugin for trying out the plugin mechanism; removed after the trial"
+  },
+  "icon": "flask-conical",
+  "categories": ["dev"],
+  "capabilities": [
+    {
+      "text": {
+        "zh-CN": "把发来的字还回去",
+        "en": "Echoes back the text it receives"
+      },
+      "risk": "low"
+    }
+  ],
+  "requires": {
+    "services": {
+      "openatelier.shell/config": "1.0"
+    }
+  },
+  "provides": {
+    "services": [
+      {
+        "name": "openatelier.demo-service/echo",
+        "version": "1.0",
+        "side": "host",
+        "title": {
+          "zh-CN": "回声：把发来的字还回去",
+          "en": "Echo: sends the text back"
+        }
+      }
+    ],
+    "extensionPoints": [
+      {
+        "name": "openatelier.demo-service/greeters",
+        "version": "1.0",
+        "side": "host",
+        "cardinality": "multiple",
+        "role": "provider",
+        "allow": ["system", "official", "personal"],
+        "takeover": "declared",
+        "title": {
+          "zh-CN": "回声的说法：把字换个说法再还回去",
+          "en": "Echo greeters: say the text another way"
+        },
+        "risk": "mid"
+      }
+    ]
+  },
+  "contributes": {
+    "extensions": {
+      "openatelier.demo-service/greeters": [
+        {
+          "id": "plain",
+          "title": {
+            "zh-CN": "直接说",
+            "en": "Plain"
+          }
+        }
+      ]
+    }
+  }
+}

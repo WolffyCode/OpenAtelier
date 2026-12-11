@@ -16,6 +16,16 @@ export class PackagingError extends Error {
   }
 }
 
+/** 命令行上报错：打包、签名没过的每条问题列成一行，别的错误原样。 */
+export function readablePackagingError(error: unknown): unknown {
+  if (!(error instanceof PackagingError)) {
+    return error;
+  }
+  return new Error(`\n${error.problems.map((problem) => `- ${problem}`).join('\n')}`, {
+    cause: error,
+  });
+}
+
 /** 身份那一关的两种拒：自查时没有总清单条目，没签名时官方 id 也过不了，这两种自查不当失败。 */
 const IDENTITY_ONLY_CODES: ReadonlySet<string> = new Set(['impostor', 'system-not-trusted']);
 

@@ -1,0 +1,19 @@
+{
+  "name": "@openatelier/plugin-demo-card",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/client/index.ts",
+    "./shared": "./src/shared/index.ts",
+    "./plugin.json": "./plugin.json"
+  },
+  "dependencies": {
+    "@openatelier/sdk": "workspace:*",
+    "@openatelier/ui": "workspace:*",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@openatelier/plugin-demo-service": "workspace:*",
+    "@types/react": "^19.3.3"
+  }
+}

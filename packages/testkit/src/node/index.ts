@@ -33,6 +33,14 @@ export {
 export { type FakeAppBundleInput, writeFakeAppBundle } from './fake-app-bundle.ts';
 export { fillDirectory } from './fill-directory.ts';
 export {
+  CRASH_ON_IMPORT,
+  packPluginFixture,
+  PLUGIN_SOURCES,
+  type PackedPlugin,
+  type PluginFixtureRequest,
+  type PluginOverlay,
+} from './plugin-fixtures.ts';
+export {
   startHostIn,
   startHostProcess,
   HostStartError,

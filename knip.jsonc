@@ -55,12 +55,7 @@
       ],
     },
     "packages/ui": {
-      "ignoreDependencies": [
-        "@codemirror/merge",
-        "@codemirror/state",
-        "@codemirror/view",
-        "@openatelier/protocol",
-      ],
+      "ignoreDependencies": ["@codemirror/merge", "@codemirror/state", "@codemirror/view"],
     },
     "packages/workbench": {
       "ignoreDependencies": ["@openatelier/config"],

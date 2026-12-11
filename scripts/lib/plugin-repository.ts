@@ -5,6 +5,8 @@ import {
   bundledPluginsSchema,
   isReservedPluginId,
   readPluginManifest,
+  SOURCE_MANIFEST_FORMAT,
+  sourceManifestSchema,
   type PluginManifest,
 } from '@openatelier/sdk';
 import { checkPluginConfig } from './plugin-config.ts';
@@ -106,6 +108,50 @@ function manifestAt(
   }
 }
 
+function formatVersionAt(root: string, directory: string): unknown {
+  try {
+    const raw = jsonAt(root, `${directory}/plugin.json`);
+    return typeof raw === 'object' && raw !== null ? Reflect.get(raw, 'formatVersion') : undefined;
+  } catch {
+    // 读不出、不是 JSON：交给第 1 版的读法照旧报「清单读不出来」
+    return undefined;
+  }
+}
+
+/**
+ * 第 2 版的源清单（需求 0243）：按 protocol 的 `sourceManifestSchema` 核，目录名照旧要是 id 的名字段。第 1 版才有的规矩
+ * （起始版本 0.0.0、`engines`、官方命名空间只给出厂清单、两半的入口写法）不套在它上面：第 2 版没有这些字段，官方身份按
+ * 签名算，入口由 `package.json` 的 `exports` 定，打包时（K2）再细核。待改造插件的名单、「名单外的第 1 版就失败」归 K3。
+ */
+function secondFormatAt(
+  root: string,
+  directory: string,
+): { id: string | undefined; problems: PluginProblem[] } {
+  const path = `${directory}/plugin.json`;
+  const source = readSource(path, readFileSync(join(root, path), 'utf8'));
+  const parsed = sourceManifestSchema.safeParse(JSON.parse(source.content));
+  if (!parsed.success) {
+    const problems = parsed.error.issues.map((issue) =>
+      problemAt(source, 'manifest', [
+        `${issue.path.join('.') || '(根)'}：${issue.message}`,
+        fieldPosition(source, String(issue.path[0] ?? 'formatVersion')),
+      ]),
+    );
+    return { id: undefined, problems };
+  }
+  const { id } = parsed.data;
+  const isNamedAfterId = id.slice(id.indexOf('.') + 1) === basename(directory);
+  const problems = isNamedAfterId
+    ? []
+    : [
+        problemAt(source, 'directory-id', [
+          '目录名必须是插件 id 的名字段',
+          fieldPosition(source, 'id'),
+        ]),
+      ];
+  return { id, problems };
+}
+
 function checkPackage(root: string, directory: string): PluginProblem[] {
   const source = readSource(`${directory}/package.json`, '');
   try {
@@ -199,6 +245,10 @@ export function scanPlugins(root: string, repositoryFiles: readonly string[]): P
     if (!hasRepositoryFiles) {
       continue;
     }
+    if (formatVersionAt(root, directory) === SOURCE_MANIFEST_FORMAT) {
+      problems.push(...scanSecondFormat(root, directory, ids));
+      continue;
+    }
     const reading = manifestAt(root, directory);
     problems.push(...reading.problems);
     const manifest = reading.manifest;
@@ -206,11 +256,7 @@ export function scanPlugins(root: string, repositoryFiles: readonly string[]): P
     if (manifest === undefined) {
       continue;
     }
-    if (ids.includes(manifest.id)) {
-      problems.push(
-        problemAt(readSource(`${directory}/plugin.json`, ''), 'duplicate-id', '插件 id 不能重复'),
-      );
-    }
+    problems.push(...duplicateIdProblems(directory, manifest.id, ids));
     ids.push(manifest.id);
     manifests.set(directory, manifest);
     const isUnauthorizedOfficial =
@@ -242,6 +288,27 @@ export function scanPlugins(root: string, repositoryFiles: readonly string[]): P
     );
   }
   return problems;
+}
+
+// 第 2 版的插件目录：核源清单和 package.json，id 记进 ids（查重名、查公共代码里有没有写死插件 id 都要它）
+function scanSecondFormat(root: string, directory: string, ids: string[]): PluginProblem[] {
+  const second = secondFormatAt(root, directory);
+  const problems = [...second.problems, ...checkPackage(root, directory)];
+  if (second.id !== undefined) {
+    problems.push(...duplicateIdProblems(directory, second.id, ids));
+    ids.push(second.id);
+  }
+  return problems;
+}
+
+function duplicateIdProblems(
+  directory: string,
+  id: string,
+  seenIds: readonly string[],
+): PluginProblem[] {
+  return seenIds.includes(id)
+    ? [problemAt(readSource(`${directory}/plugin.json`, ''), 'duplicate-id', '插件 id 不能重复')]
+    : [];
 }
 
 function bundledProblems(

@@ -238,6 +238,30 @@ describe('合成产物清单（需求 0241）', () => {
     });
   });
 
+  test('插进口子的条目：takes 只写在源清单里，不跟代码登记的比，合进产物清单（需求 0243）', () => {
+    const declared = { id: 'plain', title: '直接说', takes: 'openatelier.demo-service' };
+    const manifest = {
+      ...SERVICE_MANIFEST,
+      contributes: { extensions: { 'openatelier.demo-service/greeters': [declared] } },
+    };
+    const result = productCoreOf(serviceInputs({ manifest }));
+    if (!result.ok) {
+      throw new Error(result.problems.join('\n'));
+    }
+    expect(result.manifest.registrations.extensions['openatelier.demo-service/greeters']).toEqual([
+      declared,
+    ]);
+    const otherTitle = {
+      ...manifest,
+      contributes: {
+        extensions: { 'openatelier.demo-service/greeters': [{ ...declared, title: '别的说法' }] },
+      },
+    };
+    expect(problemsOf(serviceInputs({ manifest: otherTitle }))).toContain(
+      '源清单里写的跟代码里登记的不一样',
+    );
+  });
+
   test('组件、卡片种类两边写得不一样就失败；只在一边的照收', () => {
     const cardType = {
       id: 'card',

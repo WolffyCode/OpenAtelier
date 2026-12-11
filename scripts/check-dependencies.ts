@@ -4,6 +4,7 @@
  */
 import { globSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { parseAst } from 'vite';
 import {
   ENGINE_PLUGIN_PACKAGE,
   readEngineDeclaration,
@@ -15,6 +16,7 @@ export interface WorkspacePackage {
   readonly name: string;
   readonly dir: string;
   readonly dependencies: Readonly<Record<string, string>>;
+  readonly devDependencies: Readonly<Record<string, string>>;
 }
 
 /** 包目录里的一个源码文件。 */
@@ -106,6 +108,9 @@ const REACT_PACKAGES: ReadonlySet<string> = new Set(['react', 'react-dom']);
 const PINNED_DEPENDENCIES: ReadonlySet<string> = new Set(['electron']);
 const EXACT_VERSION_PATTERN = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
 const RELATIVE_IMPORT_PATTERN = /(?:from\s+|import\s*\(\s*|import\s+)['"](\.{1,2}\/[^'"]+)['"]/g;
+const TYPE_ONLY_REASON = '别的插件的代码只能 import type，运行时经服务中介和扩展点';
+/** 来源不是写死的字符串的动态 `import()`：看不出导入的是谁。 */
+const UNKNOWN_SOURCE = '（看不出来源的动态 import）';
 
 // 内部引擎的包认 scope，scope 由引擎插件自己声明
 function restrictedDependencies(engine: EngineDeclaration): readonly RestrictedDependency[] {
@@ -119,6 +124,27 @@ function restrictedDependencies(engine: EngineDeclaration): readonly RestrictedD
   ];
 }
 
+function isPluginPackage(pkg: WorkspacePackage): boolean {
+  return PLUGIN_DIRECTORIES.some((directory) => pkg.dir.startsWith(directory));
+}
+
+/** 运行时依赖和开发依赖合在一起：依赖方向、写法、第三方的限制对两者一样。 */
+function allDependenciesOf(pkg: WorkspacePackage): Readonly<Record<string, string>> {
+  return { ...pkg.dependencies, ...pkg.devDependencies };
+}
+
+/** 除了自己以外的插件包名。 */
+function otherPluginNames(
+  pkg: WorkspacePackage,
+  allPackages: readonly WorkspacePackage[],
+): ReadonlySet<string> {
+  return new Set(
+    allPackages
+      .filter((candidate) => isPluginPackage(candidate) && candidate.name !== pkg.name)
+      .map((candidate) => candidate.name),
+  );
+}
+
 function allowedInternalDependencies(
   pkg: WorkspacePackage,
   allPackages: readonly WorkspacePackage[],
@@ -127,8 +153,9 @@ function allowedInternalDependencies(
   if (coreRule !== undefined) {
     return coreRule;
   }
-  if (PLUGIN_DIRECTORIES.some((directory) => pkg.dir.startsWith(directory))) {
-    return PLUGIN_DEPENDENCIES;
+  if (isPluginPackage(pkg)) {
+    // 别的插件只许写进 devDependencies、只许 import type，由 checkPluginDependencies 和 checkPluginTypeImports 管
+    return [...PLUGIN_DEPENDENCIES, ...otherPluginNames(pkg, allPackages)];
   }
   const libraries = allPackages
     .filter((candidate) => !candidate.dir.startsWith('apps/'))
@@ -143,7 +170,7 @@ export function checkInternalDependencies(
 ): string[] {
   const allowed = new Set(allowedInternalDependencies(pkg, allPackages));
   const violations: string[] = [];
-  for (const [dependencyName, version] of Object.entries(pkg.dependencies)) {
+  for (const [dependencyName, version] of Object.entries(allDependenciesOf(pkg))) {
     const isInternal = dependencyName.startsWith(INTERNAL_SCOPE);
     const isVendored = VENDORED_PACKAGES.has(dependencyName);
     if (!isInternal && !isVendored) {
@@ -162,6 +189,26 @@ export function checkInternalDependencies(
   return violations;
 }
 
+/**
+ * 插件依赖别的插件只为 `import type` 它发布的契约（设计第 5.2 节：契约归提供方，使用方只 import type，打包时擦掉），
+ * 所以只许写进 devDependencies；运行时一律经服务中介和扩展点。
+ */
+export function checkPluginDependencies(
+  pkg: WorkspacePackage,
+  allPackages: readonly WorkspacePackage[],
+): string[] {
+  if (!isPluginPackage(pkg)) {
+    return [];
+  }
+  const pluginNames = otherPluginNames(pkg, allPackages);
+  return Object.keys(pkg.dependencies)
+    .filter((dependencyName) => pluginNames.has(dependencyName))
+    .map(
+      (dependencyName) =>
+        `${pkg.name} 只能把 ${dependencyName} 写进 devDependencies：${TYPE_ONLY_REASON}`,
+    );
+}
+
 /** 只许出现在特定包里的第三方依赖，以及必须写死版本的依赖。 */
 export function checkThirdPartyDependencies(
   pkg: WorkspacePackage,
@@ -169,7 +216,7 @@ export function checkThirdPartyDependencies(
 ): string[] {
   const restrictions = restrictedDependencies(engine);
   const violations: string[] = [];
-  for (const [dependencyName, version] of Object.entries(pkg.dependencies)) {
+  for (const [dependencyName, version] of Object.entries(allDependenciesOf(pkg))) {
     const restriction = restrictions.find((rule) => rule.matches(dependencyName));
     if (restriction !== undefined && !restriction.allowedIn.includes(pkg.name)) {
       violations.push(`${pkg.name} 不能依赖 ${dependencyName}：${restriction.reason}`);
@@ -206,6 +253,111 @@ export function checkRelativeImports(
   return violations;
 }
 
+/** 这个模块说明符是不是指向这几个包之一（包名本身或它的子路径）。 */
+function isImportOf(specifier: string, packageNames: ReadonlySet<string>): boolean {
+  return [...packageNames].some((name) => specifier === name || specifier.startsWith(`${name}/`));
+}
+
+/** 解析出来的语法树节点：只认 `type` 字段，别的字段按名字取。 */
+interface AstNode {
+  readonly type: string;
+  readonly [field: string]: unknown;
+}
+
+function isAstNode(value: unknown): value is AstNode {
+  return (
+    typeof value === 'object' && value !== null && typeof Reflect.get(value, 'type') === 'string'
+  );
+}
+
+function childrenOf(node: AstNode): AstNode[] {
+  return Object.values(node).flatMap((value) => {
+    if (Array.isArray(value)) {
+      return value.filter(isAstNode);
+    }
+    return isAstNode(value) ? [value] : [];
+  });
+}
+
+/** 不带插值的模板字符串的内容；带插值的、不是模板字符串的回 undefined。 */
+function plainTemplateOf(node: AstNode): string | undefined {
+  const expressions = node['expressions'];
+  const quasis = node['quasis'];
+  if (!Array.isArray(expressions) || expressions.length > 0 || !Array.isArray(quasis)) {
+    return undefined;
+  }
+  const [quasi]: unknown[] = quasis;
+  const value = isAstNode(quasi) ? quasi['value'] : undefined;
+  const cooked: unknown =
+    typeof value === 'object' && value !== null ? Reflect.get(value, 'cooked') : undefined;
+  return typeof cooked === 'string' ? cooked : undefined;
+}
+
+/** 写死的模块地址：字符串字面量，或者不带插值的模板字符串；别的回 undefined。 */
+function staticSourceOf(source: unknown): string | undefined {
+  if (!isAstNode(source)) {
+    return undefined;
+  }
+  if (source.type === 'Literal') {
+    return typeof source['value'] === 'string' ? source['value'] : undefined;
+  }
+  return source.type === 'TemplateLiteral' ? plainTemplateOf(source) : undefined;
+}
+
+// 每种会在运行时导入的节点按值导入算；`import type`、`export type`、类型位置的 `import('…')`（TSImportType）打包时擦掉，不算。
+// `import { type X } from` 的 importKind 是 value：仓库开着 verbatimModuleSyntax，这句照样留下导入
+const VALUE_IMPORTS: Readonly<Record<string, (node: AstNode) => string | undefined>> = {
+  ImportDeclaration: (node) =>
+    node['importKind'] === 'type' ? undefined : staticSourceOf(node['source']),
+  ExportNamedDeclaration: (node) =>
+    node['exportKind'] === 'type' ? undefined : staticSourceOf(node['source']),
+  ExportAllDeclaration: (node) =>
+    node['exportKind'] === 'type' ? undefined : staticSourceOf(node['source']),
+  ImportExpression: (node) => staticSourceOf(node['source']) ?? UNKNOWN_SOURCE,
+  TSExternalModuleReference: (node) => staticSourceOf(node['expression']),
+};
+
+/** 一个源码文件按值导入的模块地址（解析语法树，注释、字符串里的字样不算）。@throws 解析不了时 */
+function valueImportsOf(file: SourceFile): string[] {
+  const lang = file.path.endsWith('.tsx') ? 'tsx' : 'ts';
+  // 语法树按 ESTree 的形状逐个节点走，不靠解析器的具体类型
+  const program: unknown = parseAst(file.content, { lang });
+  const pending = isAstNode(program) ? [program] : [];
+  const sources: string[] = [];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    const source = VALUE_IMPORTS[node.type]?.(node);
+    if (source !== undefined) {
+      sources.push(source);
+    }
+    pending.push(...childrenOf(node));
+  }
+  return sources;
+}
+
+/**
+ * 插件从别的插件那里只许 `import type` / `export type`：值导入会把别的插件的代码打进来，或者运行时找不到。
+ * 看不出来源的动态 import 也不许：核不了它是不是别的插件。
+ */
+export function checkPluginTypeImports(
+  pkg: WorkspacePackage,
+  files: readonly SourceFile[],
+  allPackages: readonly WorkspacePackage[],
+): string[] {
+  if (!isPluginPackage(pkg)) {
+    return [];
+  }
+  const pluginNames = otherPluginNames(pkg, allPackages);
+  return files.flatMap((file) =>
+    valueImportsOf(file)
+      .filter((source) => source === UNKNOWN_SOURCE || isImportOf(source, pluginNames))
+      .map((source) =>
+        source === UNKNOWN_SOURCE
+          ? `${file.path}：动态 import 的来源不是写死的地址，核不了是不是别的插件，插件里不许`
+          : `${file.path}：'${source}' 是别的插件，${TYPE_ONLY_REASON}`,
+      ),
+  );
+}
+
 function readJson(path: string): unknown {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
@@ -227,11 +379,9 @@ function loadWorkspacePackage(manifestPath: string): WorkspacePackage {
   }
   const name =
     'name' in manifest && typeof manifest.name === 'string' ? manifest.name : manifestPath;
-  const dependencies = {
-    ...('dependencies' in manifest ? toRecord(manifest.dependencies) : {}),
-    ...('devDependencies' in manifest ? toRecord(manifest.devDependencies) : {}),
-  };
-  return { name, dir: dirname(manifestPath), dependencies };
+  const dependencies = 'dependencies' in manifest ? toRecord(manifest.dependencies) : {};
+  const devDependencies = 'devDependencies' in manifest ? toRecord(manifest.devDependencies) : {};
+  return { name, dir: dirname(manifestPath), dependencies, devDependencies };
 }
 
 function loadSourceFiles(pkg: WorkspacePackage): SourceFile[] {
@@ -245,11 +395,16 @@ if (import.meta.main) {
   const packages = globSync('{apps,packages,plugins,tests/fixtures/plugins}/*/package.json').map(
     loadWorkspacePackage,
   );
-  const violations = packages.flatMap((pkg) => [
-    ...checkInternalDependencies(pkg, packages),
-    ...checkThirdPartyDependencies(pkg, engine),
-    ...checkRelativeImports(pkg, loadSourceFiles(pkg)),
-  ]);
+  const violations = packages.flatMap((pkg) => {
+    const files = loadSourceFiles(pkg);
+    return [
+      ...checkInternalDependencies(pkg, packages),
+      ...checkPluginDependencies(pkg, packages),
+      ...checkThirdPartyDependencies(pkg, engine),
+      ...checkRelativeImports(pkg, files),
+      ...checkPluginTypeImports(pkg, files, packages),
+    ];
+  });
   if (violations.length > 0) {
     console.error(`依赖边界检查没通过（${violations.length} 处）：`);
     violations.forEach((violation) => console.error(`  ${violation}`));
