@@ -321,6 +321,40 @@ describe('打包检查和记录登记拦下的（需求 0241）', () => {
   );
 
   test(
+    '插件起了自成一组、占着 stderr 的孙进程：记录照常收尾，打包进程不崩',
+    async () => {
+      const pidFile = join(root, '孙进程 pid');
+      const directory = plugin(
+        withFile(
+          'src/host/index.ts',
+          [
+            "import { spawn } from 'node:child_process';",
+            "import { writeFileSync } from 'node:fs';",
+            "import { echoContract } from '../shared/index.ts';",
+            "const grandchild = spawn('sleep', ['30'], { detached: true, stdio: ['ignore', 'ignore', 'inherit'] });",
+            'grandchild.unref();',
+            `writeFileSync(${JSON.stringify(pidFile)}, String(grandchild.pid));`,
+            'export function apply(ctx: any): void {',
+            '  ctx.services.provide(echoContract, { echo: async ({ text }: { text: string }) => ({ text }) });',
+            '}',
+            '',
+          ].join('\n'),
+        ),
+      );
+      try {
+        const result = await packagePlugin(request(directory));
+        expect(result.publish).toBe(true);
+      } finally {
+        // 只停这条测试自己起的那个孙进程
+        if (existsSync(pidFile)) {
+          process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL');
+        }
+      }
+    },
+    SLOW_TEST_MS,
+  );
+
+  test(
     '记录超过 5 秒（apply 里死循环）：杀掉、打包失败',
     async () => {
       const directory = plugin(

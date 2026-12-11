@@ -96,9 +96,19 @@ interface RecorderExit {
   readonly stderr: string;
 }
 
+/** 子进程退出后最多再等 stderr 这么久：插件起的孙进程可能自成一组、占着 stderr 不关（预审 N1）。 */
+const STDERR_GRACE_MS = 200;
+/** 进程组已经没了：子进程正好在超时的边上自己退了。 */
+const NO_SUCH_PROCESS = 'ESRCH';
+
+function isNoSuchProcess(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === NO_SUCH_PROCESS;
+}
+
 /**
  * 跑记录子进程。它自成一个进程组，超时用 SIGKILL 杀整组：插件（或它的依赖）可能装了 SIGTERM 的监听再死循环，
- * 也可能起了孙进程（一审 M4）。
+ * 也可能起了孙进程（一审 M4）。孙进程自己再开一组（detached）就杀不到了，这个接受：记录子进程本身一定收得回来。
+ * 结果在 'exit' 上收，不等 'close'：孙进程占着 stderr 时 'close' 永远不来（预审 N1）；stderr 收到多少算多少。
  */
 function runRecorder(bundle: string, resultFile: string, cwd: string): Promise<RecorderExit> {
   return new Promise((resolve, reject) => {
@@ -115,17 +125,36 @@ function runRecorder(bundle: string, resultFile: string, cwd: string): Promise<R
     });
     const timer = setTimeout(() => {
       isTimedOut = true;
-      if (child.pid !== undefined) {
-        process.kill(-child.pid, 'SIGKILL');
+      try {
+        if (child.pid !== undefined) {
+          process.kill(-child.pid, 'SIGKILL');
+        }
+      } catch (error) {
+        if (!isNoSuchProcess(error)) {
+          reject(error);
+        }
       }
     }, RECORD_TIMEOUT_MS);
     child.on('error', (error) => {
       clearTimeout(timer);
       reject(error);
     });
-    child.on('close', (code) => {
+    child.on('exit', (code) => {
       clearTimeout(timer);
-      resolve({ code, isTimedOut, stderr });
+      const settle = () => {
+        resolve({ code, isTimedOut, stderr });
+      };
+      if (child.stderr.closed) {
+        settle();
+        return;
+      }
+      const grace = setTimeout(() => {
+        child.stderr.destroy();
+      }, STDERR_GRACE_MS);
+      child.stderr.once('close', () => {
+        clearTimeout(grace);
+        settle();
+      });
     });
   });
 }
