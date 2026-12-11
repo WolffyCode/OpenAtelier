@@ -355,6 +355,52 @@ export class PluginStore {
   }
 
   /**
+   * 把一个版本目录挪进 `trash-pending/`、让开位置（本地导入「同号不同内容」，需求 0256 一审 M1、复审 M2）：同一个数据目录里
+   * 改名（先解除只读），一定成。新的放好、记上以后调用方用 {@link trashFromPending} 把它移进废纸篓；没换成就
+   * {@link putBack}。崩在中间时它还在 `trash-pending/`，启动时跟别的没移成的一样移进废纸篓，不会被删。版本目录不在回
+   * `undefined`。
+   * @throws 改名、解除只读失败时
+   */
+  async setAside(id: PluginId, version: string): Promise<string | undefined> {
+    const target = this.versionDirectory(id, version);
+    if ((await entryKindOf(target)) === 'missing') {
+      return undefined;
+    }
+    await this.ensureRoot();
+    await ensurePrivateDirectory(this.paths.trashPending);
+    const aside = join(this.paths.trashPending, `${randomUUID()}-${id}-${version}`);
+    await makeWritable(target);
+    await rename(target, aside);
+    return aside;
+  }
+
+  /**
+   * 把 `trash-pending/` 里的一项移进废纸篓；移不进就留在那里、下次启动再试（回 `pending`），不直接删。
+   * @throws 不会：移不进算 `pending`
+   */
+  async trashFromPending(path: string): Promise<TrashResult> {
+    try {
+      await this.moveItemToTrash(path);
+      return { kind: 'trashed' };
+    } catch (error) {
+      return isMissingError(error)
+        ? { kind: 'missing' }
+        : { kind: 'pending', reason: messageOf(error) };
+    }
+  }
+
+  /**
+   * 把 {@link setAside} 挪开的那份挪回原位、设回只读；原位上已经放了别的（没换成的新内容）先删掉。
+   * @throws 删、改名、设只读失败时
+   */
+  async putBack(id: PluginId, version: string, aside: string): Promise<void> {
+    await this.deleteVersion(id, version);
+    const target = this.versionDirectory(id, version);
+    await rename(aside, target);
+    await makeReadOnly(target);
+  }
+
+  /**
    * 直接删一个版本目录（先解除只读）。只用在设计第 10.6 节第 1、6、12 条：比上一个更旧的、换回时的坏版本、移除的
    * 系统插件，都是软件自己的东西、随时能重新拿到（主人定的例外）。不在也不算错。
    */
@@ -470,13 +516,9 @@ export class PluginStore {
   }
 
   private async retryPendingTrash(): Promise<void> {
+    // 还移不进的留在 trash-pending/，下次启动再试：不能因为一项移不进就挡住启动
     for (const name of await entryNames(this.paths.trashPending)) {
-      const path = join(this.paths.trashPending, name);
-      try {
-        await this.moveItemToTrash(path);
-      } catch {
-        // 还移不进的留在 trash-pending/，下次启动再试：不能因为一项移不进就挡住启动
-      }
+      await this.trashFromPending(join(this.paths.trashPending, name));
     }
   }
 

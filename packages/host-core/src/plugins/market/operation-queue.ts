@@ -22,7 +22,7 @@ export interface Operation {
 
 interface Running {
   readonly id: string;
-  readonly pluginIds: readonly PluginId[];
+  pluginIds: readonly PluginId[];
   readonly controller: AbortController;
   step: OperationStep;
 }
@@ -32,6 +32,10 @@ export type HoldAnswer = 'held' | 'busy';
 
 /** 关着的队列没人打开时，过这么久自己打开（设计第 10.4 节：主进程崩了也不能一直关着）。 */
 export const HOLD_LIMIT_MS = 120_000;
+
+function busyWith(id: PluginId): RemoteError {
+  return new RemoteError({ code: 'CONFLICT', message: `正在进行别的操作：${id}，等它完成` });
+}
 
 function canceled(): RemoteError {
   return new RemoteError({ code: 'CANCELED', message: '操作取消了' });
@@ -75,7 +79,7 @@ export class OperationQueue {
   ): Operation {
     const busy = pluginIds.find((id) => this.operationOf(id) !== undefined);
     if (busy !== undefined && options.isAlongside !== true) {
-      throw new RemoteError({ code: 'CONFLICT', message: `正在进行别的操作：${busy}，等它完成` });
+      throw busyWith(busy);
     }
     const running: Running = {
       id: randomUUID(),
@@ -86,6 +90,23 @@ export class OperationQueue {
     this.running.set(running.id, running);
     this.notify();
     return this.viewOf(running);
+  }
+
+  /**
+   * 开的时候还不知道管哪几个插件的操作（本地导入要先拆开包才知道是谁，需求 0256 出入第 2 条），知道了再占上。
+   * @throws `CONFLICT` 其中有插件已经有别的操作在进行；`CANCELED` 这个操作已经结束
+   */
+  claim(operationId: string, pluginIds: readonly PluginId[]): void {
+    const running = this.runningOf(operationId);
+    const busy = pluginIds.find((id) => {
+      const holder = this.operationOf(id);
+      return holder !== undefined && holder.id !== operationId;
+    });
+    if (busy !== undefined) {
+      throw busyWith(busy);
+    }
+    running.pluginIds = [...new Set([...running.pluginIds, ...pluginIds])];
+    this.notify();
   }
 
   /** 操作走到下一步。已经结束、取消的不理。 */

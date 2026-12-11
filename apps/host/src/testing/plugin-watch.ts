@@ -98,3 +98,20 @@ export function callPlugins(
 ): Promise<unknown> {
   return callOk(client, wireName(pluginsContract, method), input);
 }
+
+const operationSchema = z.object({ operationId: z.string() });
+
+/** 换上了这一版、操作也结束了（给 {@link PluginWatch.until}）。 */
+export function settled(watch: PluginWatch, id: string, version: string): true | undefined {
+  const plugin = watch.plugin(id);
+  return plugin?.version === version && plugin.operation === undefined ? true : undefined;
+}
+
+/** 点「装」「更新」「导入」……：马上回操作 id，再等这个操作出的卡。 */
+export async function cardFor(
+  watch: PluginWatch,
+  operation: Promise<unknown>,
+): Promise<ConfirmCard> {
+  const { operationId } = operationSchema.parse(await operation);
+  return watch.until(() => watch.cards().find((card) => card.operationId === operationId));
+}

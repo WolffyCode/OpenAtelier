@@ -11,6 +11,7 @@ import {
   type ConfirmCard,
   type ConfirmRisk,
   type DisplayText,
+  type ImportComparison,
   type PluginId,
   type ProductManifest,
   type ServiceRequirement,
@@ -20,8 +21,8 @@ import type { InstallProblem, WorldPlugin } from './install-checks.ts';
 /** 一张卡上一个插件为什么在：你点的、它要的系统插件、跟它一起改过的（默认勾上、可以勾掉）。 */
 type CardReason = 'asked' | 'required' | 'changedTogether';
 
-/** 一张卡上一个插件要做的事。导入（`import`）是 K10。 */
-type CardChange = 'install' | 'update' | 'rollback' | 'uninstall';
+/** 一张卡上一个插件要做的事。 */
+type CardChange = 'install' | 'update' | 'import' | 'rollback' | 'uninstall';
 
 /** 现在用的那一版：比能力多了哪些、格式变没变要它。 */
 interface CurrentVersion {
@@ -39,6 +40,8 @@ export interface CardItemInput {
   readonly current?: CurrentVersion;
   /** 现在用的到要换上的之间的变更记录。 */
   readonly changes: readonly AppChange[];
+  /** 本地导入的：跟已有的比出来的结果、导入的是哪个包（需求 0256 出入第 1 条）。 */
+  readonly imported?: { readonly comparison: ImportComparison; readonly path: string };
 }
 
 /** 拼一张卡要的。 */
@@ -275,6 +278,7 @@ function cardItemOf(item: CardItemInput, world: readonly WorldPlugin[]) {
     ...(isUninstall || manifest.interrupts === undefined
       ? {}
       : { interrupts: manifest.interrupts }),
+    ...(item.imported === undefined ? {} : { imported: { ...item.imported } }),
   };
 }
 

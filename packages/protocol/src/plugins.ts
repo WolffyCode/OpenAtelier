@@ -268,6 +268,23 @@ export const pluginListChangesSchema = z.object({
 /** 插件列表的一条增量，见 {@link pluginListChangesSchema}。 */
 export type PluginListChanges = z.output<typeof pluginListChangesSchema>;
 
+/**
+ * 本地导入的包跟这台主机上已有的比出来的结果（业务机制第五稿第 5.2 节，需求 0256）：新装、升级、版本过低（要强制覆盖）、
+ * 已经装了、就是上一个、换通道、同号不同内容。页面按它选确认卡上的话和按钮。
+ */
+export const IMPORT_COMPARISONS = [
+  'new',
+  'upgrade',
+  'downgrade',
+  'installed',
+  'previous',
+  'channel',
+  'replace',
+] as const;
+
+/** 本地导入的比较结果，见 {@link IMPORT_COMPARISONS}。 */
+export type ImportComparison = (typeof IMPORT_COMPARISONS)[number];
+
 /** 确认卡上的一个插件（设计第 14.5 节）。 */
 export const confirmCardItemSchema = z.object({
   /** `asked` 你点的、`required` 它要的系统插件、`changedTogether` 一起改过的（默认勾上、可以勾掉）。 */
@@ -288,6 +305,8 @@ export const confirmCardItemSchema = z.object({
   changes: z.array(appChangeSchema),
   resets: z.array(z.object({ what: z.string().min(1), component: z.string().optional() })),
   interrupts: displayTextSchema.optional(),
+  /** 本地导入的项才有：跟已有的比出来的结果（见 {@link IMPORT_COMPARISONS}，线上收字符串）、导入的是哪个包。 */
+  imported: z.object({ comparison: z.string().min(1), path: z.string().min(1) }).optional(),
 });
 
 /** 一张确认卡：一次装、更新几个合在一张上。会改东西的只有拿它的 id 调 `confirm`。 */

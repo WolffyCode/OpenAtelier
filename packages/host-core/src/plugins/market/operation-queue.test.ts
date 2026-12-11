@@ -34,6 +34,32 @@ describe('插件操作队列（需求 0254 A10）', () => {
     expect(() => queue.begin([SERVICE], VERIFYING)).not.toThrow();
   });
 
+  test('开的时候不知道管谁的操作（本地导入）：读出 id 再占上；两个读出同一个 id，后占的回 CONFLICT，前一个照旧', () => {
+    const { queue } = setUp();
+    const first = queue.begin([], VERIFYING);
+    const second = queue.begin([], VERIFYING);
+    expect(queue.operationOf(CARD)).toBeUndefined();
+    queue.claim(first.id, [CARD]);
+    expect(() => queue.claim(second.id, [CARD])).toThrow(
+      expect.objectContaining({
+        code: 'CONFLICT',
+        message: expect.stringContaining('正在进行别的操作'),
+      }),
+    );
+    expect(queue.operationOf(CARD)).toMatchObject({ id: first.id, pluginIds: [CARD] });
+    queue.claim(first.id, [CARD]);
+    expect(queue.operationOf(CARD)?.pluginIds).toEqual([CARD]);
+    expect(() => queue.begin([CARD], VERIFYING)).toThrow(
+      expect.objectContaining({ code: 'CONFLICT' }),
+    );
+    queue.finish(first.id);
+    expect(() => queue.claim(first.id, [SERVICE])).toThrow(
+      expect.objectContaining({ code: 'CANCELED' }),
+    );
+    queue.claim(second.id, [CARD]);
+    expect(queue.operationOf(CARD)?.id).toBe(second.id);
+  });
+
   test('换上一次只换一个：后来的排着，前一个换完才换', async () => {
     const { queue } = setUp();
     const first = queue.begin([CARD], VERIFYING);

@@ -1,34 +1,21 @@
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RELEASE_REPOSITORY, type PluginEntry } from '@openatelier/protocol';
-import { testProductManifestOf } from '@openatelier/protocol/testing';
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import { type FakeGitHubReleases, startFakeGitHubReleases } from '@openatelier/testkit/node';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { rawPublicKeyOf, signIndex } from '../../updates/release-signing.ts';
-import { writeZip, type ZipSource } from '../package/plugin-package.ts';
 import { PluginStore } from '../store/plugin-store.ts';
-import { pluginEntryOf } from './market-testing.ts';
+import { newSigningKey, pluginEntryOf, writeTestPluginPackage } from './market-testing.ts';
 import { fetchVerifiedPlugin } from './fetch-verified.ts';
 import { PluginDownloads } from './plugin-downloads.ts';
 import { forbiddenTrash } from '../store/testing/forbidden-trash.ts';
 
 const VERSION = '0.1.0-beta';
 const FINGERPRINT = 'fp-demo';
-const CONTENT = { 'page.js': 'export function apply() {}\n' };
-
-function newKey() {
-  const { privateKey } = generateKeyPairSync('ed25519');
-  return {
-    privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-    publicKey: rawPublicKeyOf(privateKey),
-  };
-}
-
-const OUR_KEY = newKey();
-const OTHER_KEY = newKey();
+const OUR_KEY = newSigningKey();
+const OTHER_KEY = newSigningKey();
 
 function sha256(bytes: string | Buffer): string {
   return createHash('sha256').update(bytes).digest('hex');
@@ -66,29 +53,12 @@ describe('在线装的下载和五关校验（需求 0244，验收 20 的包那�
     options: PackageOptions,
     listedSha256?: string,
   ): Promise<PluginEntry> {
-    const files = Object.fromEntries(
-      Object.entries(CONTENT).map(([path, text]) => [path, sha256(text)]),
-    );
-    const manifest = testProductManifestOf({
-      id: options.id,
-      files,
-      fingerprint: FINGERPRINT,
-      version: VERSION,
-    });
-    const manifestBytes = Buffer.from(`${JSON.stringify(manifest)}\n`);
-    const sources: ZipSource[] = [
-      ...Object.entries(CONTENT).map(([path, text]) => ({ path, bytes: Buffer.from(text) })),
-      { path: 'plugin.json', bytes: manifestBytes },
-    ];
-    if (options.signedBy !== undefined) {
-      const signature = signIndex(manifestBytes, options.signedBy.privateKeyPem);
-      sources.push({ path: 'plugin.sig', bytes: signature });
-    }
-    if (options.hasExtraFile === true) {
-      sources.push({ path: 'node_modules/evil.js', bytes: Buffer.from('evil') });
-    }
     const zip = join(root, 'p.oaplugin');
-    await writeZip(zip, sources);
+    await writeTestPluginPackage(zip, {
+      manifest: { id: options.id, fingerprint: FINGERPRINT, version: VERSION },
+      ...(options.signedBy === undefined ? {} : { signedBy: options.signedBy }),
+      ...(options.hasExtraFile === undefined ? {} : { hasExtraFile: options.hasExtraFile }),
+    });
     const bytes = await readFile(zip);
     const entry = pluginEntryOf(options.id, VERSION);
     const name = `${options.id}-${VERSION}.oaplugin`;
