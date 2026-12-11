@@ -9,6 +9,21 @@ import { pluginApiSchema, pluginInfoSchema } from './plugins.ts';
  */
 export const PROTOCOL_VERSION = 1;
 
+/** 协议号的范围：`hello` 带客户端认的范围，`hello.rejected` 带 host 认的范围（需求 0238，协议 2 起用）。 */
+export const protocolRangeSchema = z.object({
+  min: z.number().int().positive(),
+  max: z.number().int().positive(),
+});
+
+/** 协议号的范围，见 {@link protocolRangeSchema}。 */
+export type ProtocolRange = z.output<typeof protocolRangeSchema>;
+
+/**
+ * 这一版认的协议号范围。协议 2 起帧只加不改；真正放开范围（`min` 低于 `max`）等多主机那一版。K15 换上协议 2 的帧时
+ * 删掉上面的 {@link PROTOCOL_VERSION}。
+ */
+export const PROTOCOL_RANGE: ProtocolRange = { min: 2, max: 2 };
+
 /** 订阅的游标：`epoch` 是这串推送的身份，`seq` 是客户端手里最后一条的序号。 */
 export const cursorSchema = z.object({
   epoch: z.string().min(1),

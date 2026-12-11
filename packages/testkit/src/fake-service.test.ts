@@ -16,6 +16,7 @@ const OTHER_HOST = hostIdSchema.parse('host-b');
 const countSchema = z.object({ count: z.number().int().nonnegative() });
 
 const counterContract = defineService('alice.demo/counter', {
+  version: '1.0',
   methods: {
     add: defineRpc({
       input: z.object({ by: z.number().int().positive() }),

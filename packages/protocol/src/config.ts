@@ -52,6 +52,7 @@ export type ConfigState = z.output<typeof configStateSchema>;
  * 没有这一类时方法和话题都回 `NOT_FOUND`。
  */
 export const configContract = defineService('config', {
+  version: '1.0',
   methods: {
     update: defineRpc({
       input: z.object({ category: z.string(), changes: z.array(configChangeSchema).min(1) }),

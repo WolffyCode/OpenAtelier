@@ -180,6 +180,7 @@ export type AppInstallBlock = z.output<typeof appInstallBlockSchema>;
  * 主进程做（只有你在窗口里点了才装）。
  */
 export const appUpdateContract = defineService('appUpdate', {
+  version: '1.0',
   methods: {
     check: defineRpc({
       input: z.object({ isManual: z.boolean() }),

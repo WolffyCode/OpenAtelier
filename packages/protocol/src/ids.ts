@@ -39,3 +39,11 @@ export function isPluginId(text: string): boolean {
 export function isTypeId(text: string): boolean {
   return TYPE_ID_PATTERN.test(text);
 }
+
+/** 插件 id 的 schema：`<作者>.<名字>`，见 {@link isPluginId}。 */
+export const pluginIdSchema = z
+  .string()
+  .refine(isPluginId, '要写成 <作者>.<名字>，全小写、用短横线连词');
+
+/** 插件 id，见 {@link pluginIdSchema}。 */
+export type PluginId = z.output<typeof pluginIdSchema>;

@@ -13,6 +13,11 @@ import type { ReleaseChannel } from './version.ts';
  */
 export const PLUGIN_API_LEVEL = 1;
 
+/**
+ * 插件接口级别，主机内核、客户端内核各一个，都从 2 起（需求 0238）。K3 换上新的装载时删掉上面的 {@link PLUGIN_API_LEVEL}。
+ */
+export const PLUGIN_API_LEVELS = { host: 2, page: 2 } as const;
+
 /** 还认的最老一级：插件构建时的级别低于它，用到的接口已经被删改，不装。 */
 export const PLUGIN_API_MIN_LEVEL = 1;
 

@@ -323,4 +323,4 @@ const topics = {
  * 后台任务的明细另订 `backgroundWork`。CLI 自己起的子 agent 订 `subagents`，它自己的过程订 `subagentTimeline`；
  * 子 agent 只读。撤回对话以后，被撤掉的条目经 `timeline` 的 `retire` 增量离开对话。
  */
-export const agentsContract = defineService('agents', { methods, topics });
+export const agentsContract = defineService('agents', { version: '1.0', methods, topics });

@@ -19,6 +19,7 @@ const itemSchema = z.object({ seq: z.number().int(), text: z.string() });
 
 /** 被测的示例服务。 */
 export const exampleContract = defineService('example', {
+  version: '1.0',
   methods: {
     echo: defineRpc({
       input: z.object({ text: z.string() }),
@@ -87,6 +88,7 @@ export const exampleContract = defineService('example', {
 
 /** 测试用来控制示例服务的服务。 */
 export const exampleControlContract = defineService('exampleControl', {
+  version: '1.0',
   methods: {
     setStatus: defineRpc({
       input: serviceStatusSchema,

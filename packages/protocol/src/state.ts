@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineRpc, defineService, defineTopic } from './contract.ts';
 import { jsonValueSchema, type JsonValue } from './json.ts';
-import { pluginIdSchema } from './plugins.ts';
+import { pluginIdSchema } from './ids.ts';
 
 // 状态名就是 host 上的文件名：别让它跑出插件自己的目录
 const STATE_NAME_PATTERN = /^[a-z][a-z0-9-]*$/;
@@ -73,6 +73,7 @@ const stateRefSchema = z.object({ plugin: pluginIdSchema, name: stateNameSchema 
  * 认出来填上，host 查这个插件装着、该跑、声明过这个名字，查不到回 `NOT_FOUND`；默认值不经协议，各端按自己的声明补。
  */
 export const stateContract = defineService('state', {
+  version: '1.0',
   methods: {
     get: defineRpc({
       input: stateRefSchema,

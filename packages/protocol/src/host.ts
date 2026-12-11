@@ -13,6 +13,7 @@ export type HostStatus = z.output<typeof hostStatusSchema>;
  * 崩了）经这个话题推送。
  */
 export const hostContract = defineService('host', {
+  version: '1.0',
   methods: {},
   topics: {
     status: defineTopic({

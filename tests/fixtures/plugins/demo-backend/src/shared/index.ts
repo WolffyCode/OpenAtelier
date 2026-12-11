@@ -7,6 +7,7 @@ const countSchema = z.object({ count: z.number().int().nonnegative() });
  * `contract` 加一。
  */
 export const counterContract = defineService('alice.demo-backend/counter', {
+  version: '1.0',
   methods: {
     increment: defineRpc({
       input: z.object({}),

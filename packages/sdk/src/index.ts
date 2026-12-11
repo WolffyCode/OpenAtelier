@@ -177,6 +177,7 @@ export {
   PLUGIN_MAX_FAILURES,
   PLUGIN_ROLES,
   PLUGIN_SERVICES,
+  PLUGIN_API_LEVELS,
   PLUGIN_STATES,
   type AppInfo,
   type PluginDiagnostic,
@@ -189,7 +190,17 @@ export {
   type PluginSide,
   type PluginState,
 } from './plugin-api.ts';
+export { type CapabilityReport } from './capability.ts';
+export {
+  defineExtensionPoint,
+  type EntryOf,
+  type ExtensionItem,
+  type ExtensionPointContract,
+  type ExtensionPointReader,
+  type RuntimeOf,
+} from './extensions.ts';
 export { isPluginLinkUsable, pluginLinkOf, type PluginLink } from './plugin-link.ts';
+export { type SecretListing, type SecretRef, type SecretsApi } from './secrets.ts';
 export {
   apiCompatibilityOf,
   CONTRIBUTION_KINDS,
