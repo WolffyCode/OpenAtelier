@@ -20,7 +20,7 @@ import {
   type PluginOverlay,
   type ProtocolClient,
 } from '@openatelier/testkit/node';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { z } from 'zod';
 import {
   installedIn,
@@ -36,6 +36,7 @@ import {
   watchPlugins,
   type PluginWatch,
 } from './testing/plugin-watch.ts';
+import { holdPlugins, releasePlugins } from './launcher.ts';
 import { call, callOk, openClient, openSubscription } from './testing/protocol-session.ts';
 import { trashedNamesOf } from './testing/test-trash.ts';
 
@@ -53,6 +54,41 @@ const GREETERS_LINE = '往「回声的说法：把字换个说法再还回去」
 const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
 const TRY_INSTALL = '试装';
 const PROBE_ANCHOR = '        const id = greeter ?? PLAIN_GREETER;';
+const SLOW_IMPORT_ANCHOR = "import { createTicks } from './ticker.ts';";
+/** 慢起的演示服务等到数据目录里有这个文件才往下起：测试问完 host.sock 再放它，不靠时间。 */
+const SLOW_START_RELEASE_FILE = 'slow-start-release';
+const APP_UPDATING_NOTICE = 'app-updating';
+
+/**
+ * 演示服务 v2 的一个测试版：后台部分的模块顶层等到数据目录里出现 {@link SLOW_START_RELEASE_FILE} 才往下走（`apply` 只能
+ * 同步，等只能放在 import 里）。系统插件换上要等它起好，换上这一步就一直占着，测试问完 host.sock 再放行（需求 0258：软件换包前
+ * 关插件队列回 busy）。打包时记录登记的子进程不带数据目录（只继承几个变量），不等。
+ */
+const SLOW_START: PluginOverlay = combineOverlays(DEMO_SERVICE_V2, {
+  'src/host/index.ts': (original) => {
+    if (!original.includes(SLOW_IMPORT_ANCHOR)) {
+      throw new Error(`演示服务改了，覆盖的锚点找不到：${SLOW_IMPORT_ANCHOR}`);
+    }
+    return original.replace(SLOW_IMPORT_ANCHOR, () =>
+      [
+        SLOW_IMPORT_ANCHOR,
+        '',
+        'interface TestProcess {',
+        '  readonly env: Record<string, string | undefined>;',
+        '  getBuiltinModule(id: string): { existsSync(path: string): boolean };',
+        '}',
+        'const testProcess = (globalThis as { process?: TestProcess }).process;',
+        "const runningHome = testProcess?.env['OPENATELIER_HOME'];",
+        'if (testProcess !== undefined && runningHome !== undefined) {',
+        "  const fs = testProcess.getBuiltinModule('node:fs');",
+        `  while (!fs.existsSync(\`\${runningHome}/${SLOW_START_RELEASE_FILE}\`)) {`,
+        '    await new Promise((resolve) => setTimeout(resolve, 50));',
+        '  }',
+        '}',
+      ].join('\n'),
+    );
+  },
+});
 
 /**
  * 演示服务的一个测试版：后台部分在 `requires` 里写上内核的插件服务，`echo` 收到「试装」时经自己的门面调 `install`，把结果
@@ -109,7 +145,13 @@ test(
 );
 
 interface DemoPackages {
-  readonly service: { readonly v1: string; readonly v2: string; readonly v3: string };
+  readonly service: {
+    readonly v1: string;
+    readonly v2: string;
+    readonly v3: string;
+    /** v2 加上「后台部分起来要等几秒」。 */
+    readonly slowV2: string;
+  };
   readonly card: {
     readonly v1: string;
     readonly v2: string;
@@ -146,6 +188,7 @@ beforeAll(async () => {
       v1: await pack('service-1', { source: service, version: V1 }),
       v2: await pack('service-2', { source: service, version: V2, overlay: DEMO_SERVICE_V2 }),
       v3: await pack('service-3', { source: service, version: V3, overlay: DEMO_SERVICE_V3 }),
+      slowV2: await pack('service-slow', { source: service, version: V2, overlay: SLOW_START }),
     },
     card: {
       v1: await pack('card-1', { source: card, version: V1 }),
@@ -787,6 +830,8 @@ describe('卡挂着、排着队的时候情况变了（一审 M1、M3）', () =>
       await callPlugins(client, 'setEnabled', { id: CARD, enabled: false });
 
       await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
+      // 操作结束和列表推新版本是两次推送，先后不定：等列表推到这一版再看（整套跑时挂过一次，退回后列表还是 v2）
+      await watch.until(() => settled(watch, CARD, V2));
 
       expect(watch.plugin(CARD)).toMatchObject({
         version: V2,
@@ -795,6 +840,7 @@ describe('卡挂着、排着队的时候情况变了（一审 M1、M3）', () =>
       });
       expect(await registeredIds(client)).not.toContain(CARD);
       await confirmed(context, callPlugins(client, 'rollback', { id: CARD }));
+      await watch.until(() => settled(watch, CARD, V1));
       expect(watch.plugin(CARD)).toMatchObject({ version: V1, isEnabled: false });
       expect(await registeredIds(client)).not.toContain(CARD);
       expect((await installedIn(home)).plugins[CARD]).toMatchObject({ isEnabled: false });
@@ -821,6 +867,65 @@ describe('卡挂着、排着队的时候情况变了（一审 M1、M3）', () =>
       expect(watch.plugin(CARD)).toMatchObject({ version: V2, isEnabled: false });
       expect(await registeredIds(client)).not.toContain(CARD);
       expect((await installedIn(home)).plugins[CARD]).toMatchObject({ isEnabled: false });
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describe('软件换包前关插件队列（需求 0258，经 host.sock）', () => {
+  test(
+    '失败路径：有插件正在换时关队列回 busy、不等；换完了再关就关得上',
+    async () => {
+      const context = await marketHost([
+        { id: SERVICE, file: demos.service.v1 },
+        { id: CARD, file: demos.card.v1 },
+      ]);
+      const { client, watch, market, home } = context;
+      const release = join(home, SLOW_START_RELEASE_FILE);
+      // 用例在放行之前就失败了，也别让 host 里那个插件一直卡在 import：收尾时放行一次（审核员 34fbded5 提）
+      onTestFinished(() => writeFile(release, ''));
+      await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+      await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+      await market.publish([{ id: SERVICE, file: demos.service.slowV2 }]);
+      await callPlugins(client, 'check', {});
+      await watch.until(() => (watch.plugin(SERVICE)?.latest?.version === V2 ? true : undefined));
+      const card = await cardFor(watch, callPlugins(client, 'update', { ids: [SERVICE] }));
+      await callPlugins(client, 'confirm', { cardId: card.id, unchecked: [] });
+      await watch.until(() =>
+        watch.plugin(SERVICE)?.operation?.kind === 'swapping' ? true : undefined,
+      );
+
+      expect(await holdPlugins(home)).toBe('busy');
+      await writeFile(release, '');
+      await watch.until(() => settled(watch, SERVICE, V2));
+      expect(await holdPlugins(home)).toBe('held');
+      await releasePlugins(home);
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '失败路径：关着时确认的更新等着、列表出「软件正在更新」；主进程决定不装发 release，等着的换上接着走、提示撤掉',
+    async () => {
+      const context = await v1InstalledWithV2Published();
+      const { client, watch, home } = context;
+      const hasAppUpdatingNotice = () =>
+        watch.list().notices.some(({ problem }) => problem.code === APP_UPDATING_NOTICE);
+
+      expect(await holdPlugins(home)).toBe('held');
+      await watch.until(() => (hasAppUpdatingNotice() ? true : undefined));
+      const card = await cardFor(watch, callPlugins(client, 'update', { ids: [CARD] }));
+      await callPlugins(client, 'confirm', { cardId: card.id, unchecked: [] });
+      await watch.until(() =>
+        watch.plugin(CARD)?.operation?.kind === 'queued' ? true : undefined,
+      );
+      expect(watch.plugin(CARD)?.version).toBe(V1);
+
+      await releasePlugins(home);
+      await watch.until(() => settled(watch, CARD, V2));
+      await watch.until(() => (hasAppUpdatingNotice() ? undefined : true));
       client.close();
     },
     TEST_TIMEOUT_MS,

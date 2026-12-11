@@ -42,6 +42,8 @@ import {
   launchRelay,
   prepareInstall,
   prepareSwapBack,
+  decideInstall,
+  DEV_BUILD_REFUSAL,
   type InstallDecision,
   type RelayPlan,
   type RunningApp,
@@ -401,33 +403,15 @@ async function decideAndQuit(
   decide: (running: RunningApp) => Promise<InstallDecision>,
 ): Promise<{ readonly reason: string } | undefined> {
   if (!app.isPackaged) {
-    return { reason: '开发版不装更新' };
+    return { reason: DEV_BUILD_REFUSAL };
   }
-  // 在任何 await 之前占上：判的那几秒里再点一次，第二次过不了这道闸
-  const busy = installGate.claim();
-  if (busy !== undefined) {
-    return { reason: busy };
+  const start = await decideInstall({ gate: installGate, runningApp, decide });
+  if (start.kind === 'refused') {
+    return { reason: start.reason };
   }
-  try {
-    const running = await runningApp();
-    const decision =
-      running === undefined
-        ? { kind: 'refused' as const, reason: '开发版不装更新' }
-        : await decide(running);
-    if (decision.kind === 'refused') {
-      logUpdate(`不装：${decision.reason}`);
-      return { reason: decision.reason };
-    }
-    // 判的时候用户按了 ⌘Q、应用已经在退出：这次不装
-    if (running === undefined || !installGate.commit()) {
-      return { reason: '应用正在退出，这次不装' };
-    }
-    relayOnQuit = { app: running, relay: decision.relay };
-    app.quit();
-    return undefined;
-  } finally {
-    installGate.release();
-  }
+  relayOnQuit = { app: start.app, relay: start.relay };
+  app.quit();
+  return undefined;
 }
 
 /**

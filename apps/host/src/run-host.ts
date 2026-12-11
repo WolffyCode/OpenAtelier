@@ -60,6 +60,7 @@ async function bringUp(
     shellSocket = await listenShellSocket(environment.home, {
       allowWindowCredential: (credential) => started.allowWindowCredential(credential),
       appUpdate: started.appUpdate,
+      pluginSwaps: started.pluginSwaps,
     });
     await lock.update({ port, hostId: host.hostId });
     return { host, shellSocket, lock, port };

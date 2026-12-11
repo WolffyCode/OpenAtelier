@@ -4,8 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AppInstallResult } from '@openatelier/protocol';
 import { afterEach, describe, expect, test } from 'vitest';
-import { confirmAppInstall, recordAppInstallResult } from './launcher.ts';
-import type { AppInstallChecker } from '@openatelier/host-core';
+import {
+  confirmAppInstall,
+  holdPlugins,
+  recordAppInstallResult,
+  releasePlugins,
+} from './launcher.ts';
+import type { AppInstallChecker, PluginSwapHold } from '@openatelier/host-core';
+import type { PluginHoldAnswer } from '@openatelier/protocol';
 import { listenShellSocket, type ShellSocket } from './shell-socket.ts';
 
 const PRIVATE_FILE_MODE = 0o600;
@@ -23,8 +29,24 @@ async function newRoot(): Promise<string> {
   return root;
 }
 
+/** 假的插件队列：回给定的回答，记下关、开的先后。 */
+function fakeQueue(answer: PluginHoldAnswer): PluginSwapHold & { readonly calls: string[] } {
+  const calls: string[] = [];
+  return {
+    calls,
+    holdForAppSwap: () => {
+      calls.push('hold');
+      return answer;
+    },
+    release: () => {
+      calls.push('release');
+    },
+  };
+}
+
 async function listening(
   appUpdate?: AppInstallChecker,
+  pluginSwaps: PluginSwapHold = fakeQueue('held'),
 ): Promise<{ socket: ShellSocket; allowed: string[]; home: string }> {
   const home = await newRoot();
   const allowed: string[] = [];
@@ -36,6 +58,7 @@ async function listening(
       allowed.push(credential);
     },
     appUpdate,
+    pluginSwaps,
   });
   sockets.push(socket);
   return { socket, allowed, home };
@@ -113,9 +136,33 @@ describe('host.sock', () => {
     const next = await listenShellSocket(home, {
       allowWindowCredential: () => undefined,
       appUpdate: undefined,
+      pluginSwaps: fakeQueue('held'),
     });
     sockets.push(next);
     expect(next.path).toBe(socket.path);
+  });
+});
+
+describe('插件队列的两条路由（需求 0258）', () => {
+  test('主进程经启动器关插件队列：回队列的回答，不等；再经启动器打开', async () => {
+    const queue = fakeQueue('held');
+    const { home } = await listening(undefined, queue);
+    expect(await holdPlugins(home)).toBe('held');
+    await releasePlugins(home);
+    expect(queue.calls).toEqual(['hold', 'release']);
+  });
+
+  test('有插件正在换：回 busy；没有检查器（开发版不查更新）也照样能关、能开', async () => {
+    const queue = fakeQueue('busy');
+    const { home } = await listening(undefined, queue);
+    expect(await holdPlugins(home)).toBe('busy');
+    expect(queue.calls).toEqual(['hold']);
+  });
+
+  test('host 不在（数据目录里没有 host.sock）：启动器抛错，由主进程决定怎么办', async () => {
+    const home = await newRoot();
+    await expect(holdPlugins(home)).rejects.toThrow('连不上 host.sock');
+    await expect(releasePlugins(home)).rejects.toThrow('连不上 host.sock');
   });
 });
 

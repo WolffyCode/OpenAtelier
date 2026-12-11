@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { RemoteError, type PluginId } from '@openatelier/protocol';
+import { type PluginHoldAnswer, RemoteError, type PluginId } from '@openatelier/protocol';
 import type { HostTimers } from '../../timers.ts';
 
 /**
@@ -27,8 +27,12 @@ interface Running {
   step: OperationStep;
 }
 
-/** 软件换包前关上队列的回答（K19 经 `host.sock` 的 `holdPlugins` 转给主进程）。 */
-export type HoldAnswer = 'held' | 'busy';
+/** 软件换包前关上、打开插件的操作队列（需求 0258，经 `host.sock`）；`OperationQueue` 就是它。 */
+export interface PluginSwapHold {
+  /** 有正在换的插件回 `busy`、不等；没有就关上回 `held`。 */
+  holdForAppSwap(): PluginHoldAnswer;
+  release(): void;
+}
 
 /** 关着的队列没人打开时，过这么久自己打开（设计第 10.4 节：主进程崩了也不能一直关着）。 */
 export const HOLD_LIMIT_MS = 120_000;
@@ -54,7 +58,7 @@ function abortionOf(signal: AbortSignal): Promise<never> {
  * 换上那一步全主机排一个队，一次只换一个。软件要换包时关上（`holdForAppSwap`）：有正在换的马上回 `busy`、不等；
  * 关着时下载、校验、出卡照常，换上那一步等队列打开（出入第 7 条）。
  */
-export class OperationQueue {
+export class OperationQueue implements PluginSwapHold {
   private readonly timers: Pick<HostTimers, 'schedule'>;
   private readonly running = new Map<string, Running>();
   private readonly listeners = new Set<() => void>();
@@ -191,7 +195,7 @@ export class OperationQueue {
    * 软件换包前关上（K19 的 `holdPlugins`）：有正在换的马上回 `busy`、不等；没有就关上回 `held`，之后排到的换上等着。
    * 关着 {@link HOLD_LIMIT_MS} 没人打开就自己打开。已经关着的再关一次，重新计时。
    */
-  holdForAppSwap(): HoldAnswer {
+  holdForAppSwap(): PluginHoldAnswer {
     if (this.isSwapInProgress) {
       return 'busy';
     }
