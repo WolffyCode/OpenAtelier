@@ -1,8 +1,10 @@
 import {
   hostContract,
   hostFrameSchema,
+  isServiceOnline,
   pluginsContract,
-  PROTOCOL_VERSION,
+  PROTOCOL_FEATURE_NAMES,
+  PROTOCOL_RANGE,
   wireName,
   type ClientFrame,
   type ClientId,
@@ -113,7 +115,11 @@ export class HostConnection {
     this.subscriptions = new TopicSubscriptions({
       send: (frame) => this.sendFrame(frame),
       nextId: () => this.nextFrameId('s'),
-      isServiceAvailable: (service) => this.info.services[service]?.available !== false,
+      isServiceAvailable: (service) => {
+        const status = this.info.services[service];
+        // 没报状态的服务不挡：订阅照发，由 host 回 NOT_FOUND 或 UNAVAILABLE
+        return status === undefined || isServiceOnline(status);
+      },
     });
     this.heartbeat = new Heartbeat({
       afterDelay,
@@ -204,10 +210,6 @@ export class HostConnection {
   }
 
   private watchPlugins(): void {
-    this.pluginWatch = undefined;
-    if (this.info.plugins === null) {
-      return;
-    }
     const applyPlugins = (plugins: readonly RegistryEntry[]) => {
       this.update({ plugins });
     };
@@ -268,7 +270,8 @@ export class HostConnection {
     this.transport?.send(
       JSON.stringify({
         t: 'hello',
-        protocol: PROTOCOL_VERSION,
+        protocol: PROTOCOL_RANGE,
+        features: [...PROTOCOL_FEATURE_NAMES],
         credential: this.endpoint.credential,
         clientId: identity.clientId,
         client: { kind: identity.kind, version: identity.version },
@@ -288,7 +291,7 @@ export class HostConnection {
         this.receiveWelcome(frame);
         return;
       case 'hello.rejected':
-        this.update({ state: 'rejected', rejection: frame.reason });
+        this.update({ state: 'rejected', rejection: { reason: frame.reason, host: frame.host } });
         this.closeTransport();
         return;
       case 'res':
@@ -326,9 +329,9 @@ export class HostConnection {
       hostEpoch: frame.hostEpoch,
       hostVersion: frame.hostVersion,
       services: frame.services,
-      plugins: frame.plugins ?? null,
-      pluginApi: frame.pluginApi ?? null,
-      safeMode: frame.safeMode ?? null,
+      plugins: frame.plugins,
+      pluginApi: frame.pluginApi,
+      safeMode: frame.safeMode,
     });
     this.watchPlugins();
     this.heartbeat.start();

@@ -4,7 +4,8 @@ import { testRegistryEntryOf } from '../plugins/testing.ts';
 import { createTestHosts, TEST_ENDPOINT, TEST_HOST_ID } from './testing.ts';
 
 const plugin = testRegistryEntryOf({ id: 'alice.counter', inject: [], apply: () => undefined });
-const api = { level: 2, min: 2 };
+const api = { host: { level: 2, minLevel: 2 }, page: { level: 2, minLevel: 2 } };
+const newerApi = { host: { level: 3, minLevel: 2 }, page: { level: 3, minLevel: 2 } };
 const topic = wireName(pluginsContract, 'registry');
 
 function openPlugins(peer: ReturnType<typeof createTestHosts>['peer'], plugins: RegistryEntry[]) {
@@ -12,22 +13,14 @@ function openPlugins(peer: ReturnType<typeof createTestHosts>['peer'], plugins: 
 }
 
 describe('每台 host 的注册表（需求 0242）', () => {
-  test('握手前和老 host 的信息未知，不订新话题；明确的空表和 false 保留', () => {
+  test('握手前信息未知、不订话题；握手后明确的空表和 false 保留，订注册表话题', () => {
     const { hosts, peer } = createTestHosts();
     expect(hosts.byAddress(TEST_ENDPOINT.address)).toMatchObject({
       plugins: null,
       pluginApi: null,
       safeMode: null,
     });
-    peer.accept();
-    expect(hosts.get(TEST_HOST_ID)).toMatchObject({
-      plugins: null,
-      pluginApi: null,
-      safeMode: null,
-    });
     expect(peer.subscriptions(topic)).toHaveLength(0);
-    peer.socket().drop();
-    hosts.retryNow(TEST_ENDPOINT.address);
     peer.accept({ plugins: [], pluginApi: api, safeMode: false });
     expect(hosts.get(TEST_HOST_ID)).toMatchObject({ plugins: [], pluginApi: api, safeMode: false });
     expect(peer.subscriptions(topic)).toHaveLength(1);
@@ -75,7 +68,7 @@ describe('每台 host 的注册表（需求 0242）', () => {
     oldSocket.drop();
     expect(hosts.get(TEST_HOST_ID)?.plugins).toEqual([plugin]);
     hosts.retryNow(TEST_ENDPOINT.address);
-    peer.accept({ plugins: [], pluginApi: { level: 3, min: 2 }, safeMode: true });
+    peer.accept({ plugins: [], pluginApi: newerApi, safeMode: true });
     expect(peer.subscriptions(topic)).toHaveLength(1);
     expect(peer.subscriptions(topic)[0]?.cursor).toBeUndefined();
     oldSocket.push({
@@ -88,18 +81,9 @@ describe('每台 host 的注册表（需求 0242）', () => {
     });
     expect(hosts.get(TEST_HOST_ID)).toMatchObject({
       plugins: [],
-      pluginApi: { level: 3, min: 2 },
+      pluginApi: newerApi,
       safeMode: true,
     });
-    peer.socket().drop();
-    hosts.retryNow(TEST_ENDPOINT.address);
-    peer.accept();
-    expect(hosts.get(TEST_HOST_ID)).toMatchObject({
-      plugins: null,
-      pluginApi: null,
-      safeMode: null,
-    });
-    expect(peer.subscriptions(topic)).toHaveLength(0);
   });
 
   test('两个 host 的插件表独立维护', () => {

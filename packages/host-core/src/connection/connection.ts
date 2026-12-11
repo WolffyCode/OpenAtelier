@@ -1,12 +1,16 @@
 import {
   clientFrameSchema,
-  PROTOCOL_VERSION,
+  isServiceOnline,
+  negotiateProtocol,
+  PROTOCOL_FEATURE_NAMES,
+  PROTOCOL_RANGE,
   type ClientFrame,
   type ClientId,
   type HostFrame,
   type HostId,
-  type PluginApiLevels,
+  type PluginApiRange,
   type RegistryEntry,
+  type ServiceStatus,
 } from '@openatelier/protocol';
 import { createCancellation, type Cancellation } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
@@ -33,7 +37,8 @@ interface HostPluginReport {
   readonly registry: () => RegistryEntry[];
   /** `/plugins/` 路由按它找登记着的版本目录和能回的文件。 */
   readonly files: ServedVersionLookup;
-  readonly api: PluginApiLevels;
+  /** 两侧的插件接口级别：主机内核、客户端内核。 */
+  readonly api: { readonly host: PluginApiRange; readonly page: PluginApiRange };
   readonly isSafeMode: boolean;
 }
 
@@ -93,18 +98,17 @@ function requestOf(value: unknown): { kind: unknown; id: unknown } {
   return { kind: Reflect.get(value, 't'), id: Reflect.get(value, 'id') };
 }
 
-// 看起来是 hello、带着数字版本号时返回那个版本号；不管其余字段合不合这一版的格式
-function helloProtocolOf(value: unknown): number | undefined {
+// 看起来是 hello 时取出它的 protocol 原样，不管其余字段合不合这一版的格式；不是 hello 回 undefined
+function helloProtocolOf(value: unknown): { readonly protocol: unknown } | undefined {
   if (requestOf(value).kind !== 'hello' || typeof value !== 'object' || value === null) {
     return undefined;
   }
-  const protocol: unknown = Reflect.get(value, 'protocol');
-  return typeof protocol === 'number' ? protocol : undefined;
+  return { protocol: Reflect.get(value, 'protocol') };
 }
 
 /**
  * 一条客户端连接：握手、心跳租约、把请求交给 `ctx.remote`、管这条连接上的订阅、发帧时守积压上限。
- * 握手照内部引擎的 `handleHello`：先查协议版本，再查凭据；`hello` 之前收到别的帧就断开。
+ * 握手照内部引擎的 `handleHello`：先按协议范围选协议号，再查凭据；`hello` 之前收到别的帧就断开。
  */
 export class Connection {
   private readonly socket: WebSocket;
@@ -133,10 +137,10 @@ export class Connection {
   }
 
   /** 这条连接上属于 `serviceName` 的订阅都带着 `UNAVAILABLE` 关掉。 */
-  closeSubscriptionsOf(serviceName: string, reason: string | undefined): void {
+  closeSubscriptionsOf(serviceName: string, status: ServiceStatus | undefined): void {
     for (const subscription of this.subscriptions.values()) {
       if (subscription.serviceName === serviceName) {
-        subscription.close(unavailable(serviceName, reason));
+        subscription.close(unavailable(serviceName, status));
       }
     }
   }
@@ -184,27 +188,29 @@ export class Connection {
 
   private receiveHello(json: unknown, frame: ClientFrame | undefined): void {
     this.cancelHelloTimer();
-    // 先看版本再看格式：别的版本的 hello 长得可能不一样，也要让它收到 protocol-mismatch、提示升级
-    const protocol = helloProtocolOf(json);
-    if (protocol !== undefined && protocol !== PROTOCOL_VERSION) {
+    // 先看协议再看格式：别的协议的 hello 长得可能不一样（协议 1 发的是数字），也要让它收到 protocol-mismatch、提示更新
+    const claimed = helloProtocolOf(json);
+    const negotiated =
+      claimed === undefined ? undefined : negotiateProtocol(claimed.protocol, PROTOCOL_RANGE);
+    if (negotiated !== undefined && 'rejected' in negotiated) {
       this.context.logger.warn(
-        '客户端的协议版本 %d 跟 host 的 %d 不一致',
-        protocol,
-        PROTOCOL_VERSION,
+        '客户端的协议 %j 跟 host 的范围 %j 不交',
+        claimed?.protocol,
+        PROTOCOL_RANGE,
       );
       this.rejectHello('protocol-mismatch', CLOSE_INCOMPATIBLE_PROTOCOL);
       return;
     }
-    if (frame?.t !== 'hello') {
+    if (frame?.t !== 'hello' || negotiated === undefined) {
       this.context.logger.warn('hello 之前收到了别的帧或坏帧，断开');
       this.socket.close(CLOSE_INVALID_HELLO, 'invalid hello');
       this.phase = 'closed';
       return;
     }
-    this.acceptHello(frame);
+    this.acceptHello(frame, negotiated.protocol);
   }
 
-  private acceptHello(hello: HelloFrame): void {
+  private acceptHello(hello: HelloFrame, protocol: number): void {
     const { identity, credentials, hub, logger, plugins } = this.context;
     if (!credentials.verify(hello.credential)) {
       logger.warn('%s 的凭据不对', hello.clientId);
@@ -216,7 +222,8 @@ export class Connection {
     logger.info('%s（%s %s）连上了', hello.clientId, hello.client.kind, hello.client.version);
     this.send({
       t: 'welcome',
-      protocol: PROTOCOL_VERSION,
+      protocol,
+      features: [...PROTOCOL_FEATURE_NAMES],
       ...identity,
       role: 'window',
       services: hub.statuses(),
@@ -227,7 +234,8 @@ export class Connection {
   }
 
   private rejectHello(reason: 'bad-credential' | 'protocol-mismatch', code: number): void {
-    this.send({ t: 'hello.rejected', reason, hostProtocol: PROTOCOL_VERSION });
+    const host = { protocol: PROTOCOL_RANGE, version: this.context.identity.hostVersion };
+    this.send({ t: 'hello.rejected', reason, host });
     this.phase = 'closed';
     this.socket.close(code, reason);
   }
@@ -305,8 +313,8 @@ export class Connection {
       return;
     }
     const { contract, status } = topic.service;
-    if (!status.available) {
-      const error = unavailable(contract.name, status.reason);
+    if (!isServiceOnline(status)) {
+      const error = unavailable(contract.name, status);
       this.send({ t: 'sub.closed', id: frame.id, error });
       return;
     }

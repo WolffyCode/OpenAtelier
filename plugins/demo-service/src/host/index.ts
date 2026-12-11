@@ -1,5 +1,5 @@
 // 演示服务的后台部分（需求 0243，设计第 13.1 节）：启动就跑，提供回声服务，自己往「回声的说法」里插 plain
-import { RemoteError, type CapabilityReport, type configContract } from '@openatelier/sdk';
+import { configContract, RemoteError, type CapabilityReport } from '@openatelier/sdk';
 import type { HostPluginContext, ProvidedService } from '@openatelier/sdk/plugin-context';
 import {
   demoServiceConfig,
@@ -11,8 +11,6 @@ import { createTicks } from './ticker.ts';
 
 type ConfigContract = typeof configContract;
 
-// 内核的配置服务：K15 把它改成全名以后就是这个名字，清单 requires.services 里写的也是它
-const CONFIG_SERVICE = 'openatelier.shell/config';
 const PLAIN_GREETER = 'plain';
 const HAS_ECHO: CapabilityReport = { available: true };
 const NO_ECHO: CapabilityReport = {
@@ -30,7 +28,7 @@ function followPretendNoEcho(ctx: HostPluginContext, echo: ProvidedService): voi
     const isPretending = parsed.success && parsed.data.pretendNoEcho;
     echo.setCapability(isPretending ? NO_ECHO : HAS_ECHO);
   };
-  ctx.services.use<ConfigContract>(CONFIG_SERVICE).subscribe(
+  ctx.services.use<ConfigContract>(configContract.name).subscribe(
     'values',
     { category: demoServiceConfig.category },
     {

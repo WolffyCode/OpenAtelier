@@ -52,19 +52,24 @@ async function connectConfig(host: ExampleHost) {
     /** 订一类配置，返回取下一份（第一份是开场）的函数。 */
     subscribe(category: string) {
       const id = nextRequestId();
-      client.send({ t: 'sub', id, topic: 'config.values', args: { category } });
+      client.send({ t: 'sub', id, topic: 'openatelier.shell/config.values', args: { category } });
       const isState = (frame: HostFrame): frame is StateFrame =>
         (frame.t === 'sub.open' || frame.t === 'sub.event') && frame.id === id;
       return async () => configStateSchema.parse((await client.next(isState)).data);
     },
     async update(category: string, changes: readonly ConfigChange[]) {
       const id = nextRequestId();
-      client.send({ t: 'req', id, method: 'config.update', input: { category, changes } });
+      client.send({
+        t: 'req',
+        id,
+        method: 'openatelier.shell/config.update',
+        input: { category, changes },
+      });
       return (await client.next(frameOf('res', id))).result;
     },
     async subscribeError(category: string) {
       const id = nextRequestId();
-      client.send({ t: 'sub', id, topic: 'config.values', args: { category } });
+      client.send({ t: 'sub', id, topic: 'openatelier.shell/config.values', args: { category } });
       return (await client.next(frameOf('sub.closed', id))).error?.code;
     },
   };
@@ -84,7 +89,7 @@ describe.each(HOSTS)('配置服务（%s）', (_label, startHost) => {
   test('手改文件推给订阅方；一个客户端改了，别的都拿到，文件里的注释还在', async () => {
     const first = await connectConfig(host);
     const second = await connectConfig(host);
-    expect(first.welcome.services['config']).toEqual({ available: true });
+    expect(first.welcome.services['openatelier.shell/config']).toMatchObject({ state: 'online' });
     const nextForFirst = first.subscribe('general');
     const nextForSecond = second.subscribe('general');
     expect(await nextForFirst()).toEqual({ values: {}, problems: [] });
@@ -139,14 +144,14 @@ describe.each(HOSTS_WITH_CARDS)('插件配置生命周期（%s，0109、0242）'
     try {
       expect(
         (
-          await call(client, 'config.update', {
+          await call(client, 'openatelier.shell/config.update', {
             category,
             changes: [{ op: 'set', path: ['isOn'], value: true }],
           })
         ).result.ok,
       ).toBe(true);
       const id = nextId('plugin-config');
-      client.send({ t: 'sub', id, topic: 'config.values', args: { category } });
+      client.send({ t: 'sub', id, topic: 'openatelier.shell/config.values', args: { category } });
       expect((await client.next(frameOf('sub.open', id))).data).toMatchObject({
         values: { isOn: true },
       });
@@ -156,7 +161,12 @@ describe.each(HOSTS_WITH_CARDS)('插件配置生命周期（%s，0109、0242）'
       );
       await client.next(frameOf('sub.reset', id));
       const retry = nextId('plugin-config');
-      client.send({ t: 'sub', id: retry, topic: 'config.values', args: { category } });
+      client.send({
+        t: 'sub',
+        id: retry,
+        topic: 'openatelier.shell/config.values',
+        args: { category },
+      });
       expect((await client.next(frameOf('sub.closed', retry))).error?.code).toBe('NOT_FOUND');
       expect(
         JSON.parse(
@@ -176,7 +186,12 @@ describe.each(HOSTS_WITH_CARDS)('插件配置生命周期（%s，0109、0242）'
         }
       }
       const resumed = nextId('plugin-config');
-      client.send({ t: 'sub', id: resumed, topic: 'config.values', args: { category } });
+      client.send({
+        t: 'sub',
+        id: resumed,
+        topic: 'openatelier.shell/config.values',
+        args: { category },
+      });
       expect((await client.next(frameOf('sub.open', resumed))).data).toMatchObject({
         values: { isOn: true },
       });

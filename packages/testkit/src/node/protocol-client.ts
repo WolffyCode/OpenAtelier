@@ -1,4 +1,4 @@
-import { hostFrameSchema, PROTOCOL_VERSION, type HostFrame } from '@openatelier/protocol';
+import { hostFrameSchema, PROTOCOL_RANGE, type HostFrame } from '@openatelier/protocol';
 
 /** 连接关掉时的断开码和原因。 */
 export interface ClosedSocket {
@@ -19,8 +19,8 @@ export interface ProtocolClient {
   send(frame: unknown): void;
   /** 发一段原始文字，测不是 JSON 的帧。 */
   sendText(text: string): void;
-  /** 发 `hello`，等 `welcome` 或 `hello.rejected`。 */
-  hello(credential: string, protocol?: number): Promise<HelloReply>;
+  /** 发 `hello`，等 `welcome` 或 `hello.rejected`。`protocol` 原样发出，测别的协议（比如协议 1 的数字）时用。 */
+  hello(credential: string, protocol?: unknown): Promise<HelloReply>;
   /**
    * 等第一条满足条件、还没被之前的 `next` 拿走的帧，拿走它。已经收到的也算。
    * @throws 等到连接关掉、或者收到不合协议的帧时
@@ -77,11 +77,12 @@ class SocketProtocolClient implements ProtocolClient {
     this.socket.send(text);
   }
 
-  async hello(credential: string, protocol = PROTOCOL_VERSION): Promise<HelloReply> {
+  async hello(credential: string, protocol: unknown = PROTOCOL_RANGE): Promise<HelloReply> {
     clientCount += 1;
     this.send({
       t: 'hello',
       protocol,
+      features: [],
       credential,
       clientId: `test-client-${clientCount}`,
       client: { kind: 'shell', version: CLIENT_VERSION },

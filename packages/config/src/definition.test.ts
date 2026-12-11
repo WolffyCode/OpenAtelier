@@ -1,37 +1,71 @@
 import { expect, test } from 'vitest';
 import { configPaths } from './paths.ts';
 import { z } from 'zod';
-import { defineConfig, isConfigDefinition } from './definition.ts';
+import { assertConfigScope, defineConfig, isConfigDefinition } from './definition.ts';
 
 test('定义时就查：空文件要能得出完整的默认值', () => {
   expect(() =>
-    defineConfig({ category: 'board', version: 1, schema: z.object({ columns: z.number() }) }),
+    defineConfig({
+      category: 'board',
+      scope: 'device',
+      version: 1,
+      schema: z.object({ columns: z.number() }),
+    }),
   ).toThrow('board');
   const board = defineConfig({
     category: 'board',
+    scope: 'device',
     version: 1,
     schema: z.object({ columns: z.number().default(4) }),
   });
-  expect(board).toMatchObject({ category: 'board', version: 1 });
+  expect(board).toMatchObject({ category: 'board', scope: 'device', version: 1 });
 });
 
 test('定义时就查：分类名就是文件名，只能是小写字母、数字和短横线', () => {
   const schema = z.object({});
-  expect(() => defineConfig({ category: '../secrets', version: 1, schema })).toThrow('../secrets');
-  expect(() => defineConfig({ category: 'Board', version: 1, schema })).toThrow('Board');
-  expect(() => defineConfig({ category: 'open-rules', version: 1, schema })).not.toThrow(
-    '配置分类',
+  expect(() =>
+    defineConfig({ category: '../secrets', scope: 'device', version: 1, schema }),
+  ).toThrow('../secrets');
+  expect(() => defineConfig({ category: 'Board', scope: 'device', version: 1, schema })).toThrow(
+    'Board',
   );
+  expect(() =>
+    defineConfig({ category: 'open-rules', scope: 'device', version: 1, schema }),
+  ).not.toThrow('配置分类');
+});
+
+test('定义时就查：范围只能是 device 或 host，不经类型检查的（插件的 js）没写、写错都抛（需求 0245）', () => {
+  const schema = z.object({});
+  for (const scope of [undefined, 'user', 'Host']) {
+    const declared: unknown = { category: 'board', scope, version: 1, schema };
+    // 模拟插件 js 里不合类型的声明
+    expect(() => Reflect.apply(defineConfig, undefined, [declared])).toThrow('scope');
+  }
+  expect(defineConfig({ category: 'board', scope: 'host', version: 1, schema }).scope).toBe('host');
+});
+
+test('读写前核范围：不是这个范围的分类抛错（需求 0245）', () => {
+  const device = defineConfig({
+    category: 'board',
+    scope: 'device',
+    version: 1,
+    schema: z.object({}),
+  });
+  expect(() => assertConfigScope(device, 'device')).not.toThrow();
+  expect(() => assertConfigScope(device, 'host')).toThrow('device 范围');
 });
 
 test('定义时就查：不能占用每个文件都有的 $schema 和 version', () => {
   const schema = z.object({ version: z.string().optional() });
-  expect(() => defineConfig({ category: 'board', version: 1, schema })).toThrow('version');
+  expect(() => defineConfig({ category: 'board', scope: 'device', version: 1, schema })).toThrow(
+    'version',
+  );
 });
 
 test('插件 id 分类可用，声明身份只认经过校验的对象', () => {
   const config = defineConfig({
     category: 'alice.req-board',
+    scope: 'device',
     version: 1,
     schema: z.object({}),
   });
@@ -44,7 +78,9 @@ test('插件 id 分类可用，声明身份只认经过校验的对象', () => {
     'Alice.board',
     'alice.board.more',
   ]) {
-    expect(() => defineConfig({ category, version: 1, schema: z.object({}) })).toThrow('配置分类');
+    expect(() =>
+      defineConfig({ category, scope: 'device', version: 1, schema: z.object({}) }),
+    ).toThrow('配置分类');
   }
 });
 

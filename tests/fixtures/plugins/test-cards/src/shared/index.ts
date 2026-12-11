@@ -6,6 +6,7 @@ export const TOGGLE_KEY = 'isOn';
 /** 用户能手改和同步的设置；只由 host 在插件启用时登记。 */
 export const config = defineConfig({
   category: 'alice.test-cards',
+  scope: 'device',
   version: 1,
   schema: z.object({ [TOGGLE_KEY]: z.boolean().default(false) }),
 });

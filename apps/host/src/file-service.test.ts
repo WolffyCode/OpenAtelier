@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import {
+  fsContract,
   fsEntrySchema,
   fsFileContentSchema,
   fsFoundItemSchema,
@@ -101,7 +102,10 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
     const other = await connectFs(host);
     const welcome = other.client.frames.find((frame) => frame.t === 'welcome');
     other.client.close();
-    expect(welcome?.t === 'welcome' && welcome.services.fs).toEqual({ available: true });
+    expect(welcome?.t === 'welcome' && welcome.services.fs).toEqual({
+      state: 'online',
+      version: fsContract.version,
+    });
   });
 
   test('list 分页读完：每项一次，total 对，最后一页没有游标；面包屑和上一级由 host 给', async () => {

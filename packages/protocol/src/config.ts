@@ -51,8 +51,10 @@ export type ConfigState = z.output<typeof configStateSchema>;
  * 配置的存取（需求 0050）：每类一个文件，在 host 的数据目录里。默认值不经协议，各端按自己的声明补。
  * 没有这一类时方法和话题都回 `NOT_FOUND`。
  */
-export const configContract = defineService('config', {
+export const configContract = defineService('openatelier.shell/config', {
   version: '1.0',
+  // 写核心分类只给系统插件，由 host 按分类核（需求 0050 的分类权限）
+  allow: ['system', 'official', 'personal'],
   methods: {
     update: defineRpc({
       input: z.object({ category: z.string(), changes: z.array(configChangeSchema).min(1) }),

@@ -1,4 +1,4 @@
-import type { Result } from '@openatelier/protocol';
+import { isServiceOnline, type Result } from '@openatelier/protocol';
 import type { CallContext } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
 import { prettifyError } from 'zod';
@@ -28,8 +28,8 @@ export async function callMethod(hub: RemoteHub, request: MethodCall): Promise<R
     return { ok: false, error: invalidInput(input.error) };
   }
   const { contract, status } = target.service;
-  if (!status.available) {
-    return { ok: false, error: unavailable(contract.name, status.reason) };
+  if (!isServiceOnline(status)) {
+    return { ok: false, error: unavailable(contract.name, status) };
   }
   let output: unknown;
   try {

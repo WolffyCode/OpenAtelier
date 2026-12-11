@@ -119,12 +119,12 @@ test('模型跟随指定 host 状态，调用失败可见，服务恢复后开�
   expect(model.getState()).toMatchObject({ isRegistered: false, count: null });
   environment.setInfo({ state: 'offline' });
   expect(model.getState().connectionState).toBe('offline');
-  environment.service.setStatus({ available: false });
+  environment.service.setStatus({ state: 'unavailable', reason: '关掉了' });
   await model.dispatch('increment', {});
   expect(model.getState().hasFailure).toBe(true);
   environment.setCount(7);
   environment.setInfo({ state: 'online', plugins: REGISTERED });
-  environment.service.setStatus({ available: true });
+  environment.service.setStatus({ state: 'online' });
   await vi.waitFor(() => expect(model.getState().count).toBe(7));
   expect(model.getState().hasFailure).toBe(false);
   await model.dispose();

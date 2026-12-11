@@ -14,7 +14,7 @@ import {
 import { createChangeNotifier } from '../notifier.ts';
 
 /**
- * 软件更新在页面这一侧的状态（需求 0227）：跟着本机 host 订阅 `appUpdate.state`，算浮岛上的「更新」按钮出不出、
+ * 软件更新在页面这一侧的状态（需求 0227）：跟着本机 host 订阅 `openatelier.shell/app-update` 的 `state` 话题，算浮岛上的「更新」按钮出不出、
  * 小圆点什么颜色，转调检查、下载这几个方法。浮岛只管画，规则都在这里。装、回到上一个版本不经 host，走 Mac 客户端的
  * preload（需求 0226），不在这个服务里。
  */

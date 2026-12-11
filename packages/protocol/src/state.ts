@@ -72,8 +72,9 @@ const stateRefSchema = z.object({ plugin: pluginIdSchema, name: stateNameSchema 
  * 插件状态 `ctx.state` 在协议上的样子（需求 0110）。核心服务，只有 host 自己能提供。`plugin` 由客户端的框架按调用方
  * 认出来填上，host 查这个插件装着、该跑、声明过这个名字，查不到回 `NOT_FOUND`；默认值不经协议，各端按自己的声明补。
  */
-export const stateContract = defineService('state', {
+export const stateContract = defineService('openatelier.shell/state', {
   version: '1.0',
+  allow: ['system', 'official', 'personal'],
   methods: {
     get: defineRpc({
       input: stateRefSchema,

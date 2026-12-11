@@ -7,6 +7,9 @@ import {
   appUpdateStateSchema,
   willClearCanvas,
 } from './app-update.ts';
+import { configContract } from './config.ts';
+import { hostContract } from './host.ts';
+import { stateContract } from './state.ts';
 
 describe('换过去画布会不会清空（需求 0227）', () => {
   test('格式号跟现在这一版不一样才清空', () => {
@@ -16,9 +19,31 @@ describe('换过去画布会不会清空（需求 0227）', () => {
   });
 });
 
-describe('appUpdate 话题（需求 0225，0227 的界面照它写）', () => {
+describe('内核服务的全名、只给谁用、亲手点（需求 0245）', () => {
+  const EVERY_KIND = ['system', 'official', 'personal'];
+
+  test('配置、状态、host 自己的状态谁都能用；软件更新只给系统插件', () => {
+    expect(
+      [configContract, stateContract, hostContract].map(({ name, allow }) => [name, allow]),
+    ).toEqual([
+      ['openatelier.shell/config', EVERY_KIND],
+      ['openatelier.shell/state', EVERY_KIND],
+      ['openatelier.shell/host', EVERY_KIND],
+    ]);
+    expect(appUpdateContract.allow).toEqual(['system']);
+  });
+
+  test('软件更新只有下载要亲手点', () => {
+    const gestureMethods = Object.entries(appUpdateContract.methods)
+      .filter(([, spec]) => spec.requiresGesture === true)
+      .map(([name]) => name);
+    expect(gestureMethods).toEqual(['download']);
+  });
+});
+
+describe('openatelier.shell/app-update 的话题（需求 0225，0227 的界面照它写）', () => {
   test('方法和话题', () => {
-    expect(appUpdateContract.name).toBe('appUpdate');
+    expect(appUpdateContract.name).toBe('openatelier.shell/app-update');
     expect(Object.keys(appUpdateContract.methods)).toEqual([
       'check',
       'download',

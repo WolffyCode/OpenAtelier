@@ -3,7 +3,7 @@ import {
   clientIdSchema,
   hostContract,
   hostIdSchema,
-  PROTOCOL_VERSION,
+  PROTOCOL_RANGE,
   wireName,
   type ClientFrame,
   type HostFrame,
@@ -12,7 +12,7 @@ import {
 import { Context } from 'cordis';
 import { createManualScheduler, type ManualScheduler } from '../storage/memory-platform.ts';
 import { HostsService } from './hosts-service.ts';
-import type { HostEndpoint } from '@openatelier/sdk';
+import { PLUGIN_API_LEVELS, type HostEndpoint } from '@openatelier/sdk';
 import type { ClientIdentity } from './host-connection.ts';
 import type { TransportConnector } from './transport.ts';
 
@@ -233,12 +233,16 @@ function createFakeHost(): FakeHost {
       socket().open();
       socket().push({
         t: 'welcome',
-        protocol: PROTOCOL_VERSION,
+        protocol: PROTOCOL_RANGE.max,
+        features: [],
         hostId: TEST_HOST_ID,
         hostEpoch,
         hostVersion: '0.0.0-test',
         role: 'shell',
         services,
+        plugins: [],
+        pluginApi: PLUGIN_API_LEVELS,
+        safeMode: false,
         ...welcome,
       });
       subscriptions.open(wireName(hostContract, 'status'), {

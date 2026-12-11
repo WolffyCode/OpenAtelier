@@ -74,10 +74,7 @@ describe('插件机制（真实 host 进程）', () => {
 
   test('welcome 报这台 host 的注册表、页面这一侧的接口级别、是不是安全模式；hostVersion 是开发版的号', () => {
     expect(welcome.hostVersion).toBe(DEV_APP_VERSION);
-    expect(welcome.pluginApi).toEqual({
-      level: PLUGIN_API_LEVELS.page.level,
-      min: PLUGIN_API_LEVELS.page.minLevel,
-    });
+    expect(welcome.pluginApi).toEqual(PLUGIN_API_LEVELS);
     expect(welcome.safeMode).toBe(false);
     expect(entryIn(welcome.plugins, DEMO_BACKEND.id)).toMatchObject({
       version: '0.0.0-alpha',
@@ -89,14 +86,14 @@ describe('插件机制（真实 host 进程）', () => {
   });
 
   test('冒用别人服务名的插件起不来，日志写明是哪个服务；demo-backend 的服务不受影响', async () => {
-    expect(welcome.services[DEMO_BACKEND.service]).toEqual({ available: true });
+    expect(welcome.services[DEMO_BACKEND.service]).toMatchObject({ state: 'online' });
     const line = await waitUntil(() => logLineWith(host, IMPOSTOR_ID), '日志里记下冒名的插件');
     expect(line).toContain(`插件 ${IMPOSTOR_ID} 只能提供自己名下的服务`);
   });
 
   test('apply 抛错的插件：日志写明原因，别的插件照常', async () => {
     await waitUntil(() => logLineWith(host, BROKEN.message), '日志里记下抛错的插件');
-    expect(welcome.services[DEMO_BACKEND.service]).toEqual({ available: true });
+    expect(welcome.services[DEMO_BACKEND.service]).toMatchObject({ state: 'online' });
   });
 
   test('插件仓里装的插件带插件 id 的服务：方法调得通，话题订得上、增量照推', async () => {

@@ -36,15 +36,6 @@ export const pluginDiagnosticSchema = z.object({
 /** 一条诊断，见 {@link pluginDiagnosticSchema}。 */
 export type PluginDiagnosticInfo = z.output<typeof pluginDiagnosticSchema>;
 
-/** 这台 host 的插件接口级别：现在是第几级，还认的最老一级。 */
-export const pluginApiSchema = z.object({
-  level: z.number().int().positive(),
-  min: z.number().int().positive(),
-});
-
-/** 插件接口级别，见 {@link pluginApiSchema}。 */
-export type PluginApiLevels = z.output<typeof pluginApiSchema>;
-
 /** 页面登记一个插件要的那部分产物清单：有哪几部分、静态登记、页面这一侧的触发条件、要什么、用了哪些壳子服务和共享模块。 */
 export const registryPageSchema = z.object({
   parts: z.array(z.enum(PLUGIN_PARTS)),

@@ -1,4 +1,10 @@
-import { resolveConfig, type ConfigDefinition, type ConfigItems } from '@openatelier/config';
+import {
+  assertConfigScope,
+  resolveConfig,
+  type ConfigDefinition,
+  type ConfigItems,
+  type ConfigScope,
+} from '@openatelier/config';
 import {
   configContract,
   configStateSchema,
@@ -12,6 +18,7 @@ import {
   assertConfigAccess,
   type ConfigStore,
   type HostConnections,
+  type ScopedConfigStore,
   type ServiceProxy,
   type TopicHandle,
 } from '@openatelier/sdk';
@@ -51,7 +58,9 @@ function isSameState(first: ConfigState, second: ConfigState): boolean {
 }
 
 /**
- * 客户端的 `ctx.config`（需求 0050）：跟着本机 host 的配置，用到哪一类订哪一类；连上之前是上次留在本地的值。
+ * 客户端的 `ctx.config`（需求 0050、0245）：跟着本机 host 的配置，用到哪一类订哪一类；连上之前是上次留在本地的值。
+ * 设备范围的分类存在提供页面的那台主机上，主机范围的经 `forHost` 写明哪台；现在两种都在本机 host 上，
+ * 别的主机等多主机那一版。
  */
 export class ConfigService extends Service implements ConfigStore {
   private readonly roster: PluginRoster;
@@ -78,23 +87,78 @@ export class ConfigService extends Service implements ConfigStore {
     this.followLocalHost();
   }
 
-  get<Schema extends z.ZodObject>(config: ConfigDefinition<Schema>): z.output<Schema> {
-    this.assertAccess(config, 'read');
+  get<Schema extends z.ZodObject>(config: ConfigDefinition<Schema, 'device'>): z.output<Schema> {
+    return this.read(config, 'device');
+  }
+
+  problems(config: ConfigDefinition<z.ZodObject, 'device'>): readonly ConfigProblem[] {
+    return this.problemsOf(config, 'device');
+  }
+
+  watch(config: ConfigDefinition<z.ZodObject, 'device'>, listener: () => void): () => void {
+    return this.watchOf(config, 'device', listener);
+  }
+
+  update(
+    config: ConfigDefinition<z.ZodObject, 'device'>,
+    changes: readonly ConfigChange[],
+  ): Promise<void> {
+    return this.write(config, 'device', changes);
+  }
+
+  forHost(hostId: HostId): ScopedConfigStore<'host'> {
+    this.assertFollowing(hostId);
+    // 每次都再核一遍：结果被存下来以后本机 host 换了，不能悄悄落到另一台上
+    return {
+      get: (config) => {
+        this.assertFollowing(hostId);
+        return this.read(config, 'host');
+      },
+      problems: (config) => {
+        this.assertFollowing(hostId);
+        return this.problemsOf(config, 'host');
+      },
+      watch: (config, listener) => {
+        this.assertFollowing(hostId);
+        return this.watchOf(config, 'host', listener);
+      },
+      update: async (config, changes) => {
+        this.assertFollowing(hostId);
+        await this.write(config, 'host', changes);
+      },
+    };
+  }
+
+  private assertFollowing(hostId: HostId): void {
+    if (hostId !== this.followedHostId) {
+      throw new Error(`配置只跟着本机 host；${hostId} 要等多主机那一版`);
+    }
+  }
+
+  private read<Schema extends z.ZodObject>(
+    config: ConfigDefinition<Schema>,
+    scope: ConfigScope,
+  ): z.output<Schema> {
+    this.assertAccess(config, scope, 'read');
     return resolveConfig(config, this.category(config).state.values);
   }
 
-  problems(config: ConfigDefinition): readonly ConfigProblem[] {
-    this.assertAccess(config, 'read');
+  private problemsOf(config: ConfigDefinition, scope: ConfigScope): readonly ConfigProblem[] {
+    this.assertAccess(config, scope, 'read');
     return this.category(config).state.problems;
   }
 
-  watch(config: ConfigDefinition, listener: () => void): () => void {
-    this.assertAccess(config, 'read');
+  private watchOf(config: ConfigDefinition, scope: ConfigScope, listener: () => void): () => void {
+    this.assertAccess(config, scope, 'read');
     return this.observe(config).changes.subscribe(listener);
   }
 
-  async update(config: ConfigDefinition, changes: readonly ConfigChange[]): Promise<void> {
-    this.assertAccess(config, 'write');
+  private async write(
+    config: ConfigDefinition,
+    scope: ConfigScope,
+    changes: readonly ConfigChange[],
+  ): Promise<void> {
+    this.assertAccess(config, scope, 'write');
     const hostId = this.followedHostId;
     if (hostId === null) {
       throw new RemoteError({ code: 'UNAVAILABLE', message: '还没连上本机的后台，配置改不了' });
@@ -104,7 +168,12 @@ export class ConfigService extends Service implements ConfigStore {
     await this.remote.call('update', { hostId, category: config.category, changes: [...changes] });
   }
 
-  private assertAccess(config: ConfigDefinition, operation: 'read' | 'write'): void {
+  private assertAccess(
+    config: ConfigDefinition,
+    scope: ConfigScope,
+    operation: 'read' | 'write',
+  ): void {
+    assertConfigScope(config, scope);
     const identity = this.roster.identityOf(this.ctx.fiber);
     const owner = identity === undefined ? undefined : { id: identity.id, kind: identity.kind };
     assertConfigAccess(config.category, operation, owner);

@@ -442,6 +442,7 @@ describe('服务名归属和调用方身份', () => {
 describe('shared.js', () => {
   const pluginConfig = defineConfig({
     category: 'alice.configured',
+    scope: 'device',
     version: 1,
     schema: z.object({ isOn: z.boolean().default(false) }),
   });

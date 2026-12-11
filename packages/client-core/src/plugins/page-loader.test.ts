@@ -12,7 +12,7 @@ import { TEST_PAGE_ORIGIN, testPageFileUrl, testRegistryEntryOf } from './testin
 const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
 const REPORT_METHOD = wireName(pluginsContract, 'reportPageStart');
 const EPOCH = 'boot-1';
-const API = { level: PLUGIN_API_LEVELS.page.level, min: PLUGIN_API_LEVELS.page.minLevel };
+const API = PLUGIN_API_LEVELS;
 const RECONNECT_DELAY_MS = 1500;
 
 type Order = 'hosts-first' | 'loader-first';

@@ -1,7 +1,7 @@
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { clientIdSchema, RemoteError } from '@openatelier/protocol';
+import { clientIdSchema, RemoteError, stateContract, wireName } from '@openatelier/protocol';
 import { createCancellation, defineState, z, type Context } from '@openatelier/sdk';
 import { Context as CordisContext, Logger, type Exporter, type Fiber } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -135,9 +135,9 @@ function peerOf(state: HostStateService) {
   const hub = new RemoteHub(new CordisContext(), () => undefined);
   provideStateService(hub, state);
   const call = (method: 'get' | 'update', input: unknown): Promise<unknown> => {
-    const target = hub.findMethod(`state.${method}`);
+    const target = hub.findMethod(wireName(stateContract, method));
     if (target === undefined) {
-      throw new Error(`没有 state.${method}`);
+      throw new Error(`没有 ${stateContract.name} 的 ${method}`);
     }
     return target.implementation(target.spec.input.parse(input), {
       clientId: clientIdSchema.parse('client-1'),
@@ -145,7 +145,7 @@ function peerOf(state: HostStateService) {
     });
   };
   const watch = async (plugin: string, name: string): Promise<ChangesWatch> => {
-    const target = hub.findTopic('state.changes');
+    const target = hub.findTopic('openatelier.shell/state.changes');
     if (target === undefined) {
       throw new Error('没有 state.changes');
     }

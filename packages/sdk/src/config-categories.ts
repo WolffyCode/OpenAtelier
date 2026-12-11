@@ -14,6 +14,7 @@ export type StartupCanvas = (typeof STARTUP_CANVASES)[number];
 /** 「通用」的配置（需求 0050）：文件是 `config/general.json`。 */
 export const generalConfig = defineConfig({
   category: 'general',
+  scope: 'device',
   version: 1,
   schema: z.object({
     language: z.enum(LOCALES).optional().describe('界面语言；不写就跟系统'),
@@ -34,6 +35,7 @@ function fontSizeSchema(limits: (typeof FONT_SIZE_LIMITS)[keyof typeof FONT_SIZE
  */
 export const appearanceConfig = defineConfig({
   category: 'appearance',
+  scope: 'device',
   version: 1,
   schema: z.object({
     theme: z
@@ -108,6 +110,7 @@ export type ModelProvider = z.output<typeof modelProviderSchema>;
  */
 export const modelsConfig = defineConfig({
   category: 'models',
+  scope: 'host',
   version: 1,
   schema: z.object({
     providers: z
@@ -164,6 +167,7 @@ const overridesSchema = z
  */
 export const keybindingsConfig = defineConfig({
   category: 'keybindings',
+  scope: 'device',
   version: 1,
   schema: z.object({
     overrides: z
@@ -191,6 +195,7 @@ const pluginSettingsSchema = z.object({
  */
 export const pluginsConfig = defineConfig({
   category: 'plugins',
+  scope: 'host',
   version: 1,
   schema: z.object({
     plugins: z

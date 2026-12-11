@@ -318,6 +318,7 @@ describe('写', () => {
 
 const dynamicConfig = defineConfig({
   category: 'alice.dynamic',
+  scope: 'device',
   version: 1,
   schema: z.object({ isOn: z.boolean().default(false) }),
 });

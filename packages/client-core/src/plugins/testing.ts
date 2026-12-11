@@ -101,7 +101,7 @@ export function createTestLocalHost(options: TestLocalHostOptions = {}): TestLoc
   });
   peer.accept({
     plugins: [],
-    pluginApi: { level: PLUGIN_API_LEVELS.page.level, min: PLUGIN_API_LEVELS.page.minLevel },
+    pluginApi: PLUGIN_API_LEVELS,
     safeMode: options.isSafeMode ?? false,
   });
   peer.open(REGISTRY_TOPIC, { data: [], epoch: REGISTRY_EPOCH, seq: 0 });

@@ -86,7 +86,7 @@ function configuredIn(ctx: Context): Pick<GeneralState, 'language' | 'startup' |
 
 // 有的上下文里没有到 host 的连接（只测页面的），那就当 host 没报
 function minApiOf(ctx: Context): number | null {
-  return ctx.get('hosts')?.local()?.pluginApi?.min ?? null;
+  return ctx.get('hosts')?.local()?.pluginApi?.page.minLevel ?? null;
 }
 
 const generalParams = z.object({});
