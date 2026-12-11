@@ -62,7 +62,7 @@ async function makeProject(name: string, inHost: HostProcess = host): Promise<st
 
 /**
  * 盘上这个文件现在的内容；还没有时是 `undefined`。目录树的新建、改名、拷、挪、粘贴都在后台经 host 做，命令一发就返回，
- * 机器忙时立刻去读会读在落盘之前（2026-12-11 门槛上 :442、:450 都这样挂过）：读这些结果一律用 `expect.poll` 轮询它。
+ * 机器忙时立刻去读会读在落盘之前（2026-12-11 合并门槛上「拖到文件夹上是挪……按住 ⌥ 是拷」的挪、拷两步都这样挂过）：读这些结果一律用 `expect.poll` 轮询它。
  */
 async function contentOnDisk(path: string): Promise<string | undefined> {
   try {
