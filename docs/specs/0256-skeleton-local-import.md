@@ -1,6 +1,6 @@
 # 0256 插件机制骨架：本地导入
 
-> **状态：** 待确认
+> **状态：** 进行中
 > **分支：** `feat/skeleton-local-import`（从集成分支 `next/plugin-skeleton` 拉，合回它）
 
 ## 背景
@@ -40,29 +40,30 @@
   - `downgrade`：换上以后 `skipped` 是原来的版本、原来的成了上一个；
   - `installed`：卡上 `problems` 是 `already-installed`，`confirm` 回 `INVALID_INPUT`；
   - `previous`：确认以后走「回到上一个版本」那条边（两版对调、换下的记跳过），解开的目录删掉；
-  - `channel`：换上，不记跳过；
+  - `channel`：换上，不记跳过（beta → alpha 版本号变小，也不记）；
   - `replace`（跟现在用的同号）：先撤掉插件，旧的版本目录进了测试废纸篓，再放新的，`installed.json` 记新指纹，插件换上新一代；
   - `replace`（跟上一个同号）：旧的上一个进了测试废纸篓，新内容成了现在用的；
   - 旧目录移不进废纸篓（进了 `trash-pending/`）时出「有文件夹没能移进废纸篓」提示。
-- [ ] B5：**不出卡就拒的**（失败路径表「sha256、签名不对；多余文件、符号链接、越界路径；冒充系统插件、冒用官方 id」的导入那半）。`importLocal` 当场回错、不开操作的：路径不是绝对路径、不是普通文件（`INVALID_INPUT`），不在（`NOT_FOUND`），比 1 GiB 大（`INVALID_INPUT`）。开了操作、核不过的：不是 zip、文件被改过（`bad-package`）、签名对不上、`openatelier.` 开头没签名（`impostor`）、系统插件（`system-not-trusted`）、接口级别不够（`api-too-new`）、`platform` 不是这台主机（`no-package-for-platform`）：不出卡，操作结束，出一条 `import-rejected` 提示（带原因码，不带 `pluginId`），`staging/` 空、插件仓没变、选的文件还在。单测各一条，〔服务〕走一条（冒用官方 id）。
-- [ ] B6：**路径带中文和空格**（验收 33 的导入那半，〔服务〕）。B1 的包放在测试临时目录下的「下载/我的 插件/演示卡 v2.oaplugin」导入，照样过。
-- [ ] B7：**队列和再核**。核出插件 id 以后，操作才占上这个插件（`OperationQueue.claim`）：这个插件已经有别的操作在进行，操作结束、出 `operation-failed` 提示「正在进行别的操作」；占上以后再对它点装、更新、导入回 `CONFLICT`。`cancel` 在等确认时取消：卡撤掉、解开的目录删掉、选的文件还在。卡挂着时插件仓变了（别的导入把同号的内容换了，比较结果跟出卡时不一样了），`confirm` 回 `CONFLICT`「情况变了，重新点一次」、卡撤掉。单测。
+- [ ] B5：**不出卡就拒的**（失败路径表「sha256、签名不对；多余文件、符号链接、越界路径；冒充系统插件、冒用官方 id」的导入那半）。`importLocal` 当场回错、不开操作的：路径不是绝对路径、不是普通文件（`INVALID_INPUT`），不在（`NOT_FOUND`），比解包的上限 `MAX_UNPACKED_BYTES`（1 GiB）大（`INVALID_INPUT`）。开了操作、核不过的：不是 zip、文件被改过（`bad-package`）、签名对不上、`openatelier.` 开头没签名（`impostor`）、系统插件（`system-not-trusted`）、接口级别不够（`api-too-new`）、`platform` 不是这台主机（`no-package-for-platform`）：不出卡，操作结束，出一条 `import-rejected` 提示（带原因码，不带 `pluginId`），`staging/` 空、插件仓没变、选的文件还在。七种原因码单测各一条，〔服务〕走一条（冒用官方 id）。
+- [ ] B6：**路径带中文和空格**（验收 33 的导入那半，〔服务〕）。host 的数据目录放在带中文和空格的目录下（「数据 目录/」），B1 的包放在测试临时目录下的「下载/我的 插件/演示卡 v2.oaplugin」导入，照样过。
+- [ ] B7：**队列和再核**。核出插件 id 以后，操作才占上这个插件（`OperationQueue.claim`）：这个插件已经有别的操作在进行，操作结束、出 `operation-failed` 提示「正在进行别的操作」；两个导入读出同一个 id 时，后一个这样结束，前一个不受影响（单测）；占上以后再对它点装、更新、导入回 `CONFLICT`。`cancel` 在等确认时取消：卡撤掉、解开的目录删掉、选的文件还在。卡挂着时插件仓变了（别的导入把同号的内容换了，比较结果跟出卡时不一样了），`confirm` 回 `CONFLICT`「情况变了，重新点一次」、卡撤掉。单测。
 - [ ] B8：`plugins-remote.ts` 的 `notYet` 只剩 `openLog`（K11）。附 grep 命令和输出。
 - [ ] B9：现有测试照过；送审前 `pnpm check:quick` 全过。
 
 ## 设计
 
-### 跟方案、设计、0254 的出入（待主对话 0cb83fb4 定）
+### 跟方案、设计、0254 的出入（主对话 0cb83fb4 2026-12-11 定）
 
 1. **确认卡的项加 `imported`**：设计第 14.5 节只写 `change: import`「带本地导入的比较结果」，0254 的 `confirmCardItemSchema` 没有放它的地方。加一个可选字段 `imported: { comparison, path }`，只有 `change: import` 的项有；`comparison` 是 `new`、`upgrade`、`downgrade`、`installed`、`previous`、`channel`、`replace` 之一（protocol 导出 `IMPORT_COMPARISONS`，线上照 `reason`、`change` 收字符串）；`path` 是导入的那个包，卡上写「本地 · <包的位置>」（业务机制第 12.2 节）。页面按 `comparison` 选卡上的话和按钮（「导入」「强制覆盖」「换到 beta」……）。
 2. **还没读出包是谁的时候，操作不占插件**：`importLocal` 马上回 `operationId`，那时还不知道插件 id。`OperationQueue` 加 `claim(operationId, ids)`：解包、核过、读出 id 以后才占上，这个插件已经有别的操作在进行时，这次导入结束、出 `operation-failed` 提示。占上之前插件列表里看不到这个操作，页面按 `operationId` 等卡或提示。
 3. **核不过的不出卡，出一条提示 `import-rejected`**：设计第 10.9 节只写了「校验 → 跟已装的比 → 确认卡」。解包、五关校验没过时还没有一个能写上卡的插件（读不出清单就不知道是谁），所以不出卡，操作结束，提示码 `import-rejected`、参数带原因码和原因的参数，不带 `pluginId`（0254 出入第 1 条已经让它可选）。整包核（口子、`takes`、依赖方向、服务）没过的照 0254 出卡、写进 `problems`。
 4. **缺系统插件不一起装**：设计第 14.7 节「要先装、先更新系统插件（确认卡上能一起装）」说的是在线装。导入的包要的系统插件本机没有或不够时，写进卡的 `problems`（`service-missing`、`service-too-old`），出路是先去插件市场装、更新它（业务机制第 11 节的出路）。一张卡上混本地的包和要下载的系统插件要另走一条，K10 不做，写进「以后」。
 5. **「版本过低」强制覆盖要记跳过的版本：改状态机第 1 条**。`placed` 事件加可选的 `isDowngrade`：为真时原来的版本记成 `skipped`（业务机制第 5.2 节「记成『退回掉的』」）。不从版本号大小推：换通道（0.4.0-beta → 0.4.0-alpha）按版本号也是变小，可它不该记跳过。
-6. **平台在导入入口核，不改 `verifyPluginPackage`**：设计第 10.9 节的校验里有「平台」。在线装按条目取本机的那个包、指纹对上就对了平台；打包自查（`scripts/plugins/self-check.ts`）核的不一定是本机的包。所以只在导入这一层核：产物清单写了 `platform` 而且不是本机的，拒（`no-package-for-platform`，跟在线装没有给这台机器的包同一个码）。
+6. **平台在导入入口核，不改 `verifyPluginPackage`**：设计第 10.9 节的校验里有「平台」。在线装按条目取本机的那个包、指纹对上就对了平台；打包自查（`scripts/plugins/self-check.ts`）核的不一定是本机的包。所以 `verifyPluginPackage` 不动，只在导入这一层核：产物清单写了 `platform` 而且不是本机的，拒（`no-package-for-platform`，跟在线装没有给这台机器的包同一个码）。
 7. **「第一次导入时提醒」不另加字段**：卡上 `trust` 照 0254 对个人插件带 `not-official`；`imported.comparison` 是 `new` 时页面把它显示成提醒「这不是官方插件，只装你信得过的」。验收 22 的「两句信任说明」就是 `host-code`、`not-official`。
 8. **「换通道」不记通道**：业务机制第 5.2 节写「以后『新版本』按 beta 通道算」。总清单每个插件只有 `beta` 一个通道（设计第 10.3 节），通道写在版本号里，`hasUpdate` 照版本号比，没有要另记的，不给 `installed.json` 加字段。
-9. **「同号不同内容」先移旧目录、再放新的**：被替换的那个版本目录先移进废纸篓（移不进挪进 `trash-pending/`、出提示），再把新的放进去；替换的是现在用的那一版时，照卸载（0254 一审 M4）先让插件服务撤掉它再动盘，动盘失败就照原来的记录换回来。崩在「旧目录移走了、新目录放好了、`installed.json` 还是旧指纹」之间时，加载前的核对发现对不上、提示「文件被改过，重新装一次」（设计第 10.2 节），重新导入一次就好，不另做恢复。
+9. **「同号不同内容」先移旧目录、再放新的**。顺序：替换的是现在用的那一版时，照卸载（0254 一审 M4）先让插件服务撤掉它 → 被替换的那个版本目录移进废纸篓（移不进挪进 `trash-pending/`、出提示）→ 把新的放进去 → 最后记 `installed.json`、换上；放不进去、记不上就照原来的记录换回来。卡挂着时，0254 的世界指纹之外再重算一次比较结果（世界指纹不看指纹，同号换了内容它看不出来），跟出卡时不一样就回 `CONFLICT`「情况变了」。
+   - **已知限制**：崩在「旧目录移走了、新目录放好了、`installed.json` 还是旧指纹」之间时，下次加载前的核对发现对不上，提示「文件被改过，重新装一次」（设计第 10.2 节）；重新导入一次就好，不另做恢复。
 
 ### 七种比较结果（`market/import-comparison.ts`）
 
