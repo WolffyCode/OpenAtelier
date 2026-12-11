@@ -21,7 +21,6 @@
  * 整趟（静态检查和测试）先拿到机器级的锁（scripts/lib/machine-lock.ts），别的 worktree 正在跑门禁或全量测试时排队：
  * 静态检查一起跑也能占满几个核，跟别人的测试叠在一起就把整机打满（需求 0156）。
  */
-import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { describeSelection, selectTests, type TestSelection } from './lib/affected.ts';
 import { writeAfterMergeResult } from './lib/after-merge.ts';
@@ -36,39 +35,14 @@ import {
   type GateMode,
 } from './lib/gate-plan.ts';
 import { BASE_OVERRIDE_ENV, changeBase, listChangesSince } from './lib/git.ts';
-import { environmentWithout, GIT_LOCATION_VARIABLES } from './lib/git-environment.ts';
 import { describeQueue, holdMachineLock } from './lib/machine-lock.ts';
+import { runGate, type GateResult } from './lib/run-gate.ts';
 import { readWorkspacePackages } from './lib/workspace.ts';
-
-interface GateResult {
-  readonly gate: Gate;
-  readonly isPassed: boolean;
-  readonly output: string;
-}
 
 /** 合并门槛、快检各记各的凭据，按名字区分；快检能沿用合并门槛的（合并门槛查得比快检多）。 */
 const MERGE_SCOPE = 'merge';
 const QUICK_SCOPE = 'quick';
 const SHORT_TREE = 8;
-
-// 合并钩子里 Git 带着仓库位置（GIT_DIR、GIT_INDEX_FILE），各项检查和测试都从这里起，在这一处拿掉：测试在临时仓库里
-// 起 git 时就改不到真实仓库（2026-12-10 出过事），检查自己要用的 git 照工作目录找到的还是同一个仓库、同一份索引
-const GATE_ENVIRONMENT = environmentWithout(GIT_LOCATION_VARIABLES);
-
-function runGate(gate: Gate): Promise<GateResult> {
-  return new Promise((resolve) => {
-    const child = spawn('pnpm', gate.command, {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: GATE_ENVIRONMENT,
-    });
-    const chunks: Buffer[] = [];
-    child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
-    child.stderr.on('data', (chunk: Buffer) => chunks.push(chunk));
-    child.on('close', (exitCode) => {
-      resolve({ gate, isPassed: exitCode === 0, output: Buffer.concat(chunks).toString('utf8') });
-    });
-  });
-}
 
 async function runSequentially(gates: readonly Gate[]): Promise<GateResult[]> {
   const results: GateResult[] = [];
