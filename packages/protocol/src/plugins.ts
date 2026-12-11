@@ -168,6 +168,8 @@ export type PluginActivation = (typeof PLUGIN_ACTIVATIONS)[number];
 export const pluginNoticeSchema = z.object({
   id: z.string().min(1),
   pluginId: pluginIdSchema.optional(),
+  /** 由一次操作生出来的（没做完、导入被拒、没装全、卸载完）带上那次操作的 id，页签的步骤卡按它认结果（需求 0257）。 */
+  operationId: z.string().min(1).optional(),
   problem: pluginProblemSchema,
 });
 
@@ -195,6 +197,8 @@ export const marketPluginSchema = z.object({
   bundledVersion: z.string().nullable(),
   /** 总清单里没有它（个人插件、被撤下的）是 null。 */
   latest: latestPluginSchema.nullable(),
+  /** 总清单里有比现在用的新、又不是跳过的那一版（需求 0257：host 算好，页面不再照着算）；没装的是 false。 */
+  hasUpdate: z.boolean(),
   withdrawn: z.object({ reason: z.string(), at: z.string() }).optional(),
   uninstalled: z.object({ lastVersion: z.string(), at: z.string() }).optional(),
   /** 见 {@link PLUGIN_LIST_STATES}，线上收字符串。 */
@@ -331,6 +335,28 @@ export const confirmCardChangesSchema = z.object({
   removed: z.array(z.string()),
 });
 
+/** 日志里的一行：时间、级别（`error`、`warn`、`info`、`debug`……，线上收字符串）、内容。 */
+export const pluginLogLineSchema = z.object({
+  at: z.string(),
+  level: z.string().min(1),
+  text: z.string(),
+});
+
+/** 日志里的一行，见 {@link pluginLogLineSchema}。 */
+export type PluginLogLine = z.output<typeof pluginLogLineSchema>;
+
+/**
+ * `readLog` 回的（需求 0257）：host 日志里提到这个插件的行，旧的在前；`isTruncated` 是前面还有没读的（只读日志末尾一段、
+ * 只回最后几百行）。
+ */
+export const pluginLogSchema = z.object({
+  lines: z.array(pluginLogLineSchema),
+  isTruncated: z.boolean(),
+});
+
+/** `readLog` 回的，见 {@link pluginLogSchema}。 */
+export type PluginLog = z.output<typeof pluginLogSchema>;
+
 const operationOutput = z.object({ operationId: z.string() });
 const gesture = { requiresGesture: true } as const;
 
@@ -421,11 +447,11 @@ export const pluginsContract = defineService('openatelier.shell/plugins', {
       risk: 'safe',
       describe: '市场里「以前装过」的这一个不再显示',
     }),
-    openLog: defineRpc({
+    readLog: defineRpc({
       input: z.object({ id: pluginIdSchema }),
-      output: emptySchema,
+      output: pluginLogSchema,
       risk: 'read',
-      describe: '在这台主机上打开这个插件的日志',
+      describe: '这台主机的日志里提到这个插件的最近几行（最多 500 行），只回挑出来的行',
     }),
     dismissNotice: defineRpc({
       input: z.object({ noticeId: z.string() }),

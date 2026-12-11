@@ -1,6 +1,7 @@
 import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { writeFileAtomically } from '../fs/atomic-write.ts';
+import { isMissingFile } from '../fs/missing-file.ts';
 
 /** 读出来的文字；没有文件是空的。读不了时说出原因，只给日志用。 */
 type ConfigFileRead =
@@ -22,16 +23,12 @@ const NEW_FILE_MODE = 0o600;
 const NEW_DIRECTORY_MODE = 0o700;
 const PERMISSION_BITS = 0o777;
 
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
-}
-
 /** 没有这个文件时用 `fallback`，别的错误照抛。 */
 async function unlessMissing<Result>(action: Promise<Result>, fallback: Result): Promise<Result> {
   try {
     return await action;
   } catch (error) {
-    if (isMissing(error)) {
+    if (isMissingFile(error)) {
       return fallback;
     }
     throw error;

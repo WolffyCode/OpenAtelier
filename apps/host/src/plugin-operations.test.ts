@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { installedFileOf, placePluginPackage } from '@openatelier/host-core/place-package';
 import {
+  pluginLogSchema,
   pluginsContract,
   registryEntrySchema,
   wireName,
@@ -344,6 +345,8 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
       const context = await v1InstalledWithV2Published();
       const { client, watch } = context;
       expect(watch.plugin(SERVICE)?.latest?.version).toBe(V2);
+      expect(watch.plugin(SERVICE)?.hasUpdate).toBe(true);
+      expect(watch.plugin(CARD)?.hasUpdate).toBe(true);
       const kept = await keptStateOf(context.home);
 
       const card = await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
@@ -424,7 +427,11 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
       ]);
       const fellBack = await watch.until(() => watch.plugin(SERVICE)?.fallback);
       expect(fellBack).toMatchObject({ bad: V3, now: 'previous' });
-      expect(watch.plugin(SERVICE)).toMatchObject({ version: V2, skippedVersion: V3 });
+      expect(watch.plugin(SERVICE)).toMatchObject({
+        version: V2,
+        skippedVersion: V3,
+        hasUpdate: false,
+      });
       expect(watch.list().notices.map(({ problem }) => problem.code)).toContain('fallback');
 
       await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
@@ -450,6 +457,12 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
       expect(watch.list().notices.map(({ problem }) => problem.code)).toContain(
         'disabled-by-problem',
       );
+      // 看日志（需求 0257）：host 日志里「起不来，停用了」那一行挑得出来，没提到它的行不回
+      const log = pluginLogSchema.parse(await callPlugins(client, 'readLog', { id: CARD }));
+      expect(log.lines.map(({ text }) => text)).toContainEqual(
+        expect.stringContaining(`${CARD} ${V3} 起不来，停用了`),
+      );
+      expect(log.lines.every(({ text }) => text.includes(CARD))).toBe(true);
 
       await callPlugins(client, 'reload', { id: CARD });
       await watch.until(() => (watch.plugin(CARD)?.isEnabled === true ? true : undefined));
@@ -537,7 +550,11 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
         latest: { version: V1 },
       });
       expect(watch.plugin(CARD)).not.toHaveProperty('version');
-      expect(watch.list().notices.map(({ problem }) => problem.code)).toContain('uninstalled');
+      const uninstalledNotice = watch
+        .list()
+        .notices.find(({ problem }) => problem.code === 'uninstalled');
+      // 一次操作的结局带上那次的 id，页签的步骤卡按它认（需求 0257）
+      expect(uninstalledNotice?.operationId).toBe(uninstallCard.operationId);
 
       await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
       expect(watch.plugin(CARD)).not.toHaveProperty('uninstalled');
@@ -698,12 +715,13 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
       await mkdir(occupied, { recursive: true });
       await writeFile(join(occupied, 'plugin.json'), JSON.stringify({ fingerprint: '别的' }));
       await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
-      await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+      const installCard = await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
       expect(watch.plugin(SERVICE)?.version).toBe(V1);
       expect(watch.plugin(CARD)).not.toHaveProperty('version');
       const partial = watch
         .list()
         .notices.find(({ problem }) => problem.code === 'partial-install');
+      expect(partial?.operationId).toBe(installCard.operationId);
       expect(partial?.problem.params).toMatchObject({
         installed: SERVICE,
         failed: CARD,

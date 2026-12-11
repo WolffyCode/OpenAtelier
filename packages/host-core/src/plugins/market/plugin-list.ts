@@ -33,6 +33,8 @@ export interface PluginView {
   readonly uninstalled?: UninstalledPlugin;
   readonly entry?: PluginEntry;
   readonly latest: LatestPlugin | null;
+  /** 总清单里有比现在用的新、又不是跳过的那一版（`PluginCatalog.hasUpdate`，需求 0257）。 */
+  readonly hasUpdate: boolean;
   readonly withdrawn?: { readonly reason: string; readonly at: string };
   readonly isRegistered: boolean;
   readonly activation?: PluginActivation;
@@ -203,6 +205,7 @@ export function marketPluginOf(view: PluginView): MarketPlugin {
       ...installedFieldsOf(view.installed),
       bundledVersion: null,
       latest: view.latest,
+      hasUpdate: view.hasUpdate,
       withdrawn: view.withdrawn,
       uninstalled: uninstalledFieldOf(view),
       state: stateOf(view),
@@ -372,6 +375,7 @@ export class PluginListSource {
       ...(uninstalled === undefined ? {} : { uninstalled }),
       ...(entry === undefined ? {} : { entry }),
       latest: catalog.latestOf(id, known.state),
+      hasUpdate: catalog.hasUpdate(id, known.state),
       ...(withdrawn === undefined ? {} : { withdrawn }),
       isRegistered: runtime.isRegistered(id),
       ...(activation === undefined ? {} : { activation }),

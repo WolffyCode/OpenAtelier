@@ -40,6 +40,7 @@ function viewOf(changes: Partial<PluginView> = {}): PluginView {
     installed: installedCard(),
     manifest: CARD_V2.manifest,
     latest: null,
+    hasUpdate: false,
     isRegistered: true,
     activation: 'active',
     world: [demoService(), CARD_V2],
@@ -118,10 +119,17 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       id: CARD,
       entry,
       latest,
+      hasUpdate: false,
       isRegistered: false,
       world: [],
     });
-    expect(plugin).toMatchObject({ name: entry.name, kind: 'official', hasHost: true, latest });
+    expect(plugin).toMatchObject({
+      name: entry.name,
+      kind: 'official',
+      hasHost: true,
+      latest,
+      hasUpdate: false,
+    });
     expect(plugin).not.toHaveProperty('version');
   });
 
@@ -136,6 +144,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
         at: AT,
       },
       latest: null,
+      hasUpdate: false,
       isRegistered: false,
       world: [],
     });

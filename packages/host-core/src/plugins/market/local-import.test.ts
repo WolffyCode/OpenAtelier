@@ -418,9 +418,10 @@ describe('拆不开、核不过的不出卡（需求 0256 B5）', () => {
         await writeFile(path, '这不是插件包');
       }
       const rejected = nextNotice('import-rejected');
-      await context.operations.importLocal({ kind: 'path', path });
+      const { operationId } = await context.operations.importLocal({ kind: 'path', path });
       const notice = await rejected;
       expect(notice.pluginId).toBeUndefined();
+      expect(notice.operationId).toBe(operationId);
       expect(notice.problem.params).toMatchObject({ cause: row.code });
       expect(context.cards.list()).toEqual([]);
       expect(await stagingLeft()).toEqual([]);
@@ -453,10 +454,11 @@ describe('导入的操作和再核（需求 0256 B7）', () => {
     });
     const card = await first;
     const failed = nextNotice('operation-failed');
-    await context.operations.importLocal({
+    const second = await context.operations.importLocal({
       kind: 'path',
       path: await packageFile('b.oaplugin', personal(V2)),
     });
+    expect((await failed).operationId).toBe(second.operationId);
     expect((await failed).problem.params).toMatchObject({
       cause: expect.stringContaining('正在进行别的操作'),
     });

@@ -463,7 +463,7 @@ export class PluginOperations {
           return;
         }
         logger.warn('插件操作没做完（%s）：%s', operation.pluginIds.join('、'), causeOf(error));
-        this.noteFailed(operation.pluginIds, error);
+        this.noteFailed(operation.pluginIds, error, operation.id);
       })
       .finally(() => {
         queue.finish(operation.id);
@@ -471,10 +471,12 @@ export class PluginOperations {
       });
   }
 
-  private noteFailed(ids: readonly PluginId[], error: unknown): void {
+  // 带了 operationId 的是这次操作的结局（页签的步骤卡按它认，需求 0257）；一起改过的那个没下下来只是顺带说一声，不带
+  private noteFailed(ids: readonly PluginId[], error: unknown, operationId?: string): void {
     const [only] = ids;
     this.parts.notices.add({
       ...(ids.length === 1 && only !== undefined ? { pluginId: only } : {}),
+      ...(operationId === undefined ? {} : { operationId }),
       problem: { code: NOTICE_CODES.operationFailed, params: { cause: causeOf(error) } },
     });
   }
@@ -500,7 +502,7 @@ export class PluginOperations {
       const decision = await this.askToSwap(operation, fetched, { problems, revalidate });
       await this.parts.queue.swap(operation.id, async () => {
         await revalidate(decision);
-        await this.swapIn(chosenOf(fetched, decision));
+        await this.swapIn(operation.id, chosenOf(fetched, decision));
       });
     } finally {
       await this.discardLeftovers(fetched);
@@ -621,13 +623,14 @@ export class PluginOperations {
   }
 
   // 系统插件先换；放进插件仓 → 记「已登记」→ 让插件服务换上。一个没换上就停：换上了的留着，出一条「没装全」
-  private async swapIn(chosen: readonly Fetched[]): Promise<void> {
+  private async swapIn(operationId: string, chosen: readonly Fetched[]): Promise<void> {
     const done: PluginId[] = [];
     for (const item of sortedByKind(chosen)) {
       const problem = await this.swapInOne(item);
       if (problem !== undefined) {
         this.parts.notices.add({
           pluginId: item.id,
+          operationId,
           problem: {
             code: NOTICE_CODES.partialInstall,
             params: { installed: done.join('、'), failed: item.id, cause: problem.code },
@@ -763,6 +766,7 @@ export class PluginOperations {
     if (!read.ok) {
       const { code, params } = read.problem;
       notices.add({
+        operationId: operation.id,
         problem: { code: NOTICE_CODES.importRejected, params: { ...params, cause: code } },
       });
       return;
@@ -798,7 +802,9 @@ export class PluginOperations {
     });
     await this.parts.queue.swap(operation.id, async () => {
       await revalidate(decision);
-      await (comparison === 'previous' ? this.rollbackNow(item.id) : this.swapIn([item]));
+      await (comparison === 'previous'
+        ? this.rollbackNow(item.id)
+        : this.swapIn(operation.id, [item]));
     });
   }
 
@@ -885,7 +891,7 @@ export class PluginOperations {
     await this.parts.queue.swap(operation.id, async () => {
       await revalidate(decision);
       const recorded = await this.uninstallNow(id, decision.shouldTrashData);
-      this.noteUninstalled(id, plugin, recorded.pendingTrash);
+      this.noteUninstalled(operation.id, { id, plugin, pendingTrash: recorded.pendingTrash });
     });
   }
 
@@ -904,10 +910,19 @@ export class PluginOperations {
     }
   }
 
-  private noteUninstalled(id: PluginId, plugin: InstalledPlugin, pendingTrash: number): void {
+  private noteUninstalled(
+    operationId: string,
+    uninstalled: {
+      readonly id: PluginId;
+      readonly plugin: InstalledPlugin;
+      readonly pendingTrash: number;
+    },
+  ): void {
+    const { id, plugin, pendingTrash } = uninstalled;
     const { notices } = this.parts;
     notices.add({
       pluginId: id,
+      operationId,
       problem: {
         code: NOTICE_CODES.uninstalled,
         params: { kind: plugin.kind, version: plugin.current.version },
