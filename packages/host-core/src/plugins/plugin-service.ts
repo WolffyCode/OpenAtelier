@@ -110,6 +110,7 @@ export class PluginService {
   private isStopped = false;
   private stopWatching: (() => void) | undefined;
   private stopWatchingRepo: (() => void) | undefined;
+  private readonly stopRefreshing: () => void;
   private readonly stopSharing: () => void;
 
   constructor(parts: PluginServiceParts) {
@@ -121,7 +122,7 @@ export class PluginService {
       this.installed.some(({ moduleRoots }) => moduleRoots.some((root) => url.startsWith(root))),
     );
     // cordis 报后台部分的 fiber 状态变了（要的服务来了、走了，或者重新 apply 抛错），交给它自己重新认
-    parts.root.on('internal/status', (fiber: Fiber) => {
+    this.stopRefreshing = parts.root.on('internal/status', (fiber: Fiber) => {
       this.ownerOf(fiber)?.half?.refresh();
     });
   }
@@ -154,6 +155,7 @@ export class PluginService {
       }
     });
     this.stopSharing();
+    this.stopRefreshing();
   }
 
   /**

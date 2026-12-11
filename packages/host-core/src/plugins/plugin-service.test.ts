@@ -20,6 +20,7 @@ import {
   z,
   type Context,
   type PluginSelf,
+  type RegistryEntry,
 } from '@openatelier/sdk';
 import { Context as CordisContext } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -29,6 +30,7 @@ import { HostStateService } from '../state/host-state.ts';
 import { SYSTEM_TIMERS } from '../timers.ts';
 import type { PluginCandidate } from './plugin-candidates.ts';
 import { PluginService } from './plugin-service.ts';
+import type { RepoBuildFailure, RepoPluginSource } from './repo-candidate.ts';
 import { RecordingTimers } from './testing/recording-timers.ts';
 
 const PERMISSION_BITS = 0o777;
@@ -137,6 +139,7 @@ async function startPlugins(
     readonly home?: string;
     readonly isSafeMode?: boolean;
     readonly disabled?: string;
+    readonly repoPlugins?: Pick<RepoPluginSource, 'watch'>;
   } = {},
 ) {
   const home = options.home ?? (await mkdtemp(join(tmpdir(), 'oa-plugins-')));
@@ -153,6 +156,7 @@ async function startPlugins(
     candidates,
     isSafeMode: options.isSafeMode ?? false,
     timers: new RecordingTimers(),
+    ...(options.repoPlugins === undefined ? {} : { repoPlugins: options.repoPlugins }),
     config,
     state,
   });
@@ -325,6 +329,82 @@ describe('注册表', () => {
     expect(plugins.registeredFiles('alice.page', VERSION, 2)).toBeUndefined();
     expect(plugins.registeredFiles('alice.page', '9.9.9', 1)).toBeUndefined();
     expect(plugins.registeredFiles('bob.other', VERSION, 1)).toBeUndefined();
+  });
+});
+
+/** 开发入口交来的仓库插件：测试自己报「重新构建好了一代」「构建失败了」。 */
+function repoBuilds() {
+  let onBuilt: ((candidate: PluginCandidate) => void) | undefined;
+  let onFailed: ((failure: RepoBuildFailure) => void) | undefined;
+  let isWatching = false;
+  const source: Pick<RepoPluginSource, 'watch'> = {
+    watch(built, failed) {
+      onBuilt = built;
+      onFailed = failed;
+      isWatching = true;
+      return () => {
+        isWatching = false;
+      };
+    },
+  };
+  return {
+    source,
+    built: (candidate: PluginCandidate) => onBuilt?.(candidate),
+    failed: (failure: RepoBuildFailure) => onFailed?.(failure),
+    isWatching: () => isWatching,
+  };
+}
+
+describe('仓库插件换代（需求 0242）', () => {
+  test('重新构建好：旧的一代停下、新的一代起来，注册表推一次带新代数的表，/plugins/ 只认新代', async () => {
+    const directory = await scratch();
+    const first = await candidateOf(directory, {
+      id: 'alice.repo',
+      host: providing('alice.repo/first'),
+      hasPage: true,
+    });
+    const repo = repoBuilds();
+    const { plugins, hub } = await startPlugins([first], { repoPlugins: repo.source });
+    expect(hub.isAvailable('alice.repo/first')).toBe(true);
+    const pushed = vi.fn<(entries: readonly RegistryEntry[]) => void>();
+    plugins.onRegistryChange(pushed);
+    const second = await candidateOf(directory, {
+      id: 'alice.repo',
+      host: providing('alice.repo/second'),
+      hasPage: true,
+      generation: 2,
+    });
+
+    repo.built(second);
+
+    await vi.waitFor(() => expect(hub.isAvailable('alice.repo/second')).toBe(true));
+    expect(hub.isAvailable('alice.repo/first')).toBe(false);
+    expect(pushed).toHaveBeenCalledTimes(1);
+    expect(pushed).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 'alice.repo', generation: 2 }),
+    ]);
+    expect(plugins.registeredFiles('alice.repo', VERSION, 2)).toBeDefined();
+    expect(plugins.registeredFiles('alice.repo', VERSION, 1)).toBeUndefined();
+  });
+
+  test('重新构建失败：接着用上一代，注册表不推；停下以后不再跟着仓库', async () => {
+    const first = await candidateOf(await scratch(), {
+      id: 'alice.repo',
+      host: providing('alice.repo/first'),
+      hasPage: true,
+    });
+    const repo = repoBuilds();
+    const { plugins, hub } = await startPlugins([first], { repoPlugins: repo.source });
+    const pushed = vi.fn<(entries: readonly RegistryEntry[]) => void>();
+    plugins.onRegistryChange(pushed);
+
+    repo.failed({ directory: '仓库 插件/alice.repo', message: '构建失败' });
+
+    expect(hub.isAvailable('alice.repo/first')).toBe(true);
+    expect(plugins.registeredFiles('alice.repo', VERSION, 1)).toBeDefined();
+    expect(pushed).not.toHaveBeenCalled();
+    await plugins.stop();
+    expect(repo.isWatching()).toBe(false);
   });
 });
 
