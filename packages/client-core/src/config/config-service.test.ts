@@ -190,6 +190,16 @@ describe('配置的范围（需求 0245）', () => {
     expect(() => hostFromJs.get(generalConfig)).toThrow('device 范围');
   });
 
+  test('forHost 拿到的结果存下来：本机 host 后来不是它了，再读、再改都抛，不落到别的主机上', async () => {
+    const { config, peer, removeEndpoint } = await setup();
+    peer.accept();
+    const hostConfig = config.forHost(TEST_HOST_ID);
+    expect(hostConfig.get(pluginsConfig)).toEqual({ plugins: {} });
+    await removeEndpoint();
+    expect(() => hostConfig.get(pluginsConfig)).toThrow('多主机');
+    await expect(hostConfig.update(pluginsConfig, [])).rejects.toThrow('多主机');
+  });
+
   test('forHost 只认本机 host：没连上、别的主机都抛', async () => {
     const { config, peer } = await setup();
     expect(() => config.forHost(TEST_HOST_ID)).toThrow('多主机');

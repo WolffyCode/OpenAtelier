@@ -36,7 +36,6 @@ export const pluginDiagnosticSchema = z.object({
 /** 一条诊断，见 {@link pluginDiagnosticSchema}。 */
 export type PluginDiagnosticInfo = z.output<typeof pluginDiagnosticSchema>;
 
-
 /** 页面登记一个插件要的那部分产物清单：有哪几部分、静态登记、页面这一侧的触发条件、要什么、用了哪些壳子服务和共享模块。 */
 export const registryPageSchema = z.object({
   parts: z.array(z.enum(PLUGIN_PARTS)),

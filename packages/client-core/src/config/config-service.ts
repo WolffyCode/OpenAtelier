@@ -107,15 +107,32 @@ export class ConfigService extends Service implements ConfigStore {
   }
 
   forHost(hostId: HostId): ScopedConfigStore<'host'> {
+    this.assertFollowing(hostId);
+    // 每次都再核一遍：结果被存下来以后本机 host 换了，不能悄悄落到另一台上
+    return {
+      get: (config) => {
+        this.assertFollowing(hostId);
+        return this.read(config, 'host');
+      },
+      problems: (config) => {
+        this.assertFollowing(hostId);
+        return this.problemsOf(config, 'host');
+      },
+      watch: (config, listener) => {
+        this.assertFollowing(hostId);
+        return this.watchOf(config, 'host', listener);
+      },
+      update: async (config, changes) => {
+        this.assertFollowing(hostId);
+        await this.write(config, 'host', changes);
+      },
+    };
+  }
+
+  private assertFollowing(hostId: HostId): void {
     if (hostId !== this.followedHostId) {
       throw new Error(`配置只跟着本机 host；${hostId} 要等多主机那一版`);
     }
-    return {
-      get: (config) => this.read(config, 'host'),
-      problems: (config) => this.problemsOf(config, 'host'),
-      watch: (config, listener) => this.watchOf(config, 'host', listener),
-      update: (config, changes) => this.write(config, 'host', changes),
-    };
   }
 
   private read<Schema extends z.ZodObject>(

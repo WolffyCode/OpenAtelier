@@ -459,7 +459,7 @@ describe.each(HOSTS)('host 协议（%s）', (_label, startHost) => {
     });
   });
 
-  test('服务变成不可用：调用回 UNAVAILABLE、订阅被关掉，host.status 推送变化；恢复后照常', async () => {
+  test('服务变成不可用：调用回 UNAVAILABLE、订阅被关掉，openatelier.shell/host 的 status 推送变化；恢复后照常', async () => {
     const { client } = await openClient(host);
     const status = await openSubscription(client, { topic: 'openatelier.shell/host.status' });
     expect(status.data).toMatchObject({ services: { example: { state: 'online' } } });
