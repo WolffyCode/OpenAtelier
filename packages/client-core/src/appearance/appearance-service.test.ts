@@ -56,6 +56,9 @@ function fakeConfig() {
       }
       write(next);
     },
+    forHost: () => {
+      throw new Error('外观是设备范围的配置，这里不读主机范围的');
+    },
   };
   return { store, write };
 }

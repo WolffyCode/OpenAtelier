@@ -18,7 +18,7 @@ import {
   keybindingsConfig,
   modelsConfig,
   pluginsConfig,
-  type ConfigStore,
+  type HostConfigStore,
 } from '@openatelier/sdk';
 import { Service, type Context, type Fiber, type Logger } from 'cordis';
 import type { z } from 'zod';
@@ -83,7 +83,7 @@ async function writeIfDifferent(path: string, text: string): Promise<void> {
  * host 的 `ctx.config`（需求 0050）：每类配置一个文件，手改了跟着变，改配置只动文件里那几处。
  * 用之前先 {@link HostConfigService.start}，host 停的时候 {@link HostConfigService.close}。
  */
-export class HostConfigService extends Service implements ConfigStore {
+export class HostConfigService extends Service implements HostConfigStore {
   private readonly directory: string;
   private readonly home: string;
   private readonly files: ConfigFiles;

@@ -148,12 +148,12 @@ plugins/<名字>/
 
 需求和设计在 [specs/0050-config-store.md](specs/0050-config-store.md)，这里只说代码在哪。核心配置在 host 数据目录的 `config/<分类>.json`，插件自己的配置在 `config/plugins/<插件 id>.json`（需求 0109）；允许注释，能手改。核心有 `general`、`keybindings`、`models`、`appearance`、`plugins`（插件的启用和停用，需求 0107）五类。
 
-| 位置          | 放什么                                                                                                                                                                                                                                     |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `config`      | `defineConfig`、声明识别和唯一的文件路径规则 `configPaths`、按项校验和补默认值（`valid-items.ts`）；子路径 `@openatelier/config/file` 是文件的文字：读、按项改、导出 JSON Schema，只有 host 用                                             |
-| `sdk`         | `ctx.config` 的接口 `ConfigStore`（host 和客户端同一个）、核心分类的声明（`config-categories.ts`）、两端共用的配置访问规则（`config-access.ts`）                                                                                           |
-| `host-core`   | `src/config/`：`ctx.config` 的实现（`host-config.ts`，盯着核心和插件目录、动态登记分类；插件服务管理登记周期）、一类配置的读和写（`config-category.ts`）、读写盘上的文件（`config-files.ts`）、内置的 `config` 服务（`config-service.ts`） |
-| `client-core` | `src/config/`：客户端的 `ctx.config`，跟着本机 host；连上之前用上次留在本地的值（平台接口 `ConfigCache`，浏览器端在 `apps/web/src/storage/config-cache.ts`）                                                                               |
+| 位置          | 放什么                                                                                                                                                                                                                                                   |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config`      | `defineConfig`、声明识别和唯一的文件路径规则 `configPaths`、按项校验和补默认值（`valid-items.ts`）；子路径 `@openatelier/config/file` 是文件的文字：读、按项改、导出 JSON Schema，只有 host 用                                                           |
+| `sdk`         | 页面上 `ctx.config` 的接口 `ConfigStore`（设备范围的分类直接读写，主机范围的经 `forHost(hostId)`）和 host 上的 `HostConfigStore`（这台主机自己的，两种范围都收）、核心分类的声明（`config-categories.ts`）、两端共用的配置访问规则（`config-access.ts`） |
+| `host-core`   | `src/config/`：`ctx.config` 的实现（`host-config.ts`，盯着核心和插件目录、动态登记分类；插件服务管理登记周期）、一类配置的读和写（`config-category.ts`）、读写盘上的文件（`config-files.ts`）、内置的 `config` 服务（`config-service.ts`）               |
+| `client-core` | `src/config/`：客户端的 `ctx.config`，跟着本机 host；连上之前用上次留在本地的值（平台接口 `ConfigCache`，浏览器端在 `apps/web/src/storage/config-cache.ts`）                                                                                             |
 
 读写配置文件只经 host 的 `ctx.config`；界面、Mac 客户端的主进程都不自己去读文件。
 

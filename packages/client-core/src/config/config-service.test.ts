@@ -1,5 +1,6 @@
+import type { ConfigDefinition } from '@openatelier/config';
 import { RemoteError, type ConfigProblem } from '@openatelier/protocol';
-import { generalConfig, keybindingsConfig } from '@openatelier/sdk';
+import { generalConfig, hostIdSchema, keybindingsConfig, pluginsConfig } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
 import { PluginRoster } from '../plugins/plugin-roster.ts';
@@ -162,6 +163,40 @@ function closeCategory(peer: ReturnType<typeof createTestHosts>['peer']): void {
     error: { code: 'NOT_FOUND', message: '分类已撤销' },
   });
 }
+
+describe('配置的范围（需求 0245）', () => {
+  test('主机范围的分类经 forHost 写明本机 host：读、改都发给它', async () => {
+    const { config, peer, open } = await setup();
+    peer.accept();
+    const hostConfig = config.forHost(TEST_HOST_ID);
+    expect(hostConfig.get(pluginsConfig)).toEqual({ plugins: {} });
+    open({ plugins: { 'alice.board': { enabled: false } } });
+    expect(hostConfig.get(pluginsConfig).plugins['alice.board']).toEqual({ enabled: false });
+    const changes = [{ op: 'remove' as const, path: ['plugins', 'alice.board'] }];
+    const update = hostConfig.update(pluginsConfig, changes);
+    await settle();
+    const request = peer.reply('openatelier.shell/config.update', { output: {} });
+    expect(request.input).toEqual({ category: 'plugins', changes });
+    await expect(update).resolves.toBeUndefined();
+  });
+
+  test('混用范围：直接读主机范围的、经 forHost 读设备范围的都抛（插件的 js 不经类型检查）', async () => {
+    const { config, peer } = await setup();
+    peer.accept();
+    // 插件的 js 拿到的就是这种不分范围的样子
+    const deviceFromJs: { get(definition: ConfigDefinition): unknown } = config;
+    expect(() => deviceFromJs.get(pluginsConfig)).toThrow('host 范围');
+    const hostFromJs: { get(definition: ConfigDefinition): unknown } = config.forHost(TEST_HOST_ID);
+    expect(() => hostFromJs.get(generalConfig)).toThrow('device 范围');
+  });
+
+  test('forHost 只认本机 host：没连上、别的主机都抛', async () => {
+    const { config, peer } = await setup();
+    expect(() => config.forHost(TEST_HOST_ID)).toThrow('多主机');
+    peer.accept();
+    expect(() => config.forHost(hostIdSchema.parse('host-elsewhere'))).toThrow('多主机');
+  });
+});
 
 test('分类被关闭后保留缓存，get 不重试，下次 watch 重新订阅', async () => {
   const { config, peer, open } = await setup();

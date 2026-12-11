@@ -1,7 +1,13 @@
-import { resolveConfig, type ConfigDefinition, type ConfigItems } from '@openatelier/config';
+import {
+  assertConfigScope,
+  resolveConfig,
+  type ConfigDefinition,
+  type ConfigItems,
+  type ConfigScope,
+} from '@openatelier/config';
 import { editConfigText, readConfigText } from '@openatelier/config/file';
 import type { ConfigChange, ConfigProblem } from '@openatelier/protocol';
-import type { ConfigStore } from '@openatelier/sdk';
+import type { ConfigStore, ScopedConfigStore } from '@openatelier/sdk';
 
 /** 内存里的配置；测试还能跟手改文件一样换掉值、让文件出问题、让下一次改失败、看都改了什么。 */
 export interface MemoryConfig extends ConfigStore {
@@ -22,9 +28,18 @@ export interface MemoryConfigUpdate {
 
 /**
  * 建一份内存里的 `ctx.config`（需求 0050）：一开始什么都没写，全是默认值。改动照 host 那样落在文件的文字上，
- * 只是不写盘，也不查值合不合规则。
+ * 只是不写盘，也不查值合不合规则。范围照真的核（需求 0245）：直接调的只收设备范围，`forHost` 不管哪台都给同一份、
+ * 只收主机范围。
  */
 export function createMemoryConfig(): MemoryConfig {
+  const { files, ...controls } = createMemoryFiles();
+  return { ...controls, ...scoped(files, 'device'), forHost: () => scoped(files, 'host') };
+}
+
+// 内存里的配置文件本身，不分范围
+function createMemoryFiles(): Omit<MemoryConfig, keyof ConfigStore> & {
+  readonly files: ScopedConfigStore;
+} {
   const texts = new Map<string, string>();
   const problems = new Map<string, readonly ConfigProblem[]>();
   const listeners = new Map<() => void, string>();
@@ -42,16 +57,7 @@ export function createMemoryConfig(): MemoryConfig {
     texts.set(category, text);
     notify(category);
   };
-  return {
-    updates,
-    write: (category, values) => writeText(category, JSON.stringify(values)),
-    setProblems: (category, next) => {
-      problems.set(category, next);
-      notify(category);
-    },
-    failNextUpdate: (error) => {
-      nextFailure = error;
-    },
+  const files: ScopedConfigStore = {
     get: (config) => {
       const reading = readConfigText(config, textOf(config));
       return resolveConfig(config, reading.kind === 'read' ? reading.values : {});
@@ -71,6 +77,43 @@ export function createMemoryConfig(): MemoryConfig {
       }
       updates.push({ category: config.category, changes });
       writeText(config.category, editConfigText(config, textOf(config), changes));
+    },
+  };
+  return {
+    files,
+    updates,
+    write: (category, values) => writeText(category, JSON.stringify(values)),
+    setProblems: (category, next) => {
+      problems.set(category, next);
+      notify(category);
+    },
+    failNextUpdate: (error) => {
+      nextFailure = error;
+    },
+  };
+}
+
+// 只收 `scope` 范围的分类，照页面上真的配置那样核
+function scoped<Scope extends ConfigScope>(
+  files: ScopedConfigStore,
+  scope: Scope,
+): ScopedConfigStore<Scope> {
+  return {
+    get: (config) => {
+      assertConfigScope(config, scope);
+      return files.get(config);
+    },
+    problems: (config) => {
+      assertConfigScope(config, scope);
+      return files.problems(config);
+    },
+    watch: (config, listener) => {
+      assertConfigScope(config, scope);
+      return files.watch(config, listener);
+    },
+    update: (config, changes) => {
+      assertConfigScope(config, scope);
+      return files.update(config, changes);
     },
   };
 }

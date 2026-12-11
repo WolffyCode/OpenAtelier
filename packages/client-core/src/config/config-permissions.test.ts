@@ -19,10 +19,16 @@ import { ConfigService } from './config-service.ts';
 
 const OWN = defineConfig({
   category: 'alice.settings',
+  scope: 'device',
   version: 1,
   schema: z.object({ isOn: z.boolean().default(false) }),
 });
-const OTHER = defineConfig({ category: 'bob.settings', version: 1, schema: z.object({}) });
+const OTHER = defineConfig({
+  category: 'bob.settings',
+  scope: 'device',
+  version: 1,
+  schema: z.object({}),
+});
 const roots: Context[] = [];
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => root.fiber.dispose()));

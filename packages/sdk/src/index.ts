@@ -1,4 +1,10 @@
-export { configPaths, defineConfig, type ConfigDefinition } from '@openatelier/config';
+export {
+  CONFIG_SCOPES,
+  configPaths,
+  defineConfig,
+  type ConfigDefinition,
+  type ConfigScope,
+} from '@openatelier/config';
 export * from '@openatelier/protocol';
 export type { Context } from 'cordis';
 export { z } from 'zod';
@@ -70,7 +76,7 @@ export {
   type ModelProviders,
   type StartupCanvas,
 } from './config-categories.ts';
-export type { ConfigStore } from './config.ts';
+export type { ConfigStore, HostConfigStore, ScopedConfigStore } from './config.ts';
 export { AGENT_SCENE } from './conversations.ts';
 export type {
   AgentListLease,

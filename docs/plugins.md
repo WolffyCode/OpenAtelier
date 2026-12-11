@@ -199,19 +199,20 @@ pnpm install
 
 ## 插件自己的配置
 
-用户要查看、手改和同步的设置放进配置。一个插件一类，在 `src/shared/index.ts` 导出 `config`，分类名必须等于插件 id：
+用户要查看、手改和同步的设置放进配置。一个插件一类，在 `src/shared/index.ts` 导出 `config`，分类名必须等于插件 id，`scope` 写明这类配置归谁：`device` 是这个客户端的（存在提供页面的那台主机上），`host` 是那台主机的：
 
 ```ts
 import { defineConfig, z } from '@openatelier/sdk';
 
 export const config = defineConfig({
   category: 'carol.regex',
+  scope: 'device',
   version: 1,
   schema: z.object({ isLive: z.boolean().default(false) }),
 });
 ```
 
-模型从 shared 导入声明，调用 `ctx.config.get(config)`、`ctx.config.update(config, changes)`、`ctx.config.watch(config, listener)`。配置值或者问题变化都会通知；观察返回取消函数，模型用 `ctx.effect` 管它。入口的 `inject` 加上 `config`。设置行用 `SettingsRow.configKey` 标出文件中的项名。真实加载与持久化的验证见 `tests/fixtures/plugins/test-cards` 的配置组件。
+模型从 shared 导入声明，调用 `ctx.config.get(config)`、`ctx.config.update(config, changes)`、`ctx.config.watch(config, listener)`；`host` 范围的分类在页面上经 `ctx.config.forHost(hostId)` 写明哪台再调这几个方法，混用在类型上编不过、运行时也抛。配置值或者问题变化都会通知；观察返回取消函数，模型用 `ctx.effect` 管它。入口的 `inject` 加上 `config`。设置行用 `SettingsRow.configKey` 标出文件中的项名。真实加载与持久化的验证见 `tests/fixtures/plugins/test-cards` 的配置组件。
 
 host 在插件启用、清单兼容且允许运行时加载 shared，登记配置后再起后台半；只有前端半的插件也能用。文件是 `config/plugins/<插件 id>.json`，首次写入带 `version` 和指向 `schemas/<插件 id>.schema.json` 的 `$schema`。手改文件会同步到页面，写错的项用默认值并报告问题。
 
