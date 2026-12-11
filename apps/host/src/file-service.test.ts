@@ -4,6 +4,7 @@
 import {
   chmod,
   mkdir,
+  mkdtemp,
   readdir,
   realpath,
   rm,
@@ -13,6 +14,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import {
   fsContract,
@@ -36,7 +38,6 @@ import {
 } from './testing/example-hosts.ts';
 import { connectFs, errorCodeOf, outputOf, type FsConnection } from './testing/fs-connection.ts';
 import { trashedNamesOf } from './testing/test-trash.ts';
-import { makeTrashableDirectory } from './testing/trashable-directory.ts';
 
 // 起真实进程要几百毫秒，机器忙时更久
 const HOST_START_TIMEOUT_MS = 30_000;
@@ -55,6 +56,11 @@ const HOSTS: readonly [string, () => Promise<ExampleHost>][] = [
   ['真实进程', startExampleHostProcess],
   ['进程内', () => startExampleHostInProcess()],
 ];
+
+// 改盘、进废纸篓的用例自己的目录，回解析过的路径（系统临时目录经符号链接）。测试 host 的废纸篓哪个卷都移得了，放哪都行
+async function scratchDirectory(): Promise<string> {
+  return realpath(await mkdtemp(join(tmpdir(), 'openatelier-fs-test-')));
+}
 
 function namesOf(page: FsPage): string[] {
   return page.entries.map((entry) => entry.name);
@@ -346,8 +352,7 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
   });
 
   test('改盘上的东西（需求 0046）：建空文件、改名、拷、挪，盘上真的变了；订着的目录收到推送', async () => {
-    // 挪的时候选「替换」会把原来那份移进测试 host 的废纸篓（数据目录旁边，改名移过去），所以建在同一个卷上
-    const directory = await makeTrashableDirectory();
+    const directory = await scratchDirectory();
     const stem = `定稿-${randomUUID()}`;
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
     await mkdir(join(directory, 'box'));
@@ -412,7 +417,7 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
   // 测试 host 的废纸篓是数据目录旁边的临时目录（需求 0254：测试不碰主人的废纸篓）；移进真废纸篓由 host-core 的 trash.test 验
   test('trash：移到废纸篓，原处没有了、废纸篓里有；不存在回 NOT_FOUND', async () => {
     const name = `openatelier-trash-${randomUUID()}.md`;
-    const directory = await makeTrashableDirectory();
+    const directory = await scratchDirectory();
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
     const file = join(directory, name);
     await writeFile(file, 'x');

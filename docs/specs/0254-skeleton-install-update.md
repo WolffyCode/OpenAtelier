@@ -135,3 +135,8 @@
 | A15      | 见下面送审前的快检                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 testkit 的 `startHostProcess` 默认入口从 `main.ts` 换成 `apps/host/src/testing/test-host.ts`（一审 S4），不传 `entry` 的调用方从此不再带仓库插件，涉及 `app-update.test`、`update-check-e2e`、testkit 自己的 `host-process.test`。核过：它们都用不到仓库插件，换了以后本机全过。
+
+测试废纸篓跨卷（Mac mini 快检在 8d04f12c 上挂的 4 条）：Mac mini 的家目录在外置卷上，`file-service.test` 改盘、进废纸篓的两条用例（真实进程、进程内各一遍）原来用 `makeTrashableDirectory` 把工作目录建在家目录的卷上——那是给系统废纸篓准备的；测试 host 改走测试废纸篓以后，测试废纸篓在系统临时目录那个卷上，`intoTestTrash` 只会改名，跨卷 `rename` 回 `EXDEV`，文件服务报 `INTERNAL`。改在根上两处：
+
+- `intoTestTrash` 不再假设同卷：改名回 `EXDEV` 就整个拷过去、再删掉原处（真废纸篓每个卷有一个，哪个卷上的东西都移得了；测试废纸篓只有一个，跨卷只能拷）。单测 `apps/host/src/testing/test-trash.test.ts`：换成回 `EXDEV` 的改名，文件、文件夹拷进去、内容都在、原处没了；东西不在同卷、跨卷都回 `NOT_FOUND`。
+- 文件服务测试不走系统废纸篓了，两条用例的目录直接放系统临时目录；`apps/host/src/testing/trashable-directory.ts` 和它的单测没人用了，进了废纸篓。只有测真系统废纸篓的 `trash.test.ts` 还用 host-core 的 `trashableRoots`。
