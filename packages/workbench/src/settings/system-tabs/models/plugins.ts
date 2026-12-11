@@ -1,5 +1,6 @@
 import type { PluginMarketMethod, PluginMarketView } from '@openatelier/client-core';
 import {
+  fsContract,
   RemoteError,
   type HostId,
   type PluginLog,
@@ -51,7 +52,7 @@ function stepCardStep(flow: StepFlow, operationId: string | null): SettingsStep 
 
 /** 一件事没做成：哪个操作、host 回的错误码（界面按码选话，不把 host 的中文原样写出来）。 */
 export interface PluginActionFailure {
-  readonly action: PluginMarketMethod;
+  readonly action: PluginMarketMethod | 'copy';
   readonly code: string;
 }
 
@@ -82,7 +83,7 @@ function followMarket<State extends { readonly market: PluginMarketView }>(
   update();
 }
 
-function failureOf(action: PluginMarketMethod, error: unknown): PluginActionFailure {
+function failureOf(action: PluginActionFailure['action'], error: unknown): PluginActionFailure {
   return { action, code: error instanceof RemoteError ? error.code : 'INTERNAL' };
 }
 
@@ -94,7 +95,7 @@ function sendInGesture<Output>(
   ctx: Context,
   self: FailureSelf,
   request: {
-    readonly action: PluginMarketMethod;
+    readonly action: PluginActionFailure['action'];
     readonly send: () => Promise<Output>;
     readonly onDone?: (output: Output) => Promise<void> | void;
   },
@@ -332,6 +333,14 @@ function reloadPlugin(ctx: Context, self: FailureSelf, id: string): Promise<void
   });
 }
 
+/** 关掉一条提示。 */
+function dismissNotice(ctx: Context, self: FailureSelf, noticeId: string): Promise<void> {
+  return sendInGesture(ctx, self, {
+    action: 'dismissNotice',
+    send: async () => callHost(ctx, 'dismissNotice', withHost(ctx, { noticeId })),
+  });
+}
+
 /** 「插件」页签起始那张卡：已安装和插件市场两页、顶上一条、提示。 */
 export const pluginsListModel = defineModel({
   type: 'openatelier.settings/plugins-list',
@@ -365,11 +374,7 @@ export const pluginsListModel = defineModel({
         rollback: ({ id }, self) => rollbackPlugin(ctx, self, id),
         setEnabled: (change, self) => setPluginEnabled(ctx, self, change),
         reload: ({ id }, self) => reloadPlugin(ctx, self, id),
-        dismissNotice: ({ noticeId }, self) =>
-          sendInGesture(ctx, self, {
-            action: 'dismissNotice',
-            send: async () => callHost(ctx, 'dismissNotice', withHost(ctx, { noticeId })),
-          }),
+        dismissNotice: ({ noticeId }, self) => dismissNotice(ctx, self, noticeId),
         dismissUninstalled: ({ id }, self) =>
           sendInGesture(ctx, self, {
             action: 'dismissUninstalled',
@@ -467,6 +472,12 @@ const DETAIL_COMMANDS = {
     risk: 'safe',
   },
   openLog: { input: emptyInput, output: z.void(), describe: '往右开这个插件的日志', ...OPEN },
+  dismissNotice: {
+    input: z.object({ noticeId: z.string() }),
+    output: z.void(),
+    describe: '关掉这个插件的一条提示',
+    ...OPEN,
+  },
   startUninstall: {
     input: emptyInput,
     output: z.void(),
@@ -579,6 +590,7 @@ export const pluginDetailModel = defineModel({
         openLog: async () => {
           await ctx.open.request({ kind: PLUGIN_LOG_KIND, target: { id } });
         },
+        dismissNotice: ({ noticeId }, self) => dismissNotice(ctx, self, noticeId),
         startUninstall: (_input, self) => startUninstall(ctx, self, id),
         setTrashData: ({ shouldTrashData }, { getState, setState }) =>
           setState({ ...getState(), uninstall: { ...getState().uninstall, shouldTrashData } }),
@@ -596,6 +608,8 @@ export interface PluginStepState {
   readonly market: PluginMarketView;
   /** 导入：主机上包的路径。 */
   readonly path: string;
+  /** 导入：照路径框里的字补全的主机上的路径（文件夹和 .oaplugin）。 */
+  readonly suggestions: readonly string[];
   /** 确认卡上勾掉的（一起改过的那几个能勾掉）。 */
   readonly unchecked: readonly string[];
   readonly failure: PluginActionFailure | null;
@@ -639,6 +653,48 @@ const STEP_COMMANDS = {
 } as const;
 
 type StepSelf = CommandContext<PluginStepState>;
+
+const PACKAGE_EXTENSION = '.oaplugin';
+const SUGGESTION_LIMIT = 20;
+
+/** 主机上照这几个字补全的路径：文件夹和 .oaplugin 包；连不上、出错就不给（路径框照样能手写）。 */
+async function suggestionsFor(ctx: Context, path: string): Promise<string[]> {
+  const hosts = ctx.get('hosts');
+  const hostId = hostIdOf(ctx);
+  if (hosts === undefined || hostId === null || path.trim() === '') {
+    return [];
+  }
+  try {
+    const { items } = await hosts
+      .proxy(fsContract)
+      .call('suggest', { hostId, input: path, kinds: ['dir', 'file'], limit: SUGGESTION_LIMIT });
+    return items
+      .filter((item) => item.kind === 'dir' || item.path.endsWith(PACKAGE_EXTENSION))
+      .map((item) => item.path);
+  } catch (error) {
+    // 补全只是帮手：出错不挡导入，记一条
+    ctx.logger('settings').warn('补全插件包的路径没成', error);
+    return [];
+  }
+}
+
+// 导入卡一打开，路径框先放主机的「下载」目录（包多半是下载来的）；没有就空着
+async function startAtDownloads(ctx: Context, self: StepSelf): Promise<void> {
+  const hosts = ctx.get('hosts');
+  const hostId = hostIdOf(ctx);
+  if (hosts === undefined || hostId === null) {
+    return;
+  }
+  try {
+    const places = await hosts.proxy(fsContract).call('places', { hostId });
+    const start = places.known.downloads ?? places.known.home;
+    if (self.getState().path === '') {
+      self.setState({ ...self.getState(), path: `${start}/` });
+    }
+  } catch (error) {
+    ctx.logger('settings').warn('读不到主机的「下载」目录', error);
+  }
+}
 
 function importNow(ctx: Context, self: StepSelf): Promise<void> {
   const { path, tracking } = self.getState();
@@ -694,6 +750,7 @@ export const pluginStepModel = defineModel({
       tracking: { ...params, confirmed: null, isCanceled: false },
       market: marketOf(ctx),
       path: '',
+      suggestions: [],
       unchecked: [],
       failure: null,
     };
@@ -701,7 +758,14 @@ export const pluginStepModel = defineModel({
       state,
       commands: {
         reveal: () => undefined,
-        setPath: ({ path }, { getState, setState }) => setState({ ...getState(), path }),
+        setPath: async ({ path }, self) => {
+          self.setState({ ...self.getState(), path });
+          const suggestions = await suggestionsFor(ctx, path);
+          // 等补全的时候又改了字：这一份作废
+          if (self.getState().path === path) {
+            self.setState({ ...self.getState(), suggestions });
+          }
+        },
         importLocal: (_input, self) => importNow(ctx, self),
         setChecked: ({ id, isChecked }, { getState, setState }) => {
           const others = getState().unchecked.filter((each) => each !== id);
@@ -713,7 +777,12 @@ export const pluginStepModel = defineModel({
           await ctx.open.request(pluginDetailStep(id));
         },
       },
-      start: (self) => followMarket(ctx, self),
+      start: (self) => {
+        followMarket(ctx, self);
+        if (params.flow === 'import') {
+          void startAtDownloads(ctx, self);
+        }
+      },
     };
   },
 });
@@ -734,6 +803,13 @@ export const pluginLogModel = defineModel({
   commands: {
     reveal: revealCommandOf(logParams, '打开到这个插件的日志时调：什么都不做'),
     refresh: { input: emptyInput, output: z.void(), describe: '再读一次日志', ...OPEN },
+    copy: {
+      input: emptyInput,
+      output: z.void(),
+      describe: '把读到的日志拷进系统剪贴板',
+      ...GESTURE,
+      risk: 'safe',
+    },
   },
   identity: (state: PluginLogState) => ({ id: state.id }),
   create(ctx: Context, { id }: { id: string }) {
@@ -749,6 +825,20 @@ export const pluginLogModel = defineModel({
       commands: {
         reveal: () => undefined,
         refresh: (_input, self) => read(self),
+        copy: (_input, self) => {
+          const lines = self.getState().log?.lines ?? [];
+          const text = lines.map((line) => `${line.at} ${line.level} ${line.text}`).join('\n');
+          return sendInGesture(ctx, self, {
+            action: 'copy',
+            send: async () => {
+              const clipboard = ctx.get('clipboard');
+              if (clipboard === undefined) {
+                throw new RemoteError({ code: 'UNAVAILABLE', message: '没有剪贴板' });
+              }
+              await clipboard.writeText(text);
+            },
+          });
+        },
       },
       start: (self) => {
         void read(self);
