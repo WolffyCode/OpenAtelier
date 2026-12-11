@@ -26,25 +26,31 @@
 - [ ] B7：软件更新现有测试原样过（`apps/desktop`、`apps/host` 的 app-update 相关单测，`update-check-e2e`）；`pnpm test:update-install` 跑一遍，结果记进验收记录。
 - [ ] B8：顺手修 K9 的偶发：`apps/host/src/plugin-operations.test.ts`「你停用的插件更新、退回以后照旧停着」改成等列表推到期望的版本再断言（等事件，不加 sleep）。
 
-## 已定的默认
+## 已定的默认（主对话 2026-12-11 认可）
 
-（待主对话认可）
+| 默认                                                                                                                                | 理由                                                                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `holdPlugins` 拿不到回答：记一条日志、写明是哪一种（连不上 host.sock、超时、回 404 是 0258 以前的 host、回 500 是 host 出错），照装 | 跟 `confirmInstall` 一样尽力而为；软件更新是修好坏掉的 host 的出路，不能被 host 挡住。插件换到一半被停，下次启动由插件仓的状态机收拾（「试用中」、上一个版本都在）；设计第 10.4 节本来就预期主进程会超时照装 |
+| 关队列放在位置检查之后、`confirmInstall` 之前                                                                                       | 位置不对用户要先挪应用，关了也白关；`confirmInstall` 最多 10 秒，关上以后再问，排到的插件换上不会在这 10 秒里开始                                                                                            |
+| 判下来要装：不发 `releasePlugins`                                                                                                   | 应用马上退出、host 跟着停；换包失败退回旧版时旧版的 host 是新起的，队列本来就开着。判下来要装、应用却没在 2 分钟内退出（比如退出时卡住），靠 host 关着 2 分钟自己打开兜底                                    |
 
-| 默认                                                                                                    | 理由                                                                                                                                                               |
-| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `holdPlugins` 拿不到回答（连不上、超时、旧 host 没有这条路由回 404、host 出错回 500）：记一条日志，照装 | 跟 `confirmInstall` 一样尽力而为；软件更新是修好坏掉的 host 的出路，不能被 host 挡住。插件换到一半被停，下次启动由插件仓的状态机收拾（「试用中」、上一个版本都在） |
-| 关队列放在位置检查之后、`confirmInstall` 之前                                                           | 位置不对用户要先挪应用，关了也白关；`confirmInstall` 最多 10 秒，关上以后再问，排到的插件换上不会在这 10 秒里开始                                                  |
-| 判下来要装：不发 `releasePlugins`                                                                       | 应用马上退出、host 跟着停；换包失败退回旧版时旧版的 host 是新起的，队列本来就开着                                                                                  |
-
-## 跟方案、设计的出入
-
-（待主对话认可）
+## 跟方案、设计的出入（主对话 2026-12-11 认可）
 
 1. **请求的写法**：设计只写了 `holdPlugins`、`releasePlugins` 两个名字。照 `host.sock` 现有的两条（`/app-update/confirm-install`、`/app-update/install-result`）写成 `POST /plugins/hold`、`POST /plugins/release`，回答放在 `{ answer }` 里。
-2. **判下来要装、但应用已在退出也发 `releasePlugins`**（B5）：设计只写了「问完决定不装」，这一种也是不装。
+2. **判下来要装、但应用已在退出也发 `releasePlugins`**（B5）：设计只写了「问完决定不装」。「不装」以实际结果为准，不看判断：只要最后没换包，就打开队列。
 3. **插件仓读不出时 `hold` 回 `held`**：这时没有插件能换，没有可关的。
+4. **「关着 2 分钟自己打开」不在〔服务〕层等真 2 分钟**：K9 的 `operation-queue.test.ts` 用假时钟测过（关着时确认的换上没到 2 分钟照样等、到了接着走）；这份〔服务〕层测的是经 `host.sock` 关的就是那个队列（关着时确认的更新排队等、`release` 以后接着走）。真 host 进程用的是系统时钟，等 2 分钟会让这组测试多跑 2 分钟。
 
 ## 验收记录
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+| 验收标准 | 怎么验的                                                                                                                                                                                                                                                                                                    |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1、B2   | `apps/host/src/shell-socket.test.ts`「插件队列的两条路由」：经启动器 `holdPlugins` 拿到队列的回答（`held`、`busy`）、`releasePlugins` 打开，队列收到的先后对；host 不在时启动器报 `ENOENT`。插件仓读不出回 `held` 的分支是 `host.ts` 的 `NOTHING_TO_HOLD`（这种 host 起不来市场，〔服务〕层搭不出，代码审） |
+| B3       | `apps/desktop/src/app-update-install.test.ts`「换包前先关插件队列」：关上了能装，请求是先 hold 再 confirm、不 release；`busy` 不装、不再 confirm、不 release；撤回、包版本不对都在 confirm 之后 release；位置不对一个请求都不发；0258 以前的 host（没有这条路由）记一条照装                                 |
+| B4       | 同上「回到上一个版本：同样先关」：`busy` 不退；包没核过 release                                                                                                                                                                                                                                             |
+| B5       | `apps/desktop/src/main.ts` 的 `decideAndQuit`：`installGate.commit()` 没过时调 `releasePluginQueue`（主进程入口起 Electron，没有单测，代码审）                                                                                                                                                              |
+| B6       | `apps/host/src/plugin-operations.test.ts`「软件换包前关插件队列」两条（真 host 进程）：慢起的演示服务 v2 换上中 `holdPlugins` 回 `busy`，换完再关回 `held`；关着时确认的更新排着队、版本还是 v1、列表有「软件正在更新」，`releasePlugins` 后换到 v2、提示撤掉。2 分钟见出入第 4 条                          |
+| B7       | 软件更新现有测试原样过：`apps/desktop/src`、`apps/host` 的 app-update/launcher/shell-socket、`packages/host-core/src/updates`、`packages/protocol/src` 都在下面那趟里；`pnpm test:update-install` 见下                                                                                                      |
+| B8       | 「你停用的插件更新、退回以后照旧停着」两处 `confirmed` 后加 `watch.until(() => settled(…))`，等列表推到 v2、v1 再断言                                                                                                                                                                                       |
+
+单测：`pnpm test apps/host/src/plugin-operations.test.ts apps/host/src/shell-socket.test.ts apps/host/src/app-update.test.ts apps/host/src/launcher.test.ts apps/desktop/src packages/host-core/src/plugins/market packages/host-core/src/updates packages/protocol/src` 774 条全过。

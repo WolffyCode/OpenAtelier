@@ -347,7 +347,22 @@ describe('换包前先关插件队列（需求 0258）', () => {
       await hostAnswering(app.hostHome, { verdict: 'install' });
 
       expect((await prepareInstall(app, NEXT)).kind).toBe('ready');
-      expect(logs.join('\n')).toContain('换包前没能关上插件队列，照装');
+      expect(logs.join('\n')).toContain(
+        '换包前没能关上插件队列，照装：host 没回插件队列关没关上：回 404，没有这条路由（0258 以前的 host）',
+      );
+    },
+    SIGNING_TIMEOUT_MS,
+  );
+
+  test(
+    'host 不在（连不上 host.sock）：日志写明是连不上，照装',
+    async () => {
+      const logs: string[] = [];
+      const app = runningAppIn(newRoot(), { log: (message) => logs.push(message) });
+      signedApp(appUpdatePaths(app.hostHome).stagedAppOf(NEXT, APP_NAME), '1.1.0');
+
+      expect((await prepareInstall(app, NEXT)).kind).toBe('ready');
+      expect(logs.join('\n')).toContain('换包前没能关上插件队列，照装：连不上 host.sock');
     },
     SIGNING_TIMEOUT_MS,
   );

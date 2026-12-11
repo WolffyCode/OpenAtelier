@@ -117,6 +117,8 @@ const MAX_LAUNCH_ATTEMPTS = 20;
 const STDERR_TAIL_CHARACTERS = 4000;
 const OK = 200;
 const NO_CONTENT = 204;
+const NOT_FOUND = 404;
+const INTERNAL_ERROR = 500;
 /** 经 host.sock 问 host 的事最多等这么久：装更新前 host 拿一次总清单最多 10 秒（设计第 8.2 节），再留些余量。 */
 const SHELL_SOCKET_TIMEOUT_MS = 15_000;
 
@@ -219,10 +221,17 @@ function postToShellSocket(home: string, path: string, body: unknown): Promise<S
         response.on('error', reject);
       },
     );
-    sent.on('timeout', () =>
-      sent.destroy(new Error(`host.sock ${String(SHELL_SOCKET_TIMEOUT_MS)} 毫秒没有回应`)),
+    let isTimedOut = false;
+    sent.on('timeout', () => {
+      isTimedOut = true;
+      sent.destroy(new Error(`超时：host.sock ${String(SHELL_SOCKET_TIMEOUT_MS)} 毫秒没有回应`));
+    });
+    // 日志里分得清是连不上还是超时（需求 0258）
+    sent.on('error', (error) =>
+      reject(
+        isTimedOut ? error : new Error(`连不上 host.sock：${error.message}`, { cause: error }),
+      ),
     );
-    sent.on('error', reject);
     sent.end(JSON.stringify(body));
   });
 }
@@ -276,6 +285,17 @@ export async function recordAppInstallResult(
   }
 }
 
+/** host.sock 回的不是要的那样：哪个状态码、是什么意思（日志里分得清是哪一种，需求 0258）。 */
+function replyProblemOf(reply: ShellSocketReply): string {
+  if (reply.status === NOT_FOUND) {
+    return '回 404，没有这条路由（0258 以前的 host）';
+  }
+  if (reply.status === INTERNAL_ERROR) {
+    return '回 500，host 出错了';
+  }
+  return reply.status === undefined ? '没有状态码' : `回 ${String(reply.status)}，回答的格式不对`;
+}
+
 /**
  * 软件换包前请本机 host 关上插件的操作队列（需求 0258，设计第 10.4 节）：有插件正在换回 `busy`（不等），没有就关上回
  * `held`，之后排到的插件换上等着，直到 {@link releasePlugins} 或者 2 分钟后 host 自己打开。
@@ -286,7 +306,7 @@ export async function holdPlugins(home: string): Promise<PluginHoldAnswer> {
   const parsed =
     reply.status === OK ? pluginHoldReplySchema.safeParse(jsonOf(reply.text)) : undefined;
   if (parsed?.success !== true) {
-    throw new Error(`host 没回插件队列关没关上：${reply.status ?? '没有状态码'}`);
+    throw new Error(`host 没回插件队列关没关上：${replyProblemOf(reply)}`);
   }
   return parsed.data.answer;
 }
@@ -298,7 +318,7 @@ export async function holdPlugins(home: string): Promise<PluginHoldAnswer> {
 export async function releasePlugins(home: string): Promise<void> {
   const reply = await postToShellSocket(home, PLUGIN_RELEASE_PATH, {});
   if (reply.status !== NO_CONTENT) {
-    throw new Error(`host 没打开插件队列：${reply.status ?? '没有状态码'}`);
+    throw new Error(`host 没打开插件队列：${replyProblemOf(reply)}`);
   }
 }
 

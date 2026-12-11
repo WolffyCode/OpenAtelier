@@ -161,8 +161,8 @@ describe('插件队列的两条路由（需求 0258）', () => {
 
   test('host 不在（数据目录里没有 host.sock）：启动器抛错，由主进程决定怎么办', async () => {
     const home = await newRoot();
-    await expect(holdPlugins(home)).rejects.toThrow('ENOENT');
-    await expect(releasePlugins(home)).rejects.toThrow('ENOENT');
+    await expect(holdPlugins(home)).rejects.toThrow('连不上 host.sock');
+    await expect(releasePlugins(home)).rejects.toThrow('连不上 host.sock');
   });
 });
 
