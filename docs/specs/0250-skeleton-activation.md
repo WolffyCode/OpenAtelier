@@ -34,7 +34,7 @@
 - [ ] A9：**验收 17**：K13a 的「import 时就让 host 退出」那一版演示服务放成当前版、上一版是能起的一版：host 起来触发它，`installed.json` 先有 `trial` 再 import，host 以退出码 1 退出；再起 host，`trial` 被判成 `crashed-during-trial`：当前版换回上一版、`skipped` 是坏版本、坏版本目录删了、`fallback` 记下，上一版起来了。〔服务〕
 - [ ] A10：**正常退出先删 `trial` 再停插件**：host 收到 SIGTERM（或标准输入关了），`installed.json` 里的 `trial` 先删干净、写好，再停插件；有个插件停的时候卡住、拖到 10 秒强退，`trial` 也已经删了，下次启动不判它起不来。〔服务〕
 - [ ] A11：**`ctx.app` 换成新形状**（需求 0238「旧东西由谁删」表归 K5 的两行）：两侧 `ctx.app` 是 `{ version, channel, pluginApi, keyboardPlatform }`，`pluginApi` 是这一侧的 `PluginApiRange`；旧的 `AppInfo.api`、`AppInfo.paths` 删掉，后台部分另有 `ctx.paths = { privateWorkspaces }`。`PLUGIN_SERVICES`、`PluginSide` 的 `'client'` 删净。附 grep 命令和输出。
-- [ ] A12：现有测试照过：测试构建的夹具（`test-cards`、`demo-backend`）也走注册、触发；`apps/host` 用 `demo-backend` 后台部分的测试先 `activate` 再用。待改造名单不加任何一行。
+- [ ] A12：现有测试照过：测试构建的夹具（`test-cards`、`demo-backend`）也走注册、触发；`apps/host` 用 `demo-backend` 后台部分的测试先 `activate` 再用。不为第 1 版插件留任何兼容（主人 2026-12-11 定：它们由 0251 删掉，机制做完后按新实现重做）。
 
 ## 设计
 
@@ -142,4 +142,4 @@ K15（0245）先合进长期分支（0135a956），K5 已变基上去。K5 不�
 | A9       | `apps/host/src/activation.test.ts`「验收 17」：先记 `trial`、host 以退出码 1 退出；再起 host，`welcome.plugins` 是上一版，`installed.json` 记 `skipped`、`fallback.now = 'previous'`、`crashed-during-trial`。启动那一步另有单测 `plugin-startup.test.ts`「上次留下的试用中」                                                                                                       |
 | A10      | `apps/host/src/activation.test.ts`「正常退出先删 trial」（SIGTERM 退出码 0，`installed.json` 没有 `trial`）；顺序：`PluginService.stop` 先 `prepareToStop()`（记 `host-stopping`）再停插件，`host-activator.test.ts`「先删掉所有 trial 写好」。「有插件停不下来、拖到 10 秒强退」没另写进程级用例：`trial` 在停任何插件之前已经写好，强退碰不到它                                   |
 | A11      | `git grep -nE "PLUGIN_SERVICES\|PluginSide\|isPluginServiceName\|PluginServiceName\|app\.paths\|AppInfo\['paths'\]\|\bapi: PLUGIN_API"`（排除 `docs`、名单里的 6 个插件目录）只剩 `packages/protocol/src/config.ts:28` 一句注释提到 `ctx.app.paths.secrets`，照接口点 K14 ③ 归 K14 删；`pnpm typecheck` 过                                                                          |
-| A12      | 全量单测 344 个文件、3717 条过（`vitest run --maxWorkers=4`）；`apps/host` 的 `plugins.test.ts`、`state.test.ts` 先 `activatePlugins` 再用 `demo-backend`；待改造名单没加一行                                                                                                                                                                                                       |
+| A12      | 全量单测 344 个文件、3717 条过（`vitest run --maxWorkers=4`）；`apps/host` 的 `plugins.test.ts`、`state.test.ts` 先 `activatePlugins` 再用 `demo-backend`；没为第 1 版插件留兼容（0251 已删掉它们和待改造名单）                                                                                                                                                                     |
