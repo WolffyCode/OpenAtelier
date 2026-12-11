@@ -176,6 +176,15 @@ describe('列表卡：已安装和插件市场（需求 0257）', () => {
     await expect.element(page.getByRole('button', { name: '安装' })).toBeDisabled();
   });
 
+  test('连不上：「全部更新（1）」灰着，直接发 updateAll 也不发到 host', async () => {
+    const offline = { fetchedAt: AT, sequence: 1, isChecking: false, error: { kind: 'network' } };
+    const updatable = { ...SERVICE, hasUpdate: true, latest: LATEST };
+    const { peer, model } = await showList([updatable], { index: offline });
+    await expect.element(page.getByRole('button', { name: '全部更新（1）' })).toBeDisabled();
+    await model.dispatch('updateAll', {});
+    expect(peer.requests(`${METHOD}update`)).toHaveLength(0);
+  });
+
   test('从没拉到过又连不上：黄条换一句，不留空括号', async () => {
     const never = {
       fetchedAt: null,

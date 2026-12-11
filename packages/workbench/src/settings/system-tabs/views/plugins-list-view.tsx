@@ -393,6 +393,7 @@ function TopBar(props: { readonly top: ListView['top']; readonly model: ListHand
         <button
           type={PLAIN_BUTTON}
           className={styles.primary}
+          disabled={!top.isUpdateAllEnabled}
           onClick={() => void model.dispatch('updateAll', {})}
         >
           {formatMessage(text.texts.updateAll, { count: top.updateAllCount })}

@@ -1,5 +1,5 @@
 import type { IndexStatus, PluginList, PluginNotice } from '@openatelier/protocol';
-import { hasProblem, isInstalled, updatableIdsOf } from './plugin-cards.ts';
+import { cardContextOf, hasProblem, isInstalled, updatableIdsOf } from './plugin-cards.ts';
 
 /*
  * 「界面插件」页签顶上的提示和左栏的角标（需求 0257，设计第 14.1、14.7 节，设置定稿第 4.4.2、4.4.9 节）。都是纯函数。
@@ -112,7 +112,11 @@ function indexNoticeOf(index: IndexStatus): NoticeView | undefined {
   };
 }
 
-// 「n 个插件有新版本」数装着、有新版本的；「全部更新」只在有能更新的（不用先更新软件的）时候给
+// 「n 个插件有新版本」数装着、有新版本的；「全部更新」只在有能更新的（不用先更新软件的）、又连得上的时候给
+function canUpdateAll(list: PluginList): boolean {
+  return updatableIdsOf(list).length > 0 && !cardContextOf(list).isOffline;
+}
+
 function updatesNoticeOf(list: PluginList): NoticeView | undefined {
   const count = updateCountOf(list);
   if (count === 0) {
@@ -126,7 +130,7 @@ function updatesNoticeOf(list: PluginList): NoticeView | undefined {
     code,
     params: { count },
     pluginId: undefined,
-    actions: updatableIdsOf(list).length > 0 ? ['update-all'] : [],
+    actions: canUpdateAll(list) ? ['update-all'] : [],
     wording: 'page',
   };
 }

@@ -7,6 +7,7 @@ import {
   fsContract,
   RemoteError,
   type HostId,
+  type PluginList,
   type PluginLog,
   type pluginsContract,
   type RpcInput,
@@ -324,9 +325,10 @@ const LIST_COMMANDS = {
 
 type ListSelf = CommandContext<PluginsListState>;
 
-/** 更新所有能更新的；一个都没有就什么都不发。 */
-function updateAll(ctx: Context, self: FailureSelf, ids: readonly string[]): Promise<void> {
-  if (ids.length === 0) {
+/** 更新所有能更新的；一个都没有、或者连不上（按钮灰着）就什么都不发。 */
+function updateAll(ctx: Context, self: FailureSelf, list: PluginList): Promise<void> {
+  const ids = updatableIdsOf(list);
+  if (ids.length === 0 || cardContextOf(list).isOffline) {
     return Promise.resolve();
   }
   return startFlow(ctx, self, { action: 'update', ids });
@@ -397,7 +399,7 @@ function runNoticeAction(
     logs: () => openStep(ctx, logStep(id)),
     reload: () => reloadPlugin(ctx, self, id),
     rollback: () => startFlow(ctx, self, { action: 'rollback', ids: [id] }),
-    'update-all': () => updateAll(ctx, self, updatableIdsOf(list)),
+    'update-all': () => updateAll(ctx, self, list),
     check: () => checkNow(ctx, self),
   };
   return runs[request.action]();
@@ -441,7 +443,7 @@ function listCommandsOf(ctx: Context) {
     check: (_input: unknown, self: ListSelf) => checkNow(ctx, self),
     updateAll: (_input: unknown, self: ListSelf) => {
       const { list } = self.getState().market;
-      return updateAll(ctx, self, list === undefined ? [] : updatableIdsOf(list));
+      return list === undefined ? Promise.resolve() : updateAll(ctx, self, list);
     },
     runCardAction: ({ id }: { id: string }, self: ListSelf) => runCardAction(ctx, self, id),
     confirmDisable: ({ id }: { id: string }, self: ListSelf) => {
@@ -756,7 +758,7 @@ function cancelOnClose(ctx: Context, operationId: string | null): void {
   const cancel = async (): Promise<unknown> =>
     callHost(ctx, 'cancel', withHost(ctx, { operationId }));
   cancel().catch((error: unknown) => {
-    // 卡已经关了，没处显示：记一条，操作照 host 的超时收掉
+    // 卡已经关了，没处显示，只能记一条；host 的确认卡没有超时，这次操作要等 host 重启才收掉
     ctx.logger('settings').warn('关卡时取消插件操作没成', error);
   });
 }

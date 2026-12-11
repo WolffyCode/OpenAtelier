@@ -299,6 +299,8 @@ export interface PluginsListView {
     readonly isChecking: boolean;
     /** 「全部更新（n）」的 n：能更新的个数，0 不出按钮。 */
     readonly updateAllCount: number;
+    /** 连不上时「全部更新」灰着（要下载，跟卡上的更新一样）。 */
+    readonly isUpdateAllEnabled: boolean;
   };
   readonly notices: readonly NoticeView[];
   readonly installed: InstalledPage | null;
@@ -315,6 +317,7 @@ export function pluginsListViewOf(input: ListInput, displayOf: DisplayOf): Plugi
       fetchedAt: list.index.fetchedAt,
       isChecking: list.index.isChecking,
       updateAllCount: updatableIdsOf(list).length,
+      isUpdateAllEnabled: !cardContextOf(list).isOffline,
     },
     notices: noticesOf(list),
     installed: page === 'installed' ? installedPageOf(list, input.installedFilters, options) : null,

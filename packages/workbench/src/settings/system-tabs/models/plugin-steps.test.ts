@@ -259,6 +259,25 @@ describe('步骤卡要画的（需求 0257，定稿第 4.4.7 节）', () => {
         isNothingChanged: true,
       },
     );
+    // 没装全：装上了一部分，不写「什么都没变」
+    const partial = {
+      list: testPluginList({
+        notices: [
+          {
+            id: 'n',
+            operationId: OPERATION,
+            problem: { code: 'partial-install', params: { installed: 'a', failed: 'b' }, at: AT },
+          },
+        ],
+      }),
+      cards: [],
+    };
+    expect(
+      stepViewOf({ tracking: MARKET, market: partial, unchecked: [], path: '' }),
+    ).toMatchObject({
+      phase: { step: 'failed' },
+      isNothingChanged: false,
+    });
     const importing: StepTracking = { ...MARKET, flow: 'import', retry: null };
     expect(
       stepViewOf({ tracking: importing, market: failed, unchecked: [], path: '' }).primary,

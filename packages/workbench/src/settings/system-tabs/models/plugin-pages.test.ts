@@ -237,6 +237,17 @@ test('列表卡：顶上「全部更新（n）」数能更新的、0 个不出�
     displayOf,
   );
   expect(onlyBlocked.top.updateAllCount).toBe(0);
+  // 连不上：「全部更新」灰着（个数照写），蓝条不带「全部更新」
+  const offlineList = testPluginList({
+    plugins: LIST.plugins,
+    index: { fetchedAt: AT, sequence: 1, isChecking: false, error: { kind: 'network' } },
+  });
+  const offline = pluginsListViewOf({ ...input, list: offlineList }, displayOf);
+  expect(offline.top).toMatchObject({ updateAllCount: 1, isUpdateAllEnabled: false });
+  expect(installed.top.isUpdateAllEnabled).toBe(true);
+  expect(offline.notices.find((notice) => notice.code === 'updates-available')?.actions).toEqual(
+    [],
+  );
   // 「n 个插件有新版本」照样写，只是不带「全部更新」
   expect(onlyBlocked.notices).toMatchObject([
     { code: 'updates-available', params: { count: 1 }, actions: [] },

@@ -73,10 +73,11 @@ export interface StepCardView {
   readonly canCancel: boolean;
 }
 
+const PARTIAL_INSTALL = 'partial-install';
 const FAILED_CODES: ReadonlySet<string> = new Set([
   'operation-failed',
   'import-rejected',
-  'partial-install',
+  PARTIAL_INSTALL,
 ]);
 const SWAP_OPERATIONS: ReadonlySet<string> = new Set(['queued', 'swapping', 'reloading']);
 const CANCELABLE_STEPS: ReadonlySet<StepName> = new Set(['pick', 'download', 'verify', 'confirm']);
@@ -314,6 +315,14 @@ function cancelOf(view: StepCardView): StepView['cancel'] {
   return { isEnabled: view.canCancel || view.phase.step === 'pick' };
 }
 
+// 没做成、取消了才是「什么都没变」；没装全（partial-install）是装上了一部分，不能这么写
+function isNothingChanged(phase: StepPhase): boolean {
+  if (phase.step === 'canceled') {
+    return true;
+  }
+  return phase.step === 'failed' && phase.problem.code !== PARTIAL_INSTALL;
+}
+
 /** 步骤卡此刻要画的：`unchecked` 是确认卡上勾掉的，`path` 是导入时路径框里的字。 */
 export function stepViewOf(input: {
   readonly tracking: StepTracking;
@@ -338,6 +347,6 @@ export function stepViewOf(input: {
     confirm,
     cancel: cancelOf(view),
     primary: primaryOf(view, input, confirm),
-    isNothingChanged: phase.step === 'failed' || phase.step === 'canceled',
+    isNothingChanged: isNothingChanged(phase),
   };
 }
