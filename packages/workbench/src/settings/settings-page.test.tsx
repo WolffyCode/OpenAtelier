@@ -63,12 +63,13 @@ async function openLevels(...names: readonly string[]) {
 
 /** 等整排滚到这张最右边的卡：它的右边离页边 12。 */
 async function settledAtLastCard(title: string): Promise<void> {
+  await expect.poll(() => rightGapOf(title)).toBe(CARD_GAP);
+}
+
+/** 这张卡的右边离页边多远（整张露出来、右边留好间距时是 12）。 */
+function rightGapOf(title: string): number {
   const region = settingsRegion.element().getBoundingClientRect();
-  await expect
-    .poll(() =>
-      Math.round(region.right - settingsCard(title).element().getBoundingClientRect().right),
-    )
-    .toBe(CARD_GAP);
+  return Math.round(region.right - settingsCard(title).element().getBoundingClientRect().right);
 }
 
 /** 等卡都进完场：进场时在挪、在变大，量出来的位置是半路上的。 */
@@ -350,9 +351,37 @@ describe('一排固定的卡', () => {
       settingsCard('甲乙丙甲').getByRole('button', { name: '乙', exact: true }),
     );
     await expect.poll(() => deck.scrollLeft, { interval: 5 }).toBeGreaterThan(before);
+    // 打断时卡确实还在半路（机器慢到已经滚完，这条就测不到东西）
+    expect(rightGapOf('甲乙丙甲乙')).not.toBe(CARD_GAP);
     // 半路上来一下别的滚动（像浏览器为露出聚焦的输入框挪的那一下）：平滑滚动就停在这里
     deck.scrollTo({ left: deck.scrollLeft + 1, behavior: 'instant' });
     await settledAtLastCard('甲乙丙甲乙');
+  });
+
+  test('开新卡滚到一半你自己用滚轮往回滚了：照你的来，停下以后不拽回新卡（需求 0257）', async () => {
+    await openLevels('乙', '丙', '甲');
+    await settledAtLastCard('甲乙丙甲');
+    const deck = document.querySelector('[data-settings-column]')?.parentElement;
+    if (deck === null || deck === undefined) {
+      throw new Error('设置页里没有那一排卡');
+    }
+    const before = deck.scrollLeft;
+    await userEvent.click(
+      settingsCard('甲乙丙甲').getByRole('button', { name: '乙', exact: true }),
+    );
+    await expect.poll(() => deck.scrollLeft, { interval: 5 }).toBeGreaterThan(before);
+    const settled = new Promise((resolve) => {
+      deck.addEventListener('scrollend', resolve, { once: true });
+    });
+    // 按着 Shift 滚轮横着挪那一排（需求 0082）：往回滚
+    settingsCard('甲乙丙甲')
+      .element()
+      .dispatchEvent(
+        new WheelEvent('wheel', { deltaY: -300, shiftKey: true, bubbles: true, cancelable: true }),
+      );
+    await settled;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(rightGapOf('甲乙丙甲乙')).toBeLessThan(CARD_GAP);
   });
 
   test('在卡的内容上竖着滚只归这张卡，那一排不跟着横着走（需求 0073）', async () => {

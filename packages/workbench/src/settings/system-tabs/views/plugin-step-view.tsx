@@ -132,7 +132,7 @@ function RunningBody(props: {
   return <ProgressStep progress={undefined} label={label} />;
 }
 
-// 这一步的内容：走完的写生效，没做成的写哪一关、为什么，取消的写什么都没变
+// 这一步的内容：走完的写生效，没做成的写哪一关、为什么，取消的写已取消（「什么都没变」只在底下一排左边写）
 function PhaseBody(props: {
   readonly view: StepView;
   readonly state: PluginStepState;

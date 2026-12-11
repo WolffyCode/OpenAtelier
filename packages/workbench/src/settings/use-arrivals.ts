@@ -12,6 +12,7 @@ const SMOOTH: ScrollBehavior = 'smooth';
 const INSTANT: ScrollBehavior = 'instant';
 const WARN = 'warn';
 const SCROLL_END = 'scrollend';
+const WHEEL = 'wheel';
 /** 等这么久还没收到 scrollend（浏览器没发、或者根本没滚起来）就不等了，撤掉监听。 */
 const SETTLE_WAIT_MS = 2000;
 
@@ -39,6 +40,7 @@ function revealColumn(
  * 平滑滚过去会被半路打断：开卡后马上在新卡里打字，浏览器为了露出输入框自己滚一下，平滑滚动就停在「输入框刚露全」的地方，
  * 卡右边连同底下的按钮被裁掉（需求 0257 量出来的）。滚动停下时那一列还没整个露出来，就立刻补到位，只补这一次。
  * 等不到 scrollend 就到点撤掉；回撤掉的函数（新卡又来了、设置关了时调）。`columnOf` 在停下那一刻再找这张卡在第几列，卡已经关了是 -1，不补。
+ * 半路你自己用滚轮滚了：照你的来，不补（不拦按下、按键：点进输入框、打字也会触发它们，正是要补的那种）。
  */
 function settleAfterScroll(
   deck: HTMLElement,
@@ -46,6 +48,7 @@ function settleAfterScroll(
 ): () => void {
   const stop = (): void => {
     deck.removeEventListener(SCROLL_END, settle);
+    deck.removeEventListener(WHEEL, stop);
     clearTimeout(timer);
   };
   const settle = (): void => {
@@ -57,6 +60,7 @@ function settleAfterScroll(
   };
   const timer = setTimeout(stop, SETTLE_WAIT_MS);
   deck.addEventListener(SCROLL_END, settle);
+  deck.addEventListener(WHEEL, stop, { passive: true });
   return stop;
 }
 
