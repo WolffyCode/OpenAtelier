@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { environmentWithout, GIT_LOCATION_VARIABLES } from '../../lib/git-environment.ts';
 
 const repositories: string[] = [];
 
@@ -17,11 +18,14 @@ export function removeTemporaryRepositories(): void {
 }
 
 export function git(repository: string, ...args: string[]): string {
-  return execFileSync('git', ['-C', repository, ...args], { encoding: 'utf8' }).trim();
+  return execFileSync('git', ['-C', repository, ...args], {
+    encoding: 'utf8',
+    env: environmentWithout(GIT_LOCATION_VARIABLES),
+  }).trim();
 }
 
 export function newRepository(): string {
-  const repository = mkdtempSync(join(tmpdir(), 'openatelier-versions-'));
+  const repository = mkdtempSync(join(tmpdir(), 'openatelier-versions 中文-'));
   repositories.push(repository);
   git(repository, 'init', '--quiet', '--initial-branch=alpha');
   git(repository, 'config', 'user.name', 'test');
@@ -42,7 +46,7 @@ export function commit(repository: string, title: string, files: readonly string
 }
 
 export function newDirectory(): string {
-  const directory = mkdtempSync(join(tmpdir(), 'openatelier-versions-'));
+  const directory = mkdtempSync(join(tmpdir(), 'openatelier-versions 中文-'));
   repositories.push(directory);
   return directory;
 }

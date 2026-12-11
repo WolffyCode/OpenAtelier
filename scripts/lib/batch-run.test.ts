@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { landBatch, runBatch, type BatchDeps } from './batch-run.ts';
+import { environmentWithout, GIT_LOCATION_VARIABLES } from './git-environment.ts';
 
 // 在临时仓库里攒批：门槛换成假的（树里有 BAD 文件就挂），分支检查和凭据也换成假的，git 用真的
 
@@ -18,7 +19,7 @@ function git(args: readonly string[], cwd: string): string {
   return execFileSync('git', args, {
     cwd,
     encoding: 'utf8',
-    env: { ...process.env, ...GIT_ENV },
+    env: { ...environmentWithout(GIT_LOCATION_VARIABLES), ...GIT_ENV },
   }).trim();
 }
 
