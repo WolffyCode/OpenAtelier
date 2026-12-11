@@ -1,6 +1,6 @@
 # 0246 插件机制骨架：demo v2 和坏的 v3
 
-> **状态：** 待审
+> **状态：** 已完成
 > **分支：** `feat/skeleton-demo-versions`（从集成分支 `next/plugin-skeleton` 拉，合回它）
 
 ## 背景
