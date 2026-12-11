@@ -36,6 +36,16 @@ export function requireEnvironment(name: string): string {
   return value;
 }
 
+/**
+ * 读出环境变量后马上从 `process.env` 删掉：私钥这类东西读一次就够，之后这个进程里再起的东西（子进程、晚加载的模块）看不到。
+ * @throws 没有这个环境变量、或者是空的时
+ */
+export function takeEnvironment(name: string): string {
+  const value = requireEnvironment(name);
+  Reflect.deleteProperty(process.env, name);
+  return value;
+}
+
 /** 发布开关开着、又不是手动选的 dry-run：只有这时才建、改、删 release。 */
 export function isPublishingEnabled(): boolean {
   const isEnabled = process.env[PIPELINE_ENV.publishEnabled] === ENABLED;

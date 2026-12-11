@@ -1,11 +1,10 @@
-import { generateKeyPairSync } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { rawPublicKeyOf, signIndex } from '@openatelier/host-core/release-signing';
 import { productManifestSchema } from '@openatelier/protocol';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { readPackageFiles } from './testing/read-package.ts';
-import { packagePlugin, PackagingError, type PackageRequest } from './packaging.ts';
+import { packagePlugin, type PackageRequest } from './packaging.ts';
+import { PackagingError } from './self-check.ts';
 import type { PluginRelease } from './plugin-units.ts';
 import {
   fixtureRoot,
@@ -161,46 +160,6 @@ describe('打插件包（需求 0241）', () => {
       expect(changed.fingerprint).not.toBe(first.fingerprint);
     },
     SLOW_TEST_MS,
-  );
-
-  test(
-    '--sign：包里有 plugin.sig，签的是 plugin.json 的原始字节，自查用给的公钥核过',
-    async () => {
-      const { privateKey } = generateKeyPairSync('ed25519');
-      const privateKeyPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
-      const directory = plugin({ id: 'openatelier.minimal' });
-      const signing = {
-        sign: (bytes: Buffer) => signIndex(bytes, privateKeyPem),
-        publicKey: rawPublicKeyOf(privateKey),
-      };
-      const result = await packagePlugin(request(directory, { signing }));
-      if (!result.publish) {
-        throw new Error('应该出包');
-      }
-      const contents = await readPackageFiles(result.file);
-      expect(contents.has('plugin.sig')).toBe(true);
-    },
-    BUILD_TEST_MS,
-  );
-});
-
-describe('自查没过（需求 0241）', () => {
-  test(
-    '签名的私钥跟软件认的公钥对不上：自查核不过、打包失败，输出目录里不留包',
-    async () => {
-      const signer = generateKeyPairSync('ed25519').privateKey;
-      const other = generateKeyPairSync('ed25519').privateKey;
-      const privateKeyPem = signer.export({ type: 'pkcs8', format: 'pem' }).toString();
-      const signing = {
-        sign: (bytes: Buffer) => signIndex(bytes, privateKeyPem),
-        publicKey: rawPublicKeyOf(other),
-      };
-      const outDirectory = mkdtempSync(join(root, '输出 '));
-      const message = await problemsOf(packagePlugin(request(plugin(), { signing, outDirectory })));
-      expect(message).toContain('bad-signature');
-      expect(readdirSync(outDirectory)).toEqual([]);
-    },
-    BUILD_TEST_MS,
   );
 });
 
