@@ -128,7 +128,6 @@ export class PluginService {
   private readonly activator: HostActivator;
   private readonly services: HostServices;
   private readonly extensions: ExtensionRegistry;
-  private readonly rejections: ExtensionRejection[] = [];
   private readonly listeners = new Set<(entries: readonly RegistryEntry[]) => void>();
   private reported = '';
   private queue: Promise<void> = Promise.resolve();
@@ -150,7 +149,6 @@ export class PluginService {
       activatePoint: (name) => this.activator.trigger(extensionCondition(name)),
       onRejected: (rejection) => {
         this.logger.warn('往口子里插的一条没登记上：%s', JSON.stringify(rejection));
-        this.rejections.push(rejection);
       },
     });
     for (const candidate of parts.candidates) {
@@ -271,9 +269,9 @@ export class PluginService {
     return { directory: found.directory, files: new Set(Object.keys(found.manifest.files)) };
   }
 
-  /** 往口子里插的、没登记上的条目（需求 0252）：「界面插件」页签以后按它列诊断。 */
+  /** 往口子里插的、现在还没登记上的条目（需求 0252）：「界面插件」页签以后按它列诊断。重核以后不再拒的不在里面。 */
   extensionRejections(): readonly ExtensionRejection[] {
-    return this.rejections;
+    return this.extensions.rejections();
   }
 
   /** 框架服务识别调用方插件的唯一入口；核心调用返回 undefined，子 fiber 沿用后台部分的归属。 */
@@ -441,8 +439,9 @@ export class PluginService {
     return !isHeldBySafeMode && !isStoppedByOwner;
   }
 
+  // 一件登记、撤掉、换代的事做完，扩展点登记表再整体核一次（一个个登记时中间那半截不报假的拒法）
   private enqueue(task: () => Promise<void>): Promise<void> {
-    const next = this.queue.then(task);
+    const next = this.queue.then(() => this.extensions.batch(task));
     // 每次调用的错误交给自己的调用方，不挡住后续登记、撤掉。
     this.queue = next.catch(() => undefined);
     return next;

@@ -44,7 +44,7 @@ export interface ExtensionRegistryParts {
   readonly activatePlugin: (id: PluginId) => Promise<void>;
   /** 叫醒往这个口子里插了条目的所有贡献方（`extension:<口子>` 条件），等它们有了结果。 */
   readonly activatePoint: (name: string) => Promise<void>;
-  /** 一条条目没登记上。 */
+  /** 一条条目没登记上（静态的那条重核时还拒着就不再报；交运行时部分交了清单里没有的那条每次都报）。 */
   readonly onRejected: (rejection: ExtensionRejection) => void;
 }
 
@@ -78,6 +78,9 @@ export class ExtensionRegistry {
   private readonly listeners = new Set<() => void>();
   private accepted = new Map<string, StaticEntry[]>();
   private reported = new Set<string>();
+  private rejected: readonly ExtensionRejection[] = [];
+  private batchDepth = 0;
+  private isDirty = false;
 
   constructor(parts: ExtensionRegistryParts) {
     this.parts = parts;
@@ -86,7 +89,34 @@ export class ExtensionRegistry {
   /** 登记一个插件的口子和条目（同一个 id 换掉旧的）。 */
   register(plugin: ExtensionPlugin): void {
     this.plugins.set(plugin.id, plugin);
-    this.recheck();
+    this.recheckUnlessBatching();
+  }
+
+  /**
+   * 一批登记、撤掉做完再核一次、再报：一个个登记时中间那半截（顶替方登记了、被顶替的还没登记）会核出假的拒法。
+   * `work` 返回 Promise 时等它完了再核。
+   */
+  batch(work: () => void): void;
+  batch(work: () => Promise<void>): Promise<void>;
+  batch(work: () => void | Promise<void>): void | Promise<void> {
+    this.batchDepth += 1;
+    let result: void | Promise<void>;
+    try {
+      result = work();
+    } catch (error) {
+      this.endBatch();
+      throw error;
+    }
+    if (result instanceof Promise) {
+      return result.finally(() => this.endBatch());
+    }
+    this.endBatch();
+    return undefined;
+  }
+
+  /** 现在还拒着的静态条目（「界面插件」页签按它列诊断）：重核以后不再拒的不在里面。 */
+  rejections(): readonly ExtensionRejection[] {
+    return this.rejected;
   }
 
   /** 撤掉一个插件的口子和条目；没登记过的不算错。 */
@@ -99,7 +129,7 @@ export class ExtensionRegistry {
         this.runtimes.delete(key);
       }
     }
-    this.recheck();
+    this.recheckUnlessBatching();
   }
 
   /**
@@ -205,10 +235,28 @@ export class ExtensionRegistry {
     );
   }
 
+  private recheckUnlessBatching(): void {
+    if (this.batchDepth > 0) {
+      this.isDirty = true;
+      return;
+    }
+    this.recheck();
+  }
+
+  private endBatch(): void {
+    this.batchDepth -= 1;
+    if (this.batchDepth > 0 || !this.isDirty) {
+      return;
+    }
+    this.isDirty = false;
+    this.recheck();
+  }
+
   private recheck(): void {
-    const seen = new Set<string>();
+    const seen = new Map<string, ExtensionRejection>();
     this.accepted = this.acceptedEntries(seen);
-    this.reported = seen;
+    this.reported = new Set(seen.keys());
+    this.rejected = [...seen.values()];
     // 不再登记得上的条目，交过的运行时部分也撤掉
     for (const key of this.runtimes.keys()) {
       const [name, entryId, owner] = key.split('\n');
@@ -223,7 +271,7 @@ export class ExtensionRegistry {
   }
 
   // 按种类的先后把每一条过一遍规则：同一位置上已经有别人的，由规则看能不能顶替；拒的记进 seen
-  private acceptedEntries(seen: Set<string>): Map<string, StaticEntry[]> {
+  private acceptedEntries(seen: Map<string, ExtensionRejection>): Map<string, StaticEntry[]> {
     const points = this.pointsOfSide();
     const candidates = this.orderedPlugins().flatMap((plugin) =>
       Object.entries(plugin.registrations.extensions).flatMap(([name, entries]) => {
@@ -256,9 +304,9 @@ export class ExtensionRegistry {
   }
 
   // 同一条拒法只报一次：重核时还拒着的不再报
-  private reportOnce(seen: Set<string>, rejection: ExtensionRejection): void {
+  private reportOnce(seen: Map<string, ExtensionRejection>, rejection: ExtensionRejection): void {
     const key = JSON.stringify(rejection);
-    seen.add(key);
+    seen.set(key, rejection);
     if (!this.reported.has(key)) {
       this.parts.onRejected(rejection);
     }

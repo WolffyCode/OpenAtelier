@@ -138,6 +138,41 @@ describe('登记和挑选', () => {
     ]);
   });
 
+  test('一批登记完再核：顶替方排在被顶替的前面登记，也不报中间那半截的假拒法', () => {
+    const { registry, rejections } = setUp();
+
+    registry.batch(() => {
+      registry.register(
+        plugin('tester.takes', 'personal', {
+          [GREETERS]: [{ id: 'plain', takes: 'openatelier.demo-service' }],
+        }),
+      );
+      registry.register(owner);
+    });
+
+    expect(idsAndOwners(registry)).toEqual(['plain@tester.takes']);
+    expect(rejections).toEqual([]);
+    expect(registry.rejections()).toEqual([]);
+  });
+
+  test('rejections() 是现在还拒着的：占位的撤掉以后不再列着', () => {
+    const { registry } = setUp();
+    registry.register(owner);
+    registry.register(plugin('tester.plain', 'personal', { [GREETERS]: [{ id: 'plain' }] }));
+    expect(registry.rejections()).toEqual([
+      {
+        plugin: 'tester.plain',
+        point: GREETERS,
+        entry: 'plain',
+        rejection: { reason: 'taken', by: 'openatelier.demo-service' },
+      },
+    ]);
+
+    registry.unregister(owner.id);
+
+    expect(registry.rejections()).toEqual([]);
+  });
+
   test('官方插件顶替了系统插件的那条：个人插件写 takes 写的是生效的官方插件，照常顶替', () => {
     const { registry, rejections } = setUp();
     registry.register(owner);
