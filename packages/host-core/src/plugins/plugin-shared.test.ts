@@ -83,6 +83,17 @@ describe('配置分类', () => {
       { code: 'invalid-manifest', params: { field: 'config', message } },
     ]);
   });
+
+  test('配置声明用了别的导出名：不登记，记 config 诊断写清该叫 config', async () => {
+    const { root, shared } = await sharedOf(async () => ({ pluginConfig }));
+    expect(shared.diagnostics()).toEqual([
+      {
+        code: 'invalid-manifest',
+        params: { field: 'config', message: '配置声明要用导出名 config，现在叫 pluginConfig' },
+      },
+    ]);
+    expect(() => root.config.get(pluginConfig)).toThrow(NOT_FOUND);
+  });
 });
 
 describe('状态', () => {
