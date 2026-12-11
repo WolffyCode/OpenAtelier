@@ -91,8 +91,10 @@ export interface PluginCaller {
  * - `system-not-trusted`：写了 `kind: system`，可我们的签名、总清单里是系统插件这两条不全（本地导入的系统插件也是它）
  * 检索的（需求 0244，装不了的原因；接口级别不够照旧用 `api-too-new`、`api-too-old`）：
  * - `app-too-old`：这一版要更新的软件，要先把软件更新到 `minApp` 以上（`minApp`）
- * - `no-package-for-platform`：这一版没有给这台机器的包（`platform`）
+ * - `no-package-for-platform`：这一版没有给这台机器的包（`platform`）；本地导入的包是给别的平台打的，另带 `built`（需求 0256）
  * - `missing-system-plugin`：要的系统插件本机没装够版本，总清单里也没有够版本的（`id`、`minVersion`）
+ * 本地导入的（需求 0256）：
+ * - `already-installed`：要导入的包跟现在用的版本号、内容都一样，没什么可导入的
  * 触发的（需求 0250）：
  * - `start-timeout`：触发以后没在时限里起好（`seconds`）：前端部分 import 加 `apply` 10 秒，后台部分 30 秒
  * 服务中介和扩展点的（需求 0252）：
@@ -127,6 +129,7 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'app-too-old',
   'no-package-for-platform',
   'missing-system-plugin',
+  'already-installed',
   'start-timeout',
   'undeclared-service',
   'extension-rejected',

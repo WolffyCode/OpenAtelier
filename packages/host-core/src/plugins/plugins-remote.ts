@@ -11,7 +11,7 @@ import { listChangesOf } from './market/plugin-list.ts';
 import type { PluginMarket } from './market/plugin-market.ts';
 import type { PluginService } from './plugin-service.ts';
 
-// 本地导入是 K10、打开日志是 K11（需求 0254 出入第 2 条）
+// 打开日志是 K11（需求 0254 出入第 2 条）
 function notYet(what: string): never {
   throw new RemoteError({ code: 'UNAVAILABLE', message: `这一版还没有：${what}` });
 }
@@ -77,7 +77,7 @@ async function openListTopic(
 
 type PluginsMethods = ServiceImplementation<typeof pluginsContract>['methods'];
 
-/** 「界面插件」那一摊的方法：会改插件仓的操作交给 `PluginOperations`；本地导入、打开日志还没有。 */
+/** 「界面插件」那一摊的方法：会改插件仓的操作交给 `PluginOperations`；打开日志还没有（K11）。 */
 function marketMethodsOf(
   market: PluginMarket | undefined,
 ): Omit<PluginsMethods, 'activate' | 'reportPageStart'> {
@@ -89,7 +89,7 @@ function marketMethodsOf(
     },
     install: ({ ids }) => operations().install(ids),
     update: ({ ids }) => operations().update(ids),
-    importLocal: () => notYet('从本地导入'),
+    importLocal: ({ source }) => operations().importLocal(source),
     rollback: ({ id }) => operations().rollback(id),
     uninstall: ({ id }) => operations().uninstall(id),
     confirm: async ({ cardId, unchecked, shouldTrashData }) => {

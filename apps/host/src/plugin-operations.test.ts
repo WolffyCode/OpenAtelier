@@ -29,7 +29,13 @@ import {
   startPluginMarket,
   startPluginStoreHost,
 } from './testing/plugin-store-hosts.ts';
-import { callPlugins, watchPlugins, type PluginWatch } from './testing/plugin-watch.ts';
+import {
+  callPlugins,
+  cardFor,
+  settled,
+  watchPlugins,
+  type PluginWatch,
+} from './testing/plugin-watch.ts';
 import { call, callOk, openClient, openSubscription } from './testing/protocol-session.ts';
 import { trashedNamesOf } from './testing/test-trash.ts';
 
@@ -45,7 +51,6 @@ const V3 = '0.3.0-beta';
 const BAD_TAKES_VERSION = '0.2.1-beta';
 const GREETERS_LINE = '往「回声的说法：把字换个说法再还回去」里插了东西';
 const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
-const operationSchema = z.object({ operationId: z.string() });
 const TRY_INSTALL = '试装';
 const PROBE_ANCHOR = '        const id = greeter ?? PLAIN_GREETER;';
 
@@ -170,18 +175,6 @@ async function keptStateOf(home: string): Promise<string> {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, '{}');
   return file;
-}
-
-// 换上了这一版、操作也结束了
-function settled(watch: PluginWatch, id: string, version: string): true | undefined {
-  const plugin = watch.plugin(id);
-  return plugin?.version === version && plugin.operation === undefined ? true : undefined;
-}
-
-// 点「装」「更新」……：马上回操作 id，再等这个操作出的卡
-async function cardFor(watch: PluginWatch, operation: Promise<unknown>) {
-  const { operationId } = operationSchema.parse(await operation);
-  return watch.until(() => watch.cards().find((card) => card.operationId === operationId));
 }
 
 describe('从市场装（真实 host 进程，假 GitHub）', () => {

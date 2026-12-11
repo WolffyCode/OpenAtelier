@@ -26,6 +26,8 @@ export const NOTICE_CODES = {
   appUpdating: 'app-updating',
   /** 装、更新、退回、卸载没做完（断网、出错），带原因。 */
   operationFailed: 'operation-failed',
+  /** 本地导入的包拆不开、核不过，没出卡（需求 0256 出入第 3 条）：带原因码 `cause` 和原因的参数，不带插件。 */
+  importRejected: 'import-rejected',
 } as const;
 
 function derived(key: string, pluginId: PluginId, problem: PluginNotice['problem']): PluginNotice {

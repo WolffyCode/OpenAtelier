@@ -15,7 +15,11 @@ const PERSONAL = 'tester.greeter-new';
 const AT = '2026-12-10T08:00:00.000Z';
 const LATER = '2026-12-10T09:00:00.000Z';
 
-function placed(id: string, version: string, kind: PluginKind = 'official'): StoreEvent {
+function placed(
+  id: string,
+  version: string,
+  kind: PluginKind = 'official',
+): Extract<StoreEvent, { type: 'placed' }> {
   return {
     type: 'placed',
     id,
@@ -77,6 +81,21 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     expect(card?.previous?.version).toBe('0.1.0-beta');
     expect(card?.skipped).toBeUndefined();
     expect(effects.flat()).toEqual([]);
+  });
+
+  test('第 1 条：本地导入强制覆盖成旧版本（isDowngrade），被换下的记成跳过的版本；换通道没带它就不记', () => {
+    const downgraded = run([
+      placed(CARD, '0.2.0-beta'),
+      { ...placed(CARD, '0.1.0-beta'), isDowngrade: true },
+    ]).state.plugins[CARD];
+    expect(downgraded?.current.version).toBe('0.1.0-beta');
+    expect(downgraded?.previous?.version).toBe('0.2.0-beta');
+    expect(downgraded?.skipped).toBe('0.2.0-beta');
+    const switched = run([placed(CARD, '0.2.0-beta'), placed(CARD, '0.2.0-alpha')]).state.plugins[
+      CARD
+    ];
+    expect(switched?.current.version).toBe('0.2.0-alpha');
+    expect(switched?.skipped).toBeUndefined();
   });
 
   test('第 1 条：装上卸载过的插件，「卸载过」那一条去掉', () => {

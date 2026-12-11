@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import {
   RemoteError,
+  type AppChange,
+  type ImportComparison,
   type PluginDiagnosticInfo,
   type PluginEntry,
   type PluginId,
@@ -21,6 +23,7 @@ import {
   type CardItemInput,
 } from './confirm-cards.ts';
 import { fetchVerifiedPlugin } from './fetch-verified.ts';
+import { importComparisonOf } from './import-comparison.ts';
 import {
   brokenPlugins,
   installProblems,
@@ -29,6 +32,7 @@ import {
   type InstallProblem,
   type WorldPlugin,
 } from './install-checks.ts';
+import { assertImportablePath, readLocalPackage } from './local-package.ts';
 import type { Operation, OperationQueue } from './operation-queue.ts';
 import type { CardDecision, PendingCards } from './pending-cards.ts';
 import type { PluginCatalog } from './plugin-catalog.ts';
@@ -42,7 +46,14 @@ export interface PluginOperationsParts {
   readonly store: Omit<PluginServiceStore, 'store'> & {
     readonly store: Pick<
       PluginStore,
-      'read' | 'apply' | 'manifestOf' | 'place' | 'paths' | 'ensureStaging'
+      | 'read'
+      | 'apply'
+      | 'manifestOf'
+      | 'place'
+      | 'paths'
+      | 'ensureStaging'
+      | 'trash'
+      | 'versionDirectory'
     >;
   };
   readonly plugins: Pick<PluginService, 'useStoreVersion' | 'remove'>;
@@ -68,11 +79,19 @@ interface Offered {
   readonly reason: CardItemInput['reason'];
 }
 
-/** 下好、核过、等着换上的一版。 */
-interface Fetched extends Offered {
+/** 下好、核过的一版从哪来：总清单（带条目，换上、不要了都清掉下好的包）或者本地的一个包（导入，带跟已有的比出来的结果）。 */
+type FetchedSource =
+  | { readonly origin: 'market'; readonly entry: PluginEntry }
+  | { readonly origin: 'local'; readonly path: string; readonly comparison: ImportComparison };
+
+/** 下好（或者从本地拆开）、核过、等着换上的一版。 */
+interface Fetched {
+  readonly id: PluginId;
+  readonly reason: CardItemInput['reason'];
   readonly directory: string;
   readonly manifest: ProductManifest;
   readonly kind: PluginKind;
+  readonly source: FetchedSource;
 }
 
 /** 换上以后的样子跟现在比：换掉哪几个、去掉哪几个。 */
@@ -131,6 +150,35 @@ function worldFingerprintOf(state: InstalledState): string {
 
 function commitsOf(entry: PluginEntry): Set<string> {
   return new Set(entry.changes.map(({ commit }) => commit));
+}
+
+// 卡上的变更记录：在线装取条目的；本地的包只带它自己这一版的，取产物清单的
+function changesOf(item: Fetched): readonly AppChange[] {
+  return item.source.origin === 'market' ? item.source.entry.changes : item.manifest.changes;
+}
+
+function comparisonOf(item: Fetched): ImportComparison | undefined {
+  return item.source.origin === 'local' ? item.source.comparison : undefined;
+}
+
+function cardItemInputOf(
+  item: Fetched,
+  state: InstalledState,
+  current: CardItemInput['current'],
+): CardItemInput {
+  const { source } = item;
+  const isInstalled = state.plugins[item.id] !== undefined;
+  const marketChange = isInstalled ? 'update' : 'install';
+  return {
+    reason: item.reason,
+    change: source.origin === 'local' ? 'import' : marketChange,
+    plugin: worldPluginOf(item.manifest, item.kind),
+    ...(current === undefined ? {} : { current }),
+    changes: changesOf(item),
+    ...(source.origin === 'local'
+      ? { imported: { comparison: source.comparison, path: source.path } }
+      : {}),
+  };
 }
 
 function chosenOf(fetched: readonly Fetched[], decision: CardDecision): Fetched[] {
@@ -199,6 +247,22 @@ export class PluginOperations {
     }
     const operation = this.parts.queue.begin([id], FIRST_STEP);
     this.runInBackground(operation, () => this.runRollback(operation, id));
+    return { operationId: operation.id };
+  }
+
+  /**
+   * 从本地导入（P4，设计第 10.9 节，需求 0256）：路径当场核（见 {@link assertImportablePath}），马上回操作 id；后头拆包、五关
+   * 校验、核平台，读出是哪个插件以后才占上它，跟已有的比出七种结果之一，出卡、等确认、排队换上，来源记 `local`。拆不开、
+   * 核不过的不出卡，出一条 `import-rejected` 提示。选的那个包只读，不挪不删。
+   * @throws `INVALID_INPUT` 不是绝对路径、不是文件、太大；`NOT_FOUND` 不在；`PERMISSION_DENIED` 读不了
+   */
+  async importLocal(source: {
+    readonly kind: 'path';
+    readonly path: string;
+  }): Promise<{ operationId: string }> {
+    await assertImportablePath(source.path);
+    const operation = this.parts.queue.begin([], FIRST_STEP);
+    this.runInBackground(operation, () => this.runImport(operation, source.path));
     return { operationId: operation.id };
   }
 
@@ -421,7 +485,8 @@ export class PluginOperations {
       for (const [index, item] of offered.entries()) {
         const result = await this.fetch(operation, item, { index, total: offered.length });
         if (result.ok) {
-          fetched.push({ ...item, ...result.fetched });
+          const source = { origin: 'market', entry: item.entry } as const;
+          fetched.push({ id: item.id, reason: item.reason, ...result.fetched, source });
         } else if (item.reason === 'changedTogether') {
           // 一起改过的那个下不下来：从卡上拿掉、出一条提示，不挡你点的那几个（一审 S9）
           this.noteFailed([item.id], new Error(result.problem.code));
@@ -513,14 +578,7 @@ export class PluginOperations {
     const batch = fetched.map(({ id }) => id);
     const items: CardItemInput[] = [];
     for (const item of fetched) {
-      const current = await this.currentVersionOf(state, item.id);
-      items.push({
-        reason: item.reason,
-        change: state.plugins[item.id] === undefined ? 'install' : 'update',
-        plugin: worldPluginOf(item.manifest, item.kind),
-        ...(current === undefined ? {} : { current }),
-        changes: item.entry.changes,
-      });
+      items.push(cardItemInputOf(item, state, await this.currentVersionOf(state, item.id)));
     }
     return this.offerCard(operation, {
       items,
@@ -581,9 +639,47 @@ export class PluginOperations {
   }
 
   private async swapInOne(item: Fetched): Promise<PluginDiagnosticInfo | undefined> {
-    const { store, downloads } = this.parts;
+    if (comparisonOf(item) !== 'replace') {
+      return this.placeAndUse(item);
+    }
+    const before = await this.readInstalled();
+    const isReplacingCurrent = before.plugins[item.id]?.current.version === item.manifest.version;
+    await this.trashReplacedVersion(item, isReplacingCurrent);
+    try {
+      return await this.placeAndUse(item);
+    } catch (error) {
+      // 撤掉了现在用的那一版、新的没放上或没记上：照原来的记录换回来（旧目录已经移走时起不来，加载前的核对会报出来，
+      // 需求 0256 出入第 9 条的已知限制）
+      if (isReplacingCurrent) {
+        await this.useCurrent(item.id, before);
+      }
+      throw error;
+    }
+  }
+
+  // 同号不同内容（需求 0256 出入第 9 条）：替换的是现在用的那一版时先撤掉（照卸载，一审 M4），再把旧的版本目录移进废纸篓，
+  // 腾出位置放新的；移不进的挪进 trash-pending/、出提示
+  private async trashReplacedVersion(item: Fetched, isCurrent: boolean): Promise<void> {
+    const { store, plugins, notices, logger } = this.parts;
+    const { id, manifest } = item;
+    if (isCurrent) {
+      await plugins.remove(id);
+    }
+    const trashed = await store.store.trash(store.store.versionDirectory(id, manifest.version));
+    logger.warn(
+      '本地导入替换了 %s %s 的内容（同号不同内容），旧的移进了废纸篓',
+      id,
+      manifest.version,
+    );
+    if (trashed.kind === 'pending') {
+      notices.add({ problem: { code: NOTICE_CODES.pendingTrash, params: { count: 1 } } });
+    }
+  }
+
+  // 放进插件仓 → 记「已登记」（确认过的能力指纹、来源）→ 让插件服务换上；回起不来的原因
+  private async placeAndUse(item: Fetched): Promise<PluginDiagnosticInfo | undefined> {
     const { id, manifest, kind } = item;
-    const placed = await store.store.place(id, manifest.version, item.directory);
+    const placed = await this.parts.store.store.place(id, manifest.version, item.directory);
     if (placed === 'conflict') {
       return { code: 'version-conflict', params: { version: manifest.version } };
     }
@@ -597,22 +693,88 @@ export class PluginOperations {
       version: manifest.version,
       fingerprint: manifest.fingerprint,
       kind,
-      origin: 'market',
+      origin: item.source.origin,
       name: manifest.name,
       ...(manifest.icon === undefined ? {} : { icon: manifest.icon }),
       confirmedCapabilities: capabilityFingerprintOf(capabilityLinesOf(manifest, world)),
+      ...(comparisonOf(item) === 'downgrade' ? { isDowngrade: true } : {}),
     });
     const used = await this.useCurrent(id, change.state);
-    await downloads.discard(item.entry);
+    await this.discardDownload(item);
     return used;
   }
 
-  // 没换上的（取消了、没过、没勾）：解开的目录删掉，下好的包也删（你不要了，或者装完了）
+  // 没换上的（取消了、没过、没勾）：解开的目录删掉，下好的包也删（你不要了，或者装完了）；本地的包不动
   private async discardLeftovers(fetched: readonly Fetched[]): Promise<void> {
     for (const item of fetched) {
       await rm(item.directory, { recursive: true, force: true });
-      await this.parts.downloads.discard(item.entry);
+      await this.discardDownload(item);
     }
+  }
+
+  private async discardDownload(item: Fetched): Promise<void> {
+    if (item.source.origin === 'market') {
+      await this.parts.downloads.discard(item.source.entry);
+    }
+  }
+
+  private async runImport(operation: Operation, path: string): Promise<void> {
+    const { store, downloads, queue, notices } = this.parts;
+    // 先读记录再拆包：读不出时还没有解开的目录要收拾。读完以后插件变了，确认时、换上前的再核会重算比较结果
+    const state = await this.readInstalled();
+    const read = await readLocalPackage({
+      path,
+      store: store.store,
+      expectation: store.expectation,
+      platform: downloads.platform,
+    });
+    if (!read.ok) {
+      const { code, params } = read.problem;
+      notices.add({
+        problem: { code: NOTICE_CODES.importRejected, params: { ...params, cause: code } },
+      });
+      return;
+    }
+    const { manifest } = read;
+    const comparison = importComparisonOf(state.plugins[manifest.id], manifest);
+    const item: Fetched = {
+      id: manifest.id,
+      reason: 'asked',
+      directory: read.directory,
+      manifest,
+      kind: read.kind,
+      source: { origin: 'local', path, comparison },
+    };
+    try {
+      queue.claim(operation.id, [item.id]);
+      const revalidate = await this.importRevalidation(item, comparison);
+      const alreadyInstalled = { id: item.id, problem: { code: 'already-installed' } };
+      const decision = await this.askToSwap(operation, [item], {
+        problems: comparison === 'installed' ? [alreadyInstalled] : [],
+        revalidate,
+      });
+      await queue.swap(operation.id, async () => {
+        await revalidate(decision);
+        await (comparison === 'previous' ? this.rollbackNow(item.id) : this.swapIn([item]));
+      });
+    } finally {
+      await this.discardLeftovers([item]);
+    }
+  }
+
+  // 导入卡的再核：跟装、更新一样（世界指纹、整包核），另外比较结果要跟出卡时一样——世界指纹不看指纹，同号换了内容它看不出来
+  private async importRevalidation(
+    item: Fetched,
+    comparison: ImportComparison,
+  ): Promise<(decision: CardDecision) => Promise<void>> {
+    const revalidateWorld = await this.offerRevalidation([item]);
+    return async (decision) => {
+      await revalidateWorld(decision);
+      const state = await this.readInstalled();
+      if (importComparisonOf(state.plugins[item.id], item.manifest) !== comparison) {
+        throw situationChanged();
+      }
+    };
   }
 
   private async runRollback(operation: Operation, id: PluginId): Promise<void> {
@@ -649,9 +811,14 @@ export class PluginOperations {
     });
     await this.parts.queue.swap(operation.id, async () => {
       await revalidate(decision);
-      const recorded = await this.record({ type: 'rolled-back', id });
-      await this.useCurrent(id, recorded.state);
+      await this.rollbackNow(id);
     });
+  }
+
+  // 两版对调（第 10 条）、按新记录换上：退回和导入「就是上一个」都走这里
+  private async rollbackNow(id: PluginId): Promise<void> {
+    const recorded = await this.record({ type: 'rolled-back', id });
+    await this.useCurrent(id, recorded.state);
   }
 
   private async runUninstall(operation: Operation, id: PluginId): Promise<void> {

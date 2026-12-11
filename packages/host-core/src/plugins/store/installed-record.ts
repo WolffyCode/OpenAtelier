@@ -95,6 +95,8 @@ export type StoreEvent =
       readonly name: DisplayText;
       readonly icon?: string;
       readonly confirmedCapabilities: string;
+      /** 本地导入「版本过低」强制覆盖的：被换下的那一版记成跳过的版本（需求 0256 出入第 5 条）。 */
+      readonly isDowngrade?: boolean;
     } // 1
   | {
       readonly type: 'trial-started';
@@ -156,7 +158,9 @@ function versionRecordOf(event: EventOf<'placed'>): InstalledVersion {
   return event.icon === undefined ? record : { ...record, icon: event.icon };
 }
 
-// 第 1 条：新版本成了现在用的，原来的挪成上一个；比上一个更旧的那一版目录直接删（主人定的例外，它随时能重新拿到）
+// 第 1 条：新版本成了现在用的，原来的挪成上一个；比上一个更旧的那一版目录直接删（主人定的例外，它随时能重新拿到）。
+// 强制覆盖成旧版本的，被换下的记成跳过的版本（业务机制第五稿第 5.2 节「记成退回掉的」）；按比较结果定，不按版本号推：换通道
+// 按版本号也可能变小，可它不记
 function place(draft: InstalledState, event: EventOf<'placed'>): Change {
   const { id, kind, origin } = event;
   const current = versionRecordOf(event);
@@ -170,6 +174,9 @@ function place(draft: InstalledState, event: EventOf<'placed'>): Change {
   const dropped = isSameVersion ? undefined : existing.previous;
   if (!isSameVersion) {
     existing.previous = existing.current;
+  }
+  if (event.isDowngrade === true) {
+    existing.skipped = existing.current.version;
   }
   existing.current = current;
   existing.kind = kind;
