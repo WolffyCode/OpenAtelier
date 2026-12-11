@@ -35,9 +35,10 @@ interface PageModule {
   readonly apply: (ctx: Context) => unknown;
 }
 
-/** 正在起的一次：起哪个、入口模块、`apply` 有了结果时交给谁。 */
+/** 正在起的一次：起哪个、第几次、入口模块、`apply` 有了结果时交给谁。 */
 interface PageRun {
   readonly target: PageLoadTarget;
+  readonly attempt: number;
   readonly module: PageModule;
   readonly applied: PromiseWithResolvers<'started' | 'failed'>;
 }
@@ -89,15 +90,18 @@ export class PageLoader {
   private readonly home: Context;
   private readonly options: PageLoaderOptions;
   private readonly loaded = new Map<string, Fiber>();
+  // 每个插件每次起领一个号；超时、停掉、换代时换号。迟到的 import、apply 结果号对不上就作废：不建 fiber、不报给 host
+  private readonly attempts = new Map<string, number>();
 
   constructor(ctx: Context, options: PageLoaderOptions) {
     this.home = ctx;
     this.options = options;
   }
 
-  /** 起一个插件的前端部分，等到结果。 */
+  /** 起一个插件的前端部分，等到结果。同一个插件再起一次，前一次就作废。 */
   async load(target: PageLoadTarget): Promise<PageLoadOutcome> {
     const { entry, entryModule } = target;
+    const attempt = this.nextAttempt(entry.id);
     if ('url' in entryModule && !(await this.options.isReachable(entryModule.url))) {
       this.home.logger('plugins').warn(`插件 ${entry.id} 的前端部分这会儿取不到，下次再取`);
       return 'unreachable';
@@ -106,12 +110,15 @@ export class PageLoader {
     const cancelTimeout = this.options.afterDelay(START_TIMEOUT_MS, () =>
       timeout.resolve('timed-out'),
     );
-    const result = await Promise.race([this.start(target), timeout.promise]);
+    const result = await Promise.race([this.start(target, attempt), timeout.promise]);
     cancelTimeout();
     if (result !== 'timed-out') {
       return result;
     }
-    // 不等它停完：apply 卡住时撤 fiber 也会一直等它
+    if (!this.isCurrent(entry.id, attempt)) {
+      return 'failed';
+    }
+    // 不等它停完：apply 卡住时撤 fiber 也会一直等它；unload 换了号，还在 import 的回来以后不再起
     this.unload(entry.id).catch((error: unknown) =>
       this.home.logger('plugins').error(`插件 ${entry.id} 没停干净`, error),
     );
@@ -122,14 +129,29 @@ export class PageLoader {
     return 'failed';
   }
 
-  /** 停掉一个插件在这个窗口里跑的那一代；没起过的不算错。 */
+  /** 停掉一个插件在这个窗口里跑的那一代，正在起的那一次作废；没起过的不算错。 */
   async unload(id: string): Promise<void> {
+    this.nextAttempt(id);
+    await this.disposeLoaded(id);
+  }
+
+  private nextAttempt(id: string): number {
+    const attempt = (this.attempts.get(id) ?? 0) + 1;
+    this.attempts.set(id, attempt);
+    return attempt;
+  }
+
+  private isCurrent(id: string, attempt: number): boolean {
+    return this.attempts.get(id) === attempt;
+  }
+
+  private async disposeLoaded(id: string): Promise<void> {
     const fiber = this.loaded.get(id);
     this.loaded.delete(id);
     await fiber?.dispose();
   }
 
-  private async start(target: PageLoadTarget): Promise<'started' | 'failed'> {
+  private async start(target: PageLoadTarget, attempt: number): Promise<'started' | 'failed'> {
     const { entry, entryModule } = target;
     let module: PageModule;
     try {
@@ -139,10 +161,18 @@ export class PageLoader {
           : await entryModule.load();
       module = moduleOf(raw);
     } catch (error) {
+      if (!this.isCurrent(entry.id, attempt)) {
+        return 'failed';
+      }
       this.home.logger('plugins').error(`插件 ${entry.id} 的前端部分没加载上`, error);
       this.report(target, { code: 'load-failed', params: { message: messageOf(error) } });
       return 'failed';
     }
+    if (!this.isCurrent(entry.id, attempt)) {
+      return 'failed';
+    }
+    // 同一个插件已经起着的那一代先停掉，不留没人管的 fiber
+    await this.disposeLoaded(entry.id);
     const applied = Promise.withResolvers<'started' | 'failed'>();
     const fiber = this.home.plugin({
       name: entry.id,
@@ -154,7 +184,7 @@ export class PageLoader {
         scope.plugin({
           name: entry.id,
           inject: [...module.inject],
-          apply: (ctx: Context) => this.applyModule({ target, module, applied }, ctx),
+          apply: (ctx: Context) => this.applyModule({ target, attempt, module, applied }, ctx),
         });
       },
     });
@@ -163,16 +193,23 @@ export class PageLoader {
   }
 
   // 包一层 apply：知道它起好了还是抛错了，插件自己的 apply 照原样跑
+  // 已经作废的那一次（超时、停掉、换代）有了结果也不报
   private applyModule(run: PageRun, ctx: Context): unknown {
-    const { target, module, applied } = run;
+    const { target, attempt, module, applied } = run;
+    const isCurrent = (): boolean => this.isCurrent(target.entry.id, attempt);
     const fail = (error: unknown): never => {
-      this.report(target, { code: 'apply-failed', params: { message: messageOf(error) } });
+      if (isCurrent()) {
+        this.report(target, { code: 'apply-failed', params: { message: messageOf(error) } });
+      }
       applied.resolve('failed');
       throw error;
     };
     const succeed = <Value>(value: Value): Value => {
-      this.report(target, undefined);
-      applied.resolve('started');
+      const isStillCurrent = isCurrent();
+      if (isStillCurrent) {
+        this.report(target, undefined);
+      }
+      applied.resolve(isStillCurrent ? 'started' : 'failed');
       return value;
     };
     let result: unknown;

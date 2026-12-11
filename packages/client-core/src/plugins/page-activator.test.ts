@@ -24,6 +24,7 @@ const API = PLUGIN_API_LEVELS;
 const RECONNECT_DELAY_MS = 1500;
 const START_TIMEOUT_MS = 10_000;
 const COMPONENT = 'alice.board/card';
+const MICROTASK_TICKS = 10;
 
 type Order = 'hosts-first' | 'activator-first';
 const ORDERS: readonly Order[] = ['hosts-first', 'activator-first'];
@@ -311,6 +312,57 @@ describe('起不来的报给 host（需求 0242、0250）', () => {
       expect.objectContaining({
         outcome: { failed: { code: 'start-timeout', params: { seconds: 10 } } },
       }),
+    ]);
+  });
+
+  test('超时以后 import 才回来：作废，不建 fiber、不报 started（只报那一次 start-timeout）', async () => {
+    const wired = startWired();
+    const apply = vi.fn<(ctx: Context) => void>();
+    const { entry, condition } = pluginOf(apply);
+    const imported = Promise.withResolvers<unknown>();
+    wired.modules.set(testPageFileUrl(entry), imported.promise);
+    wired.handshake([entry]);
+    await wired.activator.whenSettled();
+    const triggered = wired.activator.trigger(condition);
+    await vi.waitFor(() => expect(wired.imported).toHaveBeenCalledOnce());
+    wired.fire(START_TIMEOUT_MS);
+    await triggered;
+    imported.resolve({ apply });
+    await imported.promise;
+    // 迟到的 import 回来以后那几步都在微任务里：让它们走完再看
+    for (let tick = 0; tick < MICROTASK_TICKS; tick += 1) {
+      await Promise.resolve();
+    }
+    expect(apply).not.toHaveBeenCalled();
+    expect(wired.reports()).toEqual([
+      expect.objectContaining({
+        outcome: { failed: expect.objectContaining({ code: 'start-timeout' }) },
+      }),
+    ]);
+  });
+
+  test('import 进行中注册表换了代：旧的那一次作废不起，新一代起得来、不报 failed', async () => {
+    const wired = startWired();
+    const oldApply = vi.fn<(ctx: Context) => void>();
+    const newApply = vi.fn<(ctx: Context) => void>();
+    const { entry, condition } = pluginOf(oldApply);
+    const next = { ...entry, generation: 2 };
+    const oldImport = Promise.withResolvers<unknown>();
+    wired.modules.set(testPageFileUrl(entry), oldImport.promise);
+    wired.modules.set(testPageFileUrl(next), { apply: newApply });
+    wired.handshake([entry]);
+    await wired.activator.whenSettled();
+    const oldTrigger = wired.activator.trigger(condition);
+    await vi.waitFor(() => expect(wired.imported).toHaveBeenCalledOnce());
+    wired.push([next]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(condition);
+    expect(newApply).toHaveBeenCalledOnce();
+    oldImport.resolve({ apply: oldApply });
+    await oldTrigger;
+    expect(oldApply).not.toHaveBeenCalled();
+    expect(wired.reports()).toEqual([
+      expect.objectContaining({ generation: 2, outcome: 'started' }),
     ]);
   });
 

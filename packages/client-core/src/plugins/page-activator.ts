@@ -5,7 +5,7 @@ import {
   type RegistryEntry,
 } from '@openatelier/protocol';
 import type { Context } from 'cordis';
-import type { PageLoader, PageLoadTarget } from './page-loader.ts';
+import type { PageLoader, PageLoadOutcome, PageLoadTarget } from './page-loader.ts';
 import { pluginFilesBase, pluginFileUrl } from './plugin-files-base.ts';
 import type { PluginTable, TableEntry } from './plugin-table.ts';
 
@@ -96,20 +96,30 @@ export class PageActivator {
     if (target === undefined) {
       return Promise.resolve();
     }
-    const activation = this.run(target);
+    const activation: Promise<void> = this.run(target).then((outcome) => {
+      // 取不到只在这个窗口算：忘掉这次，下次触发（重连后）再取。换代以后这一条可能已经是新一代的，不是这一次就不动
+      if (outcome === 'unreachable' && this.activations.get(id) === activation) {
+        this.activations.delete(id);
+      }
+    });
     this.activations.set(id, activation);
     return activation;
   }
 
-  private async run(target: PageLoadTarget): Promise<void> {
+  private async run(target: PageLoadTarget): Promise<PageLoadOutcome | 'stale'> {
     const { entry } = target;
     const hostIds = this.hostPartsOf.get(entry.id) ?? [];
     await Promise.all(hostIds.map((hostId) => this.activateHostPart(hostId, entry.id)));
-    const outcome = await this.options.loader.load(target);
-    // 取不到只在这个窗口算：忘掉这次，下次触发（重连后）再取
-    if (outcome === 'unreachable') {
-      this.activations.delete(entry.id);
+    // 等 host 的时候注册表可能换了代、撤了它：作废的这一次不起
+    if (!this.isRegisteredGeneration(entry)) {
+      return 'stale';
     }
+    return this.options.loader.load(target);
+  }
+
+  private isRegisteredGeneration(entry: RegistryEntry): boolean {
+    const current = this.options.pluginTable.entryOf(entry.id)?.entry;
+    return current?.version === entry.version && current.generation === entry.generation;
   }
 
   // 后台部分在 host 上只有一份，host 那边同一个插件只起一次。等它有了结果再起前端部分：前端部分一起来就要跟它说话
