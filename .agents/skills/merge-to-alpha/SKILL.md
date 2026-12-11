@@ -9,6 +9,8 @@ description: 在 OpenAtelier 里把做完的需求分支或修缺陷的分支合
 
 平时几份分支攒成一批一起合：门槛和合并后检查一批各跑一次，不用一份一份排队、互相顶掉重跑。只有一份等着合、或者急修时，照[单合](#单合只有一份或者急修)的办法自己合。流程的完整说明在 [docs/development.md 的合回 alpha](../../../docs/development.md#合回-alpha)。
 
+从集成分支 `next/<简述>` 拉的需求不合回 alpha，审过后合进那个集成分支；集成分支自己怎么合回 alpha，见 [docs/development.md 的集成分支](../../../docs/development.md#集成分支)。
+
 ## 1. 自查
 
 对照 [docs/development.md 的合并前自查](../../../docs/development.md#合并前自查)逐条过一遍。有需求文档的，把文档末尾的验收记录填完、状态改成「已完成」，提交。修缺陷的分支没有需求文档，提交信息里写清修了什么。

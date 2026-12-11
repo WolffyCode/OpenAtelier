@@ -13,7 +13,7 @@ import { cacheDir } from './cache-dir.ts';
  * 门禁脚本本身的改动不用动它：那些文件在树里，树指纹已经跟着变了。
  * 加了一的那份分支要单合：攒批命令跑的是 alpha 上的旧代码，认不得新格式的凭据（docs/development.md「合回 alpha」）。
  */
-const RECEIPT_VERSION = 4;
+const RECEIPT_VERSION = 5;
 /** 打印时树指纹取前几位。 */
 const SHORT_TREE = 8;
 
@@ -26,6 +26,11 @@ export interface CheckReceipt {
   readonly scope: string;
   /** 这一轮是全量，还是按改动挑着跑的（需求 0098）；挑着跑的，合并后检查要补跑全量。 */
   readonly isFull: boolean;
+  /**
+   * 挑测试时改动从哪个提交算起（scripts/lib/git.ts 的 changeBase）。同一棵树跟不同的提交比，挑出来的测试不一样，
+   * 挑着跑的凭据只能给基点相同的那一次沿用（需求 0236）。
+   */
+  readonly base: string;
   /** 跑完的时间，ISO 格式，打印给人看。 */
   readonly at: string;
   /** 在哪个 worktree 跑的，排查时有用。 */
@@ -61,12 +66,14 @@ function receiptPath(tree: string): string {
 export function writeReceipt(run: {
   readonly scope: string;
   readonly isFull: boolean;
+  readonly base: string;
 }): CheckReceipt {
   const receipt: CheckReceipt = {
     version: RECEIPT_VERSION,
     tree: worktreeTree(),
     scope: run.scope,
     isFull: run.isFull,
+    base: run.base,
     at: new Date().toISOString(),
     cwd: process.cwd(),
   };
@@ -86,17 +93,21 @@ function isReceipt(value: unknown): value is CheckReceipt {
   const hasVersion = 'version' in value && typeof value.version === 'number';
   const hasIsFull = 'isFull' in value && typeof value.isFull === 'boolean';
   return (
-    hasVersion && hasIsFull && ['tree', 'scope', 'at', 'cwd'].every((key) => hasText(value, key))
+    hasVersion &&
+    hasIsFull &&
+    ['tree', 'scope', 'base', 'at', 'cwd'].every((key) => hasText(value, key))
   );
 }
 
 /**
  * 这棵树有没有现成的凭据：文件名就是树的指纹，内容还要对得上版本、作用域和指纹本身。
- * 对不上（树变了、格式换了代、根本没跑过）就返回 `undefined`，调用方照常跑。
+ * 给了 base（要沿用凭据、不再跑时）：挑着跑的凭据还得是跟同一个提交比的，全量的不看基点。
+ * 对不上（树变了、格式换了代、基点不同、根本没跑过）就返回 `undefined`，调用方照常跑。
  */
 export function readReceipt(options: {
   readonly tree: string;
   readonly scope: string;
+  readonly base?: string;
 }): CheckReceipt | undefined {
   let parsed: unknown;
   try {
@@ -108,10 +119,12 @@ export function readReceipt(options: {
   if (!isReceipt(parsed)) {
     return undefined;
   }
+  const isSameBase = options.base === undefined || parsed.isFull || parsed.base === options.base;
   const isMatch =
     parsed.version === RECEIPT_VERSION &&
     parsed.tree === options.tree &&
-    parsed.scope === options.scope;
+    parsed.scope === options.scope &&
+    isSameBase;
   return isMatch ? parsed : undefined;
 }
 

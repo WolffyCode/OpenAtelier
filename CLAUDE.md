@@ -19,7 +19,7 @@ OpenAtelier 是一个「AI + 编辑器」应用：整个界面是一张卡片画
 
 1. **公开仓库。** 不提交密钥、个人信息、公司内部资料、本机绝对路径。
 2. **新功能先写需求文档，维护者确认后才开工。** 需求写在 `docs/specs/`；分支名写成 `<类型>/<简述>`，从最新的 `alpha` 拉出来，一个需求一个 worktree。修缺陷不写需求文档，但要在提交信息里说清楚，并补一个会复现缺陷的测试。
-3. **本地检查和验收都过了、`pnpm check:quick` 过了，交给攒批一起合回 `alpha`**（`pnpm merge:batch`，[合回 alpha](docs/development.md#合回-alpha)）；只有一份等着合、或者急修时，自己用 `git merge --no-ff` 合，合并时钩子会在合并结果上再跑一遍。不直接在 `alpha`、`beta`、`release` 上提交；合到 `beta`、`release` 只在维护者说了之后。
+3. **本地检查和验收都过了、`pnpm check:quick` 过了，交给攒批一起合回 `alpha`**（`pnpm merge:batch`，[合回 alpha](docs/development.md#合回-alpha)）；只有一份等着合、或者急修时，自己用 `git merge --no-ff` 合，合并时钩子会在合并结果上再跑一遍。不直接在 `alpha`、`beta`、`release` 和集成分支 `next/*` 上提交；合到 `beta`、`release` 只在维护者说了之后。
 4. **改在根上。** 写错了就在原处改对、删掉旧写法，不另外叠一层兼容、映射或补丁。
 5. **跨包只用包名导入，并按依赖方向来**（[docs/architecture.md](docs/architecture.md#依赖方向)）。插件只能依赖 `@openatelier/sdk`、`@openatelier/ui`、`@openatelier/testkit`；内部引擎的包只能出现在 `plugins/engine`。
 6. **内部引擎的名字只许出现在 `plugins/engine` 里**（引入它的包、启动它要设的环境变量）。别的代码、配置、界面文案、日志、对外接口、文档一律不写，文档里说「内部引擎」；`pnpm check` 里的引擎名门禁会拦（[code-style.md](docs/code-style.md#名字)）。

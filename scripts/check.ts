@@ -14,6 +14,8 @@
  *   再把门槛里没跑全的几项补跑全量。
  * - 快检和合并门槛按改动挑测试（需求 0098，scripts/lib/affected.ts）：只改了插件、文档、个别测试时，格式、lint、单测、
  *   端到端只跑受影响的那部分；改到大家都依赖的东西就跑全量。`--full` 强制跑全量。
+ * - 改动跟哪个分支比自动取（alpha 或从中拉出来的集成分支，scripts/lib/git.ts 的 comparisonBranch）；`--base <分支>`
+ *   手动指定，挑测试和分支约定都用它（需求 0236）。
  *
  * 性能用例（画布帧率、host 的性能基准）不在这里：它们要独占机器，合到 beta 之前用 `pnpm test:perf` 单独跑。
  * 整趟（静态检查和测试）先拿到机器级的锁（scripts/lib/machine-lock.ts），别的 worktree 正在跑门禁或全量测试时排队：
@@ -33,7 +35,7 @@ import {
   type Gate,
   type GateMode,
 } from './lib/gate-plan.ts';
-import { changeBase, listChangesSince } from './lib/git.ts';
+import { BASE_OVERRIDE_ENV, changeBase, listChangesSince } from './lib/git.ts';
 import { describeQueue, holdMachineLock } from './lib/machine-lock.ts';
 import { readWorkspacePackages } from './lib/workspace.ts';
 
@@ -140,8 +142,13 @@ const { values } = parseArgs({
     'after-merge': { type: 'boolean', default: false },
     // 合并后检查：被检查的提交是哪个分支上的（scripts/run-after-merge.ts 传进来）
     branch: { type: 'string', default: '' },
+    base: { type: 'string' },
   },
 });
+// 放进环境变量：挑测试在本进程里读，分支约定那一项是子进程，也读到同一个
+if (values.base !== undefined) {
+  process.env[BASE_OVERRIDE_ENV] = values.base;
+}
 
 if (values['after-merge']) {
   process.exit((await runAfterMerge()) ? 0 : 1);
@@ -166,25 +173,35 @@ function receiptScopeOf(kind: GateMode['kind']): string | undefined {
 }
 
 /** 照改动挑这一趟跑什么；check:all 和 --full 一直全量。 */
-function selectionOf(kind: GateMode['kind']): TestSelection {
+function selectionOf(kind: GateMode['kind'], base: string): TestSelection {
   if (kind === 'all') {
     return { isFull: true, reason: 'check:all 一直跑全量' };
   }
   if (values.full) {
     return { isFull: true, reason: '加了 --full' };
   }
-  return selectTests(listChangesSince(changeBase()), readWorkspacePackages(process.cwd()));
+  return selectTests(listChangesSince(base), readWorkspacePackages(process.cwd()));
 }
 
-// 刚跑过、代码一模一样：直接放行，不重跑。快检也认合并门槛的凭据；要全量的不认挑着跑的凭据
-function reusableReceipt(tree: string, kind: GateMode['kind']) {
+/** 改动从哪个提交算起；比较基准不对时报那句人话退出，不打 git 的原始栈。 */
+function changeBaseOrExit(): string {
+  try {
+    return changeBase();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return process.exit(1);
+  }
+}
+
+// 刚跑过、代码一模一样、跟同一个提交比：直接放行，不重跑。快检也认合并门槛的凭据；要全量的不认挑着跑的凭据
+function reusableReceipt(tree: string, kind: GateMode['kind'], base: string) {
   const scope = receiptScopeOf(kind);
   if (scope === undefined || kind === 'all') {
     return undefined;
   }
-  const own = readReceipt({ tree, scope });
+  const own = readReceipt({ tree, scope, base });
   const receipt =
-    own ?? (scope === QUICK_SCOPE ? readReceipt({ tree, scope: MERGE_SCOPE }) : undefined);
+    own ?? (scope === QUICK_SCOPE ? readReceipt({ tree, scope: MERGE_SCOPE, base }) : undefined);
   const isEnough = receipt?.isFull === true || !values.full;
   return isEnough ? receipt : undefined;
 }
@@ -197,12 +214,17 @@ const LOCK_LABELS: Readonly<Record<GateMode['kind'], string>> = {
 };
 
 /** 全过了就给跑之前那棵树记一张凭据；跑的中途树被改过就对不上，不记，下次照常跑。 */
-function rememberPassed(tree: string, kind: GateMode['kind'], selection: TestSelection): void {
+function rememberPassed(
+  run: { readonly tree: string; readonly base: string },
+  kind: GateMode['kind'],
+  selection: TestSelection,
+): void {
+  const { tree, base } = run;
   const scope = receiptScopeOf(kind);
   if (scope === undefined || tree !== worktreeTree()) {
     return;
   }
-  writeReceipt({ scope, isFull: selection.isFull });
+  writeReceipt({ scope, isFull: selection.isFull, base });
   const scopeName = scope === QUICK_SCOPE ? '快检' : '合并门槛';
   const fullness = selection.isFull ? '全量' : '按改动挑着跑';
   console.log(
@@ -216,12 +238,13 @@ function rememberPassed(tree: string, kind: GateMode['kind'], selection: TestSel
  */
 async function runGatesOnCurrentTree(kind: GateMode['kind']): Promise<boolean> {
   const tree = worktreeTree();
-  const reused = reusableReceipt(tree, kind);
+  const base = changeBaseOrExit();
+  const reused = reusableReceipt(tree, kind, base);
   if (reused !== undefined) {
     console.log(describeReceipt(reused));
     return true;
   }
-  const selection = selectionOf(kind);
+  const selection = selectionOf(kind, base);
   console.log(`${describeSelection(selection, { hasE2e: kind === 'merge' })}\n`);
   const mode: GateMode = { kind, hasEngineChanges: kind === 'merge' && branchTouchesEngineSuite() };
   // 静态检查之间互不相干，一起跑；测试一套一套跑
@@ -229,14 +252,14 @@ async function runGatesOnCurrentTree(kind: GateMode['kind']): Promise<boolean> {
   const testResults = await runSequentially(onThisMachine(testGatesFor(mode, selection)));
   const isAllPassed = report([...staticResults, ...testResults]);
   if (isAllPassed) {
-    rememberPassed(tree, kind, selection);
+    rememberPassed({ tree, base }, kind, selection);
   }
   return isAllPassed;
 }
 
 const kind = modeKindOf(values);
 // 排队之前先看一次：刚跑过、代码一模一样的不用排队
-const reusedBeforeQueue = reusableReceipt(worktreeTree(), kind);
+const reusedBeforeQueue = reusableReceipt(worktreeTree(), kind, changeBaseOrExit());
 if (reusedBeforeQueue !== undefined) {
   console.log(describeReceipt(reusedBeforeQueue));
   process.exit(0);

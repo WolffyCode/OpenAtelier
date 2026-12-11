@@ -4,13 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, onTestFinished, test } from 'vitest';
+import { environmentWithout, GIT_LOCATION_VARIABLES } from './lib/git-test-environment.ts';
 
 const CLI = fileURLToPath(new URL('./check-plugins.ts', import.meta.url));
-// 合并钩子会传入真实仓库的位置和索引，临时仓库的子进程不能继承这些定位。
-const CHILD_ENVIRONMENT = { ...process.env };
-delete CHILD_ENVIRONMENT['GIT_DIR'];
-delete CHILD_ENVIRONMENT['GIT_INDEX_FILE'];
-delete CHILD_ENVIRONMENT['GIT_WORK_TREE'];
+const CHILD_ENVIRONMENT = environmentWithout(GIT_LOCATION_VARIABLES);
 
 function workspace(): string {
   const temporary = mkdtempDisposableSync(join(tmpdir(), 'openatelier-plugin-cli-'));
