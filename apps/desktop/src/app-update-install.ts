@@ -11,8 +11,9 @@ import {
   TRASH_PREFIX,
   verifyAppPackage,
 } from '@openatelier/host-core/app-update-install';
-import type { InstallConfirmation, PreviousRelease } from '@openatelier/protocol';
+import type { InstallConfirmation, PluginHoldAnswer, PreviousRelease } from '@openatelier/protocol';
 import { isFullVersion } from '@openatelier/sdk';
+import type { InstallGate } from './install-gate.ts';
 import { swapScriptIn } from './packaged-layout.ts';
 
 /**
@@ -108,23 +109,24 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** 请 host 关插件队列的结果：关上了、有插件正在换、拿不到回答。 */
+type PluginHold = PluginHoldAnswer | 'unanswered';
+
 /**
- * 换包前请 host 关上插件的操作队列（需求 0258）：有插件正在换给出原因、不装。拿不到回答（连不上、超时、旧版 host 没有
- * 这条路由）记一条、照装：软件更新是修好坏掉的 host 的出路，不能被 host 挡住；插件换到一半被停，下次启动由插件仓收拾。
+ * 换包前请 host 关上插件的操作队列（需求 0258）。拿不到回答（连不上、超时、旧版 host 没有这条路由）记一条、照装：软件更新是
+ * 修好坏掉的 host 的出路，不能被 host 挡住；插件换到一半被停，下次启动由插件仓收拾。
  */
-async function pluginHoldRefusal(app: RunningApp): Promise<string | undefined> {
+async function holdPluginQueue(app: RunningApp): Promise<PluginHold> {
   try {
-    return (await holdPlugins(app.hostHome)) === 'busy' ? PLUGINS_SWAPPING : undefined;
+    return await holdPlugins(app.hostHome);
   } catch (error) {
     app.log(`换包前没能关上插件队列，照装：${messageOf(error)}`);
-    return undefined;
+    return 'unanswered';
   }
 }
 
-/**
- * 决定不换包了：请 host 打开插件的操作队列（需求 0258）。打不开只记一条：关着 2 分钟 host 自己打开。
- */
-export async function releasePluginQueue(app: RunningApp): Promise<void> {
+/** 决定不换包了：请 host 打开插件的操作队列（需求 0258）。打不开只记一条：关着 2 分钟 host 自己打开。 */
+async function releasePluginQueue(app: RunningApp): Promise<void> {
   try {
     await releasePlugins(app.hostHome);
   } catch (error) {
@@ -133,16 +135,16 @@ export async function releasePluginQueue(app: RunningApp): Promise<void> {
 }
 
 /**
- * 关上插件队列再接着判（需求 0258）：有插件正在换就不装；判下来不装（给出原因、或者出错）打开队列，要装就一直关着，
- * 应用退出时 host 跟着停。
+ * 关上插件队列再接着判（需求 0258）：有插件正在换就不装（回原因）；判下来不装（给出原因、或者抛错）打开队列，要装就一直关着，
+ * 应用退出时 host 跟着停。没关上（拿不到回答）的不用打开。`decide` 回不装的原因，能装回 undefined。
  */
-async function decideWithPluginsHeld(
+export async function decideWithPluginsHeld(
   app: RunningApp,
   decide: () => Promise<string | undefined>,
 ): Promise<string | undefined> {
-  const busy = await pluginHoldRefusal(app);
-  if (busy !== undefined) {
-    return busy;
+  const hold = await holdPluginQueue(app);
+  if (hold === 'busy') {
+    return PLUGINS_SWAPPING;
   }
   let isInstalling = false;
   try {
@@ -150,7 +152,7 @@ async function decideWithPluginsHeld(
     isInstalling = problem === undefined;
     return problem;
   } finally {
-    if (!isInstalling) {
+    if (hold === 'held' && !isInstalling) {
       await releasePluginQueue(app);
     }
   }
@@ -232,6 +234,50 @@ export async function prepareSwapBack(
     kind: 'ready',
     relay: { mode: 'swap-back', newApp: previousApp, from: app.version, to: previous.version },
   };
+}
+
+/** 开发版（没打包）不装更新。 */
+export const DEV_BUILD_REFUSAL = '开发版不装更新';
+
+/** 判完以后：不装给出原因（交给界面），要装给出换包脚本在哪个应用上、怎么换。 */
+export type InstallStart =
+  | { readonly kind: 'refused'; readonly reason: string }
+  | { readonly kind: 'ready'; readonly app: RunningApp; readonly relay: RelayPlan };
+
+/**
+ * 判这次装不装（「重启并安装」「回到上一个版本」两条路共用，需求 0226、0258）：同一时间只判一次，闸门在任何 await 之前占上；
+ * 判下来要装、但应用这时已经开始退出（⌘Q），这次不装，关上的插件队列打开——「不装」以实际结果为准，只要最后没换包就打开。
+ * 不管装不装，判完都放开闸门（要装的已经 commit，放开不动它）。
+ */
+export async function decideInstall(input: {
+  readonly gate: InstallGate;
+  /** 运行中的这个应用；没打包的开发版是 undefined。 */
+  readonly runningApp: () => Promise<RunningApp | undefined>;
+  readonly decide: (running: RunningApp) => Promise<InstallDecision>;
+}): Promise<InstallStart> {
+  const { gate } = input;
+  const busy = gate.claim();
+  if (busy !== undefined) {
+    return { kind: 'refused', reason: busy };
+  }
+  try {
+    const running = await input.runningApp();
+    if (running === undefined) {
+      return { kind: 'refused', reason: DEV_BUILD_REFUSAL };
+    }
+    const decision = await input.decide(running);
+    if (decision.kind === 'refused') {
+      running.log(`不装：${decision.reason}`);
+      return decision;
+    }
+    if (!gate.commit()) {
+      await releasePluginQueue(running);
+      return { kind: 'refused', reason: '应用正在退出，这次不装' };
+    }
+    return { kind: 'ready', app: running, relay: decision.relay };
+  } finally {
+    gate.release();
+  }
 }
 
 /** 换包脚本的命令行参数（`apps/desktop/update/swap.sh` 认的那一套）。脚本的测试拿更短的时限调它。 */

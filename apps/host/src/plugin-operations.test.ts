@@ -55,13 +55,14 @@ const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
 const TRY_INSTALL = '试装';
 const PROBE_ANCHOR = '        const id = greeter ?? PLAIN_GREETER;';
 const SLOW_IMPORT_ANCHOR = "import { createTicks } from './ticker.ts';";
-/** 慢的演示服务后台部分 import 要等这么久：换上这一步就一直占着，够测试在这期间问一次 host.sock。 */
-const SLOW_START_MS = 8000;
+/** 慢起的演示服务等到数据目录里有这个文件才往下起：测试问完 host.sock 再放它，不靠时间。 */
+const SLOW_START_RELEASE_FILE = 'slow-start-release';
 const APP_UPDATING_NOTICE = 'app-updating';
 
 /**
- * 演示服务 v2 的一个测试版：后台部分的模块顶层先等 {@link SLOW_START_MS}（`apply` 只能同步，等只能放在 import 里），系统插件
- * 换上要等它起好，换上这一步就占着几秒（需求 0258：软件换包前关插件队列回 busy）。打包时记录登记那一遍不等。
+ * 演示服务 v2 的一个测试版：后台部分的模块顶层等到数据目录里出现 {@link SLOW_START_RELEASE_FILE} 才往下走（`apply` 只能
+ * 同步，等只能放在 import 里）。系统插件换上要等它起好，换上这一步就一直占着，测试问完 host.sock 再放行（需求 0258：软件换包前
+ * 关插件队列回 busy）。打包时记录登记的子进程不带数据目录（只继承几个变量），不等。
  */
 const SLOW_START: PluginOverlay = combineOverlays(DEMO_SERVICE_V2, {
   'src/host/index.ts': (original) => {
@@ -72,10 +73,17 @@ const SLOW_START: PluginOverlay = combineOverlays(DEMO_SERVICE_V2, {
       [
         SLOW_IMPORT_ANCHOR,
         '',
-        // 打包时记录登记的子进程不带数据目录（只继承几个变量），5 秒内要做完；只在 host 里等
-        "const runningHome = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env['OPENATELIER_HOME'];",
-        'if (runningHome !== undefined) {',
-        `  await new Promise((resolve) => setTimeout(resolve, ${String(SLOW_START_MS)}));`,
+        'interface TestProcess {',
+        '  readonly env: Record<string, string | undefined>;',
+        '  getBuiltinModule(id: string): { existsSync(path: string): boolean };',
+        '}',
+        'const testProcess = (globalThis as { process?: TestProcess }).process;',
+        "const runningHome = testProcess?.env['OPENATELIER_HOME'];",
+        'if (testProcess !== undefined && runningHome !== undefined) {',
+        "  const fs = testProcess.getBuiltinModule('node:fs');",
+        `  while (!fs.existsSync(\`\${runningHome}/${SLOW_START_RELEASE_FILE}\`)) {`,
+        '    await new Promise((resolve) => setTimeout(resolve, 50));',
+        '  }',
         '}',
       ].join('\n'),
     );
@@ -886,6 +894,7 @@ describe('软件换包前关插件队列（需求 0258，经 host.sock）', () =
       );
 
       expect(await holdPlugins(home)).toBe('busy');
+      await writeFile(join(home, SLOW_START_RELEASE_FILE), '');
       await watch.until(() => settled(watch, SERVICE, V2));
       expect(await holdPlugins(home)).toBe('held');
       await releasePlugins(home);

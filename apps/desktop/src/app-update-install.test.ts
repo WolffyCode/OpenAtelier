@@ -5,13 +5,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appUpdatePaths, TRASH_PREFIX } from '@openatelier/host-core/app-update-install';
 import type { InstallConfirmation, PluginHoldAnswer } from '@openatelier/protocol';
+import {
+  CONFIRM_INSTALL_PATH,
+  PLUGIN_HOLD_PATH,
+  PLUGIN_RELEASE_PATH,
+} from '@openatelier/host/launcher';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
+  decideInstall,
+  decideWithPluginsHeld,
   prepareInstall,
   prepareSwapBack,
   relayArguments,
   type RunningApp,
 } from './app-update-install.ts';
+import { InstallGate } from './install-gate.ts';
 
 /**
  * 装、退回之前的判断（需求 0226）：位置、再问一次 host、再核一遍包。核包用的是真的 codesign：
@@ -23,9 +31,6 @@ const BUNDLE_ID = 'com.example.openatelier-install-decision';
 const CURRENT = '1.0.0-beta';
 const NEXT = '1.1.0-beta';
 const RELAY_TIMINGS = { exitWaitSeconds: 60, healthWaitSeconds: 90 };
-const CONFIRM_INSTALL_PATH = '/app-update/confirm-install';
-const PLUGIN_HOLD_PATH = '/plugins/hold';
-const PLUGIN_RELEASE_PATH = '/plugins/release';
 const OK = 200;
 const NO_CONTENT = 204;
 const NOT_FOUND = 404;
@@ -389,6 +394,117 @@ describe('换包前先关插件队列（需求 0258）', () => {
     },
     SIGNING_TIMEOUT_MS,
   );
+});
+
+describe('没关上、判的时候抛错（需求 0258 审核 S1、S3）', () => {
+  test(
+    '没关上（0258 以前的 host 回 404）、判下来不装：不去打开，日志里不出「没能打开」',
+    async () => {
+      const logs: string[] = [];
+      const app = runningAppIn(newRoot(), { log: (message) => logs.push(message) });
+      signedApp(appUpdatePaths(app.hostHome).stagedAppOf(NEXT, APP_NAME), '9.9.9');
+      const requests = await hostAnswering(app.hostHome, { verdict: 'install' });
+
+      expect((await prepareInstall(app, NEXT)).kind).toBe('refused');
+      expect(requests).toEqual([PLUGIN_HOLD_PATH, CONFIRM_INSTALL_PATH]);
+      expect(logs.join('\n')).not.toContain('没能打开插件队列');
+    },
+    SIGNING_TIMEOUT_MS,
+  );
+
+  test('关上以后判的时候抛错：打开队列，错照样抛出去', async () => {
+    const app = runningAppIn(newRoot());
+    const requests = await hostAnswering(app.hostHome, { verdict: 'install' }, 'held');
+
+    await expect(
+      decideWithPluginsHeld(app, () => Promise.reject(new Error('核包时出了意外'))),
+    ).rejects.toThrow('核包时出了意外');
+    expect(requests).toEqual([PLUGIN_HOLD_PATH, PLUGIN_RELEASE_PATH]);
+  });
+});
+
+describe('判这次装不装：闸门和插件队列（需求 0226、0258）', () => {
+  test(
+    '判的时候用户按了 ⌘Q（闸门关上）：这次不装，关上的插件队列打开',
+    async () => {
+      const app = runningAppIn(newRoot());
+      signedApp(appUpdatePaths(app.hostHome).stagedAppOf(NEXT, APP_NAME), '1.1.0');
+      const requests = await hostAnswering(app.hostHome, { verdict: 'install' }, 'held');
+      const gate = new InstallGate();
+
+      const start = await decideInstall({
+        gate,
+        runningApp: () => Promise.resolve(app),
+        decide: async (running) => {
+          const decision = await prepareInstall(running, NEXT);
+          gate.close();
+          return decision;
+        },
+      });
+
+      expect(start).toEqual({ kind: 'refused', reason: '应用正在退出，这次不装' });
+      expect(requests).toEqual([PLUGIN_HOLD_PATH, CONFIRM_INSTALL_PATH, PLUGIN_RELEASE_PATH]);
+    },
+    SIGNING_TIMEOUT_MS,
+  );
+
+  test('已经在判（第二次点）：什么都不发，回闸门给的原因', async () => {
+    const app = runningAppIn(newRoot());
+    const requests = await hostAnswering(app.hostHome, { verdict: 'install' }, 'held');
+    const gate = new InstallGate();
+    gate.claim();
+
+    const start = await decideInstall({
+      gate,
+      runningApp: () => Promise.resolve(app),
+      decide: (running) => prepareInstall(running, NEXT),
+    });
+
+    expect(start).toEqual({ kind: 'refused', reason: '正在准备安装，请稍候' });
+    expect(requests).toEqual([]);
+  });
+
+  test(
+    '判下来要装：给出应用和换包参数，队列一直关着，闸门之后再也占不上',
+    async () => {
+      const app = runningAppIn(newRoot());
+      const staged = appUpdatePaths(app.hostHome).stagedAppOf(NEXT, APP_NAME);
+      signedApp(staged, '1.1.0');
+      const requests = await hostAnswering(app.hostHome, { verdict: 'install' }, 'held');
+      const gate = new InstallGate();
+
+      const start = await decideInstall({
+        gate,
+        runningApp: () => Promise.resolve(app),
+        decide: (running) => prepareInstall(running, NEXT),
+      });
+
+      expect(start).toEqual({
+        kind: 'ready',
+        app,
+        relay: { mode: 'install', newApp: staged, from: CURRENT, to: NEXT },
+      });
+      expect(requests).toEqual([PLUGIN_HOLD_PATH, CONFIRM_INSTALL_PATH]);
+      expect(gate.claim()).toBe('正在装，应用马上就退出');
+    },
+    SIGNING_TIMEOUT_MS,
+  );
+
+  test('判下来不装：记一条「不装」，闸门放开，下次还能点', async () => {
+    const logs: string[] = [];
+    const app = runningAppIn(newRoot(), { log: (message) => logs.push(message) });
+    const gate = new InstallGate();
+
+    const start = await decideInstall({
+      gate,
+      runningApp: () => Promise.resolve(app),
+      decide: (running) => prepareInstall(running, NEXT),
+    });
+
+    expect(start).toEqual({ kind: 'refused', reason: `没有下好的 ${NEXT}` });
+    expect(logs).toContain(`不装：没有下好的 ${NEXT}`);
+    expect(gate.claim()).toBeUndefined();
+  });
 });
 
 describe('回到上一个版本', () => {

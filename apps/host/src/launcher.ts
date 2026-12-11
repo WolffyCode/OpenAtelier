@@ -31,6 +31,8 @@ import {
 
 // 主进程认换包脚本还在不在，跟 host 判锁用同一个口径（需求 0226）
 export { isLockOwnerRunning } from './host-lock.ts';
+// 主进程的测试冒充 host.sock 时用：路径只在 shell-socket.ts 定一份，桌面端只能从启动器拿到
+export { CONFIRM_INSTALL_PATH, PLUGIN_HOLD_PATH, PLUGIN_RELEASE_PATH } from './shell-socket.ts';
 
 /** 怎么跑 host 的入口：可执行文件、参数，和给它的环境变量（数据目录、端口、凭据由启动器加上）。 */
 export interface HostCommand {
