@@ -1,6 +1,6 @@
 # 0245 插件机制骨架：协议基线 2
 
-> **状态：** 待确认
+> **状态：** 进行中
 > **分支：** `feat/skeleton-protocol-2`
 
 ## 背景
@@ -135,4 +135,4 @@ export function negotiateProtocol(
 | A8       | `packages/config/src/definition.test.ts`「范围只能是 device 或 host……」「读写前核范围……」；`packages/client-core/src/config/config-service.test.ts`「配置的范围（需求 0245）」；类型上编不过混用由 `tsc` 守（`ConfigDefinition` 带范围的字面类型） |
 | A9       | `packages/client-core/src/app-update/app-update-service.test.ts`（调用、订阅都带本机 host 的 `hostId`）                                                                                                                                            |
 | A10      | `git grep pluginApiSchema PluginApiLevels` 没有结果；`apps/host/src/plugins.test.ts`「welcome 报这台 host 上的插件、插件接口级别……」                                                                                                               |
-| A11      | 软件更新相关单测原样过；`pnpm test:update-install` 见下                                                                                                                                                                                            |
+| A11      | 软件更新相关单测原样过；2026-12-11 在 a511f4bb 之上跑 `pnpm test:update-install` 全部通过：换上新版报起好、新版不报起好 90 秒后退回、装着缓存的 0.0.1-beta 从假 GitHub 查到新版下载核过换上并报起好                                                |
