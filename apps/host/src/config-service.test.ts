@@ -28,7 +28,7 @@ const HOSTS: readonly [string, () => Promise<ExampleHost>][] = [
 // 插件配置那一组：插件仓里放着现打包的 config-toggle（它的 shared 声明配置分类 alice.config-toggle）
 const HOSTS_WITH_CARDS: readonly [string, () => Promise<ExampleHost>][] = [
   ['真实进程', () => startExampleHostProcess([PLUGIN_SOURCES.configToggle])],
-  ['进程内', () => startExampleHostInProcess(undefined, [PLUGIN_SOURCES.configToggle])],
+  ['进程内', () => startExampleHostInProcess({ plugins: [PLUGIN_SOURCES.configToggle] })],
 ];
 const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
 
