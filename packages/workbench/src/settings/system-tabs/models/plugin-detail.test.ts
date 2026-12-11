@@ -39,6 +39,7 @@ const CARD = testMarketPlugin({
     services: {
       'openatelier.demo/echo': { version: '1.0', optional: false },
       'x.missing/y': { version: '1.0', optional: true },
+      'openatelier.shell/config': { version: '1.0', optional: false },
     },
     extensionPoints: {},
     plugins: { 'openatelier.demo-service': { minVersion: '0.2.0-beta', optional: false } },
@@ -53,7 +54,7 @@ const GREETER = testMarketPlugin({ id: 'tester.greeter-new', kind: 'personal', h
 const LIST = testPluginList({ plugins: [SERVICE, CARD, GREETER] });
 
 describe('一个插件的详情（需求 0257，设置定稿第 4.4.6 节）', () => {
-  test('要求：要的系统插件版本够不够、要的服务有没有人提供，可选的标出来', () => {
+  test('要求：要的系统插件版本够不够、要的服务有没有人提供（内核服务一直有），可选的标出来', () => {
     expect(pluginDetailOf(LIST, CARD.id)?.requirements).toEqual([
       { kind: 'plugin', name: SERVICE.id, wanted: '0.2.0-beta', isOptional: false, isMet: false },
       {
@@ -64,6 +65,13 @@ describe('一个插件的详情（需求 0257，设置定稿第 4.4.6 节）', (
         isMet: true,
       },
       { kind: 'service', name: 'x.missing/y', wanted: '1.0', isOptional: true, isMet: false },
+      {
+        kind: 'service',
+        name: 'openatelier.shell/config',
+        wanted: '1.0',
+        isOptional: false,
+        isMet: true,
+      },
     ]);
   });
 

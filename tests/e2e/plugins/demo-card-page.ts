@@ -1,13 +1,23 @@
 // 演示卡端到端共用（需求 0255）：签了名的演示服务、演示卡现打成包放进真实 host 的插件仓，页面连上它，从宫格建卡、发回声
 import { WITHOUT_SCROLLING } from '@openatelier/testkit/e2e';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
+  DEMO_CARD_V2,
+  DEMO_SERVICE_V2,
+  packPluginFixture,
   PLUGIN_SOURCES,
   startHostWithPlugins,
+  startPluginMarket,
+  TEST_SIGNING_KEY_PEM,
   type HostProcess,
   type PlacedPluginRequest,
+  type PluginMarket,
 } from '@openatelier/testkit/node';
 import { expect, type Page } from '@playwright/test';
 import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
+import { openPluginControl, type PluginControl } from './plugin-control.ts';
 
 // 只挂示例服务的测试入口：插件都从插件仓读
 const HOST_ENTRY = new URL('../../../apps/host/src/testing/example-host.ts', import.meta.url);
@@ -27,6 +37,13 @@ export const CARD_V1: PlacedPluginRequest = {
   version: V1,
   isSigned: true,
 };
+export const DEMO_SERVICE = 'openatelier.demo-service';
+export const SERVICE_V2: PlacedPluginRequest = {
+  ...SERVICE_V1,
+  version: V2,
+  overlay: DEMO_SERVICE_V2,
+};
+export const CARD_V2: PlacedPluginRequest = { ...CARD_V1, version: V2, overlay: DEMO_CARD_V2 };
 export const AT = { x: 200, y: 200 };
 const SCRIPT_RESOURCE = 'script';
 
@@ -45,6 +62,64 @@ export async function withDemoHost(
     await work(host);
   } finally {
     await host.stop();
+  }
+}
+
+/** 发到假市场的一个插件：现打成包（用测试钥匙签）再发。 */
+export type PublishedDemo = PlacedPluginRequest & { readonly id: string };
+
+/** {@link withDemoMarket} 交给 `work` 的：host、管插件的客户端、再发一批包（连同新的总清单）。 */
+export interface DemoMarket {
+  readonly host: HostProcess;
+  readonly control: PluginControl;
+  readonly publish: (plugins: readonly PublishedDemo[]) => Promise<void>;
+}
+
+/**
+ * 插件仓里放好 `placed`、假市场上发好 `published`（id 和现打的包），起 host 连上假市场，跑完 `work` 收掉（需求 0255、0257）。
+ */
+export async function withDemoMarket(
+  setup: {
+    readonly placed: readonly PlacedPluginRequest[];
+    readonly published: readonly PublishedDemo[];
+  },
+  work: (market: DemoMarket) => Promise<void>,
+): Promise<void> {
+  const packages = await mkdtemp(join(tmpdir(), 'oa-e2e-market-'));
+  let market: PluginMarket | undefined;
+  try {
+    const started = await startPluginMarket();
+    market = started;
+    const publish = async (plugins: readonly PublishedDemo[]): Promise<void> => {
+      const published = [];
+      for (const plugin of plugins) {
+        const packed = await packPluginFixture({
+          source: plugin.source,
+          version: plugin.version ?? V2,
+          outDirectory: join(packages, `${plugin.id}-${plugin.version ?? V2}`),
+          ...(plugin.overlay === undefined ? {} : { overlay: plugin.overlay }),
+          signingKeyPem: TEST_SIGNING_KEY_PEM,
+        });
+        published.push({ id: plugin.id, file: packed.file });
+      }
+      await started.publish(published);
+    };
+    await publish(setup.published);
+    await withDemoHost(
+      setup.placed,
+      async (host) => {
+        const control = await openPluginControl(host);
+        try {
+          await work({ host, control, publish });
+        } finally {
+          control.close();
+        }
+      },
+      started,
+    );
+  } finally {
+    await market?.close();
+    await rm(packages, { recursive: true, force: true });
   }
 }
 

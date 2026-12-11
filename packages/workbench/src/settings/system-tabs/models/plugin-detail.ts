@@ -1,4 +1,9 @@
-import type { CapabilityLine, MarketPlugin, PluginList } from '@openatelier/protocol';
+import {
+  KERNEL_CONTRACTS,
+  type CapabilityLine,
+  type MarketPlugin,
+  type PluginList,
+} from '@openatelier/protocol';
 import { compareVersions } from '@openatelier/sdk';
 import { installedCardOf, isInstalled, type PluginCardView } from './plugin-cards.ts';
 import { noticesOf, type NoticeView } from './plugin-notices.ts';
@@ -89,7 +94,8 @@ function requirementsOf(plugin: MarketPlugin, list: PluginList): RequirementLine
     name,
     wanted: required.version,
     isOptional: required.optional,
-    isMet: provided.has(name),
+    // 内核服务（openatelier.shell/…）壳子一直提供，不归哪个插件
+    isMet: provided.has(name) || KERNEL_CONTRACTS.has(name),
   }));
   return [...plugins, ...services];
 }

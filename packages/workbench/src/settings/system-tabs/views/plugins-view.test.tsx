@@ -110,7 +110,7 @@ describe('列表卡：已安装和插件市场（需求 0257）', () => {
     await showList([SERVICE], { index: { fetchedAt: null, sequence: null, isChecking: false } });
     await userEvent.click(page.getByRole('button', { name: '插件市场' }));
     await expect.element(page.getByText(/还没拉到过总更新清单/u)).toBeVisible();
-    await userEvent.selectOptions(page.getByRole('combobox', { name: '系统插件' }), 'personal');
+    await userEvent.selectOptions(page.getByRole('combobox', { name: '类别' }), 'personal');
     await expect.element(page.getByText(/这一版个人插件要从本地导入/u)).toBeVisible();
   });
 

@@ -187,21 +187,21 @@ function CommonFilters<Status extends string>(props: {
         onChange={(event) => onChange({ ...filters, query: event.target.value })}
       />
       <Select
-        label={text.texts.categoryAll}
+        label={text.texts.filterCategory}
         value={filters.category}
         options={categories}
         labelOf={(value) => text.pick(`category:${value}`, text.texts.categoryAll)}
         onChange={(category) => onChange({ ...filters, category })}
       />
       <Select
-        label={text.texts['kind:system']}
+        label={text.texts.filterKind}
         value={filters.kind}
         options={KINDS}
         labelOf={(value) => text.pick(`kind:${value}`, text.texts.kindAll)}
         onChange={(kind) => onChange({ ...filters, kind })}
       />
       <Select
-        label={text.texts['status:all']}
+        label={text.texts.filterStatus}
         value={filters.status}
         options={props.statuses}
         labelOf={(value) => text.pick(`status:${value}`, value)}
@@ -296,7 +296,7 @@ function InstalledPageView(props: {
         onChange={(next) => void model.dispatch('setInstalledFilters', { ...filters, ...next })}
       >
         <Select
-          label={text.texts['sort:name']}
+          label={text.texts.filterSort}
           value={filters.sort}
           options={SORTS}
           labelOf={(value) => text.texts[`sort:${value}`]}
