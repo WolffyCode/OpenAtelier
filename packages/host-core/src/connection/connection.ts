@@ -223,7 +223,7 @@ export class Connection {
     this.send({
       t: 'welcome',
       protocol,
-      features: PROTOCOL_FEATURE_NAMES,
+      features: [...PROTOCOL_FEATURE_NAMES],
       ...identity,
       role: 'window',
       services: hub.statuses(),

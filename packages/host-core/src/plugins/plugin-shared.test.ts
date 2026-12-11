@@ -14,6 +14,7 @@ import { PluginShared } from './plugin-shared.ts';
 const PLUGIN = 'alice.configured';
 const pluginConfig = defineConfig({
   category: PLUGIN,
+  scope: 'device',
   version: 1,
   schema: z.object({ isOn: z.boolean().default(false) }),
 });
@@ -67,7 +68,12 @@ describe('配置分类', () => {
     { config: generalConfig, message: `配置分类 general 不等于插件 id ${PLUGIN}` },
     { config: { ...pluginConfig }, message: '配置声明必须由 defineConfig 创建' },
     {
-      config: defineConfig({ category: 'bob.other', version: 1, schema: z.object({}) }),
+      config: defineConfig({
+        category: 'bob.other',
+        scope: 'device',
+        version: 1,
+        schema: z.object({}),
+      }),
       message: `配置分类 bob.other 不等于插件 id ${PLUGIN}`,
     },
   ])('错误声明只记 config 诊断', async ({ config, message }) => {

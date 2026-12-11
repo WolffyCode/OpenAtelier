@@ -61,6 +61,8 @@ export type GreetersPoint = typeof greetersPoint;
  */
 export const demoServiceConfig = defineConfig({
   category: 'openatelier.demo-service',
+  // 「这台主机有没有回声」是主机自己的事
+  scope: 'host',
   version: 1,
   schema: z.object({
     pretendNoEcho: z.boolean().default(false).describe('假装这台主机没有回声（验收用）'),
