@@ -274,6 +274,23 @@ async function checkAgain(context: MarketHost, version: string): Promise<void> {
   );
 }
 
+// 两个 v1 从市场装上了，市场上又发了两个 v2、检查过了（更新、退回、「情况变了」都从这里开始）
+async function v1InstalledWithV2Published(): Promise<MarketHost> {
+  const context = await marketHost([
+    { id: SERVICE, file: demos.service.v1 },
+    { id: CARD, file: demos.card.v1 },
+  ]);
+  const { client, watch, market } = context;
+  await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+  await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+  await market.publish([
+    { id: SERVICE, file: demos.service.v2 },
+    { id: CARD, file: demos.card.v2 },
+  ]);
+  await checkAgain(context, V2);
+  return context;
+}
+
 async function generationOf(client: ProtocolClient, id: string): Promise<number> {
   const opened = await openSubscription(client, { topic: REGISTRY_TOPIC });
   const entries = z.array(registryEntrySchema).parse(opened.data);
@@ -288,18 +305,8 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
   test(
     'A2、A3（验收 9、11、13）：发了 v2，检查发现新版本；更新演示卡：再确认多出来的能力、有插口子那一行、要一起更新演示服务；loud 叫醒演示卡的后台部分',
     async () => {
-      const context = await marketHost([
-        { id: SERVICE, file: demos.service.v1 },
-        { id: CARD, file: demos.card.v1 },
-      ]);
-      const { client, watch, market } = context;
-      await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
-      await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
-      await market.publish([
-        { id: SERVICE, file: demos.service.v2 },
-        { id: CARD, file: demos.card.v2 },
-      ]);
-      await checkAgain(context, V2);
+      const context = await v1InstalledWithV2Published();
+      const { client, watch } = context;
       expect(watch.plugin(SERVICE)?.latest?.version).toBe(V2);
       const kept = await keptStateOf(context.home);
 
@@ -434,18 +441,8 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
   test(
     'A5（验收 16）：两个都回到 v1；先退演示服务时卡上写演示卡会用不了',
     async () => {
-      const context = await marketHost([
-        { id: SERVICE, file: demos.service.v1 },
-        { id: CARD, file: demos.card.v1 },
-      ]);
-      const { client, watch, market } = context;
-      await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
-      await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
-      await market.publish([
-        { id: SERVICE, file: demos.service.v2 },
-        { id: CARD, file: demos.card.v2 },
-      ]);
-      await checkAgain(context, V2);
+      const context = await v1InstalledWithV2Published();
+      const { client, watch } = context;
       await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
       const kept = await keptStateOf(context.home);
 
@@ -682,18 +679,8 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
 test(
   'A12：卡出来以后卡上的插件变了（起不来被停用）：确认回 CONFLICT「情况变了」、卡撤掉、什么都没换',
   async () => {
-    const context = await marketHost([
-      { id: SERVICE, file: demos.service.v1 },
-      { id: CARD, file: demos.card.v1 },
-    ]);
-    const { client, watch, market } = context;
-    await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
-    await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
-    await market.publish([
-      { id: SERVICE, file: demos.service.v2 },
-      { id: CARD, file: demos.card.v2 },
-    ]);
-    await checkAgain(context, V2);
+    const context = await v1InstalledWithV2Published();
+    const { client, watch } = context;
     const card = await cardFor(watch, callPlugins(client, 'update', { ids: [CARD] }));
     await callPlugins(client, 'reportPageStart', {
       id: CARD,
