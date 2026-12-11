@@ -113,6 +113,14 @@ describe('总清单的插件条目（需求 0249）', () => {
     expect(plugins['tester.both']?.beta.minApp).toBe('0.2.0-beta');
   });
 
+  test('要的级别比软件还认的最老一级还老：这个软件版本不够；只有这种版本时插件不进', () => {
+    const levelTwo = manifestOf({ id: 'tester.page', pluginApi: { page: 2 } });
+    expect(entriesOf([candidateOf(levelTwo)], [LEVEL_THREE])).toEqual({});
+    expect(
+      entriesOf([candidateOf(levelTwo)], [LEVEL_THREE, LEVEL_TWO])['tester.page']?.beta.minApp,
+    ).toBe(LEVEL_TWO.version);
+  });
+
   test('没有 hostPluginApi 的软件版本装不了要 host 的插件，哪怕级别是 1', () => {
     const hostLevelOne = manifestOf({ id: 'tester.host', pluginApi: { host: 1 }, parts: ['host'] });
     const pageLevelOne = manifestOf({ id: 'tester.page', pluginApi: { page: 1 } });

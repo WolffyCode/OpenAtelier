@@ -286,10 +286,11 @@ describe('发布开关', () => {
       },
     ]);
     const rebuild = stepNamed('index', '重算总清单').run ?? '';
+    // 签名 job 全挂、一个产物都没下到时目录也在，重算那一步照样核、报缺了哪个
     for (const argument of [
-      'pending+=(--pending-plan "$RUNNER_TEMP/pending/plan.json")',
+      'mkdir -p "$RUNNER_TEMP/pending/signed"',
+      'pending+=(--pending-plan "$RUNNER_TEMP/pending/plan.json" --pending-plugins "$RUNNER_TEMP/pending/signed")',
       'pending+=(--pending-result "$RUNNER_TEMP/pending/result.json")',
-      'pending+=(--pending-plugins "$RUNNER_TEMP/pending/signed")',
     ]) {
       expect(rebuild).toContain(argument);
     }

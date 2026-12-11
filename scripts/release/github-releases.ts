@@ -9,7 +9,7 @@ const run = promisify(execFile);
 /** 列 release 时附件的名字、大小和 digest 都在里面，几百条 release 也只有几兆。 */
 const GH_OUTPUT_LIMIT_BYTES = 67_108_864;
 
-export interface ReleaseAsset {
+interface ReleaseAsset {
   readonly name: string;
   readonly size: number;
   /** GitHub 上传时算的 `sha256:<十六进制>`；2025 年 6 月以前传的附件没有，是 null。 */

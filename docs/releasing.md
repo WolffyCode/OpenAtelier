@@ -145,6 +145,7 @@ dry-run 能验的：
 - [ ] CI 检出后 HEAD 是 `beta`、有 `origin/alpha`、找得到 `major/app@0`；plan 用只读令牌能列 release、下附件。
 - [ ] upload-artifact 和 download-artifact 两个版本配合得上；产物 `app` 里 `result.json` 和 zip 在同一层。
 - [ ] dry-run 时 index 会下 `app-result`、带上 `--pending-result`；有插件要发时下 `signed-plugin-*`、带上 `--pending-plugins`；产物 `index` 里总清单的内容对（软件条目有 `hostPluginApi`，待发布的插件有条目）。
+- [ ] dry-run 时插件的签名 job 全挂：index 下 `signed-plugin-*` 匹配到 0 个也不失败，重算日志里写「待发布的插件核不过……这次都不算」和缺的是哪个，软件条目照常。
 - [ ] 从 `beta` 以外的分支手动触发，会被 plan 和 `publish` 环境的分支限制挡住。
 - [ ] build-plugin：ubuntu runner 上 `docker pull` 钉住 digest 的镜像拉得下来；容器里以 runner 的用户跑，git 不报 dubious ownership，算出来的版本号跟 plan 的一样；容器里连不上网；输出目录里只有结果和包。
 - [ ] 不跑安装脚本、单跑 `build:vendor` 以后，plan、sign-plugin、publish、publish-plugins、index 的脚本都跑得起来。

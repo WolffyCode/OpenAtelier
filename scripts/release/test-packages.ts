@@ -124,7 +124,8 @@ export function packageTestApp(input: {
       result,
       '--skip-smoke',
     ],
-    { cwd: input.repository, stdio: 'inherit' },
+    // package:app 里要调 git 读提交号：在别的检出里跑时，钩子带进来的 GIT_DIR 这几个会让它读成真实仓库的
+    { cwd: input.repository, stdio: 'inherit', env: environmentWithout(GIT_LOCATION_VARIABLES) },
   );
   const app = join(
     input.out,
@@ -146,6 +147,37 @@ export interface CachedTestPackage {
   readonly version: string;
 }
 
+function gitIn(repository: string, args: readonly string[]): void {
+  execFileSync('git', ['-C', repository, ...args], {
+    stdio: 'inherit',
+    env: environmentWithout(GIT_LOCATION_VARIABLES),
+  });
+}
+
+/**
+ * 收掉临时检出：`git worktree remove`，再删整个临时目录（含那个检出的 node_modules 和打包产物，几个 G，自己建的，不进
+ * 废纸篓），最后 `git worktree prune` 清掉登记。在 finally 里跑，哪一步失败都只打日志、接着往下做：不能盖掉打包时的原错误，
+ * 也不能因为 remove 失败就把临时目录留下。
+ */
+function discardCheckout(repository: string, work: string): void {
+  const steps: readonly (readonly [string, () => void])[] = [
+    [
+      '移除临时 worktree',
+      () => gitIn(repository, ['worktree', 'remove', '--force', join(work, 'checkout')]),
+    ],
+    ['删临时目录', () => rmSync(work, { recursive: true, force: true })],
+    ['清 worktree 登记', () => gitIn(repository, ['worktree', 'prune'])],
+  ];
+  for (const [what, run] of steps) {
+    try {
+      run();
+    } catch (error) {
+      // 清理失败不影响结果：原来的错误（要是有）照样抛出去，剩下的清理照样做
+      console.log(`${what}没成：${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+}
+
 /**
  * 在 `CACHED_BETA` 那个提交的临时 worktree 里，用一套新钥匙打 0.0.1-beta 测试包，连同钥匙放进 `directory`。
  * 不跑那个检出根上的 prepare（它往共用的 `.git` 里装钩子、改配置）：照那时发布流水线的 build，只构建它放行的两个依赖、
@@ -160,11 +192,8 @@ function buildCachedBeta(repository: string, directory: string): void {
   const keys = writeTestKeys(join(directory, KEYS_DIRECTORY));
   const work = mkdtempSync(join(tmpdir(), 'oa-cached-beta-'));
   const checkout = join(work, 'checkout');
-  const git = (args: readonly string[]): void => {
-    execFileSync('git', ['-C', repository, ...args], { stdio: 'inherit', env: environment });
-  };
-  git(['worktree', 'add', '--detach', checkout, CACHED_BETA.commit]);
   try {
+    gitIn(repository, ['worktree', 'add', '--detach', checkout, CACHED_BETA.commit]);
     const inCheckout = (command: string, args: readonly string[]): void => {
       execFileSync(command, args, { cwd: checkout, stdio: 'inherit', env: environment });
     };
@@ -194,9 +223,7 @@ function buildCachedBeta(repository: string, directory: string): void {
       `${JSON.stringify({ ...CACHED_BETA, builtAt: new Date().toISOString() })}\n`,
     );
   } finally {
-    git(['worktree', 'remove', '--force', checkout]);
-    // 自己建的临时目录（含那个检出的 node_modules 和打包产物），不进废纸篓
-    rmSync(work, { recursive: true, force: true });
+    discardCheckout(repository, work);
   }
 }
 
