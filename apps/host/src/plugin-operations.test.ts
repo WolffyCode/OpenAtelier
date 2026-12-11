@@ -20,7 +20,7 @@ import {
   type PluginOverlay,
   type ProtocolClient,
 } from '@openatelier/testkit/node';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { z } from 'zod';
 import {
   installedIn,
@@ -882,6 +882,9 @@ describe('软件换包前关插件队列（需求 0258，经 host.sock）', () =
         { id: CARD, file: demos.card.v1 },
       ]);
       const { client, watch, market, home } = context;
+      const release = join(home, SLOW_START_RELEASE_FILE);
+      // 用例在放行之前就失败了，也别让 host 里那个插件一直卡在 import：收尾时放行一次（审核员 34fbded5 提）
+      onTestFinished(() => writeFile(release, ''));
       await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
       await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
       await market.publish([{ id: SERVICE, file: demos.service.slowV2 }]);
@@ -894,7 +897,7 @@ describe('软件换包前关插件队列（需求 0258，经 host.sock）', () =
       );
 
       expect(await holdPlugins(home)).toBe('busy');
-      await writeFile(join(home, SLOW_START_RELEASE_FILE), '');
+      await writeFile(release, '');
       await watch.until(() => settled(watch, SERVICE, V2));
       expect(await holdPlugins(home)).toBe('held');
       await releasePlugins(home);
