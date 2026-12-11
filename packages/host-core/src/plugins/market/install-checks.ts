@@ -1,6 +1,7 @@
 import {
   isContractVersionEnough,
   KERNEL_CONTRACTS,
+  PLUGIN_KINDS,
   pluginIdOfService,
   RESERVED_PLUGIN_IDS,
   type PluginDiagnosticInfo,
@@ -36,8 +37,14 @@ interface Provider {
   readonly rules: AllowRules;
 }
 
-// 注册表的顺序（系统 → 官方 → 个人）：算谁占着一个位置时按它（plugin-rules 的 occupantOf）
-const KIND_ORDER: readonly PluginKind[] = ['system', 'official', 'personal'];
+/** 按种类排（系统 → 官方 → 个人，就是 `PLUGIN_KINDS` 的顺序）：注册表的顺序、一起装时先换系统插件都按它。 */
+export function sortedByKind<Item extends { readonly kind: PluginKind }>(
+  items: readonly Item[],
+): Item[] {
+  return items.toSorted(
+    (first, second) => PLUGIN_KINDS.indexOf(first.kind) - PLUGIN_KINDS.indexOf(second.kind),
+  );
+}
 
 /** 产物清单加上按签名算出的种类，拼成核对用的样子。 */
 export function worldPluginOf(manifest: ProductManifest, kind: PluginKind): WorldPlugin {
@@ -145,13 +152,11 @@ function othersAt(
   contributor: WorldPlugin,
   position: { readonly point: string; readonly entry: string },
 ): { readonly owner: WorldPlugin }[] {
-  return world
-    .filter(({ id, manifest }) => {
-      const entries = manifest.registrations.extensions[position.point] ?? [];
-      return id !== contributor.id && entries.some(({ id: entry }) => entry === position.entry);
-    })
-    .toSorted((first, second) => KIND_ORDER.indexOf(first.kind) - KIND_ORDER.indexOf(second.kind))
-    .map((owner) => ({ owner }));
+  const others = world.filter(({ id, manifest }) => {
+    const entries = manifest.registrations.extensions[position.point] ?? [];
+    return id !== contributor.id && entries.some(({ id: entry }) => entry === position.entry);
+  });
+  return sortedByKind(others).map((owner) => ({ owner }));
 }
 
 // 往口子里插的每一条按 plugin-rules 严格核（出入第 5 条）；口子的提供方不在的核不了，要不要它由 requires 那一项管

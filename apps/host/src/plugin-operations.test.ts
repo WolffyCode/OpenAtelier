@@ -577,7 +577,9 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
         unchecked: [],
       });
       expect(refused.result).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-      expect(await readdir(dirname(installedFileOf(home))).catch(() => [])).not.toContain('store');
+      expect(watch.plugin(CARD)).not.toHaveProperty('version');
+      expect(watch.plugin(SERVICE)).not.toHaveProperty('version');
+      expect(await readdir(dirname(installedFileOf(home)))).not.toContain('store');
       client.close();
     },
     TEST_TIMEOUT_MS,
@@ -606,6 +608,8 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
       const { client, watch, home } = context;
       await watch.until(() => watch.plugin(SERVICE)?.latest?.isInstallable);
       const card = await cardFor(watch, callPlugins(client, 'install', { ids: [SERVICE] }));
+      const staging = join(dirname(installedFileOf(home)), 'staging', 'downloads');
+      expect(await readdir(staging)).toHaveLength(1);
       const again = await call(client, wireName(pluginsContract, 'install'), { ids: [SERVICE] });
       expect(again.result).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
       await callPlugins(client, 'cancel', { operationId: card.operationId });
@@ -614,8 +618,30 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
           ? true
           : undefined,
       );
-      const staging = join(dirname(installedFileOf(home)), 'staging', 'downloads');
-      expect(await readdir(staging).catch(() => [])).toEqual([]);
+      expect(await readdir(staging)).toEqual([]);
+      expect(watch.plugin(SERVICE)).not.toHaveProperty('version');
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '失败路径：包下不下来（release 没了）：不出卡、操作结束、出一条「没做完」带原因，什么都没装',
+    async () => {
+      const context = await marketHost([{ id: SERVICE, file: demos.service.v1 }]);
+      const { client, watch, market } = context;
+      await watch.until(() => watch.plugin(SERVICE)?.latest?.isInstallable);
+      market.dropPackage(SERVICE);
+      await callPlugins(client, 'install', { ids: [SERVICE] });
+      const failed = await watch.until(() =>
+        watch.list().notices.find(({ problem }) => problem.code === 'operation-failed'),
+      );
+      expect(failed).toMatchObject({
+        pluginId: SERVICE,
+        problem: { params: { cause: expect.any(String) } },
+      });
+      await watch.until(() => (watch.plugin(SERVICE)?.operation === undefined ? true : undefined));
+      expect(watch.cards()).toEqual([]);
       expect(watch.plugin(SERVICE)).not.toHaveProperty('version');
       client.close();
     },

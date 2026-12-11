@@ -159,6 +159,8 @@ export interface PluginMarket {
     packages: readonly PublishedPackage[],
     withdrawn?: ReleaseIndex['withdrawn']['plugins'],
   ): Promise<void>;
+  /** 删掉这个插件现在这一版的 release（包下不下来了），总清单照旧。 */
+  dropPackage(id: string): void;
 }
 
 // 照流水线：现在的总清单写进临时文件，跑 plugin-entry 生成这个包的条目（requires.plugins 按总清单推），再补 minApp
@@ -201,8 +203,17 @@ export async function startPluginMarket(): Promise<PluginMarket> {
     plugins: {},
     withdrawn: { app: [], plugins: {} },
   };
+  // 每个插件现在这一版的 release tag（总清单里插件那一格是 unknown，这里自己记）
+  const tags = new Map<string, string>();
   return {
     baseUrl: fake.baseUrl,
+    dropPackage(id) {
+      const tag = tags.get(id);
+      if (tag === undefined) {
+        throw new Error(`市场上没有 ${id}`);
+      }
+      fake.deleteRelease(tag);
+    },
     async publish(packages, withdrawn = {}) {
       const plugins = { ...index.plugins };
       for (const published of packages) {
@@ -215,6 +226,7 @@ export async function startPluginMarket(): Promise<PluginMarket> {
           },
         );
         plugins[id] = { beta: entry, release: null };
+        tags.set(id, entry.tag);
       }
       index = {
         ...index,

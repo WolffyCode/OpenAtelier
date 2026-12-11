@@ -23,6 +23,7 @@ import { fetchVerifiedPlugin } from './fetch-verified.ts';
 import {
   brokenPlugins,
   installProblems,
+  sortedByKind,
   worldPluginOf,
   type InstallProblem,
   type WorldPlugin,
@@ -75,7 +76,6 @@ const BLOCKS_WITHOUT_CARD: readonly string[] = [
   'app-too-old',
   'no-package-for-platform',
 ];
-const KIND_ORDER: readonly PluginKind[] = ['system', 'official', 'personal'];
 const FIRST_STEP = { kind: 'verifying' } as const;
 
 function refused(code: 'INVALID_INPUT' | 'NOT_FOUND' | 'CONFLICT', message: string): RemoteError {
@@ -444,9 +444,7 @@ export class PluginOperations {
 
   // 系统插件先换；放进插件仓 → 记「已登记」→ 让插件服务换上。一个没换上就停：换上了的留着，出一条「没装全」
   private async swapIn(chosen: readonly Fetched[]): Promise<void> {
-    const ordered = chosen.toSorted(
-      (first, second) => KIND_ORDER.indexOf(first.kind) - KIND_ORDER.indexOf(second.kind),
-    );
+    const ordered = sortedByKind(chosen);
     const done: PluginId[] = [];
     for (const item of ordered) {
       const problem = await this.swapInOne(item);

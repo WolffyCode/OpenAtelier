@@ -163,7 +163,10 @@ function activationLines(manifest: ProductManifest): CapabilityLine[] {
   return lines;
 }
 
-function byRisk(lines: readonly CapabilityLine[]): CapabilityLine[] {
+/** 能力行按风险从高到低排（设计第 5.6 节）：总清单里的、确认卡上的都按它。 */
+export function byRisk<Line extends { readonly risk: ConfirmRisk }>(
+  lines: readonly Line[],
+): Line[] {
   return lines.toSorted(
     (first, second) => RISK_ORDER.indexOf(first.risk) - RISK_ORDER.indexOf(second.risk),
   );
