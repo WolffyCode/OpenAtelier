@@ -1,8 +1,9 @@
 import '@openatelier/ui/theme.css';
 import { startWorkbench, type WorkbenchRuntime } from '@openatelier/client-core';
 import { defineCardType, type CanvasId, type CardId, type TabId } from '@openatelier/sdk';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent, type Locator } from 'vitest/browser';
+import { PLUGINS_TAB_ID } from '../settings/system-tabs/plugins-tab.ts';
 import { COUNTER_LABEL, registerTestCards, testCounter } from '../test-cards.tsx';
 import {
   activeCanvasIdOf,
@@ -223,11 +224,15 @@ describe('空白页签的宫格', () => {
     }
   });
 
-  test('一种卡片类型都没登记时，写着「还没有可用的卡片」', async () => {
+  test('一种卡片类型都没登记（一个插件都没有）：写着「还没有插件提供卡片」，「去装插件」打开设置的插件页签（需求 0255）', async () => {
     const runtime = await startWorkbench(testWorkbenchOptions());
+    // 设置的系统页签要配置服务才登记得上，这里只看按钮打开的是哪个页签
+    const openSettings = vi.spyOn(runtime.settings, 'open').mockResolvedValue();
     const { cardId } = await renderBlankCard(runtime);
-    await expect.element(cardLocator(cardId).getByText('还没有可用的卡片')).toBeInTheDocument();
+    await expect.element(cardLocator(cardId).getByText('还没有插件提供卡片')).toBeInTheDocument();
     expect(gridOf(cardId).elements()).toHaveLength(0);
+    await userEvent.click(cardLocator(cardId).getByRole('button', { name: '去装插件' }));
+    expect(openSettings).toHaveBeenCalledWith(PLUGINS_TAB_ID);
   });
 
   test('有卡片类型登记或撤销时，开着的宫格跟着变', async () => {

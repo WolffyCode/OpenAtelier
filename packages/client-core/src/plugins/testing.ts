@@ -2,7 +2,10 @@ import {
   componentCondition,
   pluginsContract,
   wireName,
+  type DisplayText,
+  type MarketPlugin,
   type PluginKind,
+  type PluginListState,
   type Registrations,
   type RegistryEntry,
 } from '@openatelier/protocol';
@@ -29,6 +32,10 @@ export interface TestPluginSpec {
   readonly inject?: readonly string[];
   readonly components?: readonly string[];
   readonly cardTypes?: Registrations['cardTypes'];
+  /** 有哪几部分，不写只有前端部分；写了 `host` 就是有后台部分，页面触发它时要请 host 带起来。 */
+  readonly parts?: readonly ('page' | 'host')[];
+  /** 第几代，不写是第 1 代：同一个插件换一代，测换代以后页面怎么跟。 */
+  readonly generation?: number;
   readonly apply: (ctx: Context) => unknown;
 }
 
@@ -38,6 +45,7 @@ export const TEST_PAGE_ORIGIN = 'http://page.test';
 const TEST_VERSION = '0.0.0';
 const TEST_GENERATION = 1;
 const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
+const LIST_TOPIC = wireName(pluginsContract, 'list');
 const REGISTRY_EPOCH = 'boot-1';
 const REPORT_METHOD = wireName(pluginsContract, 'reportPageStart');
 
@@ -46,11 +54,11 @@ export function testRegistryEntryOf(spec: TestPluginSpec): RegistryEntry {
   return {
     id: spec.id,
     version: TEST_VERSION,
-    generation: TEST_GENERATION,
+    generation: spec.generation ?? TEST_GENERATION,
     kind: spec.kind ?? 'personal',
     origin: 'local',
     page: {
-      parts: ['page'],
+      parts: [...(spec.parts ?? ['page'])],
       registrations: {
         components: (spec.components ?? []).map((type) => ({ type })),
         cardTypes: [...(spec.cardTypes ?? [])],
@@ -117,6 +125,36 @@ export interface TestLocalHost {
   readonly unregister: (ids: readonly string[]) => void;
   /** 页面经 `reportPageStart` 报来的结果，按先后。 */
   readonly pageStarts: () => PageStartReport[];
+  /** 插件列表（`list` 话题）换成这几个插件（需求 0255）：第一次是开场，之后推增量。 */
+  readonly listPlugins: (plugins: readonly TestListedPlugin[]) => void;
+}
+
+/** 测试插件列表里的一个插件：页签占位要的 id、名字、状态（见 protocol 的 `PLUGIN_LIST_STATES`）。 */
+interface TestListedPlugin {
+  readonly id: string;
+  readonly name: DisplayText;
+  readonly state: PluginListState;
+}
+
+/** 照这几样拼一条合 schema 的插件列表条目，别的字段填最平常的值。 */
+function testMarketPluginOf(plugin: TestListedPlugin): MarketPlugin {
+  return {
+    ...plugin,
+    categories: [],
+    kind: 'personal',
+    isTrial: false,
+    bundledVersion: null,
+    latest: null,
+    activation: 'registered',
+    isEnabled: plugin.state !== 'disabled',
+    hasPage: true,
+    hasHost: false,
+    hasNative: false,
+    contributes: { cardTypes: [], commands: 0, services: [], extensionPoints: [], extensions: {} },
+    requires: { services: {}, extensionPoints: {}, plugins: {} },
+    capabilities: [],
+    changes: [],
+  };
 }
 
 /** {@link createTestLocalHost} 的选项。 */
@@ -139,6 +177,26 @@ export function createTestLocalHost(options: TestLocalHostOptions = {}): TestLoc
     safeMode: options.isSafeMode ?? false,
   });
   peer.open(REGISTRY_TOPIC, { data: [], epoch: REGISTRY_EPOCH, seq: 0 });
+  let listSeq: number | undefined;
+  const listPlugins = (plugins: readonly TestListedPlugin[]) => {
+    const marketPlugins = plugins.map(testMarketPluginOf);
+    if (listSeq === undefined) {
+      const hostId = hosts.local()?.hostId ?? TEST_HOST_ID;
+      const data = {
+        hostId,
+        app: { version: TEST_VERSION, pluginApi: PLUGIN_API_LEVELS },
+        index: { fetchedAt: null, sequence: null, isChecking: false },
+        plugins: marketPlugins,
+        notices: [],
+      };
+      peer.open(LIST_TOPIC, { data, epoch: REGISTRY_EPOCH, seq: 0 });
+      listSeq = 0;
+      return;
+    }
+    const data = { changed: marketPlugins, removed: [] };
+    peer.event(LIST_TOPIC, { data, epoch: REGISTRY_EPOCH, prevSeq: listSeq, seq: listSeq + 1 });
+    listSeq += 1;
+  };
   let seq = 0;
   const push = (data: { changed: readonly RegistryEntry[]; removed: readonly string[] }) => {
     peer.event(REGISTRY_TOPIC, { data, epoch: REGISTRY_EPOCH, prevSeq: seq, seq: seq + 1 });
@@ -148,6 +206,7 @@ export function createTestLocalHost(options: TestLocalHostOptions = {}): TestLoc
     hosts,
     peer,
     register: (entries) => push({ changed: entries, removed: [] }),
+    listPlugins,
     unregister: (ids) => push({ changed: [], removed: ids }),
     pageStarts: () =>
       peer
@@ -181,18 +240,22 @@ export function createTestPageLoader(parts: TestPageLoaderParts) {
     origin: TEST_PAGE_ORIGIN,
     isUserGesture: () => false,
   });
-  const install = async (spec: TestPluginSpec): Promise<() => Promise<void>> => {
+  // 放进假 host 的注册表，页面上备好它的前端部分；不触发
+  const place = async (spec: TestPluginSpec): Promise<void> => {
     const entry = testRegistryEntryOf(spec);
     modules.set(testPageFileUrl(entry), { apply: testApplyOf(spec) });
     parts.host.register([entry]);
     await activator.whenSettled();
+  };
+  const install = async (spec: TestPluginSpec): Promise<() => Promise<void>> => {
+    await place(spec);
     await activator.activate(spec.id);
     return async () => {
       parts.host.unregister([spec.id]);
       await activator.whenSettled();
     };
   };
-  return { activator, install };
+  return { activator, place, install };
 }
 
 /**

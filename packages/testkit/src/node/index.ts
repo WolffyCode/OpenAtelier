@@ -40,6 +40,7 @@ export {
   packPluginFixture,
   PLUGIN_SOURCES,
   type PackedPlugin,
+  type PlacedPluginRequest,
   type OverlayStep,
   type PluginFixtureRequest,
   type PluginOverlay,
@@ -61,3 +62,9 @@ export {
 } from './protocol-client.ts';
 export { startRelay, type Relay } from './relay.ts';
 export { waitUntil } from './waiting.ts';
+export {
+  TEST_MARKET_APP_VERSION,
+  TEST_SIGNING_KEY_PEM,
+  testTrustEnvironmentOf,
+} from './test-signing.ts';
+export { startPluginMarket, type PluginMarket, type PublishedPackage } from './plugin-market.ts';

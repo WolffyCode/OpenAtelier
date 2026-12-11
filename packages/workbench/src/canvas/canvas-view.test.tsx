@@ -141,12 +141,12 @@ describe('右键画布空白处新增卡片（需求 0186）', () => {
     expect(page.getByText(EMPTY_HINT).elements()).toHaveLength(0);
   });
 
-  test('一种卡片类型都没登记时照样能新增，空白卡里写着「还没有可用的卡片」', async () => {
+  test('一种卡片类型都没登记时照样能新增，空白卡里写着「还没有插件提供卡片」', async () => {
     const runtime = await startWorkbench(testWorkbenchOptions());
     await renderWorkbench({ runtime });
     await rightClickAt({ x: 100, y: 100 });
     await userEvent.click(page.getByRole('menuitem', { name: '新增卡片' }));
-    await expect.element(cards.getByText('还没有可用的卡片')).toBeInTheDocument();
+    await expect.element(cards.getByText('还没有插件提供卡片')).toBeInTheDocument();
   });
 
   test('在卡片上点右键不弹「新增卡片」', async () => {

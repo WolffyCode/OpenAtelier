@@ -340,7 +340,7 @@ host 起来时先整理插件仓（清孤儿、移除总清单里撤下的系统
 ### 测试里
 
 - 页面这边：`@openatelier/testkit` 的 `installTestPlugins`、`createTestChatRenderers().install` 让假本机 host 的注册表里多一条，加载器照常按地址取（测试的 import 查表）、起名、挂身份。
-- host 这边：testkit 的 `placePluginFixture`、`startHostWithPlugins` 把夹具用 `packPluginFixture` 现打成包、直接放进插件仓（记成本地导入），host 照真的装载路登记它；要签名的系统、官方插件，`apps/host/src/testing/plugin-store-hosts.ts` 签上测试钥匙再放。只测协议、不测插件的测试入口用 `@openatelier/host-core/test-services` 的 `testOnlyServices` 把服务直接挂在 host 上。
+- host 这边：testkit 的 `placePluginFixture`、`startHostWithPlugins` 把夹具用 `packPluginFixture` 现打成包、直接放进插件仓（不签名的记成本地导入）；要签名的系统、官方插件写 `isSigned`，用 testkit `test-signing.ts` 里这个测试进程唯一的那把测试钥匙签、记成市场来的，host 经 `testTrustEnvironmentOf` 认它。要经 host 真的装、更新，用 testkit 的 `startPluginMarket` 起假插件市场，host 起的时候带上它（`startHostWithPlugins` 的 `market`）。只测协议、不测插件的测试入口用 `@openatelier/host-core/test-services` 的 `testOnlyServices` 把服务直接挂在 host 上。
 
 ## 第 2 版：插件包和打包命令
 

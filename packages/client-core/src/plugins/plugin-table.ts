@@ -1,7 +1,9 @@
 import {
   componentCondition,
   isPageCondition,
+  type DisplayText,
   type HostId,
+  type PluginDiagnosticInfo,
   type PluginId,
   type PluginKind,
   type RegistryEntry,
@@ -45,6 +47,35 @@ export interface TableEntry {
   readonly hostId: HostId | null;
 }
 
+/**
+ * 一个插件的前端部分在这个窗口里到了哪一步（需求 0255，页签占位按它画）：正在起（含等主机带起后台部分）、起好了、起不来
+ * （带诊断，已报给 host）、这会儿取不到（只在这个窗口算，重连后再取）。还没触发过的没有这一项。
+ */
+export type PageStartStatus =
+  | { readonly phase: 'starting' }
+  | { readonly phase: 'started' }
+  | { readonly phase: 'failed'; readonly diagnostic: PluginDiagnosticInfo }
+  | { readonly phase: 'unreachable' };
+
+/**
+ * 外壳要一个组件时，请哪几台主机带起它的后台部分（需求 0255）：页签对着的那台；页签没有主机（旧画布）时一台都不请，只起
+ * 前端部分。
+ */
+export type ComponentRequestListener = (condition: string, hostIds: readonly HostId[]) => void;
+
+/**
+ * 本机 host 插件列表（`openatelier.shell/plugins` 的 `list` 话题）里的一个插件，页签占位要的那两样（需求 0255）：名字，
+ * 和状态（见 protocol 的 `PLUGIN_LIST_STATES`，线上收字符串）。停用的插件不在注册表里，只有列表里有它。
+ */
+export interface ListedPlugin {
+  readonly id: PluginId;
+  readonly name: DisplayText;
+  readonly state: string;
+}
+
+// 组件 id 写成「<插件 id>/<名字>」（设计第 7.2 节）：注册表里没有的插件（停用了）按它认组件归谁
+const COMPONENT_ID_SEPARATOR = '/';
+
 const COMPONENT_KIND = 'components';
 const CARD_TYPE_KIND = 'cardTypes';
 
@@ -60,7 +91,8 @@ export function pluginIdentityOf(entry: RegistryEntry): PluginIdentity {
   };
 }
 
-function isSameGeneration(first: RegistryEntry, second: RegistryEntry): boolean {
+/** 两条注册表是不是同一个版本的同一代。 */
+export function isSameGeneration(first: RegistryEntry, second: RegistryEntry): boolean {
   return first.version === second.version && first.generation === second.generation;
 }
 
@@ -95,7 +127,9 @@ export class PluginTable {
   private readonly byFiber = new WeakMap<Fiber, MutableActivity>();
   private readonly byComponent = new Map<string, MutableActivity>();
   private readonly changes = createChangeNotifier();
-  private readonly requestListeners = new Set<(condition: string) => void>();
+  private readonly requestListeners = new Set<ComponentRequestListener>();
+  private readonly pageStatuses = new Map<PluginId, PageStartStatus>();
+  private listed: ReadonlyMap<PluginId, ListedPlugin> = new Map();
 
   /**
    * 换成这一份注册表（只放有前端部分的）：新加的登记上，没了的撤掉。回撤掉的、换了版本或代数的插件，调用方停掉它们在跑的
@@ -111,6 +145,10 @@ export class PluginTable {
     this.entries.clear();
     for (const [id, each] of next) {
       this.entries.set(id, each);
+    }
+    // 撤掉、换了代的那一代在这个窗口里到哪一步了作废：新一代要再触发才起
+    for (const [id] of stale) {
+      this.pageStatuses.delete(id);
     }
     if (!isUnchanged) {
       this.changes.notify();
@@ -138,28 +176,82 @@ export class PluginTable {
     return found?.entry.id;
   }
 
+  /** 声明了这个组件的插件登记在哪台主机（从宫格建页签时记进页签，需求 0255）；没有插件声明、或测试构建的夹具没连上 host 时是 undefined。 */
+  declaredHostOf(componentId: string): HostId | undefined {
+    const owner = this.declaredOwnerOf(componentId);
+    return owner === undefined ? undefined : (this.entries.get(owner)?.hostId ?? undefined);
+  }
+
+  /**
+   * 声明了这个组件的插件这一代还没触发过（需求 0255）：注册表后到、换了代以后组件没挂上的页签要再请一次。没有插件声明它、
+   * 或已经触发过（正在起、起好了、起不来、取不到）都不算。
+   */
+  isAwaitingTrigger(componentId: string): boolean {
+    const owner = this.declaredOwnerOf(componentId);
+    return owner !== undefined && !this.pageStatuses.has(owner);
+  }
+
+  /** 换成本机 host 插件列表里的这一份（需求 0255）；跟上一份一样就不通知。 */
+  applyList(plugins: readonly ListedPlugin[]): void {
+    const next = new Map(plugins.map((plugin) => [plugin.id, plugin]));
+    const isUnchanged = JSON.stringify([...next]) === JSON.stringify([...this.listed]);
+    this.listed = next;
+    if (!isUnchanged) {
+      this.changes.notify();
+    }
+  }
+
+  /**
+   * 插件列表里提供这个组件的插件：注册表里声明了它的那一个；注册表里没有（停用了）就按组件 id 前面的插件 id 找。列表里没有
+   * 是 undefined。
+   */
+  listedOwnerOf(componentId: string): ListedPlugin | undefined {
+    const [prefix = ''] = componentId.split(COMPONENT_ID_SEPARATOR);
+    return this.listed.get(this.declaredOwnerOf(componentId) ?? prefix);
+  }
+
+  /** 插件列表里这个插件的名字；列表里没有它（还没收到列表、测试构建的夹具）就用它的 id。 */
+  nameOf(id: PluginId): DisplayText {
+    return this.listed.get(id)?.name ?? id;
+  }
+
+  /** 这个插件的前端部分在这个窗口里到了哪一步；还没触发过、或注册表撤掉、换了代以后是 undefined。 */
+  pageStatusOf(id: PluginId): PageStartStatus | undefined {
+    return this.pageStatuses.get(id);
+  }
+
+  /** 触发器记下一个插件的前端部分到了哪一步（需求 0255）；没登记的不记。 */
+  setPageStatus(id: PluginId, status: PageStartStatus): void {
+    if (!this.entries.has(id)) {
+      return;
+    }
+    this.pageStatuses.set(id, status);
+    this.changes.notify();
+  }
+
   /** 登记着的插件声明的卡片种类（宫格里这些格子不等代码跑就在，设计第 3.2 节）。 */
   declaredCardTypes(): CardTypeDefinition[] {
     return [...this.entries.values()].flatMap(({ entry }) => declaredCardTypesOf(entry));
   }
 
   /**
-   * 外壳要画一个组件、它没挂上：声明了它的插件就触发（交给 {@link PluginTable.onRequest} 的触发器）。返回有没有插件声明它；
-   * 没有就是真的「没这个组件」。
+   * 外壳要画一个组件、它没挂上：声明了它的插件就触发（交给 {@link PluginTable.onRequest} 的触发器），后台部分只请 `hostId`
+   * 这台主机带起来，`null`（页签没记主机）就一台都不请（需求 0255）。返回有没有插件声明它；没有就是真的「没这个组件」。
    */
-  requestComponent(componentId: string): boolean {
+  requestComponent(componentId: string, hostId: HostId | null): boolean {
     if (this.declaredOwnerOf(componentId) === undefined) {
       return false;
     }
     const condition = componentCondition(componentId);
+    const hostIds = hostId === null ? [] : [hostId];
     for (const listener of this.requestListeners) {
-      listener(condition);
+      listener(condition, hostIds);
     }
     return true;
   }
 
   /** 触发器订外壳发来的条件；返回取消的函数。 */
-  onRequest(listener: (condition: string) => void): () => void {
+  onRequest(listener: ComponentRequestListener): () => void {
     this.requestListeners.add(listener);
     return () => this.requestListeners.delete(listener);
   }

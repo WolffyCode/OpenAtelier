@@ -146,6 +146,8 @@ function HostedDemoCard({ links, model, hostId, isReadOnly }: HostedProps): Reac
         <output className={styles.value}>{formatMessage(text.failed, { message: failure })}</output>
       )}
       <output role={STATUS_ROLE}>{formatMessage(text.status, { state: status.state })}</output>
+      {/* 门面 unavailable：这台主机没这项能力，不算插件起不来（设计第 5.3 节，验收 27） */}
+      {status.state === 'unavailable' && <output>{text.unavailable}</output>}
       <output>
         {ticks === undefined ? text.noTicks : formatMessage(text.ticks, { n: ticks })}
       </output>

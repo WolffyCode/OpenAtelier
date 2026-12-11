@@ -19,7 +19,9 @@ export function boundToFiber<Facade extends Unsubscribable>(ctx: Context, facade
     (...args: Args): (() => void) => {
       const dispose = ctx.effect(() => start(...args), label);
       return () => {
-        dispose().catch((error: unknown) => ctx.logger('services').error(error));
+        // fiber 先停了（插件停用、卸载时它订的已经跟着退了）再来退订，cordis 回的是 undefined 而不是 Promise
+        const disposing: Promise<void> | undefined = dispose();
+        disposing?.catch((error: unknown) => ctx.logger('services').error(error));
       };
     };
   return {

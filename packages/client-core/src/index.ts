@@ -193,6 +193,7 @@ export { PageLoader, type PageLoaderOptions } from './plugins/page-loader.ts';
 export { startPagePlugins, type PagePluginsParts } from './plugins/page-plugins.ts';
 export {
   PluginTable,
+  type PageStartStatus,
   type PluginActivity,
   type PluginIdentity,
   type TableEntry,
@@ -223,7 +224,7 @@ export {
   type ListTabMenuItemsInput,
   type TabMenuItem,
 } from './runtime/tab-menu-items.ts';
-export type { TabContent } from './runtime/tab-content.ts';
+export { isWaitingContent, type TabContent, type WaitingContent } from './runtime/tab-content.ts';
 export {
   createClientRoot,
   startWorkbench,

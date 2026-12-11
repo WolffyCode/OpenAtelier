@@ -16,6 +16,7 @@ export const messages = defineMessages({
     bump: '加一',
     reopen: '这张卡不知道对着哪台主机，关掉重开',
     failed: '没发成：{message}',
+    unavailable: '这台主机没这项能力',
   },
   en: {
     demoCard: 'Demo card',
@@ -31,5 +32,6 @@ export const messages = defineMessages({
     bump: 'Add one',
     reopen: 'This card does not know which host it is for. Close it and open it again.',
     failed: 'Not sent: {message}',
+    unavailable: 'This host does not have this capability',
   },
 });

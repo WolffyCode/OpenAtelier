@@ -1,3 +1,4 @@
+import type { HostId } from '@openatelier/protocol';
 import type {
   AppInfo,
   CanvasId,
@@ -48,7 +49,12 @@ import type { StoragePlatform } from '../storage/platform.ts';
 import { tabsThatShouldBeActive, type CanvasEntry } from './canvas-entry.ts';
 import { OpenRouter, type FocusEvent, type OpenEvent, type TabSource } from './open-router.ts';
 import { OpenRequestService } from './open-service.ts';
-import { whenModelReady, type TabContent } from './tab-content.ts';
+import {
+  isWaitingContent,
+  waitingContentOf,
+  whenModelReady,
+  type TabContent,
+} from './tab-content.ts';
 
 /** {@link startWorkbench} 的参数。 */
 export interface WorkbenchOptions {
@@ -381,9 +387,16 @@ export class WorkbenchRuntime {
    */
   async fillBlankTab(input: FillBlankTabInput): Promise<void> {
     const { cardType, canvas } = this.requireCardType(input.canvasId, input.cardTypeId);
+    // 页签记上组件所属插件登记在的那台主机，以后一直对着它（需求 0255）；外壳自己登记的组件没有主机
+    const hostId = this.pluginTable.declaredHostOf(cardType.component);
     await canvas.dispatch('fillBlankTab', {
       tabId: input.tabId,
-      tab: { kind: 'content', component: cardType.component, params: {} },
+      tab: {
+        kind: 'content',
+        component: cardType.component,
+        params: {},
+        ...(hostId === undefined ? {} : { hostId }),
+      },
       size: cardType.defaultSize,
       cell: this.cellSize(),
     });
@@ -422,7 +435,10 @@ export class WorkbenchRuntime {
   }
 
   // 页签刚加进画布时模型还在建；等它建好再交代 reveal，建不起来或者页签没了就算了
-  private whenTabReady(tabId: TabId): Promise<ModelInstance | undefined> {
+  /**
+   * 等这个页签的模型建好（它的插件正在起的也等）；建不起来、打不开、插件起不来或取不到、页签没了时得到 `undefined`。
+   */
+  whenTabReady(tabId: TabId): Promise<ModelInstance | undefined> {
     return whenModelReady(
       () => this.tabContent(tabId),
       (listener) => this.changes.subscribe(listener),
@@ -457,6 +473,7 @@ export class WorkbenchRuntime {
     this.canvasList.subscribe(() => tracker.handleListChange(this.canvasList.getState()));
     this.canvasList.subscribe(() => this.handleCanvasListChange());
     this.components.subscribe(() => this.handleComponentsChange());
+    this.pluginTable.subscribe(() => this.handlePluginTableChange());
     this.settings.subscribe(() => this.handleSettingsChange());
     this.persistence.onReload((scope) => this.reload(scope));
     // 只读和可编辑之间切换时，视图要跟着把输入框禁掉或放开
@@ -527,9 +544,28 @@ export class WorkbenchRuntime {
     for (const entry of this.entries.values()) {
       for (const [tabId, content] of entry.tabs) {
         const isRegistered = this.components.get(content.componentId) !== undefined;
-        const isMissing = content.status === 'missing-component';
-        if (isMissing === isRegistered) {
+        if (isWaitingContent(content) === isRegistered) {
           this.restartTab(entry, tabId);
+        }
+      }
+    }
+  }
+
+  // 组件还没挂上的页签跟着插件表换占位（需求 0255）：正在启动、起不来、取不到。声明它的插件这一代还没触发过的（注册表比画布
+  // 晚到、换了代）再请一次；触发过的不再叫：取不到的由触发器等重连再取
+  private handlePluginTableChange(): void {
+    for (const entry of this.entries.values()) {
+      for (const tab of contentTabsOn(entry)) {
+        const content = entry.tabs.get(tab.id);
+        if (content === undefined || !isWaitingContent(content)) {
+          continue;
+        }
+        if (this.pluginTable.isAwaitingTrigger(tab.component)) {
+          this.pluginTable.requestComponent(tab.component, tab.hostId ?? null);
+        }
+        const next = waitingContentOf(this.pluginTable, tab.component);
+        if (JSON.stringify(next) !== JSON.stringify(content)) {
+          this.setTabContent(entry, tab.id, next);
         }
       }
     }
@@ -544,9 +580,12 @@ export class WorkbenchRuntime {
   private restartTab(entry: CanvasEntry, tabId: TabId): void {
     const tab = contentTabsOn(entry).find((each) => each.id === tabId);
     this.removeTab(entry, tabId, 'restart');
-    if (tab !== undefined) {
-      this.startTab(entry, tab);
+    // 撤的那一下没通知：页签已经不在画布上、不再起了，这时补上
+    if (tab === undefined) {
+      this.changes.notify();
+      return;
     }
+    this.startTab(entry, tab);
   }
 
   private reconcileTabs(entry: CanvasEntry): void {
@@ -569,14 +608,23 @@ export class WorkbenchRuntime {
     const component = this.components.get(tab.component);
     const parent = entry.model?.context;
     if (component === undefined || parent === undefined) {
-      this.setTabContent(entry, tab.id, {
-        status: 'missing-component',
-        componentId: tab.component,
-      });
-      // 声明了它的插件还没起：触发它，组件挂上以后按「组件来了就重起页签」画出来（需求 0250；占位归 K7）
-      this.pluginTable.requestComponent(tab.component);
-      return;
+      // 组件挂上以后按「组件来了就重起页签」画出来
+      this.setTabContent(entry, tab.id, waitingContentOf(this.pluginTable, tab.component));
+    } else {
+      this.loadTab(entry, tab, { component, parent });
     }
+    // 页签要画了就触发它的插件（设计第 7.2 节）：前端部分起过了也照样叫，页签对着的主机还没请过的这时请它带起后台部分。
+    // 先填好内容再叫：触发会同步通知插件表，别的页签换占位时运行时会通知，这个页签那时不能空着（等它的会当成「页签没了」）
+    this.pluginTable.requestComponent(tab.component, tab.hostId ?? null);
+  }
+
+  // 按挂上的组件建这个页签的模型：先读存着的内容，比组件新就打不开；建好之前是「建模型中」
+  private loadTab(
+    entry: CanvasEntry,
+    tab: ContentTabState,
+    found: { readonly component: ComponentDefinition; readonly parent: Context },
+  ): void {
+    const { component, parent } = found;
     const restored = this.persistence.restoreTab(tab.id, component.model);
     if (restored.kind === 'newer') {
       this.setTabContent(entry, tab.id, { status: 'newer-content', componentId: tab.component });
@@ -593,14 +641,20 @@ export class WorkbenchRuntime {
       persisted: restored.kind === 'restored' ? restored.persisted : undefined,
       isReadOnly: () => this.persistence.isReadOnly(),
     }).then(
-      (model) => this.finishTab(entry, { tabId: tab.id, loading, component }, model),
+      (model) =>
+        this.finishTab(entry, { tabId: tab.id, loading, component, hostId: tab.hostId }, model),
       (error: unknown) => this.failTab(entry, { tabId: tab.id, loading }, error),
     );
   }
 
   private finishTab(
     entry: CanvasEntry,
-    request: { tabId: TabId; loading: TabContent; component: ComponentDefinition },
+    request: {
+      tabId: TabId;
+      loading: TabContent;
+      component: ComponentDefinition;
+      hostId: HostId | undefined;
+    },
     model: ModelInstance,
   ): void {
     if (entry.tabs.get(request.tabId) !== request.loading) {
@@ -617,6 +671,7 @@ export class WorkbenchRuntime {
       componentId: request.component.id,
       component: request.component,
       model,
+      hostId: request.hostId,
     };
     const location = { canvasId: entry.id, tabId: request.tabId };
     const tracker = this.persistence.changeTracker;
@@ -663,7 +718,10 @@ export class WorkbenchRuntime {
         dispose();
       }
     }
-    this.changes.notify();
+    // 重起的页签马上由 startTab 填上新内容再通知：这里通知的话，等它的人会读到「页签没了」，当成结束
+    if (removal !== 'restart') {
+      this.changes.notify();
+    }
   }
 
   private setTabContent(entry: CanvasEntry, tabId: TabId, content: TabContent): void {
