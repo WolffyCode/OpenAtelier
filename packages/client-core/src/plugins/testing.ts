@@ -130,14 +130,14 @@ export interface TestLocalHost {
 }
 
 /** 测试插件列表里的一个插件：页签占位要的 id、名字、状态（见 protocol 的 `PLUGIN_LIST_STATES`）。 */
-export interface TestListedPlugin {
+interface TestListedPlugin {
   readonly id: string;
   readonly name: DisplayText;
   readonly state: PluginListState;
 }
 
 /** 照这几样拼一条合 schema 的插件列表条目，别的字段填最平常的值。 */
-export function testMarketPluginOf(plugin: TestListedPlugin): MarketPlugin {
+function testMarketPluginOf(plugin: TestListedPlugin): MarketPlugin {
   return {
     ...plugin,
     categories: [],

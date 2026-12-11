@@ -10,10 +10,7 @@ import { expect, type Page } from '@playwright/test';
 import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 
 // 只挂示例服务的测试入口：插件都从插件仓读
-export const HOST_ENTRY = new URL(
-  '../../../apps/host/src/testing/example-host.ts',
-  import.meta.url,
-);
+const HOST_ENTRY = new URL('../../../apps/host/src/testing/example-host.ts', import.meta.url);
 /** 每个包都要构建、跑一遍记录子进程，再起真实进程。 */
 export const TEST_TIMEOUT_MS = 240_000;
 export const V1 = '0.1.0-beta';

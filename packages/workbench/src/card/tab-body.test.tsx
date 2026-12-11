@@ -185,6 +185,25 @@ describe('模型建不起来', () => {
   });
 });
 
+// 插件列表里有「稍后便签」、它在跑：建一张它的卡、写上字（停用、在更新的用例共用）
+async function laterNoteWithText() {
+  const { host, pages, runtime } = await startWorkbenchWithLocalHost();
+  await renderWorkbench({ runtime });
+  const listed = { id: LATER_PLUGIN, name: LATER_DISPLAY_NAME };
+  const spec = {
+    id: LATER_PLUGIN,
+    components: [LATER_TYPE],
+    inject: ['components'],
+    apply: (ctx: Context) => ctx.components.register(laterNote()),
+  };
+  host.listPlugins([{ ...listed, state: 'running' }]);
+  await pages.install(spec);
+  const card = await createCardWithComponent(runtime, LATER_TYPE);
+  const textbox = cardLocator(card).getByRole('textbox');
+  await userEvent.fill(textbox, KEPT_TEXT);
+  return { host, pages, runtime, listed, spec, card, textbox };
+}
+
 describe('组件打不开', () => {
   test('没有插件声明这个组件：「没有插件提供 <组件>」；登记以后自己显示出来', async () => {
     const { runtime } = await renderWorkbench();
@@ -306,20 +325,7 @@ describe('组件打不开', () => {
   });
 
   test('停用：「<插件名> 已停用，启用后恢复」，内容留着；启用后自己画回来（验收 19 的页面那半，需求 0255）', async () => {
-    const { host, pages, runtime } = await startWorkbenchWithLocalHost();
-    await renderWorkbench({ runtime });
-    const listed = { id: LATER_PLUGIN, name: LATER_DISPLAY_NAME };
-    const spec = {
-      id: LATER_PLUGIN,
-      components: [LATER_TYPE],
-      inject: ['components'],
-      apply: (ctx: Context) => ctx.components.register(laterNote()),
-    };
-    host.listPlugins([{ ...listed, state: 'running' }]);
-    await pages.install(spec);
-    const card = await createCardWithComponent(runtime, LATER_TYPE);
-    const textbox = cardLocator(card).getByRole('textbox');
-    await userEvent.fill(textbox, KEPT_TEXT);
+    const { host, pages, listed, spec, card, textbox } = await laterNoteWithText();
     // host 停用一个插件：列表里写停用，注册表撤掉它
     host.listPlugins([{ ...listed, state: 'disabled' }]);
     host.unregister([LATER_PLUGIN]);
@@ -332,20 +338,7 @@ describe('组件打不开', () => {
   });
 
   test('在更新：「<插件名> 在更新」，等这个页签的接着等，新版本起来后按存着的内容画回来（验收 11 的页面那半，需求 0255）', async () => {
-    const { host, pages, runtime } = await startWorkbenchWithLocalHost();
-    await renderWorkbench({ runtime });
-    const listed = { id: LATER_PLUGIN, name: LATER_DISPLAY_NAME };
-    const spec = {
-      id: LATER_PLUGIN,
-      components: [LATER_TYPE],
-      inject: ['components'],
-      apply: (ctx: Context) => ctx.components.register(laterNote()),
-    };
-    host.listPlugins([{ ...listed, state: 'running' }]);
-    await pages.install(spec);
-    const card = await createCardWithComponent(runtime, LATER_TYPE);
-    const textbox = cardLocator(card).getByRole('textbox');
-    await userEvent.fill(textbox, KEPT_TEXT);
+    const { host, pages, runtime, listed, spec, card, textbox } = await laterNoteWithText();
     // host 换版本：列表写在更新，注册表换成新一代（新一代的前端部分这里先卡着不起好）
     const newVersionStarted = Promise.withResolvers<void>();
     host.listPlugins([{ ...listed, state: 'updating' }]);
