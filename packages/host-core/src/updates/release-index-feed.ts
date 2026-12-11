@@ -8,6 +8,7 @@ import {
   type ReleaseSourceOptions,
 } from './release-source.ts';
 
+/** 照 yyvpn，主人 2026-12-10 定：启动后 5 秒，之后每 4 小时。 */
 const FIRST_CHECK_DELAY_MS = 5000;
 const CHECK_INTERVAL_MS = 14_400_000;
 const STOPPED: LatestIndex = { ok: false, problem: '更新检查已停止' };
@@ -34,10 +35,18 @@ export interface ReleaseIndexCheck {
 
 type Listener = (check: ReleaseIndexCheck) => void | Promise<void>;
 
+interface CheckWaiter {
+  finish(result: LatestIndex): void;
+  cancelDeadline(): void;
+}
+
 interface PendingCheck {
   readonly controller: AbortController;
   isManual: boolean;
   isPublishing: boolean;
+  isAbandoned: boolean;
+  readonly checkedAt: string;
+  readonly waiters: Set<CheckWaiter>;
   readonly result: Promise<LatestIndex>;
 }
 
@@ -69,7 +78,14 @@ export class ReleaseIndexFeed {
   stop(): void {
     this.#isStopped = true;
     this.#cancelTimer?.();
-    this.#pending?.controller.abort();
+    const pending = this.#pending;
+    if (pending !== undefined) {
+      pending.isAbandoned = true;
+      pending.controller.abort();
+      for (const waiter of pending.waiters) {
+        waiter.finish(STOPPED);
+      }
+    }
     this.#listeners.clear();
   }
 
@@ -77,30 +93,54 @@ export class ReleaseIndexFeed {
     return this.#latest;
   }
 
+  /** check 会等待监听器完成。监听器不能调用 check（包括 await），新的检查由外部事件发起。 */
   subscribe(listener: Listener): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   }
 
-  /** 时限只限制当前调用者等待，不取消软件、插件共同需要的那一轮。 */
+  /** 时限只管拉取；通知已经开始就等它完成。无人再等的拉取会中止，且不会发布。 */
   check(options: CheckOptions = {}): Promise<LatestIndex> {
     if (this.#isStopped) {
       return Promise.resolve(STOPPED);
     }
-    const result = this.#joinCheck(options.isManual ?? false);
-    return options.timeoutMs === undefined
-      ? result
-      : this.#withinTimeout(result, options.timeoutMs);
+    const pending = this.#pending ?? this.#beginCheck(options.isManual ?? false);
+    // 已通知的结果不能再充当新点的手动检查；中止的轮次也不能复用。
+    if (pending.isPublishing || pending.isAbandoned) {
+      return pending.result.then(() => this.check(options));
+    }
+    pending.isManual ||= options.isManual ?? false;
+    return this.#waitFor(pending, options.timeoutMs);
   }
 
-  #joinCheck(isManual: boolean): Promise<LatestIndex> {
-    const pending = this.#pending ?? this.#beginCheck(isManual);
-    // 已经开始通知的是上一轮。后来才点的检查不能拿一份已经按「自动」处理完的结果充当手动反馈。
-    if (pending.isPublishing) {
-      return pending.result.then(() => this.check({ isManual }));
-    }
-    pending.isManual ||= isManual;
-    return pending.result;
+  #waitFor(pending: PendingCheck, timeoutMs: number | undefined): Promise<LatestIndex> {
+    return new Promise<LatestIndex>((resolve) => {
+      let cancelDeadline: (() => void) | undefined;
+      let isFinished = false;
+      const waiter: CheckWaiter = {
+        cancelDeadline: () => cancelDeadline?.(),
+        finish(result) {
+          if (isFinished) {
+            return;
+          }
+          isFinished = true;
+          cancelDeadline?.();
+          pending.waiters.delete(waiter);
+          resolve(result);
+        },
+      };
+      pending.waiters.add(waiter);
+      if (timeoutMs !== undefined) {
+        cancelDeadline = this.#options.timers.schedule(() => {
+          waiter.finish(TIMED_OUT);
+          if (pending.waiters.size === 0) {
+            pending.isAbandoned = true;
+            pending.controller.abort();
+          }
+        }, timeoutMs);
+      }
+      void pending.result.then((result) => waiter.finish(result));
+    });
   }
 
   async #restore(): Promise<void> {
@@ -125,14 +165,24 @@ export class ReleaseIndexFeed {
 
   #beginCheck(isManual: boolean): PendingCheck {
     const controller = new AbortController();
+    const checkedAt = new Date(this.#options.timers.now()).toISOString();
     const pending: PendingCheck = {
       controller,
       isManual,
+      checkedAt,
+      waiters: new Set(),
       isPublishing: false,
-      result: this.#fetch(controller.signal)
+      isAbandoned: false,
+      result: this.#fetch(controller.signal, checkedAt)
         .then(async (result) => {
+          if (pending.isAbandoned || this.#isStopped) {
+            return STOPPED;
+          }
           pending.isPublishing = true;
-          await this.#publish(result, pending.isManual);
+          for (const waiter of pending.waiters) {
+            waiter.cancelDeadline();
+          }
+          await this.#publish(result, pending);
           return result;
         })
         .finally(() => {
@@ -143,10 +193,15 @@ export class ReleaseIndexFeed {
     return pending;
   }
 
-  async #fetch(signal: AbortSignal): Promise<LatestIndex> {
+  async #fetch(signal: AbortSignal, checkedAt: string): Promise<LatestIndex> {
     try {
-      return await fetchLatestIndex(this.#options.source, { ...this.#request, signal }, () =>
-        this.#options.timers.now(),
+      return await fetchLatestIndex(
+        this.#options.source,
+        { ...this.#request, signal },
+        {
+          checkedAt,
+          log: this.#options.log,
+        },
       );
     } catch (error) {
       this.#options.log(`检查总清单出错：${detailOf(error)}`);
@@ -154,11 +209,8 @@ export class ReleaseIndexFeed {
     }
   }
 
-  async #publish(result: LatestIndex, isManual: boolean): Promise<void> {
-    if (this.#isStopped) {
-      return;
-    }
-    const checkedAt = new Date(this.#options.timers.now()).toISOString();
+  async #publish(result: LatestIndex, pending: PendingCheck): Promise<void> {
+    const { isManual, checkedAt } = pending;
     if (result.ok) {
       this.#latest = { index: result.index, checkedAt };
     }
@@ -171,17 +223,5 @@ export class ReleaseIndexFeed {
         }
       }),
     );
-  }
-
-  async #withinTimeout(result: Promise<LatestIndex>, timeoutMs: number): Promise<LatestIndex> {
-    let cancel: (() => void) | undefined;
-    const timeout = new Promise<LatestIndex>((resolve) => {
-      cancel = this.#options.timers.schedule(() => resolve(TIMED_OUT), timeoutMs);
-    });
-    try {
-      return await Promise.race([result, timeout]);
-    } finally {
-      cancel?.();
-    }
   }
 }

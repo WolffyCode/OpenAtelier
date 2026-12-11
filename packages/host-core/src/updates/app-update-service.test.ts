@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { chmod, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type AppEntry, type AppUpdateState } from '@openatelier/protocol';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { AppUpdateService } from './app-update-service.ts';
+import { delayedIndexSource } from './delayed-index-testing.ts';
 import { indexFixture, INDEX_TIME } from './release-index-testing.ts';
 
 const CURRENT = '0.0.1-beta';
@@ -36,9 +37,11 @@ describe('软件订共用检查（0240）', () => {
   let service: AppUpdateService;
   let feed: ReturnType<typeof fixture.createFeed>;
   let states: AppUpdateState[];
+  let slow: Awaited<ReturnType<typeof delayedIndexSource>> | undefined;
 
   beforeEach(async () => {
     fixture = await indexFixture();
+    slow = undefined;
     feed = fixture.createFeed();
     const applications = join(fixture.home, '应用 程序');
     await mkdir(join(applications, `${APP_NAME}.app`), { recursive: true });
@@ -46,9 +49,9 @@ describe('软件订共用检查（0240）', () => {
       home: fixture.home,
       appVersion: CURRENT,
       timers: fixture.timers,
-      feed,
       log: fixture.options.log,
       settings: {
+        feed,
         proxy: undefined,
         context: {
           baseUrl: fixture.fake.baseUrl,
@@ -68,8 +71,15 @@ describe('软件订共用检查（0240）', () => {
   });
   afterEach(async () => {
     service.stop();
+    await slow?.close();
     await fixture.close();
   });
+
+  async function delayIndex() {
+    slow = await delayedIndexSource(fixture.fake.baseUrl);
+    fixture.options.source.baseUrl = slow.baseUrl;
+    return slow;
+  }
 
   test('插件入口手动检查也通知软件；坏的插件条目不妨碍 0.0.1-beta 发现新版本', async () => {
     fixture.publish({
@@ -145,6 +155,104 @@ describe('软件订共用检查（0240）', () => {
     service.stop();
     feed.stop();
     expect(states).toHaveLength(0);
+  });
+
+  test('只有安装确认在等：10 秒中止，迟到成功也不改软件状态或状态文件，下一次能重新检查', async () => {
+    fixture.publish();
+    await service.check(true);
+    const state = service.state();
+    const stateFile = join(fixture.home, 'app-updates/state.json');
+    const saved = await readFile(stateFile, 'utf8');
+    fixture.publish({ sequence: 2, app: { beta: appEntry(NEXT), release: null } });
+    const delayed = await delayIndex();
+    const confirming = service.confirmInstall(NEXT);
+    await expect.poll(delayed.pending).toBe(2);
+    fixture.timers.advance(10_000);
+    expect(await confirming).toMatchObject({ verdict: 'unreachable' });
+    delayed.release();
+    await expect.poll(delayed.sent).toBe(2);
+    expect(service.state()).toEqual(state);
+    expect(await readFile(stateFile, 'utf8')).toBe(saved);
+    expect(feed.latest()?.index.sequence).toBe(1);
+    await service.check(true);
+    expect(delayed.sent()).toBe(4);
+    expect(service.state()).toMatchObject({ phase: 'available', release: { version: NEXT } });
+  });
+
+  test('确认超时时还有手动检查在等：不中止共用请求，手动检查仍拿到成功结果', async () => {
+    fixture.publish({ app: { beta: appEntry(NEXT), release: null } });
+    const delayed = await delayIndex();
+    const checking = feed.check({ isManual: true });
+    const confirming = service.confirmInstall(NEXT);
+    await expect.poll(delayed.pending).toBe(2);
+    fixture.timers.advance(10_000);
+    expect(await confirming).toMatchObject({ verdict: 'unreachable' });
+    delayed.release();
+    expect(await checking).toMatchObject({ ok: true });
+    expect(delayed.sent()).toBe(2);
+    expect(service.state().phase).toBe('available');
+  });
+
+  test('手动检查拉取期间安装位置变只读：通知时仍核位置，不让新版本覆盖 blocked', async () => {
+    fixture.publish({ app: { beta: appEntry(NEXT), release: null } });
+    const delayed = await delayIndex();
+    const checking = service.check(true);
+    await expect.poll(delayed.pending).toBe(2);
+    const applications = join(fixture.home, '应用 程序');
+    await chmod(applications, 0o555);
+    try {
+      delayed.release();
+      await checking;
+      expect(service.state()).toMatchObject({ phase: 'blocked', blockedBy: 'notWritable' });
+    } finally {
+      await chmod(applications, 0o700);
+    }
+  });
+
+  test('定时检查也是无时限的等待者：确认超时不打断它，结束后还会排下一次', async () => {
+    fixture.publish({ app: { beta: appEntry(NEXT), release: null } });
+    const delayed = await delayIndex();
+    await feed.start();
+    fixture.timers.advance(5000);
+    const confirming = service.confirmInstall(NEXT);
+    await expect.poll(delayed.pending).toBe(2);
+    fixture.timers.advance(10_000);
+    expect(await confirming).toMatchObject({ verdict: 'unreachable' });
+    delayed.release();
+    await expect.poll(() => service.state().phase).toBe('available');
+    await expect.poll(() => fixture.timers.pendingCount()).toBe(1);
+    fixture.timers.advance(14_400_000);
+    await feed.check();
+    expect(delayed.sent()).toBe(4);
+  });
+
+  test('9.5 秒内拉完、通知跨过 10 秒：不再超时，确认结论与软件状态一致', async () => {
+    fixture.publish({ app: { beta: appEntry(NEXT), release: null } });
+    const delayed = await delayIndex();
+    const entered = Promise.withResolvers<void>();
+    const notification = Promise.withResolvers<void>();
+    feed.subscribe(async () => {
+      entered.resolve();
+      await notification.promise;
+    });
+    let hasConfirmed = false;
+    const confirming = service.confirmInstall(CURRENT).then((result) => {
+      hasConfirmed = true;
+      return result;
+    });
+    await expect.poll(delayed.pending).toBe(2);
+    fixture.timers.advance(9500);
+    delayed.release();
+    await entered.promise;
+    fixture.timers.advance(500);
+    expect(fixture.timers.pendingCount()).toBe(0);
+    expect(hasConfirmed).toBe(false);
+    notification.resolve();
+    expect(await confirming).toMatchObject({ verdict: 'newer' });
+    expect(service.state()).toMatchObject({ phase: 'available', release: { version: NEXT } });
+    const restored = fixture.createFeed();
+    await restored.start();
+    expect(restored.latest()?.checkedAt).toBe(feed.latest()?.checkedAt);
   });
 
   test('下载中软件不查、共用检查继续；新清单不打断下载，取消后回原来的版本', async () => {

@@ -11,6 +11,7 @@ import { readSignedIndex } from './release-signing.ts';
  * `latest/download/` 拿的话，两次请求之间刚好发了新清单，就会拿到「新清单 + 旧签名」。
  * `sequence` 只增不减：见过的最大值和那一份的 sha256 记在 `updates/index-state.json`（软件和插件共用这一个记录）；
  * 更小的不用（有人拿旧清单骗着回退），一样大但内容不同的也不用。
+ * index-cache.json 保存离线列表用的原始清单和签名；重启时重核签名、对水位，软件更新不读缓存。
  */
 
 const INDEX_FILE = 'index.json';
@@ -61,6 +62,10 @@ function indexStatePath(home: string): string {
   return join(home, 'updates', 'index-state.json');
 }
 
+function indexCachePath(home: string): string {
+  return join(home, 'updates', 'index-cache.json');
+}
+
 async function readIndexState(home: string): Promise<IndexState | undefined> {
   try {
     const parsed = indexStateSchema.safeParse(
@@ -87,7 +92,7 @@ export async function readCachedIndex(
 ): Promise<CachedReleaseIndex | undefined> {
   try {
     const cached = indexCacheSchema.parse(
-      JSON.parse(await readFile(join(options.home, 'updates', 'index-cache.json'), 'utf8')),
+      JSON.parse(await readFile(indexCachePath(options.home), 'utf8')),
     );
     const indexBytes = Buffer.from(cached.index, 'base64');
     const reading = readSignedIndex({
@@ -138,27 +143,44 @@ async function saveVerifiedIndex(
     sha256: string;
     checkedAt: string;
   },
+  log: (message: string) => void,
 ): Promise<void> {
   await writeJson(indexStatePath(home), {
     format: INDEX_STATE_FORMAT,
     maxSequence: snapshot.sequence,
     sha256: snapshot.sha256,
   });
-  await writeJson(join(home, 'updates', 'index-cache.json'), {
-    format: INDEX_CACHE_FORMAT,
-    checkedAt: snapshot.checkedAt,
-    index: snapshot.indexBytes.toString('base64'),
-    signature: snapshot.signatureBytes.toString('base64'),
-  });
+  try {
+    await writeJson(indexCachePath(home), {
+      format: INDEX_CACHE_FORMAT,
+      checkedAt: snapshot.checkedAt,
+      index: snapshot.indexBytes.toString('base64'),
+      signature: snapshot.signatureBytes.toString('base64'),
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    log(`总清单缓存写不进，本次检查照常使用：${detail}`);
+  }
+}
+
+interface CheckContext {
+  readonly checkedAt: string;
+  readonly log: (message: string) => void;
+}
+
+interface IndexDownload {
+  readonly tag: string;
+  readonly indexBytes: Buffer;
+  readonly signatureBytes: Buffer;
 }
 
 /**
- * 拿最新的总清单并核对。拿不到、核不过都给一句原因，不抛错。
+ * 拿不到、核不过都返回原因；防回退记录写失败会抛错，由 Feed 收口。缓存写失败不阻断软件更新。
  */
 export async function fetchLatestIndex(
   options: ReleaseSourceOptions,
   request: ReleaseRequest,
-  now: () => number,
+  check: CheckContext,
 ): Promise<LatestIndex> {
   const releases = `${options.baseUrl}/${options.repository}/releases`;
   let target: string | undefined;
@@ -182,6 +204,15 @@ export async function fetchLatestIndex(
   } catch (error) {
     return networkProblem(error);
   }
+  return acceptIndex(options, { tag, indexBytes, signatureBytes }, check);
+}
+
+async function acceptIndex(
+  options: ReleaseSourceOptions,
+  download: IndexDownload,
+  check: CheckContext,
+): Promise<LatestIndex> {
+  const { tag, indexBytes, signatureBytes } = download;
   const reading = readSignedIndex({
     indexBytes,
     signatureBytes,
@@ -206,12 +237,16 @@ export async function fetchLatestIndex(
   if (problem !== undefined) {
     return { ok: false, problem };
   }
-  await saveVerifiedIndex(options.home, {
-    indexBytes,
-    signatureBytes,
-    sequence: reading.index.sequence,
-    sha256,
-    checkedAt: new Date(now()).toISOString(),
-  });
+  await saveVerifiedIndex(
+    options.home,
+    {
+      indexBytes,
+      signatureBytes,
+      sequence: reading.index.sequence,
+      sha256,
+      checkedAt: check.checkedAt,
+    },
+    check.log,
+  );
   return reading;
 }

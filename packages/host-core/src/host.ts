@@ -352,29 +352,32 @@ async function startUpdateServices(
   const { app, settings } = parts;
   const isChecking = settings !== undefined && app.channel !== 'alpha';
   const logger = root.logger('app-update');
-  const enabled = isChecking && !('disabledReason' in settings) ? settings : undefined;
+  const selected = isChecking ? settings : { disabledReason: NO_UPDATES_REASON };
   const log = (message: string) => logger.info('%s', message);
-  const releaseIndexFeed =
-    enabled === undefined
-      ? undefined
-      : new ReleaseIndexFeed({
-          source: {
-            home: parts.home,
-            baseUrl: enabled.context.baseUrl,
-            publicKey: enabled.context.indexPublicKey,
-            repository: RELEASE_REPOSITORY,
-          },
-          proxy: enabled.proxy,
-          timers: parts.timers,
-          log,
-        });
+  const configured =
+    'disabledReason' in selected
+      ? selected
+      : {
+          ...selected,
+          feed: new ReleaseIndexFeed({
+            source: {
+              home: parts.home,
+              baseUrl: selected.context.baseUrl,
+              publicKey: selected.context.indexPublicKey,
+              repository: RELEASE_REPOSITORY,
+            },
+            proxy: selected.proxy,
+            timers: parts.timers,
+            log,
+          }),
+        };
+  const releaseIndexFeed = 'feed' in configured ? configured.feed : undefined;
   const appUpdate = new AppUpdateService({
     home: parts.home,
     appVersion: app.version,
     timers: parts.timers,
     log,
-    feed: releaseIndexFeed,
-    settings: isChecking ? settings : { disabledReason: NO_UPDATES_REASON },
+    settings: configured,
   });
   await appUpdate.start();
   await releaseIndexFeed?.start();

@@ -60,6 +60,8 @@ export interface AppUpdateSettings {
   readonly context: AppUpdateContext;
 }
 
+type EnabledAppUpdate = AppUpdateSettings & { readonly feed: ReleaseIndexFeed };
+
 export interface AppUpdateOptions {
   /** host 数据目录：下载、解包、状态都放在它下面的 `app-updates/`。 */
   readonly home: string;
@@ -67,8 +69,7 @@ export interface AppUpdateOptions {
   readonly timers: HostTimers;
   readonly log: (message: string) => void;
   /** 不查更新时（开发版、本机打的包）给不查的原因。 */
-  readonly settings: AppUpdateSettings | DisabledAppUpdate;
-  readonly feed: ReleaseIndexFeed | undefined;
+  readonly settings: EnabledAppUpdate | DisabledAppUpdate;
 }
 
 const savedStateSchema = z.object({
@@ -151,7 +152,7 @@ function messageOf(error: unknown): string {
  */
 export class AppUpdateService implements AppInstallChecker {
   readonly #options: AppUpdateOptions;
-  readonly #settings: AppUpdateSettings | undefined;
+  readonly #settings: EnabledAppUpdate | undefined;
   readonly #request: ReleaseRequest;
   readonly #listeners = new Set<(state: AppUpdateState) => void>();
   #state: AppUpdateState;
@@ -190,7 +191,7 @@ export class AppUpdateService implements AppInstallChecker {
       ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),
       ...(lastResult === undefined ? {} : { lastResult }),
     });
-    this.#unsubscribe = this.#options.feed?.subscribe((check) => this.#receiveCheck(check));
+    this.#unsubscribe = this.#settings.feed.subscribe((check) => this.#receiveCheck(check));
   }
 
   stop(): void {
@@ -217,7 +218,7 @@ export class AppUpdateService implements AppInstallChecker {
     this.#isChecking = true;
     try {
       if (await this.#prepareCheck(settings, isManual)) {
-        await this.#options.feed?.check({ isManual });
+        await settings.feed.check({ isManual });
       }
     } catch (error) {
       // 查的一路上哪一步抛了错（状态文件写不进、位置读不了……）都在这里接住：定时检查没有人接，抛出去 host 就崩了。
@@ -287,7 +288,7 @@ export class AppUpdateService implements AppInstallChecker {
    * 状态跟着变（删掉下好的、换成新的「有新版本」）。拿不到回 `unreachable`，主进程按上次核过的装。
    */
   async confirmInstall(version: string): Promise<InstallConfirmation> {
-    const feed = this.#options.feed;
+    const feed = this.#settings?.feed;
     if (feed === undefined) {
       return { verdict: 'unreachable', reason: '这个版本不查更新' };
     }
@@ -382,7 +383,7 @@ export class AppUpdateService implements AppInstallChecker {
       // 位置好了（比如拖进了「应用程序」）：先回到 idle，后面别照着「位置不对」的旧状态改，查失败了也不留在那里
       this.#update({ phase: 'idle', current: this.#state.current, ...this.#keptFields() });
     }
-    if (isManual && this.#state.phase !== 'ready') {
+    if (isManual && this.#state.phase !== 'ready' && this.#state.phase !== 'checking') {
       this.#update({ ...this.#state, phase: 'checking' });
     }
     return true;
@@ -398,7 +399,7 @@ export class AppUpdateService implements AppInstallChecker {
       return;
     }
     try {
-      if (this.#isChecking || (await this.#prepareCheck(settings, check.isManual))) {
+      if (await this.#prepareCheck(settings, check.isManual)) {
         await this.#applyCheck(check);
       }
     } catch (error) {

@@ -138,7 +138,7 @@ describe('共用的总清单检查（0240）', () => {
     },
   );
 
-  test('缓存写不进时检查失败、旧快照保留；目录修好后可重试', async () => {
+  test('缓存写不进时检查照常成功、内存更新；重启当没有，目录修好后再保存', async () => {
     const feed = fixture.createFeed();
     fixture.publish();
     await feed.check();
@@ -146,8 +146,12 @@ describe('共用的总清单检查（0240）', () => {
     await rm(path);
     await mkdir(path);
     fixture.publish({ sequence: 2 });
-    expect(await feed.check()).toMatchObject({ ok: false });
-    expect(feed.latest()?.index.sequence).toBe(1);
+    expect(await feed.check()).toMatchObject({ ok: true });
+    expect(feed.latest()?.index.sequence).toBe(2);
+    expect(fixture.logs).toEqual([expect.stringContaining('总清单缓存写不进')]);
+    const restored = fixture.createFeed();
+    await restored.start();
+    expect(restored.latest()).toBeUndefined();
     await rm(path, { recursive: true });
     expect(await feed.check()).toMatchObject({ ok: true, index: { sequence: 2 } });
   });
