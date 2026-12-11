@@ -98,7 +98,7 @@ plugins/<名字>/
 
 另外几条：
 
-- cordis 只有 `sdk`、`client-core`、`host-core`、`testkit` 能直接依赖，插件经 `sdk` 拿。
+- cordis 只有 `sdk`、`client-core`、`host-core`、`testkit` 能直接依赖，插件经 `sdk` 拿；`apps/web` 是共享模块的提供方，也直接依赖它（[specs/0237](specs/0237-skeleton-import-map.md)）。
 - 内部引擎的包只能出现在 `plugins/engine`；哪些包算引擎的，由引擎插件在自己 `package.json` 的 `openatelier.engine` 里声明（引擎的名字和包的 scope），依赖边界检查和引擎名门禁都读这一处。Electron 只能出现在 `apps/desktop`。
 - `protocol`、`config`、`client-core`、`host-core`、`apps/host`、`apps/cli`、`plugins/engine` 不依赖 React。
 - 内部包之间的依赖写 `workspace:*`；内部引擎的包和 Electron 的版本写死。
@@ -114,7 +114,7 @@ plugins/<名字>/
 | `ui`          | `webView()`、`useModelState()`、`useText()`、图标、主题 token、基础控件                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `workbench`   | 界面：画布列表、画布、卡片框、标题栏、页签条、拖动和缩放、菜单、确认框、提示、插件弹层                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `testkit`     | 测试钩子的接口（页面上的 `globalThis.openatelierTest`）、给插件作者测模型用的 `createTestModel`、读出模型每条命令风险的 `commandRisksOf`（风险表测试用）、假文件服务 `createFakeFileService`；Node 半边 `@openatelier/testkit/node` 是脚本化假模型接口（需求 0017）；`@openatelier/testkit/dom` 是只在浏览器单测里用、要碰页面的帮手，比如按外观配置贴令牌的 `pasteTestAppearance`（需求 0164），不进主入口是因为模型的测试也导入主入口、核心类型检查面没有 DOM                                                                                  |
-| `apps/web`    | 装配：建 cordis 根、启动工作台、渲染界面；`src/clipboard.ts` 提供浏览器和 Mac 渲染进程共用的剪贴板适配及能力探测；测试构建装契约夹具；开发模式和测试构建挂测试钩子                                                                                                                                                                                                                                                                                                                                                                               |
+| `apps/web`    | 装配：建 cordis 根、启动工作台、渲染界面；`src/clipboard.ts` 提供浏览器和 Mac 渲染进程共用的剪贴板适配及能力探测；测试构建装契约夹具；开发模式和测试构建挂测试钩子；共享模块（`sdk` 的 `SHARED_MODULES`、`APP_SHARED_MODULES`）由壳子提供：`src/boot/import-map.ts` 的规则加 `vite.config.ts`，正式构建把它们单独构建进产物的 `shared/`、页面自己的代码也经 `<head>` 里的 import map 取，开发模式给每个一个虚拟入口，两边打进同一个模块就构建失败（[specs/0237](specs/0237-skeleton-import-map.md)）                                             |
 
 画布外壳里没有任何跟具体卡片有关的代码：卡片都由插件经 `ctx.components`、`ctx.cardTypes` 登记进来。
 

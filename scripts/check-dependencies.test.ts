@@ -97,7 +97,7 @@ describe('内部依赖方向', () => {
     ]);
   });
 
-  test('cordis 只有 sdk、client-core、host-core、testkit 能直接依赖', () => {
+  test('cordis 只有 sdk、client-core、host-core、testkit 和提供共享模块的壳子能直接依赖', () => {
     const plugin = makePackage('@openatelier/plugin-agent-tree', 'plugins/agent-tree', {
       cordis: 'workspace:*',
     });
@@ -108,6 +108,17 @@ describe('内部依赖方向', () => {
       expect.stringContaining('要经 @openatelier/sdk 拿'),
     ]);
     expect(checkInternalDependencies(hostCore, ALL_PACKAGES)).toEqual([]);
+  });
+
+  // 需求 0237：壳子提供共享模块，cordis 在表里；不在表里的 vendor 包壳子照样不能直接依赖
+  test('壳子能直接依赖 cordis，不能直接依赖别的 vendor 包', () => {
+    const web = makePackage('@openatelier/web', 'apps/web', {
+      cordis: 'workspace:*',
+      '@cordisjs/loader': 'workspace:*',
+    });
+    expect(checkInternalDependencies(web, ALL_PACKAGES)).toEqual([
+      expect.stringContaining('@openatelier/web 不能直接依赖 @cordisjs/loader'),
+    ]);
   });
 });
 

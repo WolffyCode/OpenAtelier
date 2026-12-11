@@ -16,6 +16,7 @@ import type {
   HostConnectionInfo,
   HostEndpoint,
   InstalledPlugin,
+  SharedModuleName,
   TabId,
 } from '@openatelier/sdk';
 
@@ -112,6 +113,11 @@ export interface TestHook {
   readonly plugins: TestPluginsHook;
   /** 起文件选择器，跟别的插件调 `ctx.filePicker.pick` 走同一条路；用 `overlays` 驱动它。 */
   readonly filePicker: FilePicker;
+  /**
+   * 页面自己的代码 import 到的共享模块，按模块名（需求 0237）：端到端拿它跟运行时经 import map import 的比，看插件拿到的是不是
+   * 页面这一份。
+   */
+  readonly sharedModules: Readonly<Record<SharedModuleName, object>>;
 }
 
 declare global {
