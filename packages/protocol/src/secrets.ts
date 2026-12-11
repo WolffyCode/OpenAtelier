@@ -29,12 +29,12 @@ export const secretRefSchema = z
 export type SecretRef = z.output<typeof secretRefSchema>;
 
 /**
- * 拼密钥的引用 `secret:<插件 id>/<名字>`（需求 0248）。
+ * 拼密钥的引用 `secret:<插件 id>/<名字>`（需求 0248）。报错不带传进来的值：把值当名字传进来时，明文会跟着错误进日志。
  * @throws 插件 id 或名字不合规时
  */
 export function secretRefOf(pluginId: PluginId, name: string): SecretRef {
   if (!isPluginId(pluginId) || !secretNameSchema.safeParse(name).success) {
-    throw new Error(`拼不出密钥引用：${pluginId}、${name} 不合规`);
+    throw new Error('拼不出密钥引用：插件 id 或名字不合规，要写成 secret:<插件 id>/<名字>');
   }
   return secretRefSchema.parse(`${SECRET_REF_PREFIX}${pluginId}${REF_SEPARATOR}${name}`);
 }

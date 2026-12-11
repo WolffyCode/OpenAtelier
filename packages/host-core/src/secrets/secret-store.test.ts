@@ -112,11 +112,20 @@ describe('密钥保管（需求 0248）', () => {
     expect(await readdir(join(home, 'secrets', 'plugins'))).toEqual([`${KEEPER}.json`]);
   });
 
-  test('start：已有的密钥目录收回 700；数据目录不在就照实报错、不替它建', async () => {
-    await mkdir(join(home, 'secrets'), { mode: 0o755 });
+  test('start：secrets/、secrets/plugins/ 收回 700，插件的密钥文件收回 600；写到一半留下的临时文件删掉；数据目录不在就照实报错、不替它建（A1）', async () => {
+    const pluginsDirectory = join(home, 'secrets', 'plugins');
+    await mkdir(pluginsDirectory, { recursive: true, mode: 0o755 });
     await chmod(join(home, 'secrets'), 0o755);
+    await chmod(pluginsDirectory, 0o755);
+    await writeFile(fileOf(KEEPER), '{}', { mode: 0o644 });
+    await chmod(fileOf(KEEPER), 0o644);
+    const leftover = `${fileOf(KEEPER)}.${randomUUID()}.tmp`;
+    await writeFile(leftover, '{"明文":1}', { mode: 0o600 });
     await store.start();
     expect((await stat(join(home, 'secrets'))).mode & PERMISSION_BITS).toBe(0o700);
+    expect((await stat(pluginsDirectory)).mode & PERMISSION_BITS).toBe(0o700);
+    expect((await stat(fileOf(KEEPER))).mode & PERMISSION_BITS).toBe(0o600);
+    expect(await readdir(pluginsDirectory)).toEqual([`${KEEPER}.json`]);
     const missing = new SecretStore({
       home: join(root, '不在的'),
       logger: { warn: () => undefined },
@@ -150,6 +159,8 @@ describe('密钥保管（需求 0248）', () => {
     const misuse = String(await errorOf(untyped(secrets).put('明文 sk-1', 'token')));
     expect(misuse).not.toContain('sk-1');
     expect(String(await errorOf(untyped(secrets).resolve('sk-1')))).not.toContain('sk-1');
+    const missing = secrets.resolve(secretRefSchema.parse('secret:alice.keeper/sk-1'));
+    expect(String(await errorOf(missing))).not.toContain('sk-1');
     expect(await codeOf(secrets.resolve(secretRefSchema.parse('secret:alice.keeper/token')))).toBe(
       'NOT_FOUND',
     );
@@ -222,8 +233,14 @@ describe('密钥保管（需求 0248）', () => {
     ]);
   });
 
-  test('filesOf 报这个插件的密钥文件（不管在不在）；不是插件 id 的拿不到 api、问不了位置（A6）', () => {
+  test('filesOf 报这个插件的密钥文件（不管在不在），连同写到一半留下的临时文件；别的插件的不报；不是插件 id 的拿不到 api、问不了位置（A6）', async () => {
     expect(store.filesOf(KEEPER)).toEqual([fileOf(KEEPER)]);
+    await store.apiFor(OTHER).put('token', '别人的');
+    const leftover = `${fileOf(KEEPER)}.${randomUUID()}.tmp`;
+    await writeFile(leftover, '{"明文":1}', { mode: 0o600 });
+    await writeFile(`${fileOf(OTHER)}.${randomUUID()}.tmp`, '{}', { mode: 0o600 });
+    expect(store.filesOf(KEEPER)).toEqual([fileOf(KEEPER), leftover]);
+    expect(store.filesOf(OTHER)).toHaveLength(2);
     expect(() => store.filesOf('../secrets')).toThrow('不是插件 id');
     expect(() => store.apiFor('../secrets')).toThrow('不是插件 id');
   });

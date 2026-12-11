@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises';
+import { readdirSync } from 'node:fs';
+import { chmod, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   isPluginId,
@@ -42,6 +43,9 @@ export interface SecretStoreOptions {
 const SECRETS_DIRECTORY = 'secrets';
 const PLUGIN_SECRETS_DIRECTORY = 'plugins';
 const SECRET_FILE_MODE = 0o600;
+const PRIVATE_DIRECTORY_MODE = 0o700;
+// writeFileAtomically 的临时文件是 `<文件>.<uuid>.tmp`
+const TEMPORARY_SUFFIX = '.tmp';
 const FILE_MISSING = 'ENOENT';
 
 /** @throws 不是合规的插件 id 时 */
@@ -90,11 +94,24 @@ export class SecretStore {
   }
 
   /**
-   * host 启动时调：密钥目录收成只有自己能进，查一遍里面文件的权限。
+   * host 启动时调（这时没有写在跑）：`secrets/`、`secrets/plugins/` 收成只有自己能进，插件的密钥文件收回 600；上次写到
+   * 一半崩了留下的临时文件是明文，删掉。
    * @throws 数据目录不在、没权限时（系统错误原样抛出）
    */
   async start(): Promise<void> {
     await secureSecretsDirectory(this.directory(), (message) => this.logger.warn('%s', message));
+    const pluginsDirectory = this.pluginsDirectory();
+    await ensurePrivateDirectory(pluginsDirectory);
+    await chmod(pluginsDirectory, PRIVATE_DIRECTORY_MODE);
+    const entries = await readdir(pluginsDirectory, { withFileTypes: true });
+    for (const entry of entries.filter((item) => item.isFile())) {
+      const path = join(pluginsDirectory, entry.name);
+      if (entry.name.endsWith(TEMPORARY_SUFFIX)) {
+        await rm(path, { force: true });
+      } else {
+        await chmod(path, SECRET_FILE_MODE);
+      }
+    }
   }
 
   /**
@@ -112,13 +129,19 @@ export class SecretStore {
   }
 
   /**
-   * 一个插件的密钥文件在哪（不管在不在）：插件仓移除、卸载插件时把它移进废纸篓（需求 0244 的 `PluginDataLocator`），
-   * 由这里说，不在别处拼密钥的路径。
-   * @throws 不是合规的插件 id 时
+   * 一个插件的密钥文件在哪（不管在不在），连同写到一半留下的临时文件（也是明文）：插件仓移除、卸载插件时把它们移进
+   * 废纸篓（需求 0244 的 `PluginDataLocator`，它是同步的，所以同步列目录），由这里说，不在别处拼密钥的路径。
+   * @throws 不是合规的插件 id 时；列目录出错（目录不在除外）时
    */
   filesOf(pluginId: PluginId): readonly string[] {
     assertPluginId(pluginId);
-    return [this.fileOf(pluginId)];
+    const file = this.fileOf(pluginId);
+    // 插件 id 里只有一个点，`<id>.json.` 开头的只可能是这个插件的临时文件
+    const temporaryPrefix = `${pluginId}.json.`;
+    const temporaries = this.pluginsDirectoryNames()
+      .filter((name) => name.startsWith(temporaryPrefix) && name.endsWith(TEMPORARY_SUFFIX))
+      .map((name) => join(this.pluginsDirectory(), name));
+    return [file, ...temporaries];
   }
 
   private async put(pluginId: PluginId, name: string, value: string): Promise<SecretRef> {
@@ -150,7 +173,7 @@ export class SecretStore {
     const entries = await this.serialize(pluginId, () => this.read(pluginId));
     const entry = entries.get(parts.name);
     if (entry === undefined) {
-      throw new RemoteError({ code: 'NOT_FOUND', message: `没有叫 ${parts.name} 的密钥` });
+      throw new RemoteError({ code: 'NOT_FOUND', message: '引用里的名字没有存过' });
     }
     return entry.value;
   }
@@ -215,7 +238,7 @@ export class SecretStore {
     entries: ReadonlyMap<string, SecretEntry>,
   ): Promise<void> {
     await ensurePrivateDirectory(this.directory());
-    await ensurePrivateDirectory(join(this.directory(), PLUGIN_SECRETS_DIRECTORY));
+    await ensurePrivateDirectory(this.pluginsDirectory());
     const file = { format: SECRET_FILE_FORMAT, secrets: Object.fromEntries(entries) };
     await writeFileAtomically(this.fileOf(pluginId), {
       text: `${JSON.stringify(file)}\n`,
@@ -227,7 +250,22 @@ export class SecretStore {
     return join(this.home, SECRETS_DIRECTORY);
   }
 
+  private pluginsDirectory(): string {
+    return join(this.directory(), PLUGIN_SECRETS_DIRECTORY);
+  }
+
+  private pluginsDirectoryNames(): readonly string[] {
+    try {
+      return readdirSync(this.pluginsDirectory());
+    } catch (error) {
+      if (systemErrorCodeOf(error) === FILE_MISSING) {
+        return [];
+      }
+      throw error;
+    }
+  }
+
   private fileOf(pluginId: PluginId): string {
-    return join(this.directory(), PLUGIN_SECRETS_DIRECTORY, `${pluginId}.json`);
+    return join(this.pluginsDirectory(), `${pluginId}.json`);
   }
 }

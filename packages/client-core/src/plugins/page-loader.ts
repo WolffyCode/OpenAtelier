@@ -81,14 +81,18 @@ function selfOf(entry: RegistryEntry): PluginSelf {
 }
 
 const NO_SECRETS_ON_PAGE = '前端部分没有 ctx.secrets：密钥只在后台部分存取';
+// 不是插件在用密钥、而是别的代码顺手碰一下的：`await`、`JSON.stringify` 会读这两个，放行，别让它们抛
+const PASS_THROUGH_PROPERTIES: ReadonlySet<string> = new Set(['then', 'toJSON']);
 
 /**
- * 前端部分的 `ctx.secrets`（需求 0248）：类型上就没有（sdk 的 `PagePluginContext`），运行时读它的哪一项都抛一句中文。
- * 不挂的话 cordis 也会抛，可只说 cannot get property，看不出为什么。符号属性放行：cordis 取服务时要查它上面的标记。
+ * 前端部分的 `ctx.secrets`（需求 0248）：类型上就没有（sdk 的 `PagePluginContext`），运行时读 `put`、`resolve` 这些都抛
+ * 一句中文。不挂的话 cordis 也会抛，可只说 cannot get property，看不出为什么。符号属性放行：cordis 取服务时要查它上面的
+ * 标记，`util.inspect` 也只读符号。
  */
 const PAGE_SECRETS: unknown = new Proxy(Object.freeze({}), {
   get(_target, property) {
-    if (typeof property === 'symbol') {
+    const isPassThrough = typeof property === 'symbol' || PASS_THROUGH_PROPERTIES.has(property);
+    if (isPassThrough) {
       return undefined;
     }
     throw new Error(NO_SECRETS_ON_PAGE);

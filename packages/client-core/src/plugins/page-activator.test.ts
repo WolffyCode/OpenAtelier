@@ -375,7 +375,7 @@ describe('起不来的报给 host（需求 0242、0250）', () => {
 });
 
 describe('前端部分的 ctx（需求 0248 A3）', () => {
-  test('self 是它自己的；读 self.dataDir、ctx.secrets 的哪一项都抛中文；两个插件各起各的', async () => {
+  test('self 是它自己的；读 self.dataDir、ctx.secrets 的 put、list 都抛中文，await、JSON.stringify 不抛；两个插件各起各的', async () => {
     const wired = startWired();
     const contexts = new Map<string, Context>();
     const remember = (id: string) => (ctx: Context) => {
@@ -395,6 +395,9 @@ describe('前端部分的 ctx（需求 0248 A3）', () => {
       expect(() => ctx.self.dataDir).toThrow('前端部分没有私有目录');
       expect(() => ctx.secrets.put('token', '明文')).toThrow('前端部分没有 ctx.secrets');
       expect(() => ctx.secrets.list()).toThrow('前端部分没有 ctx.secrets');
+      // 顺手碰一下的不抛：await、JSON.stringify
+      await expect(Promise.resolve(ctx.secrets)).resolves.toBeDefined();
+      expect(JSON.stringify({ secrets: ctx.secrets })).toBe('{"secrets":{}}');
     }
     expect([...contexts.keys()]).toEqual(['alice.board', 'alice.notes']);
     expectNoErrors(wired);

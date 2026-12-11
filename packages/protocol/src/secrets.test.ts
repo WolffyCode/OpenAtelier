@@ -30,6 +30,9 @@ describe('拼和拆密钥的引用（需求 0248 A4）', () => {
   test('插件 id 或名字不合规：拼不出', () => {
     expect(() => secretRefOf('../engine', 'anthropic')).toThrow('不合规');
     expect(() => secretRefOf('openatelier.engine', 'a/b')).toThrow('不合规');
+    // 把值当名字传进来：报错里不带它
+    expect(() => secretRefOf('openatelier.engine', 'sk-ant 明文')).not.toThrow('sk-ant');
+    expect(() => secretRefOf('openatelier.engine', 'sk-ant 明文')).toThrow('不合规');
   });
 
   test.each([
