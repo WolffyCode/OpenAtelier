@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   PRIVATE_WORKSPACES_DIRECTORY,
+  RELEASE_REPOSITORY,
   SECRETS_DIRECTORY,
   type HostId,
 } from '@openatelier/protocol';
@@ -35,6 +36,7 @@ import { provideHostService } from './remote/host-service.ts';
 import { RemoteHub } from './remote/remote-hub.ts';
 import { SYSTEM_TIMERS, type HostTimers } from './timers.ts';
 import { provideAppUpdateService } from './updates/app-update-remote.ts';
+import { ReleaseIndexFeed } from './updates/release-index-feed.ts';
 import {
   type AppInstallChecker,
   type AppUpdateSettings,
@@ -121,6 +123,7 @@ class RunningHost implements Host {
   private readonly logs: LogFile;
   private readonly plugins: PluginService;
   readonly #appUpdate: AppUpdateService;
+  readonly #releaseIndexFeed: ReleaseIndexFeed | undefined;
 
   constructor(parts: {
     readonly root: Context;
@@ -131,6 +134,7 @@ class RunningHost implements Host {
     readonly logs: LogFile;
     readonly plugins: PluginService;
     readonly appUpdate: AppUpdateService;
+    readonly releaseIndexFeed: ReleaseIndexFeed | undefined;
     readonly identity: { readonly hostId: HostId; readonly hostEpoch: string };
   }) {
     this.server = parts.server;
@@ -140,6 +144,7 @@ class RunningHost implements Host {
     this.logs = parts.logs;
     this.plugins = parts.plugins;
     this.#appUpdate = parts.appUpdate;
+    this.#releaseIndexFeed = parts.releaseIndexFeed;
     this.logFile = parts.logs.path;
     this.hostId = parts.identity.hostId;
     this.hostEpoch = parts.identity.hostEpoch;
@@ -169,6 +174,7 @@ class RunningHost implements Host {
   }
 
   async stop(): Promise<void> {
+    this.#releaseIndexFeed?.stop();
     this.#appUpdate.stop();
     await this.plugins.stop();
     this.logger.info('插件都停了');
@@ -293,7 +299,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
   });
   const { config, state, plugins } = services;
   await config.start();
-  const appUpdate = createAppUpdateService(root, {
+  const { appUpdate, releaseIndexFeed } = await startUpdateServices(root, {
     home,
     app,
     timers,
@@ -301,7 +307,6 @@ export async function createHost(options: HostOptions): Promise<Host> {
   });
   const hub = new RemoteHub(root, (ctx, serviceName) => plugins.assertCanProvide(ctx, serviceName));
   await provideCoreServices(hub, { home, userHome, timers, ...services, appUpdate });
-  await appUpdate.start();
   const logger = root.logger('host');
   await secureSecretsDirectory(app.paths.secrets, (message) => logger.warn('%s', message));
   const server = new HostServer({
@@ -326,6 +331,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
     logs,
     plugins,
     appUpdate,
+    releaseIndexFeed,
     identity,
     root,
   });
@@ -334,7 +340,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
 const NO_UPDATES_REASON = '开发版、本机打的包不查更新';
 
 /** 软件更新的检查器（需求 0225）：alpha 通道（开发版、本机打的包）给了上下文也不查，发布的只有 beta 和正式版。 */
-function createAppUpdateService(
+async function startUpdateServices(
   root: Context,
   parts: {
     readonly home: string;
@@ -342,15 +348,38 @@ function createAppUpdateService(
     readonly timers: HostTimers;
     readonly settings: AppUpdateSettings | DisabledAppUpdate | undefined;
   },
-): AppUpdateService {
+): Promise<{ appUpdate: AppUpdateService; releaseIndexFeed: ReleaseIndexFeed | undefined }> {
   const { app, settings } = parts;
   const isChecking = settings !== undefined && app.channel !== 'alpha';
   const logger = root.logger('app-update');
-  return new AppUpdateService({
+  const selected = isChecking ? settings : { disabledReason: NO_UPDATES_REASON };
+  const log = (message: string) => logger.info('%s', message);
+  const configured =
+    'disabledReason' in selected
+      ? selected
+      : {
+          ...selected,
+          feed: new ReleaseIndexFeed({
+            source: {
+              home: parts.home,
+              baseUrl: selected.context.baseUrl,
+              publicKey: selected.context.indexPublicKey,
+              repository: RELEASE_REPOSITORY,
+            },
+            proxy: selected.proxy,
+            timers: parts.timers,
+            log,
+          }),
+        };
+  const releaseIndexFeed = 'feed' in configured ? configured.feed : undefined;
+  const appUpdate = new AppUpdateService({
     home: parts.home,
     appVersion: app.version,
     timers: parts.timers,
-    log: (message) => logger.info('%s', message),
-    settings: isChecking ? settings : { disabledReason: NO_UPDATES_REASON },
+    log,
+    settings: configured,
   });
+  await appUpdate.start();
+  await releaseIndexFeed?.start();
+  return { appUpdate, releaseIndexFeed };
 }
