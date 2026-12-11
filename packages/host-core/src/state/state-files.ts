@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
-import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { writeFileAtomically } from '../fs/atomic-write.ts';
 import { ensurePrivateDirectory } from '../fs/ensure-private-directory.ts';
 import { systemErrorCodeOf } from '../fs/fs-errors.ts';
 import { messageOf } from '../remote/errors.ts';
@@ -48,14 +48,6 @@ export const STATE_FILES: StateFiles = {
     // 不替用户又建出来一个（跟配置文件一样）
     await ensurePrivateDirectory(dirname(dirname(path)));
     await ensurePrivateDirectory(dirname(path));
-    const temporary = `${path}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(temporary, text, { mode: PRIVATE_FILE_MODE });
-      // 建文件时的权限会被 umask 去掉几位，再设一遍
-      await chmod(temporary, PRIVATE_FILE_MODE);
-      await rename(temporary, path);
-    } finally {
-      await rm(temporary, { force: true });
-    }
+    await writeFileAtomically(path, { text, mode: PRIVATE_FILE_MODE });
   },
 };

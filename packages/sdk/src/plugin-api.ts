@@ -337,6 +337,11 @@ export interface PluginCaller {
  * 登记的：
  * - `undeclared-component`：登记了清单里没声明的组件，被拒了（`type`）
  * - `declared-not-registered`：清单里声明了、起好后没登记的组件（`type`）
+ * 插件仓的（需求 0239）：
+ * - `crashed-during-trial`：上次 host 崩在这一版试用中（`version`）
+ * - `files-tampered`：版本目录里的文件被改过、少了、多了、是符号链接、路径不合规或重名，不加载（`reason`：`file-hash`、
+ *   `missing-file`、`extra-file`、`symlink`、`bad-path`、`duplicate`、`bad-manifest`、`missing-directory`、`not-this-plugin`；有关的文件在 `file`）
+ * - `bad-signature`：`plugin.sig` 不是签名文件的格式，或者核不过，不加载
  */
 export const PLUGIN_DIAGNOSTIC_CODES = [
   'unknown-field',
@@ -358,6 +363,9 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'system-cannot-disable',
   'undeclared-component',
   'declared-not-registered',
+  'crashed-during-trial',
+  'files-tampered',
+  'bad-signature',
 ] as const;
 
 /** 诊断的种类，见 {@link PLUGIN_DIAGNOSTIC_CODES}。 */

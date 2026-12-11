@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import type { ReleaseIndex } from '@openatelier/protocol';
+import { writeFileAtomically } from '../fs/atomic-write.ts';
 import { fetchBytes, redirectTargetOf, type ReleaseRequest } from './release-http.ts';
 import { readSignedIndex } from './release-signing.ts';
 
@@ -20,6 +21,8 @@ const INDEX_TAG_PATTERN = /\/releases\/download\/(index-(\d+))\/index\.json$/;
 const INDEX_STATE_FORMAT = 1;
 const INDEX_CACHE_FORMAT = 1;
 const JSON_INDENT = 2;
+// 跟原来 writeFile 不带权限、umask 022 时一样：更新记录不是私密的
+const UPDATE_RECORD_MODE = 0o644;
 
 const indexStateSchema = z.object({
   format: z.literal(INDEX_STATE_FORMAT),
@@ -81,9 +84,10 @@ async function readIndexState(home: string): Promise<IndexState | undefined> {
 
 async function writeJson(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  const pending = `${path}.pending`;
-  await writeFile(pending, `${JSON.stringify(value, null, JSON_INDENT)}\n`);
-  await rename(pending, path);
+  await writeFileAtomically(path, {
+    text: `${JSON.stringify(value, null, JSON_INDENT)}\n`,
+    mode: UPDATE_RECORD_MODE,
+  });
 }
 
 /** 缓存不凭本地 JSON 自称可信：重新核原始签名，并与防回退记录核对。 */

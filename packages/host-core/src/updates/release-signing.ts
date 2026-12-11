@@ -9,7 +9,7 @@ import { isFullVersion, parseVersion } from '@openatelier/sdk';
 
 /**
  * 总清单的签名（需求 0225）：发布流水线签、host 核，两边都调这一份，格式只在这里。签的是 `index.json` 的原始字节，
- * 不签规范化的 JSON，省得两边序列化不一致。以后插件包的 `plugin.sig` 也用同一种签名文件。
+ * 不签规范化的 JSON，省得两边序列化不一致。插件包的 `plugin.sig` 用同一种签名文件，签的是 `plugin.json` 的原始字节。
  * 清单钥匙只有一把（需求 0232：不做备份、不要备用），软件认的就是 signing.json 里那一把公钥，签名文件不带钥匙编号。
  */
 
@@ -44,8 +44,16 @@ function parseJson(bytes: Buffer): unknown {
   }
 }
 
-/** `publicKey` 是 Ed25519 原始 32 字节的 base64。 */
-function isSignedBy(bytes: Buffer, signature: Buffer, publicKey: string): boolean {
+/**
+ * 签名文件（`index.json.sig`、插件包的 `plugin.sig`，一种格式）里的签名；文件不是这种格式时回 `undefined`。
+ */
+export function signatureOf(signatureFileBytes: Buffer): Buffer | undefined {
+  const signature = indexSignatureSchema.safeParse(parseJson(signatureFileBytes));
+  return signature.success ? Buffer.from(signature.data.signature, 'base64') : undefined;
+}
+
+/** `bytes` 是不是 `publicKey`（Ed25519 原始 32 字节的 base64）签的：总清单和插件包都用它核。 */
+export function isSignedBy(bytes: Buffer, signature: Buffer, publicKey: string): boolean {
   const key = createPublicKey({
     key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(publicKey, 'base64').toString('base64url') },
     format: 'jwk',
@@ -80,12 +88,11 @@ export function readSignedIndex(input: {
   readonly publicKey: string;
   readonly repository: string;
 }): SignedIndexReading {
-  const signature = indexSignatureSchema.safeParse(parseJson(input.signatureBytes));
-  if (!signature.success) {
+  const signature = signatureOf(input.signatureBytes);
+  if (signature === undefined) {
     return { ok: false, problem: '清单的签名文件格式不对' };
   }
-  const signatureBytes = Buffer.from(signature.data.signature, 'base64');
-  if (!isSignedBy(input.indexBytes, signatureBytes, input.publicKey)) {
+  if (!isSignedBy(input.indexBytes, signature, input.publicKey)) {
     return { ok: false, problem: '清单的签名核不过' };
   }
   const index = releaseIndexSchema.safeParse(parseJson(input.indexBytes));

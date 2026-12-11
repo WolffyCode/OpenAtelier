@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { writeFileAtomically } from '../fs/atomic-write.ts';
 
 /** 读出来的文字；没有文件是空的。读不了时说出原因，只给日志用。 */
 type ConfigFileRead =
@@ -71,19 +71,11 @@ export const CONFIG_FILES: ConfigFiles = {
       stat(target).then((info) => info.mode & PERMISSION_BITS),
       NEW_FILE_MODE,
     );
-    const temporary = `${target}.${randomUUID()}.tmp`;
     await ensureParentDirectory(target);
-    try {
-      await writeFile(temporary, to, { mode });
-      // 建文件时的权限会被 umask 去掉几位，再设一遍
-      await chmod(temporary, mode);
-      const isUnchanged = (await readText(target)) === from;
-      if (isUnchanged) {
-        await rename(temporary, target);
-      }
-      return isUnchanged;
-    } finally {
-      await rm(temporary, { force: true });
-    }
+    return writeFileAtomically(target, {
+      text: to,
+      mode,
+      shouldReplace: async () => (await readText(target)) === from,
+    });
   },
 };
