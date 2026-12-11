@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { readReceipt, worktreeTree, writeReceipt } from './check-receipt.ts';
+import { GIT_LOCATION_VARIABLES } from './git-environment.ts';
 import { BASE_OVERRIDE_ENV, changeBase } from './git.ts';
 
 // 凭据记的是「被检查的那棵树」，所以这些用例都在临时仓库里改文件、看指纹变不变
 let repo = '';
 let previousCwd = '';
 let previousCache: string | undefined;
+let previousLocations: Record<string, string | undefined> = {};
 
 function git(...args: string[]): string {
   return execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
@@ -20,6 +22,11 @@ function headCommit(): string {
 }
 
 beforeEach(() => {
+  // worktreeTree 按本进程的环境起 git：钩子里带进来的真实仓库位置要先拿掉，它才认临时仓库
+  previousLocations = Object.fromEntries(
+    GIT_LOCATION_VARIABLES.map((name) => [name, process.env[name]]),
+  );
+  GIT_LOCATION_VARIABLES.forEach((name) => Reflect.deleteProperty(process.env, name));
   previousCwd = process.cwd();
   // 凭据写进临时缓存目录，不碰本机真正的那一份，用例之间也互不影响
   previousCache = process.env.XDG_CACHE_HOME;
@@ -36,6 +43,11 @@ beforeEach(() => {
 
 afterEach(() => {
   process.chdir(previousCwd);
+  Object.entries(previousLocations).forEach(([name, value]) => {
+    if (value !== undefined) {
+      process.env[name] = value;
+    }
+  });
   rmSync(process.env.XDG_CACHE_HOME ?? '', { recursive: true, force: true });
   if (previousCache === undefined) {
     Reflect.deleteProperty(process.env, 'XDG_CACHE_HOME');
