@@ -40,6 +40,7 @@ export {
   packPluginFixture,
   PLUGIN_SOURCES,
   type PackedPlugin,
+  type PlacedPluginRequest,
   type OverlayStep,
   type PluginFixtureRequest,
   type PluginOverlay,

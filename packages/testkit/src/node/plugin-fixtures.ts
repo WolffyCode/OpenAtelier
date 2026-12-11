@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
+import { createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -17,8 +18,26 @@ const PACK_SCRIPT = fileURLToPath(
 const PLACE_SCRIPT = fileURLToPath(
   new URL('../../../../scripts/plugins/testing/place-package.ts', import.meta.url),
 );
-/** 放进插件仓的夹具都按这个版本号打：只有这一份，不测更新。 */
+/** 放进插件仓的夹具不给版本号时按这个打。 */
 const FIXTURE_VERSION = '0.0.0-alpha';
+// ed25519 公钥 DER 的最后 32 字节是原始公钥；host 认的格式是它的 base64（host-core 的 rawPublicKeyOf，testkit 不能 import）
+const ED25519_RAW_KEY_BYTES = 32;
+// SHA-1 指纹是 40 个十六进制字符
+const SHA1_HEX_LENGTH = 40;
+// 这个测试进程的签名钥匙：签进插件仓的系统、官方插件；起 host 时把公钥经更新上下文交给它（alpha 通道照样不查更新）
+const testSigningKey = generateKeyPairSync('ed25519').privateKey;
+const TEST_SIGNING_KEY_PEM = testSigningKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+const TEST_UPDATE_CONTEXT = JSON.stringify({
+  indexPublicKey: createPublicKey(testSigningKey)
+    .export({ type: 'spki', format: 'der' })
+    .subarray(-ED25519_RAW_KEY_BYTES)
+    .toString('base64'),
+  certificateSha1: '0'.repeat(SHA1_HEX_LENGTH),
+  baseUrl: 'http://127.0.0.1:9',
+  appBundle: '/Applications/OpenAtelier 测试.app',
+  appName: 'OpenAtelier',
+  bundleId: 'com.openatelier.test',
+});
 const KEY_FILE_MODE = 0o600;
 /** 打包要构建、跑记录子进程，输出可能不少。 */
 const MAX_OUTPUT_BYTES = 16_777_216; // 16 MiB
@@ -200,28 +219,56 @@ export async function packPluginFixture(request: PluginFixtureRequest): Promise<
 }
 
 /**
- * 把一个夹具现打成包（{@link packPluginFixture}，不签名）、放进数据目录 `home` 的插件仓，记成装着（需求 0252）：起在这个数据目录
+ * 放进插件仓的命令最后一行打的 `{ id, version }`。
+ * @throws 那一行不是这个形状时
+ */
+function placedPluginOf(stdout: string): { readonly id: string; readonly version: string } {
+  const placed: unknown = JSON.parse(stdout.trim().split('\n').at(-1) ?? '');
+  const id: unknown =
+    typeof placed === 'object' && placed !== null ? Reflect.get(placed, 'id') : undefined;
+  const version: unknown =
+    typeof placed === 'object' && placed !== null ? Reflect.get(placed, 'version') : undefined;
+  if (typeof id !== 'string' || typeof version !== 'string') {
+    throw new Error(`放进插件仓的命令回的不对：${stdout}`);
+  }
+  return { id, version };
+}
+
+/** 放进插件仓的一个插件：源码、版本号（不给是 `0.0.0-alpha`）、覆盖，签不签名。 */
+export interface PlacedPluginRequest {
+  /** 插件目录：相对仓库根（见 {@link PLUGIN_SOURCES}）或者绝对路径。 */
+  readonly source: string;
+  readonly version?: string;
+  readonly overlay?: PluginOverlay;
+  /**
+   * 签上这个测试进程的钥匙，算市场来的（系统插件、`openatelier.` 开头的官方插件要，需求 0255）；不签的跟本地导入的个人插件
+   * 一样。签了名的要放进 {@link startHostWithPlugins} 起的 host 里，它才认这把钥匙。
+   */
+  readonly isSigned?: boolean;
+}
+
+/**
+ * 把一个插件现打成包（{@link packPluginFixture}）、放进数据目录 `home` 的插件仓，记成装着（需求 0252、0255）：起在这个数据目录
  * 上的 host 照真的装载路登记它，页面照真的路从 host 取它的前端部分。回放进去的插件 id 和版本号。
  * @throws 打包、放进插件仓没成时（带命令说的原因）
  */
-export async function placePluginFixture(request: {
-  /** 插件目录：相对仓库根（见 {@link PLUGIN_SOURCES}）或者绝对路径。 */
-  readonly source: string;
-  readonly home: string;
-  readonly overlay?: PluginOverlay;
-}): Promise<{ readonly id: string; readonly version: string }> {
+export async function placePluginFixture(
+  request: PlacedPluginRequest & { readonly home: string },
+): Promise<{ readonly id: string; readonly version: string }> {
   const outDirectory = await mkdtemp(join(tmpdir(), 'openatelier-placed-fixture-'));
+  const isSigned = request.isSigned ?? false;
   try {
     const packed = await packPluginFixture({
       source: request.source,
-      version: FIXTURE_VERSION,
+      version: request.version ?? FIXTURE_VERSION,
       outDirectory,
       ...(request.overlay === undefined ? {} : { overlay: request.overlay }),
+      ...(isSigned ? { signingKeyPem: TEST_SIGNING_KEY_PEM } : {}),
     });
+    const origin = isSigned ? 'market' : 'local';
     const { stdout } = await runFile(
       process.execPath,
-      // 夹具不签名，跟本地导入的个人插件一样
-      [PLACE_SCRIPT, packed.file, '--home', request.home, '--origin', 'local'],
+      [PLACE_SCRIPT, packed.file, '--home', request.home, '--origin', origin],
       {
         cwd: REPOSITORY_ROOT,
         maxBuffer: MAX_OUTPUT_BYTES,
@@ -229,15 +276,7 @@ export async function placePluginFixture(request: {
         killSignal: 'SIGKILL',
       },
     );
-    const placed: unknown = JSON.parse(stdout.trim().split('\n').at(-1) ?? '');
-    const id: unknown =
-      typeof placed === 'object' && placed !== null ? Reflect.get(placed, 'id') : undefined;
-    const version: unknown =
-      typeof placed === 'object' && placed !== null ? Reflect.get(placed, 'version') : undefined;
-    if (typeof id !== 'string' || typeof version !== 'string') {
-      throw new Error(`放进插件仓的命令回的不对：${stdout}`);
-    }
-    return { id, version };
+    return placedPluginOf(stdout);
   } finally {
     // 测试自己的临时目录：包放进插件仓以后就用不着了
     await rm(outDirectory, { recursive: true, force: true });
@@ -255,22 +294,31 @@ export async function removePluginHome(home: string): Promise<void> {
 }
 
 /**
- * 起一台真实 host 进程，插件仓里先放好这几个夹具（见 {@link placePluginFixture}）。不给 `home` 就建临时的，停的时候连它一起删；
+ * 起一台真实 host 进程，插件仓里先放好这几个插件（见 {@link placePluginFixture}；只写源码的不签名、按 `0.0.0-alpha` 打），
+ * host 认这个测试进程的签名钥匙，签了名的系统、官方插件照真的规矩加载（需求 0255）。不给 `home` 就建临时的，停的时候连它一起删；
  * 给了就装进它、不删（调用方自己收拾）。
  */
 export async function startHostWithPlugins(
-  options: HostProcessOptions & { readonly plugins: readonly string[] },
+  options: HostProcessOptions & {
+    readonly plugins: readonly (string | PlacedPluginRequest)[];
+  },
 ): Promise<HostProcess> {
-  const { plugins, ...hostOptions } = options;
+  const { plugins, env, ...hostOptions } = options;
   const ownHome =
     hostOptions.home === undefined
       ? await mkdtemp(join(tmpdir(), 'openatelier-host-plugins-'))
       : undefined;
   const home = hostOptions.home ?? ownHome ?? '';
-  for (const source of plugins) {
-    await placePluginFixture({ source, home });
+  for (const plugin of plugins) {
+    const request = typeof plugin === 'string' ? { source: plugin } : plugin;
+    await placePluginFixture({ ...request, home });
   }
-  const host = await startHostProcess({ ...hostOptions, home });
+  // 只有放了签名插件才交更新上下文：别的测试的 host 照旧不带它
+  const hasSigned = plugins.some(
+    (plugin) => typeof plugin !== 'string' && plugin.isSigned === true,
+  );
+  const trust = hasSigned ? { OPENATELIER_UPDATE_CONTEXT: TEST_UPDATE_CONTEXT } : {};
+  const host = await startHostProcess({ ...hostOptions, home, env: { ...trust, ...env } });
   return {
     ...host,
     async stop() {
