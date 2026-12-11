@@ -264,6 +264,12 @@ export class PluginStore {
     });
   }
 
+  /** 建好 `plugins/` 和 `staging/`（0700），不连数据目录一起建；下载、解包往里放东西之前调。@throws 数据目录不在时 */
+  async ensureStaging(): Promise<void> {
+    await this.ensureRoot();
+    await ensurePrivateDirectory(this.paths.staging);
+  }
+
   /**
    * 一个版本目录的位置：`store/<id>/<版本>/`。只从合规的插件 id 和完整版本号拼，拼出来一定在 `store/` 下面。
    * @throws id 或版本号不合规时

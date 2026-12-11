@@ -585,3 +585,11 @@ describe('协议服务', () => {
     expect(watch.resets).toBe(1);
   });
 });
+
+test('一个插件的状态目录在哪由状态服务说；不是插件 id 就拒（需求 0244）', async () => {
+  const { home, state } = await setup();
+  expect(state.filesOf('openatelier.demo-service')).toEqual([
+    join(home, 'state/openatelier.demo-service'),
+  ]);
+  expect(() => state.filesOf('../config')).toThrow('不是插件 id');
+});

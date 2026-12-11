@@ -4,7 +4,12 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import type { ReleaseIndex } from '@openatelier/protocol';
 import { writeFileAtomically } from '../fs/atomic-write.ts';
-import { fetchBytes, redirectTargetOf, type ReleaseRequest } from './release-http.ts';
+import {
+  fetchBytes,
+  redirectTargetOf,
+  ReleaseStatusError,
+  type ReleaseRequest,
+} from './release-http.ts';
 import { readSignedIndex } from './release-signing.ts';
 
 /**
@@ -57,9 +62,23 @@ export interface ReleaseSourceOptions {
   readonly home: string;
 }
 
+/**
+ * 拿不到能用的总清单的种类（插件列表的 `index.error`，需求 0244）：`network` 连不上、超时；`http` 连上了但回的不对
+ * （带状态码；latest 没跳到任何清单时没有状态码）；`invalid` 格式不对、序号跟所在的 release 对不上；`signature` 签名不对；
+ * `stale` 比见过的旧、同一个序号内容却不一样；`internal` 检查本身出了错；`stopped` 检查已经停了。
+ */
+export type IndexFailureKind =
+  'network' | 'http' | 'invalid' | 'signature' | 'stale' | 'internal' | 'stopped';
+
 export type LatestIndex =
   | { readonly ok: true; readonly index: ReleaseIndex }
-  | { readonly ok: false; readonly problem: string };
+  | {
+      readonly ok: false;
+      readonly kind: IndexFailureKind;
+      /** `http` 时服务器回的状态码。 */
+      readonly status?: number;
+      readonly problem: string;
+    };
 
 function indexStatePath(home: string): string {
   return join(home, 'updates', 'index-state.json');
@@ -121,7 +140,15 @@ export async function readCachedIndex(
 
 function networkProblem(error: unknown): LatestIndex {
   const detail = error instanceof Error ? error.message : String(error);
-  return { ok: false, problem: `网络不通，稍后再试（${detail}）` };
+  if (error instanceof ReleaseStatusError) {
+    return {
+      ok: false,
+      kind: 'http',
+      status: error.status,
+      problem: `拿清单时服务器回的不对（${detail}）`,
+    };
+  }
+  return { ok: false, kind: 'network', problem: `网络不通，稍后再试（${detail}）` };
 }
 
 function sequenceProblem(
@@ -196,7 +223,7 @@ export async function fetchLatestIndex(
   const match = target === undefined ? null : INDEX_TAG_PATTERN.exec(new URL(target).pathname);
   const tag = match?.[1];
   if (tag === undefined) {
-    return { ok: false, problem: '还没有发布过的清单' };
+    return { ok: false, kind: 'http', problem: '还没有发布过的清单' };
   }
   let indexBytes: Buffer;
   let signatureBytes: Buffer;
@@ -229,6 +256,7 @@ async function acceptIndex(
   if (`index-${String(reading.index.sequence)}` !== tag) {
     return {
       ok: false,
+      kind: 'invalid',
       problem: `清单的序号 ${String(reading.index.sequence)} 跟它所在的 ${tag} 对不上`,
     };
   }
@@ -239,7 +267,7 @@ async function acceptIndex(
     sha256,
   );
   if (problem !== undefined) {
-    return { ok: false, problem };
+    return { ok: false, kind: 'stale', problem };
   }
   await saveVerifiedIndex(
     options.home,

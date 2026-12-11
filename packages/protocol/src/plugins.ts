@@ -171,6 +171,9 @@ export const indexStatusSchema = z.object({
   error: z.object({ kind: z.string().min(1), status: z.number().int().optional() }).optional(),
 });
 
+/** 拉总清单的情况，见 {@link indexStatusSchema}。 */
+export type IndexStatus = z.output<typeof indexStatusSchema>;
+
 /**
  * 进行中的一个操作：`kind` 是 `downloading`（带 `progress`，0～1）、`verifying`、`awaiting-confirm`（带 `cardId`）、
  * `queued`、`swapping`、`reloading`。线上按「只追加」收字符串。
@@ -194,6 +197,9 @@ export const latestPluginSchema = z.object({
   /** 装不了的原因（要先更新软件、要先装系统插件……）。 */
   blockedBy: pluginDiagnosticSchema.optional(),
 });
+
+/** 总清单里最新的一版，见 {@link latestPluginSchema}。 */
+export type LatestPlugin = z.output<typeof latestPluginSchema>;
 
 /**
  * 提供方报的「这台主机有没有这项能力」（设计第 5.3 节）：在 `provide` 时报，之后能改；没有时门面是 `unavailable`，

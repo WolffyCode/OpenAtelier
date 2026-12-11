@@ -15,10 +15,10 @@ import { isFullVersion, parseVersion } from '@openatelier/sdk';
 
 const ED25519_RAW_KEY_BYTES = 32;
 
-/** 核对的结果：用得了就给出清单；用不了给一句原因。 */
+/** 核对的结果：用得了就给出清单；用不了给一句原因，`kind` 分签名不对和格式不对。 */
 export type SignedIndexReading =
   | { readonly ok: true; readonly index: ReleaseIndex }
-  | { readonly ok: false; readonly problem: string };
+  | { readonly ok: false; readonly kind: 'signature' | 'invalid'; readonly problem: string };
 
 /** Ed25519 私钥对应的公钥原始 32 字节的 base64（`signing.json` 和 `app.json` 里写的就是它）。 */
 export function rawPublicKeyOf(privateKey: KeyObject): string {
@@ -90,22 +90,23 @@ export function readSignedIndex(input: {
 }): SignedIndexReading {
   const signature = signatureOf(input.signatureBytes);
   if (signature === undefined) {
-    return { ok: false, problem: '清单的签名文件格式不对' };
+    return { ok: false, kind: 'signature', problem: '清单的签名文件格式不对' };
   }
   if (!isSignedBy(input.indexBytes, signature, input.publicKey)) {
-    return { ok: false, problem: '清单的签名核不过' };
+    return { ok: false, kind: 'signature', problem: '清单的签名核不过' };
   }
   const index = releaseIndexSchema.safeParse(parseJson(input.indexBytes));
   if (!index.success) {
-    return { ok: false, problem: '清单的格式不认识' };
+    return { ok: false, kind: 'invalid', problem: '清单的格式不认识' };
   }
   const badChannel = badVersionChannelOf(index.data);
   if (badChannel !== undefined) {
-    return { ok: false, problem: `清单里 ${badChannel} 那一版的版本号不对` };
+    return { ok: false, kind: 'invalid', problem: `清单里 ${badChannel} 那一版的版本号不对` };
   }
   if (index.data.repository !== input.repository) {
     return {
       ok: false,
+      kind: 'invalid',
       problem: `清单写的仓库是 ${index.data.repository}，不是 ${input.repository}`,
     };
   }
