@@ -46,14 +46,23 @@ export const RESERVED_SOURCE_FIELDS = ['dependencies', 'permissions', 'settingsT
 /** 自定义字段的前缀：源清单里 `x-` 开头的字段谁都不读，也不报。 */
 export const CUSTOM_FIELD_PREFIX = 'x-';
 
-// 控制字符（含 NUL、DEL）：路径里一律不许；按码点比，不写进正则（lint 不许正则里有控制字符）
+// 控制字符：C0、DEL、C1，加上行分隔符、段分隔符；按码点比，不写进正则（lint 不许正则里有控制字符）
 const FIRST_PRINTABLE = 0x20;
 const DELETE_CHARACTER = 0x7f;
+const LAST_C1_CONTROL = 0x9f;
+const LINE_SEPARATOR = 0x2028;
+const PARAGRAPH_SEPARATOR = 0x2029;
+
+function isControlCode(code: number): boolean {
+  const isC0 = code < FIRST_PRINTABLE;
+  const isDeleteOrC1 = code >= DELETE_CHARACTER && code <= LAST_C1_CONTROL;
+  return isC0 || isDeleteOrC1 || code === LINE_SEPARATOR || code === PARAGRAPH_SEPARATOR;
+}
 
 function hasControlCharacter(text: string): boolean {
-  // 控制字符都在基本平面里，按 UTF-16 码元比就够
+  // 这些字符都在基本平面里，按 UTF-16 码元比就够
   const codes = Array.from({ length: text.length }, (_, index) => text.charCodeAt(index));
-  return codes.some((code) => code < FIRST_PRINTABLE || code === DELETE_CHARACTER);
+  return codes.some(isControlCode);
 }
 
 const PATH_SEPARATOR = '/';
@@ -389,9 +398,16 @@ export const productManifestSchema = z
     checkManifestRules(
       {
         ...manifest,
-        services: manifest.registrations.services,
-        extensionPoints: manifest.registrations.extensionPoints,
-        components: manifest.registrations.components,
+        // 源清单那几样也还在产物清单里，个人插件的包不经我们的打包命令，可能跟 registrations 对不上，一起查
+        services: [...manifest.registrations.services, ...(manifest.provides?.services ?? [])],
+        extensionPoints: [
+          ...manifest.registrations.extensionPoints,
+          ...(manifest.provides?.extensionPoints ?? []),
+        ],
+        components: [
+          ...manifest.registrations.components,
+          ...(manifest.contributes?.components ?? []),
+        ],
       },
       context,
     );

@@ -155,6 +155,16 @@ test('产物清单在源清单上加打包时算的字段，文件指纹是 sha2
   };
   const registrations = { ...product.registrations, services: [othersService] };
   expect(productManifestSchema.safeParse({ ...product, registrations }).success).toBe(false);
+  const othersProvides = {
+    services: [{ name: 'openatelier.engine/agents', version: '1.0', side: 'host', title: 'x' }],
+  };
+  expect(productManifestSchema.safeParse({ ...product, provides: othersProvides }).success).toBe(
+    false,
+  );
+  const othersComponents = { components: [{ type: 'openatelier.chat/chat' }] };
+  expect(
+    productManifestSchema.safeParse({ ...product, contributes: othersComponents }).success,
+  ).toBe(false);
 });
 
 test('总清单的插件条目逐条解析：不认识的 kind 只让这一条读不通（需求 0238）', () => {
@@ -201,6 +211,8 @@ describe('包里的文件路径（需求 0238）', () => {
     ['点段', './a.js'],
     ['控制字符', 'a\u0000b.js'],
     ['不是 NFC', 'e\u0301.js'],
+    ['C1 控制字符', 'a\u0085b.js'],
+    ['行分隔符', 'a\u2028b.js'],
     ['空串', ''],
   ])('不过：%s', (_name, path) => {
     expect(isPluginFilePath(path)).toBe(false);
