@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -227,6 +228,10 @@ export async function installPluginFixture(request: {
 
 /** 删掉装过插件的数据目录：插件仓的版本目录是只读的，先放开再删（测试自己的临时目录）。 */
 export async function removePluginHome(home: string): Promise<void> {
+  // 停两次 host 时第二次已经删过了
+  if (!existsSync(home)) {
+    return;
+  }
   await runFile('chmod', ['-R', 'u+rwx', home]);
   await rm(home, { recursive: true, force: true });
 }

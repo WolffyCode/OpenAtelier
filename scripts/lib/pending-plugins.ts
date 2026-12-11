@@ -31,10 +31,12 @@ const PENDING_TESTS: readonly string[] = [
   'tests/e2e/file-tree',
   'apps/web/src/file-picker.test.tsx',
   // 设置里打开文件选择器、对话树的快捷键
-  'tests/e2e/settings/settings.spec.ts',
+  'tests/e2e/settings/settings-agent-tree.spec.ts',
   'apps/web/src/settings-file-picker.test.tsx',
   // 测试钩子里用文件选择器的两条
   'apps/web/src/test-hook-file-picker.test.ts',
+  // 插件登记的设置页签：设置夹具只有前端部分，要等 K6 的夹具打包由 host 发给页面，K6 改写后移出
+  'tests/e2e/settings/plugin-settings-tabs.spec.ts',
   // 「插件」页签由 K11 重写后移出
   'apps/web/src/settings-plugins-tab.test.tsx',
   'tests/e2e/settings/plugins-tab.spec.ts',

@@ -28,7 +28,7 @@
 - [ ] A5：三条同源转发各有一条测试：Mac 客户端主进程、Vite 开发服务器的代理、testkit 端到端的 `page.route`。
 - [ ] A6：仓库插件：只有开发入口 `apps/host/src/main.ts` import `repo-plugins.ts`；watch 构建到 `plugins/repo-builds/<id>/<代数>/`，留最近两个代数；`scripts/release/package-checks.ts` 新加一条：正式包、测试包的 `host.js` 里找不到 `repo-plugins.ts` 独有的记号。
 - [ ] A7：0 个插件的开发版、测试构建、空壳版起得来，控制台没有错误；K13a 的 demo v1 作为仓库插件在开发 host 里登记、前端部分按地址取得到并 import 成功（K13a 合进来以后验；demo 照新 ctx 写，建卡跑通挪到 K6 验，主对话 2026-12-11 定）；验收 2（页面里插件和壳子同一份 React、sdk）。
-- [ ] A8：待改造插件的名单 `scripts/lib/pending-plugins.ts` 一份、只减不加，接进单测、端到端、类型检查、lint、重复代码、未用代码、引擎契约、按改动挑测试（方案块 D 的表）；`check-plugins.ts` 在 K13a（0243）的基础上（K13a 已让它认第 2 版清单：格式号 2 按 `sourceManifestSchema` 核，其余照旧）加名单和两条门禁：名单外出现格式号 1 的插件目录失败；名单里的路径有改动（删除除外）失败，除非同一次改动把它从名单删掉；名单写的路径不存在也失败；正在合进来的是 alpha 时跳过（`mergingRef()`）。两条门禁都有单测。
+- [ ] A8：待改造插件的名单 `scripts/lib/pending-plugins.ts` 一份、只减不加，接进单测、端到端、类型检查、lint、重复代码、未用代码、引擎契约、按改动挑测试（方案块 D 的表）；`check-plugins.ts` 在 K13a（0243）的基础上（K13a 已让它认第 2 版清单：格式号 2 按 `sourceManifestSchema` 核，其余照旧）加名单和两条门禁：名单外出现格式号 1 的插件目录失败；名单里的路径有改动（删除除外）失败，除非同一次改动把它从名单删掉；名单写的路径不存在也失败；正在合进来的是 alpha 时跳过（`mergingRef()`）；比较基准上没有名单时，本地或 origin 的长期分支上已经有了就是基准取错了、失败，都没有是引入名单的这一次、只核路径都在；每条报错写上比较基准和它取自哪里。门禁都有单测。
 - [ ] A9：测试夹具（`tests/fixtures/plugins/*`）改成第 2 版，走新的装载。
 - [ ] A10：长期分支上 `pnpm check:quick` 全绿；`pnpm test:update-install` 跑一遍（删了打包进 host 的静态表）。
 
@@ -46,7 +46,7 @@
 7. **`PluginService` 的 `infos`、`setEnabled`、`reload` 删掉**：插件状态在 K9 的 `list` 话题之前只记日志；卡片上「组件没登记」的占位先只说打不开，是哪个插件的、它怎么了等 K9。
 8. **两半契约级别 `pluginLinkOf` 作废，K3 删**（连同 `tests/e2e/plugin-link`、它的测试入口）；0238 表加了一行。
 9. **K8（0244）先合，接进 host 启动归 K3**：host 先起共用检查，插件起来之前 `preparePluginStore`（`PluginStore.startUp()` → `PluginCatalog.start()` → `removeDelistedSystemPlugins` → `PluginDownloads.sweep`），再读要登记的插件。
-10. **删的是出厂表，测试构建的夹具表留着、改成第 2 版**（主对话 2026-12-11 定）：只在 mode=test 构建里有内容，夹具读第 2 版源清单拼注册表的一条，走跟注册表同一个启动函数（`PageLoader` 的 `builtIn`），只是模块按包名 import。夹具代码照旧用现在的 ctx，K5、K6 改 ctx 时一起改。test-settings 不再编进测试构建：它原来一开始停着，只有「插件」页签的用例（进名单、K11 重写）启用它。
+10. **删的是出厂表，测试构建的夹具表留着、改成第 2 版**（主对话 2026-12-11 定）：只在 mode=test 构建里有内容，夹具读第 2 版源清单拼注册表的一条，走跟注册表同一个启动函数（`PageLoader` 的 `builtIn`），只是模块按包名 import。夹具代码照旧用现在的 ctx，K5、K6 改 ctx 时一起改。test-settings 不再编进测试构建：编进去的夹具不等 host 登记就装，停用不了；原来启用它的「插件」页签用例（K11 重写）、插件登记的设置页签用例（等 K6 由 host 发前端部分）都在名单里。
 11. **host 侧夹具走真实的插件仓路**（主对话定）：测试在起 host 前把夹具的后台部分现构建、直接放进插件仓（`installPluginFixture` / `startHostWithPlugins`），产物清单由帮手照源清单现写、不经录制，host 照真的装载路登记。K3 加、K6 删，换成 `packPluginFixture`；0238 表登记了，帮手文件头写着。
 12. **测试入口直接挂服务**（主对话定第 4 条）：示例服务、假对话测的是协议和页面，又要用 `example`、`agents` 这类不归任何插件的名字，测试入口经 `HostOptions.testServices` 挂在根上下文上、按核心算归属；只能经 `@openatelier/host-core/test-services` 的 `testOnlyServices()` 建，正式入口、开发入口传不进来。
 13. **空壳包删掉**（主对话定）：插件不编进安装包以后，`package:app --empty-shell` 跟正式包一样；删了这个选项、`publish-beta.yml` 第二次打空壳包那一步和对应断言，「空壳版起得来」由正式包代替。线 3 的 K12 也改 `publish-beta.yml`，谁后合谁解冲突。
@@ -55,7 +55,7 @@
 
 ### 已定的（照方案）
 
-- 名单写死、只减不加，唯一一份 `scripts/lib/pending-plugins.ts`：6 个插件目录，加上依赖它们的测试（`tests/e2e` 里按 import 和打开的卡精确列出，约 20 个用例文件；`tests/desktop` 的 `settings.spec.ts`、`shortcuts.spec.ts`、`window-chrome.spec.ts` 逐个核还用不用；`plugins/engine/contract`；`tests/chain`）。**用例文件不挪、留在原处**。
+- 名单写死、只减不加，唯一一份 `scripts/lib/pending-plugins.ts`：6 个插件目录，加上依赖它们的测试（`tests/e2e` 里按 import 和打开的卡精确列出；`tests/desktop` 的 `settings.spec.ts`、`shortcuts.spec.ts`、`window-chrome.spec.ts` 逐个核还用不用；`plugins/engine/contract`；`tests/chain`）。**按用例进名单，不按文件整份藏**（一审后主对话 2026-12-11 定）：一个文件里只有几条真依赖冻结插件的，把那几条拆进单独的文件放进名单，原文件改成新写法照常跑；等别的需求才能跑的（「插件」页签归 K11、只有前端部分的设置夹具要等 K6 的夹具打包）也单独成文件、名单里注明归谁。原先「用例文件不挪」会让不依赖冻结插件的用例跟着整份藏起来，没人发现它们早就坏了（测试钩子、设置的单测整份建在删掉的旧装插件接口上）。
 - 名单接进**脚本本身**：`typecheck`、`lint`、`lint:fix`、`check:duplication` 换成包一层的 `node scripts/typecheck.ts`、`scripts/lint.ts`、`scripts/check-duplication.ts`（门禁、钩子、手动跑走同一处；tsc 没有排除参数，按名单现生成派生配置放 `node_modules/.cache/openatelier/`）；`knip.jsonc` 改成 `knip.config.ts` import 名单放进 `ignore`（开工先验一次「ignore 的文件照样算使用方」，不成回主对话）；vitest、Playwright 配置 import 名单加进 `exclude` / `testIgnore`；引擎在名单里时门禁不排引擎契约测试、`pnpm check:engine` 说「引擎还没改造，跳过」。
 - **为什么改门禁规则（硬规则第 9 条）**：长期分支上现有插件不加载、也不能改，可它们的测试、类型检查一跑就红；不排除就过不了门禁，排除又不能留口子让别人借名单躲检查。所以名单只减不加、门禁核名单本身（上面 A8 的两条）。
 - 地址、路由、转发照方案第 2.10 节；仓库插件照设计第 12 节（「开发版」靠入口认，不靠变量）。
