@@ -1,11 +1,22 @@
-import type { HostId, PluginDiagnosticInfo, PluginId } from '@openatelier/protocol';
+import type { DisplayText, HostId, PluginDiagnosticInfo, PluginId } from '@openatelier/protocol';
 import type { ComponentDefinition } from '@openatelier/sdk';
 import type { ModelInstance } from '../models/model-instance.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 
 /**
- * 一个页签的内容现在是什么样：建模型中、能显示了、建失败了、存下来的内容比组件新；组件没挂上时按它所属插件到了哪一步分
- * （需求 0255）：没有插件声明这个组件、插件正在起、起不来、这会儿取不到（重连后再取）、起好了却没登记它声明的这个组件。
+ * 组件没挂上、是因为它所属的插件怎么了（需求 0255）：正在起、起不来、这会儿取不到、起好了却没登记这个组件、停用了、在更新。
+ * 带插件的名字（插件列表里的，没有就是它的 id），占位照它写。
+ */
+type PluginWaiting<Status extends string, Extra = unknown> = {
+  readonly status: Status;
+  readonly componentId: string;
+  readonly pluginId: PluginId;
+  readonly pluginName: DisplayText;
+} & Extra;
+
+/**
+ * 一个页签的内容现在是什么样：建模型中、能显示了、建失败了、存下来的内容比组件新；组件没挂上时，没有插件提供它，或者按它所属
+ * 插件怎么了分（{@link PluginWaiting}）。
  */
 export type TabContent =
   | { readonly status: 'loading'; readonly componentId: string }
@@ -19,28 +30,15 @@ export type TabContent =
     }
   | { readonly status: 'failed'; readonly componentId: string; readonly error: unknown }
   | { readonly status: 'missing-component'; readonly componentId: string }
-  | {
-      readonly status: 'plugin-starting';
-      readonly componentId: string;
-      readonly pluginId: PluginId;
-    }
-  | {
-      readonly status: 'plugin-failed';
-      readonly componentId: string;
-      readonly pluginId: PluginId;
-      readonly diagnostic: PluginDiagnosticInfo;
-    }
-  | {
-      readonly status: 'plugin-unreachable';
-      readonly componentId: string;
-      readonly pluginId: PluginId;
-    }
+  | PluginWaiting<'plugin-starting'>
+  | PluginWaiting<'plugin-failed', { readonly diagnostic: PluginDiagnosticInfo }>
+  | PluginWaiting<'plugin-unreachable'>
   /** 插件起好了，却没登记它声明的这个组件：插件自己的毛病，它后来登记上了页签自己变正常。 */
-  | {
-      readonly status: 'component-unregistered';
-      readonly componentId: string;
-      readonly pluginId: PluginId;
-    }
+  | PluginWaiting<'component-unregistered'>
+  /** 插件停用了（你停的，或起不来自动停的）：内容原样留着，启用后自己变正常。 */
+  | PluginWaiting<'plugin-disabled'>
+  /** 插件在换版本：新版本起来后按存着的内容画回来。 */
+  | PluginWaiting<'plugin-updating'>
   /** 存下来的内容版本比组件声明的新：打不开，内容原样留着，不写不删。 */
   | { readonly status: 'newer-content'; readonly componentId: string };
 
@@ -53,7 +51,9 @@ export type WaitingContent = Extract<
       | 'plugin-starting'
       | 'plugin-failed'
       | 'plugin-unreachable'
-      | 'component-unregistered';
+      | 'component-unregistered'
+      | 'plugin-disabled'
+      | 'plugin-updating';
   }
 >;
 
@@ -63,38 +63,70 @@ const WAITING_STATUSES: ReadonlySet<TabContent['status']> = new Set([
   'plugin-failed',
   'plugin-unreachable',
   'component-unregistered',
+  'plugin-disabled',
+  'plugin-updating',
 ]);
+
+// 插件列表里的状态（protocol 的 PLUGIN_LIST_STATES）：这两种页签有自己的占位
+const LIST_STATE_PLACEHOLDERS: ReadonlyMap<string, 'plugin-disabled' | 'plugin-updating'> = new Map(
+  [
+    ['disabled', 'plugin-disabled'],
+    ['updating', 'plugin-updating'],
+  ],
+);
 
 /** 是不是组件没挂上的占位：插件表一变就要重算。 */
 export function isWaitingContent(content: TabContent): content is WaitingContent {
   return WAITING_STATUSES.has(content.status);
 }
 
+// 声明了这个组件的插件在这个窗口里到了哪一步
+function pageStepOf(
+  pluginTable: PluginTable,
+  about: Omit<PluginWaiting<never>, 'status'>,
+): WaitingContent {
+  const status = pluginTable.pageStatusOf(about.pluginId);
+  if (status?.phase === 'failed') {
+    return { status: 'plugin-failed', ...about, diagnostic: status.diagnostic };
+  }
+  if (status?.phase === 'unreachable') {
+    return { status: 'plugin-unreachable', ...about };
+  }
+  // 插件登记组件都在 apply 里，起好了还没挂上就是没登记；不算正在启动，等它的人要拿到结果
+  if (status?.phase === 'started') {
+    return { status: 'component-unregistered', ...about };
+  }
+  return { status: 'plugin-starting', ...about };
+}
+
 /**
- * 组件没挂上时页签画哪种占位：没有插件声明它；声明它的插件起不来、取不到、起好了却没登记它；别的（还没触发、正在起）都算
- * 正在启动。
+ * 组件没挂上时页签画哪种占位：插件列表里提供它的插件停用了、在更新，就画那两种；注册表里没有插件声明它就是没有插件提供；
+ * 别的按声明它的插件在这个窗口里到了哪一步（起不来、取不到、没登记，还没触发、正在起都算正在启动）。
  */
 export function waitingContentOf(pluginTable: PluginTable, componentId: string): WaitingContent {
+  const listed = pluginTable.listedOwnerOf(componentId);
+  const listedPlaceholder =
+    listed === undefined ? undefined : LIST_STATE_PLACEHOLDERS.get(listed.state);
+  if (listed !== undefined && listedPlaceholder !== undefined) {
+    return { status: listedPlaceholder, componentId, pluginId: listed.id, pluginName: listed.name };
+  }
   const pluginId = pluginTable.declaredOwnerOf(componentId);
   if (pluginId === undefined) {
     return { status: 'missing-component', componentId };
   }
-  const status = pluginTable.pageStatusOf(pluginId);
-  if (status?.phase === 'failed') {
-    return { status: 'plugin-failed', componentId, pluginId, diagnostic: status.diagnostic };
-  }
-  if (status?.phase === 'unreachable') {
-    return { status: 'plugin-unreachable', componentId, pluginId };
-  }
-  // 插件登记组件都在 apply 里，起好了还没挂上就是没登记；不算正在启动，等它的人要拿到结果
-  if (status?.phase === 'started') {
-    return { status: 'component-unregistered', componentId, pluginId };
-  }
-  return { status: 'plugin-starting', componentId, pluginId };
+  return pageStepOf(pluginTable, {
+    componentId,
+    pluginId,
+    pluginName: pluginTable.nameOf(pluginId),
+  });
 }
 
-// 还会自己往下走的几种：建模型中、插件正在起（起好了组件挂上就建模型，起不来、取不到会换成那两种占位）
-const PENDING_STATUSES: ReadonlySet<TabContent['status']> = new Set(['loading', 'plugin-starting']);
+// 还会自己往下走的几种：建模型中、插件正在起、在更新（起好了组件挂上就建模型，起不来、取不到、没登记会换成那几种占位）
+const PENDING_STATUSES: ReadonlySet<TabContent['status']> = new Set([
+  'loading',
+  'plugin-starting',
+  'plugin-updating',
+]);
 
 /**
  * 等内容的模型建好，插件正在起的也等；建不起来、打不开、插件起不来或取不到、页签没了时得到 `undefined`。`subscribe` 在内容

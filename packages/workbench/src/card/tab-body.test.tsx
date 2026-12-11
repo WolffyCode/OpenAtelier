@@ -39,6 +39,9 @@ const confirmDialog = page.getByRole('alertdialog');
 const HOSTED_TYPE = 'alice.later/hosted';
 const ACTIVATE_METHOD = wireName(pluginsContract, 'activate');
 const SETTLE_TIMEOUT_MS = 2000;
+const LATER_NAME = { zh: '稍后便签', en: 'Later note' } as const;
+const LATER_DISPLAY_NAME = { 'zh-CN': LATER_NAME.zh, en: LATER_NAME.en };
+const KEPT_TEXT = '停用前写的字';
 const NO_HOST = '没有主机';
 const HOST_LABEL = '主机';
 
@@ -216,10 +219,11 @@ describe('组件打不开', () => {
     await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
   });
 
-  test('插件声明了、正在起：「正在启动 <插件>」，起好了自己画出来（需求 0255）', async () => {
-    const { pages, runtime } = await startWorkbenchWithLocalHost();
+  test('插件声明了、正在起：「正在启动 <插件名>」（插件列表里的名字），起好了自己画出来（需求 0255）', async () => {
+    const { host, pages, runtime } = await startWorkbenchWithLocalHost();
     await renderWorkbench({ runtime });
     await placeCard(runtime, NOTE_CARD);
+    host.listPlugins([{ id: LATER_PLUGIN, name: LATER_DISPLAY_NAME, state: 'running' }]);
     const later = laterNote();
     const applied = Promise.withResolvers<void>();
     const installing = pages.install({
@@ -234,7 +238,7 @@ describe('组件打不开', () => {
     const card = await createCardWithComponent(runtime, LATER_TYPE);
     await expect
       .element(cardLocator(card).getByRole('alert'))
-      .toHaveTextContent(`正在启动 ${LATER_PLUGIN}`);
+      .toHaveTextContent(`正在启动 ${LATER_NAME.zh}`);
     applied.resolve();
     await installing;
     await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
@@ -299,6 +303,77 @@ describe('组件打不开', () => {
       settled = { model };
     });
     await expect.poll(() => settled, { timeout: SETTLE_TIMEOUT_MS }).toEqual({ model: undefined });
+  });
+
+  test('停用：「<插件名> 已停用，启用后恢复」，内容留着；启用后自己画回来（验收 19 的页面那半，需求 0255）', async () => {
+    const { host, pages, runtime } = await startWorkbenchWithLocalHost();
+    await renderWorkbench({ runtime });
+    const listed = { id: LATER_PLUGIN, name: LATER_DISPLAY_NAME };
+    const spec = {
+      id: LATER_PLUGIN,
+      components: [LATER_TYPE],
+      inject: ['components'],
+      apply: (ctx: Context) => ctx.components.register(laterNote()),
+    };
+    host.listPlugins([{ ...listed, state: 'running' }]);
+    await pages.install(spec);
+    const card = await createCardWithComponent(runtime, LATER_TYPE);
+    const textbox = cardLocator(card).getByRole('textbox');
+    await userEvent.fill(textbox, KEPT_TEXT);
+    // host 停用一个插件：列表里写停用，注册表撤掉它
+    host.listPlugins([{ ...listed, state: 'disabled' }]);
+    host.unregister([LATER_PLUGIN]);
+    await expect
+      .element(cardLocator(card).getByRole('alert'))
+      .toHaveTextContent(`${LATER_NAME.zh} 已停用，启用后恢复`);
+    host.listPlugins([{ ...listed, state: 'running' }]);
+    await pages.place(spec);
+    await expect.element(textbox).toHaveValue(KEPT_TEXT);
+  });
+
+  test('在更新：「<插件名> 在更新」，等这个页签的接着等，新版本起来后按存着的内容画回来（验收 11 的页面那半，需求 0255）', async () => {
+    const { host, pages, runtime } = await startWorkbenchWithLocalHost();
+    await renderWorkbench({ runtime });
+    const listed = { id: LATER_PLUGIN, name: LATER_DISPLAY_NAME };
+    const spec = {
+      id: LATER_PLUGIN,
+      components: [LATER_TYPE],
+      inject: ['components'],
+      apply: (ctx: Context) => ctx.components.register(laterNote()),
+    };
+    host.listPlugins([{ ...listed, state: 'running' }]);
+    await pages.install(spec);
+    const card = await createCardWithComponent(runtime, LATER_TYPE);
+    const textbox = cardLocator(card).getByRole('textbox');
+    await userEvent.fill(textbox, KEPT_TEXT);
+    // host 换版本：列表写在更新，注册表换成新一代（新一代的前端部分这里先卡着不起好）
+    const newVersionStarted = Promise.withResolvers<void>();
+    host.listPlugins([{ ...listed, state: 'updating' }]);
+    const placing = pages.place({
+      ...spec,
+      generation: 2,
+      apply: async (ctx: Context) => {
+        await newVersionStarted.promise;
+        ctx.components.register(laterNote());
+      },
+    });
+    await expect
+      .element(cardLocator(card).getByRole('alert'))
+      .toHaveTextContent(`${LATER_NAME.zh} 在更新`);
+    const tabId = cardStateOf(runtime, card).tabs[0]?.id;
+    if (tabId === undefined) {
+      throw new Error('卡上没有页签');
+    }
+    // 在更新不算结束：等到新版本的模型建好才回，回的不是空的
+    let settled: { readonly model: unknown } | undefined;
+    void runtime.whenTabReady(tabId).then((model) => {
+      settled = { model };
+    });
+    host.listPlugins([{ ...listed, state: 'running' }]);
+    newVersionStarted.resolve();
+    await placing;
+    await expect.element(textbox).toHaveValue(KEPT_TEXT);
+    await expect.poll(() => settled?.model).toBeDefined();
   });
 
   test('组件已经挂上：没记主机的页签不请主机，后来对着那台主机的新页签照样请它带起后台部分（需求 0255）', async () => {

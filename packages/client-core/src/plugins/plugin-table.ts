@@ -1,6 +1,7 @@
 import {
   componentCondition,
   isPageCondition,
+  type DisplayText,
   type HostId,
   type PluginDiagnosticInfo,
   type PluginId,
@@ -62,6 +63,19 @@ export type PageStartStatus =
  */
 export type ComponentRequestListener = (condition: string, hostIds: readonly HostId[]) => void;
 
+/**
+ * 本机 host 插件列表（`openatelier.shell/plugins` 的 `list` 话题）里的一个插件，页签占位要的那两样（需求 0255）：名字，
+ * 和状态（见 protocol 的 `PLUGIN_LIST_STATES`，线上收字符串）。停用的插件不在注册表里，只有列表里有它。
+ */
+export interface ListedPlugin {
+  readonly id: PluginId;
+  readonly name: DisplayText;
+  readonly state: string;
+}
+
+// 组件 id 写成「<插件 id>/<名字>」（设计第 7.2 节）：注册表里没有的插件（停用了）按它认组件归谁
+const COMPONENT_ID_SEPARATOR = '/';
+
 const COMPONENT_KIND = 'components';
 const CARD_TYPE_KIND = 'cardTypes';
 
@@ -115,6 +129,7 @@ export class PluginTable {
   private readonly changes = createChangeNotifier();
   private readonly requestListeners = new Set<ComponentRequestListener>();
   private readonly pageStatuses = new Map<PluginId, PageStartStatus>();
+  private listed: ReadonlyMap<PluginId, ListedPlugin> = new Map();
 
   /**
    * 换成这一份注册表（只放有前端部分的）：新加的登记上，没了的撤掉。回撤掉的、换了版本或代数的插件，调用方停掉它们在跑的
@@ -174,6 +189,30 @@ export class PluginTable {
   isAwaitingTrigger(componentId: string): boolean {
     const owner = this.declaredOwnerOf(componentId);
     return owner !== undefined && !this.pageStatuses.has(owner);
+  }
+
+  /** 换成本机 host 插件列表里的这一份（需求 0255）；跟上一份一样就不通知。 */
+  applyList(plugins: readonly ListedPlugin[]): void {
+    const next = new Map(plugins.map((plugin) => [plugin.id, plugin]));
+    const isUnchanged = JSON.stringify([...next]) === JSON.stringify([...this.listed]);
+    this.listed = next;
+    if (!isUnchanged) {
+      this.changes.notify();
+    }
+  }
+
+  /**
+   * 插件列表里提供这个组件的插件：注册表里声明了它的那一个；注册表里没有（停用了）就按组件 id 前面的插件 id 找。列表里没有
+   * 是 undefined。
+   */
+  listedOwnerOf(componentId: string): ListedPlugin | undefined {
+    const [prefix = ''] = componentId.split(COMPONENT_ID_SEPARATOR);
+    return this.listed.get(this.declaredOwnerOf(componentId) ?? prefix);
+  }
+
+  /** 插件列表里这个插件的名字；列表里没有它（还没收到列表、测试构建的夹具）就用它的 id。 */
+  nameOf(id: PluginId): DisplayText {
+    return this.listed.get(id)?.name ?? id;
   }
 
   /** 这个插件的前端部分在这个窗口里到了哪一步；还没触发过、或注册表撤掉、换了代以后是 undefined。 */

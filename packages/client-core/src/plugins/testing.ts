@@ -2,7 +2,10 @@ import {
   componentCondition,
   pluginsContract,
   wireName,
+  type DisplayText,
+  type MarketPlugin,
   type PluginKind,
+  type PluginListState,
   type Registrations,
   type RegistryEntry,
 } from '@openatelier/protocol';
@@ -42,6 +45,7 @@ export const TEST_PAGE_ORIGIN = 'http://page.test';
 const TEST_VERSION = '0.0.0';
 const TEST_GENERATION = 1;
 const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
+const LIST_TOPIC = wireName(pluginsContract, 'list');
 const REGISTRY_EPOCH = 'boot-1';
 const REPORT_METHOD = wireName(pluginsContract, 'reportPageStart');
 
@@ -121,6 +125,36 @@ export interface TestLocalHost {
   readonly unregister: (ids: readonly string[]) => void;
   /** 页面经 `reportPageStart` 报来的结果，按先后。 */
   readonly pageStarts: () => PageStartReport[];
+  /** 插件列表（`list` 话题）换成这几个插件（需求 0255）：第一次是开场，之后推增量。 */
+  readonly listPlugins: (plugins: readonly TestListedPlugin[]) => void;
+}
+
+/** 测试插件列表里的一个插件：页签占位要的 id、名字、状态（见 protocol 的 `PLUGIN_LIST_STATES`）。 */
+export interface TestListedPlugin {
+  readonly id: string;
+  readonly name: DisplayText;
+  readonly state: PluginListState;
+}
+
+/** 照这几样拼一条合 schema 的插件列表条目，别的字段填最平常的值。 */
+export function testMarketPluginOf(plugin: TestListedPlugin): MarketPlugin {
+  return {
+    ...plugin,
+    categories: [],
+    kind: 'personal',
+    isTrial: false,
+    bundledVersion: null,
+    latest: null,
+    activation: 'registered',
+    isEnabled: plugin.state !== 'disabled',
+    hasPage: true,
+    hasHost: false,
+    hasNative: false,
+    contributes: { cardTypes: [], commands: 0, services: [], extensionPoints: [], extensions: {} },
+    requires: { services: {}, extensionPoints: {}, plugins: {} },
+    capabilities: [],
+    changes: [],
+  };
 }
 
 /** {@link createTestLocalHost} 的选项。 */
@@ -143,6 +177,26 @@ export function createTestLocalHost(options: TestLocalHostOptions = {}): TestLoc
     safeMode: options.isSafeMode ?? false,
   });
   peer.open(REGISTRY_TOPIC, { data: [], epoch: REGISTRY_EPOCH, seq: 0 });
+  let listSeq: number | undefined;
+  const listPlugins = (plugins: readonly TestListedPlugin[]) => {
+    const marketPlugins = plugins.map(testMarketPluginOf);
+    if (listSeq === undefined) {
+      const hostId = hosts.local()?.hostId ?? TEST_HOST_ID;
+      const data = {
+        hostId,
+        app: { version: TEST_VERSION, pluginApi: PLUGIN_API_LEVELS },
+        index: { fetchedAt: null, sequence: null, isChecking: false },
+        plugins: marketPlugins,
+        notices: [],
+      };
+      peer.open(LIST_TOPIC, { data, epoch: REGISTRY_EPOCH, seq: 0 });
+      listSeq = 0;
+      return;
+    }
+    const data = { changed: marketPlugins, removed: [] };
+    peer.event(LIST_TOPIC, { data, epoch: REGISTRY_EPOCH, prevSeq: listSeq, seq: listSeq + 1 });
+    listSeq += 1;
+  };
   let seq = 0;
   const push = (data: { changed: readonly RegistryEntry[]; removed: readonly string[] }) => {
     peer.event(REGISTRY_TOPIC, { data, epoch: REGISTRY_EPOCH, prevSeq: seq, seq: seq + 1 });
@@ -152,6 +206,7 @@ export function createTestLocalHost(options: TestLocalHostOptions = {}): TestLoc
     hosts,
     peer,
     register: (entries) => push({ changed: entries, removed: [] }),
+    listPlugins,
     unregister: (ids) => push({ changed: [], removed: ids }),
     pageStarts: () =>
       peer

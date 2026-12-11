@@ -62,3 +62,4 @@ export {
 } from './protocol-client.ts';
 export { startRelay, type Relay } from './relay.ts';
 export { waitUntil } from './waiting.ts';
+export { TEST_SIGNING_KEY_PEM, testUpdateContextOf } from './test-signing.ts';

@@ -704,7 +704,10 @@ export class WorkbenchRuntime {
         dispose();
       }
     }
-    this.changes.notify();
+    // 重起的页签马上由 startTab 填上新内容再通知：这里通知的话，等它的人会读到「页签没了」，当成结束
+    if (removal !== 'restart') {
+      this.changes.notify();
+    }
   }
 
   private setTabContent(entry: CanvasEntry, tabId: TabId, content: TabContent): void {

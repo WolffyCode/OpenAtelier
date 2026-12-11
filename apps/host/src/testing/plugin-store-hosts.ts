@@ -2,14 +2,13 @@
 // 插件仓（不走「装」），或者发到假 GitHub 上让 host 去装；在上面起真实的 host 进程（入口 example-host.ts）。临时目录、假 GitHub
 // 和进程都在这条测试结束时收掉。
 import { execFile } from 'node:child_process';
-import { generateKeyPairSync } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { installedFileOf } from '@openatelier/host-core/place-package';
-import { rawPublicKeyOf, signIndex } from '@openatelier/host-core/release-signing';
+import { signIndex } from '@openatelier/host-core/release-signing';
 import {
   pluginEntrySchema,
   RELEASE_REPOSITORY,
@@ -21,6 +20,8 @@ import {
   removePluginHome,
   startFakeGitHubReleases,
   startHostProcess,
+  TEST_SIGNING_KEY_PEM,
+  testUpdateContextOf,
   type HostProcess,
   type PluginOverlay,
 } from '@openatelier/testkit/node';
@@ -40,22 +41,6 @@ const MARKET_MIN_APP = '0.0.1-beta';
 /** 测 host 装、更新插件时的软件版本：beta 通道，共用检查才会拉总清单。 */
 const MARKET_APP_VERSION = '0.1.0-beta';
 const PUBLISHED_AT = '2026-12-11T00:00:00.000Z';
-
-// SHA-1 指纹是 40 个十六进制字符
-const SHA1_HEX_LENGTH = 40;
-const signingKey = generateKeyPairSync('ed25519').privateKey;
-const SIGNING_KEY_PEM = signingKey.export({ type: 'pkcs8', format: 'pem' }).toString();
-// 系统插件要我们的签名才加载：host 认的公钥跟软件更新同一把，经主进程交来的更新上下文给（alpha 通道照样不查更新）
-function updateContextOf(baseUrl: string): string {
-  return JSON.stringify({
-    indexPublicKey: rawPublicKeyOf(signingKey),
-    certificateSha1: '0'.repeat(SHA1_HEX_LENGTH),
-    baseUrl,
-    appBundle: '/Applications/OpenAtelier 测试.app',
-    appName: 'OpenAtelier',
-    bundleId: 'com.openatelier.test',
-  });
-}
 
 /**
  * 这条测试用的临时目录：`home` 是数据目录（名字带中文和空格），`packages` 放现打的包。测试结束时删掉。
@@ -86,7 +71,7 @@ export async function packPlugin(
   const packed = await packPluginFixture({
     ...fixture,
     outDirectory: join(packages, build.version),
-    ...(isSigned ? { signingKeyPem: SIGNING_KEY_PEM } : {}),
+    ...(isSigned ? { signingKeyPem: TEST_SIGNING_KEY_PEM } : {}),
   });
   return packed.file;
 }
@@ -100,12 +85,11 @@ export async function startPluginStoreHost(
   home: string,
   market?: Pick<PluginMarket, 'baseUrl'>,
 ): Promise<HostProcess> {
-  const baseUrl = market?.baseUrl ?? 'http://127.0.0.1:9';
   const host = await startHostProcess({
     entry: ENTRY,
     home,
     env: {
-      OPENATELIER_UPDATE_CONTEXT: updateContextOf(baseUrl),
+      OPENATELIER_UPDATE_CONTEXT: testUpdateContextOf(market?.baseUrl),
       ...(market === undefined ? {} : { OPENATELIER_APP_VERSION: MARKET_APP_VERSION }),
     },
   });
@@ -234,7 +218,7 @@ export async function startPluginMarket(): Promise<PluginMarket> {
       const bytes = Buffer.from(JSON.stringify(index));
       fake.publishWithAssets(
         { tag: `index-${String(index.sequence)}` },
-        { 'index.json': bytes, 'index.json.sig': signIndex(bytes, SIGNING_KEY_PEM) },
+        { 'index.json': bytes, 'index.json.sig': signIndex(bytes, TEST_SIGNING_KEY_PEM) },
       );
     },
   };

@@ -1,12 +1,12 @@
 import { existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
-import { createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startHostProcess, type HostProcess, type HostProcessOptions } from './host-process.ts';
+import { TEST_SIGNING_KEY_PEM, testUpdateContextOf } from './test-signing.ts';
 
 const runFile = promisify(execFile);
 
@@ -20,24 +20,6 @@ const PLACE_SCRIPT = fileURLToPath(
 );
 /** 放进插件仓的夹具不给版本号时按这个打。 */
 const FIXTURE_VERSION = '0.0.0-alpha';
-// ed25519 公钥 DER 的最后 32 字节是原始公钥；host 认的格式是它的 base64（host-core 的 rawPublicKeyOf，testkit 不能 import）
-const ED25519_RAW_KEY_BYTES = 32;
-// SHA-1 指纹是 40 个十六进制字符
-const SHA1_HEX_LENGTH = 40;
-// 这个测试进程的签名钥匙：签进插件仓的系统、官方插件；起 host 时把公钥经更新上下文交给它（alpha 通道照样不查更新）
-const testSigningKey = generateKeyPairSync('ed25519').privateKey;
-const TEST_SIGNING_KEY_PEM = testSigningKey.export({ type: 'pkcs8', format: 'pem' }).toString();
-const TEST_UPDATE_CONTEXT = JSON.stringify({
-  indexPublicKey: createPublicKey(testSigningKey)
-    .export({ type: 'spki', format: 'der' })
-    .subarray(-ED25519_RAW_KEY_BYTES)
-    .toString('base64'),
-  certificateSha1: '0'.repeat(SHA1_HEX_LENGTH),
-  baseUrl: 'http://127.0.0.1:9',
-  appBundle: '/Applications/OpenAtelier 测试.app',
-  appName: 'OpenAtelier',
-  bundleId: 'com.openatelier.test',
-});
 const KEY_FILE_MODE = 0o600;
 /** 打包要构建、跑记录子进程，输出可能不少。 */
 const MAX_OUTPUT_BYTES = 16_777_216; // 16 MiB
@@ -317,7 +299,7 @@ export async function startHostWithPlugins(
   const hasSigned = plugins.some(
     (plugin) => typeof plugin !== 'string' && plugin.isSigned === true,
   );
-  const trust = hasSigned ? { OPENATELIER_UPDATE_CONTEXT: TEST_UPDATE_CONTEXT } : {};
+  const trust = hasSigned ? { OPENATELIER_UPDATE_CONTEXT: testUpdateContextOf() } : {};
   const host = await startHostProcess({ ...hostOptions, home, env: { ...trust, ...env } });
   return {
     ...host,

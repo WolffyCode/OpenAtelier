@@ -4,6 +4,7 @@ import type { Context } from 'cordis';
 import { PageActivator, type PageActivatorOptions } from './page-activator.ts';
 import { PageLoader, type PageLoaderOptions } from './page-loader.ts';
 import { PageServices } from './page-services.ts';
+import { followPluginList } from './plugin-list-follower.ts';
 import { rulePluginOf } from './plugin-table.ts';
 
 /** 起页面这一侧的插件机制要的：加载器、触发器自己的那几样，加上入口给的「是不是亲手点」。 */
@@ -15,7 +16,8 @@ export interface PagePluginsParts
 }
 
 /**
- * 在 `root` 上起页面这一侧的插件机制（需求 0250、0252）：服务中介、扩展点登记表、加载器、触发器，互相接好。入口和测试都走它，
+ * 在 `root` 上起页面这一侧的插件机制（需求 0250、0252、0255）：服务中介、扩展点登记表、加载器、触发器、跟着本机 host 的插件
+ * 列表，互相接好。入口和测试都走它，
  * 不各拼一份。
  */
 export function startPagePlugins(
@@ -57,5 +59,6 @@ export function startPagePlugins(
     ...(parts.builtIn === undefined ? {} : { builtIn: parts.builtIn }),
   });
   activatorRef.current = activator;
+  followPluginList(root, pluginTable);
   return { loader, activator };
 }
