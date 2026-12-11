@@ -151,6 +151,11 @@ function touchesUnit(repository: string, commit: CommitRecord, unit: ReleaseUnit
   );
 }
 
+/** 提交号的短写法（前 8 位）：变更记录、构建信息、产物清单的 `build.commit` 都写它。 */
+export function shortCommitOf(commit: string): string {
+  return commit.slice(0, COMMIT_LENGTH);
+}
+
 function bump(version: CoreVersion, title: string): CoreVersion {
   const type = TITLE_TYPE.exec(title)?.groups?.type;
   if (type === FEATURE_TYPE) {
@@ -234,7 +239,7 @@ export function computeVersion(
     changes.push({
       version: formatCore(version),
       title: commit.title,
-      commit: commit.hash.slice(0, COMMIT_LENGTH),
+      commit: shortCommitOf(commit.hash),
     });
   }
   return { core: formatCore(version), majorTag: start.tag, changes: changes.toReversed() };
@@ -247,7 +252,7 @@ export function computeVersion(
  * @throws 浅克隆、beta 和 release 上没有 alpha 分支的历史时
  */
 export function buildCommitOf(repository: string): string {
-  return versionCommitOf(repository).slice(0, COMMIT_LENGTH);
+  return shortCommitOf(versionCommitOf(repository));
 }
 
 /**

@@ -2,11 +2,21 @@
  * 〔流水线〕发插件（需求 0247，设计第 20.2 节验收 29、30 的流水线那半）：仓库里两个 demo 的 v1 源码拷进一个临时仓库，
  * 照流水线的顺序走 plan → 每个插件构建 → 核包、用测试钥匙签名 → 用公钥再核、发预发布 release → 撤回，都对着假 GitHub。
  */
-import { appendFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import {
+  appendFileSync,
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { signIndex } from '@openatelier/host-core/release-signing';
 import { productManifestSchema } from '@openatelier/protocol';
 import { afterEach, describe, expect, test } from 'vitest';
+import { packagePlugin } from '../plugins/packaging.ts';
 import { signPluginPackage } from '../plugins/signing.ts';
 import { composeCurrentIndex } from './index-release.ts';
 import { buildPluginRelease } from './plugin-build.ts';
@@ -238,15 +248,38 @@ describe('〔流水线〕发插件', () => {
           directory: artifacts,
           publicKey: null,
         }),
-      ).rejects.toThrow('版本号');
+        // 包名带版本号：跟 plan 的版本不一样时，产物目录里的包就是「多出来的」
+      ).rejects.toThrow(`多出来的 ${pluginPackageNameOf(SERVICE, '0.0.0-beta')}`);
+      // 交来的构建结果是别的插件的（目录里只有结果文件，「不用发」那种）
+      const otherResult = newDirectory();
+      writeFileSync(
+        join(otherResult, PLUGIN_BUILD_RESULT_FILE),
+        JSON.stringify({ id: SERVICE, fingerprint: 'x', publish: false }),
+      );
       await expect(
         checkPluginBuild({
           plan,
           id: 'openatelier.demo-card',
-          directory: artifacts,
+          directory: otherResult,
           publicKey: null,
         }),
       ).rejects.toThrow('构建结果的插件 id');
+      // 产物目录里多一个文件、包换成指向别处的符号链接：都拒（upload-artifact 会顺着链接传目标）
+      const extra = join(artifacts, 'stolen.txt');
+      writeFileSync(extra, 'x');
+      await expect(
+        checkPluginBuild({ plan, id: SERVICE, directory: artifacts, publicKey: null }),
+      ).rejects.toThrow('多出来的 stolen.txt');
+      rmSync(extra);
+      const packageFile = join(artifacts, pluginPackageNameOf(SERVICE, '0.0.0-beta'));
+      const moved = join(newDirectory(), 'real.oaplugin');
+      renameSync(packageFile, moved);
+      symlinkSync(moved, packageFile);
+      await expect(
+        checkPluginBuild({ plan, id: SERVICE, directory: artifacts, publicKey: null }),
+      ).rejects.toThrow('不是普通文件');
+      rmSync(packageFile);
+      renameSync(moved, packageFile);
       // 构建产物原样交到发布（中间没签名）：自查本来放过官方 id 没签名的包，发布前要确实签了名
       const onlyService: ReleasePlan = {
         ...plan,
@@ -267,6 +300,40 @@ describe('〔流水线〕发插件', () => {
         'bad-signature',
       );
       expect(store.calls).toEqual([]);
+    },
+    PIPELINE_TIMEOUT_MS,
+  );
+
+  test(
+    '包里的构建提交不是合进来的 alpha 提交（空串、别的提交）：拒，不按前缀放过',
+    async () => {
+      const repository = repositoryWithDemos();
+      const plan = await planOf(repository, await fakeReleaseStore());
+      const service = serviceIn(plan);
+      for (const commit of ['', '0123abcd']) {
+        const artifacts = newDirectory();
+        // 跑插件代码的构建 job 交来的东西不可信：照它会写的样子现打一个构建提交不对的包
+        const packaged = await packagePlugin({
+          directory: join(repository, service.directory),
+          outDirectory: artifacts,
+          releaseOf: () => ({
+            version: service.version,
+            build: { commit, committedAt: '2026-12-11T00:00:00Z' },
+            changes: [],
+          }),
+        });
+        if (!packaged.publish) {
+          throw new Error('没上一次的指纹，应当要发');
+        }
+        rmSync(packaged.manifestFile);
+        writeFileSync(
+          join(artifacts, PLUGIN_BUILD_RESULT_FILE),
+          JSON.stringify({ ...packaged, file: basename(packaged.file) }),
+        );
+        await expect(
+          checkPluginBuild({ plan, id: SERVICE, directory: artifacts, publicKey: null }),
+        ).rejects.toThrow('不是合进来的 alpha 提交');
+      }
     },
     PIPELINE_TIMEOUT_MS,
   );

@@ -17,6 +17,9 @@ const UNIT = pluginReleaseUnitOf({ root: 'plugins/demo-card', id: 'openatelier.d
 interface LockVersions {
   readonly leftPad: string;
   readonly padCore: string;
+  /** 经 npm 别名引的包，和它的间接依赖。 */
+  readonly padReal: string;
+  readonly padDeep: string;
   readonly chatOnly: string;
   readonly vite: string;
   readonly oxlint: string;
@@ -25,6 +28,8 @@ interface LockVersions {
 const BASE: LockVersions = {
   leftPad: '1.0.0',
   padCore: '2.0.0',
+  padReal: '4.0.0',
+  padDeep: '5.0.0',
   chatOnly: '3.0.0',
   vite: '8.4.1',
   oxlint: '1.96.0',
@@ -51,8 +56,12 @@ function lockfileOf(versions: LockVersions): string {
       },
     },
     snapshots: {
-      [`left-pad@${versions.leftPad}`]: { dependencies: { 'pad-core': versions.padCore } },
+      [`left-pad@${versions.leftPad}`]: {
+        dependencies: { 'pad-core': versions.padCore, 'pad-alias': `pad-real@${versions.padReal}` },
+      },
       [`pad-core@${versions.padCore}`]: {},
+      [`pad-real@${versions.padReal}`]: { dependencies: { 'pad-deep': versions.padDeep } },
+      [`pad-deep@${versions.padDeep}`]: {},
       [`chat-only@${versions.chatOnly}`]: {},
       [`vite@${versions.vite}`]: { dependencies: { rolldown: '1.0.0' } },
       'rolldown@1.0.0': {},
@@ -83,6 +92,8 @@ describe('只改锁文件时插件的版本号（需求 0247，设计第 8.5 节
   test.each([
     ['直接依赖换了版本', { leftPad: '1.1.0' }],
     ['打进包的间接依赖换了版本', { padCore: '2.0.1' }],
+    ['npm 别名引的包换了版本', { padReal: '4.0.1' }],
+    ['npm 别名后面的间接依赖换了版本', { padDeep: '5.0.1' }],
     ['构建工具 vite 换了版本', { vite: '8.5.0' }],
   ])('%s：涨号', (_, change) => {
     expect(versionAfterLockChange(change)).toBe('0.0.1');

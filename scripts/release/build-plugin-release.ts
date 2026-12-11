@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { readablePackagingError } from '../plugins/self-check.ts';
 import { REPOSITORY_ROOT, runStep } from './pipeline-environment.ts';
 import { buildPluginRelease } from './plugin-build.ts';
-import { readReleasePlan } from './release-plan.ts';
+import { readPassedReleasePlan } from './release-plan.ts';
 
 await runStep('构建插件', async () => {
   const { values } = parseArgs({
@@ -22,7 +22,7 @@ await runStep('构建插件', async () => {
   try {
     const result = await buildPluginRelease({
       repository: REPOSITORY_ROOT,
-      plan: readReleasePlan(resolve(values.plan)),
+      plan: readPassedReleasePlan(values.plan),
       id: values.plugin,
       outDirectory,
     });

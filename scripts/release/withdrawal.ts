@@ -81,7 +81,7 @@ export async function withdrawRelease(input: {
 }
 
 /**
- * 撤回的撤回：删掉记号，标题去掉「（已撤回）」。先删记号、后改标题，理由同上。能重跑：记号已经删了、标题还带着
+ * 撤回的撤回：删掉记号，标题去掉「（已撤回）」；插件的 release 已经被「只留 10 条」删掉的，只删记号。先删记号、后改标题，理由同上。能重跑：记号已经删了、标题还带着
  * 「（已撤回）」，就只改标题。
  * @throws 没撤回过（没有记号、标题也没有前缀）、tag 不对、GitHub 操作失败时
  */
@@ -90,8 +90,15 @@ export async function undoWithdrawal(input: {
   readonly repository: string;
   readonly tag: string;
 }): Promise<void> {
-  const release = await publishedRelease(input.store, input.tag);
   const hasMark = existingReasonOf(input.repository, input.tag) !== undefined;
+  const hasRelease = (await input.store.list()).some((release) => release.tag === input.tag);
+  // 插件的 release 只留 10 条，旧的被删了记号还在（需求 0247）：这时只删记号，没有标题可改
+  const isPrunedPluginRelease = pluginOfTag(input.tag) !== undefined && hasMark && !hasRelease;
+  if (isPrunedPluginRelease) {
+    await input.store.removeTag(`${WITHDRAWN_TAG_PREFIX}${input.tag}`);
+    return;
+  }
+  const release = await publishedRelease(input.store, input.tag);
   const hasTitlePrefix = release.title.startsWith(WITHDRAWN_TITLE_PREFIX);
   if (!hasMark && !hasTitlePrefix) {
     throw new Error(`${input.tag} 没有撤回过（没有 ${WITHDRAWN_TAG_PREFIX}${input.tag}）`);

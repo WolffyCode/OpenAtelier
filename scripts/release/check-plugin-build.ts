@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { readablePackagingError } from '../plugins/self-check.ts';
 import { runStep, writeStepOutputs } from './pipeline-environment.ts';
 import { checkPluginBuild } from './plugin-release.ts';
-import { readReleasePlan } from './release-plan.ts';
+import { readPassedReleasePlan } from './release-plan.ts';
 
 await runStep('核插件包', async () => {
   const { values } = parseArgs({
@@ -19,7 +19,7 @@ await runStep('核插件包', async () => {
   }
   try {
     const checked = await checkPluginBuild({
-      plan: readReleasePlan(resolve(values.plan)),
+      plan: readPassedReleasePlan(values.plan),
       id: values.plugin,
       directory: resolve(values.dir),
       publicKey: null,

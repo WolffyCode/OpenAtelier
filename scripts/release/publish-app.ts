@@ -9,8 +9,13 @@ import { parseArgs } from 'node:util';
 import { publishApp } from './app-release.ts';
 import { ghReleaseStore } from './github-releases.ts';
 import { readPackageResult, zipBesideResult } from './package-result.ts';
-import { releaseRepository, runStep } from './pipeline-environment.ts';
-import { readReleasePlan } from './release-plan.ts';
+import {
+  PIPELINE_ENV,
+  releaseRepository,
+  runStep,
+  verifyPassedFile,
+} from './pipeline-environment.ts';
+import { readPassedReleasePlan } from './release-plan.ts';
 
 await runStep('发布软件', async () => {
   const { values } = parseArgs({
@@ -19,13 +24,14 @@ await runStep('发布软件', async () => {
   if (values.plan === undefined || values.result === undefined) {
     throw new Error('要用 --plan、--result 指定 plan.json 和打包结果');
   }
-  const plan = readReleasePlan(resolve(values.plan));
+  const plan = readPassedReleasePlan(values.plan);
   if (!plan.isPublishing || plan.app.decision !== 'publish') {
     throw new Error(
       `plan 里软件是 ${plan.app.decision}、发布开关${plan.isPublishing ? '开着' : '关着'}：不该发布软件`,
     );
   }
   const resultFile = resolve(values.result);
+  verifyPassedFile(resultFile, PIPELINE_ENV.appResultSha256);
   const result = readPackageResult(resultFile);
   const entry = await publishApp({
     store: ghReleaseStore(releaseRepository()),

@@ -168,16 +168,20 @@ describe('发布开关', () => {
     expect(job('publish').environment).toBeUndefined();
   });
 
-  test('index：软件要发、总清单不是最新的、或者发了插件才跑；前面的 job 失败了不跑，没跑照样跑', () => {
+  test('index：软件要发、总清单不是最新的、或者发了插件才跑；软件的 job 失败了不跑，插件的 job 只等跑完、挂了也照样跑', () => {
     const condition = job('index').if ?? '';
     expect(condition).toContain(
       "(needs.plan.outputs.index == 'rebuild' || needs.publish-plugins.outputs.published == 'true')",
     );
     expect(condition).toContain('!cancelled()');
-    for (const name of ['build', 'publish', 'build-plugin', 'sign-plugin', 'publish-plugins']) {
+    for (const name of ['build', 'publish']) {
       expect(condition).toContain(
         `contains(fromJSON('["success", "skipped"]'), needs.${name}.result)`,
       );
+    }
+    // 插件挂了不能挡住软件的总清单（需求 0247 一审 M4）
+    for (const name of ['build-plugin', 'sign-plugin', 'publish-plugins']) {
+      expect(condition).not.toContain(`needs.${name}.result`);
     }
     expect(job('index').needs).toEqual([
       'plan',
@@ -235,6 +239,7 @@ describe('插件（需求 0247）', () => {
       'is-publishing': '${{ steps.plan.outputs.is-publishing }}',
       index: '${{ steps.plan.outputs.index }}',
       plugins: '${{ steps.plan.outputs.plugins }}',
+      'plan-sha256': '${{ steps.plan.outputs.plan-sha256 }}',
     });
     expect(job('build-plugin').if).toBe("needs.plan.outputs.plugins != '[]'");
     expect(job('build-plugin').strategy).toEqual(PLUGIN_MATRIX);
@@ -242,16 +247,123 @@ describe('插件（需求 0247）', () => {
     expect(job('sign-plugin').strategy).toEqual(PLUGIN_MATRIX);
   });
 
-  test('插件代码只在 build-plugin 里跑：它不进 publish 环境、没有机密；别的 job 都不调打包', () => {
+  test('插件代码只在 build-plugin 的容器里跑：它不进 publish 环境、没有机密；别的 job、别的步骤都不调打包', () => {
     expect(job('build-plugin').environment).toBeUndefined();
     expect(JSON.stringify(job('build-plugin'))).not.toContain('secrets.');
-    expect(stepNamed('build-plugin', '构建插件').run).toBe(
-      'pnpm release:build-plugin --plan "$RUNNER_TEMP/plan/plan.json" --plugin "$PLUGIN" --out "$RUNNER_TEMP/build"',
+    const building = job('build-plugin').steps.filter((step) =>
+      /build-plugin-release\.ts|release:build-plugin|package:plugin/.test(step.run ?? ''),
     );
+    expect(building.map((step) => step.name)).toEqual(['构建插件']);
+    expect(stepNamed('build-plugin', '构建插件').run).toContain('docker run ');
     const elsewhere = Object.entries(workflow.jobs)
       .filter(([name]) => name !== 'build-plugin')
       .map(([, current]) => JSON.stringify(current));
-    expect(elsewhere.join('')).not.toMatch(/release:build-plugin|package:plugin/);
+    expect(elsewhere.join('')).not.toMatch(
+      /build-plugin-release|release:build-plugin|package:plugin/,
+    );
+  });
+
+  test('容器：没网、前台跑完就删，不放宽隔离、不带宿主的环境，镜像按 digest 钉住、先拉好（需求 0247 一审 M2）', () => {
+    const run = stepNamed('build-plugin', '构建插件').run ?? '';
+    expect(run).toContain('docker run --rm --network none --user "$(id -u):$(id -g)"');
+    for (const forbidden of [
+      '--network host',
+      '--net=',
+      '--privileged',
+      '--pid',
+      '--ipc',
+      '--cap-add',
+      '--security-opt',
+      '--device',
+      '--env-file',
+      'docker.sock',
+      ' -d ',
+      '--detach',
+      ' -e ',
+      ' -v ',
+    ]) {
+      expect(run).not.toContain(forbidden);
+    }
+    // 只显式给值，不写不带值的 --env（会把宿主同名变量带进去），也没有任何令牌
+    const environment = [...run.matchAll(/--env "?([^"\s]+)/g)].map((match) => match[1]);
+    expect(environment).toEqual(['HOME=/tmp', 'OA_PLAN_SHA256=$PLAN_SHA256']);
+    expect(run).not.toMatch(/TOKEN|ACTIONS_|GITHUB_TOKEN|GH_TOKEN/);
+    expect(job('build-plugin').env?.PLUGIN_BUILD_IMAGE).toMatch(
+      /^node:24\.23\.0-bookworm@sha256:[0-9a-f]{64}$/,
+    );
+    const names = job('build-plugin').steps.map((step) => step.name);
+    expect(names.indexOf('拉构建镜像')).toBeLessThan(names.indexOf('构建插件'));
+  });
+
+  test('容器的挂载：仓库只读、plan 只读、只有输出目录能写；输出目录不是 $RUNNER_TEMP 本身', () => {
+    const run = stepNamed('build-plugin', '构建插件').run ?? '';
+    const volumes = [...run.matchAll(/--volume "([^"]+)"/g)].map((match) => match[1]);
+    expect(volumes).toEqual([
+      '$GITHUB_WORKSPACE:/repo:ro',
+      '$RUNNER_TEMP/plan:/plan:ro',
+      '$RUNNER_TEMP/plugin-build/out:/out',
+    ]);
+    expect(run).not.toMatch(/--mount|"\$RUNNER_TEMP:|"\$HOME/);
+  });
+
+  test('容器写出来的先核再传：「核构建产物」在上传前，传的就是输出目录', () => {
+    const steps = job('build-plugin').steps;
+    const checkIndex = steps.findIndex((step) => step.name === '核构建产物');
+    const uploadIndex = steps.findIndex(
+      (step) => step.uses?.startsWith('actions/upload-artifact@') === true,
+    );
+    expect(checkIndex).toBeGreaterThan(steps.findIndex((step) => step.name === '构建插件'));
+    expect(checkIndex).toBeLessThan(uploadIndex);
+    expect(steps[uploadIndex]?.with?.path).toBe('${{ runner.temp }}/plugin-build/out');
+  });
+
+  test('只有 macOS 的 build 装依赖时跑安装脚本；别的 job 都 --ignore-scripts（插件包的脚本会在装依赖时执行）', () => {
+    const installs = Object.entries(workflow.jobs).map(([name, current]) => ({
+      name,
+      run: current.steps.find((step) => step.name === '装依赖')?.run,
+    }));
+    expect(installs).toEqual(
+      Object.keys(workflow.jobs).map((name) => ({
+        name,
+        run:
+          name === 'build'
+            ? 'pnpm install --frozen-lockfile'
+            : 'pnpm install --frozen-lockfile --ignore-scripts',
+      })),
+    );
+    for (const name of Object.keys(workflow.jobs).filter((current) => current !== 'build')) {
+      const names = job(name).steps.map((step) => step.name);
+      expect(names.indexOf('构建 vendor')).toBe(names.indexOf('装依赖') + 1);
+    }
+  });
+
+  test('跑插件代码的 build-plugin 不从缓存恢复依赖，也就不往缓存里存', () => {
+    expect(job('build-plugin').steps.some((step) => step.with?.cache !== undefined)).toBe(false);
+  });
+
+  test('plan.json、软件的打包结果按 job 输出带的 sha256 核过才用（需求 0247 一审 M2）', () => {
+    expect(job('plan').outputs?.['plan-sha256']).toBe('${{ steps.plan.outputs.plan-sha256 }}');
+    expect(job('build').outputs).toEqual({
+      'result-sha256': '${{ steps.digest.outputs.result-sha256 }}',
+    });
+    const planHash = '${{ needs.plan.outputs.plan-sha256 }}';
+    const resultHash = '${{ needs.build.outputs.result-sha256 }}';
+    expect(stepNamed('publish', '发布软件').env).toMatchObject({
+      [PIPELINE_ENV.planSha256]: planHash,
+      [PIPELINE_ENV.appResultSha256]: resultHash,
+    });
+    expect(stepNamed('index', '重算总清单').env).toMatchObject({
+      [PIPELINE_ENV.planSha256]: planHash,
+      [PIPELINE_ENV.appResultSha256]: resultHash,
+    });
+    for (const [name, step] of [
+      ['build-plugin', '核构建产物'],
+      ['sign-plugin', '核插件包'],
+      ['publish-plugins', '发布插件'],
+    ] as const) {
+      expect(stepNamed(name, step).env?.[PIPELINE_ENV.planSha256]).toBe(planHash);
+    }
+    expect(stepNamed('build-plugin', '构建插件').env?.PLAN_SHA256).toBe(planHash);
   });
 
   test('matrix 的插件 id 只经 env 进命令，不直接拼进 run', () => {

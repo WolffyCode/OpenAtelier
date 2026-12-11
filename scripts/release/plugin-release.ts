@@ -3,17 +3,19 @@
  * 那个包」，再建预发布 release。这里只碰包的字节、不跑插件代码，签名 job 和发布 job 都用它；构建（跑插件代码的那一半）在
  * `build-plugin-release.ts`。
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isSignedBy, signatureOf } from '@openatelier/host-core/release-signing';
 import { productManifestSchema, type ProductManifest } from '@openatelier/protocol';
 import { z } from '@openatelier/sdk';
+import { fingerprintOfManifest } from '../plugins/fingerprint.ts';
 import { selfCheckPackage } from '../plugins/self-check.ts';
 import type { ReleaseStore } from './github-releases.ts';
 import type { PluginPlan } from './plugin-plan.ts';
 import type { ReleasePlan } from './release-plan.ts';
 import { pluginManifestNameOf, pluginPackageNameOf } from './release-tags.ts';
+import { shortCommitOf } from './versions.ts';
 
 /** 构建 job 写的结果文件，跟包放在同一个目录里。 */
 export const PLUGIN_BUILD_RESULT_FILE = 'result.json';
@@ -78,14 +80,16 @@ function manifestProblemsOf(input: {
   readonly plugin: PluginPlan;
   readonly result: PluginBuildResult;
   readonly alphaCommit: string;
+  readonly recomputedFingerprint: string;
 }): string[] {
   const { manifest, plugin } = input;
-  // 来源：包是在合进来的那个 alpha 提交上打的（产物清单的 build.commit 是它的前 8 位）
-  const isBuiltFromAlpha = input.alphaCommit.startsWith(manifest.build.commit);
+  // 来源：包是在合进来的那个 alpha 提交上打的。构建产物来自跑插件代码的 job，按短提交号全等核，不用前缀（空串是谁的前缀都行）
+  const isBuiltFromAlpha = manifest.build.commit === shortCommitOf(input.alphaCommit);
   return [
     ...expectSame('包里的插件 id ', manifest.id, input.id),
     ...expectSame('包里的版本号', manifest.version, plugin.version),
     ...expectSame('包里的指纹', manifest.fingerprint, input.result.fingerprint),
+    ...expectSame('按清单和文件现算的指纹', input.recomputedFingerprint, manifest.fingerprint),
     ...(isBuiltFromAlpha
       ? []
       : [`打包用的提交 ${manifest.build.commit} 不是合进来的 alpha 提交 ${input.alphaCommit}`]),
@@ -93,22 +97,36 @@ function manifestProblemsOf(input: {
 }
 
 /**
- * 核构建 job 交出来的东西就是 plan 让这个插件发的那一个：结果是这个插件的；「不用发」时指纹确实跟上一次的一样；要发时
- * 版本号是 plan 算的、指纹跟上一次的不一样、包名对、包自己拆得开核得过（给了 `publicKey` 就连签名一起核），包里的产物清单
- * 写的 id、版本、指纹、构建提交都对得上。签名之前（`publicKey` 是 null）、发布之前（给公钥，还要确实签了名、签得对）
- * 各核一次。只碰包的字节。
- * @returns 要发的包；「不用发」时是 undefined
+ * 构建产物目录里只能有结果文件和这个插件这一版的包，都是普通文件（需求 0247 一审）：upload-artifact 会顺着符号链接传目标
+ * 文件，跑插件代码的构建步骤要是放个链接指向别处，就能把 runner 上的东西传成公开仓库的产物。
+ * @throws 有别的文件、目录、符号链接时
+ */
+function assertOnlyBuildOutputs(directory: string, allowedNames: readonly string[]): void {
+  const problems = readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    if (!allowedNames.includes(entry.name)) {
+      return [`多出来的 ${entry.name}`];
+    }
+    return entry.isFile() ? [] : [`${entry.name} 不是普通文件`];
+  });
+  if (problems.length > 0) {
+    throw new Error(
+      `构建产物 ${directory} 里只能有 ${allowedNames.join('、')}：\n${problems.join('\n')}`,
+    );
+  }
+}
+
+/**
+ * 构建结果说的那个包在哪：结果是这个插件的；「不用发」时指纹确实跟上一次的一样（回 undefined）；要发时版本号是 plan 算的、
+ * 指纹跟上一次的不一样、包名对、包在。只看结果文件和文件名，包的内容由调用方再核。
  * @throws 有一样对不上时
  */
-export async function checkPluginBuild(input: {
-  readonly plan: ReleasePlan;
+function packageFileOf(input: {
   readonly id: string;
-  /** 构建 job 的产物目录：结果文件和包。 */
   readonly directory: string;
-  readonly publicKey: string | null;
-}): Promise<CheckedPluginPackage | undefined> {
-  const plugin = pluginToBuild(input.plan, input.id);
-  const result = readPluginBuildResult(input.directory);
+  readonly plugin: PluginPlan;
+  readonly result: PluginBuildResult;
+}): string | undefined {
+  const { plugin, result } = input;
   const resultProblems = expectSame('构建结果的插件 id ', result.id, input.id);
   if (!result.publish) {
     resultProblems.push(
@@ -134,6 +152,34 @@ export async function checkPluginBuild(input: {
   if (packageProblems.length > 0) {
     throw new Error(`插件 ${input.id} 的包对不上：\n${packageProblems.join('\n')}`);
   }
+  return file;
+}
+
+/**
+ * 核构建 job 交出来的东西就是 plan 让这个插件发的那一个：结果是这个插件的；「不用发」时指纹确实跟上一次的一样；要发时
+ * 版本号是 plan 算的、指纹跟上一次的不一样、包名对、包自己拆得开核得过（给了 `publicKey` 就连签名一起核），包里的产物清单
+ * 写的 id、版本、指纹、构建提交都对得上。签名之前（`publicKey` 是 null）、发布之前（给公钥，还要确实签了名、签得对）
+ * 各核一次。只碰包的字节。
+ * @returns 要发的包；「不用发」时是 undefined
+ * @throws 有一样对不上时
+ */
+export async function checkPluginBuild(input: {
+  readonly plan: ReleasePlan;
+  readonly id: string;
+  /** 构建 job 的产物目录：结果文件和包。 */
+  readonly directory: string;
+  readonly publicKey: string | null;
+}): Promise<CheckedPluginPackage | undefined> {
+  const plugin = pluginToBuild(input.plan, input.id);
+  assertOnlyBuildOutputs(input.directory, [
+    PLUGIN_BUILD_RESULT_FILE,
+    pluginPackageNameOf(input.id, plugin.version),
+  ]);
+  const result = readPluginBuildResult(input.directory);
+  const file = packageFileOf({ ...input, plugin, result });
+  if (file === undefined) {
+    return undefined;
+  }
   const workDirectory = mkdtempSync(join(tmpdir(), 'openatelier-check-plugin-'));
   try {
     const { manifestBytes, signatureBytes } = await selfCheckPackage(
@@ -144,13 +190,16 @@ export async function checkPluginBuild(input: {
     if (input.publicKey !== null && !isSignedWith(manifestBytes, signatureBytes, input.publicKey)) {
       throw new Error(`插件 ${input.id} 的包没有用软件认的那把钥匙签名`);
     }
-    const manifest = productManifestSchema.parse(JSON.parse(manifestBytes.toString('utf8')));
+    const rawManifest: unknown = JSON.parse(manifestBytes.toString('utf8'));
+    const manifest = productManifestSchema.parse(rawManifest);
     const problems = manifestProblemsOf({
       id: input.id,
       manifest,
       plugin,
       result,
       alphaCommit: input.plan.alphaCommit,
+      // 清单里写的指纹和构建结果说的都来自构建 job，这里按清单和文件表现算一遍，「跟上一次的不一样」才是真核出来的
+      recomputedFingerprint: fingerprintOfManifest(Object(rawManifest), manifest.files),
     });
     if (problems.length > 0) {
       throw new Error(`插件 ${input.id} 的包对不上：\n${problems.join('\n')}`);

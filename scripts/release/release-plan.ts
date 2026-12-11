@@ -5,6 +5,7 @@
  * job 里就能改掉别的插件、甚至软件的结论。插件发不发（比指纹）在每个插件自己的构建 job 里定。
  */
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { type AppChange, appChangeSchema } from '@openatelier/protocol';
 import { fullVersionOf, z } from '@openatelier/sdk';
 import type { GitHubRelease, ReleaseStore } from './github-releases.ts';
@@ -18,6 +19,7 @@ import {
   readWithdrawals,
   type Withdrawal,
 } from './release-index.ts';
+import { PIPELINE_ENV, verifyPassedFile } from './pipeline-environment.ts';
 import { type PluginPlan, planPlugins, pluginPlanSchema } from './plugin-plan.ts';
 import { decideVersion, type PublishedVersion, type ReleaseDecision } from './version-gate.ts';
 import { APP_ENTRY_FILE, appTagOf, PUBLISHED_CHANNEL } from './release-tags.ts';
@@ -89,6 +91,16 @@ export function readReleasePlan(file: string): ReleasePlan {
     throw new Error(`${file} 不是 plan 写的格式`);
   }
   return parsed.data;
+}
+
+/**
+ * 流水线里读 plan job 交来的 `plan.json`：先按 job 输出的 sha256 核过再读（需求 0247 一审 M2）。
+ * @throws sha256 对不上、格式不对时
+ */
+export function readPassedReleasePlan(file: string): ReleasePlan {
+  const path = resolve(file);
+  verifyPassedFile(path, PIPELINE_ENV.planSha256);
+  return readReleasePlan(path);
 }
 
 /**

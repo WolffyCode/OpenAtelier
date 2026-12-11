@@ -22,6 +22,9 @@ export interface LockfileRule {
 
 const ROOT_IMPORTER = '.';
 const LINK_PREFIX = 'link:';
+const PACKAGE_VERSION_SEPARATOR = '@';
+/** 版本后面括号里是 peer 依赖，里面也有 `@`，判别名时先去掉。 */
+const PEER_SUFFIX_START = '(';
 
 const dependencyMapSchema = z.record(z.string(), z.object({ version: z.string() }).loose());
 const importerSchema = z
@@ -53,8 +56,17 @@ interface Footprint {
   readonly packages: readonly string[];
 }
 
+/**
+ * 依赖在 `snapshots` 里的键。一般是 `名字@版本(peer…)`；npm 别名（`"别名": "npm:真名@版本"`）在锁文件里写成
+ * `别名: 真名@版本`，版本那一栏本身就是键。
+ */
 function packageKeyOf(name: string, version: string): string | undefined {
-  return version.startsWith(LINK_PREFIX) ? undefined : `${name}@${version}`;
+  if (version.startsWith(LINK_PREFIX)) {
+    return undefined;
+  }
+  const [resolvedVersion = ''] = version.split(PEER_SUFFIX_START);
+  const isAlias = resolvedVersion.includes(PACKAGE_VERSION_SEPARATOR);
+  return isAlias ? version : `${name}${PACKAGE_VERSION_SEPARATOR}${version}`;
 }
 
 /** 从起点包出发，在 `snapshots` 里能走到的全部包（`名字@版本(peer…)`），排好序。 */

@@ -69,6 +69,20 @@ export function readPluginDirectory(directory: string): PluginDirectory {
   };
 }
 
+/**
+ * 插件的 `package.json` 不许有 `scripts`（需求 0247 一审 M1）：pnpm 装依赖时会跑工作区里每个包的生命周期脚本，插件带一个
+ * `postinstall`，发布流水线里每个装依赖的 job（包括拿私钥的签名 job）都会执行插件的代码。插件用不着脚本；只拦生命周期那几个
+ * 名字的话，pnpm 认哪些名字跟着版本变，所以整个 `scripts` 都不许。打包检查调它；check:plugins 由 K3 接上同一个函数。
+ * @returns 问题，没有就是空的
+ */
+export function packageScriptProblemsOf(directory: string): string[] {
+  const packageJson = readJson(join(resolve(directory), PACKAGE_FILE));
+  const hasScripts = Reflect.get(Object(packageJson), 'scripts') !== undefined;
+  return hasScripts
+    ? [`${PACKAGE_FILE} 不许有 scripts：装依赖时会执行它，插件代码就跑进了发布流水线的每个 job`]
+    : [];
+}
+
 function manifestIdOf(directory: string): string | undefined {
   const manifestPath = join(directory, SOURCE_MANIFEST_FILE);
   if (!existsSync(manifestPath)) {

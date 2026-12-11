@@ -2,7 +2,8 @@
  * 发布流水线各步脚本共用的运行环境（需求 0184）：仓库在哪、发到 GitHub 上哪个仓库、发布开关、怎么把结果交给工作流。
  * 工作流和脚本之间只经过这里列的环境变量，`publish-beta.yml` 的结构单测也按这些名字核。
  */
-import { appendFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { RELEASE_REPOSITORY } from '@openatelier/protocol';
 import { readSigningConfig, SIGNING_CONFIG_FILE } from './signing-keys.ts';
@@ -23,6 +24,10 @@ export const PIPELINE_ENV = {
   publishEnabled: 'OA_PUBLISH_ENABLED',
   /** 手动触发时选的 dry-run。 */
   dryRun: 'OA_DRY_RUN',
+  /** plan job 输出的 `plan.json` 的 sha256（需求 0247）。 */
+  planSha256: 'OA_PLAN_SHA256',
+  /** 软件 build job 输出的打包结果 `result.json` 的 sha256（需求 0247）。 */
+  appResultSha256: 'OA_APP_RESULT_SHA256',
 } as const;
 
 /**
@@ -44,6 +49,22 @@ export function takeEnvironment(name: string): string {
   const value = requireEnvironment(name);
   Reflect.deleteProperty(process.env, name);
   return value;
+}
+
+/**
+ * 核上一个 job 经产物交来的文件就是它当时写的那一份（需求 0247 一审 M2）：sha256 要跟 job 输出带来的、放在环境变量
+ * `sha256Variable` 里的一样。产物能被同一次运行里别的 job 删掉重传（跑插件代码的 job 有可能拿到运行的令牌），job 输出只有
+ * 写它的那个 job 改得了。zip 不另核：打包结果里写着它的 sha256，`zipBesideResult` 照它核。
+ * @throws 没有这个环境变量、文件读不出、sha256 对不上时
+ */
+export function verifyPassedFile(file: string, sha256Variable: string): void {
+  const expected = requireEnvironment(sha256Variable);
+  const actual = createHash('sha256').update(readFileSync(file)).digest('hex');
+  if (actual !== expected) {
+    throw new Error(
+      `${file} 跟 job 输出记的 sha256 对不上：不是这次运行里写它的 job 交出来的那一份`,
+    );
+  }
 }
 
 /** 发布开关开着、又不是手动选的 dry-run：只有这时才建、改、删 release。 */
