@@ -29,7 +29,7 @@ export interface StepTracking {
 }
 
 /** 走到了哪一步、那一步的东西。 */
-export type StepPhase =
+type StepPhase =
   | { readonly step: 'pick' }
   | { readonly step: 'download'; readonly progress: number | undefined }
   | { readonly step: 'verify' }

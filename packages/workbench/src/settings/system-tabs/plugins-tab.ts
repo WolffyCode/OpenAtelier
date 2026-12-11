@@ -20,8 +20,6 @@ import { PluginStepView } from './views/plugin-step-view.tsx';
 import { PluginsListView } from './views/plugins-list-view.tsx';
 import { pluginMessages } from './plugin-messages.ts';
 
-export { pluginDetailStep } from './models/plugins.ts';
-
 /** 「插件」页签的 id：从外面打开到这个页签用（需求 0235）。 */
 export const PLUGINS_TAB_ID = 'openatelier.settings/plugins-tab';
 // 系统页签里排第四（需求 0235）

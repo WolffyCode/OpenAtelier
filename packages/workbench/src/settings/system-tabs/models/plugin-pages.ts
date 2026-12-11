@@ -13,16 +13,16 @@ import {
  */
 
 /** 种类筛选：全部，或者一种。 */
-export type KindFilter = 'all' | MarketPlugin['kind'];
+type KindFilter = 'all' | MarketPlugin['kind'];
 
 /** 已安装的状态筛选：全部 / 已启用 / 已停用 / 有新版本 / 有问题。 */
-export type InstalledStatusFilter = 'all' | 'enabled' | 'disabled' | 'updates' | 'problems';
+type InstalledStatusFilter = 'all' | 'enabled' | 'disabled' | 'updates' | 'problems';
 
 /** 市场的状态筛选：全部 / 未安装 / 已安装 / 有新版本。 */
 export type MarketStatusFilter = 'all' | 'not-installed' | 'installed' | 'updates';
 
 /** 已安装的排序：有新版本在前（默认），或者都按名字。 */
-export type InstalledSort = 'updates-first' | 'name';
+type InstalledSort = 'updates-first' | 'name';
 
 /** 两页共用的搜索和筛选。`category` 是 `all` 或者一个市场分类。 */
 export interface PluginFilters<Status> {
@@ -59,7 +59,7 @@ export type DisplayOf = (plugin: MarketPlugin) => {
 };
 
 /** 已安装里的一组：系统插件写「装了 n 个，共 m 个」，官方、个人插件只写个数。 */
-export interface InstalledGroup {
+interface InstalledGroup {
   readonly kind: MarketPlugin['kind'];
   readonly cards: readonly PluginCardView[];
   /** 这一组装着的个数。 */

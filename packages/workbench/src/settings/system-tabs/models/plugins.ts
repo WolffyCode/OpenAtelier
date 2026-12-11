@@ -42,7 +42,7 @@ export const PLUGIN_STEP_KIND = 'openatelier.settings/plugin-step';
 export const PLUGIN_LOG_KIND = 'openatelier.settings/plugin-log';
 
 /** 从「插件」页签往右开到这个插件详情的那一步：搜索结果、提示里的「看详情」、从外面打开设置都用它。 */
-export function pluginDetailStep(pluginId: string): SettingsStep {
+function pluginDetailStep(pluginId: string): SettingsStep {
   return { kind: PLUGIN_DETAIL_KIND, target: { id: pluginId } };
 }
 
@@ -142,7 +142,7 @@ const idInput = z.object({ id: z.string() });
 const idsInput = z.object({ ids: z.array(z.string()) });
 
 /** 列表卡显示什么：哪一页、两页各自的筛选、本机 host 的插件市场、最近一次没做成的。 */
-export interface PluginsListState {
+interface PluginsListState {
   readonly page: 'installed' | 'market';
   readonly installedFilters: InstalledFilters;
   readonly marketFilters: PluginFilters<MarketStatusFilter>;

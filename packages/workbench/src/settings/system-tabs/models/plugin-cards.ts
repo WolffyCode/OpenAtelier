@@ -34,7 +34,7 @@ export type PluginCardAction =
  * 正在启动、`trial` 试用中（换上以后还没撑过 90 秒）、`withdrawn` 已撤回、`fallback` 在用上一个、`unavailable` 这台主机没
  * 这项能力，别的照插件列表的 `state`（`disabled` 分你停的和起不来停的）。
  */
-export type PluginCardStatus =
+type PluginCardStatus =
   | 'registered'
   | 'starting'
   | 'trial'

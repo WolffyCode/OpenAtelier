@@ -13,10 +13,10 @@ import { noticesOf, type NoticeView } from './plugin-notices.ts';
  */
 
 /** 信任说明（设计第 14.5 节）：有前端部分、有后台部分、不是官方插件，各一句。 */
-export type TrustLine = 'page-code' | 'host-code' | 'not-official';
+type TrustLine = 'page-code' | 'host-code' | 'not-official';
 
 /** 详情的「要求」里一行：要的系统插件第几版、要的服务第几版，现在满足没有。 */
-export interface RequirementLine {
+interface RequirementLine {
   readonly kind: 'plugin' | 'service';
   readonly name: string;
   readonly wanted: string;
@@ -26,7 +26,7 @@ export interface RequirementLine {
 }
 
 /** 这个插件现在能点的几样。 */
-export interface DetailActions {
+interface DetailActions {
   readonly canToggle: boolean;
   readonly canReload: boolean;
   readonly canRollback: boolean;

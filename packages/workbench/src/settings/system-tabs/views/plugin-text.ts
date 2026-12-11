@@ -26,11 +26,7 @@ function filled(template: string, params: Params): string {
 }
 
 /** 一条诊断写成一句话：码表里有的按文案填参数；认不出的原样写码和参数。 */
-export function diagnosticTextOf(
-  texts: Texts,
-  info: PluginDiagnosticInfo,
-  extra: Params = {},
-): string {
+function diagnosticTextOf(texts: Texts, info: PluginDiagnosticInfo, extra: Params = {}): string {
   const params = { ...info.params, ...extra };
   const template = lookup(texts, `diag:${info.code}`);
   if (template === undefined) {
