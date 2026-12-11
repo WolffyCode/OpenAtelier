@@ -1,4 +1,4 @@
-import { PluginRoster } from './plugin-roster.ts';
+import { PluginTable } from './plugin-table.ts';
 import {
   defineComponent,
   defineCardType,
@@ -30,7 +30,7 @@ function probeModel(type: string, runtime: WorkbenchRuntime, contexts: Context[]
     commands: {},
     create(ctx: Context, _params: Record<string, never>) {
       contexts.push(ctx);
-      const identity = runtime.roster.identityOf(ctx.fiber);
+      const identity = runtime.pluginTable.identityOf(ctx.fiber);
       expect(identity?.id).toBe(PLUGIN);
       return { state: { owner: identity?.id, kind: identity?.kind }, commands: {} };
     },
@@ -43,7 +43,7 @@ async function setup() {
   // 撤掉、重新登记这个插件经假本机 host 的注册表（页面跟着它起停前端部分，需求 0242）
   const host = createTestLocalHost({ root });
   const runtime = await startWorkbench({
-    roster: new PluginRoster(),
+    pluginTable: new PluginTable(),
     root,
     platform: createMemoryPage().platform,
     firstCanvas: { name: '归属测试', icon: 'house' },
@@ -63,23 +63,23 @@ async function setup() {
     title: () => '归属',
     result: z.void(),
   });
-  const pages = createTestPageLoader({ root, roster: runtime.roster, host });
+  const pages = createTestPageLoader({ root, pluginTable: runtime.pluginTable, host });
+  const cardType = defineCardType({
+    id: COMPONENT,
+    title: '归属',
+    icon: 'house',
+    color: 'teal',
+    defaultSize: { w: 6, h: 6 },
+    component: COMPONENT,
+  });
   const spec: TestPluginSpec = {
     id: PLUGIN,
     inject: ['components', 'cardTypes', 'settingsTabs', 'overlays'],
     components: [COMPONENT, OVERLAY],
+    cardTypes: [cardType],
     apply(ctx) {
       ctx.components.register(component);
-      ctx.cardTypes.register(
-        defineCardType({
-          id: COMPONENT,
-          title: '归属',
-          icon: 'house',
-          color: 'teal',
-          defaultSize: { w: 6, h: 6 },
-          component: COMPONENT,
-        }),
-      );
+      ctx.cardTypes.register(cardType);
       ctx.overlays.register(overlay);
       ctx.settingsTabs.register(
         defineSettingsTab({
@@ -110,13 +110,13 @@ describe('模型归属（0109）', () => {
     await vi.waitFor(() => expect(runtime.overlays.current()).toBeDefined());
     expect(contexts).toHaveLength(3);
     for (const ctx of contexts) {
-      expect(runtime.roster.identityOf(ctx.fiber)).toMatchObject({
+      expect(runtime.pluginTable.identityOf(ctx.fiber)).toMatchObject({
         id: PLUGIN,
         kind: 'personal',
       });
       const child = ctx.plugin({
         apply(childCtx: Context) {
-          expect(runtime.roster.identityOf(childCtx.fiber)?.id).toBe(PLUGIN);
+          expect(runtime.pluginTable.identityOf(childCtx.fiber)?.id).toBe(PLUGIN);
         },
       });
       await child;
@@ -139,10 +139,12 @@ describe('模型归属（0109）', () => {
     }
     runtime.overlays.dismiss();
     await first;
-    await vi.waitFor(() => expect(runtime.roster.identityOf(oldContext.fiber)).toBeUndefined());
+    await vi.waitFor(() =>
+      expect(runtime.pluginTable.identityOf(oldContext.fiber)).toBeUndefined(),
+    );
     await uninstall();
-    runtime.roster.adopt(root, COMPONENT);
-    expect(runtime.roster.identityOf(root.fiber)).toBeUndefined();
+    runtime.pluginTable.adopt(root, COMPONENT);
+    expect(runtime.pluginTable.identityOf(root.fiber)).toBeUndefined();
     await reinstall();
     const reopened = root.overlays.open(overlay, {});
     await vi.waitFor(() =>

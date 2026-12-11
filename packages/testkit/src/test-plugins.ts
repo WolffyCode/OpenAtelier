@@ -1,5 +1,5 @@
 import type { createTestPageLoader, TestLocalHost } from '@openatelier/client-core';
-import type { PluginKind } from '@openatelier/protocol';
+import type { PluginKind, Registrations } from '@openatelier/protocol';
 import type { Context } from '@openatelier/sdk';
 
 /** 插件前端部分的入口模块：要等的服务和入口。`page.js` 导出的就是这两样。 */
@@ -8,11 +8,12 @@ export interface TestPluginModule {
   apply(ctx: Context): void;
 }
 
-/** 测试里装的一个插件：id、种类（不写是个人插件）、静态登记的组件（产物清单里的那几个）、入口模块。 */
+/** 测试里装的一个插件：id、种类（不写是个人插件）、静态登记的组件和卡片种类（产物清单里的那几个）、入口模块。 */
 export interface TestPlugin {
   readonly id: string;
   readonly kind?: PluginKind;
   readonly components?: readonly string[];
+  readonly cardTypes?: Registrations['cardTypes'];
   readonly module: TestPluginModule;
 }
 
@@ -20,7 +21,7 @@ export interface TestPlugin {
 export type TestPages = ReturnType<typeof createTestPageLoader> & { readonly host: TestLocalHost };
 
 /**
- * 经页面加载器把这几个插件装上（跟页面上一样：假本机 host 的注册表里多一条，加载器按地址 import、挂身份、apply），
+ * 经页面加载器把这几个插件装上（跟页面上一样：假本机 host 的注册表里多一条、触发它，加载器按地址 import、挂身份、apply），
  * 等它们都报了「起好了」；回卸掉它们的函数（从注册表撤掉，登记跟着撤掉）。
  * @throws 有插件没起来时（入口形状不对、`apply` 抛错），带上报给 host 的原因
  */
@@ -34,6 +35,7 @@ export async function installTestPlugins(
       id: plugin.id,
       ...(plugin.kind === undefined ? {} : { kind: plugin.kind }),
       ...(plugin.components === undefined ? {} : { components: plugin.components }),
+      ...(plugin.cardTypes === undefined ? {} : { cardTypes: plugin.cardTypes }),
       inject: plugin.module.inject ?? [],
       apply: (ctx) => plugin.module.apply(ctx),
     });

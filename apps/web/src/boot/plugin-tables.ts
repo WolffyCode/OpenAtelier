@@ -1,4 +1,4 @@
-import { sourceManifestSchema, type RegistryEntry } from '@openatelier/sdk';
+import { activationOf, sourceManifestSchema, type RegistryEntry } from '@openatelier/sdk';
 
 // 构建时生成的几个模块（需求 0106、0242）：Vite 插件按测试构建的夹具插件表、这次构建的版本号现生成，仓库里没有这些文件，
 // 入口的源码里也就没有任何插件 id、不 import 插件包。插件本身不编进页面（按本机 host 的注册表取），只有测试构建编进夹具
@@ -20,12 +20,14 @@ export interface PluginTableEntry {
 
 /**
  * 夹具在注册表里的那一条，照它的第 2 版源清单拼（不经打包，没有记录登记）：组件、卡片种类、命令、主题、口子里的条目
- * 取源清单里静态写的，当个人插件、本地来源。
+ * 取源清单里静态写的，触发条件跟打包同一条规则算，当个人插件、本地来源。
  * @throws 源清单不合第 2 版时
  */
 export function fixtureRegistryEntryOf(rawManifest: unknown): RegistryEntry {
   const manifest = sourceManifestSchema.parse(rawManifest);
   const contributes = manifest.contributes ?? {};
+  const components = contributes.components ?? [];
+  const extensions = contributes.extensions ?? {};
   return {
     id: manifest.id,
     version: FIXTURE_VERSION,
@@ -35,15 +37,15 @@ export function fixtureRegistryEntryOf(rawManifest: unknown): RegistryEntry {
     page: {
       parts: ['page'],
       registrations: {
-        components: contributes.components ?? [],
+        components,
         cardTypes: contributes.cardTypes ?? [],
         services: [],
         extensionPoints: [],
-        extensions: contributes.extensions ?? {},
+        extensions,
         commands: contributes.commands ?? [],
         themes: contributes.themes ?? [],
       },
-      activation: [],
+      activation: activationOf(manifest, { components, extensions }),
       inject: [],
       imports: {},
     },

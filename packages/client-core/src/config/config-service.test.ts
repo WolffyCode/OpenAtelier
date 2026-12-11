@@ -3,7 +3,7 @@ import { RemoteError, type ConfigProblem } from '@openatelier/protocol';
 import { generalConfig, hostIdSchema, keybindingsConfig, pluginsConfig } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
-import { PluginRoster } from '../plugins/plugin-roster.ts';
+import { PluginTable } from '../plugins/plugin-table.ts';
 import { ConfigService } from './config-service.ts';
 
 const TOPIC = 'openatelier.shell/config.values';
@@ -37,7 +37,7 @@ async function setup(cached: Readonly<Record<string, unknown>> = {}) {
   const config = new ConfigService(testHosts.root, {
     hosts: testHosts.hosts,
     cache,
-    roster: new PluginRoster(),
+    pluginTable: new PluginTable(),
   });
   const open = (values: unknown, problems: readonly ConfigProblem[] = []): void => {
     testHosts.peer.open(TOPIC, { data: { values, problems }, epoch: 'boot-1', seq: 0 });

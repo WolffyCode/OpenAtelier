@@ -24,7 +24,7 @@ import {
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import type { z } from 'zod';
-import type { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginTable } from '../plugins/plugin-table.ts';
 import { createChangeNotifier, type ChangeNotifier } from '../notifier.ts';
 
 /**
@@ -39,7 +39,7 @@ export interface ConfigCache {
 
 /** {@link ConfigService} 要用的东西。 */
 export interface ConfigServiceOptions {
-  readonly roster: PluginRoster;
+  readonly pluginTable: PluginTable;
   readonly hosts: HostConnections;
   readonly cache: ConfigCache;
 }
@@ -63,7 +63,7 @@ function isSameState(first: ConfigState, second: ConfigState): boolean {
  * 别的主机等多主机那一版。
  */
 export class ConfigService extends Service implements ConfigStore {
-  private readonly roster: PluginRoster;
+  private readonly pluginTable: PluginTable;
   private readonly hosts: HostConnections;
   private readonly cache: ConfigCache;
   private readonly remote: ServiceProxy<typeof configContract>;
@@ -73,7 +73,7 @@ export class ConfigService extends Service implements ConfigStore {
 
   constructor(ctx: Context, options: ConfigServiceOptions) {
     super(ctx, 'config');
-    this.roster = options.roster;
+    this.pluginTable = options.pluginTable;
     this.hosts = options.hosts;
     this.cache = options.cache;
     this.remote = options.hosts.proxy(configContract);
@@ -174,7 +174,7 @@ export class ConfigService extends Service implements ConfigStore {
     operation: 'read' | 'write',
   ): void {
     assertConfigScope(config, scope);
-    const identity = this.roster.identityOf(this.ctx.fiber);
+    const identity = this.pluginTable.identityOf(this.ctx.fiber);
     const owner = identity === undefined ? undefined : { id: identity.id, kind: identity.kind };
     assertConfigAccess(config.category, operation, owner);
   }

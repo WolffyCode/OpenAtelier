@@ -55,8 +55,8 @@ function editItem(provider = 'claude', name = 'Edit'): ChatItem {
 }
 
 function setUp() {
-  const { root, roster, install } = createTestPlugins();
-  const registry = new ChatRendererRegistryService(root, roster);
+  const { root, pluginTable, install } = createTestPlugins();
+  const registry = new ChatRendererRegistryService(root, pluginTable);
   return { root, registry, install };
 }
 

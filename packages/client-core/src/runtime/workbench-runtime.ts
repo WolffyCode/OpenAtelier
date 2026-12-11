@@ -31,7 +31,7 @@ import {
 import { createChangeNotifier } from '../notifier.ts';
 import { FilePickerRegistryService } from '../overlays/file-picker-service.ts';
 import { OverlayRegistryService } from '../overlays/overlay-service.ts';
-import type { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginTable } from '../plugins/plugin-table.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ChatRendererRegistryService } from '../registries/chat-renderer-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
@@ -63,7 +63,7 @@ export interface WorkbenchOptions {
   /** 软件自己的信息：插件经 `ctx.app` 拿，完整版本号也记进隔离表（需求 0106）。 */
   readonly app: AppInfo;
   /** 跟配置、状态服务共用的身份表，由入口创建并显式传入。 */
-  readonly roster: PluginRoster;
+  readonly pluginTable: PluginTable;
   /** 打开时显示哪张画布（需求 0052）；不给就是上次的那张。 */
   readonly startupCanvas?: StartupCanvas | undefined;
   /**
@@ -113,7 +113,7 @@ function contentTabsOn(entry: CanvasEntry): ContentTabState[] {
 
 /** 运行时建好以后交给构造函数的几样。 */
 interface RuntimeParts {
-  readonly roster: PluginRoster;
+  readonly pluginTable: PluginTable;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   readonly persistence: WorkbenchPersistence;
   readonly app: AppInfo;
@@ -126,7 +126,7 @@ interface RuntimeParts {
  */
 export class WorkbenchRuntime {
   /** 框架内部共用的插件归属表；配置、状态服务通过 identityOf 识别调用方。 */
-  readonly roster: PluginRoster;
+  readonly pluginTable: PluginTable;
   readonly components: ComponentRegistryService;
   readonly cardTypes: CardTypeRegistryService;
   readonly chatRenderers: ChatRendererRegistryService;
@@ -159,26 +159,26 @@ export class WorkbenchRuntime {
     const { canvasList, persistence, app } = parts;
     this.context = context;
     // 登记表和加载器共用一张插件身份表：加载器记谁是哪个插件，登记表按它认、记下谁登记了什么
-    const { roster } = parts;
-    this.roster = roster;
+    const { pluginTable } = parts;
+    this.pluginTable = pluginTable;
     context.provide('app', app);
-    this.components = new ComponentRegistryService(context, roster);
-    this.cardTypes = new CardTypeRegistryService(context, roster);
-    this.chatRenderers = new ChatRendererRegistryService(context, roster);
-    this.overlays = new OverlayRegistryService(context, roster);
+    this.components = new ComponentRegistryService(context, pluginTable);
+    this.cardTypes = new CardTypeRegistryService(context, pluginTable);
+    this.chatRenderers = new ChatRendererRegistryService(context, pluginTable);
+    this.overlays = new OverlayRegistryService(context, pluginTable);
     this.filePicker = new FilePickerRegistryService(context);
     this.shortcuts = new ShortcutCatalogService(context, {
       components: this.components,
       cardTypes: this.cardTypes,
       overlays: this.overlays,
-      roster,
+      pluginTable,
     });
-    this.settingsTabs = new SettingsTabRegistryService(context, roster);
-    this.themes = new ThemeRegistryService(context, roster);
+    this.settingsTabs = new SettingsTabRegistryService(context, pluginTable);
+    this.themes = new ThemeRegistryService(context, pluginTable);
     // 到 host 的连接和配置由入口放在根上：它们在，加载器就跟着本机 host 的插件表起停前端半、装插件前先读缓存的启用配置
     BUILT_IN_THEMES.forEach((theme) => this.themes.register(theme));
     this.settings = new SettingsPageService(context, {
-      roster,
+      pluginTable,
       tabs: this.settingsTabs,
       components: this.components,
     });
@@ -235,7 +235,7 @@ export class WorkbenchRuntime {
       canvasList,
       persistence,
       app: options.app,
-      roster: options.roster,
+      pluginTable: options.pluginTable,
       isUserGesture: options.isUserGesture ?? (() => false),
     });
     runtime.listen();
@@ -442,7 +442,11 @@ export class WorkbenchRuntime {
     if (cardType === undefined) {
       throw new Error(`卡片类型 ${cardTypeId} 没登记`);
     }
-    if (this.components.get(cardType.component) === undefined) {
+    // 插件声明了的组件代码还没跑也能建：页签要画时才触发它（需求 0250）
+    const isKnownComponent =
+      this.components.get(cardType.component) !== undefined ||
+      this.pluginTable.declaredOwnerOf(cardType.component) !== undefined;
+    if (!isKnownComponent) {
       throw new Error(`卡片类型 ${cardTypeId} 指向的组件 ${cardType.component} 没登记`);
     }
     return { cardType, canvas: this.requireCanvas(canvasId) };
@@ -569,6 +573,8 @@ export class WorkbenchRuntime {
         status: 'missing-component',
         componentId: tab.component,
       });
+      // 声明了它的插件还没起：触发它，组件挂上以后按「组件来了就重起页签」画出来（需求 0250；占位归 K7）
+      this.pluginTable.requestComponent(tab.component);
       return;
     }
     const restored = this.persistence.restoreTab(tab.id, component.model);
@@ -583,7 +589,7 @@ export class WorkbenchRuntime {
       id: tab.id,
       definition: component.model,
       params: tab.params,
-      prepareContext: (context) => this.roster.adopt(context, component.id),
+      prepareContext: (context) => this.pluginTable.adopt(context, component.id),
       persisted: restored.kind === 'restored' ? restored.persisted : undefined,
       isReadOnly: () => this.persistence.isReadOnly(),
     }).then(

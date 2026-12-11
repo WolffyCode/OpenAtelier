@@ -8,7 +8,7 @@ import type {
 import type { Context, Fiber } from 'cordis';
 import { fiberChain } from '../fiber-chain.ts';
 import { createModelInstance, type ModelInstance } from '../models/model-instance.ts';
-import type { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginTable } from '../plugins/plugin-table.ts';
 import { createChangeNotifier } from '../notifier.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
 import { whenModelReady, type TabContent } from '../runtime/tab-content.ts';
@@ -38,16 +38,16 @@ interface ContentEntry {
  */
 export class SettingsContents {
   private readonly home: Context;
-  private readonly roster: PluginRoster;
+  private readonly pluginTable: PluginTable;
   private readonly components: ComponentRegistryService;
   private readonly entries = new Map<TabId, ContentEntry>();
   private readonly cardFibers = new WeakMap<Fiber, SettingsCard>();
   private readonly changes = createChangeNotifier();
   private activeIds: ReadonlySet<TabId> = new Set();
 
-  constructor(home: Context, components: ComponentRegistryService, roster: PluginRoster) {
+  constructor(home: Context, components: ComponentRegistryService, pluginTable: PluginTable) {
     this.home = home;
-    this.roster = roster;
+    this.pluginTable = pluginTable;
     this.components = components;
     components.subscribe(() => this.handleComponentsChange());
   }
@@ -67,6 +67,8 @@ export class SettingsContents {
     const component = this.components.get(card.component);
     if (component === undefined) {
       this.set(card, { status: 'missing-component', componentId: card.component });
+      // 声明了它的插件还没起：触发它，组件挂上以后重起这张卡（需求 0250）
+      this.pluginTable.requestComponent(card.component);
       return;
     }
     const loading: TabContent = { status: 'loading', componentId: card.component };
@@ -76,7 +78,7 @@ export class SettingsContents {
       id: card.contentId,
       definition: component.model,
       params: card.params,
-      prepareContext: (context) => this.roster.adopt(context, component.id),
+      prepareContext: (context) => this.pluginTable.adopt(context, component.id),
     }).then(
       (model) => this.finish({ card, loading, component }, model),
       (error: unknown) => {

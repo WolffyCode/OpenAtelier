@@ -21,7 +21,13 @@ import {
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { DEV_APP_VERSION } from './environment.ts';
 import { BROKEN, DEMO_BACKEND, IMPOSTOR_ID, labHome } from './testing/plugin-lab.ts';
-import { call, nextId, openClient, type Welcome } from './testing/protocol-session.ts';
+import {
+  activatePlugins,
+  call,
+  nextId,
+  openClient,
+  type Welcome,
+} from './testing/protocol-session.ts';
 
 const LAB_ENTRY = new URL('testing/example-host.ts', import.meta.url);
 // 现构建三个插件、起真实进程，机器忙时要十几秒
@@ -59,10 +65,17 @@ describe('插件机制（真实 host 进程）', () => {
   let host: HostProcess;
   let client: ProtocolClient;
   let welcome: Welcome;
+  // 刚起好、还没人要过的时候那一份
+  let firstWelcome: Welcome;
 
   beforeAll(async () => {
     home = await labHome();
     host = await startHostProcess({ entry: LAB_ENTRY, home });
+    const first = await openClient(host);
+    firstWelcome = first.welcome;
+    // 三个都是个人插件：页面要了才起（需求 0250）
+    await activatePlugins(first.client, [DEMO_BACKEND.id, IMPOSTOR_ID, BROKEN.id]);
+    first.client.close();
     ({ client, welcome } = await openClient(host));
   }, HOST_START_TIMEOUT_MS);
 
@@ -83,6 +96,12 @@ describe('插件机制（真实 host 进程）', () => {
       origin: 'local',
       page: { parts: ['host', 'shared'] },
     });
+  });
+
+  test('个人插件登记着、后台部分启动时不起，页面要了才起（需求 0250）', () => {
+    expect(entryIn(firstWelcome.plugins, DEMO_BACKEND.id)).toBeDefined();
+    expect(firstWelcome.services[DEMO_BACKEND.service]).toBeUndefined();
+    expect(welcome.services[DEMO_BACKEND.service]).toEqual({ available: true });
   });
 
   test('冒用别人服务名的插件起不来，日志写明是哪个服务；demo-backend 的服务不受影响', async () => {
@@ -131,6 +150,10 @@ describe('插件机制（真实 host 进程）', () => {
     await nextRegistryChange(client, subscription, ({ changed }) =>
       changed.some((entry) => entry.id === DEMO_BACKEND.id),
     );
+    // 登记回来、代码没跑：再要一次才起
+    await activatePlugins(client, [DEMO_BACKEND.id]);
+    const restarted = await call(client, `${DEMO_BACKEND.service}.increment`, {});
+    expect(restarted.result.ok).toBe(true);
     client.send({ t: 'unsub', id: subscription });
   });
 });

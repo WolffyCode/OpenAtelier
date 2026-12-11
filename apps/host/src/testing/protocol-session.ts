@@ -1,5 +1,5 @@
 // host 契约测试共用的几步：握手、发请求等回复（protocol.test.ts、plugins.test.ts 等）
-import type { HostFrame } from '@openatelier/sdk';
+import { pluginsContract, wireName, type HostFrame } from '@openatelier/sdk';
 import { connectProtocolClient, frameOf, type ProtocolClient } from '@openatelier/testkit/node';
 
 /** host 回的 `welcome`。 */
@@ -41,4 +41,22 @@ export async function call(
   const id = nextId('req');
   client.send({ t: 'req', id, method, input });
   return client.next(frameOf('res', id));
+}
+
+const ACTIVATE_METHOD = wireName(pluginsContract, 'activate');
+
+/**
+ * 像页面那样请 host 把这几个插件的后台部分带起来（需求 0250：系统插件以外的不再启动就起）；等 host 回了（起好或起不来）。
+ * @throws host 回错时
+ */
+export async function activatePlugins(
+  client: ProtocolClient,
+  ids: readonly string[],
+): Promise<void> {
+  for (const id of ids) {
+    const { result } = await call(client, ACTIVATE_METHOD, { id });
+    if (!result.ok) {
+      throw new Error(`没能带起 ${id}：${JSON.stringify(result)}`);
+    }
+  }
 }

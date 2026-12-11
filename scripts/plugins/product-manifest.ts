@@ -4,6 +4,7 @@
  * 记下的和源清单里写的合起来；同一样东西两边写得不一样，打包失败——作者不写两份，写了两份就得一致。
  */
 import {
+  activationOf,
   cardTypeEntrySchema,
   type ExtensionPointSpec,
   type PluginPart,
@@ -44,9 +45,7 @@ export interface ProductInputs {
   readonly imports: ProductManifest['imports'];
 }
 
-const SYSTEM_STARTUP = 'startup';
 const SYSTEM_POINT_FIELDS = ['allow', 'takeover', 'risk'] as const;
-const KERNEL_PREFIX = 'openatelier.shell/';
 
 type Problems = string[];
 
@@ -334,19 +333,6 @@ function mergeRegistrations(
     commands: contributes.commands ?? [],
     themes: contributes.themes ?? [],
   };
-}
-
-/** 触发条件（设计第 4.2 节）：系统插件 `startup`，组件 `component:<id>`，插进的口子 `extension:<口子>`，加上作者写的。 */
-function activationOf(manifest: SourceManifest, registrations: Registrations): string[] {
-  const conditions = [
-    ...(manifest.kind === 'system' ? [SYSTEM_STARTUP] : []),
-    ...registrations.components.map((component) => `component:${component.type}`),
-    ...Object.keys(registrations.extensions)
-      .filter((point) => !point.startsWith(KERNEL_PREFIX))
-      .map((point) => `extension:${point}`),
-    ...(manifest.activation ?? []),
-  ];
-  return [...new Set(conditions)];
 }
 
 /** 两侧各要第几级插件接口：有前端部分要 `page`，有后台部分或 `shared.js`（在 host 上注册时就跑）要 `host`。 */

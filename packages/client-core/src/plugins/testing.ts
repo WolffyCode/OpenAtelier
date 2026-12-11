@@ -2,6 +2,7 @@ import {
   pluginsContract,
   wireName,
   type PluginKind,
+  type Registrations,
   type RegistryEntry,
 } from '@openatelier/protocol';
 import { PLUGIN_API_LEVELS, type Context } from '@openatelier/sdk';
@@ -9,16 +10,18 @@ import { Context as RootContext } from 'cordis';
 import type { z } from 'zod';
 import { createTestHosts, TEST_ENDPOINT, TEST_HOST_ID, type TestHosts } from '../hosts/testing.ts';
 import type { HostsService } from '../hosts/hosts-service.ts';
+import { PageActivator } from './page-activator.ts';
 import { PageLoader } from './page-loader.ts';
 import { pluginFilesBase, pluginFileUrl } from './plugin-files-base.ts';
-import { PluginRoster } from './plugin-roster.ts';
+import { componentCondition, PluginTable } from './plugin-table.ts';
 
-/** 测试里要装的一个插件：id、种类（不写是个人插件）、要等的服务、静态登记的组件、入口。 */
+/** 测试里要装的一个插件：id、种类（不写是个人插件）、要等的服务、静态登记的组件和卡片种类、入口。 */
 export interface TestPluginSpec {
   readonly id: string;
   readonly kind?: PluginKind;
   readonly inject: readonly string[];
   readonly components?: readonly string[];
+  readonly cardTypes?: Registrations['cardTypes'];
   readonly apply: (ctx: Context) => unknown;
 }
 
@@ -43,14 +46,14 @@ export function testRegistryEntryOf(spec: TestPluginSpec): RegistryEntry {
       parts: ['page'],
       registrations: {
         components: (spec.components ?? []).map((type) => ({ type })),
-        cardTypes: [],
+        cardTypes: [...(spec.cardTypes ?? [])],
         services: [],
         extensionPoints: [],
         extensions: {},
         commands: [],
         themes: [],
       },
-      activation: [],
+      activation: (spec.components ?? []).map(componentCondition),
       inject: [...spec.inject],
       imports: {},
     },
@@ -122,16 +125,16 @@ export function createTestLocalHost(options: TestLocalHostOptions = {}): TestLoc
   };
 }
 
-/** {@link createTestPageLoader} 要的：装在哪个根上、身份表、连着的假本机 host。 */
+/** {@link createTestPageLoader} 要的：装在哪个根上、插件表、连着的假本机 host。 */
 interface TestPageLoaderParts {
   readonly root: Context;
-  readonly roster: PluginRoster;
+  readonly pluginTable: PluginTable;
   readonly host: TestLocalHost;
 }
 
 /**
- * 在 `root` 上起一个页面加载器，连着假本机 host。装一个测试插件就是让假 host 的注册表里多一条、加载器照常按地址 import
- * （测试的 import 查表），跟页面同一条路；回来的函数把它从注册表撤掉、等页面把它的前端部分停完。
+ * 在 `root` 上起页面的插件加载器和触发器，连着假本机 host。装一个测试插件就是让假 host 的注册表里多一条、再触发它，加载器照常
+ * 按地址 import（测试的 import 查表、都取得到），跟页面同一条路；回来的函数把它从注册表撤掉、等页面把它的前端部分停完。
  */
 export function createTestPageLoader(parts: TestPageLoaderParts) {
   const modules = new Map<string, unknown>();
@@ -140,29 +143,36 @@ export function createTestPageLoader(parts: TestPageLoaderParts) {
       ? Promise.resolve(modules.get(url))
       : Promise.reject(new Error(`测试页面上没有 ${url}`));
   const loader = new PageLoader(parts.root, {
-    roster: parts.roster,
-    origin: TEST_PAGE_ORIGIN,
+    pluginTable: parts.pluginTable,
     importModule,
+    isReachable: (url) => Promise.resolve(modules.has(url)),
+    afterDelay: () => () => undefined,
+  });
+  const activator = new PageActivator(parts.root, {
+    pluginTable: parts.pluginTable,
+    loader,
+    origin: TEST_PAGE_ORIGIN,
   });
   const install = async (spec: TestPluginSpec): Promise<() => Promise<void>> => {
     const entry = testRegistryEntryOf(spec);
     modules.set(testPageFileUrl(entry), { inject: spec.inject, apply: spec.apply });
     parts.host.register([entry]);
-    await loader.whenSettled();
+    await activator.whenSettled();
+    await activator.activate(spec.id);
     return async () => {
       parts.host.unregister([spec.id]);
-      await loader.whenSettled();
+      await activator.whenSettled();
     };
   };
-  return { loader, install };
+  return { activator, install };
 }
 
-/** 一个只有身份表和加载器的根上下文，加载器连着一台假本机 host：登记表由调用方建，构造时把 `roster` 交给它们。 */
+/** 一个只有身份表和加载器的根上下文，加载器连着一台假本机 host：登记表由调用方建，构造时把 `pluginTable` 交给它们。 */
 export function createTestPlugins() {
   const root = new RootContext();
-  const roster = new PluginRoster();
+  const pluginTable = new PluginTable();
   const host = createTestLocalHost({ root });
-  return { root, roster, host, ...createTestPageLoader({ root, roster, host }) };
+  return { root, pluginTable, host, ...createTestPageLoader({ root, pluginTable, host }) };
 }
 
 /**
@@ -171,18 +181,19 @@ export function createTestPlugins() {
  */
 export function startTestPlugin(
   root: Context,
-  roster: PluginRoster,
+  pluginTable: PluginTable,
   spec: TestPluginSpec,
 ): Promise<Context> {
   const started = Promise.withResolvers<Context>();
   root.plugin({
     name: spec.id,
     apply(outer: Context) {
-      roster.attach(outer.fiber, {
+      pluginTable.attach(outer.fiber, {
         id: spec.id,
         kind: spec.kind ?? 'personal',
         version: TEST_VERSION,
         components: [...(spec.components ?? [])],
+        cardTypes: (spec.cardTypes ?? []).map(({ id }) => id),
       });
       outer.plugin({
         inject: [...spec.inject],

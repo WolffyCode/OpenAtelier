@@ -22,7 +22,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { HostsService } from '../hosts/hosts-service.ts';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
 import { TEST_APP } from '../plugins/app-info.ts';
-import { PluginRoster } from '../plugins/plugin-roster.ts';
+import { PluginTable } from '../plugins/plugin-table.ts';
 import { startTestPlugin } from '../plugins/testing.ts';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';
@@ -331,10 +331,10 @@ async function openWindow(
   const testHosts = createTestHosts({ endpoint: LOCAL_ENDPOINT });
   roots.push(testHosts.root);
   const logs = collectStateLogs(testHosts.root);
-  const roster = new PluginRoster();
+  const pluginTable = new PluginTable();
   const runtime = await startWorkbench({
     root: testHosts.root,
-    roster,
+    pluginTable,
     platform: createMemoryPage().platform,
     firstCanvas: { name: '状态测试', icon: 'house' },
     unreadableCanvas: { name: '读不出来', icon: 'triangle-alert' },
@@ -345,15 +345,24 @@ async function openWindow(
   // 跟页面入口一样：身份表由入口建，交给工作台和状态服务共用
   const state = new StateService(testHosts.root, {
     hosts: testHosts.hosts,
-    roster,
+    pluginTable,
     cache: cache.cache,
   });
   const models: Context[] = [];
   const views = { web: { platform: 'web' } } as const;
-  const ctx = await startTestPlugin(testHosts.root, roster, {
+  const cardType = defineCardType({
+    id: COMPONENT,
+    title: '目录树',
+    icon: 'house',
+    color: 'teal',
+    defaultSize: { w: 6, h: 6 },
+    component: COMPONENT,
+  });
+  const ctx = await startTestPlugin(testHosts.root, pluginTable, {
     id: PLUGIN,
     inject: ['state', 'components', 'cardTypes'],
     components: [COMPONENT],
+    cardTypes: [cardType],
     apply(pluginCtx) {
       pluginCtx.components.register(
         defineComponent({
@@ -370,16 +379,7 @@ async function openWindow(
           tab: { title: () => '目录树', icon: () => 'house', isDirty: () => false },
         }),
       );
-      pluginCtx.cardTypes.register(
-        defineCardType({
-          id: COMPONENT,
-          title: '目录树',
-          icon: 'house',
-          color: 'teal',
-          defaultSize: { w: 6, h: 6 },
-          component: COMPONENT,
-        }),
-      );
+      pluginCtx.cardTypes.register(cardType);
     },
   });
   const isConnecting = options.isConnecting ?? true;

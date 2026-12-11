@@ -126,6 +126,7 @@ async function setUp() {
   const uninstall = await renderers.install({
     id: manifest.id,
     components: manifest.contributes.components.map(({ type }) => type),
+    cardTypes: manifest.contributes.cardTypes,
     module: cardFixture,
   });
   return { ...renderers, uninstall };

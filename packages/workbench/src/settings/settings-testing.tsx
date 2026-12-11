@@ -247,7 +247,11 @@ export async function renderWithSettings(): Promise<{
   const options = testWorkbenchOptions();
   // ctx.hosts 要在工作台之前就位，加载器才跟着本机 host 走
   const host = createTestLocalHost({ root: options.root });
-  const pages = createTestPageLoader({ root: options.root, roster: options.roster, host });
+  const pages = createTestPageLoader({
+    root: options.root,
+    pluginTable: options.pluginTable,
+    host,
+  });
   const runtime = await startWorkbench(options);
   runtime.components.register(testNote.component);
   runtime.cardTypes.register(testNote.cardType);

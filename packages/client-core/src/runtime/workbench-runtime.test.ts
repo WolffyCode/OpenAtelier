@@ -1,4 +1,4 @@
-import { PluginRoster } from '../plugins/plugin-roster.ts';
+import { PluginTable } from '../plugins/plugin-table.ts';
 import {
   defineCardType,
   defineComponent,
@@ -84,7 +84,7 @@ async function setUp(options: { shouldFail?: () => boolean; isRegistered?: boole
   const root = new RootContext();
   const page = createMemoryPage();
   const runtime = await startWorkbench({
-    roster: new PluginRoster(),
+    pluginTable: new PluginTable(),
     root,
     firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
@@ -383,7 +383,7 @@ describe('工作台运行时', () => {
 });
 
 test('启动工作台必须显式提供插件身份表', () => {
-  expectTypeOf<Pick<WorkbenchOptions, 'roster'>>().toEqualTypeOf<
-    Required<Pick<WorkbenchOptions, 'roster'>>
+  expectTypeOf<Pick<WorkbenchOptions, 'pluginTable'>>().toEqualTypeOf<
+    Required<Pick<WorkbenchOptions, 'pluginTable'>>
   >();
 });

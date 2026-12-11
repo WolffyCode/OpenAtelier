@@ -17,7 +17,7 @@ import {
 } from '@openatelier/sdk';
 import { Service, type Context, type Fiber } from 'cordis';
 import { createCardId, createTabId } from '../ids.ts';
-import type { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginTable } from '../plugins/plugin-table.ts';
 import { createChangeNotifier } from '../notifier.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
 import { declaredOpenOf } from '../routing/jump-rules.ts';
@@ -73,7 +73,7 @@ export class SettingsPageService extends Service implements SettingsService {
   constructor(
     ctx: Context,
     registries: {
-      readonly roster: PluginRoster;
+      readonly pluginTable: PluginTable;
       readonly tabs: SettingsTabRegistryService;
       readonly components: ComponentRegistryService;
     },
@@ -82,7 +82,7 @@ export class SettingsPageService extends Service implements SettingsService {
     this.home = ctx;
     this.tabs = registries.tabs;
     this.components = registries.components;
-    this.contents = new SettingsContents(ctx, registries.components, registries.roster);
+    this.contents = new SettingsContents(ctx, registries.components, registries.pluginTable);
     this.contents.subscribe(() => this.changes.notify());
     this.tabs.subscribe(() => this.handleTabsChange());
   }

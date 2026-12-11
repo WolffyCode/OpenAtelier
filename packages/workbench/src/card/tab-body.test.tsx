@@ -161,7 +161,11 @@ describe('组件打不开', () => {
   test('组件没登记：说打不开；本机 host 登记了提供它的插件以后自己显示出来（需求 0106、0242）', async () => {
     const options = testWorkbenchOptions();
     const host = createTestLocalHost({ root: options.root });
-    const pages = createTestPageLoader({ root: options.root, roster: options.roster, host });
+    const pages = createTestPageLoader({
+      root: options.root,
+      pluginTable: options.pluginTable,
+      host,
+    });
     const runtime = await startWorkbench(options);
     runtime.components.register(testNote.component);
     runtime.cardTypes.register(testNote.cardType);

@@ -6,8 +6,8 @@ import { SettingsTabRegistryService, type SettingsTabBadge } from './settings-ta
 import { settingsTab } from './testing.ts';
 
 function setUp() {
-  const { root, roster, host, install } = createTestPlugins();
-  const tabs = new SettingsTabRegistryService(root, roster);
+  const { root, pluginTable, host, install } = createTestPlugins();
+  const tabs = new SettingsTabRegistryService(root, pluginTable);
   const installTabs = (id: string, tabIds: readonly string[], kind?: PluginKind) =>
     install({
       id,
