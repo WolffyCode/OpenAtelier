@@ -43,6 +43,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
   test('写了口子、种类收、位置空着、字段对得上：能登记', () => {
     expect(
       checkExtensionEntry({
+        strictness: 'register',
         point: point(),
         contributor: personal,
         entry: { id: 'new', title: '新的' },
@@ -54,6 +55,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
   test('自己开的口子不用写进 requires', () => {
     expect(
       checkExtensionEntry({
+        strictness: 'register',
         point: point(),
         contributor: demoService,
         entry: { id: 'plain', title: '直接说' },
@@ -65,6 +67,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
   test('requires.extensionPoints 没写这个口子：拒', () => {
     expect(
       checkExtensionEntry({
+        strictness: 'register',
         point: point(),
         contributor: plugin('tester.greeter', 'personal'),
         entry: { id: 'new', title: '新的' },
@@ -79,6 +82,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
     });
     expect(
       checkExtensionEntry({
+        strictness: 'register',
         point: point(),
         contributor: wantsNewer,
         entry: { id: 'new', title: '新的' },
@@ -90,6 +94,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
   test('种类不在 allow 里：拒（验收 23）', () => {
     expect(
       checkExtensionEntry({
+        strictness: 'register',
         point: point({ allow: ['system', 'official'] }),
         contributor: personal,
         entry: { id: 'new', title: '新的' },
@@ -101,6 +106,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
   test('declared 的口子里占系统插件的位置、不写 takes：拒，写清撞了谁（验收 24）', () => {
     expect(
       checkExtensionEntry({
+        strictness: 'register',
         point: point(),
         contributor: personal,
         entry: { id: 'plain', title: '直接说' },
@@ -112,6 +118,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
   test('declared 的口子里写了 takes 顶替内置的：能登记（验收 25）', () => {
     expect(
       checkExtensionEntry({
+        strictness: 'register',
         point: point(),
         contributor: personal,
         entry: { id: 'plain', title: '直接说', takes: 'openatelier.demo-service' },
@@ -123,6 +130,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
   test('takes 写的不是占着这一位置的：拒，写清真占着的是谁', () => {
     expect(
       checkExtensionEntry({
+        strictness: 'register',
         point: point(),
         contributor: personal,
         entry: { id: 'plain', title: '直接说', takes: 'openatelier.demo-card' },
@@ -131,12 +139,47 @@ describe('条目能不能登记（需求 0252 A10）', () => {
     ).toEqual({ reason: 'bad-takes', by: 'openatelier.demo-service' });
   });
 
-  test('takes 写的插件不在、这一位置没人占：注册时接受（装的时候 K9 再严格核）', () => {
+  test('takes 写的插件不在、这一位置没人占：注册时接受，装的时候拒（需求 0254 A7）', () => {
+    const orphanTakes = {
+      point: point(),
+      contributor: personal,
+      entry: { id: 'loud', title: '大声说', takes: 'openatelier.demo-card' },
+      occupant: undefined,
+    };
+    expect(checkExtensionEntry({ ...orphanTakes, strictness: 'register' })).toBeUndefined();
+    expect(checkExtensionEntry({ ...orphanTakes, strictness: 'install' })).toEqual({
+      reason: 'bad-takes',
+    });
+  });
+
+  test('装的时候：takes 写的不是占着的照样拒，写对了照样能装', () => {
+    const takingDemoService = {
+      point: point(),
+      contributor: personal,
+      occupant: { owner: demoService },
+      strictness: 'install',
+    } as const;
     expect(
       checkExtensionEntry({
+        ...takingDemoService,
+        entry: { id: 'plain', title: '直接说', takes: 'openatelier.demo-card' },
+      }),
+    ).toEqual({ reason: 'bad-takes', by: 'openatelier.demo-service' });
+    expect(
+      checkExtensionEntry({
+        ...takingDemoService,
+        entry: { id: 'plain', title: '直接说', takes: 'openatelier.demo-service' },
+      }),
+    ).toBeUndefined();
+  });
+
+  test('装的时候：没写 takes、位置空着照样能装', () => {
+    expect(
+      checkExtensionEntry({
+        strictness: 'install',
         point: point(),
         contributor: personal,
-        entry: { id: 'loud', title: '大声说', takes: 'openatelier.demo-card' },
+        entry: { id: 'new', title: '新的' },
         occupant: undefined,
       }),
     ).toBeUndefined();
@@ -145,6 +188,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
   test('declared 的口子里占个人插件的位置不用写 takes', () => {
     expect(
       checkExtensionEntry({
+        strictness: 'register',
         point: point(),
         contributor: personal,
         entry: { id: 'mine', title: '我的' },
@@ -156,6 +200,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
   test('never 的口子里已经有人：后来的拒', () => {
     expect(
       checkExtensionEntry({
+        strictness: 'register',
         point: point({ takeover: 'never' }),
         contributor: personal,
         entry: { id: 'mine', title: '我的' },
@@ -167,6 +212,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
   test('open 的口子里占内置的位置不用写 takes（非官方先于官方，设计第 6.2 节）', () => {
     expect(
       checkExtensionEntry({
+        strictness: 'register',
         point: point({ takeover: 'open' }),
         contributor: personal,
         entry: { id: 'plain', title: '直接说' },
@@ -177,6 +223,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
 
   test('静态字段对不上口子的 entry：拒，带原因', () => {
     const rejection = checkExtensionEntry({
+      strictness: 'register',
       point: point(),
       contributor: personal,
       entry: { id: 'new' },

@@ -294,6 +294,7 @@ export class ExtensionRegistry {
         contributor: plugin,
         entry: fields,
         occupant,
+        strictness: 'register',
       });
       if (rejection === undefined) {
         list.push({ owner: plugin, fields });

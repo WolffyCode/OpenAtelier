@@ -202,6 +202,7 @@ export {
   type RuleOccupant,
   type RulePlugin,
   type RulePoint,
+  type RuleStrictness,
 } from './plugin-rules.ts';
 export type {
   HostPluginContext,
