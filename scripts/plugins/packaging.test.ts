@@ -240,6 +240,18 @@ describe('打包检查和记录登记拦下的（需求 0241）', () => {
   );
 
   test(
+    '记录登记：后台部分 apply 里就读配置，打包时没有（需求 0252：后台 ctx 有 config，触发以后才能读）',
+    async () => {
+      const hostSource = 'export function apply(ctx: any) { ctx.config.get({}); }\n';
+      const directory = plugin(withFile('src/host/index.ts', hostSource));
+      expect(await problemsOf(packagePlugin(request(directory)))).toContain(
+        '打包时没有 ctx.config.get',
+      );
+    },
+    BUILD_TEST_MS,
+  );
+
+  test(
     '装了 SIGTERM 监听再死循环：照样 5 秒杀掉',
     async () => {
       const directory = plugin(
