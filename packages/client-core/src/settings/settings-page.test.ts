@@ -412,7 +412,7 @@ describe('设置页：插件装上、卸掉，卡出错', () => {
     await vi.waitFor(() => expect(runtime.tabContent(plain.contentId)?.status).toBe('ready'));
   });
 
-  test('组件没挂上的卡跟着插件表换占位：注册表后到就触发（不请主机），起不来跟着写（需求 0255）', async () => {
+  test('组件没挂上的卡跟着插件表换占位：注册表后到就触发（不请主机），起不来、起好了却没登记都跟着写（需求 0255）', async () => {
     const { root, runtime } = await startSettingsWorkbench();
     await installSettings(root, {
       name: SYSTEM,
@@ -442,6 +442,10 @@ describe('设置页：插件装上、卸掉，卡出错', () => {
       status: 'plugin-failed',
       diagnostic,
     });
+    // 起好了却没登记它：算结束，等这张卡的不再挂着
+    runtime.pluginTable.setPageStatus(entry.id, { phase: 'started' });
+    expect(runtime.tabContent(card.contentId)?.status).toBe('component-unregistered');
+    await expect(runtime.whenTabReady(card.contentId)).resolves.toBeUndefined();
   });
 
   test('组件跟着插件卸掉：开着的那张变成打不开，再装上又好了', async () => {

@@ -160,8 +160,16 @@ export class PageLoader {
 
   /** 停掉一个插件在这个窗口里跑的那一代，正在起的那一次作废；没起过的不算错。 */
   async unload(id: string): Promise<void> {
-    this.nextAttempt(id);
+    this.cancel(id);
     await this.disposeLoaded(id);
+  }
+
+  /**
+   * 只作废正在起的那一次（需求 0255）：换号，迟到的 import、`apply` 结果不再起、不报；已经起着的那一代不停，新一代起的时候
+   * 自己停掉它。
+   */
+  cancel(id: string): void {
+    this.nextAttempt(id);
   }
 
   private nextAttempt(id: string): number {

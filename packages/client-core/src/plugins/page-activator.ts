@@ -124,8 +124,11 @@ export class PageActivator {
     if (existing !== undefined && isSameGeneration(existing.entry, target.entry)) {
       return Promise.all([existing.done, hostParts]).then(() => undefined);
     }
+    // 旧那一代还在起的那一次马上作废：新一代要等主机带起后台部分才 load，这期间旧代码不能先起来画一下
+    if (existing !== undefined) {
+      this.options.loader.cancel(id);
+    }
     this.retryOnReconnect.delete(id);
-    this.options.pluginTable.setPageStatus(id, { phase: 'starting' });
     const done: Promise<void> = hostParts
       .then(() => this.load(target))
       .then((outcome) => {
@@ -135,6 +138,8 @@ export class PageActivator {
         }
       });
     this.activations.set(id, { entry: target.entry, done });
+    // 先记下这一次再通知：订插件表的一方在通知里又要它时，拿到的是这一次，不再起一次
+    this.options.pluginTable.setPageStatus(id, { phase: 'starting' });
     return done;
   }
 
@@ -279,7 +284,7 @@ export class PageActivator {
     this.syncExtensions(entries);
     for (const id of stale) {
       this.retryOnReconnect.delete(id);
-      // 插件表一换就有页签请了新一代：它起的时候自己停掉旧的那一代，这里再停会把它作废
+      // 插件表一换就有页签请了新一代：旧那一次它已经作废了，旧的那一代等它起的时候自己停掉，这里再停会把它作废
       const current = this.activations.get(id);
       if (current !== undefined && this.isRegisteredGeneration(current.entry)) {
         continue;

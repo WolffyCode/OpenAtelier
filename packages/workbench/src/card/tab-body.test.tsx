@@ -38,6 +38,7 @@ const OTHER_CARD: WorldRect = { x: 312, y: 12, w: 228, h: 308 };
 const confirmDialog = page.getByRole('alertdialog');
 const HOSTED_TYPE = 'alice.later/hosted';
 const ACTIVATE_METHOD = wireName(pluginsContract, 'activate');
+const SETTLE_TIMEOUT_MS = 2000;
 const NO_HOST = '没有主机';
 const HOST_LABEL = '主机';
 
@@ -277,6 +278,27 @@ describe('组件打不开', () => {
       apply: (ctx: Context) => ctx.components.register(later),
     });
     await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
+  });
+
+  test('插件起好了却没登记它声明的组件：「没登记 <组件>」，等这个页签的在时限里拿到结束（需求 0255）', async () => {
+    const { pages, runtime } = await startWorkbenchWithLocalHost();
+    await renderWorkbench({ runtime });
+    await placeCard(runtime, NOTE_CARD);
+    await pages.install({ id: LATER_PLUGIN, components: [LATER_TYPE], apply: () => undefined });
+    const card = await createCardWithComponent(runtime, LATER_TYPE);
+    await expect
+      .element(cardLocator(card).getByRole('alert'))
+      .toHaveTextContent(`没登记 ${LATER_TYPE}${LATER_PLUGIN}`);
+    const tabId = cardStateOf(runtime, card).tabs[0]?.id;
+    if (tabId === undefined) {
+      throw new Error('卡上没有页签');
+    }
+    // 旧的写法当它还在起，一直等下去：限时等它回
+    let settled: { readonly model: unknown } | undefined;
+    void runtime.whenTabReady(tabId).then((model) => {
+      settled = { model };
+    });
+    await expect.poll(() => settled, { timeout: SETTLE_TIMEOUT_MS }).toEqual({ model: undefined });
   });
 
   test('组件已经挂上：没记主机的页签不请主机，后来对着那台主机的新页签照样请它带起后台部分（需求 0255）', async () => {

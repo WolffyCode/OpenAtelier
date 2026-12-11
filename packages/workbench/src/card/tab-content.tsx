@@ -56,7 +56,7 @@ function diagnosticDetail(diagnostic: PluginDiagnosticInfo, timeoutTemplate: str
 }
 
 /**
- * 组件没挂上时的占位（需求 0255，设计第 7.2 节）：正在启动、没有插件提供、起不来、这会儿取不到。内容原样留在存储里，组件
+ * 组件没挂上时的占位（需求 0255，设计第 7.2 节）：正在启动、没有插件提供、起不来、这会儿取不到、没登记。内容原样留在存储里，组件
  * 挂上了页签自己变正常。
  */
 function WaitingNotice(props: { readonly content: WaitingContent }): ReactNode {
@@ -73,6 +73,14 @@ function WaitingNotice(props: { readonly content: WaitingContent }): ReactNode {
       <Notice
         title={formatMessage(text.pluginFailed, { plugin: content.pluginId })}
         detail={diagnosticDetail(content.diagnostic, text.pluginStartTimeout)}
+      />
+    );
+  }
+  if (content.status === 'component-unregistered') {
+    return (
+      <Notice
+        title={formatMessage(text.componentUnregistered, { component: content.componentId })}
+        detail={content.pluginId}
       />
     );
   }
