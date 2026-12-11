@@ -78,22 +78,40 @@ function manifestIdOf(directory: string): string | undefined {
   return parsed.success ? parsed.data.id : undefined;
 }
 
+/** 仓库 `plugins/` 下的一个插件：目录（相对仓库根，用 `/`）和源清单里的 id。 */
+export interface RepositoryPlugin {
+  readonly root: string;
+  readonly id: string;
+}
+
+/** 仓库 `plugins/` 下全部有源清单、读得出 id 的插件，按目录名排；没有 `plugins/` 是空的。 */
+export function listRepositoryPlugins(repository: string): RepositoryPlugin[] {
+  const pluginsRoot = join(repository, PLUGINS_DIRECTORY);
+  if (!existsSync(pluginsRoot)) {
+    return [];
+  }
+  return readdirSync(pluginsRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .toSorted()
+    .flatMap((name) => {
+      const id = manifestIdOf(join(pluginsRoot, name));
+      return id === undefined ? [] : [{ root: `${PLUGINS_DIRECTORY}/${name}`, id }];
+    });
+}
+
 /**
  * 按目录名或插件 id 找仓库 `plugins/` 下的插件目录。
  * @throws 找不到时
  */
 export function findPluginDirectory(repository: string, nameOrId: string): string {
-  const pluginsRoot = join(repository, PLUGINS_DIRECTORY);
-  const byName = join(pluginsRoot, nameOrId);
+  const byName = join(repository, PLUGINS_DIRECTORY, nameOrId);
   if (existsSync(join(byName, SOURCE_MANIFEST_FILE))) {
     return byName;
   }
-  const directories = readdirSync(pluginsRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => join(pluginsRoot, entry.name));
-  const match = directories.find((directory) => manifestIdOf(directory) === nameOrId);
+  const match = listRepositoryPlugins(repository).find((plugin) => plugin.id === nameOrId);
   if (match === undefined) {
     throw new Error(`plugins/ 下没有目录名或 id 是 ${nameOrId} 的插件`);
   }
-  return match;
+  return join(repository, ...match.root.split('/'));
 }

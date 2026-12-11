@@ -1,6 +1,7 @@
 /**
- * `pnpm release:plan --out <plan.json>`：发布流水线的第一步（需求 0184）。在 beta 的检出上算这次要做什么，写成
- * `plan.json`，再把 `decision`、`is-publishing` 写成步骤输出给后面 job 的 `if:` 用。只读，不动任何 release。
+ * `pnpm release:plan --out <plan.json>`：发布流水线的第一步（需求 0184；插件 0247）。在 beta 的检出上算这次要做什么，写成
+ * `plan.json`，再写步骤输出给后面 job 的 `if:` 和 matrix 用：`app-decision`、`is-publishing`、`index`，以及要构建的插件
+ * `plugins`（id 的 JSON 数组）。只读，不动任何 release，不跑插件代码。
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -33,9 +34,21 @@ await runStep('plan ', async () => {
   const out = resolve(values.out);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, jsonFileBytes(plan));
-  writeStepOutputs({ decision: plan.decision, 'is-publishing': String(plan.isPublishing) });
+  const pluginsToBuild = Object.entries(plan.plugins)
+    .filter(([, plugin]) => plugin.decision === 'build')
+    .map(([id]) => id);
+  writeStepOutputs({
+    'app-decision': plan.app.decision,
+    'is-publishing': String(plan.isPublishing),
+    index: plan.index,
+    plugins: JSON.stringify(pluginsToBuild),
+  });
+  const { app } = plan;
   console.log(
-    `${plan.version}（${plan.tag}，alpha ${plan.alphaCommit}）：${plan.decision}；` +
-      `${plan.isPublishing ? '发布开关开着' : '不发布（开关关着或 dry-run）'}；变更 ${String(plan.changes.length)} 条`,
+    `软件 ${app.version}（${app.tag}，alpha ${plan.alphaCommit}）：${app.decision}；总清单：${plan.index}；` +
+      `${plan.isPublishing ? '发布开关开着' : '不发布（开关关着或 dry-run）'}；变更 ${String(app.changes.length)} 条`,
   );
+  for (const [id, plugin] of Object.entries(plan.plugins)) {
+    console.log(`插件 ${id} ${plugin.version}：${plugin.decision}`);
+  }
 });

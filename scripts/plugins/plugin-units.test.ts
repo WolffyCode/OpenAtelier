@@ -9,6 +9,10 @@ describe('插件的发布单元（需求 0241，设计第 8.5 节）', () => {
     expect(UNIT.majorTagPrefix).toBe('major/openatelier.demo-card@');
   });
 
+  test('锁文件看自己的 importer 和构建工具 vite（需求 0247）', () => {
+    expect(UNIT.lockfile).toEqual({ importer: 'plugins/demo-card', rootPackages: ['vite'] });
+  });
+
   test.each([
     'plugins/demo-card/plugin.json',
     'plugins/demo-card/package.json',

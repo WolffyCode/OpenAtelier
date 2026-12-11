@@ -4,7 +4,8 @@ import { signIndex } from '@openatelier/host-core/release-signing';
 import { afterEach, describe, expect, test } from 'vitest';
 import { jsonFileBytes } from './json-file.ts';
 import { composeIndex, readPublishedApps } from './release-index.ts';
-import { changesSince, decideRelease, planRelease, readReleasePlan } from './release-plan.ts';
+import { decideRelease, planRelease, readReleasePlan } from './release-plan.ts';
+import { changesSince } from './versions.ts';
 import { APP_ENTRY_FILE, INDEX_FILE, INDEX_SIGNATURE_FILE } from './release-tags.ts';
 import {
   closeFakeGitHubs,
@@ -143,20 +144,30 @@ async function seedCurrentIndex(store: FakeReleaseStore): Promise<void> {
   });
 }
 
+/** 软件和总清单这次的结论。 */
+async function decisionsOf(pending: ReturnType<typeof plan>): Promise<string[]> {
+  const result = await pending;
+  return [result.app.decision, result.index];
+}
+
 describe('plan', () => {
   test('第一次发布：版本号按合进来的 alpha 提交算，变更记录从起点起全列', async () => {
     const repository = newRepository();
     const alphaHead = betaWithFeatureAndFix(repository);
     expect(await plan(repository, await fakeReleaseStore())).toEqual({
-      decision: 'publish',
       isPublishing: true,
       alphaCommit: alphaHead,
-      version: '0.1.1-beta',
-      tag: 'app-v0.1.1-beta',
-      changes: [
-        { version: '0.1.1-beta', title: 'fix: 修一处', commit: alphaHead.slice(0, 8) },
-        expect.objectContaining({ version: '0.1.0-beta', title: 'feat: 加一个功能' }),
-      ],
+      app: {
+        decision: 'publish',
+        version: '0.1.1-beta',
+        tag: 'app-v0.1.1-beta',
+        changes: [
+          { version: '0.1.1-beta', title: 'fix: 修一处', commit: alphaHead.slice(0, 8) },
+          expect.objectContaining({ version: '0.1.0-beta', title: 'feat: 加一个功能' }),
+        ],
+      },
+      plugins: {},
+      index: 'rebuild',
     });
   });
 
@@ -166,8 +177,8 @@ describe('plan', () => {
     const store = await fakeReleaseStore();
     seedApp(store, appEntryFixture('0.1.0-beta'), git(repository, 'rev-parse', `${alphaHead}^`));
     const result = await plan(repository, store);
-    expect(result.decision).toBe('publish');
-    expect(result.changes.map((change) => change.version)).toEqual(['0.1.1-beta']);
+    expect(result.app.decision).toBe('publish');
+    expect(result.app.changes.map((change) => change.version)).toEqual(['0.1.1-beta']);
   });
 
   test('beta 上有自己的提交，或者合并时夹带了改动：失败', async () => {
@@ -199,9 +210,9 @@ describe('plan', () => {
     mergeInto(repository, 'beta', 'alpha');
     const store = await fakeReleaseStore();
     seedApp(store, appEntryFixture('0.1.1-beta'), released);
-    expect((await plan(repository, store)).decision).toBe('refresh-index');
+    expect(await decisionsOf(plan(repository, store))).toEqual(['nothing', 'rebuild']);
     await seedCurrentIndex(store);
-    expect((await plan(repository, store)).decision).toBe('nothing');
+    expect(await decisionsOf(plan(repository, store))).toEqual(['nothing', 'keep']);
   });
 
   test('总清单的签名核不过（钥匙重新生成过）：只补总清单，不失败', async () => {
@@ -217,7 +228,7 @@ describe('plan', () => {
       githubRepository: TEST_GITHUB_REPOSITORY,
       isPublishing: false,
     });
-    expect(rotated.decision).toBe('refresh-index');
+    expect([rotated.app.decision, rotated.index]).toEqual(['nothing', 'rebuild']);
   });
 
   test('写下的 plan.json 读得回来；格式不对就失败', async () => {
@@ -227,7 +238,7 @@ describe('plan', () => {
     const file = join(newDirectory(), 'plan.json');
     writeFileSync(file, JSON.stringify(result));
     expect(readReleasePlan(file)).toEqual(result);
-    writeFileSync(file, JSON.stringify({ ...result, decision: 'ship-it' }));
+    writeFileSync(file, JSON.stringify({ ...result, app: { ...result.app, decision: 'ship-it' } }));
     expect(() => readReleasePlan(file)).toThrow('不是 plan 写的格式');
   });
 });

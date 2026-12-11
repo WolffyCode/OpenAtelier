@@ -1,6 +1,7 @@
 /**
  * 发总清单（需求 0184，设计第 5.2 节 index）：按已发布的 release 重算一份、发成正式的 latest release `index-<n>`、
- * 发完自检 latest 确实跳到它、只留最近 10 条。签名在单独的一步做（只有那一步拿得到私钥），不在这里。
+ * 发完自检 latest 确实跳到它、只留最近 10 条；每个插件的 release 也只留最近 10 条（需求 0247，设计第 9.2 节第 8 条）。
+ * 签名在单独的一步做（只有那一步拿得到私钥），不在这里。
  */
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -12,6 +13,7 @@ import {
   type ReleaseIndex,
   releaseIndexSchema,
 } from '@openatelier/protocol';
+import { compareVersions } from '@openatelier/sdk';
 import { RELEASE_IDENTITIES } from '@openatelier/web/desktop-bridge';
 import type { ReleaseStore } from './github-releases.ts';
 import {
@@ -26,11 +28,14 @@ import {
   INDEX_SIGNATURE_FILE,
   indexSequenceOfTag,
   indexTagOf,
+  pluginOfTag,
   PUBLISHED_CHANNEL,
 } from './release-tags.ts';
 
 /** 总清单 release 只留最近这么多条。 */
 const INDEX_RELEASES_KEPT = 10;
+/** 每个插件的 release 只留版本最高的这么多条（撤回的也算一条）。 */
+const PLUGIN_RELEASES_KEPT = 10;
 /** 刚发布时 latest 的跳转可能还没换过来，隔一会再看几次。 */
 const SELF_CHECK_ATTEMPTS = 10;
 const SELF_CHECK_INTERVAL_MS = 3000;
@@ -176,8 +181,30 @@ async function pruneIndexReleases(store: ReleaseStore): Promise<void> {
 }
 
 /**
+ * 每个插件的已发布 release 只留版本最高的 10 条，删 release 连 tag 一起删。总清单只写每个通道最新的那一版，撤回时退回
+ * 前一个没撤回的，10 条够退；撤回记号留着（重算时照样写进 `withdrawn.plugins`）。
+ */
+async function prunePluginReleases(store: ReleaseStore): Promise<void> {
+  const published = (await store.list()).flatMap((release) => {
+    const plugin = pluginOfTag(release.tag);
+    return release.isDraft || plugin === undefined ? [] : [{ tag: release.tag, ...plugin }];
+  });
+  const ids = [...new Set(published.map((release) => release.id))];
+  for (const id of ids) {
+    const stale = published
+      .filter((release) => release.id === id)
+      .toSorted((left, right) => compareVersions(right.version, left.version))
+      .slice(PLUGIN_RELEASES_KEPT);
+    for (const release of stale) {
+      console.log(`清掉旧的插件 release ${release.tag}`);
+      await store.removePublished(release.tag);
+    }
+  }
+}
+
+/**
  * 发一份签好的总清单：先删掉上次留下的 `index-*` 草稿；建草稿、传齐两个附件、再发布并显式设成 latest；发完自检，
- * 过了才清理旧的。
+ * 过了才清理旧的总清单和插件 release。
  * @throws GitHub 操作失败、这个序号已经发布过、自检没过时
  */
 export async function publishIndex(input: {
@@ -223,4 +250,5 @@ export async function publishIndex(input: {
     intervalMs: input.selfCheckIntervalMs ?? SELF_CHECK_INTERVAL_MS,
   });
   await pruneIndexReleases(store);
+  await prunePluginReleases(store);
 }

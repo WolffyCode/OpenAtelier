@@ -1,7 +1,7 @@
 import { pluginEntrySchema, productManifestSchema } from '@openatelier/protocol';
 import { testProductManifestOf } from '@openatelier/protocol/testing';
 import { describe, expect, test } from 'vitest';
-import { pluginEntryDraftOf, pluginTagOf, requiredPluginsOf } from './entry-draft.ts';
+import { pluginEntryDraftOf, requiredPluginsOf } from './entry-draft.ts';
 
 const ATTACHMENT = {
   name: 'openatelier.demo-card-0.2.0-beta.oaplugin',
@@ -142,9 +142,5 @@ describe('生成条目（需求 0241，设计第 9.1 节）', () => {
       requires: { services: {}, plugins: {} },
     });
     expect(pluginEntrySchema.safeParse({ ...draft, minApp: '1.0.0-beta' }).success).toBe(true);
-  });
-
-  test('tag 是 plugin-<id>-v<完整版本号>', () => {
-    expect(pluginTagOf('alice.x-v2', '1.0.0-beta')).toBe('plugin-alice.x-v2-v1.0.0-beta');
   });
 });
