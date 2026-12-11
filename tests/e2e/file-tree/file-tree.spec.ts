@@ -28,6 +28,7 @@ const BIG_FOLDER_TIMEOUT_MS = 60_000;
 // 起一台装出厂插件的 host 以外，用例本身在忙的机器上要的时间
 const STATE_TEST_TIMEOUT_MS = 60_000;
 const FILES_PLUGIN = 'openatelier.files';
+const MISSING_FILE = 'ENOENT';
 
 // 断言按中文界面写
 const ZH_CN = 'zh-CN';
@@ -57,6 +58,21 @@ async function makeProject(name: string, inHost: HostProcess = host): Promise<st
   await writeFile(join(folder, 'src', 'index.ts'), 'export {};\n');
   await writeFile(join(folder, 'src', 'deep', 'a.ts'), '');
   return folder;
+}
+
+/**
+ * 盘上这个文件现在的内容；还没有时是 `undefined`。目录树的新建、改名、拷、挪、粘贴都在后台经 host 做，命令一发就返回，
+ * 机器忙时立刻去读会读在落盘之前（2026-12-11 合并门槛上「拖到文件夹上是挪……按住 ⌥ 是拷」的挪、拷两步都这样挂过）：读这些结果一律用 `expect.poll` 轮询它。
+ */
+async function contentOnDisk(path: string): Promise<string | undefined> {
+  try {
+    return await readFile(path, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && Reflect.get(error, 'code') === MISSING_FILE) {
+      return undefined;
+    }
+    throw error;
+  }
 }
 
 async function openConnected(page: Page): Promise<FileTreePage> {
@@ -310,7 +326,7 @@ test('右键一行出它的菜单、对着它描一圈线；重命名时先选�
   await page.keyboard.press('Enter');
   await expect(workbench.row(opened, 'GUIDE.md')).toHaveAttribute('aria-selected', 'true');
   await expect(workbench.row(opened, 'README.md')).toHaveCount(0);
-  await expect(readFile(join(folder, 'GUIDE.md'), 'utf8')).resolves.toContain('第二行');
+  await expect.poll(() => contentOnDisk(join(folder, 'GUIDE.md'))).toContain('第二行');
 });
 
 test('右键「拷贝路径」「拷贝相对路径」、⌥⌘C、⌥⇧⌘C 都经模型写进系统剪贴板；浏览器不让写时树顶上说清楚（需求 0115）', async ({
@@ -372,7 +388,7 @@ test('在文件夹上右键新建文件：名字里写 a/b.md 中间的文件夹
   await expect(workbench.row(opened, 'today.md')).toHaveAttribute('aria-selected', 'true');
   await expect(workbench.row(opened, 'notes')).toHaveAttribute('aria-expanded', 'true');
   await expect.poll(async () => (await workbench.textFileTabs()).length).toBe(1);
-  await expect(readFile(join(folder, 'docs', 'notes', 'today.md'), 'utf8')).resolves.toBe('');
+  await expect.poll(() => contentOnDisk(join(folder, 'docs', 'notes', 'today.md'))).toBe('');
 
   await workbench.row(opened, 'README.md').click({ ...WITHOUT_SCROLLING, modifiers: ['Meta'] });
   await workbench.focusWithoutScrolling(opened.tree);
@@ -402,7 +418,7 @@ test('⌘C ⌘V：粘回原文件夹叫「名字 副本」；粘到别的文件�
   await page.keyboard.press('Meta+C');
   await page.keyboard.press('Meta+V');
   await expect(workbench.row(opened, 'README 副本.md')).toHaveAttribute('aria-selected', 'true');
-  await expect(readFile(join(folder, 'README 副本.md'), 'utf8')).resolves.toContain('第二行');
+  await expect.poll(() => contentOnDisk(join(folder, 'README 副本.md'))).toContain('第二行');
 
   await workbench.row(opened, 'docs').click({ ...WITHOUT_SCROLLING, button: 'right' });
   await page.getByRole('menuitem', { name: /^粘贴/ }).click(WITHOUT_SCROLLING);
@@ -425,10 +441,10 @@ test('⌘X ⌘V：剪切的行变淡，粘贴时挪过去；⌘Z 挪回来（需
   await page.keyboard.press('Meta+V');
   await expect(workbench.row(opened, 'docs')).toHaveAttribute('aria-expanded', 'true');
   await expect(workbench.row(opened, 'file2.txt')).toHaveAttribute('aria-level', '2');
-  await expect(readFile(join(folder, 'docs', 'file2.txt'), 'utf8')).resolves.toBe('2');
+  await expect.poll(() => contentOnDisk(join(folder, 'docs', 'file2.txt'))).toBe('2');
   await page.keyboard.press('Meta+Z');
   await expect(workbench.row(opened, 'file2.txt')).toHaveAttribute('aria-level', '1');
-  await expect(readFile(join(folder, 'file2.txt'), 'utf8')).resolves.toBe('2');
+  await expect.poll(() => contentOnDisk(join(folder, 'file2.txt'))).toBe('2');
 });
 
 test('拖到文件夹上是挪，停在收起的文件夹上自己展开；按住 ⌥ 是拷（需求 0083）', async ({ page }) => {
@@ -439,7 +455,7 @@ test('拖到文件夹上是挪，停在收起的文件夹上自己展开；按�
   await workbench.liftAndMoveTo(from, await workbench.centerOf(workbench.row(opened, 'docs')));
   await expect(workbench.row(opened, 'docs')).toHaveAttribute('aria-expanded', 'true');
   await workbench.page.mouse.up();
-  await expect(readFile(join(folder, 'docs', 'file10.txt'), 'utf8')).resolves.toBe('10');
+  await expect.poll(() => contentOnDisk(join(folder, 'docs', 'file10.txt'))).toBe('10');
   await expect(workbench.row(opened, 'file10.txt')).toHaveAttribute('aria-level', '2');
 
   const readme = await workbench.centerOf(workbench.row(opened, 'README.md'));
@@ -447,7 +463,7 @@ test('拖到文件夹上是挪，停在收起的文件夹上自己展开；按�
   await page.keyboard.down('Alt');
   await workbench.page.mouse.up();
   await page.keyboard.up('Alt');
-  await expect(readFile(join(folder, 'src', 'README.md'), 'utf8')).resolves.toContain('第二行');
+  await expect.poll(() => contentOnDisk(join(folder, 'src', 'README.md'))).toContain('第二行');
   await expect(readFile(join(folder, 'README.md'), 'utf8')).resolves.toContain('第二行');
 });
 
