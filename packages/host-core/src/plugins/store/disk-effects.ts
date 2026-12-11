@@ -9,7 +9,7 @@ type DiskEffect = Extract<StoreEffect, { type: 'delete-version' | 'trash-version
 export type RuntimeEffect = Exclude<StoreEffect, DiskEffect>;
 
 /**
- * 一个插件的数据在哪：配置服务、状态服务各报自己那份（`filesOf`），以后加密钥（K14）。插件仓不自己拼别人地盘上的路径。
+ * 一个插件的数据在哪：配置服务、状态服务、密钥保管各报自己那份（`filesOf`）。插件仓不自己拼别人地盘上的路径。
  * 报的路径不在也没关系。
  */
 export type PluginDataLocator = (id: PluginId) => readonly string[];

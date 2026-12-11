@@ -476,6 +476,18 @@ importers:
         specifier: workspace:*
         version: link:../../../../plugins/demo-service
 
+  tests/fixtures/plugins/secret-keeper:
+    dependencies:
+      '@openatelier/sdk':
+        specifier: workspace:*
+        version: link:../../../../packages/sdk
+
+  tests/fixtures/plugins/secret-thief:
+    dependencies:
+      '@openatelier/sdk':
+        specifier: workspace:*
+        version: link:../../../../packages/sdk
+
   tests/fixtures/plugins/test-cards:
     dependencies:
       '@openatelier/sdk':

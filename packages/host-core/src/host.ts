@@ -4,7 +4,6 @@ import {
   PRIVATE_WORKSPACES_DIRECTORY,
   RELEASE_REPOSITORY,
   RELEASE_SITE_URL,
-  SECRETS_DIRECTORY,
   type HostId,
 } from '@openatelier/protocol';
 import {
@@ -21,7 +20,6 @@ import { provideConfigService } from './config/config-service.ts';
 import { HostConfigService } from './config/host-config.ts';
 import { HostServer, type ServerContext } from './connection/host-server.ts';
 import { provideFsService } from './fs/fs-service.ts';
-import { secureSecretsDirectory } from './fs/secure-secrets-directory.ts';
 import {
   issueWindowCredential,
   loadHostId,
@@ -41,6 +39,7 @@ import { preparePluginStore, type PluginStoreStartup } from './plugins/plugin-st
 import type { RepoPluginSource } from './plugins/repo-candidate.ts';
 import { providePluginsService } from './plugins/plugins-remote.ts';
 import { PluginStore } from './plugins/store/plugin-store.ts';
+import { SecretStore } from './secrets/secret-store.ts';
 import { HostStateService } from './state/host-state.ts';
 import { provideStateService } from './state/state-service.ts';
 import { provideHostService } from './remote/host-service.ts';
@@ -242,8 +241,8 @@ interface CoreServices {
 
 /**
  * 配置、状态、插件三个服务：前两个按调用方认插件，认法只有插件服务一个出处，所以一起建。归属解析只在插件调用
- * 配置、状态时才执行，那时插件服务早就建好了。建插件服务之前先整理插件仓（移除撤下的系统插件要配置、状态的数据位置），
- * 再读这次要登记的插件；三个都建完整了才开始加载插件。
+ * 配置、状态时才执行，那时插件服务早就建好了。建插件服务之前先整理插件仓（移除撤下的系统插件要配置、状态、密钥的数据位置），
+ * 再读这次要登记的插件；三个都建完整了才开始加载插件。密钥保管也在这里建：插件服务拿它给后台部分拼 `ctx.secrets`。
  */
 async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices> {
   const { root, app, timers, options } = parts;
@@ -255,9 +254,15 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
   const paths: HostPaths = { privateWorkspaces: join(home, PRIVATE_WORKSPACES_DIRECTORY) };
   root.provide('paths', paths);
   await config.start();
+  const secrets = new SecretStore({ home, logger: root.logger('secrets') });
+  await secrets.start();
   const logger = root.logger('plugins');
   const store = new PluginStore({ home, logger });
-  const dataLocators: PluginDataLocator[] = [(id) => config.filesOf(id), (id) => state.filesOf(id)];
+  const dataLocators: PluginDataLocator[] = [
+    (id) => config.filesOf(id),
+    (id) => state.filesOf(id),
+    (id) => secrets.filesOf(id),
+  ];
   const prepared = await preparePluginStore({
     store,
     feed: parts.feed,
@@ -279,6 +284,7 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
     ...(options.repoPlugins === undefined ? {} : { repoPlugins: options.repoPlugins }),
     config,
     state,
+    secrets,
     timers,
   });
   return { config, state, plugins, catalog: prepared.catalog };
@@ -344,9 +350,6 @@ export async function createHost(options: HostOptions): Promise<Host> {
   await provideCoreServices(hub, { home, userHome, timers, ...services, appUpdate });
   const testServices = await startTestServices(root, options.testServices ?? []);
   const logger = root.logger('host');
-  await secureSecretsDirectory(join(home, SECRETS_DIRECTORY), (message) =>
-    logger.warn('%s', message),
-  );
   const server = new HostServer({
     hub,
     identity: { hostId, hostEpoch, hostVersion: appVersion },

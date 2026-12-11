@@ -1,0 +1,35 @@
+{
+  "formatVersion": 2,
+  "id": "tester.secret-keeper",
+  "name": {
+    "zh-CN": "存密钥",
+    "en": "Secret keeper"
+  },
+  "description": {
+    "zh-CN": "个人插件夹具（甲）：存一个密钥拿到引用，再用引用换回明文（需求 0248，只在测试里打包）",
+    "en": "Personal plugin fixture (A): stores a secret, gets a reference and resolves it back (spec 0248, packed only in tests)"
+  },
+  "categories": ["dev"],
+  "capabilities": [
+    {
+      "text": {
+        "zh-CN": "存一个密钥",
+        "en": "Stores a secret"
+      },
+      "risk": "mid"
+    }
+  ],
+  "provides": {
+    "services": [
+      {
+        "name": "tester.secret-keeper/vault",
+        "version": "1.0",
+        "side": "host",
+        "title": {
+          "zh-CN": "保险箱：存密钥、换回明文",
+          "en": "Vault: stores secrets and reveals them"
+        }
+      }
+    ]
+  }
+}

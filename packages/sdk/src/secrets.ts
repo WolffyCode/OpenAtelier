@@ -1,5 +1,4 @@
-/** 密钥的引用：`secret:<插件 id>/<名字>`，可以存进配置；只有存它的那个插件换得回明文（需求 0238，设计第 5.7 节）。 */
-export type SecretRef = string & { readonly __brand: 'SecretRef' };
+import type { SecretRef } from '@openatelier/protocol';
 
 /** 列出来的一个密钥：名字、引用、最后改的时间。不带明文。 */
 export interface SecretListing {

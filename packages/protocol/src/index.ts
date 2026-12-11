@@ -22,5 +22,6 @@ export * from './plugin-kinds.ts';
 export * from './plugin-manifest.ts';
 export * from './plugins.ts';
 export * from './release-index.ts';
+export * from './secrets.ts';
 export * from './state.ts';
 export * from './workspaces.ts';

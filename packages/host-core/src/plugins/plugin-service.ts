@@ -11,6 +11,7 @@ import {
 } from '@openatelier/sdk';
 import type { Context, Fiber, Logger } from 'cordis';
 import type { HostConfigService } from '../config/host-config.ts';
+import type { SecretStore } from '../secrets/secret-store.ts';
 import type { HostStateService } from '../state/host-state.ts';
 import type { HostTimers } from '../timers.ts';
 import {
@@ -56,6 +57,8 @@ export interface PluginServiceParts {
   readonly config: HostConfigService;
   /** 插件在 `shared` 里声明的状态登记在这里。 */
   readonly state: HostStateService;
+  /** 后台部分的 `ctx.secrets` 从这里按插件 id 拿。 */
+  readonly secrets: SecretStore;
   readonly timers: HostTimers;
 }
 
@@ -296,8 +299,9 @@ export class PluginService {
     }
     const dataDir = join(this.parts.home, DATA_DIRECTORY_NAME, candidate.id);
     const self: PluginSelf = { id: candidate.id, version: candidate.manifest.version, dataDir };
-    const scope = this.parts.root.isolate('self');
+    const scope = this.parts.root.isolate('self').isolate('secrets');
     scope.provide('self', self);
+    scope.provide('secrets', this.parts.secrets.apiFor(candidate.id));
     const loader: HostLoader = new HostLoader({
       id: candidate.id,
       scope,

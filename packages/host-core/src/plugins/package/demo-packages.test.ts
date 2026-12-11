@@ -62,13 +62,15 @@ describe('demo 和个人插件夹具现打成包（需求 0243）', () => {
   );
 
   test(
-    '四个个人插件夹具不签名打得出，按签名算是个人插件（A6）',
+    '六个个人插件夹具不签名打得出，按签名算是个人插件（0243 A6；两个密钥夹具是 0248 A7）',
     async () => {
       for (const source of [
         PLUGIN_SOURCES.greeterNew,
         PLUGIN_SOURCES.greeterPlain,
         PLUGIN_SOURCES.greeterTakes,
         PLUGIN_SOURCES.badge,
+        PLUGIN_SOURCES.secretKeeper,
+        PLUGIN_SOURCES.secretThief,
       ]) {
         const { packed, verified } = await packAndVerify(root, { source, version: '0.1.0-beta' });
         expect(packed.isSigned).toBe(false);

@@ -25,7 +25,10 @@ const MAX_OUTPUT_BYTES = 16_777_216; // 16 MiB
  */
 const PACK_TIMEOUT_MS = 60_000;
 
-/** 仓库里能现打的插件源码（需求 0243）：两个 demo 的 v1，四个个人插件夹具。路径相对仓库根。 */
+/**
+ * 仓库里能现打的插件源码（需求 0243、0248）：两个 demo 的 v1，六个个人插件夹具（四个插口子的、两个存取密钥的）。
+ * 路径相对仓库根。
+ */
 export const PLUGIN_SOURCES = {
   demoService: 'plugins/demo-service',
   demoCard: 'plugins/demo-card',
@@ -35,6 +38,8 @@ export const PLUGIN_SOURCES = {
   greeterPlain: 'tests/fixtures/plugins/greeter-plain',
   greeterTakes: 'tests/fixtures/plugins/greeter-takes',
   badge: 'tests/fixtures/plugins/badge',
+  secretKeeper: 'tests/fixtures/plugins/secret-keeper',
+  secretThief: 'tests/fixtures/plugins/secret-thief',
 } as const;
 
 /**

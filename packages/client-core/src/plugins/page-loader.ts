@@ -80,6 +80,25 @@ function selfOf(entry: RegistryEntry): PluginSelf {
   };
 }
 
+const NO_SECRETS_ON_PAGE = '前端部分没有 ctx.secrets：密钥只在后台部分存取';
+// 不是插件在用密钥、而是别的代码顺手碰一下的：`await`、`JSON.stringify` 会读这两个，放行，别让它们抛
+const PASS_THROUGH_PROPERTIES: ReadonlySet<string> = new Set(['then', 'toJSON']);
+
+/**
+ * 前端部分的 `ctx.secrets`（需求 0248）：类型上就没有（sdk 的 `PagePluginContext`），运行时读 `put`、`resolve` 这些都抛
+ * 一句中文。不挂的话 cordis 也会抛，可只说 cannot get property，看不出为什么。符号属性放行：cordis 取服务时要查它上面的
+ * 标记，`util.inspect` 也只读符号。
+ */
+const PAGE_SECRETS: unknown = new Proxy(Object.freeze({}), {
+  get(_target, property) {
+    const isPassThrough = typeof property === 'symbol' || PASS_THROUGH_PROPERTIES.has(property);
+    if (isPassThrough) {
+      return undefined;
+    }
+    throw new Error(NO_SECRETS_ON_PAGE);
+  },
+});
+
 /**
  * 页面的插件加载器（需求 0242、0250，方案第 1.1 节的 `PageLoader`）：触发器叫它时才起一个插件的前端部分——先同源取一次
  * `page.js`，取不到只在这个窗口算；取得到再 import、建 fiber、跑 `apply`，10 秒没完算起不来；结果经 `reportPageStart`
@@ -183,8 +202,9 @@ export class PageLoader {
       apply: (outer: Context) => {
         // 身份挂在真的 fiber 上：plugin() 返回的是包了一层 then 的对象，登记表从调用方往上找到的是这个
         this.options.pluginTable.attach(outer.fiber, pluginIdentityOf(entry));
-        const scope = outer.isolate('self');
+        const scope = outer.isolate('self').isolate('secrets');
         scope.provide('self', selfOf(entry));
+        scope.provide('secrets', PAGE_SECRETS);
         scope.plugin({
           name: entry.id,
           inject: [...module.inject],
