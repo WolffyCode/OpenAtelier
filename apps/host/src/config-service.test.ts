@@ -2,23 +2,35 @@
 // 文件怎么读、怎么写的细节由 host-core 里 config/ 的单测验。
 import { lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { configStateSchema, type ConfigChange, type HostFrame } from '@openatelier/sdk';
-import { connectProtocolClient, frameOf } from '@openatelier/testkit/node';
+import {
+  configStateSchema,
+  pluginsContract,
+  wireName,
+  type ConfigChange,
+  type HostFrame,
+} from '@openatelier/sdk';
+import { connectProtocolClient, frameOf, PLUGIN_SOURCES } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import {
   startExampleHostInProcess,
   startExampleHostProcess,
   type ExampleHost,
 } from './testing/example-hosts.ts';
-import { call, nextId, nextPluginChange, openClient } from './testing/protocol-session.ts';
+import { call, nextId, openClient } from './testing/protocol-session.ts';
 import { errorCodeOf } from './testing/fs-connection.ts';
 
 const HOST_START_TIMEOUT_MS = 30_000;
 
 const HOSTS: readonly [string, () => Promise<ExampleHost>][] = [
-  ['真实进程', startExampleHostProcess],
+  ['真实进程', () => startExampleHostProcess()],
   ['进程内', () => startExampleHostInProcess()],
 ];
+// 插件配置那一组：插件仓里装着 test-cards（它的 shared 声明配置分类 alice.test-cards）
+const HOSTS_WITH_CARDS: readonly [string, () => Promise<ExampleHost>][] = [
+  ['真实进程', () => startExampleHostProcess([PLUGIN_SOURCES.testCards])],
+  ['进程内', () => startExampleHostInProcess(undefined, [PLUGIN_SOURCES.testCards])],
+];
+const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
 
 type StateFrame = Extract<HostFrame, { t: 'sub.open' | 'sub.event' }>;
 
@@ -119,7 +131,7 @@ describe.each(HOSTS)('配置服务（%s）', (_label, startHost) => {
   });
 });
 
-describe.each(HOSTS)('插件配置生命周期（%s，0109）', (_label, startHost) => {
+describe.each(HOSTS_WITH_CARDS)('插件配置生命周期（%s，0109、0242）', (_label, startHost) => {
   test('停用 reset 订阅且文件保留，重订 NOT_FOUND，再启用读回', async () => {
     const host = await startHost();
     const { client } = await openClient(host);
@@ -151,16 +163,18 @@ describe.each(HOSTS)('插件配置生命周期（%s，0109）', (_label, startHo
           await readFile(join(host.home, 'config', 'plugins', `${category}.json`), 'utf8'),
         ),
       ).toMatchObject({ isOn: true });
-      const installed = nextId('installed');
-      client.send({ t: 'sub', id: installed, topic: 'plugins.installed', args: {} });
-      await client.next(frameOf('sub.open', installed));
+      const registry = nextId('registry');
+      client.send({ t: 'sub', id: registry, topic: REGISTRY_TOPIC, args: {} });
+      await client.next(frameOf('sub.open', registry));
       await writeFile(join(host.home, 'config', 'plugins.json'), '{}');
-      // 停用的收尾可能晚于开场才报（「等待中」）：等到它真的又在跑了、配置分类登记回去，再去订
-      await nextPluginChange(
-        client,
-        installed,
-        (plugin) => plugin.id === category && plugin.state === 'running',
-      );
+      // 注册表推回它的时候，它的 shared 已经起好、配置分类登记回去了，再去订
+      for (;;) {
+        const event = await client.next(frameOf('sub.event', registry));
+        const { changed } = pluginsContract.topics.registry.event.parse(event.data);
+        if (changed.some((entry) => entry.id === category)) {
+          break;
+        }
+      }
       const resumed = nextId('plugin-config');
       client.send({ t: 'sub', id: resumed, topic: 'config.values', args: { category } });
       expect((await client.next(frameOf('sub.open', resumed))).data).toMatchObject({

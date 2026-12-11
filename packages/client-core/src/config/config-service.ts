@@ -106,8 +106,7 @@ export class ConfigService extends Service implements ConfigStore {
 
   private assertAccess(config: ConfigDefinition, operation: 'read' | 'write'): void {
     const identity = this.roster.identityOf(this.ctx.fiber);
-    const owner =
-      identity === undefined ? undefined : { id: identity.manifest.id, role: identity.role };
+    const owner = identity === undefined ? undefined : { id: identity.id, kind: identity.kind };
     assertConfigAccess(config.category, operation, owner);
   }
 

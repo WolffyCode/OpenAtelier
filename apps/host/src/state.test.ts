@@ -1,19 +1,11 @@
-// 插件状态的 host 契约测试（需求 0110）：起真实的 host 进程（入口 testing/plugin-lab-host.ts，装着 demo-backend），
+// 插件状态的 host 契约测试（需求 0110、0242）：起真实的 host 进程（入口 testing/example-host.ts，插件仓里装着 demo-backend），
 // 直接收发协议帧。文件怎么读、怎么写、怎么排队的细节由 host-core 里 state/ 的单测验。
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  pluginsContract,
-  stateContract,
-  STATE_VALUE_MAX_BYTES,
-  z,
-  wireName,
-  type HostFrame,
-  type PluginInfo,
-} from '@openatelier/sdk';
+import { stateContract, STATE_VALUE_MAX_BYTES, z, type HostFrame } from '@openatelier/sdk';
 import {
   frameOf,
+  removePluginHome,
   startHostProcess,
   waitUntil,
   type HostProcess,
@@ -21,12 +13,12 @@ import {
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { errorCodeOf } from './testing/fs-connection.ts';
-import { DEMO_BACKEND } from './testing/plugin-lab.ts';
-import { call, nextId, nextPluginChange, openClient } from './testing/protocol-session.ts';
+import { DEMO_BACKEND, labHome } from './testing/plugin-lab.ts';
+import { call, nextId, openClient } from './testing/protocol-session.ts';
 
-const LAB_ENTRY = new URL('testing/plugin-lab-host.ts', import.meta.url);
-// 起真实进程要几百毫秒，机器忙时更久
-const HOST_START_TIMEOUT_MS = 30_000;
+const LAB_ENTRY = new URL('testing/example-host.ts', import.meta.url);
+// 现构建插件、起真实进程，机器忙时要十几秒
+const HOST_START_TIMEOUT_MS = 60_000;
 const STATE_NAME = 'count';
 const STATE_TOPIC = 'state.changes';
 const REF = { plugin: DEMO_BACKEND.id, name: STATE_NAME };
@@ -91,30 +83,27 @@ function watchCount(client: ProtocolClient) {
   };
 }
 
-/** 订上 `plugins.installed`，等某个插件满足条件的那条变化。 */
-function watchInstalled(client: ProtocolClient) {
-  const id = nextId('installed');
-  client.send({ t: 'sub', id, topic: wireName(pluginsContract, 'installed'), args: {} });
-  return {
-    id,
-    async waitFor(matches: (plugin: PluginInfo) => boolean): Promise<void> {
-      await nextPluginChange(client, id, matches);
-    },
-  };
+/** 在 `config/plugins.json` 里停用、启用 demo-backend（host 跟着这个文件起停插件）。 */
+function setBackendEnabled(home: string, isEnabled: boolean): Promise<void> {
+  const plugins = isEnabled ? {} : { [DEMO_BACKEND.id]: { enabled: false } };
+  return writeFile(join(home, 'config', 'plugins.json'), JSON.stringify({ plugins }));
 }
 
 describe('插件状态（真实 host 进程）', () => {
+  let home: string;
   let host: HostProcess;
   let client: ProtocolClient;
 
   beforeAll(async () => {
-    host = await startHostProcess({ entry: LAB_ENTRY });
+    home = await labHome();
+    host = await startHostProcess({ entry: LAB_ENTRY, home });
     ({ client } = await openClient(host));
   }, HOST_START_TIMEOUT_MS);
 
   afterAll(async () => {
     client.close();
     await host.stop();
+    await removePluginHome(home);
   });
 
   test('welcome 的服务表里有核心服务 state', async () => {
@@ -198,29 +187,26 @@ describe('插件状态（真实 host 进程）', () => {
     const before = await getCount(client);
     const watch = watchCount(client);
     expect(await watch.next()).toEqual(before);
-    const installed = watchInstalled(client);
-    await client.next(frameOf('sub.open', installed.id));
 
-    await call(client, 'plugins.setEnabled', { id: DEMO_BACKEND.id, enabled: false });
+    await setBackendEnabled(host.home, false);
     // 撤登记的那一下：这条订阅被 reset，之后状态读不到
     await client.next(frameOf('sub.reset', watch.id));
     expect(errorCodeOf((await call(client, 'state.get', REF)).result)).toBe(NOT_FOUND);
     expect(JSON.parse(await readFile(stateFile(host.home), 'utf8')).value).toBe(before.value);
     expect(await watchCount(client).closedCode()).toBe(NOT_FOUND);
 
-    await call(client, 'plugins.setEnabled', { id: DEMO_BACKEND.id, enabled: true });
+    await setBackendEnabled(host.home, true);
     await waitUntilRegistered(client);
     expect(await getCount(client)).toEqual(before);
     const again = watchCount(client);
     expect(await again.next()).toEqual(before);
-    client.send({ t: 'unsub', id: installed.id });
   });
 });
 
 test(
   'host 停了，用同一个数据目录再起：计数还在，revision 接着往上加',
   async () => {
-    const home = await mkdtemp(join(tmpdir(), 'openatelier-state-restart-'));
+    const home = await labHome();
     const first = await startHostProcess({ entry: LAB_ENTRY, home });
     let second: HostProcess | undefined;
     try {
@@ -255,7 +241,7 @@ test(
     } finally {
       await second?.stop();
       await first.stop();
-      await rm(home, { recursive: true, force: true });
+      await removePluginHome(home);
     }
   },
   HOST_START_TIMEOUT_MS,

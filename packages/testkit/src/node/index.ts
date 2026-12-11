@@ -12,7 +12,7 @@ export {
   type FakeAgentsControl,
   type FakeAgentsHost,
 } from './fake-agents-host.ts';
-export { fakeAgentsPlugin } from './fake-agents-plugin.ts';
+export { fakeAgentsServices } from './fake-agents-services.ts';
 export {
   isConversationTurn,
   startFakeModelServer,
@@ -42,6 +42,9 @@ export {
 export {
   combineOverlays,
   CRASH_ON_IMPORT,
+  installPluginFixture,
+  removePluginHome,
+  startHostWithPlugins,
   overlaidPluginCopy,
   packPluginFixture,
   PLUGIN_SOURCES,
@@ -50,6 +53,7 @@ export {
   type PluginFixtureRequest,
   type PluginOverlay,
 } from './plugin-fixtures.ts';
+export { RECORDED_SCRIPT, startRecordingHost, type RecordingHost } from './recording-host.ts';
 export {
   startHostIn,
   startHostProcess,

@@ -1,4 +1,4 @@
-import { bundledPluginsSchema, type SharedModuleName, z } from '@openatelier/sdk';
+import { PLUGIN_FILES_PATH, type SharedModuleName, z } from '@openatelier/sdk';
 import react from '@vitejs/plugin-react';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -10,6 +10,7 @@ import {
   defineConfig,
   type HtmlTagDescriptor,
   type Plugin,
+  type ProxyOptions,
   type ResolvedConfig,
   type Rolldown,
 } from 'vite';
@@ -35,7 +36,7 @@ import {
 import {
   APP_VERSION_MODULE,
   appVersionSource,
-  BUNDLED_PLUGINS_MODULE,
+  fixtureRegistryEntryOf,
   TEST_PLUGINS_MODULE,
   pluginTableSource,
   type PluginTableEntry,
@@ -44,17 +45,16 @@ import {
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const WEB_ROOT = fileURLToPath(new URL('.', import.meta.url));
 const APP_VERSION_SCRIPT = join(REPO_ROOT, 'scripts', 'release', 'app-version.ts');
-const BUNDLED_PLUGINS_FILE = join(REPO_ROOT, 'plugins', 'bundled.json');
 const TEST_PLUGINS_DIR = join(REPO_ROOT, 'tests', 'fixtures', 'plugins');
 const TEST_PLUGINS_FILE = join(TEST_PLUGINS_DIR, 'test-build.json');
-const CLIENT_ENTRY = join('src', 'client', 'index.ts');
 // Rollup 的约定：虚拟模块解析出来的 id 前面加 \0，别的插件就不会去碰它
 const VIRTUAL_PREFIX = '\0';
 
-// 测试构建当第三方装的夹具插件，和一开始停不停用
+// 测试构建编进页面的夹具插件（需求 0242）：只列 id，清单是第 2 版
+const TEST_BUILD_FORMAT = 2;
 const testPluginsSchema = z.strictObject({
-  formatVersion: z.literal(1),
-  plugins: z.array(z.strictObject({ id: z.string(), isDisabled: z.boolean() })),
+  formatVersion: z.literal(TEST_BUILD_FORMAT),
+  plugins: z.array(z.string()),
 });
 
 function readJson(path: string): unknown {
@@ -67,48 +67,18 @@ function directoryOf(root: string, pluginId: string): string {
   return join(root, name);
 }
 
-function hasClientHalf(directory: string): boolean {
-  return existsSync(join(directory, CLIENT_ENTRY));
-}
-
-function tableEntryOf(
-  directory: string,
-  entry: Omit<PluginTableEntry, 'manifest' | 'packageName'>,
-): PluginTableEntry {
-  const packageJson = z
-    .object({ name: z.string() })
-    .parse(readJson(join(directory, 'package.json')));
-  return {
-    ...entry,
-    manifest: readJson(join(directory, 'plugin.json')),
-    packageName: packageJson.name,
-  };
-}
-
-// 出厂清单里有前端半的插件：只有后台半的（引擎）由 host 装。打空壳版（`OPENATELIER_EMPTY_SHELL=1`，需求 0224）时
-// 一个都不编进来，只验「0 个插件也能起来」
-function bundledEntries(): PluginTableEntry[] {
-  if (process.env.OPENATELIER_EMPTY_SHELL === '1') {
-    return [];
-  }
-  const bundled = bundledPluginsSchema.parse(readJson(BUNDLED_PLUGINS_FILE));
-  return bundled.plugins
-    .map((plugin) => ({ plugin, directory: directoryOf(join(REPO_ROOT, 'plugins'), plugin.id) }))
-    .filter(({ directory }) => hasClientHalf(directory))
-    .map(({ plugin, directory }) =>
-      tableEntryOf(directory, { id: plugin.id, role: plugin.role, isDisabled: false }),
-    );
-}
-
 function testPluginEntries(): PluginTableEntry[] {
   const testBuild = testPluginsSchema.parse(readJson(TEST_PLUGINS_FILE));
-  return testBuild.plugins.map((plugin) =>
-    tableEntryOf(directoryOf(TEST_PLUGINS_DIR, plugin.id), {
-      id: plugin.id,
-      role: 'third-party',
-      isDisabled: plugin.isDisabled,
-    }),
-  );
+  return testBuild.plugins.map((id) => {
+    const directory = directoryOf(TEST_PLUGINS_DIR, id);
+    const packageJson = z
+      .object({ name: z.string() })
+      .parse(readJson(join(directory, 'package.json')));
+    return {
+      entry: fixtureRegistryEntryOf(readJson(join(directory, 'plugin.json'))),
+      packageName: packageJson.name,
+    };
+  });
 }
 
 const releaseKeysSchema = z.strictObject({
@@ -143,10 +113,9 @@ function buildInfoOf(mode: string): AppBuildInfo {
   });
 }
 
-// 出厂插件表、夹具插件表（仅测试构建有内容）、版本号由构建现生成，入口的源码里没有插件 id、不 import 插件包
+// 夹具插件表（仅测试构建有内容）、版本号由构建现生成，入口的源码里没有插件 id、不 import 插件包
 function generatedModules(mode: string, info: AppBuildInfo): Plugin {
   const sources: Readonly<Record<string, () => string>> = {
-    [BUNDLED_PLUGINS_MODULE]: () => pluginTableSource('bundledPlugins', bundledEntries()),
     [TEST_PLUGINS_MODULE]: () =>
       pluginTableSource('testPlugins', mode === 'test' ? testPluginEntries() : []),
     [APP_VERSION_MODULE]: () => appVersionSource(info.version),
@@ -366,9 +335,25 @@ function sharedModulesForBuild(): Plugin {
   };
 }
 
+const localHostSchema = z.object({ address: z.string() });
+
+/**
+ * 开发服务器把页面的 `/plugins/` 转给开发 host（需求 0242，方案第 2.10 节）：页面一律从自己的源取插件的前端部分，开发页面的
+ * 源是 Vite，文件在开发 host 那里。转去的地址跟页面连 host 的是同一台（`scripts/dev-web.ts` 交的
+ * `VITE_OPENATELIER_LOCAL_HOST`）；没有它（只开页面、测试构建）就不转。
+ */
+export function pluginFilesProxy(localHost: string | undefined): Record<string, ProxyOptions> {
+  if (localHost === undefined) {
+    return {};
+  }
+  const { address } = localHostSchema.parse(JSON.parse(localHost));
+  return { [PLUGIN_FILES_PATH]: { target: `http://${new URL(address).host}` } };
+}
+
 export default defineConfig(({ mode }) => {
   const info = buildInfoOf(mode);
   return {
+    server: { proxy: pluginFilesProxy(process.env.VITE_OPENATELIER_LOCAL_HOST) },
     // 都往 <head> 最前面放的，排在后面的插件放得更靠前：首屏脚本要在共享模块的样式之前，所以排在它们后面
     plugins: [
       generatedModules(mode, info),

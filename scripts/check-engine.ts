@@ -24,6 +24,7 @@ import {
   type EngineTarget,
 } from './lib/engine-contract.ts';
 import { describeQueue, holdMachineLock } from './lib/machine-lock.ts';
+import { isPendingPath } from './lib/pending-plugins.ts';
 
 const ENGINE_SUITE = ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.engine.config.ts'];
 const EXACT_VERSION_PATTERN = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
@@ -151,6 +152,14 @@ function selectedTarget(): { readonly target: EngineTarget; readonly source: str
     return { target, source: tarballDirectory };
   }
   return undefined;
+}
+
+// 引擎还在待改造名单里（需求 0242）：冻结着、不加载，契约测试跑不起来，也不该跑
+if (isPendingPath(ENGINE_PLUGIN_DIR)) {
+  console.log(
+    '引擎还没改造（在待改造名单 scripts/lib/pending-plugins.ts 里），跳过引擎契约测试和主链路验收',
+  );
+  process.exit(0);
 }
 
 const selection = selectedTarget();

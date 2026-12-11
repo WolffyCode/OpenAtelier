@@ -53,14 +53,6 @@ export {
   type ResolvedAppearance,
   type TextSizeName,
 } from './appearance.ts';
-export {
-  BUNDLED_PLUGIN_ROLES,
-  BUNDLED_PLUGINS_FORMAT,
-  BUNDLED_UPDATE_MODES,
-  bundledPluginsSchema,
-  type BundledPlugin,
-  type BundledPlugins,
-} from './bundled-plugins.ts';
 export { createCancellation, type Cancellation } from './cancellation.ts';
 export { assertConfigAccess } from './config-access.ts';
 export {
@@ -164,25 +156,19 @@ export {
   type OverlaySpec,
 } from './overlays.ts';
 export type { PlatformCapabilities } from './platform.ts';
-export type { InstalledPlugin, InstalledPlugins } from './installed-plugins.ts';
 export {
   isPluginDiagnosticCode,
-  isPluginRole,
   isPluginServiceName,
   isPluginState,
   isStoppedByHost,
-  PLUGIN_API_LEVEL,
-  PLUGIN_API_MIN_LEVEL,
   PLUGIN_DIAGNOSTIC_CODES,
   PLUGIN_MAX_FAILURES,
-  PLUGIN_ROLES,
   PLUGIN_SERVICES,
   PLUGIN_API_LEVELS,
   PLUGIN_STATES,
   type AppInfo,
   type PluginDiagnostic,
   type PluginDiagnosticCode,
-  type PluginRole,
   type PluginCaller,
   type PluginSelf,
   type PluginServiceInfo,
@@ -198,30 +184,7 @@ export {
   type ExtensionPointReader,
   type RuntimeOf,
 } from './extensions.ts';
-export { isPluginLinkUsable, pluginLinkOf, type PluginLink } from './plugin-link.ts';
 export { type SecretListing, type SecretRef, type SecretsApi } from './secrets.ts';
-export {
-  apiCompatibilityOf,
-  CONTRIBUTION_KINDS,
-  contributionIdsOf,
-  CUSTOM_FIELD_PREFIX,
-  DECLARED_CONTRIBUTION_KINDS,
-  isReservedPluginId,
-  MAX_PLUGIN_CATEGORIES,
-  PLUGIN_CATEGORIES,
-  PLUGIN_MANIFEST_FORMAT,
-  pluginManifestJsonSchema,
-  readPluginManifest,
-  RESERVED_MANIFEST_FIELDS,
-  RESERVED_PLUGIN_NAMESPACE,
-  type ContributionItem,
-  type ContributionKind,
-  type ContributionKindName,
-  type ManifestReading,
-  type PluginCategory,
-  type PluginContributions,
-  type PluginManifest,
-} from './plugin-manifest.ts';
 export {
   effectiveKeys,
   formatShortcut,

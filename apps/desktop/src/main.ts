@@ -26,9 +26,9 @@ import {
 } from 'electron';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import {
   appMenuTemplate,
   menuLocaleOf,
@@ -37,6 +37,7 @@ import {
   swapBackRefusedDialogOf,
 } from './app-menu.ts';
 import { isAppPage, PAGE_URL, SCHEME } from './app-page.ts';
+import { createAppProtocolHandler } from './app-protocol.ts';
 import {
   launchRelay,
   prepareInstall,
@@ -77,7 +78,6 @@ const DEV_IDENTITY = { appName: 'OpenAtelier Dev', hostHomeName: '.openatelier-d
 // 测试时 OPENATELIER_HOME 指到临时目录，Mac 客户端自己的数据放在它下面这个子目录里
 const DESKTOP_DATA_DIRECTORY = 'desktop';
 const SHELL_ENVIRONMENT_TIMEOUT_MS = 10_000;
-const NOT_FOUND = 404;
 const KEYBOARD_PLATFORM = process.platform === 'darwin' ? 'mac' : 'other';
 // 不要系统标题栏，页面铺满整个窗口，红绿灯垫在页面左上角那块 76 × 32 的浮块上（需求 0197，设计第 10.3 节）。
 // titleBarOverlay 打开 Web 标准的 Window Controls Overlay：页面从 navigator.windowControlsOverlay 知道红绿灯露没露着，
@@ -245,17 +245,6 @@ app.setAboutPanelOptions({
   applicationVersion: appInfo.version,
   version: appInfo.commit,
 });
-
-/** 把 `openatelier://app/<路径>` 映射到浏览器端构建产物里的文件；出了产物目录的一律 404。 */
-function servePage(request: Request): Promise<Response> | Response {
-  const { pathname } = new URL(request.url);
-  const file = resolve(WEB_ROOT, `.${decodeURIComponent(pathname)}`);
-  const isInsideRoot = !relative(WEB_ROOT, file).startsWith('..');
-  if (!isInsideRoot) {
-    return new Response(null, { status: NOT_FOUND });
-  }
-  return net.fetch(pathToFileURL(file).toString());
-}
 
 /** 让页面把还没写的改动写进存储：等页面回复，最多等 {@link FLUSH_TIMEOUT_MS}。 */
 async function prepareToClose(window: BrowserWindow): Promise<void> {
@@ -578,7 +567,15 @@ function keepOnAppPage(window: BrowserWindow): void {
 }
 
 async function openMainWindow(): Promise<void> {
-  protocol.handle(SCHEME, servePage);
+  protocol.handle(
+    SCHEME,
+    createAppProtocolHandler({
+      webRoot: WEB_ROOT,
+      localHost: () => localHostReady,
+      fetch: (url) => net.fetch(url),
+      logUnavailable: (error) => console.error('插件文件转不到本机 host', error),
+    }),
+  );
   serveLocalHost();
   serveAppUpdate();
   settleAppUpdate();

@@ -96,27 +96,38 @@ function checkListing(
   return field === undefined ? undefined : mismatch(field);
 }
 
+function identityProblemOf(
+  manifest: ProductManifest,
+  signature: SignatureState,
+  isListedAsSystem: boolean,
+): PluginDiagnosticInfo | undefined {
+  const isSignedByUs = signature === 'valid';
+  if (manifest.id.startsWith(OFFICIAL_PLUGIN_ID_PREFIX) && !isSignedByUs) {
+    return { code: 'impostor' };
+  }
+  // id 前缀由清单 schema 守着（系统插件的 id 必须以它开头）；这里补另外两条
+  if (manifest.kind === 'system' && !(isSignedByUs && isListedAsSystem)) {
+    return { code: 'system-not-trusted' };
+  }
+  return undefined;
+}
+
 function checkIdentity(
   manifest: ProductManifest,
   signature: SignatureState,
   listed: ListedPackage | undefined,
 ): Failure | undefined {
-  const isSignedByUs = signature === 'valid';
-  if (manifest.id.startsWith(OFFICIAL_PLUGIN_ID_PREFIX) && !isSignedByUs) {
-    return failure('impostor');
-  }
-  // id 前缀由清单 schema 守着（系统插件的 id 必须以它开头）；这里补另外两条
-  const isListedAsSystem = listed?.entry.kind === 'system';
-  if (manifest.kind === 'system' && !(isSignedByUs && isListedAsSystem)) {
-    return failure('system-not-trusted');
+  const problem = identityProblemOf(manifest, signature, listed?.entry.kind === 'system');
+  if (problem !== undefined) {
+    return { ok: false, problem };
   }
   return checkListing(manifest, kindOf(manifest, signature), listed);
 }
 
-function checkPluginApi(
+function pluginApiProblemOf(
   manifest: ProductManifest,
   ranges: PackageExpectation['pluginApi'],
-): Failure | undefined {
+): PluginDiagnosticInfo | undefined {
   for (const side of SIDES) {
     const required = manifest.pluginApi[side];
     if (required === undefined) {
@@ -124,13 +135,25 @@ function checkPluginApi(
     }
     const range = ranges[side];
     if (required > range.level) {
-      return failure('api-too-new', { side, required, available: range.level });
+      return { code: 'api-too-new', params: { side, required, available: range.level } };
     }
     if (required < range.minLevel) {
-      return failure('api-too-old', { side, built: required, minimum: range.minLevel });
+      return { code: 'api-too-old', params: { side, built: required, minimum: range.minLevel } };
     }
   }
   return undefined;
+}
+
+/**
+ * 装好的一版加载前再过 ④ 的身份和 ⑤ 的接口级别（设计第 10.2 节）：插件仓核过文件以后签名的情况可能变了（比如官方插件
+ * 的 `plugin.sig` 被删了，`verifyBeforeLoad` 照样过）。总清单条目只在装的那一步比，装上时它已经是系统插件，这里不再比。
+ */
+export function loadProblemOf(
+  manifest: ProductManifest,
+  signature: SignatureState,
+  pluginApi: PackageExpectation['pluginApi'],
+): PluginDiagnosticInfo | undefined {
+  return identityProblemOf(manifest, signature, true) ?? pluginApiProblemOf(manifest, pluginApi);
 }
 
 /**
@@ -161,9 +184,9 @@ export async function verifyPluginPackage(
   if (identityFailure !== undefined) {
     return identityFailure;
   }
-  const apiFailure = checkPluginApi(manifest, expectation.pluginApi);
-  if (apiFailure !== undefined) {
-    return apiFailure;
+  const apiProblem = pluginApiProblemOf(manifest, expectation.pluginApi);
+  if (apiProblem !== undefined) {
+    return { ok: false, problem: apiProblem };
   }
   return { ok: true, manifest, kind: kindOf(manifest, signature) };
 }

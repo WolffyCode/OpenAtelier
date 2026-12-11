@@ -1,6 +1,5 @@
-// 契约测试起的 host 进程的入口：只装示例插件，不装出厂清单里的插件。内部引擎起一次要好几秒，
-// 它自己的行为在引擎契约测试里测，装在 host 里的整条链路在无头验收里测
+// 契约测试起的 host 进程的入口：只挂示例服务，插件仓是空的。内部引擎起一次要好几秒，它自己的行为在引擎契约测试里测
 import { runHostProcess } from '../run-host.ts';
-import { examplePlugins } from './example-hosts.ts';
+import { exampleServices } from './example-services.ts';
 
-await runHostProcess(examplePlugins);
+await runHostProcess({ testServices: [exampleServices] });

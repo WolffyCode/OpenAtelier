@@ -7,15 +7,13 @@ import {
   keybindingsConfig,
   z,
   type Context,
-  type PluginRole,
 } from '@openatelier/sdk';
+import type { PluginKind } from '@openatelier/protocol';
 import { afterEach, expect, test } from 'vitest';
 import { createTestHosts, settle, TEST_ENDPOINT } from '../hosts/testing.ts';
 import { createModelInstance } from '../models/model-instance.ts';
-import { TEST_APP } from '../plugins/app-info.ts';
-import { InstalledPluginsService } from '../plugins/installed-plugins-service.ts';
 import { PluginRoster } from '../plugins/plugin-roster.ts';
-import { testSourceOf } from '../plugins/testing.ts';
+import { startTestPlugin } from '../plugins/testing.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
 import { ConfigService } from './config-service.ts';
 
@@ -30,7 +28,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => root.fiber.dispose()));
 });
 
-async function setup(role: PluginRole) {
+async function setup(kind: PluginKind) {
   const testHosts = createTestHosts({ endpoint: { ...TEST_ENDPOINT, isLocal: true } });
   const { root } = testHosts;
   roots.push(root);
@@ -41,8 +39,6 @@ async function setup(role: PluginRole) {
     cache: { read: () => undefined, write: () => undefined },
   });
   const registry = new ComponentRegistryService(root, roster);
-  const plugins = new InstalledPluginsService(root, { roster, app: TEST_APP });
-  let pluginContext: Context | undefined;
   const model = defineModel({
     type: `${OWN.category}/settings`,
     params: z.object({}),
@@ -53,26 +49,23 @@ async function setup(role: PluginRole) {
       return { state: {}, commands: {} };
     },
   });
-  await plugins.install([
-    testSourceOf({
-      id: OWN.category,
-      role,
-      inject: ['config', 'components'],
-      components: [model.type],
-      apply(ctx) {
-        pluginContext = ctx;
-        ctx.components.register(
-          defineComponent({
-            model,
-            views: { web: { platform: 'web' } },
-            tab: { title: () => '设置', icon: () => 'house', isDirty: () => false },
-          }),
-        );
-      },
-    }),
-  ]);
+  const pluginContext = await startTestPlugin(root, roster, {
+    id: OWN.category,
+    kind,
+    inject: ['config', 'components'],
+    components: [model.type],
+    apply(ctx) {
+      ctx.components.register(
+        defineComponent({
+          model,
+          views: { web: { platform: 'web' } },
+          tab: { title: () => '设置', icon: () => 'house', isDirty: () => false },
+        }),
+      );
+    },
+  });
   const component = registry.get(model.type);
-  if (component === undefined || pluginContext === undefined) {
+  if (component === undefined) {
     throw new Error('插件没登记');
   }
   const instance = await createModelInstance({
@@ -85,10 +78,10 @@ async function setup(role: PluginRole) {
   return { ...testHosts, config, pluginContext, modelContext: instance.context };
 }
 
-test.each(['system', 'builtin', 'third-party'] as const)(
+test.each(['system', 'official', 'personal'] as const)(
   '%s 插件和外壳创建的模型都不能读取或修改别人的配置',
-  async (role) => {
-    const { pluginContext, modelContext, peer } = await setup(role);
+  async (kind) => {
+    const { pluginContext, modelContext, peer } = await setup(kind);
     for (const ctx of [pluginContext, modelContext]) {
       expect(ctx.config.get(generalConfig)).toEqual({ startup: 'last-canvas' });
       expect(ctx.config.get(OWN)).toEqual({ isOn: false });
@@ -125,8 +118,8 @@ test('system 模型能写通用、快捷键和外观配置', async () => {
   }
 });
 
-test.each(['builtin', 'third-party'] as const)('%s 模型写核心配置被拒，不发请求', async (role) => {
-  const { modelContext, peer } = await setup(role);
+test.each(['official', 'personal'] as const)('%s 模型写核心配置被拒，不发请求', async (kind) => {
+  const { modelContext, peer } = await setup(kind);
   peer.accept();
   for (const [config, key] of CORE_SETTINGS) {
     await expect(

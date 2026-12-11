@@ -1,12 +1,13 @@
+// 页面注册表里的一条（client-core 的测试帮手）：插件自己的测试只能 import testkit，从这里转出去
+export { testRegistryEntryOf } from '@openatelier/client-core';
 export { commandRisksOf } from './command-risks.ts';
 export { createTestChatRenderers, type TestChatRenderers } from './chat-renderers.ts';
-export { installTestPlugins, type TestPlugin, type TestPluginModule } from './test-plugins.ts';
-export { testHostReport, testManifestOf } from '@openatelier/client-core';
 export {
-  createTestInstalledPlugins,
-  type TestInstalledPlugins,
-  type TestInstalledPluginsOptions,
-} from './installed-plugins.ts';
+  installTestPlugins,
+  type TestPages,
+  type TestPlugin,
+  type TestPluginModule,
+} from './test-plugins.ts';
 export { createMemoryConfig, type MemoryConfig, type MemoryConfigUpdate } from './memory-config.ts';
 export { createMemoryState, type MemoryState } from './memory-state.ts';
 export { createRecordingOpen, type RecordingOpen } from './recording-open.ts';
@@ -16,7 +17,6 @@ export type {
   TestHook,
   TestHostsHook,
   TestOverlaysHook,
-  TestPluginsHook,
   TestStorageHook,
   TestTabSnapshot,
 } from './test-hook.ts';

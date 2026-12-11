@@ -13,7 +13,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';
 import { TEST_APP } from './app-info.ts';
-import { createTestLocalHost, testHostReport, testSourceOf } from './testing.ts';
+import { createTestLocalHost, createTestPageLoader, type TestPluginSpec } from './testing.ts';
 
 const PLUGIN = 'alice.owner';
 const COMPONENT = `${PLUGIN}/card`;
@@ -31,8 +31,8 @@ function probeModel(type: string, runtime: WorkbenchRuntime, contexts: Context[]
     create(ctx: Context, _params: Record<string, never>) {
       contexts.push(ctx);
       const identity = runtime.roster.identityOf(ctx.fiber);
-      expect(identity?.manifest.id).toBe(PLUGIN);
-      return { state: { owner: identity?.manifest.id, role: identity?.role }, commands: {} };
+      expect(identity?.id).toBe(PLUGIN);
+      return { state: { owner: identity?.id, kind: identity?.kind }, commands: {} };
     },
   });
 }
@@ -40,7 +40,7 @@ function probeModel(type: string, runtime: WorkbenchRuntime, contexts: Context[]
 async function setup() {
   const root = new RootContext();
   roots.push(root);
-  // 停用、启用这个插件经假本机 host 报（页面跟着 host 起停前端半，需求 0111）
+  // 撤掉、重新登记这个插件经假本机 host 的注册表（页面跟着它起停前端部分，需求 0242）
   const host = createTestLocalHost({ root });
   const runtime = await startWorkbench({
     roster: new PluginRoster(),
@@ -63,37 +63,37 @@ async function setup() {
     title: () => '归属',
     result: z.void(),
   });
-  await runtime.installedPlugins.install([
-    testSourceOf({
-      id: PLUGIN,
-      inject: ['components', 'cardTypes', 'settingsTabs', 'overlays'],
-      components: [COMPONENT, OVERLAY],
-      apply(ctx) {
-        ctx.components.register(component);
-        ctx.cardTypes.register(
-          defineCardType({
-            id: COMPONENT,
-            title: '归属',
-            icon: 'house',
-            color: 'teal',
-            defaultSize: { w: 6, h: 6 },
-            component: COMPONENT,
-          }),
-        );
-        ctx.overlays.register(overlay);
-        ctx.settingsTabs.register(
-          defineSettingsTab({
-            id: `${PLUGIN}/settings`,
-            title: '归属',
-            icon: 'house',
-            color: 'teal',
-            columns: [{ width: 'form', components: [COMPONENT] }],
-          }),
-        );
-      },
-    }),
-  ]);
-  return { root, runtime, contexts, overlay, host };
+  const pages = createTestPageLoader({ root, roster: runtime.roster, host });
+  const spec: TestPluginSpec = {
+    id: PLUGIN,
+    inject: ['components', 'cardTypes', 'settingsTabs', 'overlays'],
+    components: [COMPONENT, OVERLAY],
+    apply(ctx) {
+      ctx.components.register(component);
+      ctx.cardTypes.register(
+        defineCardType({
+          id: COMPONENT,
+          title: '归属',
+          icon: 'house',
+          color: 'teal',
+          defaultSize: { w: 6, h: 6 },
+          component: COMPONENT,
+        }),
+      );
+      ctx.overlays.register(overlay);
+      ctx.settingsTabs.register(
+        defineSettingsTab({
+          id: `${PLUGIN}/settings`,
+          title: '归属',
+          icon: 'house',
+          color: 'teal',
+          columns: [{ width: 'form', components: [COMPONENT] }],
+        }),
+      );
+    },
+  };
+  const uninstall = await pages.install(spec);
+  return { root, runtime, contexts, overlay, uninstall, reinstall: () => pages.install(spec) };
 }
 
 describe('模型归属（0109）', () => {
@@ -111,26 +111,26 @@ describe('模型归属（0109）', () => {
     expect(contexts).toHaveLength(3);
     for (const ctx of contexts) {
       expect(runtime.roster.identityOf(ctx.fiber)).toMatchObject({
-        manifest: { id: PLUGIN },
-        role: 'third-party',
+        id: PLUGIN,
+        kind: 'personal',
       });
       const child = ctx.plugin({
         apply(childCtx: Context) {
-          expect(runtime.roster.identityOf(childCtx.fiber)?.manifest.id).toBe(PLUGIN);
+          expect(runtime.roster.identityOf(childCtx.fiber)?.id).toBe(PLUGIN);
         },
       });
       await child;
     }
     expect(runtime.overlays.current()?.model.getState()).toEqual({
       owner: PLUGIN,
-      role: 'third-party',
+      kind: 'personal',
     });
     runtime.overlays.dismiss();
     await outcome;
   });
 
   test('模型销毁和组件撤销都清理归属，重启插件后模型使用新的身份', async () => {
-    const { root, runtime, overlay, contexts, host } = await setup();
+    const { root, runtime, overlay, contexts, uninstall, reinstall } = await setup();
     const first = root.overlays.open(overlay, {});
     await vi.waitFor(() => expect(runtime.overlays.current()).toBeDefined());
     const oldContext = contexts[0];
@@ -140,12 +140,10 @@ describe('模型归属（0109）', () => {
     runtime.overlays.dismiss();
     await first;
     await vi.waitFor(() => expect(runtime.roster.identityOf(oldContext.fiber)).toBeUndefined());
-    host.report([testHostReport(PLUGIN, 'disabled')]);
-    await runtime.installedPlugins.whenReconciled();
+    await uninstall();
     runtime.roster.adopt(root, COMPONENT);
     expect(runtime.roster.identityOf(root.fiber)).toBeUndefined();
-    host.report([testHostReport(PLUGIN, 'running')]);
-    await runtime.installedPlugins.whenReconciled();
+    await reinstall();
     const reopened = root.overlays.open(overlay, {});
     await vi.waitFor(() =>
       expect(runtime.overlays.current()?.model.getState()).toMatchObject({ owner: PLUGIN }),

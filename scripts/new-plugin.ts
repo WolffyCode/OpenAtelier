@@ -2,12 +2,14 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { isPluginId, PLUGIN_API_LEVEL, PLUGIN_MANIFEST_FORMAT } from '@openatelier/sdk';
+import { isPluginId, SOURCE_MANIFEST_FORMAT } from '@openatelier/sdk';
 import { format, resolveConfig } from 'prettier';
 
 const TEMPLATE_ROOT = fileURLToPath(new URL('./templates/plugin/', import.meta.url));
 const SPEC_NUMBER = /^\d{4}$/;
 const JSON_INDENT = 2;
+/** 新卡的默认大小，跟模板里 apply 登记的一样（`src/client/index.ts.tpl`）。 */
+const CARD_SIZE = 8;
 
 interface PluginOptions {
   readonly name: string;
@@ -50,16 +52,25 @@ function pluginMetadata(options: PluginOptions, root: string): Record<string, st
     JSON.parse(readFileSync(join(root, `packages/${name}/package.json`), 'utf8'));
   const ui = readPackage('ui');
   return {
+    // 第 2 版源清单（需求 0242）：版本号、接口级别由打包算，不写；卡片种类跟模板 apply 里登记的同一份
     'plugin.json': jsonText({
-      $schema: '../../packages/sdk/plugin.schema.json',
-      formatVersion: PLUGIN_MANIFEST_FORMAT,
+      formatVersion: SOURCE_MANIFEST_FORMAT,
       id: pluginId,
-      version: '0.0.0',
       name: { 'zh-CN': options.name, en: options.name },
-      engines: { api: PLUGIN_API_LEVEL },
-      contributes: { components: [{ type: `${pluginId}/${options.name}` }] },
       categories: ['cards'],
-      license: 'Apache-2.0',
+      contributes: {
+        components: [{ type: `${pluginId}/${options.name}` }],
+        cardTypes: [
+          {
+            id: `${pluginId}/${options.name}`,
+            title: { 'zh-CN': options.name, en: options.name },
+            icon: 'square',
+            color: 'blue',
+            defaultSize: { w: CARD_SIZE, h: CARD_SIZE },
+            component: `${pluginId}/${options.name}`,
+          },
+        ],
+      },
     }),
     'package.json': jsonText({
       name: `@openatelier/plugin-${options.name}`,
@@ -153,11 +164,6 @@ if (import.meta.main) {
     };
     const files = await createPlugin(resolve('.'), options);
     console.log(`已创建 ${files.length} 个文件。跑 pnpm install 更新锁文件，跟骨架一起提交。`);
-    if (options.author === 'openatelier') {
-      console.log(
-        '出厂插件要在 plugins/bundled.json 加一项，走主对话的小需求；登记之前 check:plugins 会报 reserved-namespace。',
-      );
-    }
   } catch (error) {
     console.error(String(error));
     process.exitCode = 1;

@@ -6,7 +6,7 @@ import {
   type HostFrame,
   type HostId,
   type PluginApiLevels,
-  type PluginInfo,
+  type RegistryEntry,
 } from '@openatelier/protocol';
 import { createCancellation, type Cancellation } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
@@ -14,6 +14,7 @@ import type { RawData, WebSocket } from 'ws';
 import type { WindowCredentials } from '../identity.ts';
 import { callMethod } from '../remote/call-method.ts';
 import { describeError, invalidInput, unavailable } from '../remote/errors.ts';
+import type { ServedVersionLookup } from '../plugins/plugin-files-route.ts';
 import type { RemoteHub } from '../remote/remote-hub.ts';
 import { HostSubscription } from '../remote/subscription.ts';
 import type { HostTimers } from '../timers.ts';
@@ -28,8 +29,10 @@ interface HostIdentity {
 
 /** 这台 host 上的插件：`welcome` 里给客户端的那一段（需求 0107）。 */
 interface HostPluginReport {
-  /** 每个插件现在的信息。 */
-  readonly infos: () => PluginInfo[];
+  /** 注册表：这台 host 上登记着的插件，`welcome.plugins` 是它的开场整份。 */
+  readonly registry: () => RegistryEntry[];
+  /** `/plugins/` 路由按它找登记着的版本目录和能回的文件。 */
+  readonly files: ServedVersionLookup;
   readonly api: PluginApiLevels;
   readonly isSafeMode: boolean;
 }
@@ -217,7 +220,7 @@ export class Connection {
       ...identity,
       role: 'window',
       services: hub.statuses(),
-      plugins: plugins.infos(),
+      plugins: plugins.registry(),
       pluginApi: plugins.api,
       safeMode: plugins.isSafeMode,
     });

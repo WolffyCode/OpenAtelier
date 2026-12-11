@@ -5,7 +5,7 @@ import type { HostProcess } from '@openatelier/testkit/node';
 import { openConfigCard } from './config-card.ts';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { connectHost } from '@openatelier/testkit/e2e';
-import { HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
+import { HOST_START_TIMEOUT_MS, startSettingsHost } from './settings-host.ts';
 import { configFileOf, FILE_CHANGE_WAIT, readConfigFile, writeConfigFile } from './config-files.ts';
 import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
 
@@ -17,7 +17,7 @@ let host: HostProcess;
 
 test.beforeEach(async () => {
   test.setTimeout(HOST_START_TIMEOUT_MS * 2);
-  host = await startPickerHost();
+  host = await startSettingsHost();
 });
 
 test.afterEach(async () => {

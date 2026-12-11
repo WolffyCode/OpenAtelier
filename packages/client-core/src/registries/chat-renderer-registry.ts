@@ -34,14 +34,14 @@ export class ChatRendererRegistryService extends Service implements ChatRenderer
   }
 
   register(renderer: ChatRendererDefinition): () => Promise<void> {
-    const role = this.roster.identityOf(this.ctx.fiber)?.role;
+    const kind = this.roster.identityOf(this.ctx.fiber)?.kind;
     return this.ctx.effect(() => {
       if (this.renderers.has(renderer.id)) {
         throw new Error(`渲染器 ${renderer.id} 已经登记过了`);
       }
       const forget = this.roster.note(this.ctx.fiber, 'chatRenderers', renderer.id);
       this.renderers.set(renderer.id, renderer);
-      if (role === 'system' || role === 'builtin') {
+      if (kind === 'system' || kind === 'official') {
         this.bundled.add(renderer);
       }
       this.changes.notify();

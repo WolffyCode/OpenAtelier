@@ -11,7 +11,6 @@ import {
   createMemoryConfig,
   createRecordingOpen,
   createTestChatRenderers,
-  testManifestOf,
 } from '@openatelier/testkit';
 import {
   ChatFallbackProvider,
@@ -120,11 +119,15 @@ async function setUp() {
     config: createMemoryConfig(),
   });
   await renderers.install({
-    manifest: testManifestOf(BUILTIN_PLUGIN_ID),
+    id: BUILTIN_PLUGIN_ID,
+    kind: 'system',
     module: { inject: ['chatRenderers'], apply: (ctx) => ctx.chatRenderers.register(builtinEdit) },
-    role: 'builtin',
   });
-  const uninstall = await renderers.install({ manifest, module: cardFixture });
+  const uninstall = await renderers.install({
+    id: manifest.id,
+    components: manifest.contributes.components.map(({ type }) => type),
+    module: cardFixture,
+  });
   return { ...renderers, uninstall };
 }
 

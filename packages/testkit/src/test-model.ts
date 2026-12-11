@@ -15,7 +15,6 @@ import type {
   FilePicker,
   fsContract,
   HostConnections,
-  InstalledPlugins,
   ModelDefinition,
   OpenService,
   OverlayService,
@@ -61,8 +60,6 @@ export interface TestServices {
   readonly appearance?: AppearanceService;
   /** 软件的版本、通道和插件接口级别：测读 `ctx.app` 的模型时用。 */
   readonly app?: AppInfo;
-  /** 页面的插件加载器：测列插件的模型时用 {@link createTestInstalledPlugins} 建一份真的，跟它的 `hosts` 一起给。 */
-  readonly installedPlugins?: InstalledPlugins;
 }
 
 /**

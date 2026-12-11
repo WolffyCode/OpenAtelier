@@ -1,6 +1,7 @@
 import { playwright } from '@vitest/browser-playwright';
 import { configDefaults, defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
 import type { BrowserCommand } from 'vitest/node';
+import { PENDING_GLOBS } from './scripts/lib/pending-plugins.ts';
 
 const isHeaded = process.env.OPENATELIER_HEADED === '1';
 
@@ -57,6 +58,10 @@ const NODE_TEST_FILES = [
 // 跑门槛时不够：算密码哈希、读大目录、起进程这些纯靠 CPU 的，空闲时半秒，负载 40 时实测 2～6 秒
 const NODE_TEST_TIMEOUT_MS = 30_000;
 
+// 插件版本目录里的代码（host 按 `host.js?gen=<代数>` import，需求 0242）交给 Node 原生加载，跟真的 host 一样：经 Vitest
+// 自己的模块加载器走，host 接共享模块的 Node 模块钩子就接不到
+const PLUGIN_VERSION_MODULES = /[?&]gen=\d+$/;
+
 // 单测最多同时跑几个文件（需求 0156）。默认是核数减一（10 核机器上 9 个），实测整套平均只用到 5 核出头，几套叠在一起时
 // 能把整机负载推到 40～55；写在这里，pnpm test、门禁里的、直接 vitest run 的都照这个来。这个数是每个池子各自的上限
 // （浏览器项目一个池子，Node 项目另一个），所以 Node 项目排在浏览器项目后面跑，同时最多还是这么多
@@ -71,7 +76,8 @@ const BROWSER_PROJECT: TestProjectInlineConfiguration = {
   test: {
     name: 'browser',
     include: BROWSER_TEST_FILES,
-    exclude: [...configDefaults.exclude, ...NODE_ONLY_TESTKIT_FILES],
+    // 待改造名单里的插件和依赖它们的测试不跑（需求 0242）
+    exclude: [...configDefaults.exclude, ...NODE_ONLY_TESTKIT_FILES, ...PENDING_GLOBS],
     setupFiles: BROWSER_SETUP_FILES,
     browser: {
       enabled: true,
@@ -95,7 +101,9 @@ export default defineConfig({
         test: {
           name: 'node',
           include: NODE_TEST_FILES,
+          exclude: [...configDefaults.exclude, ...PENDING_GLOBS],
           environment: 'node',
+          server: { deps: { external: [PLUGIN_VERSION_MODULES] } },
           // Node 的进程池和浏览器的各按 maxWorkers 算，同一组里一起跑就是两倍；排到浏览器那组跑完以后
           sequence: { groupOrder: NODE_GROUP_ORDER },
           testTimeout: NODE_TEST_TIMEOUT_MS,
@@ -106,8 +114,14 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**', 'apps/*/src/**', 'plugins/*/src/**'],
-      // 入口文件只在真正启动页面和应用时执行，由端到端测试和 Mac 客户端测试覆盖；testkit 给端到端用的帮手只在端到端里跑
-      exclude: ['**/*.test.{ts,tsx}', 'apps/*/src/main.{ts,tsx}', 'packages/testkit/src/e2e/**'],
+      // 入口文件只在真正启动页面和应用时执行，由端到端测试和 Mac 客户端测试覆盖；testkit 给端到端用的帮手只在端到端里跑；
+      // 待改造名单里的插件不加载、测试也不跑（需求 0242），不算进覆盖率
+      exclude: [
+        '**/*.test.{ts,tsx}',
+        'apps/*/src/main.{ts,tsx}',
+        'packages/testkit/src/e2e/**',
+        ...PENDING_GLOBS,
+      ],
       reportsDirectory: 'coverage',
       thresholds: {
         lines: DEFAULT_LINE_COVERAGE,
