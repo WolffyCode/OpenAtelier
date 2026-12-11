@@ -9,7 +9,7 @@ import {
   type ProductManifest,
 } from '@openatelier/protocol';
 import { verifyPluginFiles, type SignatureState } from '../store/verify-files.ts';
-import type { Unpacked } from './unpack-plugin.ts';
+import { packageHashProblem, type Unpacked } from './unpack-plugin.ts';
 
 /**
  * 核一个拆好的插件包（需求 0241，0238「设计」第 8 条，设计第 8.3、10.4、10.9 节），在线装、本地导入、打包命令自查都用它。
@@ -66,7 +66,8 @@ function checkPackageHash(
   if (file === undefined) {
     return mismatch('file');
   }
-  return file.sha256 === unpacked.sha256 ? undefined : mismatch('sha256');
+  const problem = packageHashProblem(unpacked.sha256, file.sha256);
+  return problem === undefined ? undefined : { ok: false, problem };
 }
 
 function kindOf(manifest: ProductManifest, signature: SignatureState): PluginKind {

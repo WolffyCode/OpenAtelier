@@ -1,5 +1,8 @@
 import { open, type FileHandle } from 'node:fs/promises';
-import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
+import { createWriteStream } from 'node:fs';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { crc32, createInflateRaw, deflateRawSync } from 'node:zlib';
 
 /**
  * 插件包用的 zip（需求 0241）：只读写「存储」和「deflate」两种，文件名一律 UTF-8。不用 macOS 的 `ditto`（插件包要在 Linux
@@ -103,6 +106,8 @@ const MAX_COMMENT_LENGTH = 0xff_ff;
 const ZIP64_MARKER = { count: 0xff_ff, size: 0xff_ff_ff_ff } as const;
 const DIRECTORY_SUFFIX = '/';
 const ASCII_LIMIT = 0x80;
+/** zlib 报错的 code 都以它开头（Z_DATA_ERROR、Z_BUF_ERROR……）。 */
+const ZLIB_ERROR_PREFIX = 'Z_';
 
 function dosDate(): number {
   return (DOS_DATE.year << DOS_YEAR_SHIFT) | (DOS_DATE.month << DOS_MONTH_SHIFT) | DOS_DATE.day;
@@ -213,7 +218,8 @@ export async function writeZip(destination: string, sources: readonly ZipSource[
 /** 打开着的一个 zip：中央目录里的条目，按条目读出解开后的内容。用完要 `close`。 */
 export interface ZipArchive {
   readonly entries: readonly ZipEntry[];
-  read(entry: ZipEntry): Promise<Buffer>;
+  /** 把一个条目流式解到 `target`（文件必须还不存在）；解出来的长度、CRC 对不上就失败，超过写的长度立刻停。 */
+  extract(entry: ZipEntry, target: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -260,7 +266,12 @@ async function readEnd(file: FileHandle, fileSize: number): Promise<EndOfCentral
 
 function decodeName(bytes: Buffer, flags: number): string {
   if ((flags & FLAG.utf8) !== 0) {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (error) {
+      // 标了 UTF-8 却不是合法的 UTF-8：外来包的格式问题，不是本机出错
+      throw new ZipFormatError(`文件名不是合法的 UTF-8：${String(error)}`);
+    }
   }
   // 没标 UTF-8 的名字按规范是 CP437，各家解法不一；只认纯 ASCII
   if (bytes.some((byte) => byte >= ASCII_LIMIT)) {
@@ -271,8 +282,9 @@ function decodeName(bytes: Buffer, flags: number): string {
 
 function kindOf(path: string, madeBy: number, externalAttributes: number): ZipEntryKind {
   const mode = externalAttributes >>> MODE_SHIFT;
-  if (madeBy >>> HOST_SHIFT === UNIX_HOST && mode !== 0) {
-    const type = mode & MODE_TYPE_MASK;
+  const type = mode & MODE_TYPE_MASK;
+  // 类型位是 0（只写了权限位，Python 的 zipfile.writestr 就这么写）按普通文件算，跟 unzip 一样
+  if (madeBy >>> HOST_SHIFT === UNIX_HOST && type !== 0) {
     if (type === MODE_TYPE.file) {
       return 'file';
     }
@@ -333,26 +345,11 @@ function parseCentralDirectory(central: Buffer, entryCount: number): ZipEntry[] 
   return entries;
 }
 
-function inflate(entry: ZipEntry, data: Buffer): Buffer {
-  if (entry.method === METHOD.store) {
-    return data;
-  }
-  if (entry.method !== METHOD.deflate) {
-    throw new ZipFormatError(`不认的压缩方式 ${String(entry.method)}`, entry.path);
-  }
-  try {
-    // 多给一个字节：解出来比写的长就能看出来，又不会被炸开
-    return inflateRawSync(data, { maxOutputLength: entry.size + 1 });
-  } catch (error) {
-    throw new ZipFormatError(`解压失败：${String(error)}`, entry.path);
-  }
-}
-
-async function readEntry(
+async function dataStartOf(
   file: FileHandle,
   centralOffset: number,
   entry: ZipEntry,
-): Promise<Buffer> {
+): Promise<number> {
   const header = await readAt(file, entry.localHeaderOffset, HEADER_SIZE.local);
   if (header.readUInt32LE(LOCAL.signature) !== SIGNATURE.local) {
     throw new ZipFormatError('条目的本地头不对', entry.path);
@@ -365,29 +362,102 @@ async function readEntry(
   if (dataStart + entry.compressedSize > centralOffset) {
     throw new ZipFormatError('条目越出了数据区', entry.path);
   }
-  const bytes = inflate(entry, await readAt(file, dataStart, entry.compressedSize));
-  if (bytes.length !== entry.size || crc32(bytes) !== entry.crc) {
-    throw new ZipFormatError('长度或 CRC 对不上', entry.path);
+  return dataStart;
+}
+
+function decompressorOf(entry: ZipEntry): Transform[] {
+  if (entry.method === METHOD.store) {
+    return [];
   }
-  return bytes;
+  if (entry.method !== METHOD.deflate) {
+    throw new ZipFormatError(`不认的压缩方式 ${String(entry.method)}`, entry.path);
+  }
+  return [createInflateRaw()];
+}
+
+// 边写边数字节、算 CRC：超过写的长度立刻停（压缩炸弹解不开），写完核长度和 CRC
+function checkerOf(entry: ZipEntry): Transform {
+  let length = 0;
+  let checksum = 0;
+  return new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      length += chunk.length;
+      if (length > entry.size) {
+        callback(new ZipFormatError('解出来比写的长', entry.path));
+        return;
+      }
+      checksum = crc32(chunk, checksum);
+      callback(null, chunk);
+    },
+    flush(callback) {
+      const isIntact = length === entry.size && checksum === entry.crc;
+      callback(isIntact ? null : new ZipFormatError('长度或 CRC 对不上', entry.path));
+    },
+  });
+}
+
+function isZlibError(error: unknown): boolean {
+  const code: unknown = error instanceof Error ? Reflect.get(error, 'code') : undefined;
+  return typeof code === 'string' && code.startsWith(ZLIB_ERROR_PREFIX);
+}
+
+async function extractEntry(input: {
+  readonly file: FileHandle;
+  readonly centralOffset: number;
+  readonly entry: ZipEntry;
+  readonly target: string;
+}): Promise<void> {
+  const { file, entry } = input;
+  const dataStart = await dataStartOf(file, input.centralOffset, entry);
+  const stages = decompressorOf(entry);
+  const source =
+    entry.compressedSize === 0
+      ? Readable.from([])
+      : file.createReadStream({
+          start: dataStart,
+          end: dataStart + entry.compressedSize - 1,
+          autoClose: false,
+        });
+  try {
+    await pipeline([
+      source,
+      ...stages,
+      checkerOf(entry),
+      createWriteStream(input.target, { flags: 'wx' }),
+    ]);
+  } catch (error) {
+    if (isZlibError(error)) {
+      throw new ZipFormatError(`解压失败：${String(error)}`, entry.path);
+    }
+    throw error;
+  }
 }
 
 /**
- * 打开一个 zip、读出中央目录。条目的内容按需 `read`，一次只把一个条目读进内存。
+ * 从一个已经打开的文件读出中央目录。条目按需 `extract`，流式解到盘上，不整个读进内存。句柄由调用方开、由 `close` 关。
+ * @throws {@link ZipFormatError} 不是 zip、用了不认的特性、中央目录坏了；读不了文件时系统错误原样抛出
+ */
+export async function openZipHandle(file: FileHandle): Promise<ZipArchive> {
+  const { size } = await file.stat();
+  const end = await readEnd(file, size);
+  const central = await readAt(file, end.centralOffset, end.centralSize);
+  const entries = parseCentralDirectory(central, end.entryCount);
+  return {
+    entries,
+    extract: (entry, target) =>
+      extractEntry({ file, centralOffset: end.centralOffset, entry, target }),
+    close: () => file.close(),
+  };
+}
+
+/**
+ * 打开一个 zip 文件，见 {@link openZipHandle}。
  * @throws {@link ZipFormatError} 不是 zip、用了不认的特性、中央目录坏了；打不开文件时系统错误原样抛出
  */
 export async function openZip(path: string): Promise<ZipArchive> {
   const file = await open(path, 'r');
   try {
-    const { size } = await file.stat();
-    const end = await readEnd(file, size);
-    const central = await readAt(file, end.centralOffset, end.centralSize);
-    const entries = parseCentralDirectory(central, end.entryCount);
-    return {
-      entries,
-      read: (entry) => readEntry(file, end.centralOffset, entry),
-      close: () => file.close(),
-    };
+    return await openZipHandle(file);
   } catch (error) {
     await file.close();
     throw error;

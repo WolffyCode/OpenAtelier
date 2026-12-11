@@ -153,6 +153,35 @@ describe('拆插件包（需求 0241）', () => {
     expect(result.sha256).toBe(expectedHash);
   });
 
+  test('只写了权限位、类型位是 0 的 Unix 条目（Python zipfile 的写法）：当普通文件', async () => {
+    const { result } = await unpackRaw(rawZip([{ name: 'a.js', mode: 0o600 }]));
+    expect(result.ok).toBe(true);
+  });
+
+  test('给了 expectedSha256 对不上：不解析 zip，直接回跟核包第一关一样的诊断', async () => {
+    const directory = await scratch();
+    const file = join(directory, '不是 zip.oaplugin');
+    await writeFile(file, '根本不是 zip');
+    const result = await unpackPluginPackage(file, join(directory, '暂存'), {
+      expectedSha256: 'f'.repeat(64),
+    });
+    expect(result).toEqual({
+      ok: false,
+      problem: { code: 'package-mismatch', params: { field: 'sha256' } },
+    });
+  });
+
+  test('给了 expectedSha256 对得上：照常拆', async () => {
+    const directory = await scratch();
+    const file = join(directory, 'a.oaplugin');
+    await writeZip(file, [{ path: 'page.js', bytes: Buffer.from('x') }]);
+    const expectedSha256 = createHash('sha256')
+      .update(await readFile(file))
+      .digest('hex');
+    const result = await unpackPluginPackage(file, join(directory, '暂存'), { expectedSha256 });
+    expect(result).toMatchObject({ ok: true, sha256: expectedSha256 });
+  });
+
   test('目录条目照收，不写出空的多余东西', async () => {
     const { result } = await unpackRaw(
       rawZip([
@@ -199,7 +228,7 @@ describe('拆插件包（需求 0241）', () => {
       ['只差大小写（APFS 上是同一个文件）', 'Page.js', 'page.js'],
       ['一个是文件，又被当成别的文件的目录', 'assets', 'assets/a.js'],
       ['只差大小写的两个目录（APFS 上是同一个目录）', 'A/x.js', 'a/y.js'],
-      ['NFC 相同（一个本身不是 NFC，先被路径规则拒）', 'café.js', 'CAFÉ.js'],
+      ['带重音的字母只差大小写（两个都是 NFC）', 'café.js', 'CAFÉ.js'],
     ])('重名：%s', async (_label, first, second) => {
       expect(await rejectionOf([{ name: first }, { name: second }])).toEqual({
         code: 'bad-package',
@@ -265,6 +294,50 @@ describe('拆插件包（需求 0241）', () => {
       expect(
         await rejectionOf([{ name: Buffer.from([HIGH_BYTE, 0x2e, 0x6a, 0x73]), flags: 0 }]),
       ).toEqual({ code: 'bad-package', reason: 'bad-zip', leftovers: [] });
+    });
+
+    test.skipIf(process.platform !== 'darwin')(
+      'APFS 的大小写折叠比小写宽（ſ 和 s）：中央目录核不出来，写盘撞上也算重名、不抛错',
+      async () => {
+        expect(await rejectionOf([{ name: 'ſ.js' }, { name: 's.js' }])).toEqual({
+          code: 'bad-package',
+          reason: 'duplicate',
+          leftovers: [],
+        });
+      },
+    );
+
+    test('标了 UTF-8 的名字却不是合法 UTF-8：拒，不抛错', async () => {
+      expect(await rejectionOf([{ name: Buffer.from([0x61, 0xff, 0x2e, 0x6a]) }])).toEqual({
+        code: 'bad-package',
+        reason: 'bad-zip',
+        leftovers: [],
+      });
+    });
+
+    test('本地头签名不对、条目越进中央目录：拒', async () => {
+      const whole = rawZip([{ name: 'a.js' }]);
+      const badLocal = Buffer.from(whole);
+      badLocal.writeUInt32LE(0, 0);
+      expect((await unpackRaw(badLocal)).result).toMatchObject({
+        problem: { params: { reason: 'bad-zip' } },
+      });
+      const overlong = rawZip([{ name: 'a.js', data: Buffer.from('x'), size: 1 }]);
+      overlong.writeUInt32LE(LYING_SIZE, 18);
+      const centralStart = overlong.length - END_RECORD_SIZE - CENTRAL_HEADER_SIZE - 'a.js'.length;
+      overlong.writeUInt32LE(LYING_SIZE, centralStart + 20);
+      expect((await unpackRaw(overlong)).result).toMatchObject({
+        problem: { params: { reason: 'bad-zip' } },
+      });
+    });
+
+    test('zip64 的记号：拒，原因带细节', async () => {
+      const whole = rawZip([{ name: 'a.js' }]);
+      whole.writeUInt16LE(0xff_ff, whole.length - END_RECORD_SIZE + 10);
+      const { result } = await unpackRaw(whole);
+      expect(result).toMatchObject({
+        problem: { params: { reason: 'bad-zip', detail: '不认分卷和 zip64' } },
+      });
     });
 
     test('不是 zip', async () => {

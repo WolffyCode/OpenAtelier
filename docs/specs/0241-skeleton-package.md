@@ -61,7 +61,7 @@
 
 包里：`plugin.json`（产物清单）、`plugin.sig`（有 `--sign` 才有）、`page.js`、`page.css`、`host.js`、`shared.js`、`chunks/`、`assets/`、`LICENSE`、`THIRD_PARTY_NOTICES.md`。条目按路径排好、时间一律写 1980-01-02、只用存储和 deflate，同样的文件打出来字节一样。
 
-zip 自己写一个只读写「存储 + deflate」的小实现（`packages/host-core/src/plugins/package/zip.ts`，Node 自带的 `zlib.deflateRawSync`、`inflateRawSync`、`crc32`），不加依赖。方案写的是先探 `fflate`：探过了（见「已定的默认」），打出来的包 `unzip -l` 列得出、`ditto` 解得开、字节一样，可它拆包的接口不给每个条目的外部属性，认不出符号链接，还要整个包读进内存；拒符号链接、按条目流式解开这两件都得自己读中央目录，那读写就一起写了。
+zip 自己写一个只读写「存储 + deflate」的小实现（`packages/host-core/src/plugins/package/zip.ts`，Node 自带的 `zlib`），不加依赖。拆的时候按条目流式解压写盘（`createInflateRaw` → 边数字节边算 `crc32` → `createWriteStream(wx)`），超过中央目录写的长度立刻停，不把条目整个读进内存（一审 S1，主对话升为必须改：1 MB 的包解成约 1 GiB，事件循环最长卡 1 毫秒、RSS 约 200 MB）。方案写的是先探 `fflate`：探过了（见「已定的默认」），打出来的包 `unzip -l` 列得出、`ditto` 解得开、字节一样，可它拆包的接口不给每个条目的外部属性，认不出符号链接，还要整个包读进内存；拒符号链接、按条目流式解开这两件都得自己读中央目录，那读写就一起写了。
 
 ### 拆包、核包（0238「设计」第 8 条，已按出入第 2 条原处改）
 
@@ -106,6 +106,9 @@ export function verifyPluginPackage(
 2. **`verifyPluginPackage` 的入参**：0238 原写 `(dir, { publicKey, entry?, pluginApi })`。第一关要核包的 sha256，光给目录拿不到；条目里没有 id，核不了「跟条目一致」；条目的文件按平台放，要知道这台主机的平台。改成收 `unpackPluginPackage` 的结果（带包的 sha256），`entry?` 改成 `listed?: { id, entry, platform }`；这台主机取哪个文件写成 protocol 的 `pluginFileOf`，核包和 K9 下载共用。0238「设计」第 8 条在这份提交里原处改了。
 3. **带 `node_modules/` 的包不在 K2**：设计第 8.1、15.2 节定的是跟第一个带原生模块的系统插件（引擎，第四版）一起做，骨架里没有插件能验。线 2 P1 的发现记在下面「以后」。
 4. **锁文件那条路径规则归 K12**：第 8.5 节「`pnpm-lock.yaml` 里这个插件的依赖变了也算改动」要比锁文件内容，`ReleaseUnit` 只认路径；判断「这次给哪些插件构建」在 plan 那一步（K12），只改依赖时版本号怎么涨也在那里一起解决。K2 的发布单元只放路径能表达的规则。
+
+5. **在线装先比对整包 sha256 再拆**（一审 S2，主对话定放 K2）：`unpackPluginPackage` 收可选的 `expectedSha256`，给了就先算整包 sha256 比对，对不上直接回 `package-mismatch`（`field: sha256`），自己写的 zip 解析器只碰签过名的条目对得上的包；在线装（K9）一定传，本地导入不传。比对只写一份 `packageHashProblem`，拆包前和核包第一关都调它。算哈希和解析用同一个句柄。
+6. **签名单独一步**（一审 M1，主对话定）：见下面「签名」一节（复审前补）。
 
 ## 以后
 

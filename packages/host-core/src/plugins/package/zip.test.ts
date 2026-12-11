@@ -42,10 +42,13 @@ async function scratch(): Promise<string> {
 
 async function readBack(file: string): Promise<Map<string, Buffer>> {
   const archive = await openZip(file);
+  const target = await scratch();
   try {
     const contents = new Map<string, Buffer>();
-    for (const entry of archive.entries) {
-      contents.set(entry.path, await archive.read(entry));
+    for (const [index, entry] of archive.entries.entries()) {
+      const extracted = join(target, String(index));
+      await archive.extract(entry, extracted);
+      contents.set(entry.path, await readFile(extracted));
     }
     return contents;
   } finally {

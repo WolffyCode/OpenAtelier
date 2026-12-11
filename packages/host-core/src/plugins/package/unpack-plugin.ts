@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, rm, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import {
@@ -8,7 +7,8 @@ import {
   isPluginFilePath,
   type PluginDiagnosticInfo,
 } from '@openatelier/protocol';
-import { openZip, ZipFormatError, type ZipArchive, type ZipEntry } from './zip.ts';
+import { systemErrorCodeOf } from '../../fs/fs-errors.ts';
+import { openZipHandle, ZipFormatError, type ZipArchive, type ZipEntry } from './zip.ts';
 
 /**
  * 拆一个插件包（需求 0241，设计第 10.4、10.9 节）：在线装、本地导入、打包命令自查都先经这里。包完全可能是外面给的，
@@ -46,6 +46,8 @@ export const MAX_UNPACKED_FILES = 50_000;
 const STAGING_PREFIX = 'unpack-';
 const PATH_SEPARATOR = '/';
 const BAD_PACKAGE = 'bad-package';
+/** 写盘时撞上已有的东西：同名文件、文件当了目录、目录当了文件。 */
+const WRITE_CLASH_CODES: ReadonlySet<string> = new Set(['EEXIST', 'ENOTDIR', 'EISDIR']);
 
 class Rejection extends Error {
   readonly reason: UnpackRejection;
@@ -58,15 +60,15 @@ class Rejection extends Error {
   }
 }
 
-function rejected(reason: string, file: string | undefined): Rejected {
-  const params = file === undefined ? { reason } : { reason, file };
+function rejected(reason: string, file: string | undefined, detail?: string): Rejected {
+  const params: Record<string, string> = { reason };
+  if (file !== undefined) {
+    params['file'] = file;
+  }
+  if (detail !== undefined) {
+    params['detail'] = detail;
+  }
   return { ok: false, problem: { code: BAD_PACKAGE, params } };
-}
-
-async function sha256Of(path: string): Promise<string> {
-  const hash = createHash('sha256');
-  await pipeline(createReadStream(path), hash);
-  return hash.digest('hex');
 }
 
 function ancestorsOf(path: string): string[] {
@@ -128,9 +130,17 @@ async function writeFiles(
 ): Promise<void> {
   for (const entry of files) {
     const target = join(directory, ...entry.path.split(PATH_SEPARATOR));
-    await mkdir(dirname(target), { recursive: true });
-    // wx：已经有了就失败。中央目录核过重名，到这里还撞上说明有没核到的情况，宁可失败
-    await writeFile(target, await archive.read(entry), { flag: 'wx' });
+    try {
+      await mkdir(dirname(target), { recursive: true });
+      // wx 才是最后那道真检查：中央目录按 NFC 加小写比过重名，APFS 的大小写折叠更宽（ſ 和 s、ς 和 σ），
+      // 到这里还撞上的也是重名
+      await archive.extract(entry, target);
+    } catch (error) {
+      if (WRITE_CLASH_CODES.has(String(systemErrorCodeOf(error)))) {
+        throw new Rejection('duplicate', entry.path);
+      }
+      throw error;
+    }
   }
 }
 
@@ -149,38 +159,72 @@ async function extract(archive: ZipArchive, stagingRoot: string): Promise<string
 }
 
 /**
- * 把插件包 `zip` 拆到 `stagingRoot/unpack-<随机>/`（0238「设计」第 8 条）。拒：不是 zip、加密、不认的压缩方式、CRC 或长度
- * 对不上、条目越出文件；绝对路径、`..`、反斜杠、控制字符、不是 NFC；符号链接、目录和普通文件以外的东西；按 NFC 加不分
- * 大小写比重名；解开后超过 {@link MAX_UNPACKED_BYTES} 或 {@link MAX_UNPACKED_FILES}。拒了不留目录。
- * 只拆不核：文件表、签名、身份归 `verifyPluginPackage`。
- * @throws 读不了包、写不了暂存目录时（系统错误原样抛出）
+ * 包本身的 sha256 跟要的对不对得上：在线装拆包前（`expectedSha256`）和核包第一关都用这一份，回的诊断一样。
  */
-export async function unpackPluginPackage(
-  zip: string,
-  stagingRoot: string,
-): Promise<Unpacked | Rejected> {
-  const sha256 = await sha256Of(zip);
+export function packageHashProblem(
+  actual: string,
+  expected: string,
+): PluginDiagnosticInfo | undefined {
+  return actual === expected
+    ? undefined
+    : { code: 'package-mismatch', params: { field: 'sha256' } };
+}
+
+async function sha256OfHandle(file: FileHandle): Promise<string> {
+  const hash = createHash('sha256');
+  await pipeline(file.createReadStream({ start: 0, autoClose: false }), hash);
+  return hash.digest('hex');
+}
+
+async function extractArchive(file: FileHandle, stagingRoot: string): Promise<string | Rejected> {
   let archive: ZipArchive;
   try {
-    archive = await openZip(zip);
+    archive = await openZipHandle(file);
   } catch (error) {
     if (error instanceof ZipFormatError) {
-      return rejected('bad-zip', error.entry);
+      return rejected('bad-zip', error.entry, error.reason);
     }
     throw error;
   }
   try {
-    const directory = await extract(archive, stagingRoot);
-    return { ok: true, directory, sha256 };
+    return await extract(archive, stagingRoot);
   } catch (error) {
     if (error instanceof Rejection) {
       return rejected(error.reason, error.file);
     }
     if (error instanceof ZipFormatError) {
-      return rejected('bad-zip', error.entry);
+      return rejected('bad-zip', error.entry, error.reason);
     }
     throw error;
+  }
+}
+
+/**
+ * 把插件包 `zip` 拆到 `stagingRoot/unpack-<随机>/`（0238「设计」第 8 条）。给了 `expectedSha256`（在线装：总清单条目里签过名的
+ * 那个，一定要给）就先算整包的 sha256 比对，对不上直接拒（`package-mismatch`），自己写的 zip 解析器只碰对得上的包。
+ * 拒：不是 zip、加密、不认的压缩方式、CRC 或长度对不上、条目越出文件；绝对路径、`..`、反斜杠、控制字符、不是 NFC；符号链接、
+ * 目录和普通文件以外的东西；重名（按 NFC 加小写比，写盘时撞上的也算）；解开后超过 {@link MAX_UNPACKED_BYTES} 或
+ * {@link MAX_UNPACKED_FILES}。拒了不留目录。算哈希和解析用同一个句柄。只拆不核：文件表、签名、身份归 `verifyPluginPackage`。
+ * @throws 读不了包、写不了暂存目录时（系统错误原样抛出）
+ */
+export async function unpackPluginPackage(
+  zip: string,
+  stagingRoot: string,
+  options: { readonly expectedSha256?: string } = {},
+): Promise<Unpacked | Rejected> {
+  const file = await open(zip, 'r');
+  try {
+    const sha256 = await sha256OfHandle(file);
+    const mismatch =
+      options.expectedSha256 === undefined
+        ? undefined
+        : packageHashProblem(sha256, options.expectedSha256);
+    if (mismatch !== undefined) {
+      return { ok: false, problem: mismatch };
+    }
+    const directory = await extractArchive(file, stagingRoot);
+    return typeof directory === 'string' ? { ok: true, directory, sha256 } : directory;
   } finally {
-    await archive.close();
+    await file.close();
   }
 }
