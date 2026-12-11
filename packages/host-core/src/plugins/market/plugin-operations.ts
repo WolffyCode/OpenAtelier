@@ -1,19 +1,108 @@
-import { RemoteError, type PluginId } from '@openatelier/protocol';
+import { randomUUID } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import {
+  RemoteError,
+  type PluginDiagnosticInfo,
+  type PluginEntry,
+  type PluginId,
+  type PluginKind,
+  type ProductManifest,
+} from '@openatelier/protocol';
+import { compareVersions } from '@openatelier/sdk';
+import type { Logger } from 'cordis';
+import type { HostTimers } from '../../timers.ts';
 import type { PluginService, PluginServiceStore } from '../plugin-service.ts';
 import type { InstalledState } from '../store/installed-record.ts';
+import {
+  capabilityFingerprintOf,
+  capabilityLinesOf,
+  confirmCardOf,
+  type CardItemInput,
+} from './confirm-cards.ts';
+import { fetchVerifiedPlugin } from './fetch-verified.ts';
+import {
+  brokenPlugins,
+  installProblems,
+  worldPluginOf,
+  type InstallProblem,
+  type WorldPlugin,
+} from './install-checks.ts';
+import type { Operation, OperationQueue } from './operation-queue.ts';
+import type { PendingCards } from './pending-cards.ts';
+import type { PluginCatalog } from './plugin-catalog.ts';
+import type { PluginDownloads } from './plugin-downloads.ts';
+import type { PluginListSource } from './plugin-list.ts';
+import { NOTICE_CODES, type PluginNotices } from './plugin-notices.ts';
 
 /** 插件的操作要的东西。 */
 export interface PluginOperationsParts {
   /** 插件仓（这次读得出时才有操作）。 */
   readonly store: PluginServiceStore;
   readonly plugins: PluginService;
+  readonly catalog: PluginCatalog;
+  readonly downloads: PluginDownloads;
+  /** 共用检查；开发版、alpha 没有，「检查更新」什么都不做。 */
+  readonly feed:
+    { readonly check: (options: { readonly isManual: boolean }) => Promise<unknown> } | undefined;
+  readonly queue: OperationQueue;
+  readonly cards: PendingCards;
+  readonly notices: PluginNotices;
+  readonly list: PluginListSource;
+  readonly timers: Pick<HostTimers, 'now'>;
+  readonly logger: Pick<Logger, 'warn'>;
 }
 
 type InstalledPlugin = InstalledState['plugins'][string];
 
+/** 装、更新时卡上的一个插件：要换上的那一版的条目，为什么在卡上。 */
+interface Offered {
+  readonly id: PluginId;
+  readonly entry: PluginEntry;
+  readonly reason: CardItemInput['reason'];
+}
+
+/** 下好、核过、等着换上的一版。 */
+interface Fetched extends Offered {
+  readonly directory: string;
+  readonly manifest: ProductManifest;
+  readonly kind: PluginKind;
+}
+
+// 装不了的原因里，这几种不出卡（要先更新软件、换平台）；缺系统插件照样出卡，写进 problems
+const BLOCKS_WITHOUT_CARD: readonly string[] = [
+  'api-too-old',
+  'api-too-new',
+  'app-too-old',
+  'no-package-for-platform',
+];
+const KIND_ORDER: readonly PluginKind[] = ['system', 'official', 'personal'];
+const FIRST_STEP = { kind: 'verifying' } as const;
+
+function refused(code: 'INVALID_INPUT' | 'NOT_FOUND' | 'CONFLICT', message: string): RemoteError {
+  return new RemoteError({ code, message });
+}
+
+function isCanceled(error: unknown): boolean {
+  return error instanceof RemoteError && error.code === 'CANCELED';
+}
+
+function causeOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+// 卡上这几个插件在 installed.json 里的样子：确认时变了就作废（A12）
+function snapshotOf(state: InstalledState, ids: readonly PluginId[]): string {
+  return JSON.stringify(ids.map((id) => state.plugins[id] ?? null));
+}
+
+function commitsOf(entry: PluginEntry): Set<string> {
+  return new Set(entry.changes.map(({ commit }) => commit));
+}
+
 /**
- * 内核服务 `openatelier.shell/plugins` 里会改东西的操作（需求 0254，设计第 10.6、14.3 节）：先按状态机改 `installed.json`，
- * 再让插件服务换上、撤掉。停用、启用只认 `installed.json` 的 `isEnabled`（出入第 6 条）。
+ * 内核服务 `openatelier.shell/plugins` 里改东西的操作（需求 0254，设计第 10.4、10.6、10.8、14.3 节）。装、更新、退回、卸载
+ * 马上回操作 id，下载、校验、出卡、等确认、排队换上都在后头走，进度经插件列表推；先按状态机改 `installed.json`，再让插件服务
+ * 换上、撤掉。停用、启用只认 `installed.json` 的 `isEnabled`（出入第 6 条）。
  */
 export class PluginOperations {
   private readonly parts: PluginOperationsParts;
@@ -22,38 +111,528 @@ export class PluginOperations {
     this.parts = parts;
   }
 
+  /** 检查更新（P1）：叫共用检查马上查一次，结果经插件列表推。 */
+  async check(): Promise<void> {
+    await this.parts.feed?.check({ isManual: true });
+  }
+
   /**
-   * 停用、启用（P8，第 10.6 节第 9 条）：只给官方、个人插件。停用撤掉登记、停掉在跑的；启用重新登记、等触发。已经是这样的
-   * 什么都不做。
-   * @throws `NOT_FOUND` 没装这个插件；`PERMISSION_DENIED` 系统插件
+   * 装（P2）：总清单里这几个插件，连同它们硬依赖、本机没有或不够的系统插件，下好、核过以后出一张确认卡。
+   * @throws `NOT_FOUND` 总清单里没有；`CONFLICT` 已经装了、有别的操作在进行；`INVALID_INPUT` 要先更新软件、没有给这台机器的包
+   */
+  async install(ids: readonly PluginId[]): Promise<{ operationId: string }> {
+    const state = await this.readInstalled();
+    for (const id of ids) {
+      if (state.plugins[id] !== undefined) {
+        throw refused('CONFLICT', `已经装了 ${id}`);
+      }
+    }
+    return this.offer(this.offeredOf(ids, state), state);
+  }
+
+  /**
+   * 更新（P3，「全部更新」就是带上所有有新版本的）：跟装一样走，卡上写「更新」；同一个提交改过、也有新版本的一起列上，默认勾着。
+   * @throws `NOT_FOUND` 总清单里没有；`INVALID_INPUT` 没装、没有新版本、要先更新软件；`CONFLICT` 有别的操作在进行
+   */
+  async update(ids: readonly PluginId[]): Promise<{ operationId: string }> {
+    const state = await this.readInstalled();
+    for (const id of ids) {
+      if (!this.parts.catalog.hasUpdate(id, state)) {
+        throw refused('INVALID_INPUT', `${id} 没有新版本`);
+      }
+    }
+    const asked = this.offeredOf(ids, state);
+    return this.offer([...asked, ...this.changedTogether(asked, state)], state);
+  }
+
+  /**
+   * 回到上一个版本（P7）：先出卡（写清会用不了的插件），确认后两版对调。
+   * @throws `NOT_FOUND` 没装；`INVALID_INPUT` 没有上一个版本；`CONFLICT` 有别的操作在进行
+   */
+  async rollback(id: PluginId): Promise<{ operationId: string }> {
+    const plugin = await this.installedPluginOf(id);
+    const previous = plugin.previous;
+    if (previous === undefined) {
+      throw refused('INVALID_INPUT', `${id} 没有上一个版本`);
+    }
+    const operation = this.parts.queue.begin([id], FIRST_STEP);
+    this.runInBackground(operation, () => this.runRollback(operation, id));
+    return { operationId: operation.id };
+  }
+
+  /**
+   * 卸载（P12）：只给自定义插件，先出卡（带「同时把它的设置和数据移到废纸篓」）。不看它有没有别的操作，你确认时才取消它们。
+   * @throws `NOT_FOUND` 没装；`PERMISSION_DENIED` 系统插件
+   */
+  async uninstall(id: PluginId): Promise<{ operationId: string }> {
+    await this.customPluginOf(id, '系统插件不能卸载');
+    const operation = this.parts.queue.begin([id], FIRST_STEP, { isAlongside: true });
+    this.runInBackground(operation, () => this.runUninstall(operation, id));
+    return { operationId: operation.id };
+  }
+
+  /**
+   * 确认一张卡（P5）：勾掉的只能是一起改过的；卡上有装不上的原因不能确认；卡出来以后涉及的插件变了，卡作废、回「情况变了」。
+   * @throws `NOT_FOUND` 没有这张卡；`INVALID_INPUT` 有装不上的原因、勾掉了不能勾掉的；`CONFLICT` 情况变了
+   */
+  async confirm(
+    cardId: string,
+    decision: { readonly unchecked: readonly PluginId[]; readonly shouldTrashData?: boolean },
+  ): Promise<void> {
+    const { cards } = this.parts;
+    const pending = cards.get(cardId);
+    if (pending === undefined) {
+      throw refused('NOT_FOUND', `没有这张确认卡：${cardId}`);
+    }
+    const { card } = pending;
+    if (card.problems.length > 0) {
+      throw refused('INVALID_INPUT', '卡上有装不上的原因，确认不了');
+    }
+    const optional = card.items
+      .filter(({ reason }) => reason === 'changedTogether')
+      .map(({ plugin }) => plugin.id);
+    if (decision.unchecked.some((id) => !optional.includes(id))) {
+      throw refused('INVALID_INPUT', '只有一起改过的能勾掉');
+    }
+    const ids = card.items.map(({ plugin }) => plugin.id);
+    if (snapshotOf(await this.readInstalled(), ids) !== pending.snapshot) {
+      const changed = refused('CONFLICT', '情况变了，重新点一次');
+      cards.reject(cardId, changed);
+      throw changed;
+    }
+    cards.decide(cardId, {
+      unchecked: decision.unchecked,
+      shouldTrashData: decision.shouldTrashData === true,
+    });
+  }
+
+  /** 取消（P6）：下载中、校验中、等确认、排队中的能取消；换上中的回 `CONFLICT`。 */
+  cancel(operationId: string): void {
+    this.parts.queue.cancel(operationId);
+  }
+
+  /** 市场里「不再显示」卸载过的那张卡（P14）。 */
+  async dismissUninstalled(id: PluginId): Promise<void> {
+    await this.record({ type: 'uninstalled-dismissed', id });
+    this.parts.list.refresh();
+  }
+
+  /** 关掉一条提示（P11）。 */
+  dismissNotice(noticeId: string): void {
+    this.parts.notices.dismiss(noticeId);
+  }
+
+  /**
+   * 停用、启用（P8，第 10.6 节第 9 条）：只给官方、个人插件，经队列换上、撤掉。已经是这样的什么都不做。
+   * @throws `NOT_FOUND` 没装；`PERMISSION_DENIED` 系统插件；`CONFLICT` 有别的操作在进行
    */
   async setEnabled(id: PluginId, isEnabled: boolean): Promise<void> {
     const plugin = await this.customPluginOf(id, '系统插件停不了');
     if (plugin.isEnabled === isEnabled) {
       return;
     }
-    const change = await this.record({ type: isEnabled ? 'enabled' : 'disabled', id });
-    if (!isEnabled) {
-      await this.parts.plugins.remove(id);
-      return;
-    }
-    await this.useCurrent(id, change.state);
+    await this.swapNow(id, async () => {
+      const change = await this.record({ type: isEnabled ? 'enabled' : 'disabled', id });
+      if (isEnabled) {
+        await this.useCurrent(id, change.state);
+      } else {
+        await this.parts.plugins.remove(id);
+      }
+    });
   }
 
   /**
    * 重新加载（P9，第 10.6 节第 11 条）：起不来自动停用的，删掉问题、重新登记；在跑的，同一版换一代重起。
-   * @throws `NOT_FOUND` 没装这个插件；`INVALID_INPUT` 是你停用的（要先启用）
+   * @throws `NOT_FOUND` 没装；`INVALID_INPUT` 是你停用的（要先启用）；`CONFLICT` 有别的操作在进行
    */
   async reload(id: PluginId): Promise<void> {
     const plugin = await this.installedPluginOf(id);
     if (plugin.disabledReason === 'you') {
-      throw new RemoteError({ code: 'INVALID_INPUT', message: `插件 ${id} 是你停用的，先启用` });
+      throw refused('INVALID_INPUT', `插件 ${id} 是你停用的，先启用`);
     }
-    const state =
-      plugin.disabledReason === 'problem'
-        ? (await this.record({ type: 'reloaded', id })).state
-        : await this.readInstalled();
-    await this.useCurrent(id, state);
+    await this.swapNow(id, async () => {
+      const state =
+        plugin.disabledReason === 'problem'
+          ? (await this.record({ type: 'reloaded', id })).state
+          : await this.readInstalled();
+      await this.useCurrent(id, state);
+    });
+  }
+
+  // 装、更新：要装的（你点的、硬依赖的系统插件）按条目列出来
+  private offeredOf(ids: readonly PluginId[], state: InstalledState): Offered[] {
+    const offered = new Map<PluginId, Offered>();
+    for (const id of ids) {
+      const entry = this.entryOf(id);
+      const blockedBy = this.parts.catalog.latestOf(id, state)?.blockedBy;
+      if (blockedBy !== undefined && BLOCKS_WITHOUT_CARD.includes(blockedBy.code)) {
+        throw new RemoteError({
+          code: 'INVALID_INPUT',
+          message: `装不了 ${id}：${blockedBy.code}`,
+        });
+      }
+      offered.set(id, { id, entry, reason: 'asked' });
+      for (const required of this.requiredSystemPlugins(entry, state)) {
+        if (!offered.has(required.id)) {
+          offered.set(required.id, required);
+        }
+      }
+    }
+    return [...offered.values()];
+  }
+
+  // 硬依赖的系统插件：本机没有或不够、总清单里有够的，作为「要一起装」列上；总清单里也没有的由整包核报出来
+  private requiredSystemPlugins(entry: PluginEntry, state: InstalledState): Offered[] {
+    return Object.entries(entry.requires.plugins)
+      .filter(([id, required]) => {
+        const version = state.plugins[id]?.current.version;
+        const isEnough =
+          version !== undefined && compareVersions(version, required.minVersion) >= 0;
+        const offered = this.parts.catalog.entries().get(id);
+        const canOffer =
+          offered !== undefined && compareVersions(offered.version, required.minVersion) >= 0;
+        return !required.optional && !isEnough && canOffer;
+      })
+      .map(([id]) => ({ id, entry: this.entryOf(id), reason: 'required' as const }));
+  }
+
+  // 更新时，别的装着的插件有新版本、跟这一批同一个提交改过的，一起列上（设计第 14.5 节）
+  private changedTogether(asked: readonly Offered[], state: InstalledState): Offered[] {
+    const commits = new Set(asked.flatMap(({ entry }) => [...commitsOf(entry)]));
+    const askedIds = new Set(asked.map(({ id }) => id));
+    return [...this.parts.catalog.entries()]
+      .filter(([id, entry]) => {
+        const isOther = !askedIds.has(id) && this.parts.catalog.hasUpdate(id, state);
+        return isOther && [...commitsOf(entry)].some((commit) => commits.has(commit));
+      })
+      .map(([id, entry]) => ({ id, entry, reason: 'changedTogether' as const }));
+  }
+
+  private entryOf(id: PluginId): PluginEntry {
+    const entry = this.parts.catalog.entries().get(id);
+    if (entry === undefined) {
+      throw refused('NOT_FOUND', `总清单里没有 ${id}`);
+    }
+    return entry;
+  }
+
+  private offer(offered: readonly Offered[], state: InstalledState): { operationId: string } {
+    const ids = offered.map(({ id }) => id);
+    const operation = this.parts.queue.begin(ids, { kind: 'downloading', progress: 0 });
+    this.runInBackground(operation, () => this.runOffer(operation, offered, state));
+    return { operationId: operation.id };
+  }
+
+  // 后头走的那一段：取消了不算出错；别的错记日志、出一条提示；结束了空出插件、列表重拼
+  private runInBackground(operation: Operation, run: () => Promise<void>): void {
+    const { queue, list, notices, logger } = this.parts;
+    run()
+      .catch((error: unknown) => {
+        if (isCanceled(error)) {
+          return;
+        }
+        logger.warn('插件操作没做完（%s）：%s', operation.pluginIds.join('、'), causeOf(error));
+        notices.add({
+          ...(operation.pluginIds.length === 1 ? { pluginId: operation.pluginIds[0] } : {}),
+          problem: { code: NOTICE_CODES.operationFailed, params: { cause: causeOf(error) } },
+        });
+      })
+      .finally(() => {
+        queue.finish(operation.id);
+        list.refresh();
+      });
+  }
+
+  private async runOffer(
+    operation: Operation,
+    offered: readonly Offered[],
+    state: InstalledState,
+  ): Promise<void> {
+    const fetched: Fetched[] = [];
+    const problems: InstallProblem[] = [];
+    try {
+      for (const [index, item] of offered.entries()) {
+        const result = await this.fetch(operation, item, { index, total: offered.length });
+        if (result.ok) {
+          fetched.push({ ...item, ...result.fetched });
+        } else {
+          problems.push({ id: item.id, problem: result.problem });
+        }
+      }
+      this.parts.queue.advance(operation.id, { kind: 'verifying' });
+      const decision = await this.askToSwap(operation, fetched, { state, problems });
+      const chosen = fetched.filter(({ id }) => !decision.unchecked.includes(id));
+      await this.parts.queue.swap(operation.id, () => this.swapIn(chosen));
+    } finally {
+      await this.discardLeftovers(fetched);
+    }
+  }
+
+  private async fetch(
+    operation: Operation,
+    item: Offered,
+    position: { readonly index: number; readonly total: number },
+  ): Promise<
+    | { ok: true; fetched: Pick<Fetched, 'directory' | 'manifest' | 'kind'> }
+    | { ok: false; problem: PluginDiagnosticInfo }
+  > {
+    const { downloads, store, queue } = this.parts;
+    const result = await fetchVerifiedPlugin({
+      downloads,
+      store: store.store,
+      id: item.id,
+      entry: item.entry,
+      expectation: store.expectation,
+      signal: operation.signal,
+      onProgress: (received, total) => {
+        const share = total > 0 ? received / total : 0;
+        const progress = (position.index + share) / position.total;
+        queue.advance(operation.id, { kind: 'downloading', progress });
+      },
+    });
+    if (!result.ok) {
+      return result;
+    }
+    const { directory, manifest, kind } = result;
+    return { ok: true, fetched: { directory, manifest, kind } };
+  }
+
+  // 按换上以后的样子整包核、出卡、等你确认
+  private async askToSwap(
+    operation: Operation,
+    fetched: readonly Fetched[],
+    known: { readonly state: InstalledState; readonly problems: readonly InstallProblem[] },
+  ) {
+    const { state } = known;
+    const replaced = new Map(
+      fetched.map((item) => [item.id, worldPluginOf(item.manifest, item.kind)]),
+    );
+    const world = await this.worldOf(state, { replaced, removed: new Set() });
+    const batch = [...replaced.keys()];
+    const items: CardItemInput[] = [];
+    for (const item of fetched) {
+      const current = await this.currentVersionOf(state, item.id);
+      items.push({
+        reason: item.reason,
+        change: state.plugins[item.id] === undefined ? 'install' : 'update',
+        plugin: worldPluginOf(item.manifest, item.kind),
+        ...(current === undefined ? {} : { current }),
+        changes: item.entry.changes,
+      });
+    }
+    return this.offerCard(operation, {
+      items,
+      world,
+      breaks: brokenPlugins(batch, world),
+      problems: [...known.problems, ...installProblems(batch, world)],
+      canTrashData: false,
+      snapshot: snapshotOf(state, batch),
+    });
+  }
+
+  private offerCard(
+    operation: Operation,
+    card: Omit<Parameters<typeof confirmCardOf>[0], 'id' | 'operationId'> & {
+      readonly snapshot: string;
+    },
+  ) {
+    const { snapshot, ...input } = card;
+    const confirmCard = confirmCardOf({ id: randomUUID(), operationId: operation.id, ...input });
+    this.parts.queue.advance(operation.id, { kind: 'awaiting-confirm', cardId: confirmCard.id });
+    return this.parts.cards.offer(confirmCard, snapshot, operation.signal);
+  }
+
+  // 系统插件先换；放进插件仓 → 记「已登记」→ 让插件服务换上。一个没换上就停：换上了的留着，出一条「没装全」
+  private async swapIn(chosen: readonly Fetched[]): Promise<void> {
+    const ordered = chosen.toSorted(
+      (first, second) => KIND_ORDER.indexOf(first.kind) - KIND_ORDER.indexOf(second.kind),
+    );
+    const done: PluginId[] = [];
+    for (const item of ordered) {
+      const problem = await this.swapInOne(item);
+      if (problem !== undefined) {
+        this.parts.notices.add({
+          pluginId: item.id,
+          problem: {
+            code: NOTICE_CODES.partialInstall,
+            params: { installed: done.join('、'), failed: item.id, cause: problem.code },
+          },
+        });
+        return;
+      }
+      done.push(item.id);
+    }
+  }
+
+  private async swapInOne(item: Fetched): Promise<PluginDiagnosticInfo | undefined> {
+    const { store, plugins, downloads } = this.parts;
+    const { id, manifest, kind } = item;
+    const placed = await store.store.place(id, manifest.version, item.directory);
+    if (placed === 'conflict') {
+      return { code: 'version-conflict', params: { version: manifest.version } };
+    }
+    const world = await this.worldOf(await this.readInstalled(), {
+      replaced: new Map([[id, worldPluginOf(manifest, kind)]]),
+      removed: new Set(),
+    });
+    await this.record({
+      type: 'placed',
+      id,
+      version: manifest.version,
+      fingerprint: manifest.fingerprint,
+      kind,
+      origin: 'market',
+      name: manifest.name,
+      ...(manifest.icon === undefined ? {} : { icon: manifest.icon }),
+      confirmedCapabilities: capabilityFingerprintOf(capabilityLinesOf(manifest, world)),
+    });
+    const used = await plugins.useStoreVersion(id, {
+      kind,
+      origin: 'market',
+      version: manifest.version,
+    });
+    await downloads.discard(item.entry);
+    return used.ok ? undefined : used.problem;
+  }
+
+  // 没换上的（取消了、没过、没勾）：解开的目录删掉，下好的包也删（你不要了，或者装完了）
+  private async discardLeftovers(fetched: readonly Fetched[]): Promise<void> {
+    for (const item of fetched) {
+      await rm(item.directory, { recursive: true, force: true });
+      await this.parts.downloads.discard(item.entry);
+    }
+  }
+
+  private async runRollback(operation: Operation, id: PluginId): Promise<void> {
+    const state = await this.readInstalled();
+    const plugin = this.pluginIn(state, id);
+    const previous = plugin.previous;
+    const manifest =
+      previous === undefined
+        ? undefined
+        : await this.parts.store.store.manifestOf(id, previous.version);
+    if (previous === undefined || manifest === undefined) {
+      throw refused('NOT_FOUND', `${id} 上一个版本的文件不在了`);
+    }
+    const rolledBack = worldPluginOf(manifest, plugin.kind);
+    const world = await this.worldOf(state, {
+      replaced: new Map([[id, rolledBack]]),
+      removed: new Set(),
+    });
+    const current = await this.currentVersionOf(state, id);
+    await this.offerCard(operation, {
+      items: [
+        {
+          reason: 'asked',
+          change: 'rollback',
+          plugin: rolledBack,
+          ...(current === undefined ? {} : { current }),
+          changes: [],
+        },
+      ],
+      world,
+      breaks: brokenPlugins([id], world),
+      problems: installProblems([id], world),
+      canTrashData: false,
+      snapshot: snapshotOf(state, [id]),
+    });
+    await this.parts.queue.swap(operation.id, async () => {
+      const change = await this.record({ type: 'rolled-back', id });
+      await this.useCurrent(id, change.state);
+    });
+  }
+
+  private async runUninstall(operation: Operation, id: PluginId): Promise<void> {
+    const state = await this.readInstalled();
+    const plugin = this.pluginIn(state, id);
+    const manifest = await this.parts.store.store.manifestOf(id, plugin.current.version);
+    const world = await this.worldOf(state, { replaced: new Map(), removed: new Set([id]) });
+    const uninstalled = manifest === undefined ? [] : [worldPluginOf(manifest, plugin.kind)];
+    const decision = await this.offerCard(operation, {
+      items: uninstalled.map((item) => ({
+        reason: 'asked',
+        change: 'uninstall',
+        plugin: item,
+        changes: [],
+      })),
+      world,
+      breaks: brokenPlugins([], world),
+      problems: [],
+      canTrashData: true,
+      snapshot: snapshotOf(state, [id]),
+    });
+    this.parts.queue.cancelFor(id, operation.id);
+    await this.parts.queue.swap(operation.id, async () => {
+      const at = new Date(this.parts.timers.now()).toISOString();
+      const change = await this.record({
+        type: 'uninstalled',
+        id,
+        shouldTrashData: decision.shouldTrashData,
+        at,
+      });
+      await this.parts.plugins.remove(id);
+      this.noteUninstalled(id, plugin, change.pendingTrash);
+    });
+  }
+
+  private noteUninstalled(id: PluginId, plugin: InstalledPlugin, pendingTrash: number): void {
+    const { notices } = this.parts;
+    notices.add({
+      pluginId: id,
+      problem: {
+        code: NOTICE_CODES.uninstalled,
+        params: { kind: plugin.kind, version: plugin.current.version },
+      },
+    });
+    if (pendingTrash > 0) {
+      notices.add({
+        problem: { code: NOTICE_CODES.pendingTrash, params: { count: pendingTrash } },
+      });
+    }
+  }
+
+  // 停用、启用、重新加载：也占着这个插件、经队列换（软件换包前关着时等着）
+  private async swapNow(id: PluginId, task: () => Promise<void>): Promise<void> {
+    const { queue, list } = this.parts;
+    const operation = queue.begin([id], FIRST_STEP);
+    try {
+      await queue.swap(operation.id, task);
+    } finally {
+      queue.finish(operation.id);
+      list.refresh();
+    }
+  }
+
+  // 换上以后的样子：装着的（现在用的那一版）换掉 `replaced` 的、去掉 `removed` 的，加上新装的
+  private async worldOf(
+    state: InstalledState,
+    change: {
+      readonly replaced: ReadonlyMap<PluginId, WorldPlugin>;
+      readonly removed: ReadonlySet<PluginId>;
+    },
+  ): Promise<WorldPlugin[]> {
+    const world = new Map(change.replaced);
+    for (const [id, plugin] of Object.entries(state.plugins)) {
+      if (world.has(id) || change.removed.has(id)) {
+        continue;
+      }
+      const manifest = await this.parts.store.store.manifestOf(id, plugin.current.version);
+      if (manifest !== undefined) {
+        world.set(id, worldPluginOf(manifest, plugin.kind));
+      }
+    }
+    return [...world.values()];
+  }
+
+  private async currentVersionOf(state: InstalledState, id: PluginId) {
+    const plugin = state.plugins[id];
+    if (plugin === undefined) {
+      return undefined;
+    }
+    const manifest = await this.parts.store.store.manifestOf(id, plugin.current.version);
+    return manifest === undefined
+      ? undefined
+      : { manifest, confirmedCapabilities: plugin.current.confirmedCapabilities };
   }
 
   private async useCurrent(id: PluginId, state: InstalledState): Promise<void> {
@@ -65,21 +644,27 @@ export class PluginOperations {
     await this.parts.plugins.useStoreVersion(id, { kind, origin, version: plugin.current.version });
   }
 
-  private record(event: Parameters<PluginServiceStore['store']['apply']>[0][number]) {
+  private async record(event: Parameters<PluginServiceStore['store']['apply']>[0][number]) {
     const { store, dataLocators } = this.parts.store;
-    return store.apply([event], dataLocators);
+    const change = await store.apply([event], dataLocators);
+    this.parts.list.refresh();
+    return change;
   }
 
   private async readInstalled(): Promise<InstalledState> {
     return (await this.parts.store.store.read()).state;
   }
 
-  private async installedPluginOf(id: PluginId): Promise<InstalledPlugin> {
-    const plugin = (await this.readInstalled()).plugins[id];
+  private pluginIn(state: InstalledState, id: PluginId): InstalledPlugin {
+    const plugin = state.plugins[id];
     if (plugin === undefined) {
-      throw new RemoteError({ code: 'NOT_FOUND', message: `没装插件 ${id}` });
+      throw refused('NOT_FOUND', `没装插件 ${id}`);
     }
     return plugin;
+  }
+
+  private async installedPluginOf(id: PluginId): Promise<InstalledPlugin> {
+    return this.pluginIn(await this.readInstalled(), id);
   }
 
   // 停用、卸载只给自定义插件

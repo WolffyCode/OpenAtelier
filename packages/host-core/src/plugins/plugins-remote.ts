@@ -1,9 +1,17 @@
-import { pluginsContract, RemoteError, type RegistryEntry } from '@openatelier/protocol';
+import {
+  pluginsContract,
+  RemoteError,
+  type PluginList,
+  type PluginListChanges,
+  type RegistryEntry,
+} from '@openatelier/protocol';
+import type { ServiceImplementation } from '@openatelier/sdk';
 import type { RemoteHub } from '../remote/remote-hub.ts';
-import type { PluginOperations } from './market/plugin-operations.ts';
+import { listChangesOf } from './market/plugin-list.ts';
+import type { PluginMarket } from './market/plugin-market.ts';
 import type { PluginService } from './plugin-service.ts';
 
-// 导入是 K10、打开日志是 K11（需求 0254 出入第 2 条）；装、更新这些还在写
+// 本地导入是 K10、打开日志是 K11（需求 0254 出入第 2 条）
 function notYet(what: string): never {
   throw new RemoteError({ code: 'UNAVAILABLE', message: `这一版还没有：${what}` });
 }
@@ -21,43 +29,98 @@ function registryChanges(
   };
 }
 
+// 插件仓这次读不出：「界面插件」那一摊都没有，会改插件仓的操作、列表、卡一律回不可用
+function marketOrRefuse(market: PluginMarket | undefined): PluginMarket {
+  if (market === undefined) {
+    throw new RemoteError({ code: 'UNAVAILABLE', message: '插件仓这次读不出，先重启软件' });
+  }
+  return market;
+}
+
+/** `list` 话题：开场整份，之后来源一变就重拼、推增量；重拼一个接一个排着，推出去的顺序跟拼的顺序一样。 */
+async function openListTopic(
+  market: PluginMarket,
+  push: (changes: PluginListChanges) => void,
+): Promise<{ opening: PluginList; dispose: () => void }> {
+  let reported = await market.list.snapshot();
+  let rebuilding: Promise<void> = Promise.resolve();
+  const dispose = market.list.onChange(() => {
+    rebuilding = rebuilding
+      .then(async () => {
+        const next = await market.list.snapshot();
+        const changes = listChangesOf(reported, next);
+        reported = next;
+        if (changes !== undefined) {
+          push(changes);
+        }
+      })
+      // 这一次拼不出（读盘出错）不挡后面的；下一次变化再拼
+      .catch(() => undefined);
+  });
+  return { opening: reported, dispose };
+}
+
+type PluginsMethods = ServiceImplementation<typeof pluginsContract>['methods'];
+
+/** 「界面插件」那一摊的方法：会改插件仓的操作交给 `PluginOperations`；本地导入、打开日志还没有。 */
+function marketMethodsOf(
+  market: PluginMarket | undefined,
+): Omit<PluginsMethods, 'activate' | 'reportPageStart'> {
+  const operations = () => marketOrRefuse(market).operations;
+  return {
+    check: async () => {
+      await operations().check();
+      return {};
+    },
+    install: ({ ids }) => operations().install(ids),
+    update: ({ ids }) => operations().update(ids),
+    importLocal: () => notYet('从本地导入'),
+    rollback: ({ id }) => operations().rollback(id),
+    uninstall: ({ id }) => operations().uninstall(id),
+    confirm: async ({ cardId, unchecked, shouldTrashData }) => {
+      await operations().confirm(cardId, {
+        unchecked,
+        ...(shouldTrashData === undefined ? {} : { shouldTrashData }),
+      });
+      return {};
+    },
+    cancel: async ({ operationId }) => {
+      operations().cancel(operationId);
+      return {};
+    },
+    setEnabled: async ({ id, enabled }) => {
+      await operations().setEnabled(id, enabled);
+      return {};
+    },
+    reload: async ({ id }) => {
+      await operations().reload(id);
+      return {};
+    },
+    dismissUninstalled: async ({ id }) => {
+      await operations().dismissUninstalled(id);
+      return {};
+    },
+    openLog: () => notYet('打开插件日志'),
+    dismissNotice: async ({ noticeId }) => {
+      operations().dismissNotice(noticeId);
+      return {};
+    },
+  };
+}
+
 /**
- * 内核服务 `openatelier.shell/plugins`（需求 0242）：`registry` 话题开场是整份注册表，之后推增量；`activate`（页面带起后台部分）、
- * `reportPageStart`（页面报前端部分起没起好）交给插件服务（需求 0250）；别的方法回「这一版还没有」。跟插件提供的服务走同一个 `provide`。
+ * 内核服务 `openatelier.shell/plugins`（需求 0242、0250、0254）：`registry` 话题开场是整份注册表，之后推增量；`activate`、
+ * `reportPageStart` 交给插件服务；装、更新、退回、卸载、确认、取消、停用启用、重新加载、列表、确认卡交给「界面插件」那一摊。
+ * 跟插件提供的服务走同一个 `provide`。
  */
 export function providePluginsService(
   hub: RemoteHub,
   plugins: PluginService,
-  operations: PluginOperations | undefined,
+  market: PluginMarket | undefined,
 ): void {
-  // 插件仓这次读不出：会改插件仓的操作都做不了
-  const operationsOrRefuse = (): PluginOperations => {
-    if (operations === undefined) {
-      throw new RemoteError({ code: 'UNAVAILABLE', message: '插件仓这次读不出，先重启软件' });
-    }
-    return operations;
-  };
   hub.provide(pluginsContract, {
     methods: {
-      check: () => notYet('检查插件更新'),
-      install: () => notYet('装插件'),
-      update: () => notYet('更新插件'),
-      importLocal: () => notYet('导入插件'),
-      rollback: () => notYet('回到上一个版本'),
-      uninstall: () => notYet('卸载插件'),
-      confirm: () => notYet('确认卡'),
-      cancel: () => notYet('取消操作'),
-      setEnabled: async ({ id, enabled }) => {
-        await operationsOrRefuse().setEnabled(id, enabled);
-        return {};
-      },
-      reload: async ({ id }) => {
-        await operationsOrRefuse().reload(id);
-        return {};
-      },
-      dismissUninstalled: () => notYet('市场里不再显示'),
-      openLog: () => notYet('打开插件日志'),
-      dismissNotice: () => notYet('关掉插件提示'),
+      ...marketMethodsOf(market),
       activate: async ({ id }) => {
         await plugins.activate(id);
         return {};
@@ -76,8 +139,19 @@ export function providePluginsService(
         });
         return { opening: { mode: 'snapshot', data: reported }, dispose: stopWatching };
       },
-      list: () => notYet('插件列表'),
-      confirmCards: () => notYet('确认卡'),
+      list: async (_args, _request, sink) => {
+        const { opening, dispose } = await openListTopic(marketOrRefuse(market), (changes) =>
+          sink.push(changes),
+        );
+        return { opening: { mode: 'snapshot', data: opening }, dispose };
+      },
+      confirmCards: async (_args, _request, sink) => {
+        const { cards } = marketOrRefuse(market);
+        const dispose = cards.onChange((changes) =>
+          sink.push({ changed: [...changes.changed], removed: [...changes.removed] }),
+        );
+        return { opening: { mode: 'snapshot', data: cards.list() }, dispose };
+      },
     },
   });
 }

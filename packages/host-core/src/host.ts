@@ -23,7 +23,7 @@ import {
   type StoreExpectation,
 } from './plugins/plugin-candidates.ts';
 import type { PluginCatalog } from './plugins/market/plugin-catalog.ts';
-import { PluginOperations } from './plugins/market/plugin-operations.ts';
+import { createPluginMarket, type PluginMarket } from './plugins/market/plugin-market.ts';
 import { PluginService, type PluginServiceStore } from './plugins/plugin-service.ts';
 import type { PluginDataLocators } from './plugins/store/disk-effects.ts';
 import { preparePluginStore, type PluginStoreStartup } from './plugins/plugin-startup.ts';
@@ -211,6 +211,7 @@ interface CoreServiceParts {
   /** 服务表：内核的服务、插件服务的门面槽都在这里。 */
   readonly hub: RemoteHub;
   readonly hostEpoch: string;
+  readonly hostId: HostId;
 }
 
 /** host 上按调用方认插件的那三个服务，和插件起来之前整理插件仓时建的检索。 */
@@ -219,8 +220,8 @@ interface CoreServices {
   readonly state: HostStateService;
   readonly plugins: PluginService;
   readonly catalog: PluginCatalog;
-  /** 装、更新、停用这些操作；插件仓这次读不出时没有。 */
-  readonly operations: PluginOperations | undefined;
+  /** 「界面插件」页签那一摊；插件仓这次读不出时没有。 */
+  readonly market: PluginMarket | undefined;
 }
 
 /**
@@ -271,9 +272,22 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
     hub: parts.hub,
     hostEpoch: parts.hostEpoch,
   });
-  const operations =
-    pluginStore === undefined ? undefined : new PluginOperations({ store: pluginStore, plugins });
-  return { config, state, plugins, catalog: prepared.catalog, operations };
+  const market =
+    pluginStore === undefined
+      ? undefined
+      : createPluginMarket({
+          hostId: parts.hostId,
+          app: { version: app.version, pluginApi: PLUGIN_API_LEVELS },
+          store: pluginStore,
+          plugins,
+          catalog: prepared.catalog,
+          downloads: prepared.downloads,
+          feed: parts.feed,
+          removed: prepared.removed,
+          timers,
+          logger,
+        });
+  return { config, state, plugins, catalog: prepared.catalog, market };
 }
 
 /**
@@ -289,7 +303,7 @@ async function provideCoreServices(
     readonly config: HostConfigService;
     readonly state: HostStateService;
     readonly plugins: PluginService;
-    readonly operations: PluginOperations | undefined;
+    readonly market: PluginMarket | undefined;
     readonly appUpdate: AppUpdateService;
   },
 ): Promise<void> {
@@ -301,7 +315,7 @@ async function provideCoreServices(
   });
   provideConfigService(hub, services.config);
   provideStateService(hub, services.state);
-  providePluginsService(hub, services.plugins, services.operations);
+  providePluginsService(hub, services.plugins, services.market);
   provideAppUpdateService(hub, services.appUpdate);
 }
 
@@ -340,6 +354,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
     feed: releaseIndexFeed,
     hub,
     hostEpoch,
+    hostId,
   });
   const { config, state, plugins, catalog } = services;
   await provideCoreServices(hub, { home, userHome, timers, ...services, appUpdate });

@@ -64,12 +64,17 @@ export class OperationQueue {
   }
 
   /**
-   * 开一个操作，管 `pluginIds` 这几个插件；马上回，操作 id 交给页面。
+   * 开一个操作，管 `pluginIds` 这几个插件；马上回，操作 id 交给页面。`isAlongside` 的（卸载）不看这几个插件有没有别的操作：
+   * 卸载先出卡，你确认时才取消它们（设计第 10.6 节第 13 条）。
    * @throws `CONFLICT` 其中有插件已经有操作在进行
    */
-  begin(pluginIds: readonly PluginId[], firstStep: OperationStep): Operation {
+  begin(
+    pluginIds: readonly PluginId[],
+    firstStep: OperationStep,
+    options: { readonly isAlongside?: boolean } = {},
+  ): Operation {
     const busy = pluginIds.find((id) => this.operationOf(id) !== undefined);
-    if (busy !== undefined) {
+    if (busy !== undefined && options.isAlongside !== true) {
       throw new RemoteError({ code: 'CONFLICT', message: `正在进行别的操作：${busy}，等它完成` });
     }
     const running: Running = {

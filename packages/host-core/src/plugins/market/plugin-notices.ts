@@ -24,6 +24,8 @@ export const NOTICE_CODES = {
   pendingTrash: 'pending-trash',
   /** 软件正在更新，插件的换上等它完成。 */
   appUpdating: 'app-updating',
+  /** 装、更新、退回、卸载没做完（断网、出错），带原因。 */
+  operationFailed: 'operation-failed',
 } as const;
 
 function derived(key: string, pluginId: PluginId, problem: PluginNotice['problem']): PluginNotice {
