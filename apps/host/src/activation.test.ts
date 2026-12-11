@@ -5,8 +5,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { installedFileOf } from '@openatelier/host-core/install-fixture';
-import { placePluginPackage } from '@openatelier/host-core/place-package';
+import { installedFileOf, placePluginPackage } from '@openatelier/host-core/place-package';
 import { rawPublicKeyOf } from '@openatelier/host-core/release-signing';
 import {
   CRASH_ON_IMPORT,

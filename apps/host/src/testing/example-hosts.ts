@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHost, type HostTimers } from '@openatelier/host-core';
 import {
-  installPluginFixture,
+  placePluginFixture,
   removePluginHome,
   startHostWithPlugins,
 } from '@openatelier/testkit/node';
@@ -58,7 +58,7 @@ export async function startExampleHostInProcess(
   // 跟 host 自己建的一样只给自己读写；先建好，插件仓要放在它下面
   await mkdir(home, { mode: PRIVATE_DIRECTORY_MODE });
   for (const source of plugins) {
-    await installPluginFixture({ source, home });
+    await placePluginFixture({ source, home });
   }
   const host = await createHost({
     home,

@@ -1,4 +1,4 @@
 {
   "formatVersion": 2,
-  "plugins": ["alice.test-cards", "alice.demo-backend"]
+  "plugins": ["alice.test-cards", "alice.demo-backend", "alice.config-toggle"]
 }

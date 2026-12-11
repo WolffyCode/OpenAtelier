@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { RELEASE_REPOSITORY, RELEASE_SITE_URL, type HostId } from '@openatelier/protocol';
 import { PLUGIN_API_LEVELS, type AppInfo, type PluginCaller } from '@openatelier/sdk';
 import type { Fiber, Logger } from 'cordis';
-import type { TestServices } from './testing/test-services.ts';
+import type { KernelServiceTable, TestServices } from './testing/test-services.ts';
 import { Context } from 'cordis';
 import { hostAppInfoOf, hostPathsOf } from './app-info.ts';
 import { provideConfigService } from './config/config-service.ts';
@@ -367,6 +367,17 @@ export async function createHost(options: HostOptions): Promise<Host> {
 }
 
 /** 把测试入口交的服务挂在根上下文上，按核心算归属；`apply` 抛错就让建 host 失败（测试入口自己写错了）。 */
+// 测试服务经它提供的服务记在它自己的 fiber 上：它停了服务跟着撤，订阅随之关掉
+function kernelTableOn(ctx: Context, hub: RemoteHub): KernelServiceTable {
+  return {
+    provide: (contract, implementation) => {
+      const provided = hub.provide(contract, implementation);
+      ctx.effect(() => () => provided.dispose(), `测试服务 ${contract.name}`);
+      return provided;
+    },
+  };
+}
+
 async function startTestServices(
   root: Context,
   hub: RemoteHub,
@@ -377,7 +388,7 @@ async function startTestServices(
     const { fiber } = root.plugin({
       name: service.name,
       inject: [...service.inject],
-      apply: (ctx: Context) => service.apply(ctx, hub),
+      apply: (ctx: Context) => service.apply(ctx, kernelTableOn(ctx, hub)),
     }).ctx;
     await fiber.await();
     fibers.push(fiber);

@@ -4,8 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/client/index.ts",
-    "./plugin.json": "./plugin.json",
-    "./shared": "./src/shared/index.ts"
+    "./plugin.json": "./plugin.json"
   },
   "dependencies": {
     "@openatelier/sdk": "workspace:*",

@@ -14,9 +14,11 @@ const REPOSITORY_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const PACK_SCRIPT = fileURLToPath(
   new URL('../../../../scripts/plugins/testing/pack-fixture.ts', import.meta.url),
 );
-const INSTALL_SCRIPT = fileURLToPath(
-  new URL('../../../../scripts/plugins/testing/install-fixture.ts', import.meta.url),
+const PLACE_SCRIPT = fileURLToPath(
+  new URL('../../../../scripts/plugins/testing/place-package.ts', import.meta.url),
 );
+/** 放进插件仓的夹具都按这个版本号打：只有这一份，不测更新。 */
+const FIXTURE_VERSION = '0.0.0-alpha';
 const KEY_FILE_MODE = 0o600;
 /** 打包要构建、跑记录子进程，输出可能不少。 */
 const MAX_OUTPUT_BYTES = 16_777_216; // 16 MiB
@@ -26,14 +28,14 @@ const MAX_OUTPUT_BYTES = 16_777_216; // 16 MiB
 const PACK_TIMEOUT_MS = 60_000;
 
 /**
- * 仓库里能现打的插件源码（需求 0243、0248）：两个 demo 的 v1，六个个人插件夹具（四个插口子的、两个存取密钥的）。
- * 路径相对仓库根。
+ * 仓库里能现打的插件源码（需求 0243、0248、0252）：两个 demo 的 v1，demo-backend、config-toggle 两个要放进 host 的个人插件夹具，
+ * 六个个人插件夹具（四个插口子的、两个存取密钥的）。路径相对仓库根。
  */
 export const PLUGIN_SOURCES = {
   demoService: 'plugins/demo-service',
   demoCard: 'plugins/demo-card',
   demoBackend: 'tests/fixtures/plugins/demo-backend',
-  testCards: 'tests/fixtures/plugins/test-cards',
+  configToggle: 'tests/fixtures/plugins/config-toggle',
   greeterNew: 'tests/fixtures/plugins/greeter-new',
   greeterPlain: 'tests/fixtures/plugins/greeter-plain',
   greeterTakes: 'tests/fixtures/plugins/greeter-takes',
@@ -198,37 +200,48 @@ export async function packPluginFixture(request: PluginFixtureRequest): Promise<
 }
 
 /**
- * 把一个夹具的后台部分（`host.js`、`shared.js`）现构建好、直接放进数据目录 `home` 的插件仓，记成装着（需求 0242）：起在这个
- * 数据目录上的 host 照真的装载路登记它。前端部分在测试构建的页面里编着。K3 加、K6 删，换成 packPluginFixture。
- * 回放进去的插件 id 和版本号。
- * @throws 构建、放进插件仓没成时（带命令说的原因）
+ * 把一个夹具现打成包（{@link packPluginFixture}，不签名）、放进数据目录 `home` 的插件仓，记成装着（需求 0252）：起在这个数据目录
+ * 上的 host 照真的装载路登记它，页面照真的路从 host 取它的前端部分。回放进去的插件 id 和版本号。
+ * @throws 打包、放进插件仓没成时（带命令说的原因）
  */
-export async function installPluginFixture(request: {
+export async function placePluginFixture(request: {
   /** 插件目录：相对仓库根（见 {@link PLUGIN_SOURCES}）或者绝对路径。 */
   readonly source: string;
   readonly home: string;
+  readonly overlay?: PluginOverlay;
 }): Promise<{ readonly id: string; readonly version: string }> {
-  const { stdout } = await runFile(
-    process.execPath,
-    [INSTALL_SCRIPT, resolve(REPOSITORY_ROOT, request.source), '--home', request.home],
-    {
-      cwd: REPOSITORY_ROOT,
-      maxBuffer: MAX_OUTPUT_BYTES,
-      timeout: PACK_TIMEOUT_MS,
-      killSignal: 'SIGKILL',
-    },
-  );
-  const installed: unknown = JSON.parse(stdout.trim().split('\n').at(-1) ?? '');
-  const id: unknown =
-    typeof installed === 'object' && installed !== null ? Reflect.get(installed, 'id') : undefined;
-  const version: unknown =
-    typeof installed === 'object' && installed !== null
-      ? Reflect.get(installed, 'version')
-      : undefined;
-  if (typeof id !== 'string' || typeof version !== 'string') {
-    throw new Error(`放进插件仓的命令回的不对：${stdout}`);
+  const outDirectory = await mkdtemp(join(tmpdir(), 'openatelier-placed-fixture-'));
+  try {
+    const packed = await packPluginFixture({
+      source: request.source,
+      version: FIXTURE_VERSION,
+      outDirectory,
+      ...(request.overlay === undefined ? {} : { overlay: request.overlay }),
+    });
+    const { stdout } = await runFile(
+      process.execPath,
+      // 夹具不签名，跟本地导入的个人插件一样
+      [PLACE_SCRIPT, packed.file, '--home', request.home, '--origin', 'local'],
+      {
+        cwd: REPOSITORY_ROOT,
+        maxBuffer: MAX_OUTPUT_BYTES,
+        timeout: PACK_TIMEOUT_MS,
+        killSignal: 'SIGKILL',
+      },
+    );
+    const placed: unknown = JSON.parse(stdout.trim().split('\n').at(-1) ?? '');
+    const id: unknown =
+      typeof placed === 'object' && placed !== null ? Reflect.get(placed, 'id') : undefined;
+    const version: unknown =
+      typeof placed === 'object' && placed !== null ? Reflect.get(placed, 'version') : undefined;
+    if (typeof id !== 'string' || typeof version !== 'string') {
+      throw new Error(`放进插件仓的命令回的不对：${stdout}`);
+    }
+    return { id, version };
+  } finally {
+    // 测试自己的临时目录：包放进插件仓以后就用不着了
+    await rm(outDirectory, { recursive: true, force: true });
   }
-  return { id, version };
 }
 
 /** 删掉装过插件的数据目录：插件仓的版本目录是只读的，先放开再删（测试自己的临时目录）。 */
@@ -242,7 +255,7 @@ export async function removePluginHome(home: string): Promise<void> {
 }
 
 /**
- * 起一台真实 host 进程，插件仓里先装好这几个夹具（见 {@link installPluginFixture}）。不给 `home` 就建临时的，停的时候连它一起删；
+ * 起一台真实 host 进程，插件仓里先放好这几个夹具（见 {@link placePluginFixture}）。不给 `home` 就建临时的，停的时候连它一起删；
  * 给了就装进它、不删（调用方自己收拾）。
  */
 export async function startHostWithPlugins(
@@ -255,7 +268,7 @@ export async function startHostWithPlugins(
       : undefined;
   const home = hostOptions.home ?? ownHome ?? '';
   for (const source of plugins) {
-    await installPluginFixture({ source, home });
+    await placePluginFixture({ source, home });
   }
   const host = await startHostProcess({ ...hostOptions, home });
   return {

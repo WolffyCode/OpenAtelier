@@ -33,7 +33,7 @@ export {
 export {
   combineOverlays,
   CRASH_ON_IMPORT,
-  installPluginFixture,
+  placePluginFixture,
   removePluginHome,
   startHostWithPlugins,
   overlaidPluginCopy,

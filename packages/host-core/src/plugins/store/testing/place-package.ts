@@ -1,5 +1,5 @@
-// 测试帮手（需求 0250）：把打好的插件包直接放进数据目录的插件仓、记成装着，不走「装」（K9）。起在这个数据目录上的 host 照真的
-// 装载路登记它。只给测试用：经子路径 `@openatelier/host-core/place-package` 导出。
+// 测试帮手（需求 0250、0252）：把打好的插件包直接放进数据目录的插件仓、记成装着，不走「装」（K9）。起在这个数据目录上的 host
+// 照真的装载路登记它。只给测试用：经子路径 `@openatelier/host-core/place-package` 导出。
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
@@ -22,15 +22,24 @@ function kindOf(manifest: { readonly id: string; readonly kind?: string | undefi
   return manifest.id.startsWith(OFFICIAL_PLUGIN_ID_PREFIX) ? 'official' : 'personal';
 }
 
+/** `home` 的插件仓的 `installed.json` 在哪：测试要读它、弄坏它时用。 */
+export function installedFileOf(home: string): string {
+  return new PluginStore({ home, logger: QUIET_LOGGER }).paths.installedFile;
+}
+
 /**
- * 拆开一个插件包、放进 `home` 的插件仓，在 `installed.json` 里记成「已登记」（设计第 10.6 节第 1 条）；`isProven` 时再记它
+ * 拆开一个插件包、放进 `home` 的插件仓，在 `installed.json` 里记成「已登记」（设计第 10.6 节第 1 条），来源按 `origin`；`isProven` 时再记它
  * 试用过、转正了（第 2、4 条）。放第二个版本时，第一个挪成上一版。回插件 id 和版本号。
  * @throws 拆不开、放不进插件仓时
  */
 export async function placePluginPackage(
   home: string,
   packageFile: string,
-  options: { readonly isProven?: boolean } = {},
+  options: {
+    readonly isProven?: boolean;
+    /** 记成从哪来：不给是插件市场（签了名的 demo）；没签名的个人插件夹具记成本地导入。 */
+    readonly origin?: Extract<StoreEvent, { type: 'placed' }>['origin'];
+  } = {},
 ): Promise<{ readonly id: string; readonly version: string }> {
   const store = new PluginStore({ home, logger: QUIET_LOGGER });
   await store.ensureStaging();
@@ -54,7 +63,7 @@ export async function placePluginPackage(
       version,
       fingerprint: manifest.fingerprint,
       kind: kindOf(manifest),
-      origin: 'market',
+      origin: options.origin ?? 'market',
       name: manifest.name,
       ...(manifest.icon === undefined ? {} : { icon: manifest.icon }),
       confirmedCapabilities: '',

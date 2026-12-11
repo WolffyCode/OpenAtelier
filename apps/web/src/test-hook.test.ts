@@ -1,7 +1,7 @@
 // 测试钩子（需求 0106、0242）：端到端经它读写工作台的状态
 import * as settingsFixture from '@openatelier/plugin-test-settings';
 import settingsFixtureManifest from '@openatelier/plugin-test-settings/plugin.json' with { type: 'json' };
-import { config as fixtureConfig } from '@openatelier/plugin-test-cards/shared';
+import { config as fixtureConfig } from '@openatelier/plugin-config-toggle/shared';
 import { configContract, wireName } from '@openatelier/protocol';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { fixturePluginOf, setUpTestHook, TALLY } from './test-hook-testing.ts';
@@ -77,7 +77,7 @@ test('夹具开关只有保存配置的命令需要 privileged', async () => {
   const { runtime } = await setUpTestHook([
     fixturePluginOf(settingsFixtureManifest, settingsFixture),
   ]);
-  expect(runtime.components.get('alice.test-cards/config')?.model.commands['set']?.risk).toBe(
+  expect(runtime.components.get('alice.config-toggle/config')?.model.commands['set']?.risk).toBe(
     'privileged',
   );
   for (const name of ['left', 'top', 'fragile']) {
@@ -87,7 +87,7 @@ test('夹具开关只有保存配置的命令需要 privileged', async () => {
   }
 });
 
-test('卡片夹具的配置写失败由模型记下，不留下未处理的 rejection', async () => {
+test('配置夹具的配置写失败由模型记下，不留下未处理的 rejection', async () => {
   const { runtime, config, localHost } = await setUpTestHook();
   const canvasId = runtime.canvasList.getState().activeCanvasId;
   const canvas = canvasId === null ? undefined : runtime.canvas(canvasId);
@@ -95,7 +95,7 @@ test('卡片夹具的配置写失败由模型记下，不留下未处理的 reje
     throw new Error('没有测试画布');
   }
   const created = await canvas.dispatch('createCard', {
-    tab: { kind: 'content', component: 'alice.test-cards/config', params: {} },
+    tab: { kind: 'content', component: 'alice.config-toggle/config', params: {} },
     size: { w: 12, h: 8 },
     view: runtime.canvasView(canvasId),
   });

@@ -5,7 +5,7 @@ import { createCard } from '@openatelier/testkit/e2e';
 export async function openConfigCard(page: Page): Promise<Locator> {
   await createCard(
     page,
-    { kind: 'content', component: 'alice.test-cards/config', params: {} },
+    { kind: 'content', component: 'alice.config-toggle/config', params: {} },
     { w: 12, h: 8 },
   );
   const card = page

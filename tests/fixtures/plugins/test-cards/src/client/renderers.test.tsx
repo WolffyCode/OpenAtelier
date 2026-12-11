@@ -7,11 +7,7 @@ import {
   type PermissionRequest,
   type ProviderChoice,
 } from '@openatelier/sdk';
-import {
-  createMemoryConfig,
-  createRecordingOpen,
-  createTestChatRenderers,
-} from '@openatelier/testkit';
+import { createRecordingOpen, createTestChatRenderers } from '@openatelier/testkit';
 import {
   ChatFallbackProvider,
   chatItemView,
@@ -113,11 +109,8 @@ const requestActions = (answer: PendingRequestActions['answer']): PendingRequest
 });
 
 async function setUp() {
-  // 夹具的入口同时登记卡片和配置组件，要等 open、config：给假的，入口原样经加载器装
-  const renderers = createTestChatRenderers({
-    open: createRecordingOpen().open,
-    config: createMemoryConfig(),
-  });
+  // 夹具的入口同时登记卡片，要 open：给假的，入口原样经加载器装
+  const renderers = createTestChatRenderers({ open: createRecordingOpen().open });
   await renderers.install({
     id: BUILTIN_PLUGIN_ID,
     kind: 'system',

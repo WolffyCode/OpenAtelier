@@ -10,6 +10,15 @@
     "en": "A demo third-party plugin with a host half: counts on the host"
   },
   "license": "Apache-2.0",
+  "capabilities": [
+    {
+      "text": {
+        "zh-CN": "在这台电脑上数数，数存在插件自己的状态里",
+        "en": "Counts on this computer and keeps the count in its own state"
+      },
+      "risk": "low"
+    }
+  ],
   "requires": {
     "services": {
       "openatelier.shell/state": "1.0"
