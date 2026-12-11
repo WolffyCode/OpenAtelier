@@ -13,9 +13,8 @@ import { z } from 'zod';
 import { writeFileAtomically } from '../../fs/atomic-write.ts';
 import { ensurePrivateDirectory } from '../../fs/ensure-private-directory.ts';
 import { systemErrorCodeOf } from '../../fs/fs-errors.ts';
-import { moveToTrash } from '../../fs/trash.ts';
 import { messageOf } from '../../remote/errors.ts';
-import { applyDiskEffects, type PluginDataLocator, type RuntimeEffect } from './disk-effects.ts';
+import { applyDiskEffects, type PluginDataLocators, type RuntimeEffect } from './disk-effects.ts';
 import {
   nextInstalled,
   readInstalled,
@@ -26,6 +25,7 @@ import {
 } from './installed-record.ts';
 import {
   MANIFEST_FILE,
+  parseManifest,
   verifyPluginFiles,
   type FilesProblem,
   type SignatureState,
@@ -36,10 +36,10 @@ export interface PluginStoreOptions {
   /** 数据目录（`OPENATELIER_HOME`）：插件仓在它下面的 `plugins/`。 */
   readonly home: string;
   /**
-   * 把一项移进这台电脑的废纸篓；移不进时抛错。默认用 host-core 的 `moveToTrash`；测试换成移进临时目录，
-   * 不碰主人的废纸篓（设计第 10.1 节）。
+   * 把一项移进废纸篓；移不进时抛错。没有默认值：host 交它拿到的（正式入口是这台电脑的废纸篓），测试交临时目录，忘了交就编译
+   * 不过，不会悄悄动到主人的废纸篓（设计第 10.1 节，需求 0254）。
    */
-  readonly moveToTrash?: (path: string) => Promise<void>;
+  readonly moveToTrash: (path: string) => Promise<void>;
   /** 清孤儿时一项没清掉，记一条警告（host 的日志）。 */
   readonly logger: Pick<Logger, 'warn'>;
 }
@@ -255,11 +255,7 @@ export class PluginStore {
       staging: join(root, STAGING_DIRECTORY),
     };
     this.logger = options.logger;
-    this.moveItemToTrash =
-      options.moveToTrash ??
-      (async (path) => {
-        await moveToTrash(path, process.platform);
-      });
+    this.moveItemToTrash = options.moveToTrash;
   }
 
   /**
@@ -292,10 +288,7 @@ export class PluginStore {
    * 记录就被几乎空的一份盖掉了）。
    * @throws 读盘出错、写不了 `installed.json`、删不掉版本目录时（系统错误原样抛出）；这一次出错不挡后面排着的
    */
-  apply(
-    events: readonly StoreEvent[],
-    dataLocators: readonly PluginDataLocator[],
-  ): Promise<StoreChange> {
+  apply(events: readonly StoreEvent[], dataLocators: PluginDataLocators): Promise<StoreChange> {
     const change = this.recording.then(() => this.record(events, dataLocators));
     this.recording = change.catch(() => undefined);
     return change;
@@ -413,6 +406,16 @@ export class PluginStore {
   }
 
   /**
+   * 一版的产物清单，只读、不核签名和文件（插件列表、确认卡显示用；要加载的一律走 {@link verifyBeforeLoad}）。没有、读不懂回
+   * undefined。
+   * @throws 读不了版本目录里的东西时（没权限、一时的系统错误），原样抛出
+   */
+  async manifestOf(id: PluginId, version: string): Promise<ProductManifest | undefined> {
+    const text = await readIfPresent(join(this.versionDirectory(id, version), MANIFEST_FILE));
+    return text === undefined ? undefined : parseManifest(text);
+  }
+
+  /**
    * 加载前核一个版本（设计第 10.2 节，验收 21）：签名、每个文件、没有多余的文件（`verifyPluginFiles`），目录里清单写的
    * id 和版本要跟目录一致。过了回读好的产物清单和签名的情况；没过回给界面看的诊断：签名不对是 `bad-signature`，其余
    * 是 `files-tampered`（`reason` 是核不过的原因，含清单读不出的 `bad-manifest`；整个目录不在是 `missing-directory`、
@@ -446,7 +449,7 @@ export class PluginStore {
 
   private async record(
     events: readonly StoreEvent[],
-    dataLocators: readonly PluginDataLocator[],
+    dataLocators: PluginDataLocators,
   ): Promise<StoreChange> {
     const reading = await this.read();
     if (!reading.isReadable) {

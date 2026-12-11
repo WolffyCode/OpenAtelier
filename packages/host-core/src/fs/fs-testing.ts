@@ -32,7 +32,6 @@ export function isSameVolume(first: string, second: string): boolean {
 /**
  * 跟 {@link temporaryRoots} 一样，但建在废纸篓所在的卷上：要真移进废纸篓的文件跨卷时系统不让移（报 512）。
  * 系统临时目录跟家目录同卷就用系统临时目录；不同卷（家目录在外置卷上）就建成家目录下的隐藏目录。
- * apps/host 的契约测试也要同样的东西，host-core 不能依赖它那边，那边另有一份。
  */
 export function trashableRoots(): () => Promise<string> {
   const home = homedir();

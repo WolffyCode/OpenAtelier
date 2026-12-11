@@ -137,6 +137,43 @@ export const capabilityReportSchema = z.union([
 /** 能力自检的结果，见 {@link capabilityReportSchema}。 */
 export type CapabilityReport = z.output<typeof capabilityReportSchema>;
 
+/**
+ * 插件列表里一个插件的状态（设计第 14.6 节）：`running` 在跑或已登记等触发（看 `activation`）、`updating` 正在换版本、
+ * `disabled` 停用着（看 `disabledReason`）、`incompatible` 跟软件或它要的系统插件对不上、`waiting` 要的服务没人提供、
+ * `damaged` 文件被改过没加载、`shadowed` 被仓库里同 id 的那份顶替（只在开发版里）。线上按「只追加」收字符串。
+ */
+export const PLUGIN_LIST_STATES = [
+  'running',
+  'updating',
+  'disabled',
+  'incompatible',
+  'waiting',
+  'damaged',
+  'shadowed',
+] as const;
+
+/** 插件列表里一个插件的状态，见 {@link PLUGIN_LIST_STATES}。 */
+export type PluginListState = (typeof PLUGIN_LIST_STATES)[number];
+
+/** 后台部分跑没跑：`registered` 已登记还没跑、`starting` 正在启动、`active` 在跑。 */
+export const PLUGIN_ACTIVATIONS = ['registered', 'starting', 'active'] as const;
+
+/** 后台部分跑没跑，见 {@link PLUGIN_ACTIVATIONS}。 */
+export type PluginActivation = (typeof PLUGIN_ACTIVATIONS)[number];
+
+/**
+ * 一条插件提示（自动换回过、起不来停用了、已撤回、卸载完……，`problem.code` 说是哪种），页面显示，你点掉以后 `dismissNotice`。
+ * 跟某一个插件无关的（软件正在更新、有文件夹没进废纸篓）没有 `pluginId`。
+ */
+export const pluginNoticeSchema = z.object({
+  id: z.string().min(1),
+  pluginId: pluginIdSchema.optional(),
+  problem: pluginProblemSchema,
+});
+
+/** 一条插件提示，见 {@link pluginNoticeSchema}。 */
+export type PluginNotice = z.output<typeof pluginNoticeSchema>;
+
 /** 插件列表里的一个插件（设计第 14.4 节）。装着的、总清单里看得到的、卸载过的都在。 */
 export const marketPluginSchema = z.object({
   id: pluginIdSchema,
@@ -160,9 +197,9 @@ export const marketPluginSchema = z.object({
   latest: latestPluginSchema.nullable(),
   withdrawn: z.object({ reason: z.string(), at: z.string() }).optional(),
   uninstalled: z.object({ lastVersion: z.string(), at: z.string() }).optional(),
-  /** 设计第 14.6 节的状态，线上收字符串。 */
+  /** 见 {@link PLUGIN_LIST_STATES}，线上收字符串。 */
   state: z.string().min(1),
-  /** `registered` 已登记还没跑、`starting` 正在启动、`active` 在跑。 */
+  /** 见 {@link PLUGIN_ACTIVATIONS}，线上收字符串。 */
   activation: z.string().min(1),
   operation: pluginOperationSchema.optional(),
   isEnabled: z.boolean(),
@@ -212,15 +249,18 @@ export const pluginListSchema = z.object({
   }),
   index: indexStatusSchema,
   plugins: z.array(marketPluginSchema),
+  /** 现在要显示的提示（需求 0254 出入第 1 条：跟着列表推，只有「界面插件」页签订）。 */
+  notices: z.array(pluginNoticeSchema),
 });
 
 /** 插件列表，见 {@link pluginListSchema}。 */
 export type PluginList = z.output<typeof pluginListSchema>;
 
-/** `list` 话题的增量：`changed` 按 `id` 换掉整条，`removed` 是不在列表里了的；`app`、`index` 变了整个给。 */
+/** `list` 话题的增量：`changed` 按 `id` 换掉整条，`removed` 是不在列表里了的；`app`、`index`、`notices` 变了整个给。 */
 export const pluginListChangesSchema = z.object({
   app: pluginListSchema.shape.app.optional(),
   index: indexStatusSchema.optional(),
+  notices: z.array(pluginNoticeSchema).optional(),
   changed: z.array(marketPluginSchema),
   removed: z.array(pluginIdSchema),
 });
@@ -271,16 +311,6 @@ export const confirmCardChangesSchema = z.object({
   changed: z.array(confirmCardSchema),
   removed: z.array(z.string()),
 });
-
-/** 一条插件提示（起不来、自动换回过……），页面显示，你点掉以后 `dismissNotice`。 */
-export const pluginNoticeSchema = z.object({
-  id: z.string().min(1),
-  pluginId: pluginIdSchema,
-  problem: pluginProblemSchema,
-});
-
-/** 一条插件提示，见 {@link pluginNoticeSchema}。 */
-export type PluginNotice = z.output<typeof pluginNoticeSchema>;
 
 const operationOutput = z.object({ operationId: z.string() });
 const gesture = { requiresGesture: true } as const;

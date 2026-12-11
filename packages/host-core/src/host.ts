@@ -23,9 +23,14 @@ import {
   type StoreExpectation,
 } from './plugins/plugin-candidates.ts';
 import type { PluginCatalog } from './plugins/market/plugin-catalog.ts';
+import { createPluginMarket, type PluginMarket } from './plugins/market/plugin-market.ts';
 import { PluginService, type PluginServiceStore } from './plugins/plugin-service.ts';
-import type { PluginDataLocator } from './plugins/store/disk-effects.ts';
-import { preparePluginStore, type PluginStoreStartup } from './plugins/plugin-startup.ts';
+import type { PluginDataLocators } from './plugins/store/disk-effects.ts';
+import {
+  preparePluginStore,
+  type PluginStoreStartup,
+  type PreparedPluginStore,
+} from './plugins/plugin-startup.ts';
 import type { RepoPluginSource } from './plugins/repo-candidate.ts';
 import { providePluginsService } from './plugins/plugins-remote.ts';
 import { PluginStore } from './plugins/store/plugin-store.ts';
@@ -58,8 +63,14 @@ export interface HostOptions {
   readonly repoPlugins?: RepoPluginSource;
   /** 测试入口直接挂在根上下文上的服务，按核心算归属；只能经 `@openatelier/host-core/test-services` 建（见那里的理由）。 */
   readonly testServices?: readonly TestServices[];
-  /** 安全模式：个人插件一个都不起，`config/plugins.json` 不动。 */
+  /** 安全模式：个人插件一个都不起，`installed.json` 不动。 */
   readonly isSafeMode: boolean;
+  /**
+   * 移进废纸篓（文件服务的「移到废纸篓」、插件仓的卸载和移除）：没有默认值，正式入口交这台电脑的废纸篓（`moveToSystemTrash`），
+   * 测试入口交临时目录；忘了交就编译不过，不会悄悄动到主人的废纸篓（需求 0254）。约定跟 `moveToSystemTrash` 一样：东西不在抛
+   * `RemoteError` `NOT_FOUND`，没权限抛 `PERMISSION_DENIED`。
+   */
+  readonly moveToTrash: (path: string) => Promise<void>;
   /** 给了就签一份窗口凭据写进这个文件（0600）。只给测试和开发用。 */
   readonly testCredentialFile?: string | undefined;
   /** 拉起 host 的一方（Mac 客户端的主进程、开发脚本）给的窗口凭据。跟测试凭据一份都没有时谁都连不上。 */
@@ -92,7 +103,7 @@ export interface Host {
   /** 入口自己要记的事（收到停止信号、停不下来）也写进同一个日志文件。 */
   readonly logger: HostLogger;
   /**
-   * 按候选逐个起插件的后台半，等每个都有了结果（起好、在等服务、失败）；之后跟着 `config/plugins.json` 起停。
+   * 按候选逐个起插件的后台半，等每个都有了结果（起好、在等服务、失败）。
    * 某个插件失败不抛：只把它标成失败、按退避重起，别的照常。
    */
   startPlugins(): Promise<void>;
@@ -210,6 +221,7 @@ interface CoreServiceParts {
   /** 服务表：内核的服务、插件服务的门面槽都在这里。 */
   readonly hub: RemoteHub;
   readonly hostEpoch: string;
+  readonly hostId: HostId;
 }
 
 /** host 上按调用方认插件的那三个服务，和插件起来之前整理插件仓时建的检索。 */
@@ -218,6 +230,34 @@ interface CoreServices {
   readonly state: HostStateService;
   readonly plugins: PluginService;
   readonly catalog: PluginCatalog;
+  /** 「界面插件」页签那一摊；插件仓这次读不出时没有。 */
+  readonly market: PluginMarket | undefined;
+}
+
+/**
+ * 打开插件仓：建它、启动时整理（清孤儿、移除撤下的系统插件、判上次的试用，需求 0244、0250）。`installed.json` 读得出才交出
+ * 插件仓（插件服务、「界面插件」那一摊用），读不出时只有检索。
+ */
+async function openPluginStore(
+  parts: CoreServiceParts,
+  known: { readonly dataLocators: PluginDataLocators; readonly logger: Logger },
+): Promise<{ pluginStore: PluginServiceStore | undefined; prepared: PreparedPluginStore }> {
+  const { options } = parts;
+  const { dataLocators, logger } = known;
+  const store = new PluginStore({ home: options.home, logger, moveToTrash: options.moveToTrash });
+  const prepared = await preparePluginStore({
+    store,
+    feed: parts.feed,
+    app: parts.app,
+    downloads: downloadSourceOf(options.appUpdate),
+    dataLocators,
+    logger,
+    timers: parts.timers,
+  });
+  const pluginStore = prepared.isReadable
+    ? { store, expectation: storeExpectationOf(options), dataLocators }
+    : undefined;
+  return { pluginStore, prepared };
 }
 
 /**
@@ -237,24 +277,11 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
   const secrets = new SecretStore({ home, logger: root.logger('secrets') });
   await secrets.start();
   const logger = root.logger('plugins');
-  const store = new PluginStore({ home, logger });
-  const dataLocators: PluginDataLocator[] = [
-    (id) => config.filesOf(id),
-    (id) => state.filesOf(id),
-    (id) => secrets.filesOf(id),
-  ];
-  const prepared = await preparePluginStore({
-    store,
-    feed: parts.feed,
-    app,
-    downloads: downloadSourceOf(options.appUpdate),
-    dataLocators,
-    logger,
-    timers,
-  });
-  const pluginStore: PluginServiceStore | undefined = prepared.isReadable
-    ? { store, expectation: storeExpectationOf(options), dataLocators }
-    : undefined;
+  const dataLocators: PluginDataLocators = {
+    data: [(id) => config.filesOf(id), (id) => state.filesOf(id)],
+    secrets: (id) => secrets.filesOf(id),
+  };
+  const { pluginStore, prepared } = await openPluginStore(parts, { dataLocators, logger });
   const plugins = new PluginService({
     root,
     home,
@@ -269,7 +296,22 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
     hub: parts.hub,
     hostEpoch: parts.hostEpoch,
   });
-  return { config, state, plugins, catalog: prepared.catalog };
+  const market =
+    pluginStore === undefined
+      ? undefined
+      : createPluginMarket({
+          hostId: parts.hostId,
+          app: { version: app.version, pluginApi: PLUGIN_API_LEVELS },
+          store: pluginStore,
+          plugins,
+          catalog: prepared.catalog,
+          downloads: prepared.downloads,
+          feed: parts.feed,
+          removed: prepared.removed,
+          timers,
+          logger,
+        });
+  return { config, state, plugins, catalog: prepared.catalog, market };
 }
 
 /**
@@ -285,7 +327,9 @@ async function provideCoreServices(
     readonly config: HostConfigService;
     readonly state: HostStateService;
     readonly plugins: PluginService;
+    readonly market: PluginMarket | undefined;
     readonly appUpdate: AppUpdateService;
+    readonly moveToTrash: (path: string) => Promise<void>;
   },
 ): Promise<void> {
   provideHostService(hub);
@@ -293,10 +337,11 @@ async function provideCoreServices(
     home: services.home,
     userHome: services.userHome,
     timers: services.timers,
+    moveToTrash: services.moveToTrash,
   });
   provideConfigService(hub, services.config);
   provideStateService(hub, services.state);
-  providePluginsService(hub, services.plugins);
+  providePluginsService(hub, services.plugins, services.market);
   provideAppUpdateService(hub, services.appUpdate);
 }
 
@@ -307,7 +352,7 @@ async function provideCoreServices(
  * @throws 数据目录建不了、`hostId` 文件坏了、凭据文件写不了、软件版本号不合格式时
  */
 export async function createHost(options: HostOptions): Promise<Host> {
-  const { home, appVersion, userHome } = options;
+  const { home, appVersion, userHome, moveToTrash } = options;
   const app = hostAppInfoOf(appVersion);
   await mkdir(home, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   const root = new Context();
@@ -335,9 +380,10 @@ export async function createHost(options: HostOptions): Promise<Host> {
     feed: releaseIndexFeed,
     hub,
     hostEpoch,
+    hostId,
   });
   const { config, state, plugins, catalog } = services;
-  await provideCoreServices(hub, { home, userHome, timers, ...services, appUpdate });
+  await provideCoreServices(hub, { home, userHome, moveToTrash, timers, ...services, appUpdate });
   const testServices = await startTestServices(root, hub, options.testServices ?? []);
   const logger = root.logger('host');
   const server = new HostServer({

@@ -1,0 +1,835 @@
+// 装上、更新、退回、撤回、卸载（需求 0254，〔服务〕层，设计第 10.4、10.6、14.3 节）：插件现打成包，起真实的 host 进程，经协议调
+// 内核服务 `openatelier.shell/plugins`。
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { installedFileOf, placePluginPackage } from '@openatelier/host-core/place-package';
+import {
+  pluginsContract,
+  registryEntrySchema,
+  wireName,
+  type ConfirmCard,
+} from '@openatelier/protocol';
+import {
+  combineOverlays,
+  DEMO_CARD_V2,
+  DEMO_CARD_V3,
+  DEMO_SERVICE_V2,
+  DEMO_SERVICE_V3,
+  PLUGIN_SOURCES,
+  type PluginOverlay,
+  type ProtocolClient,
+} from '@openatelier/testkit/node';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { z } from 'zod';
+import {
+  installedIn,
+  packPlugin,
+  scratchPluginHome,
+  startPluginMarket,
+  startPluginStoreHost,
+} from './testing/plugin-store-hosts.ts';
+import { callPlugins, watchPlugins, type PluginWatch } from './testing/plugin-watch.ts';
+import { call, callOk, openClient, openSubscription } from './testing/protocol-session.ts';
+import { trashedNamesOf } from './testing/test-trash.ts';
+
+// 包要构建、跑一遍记录子进程，再起真实进程
+const TEST_TIMEOUT_MS = 180_000;
+const ECHO_METHOD = 'openatelier.demo-service/echo.echo';
+const VERSION = '0.1.0-beta';
+const SERVICE = 'openatelier.demo-service';
+const CARD = 'openatelier.demo-card';
+const V1 = '0.1.0-beta';
+const V2 = '0.2.0-beta';
+const V3 = '0.3.0-beta';
+const BAD_TAKES_VERSION = '0.2.1-beta';
+const GREETERS_LINE = '往「回声的说法：把字换个说法再还回去」里插了东西';
+const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
+const operationSchema = z.object({ operationId: z.string() });
+const TRY_INSTALL = '试装';
+const PROBE_ANCHOR = '        const id = greeter ?? PLAIN_GREETER;';
+
+/**
+ * 演示服务的一个测试版：后台部分在 `requires` 里写上内核的插件服务，`echo` 收到「试装」时经自己的门面调 `install`，把结果
+ * （成了，或者错误码）当回声还回来。
+ */
+const INSTALL_PROBE: PluginOverlay = {
+  'plugin.json': (original) => {
+    const manifest: { requires: { services: Record<string, string> } } = JSON.parse(original);
+    manifest.requires.services['openatelier.shell/plugins'] = '1.0';
+    return `${JSON.stringify(manifest, null, 2)}\n`;
+  },
+  'src/host/index.ts': (original) => {
+    if (!original.includes(PROBE_ANCHOR)) {
+      throw new Error(`演示服务改了，覆盖的锚点找不到：${PROBE_ANCHOR}`);
+    }
+    return original.replace(
+      PROBE_ANCHOR,
+      () => `        if (text === '${TRY_INSTALL}') {
+          const outcome = await ctx.services
+            .use('openatelier.shell/plugins')
+            .call('install', { ids: [] })
+            .then(
+              () => '调到了',
+              (error: unknown) => String((error as { code?: unknown }).code),
+            );
+          return { text: outcome, by: 'probe', version: ctx.self.version, startedAt };
+        }
+${PROBE_ANCHOR}`,
+    );
+  },
+};
+
+test(
+  '出入第 8 条：系统插件的后台部分写了 requires 也调不到要亲手点的 install，回 PERMISSION_DENIED',
+  async () => {
+    const { home, packages } = await scratchPluginHome();
+    const probe = await packPlugin(packages, {
+      source: PLUGIN_SOURCES.demoService,
+      version: VERSION,
+      overlay: INSTALL_PROBE,
+      isSigned: true,
+    });
+    await placePluginPackage(home, probe, { isProven: true });
+    const host = await startPluginStoreHost(home);
+    const { client } = await openClient(host);
+
+    expect(await callOk(client, ECHO_METHOD, { text: TRY_INSTALL })).toMatchObject({
+      text: 'PERMISSION_DENIED',
+      by: 'probe',
+    });
+    client.close();
+  },
+  TEST_TIMEOUT_MS,
+);
+
+interface DemoPackages {
+  readonly service: { readonly v1: string; readonly v2: string; readonly v3: string };
+  readonly card: {
+    readonly v1: string;
+    readonly v2: string;
+    readonly v3: string;
+    readonly badTakes: string;
+  };
+  readonly personal: string;
+}
+
+/** 演示卡 v2 往「回声的说法」里插的 loud 写了 `takes`，指的插件不在：装的时候要拒（A7）。 */
+const BAD_TAKES: PluginOverlay = combineOverlays(DEMO_CARD_V2, {
+  'plugin.json': (original) => {
+    const anchor = '"id": "loud"';
+    if (!original.includes(anchor)) {
+      throw new Error(`演示卡 v2 改了，覆盖的锚点找不到：${anchor}`);
+    }
+    return original.replace(anchor, () => `${anchor}, "takes": "openatelier.nobody"`);
+  },
+});
+
+let demos: DemoPackages;
+let packagesDirectory: string;
+
+beforeAll(async () => {
+  packagesDirectory = await mkdtemp(join(tmpdir(), 'oa-operations-packages-'));
+  const pack = (
+    name: string,
+    build: { readonly source: string; readonly version: string; readonly overlay?: PluginOverlay },
+  ) => packPlugin(join(packagesDirectory, name), { ...build, isSigned: true });
+  const service = PLUGIN_SOURCES.demoService;
+  const card = PLUGIN_SOURCES.demoCard;
+  demos = {
+    service: {
+      v1: await pack('service-1', { source: service, version: V1 }),
+      v2: await pack('service-2', { source: service, version: V2, overlay: DEMO_SERVICE_V2 }),
+      v3: await pack('service-3', { source: service, version: V3, overlay: DEMO_SERVICE_V3 }),
+    },
+    card: {
+      v1: await pack('card-1', { source: card, version: V1 }),
+      v2: await pack('card-2', { source: card, version: V2, overlay: DEMO_CARD_V2 }),
+      v3: await pack('card-3', { source: card, version: V3, overlay: DEMO_CARD_V3 }),
+      badTakes: await pack('card-bad', {
+        source: card,
+        version: BAD_TAKES_VERSION,
+        overlay: BAD_TAKES,
+      }),
+    },
+    personal: await packPlugin(join(packagesDirectory, 'personal'), {
+      source: PLUGIN_SOURCES.greeterNew,
+      version: V1,
+      isSigned: false,
+    }),
+  };
+}, TEST_TIMEOUT_MS);
+
+afterAll(async () => {
+  await rm(packagesDirectory, { recursive: true, force: true });
+});
+
+// 演示卡存的状态：更新、退回都不动它（只有格式变了才回到默认，两个 demo 的格式没变）
+async function keptStateOf(home: string): Promise<string> {
+  const file = join(home, 'state', CARD, 'kept.json');
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, '{}');
+  return file;
+}
+
+// 换上了这一版、操作也结束了
+function settled(watch: PluginWatch, id: string, version: string): true | undefined {
+  const plugin = watch.plugin(id);
+  return plugin?.version === version && plugin.operation === undefined ? true : undefined;
+}
+
+// 点「装」「更新」……：马上回操作 id，再等这个操作出的卡
+async function cardFor(watch: PluginWatch, operation: Promise<unknown>) {
+  const { operationId } = operationSchema.parse(await operation);
+  return watch.until(() => watch.cards().find((card) => card.operationId === operationId));
+}
+
+describe('从市场装（真实 host 进程，假 GitHub）', () => {
+  test(
+    'A1（验收 4）：装演示卡 v1，卡上写要一起装演示服务；确认后不重启：演示服务在跑，演示卡已登记、代码没跑',
+    async () => {
+      const market = await startPluginMarket();
+      await market.publish([
+        { id: SERVICE, file: demos.service.v1 },
+        { id: CARD, file: demos.card.v1 },
+      ]);
+      const { home } = await scratchPluginHome();
+      const host = await startPluginStoreHost(home, market);
+      const { client } = await openClient(host);
+      const watch = await watchPlugins(client);
+      await callPlugins(client, 'check', {});
+      await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+
+      const card = await cardFor(watch, callPlugins(client, 'install', { ids: [CARD] }));
+
+      expect(card.items.map(({ plugin, reason, change }) => [plugin.id, reason, change])).toEqual([
+        [CARD, 'asked', 'install'],
+        [SERVICE, 'required', 'install'],
+      ]);
+      expect(card.problems).toEqual([]);
+      // 演示卡 v1 带 shared.js：也会在这台电脑上跑代码（设计第 5.6 节）
+      expect(card.items[0]?.trust).toEqual(['page-code', 'host-code']);
+      await callPlugins(client, 'confirm', { cardId: card.id, unchecked: [] });
+      await watch.until(() => settled(watch, CARD, V1));
+      await watch.until(() => (watch.plugin(SERVICE)?.activation === 'active' ? true : undefined));
+      expect(watch.plugin(CARD)).toMatchObject({ state: 'running', activation: 'registered' });
+      expect(watch.cards()).toEqual([]);
+      expect(await callOk(client, ECHO_METHOD, { text: '在吗' })).toMatchObject({ text: '在吗' });
+      const installed = await installedIn(home);
+      expect(installed.plugins[CARD]?.current.version).toBe(V1);
+      expect(installed.plugins[SERVICE]?.current.version).toBe(V1);
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+interface MarketHost {
+  readonly home: string;
+  readonly client: ProtocolClient;
+  readonly watch: PluginWatch;
+  readonly market: Awaited<ReturnType<typeof startPluginMarket>>;
+}
+
+// 一个装着 `versions` 里那几版的 host：先发、装 v1 两个，再按需更新上去（走真的装、更新，确认过的能力指纹是真的）
+async function marketHost(
+  published: Parameters<MarketHost['market']['publish']>[0],
+): Promise<MarketHost> {
+  const market = await startPluginMarket();
+  await market.publish(published);
+  const { home } = await scratchPluginHome();
+  const host = await startPluginStoreHost(home, market);
+  const { client } = await openClient(host);
+  const watch = await watchPlugins(client);
+  await callPlugins(client, 'check', {});
+  return { home, client, watch, market };
+}
+
+// 点一下、等卡、确认、等换完
+async function confirmed(
+  context: Pick<MarketHost, 'client' | 'watch'>,
+  operation: Promise<unknown>,
+  decision: { readonly unchecked?: readonly string[]; readonly shouldTrashData?: boolean } = {},
+): Promise<ConfirmCard> {
+  const { client, watch } = context;
+  const card = await cardFor(watch, operation);
+  await callPlugins(client, 'confirm', {
+    cardId: card.id,
+    unchecked: decision.unchecked ?? [],
+    ...decision,
+  });
+  await watch.until(() =>
+    card.items.every(({ plugin }) => watch.plugin(plugin.id)?.operation === undefined) &&
+    !watch.cards().some(({ id }) => id === card.id)
+      ? true
+      : undefined,
+  );
+  return card;
+}
+
+async function checkAgain(context: MarketHost, version: string): Promise<void> {
+  await callPlugins(context.client, 'check', {});
+  await context.watch.until(() =>
+    context.watch.plugin(CARD)?.latest?.version === version ? true : undefined,
+  );
+}
+
+// 两个 v1 从市场装上了，市场上又发了两个 v2、检查过了（更新、退回、「情况变了」都从这里开始）
+async function v1InstalledWithV2Published(): Promise<MarketHost> {
+  const context = await marketHost([
+    { id: SERVICE, file: demos.service.v1 },
+    { id: CARD, file: demos.card.v1 },
+  ]);
+  const { client, watch, market } = context;
+  await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+  await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+  await market.publish([
+    { id: SERVICE, file: demos.service.v2 },
+    { id: CARD, file: demos.card.v2 },
+  ]);
+  await checkAgain(context, V2);
+  return context;
+}
+
+async function generationOf(client: ProtocolClient, id: string): Promise<number> {
+  const opened = await openSubscription(client, { topic: REGISTRY_TOPIC });
+  const entries = z.array(registryEntrySchema).parse(opened.data);
+  const entry = entries.find((candidate) => candidate.id === id);
+  if (entry === undefined) {
+    throw new Error(`${id} 没登记`);
+  }
+  return entry.generation;
+}
+
+describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub）', () => {
+  test(
+    'A2、A3（验收 9、11、13）：发了 v2，检查发现新版本；更新演示卡：再确认多出来的能力、有插口子那一行、要一起更新演示服务；loud 叫醒演示卡的后台部分',
+    async () => {
+      const context = await v1InstalledWithV2Published();
+      const { client, watch } = context;
+      expect(watch.plugin(SERVICE)?.latest?.version).toBe(V2);
+      const kept = await keptStateOf(context.home);
+
+      const card = await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
+
+      expect((await stat(kept)).isFile()).toBe(true);
+
+      const [cardItem, serviceItem] = card.items;
+      expect(cardItem).toMatchObject({ reason: 'asked', change: 'update', current: V1 });
+      expect(serviceItem).toMatchObject({
+        reason: 'required',
+        change: 'update',
+        plugin: { id: SERVICE, version: V2 },
+      });
+      const fresh = cardItem?.capabilities.filter(({ isNew }) => isNew) ?? [];
+      expect(fresh.map(({ text }) => text)).toContainEqual(
+        expect.objectContaining({ 'zh-CN': GREETERS_LINE }),
+      );
+      expect(cardItem?.trust).toEqual(['page-code', 'host-code']);
+      expect(watch.plugin(CARD)).toMatchObject({ version: V2, previousVersion: V1 });
+      expect(watch.plugin(SERVICE)).toMatchObject({ version: V2, previousVersion: V1 });
+      expect(await callOk(client, ECHO_METHOD, { text: 'hello', greeter: 'loud' })).toMatchObject({
+        text: 'HELLO',
+        by: 'loud',
+      });
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'A2（验收 12）：另一个空数据目录只装演示卡 v2，卡上写要一起装演示服务 v2',
+    async () => {
+      const context = await marketHost([
+        { id: SERVICE, file: demos.service.v2 },
+        { id: CARD, file: demos.card.v2 },
+      ]);
+      const { client, watch } = context;
+      await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+      const card = await cardFor(watch, callPlugins(client, 'install', { ids: [CARD] }));
+      expect(card.items.map(({ plugin, reason }) => [plugin.id, plugin.version, reason])).toEqual([
+        [CARD, V2, 'asked'],
+        [SERVICE, V2, 'required'],
+      ]);
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'A4（验收 15）：演示服务 v3 起不来自动换回 v2、提示、不再推 v3；演示卡 v3 起不来停用、不自动退，重新加载、回到上一个版本能用；撤回后提示',
+    async () => {
+      const context = await marketHost([
+        { id: SERVICE, file: demos.service.v2 },
+        { id: CARD, file: demos.card.v2 },
+      ]);
+      const { client, watch, market, home } = context;
+      await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+      await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+      // 两个 v3 是同一个提交改的（流水线按 git 记录写进 changes）
+      const changes = [{ version: V3, title: 'fix: 两个一起改', commit: 'c0ffee12' }];
+      await market.publish([
+        { id: SERVICE, file: demos.service.v3, entry: (entry) => ({ ...entry, changes }) },
+        { id: CARD, file: demos.card.v3, entry: (entry) => ({ ...entry, changes }) },
+      ]);
+      await checkAgain(context, V3);
+
+      // 演示卡 v3 作为「一起改过的」列在卡上，勾掉
+      const serviceCard = await confirmed(
+        context,
+        callPlugins(client, 'update', { ids: [SERVICE] }),
+        {
+          unchecked: [CARD],
+        },
+      );
+      expect(serviceCard.items.map(({ plugin, reason }) => [plugin.id, reason])).toContainEqual([
+        CARD,
+        'changedTogether',
+      ]);
+      const fellBack = await watch.until(() => watch.plugin(SERVICE)?.fallback);
+      expect(fellBack).toMatchObject({ bad: V3, now: 'previous' });
+      expect(watch.plugin(SERVICE)).toMatchObject({ version: V2, skippedVersion: V3 });
+      expect(watch.list().notices.map(({ problem }) => problem.code)).toContain('fallback');
+
+      await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
+      expect(watch.plugin(CARD)?.version).toBe(V3);
+      // 页面起前端部分起不来：照页面内核那样报给 host
+      const failed = { code: 'apply-failed' };
+      const report = async () =>
+        callPlugins(client, 'reportPageStart', {
+          id: CARD,
+          version: V3,
+          generation: await generationOf(client, CARD),
+          outcome: { failed },
+        });
+      await report();
+      await watch.until(() =>
+        watch.plugin(CARD)?.disabledReason === 'problem' ? true : undefined,
+      );
+      expect(watch.plugin(CARD)).toMatchObject({
+        version: V3,
+        isEnabled: false,
+        state: 'disabled',
+      });
+      expect(watch.list().notices.map(({ problem }) => problem.code)).toContain(
+        'disabled-by-problem',
+      );
+
+      await callPlugins(client, 'reload', { id: CARD });
+      await watch.until(() => (watch.plugin(CARD)?.isEnabled === true ? true : undefined));
+      await report();
+      await watch.until(() =>
+        watch.plugin(CARD)?.disabledReason === 'problem' ? true : undefined,
+      );
+
+      await market.publish([], {
+        [CARD]: [{ version: V3, reason: '起不来', at: '2026-12-11T01:00:00.000Z' }],
+      });
+      await callPlugins(client, 'check', {});
+      const withdrawn = await watch.until(() => watch.plugin(CARD)?.withdrawn);
+      expect(withdrawn.reason).toBe('起不来');
+      expect(watch.list().notices.map(({ problem }) => problem.code)).toContain('withdrawn');
+
+      await confirmed(context, callPlugins(client, 'rollback', { id: CARD }));
+      expect(watch.plugin(CARD)).toMatchObject({ version: V2, isEnabled: true, state: 'running' });
+      expect((await installedIn(home)).plugins[CARD]?.skipped).toBe(V3);
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'A5（验收 16）：两个都回到 v1；先退演示服务时卡上写演示卡会用不了',
+    async () => {
+      const context = await v1InstalledWithV2Published();
+      const { client, watch } = context;
+      await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
+      const kept = await keptStateOf(context.home);
+
+      const serviceCard = await confirmed(
+        context,
+        callPlugins(client, 'rollback', { id: SERVICE }),
+      );
+
+      expect(serviceCard.items[0]).toMatchObject({
+        change: 'rollback',
+        current: V2,
+        plugin: { version: V1 },
+      });
+      expect(serviceCard.breaks.map(({ id }) => id)).toEqual([CARD]);
+      expect(watch.plugin(SERVICE)).toMatchObject({ version: V1, skippedVersion: V2 });
+      expect(watch.plugin(CARD)?.state).toBe('incompatible');
+      await confirmed(context, callPlugins(client, 'rollback', { id: CARD }));
+      expect(watch.plugin(CARD)).toMatchObject({ version: V1, state: 'running' });
+      expect((await stat(kept)).isFile()).toBe(true);
+      expect(await callOk(client, ECHO_METHOD, { text: '还在' })).toMatchObject({
+        text: '还在',
+        version: V1,
+      });
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'A6（验收 35）、A11：卸载演示卡先出卡；不勾时配置和状态还在、两个版本目录和密钥进废纸篓；能重新装；勾了配置和状态也进；系统插件不能卸、不能停',
+    async () => {
+      const context = await marketHost([
+        { id: SERVICE, file: demos.service.v1 },
+        { id: CARD, file: demos.card.v1 },
+      ]);
+      const { client, watch, home } = context;
+      await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+      await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+      const stateDirectory = join(home, 'state', CARD);
+      const secretFile = join(home, 'secrets', 'plugins', `${CARD}.json`);
+      await mkdir(stateDirectory, { recursive: true });
+      await writeFile(join(stateDirectory, 'count.json'), '{}');
+      await mkdir(dirname(secretFile), { recursive: true });
+      await writeFile(secretFile, '{}', { mode: 0o600 });
+
+      const uninstallCard = await confirmed(
+        context,
+        callPlugins(client, 'uninstall', { id: CARD }),
+      );
+
+      expect(uninstallCard).toMatchObject({ canTrashData: true, items: [{ change: 'uninstall' }] });
+      expect(await trashedNamesOf(home)).toEqual([V1, `${CARD}.json`].toSorted());
+      expect((await stat(stateDirectory)).isDirectory()).toBe(true);
+      expect(watch.plugin(CARD)).toMatchObject({
+        uninstalled: { lastVersion: V1 },
+        latest: { version: V1 },
+      });
+      expect(watch.plugin(CARD)).not.toHaveProperty('version');
+      expect(watch.list().notices.map(({ problem }) => problem.code)).toContain('uninstalled');
+
+      await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+      expect(watch.plugin(CARD)).not.toHaveProperty('uninstalled');
+      await confirmed(context, callPlugins(client, 'uninstall', { id: CARD }), {
+        shouldTrashData: true,
+      });
+      expect(await trashedNamesOf(home)).toContain(CARD);
+
+      const refused = await call(client, wireName(pluginsContract, 'uninstall'), { id: SERVICE });
+      expect(refused.result).toMatchObject({ ok: false, error: { code: 'PERMISSION_DENIED' } });
+      const notStopped = await call(client, wireName(pluginsContract, 'setEnabled'), {
+        id: SERVICE,
+        enabled: false,
+      });
+      expect(notStopped.result).toMatchObject({ ok: false, error: { code: 'PERMISSION_DENIED' } });
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'A6（验收 35）：卸载过的个人插件留一条「以前装过」，「不再显示」就没了',
+    async () => {
+      const { home } = await scratchPluginHome();
+      await placePluginPackage(home, demos.personal, { origin: 'local' });
+      const host = await startPluginStoreHost(home);
+      const { client } = await openClient(host);
+      const watch = await watchPlugins(client);
+      const id = 'tester.greeter-new';
+      await confirmed({ client, watch }, callPlugins(client, 'uninstall', { id }));
+      expect(watch.plugin(id)).toMatchObject({
+        kind: 'personal',
+        latest: null,
+        uninstalled: { lastVersion: V1 },
+      });
+      await callPlugins(client, 'dismissUninstalled', { id });
+      await watch.until(() => (watch.plugin(id) === undefined ? true : undefined));
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () => {
+  test(
+    'A7：takes 写的插件不在：卡上有 problems、确认被拒、插件仓什么都没变',
+    async () => {
+      const context = await marketHost([
+        { id: SERVICE, file: demos.service.v2 },
+        { id: CARD, file: demos.card.badTakes },
+      ]);
+      const { client, watch, home } = context;
+      await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+      const card = await cardFor(watch, callPlugins(client, 'install', { ids: [CARD] }));
+      expect(card.problems).toEqual([
+        {
+          id: CARD,
+          problem: {
+            code: 'extension-rejected',
+            params: {
+              point: 'openatelier.demo-service/greeters',
+              entry: 'loud',
+              reason: 'bad-takes',
+            },
+          },
+        },
+      ]);
+      const refused = await call(client, wireName(pluginsContract, 'confirm'), {
+        cardId: card.id,
+        unchecked: [],
+      });
+      expect(refused.result).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+      expect(watch.plugin(CARD)).not.toHaveProperty('version');
+      expect(watch.plugin(SERVICE)).not.toHaveProperty('version');
+      expect(await readdir(dirname(installedFileOf(home)))).not.toContain('store');
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'A8：要先更新软件的不出卡，回 INVALID_INPUT',
+    async () => {
+      const context = await marketHost([
+        {
+          id: SERVICE,
+          file: demos.service.v1,
+          entry: (entry) => ({ ...entry, minApp: '9.0.0-beta' }),
+        },
+      ]);
+      const { client, watch } = context;
+      await watch.until(() => watch.plugin(SERVICE)?.latest?.blockedBy);
+      const refused = await call(client, wireName(pluginsContract, 'install'), { ids: [SERVICE] });
+      expect(refused.result).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+      expect(watch.cards()).toEqual([]);
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'A10：等确认时取消：卡撤掉、操作结束、下的包删掉、插件仓什么都没变；同一个插件有操作时再点回 CONFLICT',
+    async () => {
+      const context = await marketHost([{ id: SERVICE, file: demos.service.v1 }]);
+      const { client, watch, home } = context;
+      await watch.until(() => watch.plugin(SERVICE)?.latest?.isInstallable);
+      const card = await cardFor(watch, callPlugins(client, 'install', { ids: [SERVICE] }));
+      const staging = join(dirname(installedFileOf(home)), 'staging', 'downloads');
+      expect(await readdir(staging)).toHaveLength(1);
+      const again = await call(client, wireName(pluginsContract, 'install'), { ids: [SERVICE] });
+      expect(again.result).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
+      await callPlugins(client, 'cancel', { operationId: card.operationId });
+      await watch.until(() =>
+        watch.cards().length === 0 && watch.plugin(SERVICE)?.operation === undefined
+          ? true
+          : undefined,
+      );
+      expect(await readdir(staging)).toEqual([]);
+      expect(watch.plugin(SERVICE)).not.toHaveProperty('version');
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '失败路径：包下不下来（release 没了）：不出卡、操作结束、出一条「没做完」带原因，什么都没装',
+    async () => {
+      const context = await marketHost([{ id: SERVICE, file: demos.service.v1 }]);
+      const { client, watch, market } = context;
+      await watch.until(() => watch.plugin(SERVICE)?.latest?.isInstallable);
+      market.dropPackage(SERVICE);
+      await callPlugins(client, 'install', { ids: [SERVICE] });
+      const failed = await watch.until(() =>
+        watch.list().notices.find(({ problem }) => problem.code === 'operation-failed'),
+      );
+      expect(failed).toMatchObject({
+        pluginId: SERVICE,
+        problem: { params: { cause: expect.any(String) } },
+      });
+      await watch.until(() => (watch.plugin(SERVICE)?.operation === undefined ? true : undefined));
+      expect(watch.cards()).toEqual([]);
+      expect(watch.plugin(SERVICE)).not.toHaveProperty('version');
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'A9：一起装时演示服务装上了、演示卡没装上（同版本号不同内容）：演示服务留着在跑，出「没装全」',
+    async () => {
+      const context = await marketHost([
+        { id: SERVICE, file: demos.service.v1 },
+        { id: CARD, file: demos.card.v1 },
+      ]);
+      const { client, watch, home } = context;
+      // 插件仓里先摆一个同版本号、内容不同的演示卡目录
+      const occupied = join(dirname(installedFileOf(home)), 'store', CARD, V1);
+      await mkdir(occupied, { recursive: true });
+      await writeFile(join(occupied, 'plugin.json'), JSON.stringify({ fingerprint: '别的' }));
+      await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+      await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+      expect(watch.plugin(SERVICE)?.version).toBe(V1);
+      expect(watch.plugin(CARD)).not.toHaveProperty('version');
+      const partial = watch
+        .list()
+        .notices.find(({ problem }) => problem.code === 'partial-install');
+      expect(partial?.problem.params).toMatchObject({
+        installed: SERVICE,
+        failed: CARD,
+        cause: 'version-conflict',
+      });
+      expect(await callOk(client, ECHO_METHOD, { text: '在吗' })).toMatchObject({ text: '在吗' });
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+test(
+  'A12：卡出来以后卡上的插件变了（起不来被停用）：确认回 CONFLICT「情况变了」、卡撤掉、什么都没换',
+  async () => {
+    const context = await v1InstalledWithV2Published();
+    const { client, watch } = context;
+    const card = await cardFor(watch, callPlugins(client, 'update', { ids: [CARD] }));
+    await callPlugins(client, 'reportPageStart', {
+      id: CARD,
+      version: V1,
+      generation: await generationOf(client, CARD),
+      outcome: { failed: { code: 'apply-failed' } },
+    });
+    await watch.until(() => (watch.plugin(CARD)?.disabledReason === 'problem' ? true : undefined));
+
+    const refused = await call(client, wireName(pluginsContract, 'confirm'), {
+      cardId: card.id,
+      unchecked: [],
+    });
+
+    expect(refused.result).toMatchObject({
+      ok: false,
+      error: { code: 'CONFLICT', message: '情况变了，重新点一次' },
+    });
+    await watch.until(() =>
+      watch.cards().length === 0 && watch.plugin(CARD)?.operation === undefined ? true : undefined,
+    );
+    expect(watch.plugin(CARD)?.version).toBe(V1);
+    client.close();
+  },
+  TEST_TIMEOUT_MS,
+);
+
+async function registeredIds(client: ProtocolClient): Promise<string[]> {
+  const opened = await openSubscription(client, { topic: REGISTRY_TOPIC });
+  return z
+    .array(registryEntrySchema)
+    .parse(opened.data)
+    .map(({ id }) => id);
+}
+
+describe('卡挂着、排着队的时候情况变了（一审 M1、M3）', () => {
+  test(
+    '卡出来以后提供方被退回了：确认回 CONFLICT「情况变了」、卡撤掉，演示卡没换',
+    async () => {
+      const context = await v1InstalledWithV2Published();
+      const { client, watch } = context;
+      await confirmed(context, callPlugins(client, 'update', { ids: [SERVICE] }));
+      const card = await cardFor(watch, callPlugins(client, 'update', { ids: [CARD] }));
+      expect(card.items.map(({ plugin }) => plugin.id)).toEqual([CARD]);
+      await confirmed(context, callPlugins(client, 'rollback', { id: SERVICE }));
+
+      const refused = await call(client, wireName(pluginsContract, 'confirm'), {
+        cardId: card.id,
+        unchecked: [],
+      });
+
+      expect(refused.result).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
+      await watch.until(() => (watch.cards().length === 0 ? true : undefined));
+      expect(watch.plugin(CARD)?.version).toBe(V1);
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '勾掉被依赖的那个一起改过的：确认回 INVALID_INPUT、卡留着；不勾照常换上',
+    async () => {
+      // 演示卡 v2 要回声 1.1；条目里故意不写要演示服务（流水线会写），演示服务 v2 只作为「一起改过的」列在卡上
+      const changes = [{ version: V2, title: 'feat: 两个一起改', commit: 'beef1234' }];
+      const context = await marketHost([
+        { id: SERVICE, file: demos.service.v1 },
+        { id: CARD, file: demos.card.v1 },
+      ]);
+      const { client, watch, market } = context;
+      await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+      await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+      await market.publish([
+        { id: SERVICE, file: demos.service.v2, entry: (entry) => ({ ...entry, changes }) },
+        {
+          id: CARD,
+          file: demos.card.v2,
+          entry: (entry) => ({ ...entry, changes, requires: { ...entry.requires, plugins: {} } }),
+        },
+      ]);
+      await checkAgain(context, V2);
+      const card = await cardFor(watch, callPlugins(client, 'update', { ids: [CARD] }));
+      expect(card.items.map(({ plugin, reason }) => [plugin.id, reason])).toEqual([
+        [CARD, 'asked'],
+        [SERVICE, 'changedTogether'],
+      ]);
+
+      const refused = await call(client, wireName(pluginsContract, 'confirm'), {
+        cardId: card.id,
+        unchecked: [SERVICE],
+      });
+
+      expect(refused.result).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+      expect(watch.cards().map(({ id }) => id)).toEqual([card.id]);
+      await callPlugins(client, 'confirm', { cardId: card.id, unchecked: [] });
+      await watch.until(() => settled(watch, CARD, V2));
+      expect(watch.plugin(SERVICE)?.version).toBe(V2);
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '你停用的插件更新、退回以后照旧停着：不登记、不跑，installed.json 还是你停的',
+    async () => {
+      const context = await v1InstalledWithV2Published();
+      const { client, watch, home } = context;
+      await callPlugins(client, 'setEnabled', { id: CARD, enabled: false });
+
+      await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
+
+      expect(watch.plugin(CARD)).toMatchObject({
+        version: V2,
+        isEnabled: false,
+        state: 'disabled',
+      });
+      expect(await registeredIds(client)).not.toContain(CARD);
+      await confirmed(context, callPlugins(client, 'rollback', { id: CARD }));
+      expect(watch.plugin(CARD)).toMatchObject({ version: V1, isEnabled: false });
+      expect(await registeredIds(client)).not.toContain(CARD);
+      expect((await installedIn(home)).plugins[CARD]).toMatchObject({ isEnabled: false });
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '停着的时候它要的服务被退回了：启用按现在会跑的样子整包核，核不过回 INVALID_INPUT、照旧停着',
+    async () => {
+      const context = await v1InstalledWithV2Published();
+      const { client, watch, home } = context;
+      await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
+      await callPlugins(client, 'setEnabled', { id: CARD, enabled: false });
+      await confirmed(context, callPlugins(client, 'rollback', { id: SERVICE }));
+
+      const refused = await call(client, wireName(pluginsContract, 'setEnabled'), {
+        id: CARD,
+        enabled: true,
+      });
+
+      expect(refused.result).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+      expect(watch.plugin(CARD)).toMatchObject({ version: V2, isEnabled: false });
+      expect(await registeredIds(client)).not.toContain(CARD);
+      expect((await installedIn(home)).plugins[CARD]).toMatchObject({ isEnabled: false });
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});

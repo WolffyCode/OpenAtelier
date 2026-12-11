@@ -5,8 +5,8 @@ import { HOST_PLATFORM, releaseAgentOf } from '../updates/release-http.ts';
 import type { ReleaseIndexFeed } from '../updates/release-index-feed.ts';
 import { PluginCatalog } from './market/plugin-catalog.ts';
 import { PluginDownloads } from './market/plugin-downloads.ts';
-import { removeDelistedSystemPlugins } from './market/remove-delisted.ts';
-import type { PluginDataLocator, RuntimeEffect } from './store/disk-effects.ts';
+import { removeDelistedSystemPlugins, type RemovedPlugin } from './market/remove-delisted.ts';
+import type { PluginDataLocators, RuntimeEffect } from './store/disk-effects.ts';
 import type { PluginStore } from './store/plugin-store.ts';
 
 /** 整理插件仓要的东西。 */
@@ -18,7 +18,7 @@ export interface PluginStoreStartup {
   /** 下插件包的地方：主进程交来的 GitHub 根地址和代理；没有（开发版、测试 host）就用正式的根地址、直连。 */
   readonly downloads: { readonly baseUrl: string; readonly proxy: string | undefined };
   /** 插件的数据在哪：配置服务、状态服务各一份（移除系统插件时数据进废纸篓）。 */
-  readonly dataLocators: readonly PluginDataLocator[];
+  readonly dataLocators: PluginDataLocators;
   readonly logger: Pick<Logger, 'info' | 'warn'>;
   readonly timers: Pick<HostTimers, 'now'>;
 }
@@ -29,6 +29,10 @@ export interface PreparedPluginStore {
   readonly catalog: PluginCatalog;
   /** `installed.json` 读得出（内容坏了也算读得出，当什么都没装）；读盘出错时是 false，这次不登记插件仓里的插件。 */
   readonly isReadable: boolean;
+  /** 下插件包（装、更新用）。 */
+  readonly downloads: PluginDownloads;
+  /** 这次启动移除了的系统插件（提示用）。 */
+  readonly removed: readonly RemovedPlugin[];
 }
 
 // 第 8 条只回两种起停：系统插件换回的那一版要起（start），自定义插件停用（stop）
@@ -77,14 +81,16 @@ export async function preparePluginStore(
     logger,
   });
   catalog.start();
+  const removedPlugins: RemovedPlugin[] = [];
   if (isReadable) {
     const { removed } = await removeDelistedSystemPlugins({
       store,
       catalog,
       dataLocators: startup.dataLocators,
     });
-    for (const { id } of removed) {
-      logger.info('系统插件 %s 已经从总清单里撤下，移除了', id);
+    for (const plugin of removed) {
+      logger.info('系统插件 %s 已经从总清单里撤下，移除了', plugin.id);
+      removedPlugins.push(plugin);
     }
     const at = new Date(startup.timers.now()).toISOString();
     const { runtimeEffects } = await store.apply(
@@ -99,5 +105,5 @@ export async function preparePluginStore(
     agent: releaseAgentOf(startup.downloads.proxy),
   });
   await downloads.sweep([...catalog.entries().values()]);
-  return { catalog, isReadable };
+  return { catalog, isReadable, downloads, removed: removedPlugins };
 }

@@ -16,7 +16,7 @@ import {
   startExampleHostProcess,
   type ExampleHost,
 } from './testing/example-hosts.ts';
-import { call, nextId, openClient } from './testing/protocol-session.ts';
+import { call, callOk, nextId, openClient } from './testing/protocol-session.ts';
 import { errorCodeOf } from './testing/fs-connection.ts';
 
 const HOST_START_TIMEOUT_MS = 30_000;
@@ -155,10 +155,10 @@ describe.each(HOSTS_WITH_CARDS)('插件配置生命周期（%s，0109、0242）'
       expect((await client.next(frameOf('sub.open', id))).data).toMatchObject({
         values: { isOn: true },
       });
-      await writeFile(
-        join(host.home, 'config', 'plugins.json'),
-        JSON.stringify({ plugins: { [category]: { enabled: false } } }),
-      );
+      await callOk(client, 'openatelier.shell/plugins.setEnabled', {
+        id: category,
+        enabled: false,
+      });
       await client.next(frameOf('sub.reset', id));
       const retry = nextId('plugin-config');
       client.send({
@@ -176,7 +176,7 @@ describe.each(HOSTS_WITH_CARDS)('插件配置生命周期（%s，0109、0242）'
       const registry = nextId('registry');
       client.send({ t: 'sub', id: registry, topic: REGISTRY_TOPIC, args: {} });
       await client.next(frameOf('sub.open', registry));
-      await writeFile(join(host.home, 'config', 'plugins.json'), '{}');
+      await callOk(client, 'openatelier.shell/plugins.setEnabled', { id: category, enabled: true });
       // 注册表推回它的时候，它的 shared 已经起好、配置分类登记回去了，再去订
       for (;;) {
         const event = await client.next(frameOf('sub.event', registry));

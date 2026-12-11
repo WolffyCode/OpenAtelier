@@ -2,5 +2,9 @@
 import { testOnlyServices } from '@openatelier/host-core/test-services';
 import { fakeAgentsServices } from '@openatelier/testkit/node';
 import { runHostProcess } from '../run-host.ts';
+import { intoTestTrash } from './test-trash.ts';
 
-await runHostProcess({ testServices: [testOnlyServices(fakeAgentsServices)] });
+await runHostProcess({
+  testServices: [testOnlyServices(fakeAgentsServices)],
+  trashOf: intoTestTrash,
+});

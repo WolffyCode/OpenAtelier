@@ -5,6 +5,7 @@
 import type { serviceRequirementSchema } from '@openatelier/protocol';
 import {
   isContractVersionEnough,
+  PLUGIN_KINDS,
   pluginIdOfService,
   RESERVED_PLUGIN_IDS,
   type ExtensionPointSpec,
@@ -44,8 +45,7 @@ export interface RuleOccupant {
  * - `version-too-low`：口子的版本不够贡献方要的（`wanted`、`provided`）
  * - `not-allowed`：贡献方的种类不在口子的 `allow` 里
  * - `taken`：`declared` 的口子里这一位置被系统、官方插件占着，没写 `takes: <它>`；`never` 的口子里已经有人（`by`）
- * - `bad-takes`：`takes` 写的不是占着这一位置的那个插件（`by` 是真占着的）。这一位置没人占时不拒：注册阶段受登记先后、
- *   停用影响，被顶替的插件不在就当普通条目登记；装的时候（K9）再严格核（主对话 2026-12-11 定）
+ * - `bad-takes`：`takes` 写的不是占着这一位置的那个插件（`by` 是真占着的）；装的时候这一位置没人占也拒（没有 `by`）
  * - `bad-entry`：静态字段对不上口子的 `entry`（`message`）
  */
 export type EntryRejection =
@@ -53,8 +53,21 @@ export type EntryRejection =
   | { readonly reason: 'version-too-low'; readonly wanted: string; readonly provided: string }
   | { readonly reason: 'not-allowed'; readonly kind: PluginKind }
   | { readonly reason: 'taken'; readonly by: PluginId }
-  | { readonly reason: 'bad-takes'; readonly by: PluginId }
+  | { readonly reason: 'bad-takes'; readonly by?: PluginId }
   | { readonly reason: 'bad-entry'; readonly message: string };
+
+/**
+ * 核得多严：`register` 注册时，`takes` 写的插件不在、这一位置没人占，当普通条目登记——注册受登记先后、停用影响，被顶替的
+ * 插件后登记、被停用时严格判会报出假的拒法（需求 0252）；`install` 装的时候按换上以后的样子核，这种也拒（需求 0254）。
+ */
+export type RuleStrictness = 'register' | 'install';
+
+/**
+ * 两种插件谁排前面：系统 → 官方 → 个人（`PLUGIN_KINDS` 的顺序）。登记表的顺序、一起装时先换系统插件都按它，只此一份。
+ */
+export function comparePluginKinds(first: PluginKind, second: PluginKind): number {
+  return PLUGIN_KINDS.indexOf(first) - PLUGIN_KINDS.indexOf(second);
+}
 
 // 「内置的」：系统插件、官方插件占着的位置，别人要占得写明顶替谁（设计第 5.5 节）
 const BUILT_IN_KINDS: readonly PluginKind[] = ['system', 'official'];
@@ -87,14 +100,17 @@ function requirementRejection(
   return undefined;
 }
 
+// 这一位置没人占：只有装的时候才拒写了 takes 的（见 RuleStrictness）
+function vacantRejection(takes: unknown, strictness: RuleStrictness): EntryRejection | undefined {
+  const isTakingNobody = takes !== undefined && strictness === 'install';
+  return isTakingNobody ? { reason: 'bad-takes' } : undefined;
+}
+
 function takeoverRejection(
   point: RulePoint,
   takes: unknown,
-  occupant: RuleOccupant | undefined,
+  occupant: RuleOccupant,
 ): EntryRejection | undefined {
-  if (occupant === undefined) {
-    return undefined;
-  }
   const hasTakes = takes !== undefined;
   if (hasTakes && takes !== occupant.owner.id) {
     return { reason: 'bad-takes', by: occupant.owner.id };
@@ -124,15 +140,16 @@ export function occupantOf<Occupant extends RuleOccupant>(
 /**
  * 一条往口子里插的条目能不能登记（设计第 6.1 节「壳子核这几件」）：贡献方的清单写了这个口子、要的版本够（自己开的口子不用写）；
  * 种类在口子的 `allow` 里（不写是谁都收）；同一位置已有人占着时照 `takeover`；静态字段对得上口子的 `entry`。
- * `occupant` 是这一位置现在登记着的那一条（不含贡献方自己）。能登记回 undefined。
+ * `occupant` 是这一位置现在登记着的那一条（不含贡献方自己）；`strictness` 见 {@link RuleStrictness}。能登记回 undefined。
  */
 export function checkExtensionEntry(parts: {
   readonly point: RulePoint;
   readonly contributor: RulePlugin;
   readonly entry: Readonly<Record<string, unknown>>;
   readonly occupant: RuleOccupant | undefined;
+  readonly strictness: RuleStrictness;
 }): EntryRejection | undefined {
-  const { point, contributor, entry, occupant } = parts;
+  const { point, contributor, entry, occupant, strictness } = parts;
   const notRequired = requirementRejection(point, contributor);
   if (notRequired !== undefined) {
     return notRequired;
@@ -141,7 +158,10 @@ export function checkExtensionEntry(parts: {
   if (allow !== undefined && !allow.includes(contributor.kind)) {
     return { reason: 'not-allowed', kind: contributor.kind };
   }
-  const taken = takeoverRejection(point, entry['takes'], occupant);
+  const taken =
+    occupant === undefined
+      ? vacantRejection(entry['takes'], strictness)
+      : takeoverRejection(point, entry['takes'], occupant);
   if (taken !== undefined) {
     return taken;
   }

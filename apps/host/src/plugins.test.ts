@@ -1,7 +1,6 @@
 // 插件机制的 host 契约测试（需求 0107、0242、0252）：插件现打包放进数据目录的插件仓，起真实的 host 进程（入口
 // testing/example-host.ts），直接收发协议帧；host 照真的装载路（读插件仓 → 加载前核 → 按版本目录 import）登记它们
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import {
   PLUGIN_API_LEVELS,
   pluginsContract,
@@ -24,6 +23,7 @@ import { BROKEN, DEMO_BACKEND, IMPOSTOR_ID, labHome } from './testing/plugin-lab
 import {
   activatePlugins,
   call,
+  callOk,
   nextId,
   openClient,
   type Welcome,
@@ -129,24 +129,25 @@ describe('插件机制（真实 host 进程）', () => {
     client.send({ t: 'unsub', id: subscription });
   });
 
-  test('配置里停用：注册表推撤掉、服务撤掉；启用回来又登记上', async () => {
+  test('停用：注册表推撤掉、服务撤掉；启用回来又登记上（需求 0254 A11）', async () => {
     const subscription = nextId('registry');
     client.send({ t: 'sub', id: subscription, topic: REGISTRY_TOPIC, args: {} });
     const opening = await client.next(frameOf('sub.open', subscription));
     expect(entryIn(registryTopic.snapshot.parse(opening.data), DEMO_BACKEND.id)).toBeDefined();
-    const pluginsFile = join(host.home, 'config', 'plugins.json');
-
-    await writeFile(
-      pluginsFile,
-      JSON.stringify({ plugins: { [DEMO_BACKEND.id]: { enabled: false } } }),
-    );
+    await callOk(client, 'openatelier.shell/plugins.setEnabled', {
+      id: DEMO_BACKEND.id,
+      enabled: false,
+    });
     await nextRegistryChange(client, subscription, ({ removed }) =>
       removed.includes(DEMO_BACKEND.id),
     );
     const stopped = await call(client, `${DEMO_BACKEND.service}.increment`, {});
     expect(stopped.result.ok).toBe(false);
 
-    await writeFile(pluginsFile, JSON.stringify({ plugins: {} }));
+    await callOk(client, 'openatelier.shell/plugins.setEnabled', {
+      id: DEMO_BACKEND.id,
+      enabled: true,
+    });
     await nextRegistryChange(client, subscription, ({ changed }) =>
       changed.some((entry) => entry.id === DEMO_BACKEND.id),
     );

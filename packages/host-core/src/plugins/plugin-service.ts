@@ -2,13 +2,15 @@ import { existsSync, realpathSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { extensionCondition, type PluginId, type RegistryEntry } from '@openatelier/protocol';
 import {
-  isPluginDisabledIn,
-  pluginsConfig,
-  type PluginCaller,
-  type PluginSelf,
-} from '@openatelier/sdk';
+  extensionCondition,
+  type CapabilityReport,
+  type PluginActivation,
+  type PluginDiagnosticInfo,
+  type PluginId,
+  type RegistryEntry,
+} from '@openatelier/protocol';
+import type { PluginCaller, PluginSelf } from '@openatelier/sdk';
 import {
   ExtensionRegistry,
   mountExtensions,
@@ -35,9 +37,10 @@ import {
   type PluginCandidate,
   type StoreExpectation,
 } from './plugin-candidates.ts';
+import type { InstalledState } from './store/installed-record.ts';
 import { HostRegistrar } from './registration/host-registrar.ts';
 import type { RepoPluginSource } from './repo-candidate.ts';
-import type { PluginDataLocator } from './store/disk-effects.ts';
+import type { PluginDataLocators } from './store/disk-effects.ts';
 import type { PluginStore } from './store/plugin-store.ts';
 
 /** 插件仓（这次读得出时才有）：记试用、起不来要它，系统插件换回上一版时从它读那一版。 */
@@ -45,7 +48,7 @@ export interface PluginServiceStore {
   readonly store: PluginStore;
   readonly expectation: StoreExpectation;
   /** 插件的数据在哪：状态机让数据进废纸篓时用。 */
-  readonly dataLocators: readonly PluginDataLocator[];
+  readonly dataLocators: PluginDataLocators;
 }
 
 /** 建插件服务要的东西。 */
@@ -116,7 +119,7 @@ function registryEntryOf({
 /**
  * host 的插件服务（需求 0107、0242、0250）：管这台 host 上登记着哪些插件、各是哪一版哪一代。登记（`HostRegistrar`）不跑代码；
  * 后台部分什么时候起由触发器（`HostActivator`）定：系统插件启动就起，别的等页面要、口子被查。每个插件一个隔离的上下文
- * （里面是它的 ctx 成员），出错只坏它自己；跟着 `config/plugins.json` 登记、撤掉；认服务名的归属；给 `welcome` 和
+ * （里面是它的 ctx 成员），出错只坏它自己；装、更新、停用这些换上、撤掉由插件的操作调进来（需求 0254）；给 `welcome` 和
  * `registry` 话题报注册表。
  */
 export class PluginService {
@@ -124,6 +127,8 @@ export class PluginService {
   private readonly logger: Logger;
   private readonly installed = new Map<PluginId, Installed>();
   private readonly registered = new Set<PluginId>();
+  /** 每个插件这次运行用到的最大代数：停了再起、换了版本都从它往上加。 */
+  private readonly generations = new Map<PluginId, number>();
   private readonly registrar: HostRegistrar;
   private readonly activator: HostActivator;
   private readonly services: HostServices;
@@ -132,7 +137,6 @@ export class PluginService {
   private reported = '';
   private queue: Promise<void> = Promise.resolve();
   private isStopped = false;
-  private stopWatching: (() => void) | undefined;
   private stopWatchingRepo: (() => void) | undefined;
   private readonly stopSharing: () => void;
 
@@ -178,13 +182,10 @@ export class PluginService {
   }
 
   /**
-   * 登记该登记的，再触发系统插件的后台部分（`startup`），等它们都有了结果（起好、在等服务、起不来）；之后跟着配置登记、
-   * 撤掉。单个插件失败不抛。
+   * 登记该登记的，再触发系统插件的后台部分（`startup`），等它们都有了结果（起好、在等服务、起不来）。
+   * 单个插件失败不抛。
    */
   async start(): Promise<void> {
-    this.stopWatching = this.parts.config.watch(pluginsConfig, () => {
-      this.reconcile().catch((error: unknown) => this.logger.error('%s', String(error)));
-    });
     this.stopWatchingRepo = this.parts.repoPlugins?.watch(
       (candidate) => {
         this.replace(candidate).catch((error: unknown) => this.logger.error('%s', String(error)));
@@ -198,10 +199,9 @@ export class PluginService {
   }
 
   /**
-   * 不再跟着配置；先把「试用中」删掉写好（设计第 10.6 节第 7 条），再倒着停掉所有后台部分、撤掉登记。
+   * 先把「试用中」删掉写好（设计第 10.6 节第 7 条），再倒着停掉所有后台部分、撤掉登记。
    */
   async stop(): Promise<void> {
-    this.stopWatching?.();
     this.stopWatchingRepo?.();
     this.isStopped = true;
     await this.activator.prepareToStop();
@@ -226,6 +226,81 @@ export class PluginService {
     if (wasActivated) {
       await this.activator.activate(candidate.id);
     }
+  }
+
+  /**
+   * 换上插件仓里这个插件的这一版（装上、更新、退回、启用、重新加载，需求 0254）：按加载前的规矩核过才登记，代数在这次运行里
+   * 只往上加（页面按地址缓存模块，同一版停了再起也得换一个）；之前触发过、或者启动就跑的（系统插件）接着起。核不过的撤掉
+   * 原来登记着的、回原因。
+   * @throws 插件仓这次读不出时（这时不该有装、更新这些操作）；读盘出错时
+   */
+  async useStoreVersion(
+    id: PluginId,
+    plugin: Pick<InstalledState['plugins'][string], 'kind' | 'origin'> & {
+      readonly version: string;
+    },
+  ): Promise<{ ok: true } | { ok: false; problem: PluginDiagnosticInfo }> {
+    const store = this.parts.store;
+    if (store === undefined) {
+      throw new Error('插件仓这次读不出，不能换上插件仓里的版本');
+    }
+    const read = await storeCandidateOf(store.store, store.expectation, {
+      id,
+      ...plugin,
+      generation: this.nextGenerationOf(id),
+    });
+    if (!read.ok) {
+      await this.remove(id);
+      return read;
+    }
+    await this.replace(read.candidate);
+    await this.activator.activateIfStartup(id);
+    return { ok: true };
+  }
+
+  /** 撤掉一个插件（停用、卸载）：停掉在跑的、撤掉登记，注册表推一次。没登记的什么都不做。 */
+  remove(id: PluginId): Promise<void> {
+    return this.enqueue(() => this.withdraw(id));
+  }
+
+  /** 这个插件现在登记着（插件列表据此认「文件被改过、没加载」）。 */
+  isRegistered(id: PluginId): boolean {
+    return this.registered.has(id);
+  }
+
+  /**
+   * 这台主机有没有这个插件提供的能力（插件列表的 `capability`，设计第 5.3 节）：它提供的服务有一个报没有就是没有（带那个原因），
+   * 都在线是有；不提供服务、还没起的是 undefined。
+   */
+  capabilityOf(id: PluginId): CapabilityReport | undefined {
+    const services = this.installed.get(id)?.candidate.manifest.registrations.services ?? [];
+    const statuses = services.map(({ name }) => this.parts.hub.serviceOf(name)?.status);
+    const unavailable = statuses.find((status) => status?.state === 'unavailable');
+    if (unavailable?.reason !== undefined) {
+      return { available: false, reason: unavailable.reason };
+    }
+    const isAllOnline =
+      statuses.length > 0 && statuses.every((status) => status?.state === 'online');
+    return isAllOnline ? { available: true } : undefined;
+  }
+
+  /**
+   * 后台部分跑没跑（插件列表的 `activation`）：没有后台部分的看前端带起过没有。没登记的是 undefined。
+   */
+  activationOf(id: PluginId): PluginActivation | undefined {
+    const installed = this.installed.get(id);
+    if (installed === undefined || !this.registered.has(id)) {
+      return undefined;
+    }
+    const phase = installed.loader?.snapshot().phase;
+    if (phase === 'running') {
+      return 'active';
+    }
+    if (phase === 'starting') {
+      return 'starting';
+    }
+    const isPageOnlyActivated = installed.loader === undefined && this.activator.isActivated(id);
+    return isPageOnlyActivated ? 'active' : 'registered';
   }
 
   /** 页面要一个插件的后台部分（`activate`，设计第 4.2 节）：等它有了结果；没登记、没有后台部分的什么都不做。 */
@@ -325,6 +400,8 @@ export class PluginService {
   }
 
   private install(candidate: PluginCandidate): Installed {
+    const used = this.generations.get(candidate.id) ?? 0;
+    this.generations.set(candidate.id, Math.max(used, candidate.generation));
     // Node 按真实路径给出 import 方的地址（比如 macOS 的 /var 其实是 /private/var），两种写法都认
     const moduleRoots = [candidate.directory, realPathOf(candidate.directory)].map(
       (directory) => pathToFileURL(directory + sep).href,
@@ -390,7 +467,7 @@ export class PluginService {
       version,
       kind: old.kind,
       origin: old.origin,
-      generation: old.generation + 1,
+      generation: this.nextGenerationOf(id),
     });
     if (!read.ok) {
       this.logger.warn(
@@ -431,15 +508,13 @@ export class PluginService {
     return undefined;
   }
 
-  private isDisabled(candidate: PluginCandidate): boolean {
-    return isPluginDisabledIn(this.parts.config.get(pluginsConfig), candidate.id);
+  // 停用的插件不在候选里（插件仓只交启用的，需求 0254）；这里只剩安全模式挡个人插件
+  private shouldRun(candidate: PluginCandidate): boolean {
+    return !(this.parts.isSafeMode && candidate.kind === 'personal');
   }
 
-  // 系统插件停不了；安全模式只挡个人插件
-  private shouldRun(candidate: PluginCandidate): boolean {
-    const isHeldBySafeMode = this.parts.isSafeMode && candidate.kind === 'personal';
-    const isStoppedByOwner = this.isDisabled(candidate) && candidate.kind !== 'system';
-    return !isHeldBySafeMode && !isStoppedByOwner;
+  private nextGenerationOf(id: PluginId): number {
+    return (this.generations.get(id) ?? 0) + 1;
   }
 
   // 一件登记、撤掉、换代的事做完，扩展点登记表再整体核一次（一个个登记时中间那半截不报假的拒法）。一批会跨过 await（等 unload、

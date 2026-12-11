@@ -50,39 +50,6 @@ export interface PluginSelf {
   readonly dataDir: string;
 }
 
-/**
- * 一个插件现在的状态（协议 2 发布以后只追加）：`running` 起好了；`disabled` 主人停用了；`incompatible` 跟这个软件对不上（清单格式、接口
- * 级别），写明要什么；`failed` 清单写错、代码装不上或 `apply` 抛错；`safe-mode` 安全模式下没起的第三方插件。host 和页面
- * 用同一套。
- */
-export const PLUGIN_STATES = [
-  'running',
-  'disabled',
-  'incompatible',
-  'failed',
-  'safe-mode',
-] as const;
-
-/** 插件的状态，见 {@link PLUGIN_STATES}。 */
-export type PluginState = (typeof PLUGIN_STATES)[number];
-
-// host 让插件的前端半停着的状态：主人停用了，或者安全模式下第三方插件不起
-const STOPPED_BY_HOST: readonly string[] = ['disabled', 'safe-mode'];
-
-/**
- * host 报的这个状态是不是它让插件停着：`disabled`、`safe-mode`。页面看到这两种就停插件的前端半，其余状态（`failed`、
- * `waiting`、`incompatible`）后台半的毛病不拖垮前端半；界面也据此认出「前端停着是 host 让的」，不当成两边对不上。
- * 状态是 host 报来的任意字符串，不认识的不算。
- */
-export function isStoppedByHost(state: string): boolean {
-  return STOPPED_BY_HOST.includes(state);
-}
-
-/** 是不是本机认得的插件状态；host 可能报更新的值，界面碰到不认识的显示「未知（<值>）」。 */
-export function isPluginState(value: string): value is PluginState {
-  return PLUGIN_STATES.some((state) => state === value);
-}
-
 /** 框架按调用方 fiber 识别出的插件身份；服务权限检查共用，插件不能自报。 */
 export interface PluginCaller {
   readonly id: string;

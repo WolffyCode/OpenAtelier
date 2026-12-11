@@ -211,7 +211,7 @@ describe('密钥保管（需求 0248）', () => {
     expect((await stat(fileOf(KEEPER))).isDirectory()).toBe(true);
   });
 
-  test('trash-data 时密钥文件跟着进废纸篓，别的插件的不动；没有 trash-data 就不动（A6）', async () => {
+  test('trash-secrets 时密钥文件进废纸篓，别的插件的不动；trash-data（只管配置和状态）不动它（A6，需求 0254 出入第 4 条）', async () => {
     const trashBin = join(root, '废纸篓');
     await mkdir(trashBin);
     const plugins = new PluginStore({
@@ -219,12 +219,19 @@ describe('密钥保管（需求 0248）', () => {
       moveToTrash: (path) => rename(path, join(trashBin, `${randomUUID()}-${basename(path)}`)),
       logger: { warn: () => undefined },
     });
-    const locators = [(id: string) => store.filesOf(id)];
+    const locators = { data: [], secrets: (id: string) => store.filesOf(id) };
     await store.apiFor(KEEPER).put('token', '甲的');
     const otherRef = await store.apiFor(OTHER).put('token', '别人的');
-    await applyDiskEffects(plugins, [{ type: 'stop', id: KEEPER }], locators);
+    await applyDiskEffects(
+      plugins,
+      [
+        { type: 'stop', id: KEEPER },
+        { type: 'trash-data', id: KEEPER },
+      ],
+      locators,
+    );
     expect(await store.apiFor(KEEPER).list()).toHaveLength(1);
-    await applyDiskEffects(plugins, [{ type: 'trash-data', id: KEEPER }], locators);
+    await applyDiskEffects(plugins, [{ type: 'trash-secrets', id: KEEPER }], locators);
     expect(await store.apiFor(KEEPER).list()).toEqual([]);
     expect(await store.apiFor(OTHER).resolve(otherRef)).toBe('别人的');
     const trashed = await readdir(trashBin);

@@ -16,7 +16,6 @@ import {
 import { testProductManifestOf } from '@openatelier/protocol/testing';
 import {
   defineConfig,
-  pluginsConfig,
   RemoteError,
   z,
   type Context,
@@ -166,7 +165,6 @@ async function startPlugins(
   options: {
     readonly home?: string;
     readonly isSafeMode?: boolean;
-    readonly disabled?: string;
     readonly repoPlugins?: Pick<RepoPluginSource, 'watch'>;
   } = {},
 ) {
@@ -196,13 +194,6 @@ async function startPlugins(
     hostEpoch: 'epoch-test',
   });
   await config.start();
-  if (options.disabled !== undefined) {
-    await writeFile(
-      join(home, 'config', 'plugins.json'),
-      JSON.stringify({ plugins: { [options.disabled]: { enabled: false } } }),
-    );
-    await config.category('plugins').reload();
-  }
   await plugins.start();
   cleanups.push(async () => {
     await plugins.stop();
@@ -386,33 +377,31 @@ describe('注册表', () => {
     ]);
   });
 
-  test('配置里停用的不登记、activate 也不起；改回来推一次新表，之后才起得来', async () => {
+  test('撤掉（停用、卸载）：停掉服务、注册表推空表、activate 也不起；再换上推一次新表，之后才起得来（需求 0254）', async () => {
     const directory = await scratch();
     const candidate = await candidateOf(directory, {
       id: 'alice.toggle',
       ...providing('alice.toggle/echo'),
     });
-    const { plugins, hub, config } = await startPlugins([candidate], { disabled: 'alice.toggle' });
-    expect(plugins.registry()).toEqual([]);
-    await plugins.activate('alice.toggle');
-    expect(hub.isAvailable('alice.toggle/echo')).toBe(false);
-    const pushed = vi.fn<(entries: readonly unknown[]) => void>();
-    plugins.onRegistryChange(pushed);
-    await config.update(pluginsConfig, [
-      { op: 'set', path: ['plugins', 'alice.toggle', 'enabled'], value: true },
-    ]);
-    await vi.waitFor(() =>
-      expect(pushed).toHaveBeenCalledWith([expect.objectContaining({ id: 'alice.toggle' })]),
-    );
+    const { plugins, hub } = await startPlugins([candidate]);
     await plugins.activate('alice.toggle');
     expect(hub.isAvailable('alice.toggle/echo')).toBe(true);
-    await config.update(pluginsConfig, [
-      { op: 'set', path: ['plugins', 'alice.toggle', 'enabled'], value: false },
+    const pushed = vi.fn<(entries: readonly unknown[]) => void>();
+    plugins.onRegistryChange(pushed);
+    await plugins.remove('alice.toggle');
+    expect(pushed).toHaveBeenLastCalledWith([]);
+    expect(hub.isAvailable('alice.toggle/echo')).toBe(false);
+    await plugins.activate('alice.toggle');
+    expect(hub.isAvailable('alice.toggle/echo')).toBe(false);
+    await plugins.replace({ ...candidate, generation: 2 });
+    expect(pushed).toHaveBeenLastCalledWith([
+      expect.objectContaining({ id: 'alice.toggle', generation: 2 }),
     ]);
-    await vi.waitFor(() => expect(hub.isAvailable('alice.toggle/echo')).toBe(false));
+    await plugins.activate('alice.toggle');
+    expect(hub.isAvailable('alice.toggle/echo')).toBe(true);
   });
 
-  test('系统插件配置里写了停用照常跑；安全模式只挡个人插件', async () => {
+  test('安全模式只挡个人插件', async () => {
     const directory = await scratch();
     const system = await candidateOf(directory, {
       id: 'openatelier.demo-service',
@@ -423,10 +412,7 @@ describe('注册表', () => {
       id: 'tester.greeter',
       ...providing('tester.greeter/echo'),
     });
-    const { plugins, hub } = await startPlugins([system, personal], {
-      isSafeMode: true,
-      disabled: 'openatelier.demo-service',
-    });
+    const { plugins, hub } = await startPlugins([system, personal], { isSafeMode: true });
     expect(plugins.registry().map(({ id }) => id)).toEqual(['openatelier.demo-service']);
     expect(hub.isAvailable('openatelier.demo-service/echo')).toBe(true);
     await plugins.activate('tester.greeter');
@@ -613,25 +599,18 @@ describe('shared.js', () => {
       id: 'alice.configured',
       shared: async () => ({ config: pluginConfig }),
     });
-    const { root, config } = await startPlugins([candidate]);
+    const { root, plugins } = await startPlugins([candidate]);
     expect(root.config.get(pluginConfig)).toEqual({ isOn: false });
-    await config.update(pluginsConfig, [
-      { op: 'set', path: ['plugins', 'alice.configured', 'enabled'], value: false },
-    ]);
-    await vi.waitFor(() =>
-      expect(() => root.config.get(pluginConfig)).toThrow(
-        expect.objectContaining({ code: 'NOT_FOUND' }),
-      ),
+    await plugins.remove('alice.configured');
+    expect(() => root.config.get(pluginConfig)).toThrow(
+      expect.objectContaining({ code: 'NOT_FOUND' }),
     );
   });
 
-  test.each(['停用', '安全模式'] as const)('%s 的插件不读 shared.js', async (reason) => {
+  test('安全模式挡着的个人插件不读 shared.js', async () => {
     const shared = vi.fn<() => Promise<unknown>>(async () => ({}));
     const candidate = await candidateOf(await scratch(), { id: 'alice.skipped', shared });
-    await startPlugins([candidate], {
-      isSafeMode: reason === '安全模式',
-      ...(reason === '停用' ? { disabled: 'alice.skipped' } : {}),
-    });
+    await startPlugins([candidate], { isSafeMode: true });
     expect(shared).not.toHaveBeenCalled();
   });
 });

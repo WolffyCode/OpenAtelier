@@ -1,6 +1,7 @@
 // host 上的服务中介（需求 0252）：门面槽的状态、`requires`、`allow`、挂实现的规矩、提供方编序号的话题换代时剥游标。
 // 插件服务怎么在装载时建槽、挂 ctx.services 见 plugin-service.test.ts
 import {
+  createCancellation,
   defineRpc,
   defineService,
   defineTopic,
@@ -14,8 +15,10 @@ import {
   type TopicSink,
   type TopicSpec,
 } from '@openatelier/sdk';
+import { clientIdSchema, wireName } from '@openatelier/protocol';
 import { Context } from 'cordis';
 import { afterEach, describe, expect, test } from 'vitest';
+import { callMethod } from '../remote/call-method.ts';
 import { RemoteHub } from '../remote/remote-hub.ts';
 import { HostServices, type ServicePlugin } from './host-services.ts';
 
@@ -329,6 +332,73 @@ describe('进程内调内核服务带上调用方（0252 一审 M4）', () => {
     const expected = { id: 'alice.prober', kind: 'personal' };
     await expect(facade.call('who', {})).resolves.toEqual(expected);
     await expect(opened.promise).resolves.toEqual(expected);
+  });
+});
+
+describe('要亲手点的方法（需求 0254 出入第 8 条）', () => {
+  const gestureContract = defineService('openatelier.shell/gesture-probe', {
+    version: '1.0',
+    allow: ['system'],
+    methods: {
+      press: defineRpc({
+        input: z.object({}),
+        output: z.object({}),
+        risk: 'privileged',
+        requiresGesture: true,
+        describe: '要亲手点',
+      }),
+      peek: defineRpc({
+        input: z.object({}),
+        output: z.object({}),
+        risk: 'read',
+        describe: '看看',
+      }),
+    },
+    topics: {},
+  });
+
+  test('插件的后台部分调 requiresGesture 的方法一律拒（系统插件也一样）；没写的照 allow 走', async () => {
+    const { root, hub, broker } = setUp();
+    hub.provide(gestureContract, {
+      methods: { press: async () => ({}), peek: async () => ({}) },
+      topics: {},
+    });
+    const requires = { services: { [gestureContract.name]: '1.0' } };
+    const system = pluginOf('openatelier.gesture-system', { kind: 'system', requires });
+    const personal = pluginOf('alice.gesture-personal', { requires });
+    broker.register(system, []);
+    broker.register(personal, []);
+    const fromSystem = (await startPlugin(root, broker, system.id)).services.use<
+      typeof gestureContract
+    >(gestureContract.name);
+    const fromPersonal = (await startPlugin(root, broker, personal.id)).services.use<
+      typeof gestureContract
+    >(gestureContract.name);
+
+    await expect(fromSystem.call('press', {})).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+      message: expect.stringContaining('要你亲手点'),
+    });
+    await expect(fromSystem.call('peek', {})).resolves.toEqual({});
+    await expect(fromPersonal.call('peek', {})).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+      message: expect.stringContaining('不给 personal 插件用'),
+    });
+  });
+
+  test('内核自己在进程里调（不经插件的门面）不受影响', async () => {
+    const { hub } = setUp();
+    hub.provide(gestureContract, {
+      methods: { press: async () => ({}), peek: async () => ({}) },
+      topics: {},
+    });
+    const result = await callMethod(hub, {
+      method: wireName(gestureContract, 'press'),
+      input: {},
+      call: { clientId: clientIdSchema.parse('kernel'), signal: createCancellation().signal },
+      logger: new Context().logger('test'),
+    });
+    expect(result).toEqual({ ok: true, output: {} });
   });
 });
 

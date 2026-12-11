@@ -4,13 +4,14 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { codeOf, exists, trashableRoots } from './fs-testing.ts';
 import { moveToTrash } from './trash.ts';
 
-// 移进废纸篓的东西，验完从废纸篓里清掉
+// 移进主人废纸篓的东西都带这个前缀：万一没清掉，一眼认得出是测试放的
+const TEST_ITEM_PREFIX = 'openatelier-trash-test-';
+
+// 移进废纸篓的东西，验完从废纸篓里清掉。不带 force：清不掉（包括找不到）就让这条用例挂，不悄悄留在废纸篓里
 const trashedItems: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(
-    trashedItems.splice(0).map((path) => rm(path, { recursive: true, force: true })),
-  );
+  await Promise.all(trashedItems.splice(0).map((path) => rm(path, { recursive: true })));
 });
 
 const temporaryRoot = trashableRoots();
@@ -23,13 +24,15 @@ describe('移到废纸篓', () => {
     'Mac：文件、文件夹原处没有了，在废纸篓里；名字带引号、空格、中文也行',
     async () => {
       const root = await temporaryRoot();
-      const file = join(root, `它说 "你好" 的 笔记's.md`);
-      const folder = join(root, 'box');
+      const file = join(root, `${TEST_ITEM_PREFIX}它说 "你好" 的 笔记's.md`);
+      const folder = join(root, `${TEST_ITEM_PREFIX}box`);
       await writeFile(file, 'x');
       await mkdir(join(folder, 'inner'), { recursive: true });
+      // 移一个记一个：第二个移失败时，第一个也照样清掉
       const trashedFile = await moveToTrash(file, 'darwin');
+      trashedItems.push(trashedFile);
       const trashedFolder = await moveToTrash(folder, 'darwin');
-      trashedItems.push(trashedFile, trashedFolder);
+      trashedItems.push(trashedFolder);
       expect(await exists(file)).toBe(false);
       expect(await exists(folder)).toBe(false);
       expect(await exists(trashedFile)).toBe(true);

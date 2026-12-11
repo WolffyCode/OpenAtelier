@@ -13,6 +13,7 @@ import { rawPublicKeyOf, signIndex } from '../updates/release-signing.ts';
 import { readStoreCandidates } from './plugin-candidates.ts';
 import { emptyInstalled, nextInstalled, type InstalledState } from './store/installed-record.ts';
 import { PluginStore } from './store/plugin-store.ts';
+import { forbiddenTrash } from './store/testing/forbidden-trash.ts';
 
 const runCommand = promisify(execFile);
 const VERSION = '1.0.0-beta';
@@ -60,7 +61,11 @@ async function placed(store: PluginStore, plugin: Installing): Promise<void> {
 async function storeWith(plugins: readonly Installing[], disabled: readonly string[] = []) {
   const home = await mkdtemp(join(tmpdir(), 'oa-candidates-'));
   homes.push(home);
-  const store = new PluginStore({ home, logger: { warn: () => undefined } });
+  const store = new PluginStore({
+    home,
+    logger: { warn: () => undefined },
+    moveToTrash: forbiddenTrash,
+  });
   let state: InstalledState = emptyInstalled();
   for (const plugin of plugins) {
     await placed(store, plugin);
@@ -107,7 +112,11 @@ describe('插件仓里的候选（需求 0242）', () => {
     expect(await readStoreCandidates(store, EXPECTATION)).toEqual({ candidates: [], skipped: [] });
     const emptyHome = await mkdtemp(join(tmpdir(), 'oa-candidates-'));
     homes.push(emptyHome);
-    const empty = new PluginStore({ home: emptyHome, logger: { warn: () => undefined } });
+    const empty = new PluginStore({
+      home: emptyHome,
+      logger: { warn: () => undefined },
+      moveToTrash: forbiddenTrash,
+    });
     expect(await readStoreCandidates(empty, EXPECTATION)).toEqual({ candidates: [], skipped: [] });
   });
 

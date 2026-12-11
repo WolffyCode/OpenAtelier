@@ -15,8 +15,7 @@ import type { Logger } from 'cordis';
 import type { ReleaseIndexCheck, ReleaseIndexFeed } from '../../updates/release-index-feed.ts';
 import type { CachedReleaseIndex, IndexFailureKind } from '../../updates/release-source.ts';
 import type { InstalledState } from '../store/installed-record.ts';
-
-type Capability = PluginEntry['capabilities'][number];
+import { byRisk } from './confirm-cards.ts';
 
 /** 总清单里每个插件按通道分的两格；alpha 没有总清单，读不到。 */
 type IndexChannel = 'beta' | 'release';
@@ -24,8 +23,6 @@ const INDEX_CHANNELS: Readonly<Partial<Record<ReleaseChannel, IndexChannel>>> = 
   beta: 'beta',
   release: 'release',
 };
-
-const RISK_ORDER: readonly Capability['risk'][] = ['high', 'mid', 'low'];
 
 /** 按这台主机算能不能装要的：软件版本、两边的插件接口级别范围、这台机器在 `files` 里的键。 */
 export interface CatalogHost {
@@ -84,12 +81,6 @@ const systemPluginBlock: Block = (entry, { installed, offered }) => {
 
 // 按「先更新插件、再更新软件、换平台、补系统插件」的顺序，报第一个挡住的
 const BLOCKS: readonly Block[] = [apiBlock, appBlock, platformBlock, systemPluginBlock];
-
-function byRisk(capabilities: readonly Capability[]): Capability[] {
-  return capabilities.toSorted(
-    (first, second) => RISK_ORDER.indexOf(first.risk) - RISK_ORDER.indexOf(second.risk),
-  );
-}
 
 /**
  * 总清单里这一版放到这台主机上：能不能装、装不了的原因（设计第 14.4 节 `latest`）。能力按风险从高到低排。

@@ -1,11 +1,11 @@
 import type { DisplayText, PluginId } from '@openatelier/protocol';
-import type { PluginDataLocator } from '../store/disk-effects.ts';
+import type { PluginDataLocators } from '../store/disk-effects.ts';
 import type { InstalledState } from '../store/installed-record.ts';
 import type { PluginStore } from '../store/plugin-store.ts';
 import type { PluginCatalog } from './plugin-catalog.ts';
 
 /** 移除了的一个系统插件：给「界面插件」页签顶上的提示用（「<名字> 已不再提供，已移除」，K9）。 */
-interface RemovedPlugin {
+export interface RemovedPlugin {
   readonly id: PluginId;
   readonly name: DisplayText;
 }
@@ -38,7 +38,7 @@ function delistedSystemPlugins(
 export async function removeDelistedSystemPlugins(input: {
   readonly store: PluginStore;
   readonly catalog: Pick<PluginCatalog, 'hasUsableIndex' | 'isListed'>;
-  readonly dataLocators: readonly PluginDataLocator[];
+  readonly dataLocators: PluginDataLocators;
 }): Promise<RemovalReport> {
   const { store, catalog, dataLocators } = input;
   if (!catalog.hasUsableIndex()) {

@@ -97,10 +97,11 @@ async function readSignature(directory: string): Promise<Buffer | undefined> {
   }
 }
 
-function parseManifest(bytes: Buffer): ProductManifest | undefined {
+/** 读产物清单：不是 JSON、不合规回 undefined（不核签名、文件，只看形状）。 */
+export function parseManifest(bytes: Buffer | string): ProductManifest | undefined {
   let json: unknown;
   try {
-    json = JSON.parse(bytes.toString('utf8'));
+    json = JSON.parse(typeof bytes === 'string' ? bytes : bytes.toString('utf8'));
   } catch {
     // 不是 JSON：跟格式不对一样，回 undefined 由调用方报 bad-manifest
     return undefined;

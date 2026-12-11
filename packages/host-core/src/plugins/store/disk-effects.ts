@@ -2,17 +2,28 @@ import type { PluginId } from '@openatelier/protocol';
 import type { StoreEffect } from './installed-record.ts';
 import type { PluginStore } from './plugin-store.ts';
 
-/** 盘上的副作用：删版本目录、版本目录进废纸篓、数据进废纸篓。 */
-type DiskEffect = Extract<StoreEffect, { type: 'delete-version' | 'trash-version' | 'trash-data' }>;
+/** 盘上的副作用：删版本目录、版本目录进废纸篓、配置和状态进废纸篓、密钥进废纸篓。 */
+type DiskEffect = Extract<
+  StoreEffect,
+  { type: 'delete-version' | 'trash-version' | 'trash-data' | 'trash-secrets' }
+>;
 
 /** 剩下归编排做的副作用：起、停插件，取消它的操作（K5、K9）。 */
 export type RuntimeEffect = Exclude<StoreEffect, DiskEffect>;
 
 /**
- * 一个插件的数据在哪：配置服务、状态服务、密钥保管各报自己那份（`filesOf`）。插件仓不自己拼别人地盘上的路径。
- * 报的路径不在也没关系。
+ * 一个插件的一份数据在哪（`filesOf`）。插件仓不自己拼别人地盘上的路径。报的路径不在也没关系。
  */
-export type PluginDataLocator = (id: PluginId) => readonly string[];
+type PluginDataLocator = (id: PluginId) => readonly string[];
+
+/**
+ * 一个插件的数据分两组：`data` 是配置服务、状态服务各报的那份（`trash-data`，卸载时勾了才进废纸篓），`secrets` 是密钥保管报的
+ * 那份（`trash-secrets`，卸载时一律进废纸篓，需求 0254 出入第 4 条）。
+ */
+export interface PluginDataLocators {
+  readonly data: readonly PluginDataLocator[];
+  readonly secrets: PluginDataLocator;
+}
 
 /** 做完盘上副作用的结果：没移成、挪进 `trash-pending/` 的有几个；剩下要编排去做的副作用，按原来的顺序。 */
 export interface DiskEffectsReport {
@@ -24,7 +35,8 @@ function isDiskEffect(effect: StoreEffect): effect is DiskEffect {
   return (
     effect.type === 'delete-version' ||
     effect.type === 'trash-version' ||
-    effect.type === 'trash-data'
+    effect.type === 'trash-data' ||
+    effect.type === 'trash-secrets'
   );
 }
 
@@ -37,7 +49,7 @@ function isDiskEffect(effect: StoreEffect): effect is DiskEffect {
 export async function applyDiskEffects(
   store: Pick<PluginStore, 'deleteVersion' | 'trash' | 'versionDirectory'>,
   effects: readonly StoreEffect[],
-  dataLocators: readonly PluginDataLocator[],
+  dataLocators: PluginDataLocators,
 ): Promise<DiskEffectsReport> {
   let pendingTrash = 0;
   const trash = async (path: string): Promise<void> => {
@@ -50,7 +62,8 @@ export async function applyDiskEffects(
     } else if (effect.type === 'trash-version') {
       await trash(store.versionDirectory(effect.id, effect.version));
     } else {
-      for (const path of dataLocators.flatMap((locate) => locate(effect.id))) {
+      const locators = effect.type === 'trash-data' ? dataLocators.data : [dataLocators.secrets];
+      for (const path of locators.flatMap((locate) => locate(effect.id))) {
         await trash(path);
       }
     }

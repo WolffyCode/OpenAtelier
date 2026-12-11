@@ -30,6 +30,7 @@ interface HostLaunch {
   readonly appVersion: string;
   readonly repoPlugins: RepoPluginSource | undefined;
   readonly testServices: readonly TestServices[];
+  readonly moveToTrash: (path: string) => Promise<void>;
 }
 
 // 建 host、起插件、监听端口和 host.sock、把地址写回锁里；中途失败就把已经起来的停掉、放掉锁
@@ -46,6 +47,7 @@ async function bringUp(
       appVersion: launch.appVersion,
       ...(launch.repoPlugins === undefined ? {} : { repoPlugins: launch.repoPlugins }),
       testServices: launch.testServices,
+      moveToTrash: launch.moveToTrash,
       isSafeMode: environment.isSafeMode,
       testCredentialFile: environment.testCredentialFile,
       windowCredential: environment.windowCredential,
@@ -115,6 +117,11 @@ export interface HostEntry {
   readonly repoPluginsOf?: (home: string) => Promise<RepoPluginSource>;
   /** 测试入口直接挂在 host 上的服务（见 host-core 的 `HostOptions.testServices`）。 */
   readonly testServices?: readonly TestServices[];
+  /**
+   * 移进废纸篓用哪个（见 host-core 的 `HostOptions.moveToTrash`）：正式入口、开发入口交这台电脑的废纸篓，测试入口交数据目录
+   * 旁边的临时目录。必填：忘了交就编译不过。
+   */
+  readonly trashOf: (home: string) => (path: string) => Promise<void>;
 }
 
 async function startHostProcess(entry: HostEntry): Promise<void> {
@@ -129,7 +136,13 @@ async function startHostProcess(entry: HostEntry): Promise<void> {
     return;
   }
   const repoPlugins = await entry.repoPluginsOf?.(environment.home);
-  const launch = { environment, appVersion, repoPlugins, testServices: entry.testServices ?? [] };
+  const launch = {
+    environment,
+    appVersion,
+    repoPlugins,
+    testServices: entry.testServices ?? [],
+    moveToTrash: entry.trashOf(environment.home),
+  };
   const running = await bringUp(launch, attempt.lock);
   const { host, port } = running;
   stopWhenAsked(running);
@@ -144,7 +157,7 @@ async function startHostProcess(entry: HostEntry): Promise<void> {
  * 监听好以后在数据目录里开 `host.sock`，拉起方经它给接回的 host 登记窗口凭据。
  * 启动失败时在标准错误打一行原因，退出码 1。
  */
-export async function runHostProcess(entry: HostEntry = {}): Promise<void> {
+export async function runHostProcess(entry: HostEntry): Promise<void> {
   try {
     await startHostProcess(entry);
   } catch (error) {

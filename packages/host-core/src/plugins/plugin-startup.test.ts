@@ -59,7 +59,7 @@ test('有共用检查：移除总清单里没有的系统插件、清掉 staging
     feed,
     app: { version: '1.0.0-beta', channel: 'beta' },
     downloads: { baseUrl: 'https://github.invalid', proxy: undefined },
-    dataLocators: [],
+    dataLocators: { data: [], secrets: () => [] },
     timers: { now: () => 0 },
     logger: { info: (...args: unknown[]) => infos.push(args.join(' ')), warn: () => undefined },
   });
@@ -78,7 +78,7 @@ test('没有共用检查（开发版、alpha、测试 host）：什么都不移�
     feed: undefined,
     app: { version: '0.0.0-alpha', channel: 'alpha' },
     downloads: { baseUrl: 'https://github.invalid', proxy: undefined },
-    dataLocators: [],
+    dataLocators: { data: [], secrets: () => [] },
     timers: { now: () => 0 },
     logger: { info: () => undefined, warn: () => undefined },
   });
@@ -101,7 +101,7 @@ test('installed.json 读盘出错：只记警告、不移除任何东西，回�
     feed,
     app: { version: '1.0.0-beta', channel: 'beta' },
     downloads: { baseUrl: 'https://github.invalid', proxy: undefined },
-    dataLocators: [],
+    dataLocators: { data: [], secrets: () => [] },
     timers: { now: () => 0 },
     logger: { info: () => undefined, warn: (...args: unknown[]) => warnings.push(args.join(' ')) },
   });
@@ -129,7 +129,7 @@ test('上次留下的「试用中」：判成崩在试用中（第 8 条），tr
     feed: undefined,
     app: { version: '0.0.0-alpha', channel: 'alpha' },
     downloads: { baseUrl: 'https://github.invalid', proxy: undefined },
-    dataLocators: [],
+    dataLocators: { data: [], secrets: () => [] },
     timers: { now: () => Date.parse('2026-12-11T01:00:00.000Z') },
     logger: { info: () => undefined, warn: (...args: unknown[]) => warnings.push(args.join(' ')) },
   });
