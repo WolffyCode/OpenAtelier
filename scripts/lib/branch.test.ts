@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { findOutOfScopeChanges, isBatchBranch, parseWorkBranch, scopeOfBranch } from './branch.ts';
+import {
+  findOutOfScopeChanges,
+  isBatchBranch,
+  isIntegrationBranch,
+  isLongLivedBranch,
+  isReleaseLineBranch,
+  parseWorkBranch,
+  scopeOfBranch,
+} from './branch.ts';
 
 describe('分支命名', () => {
   test.each([
@@ -58,4 +66,28 @@ test('攒批的批次分支是 batch/<时刻>，不当需求分支查', () => {
   expect(isBatchBranch('batch/20261207-013000')).toBe(true);
   expect(isBatchBranch('feat/batch-merge')).toBe(false);
   expect(parseWorkBranch('batch/20261207-013000')).toBeUndefined();
+});
+
+describe('长期分支（需求 0236）', () => {
+  test('alpha、beta、release 是发版用的长期分支', () => {
+    for (const branch of ['alpha', 'beta', 'release']) {
+      expect(isReleaseLineBranch(branch)).toBe(true);
+      expect(isLongLivedBranch(branch)).toBe(true);
+    }
+  });
+
+  test('next/<简述> 是集成分支，也是长期分支，但不是需求分支', () => {
+    expect(isIntegrationBranch('next/plugin-skeleton')).toBe(true);
+    expect(isLongLivedBranch('next/plugin-skeleton')).toBe(true);
+    expect(isReleaseLineBranch('next/plugin-skeleton')).toBe(false);
+    expect(parseWorkBranch('next/plugin-skeleton')).toBeUndefined();
+  });
+
+  test.each(['next/', 'next/Plugin', 'next/a--b', 'next/a/b', 'feat/next-x', 'nextx/a'])(
+    '不是集成分支：%s',
+    (branch) => {
+      expect(isIntegrationBranch(branch)).toBe(false);
+      expect(isLongLivedBranch(branch)).toBe(false);
+    },
+  );
 });

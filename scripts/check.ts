@@ -14,6 +14,8 @@
  *   再把门槛里没跑全的几项补跑全量。
  * - 快检和合并门槛按改动挑测试（需求 0098，scripts/lib/affected.ts）：只改了插件、文档、个别测试时，格式、lint、单测、
  *   端到端只跑受影响的那部分；改到大家都依赖的东西就跑全量。`--full` 强制跑全量。
+ * - 改动跟哪个分支比自动取（alpha 或从中拉出来的集成分支，scripts/lib/git.ts 的 comparisonBranch）；`--base <分支>`
+ *   手动指定，挑测试和分支约定都用它（需求 0236）。
  *
  * 性能用例（画布帧率、host 的性能基准）不在这里：它们要独占机器，合到 beta 之前用 `pnpm test:perf` 单独跑。
  * 整趟（静态检查和测试）先拿到机器级的锁（scripts/lib/machine-lock.ts），别的 worktree 正在跑门禁或全量测试时排队：
@@ -33,7 +35,7 @@ import {
   type Gate,
   type GateMode,
 } from './lib/gate-plan.ts';
-import { changeBase, listChangesSince } from './lib/git.ts';
+import { BASE_OVERRIDE_ENV, changeBase, listChangesSince } from './lib/git.ts';
 import { describeQueue, holdMachineLock } from './lib/machine-lock.ts';
 import { readWorkspacePackages } from './lib/workspace.ts';
 
@@ -140,8 +142,13 @@ const { values } = parseArgs({
     'after-merge': { type: 'boolean', default: false },
     // 合并后检查：被检查的提交是哪个分支上的（scripts/run-after-merge.ts 传进来）
     branch: { type: 'string', default: '' },
+    base: { type: 'string' },
   },
 });
+// 放进环境变量：挑测试在本进程里读，分支约定那一项是子进程，也读到同一个
+if (values.base !== undefined) {
+  process.env[BASE_OVERRIDE_ENV] = values.base;
+}
 
 if (values['after-merge']) {
   process.exit((await runAfterMerge()) ? 0 : 1);
