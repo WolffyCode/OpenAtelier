@@ -1,3 +1,4 @@
+import { hostIdSchema } from '@openatelier/protocol';
 import { expect, type Page } from '@playwright/test';
 import { createCard } from '@openatelier/testkit/e2e';
 import { PLUGIN_SOURCES, startHostWithPlugins, type HostProcess } from '@openatelier/testkit/node';
@@ -40,6 +41,8 @@ export async function openClipboardCounter(page: Page, host: HostProcess) {
       kind: 'content',
       component: `${DEMO_BACKEND_ID}/counter`,
       params: { hostId: host.hostId },
+      // 页签对着这台 host：触发时只请它带起计数的后台部分（需求 0255）
+      hostId: hostIdSchema.parse(host.hostId),
     },
     { w: 10, h: 8 },
   );

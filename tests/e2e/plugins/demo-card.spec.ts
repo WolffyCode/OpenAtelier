@@ -36,6 +36,7 @@ const CARD_V1: PlacedPluginRequest = {
 };
 const AT = { x: 200, y: 200 };
 const SCRIPT_RESOURCE = 'script';
+const SECOND_WINDOW_TIMEOUT_MS = 30_000;
 const EXTENSION_REJECTED = '往口子里插的一条没登记上';
 const HOST_APPLIED = 'DEMO_CARD_HOST_PART_APPLIED';
 const APPLY_SIGNATURE = 'export function apply(ctx: HostPluginContext): void {';
@@ -169,10 +170,15 @@ test('两个窗口：前端部分各起一次，演示卡 v2 的后台部分在 
     await connectHost(page, host);
     const cardId = await createDemoCard(page, '演示卡 v2');
     await sendEcho(page, cardId, '一号窗口');
+    // 第二个窗口从存储读画布：先把刚建的卡写下去
+    await page.evaluate(() => globalThis.openatelierTest?.storage.flush());
     const second = await page.context().newPage();
     const secondFiles = recordDemoCardPageFiles(second);
     await connectHost(second, host);
-    await expect(new WorkbenchPage(second).card(cardId).getByLabel('徽章')).toHaveText('点星');
+    // 第二个窗口要从头读画布、取前端部分，机器忙时比默认的 5 秒久
+    await expect(new WorkbenchPage(second).card(cardId).getByLabel('徽章')).toHaveText('点星', {
+      timeout: SECOND_WINDOW_TIMEOUT_MS,
+    });
     expect(firstFiles()).toBe(1);
     expect(secondFiles()).toBe(1);
     const applies = host.output().stdout.split(HOST_APPLIED).length - 1;
