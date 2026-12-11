@@ -1,3 +1,8 @@
 // 测试用的数据（`@openatelier/protocol/testing`）：几个包的测试共用，不各写一份
 export { testProductManifestOf } from './product-manifest.ts';
-export { testConfirmCard, testMarketPlugin, testPluginList } from './plugin-list.ts';
+export {
+  testAvailablePlugin,
+  testConfirmCard,
+  testMarketPlugin,
+  testPluginList,
+} from './plugin-list.ts';

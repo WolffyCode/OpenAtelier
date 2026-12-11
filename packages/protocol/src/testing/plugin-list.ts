@@ -32,6 +32,14 @@ export function testMarketPlugin(overrides: Partial<MarketPlugin> = {}): MarketP
   };
 }
 
+/**
+ * 测试用的插件列表里没装的一条：总清单里看得到的、卸载过的（没有 `version`、`origin`），`overrides` 浅覆盖。
+ */
+export function testAvailablePlugin(overrides: Partial<MarketPlugin> = {}): MarketPlugin {
+  const { version: _version, origin: _origin, ...available } = testMarketPlugin();
+  return { ...available, ...overrides };
+}
+
 /** 测试用的一台主机的插件列表：拉到过一次总清单，`overrides` 浅覆盖。 */
 export function testPluginList(overrides: Partial<PluginList> = {}): PluginList {
   return {
