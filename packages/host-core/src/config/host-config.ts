@@ -151,6 +151,19 @@ export class HostConfigService extends Service implements ConfigStore {
     return resolveConfig(config, this.category(config.category).state().values);
   }
 
+  /**
+   * 一个插件的配置文件和给编辑器用的 schema 在哪（不管在不在）：插件仓移除、卸载插件时把它们移进废纸篓（需求 0244），
+   * 由这里说，不在别处拼配置的路径。
+   * @throws 不是合规的插件 id 时
+   */
+  filesOf(pluginId: string): readonly string[] {
+    if (!isPluginId(pluginId)) {
+      throw new Error(`${pluginId} 不是插件 id`);
+    }
+    const paths = configPaths(pluginId);
+    return [join(this.home, paths.file), join(this.home, paths.schema)];
+  }
+
   problems(config: ConfigDefinition): readonly ConfigProblem[] {
     this.assertAccess(config, 'read');
     return this.category(config.category).state().problems;

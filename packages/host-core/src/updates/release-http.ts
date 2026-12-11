@@ -1,12 +1,33 @@
 import { createWriteStream, statSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { type IncomingMessage, request as httpRequest } from 'node:http';
 import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
+import { RELEASE_REPOSITORY } from '@openatelier/protocol';
 
 /**
  * 从 GitHub Release 拿东西（需求 0225）：只走 github.com 的网页下载（跳转到附件存储），不调 api.github.com——
  * 未登录每个 IP 每小时 60 次，代理出口是很多人共用的。代理只配在这几个请求上（`https.Agent` 的 `proxyEnv`），
  * 不设全局的 `HTTPS_PROXY`，免得改变内部引擎和 agent 的网络行为。
  */
+
+/** 这台机器在总清单 `files` 里的键（`<平台>-<架构>`）：软件包、带原生模块的插件包都按它分。 */
+export const HOST_PLATFORM = `${process.platform}-${process.arch}`;
+
+/** release 里一个附件的下载地址：github.com 的网页下载，不经 API。 */
+export function releaseAssetUrl(baseUrl: string, tag: string, fileName: string): string {
+  return `${baseUrl}/${RELEASE_REPOSITORY}/releases/download/${tag}/${fileName}`;
+}
+
+/** 服务器回了不对的状态码：带上状态码，让读的一方分得清「连不上」和「连上了但回的不对」。 */
+export class ReleaseStatusError extends Error {
+  readonly status: number;
+
+  constructor(url: string, status: number) {
+    super(`${url} 回了 ${String(status)}`);
+    this.name = 'ReleaseStatusError';
+    this.status = status;
+  }
+}
 
 const MAX_REDIRECTS = 5;
 const OK = 200;
@@ -125,7 +146,7 @@ export async function fetchBytes(url: string, request: ReleaseRequest): Promise<
   const response = await follow(url, request);
   if (response.statusCode !== OK) {
     response.resume();
-    throw new Error(`${url} 回了 ${String(response.statusCode)}`);
+    throw new ReleaseStatusError(url, response.statusCode ?? 0);
   }
   return readAll(response);
 }
@@ -140,9 +161,72 @@ function sizeOf(file: string): number {
 }
 
 /**
+ * 把回应写进文件（从 `start` 接着写的追加）：断了、被取消，收到的照样写完再关、关好了才报错；收到的比 `totalBytes` 多，
+ * 马上停写、断开，关好以后删掉文件再报错。
+ */
+async function writeResponse(
+  response: IncomingMessage,
+  input: {
+    readonly url: string;
+    readonly file: string;
+    readonly totalBytes: number;
+    readonly start: number;
+    readonly onProgress: (received: number) => void;
+  },
+): Promise<void> {
+  let received = input.start;
+  let isOversized = false;
+  const output = createWriteStream(input.file, { flags: input.start > 0 ? 'a' : 'w' });
+  const writing = new Promise<void>((resolve, reject) => {
+    let failure: unknown;
+    response.on('data', (chunk: Buffer) => {
+      received += chunk.length;
+      if (received <= input.totalBytes) {
+        input.onProgress(received);
+        return;
+      }
+      if (!isOversized) {
+        isOversized = true;
+        failure = new Error(`${input.url} 比清单写的 ${String(input.totalBytes)} 字节还大，停下了`);
+        response.unpipe(output);
+        response.destroy();
+        // 这一段 pipe 照样会写进去（data 的监听在发出时已经定了），写完再关；文件随后删掉
+        process.nextTick(() => output.end());
+      }
+    });
+    // 断了、被取消：已经收到的照样写完再关文件（续传靠它），关好了才报错；不关的话句柄一直开着，取消几次就漏几个
+    response.on('error', (error) => {
+      // 多了停下那一刻已经安排关文件，不再关第二次
+      if (isOversized) {
+        return;
+      }
+      failure = error;
+      response.unpipe(output);
+      output.end();
+    });
+    // 写不进（比如磁盘满了）：连接也断掉，别让它挂着
+    output.on('error', (error) => {
+      response.destroy();
+      reject(error);
+    });
+    output.on('close', () => (failure === undefined ? resolve() : reject(failure)));
+    response.pipe(output);
+  });
+  try {
+    await writing;
+  } catch (error) {
+    if (isOversized) {
+      await rm(input.file, { force: true });
+    }
+    throw error;
+  }
+}
+
+/**
  * 下载到 `file`：已经有一部分就用 `Range` 接着下（GitHub 的附件支持，回 206）；服务器不认就从头下。
- * 每收到一段报一次进度（已经收到的、总共的）。
- * @throws 网络不通、状态码不对、被取消时；已经下的部分留着，下次接着下
+ * 每收到一段报一次进度（已经收到的、总共的）。收到的比 `totalBytes` 多：马上停写、断开、删掉这个文件再报错，不等下完靠
+ * sha256 拒（服务器多发多少就写多少，盘会先被写满；需求 0244）。
+ * @throws 网络不通、状态码不对、被取消时（已经下的部分留着，下次接着下）；比清单写的大时（文件已删）
  */
 export async function downloadTo(input: {
   readonly url: string;
@@ -163,28 +247,13 @@ export async function downloadTo(input: {
   const isResumed = response.statusCode === PARTIAL_CONTENT;
   if (response.statusCode === RANGE_NOT_SATISFIABLE || (!isResumed && response.statusCode !== OK)) {
     response.resume();
-    throw new Error(`${input.url} 回了 ${String(response.statusCode)}`);
+    throw new ReleaseStatusError(input.url, response.statusCode ?? 0);
   }
-  let received = isResumed ? existing : 0;
-  const output = createWriteStream(input.file, { flags: isResumed ? 'a' : 'w' });
-  await new Promise<void>((resolve, reject) => {
-    let failure: unknown;
-    response.on('data', (chunk: Buffer) => {
-      received += chunk.length;
-      input.onProgress(received);
-    });
-    // 断了、被取消：已经收到的照样写完再关文件（续传靠它），关好了才报错；不关的话句柄一直开着，取消几次就漏几个
-    response.on('error', (error) => {
-      failure = error;
-      response.unpipe(output);
-      output.end();
-    });
-    // 写不进（比如磁盘满了）：连接也断掉，别让它挂着
-    output.on('error', (error) => {
-      response.destroy();
-      reject(error);
-    });
-    output.on('close', () => (failure === undefined ? resolve() : reject(failure)));
-    response.pipe(output);
+  await writeResponse(response, {
+    url: input.url,
+    file: input.file,
+    totalBytes: input.totalBytes,
+    start: isResumed ? existing : 0,
+    onProgress: input.onProgress,
   });
 }

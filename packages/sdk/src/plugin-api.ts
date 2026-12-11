@@ -348,6 +348,10 @@ export interface PluginCaller {
  * - `package-mismatch`：包跟总清单的条目对不上（`field`：`file`、`sha256`、`id`、`version`、`fingerprint`、`kind`）
  * - `impostor`：id 以 `openatelier.` 开头，却没有我们的签名（冒用官方 id）
  * - `system-not-trusted`：写了 `kind: system`，可我们的签名、总清单里是系统插件这两条不全（本地导入的系统插件也是它）
+ * 检索的（需求 0244，装不了的原因；接口级别不够照旧用 `api-too-new`、`api-too-old`）：
+ * - `app-too-old`：这一版要更新的软件，要先把软件更新到 `minApp` 以上（`minApp`）
+ * - `no-package-for-platform`：这一版没有给这台机器的包（`platform`）
+ * - `missing-system-plugin`：要的系统插件本机没装够版本，总清单里也没有够版本的（`id`、`minVersion`）
  */
 export const PLUGIN_DIAGNOSTIC_CODES = [
   'unknown-field',
@@ -376,6 +380,9 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'package-mismatch',
   'impostor',
   'system-not-trusted',
+  'app-too-old',
+  'no-package-for-platform',
+  'missing-system-plugin',
 ] as const;
 
 /** 诊断的种类，见 {@link PLUGIN_DIAGNOSTIC_CODES}。 */

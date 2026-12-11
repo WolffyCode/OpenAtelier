@@ -124,7 +124,7 @@ async function directoryNames(path: string): Promise<string[]> {
   }
 }
 
-// 列 trash-pending/：不在、被一个文件占着都当成空的，启动不能因为它起不来；挪进去那一步会照实报错
+// 列 trash-pending/、staging/：不在、被一个文件占着都当成空的，启动不能因为它起不来；挪进去那一步会照实报错
 async function entryNames(path: string): Promise<string[]> {
   try {
     return await readdir(path);
@@ -262,6 +262,27 @@ export class PluginStore {
       text: `${JSON.stringify(state, null, JSON_INDENT)}\n`,
       mode: INSTALLED_FILE_MODE,
     });
+  }
+
+  /** 建好 `plugins/` 和 `staging/`（0700），不连数据目录一起建；下载、解包往里放东西之前调。@throws 数据目录不在时 */
+  async ensureStaging(): Promise<void> {
+    await this.ensureRoot();
+    await ensurePrivateDirectory(this.paths.staging);
+  }
+
+  /**
+   * 启动时清暂存（设计第 10.1 节「`staging/` 里除了还能续的 `.part` 都删」）：`staging/` 下除了 `keep` 那一项都删（先解除只读）。
+   * 崩在解包和放好之间留下的 `unpack-*` 就这样收拾。暂存是软件自己随时能重新拿到的东西，直接删、不进废纸篓。
+   * 这一刻不能有操作在跑。回删了几项；`staging/` 还没有时什么都不做。
+   */
+  async clearStaging(keep: string): Promise<number> {
+    const stale = (await entryNames(this.paths.staging)).filter((name) => name !== keep);
+    for (const name of stale) {
+      const path = join(this.paths.staging, name);
+      await makeWritable(path);
+      await rm(path, { recursive: true, force: true });
+    }
+    return stale.length;
   }
 
   /**

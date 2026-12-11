@@ -204,14 +204,15 @@ export async function readLatestIndex(input: {
     .filter((release) => !release.isDraft)
     .map((release) => indexSequenceOfTag(release.tag))
     .filter((sequence) => sequence !== undefined);
+  // 跟 host 核清单共用 SignedIndexReading，失败得带 kind；流水线只看 problem，这里一律标 invalid，不跟 host 的种类对齐
   if (published.length === 0) {
-    return { ok: false, problem: '还没有发过总清单' };
+    return { ok: false, kind: 'invalid', problem: '还没有发过总清单' };
   }
   const tag = indexTagOf(Math.max(...published));
   const release = input.releases.find((candidate) => candidate.tag === tag);
   const names = new Set(release?.assets.map((asset) => asset.name));
   if (!names.has(INDEX_FILE) || !names.has(INDEX_SIGNATURE_FILE)) {
-    return { ok: false, problem: `${tag} 的附件不齐` };
+    return { ok: false, kind: 'invalid', problem: `${tag} 的附件不齐` };
   }
   const [indexBytes, signatureBytes] = await Promise.all([
     input.store.downloadAsset(tag, INDEX_FILE),
