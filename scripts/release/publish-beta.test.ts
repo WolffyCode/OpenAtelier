@@ -11,6 +11,80 @@ import { readWorkflow } from './testing/workflow-file.ts';
 const { workflow, job, checkoutOf, stepNamed, secretUses, unpinnedActions } =
   readWorkflow('publish-beta.yml');
 
+/**
+ * 「构建插件」那一步的 shell 拆成命令再拆成参数（认双引号、续行），只许两条命令：建输出目录、docker run。docker run 的参数
+ * 逐个跟白名单比，多一个、少一个、换个写法（`--volume=…`、`-v`、`--env=名字`）都算问题。插件代码只在这个容器里跑，
+ * 这条测试守的是安全边界（需求 0247 复审 N1）。
+ */
+const CONTAINER_OUTPUT = '$RUNNER_TEMP/plugin-build/out';
+const ALLOWED_CONTAINER_RUN = [
+  'docker',
+  'run',
+  '--rm',
+  '--network',
+  'none',
+  '--user',
+  '$(id -u):$(id -g)',
+  '--volume',
+  '$GITHUB_WORKSPACE:/repo:ro',
+  '--volume',
+  '$RUNNER_TEMP/plan:/plan:ro',
+  '--volume',
+  `${CONTAINER_OUTPUT}:/out`,
+  '--workdir',
+  '/repo',
+  '--env',
+  'HOME=/tmp',
+  '--env',
+  'GIT_CONFIG_COUNT=1',
+  '--env',
+  'GIT_CONFIG_KEY_0=safe.directory',
+  '--env',
+  'GIT_CONFIG_VALUE_0=/repo',
+  '--env',
+  'OA_PLAN_SHA256=$PLAN_SHA256',
+  '$PLUGIN_BUILD_IMAGE',
+  'node',
+  'scripts/release/build-plugin-release.ts',
+  '--plan',
+  '/plan/plan.json',
+  '--plugin',
+  '$PLUGIN',
+  '--out',
+  '/out',
+];
+
+function shellWordsOf(command: string): string[] {
+  return [...command.matchAll(/"([^"]*)"|(\S+)/g)].map((match) => match[1] ?? match[2] ?? '');
+}
+
+function containerRunProblemsOf(run: string): string[] {
+  const commands = run
+    .replaceAll('\\\n', ' ')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  const [mkdir, dockerRun, ...rest] = commands;
+  const problems: string[] = [];
+  if (mkdir !== `mkdir -p "${CONTAINER_OUTPUT}"`) {
+    problems.push(`第一条命令应当是建输出目录：${mkdir ?? '（没有）'}`);
+  }
+  if (rest.length > 0) {
+    problems.push(`多出来的命令：${rest.join(' / ')}`);
+  }
+  const words = shellWordsOf(dockerRun ?? '');
+  const length = Math.max(words.length, ALLOWED_CONTAINER_RUN.length);
+  const mismatch = Array.from({ length }, (_, index) => index).find(
+    (index) => words[index] !== ALLOWED_CONTAINER_RUN[index],
+  );
+  if (mismatch !== undefined) {
+    problems.push(
+      `docker run 第 ${String(mismatch)} 个参数是 ${words[mismatch] ?? '（没有）'}，应当是 ${ALLOWED_CONTAINER_RUN[mismatch] ?? '（没有）'}`,
+    );
+  }
+  return problems;
+}
+
 describe('触发', () => {
   test('推到 beta 时跑；也能手动跑，可选 dry-run', () => {
     expect(workflow.on).toEqual({
@@ -263,37 +337,10 @@ describe('插件（需求 0247）', () => {
     );
   });
 
-  test('容器：没网、前台跑完就删，不放宽隔离、不带宿主的环境，镜像按 digest 钉住、先拉好（需求 0247 一审 M2）', () => {
+  test('容器：docker run 的参数逐个按白名单核，只许这几个、恰好这些值（需求 0247 一审 M2、复审 N1）', () => {
     const run = stepNamed('build-plugin', '构建插件').run ?? '';
-    expect(run).toContain('docker run --rm --network none --user "$(id -u):$(id -g)"');
-    for (const forbidden of [
-      '--network host',
-      '--net=',
-      '--privileged',
-      '--pid',
-      '--ipc',
-      '--cap-add',
-      '--security-opt',
-      '--device',
-      '--env-file',
-      'docker.sock',
-      ' -d ',
-      '--detach',
-      ' -e ',
-      ' -v ',
-    ]) {
-      expect(run).not.toContain(forbidden);
-    }
-    // 只显式给值，不写不带值的 --env（会把宿主同名变量带进去），也没有任何令牌
-    const environment = [...run.matchAll(/--env "?([^"\s]+)/g)].map((match) => match[1]);
-    expect(environment).toEqual([
-      'HOME=/tmp',
-      'GIT_CONFIG_COUNT=1',
-      'GIT_CONFIG_KEY_0=safe.directory',
-      'GIT_CONFIG_VALUE_0=/repo',
-      'OA_PLAN_SHA256=$PLAN_SHA256',
-    ]);
-    expect(run).not.toMatch(/TOKEN|ACTIONS_|GITHUB_TOKEN|GH_TOKEN/);
+    expect(containerRunProblemsOf(run)).toEqual([]);
+    expect(run).not.toMatch(/TOKEN|ACTIONS_/);
     expect(job('build-plugin').env?.PLUGIN_BUILD_IMAGE).toMatch(
       /^node:24\.23\.0-bookworm@sha256:[0-9a-f]{64}$/,
     );
@@ -301,15 +348,32 @@ describe('插件（需求 0247）', () => {
     expect(names.indexOf('拉构建镜像')).toBeLessThan(names.indexOf('构建插件'));
   });
 
-  test('容器的挂载：仓库只读、plan 只读、只有输出目录能写；输出目录不是 $RUNNER_TEMP 本身', () => {
+  test.each([
+    ['带等号的挂载', '--volume=/home/runner:/h'],
+    ['短写的挂载', '-v /home/runner:/h'],
+    ['带等号、不带值的环境变量（会把宿主的值带进去）', '--env=ACTIONS_RUNTIME_TOKEN'],
+    ['不带值的环境变量', '--env GH_TOKEN'],
+    ['带等号的网络', '--network=host'],
+    ['放宽隔离', '--privileged'],
+    ['挂 docker.sock', '--mount type=bind,src=/var/run/docker.sock,dst=/s'],
+    ['后台跑', '--detach'],
+  ])('白名单核得出多出来的参数：%s', (_, extra) => {
     const run = stepNamed('build-plugin', '构建插件').run ?? '';
-    const volumes = [...run.matchAll(/--volume "([^"]+)"/g)].map((match) => match[1]);
-    expect(volumes).toEqual([
-      '$GITHUB_WORKSPACE:/repo:ro',
-      '$RUNNER_TEMP/plan:/plan:ro',
-      '$RUNNER_TEMP/plugin-build/out:/out',
-    ]);
-    expect(run).not.toMatch(/--mount|"\$RUNNER_TEMP:|"\$HOME/);
+    const widened = run.replace('docker run --rm', `docker run ${extra} --rm`);
+    expect(containerRunProblemsOf(widened)).not.toEqual([]);
+  });
+
+  test('白名单也核得出多出来的命令、改掉的挂载', () => {
+    const run = stepNamed('build-plugin', '构建插件').run ?? '';
+    expect(containerRunProblemsOf(`${run}\ncat /etc/passwd`)).not.toEqual([]);
+    expect(
+      containerRunProblemsOf(run.replace('$GITHUB_WORKSPACE:/repo:ro', '$GITHUB_WORKSPACE:/repo')),
+    ).not.toEqual([]);
+    expect(
+      containerRunProblemsOf(
+        run.replace('$RUNNER_TEMP/plugin-build/out:/out', '$RUNNER_TEMP:/out'),
+      ),
+    ).not.toEqual([]);
   });
 
   test('容器写出来的先核再传：「核构建产物」在上传前，传的就是输出目录', () => {

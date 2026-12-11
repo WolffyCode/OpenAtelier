@@ -19,7 +19,7 @@ import { MANIFEST_FILE, writeZip } from '@openatelier/host-core/plugin-package';
 import type { ProductManifest, SourceManifest } from '@openatelier/protocol';
 import { pluginManifestNameOf, pluginPackageNameOf } from '../release/release-tags.ts';
 import { buildPluginParts } from './build-plugin.ts';
-import { fingerprintOf, sha256Of } from './fingerprint.ts';
+import { fingerprintOfManifest, sha256Of } from './fingerprint.ts';
 import {
   packageScriptProblemsOf,
   type PluginDirectory,
@@ -114,7 +114,7 @@ export async function packagePlugin(request: PackageRequest): Promise<PackageRes
     const fileHashes = Object.fromEntries(
       [...files].map(([path, bytes]) => [path, sha256Of(bytes)]),
     );
-    const fingerprint = fingerprintOf(core.manifest, fileHashes);
+    const fingerprint = fingerprintOfManifest(core.manifest, fileHashes);
     if (fingerprint === request.previousFingerprint) {
       return { id, fingerprint, publish: false };
     }
