@@ -14,6 +14,7 @@ import {
   type TopicOpening,
   type TopicSink,
 } from '@openatelier/sdk';
+import { testOnlyServices } from '@openatelier/host-core/test-services';
 
 const itemSchema = z.object({ seq: z.number().int(), text: z.string() });
 
@@ -319,4 +320,4 @@ function apply(ctx: Context): void {
 }
 
 /** 测试入口交给 host 的示例服务，要等 `ctx.remote` 就绪。 */
-export const exampleServices = { name: 'example', inject: ['remote'], apply };
+export const exampleServices = testOnlyServices({ name: 'example', inject: ['remote'], apply });

@@ -1,10 +1,6 @@
 import { homedir } from 'node:os';
-import {
-  createHost,
-  type Host,
-  type RepoPluginSource,
-  type TestServices,
-} from '@openatelier/host-core';
+import { createHost, type Host, type RepoPluginSource } from '@openatelier/host-core';
+import type { TestServices } from '@openatelier/host-core/test-services';
 import { HOST_STOP_TIMEOUT_MS } from '@openatelier/sdk';
 import { readHostEnvironment, removeUnusedVariables, type HostEnvironment } from './environment.ts';
 import { acquireHostLock, type HostLock } from './host-lock.ts';

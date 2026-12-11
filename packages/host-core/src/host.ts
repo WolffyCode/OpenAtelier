@@ -3,11 +3,13 @@ import { join } from 'node:path';
 import {
   PRIVATE_WORKSPACES_DIRECTORY,
   RELEASE_REPOSITORY,
+  RELEASE_SITE_URL,
   SECRETS_DIRECTORY,
   type HostId,
 } from '@openatelier/protocol';
 import { parseVersion, PLUGIN_API_LEVELS, type AppInfo, type PluginCaller } from '@openatelier/sdk';
-import type { Fiber } from 'cordis';
+import type { Fiber, Logger } from 'cordis';
+import type { TestServices } from './testing/test-services.ts';
 import { Context } from 'cordis';
 import { provideConfigService } from './config/config-service.ts';
 import { HostConfigService } from './config/host-config.ts';
@@ -22,7 +24,9 @@ import {
 } from './identity.ts';
 import { exportLogsToFile, type LogFile } from './log-file.ts';
 import { readStoreCandidates, type PluginCandidate } from './plugins/plugin-candidates.ts';
+import type { PluginCatalog } from './plugins/market/plugin-catalog.ts';
 import { PluginService } from './plugins/plugin-service.ts';
+import { preparePluginStore, type PluginStoreStartup } from './plugins/plugin-startup.ts';
 import type { RepoPluginSource } from './plugins/repo-candidate.ts';
 import { providePluginsService } from './plugins/plugins-remote.ts';
 import { PluginStore } from './plugins/store/plugin-store.ts';
@@ -52,10 +56,7 @@ export interface HostOptions {
    * 仓库插件（设计第 12 节）：只有开发入口交，主机内核自己不读任何环境变量。插件仓里有同 id 的，那一份这次不登记。
    */
   readonly repoPlugins?: RepoPluginSource;
-  /**
-   * 测试入口直接挂在根上下文上的服务（需求 0242）：host 契约测试的示例服务、端到端的假对话。它们测的是协议和页面，
-   * 不是插件机制，又要用 `example`、`agents` 这类不归任何插件的名字，所以按核心算、不经插件仓；正式入口、开发入口不交。
-   */
+  /** 测试入口直接挂在根上下文上的服务，按核心算归属；只能经 `@openatelier/host-core/test-services` 建（见那里的理由）。 */
   readonly testServices?: readonly TestServices[];
   /** 安全模式：个人插件一个都不起，`config/plugins.json` 不动。 */
   readonly isSafeMode: boolean;
@@ -70,13 +71,6 @@ export interface HostOptions {
    * alpha 通道的版本给了也不查。
    */
   readonly appUpdate?: AppUpdateSettings | DisabledAppUpdate;
-}
-
-/** 测试入口交的一组服务：一个 cordis 插件，`apply` 在 `ctx.remote` 上提供。 */
-export interface TestServices {
-  readonly name: string;
-  readonly inject: readonly string[];
-  apply(ctx: Context): void;
 }
 
 /** 往 host 的日志文件里写一行；`stop` 之后写不进去。 */
@@ -135,6 +129,7 @@ class RunningHost implements Host {
   private readonly testServices: readonly Fiber[];
   readonly #appUpdate: AppUpdateService;
   readonly #releaseIndexFeed: ReleaseIndexFeed | undefined;
+  readonly #catalog: PluginCatalog;
 
   constructor(parts: {
     readonly root: Context;
@@ -145,6 +140,7 @@ class RunningHost implements Host {
     readonly logs: LogFile;
     readonly plugins: PluginService;
     readonly testServices: readonly Fiber[];
+    readonly catalog: PluginCatalog;
     readonly appUpdate: AppUpdateService;
     readonly releaseIndexFeed: ReleaseIndexFeed | undefined;
     readonly identity: { readonly hostId: HostId; readonly hostEpoch: string };
@@ -158,6 +154,7 @@ class RunningHost implements Host {
     this.testServices = parts.testServices;
     this.#appUpdate = parts.appUpdate;
     this.#releaseIndexFeed = parts.releaseIndexFeed;
+    this.#catalog = parts.catalog;
     this.logFile = parts.logs.path;
     this.hostId = parts.identity.hostId;
     this.hostEpoch = parts.identity.hostEpoch;
@@ -187,6 +184,7 @@ class RunningHost implements Host {
   }
 
   async stop(): Promise<void> {
+    this.#catalog.stop();
     this.#releaseIndexFeed?.stop();
     this.#appUpdate.stop();
     await this.plugins.stop();
@@ -220,42 +218,55 @@ function appInfoOf(home: string, appVersion: string): AppInfo {
 /** 建配置、状态、插件这三个服务要的东西。 */
 interface CoreServiceParts {
   readonly root: Context;
-  readonly home: string;
   readonly app: AppInfo;
   readonly timers: HostTimers;
-  readonly candidates: readonly PluginCandidate[];
-  readonly isSafeMode: boolean;
-  readonly repoPlugins: RepoPluginSource | undefined;
+  readonly options: HostOptions;
+  /** 共用检查（已经起好）；开发版、alpha 没有。 */
+  readonly feed: ReleaseIndexFeed | undefined;
 }
 
-/** host 上按调用方认插件的那三个服务。 */
+/** host 上按调用方认插件的那三个服务，和插件起来之前整理插件仓时建的检索。 */
 interface CoreServices {
   readonly config: HostConfigService;
   readonly state: HostStateService;
   readonly plugins: PluginService;
+  readonly catalog: PluginCatalog;
 }
 
 /**
  * 配置、状态、插件三个服务：前两个按调用方认插件，认法只有插件服务一个出处，所以一起建。归属解析只在插件调用
- * 配置、状态时才执行，那时插件服务早就建好了；三个都建完整了才开始加载插件。
+ * 配置、状态时才执行，那时插件服务早就建好了。建插件服务之前先整理插件仓（移除撤下的系统插件要配置、状态的数据位置），
+ * 再读这次要登记的插件；三个都建完整了才开始加载插件。
  */
-function createCoreServices(parts: CoreServiceParts): CoreServices {
-  const { root, home, app, timers } = parts;
+async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices> {
+  const { root, app, timers, options } = parts;
+  const { home } = options;
   const ownerOf = (fiber: Fiber): PluginCaller | undefined => plugins.identityOf(fiber);
   const config = new HostConfigService(root, { home, timers, ownerOf });
   const state = new HostStateService(root, { home, ownerOf });
   root.provide('app', app);
+  await config.start();
+  const logger = root.logger('plugins');
+  const store = new PluginStore({ home, logger });
+  const catalog = await preparePluginStore({
+    store,
+    feed: parts.feed,
+    app,
+    downloads: downloadSourceOf(options.appUpdate),
+    dataLocators: [(id) => config.filesOf(id), (id) => state.filesOf(id)],
+    logger,
+  });
   const plugins = new PluginService({
     root,
     home,
-    candidates: parts.candidates,
-    isSafeMode: parts.isSafeMode,
-    ...(parts.repoPlugins === undefined ? {} : { repoPlugins: parts.repoPlugins }),
+    candidates: await pluginCandidatesOf(logger, store, options),
+    isSafeMode: options.isSafeMode,
+    ...(options.repoPlugins === undefined ? {} : { repoPlugins: options.repoPlugins }),
     config,
     state,
     timers,
   });
-  return { config, state, plugins };
+  return { config, state, plugins, catalog };
 }
 
 /**
@@ -305,23 +316,15 @@ export async function createHost(options: HostOptions): Promise<Host> {
     credentials.allow(options.windowCredential);
   }
   const timers = options.timers ?? SYSTEM_TIMERS;
-  const services = createCoreServices({
-    root,
-    home,
-    app,
-    timers,
-    candidates: await pluginCandidatesOf(root, options),
-    isSafeMode: options.isSafeMode,
-    repoPlugins: options.repoPlugins,
-  });
-  const { config, state, plugins } = services;
-  await config.start();
+  // 共用检查先起：插件起来之前要按它的总清单移除撤下的系统插件（需求 0244）
   const { appUpdate, releaseIndexFeed } = await startUpdateServices(root, {
     home,
     app,
     timers,
     settings: options.appUpdate,
   });
+  const services = await createCoreServices({ root, app, timers, options, feed: releaseIndexFeed });
+  const { config, state, plugins, catalog } = services;
   const hub = new RemoteHub(root, (ctx, serviceName) => plugins.assertCanProvide(ctx, serviceName));
   await provideCoreServices(hub, { home, userHome, timers, ...services, appUpdate });
   const testServices = await startTestServices(root, options.testServices ?? []);
@@ -345,6 +348,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
     logs,
     plugins,
     testServices,
+    catalog,
     appUpdate,
     releaseIndexFeed,
     identity,
@@ -380,6 +384,14 @@ function pluginReportOf(plugins: PluginService, isSafeMode: boolean): ServerCont
   };
 }
 
+/** 下插件包从哪下：主进程交来的根地址和代理；开发版、测试 host 没有，用正式的根地址、直连（也就只清 staging/）。 */
+function downloadSourceOf(settings: HostOptions['appUpdate']): PluginStoreStartup['downloads'] {
+  if (settings === undefined || 'disabledReason' in settings) {
+    return { baseUrl: RELEASE_SITE_URL, proxy: undefined };
+  }
+  return { baseUrl: settings.context.baseUrl, proxy: settings.proxy };
+}
+
 /** 核插件包用的公钥：主进程交来的上下文里 `app.json` 的那一把；开发版、测试 host 没有，当没有签名。 */
 function pluginPublicKeyOf(settings: HostOptions['appUpdate']): string | null {
   if (settings === undefined || 'disabledReason' in settings) {
@@ -392,9 +404,11 @@ function pluginPublicKeyOf(settings: HostOptions['appUpdate']): string | null {
  * 这次要登记的插件（需求 0242）：插件仓里装着、启用的，加上开发入口交来的仓库插件；同 id 的仓库插件顶替插件仓那一份。
  * 插件仓里核不过的记一条警告、这次不登记。
  */
-async function pluginCandidatesOf(root: Context, options: HostOptions): Promise<PluginCandidate[]> {
-  const logger = root.logger('plugins');
-  const store = new PluginStore({ home: options.home, logger });
+async function pluginCandidatesOf(
+  logger: Logger,
+  store: PluginStore,
+  options: HostOptions,
+): Promise<PluginCandidate[]> {
   const { candidates, skipped } = await readStoreCandidates(store, {
     publicKey: pluginPublicKeyOf(options.appUpdate),
     pluginApi: { host: PLUGIN_API_LEVELS.host, page: PLUGIN_API_LEVELS.page },
