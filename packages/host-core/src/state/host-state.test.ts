@@ -73,7 +73,8 @@ async function setup(options: Partial<HostStateOptions> = {}): Promise<Harness> 
   });
   const state = new HostStateService(root, {
     home,
-    ownerOf: (fiber) => (fiber.name === PLUGIN ? { id: PLUGIN, role: 'third-party' } : undefined),
+    ownerOf: (fiber) =>
+      fiber.name === PLUGIN ? { id: PLUGIN, kind: 'personal' as const } : undefined,
     ...options,
   });
   const seen = Promise.withResolvers<Context>();
