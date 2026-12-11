@@ -22,8 +22,12 @@ export interface PluginRelease {
   readonly changes: readonly AppChange[];
 }
 
-/** 插件的构建工具：改了它，每个插件都要重新构建、比指纹。 */
-const PLUGIN_TOOLING = ['scripts/plugins/**'] as const;
+/**
+ * 插件的构建工具：改了它，每个插件都要重新构建、比指纹。sdk 也算（需求 0247）：产物清单里的接口级别、记录登记跑的都是构建时
+ * 的 sdk，它一变指纹就变；不算的话插件版本号不涨，plan 判「没改」不构建，升接口级别时插件就发不出去。代价是 sdk 每改一次
+ * 每个插件都涨号、多半构建完「不用发」（跳号），正确优先。测试、测试帮手照样不算（{@link NOT_PACKAGED}）。
+ */
+const PLUGIN_TOOLING = ['scripts/plugins/**', 'packages/sdk/src/**'] as const;
 /** 锁文件里算成插件构建工具的包（在根 importer 里）：它们的解析变了，每个插件都算改了。 */
 const PLUGIN_BUILD_PACKAGES = ['vite'] as const;
 

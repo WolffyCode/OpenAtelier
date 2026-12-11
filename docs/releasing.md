@@ -25,7 +25,7 @@ git push origin major/app@0
 每个插件自己一个版本号，跟软件同一套算法（需求 0247），只是规则换成插件自己的（`scripts/plugins/plugin-units.ts`）：
 
 - **起点**是 `major/<插件 id>@<n>`，比如 `major/openatelier.demo-card@0`。**没打起点标签的插件流水线不发**，打标签就是让它开始发版的开关。
-- **什么算改到这个插件**：它目录里会进包的文件（`plugin.json`、`package.json`、`src/`、`i18n/`、`assets/`、`LICENSE`、`THIRD_PARTY_NOTICES.md`，不算测试、测试帮手和 `README.md`）；插件的打包脚本 `scripts/plugins/`；`pnpm-lock.yaml` 里这个插件的依赖变了（它在 `importers` 里那一段，或者从它的依赖走得到的包的解析）、或者构建工具 Vite 的解析变了。锁文件里别人的依赖变了不算。
+- **什么算改到这个插件**：它目录里会进包的文件（`plugin.json`、`package.json`、`src/`、`i18n/`、`assets/`、`LICENSE`、`THIRD_PARTY_NOTICES.md`，不算测试、测试帮手和 `README.md`）；插件的打包脚本 `scripts/plugins/`；sdk 的源码 `packages/sdk/src/`（接口级别、记录登记用的都是构建时的 sdk，不算的话升接口级别时插件发不出去）；`pnpm-lock.yaml` 里这个插件的依赖变了（它在 `importers` 里那一段，或者从它的依赖走得到的包的解析）、或者构建工具 Vite 的解析变了。锁文件里别人的依赖变了不算。
 - 版本号涨了不等于要发：流水线构建出来跟上一次发布的指纹比，一样（比如只改了注释）就「不用发」，这个号跳过。
 
 页面构建时把这次的版本、通道、提交号和应用身份写进产物旁边的 `app.json`（格式在 `apps/web/src/desktop-bridge.ts`，怎么填在 `apps/web/src/boot/app-info.ts`），Mac 客户端从那里读，装好的应用不再调 git。应用身份按通道定：beta 叫「OpenAtelier Beta」、包名 `com.wolffycode.openatelier.beta`、数据放 `~/.openatelier-beta`；正式版叫「OpenAtelier」、`com.wolffycode.openatelier`、`~/.openatelier`；本机打的 alpha 包是「OpenAtelier Alpha」。**包名定了就永远不改**：系统靠「包名 + 签名证书」认同一个应用，改了等于换了一个应用。正式签名的包，`app.json` 里还有 `releaseKeys`（`signing.json` 的证书指纹和清单公钥）：软件自己更新时只认这把公钥签的总清单、只装「包名 + 这张证书」签的新包；ad-hoc 签的 alpha 包和开发版这一项是 `null`，不查更新。

@@ -19,18 +19,18 @@
 
 ## 验收标准
 
-- [ ] B1：`plan.json` 换成新形状：软件一个结论（`publish` / `nothing`），每个插件一个结论（`build` / `nothing`），总清单一个结论（`rebuild` / `keep`）；每种结论一条单测，版本门禁不过的几种失败也各一条。
-- [ ] B2：插件的发布单元从起点标签 `major/<id>@<n>` 起算版本；没有起点标签的插件不发。
-- [ ] B3：`pnpm-lock.yaml` 里这个插件的依赖变了（它的 `importers` 那一段，或者它打进包的第三方依赖解析出的版本），或者插件构建工具 Vite 的解析变了，算改到这个插件，版本号跟着涨；锁文件里别人的依赖变了不算。
-- [ ] B4：构建：一个插件一个构建作业，跑 `package:plugin` 的同一个函数，跟上一次发布的指纹比；只改了注释报「不用发」（验收 29），真改了出没签名的包。构建作业不进 `publish` 环境、拿不到任何机密。
-- [ ] B5：签名：一个插件一个签名作业，只下自己那个插件的构建产物；签之前只读包的字节核对它就是这次该签的那个包（id、版本、指纹跟 plan 和构建结果一致，指纹跟上一次发布的不一样，构建提交是合进来的 alpha 提交），核过才用 `pnpm sign:plugin` 签；私钥只挂在签名那一步。
-- [ ] B6：发布：建预发布 release `plugin-<id>-v<版本>`，传签好的包和产物清单（产物清单从签好的包里取），再发布、不设 latest；发之前用软件认的公钥再核一遍包；上次留下的同名草稿先删，已经发布过的不覆盖。
-- [ ] B7：每个插件只留最近 10 条 release，在发总清单那一步清，删 release 连 tag 一起删。
-- [ ] B8：撤回、撤回的撤回认插件的 tag；重算总清单时插件的撤回记号写进顶层 `withdrawn.plugins.<id>`。
-- [ ] B9：软件的路径规则去掉 `plugins/**`，`versions.test.ts` 钉住的那份一起改。
-- [ ] B10：`release:sign-index` 读清单私钥改用 `takeEnvironment`，读出就从环境变量里删掉。
-- [ ] B11：〔流水线〕对着假 GitHub 把仓库里两个 demo 的 v1 走一遍：plan → 构建 → 签名 → 发布 → 留 10 条 → 撤回，用测试钥匙。
-- [ ] B12：软件更新的行为不变：软件那一半的测试原样过（只改读 `plan.json` 新形状的那几处写法）。
+- [x] B1：`plan.json` 换成新形状：软件一个结论（`publish` / `nothing`），每个插件一个结论（`build` / `nothing`），总清单一个结论（`rebuild` / `keep`）；每种结论一条单测，版本门禁不过的几种失败也各一条。
+- [x] B2：插件的发布单元从起点标签 `major/<id>@<n>` 起算版本；没有起点标签的插件不发。
+- [x] B3：`pnpm-lock.yaml` 里这个插件的依赖变了（它的 `importers` 那一段，或者它打进包的第三方依赖解析出的版本），或者插件构建工具 Vite 的解析变了，算改到这个插件，版本号跟着涨；锁文件里别人的依赖变了不算。sdk 的源码（`packages/sdk/src/**`，不算测试）也算插件的构建工具。
+- [x] B4：构建：一个插件一个构建作业，跑 `package:plugin` 的同一个函数，跟上一次发布的指纹比；只改了注释报「不用发」（验收 29），真改了出没签名的包。构建作业不进 `publish` 环境、拿不到任何机密。
+- [x] B5：签名：一个插件一个签名作业，只下自己那个插件的构建产物；签之前只读包的字节核对它就是这次该签的那个包（id、版本、指纹跟 plan 和构建结果一致，指纹跟上一次发布的不一样，构建提交是合进来的 alpha 提交），核过才用 `pnpm sign:plugin` 签；私钥只挂在签名那一步。
+- [x] B6：发布：建预发布 release `plugin-<id>-v<版本>`，传签好的包和产物清单（产物清单从签好的包里取），再发布、不设 latest；发之前用软件认的公钥再核一遍包；上次留下的同名草稿先删，已经发布过的不覆盖。
+- [x] B7：每个插件只留最近 10 条 release，在发总清单那一步清，删 release 连 tag 一起删。
+- [x] B8：撤回、撤回的撤回认插件的 tag；重算总清单时插件的撤回记号写进顶层 `withdrawn.plugins.<id>`。
+- [x] B9：软件的路径规则去掉 `plugins/**`，`versions.test.ts` 钉住的那份一起改。
+- [x] B10：`release:sign-index` 读清单私钥改用 `takeEnvironment`，读出就从环境变量里删掉。
+- [x] B11：〔流水线〕对着假 GitHub 把仓库里两个 demo 的 v1 走一遍：plan → 构建 → 签名 → 发布 → 留 10 条 → 撤回，用测试钥匙。
+- [x] B12：软件更新的行为不变：软件那一半的测试原样过（只改读 `plan.json` 新形状的那几处写法）。
 
 ## 设计
 
@@ -79,6 +79,7 @@ interface ReleasePlan {
 ### 版本号
 
 - `ReleaseUnit` 加可选的 `lockfile`：`{ importer: 'plugins/<目录>', rootPackages: ['vite'] }`。`computeVersion` 判断一个提交算不算改到：路径规则命中，或者这个提交改了 `pnpm-lock.yaml`、而且这个插件的「依赖足迹」跟第一父提交上的不一样。依赖足迹 = `importers['plugins/<目录>']` 整段 + 从它的 `dependencies`、`optionalDependencies` 出发、在 `snapshots` 里能走到的全部第三方包（`link:` 的工作区包不算，它们是共享模块或者打包检查不让引）+ 根 `importers['.']` 里 Vite 那一支能走到的包。
+- 插件的构建工具除了打包脚本 `scripts/plugins/**`，还加上 sdk 的源码 `packages/sdk/src/**`（不算测试）：产物清单里的接口级别、记录登记跑的都是构建时的 sdk，它一变指纹就变；不算的话版本号不涨、plan 不构建，升接口级别时插件发不出去。代价是 sdk 每改一次每个插件都涨号、多半「不用发」（跳号）。
 - 插件的发布单元（`pluginReleaseUnitOf`）带上它，`package:plugin` 算的版本号和 plan 算的一样。
 - 软件的路径规则去掉 `plugins/**`。规则一改老提交重算的号会变，合回 `alpha` 时打 `major/app@1`（方案第 6.5 节第 6 条，主对话打）。
 
@@ -104,12 +105,20 @@ interface ReleasePlan {
 | release 标题写 `<插件 id> <版本>`，正文列变更                             | 标题给在 GitHub 页面上看的人认得出是哪个插件                                                              |
 | 插件的作业失败了，index 不跑                                              | 跟软件的作业失败一样：总清单从已发布的 release 整份重算，「Re-run all jobs」以后 plan 会判 `rebuild` 补上 |
 
-## 跟方案、设计的出入
+## 跟方案、设计的出入（都经主对话 2026-12-11 同意）
 
 1. **plan 不跑插件代码**：方案写「plan 调 `pnpm package:plugin --previous`」，`plan.json` 里每个插件带 `fingerprint`、结论是 `publish` / `nothing`。跟「一个插件一个构建作业」那条同一个理由，改成 plan 只定 `build` / `nothing`，指纹和「不用发」在每个插件自己的构建作业里出；总清单要不要重算，在 plan 的 `rebuild` 之外加「这次发了插件」（`publish-plugins` 的输出）。
 2. **上一次的指纹从 release 取，不从总清单取**（设计第 9.2 节第 6 条写从总清单取）：理由见上表第二行；而且 K16 之前总清单里还没有插件条目。
 3. **插件的撤回记录在这份写进 `withdrawn.plugins`**：方案把验收 30 整条记在 K16。撤回记号认了插件的 tag 以后，重算时总要处理它（不处理就会被当成「指向的不是已发布的软件 release」报错），写进去跟跳过一样多的代码，所以在这里做；插件条目回到前一版归 K16。
-4. **`release-signing.ts` 导出对任意字节核签名的函数**：K4（0239）已经导出了 `signatureOf`、`isSignedBy`，这份不用再做。
+4. **插件构建工具规则加 sdk**：设计第 8.5 节只写了打包脚本、Rolldown、Vite 配置。理由见「版本号」一节。
+5. **发布前另核签名**：写的时候测出 K2 的 `selfCheckPackage` 给了公钥也会放过「官方 id、没签名」的包（自查没有总清单条目，身份那关的 `impostor`、`system-not-trusted` 它故意放过），发布前只靠它，没签名的包能发出去。发布前另用 `isSignedBy` 核「确实签了、签的是软件认的那把钥匙」；`selfCheckPackage` 改成连 `plugin.sig` 的字节一起回。
+6. **`release-signing.ts` 导出对任意字节核签名的函数**：K4（0239）已经导出了 `signatureOf`、`isSignedBy`，这份不用再做。
+
+## 以后
+
+- K16 之前总清单里还没有插件条目：只发了插件、总清单内容不变时，要是 index 那一步失败，重跑时 plan 判总清单 `keep`，「每个插件留 10 条」要等下一次发插件才清。K16 把插件条目加进总清单以后，发了插件总清单就不是最新的，这条自然没有。
+- dry-run 时只有插件要发，总清单不重算（要把待发布的插件当已发布的一起算，归 K16）。
+- 起点标签 `major/<插件 id>@<n>` 是对外动作，合回 alpha 时由主对话问维护者再打。
 
 ## 验收记录
 
@@ -126,4 +135,4 @@ interface ReleasePlan {
 | B9       | `versions.test.ts`「钉住当前这一份」改了；`plugins/engine/src/host/index.ts` 不再算软件                                                                                                                                                                                                                                                   |
 | B10      | `scripts/release/sign-index.ts` 改用 `takeEnvironment`（读代码核）                                                                                                                                                                                                                                                                        |
 | B11      | `plugin-release.test.ts` 四条，临时仓库在带中文和空格的目录里                                                                                                                                                                                                                                                                             |
-| B12      | `scripts/release/`、`scripts/plugins/` 全部 267 条过。软件那一半改了的测试只有读 `plan.json` 新形状的写法（`release-plan.test.ts`、`app-release.test.ts`）、工作流结构（`publish-beta.test.ts` 加了插件的 job）、和「插件的撤回记号不再报错」（`release-index.test.ts` 原来断言它报错，换成一个既不是软件也不是插件的 tag）               |
+| B12      | `scripts/release/`、`scripts/plugins/` 全部 272 条过。软件那一半改了的测试只有读 `plan.json` 新形状的写法（`release-plan.test.ts`、`app-release.test.ts`）、工作流结构（`publish-beta.test.ts` 加了插件的 job）、和「插件的撤回记号不再报错」（`release-index.test.ts` 原来断言它报错，换成一个既不是软件也不是插件的 tag）               |
