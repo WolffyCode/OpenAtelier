@@ -191,7 +191,6 @@ export {
 } from './plugins/page-activator.ts';
 export { PageLoader, type PageLoaderOptions } from './plugins/page-loader.ts';
 export {
-  componentCondition,
   PluginTable,
   type PluginActivity,
   type PluginIdentity,

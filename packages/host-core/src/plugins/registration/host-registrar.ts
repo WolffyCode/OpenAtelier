@@ -1,4 +1,4 @@
-import type { PluginId } from '@openatelier/protocol';
+import { isHostCondition, type PluginId } from '@openatelier/protocol';
 import type { HostConfigService } from '../../config/host-config.ts';
 import type { HostStateService } from '../../state/host-state.ts';
 import { moduleUrlOf, type PluginCandidate } from '../plugin-candidates.ts';
@@ -16,17 +16,12 @@ interface Registered {
   readonly conditions: readonly string[];
 }
 
-const STARTUP = 'startup';
-const EXTENSION_PREFIX = 'extension:';
-
 // 后台部分认的条件（设计第 4.2 节）：启动、host 侧的口子被查；`component:` 是页面上的
 function hostConditionsOf(candidate: PluginCandidate): string[] {
   if (!candidate.manifest.parts.includes('host')) {
     return [];
   }
-  return candidate.manifest.activation.filter(
-    (condition) => condition === STARTUP || condition.startsWith(EXTENSION_PREFIX),
-  );
+  return candidate.manifest.activation.filter((condition) => isHostCondition(condition));
 }
 
 /**

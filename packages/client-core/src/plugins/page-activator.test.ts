@@ -1,14 +1,19 @@
 // 真的 ctx.hosts（HostsService）、真的 PageActivator、PageLoader、插件表接在同一个根上，只有传输是假的（需求 0242、0250）：
 // 注册表来了只登记、代码不跑；条件来了才按地址 import、apply，同一个插件只起一次；换代数、撤掉就停；起没起好经
 // reportPageStart 报给 host，取不到的不报；有后台部分的先请 host 带起来；谁先建都一样
-import { pluginsContract, wireName, type RegistryEntry } from '@openatelier/protocol';
+import {
+  componentCondition,
+  pluginsContract,
+  wireName,
+  type RegistryEntry,
+} from '@openatelier/protocol';
 import { PLUGIN_API_LEVELS, type Context } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestHosts, TEST_ENDPOINT, type TestHosts } from '../hosts/testing.ts';
 import { createClientRoot } from '../runtime/workbench-runtime.ts';
 import { PageActivator, type BuiltInPlugin } from './page-activator.ts';
 import { PageLoader } from './page-loader.ts';
-import { componentCondition, PluginTable } from './plugin-table.ts';
+import { PluginTable } from './plugin-table.ts';
 import { TEST_PAGE_ORIGIN, testPageFileUrl, testRegistryEntryOf } from './testing.ts';
 
 const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');

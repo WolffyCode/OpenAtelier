@@ -1,4 +1,5 @@
 import {
+  componentCondition,
   pluginsContract,
   wireName,
   type PluginKind,
@@ -13,7 +14,7 @@ import type { HostsService } from '../hosts/hosts-service.ts';
 import { PageActivator } from './page-activator.ts';
 import { PageLoader } from './page-loader.ts';
 import { pluginFilesBase, pluginFileUrl } from './plugin-files-base.ts';
-import { componentCondition, PluginTable } from './plugin-table.ts';
+import { PluginTable } from './plugin-table.ts';
 
 /** 测试里要装的一个插件：id、种类（不写是个人插件）、要等的服务、静态登记的组件和卡片种类、入口。 */
 export interface TestPluginSpec {

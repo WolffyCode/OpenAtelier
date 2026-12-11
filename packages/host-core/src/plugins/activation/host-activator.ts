@@ -1,4 +1,9 @@
-import type { pluginsContract, PluginDiagnosticInfo, PluginId } from '@openatelier/protocol';
+import {
+  STARTUP_CONDITION,
+  type pluginsContract,
+  type PluginDiagnosticInfo,
+  type PluginId,
+} from '@openatelier/protocol';
 import type { Logger } from 'cordis';
 import type { z } from 'zod';
 import type { HostTimers } from '../../timers.ts';
@@ -44,7 +49,6 @@ export interface HostActivatorParts {
   readonly logger: Logger;
 }
 
-const STARTUP = 'startup';
 // 后台部分第一次跑这一版，撑过这么久才转正（设计第 10.6 节，跟软件「新版 90 秒内报起好」同一个时长）
 const TRIAL_MS = 90_000;
 
@@ -75,7 +79,7 @@ export class HostActivator {
 
   /** host 起好以后：触发系统插件的后台部分。 */
   triggerStartup(): Promise<void> {
-    return this.trigger(STARTUP);
+    return this.trigger(STARTUP_CONDITION);
   }
 
   /**
@@ -221,7 +225,7 @@ export class HostActivator {
 
   // 换回来的那一版：启动就跑的（系统插件）马上再起，别的等触发
   private async reactivateAtStartup(id: PluginId): Promise<void> {
-    if (this.parts.idsFor(STARTUP).includes(id)) {
+    if (this.parts.idsFor(STARTUP_CONDITION).includes(id)) {
       await this.activate(id);
     }
   }

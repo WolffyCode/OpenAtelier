@@ -1,4 +1,11 @@
-import type { HostId, PluginId, PluginKind, RegistryEntry } from '@openatelier/protocol';
+import {
+  componentCondition,
+  isPageCondition,
+  type HostId,
+  type PluginId,
+  type PluginKind,
+  type RegistryEntry,
+} from '@openatelier/protocol';
 import { CARD_COLORS, type CardTypeDefinition, type PluginDiagnostic } from '@openatelier/sdk';
 import type { Context, Fiber } from 'cordis';
 import { fiberChain } from '../fiber-chain.ts';
@@ -33,15 +40,8 @@ export interface TableEntry {
   readonly hostId: HostId | null;
 }
 
-const COMPONENT_CONDITION = 'component:';
-const EXTENSION_CONDITION = 'extension:';
 const COMPONENT_KIND = 'components';
 const CARD_TYPE_KIND = 'cardTypes';
-
-/** 组件的页签要画了：触发声明了这个组件的插件（设计第 4.2 节）。 */
-export function componentCondition(componentId: string): string {
-  return `${COMPONENT_CONDITION}${componentId}`;
-}
 
 /** 注册表的一条在页面上的身份：静态登记了哪些组件、卡片种类。 */
 export function pluginIdentityOf(entry: RegistryEntry): PluginIdentity {
@@ -61,10 +61,7 @@ function isSameGeneration(first: RegistryEntry, second: RegistryEntry): boolean 
 
 // 页面这一侧认的条件（设计第 4.2 节）：组件的页签要画了、页面侧的口子被查
 function pageConditionsOf(entry: RegistryEntry): string[] {
-  return entry.page.activation.filter(
-    (condition) =>
-      condition.startsWith(COMPONENT_CONDITION) || condition.startsWith(EXTENSION_CONDITION),
-  );
+  return entry.page.activation.filter((condition) => isPageCondition(condition));
 }
 
 // 产物清单里的卡片种类跟 sdk 的定义同样的字段；颜色是线上的字符串，不认识的那一种不进宫格
