@@ -101,7 +101,14 @@ async function renderProbeCounter(page: Page): Promise<void> {
   await expect(counter).toHaveText('count 1');
 }
 
-async function expectSameSharedModules(page: Page): Promise<void> {
+// 生产模式下 react/jsx-dev-runtime 只导出 Fragment（symbol）和空着的 jsxDEV，没有函数和对象可比；开发模式下它照样要比到
+const WITHOUT_REFERENCES_IN_PRODUCTION = ['react/jsx-dev-runtime'];
+
+/** @param allowedUncompared 允许一个导出都没比到的模块：这个构建里它本来就没有函数和对象导出 */
+async function expectSameSharedModules(
+  page: Page,
+  allowedUncompared: readonly string[],
+): Promise<void> {
   const consoleErrors: string[] = [];
   page.on('console', (message) => {
     if (message.type() === 'error') {
@@ -112,7 +119,7 @@ async function expectSameSharedModules(page: Page): Promise<void> {
   const result = await probeSharedModules(page);
   expect(result.missingModules).toEqual([]);
   expect(result.mismatched).toEqual([]);
-  expect(result.uncompared).toEqual([]);
+  expect(result.uncompared).toEqual(allowedUncompared);
   await renderProbeCounter(page);
   expect(consoleErrors).toEqual([]);
 }
@@ -186,7 +193,7 @@ test('测试构建：运行时 import 的模块经 import map 拿到的共享模
   page,
 }) => {
   await page.goto('/');
-  await expectSameSharedModules(page);
+  await expectSameSharedModules(page, WITHOUT_REFERENCES_IN_PRODUCTION);
 });
 
 test('开发模式（Vite）：运行时 import 的模块经 import map 拿到的共享模块跟页面是同一份，它的 hooks 组件由页面的 React 画得出来', async ({
@@ -196,7 +203,7 @@ test('开发模式（Vite）：运行时 import 的模块经 import map 拿到�
   const devServer = await startDevServer();
   try {
     await page.goto(devServer.url);
-    await expectSameSharedModules(page);
+    await expectSameSharedModules(page, []);
   } finally {
     await devServer.stop();
   }
