@@ -11,7 +11,7 @@ import {
   integrationBranchesCarriedBy,
   mergingRef,
 } from './git.ts';
-import { GIT_LOCATION_VARIABLES } from './git-test-environment.ts';
+import { GIT_LOCATION_VARIABLES } from './git-environment.ts';
 
 describe('认出正在合进来的引用', () => {
   const originalAction = process.env.GIT_REFLOG_ACTION;

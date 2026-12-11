@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, onTestFinished, test } from 'vitest';
 import { BASE_OVERRIDE_ENV } from './lib/git.ts';
-import { environmentWithout, GIT_LOCATION_VARIABLES } from './lib/git-test-environment.ts';
+import { environmentWithout, GIT_LOCATION_VARIABLES } from './lib/git-environment.ts';
 
 // 在临时仓库里跑真的 check-branch.ts，看集成分支 next/* 上的几种情形（需求 0236）
 const CLI = fileURLToPath(new URL('./check-branch.ts', import.meta.url));

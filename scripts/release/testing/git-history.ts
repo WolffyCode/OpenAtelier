@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { environmentWithout, GIT_LOCATION_VARIABLES } from '../../lib/git-environment.ts';
 
 const repositories: string[] = [];
 
@@ -17,7 +18,10 @@ export function removeTemporaryRepositories(): void {
 }
 
 export function git(repository: string, ...args: string[]): string {
-  return execFileSync('git', ['-C', repository, ...args], { encoding: 'utf8' }).trim();
+  return execFileSync('git', ['-C', repository, ...args], {
+    encoding: 'utf8',
+    env: environmentWithout(GIT_LOCATION_VARIABLES),
+  }).trim();
 }
 
 export function newRepository(): string {

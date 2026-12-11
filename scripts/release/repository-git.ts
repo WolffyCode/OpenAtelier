@@ -2,6 +2,7 @@
  * 发版脚本在一个本地检出上跑 git（需求 0182、0184）：算版本号、核 beta、读撤回记号都经这里，不各写一份。
  */
 import { execFileSync, spawnSync } from 'node:child_process';
+import { environmentWithout, GIT_LOCATION_VARIABLES } from '../lib/git-environment.ts';
 
 /** 自定义 `--format` 时分开记录、分开字段用的控制字符：提交标题、tag 说明里不会出现。 */
 export const RECORD_SEPARATOR = '\u001E';
@@ -16,6 +17,8 @@ const GIT_OUTPUT_LIMIT_BYTES = 268_435_456;
 export function git(repository: string, args: readonly string[]): string {
   return execFileSync('git', ['-C', repository, ...args], {
     encoding: 'utf8',
+    // -C 指的是 repository，不能被继承来的 GIT_DIR 盖掉（钩子里会带）
+    env: environmentWithout(GIT_LOCATION_VARIABLES),
     stdio: ['ignore', 'pipe', 'pipe'],
     maxBuffer: GIT_OUTPUT_LIMIT_BYTES,
   });
@@ -23,5 +26,10 @@ export function git(repository: string, args: readonly string[]): string {
 
 /** 只关心成不成的 git（`merge-base --is-ancestor`、`diff --quiet` 这类用退出码回答的）。 */
 export function gitSucceeds(repository: string, args: readonly string[]): boolean {
-  return spawnSync('git', ['-C', repository, ...args], { stdio: 'ignore' }).status === 0;
+  return (
+    spawnSync('git', ['-C', repository, ...args], {
+      stdio: 'ignore',
+      env: environmentWithout(GIT_LOCATION_VARIABLES),
+    }).status === 0
+  );
 }
