@@ -107,6 +107,20 @@ function pluginOf(apply: (ctx: Context) => unknown, id = 'alice.board') {
   return { entry, module: { apply }, condition: componentCondition(`${id}/card`) };
 }
 
+// 起一个前端部分这会儿取不到的插件、触发它一次：取不到只在这个窗口算
+async function triggerUnreachable() {
+  const wired = startWired();
+  const apply = vi.fn<(ctx: Context) => void>();
+  const { entry, module, condition } = pluginOf(apply);
+  const url = testPageFileUrl(entry);
+  wired.modules.set(url, module);
+  wired.unreachable.add(url);
+  wired.handshake([entry]);
+  await wired.activator.whenSettled();
+  await wired.activator.trigger(condition);
+  return { wired, apply, entry, url, condition };
+}
+
 function expectNoErrors(wired: ReturnType<typeof startWired>): void {
   const errors = wired.root.logger.buffer.filter((message) => message.type === 'error');
   expect(errors).toEqual([]);
@@ -263,15 +277,7 @@ describe('触发（需求 0250）', () => {
   });
 
   test('取不到的：本机 host 断了再连上，自己再取一次（需求 0255）', async () => {
-    const wired = startWired();
-    const apply = vi.fn<(ctx: Context) => void>();
-    const { entry, module, condition } = pluginOf(apply);
-    const url = testPageFileUrl(entry);
-    wired.modules.set(url, module);
-    wired.unreachable.add(url);
-    wired.handshake([entry]);
-    await wired.activator.whenSettled();
-    await wired.activator.trigger(condition);
+    const { wired, apply, entry, url } = await triggerUnreachable();
     expect(wired.pluginTable.pageStatusOf(entry.id)).toEqual({ phase: 'unreachable' });
     wired.unreachable.delete(url);
     wired.peer.socket().drop();
@@ -334,15 +340,7 @@ describe('触发（需求 0250）', () => {
   });
 
   test('取不到：只在这个窗口算，不报 host；下次触发（重连后）再取', async () => {
-    const wired = startWired();
-    const apply = vi.fn<(ctx: Context) => void>();
-    const { entry, module, condition } = pluginOf(apply);
-    const url = testPageFileUrl(entry);
-    wired.modules.set(url, module);
-    wired.unreachable.add(url);
-    wired.handshake([entry]);
-    await wired.activator.whenSettled();
-    await wired.activator.trigger(condition);
+    const { wired, apply, url, condition } = await triggerUnreachable();
     expect(wired.imported).not.toHaveBeenCalled();
     expect(wired.reports()).toEqual([]);
     wired.unreachable.delete(url);
