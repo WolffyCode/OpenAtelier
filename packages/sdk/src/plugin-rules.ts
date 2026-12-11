@@ -111,13 +111,14 @@ function takeoverRejection(
 }
 
 /**
- * 同一位置上别人登记着的几条里，算谁占着这个位置：有系统、官方插件的就是它（内置的实现，`takes` 要写的就是它），不然是最后
- * 登记上的那条。跟登记的先后无关：个人插件先顶替了内置的那条，别的个人插件照样得写 `takes`。
+ * 同一位置上别人登记着的几条里，算谁占着这个位置：有系统、官方插件的，是其中生效的那条（排在最后的内置条目：官方插件写了
+ * `takes` 顶替了系统插件的，就是官方的那条），`takes` 要写的就是它；没有内置的，是最后登记上的那条。`others` 按登记表的
+ * 顺序给（系统 → 官方 → 个人）。个人插件先顶替了内置的那条，别的个人插件照样得写 `takes`，跟登记的先后无关。
  */
 export function occupantOf<Occupant extends RuleOccupant>(
   others: readonly Occupant[],
 ): Occupant | undefined {
-  return others.find((other) => BUILT_IN_KINDS.includes(other.owner.kind)) ?? others.at(-1);
+  return others.findLast((other) => BUILT_IN_KINDS.includes(other.owner.kind)) ?? others.at(-1);
 }
 
 /**

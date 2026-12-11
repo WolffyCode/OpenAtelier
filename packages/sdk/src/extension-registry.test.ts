@@ -138,6 +138,23 @@ describe('登记和挑选', () => {
     ]);
   });
 
+  test('官方插件顶替了系统插件的那条：个人插件写 takes 写的是生效的官方插件，照常顶替', () => {
+    const { registry, rejections } = setUp();
+    registry.register(owner);
+    registry.register(
+      plugin('openatelier.better-plain', 'official', {
+        [GREETERS]: [{ id: 'plain', takes: 'openatelier.demo-service' }],
+      }),
+    );
+    registry.register(
+      plugin('tester.takes', 'personal', {
+        [GREETERS]: [{ id: 'plain', takes: 'openatelier.better-plain' }],
+      }),
+    );
+    expect(idsAndOwners(registry)).toEqual(['plain@tester.takes']);
+    expect(rejections).toEqual([]);
+  });
+
   test('读没声明的口子当场抛；插清单里没写的条目报 undeclared 再抛', () => {
     const { registry, rejections } = setUp();
     registry.register(owner);
