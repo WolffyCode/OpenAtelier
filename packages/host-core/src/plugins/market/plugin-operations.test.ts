@@ -57,7 +57,7 @@ function setUp(recording: Recording = 'ok') {
     },
     manifestOf: async () => CARD_MANIFEST,
     place: () => Promise.reject(new Error('卸载不放东西')),
-    trash: () => Promise.reject(new Error('卸载的版本目录由状态机的副作用移')),
+    trashFromPending: () => Promise.reject(new Error('卸载的版本目录由状态机的副作用移')),
     setAside: () => Promise.reject(new Error('卸载不替换版本目录')),
     putBack: () => Promise.reject(new Error('卸载不替换版本目录')),
     paths: realStore.paths,

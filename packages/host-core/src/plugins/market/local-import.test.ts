@@ -43,7 +43,7 @@ interface Context {
   readonly steps: string[];
   /** 设成 true 以后移进废纸篓一律失败（没权限这种）。 */
   isTrashRefused: boolean;
-  /** 插件仓这几步故意出错：挪开旧目录、放进去（放好以后才抛，像设只读失败）、记「已登记」、移进废纸篓（连 trash-pending/ 也挪不进）。 */
+  /** 插件仓这几步故意出错：挪开旧目录、放进去（放好以后才抛，像设只读失败）、记「已登记」、把挪开的那份从 trash-pending/ 移进废纸篓。 */
   readonly faults: Set<'set-aside' | 'place' | 'record' | 'trash'>;
   /** 总清单里的条目（市场装的那几条测试用）。 */
   readonly catalog: Map<string, PluginEntry>;
@@ -83,7 +83,10 @@ function faultyStore(store: PluginStore): PluginOperationsParts['store']['store'
     setAside: (id, version) =>
       context.faults.has('set-aside') ? failing('挪开旧目录') : store.setAside(id, version),
     putBack: (id, version, aside) => store.putBack(id, version, aside),
-    trash: (path) => (context.faults.has('trash') ? failing('移进废纸篓') : store.trash(path)),
+    trashFromPending: (path) =>
+      context.faults.has('trash')
+        ? Promise.resolve({ kind: 'pending', reason: '故意出错：移进废纸篓' })
+        : store.trashFromPending(path),
     paths: store.paths,
     ensureStaging: () => store.ensureStaging(),
   };
@@ -233,6 +236,11 @@ async function installedPlugin(id = PERSONAL) {
   return (await context.store.read()).state.plugins[id];
 }
 
+// trash-pending/ 里剩下的；一次都没挪进去过时它不在
+async function pendingTrashLeft(): Promise<string[]> {
+  return readdir(context.store.paths.trashPending).catch(() => []);
+}
+
 async function stagingLeft(): Promise<string[]> {
   return (await readdir(context.store.paths.staging)).filter((name) => name !== 'downloads');
 }
@@ -340,7 +348,7 @@ describe('本地导入的七种比较结果各自怎么换上（需求 0256 B4�
     );
     expect(card.items[0]?.imported?.comparison).toBe('replace');
     expect(context.steps).toEqual([`撤掉 ${PERSONAL}`, `换上 ${PERSONAL} ${V1}`]);
-    expect(await readdir(context.trashBin)).toEqual([expect.stringMatching(/-replaced-/)]);
+    expect(await readdir(context.trashBin)).toEqual([expect.stringContaining(`${PERSONAL}-${V1}`)]);
     expect(await installedPlugin()).toMatchObject({
       current: { version: V1, fingerprint: 'fp-new' },
     });
@@ -493,7 +501,7 @@ function finishedFor(id: string): Promise<void> {
 
 describe('同号不同内容出错时换回来（需求 0256 一审 M1）', () => {
   test.each(['set-aside', 'place', 'record'] as const)(
-    '%s 出错：旧目录挪回原位，照原来的记录换回来，跑的还是旧内容；出 operation-failed，staging 不留东西',
+    '%s 出错：旧目录挪回原位，照原来的记录换回来，跑的还是旧内容；出 operation-failed，staging、trash-pending 不留东西',
     async (fault) => {
       await importConfirmed(await packageFile('v1.oaplugin', personal(V1)));
       context.steps.length = 0;
@@ -507,21 +515,43 @@ describe('同号不同内容出错时换回来（需求 0256 一审 M1）', () =
       expect((await installedPlugin())?.current.fingerprint).toBe(`fp-${V1}`);
       expect((await context.store.manifestOf(PERSONAL, V1))?.fingerprint).toBe(`fp-${V1}`);
       expect(await stagingLeft()).toEqual([]);
+      expect(await pendingTrashLeft()).toEqual([]);
       expect(await readdir(context.trashBin)).toEqual([]);
     },
   );
 
-  test('新的放好、记上以后挪开的那份连 trash-pending/ 都进不去：新内容照常换上，出 operation-failed，挪开的那份留在 staging（启动时清）', async () => {
+  test('新的放好、记上以后挪开的那份移不进废纸篓：新内容照常换上，挪开的那份留在 trash-pending/、出 pending-trash（跟卸载一个口径）', async () => {
     await importConfirmed(await packageFile('v1.oaplugin', personal(V1)));
     context.steps.length = 0;
     context.faults.add('trash');
-    const failed = nextNotice('operation-failed');
+    const pending = nextNotice('pending-trash');
     await importConfirmed(await packageFile('v1-again.oaplugin', personal(V1, 'fp-new')));
-    await failed;
+    await pending;
     expect(context.steps).toEqual([`撤掉 ${PERSONAL}`, `换上 ${PERSONAL} ${V1}`]);
     expect((await installedPlugin())?.current.fingerprint).toBe('fp-new');
     expect((await context.store.manifestOf(PERSONAL, V1))?.fingerprint).toBe('fp-new');
-    expect(await stagingLeft()).toEqual([expect.stringMatching(/^replaced-/)]);
+    expect(await pendingTrashLeft()).toEqual([expect.stringContaining(`${PERSONAL}-${V1}`)]);
+    expect(
+      context.notices.current([]).filter(({ problem }) => problem.code === 'operation-failed'),
+    ).toEqual([]);
+  });
+
+  test('崩在挪开以后、记上之前：下次启动整理插件仓，挪开的那份进了废纸篓，没被删（复审 M2）', async () => {
+    await importConfirmed(await packageFile('v1.oaplugin', personal(V1)));
+    await context.store.setAside(PERSONAL, V1);
+    const restarted = new PluginStore({
+      home: context.home,
+      logger: { warn: () => undefined },
+      moveToTrash: async (path) => {
+        await rename(path, join(context.trashBin, `${randomUUID()}-${basename(path)}`));
+      },
+    });
+    await restarted.startUp();
+    expect(await pendingTrashLeft()).toEqual([]);
+    const [trashed] = await readdir(context.trashBin);
+    expect(trashed).toContain(`${PERSONAL}-${V1}`);
+    const kept = await readdir(join(context.trashBin, trashed ?? ''));
+    expect(kept).toEqual(expect.arrayContaining(['plugin.json', 'page.js']));
   });
 });
 

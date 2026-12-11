@@ -52,7 +52,7 @@ export interface PluginOperationsParts {
       | 'place'
       | 'paths'
       | 'ensureStaging'
-      | 'trash'
+      | 'trashFromPending'
       | 'setAside'
       | 'putBack'
     >;
@@ -652,8 +652,8 @@ export class PluginOperations {
     return used;
   }
 
-  // 同号不同内容（需求 0256 出入第 9 条、一审 M1）：替换的是现在用的那一版时先撤掉（照卸载，0254 一审 M4）；旧的版本目录挪到
-  // staging/ 让开位置；新的放好、记上以后才把挪开的那份移进废纸篓。挪开、放、记哪一步出错，都把旧的挪回原位、照原来的记录
+  // 同号不同内容（需求 0256 出入第 9 条、一审 M1、复审 M2）：替换的是现在用的那一版时先撤掉（照卸载，0254 一审 M4）；旧的
+  // 版本目录挪进 trash-pending/ 让开位置；新的放好、记上以后才把它移进废纸篓。挪开、放、记哪一步出错，都把旧的挪回原位、照原来的记录
   // 换回来，跑的还是旧内容
   private async replaceAndUse(item: Fetched): Promise<PluginDiagnosticInfo | undefined> {
     const { store, plugins } = this.parts;
@@ -682,10 +682,10 @@ export class PluginOperations {
     return used;
   }
 
-  // 被替换的那份移进废纸篓；移不进的挪进 trash-pending/、出提示
+  // 被替换的那份从 trash-pending/ 移进废纸篓；移不进就留在那里（下次启动再试）、出提示，跟卸载一个口径
   private async trashReplaced(item: Fetched, aside: string): Promise<void> {
     const { store, notices, logger } = this.parts;
-    const trashed = await store.store.trash(aside);
+    const trashed = await store.store.trashFromPending(aside);
     logger.info(
       '本地导入替换了 %s %s 的内容（同号不同内容），旧的移进了废纸篓',
       item.id,
