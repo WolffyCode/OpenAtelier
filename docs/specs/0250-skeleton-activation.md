@@ -109,17 +109,36 @@
 
 ## 已定的默认
 
-| 默认                                                                                                       | 理由                                                                                    |
-| ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| 前端部分「取不到」怎么分：先 `fetch` 一次 `page.js`，失败算取不到；取到了再 `import()`，这时出错算起不来   | `import()` 取不到和求值出错抛的都是普通错误，按报错文字分不可靠；本机同源再取一次很便宜 |
-| 后台部分的 30 秒只算 import 加 `apply`；夹具按旧写法 `inject` 了还没有的服务时照现在算「在等服务」，不计时 | 第 2 版入口不导出 `inject`，等服务只发生在旧夹具上                                      |
-| 后台部分失败照现在退避重起（1 秒、2 秒），连着 3 次才算起不来；前端部分失败一次就算                        | 设计第 4.3 节「后台部分连着失败 3 次，或者前端部分装不进页面、`apply` 抛错」            |
-| 起不来的官方、个人插件停用后从注册表撤掉，页面上它的组件、卡片种类跟着撤                                   | 状态机第 6 条 `isEnabled = false`；注册表只放装着、启用的                               |
-| 测试构建编进页面的夹具（`PageLoader` 的 `builtIn`）也先声明、等触发                                        | 跟注册表里的同一条起法（0242 出入第 10 条），不另留「一开始就起」                       |
-| `activate` 等后台部分有了结果（起好或起不来）才回；页面不等它，前端部分照样 `apply`                        | 前端部分可能先画出来再连后台；等在 `activate` 上会把后台的 30 秒算进前端的 10 秒        |
-| `config/plugins.json` 的停用名单照旧（系统插件停不了、安全模式只挡个人插件）                               | 启用、停用换成 `installed.json` 的 `isEnabled` 是 K9（`setEnabled`）                    |
+| 默认                                                                                                                                  | 理由                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 前端部分「取不到」怎么分：先 `fetch` 一次 `page.js`，失败算取不到；取到了再 `import()`，这时出错算起不来                              | `import()` 取不到和求值出错抛的都是普通错误，按报错文字分不可靠；本机同源再取一次很便宜         |
+| 后台部分的 30 秒只算 import 加 `apply`；夹具按旧写法 `inject` 了还没有的服务时照现在算「在等服务」，不计时                            | 第 2 版入口不导出 `inject`，等服务只发生在旧夹具上                                              |
+| 后台部分失败照现在退避重起（1 秒、2 秒），连着 3 次才算起不来；前端部分失败一次就算                                                   | 设计第 4.3 节「后台部分连着失败 3 次，或者前端部分装不进页面、`apply` 抛错」                    |
+| 起不来的官方、个人插件停用后从注册表撤掉，页面上它的组件、卡片种类跟着撤                                                              | 状态机第 6 条 `isEnabled = false`；注册表只放装着、启用的                                       |
+| 测试构建编进页面的夹具（`PageLoader` 的 `builtIn`）也先声明、等触发                                                                   | 跟注册表里的同一条起法（0242 出入第 10 条），不另留「一开始就起」                               |
+| `activate` 等后台部分有了结果（起好或起不来）才回；页面不等它，前端部分照样 `apply`                                                   | 前端部分可能先画出来再连后台；等在 `activate` 上会把后台的 30 秒算进前端的 10 秒                |
+| `config/plugins.json` 的停用名单照旧（系统插件停不了、安全模式只挡个人插件）                                                          | 启用、停用换成 `installed.json` 的 `isEnabled` 是 K9（`setEnabled`）                            |
+| 外壳要组件经插件表转给触发器：`PluginTable.requestComponent(componentId)` 回有没有插件声明它，触发器在构造时 `onRequest` 订上         | 工作台运行时、设置都已经拿着插件表，不用另往下传一个触发器                                      |
+| 插件运行时 `ctx.cardTypes.register` 也按声明核（跟组件一样），不在声明里的拒、记诊断；测试夹具 `test-cards` 的源清单补上它的 7 种卡片 | 设计第 3.3 节「运行时核对」；卡片种类全部来自声明，代码里另登记一种会让宫格在插件跑前跑后不一样 |
+| 触发条件的推法（系统插件 `startup`、组件、插进别人口子的条目）挪进 protocol 的 `activationOf`，打包和测试构建拼夹具的注册表共用       | 只此一份：原来只在打包里有，测试构建的夹具不经打包，不挪就得另写一份                            |
+| `PageActivator.activate(id)` 公开：按 id 触发一个插件的前端部分                                                                       | K6 的扩展点「按条目只叫醒一个」要用；测试帮手装插件也是「登记 + 触发」，跟页面同一条路          |
+| 新诊断码 `start-timeout`（`seconds`）：前端 10 秒、后台 30 秒没起好                                                                   | 诊断码表只追加                                                                                  |
+| 后台部分停的时候不等卡住的那一次起（`unload` 让正在起的那一次作废）；前端部分超时也不等它停完                                         | import、`apply` 卡住时撤 fiber 会一直等；正常退出只给 10 秒，也不能让一个插件卡住这个窗口       |
+| 测试帮手 `@openatelier/host-core/place-package` 的 `placePluginPackage`：打好的包直接放进插件仓、记成已登记（可选记成转正过）         | 验收 5、17 要「不走装」把包放进去；K9 有了「装」也还用得上（测试要摆出特定的 `installed.json`） |
 
 ## 验收记录
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+| 验收标准 | 怎么验的                                                                                                                                                                                                                                                                                                                                                                            |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1       | 页面：`packages/client-core/src/plugins/page-activator.test.ts`「注册表来了只登记……」（声明了组件、没 import）、「换了代数……撤掉登记」。host：`plugin-service.test.ts`「启动时只起系统插件的后台部分……」（个人插件的 `host.js` 一次都没求值）；〔服务〕`apps/host/src/plugins.test.ts`「个人插件登记着、后台部分启动时不起，页面要了才起」                                          |
+| A2       | `page-activator.test.ts`「……条件来了才按同源地址 import、apply 一次」（两个触发同时来只 import 一次、报 started）、「外壳经插件表要一个声明了的组件：触发它」；页签和设置卡接触发在 `workbench-runtime.ts` 的 `startTab`、`settings-contents.ts` 的 `start`，全量单测（工作台、设置、测试钩子）照过；第 5 条：`host-activator.test.ts`「只有前端部分、没转正：页面报起好就转正」    |
+| A3       | `page-activator.test.ts`「有后台部分的：顺带请 host 带起来」；`host-activator.test.ts`「没转正的后台部分：先记 trial 再 import；撑过 90 秒……转正」「已转正的不写 trial」「满 90 秒时这一代已经不在跑：不转正」「同时触发两次只起一次」                                                                                                                                              |
+| A4       | `host-activator.test.ts`「startup 触发启动就跑的那些」；`plugin-service.test.ts`「启动时只起系统插件的后台部分……」                                                                                                                                                                                                                                                                  |
+| A5       | 两侧触发器的 `trigger(condition)` 按插件表、注册器的条件表找插件（`page-activator.test.ts`、`host-activator.test.ts`）；条件来自产物清单的 `activation`（`activationOf`，`product-manifest.test.ts` 照过）。谁发 `extension:` 归 K6                                                                                                                                                 |
+| A6       | 后台：`loader/host-loader.test.ts`「连着 3 次失败才回 failed、交给 onFailed」「30 秒没完：start-timeout」；`host-activator.test.ts`「系统插件：换回上一版……马上再起」「官方插件：停用、撤掉」。前端：`page-activator.test.ts`「求值出错、入口形状不对：报 load-failed」「apply 抛错」「apply 10 秒没完：报 start-timeout」；`host-activator.test.ts`「页面报起不来：照第 6 条停用」 |
+| A7       | `page-activator.test.ts`「取不到：只在这个窗口算，不报 host；下次触发（重连后）再取」                                                                                                                                                                                                                                                                                               |
+| A8       | `apps/host/src/activation.test.ts`「验收 5」：真实 host 进程，SIGTERM、SIGKILL 各停一次再起，`installed.json` 没有 `trial`、没停用、没有问题记录                                                                                                                                                                                                                                    |
+| A9       | `apps/host/src/activation.test.ts`「验收 17」：先记 `trial`、host 以退出码 1 退出；再起 host，`welcome.plugins` 是上一版，`installed.json` 记 `skipped`、`fallback.now = 'previous'`、`crashed-during-trial`。启动那一步另有单测 `plugin-startup.test.ts`「上次留下的试用中」                                                                                                       |
+| A10      | `apps/host/src/activation.test.ts`「正常退出先删 trial」（SIGTERM 退出码 0，`installed.json` 没有 `trial`）；顺序：`PluginService.stop` 先 `prepareToStop()`（记 `host-stopping`）再停插件，`host-activator.test.ts`「先删掉所有 trial 写好」。「有插件停不下来、拖到 10 秒强退」没另写进程级用例：`trial` 在停任何插件之前已经写好，强退碰不到它                                   |
+| A11      | `git grep -nE "PLUGIN_SERVICES\|PluginSide\|isPluginServiceName\|PluginServiceName\|app\.paths\|AppInfo\['paths'\]\|\bapi: PLUGIN_API"`（排除 `docs`、名单里的 6 个插件目录）只剩 `packages/protocol/src/config.ts:28` 一句注释提到 `ctx.app.paths.secrets`，照接口点 K14 ③ 归 K14 删；`pnpm typecheck` 过                                                                          |
+| A12      | 全量单测 344 个文件、3717 条过（`vitest run --maxWorkers=4`）；`apps/host` 的 `plugins.test.ts`、`state.test.ts` 先 `activatePlugins` 再用 `demo-backend`；待改造名单没加一行                                                                                                                                                                                                       |

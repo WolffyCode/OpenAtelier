@@ -1,0 +1,71 @@
+// 测试帮手（需求 0250）：把打好的插件包直接放进数据目录的插件仓、记成装着，不走「装」（K9）。起在这个数据目录上的 host 照真的
+// 装载路登记它。只给测试用：经子路径 `@openatelier/host-core/place-package` 导出。
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  OFFICIAL_PLUGIN_ID_PREFIX,
+  productManifestSchema,
+  type PluginKind,
+} from '@openatelier/protocol';
+import { MANIFEST_FILE } from '../../package/plugin-package.ts';
+import { unpackPluginPackage } from '../../package/unpack-plugin.ts';
+import type { StoreEvent } from '../installed-record.ts';
+import { PluginStore } from '../plugin-store.ts';
+
+const QUIET_LOGGER = { warn: (): void => undefined };
+
+// 跟核包算种类同一个意思：系统插件写在清单里，openatelier. 开头的是官方，别的是个人
+function kindOf(manifest: { readonly id: string; readonly kind?: string | undefined }): PluginKind {
+  if (manifest.kind === 'system') {
+    return 'system';
+  }
+  return manifest.id.startsWith(OFFICIAL_PLUGIN_ID_PREFIX) ? 'official' : 'personal';
+}
+
+/**
+ * 拆开一个插件包、放进 `home` 的插件仓，在 `installed.json` 里记成「已登记」（设计第 10.6 节第 1 条）；`isProven` 时再记它
+ * 试用过、转正了（第 2、4 条）。放第二个版本时，第一个挪成上一版。回插件 id 和版本号。
+ * @throws 拆不开、放不进插件仓时
+ */
+export async function placePluginPackage(
+  home: string,
+  packageFile: string,
+  options: { readonly isProven?: boolean } = {},
+): Promise<{ readonly id: string; readonly version: string }> {
+  const store = new PluginStore({ home, logger: QUIET_LOGGER });
+  await store.ensureStaging();
+  const unpacked = await unpackPluginPackage(packageFile, store.paths.staging);
+  if (!unpacked.ok) {
+    throw new Error(`拆不开 ${packageFile}：${JSON.stringify(unpacked.problem)}`);
+  }
+  const manifest = productManifestSchema.parse(
+    JSON.parse(await readFile(join(unpacked.directory, MANIFEST_FILE), 'utf8')),
+  );
+  const { id, version } = manifest;
+  const placed = await store.place(id, version, unpacked.directory);
+  if (placed !== 'placed') {
+    throw new Error(`${id} ${version} 放不进插件仓：${placed}`);
+  }
+  const at = new Date().toISOString();
+  const events: StoreEvent[] = [
+    {
+      type: 'placed',
+      id,
+      version,
+      fingerprint: manifest.fingerprint,
+      kind: kindOf(manifest),
+      origin: 'market',
+      name: manifest.name,
+      ...(manifest.icon === undefined ? {} : { icon: manifest.icon }),
+      confirmedCapabilities: '',
+    },
+  ];
+  if (options.isProven === true) {
+    events.push(
+      { type: 'trial-started', id, version, generation: 1, at },
+      { type: 'trial-passed', id, version },
+    );
+  }
+  await store.apply(events, []);
+  return { id, version };
+}

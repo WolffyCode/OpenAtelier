@@ -73,14 +73,15 @@ function mount(props: LiveWorkbenchProps): void {
   );
 }
 
-// 页面上的 ctx.hosts、ctx.config、ctx.state、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
-// 开发页面从 pnpm dev:web，测试构建从测试钩子。插件不编进页面：按本机 host 的注册表登记，触发了才从同源地址取前端部分
-// （需求 0242、0250），插件要的登记表由工作台建好以后它们才 apply
+// 浏览器的计时器：host 连接重连、插件前端部分的时限都用它
 function afterDelay(delayMs: number, callback: () => void): () => void {
   const timer = setTimeout(callback, delayMs);
   return () => clearTimeout(timer);
 }
 
+// 页面上的 ctx.hosts、ctx.config、ctx.state、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
+// 开发页面从 pnpm dev:web，测试构建从测试钩子。插件不编进页面：按本机 host 的注册表登记，触发了才从同源地址取前端部分
+// （需求 0242、0250），插件要的登记表由工作台建好以后它们才 apply
 function startHosts(
   root: ClientRoot,
   pluginTable: PluginTable,
