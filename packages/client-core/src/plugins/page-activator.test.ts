@@ -203,6 +203,21 @@ describe('触发（需求 0250）', () => {
     expect(apply).toHaveBeenCalledOnce();
   });
 
+  test('断线的 host 不问：它还留着上次的注册表，问它要排队等到连上；前端部分照样起', async () => {
+    const wired = startWired();
+    const apply = vi.fn<(ctx: Context) => void>();
+    const { entry, module, condition } = pluginOf(apply);
+    const withHost: RegistryEntry = { ...entry, page: { ...entry.page, parts: ['page', 'host'] } };
+    wired.modules.set(testPageFileUrl(withHost), module);
+    wired.handshake([withHost]);
+    await wired.activator.whenSettled();
+    wired.peer.socket().drop();
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(condition);
+    expect(apply).toHaveBeenCalledOnce();
+    expect(wired.activations()).toEqual([]);
+  });
+
   test('测试构建编进页面的前端部分、后台部分在 host 的注册表里：照样请 host 带起来', async () => {
     const apply = vi.fn<(ctx: Context) => void>();
     const { entry, condition } = pluginOf(apply);

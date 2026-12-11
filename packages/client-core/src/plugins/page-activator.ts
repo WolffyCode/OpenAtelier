@@ -43,7 +43,7 @@ export class PageActivator {
   private readonly options: PageActivatorOptions;
   private readonly activations = new Map<PluginId, Promise<void>>();
   // 每个插件的后台部分在哪几台连着的 host 上：按各台 host 的注册表认（测试构建编进页面的夹具自己那一条只写前端部分；
-  // 别的 host 只提供后台部分、不往页面登记，设计第 18 节）。过渡做法：触发时这几台都叫醒，多主机下会多起；K7 页签带上
+  // 别的 host 只提供后台部分、不往页面登记，设计第 18 节）；只算在线的。过渡做法：触发时这几台都叫醒，多主机下会多起；K7 页签带上
   // hostId 以后收窄成只叫页签所在的那台（需求 0250「已定的默认」）
   private hostPartsOf: ReadonlyMap<PluginId, readonly HostId[]> = new Map();
   // 注册表一次次变，登记、停掉排成一队，一个做完再做下一个，每次都按那时的最新表来
@@ -153,8 +153,9 @@ export class PageActivator {
 
   private hostPartsOnConnectedHosts(): Map<PluginId, HostId[]> {
     const hostParts = new Map<PluginId, HostId[]>();
-    for (const { hostId, plugins } of this.home.get('hosts')?.list() ?? []) {
-      if (hostId === null) {
+    for (const { hostId, plugins, state } of this.home.get('hosts')?.list() ?? []) {
+      // 只问在线的：断线、重连中的连接还留着上次的注册表，问它要排队等到连上（最多 60 秒），前端部分跟着干等
+      if (hostId === null || state !== 'online') {
         continue;
       }
       const withHostPart = (plugins ?? []).filter((entry) => entry.page.parts.includes(HOST_PART));
