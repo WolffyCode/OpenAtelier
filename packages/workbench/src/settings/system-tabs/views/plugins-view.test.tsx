@@ -64,7 +64,9 @@ async function showList(
   plugins: readonly MarketPlugin[],
   extra: Parameters<typeof testPluginList>[0] = {},
 ) {
-  const connected = await connectedPluginMarket(testPluginList({ plugins, ...extra }));
+  const connected = await connectedPluginMarket(
+    testPluginList({ plugins: [...plugins], ...extra }),
+  );
   const { open, requests } = createRecordingOpen();
   const model = await createTestModel(
     pluginsListModel,
