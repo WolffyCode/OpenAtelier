@@ -98,7 +98,7 @@ plugins/<名字>/
 
 另外几条：
 
-- cordis 只有 `sdk`、`client-core`、`host-core`、`testkit` 能直接依赖，插件经 `sdk` 拿。
+- cordis 只有 `sdk`、`client-core`、`host-core`、`testkit` 能直接依赖，插件经 `sdk` 拿；`apps/web` 是共享模块的提供方，也直接依赖它（[specs/0237](specs/0237-skeleton-import-map.md)）。
 - 内部引擎的包只能出现在 `plugins/engine`；哪些包算引擎的，由引擎插件在自己 `package.json` 的 `openatelier.engine` 里声明（引擎的名字和包的 scope），依赖边界检查和引擎名门禁都读这一处。Electron 只能出现在 `apps/desktop`。
 - `protocol`、`config`、`client-core`、`host-core`、`apps/host`、`apps/cli`、`plugins/engine` 不依赖 React。
 - 内部包之间的依赖写 `workspace:*`；内部引擎的包和 Electron 的版本写死。
