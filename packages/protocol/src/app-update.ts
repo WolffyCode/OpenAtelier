@@ -40,6 +40,12 @@ export const installConfirmationSchema = z.object({
   reason: z.string().optional(),
 });
 
+/**
+ * 软件换包前关插件队列（`holdPlugins`，需求 0258）的回答：`held` 关上了，之后排到的插件换上等着；`busy` 有插件正在换，
+ * 没关，这次不装。
+ */
+export const pluginHoldReplySchema = z.object({ answer: z.enum(['held', 'busy']) });
+
 /** 「上一个版本」：留在 `app-updates/previous/` 里的那一版，退回前要告诉用户版本和画布格式号。 */
 export const previousReleaseSchema = z.object({
   version: z.string(),
@@ -50,6 +56,8 @@ export const previousReleaseSchema = z.object({
 export type AppInstallResult = z.output<typeof appInstallResultSchema>;
 /** 装之前再问一次的回答，见 {@link installConfirmationSchema}。 */
 export type InstallConfirmation = z.output<typeof installConfirmationSchema>;
+/** 关插件队列的回答，见 {@link pluginHoldReplySchema}。 */
+export type PluginHoldAnswer = z.output<typeof pluginHoldReplySchema>['answer'];
 /** 「上一个版本」，见 {@link previousReleaseSchema}。 */
 export type PreviousRelease = z.output<typeof previousReleaseSchema>;
 

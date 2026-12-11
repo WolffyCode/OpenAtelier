@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { confirmAppInstall } from '@openatelier/host/launcher';
+import { confirmAppInstall, holdPlugins, releasePlugins } from '@openatelier/host/launcher';
 import {
   appUpdatePaths,
   installBlockOf,
@@ -16,8 +16,8 @@ import { isFullVersion } from '@openatelier/sdk';
 import { swapScriptIn } from './packaged-layout.ts';
 
 /**
- * 装软件更新、回到上一个版本（需求 0226，设计第 8.1～8.3 节）：主进程先判能不能装、再问一次 host、再核一遍包，
- * 都过了给出换包脚本的参数；退出前把脚本拷到包外独立拉起，换包由它做。界面在 0227。
+ * 装软件更新、回到上一个版本（需求 0226，设计第 8.1～8.3 节）：主进程先判能不能装、关上插件的操作队列（需求 0258）、
+ * 再问一次 host、再核一遍包，都过了给出换包脚本的参数；退出前把脚本拷到包外独立拉起，换包由它做。界面在 0227。
  */
 
 /** 换包脚本等多久：等旧版退出、等 host 放开锁，等新版报告起好。 */
@@ -81,7 +81,7 @@ async function confirmationOf(app: RunningApp, version: string): Promise<Install
     return await confirmAppInstall(app.hostHome, version);
   } catch (error) {
     // 撤回本来就是尽力而为：host 不回、断网都按上次核过的装，不能因为这个就装不了
-    app.log(`装之前没能再问一次 host：${error instanceof Error ? error.message : String(error)}`);
+    app.log(`装之前没能再问一次 host：${messageOf(error)}`);
     return { verdict: 'unreachable' };
   }
 }
@@ -99,6 +99,61 @@ async function withdrawalRefusal(app: RunningApp, version: string): Promise<stri
     app.log(`拿不到最新的总清单，按上次核过的装 ${version}`);
   }
   return undefined;
+}
+
+/** 有插件正在换的时候不装（设计第 10.4 节）。 */
+const PLUGINS_SWAPPING = '插件正在更新，稍后再装';
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * 换包前请 host 关上插件的操作队列（需求 0258）：有插件正在换给出原因、不装。拿不到回答（连不上、超时、旧版 host 没有
+ * 这条路由）记一条、照装：软件更新是修好坏掉的 host 的出路，不能被 host 挡住；插件换到一半被停，下次启动由插件仓收拾。
+ */
+async function pluginHoldRefusal(app: RunningApp): Promise<string | undefined> {
+  try {
+    return (await holdPlugins(app.hostHome)) === 'busy' ? PLUGINS_SWAPPING : undefined;
+  } catch (error) {
+    app.log(`换包前没能关上插件队列，照装：${messageOf(error)}`);
+    return undefined;
+  }
+}
+
+/**
+ * 决定不换包了：请 host 打开插件的操作队列（需求 0258）。打不开只记一条：关着 2 分钟 host 自己打开。
+ */
+export async function releasePluginQueue(app: RunningApp): Promise<void> {
+  try {
+    await releasePlugins(app.hostHome);
+  } catch (error) {
+    app.log(`没能打开插件队列，host 过 2 分钟自己打开：${messageOf(error)}`);
+  }
+}
+
+/**
+ * 关上插件队列再接着判（需求 0258）：有插件正在换就不装；判下来不装（给出原因、或者出错）打开队列，要装就一直关着，
+ * 应用退出时 host 跟着停。
+ */
+async function decideWithPluginsHeld(
+  app: RunningApp,
+  decide: () => Promise<string | undefined>,
+): Promise<string | undefined> {
+  const busy = await pluginHoldRefusal(app);
+  if (busy !== undefined) {
+    return busy;
+  }
+  let isInstalling = false;
+  try {
+    const problem = await decide();
+    isInstalling = problem === undefined;
+    return problem;
+  } finally {
+    if (!isInstalling) {
+      await releasePluginQueue(app);
+    }
+  }
 }
 
 /** 应用放的位置能不能就地换包（设计第 8.1 节），不能给出原因。先看它：位置不对就不用白等 host、白核包。 */
@@ -132,7 +187,7 @@ async function packageRefusal(
 
 /**
  * 装已经下好、核过的这一版（设计第 8.2 节第 1～3 步）。不信页面给的路径：版本号格式对了才按它去 staging 里找。
- * 位置不对、撤回了、有更新的、包不对都不装，给出原因。
+ * 位置不对、有插件正在换、撤回了、有更新的、包不对都不装，给出原因。
  */
 export async function prepareInstall(app: RunningApp, version: string): Promise<InstallDecision> {
   if (!isFullVersion(version)) {
@@ -144,8 +199,11 @@ export async function prepareInstall(app: RunningApp, version: string): Promise<
   }
   const problem =
     (await locationRefusal(app)) ??
-    (await withdrawalRefusal(app, version)) ??
-    (await packageRefusal(app, stagedApp, version));
+    (await decideWithPluginsHeld(
+      app,
+      async () =>
+        (await withdrawalRefusal(app, version)) ?? (await packageRefusal(app, stagedApp, version)),
+    ));
   if (problem !== undefined) {
     return refused(problem);
   }
@@ -155,7 +213,7 @@ export async function prepareInstall(app: RunningApp, version: string): Promise<
   };
 }
 
-/** 回到「上一个版本」（设计第 8.5 节）：位置、包都核过才换。没有「上一个」不换。 */
+/** 回到「上一个版本」（设计第 8.5 节）：位置、插件队列、包都过了才换。没有「上一个」不换。 */
 export async function prepareSwapBack(
   app: RunningApp,
   previous: PreviousRelease | undefined,
@@ -165,7 +223,8 @@ export async function prepareSwapBack(
   }
   const previousApp = appUpdatePaths(app.hostHome).previousAppOf(previous.version);
   const problem =
-    (await locationRefusal(app)) ?? (await packageRefusal(app, previousApp, previous.version));
+    (await locationRefusal(app)) ??
+    (await decideWithPluginsHeld(app, () => packageRefusal(app, previousApp, previous.version)));
   if (problem !== undefined) {
     return refused(problem);
   }

@@ -36,6 +36,7 @@ import {
   watchPlugins,
   type PluginWatch,
 } from './testing/plugin-watch.ts';
+import { holdPlugins, releasePlugins } from './launcher.ts';
 import { call, callOk, openClient, openSubscription } from './testing/protocol-session.ts';
 import { trashedNamesOf } from './testing/test-trash.ts';
 
@@ -53,6 +54,33 @@ const GREETERS_LINE = '往「回声的说法：把字换个说法再还回去」
 const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
 const TRY_INSTALL = '试装';
 const PROBE_ANCHOR = '        const id = greeter ?? PLAIN_GREETER;';
+const SLOW_IMPORT_ANCHOR = "import { createTicks } from './ticker.ts';";
+/** 慢的演示服务后台部分 import 要等这么久：换上这一步就一直占着，够测试在这期间问一次 host.sock。 */
+const SLOW_START_MS = 8000;
+const APP_UPDATING_NOTICE = 'app-updating';
+
+/**
+ * 演示服务 v2 的一个测试版：后台部分的模块顶层先等 {@link SLOW_START_MS}（`apply` 只能同步，等只能放在 import 里），系统插件
+ * 换上要等它起好，换上这一步就占着几秒（需求 0258：软件换包前关插件队列回 busy）。打包时记录登记那一遍不等。
+ */
+const SLOW_START: PluginOverlay = combineOverlays(DEMO_SERVICE_V2, {
+  'src/host/index.ts': (original) => {
+    if (!original.includes(SLOW_IMPORT_ANCHOR)) {
+      throw new Error(`演示服务改了，覆盖的锚点找不到：${SLOW_IMPORT_ANCHOR}`);
+    }
+    return original.replace(SLOW_IMPORT_ANCHOR, () =>
+      [
+        SLOW_IMPORT_ANCHOR,
+        '',
+        // 打包时记录登记的子进程不带数据目录（只继承几个变量），5 秒内要做完；只在 host 里等
+        "const runningHome = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env['OPENATELIER_HOME'];",
+        'if (runningHome !== undefined) {',
+        `  await new Promise((resolve) => setTimeout(resolve, ${String(SLOW_START_MS)}));`,
+        '}',
+      ].join('\n'),
+    );
+  },
+});
 
 /**
  * 演示服务的一个测试版：后台部分在 `requires` 里写上内核的插件服务，`echo` 收到「试装」时经自己的门面调 `install`，把结果
@@ -109,7 +137,13 @@ test(
 );
 
 interface DemoPackages {
-  readonly service: { readonly v1: string; readonly v2: string; readonly v3: string };
+  readonly service: {
+    readonly v1: string;
+    readonly v2: string;
+    readonly v3: string;
+    /** v2 加上「后台部分起来要等几秒」。 */
+    readonly slowV2: string;
+  };
   readonly card: {
     readonly v1: string;
     readonly v2: string;
@@ -146,6 +180,7 @@ beforeAll(async () => {
       v1: await pack('service-1', { source: service, version: V1 }),
       v2: await pack('service-2', { source: service, version: V2, overlay: DEMO_SERVICE_V2 }),
       v3: await pack('service-3', { source: service, version: V3, overlay: DEMO_SERVICE_V3 }),
+      slowV2: await pack('service-slow', { source: service, version: V2, overlay: SLOW_START }),
     },
     card: {
       v1: await pack('card-1', { source: card, version: V1 }),
@@ -787,6 +822,8 @@ describe('卡挂着、排着队的时候情况变了（一审 M1、M3）', () =>
       await callPlugins(client, 'setEnabled', { id: CARD, enabled: false });
 
       await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
+      // 操作结束和列表推新版本是两次推送，先后不定：等列表推到这一版再看（整套跑时挂过一次，退回后列表还是 v2）
+      await watch.until(() => settled(watch, CARD, V2));
 
       expect(watch.plugin(CARD)).toMatchObject({
         version: V2,
@@ -795,6 +832,7 @@ describe('卡挂着、排着队的时候情况变了（一审 M1、M3）', () =>
       });
       expect(await registeredIds(client)).not.toContain(CARD);
       await confirmed(context, callPlugins(client, 'rollback', { id: CARD }));
+      await watch.until(() => settled(watch, CARD, V1));
       expect(watch.plugin(CARD)).toMatchObject({ version: V1, isEnabled: false });
       expect(await registeredIds(client)).not.toContain(CARD);
       expect((await installedIn(home)).plugins[CARD]).toMatchObject({ isEnabled: false });
@@ -821,6 +859,61 @@ describe('卡挂着、排着队的时候情况变了（一审 M1、M3）', () =>
       expect(watch.plugin(CARD)).toMatchObject({ version: V2, isEnabled: false });
       expect(await registeredIds(client)).not.toContain(CARD);
       expect((await installedIn(home)).plugins[CARD]).toMatchObject({ isEnabled: false });
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describe('软件换包前关插件队列（需求 0258，经 host.sock）', () => {
+  test(
+    '失败路径：有插件正在换时关队列回 busy、不等；换完了再关就关得上',
+    async () => {
+      const context = await marketHost([
+        { id: SERVICE, file: demos.service.v1 },
+        { id: CARD, file: demos.card.v1 },
+      ]);
+      const { client, watch, market, home } = context;
+      await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+      await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+      await market.publish([{ id: SERVICE, file: demos.service.slowV2 }]);
+      await callPlugins(client, 'check', {});
+      await watch.until(() => (watch.plugin(SERVICE)?.latest?.version === V2 ? true : undefined));
+      const card = await cardFor(watch, callPlugins(client, 'update', { ids: [SERVICE] }));
+      await callPlugins(client, 'confirm', { cardId: card.id, unchecked: [] });
+      await watch.until(() =>
+        watch.plugin(SERVICE)?.operation?.kind === 'swapping' ? true : undefined,
+      );
+
+      expect(await holdPlugins(home)).toBe('busy');
+      await watch.until(() => settled(watch, SERVICE, V2));
+      expect(await holdPlugins(home)).toBe('held');
+      await releasePlugins(home);
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '失败路径：关着时确认的更新等着、列表出「软件正在更新」；主进程决定不装发 release，等着的换上接着走、提示撤掉',
+    async () => {
+      const context = await v1InstalledWithV2Published();
+      const { client, watch, home } = context;
+      const hasAppUpdatingNotice = () =>
+        watch.list().notices.some(({ problem }) => problem.code === APP_UPDATING_NOTICE);
+
+      expect(await holdPlugins(home)).toBe('held');
+      await watch.until(() => (hasAppUpdatingNotice() ? true : undefined));
+      const card = await cardFor(watch, callPlugins(client, 'update', { ids: [CARD] }));
+      await callPlugins(client, 'confirm', { cardId: card.id, unchecked: [] });
+      await watch.until(() =>
+        watch.plugin(CARD)?.operation?.kind === 'queued' ? true : undefined,
+      );
+      expect(watch.plugin(CARD)?.version).toBe(V1);
+
+      await releasePlugins(home);
+      await watch.until(() => settled(watch, CARD, V2));
+      await watch.until(() => (hasAppUpdatingNotice() ? undefined : true));
       client.close();
     },
     TEST_TIMEOUT_MS,

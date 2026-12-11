@@ -23,6 +23,7 @@ import {
   type StoreExpectation,
 } from './plugins/plugin-candidates.ts';
 import type { PluginCatalog } from './plugins/market/plugin-catalog.ts';
+import type { PluginSwapHold } from './plugins/market/operation-queue.ts';
 import { createPluginMarket, type PluginMarket } from './plugins/market/plugin-market.ts';
 import { PluginService, type PluginServiceStore } from './plugins/plugin-service.ts';
 import type { PluginDataLocators } from './plugins/store/disk-effects.ts';
@@ -96,6 +97,8 @@ export interface Host {
   readonly hostId: HostId;
   /** 软件更新的检查器给主进程的两样（经 `host.sock`，需求 0225）。 */
   readonly appUpdate: AppInstallChecker;
+  /** 软件换包前关上、打开插件的操作队列（经 `host.sock`，需求 0258）。 */
+  readonly pluginSwaps: PluginSwapHold;
   /** 这次启动的编号。 */
   readonly hostEpoch: string;
   /** 日志文件的路径。 */
@@ -125,6 +128,12 @@ export interface Host {
 const PRIVATE_DIRECTORY_MODE = 0o700;
 const LOGS_DIRECTORY_NAME = 'logs';
 
+/** 插件仓这次读不出、没有操作队列时：没有插件能换，关不关都一样，回 `held`。 */
+const NOTHING_TO_HOLD: PluginSwapHold = {
+  holdForAppSwap: () => 'held',
+  release: () => undefined,
+};
+
 class RunningHost implements Host {
   readonly hostId: HostId;
   readonly hostEpoch: string;
@@ -140,6 +149,7 @@ class RunningHost implements Host {
   readonly #appUpdate: AppUpdateService;
   readonly #releaseIndexFeed: ReleaseIndexFeed | undefined;
   readonly #catalog: PluginCatalog;
+  readonly #market: PluginMarket | undefined;
 
   constructor(parts: {
     readonly root: Context;
@@ -151,6 +161,7 @@ class RunningHost implements Host {
     readonly plugins: PluginService;
     readonly testServices: readonly Fiber[];
     readonly catalog: PluginCatalog;
+    readonly market: PluginMarket | undefined;
     readonly appUpdate: AppUpdateService;
     readonly releaseIndexFeed: ReleaseIndexFeed | undefined;
     readonly identity: { readonly hostId: HostId; readonly hostEpoch: string };
@@ -165,6 +176,7 @@ class RunningHost implements Host {
     this.#appUpdate = parts.appUpdate;
     this.#releaseIndexFeed = parts.releaseIndexFeed;
     this.#catalog = parts.catalog;
+    this.#market = parts.market;
     this.logFile = parts.logs.path;
     this.hostId = parts.identity.hostId;
     this.hostEpoch = parts.identity.hostEpoch;
@@ -179,6 +191,10 @@ class RunningHost implements Host {
 
   get appUpdate(): AppInstallChecker {
     return this.#appUpdate;
+  }
+
+  get pluginSwaps(): PluginSwapHold {
+    return this.#market?.queue ?? NOTHING_TO_HOLD;
   }
 
   startPlugins(): Promise<void> {
@@ -382,7 +398,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
     hostEpoch,
     hostId,
   });
-  const { config, state, plugins, catalog } = services;
+  const { config, state, plugins, catalog, market } = services;
   await provideCoreServices(hub, { home, userHome, moveToTrash, timers, ...services, appUpdate });
   const testServices = await startTestServices(root, hub, options.testServices ?? []);
   const logger = root.logger('host');
@@ -405,6 +421,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
     plugins,
     testServices,
     catalog,
+    market,
     appUpdate,
     releaseIndexFeed,
     identity,

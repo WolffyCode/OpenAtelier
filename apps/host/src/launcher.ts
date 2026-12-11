@@ -16,11 +16,15 @@ import {
   type AppUpdateContext,
   type InstallConfirmation,
   installConfirmationSchema,
+  type PluginHoldAnswer,
+  pluginHoldReplySchema,
 } from '@openatelier/protocol';
 import { UPDATE_CONTEXT_VARIABLE, UPDATE_PROXY_VARIABLE } from './environment.ts';
 import {
   CONFIRM_INSTALL_PATH,
   INSTALL_RESULT_PATH,
+  PLUGIN_HOLD_PATH,
+  PLUGIN_RELEASE_PATH,
   SHELL_SOCKET_NAME,
   WINDOW_CREDENTIALS_PATH,
 } from './shell-socket.ts';
@@ -269,6 +273,32 @@ export async function recordAppInstallResult(
   const reply = await postToShellSocket(home, INSTALL_RESULT_PATH, result);
   if (reply.status !== NO_CONTENT) {
     throw new Error(`host 没收下换包结果：${reply.status ?? '没有状态码'}`);
+  }
+}
+
+/**
+ * 软件换包前请本机 host 关上插件的操作队列（需求 0258，设计第 10.4 节）：有插件正在换回 `busy`（不等），没有就关上回
+ * `held`，之后排到的插件换上等着，直到 {@link releasePlugins} 或者 2 分钟后 host 自己打开。
+ * @throws 连不上 host、超时、host 回的不对时（旧版 host 没有这条路由也是）
+ */
+export async function holdPlugins(home: string): Promise<PluginHoldAnswer> {
+  const reply = await postToShellSocket(home, PLUGIN_HOLD_PATH, {});
+  const parsed =
+    reply.status === OK ? pluginHoldReplySchema.safeParse(jsonOf(reply.text)) : undefined;
+  if (parsed?.success !== true) {
+    throw new Error(`host 没回插件队列关没关上：${reply.status ?? '没有状态码'}`);
+  }
+  return parsed.data.answer;
+}
+
+/**
+ * 决定不换包了：请本机 host 打开插件的操作队列（需求 0258）。
+ * @throws 连不上 host、超时、host 没收下时
+ */
+export async function releasePlugins(home: string): Promise<void> {
+  const reply = await postToShellSocket(home, PLUGIN_RELEASE_PATH, {});
+  if (reply.status !== NO_CONTENT) {
+    throw new Error(`host 没打开插件队列：${reply.status ?? '没有状态码'}`);
   }
 }
 

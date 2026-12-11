@@ -42,6 +42,7 @@ import {
   launchRelay,
   prepareInstall,
   prepareSwapBack,
+  releasePluginQueue,
   type InstallDecision,
   type RelayPlan,
   type RunningApp,
@@ -418,8 +419,11 @@ async function decideAndQuit(
       logUpdate(`不装：${decision.reason}`);
       return { reason: decision.reason };
     }
-    // 判的时候用户按了 ⌘Q、应用已经在退出：这次不装
+    // 判的时候用户按了 ⌘Q、应用已经在退出：这次不装，关上的插件队列打开
     if (running === undefined || !installGate.commit()) {
+      if (running !== undefined) {
+        await releasePluginQueue(running);
+      }
       return { reason: '应用正在退出，这次不装' };
     }
     relayOnQuit = { app: running, relay: decision.relay };
