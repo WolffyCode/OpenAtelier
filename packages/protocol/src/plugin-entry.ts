@@ -65,6 +65,9 @@ export type PluginEntryFile = PluginEntry['files'][string];
  * 这台主机该取条目里的哪个文件（设计第 9.1 节）：先找自己的平台（比如 `darwin-arm64`），没有再找 `any`；都没有回
  * `undefined`。下载和核包都按它挑，只此一份。
  */
-export function pluginFileOf(entry: PluginEntry, platform: string): PluginEntryFile | undefined {
+export function pluginFileOf(
+  entry: Pick<PluginEntry, 'files'>,
+  platform: string,
+): PluginEntryFile | undefined {
   return entry.files[platform] ?? entry.files[ANY_PLATFORM];
 }

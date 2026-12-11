@@ -42,20 +42,23 @@ async function fromPackage(
   }
 }
 
-// 两种给法只能选一种：给包，或者给 --manifest 加 --file
+// 两种给法只能选一种：只给一个包，或者给 --manifest 加 --file；混着给、多给都是用法错误，不悄悄忽略哪一个
 async function sourceOf(
   values: { readonly manifest?: string | undefined; readonly file?: string | undefined },
-  packageFile: string | undefined,
+  positionals: readonly string[],
 ): Promise<{ manifest: ProductManifest; attachment: AttachmentInfo }> {
-  if (packageFile !== undefined && values.manifest === undefined) {
+  const [packageFile] = positionals;
+  const { manifest, file } = values;
+  const isPackageOnly = positionals.length === 1 && manifest === undefined && file === undefined;
+  if (isPackageOnly && packageFile !== undefined) {
     return fromPackage(resolve(packageFile));
   }
-  if (packageFile !== undefined || values.manifest === undefined || values.file === undefined) {
+  if (positionals.length > 0 || manifest === undefined || file === undefined) {
     throw new Error(USAGE);
   }
   return {
-    manifest: readManifest(resolve(values.manifest)),
-    attachment: attachmentSchema.parse(JSON.parse(values.file)),
+    manifest: readManifest(resolve(manifest)),
+    attachment: attachmentSchema.parse(JSON.parse(file)),
   };
 }
 
@@ -69,7 +72,7 @@ await runStep('生成插件条目', async () => {
       'published-at': { type: 'string' },
     },
   });
-  const source = await sourceOf(values, positionals[0]);
+  const source = await sourceOf(values, positionals);
   if (values.index === undefined) {
     throw new Error(USAGE);
   }
