@@ -126,7 +126,7 @@ function pointProblem(
  * 一个插件要的东西在换上以后的样子里够不够：服务（有人提供、肯给它用、版本够）、要插的口子（有人开、版本够）。自己名下的
  * 不算。装、更新时核这一批，退回、卸载时据此算会用不了的（`breaks`）。
  */
-function requirementProblems(
+export function requirementProblems(
   plugin: WorldPlugin,
   world: readonly WorldPlugin[],
 ): PluginDiagnosticInfo[] {

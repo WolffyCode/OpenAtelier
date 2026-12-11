@@ -4,6 +4,7 @@ import { join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   extensionCondition,
+  type CapabilityReport,
   type PluginActivation,
   type PluginDiagnosticInfo,
   type PluginId,
@@ -260,6 +261,27 @@ export class PluginService {
   /** 撤掉一个插件（停用、卸载）：停掉在跑的、撤掉登记，注册表推一次。没登记的什么都不做。 */
   remove(id: PluginId): Promise<void> {
     return this.enqueue(() => this.withdraw(id));
+  }
+
+  /** 这个插件现在登记着（插件列表据此认「文件被改过、没加载」）。 */
+  isRegistered(id: PluginId): boolean {
+    return this.registered.has(id);
+  }
+
+  /**
+   * 这台主机有没有这个插件提供的能力（插件列表的 `capability`，设计第 5.3 节）：它提供的服务有一个报没有就是没有（带那个原因），
+   * 都在线是有；不提供服务、还没起的是 undefined。
+   */
+  capabilityOf(id: PluginId): CapabilityReport | undefined {
+    const services = this.installed.get(id)?.candidate.manifest.registrations.services ?? [];
+    const statuses = services.map(({ name }) => this.parts.hub.serviceOf(name)?.status);
+    const unavailable = statuses.find((status) => status?.state === 'unavailable');
+    if (unavailable?.reason !== undefined) {
+      return { available: false, reason: unavailable.reason };
+    }
+    const isAllOnline =
+      statuses.length > 0 && statuses.every((status) => status?.state === 'online');
+    return isAllOnline ? { available: true } : undefined;
   }
 
   /**

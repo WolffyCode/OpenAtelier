@@ -26,6 +26,7 @@ import {
 } from './installed-record.ts';
 import {
   MANIFEST_FILE,
+  parseManifest,
   verifyPluginFiles,
   type FilesProblem,
   type SignatureState,
@@ -407,6 +408,16 @@ export class PluginStore {
     const orphans = reading.isReadable ? await this.trashOrphans(reading.state) : NO_ORPHANS;
     const pendingTrash = (await entryNames(this.paths.trashPending)).length;
     return { ...reading, ...orphans, pendingTrash };
+  }
+
+  /**
+   * 一版的产物清单，只读、不核签名和文件（插件列表、确认卡显示用；要加载的一律走 {@link verifyBeforeLoad}）。没有、读不懂回
+   * undefined。
+   * @throws 读不了版本目录里的东西时（没权限、一时的系统错误），原样抛出
+   */
+  async manifestOf(id: PluginId, version: string): Promise<ProductManifest | undefined> {
+    const text = await readIfPresent(join(this.versionDirectory(id, version), MANIFEST_FILE));
+    return text === undefined ? undefined : parseManifest(text);
   }
 
   /**

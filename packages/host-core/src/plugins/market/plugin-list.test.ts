@@ -1,0 +1,236 @@
+import { hostIdSchema, type PluginList } from '@openatelier/protocol';
+import { describe, expect, test } from 'vitest';
+import type { InstalledState } from '../store/installed-record.ts';
+import { pluginEntryOf } from './market-testing.ts';
+import { listChangesOf, marketPluginOf, type PluginView } from './plugin-list.ts';
+import { derivedNoticesOf, NOTICE_CODES, PluginNotices } from './plugin-notices.ts';
+import { CARD, contributor, demoService, ECHO, SERVICE } from './world-testing.ts';
+
+type InstalledPlugin = InstalledState['plugins'][string];
+
+const CARD_V2 = contributor(CARD, 'official', {
+  overrides: { version: '0.2.0-beta', parts: ['page', 'host'] },
+});
+const AT = '2026-12-11T00:00:00.000Z';
+
+function installedVersion(name: string): InstalledPlugin['current'] {
+  return {
+    version: name,
+    fingerprint: 'f',
+    isProven: true,
+    name: CARD_V2.manifest.name,
+    confirmedCapabilities: 'c',
+  };
+}
+
+function installedCard(changes: Partial<InstalledPlugin> = {}): InstalledPlugin {
+  return {
+    kind: 'official',
+    origin: 'market',
+    current: installedVersion('0.2.0-beta'),
+    previous: installedVersion('0.1.0-beta'),
+    isEnabled: true,
+    ...changes,
+  };
+}
+
+function viewOf(changes: Partial<PluginView> = {}): PluginView {
+  return {
+    id: CARD,
+    installed: installedCard(),
+    manifest: CARD_V2.manifest,
+    latest: null,
+    isRegistered: true,
+    activation: 'active',
+    world: [demoService(), CARD_V2],
+    ...changes,
+  };
+}
+
+describe('插件列表的一条（需求 0254 A13）', () => {
+  test('装着、登记着、在跑：版本、上一个、来源、几部分、加了什么、要什么、能力行都对', () => {
+    const plugin = marketPluginOf(viewOf());
+    expect(plugin).toMatchObject({
+      id: CARD,
+      kind: 'official',
+      origin: 'market',
+      version: '0.2.0-beta',
+      previousVersion: '0.1.0-beta',
+      isTrial: false,
+      isEnabled: true,
+      state: 'running',
+      activation: 'active',
+      bundledVersion: null,
+      hasPage: true,
+      hasHost: true,
+      contributes: { extensions: { [`${SERVICE}/greeters`]: 1 } },
+      requires: { services: { [ECHO]: { version: '1.1', optional: false } } },
+    });
+    expect(plugin.capabilities.map(({ risk }) => risk)).toEqual(['mid', 'low']);
+    expect(plugin).not.toHaveProperty('uninstalled');
+  });
+
+  test('状态：换上中 updating（带操作）；停用 disabled；没登记上 damaged；要的服务没人提供 waiting；版本不够 incompatible', () => {
+    const swapping = marketPluginOf(
+      viewOf({
+        operation: {
+          id: 'op',
+          pluginIds: [CARD],
+          signal: new AbortController().signal,
+          step: { kind: 'swapping' },
+        },
+      }),
+    );
+    expect(swapping).toMatchObject({
+      state: 'updating',
+      operation: { id: 'op', kind: 'swapping' },
+    });
+    const disabled = installedCard({ isEnabled: false, disabledReason: 'you' });
+    expect(marketPluginOf(viewOf({ installed: disabled }))).toMatchObject({
+      state: 'disabled',
+      disabledReason: 'you',
+    });
+    expect(marketPluginOf(viewOf({ isRegistered: false })).state).toBe('damaged');
+    expect(marketPluginOf(viewOf({ world: [CARD_V2] })).state).toBe('incompatible');
+    const onlyService = contributor(CARD, 'official', {
+      overrides: { requires: { services: { [ECHO]: '1.1' } } },
+    });
+    expect(
+      marketPluginOf(viewOf({ manifest: onlyService.manifest, world: [onlyService] })).state,
+    ).toBe('waiting');
+    expect(marketPluginOf(viewOf({ world: [demoService({ echo: '1.0' }), CARD_V2] })).state).toBe(
+      'incompatible',
+    );
+  });
+
+  test('没装、总清单里有：没有 version，名字和几部分取条目，latest 照给', () => {
+    const entry = pluginEntryOf(CARD, '0.2.0-beta', { hasHost: true });
+    const latest = {
+      version: '0.2.0-beta',
+      publishedAt: AT,
+      size: 1,
+      minApp: '0.0.1-beta',
+      changes: [],
+      capabilities: [],
+      isInstallable: true,
+    };
+    const plugin = marketPluginOf({
+      id: CARD,
+      entry,
+      latest,
+      isRegistered: false,
+      world: [],
+    });
+    expect(plugin).toMatchObject({ name: entry.name, kind: 'official', hasHost: true, latest });
+    expect(plugin).not.toHaveProperty('version');
+  });
+
+  test('卸载过的个人插件：名字、图标取卸载记录，带「以前装过」，latest 是 null', () => {
+    const plugin = marketPluginOf({
+      id: 'tester.greeter-new',
+      uninstalled: {
+        kind: 'personal',
+        name: '新的打招呼',
+        icon: 'hand',
+        lastVersion: '0.1.0',
+        at: AT,
+      },
+      latest: null,
+      isRegistered: false,
+      world: [],
+    });
+    expect(plugin).toMatchObject({
+      kind: 'personal',
+      name: '新的打招呼',
+      icon: 'hand',
+      uninstalled: { lastVersion: '0.1.0', at: AT },
+      latest: null,
+    });
+  });
+});
+
+describe('插件列表的增量', () => {
+  const base: PluginList = {
+    hostId: hostIdSchema.parse('host-1'),
+    app: {
+      version: '1.0.0-beta',
+      pluginApi: { host: { level: 2, minLevel: 2 }, page: { level: 2, minLevel: 2 } },
+    },
+    index: { fetchedAt: null, sequence: null, isChecking: false },
+    plugins: [marketPluginOf(viewOf())],
+    notices: [],
+  };
+
+  test('没变是 undefined；整条变了的放 changed、不在了的放 removed；提示变了整份给', () => {
+    expect(listChangesOf(base, structuredClone(base))).toBeUndefined();
+    const disabled = marketPluginOf(viewOf({ installed: installedCard({ isEnabled: false }) }));
+    const notice = { id: 'n', problem: { code: NOTICE_CODES.uninstalled, at: AT } };
+    expect(listChangesOf(base, { ...base, plugins: [disabled], notices: [notice] })).toEqual({
+      notices: [notice],
+      changed: [disabled],
+      removed: [],
+    });
+    expect(listChangesOf(base, { ...base, plugins: [] })).toEqual({ changed: [], removed: [CARD] });
+  });
+});
+
+function isWithdrawn(notice: { readonly problem: { readonly code: string } }): boolean {
+  return notice.problem.code === NOTICE_CODES.withdrawn;
+}
+
+describe('插件提示（需求 0254 出入第 1 条）', () => {
+  const withdrawnAt = { withdrawalOf: () => ({ reason: '有问题', at: AT }) };
+  const nothingWithdrawn = { withdrawalOf: () => undefined };
+
+  test('按 installed.json 和总清单算：自动换回过、起不来停用了、撤回了；同一件事 id 不变', () => {
+    const state: InstalledState = {
+      format: 1,
+      plugins: {
+        [SERVICE]: {
+          ...installedCard(),
+          kind: 'system',
+          fallback: {
+            bad: '0.3.0-beta',
+            now: 'previous',
+            problem: { code: 'apply-failed', at: AT },
+          },
+        },
+        [CARD]: installedCard({
+          isEnabled: false,
+          disabledReason: 'problem',
+          problem: { code: 'apply-failed', at: AT },
+        }),
+      },
+      uninstalled: {},
+    };
+    const codes = derivedNoticesOf(state, nothingWithdrawn).map(({ problem }) => problem.code);
+    expect(codes).toEqual([NOTICE_CODES.fallback, NOTICE_CODES.disabledByProblem]);
+    const again = derivedNoticesOf(state, withdrawnAt);
+    expect(again.filter((notice) => !isWithdrawn(notice)).map(({ id }) => id)).toEqual(
+      derivedNoticesOf(state, nothingWithdrawn).map(({ id }) => id),
+    );
+    expect(again.filter(isWithdrawn).map(({ problem }) => problem.params)).toEqual([
+      { version: '0.2.0-beta', reason: '有问题' },
+      { version: '0.2.0-beta', reason: '有问题' },
+    ]);
+  });
+
+  test('发生的事记下、关掉的这次运行不再出（算出来的也一样）；变了就通知', () => {
+    const notices = new PluginNotices(() => Date.parse(AT));
+    let changes = 0;
+    notices.onChange(() => {
+      changes += 1;
+    });
+    notices.add({ pluginId: CARD, problem: { code: NOTICE_CODES.uninstalled } });
+    const derived = [{ id: 'fallback:x', problem: { code: NOTICE_CODES.fallback, at: AT } }];
+    const [added] = notices.current([]);
+    expect(added).toMatchObject({
+      pluginId: CARD,
+      problem: { code: NOTICE_CODES.uninstalled, at: AT },
+    });
+    notices.dismiss(added?.id ?? '');
+    notices.dismiss('fallback:x');
+    expect(notices.current(derived)).toEqual([]);
+    expect(changes).toBe(3);
+  });
+});
