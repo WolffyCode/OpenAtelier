@@ -14,7 +14,7 @@ export type RuntimeEffect = Exclude<StoreEffect, DiskEffect>;
 /**
  * 一个插件的一份数据在哪（`filesOf`）。插件仓不自己拼别人地盘上的路径。报的路径不在也没关系。
  */
-export type PluginDataLocator = (id: PluginId) => readonly string[];
+type PluginDataLocator = (id: PluginId) => readonly string[];
 
 /**
  * 一个插件的数据分两组：`data` 是配置服务、状态服务各报的那份（`trash-data`，卸载时勾了才进废纸篓），`secrets` 是密钥保管报的

@@ -1,6 +1,6 @@
 // 插件状态的 host 契约测试（需求 0110、0242）：起真实的 host 进程（入口 testing/example-host.ts，插件仓里装着 demo-backend），
 // 直接收发协议帧。文件怎么读、怎么写、怎么排队的细节由 host-core 里 state/ 的单测验。
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stateContract, STATE_VALUE_MAX_BYTES, z, type HostFrame } from '@openatelier/sdk';
 import {
@@ -14,7 +14,7 @@ import {
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { errorCodeOf } from './testing/fs-connection.ts';
 import { DEMO_BACKEND, labHome } from './testing/plugin-lab.ts';
-import { activatePlugins, call, nextId, openClient } from './testing/protocol-session.ts';
+import { activatePlugins, call, callOk, nextId, openClient } from './testing/protocol-session.ts';
 
 const LAB_ENTRY = new URL('testing/example-host.ts', import.meta.url);
 // 现构建插件、起真实进程，机器忙时要十几秒
@@ -83,10 +83,12 @@ function watchCount(client: ProtocolClient) {
   };
 }
 
-/** 在 `config/plugins.json` 里停用、启用 demo-backend（host 跟着这个文件起停插件）。 */
-function setBackendEnabled(home: string, isEnabled: boolean): Promise<void> {
-  const plugins = isEnabled ? {} : { [DEMO_BACKEND.id]: { enabled: false } };
-  return writeFile(join(home, 'config', 'plugins.json'), JSON.stringify({ plugins }));
+/** 经内核的插件服务停用、启用 demo-backend（需求 0254：停用只认 `installed.json`）。 */
+async function setBackendEnabled(client: ProtocolClient, isEnabled: boolean): Promise<void> {
+  await callOk(client, 'openatelier.shell/plugins.setEnabled', {
+    id: DEMO_BACKEND.id,
+    enabled: isEnabled,
+  });
 }
 
 describe('插件状态（真实 host 进程）', () => {
@@ -192,7 +194,7 @@ describe('插件状态（真实 host 进程）', () => {
     const watch = watchCount(client);
     expect(await watch.next()).toEqual(before);
 
-    await setBackendEnabled(host.home, false);
+    await setBackendEnabled(client, false);
     // 撤登记的那一下：这条订阅被 reset，之后状态读不到
     await client.next(frameOf('sub.reset', watch.id));
     expect(errorCodeOf((await call(client, 'openatelier.shell/state.get', REF)).result)).toBe(
@@ -201,7 +203,7 @@ describe('插件状态（真实 host 进程）', () => {
     expect(JSON.parse(await readFile(stateFile(host.home), 'utf8')).value).toBe(before.value);
     expect(await watchCount(client).closedCode()).toBe(NOT_FOUND);
 
-    await setBackendEnabled(host.home, true);
+    await setBackendEnabled(client, true);
     await waitUntilRegistered(client);
     expect(await getCount(client)).toEqual(before);
     const again = watchCount(client);

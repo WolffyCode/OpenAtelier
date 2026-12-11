@@ -1,6 +1,6 @@
 import type { ConfigDefinition } from '@openatelier/config';
 import { RemoteError, type ConfigProblem } from '@openatelier/protocol';
-import { generalConfig, hostIdSchema, keybindingsConfig, pluginsConfig } from '@openatelier/sdk';
+import { generalConfig, hostIdSchema, keybindingsConfig, modelsConfig } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
 import { PluginTable } from '../plugins/plugin-table.ts';
@@ -169,14 +169,14 @@ describe('配置的范围（需求 0245）', () => {
     const { config, peer, open } = await setup();
     peer.accept();
     const hostConfig = config.forHost(TEST_HOST_ID);
-    expect(hostConfig.get(pluginsConfig)).toEqual({ plugins: {} });
-    open({ plugins: { 'alice.board': { enabled: false } } });
-    expect(hostConfig.get(pluginsConfig).plugins['alice.board']).toEqual({ enabled: false });
-    const changes = [{ op: 'remove' as const, path: ['plugins', 'alice.board'] }];
-    const update = hostConfig.update(pluginsConfig, changes);
+    expect(hostConfig.get(modelsConfig)).toEqual({ providers: {} });
+    open({ providers: { mine: { name: '我的' } } });
+    expect(hostConfig.get(modelsConfig).providers['mine']).toEqual({ name: '我的' });
+    const changes = [{ op: 'remove' as const, path: ['providers', 'mine'] }];
+    const update = hostConfig.update(modelsConfig, changes);
     await settle();
     const request = peer.reply('openatelier.shell/config.update', { output: {} });
-    expect(request.input).toEqual({ category: 'plugins', changes });
+    expect(request.input).toEqual({ category: 'models', changes });
     await expect(update).resolves.toBeUndefined();
   });
 
@@ -185,7 +185,7 @@ describe('配置的范围（需求 0245）', () => {
     peer.accept();
     // 插件的 js 拿到的就是这种不分范围的样子
     const deviceFromJs: { get(definition: ConfigDefinition): unknown } = config;
-    expect(() => deviceFromJs.get(pluginsConfig)).toThrow('host 范围');
+    expect(() => deviceFromJs.get(modelsConfig)).toThrow('host 范围');
     const hostFromJs: { get(definition: ConfigDefinition): unknown } = config.forHost(TEST_HOST_ID);
     expect(() => hostFromJs.get(generalConfig)).toThrow('device 范围');
   });
@@ -194,10 +194,10 @@ describe('配置的范围（需求 0245）', () => {
     const { config, peer, removeEndpoint } = await setup();
     peer.accept();
     const hostConfig = config.forHost(TEST_HOST_ID);
-    expect(hostConfig.get(pluginsConfig)).toEqual({ plugins: {} });
+    expect(hostConfig.get(modelsConfig)).toEqual({ providers: {} });
     await removeEndpoint();
-    expect(() => hostConfig.get(pluginsConfig)).toThrow('多主机');
-    await expect(hostConfig.update(pluginsConfig, [])).rejects.toThrow('多主机');
+    expect(() => hostConfig.get(modelsConfig)).toThrow('多主机');
+    await expect(hostConfig.update(modelsConfig, [])).rejects.toThrow('多主机');
   });
 
   test('forHost 只认本机 host：没连上、别的主机都抛', async () => {

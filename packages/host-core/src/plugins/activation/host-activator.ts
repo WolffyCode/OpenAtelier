@@ -218,13 +218,13 @@ export class HostActivator {
         this.parts.logger.warn('插件 %s %s 起不来，换回 %s', id, version, effect.version);
         this.forget(id);
         await this.parts.runtime.switchVersion(id, effect.version);
-        await this.reactivateAtStartup(id);
+        await this.activateIfStartup(id);
       }
     }
   }
 
-  // 换回来的那一版：启动就跑的（系统插件）马上再起，别的等触发
-  private async reactivateAtStartup(id: PluginId): Promise<void> {
+  /** 刚换上、换回来的那一版：启动就跑的（系统插件）马上起，别的等触发。 */
+  async activateIfStartup(id: PluginId): Promise<void> {
     if (this.parts.idsFor(STARTUP_CONDITION).includes(id)) {
       await this.activate(id);
     }

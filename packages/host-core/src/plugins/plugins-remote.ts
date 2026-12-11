@@ -1,8 +1,9 @@
 import { pluginsContract, RemoteError, type RegistryEntry } from '@openatelier/protocol';
 import type { RemoteHub } from '../remote/remote-hub.ts';
+import type { PluginOperations } from './market/plugin-operations.ts';
 import type { PluginService } from './plugin-service.ts';
 
-// 装、更新、导入、退回、卸载、确认、市场列表这些由 K9 实现（需求 0242「出入」第 1 条）；这一版先明说没有
+// 导入是 K10、打开日志是 K11（需求 0254 出入第 2 条）；装、更新这些还在写
 function notYet(what: string): never {
   throw new RemoteError({ code: 'UNAVAILABLE', message: `这一版还没有：${what}` });
 }
@@ -24,7 +25,18 @@ function registryChanges(
  * 内核服务 `openatelier.shell/plugins`（需求 0242）：`registry` 话题开场是整份注册表，之后推增量；`activate`（页面带起后台部分）、
  * `reportPageStart`（页面报前端部分起没起好）交给插件服务（需求 0250）；别的方法回「这一版还没有」。跟插件提供的服务走同一个 `provide`。
  */
-export function providePluginsService(hub: RemoteHub, plugins: PluginService): void {
+export function providePluginsService(
+  hub: RemoteHub,
+  plugins: PluginService,
+  operations: PluginOperations | undefined,
+): void {
+  // 插件仓这次读不出：会改插件仓的操作都做不了
+  const operationsOrRefuse = (): PluginOperations => {
+    if (operations === undefined) {
+      throw new RemoteError({ code: 'UNAVAILABLE', message: '插件仓这次读不出，先重启软件' });
+    }
+    return operations;
+  };
   hub.provide(pluginsContract, {
     methods: {
       check: () => notYet('检查插件更新'),
@@ -35,8 +47,14 @@ export function providePluginsService(hub: RemoteHub, plugins: PluginService): v
       uninstall: () => notYet('卸载插件'),
       confirm: () => notYet('确认卡'),
       cancel: () => notYet('取消操作'),
-      setEnabled: () => notYet('启用、停用插件'),
-      reload: () => notYet('重新加载插件'),
+      setEnabled: async ({ id, enabled }) => {
+        await operationsOrRefuse().setEnabled(id, enabled);
+        return {};
+      },
+      reload: async ({ id }) => {
+        await operationsOrRefuse().reload(id);
+        return {};
+      },
       dismissUninstalled: () => notYet('市场里不再显示'),
       openLog: () => notYet('打开插件日志'),
       dismissNotice: () => notYet('关掉插件提示'),

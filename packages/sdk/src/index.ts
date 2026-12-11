@@ -64,12 +64,10 @@ export { assertConfigAccess } from './config-access.ts';
 export {
   appearanceConfig,
   generalConfig,
-  isPluginDisabledIn,
   keybindingsConfig,
   keyboardSettingsOf,
   modelProvidersOf,
   modelsConfig,
-  pluginsConfig,
   STARTUP_CANVASES,
   type AppearanceValues,
   type ModelProvider,
@@ -164,19 +162,15 @@ export {
 export type { PlatformCapabilities } from './platform.ts';
 export {
   isPluginDiagnosticCode,
-  isPluginState,
-  isStoppedByHost,
   PLUGIN_DIAGNOSTIC_CODES,
   PLUGIN_MAX_FAILURES,
   PLUGIN_API_LEVELS,
-  PLUGIN_STATES,
   type AppInfo,
   type HostPaths,
   type PluginDiagnostic,
   type PluginDiagnosticCode,
   type PluginCaller,
   type PluginSelf,
-  type PluginState,
 } from './plugin-api.ts';
 export {
   defineExtensionPoint,

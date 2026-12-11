@@ -51,7 +51,7 @@
 
 ### 跟方案、0238、0244、0248 的出入（主对话 0cb83fb4 2026-12-11 定，第 8 条待定）
 
-1. **插件提示跟着 `list` 推**。0238 定了 `pluginNoticeSchema` 和 `dismissNotice`，可没有哪个话题带提示。改成 `pluginListSchema` 加 `notices: PluginNotice[]`，`pluginListChangesSchema` 加可选的 `notices`（变了整份给）。提示只在 host 内存里：自动换回、起不来停用、已撤回这几种按 `installed.json` 和总清单算，host 重启后照样出，关掉的这次运行不再出；系统插件被移除、卸载完、一起装没装全、没进废纸篓、软件正在更新这几种是这次运行发生的事，重启就没了。
+1. **插件提示跟着 `list` 推**。0238 定了 `pluginNoticeSchema` 和 `dismissNotice`，可没有哪个话题带提示。改成 `pluginListSchema` 加 `notices: PluginNotice[]`，`pluginListChangesSchema` 加可选的 `notices`（变了整份给）；`pluginNoticeSchema` 的 `pluginId` 改成可选：跟哪个插件都无关的提示（软件正在更新、有文件夹没进废纸篓）没有它。提示只在 host 内存里：自动换回、起不来停用、已撤回这几种按 `installed.json` 和总清单算，host 重启后照样出，关掉的这次运行不再出；系统插件被移除、卸载完、一起装没装全、没进废纸篓、软件正在更新这几种是这次运行发生的事，重启就没了。
    - 没选：另开一个 `notices` 话题。只有「界面插件」页签要它，跟 `list` 同一个订阅方，分开要多一套开场和增量。
 2. **`openLog`（P10）不在这份**。host 上没有按插件分开的日志文件，插件日志都在 host 的那一份里；「打开这个插件的日志」打开什么、在哪打开（页签里显示、还是交给系统打开文件）是页签的事，归 K11 一起定，K9 先留着「这一版还没有」。
 3. **确认卡「另外几行」只做骨架用得到的三种**：插了 `risk` 在中以上的口子（「往 <口子的标题> 里插了东西」）、`takes`（「会顶替内置的 <名字>」，高风险）、触发条件里有 `startupFinished`、`schedule:`（「软件一开就在后台跑」「每 N 秒在后台跑一次」）。会起命令、改地址的静态字段、钩子、给 agent 的工具、agent 部件那几行，跟第一个这样的扩展点一起做（骨架里没有这样的口子，写了也测不到）。

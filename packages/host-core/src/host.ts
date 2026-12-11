@@ -23,6 +23,7 @@ import {
   type StoreExpectation,
 } from './plugins/plugin-candidates.ts';
 import type { PluginCatalog } from './plugins/market/plugin-catalog.ts';
+import { PluginOperations } from './plugins/market/plugin-operations.ts';
 import { PluginService, type PluginServiceStore } from './plugins/plugin-service.ts';
 import type { PluginDataLocators } from './plugins/store/disk-effects.ts';
 import { preparePluginStore, type PluginStoreStartup } from './plugins/plugin-startup.ts';
@@ -58,7 +59,7 @@ export interface HostOptions {
   readonly repoPlugins?: RepoPluginSource;
   /** 测试入口直接挂在根上下文上的服务，按核心算归属；只能经 `@openatelier/host-core/test-services` 建（见那里的理由）。 */
   readonly testServices?: readonly TestServices[];
-  /** 安全模式：个人插件一个都不起，`config/plugins.json` 不动。 */
+  /** 安全模式：个人插件一个都不起，`installed.json` 不动。 */
   readonly isSafeMode: boolean;
   /** 给了就签一份窗口凭据写进这个文件（0600）。只给测试和开发用。 */
   readonly testCredentialFile?: string | undefined;
@@ -92,7 +93,7 @@ export interface Host {
   /** 入口自己要记的事（收到停止信号、停不下来）也写进同一个日志文件。 */
   readonly logger: HostLogger;
   /**
-   * 按候选逐个起插件的后台半，等每个都有了结果（起好、在等服务、失败）；之后跟着 `config/plugins.json` 起停。
+   * 按候选逐个起插件的后台半，等每个都有了结果（起好、在等服务、失败）。
    * 某个插件失败不抛：只把它标成失败、按退避重起，别的照常。
    */
   startPlugins(): Promise<void>;
@@ -218,6 +219,8 @@ interface CoreServices {
   readonly state: HostStateService;
   readonly plugins: PluginService;
   readonly catalog: PluginCatalog;
+  /** 装、更新、停用这些操作；插件仓这次读不出时没有。 */
+  readonly operations: PluginOperations | undefined;
 }
 
 /**
@@ -268,7 +271,9 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
     hub: parts.hub,
     hostEpoch: parts.hostEpoch,
   });
-  return { config, state, plugins, catalog: prepared.catalog };
+  const operations =
+    pluginStore === undefined ? undefined : new PluginOperations({ store: pluginStore, plugins });
+  return { config, state, plugins, catalog: prepared.catalog, operations };
 }
 
 /**
@@ -284,6 +289,7 @@ async function provideCoreServices(
     readonly config: HostConfigService;
     readonly state: HostStateService;
     readonly plugins: PluginService;
+    readonly operations: PluginOperations | undefined;
     readonly appUpdate: AppUpdateService;
   },
 ): Promise<void> {
@@ -295,7 +301,7 @@ async function provideCoreServices(
   });
   provideConfigService(hub, services.config);
   provideStateService(hub, services.state);
-  providePluginsService(hub, services.plugins);
+  providePluginsService(hub, services.plugins, services.operations);
   provideAppUpdateService(hub, services.appUpdate);
 }
 
