@@ -31,8 +31,8 @@ function probeSource(): string {
 }
 
 interface ProbeResult {
-  /** 比了多少个导出（函数和对象）。 */
-  readonly compared: number;
+  /** 一个导出（函数和对象）都没比到的模块：比了等于没比。 */
+  readonly uncompared: readonly string[];
   /** 不是同一个的：`模块名.导出名`。 */
   readonly mismatched: readonly string[];
   /** 页面自己的代码有、测试模块经 import map 拿到的没有的模块。 */
@@ -55,27 +55,29 @@ async function probeSharedModules(page: Page): Promise<ProbeResult> {
     );
     const mismatched: string[] = [];
     const missingModules: string[] = [];
-    let compared = 0;
+    const uncompared: string[] = [];
     for (const [name, own] of Object.entries(hook.sharedModules)) {
       const loaded = fromImportMap[name];
       if (loaded === undefined) {
         missingModules.push(name);
         continue;
       }
-      // ES 模块的 default 不转出（需求 0237「已定的默认」）；字符串、数字这类值比了也说明不了是不是同一份
-      for (const [key, value] of Object.entries(own)) {
+      // 函数和对象这类导出逐个比；ES 模块的 default 不转出（需求 0237「已定的默认」），字符串、数字这类值比了也说明不了是不是同一份
+      const ownExports: Readonly<Record<string, unknown>> = Object(own);
+      const keys = Object.keys(ownExports).filter((key) => {
+        const value = ownExports[key];
         const isReference =
           typeof value === 'function' || (typeof value === 'object' && value !== null);
-        if (key === 'default' || !isReference) {
-          continue;
-        }
-        compared += 1;
-        if (loaded[key] !== value) {
-          mismatched.push(`${name}.${key}`);
-        }
+        return key !== 'default' && isReference;
+      });
+      if (keys.length === 0) {
+        uncompared.push(name);
       }
+      mismatched.push(
+        ...keys.filter((key) => loaded[key] !== ownExports[key]).map((key) => `${name}.${key}`),
+      );
     }
-    return { compared, mismatched, missingModules };
+    return { uncompared, mismatched, missingModules };
   }, PROBE_PATH);
 }
 
@@ -110,7 +112,7 @@ async function expectSameSharedModules(page: Page): Promise<void> {
   const result = await probeSharedModules(page);
   expect(result.missingModules).toEqual([]);
   expect(result.mismatched).toEqual([]);
-  expect(result.compared).toBeGreaterThan(0);
+  expect(result.uncompared).toEqual([]);
   await renderProbeCounter(page);
   expect(consoleErrors).toEqual([]);
 }

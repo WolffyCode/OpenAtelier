@@ -18,8 +18,9 @@ export const SHARED_MODULES = [
 
 /**
  * 只给壳子和 sdk 共用、插件不许直接 import 的共享模块：sdk、ui 把它们打进自己里面，壳子的代码又直接 import 它们，
- * 不一起共享的话页面上就有两份。依赖边界拦着插件直接用它们。`react/jsx-dev-runtime` 是不按生产模式构建时 JSX 编出来的导入
- * （开发服务器、开发模式的构建），壳子和 ui 都会用到。
+ * 不一起共享的话页面上就有两份。protocol、config 由依赖边界拦着插件直接用；`react/jsx-dev-runtime` 没人拦（插件本来就依赖
+ * react），它是不按生产模式构建时 JSX 编出来的导入（开发服务器、开发模式的构建），壳子和 ui 都会用到。插件包要按生产模式的 JSX
+ * 打，这一条由打插件包和插件检查守。
  */
 export const APP_SHARED_MODULES = [
   '@openatelier/protocol',

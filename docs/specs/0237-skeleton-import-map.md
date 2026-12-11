@@ -22,6 +22,7 @@
 - [ ] 测试构建的页面运行时 import 一个没经过构建、只有裸导入的模块：它经 import map 拿到的每个共享模块的每个导出，都跟页面自己的代码拿到的是同一个。它用 hooks 的组件交给页面的 React 画得出来、点得动，控制台没有错误。
 - [ ] 开发模式（Vite 开发服务器）做同样的事，结果一样。
 - [ ] 页面构建和共享构建打进了同一个模块时构建失败，报错里写着是哪些模块。
+- [ ] 页面里的 CommonJS 代码 `require` 共享模块时构建失败，报错里写着是哪个模块：不然它会变成浏览器里没有的 `require` 垫片，构建能过、运行时才报错。
 - [ ] `apps/web` 直接依赖全部共享模块，依赖边界随之只给壳子放开 `cordis`。sdk 的子路径 `@openatelier/sdk/shortcut` 删掉：它是页面和共享构建里会出两份的那一处。
 - [ ] 现有行为不变：0 个插件的空壳版照样起得来，Chromium 端到端和 Mac 客户端照常。
 
@@ -44,6 +45,7 @@
 - **入口源码**：ES 模块写 `export * from '<名字>'`。CommonJS 包（React 一家）只写 `export *` 拿不到具名导出，所以构建时在 Node 里 require 一次读出导出名，逐个写出来，`default` 是整个导出对象。哪个是 CommonJS，按 import 条件解析到的文件判断：`.cjs`，或者最近的 `package.json` 没写 `"type": "module"` 的 `.js`。
 - **开发模式**：每个共享模块一个虚拟模块入口（`virtual:openatelier/shared/<文件名>`），import map 指向 Vite 给它的地址。虚拟入口里的裸导入跟页面自己的一样，由 Vite 改写到同一个预构建地址，所以是同一份。页面自己的代码照旧由 Vite 改写，不经 import map。
 - **重叠检查**：页面构建收尾时，拿页面构建和共享构建打进去的模块 id 比，有重叠就构建失败（虚拟模块除外）。
+- **怎么设 external**：不用 `external` 选项，而是在页面构建最先跑的 `resolveId` 钩子里认共享模块。`import` 进来的设成 external；CommonJS 代码 `require` 进来的直接构建失败，因为 external 的 `require` 会被换成浏览器里没有的垫片。重叠检查管不到这种情况：两边没有同一个模块。
 
 ### 改的门禁规则
 
@@ -67,6 +69,8 @@
 - `react/jsx-dev-runtime` 放进 `APP_SHARED_MODULES`：不按生产模式构建时（开发服务器、开发模式的构建、单测里跑的构建），JSX 编出来的导入是它，壳子和 ui 都会用到。重叠检查第一次跑就抓到了它。
 - 共享入口的文件名：去掉 `@`，斜杠换成两个下划线，比如 `openatelier__sdk.js`、`react__jsx-runtime.js`。
 - 开发服务器把 `/plugins/` 转给开发 host 不在这份里做，归运行时装载那份需求。
+- 插件包要按生产模式的 JSX 打（只 import `react/jsx-runtime`），或者插件检查拒收 `react/jsx-dev-runtime`：它在「插件不许直接 import」那一层，可插件本来就依赖 react，依赖边界拦不住它。交给打插件包和插件检查那份需求。
+- CommonJS 包是怎么认出来的：按 Node 的解析（import 条件）找到文件再判格式，不按打包器的浏览器条件。现在表里的模块两种解析落到同一种格式；以后加的模块要是 browser 条件指向别的格式，判断就得改。
 
 ### 技术验证（原型 P1，分支 `spike/skeleton-p1`，不合并）
 
@@ -91,5 +95,6 @@
 | 测试构建：运行时 import 的模块拿到的是页面那一份，hooks 组件画得出来                               | `tests/e2e/shared-modules.spec.ts`「测试构建：……」；去掉 import map 再跑，报「Failed to resolve module specifier "react"」失败                                                                                                                                                     |
 | 开发模式：同上                                                                                     | `tests/e2e/shared-modules.spec.ts`「开发模式（Vite）：……」；去掉 import map 再跑，同样失败                                                                                                                                                                                         |
 | 两边打进同一个模块就构建失败                                                                       | `apps/web/src/boot/import-map.test.ts`「两边都打进去的模块算重叠，构建工具的虚拟模块不算」；第一次跑构建检查时它抓到了 `react/jsx-dev-runtime`，构建失败，报错里写着两个文件                                                                                                       |
+| 页面里的 CommonJS 代码 `require` 共享模块就构建失败                                                | `apps/web/build.test.ts`「页面里的 CommonJS 代码 require 共享模块就构建失败，报错里写着是哪个模块（需求 0237）」：页面入口加一行 import `react/compiler-runtime`（CommonJS，里面 `require('react')`），构建失败；改之前同样的注入构建能过，产物里是 `require` 垫片（审核员实测）   |
 | `apps/web` 直接依赖全部共享模块（依赖边界只给壳子放开 `cordis`），`@openatelier/sdk/shortcut` 删掉 | `apps/web/package.json`、`packages/sdk/package.json`；`pnpm typecheck`、`pnpm check:quick`；`scripts/check-dependencies.test.ts`「壳子能直接依赖 cordis，不能直接依赖别的 vendor 包」                                                                                              |
 | 现有行为不变                                                                                       | `pnpm check:quick`；`apps/web/build.test.ts` 原有各条（含空壳版）照样过；Chromium 端到端 `tests/e2e/web-entry.spec.ts`、`tests/e2e/settings/` 共 36 条过；Mac 客户端 `tests/desktop/settings.spec.ts` 3 条过（测试构建经 `openatelier://app/` 加载，`shared/` 下的文件照样取得到） |

@@ -202,7 +202,8 @@ function isCommonJs(fileUrl: string): boolean {
   return packageJson.type !== 'module';
 }
 
-// 共享入口的源码：CommonJS 包在 Node 里 require 一次读出导出名（需求 0237）
+// 共享入口的源码：CommonJS 包在 Node 里 require 一次读出导出名（需求 0237）。判格式用的是 Node 的解析（import 条件），
+// 不是打包器的浏览器条件：现在表里的模块两边解析到同一种格式；以后加的模块要是 browser 条件指向另一种格式，这里会判错
 function sharedSourceOf(name: SharedModuleName): string {
   if (!isCommonJs(import.meta.resolve(name))) {
     return sharedEntrySource(name);
@@ -271,7 +272,10 @@ async function buildSharedModules(page: ResolvedConfig): Promise<SharedBuild> {
     plugins: [entries],
     build: {
       write: false,
+      // 共享这半跟页面用同样的构建选项；页面构建以后加了别的构建选项，要同步到这里
       minify: page.build.minify,
+      target: page.build.target,
+      sourcemap: page.build.sourcemap,
       rolldownOptions: {
         input: Object.fromEntries(
           PAGE_SHARED_MODULES.map((name) => [
@@ -323,7 +327,21 @@ function sharedModulesForBuild(): Plugin {
   return {
     name: 'openatelier-shared-modules-build',
     apply: 'build',
-    config: () => ({ build: { rolldownOptions: { external: (id) => isSharedModule(id) } } }),
+    // 在 Vite 自己解析之前认出共享模块
+    enforce: 'pre',
+    // 不用 external 选项：页面里的 CommonJS 代码 require 共享模块时，external 会被换成浏览器里没有的 require 垫片，构建能过、
+    // 运行时才报错。所以按导入的方式分开：import 的设成 external，require 的直接构建失败
+    resolveId(source, importer, options) {
+      if (!isSharedModule(source)) {
+        return undefined;
+      }
+      if (options.kind === 'require-call') {
+        this.error(
+          `${importer ?? '入口'} 用 require 引了共享模块 ${source}：页面构建里它会变成浏览器里没有的 require 垫片，运行时才报错`,
+        );
+      }
+      return { id: source, external: true };
+    },
     configResolved: (config) => {
       page = config;
     },

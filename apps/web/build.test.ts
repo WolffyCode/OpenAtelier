@@ -2,7 +2,7 @@ import { access, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build } from 'vite';
+import { build, type Plugin } from 'vite';
 import { afterAll, describe, expect, test, vi } from 'vitest';
 import { APPEARANCE_STYLE_ATTRIBUTE, APPEARANCE_STYLE_KEY } from './src/boot/appearance-boot.ts';
 import { APP_INFO_FILE, RELEASE_KEYS_VARIABLE } from './src/desktop-bridge.ts';
@@ -30,6 +30,22 @@ const SYSTEM_SETTINGS_MARKERS = [
 const FULL_VERSION_PATTERN = /["'`]\d+\.\d+\.\d+-(alpha|beta|release)(\+[0-9a-f]{8})?["'`]/;
 // 测试用的 ctx.app 不该打进正式构建
 const TEST_APP_MARKER = '0.0.0-alpha+test';
+// 一个在里面 require('react') 的 CommonJS 模块：页面里 import 它，就等于页面里的 CommonJS 代码 require 了共享模块
+const COMMON_JS_REQUIRING_REACT = 'react/compiler-runtime';
+const MAIN_ENTRY = join('src', 'main.tsx');
+
+// 往页面入口头上加一行 import，模拟有人往页面或编进页面的插件里加了这样一个包
+function importAtPageEntry(specifier: string): Plugin {
+  return {
+    name: 'test-import-at-page-entry',
+    enforce: 'pre',
+    transform: (code, id) =>
+      id.endsWith(MAIN_ENTRY)
+        ? `import * as injected from ${JSON.stringify(specifier)};\nvoid injected;\n${code}`
+        : undefined,
+  };
+}
+
 // React 运行时里的一个字符串：在页面自己的脚本里出现，就说明 React 被打进了页面，没走共享模块
 const REACT_RUNTIME_MARKER = 'react.transitional.element';
 const outDirs: string[] = [];
@@ -43,7 +59,10 @@ interface BuiltPage {
   readonly outDir: string;
 }
 
-async function buildPage(mode: 'production' | 'test' | 'development'): Promise<BuiltPage> {
+async function buildPage(
+  mode: 'production' | 'test' | 'development',
+  extraPlugins: readonly Plugin[] = [],
+): Promise<BuiltPage> {
   const outDir = await mkdtemp(join(tmpdir(), `openatelier-web-${mode}-`));
   outDirs.push(outDir);
   await build({
@@ -51,6 +70,7 @@ async function buildPage(mode: 'production' | 'test' | 'development'): Promise<B
     configFile: join(WEB_ROOT, 'vite.config.ts'),
     mode,
     logLevel: 'silent',
+    plugins: [...extraPlugins],
     build: { outDir, emptyOutDir: true },
   });
   const assetsDir = join(outDir, 'assets');
@@ -115,6 +135,12 @@ describe('浏览器端页面的构建', () => {
       sharedChunks.map((file) => readFile(join(outDir, SHARED_DIRECTORY, 'chunks', file), 'utf8')),
     );
     expect([reactFile, ...sharedCode].join('\n')).toContain(REACT_RUNTIME_MARKER);
+  });
+
+  test('页面里的 CommonJS 代码 require 共享模块就构建失败，报错里写着是哪个模块（需求 0237）', async () => {
+    await expect(
+      buildPage('production', [importAtPageEntry(COMMON_JS_REQUIRING_REACT)]),
+    ).rejects.toThrow(/用 require 引了共享模块 react/);
   });
 
   test('插件按出厂清单装：产物里内联着各插件的清单，软件版本号带通道和提交号（需求 0106）', async () => {
