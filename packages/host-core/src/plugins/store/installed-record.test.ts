@@ -282,12 +282,13 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
         { type: 'delete-version', id: SERVICE, version: '0.2.0-beta' },
         { type: 'delete-version', id: SERVICE, version: '0.1.0-beta' },
         { type: 'trash-data', id: SERVICE },
+        { type: 'trash-secrets', id: SERVICE },
       ],
       [],
     ]);
   });
 
-  test('第 13 条：卸载自定义插件：取消排队的、停掉、两个版本进废纸篓，勾了的数据也进；留「卸载过」', () => {
+  test('第 13 条：卸载自定义插件：取消排队的、停掉、两个版本和密钥进废纸篓，勾了的配置和状态也进；留「卸载过」', () => {
     const { state, effects } = run([
       placed(CARD, '0.1.0-beta'),
       placed(CARD, '0.2.0-beta'),
@@ -306,11 +307,12 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
       { type: 'stop', id: CARD },
       { type: 'trash-version', id: CARD, version: '0.2.0-beta' },
       { type: 'trash-version', id: CARD, version: '0.1.0-beta' },
+      { type: 'trash-secrets', id: CARD },
       { type: 'trash-data', id: CARD },
     ]);
   });
 
-  test('第 13 条：系统插件不能卸；不勾就不动数据', () => {
+  test('第 13 条：系统插件不能卸；不勾就不动配置和状态，密钥照样进废纸篓（需求 0254 出入第 4 条）', () => {
     const { state, effects } = run([
       placed(SERVICE, '0.1.0-beta', 'system'),
       placed(PERSONAL, '0.1.0-beta', 'personal'),
@@ -323,6 +325,7 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
       'cancel-operations',
       'stop',
       'trash-version',
+      'trash-secrets',
     ]);
   });
 

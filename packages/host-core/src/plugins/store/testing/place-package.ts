@@ -75,6 +75,7 @@ export async function placePluginPackage(
       { type: 'trial-passed', id, version },
     );
   }
-  await store.apply(events, []);
+  // 只发放进去、试用的事件，没有盘上的数据副作用
+  await store.apply(events, { data: [], secrets: () => [] });
   return { id, version };
 }

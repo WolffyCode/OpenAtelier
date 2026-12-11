@@ -48,12 +48,14 @@ describe('盘上副作用的执行（需求 0244）', () => {
     await rename(path, join(trashBin, `${randomUUID()}-${basename(path)}`));
   }
 
-  test('删版本目录（只读的也删得掉）、版本目录和数据进废纸篓；起停和取消原样按顺序回给编排', async () => {
+  test('删版本目录（只读的也删得掉）、版本目录、配置和状态、密钥进废纸篓；起停和取消原样按顺序回给编排', async () => {
     const store = await storeWithVersions(intoTrashBin, '0.1.0-beta', '0.2.0-beta');
     const configFile = join(home, 'config.json');
     const stateDirectory = join(home, 'state 目录');
     await writeFile(configFile, '{}');
+    const secretFile = join(home, '密钥.json');
     await mkdir(stateDirectory);
+    await writeFile(secretFile, '{}');
     const report = await applyDiskEffects(
       store,
       [
@@ -61,9 +63,13 @@ describe('盘上副作用的执行（需求 0244）', () => {
         { type: 'delete-version', id: ID, version: '0.1.0-beta' },
         { type: 'trash-version', id: ID, version: '0.2.0-beta' },
         { type: 'trash-data', id: ID },
+        { type: 'trash-secrets', id: ID },
         { type: 'cancel-operations', id: ID },
       ],
-      [() => [configFile], () => [stateDirectory, join(home, '不在的')]],
+      {
+        data: [() => [configFile], () => [stateDirectory, join(home, '不在的')]],
+        secrets: () => [secretFile],
+      },
     );
     expect(report).toEqual({
       pendingTrash: 0,
@@ -74,18 +80,17 @@ describe('盘上副作用的执行（需求 0244）', () => {
     });
     expect(await readdir(join(store.paths.store, ID))).toEqual([]);
     const trashed = (await readdir(trashBin)).map((name) => name.slice(name.indexOf('-', 36) + 1));
-    expect(trashed.toSorted()).toEqual(['0.2.0-beta', 'config.json', 'state 目录']);
+    expect(trashed.toSorted()).toEqual(['0.2.0-beta', 'config.json', 'state 目录', '密钥.json']);
   });
 
   test('移不进废纸篓：挪进 trash-pending/，算进 pendingTrash', async () => {
     const store = await storeWithVersions(refuseTrash);
     const stateDirectory = join(home, 'state 目录');
     await mkdir(stateDirectory);
-    const report = await applyDiskEffects(
-      store,
-      [{ type: 'trash-data', id: ID }],
-      [() => [stateDirectory]],
-    );
+    const report = await applyDiskEffects(store, [{ type: 'trash-data', id: ID }], {
+      data: [() => [stateDirectory]],
+      secrets: () => [],
+    });
     expect(report.pendingTrash).toBe(1);
     expect(await readdir(store.paths.trashPending)).toHaveLength(1);
   });

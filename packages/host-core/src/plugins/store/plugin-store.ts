@@ -15,7 +15,7 @@ import { ensurePrivateDirectory } from '../../fs/ensure-private-directory.ts';
 import { systemErrorCodeOf } from '../../fs/fs-errors.ts';
 import { moveToTrash } from '../../fs/trash.ts';
 import { messageOf } from '../../remote/errors.ts';
-import { applyDiskEffects, type PluginDataLocator, type RuntimeEffect } from './disk-effects.ts';
+import { applyDiskEffects, type PluginDataLocators, type RuntimeEffect } from './disk-effects.ts';
 import {
   nextInstalled,
   readInstalled,
@@ -292,10 +292,7 @@ export class PluginStore {
    * 记录就被几乎空的一份盖掉了）。
    * @throws 读盘出错、写不了 `installed.json`、删不掉版本目录时（系统错误原样抛出）；这一次出错不挡后面排着的
    */
-  apply(
-    events: readonly StoreEvent[],
-    dataLocators: readonly PluginDataLocator[],
-  ): Promise<StoreChange> {
+  apply(events: readonly StoreEvent[], dataLocators: PluginDataLocators): Promise<StoreChange> {
     const change = this.recording.then(() => this.record(events, dataLocators));
     this.recording = change.catch(() => undefined);
     return change;
@@ -446,7 +443,7 @@ export class PluginStore {
 
   private async record(
     events: readonly StoreEvent[],
-    dataLocators: readonly PluginDataLocator[],
+    dataLocators: PluginDataLocators,
   ): Promise<StoreChange> {
     const reading = await this.read();
     if (!reading.isReadable) {

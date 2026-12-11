@@ -85,7 +85,7 @@ describe('启动时移除总清单里没有的系统插件（需求 0244，验�
     const report = await removeDelistedSystemPlugins({
       store,
       catalog,
-      dataLocators: [(id) => [dataOf(id)]],
+      dataLocators: { data: [(id) => [dataOf(id)]], secrets: () => [] },
     });
     expect(report).toEqual({
       removed: [{ id: SERVICE, name: { 'zh-CN': SERVICE, en: SERVICE } }],
@@ -107,7 +107,11 @@ describe('启动时移除总清单里没有的系统插件（需求 0244，验�
     });
     catalog.start();
     const before = await readFile(store.paths.installedFile, 'utf8');
-    const report = await removeDelistedSystemPlugins({ store, catalog, dataLocators: [] });
+    const report = await removeDelistedSystemPlugins({
+      store,
+      catalog,
+      dataLocators: { data: [], secrets: () => [] },
+    });
     expect(report).toEqual({ removed: [], pendingTrash: 0 });
     expect(await readFile(store.paths.installedFile, 'utf8')).toBe(before);
   });
@@ -116,7 +120,11 @@ describe('启动时移除总清单里没有的系统插件（需求 0244，验�
     fixture.publish({ plugins: { [CARD]: { beta: pluginEntryOf(CARD, VERSION), release: null } } });
     const catalog = await catalogAfterCheck();
     await writeFile(store.paths.installedFile, '不是 JSON');
-    const report = await removeDelistedSystemPlugins({ store, catalog, dataLocators: [] });
+    const report = await removeDelistedSystemPlugins({
+      store,
+      catalog,
+      dataLocators: { data: [], secrets: () => [] },
+    });
     expect(report.removed).toEqual([]);
     expect(await readFile(store.paths.installedFile, 'utf8')).toBe('不是 JSON');
     expect(await readdir(join(store.paths.store, SERVICE))).toEqual([VERSION]);

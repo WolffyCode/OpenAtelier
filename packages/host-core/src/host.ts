@@ -24,7 +24,7 @@ import {
 } from './plugins/plugin-candidates.ts';
 import type { PluginCatalog } from './plugins/market/plugin-catalog.ts';
 import { PluginService, type PluginServiceStore } from './plugins/plugin-service.ts';
-import type { PluginDataLocator } from './plugins/store/disk-effects.ts';
+import type { PluginDataLocators } from './plugins/store/disk-effects.ts';
 import { preparePluginStore, type PluginStoreStartup } from './plugins/plugin-startup.ts';
 import type { RepoPluginSource } from './plugins/repo-candidate.ts';
 import { providePluginsService } from './plugins/plugins-remote.ts';
@@ -238,11 +238,10 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
   await secrets.start();
   const logger = root.logger('plugins');
   const store = new PluginStore({ home, logger });
-  const dataLocators: PluginDataLocator[] = [
-    (id) => config.filesOf(id),
-    (id) => state.filesOf(id),
-    (id) => secrets.filesOf(id),
-  ];
+  const dataLocators: PluginDataLocators = {
+    data: [(id) => config.filesOf(id), (id) => state.filesOf(id)],
+    secrets: (id) => secrets.filesOf(id),
+  };
   const prepared = await preparePluginStore({
     store,
     feed: parts.feed,

@@ -131,6 +131,7 @@ export type StoreEffect =
   | { readonly type: 'stop'; readonly id: PluginId }
   | { readonly type: 'trash-version'; readonly id: PluginId; readonly version: string }
   | { readonly type: 'trash-data'; readonly id: PluginId }
+  | { readonly type: 'trash-secrets'; readonly id: PluginId }
   | { readonly type: 'cancel-operations'; readonly id: PluginId };
 
 /** 什么都没装时的 `installed.json`。 */
@@ -363,10 +364,16 @@ function remove(draft: InstalledState, event: EventOf<'removed'>): Change {
     id: event.id,
     version,
   }));
-  return [{ type: 'stop', id: event.id }, ...deletions, { type: 'trash-data', id: event.id }];
+  return [
+    { type: 'stop', id: event.id },
+    ...deletions,
+    { type: 'trash-data', id: event.id },
+    { type: 'trash-secrets', id: event.id },
+  ];
 }
 
-// 第 13 条：卸载，只给自定义插件：两个版本目录进废纸篓，勾了的话数据也进；留一条「卸载过」的记录
+// 第 13 条：卸载，只给自定义插件：两个版本目录、密钥进废纸篓，勾了的话配置和状态也进；留一条「卸载过」的记录。密钥不管勾没勾
+// 都进：它只按插件 id 认人，留着的话别人做的、id 相同的插件装上就拿得到（需求 0254 出入第 4 条）
 function uninstall(draft: InstalledState, event: EventOf<'uninstalled'>): Change {
   const plugin = draft.plugins[event.id];
   if (plugin === undefined || plugin.kind === 'system') {
@@ -388,6 +395,7 @@ function uninstall(draft: InstalledState, event: EventOf<'uninstalled'>): Change
     { type: 'cancel-operations', id: event.id },
     { type: 'stop', id: event.id },
     ...trashes,
+    { type: 'trash-secrets', id: event.id },
     ...dataTrash,
   ];
 }

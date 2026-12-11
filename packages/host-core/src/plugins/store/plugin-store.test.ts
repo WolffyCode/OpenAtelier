@@ -618,9 +618,12 @@ describe('照状态机记事件 apply（需求 0250）', () => {
   test('几次一起调排成一队：后写的不盖掉先写的；回剩下要编排做的起停', async () => {
     const { home, trashBin } = await setUp();
     const store = new PluginStore({ logger: quietLogger, home, moveToTrash: trashInto(trashBin) });
-    await store.apply([placedEvent(V1)], []);
+    await store.apply([placedEvent(V1)], { data: [], secrets: () => [] });
     const [trial, failed] = await Promise.all([
-      store.apply([{ type: 'trial-started', id: ID, version: V1, generation: 1, at: 'a' }], []),
+      store.apply([{ type: 'trial-started', id: ID, version: V1, generation: 1, at: 'a' }], {
+        data: [],
+        secrets: () => [],
+      }),
       store.apply(
         [
           {
@@ -631,7 +634,7 @@ describe('照状态机记事件 apply（需求 0250）', () => {
             at: 'b',
           },
         ],
-        [],
+        { data: [], secrets: () => [] },
       ),
     ]);
     expect(trial.state.plugins[ID]?.trial).toBeDefined();
@@ -644,10 +647,10 @@ describe('照状态机记事件 apply（需求 0250）', () => {
   test('installed.json 内容坏了：什么都不改、不写，回没记上', async () => {
     const { home, trashBin } = await setUp();
     const store = new PluginStore({ logger: quietLogger, home, moveToTrash: trashInto(trashBin) });
-    await store.apply([placedEvent(V1)], []);
+    await store.apply([placedEvent(V1)], { data: [], secrets: () => [] });
     const broken = '{"format": 1, "plu';
     await writeFile(store.paths.installedFile, broken);
-    const change = await store.apply([{ type: 'host-stopping' }], []);
+    const change = await store.apply([{ type: 'host-stopping' }], { data: [], secrets: () => [] });
     expect(change).toMatchObject({ isRecorded: false, runtimeEffects: [] });
     expect(await readFile(store.paths.installedFile, 'utf8')).toBe(broken);
   });

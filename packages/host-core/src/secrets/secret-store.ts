@@ -130,7 +130,7 @@ export class SecretStore {
 
   /**
    * 一个插件的密钥文件在哪（不管在不在），连同写到一半留下的临时文件（也是明文）：插件仓移除、卸载插件时把它们移进
-   * 废纸篓（需求 0244 的 `PluginDataLocator`，它是同步的，所以同步列目录），由这里说，不在别处拼密钥的路径。
+   * 废纸篓（需求 0244 的 `PluginDataLocator`，它是同步的，所以同步列目录；卸载时不管勾没勾都进，需求 0254），由这里说，不在别处拼密钥的路径。
    * @throws 不是合规的插件 id 时；列目录出错（目录不在除外）时
    */
   filesOf(pluginId: PluginId): readonly string[] {

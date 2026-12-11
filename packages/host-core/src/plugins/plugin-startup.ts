@@ -6,7 +6,7 @@ import type { ReleaseIndexFeed } from '../updates/release-index-feed.ts';
 import { PluginCatalog } from './market/plugin-catalog.ts';
 import { PluginDownloads } from './market/plugin-downloads.ts';
 import { removeDelistedSystemPlugins } from './market/remove-delisted.ts';
-import type { PluginDataLocator, RuntimeEffect } from './store/disk-effects.ts';
+import type { PluginDataLocators, RuntimeEffect } from './store/disk-effects.ts';
 import type { PluginStore } from './store/plugin-store.ts';
 
 /** 整理插件仓要的东西。 */
@@ -18,7 +18,7 @@ export interface PluginStoreStartup {
   /** 下插件包的地方：主进程交来的 GitHub 根地址和代理；没有（开发版、测试 host）就用正式的根地址、直连。 */
   readonly downloads: { readonly baseUrl: string; readonly proxy: string | undefined };
   /** 插件的数据在哪：配置服务、状态服务各一份（移除系统插件时数据进废纸篓）。 */
-  readonly dataLocators: readonly PluginDataLocator[];
+  readonly dataLocators: PluginDataLocators;
   readonly logger: Pick<Logger, 'info' | 'warn'>;
   readonly timers: Pick<HostTimers, 'now'>;
 }
