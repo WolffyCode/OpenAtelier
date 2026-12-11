@@ -13,6 +13,8 @@ import {
 import { readSignedIndex, type SignedIndexReading } from '@openatelier/host-core/release-signing';
 import { compareVersions, parseVersion } from '@openatelier/sdk';
 import type { GitHubRelease, ReleaseStore } from './github-releases.ts';
+import { parseJsonOrUndefined } from './json-file.ts';
+import { type PluginCandidate, pluginEntriesOf } from './plugin-entries.ts';
 import {
   APP_ENTRY_FILE,
   appVersionOfTag,
@@ -41,15 +43,6 @@ export interface Withdrawal {
 
 const ANNOTATED_TAG = 'tag';
 
-function parseJson(bytes: Buffer): unknown {
-  try {
-    return JSON.parse(bytes.toString('utf8'));
-  } catch {
-    // 不是 JSON：当格式不对，交给 schema 报
-    return undefined;
-  }
-}
-
 /**
  * 读全部已发布的软件 release 的 `app-entry.json`。附件缺了、不合 schema、写的版本或 tag 跟 release 对不上，都直接
  * 失败：总清单是给装好的软件用的，不能悄悄少一版。
@@ -69,7 +62,7 @@ export async function readPublishedApps(
         throw new Error(`软件 release ${release.tag} 没有 ${APP_ENTRY_FILE}`);
       }
       const bytes = await store.downloadAsset(release.tag, APP_ENTRY_FILE);
-      const parsed = appEntrySchema.safeParse(parseJson(bytes));
+      const parsed = appEntrySchema.safeParse(parseJsonOrUndefined(bytes));
       if (!parsed.success) {
         throw new Error(`软件 release ${release.tag} 的 ${APP_ENTRY_FILE} 格式不对`);
       }
@@ -167,25 +160,36 @@ function withdrawnPluginsOf(
   );
 }
 
+/** 没撤回的 beta 版本。 */
+function availableBetaApps(
+  apps: readonly AppEntry[],
+  withdrawals: readonly Withdrawal[],
+): AppEntry[] {
+  const withdrawn = withdrawnVersionsOf(apps, withdrawals);
+  return apps
+    .filter((entry) => parseVersion(entry.version).channel === PUBLISHED_CHANNEL)
+    .filter((entry) => !withdrawn.has(entry.version));
+}
+
 /** 没撤回的 beta 版本里最高的那一版；一个都没有是 undefined。 */
 export function latestAvailableBeta(
   apps: readonly AppEntry[],
   withdrawals: readonly Withdrawal[],
 ): AppEntry | undefined {
-  const withdrawn = withdrawnVersionsOf(apps, withdrawals);
-  return apps
-    .filter((entry) => parseVersion(entry.version).channel === PUBLISHED_CHANNEL)
-    .filter((entry) => !withdrawn.has(entry.version))
-    .toSorted((left, right) => compareVersions(right.version, left.version))[0];
+  return availableBetaApps(apps, withdrawals).toSorted((left, right) =>
+    compareVersions(right.version, left.version),
+  )[0];
 }
 
 /**
- * 按已发布的软件条目和撤回记号算出一份总清单。插件的撤回记录写进 `withdrawn.plugins`；插件条目归 K16，现在
- * `plugins` 是 `{}`；只发 beta，`release` 是 null。
+ * 按已发布的软件条目、每个插件这次的那一版和撤回记号算出一份总清单。插件条目的 `minApp` 按没撤回的 beta 软件版本算（需求
+ * 0249）；插件的撤回记录写进 `withdrawn.plugins`；只发 beta，`release` 是 null。
  * @throws 撤回记号指向的不是已发布的软件 release 时
  */
 export function composeIndex(input: {
   readonly apps: readonly AppEntry[];
+  /** 每个插件这次的那一版（`plugin-entries.ts` 的 `readPublishedPlugins`，dry-run 时再换上待发布的）。 */
+  readonly plugins: readonly PluginCandidate[];
   readonly withdrawals: readonly Withdrawal[];
   readonly sequence: number;
   readonly generatedAt: string;
@@ -201,7 +205,10 @@ export function composeIndex(input: {
     generatedAt: input.generatedAt,
     repository: input.repository,
     app: { beta: latestAvailableBeta(input.apps, input.withdrawals) ?? null, release: null },
-    plugins: {},
+    plugins: pluginEntriesOf({
+      candidates: input.plugins,
+      apps: availableBetaApps(input.apps, input.withdrawals),
+    }),
     withdrawn: { app: withdrawnApps, plugins: withdrawnPluginsOf(input.withdrawals) },
   };
 }

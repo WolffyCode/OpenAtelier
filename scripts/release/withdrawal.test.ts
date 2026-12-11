@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { composeCurrentIndex } from './index-release.ts';
+import { NOTHING_PENDING } from './pending-release.ts';
 import { readWithdrawals } from './release-index.ts';
 import {
   closeFakeGitHubs,
@@ -41,7 +42,7 @@ function indexOf(store: FakeReleaseStore, repository: string) {
     store,
     repository,
     githubRepository: TEST_GITHUB_REPOSITORY,
-    pending: undefined,
+    pending: NOTHING_PENDING,
     now: NOW,
   });
 }

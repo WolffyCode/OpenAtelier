@@ -130,6 +130,7 @@ async function seedCurrentIndex(store: FakeReleaseStore): Promise<void> {
   const bytes = jsonFileBytes(
     composeIndex({
       apps,
+      plugins: [],
       withdrawals: [],
       sequence: 1,
       generatedAt: '2026-12-12T08:05:00.000Z',

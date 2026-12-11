@@ -20,6 +20,7 @@ import {
   type Withdrawal,
 } from './release-index.ts';
 import { PIPELINE_ENV, verifyPassedFile } from './pipeline-environment.ts';
+import { readPublishedPlugins } from './plugin-entries.ts';
 import { type PluginPlan, planPlugins, pluginPlanSchema } from './plugin-plan.ts';
 import { decideVersion, type PublishedVersion, type ReleaseDecision } from './version-gate.ts';
 import { APP_ENTRY_FILE, appTagOf, PUBLISHED_CHANNEL } from './release-tags.ts';
@@ -145,6 +146,7 @@ async function isIndexCurrent(input: {
   }
   const recomputed = composeIndex({
     apps: input.published.map((app) => app.entry),
+    plugins: await readPublishedPlugins(input),
     withdrawals: input.withdrawals,
     sequence: latest.index.sequence,
     generatedAt: latest.index.generatedAt,

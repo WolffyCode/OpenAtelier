@@ -323,12 +323,13 @@ jobs:
 
   index:
     needs: [plan, build, publish, build-plugin, sign-plugin, publish-plugins]
-    # 软件要发、线上的总清单不是最新的、或者这次发了插件才跑；软件的 job 没跑（只补总清单、dry-run）也照样跑、失败了就不跑。
-    # 插件的 job 只等它们跑完、不要求成功：插件挂了不能挡住软件的总清单（总清单从已发布的 release 整份重算，插件发到一半
-    # 也算不错）
+    # 软件要发、线上的总清单不是最新的、这次发了插件、或者 dry-run 有插件要发（看发出去的总清单是什么样）才跑；软件的 job
+    # 没跑（只补总清单、dry-run）也照样跑、失败了就不跑。插件的 job 只等它们跑完、不要求成功：插件挂了不能挡住软件的总清单
+    # （总清单从已发布的 release 整份重算，插件发到一半也算不错）
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
-      (needs.plan.outputs.index == 'rebuild' || needs.publish-plugins.outputs.published == 'true') &&
+      (needs.plan.outputs.index == 'rebuild' || needs.publish-plugins.outputs.published == 'true' ||
+      (needs.plan.outputs.is-publishing != 'true' && needs.plan.outputs.plugins != '[]')) &&
       contains(fromJSON('["success", "skipped"]'), needs.build.result) &&
       contains(fromJSON('["success", "skipped"]'), needs.publish.result)
     runs-on: ubuntu-24.04
@@ -359,9 +360,11 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: 构建 vendor
         run: pnpm run build:vendor
-      # dry-run 时这一版还没发布，拿这次的 plan 和打包结果当作已发布的一起算
+      # dry-run 时这一版软件、这次的插件还没发布，拿这次的 plan、打包结果和签好的插件当作已发布的一起算
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.plan.outputs.app-decision == 'publish' && needs.plan.outputs.is-publishing != 'true'
+        if: >-
+          needs.plan.outputs.is-publishing != 'true' &&
+          (needs.plan.outputs.app-decision == 'publish' || needs.plan.outputs.plugins != '[]')
         with:
           name: plan
           path: ${{ runner.temp }}/pending
@@ -370,11 +373,23 @@ jobs:
         with:
           name: app-result
           path: ${{ runner.temp }}/pending
+      # 每个签名 job 的产物下到各自以产物名命名的子目录里（跟 publish-plugins 一样）。签名 job 全挂了一个都没匹配到时
+      # 这一步不失败（download-artifact v8 按 pattern 过滤后是 0 个就什么都不下），目录也不会建，下一步照样带上参数
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.plugins != '[]' && needs.plan.outputs.is-publishing != 'true'
+        with:
+          pattern: signed-plugin-*
+          path: ${{ runner.temp }}/pending/signed
       - name: 重算总清单
         run: |
           pending=()
+          # dry-run 都带上插件目录：plan 里要构建的插件少了产物，由重算那一步报是哪个、为什么这次一个都不算
+          if [ -f "$RUNNER_TEMP/pending/plan.json" ]; then
+            mkdir -p "$RUNNER_TEMP/pending/signed"
+            pending+=(--pending-plan "$RUNNER_TEMP/pending/plan.json" --pending-plugins "$RUNNER_TEMP/pending/signed")
+          fi
           if [ -f "$RUNNER_TEMP/pending/result.json" ]; then
-            pending=(--pending-plan "$RUNNER_TEMP/pending/plan.json" --pending-result "$RUNNER_TEMP/pending/result.json")
+            pending+=(--pending-result "$RUNNER_TEMP/pending/result.json")
           fi
           pnpm release:build-index --dir "$RUNNER_TEMP/index" "${pending[@]}"
         env:

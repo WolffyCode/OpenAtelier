@@ -27,8 +27,9 @@ export function appBuildInfoOf(input: {
     commit: input.commit,
     builtAt: input.builtAt,
     identity: RELEASE_IDENTITIES[channel],
-    // 页面包写进 app.json 的是页面那一侧的范围（需求 0242）
+    // 页面包写进 app.json 的是页面那一侧的范围（需求 0242）；主机那一侧另写一项，发布时两边一起算插件的 minApp（需求 0249）
     pluginApi: PLUGIN_API_LEVELS.page,
+    hostPluginApi: PLUGIN_API_LEVELS.host,
     dataFormats: { canvas: WORKBENCH_STORAGE_VERSION },
     hasTestHooks: input.hasTestHooks,
     releaseKeys: input.releaseKeys,

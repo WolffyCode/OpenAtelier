@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { signIndex } from '@openatelier/host-core/release-signing';
 import { afterEach, describe, expect, test } from 'vitest';
 import { composeCurrentIndex, publishIndex } from './index-release.ts';
+import { NOTHING_PENDING } from './pending-release.ts';
 import { jsonFileBytes } from './json-file.ts';
 import { INDEX_FILE, INDEX_SIGNATURE_FILE } from './release-tags.ts';
 import {
@@ -49,7 +50,7 @@ describe('按 GitHub 上现在的样子重算总清单', () => {
       store,
       repository: repositoryWithWithdrawal('app-v0.2.0-beta'),
       githubRepository: TEST_GITHUB_REPOSITORY,
-      pending: undefined,
+      pending: NOTHING_PENDING,
       now: NOW,
     });
     expect(index.sequence).toBe(5);
@@ -65,7 +66,7 @@ describe('按 GitHub 上现在的样子重算总清单', () => {
       store,
       repository: repositoryWithWithdrawal(undefined),
       githubRepository: TEST_GITHUB_REPOSITORY,
-      pending: appEntryFixture('0.1.1-beta'),
+      pending: { app: appEntryFixture('0.1.1-beta'), plugins: [] },
       now: NOW,
     });
     expect(index.sequence).toBe(1);
@@ -97,7 +98,7 @@ async function signedIndexIn(store: FakeReleaseStore) {
     store,
     repository: repositoryWithWithdrawal(undefined),
     githubRepository: TEST_GITHUB_REPOSITORY,
-    pending: undefined,
+    pending: NOTHING_PENDING,
     now: NOW,
   });
   const directory = newDirectory();

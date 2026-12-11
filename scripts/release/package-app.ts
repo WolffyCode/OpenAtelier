@@ -27,6 +27,7 @@ import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import type { PluginApiRange } from '@openatelier/protocol';
 import { coreVersionOf } from '@openatelier/sdk';
 import { readEngineDeclaration } from '../lib/engine-declaration.ts';
 import { releaseIconOf } from '@openatelier/desktop/app-icons';
@@ -92,7 +93,11 @@ function releaseKeysOf(options: Options): ReleaseKeys | null {
   return { certificateSha1, indexPublicKey };
 }
 
-function buildWeb(webDirectory: string, options: Options): AppBuildInfo {
+/** 这次刚构建的 app.json：只为读旧包才让 hostPluginApi 可缺（desktop-bridge.ts），这次构建的一定有。 */
+type BuiltAppInfo = AppBuildInfo & { readonly hostPluginApi: PluginApiRange };
+
+/** @throws 构建失败、app.json 不对、没写 hostPluginApi 时 */
+function buildWeb(webDirectory: string, options: Options): BuiltAppInfo {
   const releaseKeys = releaseKeysOf(options);
   const env = {
     ...process.env,
@@ -114,7 +119,12 @@ function buildWeb(webDirectory: string, options: Options): AppBuildInfo {
     ],
     env,
   );
-  return parseAppBuildInfo(readFileSync(join(webDirectory, APP_INFO_FILE), 'utf8'));
+  const info = parseAppBuildInfo(readFileSync(join(webDirectory, APP_INFO_FILE), 'utf8'));
+  const { hostPluginApi } = info;
+  if (hostPluginApi === undefined) {
+    throw new Error(`${APP_INFO_FILE} 里没有 hostPluginApi：构建出了错`);
+  }
+  return { ...info, hostPluginApi };
 }
 
 function writeAppPackage(appDirectory: string, info: AppBuildInfo): void {
@@ -516,6 +526,7 @@ async function packageApp(options: Options): Promise<void> {
       platform: PLATFORM,
       minimumOS: MINIMUM_SYSTEM_VERSION,
       pluginApi: info.pluginApi,
+      hostPluginApi: info.hostPluginApi,
       dataFormats: info.dataFormats,
       zip: { path: zipPath, name: basename(zipPath), size, sha256 },
     });

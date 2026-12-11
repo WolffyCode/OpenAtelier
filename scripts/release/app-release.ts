@@ -41,6 +41,7 @@ export function appEntryOf(input: {
     publishedAt: input.publishedAt,
     minimumOS: result.minimumOS,
     pluginApi: result.pluginApi,
+    hostPluginApi: result.hostPluginApi,
     dataFormats: result.dataFormats,
     files: { [result.platform]: { name, size, sha256 } },
     changes: [...app.changes],
