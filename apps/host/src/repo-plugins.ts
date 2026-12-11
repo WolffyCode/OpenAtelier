@@ -28,7 +28,7 @@ const PLUGINS_ROOT = join(REPOSITORY_ROOT, 'plugins');
 const BUILD_SCRIPT = join(REPOSITORY_ROOT, 'scripts', 'plugins', 'build-repo-plugin.ts');
 const SOURCE_MANIFEST_FILE = 'plugin.json';
 const SECOND_FORMAT = 2;
-/** 每个仓库插件留最近两代：页面可能还在用上一代，换代时不能马上删。 */
+/** 每个仓库插件留最近两代：换代时上一代的后台部分还在停，它的代码可能还在按需 import 版本目录里的文件，不能马上删。 */
 const KEPT_GENERATIONS = 2;
 /** 存一下文件编辑器会连着写好几次，等安静下来再构建。 */
 const REBUILD_DELAY_MS = 300;

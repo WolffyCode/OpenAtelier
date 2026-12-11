@@ -52,7 +52,7 @@ export async function preparePluginStore(
     }
   } catch (error) {
     isReadable = false;
-    logger.warn('读不了插件仓的 installed.json，这次不登记插件仓里的插件：%s', String(error));
+    logger.warn('整理插件仓出错，这次不登记插件仓里的插件：%s', String(error));
   }
   const catalog = new PluginCatalog({
     feed: startup.feed,

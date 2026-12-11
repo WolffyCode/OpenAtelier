@@ -375,9 +375,12 @@ describe('仓库插件换代（需求 0242）', () => {
       generation: 2,
     });
 
+    const replaced = new Promise((resolve) => plugins.onRegistryChange(resolve));
+
     repo.built(second);
 
-    await vi.waitFor(() => expect(hub.isAvailable('alice.repo/second')).toBe(true));
+    await replaced;
+    expect(hub.isAvailable('alice.repo/second')).toBe(true);
     expect(hub.isAvailable('alice.repo/first')).toBe(false);
     expect(pushed).toHaveBeenCalledTimes(1);
     expect(pushed).toHaveBeenCalledWith([

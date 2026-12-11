@@ -175,7 +175,7 @@ test(
       expect(entryIn(welcome.plugins, DEMO_BACKEND.id)).toBeUndefined();
       expect(welcome.services[DEMO_BACKEND.service]).toBeUndefined();
       const line = await waitUntil(
-        () => logLineWith(host, '读不了插件仓的 installed.json'),
+        () => logLineWith(host, '整理插件仓出错'),
         '日志里记下插件仓读不出',
       );
       expect(line).toContain('EISDIR');

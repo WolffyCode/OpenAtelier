@@ -134,7 +134,7 @@ describe('待改造插件的名单（需求 0242）', () => {
     ).toEqual(['public-plugin']);
   });
 
-  test('基准上没有名单：长期分支上都没有是引入名单的这一次，用现在这份；某条长期分支上有了是基准取错了', () => {
+  test('基准上没有名单：长期分支上都没有是引入名单的这一次（不拿名单比）；某条长期分支上有了是基准取错了', () => {
     const lookup = {
       baseSource: undefined,
       longLivedRefs: ['alpha', 'next/plugin-skeleton', 'origin/next/plugin-skeleton'],
