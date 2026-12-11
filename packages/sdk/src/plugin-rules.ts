@@ -44,7 +44,8 @@ export interface RuleOccupant {
  * - `version-too-low`：口子的版本不够贡献方要的（`wanted`、`provided`）
  * - `not-allowed`：贡献方的种类不在口子的 `allow` 里
  * - `taken`：`declared` 的口子里这一位置被系统、官方插件占着，没写 `takes: <它>`；`never` 的口子里已经有人（`by`）
- * - `bad-takes`：`takes` 写的不是占着这一位置的那个插件（`by` 是真占着的，没人占时是空）
+ * - `bad-takes`：`takes` 写的不是占着这一位置的那个插件（`by` 是真占着的）。这一位置没人占时不拒：注册阶段受登记先后、
+ *   停用影响，被顶替的插件不在就当普通条目登记；装的时候（K9）再严格核（主对话 2026-12-11 定）
  * - `bad-entry`：静态字段对不上口子的 `entry`（`message`）
  */
 export type EntryRejection =
@@ -52,7 +53,7 @@ export type EntryRejection =
   | { readonly reason: 'version-too-low'; readonly wanted: string; readonly provided: string }
   | { readonly reason: 'not-allowed'; readonly kind: PluginKind }
   | { readonly reason: 'taken'; readonly by: PluginId }
-  | { readonly reason: 'bad-takes'; readonly by: PluginId | undefined }
+  | { readonly reason: 'bad-takes'; readonly by: PluginId }
   | { readonly reason: 'bad-entry'; readonly message: string };
 
 // 「内置的」：系统插件、官方插件占着的位置，别人要占得写明顶替谁（设计第 5.5 节）
@@ -91,13 +92,12 @@ function takeoverRejection(
   takes: unknown,
   occupant: RuleOccupant | undefined,
 ): EntryRejection | undefined {
-  const occupantId = occupant?.owner.id;
-  const hasTakes = takes !== undefined;
-  if (hasTakes && takes !== occupantId) {
-    return { reason: 'bad-takes', by: occupantId };
-  }
   if (occupant === undefined) {
     return undefined;
+  }
+  const hasTakes = takes !== undefined;
+  if (hasTakes && takes !== occupant.owner.id) {
+    return { reason: 'bad-takes', by: occupant.owner.id };
   }
   const takeover = point.spec.takeover ?? 'open';
   if (takeover === 'never') {

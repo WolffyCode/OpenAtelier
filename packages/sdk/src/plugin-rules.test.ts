@@ -120,7 +120,18 @@ describe('条目能不能登记（需求 0252 A10）', () => {
     ).toBeUndefined();
   });
 
-  test('takes 写的不是占着这一位置的：拒', () => {
+  test('takes 写的不是占着这一位置的：拒，写清真占着的是谁', () => {
+    expect(
+      checkExtensionEntry({
+        point: point(),
+        contributor: personal,
+        entry: { id: 'plain', title: '直接说', takes: 'openatelier.demo-card' },
+        occupant: { owner: demoService },
+      }),
+    ).toEqual({ reason: 'bad-takes', by: 'openatelier.demo-service' });
+  });
+
+  test('takes 写的插件不在、这一位置没人占：注册时接受（装的时候 K9 再严格核）', () => {
     expect(
       checkExtensionEntry({
         point: point(),
@@ -128,7 +139,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
         entry: { id: 'loud', title: '大声说', takes: 'openatelier.demo-card' },
         occupant: undefined,
       }),
-    ).toEqual({ reason: 'bad-takes', by: undefined });
+    ).toBeUndefined();
   });
 
   test('declared 的口子里占个人插件的位置不用写 takes', () => {

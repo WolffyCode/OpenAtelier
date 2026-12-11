@@ -155,6 +155,42 @@ describe('登记和挑选', () => {
     expect(registry.rejections()).toEqual([]);
   });
 
+  test('换登记的顺序结果一样：登记着的条目、还拒着的都一样（不用 batch 一个个登记也是）', () => {
+    const takes = plugin('tester.takes', 'personal', {
+      [GREETERS]: [{ id: 'plain', takes: 'openatelier.demo-service' }],
+    });
+    const plain = plugin('tester.plain', 'personal', { [GREETERS]: [{ id: 'plain' }] });
+    const orders = [
+      [owner, takes, plain],
+      [owner, plain, takes],
+      [takes, owner, plain],
+      [takes, plain, owner],
+      [plain, owner, takes],
+      [plain, takes, owner],
+    ];
+    const outcomes = orders.map((order) => {
+      const { registry } = setUp();
+      for (const each of order) {
+        registry.register(each);
+      }
+      return { items: idsAndOwners(registry), rejections: registry.rejections() };
+    });
+
+    for (const outcome of outcomes) {
+      expect(outcome).toEqual({
+        items: ['plain@tester.takes'],
+        rejections: [
+          {
+            plugin: 'tester.plain',
+            point: GREETERS,
+            entry: 'plain',
+            rejection: { reason: 'taken', by: 'openatelier.demo-service' },
+          },
+        ],
+      });
+    }
+  });
+
   test('rejections() 是现在还拒着的：占位的撤掉以后不再列着', () => {
     const { registry } = setUp();
     registry.register(owner);
