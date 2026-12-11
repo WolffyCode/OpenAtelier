@@ -1,0 +1,31 @@
+.track {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 14px;
+  touch-action: none;
+}
+
+.track i {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  width: 3px;
+  border-radius: 9px;
+  background: var(--oa-wash-3);
+  transition:
+    width 0.18s var(--oa-ease),
+    background 0.25s;
+}
+
+.scrolling i {
+  background: color-mix(in srgb, var(--oa-fg) 28%, transparent);
+}
+
+.track:hover i,
+.dragging i {
+  width: 7px;
+  background: color-mix(in srgb, var(--oa-fg) 40%, transparent);
+}

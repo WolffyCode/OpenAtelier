@@ -1,0 +1,261 @@
+/* 弹层按它旁边的按钮摆，按钮和弹层包在一起 */
+.anchor {
+  display: inline-flex;
+}
+
+.quietButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  user-select: none;
+  height: calc(var(--oa-row) - 8px);
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--oa-fg-xmuted);
+  font: inherit;
+  font-size: var(--oa-text-xs);
+  cursor: pointer;
+}
+
+.quietButton:hover {
+  background: var(--oa-wash-2);
+  color: var(--oa-fg);
+}
+
+/*
+ * 自己发的一条下面：位置一直留着，出来时不把下面的顶下去。按钮下半截挂在这一条外面、伸进下一条上头的空里，
+ * 所以按钮那一层脱离文档流贴在右边，这一条只留出按钮露在里面的那一截（按钮高减 13px）。
+ * 下一条在列表里排在后面、会画在按钮上面，挂出去的那半截就点不中（界面字号 14 时按钮正中都落在那半截里，需求 0154）：
+ * 抬到同一层的行上面
+ */
+.rewind {
+  position: relative;
+  z-index: 1;
+  height: max(0px, calc(var(--oa-row) - 21px));
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.rewind > .anchor {
+  position: absolute;
+  top: 1px;
+  right: -4px;
+}
+
+.shown,
+.rewind:focus-within,
+:hover > .rewind {
+  opacity: 1;
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 5px;
+}
+
+.menuNote {
+  padding: 5px 9px 7px;
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-text-xs);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--oa-fg);
+  font: inherit;
+  font-size: var(--oa-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuItem:hover,
+.menuItem:focus-visible {
+  background: var(--oa-wash-2);
+}
+
+.menuItem > svg {
+  color: var(--oa-fg-muted);
+}
+
+.panel {
+  min-width: 190px;
+  max-width: 320px;
+  padding: 11px 14px;
+  font-size: var(--oa-text-sm);
+}
+
+.panelTitle {
+  font-weight: 500;
+}
+
+.panelNote {
+  color: var(--oa-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.panelSection {
+  margin: 10px 0 4px;
+  padding-top: 9px;
+  border-top: 1px solid var(--oa-wash-2);
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-text-xs);
+}
+
+.metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.metrics > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 22px;
+}
+
+.metrics dt {
+  flex: none;
+  color: var(--oa-fg-muted);
+}
+
+.metrics dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.ok {
+  color: var(--oa-accent-bright);
+}
+
+.warning {
+  color: var(--oa-warning);
+}
+
+.danger {
+  color: var(--oa-danger);
+}
+
+/* 上下文用量的小圆圈 */
+.ring {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: min(28px, calc(var(--oa-row) - 2px));
+  height: min(28px, calc(var(--oa-row) - 2px));
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--oa-fg-muted);
+  cursor: pointer;
+}
+
+.ring:hover {
+  background: var(--oa-wash-2);
+}
+
+.filling {
+  color: var(--oa-warning);
+}
+
+.full {
+  color: var(--oa-danger);
+}
+
+.ringTrack,
+.ringFill {
+  fill: none;
+  stroke-width: 2.4;
+}
+
+.ringTrack {
+  stroke: var(--oa-wash-4);
+}
+
+.ringFill {
+  stroke: currentColor;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  transition: stroke-dasharray 0.4s var(--oa-ease);
+}
+
+.chevron {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--oa-fg-xmuted);
+  transition: transform 0.18s var(--oa-ease);
+}
+
+.open .chevron {
+  transform: rotate(90deg);
+}
+
+/* 后台任务的列表 */
+.works {
+  max-height: 160px;
+  overflow: auto;
+  padding: 0 6px 6px 12px;
+}
+
+.work {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.work > svg {
+  flex: none;
+  color: var(--oa-fg-muted);
+}
+
+.workName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oa-code-fg);
+  font: var(--oa-text-xs) / 1.5 var(--oa-font-code);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workTime {
+  flex: none;
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse,
+  .ringFill {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* 分叉发出去以后、新对话打开之前，图标转着 */
+.forking {
+  display: inline-flex;
+  animation: fork-spin 0.9s linear infinite;
+}
+
+@keyframes fork-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

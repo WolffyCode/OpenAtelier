@@ -1,0 +1,149 @@
+.squares {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 2px 12px 11px;
+}
+
+.squares > i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3.5px;
+  background: var(--oa-wash-3);
+}
+
+.squares > .passedSquare {
+  background: var(--oa-success);
+}
+
+.squares > .failedSquare {
+  background: var(--oa-danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--oa-danger) 25%, transparent);
+}
+
+.failure {
+  padding: 8px 12px;
+  border-top: 1px solid var(--oa-code-border);
+}
+
+.failureName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  overflow-wrap: anywhere;
+}
+
+.values {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: 6px 0 0;
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-code);
+  line-height: 1.65;
+}
+
+.values dt {
+  color: var(--oa-fg-xmuted);
+  font-family: var(--oa-font-ui);
+}
+
+.values dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.expected {
+  color: var(--oa-diff-added-fg);
+}
+
+.received {
+  color: var(--oa-diff-removed-fg);
+}
+
+.errorMessage {
+  max-height: 120px;
+  padding: 0 12px 9px 34px;
+  overflow: auto;
+  color: var(--oa-danger-soft-fg);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-code);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.frames {
+  position: relative;
+  padding-bottom: 8px;
+}
+
+/* 一层一层从上到下的那根线 */
+.frames::before {
+  position: absolute;
+  top: 6px;
+  bottom: 14px;
+  left: 18px;
+  width: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--oa-danger) 22%, transparent);
+  content: '';
+}
+
+.frame,
+.foreign {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 3px 12px 3px 34px;
+  color: var(--oa-fg-xmuted);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-sm);
+  line-height: 1.6;
+  text-align: left;
+}
+
+.frame::before {
+  position: absolute;
+  left: 15px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--oa-outline);
+  /* 点外面一圈面板底色，压在那根线上分得开 */
+  box-shadow: 0 0 0 2px var(--oa-code-surface);
+  content: '';
+}
+
+.ownFrame {
+  color: var(--oa-fg);
+}
+
+.ownFrame::before {
+  background: var(--oa-danger);
+}
+
+.frameName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foreign {
+  border: 0;
+  background: none;
+  font-family: var(--oa-font-ui);
+  cursor: pointer;
+}
+
+.foreign:hover {
+  color: var(--oa-fg);
+}

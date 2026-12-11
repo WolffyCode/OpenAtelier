@@ -1,0 +1,29 @@
+/* 拖着文件进来时盖在整张 agent对话框上（照内部引擎客户端的整块放置区）：底色压暗，正中一个回形针和一句话 */
+.backdrop {
+  position: absolute;
+  inset: 6px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed color-mix(in srgb, var(--oa-accent-bright) 55%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--oa-canvas) 86%, transparent);
+  color: var(--oa-accent-bright);
+  font-size: var(--oa-text-sm);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  /* 淡出完再藏起来，读屏和「看不看得见」才跟着对 */
+  transition:
+    opacity 0.15s,
+    visibility 0s linear 0.15s;
+}
+
+.shown {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.15s;
+}

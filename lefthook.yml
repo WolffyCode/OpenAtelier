@@ -9,6 +9,7 @@ pre-commit:
       glob: '*.{ts,tsx}'
       exclude:
         - 'vendor/**'
+        - 'uninstalled-plugins/**'
       run: node_modules/.bin/oxlint --type-aware --fix {staged_files}
       stage_fixed: true
     - name: 密钥
