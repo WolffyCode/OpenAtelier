@@ -506,6 +506,41 @@ describe('仓库插件换代（需求 0242）', () => {
     expect(plugins.registeredFiles('alice.repo', VERSION, 1)).toBeUndefined();
   });
 
+  test('旧的一代起到一半就换代：门面槽 starting → updating → online，中间不短暂变 offline（0252 复审建议 1）', async () => {
+    const directory = await scratch();
+    // 起到一半：apply 等着这道闸，换代开始以后才放开，这时旧的一代已经被撤下了
+    const gate = Promise.withResolvers<void>();
+    const stuck = await candidateOf(directory, {
+      id: 'alice.repo',
+      host: { apply: () => gate.promise },
+      services: ['alice.repo/echo'],
+    });
+    const repo = repoBuilds();
+    const { plugins, hub } = await startPlugins([stuck], { repoPlugins: repo.source });
+    const states: string[] = [];
+    hub.onChange((name) => {
+      const state = hub.statuses()[name]?.state;
+      if (name === 'alice.repo/echo' && state !== undefined && state !== states.at(-1)) {
+        states.push(state);
+      }
+    });
+    const activating = plugins.activate('alice.repo');
+    await vi.waitFor(() => expect(states).toEqual(['starting']));
+    const second = await candidateOf(directory, {
+      id: 'alice.repo',
+      ...providing('alice.repo/echo'),
+      generation: 2,
+    });
+
+    repo.built(second);
+    await vi.waitFor(() => expect(states).toEqual(['starting', 'updating']));
+    gate.resolve();
+
+    await vi.waitFor(() => expect(hub.isAvailable('alice.repo/echo')).toBe(true));
+    expect(states).toEqual(['starting', 'updating', 'online']);
+    await activating;
+  });
+
   test('重新构建失败：接着用上一代，注册表不推；停下以后不再跟着仓库', async () => {
     const first = await candidateOf(await scratch(), {
       id: 'alice.repo',
