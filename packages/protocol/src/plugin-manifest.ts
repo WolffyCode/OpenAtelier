@@ -246,7 +246,7 @@ const sourceManifestShape = {
       extensions: z.record(extensionPointNameSchema, z.array(extensionEntrySchema)).optional(),
     })
     .optional(),
-  /** 作者自己写的触发条件：`startupFinished`、`schedule:<秒>`（骨架只认格式）。 */
+  /** 作者自己写的触发条件：{@link STARTUP_FINISHED_CONDITION}、`schedule:<秒>`（骨架只认格式）。 */
   activation: z.array(z.string()).optional(),
 };
 
@@ -385,6 +385,10 @@ export type Registrations = z.output<typeof registrationsSchema>;
 
 /** 触发条件（设计第 4.2 节）的写法只在这里：host 起来（系统插件）。 */
 export const STARTUP_CONDITION = 'startup';
+/** 作者写的触发条件：软件起好以后。骨架只认格式、不触发它；确认卡照它写「软件一开就在后台跑」（需求 0254）。 */
+export const STARTUP_FINISHED_CONDITION = 'startupFinished';
+/** 作者写的触发条件 `schedule:<秒>`：每隔这么久跑一次。骨架只认格式、不触发它；确认卡照它写（需求 0254）。 */
+export const SCHEDULE_CONDITION_PREFIX = 'schedule:';
 const COMPONENT_CONDITION_PREFIX = 'component:';
 const EXTENSION_CONDITION_PREFIX = 'extension:';
 // 内核开的口子：被查的时候不用叫醒谁（内核自己一直在）

@@ -1,0 +1,227 @@
+import { randomUUID } from 'node:crypto';
+import { RemoteError, type PluginId } from '@openatelier/protocol';
+import type { HostTimers } from '../../timers.ts';
+
+/**
+ * 一个操作现在走到哪（插件列表的 `operation.kind`）：下载中（带进度）、校验中、等你确认（带卡）、排队等换上、换上中。
+ */
+export type OperationStep =
+  | { readonly kind: 'downloading'; readonly progress: number }
+  | { readonly kind: 'verifying' }
+  | { readonly kind: 'awaiting-confirm'; readonly cardId: string }
+  | { readonly kind: 'queued' }
+  | { readonly kind: 'swapping' };
+
+/** 进行中的一个操作：管哪几个插件、走到哪、取消它的信号。 */
+export interface Operation {
+  readonly id: string;
+  readonly pluginIds: readonly PluginId[];
+  readonly signal: AbortSignal;
+  readonly step: OperationStep;
+}
+
+interface Running {
+  readonly id: string;
+  readonly pluginIds: readonly PluginId[];
+  readonly controller: AbortController;
+  step: OperationStep;
+}
+
+/** 软件换包前关上队列的回答（K19 经 `host.sock` 的 `holdPlugins` 转给主进程）。 */
+export type HoldAnswer = 'held' | 'busy';
+
+/** 关着的队列没人打开时，过这么久自己打开（设计第 10.4 节：主进程崩了也不能一直关着）。 */
+export const HOLD_LIMIT_MS = 120_000;
+
+function canceled(): RemoteError {
+  return new RemoteError({ code: 'CANCELED', message: '操作取消了' });
+}
+
+// 取消时就 reject 的 promise；没人等它时 reject 也不算没处理
+function abortionOf(signal: AbortSignal): Promise<never> {
+  const { promise, reject } = Promise.withResolvers<never>();
+  promise.catch(() => undefined);
+  signal.addEventListener('abort', () => reject(canceled()), { once: true });
+  return promise;
+}
+
+/**
+ * 一台主机一个的插件操作队列（需求 0254，设计第 10.4、10.6 节）：记着每个进行中的操作走到哪、同一个插件同时只有一个操作；
+ * 换上那一步全主机排一个队，一次只换一个。软件要换包时关上（`holdForAppSwap`）：有正在换的马上回 `busy`、不等；
+ * 关着时下载、校验、出卡照常，换上那一步等队列打开（出入第 7 条）。
+ */
+export class OperationQueue {
+  private readonly timers: Pick<HostTimers, 'schedule'>;
+  private readonly running = new Map<string, Running>();
+  private readonly listeners = new Set<() => void>();
+  private swapping: Promise<void> = Promise.resolve();
+  private isSwapInProgress = false;
+  private hold: { readonly opened: Promise<void>; readonly open: () => void } | undefined;
+  private cancelHoldLimit: (() => void) | undefined;
+
+  constructor(timers: Pick<HostTimers, 'schedule'>) {
+    this.timers = timers;
+  }
+
+  /**
+   * 开一个操作，管 `pluginIds` 这几个插件；马上回，操作 id 交给页面。
+   * @throws `CONFLICT` 其中有插件已经有操作在进行
+   */
+  begin(pluginIds: readonly PluginId[], firstStep: OperationStep): Operation {
+    const busy = pluginIds.find((id) => this.operationOf(id) !== undefined);
+    if (busy !== undefined) {
+      throw new RemoteError({ code: 'CONFLICT', message: `正在进行别的操作：${busy}，等它完成` });
+    }
+    const running: Running = {
+      id: randomUUID(),
+      pluginIds: [...pluginIds],
+      controller: new AbortController(),
+      step: firstStep,
+    };
+    this.running.set(running.id, running);
+    this.notify();
+    return this.viewOf(running);
+  }
+
+  /** 操作走到下一步。已经结束、取消的不理。 */
+  advance(operationId: string, step: OperationStep): void {
+    const running = this.running.get(operationId);
+    if (running === undefined || running.controller.signal.aborted) {
+      return;
+    }
+    running.step = step;
+    this.notify();
+  }
+
+  /** 操作结束（做完、失败、取消都算）：插件空出来。 */
+  finish(operationId: string): void {
+    if (this.running.delete(operationId)) {
+      this.notify();
+    }
+  }
+
+  /**
+   * 排队换上：等前面的换完、等队列打开（软件换包前关着），再跑 `swap`。排队时取消了就不跑、抛 `CANCELED`；换上中取消不了。
+   * @throws `CANCELED` 排队时被取消；`swap` 抛的原样抛
+   */
+  async swap<T>(operationId: string, swap: () => Promise<T>): Promise<T> {
+    const running = this.runningOf(operationId);
+    this.advance(operationId, { kind: 'queued' });
+    const previous = this.swapping;
+    const { promise: done, resolve: release } = Promise.withResolvers<void>();
+    this.swapping = previous.then(() => done);
+    let isMine = false;
+    try {
+      // 排队时取消马上生效；后面排着的照样等前面这一个（`this.swapping` 挂在 `previous` 后面）
+      const turn = previous.then(() => this.hold?.opened);
+      await Promise.race([turn, abortionOf(running.controller.signal)]);
+      isMine = true;
+      this.isSwapInProgress = true;
+      this.advance(operationId, { kind: 'swapping' });
+      return await swap();
+    } finally {
+      // 排队时被取消的没换过，别把正在换的那一个的标记清掉
+      if (isMine) {
+        this.isSwapInProgress = false;
+      }
+      release();
+    }
+  }
+
+  /**
+   * 取消一个操作（P6）：下载中、校验中、等确认、排队中都能取消，做这个操作的一方收到 `signal` 自己收拾；没有这个操作不理。
+   * @throws `CONFLICT` 已经在换上了
+   */
+  cancel(operationId: string): void {
+    const running = this.running.get(operationId);
+    if (running === undefined) {
+      return;
+    }
+    if (running.step.kind === 'swapping') {
+      throw new RemoteError({ code: 'CONFLICT', message: '已经在换上了，取消不了' });
+    }
+    running.controller.abort(canceled());
+  }
+
+  /** 取消这个插件进行中的操作（卸载确认时，设计第 10.6 节第 13 条）；换上中的不动。 */
+  cancelFor(id: PluginId, except: string): void {
+    for (const running of this.running.values()) {
+      const isOther = running.id !== except && running.pluginIds.includes(id);
+      if (isOther && running.step.kind !== 'swapping') {
+        running.controller.abort(canceled());
+      }
+    }
+  }
+
+  /** 这个插件进行中的操作；没有是 undefined。 */
+  operationOf(id: PluginId): Operation | undefined {
+    const running = [...this.running.values()].find((candidate) =>
+      candidate.pluginIds.includes(id),
+    );
+    return running === undefined ? undefined : this.viewOf(running);
+  }
+
+  /**
+   * 软件换包前关上（K19 的 `holdPlugins`）：有正在换的马上回 `busy`、不等；没有就关上回 `held`，之后排到的换上等着。
+   * 关着 {@link HOLD_LIMIT_MS} 没人打开就自己打开。已经关着的再关一次，重新计时。
+   */
+  holdForAppSwap(): HoldAnswer {
+    if (this.isSwapInProgress) {
+      return 'busy';
+    }
+    if (this.hold === undefined) {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      this.hold = { opened: promise, open: resolve };
+    }
+    this.cancelHoldLimit?.();
+    this.cancelHoldLimit = this.timers.schedule(() => this.release(), HOLD_LIMIT_MS);
+    this.notify();
+    return 'held';
+  }
+
+  /** 打开（K19 的 `releasePlugins`，或者关着太久自己开）：等着的换上接着走。没关着不理。 */
+  release(): void {
+    this.cancelHoldLimit?.();
+    this.cancelHoldLimit = undefined;
+    const hold = this.hold;
+    this.hold = undefined;
+    hold?.open();
+    if (hold !== undefined) {
+      this.notify();
+    }
+  }
+
+  /** 是不是关着（插件列表出「软件正在更新」的提示）。 */
+  isHeld(): boolean {
+    return this.hold !== undefined;
+  }
+
+  /** 操作、开关变了就调；回取消的函数。 */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private runningOf(operationId: string): Running {
+    const running = this.running.get(operationId);
+    if (running === undefined) {
+      throw canceled();
+    }
+    return running;
+  }
+
+  private viewOf(running: Running): Operation {
+    return {
+      id: running.id,
+      pluginIds: running.pluginIds,
+      signal: running.controller.signal,
+      step: running.step,
+    };
+  }
+
+  private notify(): void {
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+}
