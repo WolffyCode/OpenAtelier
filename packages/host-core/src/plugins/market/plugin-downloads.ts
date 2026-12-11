@@ -2,6 +2,7 @@ import { readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pluginFileOf, RemoteError, type PluginEntry } from '@openatelier/protocol';
 import { ensurePrivateDirectory } from '../../fs/ensure-private-directory.ts';
+import { systemErrorCodeOf } from '../../fs/fs-errors.ts';
 import {
   downloadTo,
   HOST_PLATFORM,
@@ -16,7 +17,7 @@ const PART_SUFFIX = '.part';
 /** 建下载要的东西。 */
 export interface PluginDownloadsOptions {
   /** 插件仓：下载放在它的 `staging/downloads/` 下（设计第 10.1 节），目录由它建。 */
-  readonly store: Pick<PluginStore, 'paths' | 'ensureStaging'>;
+  readonly store: Pick<PluginStore, 'paths' | 'ensureStaging' | 'clearStaging'>;
   /** GitHub 的根地址；测试里换成假 GitHub（设计第 10.3 节）。 */
   readonly baseUrl: string;
   /** 代理；取消信号每次下载单给。 */
@@ -41,6 +42,8 @@ interface DownloadInput {
 /**
  * 下插件包（设计第 10.1、10.4 节）：下到 `staging/downloads/<文件名>.part`，下完改名去掉 `.part`。
  * 断网、超时：`.part` 留着，下次用 `Range` 接着下；你点了取消：下了的删掉；校验没过：由调用方 {@link discard}。
+ * 同一个插件同一时间只下一次，由 K9 的操作队列保证（一台主机一个队列、一次只换一个）；这里不另加锁：
+ * 两次同时下会写同一个 `.part`，一边取消还会删掉另一边的。
  */
 export class PluginDownloads {
   readonly #options: PluginDownloadsOptions;
@@ -92,10 +95,12 @@ export class PluginDownloads {
   }
 
   /**
-   * host 启动时清下载目录（设计第 10.1 节）：不是总清单里哪个插件最新那一版的包，连同 `.part` 都删。
-   * 回删了几个。
+   * host 启动时清暂存（设计第 10.1 节「`staging/` 里除了还能续的 `.part` 都删」）：`staging/` 下除了 `downloads/` 都删
+   * （崩在解包和放好之间留下的 `unpack-*`，交给插件仓删）；`downloads/` 里不是总清单里哪个插件最新那一版的包，
+   * 连同 `.part` 都删。这一刻不能有操作在跑。回删了几项。
    */
   async sweep(latestEntries: readonly PluginEntry[]): Promise<number> {
+    const clearedStaging = await this.#options.store.clearStaging(DOWNLOADS_DIRECTORY);
     const kept = new Set(
       latestEntries.flatMap((entry) => {
         const file = pluginFileOf(entry, this.platform);
@@ -110,7 +115,7 @@ export class PluginDownloads {
     });
     const stale = names.filter((name) => !kept.has(name));
     await Promise.all(stale.map((name) => rm(join(this.#directory, name), { force: true })));
-    return stale.length;
+    return clearedStaging + stale.length;
   }
 
   /** 这台机器在 `files` 里的键：下哪个包、核包时对照条目的哪一项，都按它。 */
@@ -130,8 +135,10 @@ export class PluginDownloads {
   }
 }
 
+const MISSING_FILE = 'ENOENT';
+
 function isMissing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
+  return systemErrorCodeOf(error) === MISSING_FILE;
 }
 
 async function isFileOfSize(path: string, size: number): Promise<boolean> {

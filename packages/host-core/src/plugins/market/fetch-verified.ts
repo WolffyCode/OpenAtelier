@@ -10,6 +10,7 @@ import {
   type PackageExpectation,
   unpackPluginPackage,
   verifyPluginPackage,
+  type VerifyResult,
 } from '../package/plugin-package.ts';
 import type { PluginStore } from '../store/plugin-store.ts';
 import type { PluginDownloads } from './plugin-downloads.ts';
@@ -56,10 +57,17 @@ export async function fetchVerifiedPlugin(input: FetchInput): Promise<FetchedPlu
     await downloads.discard(entry);
     return unpacked;
   }
-  const verified = await verifyPluginPackage(unpacked, {
-    ...input.expectation,
-    listed: { id, entry, platform: downloads.platform },
-  });
+  let verified: VerifyResult;
+  try {
+    verified = await verifyPluginPackage(unpacked, {
+      ...input.expectation,
+      listed: { id, entry, platform: downloads.platform },
+    });
+  } catch (error) {
+    // 核的时候抛了（目录读不了这类）：解开的目录删掉，下的包留着、下次再核
+    await rm(unpacked.directory, { recursive: true, force: true });
+    throw error;
+  }
   if (!verified.ok) {
     await rm(unpacked.directory, { recursive: true, force: true });
     await downloads.discard(entry);

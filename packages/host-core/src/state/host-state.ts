@@ -111,7 +111,6 @@ export class HostStateService extends Service implements StateStore {
     return () => this.unregister(pluginId, registered);
   }
 
-  /** 一份状态被撤掉时通知协议层 reset；返回取消监听的函数。 */
   /**
    * 一个插件的状态目录在哪（不管在不在）：插件仓移除、卸载插件时把它移进废纸篓（需求 0244），由这里说，不在别处拼状态的路径。
    * @throws 不是合规的插件 id 时
@@ -123,6 +122,7 @@ export class HostStateService extends Service implements StateStore {
     return [join(this.directory, pluginId)];
   }
 
+  /** 一份状态被撤掉时通知协议层 reset；返回取消监听的函数。 */
   onRemoved(listener: StateRemovalListener): () => void {
     this.removals.add(listener);
     return () => {

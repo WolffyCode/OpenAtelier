@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RELEASE_REPOSITORY, type PluginEntry } from '@openatelier/protocol';
@@ -12,6 +12,7 @@ import { PluginDownloads } from './plugin-downloads.ts';
 const CARD = 'openatelier.demo-card';
 const PACKAGE_BYTES = 64 * 1024;
 const BROKEN_AT = 1000;
+const READ_ONLY_DIRECTORY = 0o555;
 
 function noProgress(): void {
   // 这几条用例不看进度
@@ -114,6 +115,22 @@ describe('下载插件包（PluginDownloads，需求 0244）', () => {
     await writeFile(`${downloaded.file}.part`, 'x');
     await downloads.discard(entry);
     expect(await readdir(join(home, 'plugins/staging/downloads'))).toEqual([]);
+  });
+
+  test('启动时清 staging/：除了 downloads/ 都删，只读的解包目录也删（需求 0244 一审）', async () => {
+    await downloads.download(entry, {
+      signal: new AbortController().signal,
+      onProgress: noProgress,
+    });
+    const staging = join(home, 'plugins/staging');
+    const unpacked = join(staging, 'unpack-崩在半路');
+    await mkdir(join(unpacked, 'assets'), { recursive: true });
+    await writeFile(join(unpacked, 'assets/图 标.svg'), '<svg/>');
+    await chmod(join(unpacked, 'assets'), READ_ONLY_DIRECTORY);
+    await writeFile(join(staging, '别的'), 'x');
+    expect(await downloads.sweep([entry])).toBe(2);
+    expect(await readdir(staging)).toEqual(['downloads']);
+    expect(await readdir(join(staging, 'downloads'))).toEqual([fileName]);
   });
 
   test('启动时清：不是总清单里哪个插件最新那一版的包和 .part 都删；目录还没有也不出错', async () => {

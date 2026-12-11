@@ -202,7 +202,8 @@ export class PluginCatalog {
 
   /**
    * 总清单里有没有这个插件（哪个通道、读不读得懂都算）。读不懂的那条也算有：那是这一版软件读不懂，不是它被撤下了，
-   * 不能据此移除。
+   * 不能据此移除。两格都是 null 也算在：撤下一个插件要把它整个从 `plugins` 里拿掉（设计第 10.8 节「一个都不剩就整个拿掉」），
+   * 这是跟流水线（K12、K16）的约定，流水线留空壳的话启动时不会移除它。
    */
   isListed(id: PluginId): boolean {
     return this.#cached !== undefined && Object.hasOwn(this.#cached.index.plugins, id);

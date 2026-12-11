@@ -204,6 +204,7 @@ export async function readLatestIndex(input: {
     .filter((release) => !release.isDraft)
     .map((release) => indexSequenceOfTag(release.tag))
     .filter((sequence) => sequence !== undefined);
+  // 跟 host 核清单共用 SignedIndexReading，失败得带 kind；流水线只看 problem，这里一律标 invalid，不跟 host 的种类对齐
   if (published.length === 0) {
     return { ok: false, kind: 'invalid', problem: '还没有发过总清单' };
   }

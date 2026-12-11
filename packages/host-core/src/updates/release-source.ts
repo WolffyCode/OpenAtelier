@@ -138,17 +138,17 @@ export async function readCachedIndex(
   }
 }
 
+// 软件更新在浮岛上照这句显示「检查失败：…」，回了不对的状态码也用同一句（0244 不改软件更新的文案）
+function networkText(detail: string): string {
+  return `网络不通，稍后再试（${detail}）`;
+}
+
 function networkProblem(error: unknown): LatestIndex {
   const detail = error instanceof Error ? error.message : String(error);
   if (error instanceof ReleaseStatusError) {
-    return {
-      ok: false,
-      kind: 'http',
-      status: error.status,
-      problem: `拿清单时服务器回的不对（${detail}）`,
-    };
+    return { ok: false, kind: 'http', status: error.status, problem: networkText(detail) };
   }
-  return { ok: false, kind: 'network', problem: `网络不通，稍后再试（${detail}）` };
+  return { ok: false, kind: 'network', problem: networkText(detail) };
 }
 
 function sequenceProblem(

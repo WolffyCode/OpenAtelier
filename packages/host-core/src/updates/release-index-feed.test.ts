@@ -1,9 +1,22 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ReleaseIndexFeed, type ReleaseIndexCheck } from './release-index-feed.ts';
 import { indexFixture } from './release-index-testing.ts';
+
+/** 一个确定没人听的本机端口：先听上、拿到号再关掉。 */
+async function closedPort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  if (address === null || typeof address === 'string') {
+    throw new Error('拿不到端口');
+  }
+  return address.port;
+}
 
 describe('共用的总清单检查（0240）', () => {
   let fixture: Awaited<ReturnType<typeof indexFixture>>;
@@ -110,7 +123,13 @@ describe('共用的总清单检查（0240）', () => {
     expect(await feed.check()).toMatchObject({ ok: false, kind: 'http' });
     fixture.publish();
     fixture.fake.publishWithAssets({ tag: 'index-2' }, { 'index.json': Buffer.from('{}') });
-    expect(await feed.check()).toMatchObject({ ok: false, kind: 'http', status: 404 });
+    // 软件更新在浮岛上照这句显示，回了不对的状态码也还是这句（0244 不改软件更新的文案）
+    expect(await feed.check()).toMatchObject({
+      ok: false,
+      kind: 'http',
+      status: 404,
+      problem: expect.stringMatching(/^网络不通，稍后再试（.* 回了 404）$/),
+    });
     const { privateKey } = generateKeyPairSync('ed25519');
     fixture.publish(
       { sequence: 3 },
@@ -123,7 +142,10 @@ describe('共用的总清单检查（0240）', () => {
     expect(await feed.check()).toMatchObject({ ok: false, kind: 'stale' });
     const offline = new ReleaseIndexFeed({
       ...fixture.options,
-      source: { ...fixture.options.source, baseUrl: 'http://127.0.0.1:9' },
+      source: {
+        ...fixture.options.source,
+        baseUrl: `http://127.0.0.1:${String(await closedPort())}`,
+      },
     });
     expect(await offline.check()).toMatchObject({ ok: false, kind: 'network' });
     offline.stop();
