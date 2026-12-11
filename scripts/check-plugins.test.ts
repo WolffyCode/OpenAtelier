@@ -2,11 +2,12 @@ import { chmodSync, mkdtempDisposableSync, mkdirSync, symlinkSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, onTestFinished, test } from 'vitest';
-import { pendingListProblems, pendingPathsIn } from './check-plugins.ts';
+import { baseListOf, pendingListProblems, pendingPathsIn } from './check-plugins.ts';
 import { scanPlugins } from './lib/plugin-repository.ts';
 
 /** 这些测试自己的待改造名单：一个冻结的插件目录、一个依赖它的用例。 */
 const PENDING = ['plugins/frozen', 'tests/e2e/frozen.spec.ts'];
+const BASE = { commit: '1a2b3c4d5e6f', from: 'alpha', pendingPaths: PENDING };
 
 function secondFormat(id: string, extra: Readonly<Record<string, unknown>> = {}): string {
   return JSON.stringify({ formatVersion: 2, id, name: '演示', categories: ['dev'], ...extra });
@@ -133,6 +134,24 @@ describe('待改造插件的名单（需求 0242）', () => {
     ).toEqual(['public-plugin']);
   });
 
+  test('基准上没有名单：长期分支上都没有是引入名单的这一次，用现在这份；某条长期分支上有了是基准取错了', () => {
+    const lookup = {
+      baseSource: undefined,
+      currentPaths: PENDING,
+      longLivedRefs: ['alpha', 'next/plugin-skeleton', 'origin/next/plugin-skeleton'],
+    };
+    expect(baseListOf({ ...lookup, hasList: () => false })).toEqual({
+      ok: true,
+      pendingPaths: PENDING,
+    });
+    expect(
+      baseListOf({ ...lookup, hasList: (ref) => ref.endsWith('next/plugin-skeleton') }),
+    ).toEqual({ ok: false, refWithList: 'next/plugin-skeleton' });
+    expect(
+      baseListOf({ ...lookup, baseSource: "['plugins/frozen']", hasList: () => true }),
+    ).toEqual({ ok: true, pendingPaths: ['plugins/frozen'] });
+  });
+
   test('名单文件里写的路径都读得出来（比较基准那一版只能读源码）', () => {
     const source = [
       "export const PENDING_PLUGINS = [\n  'plugins/agent-tree',\n];",
@@ -149,17 +168,19 @@ describe('待改造插件的名单（需求 0242）', () => {
   test('只减不加：比基准多出来的报错；少了的不报', () => {
     const problems = pendingListProblems({
       pendingPaths: ['plugins/frozen', 'tests/e2e/new.spec.ts'],
-      basePendingPaths: ['plugins/frozen', 'plugins/done'],
+      base: { ...BASE, pendingPaths: ['plugins/frozen', 'plugins/done'] },
       changes: [],
       exists: () => true,
     });
-    expect(problems).toEqual(['待改造名单只减不加：新加了 tests/e2e/new.spec.ts']);
+    expect(problems).toEqual([
+      '待改造名单只减不加：新加了 tests/e2e/new.spec.ts（比较基准 1a2b3c4d，取自 alpha）',
+    ]);
   });
 
   test('名单写的路径不存在报错', () => {
     const problems = pendingListProblems({
       pendingPaths: PENDING,
-      basePendingPaths: PENDING,
+      base: BASE,
       changes: [],
       exists: (path) => path !== 'tests/e2e/frozen.spec.ts',
     });
@@ -169,7 +190,7 @@ describe('待改造插件的名单（需求 0242）', () => {
   test('名单里的路径有改动报错，删掉的不算；从名单删掉以后改它不算', () => {
     const problems = pendingListProblems({
       pendingPaths: PENDING,
-      basePendingPaths: PENDING,
+      base: BASE,
       changes: [
         { path: 'plugins/frozen/src/client/index.ts', isDeleted: false },
         { path: 'plugins/frozen/README.md', isDeleted: true },
@@ -184,7 +205,7 @@ describe('待改造插件的名单（需求 0242）', () => {
     ]);
     const afterRework = pendingListProblems({
       pendingPaths: ['tests/e2e/frozen.spec.ts'],
-      basePendingPaths: PENDING,
+      base: BASE,
       changes: [{ path: 'plugins/frozen/src/client/index.ts', isDeleted: false }],
       exists: () => true,
     });
@@ -267,5 +288,14 @@ describe('第 2 版的源清单（需求 0243）', () => {
         'plugins/twin/package.json': JSON.stringify({ name: 'twin', version: '1.0.0' }),
       }).toSorted(),
     ).toEqual(['directory-id', 'directory-id', 'duplicate-id', 'package', 'package-version']);
+  });
+
+  test('包声明带 scripts（哪怕是空的）报 package-scripts：跟打包用同一条规则（需求 0247）', () => {
+    expect(
+      rulesOf({
+        'plugins/demo/plugin.json': secondFormat('openatelier.demo'),
+        'plugins/demo/package.json': JSON.stringify({ name: 'demo', scripts: {} }),
+      }),
+    ).toEqual(['package-scripts']);
   });
 });

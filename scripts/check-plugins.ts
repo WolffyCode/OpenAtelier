@@ -3,9 +3,10 @@ import { comparePluginBaseline, readPluginBaseline } from './lib/plugin-baseline
 import {
   BASE_BRANCH,
   branchNameOfRef,
-  changeBase,
+  changeBaseWithSource,
   fileAt,
   listChangesSince,
+  listLongLivedRefs,
   listRepositoryFiles,
   mergingRef,
   type ChangedFile,
@@ -16,6 +17,7 @@ import { scanPlugins } from './lib/plugin-repository.ts';
 const BASELINE_PATH = 'scripts/plugins-baseline.json';
 const PENDING_LIST_PATH = 'scripts/lib/pending-plugins.ts';
 const JSON_INDENT = 2;
+const SHORT_COMMIT_LENGTH = 8;
 // 名单文件里写的路径：单引号里、以仓库的这几个顶层目录开头的字符串
 const LISTED_PATH = /'((?:plugins|tests|apps|packages|scripts)\/[^']+)'/g;
 
@@ -24,18 +26,26 @@ export function pendingPathsIn(listSource: string): string[] {
   return [...listSource.matchAll(LISTED_PATH)].map((match) => match[1] ?? '');
 }
 
+/** 名单门禁跟哪一版比：基准的提交、取自哪里、那一版名单里的路径。 */
+export interface PendingListBase {
+  readonly commit: string;
+  readonly from: string;
+  readonly pendingPaths: readonly string[];
+}
+
 /**
  * 待改造名单本身的门禁（需求 0242）：只减不加；名单里的路径都在；名单里的路径没有改动（删除除外）。改造完一个插件要在
- * 同一次改动里把它从名单删掉，删掉以后它的改动就不算名单里的了。
+ * 同一次改动里把它从名单删掉，删掉以后它的改动就不算名单里的了。每条报错末尾写上比较基准，基准取错时一眼看得出。
  */
 export function pendingListProblems(check: {
   readonly pendingPaths: readonly string[];
-  readonly basePendingPaths: readonly string[];
+  readonly base: PendingListBase;
   readonly changes: readonly ChangedFile[];
   readonly exists: (path: string) => boolean;
 }): string[] {
   const problems: string[] = [];
-  for (const added of check.pendingPaths.filter((path) => !check.basePendingPaths.includes(path))) {
+  const isInBase = (path: string): boolean => check.base.pendingPaths.includes(path);
+  for (const added of check.pendingPaths.filter((path) => !isInBase(path))) {
     problems.push(`待改造名单只减不加：新加了 ${added}`);
   }
   for (const missing of check.pendingPaths.filter((path) => !check.exists(path))) {
@@ -48,30 +58,62 @@ export function pendingListProblems(check: {
       );
     }
   }
-  return problems;
+  const baseNote = `（比较基准 ${check.base.commit.slice(0, SHORT_COMMIT_LENGTH)}，取自 ${check.base.from}）`;
+  return problems.map((problem) => `${problem}${baseNote}`);
 }
 
-// alpha 合进集成分支时（同步 alpha），带进来的改动是 alpha 上已经过了门禁的，名单管不着
+/** 比较基准那一版名单：读到了是里面的路径；基准取错了是已经有名单的那条长期分支。 */
+export type BaseList =
+  | { readonly ok: true; readonly pendingPaths: readonly string[] }
+  | { readonly ok: false; readonly refWithList: string };
+
+/**
+ * 比较基准那一版名单。基准上没有名单时：长期分支上都还没有，就是引入名单的这一次（0242 自己），当跟现在一样；某条长期
+ * 分支上已经有了，说明基准取错了（本地分支太旧，挑到了名单进来之前的提交），这时放行会让新加的条目漏过去，判取错。
+ */
+export function baseListOf(found: {
+  readonly baseSource: string | undefined;
+  readonly currentPaths: readonly string[];
+  readonly longLivedRefs: readonly string[];
+  readonly hasList: (ref: string) => boolean;
+}): BaseList {
+  if (found.baseSource !== undefined) {
+    return { ok: true, pendingPaths: pendingPathsIn(found.baseSource) };
+  }
+  const refWithList = found.longLivedRefs.find((ref) => found.hasList(ref));
+  return refWithList === undefined
+    ? { ok: true, pendingPaths: found.currentPaths }
+    : { ok: false, refWithList };
+}
+
+// alpha 合进集成分支时（同步 alpha），带进来的改动是 alpha 上已经过了门禁的，名单管不着。只认按分支名合并：按提交号合
+// alpha 认不出，照常核名单
 function isMergingAlpha(): boolean {
   const incoming = mergingRef();
   return incoming !== undefined && branchNameOfRef(incoming) === BASE_BRANCH;
-}
-
-// 比较基准上那一版名单：基准上还没有名单（0242 合进来之前）就当跟现在一样，不算新加
-function basePendingPaths(base: string): readonly string[] {
-  const source = fileAt(base, PENDING_LIST_PATH);
-  return source === undefined ? PENDING_PATHS : pendingPathsIn(source);
 }
 
 function pendingGateProblems(): string[] {
   if (isMergingAlpha()) {
     return [];
   }
-  const base = changeBase();
+  const { commit, from } = changeBaseWithSource();
+  const baseList = baseListOf({
+    baseSource: fileAt(commit, PENDING_LIST_PATH),
+    currentPaths: PENDING_PATHS,
+    longLivedRefs: listLongLivedRefs(),
+    hasList: (ref) => fileAt(ref, PENDING_LIST_PATH) !== undefined,
+  });
+  if (!baseList.ok) {
+    const shortCommit = commit.slice(0, SHORT_COMMIT_LENGTH);
+    return [
+      `比较基准 ${shortCommit}（取自 ${from}）上没有待改造名单，${baseList.refWithList} 上已经有了：本地分支太旧，先 git fetch 并更新本地分支，或者 --base ${baseList.refWithList}`,
+    ];
+  }
   return pendingListProblems({
     pendingPaths: PENDING_PATHS,
-    basePendingPaths: basePendingPaths(base),
-    changes: listChangesSince(base),
+    base: { commit, from, pendingPaths: baseList.pendingPaths },
+    changes: listChangesSince(commit),
     exists: existsSync,
   });
 }

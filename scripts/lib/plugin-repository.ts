@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { SOURCE_MANIFEST_FORMAT, sourceManifestSchema } from '@openatelier/sdk';
+import { packageScriptProblemsOf } from '../plugins/plugin-directory.ts';
 import { isPendingPath } from './pending-plugins.ts';
 import { checkPluginSource, checkPublicSource } from './plugin-source-rules.ts';
 import {
@@ -84,6 +85,7 @@ function secondFormatAt(
   return { id, problems };
 }
 
+// 包声明：不写版本（版本只在 plugin.json）、不许有 scripts（规则跟打包共用一份，需求 0247）
 function checkPackage(root: string, directory: string): PluginProblem[] {
   const source = readSource(`${directory}/package.json`, '');
   try {
@@ -91,15 +93,19 @@ function checkPackage(root: string, directory: string): PluginProblem[] {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       throw new Error('包声明要是对象');
     }
-    return Object.hasOwn(raw, 'version')
-      ? [
-          problemAt(
-            source,
-            'package-version',
-            '版本只写在 plugin.json，删掉 package.json 的 version',
-          ),
-        ]
-      : [];
+    const problems = packageScriptProblemsOf(join(root, directory)).map((message) =>
+      problemAt(source, 'package-scripts', [message, fieldPosition(source, 'scripts')]),
+    );
+    if (Object.hasOwn(raw, 'version')) {
+      problems.push(
+        problemAt(
+          source,
+          'package-version',
+          '版本只写在 plugin.json，删掉 package.json 的 version',
+        ),
+      );
+    }
+    return problems;
   } catch (error) {
     return [
       problemAt(

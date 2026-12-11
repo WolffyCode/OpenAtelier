@@ -127,8 +127,30 @@ export function comparisonBranch(): string {
  * 都算到工作树为止，没提交的改动也算。比较基准不存在时抛错，消息是给人看的。
  */
 export function changeBase(): string {
-  const isMergingIntoLongLived = isLongLivedBranch(currentBranch()) && mergingRef() !== undefined;
-  return isMergingIntoLongLived ? resolveCommit('HEAD') : mergeBaseWithHead(comparisonBranch());
+  return changeBaseWithSource().commit;
+}
+
+/** {@link changeBase} 和它取自哪里（给人看的：分支名，或者「合并前的 <长期分支>」），报错时写上好查基准对不对。 */
+export function changeBaseWithSource(): { readonly commit: string; readonly from: string } {
+  const branch = currentBranch();
+  const isMergingIntoLongLived = isLongLivedBranch(branch) && mergingRef() !== undefined;
+  if (isMergingIntoLongLived) {
+    return { commit: resolveCommit('HEAD'), from: `合并前的 ${branch}` };
+  }
+  const comparison = comparisonBranch();
+  return { commit: mergeBaseWithHead(comparison), from: comparison };
+}
+
+/** 本地和 origin 上的长期分支（alpha、集成分支 next/*）的引用短名。 */
+export function listLongLivedRefs(): string[] {
+  return runGit([
+    'for-each-ref',
+    '--format=%(refname:short)',
+    `refs/heads/${BASE_BRANCH}`,
+    `refs/remotes/origin/${BASE_BRANCH}`,
+    `refs/heads/${INTEGRATION_BRANCH_PREFIX}`,
+    `refs/remotes/origin/${INTEGRATION_BRANCH_PREFIX}`,
+  ]);
 }
 
 /**
