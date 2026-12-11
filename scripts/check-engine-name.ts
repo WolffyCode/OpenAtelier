@@ -1,16 +1,20 @@
 /**
- * 引擎名门禁：内部引擎的名字不许出现在仓库里，别处写「内部引擎」（docs/code-style.md「名字」，需求 0015、0251）。
+ * 引擎名门禁：内部引擎的名字不许出现在仓库里，别处写「内部引擎」（docs/code-style.md「名字」，需求 0015、0251、0253）。
  * 扫仓库里每个文件的路径和内容，不分大小写。
  */
 import { readFileSync } from 'node:fs';
 import { listRepositoryFiles } from './lib/git.ts';
 import { isPresent, isReadableTextFile } from './lib/text-files.ts';
 
-// 引擎的名字只写在这一处。原来由引擎插件在自己的 package.json 里声明、门禁去读；0251 删了第 1 版的引擎插件，按新实现
-// 重做之前仓库里没有引擎的代码，但这条规矩照守。引擎重做时把名字搬回引擎插件的声明，门禁改回读那里、放行引擎插件
+// 引擎的名字只写在这一处。原来由引擎插件在自己的 package.json 里声明、门禁去读；第 1 版的引擎插件卸载了（需求 0253），
+// 按新实现重做之前仓库里没有在用的引擎代码，但这条规矩照守。引擎重做时把名字搬回引擎插件的声明，门禁改回读那里、放行引擎插件
 const ENGINE_NAME = 'paseo';
-// 本文件自己写着引擎的名字；除此之外哪里都不放行
-const SELF = 'scripts/check-engine-name.ts';
+// 不查的：本文件自己写着引擎的名字；卸载了的插件（含第 1 版的引擎插件）不参与任何检查。以 / 结尾的是整个目录
+const UNCHECKED: readonly string[] = ['scripts/check-engine-name.ts', 'uninstalled-plugins/'];
+
+function isUnchecked(path: string): boolean {
+  return UNCHECKED.some((place) => (place.endsWith('/') ? path.startsWith(place) : path === place));
+}
 
 /** 仓库里的一个文件：路径相对仓库根；只查路径的文件（二进制、软链接）没有内容。 */
 export interface RepositoryFile {
@@ -33,13 +37,13 @@ function findContentViolations(file: RepositoryFile, engineName: string): string
   return violations;
 }
 
-/** 出现引擎名字的地方（本文件除外）：路径报路径，内容报 `路径:行号：那一行`。 */
+/** 出现引擎名字的地方（不查的除外）：路径报路径，内容报 `路径:行号：那一行`。 */
 export function findEngineNameViolations(
   files: readonly RepositoryFile[],
   engineName: string = ENGINE_NAME,
 ): string[] {
   return files
-    .filter((file) => file.path !== SELF)
+    .filter((file) => !isUnchecked(file.path))
     .flatMap((file) => {
       const hasEngineNameInPath = file.path.toLowerCase().includes(engineName);
       const pathViolations = hasEngineNameInPath ? [`${file.path}：路径里有引擎的名字`] : [];

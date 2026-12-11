@@ -89,6 +89,17 @@ describe('只改了文档或测试', () => {
     });
   });
 
+  test('卸载了的插件（uninstalled-plugins/）：什么都不跑，格式也不查（需求 0253）', () => {
+    const files = ['uninstalled-plugins/chat/src/client/index.ts', 'uninstalled-plugins/README.md'];
+    expect(selectTests(changed(...files), PACKAGES)).toEqual({
+      isFull: false,
+      unitDirs: [],
+      e2eTargets: [],
+      lintTargets: [],
+      formatFiles: [],
+    });
+  });
+
   test('改了某一组端到端里的文件：跑那一组加冒烟，lint 查改到的文件', () => {
     const selection = selectTests(changed('tests/e2e/storage/storage-page.ts'), PACKAGES);
     expect(selection).toMatchObject({
