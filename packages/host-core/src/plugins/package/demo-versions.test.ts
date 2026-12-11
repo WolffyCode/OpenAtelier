@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,7 @@ import {
   DEMO_SERVICE_V3,
   overlaidPluginCopy,
   PLUGIN_SOURCES,
+  RECORDING_VERSION,
   type PluginOverlay,
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -21,7 +22,9 @@ const REPOSITORY_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url
 const TSC = join(REPOSITORY_ROOT, 'node_modules/typescript/bin/tsc');
 // 类型检查要从仓库里找 vite/client 这些类型，盖好的源码拷进仓库里不入库的 out/ 下
 const CHECK_ROOT = join(REPOSITORY_ROOT, 'out');
-const TYPECHECK_TIMEOUT_MS = 180_000;
+// 三次 tsc 一个接一个跑（单测并行 4 个，不再在一条用例里叠三个 tsc 进程），每次要读整个 sdk、ui 和 react 的类型，
+// 负载高时一次要几十秒，所以时限放宽到 5 分钟
+const TYPECHECK_TIMEOUT_MS = 300_000;
 
 interface TypecheckPart {
   readonly config: 'tsconfig.client.json' | 'tsconfig.host.json';
@@ -77,21 +80,27 @@ describe('demo 的 v2 和坏的 v3（需求 0246）', () => {
       const serviceLink = join(card, 'node_modules/@openatelier/plugin-demo-service');
       await rm(serviceLink);
       await symlink(service, serviceLink);
-      const errors = await Promise.all([
-        typecheckErrors(service, {
-          config: 'tsconfig.host.json',
-          include: ['src/host', 'src/shared'],
-        }),
-        typecheckErrors(card, {
-          config: 'tsconfig.client.json',
-          include: ['src/client', 'src/shared', 'i18n'],
-        }),
-        typecheckErrors(card, { config: 'tsconfig.host.json', include: ['src/host'] }),
-      ]);
+      const parts: [string, TypecheckPart][] = [
+        [service, { config: 'tsconfig.host.json', include: ['src/host', 'src/shared'] }],
+        [card, { config: 'tsconfig.client.json', include: ['src/client', 'src/shared', 'i18n'] }],
+        [card, { config: 'tsconfig.host.json', include: ['src/host'] }],
+      ];
+      const errors: string[] = [];
+      for (const [copy, part] of parts) {
+        errors.push(await typecheckErrors(copy, part));
+      }
       expect(errors).toEqual(['', '', '']);
     },
     TYPECHECK_TIMEOUT_MS,
   );
+
+  test('记录器替身 ctx 的版本号还是 v3 认的那个：那边一改这边马上红（A3）', async () => {
+    const recorder = await readFile(
+      join(REPOSITORY_ROOT, 'scripts/plugins/record-runtime.ts'),
+      'utf8',
+    );
+    expect(recorder).toContain(`const PACKAGING_VERSION = '${RECORDING_VERSION}';`);
+  });
 
   async function verifiedManifest(source: string, version: string, overlay: PluginOverlay) {
     const result = await packAndVerify(root, {
@@ -139,6 +148,26 @@ describe('demo 的 v2 和坏的 v3（需求 0246）', () => {
         ],
         'openatelier.demo-service/greeters': [{ id: 'loud' }],
       });
+    },
+    PACKING_TIMEOUT_MS,
+  );
+
+  test(
+    '仓库源码打的 v1 包里没有 v2 的任何东西：没有 testing/、演示卡没有后台部分（A4）',
+    async () => {
+      const { directory, manifest } = await verifiedManifest(
+        PLUGIN_SOURCES.demoCard,
+        '0.1.0-beta',
+        {},
+      );
+      const packaged = await readdir(directory, { recursive: true });
+      expect(packaged.filter((path) => path.includes('testing'))).toEqual([]);
+      expect(packaged).not.toContain('host.js');
+      expect(Object.keys(manifest.files).filter((path) => path.includes('testing'))).toEqual([]);
+      expect(manifest.parts).not.toContain('host');
+      expect(manifest.registrations.extensions['openatelier.demo-card/badges']).toEqual([
+        { id: 'dot', label: '点' },
+      ]);
     },
     PACKING_TIMEOUT_MS,
   );
