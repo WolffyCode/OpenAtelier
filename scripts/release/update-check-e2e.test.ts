@@ -74,7 +74,13 @@ function signedPackage(keys: GeneratedKeys, coreVersion: string): Buffer {
   return readFileSync(zip);
 }
 
-/** 照流水线发一版软件和一份签好的总清单 `index-1`。 */
+/**
+ * 总清单里一条读不懂的插件条目（以后的流水线写出新种类那样）：软件更新只看软件条目，照常查到、装上（设计验收 36 的软件
+ * 那半，需求 0249）。
+ */
+const UNREADABLE_PLUGIN_ENTRY = { beta: { version: 1, kind: 'future-kind' }, release: null };
+
+/** 照流水线发一版软件和一份签好的总清单 `index-1`：软件条目带两边的插件接口级别，还有一条坏的插件条目。 */
 function publishRelease(fake: FakeGitHubReleases, keys: GeneratedKeys, zip: Buffer): void {
   const tag = `app-v${NEXT}`;
   const name = `OpenAtelier-Beta-${NEXT}-mac-arm64.zip`;
@@ -91,7 +97,8 @@ function publishRelease(fake: FakeGitHubReleases, keys: GeneratedKeys, zip: Buff
         tag,
         publishedAt: PUBLISHED_AT,
         minimumOS: '13.0',
-        pluginApi: { level: 1, minLevel: 1 },
+        pluginApi: { level: 2, minLevel: 2 },
+        hostPluginApi: { level: 2, minLevel: 2 },
         dataFormats: { canvas: 1 },
         files: {
           [PLATFORM]: {
@@ -104,7 +111,7 @@ function publishRelease(fake: FakeGitHubReleases, keys: GeneratedKeys, zip: Buff
       },
       release: null,
     },
-    plugins: {},
+    plugins: { 'tester.unreadable': UNREADABLE_PLUGIN_ENTRY },
     withdrawn: { app: [], plugins: {} },
   };
   publishIndex(fake, keys, index);
@@ -199,7 +206,7 @@ describe.runIf(hasRcodesign)('查到、下载、核过、待装（要缓存里�
   });
 
   test(
-    '测试证书签的新版：查到、下完、核过，放进 staging 等着装；放着的包认的就是「包名 + 那张证书」',
+    '测试证书签的新版：查到、下完、核过，放进 staging 等着装；放着的包认的就是「包名 + 那张证书」；总清单里有一条坏的插件条目也照常',
     async () => {
       await invoke('check', { isManual: true });
       await stateWhere((state) => state.phase === 'available');
