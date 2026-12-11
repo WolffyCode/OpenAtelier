@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./app-update-install": "./src/updates/app-update-install.ts",
-    "./release-signing": "./src/updates/release-signing.ts"
+    "./release-signing": "./src/updates/release-signing.ts",
+    "./plugin-package": "./src/plugins/package/plugin-package.ts"
   },
   "dependencies": {
     "@cordisjs/fs": "workspace:*",

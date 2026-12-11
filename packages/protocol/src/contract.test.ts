@@ -5,6 +5,7 @@ import {
   defineRpc,
   defineService,
   defineTopic,
+  isContractVersionEnough,
   isExtensionPointName,
   isServiceName,
   pluginIdOfService,
@@ -216,4 +217,17 @@ test('内核的服务（openatelier.shell 名下）不写 allow 就报错；插�
   expect(
     defineService('alice.req-board/board', { version: '1.0', methods: {}, topics: {} }).allow,
   ).toBeUndefined();
+});
+
+describe('契约版本够不够（需求 0241，设计第 5.2 节）', () => {
+  test.each([
+    ['1.0', '1.0', true],
+    ['1.2', '1.0', true],
+    ['1.10', '1.9', true],
+    ['1.0', '1.1', false],
+    ['2.0', '1.0', false],
+    ['1.5', '2.0', false],
+  ])('提供 %s、要 %s：%s', (provided, wanted, expected) => {
+    expect(isContractVersionEnough(provided, wanted)).toBe(expected);
+  });
 });

@@ -15,7 +15,7 @@ import { isSignedBy, signatureOf } from '../../updates/release-signing.ts';
 
 /** 产物清单、签名在包里（和版本目录里）的文件名。 */
 export const MANIFEST_FILE = 'plugin.json';
-const SIGNATURE_FILE = 'plugin.sig';
+export const SIGNATURE_FILE = 'plugin.sig';
 
 /**
  * 核不过的原因（需求 0238「设计」第 8 条冻结的那几种，加上 `bad-manifest`：`plugin.json` 不是合规的产物清单）。
