@@ -24,30 +24,12 @@ const PENDING_PLUGINS: readonly string[] = [
  */
 const PENDING_TESTS: readonly string[] = [
   'tests/chain',
-  // agent对话树
-  'tests/e2e/conversation-tree/tree-appearance.spec.ts',
-  'tests/e2e/conversation-tree/tree-cli-icons.spec.ts',
-  'tests/e2e/conversation-tree/tree-codex-look.spec.ts',
-  'tests/e2e/conversation-tree/tree-details.spec.ts',
-  'tests/e2e/conversation-tree/tree-narrow-untitled-focus.spec.ts',
-  'tests/e2e/conversation-tree/tree-page.ts',
-  'tests/e2e/conversation-tree/tree-search-actions.spec.ts',
-  'tests/e2e/conversation-tree/tree.spec.ts',
-  // agent对话框和对话内容显示
-  'tests/e2e/chat-appearance/chat-box.spec.ts',
-  'tests/e2e/chat-appearance/chat-scenes.ts',
-  'tests/e2e/chat-appearance/renderer-appearance.spec.ts',
-  // 文件选择器
-  'tests/e2e/file-picker/memory.spec.ts',
-  'tests/e2e/file-picker/performance.spec.ts',
-  'tests/e2e/file-picker/pick.spec.ts',
-  'tests/e2e/file-picker/picker-page.ts',
-  'tests/e2e/file-picker/picker-ui.spec.ts',
+  // 整个目录都是它们的：agent对话树、agent对话框和对话内容显示、文件选择器、目录树
+  'tests/e2e/conversation-tree',
+  'tests/e2e/chat-appearance',
+  'tests/e2e/file-picker',
+  'tests/e2e/file-tree',
   'apps/web/src/file-picker.test.tsx',
-  // 目录树
-  'tests/e2e/file-tree/file-tree-page.ts',
-  'tests/e2e/file-tree/file-tree.spec.ts',
-  'tests/e2e/file-tree/performance.spec.ts',
   // 设置里打开文件选择器、对话树的快捷键
   'tests/e2e/settings/settings.spec.ts',
   'apps/web/src/settings.test.tsx',
