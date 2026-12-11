@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, onTestFinished, test } from 'vitest';
 import {
   checkInternalDependencies,
+  checkPluginDependencies,
+  checkPluginTypeImports,
   checkRelativeImports,
   checkThirdPartyDependencies,
   type WorkspacePackage,
@@ -17,7 +19,15 @@ function makePackage(
   dir: string,
   dependencies: Record<string, string> = {},
 ): WorkspacePackage {
-  return { name, dir, dependencies };
+  return { name, dir, dependencies, devDependencies: {} };
+}
+
+/** 只有开发依赖的插件包。 */
+function makePluginWithDevDependencies(
+  name: string,
+  devDependencies: Record<string, string>,
+): WorkspacePackage {
+  return { ...makePackage(name, 'plugins/consumer'), devDependencies };
 }
 
 // 编出来的引擎，免得本文件自己被引擎名门禁拦下
@@ -180,17 +190,91 @@ describe('相对路径导入', () => {
   });
 });
 
-test('假的正式插件和示例插件都不能声明另一个插件包为依赖', () => {
-  for (const directory of ['plugins/consumer', 'tests/fixtures/plugins/consumer']) {
-    const consumer = makePackage('@openatelier/plugin-consumer', directory, {
+describe('插件依赖别的插件（需求 0243）', () => {
+  const provider = makePackage('@openatelier/plugin-provider', 'plugins/provider');
+
+  test('正式插件和示例插件都不能把别的插件写进 dependencies', () => {
+    for (const directory of ['plugins/consumer', 'tests/fixtures/plugins/consumer']) {
+      const consumer = makePackage('@openatelier/plugin-consumer', directory, {
+        '@openatelier/sdk': 'workspace:*',
+        '@openatelier/plugin-provider': 'workspace:*',
+      });
+      expect(checkPluginDependencies(consumer, [consumer, provider])).toEqual([
+        expect.stringContaining('只能把 @openatelier/plugin-provider 写进 devDependencies'),
+      ]);
+    }
+  });
+
+  test('写进 devDependencies 可以，依赖方向不报', () => {
+    const consumer = makePluginWithDevDependencies('@openatelier/plugin-consumer', {
       '@openatelier/sdk': 'workspace:*',
       '@openatelier/plugin-provider': 'workspace:*',
     });
-    const provider = makePackage('@openatelier/plugin-provider', 'plugins/provider');
-    expect(checkInternalDependencies(consumer, [consumer, provider])).toEqual([
-      expect.stringContaining('不能依赖 @openatelier/plugin-provider'),
+    expect(checkPluginDependencies(consumer, [consumer, provider])).toEqual([]);
+    expect(checkInternalDependencies(consumer, [consumer, provider])).toEqual([]);
+  });
+
+  test('入口、公共包不算插件，插件照样不能依赖它们', () => {
+    const consumer = makePluginWithDevDependencies('@openatelier/plugin-consumer', {
+      '@openatelier/web': 'workspace:*',
+    });
+    expect(checkInternalDependencies(consumer, [consumer, provider, ...ALL_PACKAGES])).toEqual([
+      expect.stringContaining('不能依赖 @openatelier/web'),
     ]);
-  }
+  });
+
+  test('从别的插件只许 import type、export type', () => {
+    const consumer = makePackage('@openatelier/plugin-consumer', 'plugins/consumer');
+    const files = [
+      {
+        path: 'plugins/consumer/src/types.ts',
+        content: [
+          "import type { EchoContract } from '@openatelier/plugin-provider/shared';",
+          "import type {\n  A,\n  B,\n} from '@openatelier/plugin-provider';",
+          "export type { EchoContract } from '@openatelier/plugin-provider/shared';",
+          "import { defineRpc } from '@openatelier/sdk';",
+        ].join('\n'),
+      },
+    ];
+    expect(checkPluginTypeImports(consumer, files, [consumer, provider])).toEqual([]);
+  });
+
+  test('值导入、只给名字标 type、副作用导入、export *、动态 import 都不行', () => {
+    const consumer = makePackage('@openatelier/plugin-consumer', 'plugins/consumer');
+    const statements = [
+      "import { echoContract } from '@openatelier/plugin-provider/shared';",
+      "import { type EchoContract } from '@openatelier/plugin-provider/shared';",
+      "import '@openatelier/plugin-provider';",
+      "export * from '@openatelier/plugin-provider';",
+      "const loaded = await import('@openatelier/plugin-provider');",
+    ];
+    const files = statements.map((content, index) => ({
+      path: `plugins/consumer/src/file-${index}.ts`,
+      content,
+    }));
+    expect(checkPluginTypeImports(consumer, files, [consumer, provider])).toHaveLength(
+      statements.length,
+    );
+  });
+
+  test('名字只是前缀相同的包不算那个插件；不是插件的包不查', () => {
+    const consumer = makePackage('@openatelier/plugin-consumer', 'plugins/consumer');
+    const files = [
+      {
+        path: 'plugins/consumer/src/a.ts',
+        content: "import { x } from '@openatelier/plugin-provider-extra';",
+      },
+    ];
+    expect(checkPluginTypeImports(consumer, files, [consumer, provider])).toEqual([]);
+    const library = makePackage('@openatelier/sdk', 'packages/sdk');
+    const libraryFiles = [
+      {
+        path: 'packages/sdk/src/a.ts',
+        content: "import { x } from '@openatelier/plugin-provider';",
+      },
+    ];
+    expect(checkPluginTypeImports(library, libraryFiles, [library, provider])).toEqual([]);
+  });
 });
 
 test('依赖门禁真实入口拒绝假插件导入另一插件包', () => {
@@ -222,6 +306,7 @@ test('依赖门禁真实入口拒绝假插件导入另一插件包', () => {
   );
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(
-    '@openatelier/plugin-consumer 不能依赖 @openatelier/plugin-provider',
+    '@openatelier/plugin-consumer 只能把 @openatelier/plugin-provider 写进 devDependencies',
   );
+  expect(result.stderr).toContain("'@openatelier/plugin-provider' 是别的插件");
 });

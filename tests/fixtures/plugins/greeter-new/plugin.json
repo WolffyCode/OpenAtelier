@@ -1,0 +1,40 @@
+{
+  "formatVersion": 2,
+  "id": "tester.greeter-new",
+  "name": {
+    "zh-CN": "悄悄说",
+    "en": "Whisper"
+  },
+  "description": {
+    "zh-CN": "个人插件夹具：往回声的说法里插一个新位置 whisper，试着用清单里没写的服务（需求 0243，只在测试里打包）",
+    "en": "Personal plugin fixture: adds a new greeter \"whisper\" and tries an undeclared service (spec 0243, packed only in tests)"
+  },
+  "categories": ["dev"],
+  "capabilities": [
+    {
+      "text": {
+        "zh-CN": "往回声里加一种说法",
+        "en": "Adds a way to echo"
+      },
+      "risk": "low"
+    }
+  ],
+  "requires": {
+    "extensionPoints": {
+      "openatelier.demo-service/greeters": "1.0"
+    }
+  },
+  "contributes": {
+    "extensions": {
+      "openatelier.demo-service/greeters": [
+        {
+          "id": "whisper",
+          "title": {
+            "zh-CN": "悄悄说",
+            "en": "Whisper"
+          }
+        }
+      ]
+    }
+  }
+}

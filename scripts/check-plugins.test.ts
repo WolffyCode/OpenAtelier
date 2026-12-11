@@ -524,3 +524,39 @@ describe('复审回归：带泛型的类型注解', () => {
     ]);
   });
 });
+
+function secondFormat(id: string, extra: Readonly<Record<string, unknown>> = {}): string {
+  return JSON.stringify({ formatVersion: 2, id, name: '演示', categories: ['dev'], ...extra });
+}
+
+describe('第 2 版的源清单（需求 0243）', () => {
+  test('合 sourceManifestSchema、带 package.json 的过；openatelier. 开头的不用在出厂清单里', () => {
+    expect(
+      rulesOf({
+        'plugins/demo/plugin.json': secondFormat('openatelier.demo', { kind: 'system' }),
+        'plugins/demo/package.json': JSON.stringify({ name: '@openatelier/plugin-demo' }),
+      }),
+    ).toEqual([]);
+  });
+
+  test('不合 schema 的报 manifest，说清是哪个字段', () => {
+    const problems = scanPlugins(
+      ...fixture({
+        'plugins/demo/plugin.json': secondFormat('openatelier.demo', { categories: ['nope'] }),
+        'plugins/demo/package.json': JSON.stringify({ name: '@openatelier/plugin-demo' }),
+      }),
+    );
+    expect(problems.map((problem) => problem.rule)).toEqual(['manifest']);
+    expect(problems[0]?.message).toContain('categories');
+  });
+
+  test('目录名不是 id 的名字段、跟第 1 版的 id 重了、少了 package.json，都照旧报', () => {
+    expect(
+      rulesOf({
+        'plugins/other/plugin.json': secondFormat('openatelier.demo'),
+        'plugins/twin/plugin.json': secondFormat('alice.sample'),
+        'plugins/twin/package.json': JSON.stringify({ name: '@openatelier/plugin-twin' }),
+      }).toSorted(),
+    ).toEqual(['directory-id', 'directory-id', 'duplicate-id', 'package']);
+  });
+});

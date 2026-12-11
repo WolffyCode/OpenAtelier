@@ -67,7 +67,7 @@ export interface HostRef {
  * 入参加上 `hostId`。入参是空对象的方法和话题（比如 `host.status`、`agents.listProviders`），zod 给的输入类型是
  * `Record<string, never>`，直接跟 `HostRef` 交叉会让 `hostId` 也变成 `never`，所以这时只要 `hostId`。
  */
-type WithHost<Input> = (Input extends Record<string, never> ? unknown : Input) & HostRef;
+export type WithHost<Input> = (Input extends Record<string, never> ? unknown : Input) & HostRef;
 
 /** 调方法时可以带的：调用方不要结果了就取消的信号（比如换了目录，上一次列目录就不用了）。 */
 export interface CallOptions {

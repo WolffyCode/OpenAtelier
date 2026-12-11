@@ -1,0 +1,40 @@
+{
+  "formatVersion": 2,
+  "id": "tester.greeter-plain",
+  "name": {
+    "zh-CN": "也说 plain",
+    "en": "Plain too"
+  },
+  "description": {
+    "zh-CN": "个人插件夹具：往回声的说法里插演示服务占着的 plain，不写 takes（需求 0243，只在测试里打包）",
+    "en": "Personal plugin fixture: takes the \"plain\" greeter owned by the demo service without \"takes\" (spec 0243, packed only in tests)"
+  },
+  "categories": ["dev"],
+  "capabilities": [
+    {
+      "text": {
+        "zh-CN": "往回声里加一种说法",
+        "en": "Adds a way to echo"
+      },
+      "risk": "low"
+    }
+  ],
+  "requires": {
+    "extensionPoints": {
+      "openatelier.demo-service/greeters": "1.0"
+    }
+  },
+  "contributes": {
+    "extensions": {
+      "openatelier.demo-service/greeters": [
+        {
+          "id": "plain",
+          "title": {
+            "zh-CN": "也直接说",
+            "en": "Plain too"
+          }
+        }
+      ]
+    }
+  }
+}
