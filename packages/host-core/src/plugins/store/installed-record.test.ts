@@ -253,6 +253,26 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     expect(nextInstalled(single, { type: 'rolled-back', id: PERSONAL }).state).toBe(single);
   });
 
+  test('第 10 条：起不来自动停用的回到上一个版本就能用；你停的回去照旧停着（需求 0254）', () => {
+    const problem = { code: 'apply-failed' };
+    const broken = run([
+      placed(CARD, '0.1.0-beta'),
+      placed(CARD, '0.2.0-beta'),
+      { type: 'failed', id: CARD, version: '0.2.0-beta', problem, at: AT },
+      { type: 'rolled-back', id: CARD },
+    ]).state.plugins[CARD];
+    expect(broken).toMatchObject({ isEnabled: true, current: { version: '0.1.0-beta' } });
+    expect(broken?.disabledReason).toBeUndefined();
+    expect(broken?.problem).toBeUndefined();
+    const stopped = run([
+      placed(CARD, '0.1.0-beta'),
+      placed(CARD, '0.2.0-beta'),
+      { type: 'disabled', id: CARD },
+      { type: 'rolled-back', id: CARD },
+    ]).state.plugins[CARD];
+    expect(stopped).toMatchObject({ isEnabled: false, disabledReason: 'you' });
+  });
+
   test('第 11 条：重新加载只对自动停用的那个；你停的不理', () => {
     const problem = { code: 'apply-failed' };
     const broken = run([

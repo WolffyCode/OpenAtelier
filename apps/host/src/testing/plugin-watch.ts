@@ -11,7 +11,8 @@ import {
   type MarketPlugin,
   type PluginList,
 } from '@openatelier/protocol';
-import type { HostFrame, ProtocolClient } from '@openatelier/testkit/node';
+import type { HostFrame } from '@openatelier/protocol';
+import type { ProtocolClient } from '@openatelier/testkit/node';
 import { z } from 'zod';
 import { callOk, openSubscription } from './protocol-session.ts';
 

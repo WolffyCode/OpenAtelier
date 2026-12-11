@@ -25,6 +25,7 @@ import {
   type PluginOverlay,
 } from '@openatelier/testkit/node';
 import { onTestFinished } from 'vitest';
+import { z } from 'zod';
 
 const runFile = promisify(execFile);
 
@@ -137,6 +138,16 @@ export async function installedIn(home: string): Promise<InstalledRecord> {
   return parsed;
 }
 
+/**
+ * 发到假市场的一个包。`minApp`、`changes` 是流水线另算的（按软件 release、git 记录），测试里按需直接给。
+ */
+export interface PublishedPackage {
+  readonly id: string;
+  readonly file: string;
+  readonly minApp?: string;
+  readonly changes?: PluginEntry['changes'];
+}
+
 /** 假 GitHub 上的插件市场：发一批包（连同总清单），撤回。 */
 export interface PluginMarket {
   readonly baseUrl: string;
@@ -145,13 +156,18 @@ export interface PluginMarket {
    * `withdrawn` 写进顶层的撤回记录。
    */
   publish(
-    packages: readonly { readonly id: string; readonly file: string }[],
+    packages: readonly PublishedPackage[],
     withdrawn?: ReleaseIndex['withdrawn']['plugins'],
   ): Promise<void>;
 }
 
 // 照流水线：现在的总清单写进临时文件，跑 plugin-entry 生成这个包的条目（requires.plugins 按总清单推），再补 minApp
-async function entryOf(file: string, index: ReleaseIndex, scratch: string): Promise<PluginEntry> {
+async function entryOf(
+  published: PublishedPackage,
+  index: ReleaseIndex,
+  scratch: string,
+): Promise<PluginEntry> {
+  const { file } = published;
   const indexFile = join(scratch, `index-${String(index.sequence)}.json`);
   await writeFile(indexFile, JSON.stringify(index));
   const { stdout } = await runFile(
@@ -160,7 +176,12 @@ async function entryOf(file: string, index: ReleaseIndex, scratch: string): Prom
     { cwd: REPOSITORY_ROOT },
   );
   const line = stdout.trim().split('\n').at(-1) ?? '';
-  return pluginEntrySchema.parse({ ...JSON.parse(line), minApp: MARKET_MIN_APP });
+  const draft = z.record(z.string(), z.unknown()).parse(JSON.parse(line));
+  return pluginEntrySchema.parse({
+    ...draft,
+    minApp: published.minApp ?? MARKET_MIN_APP,
+    ...(published.changes === undefined ? {} : { changes: published.changes }),
+  });
 }
 
 /** 起一个假 GitHub 当插件市场，总清单用测试钥匙签；测试结束时关掉。 */
@@ -184,8 +205,9 @@ export async function startPluginMarket(): Promise<PluginMarket> {
     baseUrl: fake.baseUrl,
     async publish(packages, withdrawn = {}) {
       const plugins = { ...index.plugins };
-      for (const { id, file } of packages) {
-        const entry = await entryOf(file, { ...index, plugins }, scratch);
+      for (const published of packages) {
+        const { id, file } = published;
+        const entry = await entryOf(published, { ...index, plugins }, scratch);
         fake.publishWithAssets(
           { tag: entry.tag, isPrerelease: true },
           {

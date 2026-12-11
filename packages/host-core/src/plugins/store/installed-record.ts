@@ -318,7 +318,8 @@ function setEnabled(draft: InstalledState, event: EventOf<'enabled' | 'disabled'
   return [];
 }
 
-// 第 10 条：你点回到上一个版本：两版对调，被换下的记成跳过的版本
+// 第 10 条：你点回到上一个版本：两版对调，被换下的记成跳过的版本。起不来被自动停用的，回去就能用（第 6 条「你可以手动回到
+// 上一个版本」、验收 15）；你自己停的照旧停着
 function rollBack(draft: InstalledState, event: EventOf<'rolled-back'>): Change {
   const plugin = draft.plugins[event.id];
   const previous = plugin?.previous;
@@ -329,6 +330,11 @@ function rollBack(draft: InstalledState, event: EventOf<'rolled-back'>): Change 
   plugin.previous = plugin.current;
   plugin.current = previous;
   delete plugin.trial;
+  if (plugin.disabledReason === 'problem') {
+    plugin.isEnabled = true;
+    delete plugin.disabledReason;
+    delete plugin.problem;
+  }
   return [];
 }
 
