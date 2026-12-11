@@ -57,7 +57,7 @@ const tallyModel = defineModel({
 });
 
 /** 照夹具的第 2 版源清单装：id、静态登记的组件和卡片种类取清单里写的。 */
-export function fixturePluginOf(rawManifest: unknown, module: TestPluginModule): TestPlugin {
+function fixturePluginOf(rawManifest: unknown, module: TestPluginModule): TestPlugin {
   const manifest = sourceManifestSchema.parse(rawManifest);
   const components = (manifest.contributes?.components ?? []).map(({ type }) => type);
   const cardTypes = manifest.contributes?.cardTypes ?? [];

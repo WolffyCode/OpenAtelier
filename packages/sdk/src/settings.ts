@@ -93,15 +93,6 @@ export function defineSettingsTab(definition: SettingsTabDefinition): SettingsTa
   return definition;
 }
 
-/** 设置页签登记表 `ctx.settingsTabs`。登记是插件的副作用：插件卸掉时页签自动撤掉，正看着它就回到第一个页签。 */
-export interface SettingsTabRegistry {
-  /**
-   * 登记一个设置页签；返回撤掉登记的函数。插件登记的都归「组件」；「系统」一组的页签由壳子登记（需求 0235）。
-   * @throws 同一个页签 id 已经登记过时
-   */
-  register(tab: SettingsTabDefinition): () => Promise<void>;
-}
-
 /** {@link SettingsService.open} 打开到页签里的哪儿。 */
 export interface SettingsDestination {
   /** 从起始的卡依次往右开什么；不写、空的就停在页签现在的样子。 */
@@ -121,7 +112,6 @@ export interface SettingsService {
 
 declare module 'cordis' {
   interface Context {
-    settingsTabs: SettingsTabRegistry;
     settings: SettingsService;
   }
 }

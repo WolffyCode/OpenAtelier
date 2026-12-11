@@ -298,7 +298,6 @@ export {
   type SettingsService,
   type SettingsStep,
   type SettingsTabDefinition,
-  type SettingsTabRegistry,
 } from './settings.ts';
 export type {
   CatalogedShortcut,

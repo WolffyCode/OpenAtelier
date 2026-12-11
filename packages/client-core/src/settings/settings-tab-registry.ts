@@ -1,4 +1,4 @@
-import type { SettingsTabDefinition, SettingsTabRegistry } from '@openatelier/sdk';
+import type { SettingsTabDefinition } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
@@ -32,11 +32,19 @@ interface SystemEntry {
   readonly stopWatchingBadge: () => void;
 }
 
+// 第 2 版插件的 ctx 里没有 settingsTabs（需求 0252 出入第 1 条：插件往设置里加页签，等设置的扩展机制），这个成员只给壳子和
+// 内核测试用，类型由内核自己声明
+declare module 'cordis' {
+  interface Context {
+    settingsTabs: SettingsTabRegistryService;
+  }
+}
+
 /**
- * 设置页签登记表 `ctx.settingsTabs` 的实现（需求 0048）：插件经 `register` 登记组件的页签，登记是登记方 fiber 上的副作用，
- * 插件卸掉时自动撤掉；系统页签由壳子经 `registerSystem` 登记（需求 0235）。
+ * 设置页签登记表 `ctx.settingsTabs` 的实现（需求 0048）：`register` 登记组件的页签，登记是登记方 fiber 上的副作用，登记方
+ * 卸掉时自动撤掉；系统页签由壳子经 `registerSystem` 登记（需求 0235）。
  */
-export class SettingsTabRegistryService extends Service implements SettingsTabRegistry {
+export class SettingsTabRegistryService extends Service {
   private readonly systemTabs = new Map<string, SystemEntry>();
   private readonly componentTabs = new Map<string, SettingsTabDefinition>();
   private readonly changes = createChangeNotifier();
@@ -51,6 +59,10 @@ export class SettingsTabRegistryService extends Service implements SettingsTabRe
     this.pluginTable = pluginTable;
   }
 
+  /**
+   * 登记一个组件的设置页签；返回撤掉登记的函数。登记方卸掉时页签自动撤掉，正看着它就回到第一个页签。
+   * @throws 同一个页签 id 已经登记过时
+   */
   register(tab: SettingsTabDefinition): () => Promise<void> {
     return this.ctx.effect(() => {
       this.assertFree(tab.id);
