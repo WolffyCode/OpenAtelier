@@ -473,7 +473,7 @@ async function packageApp(options: Options): Promise<void> {
   const info = buildWeb(join(staging, 'resources', 'web'), options);
   step(`版本 ${info.version}，${info.identity.appName}（${info.identity.bundleId}）`);
   step('把 host 和主进程打成 JS');
-  await buildHostBundle(REPOSITORY, join(staging, 'resources', 'host'), options.isEmptyShell);
+  await buildHostBundle(REPOSITORY, join(staging, 'resources', 'host'));
   await buildMainBundle(REPOSITORY, join(staging, 'app'), info.hasTestHooks);
   writeAppPackage(join(staging, 'app'), info);
   step('electron-builder 出应用目录');

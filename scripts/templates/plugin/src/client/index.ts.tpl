@@ -1,4 +1,5 @@
-import { defineCardType, defineComponent, type Context } from '@openatelier/sdk';
+import { defineCardType, defineComponent } from '@openatelier/sdk';
+import type { PagePluginContext } from '@openatelier/sdk/plugin-context';
 import { webView } from '@openatelier/ui';
 import { messages } from '../../i18n/messages.ts';
 import { cardModel } from './models/card.ts';
@@ -6,9 +7,7 @@ import { CardView } from './views/card-view.tsx';
 
 const CARD_SIZE = { w: 8, h: 8 };
 
-export const inject = ['components', 'cardTypes'];
-
-export function apply(ctx: Context): void {
+export function apply(ctx: PagePluginContext): void {
   const component = defineComponent({
     model: cardModel,
     views: { web: webView(CardView) },

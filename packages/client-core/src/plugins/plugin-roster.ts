@@ -1,5 +1,5 @@
 import type { PluginId, PluginKind } from '@openatelier/protocol';
-import type { ContributionKindName, PluginDiagnostic } from '@openatelier/sdk';
+import type { PluginDiagnostic } from '@openatelier/sdk';
 import type { Context, Fiber } from 'cordis';
 import { fiberChain } from '../fiber-chain.ts';
 import { createChangeNotifier } from '../notifier.ts';
@@ -49,7 +49,7 @@ export class PluginRoster {
    * 记下调用方登记了一项，登记撤掉时调返回的函数忘掉它。不是插件登记的不记。
    * @throws 登记的是组件、产物清单的静态登记里却没有这一项时：这次登记被拒，诊断记在这个插件上
    */
-  note(fiber: Fiber, kindName: ContributionKindName, id: string): () => void {
+  note(fiber: Fiber, kindName: string, id: string): () => void {
     const activity = this.activityOf(fiber);
     if (activity === undefined) {
       return () => undefined;
@@ -110,7 +110,7 @@ export class PluginRoster {
   }
 
   // 组件按产物清单的静态登记核对（设计第 3.2 节）；别的种类运行时才记，不查
-  private assertDeclared(activity: MutableActivity, kindName: ContributionKindName, id: string) {
+  private assertDeclared(activity: MutableActivity, kindName: string, id: string) {
     const { identity } = activity;
     if (kindName !== 'components' || identity.components.includes(id)) {
       return;

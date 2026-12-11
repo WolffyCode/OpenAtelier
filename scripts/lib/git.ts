@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { INTEGRATION_BRANCH_PREFIX, isLongLivedBranch, parseWorkBranch } from './branch.ts';
 
-const BASE_BRANCH = 'alpha';
+export const BASE_BRANCH = 'alpha';
 /** 手动指定比较基准的环境变量：`pnpm check --base <分支>` 设上，各项子检查（比如分支约定）跟着用同一个。 */
 export const BASE_OVERRIDE_ENV = 'OPENATELIER_CHECK_BASE';
 
@@ -144,6 +144,12 @@ export function integrationBranchesCarriedBy(tip: string, into: string): string[
 /** 从某个提交到工作树，一个文件的 diff。 */
 export function fileDiffSince(base: string, path: string): string {
   return execFileSync('git', ['diff', base, '--', path], { encoding: 'utf8' });
+}
+
+/** 某个提交里一个文件的内容；那个提交里没有这个文件时是 undefined。 */
+export function fileAt(commit: string, path: string): string | undefined {
+  const result = spawnSync('git', ['show', `${commit}:${path}`], { encoding: 'utf8' });
+  return result.status === 0 ? result.stdout : undefined;
 }
 
 /** 两个提交之间改动的文件，range 写成 `base...head`，按合并基点比较。 */

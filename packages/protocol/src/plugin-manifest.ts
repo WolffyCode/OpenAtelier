@@ -326,6 +326,18 @@ export const sourceManifestSchema = z
     );
   });
 
+/**
+ * 给编辑器补全、提示用的 JSON Schema（仓库里的 `packages/sdk/plugin.schema.json` 就是它，`pnpm write:plugin-schema` 写）：
+ * 按打包时的严格写法，顶层不认识的字段算错、`x-` 开头的放过。
+ */
+export function sourceManifestJsonSchema(): Record<string, unknown> {
+  return {
+    ...z.toJSONSchema(sourceManifestSchema, { io: 'input' }),
+    additionalProperties: false,
+    patternProperties: { [`^${CUSTOM_FIELD_PREFIX}`]: {} },
+  };
+}
+
 /** 源清单，见 {@link sourceManifestSchema}。 */
 export type SourceManifest = z.output<typeof sourceManifestSchema>;
 

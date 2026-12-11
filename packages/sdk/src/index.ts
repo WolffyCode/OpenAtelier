@@ -161,8 +161,6 @@ export {
   isPluginServiceName,
   isPluginState,
   isStoppedByHost,
-  PLUGIN_API_LEVEL,
-  PLUGIN_API_MIN_LEVEL,
   PLUGIN_DIAGNOSTIC_CODES,
   PLUGIN_MAX_FAILURES,
   PLUGIN_SERVICES,
@@ -187,28 +185,6 @@ export {
   type RuntimeOf,
 } from './extensions.ts';
 export { type SecretListing, type SecretRef, type SecretsApi } from './secrets.ts';
-export {
-  apiCompatibilityOf,
-  CONTRIBUTION_KINDS,
-  contributionIdsOf,
-  CUSTOM_FIELD_PREFIX,
-  DECLARED_CONTRIBUTION_KINDS,
-  isReservedPluginId,
-  MAX_PLUGIN_CATEGORIES,
-  PLUGIN_CATEGORIES,
-  PLUGIN_MANIFEST_FORMAT,
-  pluginManifestJsonSchema,
-  readPluginManifest,
-  RESERVED_MANIFEST_FIELDS,
-  RESERVED_PLUGIN_NAMESPACE,
-  type ContributionItem,
-  type ContributionKind,
-  type ContributionKindName,
-  type ManifestReading,
-  type PluginCategory,
-  type PluginContributions,
-  type PluginManifest,
-} from './plugin-manifest.ts';
 export {
   effectiveKeys,
   formatShortcut,

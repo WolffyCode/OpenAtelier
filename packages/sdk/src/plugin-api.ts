@@ -3,15 +3,6 @@ import type { KeyboardPlatform } from './shortcut.ts';
 import type { ReleaseChannel } from './version.ts';
 
 /**
- * 第 1 版清单的插件接口级别（需求 0106）。第 1 版清单的读法在 K13a 合进集成分支以后删（需求 0242 的第 ⑤ 步），这两个
- * 常量跟它同一次删，换成下面的 {@link PLUGIN_API_LEVELS}。
- */
-export const PLUGIN_API_LEVEL = 1;
-
-/** 第 1 版清单还认的最老一级，见 {@link PLUGIN_API_LEVEL}。 */
-export const PLUGIN_API_MIN_LEVEL = 1;
-
-/**
  * 插件接口级别的范围，主机内核、页面内核各一个，都从 2 起（需求 0238）：插件在运行时绑到的所有东西（`sdk`、`ui` 的导出、
  * 共享模块的大版本、内核服务的契约、清单格式里能写的东西）合起来一个整数。插件能不能在这个软件上跑只看它，不看软件版本号。
  * 追加了任何一样就把那一侧的 `level` 加一；删了、改了也加一，并把 `minLevel` 抬到新级别。
