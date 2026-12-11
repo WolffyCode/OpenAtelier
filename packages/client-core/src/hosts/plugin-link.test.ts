@@ -16,6 +16,7 @@ import { createTestHosts, TEST_ENDPOINT, TEST_HOST_ID as hostId } from './testin
 
 const pluginId = 'alice.counter';
 const counter = defineService(`${pluginId}/counter`, {
+  version: '1.0',
   methods: {
     increment: defineRpc({
       input: z.object({}),

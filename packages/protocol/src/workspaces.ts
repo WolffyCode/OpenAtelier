@@ -59,6 +59,7 @@ export type WorkspaceListEvent = z.output<typeof workspaceListEventSchema>;
  * 的就是不属于任何项目的对话所在的目录。
  */
 export const workspacesContract = defineService('workspaces', {
+  version: '1.0',
   methods: {
     open: defineRpc({
       input: z.object({ path: z.string().min(1) }),

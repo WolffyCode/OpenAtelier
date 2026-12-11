@@ -90,7 +90,7 @@ const SYSTEM: Omit<BundledPlugin, 'id'> = { role: 'system', update: 'with-app' }
 const BUILTIN: Omit<BundledPlugin, 'id'> = { role: 'builtin', update: 'separate' };
 
 function serviceNamed(name: string) {
-  return defineService(name, { methods: {}, topics: {} });
+  return defineService(name, { version: '1.0', methods: {}, topics: {} });
 }
 
 function providing(name: string) {

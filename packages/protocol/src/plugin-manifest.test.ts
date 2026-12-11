@@ -1,0 +1,225 @@
+import { describe, expect, test } from 'vitest';
+import { pluginEntrySchema } from './plugin-entry.ts';
+import {
+  isPluginFilePath,
+  productManifestSchema,
+  sourceManifestSchema,
+  unknownManifestFields,
+} from './plugin-manifest.ts';
+
+// 设计第 13 节演示卡的源清单，按第 2 版写
+const demoCardSource = {
+  formatVersion: 2,
+  id: 'openatelier.demo-card',
+  name: { 'zh-CN': '演示卡', en: 'Demo card' },
+  categories: ['cards'],
+  requires: {
+    services: {
+      'openatelier.demo-service/echo': '1.0',
+      'openatelier.shell/app-update': { version: '1.0', optional: true },
+    },
+    extensionPoints: { 'openatelier.demo-service/greeters': '1.0' },
+  },
+  provides: {
+    extensionPoints: [
+      {
+        name: 'openatelier.demo-card/badges',
+        version: '1.0',
+        side: 'page',
+        cardinality: 'multiple',
+      },
+    ],
+  },
+  contributes: {
+    components: [{ type: 'openatelier.demo-card/card' }],
+    cardTypes: [
+      {
+        id: 'demo',
+        title: '演示',
+        icon: 'sparkles',
+        color: 'blue',
+        defaultSize: { w: 6, h: 4 },
+        component: 'openatelier.demo-card/card',
+      },
+    ],
+    extensions: { 'openatelier.demo-service/greeters': [{ id: 'star', label: '星' }] },
+  },
+};
+
+describe('源清单第 2 版（需求 0238）', () => {
+  test('演示卡的源清单读得通；口子的角色不写就是 contribution；条目的静态字段原样留着', () => {
+    const manifest = sourceManifestSchema.parse(demoCardSource);
+    expect(manifest.provides?.extensionPoints?.[0]?.role).toBe('contribution');
+    expect(manifest.contributes?.extensions?.['openatelier.demo-service/greeters']?.[0]).toEqual({
+      id: 'star',
+      label: '星',
+    });
+  });
+
+  test.each([
+    ['第 1 版', { formatVersion: 1 }],
+    ['分类不在表里', { categories: ['themes'] }],
+    ['分类超过两个', { categories: ['cards', 'chat', 'dev'] }],
+    [
+      '要的服务名是小驼峰',
+      { requires: { services: { 'openatelier.demo-service/echoService': '1.0' } } },
+    ],
+    ['版本不是 大.小', { requires: { services: { 'openatelier.demo-service/echo': '1' } } }],
+    ['kind 写了 official', { kind: 'official' }],
+    ['用保留的 id', { id: 'openatelier.shell' }],
+    ['系统插件的 id 不是我们的前缀', { id: 'alice.x', kind: 'system' }],
+    [
+      '提供别人名下的服务',
+      {
+        provides: {
+          services: [
+            { name: 'openatelier.engine/agents', version: '1.0', side: 'host', title: 'x' },
+          ],
+        },
+      },
+    ],
+    [
+      '开别人名下的口子',
+      {
+        provides: {
+          extensionPoints: [
+            {
+              name: 'openatelier.canvas/modes',
+              version: '1.0',
+              side: 'page',
+              cardinality: 'single',
+            },
+          ],
+        },
+      },
+    ],
+    ['组件在别人名下', { contributes: { components: [{ type: 'openatelier.chat/chat' }] } }],
+    ['写了保留字段 dependencies', { dependencies: {} }],
+    ['写了保留字段 settingsTabs', { settingsTabs: [] }],
+    [
+      '条目的 takes 不是插件 id',
+      {
+        contributes: {
+          extensions: { 'openatelier.demo-service/greeters': [{ id: 'a', takes: 42 }] },
+        },
+      },
+    ],
+    [
+      '主题的令牌文件跑出包外',
+      { contributes: { themes: [{ id: 'dark', title: '深色', tokens: '../x.css' }] } },
+    ],
+  ])('%s：不收', (_name, patch) => {
+    expect(sourceManifestSchema.safeParse({ ...demoCardSource, ...patch }).success).toBe(false);
+  });
+});
+
+test('产物清单在源清单上加打包时算的字段，文件指纹是 sha256', () => {
+  const product = {
+    ...demoCardSource,
+    pluginApi: { page: 2 },
+    parts: ['page'],
+    registrations: {
+      components: [{ type: 'openatelier.demo-card/card' }],
+      cardTypes: [],
+      services: [],
+      extensionPoints: [],
+      extensions: {},
+      commands: [],
+      themes: [],
+    },
+    activation: ['component:openatelier.demo-card/card'],
+    inject: { page: [], host: [] },
+    imports: { page: { react: ['useState'] }, host: {} },
+    hasNative: false,
+    formats: {},
+    files: { 'page.js': 'a'.repeat(64) },
+    fingerprint: 'f1',
+    version: '0.1.0',
+    build: { commit: 'abc', committedAt: '2026-12-10T00:00:00Z' },
+    changes: [],
+  };
+  expect(productManifestSchema.safeParse(product).success).toBe(true);
+  expect(productManifestSchema.safeParse({ ...product, files: { 'page.js': 'xyz' } }).success).toBe(
+    false,
+  );
+  expect(
+    productManifestSchema.safeParse({ ...product, files: { '../page.js': 'a'.repeat(64) } })
+      .success,
+  ).toBe(false);
+  const othersService = {
+    name: 'openatelier.engine/agents',
+    version: '1.0',
+    side: 'host',
+    title: 'x',
+    contract: { name: 'openatelier.engine/agents', version: '1.0', methods: {}, topics: {} },
+  };
+  const registrations = { ...product.registrations, services: [othersService] };
+  expect(productManifestSchema.safeParse({ ...product, registrations }).success).toBe(false);
+  const othersProvides = {
+    services: [{ name: 'openatelier.engine/agents', version: '1.0', side: 'host', title: 'x' }],
+  };
+  expect(productManifestSchema.safeParse({ ...product, provides: othersProvides }).success).toBe(
+    false,
+  );
+  const othersComponents = { components: [{ type: 'openatelier.chat/chat' }] };
+  expect(
+    productManifestSchema.safeParse({ ...product, contributes: othersComponents }).success,
+  ).toBe(false);
+});
+
+test('总清单的插件条目逐条解析：不认识的 kind 只让这一条读不通（需求 0238）', () => {
+  const entry = {
+    version: '0.1.0',
+    commit: 'abc',
+    tag: 'plugin-openatelier.demo-card-v0.1.0',
+    publishedAt: '2026-12-10T00:00:00Z',
+    files: { any: { name: 'demo.oaplugin', size: 1, sha256: 'a'.repeat(64), fingerprint: 'f1' } },
+    kind: 'official',
+    name: '演示卡',
+    categories: ['cards'],
+    pluginApi: { page: 2 },
+    minApp: '1.0.0-beta',
+    requires: {
+      services: {},
+      plugins: { 'openatelier.demo-service': { minVersion: '0.1.0', optional: false } },
+    },
+    provides: { services: [], extensionPoints: [] },
+    hasNative: false,
+    hasPage: true,
+    hasHost: false,
+    capabilities: [],
+    changes: [],
+  };
+  expect(pluginEntrySchema.safeParse(entry).success).toBe(true);
+  expect(pluginEntrySchema.safeParse({ ...entry, kind: 'community' }).success).toBe(false);
+});
+
+describe('包里的文件路径（需求 0238）', () => {
+  test.each(['page.js', 'chunks/a-1.js', '中文 目录/文件 名.css', 'assets/.keep'])(
+    '能过：%s',
+    (path) => {
+      expect(isPluginFilePath(path)).toBe(true);
+    },
+  );
+
+  test.each([
+    ['往上跳', '../x.js'],
+    ['中间往上跳', 'a/../../x.js'],
+    ['绝对路径', '/etc/passwd'],
+    ['反斜杠', 'a\\b.js'],
+    ['空段', 'a//b.js'],
+    ['点段', './a.js'],
+    ['控制字符', 'a\u0000b.js'],
+    ['不是 NFC', 'e\u0301.js'],
+    ['C1 控制字符', 'a\u0085b.js'],
+    ['行分隔符', 'a\u2028b.js'],
+    ['空串', ''],
+  ])('不过：%s', (_name, path) => {
+    expect(isPluginFilePath(path)).toBe(false);
+  });
+});
+
+test('x- 开头的自定义字段不算不认识的；别的多出来的字段打包报、装的时候不管，用同一个判断', () => {
+  const manifest = sourceManifestSchema.parse({ ...demoCardSource, 'x-note': 1, extra: 2 });
+  expect(unknownManifestFields(manifest, productManifestSchema)).toEqual(['extra']);
+});

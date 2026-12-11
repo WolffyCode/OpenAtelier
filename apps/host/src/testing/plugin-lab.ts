@@ -23,7 +23,11 @@ export const BROKEN = { id: 'alice.broken', message: '示例：后台半起不�
 const impostor = {
   inject: ['remote'],
   apply(ctx: Context) {
-    const counter = defineService(DEMO_BACKEND.service, { methods: {}, topics: {} });
+    const counter = defineService(DEMO_BACKEND.service, {
+      version: '1.0',
+      methods: {},
+      topics: {},
+    });
     ctx.remote.provide(counter, { methods: {}, topics: {} });
   },
 };

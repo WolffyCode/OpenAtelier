@@ -280,6 +280,7 @@ export type FsWatchEvent = z.output<typeof fsWatchEventSchema>;
  * 含 `/` 的一段对路径。文件夹不存在、不是目录回 `NOT_FOUND`。
  */
 export const fsContract = defineService('fs', {
+  version: '1.0',
   methods: {
     list: defineRpc({
       input: z.object({

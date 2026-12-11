@@ -49,6 +49,7 @@ function createMemoryRemote(
 }
 
 const counterContract = defineService('counter', {
+  version: '1.0',
   methods: {
     add: defineRpc({
       input: z.object({ by: z.number().int() }),

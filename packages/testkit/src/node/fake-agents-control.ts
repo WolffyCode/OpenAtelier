@@ -33,6 +33,7 @@ export const FAKE_SERVICES = ['agents', 'workspaces'] as const;
  * 假 host 的控制服务：只装在假 host 上，测试经它摆对话、推状态、读调用记录。正式的 host 入口不装它。
  */
 export const fakeAgentsControlContract = defineService('fakeAgentsControl', {
+  version: '1.0',
   methods: {
     putAgent: defineRpc({
       input: z.object({ agent: agentSchema }),

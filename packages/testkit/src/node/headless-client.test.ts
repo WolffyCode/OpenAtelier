@@ -13,6 +13,7 @@ const PROCESS_TEST_TIMEOUT_MS = 30_000;
 
 // 示例插件的 `example.echo`：只取这一个方法，客户端按契约调它不用引入 apps/host 里的声明
 const exampleEcho = defineService('example', {
+  version: '1.0',
   methods: {
     echo: defineRpc({
       input: z.object({ text: z.string() }),
