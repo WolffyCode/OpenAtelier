@@ -3,12 +3,13 @@
  * 前端部分按浏览器条件打成 `page.js`（有 CSS 就有 `page.css`），后台部分和 `shared.js` 按 Node 条件打。共享模块一律
  * external、运行时由壳子提供；去掉注释、不出 sourcemap，所以只改注释时产物不变。
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { builtinModules } from 'node:module';
-import { join, relative, sep } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { APP_SHARED_MODULES, SHARED_MODULES } from '@openatelier/sdk';
 import { build, parseAst, type InlineConfig, type Plugin } from 'vite';
 import type { PluginEntries } from './plugin-directory.ts';
+import { isPackagedSource } from './plugin-units.ts';
 
 /** 构建出来的东西：包里每个文件（相对路径用 `/`）、有哪几部分、两侧从共享模块导入了哪些名字。 */
 export interface BuiltParts {
@@ -65,6 +66,56 @@ function rejectDeepSharedImports(): Plugin {
   };
 }
 
+/** Rollup 约定的虚拟模块前缀（Vite 的 preload 帮手这类），不是磁盘上的文件。 */
+const VIRTUAL_MODULE_PREFIX = '\0';
+const QUERY_MARK = '?';
+const PARENT_DIRECTORY = '..';
+const NODE_MODULES = 'node_modules';
+
+function filePathOf(moduleId: string): string {
+  const queryAt = moduleId.indexOf(QUERY_MARK);
+  return queryAt === -1 ? moduleId : moduleId.slice(0, queryAt);
+}
+
+/** 这个模块打进包合不合规矩：插件目录里的要会进包，目录外的要是第三方依赖。合规矩回 undefined，不合回说明。 */
+function packagingProblemOf(root: string, file: string): string | undefined {
+  const isThirdParty = file.split(sep).includes(NODE_MODULES);
+  if (isThirdParty) {
+    return undefined;
+  }
+  const relativePath = relative(root, file);
+  const isOutsidePlugin = relativePath.startsWith(PARENT_DIRECTORY) || isAbsolute(relativePath);
+  if (isOutsidePlugin) {
+    return `${file} 在插件目录外、又不是第三方依赖：工作区里别的包只能按共享模块的名字 import`;
+  }
+  const packagedPath = relativePath.split(sep).join(POSIX_SEPARATOR);
+  if (!isPackagedSource(packagedPath)) {
+    return `${packagedPath} 不算插件会进包的文件（测试、测试帮手、src/ 以外的代码）：入口不能引用它`;
+  }
+  return undefined;
+}
+
+/**
+ * 进了包的每个源文件都要在插件的发布单元里（设计第 8.5 节，一审 M3）：入口引了测试帮手、`src/` 以外的代码，只改它时
+ * 按路径规则不涨号、指纹却变了，同一个版本号就有两份内容。插件目录外、又不在 node_modules 里的（工作区别的包）也拦下；
+ * 共享模块、Node 内置模块是 external，不进包，不在这里。
+ */
+function rejectUnpackagedSources(root: string): Plugin {
+  // 模块 id 是解析过符号链接的真路径（macOS 的临时目录 /var 是 /private/var 的链接），插件目录也要比真路径
+  const realRoot = realpathSync(root);
+  return {
+    name: 'openatelier-packaged-sources',
+    buildEnd() {
+      const problems = [...this.getModuleIds()]
+        .filter((id) => !id.startsWith(VIRTUAL_MODULE_PREFIX) && isAbsolute(id))
+        .flatMap((id) => packagingProblemOf(realRoot, filePathOf(id)) ?? []);
+      if (problems.length > 0) {
+        this.error(problems.join('\n'));
+      }
+    },
+  };
+}
+
 function commonConfig(root: string): InlineConfig {
   return {
     configFile: false,
@@ -73,7 +124,7 @@ function commonConfig(root: string): InlineConfig {
     logLevel: 'warn',
     // 写死空的 postcss 配置：不然 Vite 会从插件目录往上找 postcss 配置、在打包进程里执行它（一审 M1）
     css: { postcss: {} },
-    plugins: [rejectDeepSharedImports()],
+    plugins: [rejectDeepSharedImports(), rejectUnpackagedSources(root)],
   };
 }
 

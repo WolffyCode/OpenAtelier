@@ -322,7 +322,7 @@ await ctx.state.update(recentFolders, (current) => [...current, folder].slice(-5
 
 打包时只认设计定的那几样 ctx 成员（上面第 1 条的，加上 `ctx.self`、`ctx.app`、`ctx.extensions.read`），别的成员在 `apply` 里一碰就报「打包时没有 ctx.X」：它们等插件触发以后才有。源清单里也可以直接写组件、卡片种类、往口子里插的条目，跟代码里登记的合起来，同一样东西两边写得不一样就打包失败；提供的服务要在源清单 `provides.services` 里声明（标题只在那里），版本、哪一侧跟契约对得上；`use` 的服务要写进 `requires.services`。系统插件开的口子要写 `allow`、`takeover`、`risk`，提供的服务的契约要写 `allow`；有后台部分要写 `capabilities`。
 
-**打包**：`pnpm package:plugin <目录名或 id> [--previous <指纹>] [--out <目录>]`。用 Vite 的库模式构建，共享模块（`SHARED_MODULES`、`APP_SHARED_MODULES`）不打进包、只能按名字 import（深路径打包失败），去掉注释、不出 sourcemap，所以只改注释、只改测试时指纹不变。指纹跟 `--previous`（总清单里上一次发布的）一样就打一行 `{ id, fingerprint, publish: false }`、不出包；不一样才按插件自己的发布单元（大版本标签 `major/<插件 id>@`，路径规则见 `scripts/plugins/plugin-units.ts`）算版本号，打出 `out/plugins/<id>-<版本>.oaplugin` 和旁边的产物清单，再自己拆、自己核一遍。打出来的包没有签名。
+**打包**：`pnpm package:plugin <目录名或 id> [--previous <指纹>] [--out <目录>]`。用 Vite 的库模式构建，共享模块（`SHARED_MODULES`、`APP_SHARED_MODULES`）不打进包、只能按名字 import（深路径打包失败）；入口只能引插件目录里会进包的文件（`src/`、`i18n/`、`assets/` 下，测试和 `testing/` 这类测试帮手除外，规则在 `scripts/plugins/plugin-units.ts`）和 `node_modules` 里的第三方依赖，引了别的（测试帮手、`src/` 以外的代码、工作区里别的包）打包失败；去掉注释、不出 sourcemap，所以只改注释、只改测试时指纹不变。指纹跟 `--previous`（总清单里上一次发布的）一样就打一行 `{ id, fingerprint, publish: false }`、不出包；不一样才按插件自己的发布单元（大版本标签 `major/<插件 id>@`，路径规则见 `scripts/plugins/plugin-units.ts`）算版本号，打出 `out/plugins/<id>-<版本>.oaplugin` 和旁边的产物清单，再自己拆、自己核一遍。打出来的包没有签名。
 
 **签名**：`pnpm sign:plugin <包>`，只在 GitHub 的 `publish` 环境里能用（私钥 `OA_INDEX_SIGNING_KEY`，跟总清单同一把钥匙、同一种签名文件 `plugin.sig`），签好的包原地换掉原来的。签名单独一步、不跟打包放在一起：打包要跑插件代码（构建、记录登记），跟私钥在同一个进程里就挡不住插件拿到它；签名这一步只碰包的字节，不跑插件代码，私钥读出来就从环境变量里删掉。流水线也分成构建、签名两个作业。
 

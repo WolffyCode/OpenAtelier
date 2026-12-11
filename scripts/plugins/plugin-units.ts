@@ -8,6 +8,7 @@ import { changesSince } from '../release/release-plan.ts';
 import { git } from '../release/repository-git.ts';
 import {
   buildCommitOf,
+  isInUnit,
   type ReleaseUnit,
   unitVersionOf,
   versionCommitOf,
@@ -24,6 +25,17 @@ export interface PluginRelease {
 /** 插件的构建工具：改了它，每个插件都要重新构建、比指纹。 */
 const PLUGIN_TOOLING = ['scripts/plugins/**'] as const;
 
+/** 插件目录里会进包的源文件（相对插件目录）：打包时入口引到的源文件也按它核，发布单元按它加前缀拼出来，只此一份。 */
+const PACKAGED_SOURCES = [
+  'plugin.json',
+  'package.json',
+  'src/**',
+  'i18n/**',
+  'assets/**',
+  'LICENSE',
+  'THIRD_PARTY_NOTICES.md',
+] as const;
+
 /** 不进包的：测试、测试帮手、说明。 */
 const NOT_PACKAGED = [
   '**/*.test.*',
@@ -38,6 +50,14 @@ const NOT_PACKAGED = [
 ] as const;
 
 /**
+ * 插件目录里的这个文件（相对插件目录，用 `/`）会不会进包。入口引到了不进包的文件（测试帮手、`src/` 以外的代码），它的改动
+ * 不涨号却改了指纹，打包要拦下（设计第 8.5 节）。
+ */
+export function isPackagedSource(relativePath: string): boolean {
+  return isInUnit(relativePath, { include: PACKAGED_SOURCES, exclude: NOT_PACKAGED });
+}
+
+/**
  * 一个插件的发布单元。`root` 是插件目录相对仓库根的路径（用 `/`），比如 `plugins/demo-card`。
  */
 export function pluginReleaseUnitOf(plugin: {
@@ -48,16 +68,7 @@ export function pluginReleaseUnitOf(plugin: {
   return {
     majorTagPrefix: `major/${plugin.id}@`,
     rules: {
-      include: [
-        `${root}/plugin.json`,
-        `${root}/package.json`,
-        `${root}/src/**`,
-        `${root}/i18n/**`,
-        `${root}/assets/**`,
-        `${root}/LICENSE`,
-        `${root}/THIRD_PARTY_NOTICES.md`,
-        ...PLUGIN_TOOLING,
-      ],
+      include: [...PACKAGED_SOURCES.map((pattern) => `${root}/${pattern}`), ...PLUGIN_TOOLING],
       exclude: [...NOT_PACKAGED],
     },
   };

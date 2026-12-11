@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { isInUnit } from '../release/versions.ts';
-import { pluginReleaseUnitOf } from './plugin-units.ts';
+import { isPackagedSource, pluginReleaseUnitOf } from './plugin-units.ts';
 
 const UNIT = pluginReleaseUnitOf({ root: 'plugins/demo-card', id: 'openatelier.demo-card' });
 
@@ -37,5 +37,26 @@ describe('插件的发布单元（需求 0241，设计第 8.5 节）', () => {
     'tests/e2e/plugins/demo.spec.ts',
   ])('不算：%s', (file) => {
     expect(isInUnit(file, UNIT.rules)).toBe(false);
+  });
+});
+
+describe('插件目录里哪些源文件会进包（需求 0241 一审 M3）', () => {
+  test.each(['plugin.json', 'src/page/index.ts', 'src/host/board.module.css', 'assets/icon.svg'])(
+    '进包：%s',
+    (file) => {
+      expect(isPackagedSource(file)).toBe(true);
+    },
+  );
+
+  test.each([
+    'src/page/index.test.ts',
+    'src/testing/fake.ts',
+    'src/page/testing/fake.ts',
+    'src/testing.ts',
+    'contract/echo.ts',
+    'vite.config.ts',
+    'README.md',
+  ])('不进包：%s', (file) => {
+    expect(isPackagedSource(file)).toBe(false);
   });
 });

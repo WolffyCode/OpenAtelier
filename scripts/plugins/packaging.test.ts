@@ -1,4 +1,11 @@
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { productManifestSchema } from '@openatelier/protocol';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -322,5 +329,93 @@ describe('打包检查和记录登记拦下的（需求 0241）', () => {
       expect(await problemsOf(packagePlugin(request(directory)))).toContain('超过 5 秒');
     },
     SLOW_TEST_MS,
+  );
+});
+
+/** 前端入口 import `specifier`，再加几个文件。 */
+function pageImporting(specifier: string, extraFiles: Readonly<Record<string, string>> = {}) {
+  return {
+    files: {
+      ...MINIMAL_FILES,
+      ...extraFiles,
+      'src/page/index.ts': [
+        `import { marker } from ${JSON.stringify(specifier)};`,
+        "import styles from './board.module.css';",
+        'export function apply(ctx: any): void {',
+        "  ctx.components.register({ id: 'tester.minimal/board', className: styles['board'], marker });",
+        '}',
+        '',
+      ].join('\n'),
+    },
+  };
+}
+
+describe('入口引的源文件都要会进包（需求 0241 一审 M3，设计第 8.5 节）', () => {
+  test(
+    '引了测试帮手（src/ 下的 testing/）：打包失败，说清是哪个文件',
+    async () => {
+      const directory = plugin(
+        pageImporting('./testing/fake.ts', {
+          'src/page/testing/fake.ts': "export const marker = 'fake';\n",
+        }),
+      );
+      expect(await problemsOf(packagePlugin(request(directory)))).toContain(
+        'src/page/testing/fake.ts 不算插件会进包的文件',
+      );
+    },
+    BUILD_TEST_MS,
+  );
+
+  test(
+    '引了插件目录里 src/ 以外的代码：打包失败',
+    async () => {
+      const directory = plugin(
+        pageImporting('../../contract/marker.ts', {
+          'contract/marker.ts': "export const marker = 'contract';\n",
+        }),
+      );
+      expect(await problemsOf(packagePlugin(request(directory)))).toContain(
+        'contract/marker.ts 不算插件会进包的文件',
+      );
+    },
+    BUILD_TEST_MS,
+  );
+
+  test(
+    '引了工作区里别的包（链进 node_modules、真路径在插件目录外）：打包失败',
+    async () => {
+      const workspacePackage = mkdtempSync(join(root, '工作区包 '));
+      writeFileSync(
+        join(workspacePackage, 'package.json'),
+        JSON.stringify({ name: 'tester-workspace', type: 'module', exports: './index.js' }),
+      );
+      writeFileSync(join(workspacePackage, 'index.js'), "export const marker = 'workspace';\n");
+      const directory = plugin(pageImporting('tester-workspace'));
+      symlinkSync(workspacePackage, join(directory, 'node_modules', 'tester-workspace'), 'dir');
+      expect(await problemsOf(packagePlugin(request(directory)))).toContain(
+        '在插件目录外、又不是第三方依赖',
+      );
+    },
+    BUILD_TEST_MS,
+  );
+
+  test(
+    '第三方依赖（node_modules 里的真目录）照常打进包',
+    async () => {
+      const directory = plugin(pageImporting('tester-third-party'));
+      const library = join(directory, 'node_modules', 'tester-third-party');
+      mkdirSync(library, { recursive: true });
+      writeFileSync(
+        join(library, 'package.json'),
+        JSON.stringify({ name: 'tester-third-party', type: 'module', exports: './index.js' }),
+      );
+      writeFileSync(join(library, 'index.js'), "export const marker = 'third-party-marker';\n");
+      const result = await packagePlugin(request(directory));
+      if (!result.publish) {
+        throw new Error('应该出包');
+      }
+      expect((await readPackageFiles(result.file)).get('page.js')).toContain('third-party-marker');
+    },
+    BUILD_TEST_MS,
   );
 });
