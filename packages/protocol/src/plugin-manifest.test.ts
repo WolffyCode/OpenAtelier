@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { pluginEntrySchema } from './plugin-entry.ts';
 import {
+  firstDuplicatePluginFile,
   isPluginFilePath,
   productManifestSchema,
   sourceManifestSchema,
@@ -222,4 +223,10 @@ describe('包里的文件路径（需求 0238）', () => {
 test('x- 开头的自定义字段不算不认识的；别的多出来的字段打包报、装的时候不管，用同一个判断', () => {
   const manifest = sourceManifestSchema.parse({ ...demoCardSource, 'x-note': 1, extra: 2 });
   expect(unknownManifestFields(manifest, productManifestSchema)).toEqual(['extra']);
+});
+
+test('包里的文件按 NFC 加不分大小写算重名，报字典序上后出现的那个（需求 0239）', () => {
+  expect(firstDuplicatePluginFile(['page.js', 'assets/a.svg'])).toBeUndefined();
+  expect(firstDuplicatePluginFile(['page.js', 'PAGE.js'])).toBe('page.js');
+  expect(firstDuplicatePluginFile(['caf\u00e9.js', 'cafe\u0301.js'])).toBe('caf\u00e9.js');
 });

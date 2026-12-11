@@ -70,7 +70,7 @@ const PATH_SEPARATOR = '/';
 /**
  * 是不是包里合法的文件路径（需求 0238）：相对的 POSIX 路径，每段非空、不是 `.` 或 `..`，不以 `/` 开头，不含 `\\`
  * 和控制字符，是 NFC。这些路径会被核包、加载前核、`/plugins/` 路由拼进本机路径，个人插件的包完全由外面给。
- * 重名要按 NFC 加不分大小写比（APFS 默认两样都不分），那一条在解包时查。
+ * 重名另用 {@link firstDuplicatePluginFile} 查。
  */
 export function isPluginFilePath(path: string): boolean {
   const isPlainText =
@@ -84,6 +84,23 @@ export function isPluginFilePath(path: string): boolean {
   return path
     .split(PATH_SEPARATOR)
     .every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+}
+
+/**
+ * 一组包里的文件路径里，第一个跟前面重名的（按字典序挑，同一组每次报同一个）；没有重名回 `undefined`。重名按 NFC
+ * 加不分大小写比：APFS 默认两样都不分，`Page.js` 和 `page.js` 在盘上是同一个文件。解包（K2）、加载前核（需求 0239）
+ * 都用这一份。
+ */
+export function firstDuplicatePluginFile(paths: readonly string[]): string | undefined {
+  const seen = new Set<string>();
+  for (const path of paths.toSorted()) {
+    const key = path.normalize('NFC').toLowerCase();
+    if (seen.has(key)) {
+      return path;
+    }
+    seen.add(key);
+  }
+  return undefined;
 }
 
 /** 包里的一个文件路径，见 {@link isPluginFilePath}。 */

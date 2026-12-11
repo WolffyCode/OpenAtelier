@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { chmod, lstat, mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
+import { chmod, lstat, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
   isPluginId,
@@ -8,18 +8,14 @@ import {
   type ProductManifest,
 } from '@openatelier/protocol';
 import { isFullVersion } from '@openatelier/sdk';
+import type { Logger } from 'cordis';
 import { z } from 'zod';
 import { writeFileAtomically } from '../../fs/atomic-write.ts';
 import { ensurePrivateDirectory } from '../../fs/ensure-private-directory.ts';
 import { systemErrorCodeOf } from '../../fs/fs-errors.ts';
 import { moveToTrash } from '../../fs/trash.ts';
 import { messageOf } from '../../remote/errors.ts';
-import {
-  emptyInstalled,
-  readInstalled,
-  type InstalledReading,
-  type InstalledState,
-} from './installed-record.ts';
+import { readInstalled, type InstalledReading, type InstalledState } from './installed-record.ts';
 import {
   MANIFEST_FILE,
   verifyPluginFiles,
@@ -36,6 +32,8 @@ export interface PluginStoreOptions {
    * 不碰主人的废纸篓（设计第 10.1 节）。
    */
   readonly moveToTrash?: (path: string) => Promise<void>;
+  /** 清孤儿时一项没清掉，记一条警告（host 的日志）。 */
+  readonly logger: Pick<Logger, 'warn'>;
 }
 
 /** 插件仓在盘上的几个位置（设计第 10.1 节）。 */
@@ -54,9 +52,19 @@ export type PlaceResult = 'placed' | 'already-placed' | 'conflict';
 export type TrashResult =
   { readonly kind: 'trashed' | 'missing' } | { readonly kind: 'pending'; readonly reason: string };
 
+/**
+ * 清孤儿的结果：`orphansTrashed` 真的进了废纸篓的；进了 `trash-pending/` 的算在 `pendingTrash` 里；`orphansLeft`
+ * 这次没清掉、还留在 `store/` 下的（下次启动再清）。
+ */
+interface OrphanReport {
+  orphansTrashed: number;
+  orphansLeft: number;
+}
+
+const NO_ORPHANS: Readonly<OrphanReport> = { orphansTrashed: 0, orphansLeft: 0 };
+
 /** 启动时读到的记录，以及清孤儿、重试废纸篓的结果；`pendingTrash` 是 `trash-pending/` 里还剩几个。 */
-export interface StartUpReport extends InstalledReading {
-  readonly orphansTrashed: number;
+export interface StartUpReport extends InstalledReading, Readonly<OrphanReport> {
   readonly pendingTrash: number;
 }
 
@@ -68,11 +76,14 @@ const STAGING_DIRECTORY = 'staging';
 const INSTALLED_FILE_MODE = 0o600;
 const READ_ONLY_DIRECTORY_MODE = 0o555;
 const READ_ONLY_FILE_MODE = 0o444;
-const WRITABLE_DIRECTORY_MODE = 0o755;
-const WRITABLE_FILE_MODE = 0o644;
+// 解除只读只给属主加位，不设成固定值：私有的数据目录（0700）、密钥文件（0600）不能被放宽，执行位也不能丢
+const OWNER_WRITE = 0o200;
+const OWNER_ALL = 0o700;
+const PERMISSION_BITS = 0o7777;
 const JSON_INDENT = 2;
 const MISSING_FILE = 'ENOENT';
 const NOT_FOUND = 'NOT_FOUND';
+const NOT_A_LISTABLE_DIRECTORY: ReadonlySet<unknown> = new Set([MISSING_FILE, 'ENOTDIR']);
 
 const fingerprintSchema = z.looseObject({ fingerprint: z.string() });
 
@@ -113,11 +124,12 @@ async function directoryNames(path: string): Promise<string[]> {
   }
 }
 
+// 列 trash-pending/：不在、被一个文件占着都当成空的，启动不能因为它起不来；挪进去那一步会照实报错
 async function entryNames(path: string): Promise<string[]> {
   try {
     return await readdir(path);
   } catch (error) {
-    if (systemErrorCodeOf(error) === MISSING_FILE) {
+    if (NOT_A_LISTABLE_DIRECTORY.has(systemErrorCodeOf(error))) {
       return [];
     }
     throw error;
@@ -142,38 +154,40 @@ async function makeReadOnly(path: string): Promise<void> {
 
 /**
  * 解除只读：权限 555 的目录 `mv` 到别处报没权限、`rm -rf` 也删不掉里面的文件（设计第 10.1 节，审核员本机实测）。
- * 删目录、移进废纸篓、清孤儿之前都先走这一处。先改目录再进去；符号链接不跟进去。
+ * 删目录、移进废纸篓、清孤儿之前都先走这一处。只给属主加上写（目录加上读写进），别的位原样留着；先改目录再进去；
+ * 符号链接不跟进去。
  */
 async function makeWritable(path: string): Promise<void> {
   const info = await lstat(path);
   if (info.isSymbolicLink()) {
     return;
   }
+  const mode = info.mode & PERMISSION_BITS;
   if (!info.isDirectory()) {
-    await chmod(path, WRITABLE_FILE_MODE);
+    await chmod(path, mode | OWNER_WRITE);
     return;
   }
-  await chmod(path, WRITABLE_DIRECTORY_MODE);
+  await chmod(path, mode | OWNER_ALL);
   for (const name of await readdir(path)) {
     await makeWritable(join(path, name));
   }
 }
 
-async function isPresent(path: string): Promise<boolean> {
+/** 一个位置上是什么：不在、真的目录、别的（文件、符号链接）。用 lstat，不跟进符号链接。 */
+async function entryKindOf(path: string): Promise<'missing' | 'directory' | 'other'> {
   try {
-    await lstat(path);
-    return true;
+    return (await lstat(path)).isDirectory() ? 'directory' : 'other';
   } catch (error) {
     if (systemErrorCodeOf(error) === MISSING_FILE) {
-      return false;
+      return 'missing';
     }
     throw error;
   }
 }
 
 function isMissingError(error: unknown): boolean {
-  const code: unknown = error instanceof Error ? Reflect.get(error, 'code') : undefined;
-  return code === NOT_FOUND || systemErrorCodeOf(error) === MISSING_FILE;
+  const code = systemErrorCodeOf(error);
+  return code === NOT_FOUND || code === MISSING_FILE;
 }
 
 function versionsInUse(state: InstalledState, id: string): ReadonlySet<string> {
@@ -191,18 +205,14 @@ export type LoadVerification =
   | { readonly ok: true; readonly manifest: ProductManifest; readonly signature: SignatureState }
   | { readonly ok: false; readonly problem: PluginDiagnosticInfo };
 
-function tamperedAt(reason: string, file?: string): LoadVerification {
+function tampered(reason: string, file?: string): PluginDiagnosticInfo {
   const params = file === undefined ? { reason } : { reason, file };
-  return { ok: false, problem: { code: 'files-tampered', params } };
+  return { code: 'files-tampered', params };
 }
 
 // 版本目录装的时候核过，加载前再核不过就是被改过：签名不对单独报，其余（含清单读不出）都是 files-tampered
 function diagnosticOf(problem: FilesProblem, file: string | undefined): PluginDiagnosticInfo {
-  if (problem === 'signature') {
-    return { code: 'bad-signature' };
-  }
-  const params = file === undefined ? { reason: problem } : { reason: problem, file };
-  return { code: 'files-tampered', params };
+  return problem === 'signature' ? { code: 'bad-signature' } : tampered(problem, file);
 }
 
 /**
@@ -211,7 +221,8 @@ function diagnosticOf(problem: FilesProblem, file: string | undefined): PluginDi
  */
 export class PluginStore {
   readonly paths: PluginStorePaths;
-  readonly #trash: (path: string) => Promise<void>;
+  private readonly moveItemToTrash: (path: string) => Promise<void>;
+  private readonly logger: Pick<Logger, 'warn'>;
 
   constructor(options: PluginStoreOptions) {
     const root = join(options.home, PLUGINS_DIRECTORY);
@@ -222,23 +233,23 @@ export class PluginStore {
       trashPending: join(root, TRASH_PENDING_DIRECTORY),
       staging: join(root, STAGING_DIRECTORY),
     };
-    this.#trash =
+    this.logger = options.logger;
+    this.moveItemToTrash =
       options.moveToTrash ??
       (async (path) => {
         await moveToTrash(path, process.platform);
       });
   }
 
-  /** 读 `installed.json`：不存在是什么都没装过；读不了、格式不对都当成空的，并标明读不出。 */
+  /**
+   * 读 `installed.json`：不存在是什么都没装过；只有「文件在、内容坏了」（不是 JSON、格式号或字段不对）才当成空的，
+   * 并标明读不出，插件仓据此不动任何版本目录。读不出时，调用方第一次写之前要先把坏文件留个底，不然真的记录就被
+   * 几乎空的一份盖掉了。
+   * @throws 读盘出错时（没权限、打开的文件太多、IO 出错……）原样抛出：不能当成「什么都没装」，不然下一步清孤儿会把
+   *   版本目录全清进废纸篓；这次启动就不清了
+   */
   async read(): Promise<InstalledReading> {
-    let text: string | undefined;
-    try {
-      text = await readIfPresent(this.paths.installedFile);
-    } catch {
-      // 没权限、是个目录这类：跟内容坏了一样当成读不出，插件仓据此不动任何版本目录
-      return { state: emptyInstalled(), isReadable: false };
-    }
-    return readInstalled(text);
+    return readInstalled(await readIfPresent(this.paths.installedFile));
   }
 
   /**
@@ -246,12 +257,11 @@ export class PluginStore {
    * @throws 写不了时（系统错误原样抛出）
    */
   async write(state: InstalledState): Promise<void> {
-    await ensurePrivateDirectory(this.paths.root);
-    await writeFileAtomically(
-      this.paths.installedFile,
-      `${JSON.stringify(state, null, JSON_INDENT)}\n`,
-      INSTALLED_FILE_MODE,
-    );
+    await this.ensureRoot();
+    await writeFileAtomically(this.paths.installedFile, {
+      text: `${JSON.stringify(state, null, JSON_INDENT)}\n`,
+      mode: INSTALLED_FILE_MODE,
+    });
   }
 
   /**
@@ -268,20 +278,29 @@ export class PluginStore {
   /**
    * 把解好、校验过的目录 `from` 挪进 `store/<id>/<版本>/` 并设成只读（目录 555、文件 444）。同一个版本已经放过：
    * 指纹一样回 `already-placed`，不一样回 `conflict`，原来的都不动，`from` 留给调用方清。`from` 要跟插件仓在同一个卷上
-   * （在 `staging/` 下），挪是一次改名。
-   * @throws 挪不过去、设不了只读、里面有符号链接时
+   * （在 `staging/` 下），挪是一次改名。`plugins/`、`store/`、`store/<id>/` 没有就按 0700 建，不连数据目录一起建。
+   * 设只读失败（里面有符号链接这类）时把目录挪回 `from` 再抛，不在插件仓里留半放好的版本。
+   * @throws 挪不过去、设不了只读、里面有符号链接、数据目录不在时
    */
   async place(id: PluginId, version: string, from: string): Promise<PlaceResult> {
     const target = this.versionDirectory(id, version);
-    if (await isPresent(target)) {
+    if ((await entryKindOf(target)) !== 'missing') {
       const existing = await fingerprintOf(target);
       const incoming = await fingerprintOf(from);
       const isSameContent = existing !== undefined && existing === incoming;
       return isSameContent ? 'already-placed' : 'conflict';
     }
-    await mkdir(join(this.paths.store, id), { recursive: true });
+    await this.ensureRoot();
+    await ensurePrivateDirectory(this.paths.store);
+    await ensurePrivateDirectory(join(this.paths.store, id));
     await rename(from, target);
-    await makeReadOnly(target);
+    try {
+      await makeReadOnly(target);
+    } catch (error) {
+      await makeWritable(target);
+      await rename(target, from);
+      throw error;
+    }
     return 'placed';
   }
 
@@ -291,7 +310,7 @@ export class PluginStore {
    */
   async deleteVersion(id: PluginId, version: string): Promise<void> {
     const target = this.versionDirectory(id, version);
-    if (!(await isPresent(target))) {
+    if ((await entryKindOf(target)) === 'missing') {
       return;
     }
     await makeWritable(target);
@@ -304,19 +323,19 @@ export class PluginStore {
    * @throws 连 `trash-pending/` 也挪不进时
    */
   async trash(path: string): Promise<TrashResult> {
-    if (!(await isPresent(path))) {
+    if ((await entryKindOf(path)) === 'missing') {
       return { kind: 'missing' };
     }
     await makeWritable(path);
     try {
-      await this.#trash(path);
+      await this.moveItemToTrash(path);
       return { kind: 'trashed' };
     } catch (error) {
       if (isMissingError(error)) {
         return { kind: 'missing' };
       }
-      await ensurePrivateDirectory(this.paths.root);
-      await mkdir(this.paths.trashPending, { recursive: true });
+      await this.ensureRoot();
+      await ensurePrivateDirectory(this.paths.trashPending);
       await rename(path, join(this.paths.trashPending, `${randomUUID()}-${basename(path)}`));
       return { kind: 'pending', reason: messageOf(error) };
     }
@@ -330,16 +349,20 @@ export class PluginStore {
   async startUp(): Promise<StartUpReport> {
     const reading = await this.read();
     await this.retryPendingTrash();
-    const orphansTrashed = reading.isReadable ? await this.trashOrphans(reading.state) : 0;
+    const orphans = reading.isReadable ? await this.trashOrphans(reading.state) : NO_ORPHANS;
     const pendingTrash = (await entryNames(this.paths.trashPending)).length;
-    return { ...reading, orphansTrashed, pendingTrash };
+    return { ...reading, ...orphans, pendingTrash };
   }
 
   /**
    * 加载前核一个版本（设计第 10.2 节，验收 21）：签名、每个文件、没有多余的文件（`verifyPluginFiles`），目录里清单写的
    * id 和版本要跟目录一致。过了回读好的产物清单和签名的情况；没过回给界面看的诊断：签名不对是 `bad-signature`，其余
    * 是 `files-tampered`（`reason` 是核不过的原因，含清单读不出的 `bad-manifest`；整个目录不在是 `missing-directory`、
-   * 清单不是这个插件这一版是 `not-this-plugin`）。`publicKey` 是 `app.json` 的那一把，开发版是 null。
+   * 清单不是这个插件这一版是 `not-this-plugin`，版本目录本身是符号链接这类是 `symlink`）。`publicKey` 是 `app.json`
+   * 的那一把，开发版是 null。
+   * **过了不等于能加载**：签名的情况要拿去过装的那一步的身份规则（`openatelier.` 开头要有我们的签名），比如官方插件的
+   * `plugin.sig` 被删了，这里照样过。
+   * @throws 读不了版本目录里的东西时（没权限、一时的系统错误），原样抛出
    */
   async verifyBeforeLoad(
     id: PluginId,
@@ -347,8 +370,9 @@ export class PluginStore {
     publicKey: string | null,
   ): Promise<LoadVerification> {
     const directory = this.versionDirectory(id, version);
-    if (!(await isPresent(directory))) {
-      return tamperedAt('missing-directory');
+    const kind = await entryKindOf(directory);
+    if (kind !== 'directory') {
+      return { ok: false, problem: tampered(kind === 'missing' ? 'missing-directory' : 'symlink') };
     }
     const verification = await verifyPluginFiles(directory, publicKey);
     if (!verification.ok) {
@@ -357,7 +381,7 @@ export class PluginStore {
     const { manifest, signature } = verification;
     const isThisPlugin = manifest.id === id && manifest.version === version;
     if (!isThisPlugin) {
-      return tamperedAt('not-this-plugin', MANIFEST_FILE);
+      return { ok: false, problem: tampered('not-this-plugin', MANIFEST_FILE) };
     }
     return { ok: true, manifest, signature };
   }
@@ -366,25 +390,41 @@ export class PluginStore {
     for (const name of await entryNames(this.paths.trashPending)) {
       const path = join(this.paths.trashPending, name);
       try {
-        await this.#trash(path);
+        await this.moveItemToTrash(path);
       } catch {
         // 还移不进的留在 trash-pending/，下次启动再试：不能因为一项移不进就挡住启动
       }
     }
   }
 
-  private async trashOrphans(state: InstalledState): Promise<number> {
-    let trashed = 0;
+  // 一项清不掉（改不了权限、连 trash-pending/ 也挪不进）不挡住启动：记下数，下次启动再清
+  private async trashOrphans(state: InstalledState): Promise<OrphanReport> {
+    const report = { ...NO_ORPHANS };
     for (const id of await directoryNames(this.paths.store)) {
       const inUse = versionsInUse(state, id);
       const orphans = (await directoryNames(join(this.paths.store, id))).filter(
         (version) => !inUse.has(version),
       );
       for (const version of orphans) {
-        await this.trash(join(this.paths.store, id, version));
-        trashed += 1;
+        const path = join(this.paths.store, id, version);
+        try {
+          const result = await this.trash(path);
+          report.orphansTrashed += result.kind === 'trashed' ? 1 : 0;
+        } catch (error) {
+          report.orphansLeft += 1;
+          this.logger.warn(
+            '插件仓里的孤儿目录 %s 这次没清掉，下次启动再试：%s',
+            path,
+            messageOf(error),
+          );
+        }
       }
     }
-    return trashed;
+    return report;
+  }
+
+  // plugins/ 按 0700 建，不连数据目录一起建：放、写记录、挪进 trash-pending/ 都先走这一处
+  private async ensureRoot(): Promise<void> {
+    await ensurePrivateDirectory(this.paths.root);
   }
 }

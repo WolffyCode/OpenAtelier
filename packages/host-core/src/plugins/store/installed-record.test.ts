@@ -336,6 +336,55 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     expect(nextInstalled(state, { type: 'uninstalled-dismissed', id: PERSONAL }).state).toBe(state);
   });
 
+  test('第 4 条只从试用中出发：起不来以后迟到的「满 90 秒」不转正（自定义插件、没有上一个的系统插件）', () => {
+    const problem = { code: 'apply-failed' };
+    const custom = run([
+      placed(CARD, '0.1.0-beta'),
+      { type: 'trial-started', id: CARD, version: '0.1.0-beta', generation: 1, at: AT },
+      { type: 'failed', id: CARD, version: '0.1.0-beta', problem, at: AT },
+    ]).state;
+    expect(
+      nextInstalled(custom, { type: 'trial-passed', id: CARD, version: '0.1.0-beta' }).state,
+    ).toBe(custom);
+    const system = run([
+      placed(SERVICE, '0.1.0-beta', 'system'),
+      { type: 'trial-started', id: SERVICE, version: '0.1.0-beta', generation: 1, at: AT },
+      { type: 'failed', id: SERVICE, version: '0.1.0-beta', problem, at: AT },
+    ]).state;
+    const late = nextInstalled(system, {
+      type: 'trial-passed',
+      id: SERVICE,
+      version: '0.1.0-beta',
+    });
+    expect(late.state).toBe(system);
+    expect(late.state.plugins[SERVICE]?.current.isProven).toBe(false);
+  });
+
+  test('第 1 条：「有问题」停用的，装上新版本就解除、删掉问题；你停的不动', () => {
+    const problem = { code: 'apply-failed' };
+    const broken = run([
+      placed(CARD, '0.1.0-beta'),
+      { type: 'failed', id: CARD, version: '0.1.0-beta', problem, at: AT },
+      placed(CARD, '0.2.0-beta'),
+    ]).state;
+    expect(broken.plugins[CARD]).toMatchObject({ isEnabled: true });
+    expect(broken.plugins[CARD]?.disabledReason).toBeUndefined();
+    expect(broken.plugins[CARD]?.problem).toBeUndefined();
+    const stopped = run([
+      placed(CARD, '0.1.0-beta'),
+      { type: 'disabled', id: CARD },
+      placed(CARD, '0.2.0-beta'),
+    ]).state;
+    expect(stopped.plugins[CARD]).toMatchObject({ isEnabled: false, disabledReason: 'you' });
+  });
+
+  test('每次回的副作用是新的数组：调用方改了一次的，不影响下一次', () => {
+    const first = nextInstalled(emptyInstalled(), placed(CARD, '0.1.0-beta'));
+    first.effects.push({ type: 'stop', id: CARD });
+    const second = nextInstalled(emptyInstalled(), placed(PERSONAL, '0.1.0-beta', 'personal'));
+    expect(second.effects).toEqual([]);
+  });
+
   test('不认识的插件 id：每种事件都不改、没有副作用，传进来的那份也没被改', () => {
     const { state } = run([placed(CARD, '0.1.0-beta')]);
     const before = structuredClone(state);

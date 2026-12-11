@@ -12,7 +12,8 @@ if (home === undefined || statesFile === undefined) {
   throw new Error('用法：write-installed-forever.ts <数据目录> <记录文件>');
 }
 const states = installedStateSchema.array().parse(JSON.parse(await readFile(statesFile, 'utf8')));
-const store = new PluginStore({ home });
+// 这个子进程只写记录，不清孤儿，用不到警告
+const store = new PluginStore({ home, logger: { warn: () => undefined } });
 for (let round = 0; ; round += 1) {
   const state = states[round % states.length];
   if (state !== undefined) {

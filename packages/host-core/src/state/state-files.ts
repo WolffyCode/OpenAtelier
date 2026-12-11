@@ -48,6 +48,6 @@ export const STATE_FILES: StateFiles = {
     // 不替用户又建出来一个（跟配置文件一样）
     await ensurePrivateDirectory(dirname(dirname(path)));
     await ensurePrivateDirectory(dirname(path));
-    await writeFileAtomically(path, text, PRIVATE_FILE_MODE);
+    await writeFileAtomically(path, { text, mode: PRIVATE_FILE_MODE });
   },
 };

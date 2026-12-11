@@ -7,7 +7,6 @@ import {
   type PluginDiagnosticInfo,
   type PluginId,
   type PluginKind,
-  type PluginNotice,
 } from '@openatelier/protocol';
 import type { PluginDiagnosticCode } from '@openatelier/sdk';
 import { z } from 'zod';
@@ -132,8 +131,7 @@ export type StoreEffect =
   | { readonly type: 'stop'; readonly id: PluginId }
   | { readonly type: 'trash-version'; readonly id: PluginId; readonly version: string }
   | { readonly type: 'trash-data'; readonly id: PluginId }
-  | { readonly type: 'cancel-operations'; readonly id: PluginId }
-  | { readonly type: 'notice'; readonly notice: PluginNotice };
+  | { readonly type: 'cancel-operations'; readonly id: PluginId };
 
 /** 什么都没装时的 `installed.json`。 */
 export function emptyInstalled(): InstalledState {
@@ -145,8 +143,6 @@ type EventOf<Type extends StoreEvent['type']> = StoreEvent & { readonly type: Ty
 
 /** 改了就回副作用（可能是空的）；没改回 `undefined`，`nextInstalled` 据此原样交回旧的那份。 */
 type Change = StoreEffect[] | undefined;
-
-const NO_EFFECTS: StoreEffect[] = [];
 
 function versionRecordOf(event: EventOf<'placed'>): InstalledVersion {
   const record: InstalledVersion = {
@@ -167,7 +163,7 @@ function place(draft: InstalledState, event: EventOf<'placed'>): Change {
   const existing = draft.plugins[id];
   if (existing === undefined) {
     draft.plugins[id] = { kind, origin, current, isEnabled: true };
-    return NO_EFFECTS;
+    return [];
   }
   const isSameVersion = existing.current.version === event.version;
   const dropped = isSameVersion ? undefined : existing.previous;
@@ -182,10 +178,14 @@ function place(draft: InstalledState, event: EventOf<'placed'>): Change {
   if (existing.skipped === event.version) {
     delete existing.skipped;
   }
+  // 「有问题」停用的是旧版本的问题，换了版本就解除；你自己停的不动
+  if (existing.disabledReason === 'problem') {
+    existing.isEnabled = true;
+    delete existing.disabledReason;
+    delete existing.problem;
+  }
   const isDroppedStillUsed = dropped === undefined || dropped.version === event.version;
-  return isDroppedStillUsed
-    ? NO_EFFECTS
-    : [{ type: 'delete-version', id, version: dropped.version }];
+  return isDroppedStillUsed ? [] : [{ type: 'delete-version', id, version: dropped.version }];
 }
 
 // 第 2 条：后台部分第一次跑这一版，先记 `trial` 再起
@@ -196,22 +196,18 @@ function startTrial(draft: InstalledState, event: EventOf<'trial-started'>): Cha
     return undefined;
   }
   plugin.trial = { version: event.version, generation: event.generation, since: event.at };
-  return NO_EFFECTS;
+  return [];
 }
 
-// 第 4 条：试用满 90 秒转正
+// 第 4 条：试用满 90 秒转正。只从「试用中」出发：起不来已经删了 trial，迟到的「满 90 秒」不能把它转正
 function passTrial(draft: InstalledState, event: EventOf<'trial-passed'>): Change {
   const plugin = draft.plugins[event.id];
-  if (plugin?.current.version !== event.version) {
-    return undefined;
-  }
-  const isAlreadyProven = plugin.current.isProven && plugin.trial === undefined;
-  if (isAlreadyProven) {
+  if (plugin?.trial?.version !== event.version) {
     return undefined;
   }
   plugin.current.isProven = true;
   delete plugin.trial;
-  return NO_EFFECTS;
+  return [];
 }
 
 // 第 5 条：页面报这一版在某个窗口起好了。「只有前端部分」由调的一方判断，installed.json 不记插件有几半
@@ -222,7 +218,7 @@ function provePage(draft: InstalledState, event: EventOf<'page-started'>): Chang
     return undefined;
   }
   plugin.current.isProven = true;
-  return NO_EFFECTS;
+  return [];
 }
 
 interface Failure {
@@ -279,7 +275,7 @@ function stopHost(draft: InstalledState): Change {
   for (const plugin of trialPlugins) {
     delete plugin.trial;
   }
-  return NO_EFFECTS;
+  return [];
 }
 
 // 第 8 条：启动时还留着 `trial`，说明上次崩在这一版试用中，照第 6 条处理
@@ -318,7 +314,7 @@ function setEnabled(draft: InstalledState, event: EventOf<'enabled' | 'disabled'
   plugin.isEnabled = true;
   delete plugin.disabledReason;
   delete plugin.problem;
-  return NO_EFFECTS;
+  return [];
 }
 
 // 第 10 条：你点回到上一个版本：两版对调，被换下的记成跳过的版本
@@ -332,7 +328,7 @@ function rollBack(draft: InstalledState, event: EventOf<'rolled-back'>): Change 
   plugin.previous = plugin.current;
   plugin.current = previous;
   delete plugin.trial;
-  return NO_EFFECTS;
+  return [];
 }
 
 // 第 11 条：你点重新加载（自动停用的那个）
@@ -344,7 +340,7 @@ function reload(draft: InstalledState, event: EventOf<'reloaded'>): Change {
   plugin.isEnabled = true;
   delete plugin.disabledReason;
   delete plugin.problem;
-  return NO_EFFECTS;
+  return [];
 }
 
 function versionsOf(plugin: InstalledPlugin): string[] {
@@ -405,7 +401,7 @@ function dismissUninstalled(
     return undefined;
   }
   delete draft.uninstalled[event.id];
-  return NO_EFFECTS;
+  return [];
 }
 
 type Handlers = {

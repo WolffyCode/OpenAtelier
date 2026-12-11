@@ -40,6 +40,17 @@ const KILL_TEST_TIMEOUT_MS = 60_000;
 
 const roots: string[] = [];
 
+// 不关心警告的用例用它；要看警告的用 recordingLogger
+const quietLogger = { warn: (): void => undefined };
+
+function recordingLogger() {
+  const warnings: string[] = [];
+  return {
+    warnings,
+    warn: (...parts: unknown[]): void => void warnings.push(parts.map(String).join(' ')),
+  };
+}
+
 async function waitUntil(isDone: () => Promise<boolean>): Promise<void> {
   const deadline = Date.now() + POLL_TIMEOUT_MS;
   while (!(await isDone())) {
@@ -175,7 +186,7 @@ function installedWith(...versions: string[]): InstalledState {
 describe('放版本目录（需求 0239）', () => {
   test('放进去以后只读：目录 555、文件 444；同版本同内容回已放过，不同内容拒绝、原来的不动', async () => {
     const { home } = await setUp();
-    const store = new PluginStore({ home });
+    const store = new PluginStore({ logger: quietLogger, home });
     expect(await store.place(ID, V1, await staged(store, { version: V1 }))).toBe('placed');
     const target = store.versionDirectory(ID, V1);
     expect(await modeOf(target)).toBe(READ_ONLY_DIRECTORY);
@@ -192,7 +203,7 @@ describe('放版本目录（需求 0239）', () => {
 
   test('版本目录只从合规的 id 和完整版本号拼，越界的拼不出来', async () => {
     const { home } = await setUp();
-    const store = new PluginStore({ home });
+    const store = new PluginStore({ logger: quietLogger, home });
     expect(store.versionDirectory(ID, V1)).toBe(join(home, 'plugins', 'store', ID, V1));
     expect(() => store.versionDirectory(ID, '../../x')).toThrow('不合规');
     expect(() => store.versionDirectory(ID, '0.1.0')).toThrow('不合规');
@@ -203,7 +214,7 @@ describe('放版本目录（需求 0239）', () => {
 describe('删和移进废纸篓（需求 0239）', () => {
   test('只读的版本目录能直接删；不在也不算错', async () => {
     const { home } = await setUp();
-    const store = new PluginStore({ home });
+    const store = new PluginStore({ logger: quietLogger, home });
     await store.place(ID, V1, await staged(store, { version: V1 }));
     await store.deleteVersion(ID, V1);
     await expect(stat(store.versionDirectory(ID, V1))).rejects.toThrow('ENOENT');
@@ -212,7 +223,7 @@ describe('删和移进废纸篓（需求 0239）', () => {
 
   test('只读的版本目录能移进废纸篓，内容原样', async () => {
     const { home, trashBin } = await setUp();
-    const store = new PluginStore({ home, moveToTrash: trashInto(trashBin) });
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: trashInto(trashBin) });
     await store.place(ID, V1, await staged(store, { version: V1 }));
     expect(await store.trash(store.versionDirectory(ID, V1))).toEqual({ kind: 'trashed' });
     const [trashed] = await readdir(trashBin);
@@ -225,7 +236,7 @@ describe('删和移进废纸篓（需求 0239）', () => {
 
   test('移不进废纸篓就挪进 trash-pending/；下次启动还不成就留着，成了就没了', async () => {
     const { home, trashBin } = await setUp();
-    const refusing = new PluginStore({ home, moveToTrash: refuseTrash });
+    const refusing = new PluginStore({ logger: quietLogger, home, moveToTrash: refuseTrash });
     await refusing.place(ID, V1, await staged(refusing, { version: V1 }));
     const result = await refusing.trash(refusing.versionDirectory(ID, V1));
     expect(result).toMatchObject({ kind: 'pending' });
@@ -233,7 +244,11 @@ describe('删和移进废纸篓（需求 0239）', () => {
     expect(await readdir(refusing.paths.trashPending)).toHaveLength(1);
 
     expect((await refusing.startUp()).pendingTrash).toBe(1);
-    const working = new PluginStore({ home, moveToTrash: trashInto(trashBin) });
+    const working = new PluginStore({
+      logger: quietLogger,
+      home,
+      moveToTrash: trashInto(trashBin),
+    });
     expect((await working.startUp()).pendingTrash).toBe(0);
     expect(await readdir(trashBin)).toHaveLength(1);
   });
@@ -242,7 +257,7 @@ describe('删和移进废纸篓（需求 0239）', () => {
 describe('installed.json 和启动（需求 0239）', () => {
   test('写了再读回来一样；文件是 0600', async () => {
     const { home } = await setUp();
-    const store = new PluginStore({ home });
+    const store = new PluginStore({ logger: quietLogger, home });
     const state = installedWith(V1, V2);
     await store.write(state);
     expect(await store.read()).toEqual({ state, isReadable: true });
@@ -251,7 +266,7 @@ describe('installed.json 和启动（需求 0239）', () => {
 
   test('启动时清孤儿：记录不认的版本目录移进废纸篓，认的留着；不碰 trash-pending/、staging/', async () => {
     const { home, trashBin } = await setUp();
-    const store = new PluginStore({ home, moveToTrash: trashInto(trashBin) });
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: trashInto(trashBin) });
     await store.place(ID, V1, await staged(store, { version: V1 }));
     await store.write(installedWith(V1));
     // 崩在「目录放好了、installed.json 还没写」之间
@@ -260,6 +275,7 @@ describe('installed.json 和启动（需求 0239）', () => {
     await mkdir(join(store.paths.trashPending, 'kept'), { recursive: true });
 
     const refusingPending = new PluginStore({
+      logger: quietLogger,
       home,
       moveToTrash: async (path) => {
         if (path.startsWith(store.paths.trashPending)) {
@@ -277,7 +293,7 @@ describe('installed.json 和启动（需求 0239）', () => {
 
   test('installed.json 读不出：当成空的，启动时不动任何版本目录', async () => {
     const { home, trashBin } = await setUp();
-    const store = new PluginStore({ home, moveToTrash: trashInto(trashBin) });
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: trashInto(trashBin) });
     await store.place(ID, V1, await staged(store, { version: V1 }));
     await writeFile(store.paths.installedFile, '{"format": 1, "plu');
     const report = await store.startUp();
@@ -290,7 +306,7 @@ describe('installed.json 和启动（需求 0239）', () => {
     '写 installed.json 时进程被杀，下次读到的是完整的旧记录或新记录',
     async () => {
       const { home } = await setUp();
-      const store = new PluginStore({ home });
+      const store = new PluginStore({ logger: quietLogger, home });
       // 每份约 10 MB：写一次要几十毫秒，看到临时文件再杀，基本都杀在写到一半
       const padding = '卸'.repeat(PADDING_LENGTH);
       const full = {
@@ -320,7 +336,15 @@ describe('installed.json 和启动（需求 0239）', () => {
         const child = spawn(process.execPath, [writer, home, statesFile], {
           stdio: ['ignore', 'pipe', 'ignore'],
         });
-        await new Promise((resolve) => child.stdout.once('data', resolve));
+        // 子进程没打「writing」就退出（脚本出错）时立刻失败，不干等到超时
+        await Promise.race([
+          new Promise((resolve) => child.stdout.once('data', resolve)),
+          new Promise((_resolve, reject) => {
+            child.once('exit', (code) =>
+              reject(new Error(`写记录的子进程提前退出：${String(code)}`)),
+            );
+          }),
+        ]);
         // 看到新的临时文件就杀：这时它正在写临时文件、还没改名
         await waitUntil(async () => (await temporaryFilesIn(store.paths.root)) > leftOversBefore);
         child.kill('SIGKILL');
@@ -341,7 +365,7 @@ describe('installed.json 和启动（需求 0239）', () => {
 /** 放好一个版本，再放开写权限，好模拟有人动了它。 */
 async function placedVersion(options: { privateKeyPem?: string } = {}) {
   const { home } = await setUp();
-  const store = new PluginStore({ home });
+  const store = new PluginStore({ logger: quietLogger, home });
   await store.place(ID, V1, await staged(store, { version: V1, ...options }));
   const directory = store.versionDirectory(ID, V1);
   // 模拟有人动了版本目录：先放开写权限
@@ -350,7 +374,7 @@ async function placedVersion(options: { privateKeyPem?: string } = {}) {
 }
 
 describe('加载前核（需求 0239，验收 21）', () => {
-  test('完好的过：签了名的是 valid；没签、或者开发版没有公钥的是 none', async () => {
+  test('完好的过：签了名的是 valid；开发版没有公钥是 unchecked；没签是 unsigned', async () => {
     const signed = await placedVersion({ privateKeyPem: PRIVATE_KEY_PEM });
     expect(await signed.store.verifyBeforeLoad(ID, V1, PUBLIC_KEY)).toMatchObject({
       ok: true,
@@ -358,12 +382,12 @@ describe('加载前核（需求 0239，验收 21）', () => {
     });
     expect(await signed.store.verifyBeforeLoad(ID, V1, null)).toMatchObject({
       ok: true,
-      signature: 'none',
+      signature: 'unchecked',
     });
     const unsigned = await placedVersion();
     expect(await unsigned.store.verifyBeforeLoad(ID, V1, PUBLIC_KEY)).toMatchObject({
       ok: true,
-      signature: 'none',
+      signature: 'unsigned',
     });
   });
 
@@ -493,6 +517,94 @@ describe('核一个解开的插件目录 verifyPluginFiles（需求 0238「设�
     expect(await verifyPluginFiles(directory, PUBLIC_KEY)).toEqual({
       ok: false,
       problem: 'signature',
+    });
+  });
+});
+
+describe('一审改的（需求 0239）', () => {
+  test('移进废纸篓前解除只读只给属主加位：私有目录 700、私有文件 600、脚本的执行位都原样', async () => {
+    const { root, home } = await setUp();
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: refuseTrash });
+    const data = join(root, '数据 目录');
+    await mkdir(data, { mode: 0o700 });
+    await chmod(data, 0o700);
+    await writeFile(join(data, 'secret.json'), '{}', { mode: 0o600 });
+    await writeFile(join(data, 'run.sh'), '#!/bin/sh\n', { mode: 0o700 });
+    expect(await store.trash(data)).toMatchObject({ kind: 'pending' });
+    const [pending] = await readdir(store.paths.trashPending);
+    const moved = join(store.paths.trashPending, pending ?? '');
+    expect(await modeOf(moved)).toBe(0o700);
+    expect(await modeOf(join(moved, 'secret.json'))).toBe(0o600);
+    expect(await modeOf(join(moved, 'run.sh'))).toBe(0o700);
+  });
+
+  test('第一次放版本目录就把 plugins/、store/ 建成 0700；数据目录不在时不替它建', async () => {
+    const { root, home } = await setUp();
+    const store = new PluginStore({ logger: quietLogger, home });
+    const from = join(root, `unpack-${randomUUID()}`);
+    await writePluginDirectory(from, { version: V1 });
+    expect(await store.place(ID, V1, from)).toBe('placed');
+    expect(await modeOf(store.paths.root)).toBe(0o700);
+    expect(await modeOf(store.paths.store)).toBe(0o700);
+    const missingHome = join(root, '没有 这个');
+    const orphanStore = new PluginStore({ logger: quietLogger, home: missingHome });
+    const other = join(root, `unpack-${randomUUID()}`);
+    await writePluginDirectory(other, { version: V1 });
+    await expect(orphanStore.place(ID, V1, other)).rejects.toThrow('ENOENT');
+    await expect(stat(missingHome)).rejects.toThrow('ENOENT');
+  });
+
+  test('设只读失败（里面有符号链接）时目录挪回原处再抛，插件仓里不留半放好的版本', async () => {
+    const { home } = await setUp();
+    const store = new PluginStore({ logger: quietLogger, home });
+    const from = await staged(store, { version: V1 });
+    await symlink('/etc/hosts', join(from, 'link.js'));
+    await expect(store.place(ID, V1, from)).rejects.toThrow('符号链接');
+    await expect(stat(store.versionDirectory(ID, V1))).rejects.toThrow('ENOENT');
+    expect(await readFile(join(from, 'page.js'), 'utf8')).toBe(CONTENT_FILES['page.js']);
+  });
+
+  test('清孤儿时一项清不掉不挡启动：记一条警告、报没清掉几个，下次再清', async () => {
+    const { home } = await setUp();
+    const logger = recordingLogger();
+    const store = new PluginStore({ logger, home, moveToTrash: refuseTrash });
+    await store.place(ID, V1, await staged(store, { version: V1 }));
+    await store.write(emptyInstalled());
+    // trash-pending 的位置被一个文件占着，连挪进去都不成
+    await writeFile(store.paths.trashPending, '');
+    const report = await store.startUp();
+    expect(report).toMatchObject({ isReadable: true, orphansTrashed: 0, orphansLeft: 1 });
+    expect(logger.warnings).toHaveLength(1);
+    await expect(stat(store.versionDirectory(ID, V1))).resolves.toBeDefined();
+  });
+
+  test('读 installed.json 出错（不是内容坏）原样抛，不当成「什么都没装」', async () => {
+    const { home } = await setUp();
+    const store = new PluginStore({ logger: quietLogger, home });
+    await mkdir(store.paths.installedFile, { recursive: true });
+    await expect(store.read()).rejects.toThrow('EISDIR');
+    await expect(store.startUp()).rejects.toThrow('EISDIR');
+  });
+
+  test('版本目录本身是符号链接：不跟进去，报 symlink', async () => {
+    const { root, home } = await setUp();
+    const store = new PluginStore({ logger: quietLogger, home });
+    const elsewhere = join(root, 'elsewhere');
+    await writePluginDirectory(elsewhere, { version: V1 });
+    await mkdir(join(store.paths.store, ID), { recursive: true });
+    await symlink(elsewhere, store.versionDirectory(ID, V1));
+    expect(await store.verifyBeforeLoad(ID, V1, null)).toEqual({
+      ok: false,
+      problem: { code: 'files-tampered', params: { reason: 'symlink' } },
+    });
+  });
+
+  test('签过名的删掉 plugin.sig 照样过、回 unsigned：能不能加载要再过装的那一步的身份规则', async () => {
+    const { store, directory } = await placedVersion({ privateKeyPem: PRIVATE_KEY_PEM });
+    await rm(join(directory, 'plugin.sig'));
+    expect(await store.verifyBeforeLoad(ID, V1, PUBLIC_KEY)).toMatchObject({
+      ok: true,
+      signature: 'unsigned',
     });
   });
 });
