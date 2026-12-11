@@ -103,6 +103,22 @@ async function echoReaching(
   }
 }
 
+// 一直读到回声服务是这个状态，回一路上它的状态（连着一样的只记一次：状态话题别的服务变了也推整份）
+async function echoStatesUntil(
+  client: ProtocolClient,
+  subscriptionId: string,
+  state: ServiceStatus['state'],
+): Promise<ServiceStatus['state'][]> {
+  const states: ServiceStatus['state'][] = [];
+  while (states.at(-1) !== state) {
+    const found = echoStatusIn((await nextEvent(client, subscriptionId)).data)?.state;
+    if (found !== undefined && found !== states.at(-1)) {
+      states.push(found);
+    }
+  }
+  return states;
+}
+
 // 订阅状态话题，等回声服务在线（系统插件一起来就跑，开场时可能还在起）
 async function statusWithEchoOnline(client: ProtocolClient): Promise<string> {
   const status = await openSubscription(client, { topic: STATUS_TOPIC });
@@ -213,7 +229,7 @@ describe('服务中介和扩展点（需求 0252）', () => {
   );
 
   test(
-    'A7（P3 自动化）：演示服务换成重打的一代，ticks 先照「不可用」关掉，回 online 后带旧游标重订：整份接上、原因 epoch-changed，之后不重号不跳号',
+    'A7（P3 自动化）：演示服务换成重打的一代，ticks 先照「不可用」关掉，状态 updating → online，回 online 后带旧游标重订：整份接上、原因 epoch-changed，之后不重号不跳号',
     async () => {
       const unpackRoot = await mkdtemp(join(tmpdir(), 'oa-services-repo-'));
       onTestFinished(() => rm(unpackRoot, { recursive: true, force: true }));
@@ -253,8 +269,8 @@ describe('服务中介和扩展点（需求 0252）', () => {
       expect(await client.next(frameOf('sub.closed', ticks.id))).toMatchObject({
         error: { code: 'UNAVAILABLE' },
       });
-      await echoReaching(client, statusId, 'updating');
-      await echoReaching(client, statusId, 'online');
+      // 新一代挂上前一直是 updating，不经过 starting（设计第 5.3 节）
+      expect(await echoStatesUntil(client, statusId, 'online')).toEqual(['updating', 'online']);
       const resubscribed = await subscribe(client, {
         topic: TICKS_TOPIC,
         cursor: { epoch: lastBefore.epoch, seq: lastBefore.seq },

@@ -305,9 +305,7 @@ export class PluginService {
     }
     this.services.markStarting(id);
     const outcome = await loader.load();
-    if (outcome.kind !== 'started') {
-      this.services.markStopped(id);
-    }
+    this.services.markSettled(id);
     return outcome;
   }
 

@@ -172,6 +172,47 @@ describe('门面槽的状态（需求 0252 A3、A7）', () => {
     expect(user.services.use(ECHO)).toBe(facade);
     await expect(facade.call('echo', { text: '在' })).resolves.toEqual({ text: '在' });
   });
+
+  test('换代时整串状态：online → updating → online，新一代在起时照旧报 updating，不经过 starting', async () => {
+    const { root, broker } = setUp();
+    broker.register(USER, []);
+    const user = await startPlugin(root, broker, USER.id);
+    const facade = user.services.use(ECHO);
+    broker.markStarting(PROVIDER);
+    const first = await startPlugin(root, broker, PROVIDER);
+    first.services.provide(echoContract, echoImplementation());
+    broker.markSettled(PROVIDER);
+    const states: ServiceStatus['state'][] = [];
+    facade.onStatus((status) => states.push(status.state));
+
+    broker.markUpdating(PROVIDER);
+    await first.stop();
+    broker.register(pluginOf(PROVIDER, { generation: 2 }), [ECHO_DESCRIPTION]);
+    broker.markStarting(PROVIDER);
+    const second = await startPlugin(root, broker, PROVIDER);
+    second.services.provide(echoContract, echoImplementation());
+    broker.markSettled(PROVIDER);
+
+    expect(states).toEqual(['updating', 'online']);
+  });
+
+  test('旧的一代没起过（没被触发）：换代后是 offline，不报 updating', () => {
+    const { hub, broker } = setUp();
+
+    broker.markUpdating(PROVIDER);
+    broker.register(pluginOf(PROVIDER, { generation: 2 }), [ECHO_DESCRIPTION]);
+
+    expect(hub.statuses()[ECHO]).toMatchObject({ state: 'offline' });
+  });
+
+  test('起完了却没挂实现：从 starting 回到 offline', () => {
+    const { hub, broker } = setUp();
+    broker.markStarting(PROVIDER);
+
+    broker.markSettled(PROVIDER);
+
+    expect(hub.statuses()[ECHO]).toMatchObject({ state: 'offline' });
+  });
 });
 
 describe('挂实现（需求 0252 A3）', () => {

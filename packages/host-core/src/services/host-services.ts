@@ -241,9 +241,9 @@ export class HostServices {
     this.slotsOf(id).forEach((slot) => slot.markStarting());
   }
 
-  /** 提供方这一次没起来、被停了：没挂实现的槽回到 `offline`。 */
-  markStopped(id: PluginId): void {
-    this.slotsOf(id).forEach((slot) => slot.markStopped());
+  /** 提供方这一次起完了（起好、没起来）：没挂实现的槽回到 `offline`。 */
+  markSettled(id: PluginId): void {
+    this.slotsOf(id).forEach((slot) => slot.markSettled());
   }
 
   /** 提供方要换代：门面报 `updating`，直到新一代挂上（设计第 5.3 节）。 */

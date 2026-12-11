@@ -94,6 +94,7 @@ export class ServiceSlot {
   private readonly registered: RegisteredService;
   private description: ServiceContractDescription;
   private attachment: Attachment | undefined;
+  private isStarting = false;
   private isUpdating = false;
 
   constructor(
@@ -154,6 +155,7 @@ export class ServiceSlot {
       capability: parts.capability ?? AVAILABLE,
     };
     this.attachment = attachment;
+    this.isStarting = false;
     this.isUpdating = false;
     this.refresh();
     return attachment;
@@ -177,22 +179,28 @@ export class ServiceSlot {
     this.refresh();
   }
 
-  /** 提供方正在起：没挂着实现时报 `starting`。 */
+  /** 提供方正在起：没挂着实现时报 `starting`；换代中照旧报 `updating`，新一代挂上前一直是它（设计第 5.3 节）。 */
   markStarting(): void {
-    if (this.attachment !== undefined) {
-      return;
-    }
-    this.hub.update(this.registered, { status: { state: 'starting' } });
+    this.isStarting = true;
+    this.refresh();
   }
 
-  /** 提供方没起来：没挂着实现时回到 `offline`。 */
-  markStopped(): void {
+  /** 提供方这一次起完了（起好、没起来）：不再算在起、在换代；起好却没挂实现的、没起来的回到 `offline`。 */
+  markSettled(): void {
+    this.isStarting = false;
     this.isUpdating = false;
     this.refresh();
   }
 
-  /** 提供方要换代：报 `updating`，直到新一代挂上；订阅照「不可用」关掉（设计第 5.3 节）。 */
+  /**
+   * 提供方要换代：挂着实现或者正在起的，报 `updating`，直到新一代挂上；订阅照「不可用」关掉（设计第 5.3 节）。
+   * 旧的一代没在跑的不报：没人会再把它叫起来（首调触发留到以后，0252 出入第 4 条），一直报 `updating` 使用方会干等。
+   */
   markUpdating(): void {
+    const isRunning = this.attachment !== undefined || this.isStarting;
+    if (!isRunning) {
+      return;
+    }
     this.isUpdating = true;
     this.refresh();
   }
@@ -213,6 +221,9 @@ export class ServiceSlot {
     const { attachment } = this;
     if (this.isUpdating) {
       return { state: 'updating', version: this.description.version };
+    }
+    if (attachment === undefined && this.isStarting) {
+      return { state: 'starting' };
     }
     if (attachment === undefined) {
       return { state: 'offline', reason: NOT_RUNNING };
