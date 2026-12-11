@@ -94,7 +94,8 @@ export class ExtensionRegistry {
 
   /**
    * 一批登记、撤掉做完再核一次、再报：一个个登记时中间那半截（顶替方登记了、被顶替的还没登记）会核出假的拒法。
-   * `work` 返回 Promise 时等它完了再核。
+   * `work` 返回 Promise 时等它完了再核；批没完时读的一方看到的是批开始前的登记，所以调用方要保证同一时间只有一批在改
+   * （host 经 `PluginService` 的队列，页面在同步的一次 `syncExtensions` 里）。
    */
   batch(work: () => void): void;
   batch(work: () => Promise<void>): Promise<void>;

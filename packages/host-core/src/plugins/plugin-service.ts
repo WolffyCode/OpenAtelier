@@ -295,7 +295,8 @@ export class PluginService {
     };
   }
 
-  // 起后台部分；它提供的服务在起的时候报 `starting`，这一次没起来回 `offline`
+  // 起后台部分；它提供的服务在起的时候报 `starting`，这一次没起来回 `offline`。起到一半被撤下的（`stopped`：换代、停用、
+  // host 停止时 unload）不收口：换代时门面槽这会儿在报 updating，收口会把它清掉、短暂变成 offline，等新一代挂上或起不来再收
   private async load(id: PluginId): Promise<LoadOutcome> {
     const loader = this.installed.get(id)?.loader;
     if (loader === undefined) {
@@ -303,7 +304,9 @@ export class PluginService {
     }
     this.services.markStarting(id);
     const outcome = await loader.load();
-    this.services.markSettled(id);
+    if (outcome.kind !== 'stopped') {
+      this.services.markSettled(id);
+    }
     return outcome;
   }
 
@@ -439,7 +442,8 @@ export class PluginService {
     return !isHeldBySafeMode && !isStoppedByOwner;
   }
 
-  // 一件登记、撤掉、换代的事做完，扩展点登记表再整体核一次（一个个登记时中间那半截不报假的拒法）
+  // 一件登记、撤掉、换代的事做完，扩展点登记表再整体核一次（一个个登记时中间那半截不报假的拒法）。一批会跨过 await（等 unload、
+  // 等 shared.js 的 import），批没完时读的一方看到的是批开始前的登记；所以登记表的 register、unregister 只能经这个队列调
   private enqueue(task: () => Promise<void>): Promise<void> {
     const next = this.queue.then(() => this.extensions.batch(task));
     // 每次调用的错误交给自己的调用方，不挡住后续登记、撤掉。
