@@ -6,7 +6,8 @@ import {
   type RegistryEntry,
   type ServiceContractDescription,
 } from '@openatelier/protocol';
-import type { RulePlugin } from '@openatelier/sdk';
+import type { PagePluginContext, RulePlugin } from '@openatelier/sdk';
+import { Context } from 'cordis';
 import { describe, expect, test } from 'vitest';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
 import { PageServices } from './page-services.ts';
@@ -112,6 +113,41 @@ describe('门面', () => {
       state: 'online',
       version: '1.2',
     });
+  });
+});
+
+// 照页面加载器的做法：插件一个隔离了 services 的上下文，在它的 fiber 里拿 ctx.services；stop 停掉这个插件
+async function startUser(root: Context, broker: PageServices) {
+  const scope = root.isolate('services');
+  broker.mount(scope, user.id);
+  const captured = Promise.withResolvers<PagePluginContext['services']>();
+  const started = scope.plugin({
+    name: user.id,
+    apply(ctx: Context) {
+      captured.resolve(Reflect.get(ctx, 'services'));
+    },
+  });
+  await started;
+  return { services: await captured.promise, stop: () => started.ctx.fiber.dispose() };
+}
+
+describe('跟着使用方的 fiber 走（需求 0252）', () => {
+  test('插件停了：门面上的状态监听不再调；没停的照调', async () => {
+    const { broker, peer } = setUp();
+    const root = new Context();
+    const stopped = await startUser(root, broker);
+    const running = await startUser(root, broker);
+    const stoppedStates: string[] = [];
+    const runningStates: string[] = [];
+    stopped.services.use(ECHO).onStatus((_hostId, status) => stoppedStates.push(status.state));
+    running.services.use(ECHO).onStatus((_hostId, status) => runningStates.push(status.state));
+
+    await stopped.stop();
+    await connected(peer, { services: { [ECHO]: { state: 'online', version: '1.2' } } });
+
+    expect(stoppedStates).toEqual([]);
+    expect(runningStates).toContain('online');
+    await root.fiber.dispose();
   });
 });
 

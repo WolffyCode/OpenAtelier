@@ -281,6 +281,40 @@ describe('使用方（需求 0252 A2、A4、A5）', () => {
   });
 });
 
+describe('跟着使用方的 fiber 走（需求 0252）', () => {
+  test('使用方停了：门面上的订阅退掉（提供方那边 dispose）、状态监听不再调', async () => {
+    const { root, broker } = setUp();
+    broker.register(USER, []);
+    const provider = await startPlugin(root, broker, PROVIDER);
+    const disposed = Promise.withResolvers<void>();
+    const opened = Promise.withResolvers<void>();
+    const implementation = echoImplementation();
+    const provided = provider.services.provide(echoContract, {
+      ...implementation,
+      topics: {
+        lines: async (...args: Parameters<typeof implementation.topics.lines>) => {
+          const subscription = await implementation.topics.lines(...args);
+          opened.resolve();
+          return { ...subscription, dispose: () => disposed.resolve() };
+        },
+      },
+    });
+    const user = await startPlugin(root, broker, USER.id);
+    const facade = user.services.use(ECHO);
+    const states: ServiceStatus['state'][] = [];
+    facade.onStatus((status) => states.push(status.state));
+    facade.subscribe('lines', {}, { onOpening: () => undefined, onEvent: () => undefined });
+    await opened.promise;
+
+    await user.stop();
+
+    // 能力变了也会关订阅：先等到退订，再改能力看监听
+    await disposed.promise;
+    provided.setCapability({ available: false, reason: { 'zh-CN': '缺东西', en: 'Missing' } });
+    expect(states).toEqual([]);
+  });
+});
+
 describe('提供方编序号的话题（需求 0252 A7）', () => {
   test('游标的 epoch 带上 hostEpoch、提供方和代数；同一代重订拆开交给提供方，换了代剥掉、原因 epoch-changed', async () => {
     const { root, broker } = setUp();

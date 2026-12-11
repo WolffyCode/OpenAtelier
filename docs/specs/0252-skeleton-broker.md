@@ -27,7 +27,7 @@
 
 ## 验收标准
 
-- [ ] A1：**页面门面**。前端部分的 `ctx.services.use(name)` 回 `PageServiceFacade`，同一个插件对同一个名字拿到的永远是同一个对象；`call`、`subscribe` 按 `hostId` 找连接、按 `<服务名>.<成员>` 发；页面这一侧入参不校验（`service-proxy.ts` 的入参校验去掉，入参由 host 上的提供方按契约核），出参照契约读（插件门面的代理契约成员是 `z.unknown()`，原样交回；内核的 `hosts.proxy` 照内核契约读，两者同一条下层）；`status(hostId)`、`onStatus` 按连接和 host 报的服务状态算：连接不在线 `offline`、host 没报这个服务 `missing`、报的版本不够 `requires` 要的 `incompatible`（带两边的版本），其余照 host 报的（`starting`、`online`、`updating`、`unavailable`、`offline`）。
+- [ ] A1：**页面门面**。前端部分的 `ctx.services.use(name)` 回 `PageServiceFacade`，在同一个 fiber 里对同一个名字拿到同一个对象，提供方换代时也不变（`subscribe`、`onStatus` 记在调 `use` 的那个 fiber 上，它停了自动退订）；`call`、`subscribe` 按 `hostId` 找连接、按 `<服务名>.<成员>` 发；页面这一侧入参不校验（`service-proxy.ts` 的入参校验去掉，入参由 host 上的提供方按契约核），出参照契约读（插件门面的代理契约成员是 `z.unknown()`，原样交回；内核的 `hosts.proxy` 照内核契约读，两者同一条下层）；`status(hostId)`、`onStatus` 按连接和 host 报的服务状态算：连接不在线 `offline`、host 没报这个服务 `missing`、报的版本不够 `requires` 要的 `incompatible`（带两边的版本），其余照 host 报的（`starting`、`online`、`updating`、`unavailable`、`offline`）。
 - [ ] A2：**主机门面**。后台部分的 `ctx.services.use(name)` 回 `LocalServiceFacade`：进程内调同一台 host 上的服务（插件的和内核的），入参、出参照样按契约在提供方这一侧校验；提供方换代时门面不变；`status()`、`onStatus` 跟页面同一套状态。
 - [ ] A3：**挂实现**。注册时按产物清单 `registrations.services` 给每个 `side: host` 的服务建一个门面槽，常驻 host 的服务表（没人挂实现时报 `offline`，带原因）；`ctx.services.provide(contract, impl, { capability })` 只认自己清单里声明了的服务、契约版本跟清单一样，不然抛错、记诊断；挂上以后 `capability.available` 为真报 `online`、为假报 `unavailable`；`setCapability` 换状态并推 `host.status`；`withdraw` 或插件停了摘掉实现，门面回 `offline`。
 - [ ] A4：**`requires` 拦截**（验收 26）：`use`、`extensions.read`、`extensions.contribute` 的名字不在清单 `requires`（服务在 `requires.services`，硬的、可选的都算；口子在 `requires.extensionPoints`）里，也不是自己名下的，当场抛「没有声明」。可选的服务没人提供时 `use` 照样回门面，状态 `missing`。

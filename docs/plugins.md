@@ -203,7 +203,7 @@ echo.setCapability({ available: false, reason: { 'zh-CN': '…', en: '…' } });
 | 前端部分 | `PageServiceFacade`  | `call(方法, { hostId, …入参 })`、`subscribe(话题, { hostId, …参数 }, 监听)`、`status(hostId)`、`onStatus` |
 | 后台部分 | `LocalServiceFacade` | 进程内调同一台 host 上的服务：`call`、`subscribe` 不带 `hostId`，`status()`、`onStatus`                   |
 
-- 同一个插件对同一个名字拿到的永远是同一个对象；`subscribe`、`onStatus` 记在插件自己身上，插件停了自动退订。
+- 在同一个 fiber 里对同一个名字拿到的是同一个对象，换代时也不变；`subscribe`、`onStatus` 记在调 `use` 的那个 fiber 上，它停了（一般是插件停了）自动退订。视图、模型拿插件交来的门面去订时，订阅也记在插件的 fiber 上：用完自己调回的那个函数退订（视图在 `useEffect` 的清理里，模型交给 `ctx.effect`），不然卡关了订阅还挂到插件停。
 - **状态**：`starting`（提供方正在起）、`online`、`updating`（提供方在换代：订阅照「不可用」关掉，新一代挂上回 `online`，带旧游标重订）、`unavailable`（这台主机没这项能力，带原因）、`offline`（提供方没在跑、连接不在线）、`missing`（那台 host 没有这个服务，可选的服务没人提供也是它）、`incompatible`（版本不够 `requires` 要的，带两边的版本）。
 - **谁能调**：门面每次调都按调用方插件的种类（按签名算）核方法上的 `allow`，没有就核服务的 `allow`；不在里面的不发、回 `PERMISSION_DENIED`。契约里标了 `requiresGesture` 的方法，前端部分只能在用户亲手的一次点击、按键里调，不然也回 `PERMISSION_DENIED`。这些防的是诚实的插件没声明就用，不是安全边界。
 - 页面这一侧入参不校验（host 上的提供方按契约核），出参原样交回。
