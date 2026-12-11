@@ -56,10 +56,6 @@ function diagnosticDetail(diagnostic: PluginDiagnosticInfo, timeoutTemplate: str
   return message === undefined ? diagnostic.code : String(message);
 }
 
-/**
- * 组件没挂上时的占位（需求 0255，设计第 7.2 节）：正在启动、没有插件提供、起不来、这会儿取不到、没登记、已停用、在更新。内容原样留在存储里，组件
- * 挂上了页签自己变正常。
- */
 // 只写一句「<插件> 怎么了」的几种占位用哪句文案
 const PLUGIN_TITLES = {
   'plugin-starting': 'pluginStarting',
@@ -68,6 +64,10 @@ const PLUGIN_TITLES = {
   'plugin-updating': 'pluginUpdating',
 } as const satisfies Partial<Record<WaitingContent['status'], string>>;
 
+/**
+ * 组件没挂上时的占位（需求 0255，设计第 7.2 节）：正在启动、没有插件提供、起不来、这会儿取不到、没登记、已停用、
+ * 在更新。内容原样留在存储里，组件挂上了页签自己变正常。
+ */
 function WaitingNotice(props: { readonly content: WaitingContent }): ReactNode {
   const { content } = props;
   const text = useText(messages);

@@ -580,9 +580,12 @@ export class WorkbenchRuntime {
   private restartTab(entry: CanvasEntry, tabId: TabId): void {
     const tab = contentTabsOn(entry).find((each) => each.id === tabId);
     this.removeTab(entry, tabId, 'restart');
-    if (tab !== undefined) {
-      this.startTab(entry, tab);
+    // 撤的那一下没通知：页签已经不在画布上、不再起了，这时补上
+    if (tab === undefined) {
+      this.changes.notify();
+      return;
     }
+    this.startTab(entry, tab);
   }
 
   private reconcileTabs(entry: CanvasEntry): void {
@@ -602,15 +605,26 @@ export class WorkbenchRuntime {
   }
 
   private startTab(entry: CanvasEntry, tab: ContentTabState): void {
-    // 页签要画了就触发它的插件（设计第 7.2 节）：前端部分起过了也照样叫，页签对着的主机还没请过的这时请它带起后台部分
-    this.pluginTable.requestComponent(tab.component, tab.hostId ?? null);
     const component = this.components.get(tab.component);
     const parent = entry.model?.context;
     if (component === undefined || parent === undefined) {
       // 组件挂上以后按「组件来了就重起页签」画出来
       this.setTabContent(entry, tab.id, waitingContentOf(this.pluginTable, tab.component));
-      return;
+    } else {
+      this.loadTab(entry, tab, { component, parent });
     }
+    // 页签要画了就触发它的插件（设计第 7.2 节）：前端部分起过了也照样叫，页签对着的主机还没请过的这时请它带起后台部分。
+    // 先填好内容再叫：触发会同步通知插件表，别的页签换占位时运行时会通知，这个页签那时不能空着（等它的会当成「页签没了」）
+    this.pluginTable.requestComponent(tab.component, tab.hostId ?? null);
+  }
+
+  // 按挂上的组件建这个页签的模型：先读存着的内容，比组件新就打不开；建好之前是「建模型中」
+  private loadTab(
+    entry: CanvasEntry,
+    tab: ContentTabState,
+    found: { readonly component: ComponentDefinition; readonly parent: Context },
+  ): void {
+    const { component, parent } = found;
     const restored = this.persistence.restoreTab(tab.id, component.model);
     if (restored.kind === 'newer') {
       this.setTabContent(entry, tab.id, { status: 'newer-content', componentId: tab.component });
