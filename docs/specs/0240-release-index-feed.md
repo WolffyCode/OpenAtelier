@@ -1,6 +1,6 @@
 # 0240 共用的一次检查
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/release-index-feed`
 
 ## 背景
@@ -22,7 +22,7 @@
 - [x] Feed 不解析插件条目；格式坏的插件条目不阻断软件检查。
 - [x] 软件原有的手动反馈、定时安静、下载中不检查/不被结果打断、已下好后查撤回、跳过及失败恢复行为保持。
 - [x] 安装前确认经 Feed 检查；重叠请求合并，10 秒限制等待已有或新起的拉取；进入本地通知后取消时限。超时时无人再等就中止、不发布；还有定时或手动检查在等则保留，结果仍为原来的安装结论。
-- [ ] 现有软件更新测试原样通过，软件更新安装端到端 `pnpm test:update-install` 跑一遍通过。
+- [x] 现有软件更新测试原样通过，软件更新安装端到端 `pnpm test:update-install` 跑一遍通过。
 
 ## 设计
 
@@ -54,5 +54,5 @@
 | 缓存、安全边界、坏插件条目     | 真实 HTTP 跳转、Ed25519 签名、中文空格目录落盘/恢复、坏缓存五种、缓存写失败仍成功/重启当没有、签名和序号拒绝；未知插件条目不挡软件发现新版本                                                   |
 | 软件行为与安装前确认           | `pnpm exec vitest run packages/host-core/src/updates apps/host/src/app-update.test.ts scripts/release/update-check-e2e.test.ts`：返修后 51 条全过；原有测试文件未改                            |
 | 确认时序和位置复核             | `app-update-service.test.ts` 用真 HTTP 扣住成功响应、手动推进时钟，核确认独占超时、手动/定时等待者仍在、通知跨时限、状态文件不变、中止后重查；拉取期间位置变只读仍被阻止。重启前后检查时间相同 |
-| 安装端到端                     | 首轮 `pnpm test:update-install` 三场景通过；确认时序返修后再跑一遍，结果待补。隐藏窗口和隔离数据目录                                                                                           |
-| 快检与合并门槛                 | 首轮 `pnpm check:quick` 全过，返修提交后重跑；审核通过后在本 worktree 跑 `pnpm check:merge`，合并钩子核对凭据                                                                                  |
+| 安装端到端                     | 返修后 `pnpm test:update-install` 重跑一遍，三场景全过：不同签名身份拒装、新版换上并报起好、不报起好自动退回旧版并重开。隐藏窗口和隔离数据目录                                                 |
+| 快检与合并门槛                 | 返修后 `pnpm check:quick` 全项通过。同步最新 alpha 后在本 worktree 跑 `pnpm check:merge`，合并钩子核对凭据；合并后用 `pnpm check:last` 查看结果                                                |
