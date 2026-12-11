@@ -54,12 +54,14 @@ $OPENATELIER_HOME/plugins/
 interface PluginStoreOptions {
   readonly home: string; // 数据目录
   readonly moveToTrash?: (path: string) => Promise<void>; // 默认 host-core 的 moveToTrash；测试换成移进临时目录
+  readonly logger: Pick<Logger, 'warn'>; // 清孤儿时一项没清掉记一条警告
 }
 type PlaceResult = 'placed' | 'already-placed' | 'conflict';
 type TrashResult = { kind: 'trashed' | 'missing' } | { kind: 'pending'; reason: string };
 interface StartUpReport extends InstalledReading {
-  orphansTrashed: number;
-  pendingTrash: number;
+  orphansTrashed: number; // 真进了废纸篓的孤儿
+  orphansLeft: number; // 这次没清掉、下次启动再清的
+  pendingTrash: number; // trash-pending/ 里还剩几个
 }
 
 class PluginStore {
@@ -70,19 +72,20 @@ class PluginStore {
   place(id, version, from: string): Promise<PlaceResult>; // 挪进 store 并设只读
   deleteVersion(id, version): Promise<void>; // 先解除只读再删（设计第 10.6 节第 1、6、12 条）
   trash(path: string): Promise<TrashResult>; // 先解除只读再移进废纸篓；移不进挪进 trash-pending/
-  startUp(): Promise<StartUpReport>; // 读记录、重试 trash-pending/、读得出时清孤儿
+  startUp(): Promise<StartUpReport>; // 读记录、重试 trash-pending/、读得出时清孤儿；读盘出错原样抛
   verifyBeforeLoad(id, version, publicKey: string | null): Promise<LoadVerification>; // 回界面用的诊断
 }
 ```
 
-`packages/host-core/src/plugins/store/verify-files.ts`：`verifyPluginFiles(dir: string, publicKey: string | null)`，照需求 0238「设计」第 8 条冻结的写：核 `plugin.sig`（签的是 `plugin.json` 的原始字节，`publicKey` 为 null 时不核签名、其余照核）、`files` 里每个文件的 sha256、不许多余文件、不许符号链接，路径和重名跟解包同一条规则（`isPluginFilePath`，按 NFC 加不分大小写比）。回 `{ ok: true, manifest, signature: 'valid' | 'none' }` 或 `{ ok: false, problem, file? }`，`problem` 是 `signature`、`file-hash`、`extra-file`、`missing-file`、`symlink`、`bad-path`、`duplicate`、`bad-manifest` 之一。先核签名再读清单。加载前核和装、导入时的校验（K2 第二、三关）共用这一份。
+`packages/host-core/src/plugins/store/verify-files.ts`：`verifyPluginFiles(dir: string, publicKey: string | null)`，照需求 0238「设计」第 8 条冻结的写：核 `plugin.sig`（签的是 `plugin.json` 的原始字节，`publicKey` 为 null 时不核签名、其余照核）、`files` 里每个文件的 sha256、不许多余文件、不许符号链接，路径和重名跟解包同一条规则（protocol 的 `isPluginFilePath`、`firstDuplicatePluginFile`）。回 `{ ok: true, manifest, signature: 'valid' | 'unsigned' | 'unchecked' }` 或 `{ ok: false, problem, file? }`，`problem` 是 `signature`、`file-hash`、`extra-file`、`missing-file`、`symlink`、`bad-path`、`duplicate`、`bad-manifest` 之一。先核签名再读清单。加载前核和装、导入时的校验（K2 第二、三关）共用这一份。
 
 `packages/host-core/src/updates/release-signing.ts`（线 A 的代码）：导出 `signatureOf(签名文件)`、`isSignedBy(字节, 签名, 公钥)`，总清单的 `readSignedIndex` 改用它们，行为不变。
 
 `packages/sdk/src/plugin-api.ts`：诊断码加 `crashed-during-trial`、`files-tampered`（`file`、`reason`）、`bad-signature`。
 
 - 解除只读只有一处（`makeWritable`，私有）：删目录、移进废纸篓、清孤儿之前都走它。遇到符号链接不跟进去（`chmod` 会改到链接指向的地方）。
-- 原子写提成 `packages/host-core/src/fs/atomic-write.ts` 的 `writeFileAtomically(path, text, mode)`，`state-files.ts` 改用它。
+- 原子写提成 `packages/host-core/src/fs/atomic-write.ts` 的 `writeFileAtomically(path, { text, mode, shouldReplace? })`，回换了没有（`shouldReplace` 在改名之前问）；`state-files.ts`、`config-files.ts`（「还是原来的样子才换」）、`release-source.ts`、`installed.json` 都用它。
+- `packages/protocol/src/plugin-manifest.ts`：加 `firstDuplicatePluginFile(paths)`，判重名只此一份。
 
 ### 已定的默认
 
@@ -102,7 +105,7 @@ class PluginStore {
 | 版本号必须是完整写法（`isFullVersion`），不然拼不出版本目录                                                                                                                                                                                                                                                                                                        | 插件版本跟软件同一种写法（设计第 8.4 节）；顺带挡住 `..`、`/`                                                                                                                        |
 | `installedVersionSchema`、`installedPluginSchema`、`uninstalledPluginSchema` 和两个类型不导出（0238「设计」第 6 条已原处去掉 export），K9 要用时再导出                                                                                                                                                                                                             | 现在没有别处用，knip 报没人用的导出                                                                                                                                                  |
 | `trash-pending/` 里的名字是「随机串-原名」                                                                                                                                                                                                                                                                                                                         | 同名的（两个插件都有 `0.1.0-beta`）不会撞                                                                                                                                            |
-| 自定义插件因「有问题」被停用，装上新版本（第 1 条）就解除停用、删掉 `problem`，新版本照常进试用；你自己停用的，更新以后仍然停用（主对话 2026-12-11 定）                                                                                                                                                                                                            | 问题是旧版本的；你停的是你的意思                                                                                                                                                     |
+| 自定义插件因「有问题」被停用，装上（第 1 条，含同一版本重装）就解除停用、删掉 `problem`，照常重新进试用；你自己停用的，装上以后仍然停用（主对话 2026-12-11 定）                                                                                                                                                                                                    | 文件被改过时给用户的修法就是「重新装一次」（设计第 10.2 节），重装同一版也得能用；你停的是你的意思                                                                                   |
 | 第 4 条「满 90 秒转正」只认还在试用中的那一版（有 `trial`），起不来以后迟到的转正不算                                                                                                                                                                                                                                                                              | 设计第 10.6 节第 4 条只从「试用中」出发；转正了就不再写 `trial`，下次崩了认不出                                                                                                      |
 | `PluginStore` 要一个 `logger`：清孤儿时一项清不掉记一条警告、跳过，报告里多回 `orphansLeft`；`orphansTrashed` 只算真进了废纸篓的                                                                                                                                                                                                                                   | 一项清不掉不能挡启动（主对话 2026-12-11 定）                                                                                                                                         |
 | 判重名的规则在 protocol 的 `firstDuplicatePluginFile`，解包（K2）和加载前核都用它（主对话 2026-12-11 定）                                                                                                                                                                                                                                                          | 只此一份                                                                                                                                                                             |

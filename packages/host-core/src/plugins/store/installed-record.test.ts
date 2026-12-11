@@ -378,6 +378,23 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     expect(stopped.plugins[CARD]).toMatchObject({ isEnabled: false, disabledReason: 'you' });
   });
 
+  test('第 1 条：「有问题」停用的，重装同一个版本也解除，重新进试用（文件被改过的修法就是重新装一次）', () => {
+    const problem = { code: 'files-tampered', params: { reason: 'file-hash', file: 'page.js' } };
+    const { state } = run([
+      placed(CARD, '0.1.0-beta'),
+      { type: 'page-started', id: CARD, version: '0.1.0-beta' },
+      { type: 'failed', id: CARD, version: '0.1.0-beta', problem, at: AT },
+      placed(CARD, '0.1.0-beta'),
+    ]);
+    const card = state.plugins[CARD];
+    expect(card).toMatchObject({
+      isEnabled: true,
+      current: { version: '0.1.0-beta', isProven: false },
+    });
+    expect(card?.disabledReason).toBeUndefined();
+    expect(card?.problem).toBeUndefined();
+  });
+
   test('每次回的副作用是新的数组：调用方改了一次的，不影响下一次', () => {
     const first = nextInstalled(emptyInstalled(), placed(CARD, '0.1.0-beta'));
     first.effects.push({ type: 'stop', id: CARD });

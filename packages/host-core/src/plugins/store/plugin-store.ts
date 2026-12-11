@@ -297,8 +297,7 @@ export class PluginStore {
     try {
       await makeReadOnly(target);
     } catch (error) {
-      await makeWritable(target);
-      await rename(target, from);
+      await this.undoPlace(target, from, error);
       throw error;
     }
     return 'placed';
@@ -344,7 +343,8 @@ export class PluginStore {
   /**
    * 启动时：读 `installed.json`；`trash-pending/` 里的再试一次移进废纸篓；读得出时把 `store/` 下它不认的版本目录
    * （崩在「目录放好了、记录还没写」之间留下的）移进废纸篓（需求 0238「设计」第 6 条：清也是进废纸篓）。读不出时
-   * 不动任何版本目录。不扫 `trash-pending/`、`staging/`。
+   * 不动任何版本目录。不扫 `trash-pending/`、`staging/`。一个孤儿清不掉记一条警告、跳过，算进 `orphansLeft`。
+   * @throws 读 `installed.json` 时读盘出错（见 {@link PluginStore.read}）：这次启动不清孤儿，调用方要接住这个错
    */
   async startUp(): Promise<StartUpReport> {
     const reading = await this.read();
@@ -421,6 +421,20 @@ export class PluginStore {
       }
     }
     return report;
+  }
+
+  // 设只读失败时把目录挪回 from；挪回也失败时两个错一起抛（原来那个在前），不丢
+  private async undoPlace(target: string, from: string, original: unknown): Promise<void> {
+    try {
+      await makeWritable(target);
+      await rename(target, from);
+    } catch (undoError) {
+      throw new AggregateError(
+        [original, undoError],
+        `设只读失败，挪回 ${from} 也失败：${messageOf(undoError)}`,
+        { cause: undoError },
+      );
+    }
   }
 
   // plugins/ 按 0700 建，不连数据目录一起建：放、写记录、挪进 trash-pending/ 都先走这一处
