@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { access, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { createServer as createHttpServer, type Server } from 'node:http';
+import { createServer as createHttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -51,7 +51,7 @@ function importAtPageEntry(specifier: string): Plugin {
 const REACT_RUNTIME_MARKER = 'react.transitional.element';
 const outDirs: string[] = [];
 
-function addressOf(server: Server | null): AddressInfo {
+function addressOf(server: { address(): AddressInfo | string | null } | null): AddressInfo {
   const address = server?.address();
   if (address === null || address === undefined || typeof address === 'string') {
     throw new Error('服务器没在 TCP 端口上监听');

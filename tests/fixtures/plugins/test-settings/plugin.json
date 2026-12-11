@@ -1,8 +1,6 @@
 {
-  "$schema": "../../../../packages/sdk/plugin.schema.json",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "id": "alice.test-settings",
-  "version": "0.0.0",
   "name": {
     "zh-CN": "设置契约夹具",
     "en": "Settings contract fixture"
@@ -12,9 +10,6 @@
     "en": "Tests third-party settings layouts, initial paths, next routing and error isolation; disabled by default in test builds"
   },
   "icon": "flask-conical",
-  "engines": {
-    "api": 1
-  },
   "contributes": {
     "components": [
       {
@@ -35,6 +30,5 @@
     ]
   },
   "categories": ["dev"],
-  "license": "Apache-2.0",
-  "repository": "github:WolffyCode/OpenAtelier"
+  "license": "Apache-2.0"
 }

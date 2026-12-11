@@ -184,7 +184,7 @@ export {
 export type { OpenDelivery } from './routing/open-delivery.ts';
 export { FilePickerRegistryService } from './overlays/file-picker-service.ts';
 export { createClientAppInfo, TEST_APP } from './plugins/app-info.ts';
-export { PageLoader, type PageLoaderOptions } from './plugins/page-loader.ts';
+export { PageLoader, type BuiltInPlugin, type PageLoaderOptions } from './plugins/page-loader.ts';
 export { PluginRoster, type PluginActivity, type PluginIdentity } from './plugins/plugin-roster.ts';
 export {
   createTestLocalHost,

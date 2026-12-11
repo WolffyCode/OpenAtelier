@@ -16,6 +16,17 @@ export interface PageLoaderOptions {
   readonly origin: string;
   /** 按地址 import 一个模块：浏览器里就是 `import()`，测试换成查表。 */
   readonly importModule: (url: string) => Promise<unknown>;
+  /** 测试构建编进页面的夹具插件（只有 mode=test 的构建有，别的构建不给）：不经 host，一开始就起。 */
+  readonly builtIn?: readonly BuiltInPlugin[];
+}
+
+/**
+ * 测试构建编进页面的一个夹具插件（需求 0242，主对话定的出入：删的是出厂表，测试构建的夹具表留着、改成第 2 版）：注册表的
+ * 一条照它的第 2 版源清单拼，代码由构建按包名 import；起法跟注册表里的同一条，只是模块不按地址取。
+ */
+export interface BuiltInPlugin {
+  readonly entry: RegistryEntry;
+  readonly load: () => Promise<unknown>;
 }
 
 /** 入口模块的形状：只认 `inject` 和 `apply`。 */
@@ -24,9 +35,9 @@ interface PageModule {
   readonly apply: (ctx: Context) => unknown;
 }
 
-/** 要起的一个插件：注册表里的哪一条、从哪台 host 来。 */
+/** 要起的一个插件：注册表里的哪一条、结果报给哪台 host（编进页面的夹具没连本机 host 时不报）。 */
 interface LoadTarget {
-  readonly hostId: HostId;
+  readonly hostId: HostId | null;
   readonly entry: RegistryEntry;
 }
 
@@ -119,16 +130,19 @@ export class PageLoader {
 
   private async reconcile(): Promise<void> {
     const local = this.home.get('hosts')?.local();
+    const builtIn = this.options.builtIn ?? [];
     const entries = (local?.plugins ?? []).filter((entry) => entry.page.parts.includes('page'));
-    await this.unloadStale(new Map(entries.map((entry) => [entry.id, entry])));
+    const wanted = [...builtIn.map(({ entry }) => entry), ...entries];
+    await this.unloadStale(new Map(wanted.map((entry) => [entry.id, entry])));
     const hostId = local?.hostId ?? null;
+    for (const plugin of builtIn.filter(({ entry }) => !this.loaded.has(entry.id))) {
+      await this.start({ hostId, entry: plugin.entry }, plugin.load);
+    }
     if (hostId === null) {
       return;
     }
-    for (const entry of entries) {
-      if (!this.loaded.has(entry.id)) {
-        await this.load({ hostId, entry });
-      }
+    for (const entry of entries.filter(({ id }) => !this.loaded.has(id))) {
+      await this.load({ hostId, entry });
     }
   }
 
@@ -143,15 +157,23 @@ export class PageLoader {
     }
   }
 
-  private async load(target: LoadTarget): Promise<void> {
+  // 本机 host 注册表里的：按 pluginFilesBase 拼的同源地址取前端部分
+  private async load(target: LoadTarget & { readonly hostId: HostId }): Promise<void> {
     const { hostId, entry } = target;
     const base = pluginFilesBase(hostId, { origin: this.options.origin, localHostId: hostId });
     if (base === undefined) {
       return;
     }
+    await this.start(target, () =>
+      this.options.importModule(pluginFileUrl(base, entry, PAGE_FILE)),
+    );
+  }
+
+  private async start(target: LoadTarget, importEntry: () => Promise<unknown>): Promise<void> {
+    const { entry } = target;
     let module: PageModule;
     try {
-      module = moduleOf(await this.options.importModule(pluginFileUrl(base, entry, PAGE_FILE)));
+      module = moduleOf(await importEntry());
     } catch (error) {
       this.home.logger('plugins').error(`插件 ${entry.id} 的前端部分没加载上`, error);
       this.report(target, { code: 'load-failed', params: { message: messageOf(error) } });
@@ -220,7 +242,7 @@ export class PageLoader {
   private report(target: LoadTarget, failed: PluginDiagnosticInfo | undefined) {
     const { hostId, entry } = target;
     const hosts = this.home.get('hosts');
-    if (hosts === undefined) {
+    if (hosts === undefined || hostId === null) {
       return;
     }
     const { id, version, generation } = entry;

@@ -1,20 +1,20 @@
 import { expect, test } from '@playwright/test';
-import { startHostProcess } from '@openatelier/testkit/node';
 import { WorkbenchPage, WITHOUT_SCROLLING } from './canvas-shell/workbench-page.ts';
 import {
+  attachHost,
   exerciseClipboardCopy,
   installClipboardProbe,
   openClipboardCounter,
+  startCounterHost,
 } from './clipboard-page.ts';
 import { StoragePage } from './storage/storage-page.ts';
-import { attachHost, LINK_HOST_ENTRY } from './plugin-link/link-page.ts';
 
 test.use({ locale: 'zh-CN' });
 test.beforeEach(async ({ context }) => installClipboardProbe(context));
 
 test('点击拷贝计数：真实模型派发保留激活并写入，读回一致', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
+  const host = await startCounterHost();
   try {
     await new WorkbenchPage(page).open();
     await exerciseClipboardCopy(page, host);
@@ -29,7 +29,7 @@ test('前面排着一条没跑完的命令时点拷贝计数：当场在这次�
   context,
 }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
+  const host = await startCounterHost();
   try {
     await new WorkbenchPage(page).open();
     const card = await openClipboardCounter(page, host);
@@ -47,7 +47,7 @@ test('前面排着一条没跑完的命令时点拷贝计数：当场在这次�
 });
 
 test('平台拒绝和不可用由模型显示失败，不假报成功', async ({ page }) => {
-  const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
+  const host = await startCounterHost();
   try {
     await new WorkbenchPage(page).open();
     const card = await openClipboardCounter(page, host);
@@ -77,7 +77,7 @@ test('平台拒绝和不可用由模型显示失败，不假报成功', async ({
 
 test('只读窗口允许拷贝计数，仍禁止加一', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
+  const host = await startCounterHost();
   try {
     const first = new StoragePage(page);
     await first.open();
@@ -105,7 +105,7 @@ test('只读窗口允许拷贝计数，仍禁止加一', async ({ page, context 
 
 test('合成点击不能通过可信点击任务的断言，即使 evaluate 自带激活', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
+  const host = await startCounterHost();
   try {
     await new WorkbenchPage(page).open();
     await openClipboardCounter(page, host);
@@ -126,7 +126,7 @@ test('合成点击不能通过可信点击任务的断言，即使 evaluate 自�
 
 test('真实点击后多隔一个宏任务也不能通过同任务的断言', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
+  const host = await startCounterHost();
   try {
     await new WorkbenchPage(page).open();
     const card = await openClipboardCounter(page, host);

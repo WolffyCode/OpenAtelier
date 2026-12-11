@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { startHostProcess } from '@openatelier/testkit/node';
-import { exerciseClipboardCopy, installClipboardProbe } from '../../e2e/clipboard-page.ts';
-import { LINK_HOST_ENTRY } from '../../e2e/plugin-link/link-page.ts';
+import {
+  exerciseClipboardCopy,
+  installClipboardProbe,
+  startCounterHost,
+} from '../../e2e/clipboard-page.ts';
 import { DesktopUnderTest } from '../desktop-app.ts';
 
 const desktop = new DesktopUnderTest();
@@ -16,7 +18,7 @@ test.beforeEach(async () => {
 test.afterEach(() => desktop.tearDown());
 
 test('Mac 隐藏窗口经同一剪贴板服务写入，主进程读回系统文字', async () => {
-  const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
+  const host = await startCounterHost();
   try {
     const { app, window } = await desktop.launchWithTestHook();
     await expect(window.locator('html')).toHaveAttribute('lang', 'zh-CN');

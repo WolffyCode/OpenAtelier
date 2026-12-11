@@ -12,6 +12,7 @@ import {
   startWorkbench,
   StateService,
   WORKBENCH_DATABASE,
+  type BuiltInPlugin,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import {
@@ -77,6 +78,7 @@ function mount(props: LiveWorkbenchProps): void {
 function startHosts(
   root: ClientRoot,
   roster: PluginRoster,
+  builtIn: readonly BuiltInPlugin[],
 ): {
   readonly hosts: HostsService;
   readonly config: ConfigService;
@@ -110,6 +112,7 @@ function startHosts(
     roster,
     origin: location.origin,
     importModule: (url) => import(/* @vite-ignore */ url),
+    builtIn,
   });
   return { hosts, config, state, conversations, pages };
 }
@@ -198,14 +201,14 @@ async function start(): Promise<void> {
   logToConsole(root);
   root.provide('clipboard', createBrowserClipboard());
   const roster = new PluginRoster();
-  const { hosts, config } = startHosts(root, roster);
+  // 正式构建里 MODE 是 production，这一段连同测试钩子在打包时整个去掉
+  const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
+  const { hosts, config } = startHosts(root, roster, testing?.testPlugins ?? []);
   const keyboardPlatform = keyboardPlatformOf(navigator.platform);
   const keyboard = liveKeyboard(config, keyboardPlatform);
   const fullScreen = fullScreenKeyboardOf(keyboard);
   const locale = liveLocale(config, navigator.language);
   follow(locale, setPageLanguage);
-  // 正式构建里 MODE 是 production，这一段连同测试钩子在打包时整个去掉
-  const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
   performance.mark(STORAGE_READ_MARK);
   const platform = await createBrowserStoragePlatform({
     onError: (error) => root.logger('storage').error('编辑锁出错了', error),

@@ -42,6 +42,8 @@ export {
 export {
   combineOverlays,
   CRASH_ON_IMPORT,
+  installPluginFixture,
+  removePluginHome,
   overlaidPluginCopy,
   packPluginFixture,
   PLUGIN_SOURCES,

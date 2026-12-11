@@ -47,7 +47,6 @@ describe('壳子登记设置的系统页签（需求 0235）', () => {
       SYSTEM_SETTINGS_TABS.shortcuts,
       SYSTEM_SETTINGS_TABS.plugins,
     ]);
-    expect(runtime.installedPlugins.list()).toEqual([]);
   });
 
   test('要的服务没放好：不一直等着，记一条说缺哪几个的日志，系统组空着', async () => {

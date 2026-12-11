@@ -12,6 +12,9 @@ const REPOSITORY_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const PACK_SCRIPT = fileURLToPath(
   new URL('../../../../scripts/plugins/testing/pack-fixture.ts', import.meta.url),
 );
+const INSTALL_SCRIPT = fileURLToPath(
+  new URL('../../../../scripts/plugins/testing/install-fixture.ts', import.meta.url),
+);
 const KEY_FILE_MODE = 0o600;
 /** 打包要构建、跑记录子进程，输出可能不少。 */
 const MAX_OUTPUT_BYTES = 16_777_216; // 16 MiB
@@ -24,6 +27,8 @@ const PACK_TIMEOUT_MS = 60_000;
 export const PLUGIN_SOURCES = {
   demoService: 'plugins/demo-service',
   demoCard: 'plugins/demo-card',
+  demoBackend: 'tests/fixtures/plugins/demo-backend',
+  testCards: 'tests/fixtures/plugins/test-cards',
   greeterNew: 'tests/fixtures/plugins/greeter-new',
   greeterPlain: 'tests/fixtures/plugins/greeter-plain',
   greeterTakes: 'tests/fixtures/plugins/greeter-takes',
@@ -183,4 +188,44 @@ export async function packPluginFixture(request: PluginFixtureRequest): Promise<
   } finally {
     await rm(workDirectory, { recursive: true, force: true });
   }
+}
+
+/**
+ * 把一个夹具的后台部分（`host.js`、`shared.js`）现构建好、直接放进数据目录 `home` 的插件仓，记成装着（需求 0242）：起在这个
+ * 数据目录上的 host 照真的装载路登记它。前端部分在测试构建的页面里编着。K3 加、K6 删，换成 packPluginFixture。
+ * 回放进去的插件 id 和版本号。
+ * @throws 构建、放进插件仓没成时（带命令说的原因）
+ */
+export async function installPluginFixture(request: {
+  /** 插件目录：相对仓库根（见 {@link PLUGIN_SOURCES}）或者绝对路径。 */
+  readonly source: string;
+  readonly home: string;
+}): Promise<{ readonly id: string; readonly version: string }> {
+  const { stdout } = await runFile(
+    process.execPath,
+    [INSTALL_SCRIPT, resolve(REPOSITORY_ROOT, request.source), '--home', request.home],
+    {
+      cwd: REPOSITORY_ROOT,
+      maxBuffer: MAX_OUTPUT_BYTES,
+      timeout: PACK_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
+    },
+  );
+  const installed: unknown = JSON.parse(stdout.trim().split('\n').at(-1) ?? '');
+  const id: unknown =
+    typeof installed === 'object' && installed !== null ? Reflect.get(installed, 'id') : undefined;
+  const version: unknown =
+    typeof installed === 'object' && installed !== null
+      ? Reflect.get(installed, 'version')
+      : undefined;
+  if (typeof id !== 'string' || typeof version !== 'string') {
+    throw new Error(`放进插件仓的命令回的不对：${stdout}`);
+  }
+  return { id, version };
+}
+
+/** 删掉装过插件的数据目录：插件仓的版本目录是只读的，先放开再删（测试自己的临时目录）。 */
+export async function removePluginHome(home: string): Promise<void> {
+  await runFile('chmod', ['-R', 'u+rwx', home]);
+  await rm(home, { recursive: true, force: true });
 }

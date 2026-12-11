@@ -36,6 +36,7 @@ import {
 import {
   APP_VERSION_MODULE,
   appVersionSource,
+  fixtureRegistryEntryOf,
   TEST_PLUGINS_MODULE,
   pluginTableSource,
   type PluginTableEntry,
@@ -49,10 +50,11 @@ const TEST_PLUGINS_FILE = join(TEST_PLUGINS_DIR, 'test-build.json');
 // Rollup 的约定：虚拟模块解析出来的 id 前面加 \0，别的插件就不会去碰它
 const VIRTUAL_PREFIX = '\0';
 
-// 测试构建当第三方装的夹具插件，和一开始停不停用
+// 测试构建编进页面的夹具插件（需求 0242）：只列 id，清单是第 2 版
+const TEST_BUILD_FORMAT = 2;
 const testPluginsSchema = z.strictObject({
-  formatVersion: z.literal(1),
-  plugins: z.array(z.strictObject({ id: z.string(), isDisabled: z.boolean() })),
+  formatVersion: z.literal(TEST_BUILD_FORMAT),
+  plugins: z.array(z.string()),
 });
 
 function readJson(path: string): unknown {
@@ -65,29 +67,18 @@ function directoryOf(root: string, pluginId: string): string {
   return join(root, name);
 }
 
-function tableEntryOf(
-  directory: string,
-  entry: Omit<PluginTableEntry, 'manifest' | 'packageName'>,
-): PluginTableEntry {
-  const packageJson = z
-    .object({ name: z.string() })
-    .parse(readJson(join(directory, 'package.json')));
-  return {
-    ...entry,
-    manifest: readJson(join(directory, 'plugin.json')),
-    packageName: packageJson.name,
-  };
-}
-
 function testPluginEntries(): PluginTableEntry[] {
   const testBuild = testPluginsSchema.parse(readJson(TEST_PLUGINS_FILE));
-  return testBuild.plugins.map((plugin) =>
-    tableEntryOf(directoryOf(TEST_PLUGINS_DIR, plugin.id), {
-      id: plugin.id,
-      role: 'third-party',
-      isDisabled: plugin.isDisabled,
-    }),
-  );
+  return testBuild.plugins.map((id) => {
+    const directory = directoryOf(TEST_PLUGINS_DIR, id);
+    const packageJson = z
+      .object({ name: z.string() })
+      .parse(readJson(join(directory, 'package.json')));
+    return {
+      entry: fixtureRegistryEntryOf(readJson(join(directory, 'plugin.json'))),
+      packageName: packageJson.name,
+    };
+  });
 }
 
 const releaseKeysSchema = z.strictObject({
