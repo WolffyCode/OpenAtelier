@@ -13,6 +13,7 @@ export {
   cardRoot,
   connectHost,
   createCard,
+  routePluginFiles,
   WITHOUT_SCROLLING,
   type CardSize,
   type CreatedCard,
