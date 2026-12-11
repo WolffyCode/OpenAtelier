@@ -78,9 +78,9 @@ const shortcutOwners = defineComponent({
 
 /** 登记四个页签用的组件，返回要交给系统页签登记口的「通用」「外观」「快捷键」「插件」四个页签。 */
 function systemTabsOf(ctx: Context): readonly SystemSettingsTab[] {
-  const { version, api, keyboardPlatform } = ctx.app;
+  const { version, pluginApi, keyboardPlatform } = ctx.app;
   const general = defineComponent({
-    model: createGeneralModel({ version, api }),
+    model: createGeneralModel({ version, api: pluginApi.level }),
     views: { web: webView(GeneralView) },
     tab: { title: () => messages.ref('general'), icon: () => GENERAL_ICON, isDirty: isNeverDirty },
   });

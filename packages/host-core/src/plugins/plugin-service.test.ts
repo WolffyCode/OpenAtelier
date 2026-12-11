@@ -1,6 +1,7 @@
-// host 的插件服务（需求 0107、0242）：候选是版本目录里的产物，后台部分按 `host.js?gen=<代数>` import，注册表给页面。
-// 版本目录里真放 host.js、shared.js，内容转到测试表里登记的实现上（一个文件里写不进闭包）。后台部分自己的失败重起、
-// 等服务见 host-half.test.ts，shared 的登记和诊断见 plugin-shared.test.ts
+// host 的插件服务（需求 0107、0242、0250）：候选是版本目录里的产物，登记不跑代码，系统插件启动就起、别的等 activate；后台部分
+// 按 `host.js?gen=<代数>` import，注册表给页面。版本目录里真放 host.js、shared.js，内容转到测试表里登记的实现上（一个文件里
+// 写不进闭包）。后台部分自己的失败重起、超时见 loader/host-loader.test.ts，试用、转正、起不来见
+// activation/host-activator.test.ts，shared 的登记和诊断见 plugin-shared.test.ts
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -77,7 +78,12 @@ export const states = declared.states;
 `;
 
 // 跟别处共用一份测试用的产物清单（protocol 的 testProductManifestOf），只换 id、几部分、文件表和版本
-function manifestOf(id: string, parts: readonly PluginPart[]): ProductManifest {
+// 系统插件的产物清单带 startup（打包时自动带出来的，设计第 4.2 节）
+function manifestOf(
+  id: string,
+  parts: readonly PluginPart[],
+  kind: PluginKind = 'personal',
+): ProductManifest {
   return productManifestSchema.parse(
     testProductManifestOf({
       id,
@@ -85,6 +91,7 @@ function manifestOf(id: string, parts: readonly PluginPart[]): ProductManifest {
       categories: [],
       pluginApi: {},
       parts: [...parts],
+      activation: kind === 'system' ? ['startup'] : [],
       files: Object.fromEntries(parts.map((part) => [`${part}.js`, '0'.repeat(64)])),
       fingerprint: 'test',
       version: VERSION,
@@ -121,7 +128,7 @@ async function candidateOf(
     origin: 'local',
     generation: shape.generation ?? 1,
     directory,
-    manifest: manifestOf(shape.id, parts),
+    manifest: manifestOf(shape.id, parts, shape.kind),
     evaluations: () => hostPart.evaluations,
   };
 }
@@ -154,6 +161,7 @@ async function startPlugins(
     root,
     home,
     candidates,
+    store: undefined,
     isSafeMode: options.isSafeMode ?? false,
     timers: new RecordingTimers(),
     ...(options.repoPlugins === undefined ? {} : { repoPlugins: options.repoPlugins }),
@@ -211,7 +219,9 @@ describe('从版本目录起后台部分（需求 0242）', () => {
         },
       },
     });
-    const { home, hub } = await startPlugins([candidate]);
+    const { home, hub, plugins } = await startPlugins([candidate]);
+    expect(seen).toEqual([]);
+    await plugins.activate('alice.good');
     const dataDir = join(home, 'data', 'alice.good');
     expect(seen).toEqual([{ id: 'alice.good', version: VERSION, dataDir }]);
     expect((await stat(dataDir)).mode & PERMISSION_BITS).toBe(0o700);
@@ -222,14 +232,48 @@ describe('从版本目录起后台部分（需求 0242）', () => {
     const directory = await scratch();
     const apply = vi.fn<() => void>();
     const first = await candidateOf(directory, { id: 'alice.gen', host: { inject: [], apply } });
-    const running = await startPlugins([first]);
-    await running.plugins.stop();
-    const again = await startPlugins([first]);
-    await again.plugins.stop();
+    for (const candidate of [first, first]) {
+      const running = await startPlugins([candidate]);
+      await running.plugins.activate('alice.gen');
+      await running.plugins.stop();
+    }
     expect(first.evaluations()).toBe(1);
-    await startPlugins([{ ...first, generation: 2 }]);
+    const next = await startPlugins([{ ...first, generation: 2 }]);
+    await next.plugins.activate('alice.gen');
     expect(first.evaluations()).toBe(2);
     expect(apply).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('按需起（需求 0250）', () => {
+  test('启动时只起系统插件的后台部分；别的登记着、代码没跑，activate 才起，同时两次只起一次', async () => {
+    const directory = await scratch();
+    const systemApply = vi.fn<() => void>();
+    const personalApply = vi.fn<() => void>();
+    const system = await candidateOf(directory, {
+      id: 'openatelier.starts',
+      kind: 'system',
+      host: { inject: [], apply: systemApply },
+    });
+    const personal = await candidateOf(directory, {
+      id: 'alice.waits',
+      host: { inject: [], apply: personalApply },
+    });
+    const { plugins } = await startPlugins([system, personal]);
+    expect(systemApply).toHaveBeenCalledOnce();
+    expect(personalApply).not.toHaveBeenCalled();
+    expect(personal.evaluations()).toBe(0);
+    expect(plugins.registry().map(({ id }) => id)).toEqual(['openatelier.starts', 'alice.waits']);
+    await Promise.all([plugins.activate('alice.waits'), plugins.activate('alice.waits')]);
+    await plugins.activate('alice.waits');
+    expect(personalApply).toHaveBeenCalledOnce();
+  });
+
+  test('只有前端部分的、没登记的 activate 什么都不做', async () => {
+    const candidate = await candidateOf(await scratch(), { id: 'alice.page-only', hasPage: true });
+    const { plugins } = await startPlugins([candidate]);
+    await expect(plugins.activate('alice.page-only')).resolves.toBeUndefined();
+    await expect(plugins.activate('bob.unknown')).resolves.toBeUndefined();
   });
 });
 
@@ -281,7 +325,7 @@ describe('注册表', () => {
     ]);
   });
 
-  test('配置里停用的不登记、后台部分停下；改回来推一次新表', async () => {
+  test('配置里停用的不登记、activate 也不起；改回来推一次新表，之后才起得来', async () => {
     const directory = await scratch();
     const candidate = await candidateOf(directory, {
       id: 'alice.toggle',
@@ -289,14 +333,22 @@ describe('注册表', () => {
     });
     const { plugins, hub, config } = await startPlugins([candidate], { disabled: 'alice.toggle' });
     expect(plugins.registry()).toEqual([]);
+    await plugins.activate('alice.toggle');
     expect(hub.isAvailable('alice.toggle/echo')).toBe(false);
     const pushed = vi.fn<(entries: readonly unknown[]) => void>();
     plugins.onRegistryChange(pushed);
     await config.update(pluginsConfig, [
       { op: 'set', path: ['plugins', 'alice.toggle', 'enabled'], value: true },
     ]);
-    await vi.waitFor(() => expect(hub.isAvailable('alice.toggle/echo')).toBe(true));
-    expect(pushed).toHaveBeenCalledWith([expect.objectContaining({ id: 'alice.toggle' })]);
+    await vi.waitFor(() =>
+      expect(pushed).toHaveBeenCalledWith([expect.objectContaining({ id: 'alice.toggle' })]),
+    );
+    await plugins.activate('alice.toggle');
+    expect(hub.isAvailable('alice.toggle/echo')).toBe(true);
+    await config.update(pluginsConfig, [
+      { op: 'set', path: ['plugins', 'alice.toggle', 'enabled'], value: false },
+    ]);
+    await vi.waitFor(() => expect(hub.isAvailable('alice.toggle/echo')).toBe(false));
   });
 
   test('系统插件配置里写了停用照常跑；安全模式只挡个人插件', async () => {
@@ -316,6 +368,7 @@ describe('注册表', () => {
     });
     expect(plugins.registry().map(({ id }) => id)).toEqual(['openatelier.demo-service']);
     expect(hub.isAvailable('openatelier.demo-service/echo')).toBe(true);
+    await plugins.activate('tester.greeter');
     expect(hub.isAvailable('tester.greeter/echo')).toBe(false);
   });
 
@@ -365,6 +418,7 @@ describe('仓库插件换代（需求 0242）', () => {
     });
     const repo = repoBuilds();
     const { plugins, hub } = await startPlugins([first], { repoPlugins: repo.source });
+    await plugins.activate('alice.repo');
     expect(hub.isAvailable('alice.repo/first')).toBe(true);
     const pushed = vi.fn<(entries: readonly RegistryEntry[]) => void>();
     plugins.onRegistryChange(pushed);
@@ -380,7 +434,8 @@ describe('仓库插件换代（需求 0242）', () => {
     repo.built(second);
 
     await replaced;
-    expect(hub.isAvailable('alice.repo/second')).toBe(true);
+    // 旧的一代触发过，新的一代也触发起来
+    await vi.waitFor(() => expect(hub.isAvailable('alice.repo/second')).toBe(true));
     expect(hub.isAvailable('alice.repo/first')).toBe(false);
     expect(pushed).toHaveBeenCalledTimes(1);
     expect(pushed).toHaveBeenCalledWith([
@@ -398,6 +453,7 @@ describe('仓库插件换代（需求 0242）', () => {
     });
     const repo = repoBuilds();
     const { plugins, hub } = await startPlugins([first], { repoPlugins: repo.source });
+    await plugins.activate('alice.repo');
     const pushed = vi.fn<(entries: readonly RegistryEntry[]) => void>();
     plugins.onRegistryChange(pushed);
 
@@ -420,6 +476,7 @@ describe('服务名归属和调用方身份', () => {
       host: providing('alice.owner/echo', seen),
     });
     const { plugins, hub } = await startPlugins([candidate]);
+    await plugins.activate('alice.owner');
     const [ctx] = seen;
     if (ctx === undefined) {
       throw new Error('后台部分没起来');

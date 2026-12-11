@@ -1,4 +1,4 @@
-import type { LocalizedText, PluginApiRange, PluginKind, Risk } from '@openatelier/protocol';
+import type { PluginApiRange, PluginKind } from '@openatelier/protocol';
 import type { KeyboardPlatform } from './shortcut.ts';
 import type { ReleaseChannel } from './version.ts';
 
@@ -18,210 +18,24 @@ export const PLUGIN_API_LEVELS = {
  */
 export const PLUGIN_MAX_FAILURES = 3;
 
-/** 插件的两半各跑在哪：前端半在页面里，后台半在 host 进程里。 */
-export type PluginSide = 'client' | 'host';
-
-/** 一个插件能 `inject` 的服务：从第几级接口起有、在哪一半能用、风险多大、给人看的一句话。 */
-export interface PluginServiceInfo {
-  readonly since: number;
-  readonly side: readonly PluginSide[];
-  /** 这个服务让插件能做的最危险的事，跟服务方法、模型命令的风险是同一套。 */
-  readonly risk: Risk;
-  /** 它让插件能做什么，大白话；「已安装」和以后的安装确认页直接用。 */
-  readonly title: LocalizedText;
-}
-
-const BOTH_SIDES: readonly PluginSide[] = ['client', 'host'];
-const CLIENT: readonly PluginSide[] = ['client'];
-const HOST: readonly PluginSide[] = ['host'];
-
 /**
- * 插件能 `inject` 的服务，唯一出处。只追加：加一项照 {@link PLUGIN_API_LEVELS} 的规矩定级别，`since` 写加完以后的
- * 级别；不删不改，真要删改照接口级别的规矩走。加载器和合规检查都读它：`inject` 了表外的名字是写错了；表里有、
- * 本机没提供的，插件等着、状态写「等待服务」。可选的服务用 cordis 的可选注入（`{ 名字: { required: false } }`），
- * 插件自己判断有没有。
- */
-export const PLUGIN_SERVICES = {
-  components: {
-    since: 1,
-    side: CLIENT,
-    risk: 'safe',
-    title: { 'zh-CN': '登记组件', en: 'Register components' },
-  },
-  cardTypes: {
-    since: 1,
-    side: CLIENT,
-    risk: 'safe',
-    title: { 'zh-CN': '在「新增卡片」里加卡片类型', en: 'Add card types to "New card"' },
-  },
-  chatRenderers: {
-    since: 1,
-    side: CLIENT,
-    risk: 'safe',
-    title: {
-      'zh-CN': '决定对话里的条目和输入区控件怎么画',
-      en: 'Render conversation items and composer controls',
-    },
-  },
-  settingsTabs: {
-    since: 1,
-    side: CLIENT,
-    risk: 'safe',
-    title: { 'zh-CN': '加设置页签', en: 'Add settings tabs' },
-  },
-  settings: {
-    since: 1,
-    side: CLIENT,
-    risk: 'safe',
-    title: { 'zh-CN': '打开设置页', en: 'Open the settings page' },
-  },
-  shortcuts: {
-    since: 1,
-    side: CLIENT,
-    risk: 'safe',
-    title: { 'zh-CN': '登记在画布上哪都能按的快捷键', en: 'Register global shortcuts' },
-  },
-  overlays: {
-    since: 1,
-    side: CLIENT,
-    risk: 'safe',
-    title: { 'zh-CN': '弹出盖在整个窗口上的弹层', en: 'Show overlays over the window' },
-  },
-  filePicker: {
-    since: 1,
-    side: CLIENT,
-    risk: 'safe',
-    title: {
-      'zh-CN': '请你选文件，或者提供文件选择器',
-      en: 'Ask you to pick files, or provide the file picker',
-    },
-  },
-  themes: {
-    since: 1,
-    side: CLIENT,
-    risk: 'safe',
-    title: { 'zh-CN': '加主题', en: 'Add themes' },
-  },
-  appearance: {
-    since: 1,
-    side: CLIENT,
-    risk: 'safe',
-    title: { 'zh-CN': '读现在用的主题、字体和字号', en: 'Read the current theme and fonts' },
-  },
-  config: {
-    since: 1,
-    side: BOTH_SIDES,
-    risk: 'privileged',
-    title: { 'zh-CN': '读设置、改设置', en: 'Read and change settings' },
-  },
-  hosts: {
-    since: 1,
-    side: CLIENT,
-    risk: 'privileged',
-    title: {
-      'zh-CN': '连接 host，调它上面的任何服务',
-      en: 'Connect to hosts and call any of their services',
-    },
-  },
-  fs: {
-    since: 1,
-    side: CLIENT,
-    risk: 'destructive',
-    title: {
-      'zh-CN': '读写这台电脑上的文件，改名、移到废纸篓',
-      en: 'Read and write files on this computer, rename them, move them to the Trash',
-    },
-  },
-  workspaces: {
-    since: 1,
-    side: CLIENT,
-    risk: 'safe',
-    title: { 'zh-CN': '列出、打开工作目录', en: 'List and open workspaces' },
-  },
-  agents: {
-    since: 1,
-    side: CLIENT,
-    risk: 'privileged',
-    title: { 'zh-CN': '开对话、给 agent 发消息', en: 'Start conversations and message agents' },
-  },
-  conversations: {
-    since: 1,
-    side: CLIENT,
-    risk: 'privileged',
-    title: { 'zh-CN': '读对话、发消息', en: 'Read conversations and send messages' },
-  },
-  open: {
-    since: 1,
-    side: CLIENT,
-    risk: 'safe',
-    title: { 'zh-CN': '在画布上打开别的东西', en: 'Open things on the canvas' },
-  },
-  app: {
-    since: 1,
-    side: BOTH_SIDES,
-    risk: 'read',
-    title: {
-      'zh-CN': '读软件的版本和通道；后台半还能拿到私有工作目录和密钥文件的位置',
-      en: 'Read the app version and channel; on the host, also where private workspaces and secrets are',
-    },
-  },
-  self: {
-    since: 1,
-    side: BOTH_SIDES,
-    risk: 'read',
-    title: { 'zh-CN': '读插件自己的 id 和版本', en: 'Read its own id and version' },
-  },
-  remote: {
-    since: 1,
-    side: HOST,
-    risk: 'privileged',
-    title: {
-      'zh-CN': '在 host 上跑后台代码、提供服务',
-      en: 'Run code on the host and provide services',
-    },
-  },
-  clipboard: {
-    since: 1,
-    side: CLIENT,
-    risk: 'safe',
-    title: { 'zh-CN': '往剪贴板里写文字', en: 'Write text to the clipboard' },
-  },
-  state: {
-    since: 1,
-    side: BOTH_SIDES,
-    risk: 'safe',
-    title: {
-      'zh-CN': '记住自己的东西（只在这台电脑上）',
-      en: 'Remember its own data on this computer',
-    },
-  },
-} as const satisfies Readonly<Record<string, PluginServiceInfo>>;
-
-/** 一个能 `inject` 的服务名，见 {@link PLUGIN_SERVICES}。 */
-export type PluginServiceName = keyof typeof PLUGIN_SERVICES;
-
-/** 是不是 {@link PLUGIN_SERVICES} 里的服务名。 */
-export function isPluginServiceName(name: string): name is PluginServiceName {
-  return Object.hasOwn(PLUGIN_SERVICES, name);
-}
-
-/**
- * `ctx.app`：软件自己的信息，前端半和后台半都有。由入口在启动时给（版本和通道由构建写进去）；插件不从入口拿选项，
- * 也不读入口留的全局。
+ * `ctx.app`：软件自己的信息，两侧都有（需求 0238「设计」第 5 条，0250 落）。由入口在启动时给（版本和通道由构建写进去）；
+ * 插件不从入口拿选项，也不读入口留的全局。
  */
 export interface AppInfo {
   /** 软件的完整版本号，比如 `0.4.0-beta`；本机构建带 `+<提交号>`。 */
   readonly version: string;
   readonly channel: ReleaseChannel;
-  /** 这一侧的插件接口级别，就是 {@link PLUGIN_API_LEVELS} 里这一侧的 `level`（K5 换成 `pluginApi` 范围）。 */
-  readonly api: number;
-  /** 这一半跑在的系统按哪种键盘认：页面里是用户这台电脑，host 上是 host 那台。改快捷键改的是这个系统的那张表。 */
+  /** 这一侧内核公布的插件接口级别范围：{@link PLUGIN_API_LEVELS} 里这一侧的那一项。 */
+  readonly pluginApi: PluginApiRange;
+  /** 这一侧跑在的系统按哪种键盘认：页面里是用户这台电脑，host 上是 host 那台。改快捷键改的是这个系统的那张表。 */
   readonly keyboardPlatform: KeyboardPlatform;
-  /**
-   * 核心约定的两个位置：私有工作目录和密钥文件。只有后台半有：前端半读它会抛错。`secrets` 以后有了 `ctx.secrets`
-   * 按废弃流程撤掉。
-   */
-  readonly paths: { readonly privateWorkspaces: string; readonly secrets: string };
+}
+
+/** 后台部分的 `ctx.paths`：核心约定的位置。前端部分没有。 */
+export interface HostPaths {
+  /** 不带目录新建的对话放在它下面，一个对话一个子目录。 */
+  readonly privateWorkspaces: string;
 }
 
 /** `ctx.self`：插件自己是谁。由加载器按清单挂到插件的 fiber 上，插件不能自报。 */
@@ -316,6 +130,8 @@ export interface PluginCaller {
  * - `app-too-old`：这一版要更新的软件，要先把软件更新到 `minApp` 以上（`minApp`）
  * - `no-package-for-platform`：这一版没有给这台机器的包（`platform`）
  * - `missing-system-plugin`：要的系统插件本机没装够版本，总清单里也没有够版本的（`id`、`minVersion`）
+ * 触发的（需求 0250）：
+ * - `start-timeout`：触发以后没在时限里起好（`seconds`）：前端部分 import 加 `apply` 10 秒，后台部分 30 秒
  */
 export const PLUGIN_DIAGNOSTIC_CODES = [
   'unknown-field',
@@ -347,6 +163,7 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'app-too-old',
   'no-package-for-platform',
   'missing-system-plugin',
+  'start-timeout',
 ] as const;
 
 /** 诊断的种类，见 {@link PLUGIN_DIAGNOSTIC_CODES}。 */

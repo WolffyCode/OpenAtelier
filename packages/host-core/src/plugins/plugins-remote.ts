@@ -21,8 +21,8 @@ function registryChanges(
 }
 
 /**
- * 内核服务 `openatelier.shell/plugins`（需求 0242）：`registry` 话题开场是整份注册表，之后推增量；`reportPageStart` 交给插件服务
- * 记下（试用、转正由 K5 接上）；别的方法回「这一版还没有」。跟插件提供的服务走同一个 `provide`。
+ * 内核服务 `openatelier.shell/plugins`（需求 0242）：`registry` 话题开场是整份注册表，之后推增量；`activate`（页面带起后台部分）、
+ * `reportPageStart`（页面报前端部分起没起好）交给插件服务（需求 0250）；别的方法回「这一版还没有」。跟插件提供的服务走同一个 `provide`。
  */
 export function providePluginsService(hub: RemoteHub, plugins: PluginService): void {
   hub.provide(pluginsContract, {
@@ -40,10 +40,13 @@ export function providePluginsService(hub: RemoteHub, plugins: PluginService): v
       dismissUninstalled: () => notYet('市场里不再显示'),
       openLog: () => notYet('打开插件日志'),
       dismissNotice: () => notYet('关掉插件提示'),
-      activate: () => notYet('前端部分带起后台部分'),
-      reportPageStart: (report) => {
-        plugins.notePageStart(report);
-        return Promise.resolve({});
+      activate: async ({ id }) => {
+        await plugins.activate(id);
+        return {};
+      },
+      reportPageStart: async (report) => {
+        await plugins.notePageStart(report);
+        return {};
       },
     },
     topics: {

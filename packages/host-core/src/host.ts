@@ -7,7 +7,13 @@ import {
   SECRETS_DIRECTORY,
   type HostId,
 } from '@openatelier/protocol';
-import { parseVersion, PLUGIN_API_LEVELS, type AppInfo, type PluginCaller } from '@openatelier/sdk';
+import {
+  parseVersion,
+  PLUGIN_API_LEVELS,
+  type AppInfo,
+  type HostPaths,
+  type PluginCaller,
+} from '@openatelier/sdk';
 import type { Fiber, Logger } from 'cordis';
 import type { TestServices } from './testing/test-services.ts';
 import { Context } from 'cordis';
@@ -23,9 +29,14 @@ import {
   type WindowCredentials,
 } from './identity.ts';
 import { exportLogsToFile, type LogFile } from './log-file.ts';
-import { readStoreCandidates, type PluginCandidate } from './plugins/plugin-candidates.ts';
+import {
+  readStoreCandidates,
+  type PluginCandidate,
+  type StoreExpectation,
+} from './plugins/plugin-candidates.ts';
 import type { PluginCatalog } from './plugins/market/plugin-catalog.ts';
-import { PluginService } from './plugins/plugin-service.ts';
+import { PluginService, type PluginServiceStore } from './plugins/plugin-service.ts';
+import type { PluginDataLocator } from './plugins/store/disk-effects.ts';
 import { preparePluginStore, type PluginStoreStartup } from './plugins/plugin-startup.ts';
 import type { RepoPluginSource } from './plugins/repo-candidate.ts';
 import { providePluginsService } from './plugins/plugins-remote.ts';
@@ -200,18 +211,14 @@ class RunningHost implements Host {
   }
 }
 
-// host 上的 `ctx.app`：软件的版本和通道、插件接口级别、按 host 这台机器认的键盘，和核心约定的两个位置
-function appInfoOf(home: string, appVersion: string): AppInfo {
+// host 上的 `ctx.app`：软件的版本和通道、主机这一侧的插件接口级别范围、按 host 这台机器认的键盘
+function appInfoOf(appVersion: string): AppInfo {
   const { channel } = parseVersion(appVersion);
   return {
     version: appVersion,
     channel,
-    api: PLUGIN_API_LEVELS.host.level,
+    pluginApi: PLUGIN_API_LEVELS.host,
     keyboardPlatform: process.platform === MAC_PLATFORM ? 'mac' : 'other',
-    paths: {
-      privateWorkspaces: join(home, PRIVATE_WORKSPACES_DIRECTORY),
-      secrets: join(home, SECRETS_DIRECTORY),
-    },
   };
 }
 
@@ -245,21 +252,29 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
   const config = new HostConfigService(root, { home, timers, ownerOf });
   const state = new HostStateService(root, { home, ownerOf });
   root.provide('app', app);
+  const paths: HostPaths = { privateWorkspaces: join(home, PRIVATE_WORKSPACES_DIRECTORY) };
+  root.provide('paths', paths);
   await config.start();
   const logger = root.logger('plugins');
   const store = new PluginStore({ home, logger });
+  const dataLocators: PluginDataLocator[] = [(id) => config.filesOf(id), (id) => state.filesOf(id)];
   const prepared = await preparePluginStore({
     store,
     feed: parts.feed,
     app,
     downloads: downloadSourceOf(options.appUpdate),
-    dataLocators: [(id) => config.filesOf(id), (id) => state.filesOf(id)],
+    dataLocators,
     logger,
+    timers,
   });
+  const pluginStore: PluginServiceStore | undefined = prepared.isReadable
+    ? { store, expectation: storeExpectationOf(options), dataLocators }
+    : undefined;
   const plugins = new PluginService({
     root,
     home,
-    candidates: await pluginCandidatesOf(logger, prepared.isReadable ? store : undefined, options),
+    candidates: await pluginCandidatesOf(logger, pluginStore, options),
+    store: pluginStore,
     isSafeMode: options.isSafeMode,
     ...(options.repoPlugins === undefined ? {} : { repoPlugins: options.repoPlugins }),
     config,
@@ -298,14 +313,14 @@ async function provideCoreServices(
 }
 
 /**
- * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、配置 `ctx.config`、状态 `ctx.state`、`ctx.app`、`ctx.remote`
+ * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、配置 `ctx.config`、状态 `ctx.state`、`ctx.app`、`ctx.paths`、`ctx.remote`
  * 和内置的 `host`、`fs`、`config`、`state`、`plugins` 服务、WebSocket 服务。
  * 还没起插件、没监听。
  * @throws 数据目录建不了、`hostId` 文件坏了、凭据文件写不了、软件版本号不合格式时
  */
 export async function createHost(options: HostOptions): Promise<Host> {
   const { home, appVersion, userHome } = options;
-  const app = appInfoOf(home, appVersion);
+  const app = appInfoOf(appVersion);
   await mkdir(home, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   const root = new Context();
   const logs = await exportLogsToFile(root, join(home, LOGS_DIRECTORY_NAME));
@@ -329,7 +344,9 @@ export async function createHost(options: HostOptions): Promise<Host> {
   await provideCoreServices(hub, { home, userHome, timers, ...services, appUpdate });
   const testServices = await startTestServices(root, options.testServices ?? []);
   const logger = root.logger('host');
-  await secureSecretsDirectory(app.paths.secrets, (message) => logger.warn('%s', message));
+  await secureSecretsDirectory(join(home, SECRETS_DIRECTORY), (message) =>
+    logger.warn('%s', message),
+  );
   const server = new HostServer({
     hub,
     identity: { hostId, hostEpoch, hostVersion: appVersion },
@@ -400,21 +417,29 @@ function pluginPublicKeyOf(settings: HostOptions['appUpdate']): string | null {
   return settings.context.indexPublicKey;
 }
 
+// 插件仓里的插件加载前要对照的：软件认的公钥、两侧的插件接口级别范围
+function storeExpectationOf(options: HostOptions): StoreExpectation {
+  return {
+    publicKey: pluginPublicKeyOf(options.appUpdate),
+    pluginApi: { host: PLUGIN_API_LEVELS.host, page: PLUGIN_API_LEVELS.page },
+  };
+}
+
 /**
  * 这次要登记的插件（需求 0242）：插件仓里装着、启用的，加上开发入口交来的仓库插件；同 id 的仓库插件顶替插件仓那一份。
- * 插件仓里核不过的记一条警告、这次不登记。`store` 不传是插件仓这次读不出（{@link preparePluginStore}），只有仓库插件。
+ * 插件仓里核不过的记一条警告、这次不登记。`pluginStore` 不传是插件仓这次读不出（{@link preparePluginStore}），只有仓库插件。
  */
 async function pluginCandidatesOf(
   logger: Logger,
-  store: PluginStore | undefined,
+  pluginStore: PluginServiceStore | undefined,
   options: HostOptions,
 ): Promise<PluginCandidate[]> {
   const storeCandidates: PluginCandidate[] = [];
-  if (store !== undefined) {
-    const { candidates, skipped } = await readStoreCandidates(store, {
-      publicKey: pluginPublicKeyOf(options.appUpdate),
-      pluginApi: { host: PLUGIN_API_LEVELS.host, page: PLUGIN_API_LEVELS.page },
-    });
+  if (pluginStore !== undefined) {
+    const { candidates, skipped } = await readStoreCandidates(
+      pluginStore.store,
+      pluginStore.expectation,
+    );
     for (const { id, problem } of skipped) {
       logger.warn('插件仓里的 %s 加载前没核过，这次不登记：%s', id, JSON.stringify(problem));
     }

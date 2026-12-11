@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type {
   PluginApiRange,
   PluginDiagnosticInfo,
@@ -36,8 +38,55 @@ export interface StoreExpectation {
   readonly pluginApi: { readonly host: PluginApiRange; readonly page: PluginApiRange };
 }
 
-/** 这次启动装着的插件第一次登记用的代数；以后重新起、换版本由插件服务往上加（K5、K9）。 */
-const FIRST_GENERATION = 1;
+/** 这次启动装着的插件第一次登记用的代数；换版本时由插件服务往上加。 */
+export const FIRST_GENERATION = 1;
+
+const GENERATION_QUERY = 'gen';
+
+/**
+ * 版本目录里一部分代码的模块地址，带代数（设计第 10.5 节）：Node 按地址缓存模块，同一个版本换一个代数就重新求值。
+ */
+export function moduleUrlOf(candidate: PluginCandidate, file: string): string {
+  const url = pathToFileURL(join(candidate.directory, file));
+  url.searchParams.set(GENERATION_QUERY, String(candidate.generation));
+  return url.href;
+}
+
+/**
+ * 插件仓里一个插件的一个版本：加载前核文件、身份和接口级别，过了回候选，没过回原因。启动时读、系统插件起不来换回上一版
+ * 时都走它。
+ * @throws 读盘出错时（插件仓原样抛出的系统错误）
+ */
+export async function storeCandidateOf(
+  store: PluginStore,
+  expectation: StoreExpectation,
+  plugin: { readonly id: PluginId; readonly version: string; readonly generation: number } & Pick<
+    PluginCandidate,
+    'kind' | 'origin'
+  >,
+): Promise<
+  { ok: true; candidate: PluginCandidate } | { ok: false; problem: PluginDiagnosticInfo }
+> {
+  const { id, version } = plugin;
+  const verification = await store.verifyBeforeLoad(id, version, expectation.publicKey);
+  if (!verification.ok) {
+    return { ok: false, problem: verification.problem };
+  }
+  const { manifest, signature } = verification;
+  const problem = loadProblemOf(manifest, signature, expectation.pluginApi);
+  if (problem !== undefined) {
+    return { ok: false, problem };
+  }
+  const candidate: PluginCandidate = {
+    id,
+    kind: plugin.kind,
+    origin: plugin.origin,
+    generation: plugin.generation,
+    directory: store.versionDirectory(id, version),
+    manifest,
+  };
+  return { ok: true, candidate };
+}
 
 /**
  * 读插件仓里装着、启用的插件（当前那一版），加载前逐个核文件、身份和接口级别。`installed.json` 内容坏了时当什么都
@@ -56,26 +105,20 @@ export async function readStoreCandidates(
     if (!plugin.isEnabled) {
       continue;
     }
+    const { kind, origin } = plugin;
     const { version } = plugin.current;
-    const verification = await store.verifyBeforeLoad(id, version, expectation.publicKey);
-    if (!verification.ok) {
-      skipped.push({ id, problem: verification.problem });
-      continue;
-    }
-    const { manifest, signature } = verification;
-    const problem = loadProblemOf(manifest, signature, expectation.pluginApi);
-    if (problem !== undefined) {
-      skipped.push({ id, problem });
-      continue;
-    }
-    candidates.push({
+    const read = await storeCandidateOf(store, expectation, {
       id,
-      kind: plugin.kind,
-      origin: plugin.origin,
+      version,
+      kind,
+      origin,
       generation: FIRST_GENERATION,
-      directory: store.versionDirectory(id, version),
-      manifest,
     });
+    if (read.ok) {
+      candidates.push(read.candidate);
+    } else {
+      skipped.push({ id, problem: read.problem });
+    }
   }
   return { candidates, skipped };
 }

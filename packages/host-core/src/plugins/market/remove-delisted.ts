@@ -1,6 +1,6 @@
 import type { DisplayText, PluginId } from '@openatelier/protocol';
-import { applyDiskEffects, type PluginDataLocator } from '../store/disk-effects.ts';
-import { nextInstalled, type InstalledState, type StoreEffect } from '../store/installed-record.ts';
+import type { PluginDataLocator } from '../store/disk-effects.ts';
+import type { InstalledState } from '../store/installed-record.ts';
 import type { PluginStore } from '../store/plugin-store.ts';
 import type { PluginCatalog } from './plugin-catalog.ts';
 
@@ -49,16 +49,10 @@ export async function removeDelistedSystemPlugins(input: {
   if (!reading.isReadable || removed.length === 0) {
     return NOTHING_REMOVED;
   }
-  let state = reading.state;
-  const effects: StoreEffect[] = [];
-  for (const { id } of removed) {
-    const change = nextInstalled(state, { type: 'removed', id });
-    state = change.state;
-    effects.push(...change.effects);
-  }
-  // 先写记录再动盘：中途崩了，留下的版本目录由下次启动的清孤儿收拾
-  await store.write(state);
   // 插件还没起来，起停、取消用不到
-  const { pendingTrash } = await applyDiskEffects(store, effects, dataLocators);
+  const { pendingTrash } = await store.apply(
+    removed.map(({ id }) => ({ type: 'removed', id })),
+    dataLocators,
+  );
   return { removed, pendingTrash };
 }
