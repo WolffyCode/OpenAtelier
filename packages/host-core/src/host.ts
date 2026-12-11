@@ -26,7 +26,11 @@ import type { PluginCatalog } from './plugins/market/plugin-catalog.ts';
 import { createPluginMarket, type PluginMarket } from './plugins/market/plugin-market.ts';
 import { PluginService, type PluginServiceStore } from './plugins/plugin-service.ts';
 import type { PluginDataLocators } from './plugins/store/disk-effects.ts';
-import { preparePluginStore, type PluginStoreStartup } from './plugins/plugin-startup.ts';
+import {
+  preparePluginStore,
+  type PluginStoreStartup,
+  type PreparedPluginStore,
+} from './plugins/plugin-startup.ts';
 import type { RepoPluginSource } from './plugins/repo-candidate.ts';
 import { providePluginsService } from './plugins/plugins-remote.ts';
 import { PluginStore } from './plugins/store/plugin-store.ts';
@@ -61,6 +65,11 @@ export interface HostOptions {
   readonly testServices?: readonly TestServices[];
   /** 安全模式：个人插件一个都不起，`installed.json` 不动。 */
   readonly isSafeMode: boolean;
+  /**
+   * 插件仓「移进废纸篓」用的函数（卸载、移除系统插件）：只有测试入口换，移进临时目录、不碰主人的废纸篓（设计第 10.1 节）；
+   * 不给就是这台电脑的废纸篓。
+   */
+  readonly moveToTrash?: (path: string) => Promise<void>;
   /** 给了就签一份窗口凭据写进这个文件（0600）。只给测试和开发用。 */
   readonly testCredentialFile?: string | undefined;
   /** 拉起 host 的一方（Mac 客户端的主进程、开发脚本）给的窗口凭据。跟测试凭据一份都没有时谁都连不上。 */
@@ -225,6 +234,36 @@ interface CoreServices {
 }
 
 /**
+ * 打开插件仓：建它、启动时整理（清孤儿、移除撤下的系统插件、判上次的试用，需求 0244、0250）。`installed.json` 读得出才交出
+ * 插件仓（插件服务、「界面插件」那一摊用），读不出时只有检索。
+ */
+async function openPluginStore(
+  parts: CoreServiceParts,
+  known: { readonly dataLocators: PluginDataLocators; readonly logger: Logger },
+): Promise<{ pluginStore: PluginServiceStore | undefined; prepared: PreparedPluginStore }> {
+  const { options } = parts;
+  const { dataLocators, logger } = known;
+  const store = new PluginStore({
+    home: options.home,
+    logger,
+    ...(options.moveToTrash === undefined ? {} : { moveToTrash: options.moveToTrash }),
+  });
+  const prepared = await preparePluginStore({
+    store,
+    feed: parts.feed,
+    app: parts.app,
+    downloads: downloadSourceOf(options.appUpdate),
+    dataLocators,
+    logger,
+    timers: parts.timers,
+  });
+  const pluginStore = prepared.isReadable
+    ? { store, expectation: storeExpectationOf(options), dataLocators }
+    : undefined;
+  return { pluginStore, prepared };
+}
+
+/**
  * 配置、状态、插件三个服务：前两个按调用方认插件，认法只有插件服务一个出处，所以一起建。归属解析只在插件调用
  * 配置、状态时才执行，那时插件服务早就建好了。建插件服务之前先整理插件仓（移除撤下的系统插件要配置、状态、密钥的数据位置），
  * 再读这次要登记的插件；三个都建完整了才开始加载插件。密钥保管也在这里建：插件服务拿它给后台部分拼 `ctx.secrets`。
@@ -241,23 +280,11 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
   const secrets = new SecretStore({ home, logger: root.logger('secrets') });
   await secrets.start();
   const logger = root.logger('plugins');
-  const store = new PluginStore({ home, logger });
   const dataLocators: PluginDataLocators = {
     data: [(id) => config.filesOf(id), (id) => state.filesOf(id)],
     secrets: (id) => secrets.filesOf(id),
   };
-  const prepared = await preparePluginStore({
-    store,
-    feed: parts.feed,
-    app,
-    downloads: downloadSourceOf(options.appUpdate),
-    dataLocators,
-    logger,
-    timers,
-  });
-  const pluginStore: PluginServiceStore | undefined = prepared.isReadable
-    ? { store, expectation: storeExpectationOf(options), dataLocators }
-    : undefined;
+  const { pluginStore, prepared } = await openPluginStore(parts, { dataLocators, logger });
   const plugins = new PluginService({
     root,
     home,

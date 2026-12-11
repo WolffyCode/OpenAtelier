@@ -18,13 +18,13 @@ import {
 import type { InstallProblem, WorldPlugin } from './install-checks.ts';
 
 /** 一张卡上一个插件为什么在：你点的、它要的系统插件、跟它一起改过的（默认勾上、可以勾掉）。 */
-export type CardReason = 'asked' | 'required' | 'changedTogether';
+type CardReason = 'asked' | 'required' | 'changedTogether';
 
 /** 一张卡上一个插件要做的事。导入（`import`）是 K10。 */
-export type CardChange = 'install' | 'update' | 'rollback' | 'uninstall';
+type CardChange = 'install' | 'update' | 'rollback' | 'uninstall';
 
 /** 现在用的那一版：比能力多了哪些、格式变没变要它。 */
-export interface CurrentVersion {
+interface CurrentVersion {
   readonly manifest: ProductManifest;
   /** 装它时你确认过的能力指纹（`installed.json`）。 */
   readonly confirmedCapabilities: string;

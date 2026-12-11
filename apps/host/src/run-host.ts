@@ -30,6 +30,7 @@ interface HostLaunch {
   readonly appVersion: string;
   readonly repoPlugins: RepoPluginSource | undefined;
   readonly testServices: readonly TestServices[];
+  readonly moveToTrash: ((path: string) => Promise<void>) | undefined;
 }
 
 // 建 host、起插件、监听端口和 host.sock、把地址写回锁里；中途失败就把已经起来的停掉、放掉锁
@@ -46,6 +47,7 @@ async function bringUp(
       appVersion: launch.appVersion,
       ...(launch.repoPlugins === undefined ? {} : { repoPlugins: launch.repoPlugins }),
       testServices: launch.testServices,
+      ...(launch.moveToTrash === undefined ? {} : { moveToTrash: launch.moveToTrash }),
       isSafeMode: environment.isSafeMode,
       testCredentialFile: environment.testCredentialFile,
       windowCredential: environment.windowCredential,
@@ -115,6 +117,8 @@ export interface HostEntry {
   readonly repoPluginsOf?: (home: string) => Promise<RepoPluginSource>;
   /** 测试入口直接挂在 host 上的服务（见 host-core 的 `HostOptions.testServices`）。 */
   readonly testServices?: readonly TestServices[];
+  /** 测试入口换掉「移进废纸篓」：移进数据目录旁边的临时目录，不碰主人的废纸篓（见 host-core 的 `HostOptions.moveToTrash`）。 */
+  readonly trashOf?: (home: string) => (path: string) => Promise<void>;
 }
 
 async function startHostProcess(entry: HostEntry): Promise<void> {
@@ -129,7 +133,13 @@ async function startHostProcess(entry: HostEntry): Promise<void> {
     return;
   }
   const repoPlugins = await entry.repoPluginsOf?.(environment.home);
-  const launch = { environment, appVersion, repoPlugins, testServices: entry.testServices ?? [] };
+  const launch = {
+    environment,
+    appVersion,
+    repoPlugins,
+    testServices: entry.testServices ?? [],
+    moveToTrash: entry.trashOf?.(environment.home),
+  };
   const running = await bringUp(launch, attempt.lock);
   const { host, port } = running;
   stopWhenAsked(running);
