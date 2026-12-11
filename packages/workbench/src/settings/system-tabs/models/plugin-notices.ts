@@ -1,0 +1,146 @@
+import type { IndexStatus, PluginList, PluginNotice } from '@openatelier/protocol';
+import { hasProblem, isInstalled } from './plugin-cards.ts';
+
+/*
+ * 「界面插件」页签顶上的提示和左栏的角标（需求 0257，设计第 14.1、14.7 节，设置定稿第 4.4.2、4.4.9 节）。都是纯函数。
+ */
+
+/** 提示的颜色：红 = 出问题，黄 = 要留意（撤回、拉不到清单、没进废纸篓），蓝 = 告诉你一声。 */
+export type NoticeTone = 'bad' | 'warn' | 'info';
+
+/** 提示带的出路按钮。 */
+export type NoticeAction = 'details' | 'logs' | 'reload' | 'rollback' | 'update-all' | 'check';
+
+/** 顶上的一条提示：host 推来的（能关），或者页面按列表算的（有新版本、拉不到清单，不能关）。 */
+export interface NoticeView {
+  /** host 推来的提示的 id；页面算的没有。 */
+  readonly id: string | undefined;
+  readonly tone: NoticeTone;
+  /** 按它选文案：host 的提示码，页面算的是 `updates-available`、`index-<原因>`、`index-missing`。 */
+  readonly code: string;
+  readonly params: Readonly<Record<string, string | number>>;
+  readonly pluginId: string | undefined;
+  readonly actions: readonly NoticeAction[];
+}
+
+const BAD_CODES: ReadonlySet<string> = new Set([
+  'fallback',
+  'disabled-by-problem',
+  'partial-install',
+  'operation-failed',
+  'import-rejected',
+]);
+const WARN_CODES: ReadonlySet<string> = new Set(['withdrawn', 'pending-trash']);
+
+// 每种提示带什么出路（设计第 14.7 节）；表里没有的只能关
+const NOTICE_ACTIONS: Readonly<Record<string, readonly NoticeAction[]>> = {
+  fallback: ['details', 'logs'],
+  'disabled-by-problem': ['details', 'logs', 'reload', 'rollback'],
+  withdrawn: ['details', 'rollback'],
+  'partial-install': ['details'],
+  'operation-failed': ['details'],
+};
+
+/** 一条 host 推来的提示是什么颜色；认不出的码当蓝的。 */
+export function toneOfNotice(code: string): NoticeTone {
+  if (BAD_CODES.has(code)) {
+    return 'bad';
+  }
+  return WARN_CODES.has(code) ? 'warn' : 'info';
+}
+
+function actionsOf(notice: PluginNotice): readonly NoticeAction[] {
+  const { code } = notice.problem;
+  const actions = Object.hasOwn(NOTICE_ACTIONS, code) ? (NOTICE_ACTIONS[code] ?? []) : [];
+  // 跟哪个插件都无关的提示没有「看详情」这类出路
+  return notice.pluginId === undefined ? [] : actions;
+}
+
+function hostNoticeOf(notice: PluginNotice): NoticeView {
+  return {
+    id: notice.id,
+    tone: toneOfNotice(notice.problem.code),
+    code: notice.problem.code,
+    params: { ...notice.problem.params, at: notice.problem.at },
+    pluginId: notice.pluginId,
+    actions: actionsOf(notice),
+  };
+}
+
+/** 拉不到清单的那一条（连不上、GitHub 报错带状态码、清单有问题），写原因和上次拉到的时间，带「重试」；没出错是 undefined。 */
+function indexNoticeOf(index: IndexStatus): NoticeView | undefined {
+  if (index.error === undefined) {
+    return undefined;
+  }
+  return {
+    id: undefined,
+    tone: 'warn',
+    code: `index-${index.error.kind}`,
+    params: {
+      ...(index.error.status === undefined ? {} : { status: index.error.status }),
+      ...(index.fetchedAt === null ? {} : { fetchedAt: index.fetchedAt }),
+    },
+    pluginId: undefined,
+    actions: ['check'],
+  };
+}
+
+function updatesNoticeOf(list: PluginList): NoticeView | undefined {
+  const count = updateCountOf(list);
+  return count === 0
+    ? undefined
+    : {
+        id: undefined,
+        tone: 'info',
+        code: 'updates-available',
+        params: { count },
+        pluginId: undefined,
+        actions: ['update-all'],
+      };
+}
+
+const TONE_ORDER: readonly NoticeTone[] = ['bad', 'warn', 'info'];
+
+/** 顶上的提示：红的在前、黄的、蓝的；同色的照 host 给的先后，页面算的排在同色的最后。 */
+export function noticesOf(list: PluginList): NoticeView[] {
+  const all = [
+    ...list.notices.map(hostNoticeOf),
+    indexNoticeOf(list.index),
+    updatesNoticeOf(list),
+  ].filter((notice) => notice !== undefined);
+  return TONE_ORDER.flatMap((tone) => all.filter((notice) => notice.tone === tone));
+}
+
+/** 装着、有新版本的个数（左栏数字、顶上「n 个插件有新版本」、「全部更新（n）」）。 */
+export function updateCountOf(list: PluginList): number {
+  return list.plugins.filter((plugin) => isInstalled(plugin) && plugin.hasUpdate).length;
+}
+
+/** 左栏「插件」后面的角标：有红色提示或有插件出问题是红点，不然是有新版本的个数，都没有不画。 */
+export type PluginsBadge =
+  { readonly kind: 'count'; readonly count: number } | { readonly kind: 'alert' };
+
+export function badgeOf(list: PluginList | undefined): PluginsBadge | null {
+  if (list === undefined) {
+    return null;
+  }
+  const isAlarming =
+    list.notices.some((notice) => toneOfNotice(notice.problem.code) === 'bad') ||
+    list.plugins.some(hasProblem);
+  if (isAlarming) {
+    return { kind: 'alert' };
+  }
+  const count = updateCountOf(list);
+  return count === 0 ? null : { kind: 'count', count };
+}
+
+/** 离上次拉到总清单超过这么久，打开页签就自己查一次（主人定，设计第 14.2 节）。 */
+const AUTO_CHECK_AFTER_MS = 600_000;
+
+/** 打开页签时要不要自己查一次：没在查，并且从没拉到过、或者上次拉到离现在超过 10 分钟。 */
+export function shouldAutoCheck(index: IndexStatus, now: number): boolean {
+  if (index.isChecking) {
+    return false;
+  }
+  return index.fetchedAt === null || now - Date.parse(index.fetchedAt) > AUTO_CHECK_AFTER_MS;
+}

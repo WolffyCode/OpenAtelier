@@ -109,6 +109,9 @@ export const pluginOperationSchema = z.object({
   cardId: z.string().optional(),
 });
 
+/** 进行中的一个操作，见 {@link pluginOperationSchema}。 */
+export type PluginOperation = z.output<typeof pluginOperationSchema>;
+
 /** 总清单里这个通道最新的一版，按这台主机算好了能不能装。 */
 export const latestPluginSchema = z.object({
   version: z.string(),
