@@ -223,5 +223,3 @@ export class ServiceSlot {
     return { state: 'online', version: attachment.binding.contract.version };
   }
 }
-
-export type { Attachment as SlotAttachment };

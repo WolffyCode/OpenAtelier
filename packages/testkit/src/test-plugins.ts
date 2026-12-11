@@ -3,7 +3,7 @@ import type { PluginKind, Registrations } from '@openatelier/protocol';
 import type { Context, PagePluginContext } from '@openatelier/sdk';
 
 /** 测试插件的入口拿到的 ctx：第 2 版前端 ctx 的成员，加上 cordis 上下文本身（只编进测试构建的夹具要用 `inject`）。 */
-export type TestPluginContext = PagePluginContext & Context;
+type TestPluginContext = PagePluginContext & Context;
 
 /**
  * 插件前端部分的入口模块。`inject` 只给内核测试插件用：第 2 版 ctx 里没有的登记表（chatRenderers 等），测试工具包进

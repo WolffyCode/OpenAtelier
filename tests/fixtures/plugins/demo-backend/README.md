@@ -4,7 +4,7 @@
 
 计数记在插件状态里（需求 0110）：`src/shared/index.ts` 导出的 `states` 里声明了一份 `count`，后台半用 `ctx.state` 读写它，所以插件停用再启用、host 重启，数都还在；文件在 host 数据目录的 `state/alice.demo-backend/count.json`。
 
-前端编在测试构建里（`tests/fixtures/plugins/test-build.json`），登记同名组件；后台部分由测试现构建、放进 host 的插件仓（testkit 的 `installPluginFixture`，需求 0242）。打开参数为 `{ hostId }`，每张卡指定一台 host。模型的 `increment` 调后台，显示计数始终来自话题；销毁时撤掉连接监听和话题。那台 host 的注册表里没有它时卡片写明没装，文字走中英文字典。
+前端编在测试构建里（`tests/fixtures/plugins/test-build.json`），登记同名组件；后台部分由测试现打成包、放进 host 的插件仓（testkit 的 `startHostWithPlugins`，需求 0252）。打开参数为 `{ hostId }`，每张卡指定一台 host。模型的 `increment` 调后台，显示计数始终来自话题；销毁时撤掉连接监听和话题。那台 host 的注册表里没有它时卡片写明没装，文字走中英文字典。
 
 - `apps/host/src/plugins.test.ts`、`state.test.ts`（插件见 `apps/host/src/testing/plugin-lab.ts`）：后台装卸、服务归属、状态存取的契约测试（停用后服务撤掉，启用后计数读回上次的）。
 - `tests/e2e/platform-clipboard.spec.ts`：计数卡的「拷贝计数」。
