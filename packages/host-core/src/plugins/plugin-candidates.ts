@@ -39,7 +39,7 @@ export interface StoreExpectation {
 }
 
 /** 这次启动装着的插件第一次登记用的代数；换版本时由插件服务往上加。 */
-export const FIRST_GENERATION = 1;
+const FIRST_GENERATION = 1;
 
 const GENERATION_QUERY = 'gen';
 

@@ -7,6 +7,8 @@ import {
   type CreateBlankCardInput,
   createClientRoot,
   createMemoryPage,
+  createTestLocalHost,
+  createTestPageLoader,
   HOME_CAMERA,
   screenPointOf,
   startWorkbench,
@@ -122,6 +124,24 @@ export function testWorkbenchOptions(
     app: TEST_APP,
     isUserGesture: () => isInTestGesture,
   };
+}
+
+/**
+ * 起一个连着假本机 host 的工作台，登记好便签卡片：假 host 和插件加载器在工作台之前就位（页面入口也是这个顺序），测试经
+ * `pages.install` 装插件、经 `host` 改注册表。
+ */
+export async function startWorkbenchWithLocalHost() {
+  const options = testWorkbenchOptions();
+  const host = createTestLocalHost({ root: options.root });
+  const pages = createTestPageLoader({
+    root: options.root,
+    pluginTable: options.pluginTable,
+    host,
+  });
+  const runtime = await startWorkbench(options);
+  runtime.components.register(testNote.component);
+  runtime.cardTypes.register(testNote.cardType);
+  return { options, host, pages, runtime };
 }
 
 // 真入口按最近 1 秒的真点击、按键算（apps/web 的 user-gesture.ts）；界面测试里用 asUserGesture 明说哪一段算

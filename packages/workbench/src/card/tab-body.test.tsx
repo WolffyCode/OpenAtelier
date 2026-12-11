@@ -1,11 +1,5 @@
 import '@openatelier/ui/theme.css';
-import {
-  createTestLocalHost,
-  createTestPageLoader,
-  startWorkbench,
-  type WorldRect,
-  type WorkbenchRuntime,
-} from '@openatelier/client-core';
+import { type WorldRect, type WorkbenchRuntime } from '@openatelier/client-core';
 import { defineComponent, type CardId, type Context } from '@openatelier/sdk';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -23,8 +17,8 @@ import {
   cardStateOf,
   placeCard,
   renderWorkbench,
+  startWorkbenchWithLocalHost,
   testNote,
-  testWorkbenchOptions,
   TEST_GRID,
 } from '../testing.tsx';
 
@@ -159,16 +153,7 @@ describe('组件打不开', () => {
   });
 
   test('组件没登记：说打不开；本机 host 登记了提供它的插件以后自己显示出来（需求 0106、0242）', async () => {
-    const options = testWorkbenchOptions();
-    const host = createTestLocalHost({ root: options.root });
-    const pages = createTestPageLoader({
-      root: options.root,
-      pluginTable: options.pluginTable,
-      host,
-    });
-    const runtime = await startWorkbench(options);
-    runtime.components.register(testNote.component);
-    runtime.cardTypes.register(testNote.cardType);
+    const { pages, runtime } = await startWorkbenchWithLocalHost();
     await renderWorkbench({ runtime });
     await placeCard(runtime, NOTE_CARD);
     const later = defineComponent({
