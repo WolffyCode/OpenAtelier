@@ -369,8 +369,8 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
       // 两个 v3 是同一个提交改的（流水线按 git 记录写进 changes）
       const changes = [{ version: V3, title: 'fix: 两个一起改', commit: 'c0ffee12' }];
       await market.publish([
-        { id: SERVICE, file: demos.service.v3, changes },
-        { id: CARD, file: demos.card.v3, changes },
+        { id: SERVICE, file: demos.service.v3, entry: (entry) => ({ ...entry, changes }) },
+        { id: CARD, file: demos.card.v3, entry: (entry) => ({ ...entry, changes }) },
       ]);
       await checkAgain(context, V3);
 
@@ -586,7 +586,11 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
     'A8：要先更新软件的不出卡，回 INVALID_INPUT',
     async () => {
       const context = await marketHost([
-        { id: SERVICE, file: demos.service.v1, minApp: '9.0.0-beta' },
+        {
+          id: SERVICE,
+          file: demos.service.v1,
+          entry: (entry) => ({ ...entry, minApp: '9.0.0-beta' }),
+        },
       ]);
       const { client, watch } = context;
       await watch.until(() => watch.plugin(SERVICE)?.latest?.blockedBy);
@@ -707,3 +711,102 @@ test(
   },
   TEST_TIMEOUT_MS,
 );
+
+async function registeredIds(client: ProtocolClient): Promise<string[]> {
+  const opened = await openSubscription(client, { topic: REGISTRY_TOPIC });
+  return z
+    .array(registryEntrySchema)
+    .parse(opened.data)
+    .map(({ id }) => id);
+}
+
+describe('卡挂着、排着队的时候情况变了（一审 M1、M3）', () => {
+  test(
+    '卡出来以后提供方被退回了：确认回 CONFLICT「情况变了」、卡撤掉，演示卡没换',
+    async () => {
+      const context = await v1InstalledWithV2Published();
+      const { client, watch } = context;
+      await confirmed(context, callPlugins(client, 'update', { ids: [SERVICE] }));
+      const card = await cardFor(watch, callPlugins(client, 'update', { ids: [CARD] }));
+      expect(card.items.map(({ plugin }) => plugin.id)).toEqual([CARD]);
+      await confirmed(context, callPlugins(client, 'rollback', { id: SERVICE }));
+
+      const refused = await call(client, wireName(pluginsContract, 'confirm'), {
+        cardId: card.id,
+        unchecked: [],
+      });
+
+      expect(refused.result).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
+      await watch.until(() => (watch.cards().length === 0 ? true : undefined));
+      expect(watch.plugin(CARD)?.version).toBe(V1);
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '勾掉被依赖的那个一起改过的：确认回 INVALID_INPUT、卡留着；不勾照常换上',
+    async () => {
+      // 演示卡 v2 要回声 1.1；条目里故意不写要演示服务（流水线会写），演示服务 v2 只作为「一起改过的」列在卡上
+      const changes = [{ version: V2, title: 'feat: 两个一起改', commit: 'beef1234' }];
+      const context = await marketHost([
+        { id: SERVICE, file: demos.service.v1 },
+        { id: CARD, file: demos.card.v1 },
+      ]);
+      const { client, watch, market } = context;
+      await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+      await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+      await market.publish([
+        { id: SERVICE, file: demos.service.v2, entry: (entry) => ({ ...entry, changes }) },
+        {
+          id: CARD,
+          file: demos.card.v2,
+          entry: (entry) => ({ ...entry, changes, requires: { ...entry.requires, plugins: {} } }),
+        },
+      ]);
+      await checkAgain(context, V2);
+      const card = await cardFor(watch, callPlugins(client, 'update', { ids: [CARD] }));
+      expect(card.items.map(({ plugin, reason }) => [plugin.id, reason])).toEqual([
+        [CARD, 'asked'],
+        [SERVICE, 'changedTogether'],
+      ]);
+
+      const refused = await call(client, wireName(pluginsContract, 'confirm'), {
+        cardId: card.id,
+        unchecked: [SERVICE],
+      });
+
+      expect(refused.result).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+      expect(watch.cards().map(({ id }) => id)).toEqual([card.id]);
+      await callPlugins(client, 'confirm', { cardId: card.id, unchecked: [] });
+      await watch.until(() => settled(watch, CARD, V2));
+      expect(watch.plugin(SERVICE)?.version).toBe(V2);
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '你停用的插件更新、退回以后照旧停着：不登记、不跑，installed.json 还是你停的',
+    async () => {
+      const context = await v1InstalledWithV2Published();
+      const { client, watch, home } = context;
+      await callPlugins(client, 'setEnabled', { id: CARD, enabled: false });
+
+      await confirmed(context, callPlugins(client, 'update', { ids: [CARD] }));
+
+      expect(watch.plugin(CARD)).toMatchObject({
+        version: V2,
+        isEnabled: false,
+        state: 'disabled',
+      });
+      expect(await registeredIds(client)).not.toContain(CARD);
+      await confirmed(context, callPlugins(client, 'rollback', { id: CARD }));
+      expect(watch.plugin(CARD)).toMatchObject({ version: V1, isEnabled: false });
+      expect(await registeredIds(client)).not.toContain(CARD);
+      expect((await installedIn(home)).plugins[CARD]).toMatchObject({ isEnabled: false });
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});

@@ -183,6 +183,7 @@ export {
 export { type SecretListing, type SecretsApi } from './secrets.ts';
 export {
   checkExtensionEntry,
+  comparePluginKinds,
   dependencyViolations,
   facadeStatusOf,
   isCallerAllowed,

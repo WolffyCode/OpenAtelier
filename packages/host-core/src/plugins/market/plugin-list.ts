@@ -381,7 +381,7 @@ export class PluginListSource {
     };
   }
 
-  // 队列关着（软件正在更新）时出一条；从看到关上那一刻算时间，id 不变
+  // 队列关着（软件正在更新）时出一条；从看到关上那一刻算时间。id 带上这个时刻：关掉的只是这一次，下次关上照样出（一审 S5）
   private holdNotices(): PluginNotice[] {
     if (!this.parts.queue.isHeld()) {
       this.heldSince = undefined;
@@ -389,6 +389,6 @@ export class PluginListSource {
     }
     this.heldSince ??= new Date(this.parts.now()).toISOString();
     const code = NOTICE_CODES.appUpdating;
-    return [{ id: code, problem: { code, at: this.heldSince } }];
+    return [{ id: `${code}:${this.heldSince}`, problem: { code, at: this.heldSince } }];
   }
 }

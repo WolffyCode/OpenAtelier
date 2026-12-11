@@ -5,6 +5,7 @@
 import type { serviceRequirementSchema } from '@openatelier/protocol';
 import {
   isContractVersionEnough,
+  PLUGIN_KINDS,
   pluginIdOfService,
   RESERVED_PLUGIN_IDS,
   type ExtensionPointSpec,
@@ -60,6 +61,13 @@ export type EntryRejection =
  * 插件后登记、被停用时严格判会报出假的拒法（需求 0252）；`install` 装的时候按换上以后的样子核，这种也拒（需求 0254）。
  */
 export type RuleStrictness = 'register' | 'install';
+
+/**
+ * 两种插件谁排前面：系统 → 官方 → 个人（`PLUGIN_KINDS` 的顺序）。登记表的顺序、一起装时先换系统插件都按它，只此一份。
+ */
+export function comparePluginKinds(first: PluginKind, second: PluginKind): number {
+  return PLUGIN_KINDS.indexOf(first) - PLUGIN_KINDS.indexOf(second);
+}
 
 // 「内置的」：系统插件、官方插件占着的位置，别人要占得写明顶替谁（设计第 5.5 节）
 const BUILT_IN_KINDS: readonly PluginKind[] = ['system', 'official'];

@@ -10,6 +10,7 @@ import {
   startHostWithPlugins,
 } from '@openatelier/testkit/node';
 import { exampleServices } from './example-services.ts';
+import { intoTestTrash } from './test-trash.ts';
 
 /** 挂着示例服务、正在跑的 host。 */
 export interface ExampleHost {
@@ -71,6 +72,7 @@ export async function startExampleHostInProcess(
     userHome,
     appVersion: '0.0.0-alpha',
     testServices: [exampleServices],
+    moveToTrash: intoTestTrash(home),
     isSafeMode: false,
     testCredentialFile: credentialFile,
     ...(options.timers === undefined ? {} : { timers: options.timers }),

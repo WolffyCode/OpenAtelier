@@ -17,6 +17,7 @@ import type { PluginContextBase } from './plugin-context.ts';
 import {
   checkExtensionEntry,
   isExtensionPointDeclared,
+  comparePluginKinds,
   occupantOf,
   type EntryRejection,
   type RulePlugin,
@@ -54,14 +55,6 @@ interface StaticEntry {
   readonly owner: ExtensionPlugin;
   readonly fields: Readonly<Record<string, unknown>> & { readonly id: string };
 }
-
-// 按种类排：系统 → 官方 → 个人，同一种按登记的先后。同一位置有几条时排在后面的是挑中的那条（设计第 6.2 节「非官方先于官方」；
-// declared 的口子里能排进来的后来者都写了 takes）
-const KIND_ORDER: Readonly<Record<RulePlugin['kind'], number>> = {
-  system: 0,
-  official: 1,
-  personal: 2,
-};
 
 function runtimeKey(point: string, entryId: string, owner: PluginId): string {
   return `${point}\n${entryId}\n${owner}`;
@@ -227,11 +220,13 @@ export class ExtensionRegistry {
     return points;
   }
 
+  // 按种类排、同一种按登记的先后。同一位置有几条时排在后面的是挑中的那条（设计第 6.2 节「非官方先于官方」；declared 的口子里
+  // 能排进来的后来者都写了 takes）
   private orderedPlugins(): ExtensionPlugin[] {
     const order = [...this.plugins.keys()];
     return [...this.plugins.values()].toSorted(
       (left, right) =>
-        KIND_ORDER[left.kind] - KIND_ORDER[right.kind] ||
+        comparePluginKinds(left.kind, right.kind) ||
         order.indexOf(left.id) - order.indexOf(right.id),
     );
   }

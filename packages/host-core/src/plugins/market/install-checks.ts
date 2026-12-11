@@ -1,7 +1,6 @@
 import {
   isContractVersionEnough,
   KERNEL_CONTRACTS,
-  PLUGIN_KINDS,
   pluginIdOfService,
   RESERVED_PLUGIN_IDS,
   type PluginDiagnosticInfo,
@@ -12,6 +11,7 @@ import {
 } from '@openatelier/protocol';
 import {
   checkExtensionEntry,
+  comparePluginKinds,
   dependencyViolations,
   occupantOf,
   type AllowRules,
@@ -37,13 +37,11 @@ interface Provider {
   readonly rules: AllowRules;
 }
 
-/** 按种类排（系统 → 官方 → 个人，就是 `PLUGIN_KINDS` 的顺序）：注册表的顺序、一起装时先换系统插件都按它。 */
+/** 按种类排（系统 → 官方 → 个人）：注册表的顺序、一起装时先换系统插件都按它（比较归 sdk 的 `comparePluginKinds`）。 */
 export function sortedByKind<Item extends { readonly kind: PluginKind }>(
   items: readonly Item[],
 ): Item[] {
-  return items.toSorted(
-    (first, second) => PLUGIN_KINDS.indexOf(first.kind) - PLUGIN_KINDS.indexOf(second.kind),
-  );
+  return items.toSorted((first, second) => comparePluginKinds(first.kind, second.kind));
 }
 
 /** 产物清单加上按签名算出的种类，拼成核对用的样子。 */

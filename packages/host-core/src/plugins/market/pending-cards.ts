@@ -12,10 +12,15 @@ export interface CardChanges {
   readonly removed: readonly string[];
 }
 
+/**
+ * 确认前再核一遍：卡出来以后这台主机上装着的插件变了，或者按你勾掉以后真要换的那几个核不过，就抛（`CONFLICT` 情况变了、
+ * `INVALID_INPUT` 勾掉以后装不上）。确认时、排到队真换上之前各调一次（需求 0254 一审 M1）。
+ */
+export type CardRevalidation = (decision: CardDecision) => Promise<void>;
+
 interface Pending {
   readonly card: ConfirmCard;
-  /** 出卡时卡上这几个插件在 `installed.json` 里的样子：确认时变了就作废。 */
-  readonly snapshot: string;
+  readonly revalidate: CardRevalidation;
   readonly resolve: (decision: CardDecision) => void;
   readonly reject: (error: unknown) => void;
 }
@@ -32,9 +37,13 @@ export class PendingCards {
    * 出一张卡，等你确认。`signal` 取消时撤卡、抛 `CANCELED`。
    * @throws `CANCELED` 取消了；卡作废时（{@link reject}）抛那个原因
    */
-  offer(card: ConfirmCard, snapshot: string, signal: AbortSignal): Promise<CardDecision> {
+  offer(
+    card: ConfirmCard,
+    revalidate: CardRevalidation,
+    signal: AbortSignal,
+  ): Promise<CardDecision> {
     const { promise, resolve, reject } = Promise.withResolvers<CardDecision>();
-    const pending: Pending = { card, snapshot, resolve, reject };
+    const pending: Pending = { card, revalidate, resolve, reject };
     this.pending.set(card.id, pending);
     this.notify({ changed: [card], removed: [] });
     const onAbort = (): void => {
@@ -50,8 +59,10 @@ export class PendingCards {
     return promise;
   }
 
-  /** 这张卡和出卡时记下的样子；没有（点过了、取消了、作废了）是 undefined。 */
-  get(cardId: string): { readonly card: ConfirmCard; readonly snapshot: string } | undefined {
+  /** 这张卡和确认前再核的办法；没有（点过了、取消了、作废了）是 undefined。 */
+  get(
+    cardId: string,
+  ): { readonly card: ConfirmCard; readonly revalidate: CardRevalidation } | undefined {
     return this.pending.get(cardId);
   }
 

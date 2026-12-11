@@ -139,13 +139,13 @@ export async function installedIn(home: string): Promise<InstalledRecord> {
 }
 
 /**
- * 发到假市场的一个包。`minApp`、`changes` 是流水线另算的（按软件 release、git 记录），测试里按需直接给。
+ * 发到假市场的一个包。`entry` 改脚本生成的条目：`minApp`、`changes` 是流水线另算的（按软件 release、git 记录），测试里按需改，
+ * 也能改出流水线不会生成的条目来测核对。
  */
 interface PublishedPackage {
   readonly id: string;
   readonly file: string;
-  readonly minApp?: string;
-  readonly changes?: PluginEntry['changes'];
+  readonly entry?: (entry: PluginEntry) => PluginEntry;
 }
 
 /** 假 GitHub 上的插件市场：发一批包（连同总清单），撤回。 */
@@ -179,11 +179,8 @@ async function entryOf(
   );
   const line = stdout.trim().split('\n').at(-1) ?? '';
   const draft = z.record(z.string(), z.unknown()).parse(JSON.parse(line));
-  return pluginEntrySchema.parse({
-    ...draft,
-    minApp: published.minApp ?? MARKET_MIN_APP,
-    ...(published.changes === undefined ? {} : { changes: published.changes }),
-  });
+  const entry = pluginEntrySchema.parse({ ...draft, minApp: MARKET_MIN_APP });
+  return published.entry === undefined ? entry : published.entry(entry);
 }
 
 /** 起一个假 GitHub 当插件市场，总清单用测试钥匙签；测试结束时关掉。 */

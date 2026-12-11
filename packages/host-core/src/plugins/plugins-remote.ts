@@ -37,18 +37,21 @@ function marketOrRefuse(market: PluginMarket | undefined): PluginMarket {
   return market;
 }
 
-/** `list` 话题：开场整份，之后来源一变就重拼、推增量；重拼一个接一个排着，推出去的顺序跟拼的顺序一样。 */
+/**
+ * `list` 话题：开场整份，之后来源一变就重拼、推增量。先挂上监听、开场也排进同一条链里，开场和它之后的每次重拼按顺序来，
+ * 拼开场那会儿的变化不会丢（一审 S3）。
+ */
 async function openListTopic(
   market: PluginMarket,
   push: (changes: PluginListChanges) => void,
 ): Promise<{ opening: PluginList; dispose: () => void }> {
-  let reported = await market.list.snapshot();
+  let reported: PluginList | undefined;
   let rebuilding: Promise<void> = Promise.resolve();
   const dispose = market.list.onChange(() => {
     rebuilding = rebuilding
       .then(async () => {
         const next = await market.list.snapshot();
-        const changes = listChangesOf(reported, next);
+        const changes = reported === undefined ? undefined : listChangesOf(reported, next);
         reported = next;
         if (changes !== undefined) {
           push(changes);
@@ -57,7 +60,19 @@ async function openListTopic(
       // 这一次拼不出（读盘出错）不挡后面的；下一次变化再拼
       .catch(() => undefined);
   });
-  return { opening: reported, dispose };
+  const opening = market.list.snapshot();
+  rebuilding = rebuilding
+    .then(async () => {
+      reported = await opening;
+    })
+    // 开场拼不出由下面那次 await 报给订阅方，链上不再报一次
+    .catch(() => undefined);
+  try {
+    return { opening: await opening, dispose };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
 }
 
 type PluginsMethods = ServiceImplementation<typeof pluginsContract>['methods'];
