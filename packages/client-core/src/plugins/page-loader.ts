@@ -36,9 +36,13 @@ export interface PageLoadTarget extends TableEntry {
 
 /**
  * 起一次的结果：起好了；取不到（断网、连接断了、host 回 404，只在这个窗口算，下次触发再取）；起不来（import 求值出错、
- * `apply` 抛错、10 秒没完，已经报给 host）。
+ * `apply` 抛错、10 秒没完，带着报给 host 的诊断）；作废（起到一半被停掉、换了代，或又起了一次，结果归后来的那一次）。
  */
-export type PageLoadOutcome = 'started' | 'unreachable' | 'failed';
+export type PageLoadOutcome =
+  'started' | 'unreachable' | 'superseded' | { readonly failed: PluginDiagnosticInfo };
+
+/** 起到 `apply` 有了结果的那一段：没有「取不到」。 */
+type StartOutcome = Exclude<PageLoadOutcome, 'unreachable'>;
 
 /** 入口模块的形状：第 2 版只导出 `apply`，ctx 成员在它之前都挂好了（需求 0250、0252）。 */
 interface PageModule {
@@ -50,7 +54,7 @@ interface PageRun {
   readonly target: PageLoadTarget;
   readonly attempt: number;
   readonly module: PageModule;
-  readonly applied: PromiseWithResolvers<'started' | 'failed'>;
+  readonly applied: PromiseWithResolvers<StartOutcome>;
 }
 
 // 前端部分 import 加 apply 这么久没完算起不来（设计第 4.3 节）
@@ -143,17 +147,15 @@ export class PageLoader {
       return result;
     }
     if (!this.isCurrent(entry.id, attempt)) {
-      return 'failed';
+      return 'superseded';
     }
     // 不等它停完：apply 卡住时撤 fiber 也会一直等它；unload 换了号，还在 import 的回来以后不再起
     this.unload(entry.id).catch((error: unknown) =>
       this.home.logger('plugins').error(`插件 ${entry.id} 没停干净`, error),
     );
-    this.report(target, {
-      code: 'start-timeout',
-      params: { seconds: START_TIMEOUT_MS / MS_PER_SECOND },
-    });
-    return 'failed';
+    const failed = { code: 'start-timeout', params: { seconds: START_TIMEOUT_MS / MS_PER_SECOND } };
+    this.report(target, failed);
+    return { failed };
   }
 
   /** 停掉一个插件在这个窗口里跑的那一代，正在起的那一次作废；没起过的不算错。 */
@@ -178,7 +180,7 @@ export class PageLoader {
     await fiber?.dispose();
   }
 
-  private async start(target: PageLoadTarget, attempt: number): Promise<'started' | 'failed'> {
+  private async start(target: PageLoadTarget, attempt: number): Promise<StartOutcome> {
     const { entry, entryModule } = target;
     let module: PageModule;
     try {
@@ -189,22 +191,23 @@ export class PageLoader {
       module = moduleOf(raw);
     } catch (error) {
       if (!this.isCurrent(entry.id, attempt)) {
-        return 'failed';
+        return 'superseded';
       }
       this.home.logger('plugins').error(`插件 ${entry.id} 的前端部分没加载上`, error);
-      this.report(target, { code: 'load-failed', params: { message: messageOf(error) } });
-      return 'failed';
+      const failed = { code: 'load-failed', params: { message: messageOf(error) } };
+      this.report(target, failed);
+      return { failed };
     }
     if (!this.isCurrent(entry.id, attempt)) {
-      return 'failed';
+      return 'superseded';
     }
     // 同一个插件已经起着的那一代先停掉，不留没人管的 fiber
     await this.disposeLoaded(entry.id);
     // 停旧的那一下 await 里也可能被停掉、换号
     if (!this.isCurrent(entry.id, attempt)) {
-      return 'failed';
+      return 'superseded';
     }
-    const applied = Promise.withResolvers<'started' | 'failed'>();
+    const applied = Promise.withResolvers<StartOutcome>();
     const fiber = this.home.plugin({
       name: entry.id,
       apply: (outer: Context) => {
@@ -239,10 +242,13 @@ export class PageLoader {
     const { target, attempt, module, applied } = run;
     const isCurrent = (): boolean => this.isCurrent(target.entry.id, attempt);
     const fail = (error: unknown): never => {
-      if (isCurrent()) {
-        this.report(target, { code: 'apply-failed', params: { message: messageOf(error) } });
+      if (!isCurrent()) {
+        applied.resolve('superseded');
+        throw error;
       }
-      applied.resolve('failed');
+      const failed = { code: 'apply-failed', params: { message: messageOf(error) } };
+      this.report(target, failed);
+      applied.resolve({ failed });
       throw error;
     };
     const succeed = <Value>(value: Value): Value => {
@@ -250,7 +256,7 @@ export class PageLoader {
       if (isStillCurrent) {
         this.report(target, undefined);
       }
-      applied.resolve(isStillCurrent ? 'started' : 'failed');
+      applied.resolve(isStillCurrent ? 'started' : 'superseded');
       return value;
     };
     let result: unknown;

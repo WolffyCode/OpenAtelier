@@ -1,6 +1,12 @@
 import '@openatelier/ui/theme.css';
-import { type WorldRect, type WorkbenchRuntime } from '@openatelier/client-core';
-import { defineComponent, type CardId, type Context } from '@openatelier/sdk';
+import {
+  testRegistryEntryOf,
+  type WorldRect,
+  type WorkbenchRuntime,
+} from '@openatelier/client-core';
+import { defineCardType, defineComponent, type CardId, type Context } from '@openatelier/sdk';
+import { webView, type ViewProps } from '@openatelier/ui';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
@@ -12,9 +18,11 @@ import {
   testFaultyView,
 } from '../test-cards.tsx';
 import {
+  activeCanvasIdOf,
   activeCanvasOf,
   cardLocator,
   cardStateOf,
+  createCardOfType,
   placeCard,
   renderWorkbench,
   startWorkbenchWithLocalHost,
@@ -27,6 +35,36 @@ const LATER_PLUGIN = 'alice.later';
 const LATER_TYPE = 'alice.later/note';
 const OTHER_CARD: WorldRect = { x: 312, y: 12, w: 228, h: 308 };
 const confirmDialog = page.getByRole('alertdialog');
+const HOSTED_TYPE = 'alice.later/hosted';
+const NO_HOST = '没有主机';
+const HOST_LABEL = '主机';
+
+function HostedView(props: ViewProps): ReactNode {
+  return <output aria-label={HOST_LABEL}>{props.hostId ?? NO_HOST}</output>;
+}
+
+// 视图把 ViewProps.hostId 写出来的组件和指向它的卡片种类（需求 0255）
+const hosted = defineComponent({
+  model: { ...testNote.component.model, type: HOSTED_TYPE },
+  views: { web: webView(HostedView) },
+  tab: testNote.component.tab,
+});
+const hostedCardType = defineCardType({
+  id: 'alice.later/hosted-card',
+  title: '带主机的卡',
+  icon: 'note',
+  color: 'blue',
+  component: HOSTED_TYPE,
+  defaultSize: { w: 6, h: 6 },
+});
+
+function laterNote() {
+  return defineComponent({
+    model: { ...testNote.component.model, type: LATER_TYPE },
+    views: testNote.component.views,
+    tab: testNote.component.tab,
+  });
+}
 
 afterEach(() => {
   faultyCreateSwitch.isFailing = true;
@@ -136,12 +174,12 @@ describe('模型建不起来', () => {
 });
 
 describe('组件打不开', () => {
-  test('组件没登记时显示「这个内容现在打不开」和组件 id；登记以后自己显示出来', async () => {
+  test('没有插件声明这个组件：「没有插件提供 <组件>」；登记以后自己显示出来', async () => {
     const { runtime } = await renderWorkbench();
     await placeCard(runtime, NOTE_CARD);
     const card = await createCardWithComponent(runtime, 'openatelier.test/later');
     const notice = cardLocator(card).getByRole('alert');
-    await expect.element(notice).toMatchTextContent('这个内容现在打不开openatelier.test/later');
+    await expect.element(notice).toHaveTextContent('没有插件提供 openatelier.test/later');
     runtime.components.register(
       defineComponent({
         model: { ...testNote.component.model, type: 'openatelier.test/later' },
@@ -152,18 +190,14 @@ describe('组件打不开', () => {
     await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
   });
 
-  test('组件没登记：说打不开；本机 host 登记了提供它的插件以后自己显示出来（需求 0106、0242）', async () => {
+  test('没有插件声明：说没有插件提供；本机 host 登记了提供它的插件以后自己显示出来（需求 0106、0242）', async () => {
     const { pages, runtime } = await startWorkbenchWithLocalHost();
     await renderWorkbench({ runtime });
     await placeCard(runtime, NOTE_CARD);
-    const later = defineComponent({
-      model: { ...testNote.component.model, type: LATER_TYPE },
-      views: testNote.component.views,
-      tab: testNote.component.tab,
-    });
+    const later = laterNote();
     const card = await createCardWithComponent(runtime, LATER_TYPE);
     const notice = cardLocator(card).getByRole('alert');
-    await expect.element(notice).toMatchTextContent(`这个内容现在打不开${LATER_TYPE}`);
+    await expect.element(notice).toHaveTextContent(`没有插件提供 ${LATER_TYPE}`);
     await pages.install({
       id: LATER_PLUGIN,
       components: [LATER_TYPE],
@@ -171,6 +205,88 @@ describe('组件打不开', () => {
       apply: (ctx: Context) => ctx.components.register(later),
     });
     await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
+  });
+
+  test('插件声明了、正在起：「正在启动 <插件>」，起好了自己画出来（需求 0255）', async () => {
+    const { pages, runtime } = await startWorkbenchWithLocalHost();
+    await renderWorkbench({ runtime });
+    await placeCard(runtime, NOTE_CARD);
+    const later = laterNote();
+    const applied = Promise.withResolvers<void>();
+    const installing = pages.install({
+      id: LATER_PLUGIN,
+      components: [LATER_TYPE],
+      inject: ['components'],
+      apply: async (ctx: Context) => {
+        await applied.promise;
+        ctx.components.register(later);
+      },
+    });
+    const card = await createCardWithComponent(runtime, LATER_TYPE);
+    await expect
+      .element(cardLocator(card).getByRole('alert'))
+      .toHaveTextContent(`正在启动 ${LATER_PLUGIN}`);
+    applied.resolve();
+    await installing;
+    await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
+  });
+
+  test('插件的前端部分起不来：「<插件> 起不来」带原话，内容不动（需求 0255）', async () => {
+    const { pages, runtime } = await startWorkbenchWithLocalHost();
+    await renderWorkbench({ runtime });
+    await placeCard(runtime, NOTE_CARD);
+    await pages.install({
+      id: LATER_PLUGIN,
+      components: [LATER_TYPE],
+      apply: () => {
+        throw new Error('入口坏了');
+      },
+    });
+    const card = await createCardWithComponent(runtime, LATER_TYPE);
+    const notice = cardLocator(card).getByRole('alert');
+    await expect.element(notice).toHaveTextContent(`${LATER_PLUGIN} 起不来入口坏了`);
+  });
+
+  test('前端部分这会儿取不到：「这会儿取不到 <插件>，重连后重试」（需求 0255）', async () => {
+    const { host, runtime } = await startWorkbenchWithLocalHost();
+    await renderWorkbench({ runtime });
+    await placeCard(runtime, NOTE_CARD);
+    // 只登记、页面上没有它的文件：同源取不到
+    host.register([
+      testRegistryEntryOf({ id: LATER_PLUGIN, components: [LATER_TYPE], apply: () => undefined }),
+    ]);
+    const card = await createCardWithComponent(runtime, LATER_TYPE);
+    await expect
+      .element(cardLocator(card).getByRole('alert'))
+      .toHaveTextContent(`这会儿取不到 ${LATER_PLUGIN}，重连后重试`);
+  });
+
+  test('从宫格建的页签记上插件的主机，视图拿到 ViewProps.hostId；没记主机的页签不给（需求 0255）', async () => {
+    const { host, pages, runtime } = await startWorkbenchWithLocalHost();
+    await renderWorkbench({ runtime });
+    await pages.install({
+      id: LATER_PLUGIN,
+      components: [HOSTED_TYPE],
+      cardTypes: [hostedCardType],
+      inject: ['components'],
+      apply: (ctx: Context) => ctx.components.register(hosted),
+    });
+    const hostId = host.hosts.local()?.hostId;
+    const canvasId = activeCanvasIdOf(runtime);
+    const fromGrid = await createCardOfType(runtime, {
+      canvasId,
+      cardTypeId: hostedCardType.id,
+      at: { x: 12, y: 12 },
+    });
+    expect(cardStateOf(runtime, fromGrid.cardId).tabs[0]).toMatchObject({ hostId });
+    await expect
+      .element(cardLocator(fromGrid.cardId).getByRole('status', { name: HOST_LABEL }))
+      .toHaveTextContent(hostId ?? '');
+    const old = await createCardWithComponent(runtime, HOSTED_TYPE);
+    expect(cardStateOf(runtime, old).tabs[0]).not.toHaveProperty('hostId');
+    await expect
+      .element(cardLocator(old).getByRole('status', { name: HOST_LABEL }))
+      .toHaveTextContent(NO_HOST);
   });
 
   test('组件的视图不是 webView() 做出来的：显示「这个内容现在打不开」', async () => {

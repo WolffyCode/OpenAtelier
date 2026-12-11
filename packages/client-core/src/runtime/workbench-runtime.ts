@@ -1,3 +1,4 @@
+import type { HostId } from '@openatelier/protocol';
 import type {
   AppInfo,
   CanvasId,
@@ -48,7 +49,12 @@ import type { StoragePlatform } from '../storage/platform.ts';
 import { tabsThatShouldBeActive, type CanvasEntry } from './canvas-entry.ts';
 import { OpenRouter, type FocusEvent, type OpenEvent, type TabSource } from './open-router.ts';
 import { OpenRequestService } from './open-service.ts';
-import { whenModelReady, type TabContent } from './tab-content.ts';
+import {
+  isWaitingContent,
+  waitingContentOf,
+  whenModelReady,
+  type TabContent,
+} from './tab-content.ts';
 
 /** {@link startWorkbench} 的参数。 */
 export interface WorkbenchOptions {
@@ -381,9 +387,16 @@ export class WorkbenchRuntime {
    */
   async fillBlankTab(input: FillBlankTabInput): Promise<void> {
     const { cardType, canvas } = this.requireCardType(input.canvasId, input.cardTypeId);
+    // 页签记上组件所属插件登记在的那台主机，以后一直对着它（需求 0255）；外壳自己登记的组件没有主机
+    const hostId = this.pluginTable.declaredHostOf(cardType.component);
     await canvas.dispatch('fillBlankTab', {
       tabId: input.tabId,
-      tab: { kind: 'content', component: cardType.component, params: {} },
+      tab: {
+        kind: 'content',
+        component: cardType.component,
+        params: {},
+        ...(hostId === undefined ? {} : { hostId }),
+      },
       size: cardType.defaultSize,
       cell: this.cellSize(),
     });
@@ -457,6 +470,7 @@ export class WorkbenchRuntime {
     this.canvasList.subscribe(() => tracker.handleListChange(this.canvasList.getState()));
     this.canvasList.subscribe(() => this.handleCanvasListChange());
     this.components.subscribe(() => this.handleComponentsChange());
+    this.pluginTable.subscribe(() => this.handlePluginTableChange());
     this.settings.subscribe(() => this.handleSettingsChange());
     this.persistence.onReload((scope) => this.reload(scope));
     // 只读和可编辑之间切换时，视图要跟着把输入框禁掉或放开
@@ -527,9 +541,29 @@ export class WorkbenchRuntime {
     for (const entry of this.entries.values()) {
       for (const [tabId, content] of entry.tabs) {
         const isRegistered = this.components.get(content.componentId) !== undefined;
-        const isMissing = content.status === 'missing-component';
-        if (isMissing === isRegistered) {
+        if (isWaitingContent(content) === isRegistered) {
           this.restartTab(entry, tabId);
+        }
+      }
+    }
+  }
+
+  // 组件还没挂上的页签跟着插件表换占位（需求 0255）：正在启动、起不来、取不到。原来没人声明、现在有插件声明了的（注册表比
+  // 画布晚到）才触发，别的已经触发过，不再叫：取不到的由触发器等重连再取
+  private handlePluginTableChange(): void {
+    for (const entry of this.entries.values()) {
+      for (const tab of contentTabsOn(entry)) {
+        const content = entry.tabs.get(tab.id);
+        if (content === undefined || !isWaitingContent(content)) {
+          continue;
+        }
+        const next = waitingContentOf(this.pluginTable, tab.component);
+        if (JSON.stringify(next) === JSON.stringify(content)) {
+          continue;
+        }
+        this.setTabContent(entry, tab.id, next);
+        if (content.status === 'missing-component') {
+          this.pluginTable.requestComponent(tab.component, tab.hostId ?? null);
         }
       }
     }
@@ -569,12 +603,9 @@ export class WorkbenchRuntime {
     const component = this.components.get(tab.component);
     const parent = entry.model?.context;
     if (component === undefined || parent === undefined) {
-      this.setTabContent(entry, tab.id, {
-        status: 'missing-component',
-        componentId: tab.component,
-      });
-      // 声明了它的插件还没起：触发它，组件挂上以后按「组件来了就重起页签」画出来（需求 0250；占位归 K7）
-      this.pluginTable.requestComponent(tab.component);
+      this.setTabContent(entry, tab.id, waitingContentOf(this.pluginTable, tab.component));
+      // 声明了它的插件还没起：触发它，后台部分只请页签对着的主机带起来；组件挂上以后按「组件来了就重起页签」画出来
+      this.pluginTable.requestComponent(tab.component, tab.hostId ?? null);
       return;
     }
     const restored = this.persistence.restoreTab(tab.id, component.model);
@@ -593,14 +624,20 @@ export class WorkbenchRuntime {
       persisted: restored.kind === 'restored' ? restored.persisted : undefined,
       isReadOnly: () => this.persistence.isReadOnly(),
     }).then(
-      (model) => this.finishTab(entry, { tabId: tab.id, loading, component }, model),
+      (model) =>
+        this.finishTab(entry, { tabId: tab.id, loading, component, hostId: tab.hostId }, model),
       (error: unknown) => this.failTab(entry, { tabId: tab.id, loading }, error),
     );
   }
 
   private finishTab(
     entry: CanvasEntry,
-    request: { tabId: TabId; loading: TabContent; component: ComponentDefinition },
+    request: {
+      tabId: TabId;
+      loading: TabContent;
+      component: ComponentDefinition;
+      hostId: HostId | undefined;
+    },
     model: ModelInstance,
   ): void {
     if (entry.tabs.get(request.tabId) !== request.loading) {
@@ -617,6 +654,7 @@ export class WorkbenchRuntime {
       componentId: request.component.id,
       component: request.component,
       model,
+      hostId: request.hostId,
     };
     const location = { canvasId: entry.id, tabId: request.tabId };
     const tracker = this.persistence.changeTracker;

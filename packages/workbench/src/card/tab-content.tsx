@@ -1,5 +1,6 @@
-import type { TabContent } from '@openatelier/client-core';
-import type { TabId } from '@openatelier/sdk';
+import { isWaitingContent, type TabContent, type WaitingContent } from '@openatelier/client-core';
+import type { PluginDiagnosticInfo } from '@openatelier/protocol';
+import { formatMessage, type TabId } from '@openatelier/sdk';
 import {
   Button,
   themeTokens,
@@ -40,6 +41,42 @@ function Notice(props: {
       {props.children}
     </div>
   );
+}
+
+const START_TIMEOUT_CODE = 'start-timeout';
+
+// 前端部分起不来时 host 那边记的诊断（需求 0250）：超时写几秒，import、apply 出错写原话，别的照码显示
+function diagnosticDetail(diagnostic: PluginDiagnosticInfo, timeoutTemplate: string): string {
+  const params = diagnostic.params ?? {};
+  if (diagnostic.code === START_TIMEOUT_CODE) {
+    return formatMessage(timeoutTemplate, { seconds: params['seconds'] ?? '' });
+  }
+  const message = params['message'];
+  return message === undefined ? diagnostic.code : String(message);
+}
+
+/**
+ * 组件没挂上时的占位（需求 0255，设计第 7.2 节）：正在启动、没有插件提供、起不来、这会儿取不到。内容原样留在存储里，组件
+ * 挂上了页签自己变正常。
+ */
+function WaitingNotice(props: { readonly content: WaitingContent }): ReactNode {
+  const { content } = props;
+  const text = useText(messages);
+  if (content.status === 'missing-component') {
+    return <Notice title={formatMessage(text.noProvider, { component: content.componentId })} />;
+  }
+  if (content.status === 'plugin-starting') {
+    return <Notice title={formatMessage(text.pluginStarting, { plugin: content.pluginId })} />;
+  }
+  if (content.status === 'plugin-failed') {
+    return (
+      <Notice
+        title={formatMessage(text.pluginFailed, { plugin: content.pluginId })}
+        detail={diagnosticDetail(content.diagnostic, text.pluginStartTimeout)}
+      />
+    );
+  }
+  return <Notice title={formatMessage(text.pluginUnreachable, { plugin: content.pluginId })} />;
 }
 
 function ReadyView(
@@ -85,6 +122,8 @@ function ReadyView(
           isReadOnly,
           theme: themeTokens,
           platform,
+          // 页签对着的主机（需求 0255）：没记的不给，要主机的组件自己画「关掉重开」
+          ...(content.hostId === undefined ? {} : { hostId: content.hostId }),
         })}
       </ShortcutScopeProvider>
     </RenderErrorBoundary>
@@ -92,7 +131,8 @@ function ReadyView(
 }
 
 /**
- * 一个页签、一张设置卡的内容：画它的视图；建模型中、建失败、组件没登记、存下来的内容比组件新、模型暂停时显示对应的占位。
+ * 一个页签、一张设置卡的内容：画它的视图；建模型中、建失败、组件没挂上（按插件到了哪一步）、存下来的内容比组件新、模型暂停时
+ * 显示对应的占位。
  * 只读时视图拿到 `isReadOnly`，把输入框禁掉。
  */
 export function TabContentView(props: ContentSituation & { readonly tabId: TabId }): ReactNode {
@@ -111,8 +151,11 @@ export function TabContentView(props: ContentSituation & { readonly tabId: TabId
       </Notice>
     );
   }
-  // 组件没登记、存下来的内容比组件新：都打不开，内容原样留在存储里。是哪个插件的、它怎么了，等插件列表（K9）再说
-  if (content.status === 'missing-component' || content.status === 'newer-content') {
+  if (isWaitingContent(content)) {
+    return <WaitingNotice content={content} />;
+  }
+  // 存下来的内容比组件新：打不开，内容原样留在存储里
+  if (content.status === 'newer-content') {
     return <Notice title={text.contentMissing} detail={content.componentId} />;
   }
   // 暂停的页签不挂视图：视口外的卡、切走的画布不占渲染

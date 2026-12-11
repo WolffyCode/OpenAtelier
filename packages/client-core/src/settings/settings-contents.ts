@@ -11,7 +11,12 @@ import { createModelInstance, type ModelInstance } from '../models/model-instanc
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import { createChangeNotifier } from '../notifier.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
-import { whenModelReady, type TabContent } from '../runtime/tab-content.ts';
+import {
+  isWaitingContent,
+  waitingContentOf,
+  whenModelReady,
+  type TabContent,
+} from '../runtime/tab-content.ts';
 
 /** 设置里的一张卡：放着哪个组件、什么参数。`contentId` 是它的内容的 id，跟画布上页签的 id 一个用法。 */
 export interface SettingsCard {
@@ -66,9 +71,10 @@ export class SettingsContents {
   start(card: SettingsCard): void {
     const component = this.components.get(card.component);
     if (component === undefined) {
-      this.set(card, { status: 'missing-component', componentId: card.component });
-      // 声明了它的插件还没起：触发它，组件挂上以后重起这张卡（需求 0250）
-      this.pluginTable.requestComponent(card.component);
+      this.set(card, waitingContentOf(this.pluginTable, card.component));
+      // 声明了它的插件还没起：触发它，组件挂上以后重起这张卡（需求 0250）。设置里的卡不对着哪台主机，跟没记主机的页签一样
+      // 只起前端部分（需求 0255）
+      this.pluginTable.requestComponent(card.component, null);
       return;
     }
     const loading: TabContent = { status: 'loading', componentId: card.component };
@@ -148,7 +154,7 @@ export class SettingsContents {
   private handleComponentsChange(): void {
     for (const { card, content } of this.entries.values()) {
       const isRegistered = this.components.get(card.component) !== undefined;
-      const isMissing = content.status === 'missing-component';
+      const isMissing = isWaitingContent(content);
       if (isMissing === isRegistered) {
         this.drop(card);
         this.start(card);

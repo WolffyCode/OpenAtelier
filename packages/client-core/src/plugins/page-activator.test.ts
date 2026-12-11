@@ -3,6 +3,7 @@
 // reportPageStart 报给 host，取不到的不报；有后台部分的先请 host 带起来；谁先建都一样
 import {
   componentCondition,
+  hostIdSchema,
   pluginsContract,
   wireName,
   type RegistryEntry,
@@ -185,9 +186,102 @@ describe('触发（需求 0250）', () => {
     wired.modules.set(testPageFileUrl(entry), module);
     wired.handshake([entry]);
     await wired.activator.whenSettled();
-    expect(wired.pluginTable.requestComponent('bob.other/card')).toBe(false);
-    expect(wired.pluginTable.requestComponent(COMPONENT)).toBe(true);
+    expect(wired.pluginTable.requestComponent('bob.other/card', null)).toBe(false);
+    expect(wired.pluginTable.requestComponent(COMPONENT, null)).toBe(true);
     await vi.waitFor(() => expect(apply).toHaveBeenCalledOnce());
+  });
+
+  test('页签要组件只请页签对着的那台主机带起后台部分；没记主机的一台不请、只起前端部分（需求 0255）', async () => {
+    const wired = startWired();
+    const apply = vi.fn<(ctx: Context) => void>();
+    const { entry, module } = pluginOf(apply);
+    const withHost: RegistryEntry = { ...entry, page: { ...entry.page, parts: ['page', 'host'] } };
+    wired.modules.set(testPageFileUrl(withHost), module);
+    wired.handshake([withHost]);
+    await wired.activator.whenSettled();
+    const hostId = wired.pluginTable.entryOf(entry.id)?.hostId ?? null;
+    expect(hostId).not.toBeNull();
+    wired.pluginTable.requestComponent(COMPONENT, null);
+    await wired.activator.whenSettled();
+    expect(apply).toHaveBeenCalledOnce();
+    expect(wired.activations()).toEqual([]);
+    // 前端部分起过了，后来对着这台主机的页签照样请它带起后台部分，前端部分不再起
+    wired.pluginTable.requestComponent(COMPONENT, hostId);
+    await vi.waitFor(() => expect(wired.activations()).toEqual([{ id: entry.id }]));
+    wired.peer.reply(ACTIVATE_METHOD, { output: {} });
+    // 请过的不再请（回了的请求从待回里拿掉了）
+    await vi.waitFor(() => expect(wired.activations()).toEqual([]));
+    wired.pluginTable.requestComponent(COMPONENT, hostId);
+    await wired.activator.whenSettled();
+    expect(wired.activations()).toEqual([]);
+    expect(apply).toHaveBeenCalledOnce();
+  });
+
+  test('页签对着的主机没列着它的后台部分：不请，只起前端部分（需求 0255）', async () => {
+    const wired = startWired();
+    const apply = vi.fn<(ctx: Context) => void>();
+    const { entry, module } = pluginOf(apply);
+    const withHost: RegistryEntry = { ...entry, page: { ...entry.page, parts: ['page', 'host'] } };
+    wired.modules.set(testPageFileUrl(withHost), module);
+    wired.handshake([withHost]);
+    await wired.activator.whenSettled();
+    wired.pluginTable.requestComponent(COMPONENT, hostIdSchema.parse('another-host'));
+    await wired.activator.whenSettled();
+    expect(apply).toHaveBeenCalledOnce();
+    expect(wired.activations()).toEqual([]);
+  });
+
+  test('每一步记进插件表：正在起 → 起好了；起不来带诊断；取不到（需求 0255）', async () => {
+    const wired = startWired();
+    const started = pluginOf(() => undefined, 'alice.fine');
+    const failing = pluginOf(() => {
+      throw new Error('起不来');
+    }, 'alice.broken');
+    const away = pluginOf(() => undefined, 'alice.away');
+    for (const each of [started, failing, away]) {
+      wired.modules.set(testPageFileUrl(each.entry), each.module);
+    }
+    wired.unreachable.add(testPageFileUrl(away.entry));
+    wired.handshake([started.entry, failing.entry, away.entry]);
+    await wired.activator.whenSettled();
+    expect(wired.pluginTable.pageStatusOf(started.entry.id)).toBeUndefined();
+    const triggered = wired.activator.trigger(started.condition);
+    expect(wired.pluginTable.pageStatusOf(started.entry.id)).toEqual({ phase: 'starting' });
+    await triggered;
+    await wired.activator.trigger(failing.condition);
+    await wired.activator.trigger(away.condition);
+    expect(wired.pluginTable.pageStatusOf(started.entry.id)).toEqual({ phase: 'started' });
+    expect(wired.pluginTable.pageStatusOf(failing.entry.id)).toEqual({
+      phase: 'failed',
+      diagnostic: { code: 'apply-failed', params: { message: '起不来' } },
+    });
+    expect(wired.pluginTable.pageStatusOf(away.entry.id)).toEqual({ phase: 'unreachable' });
+    // 注册表撤掉、换了代：作废，新一代要再触发
+    wired.push([], [failing.entry.id]);
+    await wired.activator.whenSettled();
+    expect(wired.pluginTable.pageStatusOf(failing.entry.id)).toBeUndefined();
+  });
+
+  test('取不到的：本机 host 断了再连上，自己再取一次（需求 0255）', async () => {
+    const wired = startWired();
+    const apply = vi.fn<(ctx: Context) => void>();
+    const { entry, module, condition } = pluginOf(apply);
+    const url = testPageFileUrl(entry);
+    wired.modules.set(url, module);
+    wired.unreachable.add(url);
+    wired.handshake([entry]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(condition);
+    expect(wired.pluginTable.pageStatusOf(entry.id)).toEqual({ phase: 'unreachable' });
+    wired.unreachable.delete(url);
+    wired.peer.socket().drop();
+    await wired.activator.whenSettled();
+    expect(apply).not.toHaveBeenCalled();
+    wired.scheduler.advance(RECONNECT_DELAY_MS);
+    wired.handshake([entry]);
+    await vi.waitFor(() => expect(apply).toHaveBeenCalledOnce());
+    await wired.activator.whenSettled();
+    expect(wired.pluginTable.pageStatusOf(entry.id)).toEqual({ phase: 'started' });
   });
 
   test('有后台部分的：先请 host 带起来，host 回了才起前端部分', async () => {
