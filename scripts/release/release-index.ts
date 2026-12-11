@@ -20,6 +20,7 @@ import {
   INDEX_SIGNATURE_FILE,
   indexSequenceOfTag,
   indexTagOf,
+  pluginOfTag,
   PUBLISHED_CHANNEL,
   WITHDRAWN_TAG_PREFIX,
 } from './release-tags.ts';
@@ -116,6 +117,10 @@ export function readWithdrawals(repository: string): Withdrawal[] {
     });
 }
 
+/**
+ * 软件的撤回记号：按版本号。插件的记号（`plugin-` 开头）不在这里，见 {@link withdrawnPluginsOf}。
+ * @throws 有一个记号既不是插件的、又不指向已发布的软件 release 时
+ */
 function withdrawnVersionsOf(
   apps: readonly AppEntry[],
   withdrawals: readonly Withdrawal[],
@@ -123,15 +128,43 @@ function withdrawnVersionsOf(
   const published = new Set(apps.map((entry) => entry.tag));
   const withdrawn = new Map<string, Withdrawal>();
   for (const withdrawal of withdrawals) {
+    if (pluginOfTag(withdrawal.tag) !== undefined) {
+      continue;
+    }
     const version = appVersionOfTag(withdrawal.tag);
     if (version === undefined || !published.has(withdrawal.tag)) {
       throw new Error(
-        `撤回记号 ${WITHDRAWN_TAG_PREFIX}${withdrawal.tag} 指向的不是已发布的软件 release`,
+        `撤回记号 ${WITHDRAWN_TAG_PREFIX}${withdrawal.tag} 指向的不是已发布的软件 release，也不是插件 release`,
       );
     }
     withdrawn.set(version, withdrawal);
   }
   return withdrawn;
+}
+
+/**
+ * 插件的撤回记号，按插件 id 分、版本从低到高（需求 0247，设计第 10.8 节）。不要求 release 还在：每个插件只留 10 条
+ * release，旧的删了记号还留着，装着那一版的人照样要看到「已撤回」。记号只有撤回命令打得出来，打的时候核过 release。
+ */
+function withdrawnPluginsOf(
+  withdrawals: readonly Withdrawal[],
+): Record<string, { version: string; reason: string; at: string }[]> {
+  const records = withdrawals.flatMap((withdrawal) => {
+    const plugin = pluginOfTag(withdrawal.tag);
+    return plugin === undefined
+      ? []
+      : [{ id: plugin.id, version: plugin.version, reason: withdrawal.reason, at: withdrawal.at }];
+  });
+  const ids = [...new Set(records.map((record) => record.id))];
+  return Object.fromEntries(
+    ids.map((id) => [
+      id,
+      records
+        .filter((record) => record.id === id)
+        .map(({ version, reason, at }) => ({ version, reason, at }))
+        .toSorted((left, right) => compareVersions(left.version, right.version)),
+    ]),
+  );
 }
 
 /** 没撤回的 beta 版本里最高的那一版；一个都没有是 undefined。 */
@@ -147,7 +180,8 @@ export function latestAvailableBeta(
 }
 
 /**
- * 按已发布的软件条目和撤回记号算出一份总清单。插件还没开始发布，`plugins` 是 `{}`；只发 beta，`release` 是 null。
+ * 按已发布的软件条目和撤回记号算出一份总清单。插件的撤回记录写进 `withdrawn.plugins`；插件条目归 K16，现在
+ * `plugins` 是 `{}`；只发 beta，`release` 是 null。
  * @throws 撤回记号指向的不是已发布的软件 release 时
  */
 export function composeIndex(input: {
@@ -168,7 +202,7 @@ export function composeIndex(input: {
     repository: input.repository,
     app: { beta: latestAvailableBeta(input.apps, input.withdrawals) ?? null, release: null },
     plugins: {},
-    withdrawn: { app: withdrawnApps, plugins: {} },
+    withdrawn: { app: withdrawnApps, plugins: withdrawnPluginsOf(input.withdrawals) },
   };
 }
 

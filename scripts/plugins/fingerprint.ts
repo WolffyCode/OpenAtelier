@@ -31,3 +31,20 @@ export function fingerprintOf(core: object, files: Readonly<Record<string, strin
   hash.update(canonicalJson(core));
   return hash.digest('hex');
 }
+
+/** 产物清单里不算进指纹的字段：随发布变的，和从文件算出来的。 */
+const NOT_FINGERPRINTED = ['version', 'build', 'changes', 'files', 'fingerprint'] as const;
+
+/**
+ * 从一份完整的产物清单（`plugin.json` 原样解析出来的对象）现算指纹，跟打包时算的是同一个：拿到别人交来的包时用它核
+ * 「清单里写的指纹」是真的（需求 0247）。
+ */
+export function fingerprintOfManifest(
+  manifest: Readonly<Record<string, unknown>>,
+  files: Readonly<Record<string, string>>,
+): string {
+  const core = Object.fromEntries(
+    Object.entries(manifest).filter(([key]) => !NOT_FINGERPRINTED.some((field) => field === key)),
+  );
+  return fingerprintOf(core, files);
+}

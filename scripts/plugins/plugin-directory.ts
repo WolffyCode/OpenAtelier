@@ -69,6 +69,20 @@ export function readPluginDirectory(directory: string): PluginDirectory {
   };
 }
 
+/**
+ * 插件的 `package.json` 不许有 `scripts`（需求 0247 一审 M1）：pnpm 装依赖时会跑工作区里每个包的生命周期脚本，插件带一个
+ * `postinstall`，发布流水线里每个装依赖的 job（包括拿私钥的签名 job）都会执行插件的代码。插件用不着脚本；只拦生命周期那几个
+ * 名字的话，pnpm 认哪些名字跟着版本变，所以整个 `scripts` 都不许。打包检查调它；check:plugins 由 K3 接上同一个函数。
+ * @returns 问题，没有就是空的
+ */
+export function packageScriptProblemsOf(directory: string): string[] {
+  const packageJson = readJson(join(resolve(directory), PACKAGE_FILE));
+  const hasScripts = Reflect.get(Object(packageJson), 'scripts') !== undefined;
+  return hasScripts
+    ? [`${PACKAGE_FILE} 不许有 scripts：装依赖时会执行它，插件代码就跑进了发布流水线的每个 job`]
+    : [];
+}
+
 function manifestIdOf(directory: string): string | undefined {
   const manifestPath = join(directory, SOURCE_MANIFEST_FILE);
   if (!existsSync(manifestPath)) {
@@ -78,22 +92,40 @@ function manifestIdOf(directory: string): string | undefined {
   return parsed.success ? parsed.data.id : undefined;
 }
 
+/** 仓库 `plugins/` 下的一个插件：目录（相对仓库根，用 `/`）和源清单里的 id。 */
+export interface RepositoryPlugin {
+  readonly root: string;
+  readonly id: string;
+}
+
+/** 仓库 `plugins/` 下全部有源清单、读得出 id 的插件，按目录名排；没有 `plugins/` 是空的。 */
+export function listRepositoryPlugins(repository: string): RepositoryPlugin[] {
+  const pluginsRoot = join(repository, PLUGINS_DIRECTORY);
+  if (!existsSync(pluginsRoot)) {
+    return [];
+  }
+  return readdirSync(pluginsRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .toSorted()
+    .flatMap((name) => {
+      const id = manifestIdOf(join(pluginsRoot, name));
+      return id === undefined ? [] : [{ root: `${PLUGINS_DIRECTORY}/${name}`, id }];
+    });
+}
+
 /**
  * 按目录名或插件 id 找仓库 `plugins/` 下的插件目录。
  * @throws 找不到时
  */
 export function findPluginDirectory(repository: string, nameOrId: string): string {
-  const pluginsRoot = join(repository, PLUGINS_DIRECTORY);
-  const byName = join(pluginsRoot, nameOrId);
+  const byName = join(repository, PLUGINS_DIRECTORY, nameOrId);
   if (existsSync(join(byName, SOURCE_MANIFEST_FILE))) {
     return byName;
   }
-  const directories = readdirSync(pluginsRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => join(pluginsRoot, entry.name));
-  const match = directories.find((directory) => manifestIdOf(directory) === nameOrId);
+  const match = listRepositoryPlugins(repository).find((plugin) => plugin.id === nameOrId);
   if (match === undefined) {
     throw new Error(`plugins/ 下没有目录名或 id 是 ${nameOrId} 的插件`);
   }
-  return match;
+  return join(repository, ...match.root.split('/'));
 }

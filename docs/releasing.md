@@ -8,7 +8,7 @@
 
 - **起点**是大版本标签 `major/app@<n>`，从 `n.0.0` 开始。还没打过时是 `0.0.0`。
 - 之后 `alpha` 第一父链上每个**改到软件**的提交（平时就是一次合并）涨一次：标题类型是 `feat` 的涨第二位、第三位归零，其余涨第三位。分支上的中间提交不算。
-- **什么算改到软件**：会进安装包的一切（`apps/`、`packages/`、`plugins/`、`vendor/`、`scripts/release/`、依赖和 TypeScript 配置），测试和文档不算；准确的规则是 `versions.ts` 里的 `APP_RELEASE_UNIT`。
+- **什么算改到软件**：会进安装包的一切（`apps/`、`packages/`、`vendor/`、`scripts/release/`、依赖和 TypeScript 配置），测试和文档不算；准确的规则是 `versions.ts` 里的 `APP_RELEASE_UNIT`。`plugins/` 不算：插件各自发版（见下面的「插件的版本号」）。
 - **这份规则一个大版本里不改。** 规则一改，老提交重算出来的号就变了，可能比已经发出去的还小。真要改，在改规则的那个合并提交上同时打新的 `major/app@<n+1>`（第一位进一，维护者决定），并更新 `versions.test.ts` 里钉住的那一份——不改那里测试就会红。
 - **通道**：在 `beta` 分支上构建是 `<三段>-beta`，就是发布出去的版本号；本机、功能分支上构建是 `<三段>-alpha+<提交号前 8 位>`，不发布、不查更新。
 - **`beta`、`release` 上按合进来的那个 `alpha` 提交算**（当前提交跟 `alpha` 最近的共同祖先，本地 `alpha` 和 `origin/alpha` 哪个新用哪个），不按它们自己的历史。所以要有 `alpha` 的历史：本机先 `git fetch`，CI 的 checkout 要 `fetch-depth: 0`；浅克隆、没有 `alpha` 的历史都直接报错。
@@ -19,6 +19,14 @@
 git tag major/app@0 <提交号>
 git push origin major/app@0
 ```
+
+### 插件的版本号
+
+每个插件自己一个版本号，跟软件同一套算法（需求 0247），只是规则换成插件自己的（`scripts/plugins/plugin-units.ts`）：
+
+- **起点**是 `major/<插件 id>@<n>`，比如 `major/openatelier.demo-card@0`。**没打起点标签的插件流水线不发**，打标签就是让它开始发版的开关。
+- **什么算改到这个插件**：它目录里会进包的文件（`plugin.json`、`package.json`、`src/`、`i18n/`、`assets/`、`LICENSE`、`THIRD_PARTY_NOTICES.md`，不算测试、测试帮手和 `README.md`）；插件的打包脚本 `scripts/plugins/`；sdk 的源码 `packages/sdk/src/`（接口级别、记录登记用的都是构建时的 sdk，不算的话升接口级别时插件发不出去）；`pnpm-lock.yaml` 里这个插件的依赖变了（它在 `importers` 里那一段，或者从它的依赖走得到的包的解析）、或者构建工具 Vite 的解析变了。锁文件里别人的依赖变了不算。
+- 版本号涨了不等于要发：流水线构建出来跟上一次发布的指纹比，一样（比如只改了注释）就「不用发」，这个号跳过。
 
 页面构建时把这次的版本、通道、提交号和应用身份写进产物旁边的 `app.json`（格式在 `apps/web/src/desktop-bridge.ts`，怎么填在 `apps/web/src/boot/app-info.ts`），Mac 客户端从那里读，装好的应用不再调 git。应用身份按通道定：beta 叫「OpenAtelier Beta」、包名 `com.wolffycode.openatelier.beta`、数据放 `~/.openatelier-beta`；正式版叫「OpenAtelier」、`com.wolffycode.openatelier`、`~/.openatelier`；本机打的 alpha 包是「OpenAtelier Alpha」。**包名定了就永远不改**：系统靠「包名 + 签名证书」认同一个应用，改了等于换了一个应用。正式签名的包，`app.json` 里还有 `releaseKeys`（`signing.json` 的证书指纹和清单公钥）：软件自己更新时只认这把公钥签的总清单、只装「包名 + 这张证书」签的新包；ad-hoc 签的 alpha 包和开发版这一项是 `null`，不查更新。
 
@@ -73,14 +81,24 @@ pnpm package:app
 
 ## 发布流水线
 
-只发 `beta`。把 `alpha` 合进 `beta` 并推送，GitHub 上的工作流 `.github/workflows/publish-beta.yml` 就会跑；也能在 Actions 页面手动跑（`workflow_dispatch`），可以勾 `dry-run`。一次只跑一次：连着推两次，后一次排队等前一次跑完（并发组 `publish-beta`）。四个 job：
+只发 `beta`。把 `alpha` 合进 `beta` 并推送，GitHub 上的工作流 `.github/workflows/publish-beta.yml` 就会跑；也能在 Actions 页面手动跑（`workflow_dispatch`），可以勾 `dry-run`。一次只跑一次：连着推两次，后一次排队等前一次跑完（并发组 `publish-beta`）。七个 job，软件、插件两条线，最后汇到 index：
 
-| job     | 在哪跑      | 权限                                                           | 做什么                                                                                                                                                                                                                             |
-| ------- | ----------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| plan    | ubuntu      | 只读                                                           | `pnpm release:plan`：核 `beta` 上只有从 `alpha` 合进来的东西，算版本号和变更记录，过版本门禁，判断这次是「发布」「只补总清单」还是「什么都不做」                                                                                   |
-| build   | macOS arm64 | 只读，`publish` 环境                                           | `pnpm package:app` 打正式包，`--empty-shell` 打空壳版只冒烟；两个都在拿签名证书的那一步里                                                                                                                                          |
-| publish | ubuntu      | 能写，不拿机密                                                 | `pnpm release:publish-app`：删掉上次留下的同名草稿，生成 `app-entry.json`，建草稿预发布 `app-v<版本>`、传 zip 和 `app-entry.json`、再发布                                                                                          |
-| index   | ubuntu      | 能写，`publish` 环境，并发组 `openatelier-index`（跟撤回共用） | `pnpm release:build-index` 从全部已发布的 release 和撤回记号重算总清单 → `pnpm release:sign-index` 签名（只有这一步拿清单私钥）→ `pnpm release:publish-index` 发成 latest 的 `index-<n>`、自检 latest 跳到它、总清单只留最近 10 条 |
+| job             | 在哪跑                       | 权限                                                           | 做什么                                                                                                                                                                                                                                                                                                       |
+| --------------- | ---------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| plan            | ubuntu                       | 只读                                                           | `pnpm release:plan`：核 `beta` 上只有从 `alpha` 合进来的东西；软件算版本号和变更记录、过版本门禁，定「发布」还是「没改」；每个打过起点标签的插件算版本号、过同一个版本门禁，定「构建」还是「没改」；看线上的总清单是不是最新的。不跑插件代码                                                                 |
+| build           | macOS arm64                  | 只读，`publish` 环境                                           | `pnpm package:app` 打正式包，`--empty-shell` 打空壳版只冒烟；两个都在拿签名证书的那一步里                                                                                                                                                                                                                    |
+| publish         | ubuntu                       | 能写，不拿机密                                                 | `pnpm release:publish-app`：删掉上次留下的同名草稿，生成 `app-entry.json`，建草稿预发布 `app-v<版本>`、传 zip 和 `app-entry.json`、再发布                                                                                                                                                                    |
+| build-plugin    | ubuntu，每个要构建的插件一个 | 只读，不进环境、没有机密                                       | `pnpm release:build-plugin` 在没有网络的容器里打包（跑插件代码）、跟上一次发布的指纹比；一样就报「不用发」，不一样出没签名的包；容器外先核输出目录（只有结果和这一个包，都是普通文件）再上传                                                                                                                 |
+| sign-plugin     | ubuntu，每个要构建的插件一个 | 只读，`publish` 环境                                           | 只下自己那个插件的构建产物；`pnpm release:check-plugin-build` 只读字节核它就是 plan 让发的那个包（id、版本、指纹、构建提交），再 `pnpm sign:plugin` 签它                                                                                                                                                     |
+| publish-plugins | ubuntu                       | 能写，不拿机密                                                 | `pnpm release:publish-plugins`：每个签好的包用软件认的公钥再核一遍（确实签了名），都过了才逐个建预发布 `plugin-<id>-v<版本>`、传包和产物清单 `<id>-<版本>.plugin.json`、再发布                                                                                                                               |
+| index           | ubuntu                       | 能写，`publish` 环境，并发组 `openatelier-index`（跟撤回共用） | 软件要发、线上的总清单不是最新的、或者这次发了插件才跑。`pnpm release:build-index` 从全部已发布的 release 和撤回记号重算总清单 → `pnpm release:sign-index` 签名 → `pnpm release:publish-index` 发成 latest 的 `index-<n>`、自检 latest 跳到它、总清单只留最近 10 条、每个插件的 release 只留版本最高的 10 条 |
+
+**插件代码只在 build-plugin 的容器里跑**（需求 0247）：打包要构建、在子进程里跑插件的登记，插件代码（含打进包的第三方依赖）起的孙进程能活过这一步；GitHub 的 runner 上它还有免密 sudo，能找到这次运行的令牌，删掉重传本次运行的任何产物（别的插件的包、plan.json）。所以：
+
+- 一个插件一个构建 job，没有任何机密；打包那一步关进 `docker run --rm --network none` 的容器：没网、看不到 runner 的进程和令牌，仓库只读，只有输出目录能写，跑完容器连同孙进程一起没了。镜像按 digest 钉住（`publish-beta.yml` 里 build-plugin 的 `PLUGIN_BUILD_IMAGE`，Node 跟 `.node-version` 一致、带 git）。换 Node 版本时一起换这个镜像。
+- 别的 job 装依赖都带 `--ignore-scripts`（工作区里的插件包也是插件的代码；插件的 `package.json` 本来就不许有 `scripts`，打包检查拦），根上要的 `build:vendor` 单列一步。只有 macOS 的 build 要装 node-pty，跑安装脚本。
+- plan 不跑插件代码（它的结论是后面所有 job 的依据）；`plan.json` 和软件的打包结果经产物传，用它们的 job 先按 job 输出带来的 sha256 核过（job 输出只有写它的 job 改得了；打包结果里写着 zip 的 sha256，zip 跟着核）。
+- 签名 job 只读包的字节，核过（id、版本、按清单现算的指纹、构建提交）才签；发布前再用公钥核一遍，要确实签了名。
 
 **发布开关**：仓库变量 `OA_PUBLISH_ENABLED` 不是 `true`，或者手动跑时勾了 `dry-run`，就只构建、签名、冒烟、生成并签好总清单，不建、不改、不删任何 release；签好的总清单留在这次运行的产物 `index` 里，可以下下来看。
 
@@ -93,11 +111,14 @@ pnpm package:app
 
 **失败了怎么办**：在 Actions 页面对这次运行点「Re-run all jobs」，从 plan 重新算起。软件已经发出去、总清单没发的，plan 会认出来，只补总清单；publish 留下的草稿，重跑时先删掉再发。总清单每次都从已发布的 release 整份重算，并发组顶掉、重跑都不会丢东西。
 
+- **插件挂了不挡软件**：插件的构建、签名、发布哪一步失败，index 照样跑（只要软件那边没失败），软件的总清单照常发。修好插件以后「Re-run all jobs」，plan 会判插件「构建」。
+- **publish-plugins 发到一半断了**：也点「Re-run all jobs」。已经发出去的插件 plan 判「没改」，留下的草稿重发时先删。
+- **只发了插件、index 又失败**：在插件条目进总清单（K16）之前，重跑时 plan 看总清单没变会判不重算，「每个插件只留 10 条」要等下一次发插件才清，不影响别的。
 - **别用「Re-run failed jobs」**：它跳过 plan，只重跑挂了的那个 job。比如 publish 在最后一步网络出错、GitHub 其实已经发布了，单独重跑 publish 会报「已经发布过」，index 就永远跑不到；重跑全部时 plan 会判「只补总清单」。
 - 重跑一次手动触发的运行，沿用当时选的 `dry-run`。
 - **别手动删最新的那份总清单**：开了「不可改 release」以后，删掉的 release 的 tag 名再也不能用，而下一份总清单的序号是按现存的 `index-<n>` 算的，会撞上那个名字。流水线自己清理时只删最旧的，最新的一直在。
 
-**机密**：`OA_MAC_SIGNING_P12`、`OA_MAC_SIGNING_P12_PASSWORD` 只挂在 build 的「打包并签名」那一步，`OA_INDEX_SIGNING_KEY` 只挂在 index 的「签总清单」那一步，都放在 `publish` 环境里，环境只许 `beta` 用。能往 `beta` 推、能改工作流的人就能拿走它们，所以 `beta` 要设分支保护：只有维护者能推、禁止强推和删除。
+**机密**：`OA_MAC_SIGNING_P12`、`OA_MAC_SIGNING_P12_PASSWORD` 只挂在 build 的「打包并签名」那一步，`OA_INDEX_SIGNING_KEY` 只挂在 sign-plugin 的「签插件包」和 index 的「签总清单」那两步（两步都一开头读出私钥、就从环境变量里删掉），都放在 `publish` 环境里，环境只许 `beta` 用。能往 `beta` 推、能改工作流的人就能拿走它们，所以 `beta` 要设分支保护：只有维护者能推、禁止强推和删除。
 
 ### 第一次推 beta
 
@@ -124,6 +145,8 @@ dry-run 能验的：
 - [ ] upload-artifact 和 download-artifact 两个版本配合得上；产物 `app` 里 `result.json` 和 zip 在同一层。
 - [ ] dry-run 时 index 会下 `app-result`、带上 `--pending-result`；产物 `index` 里总清单的内容对。
 - [ ] 从 `beta` 以外的分支手动触发，会被 plan 和 `publish` 环境的分支限制挡住。
+- [ ] build-plugin：ubuntu runner 上 `docker pull` 钉住 digest 的镜像拉得下来；容器里以 runner 的用户跑，git 不报 dubious ownership，算出来的版本号跟 plan 的一样；容器里连不上网；输出目录里只有结果和包。
+- [ ] 不跑安装脚本、单跑 `build:vendor` 以后，plan、sign-plugin、publish、publish-plugins、index 的脚本都跑得起来。
 
 只有真发布才能验的：
 
@@ -153,6 +176,7 @@ gh workflow run withdraw.yml --ref beta --repo WolffyCode/OpenAtelier \
 
 - 三步：打记号（不进并发组，`pnpm release:withdraw`）→ 重算总清单（跟发布流水线共用并发组 `openatelier-index`，同一段脚本）→ 补触发一次发布，保证 `beta` 最新的提交已经发出去。
 - 重算以后：总清单里 beta 回到上一个没撤回的版本，`withdrawn.app` 里有这一版、原因和时间；beta 的版本全被撤回时 `app.beta` 是 `null`。
+- 插件也一样撤（需求 0247）：`tag` 填 `plugin-<id>-v<版本>`；重算以后 `withdrawn.plugins.<id>` 里有这一版、原因和时间。插件的 release 只留 10 条，删掉的旧 release 的撤回记号照样留着、照样写进总清单；这种版本做撤回的撤回时只删记号（没有标题可改了）。
 - 软件那头：还没装的不再被推荐；已经下好、还没装的，下次检查或者点「重启并安装」时删掉下载，提示「已下好的 0.3.1-beta 被撤回了：<原因>」；已经装上的，浮岛提示「这个版本已撤回：<原因>」，带「回到上一个版本」，不自动退。
 - 原因写一句话（一行），会显示给装着这一版的人。同一版已经用别的原因撤回过，会失败，不覆盖；要改原因，先撤回的撤回再撤一次。
 - 中途失败了，或者重算那一步显示 cancelled（被并发组顶掉了），在 Actions 页面对这次运行点「Re-run failed jobs」：只重跑失败的那一步和它后面的。跟发布流水线不一样，这里别用「Re-run all jobs」：撤回的撤回在第一步已经删了记号、改了标题，从头重跑会报「没有撤回过」，后面的重算就跑不到。第一步自己失败了，重跑它也行：撤回时记号已经打上、原因一样就不再重打，只补标题；撤回的撤回时记号已经删了，只去掉标题前缀。
@@ -186,10 +210,10 @@ gh workflow run withdraw.yml --ref beta --repo WolffyCode/OpenAtelier \
 
 Mac 版不用苹果开发者证书，用我们自己的一张固定的自签名证书签名。系统靠「包名 + 签名证书」认出这是同一个应用：文件夹、完全磁盘访问这些授权，以及软件自己更新时核对新包，都靠它。发布用的总清单另用一把 Ed25519 私钥签名，软件只认它签的清单。
 
-| 钥匙                | 用来                               | 放哪                                      |
-| ------------------- | ---------------------------------- | ----------------------------------------- |
-| 代码签名证书（p12） | 给每一版软件签名                   | **只在** GitHub 的 `publish` 环境的机密里 |
-| 清单私钥（Ed25519） | 签发布用的总清单（以后也签插件包） | **只在** GitHub 的 `publish` 环境的机密里 |
+| 钥匙                | 用来                     | 放哪                                      |
+| ------------------- | ------------------------ | ----------------------------------------- |
+| 代码签名证书（p12） | 给每一版软件签名         | **只在** GitHub 的 `publish` 环境的机密里 |
+| 清单私钥（Ed25519） | 签发布用的总清单和插件包 | **只在** GitHub 的 `publish` 环境的机密里 |
 
 - 各只有一把，**不做备份、没有备用**（维护者定，需求 0232）。本机不留私钥，生成时私钥只在内存里，直接写进 GitHub。
 - 公开的部分（证书的 SHA-1 指纹、清单公钥）放在仓库的 `scripts/release/signing.json`，签名脚本和软件都从这里读。**私钥一个字都不进任何仓库**；提交前的密钥扫描会查。

@@ -5,7 +5,7 @@
  */
 import type { GitHubRelease, ReleaseStore } from './github-releases.ts';
 import { readWithdrawals } from './release-index.ts';
-import { appVersionOfTag, WITHDRAWN_TAG_PREFIX } from './release-tags.ts';
+import { appVersionOfTag, pluginOfTag, WITHDRAWN_TAG_PREFIX } from './release-tags.ts';
 
 /** 撤回了的 release 标题前面加的字，给在 GitHub 页面上看的人。 */
 const WITHDRAWN_TITLE_PREFIX = '（已撤回）';
@@ -13,12 +13,15 @@ const LINE_BREAK = /[\r\n]/;
 const FRACTIONAL_SECONDS = /\.\d+Z$/;
 
 /**
- * 被撤回的只能是已发布的软件 release（插件的等插件开始发布再加）。
- * @throws 不是软件的 tag、没有这条 release、它还是草稿时
+ * 被撤回的只能是已发布的软件 release 或插件 release（需求 0247）。
+ * @throws 不是软件或插件的 tag、没有这条 release、它还是草稿时
  */
-async function publishedAppRelease(store: ReleaseStore, tag: string): Promise<GitHubRelease> {
-  if (appVersionOfTag(tag) === undefined) {
-    throw new Error(`${tag} 不是软件 release 的 tag（app-v<版本>）`);
+async function publishedRelease(store: ReleaseStore, tag: string): Promise<GitHubRelease> {
+  const isReleaseTag = appVersionOfTag(tag) !== undefined || pluginOfTag(tag) !== undefined;
+  if (!isReleaseTag) {
+    throw new Error(
+      `${tag} 不是软件 release 的 tag（app-v<版本>），也不是插件 release 的 tag（plugin-<id>-v<版本>）`,
+    );
   }
   const release = (await store.list()).find((candidate) => candidate.tag === tag);
   if (release === undefined || release.isDraft) {
@@ -41,7 +44,7 @@ function existingReasonOf(repository: string, tag: string): string | undefined {
 }
 
 /**
- * 撤回一版：核对是已发布的软件 release，打附注 tag `withdrawn/<tag>`（说明就是原因，指向 release 的目标提交），再给
+ * 撤回一版：核对是已发布的软件或插件 release，打附注 tag `withdrawn/<tag>`（说明就是原因，指向 release 的目标提交），再给
  * 标题加「（已撤回）」。记号是唯一的依据，所以先打记号、后改标题。能重跑：记号已经在、原因一样，就当打过了，只补标题。
  * @param input.repository 本地检出（要有 tag），用来看记号是不是已经有了
  * @throws 原因是空的或者不止一行、tag 不对、已经用别的原因撤回过、GitHub 操作失败时
@@ -57,7 +60,7 @@ export async function withdrawRelease(input: {
   if (reason === '' || LINE_BREAK.test(reason)) {
     throw new Error('撤回原因要写一句话（一行、不能是空的），会显示给装着它的人');
   }
-  const release = await publishedAppRelease(input.store, input.tag);
+  const release = await publishedRelease(input.store, input.tag);
   const existingReason = existingReasonOf(input.repository, input.tag);
   if (existingReason !== undefined && existingReason !== reason) {
     throw new Error(
@@ -78,7 +81,7 @@ export async function withdrawRelease(input: {
 }
 
 /**
- * 撤回的撤回：删掉记号，标题去掉「（已撤回）」。先删记号、后改标题，理由同上。能重跑：记号已经删了、标题还带着
+ * 撤回的撤回：删掉记号，标题去掉「（已撤回）」；插件的 release 已经被「只留 10 条」删掉的，只删记号。先删记号、后改标题，理由同上。能重跑：记号已经删了、标题还带着
  * 「（已撤回）」，就只改标题。
  * @throws 没撤回过（没有记号、标题也没有前缀）、tag 不对、GitHub 操作失败时
  */
@@ -87,8 +90,15 @@ export async function undoWithdrawal(input: {
   readonly repository: string;
   readonly tag: string;
 }): Promise<void> {
-  const release = await publishedAppRelease(input.store, input.tag);
   const hasMark = existingReasonOf(input.repository, input.tag) !== undefined;
+  const hasRelease = (await input.store.list()).some((release) => release.tag === input.tag);
+  // 插件的 release 只留 10 条，旧的被删了记号还在（需求 0247）：这时只删记号，没有标题可改
+  const isPrunedPluginRelease = pluginOfTag(input.tag) !== undefined && hasMark && !hasRelease;
+  if (isPrunedPluginRelease) {
+    await input.store.removeTag(`${WITHDRAWN_TAG_PREFIX}${input.tag}`);
+    return;
+  }
+  const release = await publishedRelease(input.store, input.tag);
   const hasTitlePrefix = release.title.startsWith(WITHDRAWN_TITLE_PREFIX);
   if (!hasMark && !hasTitlePrefix) {
     throw new Error(`${input.tag} 没有撤回过（没有 ${WITHDRAWN_TAG_PREFIX}${input.tag}）`);

@@ -199,6 +199,21 @@ describe('撤回的撤回', () => {
     expect(store.calls).toEqual(['set-title app-v0.2.0-beta OpenAtelier Beta 0.2.0-beta']);
   });
 
+  test('插件的 release 已经被「只留 10 条」删掉、记号还在：只删记号（需求 0247）', async () => {
+    const { store, repository, target } = await released();
+    const tag = 'plugin-openatelier.demo-card-v0.1.0-beta';
+    store.seed({ tag, targetCommit: target, isPrerelease: true, files: {} });
+    await withdrawRelease({ store, repository, tag, reason: REASON, now: NOW });
+    await store.removePublished(tag);
+    store.calls.length = 0;
+    await undoWithdrawal({ store, repository, tag });
+    expect(store.calls).toEqual([`remove-tag withdrawn/${tag}`]);
+    expect(readWithdrawals(repository)).toEqual([]);
+    await expect(undoWithdrawal({ store, repository, tag })).rejects.toThrow(
+      '不是已发布的 release',
+    );
+  });
+
   test('没撤回过：失败，什么都不动', async () => {
     const { store, repository } = await released();
     await expect(undoWithdrawal({ store, repository, tag: 'app-v0.2.0-beta' })).rejects.toThrow(

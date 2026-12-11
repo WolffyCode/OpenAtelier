@@ -25,6 +25,10 @@ afterEach(closeFakeGitHubs);
 
 const GENERATED_AT = '2026-12-12T08:05:00.000Z';
 
+function withdrawalRecord(version: string) {
+  return { version, reason: '启动时会把画布清空', at: '2026-12-12T09:00:00+08:00' };
+}
+
 function withdrawal(tag: string, reason = '启动时会把画布清空'): Withdrawal {
   return { tag, reason, at: '2026-12-12T09:00:00+08:00' };
 }
@@ -75,14 +79,34 @@ describe('按已发布的 release 重算总清单', () => {
     ]);
   });
 
-  test('撤回记号指向的不是已发布的软件 release：失败，不悄悄跳过', () => {
+  test('撤回记号指向的不是已发布的软件 release、也不是插件的：失败，不悄悄跳过', () => {
     const apps = [appEntryFixture('0.1.0-beta')];
-    expect(() => compose(apps, [withdrawal('plugin-openatelier.demo-v0.2.0-beta')])).toThrow(
-      '不是已发布的软件 release',
-    );
+    expect(() => compose(apps, [withdrawal('index-3')])).toThrow('不是已发布的软件 release');
     expect(() => compose(apps, [withdrawal('app-v0.9.0-beta')])).toThrow(
       '不是已发布的软件 release',
     );
+  });
+
+  test('插件的撤回记号按插件 id 记进 withdrawn.plugins，版本从低到高；release 删了也照记（需求 0247）', () => {
+    const index = compose(
+      [appEntryFixture('0.1.0-beta')],
+      [
+        withdrawal('plugin-openatelier.demo-service-v0.2.0-beta'),
+        withdrawal('plugin-openatelier.demo-service-v0.1.0-beta'),
+        withdrawal('plugin-alice.x-v2-v1.0.0-beta'),
+      ],
+    );
+    expect(index.withdrawn).toEqual({
+      app: [],
+      plugins: {
+        'openatelier.demo-service': [
+          withdrawalRecord('0.1.0-beta'),
+          withdrawalRecord('0.2.0-beta'),
+        ],
+        'alice.x-v2': [withdrawalRecord('1.0.0-beta')],
+      },
+    });
+    expect(index.app.beta?.version).toBe('0.1.0-beta');
   });
 
   test('比内容时不看序号和生成时间、不看键的顺序', () => {

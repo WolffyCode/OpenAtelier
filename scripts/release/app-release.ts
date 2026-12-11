@@ -26,23 +26,24 @@ export function appEntryOf(input: {
   readonly publishedAt: string;
 }): AppEntry {
   const { plan, result } = input;
-  if (result.version !== plan.version) {
-    throw new Error(`打出来的是 ${result.version}，plan 要发的是 ${plan.version}`);
+  const { app } = plan;
+  if (result.version !== app.version) {
+    throw new Error(`打出来的是 ${result.version}，plan 要发的是 ${app.version}`);
   }
   if (!plan.alphaCommit.startsWith(result.commit)) {
     throw new Error(`打包用的提交 ${result.commit} 不是合进来的 alpha 提交 ${plan.alphaCommit}`);
   }
   const { name, size, sha256 } = result.zip;
   return {
-    version: plan.version,
+    version: app.version,
     commit: result.commit,
-    tag: plan.tag,
+    tag: app.tag,
     publishedAt: input.publishedAt,
     minimumOS: result.minimumOS,
     pluginApi: result.pluginApi,
     dataFormats: result.dataFormats,
     files: { [result.platform]: { name, size, sha256 } },
-    changes: [...plan.changes],
+    changes: [...app.changes],
   };
 }
 
@@ -67,26 +68,27 @@ export async function publishApp(input: {
   readonly now: Date;
 }): Promise<AppEntry> {
   const { store, plan } = input;
-  const existing = (await store.list()).find((release) => release.tag === plan.tag);
+  const { tag, version } = plan.app;
+  const existing = (await store.list()).find((release) => release.tag === tag);
   if (existing !== undefined && !existing.isDraft) {
-    throw new Error(`${plan.tag} 已经发布过，不覆盖`);
+    throw new Error(`${tag} 已经发布过，不覆盖`);
   }
   if (existing !== undefined) {
-    console.log(`删掉上次留下的草稿 ${plan.tag}`);
-    await store.removeDraft(plan.tag);
+    console.log(`删掉上次留下的草稿 ${tag}`);
+    await store.removeDraft(tag);
   }
   const entry = appEntryOf({ ...input, publishedAt: input.now.toISOString() });
   const entryFile = join(input.workDirectory, APP_ENTRY_FILE);
   writeFileSync(entryFile, jsonFileBytes(entry));
   await store.createDraft({
-    tag: plan.tag,
+    tag,
     targetCommit: plan.alphaCommit,
-    title: `${APP_NAME} ${plan.version}`,
+    title: `${APP_NAME} ${version}`,
     notes: releaseNotesOf(entry),
     isPrerelease: true,
   });
-  await store.uploadAsset(plan.tag, input.zipFile);
-  await store.uploadAsset(plan.tag, entryFile);
-  await store.publish(plan.tag, { isLatest: false });
+  await store.uploadAsset(tag, input.zipFile);
+  await store.uploadAsset(tag, entryFile);
+  await store.publish(tag, { isLatest: false });
   return entry;
 }

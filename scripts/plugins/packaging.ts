@@ -16,10 +16,15 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MANIFEST_FILE, writeZip } from '@openatelier/host-core/plugin-package';
-import type { ProductManifest } from '@openatelier/protocol';
+import type { ProductManifest, SourceManifest } from '@openatelier/protocol';
+import { pluginManifestNameOf, pluginPackageNameOf } from '../release/release-tags.ts';
 import { buildPluginParts } from './build-plugin.ts';
-import { fingerprintOf, sha256Of } from './fingerprint.ts';
-import { readPluginDirectory } from './plugin-directory.ts';
+import { fingerprintOfManifest, sha256Of } from './fingerprint.ts';
+import {
+  packageScriptProblemsOf,
+  type PluginDirectory,
+  readPluginDirectory,
+} from './plugin-directory.ts';
 import { checkSourceManifest, productCoreOf } from './product-manifest.ts';
 import type { PluginRelease } from './plugin-units.ts';
 import { recordRegistrations } from './record-registrations.ts';
@@ -47,8 +52,6 @@ export type PackageResult =
       readonly manifestFile: string;
     };
 
-const PACKAGE_EXTENSION = '.oaplugin';
-const MANIFEST_SUFFIX = '.plugin.json';
 const JSON_INDENT = 2;
 /** 原样进包的说明文件（在插件目录里有才带）。 */
 const PASSTHROUGH_FILES = ['LICENSE', 'THIRD_PARTY_NOTICES.md'] as const;
@@ -67,16 +70,28 @@ function manifestBytesOf(manifest: ProductManifest): Buffer {
 }
 
 /**
+ * 构建之前先核的：源清单过第 2 版的检查，`package.json` 没有 `scripts`。
+ * @throws {@link PackagingError} 有一样不对时（全部列出来）
+ */
+function checkedSourceOf(plugin: PluginDirectory): SourceManifest {
+  const source = checkSourceManifest(plugin.rawManifest);
+  const problems = [
+    ...(source.ok ? [] : source.problems),
+    ...packageScriptProblemsOf(plugin.directory),
+  ];
+  if (!source.ok || problems.length > 0) {
+    throw new PackagingError(problems);
+  }
+  return source.manifest;
+}
+
+/**
  * 打一个插件包，见文件开头。`outDirectory` 放包和产物清单（`<id>-<版本>.oaplugin`、`<id>-<版本>.plugin.json`）。
  * @throws {@link PackagingError} 源清单、登记对不上、自查没过时；构建失败时 Vite 的错误原样抛出
  */
 export async function packagePlugin(request: PackageRequest): Promise<PackageResult> {
   const plugin = readPluginDirectory(request.directory);
-  const source = checkSourceManifest(plugin.rawManifest);
-  if (!source.ok) {
-    throw new PackagingError(source.problems);
-  }
-  const { id } = source.manifest;
+  const { id } = checkedSourceOf(plugin);
   const workDirectory = mkdtempSync(join(tmpdir(), 'openatelier-package-'));
   try {
     const built = await buildPluginParts(plugin, join(workDirectory, 'build'));
@@ -99,7 +114,7 @@ export async function packagePlugin(request: PackageRequest): Promise<PackageRes
     const fileHashes = Object.fromEntries(
       [...files].map(([path, bytes]) => [path, sha256Of(bytes)]),
     );
-    const fingerprint = fingerprintOf(core.manifest, fileHashes);
+    const fingerprint = fingerprintOfManifest(core.manifest, fileHashes);
     if (fingerprint === request.previousFingerprint) {
       return { id, fingerprint, publish: false };
     }
@@ -113,8 +128,8 @@ export async function packagePlugin(request: PackageRequest): Promise<PackageRes
       changes: [...release.changes],
     };
     // 先打在临时目录里自查，过了才放进输出目录：自查没过不留一个坏包让流水线拿去发
-    const baseName = `${id}-${release.version}`;
-    const draft = join(workDirectory, `${baseName}${PACKAGE_EXTENSION}`);
+    const packageName = pluginPackageNameOf(id, release.version);
+    const draft = join(workDirectory, packageName);
     const manifestBytes = manifestBytesOf(manifest);
     await writeZip(draft, [
       ...[...files].map(([path, bytes]) => ({ path, bytes })),
@@ -122,8 +137,8 @@ export async function packagePlugin(request: PackageRequest): Promise<PackageRes
     ]);
     await selfCheckPackage(draft, workDirectory, null);
     mkdirSync(request.outDirectory, { recursive: true });
-    const file = join(request.outDirectory, `${baseName}${PACKAGE_EXTENSION}`);
-    const manifestFile = join(request.outDirectory, `${baseName}${MANIFEST_SUFFIX}`);
+    const file = join(request.outDirectory, packageName);
+    const manifestFile = join(request.outDirectory, pluginManifestNameOf(id, release.version));
     copyFileSync(draft, file);
     writeFileSync(manifestFile, manifestBytes);
     return { id, fingerprint, publish: true, version: release.version, file, manifestFile };

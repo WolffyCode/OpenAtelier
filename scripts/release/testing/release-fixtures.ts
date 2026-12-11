@@ -1,10 +1,17 @@
 /**
- * 发布流水线测试用的软件条目、已发布的软件 release、清单钥匙（需求 0184）。
+ * 发布流水线测试用的软件条目、已发布的软件和插件 release、清单钥匙（需求 0184、0247）。
  */
 import { generateKeyPairSync } from 'node:crypto';
 import type { AppEntry } from '@openatelier/protocol';
 import { rawPublicKeyOf } from '@openatelier/host-core/release-signing';
-import { APP_ENTRY_FILE, appTagOf } from '../release-tags.ts';
+import { testProductManifestOf } from '@openatelier/protocol/testing';
+import {
+  APP_ENTRY_FILE,
+  appTagOf,
+  pluginManifestNameOf,
+  pluginPackageNameOf,
+  pluginTagOf,
+} from '../release-tags.ts';
 import type { FakeReleaseStore } from './fake-release-store.ts';
 
 export const TEST_GITHUB_REPOSITORY = 'example/openatelier';
@@ -46,6 +53,35 @@ export function seedApp(store: FakeReleaseStore, entry: AppEntry, targetCommit: 
     files: {
       [zipNameOf(entry.version)]: ZIP_CONTENT,
       [APP_ENTRY_FILE]: JSON.stringify(entry),
+    },
+  });
+}
+
+/**
+ * 往假 GitHub 上放一条已发布的插件 release：包（内容是固定的几个字节）和产物清单（指纹是 `fingerprint`）都在。
+ * `hasManifest` 是 false 时只放包，模拟附件不齐。
+ */
+export function seedPlugin(
+  store: FakeReleaseStore,
+  plugin: {
+    readonly id: string;
+    readonly version: string;
+    readonly targetCommit: string;
+    readonly fingerprint: string;
+    readonly hasManifest?: boolean;
+  },
+): void {
+  const { id, version } = plugin;
+  const manifest = testProductManifestOf({ id, version, fingerprint: plugin.fingerprint });
+  store.seed({
+    tag: pluginTagOf(id, version),
+    targetCommit: plugin.targetCommit,
+    isPrerelease: true,
+    files: {
+      [pluginPackageNameOf(id, version)]: ZIP_CONTENT,
+      ...(plugin.hasManifest === false
+        ? {}
+        : { [pluginManifestNameOf(id, version)]: JSON.stringify(manifest) }),
     },
   });
 }

@@ -30,7 +30,6 @@ describe('软件的路径规则', () => {
         include: [
           'apps/**',
           'packages/**',
-          'plugins/**',
           'vendor/**',
           'scripts/release/**',
           'package.json',
@@ -55,7 +54,8 @@ describe('软件的路径规则', () => {
 
   test.each([
     ['apps/host/src/main.ts', true],
-    ['plugins/engine/src/host/index.ts', true],
+    // 插件各自发版（需求 0247）
+    ['plugins/engine/src/host/index.ts', false],
     ['scripts/release/versions.ts', true],
     ['tsconfig.core.json', true],
     ['pnpm-lock.yaml', true],

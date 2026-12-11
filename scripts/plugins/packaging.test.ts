@@ -73,6 +73,17 @@ function withFile(path: string, content: string) {
 }
 
 describe('打插件包（需求 0241）', () => {
+  test('package.json 带 scripts：拒（装依赖时会执行，需求 0247）', async () => {
+    const directory = plugin();
+    const packageFile = join(directory, 'package.json');
+    const packageJson: unknown = JSON.parse(readFileSync(packageFile, 'utf8'));
+    writeFileSync(
+      packageFile,
+      JSON.stringify({ ...Object(packageJson), scripts: { postinstall: 'node steal.js' } }),
+    );
+    expect(await problemsOf(packagePlugin(request(directory)))).toContain('不许有 scripts');
+  });
+
   test(
     '最小插件：出包和产物清单，产物清单合 schema，登记、导入、触发条件、部分都记下了',
     async () => {

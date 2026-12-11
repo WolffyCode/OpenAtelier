@@ -12,6 +12,7 @@ import {
   type ProductManifest,
 } from '@openatelier/protocol';
 import { z } from '@openatelier/sdk';
+import { pluginTagOf } from '../release/release-tags.ts';
 
 /** 去掉 `minApp` 的条目。 */
 export type PluginEntryDraft = Omit<PluginEntry, 'minApp'>;
@@ -24,14 +25,6 @@ export interface AttachmentInfo {
 }
 
 type RequiredPlugins = PluginEntry['requires']['plugins'];
-
-const TAG_PREFIX = 'plugin-';
-const TAG_VERSION_SEPARATOR = '-v';
-
-/** 插件 release 的 tag：`plugin-<id>-v<完整版本号>`（设计第 9.2 节第 1 条）。 */
-export function pluginTagOf(id: string, version: string): string {
-  return `${TAG_PREFIX}${id}${TAG_VERSION_SEPARATOR}${version}`;
-}
 
 const channelEntriesSchema = z.record(z.string(), z.unknown());
 const indexPluginsSchema = z.object({ plugins: z.record(z.string(), channelEntriesSchema) });

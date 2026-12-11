@@ -9,6 +9,10 @@ describe('插件的发布单元（需求 0241，设计第 8.5 节）', () => {
     expect(UNIT.majorTagPrefix).toBe('major/openatelier.demo-card@');
   });
 
+  test('锁文件看自己的 importer 和构建工具 vite（需求 0247）', () => {
+    expect(UNIT.lockfile).toEqual({ importer: 'plugins/demo-card', rootPackages: ['vite'] });
+  });
+
   test.each([
     'plugins/demo-card/plugin.json',
     'plugins/demo-card/package.json',
@@ -18,6 +22,8 @@ describe('插件的发布单元（需求 0241，设计第 8.5 节）', () => {
     'plugins/demo-card/LICENSE',
     'plugins/demo-card/THIRD_PARTY_NOTICES.md',
     'scripts/plugins/packaging.ts',
+    // 接口级别、记录登记用的是构建时的 sdk（需求 0247）
+    'packages/sdk/src/plugin-api.ts',
   ])('算改动：%s', (file) => {
     expect(isInUnit(file, UNIT.rules)).toBe(true);
   });
@@ -32,6 +38,9 @@ describe('插件的发布单元（需求 0241，设计第 8.5 节）', () => {
     'plugins/demo-card/README.md',
     'plugins/demo-service/src/host/index.ts',
     'scripts/plugins/packaging.test.ts',
+    'packages/sdk/src/plugin-api.test.ts',
+    'packages/sdk/src/testing.ts',
+    'packages/sdk/package.json',
     'scripts/release/plan.ts',
     'docs/plugins.md',
     'tests/e2e/plugins/demo.spec.ts',

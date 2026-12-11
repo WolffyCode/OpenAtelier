@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { canonicalJson, fingerprintOf } from './fingerprint.ts';
+import { canonicalJson, fingerprintOf, fingerprintOfManifest } from './fingerprint.ts';
 
 const CORE = {
   id: 'tester.a',
@@ -30,5 +30,20 @@ describe('指纹（需求 0241）', () => {
 
   test('路径和内容的分隔不会让两组文件撞成一样', () => {
     expect(fingerprintOf(CORE, { ab: 'c' })).not.toBe(fingerprintOf(CORE, { a: 'bc' }));
+  });
+
+  test('从完整的产物清单现算：去掉版本、构建、变更、文件表、指纹以后跟打包时算的一样（需求 0247）', () => {
+    const full = {
+      ...CORE,
+      version: '0.1.0-beta',
+      build: { commit: 'abcd1234', committedAt: '2026-12-11T00:00:00Z' },
+      changes: [{ version: '0.1.0-beta', title: 'feat: x', commit: 'abcd1234' }],
+      files: FILES,
+      fingerprint: 'whatever',
+    };
+    expect(fingerprintOfManifest(full, FILES)).toBe(fingerprintOf(CORE, FILES));
+    expect(fingerprintOfManifest({ ...full, parts: ['host'] }, FILES)).not.toBe(
+      fingerprintOf(CORE, FILES),
+    );
   });
 });
