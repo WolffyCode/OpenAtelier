@@ -231,13 +231,25 @@ export function buildCommitOf(repository: string): string {
 }
 
 /**
- * 当前检出构建出来的软件完整版本号：在 `versionCommitOf` 那个提交上算出来的三段 + 按当前分支定的通道；alpha 带
- * `+<提交号>`，beta、release 不带（发布出去的版本号就是 tag 里那个，比如 `0.3.1-beta`）。
+ * 当前检出构建出来的一个发布单元的完整版本号和那次计算：在 `versionCommitOf` 那个提交上算出来的三段 + 按当前分支定的
+ * 通道；alpha 带 `+<提交号>`，beta、release 不带（发布出去的版本号就是 tag 里那个，比如 `0.3.1-beta`）。软件和插件
+ * （需求 0241，每个插件一个单元）都用它。
+ * @throws 浅克隆、beta 和 release 上没有 alpha 分支的历史时
+ */
+export function unitVersionOf(
+  repository: string,
+  unit: ReleaseUnit,
+): { readonly version: string; readonly computed: ComputedVersion } {
+  const channel = channelOf(repository);
+  const computed = computeVersion(repository, versionCommitOf(repository), unit);
+  const build = channel === 'alpha' ? buildCommitOf(repository) : null;
+  return { version: fullVersionOf(computed.core, { channel, build }), computed };
+}
+
+/**
+ * 当前检出构建出来的软件完整版本号，见 {@link unitVersionOf}。
  * @throws 浅克隆、beta 和 release 上没有 alpha 分支的历史时
  */
 export function appVersionOf(repository: string): string {
-  const channel = channelOf(repository);
-  const { core } = computeVersion(repository, versionCommitOf(repository), APP_RELEASE_UNIT);
-  const build = channel === 'alpha' ? buildCommitOf(repository) : null;
-  return fullVersionOf(core, { channel, build });
+  return unitVersionOf(repository, APP_RELEASE_UNIT).version;
 }

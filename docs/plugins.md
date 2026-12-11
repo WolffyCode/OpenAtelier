@@ -306,3 +306,24 @@ await ctx.state.update(recentFolders, (current) => [...current, folder].slice(-5
 服务名的归属：插件只能提供自己 id 下的 `<插件 id>/<名字>`；`agents` 这类短名只有核心和出厂清单 `provides` 里写明的出厂插件能提供，`host`、`fs`、`config`、`plugins` 只有核心能提供。
 
 测试里起 host 时自己拼要装的插件（`apps/host/src/testing/test-candidates.ts` 的 `testCandidate`）；第三方插件的目录用 `host-core` 的 `readPluginDirectory` 读，照 `apps/host/src/testing/plugin-lab.ts`。
+
+## 第 2 版：插件包和打包命令
+
+插件机制第二版不再把插件编进软件：一个插件的一个版本打成一个签了名的 `.oaplugin` 包（zip），发到 GitHub Release，主机下载、核过以后装进插件仓（[specs/0241](specs/0241-skeleton-package.md)）。这一节写的是集成分支 `next/plugin-skeleton` 上已经有的打包这一半；上面各节说的第 1 版清单和装载方式，由换上新装载的那份需求（K3）整个换成第 2 版。
+
+**插件目录**：源清单 `plugin.json` 写 `"formatVersion": 2`，字段见 `packages/protocol/src/plugin-manifest.ts` 的 `sourceManifestSchema`；`package.json` 的 `exports` 定入口——`.` 是前端部分，`./host` 是后台部分，`./shared` 是 `shared.js`（只许声明：契约、配置分类、状态），有哪个入口就有哪一部分。
+
+**写插件的规矩**（打包时在 Node 里用替身 ctx 把两侧的 `apply` 各跑一遍，记下登记的东西写进产物清单，壳子不跑插件代码就能登记它；这几条守不住，记录就失败、打包失败）：
+
+1. 登记在 `apply` 里**同步、无条件**地做：`ctx.components.register`、`ctx.cardTypes.register`、`ctx.services.provide`、`ctx.services.use`、`ctx.extensions.contribute` 都不能放在 `await` 之后，也不能「配置开着才登记」；`apply` 不能是 `async`。
+2. 模块顶层不碰 DOM、不碰 `window`：记录在 Node 里跑。
+3. 记录有时限，5 秒。
+4. 开口子的插件要从某个入口（一般是 `shared`）导出 `defineExtensionPoint` 的结果：口子条目的结构（`entry`）打包时从它读成 JSON Schema。
+
+打包时只认设计定的那几样 ctx 成员（上面第 1 条的，加上 `ctx.self`、`ctx.app`、`ctx.extensions.read`），别的成员在 `apply` 里一碰就报「打包时没有 ctx.X」：它们等插件触发以后才有。源清单里也可以直接写组件、卡片种类、往口子里插的条目，跟代码里登记的合起来，同一样东西两边写得不一样就打包失败；提供的服务要在源清单 `provides.services` 里声明（标题只在那里），版本、哪一侧跟契约对得上；`use` 的服务要写进 `requires.services`。系统插件开的口子要写 `allow`、`takeover`、`risk`，提供的服务的契约要写 `allow`；有后台部分要写 `capabilities`。
+
+**打包**：`pnpm package:plugin <目录名或 id> [--previous <指纹>] [--sign] [--out <目录>]`。用 Vite 的库模式构建，共享模块（`SHARED_MODULES`、`APP_SHARED_MODULES`）不打进包、只能按名字 import（深路径打包失败），去掉注释、不出 sourcemap，所以只改注释、只改测试时指纹不变。指纹跟 `--previous`（总清单里上一次发布的）一样就打一行 `{ id, fingerprint, publish: false }`、不出包；不一样才按插件自己的发布单元（大版本标签 `major/<插件 id>@`，路径规则见 `scripts/plugins/plugin-units.ts`）算版本号，打出 `out/plugins/<id>-<版本>.oaplugin` 和旁边的产物清单，再自己拆、自己核一遍。`--sign` 只在 GitHub 的 `publish` 环境里能用（私钥 `OA_INDEX_SIGNING_KEY`），跟总清单同一把钥匙、同一种签名文件 `plugin.sig`。
+
+**总清单的条目**：`pnpm plugin:entry (<包> | --manifest <产物清单> --file <附件信息>) --index <当前总清单>`，`requires.plugins` 由要的服务、口子推出来，`minApp` 由发布流水线另算。
+
+**装的时候怎么核**：`@openatelier/host-core/plugin-package` 的 `unpackPluginPackage` 先拆（拒越界路径、符号链接、重名、坏 zip、超过 1 GiB 或 5 万个文件），`verifyPluginPackage` 再过五关：包的 sha256、签名、每个文件不许多不许少、跟总清单条目一致和身份（`openatelier.` 开头要有我们的签名，系统插件还要总清单里写着是系统插件）、插件接口级别。

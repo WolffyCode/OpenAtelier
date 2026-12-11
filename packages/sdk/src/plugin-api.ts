@@ -342,6 +342,12 @@ export interface PluginCaller {
  * - `files-tampered`：版本目录里的文件被改过、少了、多了、是符号链接、路径不合规或重名，不加载（`reason`：`file-hash`、
  *   `missing-file`、`extra-file`、`symlink`、`bad-path`、`duplicate`、`bad-manifest`、`missing-directory`、`not-this-plugin`；有关的文件在 `file`）
  * - `bad-signature`：`plugin.sig` 不是签名文件的格式，或者核不过，不加载
+ * 装和导入时核包的（需求 0241）：
+ * - `bad-package`：包坏了，不装（`reason`：拆包时的 `bad-zip`、`bad-path`、`symlink`、`special-file`、`duplicate`、
+ *   `too-large`、`too-many-files`，核文件时的 `file-hash`、`missing-file`、`extra-file`、`bad-manifest`……；有关的条目在 `file`）
+ * - `package-mismatch`：包跟总清单的条目对不上（`field`：`file`、`sha256`、`id`、`version`、`fingerprint`、`kind`）
+ * - `impostor`：id 以 `openatelier.` 开头，却没有我们的签名（冒用官方 id）
+ * - `system-not-trusted`：写了 `kind: system`，可我们的签名、总清单里是系统插件这两条不全（本地导入的系统插件也是它）
  */
 export const PLUGIN_DIAGNOSTIC_CODES = [
   'unknown-field',
@@ -366,6 +372,10 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'crashed-during-trial',
   'files-tampered',
   'bad-signature',
+  'bad-package',
+  'package-mismatch',
+  'impostor',
+  'system-not-trusted',
 ] as const;
 
 /** 诊断的种类，见 {@link PLUGIN_DIAGNOSTIC_CODES}。 */

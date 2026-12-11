@@ -37,6 +37,18 @@ export function confirmRiskOf(risk: Risk): ConfirmRisk {
 /** 契约、扩展点的版本：`大.小`，跟插件的版本号无关。 */
 export const contractVersionSchema = z.string().regex(/^\d+\.\d+$/, '要写成 大.小，比如 1.0');
 
+const VERSION_SEPARATOR = '.';
+
+/**
+ * 提供的契约版本够不够要的（设计第 5.2 节「够不够」）：大版本一样、小版本不低于要的。小版本只加不改，大版本变了就是不兼容。
+ * 装时核依赖、推 `requires.plugins`、页面调 host 的服务都用这一份（需求 0241）。两个都要是 `大.小`。
+ */
+export function isContractVersionEnough(provided: string, wanted: string): boolean {
+  const [providedMajor, providedMinor] = provided.split(VERSION_SEPARATOR).map(Number);
+  const [wantedMajor, wantedMinor] = wanted.split(VERSION_SEPARATOR).map(Number);
+  return providedMajor === wantedMajor && (providedMinor ?? 0) >= (wantedMinor ?? 0);
+}
+
 /** 一个方法的声明：入参、出参的 schema，风险等级，以及给开发者和以后的 agent 看的说明。 */
 export interface RpcSpec<
   Input extends z.ZodType = z.ZodType,

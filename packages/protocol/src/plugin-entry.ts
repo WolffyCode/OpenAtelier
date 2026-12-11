@@ -54,3 +54,17 @@ export const pluginEntrySchema = z.object({
 
 /** 总清单里插件的一版，见 {@link pluginEntrySchema}。 */
 export type PluginEntry = z.output<typeof pluginEntrySchema>;
+
+/** 条目里不分平台的那个文件的键：纯 JS 的插件只有它。 */
+export const ANY_PLATFORM = 'any';
+
+/** 插件条目里的一个文件，见 {@link pluginEntrySchema} 的 `files`。 */
+export type PluginEntryFile = PluginEntry['files'][string];
+
+/**
+ * 这台主机该取条目里的哪个文件（设计第 9.1 节）：先找自己的平台（比如 `darwin-arm64`），没有再找 `any`；都没有回
+ * `undefined`。下载和核包都按它挑，只此一份。
+ */
+export function pluginFileOf(entry: PluginEntry, platform: string): PluginEntryFile | undefined {
+  return entry.files[platform] ?? entry.files[ANY_PLATFORM];
+}

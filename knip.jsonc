@@ -9,7 +9,8 @@
   "ignoreBinaries": ["xattr", "iconutil"],
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.ts"],
+      // 记录登记的运行时由打包命令现生成的入口按路径 import（需求 0241），knip 从源码里看不出来
+      "entry": ["scripts/*.ts", "scripts/plugins/record-runtime.ts"],
       // 经机器锁脚本或显式手动命令运行的 Playwright 配置，knip 从命令调用里看不出来
       "playwright": {
         "config": [
