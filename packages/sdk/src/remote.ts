@@ -1,11 +1,5 @@
-import type {
-  ClientId,
-  Cursor,
-  RpcSpec,
-  ServiceContract,
-  ServiceStatus,
-  TopicSpec,
-} from '@openatelier/protocol';
+import type { ClientId, Cursor, RpcSpec, ServiceContract, TopicSpec } from '@openatelier/protocol';
+import type { PluginCaller } from './plugin-api.ts';
 import type { z } from 'zod';
 import type { BivariantFunction } from './bivariant.ts';
 import type { CancelSignal } from './model.ts';
@@ -19,6 +13,17 @@ export interface CallContext {
    * 已经交出去停不下的写照常做完，返回结果照常送回。
    */
   readonly signal: CancelSignal;
+  /**
+   * 后台插件经 `ctx.services.use` 在进程内调时，壳子填的调用方（插件填不了）；经连接来的没有，页面插件的调用方在页面那侧核
+   * （需求 0252 出入第 2 条）。按调用方分权限的内核服务（状态、配置）有它就按它核，不认入参里自报的插件 id。
+   */
+  readonly caller?: PluginCaller;
+}
+
+/** 订阅一个话题时实现拿到的：客户端带来的游标，进程内订时还有调用方（同 {@link CallContext.caller}）。 */
+export interface TopicRequest {
+  readonly cursor: Cursor | undefined;
+  readonly caller?: PluginCaller;
 }
 
 /**
@@ -76,11 +81,7 @@ export interface TopicSubscription<Spec extends TopicSpec> {
 
 /** 一个话题的实现：拿到校验过的参数和订阅方带来的游标，返回开场数据；之后经 `sink` 推增量。 */
 export type TopicImplementation<Spec extends TopicSpec> = BivariantFunction<
-  [
-    args: z.output<Spec['args']>,
-    request: { readonly cursor: Cursor | undefined },
-    sink: TopicSink<Spec>,
-  ],
+  [args: z.output<Spec['args']>, request: TopicRequest, sink: TopicSink<Spec>],
   Promise<TopicSubscription<Spec>>
 >;
 
@@ -94,41 +95,8 @@ export interface ServiceImplementation<Contract extends ServiceContract> {
   };
 }
 
-/** {@link RemoteService.provide} 返回的句柄。 */
-export interface ProvidedService {
-  /**
-   * 改这个服务的可用状态。不可用时调用回 `UNAVAILABLE`、订阅被关掉；变化经 `openatelier.shell/host` 的 `status` 话题推给所有客户端。
-   * 服务常驻：不可用时不撤掉，恢复后客户端自己重订。
-   */
-  setStatus(status: ServiceStatus): void;
-  /** 撤掉这个服务；提供它的插件卸载时自动撤。 */
-  dispose(): Promise<void>;
-}
-
-/**
- * host 的服务调用入口 `ctx.remote`，只在 host 里有。插件后台半在这里提供服务的实现：
- * 客户端的请求经它校验入参、交给实现、校验出参；订阅经它分发给各个客户端，并负责积压和续订。
- */
-export interface RemoteService {
-  /**
-   * 提供一个服务。刚提供时是可用的，要先标成不可用（比如引擎还在启动）就紧接着调返回值的 `setStatus`。
-   * 插件自己的服务名写成 `<插件 id>/<名字>`；短名只有核心和出厂清单里写明的插件能提供。
-   * @throws 服务名不归调用方的插件、同名的服务已经有人提供时
-   */
-  provide<Contract extends ServiceContract>(
-    contract: Contract,
-    implementation: ServiceImplementation<Contract>,
-  ): ProvidedService;
-}
-
 /**
  * host 停的时候最多等这么久：先停插件（等它们 effect 的清理做完），超了就直接退出。插件停下（比如停掉自己起的进程）
  * 要在这之内做完，不然它起的进程会成孤儿。
  */
 export const HOST_STOP_TIMEOUT_MS = 10_000;
-
-declare module 'cordis' {
-  interface Context {
-    remote: RemoteService;
-  }
-}

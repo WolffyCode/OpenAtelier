@@ -6,7 +6,12 @@ import {
   type PluginKind,
   type RegistryEntry,
 } from '@openatelier/protocol';
-import { CARD_COLORS, type CardTypeDefinition, type PluginDiagnostic } from '@openatelier/sdk';
+import {
+  CARD_COLORS,
+  type CardTypeDefinition,
+  type PluginDiagnostic,
+  type RulePlugin,
+} from '@openatelier/sdk';
 import type { Context, Fiber } from 'cordis';
 import { fiberChain } from '../fiber-chain.ts';
 import { createChangeNotifier } from '../notifier.ts';
@@ -72,6 +77,11 @@ function declaredCardTypesOf(entry: RegistryEntry): CardTypeDefinition[] {
   });
 }
 
+/** 核对规则认的插件：是谁、哪一种、清单里要什么（需求 0252：门面、扩展点按它核）。 */
+export function rulePluginOf(entry: RegistryEntry): RulePlugin {
+  return { id: entry.id, kind: entry.kind, requires: entry.page.requires };
+}
+
 /**
  * 页面上的插件表（需求 0106、0250，方案第 1.1 节的 `PluginTable`，原来的插件身份表并进来）：
  * - 注册：提供页面的本机 host 推来的注册表里每个有前端部分的插件，产物清单里的组件、卡片种类登记成「已声明」，代码不跑
@@ -79,6 +89,7 @@ function declaredCardTypesOf(entry: RegistryEntry): CardTypeDefinition[] {
  * - 身份：哪个 fiber 是哪个插件，它登记了什么。身份只由加载器记，插件改不了，所以登记表能放心按它分种类（系统、官方、
  *   个人）；登记表从调用方的 fiber 往上找，不是任何插件登记的（外壳自己、测试直接装的）就没有身份。
  */
+
 export class PluginTable {
   private readonly entries = new Map<PluginId, TableEntry>();
   private readonly byFiber = new WeakMap<Fiber, MutableActivity>();

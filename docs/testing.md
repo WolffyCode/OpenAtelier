@@ -120,7 +120,7 @@ pnpm exec node scripts/with-machine-lock.ts playwright test --config tests/deskt
 
 合并前，在真实页面上把需求文档里的验收标准逐条走一遍（[development.md](development.md#浏览器验收)）。界面由测试构建里的模型调用钩子驱动；以后各个版本也一直用它，不改用命令行。
 
-- **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`）按 `tests/fixtures/plugins/test-build.json` 走真实加载器装第三方插件。`alice.test-cards` 默认启用，提供外壳、持久化、路由、配置与渲染器契约夹具；`alice.test-settings` 默认停用，验证三种设置排法与路由；`alice.demo-backend` 保留两半对接和状态示例。设置夹具由测试 host 报告启停，页面跟随状态；手改配置或点开关均走本机 host。夹具配置分类是 `alice.test-cards`，配置组件只读写自己的分类。
+- **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`）按 `tests/fixtures/plugins/test-build.json` 走真实加载器装第三方插件。`alice.test-cards` 提供外壳、持久化、路由与渲染器契约夹具，只编进测试构建、不打包（它要的渲染器、打开登记表第 2 版 ctx 里没有，入口自己经 `ctx.inject` 拿）；`alice.config-toggle` 是配置夹具，配置分类 `alice.config-toggle`，配置组件只读写自己的分类；`alice.demo-backend` 保留两半对接和状态示例。后两个要后台的测试由 testkit 的 `startHostWithPlugins` 现打包、放进 host 的插件仓；手改配置或点开关均走本机 host。
 - **测试钩子**：页面上的 `globalThis.openatelierTest`，接口写在 `@openatelier/testkit` 的 `TestHook` 里：读画布列表、画布、页签的模型状态，按名字调模型命令，用卡片类型新建卡片，读页面上插件的状态，读日志里的错误。端到端测试经它摆好场景，再从界面核对。
 - **构建隔离**：开发和正式构建不加载测试插件表；开发模式仍提供测试钩子并连接开发 host。`apps/web/build.test.ts` 分别验证正式、开发、测试三种产物，正式构建也没有测试钩子。
 

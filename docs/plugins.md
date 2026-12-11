@@ -6,28 +6,22 @@
 
 ## 一个插件长什么样
 
-一个插件 = 一个目录 + 一张清单 `plugin.json` + 前端半（`src/client/index.ts`）、后台半（`src/host/index.ts`），两半都可以没有。插件是谁、什么版本、贡献了哪些组件只写在清单里（下一节）；代码只导出两样：
+一个插件 = 一个目录 + 一张清单 `plugin.json` + 前端部分（`src/client/index.ts`）、后台部分（`src/host/index.ts`）、两侧共用的声明（`src/shared/index.ts`），都可以没有。插件是谁、什么版本、贡献了哪些组件、要用和提供哪些服务、开了和插了哪些口子都写在清单里（下面「清单 plugin.json」）；两侧入口都只导出一个 `apply`：
 
 ```ts
-/** 要用 ctx 上的哪些服务；它们都就绪了才调 apply。必须是字面量数组。 */
-export const inject = ['components', 'cardTypes', 'settingsTabs', 'app'];
+import type { PagePluginContext } from '@openatelier/sdk';
 
-/** 只收 ctx 一个参数，不收入口传的选项。 */
-export function apply(ctx: Context): void {
+/** 只收 ctx 一个参数，不收入口传的选项；同步登记、不 await。 */
+export function apply(ctx: PagePluginContext): void {
   // 画布上的卡：组件的模型类型 id 要先写进清单的 contributes.components
   ctx.components.register(regexCard);
   ctx.cardTypes.register(regexCardType);
-  // 它自己的设置
-  ctx.components.register(regexSettings);
-  ctx.settingsTabs.register(regexSettingsTab);
 }
 ```
 
-- **不导出 `name`。** 加载器按清单给插件的 fiber 起名，id 只有清单一个出处。
-- **要的应用级信息走服务。** `ctx.app` 是软件的完整版本号、通道、插件接口级别、键盘按哪个系统认；`ctx.self` 是插件自己的 id 和完整版本号。都要写进 `inject`。
-- **`inject` 只写必需的服务。** 名字要在 `sdk` 的 `PLUGIN_SERVICES` 里；本机还没有的，插件一直等着（状态「等待服务」）。可有可无的服务不写进 `inject`，运行时 `ctx.get('名字')` 看有没有。
-
-后台半也是一个插件，`inject: ['remote']`，在 `apply` 里提供服务。
+- **只导出 `apply`。** 加载器按清单给插件的 fiber 起名，id 只有清单一个出处；ctx 上的成员在 `apply` 之前都由加载器挂好，不用声明要哪些（需求 0252）。
+- **两侧 ctx 各有哪些**（sdk 的 `PagePluginContext`、`HostPluginContext`）：都有 `self`（自己的 id、完整版本号）、`app`（软件的版本、通道、这一侧的插件接口级别、键盘按哪个系统认）、`services.use`、`extensions`；前端部分另有 `components`、`cardTypes`；后台部分另有 `services.provide`、`config`（这台 host 的配置）、`secrets`、`paths`。
+- **卡片的模型、视图拿的是画布的 ctx**，不是插件的 ctx：`hosts`、`clipboard`、`config`、`state`、`open` 这些都在上面，不用声明。前端部分在 `apply` 里拿到的服务门面，交给自己的模型、视图用（演示卡把门面放进 `links` 交给视图）。
 
 ## 插件目录规范
 
@@ -37,10 +31,10 @@ plugins/<名字>/                  名字是插件 id 中点后面的部分
 ├── package.json                 @openatelier/plugin-<名字>，不写 version
 ├── README.md                    职责和需求文档入口
 ├── src/
-│   ├── client/index.ts          前端半，只导出 inject、apply
+│   ├── client/index.ts          前端部分，只导出 apply
 │   │   ├── models/              纯模型，单测写在源码旁
 │   │   └── views/               视图和 CSS Modules
-│   ├── host/index.ts            后台半，只导出 inject、apply
+│   ├── host/index.ts            后台部分，只导出 apply
 │   └── shared/index.ts          两半共用的契约和声明
 ├── i18n/                        defineMessages，中英文键相同
 ├── assets/                      有静态资源才建，通过 import 引用
@@ -52,7 +46,7 @@ plugins/<名字>/                  名字是插件 id 中点后面的部分
 - **插件状态在 `apply` 内创建，跟着 fiber 走**，不放模块顶层；需长期保留的状态用配置或状态服务。
 - **登记都在 `apply` 里一次完成**，不等 host 连接、不延迟到回调。以后构建只调用 `apply` 来记录登记，晚登记会让确认页和插件详情缺项。这两条由作者自查。
 - 一插件只有一个前端入口、一个后台入口；要单独区分版本的功能拆成插件。
-- `inject` 是字符串字面量数组，名字来自 SDK 的 `PLUGIN_SERVICES`；该半模型、视图用到的必需服务也写进去。用到了却没声明报错，声明了没用报警告。
+- 要用别人的服务、口子写进清单的 `requires`（`services`、`extensionPoints`），自己名下的不用写；没写就用，`ctx.services.use`、`ctx.extensions.read`、`contribute` 当场抛「没有声明」。
 - 配置从 `src/shared/index.ts` 导出 `config`，分类名等于自己的完整插件 id；核心短名只能由核心声明。当前未接入配置加载的插件不必建这一项。声明必须能静态核对：入口直接导出、按名字导出本地定义或导入值、从 shared 内的相对文件按名字重导出都支持（含别名）；值必须直接调用 `defineConfig({ … })`，顶层 `category` 用字面量或同文件顶层 const 字面量，允许 `as const`。不执行工厂函数、计算或跨文件分类名常量；核对不了时报「无法静态核对 config」。不支持星号导出；分类只在 shared 声明，一个插件只有一类，嵌套 schema 的 category 字段不受此规则约束。
 
 ### 检查和存量基线
@@ -61,7 +55,7 @@ plugins/<名字>/                  名字是插件 id 中点后面的部分
 
 扫描时跳过不含任何仓库文件（已跟踪或没被忽略的新文件）的目录，其余目录仍按插件检查，没有第 2 版清单照常报错。
 
-**卸载了的插件**放在仓库根的 `uninstalled-plugins/`（需求 0253）：第 1 版的 6 个插件和只属于它们的测试，加上等 K6、K11 重写的设置页签旧测试，代码原样留作参考，不维护、不保证能编过，不在 pnpm 工作区里，各项检查、测试、打包、开发 host 都不碰它。重做某个插件时从那里取，照第 2 版写进 `plugins/<名字>/`，取完删掉那边的目录；细则见目录里的 README。
+**卸载了的插件**放在仓库根的 `uninstalled-plugins/`（需求 0253）：第 1 版的 6 个插件和只属于它们的测试，加上等设置的扩展机制、K11 重写的设置页签旧测试，代码原样留作参考，不维护、不保证能编过，不在 pnpm 工作区里，各项检查、测试、打包、开发 host 都不碰它。重做某个插件时从那里取，照第 2 版写进 `plugins/<名字>/`，取完删掉那边的目录；细则见目录里的 README。
 
 源码检查不执行插件：通过词法扫描排除注释，字符串中的示例代码不算能力访问。动态拼接、别名传播、从 navigator 解构属性仍需自查，不把静态检查当隔离机制。词法扫描依赖 `typescript/unstable/ast`，升级 TypeScript 时要复验源码扫描测试。
 
@@ -107,15 +101,17 @@ pnpm install
 | 快捷键                           | 写在组件、弹层的 `shortcuts` 里；自动出现在设置的「快捷键」里，用户能改                                                                                                                       | `tests/fixtures/plugins/test-cards`                                 |
 | 在画布上哪都能按的快捷键         | `ctx.shortcuts.register({ id, title, keys, run })`，列在设置「快捷键」的外壳那一组，跟外壳的键一起查冲突                                                                                      | —                                                                   |
 | 页签右键菜单的中间那段           | 写在组件的 `menus` 里，规矩见下面「右键菜单」                                                                                                                                                 | `tests/fixtures/plugins/test-cards`                                 |
-| 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，命令里调 `ctx.open.request`                                                                                                                                 | `tests/fixtures/plugins/test-cards`、`test-settings`                |
-| 设置页签                         | `ctx.settingsTabs.register(defineSettingsTab(…))`                                                                                                                                             | `tests/fixtures/plugins/test-settings`                              |
+| 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，模型的命令里调画布 ctx 的 `ctx.open.request`                                                                                                                | `tests/fixtures/plugins/test-cards`                                 |
 | 盖在整个窗口上的弹层             | `ctx.overlays.register(defineOverlay(…))`                                                                                                                                                     | —                                                                   |
 | 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`                                                                                                                                           | `tests/fixtures/plugins/test-cards`                                 |
 | 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                                                                                                     | `tests/fixtures/plugins/test-cards`                                 |
 | 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                                                                                                                                                | —                                                                   |
-| 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里；服务名写成 `<插件 id>/<名字>`，名字用短横线写法（比如 `alice.req-board/board`），契约要写版本（`大.小`），放在两半共用的 `src/shared/` 里       | `tests/fixtures/plugins/demo-backend`                               |
-| 插件自己的状态                   | 在 `shared/` 导出 `states`（`defineState` 造的声明的数组），两半用 `ctx.state` 读写                                                                                                           | `tests/fixtures/plugins/demo-backend`                               |
+| 后台服务                         | 后台部分 `ctx.services.provide(契约, 实现)`；服务名写成 `<插件 id>/<名字>`，名字用短横线写法，契约要写版本（`大.小`）、放在 `src/shared/`，清单 `provides.services` 里声明，见下面「服务」    | `plugins/demo-service`、`tests/fixtures/plugins/demo-backend`       |
+| 往别人开的口子里插一条           | 清单 `contributes.extensions` 写静态部分，`apply` 里 `ctx.extensions.contribute(口子, 条目)` 交运行时部分，见下面「扩展点」                                                                   | `plugins/demo-card`、`tests/fixtures/plugins/greeter-takes`         |
+| 插件自己的状态                   | 在 `shared/` 导出 `states`（`defineState` 造的声明的数组）；模型用画布 ctx 的 `ctx.state`，后台部分用状态服务 `openatelier.shell/state`                                                       | `tests/fixtures/plugins/demo-backend`                               |
 | 主题                             | `ctx.themes.register(defineTheme(…))`，每套一种明暗，颜色令牌要给全（`OPTIONAL_THEME_COLOR_NAMES` 里的可以不给，用同一种明暗的内置主题那一份）；`appearance.json` 的 `theme` 写它的 id 就用上 | 外壳的两套内置主题（`packages/client-core/src/appearance/themes/`） |
+
+弹层（`ctx.overlays`）、对话的渲染器和输入区控件（`ctx.chatRenderers`）、文件选择器（`ctx.filePicker`）、主题（`ctx.themes`）、画布上哪都能按的快捷键（`ctx.shortcuts`）这几张登记表还在页面上，内核和内核的测试插件在用，第 2 版插件的 ctx 上没有它们：去留等对话壳子、设置的扩展机制定了再定，到时候开成口子或者撤掉（需求 0252「留到以后」）。插件也还不能往设置里加页签。
 
 **打开场景**（`opens` 的键、`accepts` 里的项、`ctx.open.request` 的 `kind`）跟组件类型一样写成 `<插件 id>/<名字>`。只在自己插件里发、自己接的场景归插件自己（目录树的 `openatelier.files/file`）；几个插件之间都要发、要接的，由 `sdk` 在核心保留的 `openatelier.core/` 下定义，发的和接的都从 `sdk` 拿，谁也不认得谁：
 
@@ -131,7 +127,7 @@ pnpm install
 
 不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（目录树里看文件的卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
 
-设置里的卡和画布上的卡是同一种组件：同一个 `defineComponent`、同一张登记表，只是摆在哪由设置页签写。三种摆法（一张卡、点一项往右开、自己摆左右上下）在 `test-settings` 里都有。
+设置里的卡和画布上的卡是同一种组件：同一个 `defineComponent`、同一张登记表，只是摆在哪由设置页签写（一张卡、点一项往右开、自己摆左右上下三种摆法）。
 
 设置里最右边那张卡撑到窗口右边，前面的照页签写的档位宽（需求 0081）。卡宽了要换排法，用多出来的地方放真信息，不是把同样的东西拉开：视图看自己的 `size.width` 决定怎么排，比如「快捷键」起始那张宽的时候是各处并排的速查，右边开了一处的表、它缩窄以后是列表。`@openatelier/ui` 的设置零件里有并排的面板（`SettingsPanels`、`SettingsPanel`）、能亮一行的表（`SettingsTable`、`SettingsTableRow`、`SettingsTableDetail`），存进配置文件的一项用 `SettingsRow` 的 `configKey` 写出它在文件里的名字。
 
@@ -144,7 +140,7 @@ pnpm install
 - **模型和视图分开。** 状态和操作都在模型里，视图只负责画；卡片、弹层、设置都是这样。
 - **命令的风险按它对应用里的东西（画布上的卡片和页签、文件、配置、对话）有什么影响定。** 不改这些的是 `read`，只动「怎么看」的也算：露出或跳到某一行、展开收起、选中、移动焦点、滚动、搜索和过滤、切页签、切画布、临时放大，这类状态顺手存进了页签内容或画布也一样。改东西但不丢数据的是 `safe`（新开页签、换文件夹、改布局）。另一个窗口在写这张画布时，这个窗口是只读的，画布页签里的模型 `read` 以外的命令一律不执行，只看风险，没有放行名单；弹层和设置里的卡不写画布，建模型时不看只读，只读窗口里照常执行。拿不准时问一句「只读窗口里做了、没存下来，用户会不会以为丢了东西」，会就不是 `read`。每个插件在模型旁边写一张风险表测试守着：用 testkit 的 `commandRisksOf(模型定义)` 读出每条命令的风险，跟表整表比对（`toEqual`），新加的命令没归类就红，不要自己再写一份读风险的帮手（例子见 `packages/workbench/src/settings/system-tabs/models/command-risks.test.ts`）。
 - **出错只影响自己。** 一张卡的模型建不起来、视图画不出来，只在那一张里提示。
-- **只依赖 `@openatelier/sdk` 和 `@openatelier/ui`**（测试另加 `@openatelier/testkit`），不引用别的插件。要用别的插件的能力，走它放在 `ctx` 上的服务或者打开请求。
+- **只依赖 `@openatelier/sdk` 和 `@openatelier/ui`**（测试另加 `@openatelier/testkit`），不引用别的插件。要用别的插件的能力，走它提供的服务（`ctx.services.use`）、它开的口子或者打开请求。
 
 ## 右键菜单
 
@@ -165,27 +161,82 @@ pnpm install
 
 ## 加一个新的位置
 
-想让插件能注册到一个新地方（比如状态栏、命令面板）时，照现有的登记表加一张，不在外壳里给某个组件开后门：
+想让别的插件往一个新地方加东西（比如状态栏、命令面板）时，开一个扩展点，不在外壳里给某个组件开后门：
 
-1. 在 `sdk` 里写 `define…` 和登记表的接口，挂到 `Context` 上。
-2. 在 `client-core` 里写登记表的实现，照 `registries/card-type-registry.ts`：登记用 `ctx.effect`，变了通知界面。
-3. 在 `workbench` 里把登记了的画出来；外壳自己要放在那里的东西，也经同一张表登记。
-4. 在 `tests/fixtures/plugins/` 里放一个用它的测试夹具插件，测装上、卸掉。
+1. 在开口子的那一方的 `src/shared/` 里用 `defineExtensionPoint(名字, { version, entry })` 写口子：名字是 `<自己的 id>/<短名>`，`entry` 是条目静态部分的 zod 结构（打包时读成 JSON Schema 写进产物清单）；运行时部分的类型写在泛型里。
+2. 在清单 `provides.extensionPoints` 里声明：哪一侧（`side`）、一条还是多条（`cardinality`）、`allow`（哪几种插件能插）、`takeover`（同一位置后来的怎么办，见下面「扩展点」）、`risk`、`title`。系统插件开的口子 `allow`、`takeover`、`risk` 必须写。
+3. 读的一方 `ctx.extensions.read(名字)` 拿读者，画登记着的条目；要用某一条时 `load(条目 id)`。
+4. 在 `tests/fixtures/plugins/` 里放用它的夹具插件，测插得进、被拒的拒得掉。
 5. 在上面「能注册到哪些位置」里加一行。
-6. 把位置的名字追加进 `sdk` 的 `PLUGIN_SERVICES`（写 `since`、风险、说明）。插件接口级别照 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 注释的规矩加一，`since` 写加完以后的级别。
-7. 登记表的实现里把每次登记报给插件身份表（`roster.note(调用方的 fiber, 种类, id)`），「已安装」能列出谁登记了什么；要在清单里声明的贡献，在 `sdk` 的 `CONTRIBUTION_KINDS` 里追加一种。
 
 这动的是公开接口，按 [development.md 的协议变更](development.md#协议变更)走。
 
-## 前后两半怎么对接
+## 服务
 
-页面用 `ctx.hosts.proxy(契约)` 调后台，参数写明 `hostId`。每台 host 上登记着的插件只由连接层维护：`ctx.hosts.get(hostId).plugins`（也可按地址或本机连接读取）是那台 host 的注册表，握手给初值，之后跟着 `openatelier.shell/plugins` 的 `registry` 话题变；`null` 是还没报告，`[]` 是确实没有。`pluginApi` 和 `safeMode` 来自握手，断线保留最后的信息，是否在线看 `state`。
+插件之间、插件和内核之间不直接拿对方的对象，一律经壳子里的服务中介（设计第 5 节，需求 0252）。使用方拿到的是**门面**：注册时就建好，提供方起来时把实现挂上、停了摘下，换代时门面不变，使用方不用重建。
 
-两半对不对得上，看那台 host 的注册表里有没有这个插件（需求 0242：原来的两半契约级别作废）。示例计数卡（`tests/fixtures/plugins/demo-backend`）在模型里按它和连接状态算出按钮可用性，视图直接画模型状态。
+**提供**（只有后台部分能提供，页面上还没有页面侧的服务）：
+
+```ts
+// src/shared/index.ts：契约两侧共用
+export const echoContract = defineService('openatelier.demo-service/echo', {
+  version: '1.0',
+  allow: ['system', 'official', 'personal'],
+  methods: { echo: defineRpc({ input, output, risk: 'read', describe: '…' }) },
+  topics: { ticks: defineTopic({ args, snapshot, event, sequence: 'source', describe: '…' }) },
+});
+
+// src/host/index.ts
+const echo = ctx.services.provide(echoContract, { methods: { echo: … }, topics: { ticks: … } });
+echo.setCapability({ available: false, reason: { 'zh-CN': '…', en: '…' } }); // 这台主机这会儿没这项能力
+```
+
+- 清单 `provides.services` 里要声明这个服务（名字、版本、`side: host`、标题）；没声明的、版本跟清单不一样的、已经挂着实现的，`provide` 抛错、记诊断 `undeclared-service`。
+- `capability` 不写就是「有」，门面报 `online`；报 `available: false` 门面变 `unavailable`（带原因），调用回 `UNAVAILABLE`，插件不算起不来。能力会变就随时 `setCapability`（演示服务按配置「假装没有回声」报）。
+- 插件停了实现自动摘掉，门面回 `offline`；不用自己 `withdraw`。
+- 由提供方自己编序号的话题（`sequence: 'source'`）：壳子把游标的 epoch 包上这一代，换了代以后带旧游标来订的，提供方收到的是没游标的请求、回整份，开场原因 `epoch-changed`。
+
+**使用**：清单 `requires.services` 写上服务名和要的版本（硬的、可选的都算），然后 `ctx.services.use(名字)`：
+
+| 哪一侧   | 回什么               | 怎么调                                                                                                    |
+| -------- | -------------------- | --------------------------------------------------------------------------------------------------------- |
+| 前端部分 | `PageServiceFacade`  | `call(方法, { hostId, …入参 })`、`subscribe(话题, { hostId, …参数 }, 监听)`、`status(hostId)`、`onStatus` |
+| 后台部分 | `LocalServiceFacade` | 进程内调同一台 host 上的服务：`call`、`subscribe` 不带 `hostId`，`status()`、`onStatus`                   |
+
+- 在同一个 fiber 里对同一个名字拿到的是同一个对象，换代时也不变；`subscribe`、`onStatus` 记在调 `use` 的那个 fiber 上，它停了（一般是插件停了）自动退订。视图、模型拿插件交来的门面去订时，订阅也记在插件的 fiber 上：用完自己调回的那个函数退订（视图在 `useEffect` 的清理里，模型交给 `ctx.effect`），不然卡关了订阅还挂到插件停。
+- **状态**：`starting`（提供方正在起）、`online`、`updating`（提供方在换代：订阅照「不可用」关掉，新一代挂上回 `online`，带旧游标重订）、`unavailable`（这台主机没这项能力，带原因）、`offline`（提供方没在跑、连接不在线）、`missing`（那台 host 没有这个服务，可选的服务没人提供也是它）、`incompatible`（版本不够 `requires` 要的，带两边的版本）。
+- **谁能调**：门面每次调都按调用方插件的种类（按签名算）核方法上的 `allow`，没有就核服务的 `allow`；不在里面的不发、回 `PERMISSION_DENIED`。契约里标了 `requiresGesture` 的方法，前端部分只能在用户亲手的一次点击、按键里调，不然也回 `PERMISSION_DENIED`。这些防的是诚实的插件没声明就用，不是安全边界。
+- 页面这一侧入参不校验（host 上的提供方按契约核），出参原样交回。
+
+示例计数卡（`tests/fixtures/plugins/demo-backend`）的后台部分经状态服务存数、`provide` 计数服务；它的模型还经画布 ctx 的 `ctx.hosts.proxy(契约)` 调，按 `params.hostId` 和连接状态算按钮可不可用（需求 0242 的两半对接夹具）。每台 host 上登记着的插件由连接层维护：`ctx.hosts.get(hostId).plugins` 是那台 host 的注册表，握手给初值，之后跟着 `openatelier.shell/plugins` 的 `registry` 话题变；`null` 是还没报告，`[]` 是确实没有。
+
+## 扩展点
+
+口子由一方开、别人往里插（设计第 6 节）。条目分两部分：**静态部分**写在贡献方清单的 `contributes.extensions` 里，注册时就进登记表，不跑代码就能列出来；**运行时部分**（函数、组件）贡献方起来以后在 `apply` 里交：
+
+```ts
+// 贡献方：清单里 "contributes": { "extensions": { "openatelier.demo-service/greeters": [{ "id": "whisper", "title": … }] } }
+ctx.extensions.contribute<GreetersPoint>('openatelier.demo-service/greeters', {
+  id: 'whisper',
+  title: { 'zh-CN': '悄悄说', en: 'Whisper' },
+  greet: (text) => text,
+});
+
+// 读的一方
+const greeters = ctx.extensions.read<GreetersPoint>('openatelier.demo-service/greeters');
+greeters.items(); // 现在登记着的：静态部分、归谁、isLoaded
+const chosen = await greeters.load('whisper'); // 只叫醒这一条的贡献方，回静态部分加运行时部分；没有这一条回 undefined
+```
+
+- `read`、`contribute` 的口子要写进清单 `requires.extensionPoints`（自己开的口子不用）。`contribute` 只收清单里静态声明了的那一条（同口子、同 `id`）。
+- `subscribe` 有增减就通知；`activate()` 叫醒全部贡献方，少用。贡献方停了运行时部分自动撤，静态部分留着。
+- 两侧各一份登记表：口子开在哪一侧（`side`），就在哪一侧读、插。
+- **注册时每次都核**（sdk 的 `plugin-rules`，装的时候也用同一套）：贡献方 `requires.extensionPoints` 写了这个口子、版本够；种类在口子的 `allow` 里；静态部分对得上口子的 `entry`；`takeover` 是 `declared` 的口子里，同一位置有系统、官方插件的条目时，要写 `"takes": "<它的 id>"` 才能顶替，没写的拒；`never` 的口子里已经有人的，后来的拒；`open` 的口子不限。被拒的只是那一条不登记（记诊断 `extension-rejected`，写清口子、原因、撞了谁），插件其余部分照常登记。
+- 同一位置有几条时，按种类系统 → 官方 → 个人排，挑排在后面的（写了 `takes` 的个人插件顶替内置的那条）。
 
 ## 系统剪贴板
 
-前端入口的 `inject` 加上 `clipboard`，模型命令通过 `ctx.clipboard.writeText(text)` 写当前客户端设备的系统剪贴板；浏览器页面和 Mac 客户端共用接口，只写文字、不读取，服务风险为 `safe`。视图只派发模型命令，不直接访问 `navigator.clipboard`。
+模型命令通过画布 ctx 的 `ctx.clipboard.writeText(text)` 写当前客户端设备的系统剪贴板；浏览器页面和 Mac 客户端共用接口，只写文字、不读取，服务风险为 `safe`。视图只派发模型命令，不直接访问 `navigator.clipboard`。
 
 完整例子见 `tests/fixtures/plugins/demo-backend/src/client/models/counter.ts` 的 `copyCount`：命令声明 `risk: 'read'`、`runsInGesture: true`，实现先调用剪贴板，再捕获 `RemoteError` 保存失败状态，由视图按字典提示；普通编程错误继续抛出。不要在视图用 `void model.dispatch(...)` 时遗漏平台失败的处理。
 
@@ -212,13 +263,13 @@ export const config = defineConfig({
 });
 ```
 
-模型从 shared 导入声明，调用 `ctx.config.get(config)`、`ctx.config.update(config, changes)`、`ctx.config.watch(config, listener)`；`host` 范围的分类在页面上经 `ctx.config.forHost(hostId)` 写明哪台再调这几个方法，混用在类型上编不过、运行时也抛。配置值或者问题变化都会通知；观察返回取消函数，模型用 `ctx.effect` 管它。入口的 `inject` 加上 `config`。设置行用 `SettingsRow.configKey` 标出文件中的项名。真实加载与持久化的验证见 `tests/fixtures/plugins/test-cards` 的配置组件。
+模型从 shared 导入声明，调用 `ctx.config.get(config)`、`ctx.config.update(config, changes)`、`ctx.config.watch(config, listener)`；`host` 范围的分类在页面上经 `ctx.config.forHost(hostId)` 写明哪台再调这几个方法，混用在类型上编不过、运行时也抛。配置值或者问题变化都会通知；观察返回取消函数，模型用 `ctx.effect` 管它。后台部分用自己 ctx 上的 `ctx.config`（这台 host 的配置，主机范围、窗口范围的都收）。设置行用 `SettingsRow.configKey` 标出文件中的项名。真实加载与持久化的验证见 `tests/fixtures/plugins/config-toggle`。
 
 host 在插件启用、清单兼容且允许运行时加载 shared，登记配置后再起后台半；只有前端半的插件也能用。文件是 `config/plugins/<插件 id>.json`，首次写入带 `version` 和指向 `schemas/<插件 id>.schema.json` 的 `$schema`。手改文件会同步到页面，写错的项用默认值并报告问题。
 
 插件停用时撤掉登记、保留文件；重新启用读回。后台半失败或重新加载不撤配置。声明不是 `defineConfig` 的结果、分类名不等于自己的 id，记配置诊断并跳过这一类。`shared` 本身加载失败（import 抛错，`defineConfig`、`defineState` 在定义时就抛错都算）记 `load-failed`（`field: shared`），配置和状态都登记不上，插件仍照常加载。重新加载只重来登记失败的那一样，登记好了的不撤。
 
-权限由发起调用的一端按真实插件身份检查，组件模型也认到登记它的插件名下：所有插件能读核心分类（`general`、`keybindings`、`models`、`appearance`、`plugins`），只有出厂角色为 `system` 的插件能写；插件分类仅其自己能读写，越界抛 `PERMISSION_DENIED`。核心调用不限制。这是受信任插件之间防误用的约定，不是恶意代码隔离。
+权限由发起调用的一端按真实插件身份检查，组件模型也认到登记它的插件名下：所有插件能读核心分类（`general`、`keybindings`、`models`、`appearance`、`plugins`），只有系统插件能写；插件分类仅其自己能读写，越界抛 `PERMISSION_DENIED`。核心调用不限制。这是受信任插件之间防误用的约定，不是恶意代码隔离。
 
 插件自己记的、只在这台机器上有意义的东西（最近打开、上次的位置）不放进配置，放进下一节的状态。
 
@@ -229,7 +280,7 @@ host 在插件启用、清单兼容且允许运行时加载 shared，登记配�
 | 放哪               | 放什么                                     | 存在哪                                                        |
 | ------------------ | ------------------------------------------ | ------------------------------------------------------------- |
 | 配置 `ctx.config`  | 用户要查看、手改、同步的设置               | host 的 `config/`，能手改                                     |
-| 状态 `ctx.state`   | 插件自己记的、只在这台机器上有意义的       | host 的 `state/<插件 id>/<状态名>.json`，重开还在，两半都能用 |
+| 状态 `ctx.state`   | 插件自己记的、只在这台机器上有意义的       | host 的 `state/<插件 id>/<状态名>.json`，重开还在，两侧都能用 |
 | 模型的 `persisted` | 页签自己的内容（这一页签的输入、滚动位置） | 客户端本地，跟 host 不走                                      |
 
 在 `src/shared/index.ts` 用 `defineState` 声明，导出名固定是 `states`（一个数组）。归哪个插件由框架从调用方认，声明里不写插件 id：
@@ -246,7 +297,7 @@ export const recentFolders = defineState({
 export const states = [recentFolders];
 ```
 
-两半都 import 这份声明当键，入口的 `inject` 加上 `state`：
+模型 import 这份声明当键，用画布 ctx 的 `ctx.state`：
 
 ```ts
 const folders = ctx.state.get(recentFolders); // 同步；没存过、读不懂时是默认值
@@ -264,13 +315,9 @@ await ctx.state.update(recentFolders, (current) => [...current, folder].slice(-5
 - host 在插件该跑的时候读 `shared`、登记 `states`，然后才起后台半；只有前端半的插件也登记。停用就撤，文件留着。`states` 不是数组、里面有不是 `defineState` 造的、名字重复，记诊断 `invalid-manifest`（`field: states`），整份不登记，插件照装。
 - 认不出调用方是哪个插件的（外壳、核心代码）回 `PERMISSION_DENIED`：状态只有插件能用。
 
-完整例子见 `tests/fixtures/plugins/demo-backend` 的后台半。
+后台部分用状态服务：`ctx.services.use('openatelier.shell/state')`（清单 `requires.services` 写上），按 `{ plugin, name }` 调 `get`、`update`，订 `changes`。完整例子见 `tests/fixtures/plugins/demo-backend` 的后台部分。
 
 单测用 `@openatelier/testkit` 的 `createMemoryState()`，交给 `createTestModel` 的服务选项 `state`：读、校验、冻结跟真的走同一套，值变了才通知 `watch` 的；`write(声明, 值)` 当别的窗口改了，`failNextUpdate(error)` 让下一次 `update` 失败（比如离线的 `UNAVAILABLE`）。
-
-## 还没有的
-
-从目录安装、按版本加载、热重载随插件机制往后做；做好以后换的是怎么装，上面的写法不变。
 
 ## 插件怎么装上
 
@@ -282,7 +329,7 @@ host 起来时先整理插件仓（清孤儿、移除总清单里撤下的系统
 
 **仓库插件**（只在开发版里有）：开发入口 `apps/host/src/main.ts` 把仓库 `plugins/` 下第 2 版的插件构建到数据目录的 `plugins/repo-builds/<id>/<代数>/`（跟打包同一条构建，不签名），登记成来源 `repo` 的插件；改了源码就重新构建、换一个代数，页面跟着重新取。打包入口不 import 这段，正式包、测试包里没有这条路（打包检查核）。
 
-服务名的归属：插件只能提供自己名下的 `<插件 id>/<名字>`。
+服务、口子归谁：插件只能 `provide` 自己清单 `provides.services` 里声明了的服务（名字在自己名下）；注册时按产物清单给每个服务建门面槽、登记口子和条目，见上面「服务」「扩展点」。
 
 ### 页面
 
@@ -293,11 +340,11 @@ host 起来时先整理插件仓（清孤儿、移除总清单里撤下的系统
 ### 测试里
 
 - 页面这边：`@openatelier/testkit` 的 `installTestPlugins`、`createTestChatRenderers().install` 让假本机 host 的注册表里多一条，加载器照常按地址取（测试的 import 查表）、起名、挂身份。
-- host 这边：testkit 的 `installPluginFixture`、`startHostWithPlugins` 把夹具的后台部分现构建、直接放进插件仓，host 照真的装载路登记它（K6 换成打包再装）。只测协议、不测插件的测试入口用 `@openatelier/host-core/test-services` 的 `testOnlyServices` 把服务直接挂在 host 上。
+- host 这边：testkit 的 `placePluginFixture`、`startHostWithPlugins` 把夹具用 `packPluginFixture` 现打成包、直接放进插件仓（记成本地导入），host 照真的装载路登记它；要签名的系统、官方插件，`apps/host/src/testing/plugin-store-hosts.ts` 签上测试钥匙再放。只测协议、不测插件的测试入口用 `@openatelier/host-core/test-services` 的 `testOnlyServices` 把服务直接挂在 host 上。
 
 ## 第 2 版：插件包和打包命令
 
-插件机制第二版不再把插件编进软件：一个插件的一个版本打成一个签了名的 `.oaplugin` 包（zip），发到 GitHub Release，主机下载、核过以后装进插件仓（[specs/0241](specs/0241-skeleton-package.md)）。这一节写的是集成分支 `next/plugin-skeleton` 上已经有的打包这一半；上面各节说的第 1 版清单和装载方式，由换上新装载的那份需求（K3）整个换成第 2 版。
+插件机制第二版不再把插件编进软件：一个插件的一个版本打成一个签了名的 `.oaplugin` 包（zip），发到 GitHub Release，主机下载、核过以后装进插件仓（[specs/0241](specs/0241-skeleton-package.md)）。这一节写的是打包这一半。
 
 **插件目录**：源清单 `plugin.json` 写 `"formatVersion": 2`，字段见 `packages/protocol/src/plugin-manifest.ts` 的 `sourceManifestSchema`；`package.json` 的 `exports` 定入口——`.` 是前端部分，`./host` 是后台部分，`./shared` 是 `shared.js`（只许声明：契约、配置分类、状态），有哪个入口就有哪一部分。
 

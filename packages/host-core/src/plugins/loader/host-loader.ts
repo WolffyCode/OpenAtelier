@@ -1,11 +1,15 @@
-import { PLUGIN_MAX_FAILURES, type PluginDiagnostic } from '@openatelier/sdk';
+import {
+  PLUGIN_MAX_FAILURES,
+  type HostPluginContext,
+  type PluginDiagnostic,
+} from '@openatelier/sdk';
 import type { Context, Fiber, Logger } from 'cordis';
 import type { HostTimers } from '../../timers.ts';
 import { messageOf } from '../../remote/errors.ts';
-import { ServiceNotOwnedError } from '../service-ownership.ts';
+import { UndeclaredServiceError } from '../../services/host-services.ts';
 
 /** 后台部分这会儿在哪一步。`starting` 是在加载模块、等 `apply` 跑完。 */
-export type HostLoaderPhase = 'stopped' | 'starting' | 'running' | 'waiting' | 'failed';
+export type HostLoaderPhase = 'stopped' | 'starting' | 'running' | 'failed';
 
 /** 后台部分现在的样子，插件服务据此报状态。 */
 export interface HostLoaderSnapshot {
@@ -16,7 +20,7 @@ export interface HostLoaderSnapshot {
 }
 
 /**
- * 一次 {@link HostLoader.load} 的结果：起好了（`running`，或者旧写法的入口在等它 `inject` 的服务）；这一次没起来（之后照退避
+ * 一次 {@link HostLoader.load} 的结果：起好了；这一次没起来（之后照退避
  * 重起，连着失败到了次数再交 `onFailed`）；还没有结果就被停掉了。
  */
 export type LoadOutcome =
@@ -41,12 +45,8 @@ export interface HostLoaderParts {
   readonly onFailed: (problem: PluginDiagnostic) => void;
 }
 
-/**
- * 后台部分的入口：第 2 版只导出 `apply`，ctx 成员在它之前都挂好了；测试夹具还是旧写法、自己导出 `inject`（cordis 等这些服务
- * 来了才 `apply`），K6 把夹具换成新写法时删掉这条读法（需求 0238「旧东西由谁删」）。
- */
+/** 后台部分的入口：第 2 版只导出 `apply`，ctx 成员在它之前都挂好了（需求 0250、0252）。 */
 interface HostPluginModule {
-  readonly inject: readonly string[] | Readonly<Record<string, unknown>>;
   readonly apply: (ctx: Context) => unknown;
 }
 
@@ -58,49 +58,30 @@ const STABLE_RUN_MS = 60_000;
 // 一次起：import 加 apply 这么久没完算失败（设计第 4.3 节）
 const START_TIMEOUT_MS = 30_000;
 const MS_PER_SECOND = 1000;
-
-function isStringArray(value: unknown): value is readonly string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string');
-}
-
-function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+// 第 2 版后台 ctx 里由内核在根上提供的成员（需求 0238「设计」第 5 条）：入口不写 inject，由加载器替它声明，cordis 才让它读；
+// self、secrets、services、extensions 挂在插件自己的隔离上下文上，不用声明
+const KERNEL_MEMBERS = [
+  'app',
+  'paths',
+  'config',
+] as const satisfies readonly (keyof HostPluginContext)[];
 
 /**
  * 认出后台部分的模块。
- * @throws 没导出 `apply` 函数、导出的 `inject` 不是服务名的数组或 cordis 的写法时
+ * @throws 没导出 `apply` 函数时
  */
 function hostModuleOf(loaded: unknown): HostPluginModule {
-  if (!isPlainObject(loaded)) {
-    throw new Error('后台部分的入口要导出 apply');
-  }
-  const { inject, apply } = loaded;
+  const isModule = typeof loaded === 'object' && loaded !== null;
+  const apply: unknown = isModule ? Reflect.get(loaded, 'apply') : undefined;
   if (typeof apply !== 'function') {
     throw new Error('后台部分的入口没有导出 apply 函数');
   }
-  if (inject === undefined) {
-    return { inject: [], apply: (ctx) => Reflect.apply(apply, undefined, [ctx]) };
-  }
-  if (!isStringArray(inject) && !isPlainObject(inject)) {
-    throw new Error('后台部分的入口导出的 inject 要是服务名的数组');
-  }
-  return { inject, apply: (ctx) => Reflect.apply(apply, undefined, [ctx]) };
-}
-
-// cordis 的 inject 有两种写法：名字的数组，或者 { 名字: { required: false } }；只有必需的才会挡住 apply
-function requiredServicesOf(inject: HostPluginModule['inject']): string[] {
-  if (isStringArray(inject)) {
-    return [...inject];
-  }
-  return Object.entries(inject)
-    .filter(([, options]) => !(isPlainObject(options) && options['required'] === false))
-    .map(([name]) => name);
+  return { apply: (ctx) => Reflect.apply(apply, undefined, [ctx]) };
 }
 
 function diagnosticOfFailure(error: unknown): PluginDiagnostic {
-  if (error instanceof ServiceNotOwnedError) {
-    return { code: 'service-not-owned', params: { service: error.service } };
+  if (error instanceof UndeclaredServiceError) {
+    return { code: 'undeclared-service', params: { service: error.service } };
   }
   return { code: 'apply-failed', params: { message: messageOf(error) } };
 }
@@ -121,7 +102,6 @@ export class HostLoader {
   private failures = 0;
   private diagnostics: readonly PluginDiagnostic[] = [];
   private fiber: Fiber | undefined;
-  private requiredServices: readonly string[] = [];
   // 每次要起（load、退避重起）领一个号；超时、被停掉时换号，排着的、迟到的那一次认出自己已经作废，不再建 fiber
   private attempt = 0;
   private cancelRetry: (() => void) | undefined;
@@ -151,7 +131,7 @@ export class HostLoader {
    * 才能再起。
    */
   load(): Promise<LoadOutcome> {
-    if (this.phase === 'running' || this.phase === 'waiting') {
+    if (this.phase === 'running') {
       return Promise.resolve({ kind: 'started' });
     }
     const [lastProblem] = this.diagnostics;
@@ -180,15 +160,6 @@ export class HostLoader {
     });
   }
 
-  /** cordis 报这个 fiber 的状态变了（要的服务来了、走了，或者重新 `apply` 抛错）：重新认一遍。 */
-  refresh(): void {
-    this.enqueue(async () => {
-      if (this.fiber !== undefined && this.phase !== 'starting') {
-        await this.settle(this.fiber);
-      }
-    }).catch((error: unknown) => this.parts.logger.error('%s', messageOf(error)));
-  }
-
   private enqueue(task: () => Promise<void>): Promise<void> {
     const next = this.queue.then(task);
     // 一件出错不卡住后面的：错误照样交给这次的调用方
@@ -205,8 +176,7 @@ export class HostLoader {
   }
 
   private async launch(attempt: number): Promise<void> {
-    const isUnderWay = this.phase === 'running' || this.phase === 'waiting';
-    if (isUnderWay || attempt !== this.attempt) {
+    if (this.phase === 'running' || attempt !== this.attempt) {
       return;
     }
     this.cancelRetry = undefined;
@@ -243,10 +213,9 @@ export class HostLoader {
     if (attempt !== this.attempt) {
       return 'done';
     }
-    this.requiredServices = requiredServicesOf(module.inject);
     const started = this.parts.scope.plugin({
       name: this.parts.id,
-      inject: module.inject,
+      inject: [...KERNEL_MEMBERS],
       apply: module.apply,
     });
     // cordis 的 plugin() 返回的是在 fiber 外面再包一层、能直接 await 的对象，跟插件上下文里的 ctx.fiber 不是同一个；
@@ -256,7 +225,7 @@ export class HostLoader {
     return 'done';
   }
 
-  // `await` 只在 apply 抛错时失败；没抛错时要的服务都在就是起好了，缺了就还在等
+  // `await` 只在 apply 抛错时失败，没抛错就是起好了
   private async settle(fiber: Fiber): Promise<void> {
     try {
       await fiber.await();
@@ -271,35 +240,15 @@ export class HostLoader {
     if (this.fiber !== fiber) {
       return;
     }
-    // cordis 每报一次状态变化都会再认一遍：只有从没起好变成起好才算一次「起好」
-    const hasStartedBefore = this.phase === 'running' || this.phase === 'waiting';
-    const waiting = this.waitingDiagnostics();
-    if (waiting.length > 0) {
-      this.cancelStableTimer?.();
-      this.diagnostics = waiting;
-      this.update('waiting');
-      this.settleLoad({ kind: 'started' });
-      this.reportStarted(hasStartedBefore);
-      return;
-    }
     this.diagnostics = [];
     this.update('running');
     this.settleLoad({ kind: 'started' });
-    this.reportStarted(hasStartedBefore);
+    this.parts.onStarted();
     this.cancelStableTimer?.();
     this.cancelStableTimer = this.parts.timers.schedule(() => {
       this.failures = 0;
       this.parts.onChange();
     }, STABLE_RUN_MS);
-  }
-
-  // 只有旧写法的入口会等服务：它 inject 的、现在没人提供的
-  private waitingDiagnostics(): PluginDiagnostic[] {
-    const absent = this.requiredServices.filter((name) => this.parts.scope.get(name) === undefined);
-    if (absent.length === 0) {
-      return [];
-    }
-    return [{ code: 'waiting-for-service', params: { services: absent.join(', ') } }];
   }
 
   private fail(diagnostic: PluginDiagnostic): void {
@@ -321,12 +270,6 @@ export class HostLoader {
     this.cancelRetry = this.parts.timers.schedule(() => {
       this.scheduleLaunch();
     }, delay);
-  }
-
-  private reportStarted(hasStartedBefore: boolean): void {
-    if (!hasStartedBefore) {
-      this.parts.onStarted();
-    }
   }
 
   private settleLoad(outcome: LoadOutcome): void {

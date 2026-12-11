@@ -190,6 +190,7 @@ export {
   type PageActivatorOptions,
 } from './plugins/page-activator.ts';
 export { PageLoader, type PageLoaderOptions } from './plugins/page-loader.ts';
+export { startPagePlugins, type PagePluginsParts } from './plugins/page-plugins.ts';
 export {
   PluginTable,
   type PluginActivity,
@@ -199,6 +200,7 @@ export {
 export {
   createTestLocalHost,
   createTestPageLoader,
+  provideTestPageKernel,
   testPageFileUrl,
   testRegistryEntryOf,
   TEST_PAGE_ORIGIN,

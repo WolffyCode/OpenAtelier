@@ -1,8 +1,7 @@
-// 插件机制的 host 契约测试（需求 0107、0242）：插件现构建放进数据目录的插件仓，起真实的 host 进程（入口
+// 插件机制的 host 契约测试（需求 0107、0242、0252）：插件现打包放进数据目录的插件仓，起真实的 host 进程（入口
 // testing/example-host.ts），直接收发协议帧；host 照真的装载路（读插件仓 → 加载前核 → 按版本目录 import）登记它们
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { installedFileOf } from '@openatelier/host-core/install-fixture';
 import {
   PLUGIN_API_LEVELS,
   pluginsContract,
@@ -10,6 +9,7 @@ import {
   z,
   type RegistryEntry,
 } from '@openatelier/sdk';
+import { installedFileOf } from '@openatelier/host-core/place-package';
 import {
   frameOf,
   removePluginHome,
@@ -30,7 +30,7 @@ import {
 } from './testing/protocol-session.ts';
 
 const LAB_ENTRY = new URL('testing/example-host.ts', import.meta.url);
-// 现构建三个插件、起真实进程，机器忙时要十几秒
+// 现打三个包、起真实进程，机器忙时要十几秒
 const HOST_START_TIMEOUT_MS = 60_000;
 const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
 const registryTopic = pluginsContract.topics.registry;
@@ -94,20 +94,20 @@ describe('插件机制（真实 host 进程）', () => {
       generation: 1,
       kind: 'personal',
       origin: 'local',
-      page: { parts: ['host', 'shared'] },
+      page: { parts: ['page', 'style', 'host', 'shared'] },
     });
   });
 
-  test('个人插件登记着、后台部分启动时不起，页面要了才起（需求 0250）', () => {
+  test('个人插件登记着、后台部分启动时不起，页面要了才起；没起时门面槽报 offline（需求 0250、0252）', () => {
     expect(entryIn(firstWelcome.plugins, DEMO_BACKEND.id)).toBeDefined();
-    expect(firstWelcome.services[DEMO_BACKEND.service]).toBeUndefined();
+    expect(firstWelcome.services[DEMO_BACKEND.service]).toMatchObject({ state: 'offline' });
     expect(welcome.services[DEMO_BACKEND.service]).toMatchObject({ state: 'online' });
   });
 
-  test('冒用别人服务名的插件起不来，日志写明是哪个服务；demo-backend 的服务不受影响', async () => {
+  test('清单里没声明就去提供别人服务名的插件起不来，日志写明是哪个服务；demo-backend 的服务不受影响（需求 0252）', async () => {
     expect(welcome.services[DEMO_BACKEND.service]).toMatchObject({ state: 'online' });
     const line = await waitUntil(() => logLineWith(host, IMPOSTOR_ID), '日志里记下冒名的插件');
-    expect(line).toContain(`插件 ${IMPOSTOR_ID} 只能提供自己名下的服务`);
+    expect(line).toContain(`插件 ${IMPOSTOR_ID} 的清单里没有声明提供服务 ${DEMO_BACKEND.service}`);
   });
 
   test('apply 抛错的插件：日志写明原因，别的插件照常', async () => {

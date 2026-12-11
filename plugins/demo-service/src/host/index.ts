@@ -1,12 +1,7 @@
 // 演示服务的后台部分（需求 0243，设计第 13.1 节）：启动就跑，提供回声服务，自己往「回声的说法」里插 plain
 import { configContract, RemoteError, type CapabilityReport } from '@openatelier/sdk';
-import type { HostPluginContext, ProvidedService } from '@openatelier/sdk/plugin-context';
-import {
-  demoServiceConfig,
-  echoContract,
-  greetersPoint,
-  type GreetersPoint,
-} from '../shared/index.ts';
+import type { HostPluginContext, ProvidedService } from '@openatelier/sdk';
+import { config, echoContract, greetersPoint, type GreetersPoint } from '../shared/index.ts';
 import { createTicks } from './ticker.ts';
 
 type ConfigContract = typeof configContract;
@@ -24,13 +19,13 @@ const NO_ECHO: CapabilityReport = {
 // 能力按配置报：开着「假装没有」就报没这项能力，关掉报有（设计第 5.3 节「能变」）。读不出的配置当没开
 function followPretendNoEcho(ctx: HostPluginContext, echo: ProvidedService): void {
   const report = (values: Readonly<Record<string, unknown>>): void => {
-    const parsed = demoServiceConfig.schema.safeParse(values);
+    const parsed = config.schema.safeParse(values);
     const isPretending = parsed.success && parsed.data.pretendNoEcho;
     echo.setCapability(isPretending ? NO_ECHO : HAS_ECHO);
   };
   ctx.services.use<ConfigContract>(configContract.name).subscribe(
     'values',
-    { category: demoServiceConfig.category },
+    { category: config.category },
     {
       onOpening: ({ data }) => report(data.values),
       onEvent: (data) => report(data.values),

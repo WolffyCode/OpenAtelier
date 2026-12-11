@@ -1,5 +1,5 @@
 import type { EntryOf, ExtensionPointReader } from '@openatelier/sdk';
-import type { PageServiceFacade } from '@openatelier/sdk/plugin-context';
+import type { PageServiceFacade } from '@openatelier/sdk';
 import type { EchoContract } from '@openatelier/plugin-demo-service/shared';
 import type { BadgesPoint } from '../../shared/index.ts';
 

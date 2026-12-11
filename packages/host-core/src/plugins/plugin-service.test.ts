@@ -20,12 +20,14 @@ import {
   RemoteError,
   z,
   type Context,
+  type HostPluginContext,
   type PluginSelf,
   type RegistryEntry,
   type SecretRef,
 } from '@openatelier/sdk';
 import { Context as CordisContext } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { hostAppInfoOf, hostPathsOf } from '../app-info.ts';
 import { HostConfigService } from '../config/host-config.ts';
 import { RemoteHub } from '../remote/remote-hub.ts';
 import { SecretStore } from '../secrets/secret-store.ts';
@@ -40,9 +42,16 @@ const PERMISSION_BITS = 0o777;
 const VERSION = '1.2.0-beta';
 const TABLE = Symbol.for('openatelier.test.plugin-parts');
 
+// 后台部分拿到的 ctx：第 2 版的成员，加上 cordis 上下文本身（认 fiber、起子 fiber 用）
+type HostCtx = HostPluginContext & Omit<Context, keyof HostPluginContext>;
+
+// 子插件的 apply 拿到的是 cordis 的 Context：ctx.services 由插件服务挂在后台部分的作用域上，类型里没有，按值认
+function isHostCtx(ctx: Context): ctx is Context & HostCtx {
+  return Reflect.get(ctx, 'services') !== undefined;
+}
+
 interface HostPart {
-  readonly inject: readonly string[];
-  readonly apply: (ctx: Context) => unknown;
+  readonly apply: (ctx: HostCtx) => unknown;
 }
 
 interface PluginShape {
@@ -50,6 +59,8 @@ interface PluginShape {
   readonly kind?: PluginKind;
   readonly generation?: number;
   readonly host?: HostPart;
+  /** 产物清单里声明提供的 host 侧服务（版本 1.0，没有方法和话题）。 */
+  readonly services?: readonly string[];
   readonly shared?: () => Promise<unknown>;
   readonly hasPage?: boolean;
 }
@@ -69,7 +80,6 @@ const HOST_SOURCE = (
   key: string,
 ) => `const part = globalThis[Symbol.for('openatelier.test.plugin-parts')].get(${JSON.stringify(key)});
 part.evaluations += 1;
-export const inject = part.inject;
 export function apply(ctx) { return part.apply(ctx); }
 `;
 const SHARED_SOURCE = (
@@ -82,10 +92,18 @@ export const states = declared.states;
 // 跟别处共用一份测试用的产物清单（protocol 的 testProductManifestOf），只换 id、几部分、文件表和版本
 // 系统插件的产物清单带 startup（打包时自动带出来的，设计第 4.2 节）
 function manifestOf(
-  id: string,
+  shape: Pick<PluginShape, 'id' | 'kind' | 'services'>,
   parts: readonly PluginPart[],
-  kind: PluginKind = 'personal',
 ): ProductManifest {
+  const { id, kind = 'personal', services = [] } = shape;
+  const provided = services.map((name) => ({
+    name,
+    version: '1.0',
+    side: 'host',
+    title: name,
+    contract: { name, version: '1.0', methods: {}, topics: {} },
+  }));
+  const base = productManifestSchema.parse(testProductManifestOf());
   return productManifestSchema.parse(
     testProductManifestOf({
       id,
@@ -93,6 +111,7 @@ function manifestOf(
       categories: [],
       pluginApi: {},
       parts: [...parts],
+      registrations: { ...base.registrations, services: provided },
       activation: kind === 'system' ? ['startup'] : [],
       files: Object.fromEntries(parts.map((part) => [`${part}.js`, '0'.repeat(64)])),
       fingerprint: 'test',
@@ -130,7 +149,7 @@ async function candidateOf(
     origin: 'local',
     generation: shape.generation ?? 1,
     directory,
-    manifest: manifestOf(shape.id, parts, shape.kind),
+    manifest: manifestOf(shape, parts),
     evaluations: () => hostPart.evaluations,
   };
 }
@@ -153,12 +172,15 @@ async function startPlugins(
 ) {
   const home = options.home ?? (await mkdtemp(join(tmpdir(), 'oa-plugins-')));
   const root = new CordisContext();
+  root.provide('app', hostAppInfoOf(VERSION));
+  root.provide('paths', hostPathsOf(home));
   const config = new HostConfigService(root, {
     home,
     timers: SYSTEM_TIMERS,
     ownerOf: (fiber) => plugins.identityOf(fiber),
   });
   const state = new HostStateService(root, { home, ownerOf: (fiber) => plugins.identityOf(fiber) });
+  const hub = new RemoteHub();
   const plugins = new PluginService({
     root,
     home,
@@ -170,6 +192,8 @@ async function startPlugins(
     config,
     state,
     secrets: new SecretStore({ home, logger: root.logger('secrets') }),
+    hub,
+    hostEpoch: 'epoch-test',
   });
   await config.start();
   if (options.disabled !== undefined) {
@@ -179,7 +203,6 @@ async function startPlugins(
     );
     await config.category('plugins').reload();
   }
-  const hub = new RemoteHub(root, (ctx, name) => plugins.assertCanProvide(ctx, name));
   await plugins.start();
   cleanups.push(async () => {
     await plugins.stop();
@@ -199,13 +222,19 @@ function service(name: string) {
   return defineService(name, { version: '1.0', methods: {}, topics: {} });
 }
 
-function providing(name: string, seen?: Context[]): HostPart {
+// 后台部分提供一个服务，清单里也声明了它
+function providing(
+  name: string,
+  seen?: HostCtx[],
+): { readonly host: HostPart; readonly services: readonly string[] } {
   return {
-    inject: ['remote'],
-    apply(ctx: Context) {
-      seen?.push(ctx);
-      ctx.remote.provide(service(name), { methods: {}, topics: {} });
+    host: {
+      apply(ctx: HostCtx) {
+        seen?.push(ctx);
+        ctx.services.provide(service(name), { methods: {}, topics: {} });
+      },
     },
+    services: [name],
   };
 }
 
@@ -215,12 +244,12 @@ describe('从版本目录起后台部分（需求 0242）', () => {
     const candidate = await candidateOf(await scratch(), {
       id: 'alice.good',
       host: {
-        inject: ['remote', 'self'],
-        apply(ctx: Context) {
+        apply(ctx: HostCtx) {
           seen.push(ctx.self);
-          providing('alice.good/echo').apply(ctx);
+          providing('alice.good/echo').host.apply(ctx);
         },
       },
+      services: ['alice.good/echo'],
     });
     const { home, hub, plugins } = await startPlugins([candidate]);
     expect(seen).toEqual([]);
@@ -238,8 +267,7 @@ describe('从版本目录起后台部分（需求 0242）', () => {
     const keeper = await candidateOf(directory, {
       id: 'alice.keeper',
       host: {
-        inject: [],
-        async apply(ctx: Context) {
+        async apply(ctx: HostCtx) {
           refs.push(await ctx.secrets.put('token', '明文'));
         },
       },
@@ -247,8 +275,7 @@ describe('从版本目录起后台部分（需求 0242）', () => {
     const thief = await candidateOf(directory, {
       id: 'alice.thief',
       host: {
-        inject: [],
-        async apply(ctx: Context) {
+        async apply(ctx: HostCtx) {
           for (const ref of refs) {
             await ctx.secrets.resolve(ref).catch((error: unknown) => refusals.push(error));
           }
@@ -265,7 +292,7 @@ describe('从版本目录起后台部分（需求 0242）', () => {
   test('地址带代数：换一个代数重新求值，同一代不再求值', async () => {
     const directory = await scratch();
     const apply = vi.fn<() => void>();
-    const first = await candidateOf(directory, { id: 'alice.gen', host: { inject: [], apply } });
+    const first = await candidateOf(directory, { id: 'alice.gen', host: { apply } });
     for (const candidate of [first, first]) {
       const running = await startPlugins([candidate]);
       await running.plugins.activate('alice.gen');
@@ -287,11 +314,11 @@ describe('按需起（需求 0250）', () => {
     const system = await candidateOf(directory, {
       id: 'openatelier.starts',
       kind: 'system',
-      host: { inject: [], apply: systemApply },
+      host: { apply: systemApply },
     });
     const personal = await candidateOf(directory, {
       id: 'alice.waits',
-      host: { inject: [], apply: personalApply },
+      host: { apply: personalApply },
     });
     const { plugins } = await startPlugins([system, personal]);
     expect(systemApply).toHaveBeenCalledOnce();
@@ -321,9 +348,9 @@ describe('共享模块（需求 0237、0242）', () => {
     );
     await writeFile(
       join(candidate.directory, 'host.js'),
-      `export * from './chunks/part.js';\nexport const inject = [];\nexport function apply() {}\n`,
+      `export * from './chunks/part.js';\nexport function apply() {}\n`,
     );
-    const hostPart = { ...candidate, manifest: manifestOf(candidate.id, ['host']) };
+    const hostPart = { ...candidate, manifest: manifestOf({ id: candidate.id }, ['host']) };
     await startPlugins([hostPart]);
     const url = pathToFileURL(join(candidate.directory, 'host.js'));
     url.searchParams.set('gen', '1');
@@ -354,7 +381,7 @@ describe('注册表', () => {
         generation: 1,
         kind: 'official',
         origin: 'local',
-        page: expect.objectContaining({ parts: ['page'], inject: [], imports: {} }),
+        page: expect.objectContaining({ parts: ['page'], imports: {} }),
       }),
     ]);
   });
@@ -363,7 +390,7 @@ describe('注册表', () => {
     const directory = await scratch();
     const candidate = await candidateOf(directory, {
       id: 'alice.toggle',
-      host: providing('alice.toggle/echo'),
+      ...providing('alice.toggle/echo'),
     });
     const { plugins, hub, config } = await startPlugins([candidate], { disabled: 'alice.toggle' });
     expect(plugins.registry()).toEqual([]);
@@ -390,11 +417,11 @@ describe('注册表', () => {
     const system = await candidateOf(directory, {
       id: 'openatelier.demo-service',
       kind: 'system',
-      host: providing('openatelier.demo-service/echo'),
+      ...providing('openatelier.demo-service/echo'),
     });
     const personal = await candidateOf(directory, {
       id: 'tester.greeter',
-      host: providing('tester.greeter/echo'),
+      ...providing('tester.greeter/echo'),
     });
     const { plugins, hub } = await startPlugins([system, personal], {
       isSafeMode: true,
@@ -447,7 +474,7 @@ describe('仓库插件换代（需求 0242）', () => {
     const directory = await scratch();
     const first = await candidateOf(directory, {
       id: 'alice.repo',
-      host: providing('alice.repo/first'),
+      ...providing('alice.repo/first'),
       hasPage: true,
     });
     const repo = repoBuilds();
@@ -458,7 +485,7 @@ describe('仓库插件换代（需求 0242）', () => {
     plugins.onRegistryChange(pushed);
     const second = await candidateOf(directory, {
       id: 'alice.repo',
-      host: providing('alice.repo/second'),
+      ...providing('alice.repo/second'),
       hasPage: true,
       generation: 2,
     });
@@ -479,10 +506,45 @@ describe('仓库插件换代（需求 0242）', () => {
     expect(plugins.registeredFiles('alice.repo', VERSION, 1)).toBeUndefined();
   });
 
+  test('旧的一代起到一半就换代：门面槽 starting → updating → online，中间不短暂变 offline（0252 复审建议 1）', async () => {
+    const directory = await scratch();
+    // 起到一半：apply 等着这道闸，换代开始以后才放开，这时旧的一代已经被撤下了
+    const gate = Promise.withResolvers<void>();
+    const stuck = await candidateOf(directory, {
+      id: 'alice.repo',
+      host: { apply: () => gate.promise },
+      services: ['alice.repo/echo'],
+    });
+    const repo = repoBuilds();
+    const { plugins, hub } = await startPlugins([stuck], { repoPlugins: repo.source });
+    const states: string[] = [];
+    hub.onChange((name) => {
+      const state = hub.statuses()[name]?.state;
+      if (name === 'alice.repo/echo' && state !== undefined && state !== states.at(-1)) {
+        states.push(state);
+      }
+    });
+    const activating = plugins.activate('alice.repo');
+    await vi.waitFor(() => expect(states).toEqual(['starting']));
+    const second = await candidateOf(directory, {
+      id: 'alice.repo',
+      ...providing('alice.repo/echo'),
+      generation: 2,
+    });
+
+    repo.built(second);
+    await vi.waitFor(() => expect(states).toEqual(['starting', 'updating']));
+    gate.resolve();
+
+    await vi.waitFor(() => expect(hub.isAvailable('alice.repo/echo')).toBe(true));
+    expect(states).toEqual(['starting', 'updating', 'online']);
+    await activating;
+  });
+
   test('重新构建失败：接着用上一代，注册表不推；停下以后不再跟着仓库', async () => {
     const first = await candidateOf(await scratch(), {
       id: 'alice.repo',
-      host: providing('alice.repo/first'),
+      ...providing('alice.repo/first'),
       hasPage: true,
     });
     const repo = repoBuilds();
@@ -501,29 +563,37 @@ describe('仓库插件换代（需求 0242）', () => {
   });
 });
 
-describe('服务名归属和调用方身份', () => {
-  test('只能提供自己名下的；子 fiber 算它的；身份带种类', async () => {
-    const seen: Context[] = [];
+describe('提供服务和调用方身份（需求 0252）', () => {
+  test('只能给清单里声明了的服务挂实现；子 fiber 算它的；身份带种类', async () => {
+    const seen: HostCtx[] = [];
     const candidate = await candidateOf(await scratch(), {
       id: 'alice.owner',
       kind: 'official',
-      host: providing('alice.owner/echo', seen),
+      host: providing('alice.owner/echo', seen).host,
+      services: ['alice.owner/echo', 'alice.owner/child'],
     });
     const { plugins, hub } = await startPlugins([candidate]);
+    expect(hub.statuses()['alice.owner/echo']).toMatchObject({ state: 'offline' });
     await plugins.activate('alice.owner');
     const [ctx] = seen;
     if (ctx === undefined) {
       throw new Error('后台部分没起来');
     }
     expect(plugins.identityOf(ctx.fiber)).toEqual({ id: 'alice.owner', kind: 'official' });
+    expect(hub.statuses()['alice.owner/echo']).toEqual({ state: 'online', version: '1.0' });
     expect(() =>
-      ctx.remote.provide(service('bob.other/echo'), { methods: {}, topics: {} }),
-    ).toThrow('只能提供自己名下的服务');
+      ctx.services.provide(service('alice.owner/undeclared'), { methods: {}, topics: {} }),
+    ).toThrow('清单里没有声明提供服务');
+    expect(() =>
+      ctx.services.provide(service('bob.other/echo'), { methods: {}, topics: {} }),
+    ).toThrow('清单里没有声明提供服务');
     await ctx.plugin({
-      inject: ['remote'],
       apply(childCtx: Context) {
+        if (!isHostCtx(childCtx)) {
+          throw new Error('子 fiber 上没有 ctx.services');
+        }
         expect(plugins.identityOf(childCtx.fiber)).toEqual({ id: 'alice.owner', kind: 'official' });
-        childCtx.remote.provide(service('alice.owner/child'), { methods: {}, topics: {} });
+        childCtx.services.provide(service('alice.owner/child'), { methods: {}, topics: {} });
       },
     });
     expect(hub.isAvailable('alice.owner/child')).toBe(true);

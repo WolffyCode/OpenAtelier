@@ -25,10 +25,10 @@ const HOSTS: readonly [string, () => Promise<ExampleHost>][] = [
   ['真实进程', () => startExampleHostProcess()],
   ['进程内', () => startExampleHostInProcess()],
 ];
-// 插件配置那一组：插件仓里装着 test-cards（它的 shared 声明配置分类 alice.test-cards）
+// 插件配置那一组：插件仓里放着现打包的 config-toggle（它的 shared 声明配置分类 alice.config-toggle）
 const HOSTS_WITH_CARDS: readonly [string, () => Promise<ExampleHost>][] = [
-  ['真实进程', () => startExampleHostProcess([PLUGIN_SOURCES.testCards])],
-  ['进程内', () => startExampleHostInProcess(undefined, [PLUGIN_SOURCES.testCards])],
+  ['真实进程', () => startExampleHostProcess([PLUGIN_SOURCES.configToggle])],
+  ['进程内', () => startExampleHostInProcess({ plugins: [PLUGIN_SOURCES.configToggle] })],
 ];
 const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
 
@@ -140,7 +140,7 @@ describe.each(HOSTS_WITH_CARDS)('插件配置生命周期（%s，0109、0242）'
   test('停用 reset 订阅且文件保留，重订 NOT_FOUND，再启用读回', async () => {
     const host = await startHost();
     const { client } = await openClient(host);
-    const category = 'alice.test-cards';
+    const category = 'alice.config-toggle';
     try {
       expect(
         (

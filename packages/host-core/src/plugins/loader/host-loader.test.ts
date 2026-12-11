@@ -1,8 +1,13 @@
-// 一个插件的后台部分（需求 0107、0250）：出错只坏它自己、按退避重起、30 秒没起好算失败、连着 3 次交给触发器、旧写法的入口
-// 等服务。插件服务怎么从版本目录 import 它见 plugin-service.test.ts
+// 一个插件的后台部分（需求 0107、0250、0252）：出错只坏它自己、按退避重起、30 秒没起好算失败、连着 3 次交给触发器；读得到
+// 内核在根上提供的成员。插件服务怎么从版本目录 import 它见 plugin-service.test.ts
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { PluginDiagnostic } from '@openatelier/sdk';
-import { Context as CordisContext, type Fiber } from 'cordis';
+import { Context as CordisContext } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { hostAppInfoOf, hostPathsOf } from '../../app-info.ts';
+import { HostConfigService } from '../../config/host-config.ts';
 import { RecordingTimers } from '../testing/recording-timers.ts';
 import { HostLoader } from './host-loader.ts';
 
@@ -21,6 +26,11 @@ afterEach(async () => {
 function loaderOf(load: () => Promise<unknown>) {
   const root = new CordisContext();
   const timers = new RecordingTimers();
+  // 跟正式 host 一样在根上提供第 2 版后台 ctx 的内核成员：加载器替插件声明了它们，缺一个插件就不起
+  const home = mkdtempSync(join(tmpdir(), 'oa-loader-'));
+  root.provide('app', hostAppInfoOf('1.0.0-alpha'));
+  root.provide('paths', hostPathsOf(home));
+  const config = new HostConfigService(root, { home, timers, ownerOf: () => undefined });
   const failures: PluginDiagnostic[] = [];
   const starts: number[] = [];
   const loader = new HostLoader({
@@ -34,9 +44,7 @@ function loaderOf(load: () => Promise<unknown>) {
     onFailed: (problem) => failures.push(problem),
   });
   loaders.push(loader);
-  // 插件服务的做法：cordis 报 fiber 状态变了（要的服务来了、走了）就交给它自己重新认
-  root.on('internal/status', (_fiber: Fiber) => loader.refresh());
-  return { root, timers, loader, failures, starts };
+  return { root, timers, loader, failures, starts, config };
 }
 
 function loaderOfModule(module: unknown) {
@@ -115,8 +123,8 @@ describe('出错只坏它自己', () => {
     );
   });
 
-  test('模块没导出 apply、inject 写错：load-failed', async () => {
-    for (const module of [{ name: 'x' }, { inject: 3, apply: () => undefined }]) {
+  test('模块没导出 apply：load-failed', async () => {
+    for (const module of [{ name: 'x' }, { apply: 3 }]) {
       const { loader } = loaderOfModule(module);
       void loader.load();
       await vi.waitFor(() =>
@@ -169,29 +177,5 @@ describe('出错只坏它自己', () => {
     shouldFail = true;
     await expect(loader.load()).resolves.toMatchObject({ kind: 'failed' });
     expect(loader.snapshot()).toMatchObject({ phase: 'failed', failures: 1 });
-  });
-});
-
-describe('旧写法的入口等服务（测试夹具还在用，K6 删）', () => {
-  test('inject 了现在没人提供的服务：waiting，算起好，写明缺哪些', async () => {
-    const { loader } = loaderOfModule({
-      inject: ['remote', 'filePicker'],
-      apply: () => undefined,
-    });
-    await expect(loader.load()).resolves.toEqual({ kind: 'started' });
-    expect(loader.snapshot()).toMatchObject({
-      phase: 'waiting',
-      diagnostics: [{ code: 'waiting-for-service', params: { services: 'remote, filePicker' } }],
-    });
-  });
-
-  test('要的服务后来有了，自动起好', async () => {
-    const apply = vi.fn<() => void>();
-    const { loader, root } = loaderOfModule({ inject: ['filePicker'], apply });
-    await loader.load();
-    expect(loader.snapshot().phase).toBe('waiting');
-    root.provide('filePicker', { register: () => () => undefined, pick: () => undefined });
-    await vi.waitFor(() => expect(loader.snapshot().phase).toBe('running'));
-    expect(apply).toHaveBeenCalledOnce();
   });
 });

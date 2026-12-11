@@ -3,9 +3,9 @@
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createHost, type HostTimers } from '@openatelier/host-core';
+import { createHost, type HostTimers, type RepoPluginSource } from '@openatelier/host-core';
 import {
-  installPluginFixture,
+  placePluginFixture,
   removePluginHome,
   startHostWithPlugins,
 } from '@openatelier/testkit/node';
@@ -45,10 +45,16 @@ export async function startExampleHostProcess(
   };
 }
 
-/** 在测试进程里建一个挂着示例服务的 host；`timers` 给了就用它计时，`plugins` 是先放进插件仓的夹具。 */
+/**
+ * 在测试进程里建一个挂着示例服务的 host：`timers` 给了就用它计时；`plugins` 是先放进插件仓的夹具；`repoPlugins` 给了就像
+ * 开发入口那样交仓库插件（测试手里握着 `watch`，好亲手报「又构建好一代」）。
+ */
 export async function startExampleHostInProcess(
-  timers?: HostTimers,
-  plugins: readonly string[] = [],
+  options: {
+    readonly timers?: HostTimers;
+    readonly plugins?: readonly string[];
+    readonly repoPlugins?: RepoPluginSource;
+  } = {},
 ): Promise<ExampleHost> {
   const root = await mkdtemp(join(tmpdir(), 'openatelier-host-core-'));
   const credentialFile = join(root, 'credential');
@@ -57,8 +63,8 @@ export async function startExampleHostInProcess(
   await mkdir(userHome);
   // 跟 host 自己建的一样只给自己读写；先建好，插件仓要放在它下面
   await mkdir(home, { mode: PRIVATE_DIRECTORY_MODE });
-  for (const source of plugins) {
-    await installPluginFixture({ source, home });
+  for (const source of options.plugins ?? []) {
+    await placePluginFixture({ source, home });
   }
   const host = await createHost({
     home,
@@ -67,7 +73,8 @@ export async function startExampleHostInProcess(
     testServices: [exampleServices],
     isSafeMode: false,
     testCredentialFile: credentialFile,
-    ...(timers === undefined ? {} : { timers }),
+    ...(options.timers === undefined ? {} : { timers: options.timers }),
+    ...(options.repoPlugins === undefined ? {} : { repoPlugins: options.repoPlugins }),
   });
   await host.startPlugins();
   const port = await host.listen(0);

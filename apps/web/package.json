@@ -14,9 +14,9 @@
   "dependencies": {
     "@openatelier/client-core": "workspace:*",
     "@openatelier/config": "workspace:*",
+    "@openatelier/plugin-config-toggle": "workspace:*",
     "@openatelier/plugin-demo-backend": "workspace:*",
     "@openatelier/plugin-test-cards": "workspace:*",
-    "@openatelier/plugin-test-settings": "workspace:*",
     "@openatelier/protocol": "workspace:*",
     "@openatelier/sdk": "workspace:*",
     "@openatelier/ui": "workspace:*",

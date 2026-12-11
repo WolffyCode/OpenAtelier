@@ -5,7 +5,7 @@ import {
   startRelay,
   type ProtocolClient,
 } from '@openatelier/testkit/node';
-import { PROTOCOL_RANGE, type Cursor, type HostFrame } from '@openatelier/sdk';
+import { PROTOCOL_RANGE } from '@openatelier/sdk';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import {
   exampleContract,
@@ -17,56 +17,20 @@ import {
   startExampleHostProcess,
   type ExampleHost,
 } from './testing/example-hosts.ts';
-import { call, nextId, openClient } from './testing/protocol-session.ts';
-
-type SubscriptionReply = Extract<HostFrame, { t: 'sub.open' | 'sub.closed' }>;
-type SubscriptionEvent = Extract<HostFrame, { t: 'sub.event' }>;
+import {
+  call,
+  callOk,
+  nextEvent,
+  nextId,
+  openClient,
+  openSubscription,
+  subscribe,
+} from './testing/protocol-session.ts';
 
 // 起真实进程要几百毫秒，机器忙时更久
 const HOST_START_TIMEOUT_MS = 30_000;
 // 等的是状态：host 把六十几条 1 MiB 的增量逐条校验、序列化，空闲时几百毫秒，机器忙时几秒
 const FLOOD_WAIT = { timeout: 15_000 };
-
-async function callOk(client: ProtocolClient, method: string, input: unknown): Promise<unknown> {
-  const response = await call(client, method, input);
-  if (!response.result.ok) {
-    throw new Error(`${method} 失败：${JSON.stringify(response.result.error)}`);
-  }
-  return response.result.output;
-}
-
-async function subscribe(
-  client: ProtocolClient,
-  request: { topic: string; args?: unknown; cursor?: Cursor; id?: string },
-): Promise<SubscriptionReply> {
-  const id = request.id ?? nextId('sub');
-  client.send({
-    t: 'sub',
-    id,
-    topic: request.topic,
-    args: request.args ?? {},
-    cursor: request.cursor,
-  });
-  return client.next(
-    (frame): frame is SubscriptionReply =>
-      (frame.t === 'sub.open' || frame.t === 'sub.closed') && frame.id === id,
-  );
-}
-
-async function openSubscription(
-  client: ProtocolClient,
-  request: { topic: string; args?: unknown; cursor?: Cursor; id?: string },
-): Promise<Extract<HostFrame, { t: 'sub.open' }>> {
-  const reply = await subscribe(client, request);
-  if (reply.t !== 'sub.open') {
-    throw new Error(`订阅 ${request.topic} 被关：${JSON.stringify(reply.error)}`);
-  }
-  return reply;
-}
-
-function nextEvent(client: ProtocolClient, id: string): Promise<SubscriptionEvent> {
-  return client.next(frameOf('sub.event', id));
-}
 
 async function stats(client: ProtocolClient, tag: string) {
   const output = await callOk(client, 'exampleControl.stats', { tag });

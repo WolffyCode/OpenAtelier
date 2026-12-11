@@ -1,11 +1,10 @@
 import {
-  CardTypeRegistryService,
   ChatRendererRegistryService,
-  ComponentRegistryService,
   createClientRoot,
   createTestLocalHost,
   createTestPageLoader,
   PluginTable,
+  provideTestPageKernel,
 } from '@openatelier/client-core';
 import type { CardTypeRegistry, ChatRendererRegistry, ComponentRegistry } from '@openatelier/sdk';
 import { provideTestServices, type TestServices } from './test-model.ts';
@@ -37,9 +36,8 @@ export function createTestChatRenderers(services: ExtraServices = {}): TestChatR
   const root = createClientRoot();
   const pluginTable = new PluginTable();
   const registry = new ChatRendererRegistryService(root, pluginTable);
-  // 构造时就登记成 ctx.components、ctx.cardTypes，跟渲染器共用身份表
-  const components = new ComponentRegistryService(root, pluginTable);
-  const cardTypes = new CardTypeRegistryService(root, pluginTable);
+  // 跟渲染器共用身份表；app、components、cardTypes 跟页面上一样由内核提供
+  const { components, cardTypes } = provideTestPageKernel(root, pluginTable);
   provideTestServices(root, services);
   const host = createTestLocalHost({ root });
   const pages = { host, ...createTestPageLoader({ root, pluginTable, host }) };

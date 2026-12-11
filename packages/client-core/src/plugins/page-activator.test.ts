@@ -11,10 +11,15 @@ import { PLUGIN_API_LEVELS, type Context } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestHosts, TEST_ENDPOINT, type TestHosts } from '../hosts/testing.ts';
 import { createClientRoot } from '../runtime/workbench-runtime.ts';
-import { PageActivator, type BuiltInPlugin } from './page-activator.ts';
-import { PageLoader } from './page-loader.ts';
+import type { BuiltInPlugin } from './page-activator.ts';
+import { startPagePlugins } from './page-plugins.ts';
 import { PluginTable } from './plugin-table.ts';
-import { TEST_PAGE_ORIGIN, testPageFileUrl, testRegistryEntryOf } from './testing.ts';
+import {
+  provideTestPageKernel,
+  TEST_PAGE_ORIGIN,
+  testPageFileUrl,
+  testRegistryEntryOf,
+} from './testing.ts';
 
 const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
 const REPORT_METHOD = wireName(pluginsContract, 'reportPageStart');
@@ -45,7 +50,8 @@ function startWired(order: Order = 'hosts-first', builtIn: readonly BuiltInPlugi
     createTestHosts({ root, endpoint: { ...TEST_ENDPOINT, isLocal: true } });
   const early = order === 'hosts-first' ? connect() : undefined;
   const pluginTable = new PluginTable();
-  const loader = new PageLoader(root, {
+  provideTestPageKernel(root, pluginTable);
+  const { activator } = startPagePlugins(root, {
     pluginTable,
     importModule,
     isReachable: (url) => Promise.resolve(!unreachable.has(url)),
@@ -53,12 +59,9 @@ function startWired(order: Order = 'hosts-first', builtIn: readonly BuiltInPlugi
       timers.set(delayMs, callback);
       return () => timers.delete(delayMs);
     },
-  });
-  const activator = new PageActivator(root, {
-    pluginTable,
-    loader,
     origin: TEST_PAGE_ORIGIN,
     builtIn,
+    isUserGesture: () => false,
   });
   const kit = early ?? connect();
   let seq = 0;

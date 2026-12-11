@@ -30,16 +30,16 @@
 
 ### 文件
 
-| 东西                                                                          | 在哪                                                                           |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| 演示服务：契约 `echoContract`、口子 `greetersPoint`、配置 `demoServiceConfig` | `plugins/demo-service/src/shared/index.ts`                                     |
-| 演示服务的后台部分：提供回声、自己插 `plain`、跟着配置报能力                  | `plugins/demo-service/src/host/index.ts`、`ticker.ts`                          |
-| 演示卡：口子 `badgesPoint`                                                    | `plugins/demo-card/src/shared/index.ts`                                        |
-| 演示卡的前端部分：模型、视图、登记                                            | `plugins/demo-card/src/client/`                                                |
-| 四个个人插件夹具                                                              | `tests/fixtures/plugins/{greeter-new,greeter-plain,greeter-takes,badge}`       |
-| 第 2 版插件拿到的 ctx（只有类型）                                             | `packages/sdk/src/plugin-context.ts`，子路径 `@openatelier/sdk/plugin-context` |
-| 打夹具包的帮手 `packPluginFixture`、`PLUGIN_SOURCES`、`CRASH_ON_IMPORT`       | `packages/testkit/src/node/plugin-fixtures.ts`                                 |
-| 帮手起的子进程：按给定版本号打包、可选用测试钥匙签                            | `scripts/plugins/testing/pack-fixture.ts`                                      |
+| 东西                                                                    | 在哪                                                                           |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 演示服务：契约 `echoContract`、口子 `greetersPoint`、配置 `config`      | `plugins/demo-service/src/shared/index.ts`                                     |
+| 演示服务的后台部分：提供回声、自己插 `plain`、跟着配置报能力            | `plugins/demo-service/src/host/index.ts`、`ticker.ts`                          |
+| 演示卡：口子 `badgesPoint`                                              | `plugins/demo-card/src/shared/index.ts`                                        |
+| 演示卡的前端部分：模型、视图、登记                                      | `plugins/demo-card/src/client/`                                                |
+| 四个个人插件夹具                                                        | `tests/fixtures/plugins/{greeter-new,greeter-plain,greeter-takes,badge}`       |
+| 第 2 版插件拿到的 ctx（只有类型）                                       | `packages/sdk/src/plugin-context.ts`，子路径 `@openatelier/sdk/plugin-context` |
+| 打夹具包的帮手 `packPluginFixture`、`PLUGIN_SOURCES`、`CRASH_ON_IMPORT` | `packages/testkit/src/node/plugin-fixtures.ts`                                 |
+| 帮手起的子进程：按给定版本号打包、可选用测试钥匙签                      | `scripts/plugins/testing/pack-fixture.ts`                                      |
 
 ### 打夹具包的帮手
 

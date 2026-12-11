@@ -35,6 +35,21 @@ function exportOf(shared: unknown, field: SharedField): unknown {
   return hasExport ? Reflect.get(shared, field) : undefined;
 }
 
+// 没导出 config、却用别的名字导出了 defineConfig 的声明：host 只按 config 登记，不报的话配置分类没登记、读写都悄悄落空
+function misnamedConfigOf(shared: unknown): PluginDiagnostic | undefined {
+  if (typeof shared !== 'object' || shared === null) {
+    return undefined;
+  }
+  const misnamed = Object.entries(shared).find(([, value]) => isConfigDefinition(value));
+  if (misnamed === undefined) {
+    return undefined;
+  }
+  return {
+    code: 'invalid-manifest',
+    params: { field: 'config', message: `配置声明要用导出名 config，现在叫 ${misnamed[0]}` },
+  };
+}
+
 /**
  * 插件在 `shared.js` 里导出的声明——配置分类 `config`、状态 `states`——跟着插件启停登记，独立于后台部分的 fiber、
  * 失败计数和诊断（需求 0109、0110）。`shared` 只读一次，两样各管各的：一样写坏了只坏这一样，插件照装。
@@ -147,13 +162,17 @@ export class PluginShared {
     // 两样的登记函数类型不一样，按是哪一样分开调
     half.problem =
       field === 'config'
-        ? await this.registerConfig(id, exported)
+        ? await this.registerConfig(id, exported, shared)
         : await this.registerStates(id, exported);
   }
 
-  private async registerConfig(id: string, config: unknown): Promise<PluginDiagnostic | undefined> {
+  private async registerConfig(
+    id: string,
+    config: unknown,
+    shared: unknown,
+  ): Promise<PluginDiagnostic | undefined> {
     if (config === undefined) {
-      return undefined;
+      return misnamedConfigOf(shared);
     }
     if (!isConfigDefinition(config)) {
       return {

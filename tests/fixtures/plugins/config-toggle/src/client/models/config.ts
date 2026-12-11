@@ -7,7 +7,7 @@ const CORE_VALUE = 'first-canvas';
 
 /** 配置组件使用登记它的插件身份，保存失败留在模型状态里。 */
 export const configModel = defineModel({
-  type: 'alice.test-cards/config',
+  type: 'alice.config-toggle/config',
   params: z.object({}),
   commands: {
     set: {

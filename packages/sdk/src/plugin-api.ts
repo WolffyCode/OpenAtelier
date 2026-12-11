@@ -51,16 +51,15 @@ export interface PluginSelf {
 }
 
 /**
- * 一个插件现在的状态，只追加：`running` 起好了；`disabled` 主人停用了；`incompatible` 跟这个软件对不上（清单格式、接口
- * 级别），写明要什么；`failed` 清单写错、代码装不上或 `apply` 抛错；`waiting` 要的服务还没有；`safe-mode` 安全模式下
- * 没起的第三方插件。host 和页面用同一套。
+ * 一个插件现在的状态（协议 2 发布以后只追加）：`running` 起好了；`disabled` 主人停用了；`incompatible` 跟这个软件对不上（清单格式、接口
+ * 级别），写明要什么；`failed` 清单写错、代码装不上或 `apply` 抛错；`safe-mode` 安全模式下没起的第三方插件。host 和页面
+ * 用同一套。
  */
 export const PLUGIN_STATES = [
   'running',
   'disabled',
   'incompatible',
   'failed',
-  'waiting',
   'safe-mode',
 ] as const;
 
@@ -91,7 +90,7 @@ export interface PluginCaller {
 }
 
 /**
- * 诊断的种类，只追加；协议里收的是开放字符串，页面按码选文案、把 `params` 填进去，不认识的码原样显示。
+ * 诊断的种类（协议 2 发布以后只追加）；协议里收的是开放字符串，页面按码选文案、把 `params` 填进去，不认识的码原样显示。
  * 清单的：
  * - `unknown-field`：本机不认识的字段，跳过了（`field`）
  * - `unknown-contribution-kind`：本机不认识的贡献种类，跳过了（`kind`）
@@ -108,9 +107,6 @@ export interface PluginCaller {
  * 起的时候：
  * - `load-failed`：代码 import 失败、模块形状不对（`message`）
  * - `apply-failed`：`apply` 抛错（`message`）
- * - `missing-service`：`inject` 了本机没有的服务，可能要更新软件（`service`）
- * - `waiting-for-service`：要的服务本机有、现在没人提供（`services`，逗号分开）
- * - `service-not-owned`：后台半提供了不归它的服务名（`service`）
  * - `system-cannot-disable`：`system` 角色的插件写了停用，不生效
  * 登记的：
  * - `undeclared-component`：登记了清单里没声明的组件，被拒了（`type`）
@@ -132,6 +128,10 @@ export interface PluginCaller {
  * - `missing-system-plugin`：要的系统插件本机没装够版本，总清单里也没有够版本的（`id`、`minVersion`）
  * 触发的（需求 0250）：
  * - `start-timeout`：触发以后没在时限里起好（`seconds`）：前端部分 import 加 `apply` 10 秒，后台部分 30 秒
+ * 服务中介和扩展点的（需求 0252）：
+ * - `undeclared-service`：`provide` 了清单里没声明的服务、或契约版本跟清单写的不一样（`service`）
+ * - `extension-rejected`：往口子里插的一条没登记上（`point`、`entry`、`reason`，按原因另有 `by`、`kind`、`wanted`、
+ *   `provided`、`message`）；运行时交了清单里没静态声明的条目时 `reason` 是 `undeclared`
  */
 export const PLUGIN_DIAGNOSTIC_CODES = [
   'unknown-field',
@@ -147,9 +147,6 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'reserved-namespace',
   'load-failed',
   'apply-failed',
-  'missing-service',
-  'waiting-for-service',
-  'service-not-owned',
   'system-cannot-disable',
   'undeclared-component',
   'declared-not-registered',
@@ -164,6 +161,8 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'no-package-for-platform',
   'missing-system-plugin',
   'start-timeout',
+  'undeclared-service',
+  'extension-rejected',
 ] as const;
 
 /** 诊断的种类，见 {@link PLUGIN_DIAGNOSTIC_CODES}。 */

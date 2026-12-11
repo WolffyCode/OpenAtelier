@@ -209,8 +209,10 @@ function pageMembers(recording: MutableRecording) {
   };
 }
 
+// 后台 ctx 的这几样打包时都还没有：读配置、存取密钥、找工作区都等插件触发以后（需求 0252 给后台加了 config）
 function hostMembers() {
   return {
+    config: strict('ctx.config', {}),
     secrets: strict('ctx.secrets', {}),
     paths: strict('ctx.paths', {}),
   };

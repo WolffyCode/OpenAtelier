@@ -247,7 +247,7 @@ export function defineService<
  * 方法或话题在线上的名字：`<服务名>.<名字>`，比如 `agents.create`、`agents.timeline`、
  * `alice.req-board/board.parse`。
  */
-export function wireName(contract: ServiceContract, member: string): string {
+export function wireName(contract: Pick<ServiceContract, 'name'>, member: string): string {
   return `${contract.name}${WIRE_SEPARATOR}${member}`;
 }
 

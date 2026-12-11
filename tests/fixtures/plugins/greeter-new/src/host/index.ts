@@ -1,4 +1,4 @@
-import type { HostPluginContext } from '@openatelier/sdk/plugin-context';
+import type { HostPluginContext } from '@openatelier/sdk';
 import type { GreetersPoint } from '@openatelier/plugin-demo-service/shared';
 
 const GREETERS = 'openatelier.demo-service/greeters';

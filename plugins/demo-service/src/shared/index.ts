@@ -56,10 +56,11 @@ export const greetersPoint = defineExtensionPoint<
 export type GreetersPoint = typeof greetersPoint;
 
 /**
- * 演示服务的配置（主机上的 `config/openatelier.demo-service.json`）。「假装这台主机没有回声」开着时，回声服务报这台主机
+ * 演示服务的配置（主机上的 `config/plugins/openatelier.demo-service.json`）。导出名必须是 `config`：host 只按这个名字登记
+ * 插件的配置分类（docs/plugins.md「插件自己的配置」）。「假装这台主机没有回声」开着时，回声服务报这台主机
  * 没这项能力，门面变 `unavailable`；关掉变回 `online`（设计第 5.3 节），验收用它验「没这项能力」和「能变」。
  */
-export const demoServiceConfig = defineConfig({
+export const config = defineConfig({
   category: 'openatelier.demo-service',
   // 「这台主机有没有回声」是主机自己的事
   scope: 'host',

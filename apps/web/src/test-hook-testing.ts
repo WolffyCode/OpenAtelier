@@ -8,6 +8,8 @@ import {
   startWorkbench,
   TEST_APP,
 } from '@openatelier/client-core';
+import * as configFixture from '@openatelier/plugin-config-toggle';
+import configManifest from '@openatelier/plugin-config-toggle/plugin.json' with { type: 'json' };
 import * as cardFixture from '@openatelier/plugin-test-cards';
 import cardsManifest from '@openatelier/plugin-test-cards/plugin.json' with { type: 'json' };
 import {
@@ -28,7 +30,7 @@ import {
 import { createStorageFaults } from './storage/test-storage.ts';
 import { installTestHook } from './test-hook.ts';
 
-// 测试钩子的单测共用的搭法（需求 0242）：真的工作台，经页面加载器装上卡片夹具，挂上测试钩子
+// 测试钩子的单测共用的搭法（需求 0242、0252）：真的工作台，经页面加载器装上卡片夹具和配置夹具，挂上测试钩子
 
 export const TALLY = 'openatelier.test/tally';
 
@@ -55,7 +57,7 @@ const tallyModel = defineModel({
 });
 
 /** 照夹具的第 2 版源清单装：id、静态登记的组件和卡片种类取清单里写的。 */
-export function fixturePluginOf(rawManifest: unknown, module: TestPluginModule): TestPlugin {
+function fixturePluginOf(rawManifest: unknown, module: TestPluginModule): TestPlugin {
   const manifest = sourceManifestSchema.parse(rawManifest);
   const components = (manifest.contributes?.components ?? []).map(({ type }) => type);
   const cardTypes = manifest.contributes?.cardTypes ?? [];
@@ -102,6 +104,7 @@ export async function setUpTestHook(plugins: readonly TestPlugin[] = []) {
   root.provide('clipboard', createRecordingClipboard().clipboard);
   await installTestPlugins({ ...pages, host: localHost }, [
     fixturePluginOf(cardsManifest, cardFixture),
+    fixturePluginOf(configManifest, configFixture),
     ...plugins,
   ]);
   installTestHook(runtime, {

@@ -6,8 +6,8 @@
     "en": "Card contract fixture"
   },
   "description": {
-    "zh-CN": "验证外壳卡片、持久化、打开路由和第三方配置及渲染器契约；仅测试构建加载",
-    "en": "Tests shell cards, persistence, routing and third-party config and renderer contracts; test builds only"
+    "zh-CN": "验证外壳卡片、持久化、打开路由和第三方渲染器契约；仅测试构建加载",
+    "en": "Tests shell cards, persistence, routing and third-party renderer contracts; test builds only"
   },
   "icon": "puzzle",
   "categories": ["chat", "dev"],
@@ -34,9 +34,6 @@
       },
       {
         "type": "alice.test-cards/web-page"
-      },
-      {
-        "type": "alice.test-cards/config"
       }
     ],
     "cardTypes": [

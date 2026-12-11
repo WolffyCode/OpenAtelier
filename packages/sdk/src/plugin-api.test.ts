@@ -20,7 +20,7 @@ describe('认不认识 host 报来的值（需求 0111）', () => {
   test('host 让插件停着的只有停用和安全模式，别的状态（含不认识的）不算', () => {
     expect(isStoppedByHost('disabled')).toBe(true);
     expect(isStoppedByHost('safe-mode')).toBe(true);
-    for (const state of ['running', 'failed', 'waiting', 'incompatible', 'upgrading', 'toString']) {
+    for (const state of ['running', 'failed', 'incompatible', 'upgrading', 'toString']) {
       expect(isStoppedByHost(state)).toBe(false);
     }
   });

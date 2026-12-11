@@ -1,11 +1,22 @@
 import type { createTestPageLoader, TestLocalHost } from '@openatelier/client-core';
 import type { PluginKind, Registrations } from '@openatelier/protocol';
-import type { Context } from '@openatelier/sdk';
+import type { Context, PagePluginContext } from '@openatelier/sdk';
 
-/** 插件前端部分的入口模块：要等的服务和入口。`page.js` 导出的就是这两样。 */
+/** 测试插件的入口拿到的 ctx：第 2 版前端 ctx 的成员，加上 cordis 上下文本身（只编进测试构建的夹具要用 `inject`）。 */
+type TestPluginContext = PagePluginContext & Context;
+
+/**
+ * 插件前端部分的入口模块。`inject` 只给内核测试插件用：第 2 版 ctx 里没有的登记表（chatRenderers 等），测试工具包进
+ * `ctx.inject` 拿（需求 0252 出入）。
+ */
 export interface TestPluginModule {
   readonly inject?: readonly string[];
-  apply(ctx: Context): void;
+  apply(ctx: TestPluginContext): unknown;
+}
+
+// 页面加载器交给入口的是插件的 cordis 上下文，第 2 版成员挂在它上面、类型里没有：认一下再当第 2 版 ctx 交
+function isTestPluginContext(ctx: Context): ctx is TestPluginContext {
+  return Reflect.get(ctx, 'services') !== undefined && Reflect.get(ctx, 'components') !== undefined;
 }
 
 /** 测试里装的一个插件：id、种类（不写是个人插件）、静态登记的组件和卡片种类（产物清单里的那几个）、入口模块。 */
@@ -37,7 +48,12 @@ export async function installTestPlugins(
       ...(plugin.components === undefined ? {} : { components: plugin.components }),
       ...(plugin.cardTypes === undefined ? {} : { cardTypes: plugin.cardTypes }),
       inject: plugin.module.inject ?? [],
-      apply: (ctx) => plugin.module.apply(ctx),
+      apply: (ctx) => {
+        if (!isTestPluginContext(ctx)) {
+          throw new Error(`插件 ${plugin.id} 的 ctx 上没有第 2 版的成员`);
+        }
+        return plugin.module.apply(ctx);
+      },
     });
     uninstalls.push(uninstall);
   }
