@@ -16,8 +16,9 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { appUpdatePaths, TRASH_PREFIX } from '@openatelier/host-core/app-update-install';
 import { type AppInstallResult, appInstallResultSchema } from '@openatelier/protocol';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { relayArguments, type RunningApp } from './app-update-install.ts';
+import { startSwapClock } from './swap-clock-testing.ts';
 
 /**
  * 换包脚本（需求 0226）：真的用 /bin/sh 跑，应用是假的 .app——主程序是一小段 shell，起来时把自己的版本记进
@@ -26,6 +27,7 @@ import { relayArguments, type RunningApp } from './app-update-install.ts';
 
 const SWAP_SCRIPT = new URL('../update/swap.sh', import.meta.url).pathname;
 const APP_NAME = 'Fake Atelier';
+/** 只缩短模拟等待预算；sleep 由父测试放行，假应用的真实调度不消耗健康等待步数。 */
 const EXIT_WAIT_SECONDS = 1;
 const HEALTH_WAIT_SECONDS = 2;
 const EXIT_USAGE = 64;
@@ -42,11 +44,15 @@ if [ "$#" -eq 0 ]; then
   echo "\${version}" >> "\${OA_FAKE_LAUNCHES}"
   echo "$$" > "\${OA_FAKE_PIDS}/\${version}"
   if [ -e "\${OA_FAKE_TRIAL}" ]; then cp "\${OA_FAKE_TRIAL}" "\${OA_FAKE_PIDS}/trial-seen-by-\${version}"; fi
-  if [ "\${version}" = "\${OA_FAKE_HEALTHY_VERSION}" ]; then touch "\${OA_FAKE_HEALTHY_MARKER}"; fi
+  if [ "\${version}" = "\${OA_FAKE_HEALTHY_VERSION}" ]; then
+    /bin/sleep "\${OA_FAKE_HEALTHY_DELAY_SECONDS:-0}"
+    touch "\${OA_FAKE_HEALTHY_MARKER}"
+  fi
+  touch "\${OA_FAKE_PIDS}/ready-\${version}"
 fi
 ticks=0
 while [ "\${ticks}" -lt ${String(FAKE_LIFETIME_SECONDS * 5)} ]; do
-  sleep 0.2
+  /bin/sleep 0.2
   ticks=$((ticks + 1))
 done
 `;
@@ -65,6 +71,8 @@ interface World {
 
 const worlds: string[] = [];
 const helpers: ChildProcess[] = [];
+/** 这个用例最近一次换包的结果文件和日志。afterEach 会清临时目录，所以脚本一结束就先存下来。 */
+let swapDiagnostics: string | undefined;
 
 /** 停掉这个测试自己起的进程：命令行里带着它的临时目录（目录名带随机串，认不错）。 */
 function stopProcessesUnder(root: string): void {
@@ -83,6 +91,20 @@ function stopProcessesUnder(root: string): void {
     }
   }
 }
+
+// 每个用例只登记一次：一个用例跑几次换包也只贴最后一次；在用例里登记，超时后还在跑的换包也不会在用例外调它
+beforeEach(({ onTestFailed }) => {
+  swapDiagnostics = undefined;
+  onTestFailed(({ task }) => {
+    if (swapDiagnostics === undefined) {
+      return;
+    }
+    // 只补已有断言错误的上下文，不改变成败
+    for (const error of task.result?.errors ?? []) {
+      error.message += `\n${swapDiagnostics}`;
+    }
+  });
+});
 
 afterEach(() => {
   for (const helper of helpers.splice(0)) {
@@ -183,6 +205,10 @@ interface SwapRun {
   readonly to: string;
   /** 假新版起来时写不写起好标记。 */
   readonly isNewHealthy: boolean;
+  /** 有意延后假应用起好，验证成功场景不依赖操作系统在两秒内调度到它。 */
+  readonly healthyDelaySeconds?: number;
+  /** 失败退回用例的干预必须在假应用准备好、健康等待预算消耗之前完成。 */
+  readonly afterReady?: () => void;
 }
 
 /** 参数照主进程的拼法（`relayArguments`）拼，脚本和主进程对参数的理解由这里一起钉住；时限改短。 */
@@ -215,14 +241,28 @@ function argumentsOf(world: World, run: SwapRun): string[] {
 async function runSwap(
   world: World,
   args: readonly string[],
-  healthyVersion = '',
+  simulation: {
+    /** 换上去的版本：假应用起好后写 ready-<它>，测试时钟据此放行健康等待。 */
+    readonly toVersion: string;
+    readonly healthyVersion?: string;
+    readonly healthyDelaySeconds?: number | undefined;
+    readonly afterReady?: (() => void) | undefined;
+  },
 ): Promise<number> {
+  const healthyVersion = simulation.healthyVersion ?? '';
+  const clock = await startSwapClock({
+    root: world.root,
+    trialFile: world.paths.trialFile,
+    readyFile: join(world.pids, `ready-${simulation.toVersion}`),
+    afterReady: simulation.afterReady,
+  });
   const copy = join(world.root, `swap-${String(Date.now())}.sh`);
   copyFileSync(SWAP_SCRIPT, copy);
   const child = spawn('/bin/sh', [copy, ...args], {
     stdio: 'ignore',
     env: {
-      PATH: process.env.PATH,
+      ...clock.environment,
+      OA_FAKE_HEALTHY_DELAY_SECONDS: String(simulation.healthyDelaySeconds ?? 0),
       OA_FAKE_LAUNCHES: world.launches,
       OA_FAKE_PIDS: world.pids,
       OA_FAKE_TRIAL: world.paths.trialFile,
@@ -231,19 +271,40 @@ async function runSwap(
         healthyVersion === '' ? '' : world.paths.healthyMarkerOf(healthyVersion),
     },
   });
-  const code = await new Promise<number>((resolve) =>
-    child.once('exit', (exitCode) => resolve(exitCode ?? -1)),
-  );
+  let code: number;
+  try {
+    code = await new Promise<number>((resolve) =>
+      child.once('exit', (exitCode) => resolve(exitCode ?? -1)),
+    );
+  } finally {
+    await clock.close();
+  }
+  swapDiagnostics = `swap-result.json:\n${diagnosticFile(world.paths.swapResultFile)}\nupdate.log:\n${diagnosticFile(world.logFile)}`;
+  expect(clock.errors, '换包测试时钟不应出错').toEqual([]);
   expect(existsSync(copy), '脚本跑完要删掉自己').toBe(false);
   return code;
 }
 
 function swap(world: World, run: SwapRun): Promise<number> {
-  return runSwap(world, argumentsOf(world, run), run.isNewHealthy ? run.to : '');
+  return runSwap(world, argumentsOf(world, run), {
+    toVersion: run.to,
+    healthyVersion: run.isNewHealthy ? run.to : '',
+    healthyDelaySeconds: run.healthyDelaySeconds,
+    afterReady: run.afterReady,
+  });
 }
 
 function resultOf(world: World): AppInstallResult {
   return appInstallResultSchema.parse(JSON.parse(readFileSync(world.paths.swapResultFile, 'utf8')));
+}
+
+function diagnosticFile(path: string): string {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    // 只补断言上下文，不改变退出码判定；文件没生成、读不了都把原因带出来。
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 async function eventually(check: () => boolean, timeoutMs: number): Promise<boolean> {
@@ -300,6 +361,17 @@ async function expectAborted(world: World, reason: string): Promise<void> {
 }
 
 describe('装新版', () => {
+  test('假应用被延迟超过原来两秒预算才起好：成功路径等就绪后再推进，仍然 installed', async () => {
+    const world = makeWorld('1.0.0');
+    stage(world, '2.0.0');
+
+    expect(await install(world, { healthyDelaySeconds: HEALTH_WAIT_SECONDS + 1 })).toBe(0);
+
+    expect(resultOf(world).outcome).toBe('installed');
+    expect(versionOf(world.currentApp)).toBe('2.0.0');
+    expect(existsSync(world.paths.trialFile)).toBe(false);
+  });
+
   test('换上新版并打开，等到起好：当前位置是新版，「上一个」是不带 .app 的 app-<旧版本>，结果 installed', async () => {
     const world = makeWorld('1.0.0');
     stage(world, '2.0.0');
@@ -328,7 +400,7 @@ describe('装新版', () => {
     const world = makeWorld('1.0.0');
     stage(world, '2.0.0');
 
-    await install(world);
+    expect(await install(world)).toBe(0);
 
     const trial: unknown = JSON.parse(
       readFileSync(join(world.pids, 'trial-seen-by-2.0.0'), 'utf8'),
@@ -567,10 +639,7 @@ describe('回到上一个版本（swap-back）', () => {
 
 /** 装新版、新版不报起好；等它起来以后在 staging 那边动点手脚，再等脚本换回。 */
 async function installAndTamper(world: World, tamper: () => void): Promise<number> {
-  const swapping = install(world, { isNewHealthy: false });
-  await launchesAfter(world, 1);
-  tamper();
-  return swapping;
+  return install(world, { isNewHealthy: false, afterReady: tamper });
 }
 
 describe('换回时原处已经变了', () => {
@@ -656,21 +725,24 @@ describe('参数', () => {
   test('少了参数、或者不认识的参数：直接退出，不动任何东西', async () => {
     const world = makeWorld('1.0.0');
     stage(world, '2.0.0');
-    const complete = argumentsOf(world, {
+    const run: SwapRun = {
       mode: 'install',
       oldPid: await exitedPid(),
       newApp: world.paths.stagedAppOf('2.0.0', APP_NAME),
       from: '1.0.0',
       to: '2.0.0',
       isNewHealthy: true,
-    });
+    };
+    const complete = argumentsOf(world, run);
+    const simulation = { toVersion: run.to };
 
-    expect(await runSwap(world, complete.slice(2))).toBe(EXIT_USAGE);
-    expect(await runSwap(world, [...complete, '--unknown', 'x'])).toBe(EXIT_USAGE);
+    expect(await runSwap(world, complete.slice(2), simulation)).toBe(EXIT_USAGE);
+    expect(await runSwap(world, [...complete, '--unknown', 'x'], simulation)).toBe(EXIT_USAGE);
     expect(
       await runSwap(
         world,
         complete.map((value) => (value === 'direct' ? 'shell' : value)),
+        simulation,
       ),
     ).toBe(EXIT_USAGE);
 
