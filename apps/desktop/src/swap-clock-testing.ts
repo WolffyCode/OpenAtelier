@@ -6,18 +6,24 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const POLL_MS = 10;
 const EXECUTABLE_MODE = 0o755;
+/** 换包脚本唯一的等待写法 `sleep "${TICK_SECONDS}"`（update/swap.sh）。 */
+const SCRIPT_TICK_ARGUMENTS = ['0.2'];
+/**
+ * 假应用最慢多久写就绪文件。要比用例时限（vitest.config.ts 的 NODE_TEST_TIMEOUT_MS，30 秒）短得多：
+ * 到时把原因记进 errors 再放行，脚本照常退回并结束，用例在自己的时限内带着说明失败。
+ */
+const READY_TIMEOUT_MS = 10_000;
 
-// 只在测试的 PATH 里代替 sleep。真实换包脚本、轮询次数和超时分支都不改，何时推进由父测试决定。
+// 只在测试的 PATH 里代替 sleep：参数原样交给父测试判断，何时推进也由父测试决定。真实换包脚本、轮询次数和超时分支都不改。
 const SLEEP_CLIENT = `import { connect } from 'node:net';
 const socket = connect(Number(process.env.OA_SWAP_CLOCK_PORT), '127.0.0.1');
 socket.once('error', () => process.exit(1));
+socket.once('connect', () => socket.write(JSON.stringify(process.argv.slice(2)) + '\\n'));
 socket.once('data', () => socket.end());
 socket.once('end', () => process.exit(0));
 `;
 const SLEEP_COMMAND = `#!/bin/sh
-# 只接受换包脚本的单步等待；新调用方式必须显式更新夹具，不能被替身悄悄放行。
-if [ "$#" -ne 1 ] || [ "$1" != '0.2' ]; then exit 64; fi
-exec "\${OA_SWAP_CLOCK_NODE}" "\${OA_SWAP_CLOCK_CLIENT}"
+exec "\${OA_SWAP_CLOCK_NODE}" "\${OA_SWAP_CLOCK_CLIENT}" "$@"
 `;
 
 interface ClockOptions {
@@ -61,7 +67,16 @@ class SwapClock {
   }
 
   async #tick(socket: Socket): Promise<void> {
-    // 试用记录出现之前是等旧进程/host 退出，不需要等待尚未启动的新应用。
+    const sleepArguments = await readArguments(socket);
+    // 步长一改，替身照样放行，但要让用例失败：不然成功用例会报成「没起好、退回」，跟原来的偶发分不出来
+    const isScriptTick = JSON.stringify(sleepArguments) === JSON.stringify(SCRIPT_TICK_ARGUMENTS);
+    if (!isScriptTick) {
+      this.errors.push(
+        `sleep 替身收到不认的参数 ${JSON.stringify(sleepArguments)}，只认换包脚本的单步 ${JSON.stringify(SCRIPT_TICK_ARGUMENTS)}；脚本改了等待方式就同步改这个夹具`,
+      );
+    }
+    // 试用记录是脚本挪包前同步写的，从它出现到打开新版之间没有 sleep，之后的每一步都是健康等待或退回。
+    // 不看新版的 pid 文件：新版在后台起，健康等待的头几步可能先于它写 pid，那时放行就又在消耗预算。
     if (existsSync(this.#options.trialFile)) {
       this.#ready ??= this.#waitForReady();
       await this.#ready;
@@ -70,11 +85,46 @@ class SwapClock {
   }
 
   async #waitForReady(): Promise<void> {
+    const deadline = Date.now() + READY_TIMEOUT_MS;
     while (!existsSync(this.#options.readyFile)) {
+      if (Date.now() > deadline) {
+        // 不调 afterReady：用例要的干预时机已经错过，放行只为让脚本跑完、用例带着这条说明失败
+        this.errors.push(
+          `假应用 ${String(READY_TIMEOUT_MS)} 毫秒内没写就绪文件 ${this.#options.readyFile}，已放行换包脚本`,
+        );
+        return;
+      }
       await sleep(POLL_MS, undefined, { signal: this.#controller.signal });
     }
     this.#options.afterReady?.();
   }
+}
+
+/** 读替身发来的一行 JSON：它这次 sleep 收到的参数。 */
+// 不用 for await：中途 return 会销毁 socket，后面就回不了 tick
+function readArguments(socket: Socket): Promise<unknown> {
+  socket.setEncoding('utf8');
+  return new Promise((resolve, reject) => {
+    let received = '';
+    const onData = (chunk: string) => {
+      received += chunk;
+      const lineEnd = received.indexOf('\n');
+      if (lineEnd === -1) {
+        return;
+      }
+      socket.off('data', onData);
+      socket.off('close', onClose);
+      try {
+        resolve(JSON.parse(received.slice(0, lineEnd)));
+      } catch (error) {
+        reject(error);
+      }
+    };
+    const onClose = () =>
+      reject(new Error(`sleep 替身没发完参数就断开了，收到 ${JSON.stringify(received)}`));
+    socket.on('data', onData);
+    socket.once('close', onClose);
+  });
 }
 
 export async function startSwapClock(options: ClockOptions) {

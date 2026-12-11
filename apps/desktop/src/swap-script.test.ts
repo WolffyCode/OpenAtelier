@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { appUpdatePaths, TRASH_PREFIX } from '@openatelier/host-core/app-update-install';
 import { type AppInstallResult, appInstallResultSchema } from '@openatelier/protocol';
-import { afterEach, describe, expect, onTestFailed, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { relayArguments, type RunningApp } from './app-update-install.ts';
 import { startSwapClock } from './swap-clock-testing.ts';
 
@@ -71,6 +71,8 @@ interface World {
 
 const worlds: string[] = [];
 const helpers: ChildProcess[] = [];
+/** 这个用例最近一次换包的结果文件和日志。afterEach 会清临时目录，所以脚本一结束就先存下来。 */
+let swapDiagnostics: string | undefined;
 
 /** 停掉这个测试自己起的进程：命令行里带着它的临时目录（目录名带随机串，认不错）。 */
 function stopProcessesUnder(root: string): void {
@@ -89,6 +91,20 @@ function stopProcessesUnder(root: string): void {
     }
   }
 }
+
+// 每个用例只登记一次：一个用例跑几次换包也只贴最后一次；在用例里登记，超时后还在跑的换包也不会在用例外调它
+beforeEach(({ onTestFailed }) => {
+  swapDiagnostics = undefined;
+  onTestFailed(({ task }) => {
+    if (swapDiagnostics === undefined) {
+      return;
+    }
+    // 只补已有断言错误的上下文，不改变成败
+    for (const error of task.result?.errors ?? []) {
+      error.message += `\n${swapDiagnostics}`;
+    }
+  });
+});
 
 afterEach(() => {
   for (const helper of helpers.splice(0)) {
@@ -226,17 +242,18 @@ async function runSwap(
   world: World,
   args: readonly string[],
   simulation: {
+    /** 换上去的版本：假应用起好后写 ready-<它>，测试时钟据此放行健康等待。 */
+    readonly toVersion: string;
     readonly healthyVersion?: string;
     readonly healthyDelaySeconds?: number | undefined;
     readonly afterReady?: (() => void) | undefined;
-  } = {},
+  },
 ): Promise<number> {
   const healthyVersion = simulation.healthyVersion ?? '';
-  const toVersion = args[args.indexOf('--to-version') + 1] ?? '';
   const clock = await startSwapClock({
     root: world.root,
     trialFile: world.paths.trialFile,
-    readyFile: join(world.pids, `ready-${toVersion}`),
+    readyFile: join(world.pids, `ready-${simulation.toVersion}`),
     afterReady: simulation.afterReady,
   });
   const copy = join(world.root, `swap-${String(Date.now())}.sh`);
@@ -262,13 +279,7 @@ async function runSwap(
   } finally {
     await clock.close();
   }
-  const diagnostics = `swap-result.json:\n${diagnosticFile(world.paths.swapResultFile)}\nupdate.log:\n${diagnosticFile(world.logFile)}`;
-  // afterEach 会清临时目录，先保存内容；只补已有断言错误的上下文，不改变成败或额外制造一次失败。
-  onTestFailed(({ task }) => {
-    for (const error of task.result?.errors ?? []) {
-      error.message += `\n${diagnostics}`;
-    }
-  });
+  swapDiagnostics = `swap-result.json:\n${diagnosticFile(world.paths.swapResultFile)}\nupdate.log:\n${diagnosticFile(world.logFile)}`;
   expect(clock.errors, '换包测试时钟不应出错').toEqual([]);
   expect(existsSync(copy), '脚本跑完要删掉自己').toBe(false);
   return code;
@@ -276,6 +287,7 @@ async function runSwap(
 
 function swap(world: World, run: SwapRun): Promise<number> {
   return runSwap(world, argumentsOf(world, run), {
+    toVersion: run.to,
     healthyVersion: run.isNewHealthy ? run.to : '',
     healthyDelaySeconds: run.healthyDelaySeconds,
     afterReady: run.afterReady,
@@ -353,7 +365,7 @@ describe('装新版', () => {
     const world = makeWorld('1.0.0');
     stage(world, '2.0.0');
 
-    expect(await install(world, { healthyDelaySeconds: 3 })).toBe(0);
+    expect(await install(world, { healthyDelaySeconds: HEALTH_WAIT_SECONDS + 1 })).toBe(0);
 
     expect(resultOf(world).outcome).toBe('installed');
     expect(versionOf(world.currentApp)).toBe('2.0.0');
@@ -713,21 +725,24 @@ describe('参数', () => {
   test('少了参数、或者不认识的参数：直接退出，不动任何东西', async () => {
     const world = makeWorld('1.0.0');
     stage(world, '2.0.0');
-    const complete = argumentsOf(world, {
+    const run: SwapRun = {
       mode: 'install',
       oldPid: await exitedPid(),
       newApp: world.paths.stagedAppOf('2.0.0', APP_NAME),
       from: '1.0.0',
       to: '2.0.0',
       isNewHealthy: true,
-    });
+    };
+    const complete = argumentsOf(world, run);
+    const simulation = { toVersion: run.to };
 
-    expect(await runSwap(world, complete.slice(2))).toBe(EXIT_USAGE);
-    expect(await runSwap(world, [...complete, '--unknown', 'x'])).toBe(EXIT_USAGE);
+    expect(await runSwap(world, complete.slice(2), simulation)).toBe(EXIT_USAGE);
+    expect(await runSwap(world, [...complete, '--unknown', 'x'], simulation)).toBe(EXIT_USAGE);
     expect(
       await runSwap(
         world,
         complete.map((value) => (value === 'direct' ? 'shell' : value)),
+        simulation,
       ),
     ).toBe(EXIT_USAGE);
 
