@@ -7,10 +7,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   defineService,
+  productManifestSchema,
   type PluginKind,
   type PluginPart,
   type ProductManifest,
 } from '@openatelier/protocol';
+import { testProductManifestOf } from '@openatelier/protocol/testing';
 import {
   defineConfig,
   pluginsConfig,
@@ -72,34 +74,20 @@ export const config = declared.config;
 export const states = declared.states;
 `;
 
+// 跟别处共用一份测试用的产物清单（protocol 的 testProductManifestOf），只换 id、几部分、文件表和版本
 function manifestOf(id: string, parts: readonly PluginPart[]): ProductManifest {
-  return {
-    formatVersion: 2,
-    id,
-    name: id,
-    categories: [],
-    pluginApi: {},
-    parts: [...parts],
-    registrations: {
-      components: [],
-      cardTypes: [],
-      services: [],
-      extensionPoints: [],
-      extensions: {},
-      commands: [],
-      themes: [],
-    },
-    activation: [],
-    inject: { page: [], host: [] },
-    imports: { page: {}, host: {} },
-    hasNative: false,
-    formats: {},
-    files: Object.fromEntries(parts.map((part) => [`${part}.js`, '0'.repeat(64)])),
-    fingerprint: 'test',
-    version: VERSION,
-    build: { commit: 'abc12345', committedAt: '2026-12-11T00:00:00Z' },
-    changes: [],
-  };
+  return productManifestSchema.parse(
+    testProductManifestOf({
+      id,
+      name: id,
+      categories: [],
+      pluginApi: {},
+      parts: [...parts],
+      files: Object.fromEntries(parts.map((part) => [`${part}.js`, '0'.repeat(64)])),
+      fingerprint: 'test',
+      version: VERSION,
+    }),
+  );
 }
 
 async function candidateOf(

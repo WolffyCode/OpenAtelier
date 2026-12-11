@@ -14,7 +14,6 @@ import { PAGE_SHARED_MODULES, SHARED_DIRECTORY } from './src/boot/import-map.ts'
 const WEB_ROOT = fileURLToPath(new URL('.', import.meta.url));
 // 卡片夹具包的插件 id 和测试钩子在全局上的名字：出现在产物里就说明它们被打进去了
 const CARD_FIXTURE_MARKER = 'alice.test-cards';
-const TEST_SETTINGS_MARKER = 'alice.test-settings/single-tab';
 // 后台示例也只经测试构建的插件表装：开发页面不再带它
 const DEMO_BACKEND_MARKER = 'alice.demo-backend';
 const TEST_HOOK_MARKER = 'openatelierTest';
@@ -104,7 +103,6 @@ describe('浏览器端页面的构建', () => {
       expect(bundle).not.toContain(marker);
     }
     expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
-    expect(bundle).not.toContain(TEST_SETTINGS_MARKER);
     expect(bundle).not.toContain(TEST_HOOK_MARKER);
     // 首屏脚本（需求 0103）：<head> 里头一个，在样式和主脚本之前；里面带着贴样式的函数，不引用打包出来的模块
     const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
@@ -207,10 +205,9 @@ describe('浏览器端页面的构建', () => {
   });
 
   // 反过来守住上面那条：测试构建里找得到，说明这两个标记确实能认出它们
-  test('测试构建的产物里有卡片夹具、设置夹具页签和测试钩子的代码', async () => {
+  test('测试构建的产物里有卡片夹具和测试钩子的代码', async () => {
     const { bundle } = await buildPage('test');
     expect(bundle).toContain(CARD_FIXTURE_MARKER);
-    expect(bundle).toContain(TEST_SETTINGS_MARKER);
     expect(bundle).toContain(TEST_HOOK_MARKER);
     expect(bundle).toContain(DEMO_BACKEND_MARKER);
   });
@@ -219,7 +216,6 @@ describe('浏览器端页面的构建', () => {
   test('开发构建不装测试构建的插件表：没有卡片夹具、设置夹具和后台示例', async () => {
     const { bundle } = await buildPage('development');
     expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
-    expect(bundle).not.toContain(TEST_SETTINGS_MARKER);
     expect(bundle).not.toContain(DEMO_BACKEND_MARKER);
   });
 
