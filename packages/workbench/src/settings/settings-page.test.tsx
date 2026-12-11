@@ -338,6 +338,23 @@ describe('一排固定的卡', () => {
     await expect.poll(settingsCardTitles).toEqual(['层级', '丙']);
   });
 
+  test('开新卡滚到一半被打断（比如马上在里面打字，浏览器为露出输入框自己滚了一下）：停下以后补到整张露出来（需求 0257）', async () => {
+    await openLevels('乙', '丙', '甲');
+    await settledAtLastCard('甲乙丙甲');
+    const deck = document.querySelector('[data-settings-column]')?.parentElement;
+    if (deck === null || deck === undefined) {
+      throw new Error('设置页里没有那一排卡');
+    }
+    const before = deck.scrollLeft;
+    await userEvent.click(
+      settingsCard('甲乙丙甲').getByRole('button', { name: '乙', exact: true }),
+    );
+    await expect.poll(() => deck.scrollLeft, { interval: 5 }).toBeGreaterThan(before);
+    // 半路上来一下别的滚动（像浏览器为露出聚焦的输入框挪的那一下）：平滑滚动就停在这里
+    deck.scrollTo({ left: deck.scrollLeft + 1, behavior: 'instant' });
+    await settledAtLastCard('甲乙丙甲乙');
+  });
+
   test('在卡的内容上竖着滚只归这张卡，那一排不跟着横着走（需求 0073）', async () => {
     await openLevels('乙', '丙', '甲', '乙');
     await settledAtLastCard('甲乙丙甲乙');

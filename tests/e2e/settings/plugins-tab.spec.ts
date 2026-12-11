@@ -1,6 +1,6 @@
 // 设置的「插件」页签（需求 0257，设计验收 1、3、9、22、35 的界面那半）：签了名的演示服务、演示卡现打成包，放进插件仓或发到假插件
 // 市场，真 host 连上，在页签上点装、卸载、导入、看日志，从页签和画布上看结果
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connectHost } from '@openatelier/testkit/e2e';
@@ -43,6 +43,15 @@ const CARD_CRASHES: PlacedPluginRequest = {
 };
 
 test.describe.configure({ timeout: TEST_TIMEOUT_MS });
+
+// 用例自己建的临时目录：超时时用例体会被丢下、finally 不一定跑到，放在 afterEach 里收，挂了也清
+const temporaryDirectories: string[] = [];
+test.afterEach(async () => {
+  for (const directory of temporaryDirectories.splice(0)) {
+    // 插件仓里的文件是只读的：按插件仓的办法清（先放开权限再删）
+    await removePluginHome(directory);
+  }
+});
 // 断言按中文文案找：浏览器语言定成中文
 test.use({ locale: 'zh-CN' });
 
@@ -211,49 +220,54 @@ test('从本地导入个人插件（包的路径带中文和空格）：第一�
   page,
 }) => {
   const packages = await mkdtemp(join(tmpdir(), '插件 包-'));
-  try {
-    const packed = await packPluginFixture({
-      ...GREETER,
-      version: '0.1.0-beta',
-      outDirectory: join(packages, '悄悄 说'),
-    });
-    const broken = join(packages, '坏的 包.oaplugin');
-    await writeFile(broken, '这不是插件包');
-    // 数据目录也带中文和空格（验收 22：路径都要经得起）
-    const home = join(packages, '数据 目录');
-    await mkdir(home);
-    await withDemoHost(
-      [SERVICE_V2, CARD_V1],
-      async (host) => {
-        const { settings, tab } = await openPluginsTab(page, host);
-        const path = tab.getByRole('combobox', { name: '插件包在主机上的路径' });
+  temporaryDirectories.push(packages);
+  // 包放在很深的目录里：路径几百个字符、带中文和空格，长路径不能把步骤卡撑宽、把底下的按钮挤出去
+  const levels = Array.from({ length: 4 }, (_, index) => `很长的 目录名字 第${index}层`.repeat(5));
+  const deep = join(packages, ...levels);
+  await mkdir(deep, { recursive: true });
+  const packed = await packPluginFixture({
+    ...GREETER,
+    version: '0.1.0-beta',
+    outDirectory: join(deep, '悄悄 说'),
+  });
+  const broken = join(deep, '坏的 包.oaplugin');
+  await writeFile(broken, '这不是插件包');
+  // 数据目录也带中文和空格（验收 22：路径都要经得起）
+  const home = join(packages, '数据 目录');
+  await mkdir(home);
+  await withDemoHost(
+    [SERVICE_V2, CARD_V1],
+    async (host) => {
+      const { settings, tab } = await openPluginsTab(page, host);
+      const path = tab.getByRole('combobox', { name: '插件包在主机上的路径' });
 
-        await click(tab.getByRole('button', { name: '从本地导入…' }).first());
-        await settings.workbench.fillWithoutScrolling(path, broken);
-        await click(tab.getByRole('button', { name: '导入', exact: true }));
-        await expect(tab.getByText(/没做成：/u)).toBeVisible();
-        await expect(tab.getByText('什么都没变', { exact: true })).toBeVisible();
-        await page.keyboard.press('Escape');
+      await click(tab.getByRole('button', { name: '从本地导入…' }).first());
+      await settings.workbench.fillWithoutScrolling(path, broken);
+      await click(tab.getByRole('button', { name: '导入', exact: true }));
+      await expect(tab.getByText(/没做成：/u)).toBeVisible();
+      // 「什么都没变」只写一处（步骤卡左下）
+      await expect(tab.getByText(/什么都没变/u)).toHaveCount(1);
+      await expect(tab.getByText('什么都没变', { exact: true })).toBeVisible();
+      await page.keyboard.press('Escape');
 
-        await click(tab.getByRole('button', { name: '从本地导入…' }).first());
-        await settings.workbench.fillWithoutScrolling(path.last(), packed.file);
-        await click(tab.getByRole('button', { name: '导入', exact: true }).last());
-        await expect(tab.getByText('第一次导入：这不是官方插件，只装你信得过的')).toBeVisible();
-        await expect(tab.getByText('它会在这台电脑上以你的权限运行代码').last()).toBeVisible();
-        await expect(tab.getByText('这不是官方插件', { exact: true }).last()).toBeVisible();
-        await click(tab.getByRole('button', { name: '导入', exact: true }).last());
-        await expect(tab.getByText('已经生效 · 没有重启软件')).toBeVisible();
-        await page.keyboard.press('Escape');
-        const personal = tab.getByRole('region', { name: '个人插件' });
-        await expect(pluginCard(personal, GREETER_NAME)).toBeVisible();
-      },
-      { home },
-    );
-  } finally {
-    // 插件仓里的文件是只读的：数据目录先按插件仓的办法清，再删整个临时目录
-    await removePluginHome(join(packages, '数据 目录'));
-    await rm(packages, { recursive: true, force: true });
-  }
+      await click(tab.getByRole('button', { name: '从本地导入…' }).first());
+      await settings.workbench.fillWithoutScrolling(path.last(), packed.file);
+      // 开卡后马上在里面打字：那一排的滚动不能停在半路，步骤卡底下的按钮整个露着
+      const importButton = tab.getByRole('button', { name: '导入', exact: true }).last();
+      await expect(importButton).toBeInViewport({ ratio: 1 });
+      await click(importButton);
+      await expect(tab.getByText('第一次导入：这不是官方插件，只装你信得过的')).toBeVisible();
+      await expect(tab.getByText('它会在这台电脑上以你的权限运行代码').last()).toBeVisible();
+      await expect(tab.getByText('这不是官方插件', { exact: true }).last()).toBeVisible();
+      await expect(importButton).toBeInViewport({ ratio: 1 });
+      await click(importButton);
+      await expect(tab.getByText('已经生效 · 没有重启软件')).toBeVisible();
+      await page.keyboard.press('Escape');
+      const personal = tab.getByRole('region', { name: '个人插件' });
+      await expect(pluginCard(personal, GREETER_NAME)).toBeVisible();
+    },
+    { home },
+  );
 });
 
 test('演示卡起不来：页签顶上红条写有问题已停用，左栏换成红点；看详情、看日志里有停用那一行', async ({

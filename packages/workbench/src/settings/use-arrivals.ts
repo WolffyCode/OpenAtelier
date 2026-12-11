@@ -11,24 +11,53 @@ import { layoutColumns, scrollLeftToShow } from './settings-geometry.ts';
 const SMOOTH: ScrollBehavior = 'smooth';
 const INSTANT: ScrollBehavior = 'instant';
 const WARN = 'warn';
+const SCROLL_END = 'scrollend';
+/** 等这么久还没收到 scrollend（浏览器没发、或者根本没滚起来）就不等了，撤掉监听。 */
+const SETTLE_WAIT_MS = 2000;
 
 /** 现在开着的各列是哪档宽度。 */
 export function widthsOf(state: SettingsPageState): readonly SettingsCardWidth[] {
   return state.columns.map((column) => column.width);
 }
 
-/** 让第 `index` 列整个露出来。 */
+/** 让第 `index` 列整个露出来；回这次有没有滚（已经整个露着就不滚）。 */
 function revealColumn(
   deck: HTMLElement,
   widths: readonly SettingsCardWidth[],
   target: { readonly index: number; readonly behavior: ScrollBehavior },
-): void {
+): boolean {
   const view = { scrollLeft: deck.scrollLeft, width: deck.clientWidth };
   const box = layoutColumns(widths, view.width).boxes[target.index];
   const left = box === undefined ? null : scrollLeftToShow(box, view);
   if (left !== null) {
     deck.scrollTo({ left, behavior: target.behavior });
   }
+  return left !== null;
+}
+
+/**
+ * 平滑滚过去会被半路打断：开卡后马上在新卡里打字，浏览器为了露出输入框自己滚一下，平滑滚动就停在「输入框刚露全」的地方，
+ * 卡右边连同底下的按钮被裁掉（需求 0257 量出来的）。滚动停下时那一列还没整个露出来，就立刻补到位，只补这一次。
+ * 等不到 scrollend 就到点撤掉；回撤掉的函数（新卡又来了、设置关了时调）。`columnOf` 在停下那一刻再找这张卡在第几列，卡已经关了是 -1，不补。
+ */
+function settleAfterScroll(
+  deck: HTMLElement,
+  columnOf: () => { readonly widths: readonly SettingsCardWidth[]; readonly index: number },
+): () => void {
+  const stop = (): void => {
+    deck.removeEventListener(SCROLL_END, settle);
+    clearTimeout(timer);
+  };
+  const settle = (): void => {
+    stop();
+    const { widths, index } = columnOf();
+    if (index !== -1) {
+      revealColumn(deck, widths, { index, behavior: INSTANT });
+    }
+  };
+  const timer = setTimeout(stop, SETTLE_WAIT_MS);
+  deck.addEventListener(SCROLL_END, settle);
+  return stop;
 }
 
 /** 焦点放进最右边那列。 */
@@ -83,13 +112,21 @@ export function useArrivals(
   );
   useEffect(() => {
     const deck = deckRef.current;
-    const { columns } = latestRef.current;
     if (arrival === null || deck === null) {
-      return;
+      return undefined;
     }
-    const index = columns.findIndex((column) =>
-      column.cards.some((card) => card.id === arrival.cardId),
-    );
-    revealColumn(deck, widthsOf(latestRef.current), { index, behavior: SMOOTH });
+    // 停下那一刻再找一次：卡可能已经关了、挪了列
+    const columnOf = () => {
+      const { columns } = latestRef.current;
+      const index = columns.findIndex((column) =>
+        column.cards.some((card) => card.id === arrival.cardId),
+      );
+      return { widths: widthsOf(latestRef.current), index };
+    };
+    const isScrolling = revealColumn(deck, widthsOf(latestRef.current), {
+      index: columnOf().index,
+      behavior: SMOOTH,
+    });
+    return isScrolling ? settleAfterScroll(deck, columnOf) : undefined;
   }, [deckRef, arrival]);
 }

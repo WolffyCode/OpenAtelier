@@ -340,14 +340,15 @@ describe('步骤卡：确认那一步（需求 0257，设计第 14.5 节）', ()
     await expect.element(page.getByRole('button', { name: '强制覆盖' })).toBeEnabled();
   });
 
-  test('取消：等 host 回了成功才写「已取消，什么都没变」', async () => {
+  test('取消：等 host 回了成功才写「已取消」，左下「什么都没变」只写一处', async () => {
     const card = testConfirmCard();
     const { peer } = await showStep(card);
     await userEvent.click(page.getByRole('button', { name: '取消' }));
     await vi.waitFor(() => expect(peer.requests(`${METHOD}cancel`)).toHaveLength(1));
-    await expect.element(page.getByText('已取消，什么都没变')).not.toBeInTheDocument();
+    await expect.element(page.getByText('已取消', { exact: true })).not.toBeInTheDocument();
     peer.reply(`${METHOD}cancel`, { output: {} });
-    await expect.element(page.getByText('已取消，什么都没变')).toBeVisible();
+    await expect.element(page.getByText('已取消', { exact: true })).toBeVisible();
+    await expect.element(page.getByText(/什么都没变/u)).toHaveTextContent('什么都没变');
   });
 
   test('关掉还在等确认的步骤卡：跟 host 说取消', async () => {

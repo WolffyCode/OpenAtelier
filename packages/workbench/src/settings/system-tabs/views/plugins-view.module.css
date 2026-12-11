@@ -252,11 +252,17 @@
 .failure {
   margin: 10px 18px 0;
 }
+/* 详情、步骤卡、日志的内容盒：长路径、长名字、报错原文换行，不把卡撑得比它那一列宽 */
 .body {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
   padding: 14px 18px 18px;
+  overflow-wrap: anywhere;
+}
+.body > * {
+  min-width: 0;
 }
 .block {
   display: flex;
@@ -362,6 +368,8 @@
   bottom: 0;
   z-index: 1;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
   margin: 0 -18px -18px;
@@ -385,6 +393,7 @@
 }
 .path {
   width: 100%;
+  min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--oa-field-border);
   border-radius: 6px;
