@@ -121,6 +121,27 @@ async function triggerUnreachable() {
   return { wired, apply, entry, url, condition };
 }
 
+// 第 1 代的 import 卡在路上、第 2 代（有哪几部分由调用方定）的前端部分已经备好：换代作废的用例共用
+async function startOldGenerationImport(nextParts: RegistryEntry['page']['parts']) {
+  const wired = startWired();
+  const oldApply = vi.fn<(ctx: Context) => void>();
+  const newApply = vi.fn<(ctx: Context) => void>();
+  const { entry, condition } = pluginOf(oldApply);
+  const next: RegistryEntry = {
+    ...entry,
+    generation: 2,
+    page: { ...entry.page, parts: nextParts },
+  };
+  const oldImport = Promise.withResolvers<unknown>();
+  wired.modules.set(testPageFileUrl(entry), oldImport.promise);
+  wired.modules.set(testPageFileUrl(next), { apply: newApply });
+  wired.handshake([entry]);
+  await wired.activator.whenSettled();
+  const oldTrigger = wired.activator.trigger(condition);
+  await vi.waitFor(() => expect(wired.imported).toHaveBeenCalledOnce());
+  return { wired, entry, condition, next, oldApply, newApply, oldImport, oldTrigger };
+}
+
 function expectNoErrors(wired: ReturnType<typeof startWired>): void {
   const errors = wired.root.logger.buffer.filter((message) => message.type === 'error');
   expect(errors).toEqual([]);
@@ -437,24 +458,9 @@ describe('起不来的报给 host（需求 0242、0250）', () => {
   });
 
   test('换代时插件表一变就有人要新一代、新一代还在等主机：旧那一代在起的那一次马上作废，不先起来闪一下（需求 0255）', async () => {
-    const wired = startWired();
-    const oldApply = vi.fn<(ctx: Context) => void>();
-    const newApply = vi.fn<(ctx: Context) => void>();
-    const { entry, condition } = pluginOf(oldApply);
-    const next: RegistryEntry = {
-      ...entry,
-      generation: 2,
-      page: { ...entry.page, parts: ['page', 'host'] },
-    };
-    const oldImport = Promise.withResolvers<unknown>();
-    wired.modules.set(testPageFileUrl(entry), oldImport.promise);
-    wired.modules.set(testPageFileUrl(next), { apply: newApply });
-    wired.handshake([entry]);
-    await wired.activator.whenSettled();
-    const oldTrigger = wired.activator.trigger(condition);
-    await vi.waitFor(() => expect(wired.imported).toHaveBeenCalledOnce());
-    // 像页签那样：插件表一换成新一代（这时触发器还没清旧的那一次）就要它
-    // 跟页签一样每次插件表变了都要，触发器自己认得这一代已经在起
+    const { wired, entry, condition, next, oldApply, newApply, oldImport, oldTrigger } =
+      await startOldGenerationImport(['page', 'host']);
+    // 像页签那样：插件表一换成新一代（这时触发器还没清旧的那一次）就要它；每次插件表变了都要，触发器自己认得这一代已经在起
     const newTriggers: Promise<void>[] = [];
     wired.pluginTable.subscribe(() => {
       const isNewGeneration = wired.pluginTable.entryOf(entry.id)?.entry.generation === 2;
@@ -474,18 +480,8 @@ describe('起不来的报给 host（需求 0242、0250）', () => {
   });
 
   test('import 进行中注册表换了代：旧的那一次作废不起，新一代起得来、不报 failed', async () => {
-    const wired = startWired();
-    const oldApply = vi.fn<(ctx: Context) => void>();
-    const newApply = vi.fn<(ctx: Context) => void>();
-    const { entry, condition } = pluginOf(oldApply);
-    const next = { ...entry, generation: 2 };
-    const oldImport = Promise.withResolvers<unknown>();
-    wired.modules.set(testPageFileUrl(entry), oldImport.promise);
-    wired.modules.set(testPageFileUrl(next), { apply: newApply });
-    wired.handshake([entry]);
-    await wired.activator.whenSettled();
-    const oldTrigger = wired.activator.trigger(condition);
-    await vi.waitFor(() => expect(wired.imported).toHaveBeenCalledOnce());
+    const { wired, condition, next, oldApply, newApply, oldImport, oldTrigger } =
+      await startOldGenerationImport(['page']);
     wired.push([next]);
     await wired.activator.whenSettled();
     await wired.activator.trigger(condition);
