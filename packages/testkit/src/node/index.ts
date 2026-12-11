@@ -53,6 +53,7 @@ export {
   type PluginFixtureRequest,
   type PluginOverlay,
 } from './plugin-fixtures.ts';
+export { RECORDED_SCRIPT, startRecordingHost, type RecordingHost } from './recording-host.ts';
 export {
   startHostIn,
   startHostProcess,

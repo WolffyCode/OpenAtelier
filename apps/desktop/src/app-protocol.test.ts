@@ -1,36 +1,22 @@
-import { once } from 'node:events';
-import { createServer, type Server } from 'node:http';
+import { RECORDED_SCRIPT, startRecordingHost, type RecordingHost } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test } from 'vitest';
 import { createAppProtocolHandler, type AppProtocolHost } from './app-protocol.ts';
 
 const WEB_ROOT = '/应用 包/Resources/web';
 const PLUGIN_PAGE = 'openatelier://app/plugins/alice.x/1.0.0/~1/page.js';
 const CREDENTIAL = '凭据';
-const servers: Server[] = [];
+const hosts: RecordingHost[] = [];
 
-afterEach(() => {
-  for (const server of servers.splice(0)) {
-    server.close();
+afterEach(async () => {
+  for (const host of hosts.splice(0)) {
+    await host.close();
   }
 });
 
-/** 一台假的本机 host：记下收到的请求路径，回一段脚本。 */
-async function fakeHost(): Promise<{ address: string; requested: string[] }> {
-  const requested: string[] = [];
-  const server = createServer((request, response) => {
-    requested.push(request.url ?? '');
-    response.setHeader('content-type', 'text/javascript');
-    response.end('export const fromHost = true;\n');
-  });
-  servers.push(server);
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address();
-  if (address === null || typeof address === 'string') {
-    throw new Error('假 host 没在 TCP 端口上监听');
-  }
-  const { port } = address;
-  return { address: `ws://127.0.0.1:${String(port)}/ws`, requested };
+async function fakeHost(): Promise<RecordingHost> {
+  const host = await startRecordingHost();
+  hosts.push(host);
+  return host;
 }
 
 /** 已经起好、地址是 `address` 的本机 host。 */
@@ -58,7 +44,7 @@ describe('openatelier://app 的请求（需求 0093、0242）', () => {
     });
     const path = '/plugins/alice.%E6%BC%94%E7%A4%BA/1.0.0%2Bbuild%20x/~2/page.js';
     const response = await handle(new Request(`openatelier://app${path}?v=1`));
-    expect(await response.text()).toBe('export const fromHost = true;\n');
+    expect(await response.text()).toBe(RECORDED_SCRIPT);
     expect(host.requested).toEqual([`${path}?v=1`]);
   });
 

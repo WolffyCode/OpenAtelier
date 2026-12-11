@@ -1,10 +1,9 @@
-import { once } from 'node:events';
 import { access, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { createServer as createHttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RECORDED_SCRIPT, startRecordingHost } from '@openatelier/testkit/node';
 import { build, createServer, type Plugin } from 'vite';
 import { afterAll, describe, expect, test, vi } from 'vitest';
 import { APPEARANCE_STYLE_ATTRIBUTE, APPEARANCE_STYLE_KEY } from './src/boot/appearance-boot.ts';
@@ -220,18 +219,10 @@ describe('浏览器端页面的构建', () => {
   });
 
   test('开发服务器把 /plugins/ 原样转给开发 host：地址里的中文、空格、+ 不被改写（需求 0242）', async () => {
-    const requested: string[] = [];
-    const fakeHost = createHttpServer((request, response) => {
-      requested.push(request.url ?? '');
-      response.setHeader('content-type', 'text/javascript');
-      response.end('export const fromHost = true;\n');
-    });
-    fakeHost.listen(0, '127.0.0.1');
-    await once(fakeHost, 'listening');
-    const { port: hostPort } = addressOf(fakeHost);
+    const fakeHost = await startRecordingHost();
     vi.stubEnv(
       'VITE_OPENATELIER_LOCAL_HOST',
-      JSON.stringify({ address: `ws://127.0.0.1:${String(hostPort)}/ws`, credential: 'x' }),
+      JSON.stringify({ address: fakeHost.address, credential: 'x' }),
     );
     const devServer = await createServer({
       root: WEB_ROOT,
@@ -242,14 +233,14 @@ describe('浏览器端页面的构建', () => {
     try {
       await devServer.listen();
       const { port } = addressOf(devServer.httpServer);
-      const path = '/plugins/alice.%E6%BC%94%E7%A4%BA/1.0.0%2Bbuild/~3/page.js';
+      const path = '/plugins/alice.%E6%BC%94%E7%A4%BA/1.0.0%2Bbuild%20x/~3/page.js';
       const response = await fetch(`http://127.0.0.1:${String(port)}${path}`);
-      expect(await response.text()).toBe('export const fromHost = true;\n');
-      expect(requested).toEqual([path]);
+      expect(await response.text()).toBe(RECORDED_SCRIPT);
+      expect(fakeHost.requested).toEqual([path]);
     } finally {
       vi.unstubAllEnvs();
       await devServer.close();
-      fakeHost.close();
+      await fakeHost.close();
     }
   });
 });
