@@ -88,6 +88,8 @@ async function renderProbeCounter(page: Page): Promise<void> {
     const client = Object(hook?.sharedModules['react-dom/client']);
     const container = document.createElement('div');
     container.dataset.probeRoot = '';
+    // 画布占满整页：固定在左上角、放在最上层，不滚画布也点得到
+    container.style.cssText = 'position: fixed; top: 0; left: 0; z-index: 2147483647';
     document.body.append(container);
     client.createRoot(container).render(react.createElement(Reflect.get(Object(probe), 'Counter')));
   }, PROBE_PATH);
