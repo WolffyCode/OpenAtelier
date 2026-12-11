@@ -41,6 +41,7 @@ const UI = '@openatelier/ui';
 const TESTKIT = '@openatelier/testkit';
 const WORKBENCH = '@openatelier/workbench';
 const HOST_CORE = '@openatelier/host-core';
+const WEB = '@openatelier/web';
 
 // 公共核心之间只许往下依赖；卡片和插件只经 sdk、ui、testkit 拿能力
 const CORE_PACKAGE_DEPENDENCIES: Readonly<Record<string, readonly string[]>> = {
@@ -67,6 +68,16 @@ const PACKAGES_ALLOWED_VENDORED: ReadonlySet<string> = new Set([
   TESTKIT,
   HOST_CORE,
 ]);
+// 壳子提供共享模块（需求 0237）：cordis 在共享模块表里，共享入口从壳子解析，壳子得直接依赖它；别的 vendor 包不在表里
+const SHARED_VENDORED_MODULE = 'cordis';
+
+/** 这个包能不能直接依赖这个 vendor 包：公共核心里那几个都能，壳子只能依赖共享模块里的 cordis。 */
+function mayDependOnVendored(packageName: string, dependencyName: string): boolean {
+  if (PACKAGES_ALLOWED_VENDORED.has(packageName)) {
+    return true;
+  }
+  return packageName === WEB && dependencyName === SHARED_VENDORED_MODULE;
+}
 
 interface RestrictedDependency {
   readonly matches: (dependencyName: string) => boolean;
@@ -144,7 +155,7 @@ export function checkInternalDependencies(
     if (isInternal && !allowed.has(dependencyName)) {
       violations.push(`${pkg.name} 不能依赖 ${dependencyName}（依赖方向见 docs/architecture.md）`);
     }
-    if (isVendored && !PACKAGES_ALLOWED_VENDORED.has(pkg.name)) {
+    if (isVendored && !mayDependOnVendored(pkg.name, dependencyName)) {
       violations.push(`${pkg.name} 不能直接依赖 ${dependencyName}，要经 @openatelier/sdk 拿`);
     }
   }

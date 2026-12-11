@@ -244,8 +244,8 @@ describe('清单和源码边界', () => {
     expect(
       rulesOf({
         'packages/sdk/package.json':
-          '{"exports":{".":"./src/index.ts","./shortcut":"./src/shortcut.ts"}}',
-        'plugins/sample/src/client/imports.ts': `import '@openatelier/sdk/shortcut'; const docs = '@openatelier/sdk/src/internal.ts';`,
+          '{"exports":{".":"./src/index.ts","./sample-subpath":"./src/sample-subpath.ts"}}',
+        'plugins/sample/src/client/imports.ts': `import '@openatelier/sdk/sample-subpath'; const docs = '@openatelier/sdk/src/internal.ts';`,
       }),
     ).not.toContain('deep-import');
   });
