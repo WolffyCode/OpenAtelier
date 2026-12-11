@@ -12,6 +12,9 @@ export interface ProtocolFeature {
  */
 export const PROTOCOL_FEATURES = {} as const satisfies Readonly<Record<string, ProtocolFeature>>;
 
+/** 能力表里所有能力的名字。两端都实现了表里的每一项，`hello`、`welcome` 的 `features` 就报它。 */
+export const PROTOCOL_FEATURE_NAMES: readonly string[] = Object.keys(PROTOCOL_FEATURES);
+
 /** 一项协议能力的名字：只能是 {@link PROTOCOL_FEATURES} 里有的。 */
 export type ProtocolFeatureName = keyof typeof PROTOCOL_FEATURES;
 

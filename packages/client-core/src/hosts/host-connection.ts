@@ -3,7 +3,7 @@ import {
   hostFrameSchema,
   isServiceOnline,
   pluginsContract,
-  PROTOCOL_FEATURES,
+  PROTOCOL_FEATURE_NAMES,
   PROTOCOL_RANGE,
   wireName,
   type ClientFrame,
@@ -20,8 +20,6 @@ import type {
   TopicListener,
 } from '@openatelier/sdk';
 import { createChangeNotifier } from '../notifier.ts';
-// 这个客户端有的协议能力：能力表里的都实现了
-const CLIENT_FEATURES = Object.keys(PROTOCOL_FEATURES);
 import { reconnectDelay } from './backoff.ts';
 import { Heartbeat } from './heartbeat.ts';
 import { PendingRequests, type OutgoingRequest } from './pending-requests.ts';
@@ -273,7 +271,7 @@ export class HostConnection {
       JSON.stringify({
         t: 'hello',
         protocol: PROTOCOL_RANGE,
-        features: CLIENT_FEATURES,
+        features: [...PROTOCOL_FEATURE_NAMES],
         credential: this.endpoint.credential,
         clientId: identity.clientId,
         client: { kind: identity.kind, version: identity.version },

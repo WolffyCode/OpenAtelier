@@ -2,7 +2,7 @@ import {
   clientFrameSchema,
   isServiceOnline,
   negotiateProtocol,
-  PROTOCOL_FEATURES,
+  PROTOCOL_FEATURE_NAMES,
   PROTOCOL_RANGE,
   type ClientFrame,
   type ClientId,
@@ -105,9 +105,6 @@ function helloProtocolOf(value: unknown): { readonly protocol: unknown } | undef
   }
   return { protocol: Reflect.get(value, 'protocol') };
 }
-
-// 这台 host 有的协议能力：能力表里的都实现了
-const HOST_FEATURES = Object.keys(PROTOCOL_FEATURES);
 
 /**
  * 一条客户端连接：握手、心跳租约、把请求交给 `ctx.remote`、管这条连接上的订阅、发帧时守积压上限。
@@ -226,7 +223,7 @@ export class Connection {
     this.send({
       t: 'welcome',
       protocol,
-      features: HOST_FEATURES,
+      features: PROTOCOL_FEATURE_NAMES,
       ...identity,
       role: 'window',
       services: hub.statuses(),
