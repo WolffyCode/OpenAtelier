@@ -58,6 +58,11 @@ export class HostActivator {
   private readonly parts: HostActivatorParts;
   private readonly activations = new Map<PluginId, Promise<void>>();
   private readonly trialTimers = new Map<PluginId, () => void>();
+  // 这一次触发记下的「试用中」：起好（可能是退避重起才起好）时从这里认要不要计 90 秒
+  private readonly trials = new Map<
+    PluginId,
+    { readonly version: string; readonly generation: number }
+  >();
 
   constructor(parts: HostActivatorParts) {
     this.parts = parts;
@@ -94,8 +99,21 @@ export class HostActivator {
   /** 忘掉这个插件触发过：它被停掉、换了版本，下次触发重新起。 */
   forget(id: PluginId): void {
     this.activations.delete(id);
+    this.trials.delete(id);
     this.trialTimers.get(id)?.();
     this.trialTimers.delete(id);
+  }
+
+  /**
+   * 后台部分起好了（第一次起、或者退避重起才起好）：这一代在试用中、还没开始计，就从现在计 90 秒（第 4 条）。
+   */
+  handleStarted(id: PluginId, generation: number): void {
+    const trial = this.trials.get(id);
+    const isCounting = this.trialTimers.has(id);
+    if (trial === undefined || trial.generation !== generation || isCounting) {
+      return;
+    }
+    this.scheduleTrialPass(id, trial.version, generation);
   }
 
   /** 触发过（起好、在起、起不来）的插件。 */
@@ -147,6 +165,7 @@ export class HostActivator {
       cancel();
     }
     this.trialTimers.clear();
+    this.trials.clear();
     await this.record([{ type: 'host-stopping' }]);
   }
 
@@ -159,16 +178,17 @@ export class HostActivator {
     ]);
     const trial = change?.state.plugins[id]?.trial;
     const isOnTrial = trial?.version === version && trial.generation === generation;
-    const outcome = await runtime.load(id);
-    // 连着失败到了次数由装载器的 onFailed 交给 handleFailure，这里不再记一次
-    if (outcome.kind === 'started' && isOnTrial) {
-      this.scheduleTrialPass(id, version, generation);
+    if (isOnTrial) {
+      this.trials.set(id, { version, generation });
     }
+    // 只等这一次的结果；起好由 onStarted 交给 handleStarted 计 90 秒，连着失败到了次数由 onFailed 交给 handleFailure
+    await runtime.load(id);
   }
 
   private scheduleTrialPass(id: PluginId, version: string, generation: number): void {
     const cancel = this.parts.timers.schedule(() => {
       this.trialTimers.delete(id);
+      this.trials.delete(id);
       if (!this.parts.runtime.isRunning(id, generation)) {
         return;
       }
@@ -181,6 +201,7 @@ export class HostActivator {
 
   // 第 6 条：系统插件换回上一版再起，自定义插件停用、撤掉；插件仓里没有的（仓库插件）只记日志
   private async fail(id: PluginId, version: string, problem: PluginDiagnosticInfo): Promise<void> {
+    this.trials.delete(id);
     this.trialTimers.get(id)?.();
     this.trialTimers.delete(id);
     const change = await this.record([{ type: 'failed', id, version, problem, at: this.now() }]);

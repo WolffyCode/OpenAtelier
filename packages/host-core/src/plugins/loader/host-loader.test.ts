@@ -4,7 +4,7 @@ import type { PluginDiagnostic } from '@openatelier/sdk';
 import { Context as CordisContext, type Fiber } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { RecordingTimers } from '../testing/recording-timers.ts';
-import { HostLoader, type LoadOutcome } from './host-loader.ts';
+import { HostLoader } from './host-loader.ts';
 
 const FIRST_RETRY_MS = 1000;
 const SECOND_RETRY_MS = 2000;
@@ -22,6 +22,7 @@ function loaderOf(load: () => Promise<unknown>) {
   const root = new CordisContext();
   const timers = new RecordingTimers();
   const failures: PluginDiagnostic[] = [];
+  const starts: number[] = [];
   const loader = new HostLoader({
     id: 'alice.loader',
     scope: root,
@@ -29,12 +30,13 @@ function loaderOf(load: () => Promise<unknown>) {
     timers,
     logger: root.logger('plugins'),
     onChange: () => undefined,
+    onStarted: () => starts.push(Date.now()),
     onFailed: (problem) => failures.push(problem),
   });
   loaders.push(loader);
   // 插件服务的做法：cordis 报 fiber 状态变了（要的服务来了、走了）就交给它自己重新认
   root.on('internal/status', (_fiber: Fiber) => loader.refresh());
-  return { root, timers, loader, failures };
+  return { root, timers, loader, failures, starts };
 }
 
 function loaderOfModule(module: unknown) {
@@ -74,7 +76,7 @@ describe('起好', () => {
 });
 
 describe('出错只坏它自己', () => {
-  test('apply 抛错：1 秒、2 秒后重起，连着 3 次失败才回 failed、交给 onFailed，之后不再起', async () => {
+  test('apply 抛错：这一次就回 failed、不等重起（启动不被拖慢）；1 秒、2 秒后重起，连着 3 次失败才交给 onFailed，之后不再起', async () => {
     let attempts = 0;
     const { loader, timers, failures } = loaderOfModule({
       apply() {
@@ -82,23 +84,17 @@ describe('出错只坏它自己', () => {
         throw new Error(`第 ${String(attempts)} 次起不来`);
       },
     });
-    let outcome: LoadOutcome | undefined;
-    const loading = loader.load().then((result) => {
-      outcome = result;
-    });
-    await vi.waitFor(() => expect(loader.snapshot().failures).toBe(1));
-    expect(loader.snapshot()).toMatchObject({
-      phase: 'failed',
-      diagnostics: [{ code: 'apply-failed', params: { message: '第 1 次起不来' } }],
-    });
-    expect(outcome).toBeUndefined();
+    const first = { code: 'apply-failed', params: { message: '第 1 次起不来' } };
+    await expect(loader.load()).resolves.toEqual({ kind: 'failed', problem: first });
+    expect(loader.snapshot()).toMatchObject({ phase: 'failed', failures: 1 });
+    // 在等重起时再要：回这一次的诊断，不另起
+    await expect(loader.load()).resolves.toEqual({ kind: 'failed', problem: first });
+    expect(failures).toEqual([]);
     timers.fire(FIRST_RETRY_MS);
     await vi.waitFor(() => expect(loader.snapshot().failures).toBe(2));
     timers.fire(SECOND_RETRY_MS);
-    await loading;
     const third = { code: 'apply-failed', params: { message: '第 3 次起不来' } };
-    expect(outcome).toEqual({ kind: 'failed', problem: third });
-    expect(failures).toEqual([third]);
+    await vi.waitFor(() => expect(failures).toEqual([third]));
     await expect(loader.load()).resolves.toEqual({ kind: 'failed', problem: third });
     expect(attempts).toBe(3);
   });
@@ -152,29 +148,27 @@ describe('出错只坏它自己', () => {
     expect(apply).not.toHaveBeenCalled();
   });
 
-  test('起好跑满一分钟失败次数清零；停掉再起从头算', async () => {
+  test('退避重起起好了报 onStarted；起好跑满一分钟失败次数清零；停掉再起从头算', async () => {
     let shouldFail = true;
-    const { loader, timers } = loaderOfModule({
+    const { loader, timers, starts } = loaderOfModule({
       apply() {
         if (shouldFail) {
           throw new Error('还没好');
         }
       },
     });
-    const loading = loader.load();
-    await vi.waitFor(() => expect(loader.snapshot().failures).toBe(1));
+    await expect(loader.load()).resolves.toMatchObject({ kind: 'failed' });
     shouldFail = false;
     timers.fire(FIRST_RETRY_MS);
-    await expect(loading).resolves.toEqual({ kind: 'started' });
+    await vi.waitFor(() => expect(loader.snapshot().phase).toBe('running'));
+    expect(starts).toHaveLength(1);
     expect(loader.snapshot().failures).toBe(1);
     timers.fire(STABLE_RUN_MS);
     expect(loader.snapshot().failures).toBe(0);
     await loader.unload();
     shouldFail = true;
-    void loader.load();
-    await vi.waitFor(() =>
-      expect(loader.snapshot()).toMatchObject({ phase: 'failed', failures: 1 }),
-    );
+    await expect(loader.load()).resolves.toMatchObject({ kind: 'failed' });
+    expect(loader.snapshot()).toMatchObject({ phase: 'failed', failures: 1 });
   });
 });
 

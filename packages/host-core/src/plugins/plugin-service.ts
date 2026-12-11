@@ -311,6 +311,7 @@ export class PluginService {
       onChange: () => {
         this.logger.debug('插件 %s 的后台部分：%s', candidate.id, loader.snapshot().phase);
       },
+      onStarted: () => this.activator.handleStarted(candidate.id, candidate.generation),
       onFailed: (problem) => {
         this.activator
           .handleFailure(candidate.id, problem)

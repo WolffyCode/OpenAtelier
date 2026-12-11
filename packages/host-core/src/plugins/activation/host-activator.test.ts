@@ -72,7 +72,7 @@ function activatorOf(initial: InstalledState, fixture: Fixture) {
       steps.push(`load ${id}`);
       const outcome = (await fixture.load?.(id)) ?? { kind: 'started' };
       if (outcome.kind === 'started') {
-        running.add(id);
+        started(id);
       }
       return outcome;
     }),
@@ -107,6 +107,14 @@ function activatorOf(initial: InstalledState, fixture: Fixture) {
       pendingTrash: 0,
     };
   };
+  // 装载器起好时报 onStarted，插件服务转给 handleStarted；退避重起起好的测试直接调 started
+  const started = (id: string): void => {
+    running.add(id);
+    const generation = fixture.targets.get(id)?.generation;
+    if (generation !== undefined) {
+      activator.handleStarted(id, generation);
+    }
+  };
   const activator = new HostActivator({
     runtime,
     idsFor: (condition) => (condition === 'startup' ? (fixture.startup ?? []) : []),
@@ -114,7 +122,7 @@ function activatorOf(initial: InstalledState, fixture: Fixture) {
     timers,
     logger: new CordisContext().logger('plugins'),
   });
-  return { activator, runtime, timers, recorded, steps, state: () => state };
+  return { activator, runtime, timers, recorded, steps, started, state: () => state };
 }
 
 const hostPart = (version: string, generation = 1): ActivationTarget => ({
@@ -136,6 +144,20 @@ describe('试用和转正', () => {
     timers.fire(TRIAL_MS);
     await vi.waitFor(() => expect(state().plugins[CARD]?.current.isProven).toBe(true));
     expect(state().plugins[CARD]?.trial).toBeUndefined();
+  });
+
+  test('这一次没起来、退避重起才起好：从起好那一刻计 90 秒', async () => {
+    const targets = new Map([[CARD, hostPart('0.2.0-beta')]]);
+    const { activator, timers, state, started } = activatorOf(
+      placed(emptyInstalled(), { id: CARD, version: '0.2.0-beta' }),
+      { targets, load: async () => ({ kind: 'failed', problem: BROKEN }) },
+    );
+    await activator.activate(CARD);
+    expect(timers.delays()).toEqual([]);
+    expect(state().plugins[CARD]?.trial).toBeDefined();
+    started(CARD);
+    timers.fire(TRIAL_MS);
+    await vi.waitFor(() => expect(state().plugins[CARD]?.current.isProven).toBe(true));
   });
 
   test('已转正的不写 trial、不计 90 秒；不在插件仓里的（仓库插件）也一样', async () => {

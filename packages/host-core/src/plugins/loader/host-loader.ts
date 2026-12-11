@@ -16,8 +16,8 @@ export interface HostLoaderSnapshot {
 }
 
 /**
- * 一次 {@link HostLoader.load} 的结果：起好了（`running`，或者旧写法的入口在等它 `inject` 的服务）；连着失败到了次数；
- * 还没有结果就被停掉了。
+ * 一次 {@link HostLoader.load} 的结果：起好了（`running`，或者旧写法的入口在等它 `inject` 的服务）；这一次没起来（之后照退避
+ * 重起，连着失败到了次数再交 `onFailed`）；还没有结果就被停掉了。
  */
 export type LoadOutcome =
   | { readonly kind: 'started' }
@@ -35,6 +35,8 @@ export interface HostLoaderParts {
   readonly logger: Logger;
   /** 状态、失败次数、诊断变了就调。 */
   readonly onChange: () => void;
+  /** 每次起好（包括退避重起起好）时调：交给触发器计 90 秒转正。 */
+  readonly onStarted: () => void;
   /** 连着失败到了次数、不再自动重起时调（起好以后又连着出错也算）：交给触发器判起不来。 */
   readonly onFailed: (problem: PluginDiagnostic) => void;
 }
@@ -143,16 +145,17 @@ export class HostLoader {
   }
 
   /**
-   * 起后台部分，等到第一个结果：起好、连着失败到了次数、被停掉。已经起好的马上回 `started`；在起、在退避等着重起的
-   * 等同一个结果；连着失败停下的回那一次的诊断，要先 {@link HostLoader.unload} 才能再起。
+   * 起后台部分，等这一次的结果：起好、没起来、被停掉。不等退避重起：host 起来、页面要它的时候都只等这一次，别让一个起不来的
+   * 插件拖慢启动（需求 0250）；重起在后台照常进行，起好了经 `onStarted`、到了次数经 `onFailed` 报。已经起好的马上回
+   * `started`；正在起的等同一个结果；没起来的（在等重起、或者已经停下）回那一次的诊断，停下的要先 {@link HostLoader.unload}
+   * 才能再起。
    */
   load(): Promise<LoadOutcome> {
     if (this.phase === 'running' || this.phase === 'waiting') {
       return Promise.resolve({ kind: 'started' });
     }
     const [lastProblem] = this.diagnostics;
-    const isGivenUp = this.failures >= PLUGIN_MAX_FAILURES && lastProblem !== undefined;
-    if (isGivenUp) {
+    if (this.phase === 'failed' && lastProblem !== undefined) {
       return Promise.resolve({ kind: 'failed', problem: lastProblem });
     }
     if (this.pendingLoad !== undefined) {
@@ -268,17 +271,21 @@ export class HostLoader {
     if (this.fiber !== fiber) {
       return;
     }
+    // cordis 每报一次状态变化都会再认一遍：只有从没起好变成起好才算一次「起好」
+    const hasStartedBefore = this.phase === 'running' || this.phase === 'waiting';
     const waiting = this.waitingDiagnostics();
     if (waiting.length > 0) {
       this.cancelStableTimer?.();
       this.diagnostics = waiting;
       this.update('waiting');
       this.settleLoad({ kind: 'started' });
+      this.reportStarted(hasStartedBefore);
       return;
     }
     this.diagnostics = [];
     this.update('running');
     this.settleLoad({ kind: 'started' });
+    this.reportStarted(hasStartedBefore);
     this.cancelStableTimer?.();
     this.cancelStableTimer = this.parts.timers.schedule(() => {
       this.failures = 0;
@@ -305,8 +312,8 @@ export class HostLoader {
       JSON.stringify(diagnostic),
     );
     this.update('failed');
+    this.settleLoad({ kind: 'failed', problem: diagnostic });
     if (this.failures >= PLUGIN_MAX_FAILURES) {
-      this.settleLoad({ kind: 'failed', problem: diagnostic });
       this.parts.onFailed(diagnostic);
       return;
     }
@@ -314,6 +321,12 @@ export class HostLoader {
     this.cancelRetry = this.parts.timers.schedule(() => {
       this.scheduleLaunch();
     }, delay);
+  }
+
+  private reportStarted(hasStartedBefore: boolean): void {
+    if (!hasStartedBefore) {
+      this.parts.onStarted();
+    }
   }
 
   private settleLoad(outcome: LoadOutcome): void {
