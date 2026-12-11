@@ -1,6 +1,6 @@
 # 0245 插件机制骨架：协议基线 2
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/skeleton-protocol-2`
 
 ## 背景
@@ -26,17 +26,17 @@
 
 ## 验收标准
 
-- [ ] A1：`negotiateProtocol` 照方案第 2.5 节：客户端发来的不是 `{ min, max }` 的形状（含协议 1 的数字）、`min > max`、跟 host 的范围没有交集，都回 `{ rejected: host 的范围 }`；否则回交集里最高的协议号。每种情况一条单测。
-- [ ] A2：`hello`、`welcome`、`hello.rejected` 是 0238「设计」第 2 条冻结的形状，`welcome` 的字段一律必填（`plugins` 是注册表的整份、`pluginApi` 分 `host`、`page` 两级、`safeMode`、`features`）；协议 1 的三个帧、`PROTOCOL_VERSION`、`hostProtocol` 在代码里搜不到。
-- [ ] A3：host 握手：范围有交集、凭据对，回 `welcome`（`protocol` 是交集里最高的、`features` 只含 `PROTOCOL_FEATURES` 里的名字，现在是空的）；范围不交或者 `hello` 的协议不是范围的形状，回 `protocol-mismatch` 并带 host 的范围和版本，然后按现在的关闭码断开；凭据不对回 `bad-credential`，同样带范围和版本。协议 1 的客户端发来的 `hello` 收到的是 `protocol-mismatch`，不是「坏帧」。（〔服务〕端到端：`apps/host/src/protocol.test.ts`）
-- [ ] A4：客户端收到 `hello.rejected` 时，把原因和 host 的范围、版本记进连接信息（`rejection`），以后提示「要更新哪一边」就读它；`welcome` 不合新形状（缺字段）当坏帧断开重连，不当成「没报插件」。
-- [ ] A5：`hasFeature(welcome, 名字)` 只认 `PROTOCOL_FEATURES` 里的名字（类型上就限定），`welcome.features` 里没有就回 false。表是空的，用单测里的临时表验。
-- [ ] A6：`ServiceStatus` 是 0238「设计」第 3 条冻结的联合类型，`welcome.services` 和 `status` 话题都用它；现有的三种情况照下面「设计」第 3 节的对照表换过去，崩了、关掉时 `reason` 是中英两份的 `LocalizedText`。旧的 `serviceStatusSchema`（`available`、`reason`）在代码里搜不到。
-- [ ] A7：`config`、`state`、`host`、`appUpdate` 四个契约改成 `openatelier.shell/config`、`openatelier.shell/state`、`openatelier.shell/host`、`openatelier.shell/app-update`，各写了 `allow`（见「设计」第 4 节）；按名字认这几个服务的地方（服务归属、客户端代理、核插件表）跟着改，旧短名在代码里搜不到；内核服务不当成哪个插件的服务去核插件表。契约上的 `allow` 和 `download` 的 `requiresGesture` 有单测钉住；调用时按它们挡见「出入」第 5 条。
-- [ ] A8：配置分类声明时必须写 `scope: 'device' | 'host'`，不写、写错 `defineConfig` 就抛；五个核心分类各自标好（见「设计」第 5 节）。设备范围的分类，页面内核把调用发给提供页面的那台主机；主机范围的分类，调用必须经 `forHost(hostId)` 写明哪台，现在只认本机 host，别的主机、还没连上时抛。拿设备范围的接口读主机范围的分类（或反过来）在类型上编不过，运行时也抛。
-- [ ] A9：`openatelier.shell/app-update` 的调用和订阅都带 `hostId`，只有提供页面的那台 host 提供（现在就是这样，这份只核、不改行为）。
-- [ ] A10：`pluginApiSchema`、`PluginApiLevels`（`{ level, min }`）删掉，`welcome.pluginApi` 和 host 的连接上下文都用 `pluginApiRangeSchema`（`{ level, minLevel }`），只此一份。
-- [ ] A11：软件更新现有测试原样过；`pnpm test:update-install` 跑一遍（握手改了，装好的新版要能连上自己的 host）。
+- [x] A1：`negotiateProtocol` 照方案第 2.5 节：客户端发来的不是 `{ min, max }` 的形状（含协议 1 的数字）、`min > max`、跟 host 的范围没有交集，都回 `{ rejected: host 的范围 }`；否则回交集里最高的协议号。每种情况一条单测。
+- [x] A2：`hello`、`welcome`、`hello.rejected` 是 0238「设计」第 2 条冻结的形状，`welcome` 的字段一律必填（`plugins` 是注册表的整份、`pluginApi` 分 `host`、`page` 两级、`safeMode`、`features`）；协议 1 的三个帧、`PROTOCOL_VERSION` 在代码里搜不到，`hostProtocol` 只在不合法的反例里出现。
+- [x] A3：host 握手：范围有交集、凭据对，回 `welcome`（`protocol` 是交集里最高的、`features` 只含 `PROTOCOL_FEATURES` 里的名字，现在是空的）；范围不交或者 `hello` 的协议不是范围的形状，回 `protocol-mismatch` 并带 host 的范围和版本，然后按现在的关闭码断开；凭据不对回 `bad-credential`，同样带范围和版本。协议 1 的客户端发来的 `hello` 收到的是 `protocol-mismatch`，不是「坏帧」。（〔服务〕端到端：`apps/host/src/protocol.test.ts`）
+- [x] A4：客户端收到 `hello.rejected` 时，把原因和 host 的范围、版本记进连接信息（`rejection`），以后提示「要更新哪一边」就读它；`welcome` 不合新形状（缺字段）当坏帧断开重连，不当成「没报插件」。
+- [x] A5：`hasFeature(welcome, 名字)` 只认 `PROTOCOL_FEATURES` 里的名字（类型上就限定），`welcome.features` 里没有就回 false。表是空的，用单测里的临时表验。
+- [x] A6：`ServiceStatus` 是 0238「设计」第 3 条冻结的联合类型，`welcome.services` 和 `status` 话题都用它；现有的三种情况照下面「设计」第 3 节的对照表换过去，崩了、关掉时 `reason` 是中英两份的 `LocalizedText`。旧的 `serviceStatusSchema`（`available`、`reason`）在代码里搜不到。
+- [x] A7：`config`、`state`、`host`、`appUpdate` 四个契约改成 `openatelier.shell/config`、`openatelier.shell/state`、`openatelier.shell/host`、`openatelier.shell/app-update`，各写了 `allow`（见「设计」第 4 节）；按名字认这几个服务的地方（服务归属、客户端代理、核插件表）跟着改，旧短名在代码里搜不到；内核服务不当成哪个插件的服务去核插件表。契约上的 `allow` 和 `download` 的 `requiresGesture` 有单测钉住；调用时按它们挡见「出入」第 5 条。
+- [x] A8：配置分类声明时必须写 `scope: 'device' | 'host'`，不写、写错 `defineConfig` 就抛；五个核心分类各自标好（见「设计」第 5 节）。设备范围的分类，页面内核把调用发给提供页面的那台主机；主机范围的分类，调用必须经 `forHost(hostId)` 写明哪台，现在只认本机 host，别的主机、还没连上时抛。拿设备范围的接口读主机范围的分类（或反过来）在类型上编不过，运行时也抛。
+- [x] A9：`openatelier.shell/app-update` 的调用和订阅都带 `hostId`，只有提供页面的那台 host 提供（现在就是这样，这份只核、不改行为）。
+- [x] A10：`pluginApiSchema`、`PluginApiLevels`（`{ level, min }`）删掉，`welcome.pluginApi` 和 host 的连接上下文都用 `pluginApiRangeSchema`（`{ level, minLevel }`），只此一份。
+- [x] A11：软件更新现有测试原样过；`pnpm test:update-install` 跑一遍（握手改了，装好的新版要能连上自己的 host）。
 
 ## 设计
 
