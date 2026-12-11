@@ -63,5 +63,9 @@
     "plugins/chat": {
       "ignoreDependencies": ["@tanstack/react-virtual"],
     },
+    // 演示卡 v2 的后台部分只由 testkit 的 DEMO_CARD_V2 覆盖按路径拷进测试现打的包（需求 0246），没人 import 它
+    "plugins/demo-card": {
+      "entry": ["testing/v2/src/host/index.ts"],
+    },
   },
 }

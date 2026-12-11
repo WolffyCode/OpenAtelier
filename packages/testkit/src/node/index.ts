@@ -32,11 +32,15 @@ export {
 } from './fake-github-releases.ts';
 export { type FakeAppBundleInput, writeFakeAppBundle } from './fake-app-bundle.ts';
 export { fillDirectory } from './fill-directory.ts';
+export { DEMO_CARD_V2, DEMO_CARD_V3, DEMO_SERVICE_V2, DEMO_SERVICE_V3 } from './demo-versions.ts';
 export {
+  combineOverlays,
   CRASH_ON_IMPORT,
+  overlaidPluginCopy,
   packPluginFixture,
   PLUGIN_SOURCES,
   type PackedPlugin,
+  type OverlayStep,
   type PluginFixtureRequest,
   type PluginOverlay,
 } from './plugin-fixtures.ts';

@@ -1,0 +1,161 @@
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import {
+  DEMO_CARD_V2,
+  DEMO_CARD_V3,
+  DEMO_SERVICE_V2,
+  DEMO_SERVICE_V3,
+  overlaidPluginCopy,
+  PLUGIN_SOURCES,
+  type PluginOverlay,
+} from '@openatelier/testkit/node';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { PACKING_TIMEOUT_MS, packAndVerify, TEST_SIGNING_KEY_PEM } from './package-testing.ts';
+
+const runFile = promisify(execFile);
+const REPOSITORY_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
+const TSC = join(REPOSITORY_ROOT, 'node_modules/typescript/bin/tsc');
+// 类型检查要从仓库里找 vite/client 这些类型，盖好的源码拷进仓库里不入库的 out/ 下
+const CHECK_ROOT = join(REPOSITORY_ROOT, 'out');
+const TYPECHECK_TIMEOUT_MS = 180_000;
+
+interface TypecheckPart {
+  readonly config: 'tsconfig.client.json' | 'tsconfig.host.json';
+  readonly include: readonly string[];
+}
+
+/** 在盖好的拷贝上照仓库的 tsconfig 跑一遍 tsc，回报错（没错是空串）。 */
+async function typecheckErrors(copy: string, part: TypecheckPart): Promise<string> {
+  const config = join(copy, `typecheck-${part.config}`);
+  await writeFile(
+    config,
+    JSON.stringify({
+      extends: join(REPOSITORY_ROOT, part.config),
+      include: part.include,
+      compilerOptions: { noEmit: true },
+    }),
+  );
+  try {
+    await runFile(process.execPath, [TSC, '-p', config], { cwd: copy });
+    return '';
+  } catch (error) {
+    return error instanceof Error && 'stdout' in error ? String(error.stdout) : String(error);
+  }
+}
+
+describe('demo 的 v2 和坏的 v3（需求 0246）', () => {
+  let root: string;
+  let checkDirectory: string;
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), '插件 版本 夹具-'));
+    await mkdir(CHECK_ROOT, { recursive: true });
+    checkDirectory = await mkdtemp(join(CHECK_ROOT, 'demo-versions-'));
+  });
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true });
+    await rm(checkDirectory, { recursive: true, force: true });
+  });
+
+  test(
+    '盖好的 v3（含 v2 的全部改动）过类型检查（A5）',
+    async () => {
+      const service = await overlaidPluginCopy(
+        PLUGIN_SOURCES.demoService,
+        DEMO_SERVICE_V3,
+        join(checkDirectory, 'service'),
+      );
+      const card = await overlaidPluginCopy(
+        PLUGIN_SOURCES.demoCard,
+        DEMO_CARD_V3,
+        join(checkDirectory, 'card'),
+      );
+      // 演示卡 v2 要的是演示服务 v2 的契约（回声 1.1 有 reverse）：拷贝里指到演示服务的链接换成盖好的那份
+      const serviceLink = join(card, 'node_modules/@openatelier/plugin-demo-service');
+      await rm(serviceLink);
+      await symlink(service, serviceLink);
+      const errors = await Promise.all([
+        typecheckErrors(service, {
+          config: 'tsconfig.host.json',
+          include: ['src/host', 'src/shared'],
+        }),
+        typecheckErrors(card, {
+          config: 'tsconfig.client.json',
+          include: ['src/client', 'src/shared', 'i18n'],
+        }),
+        typecheckErrors(card, { config: 'tsconfig.host.json', include: ['src/host'] }),
+      ]);
+      expect(errors).toEqual(['', '', '']);
+    },
+    TYPECHECK_TIMEOUT_MS,
+  );
+
+  async function verifiedManifest(source: string, version: string, overlay: PluginOverlay) {
+    const result = await packAndVerify(root, {
+      source,
+      version,
+      overlay,
+      signingKeyPem: TEST_SIGNING_KEY_PEM,
+    });
+    if (!result.verified.ok) {
+      throw new Error(`没过五关：${JSON.stringify(result.verified.problem)}`);
+    }
+    return { directory: result.unpacked.directory, manifest: result.verified.manifest };
+  }
+
+  test(
+    'v2 签得上、过五关；回声 1.1，演示卡要 1.1、插口子 greeters、有能力和后台部分、多了星（A1、A2、A5）',
+    async () => {
+      const service = await verifiedManifest(
+        PLUGIN_SOURCES.demoService,
+        '0.2.0-beta',
+        DEMO_SERVICE_V2,
+      );
+      expect(service.manifest.registrations.services).toEqual([
+        expect.objectContaining({ name: 'openatelier.demo-service/echo', version: '1.1' }),
+      ]);
+      const { manifest } = await verifiedManifest(
+        PLUGIN_SOURCES.demoCard,
+        '0.2.0-beta',
+        DEMO_CARD_V2,
+      );
+      expect(manifest.name).toEqual({ 'zh-CN': '演示卡 v2', en: 'Demo card v2' });
+      expect(manifest.parts).toEqual(expect.arrayContaining(['page', 'host']));
+      expect(manifest.requires).toMatchObject({
+        services: { 'openatelier.demo-service/echo': '1.1' },
+        extensionPoints: { 'openatelier.demo-service/greeters': '1.0' },
+      });
+      expect(manifest.capabilities).toHaveLength(1);
+      expect(manifest.activation).toEqual(
+        expect.arrayContaining(['extension:openatelier.demo-service/greeters']),
+      );
+      expect(manifest.registrations.extensions).toMatchObject({
+        'openatelier.demo-card/badges': [
+          { id: 'dot', label: '点' },
+          { id: 'star', label: '星' },
+        ],
+        'openatelier.demo-service/greeters': [{ id: 'loud' }],
+      });
+    },
+    PACKING_TIMEOUT_MS,
+  );
+
+  test(
+    '坏的 v3 打得出（记录器跑 apply 不抛）、签得上、过五关，起来的那一侧代码里带着「不是记录器就抛」（A3）',
+    async () => {
+      const cases = [
+        { source: PLUGIN_SOURCES.demoService, overlay: DEMO_SERVICE_V3, entry: 'host.js' },
+        { source: PLUGIN_SOURCES.demoCard, overlay: DEMO_CARD_V3, entry: 'page.js' },
+      ];
+      for (const { source, overlay, entry } of cases) {
+        const { directory, manifest } = await verifiedManifest(source, '0.2.1-beta', overlay);
+        expect(manifest.version).toBe('0.2.1-beta');
+        expect(await readFile(join(directory, entry), 'utf8')).toContain('故意起不来');
+      }
+    },
+    PACKING_TIMEOUT_MS,
+  );
+});
