@@ -23,12 +23,30 @@ beforeEach(() => {
     GIT_LOCATION_VARIABLES.map((name) => [name, process.env[name]]),
   );
   outside = mkdtempSync(join(tmpdir(), 'openatelier-outside 中文-'));
+  const outsideEnvironment = {
+    ...process.env,
+    GIT_DIR: join(outside, '.git'),
+    GIT_WORK_TREE: outside,
+  };
   execFileSync('git', ['init', '--quiet', '--initial-branch=alpha', outside], {
-    env: { ...process.env, GIT_DIR: join(outside, '.git'), GIT_WORK_TREE: outside },
+    env: outsideEnvironment,
   });
-  process.env.GIT_DIR = join(outside, '.git');
-  process.env.GIT_WORK_TREE = outside;
-  process.env.GIT_INDEX_FILE = join(outside, '.git', 'index');
+  execFileSync('git', ['commit', '--quiet', '--allow-empty', '-m', 'chore: 起个头'], {
+    env: {
+      ...outsideEnvironment,
+      GIT_AUTHOR_NAME: 'a',
+      GIT_AUTHOR_EMAIL: 'a@example.invalid',
+      GIT_COMMITTER_NAME: 'a',
+      GIT_COMMITTER_EMAIL: 'a@example.invalid',
+    },
+  });
+  execFileSync('git', ['worktree', 'add', '--quiet', '--detach', join(outside, 'wt 中文')], {
+    env: outsideEnvironment,
+  });
+  // 事故出在 linked worktree：钩子只带 GIT_DIR（指向 .git/worktrees/<名>）和 GIT_INDEX_FILE，不带 GIT_WORK_TREE
+  const worktreeGitDir = join(outside, '.git', 'worktrees', 'wt 中文');
+  process.env.GIT_DIR = worktreeGitDir;
+  process.env.GIT_INDEX_FILE = join(worktreeGitDir, 'index');
 });
 
 afterEach(() => {
@@ -49,7 +67,8 @@ test('钩子的环境变量下，发版测试搭的临时仓库和发版脚本�
   git(repository, ['tag', 'app-v0.1.0-beta', head]);
   expect(gitSucceeds(repository, ['rev-parse', '--verify', 'app-v0.1.0-beta'])).toBe(true);
 
-  expect(outsideGit('rev-list', '--all')).toBe('');
+  // 外面的仓库只有起头的那一个提交
+  expect(outsideGit('rev-list', '--all').split('\n')).toHaveLength(1);
   expect(outsideGit('tag', '--list')).toBe('');
   expect(outsideGit('config', '--local', '--list')).not.toContain('user.name');
   expect(outsideGit('config', '--local', '--get', 'core.bare')).toBe('false');

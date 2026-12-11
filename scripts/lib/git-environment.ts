@@ -9,7 +9,7 @@ export const GIT_LOCATION_VARIABLES: readonly string[] = [
   'GIT_WORK_TREE',
 ];
 
-/** 当前环境去掉这些变量以后的副本，给临时仓库里的子进程用。 */
+/** 当前环境去掉这些变量以后的副本，给在别的仓库里起 git 的子进程用。 */
 export function environmentWithout(names: readonly string[]): NodeJS.ProcessEnv {
   const environment = { ...process.env };
   names.forEach((name) => Reflect.deleteProperty(environment, name));

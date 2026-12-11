@@ -25,7 +25,7 @@ export function git(repository: string, ...args: string[]): string {
 }
 
 export function newRepository(): string {
-  const repository = mkdtempSync(join(tmpdir(), 'openatelier-versions-'));
+  const repository = mkdtempSync(join(tmpdir(), 'openatelier-versions 中文-'));
   repositories.push(repository);
   git(repository, 'init', '--quiet', '--initial-branch=alpha');
   git(repository, 'config', 'user.name', 'test');
@@ -46,7 +46,7 @@ export function commit(repository: string, title: string, files: readonly string
 }
 
 export function newDirectory(): string {
-  const directory = mkdtempSync(join(tmpdir(), 'openatelier-versions-'));
+  const directory = mkdtempSync(join(tmpdir(), 'openatelier-versions 中文-'));
   repositories.push(directory);
   return directory;
 }
