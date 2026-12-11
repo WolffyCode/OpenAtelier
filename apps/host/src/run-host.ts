@@ -23,11 +23,11 @@ interface RunningProcess {
   readonly lock: HostLock;
 }
 
-/** 这次要起的 host：环境、软件版本、要装的插件。 */
+/** 这次要起的 host：环境、软件版本、开发入口交来的仓库插件。 */
 interface HostLaunch {
   readonly environment: HostEnvironment;
   readonly appVersion: string;
-  readonly plugins: readonly PluginCandidate[];
+  readonly repoPlugins: readonly PluginCandidate[];
 }
 
 // 建 host、起插件、监听端口和 host.sock、把地址写回锁里；中途失败就把已经起来的停掉、放掉锁
@@ -42,7 +42,7 @@ async function bringUp(
     host = await createHost({
       home: environment.home,
       appVersion: launch.appVersion,
-      plugins: launch.plugins,
+      repoPlugins: launch.repoPlugins,
       isSafeMode: environment.isSafeMode,
       testCredentialFile: environment.testCredentialFile,
       windowCredential: environment.windowCredential,
@@ -104,10 +104,13 @@ function stopWhenAsked(running: RunningProcess): void {
   process.stdin.resume();
 }
 
-/** 要装的插件：正式入口按仓库的出厂清单读，测试入口自己拼。 */
-export type HostPluginsOf = () => Promise<readonly PluginCandidate[]>;
+/**
+ * 仓库插件（设计第 12 节）：只有开发入口 `main.ts` 交，打包入口不交，所以正式包、测试包里没有这条路。装着的插件由
+ * host-core 从插件仓读，不经入口。
+ */
+export type RepoPluginsOf = (home: string) => Promise<readonly PluginCandidate[]>;
 
-async function startHostProcess(pluginsOf: HostPluginsOf): Promise<void> {
+async function startHostProcess(repoPluginsOf: RepoPluginsOf | undefined): Promise<void> {
   const environment = readHostEnvironment(process.env, homedir());
   removeUnusedVariables(process.env);
   const { appVersion } = environment;
@@ -118,7 +121,8 @@ async function startHostProcess(pluginsOf: HostPluginsOf): Promise<void> {
     process.stdout.write(formatLaunchLine({ kind: 'running', pid, version, port, hostId }));
     return;
   }
-  const launch = { environment, appVersion, plugins: await pluginsOf() };
+  const repoPlugins = repoPluginsOf === undefined ? [] : await repoPluginsOf(environment.home);
+  const launch = { environment, appVersion, repoPlugins };
   const running = await bringUp(launch, attempt.lock);
   const { host, port } = running;
   stopWhenAsked(running);
@@ -127,15 +131,15 @@ async function startHostProcess(pluginsOf: HostPluginsOf): Promise<void> {
 }
 
 /**
- * 在当前进程里跑一个 host：读环境变量、抢锁、建 host-core、起 `pluginsOf` 给出的插件、监听，在标准输出打一行
+ * 在当前进程里跑一个 host：读环境变量、抢锁、建 host-core、起插件仓里装着的插件（开发入口另交仓库插件）、监听，在标准输出打一行
  * `READY {"hostId":…,"port":…}`；收到 SIGTERM 或者标准输入关闭时先停插件、再关监听、放掉锁，10 秒没停完直接退出。
  * 数据目录上已经有 host 在跑时打一行 `RUNNING {"pid":…,"version":…,"port":…,"hostId":…}` 后退出。
  * 监听好以后在数据目录里开 `host.sock`，拉起方经它给接回的 host 登记窗口凭据。
  * 启动失败时在标准错误打一行原因，退出码 1。
  */
-export async function runHostProcess(pluginsOf: HostPluginsOf): Promise<void> {
+export async function runHostProcess(repoPluginsOf?: RepoPluginsOf): Promise<void> {
   try {
-    await startHostProcess(pluginsOf);
+    await startHostProcess(repoPluginsOf);
   } catch (error) {
     process.stderr.write(`host 启动失败：${describe(error)}\n`);
     process.exit(EXIT_FAILURE);
