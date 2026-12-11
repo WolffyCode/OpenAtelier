@@ -69,6 +69,13 @@ function manifestOf(fixture: BuiltFixture): ProductManifest {
   });
 }
 
+const SILENT = { warn: () => undefined };
+
+/** `home` 的插件仓的 `installed.json` 在哪：测试要弄坏它时用。 */
+export function installedFileOf(home: string): string {
+  return new PluginStore({ home, logger: SILENT }).paths.installedFile;
+}
+
 /**
  * 把夹具放进 `home` 的插件仓、记成装着、启用（来源 `local`，不签名）。回放进去的版本号。
  * @throws 源清单不合第 2 版、插件仓里已经有这一版、读写盘出错时
@@ -79,7 +86,7 @@ export async function installFixture(
   kind: PluginKind = 'personal',
 ): Promise<string> {
   const manifest = manifestOf(fixture);
-  const store = new PluginStore({ home, logger: { warn: () => undefined } });
+  const store = new PluginStore({ home, logger: SILENT });
   const staging = await mkdtemp(join(tmpdir(), 'openatelier-fixture-'));
   try {
     for (const [path, bytes] of fixture.files) {

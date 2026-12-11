@@ -52,7 +52,7 @@ test('有共用检查：移除总清单里没有的系统插件、清掉 staging
   const feed = fixture.createFeed();
   await feed.check();
   const infos: string[] = [];
-  const catalog = await preparePluginStore({
+  const { catalog } = await preparePluginStore({
     store,
     feed,
     app: { version: '1.0.0-beta', channel: 'beta' },
@@ -70,7 +70,7 @@ test('有共用检查：移除总清单里没有的系统插件、清掉 staging
 });
 
 test('没有共用检查（开发版、alpha、测试 host）：什么都不移除，staging 照样清', async () => {
-  const catalog = await preparePluginStore({
+  const { catalog } = await preparePluginStore({
     store,
     feed: undefined,
     app: { version: '0.0.0-alpha', channel: 'alpha' },
@@ -82,4 +82,28 @@ test('没有共用检查（开发版、alpha、测试 host）：什么都不移�
   expect(Object.keys(state.plugins).toSorted()).toEqual([DELISTED, KEPT].toSorted());
   expect(await readdir(store.paths.staging)).toEqual([]);
   expect(catalog.hasUsableIndex()).toBe(false);
+});
+
+test('installed.json 读盘出错：只记警告、不移除任何东西，回读不出（这次不登记插件仓里的插件），staging 照样清', async () => {
+  fixture.publish({ plugins: {} });
+  const feed = fixture.createFeed();
+  await feed.check();
+  await rm(store.paths.installedFile);
+  // 换成同名目录：读它是 EISDIR，跟没权限一样是读盘出错，不是「内容坏了」
+  await mkdir(store.paths.installedFile);
+  const warnings: string[] = [];
+  const { catalog, isReadable } = await preparePluginStore({
+    store,
+    feed,
+    app: { version: '1.0.0-beta', channel: 'beta' },
+    downloads: { baseUrl: 'https://github.invalid', proxy: undefined },
+    dataLocators: [],
+    logger: { info: () => undefined, warn: (...args: unknown[]) => warnings.push(args.join(' ')) },
+  });
+  expect(isReadable).toBe(false);
+  expect(warnings.some((line) => line.includes('EISDIR'))).toBe(true);
+  expect(trashed).toEqual([]);
+  expect(await readdir(join(store.paths.store, DELISTED))).toEqual([VERSION]);
+  expect(await readdir(store.paths.staging)).toEqual([]);
+  catalog.stop();
 });

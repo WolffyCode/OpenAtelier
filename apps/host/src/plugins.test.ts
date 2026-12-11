@@ -1,7 +1,8 @@
 // 插件机制的 host 契约测试（需求 0107、0242）：插件现构建放进数据目录的插件仓，起真实的 host 进程（入口
 // testing/example-host.ts），直接收发协议帧；host 照真的装载路（读插件仓 → 加载前核 → 按版本目录 import）登记它们
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { installedFileOf } from '@openatelier/host-core/install-fixture';
 import {
   PLUGIN_API_LEVELS,
   pluginsContract,
@@ -151,6 +152,33 @@ test(
       expect(welcome.safeMode).toBe(true);
       expect(entryIn(welcome.plugins, DEMO_BACKEND.id)).toBeUndefined();
       expect(welcome.services[DEMO_BACKEND.service]).toBeUndefined();
+      client.close();
+    } finally {
+      await host.stop();
+      await removePluginHome(home);
+    }
+  },
+  HOST_START_TIMEOUT_MS,
+);
+
+test(
+  '插件仓的 installed.json 读盘出错：host 照常起，这次不登记插件仓里的插件，日志写明',
+  async () => {
+    const home = await labHome();
+    const installedFile = installedFileOf(home);
+    await rm(installedFile);
+    // 换成同名目录：读它是 EISDIR，跟没权限一样是读盘出错，不是「内容坏了」
+    await mkdir(installedFile);
+    const host = await startHostProcess({ entry: LAB_ENTRY, home });
+    try {
+      const { client, welcome } = await openClient(host);
+      expect(entryIn(welcome.plugins, DEMO_BACKEND.id)).toBeUndefined();
+      expect(welcome.services[DEMO_BACKEND.service]).toBeUndefined();
+      const line = await waitUntil(
+        () => logLineWith(host, '读不了插件仓的 installed.json'),
+        '日志里记下插件仓读不出',
+      );
+      expect(line).toContain('EISDIR');
       client.close();
     } finally {
       await host.stop();

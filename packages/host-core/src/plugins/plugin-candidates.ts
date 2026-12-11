@@ -40,9 +40,10 @@ export interface StoreExpectation {
 const FIRST_GENERATION = 1;
 
 /**
- * 读插件仓里装着、启用的插件（当前那一版），加载前逐个核文件、身份和接口级别。`installed.json` 读不出时当什么都没装
- * （插件仓自己的规矩），核不过的跳过、放进 `skipped`。仓库插件不在插件仓里，由开发入口另交。
- * @throws 读盘出错时（插件仓原样抛出的系统错误）
+ * 读插件仓里装着、启用的插件（当前那一版），加载前逐个核文件、身份和接口级别。`installed.json` 内容坏了时当什么都
+ * 没装（插件仓自己的规矩），核不过的跳过、放进 `skipped`。仓库插件不在插件仓里，由开发入口另交。
+ * @throws 读盘出错时（插件仓原样抛出的系统错误）；host 启动时插件仓已经读不出就不调这里，这次不登记插件仓里的插件
+ *   （见 `preparePluginStore`）
  */
 export async function readStoreCandidates(
   store: PluginStore,

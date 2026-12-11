@@ -30,9 +30,10 @@ function delistedSystemPlugins(
 
 /**
  * host 启动、插件起来之前，移除总清单里已经没有的系统插件（设计第 10.10 节、第 10.6 节第 12 条）：`installed.json` 里删掉这一项，
- * 版本目录直接删，数据进废纸篓。一份能用的总清单都没有（第一次启动就离线）、`installed.json` 读不出时什么都不动。
+ * 版本目录直接删，数据进废纸篓。一份能用的总清单都没有（第一次启动就离线）、`installed.json` 内容坏了时什么都不动。
  * 仓库插件不进 `installed.json`，不受这条管。安装包里带的那份（第三版，0181）接进来以后，它带的系统插件也不移除。
- * @throws 写不了 `installed.json`、删不掉版本目录时
+ * @throws 读 `installed.json` 时读盘出错（host 启动时插件仓已经读不出就不调这里，见 `preparePluginStore`）、写不了
+ *   `installed.json`、删不掉版本目录时
  */
 export async function removeDelistedSystemPlugins(input: {
   readonly store: PluginStore;

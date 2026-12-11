@@ -21,14 +21,26 @@ export interface PluginStoreStartup {
   readonly logger: Pick<Logger, 'info' | 'warn'>;
 }
 
+/** 整理完的插件仓。 */
+export interface PreparedPluginStore {
+  /** 检索：之后跟着共用检查变，K9 拼插件列表要用。 */
+  readonly catalog: PluginCatalog;
+  /** `installed.json` 读得出（内容坏了也算读得出，当什么都没装）；读盘出错时是 false，这次不登记插件仓里的插件。 */
+  readonly isReadable: boolean;
+}
+
 /**
  * host 起插件之前整理插件仓（需求 0244 定的顺序，0242 接进 host 启动）：清孤儿和没进成废纸篓的 → 检索读共用检查的总清单 →
- * 移除总清单里已经没有的系统插件 → 清 `staging/`、删不是最新一版的下载。回检索：之后跟着共用检查变，K9 拼插件列表要用。
- * 读不了 `installed.json`（读盘出错）只记警告：这次不清孤儿，插件仓照旧读成「什么都没装」。
+ * 移除总清单里已经没有的系统插件 → 清 `staging/`、删不是最新一版的下载。
+ * 读不了 `installed.json`（读盘出错，没权限、IO 出错这类）不让 host 起不来：记一条警告，这次不清孤儿、不移除系统插件、
+ * 不登记插件仓里的插件（之后每一步还要读它，照样会出错），只有仓库插件；下次启动再读。
  * @throws 写不了 `installed.json`、删不掉版本目录、清不了 `staging/` 时
  */
-export async function preparePluginStore(startup: PluginStoreStartup): Promise<PluginCatalog> {
+export async function preparePluginStore(
+  startup: PluginStoreStartup,
+): Promise<PreparedPluginStore> {
   const { store, logger } = startup;
+  let isReadable = true;
   try {
     const report = await store.startUp();
     if (report.orphansLeft > 0 || report.pendingTrash > 0) {
@@ -39,7 +51,8 @@ export async function preparePluginStore(startup: PluginStoreStartup): Promise<P
       );
     }
   } catch (error) {
-    logger.warn('读不了插件仓的 installed.json，这次不清孤儿：%s', String(error));
+    isReadable = false;
+    logger.warn('读不了插件仓的 installed.json，这次不登记插件仓里的插件：%s', String(error));
   }
   const catalog = new PluginCatalog({
     feed: startup.feed,
@@ -52,13 +65,15 @@ export async function preparePluginStore(startup: PluginStoreStartup): Promise<P
     logger,
   });
   catalog.start();
-  const { removed } = await removeDelistedSystemPlugins({
-    store,
-    catalog,
-    dataLocators: startup.dataLocators,
-  });
-  for (const { id } of removed) {
-    logger.info('系统插件 %s 已经从总清单里撤下，移除了', id);
+  if (isReadable) {
+    const { removed } = await removeDelistedSystemPlugins({
+      store,
+      catalog,
+      dataLocators: startup.dataLocators,
+    });
+    for (const { id } of removed) {
+      logger.info('系统插件 %s 已经从总清单里撤下，移除了', id);
+    }
   }
   const downloads = new PluginDownloads({
     store,
@@ -66,5 +81,5 @@ export async function preparePluginStore(startup: PluginStoreStartup): Promise<P
     agent: releaseAgentOf(startup.downloads.proxy),
   });
   await downloads.sweep([...catalog.entries().values()]);
-  return catalog;
+  return { catalog, isReadable };
 }

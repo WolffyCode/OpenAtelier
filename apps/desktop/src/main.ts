@@ -571,8 +571,9 @@ async function openMainWindow(): Promise<void> {
     SCHEME,
     createAppProtocolHandler({
       webRoot: WEB_ROOT,
-      localHostAddress: async () => (await (await localHostReady)?.start())?.address,
+      localHost: () => localHostReady,
       fetch: (url) => net.fetch(url),
+      logUnavailable: (error) => console.error('插件文件转不到本机 host', error),
     }),
   );
   serveLocalHost();

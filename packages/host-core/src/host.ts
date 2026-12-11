@@ -248,7 +248,7 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
   await config.start();
   const logger = root.logger('plugins');
   const store = new PluginStore({ home, logger });
-  const catalog = await preparePluginStore({
+  const prepared = await preparePluginStore({
     store,
     feed: parts.feed,
     app,
@@ -259,14 +259,14 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
   const plugins = new PluginService({
     root,
     home,
-    candidates: await pluginCandidatesOf(logger, store, options),
+    candidates: await pluginCandidatesOf(logger, prepared.isReadable ? store : undefined, options),
     isSafeMode: options.isSafeMode,
     ...(options.repoPlugins === undefined ? {} : { repoPlugins: options.repoPlugins }),
     config,
     state,
     timers,
   });
-  return { config, state, plugins, catalog };
+  return { config, state, plugins, catalog: prepared.catalog };
 }
 
 /**
@@ -402,26 +402,30 @@ function pluginPublicKeyOf(settings: HostOptions['appUpdate']): string | null {
 
 /**
  * 这次要登记的插件（需求 0242）：插件仓里装着、启用的，加上开发入口交来的仓库插件；同 id 的仓库插件顶替插件仓那一份。
- * 插件仓里核不过的记一条警告、这次不登记。
+ * 插件仓里核不过的记一条警告、这次不登记。`store` 不传是插件仓这次读不出（{@link preparePluginStore}），只有仓库插件。
  */
 async function pluginCandidatesOf(
   logger: Logger,
-  store: PluginStore,
+  store: PluginStore | undefined,
   options: HostOptions,
 ): Promise<PluginCandidate[]> {
-  const { candidates, skipped } = await readStoreCandidates(store, {
-    publicKey: pluginPublicKeyOf(options.appUpdate),
-    pluginApi: { host: PLUGIN_API_LEVELS.host, page: PLUGIN_API_LEVELS.page },
-  });
-  for (const { id, problem } of skipped) {
-    logger.warn('插件仓里的 %s 加载前没核过，这次不登记：%s', id, JSON.stringify(problem));
+  const storeCandidates: PluginCandidate[] = [];
+  if (store !== undefined) {
+    const { candidates, skipped } = await readStoreCandidates(store, {
+      publicKey: pluginPublicKeyOf(options.appUpdate),
+      pluginApi: { host: PLUGIN_API_LEVELS.host, page: PLUGIN_API_LEVELS.page },
+    });
+    for (const { id, problem } of skipped) {
+      logger.warn('插件仓里的 %s 加载前没核过，这次不登记：%s', id, JSON.stringify(problem));
+    }
+    storeCandidates.push(...candidates);
   }
   const repoPlugins = options.repoPlugins?.candidates ?? [];
   for (const { directory, message } of options.repoPlugins?.failures ?? []) {
     logger.warn('仓库插件 %s 没构建成，这次不登记：%s', directory, message);
   }
   const repoIds = new Set(repoPlugins.map(({ id }) => id));
-  return [...candidates.filter(({ id }) => !repoIds.has(id)), ...repoPlugins];
+  return [...storeCandidates.filter(({ id }) => !repoIds.has(id)), ...repoPlugins];
 }
 
 const NO_UPDATES_REASON = '开发版、本机打的包不查更新';
