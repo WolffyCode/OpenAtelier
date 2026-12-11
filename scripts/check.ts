@@ -36,6 +36,7 @@ import {
   type GateMode,
 } from './lib/gate-plan.ts';
 import { BASE_OVERRIDE_ENV, changeBase, listChangesSince } from './lib/git.ts';
+import { environmentWithout, GIT_LOCATION_VARIABLES } from './lib/git-environment.ts';
 import { describeQueue, holdMachineLock } from './lib/machine-lock.ts';
 import { readWorkspacePackages } from './lib/workspace.ts';
 
@@ -50,10 +51,15 @@ const MERGE_SCOPE = 'merge';
 const QUICK_SCOPE = 'quick';
 const SHORT_TREE = 8;
 
+// 合并钩子里 Git 带着仓库位置（GIT_DIR、GIT_INDEX_FILE），各项检查和测试都从这里起，在这一处拿掉：测试在临时仓库里
+// 起 git 时就改不到真实仓库（2026-12-10 出过事），检查自己要用的 git 照工作目录找到的还是同一个仓库、同一份索引
+const GATE_ENVIRONMENT = environmentWithout(GIT_LOCATION_VARIABLES);
+
 function runGate(gate: Gate): Promise<GateResult> {
   return new Promise((resolve) => {
     const child = spawn('pnpm', gate.command, {
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: GATE_ENVIRONMENT,
     });
     const chunks: Buffer[] = [];
     child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { GIT_LOCATION_VARIABLES } from '../lib/git-environment.ts';
 import { git, gitSucceeds } from './repository-git.ts';
+import { closeFakeGitHubs, fakeReleaseStore } from './testing/fake-release-store.ts';
 import { commit, newRepository, removeTemporaryRepositories } from './testing/git-history.ts';
 
 // 合并钩子里 Git 给子进程带着真实仓库的位置（GIT_DIR、GIT_WORK_TREE……），比 -C 优先。这里拿一个「外面的仓库」顶替真实仓库，
@@ -49,7 +50,8 @@ beforeEach(() => {
   process.env.GIT_INDEX_FILE = join(worktreeGitDir, 'index');
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await closeFakeGitHubs();
   for (const [name, value] of Object.entries(previousLocations)) {
     if (value === undefined) {
       Reflect.deleteProperty(process.env, name);
@@ -72,4 +74,25 @@ test('钩子的环境变量下，发版测试搭的临时仓库和发版脚本�
   expect(outsideGit('tag', '--list')).toBe('');
   expect(outsideGit('config', '--local', '--list')).not.toContain('user.name');
   expect(outsideGit('config', '--local', '--get', 'core.bare')).toBe('false');
+});
+
+test('钩子的环境变量下，假 GitHub 打、删附注 tag 也只动给它的临时仓库', async () => {
+  const repository = newRepository();
+  const head = commit(repository, 'feat: 一个功能', ['a.txt']);
+  const store = await fakeReleaseStore({ tagRepository: repository });
+  await store.createAnnotatedTag({
+    name: 'withdrawn/app-v0.1.0-beta',
+    targetCommit: head,
+    message: '撤回',
+    at: '2026-12-12T09:00:00Z',
+  });
+  expect(gitSucceeds(repository, ['rev-parse', '--verify', 'withdrawn/app-v0.1.0-beta'])).toBe(
+    true,
+  );
+  expect(outsideGit('tag', '--list')).toBe('');
+  await store.removeTag('withdrawn/app-v0.1.0-beta');
+  expect(gitSucceeds(repository, ['rev-parse', '--verify', 'withdrawn/app-v0.1.0-beta'])).toBe(
+    false,
+  );
+  expect(outsideGit('tag', '--list')).toBe('');
 });

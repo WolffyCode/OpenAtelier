@@ -35,16 +35,6 @@ import {
 } from '@openatelier/testkit/node';
 import { UNREAD_MARKS_FILE, UnreadMarks } from '../src/host/agents/unread-marks.ts';
 
-// 合并钩子里 Git 会给子进程带上真实仓库的位置（GIT_DIR 这几个），它们比 cwd 优先：在临时目录里起 git 前拿掉，
-// 不然 git init、提交落进真实仓库。插件不能依赖 scripts/，这里照 scripts/lib/git-environment.ts 写一份
-const GIT_LOCATION_VARIABLES = ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE'];
-
-function environmentOutsideHook(): NodeJS.ProcessEnv {
-  const environment = { ...process.env };
-  GIT_LOCATION_VARIABLES.forEach((name) => Reflect.deleteProperty(environment, name));
-  return environment;
-}
-
 let environment: IsolatedEnvironment;
 let engine: RunningEngine;
 let session: EngineSession;
@@ -1073,7 +1063,7 @@ describe('找目录里的文件', () => {
       await writeFile(join(directory, file), '');
     }
     await writeFile(join(directory, '.gitignore'), 'ignored\n');
-    execFileSync('git', ['init', '--quiet'], { cwd: directory, env: environmentOutsideHook() });
+    execFileSync('git', ['init', '--quiet'], { cwd: directory });
     const { id } = await session.openWorkspace(directory);
 
     await expect(session.searchFiles(id, { query: 'app' })).resolves.toEqual([
@@ -1096,8 +1086,7 @@ describe('目录的名字', () => {
   test('git 仓库的目录也叫目录名，不叫引擎起的当前分支名', async () => {
     const directory = join(environment.root, 'named-project');
     await mkdir(directory);
-    const git = (...args: string[]) =>
-      execFileSync('git', args, { cwd: directory, env: environmentOutsideHook() });
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: directory });
     git('init', '--quiet', '--initial-branch', 'feature-x');
     git(
       '-c',
