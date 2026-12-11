@@ -173,6 +173,10 @@ export class PageLoader {
     }
     // 同一个插件已经起着的那一代先停掉，不留没人管的 fiber
     await this.disposeLoaded(entry.id);
+    // 停旧的那一下 await 里也可能被停掉、换号
+    if (!this.isCurrent(entry.id, attempt)) {
+      return 'failed';
+    }
     const applied = Promise.withResolvers<'started' | 'failed'>();
     const fiber = this.home.plugin({
       name: entry.id,
