@@ -88,7 +88,7 @@ const NOTICE_ACTION_KEYS = {
   logs: 'actionLogs',
   reload: 'actionReload',
   rollback: 'rollbackTo',
-  'update-all': 'actionUpdate',
+  'update-all': 'actionUpdateAll',
   check: 'actionCheckAgain',
 } as const;
 

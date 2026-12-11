@@ -23,22 +23,29 @@ describe('顶上的提示（需求 0257）', () => {
     expect(toneOfNotice('从没见过的码')).toBe('info');
   });
 
-  test('红的在前；有插件的带出路，起不来停用的带看详情、看日志、重新加载、回到上一个；无关插件的只能关', () => {
+  test('红的在前；有插件的带出路，起不来停用的带看详情、看日志、重新加载、回到上一个（留着上一个才有）；无关插件的只能关', () => {
     const list = testPluginList({
       notices: [
         notice('removed', 'a.b'),
         notice('disabled-by-problem', 'a.c'),
         notice('app-updating'),
+        notice('disabled-by-problem', 'a.d'),
+      ],
+      plugins: [
+        testMarketPlugin({ id: 'a.c', previousVersion: '0.0.1-beta' }),
+        testMarketPlugin({ id: 'a.d' }),
       ],
     });
     const notices = noticesOf(list);
     expect(notices.map(({ code }) => code)).toEqual([
       'disabled-by-problem',
+      'disabled-by-problem',
       'removed',
       'app-updating',
     ]);
     expect(notices[0]?.actions).toEqual(['details', 'logs', 'reload', 'rollback']);
-    expect(notices[2]?.actions).toEqual([]);
+    expect(notices[1]?.actions).toEqual(['details', 'logs', 'reload']);
+    expect(notices[3]?.actions).toEqual([]);
   });
 
   test('有新版本：一条蓝的「n 个插件有新版本」带全部更新；拉不到清单：一条黄的带重试、写原因和上次的时间', () => {

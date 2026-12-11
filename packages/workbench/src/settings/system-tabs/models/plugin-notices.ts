@@ -49,21 +49,28 @@ export function toneOfNotice(code: string): NoticeTone {
   return WARN_CODES.has(code) ? 'warn' : 'info';
 }
 
-function actionsOf(notice: PluginNotice): readonly NoticeAction[] {
+function actionsOf(notice: PluginNotice, list: PluginList): readonly NoticeAction[] {
   const { code } = notice.problem;
   const actions = Object.hasOwn(NOTICE_ACTIONS, code) ? (NOTICE_ACTIONS[code] ?? []) : [];
+  const { pluginId } = notice;
   // 跟哪个插件都无关的提示没有「看详情」这类出路
-  return notice.pluginId === undefined ? [] : actions;
+  if (pluginId === undefined) {
+    return [];
+  }
+  // 没留上一个版本的，不给「回到上一个版本」
+  const plugin = list.plugins.find(({ id }) => id === pluginId);
+  const hasPrevious = plugin?.previousVersion !== undefined;
+  return actions.filter((action) => action !== 'rollback' || hasPrevious);
 }
 
-function hostNoticeOf(notice: PluginNotice): NoticeView {
+function hostNoticeOf(notice: PluginNotice, list: PluginList): NoticeView {
   return {
     id: notice.id,
     tone: toneOfNotice(notice.problem.code),
     code: notice.problem.code,
     params: { ...notice.problem.params },
     pluginId: notice.pluginId,
-    actions: actionsOf(notice),
+    actions: actionsOf(notice, list),
   };
 }
 
@@ -104,7 +111,7 @@ const TONE_ORDER: readonly NoticeTone[] = ['bad', 'warn', 'info'];
 /** 顶上的提示：红的在前、黄的、蓝的；同色的照 host 给的先后，页面算的排在同色的最后。 */
 export function noticesOf(list: PluginList): NoticeView[] {
   const all = [
-    ...list.notices.map(hostNoticeOf),
+    ...list.notices.map((notice) => hostNoticeOf(notice, list)),
     indexNoticeOf(list.index),
     updatesNoticeOf(list),
   ].filter((notice) => notice !== undefined);
