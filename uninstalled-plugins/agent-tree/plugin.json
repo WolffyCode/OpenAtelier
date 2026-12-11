@@ -1,0 +1,28 @@
+{
+  "$schema": "../../packages/sdk/plugin.schema.json",
+  "formatVersion": 1,
+  "id": "openatelier.agent-tree",
+  "version": "0.0.0",
+  "name": {
+    "zh-CN": "agent对话树",
+    "en": "Agent conversation tree"
+  },
+  "description": {
+    "zh-CN": "按项目列出对话：新建、打开、归档",
+    "en": "Browse, open and archive conversations by project"
+  },
+  "icon": "list-tree",
+  "engines": {
+    "api": 1
+  },
+  "contributes": {
+    "components": [
+      {
+        "type": "openatelier.agent-tree/tree"
+      }
+    ]
+  },
+  "categories": ["chat", "cards"],
+  "license": "Apache-2.0",
+  "repository": "github:WolffyCode/OpenAtelier"
+}

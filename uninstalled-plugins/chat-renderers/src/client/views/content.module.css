@@ -1,0 +1,247 @@
+/* 文字里的文件、网页小标签 */
+.fileTag,
+.linkTag {
+  position: relative;
+  top: -1px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 1px 7px 1px 4px;
+  border: 0;
+  border-radius: 6px;
+  line-height: 1.5;
+  text-decoration: none;
+  vertical-align: middle;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+/* 跟 ui 的行内代码一样大：比正文低一档 */
+.fileTag {
+  background: color-mix(in srgb, var(--oa-file-blue) 12%, transparent);
+  color: color-mix(in srgb, var(--oa-file-blue) 55%, var(--oa-fg));
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-sm);
+}
+
+.fileTag:hover:enabled {
+  background: color-mix(in srgb, var(--oa-file-blue) 22%, transparent);
+  color: var(--oa-fg);
+}
+
+.fileTag:disabled {
+  cursor: default;
+}
+
+a.linkTag {
+  background: color-mix(in srgb, var(--oa-accent-bright) 12%, transparent);
+  color: color-mix(in srgb, var(--oa-accent-bright) 55%, var(--oa-fg));
+  font-size: var(--oa-text-sm);
+}
+
+a.linkTag:hover {
+  background: color-mix(in srgb, var(--oa-accent-bright) 22%, transparent);
+  color: var(--oa-fg);
+}
+
+.tagName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tagLine {
+  margin-left: -5px;
+  opacity: 0.7;
+}
+
+.site {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  color: var(--oa-on-tile);
+  font: 700 9px/1 var(--oa-font-ui); /* style-tokens: 来源方块是图标，字跟着方块的大小 */
+  user-select: none;
+}
+
+/* 来源、文件清单 */
+.sources {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  margin: 4px 0 6px;
+  overflow: auto;
+  border: 1px solid var(--oa-code-border);
+  border-radius: 9px;
+  background: var(--oa-code-surface);
+}
+
+a.source,
+.file {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 11px;
+  color: var(--oa-fg);
+  font-size: var(--oa-text-sm);
+  text-decoration: none;
+}
+
+.source + .source {
+  border-top: 1px solid var(--oa-code-border);
+}
+
+a.source:hover {
+  background: var(--oa-wash-1);
+  color: var(--oa-fg);
+}
+
+.sourceTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sourceHost {
+  flex: none;
+  margin-left: auto;
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-text-xs);
+}
+
+.files {
+  padding: 4px 0;
+}
+
+.file {
+  padding: 2px 11px;
+  font-family: var(--oa-font-code);
+  line-height: 1.6;
+}
+
+/* 放不下时省略前面的目录，文件名总看得见 */
+.filePath {
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+/* 文件的一段 */
+.peek {
+  margin: 4px 0 6px;
+  overflow: hidden;
+  border: 1px solid var(--oa-code-border);
+  border-radius: 9px;
+  background: var(--oa-code-surface);
+}
+
+.peekBody {
+  max-height: 440px;
+  padding: 6px 0;
+}
+
+.prose {
+  position: relative;
+  max-height: 440px;
+  padding: 12px 16px;
+  overflow: auto;
+  /* 排好版的文档像一张纸：跟卡片底一样 */
+  background: var(--oa-island);
+}
+
+.proseFolded {
+  max-height: 190px;
+  overflow: hidden;
+  mask: linear-gradient(#000 65%, transparent); /* style-tokens: 遮罩只看透明度，跟主题无关 */
+}
+
+.peekFoot {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 6px;
+  border-top: 1px solid var(--oa-code-border);
+}
+
+/* 按结构展开的数据 */
+.json {
+  margin: 4px 0 6px;
+  padding: 8px 12px;
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--oa-code-border);
+  border-radius: 9px;
+  background: var(--oa-code-surface);
+  color: var(--oa-code-fg);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-code);
+  line-height: 1.75;
+}
+
+.jsonTitle {
+  color: var(--oa-fg-xmuted);
+  font-family: var(--oa-font-ui);
+  font-size: var(--oa-text-xs);
+}
+
+.jsonTitle:not(:first-child) {
+  margin-top: 8px;
+}
+
+.jsonChildren {
+  padding-left: 16px;
+}
+
+.jsonRow {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.jsonToggle {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.jsonToggle:hover {
+  color: var(--oa-fg);
+}
+
+.jsonMark {
+  display: inline-block;
+  width: 14px;
+  color: var(--oa-fg-xmuted);
+}
+
+.jsonKey {
+  color: var(--oa-syntax-property);
+}
+
+.jsonString {
+  color: var(--oa-syntax-string);
+}
+
+.jsonOther {
+  color: var(--oa-syntax-number);
+}
+
+.jsonCount {
+  color: var(--oa-syntax-comment);
+}

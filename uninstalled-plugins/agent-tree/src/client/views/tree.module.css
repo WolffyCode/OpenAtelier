@@ -1,0 +1,565 @@
+/* agent对话树。颜色、字号、行高都取外观令牌，跟着主题和界面字号变（需求 0126）；行的排法照 Codex 的侧栏（需求 0168）：
+   行高比行高令牌高 4（默认字号下 32）、圆角 8；图标一列、字一列，项目下的对话、提示行都跟项目名对齐。
+   悬停 120 毫秒，展开收起 220 毫秒缓出 */
+.tree {
+  /* 卡窄时按树自己的宽收掉行尾的时间（需求 0169） */
+  container: agent-tree / inline-size;
+  /* 行的左边距、图标那一列的宽（跟界面字号走）、图标和字的间距；提示行、项目下的对话按这三个对齐 */
+  --row-pad: 10px;
+  --row-icon: calc(var(--oa-text-base) + 2px);
+  --row-gap: 10px;
+  --row-height: calc(var(--oa-row) + 4px);
+  --row-radius: 8px;
+  /* 字那一列的左边：项目名、「对话」分区里对话的标题、提示行都从这里起 */
+  --row-text: calc(var(--row-pad) + var(--row-icon) + var(--row-gap));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 8px 8px 0;
+  color: var(--oa-fg);
+  font-size: var(--oa-text-base);
+  user-select: none;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: var(--oa-text-sm);
+  line-height: 1.35;
+}
+.banner[data-tone='starting'] {
+  background: var(--oa-warning-soft);
+  color: var(--oa-warning-soft-fg);
+}
+.banner[data-tone='offline'] {
+  background: var(--oa-danger-soft);
+  color: var(--oa-danger-soft-fg);
+}
+.bannerText {
+  flex: 1;
+  min-width: 0;
+}
+.bannerAction {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--oa-fg);
+  font-weight: 500;
+  cursor: pointer;
+}
+.bannerAction[data-tone='offline'] {
+  color: var(--oa-danger);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--row-height);
+  margin-bottom: 4px;
+  flex: none;
+}
+/* 「新对话」（已归档视图里是「‹ 已归档 N 个」）跟列表的行一样排、一样粗细，只有它自己亮；右边的搜索各有各的悬停 */
+.topButton {
+  display: flex;
+  align-items: center;
+  gap: var(--row-gap);
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  border-radius: var(--row-radius);
+  background: none;
+  padding: 0 8px 0 var(--row-pad);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.topButton:hover {
+  background: var(--oa-hover);
+}
+.topButton svg {
+  flex: none;
+  width: var(--row-icon);
+  height: var(--row-icon);
+  color: var(--oa-icon);
+}
+/* 字号大、旁边还有「只看 xx」时放不下：一行到底，省略 */
+.topButton > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.searchField {
+  display: flex;
+  align-items: center;
+  gap: var(--row-gap);
+  height: var(--row-height);
+  margin: 0 0 4px;
+  padding: 0 4px 0 var(--row-pad);
+  border-radius: var(--row-radius);
+  background: var(--oa-field);
+  box-shadow: inset 0 0 0 1px var(--oa-ring);
+  flex: none;
+}
+.searchField svg {
+  color: var(--oa-icon);
+  flex: none;
+}
+.searchField > svg {
+  width: var(--row-icon);
+  height: var(--row-icon);
+}
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--oa-fg);
+}
+/* 框自己画了一圈；输入框拿着焦点时不再叠全局的焦点框（全局的 :focus-visible 排在后面，光写 outline: 0 压不住） */
+.searchInput:focus-visible {
+  outline: none;
+}
+/* 浏览器给搜索框自带一个清空的 ×，跟右边的「退出搜索」叠成两个；清空用 Esc */
+.searchInput::-webkit-search-cancel-button {
+  appearance: none;
+  display: none;
+}
+.barIconButton {
+  flex: none;
+}
+/* 顶上一行的搜索跟行一样高、一样圆角；搜索框里的「退出搜索」跟框一样高（两个类名压过公共样式）。图标跟界面字号走 */
+.top .barIconButton {
+  width: var(--row-height);
+  height: var(--row-height);
+  border-radius: var(--row-radius);
+}
+.searchField .barIconButton {
+  width: min(24px, var(--oa-row));
+  height: min(24px, var(--oa-row));
+}
+:is(.top, .searchField) .barIconButton svg {
+  width: var(--row-icon);
+  height: var(--row-icon);
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 14px;
+  outline: none;
+  transition: opacity 0.25s;
+}
+.body[data-dim='true'] {
+  opacity: 0.45;
+  pointer-events: none;
+  filter: saturate(0.6);
+}
+
+/* 分区标题照 Codex：名字在前、箭头在后，跟行一样大的灰字；上面空一截把分区隔开，最上面那个不空 */
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--row-height);
+  padding: 0 8px 0 var(--row-pad);
+  border-radius: var(--row-radius);
+  outline: none;
+  color: var(--oa-fg-muted);
+  cursor: default;
+  transition:
+    background 0.12s var(--oa-ease),
+    color 0.12s;
+}
+.sectionHeader:not(:first-child) {
+  margin-top: 12px;
+}
+.sectionName {
+  flex: none;
+  white-space: nowrap;
+}
+.grow {
+  flex: 1;
+}
+/* 分区标题也能用键盘走到、选中：悬停字变亮，选中、焦点框跟对话行一样（全局的 :focus-visible 是绿框，要压掉） */
+.sectionHeader:hover {
+  color: var(--oa-fg);
+}
+.sectionHeader[data-selected='true'] {
+  background: var(--oa-wash-4);
+}
+.sectionHeader:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--oa-focus-line);
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--row-gap);
+  height: var(--row-height);
+  padding: 0 8px 0 var(--row-pad);
+  border-radius: var(--row-radius);
+  outline: none;
+  cursor: default;
+  transition: background 0.12s var(--oa-ease);
+}
+.row:hover {
+  background: var(--oa-hover);
+}
+/* 选中比悬停明显亮一档（需求 0168）：悬停是 hover 令牌，选中叠一层 16% 的白 */
+.row[data-selected='true'] {
+  background: var(--oa-wash-4);
+}
+.row:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--oa-focus-line);
+}
+.row[data-flash='true'] {
+  animation: flash 1s var(--oa-ease);
+}
+@keyframes flash {
+  0%,
+  40% {
+    background: var(--oa-selected-focus);
+  }
+}
+/* 对话（不管在哪个分区）和项目下的一行：图标落在项目名那一列，对话标题比项目名再进一格 */
+.row[data-depth='1'] {
+  padding-left: var(--row-text);
+}
+
+.chevron {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--oa-fg-xmuted);
+  transform: rotate(-90deg);
+  transition: transform 0.22s var(--oa-ease);
+}
+.chevron svg {
+  width: calc(var(--oa-text-base) - 2px);
+  height: calc(var(--oa-text-base) - 2px);
+}
+.chevron[data-open='true'] {
+  transform: none;
+}
+
+/* 行首图标（文件夹、CLI 图标、归档）：大小跟界面字号走，画出来的 svg 跟着这一列 */
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--row-icon);
+  color: var(--oa-icon);
+}
+.icon svg {
+  width: calc(var(--row-icon) - 1px);
+  height: calc(var(--row-icon) - 1px);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.renameBox {
+  flex: 1;
+  min-width: 0;
+  /* 默认字号下是原来的 20；字号小时行高令牌减 10 放不下字，至少比字高 4 像素 */
+  height: max(calc(var(--oa-row) - 10px), calc(var(--oa-text-base) + 4px));
+  margin: 0 -4px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 4px;
+  outline: none;
+  font: inherit;
+  color: var(--oa-fg);
+  background: var(--oa-field);
+  box-shadow: inset 0 0 0 1px var(--oa-ring);
+}
+.title[data-untitled='true'] {
+  color: var(--oa-fg-muted);
+}
+.meta {
+  flex: none;
+  font-size: var(--oa-text-xs);
+  color: var(--oa-fg-xmuted);
+}
+
+.hoverActions {
+  display: none;
+  gap: 1px;
+  flex: none;
+}
+/* 分区标题用键盘走到时也出按钮：空着的分区只在这里看得到「＋」（需求 0168） */
+.row:hover .hoverActions,
+.row[data-menu-open='true'] .hoverActions,
+.sectionHeader:is(:hover, :focus-visible) .hoverActions {
+  display: flex;
+}
+.row:hover .swap,
+.row[data-menu-open='true'] .swap,
+.sectionHeader:is(:hover, :focus-visible) .swap {
+  display: none;
+}
+/* 默认字号下 22 像素；字号小、行矮时跟着行缩，图标跟界面字号走 */
+.miniButton {
+  display: grid;
+  place-items: center;
+  width: min(22px, calc(var(--oa-row) - 4px));
+  height: min(22px, calc(var(--oa-row) - 4px));
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  padding: 0;
+  color: var(--oa-icon);
+  cursor: pointer;
+  transition:
+    background 0.15s var(--oa-ease),
+    color 0.15s;
+}
+.miniButton:hover {
+  background: var(--oa-hover-strong);
+  color: var(--oa-fg);
+}
+.miniButton svg {
+  width: var(--oa-text-base);
+  height: var(--oa-text-base);
+}
+
+/* 行尾时间前面（项目、分区收起时在行尾）的状态，照 Codex 放右边 */
+.state {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  transition: background 0.3s;
+}
+.dot[data-state='needsInput'] {
+  background: var(--oa-warning);
+}
+.dot[data-state='failed'] {
+  background: var(--oa-danger);
+}
+.dot[data-state='unseen'] {
+  background: var(--oa-info);
+}
+.spinner {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--oa-accent-bright) 25%, transparent);
+  border-top-color: var(--oa-accent-bright);
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 「暂无项目」「暂无对话」「显示更多」「收起」「加载更多」都从字那一列起（项目下的跟项目名对齐），跟行一样大 */
+.row:is(.emptyRow, .moreRow) {
+  padding-left: var(--row-text);
+}
+.emptyRow {
+  color: var(--oa-fg-xmuted);
+}
+.emptyRow:hover {
+  background: none;
+}
+.moreRow {
+  color: var(--oa-fg-muted);
+}
+.moreRow:hover {
+  color: var(--oa-fg);
+}
+
+.skeleton {
+  display: flex;
+  align-items: center;
+  height: var(--row-height);
+  padding: 0 var(--row-pad);
+}
+.skeleton i {
+  display: block;
+  height: 9px;
+  border-radius: 5px;
+  background: linear-gradient(
+    90deg,
+    var(--oa-wash-2) 0%,
+    var(--oa-wash-3) 40%,
+    var(--oa-wash-2) 80%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.groupHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: calc(var(--oa-row) - 6px);
+  margin-top: 8px;
+  padding: 0 var(--row-pad);
+  font-size: var(--oa-text-xs);
+  color: var(--oa-fg-xmuted);
+}
+.mark {
+  border-radius: 3px;
+  padding: 0 1px;
+  background: var(--oa-match);
+  color: var(--oa-fg);
+}
+.scopeChip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  max-width: 55%;
+  height: calc(var(--oa-row) - 8px);
+  padding: 0 2px 0 8px;
+  border-radius: 999px;
+  background: var(--oa-field);
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+}
+/* 「只看 xx」标签比分区标题还矮，里面的 × 跟着标签缩 */
+.scopeChip .miniButton {
+  width: min(20px, calc(var(--oa-row) - 8px));
+  height: min(20px, calc(var(--oa-row) - 8px));
+}
+.scopeChip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.searchFooter {
+  padding: 8px var(--row-pad) 0;
+  font-size: var(--oa-text-xs);
+  color: var(--oa-fg-xmuted);
+}
+.noResults {
+  padding: 24px 8px;
+  text-align: center;
+  font-size: var(--oa-text-sm);
+  color: var(--oa-fg-xmuted);
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 4px 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: var(--oa-text-sm);
+  background: var(--oa-danger-soft);
+  color: var(--oa-danger-soft-fg);
+}
+
+.footerBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: var(--oa-text-sm);
+  background: var(--oa-hover);
+  color: var(--oa-fg);
+  flex: none;
+}
+.footerBar[data-tone='offline'] {
+  background: var(--oa-danger-soft);
+  color: var(--oa-danger-soft-fg);
+}
+
+/* 选择模式（需求 0088，照内部引擎客户端侧栏的选择）：选上的整行高亮、右边一个勾；悬停按钮不出，行尾照旧是时间 */
+.checkMark {
+  display: none;
+  flex: none;
+  color: var(--oa-accent-bright);
+}
+.row[data-checked='true'] {
+  background: var(--oa-checked);
+}
+.row[data-checked='true']:hover {
+  background: var(--oa-checked-hover);
+}
+/* 搜索结果里的分区名、项目行只是标题（需求 0168）：样子跟列表一样，悬停不变 */
+.sectionHeader.staticRow:hover {
+  color: var(--oa-fg-muted);
+}
+.row.staticRow:hover {
+  background: none;
+}
+/* 卡窄时（需求 0169）：行尾的时间（「2 分钟」「刚刚归档」）让给标题，悬停只留「⋯」，别的操作在菜单里 */
+@container agent-tree (max-width: 240px) {
+  /* 选择模式里悬停照旧露出时间（见下面选择模式那段），窄时连它一起收掉 */
+  .meta[data-time],
+  .tree[data-selecting='true'] .row:hover .meta[data-time] {
+    display: none;
+  }
+  .hoverActions > :not([data-more]) {
+    display: none;
+  }
+}
+/* 列表最底下的「已归档 N」：跟上面的分区隔开一截（需求 0168） */
+.archivedEntry {
+  margin-top: 12px;
+  color: var(--oa-fg-muted);
+}
+.row[data-checked='true'] .checkMark {
+  display: grid;
+  place-items: center;
+}
+.tree[data-selecting='true'] .hoverActions {
+  display: none;
+}
+.tree[data-selecting='true'] .row:hover .swap {
+  display: inline;
+}
+.footerBar[data-tone='selection'] {
+  background: var(--oa-info-soft);
+}
+.selectionArchive {
+  flex: none;
+  height: calc(var(--oa-row) - 8px);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--oa-accent);
+  color: var(--oa-on-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.selectionArchive:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

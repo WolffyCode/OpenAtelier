@@ -1,0 +1,81 @@
+// 文件选择器端到端共用（需求 0035）：每个 worker 起一个真 host（接进页面用 testkit 的 connectHost），经测试钩子起选择器、读它的状态
+import { expect, type Page } from '@playwright/test';
+import { pickResultSchema, z, type PickOptions, type PickResult } from '@openatelier/sdk';
+import type { HostProcess } from '@openatelier/testkit/node';
+import { startPluginsHost } from '../settings/plugins-host.ts';
+
+/** 起 host 的 `beforeAll` 要等多久：起真实进程要几百毫秒，机器忙时更久。 */
+export const HOST_START_TIMEOUT_MS = 30_000;
+const PICK_RESULT_KEY = 'openatelierPickResult';
+
+// 选择器模型状态里端到端要看的那几项；页面里的状态经序列化传回来，按它解出来
+const pickerSnapshotSchema = z.object({
+  listing: z.object({ status: z.string(), path: z.string().nullable() }),
+  rows: z.array(z.object({ entry: z.object({ name: z.string(), path: z.string() }) })),
+  target: z.object({ paths: z.array(z.string()) }),
+  view: z.string(),
+  recents: z.array(z.object({ path: z.string(), name: z.string() })),
+});
+
+/** 选择器模型状态里端到端要看的那几项。 */
+export type PickerSnapshot = z.output<typeof pickerSnapshotSchema>;
+
+/**
+ * 起一个真 host 进程：数据目录、HOME 都是临时的，`stop` 时删掉。装的是出厂清单里的插件（不带内部引擎，起一次要好几秒；
+ * 拿选到的目录调 workspaces.open 那一半在主链路验收里），文件选择器记忆用的插件状态才登记得上（需求 0116）。
+ */
+export function startPickerHost(): Promise<HostProcess> {
+  return startPluginsHost();
+}
+
+/** 经测试钩子起选择器，不等它选完：结果放在页面上，用 {@link pickResult} 取。 */
+export async function startPick(page: Page, options: PickOptions): Promise<void> {
+  await page.evaluate(
+    ({ given, key }) => {
+      const hook = globalThis.openatelierTest;
+      if (hook === undefined) {
+        throw new Error('测试钩子没挂上');
+      }
+      Reflect.set(globalThis, key, hook.filePicker.pick(given));
+    },
+    { given: options, key: PICK_RESULT_KEY },
+  );
+}
+
+/** 等 {@link startPick} 起的那次选择的结果。 */
+export async function pickResult(page: Page): Promise<PickResult | null> {
+  const result: unknown = await page.evaluate(
+    (key) => Promise.resolve(Reflect.get(globalThis, key)),
+    PICK_RESULT_KEY,
+  );
+  return pickResultSchema.nullable().parse(result);
+}
+
+/** 开着的选择器的状态；没开着时是 `undefined`。 */
+export async function pickerState(page: Page): Promise<PickerSnapshot | undefined> {
+  const current = await page.evaluate(() => globalThis.openatelierTest?.overlays.current());
+  return current === undefined ? undefined : pickerSnapshotSchema.parse(current.state);
+}
+
+/** 等选择器把 `path` 这个目录读完（第一页之后的也拉完了）。 */
+export async function waitListed(page: Page, path: string): Promise<PickerSnapshot> {
+  await expect
+    .poll(async () => {
+      const listing = (await pickerState(page))?.listing;
+      return listing?.status === 'complete' ? listing.path : listing?.status;
+    })
+    .toBe(path);
+  const state = await pickerState(page);
+  if (state === undefined) {
+    throw new Error('选择器关掉了');
+  }
+  return state;
+}
+
+/** 调开着的选择器的一条命令。 */
+export async function dispatchPicker(page: Page, command: string, input: unknown): Promise<void> {
+  await page.evaluate(
+    (call) => globalThis.openatelierTest?.overlays.dispatch(call.command, call.input),
+    { command, input },
+  );
+}

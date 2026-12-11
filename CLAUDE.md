@@ -22,7 +22,7 @@ OpenAtelier 是一个「AI + 编辑器」应用：整个界面是一张卡片画
 3. **本地检查和验收都过了、`pnpm check:quick` 过了，交给攒批一起合回 `alpha`**（`pnpm merge:batch`，[合回 alpha](docs/development.md#合回-alpha)）；只有一份等着合、或者急修时，自己用 `git merge --no-ff` 合，合并时钩子会在合并结果上再跑一遍。不直接在 `alpha`、`beta`、`release` 和集成分支 `next/*` 上提交；合到 `beta`、`release` 只在维护者说了之后。
 4. **改在根上。** 写错了就在原处改对、删掉旧写法，不另外叠一层兼容、映射或补丁。
 5. **跨包只用包名导入，并按依赖方向来**（[docs/architecture.md](docs/architecture.md#依赖方向)）。插件只能依赖 `@openatelier/sdk`、`@openatelier/ui`、`@openatelier/testkit`。
-6. **内部引擎的名字不许出现**（第 1 版的引擎插件已删，重做前哪里都不放行）。代码、配置、界面文案、日志、对外接口、文档一律不写，文档里说「内部引擎」；`pnpm check` 里的引擎名门禁会拦（[code-style.md](docs/code-style.md#名字)）。
+6. **内部引擎的名字不许出现**（第 1 版的引擎插件已卸载到 `uninstalled-plugins/`，重做前别处哪里都不放行）。代码、配置、界面文案、日志、对外接口、文档一律不写，文档里说「内部引擎」；`pnpm check` 里的引擎名门禁会拦（[code-style.md](docs/code-style.md#名字)）。
 7. **并发开发的分支只改自己的目录，不加依赖。** 要改协议或公共包，走[协议变更](docs/development.md#协议变更)。
 8. **测试不碰真实的用户数据。** 数据目录一律用临时的 `OPENATELIER_HOME`。
 9. **不绕过门禁。** 不用 `--no-verify`，不加 lint 豁免注释来让检查通过。规则确实不适用时，在需求文档里说明，然后改规则本身。

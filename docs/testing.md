@@ -23,6 +23,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - host 契约测试（直接收发协议帧验 host）放在 `apps/host/src/`：经 `@openatelier/testkit/node` 的 `startHostProcess` 起真实的 host 进程、`connectProtocolClient` 发帧；测试要多装的插件写一个自己的入口文件传给 `startHostProcess`（照 `apps/host/src/testing/example-host.ts`）。前后两半对接用 `apps/host/src/testing/plugin-link-host.ts` 装假对话和示例计数后台；`tests/e2e/plugin-link/` 验双 host 隔离、恢复订阅、契约不匹配、未安装及离线和握手被拒，测试变体只由入口读取环境变量。要注入时钟的（握手超时、心跳）在测试进程里直接用 `host-core` 的 `createHost`。
 - Mac 客户端的测试放在 `tests/desktop/`。
 - 第三方测试夹具及后台示例放在 `tests/fixtures/plugins/`。
+- `uninstalled-plugins/` 里卸载了的插件和它们的测试不跑、不查（需求 0253）。
 - 几个插件的浏览器端到端都要的帮手放 `@openatelier/testkit/e2e`（需求 0148）：插件自己的 `e2e/` 只能按包名导入，引用不到 `tests/e2e/` 下的帮手。现在有接 host 的 `connectHost`、开卡的 `createCard`、给插件文件路由的 `routePluginFiles`；只有 `tests/e2e/` 里用的留在 `tests/e2e/`。
 - 查样式跟不跟外观（浅色主题下没有写死的颜色、界面字号最小最大时字不被切）用 `tests/e2e/appearance/token-probes.ts` 的探针，能只查某一张卡，用法写在文件开头（需求 0126）；切主题、字号往 host 数据目录写 `config/appearance.json`，假 host 也交出数据目录 `home`。
 
@@ -53,6 +54,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - **只改了插件**：单测跑这个插件和照工作区依赖图依赖它的应用（不带覆盖率）；Chromium 端到端跑全量（插件的用例不按插件分组，挑不出来）；lint 查同样的包，格式只查改到的文件。
 - **只改了端到端用例**：跑它所在的那一组加两条冒烟（页面能打开且控制台没报错、英文界面列出所有插件登记的卡片）；改到端到端共用的辅助代码就跑全量端到端。Mac 客户端的用例门槛里本来就不跑。
 - **只改了文档**：只跑静态检查，不跑单测和端到端。
+- **只改了 `uninstalled-plugins/`**：什么都不跑，格式和 lint 也不查（需求 0253）。
 - 类型检查、依赖边界、没人用的代码、重复代码、本机路径、引擎名、写死的颜色和字号、CSS 模块类名、shell 脚本、密钥、分支约定、插件合规这 12 项静态检查一直查整个仓库。
 
 挑选只看 `package.json` 里写的依赖，运行时才连上的关系看不到，会漏：两个插件登记了同一个快捷键或命令、外壳的用例里出现某个插件登记的菜单项、用例在运行时读别的包的文件、覆盖率掉到门槛以下。冒烟用例接住注册时报错和卡片清单这两类；其余的由合并后检查接住：凭据里记着这一轮是不是挑着跑的，挑着跑的树（或者找不到凭据的）合进 `alpha` 以后，`pnpm check:after-merge` 再补跑全量的格式、lint、单测和覆盖率、Chromium 端到端，挂了照常马上拉 `fix/` 分支修。怀疑挑漏了，随时 `pnpm check:merge --full`。

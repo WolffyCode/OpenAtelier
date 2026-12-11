@@ -53,14 +53,20 @@ describe('门禁自己的脚本以外', () => {
 });
 
 describe('放行', () => {
-  test('只放行门禁自己的脚本；锁文件、工作区配置、插件目录都不放行', () => {
+  test('只放行门禁自己的脚本和卸载了的插件；锁文件、工作区配置、插件目录都不放行', () => {
     const files = [
       { path: 'scripts/check-engine-name.ts', content: "const ENGINE_NAME = 'zorbo';" },
+      {
+        path: 'uninstalled-plugins/engine/src/host/zorbo-runtime.ts',
+        content: "import '@getzorbo/server';",
+      },
+      { path: 'uninstalled-plugins-extra/a.ts', content: '// zorbo' },
       { path: 'pnpm-lock.yaml', content: "'@getzorbo/server@0.19.0':" },
       { path: 'pnpm-workspace.yaml', content: "  - '@getzorbo/*'" },
       { path: 'plugins/engine/README.md', content: '内嵌 Zorbo 0.19.1' },
     ];
     expect(violationsIn(files)).toEqual([
+      'uninstalled-plugins-extra/a.ts:1：// zorbo',
       "pnpm-lock.yaml:1：'@getzorbo/server@0.19.0':",
       "pnpm-workspace.yaml:1：- '@getzorbo/*'",
       'plugins/engine/README.md:1：内嵌 Zorbo 0.19.1',

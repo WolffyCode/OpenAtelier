@@ -1,0 +1,171 @@
+/* 输入框上沿一排小药丸和它开出来的列表（照原型：子 agent、后台任务） */
+.tracks {
+  margin-bottom: 7px;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: 2px;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  user-select: none;
+  min-width: 0;
+  max-width: 100%;
+  height: calc(var(--oa-row) - 3px);
+  box-sizing: border-box;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--oa-menu-border);
+  border-radius: 999px;
+  background: var(--oa-wash-2);
+  color: var(--oa-fg-muted);
+  font: inherit;
+  font-size: var(--oa-text-xs);
+  cursor: pointer;
+  animation: rise 0.3s var(--oa-ease);
+}
+
+.pill:hover,
+.pill.open {
+  background: var(--oa-wash-3);
+  color: var(--oa-fg);
+}
+
+.pill > svg {
+  flex: none;
+  color: var(--oa-fg-muted);
+}
+
+.pillState {
+  overflow: hidden;
+  color: var(--oa-fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  display: inline-flex;
+  flex: none;
+  color: var(--oa-fg-xmuted);
+  transform: rotate(-90deg);
+  transition: transform 0.18s var(--oa-ease);
+}
+
+.open .chevron {
+  transform: rotate(90deg);
+}
+
+.pulse {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--oa-accent-bright);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.panel {
+  margin-bottom: 8px;
+  overflow: hidden;
+  border: 1px solid var(--oa-menu-border);
+  border-radius: 13px;
+  background: var(--oa-island);
+  box-shadow: var(--oa-shadow-float);
+  font-size: var(--oa-text-sm);
+  animation: rise 0.3s var(--oa-ease);
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px 6px;
+  color: var(--oa-fg-muted);
+}
+
+.panelHead b {
+  color: var(--oa-fg);
+  font-weight: 600;
+}
+
+.panelAction {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--oa-fg-muted);
+  font: inherit;
+  font-size: var(--oa-text-xs);
+  cursor: pointer;
+}
+
+.panelAction:hover {
+  background: var(--oa-wash-2);
+  color: var(--oa-fg);
+}
+
+.rows {
+  max-height: 180px;
+  overflow: auto;
+  padding: 0 8px 8px 12px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 28px;
+}
+
+.rowName {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--oa-fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowNote {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowTime {
+  flex: none;
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill,
+  .panel,
+  .pulse {
+    animation: none;
+  }
+}

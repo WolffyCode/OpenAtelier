@@ -4,7 +4,7 @@
 
 ## 一句话架构
 
-每台电脑跑一个后台服务 host（Node + cordis，内部用一个内嵌的引擎跑 agent；第 1 版的引擎插件已删，按新实现重做中，需求 0251）。Mac 客户端、浏览器页面，以及以后的手机端，都只通过我们自己的协议连 host。界面只支持 Chromium 内核：Mac 客户端是 Electron，浏览器页面只认 Chromium 内核的浏览器（[decisions/0004](decisions/0004-chromium-only.md)）。界面是一张卡片画布，每个卡片组件都是一个标准模型加一个只负责画的视图；卡片全部由插件提供，一个插件有前端、后台两半。
+每台电脑跑一个后台服务 host（Node + cordis，内部用一个内嵌的引擎跑 agent；第 1 版的引擎插件已卸载，按新实现重做中，需求 0253）。Mac 客户端、浏览器页面，以及以后的手机端，都只通过我们自己的协议连 host。界面只支持 Chromium 内核：Mac 客户端是 Electron，浏览器页面只认 Chromium 内核的浏览器（[decisions/0004](decisions/0004-chromium-only.md)）。界面是一张卡片画布，每个卡片组件都是一个标准模型加一个只负责画的视图；卡片全部由插件提供，一个插件有前端、后台两半。
 
 ## 目录
 
@@ -26,6 +26,7 @@ OpenAtelier/
 │   ├── host-core/        host 运行时
 │   └── testkit/          假服务、模型和组件的测试工具；src/node/ 是只在 Node 里跑的半边（假 host、起 host 进程和收发协议帧的工具）
 ├── plugins/              每个插件一个包，见下文「插件的结构」
+├── uninstalled-plugins/  卸载了的第 1 版插件，代码留作重做时参考，不维护、不参与检查（见目录里的 README）
 ├── vendor/cordis/        复制进来的 cordis 源码，见 vendor/README.md
 ├── tests/
 │   ├── e2e/              跨插件的浏览器端到端测试

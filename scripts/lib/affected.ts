@@ -26,6 +26,8 @@ const FULL_PREFIXES: ReadonlyMap<string, string> = new Map([
   ['tests/fixtures/', '画布外壳的用例用到的测试插件'],
 ]);
 const DOC_PREFIXES: readonly string[] = ['docs/', '.agents/'];
+// 卸载了的插件（需求 0253）：不参与任何检查，改了什么都不跑
+const UNCHECKED_PREFIX = 'uninstalled-plugins/';
 const DOC_FILES: ReadonlySet<string> = new Set(['LICENSE']);
 const MARKDOWN = '.md';
 const E2E_ROOT = 'tests/e2e/';
@@ -43,6 +45,7 @@ export const SMOKE_E2E: readonly string[] = [
 type FileKind =
   | { readonly kind: 'full'; readonly why: string }
   | { readonly kind: 'doc' }
+  | { readonly kind: 'unchecked' }
   | { readonly kind: 'plugin'; readonly dir: string }
   | { readonly kind: 'e2e'; readonly target: string }
   | { readonly kind: 'other-test' };
@@ -63,6 +66,9 @@ function e2eTargetOf(path: string): string {
 }
 
 function classify(path: string, pluginDirs: readonly string[]): FileKind {
+  if (path.startsWith(UNCHECKED_PREFIX)) {
+    return { kind: 'unchecked' };
+  }
   if (isDoc(path)) {
     return { kind: 'doc' };
   }
@@ -134,7 +140,9 @@ export function selectTests(
     classified.flatMap(({ kind }) => (kind.kind === 'plugin' ? [kind.dir] : [])),
   );
   const e2eFiles = classified.flatMap(({ kind }) => (kind.kind === 'e2e' ? [kind.target] : []));
-  const existing = classified.filter(({ change }) => !change.isDeleted);
+  const existing = classified.filter(
+    ({ change, kind }) => !change.isDeleted && kind.kind !== 'unchecked',
+  );
   const testFiles = existing
     .filter(({ kind }) => kind.kind === 'e2e' || kind.kind === 'other-test')
     .map(({ change }) => change.path);
