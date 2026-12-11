@@ -21,6 +21,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { rawPublicKeyOf, signIndex } from '../../updates/release-signing.ts';
 import { emptyInstalled, nextInstalled, type InstalledState } from './installed-record.ts';
 import { PluginStore } from './plugin-store.ts';
+import { verifyPluginFiles } from './verify-files.ts';
 
 const runCommand = promisify(execFile);
 const PERMISSION_BITS = 0o777;
@@ -122,7 +123,7 @@ async function writePluginDirectory(
     activation: [`component:${ID}/card`],
     inject: { page: [], host: [] },
     imports: { page: {}, host: {} },
-    native: false,
+    hasNative: false,
     formats: {},
     files,
     fingerprint: options.fingerprint ?? `fp-${options.version}`,
@@ -370,22 +371,22 @@ describe('加载前核（需求 0239，验收 21）', () => {
     [
       '文件被改过',
       async (directory: string) => writeFile(join(directory, 'page.js'), 'evil()\n'),
-      { file: 'page.js', reason: 'changed' },
+      { file: 'page.js', reason: 'file-hash' },
     ],
     [
       '少了文件',
       async (directory: string) => rm(join(directory, 'assets', 'icon.svg')),
-      { file: 'assets/icon.svg', reason: 'missing' },
+      { file: 'assets/icon.svg', reason: 'missing-file' },
     ],
     [
       '多了文件',
       async (directory: string) => writeFile(join(directory, 'assets', 'extra.js'), 'x'),
-      { file: 'assets/extra.js', reason: 'extra' },
+      { file: 'assets/extra.js', reason: 'extra-file' },
     ],
     [
       '有符号链接',
       async (directory: string) => symlink('/etc/hosts', join(directory, 'link.js')),
-      { file: 'link.js', reason: 'not-a-file' },
+      { file: 'link.js', reason: 'symlink' },
     ],
   ])('%s：不加载，说清是哪个文件', async (_what, tamper, params) => {
     const { store, directory } = await placedVersion({ privateKeyPem: PRIVATE_KEY_PEM });
@@ -424,12 +425,12 @@ describe('加载前核（需求 0239，验收 21）', () => {
       ok: false,
       problem: {
         code: 'files-tampered',
-        params: { file: 'plugin.json', reason: 'not-this-plugin' },
+        params: { reason: 'not-this-plugin', file: 'plugin.json' },
       },
     });
     expect(await store.verifyBeforeLoad(ID, V2, null)).toEqual({
       ok: false,
-      problem: { code: 'files-tampered', params: { file: '', reason: 'missing' } },
+      problem: { code: 'files-tampered', params: { reason: 'missing-directory' } },
     });
   });
 
@@ -437,5 +438,61 @@ describe('加载前核（需求 0239，验收 21）', () => {
     const { store, directory } = await placedVersion();
     await chmod(join(directory, 'page.js'), 0o644);
     expect(await store.verifyBeforeLoad(ID, V1, null)).toMatchObject({ ok: true });
+  });
+});
+
+describe('核一个解开的插件目录 verifyPluginFiles（需求 0238「设计」第 8 条）', () => {
+  test('盘上的路径不合 isPluginFilePath（NFD 写的名字）：bad-path', async () => {
+    const { store, directory } = await placedVersion();
+    const decomposed = 'cafe\u0301.js';
+    await writeFile(join(directory, decomposed), 'x');
+    expect(await verifyPluginFiles(directory, null)).toEqual({
+      ok: false,
+      problem: 'bad-path',
+      file: decomposed,
+    });
+    expect(await store.verifyBeforeLoad(ID, V1, null)).toEqual({
+      ok: false,
+      problem: { code: 'files-tampered', params: { reason: 'bad-path', file: decomposed } },
+    });
+  });
+
+  test('清单 files 表里按 NFC 加不分大小写算重名：duplicate', async () => {
+    const { directory } = await placedVersion();
+    const manifestPath = join(directory, 'plugin.json');
+    const manifest: unknown = JSON.parse(await readFile(manifestPath, 'utf8'));
+    const files = { ...Reflect.get(Object(manifest), 'files'), 'PAGE.js': sha256('x') };
+    await writeFile(manifestPath, JSON.stringify({ ...Object(manifest), files }));
+    expect(await verifyPluginFiles(directory, null)).toEqual({
+      ok: false,
+      problem: 'duplicate',
+      file: 'page.js',
+    });
+  });
+
+  test('plugin.json 不是合规的产物清单：bad-manifest；加载前核当成被改过', async () => {
+    const { store, directory } = await placedVersion();
+    await writeFile(join(directory, 'plugin.json'), '{"id": 1}');
+    expect(await verifyPluginFiles(directory, null)).toEqual({
+      ok: false,
+      problem: 'bad-manifest',
+      file: 'plugin.json',
+    });
+    expect(await store.verifyBeforeLoad(ID, V1, null)).toEqual({
+      ok: false,
+      problem: {
+        code: 'files-tampered',
+        params: { reason: 'bad-manifest', file: 'plugin.json' },
+      },
+    });
+  });
+
+  test('签名先于清单核：签完又改成读不出的清单，报的是 signature', async () => {
+    const { directory } = await placedVersion({ privateKeyPem: PRIVATE_KEY_PEM });
+    await writeFile(join(directory, 'plugin.json'), 'not json');
+    expect(await verifyPluginFiles(directory, PUBLIC_KEY)).toEqual({
+      ok: false,
+      problem: 'signature',
+    });
   });
 });

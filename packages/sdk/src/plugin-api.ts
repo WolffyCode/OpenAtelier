@@ -339,8 +339,8 @@ export interface PluginCaller {
  * - `declared-not-registered`：清单里声明了、起好后没登记的组件（`type`）
  * 插件仓的（需求 0239）：
  * - `crashed-during-trial`：上次 host 崩在这一版试用中（`version`）
- * - `files-tampered`：版本目录里的文件被改过、少了、多了或是符号链接，不加载（`file`、`reason`：`changed`、`missing`、
- *   `extra`、`not-a-file`、`not-this-plugin`）
+ * - `files-tampered`：版本目录里的文件被改过、少了、多了、是符号链接、路径不合规或重名，不加载（`reason`：`file-hash`、
+ *   `missing-file`、`extra-file`、`symlink`、`bad-path`、`duplicate`、`bad-manifest`、`missing-directory`、`not-this-plugin`；有关的文件在 `file`）
  * - `bad-signature`：`plugin.sig` 不是签名文件的格式，或者核不过，不加载
  */
 export const PLUGIN_DIAGNOSTIC_CODES = [

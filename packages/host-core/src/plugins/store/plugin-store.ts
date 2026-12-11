@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { chmod, lstat, mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { isPluginId, type PluginId } from '@openatelier/protocol';
+import {
+  isPluginId,
+  type PluginDiagnosticInfo,
+  type PluginId,
+  type ProductManifest,
+} from '@openatelier/protocol';
 import { isFullVersion } from '@openatelier/sdk';
 import { z } from 'zod';
 import { writeFileAtomically } from '../../fs/atomic-write.ts';
@@ -15,7 +20,12 @@ import {
   type InstalledReading,
   type InstalledState,
 } from './installed-record.ts';
-import { MANIFEST_FILE, verifyPluginFiles, type FilesVerification } from './verify-files.ts';
+import {
+  MANIFEST_FILE,
+  verifyPluginFiles,
+  type FilesProblem,
+  type SignatureState,
+} from './verify-files.ts';
 
 /** 建插件仓要的东西。 */
 export interface PluginStoreOptions {
@@ -176,6 +186,25 @@ function versionsInUse(state: InstalledState, id: string): ReadonlySet<string> {
   );
 }
 
+/** 加载前核的结果：过了给出产物清单和签名的情况，没过给出界面显示用的诊断。 */
+export type LoadVerification =
+  | { readonly ok: true; readonly manifest: ProductManifest; readonly signature: SignatureState }
+  | { readonly ok: false; readonly problem: PluginDiagnosticInfo };
+
+function tamperedAt(reason: string, file?: string): LoadVerification {
+  const params = file === undefined ? { reason } : { reason, file };
+  return { ok: false, problem: { code: 'files-tampered', params } };
+}
+
+// 版本目录装的时候核过，加载前再核不过就是被改过：签名不对单独报，其余（含清单读不出）都是 files-tampered
+function diagnosticOf(problem: FilesProblem, file: string | undefined): PluginDiagnosticInfo {
+  if (problem === 'signature') {
+    return { code: 'bad-signature' };
+  }
+  const params = file === undefined ? { reason: problem } : { reason: problem, file };
+  return { code: 'files-tampered', params };
+}
+
 /**
  * 插件仓（需求 0239，设计第 10.1 节）：`installed.json` 的读写（原子写），版本目录的放、删、移进废纸篓，启动时清孤儿、
  * 重试没移成的废纸篓，加载前核文件。`installed.json` 怎么改由状态机 `nextInstalled` 定，这里只管盘上的事。
@@ -307,35 +336,30 @@ export class PluginStore {
   }
 
   /**
-   * 加载一个版本前核它（设计第 10.2 节，验收 21）：签名、每个文件、没有多余的文件，目录里清单写的 id 和版本要跟目录一致。
-   * 目录整个不在也算被改过。`publicKey` 是 `app.json` 的那一把，开发版是 null（签名当成没有）。
+   * 加载前核一个版本（设计第 10.2 节，验收 21）：签名、每个文件、没有多余的文件（`verifyPluginFiles`），目录里清单写的
+   * id 和版本要跟目录一致。过了回读好的产物清单和签名的情况；没过回给界面看的诊断：签名不对是 `bad-signature`，其余
+   * 是 `files-tampered`（`reason` 是核不过的原因，含清单读不出的 `bad-manifest`；整个目录不在是 `missing-directory`、
+   * 清单不是这个插件这一版是 `not-this-plugin`）。`publicKey` 是 `app.json` 的那一把，开发版是 null。
    */
   async verifyBeforeLoad(
     id: PluginId,
     version: string,
     publicKey: string | null,
-  ): Promise<FilesVerification> {
+  ): Promise<LoadVerification> {
     const directory = this.versionDirectory(id, version);
     if (!(await isPresent(directory))) {
-      return {
-        ok: false,
-        problem: { code: 'files-tampered', params: { file: '', reason: 'missing' } },
-      };
+      return tamperedAt('missing-directory');
     }
     const verification = await verifyPluginFiles(directory, publicKey);
     if (!verification.ok) {
-      return verification;
+      return { ok: false, problem: diagnosticOf(verification.problem, verification.file) };
     }
-    const { manifest } = verification;
+    const { manifest, signature } = verification;
     const isThisPlugin = manifest.id === id && manifest.version === version;
     if (!isThisPlugin) {
-      const problem = {
-        code: 'files-tampered',
-        params: { file: MANIFEST_FILE, reason: 'not-this-plugin' },
-      };
-      return { ok: false, problem };
+      return tamperedAt('not-this-plugin', MANIFEST_FILE);
     }
-    return verification;
+    return { ok: true, manifest, signature };
   }
 
   private async retryPendingTrash(): Promise<void> {
