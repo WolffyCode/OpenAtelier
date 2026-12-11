@@ -137,8 +137,14 @@ export async function overlaidPluginCopy(
   for (const [path, content] of Object.entries(overlay)) {
     const file = join(copy, path);
     await mkdir(dirname(file), { recursive: true });
-    for (const step of stepsOf(content)) {
-      await writeFile(file, await applyStep(step, file));
+    try {
+      for (const step of stepsOf(content)) {
+        await writeFile(file, await applyStep(step, file));
+      }
+    } catch (error) {
+      // 锚点对不上时报错只带锚点原文，补上是哪个插件的哪个文件，v1 改了以后好找
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(`覆盖 ${basename(from)}/${path} 没盖上：${reason}`, { cause: error });
     }
   }
   return copy;

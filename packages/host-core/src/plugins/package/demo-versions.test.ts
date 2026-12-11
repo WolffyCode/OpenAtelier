@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import {
   DEMO_CARD_V2,
@@ -46,7 +46,11 @@ async function typecheckErrors(copy: string, part: TypecheckPart): Promise<strin
     await runFile(process.execPath, [TSC, '-p', config], { cwd: copy });
     return '';
   } catch (error) {
-    return error instanceof Error && 'stdout' in error ? String(error.stdout) : String(error);
+    // 没过就一定回非空的说明：tsc 崩了、只往 stderr 写的时候 stdout 是空的，不能当成过了（0246 一审必须改 1）
+    const output = (field: string): string =>
+      error instanceof Error && field in error ? String(Reflect.get(error, field)) : '';
+    const code = error instanceof Error && 'code' in error ? String(error.code) : '不知道';
+    return output('stdout') || output('stderr') || `tsc 没过，退出码 ${code}：${String(error)}`;
   }
 }
 
@@ -102,11 +106,12 @@ describe('demo 的 v2 和坏的 v3（需求 0246）', () => {
     expect(recorder).toContain(`const PACKAGING_VERSION = '${RECORDING_VERSION}';`);
   });
 
-  async function verifiedManifest(source: string, version: string, overlay: PluginOverlay) {
+  // 不给覆盖就原地打仓库里的源码（v1）
+  async function verifiedManifest(source: string, version: string, overlay?: PluginOverlay) {
     const result = await packAndVerify(root, {
       source,
       version,
-      overlay,
+      ...(overlay === undefined ? {} : { overlay }),
       signingKeyPem: TEST_SIGNING_KEY_PEM,
     });
     if (!result.verified.ok) {
@@ -155,11 +160,7 @@ describe('demo 的 v2 和坏的 v3（需求 0246）', () => {
   test(
     '仓库源码打的 v1 包里没有 v2 的任何东西：没有 testing/、演示卡没有后台部分（A4）',
     async () => {
-      const { directory, manifest } = await verifiedManifest(
-        PLUGIN_SOURCES.demoCard,
-        '0.1.0-beta',
-        {},
-      );
+      const { directory, manifest } = await verifiedManifest(PLUGIN_SOURCES.demoCard, '0.1.0-beta');
       const packaged = await readdir(directory, { recursive: true });
       expect(packaged.filter((path) => path.includes('testing'))).toEqual([]);
       expect(packaged).not.toContain('host.js');
@@ -187,4 +188,31 @@ describe('demo 的 v2 和坏的 v3（需求 0246）', () => {
     },
     PACKING_TIMEOUT_MS,
   );
+
+  test(
+    '坏的演示服务 v3 真跑起来（版本号不是记录器的）就抛（A3；演示卡那侧要 import map，留给 K9）',
+    async () => {
+      const { directory } = await verifiedManifest(
+        PLUGIN_SOURCES.demoService,
+        '0.2.1-beta',
+        DEMO_SERVICE_V3,
+      );
+      // 拷进仓库的 out/ 下，host.js 里的 @openatelier/sdk 才找得到（真 host 由共享模块的钩子指过去）
+      const loadable = join(checkDirectory, 'service-v3');
+      await cp(directory, loadable, { recursive: true });
+      const hostPart: unknown = await import(pathToFileURL(join(loadable, 'host.js')).href);
+      const apply = isRecord(hostPart) ? hostPart['apply'] : undefined;
+      if (typeof apply !== 'function') {
+        throw new Error('host.js 没有导出 apply');
+      }
+      expect(() => Reflect.apply(apply, undefined, [{ self: { version: '0.2.1-beta' } }])).toThrow(
+        '演示服务 v3 故意起不来',
+      );
+    },
+    PACKING_TIMEOUT_MS,
+  );
 });
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
