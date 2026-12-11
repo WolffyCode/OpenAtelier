@@ -1,6 +1,6 @@
 # 0250 插件机制骨架：注册和触发
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/skeleton-activation`（从集成分支 `next/plugin-skeleton` 拉，合回它）
 
 ## 背景
