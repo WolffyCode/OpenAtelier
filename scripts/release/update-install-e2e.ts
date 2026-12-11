@@ -370,7 +370,8 @@ const UNREADABLE_PLUGIN_ENTRY = { beta: { version: 1, kind: 'future-kind' }, rel
 function publishNewBeta(github: FakeGitHubReleases, keys: TestKeys, newBeta: TestPackage): void {
   const result = readPackageResult(newBeta.result);
   const zipFile = zipBesideResult(newBeta.result, result);
-  const alphaCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
+  // 打包时的那个提交（结果里是前 8 位）展开成完整的：跑一趟二三十分钟，这期间检出可能又提交过，不能取现在的 HEAD
+  const alphaCommit = execFileSync('git', ['rev-parse', '--verify', `${result.commit}^{commit}`], {
     cwd: REPOSITORY,
     encoding: 'utf8',
     env: environmentWithout(GIT_LOCATION_VARIABLES),
