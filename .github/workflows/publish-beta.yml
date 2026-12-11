@@ -197,7 +197,8 @@ jobs:
           path: ${{ runner.temp }}/plan
       - name: 拉构建镜像
         run: docker pull "$PLUGIN_BUILD_IMAGE"
-      # 输出目录不能是 $RUNNER_TEMP 本身，也不能包含它：那下面有给后面步骤传环境变量、输出的文件
+      # 输出目录不能是 $RUNNER_TEMP 本身，也不能包含它：那下面有给后面步骤传环境变量、输出的文件。容器里认 /repo 是安全的
+      # 仓库：有的 docker 挂载点的属主跟 --user 对不上，git 会拒绝读
       - name: 构建插件
         run: |
           mkdir -p "$RUNNER_TEMP/plugin-build/out"
@@ -207,6 +208,9 @@ jobs:
             --volume "$RUNNER_TEMP/plugin-build/out:/out" \
             --workdir /repo \
             --env HOME=/tmp \
+            --env GIT_CONFIG_COUNT=1 \
+            --env GIT_CONFIG_KEY_0=safe.directory \
+            --env GIT_CONFIG_VALUE_0=/repo \
             --env "OA_PLAN_SHA256=$PLAN_SHA256" \
             "$PLUGIN_BUILD_IMAGE" \
             node scripts/release/build-plugin-release.ts --plan /plan/plan.json --plugin "$PLUGIN" --out /out

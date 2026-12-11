@@ -286,7 +286,13 @@ describe('插件（需求 0247）', () => {
     }
     // 只显式给值，不写不带值的 --env（会把宿主同名变量带进去），也没有任何令牌
     const environment = [...run.matchAll(/--env "?([^"\s]+)/g)].map((match) => match[1]);
-    expect(environment).toEqual(['HOME=/tmp', 'OA_PLAN_SHA256=$PLAN_SHA256']);
+    expect(environment).toEqual([
+      'HOME=/tmp',
+      'GIT_CONFIG_COUNT=1',
+      'GIT_CONFIG_KEY_0=safe.directory',
+      'GIT_CONFIG_VALUE_0=/repo',
+      'OA_PLAN_SHA256=$PLAN_SHA256',
+    ]);
     expect(run).not.toMatch(/TOKEN|ACTIONS_|GITHUB_TOKEN|GH_TOKEN/);
     expect(job('build-plugin').env?.PLUGIN_BUILD_IMAGE).toMatch(
       /^node:24\.23\.0-bookworm@sha256:[0-9a-f]{64}$/,
