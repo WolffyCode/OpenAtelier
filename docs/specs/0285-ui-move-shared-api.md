@@ -1,6 +1,6 @@
 # 0285 界面框架插件化：设置和画布搬家共用的接口
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/ui-move-shared-api`
 
 ## 背景
@@ -74,5 +74,13 @@
 
 ## 验收记录
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+| 验收标准                                                     | 怎么验的                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 五个契约进 sdk，ui 只留钩子                                  | `pnpm check:quick` 全量：类型（四个类型检查面，模型那一面没有 DOM）、依赖边界、没人用的代码都过；`packages/ui/src/index.ts` 不再转出这几个，用到的地方都从 `@openatelier/sdk` 拿                                                                                                                                                                                 |
+| 设置入口的帮手进 sdk                                         | 同上；`packages/ui/src/shell-services/settings-entry.test.tsx` 照旧过（钩子现在调 sdk 的帮手）                                                                                                                                                                                                                                                                   |
+| 共用的规则、id、模型实例、变化通知进 sdk，client-core 原处删 | 同上；挪过去的单测（`sdk/src/tab-display.test.ts`、`same-json.test.ts`、`model-instance.test.ts`）在 sdk 里照旧过；client-core 里 `ids.ts`、`notifier.ts`、`routing/same-thing.ts`、`routing/shown-thing.ts`、`runtime/tab-display.ts`、`runtime/component-callback.ts` 都没了                                                                                   |
+| 组件宿主门面 1.1                                             | `packages/workbench/src/component-host/components-service.test.tsx`「经门面挂上的内容由内核建模型…」「门面只收挂内容的那几样：多塞的存储不交给组件宿主」                                                                                                                                                                                                         |
+| 设置入口契约 1.1                                             | `packages/sdk/src/settings-entry-access.test.ts` 两条；`packages/workbench/src/island/island-boxes.test.tsx`「设置入口的框是齿轮在屏幕上的框…」改成读设置的界面状态，照旧过                                                                                                                                                                                      |
+| `docs/plugins.md` 照改                                       | 页面侧服务那一段：sdk 里的契约、组件宿主门面的 `mount`、`whenReady`，设置入口的 `reportAnchor`                                                                                                                                                                                                                                                                   |
+| 现有单测、端到端原样过                                       | 单测静态数 `test(` 用例：alpha e4a9978e 327 条 → 分支 331 条（新加 4 条），`skip` 0 → 0；`pnpm check:quick` 全量过。端到端 `pnpm test:e2e tests/e2e/settings tests/e2e/canvas-shell tests/e2e/safe-mode` 149 条全过；Mac 客户端 `pnpm test:desktop tests/desktop/settings.spec.ts tests/desktop/shortcuts.spec.ts tests/desktop/window-chrome.spec.ts` 11 条全过 |
+| 合进 alpha 以后看不出变化                                    | 设置面板从齿轮长出来由上面的浮岛单测和设置端到端守着；合进 alpha 后在 5173 上看                                                                                                                                                                                                                                                                                  |
