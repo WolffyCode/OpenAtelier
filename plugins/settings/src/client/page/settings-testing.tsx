@@ -7,7 +7,12 @@ import {
   type ModelHandleOf,
   type SettingsTabDefinition,
 } from '@openatelier/sdk';
-import { startTestPage, type TestPage, type TestPagePlugin } from '@openatelier/testkit/page';
+import {
+  startTestPage,
+  type TestPage,
+  type TestPageOptions,
+  type TestPagePlugin,
+} from '@openatelier/testkit/page';
 import {
   SettingsList,
   SettingsListItem,
@@ -273,10 +278,17 @@ export interface RenderedSettings {
 }
 
 /** 把设置插件装进测试页面（真的工作台），照 `setup` 起；设置还没打开。 */
-export async function renderSettingsWith(setup: SettingsSetup): Promise<RenderedSettings> {
+/** 画工作台的那几样（语言、键盘、动画），照 testkit/page 的。 */
+export type SettingsView = Omit<TestPageOptions, 'plugins' | 'config'>;
+
+export async function renderSettingsWith(
+  setup: SettingsSetup,
+  view: SettingsView = {},
+): Promise<RenderedSettings> {
   await page.viewport(TEST_WINDOW.width, TEST_WINDOW.height);
   let started: SettingsRuntime | undefined;
   const testPage = await startTestPage({
+    ...view,
     plugins: [
       settingsPluginOf(setup, (settings) => {
         started = settings;
@@ -290,15 +302,18 @@ export async function renderSettingsWith(setup: SettingsSetup): Promise<Rendered
 }
 
 /** 装上设置插件，系统页签换成测试的两个（一张表单、一张能一直往右开的列表）；设置还没打开。 */
-export function renderWithSettings(): Promise<RenderedSettings> {
+export function renderWithSettings(view: SettingsView = {}): Promise<RenderedSettings> {
   const testComponents = [form, level, faulty];
-  return renderSettingsWith({
-    systemTabs: ({ components }) => {
-      testComponents.forEach((component) => components.register(component));
-      return SYSTEM_TABS.map((definition, order) => ({ definition, order }));
+  return renderSettingsWith(
+    {
+      systemTabs: ({ components }) => {
+        testComponents.forEach((component) => components.register(component));
+        return SYSTEM_TABS.map((definition, order) => ({ definition, order }));
+      },
+      components: testComponents.map((component) => component.id),
     },
-    components: testComponents.map((component) => component.id),
-  });
+    view,
+  );
 }
 
 /** 窄条最下面的设置按钮。 */

@@ -199,3 +199,6 @@ export function coveredCornersOf(region: Element): string[] {
 export function shellPrefKey(key: string): string {
   return prefKeyOf(SHELL_PREFS_OWNER, key);
 }
+
+// 装成 Mac 客户端不全屏的样子：设置插件的测试量面板让开红绿灯那一条也要用（需求 0269）
+export { stubDesktopWindow } from './window-chrome/window-chrome-testing.ts';
