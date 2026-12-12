@@ -32,6 +32,7 @@ import {
 import { createChangeNotifier } from '../notifier.ts';
 import { FilePickerRegistryService } from '../overlays/file-picker-service.ts';
 import { OverlayRegistryService } from '../overlays/overlay-service.ts';
+import type { PluginMarketService } from '../plugins/plugin-market-service.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ChatRendererRegistryService } from '../registries/chat-renderer-registry.ts';
@@ -400,6 +401,14 @@ export class WorkbenchRuntime {
       size: cardType.defaultSize,
       cell: this.cellSize(),
     });
+  }
+
+  /**
+   * 本机 host 的插件市场（`ctx.pluginMarket`，需求 0257）：画布上「需要插件」的占位从这里装（需求 0260）。页面这一侧的插件机制
+   * 还没起（只有外壳的测试）时没有。
+   */
+  pluginMarket(): PluginMarketService | undefined {
+    return this.context.get('pluginMarket');
   }
 
   /** 页签、设置里的卡的模型建失败了，再建一次。 */

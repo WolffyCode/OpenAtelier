@@ -12,8 +12,13 @@ import {
   type ContentSize,
 } from '@openatelier/ui';
 import { createElement, useCallback, useState, type ReactNode } from 'react';
+import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
 import { useIsTabActive, useTabContent } from '../runtime-hooks.ts';
+import {
+  installPluginFromElsewhere,
+  openPluginDetail,
+} from '../settings/system-tabs/plugins-tab.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import styles from './card.module.css';
 
@@ -64,9 +69,67 @@ const PLUGIN_TITLES = {
   'plugin-updating': 'pluginUpdating',
 } as const satisfies Partial<Record<WaitingContent['status'], string>>;
 
+// 没加载、怎么办写在「插件」页签详情里的几种（需求 0260，设计第 14.6 节）：一句话加「看详情」
+const PLUGIN_PROBLEM_TITLES = {
+  'plugin-damaged': 'pluginDamaged',
+  'plugin-incompatible': 'pluginIncompatible',
+  'plugin-waiting': 'pluginWaiting',
+} as const satisfies Partial<Record<WaitingContent['status'], string>>;
+
+type NotInstalled = Extract<WaitingContent, { status: 'plugin-not-installed' }>;
+
 /**
- * 组件没挂上时的占位（需求 0255，设计第 7.2 节）：正在启动、没有插件提供、起不来、这会儿取不到、没登记、已停用、
- * 在更新。内容原样留在存储里，组件挂上了页签自己变正常。
+ * 这台主机没装这个插件（需求 0260，设计第 7.2 节）：「需要插件 <名字>」，卸载过的带「（已卸载）」；总清单里能装的「安装」（在
+ * 设置里装的那一步亲手确认），装不了的「看详情」。
+ */
+function NotInstalledNotice(props: { readonly content: NotInstalled }): ReactNode {
+  const { content } = props;
+  const text = useText(messages);
+  const display = useDisplayText();
+  const { runtime } = useWorkbench();
+  const reportFailure = useReportFailure();
+  const plugin = display(content.pluginName);
+  const title = content.isUninstalled ? text.pluginNeededUninstalled : text.pluginNeeded;
+  const install = (): void => {
+    const parts = { market: runtime.pluginMarket(), settings: runtime.settings };
+    installPluginFromElsewhere(parts, content.pluginId).catch(reportFailure);
+  };
+  return (
+    <Notice title={formatMessage(title, { plugin })}>
+      {content.canInstall ? (
+        <Button onClick={install}>{text.installPlugin}</Button>
+      ) : (
+        <DetailsButton pluginId={content.pluginId} />
+      )}
+    </Notice>
+  );
+}
+
+// 「看详情」：打开到这个插件在「插件」页签里的详情
+function DetailsButton(props: { readonly pluginId: string }): ReactNode {
+  const text = useText(messages);
+  const { runtime } = useWorkbench();
+  const reportFailure = useReportFailure();
+  return (
+    <Button
+      onClick={() => {
+        openPluginDetail(runtime.settings, props.pluginId).catch(reportFailure);
+      }}
+    >
+      {text.pluginDetails}
+    </Button>
+  );
+}
+
+function isPluginProblem(
+  content: WaitingContent,
+): content is Extract<WaitingContent, { status: keyof typeof PLUGIN_PROBLEM_TITLES }> {
+  return Object.hasOwn(PLUGIN_PROBLEM_TITLES, content.status);
+}
+
+/**
+ * 组件没挂上时的占位（需求 0255、0260，设计第 7.2 节）：正在启动、没有插件提供、起不来、这会儿取不到、没登记、已停用、
+ * 在更新、文件被改过、不兼容、在等服务、没装。内容原样留在存储里，组件挂上了页签自己变正常。
  */
 function WaitingNotice(props: { readonly content: WaitingContent }): ReactNode {
   const { content } = props;
@@ -75,7 +138,17 @@ function WaitingNotice(props: { readonly content: WaitingContent }): ReactNode {
   if (content.status === 'missing-component') {
     return <Notice title={formatMessage(text.noProvider, { component: content.componentId })} />;
   }
+  if (content.status === 'plugin-not-installed') {
+    return <NotInstalledNotice content={content} />;
+  }
   const plugin = display(content.pluginName);
+  if (isPluginProblem(content)) {
+    return (
+      <Notice title={formatMessage(text[PLUGIN_PROBLEM_TITLES[content.status]], { plugin })}>
+        <DetailsButton pluginId={content.pluginId} />
+      </Notice>
+    );
+  }
   if (content.status === 'plugin-failed') {
     return (
       <Notice

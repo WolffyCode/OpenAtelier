@@ -28,7 +28,11 @@ function Block(props: { readonly title: string; readonly children: ReactNode }):
   );
 }
 
-const HEAD_PRIMARY_KEYS = { update: 'updateTo', install: 'installVersion' } as const;
+const HEAD_PRIMARY_KEYS = {
+  update: 'updateTo',
+  install: 'installVersion',
+  reinstall: 'reinstallVersion',
+} as const;
 
 function Head(props: { readonly detail: Detail; readonly model: DetailHandle }): ReactNode {
   const { detail, model } = props;

@@ -59,12 +59,13 @@ export const PLUGIN_STEP_KIND = 'openatelier.settings/plugin-step';
 /** 打开一个插件的日志。 */
 export const PLUGIN_LOG_KIND = 'openatelier.settings/plugin-log';
 
-/** 从「插件」页签往右开到这个插件详情的那一步：搜索结果、提示里的「看详情」、点卡片都用它。 */
-function pluginDetailStep(pluginId: string): SettingsStep {
+/** 从「插件」页签往右开到这个插件详情的那一步：搜索结果、提示里的「看详情」、点卡片、画布上的占位都用它。 */
+export function pluginDetailStep(pluginId: string): SettingsStep {
   return { kind: PLUGIN_DETAIL_KIND, target: { id: pluginId } };
 }
 
-function stepCardStep(
+/** 往右开一次操作的步骤卡：还没回操作 id 的（导入还没点「导入」）是 null；`retry` 是没做成时重发的那一次。 */
+export function stepCardStep(
   flow: StepFlow,
   retry: StepRetry | null,
   operationId: string | null,
@@ -189,11 +190,11 @@ function startFlow(ctx: Context, self: FailureSelf, retry: StepRetry): Promise<v
   });
 }
 
-/** 发一次装、更新、退回，回操作 id。 */
+/** 发一次装、更新、重新装一次、退回，回操作 id。 */
 function sendFlow(ctx: Context, retry: StepRetry): Promise<{ readonly operationId: string }> {
   const ids = [...retry.ids];
-  if (retry.action === 'rollback') {
-    return callHost(ctx, 'rollback', withHost(ctx, { id: ids[0] ?? '' }));
+  if (retry.action === 'rollback' || retry.action === 'reinstall') {
+    return callHost(ctx, retry.action, withHost(ctx, { id: ids[0] ?? '' }));
   }
   return callHost(ctx, retry.action, withHost(ctx, { ids }));
 }
@@ -250,7 +251,17 @@ const marketFiltersSchema = z.object({
   kind: z.enum(['all', 'system', 'official', 'personal']),
   status: z.enum(['all', 'not-installed', 'installed', 'updates']),
 });
-const noticeActionSchema = z.enum(['details', 'logs', 'reload', 'rollback', 'update-all', 'check']);
+const noticeActionSchema = z.enum([
+  'details',
+  'logs',
+  'reload',
+  'rollback',
+  'update',
+  'reinstall',
+  'import',
+  'update-all',
+  'check',
+]);
 
 const LIST_COMMANDS = {
   setPage: {
@@ -366,6 +377,7 @@ function runCardAction(ctx: Context, self: ListSelf, id: string): Promise<void> 
   const runs: Partial<Record<PluginCardAction['kind'], () => Promise<void>>> = {
     install: () => startFlow(ctx, self, { action: 'install', ids: [id] }),
     update: () => startFlow(ctx, self, { action: 'update', ids: [id] }),
+    reinstall: () => startFlow(ctx, self, { action: 'reinstall', ids: [id] }),
     rollback: () => startFlow(ctx, self, { action: 'rollback', ids: [id] }),
     retry: () => reloadPlugin(ctx, self, id),
     toggle: () => toggle(ctx, self, id),
@@ -399,6 +411,9 @@ function runNoticeAction(
     logs: () => openStep(ctx, logStep(id)),
     reload: () => reloadPlugin(ctx, self, id),
     rollback: () => startFlow(ctx, self, { action: 'rollback', ids: [id] }),
+    update: () => startFlow(ctx, self, { action: 'update', ids: [id] }),
+    reinstall: () => startFlow(ctx, self, { action: 'reinstall', ids: [id] }),
+    import: () => openStep(ctx, stepCardStep('import', null, null)),
     'update-all': () => updateAll(ctx, self, list),
     check: () => checkNow(ctx, self),
   };
@@ -538,6 +553,13 @@ const DETAIL_COMMANDS = {
     input: emptyInput,
     output: z.void(),
     describe: '更新这个插件，往右开步骤卡',
+    ...GESTURE,
+    risk: 'privileged',
+  },
+  reinstall: {
+    input: emptyInput,
+    output: z.void(),
+    describe: '这个插件的文件被改过：从总清单重新装同一版，往右开步骤卡',
     ...GESTURE,
     risk: 'privileged',
   },
@@ -693,7 +715,7 @@ function setDetailEnabled(ctx: Context, self: DetailSelf, isEnabled: boolean): P
   return setPluginEnabled(ctx, self, { id, isEnabled });
 }
 
-// 详情里提示的出路：看日志、重新加载、回到上一个版本（「看详情」已经在详情里了）
+// 详情里提示的出路：看日志、重新加载、回到上一个版本，文件被改过的修法（「看详情」已经在详情里了）
 function runDetailNoticeAction(
   ctx: Context,
   self: DetailSelf,
@@ -709,6 +731,9 @@ function runDetailNoticeAction(
     logs: () => openStep(ctx, logStep(id)),
     reload: () => reloadPlugin(ctx, self, id),
     rollback: () => startFlow(ctx, self, { action: 'rollback', ids: [id] }),
+    update: () => startFlow(ctx, self, { action: 'update', ids: [id] }),
+    reinstall: () => startFlow(ctx, self, { action: 'reinstall', ids: [id] }),
+    import: () => openStep(ctx, stepCardStep('import', null, null)),
   };
   const run = isOffered ? runs[request.action] : undefined;
   return run === undefined ? Promise.resolve() : run();
@@ -722,6 +747,8 @@ function detailCommandsOf(ctx: Context, id: string) {
       startFlow(ctx, self, { action: 'install', ids: [id] }),
     update: (_input: unknown, self: DetailSelf) =>
       startFlow(ctx, self, { action: 'update', ids: [id] }),
+    reinstall: (_input: unknown, self: DetailSelf) =>
+      startFlow(ctx, self, { action: 'reinstall', ids: [id] }),
     rollback: (_input: unknown, self: DetailSelf) =>
       startFlow(ctx, self, { action: 'rollback', ids: [id] }),
     setEnabled: ({ isEnabled }: { isEnabled: boolean }, self: DetailSelf) =>
@@ -811,7 +838,10 @@ const stepParams = z.object({
   flow: z.enum(['market', 'import', 'rollback', 'uninstall']),
   operationId: z.string().nullable(),
   retry: z
-    .object({ action: z.enum(['install', 'update', 'rollback']), ids: z.array(z.string()) })
+    .object({
+      action: z.enum(['install', 'update', 'reinstall', 'rollback']),
+      ids: z.array(z.string()),
+    })
     .nullable(),
 });
 

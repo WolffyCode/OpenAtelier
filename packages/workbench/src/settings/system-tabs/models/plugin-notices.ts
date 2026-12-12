@@ -1,5 +1,11 @@
-import type { IndexStatus, PluginList, PluginNotice } from '@openatelier/protocol';
-import { cardContextOf, hasProblem, isInstalled, updatableIdsOf } from './plugin-cards.ts';
+import type { IndexStatus, MarketPlugin, PluginList, PluginNotice } from '@openatelier/protocol';
+import {
+  cardContextOf,
+  hasProblem,
+  isInstalled,
+  repairOf,
+  updatableIdsOf,
+} from './plugin-cards.ts';
 
 /*
  * 「界面插件」页签顶上的提示和左栏的角标（需求 0257，设计第 14.1、14.7 节，设置定稿第 4.4.2、4.4.9 节）。都是纯函数。
@@ -9,7 +15,16 @@ import { cardContextOf, hasProblem, isInstalled, updatableIdsOf } from './plugin
 export type NoticeTone = 'bad' | 'warn' | 'info';
 
 /** 提示带的出路按钮。 */
-export type NoticeAction = 'details' | 'logs' | 'reload' | 'rollback' | 'update-all' | 'check';
+export type NoticeAction =
+  | 'details'
+  | 'logs'
+  | 'reload'
+  | 'rollback'
+  | 'update'
+  | 'reinstall'
+  | 'import'
+  | 'update-all'
+  | 'check';
 
 /** 顶上的一条提示：host 推来的（能关），或者页面按列表算的（有新版本、拉不到清单，不能关）。 */
 export interface NoticeView {
@@ -33,6 +48,7 @@ export interface NoticeView {
 const BAD_CODES: ReadonlySet<string> = new Set([
   'fallback',
   'disabled-by-problem',
+  'damaged',
   'partial-install',
   'operation-failed',
   'import-rejected',
@@ -46,6 +62,7 @@ const NOTICE_ACTIONS: Readonly<Record<string, readonly NoticeAction[]>> = {
   withdrawn: ['details', 'rollback'],
   'partial-install': ['details'],
   'operation-failed': ['details'],
+  damaged: ['details'],
 };
 
 /** 一条 host 推来的提示是什么颜色；认不出的码当蓝的。 */
@@ -67,7 +84,17 @@ function actionsOf(notice: PluginNotice, list: PluginList): readonly NoticeActio
   // 没留上一个版本的，不给「回到上一个版本」
   const plugin = list.plugins.find(({ id }) => id === pluginId);
   const hasPrevious = plugin?.previousVersion !== undefined;
-  return actions.filter((action) => action !== 'rollback' || hasPrevious);
+  const offered = actions.filter((action) => action !== 'rollback' || hasPrevious);
+  const repair = code === 'damaged' && plugin !== undefined ? repairActionOf(plugin) : undefined;
+  return repair === undefined ? offered : [repair, ...offered];
+}
+
+// 文件被改过的那一条先给修的出路（需求 0260）：总清单里有新版本就更新，不然照卡上的（重新装一次、从本地导入…）
+function repairActionOf(plugin: MarketPlugin): NoticeAction | undefined {
+  if (plugin.hasUpdate) {
+    return 'update';
+  }
+  return repairOf(plugin) ?? undefined;
 }
 
 function isPersonalUninstall(notice: PluginNotice): boolean {

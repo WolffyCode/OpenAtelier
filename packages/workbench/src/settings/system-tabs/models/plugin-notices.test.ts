@@ -48,6 +48,38 @@ describe('顶上的提示（需求 0257）', () => {
     expect(notices[3]?.actions).toEqual([]);
   });
 
+  test('文件被改过（需求 0260）：红的；先给修的出路（重新装一次、从本地导入…，有新版本就更新），再看详情', () => {
+    expect(toneOfNotice('damaged')).toBe('bad');
+    const damaged = { state: 'damaged' } as const;
+    const list = testPluginList({
+      notices: [
+        notice('damaged', 'a.listed'),
+        notice('damaged', 'a.local'),
+        notice('damaged', 'a.newer'),
+      ],
+      plugins: [
+        testMarketPlugin({
+          ...damaged,
+          id: 'a.listed',
+          latest: testLatestPlugin({ version: '0.1.0-beta' }),
+        }),
+        testMarketPlugin({ ...damaged, id: 'a.local', origin: 'local' }),
+        testMarketPlugin({
+          ...damaged,
+          id: 'a.newer',
+          latest: testLatestPlugin(),
+          hasUpdate: true,
+        }),
+      ],
+    });
+    const damagedNotices = noticesOf(list).filter(({ code }) => code === 'damaged');
+    expect(damagedNotices.map(({ tone, actions }) => [tone, actions])).toEqual([
+      ['bad', ['reinstall', 'details']],
+      ['bad', ['import', 'details']],
+      ['bad', ['update', 'details']],
+    ]);
+  });
+
   test('有新版本：一条蓝的「n 个插件有新版本」带全部更新；拉不到清单：一条黄的带重试、写原因和上次的时间', () => {
     const list = testPluginList({
       index: {

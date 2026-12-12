@@ -10,7 +10,8 @@ import type { DisplayText, MarketPlugin, PluginList, PluginOperation } from '@op
  * - `progress`：正在做的操作（下载进度、核对中、等确认、排队、换上、重新加载）；
  * - `update`：有新版本，蓝色「更新」；`needs-app`：新版本要先更新软件（黄）；
  * - `retry`：起不来、自动停用了，「再试一次」（重新加载）；
- * - `details`：不兼容、等待、文件被改过，进详情看怎么办；
+ * - `reinstall`、`import`：文件被改过，总清单里正好是这一版的「重新装一次」，本地来的「从本地导入…」再导入一次（需求 0260）；
+ * - `details`：不兼容、等待、修不了的文件被改过，进详情看怎么办；
  * - `rollback`：在用的这一版撤回了，「回到 x」；`logs`：系统插件在用兜底的那份，「看日志」；
  * - 没事时：自定义插件 `toggle`（开关），系统插件 `locked`（一直开着）；
  * - 市场里没装的：`install`（能装）、`needs-app`；装了的 `installed`；以前装过的个人插件 `import`。
@@ -20,6 +21,7 @@ export type PluginCardAction =
   | { readonly kind: 'update'; readonly version: string }
   | { readonly kind: 'needs-app'; readonly minApp: string }
   | { readonly kind: 'retry' }
+  | { readonly kind: 'reinstall' }
   | { readonly kind: 'details' }
   | { readonly kind: 'rollback'; readonly version: string }
   | { readonly kind: 'logs' }
@@ -128,6 +130,23 @@ export function hasProblem(plugin: MarketPlugin): boolean {
 
 const PROBLEM_STATES: ReadonlySet<string> = new Set(['incompatible', 'waiting', 'damaged']);
 
+/**
+ * 文件被改过的插件怎么修（需求 0260）：本地来的再导入一次它的包（`import`）；总清单里正好是这一版、能装的重新装一次
+ * （`reinstall`）；别的（总清单里是新版本的走「更新」、总清单里没有的）是 null。卡、详情头、提示都按它给出路。
+ */
+export function repairOf(plugin: MarketPlugin): 'reinstall' | 'import' | null {
+  if (plugin.state !== 'damaged') {
+    return null;
+  }
+  if (plugin.origin === 'local') {
+    return 'import';
+  }
+  const { latest } = plugin;
+  const isThisVersionListed =
+    latest !== null && latest.version === plugin.version && latest.isInstallable;
+  return isThisVersionListed ? 'reinstall' : null;
+}
+
 function updateActionOf(plugin: MarketPlugin): PluginCardAction | undefined {
   const { latest } = plugin;
   if (!plugin.hasUpdate || latest === null) {
@@ -150,14 +169,23 @@ function pendingActionOf(plugin: MarketPlugin): PluginCardAction | undefined {
   if (plugin.state === 'disabled' && plugin.disabledReason === 'problem') {
     return { kind: 'retry' };
   }
-  // 不兼容、等待、文件被改过：怎么办写在详情里
-  if (PROBLEM_STATES.has(plugin.state)) {
-    return { kind: 'details' };
+  const problemAction = problemActionOf(plugin);
+  if (problemAction !== undefined) {
+    return problemAction;
   }
   if (plugin.withdrawn !== undefined && plugin.previousVersion !== undefined) {
     return { kind: 'rollback', version: plugin.previousVersion };
   }
   return plugin.fallback === undefined ? undefined : { kind: 'logs' };
+}
+
+// 不兼容、等待、文件被改过：修得了的给修的那一样，别的怎么办写在详情里
+function problemActionOf(plugin: MarketPlugin): PluginCardAction | undefined {
+  const repair = repairOf(plugin);
+  if (repair !== null) {
+    return { kind: repair };
+  }
+  return PROBLEM_STATES.has(plugin.state) ? { kind: 'details' } : undefined;
 }
 
 function idleActionOf(plugin: MarketPlugin): PluginCardAction {
@@ -277,9 +305,17 @@ const LABEL_ACTIONS: ReadonlySet<PluginCardAction['kind']> = new Set([
   'locked',
   'needs-app',
 ]);
-const PRIMARY_ACTIONS: ReadonlySet<PluginCardAction['kind']> = new Set(['update', 'install']);
+const PRIMARY_ACTIONS: ReadonlySet<PluginCardAction['kind']> = new Set([
+  'update',
+  'install',
+  'reinstall',
+]);
 // 要下载的：连不上时灰着
-const DOWNLOADING_ACTIONS: ReadonlySet<PluginCardAction['kind']> = new Set(['update', 'install']);
+const DOWNLOADING_ACTIONS: ReadonlySet<PluginCardAction['kind']> = new Set([
+  'update',
+  'install',
+  'reinstall',
+]);
 
 function actionModeOf(action: PluginCardAction): ActionMode {
   if (action.kind === 'toggle') {

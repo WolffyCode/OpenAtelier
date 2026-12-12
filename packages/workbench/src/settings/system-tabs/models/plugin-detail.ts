@@ -13,6 +13,7 @@ import {
   cardContextOf,
   installedCardOf,
   isInstalled,
+  repairOf,
   type PluginCardView,
 } from './plugin-cards.ts';
 import { noticesOf, type NoticeView } from './plugin-notices.ts';
@@ -68,9 +69,9 @@ export interface DisableImpact {
   readonly usedBy: readonly DisplayText[];
 }
 
-/** 头上的主按钮：更新到 x、安装 x；连不上时灰着。 */
+/** 头上的主按钮：更新到 x、安装 x、重新装 x（文件被改过，需求 0260）；连不上时灰着。 */
 interface HeadPrimary {
-  readonly kind: 'update' | 'install';
+  readonly kind: 'update' | 'install' | 'reinstall';
   readonly version: string;
   readonly isEnabled: boolean;
 }
@@ -263,7 +264,12 @@ function headPrimaryOf(plugin: MarketPlugin, isOffline: boolean): HeadPrimary | 
   if (!isInstalled(plugin)) {
     return { kind: 'install', version: latest.version, isEnabled };
   }
-  return plugin.hasUpdate ? { kind: 'update', version: latest.version, isEnabled } : null;
+  if (plugin.hasUpdate) {
+    return { kind: 'update', version: latest.version, isEnabled };
+  }
+  return repairOf(plugin) === 'reinstall'
+    ? { kind: 'reinstall', version: latest.version, isEnabled }
+    : null;
 }
 
 function toggleOf(plugin: MarketPlugin): PluginDetailView['head']['toggle'] {
