@@ -336,10 +336,12 @@ const TEST_SETTINGS_ID = 'openatelier.test-settings';
 const PANEL_LAYER = 'panel';
 const REGION_ROLE = 'region';
 const SETTINGS_LABEL = '设置';
+// 跟真设置面板一样盖住整个窗口（看得见，也挡得住点击）
+const FULL_WINDOW = { position: 'fixed', inset: 0 } as const;
 
 /**
  * 假的设置（需求 0269）：设置已经是插件，壳子的测试用它担设置入口。开着时在面板层挂一块叫「设置」的区域（跟真设置一样盖住画布），
- * 从别处开到「插件」页签这几样只记下来、顺带打开。真设置的样子和行为在设置插件自己的测试里测。
+ * 从别处开到「插件」页签这几样只记下来、不打开（壳子只管找到设置，开到哪一步归设置）。真设置的样子和行为在设置插件自己的测试里测。
  */
 export function provideTestSettings(runtime: WorkbenchRuntime): TestSettings {
   const changes = createChangeNotifier();
@@ -352,7 +354,7 @@ export function provideTestSettings(runtime: WorkbenchRuntime): TestSettings {
     }
     if (isOpen) {
       unmountPanel = runtime.windowLayers.mount(PANEL_LAYER, TEST_SETTINGS_ID, () => (
-        <div role={REGION_ROLE} aria-label={SETTINGS_LABEL} />
+        <div role={REGION_ROLE} aria-label={SETTINGS_LABEL} style={FULL_WINDOW} />
       ));
     } else {
       unmountPanel?.();
@@ -362,7 +364,6 @@ export function provideTestSettings(runtime: WorkbenchRuntime): TestSettings {
   };
   const openFromElsewhere = (request: string): Promise<void> => {
     requests.push(request);
-    setOpen(true);
     return Promise.resolve();
   };
   runtime.shellServices.provide(settingsEntryContract, {
