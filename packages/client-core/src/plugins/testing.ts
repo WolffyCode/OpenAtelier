@@ -1,5 +1,5 @@
 import {
-  componentCondition,
+  activationOf,
   pluginsContract,
   wireName,
   type DisplayText,
@@ -26,6 +26,8 @@ import { ComponentRegistryService } from '../registries/component-registry.ts';
 import { createClientAppInfo } from './app-info.ts';
 import { pluginFilesBase, pluginFileUrl } from './plugin-files-base.ts';
 import { PluginTable } from './plugin-table.ts';
+import { ShellServices } from './shell-services.ts';
+import { WindowLayers } from './window-layers.ts';
 
 /** 测试里要装的一个插件：id、种类（不写是个人插件）、要摸的内核登记表、静态登记的组件和卡片种类、入口。 */
 export interface TestPluginSpec {
@@ -75,7 +77,10 @@ export function testRegistryEntryOf(spec: TestPluginSpec): RegistryEntry {
         components: (spec.components ?? []).map((type) => ({ type })),
         cardTypes: [...(spec.cardTypes ?? [])],
       }),
-      activation: (spec.components ?? []).map(componentCondition),
+      activation: activationOf(
+        { kind: spec.kind === 'system' ? 'system' : undefined },
+        { components: (spec.components ?? []).map((type) => ({ type })), extensions: {} },
+      ),
       inject: [],
       imports: {},
     },
@@ -103,6 +108,9 @@ export function provideTestPageKernel(root: Context, pluginTable: PluginTable) {
   return {
     components: new ComponentRegistryService(root, pluginTable),
     cardTypes: new CardTypeRegistryService(root, pluginTable),
+    shellServices: new ShellServices(root),
+    // 测试里没有页面：焦点记成什么都不还
+    windowLayers: new WindowLayers(root, () => () => undefined),
   };
 }
 
@@ -247,6 +255,9 @@ export function createTestPageLoader(parts: TestPageLoaderParts) {
     modules.has(url)
       ? Promise.resolve(modules.get(url))
       : Promise.reject(new Error(`测试页面上没有 ${url}`));
+  // 界面插件版本组做的事记下来给测试看（需求 0265）：提示、整页重载、交给安全模式页、让主进程等第一帧
+  const uiGroupEvents: string[] = [];
+  const page = { isHidden: false };
   const { activator } = startPagePlugins(parts.root, {
     pluginTable: parts.pluginTable,
     importModule,
@@ -254,6 +265,16 @@ export function createTestPageLoader(parts: TestPageLoaderParts) {
     afterDelay: () => () => undefined,
     origin: TEST_PAGE_ORIGIN,
     isUserGesture: () => false,
+    uiGroup: {
+      notify: ({ role, kind }) => uiGroupEvents.push(`notify ${role} ${kind}`),
+      reloadPage: () => uiGroupEvents.push('reload'),
+      onCanvasUnavailable: () => uiGroupEvents.push('canvas unavailable'),
+      isPageHidden: () => page.isHidden,
+      firstFrames: {
+        awaitCanvasFirstFrame: () => uiGroupEvents.push('await first frame'),
+        reportCanvasFirstFrame: () => uiGroupEvents.push('first frame'),
+      },
+    },
   });
   // 放进假 host 的注册表，页面上备好它的前端部分；不触发
   const place = async (spec: TestPluginSpec): Promise<void> => {
@@ -270,7 +291,7 @@ export function createTestPageLoader(parts: TestPageLoaderParts) {
       await activator.whenSettled();
     };
   };
-  return { activator, place, install };
+  return { activator, place, install, uiGroupEvents, page };
 }
 
 /**

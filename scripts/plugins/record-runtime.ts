@@ -5,6 +5,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import {
+  KERNEL_CONTRACTS,
   PLUGIN_API_LEVELS,
   serviceContractDescriptionSchema,
   z,
@@ -135,7 +136,11 @@ function sharedMembers(side: RecordedSide, input: RecordInput, recording: Mutabl
     }),
     services: strict('ctx.services', {
       provide: (contract: unknown) => {
-        recording.services.push(describeContract(contract));
+        const described = describeContract(contract);
+        // 角色契约（内核的、标了 role）不是插件自己名下的服务：谁能提供看清单的 uiRole，不进 provides.services（需求 0265）
+        if (KERNEL_CONTRACTS.get(described.name)?.role !== true) {
+          recording.services.push(described);
+        }
         return { setCapability: UNSUBSCRIBE, withdraw: UNSUBSCRIBE };
       },
       use: (name: string) => {
@@ -156,6 +161,8 @@ function sharedMembers(side: RecordedSide, input: RecordInput, recording: Mutabl
 
 function pageMembers(recording: MutableRecording) {
   return {
+    // 打包时不挂根、不报第一帧（需求 0265）
+    layers: strict('ctx.layers', { mount: () => UNSUBSCRIBE, reportFirstFrame: UNSUBSCRIBE }),
     components: strict('ctx.components', {
       register: (component: { id: string; accepts?: readonly string[] }) => {
         const accepts = [...(component.accepts ?? [])];

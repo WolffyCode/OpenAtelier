@@ -1,5 +1,6 @@
 import {
   KERNEL_CONTRACTS,
+  pluginIdOfService,
   RemoteError,
   type HostId,
   type PluginId,
@@ -136,6 +137,73 @@ export class PageServices {
     return facade;
   }
 
+  /**
+   * 系统插件在页面侧提供的这个服务的规则（需求 0265）：本机 host 注册表里提供方清单 `side: page` 的那一条，配上清单写的名字；
+   * 没有是 undefined。使用方拿不到提供方包里的契约值，按名字用时就从这里取规则。
+   */
+  pageRulesOf(name: string): PageContract<object> | undefined {
+    for (const entry of this.parts.hosts()?.local()?.plugins ?? []) {
+      const provided = entry.page.registrations.services.find(
+        (service) => service.name === name && service.side === 'page',
+      );
+      if (entry.kind === 'system' && provided !== undefined) {
+        return { ...provided.contract, side: 'page', title: provided.title };
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * 这个插件在页面侧提供一个服务（需求 0265）：只给系统插件；内核的服务只许提供角色契约，而且要担着角色；别的只许是自己清单里
+   * `side: page` 的；host 上已经有同名的拒。回撤掉的函数。
+   * @throws 不合上面这几条、已经有人提供了、工作台还没起来时
+   */
+  provideFor<Api extends object>(
+    id: PluginId,
+    contract: PageContract<Api>,
+    implementation: Api,
+  ): () => void {
+    const { name } = contract;
+    if (this.pluginNow(id).kind !== 'system') {
+      throw refused(`${name}：页面侧的服务只有系统插件能提供（插件 ${id}）`);
+    }
+    const kernel = KERNEL_CONTRACTS.get(name);
+    if (kernel !== undefined) {
+      this.assertRoleContract(id, name, kernel.role === true);
+    } else {
+      this.assertOwnPageService(id, name);
+    }
+    const shell = this.parts.shell();
+    if (shell === undefined) {
+      throw new RemoteError({ code: 'UNAVAILABLE', message: '工作台还没起来，没有页面侧的服务' });
+    }
+    return shell.providePlugin(contract, implementation);
+  }
+
+  // 角色契约由担着角色的系统插件提供：内核别的服务插件不能顶
+  private assertRoleContract(id: PluginId, name: string, isRoleContract: boolean): void {
+    const isInGroup = (this.parts.hosts()?.local()?.uiGroup?.plugins ?? []).some(
+      (member) => member.id === id,
+    );
+    if (!isRoleContract || !isInGroup) {
+      throw refused(`${name} 是内核的服务：插件只能提供自己担的角色的角色契约（插件 ${id}）`);
+    }
+  }
+
+  // 自己名下、清单里写了 side: page；host 上不许有同名的（门面不知道该往哪一侧发）
+  private assertOwnPageService(id: PluginId, name: string): void {
+    const isOwnPageService = pluginIdOfService(name) === id && this.pageRulesOf(name) !== undefined;
+    if (!isOwnPageService) {
+      throw new Error(
+        `${name} 不是插件 ${id} 清单里声明的页面侧服务：写进 provides.services，side 写 page`,
+      );
+    }
+    const isOnHost = this.parts.hosts()?.local()?.services[name] !== undefined;
+    if (isOnHost) {
+      throw new Error(`${name}：本机 host 上已经有同名的服务，页面侧和 host 侧不许同名`);
+    }
+  }
+
   private pluginNow(id: PluginId): RulePlugin {
     const plugin = this.parts.pluginOf(id);
     if (plugin === undefined) {
@@ -268,6 +336,7 @@ class PluginServicesService extends Service implements PluginServices {
   // 冻结的 `use<Contract>(name)`，实现回通用的门面
   use<Api extends object>(contract: PageContract<Api>): PageFacade<Api>;
   use<Contract extends ServiceContract>(name: string): PageServiceFacade<Contract>;
+  use<Api extends object>(name: string): PageFacade<Api>;
   use(
     target: string | PageContract<object>,
   ): PageServiceFacade<ServiceContract> | PageFacade<object> {
@@ -275,6 +344,11 @@ class PluginServicesService extends Service implements PluginServices {
       return this.boundPageFacade(target);
     }
     const name = target;
+    // 系统插件在页面侧提供的（需求 0265）：规则从提供方的清单读，使用方只 import type 接口
+    const pageRules = this.broker.pageRulesOf(name);
+    if (pageRules !== undefined) {
+      return this.boundPageFacade(pageRules);
+    }
     const facade = this.broker.facadeFor(this.pluginId, name);
     const byName =
       this.bound.get(this.ctx.fiber) ?? new Map<string, PageServiceFacade<ServiceContract>>();
@@ -282,6 +356,18 @@ class PluginServicesService extends Service implements PluginServices {
     const bound = byName.get(name) ?? boundToFiber(this.ctx, facade);
     byName.set(name, bound);
     return bound;
+  }
+
+  provide<Api extends object>(contract: PageContract<Api>, implementation: Api): () => void {
+    // 记在调用方的 fiber 上：插件停了（含起到一半作废）跟着撤
+    const dispose = this.ctx.effect(
+      () => this.broker.provideFor(this.pluginId, contract, implementation),
+      'services.provide',
+    );
+    return () => {
+      const disposing: Promise<void> | undefined = dispose();
+      disposing?.catch((error: unknown) => this.ctx.logger('services').error(error));
+    };
   }
 
   // 页面侧门面上只有 onStatus 一定是订阅：记在调用方的 fiber 上，插件停了自动退；接口里的订阅由提供方各自管

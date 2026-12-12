@@ -34,6 +34,8 @@ export interface ClientIdentity {
   readonly clientId: ClientId;
   readonly kind: 'window' | 'page' | 'shell';
   readonly version: string;
+  /** 这个窗口是谁（需求 0265）：整页重载还是它，host 按它发界面系统插件的版本组。不是窗口的客户端不给。 */
+  readonly windowId?: string;
 }
 
 /**
@@ -103,6 +105,7 @@ export class HostConnection {
       plugins: null,
       pluginApi: null,
       safeMode: null,
+      uiGroup: null,
       rejection: null,
     };
     const { afterDelay } = options.platform;
@@ -274,6 +277,7 @@ export class HostConnection {
         features: [...PROTOCOL_FEATURE_NAMES],
         credential: this.endpoint.credential,
         clientId: identity.clientId,
+        ...(identity.windowId === undefined ? {} : { windowId: identity.windowId }),
         client: { kind: identity.kind, version: identity.version },
       } satisfies ClientFrame),
     );
@@ -332,6 +336,7 @@ export class HostConnection {
       plugins: frame.plugins,
       pluginApi: frame.pluginApi,
       safeMode: frame.safeMode,
+      uiGroup: frame.uiGroup ?? null,
     });
     this.watchPlugins();
     this.heartbeat.start();

@@ -14,6 +14,7 @@ import type {
   TopicEvent,
   TopicSnapshot,
   TopicSpec,
+  UiGroup,
 } from '@openatelier/protocol';
 import type { CancelSignal } from './model.ts';
 
@@ -57,6 +58,8 @@ export interface HostConnectionInfo {
   readonly pluginApi: { readonly host: PluginApiRange; readonly page: PluginApiRange } | null;
   /** 这次启动是否处于安全模式；还没握手过为 null。 */
   readonly safeMode: boolean | null;
+  /** 这个窗口这次的界面系统插件版本组（需求 0265）：这一次握手时 host 发的；不是窗口的连接、还没握手过为 null。 */
+  readonly uiGroup: UiGroup | null;
   readonly rejection: HostRejection | null;
 }
 

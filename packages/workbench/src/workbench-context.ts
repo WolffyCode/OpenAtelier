@@ -10,6 +10,7 @@ export type KernelRuntime = Pick<
   WorkbenchRuntime,
   | 'reportError'
   | 'shellServices'
+  | 'windowLayers'
   | 'persistence'
   | 'pluginTable'
   | 'cardTypes'

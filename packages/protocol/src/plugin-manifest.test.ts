@@ -122,6 +122,18 @@ describe('源清单第 2 版（需求 0238）', () => {
       },
     ],
     ['担的角色不认识', { kind: 'system', uiRole: 'toolbar' }],
+    [
+      '同一个服务页面侧和 host 侧各声明一份（需求 0265）',
+      {
+        kind: 'system',
+        provides: {
+          services: [
+            { name: 'openatelier.demo-card/clock', version: '1.0', side: 'page', title: '钟' },
+            { name: 'openatelier.demo-card/clock', version: '1.0', side: 'host', title: '钟' },
+          ],
+        },
+      },
+    ],
   ])('%s：不收', (_name, patch) => {
     expect(sourceManifestSchema.safeParse({ ...demoCardSource, ...patch }).success).toBe(false);
   });

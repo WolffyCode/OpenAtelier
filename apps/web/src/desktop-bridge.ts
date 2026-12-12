@@ -90,7 +90,6 @@ export function parseBackgroundColor(received: unknown): string {
  * 浮岛的更新面板调 `install`、`swapBack`：装不了回原因；装得了应用就退出，这次调用不再有回音。位置不对、没有上一个版本时
  * 调 `revealApp`（在访达里显示运行中的应用）、`openReleasesPage`（浏览器里打开 GitHub 的 release 页面）。
  * 应用菜单点了「检查更新…」，主进程经 `onOpenPanel` 通知页面打开更新面板。
- * 页面的工作台（含画布）第一次提交时调 `reportWorkbenchReady`，主进程据此判新换上的版本「起好了」。
  * 这份文件主进程也编译（没有 DOM），引不了工作台；页面入口把它交给工作台时由类型检查对上工作台的 `AppUpdateActions`。
  */
 export interface AppUpdateBridge {
@@ -99,7 +98,20 @@ export interface AppUpdateBridge {
   revealApp(): void;
   openReleasesPage(): void;
   onOpenPanel(listener: () => void): () => void;
-  reportWorkbenchReady(): void;
+}
+
+/**
+ * 页面起来的几个时刻（需求 0226、0265）：preload 放在页面里的 `openatelierPageStartup`，形状同样照写在
+ * `apps/desktop/src/preload.cjs` 里。
+ * - `reportPageReady`：内核页面的根第一次提交了（后面画的是画布还是安全模式页都算），主进程据此判新换上的软件「起好了」；带上
+ *   这个窗口的 id，报画布可疑时用。
+ * - `awaitCanvasFirstFrame`：这个窗口的版本组里有画布，主进程从现在起在窗口看得见时计 15 秒。
+ * - `reportCanvasFirstFrame`：画布报了第一帧，主进程不再计时。
+ */
+export interface PageStartupBridge {
+  reportPageReady(windowId: string): void;
+  awaitCanvasFirstFrame(): void;
+  reportCanvasFirstFrame(): void;
 }
 
 /** 装不了、退不回的原因，给人看的一句话。 */
@@ -115,6 +127,7 @@ declare global {
   var openatelierKeyboard: KeyboardReceiver | undefined;
   var openatelierWindow: WindowReceiver | undefined;
   var openatelierAppUpdate: AppUpdateBridge | undefined;
+  var openatelierPageStartup: PageStartupBridge | undefined;
 }
 
 /** 外壳全屏键的完整 id。 */

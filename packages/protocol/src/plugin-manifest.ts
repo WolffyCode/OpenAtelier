@@ -271,6 +271,36 @@ interface ManifestNames {
 }
 
 /**
+ * 页面侧的规矩（需求 0265）：担界面角色、在页面侧提供服务只给系统插件，别的插件写了打包、装的时候就拒，不等到 `provide` 才抛；
+ * 同一个服务页面侧和 host 侧不许各有一份，门面不知道该往哪一侧发。
+ */
+function checkPageSideRules(manifest: ManifestNames, context: z.RefinementCtx): void {
+  if (manifest.kind !== 'system') {
+    if (manifest.uiRole !== undefined) {
+      context.addIssue({ code: 'custom', path: ['uiRole'], message: '只有系统插件能担界面角色' });
+    }
+    for (const service of manifest.services.filter(({ side }) => side === 'page')) {
+      context.addIssue({
+        code: 'custom',
+        message: `${service.name} 是页面侧的服务：只有系统插件能在页面侧提供服务`,
+      });
+    }
+  }
+  const sidesByName = new Map<string, Set<string>>();
+  for (const { name, side } of manifest.services) {
+    sidesByName.set(name, new Set([...(sidesByName.get(name) ?? []), side]));
+  }
+  for (const [name, sides] of sidesByName) {
+    if (sides.size > 1) {
+      context.addIssue({
+        code: 'custom',
+        message: `${name} 页面侧和 host 侧各声明了一份：不许同名`,
+      });
+    }
+  }
+}
+
+/**
  * 源清单、产物清单共用的规矩（需求 0238）：id 不是保留的；`kind: system` 的 id 以我们的前缀开头；提供的服务、开的口子、
  * 组件都在自己名下；保留字段没写（loose 对象留着原始的键，才看得到）。
  */
@@ -289,18 +319,7 @@ function checkManifestRules(
       message: `系统插件的 id 要以 ${OFFICIAL_PLUGIN_ID_PREFIX} 开头`,
     });
   }
-  // 页面侧的服务、窗口层只给系统插件（需求 0265）：别的插件写了，打包、装的时候就拒，不等到 provide 才抛
-  if (manifest.kind !== 'system') {
-    if (manifest.uiRole !== undefined) {
-      context.addIssue({ code: 'custom', path: ['uiRole'], message: '只有系统插件能担界面角色' });
-    }
-    for (const service of manifest.services.filter(({ side }) => side === 'page')) {
-      context.addIssue({
-        code: 'custom',
-        message: `${service.name} 是页面侧的服务：只有系统插件能在页面侧提供服务`,
-      });
-    }
-  }
+  checkPageSideRules(manifest, context);
   const ownedNames = [
     ...manifest.services.map((service) => service.name),
     ...manifest.extensionPoints.map((point) => point.name),

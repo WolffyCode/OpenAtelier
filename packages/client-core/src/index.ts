@@ -185,8 +185,10 @@ export {
   type PageActivatorOptions,
 } from './plugins/page-activator.ts';
 export { PageLoader, type PageLoaderOptions } from './plugins/page-loader.ts';
-export { startPagePlugins } from './plugins/page-plugins.ts';
+export { startPagePlugins, type PagePluginsParts } from './plugins/page-plugins.ts';
 export { ShellServices } from './plugins/shell-services.ts';
+export { WindowLayers, type LayerOccupant } from './plugins/window-layers.ts';
+export type { UiGroupNotice } from './plugins/ui-group.ts';
 export {
   PLUGIN_MARKET_NOT_CONNECTED,
   PluginMarketService,

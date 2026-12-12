@@ -6,6 +6,7 @@ import { PageLoader, type PageLoaderOptions } from './page-loader.ts';
 import { PageServices } from './page-services.ts';
 import { PluginMarketService } from './plugin-market-service.ts';
 import { rulePluginOf, type ListedPlugin } from './plugin-table.ts';
+import { UiGroupController, type UiGroupControllerParts } from './ui-group.ts';
 
 // 插件表的占位要的那几样；还没连上、本机 host 换了时是空的
 function listedPluginsOf(market: PluginMarketService): ListedPlugin[] {
@@ -21,16 +22,19 @@ function listedPluginsOf(market: PluginMarketService): ListedPlugin[] {
   }));
 }
 
-/** 起页面这一侧的插件机制要的：加载器、触发器自己的那几样，加上入口给的「是不是亲手点」。 */
+/** 起页面这一侧的插件机制要的：加载器、触发器自己的那几样，加上入口给的「是不是亲手点」、界面插件版本组要的那几样。 */
 export interface PagePluginsParts
   extends
-    Omit<PageLoaderOptions, 'services' | 'extensions'>,
-    Omit<PageActivatorOptions, 'loader' | 'extensions'> {
+    Omit<PageLoaderOptions, 'services' | 'extensions' | 'layers' | 'onFirstFrame'>,
+    Omit<PageActivatorOptions, 'loader' | 'extensions' | 'onOutcome'> {
   readonly isUserGesture: () => boolean;
+  /** 界面系统插件版本组（需求 0265）要入口给的：提示、整页重载、交给安全模式页、窗口看不看得见、主进程那一侧。 */
+  readonly uiGroup: Omit<UiGroupControllerParts, 'hosts' | 'logger'>;
 }
 
 /**
- * 在 `root` 上起页面这一侧的插件机制（需求 0250、0252、0255、0257）：服务中介、扩展点登记表、加载器、触发器，互相接好；本机
+ * 在 `root` 上起页面这一侧的插件机制（需求 0250、0252、0255、0257、0265）：服务中介、扩展点登记表、加载器、触发器、界面系统
+ * 插件的版本组，互相接好；本机
  * host 的插件市场 `ctx.pluginMarket`：「界面插件」页签和它的角标看它，插件表的名字和状态（页签占位写「已停用」「在更新」）也由
  * 它喂，一个窗口只订一份插件列表。入口和测试都走它，不各拼一份。
  */
@@ -62,6 +66,16 @@ export function startPagePlugins(
     onRejected: (rejection) =>
       root.logger('plugins').warn('往口子里插的一条没登记上', JSON.stringify(rejection)),
   });
+  const uiGroup = new UiGroupController({
+    ...parts.uiGroup,
+    hosts: () => root.get('hosts'),
+    logger: root.logger('plugins'),
+  });
+  root.inject(['hosts'], (scope) => {
+    scope.effect(() => scope.hosts.subscribe(() => uiGroup.handleHostChange()), 'plugins.uiGroup');
+    // 订上之前可能已经握过手了
+    uiGroup.handleHostChange();
+  });
   const loader = new PageLoader(root, {
     pluginTable,
     importModule: parts.importModule,
@@ -69,12 +83,15 @@ export function startPagePlugins(
     afterDelay: parts.afterDelay,
     services,
     extensions,
+    layers: () => root.get('windowLayers'),
+    onFirstFrame: (entry) => uiGroup.reportFirstFrame(entry),
   });
   const activator = new PageActivator(root, {
     pluginTable,
     loader,
     origin: parts.origin,
     extensions,
+    onOutcome: (entry, outcome) => uiGroup.handleOutcome(entry, outcome),
     ...(parts.builtIn === undefined ? {} : { builtIn: parts.builtIn }),
   });
   activatorRef.current = activator;

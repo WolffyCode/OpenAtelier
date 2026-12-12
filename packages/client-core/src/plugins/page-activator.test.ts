@@ -7,8 +7,17 @@ import {
   pluginsContract,
   wireName,
   type RegistryEntry,
+  shellOverlaysRules,
+  UI_STEPS,
+  type UiGroup,
+  type UiRole,
 } from '@openatelier/protocol';
-import { PLUGIN_API_LEVELS, type Context } from '@openatelier/sdk';
+import {
+  PLUGIN_API_LEVELS,
+  pageContractOf,
+  type Context,
+  type PagePluginContext,
+} from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestHosts, TEST_ENDPOINT, type TestHosts } from '../hosts/testing.ts';
 import { createClientRoot } from '../runtime/workbench-runtime.ts';
@@ -25,6 +34,7 @@ import {
 const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
 const REPORT_METHOD = wireName(pluginsContract, 'reportPageStart');
 const ACTIVATE_METHOD = wireName(pluginsContract, 'activate');
+const FIRST_FRAME_METHOD = wireName(pluginsContract, 'reportFirstFrame');
 const EPOCH = 'boot-1';
 const API = PLUGIN_API_LEVELS;
 const RECONNECT_DELAY_MS = 1500;
@@ -41,6 +51,9 @@ function startWired(order: Order = 'hosts-first', builtIn: readonly BuiltInPlugi
   const unreachable = new Set<string>();
   const imported = vi.fn<(url: string) => void>();
   const timers = new Map<number, () => void>();
+  // 界面插件版本组做的事（需求 0265）
+  const uiGroupEvents: string[] = [];
+  const page = { isHidden: false };
   const importModule = (url: string): Promise<unknown> => {
     imported(url);
     return modules.has(url)
@@ -51,7 +64,7 @@ function startWired(order: Order = 'hosts-first', builtIn: readonly BuiltInPlugi
     createTestHosts({ root, endpoint: { ...TEST_ENDPOINT, isLocal: true } });
   const early = order === 'hosts-first' ? connect() : undefined;
   const pluginTable = new PluginTable();
-  provideTestPageKernel(root, pluginTable);
+  const kernel = provideTestPageKernel(root, pluginTable);
   const { activator } = startPagePlugins(root, {
     pluginTable,
     importModule,
@@ -63,11 +76,26 @@ function startWired(order: Order = 'hosts-first', builtIn: readonly BuiltInPlugi
     origin: TEST_PAGE_ORIGIN,
     builtIn,
     isUserGesture: () => false,
+    uiGroup: {
+      notify: ({ role, kind }) => uiGroupEvents.push(`notify ${role} ${kind}`),
+      reloadPage: () => uiGroupEvents.push('reload'),
+      onCanvasUnavailable: () => uiGroupEvents.push('canvas unavailable'),
+      isPageHidden: () => page.isHidden,
+      firstFrames: {
+        awaitCanvasFirstFrame: () => uiGroupEvents.push('await first frame'),
+        reportCanvasFirstFrame: () => uiGroupEvents.push('first frame'),
+      },
+    },
   });
   const kit = early ?? connect();
   let seq = 0;
-  const handshake = (entries: readonly RegistryEntry[]): void => {
-    kit.peer.accept({ plugins: [...entries], pluginApi: API, safeMode: false });
+  const handshake = (entries: readonly RegistryEntry[], uiGroup?: UiGroup): void => {
+    kit.peer.accept({
+      plugins: [...entries],
+      pluginApi: API,
+      safeMode: false,
+      ...(uiGroup === undefined ? {} : { uiGroup }),
+    });
     kit.peer.open(REGISTRY_TOPIC, { data: entries, epoch: EPOCH, seq: 0 });
     seq = 0;
   };
@@ -89,6 +117,7 @@ function startWired(order: Order = 'hosts-first', builtIn: readonly BuiltInPlugi
   return {
     ...kit,
     root,
+    kernel,
     pluginTable,
     activator,
     modules,
@@ -97,7 +126,10 @@ function startWired(order: Order = 'hosts-first', builtIn: readonly BuiltInPlugi
     handshake,
     push,
     fire,
+    uiGroupEvents,
+    page,
     reports: () => requestsOf(REPORT_METHOD),
+    firstFrames: () => requestsOf(FIRST_FRAME_METHOD),
     activations: () => requestsOf(ACTIVATE_METHOD),
   };
 }
@@ -542,5 +574,289 @@ describe('前端部分的 ctx（需求 0248 A3）', () => {
     }
     expect([...contexts.keys()]).toEqual(['alice.board', 'alice.notes']);
     expectNoErrors(wired);
+  });
+});
+
+// 界面系统插件（需求 0265）：系统插件页面一起来就起；ctx.layers、页面侧 provide 只给系统插件；版本组按角色定要不要整页重载
+const CANVAS_PLUGIN = 'openatelier.test-canvas';
+const SETTINGS_PLUGIN = 'openatelier.test-settings';
+const CANVASES_SERVICE = `${CANVAS_PLUGIN}/canvases`;
+const READ_RULE = { risk: 'read' } as const;
+
+/** 一个系统插件：给了 `services` 就在清单里声明它们（页面侧），给了 `requires` 就声明要用。 */
+function systemPluginOf(
+  id: string,
+  apply: (ctx: Context) => unknown,
+  manifest: {
+    readonly services?: RegistryEntry['page']['registrations']['services'];
+    readonly requires?: RegistryEntry['page']['requires'];
+  } = {},
+) {
+  const base = testRegistryEntryOf({ id, kind: 'system', inject: [], apply });
+  const entry: RegistryEntry = {
+    ...base,
+    origin: 'bundled',
+    page: {
+      ...base.page,
+      registrations: { ...base.page.registrations, services: [...(manifest.services ?? [])] },
+      ...(manifest.requires === undefined ? {} : { requires: manifest.requires }),
+    },
+  };
+  return { entry, module: { apply } };
+}
+
+function groupOf(members: readonly { entry: RegistryEntry; role: UiRole }[]): UiGroup {
+  return {
+    groupId: 'group-1',
+    plugins: members.map(({ entry, role }) => ({
+      id: entry.id,
+      version: entry.version,
+      generation: entry.generation,
+      role,
+      step: UI_STEPS.current,
+    })),
+    requiredRoles: members.map(({ role }) => role),
+    reloadsLeft: 2,
+  };
+}
+
+// 两个界面系统插件（画布、设置）放进注册表和版本组，握手；它们页面一起来就起
+async function startUiGroup(
+  canvasApply: (ctx: Context) => unknown,
+  settingsApply: (ctx: Context) => unknown,
+) {
+  const wired = startWired();
+  const canvas = systemPluginOf(CANVAS_PLUGIN, canvasApply);
+  const settings = systemPluginOf(SETTINGS_PLUGIN, settingsApply);
+  for (const plugin of [canvas, settings]) {
+    wired.modules.set(testPageFileUrl(plugin.entry), plugin.module);
+  }
+  const group = groupOf([
+    { entry: canvas.entry, role: 'canvas' },
+    { entry: settings.entry, role: 'settings' },
+  ]);
+  wired.handshake([canvas.entry, settings.entry], group);
+  await wired.activator.whenSettled();
+  return { wired, canvas, settings, group };
+}
+
+function failToStart(): never {
+  throw new Error('起不来');
+}
+
+describe('界面系统插件（需求 0265）', () => {
+  test('系统插件的前端部分页面一起来就起（startup），不等谁触发；个人插件照旧等条件', async () => {
+    const wired = startWired();
+    const systemApply = vi.fn<(ctx: Context) => void>();
+    const personalApply = vi.fn<(ctx: Context) => void>();
+    const system = systemPluginOf(CANVAS_PLUGIN, systemApply);
+    const personal = pluginOf(personalApply);
+    wired.modules.set(testPageFileUrl(system.entry), system.module);
+    wired.modules.set(testPageFileUrl(personal.entry), personal.module);
+    wired.handshake([system.entry, personal.entry]);
+    await wired.activator.whenSettled();
+    expect(systemApply).toHaveBeenCalledOnce();
+    expect(personalApply).not.toHaveBeenCalled();
+    expectNoErrors(wired);
+  });
+
+  test('ctx.layers：系统插件能挂、每层一个，第二个抛；个人插件调被拒；插件停了跟着撤；拿不到内核的提供方表', async () => {
+    const wired = startWired();
+    const contexts = new Map<string, Context>();
+    const canvas = systemPluginOf(CANVAS_PLUGIN, (ctx) => {
+      ctx.layers.mount('canvas', () => null);
+    });
+    const other = systemPluginOf(SETTINGS_PLUGIN, (ctx) => {
+      contexts.set('system', ctx);
+    });
+    const personal = pluginOf((ctx) => {
+      contexts.set('personal', ctx);
+    });
+    for (const plugin of [canvas, other, personal]) {
+      wired.modules.set(testPageFileUrl(plugin.entry), plugin.module);
+    }
+    wired.handshake([canvas.entry, other.entry, personal.entry]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(personal.condition);
+    const { windowLayers } = wired.kernel;
+    expect(windowLayers.occupantOf('canvas')?.owner).toBe(CANVAS_PLUGIN);
+    const systemCtx = contexts.get('system');
+    const personalCtx = contexts.get('personal');
+    expect(() => systemCtx?.layers.mount('canvas', () => null)).toThrow('这一层已经有人了');
+    expect(() => personalCtx?.layers.mount('panel', () => null)).toThrow('只给系统插件');
+    expect(() => personalCtx?.layers.reportFirstFrame()).toThrow('只给系统插件');
+    expect(systemCtx?.get('shellServices')).toBeUndefined();
+    wired.push([], [CANVAS_PLUGIN]);
+    await wired.activator.whenSettled();
+    expect(windowLayers.occupantOf('canvas')).toBeUndefined();
+  });
+
+  test('页面侧 provide：系统插件提供自己清单里的页面侧服务，别的系统插件按名字用；个人插件、没声明的、内核的服务都拒', async () => {
+    const wired = startWired();
+    // ctx.services 是加载器给每个插件挂的，类型上 cordis 的 Context 没有它：照 page-services.test.ts 的做法取
+    const services = new Map<string, PagePluginContext['services']>();
+    const contract = pageContractOf<{ count(): number }>({
+      name: CANVASES_SERVICE,
+      version: '1.0',
+      side: 'page',
+      title: '画布',
+      allow: ['system'],
+      methods: { count: READ_RULE },
+      topics: {},
+    });
+    const description = {
+      name: CANVASES_SERVICE,
+      version: '1.0',
+      allow: ['system' as const],
+      methods: { count: READ_RULE },
+      topics: {},
+    };
+    const provider = systemPluginOf(
+      CANVAS_PLUGIN,
+      (ctx) => {
+        const own: PagePluginContext['services'] = Reflect.get(ctx, 'services');
+        own.provide(contract, { count: () => 3 });
+        services.set('provider', own);
+      },
+      {
+        services: [
+          {
+            name: CANVASES_SERVICE,
+            version: '1.0',
+            side: 'page',
+            title: '画布',
+            contract: description,
+          },
+        ],
+      },
+    );
+    const user = systemPluginOf(
+      SETTINGS_PLUGIN,
+      (ctx) => {
+        services.set('user', Reflect.get(ctx, 'services'));
+      },
+      { requires: { services: { [CANVASES_SERVICE]: '1.0' } } },
+    );
+    const personal = pluginOf((ctx) => {
+      services.set('personal', Reflect.get(ctx, 'services'));
+    });
+    for (const plugin of [provider, user, personal]) {
+      wired.modules.set(testPageFileUrl(plugin.entry), plugin.module);
+    }
+    wired.handshake([provider.entry, user.entry, personal.entry]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(personal.condition);
+    const canvases = services.get('user')?.use<{ count(): number }>(CANVASES_SERVICE);
+    expect(canvases?.count()).toBe(3);
+    expect(canvases?.status().state).toBe('online');
+    const overlays = pageContractOf<{ closeMenu(): void }>(shellOverlaysRules);
+    const undeclared = pageContractOf<{ count(): number }>({
+      name: `${CANVAS_PLUGIN}/hidden`,
+      version: '1.0',
+      side: 'page',
+      title: '藏着的',
+      allow: ['system'],
+      methods: { count: READ_RULE },
+      topics: {},
+    });
+    expect(() => services.get('personal')?.provide(contract, { count: () => 1 })).toThrow(
+      '只有系统插件能提供',
+    );
+    expect(() => services.get('provider')?.provide(undeclared, { count: () => 1 })).toThrow(
+      '清单里声明的页面侧服务',
+    );
+    expect(() =>
+      services.get('provider')?.provide(overlays, { closeMenu: () => undefined }),
+    ).toThrow('只能提供自己担的角色的角色契约');
+  });
+
+  test('画布 apply 抛错、host 说换下了：提示一条「画布起不来，换回上一个版本」、整页重载', async () => {
+    const { wired } = await startUiGroup(failToStart, () => undefined);
+    await vi.waitFor(() => expect(wired.reports()).toHaveLength(2));
+    wired.peer.reply(REPORT_METHOD, { output: { reload: true } });
+    wired.peer.reply(REPORT_METHOD, { output: { reload: false } });
+    await vi.waitFor(() => expect(wired.uiGroupEvents).toContain('reload'));
+    expect(wired.uiGroupEvents).toEqual(['await first frame', 'notify canvas reloading', 'reload']);
+  });
+
+  test('host 说不用重载（没有可退的、重载用完了）：画布交给安全模式页，设置这次只缺它、带「恢复插件…」', async () => {
+    const { wired } = await startUiGroup(failToStart, failToStart);
+    await vi.waitFor(() => expect(wired.reports()).toHaveLength(2));
+    wired.peer.reply(REPORT_METHOD, { output: { reload: false } });
+    wired.peer.reply(REPORT_METHOD, { output: { reload: false } });
+    await vi.waitFor(() => expect(wired.uiGroupEvents).toHaveLength(3));
+    expect(wired.uiGroupEvents).toEqual(
+      expect.arrayContaining(['canvas unavailable', 'notify settings missing']),
+    );
+    expect(wired.uiGroupEvents).not.toContain('reload');
+  });
+
+  test('设置 10 秒没起来：提示「设置没起来，正在重新载入界面」、整页重载', async () => {
+    const wired = startWired();
+    const settings = systemPluginOf(SETTINGS_PLUGIN, () => new Promise<void>(() => undefined));
+    wired.modules.set(testPageFileUrl(settings.entry), settings.module);
+    wired.handshake([settings.entry], groupOf([{ entry: settings.entry, role: 'settings' }]));
+    await vi.waitFor(() => expect(wired.imported).toHaveBeenCalledOnce());
+    await vi.waitFor(() => {
+      wired.fire(START_TIMEOUT_MS);
+      expect(wired.reports()).toHaveLength(1);
+    });
+    expect(wired.reports()).toEqual([
+      expect.objectContaining({ id: SETTINGS_PLUGIN, outcome: { failed: expect.anything() } }),
+    ]);
+    wired.peer.reply(REPORT_METHOD, { output: { reload: true } });
+    await vi.waitFor(() => expect(wired.uiGroupEvents).toContain('reload'));
+    expect(wired.uiGroupEvents).toEqual(['notify settings timed-out', 'reload']);
+  });
+
+  test('迟到作废：超时报了起不来，它挂上的层跟着撤掉', async () => {
+    const wired = startWired();
+    const canvas = systemPluginOf(CANVAS_PLUGIN, (ctx) => {
+      ctx.layers.mount('canvas', () => null);
+      return new Promise<void>(() => undefined);
+    });
+    wired.modules.set(testPageFileUrl(canvas.entry), canvas.module);
+    wired.handshake([canvas.entry], groupOf([{ entry: canvas.entry, role: 'canvas' }]));
+    await vi.waitFor(() =>
+      expect(wired.kernel.windowLayers.occupantOf('canvas')?.owner).toBe(CANVAS_PLUGIN),
+    );
+    wired.fire(START_TIMEOUT_MS);
+    await vi.waitFor(() => expect(wired.kernel.windowLayers.occupantOf('canvas')).toBeUndefined());
+  });
+
+  test('第一帧：只认组里担画布的那一代、只报一次；设置报的不理', async () => {
+    const { wired } = await startUiGroup(
+      (ctx) => {
+        ctx.layers.reportFirstFrame();
+        ctx.layers.reportFirstFrame();
+      },
+      (ctx) => {
+        ctx.layers.reportFirstFrame();
+      },
+    );
+    expect(wired.firstFrames()).toEqual([
+      expect.objectContaining({ groupId: 'group-1', id: CANVAS_PLUGIN, generation: 1 }),
+    ]);
+    expect(wired.uiGroupEvents.filter((event) => event === 'first frame')).toHaveLength(1);
+  });
+
+  test('窗口看不见（document.hidden）时画不出动画帧：画布起好了就直接报第一帧', async () => {
+    const wired = startWired();
+    wired.page.isHidden = true;
+    const canvas = systemPluginOf(CANVAS_PLUGIN, () => undefined);
+    wired.modules.set(testPageFileUrl(canvas.entry), canvas.module);
+    wired.handshake([canvas.entry], groupOf([{ entry: canvas.entry, role: 'canvas' }]));
+    await wired.activator.whenSettled();
+    expect(wired.firstFrames()).toEqual([expect.objectContaining({ id: CANVAS_PLUGIN })]);
+  });
+
+  test('窗口看得见时画布起好了不替它报：等插件自己画出第一帧', async () => {
+    const wired = startWired();
+    const canvas = systemPluginOf(CANVAS_PLUGIN, () => undefined);
+    wired.modules.set(testPageFileUrl(canvas.entry), canvas.module);
+    wired.handshake([canvas.entry], groupOf([{ entry: canvas.entry, role: 'canvas' }]));
+    await wired.activator.whenSettled();
+    expect(wired.firstFrames()).toEqual([]);
+    expect(wired.uiGroupEvents).toEqual(['await first frame']);
   });
 });

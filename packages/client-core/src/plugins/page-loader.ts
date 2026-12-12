@@ -1,12 +1,14 @@
 import {
   pluginsContract,
+  RemoteError,
   type PluginDiagnosticInfo,
   type RegistryEntry,
 } from '@openatelier/protocol';
-import type { PagePluginContext, PluginSelf } from '@openatelier/sdk';
+import type { LayerMount, PagePluginContext, PluginSelf } from '@openatelier/sdk';
 import { mountExtensions, type ExtensionRegistry } from '@openatelier/sdk/extension-registry';
 import type { Context, Fiber } from 'cordis';
 import type { PageServices } from './page-services.ts';
+import type { WindowLayers } from './window-layers.ts';
 import {
   pluginIdentityOf,
   rulePluginOf,
@@ -27,6 +29,10 @@ export interface PageLoaderOptions {
   readonly services: PageServices;
   /** 页面侧的扩展点登记表：前端部分的 `ctx.extensions` 读、插的就是它。 */
   readonly extensions: ExtensionRegistry;
+  /** 内核窗口上的三层（需求 0265）：系统插件的 `ctx.layers` 往这里挂；工作台还没起来时没有。 */
+  readonly layers: () => WindowLayers | undefined;
+  /** 系统插件经 `ctx.layers.reportFirstFrame()` 报画出了第一帧（需求 0265）：认不认由界面插件版本组定。 */
+  readonly onFirstFrame: (entry: RegistryEntry) => void;
 }
 
 /** 要起的一个插件：注册表里的哪一条、结果报给哪台 host，入口从哪 import（地址，或者测试构建编进页面的夹具）。 */
@@ -36,10 +42,14 @@ export interface PageLoadTarget extends TableEntry {
 
 /**
  * 起一次的结果：起好了；取不到（断网、连接断了、host 回 404，只在这个窗口算，下次触发再取）；起不来（import 求值出错、
- * `apply` 抛错、10 秒没完，带着报给 host 的诊断）；作废（起到一半被停掉、换了代，或又起了一次，结果归后来的那一次）。
+ * `apply` 抛错、10 秒没完，带着报给 host 的诊断；`reload` 等 host 回要不要整页重载，需求 0265，报不上算不重载）；作废（起到一半
+ * 被停掉、换了代，或又起了一次，结果归后来的那一次）。
  */
 export type PageLoadOutcome =
-  'started' | 'unreachable' | 'superseded' | { readonly failed: PluginDiagnosticInfo };
+  | 'started'
+  | 'unreachable'
+  | 'superseded'
+  | { readonly failed: PluginDiagnosticInfo; readonly reload: Promise<boolean> };
 
 /** 起到 `apply` 有了结果的那一段：没有「取不到」。 */
 type StartOutcome = Exclude<PageLoadOutcome, 'unreachable'>;
@@ -90,6 +100,14 @@ function selfOf(entry: RegistryEntry): PluginSelf {
       throw new Error('前端部分没有私有目录：ctx.self.dataDir 只在后台部分有');
     },
   };
+}
+
+// 只给系统插件的 ctx 成员（需求 0265）：别的插件调就抛，跟门面核 allow 回的一样
+function onlyForSystem(member: string, id: string): RemoteError {
+  return new RemoteError({
+    code: 'PERMISSION_DENIED',
+    message: `${member} 只给系统插件：插件 ${id} 没有这项权限`,
+  });
 }
 
 const NO_SECRETS_ON_PAGE = '前端部分没有 ctx.secrets：密钥只在后台部分存取';
@@ -154,8 +172,7 @@ export class PageLoader {
       this.home.logger('plugins').error(`插件 ${entry.id} 没停干净`, error),
     );
     const failed = { code: 'start-timeout', params: { seconds: START_TIMEOUT_MS / MS_PER_SECOND } };
-    this.report(target, failed);
-    return { failed };
+    return { failed, reload: this.report(target, failed) };
   }
 
   /** 停掉一个插件在这个窗口里跑的那一代，正在起的那一次作废；没起过的不算错。 */
@@ -203,8 +220,7 @@ export class PageLoader {
       }
       this.home.logger('plugins').error(`插件 ${entry.id} 的前端部分没加载上`, error);
       const failed = { code: 'load-failed', params: { message: messageOf(error) } };
-      this.report(target, failed);
-      return { failed };
+      return { failed, reload: this.report(target, failed) };
     }
     if (!this.isCurrent(entry.id, attempt)) {
       return 'superseded';
@@ -221,13 +237,17 @@ export class PageLoader {
       apply: (outer: Context) => {
         // 身份挂在真的 fiber 上：plugin() 返回的是包了一层 then 的对象，登记表从调用方往上找到的是这个
         this.options.pluginTable.attach(outer.fiber, pluginIdentityOf(entry));
+        // 内核的提供方表也隔开：插件只能经 ctx.services 拿门面，拿不到整张表（需求 0265）
         const scope = outer
           .isolate('self')
           .isolate('secrets')
           .isolate('services')
-          .isolate('extensions');
+          .isolate('extensions')
+          .isolate('layers')
+          .isolate('shellServices');
         scope.provide('self', selfOf(entry));
         scope.provide('secrets', PAGE_SECRETS);
+        scope.provide('layers', this.layersOf(outer, entry));
         this.options.services.mount(scope, entry.id);
         mountExtensions(scope, this.options.extensions, () => {
           const current = this.options.pluginTable.entryOf(entry.id);
@@ -244,6 +264,34 @@ export class PageLoader {
     return applied.promise;
   }
 
+  // 系统插件的 ctx.layers（需求 0265）：挂的根记在插件的 fiber 上，插件停了（含超时作废）跟着撤；种类每次调用时按这一代的插件核
+  private layersOf(outer: Context, entry: RegistryEntry): LayerMount {
+    const assertSystem = (member: string): void => {
+      const kind = this.options.pluginTable.entryOf(entry.id)?.entry.kind;
+      if (kind !== 'system') {
+        throw onlyForSystem(member, entry.id);
+      }
+    };
+    return {
+      mount: (layer, render) => {
+        assertSystem('ctx.layers.mount');
+        const layers = this.options.layers();
+        if (layers === undefined) {
+          throw new RemoteError({ code: 'UNAVAILABLE', message: '工作台还没起来，没有窗口层' });
+        }
+        const dispose = outer.effect(() => layers.mount(layer, entry.id, render), 'layers.mount');
+        return () => {
+          const disposing: Promise<void> | undefined = dispose();
+          disposing?.catch((error: unknown) => this.home.logger('plugins').error(error));
+        };
+      },
+      reportFirstFrame: () => {
+        assertSystem('ctx.layers.reportFirstFrame');
+        this.options.onFirstFrame(entry);
+      },
+    };
+  }
+
   // 包一层 apply：知道它起好了还是抛错了，插件自己的 apply 照原样跑
   // 已经作废的那一次（超时、停掉、换代）有了结果也不报
   private applyModule(run: PageRun, ctx: Context): unknown {
@@ -255,14 +303,14 @@ export class PageLoader {
         throw error;
       }
       const failed = { code: 'apply-failed', params: { message: messageOf(error) } };
-      this.report(target, failed);
-      applied.resolve({ failed });
+      applied.resolve({ failed, reload: this.report(target, failed) });
       throw error;
     };
     const succeed = <Value>(value: Value): Value => {
       const isStillCurrent = isCurrent();
       if (isStillCurrent) {
-        this.report(target, undefined);
+        // 起好了不用等回答：报不上 report 自己记日志
+        void this.report(target, undefined);
       }
       applied.resolve(isStillCurrent ? 'started' : 'superseded');
       return value;
@@ -279,20 +327,27 @@ export class PageLoader {
     return result.then(succeed, fail);
   }
 
-  // 报给 host 是记账，报不上（断线了、host 没这个服务）不影响插件在页面上跑，记日志就够
-  private report(target: PageLoadTarget, failed: PluginDiagnosticInfo | undefined): void {
+  // 报给 host 是记账，报不上（断线了、host 没这个服务）不影响插件在页面上跑，记日志就够。回 host 说的要不要整页重载（需求 0265），
+  // 报不上的不重载
+  private async report(
+    target: PageLoadTarget,
+    failed: PluginDiagnosticInfo | undefined,
+  ): Promise<boolean> {
     const { hostId, entry } = target;
     const hosts = this.home.get('hosts');
     if (hosts === undefined || hostId === null) {
-      return;
+      return false;
     }
     const { id, version, generation } = entry;
     const outcome = failed === undefined ? ('started' as const) : { failed };
-    hosts
-      .proxy(pluginsContract)
-      .call('reportPageStart', { hostId, id, version, generation, outcome })
-      .catch((error: unknown) => {
-        this.home.logger('plugins').warn(`插件 ${id} 起没起好没报给 host`, error);
-      });
+    try {
+      const { reload } = await hosts
+        .proxy(pluginsContract)
+        .call('reportPageStart', { hostId, id, version, generation, outcome });
+      return reload;
+    } catch (error) {
+      this.home.logger('plugins').warn(`插件 ${id} 起没起好没报给 host`, error);
+      return false;
+    }
   }
 }
