@@ -8,9 +8,19 @@ import {
   parseShortcutOverrides,
   PREPARE_TO_CLOSE,
 } from '@openatelier/web/desktop-bridge';
-import { HOST_ENTRY, type HostAppUpdate, LocalHost } from '@openatelier/host/launcher';
+import {
+  HOST_ENTRY,
+  type HostAppUpdate,
+  LocalHost,
+  reportUiSuspect,
+} from '@openatelier/host/launcher';
 import { appRequirementOf } from '@openatelier/host-core/app-update-install';
-import { RELEASE_SITE_URL, RELEASES_PAGE_URL, willClearCanvas } from '@openatelier/protocol';
+import {
+  RELEASE_SITE_URL,
+  RELEASES_PAGE_URL,
+  willClearCanvas,
+  type UiSuspectRequest,
+} from '@openatelier/protocol';
 import type { Locale } from '@openatelier/sdk';
 import {
   app,
@@ -49,6 +59,7 @@ import {
   type RunningApp,
 } from './app-update-install.ts';
 import { devIconFile } from './app-icons.ts';
+import { FirstFrameWatch } from './first-frame-watch.ts';
 import { appUpdateContextOf, proxyUrlOf } from './app-update-context.ts';
 import { InstallGate } from './install-gate.ts';
 import { settleAfterStart } from './install-outcome.ts';
@@ -71,7 +82,10 @@ const SHORTCUT_OVERRIDES_CHANNEL = 'openatelier:shortcut-overrides';
 const WINDOW_BACKGROUND_CHANNEL = 'openatelier:window-background';
 const APP_UPDATE_INSTALL_CHANNEL = 'openatelier:app-update-install';
 const APP_UPDATE_SWAP_BACK_CHANNEL = 'openatelier:app-update-swap-back';
-const WORKBENCH_READY_CHANNEL = 'openatelier:workbench-ready';
+const PAGE_READY_CHANNEL = 'openatelier:page-ready';
+const CANVAS_FIRST_FRAME_AWAITED_CHANNEL = 'openatelier:canvas-first-frame-awaited';
+const CANVAS_FIRST_FRAME_CHANNEL = 'openatelier:canvas-first-frame';
+const PAGE_VISIBILITY_CHANNEL = 'openatelier:page-visibility';
 const APP_UPDATE_REVEAL_CHANNEL = 'openatelier:app-update-reveal-app';
 const APP_UPDATE_RELEASES_CHANNEL = 'openatelier:app-update-open-releases';
 const APP_UPDATE_OPEN_PANEL_CHANNEL = 'openatelier:app-update-open-panel';
@@ -388,8 +402,8 @@ function keepZoomKeysForCanvas(window: BrowserWindow): void {
   });
 }
 
-// 页面的工作台（含画布）第一次提交时经 preload 报一声（需求 0226）：判这一版「起好了」要它
-const { promise: workbenchReady, resolve: reportWorkbenchReady } = Promise.withResolvers<void>();
+// 内核页面的根第一次提交时经 preload 报一声（需求 0226、0265）：判这一版「起好了」要它，跟画布分开
+const { promise: pageReady, resolve: reportPageReady } = Promise.withResolvers<void>();
 
 /** 只认应用自己的页面发来的：页面本来跳不出去、子框架也拿不到 preload，这里再兜一层（纵深防御）。 */
 function isFromAppPage(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
@@ -419,11 +433,6 @@ async function decideAndQuit(
  * 这次调用不再有回音。页面只给版本号，路径由主进程自己找。
  */
 function serveAppUpdate(): void {
-  ipcMain.on(WORKBENCH_READY_CHANNEL, (event) => {
-    if (isFromAppPage(event)) {
-      reportWorkbenchReady();
-    }
-  });
   ipcMain.handle(APP_UPDATE_INSTALL_CHANNEL, (event, version: unknown) => {
     if (!isFromAppPage(event)) {
       return NOT_APP_PAGE;
@@ -508,7 +517,7 @@ async function installAppMenu(): Promise<void> {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-/** 打包的应用每次启动：host 起好以后交上次的换包结果；这一版在试用中的，等工作台起来再报起好。 */
+/** 打包的应用每次启动：host 起好以后交上次的换包结果；这一版在试用中的，等内核页面的根提交了再报起好。 */
 function settleAppUpdate(): void {
   if (!app.isPackaged) {
     return;
@@ -517,10 +526,132 @@ function settleAppUpdate(): void {
     { hostHome: hostHome(), version: appInfo.version, log: logUpdate },
     {
       hostReady: localHostReady.then((localHost) => localHost?.start()),
-      workbenchReady,
+      pageReady,
       skipHealthyVersion: testHooks?.skipHealthyVersion,
     },
   ).catch((error: unknown) => console.error('[更新] 收换包结果出错了', error));
+}
+
+/** 一个窗口里的页面起来时报的（需求 0265）：这个窗口是谁、页面看不看得见、正在等的画布第一帧。 */
+interface PageStartup {
+  readonly window: BrowserWindow;
+  windowId: string | undefined;
+  isPageVisible: boolean;
+  watch: FirstFrameWatch | undefined;
+  readonly visibilityListeners: Set<() => void>;
+}
+
+const pageStartups = new Map<number, PageStartup>();
+
+// 开窗口时登记：主进程只认自己开的窗口里的页面报来的
+function trackPageStartup(window: BrowserWindow): void {
+  const contents = window.webContents;
+  const startup: PageStartup = {
+    window,
+    windowId: undefined,
+    isPageVisible: true,
+    watch: undefined,
+    visibilityListeners: new Set(),
+  };
+  pageStartups.set(contents.id, startup);
+  contents.once('destroyed', () => {
+    startup.watch?.dispose();
+    pageStartups.delete(contents.id);
+  });
+  // 页面重载、导航：这一次的等待作废，新页面要等再说
+  contents.on('did-start-loading', () => {
+    startup.watch?.dispose();
+    startup.watch = undefined;
+  });
+  // 渲染进程没响应：还在等画布第一帧就算画布可疑
+  window.on('unresponsive', () => startup.watch?.unresponsive());
+}
+
+// 画布可疑：告诉 host（经 host.sock），host 换下了、这个窗口还有重载次数就整页重载它
+function reportCanvasSuspect(
+  window: BrowserWindow,
+  windowId: string | undefined,
+  reason: UiSuspectRequest['reason'],
+): void {
+  if (windowId === undefined) {
+    console.error('画布可疑，但页面没报过这个窗口是谁');
+    return;
+  }
+  reportUiSuspect(hostHome(), { windowId, reason })
+    .then((shouldReload) => {
+      if (shouldReload && !window.isDestroyed()) {
+        window.webContents.reload();
+      }
+    })
+    .catch((error: unknown) => console.error('画布可疑没报给 host', error));
+}
+
+// 窗口看得见（没藏、没最小化、页面没被整个遮住）时才计第一帧的 15 秒
+function watchFirstFrame(startup: PageStartup): FirstFrameWatch {
+  const { window } = startup;
+  return new FirstFrameWatch({
+    isVisible: () => window.isVisible() && !window.isMinimized() && startup.isPageVisible,
+    onVisibilityChange: (listener) => {
+      window.on('show', listener);
+      window.on('hide', listener);
+      window.on('minimize', listener);
+      window.on('restore', listener);
+      startup.visibilityListeners.add(listener);
+      return () => {
+        window.off('show', listener);
+        window.off('hide', listener);
+        window.off('minimize', listener);
+        window.off('restore', listener);
+        startup.visibilityListeners.delete(listener);
+      };
+    },
+    afterDelay: (delayMs, callback) => {
+      const timer = setTimeout(callback, delayMs);
+      return () => clearTimeout(timer);
+    },
+    now: () => Date.now(),
+    onSuspect: (reason) => reportCanvasSuspect(window, startup.windowId, reason),
+  });
+}
+
+/**
+ * 页面起来的几个时刻（需求 0265）：内核页面的根提交了（判软件起好了、记下这个窗口是谁）；版本组里有画布，从现在起在窗口看得见
+ * 时等它的第一帧；画布报了第一帧；页面看不看得见变了。
+ */
+function servePageStartup(): void {
+  ipcMain.on(PAGE_READY_CHANNEL, (event, windowId: unknown) => {
+    const startup = startupOf(event);
+    if (startup === undefined || typeof windowId !== 'string') {
+      return;
+    }
+    reportPageReady();
+    startup.windowId = windowId;
+  });
+  ipcMain.on(CANVAS_FIRST_FRAME_AWAITED_CHANNEL, (event, isPageVisible: unknown) => {
+    const startup = startupOf(event);
+    if (startup === undefined) {
+      return;
+    }
+    startup.isPageVisible = isPageVisible === true;
+    startup.watch?.dispose();
+    startup.watch = watchFirstFrame(startup);
+  });
+  ipcMain.on(CANVAS_FIRST_FRAME_CHANNEL, (event) => startupOf(event)?.watch?.firstFrame());
+  ipcMain.on(PAGE_VISIBILITY_CHANNEL, (event, isPageVisible: unknown) => {
+    const startup = startupOf(event);
+    if (startup === undefined) {
+      return;
+    }
+    startup.isPageVisible = isPageVisible === true;
+    for (const listener of startup.visibilityListeners) {
+      listener();
+    }
+  });
+}
+
+// 报来的是主进程自己开的窗口里应用自己的页面才认
+function startupOf(event: Electron.IpcMainEvent): PageStartup | undefined {
+  return isFromAppPage(event) ? pageStartups.get(event.sender.id) : undefined;
 }
 
 // 页面经 preload 要本机 host 的地址和凭据（等 host 起好）；重新拉起换了端口时推给每个窗口
@@ -556,12 +687,13 @@ async function openMainWindow(): Promise<void> {
     createAppProtocolHandler({
       webRoot: WEB_ROOT,
       localHost: () => localHostReady,
-      fetch: (url) => net.fetch(url),
+      fetch: (url, init) => net.fetch(url, init),
       logUnavailable: (error) => console.error('插件文件转不到本机 host', error),
     }),
   );
   serveLocalHost();
   serveAppUpdate();
+  servePageStartup();
   settleAppUpdate();
   installAppMenu().catch((error: unknown) => console.error('[更新] 应用菜单没建好', error));
   receiveShortcutOverrides();
@@ -586,6 +718,7 @@ async function openMainWindow(): Promise<void> {
   toggleFullScreenOnShortcut(mainWindow);
   keepZoomKeysForCanvas(mainWindow);
   keepOnAppPage(mainWindow);
+  trackPageStartup(mainWindow);
   await mainWindow.loadURL(PAGE_URL);
 }
 

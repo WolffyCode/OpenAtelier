@@ -19,6 +19,7 @@ const APP_UPDATE_OPEN_PANEL_CHANNEL = 'openatelier:app-update-open-panel';
 const PAGE_READY_CHANNEL = 'openatelier:page-ready';
 const CANVAS_FIRST_FRAME_AWAITED_CHANNEL = 'openatelier:canvas-first-frame-awaited';
 const CANVAS_FIRST_FRAME_CHANNEL = 'openatelier:canvas-first-frame';
+const PAGE_VISIBILITY_CHANNEL = 'openatelier:page-visibility';
 
 contextBridge.exposeInMainWorld('openatelierLocalHost', {
   current: () => ipcRenderer.invoke(LOCAL_HOST_CHANNEL),
@@ -50,8 +51,18 @@ contextBridge.exposeInMainWorld('openatelierAppUpdate', {
   },
 });
 
+// 页面看不看得见（被别的窗口整个遮住、切到别的桌面时 Chromium 把它算成 hidden）：主进程等画布第一帧时只在看得见时计时
+function isPageVisible() {
+  return document.visibilityState === 'visible';
+}
+
 contextBridge.exposeInMainWorld('openatelierPageStartup', {
   reportPageReady: (windowId) => ipcRenderer.send(PAGE_READY_CHANNEL, windowId),
-  awaitCanvasFirstFrame: () => ipcRenderer.send(CANVAS_FIRST_FRAME_AWAITED_CHANNEL),
+  awaitCanvasFirstFrame: () =>
+    ipcRenderer.send(CANVAS_FIRST_FRAME_AWAITED_CHANNEL, isPageVisible()),
   reportCanvasFirstFrame: () => ipcRenderer.send(CANVAS_FIRST_FRAME_CHANNEL),
+});
+
+document.addEventListener('visibilitychange', () => {
+  ipcRenderer.send(PAGE_VISIBILITY_CHANNEL, isPageVisible());
 });

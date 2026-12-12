@@ -48,6 +48,22 @@ describe('openatelier://app 的请求（需求 0093、0242）', () => {
     expect(host.requested).toEqual([`${path}?v=1`]);
   });
 
+  test('请求方法原样带上：页面 HEAD 探插件文件，转给 host 的也是 HEAD（需求 0265）', async () => {
+    const methods: string[] = [];
+    const handle = createAppProtocolHandler({
+      webRoot: WEB_ROOT,
+      localHost: async () => hostAt('ws://127.0.0.1:1/ws'),
+      fetch: async (_url, init) => {
+        methods.push(init?.method ?? 'GET');
+        return new Response(null);
+      },
+      logUnavailable: () => undefined,
+    });
+    await handle(new Request(PLUGIN_PAGE, { method: 'HEAD' }));
+    await handle(new Request(PLUGIN_PAGE));
+    expect(methods).toEqual(['HEAD', 'GET']);
+  });
+
   test('重新拉起换了端口：转到现在的端口，不用起好时的旧端口', async () => {
     const before = await fakeHost();
     const after = await fakeHost();
