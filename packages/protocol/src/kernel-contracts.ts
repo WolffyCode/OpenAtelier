@@ -2,6 +2,7 @@ import { appUpdateContract } from './app-update.ts';
 import { configContract } from './config.ts';
 import type { ServiceContract, ServiceContractRules } from './contract.ts';
 import type { DisplayText } from './display-text.ts';
+import type { UiRole } from './plugin-kinds.ts';
 import { hostContract } from './host.ts';
 import { pluginsContract } from './plugins.ts';
 import { SHELL_PAGE_CONTRACTS } from './shell-page-contracts.ts';
@@ -15,12 +16,12 @@ export type ContractSide = 'host' | 'page';
 
 /**
  * 内核的服务契约在核调用方、写确认卡时要的那部分：规则，加上给人看的名字（内核的服务没有产物清单，确认卡上的名字从这里取）、
- * 跑在哪一侧；标了 `role` 的是角色契约，内核不提供、由担这个角色的系统插件提供（需求 0264）。
+ * 跑在哪一侧；标了 `role` 的是角色契约，内核不提供、由担这个角色（`role` 写的角色名）的系统插件提供（需求 0264、0265）。
  */
 export interface KernelContractRules extends ServiceContractRules {
   readonly title: DisplayText;
   readonly side: ContractSide;
-  readonly role?: true;
+  readonly role?: UiRole;
 }
 
 // 主机侧的内核契约是带 zod 的整份契约；登记进来的每个都要写 title：在这里核一次，用的一方拿到的类型上 title 就是必有的

@@ -279,7 +279,11 @@ export interface TestHosts {
  * 给了 `root` 就装在它上面（工作台的测试要让 `ctx.hosts` 在工作台之前就位），不给就建一个新的。
  */
 export function createTestHosts(
-  options: { readonly endpoint?: HostEndpoint; readonly root?: Context } = {},
+  options: {
+    readonly endpoint?: HostEndpoint;
+    readonly root?: Context;
+    readonly localWindowId?: string;
+  } = {},
 ): TestHosts {
   const scheduler = createManualScheduler();
   const peer = createFakeHost();
@@ -291,6 +295,7 @@ export function createTestHosts(
       now: () => scheduler.now(),
     },
     identity: TEST_IDENTITY,
+    ...(options.localWindowId === undefined ? {} : { localWindowId: options.localWindowId }),
   });
   const removeEndpoint = hosts.add(options.endpoint ?? TEST_ENDPOINT);
   return { root, hosts, peer, scheduler, removeEndpoint };

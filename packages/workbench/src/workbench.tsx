@@ -1,5 +1,10 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
-import type { KeyboardSettings, Locale, PlatformCapabilities } from '@openatelier/sdk';
+import {
+  LAYER_IDS,
+  type KeyboardSettings,
+  type Locale,
+  type PlatformCapabilities,
+} from '@openatelier/sdk';
 import {
   IconDefs,
   LocaleProvider,
@@ -21,9 +26,13 @@ import { SettingsPanel, useSettingsPanelPhase } from './overlay/settings-panel.t
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
 import { WindowChrome } from './window-chrome/window-chrome.tsx';
+import { usePanelLayer, WindowLayer } from './window-layers/window-layers.tsx';
 import { WorkbenchProviders } from './workbench-providers.tsx';
 import styles from './workbench.module.css';
 import { useShellService } from './shell-service.ts';
+
+// 内核窗口上的三层（需求 0265），名字只在 sdk 的 LAYER_IDS 里写一份
+const [CANVAS_LAYER, SIDEBAR_LAYER, PANEL_LAYER] = LAYER_IDS;
 
 /** {@link Workbench} 的参数。 */
 export interface WorkbenchProps {
@@ -39,21 +48,25 @@ export interface WorkbenchProps {
 }
 
 /**
- * 画布和盖在上面的设置面板（需求 0219）：画布一直在；设置开着（连同缩回齿轮的那段）时画布压暗、`inert`，
- * 自己那几层快捷键和窗口上听的键都让给面板。
+ * 画布和盖在上面的整窗面板（需求 0219、0265）：画布一直在；设置开着（连同缩回齿轮的那段）、或者窗口的面板层有人时，画布那一层
+ * 整块 `inert`，自己那几层快捷键和窗口上听的键都让给面板。界面系统插件挂的画布层跟壳子里的画布同在这一层里，一起被盖住。
  */
-function CanvasAndSettings(): ReactNode {
+function CanvasAndPanels(): ReactNode {
   const panel = useSettingsPanelPhase(useIsSettingsOpen(useShellService(settingsEntryContract)));
+  const isPanelLayerShown = usePanelLayer();
+  const isCovered = panel.isShown || isPanelLayerShown;
   return (
     <>
-      <CanvasCoverContext value={panel.isShown}>
-        <div className={styles.canvasLayer} inert={panel.isShown}>
+      <CanvasCoverContext value={isCovered}>
+        <div className={styles.canvasLayer} inert={isCovered}>
           <ActiveCanvas areaClassName={styles.canvasArea} />
+          <WindowLayer layer={CANVAS_LAYER} />
         </div>
       </CanvasCoverContext>
       {panel.isShown ? (
         <SettingsPanel isClosing={panel.isClosing} onClosed={panel.onClosed} />
       ) : null}
+      <WindowLayer layer={PANEL_LAYER} />
     </>
   );
 }
@@ -86,8 +99,9 @@ export function Workbench(props: WorkbenchProps): ReactNode {
             >
               <div ref={windowRef} className={styles.window}>
                 <IconDefs />
-                <CanvasAndSettings />
+                <CanvasAndPanels />
                 <Island className={styles.islandLayer} slotRef={setIslandSlot} />
+                <WindowLayer layer={SIDEBAR_LAYER} />
                 <WindowChrome />
                 <PersistenceBanner />
                 <OverlayLayer />

@@ -55,12 +55,12 @@ export const shellShortcutsRules = {
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 
-/** 设置入口（角色契约）：谁当设置谁提供；⌘,、齿轮、画布上「去装插件」都经它找设置。 */
+/** 设置入口（角色契约）：担设置的系统插件提供；⌘,、齿轮、画布上「去装插件」都经它找设置。 */
 export const shellSettingsEntryRules = {
   name: 'openatelier.shell/settings-entry',
   version: '1.0',
   side: 'page',
-  role: true,
+  role: 'settings',
   title: { 'zh-CN': '设置入口', en: 'Settings entry' },
   allow: SYSTEM_ONLY,
   methods: {

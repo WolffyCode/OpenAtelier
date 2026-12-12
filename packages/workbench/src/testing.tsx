@@ -37,6 +37,7 @@ import {
   type PlatformCapabilities,
   type TabId,
 } from '@openatelier/sdk';
+import { captureDocumentFocus } from './focus-return.ts';
 import { LocaleProvider, TextArea, useModelState, webView, type ViewProps } from '@openatelier/ui';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -125,6 +126,7 @@ export function testWorkbenchOptions(
     platform,
     app: TEST_APP,
     isUserGesture: () => isInTestGesture,
+    captureFocus: captureDocumentFocus,
   };
 }
 

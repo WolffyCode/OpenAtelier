@@ -21,6 +21,7 @@ import { createChangeNotifier } from '../notifier.ts';
 import type { PluginMarketService } from '../plugins/plugin-market-service.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import { ShellServices } from '../plugins/shell-services.ts';
+import { WindowLayers, type CaptureFocus } from '../plugins/window-layers.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
 import { ThemeRegistryService } from '../registries/theme-registry.ts';
@@ -64,6 +65,11 @@ export interface WorkbenchOptions {
    * 不是的话镜头不动、画布边上出提示（需求 0190）。由有界面的入口按真实输入记；不给（无头客户端）就一律当不是。
    */
   readonly isUserGesture?: (() => boolean) | undefined;
+  /**
+   * 记下此刻的焦点、回还焦点的函数（需求 0265）：整窗面板层挂上那一刻记，撤掉以后还。由有界面的入口按页面的焦点给；不给
+   * （无头客户端）就不记。
+   */
+  readonly captureFocus?: CaptureFocus | undefined;
 }
 
 /** 新建空白卡片的参数。 */
@@ -83,6 +89,9 @@ export interface FillBlankTabInput {
 }
 
 const BLANK_TAB = { kind: 'blank' } as const;
+
+// 没有页面（无头客户端）：不记焦点、也不还
+const NO_FOCUS: CaptureFocus = () => () => undefined;
 
 function listAtStartup(
   stored: CanvasListState,
@@ -108,6 +117,7 @@ interface RuntimeParts {
   readonly persistence: WorkbenchPersistence;
   readonly app: AppInfo;
   readonly isUserGesture: () => boolean;
+  readonly captureFocus: CaptureFocus;
 }
 
 /**
@@ -130,6 +140,8 @@ export class WorkbenchRuntime {
   readonly themes: ThemeRegistryService;
   /** 内核页面侧服务的提供方表 `ctx.shellServices`（需求 0264）：工作台挂实现，壳子和插件按契约拿门面。 */
   readonly shellServices: ShellServices;
+  /** 内核窗口上的三层 `ctx.windowLayers`（需求 0265）：界面系统插件经 `ctx.layers` 往上挂根，工作台画。 */
+  readonly windowLayers: WindowLayers;
   /** 内核的组件宿主（需求 0264、0273）：页签、设置里的卡的模型都由它建、撤，`ctx.open` 按它找挂模型的一方。 */
   readonly componentHost: ComponentHost;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
@@ -151,6 +163,7 @@ export class WorkbenchRuntime {
     this.pluginTable = pluginTable;
     context.provide('app', app);
     this.shellServices = new ShellServices(context);
+    this.windowLayers = new WindowLayers(context, parts.captureFocus);
     this.components = new ComponentRegistryService(context, pluginTable);
     this.cardTypes = new CardTypeRegistryService(context, pluginTable);
     this.shortcuts = new ShortcutCatalogService(context, {
@@ -223,6 +236,7 @@ export class WorkbenchRuntime {
       app: options.app,
       pluginTable: options.pluginTable,
       isUserGesture: options.isUserGesture ?? (() => false),
+      captureFocus: options.captureFocus ?? NO_FOCUS,
     });
     runtime.listen();
     const { activeCanvasId } = canvasList.getState();

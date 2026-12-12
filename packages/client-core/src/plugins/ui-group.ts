@@ -1,0 +1,146 @@
+import {
+  pluginsContract,
+  type HostId,
+  type RegistryEntry,
+  type UiGroup,
+  type UiRole,
+} from '@openatelier/protocol';
+import type { HostConnections } from '@openatelier/sdk';
+import type { Logger } from 'cordis';
+import type { PageLoadOutcome } from './page-loader.ts';
+
+/** 版本组里的一个插件。 */
+type UiGroupMember = UiGroup['plugins'][number];
+
+/**
+ * 要内核告诉用户的一件事（需求 0265）：哪个角色、怎么了。`reloading`：起不来、换回了上一个版本，正在整页重载；`timed-out`：
+ * 10 秒没起来，正在整页重载；`missing`：起不来、没有可退的了，这次只缺它。文案由内核按角色写，这里不带插件 id。
+ */
+export interface UiGroupNotice {
+  readonly role: UiRole;
+  readonly kind: 'reloading' | 'timed-out' | 'missing';
+}
+
+/** 主进程那一侧（Mac 客户端的桥）：等画布的第一帧、收到了。浏览器页面里没有。 */
+interface FirstFrameWatcher {
+  awaitCanvasFirstFrame(): void;
+  reportCanvasFirstFrame(): void;
+}
+
+/** {@link UiGroupController} 要的东西。 */
+export interface UiGroupControllerParts {
+  readonly hosts: () => HostConnections | undefined;
+  /** 告诉用户一件事。 */
+  readonly notify: (notice: UiGroupNotice) => void;
+  /** 整页重载这个窗口（浏览器里是 `location.reload()`）。 */
+  readonly reloadPage: () => void;
+  /** 画布起不来、也没有可退的了：交给安全模式页（需求 0267）。 */
+  readonly onCanvasUnavailable: () => void;
+  /** 窗口此刻看不见（`document.hidden`）：这时画不出动画帧，画布起好了就直接报第一帧。 */
+  readonly isPageHidden: () => boolean;
+  readonly firstFrames: FirstFrameWatcher | undefined;
+  readonly logger: Logger;
+}
+
+// 加载器 10 秒没起来记的码（page-loader.ts 的 start-timeout）
+const START_TIMEOUT_CODE = 'start-timeout';
+
+function isSameGeneration(member: UiGroupMember, entry: RegistryEntry): boolean {
+  return (
+    member.id === entry.id &&
+    member.version === entry.version &&
+    member.generation === entry.generation
+  );
+}
+
+/**
+ * 页面这一侧的界面系统插件版本组（需求 0265）：本机 host 在 `welcome.uiGroup` 里发这个窗口这次用哪几个插件、各担什么角色。
+ * 加载器起完一个，这里按角色定下一步：起不来、host 说换下了，提示一声、整页重载；host 说不用重载（没有可退的、重载用完了），
+ * 画布交给安全模式页，别的这次只缺它。画布还要报第一帧：只认组里担画布的那一代报的第一次。代码里只有角色名。
+ */
+export class UiGroupController {
+  private readonly parts: UiGroupControllerParts;
+  private readonly reportedFirstFrames = new Set<string>();
+  private isWatchingCanvas = false;
+
+  constructor(parts: UiGroupControllerParts) {
+    this.parts = parts;
+  }
+
+  /** 本机 host 的版本组变了（握手了）：组里有画布、还没让主进程等，就让它开始等第一帧。 */
+  handleHostChange(): void {
+    const canvas = this.group()?.plugins.find(({ role }) => role === 'canvas');
+    if (canvas === undefined || this.isWatchingCanvas) {
+      return;
+    }
+    this.isWatchingCanvas = true;
+    this.parts.firstFrames?.awaitCanvasFirstFrame();
+  }
+
+  /** 加载器起完一个插件：不是组里的不管。 */
+  handleOutcome(entry: RegistryEntry, outcome: PageLoadOutcome): void {
+    const member = this.memberOf(entry);
+    if (member === undefined) {
+      return;
+    }
+    if (outcome === 'started') {
+      if (member.role === 'canvas' && this.parts.isPageHidden()) {
+        this.reportFirstFrame(entry);
+      }
+      return;
+    }
+    if (outcome === 'unreachable' || outcome === 'superseded') {
+      return;
+    }
+    outcome.reload
+      .then((shouldReload) => this.afterFailure(member, outcome.failed.code, shouldReload))
+      .catch((error: unknown) => this.parts.logger.error('界面插件起不来以后没处理好', error));
+  }
+
+  // host 回了要不要重载：重载就提示一声、整页重载；不重载时画布交给安全模式页，别的这次只缺它
+  private afterFailure(member: UiGroupMember, code: string, shouldReload: boolean): void {
+    if (shouldReload) {
+      const isTimeout = code === START_TIMEOUT_CODE;
+      this.parts.notify({ role: member.role, kind: isTimeout ? 'timed-out' : 'reloading' });
+      this.parts.reloadPage();
+      return;
+    }
+    if (member.role === 'canvas') {
+      this.parts.onCanvasUnavailable();
+      return;
+    }
+    this.parts.notify({ role: member.role, kind: 'missing' });
+  }
+
+  /** 插件经 `ctx.layers.reportFirstFrame()` 报第一帧：只认组里担画布的这一代、只报一次。 */
+  reportFirstFrame(entry: RegistryEntry): void {
+    const group = this.group();
+    const member = this.memberOf(entry);
+    const key = `${entry.id}@${entry.version}~${String(entry.generation)}`;
+    const hostId = this.localHostId();
+    const isCanvas = member?.role === 'canvas';
+    if (group === undefined || !isCanvas || hostId === null || this.reportedFirstFrames.has(key)) {
+      return;
+    }
+    this.reportedFirstFrames.add(key);
+    this.parts.firstFrames?.reportCanvasFirstFrame();
+    const { id, version, generation } = entry;
+    this.parts
+      .hosts()
+      ?.proxy(pluginsContract)
+      .call('reportFirstFrame', { hostId, groupId: group.groupId, id, version, generation })
+      .catch((error: unknown) => this.parts.logger.warn(`画布 ${id} 的第一帧没报给 host`, error));
+  }
+
+  private group(): UiGroup | undefined {
+    return this.parts.hosts()?.local()?.uiGroup ?? undefined;
+  }
+
+  private localHostId(): HostId | null {
+    return this.parts.hosts()?.local()?.hostId ?? null;
+  }
+
+  private memberOf(entry: RegistryEntry): UiGroupMember | undefined {
+    return this.group()?.plugins.find((member) => isSameGeneration(member, entry));
+  }
+}

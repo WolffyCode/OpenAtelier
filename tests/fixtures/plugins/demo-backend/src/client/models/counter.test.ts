@@ -63,6 +63,7 @@ function testHosts() {
     plugins: REGISTERED,
     pluginApi: null,
     safeMode: null,
+    uiGroup: null,
   };
   const hosts: HostConnections = {
     add: () => async () => undefined,

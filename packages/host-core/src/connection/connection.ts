@@ -11,6 +11,7 @@ import {
   type PluginApiRange,
   type RegistryEntry,
   type ServiceStatus,
+  type UiGroup,
 } from '@openatelier/protocol';
 import { createCancellation, type Cancellation } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
@@ -35,6 +36,8 @@ interface HostIdentity {
 interface HostPluginReport {
   /** 注册表：这台 host 上登记着的插件，`welcome.plugins` 是它的开场整份。 */
   readonly registry: () => RegistryEntry[];
+  /** 这个窗口这次的界面系统插件版本组（需求 0265）：`clientId` 跟上次一样是重连。 */
+  readonly uiGroup: (windowId: string, clientId: string) => Promise<UiGroup>;
   /** `/plugins/` 路由按它找登记着的版本目录和能回的文件。 */
   readonly files: ServedVersionLookup;
   /** 两侧的插件接口级别：主机内核、客户端内核。 */
@@ -66,6 +69,8 @@ const CLOSE_INVALID_HELLO = 4002;
 const CLOSE_INCOMPATIBLE_PROTOCOL = 4003;
 const CLOSE_AUTH_FAILED = 4401;
 const CLOSE_HOST_STOPPING = 1001;
+// WebSocket 的「服务端出错」
+const CLOSE_INTERNAL_ERROR = 1011;
 
 type HelloFrame = Extract<ClientFrame, { t: 'hello' }>;
 type RequestFrame = Extract<ClientFrame, { t: 'req' }>;
@@ -117,8 +122,11 @@ export class Connection {
   // 还没回复的请求：收到 cancel 帧、断线时取消它们
   private readonly requests = new Map<string, Cancellation>();
   private readonly cancelHelloTimer: () => void;
-  private phase: 'hello' | 'open' | 'closed' = 'hello';
+  private phase: 'hello' | 'welcoming' | 'open' | 'closed' = 'hello';
   private clientId: ClientId | undefined;
+  private windowId: string | undefined;
+  // 发 welcome 之前要先算这个窗口的版本组（可能先换下上次没报第一帧的画布，要等插件仓写完）：这期间先到的帧排着，开了再照顺序处理
+  private readonly earlyFrames: string[] = [];
 
   constructor(socket: WebSocket, context: ConnectionContext) {
     this.socket = socket;
@@ -173,6 +181,10 @@ export class Connection {
       return;
     }
     this.context.lease.renew(this);
+    if (this.phase === 'welcoming') {
+      this.earlyFrames.push(text);
+      return;
+    }
     const json = parseJson(text);
     const frame = clientFrameSchema.safeParse(json);
     if (this.phase === 'hello') {
@@ -211,15 +223,29 @@ export class Connection {
   }
 
   private acceptHello(hello: HelloFrame, protocol: number): void {
-    const { identity, credentials, hub, logger, plugins } = this.context;
+    const { credentials, logger } = this.context;
     if (!credentials.verify(hello.credential)) {
       logger.warn('%s 的凭据不对', hello.clientId);
       this.rejectHello('bad-credential', CLOSE_AUTH_FAILED);
       return;
     }
-    this.phase = 'open';
+    this.phase = 'welcoming';
     this.clientId = hello.clientId;
+    this.windowId = hello.windowId;
     logger.info('%s（%s %s）连上了', hello.clientId, hello.client.kind, hello.client.version);
+    this.welcome(protocol).catch((error: unknown) => {
+      logger.error('%s 的 welcome 没发出去：%s', hello.clientId, describeError(error));
+      this.phase = 'closed';
+      this.socket.close(CLOSE_INTERNAL_ERROR, 'welcome failed');
+    });
+  }
+
+  private async welcome(protocol: number): Promise<void> {
+    const { identity, hub, plugins } = this.context;
+    const uiGroup = await this.uiGroupOrNothing();
+    if (this.phase !== 'welcoming') {
+      return;
+    }
     this.send({
       t: 'welcome',
       protocol,
@@ -230,7 +256,26 @@ export class Connection {
       plugins: plugins.registry(),
       pluginApi: plugins.api,
       safeMode: plugins.isSafeMode,
+      ...(uiGroup === undefined ? {} : { uiGroup }),
     });
+    this.phase = 'open';
+    for (const text of this.earlyFrames.splice(0)) {
+      this.receive(text);
+    }
+  }
+
+  // 算不出版本组（读插件仓出错）不赔上整条连接：记一笔，这次 welcome 不带版本组，页面照常连上、照旧由壳子画
+  private async uiGroupOrNothing(): Promise<UiGroup | undefined> {
+    const { windowId, clientId } = this;
+    if (windowId === undefined || clientId === undefined) {
+      return undefined;
+    }
+    try {
+      return await this.context.plugins.uiGroup(windowId, clientId);
+    } catch (error) {
+      this.context.logger.error('%s 的界面插件版本组没算出来：%s', clientId, describeError(error));
+      return undefined;
+    }
   }
 
   private rejectHello(reason: 'bad-credential' | 'protocol-mismatch', code: number): void {
@@ -284,7 +329,11 @@ export class Connection {
   private async handleRequest(frame: RequestFrame): Promise<void> {
     const cancellation = createCancellation();
     this.requests.set(frame.id, cancellation);
-    const call = { clientId: this.requireClientId(), signal: cancellation.signal };
+    const call = {
+      clientId: this.requireClientId(),
+      signal: cancellation.signal,
+      ...(this.windowId === undefined ? {} : { windowId: this.windowId }),
+    };
     const request = { method: frame.method, input: frame.input, call, logger: this.context.logger };
     try {
       const result = await callMethod(this.context.hub, request);

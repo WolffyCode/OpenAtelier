@@ -162,7 +162,7 @@ async function waitForFile(file: string, timeoutMs: number): Promise<boolean> {
 }
 
 /**
- * 试用中的这一版起好了（页面的工作台起来了、本机 host 起好了）：写起好标记。换包脚本还在就等它写结果；
+ * 试用中的这一版起好了（内核页面的根提交了、本机 host 起好了）：写起好标记。换包脚本还在就等它写结果；
  * 不在了（换到一半关机、注销）就自己判「装上了」，照脚本的格式写结果。最后把结果交给 host。
  */
 async function confirmHealthy(context: OutcomeContext, trial: Trial): Promise<void> {
@@ -192,17 +192,20 @@ async function confirmHealthy(context: OutcomeContext, trial: Trial): Promise<vo
   await deliverSwapResult(context);
 }
 
-/** 这次启动的两件事什么时候成：host 起好了、页面的工作台（含画布）第一次提交了。 */
+/**
+ * 这次启动的两件事什么时候成：host 起好了、内核页面的根第一次提交了（需求 0265：后面画的是画布还是安全模式页都算，跟画布分开）。
+ */
 export interface StartupSignals {
   readonly hostReady: Promise<unknown>;
-  readonly workbenchReady: Promise<void>;
+  readonly pageReady: Promise<void>;
   /** 测试开关（只有测试包里有，见 test-hooks.ts）：这一版不报起好，用来验自动退回。 */
   readonly skipHealthyVersion: string | undefined;
 }
 
 /**
- * 应用每次启动收换包结果（设计第 8.4 节）：host 起好以后先交上次的结果；这一版在试用中的，等页面的工作台起来
- * 再判起好。不用 did-finish-load：页面加载完不等于画布能用，画布一启动就报错的版本也会「加载完」。
+ * 应用每次启动收换包结果（设计第 8.4 节）：host 起好以后先交上次的结果；这一版在试用中的，等内核页面的根提交了
+ * 再判起好。不用 did-finish-load：页面加载完不等于内核页面画得出来，一启动就报错的版本也会「加载完」。新软件自带的画布坏了
+ * 不算：那由界面插件的版本组换回、换完还坏出安全模式页，用户在那里照样能更新、退回软件（需求 0265）。
  */
 export async function settleAfterStart(
   context: OutcomeContext,
@@ -214,7 +217,7 @@ export async function settleAfterStart(
   if (trial === undefined) {
     return;
   }
-  await signals.workbenchReady;
+  await signals.pageReady;
   if (signals.skipHealthyVersion === trial.version) {
     context.log(`测试开关：${trial.version} 不报起好`);
     return;

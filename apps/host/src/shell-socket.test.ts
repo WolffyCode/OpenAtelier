@@ -10,6 +10,7 @@ import {
   holdPlugins,
   recordAppInstallResult,
   releasePlugins,
+  reportUiSuspect,
 } from './launcher.ts';
 import type { AppInstallChecker, PluginSwapHold } from '@openatelier/host-core';
 import type { PluginHoldAnswer } from '@openatelier/protocol';
@@ -28,6 +29,8 @@ const LONG_HOME_SEGMENT = '一个很长的 数据目录 名字';
 const UNIX_SOCKET_PATH_LIMIT_BYTES = 104;
 const IS_TMPDIR_CASE_INSENSITIVE = existsSync(tmpdir().toUpperCase());
 const QUIET = { logger: { info: () => undefined, warn: () => undefined } };
+// 假 host 对这个窗口回要整页重载，别的窗口不要
+const RELOADING_WINDOW = 'window-reload';
 const roots: string[] = [];
 const sockets: ShellSocket[] = [];
 
@@ -54,6 +57,7 @@ const IGNORED_HANDLERS = {
   allowWindowCredential: () => undefined,
   appUpdate: undefined,
   pluginSwaps: fakeQueue('held'),
+  noteUiSuspect: async () => false,
 };
 
 /** 假的插件队列：回给定的回答，记下关、开的先后。 */
@@ -74,9 +78,10 @@ function fakeQueue(answer: PluginHoldAnswer): PluginSwapHold & { readonly calls:
 async function listening(
   appUpdate?: AppInstallChecker,
   pluginSwaps: PluginSwapHold = fakeQueue('held'),
-): Promise<{ socket: ShellSocket; allowed: string[]; home: string }> {
+): Promise<{ socket: ShellSocket; allowed: string[]; suspects: string[]; home: string }> {
   const home = await newHome();
   const allowed: string[] = [];
+  const suspects: string[] = [];
   const socket = await listenShellSocket(
     home,
     {
@@ -88,11 +93,15 @@ async function listening(
       },
       appUpdate,
       pluginSwaps,
+      noteUiSuspect: async (windowId, reason) => {
+        suspects.push(`${windowId} ${reason}`);
+        return windowId === RELOADING_WINDOW;
+      },
     },
     QUIET,
   );
   sockets.push(socket);
-  return { socket, allowed, home };
+  return { socket, allowed, suspects, home };
 }
 
 const INSTALLED: AppInstallResult = {
@@ -307,6 +316,26 @@ describe('插件队列的两条路由（需求 0258）', () => {
     const home = await newHome();
     await expect(holdPlugins(home)).rejects.toThrow('连不上 host.sock');
     await expect(releasePlugins(home)).rejects.toThrow('连不上 host.sock');
+  });
+});
+
+describe('画布可疑的路由（需求 0265）', () => {
+  test('主进程经启动器报窗口的画布可疑：host 收下窗口和原因，回要不要整页重载', async () => {
+    const { home, suspects } = await listening();
+    expect(
+      await reportUiSuspect(home, { windowId: RELOADING_WINDOW, reason: 'no-first-frame' }),
+    ).toBe(true);
+    expect(await reportUiSuspect(home, { windowId: 'window-stay', reason: 'unresponsive' })).toBe(
+      false,
+    );
+    expect(suspects).toEqual([`${RELOADING_WINDOW} no-first-frame`, 'window-stay unresponsive']);
+  });
+
+  test('host 不在（没有 host.sock）：启动器抛错', async () => {
+    const home = await newHome();
+    await expect(
+      reportUiSuspect(home, { windowId: RELOADING_WINDOW, reason: 'unresponsive' }),
+    ).rejects.toThrow('连不上 host.sock');
   });
 });
 

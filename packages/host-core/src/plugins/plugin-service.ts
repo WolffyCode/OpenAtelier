@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join, sep } from 'node:path';
@@ -9,6 +10,8 @@ import {
   type PluginDiagnosticInfo,
   type PluginId,
   type RegistryEntry,
+  UI_STEPS,
+  type UiGroup,
 } from '@openatelier/protocol';
 import type { PluginCaller, PluginSelf } from '@openatelier/sdk';
 import {
@@ -43,6 +46,7 @@ import { HostRegistrar } from './registration/host-registrar.ts';
 import type { RepoPluginSource } from './repo-candidate.ts';
 import type { PluginDataLocators } from './store/disk-effects.ts';
 import type { PluginStore } from './store/plugin-store.ts';
+import { UiGroups, uiStepOf, type RolePlugin, type UiStep } from './ui-groups.ts';
 
 /** 插件仓（这次读得出时才有）：记试用、起不来要它，系统插件换回上一版时从它读那一版。 */
 export interface PluginServiceStore {
@@ -152,6 +156,7 @@ export class PluginService {
   private readonly generations = new Map<PluginId, number>();
   private readonly registrar: HostRegistrar;
   private readonly activator: HostActivator;
+  private readonly uiGroups: UiGroups;
   private readonly services: HostServices;
   private readonly extensions: ExtensionRegistry;
   private readonly listeners = new Set<(entries: readonly RegistryEntry[]) => void>();
@@ -205,6 +210,13 @@ export class PluginService {
         store === undefined ? undefined : (events) => store.store.apply(events, store.dataLocators),
       timers: parts.timers,
       logger: this.logger,
+      isProvenByPage: (id) => this.rolePlugins().some((plugin) => plugin.id === id),
+    });
+    this.uiGroups = new UiGroups({
+      rolePlugins: () => this.rolePlugins(),
+      stepOf: (id) => this.stepOf(id),
+      notePageStart: (report, provesVersion) => this.activator.notePageStart(report, provesVersion),
+      newGroupId: () => randomUUID(),
     });
     // 版本目录里的代码（host.js、shared.js 和它们拆出来的块）import 共享模块时拿 host 这一份
     this.stopSharing = pointSharedModulesToHost((url) =>
@@ -382,9 +394,57 @@ export class PluginService {
     return this.activator.activate(id);
   }
 
-  /** 页面报来这一代前端部分起没起好，交给触发器记试用、转正、起不来。 */
-  notePageStart(report: PageStartReport): Promise<void> {
-    return this.activator.notePageStart(report);
+  /**
+   * 页面报来这一代前端部分起没起好，经版本组交给触发器记试用、转正、起不来；回这个窗口要不要整页重载（需求 0265）。
+   * `windowId` 是报的那个窗口，不是窗口发来的没有。
+   */
+  notePageStart(report: PageStartReport, windowId: string | undefined): Promise<boolean> {
+    return this.uiGroups.noteStart(windowId, report);
+  }
+
+  /** 这个窗口这次的界面系统插件版本组（`welcome.uiGroup`，需求 0265）：`clientId` 跟上次一样是重连，回上次的组。 */
+  uiGroupFor(windowId: string, clientId: string): Promise<UiGroup> {
+    return this.uiGroups.groupFor(windowId, clientId);
+  }
+
+  /** 页面报这个窗口的画布画出了第一帧（需求 0265）。 */
+  noteFirstFrame(
+    windowId: string | undefined,
+    frame: {
+      readonly groupId: string;
+      readonly id: PluginId;
+      readonly version: string;
+      readonly generation: number;
+    },
+  ): Promise<void> {
+    return this.uiGroups.noteFirstFrame(windowId, frame);
+  }
+
+  /** Mac 主进程报这个窗口的画布可疑（需求 0265）：回要不要整页重载。 */
+  noteUiSuspect(windowId: string, reason: string): Promise<boolean> {
+    return this.uiGroups.noteSuspect(windowId, reason);
+  }
+
+  // 担角色的只有系统插件（清单的规矩也这么核，这里再挡一层：个人插件的包不经我们的打包命令）
+  private rolePlugins(): RolePlugin[] {
+    return [...this.installed.values()].flatMap(({ candidate }) => {
+      const role = candidate.manifest.uiRole;
+      const isRolePlugin = candidate.kind === 'system' && role !== undefined;
+      if (!isRolePlugin || !this.shouldRun(candidate)) {
+        return [];
+      }
+      const { id, generation, manifest } = candidate;
+      return [{ id, version: manifest.version, generation, role }];
+    });
+  }
+
+  // 仓库插件、插件仓读不出时都当现在用的
+  private async stepOf(id: PluginId): Promise<UiStep> {
+    const store = this.parts.store;
+    if (store === undefined) {
+      return UI_STEPS.current;
+    }
+    return uiStepOf((await store.store.read()).state.plugins[id]);
   }
 
   /** 注册表：这台 host 上登记着的插件（装着、启用、没被安全模式挡住的），按候选的顺序。 */

@@ -8,6 +8,8 @@ import type { CancelSignal } from './model.ts';
 export interface CallContext {
   /** 调用方连接自报的 id，记日志用。 */
   readonly clientId: ClientId;
+  /** 调用方是哪个窗口（`hello.windowId`，需求 0265）：经窗口的连接来的才有。 */
+  readonly windowId?: string;
   /**
    * 调用方发 `cancel` 帧、或者连接断了时取消。读的实现照着停下：取消之后抛什么都行，host 回 `CANCELED`；
    * 已经交出去停不下的写照常做完，返回结果照常送回。

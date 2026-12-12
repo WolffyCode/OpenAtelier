@@ -17,6 +17,8 @@ import {
   installConfirmationSchema,
   type PluginHoldAnswer,
   pluginHoldReplySchema,
+  uiSuspectReplySchema,
+  type UiSuspectRequest,
 } from '@openatelier/protocol';
 import { UPDATE_CONTEXT_VARIABLE, UPDATE_PROXY_VARIABLE } from './environment.ts';
 import {
@@ -25,6 +27,7 @@ import {
   PLUGIN_HOLD_PATH,
   PLUGIN_RELEASE_PATH,
   shellSocketPathOf,
+  UI_SUSPECT_PATH,
   WINDOW_CREDENTIALS_PATH,
 } from './shell-socket.ts';
 
@@ -343,6 +346,21 @@ export async function releasePlugins(home: string): Promise<void> {
   if (reply.status !== NO_CONTENT) {
     throw new Error(`host 没打开插件队列：${replyProblemOf(reply)}`);
   }
+}
+
+/**
+ * 主进程报这个窗口的画布可疑（需求 0265）：窗口看得见时 15 秒没收到第一帧、渲染进程没响应。host 按起不来换下这个窗口在等的
+ * 画布；回要不要整页重载这个窗口。
+ * @throws 连不上 host、超时、host 回的不对时
+ */
+export async function reportUiSuspect(home: string, suspect: UiSuspectRequest): Promise<boolean> {
+  const reply = await postToShellSocket(home, UI_SUSPECT_PATH, suspect);
+  const parsed =
+    reply.status === OK ? uiSuspectReplySchema.safeParse(jsonOf(reply.text)) : undefined;
+  if (parsed?.success !== true) {
+    throw new Error(`host 没收下画布可疑：${replyProblemOf(reply)}`);
+  }
+  return parsed.data.reload;
 }
 
 /**

@@ -1,6 +1,11 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { RELEASE_REPOSITORY, RELEASE_SITE_URL, type HostId } from '@openatelier/protocol';
+import {
+  RELEASE_REPOSITORY,
+  RELEASE_SITE_URL,
+  type HostId,
+  type UiSuspectRequest,
+} from '@openatelier/protocol';
 import { PLUGIN_API_LEVELS, type AppInfo, type PluginCaller } from '@openatelier/sdk';
 import type { Fiber, Logger } from 'cordis';
 import type { KernelServiceTable, TestServices } from './testing/test-services.ts';
@@ -122,6 +127,11 @@ export interface Host {
    * @throws 凭据太短时
    */
   allowWindowCredential(credential: string): void;
+  /**
+   * Mac 主进程报这个窗口的画布可疑（经 `host.sock`，需求 0265）：窗口看得见时 15 秒没报第一帧、渲染进程没响应。回要不要整页
+   * 重载这个窗口。
+   */
+  noteUiSuspect(windowId: string, reason: UiSuspectRequest['reason']): Promise<boolean>;
   /** 先停插件（它们提供的服务和订阅随之撤掉），再关掉所有连接和监听，等配置和状态写完，最后关日志。 */
   stop(): Promise<void>;
 }
@@ -208,6 +218,10 @@ class RunningHost implements Host {
 
   allowWindowCredential(credential: string): void {
     this.credentials.allow(credential);
+  }
+
+  noteUiSuspect(windowId: string, reason: UiSuspectRequest['reason']): Promise<boolean> {
+    return this.plugins.noteUiSuspect(windowId, reason);
   }
 
   async stop(): Promise<void> {
@@ -474,6 +488,7 @@ async function startTestServices(
 function pluginReportOf(plugins: PluginService, isSafeMode: boolean): ServerContext['plugins'] {
   return {
     registry: () => plugins.registry(),
+    uiGroup: (windowId, clientId) => plugins.uiGroupFor(windowId, clientId),
     files: (id, version, generation) => plugins.registeredFiles(id, version, generation),
     api: PLUGIN_API_LEVELS,
     isSafeMode,

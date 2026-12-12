@@ -13,6 +13,7 @@ import {
   StateService,
   WORKBENCH_DATABASE,
   type BuiltInPlugin,
+  type PagePluginsParts,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import {
@@ -24,6 +25,7 @@ import {
 import '@openatelier/ui/theme.css';
 import {
   firstCanvasOf,
+  captureDocumentFocus,
   installSystemSettings,
   unreadableCanvasOf,
   type AppUpdateActions,
@@ -45,6 +47,8 @@ import {
 } from './live-settings.ts';
 import { LiveWorkbench, type LiveWorkbenchProps } from './live-workbench.tsx';
 import { registerLocalHost } from './local-host.ts';
+import { createPageUiGroup } from './page-ui-group.ts';
+import type * as Testing from './testing.ts';
 import { createBrowserStoragePlatform } from './storage/browser-platform.ts';
 import { createConfigCache } from './storage/config-cache.ts';
 import { createStateCache } from './storage/state-cache.ts';
@@ -84,7 +88,12 @@ function afterDelay(delayMs: number, callback: () => void): () => void {
 function startHosts(
   root: ClientRoot,
   pluginTable: PluginTable,
-  plugins: { readonly builtIn: readonly BuiltInPlugin[]; readonly isUserGesture: () => boolean },
+  plugins: {
+    readonly builtIn: readonly BuiltInPlugin[];
+    readonly isUserGesture: () => boolean;
+    readonly windowId: string;
+    readonly uiGroup: PagePluginsParts['uiGroup'];
+  },
 ): {
   readonly hosts: HostsService;
   readonly config: ConfigService;
@@ -102,6 +111,7 @@ function startHosts(
       kind: 'page',
       version: appVersion,
     },
+    localWindowId: plugins.windowId,
   });
   const config = new ConfigService(root, { hosts, cache: createConfigCache(), pluginTable });
   // 归属跟配置共用同一张身份表：模型里的调用按登记组件的插件算
@@ -109,9 +119,10 @@ function startHosts(
   const { activator: pages } = startPagePlugins(root, {
     pluginTable,
     importModule: (url) => import(/* @vite-ignore */ url),
-    // 先同源取一次：取不到（断网、连接断了）只在这个窗口算，取得到以后 import 出错才是插件起不来；第二次取走浏览器缓存
+    // 先同源 HEAD 探一下（需求 0265，不整个取两遍）：取不到（断网、连接断了、404）只在这个窗口算，取得到以后 import 出错才是
+    // 插件起不来。不直接 import 按失败的原因分：Chromium 里取不到和模块求值都只抛 TypeError，只能比消息才分得开
     isReachable: (url) =>
-      fetch(url).then(
+      fetch(url, { method: 'HEAD' }).then(
         (response) => response.ok,
         () => false,
       ),
@@ -119,6 +130,7 @@ function startHosts(
     origin: location.origin,
     builtIn: plugins.builtIn,
     isUserGesture: plugins.isUserGesture,
+    uiGroup: plugins.uiGroup,
   });
   return { hosts, config, state, pages };
 }
@@ -177,12 +189,10 @@ function connectLocalHost(
 
 /**
  * 软件更新交给工作台的（需求 0226、0227）：浮岛的更新入口，状态跟着本机 host；装、退回、在访达里显示、打开 release 页面、
- * 菜单的「检查更新…」，和判新换上的版本起好了要的「工作台起来了」，都走 Mac 客户端的 preload。浏览器页面里没有这座桥：
- * 面板里写只能在 Mac 客户端里装。只交工作台要的那几样，不把整座桥交出去。
+ * 菜单的「检查更新…」，都走 Mac 客户端的 preload。浏览器页面里没有这座桥：面板里写只能在 Mac 客户端里装。只交工作台要的
+ * 那几样，不把整座桥交出去。
  */
-function appUpdatePropsOf(
-  hosts: HostsService,
-): Pick<LiveWorkbenchProps, 'appUpdate' | 'onWorkbenchReady'> {
+function appUpdatePropsOf(hosts: HostsService): Pick<LiveWorkbenchProps, 'appUpdate'> {
   const service = new AppUpdateService(hosts);
   const bridge = globalThis.openatelierAppUpdate;
   if (bridge === undefined) {
@@ -199,7 +209,31 @@ function appUpdatePropsOf(
     actions,
     onOpenRequest: (listener) => bridge.onOpenPanel(listener),
   };
-  return { appUpdate, onWorkbenchReady: () => bridge.reportWorkbenchReady() };
+  return { appUpdate };
+}
+
+/** 测试构建：把测试钩子挂到页面上，日志、存储故障、host 都经它看、经它改；不是测试构建（没有 `testing`）什么都不做。 */
+function installTesting(
+  testing: typeof Testing | undefined,
+  parts: {
+    readonly root: ClientRoot;
+    readonly runtime: WorkbenchRuntime;
+    readonly hosts: HostsService;
+  },
+): void {
+  if (testing === undefined) {
+    return;
+  }
+  const { root, runtime, hosts } = parts;
+  testing.installTestHook(runtime, {
+    logs: (type) =>
+      root.logger.buffer
+        .filter((message) => message.type === type)
+        .map((message) => String(message.args[0])),
+    faults: testing.faults,
+    databaseName: WORKBENCH_DATABASE,
+    hosts,
+  });
 }
 
 // 帧率读数只给开发版：动态引入，正式构建里这一段连同它的文案整个去掉
@@ -219,9 +253,12 @@ async function start(): Promise<void> {
   const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
   // 页面门面的「亲手点」和打开时镜头跟不跟过去认的是同一个
   const { isUserGesture } = trackUserGestures(window);
+  const uiGroup = createPageUiGroup();
   const { hosts, config, pages } = startHosts(root, pluginTable, {
     builtIn: testing?.builtInPluginsFor(location.search) ?? [],
     isUserGesture,
+    windowId: uiGroup.windowId,
+    uiGroup: uiGroup.parts,
   });
   const keyboardPlatform = keyboardPlatformOf(navigator.platform);
   const keyboard = liveKeyboard(config, keyboardPlatform);
@@ -241,22 +278,18 @@ async function start(): Promise<void> {
     app: createClientAppInfo({ version: appVersion, keyboardPlatform }),
     startupCanvas: config.get(generalConfig).startup,
     isUserGesture,
+    captureFocus: captureDocumentFocus,
   });
   startAppearance(root, config, runtime);
+  uiGroup.showNoticesIn({
+    runtime,
+    locale: locale.get,
+    onError: (error) => root.logger('plugins').error('界面插件的提示没处理好', error),
+  });
   // 设置的系统页签在壳子里（需求 0235）
   await installSystemSettings(root, runtime.settingsTabs);
   connectLocalHost(root, hosts, testing?.devLocalHost());
-  if (testing !== undefined) {
-    testing.installTestHook(runtime, {
-      logs: (type) =>
-        root.logger.buffer
-          .filter((message) => message.type === type)
-          .map((message) => String(message.args[0])),
-      faults: testing.faults,
-      databaseName: WORKBENCH_DATABASE,
-      hosts,
-    });
-  }
+  installTesting(testing, { root, runtime, hosts });
   installFullScreen(root, fullScreen.keyboard);
   await installDevFrameMeter(() => locale.get());
   mount({
@@ -265,6 +298,7 @@ async function start(): Promise<void> {
     platform: browserPlatform,
     keyboard,
     onRecordingChange: fullScreen.setRecording,
+    onPageReady: () => uiGroup.reportPageReady(),
     ...appUpdatePropsOf(hosts),
   });
   // 测试构建编进页面的夹具先登记、要画时才起：登记和画布打开时触发的那些都做完了再标 ready

@@ -1,0 +1,16 @@
+{
+  "name": "@openatelier/plugin-test-canvas",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/client/index.ts",
+    "./plugin.json": "./plugin.json"
+  },
+  "dependencies": {
+    "@openatelier/sdk": "workspace:*",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3"
+  }
+}

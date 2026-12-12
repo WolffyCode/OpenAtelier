@@ -110,9 +110,47 @@ describe('源清单第 2 版（需求 0238）', () => {
       '主题的令牌文件跑出包外',
       { contributes: { themes: [{ id: 'dark', title: '深色', tokens: '../x.css' }] } },
     ],
+    ['不是系统插件却担界面角色（需求 0265）', { uiRole: 'canvas' }],
+    [
+      '不是系统插件却提供页面侧的服务（需求 0265）',
+      {
+        provides: {
+          services: [
+            { name: 'openatelier.demo-card/clock', version: '1.0', side: 'page', title: '钟' },
+          ],
+        },
+      },
+    ],
+    ['担的角色不认识', { kind: 'system', uiRole: 'toolbar' }],
+    [
+      '同一个服务页面侧和 host 侧各声明一份（需求 0265）',
+      {
+        kind: 'system',
+        provides: {
+          services: [
+            { name: 'openatelier.demo-card/clock', version: '1.0', side: 'page', title: '钟' },
+            { name: 'openatelier.demo-card/clock', version: '1.0', side: 'host', title: '钟' },
+          ],
+        },
+      },
+    ],
   ])('%s：不收', (_name, patch) => {
     expect(sourceManifestSchema.safeParse({ ...demoCardSource, ...patch }).success).toBe(false);
   });
+});
+
+test('系统插件能担界面角色、提供页面侧的服务（需求 0265）', () => {
+  const system = {
+    ...demoCardSource,
+    kind: 'system',
+    uiRole: 'canvas',
+    provides: {
+      services: [
+        { name: 'openatelier.demo-card/canvases', version: '1.0', side: 'page', title: '画布' },
+      ],
+    },
+  };
+  expect(sourceManifestSchema.parse(system).uiRole).toBe('canvas');
 });
 
 test('产物清单在源清单上加打包时算的字段，文件指纹是 sha256', () => {

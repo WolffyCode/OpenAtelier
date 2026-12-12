@@ -47,6 +47,8 @@ interface HostActivatorParts {
   readonly record: ((events: readonly StoreEvent[]) => Promise<StoreChange>) | undefined;
   readonly timers: HostTimers;
   readonly logger: Logger;
+  /** 这个插件转正只看页面（界面系统插件，需求 0265）：后台部分起好了也不计 90 秒，等页面报起好、画布报第一帧。 */
+  readonly isProvenByPage: (id: PluginId) => boolean;
 }
 
 // 后台部分第一次跑这一版，撑过这么久才转正（设计第 10.6 节，跟软件「新版 90 秒内报起好」同一个时长）
@@ -109,12 +111,14 @@ export class HostActivator {
   }
 
   /**
-   * 后台部分起好了（第一次起、或者退避重起才起好）：这一代在试用中、还没开始计，就从现在计 90 秒（第 4 条）。
+   * 后台部分起好了（第一次起、或者退避重起才起好）：这一代在试用中、还没开始计，就从现在计 90 秒（第 4 条）。界面系统插件
+   * 不计：转正只看页面（需求 0265）。
    */
   handleStarted(id: PluginId, generation: number): void {
     const trial = this.trials.get(id);
     const isCounting = this.trialTimers.has(id);
-    if (trial === undefined || trial.generation !== generation || isCounting) {
+    const isWaitingForPage = this.parts.isProvenByPage(id);
+    if (trial === undefined || trial.generation !== generation || isCounting || isWaitingForPage) {
       return;
     }
     this.scheduleTrialPass(id, trial.version, generation);
@@ -136,9 +140,10 @@ export class HostActivator {
 
   /**
    * 页面报这一代前端部分在一个窗口里起没起好（设计第 10.6 节）：起好了、这一版只有前端部分，记转正（第 5 条）；起不来照
-   * 第 6 条。不是现在登记着的这一版这一代的报告不理。
+   * 第 6 条。不是现在登记着的这一版这一代的报告不理。界面系统插件转正看页面（需求 0265）：`shouldProveVersion` 由版本组给，
+   * 画布起好了还不算、等第一帧，别的起好了就算，不看后台的 90 秒。
    */
-  async notePageStart(report: PageStartReport): Promise<void> {
+  async notePageStart(report: PageStartReport, shouldProveVersion?: boolean): Promise<void> {
     const { id, version, generation, outcome } = report;
     const target = this.parts.runtime.targetOf(id);
     const isCurrent = target?.version === version && target.generation === generation;
@@ -155,7 +160,7 @@ export class HostActivator {
       await this.fail(id, version, outcome.failed);
       return;
     }
-    if (!target.hasHostPart) {
+    if (shouldProveVersion ?? !target.hasHostPart) {
       await this.record([{ type: 'page-started', id, version }]);
     }
   }

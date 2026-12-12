@@ -18,7 +18,8 @@ const NOBODY: ServiceStatus = {
 const KERNEL_CALLER: PluginKind = 'system';
 
 /**
- * 内核页面侧服务的提供方表和门面（需求 0264）：内核（这一段还有替设置登记的设置入口）把实现挂上来，壳子和插件按契约拿门面。
+ * 页面侧服务的提供方表和门面（需求 0264、0265）：内核（这一段还有替设置登记的设置入口）和界面系统插件把实现挂上来，壳子和插件
+ * 按契约拿门面。
  * 门面就是契约的接口：每次调用先核调用方的种类在不在 `allow` 里、提供方在不在，再转给此刻的实现；提供方换了门面不变。
  */
 export class ShellServices extends Service {
@@ -42,6 +43,10 @@ export class ShellServices extends Service {
         `${name} 不是内核页面侧的服务：内核只提供 KERNEL_CONTRACTS 里 side 为 page 的`,
       );
     }
+    return this.attach(name, implementation);
+  }
+
+  private attach(name: string, implementation: object): () => void {
     if (this.providers.has(name)) {
       throw new Error(`页面侧服务 ${name} 已经有实现了`);
     }
@@ -54,6 +59,14 @@ export class ShellServices extends Service {
       this.providers.delete(name);
       this.changes.notify();
     };
+  }
+
+  /**
+   * 给界面系统插件提供的页面侧服务挂上实现（需求 0265）：谁能提供、名字归不归它由服务中介核过，这里只管同名。回撤掉的函数。
+   * @throws 已经有实现了（两个插件给同一个角色契约、页面侧同名）
+   */
+  providePlugin<Api extends object>(contract: PageContract<Api>, implementation: Api): () => void {
+    return this.attach(contract.name, implementation);
   }
 
   /** 壳子自己用的门面：按系统插件那一种核；同一个契约拿到的永远是同一个对象。 */

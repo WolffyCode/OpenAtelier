@@ -34,7 +34,7 @@ type PluginsMethods = ServiceImplementation<typeof pluginsContract>['methods'];
 function marketMethodsOf(
   market: PluginMarket | undefined,
   logFile: string,
-): Omit<PluginsMethods, 'activate' | 'reportPageStart'> {
+): Omit<PluginsMethods, 'activate' | 'reportPageStart' | 'reportFirstFrame'> {
   const operations = () => marketOrRefuse(market).operations;
   return {
     check: async () => {
@@ -79,8 +79,8 @@ function marketMethodsOf(
 }
 
 /**
- * 内核服务 `openatelier.shell/plugins`（需求 0242、0250、0254）：`registry` 话题开场是整份注册表，之后推增量；`activate`、
- * `reportPageStart` 交给插件服务；装、更新、退回、卸载、确认、取消、停用启用、重新加载、列表、确认卡交给「界面插件」那一摊。
+ * 内核服务 `openatelier.shell/plugins`（需求 0242、0250、0254、0265）：`registry` 话题开场是整份注册表，之后推增量；`activate`、
+ * `reportPageStart`、`reportFirstFrame` 交给插件服务；装、更新、退回、卸载、确认、取消、停用启用、重新加载、列表、确认卡交给「界面插件」那一摊。
  * 跟插件提供的服务走同一个 `provide`。
  */
 export function providePluginsService(
@@ -101,8 +101,11 @@ export function providePluginsService(
         await plugins.activate(id);
         return {};
       },
-      reportPageStart: async (report) => {
-        await plugins.notePageStart(report);
+      reportPageStart: async (report, call) => ({
+        reload: await plugins.notePageStart(report, call.windowId),
+      }),
+      reportFirstFrame: async ({ groupId, id, version, generation }, call) => {
+        await plugins.noteFirstFrame(call.windowId, { groupId, id, version, generation });
         return {};
       },
     },

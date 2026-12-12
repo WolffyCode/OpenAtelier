@@ -175,7 +175,7 @@ pnpm install
 
 插件之间、插件和内核之间不直接拿对方的对象，一律经壳子里的服务中介（设计第 5 节，需求 0252）。使用方拿到的是**门面**：注册时就建好，提供方起来时把实现挂上、停了摘下，换代时门面不变，使用方不用重建。
 
-**提供**（只有后台部分能提供；页面侧的服务现在只有内核的，见下面「页面侧的服务」）：
+**提供**（后台部分能提供；前端部分只有系统插件能提供页面侧的服务，见下面「页面侧的服务」）：
 
 ```ts
 // src/shared/index.ts：契约两侧共用
@@ -198,19 +198,28 @@ echo.setCapability({ available: false, reason: { 'zh-CN': '…', en: '…' } });
 
 **使用**：清单 `requires.services` 写上服务名和要的版本（硬的、可选的都算），然后 `ctx.services.use(名字)`：
 
-| 哪一侧                 | 回什么               | 怎么调                                                                                                    |
-| ---------------------- | -------------------- | --------------------------------------------------------------------------------------------------------- |
-| 前端部分               | `PageServiceFacade`  | `call(方法, { hostId, …入参 })`、`subscribe(话题, { hostId, …参数 }, 监听)`、`status(hostId)`、`onStatus` |
-| 后台部分               | `LocalServiceFacade` | 进程内调同一台 host 上的服务：`call`、`subscribe` 不带 `hostId`，`status()`、`onStatus`                   |
-| 前端部分用页面侧的服务 | `PageFacade<接口>`   | `ctx.services.use(契约)`：门面就是契约的接口，同步调，不带 `hostId`；另有 `status()`、`onStatus`          |
+| 哪一侧                 | 回什么               | 怎么调                                                                                                                                           |
+| ---------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 前端部分               | `PageServiceFacade`  | `call(方法, { hostId, …入参 })`、`subscribe(话题, { hostId, …参数 }, 监听)`、`status(hostId)`、`onStatus`                                        |
+| 后台部分               | `LocalServiceFacade` | 进程内调同一台 host 上的服务：`call`、`subscribe` 不带 `hostId`，`status()`、`onStatus`                                                          |
+| 前端部分用页面侧的服务 | `PageFacade<接口>`   | 内核的 `ctx.services.use(契约)`；系统插件提供的 `ctx.services.use<接口>(名字)`：门面就是接口，同步调，不带 `hostId`；另有 `status()`、`onStatus` |
 
 - 在同一个 fiber 里对同一个名字拿到的是同一个对象，换代时也不变；`subscribe`、`onStatus` 记在调 `use` 的那个 fiber 上，它停了（一般是插件停了）自动退订。视图、模型拿插件交来的门面去订时，订阅也记在插件的 fiber 上：用完自己调回的那个函数退订（视图在 `useEffect` 的清理里，模型交给 `ctx.effect`），不然卡关了订阅还挂到插件停。
 - **状态**：`starting`（提供方正在起）、`online`、`updating`（提供方在换代：订阅照「不可用」关掉，新一代挂上回 `online`，带旧游标重订）、`unavailable`（这台主机没这项能力，带原因）、`offline`（提供方没在跑、连接不在线）、`missing`（那台 host 没有这个服务，可选的服务没人提供也是它）、`incompatible`（版本不够 `requires` 要的，带两边的版本）。
 - **谁能调**：门面每次调都按调用方插件的种类（按签名算）核方法上的 `allow`，没有就核服务的 `allow`；不在里面的不发、回 `PERMISSION_DENIED`。契约里标了 `requiresGesture` 的方法，前端部分只能在用户亲手的一次点击、按键里调，不然也回 `PERMISSION_DENIED`。这些防的是诚实的插件没声明就用，不是安全边界。
-- **页面侧的服务**（需求 0264、0273）：跟使用方在同一页、同一线程，渲染里要同步读，参数里带回调和元素，所以契约只有规则（名字、版本、`allow`、每个方法的风险）加接口类型，不写 zod、不回 Promise，入参由提供方自己核。规则登记在 protocol 的 `KERNEL_CONTRACTS`（`side: 'page'`），接口类型由 `@openatelier/ui` 配上（`overlaysContract`、`avoidContract`、`shortcutsContract`、`settingsEntryContract`、`componentsContract`、`storageContract`、`notificationsContract`、`windowContract`）。组件宿主 `components` 的模型由内核按 id 建、管一生，挂内容的一方只管位置；模型不依赖 React，视口外的卡也有模型，所以画内容另开 `render(tabId, situation)`，不在挂的时候回元素。门面每次调用先核 `allow` 和提供方在不在，不在回 `UNAVAILABLE`。`KERNEL_CONTRACTS` 每条写明 `side: 'host' | 'page'`，标了 `role` 的是角色契约（`settings-entry`），由担这个角色的系统插件提供；页面侧和主机侧不许同名。现在这几个只给系统插件用。
+- **页面侧的服务**（需求 0264、0273）：跟使用方在同一页、同一线程，渲染里要同步读，参数里带回调和元素，所以契约只有规则（名字、版本、`allow`、每个方法的风险）加接口类型，不写 zod、不回 Promise，入参由提供方自己核。规则登记在 protocol 的 `KERNEL_CONTRACTS`（`side: 'page'`），接口类型由 `@openatelier/ui` 配上（`overlaysContract`、`avoidContract`、`shortcutsContract`、`settingsEntryContract`、`componentsContract`、`storageContract`、`notificationsContract`、`windowContract`）。组件宿主 `components` 的模型由内核按 id 建、管一生，挂内容的一方只管位置；模型不依赖 React，视口外的卡也有模型，所以画内容另开 `render(tabId, situation)`，不在挂的时候回元素。门面每次调用先核 `allow` 和提供方在不在，不在回 `UNAVAILABLE`。`KERNEL_CONTRACTS` 每条写明 `side: 'host' | 'page'`，标了 `role` 的是角色契约（`settings-entry` 的 `role` 是 `settings`），由担这个角色的系统插件提供；页面侧和主机侧不许同名。现在这几个只给系统插件用。
+- **系统插件在页面侧提供服务**（需求 0265）：`ctx.services.provide(契约, 实现)`，只给系统插件，别的抛「没有这项权限」。能提供的只有两种：自己清单 `provides.services` 里 `side: page` 的（打包时也只许系统插件这么写；同一个名字页面侧、host 侧不许各有一份）、自己担的角色的角色契约。内核别的服务不能顶。使用方拿不到提供方包里的契约值，按名字用、只 `import type` 接口，规则从提供方的产物清单读。插件停了实现自动摘掉。
 - 页面这一侧入参不校验（host 上的提供方按契约核），出参原样交回。
 
 示例计数卡（`tests/fixtures/plugins/demo-backend`）的后台部分经状态服务存数、`provide` 计数服务；它的模型还经画布 ctx 的 `ctx.hosts.proxy(契约)` 调，按 `params.hostId` 和连接状态算按钮可不可用（需求 0242 的两半对接夹具）。每台 host 上登记着的插件由连接层维护：`ctx.hosts.get(hostId).plugins` 是那台 host 的注册表，握手给初值，之后跟着 `openatelier.shell/plugins` 的 `registry` 话题变；`null` 是还没报告，`[]` 是确实没有。
+
+## 界面系统插件（需求 0265）
+
+画布、侧边栏、设置以后是页面侧的系统插件，各担一个**角色**：清单写 `uiRole: canvas | sidebar | settings`（只有 `kind: system` 的能写）。内核、host 的代码里只认角色名，哪个插件担哪个角色是清单里的数据。
+
+- **版本组**：本机 host 在 `welcome.uiGroup` 里按窗口发这一组插件（各自的角色、这次用的是现在用的还是上一个）和这个窗口还能整页重载几次（一次启动最多 2 次）。一个起不来（import 求值抛错、`apply` 抛错、10 秒没好），host 照状态机把**它一个**换回上一版，页面提示一声、整页重载；没有可退的、重载用完了，画布交给安全模式页，别的这次只缺它。
+- **窗口层** `ctx.layers.mount(层, render)`：只给系统插件。三层：`canvas`（画布层）、`sidebar`（侧边栏层）、`panel`（整窗面板层），每层只收一个。`render` 交回 React 元素，由内核挂在自己的树上（不 `createRoot`），跟着内核的语言、外观、快捷键作用域走；每层套内核的错误边界，画不出来只换掉这一层。面板层有人时画布层整块 `inert`，撤掉以后焦点还给挂面板之前的元素。根自己照 `--oa-z-*` 定层级，插件停了跟着撤。
+- **第一帧** `ctx.layers.reportFirstFrame()`：担画布的那个画出第一帧时报。内核只认组里画布那一代的第一次；Mac 客户端在窗口看得见的 15 秒里没收到就判这一版可疑。界面系统插件转正看这里（画布看第一帧，别的看起好），不看后台的 90 秒。
 
 ## 扩展点
 
@@ -335,7 +344,7 @@ host 起来时先整理插件仓（清孤儿、移除总清单里撤下的系统
 
 ### 页面
 
-页面的加载器 `PageLoader` 跟着本机 host 的注册表：有前端部分的插件按 `<页面的源>/plugins/<id>/<版本>/~<代数>/page.js` import（地址由 `pluginFilesBase`、`pluginFileUrl` 拼，id、版本各自编码），起一个名字就是插件 id 的 fiber，挂上 `ctx.self` 和身份；换了版本或代数的停掉旧的、起新的。import 不上、`apply` 抛错只有它不起，结果经 `reportPageStart` 报给 host。页面的 `/plugins/` 由三处转给本机 host：Mac 客户端的主进程、开发时的 Vite 开发服务器、端到端测试里 testkit 的 `routePluginFiles`。
+页面的加载器 `PageLoader` 跟着本机 host 的注册表：系统插件的前端部分页面一起来就起（`startup`，需求 0265），别的等条件；有前端部分的插件按 `<页面的源>/plugins/<id>/<版本>/~<代数>/page.js` import（地址由 `pluginFilesBase`、`pluginFileUrl` 拼，id、版本各自编码），起一个名字就是插件 id 的 fiber，挂上 `ctx.self` 和身份；换了版本或代数的停掉旧的、起新的。import 不上、`apply` 抛错只有它不起，结果经 `reportPageStart` 报给 host；取之前先 `HEAD` 探一下取不取得到。页面的 `/plugins/` 由三处转给本机 host：Mac 客户端的主进程、开发时的 Vite 开发服务器、端到端测试里 testkit 的 `routePluginFiles`。
 
 测试构建另把 `tests/fixtures/plugins/test-build.json` 列的夹具编进页面，走同一个启动函数，只是模块按包名 import。
 

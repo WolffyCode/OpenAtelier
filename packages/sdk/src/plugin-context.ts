@@ -23,6 +23,7 @@ import type { CallOptions, TopicListener, WithHost } from './hosts.ts';
 import type { PageContract, PageFacade } from './page-contract.ts';
 import type { AppInfo, PluginSelf } from './plugin-api.ts';
 import type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
+import type { LayerMount } from './window-layers.ts';
 import type { ServiceImplementation } from './remote.ts';
 import type { SecretsApi } from './secrets.ts';
 
@@ -114,18 +115,31 @@ export interface PluginContextBase {
 
 /**
  * 前端部分拿到的 ctx：用 host 上的服务回 {@link PageServiceFacade}，用页面侧的服务回 {@link PageFacade}，另有组件、卡片种类的
- * 登记表。插件经页面侧 `provide` 自己提供服务还没做（需求 0252 出入第 3 条），页面侧的服务现在只有内核的（需求 0264）。
+ * 登记表。系统插件还能在页面侧提供服务、往内核窗口上挂根（需求 0265）。
  */
 export interface PagePluginContext extends PluginContextBase {
   readonly services: {
     /**
-     * 用页面侧的服务：传契约，回的门面就是它的接口（需求 0264）。
+     * 用内核页面侧的服务：传契约，回的门面就是它的接口（需求 0264）。
      * @throws 名字不在清单 `requires.services` 里时
      */
     use<Api extends object>(contract: PageContract<Api>): PageFacade<Api>;
-    /** 用 host 上的服务。名字不在清单 `requires.services` 里、也不是自己名下的，就抛「没有声明」。 */
+    /**
+     * 按名字用服务：host 上的回 {@link PageServiceFacade}；系统插件在页面侧提供的（提供方清单里 `side: page`）回
+     * {@link PageFacade}，接口类型由使用方 `import type`（需求 0265）。名字不在清单 `requires.services` 里、也不是自己名下的，
+     * 就抛「没有声明」。
+     */
     use<Contract extends ServiceContract>(name: string): PageServiceFacade<Contract>;
+    use<Api extends object>(name: string): PageFacade<Api>;
+    /**
+     * 在页面侧提供服务（需求 0265），只给系统插件：自己清单里 `side: page` 的服务，或者自己担的角色的角色契约。回撤掉的函数；
+     * 插件停了也跟着撤。
+     * @throws 不是系统插件、是内核的服务（角色契约除外）、页面侧或 host 侧已经有同名的时
+     */
+    provide<Api extends object>(contract: PageContract<Api>, implementation: Api): () => void;
   };
+  /** 往内核窗口上挂根（需求 0265），只给系统插件。 */
+  readonly layers: LayerMount;
   readonly components: ComponentRegistry;
   readonly cardTypes: CardTypeRegistry;
 }

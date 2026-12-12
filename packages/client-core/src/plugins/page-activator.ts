@@ -1,5 +1,6 @@
 import {
   pluginsContract,
+  STARTUP_CONDITION,
   type HostId,
   type PluginId,
   type RegistryEntry,
@@ -34,6 +35,8 @@ export interface PageActivatorOptions {
   readonly origin: string;
   /** 测试构建编进页面的夹具插件（只有 mode=test 的构建有，别的构建不给）。 */
   readonly builtIn?: readonly BuiltInPlugin[];
+  /** 一个插件这一次起出了结果（作废的不算）：界面系统插件的版本组按它定要不要整页重载（需求 0265）。 */
+  readonly onOutcome?: (entry: RegistryEntry, outcome: PageLoadOutcome) => void;
 }
 
 /** 起一个插件前端部分的一次：起的是注册表里哪一代，什么时候有结果。 */
@@ -47,7 +50,7 @@ const PAGE_PART = 'page';
 const HOST_PART = 'host';
 
 /**
- * 页面这一侧的触发器（需求 0250、0255，方案第 1.1 节的 `PageActivator`，设计第 4 节）：跟着提供这个页面的本机 host 的注册表
+ * 页面这一侧的触发器（需求 0250、0255、0265，方案第 1.1 节的 `PageActivator`，设计第 4 节）：系统插件页面一起来就起；跟着提供这个页面的本机 host 的注册表
  * （开场是 `welcome.plugins`，之后是 `registry` 话题）和测试构建的夹具表，交给插件表登记（代码不跑）；条件来了才叫加载器起
  * 插件的前端部分。同一个插件同时只起一次，起过的不再起，直到注册表撤掉它、换了版本或代数；取不到的等本机 host 重连上再取。
  * 前端部分触发时插件有后台部分，先请主机把它带起来（`activate`），有了结果再起前端部分。请哪几台主机由叫的一方定：页签要组件
@@ -135,6 +138,7 @@ export class PageActivator {
         // 又起了一次、换了代：不是这一次的结果不记
         if (this.activations.get(id)?.done === done) {
           this.settle(id, { outcome, hostIds });
+          this.options.onOutcome?.(target.entry, outcome);
         }
       });
     this.activations.set(id, { entry: target.entry, done });
@@ -233,9 +237,18 @@ export class PageActivator {
     this.syncing = this.syncing
       .then(() => this.sync())
       .then(() => this.retryUnreachable())
+      .then(() => this.startSystemPlugins())
       .catch((error: unknown) =>
         this.home.logger('plugins').error('按本机 host 的注册表登记前端部分时出错', error),
       );
+  }
+
+  // 系统插件的前端部分页面一起来就起（`startup`，需求 0265），并行起、各等各的 10 秒。不等它们起完：登记、停掉排成的那一队不能被
+  // 起插件卡住；起过的再触发马上回
+  private startSystemPlugins(): void {
+    this.trigger(STARTUP_CONDITION).catch((error: unknown) =>
+      this.home.logger('plugins').error('起系统插件的前端部分时出错', error),
+    );
   }
 
   // 本机 host 在线了：取不到的那几个再取一次（还取不到的记回去，等下次连接变）

@@ -78,7 +78,7 @@ async function fakeHost(home: string, isAccepting = true): Promise<AppInstallRes
 function signals(overrides: Partial<StartupSignals> = {}): StartupSignals {
   return {
     hostReady: Promise.resolve(),
-    workbenchReady: Promise.resolve(),
+    pageReady: Promise.resolve(),
     skipHealthyVersion: undefined,
     ...overrides,
   };
@@ -240,16 +240,16 @@ describe('交上次换包的结果', () => {
 });
 
 describe('这一版在试用中', () => {
-  test('等工作台起来才写起好标记；换包脚本还在就等它写结果，再交给 host', async () => {
+  test('等内核页面的根提交了才写起好标记；换包脚本还在就等它写结果，再交给 host', async () => {
     const state = setup();
     const received = await fakeHost(state.home);
     writeTrial(state.paths, { version: VERSION, relayPid: runningPid() });
-    const { promise: workbenchReady, resolve: mountWorkbench } = Promise.withResolvers<void>();
+    const { promise: pageReady, resolve: commitPageRoot } = Promise.withResolvers<void>();
 
-    const settled = settle(state, signals({ workbenchReady }));
+    const settled = settle(state, signals({ pageReady }));
     await sleep(POLL_MS * 4);
-    expect(existsSync(state.paths.healthyMarkerOf(VERSION)), '工作台还没起来').toBe(false);
-    mountWorkbench();
+    expect(existsSync(state.paths.healthyMarkerOf(VERSION)), '内核页面还没提交').toBe(false);
+    commitPageRoot();
     await eventually(() => existsSync(state.paths.healthyMarkerOf(VERSION)));
     // 换包脚本看到标记以后写结果、删「试用中」
     writeResult(state.paths, {});

@@ -6,3 +6,5 @@ export type {
   InstallRefusal,
 } from './app-update/app-update-context.ts';
 export { firstCanvasOf, unreadableCanvasOf } from './canvases/first-canvas.ts';
+export { showUiGroupNotice } from './ui-group-notices.ts';
+export { captureDocumentFocus } from './focus-return.ts';

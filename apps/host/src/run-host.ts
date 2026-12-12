@@ -63,6 +63,7 @@ async function bringUp(
         allowWindowCredential: (credential) => started.allowWindowCredential(credential),
         appUpdate: started.appUpdate,
         pluginSwaps: started.pluginSwaps,
+        noteUiSuspect: (windowId, reason) => started.noteUiSuspect(windowId, reason),
       },
       { logger: host.logger },
     );

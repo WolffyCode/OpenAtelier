@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { protocolErrorSchema } from './errors.ts';
 import { displayTextSchema } from './display-text.ts';
 import { clientIdSchema, hostIdSchema } from './ids.ts';
-import { registryEntrySchema } from './plugins.ts';
+import { registryEntrySchema, uiGroupSchema } from './plugins.ts';
 import { pluginApiRangeSchema } from './release-index.ts';
 
 /** 协议号的范围：`hello` 带客户端认的范围，`hello.rejected` 带 host 认的范围（需求 0238）。 */
@@ -82,6 +82,11 @@ const helloFrameSchema = z.object({
   features: z.array(z.string()),
   credential: z.string().min(1),
   clientId: clientIdSchema,
+  /**
+   * 这个窗口是谁（需求 0265）：页面放在 sessionStorage 里，整页重载还是它，新开的窗口换一个。host 按它记这个窗口的界面插件
+   * 版本组；不是窗口的客户端不带。
+   */
+  windowId: z.string().min(1).optional(),
   client: z.object({
     kind: z.enum(['window', 'page', 'shell']),
     version: z.string(),
@@ -153,6 +158,8 @@ const welcomeFrameSchema = z.object({
   /** 两侧的插件接口级别：主机内核、客户端内核各一个。 */
   pluginApi: z.object({ host: pluginApiRangeSchema, page: pluginApiRangeSchema }),
   safeMode: z.boolean(),
+  /** 这个窗口的界面系统插件版本组（需求 0265）：只发给带 `windowId` 的连接；没有插件担角色时 `plugins` 是空的。 */
+  uiGroup: uiGroupSchema.optional(),
 });
 
 /** `welcome` 帧，见 {@link hostFrameSchema}。 */

@@ -46,6 +46,7 @@ export const PLUGIN_SOURCES = {
   badge: 'tests/fixtures/plugins/badge',
   secretKeeper: 'tests/fixtures/plugins/secret-keeper',
   secretThief: 'tests/fixtures/plugins/secret-thief',
+  uiRole: 'tests/fixtures/plugins/test-canvas',
 } as const;
 
 /**
