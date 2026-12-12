@@ -583,7 +583,7 @@ describe('〔流水线〕安装包带的插件包（需求 0268）', () => {
       expect(first.seeds).toEqual([SERVICE]);
       const firstSigned = await buildAndSign(repository, first);
       const fresh = await seedsOf({ store, plan: first, signedDirectoryOf: firstSigned });
-      // 别的插件没签成：插件一个都不会发，这次签的种子带不得（一审 S4）
+      // 种子用的是这次签的那一版、别的插件没签成：插件一个都不会发，它带不得（一审 S4）
       await expect(
         seedsOf({ store, plan: first, signedDirectoryOf: firstSigned, isEveryPluginSigned: false }),
       ).rejects.toThrow('插件一个都不会发');
@@ -606,6 +606,14 @@ describe('〔流水线〕安装包带的插件包（需求 0268）', () => {
       const secondSigned = await buildAndSign(repository, second);
       const reused = await seedsOf({ store, plan: second, signedDirectoryOf: secondSigned });
       expect(reused.seeds.plugins.map(({ version }) => version)).toEqual(['0.0.0-beta']);
+      // 种子用的是已经发过的那一版：别的插件没签成也照样定得出来，软件照发（开工前定的 D）
+      const despiteOthers = await seedsOf({
+        store,
+        plan: second,
+        signedDirectoryOf: secondSigned,
+        isEveryPluginSigned: false,
+      });
+      expect(despiteOthers.seeds.plugins.map(({ version }) => version)).toEqual(['0.0.0-beta']);
       const published = await store.downloadAsset(
         pluginTagOf(SERVICE, '0.0.0-beta'),
         pluginPackageNameOf(SERVICE, '0.0.0-beta'),
