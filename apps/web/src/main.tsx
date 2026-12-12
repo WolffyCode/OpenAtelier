@@ -14,6 +14,7 @@ import {
   WORKBENCH_DATABASE,
   type BuiltInPlugin,
   type PagePluginsParts,
+  type PluginTestApis,
   type WorkbenchRuntime,
   type ShortcutCatalogService,
 } from '@openatelier/client-core';
@@ -100,6 +101,8 @@ function startHosts(
     readonly isUserGesture: () => boolean;
     readonly windowId: string;
     readonly uiGroup: PagePluginsParts['uiGroup'];
+    /** 插件经 `ctx.testing` 交测试接口的表（需求 0284）：只有开发模式和测试构建给，正式构建里插件拿到 `undefined`。 */
+    readonly testing: PluginTestApis | undefined;
   },
 ): {
   readonly hosts: HostsService;
@@ -141,6 +144,7 @@ function startHosts(
     // 读写出错不往上抛，只是这次打开记不住
     prefsOf: (pluginId) =>
       readPrefs(pluginId, (message, error) => root.logger('prefs').warn(message, error)),
+    ...(plugins.testing === undefined ? {} : { testing: plugins.testing }),
   });
   return { hosts, config, state, pages };
 }
@@ -293,6 +297,7 @@ function installTesting(
     faults: testing.faults,
     databaseName: WORKBENCH_DATABASE,
     hosts,
+    pluginTestApis: testing.pluginTestApis,
   });
 }
 
@@ -319,6 +324,7 @@ async function start(): Promise<void> {
     isUserGesture,
     windowId: uiGroup.windowId,
     uiGroup: uiGroup.parts,
+    testing: testing?.pluginTestApis,
   });
   const keyboardPlatform = keyboardPlatformOf(navigator.platform);
   const keyboard = liveKeyboard(config, keyboardPlatform);

@@ -1,12 +1,35 @@
-// 内核页面侧门面的实现（需求 0283）：服务不在时怎么答。服务在时的行为由设置「界面插件」页、外观页的测试经门面验
-import { PLUGIN_MARKET_NOT_CONNECTED } from '@openatelier/sdk';
+// 内核页面侧门面的实现（需求 0283、0284）：服务不在时怎么答；配置门面按调用方核权限。插件表、外观在服务在时的行为由设置「界面插件」
+// 页、外观页的测试经门面验
+import { defineConfig, resolveConfig, type ConfigScope } from '@openatelier/config';
+import {
+  hostIdSchema,
+  shellClientConfigRules,
+  type ConfigChange,
+  type HostId,
+  type JsonValue,
+  type PluginKind,
+} from '@openatelier/protocol';
+import {
+  clientConfigContract,
+  generalConfig,
+  pageContractOf,
+  PLUGIN_MARKET_NOT_CONNECTED,
+  type ConfigStore,
+  type ScopedConfigStore,
+} from '@openatelier/sdk';
+import { z } from 'zod';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { lightTheme } from '../appearance/themes/light.ts';
 import { ThemeRegistryService } from '../registries/theme-registry.ts';
 import { TEST_HOST_ID } from '../hosts/testing.ts';
-import { appearanceFacadeOf, pluginMarketFacadeOf } from './kernel-facades.ts';
+import {
+  appearanceFacadeOf,
+  clientConfigFacadeOf,
+  pluginMarketFacadeOf,
+} from './kernel-facades.ts';
 import { PluginTable } from './plugin-table.ts';
+import { ShellServices, type ShellCaller } from './shell-services.ts';
 
 describe('内核页面侧门面（需求 0283）', () => {
   test('插件表：没有插件市场时当没连上，订阅不出错，发操作回 UNAVAILABLE', async () => {
@@ -30,5 +53,140 @@ describe('内核页面侧门面（需求 0283）', () => {
     expect(listener).toHaveBeenCalledTimes(1);
     expect(() => facade.current()).toThrow(expect.objectContaining({ code: 'UNAVAILABLE' }));
     stop();
+  });
+});
+
+const notesConfig = defineConfig({
+  category: 'alice.notes',
+  scope: 'device',
+  version: 1,
+  schema: z.object({ isPinned: z.boolean().default(false) }),
+});
+
+const machineConfig = defineConfig({
+  category: 'machine',
+  scope: 'host',
+  version: 1,
+  schema: z.object({ name: z.string().default('本机') }),
+});
+
+const OTHER_HOST = hostIdSchema.parse('host-b');
+const START_FIRST: ConfigChange[] = [{ op: 'set', path: ['startup'], value: 'first-canvas' }];
+
+// 内存里的配置：两种范围各一份，只认本机 host；记下每次改的是哪一类
+function memoryStore() {
+  const values = new Map<string, Record<string, JsonValue>>();
+  const updated: string[] = [];
+  const listeners = new Set<() => void>();
+  const scopeOf = <Scope extends ConfigScope>(): ScopedConfigStore<Scope> => ({
+    get: (config) => resolveConfig(config, values.get(config.category) ?? {}),
+    problems: () => [],
+    watch: (_config, listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    update: async (config, changes) => {
+      updated.push(config.category);
+      // 测试里只改第一层的一项
+      const next = { ...values.get(config.category) };
+      for (const change of changes) {
+        const key = change.path.join('.');
+        if (change.op === 'set') {
+          next[key] = change.value;
+        } else {
+          Reflect.deleteProperty(next, key);
+        }
+      }
+      values.set(config.category, next);
+      listeners.forEach((listener) => listener());
+    },
+  });
+  const store: ConfigStore = {
+    ...scopeOf<'device'>(),
+    forHost: (hostId: HostId) => {
+      if (hostId !== TEST_HOST_ID) {
+        throw new Error('配置只跟着本机 host；要等多主机那一版');
+      }
+      return scopeOf<'host'>();
+    },
+  };
+  return { store, updated };
+}
+
+// 配置门面挂在内核上，按 `caller` 调；门面跟插件经中介拿到的同一种
+function configFacadeAs(caller: ShellCaller, store: ConfigStore | undefined) {
+  const shell = new ShellServices(new RootContext());
+  shell.provide(
+    clientConfigContract,
+    clientConfigFacadeOf(() => store),
+  );
+  return shell.facade(clientConfigContract, () => caller);
+}
+
+// 调门面的插件这一代
+function callerOf(id: string, kind: PluginKind): ShellCaller {
+  return { id, kind, version: '1.0.0', generation: 1 };
+}
+
+const CANVAS = callerOf('openatelier.canvas', 'system');
+
+describe('配置门面 openatelier.shell/client-config（需求 0284）', () => {
+  test('系统插件读、订、改核心分类，都转给配置服务；改了订的人收到通知', async () => {
+    const { store, updated } = memoryStore();
+    const config = configFacadeAs(CANVAS, store);
+    expect(config.get(generalConfig).startup).toBe('last-canvas');
+    const listener = vi.fn<() => void>();
+    const stop = config.watch(generalConfig, listener);
+    await config.update(generalConfig, START_FIRST);
+    expect(config.get(generalConfig).startup).toBe('first-canvas');
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(updated).toEqual(['general']);
+    expect(config.problems(generalConfig)).toEqual([]);
+    stop();
+  });
+
+  test('按调用的那个插件核：别的插件的分类读不了、改不了；内核自己调不限', async () => {
+    const { store, updated } = memoryStore();
+    const config = configFacadeAs(CANVAS, store);
+    expect(() => config.get(notesConfig)).toThrow(
+      expect.objectContaining({ code: 'PERMISSION_DENIED' }),
+    );
+    await expect(
+      config.update(notesConfig, [{ op: 'set', path: ['isPinned'], value: true }]),
+    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    expect(updated).toEqual([]);
+    const owner = configFacadeAs(callerOf('alice.notes', 'system'), store);
+    expect(owner.get(notesConfig).isPinned).toBe(false);
+    expect(configFacadeAs(undefined, store).get(notesConfig).isPinned).toBe(false);
+  });
+
+  test('主机范围的要经 forHost 写明哪台；不是本机 host 照配置服务的规矩抛', async () => {
+    const { store, updated } = memoryStore();
+    const config = configFacadeAs(CANVAS, store);
+    const machine = config.forHost(TEST_HOST_ID);
+    expect(machine.get(machineConfig).name).toBe('本机');
+    await machine.update(machineConfig, [{ op: 'set', path: ['name'], value: '书房' }]);
+    expect(machine.get(machineConfig).name).toBe('书房');
+    expect(updated).toEqual(['machine']);
+    expect(() => config.forHost(OTHER_HOST)).toThrow('要等多主机那一版');
+  });
+
+  test('配置服务还没放上（只测外壳）：读到默认值、订不出错，改回 UNAVAILABLE', async () => {
+    const config = configFacadeAs(CANVAS, undefined);
+    expect(config.get(generalConfig).startup).toBe('last-canvas');
+    expect(() => config.watch(generalConfig, () => undefined)()).not.toThrow();
+    await expect(config.update(generalConfig, START_FIRST)).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+  });
+
+  test('只给系统插件：官方插件调被拒', () => {
+    const { store } = memoryStore();
+    const config = configFacadeAs(callerOf('alice.notes', 'official'), store);
+    expect(() => config.get(generalConfig)).toThrow(
+      expect.objectContaining({ code: 'PERMISSION_DENIED' }),
+    );
+    // 规则里写的就是只给系统插件
+    expect(pageContractOf(shellClientConfigRules).allow).toEqual(['system']);
   });
 });

@@ -194,6 +194,7 @@ export { relativeTimeOf, type RelativeTime } from './relative-time.ts';
 export type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 export { LAYER_IDS, type LayerId, type LayerMount } from './window-layers.ts';
 export type { PluginPrefs } from './plugin-prefs.ts';
+export type { PluginTesting } from './plugin-testing.ts';
 export {
   defineState,
   defaultStateValue,
@@ -266,6 +267,7 @@ export {
 export { clipboardFailureOf, type Clipboard, type ClipboardErrorCode } from './clipboard.ts';
 export {
   appearanceContract,
+  clientConfigContract,
   PLUGIN_MARKET_NOT_CONNECTED,
   pluginMarketContract,
   safeModeContract,

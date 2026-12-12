@@ -52,8 +52,10 @@ export function startPagePlugins(
     shell: () => root.get('shellServices'),
     isUserGesture: parts.isUserGesture,
     pluginOf: (id) => {
-      const current = pluginTable.entryOf(id);
-      return current === undefined ? undefined : rulePluginOf(current.entry);
+      const entry = pluginTable.entryOf(id)?.entry;
+      return entry === undefined
+        ? undefined
+        : { ...rulePluginOf(entry), version: entry.version, generation: entry.generation };
     },
   });
   // 登记表叫醒贡献方要经触发器，触发器要经加载器起插件、加载器又要登记表：先建登记表，叫醒时再找触发器
@@ -76,16 +78,13 @@ export function startPagePlugins(
     // 订上之前可能已经握过手了
     uiGroup.handleHostChange();
   });
+  // 加载器自己的那几样照入口给的整份交（多给的它不读）：逐项抄会漏掉新加的选项
   const loader = new PageLoader(root, {
-    pluginTable,
-    importModule: parts.importModule,
-    isReachable: parts.isReachable,
-    afterDelay: parts.afterDelay,
+    ...parts,
     services,
     extensions,
     layers: () => root.get('windowLayers'),
     onFirstFrame: (entry) => uiGroup.reportFirstFrame(entry),
-    prefsOf: parts.prefsOf,
   });
   const activator = new PageActivator(root, {
     pluginTable,

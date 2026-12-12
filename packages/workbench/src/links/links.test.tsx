@@ -26,13 +26,13 @@ import {
   activeCanvasOf,
   addIdleCanvas,
   addTabOfType,
-  asUserGesture,
   cardLocator,
   cameraOnScreen,
   cardStateOf,
   placeCard,
   renderWorkbench,
 } from '../testing.tsx';
+import { asUserGesture } from '../kernel-page-testing.tsx';
 import { TRAFFIC_BAND } from '../window-chrome/traffic-chip.ts';
 import { stubDesktopWindow } from '../window-chrome/window-chrome-testing.ts';
 

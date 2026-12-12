@@ -2,6 +2,7 @@ import {
   PluginTable,
   ConfigService,
   createClientRoot,
+  createPluginTestApis,
   createMemoryPage,
   startWorkbench,
 } from '@openatelier/client-core';
@@ -74,7 +75,13 @@ export async function setUpTestHook(plugins: readonly TestPlugin[] = []) {
   const root = createClientRoot();
   const pluginTable = new PluginTable();
   const localHost = createTestLocalHost({ root });
-  const pages = createTestPageLoader({ root, pluginTable, host: localHost });
+  const pluginTestApis = createPluginTestApis();
+  const pages = createTestPageLoader({
+    root,
+    pluginTable,
+    host: localHost,
+    testing: pluginTestApis,
+  });
   const runtime = await startWorkbench({
     pluginTable,
     root,
@@ -114,6 +121,7 @@ export async function setUpTestHook(plugins: readonly TestPlugin[] = []) {
     faults: createStorageFaults(),
     databaseName: 'openatelier-test-hook',
     hosts: localHost.hosts,
+    pluginTestApis,
   });
   const hook = globalThis.openatelierTest;
   if (hook === undefined) {

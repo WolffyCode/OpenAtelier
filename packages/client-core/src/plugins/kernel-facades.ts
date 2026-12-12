@@ -1,15 +1,26 @@
 import type { PluginMarketService } from './plugin-market-service.ts';
-import { RemoteError } from '@openatelier/protocol';
 import {
+  assertConfigScope,
+  resolveConfig,
+  type ConfigDefinition,
+  type ConfigScope,
+} from '@openatelier/config';
+import { RemoteError, type ConfigChange, type HostId } from '@openatelier/protocol';
+import {
+  assertConfigAccess,
   PLUGIN_MARKET_NOT_CONNECTED,
   type AppearanceApi,
   type AppearanceService,
+  type ConfigStore,
   type PluginMarketApi,
+  type ScopedConfigStore,
   type ThemeRegistry,
 } from '@openatelier/sdk';
+import { callerScoped, type CallerScoped, type ShellCaller } from './shell-services.ts';
+import type { z } from 'zod';
 
-// 内核页面侧两个门面的实现（需求 0283）：插件表和市场、外观。都是转给已有的服务，不另存一份状态；工作台挂内核服务、testkit 造
-// 测试用的门面都用这一份
+// 内核页面侧几个门面的实现（需求 0283、0284）：插件表和市场、外观、配置。都是转给已有的服务，不另存一份状态；工作台挂内核服务、
+// testkit 造测试用的门面都用这一份
 
 const NOT_SUBSCRIBED = (): void => undefined;
 
@@ -59,4 +70,64 @@ export function appearanceFacadeOf(
       };
     },
   };
+}
+
+/** 配置服务不在时（只测外壳的上下文）：读的是默认值，改不了。 */
+function unavailableConfig(): RemoteError {
+  return new RemoteError({ code: 'UNAVAILABLE', message: '配置服务还没放上，配置改不了' });
+}
+
+/** 按调用方核过权限、再转给内核配置服务的一种范围（设备范围直接调，主机范围经 forHost）。 */
+function scopedConfigOf<Scope extends ConfigScope>(
+  caller: ShellCaller,
+  scope: Scope,
+  store: () => ScopedConfigStore<Scope> | undefined,
+): ScopedConfigStore<Scope> {
+  const checked = (config: ConfigDefinition, operation: 'read' | 'write'): void => {
+    assertConfigScope(config, scope);
+    assertConfigAccess(config.category, operation, caller);
+  };
+  return {
+    get: <Schema extends z.ZodObject>(config: ConfigDefinition<Schema, Scope>) => {
+      checked(config, 'read');
+      return store()?.get(config) ?? resolveConfig(config, {});
+    },
+    problems: (config) => {
+      checked(config, 'read');
+      return store()?.problems(config) ?? [];
+    },
+    watch: (config, listener) => {
+      checked(config, 'read');
+      return store()?.watch(config, listener) ?? NOT_SUBSCRIBED;
+    },
+    update: async (config, changes: readonly ConfigChange[]) => {
+      checked(config, 'write');
+      const target = store();
+      if (target === undefined) {
+        throw unavailableConfig();
+      }
+      await target.update(config, changes);
+    },
+  };
+}
+
+/**
+ * 配置 `openatelier.shell/client-config` 的实现（需求 0284）：转给页面的配置服务（`ctx.config`，根上那一份）。配置服务按调用方的
+ * fiber 认身份，经门面调时 fiber 是内核的，所以先按门面交来的调用方核一次分类权限（只读写自己的分类；核心分类都能读、只有系统插件能
+ * 写），再交给它。主机范围的经 `forHost`：每次调都再问配置服务一次，本机 host 换了照它的规矩抛。只测外壳、没有配置服务时读默认值。
+ */
+export function clientConfigFacadeOf(
+  config: () => ConfigStore | undefined,
+): CallerScoped<ConfigStore> {
+  return callerScoped((caller) => ({
+    ...scopedConfigOf(caller, 'device', config),
+    forHost: (hostId: HostId) => {
+      const target = config();
+      if (target === undefined) {
+        throw unavailableConfig();
+      }
+      target.forHost(hostId);
+      return scopedConfigOf(caller, 'host', () => config()?.forHost(hostId));
+    },
+  }));
 }

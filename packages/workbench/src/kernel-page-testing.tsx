@@ -1,0 +1,175 @@
+import {
+  createClientRoot,
+  createMemoryPage,
+  PluginTable,
+  startWorkbench,
+  type PluginTestApis,
+  type StoragePlatform,
+  type WorkbenchOptions,
+  type WorkbenchRuntime,
+} from '@openatelier/client-core';
+import {
+  createTestLocalHost,
+  createTestPageLoader,
+  TEST_APP,
+} from '@openatelier/client-core/testing';
+import type { UiGroup } from '@openatelier/protocol';
+import type { ConfigStore, KeyboardSettings, Locale, PlatformCapabilities } from '@openatelier/sdk';
+import { preferReducedMotion } from '@openatelier/ui';
+import { act, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { onTestFinished } from 'vitest';
+import type { AppUpdateEntry } from './app-update/app-update-context.ts';
+import { captureDocumentFocus } from './focus-return.ts';
+import type { SafeModeActions } from './safe-mode/safe-mode-actions.ts';
+import { Workbench } from './workbench.tsx';
+
+// 内核页面的测试夹具（需求 0284）：起工作台运行时、连一台假本机 host、起插件加载器、把整个工作台画出来、用例结束收掉。workbench 自己
+// 的单测和 @openatelier/testkit/page（系统插件的单测）共用这一份；子路径 @openatelier/workbench/testing，只给测试用
+
+/** 测试里的平台：什么能力都没有。 */
+export const NO_CAPABILITIES: PlatformCapabilities = { has: () => false };
+/** 测试里的键盘：按 Mac 认、没改过键。 */
+export const MAC_KEYBOARD: KeyboardSettings = { platform: 'mac', overrides: {} };
+
+// 真入口按最近 1 秒的真点击、按键算（apps/web 的 user-gesture.ts）；界面测试里用 asUserGesture 明说哪一段算
+let isInTestGesture = false;
+
+/** 让 `work` 里发起的打开请求算「用户亲手开的」（需求 0190）：镜头跟过去，不出边缘提示。 */
+export async function asUserGesture<T>(work: () => Promise<T>): Promise<T> {
+  isInTestGesture = true;
+  try {
+    return await work();
+  } finally {
+    isInTestGesture = false;
+  }
+}
+
+/**
+ * 工作台测试用的启动参数：每次一个新的根上下文；存储默认用一份新的内存版（写入要手动推进调度，
+ * 大多数界面测试不看存储），要测存储的界面时传进自己的。
+ */
+export function testWorkbenchOptions(
+  platform: StoragePlatform = createMemoryPage().platform,
+): WorkbenchOptions {
+  return {
+    root: createClientRoot(),
+    pluginTable: new PluginTable(),
+    firstCanvas: { name: '画布 1', icon: 'code' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'alert' },
+    platform,
+    app: TEST_APP,
+    isUserGesture: () => isInTestGesture,
+    captureFocus: captureDocumentFocus,
+  };
+}
+
+/** {@link startTestKernel} 的选项。 */
+export interface TestKernelOptions {
+  /** 存储；不给是一份新的内存版。 */
+  readonly platform?: StoragePlatform;
+  /** 假本机 host 握手时发的界面系统插件版本组：系统插件要担角色时给。 */
+  readonly uiGroup?: UiGroup;
+  /** 插件经 `ctx.testing` 交测试接口的表；不给插件拿到的 `ctx.testing` 是 `undefined`。 */
+  readonly testing?: PluginTestApis;
+  /** 根上的配置（`ctx.config`）：内核的配置门面转给它；不给就没有，门面读默认值。 */
+  readonly config?: ConfigStore;
+}
+
+/**
+ * 起一个连着假本机 host 的工作台运行时：假 host 和插件加载器在工作台之前就位（页面入口也是这个顺序），测试经 `pages.install`
+ * 装插件、经 `host` 改注册表。
+ */
+export async function startTestKernel(options: TestKernelOptions = {}) {
+  const workbenchOptions = testWorkbenchOptions(options.platform);
+  const { root, pluginTable } = workbenchOptions;
+  if (options.config !== undefined) {
+    root.provide('config', options.config);
+  }
+  const host = createTestLocalHost({
+    root,
+    ...(options.uiGroup === undefined ? {} : { uiGroup: options.uiGroup }),
+  });
+  const pages = createTestPageLoader({
+    root,
+    pluginTable,
+    host,
+    ...(options.testing === undefined ? {} : { testing: options.testing }),
+  });
+  const runtime = await startWorkbench(workbenchOptions);
+  return { options: workbenchOptions, host, pages, runtime };
+}
+
+// React 只在这个全局开关打开时认 act；只在包着 act 的那一下打开，
+// 免得用户事件、定时器引起的更新也要求包 act
+async function actInTestEnvironment(work: () => void | Promise<void>): Promise<void> {
+  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
+  try {
+    await act(work);
+  } finally {
+    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false);
+  }
+}
+
+/** 画出来的一段界面：放它的元素和卸掉它的函数。 */
+export interface RenderedElement {
+  readonly container: HTMLElement;
+  readonly unmount: () => Promise<void>;
+}
+
+/** 把一段界面画进一个新的元素里（高 600 像素）。 */
+export async function renderIntoContainer(element: ReactNode): Promise<RenderedElement> {
+  const container = document.createElement('div');
+  container.style.height = '600px';
+  document.body.append(container);
+  const root = createRoot(container);
+  await actInTestEnvironment(() => root.render(element));
+  const unmount = async (): Promise<void> => {
+    await actInTestEnvironment(() => root.unmount());
+    container.remove();
+  };
+  return { container, unmount };
+}
+
+/** {@link renderTestWorkbench} 的选项。 */
+export interface TestWorkbenchView {
+  readonly locale?: Locale;
+  readonly platform?: PlatformCapabilities;
+  readonly keyboard?: KeyboardSettings;
+  /**
+   * 外壳 JS 播的动画（新卡出现、放大还原、浮岛）按不按「减少动态效果」来：默认按（`reduced`），只淡入淡出、不缩放不位移，
+   * 量位置、量大小的测试不用等动画播完；专门测动画的用例给 `full`。
+   */
+  readonly motion?: 'reduced' | 'full';
+  /** 浮岛上的软件更新入口（需求 0227）；不给就没有更新按钮。 */
+  readonly appUpdate?: AppUpdateEntry;
+  /** 安全模式页要的动作（需求 0267）；不给就不画那一排按钮。 */
+  readonly safeMode?: SafeModeActions;
+}
+
+/** 把整个工作台画出来；这条测试结束时卸掉界面、关掉运行时。 */
+export async function renderTestWorkbench(
+  runtime: WorkbenchRuntime,
+  view: TestWorkbenchView = {},
+): Promise<RenderedElement> {
+  if ((view.motion ?? 'reduced') === 'reduced') {
+    onTestFinished(preferReducedMotion());
+  }
+  const rendered = await renderIntoContainer(
+    <Workbench
+      runtime={runtime}
+      locale={view.locale ?? 'zh-CN'}
+      platform={view.platform ?? NO_CAPABILITIES}
+      keyboard={view.keyboard ?? MAC_KEYBOARD}
+      appUpdate={view.appUpdate}
+      safeMode={view.safeMode}
+    />,
+  );
+  onTestFinished(async () => {
+    // 用例停在拖动半路就结束的，拖动会话还在 window 上听着、body 上还标着正在拖：取消掉，不带进下一条用例
+    window.dispatchEvent(new PointerEvent('pointercancel'));
+    await rendered.unmount();
+    await runtime.dispose();
+  });
+  return rendered;
+}

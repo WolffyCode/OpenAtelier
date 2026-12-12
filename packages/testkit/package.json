@@ -6,13 +6,19 @@
     ".": "./src/index.ts",
     "./dom": "./src/dom/index.ts",
     "./node": "./src/node/index.ts",
-    "./e2e": "./src/e2e/index.ts"
+    "./e2e": "./src/e2e/index.ts",
+    "./page": "./src/page/index.ts"
   },
   "dependencies": {
     "@openatelier/client-core": "workspace:*",
     "@openatelier/config": "workspace:*",
     "@openatelier/protocol": "workspace:*",
     "@openatelier/sdk": "workspace:*",
+    "@openatelier/workbench": "workspace:*",
     "@playwright/test": "^1.65.2"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1"
   }
 }

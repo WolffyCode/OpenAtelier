@@ -96,6 +96,11 @@ export interface TestHook {
    * 页面这一份。
    */
   readonly sharedModules: Readonly<Record<SharedModuleName, object>>;
+  /**
+   * 插件经 `ctx.testing.expose` 交的测试接口，按插件 id（需求 0284）：每次读都是此刻交着的那几份；接口长什么样由插件自己定，
+   * 测试 `import type` 它的类型。
+   */
+  readonly plugins: Readonly<Record<string, object>>;
 }
 
 declare global {

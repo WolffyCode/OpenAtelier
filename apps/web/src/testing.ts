@@ -1,4 +1,4 @@
-import type { BuiltInPlugin } from '@openatelier/client-core';
+import { createPluginTestApis, type BuiltInPlugin } from '@openatelier/client-core';
 import { testPlugins } from 'virtual:openatelier/test-plugins';
 import type { LocalHostSource } from './desktop-bridge.ts';
 import { createStorageFaults } from './storage/test-storage.ts';
@@ -18,6 +18,9 @@ const NO_FIXTURES = 'none';
 export function builtInPluginsFor(search: string): readonly BuiltInPlugin[] {
   return new URLSearchParams(search).get(FIXTURES_PARAM) === NO_FIXTURES ? [] : testPlugins;
 }
+
+/** 插件经 `ctx.testing` 交的测试接口（需求 0284）：加载器往里记，测试钩子挂成 `openatelierTest.plugins`。 */
+export const pluginTestApis = createPluginTestApis();
 
 /** 这个页面的写失败注入器：先套在存储外面，再交给测试钩子。 */
 export const faults = createStorageFaults();

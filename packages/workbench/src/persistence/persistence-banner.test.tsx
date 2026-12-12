@@ -14,13 +14,8 @@ import {
 import type { CardId, TabId } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import {
-  activeCanvasIdOf,
-  createCardOfType,
-  renderWorkbench,
-  testNote,
-  testWorkbenchOptions,
-} from '../testing.tsx';
+import { activeCanvasIdOf, createCardOfType, renderWorkbench, testNote } from '../testing.tsx';
+import { testWorkbenchOptions } from '../kernel-page-testing.tsx';
 
 const TICKS = 30;
 const DEBOUNCE_MS = 300;

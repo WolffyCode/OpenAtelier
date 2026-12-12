@@ -4,6 +4,7 @@ import { createCard, plugLocalHost, startTestHost } from '@openatelier/testkit/e
 import {
   UI_ROLE_LABELS,
   uiRolePlugin,
+  uiRolePluginId,
   type HostProcess,
   type PlacedPluginRequest,
 } from '@openatelier/testkit/node';
@@ -97,6 +98,22 @@ test('V3：三个界面系统插件页面一起来就并行起，各挂一层；
     });
     const sidebarAt = Date.now();
     expect(sidebarAt - (firstFrameAt[0] ?? sidebarAt)).toBeGreaterThan(SIDEBAR_DELAY_MS / 2);
+  });
+});
+
+test('测试钩子经 ctx（需求 0284）：界面系统插件经 ctx.testing 交的接口，从 openatelierTest.plugins 按插件 id 拿得到', async ({
+  page,
+}) => {
+  await withUiHost([uiRolePlugin('canvas', V1)], async (host) => {
+    await openUiPage(page, host, { hasFixtures: false });
+    await expect(page.getByText(rootText('canvas', V1))).toBeAttached();
+    const label = await page.evaluate((pluginId) => {
+      const api: unknown = globalThis.openatelierTest?.plugins[pluginId];
+      const read: unknown =
+        typeof api === 'object' && api !== null ? Reflect.get(api, 'label') : undefined;
+      return typeof read === 'function' ? String(Reflect.apply(read, api, [])) : undefined;
+    }, uiRolePluginId('canvas'));
+    expect(label).toBe(rootText('canvas', V1));
   });
 });
 

@@ -1,27 +1,17 @@
 import {
-  PluginTable,
   CARD_GAP,
   type Camera,
   type CanvasHandle,
   type CardState,
   type CreateBlankCardInput,
-  createClientRoot,
-  createMemoryPage,
   HOME_CAMERA,
   screenPointOf,
   startWorkbench,
-  type StoragePlatform,
   VISIBLE_COLS,
-  type WorkbenchOptions,
   type WorkbenchRuntime,
   type WorldPoint,
   type WorldRect,
 } from '@openatelier/client-core';
-import {
-  createTestLocalHost,
-  createTestPageLoader,
-  TEST_APP,
-} from '@openatelier/client-core/testing';
 import {
   defineCardType,
   defineComponent,
@@ -31,24 +21,26 @@ import {
   type CanvasId,
   type CardId,
   type Context,
-  type KeyboardSettings,
   type Locale,
   type ModelHandleOf,
-  type PlatformCapabilities,
   type TabId,
 } from '@openatelier/sdk';
-import { captureDocumentFocus } from './focus-return.ts';
 import { LocaleProvider, TextArea, useModelState, webView, type ViewProps } from '@openatelier/ui';
-import { act, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { preferReducedMotion } from '@openatelier/testkit/dom';
-import { expect, onTestFinished } from 'vitest';
+import type { ReactNode } from 'react';
+import { expect } from 'vitest';
 import { locators, page, type Locator } from 'vitest/browser';
-import type { AppUpdateEntry } from './app-update/app-update-context.ts';
-import type { SafeModeActions } from './safe-mode/safe-mode-actions.ts';
+import {
+  MAC_KEYBOARD,
+  NO_CAPABILITIES,
+  renderIntoContainer,
+  renderTestWorkbench,
+  startTestKernel,
+  testWorkbenchOptions,
+  type RenderedElement,
+  type TestWorkbenchView,
+} from './kernel-page-testing.tsx';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
 import { WorkbenchProviders } from './workbench-providers.tsx';
-import { Workbench } from './workbench.tsx';
 import { prefKeyOf, SHELL_PREFS_OWNER } from './prefs.ts';
 
 // 只给 workbench 自己的组件测试用：一个最小的便签组件、一个起好运行时并挂上界面的工具
@@ -108,58 +100,15 @@ export const testNote = {
   }),
 };
 
-const NO_CAPABILITIES: PlatformCapabilities = { has: () => false };
-const MAC_KEYBOARD: KeyboardSettings = { platform: 'mac', overrides: {} };
-
-/** {@link renderWorkbench} 渲染出来的工作台里，网格一格的像素大小。 */
-/**
- * 工作台测试用的启动参数：每次一个新的根上下文；存储默认用一份新的内存版（写入要手动推进调度，
- * 大多数界面测试不看存储），要测存储的界面时传进自己的。
- */
-export function testWorkbenchOptions(
-  platform: StoragePlatform = createMemoryPage().platform,
-): WorkbenchOptions {
-  return {
-    root: createClientRoot(),
-    pluginTable: new PluginTable(),
-    firstCanvas: { name: '画布 1', icon: 'code' },
-    unreadableCanvas: { name: '读不出来的画布', icon: 'alert' },
-    platform,
-    app: TEST_APP,
-    isUserGesture: () => isInTestGesture,
-    captureFocus: captureDocumentFocus,
-  };
-}
-
 /**
  * 起一个连着假本机 host 的工作台，登记好便签卡片：假 host 和插件加载器在工作台之前就位（页面入口也是这个顺序），测试经
  * `pages.install` 装插件、经 `host` 改注册表。
  */
 export async function startWorkbenchWithLocalHost() {
-  const options = testWorkbenchOptions();
-  const host = createTestLocalHost({ root: options.root });
-  const pages = createTestPageLoader({
-    root: options.root,
-    pluginTable: options.pluginTable,
-    host,
-  });
-  const runtime = await startWorkbench(options);
-  runtime.components.register(testNote.component);
-  runtime.cardTypes.register(testNote.cardType);
-  return { options, host, pages, runtime };
-}
-
-// 真入口按最近 1 秒的真点击、按键算（apps/web 的 user-gesture.ts）；界面测试里用 asUserGesture 明说哪一段算
-let isInTestGesture = false;
-
-/** 让 `work` 里发起的打开请求算「用户亲手开的」（需求 0190）：镜头跟过去，不出边缘提示。 */
-export async function asUserGesture<T>(work: () => Promise<T>): Promise<T> {
-  isInTestGesture = true;
-  try {
-    return await work();
-  } finally {
-    isInTestGesture = false;
-  }
+  const kernel = await startTestKernel();
+  kernel.runtime.components.register(testNote.component);
+  kernel.runtime.cardTypes.register(testNote.cardType);
+  return kernel;
 }
 
 /** 测试窗口里一格多大：画布区按它倒推，开卡时插件的格子按它换成像素。 */
@@ -187,34 +136,9 @@ async function startTestRuntime(): Promise<WorkbenchRuntime> {
   return runtime;
 }
 
-// React 只在这个全局开关打开时认 act；只在包着 act 的那一下打开，
-// 免得用户事件、定时器引起的更新也要求包 act
-async function actInTestEnvironment(work: () => void | Promise<void>): Promise<void> {
-  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-  try {
-    await act(work);
-  } finally {
-    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false);
-  }
-}
-
-interface Rendered {
+/** 画出来的工作台：运行时、放它的元素、卸掉它的函数。 */
+interface Rendered extends RenderedElement {
   readonly runtime: WorkbenchRuntime;
-  readonly container: HTMLElement;
-  readonly unmount: () => Promise<void>;
-}
-
-async function renderIntoContainer(element: ReactNode): Promise<Omit<Rendered, 'runtime'>> {
-  const container = document.createElement('div');
-  container.style.height = '600px';
-  document.body.append(container);
-  const root = createRoot(container);
-  await actInTestEnvironment(() => root.render(element));
-  const unmount = async (): Promise<void> => {
-    await actInTestEnvironment(() => root.unmount());
-    container.remove();
-  };
-  return { container, unmount };
 }
 
 /** 把一段界面挂在工作台的上下文里渲染出来；返回运行时和卸载函数。 */
@@ -238,43 +162,11 @@ export async function renderInWorkbench(
  * 这条测试结束时卸掉界面、关掉运行时。
  */
 export async function renderWorkbench(
-  options: {
-    readonly runtime?: WorkbenchRuntime;
-    readonly locale?: Locale;
-    readonly platform?: PlatformCapabilities;
-    readonly keyboard?: KeyboardSettings;
-    /**
-     * 外壳 JS 播的动画（新卡出现、放大还原、浮岛）按不按「减少动态效果」来：默认按（`reduced`），只淡入淡出、不缩放不位移，
-     * 量位置、量大小的测试不用等动画播完；专门测动画的用例给 `full`。
-     */
-    readonly motion?: 'reduced' | 'full';
-    /** 浮岛上的软件更新入口（需求 0227）；不给就没有更新按钮。 */
-    readonly appUpdate?: AppUpdateEntry;
-    /** 安全模式页要的动作（需求 0267）；不给就不画那一排按钮。 */
-    readonly safeMode?: SafeModeActions;
-  } = {},
+  options: TestWorkbenchView & { readonly runtime?: WorkbenchRuntime } = {},
 ): Promise<Rendered> {
   await page.viewport(WORKBENCH_VIEWPORT.width, WORKBENCH_VIEWPORT.height);
-  if ((options.motion ?? 'reduced') === 'reduced') {
-    onTestFinished(preferReducedMotion());
-  }
   const runtime = options.runtime ?? (await startTestRuntime());
-  const rendered = await renderIntoContainer(
-    <Workbench
-      runtime={runtime}
-      locale={options.locale ?? 'zh-CN'}
-      platform={options.platform ?? NO_CAPABILITIES}
-      keyboard={options.keyboard ?? MAC_KEYBOARD}
-      appUpdate={options.appUpdate}
-      safeMode={options.safeMode}
-    />,
-  );
-  onTestFinished(async () => {
-    // 用例停在拖动半路就结束的，拖动会话还在 window 上听着、body 上还标着正在拖：取消掉，不带进下一条用例
-    window.dispatchEvent(new PointerEvent('pointercancel'));
-    await rendered.unmount();
-    await runtime.dispose();
-  });
+  const rendered = await renderTestWorkbench(runtime, options);
   return { runtime, ...rendered };
 }
 

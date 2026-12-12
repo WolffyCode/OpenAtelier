@@ -21,9 +21,9 @@ import {
   placeCard,
   renderWorkbench,
   TEST_GRID,
-  testWorkbenchOptions,
   waitForNextWheelGesture,
 } from '../testing.tsx';
+import { testWorkbenchOptions } from '../kernel-page-testing.tsx';
 
 const TEST_CELL = { w: TEST_GRID.colPx, h: TEST_GRID.rowPx };
 const SMALL_CARD = { x: 12, y: 12, w: 228, h: 308 };

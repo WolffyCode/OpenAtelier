@@ -47,9 +47,11 @@ const CORE_PACKAGE_DEPENDENCIES: Readonly<Record<string, readonly string[]>> = {
   [SDK]: [PROTOCOL, CONFIG],
   [CLIENT_CORE]: [PROTOCOL, CONFIG, SDK],
   [UI]: [PROTOCOL, SDK],
-  // testkit 只在设置的系统页签的测试里用（需求 0235）：它们照插件的写法测模型
+  // testkit 只在设置的系统页签的测试里用（需求 0235）：它们照插件的写法测模型。跟下面 testkit → workbench 成一个只在测试里的环，
+  // 0269 把设置搬成插件、带走这些测试时删掉这一项（需求 0284）
   [WORKBENCH]: [PROTOCOL, CONFIG, SDK, CLIENT_CORE, UI, TESTKIT],
-  [TESTKIT]: [PROTOCOL, CONFIG, SDK, CLIENT_CORE],
+  // testkit/page 在浏览器单测里起内核页面、装系统插件（需求 0284）：内核页面的夹具在 workbench 的 testing 子路径
+  [TESTKIT]: [PROTOCOL, CONFIG, SDK, CLIENT_CORE, WORKBENCH],
   [HOST_CORE]: [PROTOCOL, CONFIG, SDK],
 };
 const PLUGIN_DEPENDENCIES: readonly string[] = [SDK, UI, TESTKIT];

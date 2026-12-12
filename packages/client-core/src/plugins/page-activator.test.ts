@@ -25,6 +25,7 @@ import { createClientRoot } from '../runtime/workbench-runtime.ts';
 import type { BuiltInPlugin } from './page-activator.ts';
 import { startPagePlugins } from './page-plugins.ts';
 import { PluginTable } from './plugin-table.ts';
+import { createPluginTestApis, type PluginTestApis } from './plugin-test-apis.ts';
 import {
   memoryPrefs,
   provideTestPageKernel,
@@ -48,7 +49,11 @@ const MICROTASK_TICKS = 10;
 type Order = 'hosts-first' | 'activator-first';
 const ORDERS: readonly Order[] = ['hosts-first', 'activator-first'];
 
-function startWired(order: Order = 'hosts-first', builtIn: readonly BuiltInPlugin[] = []) {
+function startWired(
+  order: Order = 'hosts-first',
+  builtIn: readonly BuiltInPlugin[] = [],
+  testing?: PluginTestApis,
+) {
   const root = createClientRoot();
   const modules = new Map<string, unknown>();
   const unreachable = new Set<string>();
@@ -79,6 +84,7 @@ function startWired(order: Order = 'hosts-first', builtIn: readonly BuiltInPlugi
     isUserGesture: () => false,
     uiGroup: recorder.parts,
     prefsOf: memoryPrefs(),
+    ...(testing === undefined ? {} : { testing }),
   });
   const kit = early ?? connect();
   let seq = 0;
@@ -541,8 +547,8 @@ describe('起不来的报给 host（需求 0242、0250）', () => {
 });
 
 // 两个个人插件 alice.board、alice.notes 都起好，记下各自拿到的 ctx
-async function startTwoPlugins() {
-  const wired = startWired();
+async function startTwoPlugins(testing?: PluginTestApis) {
+  const wired = startWired('hosts-first', [], testing);
   const contexts = new Map<string, Context>();
   const remember = (id: string) => (ctx: Context) => {
     contexts.set(id, ctx);
@@ -587,6 +593,35 @@ describe('前端部分的 ctx（需求 0248 A3）', () => {
     await wired.activator.whenSettled();
     await wired.activator.trigger(board.condition);
     expect(contexts.get('alice.board')?.prefs.initial).toEqual({ minimap: true });
+    expectNoErrors(wired);
+  });
+
+  test('ctx.testing（需求 0284）：交的接口按插件 id 记着；撤了、插件停了就没了；同一个插件交两次抛', async () => {
+    const apis = createPluginTestApis();
+    const { wired, contexts, board } = await startTwoPlugins(apis);
+    const boardTesting = contexts.get('alice.board')?.testing;
+    const withdraw = boardTesting?.expose({ name: '看板' });
+    contexts.get('alice.notes')?.testing?.expose({ name: '笔记' });
+    expect(apis.current()).toEqual({
+      'alice.board': { name: '看板' },
+      'alice.notes': { name: '笔记' },
+    });
+    expect(() => boardTesting?.expose({ name: '又一份' })).toThrow('已经交着测试接口了');
+    withdraw?.();
+    expect(Object.keys(apis.current())).toEqual(['alice.notes']);
+    boardTesting?.expose({ name: '看板' });
+    // 插件停了：它交的跟着撤
+    wired.push([], [board.entry.id]);
+    await wired.activator.whenSettled();
+    expect(Object.keys(apis.current())).toEqual(['alice.notes']);
+    expectNoErrors(wired);
+  });
+
+  test('ctx.testing（需求 0284）：加载器没给测试接口表（正式构建）时是 undefined，读它不抛', async () => {
+    const { wired, contexts } = await startTwoPlugins();
+    for (const ctx of contexts.values()) {
+      expect(ctx.testing).toBeUndefined();
+    }
     expectNoErrors(wired);
   });
 });

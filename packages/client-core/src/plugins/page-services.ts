@@ -23,7 +23,7 @@ import {
   type PageServiceFacade,
   type RulePlugin,
 } from '@openatelier/sdk';
-import { boundToFiber } from '@openatelier/sdk/fiber-bound';
+import { boundToFiber, effectOnFiber } from '@openatelier/sdk/fiber-bound';
 import { Service, type Context, type Fiber } from 'cordis';
 import { z } from 'zod';
 import { requireGestureIfAsked } from './gesture-rule.ts';
@@ -64,6 +64,12 @@ function refused(message: string): RemoteError {
   return new RemoteError({ code: 'PERMISSION_DENIED', message });
 }
 
+/** 中介核规矩要的那个插件：规矩看的身份和要用的服务，加上这一代的版本和代数（内核服务按调用方建实现时按它认换代，需求 0284）。 */
+export interface PagePlugin extends RulePlugin {
+  readonly version: string;
+  readonly generation: number;
+}
+
 /** 页面门面要的外面几样。 */
 export interface PageServicesParts {
   /** 到各台 host 的连接（`ctx.hosts`）；还没装上时没有。 */
@@ -71,7 +77,7 @@ export interface PageServicesParts {
   /** 此刻是不是在用户亲手的一次点击、按键里（入口给的 `isUserGesture`）。 */
   readonly isUserGesture: () => boolean;
   /** 现在登记着的这个插件：是谁、哪一种、清单里要什么。不在了回 undefined。 */
-  readonly pluginOf: (id: PluginId) => RulePlugin | undefined;
+  readonly pluginOf: (id: PluginId) => PagePlugin | undefined;
   /** 内核页面侧服务的提供方表（需求 0264）；工作台还没起来时没有。 */
   readonly shell: () => ShellServices | undefined;
 }
@@ -116,7 +122,7 @@ export class PageServices {
   }
 
   /**
-   * 这个插件用一个页面侧服务的门面（需求 0264）：种类每次调用时按这一代的插件取。
+   * 这个插件用一个页面侧服务的门面（需求 0264）：调用方（id 和种类，需求 0284）每次调用时按这一代的插件取。
    * @throws 名字不在它的 `requires.services` 里、工作台还没起来时
    */
   pageFacadeFor<Api extends object>(id: PluginId, contract: PageContract<Api>): PageFacade<Api>;
@@ -133,7 +139,10 @@ export class PageServices {
     if (cached !== undefined) {
       return cached;
     }
-    const facade = shell.facade(contract, () => this.pluginNow(id).kind);
+    const facade = shell.facade(contract, () => {
+      const { kind, version, generation } = this.pluginNow(id);
+      return { id, kind, version, generation };
+    });
     this.pageFacades.set(key, facade);
     return facade;
   }
@@ -205,7 +214,7 @@ export class PageServices {
     }
   }
 
-  private pluginNow(id: PluginId): RulePlugin {
+  private pluginNow(id: PluginId): PagePlugin {
     const plugin = this.parts.pluginOf(id);
     if (plugin === undefined) {
       throw new Error(`插件 ${id} 已经不在了`);
@@ -361,14 +370,11 @@ class PluginServicesService extends Service implements PluginServices {
 
   provide<Api extends object>(contract: PageContract<Api>, implementation: Api): () => void {
     // 记在调用方的 fiber 上：插件停了（含起到一半作废）跟着撤
-    const dispose = this.ctx.effect(
+    return effectOnFiber(
+      this.ctx,
       () => this.broker.provideFor(this.pluginId, contract, implementation),
-      'services.provide',
+      { label: 'services.provide', logName: 'services' },
     );
-    return () => {
-      const disposing: Promise<void> | undefined = dispose();
-      disposing?.catch((error: unknown) => this.ctx.logger('services').error(error));
-    };
   }
 
   // 页面侧门面上只有 onStatus 一定是订阅：记在调用方的 fiber 上，插件停了自动退；接口里的订阅由提供方各自管
@@ -376,14 +382,11 @@ class PluginServicesService extends Service implements PluginServices {
     const facade = this.broker.pageFacadeFor(this.pluginId, contract);
     return {
       ...facade,
-      onStatus: (listener) => {
-        const dispose = this.ctx.effect(() => facade.onStatus(listener), 'services.onStatus');
-        return () => {
-          // fiber 先停了再来退订，cordis 回的是 undefined 而不是 Promise
-          const disposing: Promise<void> | undefined = dispose();
-          disposing?.catch((error: unknown) => this.ctx.logger('services').error(error));
-        };
-      },
+      onStatus: (listener) =>
+        effectOnFiber(this.ctx, () => facade.onStatus(listener), {
+          label: 'services.onStatus',
+          logName: 'services',
+        }),
     };
   }
 }
