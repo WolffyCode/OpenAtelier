@@ -26,11 +26,9 @@ const IMAGE_ROLE = 'img';
 const ALERT_ROLE = 'alert';
 const MENU_POPUP = 'menu';
 const COLUMN_SCOPE = 'col';
-const CHEVRON_ICON = 'chevron-right';
 const SELECT_ICON = 'chevron-down';
 const SELECT_ICON_SIZE = 13;
 const MENU_GAP = 4;
-const CHEVRON_SIZE = 15;
 const PANE_SELECTOR = '[data-settings-pane]';
 const HALF = 2;
 // 亮一下：先亮着给眼睛找到，再慢慢退掉
@@ -104,19 +102,6 @@ export function SettingsTitle(props: {
       <h2>{props.title}</h2>
       {props.aside === undefined ? null : <span className={styles.aside}>{props.aside}</span>}
     </header>
-  );
-}
-
-/** 一组设置；标题可以不写。 */
-export function SettingsSection(props: {
-  readonly title?: string | undefined;
-  readonly children: ReactNode;
-}): ReactNode {
-  return (
-    <section>
-      {props.title === undefined ? null : <h3 className={styles.sectionTitle}>{props.title}</h3>}
-      {props.children}
-    </section>
   );
 }
 
@@ -308,51 +293,6 @@ export function SettingsTableDetail(props: { readonly children: ReactNode }): Re
     <tr ref={detailRef} className={styles.tableDetail}>
       <td colSpan={columnCount}>{props.children}</td>
     </tr>
-  );
-}
-
-// 从搜索跳过来时这一行可能在很下面；点它、用方向键走到它时本来就看得见，不动
-function useShowWhenCurrent(rowRef: RefObject<HTMLElement | null>, isCurrent: boolean): void {
-  useEffect(() => {
-    const row = rowRef.current;
-    const pane = row?.closest(PANE_SELECTOR) ?? null;
-    if (!isCurrent || row === null || pane === null) {
-      return;
-    }
-    const paneBox = pane.getBoundingClientRect();
-    const rowBox = row.getBoundingClientRect();
-    const isShown = rowBox.top >= paneBox.top && rowBox.bottom <= paneBox.bottom;
-    if (!isShown) {
-      scrollPaneTo(row);
-    }
-  }, [rowRef, isCurrent]);
-}
-
-/** 点了往右开下一张的一行；`isCurrent` 是右边正开着它。 */
-export function SettingsLinkRow(props: {
-  readonly title: ReactNode;
-  readonly description?: ReactNode;
-  readonly isCurrent: boolean;
-  readonly onSelect: () => void;
-  /** 箭头左边放的东西。 */
-  readonly children?: ReactNode;
-}): ReactNode {
-  const rowRef = useRef<HTMLButtonElement>(null);
-  useShowWhenCurrent(rowRef, props.isCurrent);
-  return (
-    <button
-      ref={rowRef}
-      type={PLAIN_BUTTON}
-      className={joinClassNames(styles.row, styles.linkRow)}
-      aria-current={props.isCurrent}
-      onClick={props.onSelect}
-    >
-      <RowText title={props.title} description={props.description} />
-      <span className={styles.rowEnd}>{props.children}</span>
-      <span className={styles.chevron}>
-        <Icon name={CHEVRON_ICON} size={CHEVRON_SIZE} />
-      </span>
-    </button>
   );
 }
 

@@ -50,7 +50,6 @@ export { startRelay, type Relay } from './relay.ts';
 export { waitUntil } from './waiting.ts';
 export {
   newTestSigningKey,
-  TEST_MARKET_APP_VERSION,
   TEST_SIGNING_KEY_PEM,
   TEST_SIGNING_PUBLIC_KEY,
   testTrustEnvironmentOf,
