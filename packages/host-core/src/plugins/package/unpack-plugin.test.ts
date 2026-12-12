@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { afterEach, describe, expect, test } from 'vitest';
-import { MAX_UNPACKED_BYTES, MAX_UNPACKED_FILES, unpackPluginPackage } from './unpack-plugin.ts';
+import {
+  MAX_MANIFEST_BYTES,
+  MAX_UNPACKED_BYTES,
+  MAX_UNPACKED_FILES,
+  readPackageManifest,
+  unpackPluginPackage,
+} from './unpack-plugin.ts';
 import { writeZip } from './zip.ts';
 
 const METHOD_STORE = 0;
@@ -245,6 +251,14 @@ describe('拆插件包（需求 0241）', () => {
       });
     });
 
+    test('产物清单写的长度超过清单的上限（需求 0279 一审 S2）：一算就拒', async () => {
+      expect(await rejectionOf([{ name: 'plugin.json', size: MAX_MANIFEST_BYTES + 1 }])).toEqual({
+        code: 'bad-package',
+        reason: 'too-large',
+        leftovers: [],
+      });
+    });
+
     test('文件数超过上限', async () => {
       const entries = Array.from({ length: MAX_UNPACKED_FILES + 1 }, (_, index) => ({
         name: `f/${String(index)}`,
@@ -359,5 +373,47 @@ describe('拆插件包（需求 0241）', () => {
         params: { reason: 'bad-zip' },
       });
     });
+  });
+});
+
+/** 只读一个手搭包的产物清单（sha256 现算、对得上）：回诊断码、原因和暂存目录里剩下的。 */
+async function manifestReading(entries: readonly RawEntry[]) {
+  const directory = await scratch();
+  const bytes = rawZip(entries);
+  const file = join(directory, '种子 包.oaplugin');
+  await writeFile(file, bytes);
+  const staging = join(directory, '暂存 目录');
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const result = await readPackageManifest(file, staging, sha256);
+  const leftovers = await readdir(staging).catch(() => []);
+  const params = result.ok ? undefined : result.problem.params;
+  return { code: result.ok ? 'ok' : result.problem.code, reason: params?.['reason'], leftovers };
+}
+describe('只读包里的产物清单（需求 0279）', () => {
+  test('plugin.json 不是普通文件（符号链接）：不读，回 bad-manifest', async () => {
+    expect(
+      await manifestReading([
+        { name: 'plugin.json', data: Buffer.from('/etc/passwd'), mode: SYMLINK_MODE },
+      ]),
+    ).toEqual({ code: 'bad-package', reason: 'bad-manifest', leftovers: [] });
+  });
+
+  test('plugin.json 写的长度超过清单的上限：不解，回 too-large', async () => {
+    expect(await manifestReading([{ name: 'plugin.json', size: MAX_MANIFEST_BYTES + 1 }])).toEqual({
+      code: 'bad-package',
+      reason: 'too-large',
+      leftovers: [],
+    });
+  });
+
+  test('没有 plugin.json、读不懂：回 bad-manifest，暂存目录不留东西', async () => {
+    expect(await manifestReading([{ name: 'page.js' }])).toEqual({
+      code: 'bad-package',
+      reason: 'bad-manifest',
+      leftovers: [],
+    });
+    expect(
+      await manifestReading([{ name: 'plugin.json', data: Buffer.from('不是 JSON') }]),
+    ).toEqual({ code: 'bad-package', reason: 'bad-manifest', leftovers: [] });
   });
 });

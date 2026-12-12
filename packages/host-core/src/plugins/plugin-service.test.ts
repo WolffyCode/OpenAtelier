@@ -205,6 +205,7 @@ async function startPlugins(
     loadProblems: options.loadProblems ?? [],
     store: undefined,
     isSafeMode: options.isSafeMode ?? false,
+    requiredRoles: [],
     timers: new RecordingTimers(),
     ...(options.repoPlugins === undefined ? {} : { repoPlugins: options.repoPlugins }),
     config,

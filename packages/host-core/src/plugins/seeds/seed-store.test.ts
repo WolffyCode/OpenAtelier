@@ -346,3 +346,55 @@ describe('启动时按种子装、换（需求 0268）', () => {
     expect(warnings.join('\n')).toContain('安装包里没有这一版');
   });
 });
+
+describe('这个软件要哪些角色（需求 0279）', () => {
+  test('种子包产物清单里的 uiRole，按画布、侧边栏、设置排；不担角色的不算；读一次以后都是这一份', async () => {
+    const seedsDirectory = join(root, 'app-1');
+    await writeSeeds(seedsDirectory, [
+      { id: 'openatelier.test-settings', version: V1, uiRole: 'settings' },
+      { id: CANVAS, version: V1, uiRole: 'canvas' },
+      { id: 'openatelier.test-service', version: V1 },
+    ]);
+    const app = openApp(seedsDirectory);
+    const roles = await app.seeds.requiredRoles(app.store);
+    expect(roles).toEqual(['canvas', 'settings']);
+    await rm(seedsDirectory, { recursive: true });
+    expect(await app.seeds.requiredRoles(app.store)).toBe(roles);
+    expect(await readdir(app.store.paths.staging)).toEqual([]);
+    expect(warnings).toEqual([]);
+  });
+
+  test('一个包的 sha256 对不上：不算它，记一条警告，别的照算', async () => {
+    const seedsDirectory = join(root, 'app-1');
+    await writeSeeds(seedsDirectory, [
+      { id: CANVAS, version: V1, uiRole: 'canvas', isCorrupted: true },
+      { id: SIDEBAR, version: V1, uiRole: 'sidebar' },
+    ]);
+    const app = openApp(seedsDirectory);
+    expect(await app.seeds.requiredRoles(app.store)).toEqual(['sidebar']);
+    expect(
+      warnings.some((line) => line.includes(CANVAS) && line.includes('package-mismatch')),
+    ).toBe(true);
+  });
+
+  test('暂存目录建不了（plugins/ 没权限这类）：不挡 host 起来，记一条警告，当什么都不缺（一审 S3）', async () => {
+    const seedsDirectory = join(root, 'app-1');
+    await writeSeeds(seedsDirectory, [{ id: CANVAS, version: V1, uiRole: 'canvas' }]);
+    const app = openApp(seedsDirectory);
+    const unwritable = {
+      paths: app.store.paths,
+      ensureStaging: async (): Promise<void> => {
+        throw Object.assign(new Error('EACCES: 没权限'), { code: 'EACCES' });
+      },
+    };
+    expect(await app.seeds.requiredRoles(unwritable)).toEqual([]);
+    expect(warnings.some((line) => line.includes('EACCES'))).toBe(true);
+  });
+
+  test('种子清单的签名不对：当没有种子，什么都不算缺', async () => {
+    const seedsDirectory = join(root, 'app-1');
+    await writeSeeds(seedsDirectory, [{ id: CANVAS, version: V1, uiRole: 'canvas' }], OTHER_KEY);
+    const app = openApp(seedsDirectory);
+    expect(await app.seeds.requiredRoles(app.store)).toEqual([]);
+  });
+});

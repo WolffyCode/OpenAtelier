@@ -12,6 +12,7 @@ import {
   type RegistryEntry,
   UI_STEPS,
   type UiGroup,
+  type UiRole,
   type UiStep,
 } from '@openatelier/protocol';
 import type { PluginCaller, PluginSelf } from '@openatelier/sdk';
@@ -74,6 +75,8 @@ interface PluginServiceParts {
   readonly repoPlugins?: Pick<RepoPluginSource, 'watch'>;
   /** 安全模式：个人插件一个都不登记，配置不动。 */
   readonly isSafeMode: boolean;
+  /** 这个软件要哪些界面角色（种子算的，需求 0279），版本组照它下发。 */
+  readonly requiredRoles: readonly UiRole[];
   readonly config: HostConfigService;
   /** 插件在 `shared` 里声明的状态登记在这里。 */
   readonly state: HostStateService;
@@ -217,6 +220,7 @@ export class PluginService {
       isProvenByPage: (id) => this.rolePlugins().some((plugin) => plugin.id === id),
     });
     this.uiGroups = new UiGroups({
+      requiredRoles: parts.requiredRoles,
       rolePlugins: () => this.rolePlugins(),
       stepOf: (id) => this.stepOf(id),
       notePageStart: (report, provesVersion) => this.activator.notePageStart(report, provesVersion),

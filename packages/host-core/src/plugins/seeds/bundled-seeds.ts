@@ -11,6 +11,8 @@ import {
   type ProductManifest,
   type SeedPlugin,
   type Seeds,
+  type UiRole,
+  UI_ROLES,
 } from '@openatelier/protocol';
 import type { Logger } from 'cordis';
 import { systemErrorCodeOf } from '../../fs/fs-errors.ts';
@@ -18,6 +20,7 @@ import { messageOf } from '../../remote/errors.ts';
 import { isSignedBy, signatureOf } from '../../updates/release-signing.ts';
 import { type FetchedPlugin, verifyUnpackedPlugin } from '../market/fetch-verified.ts';
 import { type PackageExpectation, unpackPluginPackage } from '../package/plugin-package.ts';
+import { readPackageManifest } from '../package/unpack-plugin.ts';
 import type { BundledPlacer, PluginStore } from '../store/plugin-store.ts';
 
 /** 读安装包里的种子要的东西。 */
@@ -90,6 +93,7 @@ export async function readSeedsIn(
 export class BundledSeeds implements BundledPlacer {
   private readonly options: BundledSeedsOptions;
   private reading: Promise<SeedsReading> | undefined;
+  private roles: Promise<readonly UiRole[]> | undefined;
 
   constructor(options: BundledSeedsOptions) {
     this.options = options;
@@ -99,6 +103,16 @@ export class BundledSeeds implements BundledPlacer {
   read(): Promise<SeedsReading> {
     this.reading ??= readSeedsIn(this.options);
     return this.reading;
+  }
+
+  /**
+   * 这个软件要哪些界面角色（版本组的 `requiredRoles`，需求 0279）：种子包产物清单里的 `uiRole`（只有系统插件能担），按 {@link UI_ROLES} 的顺序。
+   * 第一次调时读，之后都是这一份。每个包先比 sha256（跟核过签名的种子清单对），再只读包里的 `plugin.json`：只用来算缺什么，
+   * 不拿来装。种子清单读不出时是空的；一个包对不上、读不了只记一条警告、不算它。
+   */
+  requiredRoles(store: UnpackTarget): Promise<readonly UiRole[]> {
+    this.roles ??= this.readRoles(store);
+    return this.roles;
   }
 
   /** 种子清单里这个插件的那一条；清单读不出、没带它是 undefined。 */
@@ -190,5 +204,52 @@ export class BundledSeeds implements BundledPlacer {
       return verified;
     }
     return { ...verified, directory: unpacked.directory };
+  }
+
+  // 读盘出错（暂存目录建不了这类）不让 host 起不来：记一条警告，当什么都不缺（一审 S3）
+  private async readRoles(store: UnpackTarget): Promise<readonly UiRole[]> {
+    const reading = await this.read();
+    if (!reading.ok) {
+      return [];
+    }
+    try {
+      await store.ensureStaging();
+    } catch (error) {
+      this.options.logger.warn('算这个软件要哪些界面角色时建不了暂存目录：%s', messageOf(error));
+      return [];
+    }
+    const roles = new Set<UiRole>();
+    for (const seed of reading.seeds.plugins) {
+      const role = await this.roleOf(store, seed);
+      if (role !== undefined) {
+        roles.add(role);
+      }
+    }
+    return UI_ROLES.filter((role) => roles.has(role));
+  }
+
+  // 读不了、对不上的这一个不算：缺了它的角色，安全模式页最多少报一个「缺」，不挡启动
+  private async roleOf(store: UnpackTarget, seed: SeedPlugin): Promise<UiRole | undefined> {
+    try {
+      const read = await readPackageManifest(
+        join(this.options.directory, seed.file.name),
+        store.paths.staging,
+        seed.file.sha256,
+      );
+      if (!read.ok) {
+        this.options.logger.warn(
+          '种子 %s %s 读不出产物清单：%s',
+          seed.id,
+          seed.version,
+          read.problem.code,
+        );
+        return undefined;
+      }
+      // 清单的规矩只许系统插件担角色，读到的 uiRole 一定是系统插件的
+      return read.manifest.uiRole;
+    } catch (error) {
+      this.options.logger.warn('种子 %s %s 读不了：%s', seed.id, seed.version, messageOf(error));
+      return undefined;
+    }
   }
 }

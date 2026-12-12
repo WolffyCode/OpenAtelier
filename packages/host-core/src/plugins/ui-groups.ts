@@ -1,6 +1,5 @@
 import {
   UI_RELOADS_PER_LAUNCH,
-  UI_ROLES,
   UI_STEPS,
   type UiStep,
   type PluginDiagnosticInfo,
@@ -32,6 +31,8 @@ type PluginGeneration = Pick<RolePlugin, 'id' | 'version' | 'generation'>;
 
 /** {@link UiGroups} 要插件服务给的。 */
 export interface UiGroupParts {
+  /** 这个软件要哪些角色（安装包带的种子算的，需求 0279）；没带种子是空的。跟装没装、起没起来无关。 */
+  readonly requiredRoles: readonly UiRole[];
   /** 现在登记着、担角色的插件。 */
   readonly rolePlugins: () => readonly RolePlugin[];
   /** 这个插件这次用的是哪一步。 */
@@ -122,11 +123,10 @@ export class UiGroups {
         step: await this.parts.stepOf(plugin.id),
       })),
     );
-    const roles = new Set(plugins.map(({ role }) => role));
     const group: UiGroup = {
       groupId: this.parts.newGroupId(),
       plugins,
-      requiredRoles: UI_ROLES.filter((role) => roles.has(role)),
+      requiredRoles: [...this.parts.requiredRoles],
       reloadsLeft: record.reloadsLeft,
     };
     const canvas = plugins.find(({ role }) => role === 'canvas');

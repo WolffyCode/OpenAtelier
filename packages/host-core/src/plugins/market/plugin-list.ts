@@ -121,6 +121,11 @@ function describedBy(view: PluginView): Record<string, unknown> {
   };
 }
 
+// 界面系统插件担的角色（需求 0279）：装着的看自己的产物清单，没装的看总清单条目
+function roleOf(view: PluginView): string | undefined {
+  return view.manifest === undefined ? view.entry?.role : view.manifest.uiRole;
+}
+
 function contributesOf(view: PluginView): MarketPlugin['contributes'] {
   const { manifest, entry } = view;
   if (manifest === undefined) {
@@ -259,6 +264,7 @@ export function marketPluginOf(view: PluginView): MarketPlugin {
       id: view.id,
       ...describedBy(view),
       kind: kindOf(view),
+      role: roleOf(view),
       ...installedFieldsOf(view),
       bundledVersion: view.bundledVersion ?? null,
       latest: view.latest,

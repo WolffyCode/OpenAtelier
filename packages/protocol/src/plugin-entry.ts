@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { displayTextSchema } from './display-text.ts';
+import { uiRoleSchema } from './plugin-kinds.ts';
 import {
   pluginApiUsageSchema,
   pluginCapabilitySchema,
@@ -29,6 +30,8 @@ export const pluginEntrySchema = z.object({
   /** 按平台分；骨架只有 `any`。 */
   files: z.record(z.string(), pluginEntryFileSchema),
   kind: z.enum(['system', 'official']),
+  /** 界面系统插件担的角色（产物清单的 `uiRole`，需求 0279）：安全模式页按它找缺的角色该装哪个；别的插件没有。 */
+  role: uiRoleSchema.optional(),
   name: displayTextSchema,
   description: displayTextSchema.optional(),
   icon: z.string().optional(),

@@ -17,9 +17,10 @@ export interface StateFiles {
   /**
    * 整份换掉：先写同目录的临时文件再改名，不会留下写了一半的文件。新建的文件只有自己能读写（0600）；
    * 所在的目录（状态目录下 `<插件 id>/` 这一级和状态目录本身）没有就建（0700），但不连更上级一起建。
+   * 写失败时要附带记的一句（关不上临时文件这类）交给 `warn`。
    * @throws 写不了时（没权限、盘满、上级目录不在；系统错误原样抛出）
    */
-  write(path: string, text: string): Promise<void>;
+  write(path: string, text: string, warn: (message: string) => void): Promise<void>;
 }
 
 const PRIVATE_FILE_MODE = 0o600;
@@ -43,11 +44,11 @@ export const STATE_FILES: StateFiles = {
       return { kind: 'unreadable', detail: messageOf(error) };
     }
   },
-  async write(path, text) {
+  async write(path, text, warn) {
     // 状态文件在状态目录下正好两级（见 stateFileOf）：这两级没有就建。不连更上级一起建——数据目录要是没了，
     // 不替用户又建出来一个（跟配置文件一样）
     await ensurePrivateDirectory(dirname(dirname(path)));
     await ensurePrivateDirectory(dirname(path));
-    await writeFileAtomically(path, { text, mode: PRIVATE_FILE_MODE });
+    await writeFileAtomically(path, { text, mode: PRIVATE_FILE_MODE, warn });
   },
 };

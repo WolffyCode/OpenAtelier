@@ -165,8 +165,8 @@ export function providesOf(manifest: ProductManifest): PluginEntry['provides'] {
 }
 
 /**
- * 从产物清单生成条目（除 `minApp`）：`kind` 写了 `system` 是系统插件，否则是官方插件（总清单里只有我们发的）；纯 JS 的
- * 插件只有一个文件，放在 `any` 下。
+ * 从产物清单生成条目（除 `minApp`）：`kind` 写了 `system` 是系统插件，否则是官方插件（总清单里只有我们发的）；界面系统插件带上
+ * 它担的角色 `role`；纯 JS 的插件只有一个文件，放在 `any` 下。
  * @throws 硬依赖找不到提供方时
  */
 export function pluginEntryDraftOf(input: {
@@ -180,6 +180,10 @@ export function pluginEntryDraftOf(input: {
     ...(manifest.description === undefined ? {} : { description: manifest.description }),
     ...(manifest.icon === undefined ? {} : { icon: manifest.icon }),
     ...(manifest.interrupts === undefined ? {} : { interrupts: manifest.interrupts }),
+    // 只有系统插件担角色（需求 0279）：清单的规矩已经这样核，这里再挡一层，总清单里的角色不靠别处保证（一审 S1）
+    ...(manifest.kind === 'system' && manifest.uiRole !== undefined
+      ? { role: manifest.uiRole }
+      : {}),
   };
   return {
     version: manifest.version,

@@ -4,6 +4,7 @@ import {
   RELEASE_REPOSITORY,
   RELEASE_SITE_URL,
   type HostId,
+  type UiRole,
   type UiSuspectRequest,
 } from '@openatelier/protocol';
 import { PLUGIN_API_LEVELS, type AppInfo, type PluginCaller } from '@openatelier/sdk';
@@ -281,7 +282,11 @@ interface CoreServices {
 async function openPluginStore(
   parts: CoreServiceParts,
   known: { readonly dataLocators: PluginDataLocators; readonly logger: Logger },
-): Promise<{ pluginStore: PluginServiceStore | undefined; prepared: PreparedPluginStore }> {
+): Promise<{
+  pluginStore: PluginServiceStore | undefined;
+  prepared: PreparedPluginStore;
+  requiredRoles: readonly UiRole[];
+}> {
   const { options } = parts;
   const { dataLocators, logger } = known;
   const seeds = bundledSeedsOf(options, logger);
@@ -304,7 +309,9 @@ async function openPluginStore(
   const pluginStore = prepared.isReadable
     ? { store, expectation: storeExpectationOf(options), dataLocators, seeds }
     : undefined;
-  return { pluginStore, prepared };
+  // 「这个软件要哪些角色」只认种子：开发版、测试 host 没带种子就什么都不算缺
+  const requiredRoles = seeds === undefined ? [] : await seeds.requiredRoles(store);
+  return { pluginStore, prepared, requiredRoles };
 }
 
 /**
@@ -327,7 +334,10 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
     data: [(id) => config.filesOf(id), (id) => state.filesOf(id)],
     secrets: (id) => secrets.filesOf(id),
   };
-  const { pluginStore, prepared } = await openPluginStore(parts, { dataLocators, logger });
+  const { pluginStore, prepared, requiredRoles } = await openPluginStore(parts, {
+    dataLocators,
+    logger,
+  });
   const at = new Date(timers.now()).toISOString();
   const { candidates, loadProblems, pendingTrash } = await pluginCandidatesOf(logger, pluginStore, {
     options,
@@ -340,6 +350,7 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
     loadProblems,
     store: pluginStore,
     isSafeMode: options.isSafeMode,
+    requiredRoles,
     ...(options.repoPlugins === undefined ? {} : { repoPlugins: options.repoPlugins }),
     config,
     state,
