@@ -61,11 +61,15 @@ async function temporaryRoot(): Promise<{ home: string; userHome: string }> {
   return { home, userHome };
 }
 
-function launcherFor(paths: { home: string; userHome: string }): LocalHost {
+function launcherFor(
+  paths: { home: string; userHome: string },
+  options: Pick<LocalHostOptions, 'isSafeMode'> = {},
+): LocalHost {
   const inherited = Object.fromEntries(
     INHERITED_VARIABLES.map((name) => [name, process.env[name]]),
   );
   const launcher = new LocalHost({
+    ...options,
     home: paths.home,
     appVersion: LAUNCHER_VERSION,
     command: {
@@ -282,6 +286,20 @@ describe('本机 host 的启动器', () => {
       expect(old.signalCode ?? old.exitCode).toBe(0);
       await welcomeOf(endpoint);
       expect((await lockOf(paths.home)).version).toBe(LAUNCHER_VERSION);
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '以安全模式启动：同版本的 host 在跑也不接上，请它退出、拉起自己的，握手写着安全模式（需求 0267）',
+    async () => {
+      const paths = await temporaryRoot();
+      const normal = await launcherFor(paths).start();
+      expect((await welcomeOf(normal)).safeMode).toBe(false);
+      const { pid } = await lockOf(paths.home);
+      const safe = await launcherFor(paths, { isSafeMode: true }).start();
+      expect(isPidRunning(pid)).toBe(false);
+      expect((await welcomeOf(safe)).safeMode).toBe(true);
     },
     LAUNCHER_TEST_TIMEOUT_MS,
   );

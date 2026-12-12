@@ -1,16 +1,22 @@
 import type { PagePluginsParts, UiGroupNotice, WorkbenchRuntime } from '@openatelier/client-core';
 import type { Locale } from '@openatelier/sdk';
-import { showUiGroupNotice } from '@openatelier/workbench';
+import { safeModeOf, showUiGroupNotice } from '@openatelier/workbench';
 import { windowIdOf } from './window-id.ts';
 
 // 界面系统插件起不来、要整页重载时，先让提示在屏幕上停这么久再重载：不然用户只看到一闪，不知道发生了什么（需求 0265）
 const RELOAD_NOTICE_MS = 1500;
+// 主进程判画布可疑、host 换下了它：跟画布超时没起来说同一句（需求 0267）
+const SUSPECT_NOTICE: UiGroupNotice = { role: 'canvas', kind: 'timed-out' };
 
-/** {@link PageUiGroup.showNoticesIn} 要的：在哪个工作台、用什么语言出提示，「恢复插件…」没打开时记在哪。 */
+// 先停一会儿让提示看得清，再整页重载
+function reloadPage(): void {
+  setTimeout(() => location.reload(), RELOAD_NOTICE_MS);
+}
+
+/** {@link PageUiGroup.showNoticesIn} 要的：在哪个工作台、用什么语言出提示。 */
 interface NoticePlace {
   readonly runtime: WorkbenchRuntime;
   readonly locale: () => Locale;
-  readonly onError: (error: unknown) => void;
 }
 
 /** 页面入口这一侧的界面系统插件版本组（需求 0265）。 */
@@ -19,29 +25,65 @@ export interface PageUiGroup {
   readonly windowId: string;
   /** 交给插件机制的：提示、整页重载、画布没得退时怎么办、窗口看不看得见、Mac 客户端主进程那一侧。 */
   readonly parts: PagePluginsParts['uiGroup'];
-  /** 工作台建好以后：提示从此出在它上面（本机 host 是工作台建好以后才接上的，界面插件也就是那以后才起）。 */
+  /**
+   * 工作台建好以后：提示从此出在它上面，画布没得退时开它的安全模式页（本机 host 是工作台建好以后才接上的，界面插件也就是那以后
+   * 才起）；Mac 客户端主进程判画布可疑以后的回答也从此接上。
+   */
   showNoticesIn(place: NoticePlace): void;
   /** 内核页面的根第一次提交了：告诉 Mac 客户端主进程（浏览器页面里没有）。 */
   reportPageReady(): void;
+}
+
+/**
+ * Mac 客户端主进程判画布可疑、报给 host 以后，按 host 的回答做（需求 0267，0265 审核 S5）：要重载就先说一句「画布没起来，正在
+ * 重新载入界面」再重载；不重载就把画布交给安全模式页。
+ */
+export function answerCanvasSuspect(
+  shouldReload: boolean,
+  parts: {
+    readonly show: (notice: UiGroupNotice) => void;
+    readonly reloadPage: () => void;
+    readonly onCanvasUnavailable: () => void;
+  },
+): void {
+  if (!shouldReload) {
+    parts.onCanvasUnavailable();
+    return;
+  }
+  parts.show(SUSPECT_NOTICE);
+  parts.reloadPage();
 }
 
 /** 接好这个窗口的界面系统插件版本组。 */
 export function createPageUiGroup(): PageUiGroup {
   const windowId = windowIdOf(sessionStorage);
   const startup = globalThis.openatelierPageStartup;
-  let show: ((notice: UiGroupNotice) => void) | undefined;
+  let place: NoticePlace | undefined;
+  const show = (notice: UiGroupNotice): void => {
+    if (place !== undefined) {
+      showUiGroupNotice(notice, { runtime: place.runtime, locale: place.locale() });
+    }
+  };
+  // 画布起不来、也没有可退的了（需求 0267）：窗口里只剩安全模式页
+  const onCanvasUnavailable = (): void => {
+    if (place !== undefined) {
+      safeModeOf(place.runtime).open('canvas-unavailable');
+    }
+  };
   return {
     windowId,
     parts: {
-      notify: (notice) => show?.(notice),
-      reloadPage: () => setTimeout(() => location.reload(), RELOAD_NOTICE_MS),
-      // 安全模式页随需求 0267；这之前只出提示，画布还在壳子里
-      onCanvasUnavailable: () => show?.({ role: 'canvas', kind: 'missing' }),
+      notify: show,
+      reloadPage,
+      onCanvasUnavailable,
       isPageHidden: () => document.hidden,
       firstFrames: startup,
     },
-    showNoticesIn: ({ runtime, locale, onError }) => {
-      show = (notice) => showUiGroupNotice(notice, { runtime, locale: locale(), onError });
+    showNoticesIn: (given) => {
+      place = given;
+      startup?.onCanvasSuspect((shouldReload) =>
+        answerCanvasSuspect(shouldReload, { show, reloadPage, onCanvasUnavailable }),
+      );
     },
     reportPageReady: () => startup?.reportPageReady(windowId),
   };

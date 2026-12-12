@@ -191,7 +191,8 @@ export type CapabilityReport = z.output<typeof capabilityReportSchema>;
 /**
  * 插件列表里一个插件的状态（设计第 14.6 节）：`running` 在跑或已登记等触发（看 `activation`）、`updating` 正在换版本、
  * `disabled` 停用着（看 `disabledReason`）、`incompatible` 跟软件或它要的系统插件对不上、`waiting` 要的服务没人提供、
- * `damaged` 文件被改过没加载、`shadowed` 被仓库里同 id 的那份顶替（只在开发版里）。线上按「只追加」收字符串。
+ * `damaged` 文件被改过没加载、`shadowed` 被仓库里同 id 的那份顶替（只在开发版里）、`safe-mode` 以安全模式启动、这次没起（只起
+ * 系统插件，需求 0267）。线上按「只追加」收字符串。
  */
 export const PLUGIN_LIST_STATES = [
   'running',
@@ -201,6 +202,7 @@ export const PLUGIN_LIST_STATES = [
   'waiting',
   'damaged',
   'shadowed',
+  'safe-mode',
 ] as const;
 
 /** 插件列表里一个插件的状态，见 {@link PLUGIN_LIST_STATES}。 */

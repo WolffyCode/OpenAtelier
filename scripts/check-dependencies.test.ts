@@ -7,6 +7,7 @@ import { describe, expect, onTestFinished, test } from 'vitest';
 import {
   checkInternalDependencies,
   checkCanvasKernelImports,
+  checkSafeModeImports,
   checkPluginDependencies,
   checkPluginTypeImports,
   checkRelativeImports,
@@ -338,6 +339,35 @@ describe('画布只经内核服务（需求 0273）', () => {
         { path: 'packages/workbench/src/canvas/canvas-view.test.tsx', content },
         { path: 'packages/workbench/src/drag/drag-testing.ts', content },
         { path: 'packages/workbench/src/island/island.tsx', content },
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe('安全模式页只用内核的东西（需求 0267）', () => {
+  const safeModeFile = 'packages/workbench/src/safe-mode/safe-mode-page.tsx';
+
+  test('内核文件、自己目录、软件更新都行', () => {
+    const content = [
+      "import { useShellService } from '../shell-service.ts';",
+      "import { useWorkbench } from '../workbench-context.ts';",
+      "import { updateMessages } from '../app-update/update-text.ts';",
+      "import { safeModeMessages } from './safe-mode-messages.ts';",
+    ].join('\n');
+    expect(checkSafeModeImports([{ path: safeModeFile, content }])).toEqual([]);
+  });
+
+  test('画布、浮岛、设置的代码不行（多行、双引号也查）；测试和别的目录不管', () => {
+    const content = [
+      "import { CARDS } from '../canvas/canvas-commands.ts';",
+      'import { Island } from "../island/island.tsx";',
+      'import {\n  settingsEntryOf,\n} from "../settings/settings-entry-of.ts";',
+    ].join('\n');
+    expect(checkSafeModeImports([{ path: safeModeFile, content }])).toHaveLength(3);
+    expect(
+      checkSafeModeImports([
+        { path: 'packages/workbench/src/safe-mode/safe-mode-page.test.tsx', content },
+        { path: 'packages/workbench/src/workbench.tsx', content },
       ]),
     ).toEqual([]);
   });

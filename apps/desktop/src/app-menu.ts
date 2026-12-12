@@ -9,7 +9,8 @@ import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron';
 import { appMenuMessages, type AppMenuText } from './app-menu-text.ts';
 
 /**
- * Mac 客户端的应用菜单（需求 0227，设计第 9.4 节）：应用菜单里「关于」下面加「检查更新…」「回到上一个版本…」，其余照
+ * Mac 客户端的应用菜单（需求 0227，设计第 9.4 节）：应用菜单里「关于」下面加「设置…」「插件恢复…」（需求 0267）、「检查更新…」
+ * 「回到上一个版本…」、换模式重新启动（需求 0267），其余照
  * Electron 默认（服务、隐藏、退出）；再留编辑、显示、窗口三组，不要文件那一组（⌘W 一向由页面截下，文件组里只有关窗口）。
  * 这里只出模板和对话框内容，都是纯函数；建菜单、弹对话框、调换包在 main.ts。菜单文案（连同系统自带那几项）都跟系统语言，
  * 不跟应用里的语言设置：主进程不读配置，菜单建好就不再重建。
@@ -27,19 +28,59 @@ export function menuLocaleOf(systemLanguages: readonly string[]): Locale {
   return first?.toLowerCase().startsWith(CHINESE_PREFIX) === true ? 'zh-CN' : 'en';
 }
 
-/** 菜单两项点了以后做什么。 */
+// 「设置…」上写的键：只显示、不占（registerAccelerator: false），⌘, 照旧落到页面，由页面的按键分发接，用户改过的键照旧
+const SETTINGS_ACCELERATOR = 'Command+,';
+
+/** 菜单里自己加的几项点了以后做什么。 */
 export interface AppMenuActions {
+  /** 通知页面打开设置（跟按 ⌘, 走同一条路，设置入口不在时开安全模式页，需求 0267）。 */
+  readonly openSettings: () => void;
+  /** 通知页面打开安全模式页（需求 0267）。 */
+  readonly recoverPlugins: () => void;
   /** 通知页面打开浮岛的更新面板、手动查一次。 */
   readonly checkForUpdates: () => void;
   /** 弹系统对话框确认，确认了就换回上一个版本。 */
   readonly swapBack: () => void;
+  /** 整个重开应用：`isSafeMode` 为真是以安全模式重开（需求 0267）。 */
+  readonly restart: (isSafeMode: boolean) => void;
 }
 
-/** 应用那一组：「关于」下面是软件更新的两项，再是服务、隐藏、退出。`hasPrevious` 为假时「回到上一个版本…」是灰的。 */
+/** 「设置…」「插件恢复…」两项（需求 0267）。 */
+function recoveryItemsOf(text: AppMenuText, actions: AppMenuActions): MenuItemConstructorOptions[] {
+  return [
+    {
+      id: 'settings',
+      label: text.settings,
+      accelerator: SETTINGS_ACCELERATOR,
+      registerAccelerator: false,
+      click: actions.openSettings,
+    },
+    { id: 'recover-plugins', label: text.recoverPlugins, click: actions.recoverPlugins },
+  ];
+}
+
+/** 安全模式下是「正常重新启动」，平时是「以安全模式重新启动」（需求 0267）。 */
+function restartItemOf(
+  text: AppMenuText,
+  actions: AppMenuActions,
+  isSafeMode: boolean,
+): MenuItemConstructorOptions {
+  return {
+    id: 'restart',
+    label: isSafeMode ? text.restartNormally : text.restartInSafeMode,
+    click: () => actions.restart(!isSafeMode),
+  };
+}
+
+/**
+ * 应用那一组：「关于」下面是「设置…」「插件恢复…」，再是软件更新的两项、换模式重新启动，最后服务、隐藏、退出。`hasPrevious`
+ * 为假时「回到上一个版本…」是灰的。
+ */
 function appMenuOf(input: {
   readonly text: AppMenuText;
   readonly appName: string;
   readonly hasPrevious: boolean;
+  readonly isSafeMode: boolean;
   readonly actions: AppMenuActions;
   readonly locale: Locale;
 }): MenuItemConstructorOptions {
@@ -49,6 +90,9 @@ function appMenuOf(input: {
     role: 'appMenu',
     submenu: [
       { role: 'about', label: formatMessage(text.about, { appName }) },
+      SEPARATOR,
+      ...recoveryItemsOf(text, input.actions),
+      SEPARATOR,
       {
         id: 'check-for-updates',
         label: update.menuCheckForUpdates,
@@ -60,6 +104,8 @@ function appMenuOf(input: {
         enabled: input.hasPrevious,
         click: input.actions.swapBack,
       },
+      SEPARATOR,
+      restartItemOf(text, input.actions, input.isSafeMode),
       SEPARATOR,
       { role: 'services', label: text.services },
       SEPARATOR,
@@ -150,6 +196,8 @@ export function appMenuTemplate(input: {
   readonly locale: Locale;
   readonly appName: string;
   readonly hasPrevious: boolean;
+  /** 这次是以安全模式启动的（需求 0267）。 */
+  readonly isSafeMode: boolean;
   readonly actions: AppMenuActions;
 }): MenuItemConstructorOptions[] {
   const text = appMenuMessages.pick(input.locale);

@@ -12,6 +12,7 @@ import {
   useIsSettingsOpen,
 } from '@openatelier/ui';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useStore } from 'zustand';
 import { AppUpdateContext, type AppUpdateEntry } from './app-update/app-update-context.ts';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
 import { CanvasCoverContext } from './canvas/canvas-cover.ts';
@@ -24,6 +25,9 @@ import { useEditMenu } from './overlay/edit-menu.ts';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { SettingsPanel, useSettingsPanelPhase } from './overlay/settings-panel.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
+import { SafeModeActionsContext, type SafeModeActions } from './safe-mode/safe-mode-actions.ts';
+import { SafeModeLayer } from './safe-mode/safe-mode-page.tsx';
+import { useSafeModeStore } from './safe-mode/safe-mode-store.ts';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
 import { WindowChrome } from './window-chrome/window-chrome.tsx';
 import { usePanelLayer, WindowLayer } from './window-layers/window-layers.tsx';
@@ -45,16 +49,20 @@ export interface WorkbenchProps {
   readonly onRecordingChange?: ((isRecording: boolean) => void) | undefined;
   /** 浮岛上的软件更新入口（需求 0227）；不给就没有更新按钮。 */
   readonly appUpdate?: AppUpdateEntry | undefined;
+  /** 安全模式页要入口交进来的动作（需求 0267）；不给就不画那一排按钮。 */
+  readonly safeMode?: SafeModeActions | undefined;
 }
 
 /**
- * 画布和盖在上面的整窗面板（需求 0219、0265）：画布一直在；设置开着（连同缩回齿轮的那段）、或者窗口的面板层有人时，画布那一层
+ * 画布和盖在上面的整窗面板（需求 0219、0265、0267）：画布一直在；设置开着（连同缩回齿轮的那段）、窗口的面板层有人、或者安全模式页
+ * 开着时，画布那一层
  * 整块 `inert`，自己那几层快捷键和窗口上听的键都让给面板。界面系统插件挂的画布层跟壳子里的画布同在这一层里，一起被盖住。
  */
 function CanvasAndPanels(): ReactNode {
   const panel = useSettingsPanelPhase(useIsSettingsOpen(useShellService(settingsEntryContract)));
   const isPanelLayerShown = usePanelLayer();
-  const isCovered = panel.isShown || isPanelLayerShown;
+  const isSafeModeShown = useStore(useSafeModeStore(), (state) => state.reason !== null);
+  const isCovered = panel.isShown || isPanelLayerShown || isSafeModeShown;
   return (
     <>
       <CanvasCoverContext value={isCovered}>
@@ -92,24 +100,27 @@ export function Workbench(props: WorkbenchProps): ReactNode {
     <LocaleProvider locale={locale}>
       <WorkbenchProviders runtime={runtime} platform={platform}>
         <AppUpdateContext value={props.appUpdate}>
-          <IslandSlotContext value={islandSlot}>
-            <WorkbenchShortcuts
-              keyboard={props.keyboard}
-              onRecordingChange={props.onRecordingChange}
-            >
-              <div ref={windowRef} className={styles.window}>
-                <IconDefs />
-                <CanvasAndPanels />
-                <Island className={styles.islandLayer} slotRef={setIslandSlot} />
-                <WindowLayer layer={SIDEBAR_LAYER} />
-                <WindowChrome />
-                <PersistenceBanner />
-                <OverlayLayer />
-                <OpenFeedback />
-                <BrowserFallbacks rootRef={windowRef} />
-              </div>
-            </WorkbenchShortcuts>
-          </IslandSlotContext>
+          <SafeModeActionsContext value={props.safeMode}>
+            <IslandSlotContext value={islandSlot}>
+              <WorkbenchShortcuts
+                keyboard={props.keyboard}
+                onRecordingChange={props.onRecordingChange}
+              >
+                <div ref={windowRef} className={styles.window}>
+                  <IconDefs />
+                  <CanvasAndPanels />
+                  <Island className={styles.islandLayer} slotRef={setIslandSlot} />
+                  <WindowLayer layer={SIDEBAR_LAYER} />
+                  <WindowChrome />
+                  <SafeModeLayer />
+                  <PersistenceBanner />
+                  <OverlayLayer />
+                  <OpenFeedback />
+                  <BrowserFallbacks rootRef={windowRef} />
+                </div>
+              </WorkbenchShortcuts>
+            </IslandSlotContext>
+          </SafeModeActionsContext>
         </AppUpdateContext>
       </WorkbenchProviders>
     </LocaleProvider>

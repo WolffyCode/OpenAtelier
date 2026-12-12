@@ -51,6 +51,8 @@ export interface PluginView {
   /** 登记着、运行中的问题：`shared.js` 登记不上、往口子里插的条目被拒（需求 0262）。 */
   readonly runningProblem?: RunningProblem;
   readonly activation?: PluginActivation;
+  /** 以安全模式启动、这一类插件这次没起（需求 0267）。 */
+  readonly isHeldBySafeMode: boolean;
   readonly capability?: CapabilityReport;
   readonly operation?: Operation;
   /** 装着的插件（换上以后的样子就是现在）：算 `waiting`、`incompatible`、能力行。 */
@@ -71,7 +73,10 @@ function stateOf(view: PluginView): PluginListState {
   if (view.isShadowedByRepo) {
     return 'shadowed';
   }
-  return installed.isEnabled ? loadStateOf(view, installed) : 'disabled';
+  if (!installed.isEnabled) {
+    return 'disabled';
+  }
+  return view.isHeldBySafeMode ? 'safe-mode' : loadStateOf(view, installed);
 }
 
 // 装着、启用、没被顶替的这一版能不能跑：加载前没核过（文件坏了、接口级别对不上）、版本目录读不出、要的对不上（等服务、不兼容）
@@ -323,6 +328,8 @@ interface PluginListParts {
     /** 登记着、运行中的问题（插件服务的，需求 0262）。 */
     readonly runningProblemOf: (id: PluginId) => RunningProblem | undefined;
     readonly activationOf: (id: PluginId) => PluginActivation | undefined;
+    /** 以安全模式启动时这一类插件没起（需求 0267）。 */
+    readonly isHeldBySafeMode: (kind: InstalledPlugin['kind']) => boolean;
     readonly capabilityOf: (id: PluginId) => CapabilityReport | undefined;
     /** 注册表、加载前没核过的、运行中的问题变了。 */
     readonly onChange: (listener: () => void) => () => void;
@@ -440,6 +447,8 @@ export class PluginListSource {
       latest: catalog.latestOf(id, known.state),
       hasUpdate: catalog.hasUpdate(id, known.state),
       ...(withdrawn === undefined ? {} : { withdrawn }),
+      isHeldBySafeMode:
+        installed !== undefined && this.parts.runtime.isHeldBySafeMode(installed.kind),
       ...this.runningOf(id, known.loadProblems),
       world: known.world,
     };

@@ -34,9 +34,10 @@ import {
   session,
   shell,
 } from 'electron';
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import {
@@ -66,6 +67,7 @@ import { settleAfterStart } from './install-outcome.ts';
 import { appBundleOf, packagedHostScriptIn, packagedWebRootIn } from './packaged-layout.ts';
 import { readPreviousRelease } from './previous-release.ts';
 import { readTestHooks } from './test-hooks.ts';
+import { isSafeModeLaunch, isShiftHeld, relaunchArgumentsOf } from './safe-mode-launch.ts';
 import { loginShellOf, readShellEnvironment } from './shell-environment.ts';
 import { createWindowBackgroundStore, type WindowBackgroundStore } from './window-background.ts';
 
@@ -89,6 +91,12 @@ const PAGE_VISIBILITY_CHANNEL = 'openatelier:page-visibility';
 const APP_UPDATE_REVEAL_CHANNEL = 'openatelier:app-update-reveal-app';
 const APP_UPDATE_RELEASES_CHANNEL = 'openatelier:app-update-open-releases';
 const APP_UPDATE_OPEN_PANEL_CHANNEL = 'openatelier:app-update-open-panel';
+const SAFE_MODE_OPEN_CHANNEL = 'openatelier:safe-mode-open';
+const SAFE_MODE_OPEN_SETTINGS_CHANNEL = 'openatelier:safe-mode-open-settings';
+const SAFE_MODE_RESTART_CHANNEL = 'openatelier:safe-mode-restart';
+const SAFE_MODE_LOG_FOLDER_CHANNEL = 'openatelier:safe-mode-open-log-folder';
+const CANVAS_SUSPECT_CHANNEL = 'openatelier:canvas-suspect';
+const OSASCRIPT = '/usr/bin/osascript';
 // 没打包的开发版用自己的名字和 host 数据目录，不跟打包出来的混；打包的按 app.json 里的身份（需求 0182）
 const DEV_IDENTITY = { appName: 'OpenAtelier Dev', hostHomeName: '.openatelier-dev' } as const;
 // 测试时 OPENATELIER_HOME 指到临时目录，Mac 客户端自己的数据放在它下面这个子目录里
@@ -201,6 +209,7 @@ async function createLocalHost(signal: AbortSignal): Promise<LocalHost | undefin
     home: hostHome(),
     appVersion: appInfo.version,
     appUpdate,
+    isSafeMode: await safeModeLaunch,
     command: {
       executable: process.execPath,
       args: [HOST_SCRIPT],
@@ -287,6 +296,28 @@ const isOnlyInstance = app.requestSingleInstanceLock();
 if (!isOnlyInstance) {
   app.exit(0);
 }
+
+// 跑一次 osascript（读 ⇧ 用）：超时就杀掉，回标准输出
+function runOsascript(args: readonly string[], timeoutMs: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(OSASCRIPT, args, { timeout: timeoutMs }, (error, stdout) => {
+      if (error === null) {
+        resolve(stdout);
+      } else {
+        reject(error);
+      }
+    });
+  });
+}
+
+// 这次是不是以安全模式启动（需求 0267）：带了 --safe-mode，或者启动时按着 ⇧。测试时不读 ⇧（测试用参数模拟），
+// 第二个实例马上就退出，也不读。一加载就开始读，跟取环境并行，起 host 之前要用
+const safeModeLaunch: Promise<boolean> =
+  isOnlyInstance && !IS_HIDDEN_FOR_TESTS
+    ? isSafeModeLaunch(process.argv, () =>
+        isShiftHeld({ run: runOsascript, log: (message) => console.error(message) }),
+      )
+    : isSafeModeLaunch(process.argv, undefined);
 
 // 第二个实例不取环境、不起 host（它马上就退出）。别的一加载就开始取环境，不等窗口：最多 10 秒，窗口先从本地存储画出来
 const shellProbe = new AbortController();
@@ -490,6 +521,44 @@ async function swapBackFromMenu(locale: Locale): Promise<void> {
   }
 }
 
+// 菜单的事交给每个窗口的页面：页面里的逻辑接着做
+function sendToWindows(channel: string): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    window.webContents.send(channel);
+  }
+}
+
+/**
+ * 整个重开应用（需求 0267）：带上或去掉 --safe-mode。照常退出（窗口写完、停掉拉起的 host），退出以后 Electron 按这些参数再开
+ * 一个；页面上已经起了的插件前端部分跟着没。
+ */
+function restartApp(isSafeMode: boolean): void {
+  app.relaunch({ args: relaunchArgumentsOf(process.argv, isSafeMode) });
+  app.quit();
+}
+
+/** 安全模式页的「以安全模式重新启动」「正常重新启动」「打开日志文件夹」（需求 0267）：只收应用自己的页面发来的。 */
+function serveSafeMode(): void {
+  ipcMain.on(SAFE_MODE_RESTART_CHANNEL, (event, isSafeMode: unknown) => {
+    if (isFromAppPage(event) && typeof isSafeMode === 'boolean') {
+      restartApp(isSafeMode);
+    }
+  });
+  ipcMain.on(SAFE_MODE_LOG_FOLDER_CHANNEL, (event) => {
+    if (!isFromAppPage(event)) {
+      return;
+    }
+    shell.openPath(dirname(updateLogFile())).then(
+      (problem) => {
+        if (problem !== '') {
+          console.error(`日志文件夹没打开：${problem}`);
+        }
+      },
+      (error: unknown) => console.error('日志文件夹没打开', error),
+    );
+  });
+}
+
 /**
  * 应用菜单（需求 0227，模板见 app-menu.ts）：「检查更新…」通知页面打开更新面板，逻辑在页面里；「回到上一个版本…」
  * 启动时没有上一个版本就是灰的（有了上一个只会是换过包，换包要重启，菜单跟着重建）。
@@ -501,12 +570,12 @@ async function installAppMenu(): Promise<void> {
     locale,
     appName: identity.appName,
     hasPrevious: previous !== undefined,
+    isSafeMode: await safeModeLaunch,
     actions: {
-      checkForUpdates: () => {
-        for (const window of BrowserWindow.getAllWindows()) {
-          window.webContents.send(APP_UPDATE_OPEN_PANEL_CHANNEL);
-        }
-      },
+      openSettings: () => sendToWindows(SAFE_MODE_OPEN_SETTINGS_CHANNEL),
+      recoverPlugins: () => sendToWindows(SAFE_MODE_OPEN_CHANNEL),
+      checkForUpdates: () => sendToWindows(APP_UPDATE_OPEN_PANEL_CHANNEL),
+      restart: restartApp,
       swapBack: () => {
         swapBackFromMenu(locale).catch((error: unknown) =>
           console.error('[更新] 回到上一个版本出错了', error),
@@ -567,7 +636,8 @@ function trackPageStartup(window: BrowserWindow): void {
   window.on('unresponsive', () => startup.watch?.unresponsive());
 }
 
-// 画布可疑：告诉 host（经 host.sock），host 换下了、这个窗口还有重载次数就整页重载它
+// 画布可疑：告诉 host（经 host.sock），再告诉页面 host 的回答（需求 0267）：要重载时页面先出一句提示、自己重载；不重载时页面把
+// 画布交给安全模式页
 function reportCanvasSuspect(
   window: BrowserWindow,
   windowId: string | undefined,
@@ -579,8 +649,8 @@ function reportCanvasSuspect(
   }
   reportUiSuspect(hostHome(), { windowId, reason })
     .then((shouldReload) => {
-      if (shouldReload && !window.isDestroyed()) {
-        window.webContents.reload();
+      if (!window.isDestroyed()) {
+        window.webContents.send(CANVAS_SUSPECT_CHANNEL, shouldReload);
       }
     })
     .catch((error: unknown) => console.error('画布可疑没报给 host', error));
@@ -694,6 +764,7 @@ async function openMainWindow(): Promise<void> {
   serveLocalHost();
   serveAppUpdate();
   servePageStartup();
+  serveSafeMode();
   settleAppUpdate();
   installAppMenu().catch((error: unknown) => console.error('[更新] 应用菜单没建好', error));
   receiveShortcutOverrides();

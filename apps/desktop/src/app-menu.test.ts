@@ -12,7 +12,13 @@ const PREVIOUS = { version: '0.2.9-beta', canvasFormat: 3 };
 const APP_NAME = 'OpenAtelier Beta';
 
 function noActions() {
-  return { checkForUpdates: vi.fn<() => void>(), swapBack: vi.fn<() => void>() };
+  return {
+    openSettings: vi.fn<() => void>(),
+    recoverPlugins: vi.fn<() => void>(),
+    checkForUpdates: vi.fn<() => void>(),
+    swapBack: vi.fn<() => void>(),
+    restart: vi.fn<(isSafeMode: boolean) => void>(),
+  };
 }
 
 describe('菜单文案跟系统语言（需求 0227）', () => {
@@ -30,6 +36,7 @@ describe('应用菜单的模板', () => {
       locale: 'zh-CN',
       appName: APP_NAME,
       hasPrevious: true,
+      isSafeMode: false,
       actions: noActions(),
     });
 
@@ -41,20 +48,63 @@ describe('应用菜单的模板', () => {
     ]);
   });
 
-  test('「检查更新…」「回到上一个版本…」紧跟在关于下面，其余照默认', () => {
+  test('「设置…」写着 ⌘, 但不占键；「插件恢复…」；平时是「以安全模式重新启动」，安全模式下换成「正常重新启动」（需求 0267）', () => {
+    const actions = noActions();
+    const itemsOf = (isSafeMode: boolean) => {
+      const [appMenu] = appMenuTemplate({
+        locale: 'zh-CN',
+        appName: APP_NAME,
+        hasPrevious: true,
+        isSafeMode,
+        actions,
+      });
+      return Array.isArray(appMenu?.submenu) ? appMenu.submenu : [];
+    };
+    const normal = itemsOf(false);
+    const settings = normal.find((item) => item.id === 'settings');
+    expect(settings).toMatchObject({
+      label: '设置…',
+      accelerator: 'Command+,',
+      registerAccelerator: false,
+    });
+    expect(settings?.click).toBe(actions.openSettings);
+    expect(normal.find((item) => item.id === 'recover-plugins')?.click).toBe(
+      actions.recoverPlugins,
+    );
+    const restart = normal.find((item) => item.id === 'restart');
+    expect(restart?.label).toBe('以安全模式重新启动');
+    const safe = itemsOf(true).find((item) => item.id === 'restart');
+    expect(safe?.label).toBe('正常重新启动');
+    // 点击只看调了哪个动作，不用真的菜单项、窗口、事件
+    for (const item of [restart, safe]) {
+      if (item?.click !== undefined) {
+        Reflect.apply(item.click, undefined, []);
+      }
+    }
+    expect(actions.restart.mock.calls).toEqual([[true], [false]]);
+  });
+
+  test('「检查更新…」「回到上一个版本…」在设置两项下面，其余照默认', () => {
     const actions = noActions();
     const [appMenu] = appMenuTemplate({
       locale: 'zh-CN',
       appName: APP_NAME,
       hasPrevious: true,
+      isSafeMode: false,
       actions,
     });
     const items = Array.isArray(appMenu?.submenu) ? appMenu.submenu : [];
 
     expect(items.map((item) => item.role ?? item.label ?? item.type)).toEqual([
       'about',
+      'separator',
+      '设置…',
+      '插件恢复…',
+      'separator',
       '检查更新…',
       '回到上一个版本…',
+      'separator',
+      '以安全模式重新启动',
       'separator',
       'services',
       'separator',
@@ -64,9 +114,9 @@ describe('应用菜单的模板', () => {
       'separator',
       'quit',
     ]);
-    expect(items[2]?.enabled).toBe(true);
-    expect(items[1]?.click).toBe(actions.checkForUpdates);
-    expect(items[2]?.click).toBe(actions.swapBack);
+    expect(items[6]?.enabled).toBe(true);
+    expect(items[5]?.click).toBe(actions.checkForUpdates);
+    expect(items[6]?.click).toBe(actions.swapBack);
   });
 
   test('没有上一个版本时「回到上一个版本…」是灰的；英文系统用英文', () => {
@@ -74,12 +124,13 @@ describe('应用菜单的模板', () => {
       locale: 'en',
       appName: APP_NAME,
       hasPrevious: false,
+      isSafeMode: false,
       actions: noActions(),
     });
     const items = Array.isArray(appMenu?.submenu) ? appMenu.submenu : [];
 
-    expect(items[1]?.label).toBe('Check for Updates…');
-    expect(items[2]).toMatchObject({ label: 'Go Back to Previous Version…', enabled: false });
+    expect(items[5]?.label).toBe('Check for Updates…');
+    expect(items[6]).toMatchObject({ label: 'Go Back to Previous Version…', enabled: false });
   });
 });
 
@@ -98,6 +149,7 @@ describe('系统自带那几项也跟系统语言（不中英混排）', () => {
       locale: 'zh-CN',
       appName: APP_NAME,
       hasPrevious: true,
+      isSafeMode: false,
       actions: noActions(),
     });
     const labels = labelsOf(template);
@@ -122,6 +174,7 @@ describe('系统自带那几项也跟系统语言（不中英混排）', () => {
       locale: 'en',
       appName: APP_NAME,
       hasPrevious: true,
+      isSafeMode: false,
       actions: noActions(),
     });
 

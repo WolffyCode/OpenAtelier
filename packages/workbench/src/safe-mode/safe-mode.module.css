@@ -1,0 +1,116 @@
+/* 内核的安全模式页（需求 0267，设置界面重新设计第 4.10 节）：宽 780 的一张卡，用内核的外观令牌。浮着时跟设置面板一样在整窗
+   弹层那一段、压暗画布；盖满时在警示层下面一档，盖住画布和浮岛，确认框、提示还在它上面 */
+.floating,
+.covering {
+  -webkit-app-region: no-drag;
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 56px 12px;
+  overflow: auto;
+}
+.floating {
+  z-index: calc(var(--oa-z-overlay) + 1);
+  background: var(--oa-scrim);
+}
+.covering {
+  z-index: calc(var(--oa-z-alert) - 1);
+  background: var(--oa-chrome);
+}
+.page {
+  width: min(780px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px;
+  border: 1px solid var(--oa-border);
+  border-radius: 14px;
+  background: var(--oa-popover);
+  box-shadow: var(--oa-shadow-pop);
+  color: var(--oa-fg);
+  font-size: var(--oa-text-sm);
+}
+.header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.title {
+  margin: 0;
+  font-size: var(--oa-text-lg);
+}
+.reason {
+  margin: 0;
+  color: var(--oa-fg-muted);
+}
+.problem {
+  padding: 10px 12px;
+  border-radius: var(--oa-radius);
+  background: color-mix(in srgb, var(--oa-danger) 16%, transparent);
+}
+.missing {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--oa-radius);
+  background: color-mix(in srgb, var(--oa-info) 16%, transparent);
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sectionTitle {
+  margin: 0;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-xs);
+  font-weight: 600;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: var(--oa-radius);
+}
+.row[data-status='failed'] {
+  background: color-mix(in srgb, var(--oa-danger) 10%, transparent);
+}
+.pluginName {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.muted {
+  color: var(--oa-fg-muted);
+}
+.changed {
+  color: var(--oa-info);
+}
+.buttons {
+  display: flex;
+  gap: 6px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--oa-border);
+  border-radius: var(--oa-radius);
+  background: var(--oa-wash-2);
+}
+.note {
+  margin: 0;
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-text-xs);
+}
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}

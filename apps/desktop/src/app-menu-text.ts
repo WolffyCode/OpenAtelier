@@ -8,6 +8,10 @@ import { defineMessages } from '@openatelier/sdk';
 export const appMenuMessages = defineMessages({
   'zh-CN': {
     about: '关于 {appName}',
+    settings: '设置…',
+    recoverPlugins: '插件恢复…',
+    restartInSafeMode: '以安全模式重新启动',
+    restartNormally: '正常重新启动',
     services: '服务',
     hide: '隐藏 {appName}',
     hideOthers: '隐藏其他',
@@ -45,6 +49,10 @@ export const appMenuMessages = defineMessages({
   },
   en: {
     about: 'About {appName}',
+    settings: 'Settings…',
+    recoverPlugins: 'Recover Plugins…',
+    restartInSafeMode: 'Restart in Safe Mode',
+    restartNormally: 'Restart Normally',
     services: 'Services',
     hide: 'Hide {appName}',
     hideOthers: 'Hide Others',

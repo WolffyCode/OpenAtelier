@@ -57,6 +57,7 @@ export function createPluginMarket(parts: PluginMarketParts): PluginMarket {
       isShadowedByRepo: (id) => plugins.isShadowedByRepo(id),
       runningProblemOf: (id) => plugins.runningProblemOf(id),
       activationOf: (id) => plugins.activationOf(id),
+      isHeldBySafeMode: (kind) => plugins.isHeldBySafeMode(kind),
       capabilityOf: (id) => plugins.capabilityOf(id),
       onChange: (listener) => {
         const stopRegistry = plugins.onRegistryChange(listener);

@@ -1,0 +1,60 @@
+import { createContext, useContext } from 'react';
+import { createStore, type StoreApi } from 'zustand/vanilla';
+
+// 内核的安全模式页开着没有、为什么开（需求 0267）。只在界面上、不进模型、不持久化；「进画布」以后这个窗口整页重载不再先出，
+// 那一笔由页面入口记在 sessionStorage 里（见 apps/web）。
+
+/**
+ * 为什么开安全模式页：`safe-start` 以安全模式启动、`requested` 用户自己要（菜单「插件恢复…」、提示里的「恢复插件…」）、
+ * `settings-missing` ⌘, 时设置入口不在、`canvas-unavailable` 画布起不来也没得退。
+ */
+export type SafeModeReason = 'safe-start' | 'requested' | 'settings-missing' | 'canvas-unavailable';
+
+// 盖满整个窗口的：画布还没进、或者进不去；别的浮在压暗的画布上
+const COVERING_REASONS: ReadonlySet<SafeModeReason> = new Set(['safe-start', 'canvas-unavailable']);
+
+/** 这个原因开的页是不是盖满整个窗口（不能「先回画布」）。 */
+export function isCoveringReason(reason: SafeModeReason): boolean {
+  return COVERING_REASONS.has(reason);
+}
+
+export interface SafeModeState {
+  /** 开着时为什么开；关着是 `null`。 */
+  readonly reason: SafeModeReason | null;
+  /** 本机 host 是以安全模式起的：重新启动的按钮写「正常重新启动」。 */
+  readonly isSafeModeHost: boolean;
+  // 写成函数属性：页面入口、按键分发单独取出来调
+  /** 开这一页。已经盖满开着的，不会被浮着的原因换掉（画布起不来最要紧）。 */
+  readonly open: (reason: SafeModeReason) => void;
+  readonly close: () => void;
+  readonly noteSafeModeHost: (isSafeModeHost: boolean) => void;
+}
+
+export function createSafeModeStore(): StoreApi<SafeModeState> {
+  return createStore<SafeModeState>((set, get) => ({
+    reason: null,
+    isSafeModeHost: false,
+    open: (reason) => {
+      const current = get().reason;
+      const isKeepingCurrent =
+        current === 'canvas-unavailable' ||
+        (current !== null && isCoveringReason(current) && !isCoveringReason(reason));
+      if (!isKeepingCurrent) {
+        set({ reason });
+      }
+    },
+    close: () => set({ reason: null }),
+    noteSafeModeHost: (isSafeModeHost) => set({ isSafeModeHost }),
+  }));
+}
+
+export const SafeModeStoreContext = createContext<StoreApi<SafeModeState> | null>(null);
+
+/** 工作台的安全模式页状态。 */
+export function useSafeModeStore(): StoreApi<SafeModeState> {
+  const store = useContext(SafeModeStoreContext);
+  if (store === null) {
+    throw new Error('安全模式页的状态只能在 WorkbenchProviders 里面用');
+  }
+  return store;
+}

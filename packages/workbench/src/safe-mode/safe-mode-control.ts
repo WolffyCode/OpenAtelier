@@ -1,0 +1,42 @@
+import type { PageFacade } from '@openatelier/sdk';
+import type { SettingsEntryApi } from '@openatelier/ui';
+import type { StoreApi } from 'zustand/vanilla';
+import type { SafeModeReason, SafeModeState } from './safe-mode-store.ts';
+
+const ONLINE = 'online';
+
+/**
+ * ⌘, 和菜单「设置…」（需求 0267）：设置入口（角色契约 `settings-entry`）在就开关设置；没人提供时开安全模式页，设置坏了也能救。
+ * 按键分发和页面入口都走这一个。
+ */
+export function toggleSettingsOrSafeMode(
+  settingsEntry: PageFacade<SettingsEntryApi>,
+  safeMode: StoreApi<SafeModeState>,
+): void {
+  if (settingsEntry.status().state === ONLINE) {
+    settingsEntry.toggle({ isFromKeyboard: true });
+    return;
+  }
+  safeMode.getState().open('settings-missing');
+}
+
+/** 页面入口（apps/web）管安全模式页用的：开它、记下本机 host 是不是安全模式、⌘, 那条路。 */
+export interface SafeModeControl {
+  open(reason: SafeModeReason): void;
+  /** 本机 host 的握手说它是不是以安全模式起的；是的话页上的重新启动写「正常重新启动」。 */
+  noteSafeModeHost(isSafeModeHost: boolean): void;
+  /** 菜单「设置…」：跟按 ⌘, 同一条路。 */
+  openSettings(): void;
+}
+
+/** 照这两样建页面入口用的控制。 */
+export function safeModeControlOf(
+  safeMode: StoreApi<SafeModeState>,
+  settingsEntry: () => PageFacade<SettingsEntryApi>,
+): SafeModeControl {
+  return {
+    open: (reason) => safeMode.getState().open(reason),
+    noteSafeModeHost: (isSafeModeHost) => safeMode.getState().noteSafeModeHost(isSafeModeHost),
+    openSettings: () => toggleSettingsOrSafeMode(settingsEntry(), safeMode),
+  };
+}

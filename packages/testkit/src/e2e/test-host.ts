@@ -118,7 +118,12 @@ export interface TestHostOptions {
   readonly home?: string;
   /** 放不放整次运行打好的界面系统插件包，默认放；用假的界面系统插件担角色的用例不放，免得跟真的撞。 */
   readonly shouldPlaceUiSystemPlugins?: boolean;
+  /** 以安全模式起：只起系统插件（需求 0267）。 */
+  readonly isSafeMode?: boolean;
 }
+
+// host 认的安全模式开关（apps/host 的 environment.ts）
+const SAFE_MODE_ENVIRONMENT = { OPENATELIER_SAFE_MODE: '1' };
 
 /**
  * 起一台端到端用的测试 host：插件仓里放着整次运行开头打好的界面系统插件包，再加用例自己要的插件。页面要连的 host 都从这里起，
@@ -126,12 +131,13 @@ export interface TestHostOptions {
  * @throws host 没起来、打包放包没成时
  */
 export async function startTestHost(options: TestHostOptions = {}): Promise<HostProcess> {
-  const { plugins = [], market, home, shouldPlaceUiSystemPlugins = true } = options;
+  const { plugins = [], market, home, shouldPlaceUiSystemPlugins = true, isSafeMode } = options;
   const packages = shouldPlaceUiSystemPlugins ? await uiSystemPluginsOfRun() : [];
   return startHostWithPlugins({
     entry: HOST_ENTRY,
     plugins,
     packages,
+    ...(isSafeMode === true ? { env: SAFE_MODE_ENVIRONMENT } : {}),
     ...(market === undefined ? {} : { market }),
     ...(home === undefined ? {} : { home }),
   });
