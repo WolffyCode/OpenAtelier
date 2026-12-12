@@ -14,6 +14,7 @@ import {
   generalConfig,
   pageContractOf,
   PLUGIN_MARKET_NOT_CONNECTED,
+  pluginMarketContract,
   type ConfigStore,
   type ScopedConfigStore,
 } from '@openatelier/sdk';
@@ -27,7 +28,9 @@ import {
   appearanceFacadeOf,
   clientConfigFacadeOf,
   pluginMarketFacadeOf,
+  pluginMarketProviderOf,
 } from './kernel-facades.ts';
+import { PluginMarketService } from './plugin-market-service.ts';
 import { PluginTable } from './plugin-table.ts';
 import { ShellServices, type ShellCaller } from './shell-services.ts';
 
@@ -127,6 +130,25 @@ function configFacadeAs(caller: ShellCaller, store: ConfigStore | undefined) {
 function callerOf(id: string, kind: PluginKind): ShellCaller {
   return { id, kind, version: '1.0.0', generation: 1 };
 }
+
+describe('插件表和市场按调用方建（需求 0269，一审 S2）', () => {
+  test('插件（设置）确认的，换好以后这个窗口重新载入界面；内核自己（安全模式页）确认的不算', async () => {
+    const root = new RootContext();
+    const market = new PluginMarketService(root, { isUserGesture: () => true });
+    const call = vi.spyOn(market, 'call').mockResolvedValue({});
+    const shell = new ShellServices(root);
+    shell.provide(
+      pluginMarketContract,
+      pluginMarketProviderOf(() => market),
+    );
+    const input = { hostId: TEST_HOST_ID, id: 'alice.demo' };
+    await shell.kernelFacade(pluginMarketContract).call('reload', input);
+    expect(call).toHaveBeenLastCalledWith('reload', input, { shouldReloadUiHere: false });
+    const settings = callerOf('openatelier.settings', 'system');
+    await shell.facade(pluginMarketContract, () => settings).call('reload', input);
+    expect(call).toHaveBeenLastCalledWith('reload', input, { shouldReloadUiHere: true });
+  });
+});
 
 const CANVAS = callerOf('openatelier.canvas', 'system');
 

@@ -81,4 +81,6 @@ test('V16、V8：在设置里把画布退回上一个版本：确认卡写明会
   await expect(other.getByRole('button', { name: '重新载入界面' })).toBeVisible();
   expect(await isSamePage(other)).toBe(true);
   await expect(canvasRoot(other, V2)).toBeAttached();
+  // 不热换，也不两版同时跑：旧版没在另一个窗口里起起来
+  await expect(canvasRoot(other, V1)).toHaveCount(0);
 });

@@ -31,8 +31,8 @@ export function installedFileOf(home: string): string {
 
 /**
  * 拆开一个插件包、放进 `home` 的插件仓，在 `installed.json` 里记成「已登记」（设计第 10.6 节第 1 条），来源按 `origin`；`isProven` 时再记它
- * 试用过、转正了（第 2、4 条）。放第二个版本时，第一个挪成上一版。回插件 id 和版本号。
- * @throws 拆不开、放不进插件仓时
+ * 试用过、转正了（第 2、4 条）。放第二个版本时，第一个挪成上一版。同一份已经放过的什么都不做。回插件 id 和版本号。
+ * @throws 拆不开、放不进插件仓（同一个版本号、内容不一样）时
  */
 export async function placePluginPackage(
   home: string,
@@ -54,6 +54,10 @@ export async function placePluginPackage(
   );
   const { id, version } = manifest;
   const placed = await store.place(id, version, unpacked.directory);
+  // 同一份已经放过（接着用上次的数据目录再起 host，整次运行的界面系统插件包又放一遍）：上次已经记成装着，不再记一次
+  if (placed === 'already-placed') {
+    return { id, version };
+  }
   if (placed !== 'placed') {
     throw new Error(`${id} ${version} 放不进插件仓：${placed}`);
   }

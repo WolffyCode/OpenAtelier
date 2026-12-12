@@ -173,6 +173,9 @@ export const test = base.extend<{
       }
       // 用例挂了 Playwright 也照样往下收尾
       await use(host);
+      // 用例刚 goto 完就结束时，页面还在经路由从 host 取插件文件：先撤路由（不等半路的、不报它们的错），再停 host。不然转发半路
+      // 被掐断（route.fetch: aborted）算成用例失败
+      await context.unrouteAll({ behavior: 'ignoreErrors' });
       await host.stop();
     },
     { auto: true },

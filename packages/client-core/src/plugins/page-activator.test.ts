@@ -504,6 +504,54 @@ describe('起不来的报给 host（需求 0242、0250）', () => {
     ]);
   });
 
+  test('入口 import 出错（需求 0269，一审 S1）：先载好的样式撤掉，报 load-failed', async () => {
+    const wired = startWired();
+    const styled = pluginOf(() => undefined);
+    const entry: RegistryEntry = {
+      ...styled.entry,
+      page: { ...styled.entry.page, parts: ['page', 'style'] },
+    };
+    // 入口模块不备：import 时求值出错
+    wired.handshake([entry]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(styled.condition);
+    expect(wired.imported).toHaveBeenCalledWith(testPageFileUrl(entry));
+    expect(wired.styles.loaded()).toEqual([]);
+    expect(wired.reports()).toEqual([
+      expect.objectContaining({
+        id: entry.id,
+        outcome: { failed: expect.objectContaining({ code: 'load-failed' }) },
+      }),
+    ]);
+  });
+
+  test('入口 import 回来时这一次已经作废（需求 0269，一审 S1）：先载好的样式撤掉，不留在页里', async () => {
+    const wired = startWired();
+    const apply = vi.fn<(ctx: Context) => void>();
+    const styled = pluginOf(apply);
+    const entry: RegistryEntry = {
+      ...styled.entry,
+      page: { ...styled.entry.page, parts: ['page', 'style'] },
+    };
+    const imported = Promise.withResolvers<unknown>();
+    wired.modules.set(testPageFileUrl(entry), imported.promise);
+    wired.handshake([entry]);
+    await wired.activator.whenSettled();
+    const triggered = wired.activator.trigger(styled.condition);
+    await vi.waitFor(() => expect(wired.imported).toHaveBeenCalledOnce());
+    expect(wired.styles.loaded()).toEqual([testPageFileUrl(entry, PLUGIN_PAGE_FILES.style)]);
+    wired.fire(START_TIMEOUT_MS);
+    await triggered;
+    imported.resolve(styled.module);
+    await imported.promise;
+    // 迟到的 import 回来以后那几步都在微任务里：让它们走完再看
+    for (let tick = 0; tick < MICROTASK_TICKS; tick += 1) {
+      await Promise.resolve();
+    }
+    expect(apply).not.toHaveBeenCalled();
+    expect(wired.styles.loaded()).toEqual([]);
+  });
+
   test('apply 抛错：报 apply-failed', async () => {
     const wired = startWired();
     const { entry, module, condition } = pluginOf(() => {
