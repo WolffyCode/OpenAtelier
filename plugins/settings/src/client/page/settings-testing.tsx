@@ -29,6 +29,7 @@ import type { ReactNode } from 'react';
 import { page, type Locator } from 'vitest/browser';
 import manifest from '../../../plugin.json' with { type: 'json' };
 import { startSettings, type SystemTabsSource } from '../settings-plugin.ts';
+import { systemTabsOf } from '../system-tabs.ts';
 import type { SettingsRuntime } from './settings-runtime.ts';
 
 // 只给设置插件自己的页面测试用：把设置插件装进测试页面（testkit/page）；设置页框架的测试另用一张有输入框的表单、一张能一直往右开的
@@ -300,6 +301,21 @@ export async function renderSettingsWith(
   }
   return { testPage, settings: started };
 }
+
+/** 正式的设置：四个系统页签，登记的组件跟打包时记下来的一样。 */
+export const REAL_SETTINGS: SettingsSetup = {
+  systemTabs: systemTabsOf,
+  components: [
+    'openatelier.settings/general',
+    'openatelier.settings/appearance',
+    'openatelier.settings/shortcut-owners',
+    'openatelier.settings/shortcut-group',
+    'openatelier.settings/plugins-list',
+    'openatelier.settings/plugin-detail',
+    'openatelier.settings/plugin-step',
+    'openatelier.settings/plugin-log',
+  ],
+};
 
 /** 装上设置插件，系统页签换成测试的两个（一张表单、一张能一直往右开的列表）；设置还没打开。 */
 export function renderWithSettings(view: SettingsView = {}): Promise<RenderedSettings> {
