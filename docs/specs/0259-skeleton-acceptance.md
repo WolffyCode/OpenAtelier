@@ -1,6 +1,6 @@
 # 0259 插件骨架整体验收
 
-> **状态：** 进行中（测试补缺已合，整体跑一遍待做）
+> **状态：** 进行中（整体跑一遍已全过；等 Mac mini 补跑和合回 alpha，真 beta 三步在合回以后）
 > **分支：** `feat/skeleton-acceptance`（从集成分支 `next/plugin-skeleton` 拉）
 
 ## 背景
@@ -180,7 +180,7 @@ process.exit(isUpdateCheckPassed && hasNoSkippedE2e ? 0 : 1);
 ```
 
 - **在哪跑**：本机（MacBook）。合并门槛和凭据只认本机；`test:update-install` 的 0.0.1-beta 测试包和钥匙缓存在本机。Mac mini 只补跨卷那一类（家目录在外置卷、跟临时目录不同卷）：`pnpm check:quick` 和 `pnpm test:desktop`，不设 `TMPDIR`。
-- **大概多久**（推算，第二步实测后改）：① 5～10 分钟，② 5～10 分钟，③ 40～50 分钟（静态检查、单测和覆盖率、Chromium 端到端全量、Mac 客户端），④ 20～30 分钟，⑤ 一两分钟（打一个测试包）；一共 1 个多小时，重的几步按机器锁排队。
+- **多久**（2026-12-11 在 MacBook 上实测）：① 47 秒，② 32 秒，③ 5 分 15 秒（静态检查、单测和覆盖率、Chromium 端到端全量、Mac 客户端），④ 3 分 14 秒（测试包和 0.0.1-beta 缓存都在时），⑤ 24 秒，⑥ 不到 1 秒；一共约 10 分钟。机器锁上排着别人的门槛时会更久；本机缓存里没有 0.0.1-beta 测试包时 ④ 第一次要现打，多几分钟。
 - **怎么算过**：`exit.txt` 六行都是 0。①② 跟 ③ 有重叠，是为了给每条拿到按用例名的结果；⑥ 不跑测试，只核 ①② 的结果里没有拿「跳过」充数。
 
 ## 真 beta 三步（合回 alpha 以后，维护者点头再推）
@@ -197,4 +197,57 @@ v2、坏的 v3、import 时崩的那一版只在测试里有，第 11、12、13�
 
 ## 验收记录
 
-（第二步：0257 合进集成分支以后，在最新的集成分支上照「一次跑完」跑一遍，每条填一行：结果、哪一层、证据在哪。）
+**36 条全过。** 2026-12-11 在 MacBook 上，集成分支 `24a55f8b` 加上这份的文档和打包端到端（提交 `d960f67f`），照「一次跑完」六步跑了一遍，六步都以 0 退出，一共约 10 分钟。输出在本机 `~/.cache/openatelier/skeleton-acceptance/20261211-224954/`（不入库）。
+
+- ① 验收用到的单测和〔服务〕〔流水线〕用例：90 个文件、1061 条，全过（`vitest.json`）。
+- ② 〔界面〕端到端：21 条，全过，跳过 0 条（`e2e.json`）。
+- ③ `pnpm check:all`：14 项静态检查、单测和覆盖率、Chromium 端到端、Mac 客户端，全量，全过（`check-all.log`）。
+- ④ `pnpm test:update-install`：四个场景全过（`update-install.log`）。
+- ⑤ `pnpm test:plugin-package`：全过（`plugin-package.log`）。
+- ⑥ 硬检查：`update-check-e2e` 两条都是「过」，端到端跳过 0 条（`hard-checks.log`）。
+
+下表「证据」写的是用例所在的文件和用例名，前面的圈号是它在哪一步跑的。表里每条引用的用例都在 ①② 的结果里逐条核过是「过」；只有不在 ① 名单里的 `workbench.test.tsx` 由 ③ 的全量单测跑过。
+
+| #   | 结果 | 层               | 证据                                                                                                                                                                                                                                                                                                                        |
+| --- | ---- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 过   | 〔打包〕〔界面〕 | ⑤ `test:plugin-package`：空壳测试包起来，空画布正中写「还没有装插件」，空白卡写「还没有插件提供卡片」，「去装插件」打开「插件」页签，页面没报错；② `plugins-tab.spec.ts`「0 个插件：「插件」页签打得开……」「0 个插件：空画布正中写「还没有装插件」……」、`web-entry.spec.ts`；③ `workbench.test.tsx`「空画布正中……」         |
+| 2   | 过   | 〔界面〕         | ② `shared-modules.spec.ts` 两条（测试构建、开发模式）；真插件的 hooks 组件在 ② 演示卡端到端里由页面的 React 画出来（G10，接受）                                                                                                                                                                                             |
+| 3   | 过   | 〔服务〕〔界面〕 | ① `plugin-operations.test.ts`「A1（验收 4）……」、`plugin-catalog.test.ts`「离线」；② `plugins-tab.spec.ts`「市场列出、搜、筛……」「卸载演示卡……」（结尾离线黄条）                                                                                                                                                            |
+| 4   | 过   | 〔服务〕〔界面〕 | ① `plugin-operations.test.ts`「A1（验收 4）……」；② `demo-card-lifecycle.spec.ts`「运行中从市场装上演示卡……」、`plugins-tab.spec.ts`「……从市场装演示卡：步骤卡写要一起装演示服务……」                                                                                                                                         |
+| 5   | 过   | 〔服务〕         | ① `activation.test.ts`「验收 5：……」                                                                                                                                                                                                                                                                                        |
+| 6   | 过   | 〔界面〕         | ② `demo-card.spec.ts`「从宫格建演示卡……（验收 6）」                                                                                                                                                                                                                                                                         |
+| 7   | 过   | 〔界面〕         | ② `demo-card.spec.ts`「关掉软件再打开（页面和 host 都重起，同一个数据目录）……（验收 7）」                                                                                                                                                                                                                                   |
+| 8   | 过   | 〔界面〕         | ② `demo-card.spec.ts`「两个窗口……（验收 8）」                                                                                                                                                                                                                                                                               |
+| 9   | 过   | 〔服务〕〔界面〕 | ① `plugin-operations.test.ts`「A2、A3（验收 9、11、13）……」、`plugin-notices.test.ts`「从没拉到过查；超过 10 分钟查……」；② `plugins-tab.spec.ts`「……发了新版本：顶上蓝条、左栏写 2、齿轮有小点……」                                                                                                                          |
+| 10  | 过   | 〔服务〕〔界面〕 | ① `services.test.ts`「A7（P3 自动化）……」；② `demo-card-lifecycle.spec.ts`「更新演示服务：演示卡不重建……」                                                                                                                                                                                                                  |
+| 11  | 过   | 〔服务〕〔界面〕 | ① `plugin-operations.test.ts`「A2、A3（验收 9、11、13）……」、`plugin-confirm.test.ts`「能力：新装的列全；更新的只列新增的……」；② `demo-card-lifecycle.spec.ts`「更新演示卡……」                                                                                                                                              |
+| 12  | 过   | 〔服务〕         | ① `plugin-operations.test.ts`「A2（验收 12）……」                                                                                                                                                                                                                                                                            |
+| 13  | 过   | 〔服务〕         | ① `plugin-operations.test.ts`「A2、A3（验收 9、11、13）……loud 叫醒演示卡的后台部分」                                                                                                                                                                                                                                        |
+| 14  | 过   | 〔服务〕         | ① `plugin-operations.test.ts`「验收 14：下到一半点取消……从断开的地方接着下（Range）」、`plugin-downloads.test.ts`                                                                                                                                                                                                           |
+| 15  | 过   | 〔服务〕〔界面〕 | ① `plugin-operations.test.ts`「A4（验收 15）……」、`plugin-notices.test.ts`「分红黄蓝……」；② `plugins-tab.spec.ts`「演示卡起不来：页签顶上红条……」                                                                                                                                                                           |
+| 16  | 过   | 〔服务〕         | ① `plugin-operations.test.ts`「A5（验收 16）……」                                                                                                                                                                                                                                                                            |
+| 17  | 过   | 〔服务〕         | ① `activation.test.ts`「验收 17：……下次启动换回上一版、起得来，列表里提示上次没起好」                                                                                                                                                                                                                                       |
+| 18  | 过   | 〔服务〕         | ① `local-import.test.ts`「B1、B6（验收 18、33）……」                                                                                                                                                                                                                                                                         |
+| 19  | 过   | 〔界面〕         | ② `demo-card-lifecycle.spec.ts`「停用演示卡……（验收 19 的界面那半）」                                                                                                                                                                                                                                                       |
+| 20  | 过   | 〔服务〕         | ① `unpack-plugin.test.ts`、`verify-plugin.test.ts`、`fetch-verified.test.ts`、`release-index-feed.test.ts`、`local-import.test.ts`（host-core 和 apps/host 两份）（进程级只有冒用官方 id 一种，G8 接受）                                                                                                                    |
+| 21  | 过   | 〔服务〕〔界面〕 | ① `plugin-operations.test.ts`「A1、A2、A7：演示卡的 page.js 被改过……」「A4：演示服务 v2 的 host.js 被改过……」「A5：……停用再启用……」、`tab-body.test.tsx`「文件被改过、不兼容、在等服务……」（0260）                                                                                                                          |
+| 22  | 过   | 〔服务〕〔界面〕 | ① `local-import.test.ts`「B2（验收 22）……」；② `plugins-tab.spec.ts`「从本地导入个人插件……（验收 22 的界面）」                                                                                                                                                                                                              |
+| 23  | 过   | 〔服务〕         | ① `local-import.test.ts`「B3（验收 23、24）……」、`plugin-rules.test.ts`「种类不在 allow 里：拒（验收 23）」；② `demo-card.spec.ts`「tester.badge……」                                                                                                                                                                        |
+| 24  | 过   | 〔服务〕         | ① `services.test.ts`「A10：……」、`local-import.test.ts`「B3（验收 23、24）……」                                                                                                                                                                                                                                              |
+| 25  | 过   | 〔服务〕         | ① `local-import.test.ts`「B3（验收 25）……」                                                                                                                                                                                                                                                                                 |
+| 26  | 过   | 〔服务〕         | ① `services.test.ts`「A4：……当场被拒「没有声明」」                                                                                                                                                                                                                                                                          |
+| 27  | 过   | 〔服务〕〔界面〕 | ① `services.test.ts`「A8：……」；② `demo-card.spec.ts`「「假装没有回声」打开……」                                                                                                                                                                                                                                             |
+| 28  | 过   | 〔服务〕         | ① `secret-fixtures.test.ts`、`secret-store.test.ts`、`secrets-broker.test.ts`「甲存乙偷经服务中介……」、`page-activator.test.ts`「前端部分的 ctx（需求 0248 A3）」                                                                                                                                                           |
+| 29  | 过   | 〔流水线〕       | ① `plugin-release.test.ts`「只改了注释……（验收 29）」                                                                                                                                                                                                                                                                       |
+| 30  | 过   | 〔流水线〕       | ① `plugin-release.test.ts`「验收 30：……」「撤回插件的 tag……」、`index-release.test.ts`「每个插件只留版本最高的 10 条 release」（真 beta 第 ③ 步再撤一次真的）                                                                                                                                                               |
+| 31  | 过   | 〔打包〕         | ④ `test:update-install` 第 4 个场景：装着缓存的 0.0.1-beta，读新总清单（软件条目带 hostPluginApi、有插件条目、有一条坏条目），自己更新到 0.0.2-beta 并报起好（`update-install.log`）。最后过关在真 beta 第 ① 步                                                                                                             |
+| 32  | 过   | 〔服务〕         | ① `plugin-operations.test.ts`「验收 32：两个 demo 全撤回、重启以后……」、`remove-delisted.test.ts`（真 beta 第 ③ 步再走一遍真的）                                                                                                                                                                                            |
+| 33  | 过   | 〔服务〕〔打包〕 | ① `local-import.test.ts`「B1、B6（验收 18、33）……」、`plugin-store.test.ts`、`build.test.ts`、`app-protocol.test.ts`、`shell-socket.test.ts`「host.sock 的路径……」；② `plugin-files.spec.ts`；⑤ `test:plugin-package`（数据目录带中文和空格，在打好的包里从市场装两个 demo，前端部分经 `openatelier://app/plugins/…` 取到） |
+| 34  | 过   | 〔服务〕〔界面〕 | ① `frames.test.ts`、`protocol.test.ts`「握手」、`host-connection.test.ts`、`definition.test.ts`、`app-update-service.test.ts`、`repair.test.ts`「页签带的主机（需求 0255）照样读回来……」；「上面各条照样过」：这一趟 ①～⑤ 全过                                                                                              |
+| 35  | 过   | 〔服务〕〔界面〕 | ① `plugin-operations.test.ts`「A6（验收 35）、A11……」「A6（验收 35）：卸载过的个人插件……」、`tab-body.test.tsx`「卸载了（需求 0260……）」；② `plugins-tab.spec.ts`「卸载演示卡……（验收 35 的界面那半）」、`demo-card-lifecycle.spec.ts`「卸载演示卡：画布上它的卡变成「需要插件 演示卡（已卸载）」……」                       |
+| 36  | 过   | 〔服务〕         | ① `plugin-catalog.test.ts`「坏一条只丢这一条……（验收 36）」、`update-check-e2e.test.ts` 两条（⑥ 核过是「过」不是「跳过」）；④ 第 4 个场景的总清单里也有一条坏条目（G11 接受：插件那半只有单测）                                                                                                                             |
+
+还要在别处做的：
+
+- Mac mini（家目录在外置卷、跟临时目录不同卷）补跑跨卷那一类，见报告。
+- 真 beta 三步（合回 alpha 以后，维护者点头再推）：第 31 条最后过关，两台 Mac 都经系统代理，第 30、32 条再走一遍真的。
