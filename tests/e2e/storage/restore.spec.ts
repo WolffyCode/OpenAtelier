@@ -105,7 +105,7 @@ test.describe('存下来、读回来', () => {
     const listBefore = await storage.canvasList();
     expect(listBefore.canvases.map((canvas) => [canvas.id, canvas.name, canvas.icon])).toEqual([
       [secondId, '第二张', 'code'],
-      [homeId, '首页', 'sticky-note'],
+      [homeId, '首页', 'note'],
     ]);
     expect(listBefore.activeCanvasId).toBe(secondId);
     const cardsBefore = (await storage.canvas()).cards;
