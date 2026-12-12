@@ -539,6 +539,22 @@ describe('设置开着、关上时的画布（需求 0048；0269 起设置是插
     await expect.poll(() => document.activeElement).toBe(cardElement(cardId));
   });
 
+  test('设置开着时按 Esc，放大的卡不跟着还原：盖着画布时 Esc 不归画布；关上设置再按才还原', async () => {
+    const { runtime } = await renderWorkbench();
+    const settings = provideTestSettings(runtime);
+    const cardId = await placeCard(runtime, LEFT);
+    await activeCanvasOf(runtime).dispatch('maximizeCard', { cardId });
+    await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBe(cardId);
+    settings.toggle();
+    await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    expect(activeCanvasOf(runtime).getState().maximizedCardId).toBe(cardId);
+    settings.toggle();
+    await expect.element(page.getByRole('region', { name: '设置' })).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBeNull();
+  });
+
   test('设置开着时插件登记的全局快捷键也截下、不做事（需求 0089）', async () => {
     const { runtime } = await renderWorkbench();
     provideTestSettings(runtime).toggle();

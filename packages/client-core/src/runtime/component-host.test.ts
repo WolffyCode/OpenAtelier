@@ -13,7 +13,7 @@ import {
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { PluginTable } from '../plugins/plugin-table.ts';
-import { TEST_APP } from '../plugins/testing.ts';
+import { TEST_APP, testRegistryEntryOf } from '../plugins/testing.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';
 import type { ComponentHostCallbacks } from '@openatelier/sdk';
 import type { MountInput } from './component-host.ts';
@@ -100,7 +100,7 @@ async function setUp(options: { readonly isRegistered?: boolean } = {}) {
     };
     return { tabId, mounted: host.mount(input) };
   };
-  return { root, host, behavior, spies, register, mount };
+  return { root, host, behavior, spies, register, mount, pluginTable: runtime.pluginTable };
 }
 
 describe('组件宿主管模型的一生', () => {
@@ -173,6 +173,29 @@ describe('组件宿主管模型的一生', () => {
 
     await unregister();
     expect(host.content(tabId)?.status).toBe('missing-component');
+  });
+
+  test('组件没挂上的卡跟着插件表换占位：注册表后到就触发（不请主机），起不来、起好了却没登记都跟着写（需求 0255）', async () => {
+    const { host, mount, pluginTable } = await setUp({ isRegistered: false });
+    const { tabId } = mount([]);
+    expect(host.content(tabId)?.status).toBe('missing-component');
+    const requests = vi.fn<(condition: string, hostIds: readonly string[]) => void>();
+    pluginTable.onRequest(requests);
+    const entry = testRegistryEntryOf({
+      id: 'openatelier.test',
+      components: [COMPONENT_ID],
+      apply: () => undefined,
+    });
+    pluginTable.apply([{ entry, hostId: null }]);
+    expect(requests).toHaveBeenCalledWith(`component:${COMPONENT_ID}`, []);
+    expect(host.content(tabId)?.status).toBe('plugin-starting');
+    const diagnostic = { code: 'apply-failed', params: { message: '坏了' } };
+    pluginTable.setPageStatus(entry.id, { phase: 'failed', diagnostic });
+    expect(host.content(tabId)).toMatchObject({ status: 'plugin-failed', diagnostic });
+    // 起好了却没登记它：算结束，等这张卡的不再挂着
+    pluginTable.setPageStatus(entry.id, { phase: 'started' });
+    expect(host.content(tabId)?.status).toBe('component-unregistered');
+    await expect(host.whenReady(tabId)).resolves.toBeUndefined();
   });
 
   test('露没露着先记下，建好了照着办；之后跟着暂停、恢复', async () => {
