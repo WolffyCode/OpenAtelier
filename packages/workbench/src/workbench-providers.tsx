@@ -43,7 +43,7 @@ import { WorkbenchContext } from './workbench-context.ts';
 // 在这里装，它们一个个变成插件时从这里拿掉。
 
 /** 工作台的四份界面状态。 */
-export interface WorkbenchStores {
+interface WorkbenchStores {
   readonly overlays: StoreApi<OverlayState>;
   readonly island: StoreApi<IslandState>;
   readonly canvas: StoreApi<CanvasUiState>;
@@ -92,7 +92,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
 const shells = new WeakMap<WorkbenchRuntime, WorkbenchShell>();
 
 /** 这个运行时装好的壳子；第一次取时装。 */
-export function workbenchShellOf(runtime: WorkbenchRuntime): WorkbenchShell {
+function workbenchShellOf(runtime: WorkbenchRuntime): WorkbenchShell {
   const existing = shells.get(runtime);
   if (existing !== undefined) {
     return existing;
