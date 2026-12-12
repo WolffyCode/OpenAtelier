@@ -108,7 +108,8 @@
 ## 验收记录
 
 - 检查：`pnpm check:quick` 全量 15 项全过；Chromium 端到端全量 213 条全过，0 条 `skip`、0 条重试。
-- 条数（`vitest list`）：单测 3243 → 3248；端到端（`playwright test --list`）213 → 213。两边都没有 `skip`。
+- 条数（`vitest list`）：单测 3243 → 3252（一审后 3248 → 3252）；端到端（`playwright test --list`）213 → 213。两边都没有 `skip`。
+  - 一审后新加 4 条：设置入口晚到时工作台照样画、齿轮开安全模式页（`settings-entry-late.test.tsx`，M1）；面板层有人时截下画布的键（`window-layers.test.tsx`，S2）；带种子的 host 接不列它的假市场、重起后还在，不带种子的对照组被移除（`ui-system-plugins.test.ts`，S3）；页面侧契约的方法不写 `allow`（`kernel-contracts.test.ts`，S5）。M1、S2 做过变异：去掉对应的改动就挂；S3 带了不带种子的对照组，证明这条路确实会删。
   - 新加：诊断码表 2 条（`packages/ui/src/diagnostic-text.test.ts`，其中「每个码都有一句话」那条从设置的 `plugin-messages.test.ts` 挪来）、读设置入口的钩子 1 条、内核门面 2 条（`kernel-facades.test.ts`）、测试 host 带种子 1 条（`ui-system-plugins.test.ts`）。
   - 改了期望的：组件占位第二行的字（`tab-body.test.tsx`，见上面「诊断码文案」）；内核契约表加上两个新的页面侧门面（`kernel-contracts.test.ts`）；装设置缺服务时日志只写 `config`（外观改经门面，不再要 `appearance`）。
 - 设置、安全模式页、界面插件页的端到端都原样过，看不出变化。
