@@ -46,11 +46,7 @@ export function useTabDisplaySources(): TabDisplaySources {
  * 页签条上显示的标题、图标、未保存标记；空白页签由画布给，组件给不出来时用卡片类型的顶上。显示的名字别名优先
  * （需求 0151），画布每个写页签名字的地方都经这里，`originalTitle` 是不看别名的原名。
  */
-export function readTabDisplay(
-  sources: TabDisplaySources,
-  tab: TabState,
-  state: unknown,
-): TabDisplay {
+function readTabDisplay(sources: TabDisplaySources, tab: TabState, state: unknown): TabDisplay {
   if (tab.kind === 'blank') {
     const title = canvasMessages.ref('blankTab');
     return { title, originalTitle: title, alias: null, icon: BLANK_TAB_ICON, isDirty: false };
@@ -96,7 +92,7 @@ export function tabHoverText(
 }
 
 /** 页签现在的状态（模型没建好时是 `undefined`）。 */
-export function currentTabState(components: ComponentsApi, tab: TabState): unknown {
+function currentTabState(components: ComponentsApi, tab: TabState): unknown {
   return components.model(tab.id)?.model.getState();
 }
 

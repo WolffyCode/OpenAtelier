@@ -34,11 +34,11 @@
   - 暂停和恢复；
   - `release` 之后再发请求认不出来；
   - 同一个 `tabId` 重复 `mount` 被拒；
-  - 等模型建好（含页签撤了）。
+  - 等模型建好（含建好之前撤了）。
 - [ ] 视口外的卡照样有模型：画布按画布状态给每个内容页签 `mount`，不看卡画没画，暂停、恢复照旧按露没露在屏幕上。现有 `open-router.test.ts`、`workbench-runtime.test.ts` 里打开到视口外的卡、删画布连页签一起销毁、关页签等存好再销毁的用例照过。
 - [ ] 新加四个内核页面侧服务，都只给系统插件：`components`、`storage`、`notifications`、`window`。`shortcuts` 只加不改。`kernel-contracts.test.ts` 覆盖。
-- [ ] 画布的 5 个目录（不算测试）对内核只剩 `shell-service.ts`、`prefs.ts`（本机偏好，变成插件后换成 `ctx.prefs`），外加浮岛那一个 slot（`island/canvas-island-controls.tsx`，0276 去掉）。用一个脚本测试守着：import 了别的内核文件就挂。
-- [ ] 画布自己的文案从 `messages.ts` 拆到 `canvas/canvas-messages.ts`，内核只留内核和组件宿主那一半的文案，没有一句写两份。
+- [ ] 画布的 5 个目录（不算测试）对内核只剩 `shell-service.ts`、`prefs.ts`（本机偏好，变成插件后换成 `ctx.prefs`），外加浮岛那一个 slot（`island/canvas-island-controls.tsx`，0276 去掉）。`pnpm check:deps` 守着：import 了别的内核文件就挂。
+- [ ] 画布自己的文案从 `messages.ts` 拆到 `canvas/canvas-messages.ts`，内核只留内核、浮岛、设置用的。两边都用的只有通用字眼（撤销、取消）和浮岛、设置上也写着的几句画布的话（画布列表、卡数、这张画布上有新打开的东西、没有能显示它的卡片），各带一份：画布变成插件以后拿不到内核的文案。
 - [ ] 合进 alpha 以后软件照常能用；5173 上看不出变化。
 
 ## 设计
@@ -61,13 +61,15 @@ componentHost.mount({
   storage,                                       // 可选：画布给（读存着的内容、盯着写、只读、关页签等存好再销毁）；设置不给
 }): MountedComponent;
 
+// 挂的一方拿到的句柄：只管露没露着和撤掉
 interface MountedComponent {
   content(): TabContent;          // 建模型中、能显示了、建失败、各种占位
   setActive(isActive: boolean): void;
-  whenReady(): Promise<ModelInstance | undefined>;
-  retry(): void;
-  release(how: 'closed' | 'restart' | 'reload'): void;
+  release(how: 'closed' | 'reload'): void;   // closed：有存储的等存好再销毁；reload：直接销毁
 }
+
+// 按 id 读、等、重试在组件宿主上：打开路由、内容区的「重试」按 id 找，不经挂的一方
+componentHost.content(tabId); componentHost.whenReady(tabId); componentHost.retry(tabId);
 ```
 
 - **为什么 `mount` 回句柄，不回元素。**
@@ -75,7 +77,7 @@ interface MountedComponent {
   - 视图要的大小、焦点、只读是卡给的，一个写死的元素带不进去。
   - 所以画内容另开一个方法 `components.render(tabId, situation)`，大小、焦点、只读从 `situation` 带进去。
 - **谁调 `mount`。**
-  - 画布：运行时按画布状态，给每个内容页签调一次，画布模型一变就对一遍。关页签 `release('closed')`；组件挂上、卸掉要重建时 `release('restart')`；删画布、整个重读时，这张画布上的页签全部 `release`。
+  - 画布：运行时按画布状态，给每个内容页签调一次，画布模型一变就对一遍。关页签、删画布 `release('closed')`；存储整个重读时 `release('reload')`。组件挂上、卸掉要重建由组件宿主自己办（先把没写的写掉），挂的一方不管。
   - 设置里的卡：设置页开卡时 `mount`，收卡时 `release`。
 - **模型挂在内核下面，不再挂在画布模型下面。** 画布模型的上下文本来就不提供任何服务，组件模型经上下文拿的 `open`、`hosts`、`state` 这些都在根上，换爸爸不影响它们。删画布时由画布逐个 `release`，「删画布的事务存好再销毁」照旧（`release('closed')` 等存储写完）。
 - **还开着的那一份**：
@@ -90,13 +92,13 @@ interface MountedComponent {
 
 照 0264 的约定：每个服务只开画布此刻真要用的方法，后面的份要用再加（只加不改）。规则写在 `@openatelier/protocol` 的 `shell-page-contracts.ts`，接口类型写在 `@openatelier/ui` 的 `shell-services/`。
 
-| 服务              | 这一份开的方法                                                                                                                                                        | 取代的                                                                    |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `components`      | `render(tabId, situation)`：画页签的内容（含各种占位）；`model(tabId)`：建好了的模型和组件；`subscribe`；`definition(componentId)`、`acceptorsOf(kind)`：读组件登记表 | 画布直接用的 `TabContentView`、`runtime.tabContent`、`runtime.components` |
-| `storage`         | `isReadOnly()`、`tabNotice(tabId)`、`subscribe`                                                                                                                       | `usePersistenceStatus`、`useTabNotice`                                    |
-| `notifications`   | `reportFailure(error)`：底部提示「操作没成功：原因」；`reportError(message, error)`：记进日志                                                                         | `command-feedback.ts`、`runtime.reportError`                              |
-| `window`          | `controlsBand()`：顶上红绿灯那一条此刻多高；`subscribe`                                                                                                               | `window-chrome/window-controls.ts`、`traffic-chip.ts` 的直接 import       |
-| `shortcuts`（加） | `globalShortcuts()`：插件登记的全局快捷键；`setPageScopes(collect)`：正显示的那一页登记它那几层按键                                                                   | `pluginGlobalBindings(runtime)`、`usePageScopes`                          |
+| 服务              | 这一份开的方法                                                                                                                                                                                                                                 | 取代的                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `components`      | `render(tabId, situation)`：画页签的内容（含各种占位）；`model(tabId)`：建好了的模型和组件；`subscribe`；`definition(componentId)`、`acceptorsOf(kind)`：读组件登记表；`hasAnyPlugin()`：空画布上「还没有装插件」那句（0274 删掉那句时一起删） | 画布直接用的 `TabContentView`、`runtime.tabContent`、`runtime.components` |
+| `storage`         | `isReadOnly()`、`tabNotice(tabId)`、`subscribe`                                                                                                                                                                                                | `usePersistenceStatus`、`useTabNotice`                                    |
+| `notifications`   | `reportFailure(error)`：底部提示「操作没成功：原因」；`reportError(message, error)`：记进日志                                                                                                                                                  | `command-feedback.ts`、`runtime.reportError`                              |
+| `window`          | `controlsBand()`：顶上红绿灯那一条此刻多高；`subscribe`                                                                                                                                                                                        | `window-chrome/window-controls.ts`、`traffic-chip.ts` 的直接 import       |
+| `shortcuts`（加） | `globalShortcuts()`：插件登记的全局快捷键；`setPageScopes(collect)`：正显示的那一页登记它那几层按键                                                                                                                                            | `pluginGlobalBindings(runtime)`、`usePageScopes`                          |
 
 - `hosts` 这一份不做：画布只在页签上记 `hostId`，不调主机服务，留给第一个用它的那一份。
 - `storage` 只开存储状态这一类。画布格式那三件（`layoutOf`、`canRestoreDeletedCanvas`、`releaseDeletedCanvas`）是画布自己的，留在画布运行时，0274 跟画布一起搬。
@@ -105,17 +107,19 @@ interface MountedComponent {
 
 下面这些不碰内核的状态，挪进 `@openatelier/ui`，画布、浮岛、设置都从那里拿。原地删掉，调用处逐个改：
 
-- 外壳命令的键：`shellBinding`、`useShortcutLabeler`、`useShellShortcutLabel`。
+- 外壳命令的键：`shellBinding`、`useCommandKeyLabeler`（原来的 `useShortcutLabeler`，跟 ui 里取组件快捷键字的那个撞名，换了名字）、`useShellShortcutLabel`、`withEffectiveKeys`（插件全局快捷键换成生效的键）。
 - 弹层：`BLOCKING_POPUP`、`useDismiss`。
 - 图标画法常量：`icon-variants.ts`。
 - 卡的框和内容区：`CardBox`。
 - 浮层的选择器：`FLOATING_BAR_SELECTOR`。
-- 两个包门面的钩子，改成收门面：读避让区的 `useAvoid(avoid, select)`、读设置入口的 `useIsSettingsOpen(entry)`。
+- 红绿灯那一条的让法：`clearOfControlsBand`。
+- 包门面的钩子，收门面当参数：`useAvoid(avoid, select)`、`useIsSettingsOpen(entry)`、`useSettingsEntryBadge(entry)`、`useControlsBand(window)`、`useIsReadOnly(storage)`、`useContentNotice(storage, tabId)`、`useReadyComponent(components, tabId)`、`useReadyState(components, tabId)`、`useHasAnyPlugin(components)`。内核里那几份包 `useShellService` 的钩子（`settings-entry.ts`、`useAvoid`）删掉，浮岛、设置也改用这些。
 
 ### 画布自己的
 
 - 页签怎么显示（标题、图标、别名、卡片类型兜底）是画布的概念，`component-host/tab-display.ts` 挪进 `card/`，经 `components.model` 读。设置里的卡只要一个标题，由组件宿主给一个只按组件算的钩子。
 - 文案：画布用的那些拆进 `canvas/canvas-messages.ts`。
+- 弹层的 `showToast` 收「待翻译的文字」（只加不改）：`notifications.reportFailure` 是内核在渲染之外调的，拿不到此刻的界面语言，按两种语言都写好交给提示条，显示时再取。
 
 ### 考虑过、没选的
 

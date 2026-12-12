@@ -187,6 +187,22 @@ describe('模型建不起来', () => {
 });
 
 // 插件列表里有「稍后便签」、它在跑：建一张它的卡、写上字（停用、在更新的用例共用）
+/** 开始等这张卡第一个页签的模型建好；回的函数读等到了什么，还没回是 `undefined`。 */
+function watchReady(
+  runtime: WorkbenchRuntime,
+  card: CardId,
+): () => { readonly model: unknown } | undefined {
+  const tabId = cardStateOf(runtime, card).tabs[0]?.id;
+  if (tabId === undefined) {
+    throw new Error('卡上没有页签');
+  }
+  let settled: { readonly model: unknown } | undefined;
+  void runtime.componentHost.whenReady(tabId).then((model) => {
+    settled = { model };
+  });
+  return () => settled;
+}
+
 async function laterNoteWithText() {
   const { host, pages, runtime } = await startWorkbenchWithLocalHost();
   await renderWorkbench({ runtime });
@@ -313,16 +329,9 @@ describe('组件打不开', () => {
     await expect
       .element(cardLocator(card).getByRole('alert'))
       .toHaveTextContent(`没登记 ${LATER_TYPE}${LATER_PLUGIN}`);
-    const tabId = cardStateOf(runtime, card).tabs[0]?.id;
-    if (tabId === undefined) {
-      throw new Error('卡上没有页签');
-    }
     // 旧的写法当它还在起，一直等下去：限时等它回
-    let settled: { readonly model: unknown } | undefined;
-    void runtime.componentHost.whenReady(tabId).then((model) => {
-      settled = { model };
-    });
-    await expect.poll(() => settled, { timeout: SETTLE_TIMEOUT_MS }).toEqual({ model: undefined });
+    const settled = watchReady(runtime, card);
+    await expect.poll(settled, { timeout: SETTLE_TIMEOUT_MS }).toEqual({ model: undefined });
   });
 
   test('停用：「<插件名> 已停用，启用后恢复」，内容留着；启用后自己画回来（验收 19 的页面那半，需求 0255）', async () => {
@@ -354,20 +363,13 @@ describe('组件打不开', () => {
     await expect
       .element(cardLocator(card).getByRole('alert'))
       .toHaveTextContent(`${LATER_NAME.zh} 在更新`);
-    const tabId = cardStateOf(runtime, card).tabs[0]?.id;
-    if (tabId === undefined) {
-      throw new Error('卡上没有页签');
-    }
     // 在更新不算结束：等到新版本的模型建好才回，回的不是空的
-    let settled: { readonly model: unknown } | undefined;
-    void runtime.componentHost.whenReady(tabId).then((model) => {
-      settled = { model };
-    });
+    const settled = watchReady(runtime, card);
     host.listPlugins([{ ...listed, state: 'running' }]);
     newVersionStarted.resolve();
     await placing;
     await expect.element(textbox).toHaveValue(KEPT_TEXT);
-    await expect.poll(() => settled?.model).toBeDefined();
+    await expect.poll(() => settled()?.model).toBeDefined();
   });
 
   test('起不来被自动停用（需求 0260，设计第 7.2、14.6 节）：写「<插件名> 有问题，已停用」带「看详情」，不是「启用后恢复」；内容留着，重新加载后画回来', async () => {
