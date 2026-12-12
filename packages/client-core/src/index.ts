@@ -213,9 +213,10 @@ export {
   type FillBlankTabInput,
   type WorkbenchOptions,
 } from './runtime/workbench-runtime.ts';
-export type { SettingsCard, SettingsColumn } from './settings/settings-contents.ts';
 export {
   SettingsPageService,
+  type SettingsCard,
+  type SettingsColumn,
   type SettingsOpenEvent,
   type SettingsPageState,
 } from './settings/settings-page.ts';

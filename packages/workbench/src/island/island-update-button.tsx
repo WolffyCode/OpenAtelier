@@ -7,11 +7,11 @@ import {
   prefersReducedMotion,
   usePopoverPresence,
   useText,
+  SHELL_ICON,
 } from '@openatelier/ui';
 import { useEffect, useLayoutEffect, type ReactNode, type RefObject } from 'react';
 import { updateMessages } from '../app-update/update-text.ts';
 import styles from './island.module.css';
-import { SHELL_ICON } from '../icon-variants.ts';
 
 const PLAIN_BUTTON = 'button';
 const UPDATE_ICON = 'download';

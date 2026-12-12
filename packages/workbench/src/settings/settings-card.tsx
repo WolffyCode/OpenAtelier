@@ -1,10 +1,9 @@
 import type { SettingsCard, SettingsColumn } from '@openatelier/client-core';
 import type { CardId, JsonValue } from '@openatelier/sdk';
-import { SettingsNextProvider, useDisplayText } from '@openatelier/ui';
+import { CardBox, SettingsNextProvider, useDisplayText } from '@openatelier/ui';
 import { useCallback, type ReactNode } from 'react';
-import { CardBox } from '../component-host/card-box.tsx';
+import { useContentTitle } from '../component-host/content-title.ts';
 import { TabContentView } from '../component-host/tab-content.tsx';
-import { useTabDisplay } from '../component-host/tab-display.ts';
 import { useSettingsState } from './settings-hooks.ts';
 import styles from './settings.module.css';
 import { useSettingsRuntime } from './settings-runtime.ts';
@@ -12,7 +11,6 @@ import { useSettingsRuntime } from './settings-runtime.ts';
 const CARD_ROLE = 'group';
 // 设置的卡不在画布的格子上，没有列数行数
 const OFF_GRID = { cols: 0, rows: 0 } as const;
-const CONTENT_TAB = 'content';
 
 function SettingsCardView(props: {
   readonly card: SettingsCard;
@@ -22,7 +20,7 @@ function SettingsCardView(props: {
   const { card, isFocused, onFocus } = props;
   const runtime = useSettingsRuntime();
   const display = useDisplayText();
-  const { title } = useTabDisplay({ ...card, id: card.contentId, kind: CONTENT_TAB });
+  const title = useContentTitle(card.contentId, card.component);
   const { columns } = useSettingsState();
   const isOpenNext = useCallback(
     // columns 换了就是右边开的可能变了：换一个函数，问过它的视图跟着重画

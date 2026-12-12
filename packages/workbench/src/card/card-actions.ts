@@ -1,14 +1,19 @@
 import type { CanvasState, CardState, TabState } from '@openatelier/client-core';
 import { formatMessage, type CardId, type DisplayText, type TabId } from '@openatelier/sdk';
-import { useDisplayText, useText, overlaysContract, type ConfirmRequest } from '@openatelier/ui';
+import {
+  notificationsContract,
+  overlaysContract,
+  useDisplayText,
+  useText,
+  type ConfirmRequest,
+} from '@openatelier/ui';
 import { useMemo } from 'react';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { revealCard } from '../canvas/reveal-card.ts';
-import { useReportFailure } from '../command-feedback.ts';
 import { linkedCloseRequest } from '../links/close-confirmation.ts';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
-import { currentTabState, readTabDisplay } from '../component-host/tab-display.ts';
+import { tabDisplayNow, useTabDisplaySources, type TabDisplaySources } from './tab-display.ts';
 import { useCanvasRuntime, type CanvasRuntime } from '../canvas/canvas-runtime.ts';
 import { useShellService } from '../shell-service.ts';
 
@@ -39,8 +44,9 @@ export interface CardActions {
 
 interface ActionDependencies {
   readonly runtime: CanvasRuntime;
+  readonly sources: TabDisplaySources;
   readonly environment: CanvasEnvironment;
-  readonly text: Readonly<Record<keyof ReturnType<typeof messages.pick>, string>>;
+  readonly text: Readonly<Record<keyof ReturnType<typeof canvasMessages.pick>, string>>;
   readonly display: (text: DisplayText) => string;
   readonly askToConfirm: (request: ConfirmRequest) => void;
   readonly focusCard: (cardId: CardId) => void;
@@ -49,9 +55,9 @@ interface ActionDependencies {
 }
 
 function dirtyTitlesOf(dependencies: ActionDependencies, tabs: readonly TabState[]): string[] {
-  const { runtime, display } = dependencies;
+  const { sources, display } = dependencies;
   return tabs
-    .map((tab) => readTabDisplay(runtime, tab, currentTabState(runtime, tab)))
+    .map((tab) => tabDisplayNow(sources, tab))
     .filter((tabDisplay) => tabDisplay.isDirty)
     .map((tabDisplay) => display(tabDisplay.title));
 }
@@ -85,7 +91,7 @@ function closeCardAfterConfirming(
   close: () => void,
 ): void {
   const linked = linkedCloseRequest({
-    runtime: dependencies.runtime,
+    sources: dependencies.sources,
     state: dependencies.environment.canvas.getState(),
     card,
     text: dependencies.text,
@@ -179,17 +185,19 @@ function createCardActions(dependencies: ActionDependencies): CardActions {
 /** 卡片标题栏上的操作。关有未保存改动的页签前先确认。 */
 export function useCardActions(): CardActions {
   const runtime = useCanvasRuntime();
+  const sources = useTabDisplaySources();
   const environment = useCanvasEnvironment();
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const display = useDisplayText();
   const { askToConfirm } = useShellService(overlaysContract);
   const startRenaming = useCanvasUi((state) => state.startRenaming);
   const focusCard = useCanvasUi((state) => state.focusCard);
-  const reportFailure = useReportFailure();
+  const { reportFailure } = useShellService(notificationsContract);
   return useMemo(
     () =>
       createCardActions({
         runtime,
+        sources,
         environment,
         text,
         display,
@@ -198,6 +206,16 @@ export function useCardActions(): CardActions {
         startRenaming,
         reportFailure,
       }),
-    [runtime, environment, text, display, askToConfirm, focusCard, startRenaming, reportFailure],
+    [
+      runtime,
+      sources,
+      environment,
+      text,
+      display,
+      askToConfirm,
+      focusCard,
+      startRenaming,
+      reportFailure,
+    ],
   );
 }

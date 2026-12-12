@@ -6,12 +6,12 @@ import {
   avoidContract,
   overlaysContract,
   type MenuEntry,
+  useShellShortcutLabel,
+  FLOATING_BAR_SELECTOR,
 } from '@openatelier/ui';
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
-import { messages } from '../messages.ts';
-import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
+import { canvasMessages } from './canvas-messages.ts';
 import { CANVAS_COMMANDS } from './canvas-commands.ts';
-import { FLOATING_BAR_SELECTOR } from '../overlay/overlay-store.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';
 import { arrangeMenuEntries, useArrangeCards } from './arrange-cards.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
@@ -50,7 +50,7 @@ function useZoomPercentText(template: string): RefObject<HTMLButtonElement | nul
  * 没有选中的卡时「对准当前卡」点不了。
  */
 function useZoomEntries(): (environment: CanvasEnvironment) => MenuEntry[] {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const focusedCardId = useCanvasUi((state) => state.focusedCardId);
   const showAllKey = useShellShortcutLabel(CANVAS_COMMANDS.showAllCards);
   const frameCardKey = useShellShortcutLabel(CANVAS_COMMANDS.frameCard);
@@ -99,7 +99,7 @@ function useZoomEntries(): (environment: CanvasEnvironment) => MenuEntry[] {
  */
 export function ZoomMenuButton(props: { readonly className: string }): ReactNode {
   const environment = useCanvasEnvironment();
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const { openMenu } = useShellService(overlaysContract);
   const avoid = useShellService(avoidContract);
   const buttonRef = useZoomPercentText(text.zoomLevel);

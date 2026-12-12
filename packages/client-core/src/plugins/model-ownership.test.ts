@@ -114,7 +114,7 @@ describe('模型归属（0109）', () => {
       });
       await child;
     }
-    const model = await runtime.whenTabReady(created.tabId);
+    const model = await runtime.componentHost.whenReady(created.tabId);
     expect(model?.getState()).toEqual({ owner: PLUGIN, kind: 'personal' });
   });
 
@@ -138,7 +138,7 @@ describe('模型归属（0109）', () => {
     expect(runtime.pluginTable.identityOf(root.fiber)).toBeUndefined();
     await reinstall();
     await vi.waitFor(() => expect(contexts).toHaveLength(2));
-    const model = await runtime.whenTabReady(created.tabId);
+    const model = await runtime.componentHost.whenReady(created.tabId);
     expect(model?.getState()).toMatchObject({ owner: PLUGIN });
   });
 });

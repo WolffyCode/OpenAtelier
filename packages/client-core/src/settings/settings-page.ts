@@ -17,15 +17,26 @@ import {
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createCardId, createTabId } from '../ids.ts';
-import type { PluginTable } from '../plugins/plugin-table.ts';
 import { createChangeNotifier } from '../notifier.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
 import { declaredOpenOf } from '../routing/jump-rules.ts';
 import { isShowing, revealIn } from '../routing/shown-thing.ts';
-import type { ComponentHost } from '../runtime/component-host.ts';
-import type { TabContent } from '../runtime/tab-content.ts';
-import { SettingsContents, type SettingsCard, type SettingsColumn } from './settings-contents.ts';
+import type { ComponentHost, MountedComponent } from '../runtime/component-host.ts';
 import type { SettingsTabRegistryService } from './settings-tab-registry.ts';
+
+/** 设置里的一张卡：放着哪个组件、什么参数。`contentId` 是它的内容的 id，跟画布上页签的 id 一个用法。 */
+export interface SettingsCard {
+  readonly id: CardId;
+  readonly contentId: TabId;
+  readonly component: string;
+  readonly params: JsonValue;
+}
+
+/** 设置里的一列：多宽，从上到下几张卡。 */
+export interface SettingsColumn {
+  readonly width: SettingsCardWidth;
+  readonly cards: readonly SettingsCard[];
+}
 
 /** 设置页现在的样子；没变时是同一个对象。 */
 export interface SettingsPageState {
@@ -59,13 +70,16 @@ function cardsOf(columns: readonly SettingsColumn[]): readonly SettingsCard[] {
 
 /**
  * 设置页 `ctx.settings` 的实现（需求 0048）：开着没有、正看哪个页签、每个页签开着哪些卡。页签声明的几列一直在，
- * 后来点开的排在它们右边，每次只换掉发起的那张卡右边的。什么都不存，刷新页面从头来。
+ * 后来点开的排在它们右边，每次只换掉发起的那张卡右边的。卡的模型挂在内核的组件宿主里（需求 0273），不存，
+ * 收掉就没了，也不看画布的只读；刷新页面从头来。
  */
 export class SettingsPageService extends Service implements SettingsService {
   private readonly home: Context;
   private readonly tabs: SettingsTabRegistryService;
   private readonly components: ComponentRegistryService;
-  private readonly contents: SettingsContents;
+  private readonly componentHost: ComponentHost;
+  /** 开着的卡在组件宿主里挂着的那一份，按内容 id。 */
+  private readonly mounted = new Map<TabId, MountedComponent>();
   private readonly openedTabs = new Map<string, OpenedTab>();
   private readonly changes = createChangeNotifier();
   private readonly openListeners = new Set<(event: SettingsOpenEvent) => void>();
@@ -74,7 +88,6 @@ export class SettingsPageService extends Service implements SettingsService {
   constructor(
     ctx: Context,
     registries: {
-      readonly pluginTable: PluginTable;
       readonly tabs: SettingsTabRegistryService;
       readonly components: ComponentRegistryService;
       readonly componentHost: ComponentHost;
@@ -84,21 +97,7 @@ export class SettingsPageService extends Service implements SettingsService {
     this.home = ctx;
     this.tabs = registries.tabs;
     this.components = registries.components;
-    this.contents = new SettingsContents(ctx, {
-      components: registries.components,
-      pluginTable: registries.pluginTable,
-      host: {
-        componentHost: registries.componentHost,
-        callbacksOf: (card) => ({
-          open: {
-            request: (request) => this.openNext(card.id, request),
-            locate: (kind, target) => this.locate(card.id, { kind, target }),
-            focus: async (cardId, tabId) => this.focus(card.id, { cardId, tabId }),
-          },
-        }),
-      },
-    });
-    this.contents.subscribe(() => this.changes.notify());
+    this.componentHost = registries.componentHost;
     this.tabs.subscribe(() => this.handleTabsChange());
   }
 
@@ -118,7 +117,9 @@ export class SettingsPageService extends Service implements SettingsService {
     const startingCards = cardsOf(opened.columns.slice(0, opened.definition.columns.length));
     await Promise.all(
       startingCards.map((card) =>
-        hints === undefined ? this.contents.whenReady(card) : this.reveal(card, hints),
+        hints === undefined
+          ? this.componentHost.whenReady(card.contentId)
+          : this.reveal(card, hints),
       ),
     );
   }
@@ -163,16 +164,6 @@ export class SettingsPageService extends Service implements SettingsService {
     return this.state;
   }
 
-  /** 设置里一张卡的内容；不是设置里的卡时是 `undefined`。 */
-  content(contentId: TabId): TabContent | undefined {
-    return this.contents.get(contentId);
-  }
-
-  /** 重试建失败的那张卡；不是设置里的卡时什么都不做。 */
-  retry(contentId: TabId): void {
-    this.contents.retry(contentId);
-  }
-
   /**
    * 设置里的卡发来的打开请求：在它右边开下一张，等那张的模型建好（或者建失败）再回。
    * @throws（Promise 失败）发起的卡已经收掉了、`target` 不合接收组件的参数 schema 时
@@ -193,7 +184,7 @@ export class SettingsPageService extends Service implements SettingsService {
     const { status, card } = placement;
     this.publish(this.state);
     this.emitIfShown(opened, { status: 'arrived', cardId: card.id });
-    await this.contents.whenReady(card);
+    await this.componentHost.whenReady(card.contentId);
     void this.reveal(card, request.hints ?? null);
     return { status, cardId: card.id, tabId: card.contentId };
   }
@@ -276,7 +267,20 @@ export class SettingsPageService extends Service implements SettingsService {
 
   private createCard(component: string, params: JsonValue): SettingsCard {
     const card = { id: createCardId(), contentId: createTabId(), component, params };
-    this.contents.start(card);
+    // 设置里的卡不对着哪台主机，跟没记主机的页签一样只起前端部分（需求 0255）
+    const mounted = this.componentHost.mount({
+      tabId: card.contentId,
+      componentId: component,
+      params,
+      host: {
+        open: {
+          request: (request) => this.openNext(card.id, request),
+          locate: (kind, target) => this.locate(card.id, { kind, target }),
+          focus: async (cardId, tabId) => this.focus(card.id, { cardId, tabId }),
+        },
+      },
+    });
+    this.mounted.set(card.contentId, mounted);
     return card;
   }
 
@@ -354,7 +358,7 @@ export class SettingsPageService extends Service implements SettingsService {
     const kept = new Set(cardsOf(columns));
     const dropped = cardsOf(opened.columns).filter((card) => !kept.has(card));
     opened.columns = columns;
-    dropped.forEach((card) => this.contents.drop(card));
+    dropped.forEach((card) => this.drop(card));
   }
 
   private isCardShowing(card: SettingsCard, step: SettingsStep): boolean {
@@ -362,7 +366,7 @@ export class SettingsPageService extends Service implements SettingsService {
     if (component?.accepts.includes(step.kind) !== true) {
       return false;
     }
-    const content = this.contents.get(card.contentId);
+    const content = this.componentHost.content(card.contentId);
     const shown = { id: card.contentId, component, params: card.params, content };
     return isShowing(shown, step.target, (message, error) => this.logError(message, error));
   }
@@ -391,7 +395,7 @@ export class SettingsPageService extends Service implements SettingsService {
   }
 
   private async reveal(card: SettingsCard, hints: JsonValue): Promise<void> {
-    const model = await this.contents.whenReady(card);
+    const model = await this.componentHost.whenReady(card.contentId);
     const component = this.components.get(card.component);
     const canReveal =
       component !== undefined && Object.hasOwn(component.model.commands, REVEAL_COMMAND);
@@ -407,7 +411,7 @@ export class SettingsPageService extends Service implements SettingsService {
     for (const [tabId, opened] of this.openedTabs) {
       if (this.tabs.get(tabId) !== opened.definition) {
         this.openedTabs.delete(tabId);
-        cardsOf(opened.columns).forEach((card) => this.contents.drop(card));
+        cardsOf(opened.columns).forEach((card) => this.drop(card));
       }
     }
     const { isOpen, activeTabId } = this.state;
@@ -422,8 +426,15 @@ export class SettingsPageService extends Service implements SettingsService {
     const { isOpen, activeTabId } = next;
     const columns = activeTabId === null ? [] : (this.openedTabs.get(activeTabId)?.columns ?? []);
     this.state = { isOpen, activeTabId, columns };
-    const visibleCards = isOpen ? cardsOf(columns) : [];
-    this.contents.setActive(new Set(visibleCards.map((card) => card.contentId)));
+    const visibleIds = new Set((isOpen ? cardsOf(columns) : []).map((card) => card.contentId));
+    this.mounted.forEach((mounted, contentId) => mounted.setActive(visibleIds.has(contentId)));
+    this.changes.notify();
+  }
+
+  // 收掉一张卡：撤掉它的模型
+  private drop(card: SettingsCard): void {
+    this.mounted.get(card.contentId)?.release('closed');
+    this.mounted.delete(card.contentId);
   }
 
   private emitIfShown(opened: OpenedTab, event: SettingsOpenEvent): void {

@@ -9,11 +9,11 @@ import {
   usePlacedPopover,
   useShrinkIntoEdge,
   useText,
+  useDismiss,
 } from '@openatelier/ui';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { AppUpdateActions, AppUpdateEntry } from '../app-update/app-update-context.ts';
 import { confirmationLines, updateMessages, type UpdateText } from '../app-update/update-text.ts';
-import { useDismiss } from '../overlay/use-dismiss.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import type { InstallRequest } from './use-install-request.ts';
 import styles from './update-panel.module.css';

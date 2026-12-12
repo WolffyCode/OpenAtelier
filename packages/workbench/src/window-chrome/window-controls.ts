@@ -1,3 +1,4 @@
+import type { WindowApi } from '@openatelier/ui';
 import { useSyncExternalStore } from 'react';
 import { TRAFFIC_BAND } from './traffic-chip.ts';
 
@@ -30,7 +31,13 @@ export function useHasWindowControls(): boolean {
   return useSyncExternalStore(subscribe, isVisible);
 }
 
-/** 顶上红绿灯那一条此刻有多高：有红绿灯时是 {@link TRAFFIC_BAND}，全屏、浏览器页面里是 0。 */
-export function useTrafficBandTop(): number {
-  return useHasWindowControls() ? TRAFFIC_BAND : 0;
+/**
+ * 窗口服务 `openatelier.shell/window` 的实现（需求 0273）：顶上红绿灯那一条有红绿灯时是 {@link TRAFFIC_BAND}，全屏、浏览器
+ * 页面里是 0。
+ */
+export function windowServiceOf(): WindowApi {
+  return {
+    controlsBand: () => (isVisible() ? TRAFFIC_BAND : 0),
+    subscribe,
+  };
 }

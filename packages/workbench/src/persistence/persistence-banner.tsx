@@ -1,12 +1,20 @@
 import type { PersistenceStatus, ReadOnlyReason } from '@openatelier/client-core';
-import { type PixelRect, Button, type ButtonVariant, Icon, useText } from '@openatelier/ui';
+import {
+  type PixelRect,
+  Button,
+  type ButtonVariant,
+  Icon,
+  useText,
+  avoidContract,
+  useAvoid,
+  notificationsContract,
+} from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
 import { usePersistenceStatus } from '../runtime-hooks.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import styles from './persistence-banner.module.css';
-import { useAvoid } from '../overlay/avoid-area.ts';
+import { useShellService } from '../shell-service.ts';
 
 const ALERT_ROLE = 'alert';
 const STATUS_ROLE = 'status';
@@ -68,9 +76,10 @@ function topBelowIsland(island: PixelRect | null): number | undefined {
 export function PersistenceBanner(): ReactNode {
   const { runtime } = useWorkbench();
   const text = useText(messages);
-  const reportFailure = useReportFailure();
+  const { reportFailure } = useShellService(notificationsContract);
   const banner = bannerOf(usePersistenceStatus());
-  const top = useAvoid((area) => topBelowIsland(area.box));
+  const avoid = useShellService(avoidContract);
+  const top = useAvoid(avoid, (area) => topBelowIsland(area.box));
   if (banner === null) {
     return null;
   }

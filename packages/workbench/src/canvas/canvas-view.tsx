@@ -17,6 +17,14 @@ import {
   useKeyboardSettings,
   useModelState,
   useText,
+  avoidContract,
+  useAvoid,
+  componentsContract,
+  notificationsContract,
+  windowContract,
+  useHasAnyPlugin,
+  useControlsBand,
+  clearOfControlsBand,
 } from '@openatelier/ui';
 import {
   useCallback,
@@ -36,14 +44,11 @@ import { cardIdAt, isInsideCard } from '../drag/card-element.ts';
 import { isPrimaryModifierHeld, useModifierHeldMarker } from '../drag/modifier-gesture.ts';
 import { CanvasIslandControls } from '../island/canvas-island-controls.tsx';
 import { EdgeBeacons } from '../links/edge-beacons.tsx';
-import { clearOfTrafficBand } from '../window-chrome/traffic-chip.ts';
-import { useTrafficBandTop } from '../window-chrome/window-controls.ts';
 import { LinkLayer } from '../links/link-layer.tsx';
 import { LinkPanelHost } from '../links/link-panel.tsx';
 import { LinkStoreContext } from '../links/link-store.ts';
 import { useCanvasLinks } from '../links/use-link-events.ts';
-import { messages } from '../messages.ts';
-import { useHasAnyPlugin } from '../runtime-hooks.ts';
+import { canvasMessages } from './canvas-messages.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';
 import { createArrivals, useCardArrivals } from './arrivals.ts';
 import { stopCameraFlight } from './camera-flight.ts';
@@ -72,7 +77,7 @@ import { GridDots } from './grid-dots.tsx';
 import { useNewCardMenu } from './new-card-menu.ts';
 import { useZoomTierStore } from './zoom-tier.ts';
 import { useCanvasRuntime } from './canvas-runtime.ts';
-import { useAvoid } from '../overlay/avoid-area.ts';
+import { useShellService } from '../shell-service.ts';
 
 const REGION_ROLE = 'region';
 const ALERT_ROLE = 'alert';
@@ -294,8 +299,8 @@ function usePanGestures(state: CanvasState): {
  * 空画布正中的话：一个插件都没有时写「还没有装插件」带「去装插件」（设计第 7.4 节，验收 1，需求 0260），有插件时提示右键新增卡片。
  */
 function EmptyCanvasHint(): ReactNode {
-  const text = useText(messages);
-  const hasAnyPlugin = useHasAnyPlugin();
+  const text = useText(canvasMessages);
+  const hasAnyPlugin = useHasAnyPlugin(useShellService(componentsContract));
   if (hasAnyPlugin) {
     return <div className={styles.emptyHint}>{text.emptyCanvasHint}</div>;
   }
@@ -314,14 +319,15 @@ function CanvasArea(props: {
   readonly state: CanvasState;
 }): ReactNode {
   const { state } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const openNewCardMenu = useNewCardMenu();
   const { areaRef, canvasId, camera, canvas } = useCanvasEnvironment();
   const runtime = useCanvasRuntime();
+  const { reportError } = useShellService(notificationsContract);
   const situation = useWheelSituation(state);
   const restoreMaximizedCard = useCallback(
-    () => restoreMaximized(canvas, (message, error) => runtime.reportError(message, error)),
-    [canvas, runtime],
+    () => restoreMaximized(canvas, reportError),
+    [canvas, reportError],
   );
   const panGestures = usePanGestures(state);
   useCanvasWheel(areaRef, { camera, situation, restoreMaximized: restoreMaximizedCard });
@@ -369,13 +375,14 @@ function useCanvasEnvironmentValue(
   const areaSize = useElementSize(areaRef);
   // 一张画布一份镜头，从模型里记的那个开始；切画布时整个画布视图换掉，镜头跟着换
   const [camera] = useState(() => createCameraStore(canvas.getState().camera));
-  const barInsets = useAvoid((area) => area.insets);
-  const viewInsetTop = useTrafficBandTop();
+  const avoid = useShellService(avoidContract);
+  const barInsets = useAvoid(avoid, (area) => area.insets);
+  const viewInsetTop = useControlsBand(useShellService(windowContract));
   const zoomTier = useZoomTierStore(camera, areaRef);
   const [arrivals] = useState(() => createArrivals());
   useCardArrivals(canvas, arrivals);
   return useMemo(() => {
-    const insets = clearOfTrafficBand(barInsets, viewInsetTop);
+    const insets = clearOfControlsBand(barInsets, viewInsetTop);
     return {
       canvasId,
       canvas,
@@ -405,10 +412,7 @@ export function CanvasView(props: {
   const state = useModelState(canvas);
   const areaRef = useRef<HTMLDivElement>(null);
   const environment = useCanvasEnvironmentValue(canvasId, canvas, areaRef);
-  const reportError = useCallback(
-    (message: string, error: unknown) => runtime.reportError(message, error),
-    [runtime],
-  );
+  const { reportError } = useShellService(notificationsContract);
   useCameraPersistence(canvas, environment.camera, reportError);
   const isCovered = useIsCanvasCovered();
   useEscapeToRestore(canvas, state.maximizedCardId !== null && !isCovered, reportError);

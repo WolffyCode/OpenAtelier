@@ -1,7 +1,7 @@
 import type { CanvasSummary } from '@openatelier/client-core';
 import { formatMessage, type CanvasId } from '@openatelier/sdk';
 import { useText, overlaysContract, type MenuEntry, type MenuRequest } from '@openatelier/ui';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useCanvasDeletion } from './canvas-actions.ts';
 import { useShellService } from '../shell-service.ts';
 
@@ -10,7 +10,7 @@ interface CanvasMenuInput {
   readonly anchor: { readonly x: number; readonly y: number };
   /** 被右键的那一行（或者点开菜单的「⋯」）：菜单开着时描一圈线。 */
   readonly target: HTMLElement;
-  readonly text: ReturnType<typeof messages.pick>;
+  readonly text: ReturnType<typeof canvasMessages.pick>;
   readonly cardCount: number;
   readonly onEdit: () => void;
   readonly onDelete: () => void;
@@ -68,7 +68,7 @@ interface CanvasMenuOpening {
 export function useCanvasMenu(
   openEditor: (canvasId: CanvasId) => void,
 ): (opening: CanvasMenuOpening) => void {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const { openMenu } = useShellService(overlaysContract);
   const deletion = useCanvasDeletion();
   return ({ canvas, anchor, target }) => {

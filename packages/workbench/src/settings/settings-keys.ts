@@ -4,14 +4,14 @@ import {
   shortcutsContract,
   useKeyboardSettings,
   type CollectScopes,
+  shellBinding,
+  BLOCKING_POPUP,
+  withEffectiveKeys,
 } from '@openatelier/ui';
 import { useCallback, useEffect } from 'react';
 import { useShellService } from '../shell-service.ts';
-import { pluginGlobalBindings, shellBinding } from '../shortcuts/shell-bindings.ts';
 import { SETTINGS_COMMANDS } from './settings-commands.ts';
-import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
 import { CARD_SELECTOR } from './card-navigation.ts';
-import { useSettingsRuntime } from './settings-runtime.ts';
 
 const ESCAPE = 'Escape';
 
@@ -23,7 +23,6 @@ function doNothing(): void {}
  * 没人截的话 Mac 客户端里 ⌘W 会落到默认菜单去关窗口。内核按「盖着」规则不分发画布的命令以后，这一层删掉（需求 0270）。
  */
 export function useSettingsScopes(focusSearch: () => void): void {
-  const runtime = useSettingsRuntime();
   const shortcuts = useShellService(shortcutsContract);
   const { overrides } = useKeyboardSettings();
   const collect = useCallback<CollectScopes>(
@@ -45,7 +44,7 @@ export function useSettingsScopes(focusSearch: () => void): void {
             .registeredCommands()
             .filter(({ isCoverable }) => isCoverable)
             .map((command) => shellBinding(command, overrides, doNothing)),
-          ...pluginGlobalBindings(runtime, overrides).map((binding) => ({
+          ...withEffectiveKeys(shortcuts.globalShortcuts(), overrides).map((binding) => ({
             ...binding,
             run: doNothing,
           })),
@@ -58,9 +57,9 @@ export function useSettingsScopes(focusSearch: () => void): void {
         hiddenCanvas,
       ];
     },
-    [runtime, shortcuts, overrides, focusSearch],
+    [shortcuts, overrides, focusSearch],
   );
-  usePageScopes(collect);
+  useEffect(() => shortcuts.setPageScopes(collect), [shortcuts, collect]);
 }
 
 /**

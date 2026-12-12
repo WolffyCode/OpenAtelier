@@ -209,8 +209,8 @@ export async function settingsModelAt(
 }
 
 async function readyModelOf(runtime: WorkbenchRuntime, contentId: TabId): Promise<ModelInstance> {
-  await vi.waitFor(() => expect(runtime.tabContent(contentId)?.status).toBe('ready'));
-  const content = runtime.tabContent(contentId);
+  await vi.waitFor(() => expect(runtime.componentHost.content(contentId)?.status).toBe('ready'));
+  const content = runtime.componentHost.content(contentId);
   if (content?.status !== 'ready') {
     throw new Error(`${contentId} 的模型没建好`);
   }

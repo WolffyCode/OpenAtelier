@@ -61,7 +61,7 @@ function tabIdOf(runtime: WorkbenchRuntime, tabId: string): TabId | undefined {
 
 function readyModelOf(runtime: WorkbenchRuntime, tabId: string): ModelInstance | undefined {
   const id = tabIdOf(runtime, tabId);
-  const content = id === undefined ? undefined : runtime.tabContent(id);
+  const content = id === undefined ? undefined : runtime.componentHost.content(id);
   return content?.status === 'ready' ? content.model : undefined;
 }
 
@@ -107,19 +107,21 @@ export function installTestHook(runtime: WorkbenchRuntime, sources: TestHookSour
       const canvasId = requireActiveCanvasId(runtime);
       const created = await runtime.createBlankCard({ canvasId, at });
       await runtime.fillBlankTab({ canvasId, tabId: created.tabId, cardTypeId });
-      await runtime.whenTabReady(created.tabId);
+      await runtime.componentHost.whenReady(created.tabId);
       return created;
     },
     canvasView: () => runtime.canvasView(requireActiveCanvasId(runtime)),
     tab: (tabId) => {
       const id = tabIdOf(runtime, tabId);
-      const content = id === undefined ? undefined : runtime.tabContent(id);
+      const content = id === undefined ? undefined : runtime.componentHost.content(id);
       if (id === undefined || content === undefined) {
         return undefined;
       }
-      const state = content.status === 'ready' ? content.model.getState() : undefined;
+      const isReady = content.status === 'ready';
+      const state = isReady ? content.model.getState() : undefined;
+      const isActive = isReady && content.model.isActive;
       const notice = runtime.persistence.tabNotice(id);
-      return { status: content.status, state, isActive: runtime.isTabActive(id), notice };
+      return { status: content.status, state, isActive, notice };
     },
     dispatchTab: async (tabId, command, input) => {
       const model = readyModelOf(runtime, tabId);

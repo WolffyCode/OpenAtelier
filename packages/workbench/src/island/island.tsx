@@ -12,6 +12,9 @@ import {
   prefersReducedMotion,
   PRIMARY_BUTTON,
   useText,
+  SHELL_ICON,
+  settingsEntryContract,
+  useIsSettingsOpen,
 } from '@openatelier/ui';
 import {
   useCallback,
@@ -25,7 +28,6 @@ import {
 import { messages } from '../messages.ts';
 import { useOverlayStore } from '../overlay/overlay-store.ts';
 import { useShellService } from '../shell-service.ts';
-import { useIsSettingsOpen } from '../settings-entry.ts';
 import { useIsland, useIslandStore } from './island-store.ts';
 import {
   DEFAULT_ISLAND_PLACEMENT,
@@ -44,7 +46,6 @@ import { useShellPrefs } from '../prefs.ts';
 import { IslandUpdateButton } from './island-update-button.tsx';
 import { isUpdateButtonShown, useIslandUpdate, type IslandUpdate } from './use-island-update.ts';
 import styles from './island.module.css';
-import { SHELL_ICON } from '../icon-variants.ts';
 
 const TOOLBAR_ROLE = 'toolbar';
 const BUTTON_TYPE = 'button';
@@ -445,7 +446,7 @@ export function Island(props: {
   const text = useText(messages);
   const placement = useIsland((state) => state.placement);
   const isCollapsed = useIsland((state) => state.isCollapsed);
-  const isSettingsOpen = useIsSettingsOpen();
+  const isSettingsOpen = useIsSettingsOpen(useShellService(settingsEntryContract));
   const refs = useIslandRefs();
   const panels = useIslandPanels();
   // 有红绿灯那块时，浮岛贴到左上角附近要让开它；红绿灯出现、消失（进出全屏）时重新摆（需求 0197）
@@ -542,7 +543,7 @@ function IslandBarContents(props: {
 }): ReactNode {
   const { refs, panels, update } = props;
   const text = useText(messages);
-  const isSettingsOpen = useIsSettingsOpen();
+  const isSettingsOpen = useIsSettingsOpen(useShellService(settingsEntryContract));
   // 面板缩回去的那一下按钮也还在：面板是从它那里长出来、缩回去的
   const isUpdatePanelShown = panels.panel?.kind === 'update';
   const isPreparingInstall = update.install.progress.kind === 'preparing';

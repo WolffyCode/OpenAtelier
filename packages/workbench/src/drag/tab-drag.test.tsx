@@ -121,7 +121,7 @@ describe('把页签拖到别的卡', () => {
     if (counterTabId === undefined) {
       throw new Error('左边那张卡该有两个页签');
     }
-    const content = runtime.tabContent(counterTabId);
+    const content = runtime.componentHost.content(counterTabId);
     if (content?.status !== 'ready') {
       throw new Error('计数器的模型该建好了');
     }
@@ -136,7 +136,7 @@ describe('把页签拖到别的卡', () => {
     await expect.poll(() => tabIdsOf(runtime, right)).toHaveLength(2);
     expect(tabIdsOf(runtime, left)).toEqual([tabIdsOf(runtime, left)[0]]);
     expect(cardStateOf(runtime, right).activeTabId).toBe(counterTabId);
-    expect(runtime.tabContent(counterTabId)).toBe(content);
+    expect(runtime.componentHost.content(counterTabId)).toBe(content);
     await expect.element(cardLocator(right).getByTitle('计数 1')).toBeInTheDocument();
   });
 });

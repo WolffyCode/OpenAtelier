@@ -5,10 +5,11 @@ import {
   useAppUpdateView,
   type AppUpdateEntry,
 } from '../app-update/app-update-context.ts';
-import { useSettingsEntry } from '../settings-entry.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useIslandStore } from './island-store.ts';
 import { useInstallRequest, type InstallRequest } from './use-install-request.ts';
+import { settingsEntryContract } from '@openatelier/ui';
+import { useShellService } from '../shell-service.ts';
 
 /** 浮岛上的软件更新：入口（没交进来是 undefined）、此刻的样子、装和退回走到哪了。 */
 export interface IslandUpdate {
@@ -50,7 +51,7 @@ export function useIslandUpdate(input: {
 }): IslandUpdate {
   const { barRef, isHidden, openPanel } = input;
   const { runtime } = useWorkbench();
-  const settings = useSettingsEntry();
+  const settings = useShellService(settingsEntryContract);
   const island = useIslandStore();
   const entry = useAppUpdateEntry();
   const view = useAppUpdateView(entry);

@@ -1,12 +1,4 @@
-import type { HostId } from '@openatelier/protocol';
-import type {
-  AppInfo,
-  CanvasId,
-  CardId,
-  ComponentDefinition,
-  StartupCanvas,
-  TabId,
-} from '@openatelier/sdk';
+import type { AppInfo, CanvasId, CardId, StartupCanvas, TabId } from '@openatelier/sdk';
 import { Context } from 'cordis';
 import { BUILT_IN_THEMES } from '../appearance/built-in-themes.ts';
 import {
@@ -24,11 +16,7 @@ import type { BesideCard } from '../models/canvas-commands.ts';
 import { canvasListModel, type CanvasListState } from '../models/canvas-list-model.ts';
 import { canvasModel } from '../models/canvas-model.ts';
 import { BLANK_CARD_SIZE, type ContentTabState, type TabState } from '../models/canvas-state.ts';
-import {
-  createModelInstance,
-  type ModelInstance,
-  type ModelInstanceOf,
-} from '../models/model-instance.ts';
+import { createModelInstance, type ModelInstanceOf } from '../models/model-instance.ts';
 import { createChangeNotifier } from '../notifier.ts';
 import type { PluginMarketService } from '../plugins/plugin-market-service.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
@@ -46,15 +34,14 @@ import {
 } from '../storage/persistence.ts';
 import type { StoragePlatform } from '../storage/platform.ts';
 import { tabsThatShouldBeActive, type CanvasEntry } from './canvas-entry.ts';
-import { ComponentHost } from './component-host.ts';
+import {
+  ComponentHost,
+  type ComponentRelease,
+  type ComponentStorage,
+  type MountedComponent,
+} from './component-host.ts';
 import { OpenRouter, type FocusEvent, type OpenEvent } from './open-router.ts';
 import { OpenRequestService } from './open-service.ts';
-import {
-  isWaitingContent,
-  waitingContentOf,
-  whenModelReady,
-  type TabContent,
-} from './tab-content.ts';
 
 /** {@link startWorkbench} 的参数。 */
 export interface WorkbenchOptions {
@@ -78,9 +65,6 @@ export interface WorkbenchOptions {
    */
   readonly isUserGesture?: (() => boolean) | undefined;
 }
-
-/** 页签的模型怎么撤：页签关了（存储写完再销毁）、要重建（先把没写的写掉）、整张画布重新读（直接销毁）。 */
-type TabRemoval = 'closed' | 'restart' | 'reload';
 
 /** 新建空白卡片的参数。 */
 export interface CreateBlankCardInput {
@@ -127,8 +111,9 @@ interface RuntimeParts {
 }
 
 /**
- * 工作台运行时：画布列表模型、按需打开的画布模型、每个页签的模型，以及组件和卡片类型的登记表。
- * 页签的模型挂在它所在画布模型的 fiber 下面，所以页签换卡时模型不变，删画布时一起销毁。
+ * 工作台运行时：画布列表模型、按需打开的画布模型，以及组件和卡片类型的登记表。页签切成两半（需求 0273）：页签的位置在
+ * 画布状态里，模型实例由内核的组件宿主按页签 id 建；打开的画布按它的状态给每个内容页签挂一份，页签换卡时模型不变，
+ * 删画布时逐个撤掉。
  */
 export class WorkbenchRuntime {
   /** 框架内部共用的插件归属表；配置、状态服务通过 identityOf 识别调用方。 */
@@ -145,6 +130,8 @@ export class WorkbenchRuntime {
   readonly themes: ThemeRegistryService;
   /** 内核页面侧服务的提供方表 `ctx.shellServices`（需求 0264）：工作台挂实现，壳子和插件按契约拿门面。 */
   readonly shellServices: ShellServices;
+  /** 内核的组件宿主（需求 0264、0273）：页签、设置里的卡的模型都由它建、撤，`ctx.open` 按它找挂模型的一方。 */
+  readonly componentHost: ComponentHost;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   /** 存储会话：能编辑还是只读、写入有没有问题、页签和画布上的提示、「在这里编辑」。 */
   readonly persistence: WorkbenchPersistence;
@@ -153,8 +140,6 @@ export class WorkbenchRuntime {
   private readonly changes = createChangeNotifier();
   private readonly router: OpenRouter;
   private readonly openService: OpenRequestService;
-  /** 组件宿主认宿主的那一半：页签、设置里的卡建好模型时登记宿主回调，`ctx.open` 按它转（需求 0264）。 */
-  private readonly componentHost = new ComponentHost();
   /** 界面最近一次报告的画布区大小。 */
   private area: AreaSize = DEFAULT_AREA;
 
@@ -175,10 +160,14 @@ export class WorkbenchRuntime {
     });
     this.settingsTabs = new SettingsTabRegistryService(context, pluginTable);
     this.themes = new ThemeRegistryService(context, pluginTable);
+    this.componentHost = new ComponentHost({
+      home: context,
+      components: this.components,
+      pluginTable,
+    });
     // 到 host 的连接和配置由入口放在根上：它们在，加载器就跟着本机 host 的插件表起停前端半、装插件前先读缓存的启用配置
     BUILT_IN_THEMES.forEach((theme) => this.themes.register(theme));
     this.settings = new SettingsPageService(context, {
-      pluginTable,
       tabs: this.settingsTabs,
       components: this.components,
       componentHost: this.componentHost,
@@ -189,9 +178,9 @@ export class WorkbenchRuntime {
       components: this.components,
       cardTypes: this.cardTypes,
       canvas: (canvasId) => this.canvas(canvasId),
-      tabContent: (tabId) => this.tabContent(tabId),
+      tabContent: (tabId) => this.componentHost.content(tabId),
       viewOf: (canvasId) => this.canvasView(canvasId),
-      whenTabReady: (tabId) => this.whenTabReady(tabId),
+      whenTabReady: (tabId) => this.componentHost.whenReady(tabId),
       // 只读的页面上打开请求直接被拒：不新开卡、不改任何规则（需求 0004）
       isReadOnly: () => this.persistence.isReadOnly(),
       isUserGesture: parts.isUserGesture,
@@ -248,29 +237,12 @@ export class WorkbenchRuntime {
     return this.entries.get(canvasId)?.model;
   }
 
-  /** 页签的内容，设置里的卡也算；不在任何已打开的画布上、也不在设置里时返回 `undefined`。 */
-  tabContent(tabId: TabId): TabContent | undefined {
-    for (const entry of this.entries.values()) {
-      const content = entry.tabs.get(tabId);
-      if (content !== undefined) {
-        return content;
-      }
-    }
-    return this.settings.content(tabId);
-  }
-
   /** 这张画布的记录读不出来、显示为空白（原数据进了隔离表）。 */
   isCanvasUnreadable(canvasId: CanvasId): boolean {
     return this.persistence.workbench.unreadableCanvasIds.has(canvasId);
   }
 
-  /** 页签的模型现在是不是活动的；只有活动的页签才挂视图。 */
-  isTabActive(tabId: TabId): boolean {
-    const content = this.tabContent(tabId);
-    return content?.status === 'ready' && content.model.isActive;
-  }
-
-  /** 画布打开了、页签的内容变了、页签暂停或恢复了，就调 `listener`；返回取消订阅的函数。 */
+  /** 画布打开了、关了就调 `listener`；返回取消订阅的函数。页签的内容变了看组件宿主。 */
   subscribe(listener: () => void): () => void {
     return this.changes.subscribe(listener);
   }
@@ -326,7 +298,6 @@ export class WorkbenchRuntime {
       tabs: new Map(),
       visibleCards: new Set(),
       stopTracking: undefined,
-      tabTrackers: new Map(),
       camera: undefined,
     };
     this.entries.set(canvasId, entry);
@@ -401,17 +372,6 @@ export class WorkbenchRuntime {
     return this.context.get('pluginMarket');
   }
 
-  /** 页签、设置里的卡的模型建失败了，再建一次。 */
-  retryTab(tabId: TabId): void {
-    this.settings.retry(tabId);
-    for (const entry of this.entries.values()) {
-      const tab = contentTabsOn(entry).find((each) => each.id === tabId);
-      if (tab !== undefined) {
-        this.startTab(entry, tab);
-      }
-    }
-  }
-
   /** 界面上发生的错误（视图渲染出错、页签信息算不出来）记进工作台的日志。 */
   reportError(message: string, error: unknown): void {
     this.logError(message, error);
@@ -431,17 +391,6 @@ export class WorkbenchRuntime {
     const entry = this.entries.get(canvasId);
     const camera = entry?.camera ?? entry?.model?.getState().camera ?? HOME_CAMERA;
     return canvasViewOf(camera, this.area);
-  }
-
-  // 页签刚加进画布时模型还在建；等它建好再交代 reveal，建不起来或者页签没了就算了
-  /**
-   * 等这个页签的模型建好（它的插件正在起的也等）；建不起来、打不开、插件起不来或取不到、页签没了时得到 `undefined`。
-   */
-  whenTabReady(tabId: TabId): Promise<ModelInstance | undefined> {
-    return whenModelReady(
-      () => this.tabContent(tabId),
-      (listener) => this.changes.subscribe(listener),
-    );
   }
 
   private requireCanvas(canvasId: CanvasId): ModelInstanceOf<typeof canvasModel> {
@@ -471,8 +420,6 @@ export class WorkbenchRuntime {
     const tracker = this.persistence.changeTracker;
     this.canvasList.subscribe(() => tracker.handleListChange(this.canvasList.getState()));
     this.canvasList.subscribe(() => this.handleCanvasListChange());
-    this.components.subscribe(() => this.handleComponentsChange());
-    this.pluginTable.subscribe(() => this.handlePluginTableChange());
     this.settings.subscribe(() => this.handleSettingsChange());
     this.persistence.onReload((scope) => this.reload(scope));
     // 只读和可编辑之间切换时，视图要跟着把输入框禁掉或放开
@@ -519,13 +466,13 @@ export class WorkbenchRuntime {
     );
   }
 
-  // 删掉的画布等存储写完（删画布的那个事务成功）再销毁模型；重新读的画布直接销毁
+  // 删掉的画布等存储写完（删画布的那个事务成功）再销毁模型；重新读的画布直接销毁。页签的模型在组件宿主那里，跟着一个个撤
   private closeCanvas(entry: CanvasEntry, reason: 'deleted' | 'reload'): void {
     this.entries.delete(entry.id);
     entry.stopTracking?.();
-    entry.tabTrackers.forEach((stopTracking) => stopTracking({ shouldFlush: false }));
-    entry.tabTrackers.clear();
-    // 页签的模型都挂在画布模型下面，画布模型一销毁它们也跟着销毁
+    const release: ComponentRelease = reason === 'deleted' ? 'closed' : 'reload';
+    entry.tabs.forEach((mounted) => mounted.release(release));
+    entry.tabs.clear();
     const dispose = (): void => {
       entry.model
         ?.dispose()
@@ -539,221 +486,66 @@ export class WorkbenchRuntime {
     this.changes.notify();
   }
 
-  private handleComponentsChange(): void {
-    for (const entry of this.entries.values()) {
-      for (const [tabId, content] of entry.tabs) {
-        const isRegistered = this.components.get(content.componentId) !== undefined;
-        if (isWaitingContent(content) === isRegistered) {
-          this.restartTab(entry, tabId);
-        }
-      }
-    }
-  }
-
-  // 组件还没挂上的页签跟着插件表换占位（需求 0255）：正在启动、起不来、取不到。声明它的插件这一代还没触发过的（注册表比画布
-  // 晚到、换了代）再请一次；触发过的不再叫：取不到的由触发器等重连再取
-  private handlePluginTableChange(): void {
-    for (const entry of this.entries.values()) {
-      for (const tab of contentTabsOn(entry)) {
-        const content = entry.tabs.get(tab.id);
-        if (content === undefined || !isWaitingContent(content)) {
-          continue;
-        }
-        if (this.pluginTable.isAwaitingTrigger(tab.component)) {
-          this.pluginTable.requestComponent(tab.component, tab.hostId ?? null);
-        }
-        const next = waitingContentOf(this.pluginTable, tab.component);
-        if (JSON.stringify(next) !== JSON.stringify(content)) {
-          this.setTabContent(entry, tab.id, next);
-        }
-      }
-    }
-  }
-
   // 设置盖着画布时画布上的页签暂停，跟切到别的画布一样
   private handleSettingsChange(): void {
     this.entries.forEach((entry) => this.updateActivation(entry));
     this.changes.notify();
   }
 
-  private restartTab(entry: CanvasEntry, tabId: TabId): void {
-    const tab = contentTabsOn(entry).find((each) => each.id === tabId);
-    this.removeTab(entry, tabId, 'restart');
-    // 撤的那一下没通知：页签已经不在画布上、不再起了，这时补上
-    if (tab === undefined) {
-      this.changes.notify();
-      return;
-    }
-    this.startTab(entry, tab);
-  }
-
+  // 画布状态一变就对一遍：关掉的页签撤（存储写完再销毁），新来的内容页签挂上，不看卡画没画
   private reconcileTabs(entry: CanvasEntry): void {
-    const tabs = contentTabsOn(entry);
-    const presentIds = new Set(tabs.map((tab) => tab.id));
-    for (const tabId of entry.tabs.keys()) {
+    const presentIds = new Set(contentTabsOn(entry).map((tab) => tab.id));
+    for (const [tabId, mounted] of entry.tabs) {
       if (!presentIds.has(tabId)) {
-        this.removeTab(entry, tabId, 'closed');
+        entry.tabs.delete(tabId);
+        mounted.release('closed');
       }
     }
-    for (const tab of tabs) {
+    for (const tab of contentTabsOn(entry)) {
       if (!entry.tabs.has(tab.id)) {
-        this.startTab(entry, tab);
+        entry.tabs.set(tab.id, this.mountTab(entry, tab));
       }
     }
     this.updateActivation(entry);
   }
 
-  private startTab(entry: CanvasEntry, tab: ContentTabState): void {
-    const component = this.components.get(tab.component);
-    const parent = entry.model?.context;
-    if (component === undefined || parent === undefined) {
-      // 组件挂上以后按「组件来了就重起页签」画出来
-      this.setTabContent(entry, tab.id, waitingContentOf(this.pluginTable, tab.component));
-    } else {
-      this.loadTab(entry, tab, { component, parent });
-    }
-    // 页签要画了就触发它的插件（设计第 7.2 节）：前端部分起过了也照样叫，页签对着的主机还没请过的这时请它带起后台部分。
-    // 先填好内容再叫：触发会同步通知插件表，别的页签换占位时运行时会通知，这个页签那时不能空着（等它的会当成「页签没了」）
-    this.pluginTable.requestComponent(tab.component, tab.hostId ?? null);
-  }
-
-  // 按挂上的组件建这个页签的模型：先读存着的内容，比组件新就打不开；建好之前是「建模型中」
-  private loadTab(
-    entry: CanvasEntry,
-    tab: ContentTabState,
-    found: { readonly component: ComponentDefinition; readonly parent: Context },
-  ): void {
-    const { component, parent } = found;
-    const restored = this.persistence.restoreTab(tab.id, component.model);
-    if (restored.kind === 'newer') {
-      this.setTabContent(entry, tab.id, { status: 'newer-content', componentId: tab.component });
-      return;
-    }
-    const loading: TabContent = { status: 'loading', componentId: tab.component };
-    this.setTabContent(entry, tab.id, loading);
-    createModelInstance({
-      parent,
-      id: tab.id,
-      definition: component.model,
+  private mountTab(entry: CanvasEntry, tab: ContentTabState): MountedComponent {
+    const location = { canvasId: entry.id, tabId: tab.id };
+    return this.componentHost.mount({
+      tabId: tab.id,
+      componentId: tab.component,
+      hostId: tab.hostId,
       params: tab.params,
-      prepareContext: (context) => this.pluginTable.adopt(context, component.id),
-      persisted: restored.kind === 'restored' ? restored.persisted : undefined,
-      isReadOnly: () => this.persistence.isReadOnly(),
-    }).then(
-      (model) =>
-        this.finishTab(entry, { tabId: tab.id, loading, component, hostId: tab.hostId }, model),
-      (error: unknown) => this.failTab(entry, { tabId: tab.id, loading }, error),
-    );
-  }
-
-  private finishTab(
-    entry: CanvasEntry,
-    request: {
-      tabId: TabId;
-      loading: TabContent;
-      component: ComponentDefinition;
-      hostId: HostId | undefined;
-    },
-    model: ModelInstance,
-  ): void {
-    if (entry.tabs.get(request.tabId) !== request.loading) {
-      // 建好之前页签已经关掉或者重建了，这个实例没人要
-      model
-        .dispose()
-        .catch((error: unknown) =>
-          this.logError(`页签 ${request.tabId} 的模型没能销毁干净`, error),
-        );
-      return;
-    }
-    const content: TabContent = {
-      status: 'ready',
-      componentId: request.component.id,
-      component: request.component,
-      model,
-      hostId: request.hostId,
-    };
-    const location = { canvasId: entry.id, tabId: request.tabId };
-    const tracker = this.persistence.changeTracker;
-    entry.tabTrackers.set(
-      request.tabId,
-      tracker.trackTab(location, model, request.component.model),
-    );
-    this.componentHost.attach(model.context.fiber, {
-      open: {
-        request: (openRequest) => this.router.request(location, openRequest),
-        locate: (kind, target) => this.router.locate(location, { kind, target }),
-        focus: (cardId, tabId) => this.router.focus(location, { cardId, tabId }),
+      host: {
+        open: {
+          request: (openRequest) => this.router.request(location, openRequest),
+          locate: (kind, target) => this.router.locate(location, { kind, target }),
+          focus: (cardId, tabId) => this.router.focus(location, { cardId, tabId }),
+        },
       },
+      storage: this.tabStorage(location),
     });
-    this.setTabContent(entry, request.tabId, content);
-    this.updateActivation(entry);
   }
 
-  private failTab(
-    entry: CanvasEntry,
-    request: { tabId: TabId; loading: TabContent },
-    error: unknown,
-  ): void {
-    this.logError(`页签 ${request.tabId} 的内容建不起来`, error);
-    if (entry.tabs.get(request.tabId) === request.loading) {
-      this.setTabContent(entry, request.tabId, {
-        status: 'failed',
-        componentId: request.loading.componentId,
-        error,
-      });
-    }
-  }
-
-  // 关掉的页签等存储写完（布局和删内容的那个事务成功）再销毁模型；要重建的先把没写的内容写掉
-  private removeTab(entry: CanvasEntry, tabId: TabId, removal: TabRemoval): void {
-    const content = entry.tabs.get(tabId);
-    entry.tabs.delete(tabId);
-    entry.tabTrackers.get(tabId)?.({ shouldFlush: removal === 'restart' });
-    entry.tabTrackers.delete(tabId);
-    if (content?.status === 'ready') {
-      this.componentHost.detach(content.model.context.fiber);
-      const dispose = (): void => {
-        content.model
-          .dispose()
-          .catch((error: unknown) => this.logError(`页签 ${tabId} 的模型没能销毁干净`, error));
-      };
-      if (removal === 'closed') {
-        this.persistence.changeTracker.afterSaved(dispose);
-      } else {
-        dispose();
-      }
-    }
-    // 重起的页签马上由 startTab 填上新内容再通知：这里通知的话，等它的人会读到「页签没了」，当成结束
-    if (removal !== 'restart') {
-      this.changes.notify();
-    }
-  }
-
-  private setTabContent(entry: CanvasEntry, tabId: TabId, content: TabContent): void {
-    entry.tabs.set(tabId, content);
-    this.changes.notify();
+  // 页签的内容跟着画布存：读存着的、盯着写、关掉的等存好再销毁、只读时拒掉改内容的命令
+  private tabStorage(location: {
+    readonly canvasId: CanvasId;
+    readonly tabId: TabId;
+  }): ComponentStorage {
+    const { persistence } = this;
+    return {
+      restore: (definition) => persistence.restoreTab(location.tabId, definition),
+      track: (model, definition) => persistence.changeTracker.trackTab(location, model, definition),
+      afterSaved: (run) => persistence.changeTracker.afterSaved(run),
+      isReadOnly: () => persistence.isReadOnly(),
+    };
   }
 
   private updateActivation(entry: CanvasEntry): void {
     const isActiveCanvas = this.canvasList.getState().activeCanvasId === entry.id;
     const isCanvasShown = isActiveCanvas && !this.settings.getState().isOpen;
     const activeTabs = tabsThatShouldBeActive(entry, isCanvasShown);
-    let hasChanged = false;
-    for (const [tabId, content] of entry.tabs) {
-      if (content.status !== 'ready') {
-        continue;
-      }
-      const shouldBeActive = activeTabs.has(tabId);
-      hasChanged ||= content.model.isActive !== shouldBeActive;
-      if (shouldBeActive) {
-        content.model.activate();
-      } else {
-        content.model.deactivate();
-      }
-    }
-    if (hasChanged) {
-      this.changes.notify();
-    }
+    entry.tabs.forEach((mounted, tabId) => mounted.setActive(activeTabs.has(tabId)));
   }
 
   private logError(message: string, error: unknown): void {

@@ -7,36 +7,32 @@ import {
   type JumpLink,
 } from '@openatelier/client-core';
 import { formatMessage, type DisplayText } from '@openatelier/sdk';
-import { currentTabState, readTabDisplay } from '../component-host/tab-display.ts';
-import type { messages } from '../messages.ts';
+import { tabDisplayNow, type TabDisplaySources } from '../card/tab-display.ts';
+import type { canvasMessages } from '../canvas/canvas-messages.ts';
 import { linkColor } from './link-colors.ts';
 import { cardTitle, kindTitle, opensLookupOf, tabOf } from './link-display.ts';
-import type { CanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 /** 算关卡确认要用的东西。 */
 export interface LinkedCloseInput {
-  readonly runtime: CanvasRuntime;
+  readonly sources: TabDisplaySources;
   readonly state: CanvasState;
   readonly card: CardState;
-  readonly text: ReturnType<typeof messages.pick>;
+  readonly text: ReturnType<typeof canvasMessages.pick>;
   readonly display: (text: DisplayText) => string;
   /** 卡里有未保存改动的页签的标题：跟联动一起在同一个框里说。 */
   readonly dirtyTitles: readonly string[];
 }
 
 function rowsOf(input: LinkedCloseInput, links: readonly JumpLink[], isOutgoing: boolean) {
-  const { runtime, state, text, display } = input;
+  const { sources, state, text, display } = input;
   return links.map((link) => {
     const sourceTab = tabOf(state, link.fromTabId);
     const kinds = link.kinds
-      .map((kind) => display(kindTitle(runtime, sourceTab, kind)))
+      .map((kind) => display(kindTitle(sources, sourceTab, kind)))
       .join(text.listSeparator);
-    const tab =
-      sourceTab === undefined
-        ? ''
-        : display(readTabDisplay(runtime, sourceTab, currentTabState(runtime, sourceTab)).title);
+    const tab = sourceTab === undefined ? '' : display(tabDisplayNow(sources, sourceTab).title);
     const target = state.cards.find((card) => card.id === link.toCardId);
-    const targetTitle = target === undefined ? '' : display(cardTitle(runtime, target));
+    const targetTitle = target === undefined ? '' : display(cardTitle(sources, target));
     const row = isOutgoing
       ? formatMessage(text.linkRowOut, { tab, kinds, card: targetTitle })
       : formatMessage(text.linkRowIn, { tab, kinds });
@@ -72,8 +68,8 @@ function notesOf(input: LinkedCloseInput, links: ReturnType<typeof linksOfCard>)
 export function linkedCloseRequest(
   input: LinkedCloseInput,
 ): Omit<ConfirmRequest, 'onConfirm'> | undefined {
-  const { runtime, state, card, text, display } = input;
-  const links = linksOfCard(state, card.id, opensLookupOf(runtime));
+  const { sources, state, card, text, display } = input;
+  const links = linksOfCard(state, card.id, opensLookupOf(sources));
   if (!hasCardLinks(links)) {
     return undefined;
   }
@@ -83,7 +79,7 @@ export function linkedCloseRequest(
   ].filter((section) => section.rows.length > 0);
   return {
     title: formatMessage(text.closeLinkedTitle, {
-      title: display(cardTitle(runtime, card)),
+      title: display(cardTitle(sources, card)),
     }),
     body: text.closeLinkedBody,
     sections,

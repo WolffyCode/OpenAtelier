@@ -1,19 +1,24 @@
 import { type KeyboardSettings, type ShortcutBinding, type ShortcutScope } from '@openatelier/sdk';
-import { type CollectScopes, isPointerDragging, ShortcutRoot } from '@openatelier/ui';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  BLOCKING_POPUP,
+  isPointerDragging,
+  settingsEntryContract,
+  shellBinding,
+  ShortcutRoot,
+  type CollectScopes,
+  type ShortcutsApi,
+} from '@openatelier/ui';
+import { createContext, useCallback, useContext, type ReactNode } from 'react';
+import type { ShortcutCatalogService } from '@openatelier/client-core';
 import { useIslandStore } from '../island/island-store.ts';
 import { useOverlayStore } from '../overlay/overlay-store.ts';
-import { useSettingsEntry } from '../settings-entry.ts';
+import { useShellService } from '../shell-service.ts';
 import { ISLAND_COMMANDS } from '../island/island-commands.ts';
 import { KERNEL_COMMANDS } from './kernel-commands.ts';
-import { shellBinding } from './shell-bindings.ts';
 
 // 工作台的快捷键分层（需求 0045），从里到外：外壳的菜单、确认框、拖动中 → 页签里组件画的弹层 → 焦点所在的卡当前页签的
 // 组件 → 焦点卡 → 全局。中间那几层由正显示的那一页
 // （画布或者设置，需求 0048）登记进来；打开设置、藏起浮层（需求 0195）在哪一页都能用，排在最外面
-
-/** 没有快捷键、只拦住外层的弹层：外壳的菜单、确认框，拖动中，页签里组件画的弹层。 */
-export const BLOCKING_POPUP: ShortcutScope = { layer: 'popup', isBlocking: true, bindings: [] };
 
 // ⌘W 没人用时（关页签的键改掉了、画布不在）也截下、不做事：落到 Mac 客户端的默认菜单会关掉窗口，最后一个窗口关掉应用就
 // 退出，正在跑的对话跟着停（需求 0052）。这是窗口的键，跟画布的「关页签」是两件事，所以内核自己写
@@ -23,22 +28,43 @@ const WINDOW_CLOSE_GUARD: ShortcutBinding = {
   run: () => undefined,
 };
 
-interface ScopesSlot {
+/** 正显示的那一页登记的那几层：同一时刻只认最后登记的那一页。 */
+export interface PageScopes {
   get(): CollectScopes | null;
-  set(collect: CollectScopes | null): void;
+  set(collect: CollectScopes): () => void;
 }
 
-const PageScopesContext = createContext<ScopesSlot | null>(null);
-
-function createSlot(): ScopesSlot {
+/** 建一份「正显示的那一页登记的那几层」；每个工作台一份。 */
+export function createPageScopes(): PageScopes {
   let current: CollectScopes | null = null;
   return {
     get: () => current,
     set: (collect) => {
       current = collect;
+      return () => {
+        if (current === collect) {
+          current = null;
+        }
+      };
     },
   };
 }
+
+/** 命令登记表和按键分发服务 `openatelier.shell/shortcuts` 的实现（需求 0264、0273）。 */
+export function shortcutsServiceOf(
+  catalog: ShortcutCatalogService,
+  pageScopes: PageScopes,
+): ShortcutsApi {
+  return {
+    registerCommands: (commands, options) => catalog.registerCommands(commands, options),
+    registeredCommands: () => catalog.registeredCommands(),
+    globalShortcuts: () => catalog.globalShortcuts(),
+    setPageScopes: (collect) => pageScopes.set(collect),
+  };
+}
+
+/** 工作台的「正显示的那一页登记的那几层」：按键分发从这里读。 */
+export const PageScopesContext = createContext<PageScopes | null>(null);
 
 /** 工作台的按键分发：弹层、外壳的菜单和拖动、打开设置在这里，中间那几层由正显示的那一页登记。 */
 export function WorkbenchShortcuts(props: {
@@ -46,10 +72,13 @@ export function WorkbenchShortcuts(props: {
   readonly onRecordingChange?: ((isRecording: boolean) => void) | undefined;
   readonly children: ReactNode;
 }): ReactNode {
-  const settings = useSettingsEntry();
+  const settings = useShellService(settingsEntryContract);
   const overlays = useOverlayStore();
   const island = useIslandStore();
-  const [pageScopes] = useState(createSlot);
+  const pageScopes = useContext(PageScopesContext);
+  if (pageScopes === null) {
+    throw new Error('WorkbenchShortcuts 只能在 WorkbenchProviders 里面用');
+  }
   const { overrides } = props.keyboard;
   const toggleSettings = useCallback(() => settings.toggle({ isFromKeyboard: true }), [settings]);
   // 设置开着时 ⌘\ 被截下、不做事（设置界面重新设计第 6 节）：开之前收成圆点的，开着时还是圆点
@@ -82,29 +111,7 @@ export function WorkbenchShortcuts(props: {
       collectScopes={collectScopes}
       onRecordingChange={props.onRecordingChange}
     >
-      <PageScopesContext value={pageScopes}>{props.children}</PageScopesContext>
+      {props.children}
     </ShortcutRoot>
   );
-}
-
-/**
- * 正显示的那一页（画布、设置）登记它那几层：焦点所在的卡里的弹层、页签内容，焦点卡，全局。换了、卸掉了就撤掉。
- * `isActive` 为假时不登记：画布被设置面板盖着时还挂着，按键归面板（需求 0219）。
- */
-export function usePageScopes(collect: CollectScopes, isActive = true): void {
-  const slot = useContext(PageScopesContext);
-  if (slot === null) {
-    throw new Error('usePageScopes 只能在 WorkbenchShortcuts 里面用');
-  }
-  useEffect(() => {
-    if (!isActive) {
-      return undefined;
-    }
-    slot.set(collect);
-    return () => {
-      if (slot.get() === collect) {
-        slot.set(null);
-      }
-    };
-  }, [slot, collect, isActive]);
 }

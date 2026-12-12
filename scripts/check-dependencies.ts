@@ -230,6 +230,46 @@ export function checkRelativeImports(
   return violations;
 }
 
+// 画布还在 workbench 里，搬成插件之前只许经内核服务说话（需求 0273）：画布那几个目录对内核只许 import 取门面的那一行、本机偏好；
+// 浮岛里画画布那几格的 slot 到画布插进侧边栏时去掉（需求 0276）。测试和测试工具不算
+const CANVAS_ROOT = 'packages/workbench/src';
+const CANVAS_DIRECTORIES: readonly string[] = ['canvas', 'canvases', 'card', 'drag', 'links'];
+const CANVAS_KERNEL_ENTRIES: ReadonlySet<string> = new Set([
+  'shell-service.ts',
+  'prefs.ts',
+  'island/canvas-island-controls.tsx',
+]);
+const TEST_SOURCE_PATTERN = /(\.test\.tsx?|-testing\.tsx?)$/;
+
+function canvasDirectoryOf(path: string): string | undefined {
+  const inRoot = relative(resolve(CANVAS_ROOT), resolve(path));
+  const [first] = inRoot.split('/');
+  return first !== undefined && CANVAS_DIRECTORIES.includes(first) ? first : undefined;
+}
+
+/** 画布那几个目录（不算测试）对内核的 import 只许经内核服务。 */
+export function checkCanvasKernelImports(files: readonly SourceFile[]): string[] {
+  const violations: string[] = [];
+  const canvasFiles = files.filter(
+    (file) => canvasDirectoryOf(file.path) !== undefined && !TEST_SOURCE_PATTERN.test(file.path),
+  );
+  for (const file of canvasFiles) {
+    for (const match of file.content.matchAll(RELATIVE_IMPORT_PATTERN)) {
+      const specifier = match[1] ?? '';
+      const target = resolve(dirname(resolve(file.path)), specifier);
+      const inRoot = relative(resolve(CANVAS_ROOT), target);
+      const isAllowed =
+        canvasDirectoryOf(target) !== undefined || CANVAS_KERNEL_ENTRIES.has(inRoot);
+      if (!isAllowed) {
+        violations.push(
+          `${file.path}：'${specifier}' 是内核的东西，画布只经内核服务（useShellService）说话`,
+        );
+      }
+    }
+  }
+  return violations;
+}
+
 /** 这个模块说明符是不是指向这几个包之一（包名本身或它的子路径）。 */
 function isImportOf(specifier: string, packageNames: ReadonlySet<string>): boolean {
   return [...packageNames].some((name) => specifier === name || specifier.startsWith(`${name}/`));
@@ -379,6 +419,7 @@ if (import.meta.main) {
       ...checkThirdPartyDependencies(pkg),
       ...checkRelativeImports(pkg, files),
       ...checkPluginTypeImports(pkg, files, packages),
+      ...checkCanvasKernelImports(files),
     ];
   });
   if (violations.length > 0) {

@@ -16,7 +16,7 @@ import { cardPixelSize } from '../layout/world.ts';
 import { BLANK_CARD_SIZE } from '../models/canvas-state.ts';
 import type { ModelInstance } from '../models/model-instance.ts';
 import { createMemoryPage, type MemoryPage } from '../storage/memory-platform.ts';
-import { registerTestCards } from './testing.ts';
+import { registerTestCards, isTabActive } from './testing.ts';
 import {
   startWorkbench,
   type WorkbenchOptions,
@@ -120,7 +120,7 @@ function canvasOf(runtime: WorkbenchRuntime, canvasId: CanvasId) {
 
 async function readyModel(runtime: WorkbenchRuntime, tabId: TabId): Promise<ModelInstance> {
   return vi.waitFor(() => {
-    const content = runtime.tabContent(tabId);
+    const content = runtime.componentHost.content(tabId);
     if (content?.status !== 'ready') {
       throw new Error(`页签 ${tabId} 还没建好：${content?.status ?? '没有'}`);
     }
@@ -168,7 +168,7 @@ describe('工作台运行时', () => {
     expect(canvasOf(runtime, canvasId).getState().cards).toEqual([]);
   });
 
-  test('新增空白卡：8 × 8，里面一个空白页签，不建模型；换成便签后按便签的 defaultSize 摆，它的模型挂在画布模型下面建好', async () => {
+  test('新增空白卡：8 × 8，里面一个空白页签，不建模型；换成便签后按便签的 defaultSize 摆，它的模型由内核的组件宿主建、挂在工作台下面（需求 0273）', async () => {
     const context = await setUp();
     const { runtime, canvasId } = context;
     const { cardId, tabId } = await runtime.createBlankCard({ canvasId });
@@ -179,11 +179,11 @@ describe('工作台运行时', () => {
         tabs: [{ id: tabId, kind: 'blank' }],
       }),
     ]);
-    expect(runtime.tabContent(tabId)).toBeUndefined();
+    expect(runtime.componentHost.content(tabId)).toBeUndefined();
     await runtime.fillBlankTab({ canvasId, tabId, cardTypeId: noteCard.id });
     const model = await readyModel(runtime, tabId);
     expect(model.type).toBe('openatelier.test/note');
-    expect(model.context.fiber.parent.fiber.name).toBe(canvasId);
+    expect(model.context.fiber.parent.fiber.name).toBe('openatelier.workbench');
     expect(canvasOf(runtime, canvasId).getState().cards[0]).toMatchObject({
       rect: expect.objectContaining(cardPixelSize(noteCard.defaultSize, runtime.cellSize())),
       tabs: [{ id: tabId, kind: 'content', component: noteCard.component, params: {} }],
@@ -198,8 +198,8 @@ describe('工作台运行时', () => {
     const card = canvasOf(runtime, canvasId).getState().cards[0];
     expect(card?.tabs.map((tab) => tab.kind)).toEqual(['content', 'blank']);
     expect(card?.activeTabId).toBe(tabId);
-    expect(runtime.tabContent(tabId)).toBeUndefined();
-    expect(runtime.isTabActive(tabId)).toBe(false);
+    expect(runtime.componentHost.content(tabId)).toBeUndefined();
+    expect(isTabActive(runtime, tabId)).toBe(false);
   });
 
   test('卡片类型没登记、它指向的组件没登记时，换不过去，页签还是空白页签', async () => {
@@ -263,7 +263,7 @@ describe('工作台运行时', () => {
     await canvas.dispatch('closeTab', { tabId });
     letStorageWrite(context);
     await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(1));
-    expect(context.runtime.tabContent(tabId)).toBeUndefined();
+    expect(context.runtime.componentHost.content(tabId)).toBeUndefined();
     await canvas.dispatch('closeCard', { cardId });
     letStorageWrite(context);
     await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(2));
@@ -275,15 +275,15 @@ describe('工作台运行时', () => {
     const right = await createNote(context, 20);
     const { runtime, canvasId } = context;
     const canvas = canvasOf(runtime, canvasId);
-    expect(runtime.isTabActive(left.tabId)).toBe(false);
+    expect(isTabActive(runtime, left.tabId)).toBe(false);
     runtime.setVisibleCards(canvasId, [left.cardId]);
-    expect(runtime.isTabActive(left.tabId)).toBe(true);
-    expect(runtime.isTabActive(right.tabId)).toBe(false);
+    expect(isTabActive(runtime, left.tabId)).toBe(true);
+    expect(isTabActive(runtime, right.tabId)).toBe(false);
     runtime.setVisibleCards(canvasId, [left.cardId, right.cardId]);
-    expect(runtime.isTabActive(right.tabId)).toBe(true);
+    expect(isTabActive(runtime, right.tabId)).toBe(true);
     await canvas.dispatch('maximizeCard', { cardId: left.cardId });
-    expect(runtime.isTabActive(right.tabId)).toBe(false);
-    expect(runtime.isTabActive(left.tabId)).toBe(true);
+    expect(isTabActive(runtime, right.tabId)).toBe(false);
+    expect(isTabActive(runtime, left.tabId)).toBe(true);
   });
 
   test('卡里不是当前的页签暂停；切回来恢复', async () => {
@@ -292,11 +292,11 @@ describe('工作台运行时', () => {
     context.runtime.setVisibleCards(context.canvasId, [cardId]);
     const secondTabId = await addNoteTab(context, cardId);
     await readyModel(context.runtime, secondTabId);
-    expect(context.runtime.isTabActive(tabId)).toBe(false);
-    expect(context.runtime.isTabActive(secondTabId)).toBe(true);
+    expect(isTabActive(context.runtime, tabId)).toBe(false);
+    expect(isTabActive(context.runtime, secondTabId)).toBe(true);
     await canvasOf(context.runtime, context.canvasId).dispatch('activateTab', { tabId });
-    expect(context.runtime.isTabActive(tabId)).toBe(true);
-    expect(context.runtime.isTabActive(secondTabId)).toBe(false);
+    expect(isTabActive(context.runtime, tabId)).toBe(true);
+    expect(isTabActive(context.runtime, secondTabId)).toBe(false);
   });
 
   test('没打开过的画布不建模型；切过去才打开；切走的画布上的页签都暂停', async () => {
@@ -308,10 +308,10 @@ describe('工作台运行时', () => {
       name: '画布 2',
       icon: 'code',
     });
-    expect(runtime.isTabActive(tabId)).toBe(false);
+    expect(isTabActive(runtime, tabId)).toBe(false);
     await vi.waitFor(() => expect(runtime.canvas(secondCanvasId)).toBeDefined());
     await runtime.canvasList.dispatch('activateCanvas', { canvasId });
-    expect(runtime.isTabActive(tabId)).toBe(true);
+    expect(isTabActive(runtime, tabId)).toBe(true);
   });
 
   test('删掉画布时，它上面所有页签的模型都销毁', async () => {
@@ -345,13 +345,13 @@ describe('工作台运行时', () => {
     let shouldFail = true;
     const context = await setUp({ shouldFail: () => shouldFail });
     const { tabId } = await createNoteTab(context);
-    await vi.waitFor(() => expect(context.runtime.tabContent(tabId)?.status).toBe('failed'));
-    const errors = context.root.logger.buffer.filter((message) => message.type === 'error');
-    expect(errors.map((message) => String(message.args[0]))).toContain(
-      `页签 ${tabId} 的内容建不起来`,
+    await vi.waitFor(() =>
+      expect(context.runtime.componentHost.content(tabId)?.status).toBe('failed'),
     );
+    const errors = context.root.logger.buffer.filter((message) => message.type === 'error');
+    expect(errors.map((message) => String(message.args[0]))).toContain(`${tabId} 的内容建不起来`);
     shouldFail = false;
-    context.runtime.retryTab(tabId);
+    context.runtime.componentHost.retry(tabId);
     await readyModel(context.runtime, tabId);
   });
 
@@ -360,7 +360,7 @@ describe('工作台运行时', () => {
     const { tabId } = await createNote(context);
     await context.unregister?.();
     await vi.waitFor(() =>
-      expect(context.runtime.tabContent(tabId)?.status).toBe('missing-component'),
+      expect(context.runtime.componentHost.content(tabId)?.status).toBe('missing-component'),
     );
     await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(1));
     await context.register();

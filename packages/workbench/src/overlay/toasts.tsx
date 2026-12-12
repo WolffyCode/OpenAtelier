@@ -1,8 +1,8 @@
-import { type PixelRect, Icon } from '@openatelier/ui';
+import { type PixelRect, Icon, useDisplayText, avoidContract, useAvoid } from '@openatelier/ui';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useOverlays, type OverlayState } from './overlay-store.ts';
 import styles from './overlay.module.css';
-import { useAvoid } from './avoid-area.ts';
+import { useShellService } from '../shell-service.ts';
 
 const STATUS_ROLE = 'status';
 const BUTTON_TYPE = 'button';
@@ -41,7 +41,8 @@ function useIsAtTop(
   columnRef: RefObject<HTMLDivElement | null>,
   toasts: OverlayState['toasts'],
 ): boolean {
-  const island = useAvoid((area) => area.box);
+  const avoid = useShellService(avoidContract);
+  const island = useAvoid(avoid, (area) => area.box);
   const [isAtTop, setIsAtTop] = useState(false);
   useLayoutEffect(() => {
     const column = columnRef.current;
@@ -58,6 +59,7 @@ function useIsAtTop(
 /** 底部的提示，几秒后自己消失；带按钮的（「撤销」）点了就做、提示随即消失。浮岛压着它时挪到上边正中。 */
 export function Toasts(): ReactNode {
   const toasts = useOverlays((state) => state.toasts);
+  const display = useDisplayText();
   const dismissToast = useOverlays((state) => state.dismissToast);
   const columnRef = useRef<HTMLDivElement>(null);
   const isAtTop = useIsAtTop(columnRef, toasts);
@@ -71,7 +73,7 @@ export function Toasts(): ReactNode {
       {toasts.map((toast) => (
         <div key={toast.id} className={styles.toast} data-tone={toast.tone}>
           <Icon name={ICON_BY_TONE[toast.tone]} size={14} />
-          <span className={styles.toastText}>{toast.text}</span>
+          <span className={styles.toastText}>{display(toast.text)}</span>
           {toast.action === undefined ? null : (
             <button
               type={BUTTON_TYPE}

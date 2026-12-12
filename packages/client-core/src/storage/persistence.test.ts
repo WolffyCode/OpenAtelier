@@ -154,13 +154,13 @@ async function addNote(runtime: WorkbenchRuntime, text: string): Promise<TabId> 
   const canvasId = activeCanvasOf(runtime);
   const { tabId } = await runtime.createBlankCard({ canvasId });
   await runtime.fillBlankTab({ canvasId, tabId, cardTypeId: NOTE });
-  await vi.waitFor(() => expect(runtime.tabContent(tabId)?.status).toBe('ready'));
+  await vi.waitFor(() => expect(runtime.componentHost.content(tabId)?.status).toBe('ready'));
   await writeNote(runtime, tabId, text);
   return tabId;
 }
 
 async function writeNote(runtime: WorkbenchRuntime, tabId: TabId, text: string): Promise<void> {
-  const content = runtime.tabContent(tabId);
+  const content = runtime.componentHost.content(tabId);
   if (content?.status !== 'ready') {
     throw new Error(`页签 ${tabId} 还没建好`);
   }
@@ -168,7 +168,7 @@ async function writeNote(runtime: WorkbenchRuntime, tabId: TabId, text: string):
 }
 
 function noteText(runtime: WorkbenchRuntime, tabId: TabId): unknown {
-  const content = runtime.tabContent(tabId);
+  const content = runtime.componentHost.content(tabId);
   return content?.status === 'ready' ? content.model.getState() : undefined;
 }
 
@@ -400,7 +400,7 @@ describe('存下来、读回来', () => {
     const { runtime, page } = await openPage(shared);
     const tabId = await addNote(runtime, '要关的');
     await writeEverything(page);
-    const content = runtime.tabContent(tabId);
+    const content = runtime.componentHost.content(tabId);
     if (content?.status !== 'ready') {
       throw new Error('页签没建好');
     }
@@ -507,7 +507,7 @@ describe('坏内容和打不开的内容', () => {
     await writeEverything(first.page);
     await first.unregister();
     await settle();
-    expect(first.runtime.tabContent(tabId)?.status).toBe('missing-component');
+    expect(first.runtime.componentHost.content(tabId)?.status).toBe('missing-component');
     await writeEverything(first.page);
     expect(shared.storage.read().tabStates[0]?.value).toMatchObject({
       state: { text: '插件卸掉前写的' },
@@ -527,7 +527,9 @@ describe('坏内容和打不开的内容', () => {
     const newer = { ...storedTabState(shared), version: NEWER_VERSION };
     shared.storage.seed({ tabStates: [{ key: tabId, value: newer }] });
     const second = await openPage(shared);
-    await vi.waitFor(() => expect(second.runtime.tabContent(tabId)?.status).toBe('newer-content'));
+    await vi.waitFor(() =>
+      expect(second.runtime.componentHost.content(tabId)?.status).toBe('newer-content'),
+    );
     await writeEverything(second.page);
     expect(shared.storage.read().tabStates[0]?.value).toEqual(newer);
   });
@@ -593,7 +595,7 @@ describe('多个页面：只有一个能编辑', () => {
       reason: 'other-tab',
     });
     await vi.waitFor(() => expect(noteText(viewer.runtime, tabId)).toEqual({ text: '第一版' }));
-    const viewed = viewer.runtime.tabContent(tabId);
+    const viewed = viewer.runtime.componentHost.content(tabId);
     if (viewed?.status !== 'ready') {
       throw new Error('只读页面的页签没建好');
     }

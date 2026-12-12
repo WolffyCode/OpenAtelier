@@ -1,7 +1,7 @@
 import type { CardState } from '@openatelier/client-core';
 import { IconButton, useText } from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useLinks } from './link-store.ts';
 import styles from './links.module.css';
 
@@ -15,7 +15,7 @@ const LINK_ICON_SIZE = 15;
  */
 export function LinkButton(props: { readonly card: CardState }): ReactNode {
   const { card } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const isOpen = useLinks(
     (state) => state.panel?.kind === 'card' && state.panel.cardId === card.id,
   );

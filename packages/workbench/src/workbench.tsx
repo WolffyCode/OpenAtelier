@@ -1,6 +1,11 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { KeyboardSettings, Locale, PlatformCapabilities } from '@openatelier/sdk';
-import { IconDefs, LocaleProvider } from '@openatelier/ui';
+import {
+  IconDefs,
+  LocaleProvider,
+  settingsEntryContract,
+  useIsSettingsOpen,
+} from '@openatelier/ui';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AppUpdateContext, type AppUpdateEntry } from './app-update/app-update-context.ts';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
@@ -15,10 +20,10 @@ import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { SettingsPanel, useSettingsPanelPhase } from './overlay/settings-panel.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
-import { useIsSettingsOpen } from './settings-entry.ts';
 import { WindowChrome } from './window-chrome/window-chrome.tsx';
 import { WorkbenchProviders } from './workbench-providers.tsx';
 import styles from './workbench.module.css';
+import { useShellService } from './shell-service.ts';
 
 /** {@link Workbench} 的参数。 */
 export interface WorkbenchProps {
@@ -38,7 +43,7 @@ export interface WorkbenchProps {
  * 自己那几层快捷键和窗口上听的键都让给面板。
  */
 function CanvasAndSettings(): ReactNode {
-  const panel = useSettingsPanelPhase(useIsSettingsOpen());
+  const panel = useSettingsPanelPhase(useIsSettingsOpen(useShellService(settingsEntryContract)));
   return (
     <>
       <CanvasCoverContext value={panel.isShown}>

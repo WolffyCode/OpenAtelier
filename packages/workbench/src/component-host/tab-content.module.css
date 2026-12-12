@@ -1,0 +1,17 @@
+/* 内核画内容时的占位（需求 0263、0273）：建失败、组件没挂上、存下来的内容比组件新 */
+.notice {
+  margin: auto;
+  padding: 14px;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-base);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.noticeDetail {
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-sm);
+  color: var(--oa-fg-xmuted);
+}

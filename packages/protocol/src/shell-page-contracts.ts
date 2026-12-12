@@ -39,14 +39,19 @@ export const shellAvoidRules = {
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 
-/** 命令登记表：按主人整组登记命令和默认键。 */
+/** 命令登记表和按键分发：按主人整组登记命令和默认键；正显示的那一页登记它那几层按键。 */
 export const shellShortcutsRules = {
   name: 'openatelier.shell/shortcuts',
-  version: '1.0',
+  version: '1.1',
   side: 'page',
   title: { 'zh-CN': '命令和快捷键', en: 'Commands and shortcuts' },
   allow: SYSTEM_ONLY,
-  methods: { registerCommands: SAFE, registeredCommands: READ },
+  methods: {
+    registerCommands: SAFE,
+    registeredCommands: READ,
+    globalShortcuts: READ,
+    setPageScopes: SAFE,
+  },
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 
@@ -73,10 +78,65 @@ export const shellSettingsEntryRules = {
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 
+/** 组件宿主：画挂着的内容、读建好的模型和组件登记表（需求 0273）。 */
+export const shellComponentsRules = {
+  name: 'openatelier.shell/components',
+  version: '1.0',
+  side: 'page',
+  title: { 'zh-CN': '组件宿主', en: 'Component host' },
+  allow: SYSTEM_ONLY,
+  methods: {
+    render: READ,
+    model: READ,
+    subscribe: READ,
+    definition: READ,
+    acceptorsOf: READ,
+    hasAnyPlugin: READ,
+  },
+  topics: NO_TOPICS,
+} as const satisfies KernelContractRules;
+
+/** 客户端存储：能编辑还是只读、页签上的小提示（需求 0273）。 */
+export const shellStorageRules = {
+  name: 'openatelier.shell/storage',
+  version: '1.0',
+  side: 'page',
+  title: { 'zh-CN': '客户端存储', en: 'Client storage' },
+  allow: SYSTEM_ONLY,
+  methods: { isReadOnly: READ, tabNotice: READ, subscribe: READ },
+  topics: NO_TOPICS,
+} as const satisfies KernelContractRules;
+
+/** 通知和报错：操作没成功时的底部提示、记错（需求 0273）。 */
+export const shellNotificationsRules = {
+  name: 'openatelier.shell/notifications',
+  version: '1.0',
+  side: 'page',
+  title: { 'zh-CN': '通知和报错', en: 'Notices and errors' },
+  allow: SYSTEM_ONLY,
+  methods: { reportFailure: READ, reportError: READ },
+  topics: NO_TOPICS,
+} as const satisfies KernelContractRules;
+
+/** 窗口：系统的红绿灯那一条此刻多高（需求 0273）。 */
+export const shellWindowRules = {
+  name: 'openatelier.shell/window',
+  version: '1.0',
+  side: 'page',
+  title: { 'zh-CN': '窗口', en: 'Window' },
+  allow: SYSTEM_ONLY,
+  methods: { controlsBand: READ, subscribe: READ },
+  topics: NO_TOPICS,
+} as const satisfies KernelContractRules;
+
 /** 内核页面侧的服务，登记进 `KERNEL_CONTRACTS`。 */
 export const SHELL_PAGE_CONTRACTS: readonly KernelContractRules[] = [
   shellOverlaysRules,
   shellAvoidRules,
   shellShortcutsRules,
   shellSettingsEntryRules,
+  shellComponentsRules,
+  shellStorageRules,
+  shellNotificationsRules,
+  shellWindowRules,
 ];

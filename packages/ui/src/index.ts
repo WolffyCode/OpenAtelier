@@ -90,12 +90,47 @@ export { VersionTag } from './version-tag.tsx';
 export { webView, webViewComponentOf, type ContentSize, type ViewProps } from './web-view.ts';
 export {
   avoidContract,
+  FLOATING_BAR_SELECTOR,
   NO_AVOID_AREA,
   NO_INSETS,
+  useAvoid,
   type AvoidApi,
   type AvoidArea,
   type Insets,
 } from './shell-services/avoid.ts';
+export { CardBox } from './card-box.tsx';
+export {
+  componentsContract,
+  useHasAnyPlugin,
+  useReadyComponent,
+  useReadyState,
+  type ComponentsApi,
+  type ContentSituation,
+  type ReadyComponent,
+} from './shell-services/components.ts';
+export { SHELL_ICON, TILE_ICON } from './icon-variants.ts';
+export { notificationsContract, type NotificationsApi } from './shell-services/notifications.ts';
+export {
+  BLOCKING_POPUP,
+  shellBinding,
+  useCommandKeyLabeler,
+  useShellShortcutLabel,
+  withEffectiveKeys,
+} from './shell-bindings.ts';
+export {
+  storageContract,
+  useContentNotice,
+  useIsReadOnly,
+  type ContentNotice,
+  type StorageApi,
+} from './shell-services/storage.ts';
+export { useDismiss } from './use-dismiss.ts';
+export {
+  clearOfControlsBand,
+  useControlsBand,
+  windowContract,
+  type WindowApi,
+} from './shell-services/window.ts';
 export {
   overlaysContract,
   type ActionToastRequest,
@@ -109,6 +144,8 @@ export {
 } from './shell-services/overlays.ts';
 export {
   settingsEntryContract,
+  useIsSettingsOpen,
+  useSettingsEntryBadge,
   type SettingsEntryApi,
   type SettingsEntryBadge,
 } from './shell-services/settings-entry.ts';

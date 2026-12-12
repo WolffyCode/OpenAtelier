@@ -6,9 +6,9 @@ import {
   SettingsTableRow,
   SettingsTitle,
   useText,
+  CardBox,
 } from '@openatelier/ui';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { CardBox } from '../component-host/card-box.tsx';
 import { messages } from '../messages.ts';
 import { splitByWords, type SearchHit } from './settings-search.ts';
 import styles from './settings.module.css';

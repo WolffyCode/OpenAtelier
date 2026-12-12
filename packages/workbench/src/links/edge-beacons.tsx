@@ -8,16 +8,16 @@ import {
   type WorldRect,
 } from '@openatelier/client-core';
 import { formatMessage, type CardId } from '@openatelier/sdk';
-import { Icon, useDisplayText, useText } from '@openatelier/ui';
+import { Icon, useDisplayText, useText, avoidContract, useAvoid } from '@openatelier/ui';
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { useIsCanvasCovered } from '../canvas/canvas-cover.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { revealCard } from '../canvas/reveal-card.ts';
-import { useTabDisplay } from '../component-host/tab-display.ts';
-import { messages } from '../messages.ts';
+import { useTabDisplay } from '../card/tab-display.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { type EdgeBeacon, useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import styles from './links.module.css';
-import { useAvoid } from '../overlay/avoid-area.ts';
+import { useShellService } from '../shell-service.ts';
 
 // 画布边上最多摆几个胶囊，再多的收成「+N」（照 OpenCove 的 WorkspaceEdgeBeacons）
 const MAX_BEACONS = 5;
@@ -67,7 +67,7 @@ function BeaconPill(props: {
   readonly register: (cardId: CardId, element: HTMLButtonElement | null) => void;
 }): ReactNode {
   const { card, tab, isNewCard, register } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const environment = useCanvasEnvironment();
   const removeBeacon = useCanvasUi((state) => state.removeBeacon);
   const display = useTabDisplay(tab);
@@ -183,10 +183,11 @@ function shownBeaconsOf(
  * 跟着镜头挪的位置直接改 DOM，不走 React。⌘\ 把浮岛收成圆点时、设置面板盖着画布时一起藏起来、先不算 14 秒（需求 0195、0219，设计第 10.5 节）。
  */
 export function EdgeBeacons(props: { readonly state: CanvasState }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const { canvasId } = useCanvasEnvironment();
   const allBeacons = useCanvasUi((state) => state.beacons);
-  const isHiddenWithIsland = useAvoid((area) => area.isHidden);
+  const avoid = useShellService(avoidContract);
+  const isHiddenWithIsland = useAvoid(avoid, (area) => area.isHidden);
   const isCovered = useIsCanvasCovered();
   const isHidden = isHiddenWithIsland || isCovered;
   const beacons = useMemo(

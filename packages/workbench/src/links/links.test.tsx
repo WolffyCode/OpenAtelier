@@ -171,7 +171,7 @@ async function renderLinks(): Promise<{
   if (linksTab === undefined) {
     throw new Error('链接卡没有页签');
   }
-  await expect.poll(() => runtime.tabContent(linksTab)?.status).toBe('ready');
+  await expect.poll(() => runtime.componentHost.content(linksTab)?.status).toBe('ready');
   return { runtime, links, linksTab };
 }
 
@@ -185,7 +185,7 @@ async function open(
   tabId: TabId,
   link: { kind: string; title: string },
 ) {
-  const content = runtime.tabContent(tabId);
+  const content = runtime.componentHost.content(tabId);
   if (content?.status !== 'ready') {
     throw new Error('链接页签还没建好');
   }
@@ -445,7 +445,7 @@ describe('联动面板', () => {
     runtime.cardTypes.register(testGallery.cardType);
     const gallery = await placeCard(runtime, NOTE_RECT, testGallery.cardType.id);
     const galleryTab = cardStateOf(runtime, gallery).activeTabId;
-    await expect.poll(() => runtime.tabContent(galleryTab)?.status).toBe('ready');
+    await expect.poll(() => runtime.componentHost.content(galleryTab)?.status).toBe('ready');
     await openPanel(links);
     // 这张卡的在前，别的卡的在后
     const textList = choicesOf('文本');
@@ -488,7 +488,7 @@ describe('联动面板', () => {
       cardId: links,
       cardTypeId: testLinks.cardType.id,
     });
-    await expect.poll(() => runtime.tabContent(tabId)?.status).toBe('ready');
+    await expect.poll(() => runtime.componentHost.content(tabId)?.status).toBe('ready');
     await openPanel(links);
     await expect.element(panel).toMatchTextContent('这张卡 · 2 个页签');
     const firstHead = panel.getByRole('button', { name: /链接/ }).first();
@@ -508,7 +508,7 @@ describe('联动面板', () => {
       cardId: links,
       cardTypeId: testLinks.cardType.id,
     });
-    await expect.poll(() => runtime.tabContent(tabId)?.status).toBe('ready');
+    await expect.poll(() => runtime.componentHost.content(tabId)?.status).toBe('ready');
     const tabElement = document.querySelector(`[data-tab-id="${tabId}"]`);
     tabElement?.dispatchEvent(
       new MouseEvent('contextmenu', { bubbles: true, clientX: 50, clientY: 50 }),
@@ -656,7 +656,7 @@ describe('打开以后', () => {
     await expect
       .poll(() => document.querySelector(`[data-card-id="${bound}"][data-parked="true"]`))
       .not.toBeNull();
-    const content = runtime.tabContent(linksTab);
+    const content = runtime.componentHost.content(linksTab);
     if (content?.status !== 'ready') {
       throw new Error('链接页签还没建好');
     }

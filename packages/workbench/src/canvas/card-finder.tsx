@@ -11,18 +11,19 @@ import {
   usePopoverPresence,
   useShrinkIntoEdge,
   useText,
+  avoidContract,
+  useAvoid,
+  FLOATING_BAR_SELECTOR,
 } from '@openatelier/ui';
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useCardActions } from '../card/card-actions.ts';
-import { readTabDisplay, currentTabState } from '../component-host/tab-display.ts';
-import { messages } from '../messages.ts';
+import { tabDisplayNow, useTabDisplaySources } from '../card/tab-display.ts';
+import { canvasMessages } from './canvas-messages.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';
-import { FLOATING_BAR_SELECTOR } from '../overlay/overlay-store.ts';
 import { useCanvasEnvironment } from './canvas-environment.ts';
 import styles from './card-finder.module.css';
 import { revealCard } from './reveal-card.ts';
-import { useCanvasRuntime } from './canvas-runtime.ts';
-import { useAvoid } from '../overlay/avoid-area.ts';
+import { useShellService } from '../shell-service.ts';
 
 // 第一行是此刻选中的那张，默认选第二行：⌘E ↩ 就是回到上一张（设计第 3.3 节）
 const PREVIOUS_CARD_ROW = 1;
@@ -54,7 +55,7 @@ interface FinderRow {
 
 /** 这张画布上的卡，最近用过的在前，每张写当前页签的名字和卡片类型。 */
 function useFinderRows(state: CanvasState): FinderRow[] {
-  const runtime = useCanvasRuntime();
+  const sources = useTabDisplaySources();
   const display = useDisplayText();
   const recent = useCanvasUi((ui) => ui.recentCardIds);
   return useMemo(
@@ -64,13 +65,13 @@ function useFinderRows(state: CanvasState): FinderRow[] {
         if (tab === undefined) {
           return [];
         }
-        const shown = readTabDisplay(runtime, tab, currentTabState(runtime, tab));
+        const shown = tabDisplayNow(sources, tab);
         const cardType =
-          tab.kind === 'blank' ? undefined : runtime.cardTypes.findByComponent(tab.component);
+          tab.kind === 'blank' ? undefined : sources.cardTypes.findByComponent(tab.component);
         const typeName = cardType === undefined ? '' : display(cardType.title);
         return [{ card, title: display(shown.title), icon: shown.icon, typeName }];
       }),
-    [state.cards, recent, runtime, display],
+    [state.cards, recent, sources, display],
   );
 }
 
@@ -125,7 +126,7 @@ function FinderOptions(props: {
   readonly hotIndex: number;
   readonly go: (row: FinderRow) => void;
 }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const { listId, matched, hotIndex, go } = props;
   return (
     <div id={listId} className={styles.list} role={LISTBOX_ROLE} aria-label={text.cardFinder}>
@@ -161,7 +162,7 @@ function CardFinderPanel(props: {
   readonly state: CanvasState;
   readonly presence: PopoverPresence;
 }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const environment = useCanvasEnvironment();
   const actions = useCardActions();
   const close = useCanvasUi((ui) => ui.closeCardFinder);
@@ -180,7 +181,8 @@ function CardFinderPanel(props: {
   };
   const onKeyDown = useFinderKeys({ matched, hotIndex, setHot, go, close });
   const panelRef = useRef<HTMLDivElement>(null);
-  const edge = useAvoid((area) => area.edge);
+  const avoid = useShellService(avoidContract);
+  const edge = useAvoid(avoid, (area) => area.edge);
   const position = usePlacedPopover(panelRef, {
     edge,
     place: placeFromFindCardsButton(edge),

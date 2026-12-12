@@ -135,7 +135,7 @@ describe('视图渲染出错', () => {
     const retry = cardLocator(card).getByRole('button', { name: '重试' });
     await userEvent.click(retry);
     await expect.element(cardLocator(card).getByRole('alert')).toBeInTheDocument();
-    const content = runtime.tabContent(cardStateOf(runtime, card).activeTabId);
+    const content = runtime.componentHost.content(cardStateOf(runtime, card).activeTabId);
     if (content?.status !== 'ready') {
       throw new Error('出错卡的模型应该建好了');
     }
@@ -178,11 +178,11 @@ describe('模型建不起来', () => {
     const notice = cardLocator(card).getByRole('alert');
     await expect.element(notice).toMatchTextContent(/^内容出错了/);
     const tabId = cardStateOf(runtime, card).activeTabId;
-    expect(runtime.tabContent(tabId)?.status).toBe('failed');
+    expect(runtime.componentHost.content(tabId)?.status).toBe('failed');
     faultyCreateSwitch.isFailing = false;
     await userEvent.click(notice.getByRole('button', { name: '重试' }));
     await expect.element(cardLocator(card).getByText(REPAIRED_TEXT)).toBeInTheDocument();
-    expect(runtime.tabContent(tabId)?.status).toBe('ready');
+    expect(runtime.componentHost.content(tabId)?.status).toBe('ready');
   });
 });
 
@@ -319,7 +319,7 @@ describe('组件打不开', () => {
     }
     // 旧的写法当它还在起，一直等下去：限时等它回
     let settled: { readonly model: unknown } | undefined;
-    void runtime.whenTabReady(tabId).then((model) => {
+    void runtime.componentHost.whenReady(tabId).then((model) => {
       settled = { model };
     });
     await expect.poll(() => settled, { timeout: SETTLE_TIMEOUT_MS }).toEqual({ model: undefined });
@@ -360,7 +360,7 @@ describe('组件打不开', () => {
     }
     // 在更新不算结束：等到新版本的模型建好才回，回的不是空的
     let settled: { readonly model: unknown } | undefined;
-    void runtime.whenTabReady(tabId).then((model) => {
+    void runtime.componentHost.whenReady(tabId).then((model) => {
       settled = { model };
     });
     host.listPlugins([{ ...listed, state: 'running' }]);

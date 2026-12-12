@@ -5,8 +5,9 @@ import {
   PARK_MS,
   SETTLE_AFTER_ZOOM_MS,
   startWorkbench,
+  type WorkbenchRuntime,
 } from '@openatelier/client-core';
-import type { CardId } from '@openatelier/sdk';
+import type { CardId, TabId } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { centerOf, pressAndDrag, releasePointer } from '../pointer-testing.ts';
@@ -113,6 +114,12 @@ async function framesUntil(check: () => boolean): Promise<boolean> {
     await nextFrame();
   }
   return check();
+}
+
+// 页签的模型此刻是不是活动的：视口外的卡、切走的画布暂停
+function isTabActive(runtime: WorkbenchRuntime, tabId: TabId): boolean {
+  const content = runtime.componentHost.content(tabId);
+  return content?.status === 'ready' && content.model.isActive;
 }
 
 describe('右键画布空白处新增卡片（需求 0186）', () => {
@@ -337,12 +344,12 @@ describe('只画眼前的卡（需求 0186）', () => {
     const far = await placeCard(runtime, { x: 3000, y: 2000, w: 200, h: 200 });
     const nearTab = cardStateOf(runtime, near).activeTabId;
     const farTab = cardStateOf(runtime, far).activeTabId;
-    await expect.poll(() => runtime.isTabActive(nearTab)).toBe(true);
-    expect(runtime.isTabActive(farTab)).toBe(false);
+    await expect.poll(() => isTabActive(runtime, nearTab)).toBe(true);
+    expect(isTabActive(runtime, farTab)).toBe(false);
     expect(isDrawn(far)).toBe(false);
     await activeCanvasOf(runtime).dispatch('setCamera', { camera: { x: 2800, y: 1900, zoom: 1 } });
-    await expect.poll(() => runtime.isTabActive(farTab)).toBe(true);
-    expect(runtime.isTabActive(nearTab)).toBe(false);
+    await expect.poll(() => isTabActive(runtime, farTab)).toBe(true);
+    expect(isTabActive(runtime, nearTab)).toBe(false);
     await expect.element(cardLocator(far).getByRole('textbox')).toBeInTheDocument();
     expect(isParked(near)).toBe(true);
     expect(isParked(far)).toBe(false);

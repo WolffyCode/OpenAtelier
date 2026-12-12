@@ -2,20 +2,24 @@ import {
   listTabMenuItems,
   type CardState,
   type ContentTabState,
-  type TabContent,
   type TabDisplay,
   type TabState,
 } from '@openatelier/client-core';
 import { formatMessage, SHELL_SHORTCUT_OWNER } from '@openatelier/sdk';
-import { useDisplayText, useText, overlaysContract, type MenuEntry } from '@openatelier/ui';
+import {
+  overlaysContract,
+  useDisplayText,
+  useCommandKeyLabeler,
+  useText,
+  type MenuEntry,
+  type ReadyComponent,
+} from '@openatelier/ui';
 import { useCallback } from 'react';
 import { useLinks } from '../links/link-store.ts';
-import { messages } from '../messages.ts';
-import { useShortcutLabeler } from '../shortcuts/shell-bindings.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useCardActions, type CardActions } from './card-actions.ts';
 import { useCardButtonActions, type CardButtonActions } from './header-buttons.tsx';
-import { currentTabState, readTabDisplay } from '../component-host/tab-display.ts';
-import { useCanvasRuntime, type CanvasRuntime } from '../canvas/canvas-runtime.ts';
+import { tabDisplayNow, useTabDisplaySources, type TabDisplaySources } from './tab-display.ts';
 import { useShellService } from '../shell-service.ts';
 import { CANVAS_COMMANDS, type CanvasCommand } from '../canvas/canvas-commands.ts';
 
@@ -34,12 +38,12 @@ export type OpenTabMenu = (
 /** 拼菜单要用的东西，打开菜单那一刻取。 */
 interface MenuContext {
   readonly card: CardState;
-  readonly runtime: CanvasRuntime;
+  readonly sources: TabDisplaySources;
   readonly actions: CardActions;
   readonly buttons: CardButtonActions;
-  readonly text: ReturnType<typeof messages.pick>;
+  readonly text: ReturnType<typeof canvasMessages.pick>;
   readonly display: ReturnType<typeof useDisplayText>;
-  readonly labelOf: ReturnType<typeof useShortcutLabeler>;
+  readonly labelOf: ReturnType<typeof useCommandKeyLabeler>;
   readonly openLinks: (tab: TabState) => void;
   /** 菜单对着的那个页签此刻显示成什么：名字、原名、别名。 */
   readonly tabDisplay: TabDisplay;
@@ -111,7 +115,7 @@ function cardPart(context: MenuContext, tab: TabState): MenuEntry[] {
 
 function componentItem(
   context: MenuContext,
-  content: Extract<TabContent, { status: 'ready' }>,
+  content: ReadyComponent,
   item: ReturnType<typeof listTabMenuItems>[number],
 ): MenuEntry {
   const { menu, isEnabled } = item;
@@ -133,15 +137,15 @@ function componentItem(
 
 // 第二段，这个页签自己的操作：它的组件在 menus 里声明、此刻该列的那些；跟上一项不同组的，中间一条分隔线
 function ownPart(context: MenuContext, tab: TabState): MenuEntry[] {
-  const content = context.runtime.tabContent(tab.id);
-  if (content?.status !== 'ready') {
+  const content = context.sources.components.model(tab.id);
+  if (content === undefined) {
     return [];
   }
   const items = listTabMenuItems({
     component: content.component,
     state: content.model.getState(),
     onError: (callbackName, error) =>
-      context.runtime.reportError(`页签 ${tab.id} 的 ${callbackName} 出错了`, error),
+      context.sources.reportError(`页签 ${tab.id} 的 ${callbackName} 出错了`, error),
   });
   return items.flatMap((item, index) => {
     const entry = componentItem(context, content, item);
@@ -195,20 +199,20 @@ function tabMenuEntries(context: MenuContext, tab: TabState): MenuEntry[] {
  * 页签上、单页签的标题上、标题栏空白处和按钮上都出它（后两处是当前页签的）。
  */
 export function useTabMenu(card: CardState, isMaximized: boolean): OpenTabMenu {
-  const runtime = useCanvasRuntime();
-  const text = useText(messages);
+  const sources = useTabDisplaySources();
+  const text = useText(canvasMessages);
   const display = useDisplayText();
   const actions = useCardActions();
   const buttons = useCardButtonActions(card, isMaximized);
-  const labelOf = useShortcutLabeler();
+  const labelOf = useCommandKeyLabeler();
   const openPanel = useLinks((state) => state.openPanel);
   const { openMenu } = useShellService(overlaysContract);
   return useCallback<OpenTabMenu>(
     (tab, anchor, target) => {
-      const tabDisplay = readTabDisplay(runtime, tab, currentTabState(runtime, tab));
+      const tabDisplay = tabDisplayNow(sources, tab);
       const context: MenuContext = {
         card,
-        runtime,
+        sources,
         actions,
         buttons,
         text,
@@ -224,6 +228,6 @@ export function useTabMenu(card: CardState, isMaximized: boolean): OpenTabMenu {
         target,
       });
     },
-    [card, runtime, actions, buttons, text, display, labelOf, openPanel, openMenu],
+    [card, sources, actions, buttons, text, display, labelOf, openPanel, openMenu],
   );
 }
