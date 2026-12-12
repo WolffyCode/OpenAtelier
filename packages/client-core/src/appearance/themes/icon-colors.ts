@@ -1,0 +1,35 @@
+/**
+ * 甲图标的颜色（需求 0272）：完整版的银色线和珠子、带数字的框的卡身、标题条、数字和小地图、外壳按钮开着、亮着、叠着时的底。
+ * 都画在外壳和彩色小卡上，跟页面明暗无关，所以两套主题同值；简化版的颜色（`icon`、`icon-dim`、`icon-hi`）跟着主题走，在各自的主题里。
+ */
+export const ICON_COLORS = {
+  'icon-line-top': '#f8fafd',
+  'icon-line-bottom': '#959fb0',
+  'icon-bead-mid': '#c5cdd9',
+  'icon-bead-low': '#7d8798',
+  'icon-card-top': '#f9fbfe',
+  'icon-card-bottom': '#c5cedc',
+  'icon-card-back-top': '#c9d0db',
+  'icon-card-back-bottom': '#8a93a3',
+  'icon-bar-top': '#94c0ff',
+  'icon-bar-bottom': '#3870eb',
+  'icon-bar-violet-top': '#c8b2ff',
+  'icon-bar-violet-bottom': '#7a58e0',
+  'icon-bar-amber-top': '#ffd28c',
+  'icon-bar-amber-bottom': '#ef7c2a',
+  'icon-frame-text': '#1b2230',
+  'icon-frame-warm-text': '#2b1b0a',
+  'icon-map-top': '#2a303a',
+  'icon-map-bottom': '#14171c',
+  'icon-view-top': '#a3aec2',
+  'icon-view-bottom': '#5d687e',
+  'icon-view-on-top': '#c2e0ff',
+  'icon-view-on-bottom': '#3d7ff2',
+  'icon-map-card-1': '#f0b23a',
+  'icon-map-card-2': '#2fc4b2',
+  'icon-map-card-3': '#9b7cf0',
+  'icon-on-top': '#4f8ef7',
+  'icon-on-bottom': '#2d63db',
+  'icon-lit': '#6ea5ff',
+  'icon-warm': '#f5a546',
+} as const;

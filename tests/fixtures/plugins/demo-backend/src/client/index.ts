@@ -8,7 +8,7 @@ const counter = defineComponent({
   model: counterModel,
   views: { web: webView(CounterView) },
   defaultSize: { w: 10, h: 8 },
-  tab: { title: () => messages.ref('title'), icon: () => 'calculator', isDirty: () => false },
+  tab: { title: () => messages.ref('title'), icon: () => 'checks', isDirty: () => false },
 });
 
 /** 跟出厂插件一样经公共登记表装上前端卡。 */

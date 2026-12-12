@@ -184,12 +184,12 @@ test.describe('卡片夹具：错误隔离', () => {
       );
     const header = workbench.header(faulty.cardId);
     await expect(header).toContainText('出错卡');
-    await expect(header.locator('svg.lucide-bug')).toHaveCount(1);
+    await expect(header.locator('svg[data-icon="bug"]')).toHaveCount(1);
     // 加一个页签后，页签条上它照样显示卡片类型的名字和图标
     await workbench.addTab(faulty.cardId, CARDS.counter);
     const faultyTab = workbench.tabButton(faulty.tabId);
     await expect(faultyTab).toHaveText('出错卡');
-    await expect(faultyTab.locator('svg.lucide-bug')).toHaveCount(1);
+    await expect(faultyTab.locator('svg[data-icon="bug"]')).toHaveCount(1);
     await faultyTab.click(WITHOUT_SCROLLING);
     await expect(card.getByRole('button', { name: '视图出错' })).toBeEnabled();
   });
@@ -233,7 +233,7 @@ test.describe('卡片夹具：错误隔离', () => {
     await expect.poll(async () => (await workbench.tab(tabId))?.status).toBe('failed');
     await expect(card.getByRole('alert')).toContainText('内容出错了');
     await expect(workbench.header(cardId)).toContainText('建不起来的卡');
-    await expect(workbench.header(cardId).locator('svg.lucide-triangle-alert')).toHaveCount(1);
+    await expect(workbench.header(cardId).locator('svg[data-icon="alert"]')).toHaveCount(1);
     await expect
       .poll(() => workbench.errors())
       .toContainEqual(expect.stringContaining(`页签 ${tabId} 的内容建不起来`));

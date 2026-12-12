@@ -26,7 +26,7 @@ import { useCanvasRuntime, type CanvasRuntime } from '../canvas/canvas-runtime.t
 const SEPARATOR: MenuEntry = { kind: 'separator' };
 const LINK_ICON = 'link';
 const RENAME_ICON = 'pencil';
-const RESTORE_NAME_ICON = 'rotate-ccw';
+const RESTORE_NAME_ICON = 'undo';
 
 /** 打开某个页签的右键菜单：`anchor` 是弹出的位置，`target` 是菜单对着的那个元素（页签、单页签的标题），开着时描一圈线。 */
 export type OpenTabMenu = (

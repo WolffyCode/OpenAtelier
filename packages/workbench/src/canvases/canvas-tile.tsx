@@ -1,6 +1,9 @@
-import { Icon } from '@openatelier/ui';
+import { Icon, type IconVariant } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import styles from './canvas-tile.module.css';
+
+// 画在彩色方块上的用方块版甲图标（图标规范第 3 节）
+const TILE_ICON: IconVariant = 'tile';
 
 const TILE_ICON_SIZE = 12;
 
@@ -11,7 +14,7 @@ export function CanvasTile(props: {
 }): ReactNode {
   return (
     <span className={styles.tile} data-current={props.isCurrent}>
-      <Icon name={props.icon} size={TILE_ICON_SIZE} />
+      <Icon name={props.icon} size={TILE_ICON_SIZE} variant={TILE_ICON} />
     </span>
   );
 }

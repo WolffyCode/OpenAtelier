@@ -128,7 +128,7 @@ function pageCard(
       tab: {
         // 直接放上画布、没打开过东西的没有标题，写卡片类型的名字
         title: (state) => (state.title === '' ? look.title : state.title),
-        icon: () => 'file-text',
+        icon: () => 'file',
         isDirty: () => false,
       },
       accepts: [look.kind],
@@ -137,7 +137,7 @@ function pageCard(
     cardType: defineCardType({
       id: type,
       title: look.title,
-      icon: 'file-text',
+      icon: 'file',
       color: 'teal',
       defaultSize: { w: 6, h: 6 },
       component: type,

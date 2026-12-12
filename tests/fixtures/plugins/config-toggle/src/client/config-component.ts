@@ -9,7 +9,7 @@ export const configComponent = defineComponent({
   views: { web: webView(ConfigView) },
   tab: {
     title: () => configMessages.ref('title'),
-    icon: () => 'toggle-left',
+    icon: () => 'sliders',
     isDirty: () => false,
   },
 });

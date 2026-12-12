@@ -155,7 +155,7 @@ describe('页签信息算不出来', () => {
     const card = await placeCard(runtime, OTHER_CARD, testFaultyTab.cardType.id);
     const title = cardLocator(card).getByTitle('算不出标题');
     await expect.element(title).toBeInTheDocument();
-    expect(title.element().querySelector('.lucide-flask-conical')).not.toBeNull();
+    expect(title.element().querySelector('[data-icon="flask"]')).not.toBeNull();
     const titleErrors = reportError.mock.calls.filter(([message]) =>
       message.endsWith('title 出错了'),
     );

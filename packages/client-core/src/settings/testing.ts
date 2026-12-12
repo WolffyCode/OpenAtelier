@@ -130,7 +130,7 @@ export function settingsTab(
   return defineSettingsTab({
     id,
     title: id,
-    icon: 'settings',
+    icon: 'gear',
     color: 'teal',
     columns: [{ width: 'detail', components: ['openatelier.test/list'] }],
     ...overrides,
@@ -174,7 +174,7 @@ export async function startSettingsWorkbench(page: MemoryPage = createMemoryPage
     pluginTable: new PluginTable(),
     root,
     firstCanvas: { name: '画布 1', icon: 'house' },
-    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'alert' },
     platform: page.platform,
     app: TEST_APP,
   });

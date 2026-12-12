@@ -3,6 +3,7 @@ import {
   defineTheme,
   OPTIONAL_THEME_COLOR_NAMES,
   THEME_COLOR_NAMES,
+  type ThemeColorsInput,
 } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { darkTheme } from './dark.ts';
@@ -44,8 +45,11 @@ describe('defineTheme（需求 0103）', () => {
     expect(() => defineTheme({ ...darkTheme, colors: withExtra })).toThrow('不认识的：sparkle');
   });
 
-  test('可以不给的令牌（提示色）不给照样过；给了照常查写法（需求 0143）', () => {
-    const { info: _info, ...older } = darkTheme.colors;
+  test('可以不给的令牌（提示色、甲图标的 icon-*）不给照样过；给了照常查写法（需求 0143、0272）', () => {
+    const older: ThemeColorsInput = { ...darkTheme.colors };
+    for (const name of OPTIONAL_THEME_COLOR_NAMES) {
+      Reflect.deleteProperty(older, name);
+    }
     expect(OPTIONAL_THEME_COLOR_NAMES.filter((name) => Object.hasOwn(older, name))).toEqual([]);
     expect(() => defineTheme({ ...darkTheme, colors: older })).not.toThrow();
     const wrongInfo = { ...darkTheme, colors: { ...darkTheme.colors, info: 'url(x)' } };

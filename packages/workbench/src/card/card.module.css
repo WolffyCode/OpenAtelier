@@ -162,7 +162,12 @@
   bottom: 0;
   height: 2px;
   border-radius: 2px;
-  background: var(--oa-accent-bright);
+  /* 甲：这张卡类型色的渐变线（1A 的彩色标题条）；空白页签没有类型，用选中的蓝 */
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--tab-color, var(--oa-project)) 60%, var(--oa-on-tile)),
+    var(--tab-color, var(--oa-project))
+  );
 }
 .tab[data-lifted='true'] {
   opacity: 0.35;
@@ -174,6 +179,13 @@
   width: 15px;
   height: 15px;
   flex: none;
+  /* 页签图标是卡片类型色的浅色（类型色 58% + 白，图标规范第 4 节）；别的页签淡一点 */
+  color: color-mix(in srgb, var(--tab-color, var(--oa-icon)) 58%, var(--oa-on-tile));
+  opacity: 0.72;
+}
+.tab[aria-selected='true'] .tabIcon,
+.soleTitle .tabIcon {
+  opacity: 1;
 }
 .dirtyDot {
   position: absolute;
@@ -211,7 +223,7 @@
   display: grid;
   place-items: center;
   opacity: 0;
-  color: var(--oa-fg-muted);
+  color: var(--oa-icon-dim);
   flex: none;
   border: 0;
   background: none;
@@ -223,8 +235,13 @@
   opacity: 1;
 }
 .tabClose:hover {
-  background: var(--oa-wash-2);
-  color: var(--oa-fg);
+  background: color-mix(in srgb, var(--oa-on-tile) 6%, transparent);
+  color: var(--oa-icon-hi);
+}
+/* 顶部栏右边的按钮（联动、新增页签、放大、⋯、关上）用甲简化版的次要色，悬停照图标按钮变亮 */
+.header > button,
+.header > span > button {
+  color: var(--oa-icon-dim);
 }
 .tabInsertion {
   position: absolute;

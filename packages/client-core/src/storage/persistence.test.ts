@@ -80,14 +80,14 @@ function noteComponent(options: { readonly shouldSnapshotFail?: () => boolean } 
   return defineComponent({
     model,
     views: { web: { platform: 'web' } },
-    tab: { title: () => '便签', icon: () => 'sticky-note', isDirty: () => false },
+    tab: { title: () => '便签', icon: () => 'note', isDirty: () => false },
   });
 }
 
 const noteCard = defineCardType({
   id: NOTE,
   title: '便签',
-  icon: 'sticky-note',
+  icon: 'note',
   color: 'yellow',
   defaultSize: { w: 8, h: 8 },
   component: NOTE,
@@ -131,7 +131,7 @@ async function openPage(
     pluginTable: new PluginTable(),
     root,
     firstCanvas: { name: '主页', icon: 'house' },
-    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'alert' },
     platform: options.platform ?? page.platform,
     app: TEST_APP,
     startupCanvas: options.startupCanvas,

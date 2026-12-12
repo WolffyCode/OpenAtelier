@@ -33,7 +33,7 @@ function componentWith(menus: CounterMenus) {
   return defineComponent({
     model: counter,
     views: { web: { platform: 'web' } },
-    tab: { title: () => '计数', icon: () => 'calculator', isDirty: () => false },
+    tab: { title: () => '计数', icon: () => 'checks', isDirty: () => false },
     menus,
   });
 }

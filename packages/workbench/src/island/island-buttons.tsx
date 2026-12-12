@@ -1,5 +1,12 @@
 import { formatMessage } from '@openatelier/sdk';
-import { Icon, joinClassNames, useModelState, useText, withShortcutLabel } from '@openatelier/ui';
+import {
+  Icon,
+  type IconVariant,
+  joinClassNames,
+  useModelState,
+  useText,
+  withShortcutLabel,
+} from '@openatelier/ui';
 import type { ReactNode, Ref } from 'react';
 import { CanvasTile } from '../canvases/canvas-tile.tsx';
 import { messages } from '../messages.ts';
@@ -9,9 +16,12 @@ import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 import styles from './island.module.css';
 
+// 浮在画布上的外壳用完整版甲图标（图标规范第 3 节）
+const SHELL_ICON: IconVariant = 'full';
+
 const PLAIN_BUTTON = 'button';
-const SETTINGS_ICON = 'settings';
-const BACK_ICON = 'arrow-left';
+const SETTINGS_ICON = 'gear';
+const BACK_ICON = 'back';
 const NO_CANVAS_ICON = 'plus';
 const ICON_SIZE = 14;
 // Esc 不是能改的快捷键，直接写
@@ -78,7 +88,7 @@ export function IslandBackButton(): ReactNode {
       title={withShortcutLabel(label, ESCAPE_LABEL)}
       onClick={() => settings.close()}
     >
-      <Icon name={BACK_ICON} size={ICON_SIZE} />
+      <Icon name={BACK_ICON} size={ICON_SIZE} variant={SHELL_ICON} />
       {active === undefined ? (
         <span className={styles.canvasName}>{text.backFromSettings}</span>
       ) : (
@@ -110,7 +120,7 @@ export function IslandGearButton(props: { readonly buttonRef: Ref<HTMLButtonElem
       data-island-gear
       onClick={() => settings.toggle()}
     >
-      <Icon name={SETTINGS_ICON} size={ICON_SIZE} />
+      <Icon name={SETTINGS_ICON} size={ICON_SIZE} variant={SHELL_ICON} />
       {badge === null ? null : <span className={styles.hintDot} data-settings-badge={badge} />}
     </button>
   );

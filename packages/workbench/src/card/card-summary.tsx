@@ -1,26 +1,19 @@
 import type { CardState, TabState } from '@openatelier/client-core';
-import { formatMessage, type CardTypeDefinition } from '@openatelier/sdk';
-import { cardColorValue, Icon, useDisplayText, useText } from '@openatelier/ui';
+import { formatMessage } from '@openatelier/sdk';
+import { cardColorValue, Icon, type IconVariant, useDisplayText, useText } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useZoomTier } from '../canvas/zoom-tier.ts';
 import { messages } from '../messages.ts';
-import { useCardTypes } from '../runtime-hooks.ts';
 import styles from './card-summary.module.css';
-import { useTabDisplay } from '../component-host/tab-display.ts';
+import { useTabCardType, useTabDisplay } from '../component-host/tab-display.ts';
+
+// 画在彩色方块上的用方块版甲图标（图标规范第 3 节）
+const TILE_ICON: IconVariant = 'tile';
 
 // 图标按屏幕大小画（样式里乘「1 / 缩放」），交给 Icon 的这个数只定线条粗细：取大图标那一档
 const SUMMARY_ICON_SIZE = 28;
 const IMAGE_ROLE = 'img';
-
-/** 页签的卡片类型：外壳给的空白页签没有类型。 */
-function useCardTypeOf(tab: TabState): CardTypeDefinition | undefined {
-  const cardTypes = useCardTypes();
-  if (tab.kind !== 'content') {
-    return undefined;
-  }
-  return cardTypes.find((cardType) => cardType.component === tab.component);
-}
 
 /** 别的页签的名字，跟页签条上写的一样（别名优先）。 */
 function OtherTabName(props: { readonly tab: TabState; readonly separator: string }): ReactNode {
@@ -38,7 +31,7 @@ function SummaryFace(props: { readonly card: CardState; readonly activeTab: TabS
   const { card, activeTab } = props;
   const text = useText(messages);
   const display = useDisplayText();
-  const cardType = useCardTypeOf(activeTab);
+  const cardType = useTabCardType(activeTab);
   const others = card.tabs.filter((tab) => tab !== activeTab);
   const activeDisplay = useTabDisplay(activeTab);
   const typeName = cardType === undefined ? text.blankTab : display(cardType.title);
@@ -46,7 +39,7 @@ function SummaryFace(props: { readonly card: CardState; readonly activeTab: TabS
   return (
     <div className={styles.face} style={{ borderTopColor: color }} data-card-summary={card.id}>
       <span className={styles.tile} style={{ backgroundColor: color }}>
-        <Icon name={activeDisplay.icon} size={SUMMARY_ICON_SIZE} />
+        <Icon name={activeDisplay.icon} size={SUMMARY_ICON_SIZE} variant={TILE_ICON} />
       </span>
       <span className={styles.name}>
         {display(activeDisplay.title)}

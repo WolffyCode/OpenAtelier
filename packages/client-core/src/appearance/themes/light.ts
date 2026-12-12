@@ -1,5 +1,6 @@
 import { defineTheme, LIGHT_THEME_ID, type ThemeColors } from '@openatelier/sdk';
 import { CARD_TYPE_COLORS } from './card-type-colors.ts';
+import { ICON_COLORS } from './icon-colors.ts';
 
 /**
  * 浅色（需求 0103）：白底卡片、浅灰外框、淡蓝选中。
@@ -34,6 +35,9 @@ export const lightTheme = defineTheme({
     'fg-muted': '#636c76', // fg.muted
     'fg-xmuted': '#6e7781', // fg.subtle
     icon: '#636c76',
+    // 甲简化版的次要色和悬停色（需求 0272）；浅色不再维护，给个能用的值
+    'icon-dim': '#8a929c',
+    'icon-hi': '#1f2328',
     link: '#0969da', // accent.fg
     'on-accent': '#ffffff', // fg.onEmphasis
     hover: 'rgba(208, 215, 222, 0.32)',
@@ -81,6 +85,7 @@ export const lightTheme = defineTheme({
     'tile-neutral': '#6e7781', // gray-5
     'syntax-string': '#0a3069', // prettylights.syntax.string
     'syntax-keyword': '#cf222e', // prettylights.syntax.keyword
+    ...ICON_COLORS,
     ...CARD_TYPE_COLORS,
   } satisfies ThemeColors,
   shadows: {

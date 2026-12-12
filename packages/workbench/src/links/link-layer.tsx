@@ -24,7 +24,7 @@ const HALF = 2;
 const PLAIN_BUTTON = 'button';
 const STATUS_ROLE = 'status';
 const LINK_ICON = 'link';
-const PICK_ICON = 'mouse-pointer-click';
+const PICK_ICON = 'pointer';
 const PICK_BAR_ICON_SIZE = 14;
 
 function boxStyle(box: AreaBox): { left: number; top: number; width: number; height: number } {

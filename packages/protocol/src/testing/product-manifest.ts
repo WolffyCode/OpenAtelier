@@ -27,7 +27,7 @@ export function testProductManifestOf(
     name: { 'zh-CN': '测试插件', en: 'Test plugin' },
     categories: ['cards'],
     // 写死页面侧的接口级别：protocol 不依赖 sdk，拿不到 PLUGIN_API_LEVELS；sdk 的级别涨了这里跟着改
-    pluginApi: { page: 2 },
+    pluginApi: { page: 3 },
     parts: ['page'],
     registrations: testRegistrationsOf(),
     activation: [],

@@ -77,7 +77,7 @@ export const testCounter = {
     views: { web: webView(CounterView) },
     tab: {
       title: (state) => `计数 ${state.count}`,
-      icon: () => 'calculator',
+      icon: () => 'checks',
       isDirty: () => false,
     },
     menus: [
@@ -111,7 +111,7 @@ export const testCounter = {
   cardType: defineCardType({
     id: 'openatelier.test/counter',
     title: { 'zh-CN': '计数器', en: 'Counter' },
-    icon: 'calculator',
+    icon: 'checks',
     color: 'blue',
     defaultSize: { w: 6, h: 4 },
     component: 'openatelier.test/counter',
@@ -181,7 +181,7 @@ export const testFaultyTab = {
   cardType: defineCardType({
     id: 'openatelier.test/faulty-tab',
     title: { 'zh-CN': '算不出标题', en: 'No title' },
-    icon: 'flask-conical',
+    icon: 'flask',
     color: 'purple',
     defaultSize: { w: 6, h: 4 },
     component: 'openatelier.test/faulty-tab',

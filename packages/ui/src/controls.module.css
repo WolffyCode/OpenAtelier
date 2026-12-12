@@ -46,14 +46,18 @@
   background: none;
   border-radius: 6px;
   cursor: pointer;
-  color: var(--oa-fg-muted);
+  /* 甲的简化版（图标规范第 5 节「卡里、列表」）：平时银灰无底，悬停 6% 白底、图标变亮，按下底深一点 */
+  color: var(--oa-icon);
   flex: none;
   padding: 0;
 }
 .iconButton:hover,
 .iconButton[aria-expanded='true'] {
-  background: var(--oa-wash-2);
-  color: var(--oa-fg);
+  background: color-mix(in srgb, var(--oa-on-tile) 6%, transparent);
+  color: var(--oa-icon-hi);
+}
+.iconButton:active {
+  background: color-mix(in srgb, var(--oa-on-tile) 10%, transparent);
 }
 .iconButton[aria-pressed='true'] {
   color: var(--oa-accent-bright);

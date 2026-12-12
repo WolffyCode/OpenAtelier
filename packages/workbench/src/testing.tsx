@@ -91,14 +91,14 @@ export const testNote = {
     views: { web: webView(NoteView) },
     tab: {
       title: (state) => (state.text === '' ? '便签' : state.text),
-      icon: () => 'sticky-note',
+      icon: () => 'note',
       isDirty: (state) => state.text.length > 0,
     },
   }),
   cardType: defineCardType({
     id: 'openatelier.test/note',
     title: { 'zh-CN': '便签', en: 'Note' },
-    icon: 'sticky-note',
+    icon: 'note',
     color: 'yellow',
     defaultSize: { w: 6, h: 6 },
     component: 'openatelier.test/note',
@@ -119,8 +119,8 @@ export function testWorkbenchOptions(
   return {
     root: createClientRoot(),
     pluginTable: new PluginTable(),
-    firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
-    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    firstCanvas: { name: '画布 1', icon: 'code' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'alert' },
     platform,
     app: TEST_APP,
     isUserGesture: () => isInTestGesture,

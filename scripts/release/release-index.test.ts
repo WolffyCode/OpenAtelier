@@ -120,7 +120,7 @@ describe('按已发布的 release 重算总清单', () => {
     };
     const apps = [appEntryFixture('0.1.0-beta', levelTwo), appEntryFixture('0.2.0-beta', levelTwo)];
     const plugin: PluginCandidate = {
-      manifest: productManifestSchema.parse(testProductManifestOf()),
+      manifest: productManifestSchema.parse(testProductManifestOf({ pluginApi: { page: 2 } })),
       attachment: { name: 'tester.product-0.1.0-beta.oaplugin', size: 1, sha256: 'c'.repeat(64) },
       publishedAt: '2026-12-12T08:00:00Z',
     };

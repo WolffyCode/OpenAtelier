@@ -4,15 +4,15 @@ import {
   type TabDisplay,
   type TabState,
 } from '@openatelier/client-core';
-import { formatMessage, type DisplayText } from '@openatelier/sdk';
+import { formatMessage, type CardTypeDefinition, type DisplayText } from '@openatelier/sdk';
 import { useDisplayText } from '@openatelier/ui';
 import { useCallback, useSyncExternalStore } from 'react';
 import { messages } from '../messages.ts';
-import { useTabContent } from '../runtime-hooks.ts';
+import { useCardTypes, useTabContent } from '../runtime-hooks.ts';
 import { useWorkbench, type KernelRuntime } from '../workbench-context.ts';
 
 const FALLBACK_ICON = 'square';
-const BLANK_TAB_ICON = 'layout-grid';
+const BLANK_TAB_ICON = 'grid';
 
 // 同一个页签的同一个回调出错只记一次：页签条每次重画都会再算一遍
 const reportedFailures = new Set<string>();
@@ -101,4 +101,13 @@ export function useTabTitleText(): (tab: TabState) => string {
     (tab: TabState) => display(readTabDisplay(runtime, tab, currentTabState(runtime, tab)).title),
     [runtime, display],
   );
+}
+
+/** 页签的卡片类型：外壳给的空白页签没有类型。 */
+export function useTabCardType(tab: TabState): CardTypeDefinition | undefined {
+  const cardTypes = useCardTypes();
+  if (tab.kind !== 'content') {
+    return undefined;
+  }
+  return cardTypes.find((cardType) => cardType.component === tab.component);
 }

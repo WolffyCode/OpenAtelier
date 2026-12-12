@@ -20,7 +20,7 @@ const PLAIN: TabDisplay = {
   title: ORIGINAL,
   originalTitle: ORIGINAL,
   alias: null,
-  icon: 'sticky-note',
+  icon: 'note',
   isDirty: false,
 };
 const ALIASED: TabDisplay = { ...PLAIN, title: '周报', alias: '周报' };

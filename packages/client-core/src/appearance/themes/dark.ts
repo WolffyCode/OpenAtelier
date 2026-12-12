@@ -1,5 +1,6 @@
 import { DARK_THEME_ID, defineTheme, type ThemeColors } from '@openatelier/sdk';
 import { CARD_TYPE_COLORS } from './card-type-colors.ts';
+import { ICON_COLORS } from './icon-colors.ts';
 
 /**
  * 深色（需求 0103）：就是原来 theme.css 里那一套，值一个没改。
@@ -33,8 +34,10 @@ export const darkTheme = defineTheme({
     fg: '#fafafa',
     'fg-muted': '#a1a5a4',
     'fg-xmuted': '#717574',
-    // 比 openidea 深色主题的图标色 #ced0d6 暗一档，悬停和当前画布变白才分得出来（需求 0012）
-    icon: '#b4b8c0',
+    // 甲图标简化版平时的颜色（需求 0272，图标规范第 4 节）；次要的是 icon-dim，悬停、选中是 icon-hi
+    icon: '#a2aab6',
+    'icon-dim': '#7f8794',
+    'icon-hi': '#eef1f5',
     link: '#8fb8ff',
     'on-accent': '#ffffff',
     hover: '#323842',
@@ -82,6 +85,7 @@ export const darkTheme = defineTheme({
     'tile-neutral': '#565c67',
     'syntax-string': '#98c379',
     'syntax-keyword': '#c678dd',
+    ...ICON_COLORS,
     ...CARD_TYPE_COLORS,
   } satisfies ThemeColors,
   shadows: {

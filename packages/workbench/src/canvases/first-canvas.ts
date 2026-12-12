@@ -2,7 +2,7 @@ import type { Locale } from '@openatelier/sdk';
 import { messages } from '../messages.ts';
 
 const HOME_ICON = 'house';
-const UNREADABLE_ICON = 'triangle-alert';
+const UNREADABLE_ICON = 'alert';
 
 /**
  * 首次打开时预置的那张画布：叫「主页」，用主页图标。

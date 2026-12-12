@@ -71,7 +71,7 @@ export async function renderWithPlugins(setup: PluginsToRender): Promise<{
     pluginTable,
     root,
     firstCanvas: { name: '画布 1', icon: 'house' },
-    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'alert' },
     platform: createMemoryPage().platform,
     app: setup.app ?? TEST_APP,
   });

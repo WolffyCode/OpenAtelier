@@ -93,6 +93,39 @@ const FIXED_COLOR_NAMES = [
 export const OPTIONAL_THEME_COLOR_NAMES = [
   // 提示、有新东西的蓝色小标记（未读点这类），跟 info-soft 配对，像 danger、warning 那样成对
   'info',
+  // 甲图标（需求 0272）：简化版的次要色和亮色（平时用 icon）；完整版的银色线、珠子；带数字的框的卡身、标题条、数字、小地图；
+  // 外壳按钮开着、亮着、叠着时的底
+  'icon-dim',
+  'icon-hi',
+  'icon-line-top',
+  'icon-line-bottom',
+  'icon-bead-mid',
+  'icon-bead-low',
+  'icon-card-top',
+  'icon-card-bottom',
+  'icon-card-back-top',
+  'icon-card-back-bottom',
+  'icon-bar-top',
+  'icon-bar-bottom',
+  'icon-bar-violet-top',
+  'icon-bar-violet-bottom',
+  'icon-bar-amber-top',
+  'icon-bar-amber-bottom',
+  'icon-frame-text',
+  'icon-frame-warm-text',
+  'icon-map-top',
+  'icon-map-bottom',
+  'icon-view-top',
+  'icon-view-bottom',
+  'icon-view-on-top',
+  'icon-view-on-bottom',
+  'icon-map-card-1',
+  'icon-map-card-2',
+  'icon-map-card-3',
+  'icon-on-top',
+  'icon-on-bottom',
+  'icon-lit',
+  'icon-warm',
 ] as const;
 
 /** 可以不给的颜色令牌名，见 {@link OPTIONAL_THEME_COLOR_NAMES}。 */

@@ -190,9 +190,9 @@ test.describe('页签：新增和切换', () => {
       .click(WITHOUT_SCROLLING);
     // 计数器的标题是当前的数字，图标是计算器；便签没保存过时标题是「便签」
     await expect(counterTab).toHaveText('2');
-    await expect(counterTab.locator('svg.lucide-calculator')).toHaveCount(1);
+    await expect(counterTab.locator('svg[data-icon="checks"]')).toHaveCount(1);
     await expect(noteTab).toHaveText('便签');
-    await expect(noteTab.locator('svg.lucide-sticky-note')).toHaveCount(1);
+    await expect(noteTab.locator('svg[data-icon="note"]')).toHaveCount(1);
 
     await noteTab.click(WITHOUT_SCROLLING);
     await expect(noteTab).toHaveAttribute('aria-selected', 'true');

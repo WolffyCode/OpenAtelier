@@ -67,10 +67,11 @@
   color: var(--oa-fg);
   border-color: var(--oa-outline);
 }
+/* 选中的是甲的蓝色渐变实底加白图标（图标规范第 7 节） */
 .iconChoice[aria-checked='true'] {
-  color: var(--oa-fg);
-  border-color: var(--oa-accent-bright);
-  background: color-mix(in srgb, var(--oa-accent-bright) 15%, var(--oa-field));
+  color: var(--oa-on-tile);
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--oa-icon-on-top), var(--oa-icon-on-bottom));
 }
 .footer {
   display: flex;

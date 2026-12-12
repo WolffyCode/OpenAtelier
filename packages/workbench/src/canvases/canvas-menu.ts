@@ -22,7 +22,7 @@ function deleteEntryOf(input: CanvasMenuInput): MenuEntry {
   return {
     kind: 'item',
     id: 'delete',
-    icon: 'trash-2',
+    icon: 'trash',
     label: text.deleteCanvas,
     hint:
       cardCount > 0
@@ -45,7 +45,7 @@ function canvasMenuOf(input: CanvasMenuInput): MenuRequest {
       {
         kind: 'item',
         id: 'change-icon',
-        icon: 'shapes',
+        icon: 'palette',
         label: text.changeIcon,
         onSelect: input.onEdit,
       },

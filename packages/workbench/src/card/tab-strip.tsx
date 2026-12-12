@@ -1,7 +1,8 @@
 import type { CardState, TabState } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
-import { Icon, useDisplayText, useText } from '@openatelier/ui';
+import { cardColorValue, Icon, useDisplayText, useText } from '@openatelier/ui';
 import {
+  type CSSProperties,
   useEffect,
   useLayoutEffect,
   useState,
@@ -18,7 +19,7 @@ import { useTabNotice } from '../runtime-hooks.ts';
 import { useTabArrivalMotion } from './arrival-motion.ts';
 import type { CardActions } from './card-actions.ts';
 import styles from './card.module.css';
-import { tabHoverText, useTabDisplay } from '../component-host/tab-display.ts';
+import { tabHoverText, useTabCardType, useTabDisplay } from '../component-host/tab-display.ts';
 import { TabName } from './tab-name.tsx';
 import type { OpenTabMenu } from './tab-menu.ts';
 
@@ -30,7 +31,7 @@ const CLOSE_ICON_SIZE = 12;
 const CLOSE_ICON = 'x';
 // 页签条由下面的 TabStrip 标 data-tab-strip
 const TAB_STRIP_SELECTOR = '[data-tab-strip]';
-const NOTICE_ICON = 'triangle-alert';
+const NOTICE_ICON = 'alert';
 const NOTICE_ICON_SIZE = 12;
 // 插在页签条最后面的那根竖线贴着右边
 const AT_STRIP_END = { right: 0 };
@@ -57,6 +58,15 @@ function openMenuOn(event: MouseEvent<HTMLElement>, tab: TabState, openTabMenu: 
   openTabMenu(tab, { x: event.clientX, y: event.clientY }, event.currentTarget);
 }
 
+/** 页签按卡片类型着色（甲，图标规范第 5、7 节）：图标是类型色的浅色，当前页签底下一条类型色的渐变线；空白页签没有类型。 */
+function useTabColorStyle(tab: TabState): CSSProperties | undefined {
+  const cardType = useTabCardType(tab);
+  if (cardType === undefined) {
+    return undefined;
+  }
+  return { ['--tab-color' as string]: cardColorValue(cardType.color) };
+}
+
 function TabButton(props: {
   readonly tab: TabState;
   readonly isActive: boolean;
@@ -71,6 +81,7 @@ function TabButton(props: {
   const isLifted = useDrag((dragState) => dragState.liftedTabId === tab.id);
   const title = display(tabDisplay.title);
   const tabRef = useRef<HTMLDivElement>(null);
+  const colorStyle = useTabColorStyle(tab);
   const { arrivals } = useCanvasEnvironment();
   useTabArrivalMotion(tabRef, tab.id, arrivals);
   return (
@@ -80,6 +91,7 @@ function TabButton(props: {
       aria-selected={props.isActive}
       tabIndex={props.isActive ? 0 : -1}
       className={styles.tab}
+      style={colorStyle}
       data-tab-id={tab.id}
       data-lifted={isLifted}
       title={tabHoverText(tabDisplay, { display, aliasHover: text.tabAliasHover })}
@@ -118,9 +130,11 @@ function SoleTabTitle(props: {
   const text = useText(messages);
   const display = useDisplayText();
   const tabDisplay = useTabDisplay(props.tab);
+  const colorStyle = useTabColorStyle(props.tab);
   return (
     <span
       className={styles.soleTitle}
+      style={colorStyle}
       title={tabHoverText(tabDisplay, { display, aliasHover: text.tabAliasHover })}
       data-sole-tab-id={props.tab.id}
       onContextMenu={(event) => openMenuOn(event, props.tab, props.onTabMenu)}

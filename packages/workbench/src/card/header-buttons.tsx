@@ -8,10 +8,12 @@ import { useCardActions } from './card-actions.ts';
 import { fitHeaderButtons, type OptionalHeaderButton } from './header-fit.ts';
 
 const ICON_PLUS = 'plus';
-const ICON_MAXIMIZE = 'maximize-2';
-const ICON_RESTORE = 'minimize-2';
+const ICON_MAXIMIZE = 'maximize';
+const ICON_RESTORE = 'minimize';
 const ICON_CLOSE = 'x';
-const ICON_MORE = 'ellipsis';
+const ICON_MORE = 'more';
+// 顶部栏按钮的图标 15，格子 24 × 24（图标规范第 3 节）
+const HEADER_ICON_SIZE = 15;
 // 标题栏上从左到右的顺序；收进「⋯」的也按这个顺序列
 const VISUAL_ORDER: readonly OptionalHeaderButton[] = ['newTab', 'maximize'];
 
@@ -36,6 +38,21 @@ export function useCardButtonActions(card: CardState, isMaximized: boolean): Car
       label: isMaximized ? text.restore : text.maximize,
       run: () => actions.toggleMaximize(card),
     },
+  };
+}
+
+/** 一个操作摆在标题栏上的按钮：图标 15（图标规范第 3 节）、名字、做法。 */
+function headerButtonOf(action: HeaderAction): {
+  readonly icon: string;
+  readonly iconSize: number;
+  readonly label: string;
+  readonly onClick: () => void;
+} {
+  return {
+    icon: action.icon,
+    iconSize: HEADER_ICON_SIZE,
+    label: action.label,
+    onClick: action.run,
   };
 }
 
@@ -83,13 +100,20 @@ export function CardHeaderButtons(props: {
     <>
       <LinkButton card={card} />
       {VISUAL_ORDER.filter((id) => shown.includes(id)).map((id) => (
-        <IconButton key={id} icon={byId[id].icon} label={byId[id].label} onClick={byId[id].run} />
+        <IconButton key={id} {...headerButtonOf(byId[id])} />
       ))}
       {folded.length === 0 ? null : (
-        <IconButton icon={ICON_MORE} label={text.moreActions} aria-haspopup onClick={toggleMore} />
+        <IconButton
+          icon={ICON_MORE}
+          iconSize={HEADER_ICON_SIZE}
+          label={text.moreActions}
+          aria-haspopup
+          onClick={toggleMore}
+        />
       )}
       <IconButton
         icon={ICON_CLOSE}
+        iconSize={HEADER_ICON_SIZE}
         label={text.closeCard}
         data-close-card
         onClick={() => actions.closeCard(card)}

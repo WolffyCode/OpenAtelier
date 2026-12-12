@@ -114,17 +114,13 @@ describe('空白页签的宫格', () => {
     const counterTile = gridOf(cardId).getByRole('button', { name: '计数器' }).element();
     const square = counterTile.querySelector<HTMLElement>('[data-color]');
     expect(square?.getAttribute('data-color')).toBe('blue');
-    // 方块的底色就是主题里 blue 那个 token 的色值
+    // 方块按主题里 blue 那个 token 的色值画成甲的卡片类型方块，图标是方块版
     const blueToken = getComputedStyle(document.documentElement)
       .getPropertyValue('--oa-card-blue')
       .trim();
-    const probe = document.createElement('span');
-    probe.style.color = blueToken;
-    document.body.append(probe);
-    expect(square === null ? '' : getComputedStyle(square).backgroundColor).toBe(
-      getComputedStyle(probe).color,
-    );
-    probe.remove();
+    const tileColor =
+      square === null ? '' : getComputedStyle(square).getPropertyValue('--tile-color');
+    expect(tileColor.trim()).toBe(blueToken);
     expect(counterTile.querySelectorAll('svg')).toHaveLength(1);
     expect(counterTile.querySelectorAll('[data-missing-icon]')).toHaveLength(0);
   });

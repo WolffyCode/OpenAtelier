@@ -10,7 +10,7 @@ const model = defineModel({
     return { state: { title: '我的便签' }, commands: {} };
   },
 });
-const fallback = { title: '便签', icon: 'sticky-note' };
+const fallback = { title: '便签', icon: 'note' };
 const boom = (): never => {
   throw new Error('坏了');
 };

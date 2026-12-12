@@ -8,7 +8,7 @@ const CONTEXT: RepairContext = {
   appVersion: '1.2.3',
   now: '2026-12-04T00:00:00.000Z',
   firstCanvas: { name: '主页', icon: 'house' },
-  unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+  unreadableCanvas: { name: '读不出来的画布', icon: 'alert' },
 };
 const PREVIOUS_EPOCH = 6;
 

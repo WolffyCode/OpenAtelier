@@ -111,7 +111,7 @@ describe('快捷键清单（需求 0048）', () => {
       defineCardType({
         id: 'alice.req-board/kanban',
         title: '看板',
-        icon: 'calculator',
+        icon: 'checks',
         color: 'blue',
         defaultSize: { w: 6, h: 4 },
         component: 'alice.req-board/kanban',

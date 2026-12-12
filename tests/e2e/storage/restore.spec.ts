@@ -97,7 +97,7 @@ test.describe('存下来、读回来', () => {
     await incrementTimes(storage, { tabId: upper.tabId, times: 2 });
     // 画布列表：主页改名、换图标，第二张挪到最前面；当前画布是第二张
     await storage.dispatchCanvasList('renameCanvas', { canvasId: homeId, name: '首页' });
-    await storage.dispatchCanvasList('setCanvasIcon', { canvasId: homeId, icon: 'sticky-note' });
+    await storage.dispatchCanvasList('setCanvasIcon', { canvasId: homeId, icon: 'note' });
     await storage.dispatchCanvasList('moveCanvas', { canvasId: secondId, index: 0 });
     // 镜头停下后记进画布
     await storage.setCamera(SAVED_CAMERA);

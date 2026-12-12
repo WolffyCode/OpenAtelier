@@ -38,7 +38,7 @@ const SUBMIT_BUTTON = 'submit';
 const PRIMARY_VARIANT: ButtonVariant = 'primary';
 const AUTOCOMPLETE_OFF = 'off';
 const HEADER_ICON_SIZE = 14;
-const CHOICE_ICON_SIZE = 18;
+const CHOICE_ICON_SIZE = 15;
 
 function IconChoices(props: {
   readonly label: string;

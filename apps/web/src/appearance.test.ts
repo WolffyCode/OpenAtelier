@@ -40,7 +40,7 @@ async function setUp() {
     pluginTable: new PluginTable(),
     root,
     firstCanvas: { name: '画布 1', icon: 'house' },
-    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'alert' },
     platform: createMemoryPage().platform,
     app: TEST_APP,
   });

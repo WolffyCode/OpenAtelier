@@ -5,20 +5,16 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { Button, IconButton, joinClassNames, TextArea, TextInput } from './controls.tsx';
-import { hasIcon, Icon } from './icons.tsx';
 import { LocaleProvider, useDisplayText, useText } from './i18n.tsx';
 import { subtleScrollbar } from './scrollbar.ts';
 import { themeTokens } from './theme.ts';
 import { useModelState } from './use-model-state.ts';
 import { webView, webViewComponentOf, type ViewProps } from './web-view.ts';
 
-const MISSING_ICON_ATTRIBUTE = 'data-missing-icon';
 const PRIMARY = 'primary';
 const DANGER = 'danger';
 const PLUS_ICON = 'plus';
-const TRASH_ICON = 'trash-2';
-const PIN_ICON = 'pin';
-const MISSING_ICON = '不存在';
+const TRASH_ICON = 'trash';
 const EXTRA_CLASS = 'extra';
 const BIG_ICON_SIZE = 24;
 const OWN_CONTENT = '用户自己的内容';
@@ -86,9 +82,9 @@ describe('基础控件', () => {
     );
     const add = page.getByRole('button', { name: '加一个' }).element();
     expect(add.getAttribute('title')).toBe('加一个');
-    expect(add.querySelector('.lucide-plus')?.getAttribute('width')).toBe('16');
+    expect(add.querySelector('[data-icon="plus"]')?.getAttribute('width')).toBe('16');
     const remove = page.getByRole('button', { name: '删掉' }).element();
-    expect(remove.querySelector('.lucide-trash-2')?.getAttribute('width')).toBe(
+    expect(remove.querySelector('[data-icon="trash"]')?.getAttribute('width')).toBe(
       String(BIG_ICON_SIZE),
     );
   });
@@ -113,24 +109,6 @@ describe('基础控件', () => {
   test('拼类名时跳过空的和 false', () => {
     expect(joinClassNames('a', undefined, false, 'b')).toBe('a b');
     expect(joinClassNames(undefined, false)).toBe('');
-  });
-});
-
-describe('图标', () => {
-  test('有这个名字就画它，没有就画一个方框并在属性上标出名字', async () => {
-    expect(hasIcon('plus')).toBe(true);
-    expect(hasIcon(MISSING_ICON)).toBe(false);
-    const container = render(
-      <>
-        <Icon name={PIN_ICON} />
-        <Icon name={MISSING_ICON} size={BIG_ICON_SIZE} />
-      </>,
-    );
-    const [known, unknown] = container.querySelectorAll('svg');
-    expect(known?.classList.contains('lucide-pin')).toBe(true);
-    expect(known?.hasAttribute(MISSING_ICON_ATTRIBUTE)).toBe(false);
-    expect(unknown?.getAttribute(MISSING_ICON_ATTRIBUTE)).toBe(MISSING_ICON);
-    expect(unknown?.getAttribute('width')).toBe(String(BIG_ICON_SIZE));
   });
 });
 

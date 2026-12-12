@@ -6,7 +6,7 @@
     "zh-CN": "验证插件机制用的官方插件（第二版），验完撤下",
     "en": "An official plugin for trying out the plugin mechanism (second build); removed after the trial"
   },
-  "icon": "square-dashed",
+  "icon": "clipboard",
   "categories": ["cards", "dev"],
   "clients": ["canvas"],
   "requires": { "services": { "openatelier.demo-service/echo": "1.0" } },
@@ -30,7 +30,7 @@
       {
         "id": "openatelier.demo-card/card",
         "title": { "zh-CN": "演示卡", "en": "Demo card" },
-        "icon": "square-dashed",
+        "icon": "clipboard",
         "color": "blue",
         "defaultSize": { "w": 6, "h": 4 },
         "component": "openatelier.demo-card/card"

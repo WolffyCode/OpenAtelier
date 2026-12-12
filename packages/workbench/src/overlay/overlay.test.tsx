@@ -106,7 +106,7 @@ describe('菜单', () => {
       label: MENU_LABEL,
       target,
       entries: [
-        { kind: 'item', id: 'first', label: '第一项', icon: 'star', onSelect: () => undefined },
+        { kind: 'item', id: 'first', label: '第一项', icon: 'timer', onSelect: () => undefined },
         { kind: 'separator' },
         {
           kind: 'item',

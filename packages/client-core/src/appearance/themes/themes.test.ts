@@ -125,7 +125,7 @@ describe('内置主题（需求 0103）', () => {
     expect(lightTheme.colors['tile-shadow']).toBe(darkTheme.colors['tile-shadow']);
   });
 
-  test('深色就是原来 theme.css 里那一套：原来有的令牌值一个没改', () => {
+  test('深色就是原来 theme.css 里那一套：原来有的令牌值没改，只有 icon 换成甲简化版的颜色（需求 0272）', () => {
     expect(darkTheme.colors).toMatchObject({
       chrome: '#21252b',
       island: '#282c34',
@@ -141,7 +141,7 @@ describe('内置主题（需求 0103）', () => {
       fg: '#fafafa',
       'fg-muted': '#a1a5a4',
       'fg-xmuted': '#717574',
-      icon: '#b4b8c0',
+      icon: '#a2aab6',
       accent: '#20744a',
       'accent-bright': '#7ccba0',
       ring: '#3d9b6c',

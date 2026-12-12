@@ -26,7 +26,7 @@ export const note = defineComponent({
   views: { web: webView(NoteView) },
   tab: {
     title: (state) => state.saved.split('\n')[0]?.slice(0, TITLE_LENGTH) || messages.ref('note'),
-    icon: () => 'sticky-note',
+    icon: () => 'note',
     isDirty: (state) => state.draft !== state.saved,
   },
 });
@@ -35,7 +35,7 @@ export const note = defineComponent({
 export const counter = defineComponent({
   model: counterModel,
   views: { web: webView(CounterView) },
-  tab: { title: (state) => `${state.count}`, icon: () => 'calculator', isDirty: () => false },
+  tab: { title: (state) => `${state.count}`, icon: () => 'checks', isDirty: () => false },
   menus: [{ id: 'reset', title: messages.ref('reset'), command: 'reset', input: {} }],
   shortcuts: [
     {
@@ -79,7 +79,7 @@ export const faulty = defineComponent({
 export const broken = defineComponent({
   model: brokenModel,
   views: { web: webView(FaultyView) },
-  tab: { title: () => messages.ref('broken'), icon: () => 'triangle-alert', isDirty: () => false },
+  tab: { title: () => messages.ref('broken'), icon: () => 'alert', isDirty: () => false },
 });
 
 /**
@@ -105,7 +105,7 @@ export const textPage = defineComponent({
   views: { web: webView(PageView) },
   tab: {
     title: (state) => state.title.slice(0, PAGE_TITLE_LENGTH) || messages.ref('textPage'),
-    icon: () => 'file-text',
+    icon: () => 'file',
     isDirty: () => false,
   },
   accepts: [KINDS.text],
@@ -128,7 +128,7 @@ export const cardTypes = [
   defineCardType({
     id: 'alice.test-cards/note',
     title: messages.ref('note'),
-    icon: 'sticky-note',
+    icon: 'note',
     color: 'yellow',
     defaultSize: { w: 8, h: 8 },
     component: note.id,
@@ -136,7 +136,7 @@ export const cardTypes = [
   defineCardType({
     id: 'alice.test-cards/counter',
     title: messages.ref('counter'),
-    icon: 'calculator',
+    icon: 'checks',
     color: 'blue',
     defaultSize: { w: 8, h: 8 },
     component: counter.id,
@@ -160,7 +160,7 @@ export const cardTypes = [
   defineCardType({
     id: 'alice.test-cards/text-page',
     title: messages.ref('textPage'),
-    icon: 'file-text',
+    icon: 'file',
     color: 'teal',
     defaultSize: { w: 8, h: 7 },
     component: textPage.id,
@@ -176,7 +176,7 @@ export const cardTypes = [
   defineCardType({
     id: 'alice.test-cards/broken',
     title: messages.ref('broken'),
-    icon: 'triangle-alert',
+    icon: 'alert',
     color: 'brown',
     defaultSize: { w: 8, h: 8 },
     component: broken.id,

@@ -16,7 +16,7 @@ const model = defineModel({
 const note = defineComponent({
   model,
   views: { web: { platform: 'web' } },
-  tab: { title: () => '便签', icon: () => 'sticky-note', isDirty: () => false },
+  tab: { title: () => '便签', icon: () => 'note', isDirty: () => false },
 });
 function cardType(id: string, component = 'openatelier.test/note') {
   return defineCardType({
