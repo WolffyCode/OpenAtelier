@@ -2,7 +2,9 @@ import {
   KERNEL_CONTRACTS,
   pluginIdOfService,
   RemoteError,
+  shellClientConfigRules,
   shellComponentsRules,
+  shellShortcutsRules,
   type HostId,
   type PluginId,
   type RpcSpec,
@@ -19,6 +21,8 @@ import {
   wantedServiceVersion,
   type ComponentMountInput,
   type ComponentRelease,
+  type ConfigScope,
+  type ConfigStore,
   type HostConnections,
   type MountedComponent,
   type PageContract,
@@ -26,8 +30,10 @@ import {
   type PagePluginContext,
   type PageServiceFacade,
   type RulePlugin,
+  type ScopedConfigStore,
+  type ShellCommand,
 } from '@openatelier/sdk';
-import { boundToFiber, effectOnFiber } from '@openatelier/sdk/fiber-bound';
+import { boundToFiber, effectOnFiber, type EffectNames } from '@openatelier/sdk/fiber-bound';
 import { Service, type Context, type Fiber } from 'cordis';
 import { z } from 'zod';
 import { requireGestureIfAsked } from './gesture-rule.ts';
@@ -377,30 +383,25 @@ class PluginServicesService extends Service implements PluginServices {
     return effectOnFiber(
       this.ctx,
       () => this.broker.provideFor(this.pluginId, contract, implementation),
-      { label: 'services.provide', logName: 'services' },
+      namesOf('provide'),
     );
   }
 
-  // 页面侧门面上记在调用方 fiber 上的：onStatus 一定是订阅；组件宿主的 mount 挂上的内容由内核管一生（需求 0269），插件停了、崩了
-  // 也得跟着撤。接口里别的订阅由提供方各自管
+  // 页面侧门面上记在调用方 fiber 上的：onStatus 一定是订阅；另外是 FIBER_BOUND 表里那几个（需求 0269）。接口里别的订阅由
+  // 提供方各自管
   private boundPageFacade(contract: PageContract<object>): PageFacade<object> {
     const facade = this.broker.pageFacadeFor(this.pluginId, contract);
-    const bound = {
+    return {
       ...facade,
       onStatus: (listener: (status: ServiceStatus) => void) =>
-        effectOnFiber(this.ctx, () => facade.onStatus(listener), {
-          label: 'services.onStatus',
-          logName: 'services',
-        }),
-    };
-    if (!isComponentsFacade(contract, facade)) {
-      return bound;
-    }
-    return {
-      ...bound,
-      mount: (input: ComponentMountInput) => mountOnFiber(this.ctx, facade, input),
+        effectOnFiber(this.ctx, () => facade.onStatus(listener), namesOf('onStatus')),
+      ...FIBER_BOUND.get(contract.name)?.(this.ctx, facade),
     };
   }
+}
+
+function namesOf(method: string): EffectNames {
+  return { label: `services.${method}`, logName: 'services' };
 }
 
 /** 组件宿主门面里挂内容的那一个方法。 */
@@ -408,13 +409,64 @@ interface ComponentMounting {
   mount(input: ComponentMountInput): MountedComponent;
 }
 
-// 契约名对上就是组件宿主：规则保证了门面上 mount 一定在
-function isComponentsFacade(
-  contract: PageContract<object>,
-  facade: object,
-): facade is ComponentMounting {
-  return contract.name === shellComponentsRules.name && 'mount' in facade;
+/** 命令登记表门面里登记命令的那一个方法。 */
+interface CommandRegistering {
+  registerCommands(
+    commands: readonly ShellCommand[],
+    options?: { readonly isCoverable?: boolean },
+  ): () => void;
 }
+
+// 下面三个按契约名认门面：规则保证了门面上这几个方法一定在
+function isComponentsFacade(facade: object): facade is ComponentMounting {
+  return 'mount' in facade;
+}
+
+function isCommandsFacade(facade: object): facade is CommandRegistering {
+  return 'registerCommands' in facade;
+}
+
+function isConfigFacade(facade: object): facade is ConfigStore {
+  return 'watch' in facade && 'forHost' in facade;
+}
+
+/** 门面上要换成「记在调用方 fiber 上」的那几个方法：交回换好的，铺在门面上。 */
+type FiberBinder = (ctx: Context, facade: object) => object;
+
+/**
+ * 页面侧门面里「调了就一直挂着、要跟着调用方撤」的方法（需求 0269）：回撤掉的函数或带 `release` 的句柄，插件多在 `apply` 里调，
+ * 没有 React 的清理替它撤。中介把它们记在调用方的 fiber 上，插件停了、崩了跟着撤，插件不用自己记得；调用方自己先撤了，fiber 上
+ * 那一笔跟着去掉。内核自己用的门面（`kernelFacade`）不经这里。
+ *
+ * 规矩：页面侧契约以后新加这类方法，都要进这张表。只在视图的 effect 里订、卸载时清理掉的订阅（`subscribe` 这一类）不用进。
+ */
+const FIBER_BOUND: ReadonlyMap<string, FiberBinder> = new Map<string, FiberBinder>([
+  [
+    shellComponentsRules.name,
+    (ctx, facade) =>
+      isComponentsFacade(facade)
+        ? { mount: (input: ComponentMountInput) => mountOnFiber(ctx, facade, input) }
+        : {},
+  ],
+  [
+    shellShortcutsRules.name,
+    (ctx, facade) =>
+      isCommandsFacade(facade)
+        ? {
+            registerCommands: (...args: Parameters<CommandRegistering['registerCommands']>) =>
+              effectOnFiber(
+                ctx,
+                () => facade.registerCommands(...args),
+                namesOf('registerCommands'),
+              ),
+          }
+        : {},
+  ],
+  [
+    shellClientConfigRules.name,
+    (ctx, facade) => (isConfigFacade(facade) ? configOnFiber(ctx, facade) : {}),
+  ],
+]);
 
 /**
  * 挂一份内容，记在调用方的 fiber 上（需求 0269）：fiber 停了按「关掉」撤；挂的一方自己先撤了，照它给的撤法撤，fiber 上那一笔跟着
@@ -434,7 +486,7 @@ function mountOnFiber(
       mounted = handle;
       return () => handle.release(how);
     },
-    { label: 'components.mount', logName: 'services' },
+    namesOf('mount'),
   );
   return {
     setActive: (isActive) => mounted?.setActive(isActive),
@@ -443,4 +495,28 @@ function mountOnFiber(
       release();
     },
   };
+}
+
+// 配置的 watch 记在调用方的 fiber 上；forHost 回的那一份也一样
+function configOnFiber(ctx: Context, config: ConfigStore): Pick<ConfigStore, 'watch' | 'forHost'> {
+  return {
+    watch: watchOnFiber(ctx, config),
+    forHost: (hostId) => {
+      const store = config.forHost(hostId);
+      return {
+        get: store.get.bind(store),
+        problems: store.problems.bind(store),
+        update: store.update.bind(store),
+        watch: watchOnFiber(ctx, store),
+      };
+    },
+  };
+}
+
+function watchOnFiber<Scope extends ConfigScope>(
+  ctx: Context,
+  store: ScopedConfigStore<Scope>,
+): ScopedConfigStore<Scope>['watch'] {
+  return (config, listener) =>
+    effectOnFiber(ctx, () => store.watch(config, listener), namesOf('watch'));
 }

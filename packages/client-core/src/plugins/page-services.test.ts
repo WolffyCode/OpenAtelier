@@ -3,7 +3,9 @@
 import {
   pluginsContract,
   shellAvoidRules,
+  shellClientConfigRules,
   shellComponentsRules,
+  shellShortcutsRules,
   wireName,
   type PluginKind,
   type RegistryEntry,
@@ -11,14 +13,21 @@ import {
 } from '@openatelier/protocol';
 import {
   createTabId,
+  defineConfig,
   pageContractOf,
   type ComponentMountInput,
+  type ConfigScope,
+  type ConfigStore,
+  type PageContract,
+  type ScopedConfigStore,
+  type ShellCommand,
   type ComponentRelease,
   type MountedComponent,
   type PagePluginContext,
   type TabId,
 } from '@openatelier/sdk';
 import { Context } from 'cordis';
+import { z } from 'zod';
 import { describe, expect, test } from 'vitest';
 import { testRegistrationsOf } from '@openatelier/protocol/testing';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
@@ -453,22 +462,29 @@ function mountInput(tabId: TabId): ComponentMountInput {
   return { tabId, componentId: NOTE_ID, params: null, host: NO_HOST_CALLBACKS };
 }
 
-// 起一个声明了组件宿主的系统插件，宿主是记账的假实现
-async function settingsWithComponents() {
+// 起一个声明了这项服务的系统插件，服务是记账的假实现；回插件拿到的门面
+async function systemPluginUsing<Api extends object>(
+  contract: PageContract<Api>,
+  implementation: Api,
+) {
   const shell = shellOn();
-  const { components, released } = testComponents();
-  shell.provide(testComponentsContract, components);
+  shell.provide(contract, implementation);
   const settings: PagePlugin = {
     id: SETTINGS_ID,
     kind: 'system',
     version: PLUGIN_VERSION,
     generation: 1,
-    requires: { services: { [shellComponentsRules.name]: '1.1' } },
+    requires: { services: { [contract.name]: contract.version } },
   };
   const root = new Context();
   const broker = brokerOf(shell, new Map([[SETTINGS_ID, settings]]));
   const plugin = await startUser(root, broker, SETTINGS_ID);
-  return { shell, root, released, plugin, facade: plugin.services.use(testComponentsContract) };
+  return { shell, root, plugin, facade: plugin.services.use(contract) };
+}
+
+async function settingsWithComponents() {
+  const { components, released } = testComponents();
+  return { released, ...(await systemPluginUsing(testComponentsContract, components)) };
 }
 
 describe('组件宿主挂的内容跟着挂的插件撤（需求 0269）', () => {
@@ -518,6 +534,116 @@ describe('组件宿主挂的内容跟着挂的插件撤（需求 0269）', () =>
 
     expect(shell.kernelFacade(testComponentsContract).model(tabId)).toBe(NOTE_ID);
     expect(released).toEqual([]);
+    await root.fiber.dispose();
+  });
+});
+
+// 命令登记表只用到登记：登记着的命令名记在表里
+interface TestCommands {
+  registerCommands(commands: readonly ShellCommand[]): () => void;
+}
+const testCommandsContract = pageContractOf<TestCommands>(shellShortcutsRules);
+
+const SEARCH_COMMAND: ShellCommand = {
+  name: 'searchSettings',
+  title: { 'zh-CN': '在设置里搜索', en: 'Search in settings' },
+  layer: 'global',
+  keys: ['Meta+F'],
+};
+
+function testCommands() {
+  const registered = new Set<string>();
+  const commands: TestCommands = {
+    registerCommands: (list) => {
+      list.forEach((command) => registered.add(command.name));
+      return () => list.forEach((command) => registered.delete(command.name));
+    },
+  };
+  return { commands, registered };
+}
+
+function unused(): never {
+  throw new Error('测试里用不到');
+}
+
+function recordingWatch<Scope extends ConfigScope>(
+  listeners: Set<() => void>,
+): ScopedConfigStore<Scope>['watch'] {
+  return (_config, listener) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+}
+
+// 配置只用到 watch 和 forHost：订的回调记在表里，fire 一下就是配置变了
+function testConfig() {
+  const listeners = new Set<() => void>();
+  const store: ConfigStore = {
+    get: unused,
+    problems: unused,
+    update: unused,
+    watch: recordingWatch(listeners),
+    forHost: () => ({
+      get: unused,
+      problems: unused,
+      update: unused,
+      watch: recordingWatch(listeners),
+    }),
+  };
+  return { store, fire: () => listeners.forEach((listener) => listener()) };
+}
+const testConfigContract = pageContractOf<ConfigStore>(shellClientConfigRules);
+const DEVICE_CONFIG = defineConfig({
+  category: 'openatelier.test-settings',
+  scope: 'device',
+  version: 1,
+  schema: z.object({ isOn: z.boolean().default(false) }),
+});
+const HOST_CONFIG = defineConfig({
+  category: 'openatelier.test-settings-host',
+  scope: 'host',
+  version: 1,
+  schema: z.object({ isOn: z.boolean().default(false) }),
+});
+
+describe('插件在 apply 里登记的跟着插件撤（需求 0269）', () => {
+  test('登记的命令：插件停了撤掉', async () => {
+    const { commands, registered } = testCommands();
+    const { root, plugin, facade } = await systemPluginUsing(testCommandsContract, commands);
+    facade.registerCommands([SEARCH_COMMAND]);
+    expect([...registered]).toEqual([SEARCH_COMMAND.name]);
+
+    await plugin.stop();
+
+    expect(registered.size).toBe(0);
+    await root.fiber.dispose();
+  });
+
+  test('配置的 watch（含 forHost 回的那份）：插件停了以后改配置，回调不再被调', async () => {
+    const { store, fire } = testConfig();
+    const { root, plugin, facade } = await systemPluginUsing(testConfigContract, store);
+    const calls: string[] = [];
+    facade.watch(DEVICE_CONFIG, () => calls.push('device'));
+    facade.forHost(TEST_HOST_ID).watch(HOST_CONFIG, () => calls.push('host'));
+    fire();
+    expect(calls).toEqual(['device', 'host']);
+
+    await plugin.stop();
+    fire();
+
+    expect(calls).toEqual(['device', 'host']);
+    await root.fiber.dispose();
+  });
+
+  test('配置的 watch：调用方自己先退订了就不再调', async () => {
+    const { store, fire } = testConfig();
+    const { root, facade } = await systemPluginUsing(testConfigContract, store);
+    const calls: string[] = [];
+    const stop = facade.watch(DEVICE_CONFIG, () => calls.push('device'));
+    stop();
+    fire();
+
+    expect(calls).toEqual([]);
     await root.fiber.dispose();
   });
 });
