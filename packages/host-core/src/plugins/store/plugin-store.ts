@@ -78,8 +78,13 @@ interface OrphanReport {
 
 const NO_ORPHANS: Readonly<OrphanReport> = { orphansTrashed: 0, orphansLeft: 0 };
 
-/** 启动时读到的记录，以及清孤儿、重试废纸篓的结果；`pendingTrash` 是 `trash-pending/` 里还剩几个。 */
-interface StartUpReport extends InstalledReading, Readonly<OrphanReport> {
+/**
+ * 启动时整理完的记录，以及清孤儿、重试废纸篓的结果：`isReset` 是这次 `installed.json` 读不出、移走了、从空的重来；
+ * `pendingTrash` 是 `trash-pending/` 里还剩几个。
+ */
+interface StartUpReport extends Readonly<OrphanReport> {
+  readonly state: InstalledState;
+  readonly isReset: boolean;
   readonly pendingTrash: number;
 }
 
@@ -269,8 +274,8 @@ export class PluginStore {
 
   /**
    * 读 `installed.json`：不存在是什么都没装过；只有「文件在、内容坏了」（不是 JSON、格式号或字段不对）才当成空的，
-   * 并标明读不出，插件仓据此不动任何版本目录。读不出时，调用方第一次写之前要先把坏文件留个底，不然真的记录就被
-   * 几乎空的一份盖掉了。
+   * 并标明读不出。启动时 {@link startUp} 把读不出的移进废纸篓、从空的重来；运行中读不出（启动以后被改坏）就什么都不动，
+   * 等下次启动。
    * @throws 读盘出错时（没权限、打开的文件太多、IO 出错……）原样抛出：不能当成「什么都没装」，不然下一步清孤儿会把
    *   版本目录全清进废纸篓；这次启动就不清了
    */
@@ -293,8 +298,8 @@ export class PluginStore {
   /**
    * 照状态机记一串事件（设计第 10.6 节）：读 `installed.json` → 逐个 `nextInstalled` → 有改动就整份写下去 → 做盘上的副作用
    * （删版本目录、进废纸篓，`dataLocators` 报每个插件的数据在哪）→ 回剩下的起停。先写记录再动盘：中途崩了，留下的版本目录
-   * 由下次启动的清孤儿收拾。几次调用排成一队，一次做完再做下一次。`installed.json` 内容坏了时什么都不改、不写（不然真的
-   * 记录就被几乎空的一份盖掉了）。
+   * 由下次启动的清孤儿收拾。几次调用排成一队，一次做完再做下一次。`installed.json` 内容坏了（启动以后被改坏）时什么都不改、
+   * 不写：插件正跑着，不能在这时从空的重来，等下次启动由 {@link startUp} 重来。
    * @throws 读盘出错、写不了 `installed.json`、删不掉版本目录时（系统错误原样抛出）；这一次出错不挡后面排着的
    */
   apply(events: readonly StoreEvent[], dataLocators: PluginDataLocators): Promise<StoreChange> {
@@ -463,17 +468,23 @@ export class PluginStore {
   }
 
   /**
-   * 启动时：读 `installed.json`；`trash-pending/` 里的再试一次移进废纸篓；读得出时把 `store/` 下它不认的版本目录
-   * （崩在「目录放好了、记录还没写」之间留下的）移进废纸篓（需求 0238「设计」第 6 条：清也是进废纸篓）。读不出时
-   * 不动任何版本目录。不扫 `trash-pending/`、`staging/`。一个孤儿清不掉记一条警告、跳过，算进 `orphansLeft`。
-   * @throws 读 `installed.json` 时读盘出错（见 {@link PluginStore.read}）：这次启动不清孤儿，调用方要接住这个错
+   * 启动时：读 `installed.json`；`trash-pending/` 里的再试一次移进废纸篓；内容读不出就把它移进废纸篓、当成空的（格式对不上
+   * 就当没有，业务机制第 6.4 节，需求 0278）；再把 `store/` 下记录不认的版本目录（崩在「目录放好了、记录还没写」之间留下的，
+   * 从空的重来时就是全部）移进废纸篓（需求 0238「设计」第 6 条：清也是进废纸篓）。先移记录再清目录：中间崩了，下次启动
+   * 记录不在，剩下的照样当孤儿清。不扫 `trash-pending/`、`staging/`。一个孤儿清不掉记一条警告、跳过，算进 `orphansLeft`。
+   * @throws 读 `installed.json` 时读盘出错（见 {@link PluginStore.read}）、读不出的记录连 `trash-pending/` 也挪不进时：
+   *   这次启动什么都不清，调用方要接住这个错
    */
   async startUp(): Promise<StartUpReport> {
     const reading = await this.read();
     await this.retryPendingTrash();
-    const orphans = reading.isReadable ? await this.trashOrphans(reading.state) : NO_ORPHANS;
+    const isReset = !reading.isReadable;
+    if (isReset) {
+      await this.trash(this.paths.installedFile);
+    }
+    const orphans = await this.trashOrphans(reading.state);
     const pendingTrash = (await entryNames(this.paths.trashPending)).length;
-    return { ...reading, ...orphans, pendingTrash };
+    return { state: reading.state, isReset, ...orphans, pendingTrash };
   }
 
   /**

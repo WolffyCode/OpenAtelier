@@ -589,7 +589,7 @@ export function nextInstalled(
   return { state: draft, effects };
 }
 
-/** 读 `installed.json` 的结果：`isReadable` 为假时内容当成空的，插件仓不动任何版本目录。 */
+/** 读 `installed.json` 的结果：`isReadable` 为假时内容当成空的（启动时插件仓把它移走、从空的重来，需求 0278）。 */
 export interface InstalledReading {
   readonly state: InstalledState;
   readonly isReadable: boolean;

@@ -31,8 +31,10 @@ export interface PluginStoreStartup {
 export interface PreparedPluginStore {
   /** 检索：之后跟着共用检查变，K9 拼插件列表要用。 */
   readonly catalog: PluginCatalog;
-  /** `installed.json` 读得出（内容坏了也算读得出，当什么都没装）；读盘出错时是 false，这次不登记插件仓里的插件。 */
+  /** 插件仓整理好了（内容读不出的记录已经移走、从空的重来）；读盘出错时是 false，这次不登记插件仓里的插件。 */
   readonly isReadable: boolean;
+  /** 这次启动时 `installed.json` 内容读不出，移走了、从空的重来（出提示，需求 0278）。 */
+  readonly isReset: boolean;
   /** 下插件包（装、更新用）。 */
   readonly downloads: PluginDownloads;
   /** 这次启动移除了的系统插件（提示用）。 */
@@ -57,7 +59,7 @@ async function bundledIdsOf(seeds: BundledSeeds | undefined): Promise<ReadonlySe
 }
 
 /**
- * `installed.json` 读得出时才做的那几步，按顺序：按安装包的种子装、换（需求 0268，业务机制第 6.4 节）→ 移除总清单和安装包里
+ * 插件仓整理好了（读盘没出错）才做的那几步，按顺序：按安装包的种子装、换（需求 0268，业务机制第 6.4 节）→ 移除总清单和安装包里
  * 都已经没有的系统插件 → 上次留下的「试用中」判起不来（需求 0250，设计第 10.6 节第 8 条：系统插件退回去、别的停用；插件都还
  * 没起，起停交给之后的读候选）。退到自带的要用种子记下的那一版，所以种子在前。
  */
@@ -92,9 +94,9 @@ async function tidyReadableStore(
 }
 
 /**
- * host 起插件之前整理插件仓（需求 0244 定的顺序，0242 接进 host 启动）：清孤儿和没进成废纸篓的 → 检索读共用检查的总清单 →
- * 读得出时做 {@link tidyReadableStore} 那几步 → 清 `staging/`、删不是最新一版的下载。
- * 读不了 `installed.json`（读盘出错，没权限、IO 出错这类）不让 host 起不来：记一条警告，这次不清孤儿、不装种子、不移除系统插件、
+ * host 起插件之前整理插件仓（需求 0244 定的顺序，0242 接进 host 启动）：记录读不出就移走、从空的重来（需求 0278）→ 清孤儿和
+ * 没进成废纸篓的 → 检索读共用检查的总清单 → 整理好了才做 {@link tidyReadableStore} 那几步 → 清 `staging/`、删不是最新一版的下载。
+ * 读不了 `installed.json`（读盘出错，没权限、IO 出错这类）、读不出的记录连 `trash-pending/` 也挪不进，都不让 host 起不来：记一条警告，这次不清孤儿、不装种子、不移除系统插件、
  * 不登记插件仓里的插件（之后每一步还要读它，照样会出错），只有仓库插件；下次启动再读。
  * @throws 写不了 `installed.json`、删不掉版本目录、清不了 `staging/` 时
  */
@@ -103,8 +105,13 @@ export async function preparePluginStore(
 ): Promise<PreparedPluginStore> {
   const { store, logger } = startup;
   let isReadable = true;
+  let isReset = false;
   try {
     const report = await store.startUp();
+    isReset = report.isReset;
+    if (report.isReset) {
+      logger.warn('插件仓的记录读不出，移进了废纸篓，装过的版本也一起移走，从空的重来');
+    }
     if (report.orphansLeft > 0 || report.pendingTrash > 0) {
       logger.warn(
         '插件仓里还有 %d 个孤儿、%d 个没进废纸篓的',
@@ -136,5 +143,5 @@ export async function preparePluginStore(
     agent: releaseAgentOf(startup.downloads.proxy),
   });
   await downloads.sweep([...catalog.entries().values()]);
-  return { catalog, isReadable, downloads, ...tidied };
+  return { catalog, isReadable, isReset, downloads, ...tidied };
 }

@@ -98,6 +98,7 @@ export interface PluginCaller {
  * - `removed`：总清单里没有了的系统插件，启动时移除了（`name`）
  * - `bundled-applied`：软件换了以后第一次启动，换上了软件自带的那一版（需求 0268；`name`、`version`，`reason` 是 `newer`
  *   自带的更新、`incompatible` 原来用的跟这个软件不兼容了）
+ * - `store-reset`：插件仓的记录读不出，启动时从头重来了：之前装的插件进了废纸篓，系统插件换成了软件自带的那份（需求 0278）
  * - `uninstalled`：卸载完了（`kind`、`version`）
  * - `partial-install`：一起装时有的装上了、有的没装上（`installed`、`failed`、`cause`）
  * - `pending-trash`：有文件夹没能移进废纸篓（`count`）
@@ -142,6 +143,7 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'withdrawn',
   'removed',
   'bundled-applied',
+  'store-reset',
   'uninstalled',
   'partial-install',
   'pending-trash',

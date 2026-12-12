@@ -1,6 +1,6 @@
 // 插件机制的 host 契约测试（需求 0107、0242、0252）：插件现打包放进数据目录的插件仓，起真实的 host 进程（入口
 // testing/example-host.ts），直接收发协议帧；host 照真的装载路（读插件仓 → 加载前核 → 按版本目录 import）登记它们
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import {
   PLUGIN_API_LEVELS,
   pluginsContract,
@@ -28,6 +28,7 @@ import {
   openClient,
   type Welcome,
 } from './testing/protocol-session.ts';
+import { watchPlugins } from './testing/plugin-watch.ts';
 
 const LAB_ENTRY = new URL('testing/example-host.ts', import.meta.url);
 // 现打三个包、起真实进程，机器忙时要十几秒
@@ -200,6 +201,31 @@ test(
         '日志里记下插件仓读不出',
       );
       expect(line).toContain('EISDIR');
+      client.close();
+    } finally {
+      await host.stop();
+      await removePluginHome(home);
+    }
+  },
+  HOST_START_TIMEOUT_MS,
+);
+
+test(
+  '插件仓的 installed.json 内容读不出（需求 0278）：从空的重来，插件仓里的插件不登记，「界面插件」顶上出一条 store-reset',
+  async () => {
+    const home = await labHome();
+    // 格式号对不上：跟 0268 以前缺 step 的 fallback 一样是内容读不出，不是读盘出错
+    await writeFile(installedFileOf(home), '{"format": 0, "plugins": {}, "uninstalled": {}}');
+    const host = await startHostProcess({ entry: LAB_ENTRY, home });
+    try {
+      const { client, welcome } = await openClient(host);
+      expect(entryIn(welcome.plugins, DEMO_BACKEND.id)).toBeUndefined();
+      const watch = await watchPlugins(client);
+      const codes = watch.list().notices.map(({ problem }) => problem.code);
+      expect(codes).toContain('store-reset');
+      // 旧的那份进了废纸篓：数据目录里不再是它（没有种子时也不一定写新的）
+      const left = await readFile(installedFileOf(home), 'utf8').catch(() => '');
+      expect(left).not.toContain('"format": 0');
       client.close();
     } finally {
       await host.stop();
