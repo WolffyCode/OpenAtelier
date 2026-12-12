@@ -9,12 +9,8 @@ import type { ServiceImplementation } from '@openatelier/sdk';
 import type { RemoteHub } from '../remote/remote-hub.ts';
 import { listChangesOf } from './market/plugin-list.ts';
 import type { PluginMarket } from './market/plugin-market.ts';
+import { pluginLogOf } from './plugin-log.ts';
 import type { PluginService } from './plugin-service.ts';
-
-// 打开日志是 K11（需求 0254 出入第 2 条）
-function notYet(what: string): never {
-  throw new RemoteError({ code: 'UNAVAILABLE', message: `这一版还没有：${what}` });
-}
 
 // 注册表的增量：按 id 比，整条变了的放 changed，不在了的放 removed
 function registryChanges(
@@ -77,9 +73,10 @@ async function openListTopic(
 
 type PluginsMethods = ServiceImplementation<typeof pluginsContract>['methods'];
 
-/** 「界面插件」那一摊的方法：会改插件仓的操作交给 `PluginOperations`；打开日志还没有（K11）。 */
+/** 「界面插件」那一摊的方法：会改插件仓的操作交给 `PluginOperations`；看日志读 host 的日志文件（需求 0257）。 */
 function marketMethodsOf(
   market: PluginMarket | undefined,
+  logFile: string,
 ): Omit<PluginsMethods, 'activate' | 'reportPageStart'> {
   const operations = () => marketOrRefuse(market).operations;
   return {
@@ -115,7 +112,7 @@ function marketMethodsOf(
       await operations().dismissUninstalled(id);
       return {};
     },
-    openLog: () => notYet('打开插件日志'),
+    readLog: ({ id }) => pluginLogOf(logFile, id),
     dismissNotice: async ({ noticeId }) => {
       operations().dismissNotice(noticeId);
       return {};
@@ -130,12 +127,17 @@ function marketMethodsOf(
  */
 export function providePluginsService(
   hub: RemoteHub,
-  plugins: PluginService,
-  market: PluginMarket | undefined,
+  parts: {
+    readonly plugins: PluginService;
+    readonly market: PluginMarket | undefined;
+    /** host 的日志文件：`readLog` 从里面挑行。 */
+    readonly logFile: string;
+  },
 ): void {
+  const { plugins, market, logFile } = parts;
   hub.provide(pluginsContract, {
     methods: {
-      ...marketMethodsOf(market),
+      ...marketMethodsOf(market, logFile),
       activate: async ({ id }) => {
         await plugins.activate(id);
         return {};

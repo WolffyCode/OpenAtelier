@@ -93,13 +93,18 @@ export class PluginNotices {
     this.now = now;
   }
 
-  /** 记一件发生了的事。 */
-  add(notice: { readonly pluginId?: PluginId; readonly problem: PluginDiagnosticInfo }): void {
+  /** 记一件发生了的事；是一次操作的结局的带上 `operationId`（需求 0257）。 */
+  add(notice: {
+    readonly pluginId?: PluginId;
+    readonly operationId?: string;
+    readonly problem: PluginDiagnosticInfo;
+  }): void {
     const id = randomUUID();
     const at = new Date(this.now()).toISOString();
     const record: PluginNotice = {
       id,
       ...(notice.pluginId === undefined ? {} : { pluginId: notice.pluginId }),
+      ...(notice.operationId === undefined ? {} : { operationId: notice.operationId }),
       problem: { ...notice.problem, at },
     };
     this.happened.set(id, record);

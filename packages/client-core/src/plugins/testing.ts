@@ -9,6 +9,7 @@ import {
   type Registrations,
   type RegistryEntry,
 } from '@openatelier/protocol';
+import { testAvailablePlugin } from '@openatelier/protocol/testing';
 import { PLUGIN_API_LEVELS, type Context } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import type { z } from 'zod';
@@ -136,25 +137,15 @@ interface TestListedPlugin {
   readonly state: PluginListState;
 }
 
-/** 照这几样拼一条合 schema 的插件列表条目，别的字段填最平常的值。 */
+// 别的字段照 protocol 测试数据的默认，这里只填页签占位要的 id、名字、状态
 function testMarketPluginOf(plugin: TestListedPlugin): MarketPlugin {
-  return {
+  return testAvailablePlugin({
     ...plugin,
     categories: [],
     kind: 'personal',
-    isTrial: false,
-    bundledVersion: null,
-    latest: null,
     activation: 'registered',
     isEnabled: plugin.state !== 'disabled',
-    hasPage: true,
-    hasHost: false,
-    hasNative: false,
-    contributes: { cardTypes: [], commands: 0, services: [], extensionPoints: [], extensions: {} },
-    requires: { services: {}, extensionPoints: {}, plugins: {} },
-    capabilities: [],
-    changes: [],
-  };
+  });
 }
 
 /** {@link createTestLocalHost} 的选项。 */

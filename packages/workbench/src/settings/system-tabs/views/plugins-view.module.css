@@ -1,0 +1,422 @@
+/* 「插件」页签（需求 0257）：顶上一条、提示、筛选、卡片网格、详情、步骤卡、日志。只做深色，颜色都走外观令牌 */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  background: var(--oa-island);
+  border-bottom: 1px solid var(--oa-card-border);
+}
+.segments {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--oa-wash-2);
+}
+.segment {
+  padding: 4px 12px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+  cursor: pointer;
+}
+.segment[aria-pressed='true'] {
+  background: var(--oa-wash-4);
+  color: var(--oa-fg);
+}
+.spacer {
+  flex: 1;
+}
+.muted {
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+}
+.button,
+.primary,
+.danger {
+  padding: 4px 10px;
+  border: 1px solid var(--oa-border);
+  border-radius: 6px;
+  background: var(--oa-wash-1);
+  color: var(--oa-fg);
+  font-size: var(--oa-text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.button:hover:not(:disabled) {
+  background: var(--oa-wash-3);
+}
+.button:disabled,
+.primary:disabled,
+.danger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.primary {
+  border-color: transparent;
+  background: var(--oa-accent);
+  color: var(--oa-on-accent);
+}
+.danger {
+  border-color: transparent;
+  background: var(--oa-danger-strong);
+  color: var(--oa-on-accent);
+}
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 18px 0;
+}
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--oa-card-border);
+  background: var(--oa-info-soft);
+  font-size: var(--oa-text-sm);
+}
+.noticeBad {
+  border-color: var(--oa-danger);
+}
+.noticeWarn {
+  background: var(--oa-warning-soft);
+  color: var(--oa-warning-soft-fg);
+}
+.noticeText {
+  flex: 1;
+  min-width: 200px;
+  user-select: text;
+}
+.close {
+  border: none;
+  background: none;
+  color: var(--oa-fg-muted);
+  cursor: pointer;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px 0;
+}
+.search {
+  flex: 1;
+  min-width: 160px;
+  padding: 4px 8px;
+  border: 1px solid var(--oa-field-border);
+  border-radius: 6px;
+  background: var(--oa-field);
+  color: var(--oa-fg);
+  font-size: var(--oa-text-sm);
+}
+.select {
+  padding: 3px 6px;
+  border: 1px solid var(--oa-field-border);
+  border-radius: 6px;
+  background: var(--oa-field);
+  color: var(--oa-fg);
+  font-size: var(--oa-text-sm);
+}
+.group {
+  padding: 14px 18px 4px;
+}
+.groupTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: var(--oa-text-lg);
+  font-weight: 650;
+}
+.groupCount {
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+  font-weight: 400;
+}
+/* 每行 3 张，放不下自动换成 2 张、1 张（主人定，设置定稿第 4.4.4 节） */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - 28px) / 3)), 1fr));
+  gap: 14px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--oa-card-border);
+  border-radius: 16px;
+  background: var(--oa-wash-1);
+  cursor: pointer;
+  transition:
+    transform 0.18s var(--oa-ease),
+    border-color 0.18s var(--oa-ease);
+}
+.card:hover {
+  transform: translateY(-2px);
+  border-color: var(--oa-wash-4);
+}
+.card[aria-current='true'] {
+  border-color: var(--oa-ring);
+}
+.cardUpdate {
+  border-color: var(--oa-info);
+}
+.cardProblem {
+  border-color: var(--oa-danger);
+}
+.cardDimmed .cardIcon,
+.cardDimmed .cardName {
+  opacity: 0.5;
+}
+.cardPlaceholder {
+  border-style: dashed;
+}
+.cardIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--oa-wash-3);
+  color: var(--oa-icon);
+}
+.cardName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.cardSource {
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-xs);
+}
+.cardLine {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+}
+.cardFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--oa-card-border);
+  font-size: var(--oa-text-sm);
+}
+.version {
+  color: var(--oa-fg-muted);
+}
+.next {
+  color: var(--oa-link);
+}
+.status {
+  color: var(--oa-fg-xmuted);
+}
+.statusBad {
+  color: var(--oa-danger);
+}
+.empty {
+  padding: 24px 18px;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+}
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 18px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--oa-wash-2);
+  font-size: var(--oa-text-sm);
+}
+.failure {
+  margin: 10px 18px 0;
+}
+/* 详情、步骤卡、日志的内容盒：长路径、长名字、报错原文换行，不把卡撑得比它那一列宽 */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px 18px 18px;
+  overflow-wrap: anywhere;
+}
+.body > * {
+  min-width: 0;
+}
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--oa-wash-1);
+  font-size: var(--oa-text-sm);
+}
+.blockTitle {
+  margin: 0;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+  font-weight: 600;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.headText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.headName {
+  font-size: var(--oa-text-lg);
+  font-weight: 650;
+}
+.list {
+  margin: 0;
+  padding-left: 18px;
+}
+.risk {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--oa-fg-xmuted);
+}
+.riskHigh {
+  background: var(--oa-danger);
+}
+.riskMid {
+  background: var(--oa-warning);
+}
+.badge {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--oa-warning-soft);
+  color: var(--oa-warning-soft-fg);
+  font-size: var(--oa-text-xs);
+}
+.warning {
+  color: var(--oa-warning);
+}
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--oa-text-sm);
+}
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--oa-fg-xmuted);
+}
+.step[data-state='done'] {
+  color: var(--oa-success);
+}
+.step[data-state='current'] {
+  color: var(--oa-accent-bright);
+  font-weight: 600;
+}
+.step[data-state='failed'] {
+  color: var(--oa-danger);
+}
+.progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--oa-wash-3);
+}
+.progressBar {
+  height: 100%;
+  background: var(--oa-accent);
+}
+/* 步骤卡底下一排固定在卡的下边：内容长了只滚中间，它不动（定稿第 4.4.7 节） */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -18px -18px;
+  padding: 10px 18px;
+  background: var(--oa-island);
+  border-top: 1px solid var(--oa-card-border);
+}
+.impact {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--oa-card-border);
+  cursor: default;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.path {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--oa-field-border);
+  border-radius: 6px;
+  background: var(--oa-field);
+  color: var(--oa-fg);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-sm);
+}
+.log {
+  margin: 0;
+  overflow: auto;
+  max-height: 520px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--oa-code-surface);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-xs);
+  white-space: pre-wrap;
+  user-select: text;
+}
+.logError {
+  color: var(--oa-danger);
+}
+.logWarn {
+  color: var(--oa-warning);
+}

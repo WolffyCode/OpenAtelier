@@ -4,8 +4,14 @@ import type { Context } from 'cordis';
 import { PageActivator, type PageActivatorOptions } from './page-activator.ts';
 import { PageLoader, type PageLoaderOptions } from './page-loader.ts';
 import { PageServices } from './page-services.ts';
-import { followPluginList } from './plugin-list-follower.ts';
-import { rulePluginOf } from './plugin-table.ts';
+import { PluginMarketService } from './plugin-market-service.ts';
+import { rulePluginOf, type ListedPlugin } from './plugin-table.ts';
+
+// 插件表的占位只要名字和状态；还没连上、本机 host 换了时是空的
+function listedPluginsOf(market: PluginMarketService): ListedPlugin[] {
+  const plugins = market.current().list?.plugins ?? [];
+  return plugins.map(({ id, name, state }) => ({ id, name, state }));
+}
 
 /** 起页面这一侧的插件机制要的：加载器、触发器自己的那几样，加上入口给的「是不是亲手点」。 */
 export interface PagePluginsParts
@@ -16,14 +22,18 @@ export interface PagePluginsParts
 }
 
 /**
- * 在 `root` 上起页面这一侧的插件机制（需求 0250、0252、0255）：服务中介、扩展点登记表、加载器、触发器、跟着本机 host 的插件
- * 列表，互相接好。入口和测试都走它，
- * 不各拼一份。
+ * 在 `root` 上起页面这一侧的插件机制（需求 0250、0252、0255、0257）：服务中介、扩展点登记表、加载器、触发器，互相接好；本机
+ * host 的插件市场 `ctx.pluginMarket`：「界面插件」页签和它的角标看它，插件表的名字和状态（页签占位写「已停用」「在更新」）也由
+ * 它喂，一个窗口只订一份插件列表。入口和测试都走它，不各拼一份。
  */
 export function startPagePlugins(
   root: Context,
   parts: PagePluginsParts,
-): { readonly loader: PageLoader; readonly activator: PageActivator } {
+): {
+  readonly loader: PageLoader;
+  readonly activator: PageActivator;
+  readonly market: PluginMarketService;
+} {
   const { pluginTable } = parts;
   const services = new PageServices({
     hosts: () => root.get('hosts'),
@@ -59,6 +69,8 @@ export function startPagePlugins(
     ...(parts.builtIn === undefined ? {} : { builtIn: parts.builtIn }),
   });
   activatorRef.current = activator;
-  followPluginList(root, pluginTable);
-  return { loader, activator };
+  // 建的时候就挂到 root 上（cordis 的服务），页签经 ctx.pluginMarket 拿
+  const market = new PluginMarketService(root, { isUserGesture: parts.isUserGesture });
+  market.subscribe(() => pluginTable.applyList(listedPluginsOf(market)));
+  return { loader, activator, market };
 }

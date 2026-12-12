@@ -109,6 +109,9 @@ export const pluginOperationSchema = z.object({
   cardId: z.string().optional(),
 });
 
+/** 进行中的一个操作，见 {@link pluginOperationSchema}。 */
+export type PluginOperation = z.output<typeof pluginOperationSchema>;
+
 /** 总清单里这个通道最新的一版，按这台主机算好了能不能装。 */
 export const latestPluginSchema = z.object({
   version: z.string(),
@@ -120,6 +123,8 @@ export const latestPluginSchema = z.object({
   isInstallable: z.boolean(),
   /** 装不了的原因（要先更新软件、要先装系统插件……）。 */
   blockedBy: pluginDiagnosticSchema.optional(),
+  /** 这一版要哪些系统插件、最早第几版（总清单条目里流水线推的），详情「新版本」那一节写它。 */
+  requires: z.object({ plugins: z.record(z.string(), requiredPluginSchema) }),
 });
 
 /** 总清单里最新的一版，见 {@link latestPluginSchema}。 */
@@ -168,6 +173,8 @@ export type PluginActivation = (typeof PLUGIN_ACTIVATIONS)[number];
 export const pluginNoticeSchema = z.object({
   id: z.string().min(1),
   pluginId: pluginIdSchema.optional(),
+  /** 由一次操作生出来的（没做完、导入被拒、没装全、卸载完）带上那次操作的 id，页签的步骤卡按它认结果（需求 0257）。 */
+  operationId: z.string().min(1).optional(),
   problem: pluginProblemSchema,
 });
 
@@ -195,6 +202,8 @@ export const marketPluginSchema = z.object({
   bundledVersion: z.string().nullable(),
   /** 总清单里没有它（个人插件、被撤下的）是 null。 */
   latest: latestPluginSchema.nullable(),
+  /** 总清单里有比现在用的新、又不是跳过的那一版（需求 0257：host 算好，页面不再照着算）；没装的是 false。 */
+  hasUpdate: z.boolean(),
   withdrawn: z.object({ reason: z.string(), at: z.string() }).optional(),
   uninstalled: z.object({ lastVersion: z.string(), at: z.string() }).optional(),
   /** 见 {@link PLUGIN_LIST_STATES}，线上收字符串。 */
@@ -228,6 +237,10 @@ export const marketPluginSchema = z.object({
     /** 插进了哪些扩展点，各几条。 */
     extensions: z.record(z.string(), z.number().int().nonnegative()),
   }),
+  /**
+   * 在用的这一版要什么：装着的取它自己的产物清单（服务、口子；系统插件的最低版本只有总清单条目里推过，装着的这一版不带），
+   * 没装的取总清单那一版。新版本要什么在 `latest.requires`。
+   */
   requires: z.object({
     services: z.record(z.string(), z.object({ version: z.string(), optional: z.boolean() })),
     extensionPoints: z.record(z.string(), z.string()),
@@ -331,6 +344,28 @@ export const confirmCardChangesSchema = z.object({
   removed: z.array(z.string()),
 });
 
+/** 日志里的一行：时间、级别（`error`、`warn`、`info`、`debug`……，线上收字符串）、内容。 */
+export const pluginLogLineSchema = z.object({
+  at: z.string(),
+  level: z.string().min(1),
+  text: z.string(),
+});
+
+/** 日志里的一行，见 {@link pluginLogLineSchema}。 */
+export type PluginLogLine = z.output<typeof pluginLogLineSchema>;
+
+/**
+ * `readLog` 回的（需求 0257）：host 日志里提到这个插件的行，旧的在前；`isTruncated` 是前面还有没读的（只读日志末尾一段、
+ * 只回最后几百行）。
+ */
+export const pluginLogSchema = z.object({
+  lines: z.array(pluginLogLineSchema),
+  isTruncated: z.boolean(),
+});
+
+/** `readLog` 回的，见 {@link pluginLogSchema}。 */
+export type PluginLog = z.output<typeof pluginLogSchema>;
+
 const operationOutput = z.object({ operationId: z.string() });
 const gesture = { requiresGesture: true } as const;
 
@@ -421,11 +456,11 @@ export const pluginsContract = defineService('openatelier.shell/plugins', {
       risk: 'safe',
       describe: '市场里「以前装过」的这一个不再显示',
     }),
-    openLog: defineRpc({
+    readLog: defineRpc({
       input: z.object({ id: pluginIdSchema }),
-      output: emptySchema,
+      output: pluginLogSchema,
       risk: 'read',
-      describe: '在这台主机上打开这个插件的日志',
+      describe: '这台主机的日志里提到这个插件的最近几行（最多 500 行），只回挑出来的行',
     }),
     dismissNotice: defineRpc({
       input: z.object({ noticeId: z.string() }),

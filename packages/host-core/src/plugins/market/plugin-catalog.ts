@@ -97,6 +97,7 @@ export function latestPluginOf(entry: PluginEntry, context: InstallContext): Lat
     changes: entry.changes,
     capabilities: byRisk(entry.capabilities),
     isInstallable: blockedBy === undefined,
+    requires: { plugins: entry.requires.plugins },
   };
   return blockedBy === undefined ? latest : { ...latest, blockedBy };
 }

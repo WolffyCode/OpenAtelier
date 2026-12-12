@@ -33,6 +33,8 @@ describe('能不能装（latestPluginOf）', () => {
     expect(latest).toMatchObject({ version: '0.1.0-beta', isInstallable: true, size: 2 });
     expect(latest.blockedBy).toBeUndefined();
     expect(latest.capabilities.map((line) => line.risk)).toEqual(['high', 'mid', 'low']);
+    // 新版本要的系统插件跟着这一版走（详情「新版本」那一节写它）
+    expect(latest.requires).toEqual({ plugins: entry.requires.plugins });
   });
 
   test('接口级别比本机最老的还老：要更新插件；比本机最新的还新：要更新软件', () => {

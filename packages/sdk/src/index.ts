@@ -118,6 +118,7 @@ export type {
   TopicHandle,
   TopicListener,
   TopicOpeningEvent,
+  WithHost,
 } from './hosts.ts';
 export type { BrandedId, CanvasId, CardId, TabId } from './ids.ts';
 export {

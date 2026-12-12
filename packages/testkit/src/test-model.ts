@@ -2,6 +2,7 @@ import {
   createClientRoot,
   createModelInstance,
   type ModelInstance,
+  type PluginMarketService,
 } from '@openatelier/client-core';
 import type {
   agentsContract,
@@ -60,6 +61,8 @@ export interface TestServices {
   readonly appearance?: AppearanceService;
   /** 软件的版本、通道和插件接口级别：测读 `ctx.app` 的模型时用。 */
   readonly app?: AppInfo;
+  /** 假的本机 host 插件市场：测设置「插件」页签的模型时用（壳子自己的，插件的 ctx 上没有）。 */
+  readonly pluginMarket?: Pick<PluginMarketService, 'current' | 'subscribe' | 'call'>;
 }
 
 /**

@@ -33,6 +33,8 @@ export interface PluginView {
   readonly uninstalled?: UninstalledPlugin;
   readonly entry?: PluginEntry;
   readonly latest: LatestPlugin | null;
+  /** 总清单里有比现在用的新、又不是跳过的那一版（`PluginCatalog.hasUpdate`，需求 0257）。 */
+  readonly hasUpdate: boolean;
   readonly withdrawn?: { readonly reason: string; readonly at: string };
   readonly isRegistered: boolean;
   readonly activation?: PluginActivation;
@@ -107,19 +109,33 @@ function contributesOf(view: PluginView): MarketPlugin['contributes'] {
   };
 }
 
+function serviceRequirementsOf(
+  services: Readonly<Record<string, string | { readonly version: string }>>,
+): MarketPlugin['requires']['services'] {
+  return Object.fromEntries(
+    Object.entries(services).map(([name, requirement]) => [
+      name,
+      typeof requirement === 'string'
+        ? { version: requirement, optional: false }
+        : { version: requirement.version, optional: true },
+    ]),
+  );
+}
+
+// 在用的这一版要什么：装着的只看它自己的产物清单，不拿总清单里别的版本的条目来填；没装的看总清单那一版
 function requiresOf(view: PluginView): MarketPlugin['requires'] {
-  const services = view.manifest?.requires?.services ?? view.entry?.requires.services ?? {};
+  const { manifest, entry } = view;
+  if (manifest !== undefined) {
+    return {
+      services: serviceRequirementsOf(manifest.requires?.services ?? {}),
+      extensionPoints: { ...manifest.requires?.extensionPoints },
+      plugins: {},
+    };
+  }
   return {
-    services: Object.fromEntries(
-      Object.entries(services).map(([name, requirement]) => [
-        name,
-        typeof requirement === 'string'
-          ? { version: requirement, optional: false }
-          : { version: requirement.version, optional: true },
-      ]),
-    ),
-    extensionPoints: { ...view.manifest?.requires?.extensionPoints },
-    plugins: { ...view.entry?.requires.plugins },
+    services: serviceRequirementsOf(entry?.requires.services ?? {}),
+    extensionPoints: {},
+    plugins: { ...entry?.requires.plugins },
   };
 }
 
@@ -203,6 +219,7 @@ export function marketPluginOf(view: PluginView): MarketPlugin {
       ...installedFieldsOf(view.installed),
       bundledVersion: null,
       latest: view.latest,
+      hasUpdate: view.hasUpdate,
       withdrawn: view.withdrawn,
       uninstalled: uninstalledFieldOf(view),
       state: stateOf(view),
@@ -372,6 +389,7 @@ export class PluginListSource {
       ...(uninstalled === undefined ? {} : { uninstalled }),
       ...(entry === undefined ? {} : { entry }),
       latest: catalog.latestOf(id, known.state),
+      hasUpdate: catalog.hasUpdate(id, known.state),
       ...(withdrawn === undefined ? {} : { withdrawn }),
       isRegistered: runtime.isRegistered(id),
       ...(activation === undefined ? {} : { activation }),
