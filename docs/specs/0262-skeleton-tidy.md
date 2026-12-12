@@ -1,6 +1,6 @@
 # 0262 插件骨架：机制整理（冗余、小缺口、风险）
 
-> **状态：** 进行中（第一段）
+> **状态：** 第一段已完成（审过可合），第二段进行中
 > **分支：** 第一段 `chore/skeleton-tidy`（从集成分支 `next/plugin-skeleton` 的 233048b1 拉，合回它）；第二段等 0261 合进 `next/plugin-skeleton` 后另开 `chore/skeleton-tidy-page`
 
 ## 背景
