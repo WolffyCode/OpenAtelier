@@ -12,6 +12,12 @@ import { createContext, useCallback, useContext, type ReactNode } from 'react';
 import type { ShortcutCatalogService } from '@openatelier/client-core';
 import { useIslandStore } from '../island/island-store.ts';
 import { useOverlayStore } from '../overlay/overlay-store.ts';
+import { toggleSettingsOrSafeMode } from '../safe-mode/safe-mode-control.ts';
+import {
+  isCoveringReason,
+  useSafeModeStore,
+  type SafeModeState,
+} from '../safe-mode/safe-mode-store.ts';
 import { useShellService } from '../shell-service.ts';
 import { ISLAND_COMMANDS } from '../island/island-commands.ts';
 import { KERNEL_COMMANDS } from './kernel-commands.ts';
@@ -66,6 +72,23 @@ export function shortcutsServiceOf(
 /** 工作台的「正显示的那一页登记的那几层」：按键分发从这里读。 */
 export const PageScopesContext = createContext<PageScopes | null>(null);
 
+const SAFE_MODE_ESCAPE = 'openatelier.workbench/safe-mode-escape';
+const ESCAPE_KEYS = ['Escape'];
+
+/**
+ * 安全模式页开着时的那一层（需求 0267）：挡住它下面的键；浮着时 Esc 是「先回画布」，盖满时 Esc 不做事。关着是 `undefined`。
+ */
+function safeModeScopeOf(state: SafeModeState): ShortcutScope | undefined {
+  const { reason } = state;
+  if (reason === null) {
+    return undefined;
+  }
+  const bindings = isCoveringReason(reason)
+    ? []
+    : [{ id: SAFE_MODE_ESCAPE, keys: ESCAPE_KEYS, run: () => state.close() }];
+  return { layer: 'popup', isBlocking: true, bindings };
+}
+
 /** 工作台的按键分发：弹层、外壳的菜单和拖动、打开设置在这里，中间那几层由正显示的那一页登记。 */
 export function WorkbenchShortcuts(props: {
   readonly keyboard: KeyboardSettings;
@@ -79,8 +102,13 @@ export function WorkbenchShortcuts(props: {
   if (pageScopes === null) {
     throw new Error('WorkbenchShortcuts 只能在 WorkbenchProviders 里面用');
   }
+  const safeMode = useSafeModeStore();
   const { overrides } = props.keyboard;
-  const toggleSettings = useCallback(() => settings.toggle({ isFromKeyboard: true }), [settings]);
+  // ⌘,：设置入口不在时开安全模式页（需求 0267）
+  const toggleSettings = useCallback(
+    () => toggleSettingsOrSafeMode(settings, safeMode),
+    [settings, safeMode],
+  );
   // 设置开着时 ⌘\ 被截下、不做事（设置界面重新设计第 6 节）：开之前收成圆点的，开着时还是圆点
   const toggleIslandCollapsed = useCallback(() => {
     if (!settings.isOpen()) {
@@ -98,12 +126,17 @@ export function WorkbenchShortcuts(props: {
           WINDOW_CLOSE_GUARD,
         ],
       };
-      const page = [...(pageScopes.get()?.(target, scopeOf) ?? []), outermost];
+      // 安全模式页开着时它在最上面：画布、设置那几层都不收键，只剩它自己的 Esc 和最外层
+      const safeModeScope = safeModeScopeOf(safeMode.getState());
+      const page =
+        safeModeScope === undefined
+          ? [...(pageScopes.get()?.(target, scopeOf) ?? []), outermost]
+          : [safeModeScope, outermost];
       const { menu, confirmation } = overlays.getState();
       const isShellBusy = menu !== null || confirmation !== null || isPointerDragging();
       return isShellBusy ? [BLOCKING_POPUP, ...page] : page;
     },
-    [overlays, pageScopes, overrides, toggleSettings, toggleIslandCollapsed],
+    [overlays, pageScopes, overrides, toggleSettings, toggleIslandCollapsed, safeMode],
   );
   return (
     <ShortcutRoot

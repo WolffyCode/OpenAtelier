@@ -112,6 +112,22 @@ export interface PageStartupBridge {
   reportPageReady(windowId: string): void;
   awaitCanvasFirstFrame(): void;
   reportCanvasFirstFrame(): void;
+  /**
+   * 主进程判画布可疑、报给 host 以后，把 host 的回答交给页面（需求 0267）：`shouldReload` 为真时页面先出一句提示再自己重载，
+   * 为假时把画布交给安全模式页。返回退订的函数。
+   */
+  onCanvasSuspect(listener: (shouldReload: boolean) => void): () => void;
+}
+
+/** Mac 客户端主进程和安全模式页之间的口子（需求 0267）：菜单的两项发给页面，重新启动、打开日志文件夹发给主进程。 */
+export interface SafeModeBridge {
+  /** 菜单「插件恢复…」。返回退订的函数。 */
+  onOpen(listener: () => void): () => void;
+  /** 菜单「设置…」：跟按 ⌘, 同一条路。返回退订的函数。 */
+  onOpenSettings(listener: () => void): () => void;
+  /** 整个重开应用：`isSafeMode` 为真是以安全模式重开。 */
+  restart(isSafeMode: boolean): void;
+  openLogFolder(): void;
 }
 
 /** 装不了、退不回的原因，给人看的一句话。 */
@@ -128,6 +144,7 @@ declare global {
   var openatelierWindow: WindowReceiver | undefined;
   var openatelierAppUpdate: AppUpdateBridge | undefined;
   var openatelierPageStartup: PageStartupBridge | undefined;
+  var openatelierSafeMode: SafeModeBridge | undefined;
 }
 
 /** 外壳全屏键的完整 id。 */

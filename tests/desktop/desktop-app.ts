@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { SAFE_MODE_ARGUMENT } from '../../apps/desktop/src/safe-mode-launch.ts';
 
 // electron 包导出的是可执行文件的路径；第一次取时会下载二进制
 const desktopRequire = createRequire(new URL('../../apps/desktop/package.json', import.meta.url));
@@ -98,11 +99,13 @@ export class DesktopUnderTest {
     }
   }
 
-  /** 启动应用，等页面上的脚本跑完。 */
-  async launch(): Promise<{ app: ElectronApplication; window: Page }> {
+  /** 启动应用，等页面上的脚本跑完。`isSafeMode` 为真时带 `--safe-mode` 以安全模式启动（需求 0267）。 */
+  async launch(
+    options: { readonly isSafeMode?: boolean } = {},
+  ): Promise<{ app: ElectronApplication; window: Page }> {
     const app = await electron.launch({
       executablePath: electronExecutable,
-      args: [desktopApp],
+      args: [desktopApp, ...(options.isSafeMode === true ? [SAFE_MODE_ARGUMENT] : [])],
       env: environmentWithHome(this.home),
     });
     this.running.add(app);

@@ -9,6 +9,10 @@ export interface HostLockInfo {
   readonly startedAt: string;
   /** host 的版本：拉起方据此决定接回它还是请它退出。记版本之前的 host 写的锁里没有，是 `null`。 */
   readonly version: string | null;
+  /**
+   * 是不是以安全模式起的（需求 0267）：拉起方要的模式跟它不一样就请它退出。记模式之前的 host 写的锁里没有，是 `null`（当不是）。
+   */
+  readonly isSafeMode: boolean | null;
   readonly port: number | null;
   readonly hostId: string | null;
   /**
@@ -56,12 +60,16 @@ function isNullableNumber(value: unknown): value is number | null {
   return value === null || typeof value === 'number';
 }
 
+function isNullableBoolean(value: unknown): value is boolean | null {
+  return value === null || typeof value === 'boolean';
+}
+
 function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === 'string';
 }
 
 // 后来才加进锁里的一项：换包时新版的 host 会读到旧版 host 的锁（还没有这一项），当 null，别把活着的 host 的锁当成坏的
-function laterFieldOf(lock: object, name: 'version' | 'shellSocket'): unknown {
+function laterFieldOf(lock: object, name: 'version' | 'shellSocket' | 'isSafeMode'): unknown {
   return Reflect.get(lock, name) ?? null;
 }
 
@@ -76,14 +84,16 @@ function parseLockInfo(content: string): HostLockInfo | undefined {
   const hostId: unknown = Reflect.get(value, 'hostId');
   const version = laterFieldOf(value, 'version');
   const shellSocket = laterFieldOf(value, 'shellSocket');
+  const isSafeMode = laterFieldOf(value, 'isSafeMode');
+  const areLaterFieldsValid =
+    isNullableString(version) && isNullableString(shellSocket) && isNullableBoolean(isSafeMode);
   const isValid =
     isPositiveInteger(pid) &&
     typeof startedAt === 'string' &&
-    isNullableString(version) &&
+    areLaterFieldsValid &&
     isNullableNumber(port) &&
-    isNullableString(hostId) &&
-    isNullableString(shellSocket);
-  return isValid ? { pid, startedAt, version, port, hostId, shellSocket } : undefined;
+    isNullableString(hostId);
+  return isValid ? { pid, startedAt, version, isSafeMode, port, hostId, shellSocket } : undefined;
 }
 
 type LockRead =
@@ -226,7 +236,11 @@ async function removeEmptyLock(path: string): Promise<void> {
  * 数据目录不存在时按 0700 建。
  * @throws 锁文件内容坏了、读写出错时
  */
-export async function acquireHostLock(home: string, version: string): Promise<LockAttempt> {
+export async function acquireHostLock(
+  home: string,
+  version: string,
+  isSafeMode: boolean,
+): Promise<LockAttempt> {
   await mkdir(home, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   const path = join(home, LOCK_FILE_NAME);
   const existing = await readLock(path);
@@ -242,6 +256,7 @@ export async function acquireHostLock(home: string, version: string): Promise<Lo
     pid: process.pid,
     startedAt: new Date().toISOString(),
     version,
+    isSafeMode,
     port: null,
     hostId: null,
     shellSocket: null,

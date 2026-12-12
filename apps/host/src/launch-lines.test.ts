@@ -5,8 +5,15 @@ describe('host 告诉拉起方的那一行', () => {
   test('READY、RUNNING 写出来再读回来一样；RUNNING 的版本、端口、hostId 可以是 null', () => {
     const lines: LaunchLine[] = [
       { kind: 'ready', hostId: 'host_x', port: 4321 },
-      { kind: 'running', pid: 42, version: '1.0.0', port: 4321, hostId: 'host_x' },
-      { kind: 'running', pid: 42, version: null, port: null, hostId: null },
+      {
+        kind: 'running',
+        pid: 42,
+        version: '1.0.0',
+        isSafeMode: true,
+        port: 4321,
+        hostId: 'host_x',
+      },
+      { kind: 'running', pid: 42, version: null, isSafeMode: null, port: null, hostId: null },
     ];
     for (const line of lines) {
       const text = formatLaunchLine(line);
