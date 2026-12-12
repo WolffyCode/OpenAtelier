@@ -294,7 +294,7 @@ describe('组件打不开', () => {
       .toHaveTextContent(`这会儿取不到 ${LATER_PLUGIN}，重连后重试`);
   });
 
-  test('前端部分起不来：「<插件> 起不来」带原话；注册表换了代，页签触发新一代，起好了画出来（需求 0255）', async () => {
+  test('前端部分起不来：「<插件> 起不来」带按诊断码表写的一句话（含原话，需求 0283）；注册表换了代，页签触发新一代，起好了画出来（需求 0255）', async () => {
     const { pages, runtime } = await startWorkbenchWithLocalHost();
     await renderWorkbench({ runtime });
     await placeCard(runtime, NOTE_CARD);
@@ -308,7 +308,7 @@ describe('组件打不开', () => {
     const card = await createCardWithComponent(runtime, LATER_TYPE);
     await expect
       .element(cardLocator(card).getByRole('alert'))
-      .toHaveTextContent(`${LATER_PLUGIN} 起不来入口坏了`);
+      .toHaveTextContent(`${LATER_PLUGIN} 起不来启动时出错：入口坏了`);
     const later = laterNote();
     await pages.place({
       id: LATER_PLUGIN,

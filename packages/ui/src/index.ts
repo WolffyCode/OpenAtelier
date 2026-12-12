@@ -150,3 +150,9 @@ export {
   type SettingsEntryBadge,
 } from './shell-services/settings-entry.ts';
 export { shortcutsContract, type ShortcutsApi } from './shell-services/shortcuts.ts';
+export {
+  diagnosticMessages,
+  diagnosticTextOf,
+  fillMessage,
+  useDiagnosticText,
+} from './diagnostic-text.ts';

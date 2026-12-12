@@ -1,5 +1,4 @@
 import { isWaitingContent, type TabContent, type WaitingContent } from '@openatelier/client-core';
-import type { PluginDiagnosticInfo } from '@openatelier/protocol';
 import { formatMessage, type TabId } from '@openatelier/sdk';
 import {
   Button,
@@ -8,6 +7,7 @@ import {
   themeTokens,
   RenderErrorBoundary,
   ShortcutScopeProvider,
+  useDiagnosticText,
   useDisplayText,
   useText,
   webViewComponentOf,
@@ -48,18 +48,6 @@ function Notice(props: {
       {props.children}
     </div>
   );
-}
-
-const START_TIMEOUT_CODE = 'start-timeout';
-
-// 前端部分起不来时 host 那边记的诊断（需求 0250）：超时写几秒，import、apply 出错写原话，别的照码显示
-function diagnosticDetail(diagnostic: PluginDiagnosticInfo, timeoutTemplate: string): string {
-  const params = diagnostic.params ?? {};
-  if (diagnostic.code === START_TIMEOUT_CODE) {
-    return formatMessage(timeoutTemplate, { seconds: params['seconds'] ?? '' });
-  }
-  const message = params['message'];
-  return message === undefined ? diagnostic.code : String(message);
 }
 
 // 只写一句「<插件> 怎么了」的几种占位用哪句文案
@@ -136,6 +124,7 @@ function WaitingNotice(props: { readonly content: WaitingContent }): ReactNode {
   const { content } = props;
   const text = useText(messages);
   const display = useDisplayText();
+  const diagnosticText = useDiagnosticText();
   if (content.status === 'missing-component') {
     return <Notice title={formatMessage(text.noProvider, { component: content.componentId })} />;
   }
@@ -154,7 +143,7 @@ function WaitingNotice(props: { readonly content: WaitingContent }): ReactNode {
     return (
       <Notice
         title={formatMessage(text.pluginFailed, { plugin })}
-        detail={diagnosticDetail(content.diagnostic, text.pluginStartTimeout)}
+        detail={diagnosticText(content.diagnostic)}
       />
     );
   }
