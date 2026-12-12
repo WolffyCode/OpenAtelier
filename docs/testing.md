@@ -24,7 +24,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - Mac 客户端的测试放在 `tests/desktop/`。
 - 第三方测试夹具及后台示例放在 `tests/fixtures/plugins/`。
 - `uninstalled-plugins/` 里卸载了的插件、它们的测试和从真实代码挪出来的壳子代码不跑、不查（需求 0253、0261）。
-- 系统插件（画布、侧边栏、设置这类挂在内核窗口层上的）的界面单测用 `@openatelier/testkit/page` 的 `startTestPage({ plugins })`（需求 0284）：在浏览器单测里起一个内核页面（工作台运行时加界面，连一台假本机 host），把插件照页面入口的路子装进去，写了 `uiRole` 的进版本组、能提供自己角色的角色契约；插件起不来就抛。插件经 `ctx.testing` 交的测试接口用 `testApi(插件 id, 认形状的函数)` 拿，工作台日志里的错误用 `errors()` 看，根上的配置是一份内存配置。内核页面的夹具本身在 `@openatelier/workbench/testing`，workbench 自己的单测也用它，只写这一份。
+- 系统插件（画布、侧边栏、设置这类挂在内核窗口层上的）的界面单测用 `@openatelier/testkit/page` 的 `startTestPage({ plugins })`（需求 0284）：在浏览器单测里起一个内核页面（工作台运行时加界面，连一台假本机 host），把插件照页面入口的路子装进去，写了 `uiRole` 的进版本组、能提供自己角色的角色契约；插件起不来就抛。插件经 `ctx.testing` 交的测试接口用 `testApi(插件 id, 认形状的函数)` 拿，工作台日志里的错误用 `errors()` 看，根上的配置是一份内存配置；跟页面入口一样，界面语言、改过的快捷键跟着这份配置变，外观照它算（需求 0269），`appVersion` 换软件版本号、`systemLanguage` 换系统语言。设置的单测都在 `plugins/settings/` 里，壳子的测试要设置入口时用 `@openatelier/workbench/testing` 的 `provideTestSettings`（开着时面板层挂一块全窗的「设置」区域，从别处开到哪只记下来）。内核页面的夹具本身在 `@openatelier/workbench/testing`，workbench 自己的单测也用它，只写这一份。
 - 几个插件的浏览器端到端都要的帮手放 `@openatelier/testkit/e2e`（需求 0148）：插件自己的 `e2e/` 只能按包名导入，引用不到 `tests/e2e/` 下的帮手。现在有带测试 host 的 `test`、起测试 host 的 `startTestHost`、把 host 插进浏览器上下文的 `plugLocalHost` / `unplugLocalHost`、接 host 并打开页面的 `connectHost`、开卡的 `createCard`、只验插件文件转发的 `routePluginFiles`；只有 `tests/e2e/` 里用的留在 `tests/e2e/`。
 - 查样式跟不跟外观（浅色主题下没有写死的颜色、界面字号最小最大时字不被切）用 `tests/e2e/appearance/token-probes.ts` 的探针，能只查某一张卡，用法写在文件开头（需求 0126）；切主题、字号往 host 数据目录写 `config/appearance.json`，假 host 也交出数据目录 `home`。
 

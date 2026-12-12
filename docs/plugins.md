@@ -1,6 +1,6 @@
 # 插件规范
 
-所有功能组件都是插件，自带的和第三方的用同一套写法：agent对话树、agent对话框、文件选择器都是这样登记进来的，以后的目录树、编辑器、终端、Git 也一样。外壳只提供能注册的位置，不认识任何具体的组件。唯一的例外是设置的系统页签（现在是「通用」「外观」「快捷键」「插件」）：一个插件都没有时设置也要打得开，所以暂时放在壳子里，由入口在装插件之前登记（[specs/0235](specs/0235-settings-into-shell.md)）；写法跟插件一样，也是组件加设置页签。设置改造成系统插件时撤掉这条例外；要往这一组加页签，先改这一条和仓库硬规则第 10 条。
+所有功能组件都是插件，自带的和第三方的用同一套写法：agent对话树、agent对话框、文件选择器都是这样登记进来的，以后的目录树、编辑器、终端、Git 也一样。外壳只提供能注册的位置，不认识任何具体的组件。设置自己也是插件：界面系统插件 `plugins/settings/`（担 `settings` 角色，提供设置入口契约、挂进面板层，[specs/0269](specs/0269-ui-settings-plugin.md)），系统页签「通用」「外观」「快捷键」「插件」在它里面；别的插件往设置里注册自己的页的口子由 0270 做。
 
 目录怎么分见 [architecture.md](architecture.md#插件的结构)，这里讲一个插件怎么写、能注册到哪些位置、以后怎么加新的位置。
 
@@ -351,7 +351,7 @@ host 起来时先整理插件仓（清孤儿、移除总清单里撤下的系统
 
 ### 页面
 
-页面的加载器 `PageLoader` 跟着本机 host 的注册表：系统插件的前端部分页面一起来就起（`startup`，需求 0265），别的等条件；有前端部分的插件按 `<页面的源>/plugins/<id>/<版本>/~<代数>/page.js` import（地址由 `pluginFilesBase`、`pluginFileUrl` 拼，id、版本各自编码），起一个名字就是插件 id 的 fiber，挂上 `ctx.self` 和身份；换了版本或代数的停掉旧的、起新的。import 不上、`apply` 抛错只有它不起，结果经 `reportPageStart` 报给 host；取之前先 `HEAD` 探一下取不取得到。页面的 `/plugins/` 由三处转给本机 host：Mac 客户端的主进程、开发时的 Vite 开发服务器、端到端测试里 testkit 的 `routePluginFiles`。
+页面的加载器 `PageLoader` 跟着本机 host 的注册表：系统插件的前端部分页面一起来就起（`startup`，需求 0265），别的等条件；有前端部分的插件按 `<页面的源>/plugins/<id>/<版本>/~<代数>/page.js` import（地址由 `pluginFilesBase`、`pluginFileUrl` 拼，id、版本各自编码），起一个名字就是插件 id 的 fiber，挂上 `ctx.self` 和身份；换了版本或代数的停掉旧的、起新的；界面系统插件（版本组里担角色的）不在页里热换，旧的照跑，在设置里确认换的那个窗口整页重载一次，别的窗口出提示带「重新载入界面」（需求 0269）。包里有样式（清单 `parts` 有 `style`）的，import 之前先载同一版的 `page.css`、等它载完，样式记在插件的 fiber 上，停了、换代跟着撤；载不进跟 import 不上一样算起不来（需求 0269）。import 不上、`apply` 抛错只有它不起，结果经 `reportPageStart` 报给 host；取之前先 `HEAD` 探一下取不取得到。页面的 `/plugins/` 由三处转给本机 host：Mac 客户端的主进程、开发时的 Vite 开发服务器、端到端测试里 testkit 的 `routePluginFiles`。
 
 测试构建另把 `tests/fixtures/plugins/test-build.json` 列的夹具编进页面，走同一个启动函数，只是模块按包名 import。
 
