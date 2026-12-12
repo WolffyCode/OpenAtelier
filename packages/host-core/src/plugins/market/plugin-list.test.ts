@@ -48,6 +48,7 @@ function viewOf(changes: Partial<PluginView> = {}): PluginView {
     latest: null,
     hasUpdate: false,
     isShadowedByRepo: false,
+    isHeldBySafeMode: false,
     activation: 'active',
     world: [demoService(), CARD_V2],
     ...changes,
@@ -170,6 +171,23 @@ describe('插件列表的一条（需求 0254 A13）', () => {
     expect(marketPluginOf(viewOf())).not.toHaveProperty('shadowedBy');
   });
 
+  test('以安全模式启动、这次没起的：状态是 safe-mode；停用着的照旧是 disabled、坏了的照实写（需求 0267）', () => {
+    expect(marketPluginOf(viewOf({ isHeldBySafeMode: true })).state).toBe('safe-mode');
+    const tampered = {
+      id: CARD,
+      version: '0.2.0-beta',
+      problem: { code: 'files-tampered' },
+      at: AT,
+    };
+    expect(marketPluginOf(viewOf({ isHeldBySafeMode: true, loadProblem: tampered })).state).toBe(
+      'damaged',
+    );
+    const disabled = installedCard({ isEnabled: false, disabledReason: 'you' });
+    expect(marketPluginOf(viewOf({ isHeldBySafeMode: true, installed: disabled })).state).toBe(
+      'disabled',
+    );
+  });
+
   test('没装、总清单里有：没有 version，名字和几部分取条目，latest 照给', () => {
     const entry = pluginEntryOf(CARD, '0.2.0-beta', { hasHost: true });
     const latest = {
@@ -188,6 +206,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       latest,
       hasUpdate: false,
       isShadowedByRepo: false,
+      isHeldBySafeMode: false,
       world: [],
     });
     expect(plugin).toMatchObject({
@@ -241,6 +260,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       latest: null,
       hasUpdate: false,
       isShadowedByRepo: false,
+      isHeldBySafeMode: false,
       world: [],
     });
     expect(plugin).toMatchObject({

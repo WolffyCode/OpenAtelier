@@ -21,6 +21,8 @@ import {
   type UiSuspectRequest,
 } from '@openatelier/protocol';
 import {
+  SAFE_MODE_ON,
+  SAFE_MODE_VARIABLE,
   SEEDS_DIRECTORY_VARIABLE,
   UPDATE_CONTEXT_VARIABLE,
   UPDATE_PROXY_VARIABLE,
@@ -83,6 +85,11 @@ export interface LocalHostOptions {
   readonly seedsDirectory?: string | undefined;
   /** 启动器自己的事（拉起、接回、重启、host 的标准错误）写到哪；不给就不记。 */
   readonly log?: ((message: string) => void) | undefined;
+  /**
+   * 以安全模式启动（需求 0267）：拉起的 host 只起系统插件。已经在跑的 host 模式跟这次要的不一样（看锁里记的），请它退出再拉起
+   * 自己的；普通启动碰到在跑的安全模式 host 也一样。
+   */
+  readonly isSafeMode?: boolean | undefined;
 }
 
 /**
@@ -489,6 +496,7 @@ export class LocalHost {
         OPENATELIER_APP_VERSION: this.options.appVersion,
         ...appUpdateVariablesOf(this.options.appUpdate),
         [SEEDS_DIRECTORY_VARIABLE]: this.options.seedsDirectory,
+        ...(this.options.isSafeMode === true ? { [SAFE_MODE_VARIABLE]: SAFE_MODE_ON } : {}),
       },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -503,8 +511,15 @@ export class LocalHost {
     return { ...spawned, line: await firstLaunchLine(child, exited) };
   }
 
-  // 已经有 host 在跑：同版本、监听好了就接上；还没监听好就等一会儿再试；版本不同就请它退出，再试一次
+  // 已经有 host 在跑：同版本、同模式、监听好了就接上；还没监听好就等一会儿再试；版本或者模式（安全模式与否）不同，就请它退出，
+  // 再试一次（两个方向一样，需求 0267）
   private async settleRunning(running: RunningLine): Promise<LocalHostEndpoint | undefined> {
+    const isWantedSafe = this.options.isSafeMode === true;
+    if ((running.isSafeMode === true) !== isWantedSafe) {
+      this.log(`已经在跑的 host（进程 ${running.pid}）跟这次要的模式不一样，请它退出`);
+      await terminateHost(running.pid);
+      return undefined;
+    }
     const isSameVersion = isSameRelease(running.version, this.options.appVersion);
     if (isSameVersion && running.port !== null) {
       await registerCredential(this.options.home, this.credential);
