@@ -7,7 +7,6 @@ import {
 import {
   fsContract,
   RemoteError,
-  type HostId,
   type PluginList,
   type PluginLog,
   type pluginsContract,
@@ -22,7 +21,6 @@ import {
   type Context,
   type SettingsSearchItem,
   type SettingsStep,
-  type WithHost,
 } from '@openatelier/sdk';
 import {
   cardContextOf,
@@ -150,33 +148,28 @@ type Methods = typeof pluginsContract.methods;
 type MarketService = Pick<PluginMarketService, 'current' | 'call'> | undefined;
 
 /**
- * 经本机 host 调一个方法。
- * @throws {@link RemoteError} 没有插件市场（`UNAVAILABLE`）、要亲手点却不在点击里、host 回的错误
+ * 经本机 host 调一个方法，入参带上本机 host 的 id。「没有插件市场」「没连上」只在这里判（需求 0260 一审 S3、复审建议）。
+ * @throws {@link RemoteError} 没有插件市场、还没连上（`UNAVAILABLE`）、要亲手点却不在点击里、host 回的错误
  */
-async function callHost<Name extends PluginMarketMethod>(
+function callHost<Name extends PluginMarketMethod>(
   market: MarketService,
   method: Name,
-  input: WithHost<RpcInput<Methods[Name]>>,
-): Promise<RpcOutput<Methods[Name]>> {
+  input: RpcInput<Methods[Name]>,
+): Promise<RpcOutput<Methods[Name]>>;
+// 实现不按方法名分：泛型的方法名下 WithHost 的条件类型解不开，入参补上 hostId 对不上；按方法名检查入参交给上面那个签名
+async function callHost(
+  market: MarketService,
+  method: PluginMarketMethod,
+  input: object,
+): Promise<unknown> {
   if (market === undefined) {
     throw new RemoteError({ code: 'UNAVAILABLE', message: '没有插件市场' });
   }
-  return market.call(method, input);
-}
-
-/**
- * 入参带上本机 host 的 id。「没连上」只在这里判（需求 0260 一审 S3）。
- * @throws {@link RemoteError} 还没连上（`UNAVAILABLE`）
- */
-function withHost<Input extends object>(
-  market: MarketService,
-  input: Input,
-): Input & { hostId: HostId } {
-  const hostId = market?.current().hostId ?? null;
+  const { hostId } = market.current();
   if (hostId === null) {
     throw new RemoteError({ code: 'UNAVAILABLE', message: '还没连上本机的后台' });
   }
-  return { ...input, hostId };
+  return market.call(method, { ...input, hostId });
 }
 
 const GESTURE = { visibility: 'internal', runsInGesture: true } as const;
@@ -198,7 +191,7 @@ function startFlow(ctx: Context, self: FailureSelf, retry: StepRetry): Promise<v
 
 /**
  * 发一次装、更新、重新装一次、退回，回操作 id。「插件」页签自己和从别处装（画布上的占位）都走它。
- * @throws {@link RemoteError}：见 {@link callHost}、{@link withHost}
+ * @throws {@link RemoteError}：见 {@link callHost}
  */
 export function sendFlow(
   market: MarketService,
@@ -206,9 +199,9 @@ export function sendFlow(
 ): Promise<{ readonly operationId: string }> {
   const ids = [...retry.ids];
   if (retry.action === 'rollback' || retry.action === 'reinstall') {
-    return callHost(market, retry.action, withHost(market, { id: ids[0] ?? '' }));
+    return callHost(market, retry.action, { id: ids[0] ?? '' });
   }
-  return callHost(market, retry.action, withHost(market, { ids }));
+  return callHost(market, retry.action, { ids });
 }
 
 /** 启用、停用这个插件。 */
@@ -220,12 +213,7 @@ function setPluginEnabled(
   const { id, isEnabled } = change;
   return sendInGesture(ctx, self, {
     action: 'setEnabled',
-    send: async () =>
-      callHost(
-        ctx.get('pluginMarket'),
-        'setEnabled',
-        withHost(ctx.get('pluginMarket'), { id, enabled: isEnabled }),
-      ),
+    send: async () => callHost(ctx.get('pluginMarket'), 'setEnabled', { id, enabled: isEnabled }),
   });
 }
 
@@ -233,8 +221,7 @@ function setPluginEnabled(
 function reloadPlugin(ctx: Context, self: FailureSelf, id: string): Promise<void> {
   return sendInGesture(ctx, self, {
     action: 'reload',
-    send: async () =>
-      callHost(ctx.get('pluginMarket'), 'reload', withHost(ctx.get('pluginMarket'), { id })),
+    send: async () => callHost(ctx.get('pluginMarket'), 'reload', { id }),
   });
 }
 
@@ -242,12 +229,7 @@ function reloadPlugin(ctx: Context, self: FailureSelf, id: string): Promise<void
 function dismissNotice(ctx: Context, self: FailureSelf, noticeId: string): Promise<void> {
   return sendInGesture(ctx, self, {
     action: 'dismissNotice',
-    send: async () =>
-      callHost(
-        ctx.get('pluginMarket'),
-        'dismissNotice',
-        withHost(ctx.get('pluginMarket'), { noticeId }),
-      ),
+    send: async () => callHost(ctx.get('pluginMarket'), 'dismissNotice', { noticeId }),
   });
 }
 
@@ -473,8 +455,7 @@ function runNoticeAction(
 function checkNow(ctx: Context, self: FailureSelf): Promise<void> {
   return sendInGesture(ctx, self, {
     action: 'check',
-    send: async () =>
-      callHost(ctx.get('pluginMarket'), 'check', withHost(ctx.get('pluginMarket'), {})),
+    send: async () => callHost(ctx.get('pluginMarket'), 'check', {}),
   });
 }
 
@@ -525,12 +506,7 @@ function listCommandsOf(ctx: Context) {
     dismissUninstalled: ({ id }: { id: string }, self: ListSelf) =>
       sendInGesture(ctx, self, {
         action: 'dismissUninstalled',
-        send: async () =>
-          callHost(
-            ctx.get('pluginMarket'),
-            'dismissUninstalled',
-            withHost(ctx.get('pluginMarket'), { id }),
-          ),
+        send: async () => callHost(ctx.get('pluginMarket'), 'dismissUninstalled', { id }),
       }),
     openDetail: ({ id }: { id: string }) => openStep(ctx, pluginDetailStep(id)),
     openImport: () => openImportStep(ctx),
@@ -703,15 +679,11 @@ function confirmUninstall(ctx: Context, self: DetailSelf): Promise<void> {
   return sendInGesture(ctx, self, {
     action: 'confirm',
     send: () =>
-      callHost(
-        ctx.get('pluginMarket'),
-        'confirm',
-        withHost(ctx.get('pluginMarket'), {
-          cardId: card.id,
-          unchecked: [],
-          shouldTrashData: uninstall.shouldTrashData,
-        }),
-      ),
+      callHost(ctx.get('pluginMarket'), 'confirm', {
+        cardId: card.id,
+        unchecked: [],
+        shouldTrashData: uninstall.shouldTrashData,
+      }),
   });
 }
 
@@ -732,12 +704,7 @@ function cancelUninstall(ctx: Context, self: DetailSelf): Promise<void> {
   }
   return sendInGesture(ctx, self, {
     action: 'cancel',
-    send: async () =>
-      callHost(
-        ctx.get('pluginMarket'),
-        'cancel',
-        withHost(ctx.get('pluginMarket'), { operationId }),
-      ),
+    send: async () => callHost(ctx.get('pluginMarket'), 'cancel', { operationId }),
   });
 }
 
@@ -746,8 +713,7 @@ function startUninstall(ctx: Context, self: DetailSelf, id: string): Promise<voi
   self.setState({ ...self.getState(), uninstall: opened });
   return sendInGesture(ctx, self, {
     action: 'uninstall',
-    send: async () =>
-      callHost(ctx.get('pluginMarket'), 'uninstall', withHost(ctx.get('pluginMarket'), { id })),
+    send: async () => callHost(ctx.get('pluginMarket'), 'uninstall', { id }),
     onDone: ({ operationId }) => {
       const tracking: StepTracking = {
         flow: 'uninstall',
@@ -845,7 +811,7 @@ function cancelOnClose(ctx: Context, operationId: string | null): void {
     return;
   }
   const cancel = async (): Promise<unknown> =>
-    callHost(ctx.get('pluginMarket'), 'cancel', withHost(ctx.get('pluginMarket'), { operationId }));
+    callHost(ctx.get('pluginMarket'), 'cancel', { operationId });
   cancel().catch((error: unknown) => {
     // 卡已经关了，没处显示，只能记一条；host 的确认卡没有超时，这次操作要等 host 重启才收掉
     ctx.logger('settings').warn('关卡时取消插件操作没成', error);
@@ -985,12 +951,7 @@ function importNow(ctx: Context, self: StepSelf): Promise<void> {
   const source = { kind: 'path', path: path.trim() } as const;
   return sendInGesture(ctx, self, {
     action: 'importLocal',
-    send: async () =>
-      callHost(
-        ctx.get('pluginMarket'),
-        'importLocal',
-        withHost(ctx.get('pluginMarket'), { source }),
-      ),
+    send: async () => callHost(ctx.get('pluginMarket'), 'importLocal', { source }),
     onDone: ({ operationId }) => {
       const { tracking } = self.getState();
       self.setState({ ...self.getState(), tracking: { ...tracking, operationId } });
@@ -1009,11 +970,7 @@ function confirmStep(ctx: Context, self: StepSelf): Promise<void> {
   return sendInGesture(ctx, self, {
     action: 'confirm',
     send: async () =>
-      callHost(
-        ctx.get('pluginMarket'),
-        'confirm',
-        withHost(ctx.get('pluginMarket'), { cardId: card.id, unchecked: [...unchecked] }),
-      ),
+      callHost(ctx.get('pluginMarket'), 'confirm', { cardId: card.id, unchecked: [...unchecked] }),
   });
 }
 
@@ -1032,12 +989,7 @@ function cancelStep(ctx: Context, self: StepSelf): Promise<void> {
   }
   return sendInGesture(ctx, self, {
     action: 'cancel',
-    send: async () =>
-      callHost(
-        ctx.get('pluginMarket'),
-        'cancel',
-        withHost(ctx.get('pluginMarket'), { operationId }),
-      ),
+    send: async () => callHost(ctx.get('pluginMarket'), 'cancel', { operationId }),
     onDone: () => markCanceled(self),
   });
 }
@@ -1164,8 +1116,7 @@ export const pluginLogModel = defineModel({
     const read = (self: Pick<CommandContext<PluginLogState>, 'getState' | 'setState'>) =>
       sendInGesture(ctx, self, {
         action: 'readLog',
-        send: async () =>
-          callHost(ctx.get('pluginMarket'), 'readLog', withHost(ctx.get('pluginMarket'), { id })),
+        send: async () => callHost(ctx.get('pluginMarket'), 'readLog', { id }),
         onDone: (log) => self.setState({ ...self.getState(), log }),
       });
     return {
