@@ -14,6 +14,8 @@ export const safeModeMessages = defineMessages({
     missingInstall: '装上缺的系统插件（{count} 个）',
     missingOffline: '还没拿到插件清单，连上网才能装',
     missingUnlisted: '插件清单里没有：{roles}',
+    missingUnavailable: '插件清单里有，但这个软件装不了（不兼容或都撤回了）：{roles}',
+    missingInstalledButDown: '装着但没起来，见下面的插件表：{roles}',
     'section:ui-system': '系统插件 · 界面框架',
     'section:core-system': '系统插件 · 协议和引擎',
     'section:official': '官方插件',
@@ -71,6 +73,9 @@ export const safeModeMessages = defineMessages({
     missingInstall: 'Install the missing system plugins ({count})',
     missingOffline: 'The plugin list hasn’t been fetched yet; connect to the internet to install',
     missingUnlisted: 'Not in the plugin list: {roles}',
+    missingUnavailable:
+      'In the plugin list, but this app can’t install it (incompatible or withdrawn): {roles}',
+    missingInstalledButDown: 'Installed but not running; see the plugin table below: {roles}',
     'section:ui-system': 'System plugins · Interface',
     'section:core-system': 'System plugins · Protocol and engines',
     'section:official': 'Official plugins',

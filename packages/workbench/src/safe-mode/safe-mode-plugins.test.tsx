@@ -11,6 +11,7 @@ import {
   testAvailablePlugin,
   testConfirmCard,
   testLatestPlugin,
+  testMarketPlugin,
   testPluginList,
 } from '@openatelier/protocol/testing';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
@@ -92,6 +93,39 @@ describe('安全模式页：装上缺的系统插件（需求 0279）', () => {
       ids: [SIDEBAR.id],
     });
     await expect.element(page.getByText('装上「侧边栏」0.2.0-beta')).toBeVisible();
+  });
+
+  test('防连点：点下去等回答时按钮灰掉；要装的插件已经有操作在跑（等确认）时也灰着（审核后半第 2 条）', async () => {
+    const { peer } = await renderPlugins(testPluginList({ plugins: [SIDEBAR] }));
+    const button = page.getByRole('button', { name: '装上缺的系统插件（1 个）' });
+    await button.click();
+    await expect.element(button).toBeDisabled();
+    await vi.waitFor(() => expect(peer.requests(INSTALL_METHOD)).toHaveLength(1));
+    peer.reply(INSTALL_METHOD, { output: { operationId: OPERATION } });
+    await expect.element(button).toBeEnabled();
+  });
+
+  test('担这个角色的插件已经有操作在跑：按钮灰着，不再发第二次', async () => {
+    const waiting = { ...SIDEBAR, operation: { id: OPERATION, kind: 'awaiting-confirm' } };
+    await renderPlugins(testPluginList({ plugins: [waiting] }));
+    await expect
+      .element(page.getByRole('button', { name: '装上缺的系统插件（1 个）' }))
+      .toBeDisabled();
+  });
+
+  test('担这个角色的插件装着、没起来：写「装着但没起来，见下面的插件表」，不出「装上」（审核后半第 1 条）', async () => {
+    const down = testMarketPlugin({
+      id: SIDEBAR.id,
+      name: SIDEBAR.name,
+      kind: 'system',
+      role: 'sidebar',
+      state: 'damaged',
+    });
+    await renderPlugins(testPluginList({ plugins: [down] }));
+    await expect.element(page.getByText('装着但没起来，见下面的插件表：侧边栏')).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: /装上缺的系统插件/u }))
+      .not.toBeInTheDocument();
   });
 
   test('还没拿到过插件清单：不出「装上」，写连上网才能装', async () => {

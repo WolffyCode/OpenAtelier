@@ -82,38 +82,56 @@ export function pluginTableOf(
 }
 
 /**
- * 缺的角色各该怎么办（需求 0279）：`installable` 总清单里有、没装、担这个角色的系统插件，「装上缺的系统插件」装它们；
- * `unlisted` 总清单里没有担这个角色的；`isIndexMissing` 还没拿到过总清单，该装哪个不知道，写「连上网才能装」。
- * 担这个角色的系统插件已经装着（起不来、文件坏了）不算在两边里：插件表那一行有回到上一个版本、从安装包重新装。
+ * 缺的角色各该怎么办（需求 0279）：
+ * - `installable`：总清单里有、没装、担这个角色的系统插件，「装上缺的系统插件」装它们；
+ * - `installedButDown`：担这个角色的系统插件装着、没起来（起不来、文件坏了），插件表那一行有回到上一个版本、从安装包重新装；
+ * - `unavailable`：总清单里有担这个角色的，但这个软件现在装不了（不兼容、都撤回了）；
+ * - `unlisted`：总清单里没有担这个角色的；
+ * - `isIndexMissing`：还没拿到过总清单，没装的该装哪个不知道，写「连上网才能装」。
  */
 export interface MissingPlan {
   readonly installable: readonly MarketPlugin[];
+  readonly installedButDown: readonly UiRole[];
+  readonly unavailable: readonly UiRole[];
   readonly unlisted: readonly UiRole[];
   readonly isIndexMissing: boolean;
 }
 
-/** 按总清单条目和装着的产物清单写的角色找（只认系统插件，一审 S1）。 */
-export function missingPlanOf(list: PluginList, missingRoles: readonly UiRole[]): MissingPlan {
+/** 一个缺的角色在插件列表里是什么情况；能装的带上要装的那个。 */
+type RoleSituation =
+  | { readonly kind: 'installable'; readonly plugin: MarketPlugin }
+  | { readonly kind: 'installed-but-down' | 'unavailable' | 'unlisted' | 'index-missing' };
+
+// 只认系统插件（一审 S1）；没装的角色来自总清单条目，所以列表里有它、却没有能装的版本，就是总清单里有、这个软件装不了
+function roleSituationOf(list: PluginList, role: UiRole): RoleSituation {
+  const holders = list.plugins.filter((plugin) => plugin.kind === 'system' && plugin.role === role);
+  if (holders.some(isInstalled)) {
+    return { kind: 'installed-but-down' };
+  }
   if (list.index.fetchedAt === null) {
-    return { installable: [], unlisted: [], isIndexMissing: true };
+    return { kind: 'index-missing' };
   }
-  const installable: MarketPlugin[] = [];
-  const unlisted: UiRole[] = [];
-  for (const role of missingRoles) {
-    const holders = list.plugins.filter(
-      (plugin) => plugin.kind === 'system' && plugin.role === role,
-    );
-    if (holders.some(isInstalled)) {
-      continue;
-    }
-    const listed = holders.find((plugin) => plugin.latest !== null);
-    if (listed === undefined) {
-      unlisted.push(role);
-    } else {
-      installable.push(listed);
-    }
+  const listed = holders.find((plugin) => plugin.latest !== null);
+  if (listed !== undefined) {
+    return { kind: 'installable', plugin: listed };
   }
-  return { installable, unlisted, isIndexMissing: false };
+  return { kind: holders.length > 0 ? 'unavailable' : 'unlisted' };
+}
+
+/** 按总清单条目和装着的产物清单写的角色，把缺的角色一个个分好。 */
+export function missingPlanOf(list: PluginList, missingRoles: readonly UiRole[]): MissingPlan {
+  const situations = missingRoles.map((role) => ({ role, situation: roleSituationOf(list, role) }));
+  const rolesWith = (kind: RoleSituation['kind']): UiRole[] =>
+    situations.filter(({ situation }) => situation.kind === kind).map(({ role }) => role);
+  return {
+    installable: situations.flatMap(({ situation }) =>
+      situation.kind === 'installable' ? [situation.plugin] : [],
+    ),
+    installedButDown: rolesWith('installed-but-down'),
+    unavailable: rolesWith('unavailable'),
+    unlisted: rolesWith('unlisted'),
+    isIndexMissing: situations.some(({ situation }) => situation.kind === 'index-missing'),
+  };
 }
 
 /** 「拷贝诊断信息」拷的：软件版本、插件接口级别、为什么在这、每个装着的插件的版本和状态（不写名字，id 就够认）。 */

@@ -117,29 +117,40 @@ describe('缺的系统插件该装哪个（需求 0279）', () => {
     role: 'canvas',
     latest: LATEST,
   });
+  const NOTHING_ELSE = { installedButDown: [], unavailable: [], unlisted: [] };
 
-  test('总清单里有、没装、担这个角色的系统插件就装它；装着却起不来的交给插件表；只认系统插件，别的算总清单里没有', () => {
+  test('总清单里有、没装、担这个角色的系统插件就装它；装着却没起来的指到插件表；只认系统插件，别的算总清单里没有', () => {
     const list = testPluginList({ plugins: [SIDEBAR_LISTED, SETTINGS_INSTALLED, FAKE_CANVAS] });
     const plan = missingPlanOf(list, ['canvas', 'sidebar', 'settings']);
     expect(plan.installable.map(({ id }) => id)).toEqual(['openatelier.sidebar']);
-    expect(plan.unlisted).toEqual(['canvas']);
-    expect(plan.isIndexMissing).toBe(false);
+    expect(plan).toMatchObject({
+      installedButDown: ['settings'],
+      unavailable: [],
+      unlisted: ['canvas'],
+      isIndexMissing: false,
+    });
   });
 
-  test('总清单里看得到、却没有能装的版本（latest 是 null）：算总清单里没有', () => {
+  test('总清单里有、却没有这个软件能装的版本（不兼容、都撤回了，latest 是 null）：跟清单里没有分开写（审核后半第 3 条）', () => {
     const withdrawn = { ...SIDEBAR_LISTED, latest: null };
     const plan = missingPlanOf(testPluginList({ plugins: [withdrawn] }), ['sidebar']);
-    expect(plan).toEqual({ installable: [], unlisted: ['sidebar'], isIndexMissing: false });
+    expect(plan).toEqual({
+      installable: [],
+      ...NOTHING_ELSE,
+      unavailable: ['sidebar'],
+      isIndexMissing: false,
+    });
   });
 
-  test('还没拿到过总清单：不知道该装哪个，写「连上网才能装」', () => {
+  test('还没拿到过总清单：没装的不知道该装哪个，写「连上网才能装」；装着没起来的照样指到插件表', () => {
     const list = testPluginList({
       index: { fetchedAt: null, sequence: null, isChecking: false },
-      plugins: [SIDEBAR_LISTED],
+      plugins: [SIDEBAR_LISTED, SETTINGS_INSTALLED],
     });
-    expect(missingPlanOf(list, ['sidebar'])).toEqual({
+    expect(missingPlanOf(list, ['sidebar', 'settings'])).toEqual({
       installable: [],
-      unlisted: [],
+      ...NOTHING_ELSE,
+      installedButDown: ['settings'],
       isIndexMissing: true,
     });
   });
