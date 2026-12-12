@@ -18,6 +18,12 @@ import {
 } from '@openatelier/protocol';
 import type { InstallProblem, WorldPlugin } from './install-checks.ts';
 
+/** 一行能力和它的来历（见 `keyedLinesOf`）。 */
+interface KeyedLine {
+  readonly key: string;
+  readonly line: CapabilityLine;
+}
+
 /** 一张卡上一个插件为什么在：你点的、它要的系统插件、跟它一起改过的（默认勾上、可以勾掉）。 */
 type CardReason = 'asked' | 'required' | 'changedTogether';
 
@@ -72,18 +78,19 @@ function highestRisk(risks: readonly ConfirmRisk[]): ConfirmRisk {
 function serviceLine(
   world: readonly WorldPlugin[],
   [service, requirement]: readonly [string, ServiceRequirement],
-): CapabilityLine | undefined {
+): KeyedLine | undefined {
   const via = `${service} ${typeof requirement === 'string' ? requirement : requirement.version}`;
+  const key = `service:${via}`;
   const kernel = KERNEL_CONTRACTS.get(service);
   if (kernel !== undefined) {
     const risks = Object.values(kernel.methods).map(({ risk }) => confirmRiskOf(risk));
-    return { text: service, risk: highestRisk(risks), via };
+    return { key, line: { text: service, risk: highestRisk(risks), via } };
   }
   for (const { manifest } of world) {
     const found = manifest.registrations.services.find(({ name }) => name === service);
     if (found !== undefined) {
       const risks = Object.values(found.contract.methods).map(({ risk }) => confirmRiskOf(risk));
-      return { text: found.title, risk: highestRisk(risks), via };
+      return { key, line: { text: found.title, risk: highestRisk(risks), via } };
     }
   }
   return undefined;
@@ -104,7 +111,7 @@ function nameOf(world: readonly WorldPlugin[], id: PluginId): DisplayText {
 }
 
 // 插了风险在中以上的口子：「往 <口子的标题> 里插了东西」
-function pointLine(world: readonly WorldPlugin[], pointName: string): CapabilityLine | undefined {
+function pointLine(world: readonly WorldPlugin[], pointName: string): KeyedLine | undefined {
   const spec = pointTitleOf(world, pointName);
   const risk = spec?.risk;
   if (risk !== 'mid' && risk !== 'high') {
@@ -112,25 +119,28 @@ function pointLine(world: readonly WorldPlugin[], pointName: string): Capability
   }
   const title = bilingual(spec?.title ?? pointName);
   return {
-    text: { 'zh-CN': `往「${title['zh-CN']}」里插了东西`, en: `Adds to "${title.en}"` },
-    risk,
+    key: `point:${pointName}`,
+    line: {
+      text: { 'zh-CN': `往「${title['zh-CN']}」里插了东西`, en: `Adds to "${title.en}"` },
+      risk,
+    },
   };
 }
 
 // 顶替内置的：「会顶替内置的 <名字>」，高风险
-function takesLine(world: readonly WorldPlugin[], takes: PluginId): CapabilityLine {
+function takesLine(world: readonly WorldPlugin[], takes: PluginId): KeyedLine {
   const taken = bilingual(nameOf(world, takes));
   return {
-    text: { 'zh-CN': `会顶替内置的 ${taken['zh-CN']}`, en: `Replaces built-in ${taken.en}` },
-    risk: 'high',
+    key: `takes:${takes}`,
+    line: {
+      text: { 'zh-CN': `会顶替内置的 ${taken['zh-CN']}`, en: `Replaces built-in ${taken.en}` },
+      risk: 'high',
+    },
   };
 }
 
 // 「另外几行」只做骨架用得到的三种（出入第 3 条）：插了风险中以上的口子、顶替内置的、一开就跑或定时跑
-function extensionLines(
-  manifest: ProductManifest,
-  world: readonly WorldPlugin[],
-): CapabilityLine[] {
+function extensionLines(manifest: ProductManifest, world: readonly WorldPlugin[]): KeyedLine[] {
   return Object.entries(manifest.registrations.extensions).flatMap(([pointName, entries]) => {
     const takes = entries
       .map((entry) => entry.takes)
@@ -141,26 +151,32 @@ function extensionLines(
   });
 }
 
-function activationLines(manifest: ProductManifest): CapabilityLine[] {
+function activationLines(manifest: ProductManifest): KeyedLine[] {
   const conditions = manifest.activation;
-  const lines: CapabilityLine[] = [];
+  const lines: KeyedLine[] = [];
   if (conditions.includes(STARTUP_FINISHED_CONDITION)) {
     lines.push({
-      text: {
-        'zh-CN': '软件一开就在后台跑',
-        en: 'Runs in the background as soon as the app opens',
+      key: `activation:${STARTUP_FINISHED_CONDITION}`,
+      line: {
+        text: {
+          'zh-CN': '软件一开就在后台跑',
+          en: 'Runs in the background as soon as the app opens',
+        },
+        risk: 'mid',
       },
-      risk: 'mid',
     });
   }
   for (const condition of conditions.filter((item) => item.startsWith(SCHEDULE_CONDITION_PREFIX))) {
     const seconds = condition.slice(SCHEDULE_CONDITION_PREFIX.length);
     lines.push({
-      text: {
-        'zh-CN': `每 ${seconds} 秒在后台跑一次`,
-        en: `Runs in the background every ${seconds} seconds`,
+      key: `activation:${condition}`,
+      line: {
+        text: {
+          'zh-CN': `每 ${seconds} 秒在后台跑一次`,
+          en: `Runs in the background every ${seconds} seconds`,
+        },
+        risk: 'mid',
       },
-      risk: 'mid',
     });
   }
   return lines;
@@ -175,6 +191,20 @@ export function byRisk<Line extends { readonly risk: ConfirmRisk }>(
   );
 }
 
+// 能力行连同它的来历：`key` 只由插件自己决定的部分组成（要的服务和版本、自己写的能力、口子名、顶替谁、触发条件），
+// 提供方的标题、风险只进显示的那一行。确认过没有按 key 比，提供方改了标题、风险不算多了能力（需求 0262）
+function keyedLinesOf(manifest: ProductManifest, world: readonly WorldPlugin[]): KeyedLine[] {
+  const services = Object.entries(manifest.requires?.services ?? {})
+    .filter(([service]) => pluginIdOfService(service) !== manifest.id)
+    .map((requirement) => serviceLine(world, requirement))
+    .filter((keyed) => keyed !== undefined);
+  const own = (manifest.capabilities ?? []).map((line) => ({
+    key: `own:${JSON.stringify(line)}`,
+    line,
+  }));
+  return [...services, ...own, ...extensionLines(manifest, world), ...activationLines(manifest)];
+}
+
 /**
  * 一个插件的能力行（设计第 5.6 节）：要用的服务（自己名下的不算）、清单里自己写的能力、需求 0254 出入第 3 条的几行，按风险从高到低排。
  */
@@ -182,36 +212,37 @@ export function capabilityLinesOf(
   manifest: ProductManifest,
   world: readonly WorldPlugin[],
 ): CapabilityLine[] {
-  const services = Object.entries(manifest.requires?.services ?? {})
-    .filter(([service]) => pluginIdOfService(service) !== manifest.id)
-    .map((requirement) => serviceLine(world, requirement))
-    .filter((line) => line !== undefined);
-  return byRisk([
-    ...services,
-    ...(manifest.capabilities ?? []),
-    ...extensionLines(manifest, world),
-    ...activationLines(manifest),
-  ]);
+  return byRisk(keyedLinesOf(manifest, world).map(({ line }) => line));
 }
 
-/** 能力行的指纹：记进 `installed.json` 的「确认过的能力」，下次比多了没有。 */
-export function capabilityFingerprintOf(lines: readonly CapabilityLine[]): string {
-  const keys = lines.map((line) => JSON.stringify(line)).toSorted();
-  return createHash('sha256').update(JSON.stringify(keys)).digest('hex');
+/** 能力的指纹：记进 `installed.json` 的「确认过的能力」，下次比多了没有。只算插件自己决定的部分（见 `keyedLinesOf`）。 */
+export function capabilityFingerprintOf(
+  manifest: ProductManifest,
+  world: readonly WorldPlugin[],
+): string {
+  return fingerprintOfKeys(keyedLinesOf(manifest, world).map(({ key }) => key));
 }
 
-// 跟现在用的那一版比，多出来的标 isNew。现在那一版的能力行算出来的指纹跟确认过的一样，就认那些都确认过；对不上全算新的
+function fingerprintOfKeys(keys: readonly string[]): string {
+  return createHash('sha256').update(JSON.stringify(keys.toSorted())).digest('hex');
+}
+
+// 跟现在用的那一版比，多出来的标 isNew。现在那一版的指纹跟确认过的一样，就认它那些都确认过；对不上全算新的
 function markNew(
-  lines: readonly CapabilityLine[],
+  manifest: ProductManifest,
   current: CurrentVersion | undefined,
   world: readonly WorldPlugin[],
 ): (CapabilityLine & { readonly isNew: boolean })[] {
-  const currentLines = current === undefined ? [] : capabilityLinesOf(current.manifest, world);
+  const currentKeys =
+    current === undefined ? [] : keyedLinesOf(current.manifest, world).map(({ key }) => key);
   const isTrusted =
-    current !== undefined &&
-    capabilityFingerprintOf(currentLines) === current.confirmedCapabilities;
-  const confirmed = new Set(isTrusted ? currentLines.map((line) => JSON.stringify(line)) : []);
-  return lines.map((line) => ({ ...line, isNew: !confirmed.has(JSON.stringify(line)) }));
+    current !== undefined && fingerprintOfKeys(currentKeys) === current.confirmedCapabilities;
+  const confirmed = new Set(isTrusted ? currentKeys : []);
+  const marked = keyedLinesOf(manifest, world).map(({ key, line }) => ({
+    ...line,
+    isNew: !confirmed.has(key),
+  }));
+  return byRisk(marked);
 }
 
 function trustOf(plugin: WorldPlugin): string[] {
@@ -259,7 +290,6 @@ function cardItemOf(item: CardItemInput, world: readonly WorldPlugin[]) {
   const { plugin, current, change } = item;
   const { manifest } = plugin;
   const isUninstall = change === 'uninstall';
-  const lines = capabilityLinesOf(manifest, world);
   return {
     reason: item.reason,
     change,
@@ -272,7 +302,7 @@ function cardItemOf(item: CardItemInput, world: readonly WorldPlugin[]) {
     },
     ...(current === undefined ? {} : { current: current.manifest.version }),
     trust: isUninstall ? [] : trustOf(plugin),
-    capabilities: isUninstall ? [] : markNew(lines, current, world),
+    capabilities: isUninstall ? [] : markNew(manifest, current, world),
     changes: [...item.changes],
     resets: isUninstall ? [] : resetsOf(manifest, current?.manifest),
     ...(isUninstall || manifest.interrupts === undefined

@@ -17,12 +17,7 @@ import { currentLoadProblemOf, isDamage } from '../plugin-candidates.ts';
 import type { PluginService, PluginServiceStore } from '../plugin-service.ts';
 import type { InstalledState, StoreEvent } from '../store/installed-record.ts';
 import type { PluginStore, StoreChange } from '../store/plugin-store.ts';
-import {
-  capabilityFingerprintOf,
-  capabilityLinesOf,
-  confirmCardOf,
-  type CardItemInput,
-} from './confirm-cards.ts';
+import { capabilityFingerprintOf, confirmCardOf, type CardItemInput } from './confirm-cards.ts';
 import { fetchVerifiedPlugin } from './fetch-verified.ts';
 import { importComparisonOf } from './import-comparison.ts';
 import {
@@ -766,7 +761,7 @@ export class PluginOperations {
       origin: item.source.origin,
       name: manifest.name,
       ...(manifest.icon === undefined ? {} : { icon: manifest.icon }),
-      confirmedCapabilities: capabilityFingerprintOf(capabilityLinesOf(manifest, world)),
+      confirmedCapabilities: capabilityFingerprintOf(manifest, world),
       ...(isDowngrade ? { isDowngrade: true } : {}),
     });
     return { ok: true, state: change.state };
