@@ -3,10 +3,10 @@ import { Icon, joinClassNames, useModelState, useText, withShortcutLabel } from 
 import type { ReactNode, Ref } from 'react';
 import { CanvasTile } from '../canvases/canvas-tile.tsx';
 import { messages } from '../messages.ts';
-import { useSettingsState, useSystemSettingsBadge } from '../runtime-hooks.ts';
+import { useIsSettingsOpen, useSettingsEntry, useSettingsEntryBadge } from '../settings-entry.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
-import { useUi } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
+import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 import styles from './island.module.css';
 
 const PLAIN_BUTTON = 'button';
@@ -18,7 +18,7 @@ const ICON_SIZE = 14;
 const ESCAPE_LABEL = 'Esc';
 
 function useActiveCanvas() {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const { canvases, activeCanvasId } = useModelState(runtime.canvasList);
   const active = canvases.find((canvas) => canvas.id === activeCanvasId);
   return { canvases, active };
@@ -35,7 +35,7 @@ export function IslandCanvasButton(props: {
 }): ReactNode {
   const text = useText(messages);
   const { active } = useActiveCanvas();
-  const hasNewsElsewhere = useUi((state) =>
+  const hasNewsElsewhere = useCanvasUi((state) =>
     [...state.hintedCanvasIds].some((canvasId) => canvasId !== active?.id),
   );
   return (
@@ -63,7 +63,7 @@ export function IslandCanvasButton(props: {
  * 一张画布都没有时只写「返回」。竖着摆时只留箭头。
  */
 export function IslandBackButton(): ReactNode {
-  const { runtime } = useWorkbench();
+  const settings = useSettingsEntry();
   const text = useText(messages);
   const { active } = useActiveCanvas();
   const label =
@@ -76,7 +76,7 @@ export function IslandBackButton(): ReactNode {
       className={joinClassNames(styles.item, styles.canvasButton)}
       aria-label={label}
       title={withShortcutLabel(label, ESCAPE_LABEL)}
-      onClick={() => runtime.settings.close()}
+      onClick={() => settings.close()}
     >
       <Icon name={BACK_ICON} size={ICON_SIZE} />
       {active === undefined ? (
@@ -93,11 +93,11 @@ export function IslandBackButton(): ReactNode {
 
 /** 浮岛最右边的齿轮（需求 0196）：点了打开设置、再点回来；设置开着时亮着（底变项目蓝、转 90°）。 */
 export function IslandGearButton(props: { readonly buttonRef: Ref<HTMLButtonElement> }): ReactNode {
-  const { runtime } = useWorkbench();
+  const settings = useSettingsEntry();
   const text = useText(messages);
-  const { isOpen } = useSettingsState();
+  const isOpen = useIsSettingsOpen();
   // 系统页签有角标时齿轮右上角出一个小点，有红点时是红的（需求 0235）
-  const badge = useSystemSettingsBadge();
+  const badge = useSettingsEntryBadge();
   const title = withShortcutLabel(text.settings, useShellShortcutLabel('openSettings'));
   return (
     <button
@@ -108,7 +108,7 @@ export function IslandGearButton(props: { readonly buttonRef: Ref<HTMLButtonElem
       aria-current={isOpen}
       title={title}
       data-island-gear
-      onClick={() => runtime.settings.toggle()}
+      onClick={() => settings.toggle()}
     >
       <Icon name={SETTINGS_ICON} size={ICON_SIZE} />
       {badge === null ? null : <span className={styles.hintDot} data-settings-badge={badge} />}

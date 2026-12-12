@@ -10,25 +10,8 @@
   outline: none;
   transform-origin: 0 0;
 }
-.inner {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--oa-island);
-  border: 1px solid var(--oa-card-border);
-  border-radius: 9px;
-  overflow: hidden;
-  container-type: inline-size;
-}
-/* 框外面那个元素有焦点：设置的卡这样标 */
-[data-focused='true'] > .inner {
-  border-color: var(--oa-outline);
-}
 /* 画布上选中的卡（需求 0186）：边框换成项目蓝的细线，外面再描一圈淡的，缩小了也看得出 */
-.card[data-focused='true'] > .inner {
+.card[data-focused='true'] > [data-card-inner] {
   border-color: var(--oa-accent-bright);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--oa-accent-bright) 22%, transparent);
 }
@@ -38,7 +21,7 @@
   will-change: transform;
 }
 /* 拖着的卡几乎不透明：底下卡的字透上来看着乱（需求 0013） */
-.card[data-lifted='true'] .inner {
+.card[data-lifted='true'] [data-card-inner] {
   box-shadow: var(--oa-shadow-pop);
   border-color: var(--oa-outline);
   opacity: 0.94;
@@ -83,7 +66,7 @@
 .card[data-returning='true'] {
   transition: transform 0.2s var(--oa-ease);
 }
-.card[data-resizing='true'] .inner {
+.card[data-resizing='true'] [data-card-inner] {
   border-color: var(--oa-ring);
 }
 .card[data-hidden='true'] {
@@ -252,40 +235,13 @@
   background: var(--oa-accent-bright);
   pointer-events: none;
 }
-/* 内容区里的字默认能用鼠标选、能拷贝（需求 0077）；外壳的边框、标题栏照旧不能选（.window 上的 user-select: none）。
-   组件里不想被选的（树的行、按钮）自己设回 none */
-.body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  overflow: hidden;
-  user-select: text;
-}
-.header + .body {
+.header + [data-card-body] {
   border-top: 1px solid var(--oa-card-border);
-}
-.notice {
-  margin: auto;
-  padding: 14px;
-  color: var(--oa-fg-muted);
-  font-size: var(--oa-text-base);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  text-align: center;
 }
 .tabNotice {
   display: inline-flex;
   flex: none;
   color: var(--oa-warning);
-}
-.noticeDetail {
-  font-family: var(--oa-font-code);
-  font-size: var(--oa-text-sm);
-  color: var(--oa-fg-xmuted);
 }
 /* 缩放把手按屏幕大小画（需求 0189）：缩小了也抓得住，放大了不挡内容。摘要档没有把手（下面），这里最多放大到 1 / 30% 倍 */
 .resizeHandle {
@@ -369,9 +325,9 @@
 /* 缩略、摘要两档（需求 0189）：卡里的东西不接鼠标，按住卡上哪里都是拖整张卡、双击飞回 100%（card-frame.tsx）；
    标题栏本身还接右键，出页签菜单。放大着的卡不受缩放影响，照常用 */
 [data-zoom-tier='glance'] .card:not([data-maximized='true']) .header > *,
-[data-zoom-tier='glance'] .card:not([data-maximized='true']) .body,
+[data-zoom-tier='glance'] .card:not([data-maximized='true']) [data-card-body],
 [data-zoom-tier='summary'] .card:not([data-maximized='true']) .header > *,
-[data-zoom-tier='summary'] .card:not([data-maximized='true']) .body {
+[data-zoom-tier='summary'] .card:not([data-maximized='true']) [data-card-body] {
   pointer-events: none;
 }
 [data-zoom-tier='glance'] .card:not([data-maximized='true']),
@@ -387,14 +343,16 @@
 [data-zoom-tier='summary'] .resizeHandle {
   display: none;
 }
-[data-zoom-tier='summary'] .card:not([data-maximized='true']) .body {
+[data-zoom-tier='summary'] .card:not([data-maximized='true']) [data-card-body] {
   content-visibility: hidden;
 }
-[data-zoom-tier='summary'] .card:not([data-maximized='true']) > .inner {
+[data-zoom-tier='summary'] .card:not([data-maximized='true']) > [data-card-inner] {
   border-width: calc(1px * var(--canvas-inverse-zoom, 1));
   border-radius: calc(7px * var(--canvas-inverse-zoom, 1));
 }
-[data-zoom-tier='summary'] .card[data-focused='true']:not([data-maximized='true']) > .inner {
+[data-zoom-tier='summary']
+  .card[data-focused='true']:not([data-maximized='true'])
+  > [data-card-inner] {
   box-shadow: 0 0 0 calc(2px * var(--canvas-inverse-zoom, 1))
     color-mix(in srgb, var(--oa-accent-bright) 60%, transparent);
 }

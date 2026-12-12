@@ -1,7 +1,6 @@
-import { Icon } from '@openatelier/ui';
+import { type PixelRect, Icon } from '@openatelier/ui';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import type { Box } from '../island/island-geometry.ts';
-import { useUi, type UiState } from '../ui-store.ts';
+import { useOverlays, type OverlayState } from './overlay-store.ts';
 import styles from './overlay.module.css';
 
 const STATUS_ROLE = 'status';
@@ -14,7 +13,7 @@ const BOTTOM_OFFSET_VAR = '--toast-bottom';
 const HALF = 2;
 
 /** 这一列提示停在底部正中时占的那一块（视口坐标）：按此刻这一列的宽高算。 */
-function bottomBoxOf(column: HTMLElement): Box {
+function bottomBoxOf(column: HTMLElement): PixelRect {
   const { width, height } = column.getBoundingClientRect();
   const offset = Number.parseFloat(getComputedStyle(column).getPropertyValue(BOTTOM_OFFSET_VAR));
   return {
@@ -25,7 +24,7 @@ function bottomBoxOf(column: HTMLElement): Box {
   };
 }
 
-function boxesOverlap(first: Box, second: Box): boolean {
+function boxesOverlap(first: PixelRect, second: PixelRect): boolean {
   const isApartHorizontally =
     first.x + first.width <= second.x || second.x + second.width <= first.x;
   const isApartVertically =
@@ -39,9 +38,9 @@ function boxesOverlap(first: Box, second: Box): boolean {
  */
 function useIsAtTop(
   columnRef: RefObject<HTMLDivElement | null>,
-  toasts: UiState['toasts'],
+  toasts: OverlayState['toasts'],
 ): boolean {
-  const island = useUi((state) => state.islandBox);
+  const island = useOverlays((state) => state.floatingBar.box);
   const [isAtTop, setIsAtTop] = useState(false);
   useLayoutEffect(() => {
     const column = columnRef.current;
@@ -57,8 +56,8 @@ function useIsAtTop(
 
 /** 底部的提示，几秒后自己消失；带按钮的（「撤销」）点了就做、提示随即消失。浮岛压着它时挪到上边正中。 */
 export function Toasts(): ReactNode {
-  const toasts = useUi((state) => state.toasts);
-  const dismissToast = useUi((state) => state.dismissToast);
+  const toasts = useOverlays((state) => state.toasts);
+  const dismissToast = useOverlays((state) => state.dismissToast);
   const columnRef = useRef<HTMLDivElement>(null);
   const isAtTop = useIsAtTop(columnRef, toasts);
   return (

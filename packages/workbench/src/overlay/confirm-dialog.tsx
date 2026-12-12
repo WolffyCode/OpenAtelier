@@ -1,7 +1,7 @@
 import { Button, joinClassNames, useText } from '@openatelier/ui';
 import { useRef, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
-import { useUi, type ConfirmRequest } from '../ui-store.ts';
+import { type ConfirmRequest, useOverlays } from './overlay-store.ts';
 import styles from './overlay.module.css';
 import { useDismiss } from './use-dismiss.ts';
 
@@ -59,8 +59,8 @@ function OpenDialog(props: {
 
 /** 确认框：关有未保存改动的页签、删有卡片的画布之前问一句。 */
 export function ConfirmDialog(): ReactNode {
-  const confirmation = useUi((state) => state.confirmation);
-  const closeConfirmation = useUi((state) => state.closeConfirmation);
+  const confirmation = useOverlays((state) => state.confirmation);
+  const closeConfirmation = useOverlays((state) => state.closeConfirmation);
   if (confirmation === null) {
     return null;
   }

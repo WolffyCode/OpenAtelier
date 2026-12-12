@@ -1,10 +1,10 @@
-import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { CanvasId } from '@openatelier/sdk';
 import { useEffect, useMemo } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import type { CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { createLinkStore, type LinkUiState } from './link-store.ts';
 import { revealCard } from '../canvas/reveal-card.ts';
+import type { CanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 const OPTION_KEY = 'Alt';
 
@@ -13,7 +13,7 @@ const OPTION_KEY = 'Alt';
  * `ctx.open.focus` 切到这张画布上的卡时滚过去、闪一下；按住 ⌥ 画所有联动，松开（或者窗口失去焦点）就不画。
  */
 export function useCanvasLinks(options: {
-  readonly runtime: WorkbenchRuntime;
+  readonly runtime: CanvasRuntime;
   readonly canvasId: CanvasId;
   readonly environment: CanvasEnvironment;
 }): StoreApi<LinkUiState> {

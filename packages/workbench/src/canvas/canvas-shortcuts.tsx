@@ -1,12 +1,7 @@
-import {
-  cardsInPositionOrder,
-  type CardState,
-  type WorkbenchRuntime,
-} from '@openatelier/client-core';
+import { cardsInPositionOrder, type CardState } from '@openatelier/client-core';
 import {
   SHELL_SHORTCUTS,
   type CardId,
-  type ShellShortcut,
   type ShortcutOverrides,
   type ShortcutScope,
 } from '@openatelier/sdk';
@@ -15,36 +10,29 @@ import { useEffect, useMemo, useState } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { cardElementIn, cardIdAt } from '../drag/card-element.ts';
+import { isCanvasSwitch, switchCanvas, type CanvasSwitchShortcut } from './canvas-switch.ts';
 import {
-  CANVAS_SWITCH_SHORTCUTS,
-  isCanvasSwitch,
-  switchCanvas,
-  type CanvasSwitchShortcut,
-} from '../shortcuts/canvas-switch.ts';
-import { pluginGlobalBindings, shellBinding } from '../shortcuts/shell-bindings.ts';
+  CANVAS_SHORTCUTS,
+  pluginGlobalBindings,
+  shellBinding,
+  type CanvasShortcut,
+} from '../shortcuts/shell-bindings.ts';
 import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
 import { useIsCanvasCovered } from './canvas-cover.ts';
-import { useUiStore, type UiState } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useCanvasUiStore, type CanvasUiState } from './canvas-ui-store.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { frameCards, revealCard, showAllCards } from './reveal-card.ts';
 import { zoomAroundCenter } from './zoom-levels.ts';
-
-// 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）；
-// 藏起浮层归工作台，开着设置也能用（需求 0195）
-type CanvasShortcut = Exclude<
-  ShellShortcut,
-  'toggleFullScreen' | 'openSettings' | 'searchSettings' | 'hideOverlays'
->;
+import { useCanvasRuntime, type CanvasRuntime } from './canvas-runtime.ts';
 
 // 新卡、换到的卡可能还在屏幕外没画出来（只画眼前的卡，需求 0023），镜头挪过去以后才有元素可聚焦；多等一会儿
 const FOCUS_WAIT_FRAMES = 60;
 
 interface ShortcutContext {
-  readonly runtime: WorkbenchRuntime;
+  readonly runtime: CanvasRuntime;
   readonly environment: CanvasEnvironment;
   readonly actions: CardActions;
-  readonly ui: StoreApi<UiState>;
+  readonly ui: StoreApi<CanvasUiState>;
 }
 
 function cardWithId(context: ShortcutContext, cardId: string | null): CardState | undefined {
@@ -200,28 +188,6 @@ const SHORTCUT_ACTIONS: Readonly<
   findCards: (context) => context.ui.getState().openCardFinder(),
 };
 
-/** 作用在画布上的外壳快捷键；设置盖着画布时它们截下、不做事。 */
-export const CANVAS_SHORTCUTS: readonly CanvasShortcut[] = [
-  'newCardRight',
-  'newCardBelow',
-  'toggleMaximize',
-  'nextCard',
-  'previousCard',
-  'newTab',
-  'closeTab',
-  'closeCard',
-  'reopenClosed',
-  'nextTab',
-  'previousTab',
-  ...CANVAS_SWITCH_SHORTCUTS,
-  'zoomIn',
-  'zoomOut',
-  'zoomReset',
-  'showAllCards',
-  'frameCard',
-  'findCards',
-];
-
 function actionOf(shortcut: CanvasShortcut): ShortcutAction {
   if (isCanvasSwitch(shortcut)) {
     return (context) => context.actions.run(switchCanvas(context.runtime, shortcut));
@@ -290,10 +256,10 @@ function useFocusOnReturn(context: ShortcutContext, isCovered: boolean): void {
  * 全屏键不在这里。
  */
 export function CanvasShortcuts(): null {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const environment = useCanvasEnvironment();
   const actions = useCardActions();
-  const ui = useUiStore();
+  const ui = useCanvasUiStore();
   const { overrides } = useKeyboardSettings();
   const collect = useMemo(
     () => canvasScopes({ runtime, environment, actions, ui }, overrides),

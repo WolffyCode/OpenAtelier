@@ -1,9 +1,9 @@
+import { popoverPlacement } from '@openatelier/ui';
 import { describe, expect, test } from 'vitest';
 import {
   DEFAULT_ISLAND_PLACEMENT,
   islandBandInsets,
   islandBoxOf,
-  islandPopoverPlacement,
   nearestPlacement,
 } from './island-geometry.ts';
 
@@ -88,7 +88,7 @@ describe('从浮岛弹出的东西放在哪（需求 0195）', () => {
     const island = islandBoxOf(DEFAULT_ISLAND_PLACEMENT, HORIZONTAL, AREA);
     const anchor = { x: island.x + 100, y: island.y + 4, width: 40, height: 24 };
     expect(
-      islandPopoverPlacement({ edge: 'bottom', island, anchor, popup: POPUP, screen: SCREEN }),
+      popoverPlacement({ edge: 'bottom', bar: island, anchor, popup: POPUP, screen: SCREEN }),
     ).toEqual({ x: 748, y: 370 });
   });
 
@@ -96,7 +96,7 @@ describe('从浮岛弹出的东西放在哪（需求 0195）', () => {
     const island = islandBoxOf({ edge: 'top', ratio: 0 }, HORIZONTAL, AREA);
     const anchor = { x: island.x + 20, y: island.y + 4, width: 40, height: 24 };
     expect(
-      islandPopoverPlacement({ edge: 'top', island, anchor, popup: POPUP, screen: SCREEN }),
+      popoverPlacement({ edge: 'top', bar: island, anchor, popup: POPUP, screen: SCREEN }),
     ).toEqual({ x: 12, y: 50 });
   });
 
@@ -104,7 +104,7 @@ describe('从浮岛弹出的东西放在哪（需求 0195）', () => {
     const island = islandBoxOf({ edge: 'right', ratio: 1 }, VERTICAL, AREA);
     const anchor = { x: island.x + 3, y: island.y + island.height - 30, width: 28, height: 26 };
     expect(
-      islandPopoverPlacement({ edge: 'right', island, anchor, popup: POPUP, screen: SCREEN }),
+      popoverPlacement({ edge: 'right', bar: island, anchor, popup: POPUP, screen: SCREEN }),
     ).toEqual({ x: 708, y: 412 });
   });
 });

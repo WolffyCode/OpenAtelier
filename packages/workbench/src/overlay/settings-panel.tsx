@@ -1,4 +1,4 @@
-import { useText } from '@openatelier/ui';
+import { type PixelRect, type WindowEdge, prefersReducedMotion, useText } from '@openatelier/ui';
 import {
   useCallback,
   useLayoutEffect,
@@ -7,14 +7,12 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import type { Box, IslandEdge } from '../island/island-geometry.ts';
 import { messages } from '../messages.ts';
-import { prefersReducedMotion } from '../motion.ts';
 import { SettingsPage } from '../settings/settings-page.tsx';
-import { useUi, useUiStore } from '../ui-store.ts';
 import { useTrafficBandTop } from '../window-chrome/window-controls.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useSettingsEntry } from '../settings-entry.ts';
 import { OverlayFrame } from './overlay-frame.tsx';
+import { useOverlays, useOverlayStore } from './overlay-store.ts';
 import styles from './overlay.module.css';
 
 // 面板从齿轮长出来、缩回齿轮里（设置界面重新设计第 3.7 节）：从 0.42 倍放大、淡入 420 毫秒；缩回去 260 毫秒、先慢后快
@@ -30,7 +28,7 @@ const CENTER = 'center';
 const ISLAND_GAP_PX = 8;
 
 /** 从窗口那条边量到浮岛里侧再加 8：面板在这条边上至少要留这么多。窗口多大由样式算，这里只用浮岛交出来的框。 */
-const CLEARANCE_ON_EDGE: Readonly<Record<IslandEdge, (island: Box) => string>> = {
+const CLEARANCE_ON_EDGE: Readonly<Record<WindowEdge, (island: PixelRect) => string>> = {
   top: (island) => `${String(island.y + island.height + ISLAND_GAP_PX)}px`,
   left: (island) => `${String(island.x + island.width + ISLAND_GAP_PX)}px`,
   bottom: (island) => `calc(100vh - ${String(island.y - ISLAND_GAP_PX)}px)`,
@@ -42,8 +40,8 @@ const CLEARANCE_ON_EDGE: Readonly<Record<IslandEdge, (island: Box) => string>> =
  * 浮岛挪了、收成圆点、窗口变了大小，浮岛都会重新交框，面板跟着重新摆。
  */
 function usePanelClearance(): CSSProperties {
-  const island = useUi((state) => state.islandBox);
-  const edge = useUi((state) => state.islandPlacement.edge);
+  const island = useOverlays((state) => state.floatingBar.box);
+  const edge = useOverlays((state) => state.floatingBar.edge);
   const trafficBandTop = useTrafficBandTop();
   const clearance: Record<string, string> = {
     '--panel-clear-traffic': `${String(trafficBandTop)}px`,
@@ -56,7 +54,7 @@ function usePanelClearance(): CSSProperties {
 }
 
 /** 面板放大缩小的原点：齿轮（收成圆点时是圆点）的中心，按面板自己的左上角算；没有浮岛时从面板正中。 */
-function transformOriginOf(panel: DOMRect, origin: Box | null): string {
+function transformOriginOf(panel: DOMRect, origin: PixelRect | null): string {
   if (origin === null) {
     return CENTER;
   }
@@ -108,7 +106,7 @@ function playPanelMotion(
   parts: { readonly scrim: HTMLElement; readonly panel: HTMLElement },
   motion: {
     readonly isClosing: boolean;
-    readonly origin: Box | null;
+    readonly origin: PixelRect | null;
     readonly from: MotionFrame | null;
   },
 ): { readonly panel: Animation; readonly scrim: Animation } {
@@ -140,7 +138,7 @@ function usePanelMotion(input: {
   readonly onClosed: () => void;
 }): void {
   const { scrim, panel, isClosing, onClosed } = input;
-  const ui = useUiStore();
+  const overlays = useOverlayStore();
   // 上一段被换方向打断时停在哪：下一段从这里接着走
   const interrupted = useRef<MotionFrame | null>(null);
   useLayoutEffect(() => {
@@ -149,7 +147,11 @@ function usePanelMotion(input: {
     }
     const animations = playPanelMotion(
       { scrim, panel },
-      { isClosing, origin: ui.getState().settingsOrigin, from: interrupted.current },
+      {
+        isClosing,
+        origin: overlays.getState().floatingBar.settingsEntryBox,
+        from: interrupted.current,
+      },
     );
     interrupted.current = null;
     if (isClosing) {
@@ -162,7 +164,7 @@ function usePanelMotion(input: {
       animations.panel.cancel();
       animations.scrim.cancel();
     };
-  }, [ui, scrim, panel, isClosing, onClosed]);
+  }, [overlays, scrim, panel, isClosing, onClosed]);
 }
 
 /**
@@ -174,13 +176,13 @@ export function SettingsPanel(props: {
   readonly isClosing: boolean;
   readonly onClosed: () => void;
 }): ReactNode {
-  const { runtime } = useWorkbench();
+  const settings = useSettingsEntry();
   const text = useText(messages);
   const [scrim, setScrim] = useState<HTMLDivElement | null>(null);
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   usePanelMotion({ scrim, panel, isClosing: props.isClosing, onClosed: props.onClosed });
   const clearance = usePanelClearance();
-  const close = useCallback(() => runtime.settings.close(), [runtime]);
+  const close = useCallback(() => settings.close(), [settings]);
   return (
     <OverlayFrame
       label={text.settings}

@@ -7,13 +7,11 @@ import {
   type JumpFeature,
   type JumpFeatureState,
   type JumpLink,
-  type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import { formatMessage, type DisplayText, type TabId } from '@openatelier/sdk';
 import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import { useLinkActions } from './link-actions.ts';
 import {
   choiceOf,
@@ -36,6 +34,7 @@ import {
 } from './link-display.ts';
 import { useLinks, type LinkPanel } from './link-store.ts';
 import styles from './links.module.css';
+import { useCanvasRuntime, type CanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 type Text = ReturnType<typeof messages.pick>;
 
@@ -144,7 +143,7 @@ function noteText(note: MateNote, context: { readonly text: Text; readonly who: 
  */
 function MateCheck(props: { readonly spot: KindSpot; readonly mate: JumpFeatureState }): ReactNode {
   const { spot, mate } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const text = useText(messages);
   const display = useDisplayText();
   const actions = useLinkActions();
@@ -289,7 +288,7 @@ function ChoiceOption(props: {
 /** 展开的段里一种功能：有两种以上功能时上面写功能名，下面四个单选项。 */
 function KindChoices(props: { readonly spot: KindSpot; readonly isNamed: boolean }): ReactNode {
   const { spot } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const display = useDisplayText();
   const justSet = useLinks((state) => state.justSet);
   const focusRow = useLinks((state) => state.focusRow);
@@ -315,7 +314,7 @@ function KindChoices(props: { readonly spot: KindSpot; readonly isNamed: boolean
 /** 收起的段里一种功能一行：写选的是哪一项，同组的写跟谁一起。 */
 function KindSummary(props: { readonly spot: KindSpot; readonly isNamed: boolean }): ReactNode {
   const { spot } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const text = useText(messages);
   const display = useDisplayText();
   const featureRef = useFeatureRef(spot.state);
@@ -346,7 +345,7 @@ function KindSummary(props: { readonly spot: KindSpot; readonly isNamed: boolean
   );
 }
 
-function componentNameOf(runtime: WorkbenchRuntime, componentId: string): DisplayText {
+function componentNameOf(runtime: CanvasRuntime, componentId: string): DisplayText {
   const component = runtime.components.get(componentId);
   return component?.name ?? runtime.cardTypes.findByComponent(componentId)?.title ?? '';
 }
@@ -375,7 +374,7 @@ function sectionKindOf(
 /** 段头：展开收起的箭头、页签图标和名字、「· 当前」、原名或组件名；改过时右边「恢复默认」。页签面板的段头不能点。 */
 function SectionHead(props: SectionProps): ReactNode {
   const { tab, scope } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const text = useText(messages);
   const display = useDisplayText();
   const actions = useLinkActions();
@@ -435,7 +434,7 @@ function SectionHead(props: SectionProps): ReactNode {
 /** 一个页签一段：展开时每种功能一组单选项，收起时每种功能一行写选的是哪一项。 */
 function TabSection(props: SectionProps): ReactNode {
   const { tab, scope, features, isOpen } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const hoverSection = useLinks((state) => state.hoverSection);
   const isNamed = hasManyKinds(runtime, tab);
   const spots = features
@@ -469,7 +468,7 @@ function TabSection(props: SectionProps): ReactNode {
 
 function IncomingRow(props: { readonly link: JumpLink; readonly state: CanvasState }): ReactNode {
   const { link } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const text = useText(messages);
   const display = useDisplayText();
   const actions = useLinkActions();
@@ -503,7 +502,7 @@ function IncomingRow(props: { readonly link: JumpLink; readonly state: CanvasSta
 
 /** 「开到这张卡的」：别的卡上哪些页签的规则指着这张卡。 */
 function Incoming(props: { readonly state: CanvasState; readonly card: CardState }): ReactNode {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const text = useText(messages);
   const opensOf = useMemo(() => opensLookupOf(runtime), [runtime]);
   const incoming = linksOfCard(props.state, props.card.id, opensOf).incoming.filter(
@@ -533,7 +532,7 @@ function defaultOpenOf(card: CardState, tabs: readonly ContentTabState[]): Reado
  */
 export function PanelSections(props: { readonly scope: PanelScope }): ReactNode {
   const { scope } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const text = useText(messages);
   const look = useTabLook();
   const opensOf = useMemo(() => opensLookupOf(runtime), [runtime]);

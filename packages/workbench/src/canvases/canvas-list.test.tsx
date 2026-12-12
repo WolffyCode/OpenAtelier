@@ -18,7 +18,7 @@ import {
 
 // 当前画布的图标方块是项目蓝 --oa-project #3574f0
 const PROJECT_RGB = 'rgb(53, 116, 240)';
-// 从浮岛弹出的东西离浮岛 6（island-geometry.ts）
+// 从浮岛弹出的东西离浮岛 6（ui 的 edge-popover.ts 的 POPOVER_GAP）
 const POPOVER_GAP = 6;
 const TEN_CANVASES = 10;
 const MANY_CANVASES = 30;

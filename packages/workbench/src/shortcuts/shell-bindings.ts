@@ -8,8 +8,29 @@ import {
   type ShortcutBinding,
   type ShortcutOverrides,
 } from '@openatelier/sdk';
-import type { WorkbenchRuntime } from '@openatelier/client-core';
 import { useKeyboardSettings } from '@openatelier/ui';
+import type { KernelRuntime } from '../workbench-context.ts';
+
+// 外壳快捷键里不归画布的：全屏归窗口（Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理，需求 0025）；设置的
+// 两条（需求 0048）；藏起浮层归工作台，开着设置也能用（需求 0195）
+const NOT_ON_CANVAS = [
+  'toggleFullScreen',
+  'openSettings',
+  'searchSettings',
+  'hideOverlays',
+] as const;
+
+/** 作用在画布上的外壳快捷键。 */
+export type CanvasShortcut = Exclude<ShellShortcut, (typeof NOT_ON_CANVAS)[number]>;
+
+// 名字都从 SHELL_SHORTCUTS 的键里来，排掉不归画布的就是画布的
+function isCanvasShortcut(name: string): name is CanvasShortcut {
+  return !NOT_ON_CANVAS.some((each) => each === name);
+}
+
+/** 作用在画布上的外壳快捷键，按 sdk 里登记的先后；设置盖着画布时它们截下、不做事。 */
+export const CANVAS_SHORTCUTS: readonly CanvasShortcut[] =
+  Object.keys(SHELL_SHORTCUTS).filter(isCanvasShortcut);
 
 /** 外壳的一条快捷键放进某一层：生效的键按覆盖表算，接住时做 `run`。 */
 export function shellBinding(
@@ -25,7 +46,7 @@ export function shellBinding(
  * 插件登记的全局快捷键（需求 0089），跟外壳的全局键放在同一层：生效的键按覆盖表算，接住时调登记的 `run`（出错只记日志）。
  */
 export function pluginGlobalBindings(
-  runtime: WorkbenchRuntime,
+  runtime: KernelRuntime,
   overrides: ShortcutOverrides,
 ): ShortcutBinding[] {
   return runtime.shortcuts.globalShortcuts().map((shortcut) => ({

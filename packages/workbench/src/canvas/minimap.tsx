@@ -10,12 +10,22 @@ import {
   type CanvasState,
   type CardState,
   type MinimapProjection,
-  type WorkbenchRuntime,
   type WorldPoint,
   type WorldRect,
 } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
-import { cardColorValue, useText } from '@openatelier/ui';
+import {
+  beginPointerDrag,
+  type PixelRect,
+  cardColorValue,
+  type WindowEdge,
+  playEdgePopover,
+  popoverPlacement,
+  type PopoverPresence,
+  usePopoverPresence,
+  useShrinkIntoEdge,
+  useText,
+} from '@openatelier/ui';
 import {
   useLayoutEffect,
   useRef,
@@ -24,18 +34,14 @@ import {
   type ReactNode,
 } from 'react';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
-import { beginPointerDrag } from '../drag/pointer-drag.ts';
-import { islandPopoverPlacement, type Box, type IslandEdge } from '../island/island-geometry.ts';
-import { playIslandPopover } from '../island/island-motion.ts';
-import { useShrinkIntoIsland } from '../island/use-island-popover.ts';
-import { useIslandPresence, type IslandPresence } from '../island/use-island-presence.ts';
 import { messages } from '../messages.ts';
-import { useUi } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useCanvasUi } from './canvas-ui-store.ts';
+import { useOverlays } from '../overlay/overlay-store.ts';
 import { useIsCanvasCovered } from './canvas-cover.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import styles from './minimap.module.css';
 import { revealCard } from './reveal-card.ts';
+import { useCanvasRuntime, type CanvasRuntime } from './canvas-runtime.ts';
 
 // 小地图多大（设计第 3.6 节）
 const MINIMAP_SIZE = { width: 212, height: 132 } as const;
@@ -60,7 +66,7 @@ interface MinimapPalette {
 function paletteOf(
   element: Element,
   cards: readonly CardState[],
-  runtime: WorkbenchRuntime,
+  runtime: CanvasRuntime,
 ): MinimapPalette {
   const probe = document.createElement('span');
   element.parentElement?.append(probe);
@@ -147,8 +153,8 @@ function useMinimapDrawing(
   cards: readonly CardState[],
 ): void {
   const environment = useCanvasEnvironment();
-  const { runtime } = useWorkbench();
-  const focusedCardId = useUi((ui) => ui.focusedCardId);
+  const runtime = useCanvasRuntime();
+  const focusedCardId = useCanvasUi((ui) => ui.focusedCardId);
   const sceneRef = useRef<MinimapScene>({ cardsByZ: [], palette: undefined, focusedCardId });
   const requestDrawRef = useRef<() => void>(() => undefined);
   useLayoutEffect(() => {
@@ -250,15 +256,15 @@ function startMinimapGesture(
 // 浮岛的框还没量出来（刚打开的第一帧）：先不露面
 const NOT_PLACED_YET: CSSProperties = { visibility: 'hidden' };
 
-/** 小地图摆在哪：浮岛朝画布里那一侧，跟从浮岛弹出的菜单同一个摆法（`islandPopoverPlacement`），对着整条浮岛。 */
-function minimapStyleOf(islandBox: Box | null, edge: IslandEdge): CSSProperties {
-  if (islandBox === null) {
+/** 小地图摆在哪：浮岛朝画布里那一侧，跟从浮岛弹出的菜单同一个摆法（`popoverPlacement`），对着整条浮岛。 */
+function minimapStyleOf(barBox: PixelRect | null, edge: WindowEdge): CSSProperties {
+  if (barBox === null) {
     return NOT_PLACED_YET;
   }
-  const { x, y } = islandPopoverPlacement({
+  const { x, y } = popoverPlacement({
     edge,
-    island: islandBox,
-    anchor: islandBox,
+    bar: barBox,
+    anchor: barBox,
     popup: MINIMAP_SIZE,
     screen: { width: window.innerWidth, height: window.innerHeight },
   });
@@ -267,31 +273,31 @@ function minimapStyleOf(islandBox: Box | null, edge: IslandEdge): CSSProperties 
 
 /**
  * 小地图跟着浮岛（需求 0191、0196）：浮岛挪了、窗口变了，按浮岛此刻的框重摆；出来时从浮岛那一侧长出来，关开关时缩回去。
- * 它一直开着，不像菜单那样只在打开时摆一次（`usePlacedFromIsland`），所以位置每次都按 `islandBox` 算。
+ * 它一直开着，不像菜单那样只在打开时摆一次（`usePlacedPopover`），所以位置每次都按浮层此刻的框算。
  */
 function useMinimapPlacement(
   canvasRef: { readonly current: HTMLCanvasElement | null },
-  presence: IslandPresence,
+  presence: PopoverPresence,
 ): CSSProperties {
-  const islandBox = useUi((ui) => ui.islandBox);
-  const edge = useUi((ui) => ui.islandPlacement.edge);
+  const barBox = useOverlays((overlays) => overlays.floatingBar.box);
+  const edge = useOverlays((overlays) => overlays.floatingBar.edge);
   useLayoutEffect(() => {
     const element = canvasRef.current;
     if (element !== null) {
-      playIslandPopover(element, edge, true);
+      playEdgePopover(element, edge, true);
     }
   }, [canvasRef, edge]);
-  useShrinkIntoIsland(canvasRef, {
+  useShrinkIntoEdge(canvasRef, {
     edge,
     isClosing: presence.isClosing,
     onExited: presence.onExited,
   });
-  return minimapStyleOf(islandBox, edge);
+  return minimapStyleOf(barBox, edge);
 }
 
 function MinimapView(props: {
   readonly cards: readonly CardState[];
-  readonly presence: IslandPresence;
+  readonly presence: PopoverPresence;
 }): ReactNode {
   const text = useText(messages);
   const environment = useCanvasEnvironment();
@@ -319,10 +325,10 @@ function MinimapView(props: {
  * 开着、画布上有卡、没有放大的卡时才画；关开关时缩回浮岛；⌘\ 把浮岛收成圆点时、设置面板盖着画布时一起藏起来（设计第 10.5 节）。
  */
 export function Minimap(props: { readonly state: CanvasState }): ReactNode {
-  const isShown = useUi((ui) => ui.isMinimapShown);
-  const isHiddenWithIsland = useUi((ui) => ui.isIslandCollapsed);
+  const isShown = useCanvasUi((ui) => ui.isMinimapShown);
+  const isHiddenWithIsland = useOverlays((overlays) => overlays.floatingBar.isHidden);
   const isCovered = useIsCanvasCovered();
-  const presence = useIslandPresence(isShown);
+  const presence = usePopoverPresence(isShown);
   const { cards, maximizedCardId } = props.state;
   const isHidden =
     isHiddenWithIsland || isCovered || cards.length === 0 || maximizedCardId !== null;

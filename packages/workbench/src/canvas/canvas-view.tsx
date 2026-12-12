@@ -6,7 +6,18 @@ import {
   type CardState,
 } from '@openatelier/client-core';
 import type { CanvasId, CardId, TabId } from '@openatelier/sdk';
-import { joinClassNames, useKeyboardSettings, useModelState, useText } from '@openatelier/ui';
+import {
+  beginPointerDrag,
+  type DragHandlers,
+  joinClassNames,
+  MIDDLE_BUTTON,
+  type PointerDown,
+  PRIMARY_BUTTON,
+  useElementSize,
+  useKeyboardSettings,
+  useModelState,
+  useText,
+} from '@openatelier/ui';
 import {
   useCallback,
   useLayoutEffect,
@@ -23,15 +34,8 @@ import { CardFrame, type CardLayout } from '../card/card-frame.tsx';
 import { maximizedBoxOf } from '../card/maximize-motion.ts';
 import { cardIdAt, isInsideCard } from '../drag/card-element.ts';
 import { isPrimaryModifierHeld, useModifierHeldMarker } from '../drag/modifier-gesture.ts';
-import {
-  beginPointerDrag,
-  MIDDLE_BUTTON,
-  PRIMARY_BUTTON,
-  type DragHandlers,
-  type PointerDown,
-} from '../drag/pointer-drag.ts';
 import { CanvasIslandControls } from '../island/canvas-island-controls.tsx';
-import { islandBandInsets } from '../island/island-geometry.ts';
+import { useOverlays } from '../overlay/overlay-store.ts';
 import { EdgeBeacons } from '../links/edge-beacons.tsx';
 import { clearOfTrafficBand } from '../window-chrome/traffic-chip.ts';
 import { useTrafficBandTop } from '../window-chrome/window-controls.ts';
@@ -41,8 +45,7 @@ import { LinkStoreContext } from '../links/link-store.ts';
 import { useCanvasLinks } from '../links/use-link-events.ts';
 import { messages } from '../messages.ts';
 import { useHasAnyPlugin } from '../runtime-hooks.ts';
-import { useUi } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useCanvasUi } from './canvas-ui-store.ts';
 import { createArrivals, useCardArrivals } from './arrivals.ts';
 import { stopCameraFlight } from './camera-flight.ts';
 import { createCameraStore, type CameraStore } from './camera-store.ts';
@@ -55,7 +58,6 @@ import {
 import {
   useCameraPersistence,
   useDrawnCards,
-  useElementSize,
   restoreMaximized,
   useEscapeToRestore,
   useWorldTransform,
@@ -70,6 +72,7 @@ import { DragGhost, NewCardPreview } from './drop-preview.tsx';
 import { GridDots } from './grid-dots.tsx';
 import { useNewCardMenu } from './new-card-menu.ts';
 import { useZoomTierStore } from './zoom-tier.ts';
+import { useCanvasRuntime } from './canvas-runtime.ts';
 
 const REGION_ROLE = 'region';
 const ALERT_ROLE = 'alert';
@@ -107,7 +110,7 @@ function findCardOfTab(cards: readonly CardState[], tabId: TabId | null): CardSt
 function useKeptCardIds(state: CanvasState): ReadonlySet<CardId> {
   const liftedCardId = useDrag((drag) => drag.liftedCardId);
   const liftedTabId = useDrag((drag) => drag.liftedTabId);
-  const focusedCardId = useUi((ui) => ui.focusedCardId);
+  const focusedCardId = useCanvasUi((ui) => ui.focusedCardId);
   const tabSourceId = findCardOfTab(state.cards, liftedTabId)?.id ?? null;
   const { maximizedCardId } = state;
   return useMemo(() => {
@@ -122,12 +125,12 @@ function useKeptCardIds(state: CanvasState): ReadonlySet<CardId> {
  */
 function WorldLayer(props: { readonly state: CanvasState }): ReactNode {
   const { state } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const environment = useCanvasEnvironment();
   const worldRef = useRef<HTMLDivElement>(null);
   useWorldTransform(worldRef, environment.camera);
   const kept = useKeptCardIds(state);
-  const slidingCardIds = useUi((ui) => ui.slidingCardIds);
+  const slidingCardIds = useCanvasUi((ui) => ui.slidingCardIds);
   const drawn = useDrawnCards({
     runtime,
     canvasId: environment.canvasId,
@@ -242,7 +245,7 @@ function startModifierPan(
 
 /** 滚轮判断归谁要的：哪个系统（主修饰键是哪个）、放大着没有、选中的是哪张。用函数读最新的，滚轮的监听不用跟着重挂。 */
 function useWheelSituation(state: CanvasState): () => WheelSituation {
-  const focusedCardId = useUi((ui) => ui.focusedCardId);
+  const focusedCardId = useCanvasUi((ui) => ui.focusedCardId);
   const { platform } = useKeyboardSettings();
   const isMaximized = state.maximizedCardId !== null;
   const situationRef = useRef<WheelSituation>({
@@ -262,7 +265,7 @@ function usePanGestures(state: CanvasState): {
   readonly onPointerDown: (event: PointerEvent<HTMLDivElement>) => void;
 } {
   const { areaRef, camera } = useCanvasEnvironment();
-  const focusCard = useUi((ui) => ui.focusCard);
+  const focusCard = useCanvasUi((ui) => ui.focusCard);
   const { platform } = useKeyboardSettings();
   const cardActions = useCardActions();
   useModifierHeldMarker(areaRef);
@@ -314,7 +317,7 @@ function CanvasArea(props: {
   const text = useText(messages);
   const openNewCardMenu = useNewCardMenu();
   const { areaRef, canvasId, camera, canvas } = useCanvasEnvironment();
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const situation = useWheelSituation(state);
   const restoreMaximizedCard = useCallback(
     () => restoreMaximized(canvas, (message, error) => runtime.reportError(message, error)),
@@ -366,17 +369,13 @@ function useCanvasEnvironmentValue(
   const areaSize = useElementSize(areaRef);
   // 一张画布一份镜头，从模型里记的那个开始；切画布时整个画布视图换掉，镜头跟着换
   const [camera] = useState(() => createCameraStore(canvas.getState().camera));
-  const islandEdge = useUi((ui) => ui.islandPlacement.edge);
-  const isIslandCollapsed = useUi((ui) => ui.isIslandCollapsed);
+  const barInsets = useOverlays((overlays) => overlays.floatingBar.insets);
   const viewInsetTop = useTrafficBandTop();
   const zoomTier = useZoomTierStore(camera, areaRef);
   const [arrivals] = useState(() => createArrivals());
   useCardArrivals(canvas, arrivals);
   return useMemo(() => {
-    const insets = clearOfTrafficBand(
-      islandBandInsets(islandEdge, isIslandCollapsed),
-      viewInsetTop,
-    );
+    const insets = clearOfTrafficBand(barInsets, viewInsetTop);
     return {
       canvasId,
       canvas,
@@ -389,18 +388,7 @@ function useCanvasEnvironmentValue(
       viewInsetTop,
       arrivals,
     };
-  }, [
-    canvasId,
-    canvas,
-    areaSize,
-    areaRef,
-    camera,
-    islandEdge,
-    isIslandCollapsed,
-    zoomTier,
-    viewInsetTop,
-    arrivals,
-  ]);
+  }, [canvasId, canvas, areaSize, areaRef, camera, barInsets, zoomTier, viewInsetTop, arrivals]);
 }
 
 /**
@@ -413,7 +401,7 @@ export function CanvasView(props: {
   readonly areaClassName?: string | undefined;
 }): ReactNode {
   const { canvasId, canvas } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const state = useModelState(canvas);
   const areaRef = useRef<HTMLDivElement>(null);
   const environment = useCanvasEnvironmentValue(canvasId, canvas, areaRef);

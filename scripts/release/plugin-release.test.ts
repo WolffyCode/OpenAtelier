@@ -22,7 +22,7 @@ import {
   productManifestSchema,
   type ReleaseIndex,
 } from '@openatelier/protocol';
-import { z } from '@openatelier/sdk';
+import { PLUGIN_API_LEVELS, z } from '@openatelier/sdk';
 import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { packagePlugin } from '../plugins/packaging.ts';
@@ -67,10 +67,13 @@ const DEMO_IDS = Object.keys(DEMOS);
 const SERVICE = 'openatelier.demo-service';
 const CARD = 'openatelier.demo-card';
 const SERVICE_SOURCE = 'plugins/demo-service/src/host/index.ts';
-/** 两边都是第 2 级接口的软件：两个 demo 的 minApp 就是它（没有 hostPluginApi 的旧版本装不了，见 plugin-entries.test.ts）。 */
-const LEVEL_TWO_APP = appEntryFixture('0.0.0-beta', {
-  pluginApi: { level: 2, minLevel: 2 },
-  hostPluginApi: { level: 2, minLevel: 2 },
+/**
+ * 认这一版接口级别的软件：两个 demo 照现在的级别打包，minApp 就是它（没有 hostPluginApi 的旧版本装不了，见
+ * plugin-entries.test.ts）。
+ */
+const CURRENT_LEVEL_APP = appEntryFixture('0.0.0-beta', {
+  pluginApi: PLUGIN_API_LEVELS.page,
+  hostPluginApi: PLUGIN_API_LEVELS.host,
 });
 const INDEX_TIME = new Date('2026-12-12T09:00:00.000Z');
 /** 构建两个真插件，负载高时也给够。 */
@@ -173,7 +176,7 @@ async function publishAll(
 
 /** 软件 0.0.0-beta 已经从 alpha 现在的提交发过：临时仓库里软件算出来的也是这一版，plan 判「没改」。 */
 function seedAppAtAlpha(store: FakeReleaseStore, repository: string): void {
-  seedApp(store, LEVEL_TWO_APP, git(repository, 'rev-parse', 'alpha'));
+  seedApp(store, CURRENT_LEVEL_APP, git(repository, 'rev-parse', 'alpha'));
 }
 
 /** 照 index 那一步重算一份总清单。 */
@@ -440,7 +443,7 @@ describe('〔流水线〕发插件', () => {
         tag: serviceTag,
         kind: 'system',
         hasHost: true,
-        minApp: LEVEL_TWO_APP.version,
+        minApp: CURRENT_LEVEL_APP.version,
         files: {
           any: {
             name: pluginPackageNameOf(SERVICE, '0.0.0-beta'),
@@ -451,7 +454,7 @@ describe('〔流水线〕发插件', () => {
       });
       expect(betaOf(v0, CARD)).toMatchObject({
         kind: 'official',
-        minApp: LEVEL_TWO_APP.version,
+        minApp: CURRENT_LEVEL_APP.version,
         requires: { plugins: { [SERVICE]: { minVersion: '0.0.0-beta', optional: false } } },
       });
 
@@ -483,7 +486,7 @@ describe('〔流水线〕发插件', () => {
         '0.0.0-beta',
         '0.0.1-beta',
       ]);
-      expect(allWithdrawn.app.beta?.version).toBe(LEVEL_TWO_APP.version);
+      expect(allWithdrawn.app.beta?.version).toBe(CURRENT_LEVEL_APP.version);
     },
     PIPELINE_TIMEOUT_MS,
   );

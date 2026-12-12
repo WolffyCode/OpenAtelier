@@ -12,7 +12,6 @@ import {
 } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { messages } from '../messages.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import { kindCountOf, useTabLook } from './link-display.ts';
 import { PickBar } from './link-layer.tsx';
 import { PanelSections, type PanelScope } from './link-sections.tsx';
@@ -28,6 +27,7 @@ import {
 } from './panel-placement.ts';
 import { useFrameLoop } from './use-frame-loop.ts';
 import { useLinkDismiss } from './use-link-dismiss.ts';
+import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 const DIALOG_ROLE = 'dialog';
 const MANUAL_POPOVER = 'manual';
@@ -126,7 +126,7 @@ function PanelHead(props: { readonly scope: PanelScope }): ReactNode {
   const text = useText(messages);
   const look = useTabLook();
   const closePanel = useLinks((state) => state.closePanel);
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const isWholeCard = panel.kind === 'card';
   // 两段以上才说「点页签展开或收起」：只有一段时没什么可收的
   const hasSections = isWholeCard && tabs.filter((tab) => kindCountOf(runtime, tab) > 0).length > 1;

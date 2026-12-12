@@ -3,14 +3,13 @@ import {
   tidyTabAlias,
   type TabDisplay,
   type TabState,
-  type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import { formatMessage, type DisplayText } from '@openatelier/sdk';
 import { useDisplayText } from '@openatelier/ui';
 import { useCallback, useSyncExternalStore } from 'react';
 import { messages } from '../messages.ts';
 import { useTabContent } from '../runtime-hooks.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useWorkbench, type KernelRuntime } from '../workbench-context.ts';
 
 const FALLBACK_ICON = 'square';
 const BLANK_TAB_ICON = 'layout-grid';
@@ -22,11 +21,7 @@ const reportedFailures = new Set<string>();
  * 页签条上显示的标题、图标、未保存标记；空白页签由外壳给，组件给不出来时用卡片类型的顶上。显示的名字别名优先
  * （需求 0151），外壳每个写页签名字的地方都经这里，`originalTitle` 是不看别名的原名。
  */
-export function readTabDisplay(
-  runtime: WorkbenchRuntime,
-  tab: TabState,
-  state: unknown,
-): TabDisplay {
+export function readTabDisplay(runtime: KernelRuntime, tab: TabState, state: unknown): TabDisplay {
   if (tab.kind === 'blank') {
     const title = messages.ref('blankTab');
     return { title, originalTitle: title, alias: null, icon: BLANK_TAB_ICON, isDirty: false };
@@ -72,7 +67,7 @@ export function tabHoverText(
 }
 
 /** 页签现在的状态（模型没建好时是 `undefined`）。 */
-export function currentTabState(runtime: WorkbenchRuntime, tab: TabState): unknown {
+export function currentTabState(runtime: KernelRuntime, tab: TabState): unknown {
   const content = runtime.tabContent(tab.id);
   return content?.status === 'ready' ? content.model.getState() : undefined;
 }

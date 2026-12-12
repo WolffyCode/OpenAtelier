@@ -2,7 +2,7 @@ import type { CanvasSummary } from '@openatelier/client-core';
 import { formatMessage, type CanvasId } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import { messages } from '../messages.ts';
-import { useUi, type MenuEntry, type MenuRequest } from '../ui-store.ts';
+import { type MenuEntry, type MenuRequest, useOverlays } from '../overlay/overlay-store.ts';
 import { useCanvasDeletion } from './canvas-actions.ts';
 
 interface CanvasMenuInput {
@@ -69,7 +69,7 @@ export function useCanvasMenu(
   openEditor: (canvasId: CanvasId) => void,
 ): (opening: CanvasMenuOpening) => void {
   const text = useText(messages);
-  const openMenu = useUi((state) => state.openMenu);
+  const openMenu = useOverlays((state) => state.openMenu);
   const deletion = useCanvasDeletion();
   return ({ canvas, anchor, target }) => {
     const menu = canvasMenuOf({

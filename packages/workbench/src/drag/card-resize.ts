@@ -8,7 +8,7 @@ import {
   type WorldRect,
 } from '@openatelier/client-core';
 import { MIN_CARD_SIZE, type KeyboardPlatform } from '@openatelier/sdk';
-import { useKeyboardSettings } from '@openatelier/ui';
+import { beginPointerDrag, useKeyboardSettings } from '@openatelier/ui';
 import { useCallback, type PointerEvent } from 'react';
 import type { CardActions } from '../card/card-actions.ts';
 import {
@@ -19,7 +19,6 @@ import {
 } from '../canvas/canvas-environment.ts';
 import { useDragStore } from '../canvas/drag-store.ts';
 import { closestCardElement, placeCardElement } from './card-element.ts';
-import { beginPointerDrag } from './pointer-drag.ts';
 import { edgesOfRect, rectOfEdges, resizedEdges } from './resize-geometry.ts';
 import { SnapSession } from './snap-guides.ts';
 

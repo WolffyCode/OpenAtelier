@@ -1,5 +1,5 @@
 // 设置页面（需求 0048、0052、0117、0235）：真的工作台，系统的设置页签。「插件」页签的由 K11 重写（需求 0251）
-import { RemoteError } from '@openatelier/sdk';
+import { PLUGIN_API_LEVELS, RemoteError } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
@@ -21,6 +21,9 @@ import { renderWithPlugins } from './workbench-testing.tsx';
 
 const OPEN_SETTINGS = '打开设置，再按一次回来';
 
+// 「关于」里写的是页面这一侧的级别
+const PAGE_API = PLUGIN_API_LEVELS.page;
+
 describe('系统的设置页签（需求 0048）', () => {
   test('系统组是「通用」「外观」「快捷键」「插件」，「组件」暂时为空；「通用」的「关于」写着版本、接口级别和许可证', async () => {
     await openSettings();
@@ -31,7 +34,7 @@ describe('系统的设置页签（需求 0048）', () => {
     await expect.element(card('通用').getByText('版本')).toBeVisible();
     expect(rowText('通用', '版本')).toBe('版本现在装着的是哪一版。1.2.0release');
     expect(rowText('通用', '插件接口')).toBe(
-      '插件接口软件认第几级的插件接口。第 2 级，还认第 2 级起的插件',
+      `插件接口软件认第几级的插件接口。第 ${String(PAGE_API.level)} 级，还认第 ${String(PAGE_API.minLevel)} 级起的插件`,
     );
     expect(card('通用').getByText('构建', { exact: true }).elements()).toHaveLength(0);
     expect(rowText('通用', '许可证')).toBe('许可证开源，可以自由使用、修改和分发。Apache-2.0');

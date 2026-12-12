@@ -3,7 +3,7 @@ import { useEffect, type ReactNode } from 'react';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { renderInWorkbench } from '../testing.tsx';
-import { useUi, type MenuEntry, type UiState } from '../ui-store.ts';
+import { useOverlays, type MenuEntry, type OverlayState } from './overlay-store.ts';
 import { OverlayLayer } from './overlay-layer.tsx';
 import { fitIntoWindow } from './popover-position.ts';
 
@@ -21,8 +21,8 @@ function item(id: string, label: string, onSelect: () => void): MenuEntry {
   return { kind: 'item', id, label, onSelect };
 }
 
-function OverlayHost(props: { readonly onReady: (ui: UiState) => void }): ReactNode {
-  const ui = useUi((state) => state);
+function OverlayHost(props: { readonly onReady: (ui: OverlayState) => void }): ReactNode {
+  const ui = useOverlays((state) => state);
   const { onReady } = props;
   useEffect(() => onReady(ui), [onReady, ui]);
   return (
@@ -34,10 +34,10 @@ function OverlayHost(props: { readonly onReady: (ui: UiState) => void }): ReactN
 }
 
 /** 渲染浮层和一个「外面」按钮；返回往浮层里放菜单、确认框、提示的那份界面状态。 */
-async function renderOverlay(): Promise<UiState> {
+async function renderOverlay(): Promise<OverlayState> {
   // 菜单宽 300：窗口要够宽，弹层才会真的落在锚点上，而不是被挤回窗口里
   await page.viewport(OVERLAY_VIEWPORT.width, OVERLAY_VIEWPORT.height);
-  let ui: UiState | undefined;
+  let ui: OverlayState | undefined;
   const { runtime, unmount } = await renderInWorkbench(
     <OverlayHost
       onReady={(ready) => {
@@ -56,14 +56,14 @@ async function renderOverlay(): Promise<UiState> {
 }
 
 function openMenuWith(
-  ui: UiState,
+  ui: OverlayState,
   entries: readonly MenuEntry[],
   anchor = { x: 200, y: 150 },
 ): void {
   ui.openMenu({ anchor, label: MENU_LABEL, entries });
 }
 
-function askToConfirm(ui: UiState, onConfirm: () => void, isDanger = true): void {
+function askToConfirm(ui: OverlayState, onConfirm: () => void, isDanger = true): void {
   ui.askToConfirm({
     title: '真要这样？',
     body: '这步不能撤销',

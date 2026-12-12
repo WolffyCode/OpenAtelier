@@ -16,11 +16,10 @@ import { useEditMenu } from './overlay/edit-menu.ts';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { SettingsPanel, useSettingsPanelPhase } from './overlay/settings-panel.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
-import { useSettingsState } from './runtime-hooks.ts';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
-import { createUiStore, UiStoreContext } from './ui-store.ts';
+import { useIsSettingsOpen } from './settings-entry.ts';
 import { WindowChrome } from './window-chrome/window-chrome.tsx';
-import { WorkbenchContext } from './workbench-context.ts';
+import { createWorkbenchStores, WorkbenchProviders } from './workbench-providers.tsx';
 import styles from './workbench.module.css';
 
 /** {@link Workbench} 的参数。 */
@@ -41,8 +40,7 @@ export interface WorkbenchProps {
  * 自己那几层快捷键和窗口上听的键都让给面板。
  */
 function CanvasAndSettings(): ReactNode {
-  const { isOpen } = useSettingsState();
-  const panel = useSettingsPanelPhase(isOpen);
+  const panel = useSettingsPanelPhase(useIsSettingsOpen());
   return (
     <>
       <CanvasCoverContext value={panel.isShown}>
@@ -72,9 +70,9 @@ function BrowserFallbacks(props: { readonly rootRef: RefObject<HTMLElement | nul
  */
 export function Workbench(props: WorkbenchProps): ReactNode {
   const { runtime, locale, platform } = props;
-  const uiStore = useMemo(
+  const stores = useMemo(
     () =>
-      createUiStore({
+      createWorkbenchStores({
         islandPlacement: readIslandPlacement((message, error) =>
           runtime.reportError(message, error),
         ),
@@ -82,33 +80,30 @@ export function Workbench(props: WorkbenchProps): ReactNode {
       }),
     [runtime],
   );
-  const services = useMemo(() => ({ runtime, platform }), [runtime, platform]);
   const windowRef = useRef<HTMLDivElement>(null);
   const [islandSlot, setIslandSlot] = useState<HTMLElement | null>(null);
   return (
     <LocaleProvider locale={locale}>
-      <WorkbenchContext value={services}>
-        <UiStoreContext value={uiStore}>
-          <AppUpdateContext value={props.appUpdate}>
-            <IslandSlotContext value={islandSlot}>
-              <WorkbenchShortcuts
-                keyboard={props.keyboard}
-                onRecordingChange={props.onRecordingChange}
-              >
-                <div ref={windowRef} className={styles.window}>
-                  <CanvasAndSettings />
-                  <Island className={styles.islandLayer} slotRef={setIslandSlot} />
-                  <WindowChrome />
-                  <PersistenceBanner />
-                  <OverlayLayer />
-                  <OpenFeedback />
-                  <BrowserFallbacks rootRef={windowRef} />
-                </div>
-              </WorkbenchShortcuts>
-            </IslandSlotContext>
-          </AppUpdateContext>
-        </UiStoreContext>
-      </WorkbenchContext>
+      <WorkbenchProviders runtime={runtime} platform={platform} stores={stores}>
+        <AppUpdateContext value={props.appUpdate}>
+          <IslandSlotContext value={islandSlot}>
+            <WorkbenchShortcuts
+              keyboard={props.keyboard}
+              onRecordingChange={props.onRecordingChange}
+            >
+              <div ref={windowRef} className={styles.window}>
+                <CanvasAndSettings />
+                <Island className={styles.islandLayer} slotRef={setIslandSlot} />
+                <WindowChrome />
+                <PersistenceBanner />
+                <OverlayLayer />
+                <OpenFeedback />
+                <BrowserFallbacks rootRef={windowRef} />
+              </div>
+            </WorkbenchShortcuts>
+          </IslandSlotContext>
+        </AppUpdateContext>
+      </WorkbenchProviders>
     </LocaleProvider>
   );
 }

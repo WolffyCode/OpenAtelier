@@ -3,7 +3,7 @@ import { IconButton, useText } from '@openatelier/ui';
 import type { MouseEvent, ReactNode } from 'react';
 import { LinkButton } from '../links/link-button.tsx';
 import { messages } from '../messages.ts';
-import { useUi } from '../ui-store.ts';
+import { useOverlays } from '../overlay/overlay-store.ts';
 import { useCardActions } from './card-actions.ts';
 import { fitHeaderButtons, type OptionalHeaderButton } from './header-fit.ts';
 
@@ -54,9 +54,9 @@ export function CardHeaderButtons(props: {
   const { card } = props;
   const text = useText(messages);
   const actions = useCardActions();
-  const openMenu = useUi((state) => state.openMenu);
-  const closeMenu = useUi((state) => state.closeMenu);
-  const openedBy = useUi((state) => state.menu?.opener);
+  const openMenu = useOverlays((state) => state.openMenu);
+  const closeMenu = useOverlays((state) => state.closeMenu);
+  const openedBy = useOverlays((state) => state.menu?.opener);
   const byId = useCardButtonActions(card, props.isMaximized);
   const { shown, folded } = fitHeaderButtons(props.width, props.stripWidth);
   // 「⋯」点一下开、再点一下关

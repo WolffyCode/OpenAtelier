@@ -1,5 +1,5 @@
+import { isPointerDragging } from '@openatelier/ui';
 import { useEffect, type RefObject } from 'react';
-import { isPointerDragging } from '../drag/pointer-drag.ts';
 
 /**
  * 设置里横着排的那一排卡上，这一下滚轮归谁（需求 0082）：

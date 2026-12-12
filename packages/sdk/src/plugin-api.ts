@@ -5,11 +5,13 @@ import type { ReleaseChannel } from './version.ts';
 /**
  * 插件接口级别的范围，主机内核、页面内核各一个，都从 2 起（需求 0238）：插件在运行时绑到的所有东西（`sdk`、`ui` 的导出、
  * 共享模块的大版本、内核服务的契约、清单格式里能写的东西）合起来一个整数。插件能不能在这个软件上跑只看它，不看软件版本号。
- * 追加了任何一样就把那一侧的 `level` 加一；删了、改了也加一，并把 `minLevel` 抬到新级别。
+ * 追加了任何一样就把那一侧的 `level` 加一；删了、改了也加一，并把 `minLevel` 抬到新级别。两次发版之间不管合进几份追加，
+ * 那一侧只涨一次（同一个级别还没发出去，后合的看到已经涨过就不再涨）；删了、改了的照样把 `minLevel` 抬到这一级。
+ * 页面那一侧 2 → 3：`ui` 加了指针拖动、动效、元素尺寸、贴边弹出物（需求 0263）。
  */
 export const PLUGIN_API_LEVELS = {
   host: { level: 2, minLevel: 2 },
-  page: { level: 2, minLevel: 2 },
+  page: { level: 3, minLevel: 2 },
 } as const satisfies Readonly<Record<'host' | 'page', PluginApiRange>>;
 
 /**

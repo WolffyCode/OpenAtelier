@@ -1,10 +1,9 @@
 import type { CanvasId } from '@openatelier/sdk';
 import type { PlaceMenu } from '@openatelier/ui';
 import { useCallback, useState, type ReactNode, type RefObject } from 'react';
+import { type WindowEdge, placeFromBar } from '@openatelier/ui';
 import { CanvasList } from '../canvases/canvas-list.tsx';
 import { OpenCanvasEditor } from '../canvases/open-canvas-editor.tsx';
-import type { IslandEdge } from './island-geometry.ts';
-import { placeFromIsland } from './place-from-island.ts';
 import { UpdatePanel } from './update-panel.tsx';
 import type { IslandUpdate } from './use-island-update.ts';
 
@@ -81,7 +80,7 @@ export function IslandPanelView(props: {
   readonly canvasButtonRef: RefObject<HTMLElement | null>;
   readonly updateButtonRef: RefObject<HTMLElement | null>;
   readonly update: IslandUpdate;
-  readonly edge: IslandEdge;
+  readonly edge: WindowEdge;
 }): ReactNode {
   const { panels, barRef, canvasButtonRef, updateButtonRef, edge } = props;
   const { panel } = panels;
@@ -90,8 +89,7 @@ export function IslandPanelView(props: {
   }
   const openerRef = panel.kind === 'update' ? updateButtonRef : canvasButtonRef;
   // 弹出时才去拿浮岛和按钮：面板打开的那一刻它们一定已经画出来了
-  const place: PlaceMenu = (popup) =>
-    placeFromIsland(barRef.current, openerRef.current, edge)(popup);
+  const place: PlaceMenu = (popup) => placeFromBar(barRef.current, openerRef.current, edge)(popup);
   if (panel.kind === 'update') {
     const { entry, view, install } = props.update;
     if (entry === undefined) {

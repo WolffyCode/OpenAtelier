@@ -1,10 +1,11 @@
 import type { CanvasListHandle, CanvasSummary } from '@openatelier/client-core';
 import { formatMessage, type CanvasId } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
-import { useUi } from '../ui-store.ts';
+import { useOverlays } from '../overlay/overlay-store.ts';
 import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useSettingsEntry } from '../settings-entry.ts';
+import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 /** 画布面板里填好的名字和图标。 */
 export interface CanvasLook {
@@ -47,7 +48,8 @@ async function applyLook(
 
 /** 切换、新建、改名换图标、调顺序。 */
 export function useCanvasCommands(): CanvasCommands {
-  const { canvasList, settings } = useWorkbench().runtime;
+  const { canvasList } = useCanvasRuntime();
+  const settings = useSettingsEntry();
   const reportFailure = useReportFailure();
   return {
     // 设置开着时点画布、新建画布都是要回到画布（需求 0048）
@@ -83,10 +85,10 @@ export function useCanvasCommands(): CanvasCommands {
  * 那一份；还没到期但存储那边已经没了（别的页面接管了编辑、重新读过存储），点「撤销」只说撤销不了，不放回一张空画布。
  */
 export function useCanvasDeletion(): CanvasDeletion {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const text = useText(messages);
-  const showActionToast = useUi((state) => state.showActionToast);
-  const showToast = useUi((state) => state.showToast);
+  const showActionToast = useOverlays((state) => state.showActionToast);
+  const showToast = useOverlays((state) => state.showToast);
   const reportFailure = useReportFailure();
   // 打开着的画布看模型；没打开过的看存储读出来的布局
   const cardCountOf = (canvasId: CanvasId): number =>

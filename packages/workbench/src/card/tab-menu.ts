@@ -5,7 +5,6 @@ import {
   type TabContent,
   type TabDisplay,
   type TabState,
-  type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import {
   formatMessage,
@@ -18,11 +17,11 @@ import { useCallback } from 'react';
 import { useLinks } from '../links/link-store.ts';
 import { messages } from '../messages.ts';
 import { useShortcutLabeler } from '../shortcuts/shell-bindings.ts';
-import { useUi, type MenuEntry } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { type MenuEntry, useOverlays } from '../overlay/overlay-store.ts';
 import { useCardActions, type CardActions } from './card-actions.ts';
 import { useCardButtonActions, type CardButtonActions } from './header-buttons.tsx';
-import { currentTabState, readTabDisplay } from './tab-display.ts';
+import { currentTabState, readTabDisplay } from '../component-host/tab-display.ts';
+import { useCanvasRuntime, type CanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 const SEPARATOR: MenuEntry = { kind: 'separator' };
 const LINK_ICON = 'link';
@@ -39,7 +38,7 @@ export type OpenTabMenu = (
 /** 拼菜单要用的东西，打开菜单那一刻取。 */
 interface MenuContext {
   readonly card: CardState;
-  readonly runtime: WorkbenchRuntime;
+  readonly runtime: CanvasRuntime;
   readonly actions: CardActions;
   readonly buttons: CardButtonActions;
   readonly text: ReturnType<typeof messages.pick>;
@@ -200,14 +199,14 @@ function tabMenuEntries(context: MenuContext, tab: TabState): MenuEntry[] {
  * 页签上、单页签的标题上、标题栏空白处和按钮上都出它（后两处是当前页签的）。
  */
 export function useTabMenu(card: CardState, isMaximized: boolean): OpenTabMenu {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const text = useText(messages);
   const display = useDisplayText();
   const actions = useCardActions();
   const buttons = useCardButtonActions(card, isMaximized);
   const labelOf = useShortcutLabeler();
   const openPanel = useLinks((state) => state.openPanel);
-  const openMenu = useUi((state) => state.openMenu);
+  const openMenu = useOverlays((state) => state.openMenu);
   return useCallback<OpenTabMenu>(
     (tab, anchor, target) => {
       const tabDisplay = readTabDisplay(runtime, tab, currentTabState(runtime, tab));

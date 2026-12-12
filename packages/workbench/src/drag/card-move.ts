@@ -6,12 +6,18 @@ import {
   type WorldRect,
 } from '@openatelier/client-core';
 import { formatMessage, type CardId, type KeyboardPlatform } from '@openatelier/sdk';
-import { useKeyboardSettings, useText } from '@openatelier/ui';
+import {
+  beginPointerDrag,
+  type DragHandlers,
+  prefersReducedMotion,
+  useKeyboardSettings,
+  useText,
+} from '@openatelier/ui';
 import { useCallback, type PointerEvent } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { flyMergeStrip } from '../card/arrival-motion.ts';
 import type { CardActions } from '../card/card-actions.ts';
-import { useTabTitleText } from '../card/tab-display.ts';
+import { useTabTitleText } from '../component-host/tab-display.ts';
 import {
   areaOriginOf,
   isInArea,
@@ -21,7 +27,6 @@ import {
 } from '../canvas/canvas-environment.ts';
 import { moveGhost, useDragStore, type DragState } from '../canvas/drag-store.ts';
 import { messages } from '../messages.ts';
-import { prefersReducedMotion } from '../motion.ts';
 import { cardElementIn, closestCardElement, placeCardElement } from './card-element.ts';
 import { EdgePan } from './edge-pan.ts';
 import { HeaderDwell } from './header-dwell.ts';
@@ -31,7 +36,6 @@ import {
   measureHeaderTargets,
   type HeaderTarget,
 } from './header-targets.ts';
-import { beginPointerDrag, type DragHandlers } from './pointer-drag.ts';
 import { SnapSession } from './snap-guides.ts';
 
 // 目标卡页签条里标出插到哪的那根竖线（card/tab-strip.tsx）

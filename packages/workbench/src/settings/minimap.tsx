@@ -5,7 +5,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { beginPointerDrag } from '../drag/pointer-drag.ts';
+import { beginPointerDrag } from '@openatelier/ui';
 import styles from './settings.module.css';
 
 const PERCENT = 100;

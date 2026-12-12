@@ -14,7 +14,8 @@ import { useText } from '@openatelier/ui';
 import { useMemo } from 'react';
 import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
-import { useUi, type MenuEntry } from '../ui-store.ts';
+import { type MenuEntry, useOverlays } from '../overlay/overlay-store.ts';
+import { useCanvasUi } from './canvas-ui-store.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { showAllCards } from './reveal-card.ts';
 
@@ -76,8 +77,8 @@ function movesFrom(cards: readonly CardState[], rects: ReadonlyMap<CardId, World
 export function useArrangeCards(): ArrangeCards {
   const environment = useCanvasEnvironment();
   const text = useText(messages);
-  const slideCards = useUi((state) => state.slideCards);
-  const showActionToast = useUi((state) => state.showActionToast);
+  const slideCards = useCanvasUi((state) => state.slideCards);
+  const showActionToast = useOverlays((state) => state.showActionToast);
   const reportFailure = useReportFailure();
   return useMemo(() => {
     const { canvas } = environment;

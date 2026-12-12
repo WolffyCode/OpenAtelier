@@ -8,7 +8,7 @@ import {
   type ResizeEdge,
   type WorldRect,
 } from '@openatelier/client-core';
-import { useText } from '@openatelier/ui';
+import { PRIMARY_BUTTON, useText } from '@openatelier/ui';
 import {
   memo,
   useCallback,
@@ -23,13 +23,12 @@ import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-e
 import { useDrag } from '../canvas/drag-store.ts';
 import { useCardMove } from '../drag/card-move.ts';
 import { useCardResize } from '../drag/card-resize.ts';
-import { PRIMARY_BUTTON } from '../drag/pointer-drag.ts';
 import { useTabDrag } from '../drag/tab-drag.ts';
 import { messages } from '../messages.ts';
-import { SLIDE_MS, useUi } from '../ui-store.ts';
+import { SLIDE_MS, useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { useCardEnterMotion } from './arrival-motion.ts';
 import { useCardActions, type CardActions } from './card-actions.ts';
-import { CardBox } from './card-box.tsx';
+import { CardBox } from '../component-host/card-box.tsx';
 import { CardSummary } from './card-summary.tsx';
 import styles from './card.module.css';
 import { CardHeaderButtons } from './header-buttons.tsx';
@@ -250,7 +249,7 @@ function useFrameGestures(
   const environment = useCanvasEnvironment();
   const startMove = useCardMove(card, actions);
   const openTabMenu = useTabMenu(card, layout.isMaximized);
-  const focusCard = useUi((state) => state.focusCard);
+  const focusCard = useCanvasUi((state) => state.focusCard);
   // 档在事件里现读：换档不让卡框重画（canvas/zoom-tier.ts）
   const isZoomedOut = (): boolean => !layout.isMaximized && environment.zoomTier.get() !== 'full';
   return {
@@ -293,7 +292,7 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
   const { card, layout } = props;
   const text = useText(messages);
   const actions = useCardActions();
-  const isFocused = useUi((state) => state.focusedCardId === card.id);
+  const isFocused = useCanvasUi((state) => state.focusedCardId === card.id);
   const isLifted = useDrag((state) => state.liftedCardId === card.id);
   const isMergeTarget = useDrag((state) => state.mergeTargetId === card.id);
   const gestures = useFrameGestures(card, layout, actions);

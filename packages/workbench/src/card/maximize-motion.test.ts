@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { islandBandInsets } from '../island/island-geometry.ts';
+import { NO_INSETS } from '../overlay/overlay-store.ts';
 import { maximizedBoxOf, maximizeKeyframes } from './maximize-motion.ts';
 
 const FRAMES = {
@@ -47,17 +47,22 @@ describe('放大、还原的过渡', () => {
 
 describe('放大的卡铺在哪（需求 0195）', () => {
   const AREA = { width: 1000, height: 600 };
+  // 浮岛横着贴边让开 56、竖着贴边让开 58（island-geometry.ts 的 islandBandInsets）
+  const HORIZONTAL_BAND = 56;
+  const VERTICAL_BAND = 58;
 
-  test('浮岛在下边、上边让开那一边 56，竖着贴在左边、右边让开那一边 58', () => {
-    expect(maximizedBoxOf(AREA, islandBandInsets('bottom', false))).toEqual(BOTTOM_ISLAND_BOX);
-    expect(maximizedBoxOf(AREA, islandBandInsets('top', false))).toEqual({
+  test('让开下边、上边、左边、右边那一条：铺满的那一块少掉那一条', () => {
+    expect(maximizedBoxOf(AREA, { ...NO_INSETS, bottom: HORIZONTAL_BAND })).toEqual(
+      BOTTOM_ISLAND_BOX,
+    );
+    expect(maximizedBoxOf(AREA, { ...NO_INSETS, top: HORIZONTAL_BAND })).toEqual({
       left: 0,
       top: 56,
       width: 1000,
       height: 544,
     });
-    expect(maximizedBoxOf(AREA, islandBandInsets('left', false))).toEqual(LEFT_ISLAND_BOX);
-    expect(maximizedBoxOf(AREA, islandBandInsets('right', false))).toEqual({
+    expect(maximizedBoxOf(AREA, { ...NO_INSETS, left: VERTICAL_BAND })).toEqual(LEFT_ISLAND_BOX);
+    expect(maximizedBoxOf(AREA, { ...NO_INSETS, right: VERTICAL_BAND })).toEqual({
       left: 0,
       top: 0,
       width: 942,

@@ -1,11 +1,14 @@
 import type { ShortcutScope } from '@openatelier/sdk';
 import { isInShortcutPopup, useKeyboardSettings, type CollectScopes } from '@openatelier/ui';
 import { useCallback, useEffect } from 'react';
-import { CANVAS_SHORTCUTS } from '../canvas/canvas-shortcuts.tsx';
-import { pluginGlobalBindings, shellBinding } from '../shortcuts/shell-bindings.ts';
+import {
+  CANVAS_SHORTCUTS,
+  pluginGlobalBindings,
+  shellBinding,
+} from '../shortcuts/shell-bindings.ts';
 import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
-import { useWorkbench } from '../workbench-context.ts';
 import { CARD_SELECTOR } from './card-navigation.ts';
+import { useSettingsRuntime } from './settings-runtime.ts';
 
 const ESCAPE = 'Escape';
 
@@ -17,7 +20,7 @@ function doNothing(): void {}
  * 默认菜单去关窗口。
  */
 export function useSettingsScopes(focusSearch: () => void): void {
-  const { runtime } = useWorkbench();
+  const runtime = useSettingsRuntime();
   const { overrides } = useKeyboardSettings();
   const collect = useCallback<CollectScopes>(
     (target, scopeOf) => {

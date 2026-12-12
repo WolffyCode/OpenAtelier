@@ -4,8 +4,6 @@ import { testRegistryEntryOf } from '@openatelier/client-core/testing';
 import { pluginsContract, wireName, type HostId } from '@openatelier/protocol';
 import { defineCardType, defineComponent, type CardId, type Context } from '@openatelier/sdk';
 import { webView, type ViewProps } from '@openatelier/ui';
-import { PLUGIN_DETAIL_KIND, PLUGIN_STEP_KIND } from '../settings/system-tabs/models/plugins.ts';
-import { PLUGINS_TAB_ID } from '../settings/system-tabs/plugins-tab.ts';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -30,6 +28,10 @@ import {
   TEST_GRID,
 } from '../testing.tsx';
 
+// 设置那边「插件」页签、详情、步骤卡的 id（settings/system-tabs）：画布不 import 设置的代码，照它写死
+const PLUGINS_TAB_ID = 'openatelier.settings/plugins-tab';
+const PLUGIN_DETAIL_KIND = 'openatelier.settings/plugin-detail';
+const PLUGIN_STEP_KIND = 'openatelier.settings/plugin-step';
 const NOTE_CARD: WorldRect = { x: 12, y: 12, w: 228, h: 308 };
 const LATER_PLUGIN = 'alice.later';
 const LATER_TYPE = 'alice.later/note';

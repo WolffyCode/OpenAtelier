@@ -1,5 +1,5 @@
 /* 找卡片（需求 0191）：样子跟弹出菜单一套，从浮岛的放大镜那里长出来；位置、长出来缩回去的动画由 card-finder.tsx 写
-   （island/use-island-popover.ts） */
+   （ui 的 use-edge-popover.ts） */
 .finder {
   position: fixed;
   z-index: var(--oa-z-island);

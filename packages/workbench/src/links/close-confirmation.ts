@@ -4,18 +4,18 @@ import {
   type CanvasState,
   type CardState,
   type JumpLink,
-  type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import { formatMessage, type DisplayText } from '@openatelier/sdk';
-import { currentTabState, readTabDisplay } from '../card/tab-display.ts';
+import { currentTabState, readTabDisplay } from '../component-host/tab-display.ts';
 import type { messages } from '../messages.ts';
-import type { ConfirmRequest } from '../ui-store.ts';
+import type { ConfirmRequest } from '../overlay/overlay-store.ts';
 import { linkColor } from './link-colors.ts';
 import { cardTitle, kindTitle, opensLookupOf, tabOf } from './link-display.ts';
+import type { CanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 /** 算关卡确认要用的东西。 */
 export interface LinkedCloseInput {
-  readonly runtime: WorkbenchRuntime;
+  readonly runtime: CanvasRuntime;
   readonly state: CanvasState;
   readonly card: CardState;
   readonly text: ReturnType<typeof messages.pick>;

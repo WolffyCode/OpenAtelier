@@ -5,8 +5,9 @@ import {
   useAppUpdateView,
   type AppUpdateEntry,
 } from '../app-update/app-update-context.ts';
-import { useUiStore } from '../ui-store.ts';
+import { useSettingsEntry } from '../settings-entry.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import { useIslandStore } from './island-store.ts';
 import { useInstallRequest, type InstallRequest } from './use-install-request.ts';
 
 /** 浮岛上的软件更新：入口（没交进来是 undefined）、此刻的样子、装和退回走到哪了。 */
@@ -49,7 +50,8 @@ export function useIslandUpdate(input: {
 }): IslandUpdate {
   const { barRef, isHidden, openPanel } = input;
   const { runtime } = useWorkbench();
-  const ui = useUiStore();
+  const settings = useSettingsEntry();
+  const island = useIslandStore();
   const entry = useAppUpdateEntry();
   const view = useAppUpdateView(entry);
   const install = useInstallRequest(entry?.actions);
@@ -59,16 +61,16 @@ export function useIslandUpdate(input: {
       return undefined;
     }
     return entry.onOpenRequest(() => {
-      runtime.settings.close();
-      if (ui.getState().isIslandCollapsed) {
-        ui.getState().toggleIslandCollapsed();
+      settings.close();
+      if (island.getState().isCollapsed) {
+        island.getState().toggleCollapsed();
       }
       setIsPanelRequested(true);
       entry.service
         .check(true)
         .catch((error: unknown) => runtime.reportError('没能检查更新', error));
     });
-  }, [entry, runtime, ui]);
+  }, [entry, runtime, settings, island]);
   useEffect(() => {
     const bar = barRef.current;
     if (!isPanelRequested || isHidden || bar === null) {

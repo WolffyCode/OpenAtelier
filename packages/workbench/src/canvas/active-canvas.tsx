@@ -4,9 +4,9 @@ import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { useCanvasCommands } from '../canvases/canvas-actions.ts';
 import { CANVAS_ICONS } from '../canvases/canvas-icons.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import styles from './canvas.module.css';
 import { CanvasView } from './canvas-view.tsx';
+import { useCanvasRuntime } from './canvas-runtime.ts';
 
 const PRIMARY_VARIANT: ButtonVariant = 'primary';
 const REGION_ROLE = 'region';
@@ -36,7 +36,7 @@ function NoCanvases(props: { readonly className?: string | undefined }): ReactNo
  * 当前画布：切画布时整个换掉，各画布的镜头由各自的模型记着。画布区带上外壳给的位置；卡数、缩放比例这些画进浮岛（需求 0195）。
  */
 export function ActiveCanvas(props: { readonly areaClassName: string | undefined }): ReactNode {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const { activeCanvasId } = useModelState(runtime.canvasList);
   const subscribe = useCallback((listener: () => void) => runtime.subscribe(listener), [runtime]);
   const canvas = useSyncExternalStore(subscribe, () =>

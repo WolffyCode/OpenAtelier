@@ -1,6 +1,6 @@
 import type { ContentSize } from '@openatelier/ui';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import styles from './card.module.css';
+import styles from './card-box.module.css';
 
 function useContentPixels(): {
   readonly bodyRef: RefObject<HTMLDivElement | null>;
@@ -39,7 +39,7 @@ export function CardBox(props: {
   const { cells } = props;
   const { bodyRef, pixels } = useContentPixels();
   return (
-    <div className={styles.inner}>
+    <div className={styles.inner} data-card-inner>
       {props.header}
       <div className={styles.body} ref={bodyRef} data-card-body>
         {props.renderContent({ ...pixels, cols: cells.cols, rows: cells.rows })}

@@ -7,7 +7,7 @@ import { useZoomTier } from '../canvas/zoom-tier.ts';
 import { messages } from '../messages.ts';
 import { useCardTypes } from '../runtime-hooks.ts';
 import styles from './card-summary.module.css';
-import { useTabDisplay } from './tab-display.ts';
+import { useTabDisplay } from '../component-host/tab-display.ts';
 
 // 图标按屏幕大小画（样式里乘「1 / 缩放」），交给 Icon 的这个数只定线条粗细：取大图标那一档
 const SUMMARY_ICON_SIZE = 28;

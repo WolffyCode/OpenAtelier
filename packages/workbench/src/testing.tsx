@@ -40,13 +40,12 @@ import {
 import { LocaleProvider, TextArea, useModelState, webView, type ViewProps } from '@openatelier/ui';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, onTestFinished, vi } from 'vitest';
+import { preferReducedMotion } from '@openatelier/testkit/dom';
+import { expect, onTestFinished } from 'vitest';
 import { locators, page, type Locator } from 'vitest/browser';
 import type { AppUpdateEntry } from './app-update/app-update-context.ts';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
-import { REDUCED_MOTION_QUERY } from './motion.ts';
-import { createUiStore, UiStoreContext } from './ui-store.ts';
-import { WorkbenchContext } from './workbench-context.ts';
+import { createWorkbenchStores, WorkbenchProviders } from './workbench-providers.tsx';
 import { Workbench } from './workbench.tsx';
 
 // 只给 workbench 自己的组件测试用：一个最小的便签组件、一个起好运行时并挂上界面的工具
@@ -222,23 +221,16 @@ export async function renderInWorkbench(
   const runtime = options.runtime ?? (await startTestRuntime());
   const rendered = await renderIntoContainer(
     <LocaleProvider locale={options.locale ?? 'zh-CN'}>
-      <WorkbenchContext value={{ runtime, platform: NO_CAPABILITIES }}>
-        <UiStoreContext value={createUiStore()}>
-          <WorkbenchShortcuts keyboard={MAC_KEYBOARD}>{children}</WorkbenchShortcuts>
-        </UiStoreContext>
-      </WorkbenchContext>
+      <WorkbenchProviders
+        runtime={runtime}
+        platform={NO_CAPABILITIES}
+        stores={createWorkbenchStores()}
+      >
+        <WorkbenchShortcuts keyboard={MAC_KEYBOARD}>{children}</WorkbenchShortcuts>
+      </WorkbenchProviders>
     </LocaleProvider>,
   );
   return { runtime, ...rendered };
-}
-
-/** 这条测试里当系统开了「减少动态效果」：问这一条媒体查询时答成立（`all` 一定成立），别的照常；测试结束还原。 */
-function preferReducedMotion(): void {
-  const matchMedia = window.matchMedia.bind(window);
-  const spy = vi
-    .spyOn(window, 'matchMedia')
-    .mockImplementation((query) => matchMedia(query === REDUCED_MOTION_QUERY ? 'all' : query));
-  onTestFinished(() => spy.mockRestore());
 }
 
 /**
@@ -262,7 +254,7 @@ export async function renderWorkbench(
 ): Promise<Rendered> {
   await page.viewport(WORKBENCH_VIEWPORT.width, WORKBENCH_VIEWPORT.height);
   if ((options.motion ?? 'reduced') === 'reduced') {
-    preferReducedMotion();
+    onTestFinished(preferReducedMotion());
   }
   const runtime = options.runtime ?? (await startTestRuntime());
   const rendered = await renderIntoContainer(

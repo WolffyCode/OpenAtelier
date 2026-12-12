@@ -1,4 +1,4 @@
-import type { WorkbenchRuntime } from '@openatelier/client-core';
+import type { CanvasRuntime } from './canvas-runtime.ts';
 import type { ShellShortcut } from '@openatelier/sdk';
 
 // ⌘1…⌘8 按画布列表里的先后：排第几个就是第几张
@@ -39,7 +39,7 @@ function targetIndexOf(shortcut: CanvasSwitchShortcut, canvasCount: number): num
  * 不切画布。
  */
 export async function switchCanvas(
-  runtime: WorkbenchRuntime,
+  runtime: CanvasRuntime,
   shortcut: CanvasSwitchShortcut,
 ): Promise<void> {
   const { canvases, activeCanvasId } = runtime.canvasList.getState();

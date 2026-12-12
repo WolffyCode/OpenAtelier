@@ -1,10 +1,10 @@
 import { zoomCameraAt, type Camera } from '@openatelier/client-core';
 import type { CardId, KeyboardPlatform } from '@openatelier/sdk';
 import { useEffect, type RefObject } from 'react';
+import { isPointerDragging } from '@openatelier/ui';
 import { isOnOverflowingTabStrip } from '../card/tab-strip.tsx';
 import { cardIdAt } from '../drag/card-element.ts';
 import { isPrimaryModifierHeld } from '../drag/modifier-gesture.ts';
-import { isPointerDragging } from '../drag/pointer-drag.ts';
 import type { CameraStore } from './camera-store.ts';
 
 // 画布上的滚轮看「选中」，不看指针（需求 0186，设计第 11.3 节）：没选中卡时在哪都是平移画布；选中了一张卡、指针在它的

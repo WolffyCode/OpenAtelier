@@ -1,10 +1,16 @@
 import type { AppUpdateSignal } from '@openatelier/client-core';
-import { Icon, joinClassNames, useText } from '@openatelier/ui';
+import {
+  Icon,
+  joinClassNames,
+  MOTION_EASING,
+  type PopoverPresence,
+  prefersReducedMotion,
+  usePopoverPresence,
+  useText,
+} from '@openatelier/ui';
 import { useEffect, useLayoutEffect, type ReactNode, type RefObject } from 'react';
 import { updateMessages } from '../app-update/update-text.ts';
-import { MOTION_EASING, prefersReducedMotion } from '../motion.ts';
 import styles from './island.module.css';
-import { useIslandPresence, type IslandPresence } from './use-island-presence.ts';
 
 const PLAIN_BUTTON = 'button';
 const UPDATE_ICON = 'arrow-down';
@@ -32,7 +38,7 @@ function playPresence(element: HTMLElement, isEntering: boolean): Animation {
 function UpdateButtonView(props: {
   readonly buttonRef: RefObject<HTMLButtonElement | null>;
   readonly signal: AppUpdateSignal;
-  readonly presence: IslandPresence;
+  readonly presence: PopoverPresence;
   readonly isPanelOpen: boolean;
   readonly isPreparing: boolean;
   readonly onToggle: () => void;
@@ -93,7 +99,7 @@ export function IslandUpdateButton(props: {
   readonly isPreparing: boolean;
   readonly onToggle: () => void;
 }): ReactNode {
-  const presence = useIslandPresence(props.isShown);
+  const presence = usePopoverPresence(props.isShown);
   if (!presence.isMounted) {
     return null;
   }

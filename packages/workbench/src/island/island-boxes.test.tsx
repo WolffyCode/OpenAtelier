@@ -2,9 +2,9 @@ import '@openatelier/ui/theme.css';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { type PixelRect } from '@openatelier/ui';
 import { renderInWorkbench, renderWorkbench } from '../testing.tsx';
-import type { Box } from './island-geometry.ts';
-import { useUi } from '../ui-store.ts';
+import { useOverlays } from '../overlay/overlay-store.ts';
 import { Island } from './island.tsx';
 
 const PLACEMENT_KEY = 'openatelier.workbench/island-placement';
@@ -21,14 +21,14 @@ afterEach(() => {
   localStorage.removeItem(PLACEMENT_KEY);
 });
 
-/** 把 ui-store 里交出来的两个框写在页面上，测试从这里读。 */
+/** 把浮岛登记给内核的两个框写在页面上，测试从这里读。 */
 function BoxesProbe(): ReactNode {
-  const island = useUi((state) => state.islandBox);
-  const origin = useUi((state) => state.settingsOrigin);
+  const island = useOverlays((state) => state.floatingBar.box);
+  const origin = useOverlays((state) => state.floatingBar.settingsEntryBox);
   return <output data-island-box={JSON.stringify(island)} data-origin={JSON.stringify(origin)} />;
 }
 
-function probed(name: 'data-island-box' | 'data-origin'): Box | null {
+function probed(name: 'data-island-box' | 'data-origin'): PixelRect | null {
   const text = document.querySelector('output')?.getAttribute(name) ?? 'null';
   const value: unknown = JSON.parse(text);
   if (value === null || typeof value !== 'object') {
@@ -48,7 +48,7 @@ function toasts(): Element | null {
   return document.querySelector('[role="status"][data-edge]');
 }
 
-function screenBoxOf(selector: string): Box {
+function screenBoxOf(selector: string): PixelRect {
   const element = document.querySelector(selector);
   if (element === null) {
     throw new Error(`找不到 ${selector}`);
@@ -57,7 +57,7 @@ function screenBoxOf(selector: string): Box {
   return { x, y, width, height };
 }
 
-function expectBoxNear(actual: Box | null, expected: Box): void {
+function expectBoxNear(actual: PixelRect | null, expected: PixelRect): void {
   expect(actual).not.toBeNull();
   for (const key of ['x', 'y', 'width', 'height'] as const) {
     expect(actual?.[key]).toBeCloseTo(expected[key], 0);
@@ -77,8 +77,8 @@ async function renderIslandWithProbe(): Promise<void> {
   });
 }
 
-describe('浮岛交给 ui-store 的两个框（需求 0196）', () => {
-  test('settingsOrigin 是齿轮在屏幕上的框，islandBox 是浮岛的框；收成圆点时两个都是圆点的框', async () => {
+describe('浮岛登记给内核的两个框（需求 0196）', () => {
+  test('设置入口的框是齿轮在屏幕上的框，浮层的框是浮岛的框；收成圆点时两个都是圆点的框', async () => {
     await renderIslandWithProbe();
     await expect.poll(() => probed('data-origin')).not.toBeNull();
     expectBoxNear(probed('data-origin'), screenBoxOf('[data-island-gear]'));

@@ -3,7 +3,6 @@ import { startWorkbench, type WorkbenchRuntime } from '@openatelier/client-core'
 import { defineCardType, type CanvasId, type CardId, type TabId } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent, type Locator } from 'vitest/browser';
-import { PLUGINS_TAB_ID } from '../settings/system-tabs/plugins-tab.ts';
 import { COUNTER_LABEL, registerTestCards, testCounter } from '../test-cards.tsx';
 import {
   activeCanvasIdOf,
@@ -18,6 +17,8 @@ import {
   testWorkbenchOptions,
 } from '../testing.tsx';
 
+// 设置那边「插件」页签的 id（settings/system-tabs/plugins-tab.ts）：画布不 import 设置的代码，照它写死
+const PLUGINS_TAB_ID = 'openatelier.settings/plugins-tab';
 const GRID_LABEL = '选一种卡片';
 // 登记表按卡片类型 id 排：counter、faulty-create、faulty-tab、faulty-view、note
 const TILE_NAMES = ['计数器', '建不起来', '算不出标题', '出错的视图', '便签'];

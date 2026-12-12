@@ -9,7 +9,8 @@ import { saveMinimapShown } from '../canvas/minimap-prefs.ts';
 import { ZoomMenuButton } from '../canvas/zoom-menu.tsx';
 import { messages } from '../messages.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
-import { useUi, useUiStore } from '../ui-store.ts';
+import { useCanvasUi, useCanvasUiStore } from '../canvas/canvas-ui-store.ts';
+import { useOverlays } from '../overlay/overlay-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { IslandSlotContext } from './island-slot.ts';
 import styles from './island.module.css';
@@ -20,13 +21,12 @@ const STACKED_ICON = 'layers';
 const FIND_ICON = 'search';
 const MINIMAP_ICON = 'map';
 const BUTTON_TYPE = 'button';
-/** 浮岛上找卡片的按钮：找卡片的面板从它那里长出来（canvas/card-finder.tsx）。 */
-export const FIND_CARDS_BUTTON_SELECTOR = '[data-find-cards]';
 
 /** 找卡片的放大镜（需求 0191）：点了跟 ⌘E 一样，提示里写快捷键。 */
 function FindCardsButton(): ReactNode {
   const text = useText(messages);
-  const openCardFinder = useUi((state) => state.openCardFinder);
+  const openCardFinder = useCanvasUi((state) => state.openCardFinder);
+  const closeMenu = useOverlays((state) => state.closeMenu);
   const shortcut = useShellShortcutLabel('findCards');
   const title = shortcut === undefined ? text.cardFinder : `${text.cardFinder} ${shortcut}`;
   return (
@@ -36,7 +36,10 @@ function FindCardsButton(): ReactNode {
       aria-label={text.cardFinder}
       title={title}
       data-find-cards
-      onClick={openCardFinder}
+      onClick={() => {
+        closeMenu();
+        openCardFinder();
+      }}
     >
       <Icon name={FIND_ICON} size={ITEM_ICON_SIZE} />
     </button>
@@ -47,8 +50,8 @@ function FindCardsButton(): ReactNode {
 function MinimapToggle(): ReactNode {
   const text = useText(messages);
   const { runtime } = useWorkbench();
-  const ui = useUiStore();
-  const isShown = useUi((state) => state.isMinimapShown);
+  const ui = useCanvasUiStore();
+  const isShown = useCanvasUi((state) => state.isMinimapShown);
   const toggle = (): void => {
     ui.getState().toggleMinimap();
     saveMinimapShown(ui.getState().isMinimapShown, (message, error) =>
@@ -75,7 +78,7 @@ function MinimapToggle(): ReactNode {
  *
  * 前后各一条竖线，跟浮岛的画布按钮、齿轮隔开：找卡片的放大镜在第一条竖线前面，小地图开关在第二条竖线后面。
  * 「n 张叠着」点了解开叠住的卡（需求 0194），整理三项在缩放菜单里。从浮岛弹出的东西用
- * `placeFromIsland` 摆（`place-from-island.ts`）、用 `playIslandPopover` 长出来和缩回去（`island-motion.ts`）。
+ * `placeFromBar` 摆、用 `playEdgePopover` 长出来和缩回去（都在 `@openatelier/ui`）。
  */
 export function CanvasIslandControls(props: { readonly state: CanvasState }): ReactNode {
   const { state } = props;
