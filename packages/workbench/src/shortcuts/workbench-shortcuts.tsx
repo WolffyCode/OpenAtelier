@@ -187,12 +187,11 @@ export function WorkbenchShortcuts(props: {
           WINDOW_CLOSE_GUARD,
         ],
       };
-      // 安全模式页开着时它在最上面：画布、设置那几层都不收键，只剩它自己的 Esc 和最外层
+      // 安全模式页开着时它在最上面、挡着下面：只剩它自己的 Esc。下面那几层（这时画布算盖着，带着截下画布键那一层）声明了的键截下、
+      // 不做事，⌘D、⌘= 这些画布的键不落到浏览器或 Mac 客户端的默认行为上（0283 合前审核 P1）
       const safeModeScope = safeModeScopeOf(safeMode.getState());
-      const page =
-        safeModeScope === undefined
-          ? [...currentPageScopes(target, scopeOf), outermost]
-          : [safeModeScope, outermost];
+      const underneath = [...currentPageScopes(target, scopeOf), outermost];
+      const page = safeModeScope === undefined ? underneath : [safeModeScope, ...underneath];
       const { menu, confirmation } = overlays.getState();
       const isShellBusy = menu !== null || confirmation !== null || isPointerDragging();
       return isShellBusy ? [BLOCKING_POPUP, ...page] : page;
