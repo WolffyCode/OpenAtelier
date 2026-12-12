@@ -5,6 +5,7 @@ import {
   type TabId,
   notificationsContract,
   settingsEntryContract,
+  withSettingsOrSafeMode,
 } from '@openatelier/sdk';
 import {
   Button,
@@ -15,7 +16,6 @@ import {
   useDisplayText,
   useText,
   webViewComponentOf,
-  withSettingsOrSafeMode,
   type ContentSituation,
 } from '@openatelier/ui';
 import { createElement, useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';

@@ -1,10 +1,10 @@
+import { toggleSettingsOrSafeMode } from '@openatelier/sdk';
 import type {
   PageFacade,
   SafeModeApi,
   SafeModeOpenReason,
   SettingsEntryApi,
 } from '@openatelier/sdk';
-import { toggleSettingsOrSafeMode } from '@openatelier/ui';
 import type { StoreApi } from 'zustand/vanilla';
 import type { LocalHostNote, SafeModeReason, SafeModeState } from './safe-mode-store.ts';
 

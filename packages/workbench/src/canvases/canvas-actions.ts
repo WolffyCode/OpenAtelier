@@ -4,8 +4,9 @@ import {
   type CanvasId,
   notificationsContract,
   settingsEntryContract,
+  closeSettingsIfOpen,
 } from '@openatelier/sdk';
-import { useText, overlaysContract, closeSettingsIfOpen } from '@openatelier/ui';
+import { useText, overlaysContract } from '@openatelier/ui';
 import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 import { useShellService } from '../shell-service.ts';

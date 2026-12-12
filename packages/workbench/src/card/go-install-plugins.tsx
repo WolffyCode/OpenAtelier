@@ -1,5 +1,10 @@
-import { safeModeContract, notificationsContract, settingsEntryContract } from '@openatelier/sdk';
-import { Button, useText, withSettingsOrSafeMode } from '@openatelier/ui';
+import {
+  safeModeContract,
+  notificationsContract,
+  settingsEntryContract,
+  withSettingsOrSafeMode,
+} from '@openatelier/sdk';
+import { Button, useText } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useShellService } from '../shell-service.ts';

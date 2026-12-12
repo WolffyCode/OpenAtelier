@@ -114,15 +114,7 @@ export {
   type ToastAction,
   type ToastTone,
 } from './shell-services/overlays.ts';
-export {
-  closeSettingsIfOpen,
-  toggleSettingsOrSafeMode,
-  withSettingsOrSafeMode,
-  isSettingsOpenNow,
-  subscribeSettingsOpen,
-  useIsSettingsOpen,
-  useSettingsEntryBadge,
-} from './shell-services/settings-entry.ts';
+export { useIsSettingsOpen, useSettingsEntryBadge } from './shell-services/settings-entry.ts';
 export { shortcutsContract, type ShortcutsApi } from './shell-services/shortcuts.ts';
 export {
   diagnosticMessages,

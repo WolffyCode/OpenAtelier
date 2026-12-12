@@ -174,6 +174,15 @@ export {
   type WindowEdge,
 } from './window-geometry.ts';
 export {
+  closeSettingsIfOpen,
+  isSettingsOpenNow,
+  settingsBadgeNow,
+  subscribeSettingsBadge,
+  subscribeSettingsOpen,
+  toggleSettingsOrSafeMode,
+  withSettingsOrSafeMode,
+} from './settings-entry-access.ts';
+export {
   defineShellCommands,
   effectiveKeys,
   formatShortcut,

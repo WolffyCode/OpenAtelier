@@ -1,4 +1,4 @@
-import { settingsEntryContract } from '@openatelier/sdk';
+import { settingsEntryContract, closeSettingsIfOpen } from '@openatelier/sdk';
 import type { AppUpdateView } from '@openatelier/client-core';
 import { useEffect, useState, type RefObject } from 'react';
 import {
@@ -9,7 +9,6 @@ import {
 import { useWorkbench } from '../workbench-context.ts';
 import { useIslandStore } from './island-store.ts';
 import { useInstallRequest, type InstallRequest } from './use-install-request.ts';
-import { closeSettingsIfOpen } from '@openatelier/ui';
 import { useShellService } from '../shell-service.ts';
 
 /** 浮岛上的软件更新：入口（没交进来是 undefined）、此刻的样子、装和退回走到哪了。 */
