@@ -1,8 +1,10 @@
 import {
   isSettingsOpenNow,
+  isWaitingForSettings,
   settingsBadgeNow,
   subscribeSettingsBadge,
   subscribeSettingsOpen,
+  subscribeSettingsWaiting,
   type PageFacade,
   type SettingsEntryApi,
   type SettingsEntryBadge,
@@ -25,4 +27,13 @@ export function useSettingsEntryBadge(entry: PageFacade<SettingsEntryApi>): Sett
     [entry],
   );
   return useSyncExternalStore(subscribe, () => settingsBadgeNow(entry));
+}
+
+/** 是不是在等设置起来（需求 0269）：点齿轮、按 ⌘,、从菜单开的都算；变了就重画。 */
+export function useIsWaitingForSettings(entry: PageFacade<SettingsEntryApi>): boolean {
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeSettingsWaiting(entry, listener),
+    [entry],
+  );
+  return useSyncExternalStore(subscribe, () => isWaitingForSettings(entry));
 }

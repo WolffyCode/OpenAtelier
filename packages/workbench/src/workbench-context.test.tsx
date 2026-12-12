@@ -12,8 +12,6 @@ import { useCanvasRuntime } from './canvas/canvas-runtime.ts';
 import { useCanvasUi } from './canvas/canvas-ui-store.ts';
 import { useIsland } from './island/island-store.ts';
 import { useOverlays } from './overlay/overlay-store.ts';
-import { useSettingsRuntime } from './settings/settings-runtime.ts';
-import { useSettingsUiStore } from './settings/settings-ui-store.ts';
 import { useWorkbench } from './workbench-context.ts';
 import { useShellService } from './shell-service.ts';
 
@@ -27,9 +25,7 @@ const GUARDED_HOOKS: readonly { readonly name: string; readonly use: () => unkno
   { name: 'useOverlays', use: () => useOverlays((state) => state.menu) },
   { name: 'useIsland', use: () => useIsland((state) => state.placement) },
   { name: 'useCanvasUi', use: () => useCanvasUi((state) => state.focusedCardId) },
-  { name: 'useSettingsUiStore', use: useSettingsUiStore },
   { name: 'useCanvasRuntime', use: useCanvasRuntime },
-  { name: 'useSettingsRuntime', use: useSettingsRuntime },
   { name: 'useShellService', use: () => useShellService(settingsEntryContract) },
   { name: 'useCanvasEnvironment', use: useCanvasEnvironment },
   { name: 'useDrag', use: () => useDrag((state) => state.ghost) },

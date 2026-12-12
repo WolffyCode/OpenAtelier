@@ -1,4 +1,5 @@
 import {
+  PLUGIN_PAGE_FILES,
   pluginsContract,
   STARTUP_CONDITION,
   type HostId,
@@ -37,6 +38,11 @@ export interface PageActivatorOptions {
   readonly builtIn?: readonly BuiltInPlugin[];
   /** 一个插件这一次起出了结果（作废的不算）：界面系统插件的版本组按它定要不要整页重载（需求 0265）。 */
   readonly onOutcome?: (entry: RegistryEntry, outcome: PageLoadOutcome) => void;
+  /**
+   * 注册表里一个这个窗口起过的插件换了版本或代数（需求 0269）：回真是界面系统插件版本组里的，旧的照跑、这个窗口里不再起新的，
+   * 由回调提示或整页重载；回假照旧停旧起新（官方插件的卡在页里热换）。
+   */
+  readonly onReplaced?: (running: RegistryEntry, next: RegistryEntry) => boolean;
 }
 
 /** 起一个插件前端部分的一次：起的是注册表里哪一代，什么时候有结果。 */
@@ -45,7 +51,6 @@ interface Activation {
   readonly done: Promise<void>;
 }
 
-const PAGE_FILE = 'page.js';
 const PAGE_PART = 'page';
 const HOST_PART = 'host';
 
@@ -61,6 +66,8 @@ export class PageActivator {
   private readonly home: Context;
   private readonly options: PageActivatorOptions;
   private readonly activations = new Map<PluginId, Activation>();
+  // 换了版本也照跑旧的那几个（需求 0269，界面系统插件）：这个窗口里不再起它们，重新载入界面以后才换
+  private readonly keptRunning = new Set<PluginId>();
   // 请过哪台主机带起哪个插件的后台部分（键是主机加插件）：host 那边同一个插件只起一次，这里只省掉重复的请求。连接一变就清，
   // host 重起过的要再请
   private readonly hostRequests = new Map<string, Promise<void>>();
@@ -119,7 +126,7 @@ export class PageActivator {
   activate(id: PluginId, hostIds?: readonly HostId[]): Promise<void> {
     const target = this.targetOf(id);
     const existing = this.activations.get(id);
-    if (target === undefined) {
+    if (target === undefined || this.keptRunning.has(id)) {
       return existing?.done ?? Promise.resolve();
     }
     const hostParts = this.requestHostParts(id, hostIds);
@@ -195,6 +202,19 @@ export class PageActivator {
     return Promise.all(requests).then(() => undefined);
   }
 
+  // 换了版本、还登记着的：问版本组要不要照跑旧的；问过一次就记下，之后注册表再变也不再问
+  private keepsRunning(running: RegistryEntry): boolean {
+    if (this.keptRunning.has(running.id)) {
+      return true;
+    }
+    const next = this.options.pluginTable.entryOf(running.id)?.entry;
+    if (next === undefined || this.options.onReplaced?.(running, next) !== true) {
+      return false;
+    }
+    this.keptRunning.add(running.id);
+    return true;
+  }
+
   private isRegisteredGeneration(entry: RegistryEntry): boolean {
     const current = this.options.pluginTable.entryOf(entry.id)?.entry;
     return current !== undefined && isSameGeneration(current, entry);
@@ -230,7 +250,14 @@ export class PageActivator {
     if (base === undefined) {
       return undefined;
     }
-    return { ...tableEntry, entryModule: { url: pluginFileUrl(base, entry, PAGE_FILE) } };
+    const hasStyle = entry.page.parts.includes('style');
+    return {
+      ...tableEntry,
+      entryModule: {
+        url: pluginFileUrl(base, entry, PLUGIN_PAGE_FILES.page),
+        styleUrl: hasStyle ? pluginFileUrl(base, entry, PLUGIN_PAGE_FILES.style) : undefined,
+      },
+    };
   }
 
   private handleHostChange(): void {
@@ -298,15 +325,21 @@ export class PageActivator {
     const stale = this.options.pluginTable.apply(entries);
     this.syncExtensions(entries);
     for (const id of stale) {
-      this.retryOnReconnect.delete(id);
-      // 插件表一换就有页签请了新一代：旧那一次它已经作废了，旧的那一代等它起的时候自己停掉，这里再停会把它作废
-      const current = this.activations.get(id);
-      if (current !== undefined && this.isRegisteredGeneration(current.entry)) {
-        continue;
-      }
-      this.activations.delete(id);
-      await this.options.loader.unload(id);
+      await this.stopStale(id);
     }
+  }
+
+  // 撤掉、换了版本或代数的一个：停掉在跑的那一代；界面系统插件换了版本的照跑旧的（需求 0269）
+  private async stopStale(id: PluginId): Promise<void> {
+    this.retryOnReconnect.delete(id);
+    // 插件表一换就有页签请了新一代：旧那一次它已经作废了，旧的那一代等它起的时候自己停掉，这里再停会把它作废
+    const current = this.activations.get(id);
+    const isNewerStarting = current !== undefined && this.isRegisteredGeneration(current.entry);
+    if (isNewerStarting || (current !== undefined && this.keepsRunning(current.entry))) {
+      return;
+    }
+    this.activations.delete(id);
+    await this.options.loader.unload(id);
   }
 
   // 口子和条目的静态部分跟着插件表登记：没了的撤掉，变了的（换了代、换了种类）重登，一批做完登记表再整体核一次。

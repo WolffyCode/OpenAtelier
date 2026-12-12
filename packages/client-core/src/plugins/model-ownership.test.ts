@@ -1,10 +1,11 @@
 import { PluginTable } from './plugin-table.ts';
 import {
+  createTabId,
   defineComponent,
   defineCardType,
   defineModel,
-  defineSettingsTab,
   z,
+  type ComponentHostCallbacks,
   type Context,
 } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
@@ -21,6 +22,14 @@ import {
 const PLUGIN = 'alice.owner';
 const COMPONENT = `${PLUGIN}/card`;
 const roots: Context[] = [];
+// 这里不往别处开：打开请求一律拒
+const NO_OPEN: ComponentHostCallbacks = {
+  open: {
+    request: () => Promise.resolve({ status: 'rejected', reason: 'no-acceptor' }),
+    locate: () => [],
+    focus: () => Promise.resolve({ status: 'rejected', reason: 'not-found' }),
+  },
+};
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => root.fiber.dispose()));
 });
@@ -70,21 +79,12 @@ async function setup() {
   });
   const spec: TestPluginSpec = {
     id: PLUGIN,
-    inject: ['components', 'cardTypes', 'settingsTabs'],
+    inject: ['components', 'cardTypes'],
     components: [COMPONENT],
     cardTypes: [cardType],
     apply(ctx) {
       ctx.components.register(component);
       ctx.cardTypes.register(cardType);
-      ctx.settingsTabs.register(
-        defineSettingsTab({
-          id: `${PLUGIN}/settings`,
-          title: '归属',
-          icon: 'house',
-          color: 'teal',
-          columns: [{ width: 'form', components: [COMPONENT] }],
-        }),
-      );
     },
   };
   const uninstall = await pages.install(spec);
@@ -92,7 +92,7 @@ async function setup() {
 }
 
 describe('模型归属（0109）', () => {
-  test('页签、设置卡在 create 内已经属于登记它的插件，子 fiber 沿用该归属', async () => {
+  test('页签、设置卡（不在画布上、直接挂在组件宿主上的内容）在 create 内已经属于登记它的插件，子 fiber 沿用该归属', async () => {
     const { runtime, contexts } = await setup();
     const canvasId = runtime.canvasList.getState().activeCanvasId;
     if (canvasId === null) {
@@ -100,7 +100,14 @@ describe('模型归属（0109）', () => {
     }
     const created = await runtime.createBlankCard({ canvasId, at: { x: 0, y: 0 } });
     await runtime.fillBlankTab({ canvasId, tabId: created.tabId, cardTypeId: COMPONENT });
-    await runtime.settings.open(`${PLUGIN}/settings`);
+    const cardContentId = createTabId();
+    runtime.componentHost.mount({
+      tabId: cardContentId,
+      componentId: COMPONENT,
+      params: {},
+      host: NO_OPEN,
+    });
+    await runtime.componentHost.whenReady(cardContentId);
     expect(contexts).toHaveLength(2);
     for (const ctx of contexts) {
       expect(runtime.pluginTable.identityOf(ctx.fiber)).toMatchObject({

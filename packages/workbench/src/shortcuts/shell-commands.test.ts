@@ -1,14 +1,13 @@
-// 外壳的命令按主人拆成四张表（需求 0264）：合起来照旧是 0025、0048、0189、0198 定的那些键，互不重复、互不重名
+// 外壳的命令按主人拆成三张表（需求 0264；设置那张 0269 跟着设置进了插件）：合起来照旧是 0025、0048、0189、0198 定的那些键，互不重复、
+// 互不重名
 import { matchesShortcut, resolveShortcut, type KeyPress } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { CANVAS_COMMANDS } from '../canvas/canvas-commands.ts';
 import { ISLAND_COMMANDS } from '../island/island-commands.ts';
-import { SETTINGS_COMMANDS } from '../settings/settings-commands.ts';
 import { KERNEL_COMMANDS } from './kernel-commands.ts';
 
 const ALL_COMMANDS = {
   ...KERNEL_COMMANDS,
-  ...SETTINGS_COMMANDS,
   ...CANVAS_COMMANDS,
   ...ISLAND_COMMANDS,
 };
@@ -34,9 +33,8 @@ describe('外壳的命令', () => {
     expect(ALL_COMMANDS.toggleMaximize.layer).toBe('card');
   });
 
-  test('打开设置是 ⌘,，在设置里搜索是 ⌘F（需求 0048）', () => {
+  test('打开设置是 ⌘,（需求 0048）', () => {
     expect(ALL_COMMANDS.openSettings).toMatchObject({ layer: 'global', keys: ['Meta+,'] });
-    expect(ALL_COMMANDS.searchSettings).toMatchObject({ layer: 'global', keys: ['Meta+F'] });
   });
 
   test('画布缩放是 ⌘= ⌘- ⌘0，⌘+（按着 Shift 的 =）也算放大（需求 0189）', () => {
@@ -77,7 +75,7 @@ describe('外壳的命令', () => {
     const keys = Object.values(ALL_COMMANDS).flatMap((shortcut) =>
       shortcut.keys.map((key) => resolveShortcut(key, 'mac')),
     );
-    expect(Object.keys(ALL_COMMANDS)).toHaveLength(30);
+    expect(Object.keys(ALL_COMMANDS)).toHaveLength(29);
     expect(new Set(keys).size).toBe(keys.length);
   });
 

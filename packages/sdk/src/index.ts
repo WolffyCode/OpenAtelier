@@ -215,10 +215,12 @@ export {
 export {
   closeSettingsIfOpen,
   isSettingsOpenNow,
+  isWaitingForSettings,
   settingsAnchorReporter,
   settingsBadgeNow,
   subscribeSettingsBadge,
   subscribeSettingsOpen,
+  subscribeSettingsWaiting,
   toggleSettingsOrSafeMode,
   withSettingsOrSafeMode,
   type SettingsAnchorReporter,
@@ -296,7 +298,6 @@ export {
   type SettingsColumnSpec,
   type SettingsDestination,
   type SettingsSearchItem,
-  type SettingsService,
   type SettingsStep,
   type SettingsTabDefinition,
 } from './settings.ts';

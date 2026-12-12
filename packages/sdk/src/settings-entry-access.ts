@@ -1,11 +1,14 @@
 // 经设置入口做事、读它的状态（需求 0264 审核 S1、0267、0283）：设置是插件，提供方可能不在，门面这时一调就同步抛 `UNAVAILABLE`，
 // 所以都先看提供方在不在。不带 React，内核运行时、按键分发和 ui 的钩子都用这一份（需求 0269）
+import { createChangeNotifier, type ChangeNotifier } from './notifier.ts';
 import type { PageFacade } from './page-contract.ts';
 import type { SafeModeApi } from './shell-facades.ts';
 import type { SettingsEntryApi, SettingsEntryBadge } from './shell-page-services.ts';
 import type { PixelRect } from './window-geometry.ts';
 
 const ONLINE = 'online';
+const STARTING = 'starting';
+const NOT_WAITING: Promise<void> = Promise.resolve();
 const NOT_SUBSCRIBED = (): void => undefined;
 
 function isOnline(entry: PageFacade<SettingsEntryApi>): boolean {
@@ -42,30 +45,101 @@ export function isSettingsOpenNow(entry: PageFacade<SettingsEntryApi>): boolean 
   return isOnline(entry) && entry.isOpen();
 }
 
+/** 正在等设置起来的那一次：起来以后要做的、做完（或开了安全模式页）时完成的 Promise。 */
+interface SettingsWaiting {
+  act: (entry: PageFacade<SettingsEntryApi>) => void;
+  readonly done: Promise<void>;
+}
+
+// 按门面记：同一个门面同时只等一次，齿轮、⌘,、菜单、占位上的按钮拿到的是同一个内核门面，看到的是同一次等
+const waitings = new WeakMap<PageFacade<SettingsEntryApi>, SettingsWaiting>();
+const waitingChanges = new WeakMap<PageFacade<SettingsEntryApi>, ChangeNotifier>();
+
+function waitingChangesOf(entry: PageFacade<SettingsEntryApi>): ChangeNotifier {
+  const known = waitingChanges.get(entry);
+  if (known !== undefined) {
+    return known;
+  }
+  const created = createChangeNotifier();
+  waitingChanges.set(entry, created);
+  return created;
+}
+
+// 等设置起完（需求 0269）：门面的状态从「还在起」变成别的就定，按那一刻的状态做最后一次要做的。「还在起」一定有尽头：内核的版本组
+// 握手、起插件都有上限（client-core 的 ui-group.ts），过了就不再报 starting
+function startWaiting(
+  entry: PageFacade<SettingsEntryApi>,
+  safeMode: SafeModeApi,
+  act: (entry: PageFacade<SettingsEntryApi>) => void,
+): Promise<void> {
+  const settled = Promise.withResolvers<void>();
+  const waiting: SettingsWaiting = { act, done: settled.promise };
+  const finish = (): void => {
+    stopStatus();
+    waitings.delete(entry);
+    waitingChangesOf(entry).notify();
+    if (isOnline(entry)) {
+      waiting.act(entry);
+    } else {
+      safeMode.open('settings-missing');
+    }
+    settled.resolve();
+  };
+  const stopStatus = entry.onStatus(finish);
+  waitings.set(entry, waiting);
+  waitingChangesOf(entry).notify();
+  return settled.promise;
+}
+
 /**
  * 要经设置入口做的事：入口在就照 `act` 做；没人提供时开安全模式页（需求 0267、0283 复审）。设置起不来时插件的事只能在安全模式页里
- * 处理，所以不出提示、也不调设置入口的门面（门面这时一调就同步抛 `UNAVAILABLE`，会从点击处理里冒出去）。⌘,、菜单「设置…」、浮岛
- * 齿轮、画布和组件占位上的「去装插件」「安装」「看详情」都走这一个。
+ * 处理，所以不出提示、也不调设置入口的门面（门面这时一调就同步抛 `UNAVAILABLE`，会从点击处理里冒出去）。设置还在起（门面状态
+ * `starting`，需求 0269）时先等它：起来了照 `act` 做，起不来才开安全模式页。等的时候
+ * 再来的取代前一个，起来以后只做最后一次（连按两下 ⌘, 不会开了又关；先按 ⌘, 再点「看详情」开到详情）。回的 Promise 在做完（或开了
+ * 安全模式页）时完成。⌘,、菜单「设置…」、浮岛齿轮、画布和组件占位上的「去装插件」「安装」「看详情」都走这一个。
  */
 export function withSettingsOrSafeMode(
   entry: PageFacade<SettingsEntryApi>,
   safeMode: SafeModeApi,
   act: (entry: PageFacade<SettingsEntryApi>) => void,
-): void {
-  if (isOnline(entry)) {
+): Promise<void> {
+  const state = entry.status().state;
+  if (state === ONLINE) {
     act(entry);
-    return;
+    return NOT_WAITING;
   }
-  safeMode.open('settings-missing');
+  const waiting = waitings.get(entry);
+  if (waiting !== undefined) {
+    waiting.act = act;
+    return waiting.done;
+  }
+  if (state !== STARTING) {
+    safeMode.open('settings-missing');
+    return NOT_WAITING;
+  }
+  return startWaiting(entry, safeMode, act);
 }
 
-/** 开关设置，设置入口不在时开安全模式页；`isFromKeyboard` 是用键盘开的（⌘,、菜单），光标放进搜索框。 */
+/** 此刻是不是在等设置起来（需求 0269，一审 S4）：齿轮据此显出按下的样子，不管是点齿轮、按 ⌘, 还是从菜单开的。 */
+export function isWaitingForSettings(entry: PageFacade<SettingsEntryApi>): boolean {
+  return waitings.has(entry);
+}
+
+/** 订「在不在等设置起来」：开始等、等完了都通知。回取消的函数。 */
+export function subscribeSettingsWaiting(
+  entry: PageFacade<SettingsEntryApi>,
+  listener: () => void,
+): () => void {
+  return waitingChangesOf(entry).subscribe(listener);
+}
+
+/** 开关设置，设置入口不在时开安全模式页、还在起时先等它；`isFromKeyboard` 是用键盘开的（⌘,、菜单），光标放进搜索框。 */
 export function toggleSettingsOrSafeMode(
   entry: PageFacade<SettingsEntryApi>,
   safeMode: SafeModeApi,
   options: { readonly isFromKeyboard: boolean },
-): void {
-  withSettingsOrSafeMode(entry, safeMode, (online) => online.toggle(options));
+): Promise<void> {
+  return withSettingsOrSafeMode(entry, safeMode, (online) => online.toggle(options));
 }
 
 /**

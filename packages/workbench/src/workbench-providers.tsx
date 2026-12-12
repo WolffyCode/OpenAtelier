@@ -1,7 +1,7 @@
 import {
   appearanceFacadeOf,
   clientConfigFacadeOf,
-  pluginMarketFacadeOf,
+  pluginMarketProviderOf,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import {
@@ -53,15 +53,6 @@ import {
   SafeModeStoreContext,
   type SafeModeState,
 } from './safe-mode/safe-mode-store.ts';
-import { SETTINGS_COMMANDS } from './settings/settings-commands.ts';
-import { settingsEntryOf } from './settings/settings-entry-of.ts';
-import type { SystemSettingsLinks } from './settings/system-tabs/index.ts';
-import { SettingsRuntimeContext } from './settings/settings-runtime.ts';
-import {
-  createSettingsUiStore,
-  SettingsUiStoreContext,
-  type SettingsUiState,
-} from './settings/settings-ui-store.ts';
 import { KERNEL_COMMANDS } from './shortcuts/kernel-commands.ts';
 import {
   createPageScopes,
@@ -72,16 +63,15 @@ import {
 import { windowServiceOf } from './window-chrome/window-controls.ts';
 import { WorkbenchContext } from './workbench-context.ts';
 
-// 工作台的装配处（需求 0263、0264、0273、0267）：建五份界面状态（多的一份是内核的安全模式页），把内核页面侧的服务挂进内核（弹层、避让区、命令登记表和按键分发、
-// 组件宿主、存储、通知、窗口；设置入口由设置那边实现、这里替它登记），外壳的几块按主人登记自己的命令，再把运行时和界面状态按主人交下去。画布、浮岛、设置还没变成插件时
-// 在这里装，它们一个个变成插件时从这里拿掉。
+// 工作台的装配处（需求 0263、0264、0273、0267、0269）：建四份界面状态（多的一份是内核的安全模式页），把内核页面侧的服务挂进内核（弹层、避让区、命令登记表和按键
+// 分发、组件宿主、存储、通知、窗口），外壳的几块按主人登记自己的命令，再把运行时和界面状态按主人交下去。画布、浮岛还没变成插件时在这里装，它们一个个变成插件时从这里
+// 拿掉；设置已经是插件（0269），设置入口由它提供。
 
-/** 工作台的四份界面状态。 */
+/** 工作台的界面状态。 */
 interface WorkbenchStores {
   readonly overlays: StoreApi<OverlayState>;
   readonly island: StoreApi<IslandState>;
   readonly canvas: StoreApi<CanvasUiState>;
-  readonly settings: StoreApi<SettingsUiState>;
   readonly safeMode: StoreApi<SafeModeState>;
 }
 
@@ -96,7 +86,6 @@ interface WorkbenchShell {
 function registerShellCommands(runtime: WorkbenchRuntime): void {
   const shortcuts = runtime.shellServices.kernelFacade(shortcutsContract);
   shortcuts.registerCommands(Object.values(KERNEL_COMMANDS));
-  shortcuts.registerCommands(Object.values(SETTINGS_COMMANDS));
   shortcuts.registerCommands(Object.values(CANVAS_COMMANDS), { isCoverable: true });
   shortcuts.registerCommands(Object.values(ISLAND_COMMANDS));
 }
@@ -121,7 +110,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   shellServices.provide(windowContract, windowServiceOf());
   shellServices.provide(
     pluginMarketContract,
-    pluginMarketFacadeOf(() => runtime.pluginMarket()),
+    pluginMarketProviderOf(() => runtime.pluginMarket()),
   );
   shellServices.provide(
     appearanceContract,
@@ -132,8 +121,6 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
     clientConfigFacadeOf(() => runtime.config()),
   );
   registerShellCommands(runtime);
-  const settings = createSettingsUiStore();
-  shellServices.provide(settingsEntryContract, settingsEntryOf(runtime, settings));
   const island = createIslandStore(
     {
       avoid: shellServices.kernelFacade(avoidContract),
@@ -144,7 +131,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   const canvas = createCanvasUiStore({ isMinimapShown: readMinimapShown(prefs) });
   const safeMode = createSafeModeStore();
   shellServices.provide(safeModeContract, safeModeServiceOf(safeModePartsOf(runtime, safeMode)));
-  return { stores: { overlays, island, canvas, settings, safeMode }, prefs, pageScopes };
+  return { stores: { overlays, island, canvas, safeMode }, prefs, pageScopes };
 }
 
 // 一个运行时只装一次：挂实现、登记命令都是副作用，React 的严格模式会把 useMemo 跑两遍
@@ -182,20 +169,6 @@ function safeModePartsOf(
   };
 }
 
-/**
- * 设置要的内核门面（需求 0283）：插件表和市场、外观、命令和键。先把这个运行时的壳子装好（门面在装壳子时挂上），再交出来；设置变成
- * 插件以后（0269）它自己 `ctx.services.use` 拿，这里就删。
- */
-export function systemSettingsLinksOf(runtime: WorkbenchRuntime): SystemSettingsLinks {
-  workbenchShellOf(runtime);
-  const { shellServices } = runtime;
-  return {
-    pluginMarket: shellServices.kernelFacade(pluginMarketContract),
-    appearance: shellServices.kernelFacade(appearanceContract),
-    shortcuts: shellServices.kernelFacade(shortcutsContract),
-  };
-}
-
 /** 把运行时、平台能力、本机偏好和界面状态按主人交给下面。 */
 export function WorkbenchProviders(props: {
   readonly runtime: WorkbenchRuntime;
@@ -208,21 +181,17 @@ export function WorkbenchProviders(props: {
   return (
     <WorkbenchContext value={services}>
       <CanvasRuntimeContext value={runtime}>
-        <SettingsRuntimeContext value={runtime}>
-          <ShellPrefsContext value={prefs}>
-            <OverlayStoreContext value={stores.overlays}>
-              <IslandStoreContext value={stores.island}>
-                <CanvasUiStoreContext value={stores.canvas}>
-                  <SettingsUiStoreContext value={stores.settings}>
-                    <SafeModeStoreContext value={stores.safeMode}>
-                      <PageScopesContext value={pageScopes}>{props.children}</PageScopesContext>
-                    </SafeModeStoreContext>
-                  </SettingsUiStoreContext>
-                </CanvasUiStoreContext>
-              </IslandStoreContext>
-            </OverlayStoreContext>
-          </ShellPrefsContext>
-        </SettingsRuntimeContext>
+        <ShellPrefsContext value={prefs}>
+          <OverlayStoreContext value={stores.overlays}>
+            <IslandStoreContext value={stores.island}>
+              <CanvasUiStoreContext value={stores.canvas}>
+                <SafeModeStoreContext value={stores.safeMode}>
+                  <PageScopesContext value={pageScopes}>{props.children}</PageScopesContext>
+                </SafeModeStoreContext>
+              </CanvasUiStoreContext>
+            </IslandStoreContext>
+          </OverlayStoreContext>
+        </ShellPrefsContext>
       </CanvasRuntimeContext>
     </WorkbenchContext>
   );

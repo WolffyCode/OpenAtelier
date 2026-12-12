@@ -1,4 +1,5 @@
 import {
+  PLUGIN_PAGE_FILES,
   activationOf,
   pluginsContract,
   wireName,
@@ -43,12 +44,14 @@ export interface TestPluginSpec {
   readonly id: string;
   readonly kind?: PluginKind;
   /**
-   * 第 2 版 ctx 里没有、只有内核测试摸的登记表（settingsTabs、open 等）：测试工具把 `apply` 包进
+   * 第 2 版 ctx 里没有、只有内核测试摸的登记表（open 等）：测试工具把 `apply` 包进
    * `ctx.inject` 拿（需求 0252 出入）。第 2 版的成员由加载器替插件声明，不用写。
    */
   readonly inject?: readonly string[];
   readonly components?: readonly string[];
   readonly cardTypes?: Registrations['cardTypes'];
+  /** 清单里写的 `requires`（需求 0269）：要用的服务，系统插件要用内核页面侧的门面时写。不写就是什么都不要。 */
+  readonly requires?: RegistryEntry['page']['requires'];
   /** 有哪几部分，不写只有前端部分；写了 `host` 就是有后台部分，页面触发它时要请 host 带起来。 */
   readonly parts?: readonly ('page' | 'host')[];
   /** 第几代，不写是第 1 代：同一个插件换一代，测换代以后页面怎么跟。 */
@@ -90,6 +93,7 @@ export function testRegistryEntryOf(spec: TestPluginSpec): RegistryEntry {
         { kind: spec.kind === 'system' ? 'system' : undefined },
         { components: (spec.components ?? []).map((type) => ({ type })), extensions: {} },
       ),
+      ...(spec.requires === undefined ? {} : { requires: spec.requires }),
       inject: [],
       imports: {},
     },
@@ -123,8 +127,11 @@ export function provideTestPageKernel(root: Context, pluginTable: PluginTable) {
   };
 }
 
-/** 测试插件的前端部分在测试页面上的地址：跟加载器拼的是同一个。 */
-export function testPageFileUrl(entry: RegistryEntry): string {
+/** 测试插件包里的一个前端文件在测试页面上的地址：跟加载器拼的是同一个；不给 `file` 是入口 `page.js`。 */
+export function testPageFileUrl(
+  entry: RegistryEntry,
+  file: string = PLUGIN_PAGE_FILES.page,
+): string {
   const base = pluginFilesBase(TEST_HOST_ID, {
     origin: TEST_PAGE_ORIGIN,
     localHostId: TEST_HOST_ID,
@@ -132,7 +139,25 @@ export function testPageFileUrl(entry: RegistryEntry): string {
   if (base === undefined) {
     throw new Error('测试 host 就是本机 host，拼得出地址');
   }
-  return pluginFileUrl(base, entry, 'page.js');
+  return pluginFileUrl(base, entry, file);
+}
+
+/**
+ * 假的样式表（需求 0269）：加载器的 `loadStyle` 换成它，记下此刻页面上有哪几份（按地址）；`failing` 里的地址载不进。
+ */
+export function recordingStyles() {
+  const loaded: string[] = [];
+  const failing = new Set<string>();
+  const loadStyle = (url: string): Promise<() => void> => {
+    if (failing.has(url)) {
+      return Promise.reject(new Error(`样式表 ${url} 没载进来`));
+    }
+    loaded.push(url);
+    return Promise.resolve(() => {
+      loaded.splice(loaded.indexOf(url), 1);
+    });
+  };
+  return { loadStyle, loaded: (): readonly string[] => [...loaded], failing };
 }
 
 /** 页面报给 host 的一次「起没起好」。 */
@@ -164,17 +189,19 @@ interface TestListedPlugin {
   readonly notInstalled?: { readonly isUninstalled: boolean; readonly canInstall: boolean };
   /** 起不来被自动停用的（`state` 要是 `disabled`）。 */
   readonly isStoppedByProblem?: boolean;
+  /** 不给是个人插件。 */
+  readonly kind?: PluginKind;
 }
 
 const TEST_UNINSTALLED = { lastVersion: '0.1.0-beta', at: '2026-12-11T08:00:00.000Z' };
 
 // 别的字段照 protocol 测试数据的默认，这里只填页签占位要的 id、名字、状态、装没装
 function testMarketPluginOf(plugin: TestListedPlugin): MarketPlugin {
-  const { notInstalled, isStoppedByProblem, ...listed } = plugin;
+  const { notInstalled, isStoppedByProblem, kind = 'personal', ...listed } = plugin;
   const shared = {
     ...listed,
     categories: [],
-    kind: 'personal' as const,
+    kind,
     activation: 'registered',
     isEnabled: plugin.state !== 'disabled',
     ...(isStoppedByProblem === true ? { disabledReason: 'problem' } : {}),
@@ -262,6 +289,7 @@ export function recordingUiGroup() {
     reloadPage: () => events.push('reload'),
     onCanvasUnavailable: () => events.push('canvas unavailable'),
     isPageHidden: () => page.isHidden,
+    hasLocalHost: false,
     firstFrames: {
       awaitCanvasFirstFrame: () => events.push('await first frame'),
       reportCanvasFirstFrame: () => events.push('first frame'),
@@ -306,10 +334,11 @@ export function createTestPageLoader(parts: TestPageLoaderParts) {
       ? Promise.resolve(modules.get(url))
       : Promise.reject(new Error(`测试页面上没有 ${url}`));
   const uiGroup = recordingUiGroup();
-  const { activator } = startPagePlugins(parts.root, {
+  const { activator, uiRoles } = startPagePlugins(parts.root, {
     pluginTable: parts.pluginTable,
     importModule,
     isReachable: (url) => Promise.resolve(modules.has(url)),
+    loadStyle: recordingStyles().loadStyle,
     afterDelay: () => () => undefined,
     origin: TEST_PAGE_ORIGIN,
     isUserGesture: () => false,
@@ -332,7 +361,7 @@ export function createTestPageLoader(parts: TestPageLoaderParts) {
       await activator.whenSettled();
     };
   };
-  return { activator, place, install, uiGroupEvents: uiGroup.events, page: uiGroup.page };
+  return { activator, uiRoles, place, install, uiGroupEvents: uiGroup.events, page: uiGroup.page };
 }
 
 /**

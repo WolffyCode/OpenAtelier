@@ -143,7 +143,9 @@ function sharedMembers(side: RecordedSide, input: RecordInput, recording: Mutabl
         }
         return { setCapability: UNSUBSCRIBE, withdraw: UNSUBSCRIBE };
       },
-      use: (name: string) => {
+      // 页面侧的服务传契约（需求 0264），别的按名字：都按名字记
+      use: (target: string | { readonly name: string }) => {
+        const name = typeof target === 'string' ? target : target.name;
         recording.uses.push(name);
         return serviceFacade(name);
       },

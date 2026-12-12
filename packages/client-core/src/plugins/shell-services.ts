@@ -12,8 +12,10 @@ import {
   createChangeNotifier,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
+import { NO_UI_ROLES_STARTING, type UiRoleStates } from './ui-group.ts';
 
 const ONLINE: ServiceStatus = { state: 'online' };
+const STARTING: ServiceStatus = { state: 'starting' };
 const NOBODY: ServiceStatus = {
   state: 'missing',
   reason: { 'zh-CN': '现在没有谁提供这项服务', en: 'Nothing provides this service right now' },
@@ -73,10 +75,15 @@ export class ShellServices extends Service {
   private readonly providers = new Map<string, object>();
   private readonly changes = createChangeNotifier();
   private readonly kernelFacades = new Map<string, PageFacade<object>>();
+  private readonly roles: UiRoleStates;
 
-  /** 建的时候就挂到 `ctx` 上（`ctx.shellServices`）：插件的服务中介按名字从这里找页面侧的服务。 */
-  constructor(ctx: Context) {
+  /**
+   * 建的时候就挂到 `ctx` 上（`ctx.shellServices`）：插件的服务中介按名字从这里找页面侧的服务。`roles` 是版本组里各角色还在不在起
+   * （需求 0269）：担角色的契约没有提供方、那个角色还在起时，门面的状态是 `starting`，不是 `missing`。
+   */
+  constructor(ctx: Context, roles: UiRoleStates = NO_UI_ROLES_STARTING) {
     super(ctx, 'shellServices');
+    this.roles = roles;
   }
 
   /**
@@ -161,16 +168,29 @@ export class ShellServices extends Service {
         },
       ]),
     );
-    const status = (): ServiceStatus => (this.providers.has(name) ? ONLINE : NOBODY);
+    const role = KERNEL_CONTRACTS.get(name)?.role;
+    const status = (): ServiceStatus => {
+      if (this.providers.has(name)) {
+        return ONLINE;
+      }
+      const isRoleStarting = role !== undefined && this.roles.isStarting(role);
+      return isRoleStarting ? STARTING : NOBODY;
+    };
     const onStatus = (listener: (status: ServiceStatus) => void): (() => void) => {
       let last = status().state;
-      return this.changes.subscribe(() => {
+      const check = (): void => {
         const now = status();
         if (now.state !== last) {
           last = now.state;
           listener(now);
         }
-      });
+      };
+      const stopProviders = this.changes.subscribe(check);
+      const stopRoles = this.roles.subscribe(check);
+      return () => {
+        stopProviders();
+        stopRoles();
+      };
     };
     return { ...methods, status, onStatus };
   }

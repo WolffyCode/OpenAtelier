@@ -1,0 +1,27 @@
+{
+  "formatVersion": 2,
+  "id": "openatelier.settings",
+  "kind": "system",
+  "uiRole": "settings",
+  "name": { "zh-CN": "设置", "en": "Settings" },
+  "description": {
+    "zh-CN": "软件的设置：通用、外观、快捷键、界面插件，从浮岛的齿轮打开",
+    "en": "The app's settings: general, appearance, shortcuts and UI plugins, opened from the gear on the island"
+  },
+  "icon": "gear",
+  "categories": ["tools"],
+  "clients": ["canvas"],
+  "requires": {
+    "services": {
+      "openatelier.shell/plugin-market": "1.0",
+      "openatelier.shell/appearance": "1.0",
+      "openatelier.shell/shortcuts": "1.2",
+      "openatelier.shell/components": "1.1",
+      "openatelier.shell/overlays": "1.1",
+      "openatelier.shell/avoid": "1.0",
+      "openatelier.shell/window": "1.0",
+      "openatelier.shell/notifications": "1.0",
+      "openatelier.shell/client-config": "1.0"
+    }
+  }
+}

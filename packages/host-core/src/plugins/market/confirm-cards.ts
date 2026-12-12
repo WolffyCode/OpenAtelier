@@ -15,6 +15,7 @@ import {
   type PluginId,
   type ProductManifest,
   type ServiceRequirement,
+  type UiRole,
 } from '@openatelier/protocol';
 import type { InstallProblem, WorldPlugin } from './install-checks.ts';
 
@@ -287,6 +288,11 @@ function resetsOf(
   return resets;
 }
 
+// 界面系统插件担的角色（需求 0269）：换它要重新载入界面，页面按它在卡上写明。只有系统插件能担
+function roleOf({ kind, manifest }: WorldPlugin): { readonly role?: UiRole } {
+  return kind === 'system' && manifest.uiRole !== undefined ? { role: manifest.uiRole } : {};
+}
+
 function cardItemOf(item: CardItemInput, world: readonly WorldPlugin[]) {
   const { plugin, current, change } = item;
   const { manifest } = plugin;
@@ -300,6 +306,7 @@ function cardItemOf(item: CardItemInput, world: readonly WorldPlugin[]) {
       kind: plugin.kind,
       version: manifest.version,
       parts: manifest.parts,
+      ...roleOf(plugin),
     },
     ...(current === undefined ? {} : { current: current.manifest.version }),
     trust: isUninstall ? [] : trustOf(plugin),

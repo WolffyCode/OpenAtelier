@@ -1,4 +1,4 @@
-import type { PageActivator } from '@openatelier/client-core';
+import type { PageActivator, UiRoleStates } from '@openatelier/client-core';
 import {
   AppearanceRuntimeService,
   AppUpdateService,
@@ -28,15 +28,18 @@ import '@openatelier/ui/theme.css';
 import {
   firstCanvasOf,
   captureDocumentFocus,
-  installSystemSettings,
+  liveKeyboard,
+  liveLocale,
+  LiveWorkbench,
   readPrefs,
-  systemSettingsLinksOf,
   safeModeOf,
   showUiGroupNotice,
   unreadableCanvasOf,
   type SafeModeActions,
   type AppUpdateActions,
   type AppUpdateEntry,
+  type LiveValue,
+  type LiveWorkbenchProps,
 } from '@openatelier/workbench';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -45,15 +48,9 @@ import { colorSchemeOf, followAppearance } from './appearance.ts';
 import { createBrowserClipboard, browserPlatform } from './clipboard.ts';
 import { appMenuCommandsOf, type LocalHostSource } from './desktop-bridge.ts';
 import { keyboardPlatformOf } from './keyboard.ts';
-import {
-  follow,
-  fullScreenKeyboardOf,
-  liveKeyboard,
-  liveLocale,
-  type LiveValue,
-} from './live-settings.ts';
-import { LiveWorkbench, type LiveWorkbenchProps } from './live-workbench.tsx';
+import { follow, fullScreenKeyboardOf } from './live-settings.ts';
 import { registerLocalHost } from './local-host.ts';
+import { loadStylesheet } from './plugin-style.ts';
 import { followSafeModeHost, followSafeModeMenu, safeModeActionsOf } from './safe-mode-entry.ts';
 import { createPageUiGroup, type PageUiGroup } from './page-ui-group.ts';
 import type * as Testing from './testing.ts';
@@ -109,6 +106,7 @@ function startHosts(
   readonly config: ConfigService;
   readonly state: StateService;
   readonly pages: PageActivator;
+  readonly uiRoles: UiRoleStates;
 } {
   const hosts = new HostsService(root, {
     platform: {
@@ -126,9 +124,10 @@ function startHosts(
   const config = new ConfigService(root, { hosts, cache: createConfigCache(), pluginTable });
   // 归属跟配置共用同一张身份表：模型里的调用按登记组件的插件算
   const state = new StateService(root, { hosts, pluginTable, cache: createStateCache() });
-  const { activator: pages } = startPagePlugins(root, {
+  const { activator: pages, uiRoles } = startPagePlugins(root, {
     pluginTable,
     importModule: (url) => import(/* @vite-ignore */ url),
+    loadStyle: loadStylesheet,
     // 先同源 HEAD 探一下（需求 0265，不整个取两遍）：取不到（断网、连接断了、404）只在这个窗口算，取得到以后 import 出错才是
     // 插件起不来。不直接 import 按失败的原因分：Chromium 里取不到和模块求值都只抛 TypeError，只能比消息才分得开
     isReachable: (url) =>
@@ -146,7 +145,7 @@ function startHosts(
       readPrefs(pluginId, (message, error) => root.logger('prefs').warn(message, error)),
     ...(plugins.testing === undefined ? {} : { testing: plugins.testing }),
   });
-  return { hosts, config, state, pages };
+  return { hosts, config, state, pages, uiRoles };
 }
 
 function logToConsole(root: ClientRoot): void {
@@ -197,13 +196,12 @@ function installFullScreen(root: ClientRoot, keyboard: LiveValue<KeyboardSetting
   );
 }
 
-/** 本机 host：Mac 客户端的 preload 给的；开发页面是 pnpm dev:web 给的（`devHost`）。 */
+/** 把本机 host 登记进 `ctx.hosts`；这个窗口没有本机 host（没有来源）时什么都不做。 */
 function connectLocalHost(
   root: ClientRoot,
   hosts: HostsService,
-  devHost: LocalHostSource | undefined,
+  localHost: LocalHostSource | undefined,
 ): void {
-  const localHost = globalThis.openatelierLocalHost ?? devHost;
   if (localHost === undefined) {
     return;
   }
@@ -238,12 +236,18 @@ function appUpdatePropsOf(hosts: HostsService): Pick<LiveWorkbenchProps, 'appUpd
 }
 
 /** 这个窗口的界面系统插件版本组：窗口 id 放在 sessionStorage，Mac 客户端主进程那一侧从 preload 来。 */
-function createWindowUiGroup(): PageUiGroup {
+// 整页重载这个窗口：版本组的整页重载、「重新载入界面」都是它
+function reloadWindow(): void {
+  location.reload();
+}
+
+function createWindowUiGroup(hasLocalHost: boolean): PageUiGroup {
   return createPageUiGroup({
     storage: sessionStorage,
     startup: globalThis.openatelierPageStartup,
-    reload: () => location.reload(),
+    reload: reloadWindow,
     isPageHidden: () => document.hidden,
+    hasLocalHost,
   });
 }
 
@@ -254,7 +258,8 @@ function showUiGroupIn(
   locale: () => Locale,
 ): void {
   uiGroup.showNoticesIn({
-    show: (notice) => showUiGroupNotice(notice, { runtime, locale: locale() }),
+    show: (notice) =>
+      showUiGroupNotice(notice, { runtime, locale: locale(), reloadPage: reloadWindow }),
     openCanvasUnavailable: () => safeModeOf(runtime).open('canvas-unavailable'),
   });
 }
@@ -271,7 +276,7 @@ function installSafeMode(runtime: WorkbenchRuntime, hosts: HostsService): SafeMo
   return safeModeActionsOf({
     bridge,
     session: sessionStorage,
-    reloadPage: () => location.reload(),
+    reloadPage: reloadWindow,
     copyText: (text) => navigator.clipboard.writeText(text),
   });
 }
@@ -318,8 +323,10 @@ async function start(): Promise<void> {
   const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
   // 页面门面的「亲手点」和打开时镜头跟不跟过去认的是同一个
   const { isUserGesture } = trackUserGestures(window);
-  const uiGroup = createWindowUiGroup();
-  const { hosts, config, pages } = startHosts(root, pluginTable, {
+  // 本机 host 从哪来：Mac 客户端的 preload 给的；开发页面是 pnpm dev:web 给的；都没有时这个窗口没有本机 host
+  const localHost = globalThis.openatelierLocalHost ?? testing?.devLocalHost();
+  const uiGroup = createWindowUiGroup(localHost !== undefined);
+  const { hosts, config, pages, uiRoles } = startHosts(root, pluginTable, {
     builtIn: testing?.builtInPluginsFor(location.search) ?? [],
     isUserGesture,
     windowId: uiGroup.windowId,
@@ -345,13 +352,12 @@ async function start(): Promise<void> {
     startupCanvas: config.get(generalConfig).startup,
     isUserGesture,
     captureFocus: captureDocumentFocus,
+    uiRoles,
   });
   startAppearance(root, config, runtime);
   showUiGroupIn(uiGroup, runtime, locale.get);
   const safeMode = installSafeMode(runtime, hosts);
-  // 设置的系统页签在壳子里（需求 0235）
-  await installSystemSettings(root, runtime.settingsTabs, systemSettingsLinksOf(runtime));
-  connectLocalHost(root, hosts, testing?.devLocalHost());
+  connectLocalHost(root, hosts, localHost);
   installTesting(testing, { root, runtime, hosts });
   installFullScreen(root, fullScreen.keyboard);
   reportAppMenuCommands(runtime.shortcuts);

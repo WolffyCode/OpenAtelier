@@ -1,0 +1,64 @@
+import type { ShortcutScope } from '@openatelier/sdk';
+import {
+  isInShortcutPopup,
+  useKeyboardSettings,
+  type CollectScopes,
+  shellBinding,
+  BLOCKING_POPUP,
+} from '@openatelier/ui';
+import { useCallback, useEffect } from 'react';
+import { useSettingsRuntime } from './settings-runtime.ts';
+import { SETTINGS_COMMANDS } from './settings-commands.ts';
+import { CARD_SELECTOR } from './card-navigation.ts';
+
+const ESCAPE = 'Escape';
+
+/**
+ * 设置开着时的按键分层（需求 0048），从里到外：焦点所在的卡里组件画的弹层 → 这张卡的组件 → 设置页自己（⌘F 搜索）。画布的键
+ * 在最外面截下、不做事那一层由内核的按键分发自己加（需求 0283）。⌘F 这条命令也只在设置挂着时登记进内核的命令表（需求 0269）：
+ * 只在设置里有用，不进应用菜单。
+ */
+export function useSettingsScopes(focusSearch: () => void): void {
+  const { shortcuts } = useSettingsRuntime().facades;
+  const { overrides } = useKeyboardSettings();
+  const collect = useCallback<CollectScopes>(
+    (target, scopeOf) => {
+      const card = target?.closest(CARD_SELECTOR) ?? null;
+      const contentId = card?.getAttribute('data-content-id') ?? null;
+      const content = contentId === null ? undefined : scopeOf(contentId);
+      const isInCardPopup = card !== null && isInShortcutPopup(target);
+      const settingsPage: ShortcutScope = {
+        layer: 'global',
+        isBlocking: false,
+        bindings: [shellBinding(SETTINGS_COMMANDS.searchSettings, overrides, focusSearch)],
+      };
+      return [
+        ...(isInCardPopup ? [BLOCKING_POPUP] : []),
+        ...(content === undefined ? [] : [content]),
+        settingsPage,
+      ];
+    },
+    [overrides, focusSearch],
+  );
+  useEffect(() => shortcuts.registerCommands(Object.values(SETTINGS_COMMANDS)), [shortcuts]);
+  useEffect(() => shortcuts.setPageScopes(collect), [shortcuts, collect]);
+}
+
+/**
+ * Esc 往外退一步。听在 window 的冒泡阶段：菜单、确认框、插件弹层先拿到，它们开着时走不到这里；卡里面处理过的
+ * （`preventDefault` 过）也不退。
+ */
+export function useEscapeToStepOut(stepOut: () => void): void {
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      const isUnhandledEscape =
+        event.key === ESCAPE && !event.defaultPrevented && !event.isComposing;
+      if (isUnhandledEscape) {
+        event.preventDefault();
+        stepOut();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [stepOut]);
+}

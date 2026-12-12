@@ -4,11 +4,13 @@
 import {
   componentCondition,
   hostIdSchema,
+  PLUGIN_PAGE_FILES,
   pluginsContract,
   wireName,
   type RegistryEntry,
   shellOverlaysRules,
   shellSettingsEntryRules,
+  STARTUP_CONDITION,
   UI_STEPS,
   type UiGroup,
   type UiRole,
@@ -29,6 +31,7 @@ import { createPluginTestApis, type PluginTestApis } from './plugin-test-apis.ts
 import {
   memoryPrefs,
   provideTestPageKernel,
+  recordingStyles,
   recordingUiGroup,
   TEST_PAGE_ORIGIN,
   testPageFileUrl,
@@ -60,6 +63,7 @@ function startWired(
   const imported = vi.fn<(url: string) => void>();
   const timers = new Map<number, () => void>();
   const recorder = recordingUiGroup();
+  const styles = recordingStyles();
   const importModule = (url: string): Promise<unknown> => {
     imported(url);
     return modules.has(url)
@@ -71,10 +75,11 @@ function startWired(
   const early = order === 'hosts-first' ? connect() : undefined;
   const pluginTable = new PluginTable();
   const kernel = provideTestPageKernel(root, pluginTable);
-  const { activator } = startPagePlugins(root, {
+  const { activator, uiRoles } = startPagePlugins(root, {
     pluginTable,
     importModule,
     isReachable: (url) => Promise.resolve(!unreachable.has(url)),
+    loadStyle: styles.loadStyle,
     afterDelay: (delayMs, callback) => {
       timers.set(delayMs, callback);
       return () => timers.delete(delayMs);
@@ -122,6 +127,8 @@ function startWired(
     modules,
     unreachable,
     imported,
+    styles,
+    uiRoles,
     handshake,
     push,
     fire,
@@ -427,6 +434,122 @@ describe('起不来的报给 host（需求 0242、0250）', () => {
       }),
       expect.objectContaining({ id: 'alice.fine', outcome: 'started' }),
     ]);
+  });
+
+  test('包里有样式（需求 0269）：import 之前载好同一版那份 page.css，apply 时已经在了；停了撤掉；没有样式的不载', async () => {
+    const wired = startWired();
+    let stylesAtApply: readonly string[] = [];
+    const styled = pluginOf(() => {
+      stylesAtApply = wired.styles.loaded();
+    }, 'alice.styled');
+    const entry: RegistryEntry = {
+      ...styled.entry,
+      page: { ...styled.entry.page, parts: ['page', 'style'] },
+    };
+    const plain = pluginOf(() => undefined, 'alice.plain');
+    const styleUrl = testPageFileUrl(entry, PLUGIN_PAGE_FILES.style);
+    wired.modules.set(testPageFileUrl(entry), styled.module);
+    wired.modules.set(testPageFileUrl(plain.entry), plain.module);
+    wired.handshake([entry, plain.entry]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(styled.condition);
+    await wired.activator.trigger(plain.condition);
+    expect(stylesAtApply).toEqual([styleUrl]);
+    expect(wired.styles.loaded()).toEqual([styleUrl]);
+    wired.push([], [entry.id]);
+    await wired.activator.whenSettled();
+    expect(wired.styles.loaded()).toEqual([]);
+    expectNoErrors(wired);
+  });
+
+  test('换代：换成新一代那份样式，旧的跟着旧一代撤（需求 0269）', async () => {
+    const wired = startWired();
+    const styled = pluginOf(() => undefined);
+    const entry: RegistryEntry = {
+      ...styled.entry,
+      page: { ...styled.entry.page, parts: ['page', 'style'] },
+    };
+    const next: RegistryEntry = { ...entry, generation: 2 };
+    wired.modules.set(testPageFileUrl(entry), styled.module);
+    wired.modules.set(testPageFileUrl(next), styled.module);
+    wired.handshake([entry]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(styled.condition);
+    wired.push([next]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(styled.condition);
+    expect(wired.styles.loaded()).toEqual([testPageFileUrl(next, PLUGIN_PAGE_FILES.style)]);
+  });
+
+  test('样式载不进（需求 0269）：当起不来报 load-failed，入口不 import、apply 不跑', async () => {
+    const wired = startWired();
+    const apply = vi.fn<(ctx: Context) => void>();
+    const styled = pluginOf(apply);
+    const entry: RegistryEntry = {
+      ...styled.entry,
+      page: { ...styled.entry.page, parts: ['page', 'style'] },
+    };
+    wired.modules.set(testPageFileUrl(entry), styled.module);
+    wired.styles.failing.add(testPageFileUrl(entry, PLUGIN_PAGE_FILES.style));
+    wired.handshake([entry]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(styled.condition);
+    expect(wired.imported).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
+    expect(wired.reports()).toEqual([
+      expect.objectContaining({
+        id: entry.id,
+        outcome: { failed: expect.objectContaining({ code: 'load-failed' }) },
+      }),
+    ]);
+  });
+
+  test('入口 import 出错（需求 0269，一审 S1）：先载好的样式撤掉，报 load-failed', async () => {
+    const wired = startWired();
+    const styled = pluginOf(() => undefined);
+    const entry: RegistryEntry = {
+      ...styled.entry,
+      page: { ...styled.entry.page, parts: ['page', 'style'] },
+    };
+    // 入口模块不备：import 时求值出错
+    wired.handshake([entry]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(styled.condition);
+    expect(wired.imported).toHaveBeenCalledWith(testPageFileUrl(entry));
+    expect(wired.styles.loaded()).toEqual([]);
+    expect(wired.reports()).toEqual([
+      expect.objectContaining({
+        id: entry.id,
+        outcome: { failed: expect.objectContaining({ code: 'load-failed' }) },
+      }),
+    ]);
+  });
+
+  test('入口 import 回来时这一次已经作废（需求 0269，一审 S1）：先载好的样式撤掉，不留在页里', async () => {
+    const wired = startWired();
+    const apply = vi.fn<(ctx: Context) => void>();
+    const styled = pluginOf(apply);
+    const entry: RegistryEntry = {
+      ...styled.entry,
+      page: { ...styled.entry.page, parts: ['page', 'style'] },
+    };
+    const imported = Promise.withResolvers<unknown>();
+    wired.modules.set(testPageFileUrl(entry), imported.promise);
+    wired.handshake([entry]);
+    await wired.activator.whenSettled();
+    const triggered = wired.activator.trigger(styled.condition);
+    await vi.waitFor(() => expect(wired.imported).toHaveBeenCalledOnce());
+    expect(wired.styles.loaded()).toEqual([testPageFileUrl(entry, PLUGIN_PAGE_FILES.style)]);
+    wired.fire(START_TIMEOUT_MS);
+    await triggered;
+    imported.resolve(styled.module);
+    await imported.promise;
+    // 迟到的 import 回来以后那几步都在微任务里：让它们走完再看
+    for (let tick = 0; tick < MICROTASK_TICKS; tick += 1) {
+      await Promise.resolve();
+    }
+    expect(apply).not.toHaveBeenCalled();
+    expect(wired.styles.loaded()).toEqual([]);
   });
 
   test('apply 抛错：报 apply-failed', async () => {
@@ -872,6 +995,51 @@ describe('界面系统插件（需求 0265）', () => {
     wired.peer.reply(REPORT_METHOD, { output: { reload: true } });
     await vi.waitFor(() => expect(wired.uiGroupEvents).toContain('reload'));
     expect(wired.uiGroupEvents).toEqual(['notify settings timed-out', 'reload']);
+  });
+
+  test('角色在起（需求 0269）：组里的设置还没有结果就算在起、通知一次；起好了不算，没在组里的角色从来不算', async () => {
+    const wired = startWired();
+    const gate = Promise.withResolvers<void>();
+    const settings = systemPluginOf(SETTINGS_PLUGIN, () => gate.promise);
+    const changed = vi.fn<() => void>();
+    wired.uiRoles.subscribe(changed);
+    wired.modules.set(testPageFileUrl(settings.entry), settings.module);
+    wired.handshake([settings.entry], groupOf([{ entry: settings.entry, role: 'settings' }]));
+    await vi.waitFor(() => expect(wired.imported).toHaveBeenCalledOnce());
+    expect(wired.uiRoles.isStarting('settings')).toBe(true);
+    expect(wired.uiRoles.isStarting('canvas')).toBe(false);
+    const changesBefore = changed.mock.calls.length;
+    gate.resolve();
+    await vi.waitFor(() => expect(wired.uiRoles.isStarting('settings')).toBe(false));
+    expect(changed.mock.calls.length).toBeGreaterThan(changesBefore);
+  });
+
+  test('角色在起（需求 0269）：起不来也算有了结果，不再算在起', async () => {
+    const wired = startWired();
+    const settings = systemPluginOf(SETTINGS_PLUGIN, failToStart);
+    wired.modules.set(testPageFileUrl(settings.entry), settings.module);
+    wired.handshake([settings.entry], groupOf([{ entry: settings.entry, role: 'settings' }]));
+    await vi.waitFor(() => expect(wired.reports()).toHaveLength(1));
+    expect(wired.uiRoles.isStarting('settings')).toBe(false);
+  });
+
+  test('版本组里的设置换了代（需求 0269）：不在页里热换，旧的照跑、不起新的，提示有了新版本', async () => {
+    const wired = startWired();
+    const dispose = vi.fn<() => void>();
+    const settings = systemPluginOf(SETTINGS_PLUGIN, (ctx) => {
+      ctx.effect(() => dispose);
+    });
+    const next: RegistryEntry = { ...settings.entry, generation: settings.entry.generation + 1 };
+    wired.modules.set(testPageFileUrl(settings.entry), settings.module);
+    wired.modules.set(testPageFileUrl(next), settings.module);
+    wired.handshake([settings.entry], groupOf([{ entry: settings.entry, role: 'settings' }]));
+    await vi.waitFor(() => expect(wired.reports()).toHaveLength(1));
+    wired.push([next]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(STARTUP_CONDITION);
+    expect(dispose).not.toHaveBeenCalled();
+    expect(wired.imported).not.toHaveBeenCalledWith(testPageFileUrl(next));
+    expect(wired.uiGroupEvents).toContain('notify settings updated');
   });
 
   test('迟到作废：超时报了起不来，它挂上的层跟着撤掉', async () => {

@@ -2,6 +2,7 @@ import {
   pluginsContract,
   RemoteError,
   type ConfirmCard,
+  type PluginId,
   type PluginList,
   type PluginListChanges,
   type RpcInput,
@@ -17,6 +18,9 @@ import {
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { requireGestureIfAsked } from './gesture-rule.ts';
+
+const CONFIRM_METHOD = 'confirm';
+const CONFIRM_INPUT = pluginsContract.methods.confirm.input;
 
 type Methods = typeof pluginsContract.methods;
 
@@ -66,6 +70,8 @@ export class PluginMarketService extends Service {
   private readonly isUserGesture: () => boolean;
   private view: PluginMarketView = PLUGIN_MARKET_NOT_CONNECTED;
   private handles: readonly TopicHandle[] = [];
+  // 这个窗口里经设置确认过要换的界面系统插件（需求 0269）：host 换好、注册表换了代时，这个窗口自己重新载入界面
+  private readonly uiChangesConfirmedHere = new Set<PluginId>();
 
   constructor(ctx: Context, options: { readonly isUserGesture: () => boolean }) {
     super(ctx, 'pluginMarket');
@@ -95,12 +101,14 @@ export class PluginMarketService extends Service {
   }
 
   /**
-   * 调 `input.hostId` 那台 host 上的一个方法（现在只有本机，取 {@link PluginMarketView.hostId}）。
+   * 调 `input.hostId` 那台 host 上的一个方法（现在只有本机，取 {@link PluginMarketView.hostId}）。`shouldReloadUiHere`：这次确认的
+   * 卡上有界面系统插件时，换好以后这个窗口自己重新载入界面（需求 0269；设置里确认的是，安全模式页自己数改了几处、不算）。
    * @throws {@link RemoteError}：还没连上（`UNAVAILABLE`）；要亲手点的方法不在点击、按键里（`PERMISSION_DENIED`）；host 回的错误
    */
   async call<Name extends PluginMarketMethod>(
     method: Name,
     input: WithHost<RpcInput<Methods[Name]>>,
+    options: { readonly shouldReloadUiHere: boolean } = { shouldReloadUiHere: false },
   ): Promise<RpcOutput<Methods[Name]>> {
     const spec: { readonly requiresGesture?: true } = pluginsContract.methods[method];
     requireGestureIfAsked(`${pluginsContract.name}.${method}`, spec, this.isUserGesture);
@@ -108,7 +116,34 @@ export class PluginMarketService extends Service {
     if (hosts === undefined) {
       throw new RemoteError({ code: 'UNAVAILABLE', message: '还没连上本机的后台，管不了插件' });
     }
-    return hosts.proxy(pluginsContract).call(method, input);
+    // 发出去之前就记下：host 换好推来的注册表可能比确认的回答先到
+    const uiPlugins = options.shouldReloadUiHere ? this.uiPluginsConfirmedBy(method, input) : [];
+    uiPlugins.forEach((id) => this.uiChangesConfirmedHere.add(id));
+    try {
+      return await hosts.proxy(pluginsContract).call(method, input);
+    } catch (error) {
+      uiPlugins.forEach((id) => this.uiChangesConfirmedHere.delete(id));
+      throw error;
+    }
+  }
+
+  /** 这个界面系统插件是不是在这个窗口里经设置确认换的（需求 0269）：是的话换好了这个窗口自己重新载入界面。 */
+  isUiChangeConfirmedHere(id: PluginId): boolean {
+    return this.uiChangesConfirmedHere.has(id);
+  }
+
+  // 确认一张卡时，卡上勾着的界面系统插件
+  private uiPluginsConfirmedBy(method: PluginMarketMethod, input: unknown): PluginId[] {
+    const confirming = CONFIRM_INPUT.safeParse(input);
+    if (method !== CONFIRM_METHOD || !confirming.success) {
+      return [];
+    }
+    const { cardId, unchecked } = confirming.data;
+    const card = this.view.cards.find(({ id }) => id === cardId);
+    return (card?.items ?? [])
+      .map(({ plugin }) => plugin)
+      .filter((plugin) => plugin.role !== undefined && !unchecked.includes(plugin.id))
+      .map(({ id }) => id);
   }
 
   private follow(scope: Context): void {

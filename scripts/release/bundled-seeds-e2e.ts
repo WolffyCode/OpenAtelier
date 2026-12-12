@@ -7,7 +7,8 @@
  * - 两个包装在临时的「应用程序」目录，共用一个带中文和空格的数据目录；窗口不显示、不进程序坞，经 CDP 看页面；查更新的地址
  *   指向连不上的本机端口，不碰 GitHub；不卸载、不撤回，不往废纸篓里放东西。
  *
- * 走一遍：新包第一次打开，种子装上、画布插件画出来 → 「市场」更新到 0.2.0（直接放进插件仓），自带的那版成了上一个 → 退回
+ * 走一遍：新包第一次打开，种子装上、画布插件画出来，真的设置插件（需求 0269）也从种子装上、点齿轮打得开 → 「市场」更新到
+ * 0.2.0（直接放进插件仓），自带的那版成了上一个 → 退回
  * 1.0.0-beta：照常开，等它的 host 读过插件仓（日志里那一条，原因是不兼容），两版都在、记录没变（旧版不认这个插件的接口级别，
  * 只当不兼容，不动它）→ 再升上来：照常开，跑的是
  * 0.2.0，「上一个」还在，自带的那一版重新记上。
@@ -48,6 +49,10 @@ const REPOSITORY = resolve(import.meta.dirname, '..', '..');
 /** 比 1.0.0-beta 新的一版：同一个通道，同一个应用身份、同一个数据目录。 */
 const NEW_VERSION = '1.1.0-beta';
 const BUNDLED_CANVAS = '0.1.0-beta';
+/** 种子里真的设置插件（需求 0269）：仓库 plugins/settings 照这个版本打。 */
+const BUNDLED_SETTINGS = '0.1.0-beta';
+const SETTINGS = 'openatelier.settings';
+const SETTINGS_SOURCE = join(REPOSITORY, 'plugins', 'settings');
 const MARKET_CANVAS = '0.2.0-beta';
 const CANVAS = uiRolePluginId('canvas');
 /** 查更新的地址：连不上的本机端口，测试包不碰 GitHub。 */
@@ -94,11 +99,15 @@ function installApp(root: string, app: string, label: string): InstalledTestApp 
   return { appName, installedApp, home };
 }
 
-function canvasRecordOf(home: string) {
+function recordOf(home: string, id: string) {
   const installed = installedSchema.parse(
     JSON.parse(readFileSync(join(home, 'plugins', 'installed.json'), 'utf8')),
   );
-  return installed.plugins[CANVAS];
+  return installed.plugins[id];
+}
+
+function canvasRecordOf(home: string) {
+  return recordOf(home, CANVAS);
 }
 
 function hasVersionDirectory(home: string, version: string): boolean {
@@ -125,24 +134,31 @@ async function waitForCanvas(page: Page, version: string): Promise<void> {
     .waitFor({ state: 'visible', timeout: RENDER_TIMEOUT_MS });
 }
 
-/** 打一个带种子（假画布 0.1.0）的新测试包，用缓存着的 1.0.0-beta 那套钥匙签。 */
+/** 种子清单里的一个包：照打好的包读清单和字节。 */
+function seedPackageOf(packed: PackedPlugin) {
+  return {
+    manifest: productManifestSchema.parse(JSON.parse(readFileSync(packed.manifestFile, 'utf8'))),
+    name: basename(packed.file),
+    bytes: readFileSync(packed.file),
+  };
+}
+
+/** 打一个带种子（假画布 0.1.0、真的设置）的新测试包，用缓存着的 1.0.0-beta 那套钥匙签。 */
 async function packageNewApp(root: string): Promise<{ app: string; indexKeyPem: string }> {
   const cached = cachedReleasePackage(REPOSITORY, CACHED_RELEASES.pluginSkeleton);
   const indexKeyPem = readFileSync(cached.keys.indexKeyFile, 'utf8');
   const canvas = await packCanvas(root, BUNDLED_CANVAS, indexKeyPem);
+  const settings = await packPluginFixture({
+    source: SETTINGS_SOURCE,
+    version: BUNDLED_SETTINGS,
+    outDirectory: join(root, 'settings'),
+    signingKeyPem: indexKeyPem,
+  });
   const seeds = join(root, 'seeds');
   await writeSeedsDirectory({
     out: seeds,
     app: NEW_VERSION,
-    packages: [
-      {
-        manifest: productManifestSchema.parse(
-          JSON.parse(readFileSync(canvas.manifestFile, 'utf8')),
-        ),
-        name: basename(canvas.file),
-        bytes: readFileSync(canvas.file),
-      },
-    ],
+    packages: [seedPackageOf(canvas), seedPackageOf(settings)],
     privateKeyPem: indexKeyPem,
     publicKey: readSigningConfig(cached.keys.signingConfig).indexPublicKey,
   });
@@ -164,12 +180,29 @@ interface Journey {
   readonly indexKeyPem: string;
 }
 
+// 点齿轮开设置（需求 0269）：设置是从种子装上的界面系统插件，开得出来就是它起好了
+async function openSettings(page: Page): Promise<void> {
+  await page
+    .getByRole('toolbar', { name: '浮岛' })
+    .getByRole('button', { name: '设置', exact: true })
+    .click();
+  await page
+    .getByRole('region', { name: '设置' })
+    .waitFor({ state: 'visible', timeout: RENDER_TIMEOUT_MS });
+}
+
 async function firstOpen(journey: Journey): Promise<void> {
-  step('新包第一次打开：种子装上，画布插件画出来');
-  await runOnce(journey.root, journey.newApp, (page) => waitForCanvas(page, BUNDLED_CANVAS));
+  step('新包第一次打开：种子装上，画布插件画出来，设置打得开');
+  await runOnce(journey.root, journey.newApp, async (page) => {
+    await waitForCanvas(page, BUNDLED_CANVAS);
+    await openSettings(page);
+  });
   const canvas = canvasRecordOf(journey.newApp.home);
   check(canvas?.origin === 'bundled', '假画布从安装包装上（origin bundled）');
   check(canvas?.bundled?.version === BUNDLED_CANVAS, '记下了自带的那一版');
+  const settings = recordOf(journey.newApp.home, SETTINGS);
+  check(settings?.origin === 'bundled', '设置从安装包装上（origin bundled）');
+  check(settings?.current.version === BUNDLED_SETTINGS, `设置用的是自带的 ${BUNDLED_SETTINGS}`);
 }
 
 async function updateFromMarket(journey: Journey): Promise<void> {

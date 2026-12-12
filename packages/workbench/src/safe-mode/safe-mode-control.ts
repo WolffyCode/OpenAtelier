@@ -60,7 +60,8 @@ export function safeModeControlOf(parts: SafeModeServiceParts): SafeModeControl 
   return {
     open: (reason) => safeMode.getState().open(reason),
     noteLocalHost: (localHost) => safeMode.getState().noteLocalHost(localHost),
-    openSettings: () =>
-      toggleSettingsOrSafeMode(settingsEntry(), safeModeServiceOf(parts), FROM_KEYBOARD),
+    openSettings: () => {
+      void toggleSettingsOrSafeMode(settingsEntry(), safeModeServiceOf(parts), FROM_KEYBOARD);
+    },
   };
 }

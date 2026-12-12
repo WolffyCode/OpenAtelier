@@ -13,16 +13,19 @@ import {
   type WorldRect,
 } from '@openatelier/client-core';
 import {
+  createChangeNotifier,
   defineCardType,
   defineComponent,
   defineModel,
   GRID_ROWS,
+  settingsEntryContract,
   z,
   type CanvasId,
   type CardId,
   type Context,
   type Locale,
   type ModelHandleOf,
+  type PixelRect,
   type TabId,
 } from '@openatelier/sdk';
 import { LocaleProvider, TextArea, useModelState, webView, type ViewProps } from '@openatelier/ui';
@@ -39,9 +42,11 @@ import {
   type RenderedElement,
   type TestWorkbenchView,
 } from './kernel-page-testing.tsx';
+
+// 壳子的偏好键在测试子路径里（设置插件的测试也要用，需求 0269）：workbench 自己的测试照旧从这里拿
+export { shellPrefKey } from './kernel-page-testing.tsx';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
 import { WorkbenchProviders } from './workbench-providers.tsx';
-import { prefKeyOf, SHELL_PREFS_OWNER } from './prefs.ts';
 
 // 只给 workbench 自己的组件测试用：一个最小的便签组件、一个起好运行时并挂上界面的工具
 
@@ -293,26 +298,6 @@ export function cardRectOf(runtime: WorkbenchRuntime, cardId: CardId): WorldRect
 }
 
 /** 当前画布的画布区。 */
-// 量一块的角时往里缩这么多：浮岛离边 12，缩两倍正好落在停在那个角上的浮岛里（被盖住就点不到）
-const CORNER_PROBE_INSET_PX = 24;
-
-/** 这一块四个角往里缩一点、点下去落不到它里面（被浮岛、红绿灯那块之类盖住）的那几个角。 */
-export function coveredCornersOf(region: Element): string[] {
-  const { left, top, right, bottom } = region.getBoundingClientRect();
-  const corners = {
-    左上: { x: left + CORNER_PROBE_INSET_PX, y: top + CORNER_PROBE_INSET_PX },
-    右上: { x: right - CORNER_PROBE_INSET_PX, y: top + CORNER_PROBE_INSET_PX },
-    左下: { x: left + CORNER_PROBE_INSET_PX, y: bottom - CORNER_PROBE_INSET_PX },
-    右下: { x: right - CORNER_PROBE_INSET_PX, y: bottom - CORNER_PROBE_INSET_PX },
-  };
-  return Object.entries(corners)
-    .filter(([, point]) => {
-      const hit = document.elementFromPoint(point.x, point.y);
-      return hit === null || !region.contains(hit);
-    })
-    .map(([name]) => name);
-}
-
 export function canvasArea(): HTMLElement {
   const area = document.querySelector<HTMLElement>('[data-canvas-area]');
   if (area === null) {
@@ -336,7 +321,69 @@ export function clientPointOf(point: WorldPoint, camera: Camera = HOME_CAMERA): 
   return { x: box.left + inArea.x, y: box.top + inArea.y };
 }
 
-/** 壳子的一项本机偏好在 localStorage 里的键：测试先写好它，看工作台起来时读没读到。 */
-export function shellPrefKey(key: string): string {
-  return prefKeyOf(SHELL_PREFS_OWNER, key);
+/** {@link provideTestSettings} 交回的：开关它、看壳子经设置入口找过它什么。 */
+export interface TestSettings {
+  toggle(): void;
+  isOpen(): boolean;
+  /** 壳子经设置入口发来的打开请求，按先后：`openPlugins`、`openPluginDetail <id>`、`installPlugin <id>`。 */
+  readonly requests: readonly string[];
+  /** 浮岛最近一次报的齿轮框；还没报过是 `null`。 */
+  anchor(): PixelRect | null;
+}
+
+// 假设置挂进面板层用的身份：面板层只认挂的人是谁
+const TEST_SETTINGS_ID = 'openatelier.test-settings';
+const PANEL_LAYER = 'panel';
+const REGION_ROLE = 'region';
+const SETTINGS_LABEL = '设置';
+// 跟真设置面板一样盖住整个窗口（看得见，也挡得住点击）
+const FULL_WINDOW = { position: 'fixed', inset: 0 } as const;
+
+/**
+ * 假的设置（需求 0269）：设置已经是插件，壳子的测试用它担设置入口。开着时在面板层挂一块叫「设置」的区域（跟真设置一样盖住画布），
+ * 从别处开到「插件」页签这几样只记下来、不打开（壳子只管找到设置，开到哪一步归设置）。真设置的样子和行为在设置插件自己的测试里测。
+ */
+export function provideTestSettings(runtime: WorkbenchRuntime): TestSettings {
+  const changes = createChangeNotifier();
+  const requests: string[] = [];
+  let anchor: PixelRect | null = null;
+  let unmountPanel: (() => void) | undefined;
+  const setOpen = (isOpen: boolean): void => {
+    if (isOpen === (unmountPanel !== undefined)) {
+      return;
+    }
+    if (isOpen) {
+      unmountPanel = runtime.windowLayers.mount(PANEL_LAYER, TEST_SETTINGS_ID, () => (
+        <div role={REGION_ROLE} aria-label={SETTINGS_LABEL} style={FULL_WINDOW} />
+      ));
+    } else {
+      unmountPanel?.();
+      unmountPanel = undefined;
+    }
+    changes.notify();
+  };
+  const openFromElsewhere = (request: string): Promise<void> => {
+    requests.push(request);
+    return Promise.resolve();
+  };
+  runtime.shellServices.provide(settingsEntryContract, {
+    isOpen: () => unmountPanel !== undefined,
+    subscribe: (listener) => changes.subscribe(listener),
+    toggle: () => setOpen(unmountPanel === undefined),
+    close: () => setOpen(false),
+    badge: () => null,
+    subscribeBadge: () => () => undefined,
+    openPlugins: () => openFromElsewhere('openPlugins'),
+    openPluginDetail: (pluginId) => openFromElsewhere(`openPluginDetail ${pluginId}`),
+    installPlugin: (pluginId) => openFromElsewhere(`installPlugin ${pluginId}`),
+    reportAnchor: (box) => {
+      anchor = box;
+    },
+  });
+  return {
+    toggle: () => setOpen(unmountPanel === undefined),
+    isOpen: () => unmountPanel !== undefined,
+    requests,
+    anchor: () => anchor,
+  };
 }

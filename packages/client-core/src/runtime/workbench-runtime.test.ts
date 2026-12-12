@@ -9,6 +9,7 @@ import {
   type Context,
   type TabId,
   canvasIdSchema,
+  settingsEntryContract,
   type ModelInstance,
 } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
@@ -287,6 +288,40 @@ describe('工作台运行时', () => {
     await canvas.dispatch('maximizeCard', { cardId: left.cardId });
     expect(runtime.componentHost.isActive(right.tabId)).toBe(false);
     expect(runtime.componentHost.isActive(left.tabId)).toBe(true);
+  });
+
+  test('设置开着时画布上的页签暂停，关上就恢复；设置入口不在当没开（需求 0269：经设置入口问）', async () => {
+    const context = await setUp();
+    const { cardId, tabId } = await createNote(context);
+    const { runtime, canvasId } = context;
+    runtime.setVisibleCards(canvasId, [cardId]);
+    expect(runtime.componentHost.isActive(tabId)).toBe(true);
+    const changes = new Set<() => void>();
+    let isOpen = true;
+    const withdraw = runtime.shellServices.provide(settingsEntryContract, {
+      isOpen: () => isOpen,
+      subscribe: (listener) => {
+        changes.add(listener);
+        return () => changes.delete(listener);
+      },
+      toggle: () => undefined,
+      close: () => undefined,
+      badge: () => null,
+      subscribeBadge: () => () => undefined,
+      openPlugins: () => Promise.resolve(),
+      openPluginDetail: () => Promise.resolve(),
+      installPlugin: () => Promise.resolve(),
+      reportAnchor: () => undefined,
+    });
+    expect(runtime.componentHost.isActive(tabId)).toBe(false);
+    isOpen = false;
+    changes.forEach((listener) => listener());
+    expect(runtime.componentHost.isActive(tabId)).toBe(true);
+    isOpen = true;
+    changes.forEach((listener) => listener());
+    expect(runtime.componentHost.isActive(tabId)).toBe(false);
+    withdraw();
+    expect(runtime.componentHost.isActive(tabId)).toBe(true);
   });
 
   test('卡里不是当前的页签暂停；切回来恢复', async () => {

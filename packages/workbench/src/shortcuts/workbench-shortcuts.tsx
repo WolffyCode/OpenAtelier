@@ -165,9 +165,9 @@ export function WorkbenchShortcuts(props: {
   const safeModePage = useShellService(safeModeContract);
   const { overrides } = props.keyboard;
   const currentPageScopes = useCurrentPageScopes(overrides);
-  // ⌘,：设置入口不在时开安全模式页（需求 0267）
+  // ⌘,：设置入口不在时开安全模式页（需求 0267），还在起时先等它（需求 0269）
   const toggleSettings = useCallback(
-    () => toggleSettingsOrSafeMode(settings, safeModePage, { isFromKeyboard: true }),
+    () => void toggleSettingsOrSafeMode(settings, safeModePage, { isFromKeyboard: true }),
     [settings, safeModePage],
   );
   // 设置开着时 ⌘\ 被截下、不做事（设置界面重新设计第 6 节）：开之前收成圆点的，开着时还是圆点

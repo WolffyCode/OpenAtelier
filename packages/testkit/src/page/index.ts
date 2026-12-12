@@ -6,3 +6,5 @@ export {
   type TestPageOptions,
   type TestPagePlugin,
 } from './test-page.ts';
+// 量设置面板躲没躲开浮岛、红绿灯，摆浮岛停的位置（需求 0269：设置的测试从壳子搬进插件）
+export { coveredCornersOf, shellPrefKey, stubDesktopWindow } from '@openatelier/workbench/testing';

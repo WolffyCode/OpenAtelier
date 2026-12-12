@@ -1,4 +1,13 @@
-import { createModelInstance, type ModelInstanceOf, createChangeNotifier } from '@openatelier/sdk';
+import {
+  createModelInstance,
+  isSettingsOpenNow,
+  settingsEntryContract,
+  subscribeSettingsOpen,
+  type ModelInstanceOf,
+  type PageFacade,
+  type SettingsEntryApi,
+  createChangeNotifier,
+} from '@openatelier/sdk';
 import type {
   AppearanceService,
   AppInfo,
@@ -30,12 +39,11 @@ import { BLANK_CARD_SIZE, type ContentTabState, type TabState } from '../models/
 import type { PluginMarketService } from '../plugins/plugin-market-service.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import { ShellServices } from '../plugins/shell-services.ts';
+import { NO_UI_ROLES_STARTING, type UiRoleStates } from '../plugins/ui-group.ts';
 import { WindowLayers, type CaptureFocus } from '../plugins/window-layers.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
 import { ThemeRegistryService } from '../registries/theme-registry.ts';
-import { SettingsPageService } from '../settings/settings-page.ts';
-import { SettingsTabRegistryService } from '../settings/settings-tab-registry.ts';
 import { ShortcutCatalogService } from '../shortcuts/shortcut-catalog.ts';
 import { CanvasPersistence } from '../canvas-storage/canvas-persistence.ts';
 import { CANVAS_PARTITION, type ReloadScope } from '../canvas-storage/canvas-records.ts';
@@ -72,6 +80,11 @@ export interface WorkbenchOptions {
    * （无头客户端）就不记。
    */
   readonly captureFocus?: CaptureFocus | undefined;
+  /**
+   * 版本组里各角色还在不在起（需求 0269，`startPagePlugins` 回的）：设置入口没有提供方、设置还在起时，点齿轮、按 ⌘, 先等它。
+   * 不给（无头客户端、内核自己的测试）就当哪个角色都不在起。
+   */
+  readonly uiRoles?: UiRoleStates | undefined;
 }
 
 /** 新建空白卡片的参数。 */
@@ -121,6 +134,7 @@ interface RuntimeParts {
   readonly app: AppInfo;
   readonly isUserGesture: () => boolean;
   readonly captureFocus: CaptureFocus;
+  readonly uiRoles: UiRoleStates;
 }
 
 /**
@@ -133,10 +147,6 @@ export class WorkbenchRuntime {
   readonly pluginTable: PluginTable;
   readonly components: ComponentRegistryService;
   readonly cardTypes: CardTypeRegistryService;
-  /** 设置页签 `ctx.settingsTabs`：插件往里登记，界面从这里列出来（需求 0048）。 */
-  readonly settingsTabs: SettingsTabRegistryService;
-  /** 设置页 `ctx.settings`：开着没有、正看哪个页签、开着哪些卡。 */
-  readonly settings: SettingsPageService;
   /** 快捷键清单 `ctx.shortcuts`。 */
   readonly shortcuts: ShortcutCatalogService;
   /** 主题 `ctx.themes`：外壳自带的两套在这里登记，插件的主题也登记在这里（需求 0103）。 */
@@ -167,7 +177,7 @@ export class WorkbenchRuntime {
     const { pluginTable } = parts;
     this.pluginTable = pluginTable;
     context.provide('app', app);
-    this.shellServices = new ShellServices(context);
+    this.shellServices = new ShellServices(context, parts.uiRoles);
     this.windowLayers = new WindowLayers(context, parts.captureFocus);
     this.components = new ComponentRegistryService(context, pluginTable);
     this.cardTypes = new CardTypeRegistryService(context, pluginTable);
@@ -176,7 +186,6 @@ export class WorkbenchRuntime {
       cardTypes: this.cardTypes,
       pluginTable,
     });
-    this.settingsTabs = new SettingsTabRegistryService(context, pluginTable);
     this.themes = new ThemeRegistryService(context, pluginTable);
     this.componentHost = new ComponentHost({
       home: context,
@@ -185,11 +194,6 @@ export class WorkbenchRuntime {
     });
     // 到 host 的连接和配置由入口放在根上：它们在，加载器就跟着本机 host 的插件表起停前端半、装插件前先读缓存的启用配置
     BUILT_IN_THEMES.forEach((theme) => this.themes.register(theme));
-    this.settings = new SettingsPageService(context, {
-      tabs: this.settingsTabs,
-      components: this.components,
-      componentHost: this.componentHost,
-    });
     this.canvasList = canvasList;
     this.storage = storage;
     this.persistence = persistence;
@@ -252,6 +256,7 @@ export class WorkbenchRuntime {
       pluginTable: options.pluginTable,
       isUserGesture: options.isUserGesture ?? (() => false),
       captureFocus: options.captureFocus ?? NO_FOCUS,
+      uiRoles: options.uiRoles ?? NO_UI_ROLES_STARTING,
     });
     runtime.listen();
     const { activeCanvasId } = canvasList.getState();
@@ -461,7 +466,7 @@ export class WorkbenchRuntime {
     const tracker = this.persistence.changeTracker;
     this.canvasList.subscribe(() => tracker.handleListChange(this.canvasList.getState()));
     this.canvasList.subscribe(() => this.handleCanvasListChange());
-    this.settings.subscribe(() => this.handleSettingsChange());
+    subscribeSettingsOpen(this.settingsEntry(), () => this.handleSettingsChange());
     this.persistence.onReload((scope) => this.reload(scope));
     // 只读和可编辑之间切换时，视图要跟着把输入框禁掉或放开；页签上的提示变了也要重画
     this.storage.subscribe(() => this.changes.notify());
@@ -585,9 +590,14 @@ export class WorkbenchRuntime {
 
   private updateActivation(entry: CanvasEntry): void {
     const isActiveCanvas = this.canvasList.getState().activeCanvasId === entry.id;
-    const isCanvasShown = isActiveCanvas && !this.settings.getState().isOpen;
+    const isCanvasShown = isActiveCanvas && !isSettingsOpenNow(this.settingsEntry());
     const activeTabs = tabsThatShouldBeActive(entry, isCanvasShown);
     entry.tabs.forEach((mounted, tabId) => mounted.setActive(activeTabs.has(tabId)));
+  }
+
+  // 设置开着时画布上的页签暂停：经设置入口问（需求 0269），提供方不在当没开
+  private settingsEntry(): PageFacade<SettingsEntryApi> {
+    return this.shellServices.kernelFacade(settingsEntryContract);
   }
 
   private logError(message: string, error: unknown): void {
@@ -597,8 +607,7 @@ export class WorkbenchRuntime {
 
 /**
  * 在 cordis 根上下文上启动工作台：打开存储会话（能编辑还是只读、读出并修好数据），建组件和卡片类型的登记表
- * （`ctx.components`、`ctx.cardTypes`）、设置（`ctx.settingsTabs`、`ctx.settings`）、
- * 画布列表模型和当前画布，以及 `ctx.app`。插件由入口另建的 `PageLoader` 按本机 host 的注册表装（需求 0242），
+ * （`ctx.components`、`ctx.cardTypes`）、画布列表模型和当前画布，以及 `ctx.app`。插件由入口另建的 `PageLoader` 按本机 host 的注册表装（需求 0242），
  * 要等的服务写在各自的 `inject` 里。
  */
 export function startWorkbench(options: WorkbenchOptions): Promise<WorkbenchRuntime> {

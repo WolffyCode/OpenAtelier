@@ -1,8 +1,11 @@
+import { prefKeyOf, SHELL_PREFS_OWNER } from './prefs.ts';
 import {
+  AppearanceRuntimeService,
   createClientRoot,
   createMemoryPage,
   PluginTable,
   startWorkbench,
+  type ColorSchemeSource,
   type PluginTestApis,
   type StoragePlatform,
   type WorkbenchOptions,
@@ -14,13 +17,21 @@ import {
   TEST_APP,
 } from '@openatelier/client-core/testing';
 import type { UiGroup } from '@openatelier/protocol';
-import type { ConfigStore, KeyboardSettings, Locale, PlatformCapabilities } from '@openatelier/sdk';
+import type {
+  AppInfo,
+  ConfigStore,
+  KeyboardSettings,
+  Locale,
+  PlatformCapabilities,
+} from '@openatelier/sdk';
 import { preferReducedMotion } from '@openatelier/ui';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { onTestFinished } from 'vitest';
 import type { AppUpdateEntry } from './app-update/app-update-context.ts';
 import { captureDocumentFocus } from './focus-return.ts';
+import { liveKeyboard, liveLocale } from './live-settings.ts';
+import { LiveWorkbench } from './live-workbench.tsx';
 import type { SafeModeActions } from './safe-mode/safe-mode-actions.ts';
 import { Workbench } from './workbench.tsx';
 
@@ -29,6 +40,8 @@ import { Workbench } from './workbench.tsx';
 
 /** 测试里的平台：什么能力都没有。 */
 export const NO_CAPABILITIES: PlatformCapabilities = { has: () => false };
+/** 测试里的系统固定是深色，不跟着跑测试的这台机器。 */
+const DARK_SYSTEM: ColorSchemeSource = { current: () => 'dark', subscribe: () => () => {} };
 /** 测试里的键盘：按 Mac 认、没改过键。 */
 export const MAC_KEYBOARD: KeyboardSettings = { platform: 'mac', overrides: {} };
 
@@ -51,6 +64,7 @@ export async function asUserGesture<T>(work: () => Promise<T>): Promise<T> {
  */
 export function testWorkbenchOptions(
   platform: StoragePlatform = createMemoryPage().platform,
+  app: AppInfo = TEST_APP,
 ): WorkbenchOptions {
   return {
     root: createClientRoot(),
@@ -58,7 +72,7 @@ export function testWorkbenchOptions(
     firstCanvas: { name: '画布 1', icon: 'code' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'alert' },
     platform,
-    app: TEST_APP,
+    app,
     isUserGesture: () => isInTestGesture,
     captureFocus: captureDocumentFocus,
   };
@@ -72,8 +86,10 @@ export interface TestKernelOptions {
   readonly uiGroup?: UiGroup;
   /** 插件经 `ctx.testing` 交测试接口的表；不给插件拿到的 `ctx.testing` 是 `undefined`。 */
   readonly testing?: PluginTestApis;
-  /** 根上的配置（`ctx.config`）：内核的配置门面转给它；不给就没有，门面读默认值。 */
+  /** 根上的配置（`ctx.config`）：内核的配置门面转给它，外观（`ctx.appearance`）照它算；不给就都没有，门面读默认值。 */
   readonly config?: ConfigStore;
+  /** `ctx.app`：软件的版本、键盘平台；不给是测试用的那份。 */
+  readonly app?: AppInfo;
 }
 
 /**
@@ -81,7 +97,7 @@ export interface TestKernelOptions {
  * 装插件、经 `host` 改注册表。
  */
 export async function startTestKernel(options: TestKernelOptions = {}) {
-  const workbenchOptions = testWorkbenchOptions(options.platform);
+  const workbenchOptions = testWorkbenchOptions(options.platform, options.app);
   const { root, pluginTable } = workbenchOptions;
   if (options.config !== undefined) {
     root.provide('config', options.config);
@@ -96,8 +112,17 @@ export async function startTestKernel(options: TestKernelOptions = {}) {
     host,
     ...(options.testing === undefined ? {} : { testing: options.testing }),
   });
-  const runtime = await startWorkbench(workbenchOptions);
-  return { options: workbenchOptions, host, pages, runtime };
+  // 版本组里各角色还在不在起，跟页面入口一样交给工作台（需求 0269）
+  const runtime = await startWorkbench({ ...workbenchOptions, uiRoles: pages.uiRoles });
+  const appearance =
+    options.config === undefined
+      ? undefined
+      : new AppearanceRuntimeService(root, {
+          config: options.config,
+          themes: runtime.themes,
+          colorScheme: DARK_SYSTEM,
+        });
+  return { options: workbenchOptions, host, pages, runtime, appearance };
 }
 
 // React 只在这个全局开关打开时认 act；只在包着 act 的那一下打开，
@@ -148,14 +173,13 @@ export interface TestWorkbenchView {
 }
 
 /** 把整个工作台画出来；这条测试结束时卸掉界面、关掉运行时。 */
-export async function renderTestWorkbench(
+export function renderTestWorkbench(
   runtime: WorkbenchRuntime,
   view: TestWorkbenchView = {},
 ): Promise<RenderedElement> {
-  if ((view.motion ?? 'reduced') === 'reduced') {
-    onTestFinished(preferReducedMotion());
-  }
-  const rendered = await renderIntoContainer(
+  return mountTestWorkbench(
+    runtime,
+    view.motion,
     <Workbench
       runtime={runtime}
       locale={view.locale ?? 'zh-CN'}
@@ -165,6 +189,46 @@ export async function renderTestWorkbench(
       safeMode={view.safeMode}
     />,
   );
+}
+
+/** {@link renderLiveTestWorkbench} 的选项：跟 {@link TestWorkbenchView} 一样，只是语言、快捷键不写死，跟着配置变。 */
+export interface LiveTestWorkbenchView extends Omit<TestWorkbenchView, 'locale' | 'keyboard'> {
+  /** 系统的语言（页面入口里是 `navigator.language`）：配置里没选语言时跟它；不给是中文。 */
+  readonly systemLanguage?: string;
+}
+
+/**
+ * 跟页面入口一样把整个工作台画出来：界面语言、改过的快捷键跟着 `config` 变（需求 0052），键盘按 Mac 认；这条测试结束时卸掉界面、
+ * 关掉运行时。
+ */
+export function renderLiveTestWorkbench(
+  runtime: WorkbenchRuntime,
+  config: ConfigStore,
+  view: LiveTestWorkbenchView = {},
+): Promise<RenderedElement> {
+  return mountTestWorkbench(
+    runtime,
+    view.motion,
+    <LiveWorkbench
+      runtime={runtime}
+      locale={liveLocale(config, view.systemLanguage ?? 'zh-CN')}
+      platform={view.platform ?? NO_CAPABILITIES}
+      keyboard={liveKeyboard(config, MAC_KEYBOARD.platform)}
+      appUpdate={view.appUpdate}
+      safeMode={view.safeMode}
+    />,
+  );
+}
+
+async function mountTestWorkbench(
+  runtime: WorkbenchRuntime,
+  motion: TestWorkbenchView['motion'],
+  workbench: ReactNode,
+): Promise<RenderedElement> {
+  if ((motion ?? 'reduced') === 'reduced') {
+    onTestFinished(preferReducedMotion());
+  }
+  const rendered = await renderIntoContainer(workbench);
   onTestFinished(async () => {
     // 用例停在拖动半路就结束的，拖动会话还在 window 上听着、body 上还标着正在拖：取消掉，不带进下一条用例
     window.dispatchEvent(new PointerEvent('pointercancel'));
@@ -173,3 +237,31 @@ export async function renderTestWorkbench(
   });
   return rendered;
 }
+
+// 量一块的角时往里缩这么多：浮岛离边 12，缩两倍正好落在停在那个角上的浮岛里（被盖住就点不到）
+const CORNER_PROBE_INSET_PX = 24;
+
+/** 这一块四个角往里缩一点、点下去落不到它里面（被浮岛、红绿灯那块之类盖住）的那几个角。 */
+export function coveredCornersOf(region: Element): string[] {
+  const { left, top, right, bottom } = region.getBoundingClientRect();
+  const corners = {
+    左上: { x: left + CORNER_PROBE_INSET_PX, y: top + CORNER_PROBE_INSET_PX },
+    右上: { x: right - CORNER_PROBE_INSET_PX, y: top + CORNER_PROBE_INSET_PX },
+    左下: { x: left + CORNER_PROBE_INSET_PX, y: bottom - CORNER_PROBE_INSET_PX },
+    右下: { x: right - CORNER_PROBE_INSET_PX, y: bottom - CORNER_PROBE_INSET_PX },
+  };
+  return Object.entries(corners)
+    .filter(([, point]) => {
+      const hit = document.elementFromPoint(point.x, point.y);
+      return hit === null || !region.contains(hit);
+    })
+    .map(([name]) => name);
+}
+
+/** 壳子的一项本机偏好在 localStorage 里的键：测试先写好它，看工作台起来时读没读到。 */
+export function shellPrefKey(key: string): string {
+  return prefKeyOf(SHELL_PREFS_OWNER, key);
+}
+
+// 装成 Mac 客户端不全屏的样子：设置插件的测试量面板让开红绿灯那一条也要用（需求 0269）
+export { stubDesktopWindow } from './window-chrome/window-chrome-testing.ts';

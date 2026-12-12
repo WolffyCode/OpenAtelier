@@ -4,9 +4,8 @@ import {
   type KeyboardSettings,
   type Locale,
   type PlatformCapabilities,
-  settingsEntryContract,
 } from '@openatelier/sdk';
-import { IconDefs, LocaleProvider, useIsSettingsOpen } from '@openatelier/ui';
+import { IconDefs, LocaleProvider } from '@openatelier/ui';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useStore } from 'zustand';
 import { AppUpdateContext, type AppUpdateEntry } from './app-update/app-update-context.ts';
@@ -19,7 +18,6 @@ import { useNoBrowserMenu } from './overlay/browser-menu.ts';
 import { useEditMenu } from './overlay/edit-menu.ts';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { useOverlayStore } from './overlay/overlay-store.ts';
-import { SettingsPanel, useSettingsPanelPhase } from './overlay/settings-panel.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { SafeModeActionsContext, type SafeModeActions } from './safe-mode/safe-mode-actions.ts';
 import { SafeModeLayer } from './safe-mode/safe-mode-page.tsx';
@@ -29,7 +27,6 @@ import { WindowChrome } from './window-chrome/window-chrome.tsx';
 import { usePanelLayer, WindowLayer } from './window-layers/window-layers.tsx';
 import { WorkbenchProviders } from './workbench-providers.tsx';
 import styles from './workbench.module.css';
-import { useShellService } from './shell-service.ts';
 
 // 内核窗口上的三层（需求 0265），名字只在 sdk 的 LAYER_IDS 里写一份
 const [CANVAS_LAYER, SIDEBAR_LAYER, PANEL_LAYER] = LAYER_IDS;
@@ -50,15 +47,14 @@ export interface WorkbenchProps {
 }
 
 /**
- * 画布和盖在上面的整窗面板（需求 0219、0265、0267）：画布一直在；设置开着（连同缩回齿轮的那段）、窗口的面板层有人、或者安全模式页
- * 开着时，画布那一层整块 `inert`，自己那几层快捷键和窗口上听的键都让给面板。界面系统插件挂的画布层跟壳子里的画布同在这一层里，
- * 一起被盖住。盖没盖着记进弹层状态，画布经弹层服务读（需求 0281）。
+ * 画布和盖在上面的整窗面板（需求 0219、0265、0267、0269）：画布一直在；窗口的面板层有人（设置开着，连同缩回齿轮的那段）、或者安全
+ * 模式页开着时，画布那一层整块 `inert`，自己那几层快捷键和窗口上听的键都让给面板。界面系统插件挂的画布层跟壳子里的画布同在这一层
+ * 里，一起被盖住。盖没盖着记进弹层状态，画布经弹层服务读（需求 0281）。
  */
 function CanvasAndPanels(): ReactNode {
-  const panel = useSettingsPanelPhase(useIsSettingsOpen(useShellService(settingsEntryContract)));
   const isPanelLayerShown = usePanelLayer();
   const isSafeModeShown = useStore(useSafeModeStore(), (state) => state.reason !== null);
-  const isCoveredNow = panel.isShown || isPanelLayerShown || isSafeModeShown;
+  const isCoveredNow = isPanelLayerShown || isSafeModeShown;
   const overlayStore = useOverlayStore();
   // 画之前记进弹层状态；inert 跟画布、弹层服务读的都是那一个值（需求 0281）
   useLayoutEffect(() => {
@@ -71,9 +67,6 @@ function CanvasAndPanels(): ReactNode {
         <ActiveCanvas areaClassName={styles.canvasArea} />
         <WindowLayer layer={CANVAS_LAYER} />
       </div>
-      {panel.isShown ? (
-        <SettingsPanel isClosing={panel.isClosing} onClosed={panel.onClosed} />
-      ) : null}
       <WindowLayer layer={PANEL_LAYER} />
     </>
   );

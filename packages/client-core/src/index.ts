@@ -170,12 +170,13 @@ export { startPagePlugins, type PagePluginsParts } from './plugins/page-plugins.
 export { createPluginTestApis, type PluginTestApis } from './plugins/plugin-test-apis.ts';
 export { ShellServices } from './plugins/shell-services.ts';
 export { WindowLayers, type LayerOccupant } from './plugins/window-layers.ts';
-export type { UiGroupNotice } from './plugins/ui-group.ts';
+export type { UiGroupNotice, UiRoleStates } from './plugins/ui-group.ts';
 export { PluginMarketService } from './plugins/plugin-market-service.ts';
 export {
   appearanceFacadeOf,
   clientConfigFacadeOf,
   pluginMarketFacadeOf,
+  pluginMarketProviderOf,
 } from './plugins/kernel-facades.ts';
 export { PluginTable, type TableEntry } from './plugins/plugin-table.ts';
 export type { FocusEvent, OpenEvent, TabSource } from './runtime/open-router.ts';
@@ -196,20 +197,6 @@ export {
   type FillBlankTabInput,
   type WorkbenchOptions,
 } from './runtime/workbench-runtime.ts';
-export {
-  SettingsPageService,
-  type SettingsCard,
-  type SettingsColumn,
-  type SettingsOpenEvent,
-  type SettingsPageState,
-} from './settings/settings-page.ts';
-export {
-  SettingsTabRegistryService,
-  type SettingsTabBadge,
-  type SettingsTabBadgeSource,
-  type SettingsTabGroup,
-  type SystemSettingsTab,
-} from './settings/settings-tab-registry.ts';
 export { ShortcutCatalogService } from './shortcuts/shortcut-catalog.ts';
 export type { TabNotice } from './canvas-storage/change-tracker.ts';
 export type { CanvasPersistence } from './canvas-storage/canvas-persistence.ts';

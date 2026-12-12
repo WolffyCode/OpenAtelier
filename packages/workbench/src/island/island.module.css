@@ -163,11 +163,14 @@ button.item:hover {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--oa-on-tile) 8%, transparent);
   color: var(--oa-fg);
 }
-button.item:active {
+/* 按下去；齿轮点了、设置还在起（需求 0269）也一直是按下的样子，起来了才开 */
+button.item:active,
+button.item[aria-busy='true'] {
   background: color-mix(in srgb, var(--oa-tile-shadow) 24%, transparent);
   box-shadow: inset 0 1px 3px color-mix(in srgb, var(--oa-tile-shadow) 45%, transparent);
 }
-button.item:active > svg {
+button.item:active > svg,
+button.item[aria-busy='true'] > svg {
   scale: 0.92;
 }
 /* 小地图开着：蓝色渐变底加一圈蓝边，框里发一点蓝光（框自己画） */

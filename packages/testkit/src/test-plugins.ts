@@ -1,5 +1,5 @@
 import type { createTestPageLoader, TestLocalHost } from '@openatelier/client-core/testing';
-import type { PluginKind, Registrations } from '@openatelier/protocol';
+import type { PluginKind, RegistryEntry, Registrations } from '@openatelier/protocol';
 import type { Context, PagePluginContext } from '@openatelier/sdk';
 
 /** 测试插件的入口拿到的 ctx：第 2 版前端 ctx 的成员，加上 cordis 上下文本身（只编进测试构建的夹具要用 `inject`）。 */
@@ -19,10 +19,12 @@ function isTestPluginContext(ctx: Context): ctx is TestPluginContext {
   return Reflect.get(ctx, 'services') !== undefined && Reflect.get(ctx, 'components') !== undefined;
 }
 
-/** 测试里装的一个插件：id、种类（不写是个人插件）、静态登记的组件和卡片种类（产物清单里的那几个）、入口模块。 */
+/** 测试里装的一个插件：id、种类（不写是个人插件）、要用的服务、静态登记的组件和卡片种类（产物清单里的那几个）、入口模块。 */
 export interface TestPlugin {
   readonly id: string;
   readonly kind?: PluginKind;
+  /** 清单里写的 `requires`（需求 0269）：系统插件经 `ctx.services.use` 拿内核门面时要写，一般直接拿插件的 plugin.json 里那份。 */
+  readonly requires?: RegistryEntry['page']['requires'];
   readonly components?: readonly string[];
   readonly cardTypes?: Registrations['cardTypes'];
   readonly module: TestPluginModule;
@@ -45,6 +47,7 @@ export async function installTestPlugins(
     const uninstall = await pages.install({
       id: plugin.id,
       ...(plugin.kind === undefined ? {} : { kind: plugin.kind }),
+      ...(plugin.requires === undefined ? {} : { requires: plugin.requires }),
       ...(plugin.components === undefined ? {} : { components: plugin.components }),
       ...(plugin.cardTypes === undefined ? {} : { cardTypes: plugin.cardTypes }),
       inject: plugin.module.inject ?? [],

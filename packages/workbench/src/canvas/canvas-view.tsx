@@ -299,7 +299,8 @@ function usePanGestures(state: CanvasState): {
 }
 
 /**
- * 空画布正中的话：一个插件都没有时写「还没有装插件」带「去装插件」（设计第 7.4 节，验收 1，需求 0260），有插件时提示右键新增卡片。
+ * 空画布正中的话：一个插件都没有（系统插件不算，需求 0269）时写「还没有装插件」带「去装插件」（设计第 7.4 节，验收 1，需求 0260），
+ * 有插件时提示右键新增卡片。
  */
 function EmptyCanvasHint(): ReactNode {
   const text = useText(canvasMessages);

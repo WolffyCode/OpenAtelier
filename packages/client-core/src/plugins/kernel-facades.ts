@@ -26,10 +26,11 @@ const NOT_SUBSCRIBED = (): void => undefined;
 
 /**
  * 插件表和市场 `openatelier.shell/plugin-market` 的实现：转给本机 host 的插件市场服务。页面这一侧的插件机制还没起（只测外壳）时
- * 没有它：当没连上，发操作回 `UNAVAILABLE`。
+ * 没有它：当没连上，发操作回 `UNAVAILABLE`。`shouldReloadUiHere` 见 {@link PluginMarketService.call}。
  */
 export function pluginMarketFacadeOf(
   market: () => PluginMarketService | undefined,
+  options: { readonly shouldReloadUiHere: boolean } = { shouldReloadUiHere: false },
 ): PluginMarketApi {
   return {
     view: () => market()?.current() ?? PLUGIN_MARKET_NOT_CONNECTED,
@@ -39,9 +40,21 @@ export function pluginMarketFacadeOf(
       if (service === undefined) {
         throw new RemoteError({ code: 'UNAVAILABLE', message: '没有插件市场' });
       }
-      return service.call(method, input);
+      return service.call(method, input, options);
     },
   };
+}
+
+/**
+ * 内核挂的插件表和市场（需求 0269）：按调用方建。插件（设置）确认的卡上有界面系统插件时，换好以后这个窗口自己重新载入界面；
+ * 内核自己（安全模式页）确认的不算，它自己数改了几处、让用户点「重新载入界面」。
+ */
+export function pluginMarketProviderOf(
+  market: () => PluginMarketService | undefined,
+): CallerScoped<PluginMarketApi> {
+  return callerScoped((caller) =>
+    pluginMarketFacadeOf(market, { shouldReloadUiHere: caller !== undefined }),
+  );
 }
 
 /**

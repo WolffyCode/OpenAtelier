@@ -10,6 +10,7 @@ import type { CanvasId, CardId, TabId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
+  activeCanvasIdOf,
   activeCanvasOf,
   cameraOnScreen,
   canvasArea,
@@ -18,6 +19,7 @@ import {
   cardRectOf,
   cardStateOf,
   placeCard,
+  provideTestSettings,
   renderWorkbench,
   TEST_GRID,
   testNote,
@@ -466,6 +468,7 @@ describe('外壳的快捷键：重开、关整张卡、切页签、切画布（�
 
   test('⌘1…⌘8 切到第几张画布，⌘9 最后一张，没有那一张不做事；设置开着时截下、不切画布', async () => {
     const { runtime } = await renderWorkbench();
+    const settings = provideTestSettings(runtime);
     await runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
     await runtime.canvasList.dispatch('createCanvas', { name: '第三张', icon: 'code' });
     const [first, second, third] = canvasIdsOf(runtime);
@@ -479,12 +482,12 @@ describe('外壳的快捷键：重开、关整张卡、切页签、切画布（�
     // 停在第二张再按 ⌘5：没有第五张就不动，不会夹到最后一张
     await userEvent.keyboard('{Meta>}5{/Meta}');
     expect(activeCanvas()).toBe(second);
-    runtime.settings.toggle();
+    settings.toggle();
     await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
     const isIntercepted = dispatchMetaD({ key: '1', code: 'Digit1' });
     expect(isIntercepted).toBe(true);
     expect(activeCanvas()).toBe(second);
-    expect(runtime.settings.getState().isOpen).toBe(true);
+    expect(settings.isOpen()).toBe(true);
   });
 });
 
@@ -501,18 +504,71 @@ describe('盖着画布时截下画布的键（0283 一审 S1、合前审核 P1�
     expect(cardIdsOf(runtime)).toEqual(before);
     expect(cameraOnScreen().zoom).toBe(zoomBefore);
   });
+});
 
-  test('设置缩回齿轮的动画途中画布还盖着：⌘= 截下、不落到整页，画布不缩放', async () => {
-    const { runtime } = await renderWorkbench({ motion: 'full' });
-    const settingsRegion = page.getByRole('region', { name: '设置' });
-    runtime.settings.toggle();
-    await expect.element(settingsRegion).toBeVisible();
-    const zoomBefore = cameraOnScreen().zoom;
-    runtime.settings.toggle();
-    expect(runtime.settings.getState().isOpen).toBe(false);
-    expect(dispatchMetaD({ key: '=', code: 'Equal' })).toBe(true);
-    // 还在缩回：设置面板还挂着
-    expect(settingsRegion.elements()).toHaveLength(1);
-    expect(cameraOnScreen().zoom).toBe(zoomBefore);
+describe('设置开着、关上时的画布（需求 0048；0269 起设置是插件，这里用假设置入口）', () => {
+  test('一张画布都没有时也能打开设置，关上回来还是「还没有画布」', async () => {
+    const { runtime } = await renderWorkbench();
+    const settings = provideTestSettings(runtime);
+    await runtime.canvasList.dispatch('deleteCanvas', { canvasId: activeCanvasIdOf(runtime) });
+    await userEvent.keyboard('{Meta>},{/Meta}');
+    await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
+    await userEvent.keyboard('{Meta>},{/Meta}');
+    expect(settings.isOpen()).toBe(false);
+    await expect.element(page.getByText('还没有画布')).toBeVisible();
+  });
+
+  test('回到画布时镜头一个像素不差，卡里没发的字都在，焦点还在那张卡上', async () => {
+    const { runtime } = await renderWorkbench();
+    provideTestSettings(runtime);
+    const cardId = await placeCard(runtime, { x: 132, y: 12, w: 228, h: 308 });
+    await placeCard(runtime, { x: 1212, y: 12, w: 228, h: 308 });
+    await userEvent.click(cardLocator(cardId).getByRole('textbox'));
+    await userEvent.keyboard('还没发的字');
+    // 指针在选中的卡的内容上，滚轮归内容：在空白处滚，画布才平移
+    const panned = { deltaX: 47, deltaY: 13 };
+    canvasArea().dispatchEvent(
+      new WheelEvent('wheel', { bubbles: true, cancelable: true, ...panned }),
+    );
+    expect(cameraOnScreen()).toMatchObject({ x: 47, y: 13 });
+    await userEvent.keyboard('{Meta>},{/Meta}');
+    await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
+    await userEvent.keyboard('{Meta>},{/Meta}');
+    await expect.element(cardLocator(cardId).getByRole('textbox')).toHaveValue('还没发的字');
+    expect(cameraOnScreen()).toMatchObject({ x: 47, y: 13 });
+    await expect.poll(() => document.activeElement).toBe(cardElement(cardId));
+  });
+
+  test('设置开着时按 Esc，放大的卡不跟着还原：盖着画布时 Esc 不归画布；关上设置再按才还原', async () => {
+    const { runtime } = await renderWorkbench();
+    const settings = provideTestSettings(runtime);
+    const cardId = await placeCard(runtime, LEFT);
+    await activeCanvasOf(runtime).dispatch('maximizeCard', { cardId });
+    await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBe(cardId);
+    settings.toggle();
+    await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    expect(activeCanvasOf(runtime).getState().maximizedCardId).toBe(cardId);
+    settings.toggle();
+    await expect.element(page.getByRole('region', { name: '设置' })).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBeNull();
+  });
+
+  test('设置开着时插件登记的全局快捷键也截下、不做事（需求 0089）', async () => {
+    const { runtime } = await renderWorkbench();
+    provideTestSettings(runtime).toggle();
+    await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
+    const presses: string[] = [];
+    runtime.shortcuts.register({
+      id: 'openatelier.files/quick-open',
+      title: '快速打开文件',
+      keys: ['Meta+P'],
+      run: () => {
+        presses.push('quick-open');
+      },
+    });
+    expect(dispatchMetaD({ key: 'p', code: 'KeyP' })).toBe(true);
+    expect(presses).toEqual([]);
   });
 });

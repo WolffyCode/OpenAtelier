@@ -20,7 +20,7 @@ const TEST_HOOK_MARKER = 'openatelierTest';
 // 构建也给了插件 ctx.testing
 const PLUGIN_TESTING_MARKER = '已经交着测试接口了';
 // 版本号是按 Git 历史算的三段加通道，alpha 还带 8 位提交号（字符串压缩后可能换成模板字面量）
-// 设置的四个系统页签在壳子里（需求 0235）
+// 设置的四个系统页签的组件 id：设置搬成界面系统插件后（需求 0269）随插件包走，内核产物里不该有
 const SYSTEM_SETTINGS_MARKERS = [
   'openatelier.settings/general-tab',
   'openatelier.settings/appearance-tab',
@@ -94,10 +94,10 @@ afterAll(async () => {
 });
 
 describe('浏览器端页面的构建', () => {
-  test('正式构建的产物里一个插件都不编进来、设置的系统页签在，没有卡片夹具、设置夹具页签、测试钩子和插件测试接口表的代码（需求 0242、0284）', async () => {
+  test('正式构建的产物里一个插件都不编进来，没有设置、卡片夹具、测试钩子和插件测试接口表的代码（需求 0242、0269、0284）', async () => {
     const { bundle, html } = await buildPage('production');
     for (const marker of SYSTEM_SETTINGS_MARKERS) {
-      expect(bundle).toContain(marker);
+      expect(bundle).not.toContain(marker);
     }
     expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
     expect(bundle).not.toContain(TEST_HOOK_MARKER);
