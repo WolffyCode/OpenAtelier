@@ -132,6 +132,7 @@ export {
 } from './shell-services/window.ts';
 export {
   overlaysContract,
+  useIsCanvasCovered,
   type ActionToastRequest,
   type ConfirmRequest,
   type ConfirmSection,

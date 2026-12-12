@@ -353,7 +353,12 @@ describe('插件清单里的命令静态登记（需求 0264）', () => {
   test('外壳命令写了 appMenu 的，清单里带着它（需求 0281）', () => {
     const { catalog } = setUp();
     const zoom = defineShellCommands({
-      zoomIn: { title: '放大', layer: 'global', keys: ['Meta+='], appMenu: 'zoomIn' },
+      zoomIn: {
+        title: { 'zh-CN': '放大', en: 'Zoom in' },
+        layer: 'global',
+        keys: ['Meta+='],
+        appMenu: 'zoomIn',
+      },
     });
     catalog.registerCommands(Object.values(zoom));
     const shell = catalog.list().find(({ owner }) => owner === 'shell');

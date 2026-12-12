@@ -27,6 +27,8 @@ import {
   useText,
   avoidContract,
   useAvoid,
+  useIsCanvasCovered,
+  overlaysContract,
 } from '@openatelier/ui';
 import {
   useLayoutEffect,
@@ -38,7 +40,6 @@ import {
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { canvasMessages } from './canvas-messages.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';
-import { useIsCanvasCovered } from './canvas-cover.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import styles from './minimap.module.css';
 import { revealCard } from './reveal-card.ts';
@@ -331,7 +332,7 @@ export function Minimap(props: { readonly state: CanvasState }): ReactNode {
   const isShown = useCanvasUi((ui) => ui.isMinimapShown);
   const avoid = useShellService(avoidContract);
   const isHiddenWithIsland = useAvoid(avoid, (area) => area.isHidden);
-  const isCovered = useIsCanvasCovered();
+  const isCovered = useIsCanvasCovered(useShellService(overlaysContract));
   const presence = usePopoverPresence(isShown);
   const { cards, maximizedCardId } = props.state;
   const isHidden =

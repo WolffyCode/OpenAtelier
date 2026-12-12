@@ -11,11 +11,10 @@ import {
   settingsEntryContract,
   useIsSettingsOpen,
 } from '@openatelier/ui';
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useStore } from 'zustand';
 import { AppUpdateContext, type AppUpdateEntry } from './app-update/app-update-context.ts';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
-import { CanvasCoverContext } from './canvas/canvas-cover.ts';
 import { Island } from './island/island.tsx';
 import { IslandSlotContext } from './island/island-slot.ts';
 import { OpenFeedback } from './links/open-feedback.tsx';
@@ -23,6 +22,7 @@ import { useNoBrowserDrop } from './overlay/browser-drop.ts';
 import { useNoBrowserMenu } from './overlay/browser-menu.ts';
 import { useEditMenu } from './overlay/edit-menu.ts';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
+import { useOverlayStore } from './overlay/overlay-store.ts';
 import { SettingsPanel, useSettingsPanelPhase } from './overlay/settings-panel.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { SafeModeActionsContext, type SafeModeActions } from './safe-mode/safe-mode-actions.ts';
@@ -55,22 +55,25 @@ export interface WorkbenchProps {
 
 /**
  * 画布和盖在上面的整窗面板（需求 0219、0265、0267）：画布一直在；设置开着（连同缩回齿轮的那段）、窗口的面板层有人、或者安全模式页
- * 开着时，画布那一层
- * 整块 `inert`，自己那几层快捷键和窗口上听的键都让给面板。界面系统插件挂的画布层跟壳子里的画布同在这一层里，一起被盖住。
+ * 开着时，画布那一层整块 `inert`，自己那几层快捷键和窗口上听的键都让给面板。界面系统插件挂的画布层跟壳子里的画布同在这一层里，
+ * 一起被盖住。盖没盖着记进弹层状态，画布经弹层服务读（需求 0281）。
  */
 function CanvasAndPanels(): ReactNode {
   const panel = useSettingsPanelPhase(useIsSettingsOpen(useShellService(settingsEntryContract)));
   const isPanelLayerShown = usePanelLayer();
   const isSafeModeShown = useStore(useSafeModeStore(), (state) => state.reason !== null);
   const isCovered = panel.isShown || isPanelLayerShown || isSafeModeShown;
+  const overlayStore = useOverlayStore();
+  // 画之前记好：画布这一帧读到的跟 inert 是同一个值
+  useLayoutEffect(() => {
+    overlayStore.getState().reportCanvasCovered(isCovered);
+  }, [overlayStore, isCovered]);
   return (
     <>
-      <CanvasCoverContext value={isCovered}>
-        <div className={styles.canvasLayer} inert={isCovered}>
-          <ActiveCanvas areaClassName={styles.canvasArea} />
-          <WindowLayer layer={CANVAS_LAYER} />
-        </div>
-      </CanvasCoverContext>
+      <div className={styles.canvasLayer} inert={isCovered}>
+        <ActiveCanvas areaClassName={styles.canvasArea} />
+        <WindowLayer layer={CANVAS_LAYER} />
+      </div>
       {panel.isShown ? (
         <SettingsPanel isClosing={panel.isClosing} onClosed={panel.onClosed} />
       ) : null}

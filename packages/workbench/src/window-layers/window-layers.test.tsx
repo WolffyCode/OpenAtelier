@@ -2,7 +2,7 @@
 import '@openatelier/ui/theme.css';
 import { expect, test } from 'vitest';
 import { page } from 'vitest/browser';
-import { useLocale } from '@openatelier/ui';
+import { overlaysContract, useLocale } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { renderWorkbench } from '../testing.tsx';
 
@@ -47,8 +47,12 @@ test('面板层有人时画布整块 inert、焦点进面板；撤掉以后 iner
   await expect.element(input).toHaveFocus();
   const canvas = page.getByRole('region', { name: '画布' }).element();
   expect(canvas.closest('[inert]')).not.toBeNull();
+  // 弹层服务报的「盖着」跟 inert 一致（需求 0281）
+  const overlays = runtime.shellServices.kernelFacade(overlaysContract);
+  expect(overlays.isCanvasCovered()).toBe(true);
   unmount();
   await expect.element(input).not.toBeInTheDocument();
   expect(canvas.closest('[inert]')).toBeNull();
+  expect(overlays.isCanvasCovered()).toBe(false);
   await expect.element(canvasButton).toHaveFocus();
 });
