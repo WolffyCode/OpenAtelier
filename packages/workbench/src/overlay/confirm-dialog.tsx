@@ -1,7 +1,7 @@
-import { Button, joinClassNames, useText } from '@openatelier/ui';
+import { Button, joinClassNames, useText, type ConfirmRequest } from '@openatelier/ui';
 import { useRef, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
-import { type ConfirmRequest, useOverlays } from './overlay-store.ts';
+import { useOverlays } from './overlay-store.ts';
 import styles from './overlay.module.css';
 import { useDismiss } from './use-dismiss.ts';
 

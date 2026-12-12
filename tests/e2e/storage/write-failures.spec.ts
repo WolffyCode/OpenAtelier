@@ -140,9 +140,10 @@ test.describe('写失败', () => {
 
 test.describe('提示条让开浮岛（需求 0197）', () => {
   test('浮岛停在上边正中：「改动没能保存」挪到浮岛下面，浮岛不压住它', async ({ page }) => {
+    // 壳子的本机偏好记在内核名下（需求 0264）：openatelier.prefs/<主人>/<项>
     await page.addInitScript(() => {
       localStorage.setItem(
-        'openatelier.workbench/island-placement',
+        'openatelier.prefs/openatelier.shell/island-placement',
         JSON.stringify({ edge: 'top', ratio: 0.5 }),
       );
     });

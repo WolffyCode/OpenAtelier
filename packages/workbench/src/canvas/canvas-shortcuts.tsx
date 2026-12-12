@@ -1,22 +1,13 @@
 import { cardsInPositionOrder, type CardState } from '@openatelier/client-core';
-import {
-  SHELL_SHORTCUTS,
-  type CardId,
-  type ShortcutOverrides,
-  type ShortcutScope,
-} from '@openatelier/sdk';
+import { type CardId, type ShortcutOverrides, type ShortcutScope } from '@openatelier/sdk';
 import { isInShortcutPopup, useKeyboardSettings, type CollectScopes } from '@openatelier/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { cardElementIn, cardIdAt } from '../drag/card-element.ts';
 import { isCanvasSwitch, switchCanvas, type CanvasSwitchShortcut } from './canvas-switch.ts';
-import {
-  CANVAS_SHORTCUTS,
-  pluginGlobalBindings,
-  shellBinding,
-  type CanvasShortcut,
-} from '../shortcuts/shell-bindings.ts';
+import { pluginGlobalBindings, shellBinding } from '../shortcuts/shell-bindings.ts';
+import { CANVAS_COMMANDS, type CanvasCommand } from './canvas-commands.ts';
 import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
 import { useIsCanvasCovered } from './canvas-cover.ts';
 import { useCanvasUiStore, type CanvasUiState } from './canvas-ui-store.ts';
@@ -161,7 +152,7 @@ async function reopenLastClosed(context: ShortcutContext): Promise<void> {
 type ShortcutAction = (context: ShortcutContext, focused: CardState | undefined) => void;
 
 const SHORTCUT_ACTIONS: Readonly<
-  Record<Exclude<CanvasShortcut, CanvasSwitchShortcut>, ShortcutAction>
+  Record<Exclude<CanvasCommand, CanvasSwitchShortcut>, ShortcutAction>
 > = {
   newCardRight: (context, focused) =>
     context.actions.run(createBlankCardBeside(context, focused, 'right')),
@@ -188,7 +179,7 @@ const SHORTCUT_ACTIONS: Readonly<
   findCards: (context) => context.ui.getState().openCardFinder(),
 };
 
-function actionOf(shortcut: CanvasShortcut): ShortcutAction {
+function actionOf(shortcut: CanvasCommand): ShortcutAction {
   if (isCanvasSwitch(shortcut)) {
     return (context) => context.actions.run(switchCanvas(context.runtime, shortcut));
   }
@@ -199,11 +190,11 @@ function actionOf(shortcut: CanvasShortcut): ShortcutAction {
 function shellScope(
   layer: 'global' | 'card',
   overrides: ShortcutOverrides,
-  run: (shortcut: CanvasShortcut) => void,
+  run: (shortcut: CanvasCommand) => void,
 ): ShortcutScope {
-  const bindings = CANVAS_SHORTCUTS.filter(
-    (shortcut) => SHELL_SHORTCUTS[shortcut].layer === layer,
-  ).map((shortcut) => shellBinding(shortcut, overrides, () => run(shortcut)));
+  const bindings = Object.values(CANVAS_COMMANDS)
+    .filter((command) => command.layer === layer)
+    .map((command) => shellBinding(command, overrides, () => run(command.name)));
   return { layer, isBlocking: false, bindings };
 }
 
@@ -215,7 +206,7 @@ function canvasScopes(context: ShortcutContext, overrides: ShortcutOverrides): C
   return (target, scopeOf) => {
     const cardInFocus = cardWithId(context, cardIdAt(target ?? null));
     const focused = cardInFocus ?? cardWithId(context, context.ui.getState().focusedCardId);
-    const run = (shortcut: CanvasShortcut): void => actionOf(shortcut)(context, focused);
+    const run = (shortcut: CanvasCommand): void => actionOf(shortcut)(context, focused);
     const popup = cardInFocus !== undefined && isInShortcutPopup(target) ? [BLOCKING_POPUP] : [];
     const content = cardInFocus === undefined ? undefined : scopeOf(cardInFocus.activeTabId);
     const shellGlobal = shellScope('global', overrides, run);

@@ -9,8 +9,6 @@ import type {
   OpensDeclaration,
   TabId,
 } from '@openatelier/sdk';
-import type { Fiber } from 'cordis';
-import { fiberChain } from '../fiber-chain.ts';
 import type { CanvasView } from '../layout/world.ts';
 import type { canvasModel } from '../models/canvas-model.ts';
 import { contentTabSchema, requireContentTab, type CanvasState } from '../models/canvas-state.ts';
@@ -51,8 +49,6 @@ export interface FocusEvent {
 export interface OpenRouterHost {
   readonly components: ComponentRegistryService;
   readonly cardTypes: CardTypeRegistryService;
-  /** 这个 fiber 是不是某个页签模型的 fiber；是的话它在哪。 */
-  tabOfFiber(fiber: Fiber): TabSource | undefined;
   canvas(canvasId: CanvasId): ModelInstanceOf<typeof canvasModel> | undefined;
   tabContent(tabId: TabId): TabContent | undefined;
   /** 这张画布此刻看到的样子：新开的卡在眼前找空位、格子换像素（模型里记的镜头落后一拍）。 */
@@ -84,11 +80,11 @@ export class OpenRouter {
   }
 
   /**
-   * 处理一次打开请求；`fiber` 是调用方所在的 fiber。打开了的，等接收页签的模型建好（或者建失败）再回。
+   * 处理 `source` 这个页签发起的一次打开请求。打开了的，等接收页签的模型建好（或者建失败）再回。
    * @throws（Promise 失败）认不出发起的页签、`target` 不合接收组件的参数 schema、投递的命令失败时
    */
-  async request(fiber: Fiber, request: OpenRequest): Promise<OpenResult> {
-    const { source, canvas } = this.requireSource(fiber);
+  async request(source: TabSource, request: OpenRequest): Promise<OpenResult> {
+    const canvas = this.canvasOf(source);
     const { kind } = request;
     // 在请求一进来时看：后面要等投递、等模型，到那时用户的点击早过去了
     const about = {
@@ -147,20 +143,20 @@ export class OpenRouter {
   }
 
   /**
-   * 发起页签那张画布上已经显示着这个东西的页签；`fiber` 是调用方所在的 fiber。只是读：不看 `opens` 声明，只读也照常。
+   * `source` 那张画布上已经显示着这个东西的页签。只是读：不看 `opens` 声明，只读也照常。
    * @throws 认不出发起的页签时
    */
-  locate(fiber: Fiber, request: Pick<OpenRequest, 'kind' | 'target'>): OpenLocation[] {
-    const { canvas } = this.requireSource(fiber);
+  locate(source: TabSource, request: Pick<OpenRequest, 'kind' | 'target'>): OpenLocation[] {
+    const canvas = this.canvasOf(source);
     return this.locationsShowing(canvas.getState(), request);
   }
 
   /**
-   * 切到发起页签那张画布上的一个页签，别的卡放大着先还原，再通知界面滚过去、闪一下；`fiber` 是调用方所在的 fiber。
+   * 切到 `source` 那张画布上的一个页签，别的卡放大着先还原，再通知界面滚过去、闪一下。
    * @throws（Promise 失败）认不出发起的页签、切换的命令失败时
    */
-  async focus(fiber: Fiber, location: OpenLocation): Promise<FocusResult> {
-    const { source, canvas } = this.requireSource(fiber);
+  async focus(source: TabSource, location: OpenLocation): Promise<FocusResult> {
+    const canvas = this.canvasOf(source);
     if (this.host.isReadOnly()) {
       return { status: 'rejected', reason: 'read-only' };
     }
@@ -187,18 +183,13 @@ export class OpenRouter {
     return () => this.focusListeners.delete(listener);
   }
 
-  private requireSource(fiber: Fiber): {
-    source: TabSource;
-    canvas: ModelInstanceOf<typeof canvasModel>;
-  } {
-    const source = fiberChain(fiber)
-      .map((each) => this.host.tabOfFiber(each))
-      .find((each) => each !== undefined);
-    const canvas = source === undefined ? undefined : this.host.canvas(source.canvasId);
-    if (source === undefined || canvas === undefined) {
-      throw new Error('认不出打开请求是哪个页签发起的：ctx.open 要在页签的模型里、模型建好之后用');
+  /** @throws 发起的页签所在的画布已经关了时 */
+  private canvasOf(source: TabSource): ModelInstanceOf<typeof canvasModel> {
+    const canvas = this.host.canvas(source.canvasId);
+    if (canvas === undefined) {
+      throw new Error(`发起打开请求的页签 ${source.tabId} 所在的画布已经关了`);
     }
-    return { source, canvas };
+    return canvas;
   }
 
   /** 没有能在画布上用的规则：没声明过这种场景，或者声明的是设置里用的跳转。 */

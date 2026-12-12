@@ -10,14 +10,14 @@ import {
   type WorldRect,
 } from '@openatelier/client-core';
 import { formatMessage, type CardId } from '@openatelier/sdk';
-import { useText } from '@openatelier/ui';
+import { useText, overlaysContract, type MenuEntry } from '@openatelier/ui';
 import { useMemo } from 'react';
 import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
-import { type MenuEntry, useOverlays } from '../overlay/overlay-store.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { showAllCards } from './reveal-card.ts';
+import { useShellService } from '../shell-service.ts';
 
 /** 一键整理的三种（设计第 3.6 节，需求 0194）。 */
 type ArrangeKind = 'unstack' | 'row' | 'grid';
@@ -78,7 +78,7 @@ export function useArrangeCards(): ArrangeCards {
   const environment = useCanvasEnvironment();
   const text = useText(messages);
   const slideCards = useCanvasUi((state) => state.slideCards);
-  const showActionToast = useOverlays((state) => state.showActionToast);
+  const { showActionToast } = useShellService(overlaysContract);
   const reportFailure = useReportFailure();
   return useMemo(() => {
     const { canvas } = environment;

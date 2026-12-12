@@ -1,6 +1,7 @@
 import {
   componentCondition,
   isPageCondition,
+  type CommandEntry,
   type DisplayText,
   type HostId,
   type PluginDiagnosticInfo,
@@ -245,6 +246,16 @@ export class PluginTable {
     }
     this.pageStatuses.set(id, status);
     this.changes.notify();
+  }
+
+  /** 登记着的插件清单里写的命令（需求 0264）：快捷键页不等代码跑就列出来，按登记先后。 */
+  declaredCommands(): {
+    readonly pluginId: PluginId;
+    readonly commands: readonly CommandEntry[];
+  }[] {
+    return [...this.entries.values()]
+      .map(({ entry }) => ({ pluginId: entry.id, commands: entry.page.registrations.commands }))
+      .filter(({ commands }) => commands.length > 0);
   }
 
   /** 登记着的插件声明的卡片种类（宫格里这些格子不等代码跑就在，设计第 3.2 节）。 */

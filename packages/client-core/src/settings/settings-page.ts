@@ -15,13 +15,14 @@ import {
   type SettingsTabDefinition,
   type TabId,
 } from '@openatelier/sdk';
-import { Service, type Context, type Fiber } from 'cordis';
+import { Service, type Context } from 'cordis';
 import { createCardId, createTabId } from '../ids.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import { createChangeNotifier } from '../notifier.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
 import { declaredOpenOf } from '../routing/jump-rules.ts';
 import { isShowing, revealIn } from '../routing/shown-thing.ts';
+import type { ComponentHost } from '../runtime/component-host.ts';
 import type { TabContent } from '../runtime/tab-content.ts';
 import { SettingsContents, type SettingsCard, type SettingsColumn } from './settings-contents.ts';
 import type { SettingsTabRegistryService } from './settings-tab-registry.ts';
@@ -76,13 +77,27 @@ export class SettingsPageService extends Service implements SettingsService {
       readonly pluginTable: PluginTable;
       readonly tabs: SettingsTabRegistryService;
       readonly components: ComponentRegistryService;
+      readonly componentHost: ComponentHost;
     },
   ) {
     super(ctx, 'settings');
     this.home = ctx;
     this.tabs = registries.tabs;
     this.components = registries.components;
-    this.contents = new SettingsContents(ctx, registries.components, registries.pluginTable);
+    this.contents = new SettingsContents(ctx, {
+      components: registries.components,
+      pluginTable: registries.pluginTable,
+      host: {
+        componentHost: registries.componentHost,
+        callbacksOf: (card) => ({
+          open: {
+            request: (request) => this.openNext(card.id, request),
+            locate: (kind, target) => this.locate(card.id, { kind, target }),
+            focus: async (cardId, tabId) => this.focus(card.id, { cardId, tabId }),
+          },
+        }),
+      },
+    });
     this.contents.subscribe(() => this.changes.notify());
     this.tabs.subscribe(() => this.handleTabsChange());
   }
@@ -156,11 +171,6 @@ export class SettingsPageService extends Service implements SettingsService {
   /** 重试建失败的那张卡；不是设置里的卡时什么都不做。 */
   retry(contentId: TabId): void {
     this.contents.retry(contentId);
-  }
-
-  /** 这个 fiber 在设置里哪张卡的模型里面；不在时是 `undefined`。 */
-  cardOfFiber(fiber: Fiber): CardId | undefined {
-    return this.contents.cardOfFiber(fiber)?.id;
   }
 
   /**

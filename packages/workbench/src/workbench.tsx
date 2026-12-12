@@ -1,13 +1,11 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { KeyboardSettings, Locale, PlatformCapabilities } from '@openatelier/sdk';
 import { IconDefs, LocaleProvider } from '@openatelier/ui';
-import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AppUpdateContext, type AppUpdateEntry } from './app-update/app-update-context.ts';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
 import { CanvasCoverContext } from './canvas/canvas-cover.ts';
-import { readMinimapShown } from './canvas/minimap-prefs.ts';
 import { Island } from './island/island.tsx';
-import { readIslandPlacement } from './island/island-prefs.ts';
 import { IslandSlotContext } from './island/island-slot.ts';
 import { OpenFeedback } from './links/open-feedback.tsx';
 import { useNoBrowserDrop } from './overlay/browser-drop.ts';
@@ -19,7 +17,7 @@ import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
 import { useIsSettingsOpen } from './settings-entry.ts';
 import { WindowChrome } from './window-chrome/window-chrome.tsx';
-import { createWorkbenchStores, WorkbenchProviders } from './workbench-providers.tsx';
+import { WorkbenchProviders } from './workbench-providers.tsx';
 import styles from './workbench.module.css';
 
 /** {@link Workbench} 的参数。 */
@@ -70,21 +68,11 @@ function BrowserFallbacks(props: { readonly rootRef: RefObject<HTMLElement | nul
  */
 export function Workbench(props: WorkbenchProps): ReactNode {
   const { runtime, locale, platform } = props;
-  const stores = useMemo(
-    () =>
-      createWorkbenchStores({
-        islandPlacement: readIslandPlacement((message, error) =>
-          runtime.reportError(message, error),
-        ),
-        isMinimapShown: readMinimapShown((message, error) => runtime.reportError(message, error)),
-      }),
-    [runtime],
-  );
   const windowRef = useRef<HTMLDivElement>(null);
   const [islandSlot, setIslandSlot] = useState<HTMLElement | null>(null);
   return (
     <LocaleProvider locale={locale}>
-      <WorkbenchProviders runtime={runtime} platform={platform} stores={stores}>
+      <WorkbenchProviders runtime={runtime} platform={platform}>
         <AppUpdateContext value={props.appUpdate}>
           <IslandSlotContext value={islandSlot}>
             <WorkbenchShortcuts

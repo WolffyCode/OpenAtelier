@@ -35,7 +35,6 @@ import { maximizedBoxOf } from '../card/maximize-motion.ts';
 import { cardIdAt, isInsideCard } from '../drag/card-element.ts';
 import { isPrimaryModifierHeld, useModifierHeldMarker } from '../drag/modifier-gesture.ts';
 import { CanvasIslandControls } from '../island/canvas-island-controls.tsx';
-import { useOverlays } from '../overlay/overlay-store.ts';
 import { EdgeBeacons } from '../links/edge-beacons.tsx';
 import { clearOfTrafficBand } from '../window-chrome/traffic-chip.ts';
 import { useTrafficBandTop } from '../window-chrome/window-controls.ts';
@@ -73,6 +72,7 @@ import { GridDots } from './grid-dots.tsx';
 import { useNewCardMenu } from './new-card-menu.ts';
 import { useZoomTierStore } from './zoom-tier.ts';
 import { useCanvasRuntime } from './canvas-runtime.ts';
+import { useAvoid } from '../overlay/avoid-area.ts';
 
 const REGION_ROLE = 'region';
 const ALERT_ROLE = 'alert';
@@ -369,7 +369,7 @@ function useCanvasEnvironmentValue(
   const areaSize = useElementSize(areaRef);
   // 一张画布一份镜头，从模型里记的那个开始；切画布时整个画布视图换掉，镜头跟着换
   const [camera] = useState(() => createCameraStore(canvas.getState().camera));
-  const barInsets = useOverlays((overlays) => overlays.floatingBar.insets);
+  const barInsets = useAvoid((area) => area.insets);
   const viewInsetTop = useTrafficBandTop();
   const zoomTier = useZoomTierStore(camera, areaRef);
   const [arrivals] = useState(() => createArrivals());

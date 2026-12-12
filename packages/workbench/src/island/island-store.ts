@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { OverlayState } from '../overlay/overlay-store.ts';
+import type { AvoidApi, OverlaysApi } from '@openatelier/ui';
 import {
   DEFAULT_ISLAND_PLACEMENT,
   islandBandInsets,
@@ -9,7 +9,7 @@ import {
 } from './island-geometry.ts';
 
 // 浮岛的界面状态（需求 0263 从共用的界面状态里拆出来）：停在哪、收没收。别处要知道浮岛占了哪块、贴哪条边，
-// 读内核的「浮层此刻占的那块」（`FloatingBar`），由这里登记过去，不来读这里。
+// 读内核的避让区（需求 0264），由这里登记过去，不来读这里。
 
 /** 浮岛只在界面上的状态。 */
 export interface IslandState {
@@ -31,15 +31,16 @@ interface IslandSeed {
 }
 
 /**
- * 建一份浮岛的界面状态；每个工作台一份。贴哪条边、收没收一变就登记进内核的浮层那块（`overlays`），建的时候先登记一次，
- * 画布、提示第一帧就按浮岛停的地方让开。收起时关菜单也经它。
+ * 建一份浮岛的界面状态；每个工作台一份。贴哪条边、收没收一变就登记进内核的避让区，建的时候先登记一次，画布、提示第一帧
+ * 就按浮岛停的地方让开。收起时经内核的弹层服务关菜单。
  */
 export function createIslandStore(
-  overlays: StoreApi<OverlayState>,
+  services: { readonly avoid: AvoidApi; readonly overlays: OverlaysApi },
   seed: IslandSeed = {},
 ): StoreApi<IslandState> {
+  const { avoid, overlays } = services;
   const report = (placement: IslandPlacement, isCollapsed: boolean): void => {
-    overlays.getState().reportFloatingBar({
+    avoid.report({
       edge: placement.edge,
       isHidden: isCollapsed,
       insets: islandBandInsets(placement.edge, isCollapsed),
@@ -57,7 +58,7 @@ export function createIslandStore(
     },
     toggleCollapsed: () => {
       const isCollapsed = !get().isCollapsed;
-      overlays.getState().closeMenu();
+      overlays.closeMenu();
       report(get().placement, isCollapsed);
       set({ isCollapsed });
     },

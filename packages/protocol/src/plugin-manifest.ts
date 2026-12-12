@@ -191,6 +191,9 @@ export const commandEntrySchema = z.object({
   keys: z.array(z.string()).optional(),
 });
 
+/** 清单里的一条命令，见 {@link commandEntrySchema}。 */
+export type CommandEntry = z.infer<typeof commandEntrySchema>;
+
 /** 一套主题：id、名字、令牌文件（包里的路径）。 */
 export const themeEntrySchema = z.object({
   id: z.string().min(1),

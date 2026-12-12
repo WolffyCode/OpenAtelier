@@ -4,6 +4,7 @@ import type { ReactNode, Ref } from 'react';
 import { CanvasTile } from '../canvases/canvas-tile.tsx';
 import { messages } from '../messages.ts';
 import { useIsSettingsOpen, useSettingsEntry, useSettingsEntryBadge } from '../settings-entry.ts';
+import { KERNEL_COMMANDS } from '../shortcuts/kernel-commands.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
@@ -99,7 +100,10 @@ export function IslandGearButton(props: { readonly buttonRef: Ref<HTMLButtonElem
   const isOpen = useIsSettingsOpen();
   // 系统页签有角标时齿轮右上角出一个小点，有红点时是红的（需求 0235）
   const badge = useSettingsEntryBadge();
-  const title = withShortcutLabel(text.settings, useShellShortcutLabel('openSettings'));
+  const title = withShortcutLabel(
+    text.settings,
+    useShellShortcutLabel(KERNEL_COMMANDS.openSettings),
+  );
   return (
     <button
       ref={props.buttonRef}

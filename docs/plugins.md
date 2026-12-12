@@ -175,7 +175,7 @@ pnpm install
 
 插件之间、插件和内核之间不直接拿对方的对象，一律经壳子里的服务中介（设计第 5 节，需求 0252）。使用方拿到的是**门面**：注册时就建好，提供方起来时把实现挂上、停了摘下，换代时门面不变，使用方不用重建。
 
-**提供**（只有后台部分能提供，页面上还没有页面侧的服务）：
+**提供**（只有后台部分能提供；页面侧的服务现在只有内核的，见下面「页面侧的服务」）：
 
 ```ts
 // src/shared/index.ts：契约两侧共用
@@ -198,14 +198,16 @@ echo.setCapability({ available: false, reason: { 'zh-CN': '…', en: '…' } });
 
 **使用**：清单 `requires.services` 写上服务名和要的版本（硬的、可选的都算），然后 `ctx.services.use(名字)`：
 
-| 哪一侧   | 回什么               | 怎么调                                                                                                    |
-| -------- | -------------------- | --------------------------------------------------------------------------------------------------------- |
-| 前端部分 | `PageServiceFacade`  | `call(方法, { hostId, …入参 })`、`subscribe(话题, { hostId, …参数 }, 监听)`、`status(hostId)`、`onStatus` |
-| 后台部分 | `LocalServiceFacade` | 进程内调同一台 host 上的服务：`call`、`subscribe` 不带 `hostId`，`status()`、`onStatus`                   |
+| 哪一侧                 | 回什么               | 怎么调                                                                                                    |
+| ---------------------- | -------------------- | --------------------------------------------------------------------------------------------------------- |
+| 前端部分               | `PageServiceFacade`  | `call(方法, { hostId, …入参 })`、`subscribe(话题, { hostId, …参数 }, 监听)`、`status(hostId)`、`onStatus` |
+| 后台部分               | `LocalServiceFacade` | 进程内调同一台 host 上的服务：`call`、`subscribe` 不带 `hostId`，`status()`、`onStatus`                   |
+| 前端部分用页面侧的服务 | `PageFacade<接口>`   | `ctx.services.use(契约)`：门面就是契约的接口，同步调，不带 `hostId`；另有 `status()`、`onStatus`          |
 
 - 在同一个 fiber 里对同一个名字拿到的是同一个对象，换代时也不变；`subscribe`、`onStatus` 记在调 `use` 的那个 fiber 上，它停了（一般是插件停了）自动退订。视图、模型拿插件交来的门面去订时，订阅也记在插件的 fiber 上：用完自己调回的那个函数退订（视图在 `useEffect` 的清理里，模型交给 `ctx.effect`），不然卡关了订阅还挂到插件停。
 - **状态**：`starting`（提供方正在起）、`online`、`updating`（提供方在换代：订阅照「不可用」关掉，新一代挂上回 `online`，带旧游标重订）、`unavailable`（这台主机没这项能力，带原因）、`offline`（提供方没在跑、连接不在线）、`missing`（那台 host 没有这个服务，可选的服务没人提供也是它）、`incompatible`（版本不够 `requires` 要的，带两边的版本）。
 - **谁能调**：门面每次调都按调用方插件的种类（按签名算）核方法上的 `allow`，没有就核服务的 `allow`；不在里面的不发、回 `PERMISSION_DENIED`。契约里标了 `requiresGesture` 的方法，前端部分只能在用户亲手的一次点击、按键里调，不然也回 `PERMISSION_DENIED`。这些防的是诚实的插件没声明就用，不是安全边界。
+- **页面侧的服务**（需求 0264）：跟使用方在同一页、同一线程，渲染里要同步读，参数里带回调和元素，所以契约只有规则（名字、版本、`allow`、每个方法的风险）加接口类型，不写 zod、不回 Promise，入参由提供方自己核。规则登记在 protocol 的 `KERNEL_CONTRACTS`（`side: 'page'`），接口类型由 `@openatelier/ui` 配上（`overlaysContract`、`avoidContract`、`shortcutsContract`、`settingsEntryContract`）。门面每次调用先核 `allow` 和提供方在不在，不在回 `UNAVAILABLE`。`KERNEL_CONTRACTS` 每条写明 `side: 'host' | 'page'`，标了 `role` 的是角色契约（`settings-entry`），由担这个角色的系统插件提供；页面侧和主机侧不许同名。现在这几个只给系统插件用。
 - 页面这一侧入参不校验（host 上的提供方按契约核），出参原样交回。
 
 示例计数卡（`tests/fixtures/plugins/demo-backend`）的后台部分经状态服务存数、`provide` 计数服务；它的模型还经画布 ctx 的 `ctx.hosts.proxy(契约)` 调，按 `params.hostId` 和连接状态算按钮可不可用（需求 0242 的两半对接夹具）。每台 host 上登记着的插件由连接层维护：`ctx.hosts.get(hostId).plugins` 是那台 host 的注册表，握手给初值，之后跟着 `openatelier.shell/plugins` 的 `registry` 话题变；`null` 是还没报告，`[]` 是确实没有。

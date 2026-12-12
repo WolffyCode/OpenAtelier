@@ -1,5 +1,5 @@
+import { NO_INSETS } from '@openatelier/ui';
 import { describe, expect, test } from 'vitest';
-import { NO_INSETS } from '../overlay/overlay-store.ts';
 import { maximizedBoxOf, maximizeKeyframes } from './maximize-motion.ts';
 
 const FRAMES = {

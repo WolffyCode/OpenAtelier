@@ -1,5 +1,3 @@
-import type { Insets } from '../overlay/overlay-store.ts';
-
 // 左上角红绿灯那块的尺寸（需求 0197，设计第 10.3 节）：只算数，浮岛、放大的卡、画布的「一屏」都要让开它
 
 /** 红绿灯那块：离窗口左、上各 12，76 × 32；红绿灯（三个 14 见方、隔 9）在里面居中，见 apps/desktop/src/main.ts。 */
@@ -23,3 +21,4 @@ export const TRAFFIC_BAND = TRAFFIC_CHIP.top + TRAFFIC_CHIP.height + BAND_GAP;
 export function clearOfTrafficBand(insets: Insets, bandTop: number): Insets {
   return { ...insets, top: Math.max(insets.top, bandTop) };
 }
+import { type Insets } from '@openatelier/ui';

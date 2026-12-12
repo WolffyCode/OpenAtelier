@@ -1,16 +1,16 @@
 import type { CanvasState, CardState, TabState } from '@openatelier/client-core';
 import { formatMessage, type CardId, type DisplayText, type TabId } from '@openatelier/sdk';
-import { useDisplayText, useText } from '@openatelier/ui';
+import { useDisplayText, useText, overlaysContract, type ConfirmRequest } from '@openatelier/ui';
 import { useMemo } from 'react';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { revealCard } from '../canvas/reveal-card.ts';
 import { useReportFailure } from '../command-feedback.ts';
 import { linkedCloseRequest } from '../links/close-confirmation.ts';
 import { messages } from '../messages.ts';
-import { type ConfirmRequest, useOverlays } from '../overlay/overlay-store.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { currentTabState, readTabDisplay } from '../component-host/tab-display.ts';
 import { useCanvasRuntime, type CanvasRuntime } from '../canvas/canvas-runtime.ts';
+import { useShellService } from '../shell-service.ts';
 
 /** 卡片标题栏上的操作；改布局的都是画布模型的命令，失败了给一条提示。 */
 export interface CardActions {
@@ -182,7 +182,7 @@ export function useCardActions(): CardActions {
   const environment = useCanvasEnvironment();
   const text = useText(messages);
   const display = useDisplayText();
-  const askToConfirm = useOverlays((state) => state.askToConfirm);
+  const { askToConfirm } = useShellService(overlaysContract);
   const startRenaming = useCanvasUi((state) => state.startRenaming);
   const focusCard = useCanvasUi((state) => state.focusCard);
   const reportFailure = useReportFailure();

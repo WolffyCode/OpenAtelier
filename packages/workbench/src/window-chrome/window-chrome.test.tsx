@@ -19,11 +19,12 @@ import {
   coveredCornersOf,
   placeCard,
   renderWorkbench,
+  shellPrefKey,
 } from '../testing.tsx';
 import { TRAFFIC_BAND, TRAFFIC_CHIP, TRAFFIC_CHIP_CORNER } from './traffic-chip.ts';
 import { appRegionOf, stubDesktopWindow } from './window-chrome-testing.ts';
 
-const PLACEMENT_KEY = 'openatelier.workbench/island-placement';
+const PLACEMENT_KEY = shellPrefKey('island-placement');
 const CHIP_SELECTOR = '[data-window-chip]';
 const STRIP_SELECTOR = '[data-window-drag-strip]';
 const STRIP_HEIGHT = 8;

@@ -1,8 +1,8 @@
 import { formatMessage, formatShortcut, type KeyboardPlatform } from '@openatelier/sdk';
-import { useKeyboardSettings, useText } from '@openatelier/ui';
+import { useKeyboardSettings, useText, type MenuEntry } from '@openatelier/ui';
 import { useEffect, useRef, type RefObject } from 'react';
 import { messages } from '../messages.ts';
-import { type MenuEntry, useOverlayStore } from './overlay-store.ts';
+import { useOverlayStore } from './overlay-store.ts';
 import { EDITABLE_SELECTOR } from './editable.ts';
 
 // 编辑文字的键：菜单右边照写，按键本身归文字框（需求 0045），不是我们的快捷键

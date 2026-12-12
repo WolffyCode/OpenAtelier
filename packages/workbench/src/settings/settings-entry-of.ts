@@ -1,6 +1,6 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { StoreApi } from 'zustand/vanilla';
-import type { SettingsEntry } from '../settings-entry.ts';
+import type { SettingsEntryApi } from '@openatelier/ui';
 import type { SettingsUiState } from './settings-ui-store.ts';
 import {
   installPluginFromElsewhere,
@@ -12,7 +12,7 @@ import {
 export function settingsEntryOf(
   runtime: Pick<WorkbenchRuntime, 'settings' | 'settingsTabs' | 'pluginMarket'>,
   ui: StoreApi<SettingsUiState>,
-): SettingsEntry {
+): SettingsEntryApi {
   const { settings, settingsTabs } = runtime;
   return {
     isOpen: () => settings.getState().isOpen,

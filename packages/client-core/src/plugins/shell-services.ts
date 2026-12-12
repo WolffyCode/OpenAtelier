@@ -1,0 +1,120 @@
+import {
+  KERNEL_CONTRACTS,
+  RemoteError,
+  type PluginKind,
+  type ServiceStatus,
+} from '@openatelier/protocol';
+import { isCallerAllowed, type PageContract, type PageFacade } from '@openatelier/sdk';
+import { Service, type Context } from 'cordis';
+import { createChangeNotifier } from '../notifier.ts';
+
+const ONLINE: ServiceStatus = { state: 'online' };
+const NOBODY: ServiceStatus = {
+  state: 'missing',
+  reason: { 'zh-CN': '现在没有谁提供这项服务', en: 'Nothing provides this service right now' },
+};
+
+// 内核把自己当系统插件那一种来核：内核的页面侧服务都只给系统插件
+const KERNEL_CALLER: PluginKind = 'system';
+
+/**
+ * 内核页面侧服务的提供方表和门面（需求 0264）：内核（这一段还有替设置登记的设置入口）把实现挂上来，壳子和插件按契约拿门面。
+ * 门面就是契约的接口：每次调用先核调用方的种类在不在 `allow` 里、提供方在不在，再转给此刻的实现；提供方换了门面不变。
+ */
+export class ShellServices extends Service {
+  private readonly providers = new Map<string, object>();
+  private readonly changes = createChangeNotifier();
+  private readonly kernelFacades = new Map<string, PageFacade<object>>();
+
+  /** 建的时候就挂到 `ctx` 上（`ctx.shellServices`）：插件的服务中介按名字从这里找页面侧的服务。 */
+  constructor(ctx: Context) {
+    super(ctx, 'shellServices');
+  }
+
+  /**
+   * 给一个页面侧的内核契约挂上实现；回撤掉的函数。
+   * @throws 不是登记在 `KERNEL_CONTRACTS` 里的页面侧契约、已经挂着实现时
+   */
+  provide<Api extends object>(contract: PageContract<Api>, implementation: Api): () => void {
+    const { name } = contract;
+    if (KERNEL_CONTRACTS.get(name)?.side !== 'page') {
+      throw new Error(
+        `${name} 不是内核页面侧的服务：内核只提供 KERNEL_CONTRACTS 里 side 为 page 的`,
+      );
+    }
+    if (this.providers.has(name)) {
+      throw new Error(`页面侧服务 ${name} 已经有实现了`);
+    }
+    this.providers.set(name, implementation);
+    this.changes.notify();
+    return () => {
+      if (this.providers.get(name) !== implementation) {
+        return;
+      }
+      this.providers.delete(name);
+      this.changes.notify();
+    };
+  }
+
+  /** 壳子自己用的门面：按系统插件那一种核；同一个契约拿到的永远是同一个对象。 */
+  kernelFacade<Api extends object>(contract: PageContract<Api>): PageFacade<Api>;
+  // 同名就是同一份契约（KERNEL_CONTRACTS 按名字唯一），接口类型跟着契约走：缓存里按名字取
+  kernelFacade(contract: PageContract<object>): PageFacade<object> {
+    const cached = this.kernelFacades.get(contract.name);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const facade = this.facade(contract, () => KERNEL_CALLER);
+    this.kernelFacades.set(contract.name, facade);
+    return facade;
+  }
+
+  /**
+   * 一个调用方用这个契约的门面：`callerKind` 每次调用时取，插件换代后种类可能变。
+   * @throws 每次调用时：种类不在 `allow` 里（`PERMISSION_DENIED`）、没有提供方（`UNAVAILABLE`）
+   */
+  facade<Api extends object>(
+    contract: PageContract<Api>,
+    callerKind: () => PluginKind,
+  ): PageFacade<Api>;
+  // 方法从规则里一个个建出来，接口类型只有契约知道：规则保证了接口的每个方法都在
+  facade(contract: PageContract<object>, callerKind: () => PluginKind): PageFacade<object> {
+    const { name } = contract;
+    const methods = Object.fromEntries(
+      Object.keys(contract.methods).map((method) => [
+        method,
+        (...args: unknown[]): unknown => {
+          if (!isCallerAllowed(contract, { kind: 'method', name: method }, callerKind())) {
+            throw new RemoteError({
+              code: 'PERMISSION_DENIED',
+              message: `${name}.${method} 不给 ${callerKind()} 插件用`,
+            });
+          }
+          const provider = this.providers.get(name);
+          if (provider === undefined) {
+            throw new RemoteError({ code: 'UNAVAILABLE', message: `现在没有谁提供 ${name}` });
+          }
+          return Reflect.apply(Reflect.get(provider, method), provider, args);
+        },
+      ]),
+    );
+    const status = (): ServiceStatus => (this.providers.has(name) ? ONLINE : NOBODY);
+    const onStatus = (listener: (status: ServiceStatus) => void): (() => void) => {
+      let last = status().state;
+      return this.changes.subscribe(() => {
+        const now = status();
+        if (now.state !== last) {
+          last = now.state;
+          listener(now);
+        }
+      });
+    };
+    return { ...methods, status, onStatus };
+  }
+}
+
+declare module 'cordis' {
+  interface Context {
+    shellServices: ShellServices;
+  }
+}

@@ -14,6 +14,7 @@ import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import { messages } from '../messages.ts';
 import { useSettingsTabBadge, useSettingsTabs } from './settings-hooks.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
+import { SETTINGS_COMMANDS } from './settings-commands.ts';
 import styles from './settings.module.css';
 import { TILE_ICON } from '../icon-variants.ts';
 
@@ -44,7 +45,7 @@ function SearchBox(props: {
 }): ReactNode {
   const { search, inputRef } = props;
   const text = useText(messages);
-  const shortcutLabel = useShellShortcutLabel('searchSettings');
+  const shortcutLabel = useShellShortcutLabel(SETTINGS_COMMANDS.searchSettings);
   const clear = (): void => {
     search.setQuery('');
     inputRef.current?.focus();

@@ -1,12 +1,12 @@
-import { useText } from '@openatelier/ui';
+import { useText, overlaysContract } from '@openatelier/ui';
 import { useCallback, type MouseEvent } from 'react';
 import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
-import { useOverlays } from '../overlay/overlay-store.ts';
 import { isInsideCard } from '../drag/card-element.ts';
 import { arrangeMenuEntries, useArrangeCards } from './arrange-cards.ts';
 import { areaOriginOf, useCanvasEnvironment, worldAtClient } from './canvas-environment.ts';
 import { useCanvasRuntime } from './canvas-runtime.ts';
+import { useShellService } from '../shell-service.ts';
 
 const ICON_PLUS = 'plus';
 const NEW_CARD_ENTRY_ID = 'new-card';
@@ -16,7 +16,7 @@ export function useNewCardMenu(): (event: MouseEvent<HTMLElement>) => void {
   const runtime = useCanvasRuntime();
   const environment = useCanvasEnvironment();
   const text = useText(messages);
-  const openMenu = useOverlays((state) => state.openMenu);
+  const { openMenu } = useShellService(overlaysContract);
   const reportFailure = useReportFailure();
   const arrangeCards = useArrangeCards();
   return useCallback(

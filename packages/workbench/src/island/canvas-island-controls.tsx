@@ -1,20 +1,21 @@
 import { stackedCardIds, type CanvasState } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
-import { Icon, IconFrame, joinClassNames, useText } from '@openatelier/ui';
+import { Icon, IconFrame, joinClassNames, overlaysContract, useText } from '@openatelier/ui';
 import { useContext, useMemo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useArrangeCards } from '../canvas/arrange-cards.ts';
 import { useIsCanvasCovered } from '../canvas/canvas-cover.ts';
 import { saveMinimapShown } from '../canvas/minimap-prefs.ts';
+import { useShellPrefs } from '../prefs.ts';
 import { ZoomMenuButton } from '../canvas/zoom-menu.tsx';
 import { messages } from '../messages.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
+import { CANVAS_COMMANDS } from '../canvas/canvas-commands.ts';
 import { useCanvasUi, useCanvasUiStore } from '../canvas/canvas-ui-store.ts';
-import { useOverlays } from '../overlay/overlay-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import { IslandSlotContext } from './island-slot.ts';
 import styles from './island.module.css';
 import { SHELL_ICON } from '../icon-variants.ts';
+import { useShellService } from '../shell-service.ts';
 
 // 浮岛按钮是外壳，用完整版甲图标 14（图标规范第 3 节）；卡数、叠着、小地图是带数字的框
 const ITEM_ICON_SIZE = 14;
@@ -30,8 +31,8 @@ const BUTTON_TYPE = 'button';
 function FindCardsButton(): ReactNode {
   const text = useText(messages);
   const openCardFinder = useCanvasUi((state) => state.openCardFinder);
-  const closeMenu = useOverlays((state) => state.closeMenu);
-  const shortcut = useShellShortcutLabel('findCards');
+  const { closeMenu } = useShellService(overlaysContract);
+  const shortcut = useShellShortcutLabel(CANVAS_COMMANDS.findCards);
   const title = shortcut === undefined ? text.cardFinder : `${text.cardFinder} ${shortcut}`;
   return (
     <button
@@ -53,14 +54,12 @@ function FindCardsButton(): ReactNode {
 /** 小地图开关（需求 0191）：开没开记在这台电脑上，下次打开照旧。 */
 function MinimapToggle(): ReactNode {
   const text = useText(messages);
-  const { runtime } = useWorkbench();
+  const prefs = useShellPrefs();
   const ui = useCanvasUiStore();
   const isShown = useCanvasUi((state) => state.isMinimapShown);
   const toggle = (): void => {
     ui.getState().toggleMinimap();
-    saveMinimapShown(ui.getState().isMinimapShown, (message, error) =>
-      runtime.reportError(message, error),
-    );
+    saveMinimapShown(ui.getState().isMinimapShown, prefs);
   };
   return (
     <button

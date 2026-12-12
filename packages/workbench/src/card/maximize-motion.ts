@@ -1,7 +1,6 @@
 import type { AreaSize, Camera, WorldRect } from '@openatelier/client-core';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { MOTION_EASING, prefersReducedMotion } from '@openatelier/ui';
-import type { Insets } from '../overlay/overlay-store.ts';
+import { MOTION_EASING, prefersReducedMotion, type Insets } from '@openatelier/ui';
 
 // 照外壳别处过渡的时长
 const MOTION_MS = 200;

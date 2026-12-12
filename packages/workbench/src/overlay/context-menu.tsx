@@ -1,6 +1,6 @@
-import { playEdgePopover, PopupMenu } from '@openatelier/ui';
+import { playEdgePopover, PopupMenu, type MenuRequest } from '@openatelier/ui';
 import { useRef, type ReactNode } from 'react';
-import { type MenuRequest, useOverlayStore, useOverlays } from './overlay-store.ts';
+import { useOverlayStore, useOverlays } from './overlay-store.ts';
 
 /**
  * 从浮岛弹出的菜单开的时候从浮岛长出来、关的时候缩回去（需求 0196）。关：先让菜单不接操作、播完缩回去，

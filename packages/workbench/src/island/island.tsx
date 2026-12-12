@@ -1,5 +1,6 @@
 import type { AppUpdateSignal } from '@openatelier/client-core';
 import {
+  avoidContract,
   beginPointerDrag,
   type PixelRect,
   type DragHandlers,
@@ -7,6 +8,7 @@ import {
   isVerticalEdge,
   joinClassNames,
   MOTION_EASING,
+  overlaysContract,
   prefersReducedMotion,
   PRIMARY_BUTTON,
   useText,
@@ -21,10 +23,10 @@ import {
   type RefObject,
 } from 'react';
 import { messages } from '../messages.ts';
-import { useOverlayStore, type FloatingBar } from '../overlay/overlay-store.ts';
+import { useOverlayStore } from '../overlay/overlay-store.ts';
+import { useShellService } from '../shell-service.ts';
 import { useIsSettingsOpen } from '../settings-entry.ts';
 import { useIsland, useIslandStore } from './island-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import {
   DEFAULT_ISLAND_PLACEMENT,
   islandBoxOf,
@@ -38,6 +40,7 @@ import { useHasWindowControls } from '../window-chrome/window-controls.ts';
 import { IslandBackButton, IslandCanvasButton, IslandGearButton } from './island-buttons.tsx';
 import { IslandPanelView, useIslandPanels, type IslandPanels } from './island-panels.tsx';
 import { saveIslandPlacement } from './island-prefs.ts';
+import { useShellPrefs } from '../prefs.ts';
 import { IslandUpdateButton } from './island-update-button.tsx';
 import { isUpdateButtonShown, useIslandUpdate, type IslandUpdate } from './use-island-update.ts';
 import styles from './island.module.css';
@@ -128,11 +131,17 @@ function layOut(
  * 浮岛和设置入口（齿轮）的屏幕框（需求 0196）：浮岛收成圆点时两个都是圆点的框；没摆出来是 `null`。
  * 齿轮的框按它在浮岛里的偏移加上浮岛贴好的位置算，不直接用它此刻的位置：浮岛可能正滑向贴好的地方。
  */
+/** 浮岛此刻在屏幕上的框，和齿轮（设置入口）的框。 */
+interface IslandBoxes {
+  readonly box: PixelRect | null;
+  readonly settingsEntryBox: PixelRect | null;
+}
+
 function screenBoxesOf(
   parts: IslandParts,
   laid: { readonly bar: PixelRect; readonly dot: PixelRect } | null,
   input: { readonly gear: HTMLElement | null; readonly isCollapsed: boolean },
-): Pick<FloatingBar, 'box' | 'settingsEntryBox'> {
+): IslandBoxes {
   if (laid === null) {
     return { box: null, settingsEntryBox: null };
   }
@@ -288,6 +297,7 @@ function useIslandLayout(
 ): IslandLayout {
   const island = useIslandStore();
   const overlays = useOverlayStore();
+  const avoid = useShellService(avoidContract);
   const placementRef = useRef(placement);
   const cornerRef = useRef(corner);
   const shouldAnimateNextRef = useRef(false);
@@ -300,9 +310,9 @@ function useIslandLayout(
       const from = parts.bar.style.transform;
       const laid = layOut(parts, placementRef.current, cornerRef.current);
       const { isCollapsed } = island.getState();
-      overlays
-        .getState()
-        .reportFloatingBar(screenBoxesOf(parts, laid, { gear: refs.gear.current, isCollapsed }));
+      const boxes = screenBoxesOf(parts, laid, { gear: refs.gear.current, isCollapsed });
+      avoid.report({ box: boxes.box });
+      overlays.getState().reportSettingsEntryBox(boxes.settingsEntryBox);
       const to = parts.bar.style.transform;
       if (shouldAnimate && from !== to && !prefersReducedMotion()) {
         parts.bar.animate([{ transform: from }, { transform: to }], {
@@ -311,7 +321,7 @@ function useIslandLayout(
         });
       }
     },
-    [refs, island, overlays],
+    [refs, island, overlays, avoid],
   );
   useLayoutEffect(() => {
     placementRef.current = placement;
@@ -367,15 +377,15 @@ function useRelayout(refs: IslandRefs, settle: (shouldAnimate: boolean) => void)
 
 /** 松手贴好、双击握把：记下新位置（这台电脑上），滑过去。 */
 function useDropIsland(animateNext: () => void): (placement: IslandPlacement) => void {
-  const { runtime } = useWorkbench();
+  const prefs = useShellPrefs();
   const island = useIslandStore();
   return useCallback(
     (next: IslandPlacement) => {
       animateNext();
       island.getState().place(next);
-      saveIslandPlacement(next, (message, error) => runtime.reportError(message, error));
+      saveIslandPlacement(next, prefs);
     },
-    [island, runtime, animateNext],
+    [island, prefs, animateNext],
   );
 }
 
@@ -388,7 +398,7 @@ function useIslandDragging(
   },
 ): void {
   const island = useIslandStore();
-  const overlays = useOverlayStore();
+  const overlays = useShellService(overlaysContract);
   const { drop, settle, closePanels, cornerOf } = context;
   useEffect(() => {
     const parts = partsOf(refs);
@@ -396,7 +406,7 @@ function useIslandDragging(
       return undefined;
     }
     const closePopovers = (): void => {
-      overlays.getState().closeMenu();
+      overlays.closeMenu();
       closePanels();
     };
     const handleDown = (event: PointerEvent): void => {

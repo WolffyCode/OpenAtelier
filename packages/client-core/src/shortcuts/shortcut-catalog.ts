@@ -3,12 +3,13 @@ import {
   resolveShortcut,
   resolveText,
   SHELL_SHORTCUT_OWNER,
-  SHELL_SHORTCUTS,
   shortcutIdOf,
   type CatalogedShortcut,
   type GlobalShortcut,
   type KeyboardPlatform,
   type LocalizedText,
+  type RegisteredCommand,
+  type ShellCommand,
   type ShortcutCatalog,
   type ShortcutGroup,
   type ShortcutLayer,
@@ -39,14 +40,9 @@ const GLOBAL_LAYER: ShortcutLayer = 'global';
 // 报错信息里写快捷键的名字用中文
 const ERROR_LOCALE = 'zh-CN';
 
-const SHELL_OWN_SHORTCUTS: readonly CatalogedShortcut[] = Object.entries(SHELL_SHORTCUTS).map(
-  ([name, { title, keys, layer }]) => ({
-    id: shortcutIdOf(SHELL_SHORTCUT_OWNER, name),
-    title,
-    keys,
-    layer,
-  }),
-);
+function catalogedOfCommand({ name, title, keys, layer }: ShellCommand): CatalogedShortcut {
+  return { id: shortcutIdOf(SHELL_SHORTCUT_OWNER, name), title, keys, layer };
+}
 
 /**
  * 新登记的全局快捷键的默认键不能跟已有的全局键（外壳的、别人登记的）撞，也不能自己写重：在哪都能按的键，撞了就有一个永远按不到。
@@ -73,6 +69,16 @@ function assertKeysFree(shortcut: GlobalShortcut, taken: readonly CatalogedShort
   }
 }
 
+// 插件清单里的命令（需求 0264）：默认键跟已经占着的撞了就不占、标「没绑上」，不让它把别人的键抢走
+function isKeyTaken(keys: readonly string[], taken: readonly CatalogedShortcut[]): boolean {
+  return PLATFORMS.some((platform) => {
+    const own = keys.map((key) => resolveShortcut(key, platform));
+    return taken.some((each) =>
+      each.keys.some((key) => own.includes(resolveShortcut(key, platform))),
+    );
+  });
+}
+
 // 组件的声明里 id 是自己里面的，清单里都是完整 id；层由声明在哪定
 function catalogedOf(
   owner: string,
@@ -96,6 +102,8 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
   private readonly changes = createChangeNotifier();
   /** 完整 id → 登记的全局快捷键，按登记先后。 */
   private readonly globals = new Map<string, GlobalShortcut>();
+  /** 外壳几块按主人整组登记的命令，按登记先后（需求 0264）。 */
+  private commands: readonly RegisteredCommand[] = [];
   // 记全局快捷键出错的日志：建这个服务的上下文，不是调 register 的那个插件（它可能已经卸掉了）
   private readonly home: Context;
   private listCache: readonly ShortcutGroup[] | undefined;
@@ -108,6 +116,39 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
     sources.components.subscribe(handleChange);
     // 组件没起名字时这一组用卡片类型的名字
     sources.cardTypes.subscribe(handleChange);
+    // 插件清单里的命令跟着注册表来去（需求 0264）
+    sources.pluginTable.subscribe(handleChange);
+  }
+
+  /**
+   * 外壳的一块（内核、画布、设置、浮岛）按主人整组登记自己的命令；回撤掉的函数（需求 0264）。`isCoverable` 的整窗面板盖着时
+   * 不做事。
+   * @throws 名字跟已经登记的撞了时
+   */
+  registerCommands(
+    commands: readonly ShellCommand[],
+    options: { readonly isCoverable?: boolean } = {},
+  ): () => void {
+    const taken = new Set(this.commands.map(({ name }) => name));
+    const repeated = commands.find(({ name }) => taken.has(name));
+    if (repeated !== undefined) {
+      throw new Error(`外壳命令 ${repeated.name} 已经登记过了`);
+    }
+    const added = commands.map((command) => ({
+      ...command,
+      isCoverable: options.isCoverable ?? false,
+    }));
+    this.commands = [...this.commands, ...added];
+    this.handleChange();
+    return () => {
+      this.commands = this.commands.filter((each) => !added.includes(each));
+      this.handleChange();
+    };
+  }
+
+  /** 登记着的外壳命令，按登记先后。 */
+  registeredCommands(): readonly RegisteredCommand[] {
+    return this.commands;
   }
 
   register(shortcut: GlobalShortcut): () => Promise<void> {
@@ -148,7 +189,7 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
         source: 'shell',
         shortcuts: this.shellShortcuts(),
       },
-      ...this.componentGroups()
+      ...[...this.pluginCommandGroups(), ...this.componentGroups()]
         .filter((group) => group.shortcuts.length > 0)
         .toSorted((first, second) => first.owner.localeCompare(second.owner)),
     ];
@@ -171,7 +212,29 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
       keys,
       layer: GLOBAL_LAYER,
     }));
-    return [...SHELL_OWN_SHORTCUTS, ...registered];
+    return [...this.commands.map(catalogedOfCommand), ...registered];
+  }
+
+  // 插件清单里写的命令（需求 0264）：插件代码没跑也列出来、键先占好；在哪都有效，跟外壳的一样
+  private pluginCommandGroups(): ShortcutGroup[] {
+    const { pluginTable } = this.sources;
+    const taken = [...this.shellShortcuts()];
+    return pluginTable.declaredCommands().map(({ pluginId, commands }) => {
+      const shortcuts = commands.map(({ id, title, keys = [] }) => {
+        const shortcut: CatalogedShortcut = {
+          id: shortcutIdOf(pluginId, id),
+          title,
+          keys,
+          layer: GLOBAL_LAYER,
+        };
+        if (isKeyTaken(keys, taken)) {
+          return { ...shortcut, keys: [], isUnbound: true as const };
+        }
+        taken.push(shortcut);
+        return shortcut;
+      });
+      return { owner: pluginId, title: pluginTable.nameOf(pluginId), source: 'shell', shortcuts };
+    });
   }
 
   // 插件的错不该打断按键分发，也不该弹给用户看：要提示用户的由插件自己提示

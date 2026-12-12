@@ -1,12 +1,12 @@
 import type { SettingsOpenEvent, SettingsPageState } from '@openatelier/client-core';
 import type { CardId, SettingsCardWidth } from '@openatelier/sdk';
-import { useText } from '@openatelier/ui';
+import { useText, overlaysContract } from '@openatelier/ui';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { messages } from '../messages.ts';
-import { useOverlays } from '../overlay/overlay-store.ts';
 import { COLUMN_SELECTOR, focusInto } from './card-navigation.ts';
 import { layoutColumns, scrollLeftToShow } from './settings-geometry.ts';
 import { useSettingsRuntime } from './settings-runtime.ts';
+import { useShellService } from '../shell-service.ts';
 
 const SMOOTH: ScrollBehavior = 'smooth';
 const INSTANT: ScrollBehavior = 'instant';
@@ -93,7 +93,7 @@ export function useArrivals(
 ): void {
   const runtime = useSettingsRuntime();
   const text = useText(messages);
-  const showToast = useOverlays((ui) => ui.showToast);
+  const { showToast } = useShellService(overlaysContract);
   const [arrival, setArrival] = useState<{ readonly cardId: CardId } | null>(null);
   const latestRef = useRef(state);
   useLayoutEffect(() => {

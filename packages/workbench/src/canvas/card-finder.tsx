@@ -17,11 +17,12 @@ import { useCardActions } from '../card/card-actions.ts';
 import { readTabDisplay, currentTabState } from '../component-host/tab-display.ts';
 import { messages } from '../messages.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';
-import { FLOATING_BAR_SELECTOR, useOverlays } from '../overlay/overlay-store.ts';
+import { FLOATING_BAR_SELECTOR } from '../overlay/overlay-store.ts';
 import { useCanvasEnvironment } from './canvas-environment.ts';
 import styles from './card-finder.module.css';
 import { revealCard } from './reveal-card.ts';
 import { useCanvasRuntime } from './canvas-runtime.ts';
+import { useAvoid } from '../overlay/avoid-area.ts';
 
 // 第一行是此刻选中的那张，默认选第二行：⌘E ↩ 就是回到上一张（设计第 3.3 节）
 const PREVIOUS_CARD_ROW = 1;
@@ -179,7 +180,7 @@ function CardFinderPanel(props: {
   };
   const onKeyDown = useFinderKeys({ matched, hotIndex, setHot, go, close });
   const panelRef = useRef<HTMLDivElement>(null);
-  const edge = useOverlays((overlays) => overlays.floatingBar.edge);
+  const edge = useAvoid((area) => area.edge);
   const position = usePlacedPopover(panelRef, {
     edge,
     place: placeFromFindCardsButton(edge),
