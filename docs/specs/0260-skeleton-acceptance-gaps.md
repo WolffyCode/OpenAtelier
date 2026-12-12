@@ -87,6 +87,7 @@
 - **S2**：「这个插件现在这一版的加载问题」收成 `plugin-candidates.ts` 的 `currentLoadProblemOf`，插件列表和操作（重新装一次、导入放行）都调它，不再各筛一遍。
 - **S3**：「没连上主机」只在 `models/plugins.ts` 的 `withHost` 一处判：`callHost`、`withHost` 改收插件市场，导出 `sendFlow(market, retry)`；`installPluginFromElsewhere` 只剩「`sendFlow` 发装、打开到步骤卡」两步。
 - **S4**（主对话定做）：启动时换回系统插件、坏的那份没能移进废纸篓（挪进 `trash-pending/`）时，跟卸载、同号替换一样出「有 N 个文件夹没能移进废纸篓」。`readStoreCandidates` 带出 `pendingTrash`，交给插件市场；启动时要出的提示（移除了的系统插件、没进废纸篓的）收成 `plugin-notices.ts` 的 `startupNoticesOf`。
+- **复审建议**（主对话定合前做）：`models/plugins.ts` 里 13 处都写成 `callHost(market, m, withHost(market, input))`，`withHost` 并进 `callHost`：它判「没有插件市场」「没连上」、补 `hostId`，调用的地方只传一次插件市场；对外签名照样按方法名检查入参。
 
 ### 留到以后
 
@@ -96,7 +97,6 @@
 - 开发版里插件仓那份被仓库插件顶替时，在页签上卸载、停用它，或导入同号的包，会经 `plugins.remove` 把正在跑的仓库插件也撤掉（一审 S5，以前就有）：顶替着的时候 `remove` 不该碰仓库插件。
 - `local-import.test.ts` 里同号替换出错换回来的那组用例（`set-aside`、`place`、`record`）只从导入进；重新装一次走的是同一段 `replaceAndUse`，以后要守 `swapInOne` 的判断再加从 `reinstall` 进的一组（一审可选项）。
 - 诊断原因里的 `reason`（如 `file-hash`）原样写给人看（以前就有）。
-- `models/plugins.ts` 里 13 处都写成 `callHost(market, m, withHost(market, input))`：可以把 `withHost` 并进 `callHost`，自己补 `hostId`，调用的地方只传一次插件市场（复审建议，不挡合并）。
 
 ## 已定的默认
 
