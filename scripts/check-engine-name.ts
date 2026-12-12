@@ -5,12 +5,16 @@
 import { readFileSync } from 'node:fs';
 import { listRepositoryFiles } from './lib/git.ts';
 import { isPresent, isReadableTextFile } from './lib/text-files.ts';
+import { UNINSTALLED_PLUGINS_DIRECTORY } from './lib/uninstalled-plugins.ts';
 
 // 引擎的名字只写在这一处。原来由引擎插件在自己的 package.json 里声明、门禁去读；第 1 版的引擎插件卸载了（需求 0253），
 // 按新实现重做之前仓库里没有在用的引擎代码，但这条规矩照守。引擎重做时把名字搬回引擎插件的声明，门禁改回读那里、放行引擎插件
 const ENGINE_NAME = 'paseo';
 // 不查的：本文件自己写着引擎的名字；卸载了的插件（含第 1 版的引擎插件）不参与任何检查。以 / 结尾的是整个目录
-const UNCHECKED: readonly string[] = ['scripts/check-engine-name.ts', 'uninstalled-plugins/'];
+const UNCHECKED: readonly string[] = [
+  'scripts/check-engine-name.ts',
+  UNINSTALLED_PLUGINS_DIRECTORY,
+];
 
 function isUnchecked(path: string): boolean {
   return UNCHECKED.some((place) => (place.endsWith('/') ? path.startsWith(place) : path === place));

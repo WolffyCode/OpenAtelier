@@ -5,6 +5,7 @@
  */
 import type { ChangedFile } from './git.ts';
 import type { WorkspacePackage } from './workspace.ts';
+import { UNINSTALLED_PLUGINS_DIRECTORY } from './uninstalled-plugins.ts';
 
 /** 跑全量，或者挑出来的各项要查什么；e2eTargets 是 `all` 时端到端跑全量。 */
 export type TestSelection =
@@ -26,8 +27,6 @@ const FULL_PREFIXES: ReadonlyMap<string, string> = new Map([
   ['tests/fixtures/', '画布外壳的用例用到的测试插件'],
 ]);
 const DOC_PREFIXES: readonly string[] = ['docs/', '.agents/'];
-// 卸载了的插件（需求 0253）：不参与任何检查，改了什么都不跑
-const UNCHECKED_PREFIX = 'uninstalled-plugins/';
 const DOC_FILES: ReadonlySet<string> = new Set(['LICENSE']);
 const MARKDOWN = '.md';
 const E2E_ROOT = 'tests/e2e/';
@@ -66,7 +65,7 @@ function e2eTargetOf(path: string): string {
 }
 
 function classify(path: string, pluginDirs: readonly string[]): FileKind {
-  if (path.startsWith(UNCHECKED_PREFIX)) {
+  if (path.startsWith(UNINSTALLED_PLUGINS_DIRECTORY)) {
     return { kind: 'unchecked' };
   }
   if (isDoc(path)) {
