@@ -359,6 +359,7 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
           catalog: prepared.catalog,
           downloads: prepared.downloads,
           feed: parts.feed,
+          isStoreReset: prepared.isReset,
           removed: prepared.removed,
           applied: prepared.applied,
           pendingTrash,

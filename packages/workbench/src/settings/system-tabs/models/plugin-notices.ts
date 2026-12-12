@@ -52,6 +52,8 @@ const BAD_CODES: ReadonlySet<string> = new Set([
   'partial-install',
   'operation-failed',
   'import-rejected',
+  // 装过的插件一下子全没了：要亮设置入口的角标，用户才会来看（需求 0278）
+  'store-reset',
 ]);
 const WARN_CODES: ReadonlySet<string> = new Set(['withdrawn', 'pending-trash']);
 

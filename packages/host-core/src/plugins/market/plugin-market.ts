@@ -31,6 +31,8 @@ interface PluginMarketParts {
   readonly catalog: PluginCatalog;
   readonly downloads: PluginDownloads;
   readonly feed: PluginOperationsParts['feed'];
+  /** 这次启动时插件仓的记录读不出、从头重来了（出「插件记录读不出，已经从头重来」的提示，需求 0278）。 */
+  readonly isStoreReset: boolean;
   /** 这次启动时移除了的系统插件（出「已不再提供，已移除」的提示）。 */
   readonly removed: readonly { readonly id: string; readonly name: DisplayText }[];
   /** 这次启动换上了软件自带的那一版的系统插件（出「软件带来了…已经换上」的提示，需求 0268）。 */

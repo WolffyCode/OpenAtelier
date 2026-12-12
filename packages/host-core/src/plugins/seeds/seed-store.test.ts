@@ -1,10 +1,11 @@
 // 安装包带的插件包（需求 0268）：插件仓是真的（临时数据目录、测试自己的废纸篓），种子目录照流水线的样子手搭
-import { readFile, rm } from 'node:fs/promises';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { PluginId, SeedPlugin } from '@openatelier/protocol';
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { preparePluginStore } from '../plugin-startup.ts';
 import type { InstalledPlugin } from '../store/installed-record.ts';
 import type { PluginStore } from '../store/plugin-store.ts';
 import { seedActionOf } from './seed-store.ts';
@@ -297,6 +298,45 @@ describe('启动时按种子装、换（需求 0268）', () => {
     await openApp(join(root, 'app-1')).seed();
     expect((await app.store.verifyBeforeLoad(CANVAS, V1, OUR_KEY.publicKey)).ok).toBe(true);
     expect((await pluginOf(app.store, CANVAS))?.fallback?.now).toBe('bundled');
+  });
+
+  test('installed.json 格式对不上（需求 0278）：启动整理时旧记录和装过的版本进废纸篓，从空的重来，种子照常装上', async () => {
+    await writeSeeds(join(root, 'app-1'), [{ id: CANVAS, version: V1 }]);
+    const app = openApp(join(root, 'app-1'));
+    await app.seed();
+    await installFromMarket(app.store, { id: CANVAS, version: V2 });
+    // 0268 以前的记录：自动换回过、fallback 没有 step
+    const oldRecord = JSON.parse(await readFile(app.store.paths.installedFile, 'utf8'));
+    oldRecord.plugins[CANVAS].fallback = {
+      bad: V2,
+      now: 'previous',
+      problem: { code: 'apply-failed' },
+    };
+    await writeFile(app.store.paths.installedFile, JSON.stringify(oldRecord));
+    const prepared = await preparePluginStore({
+      store: app.store,
+      seeds: app.seeds,
+      feed: undefined,
+      app: { version: '1.0.0-beta', channel: 'beta' },
+      downloads: { baseUrl: 'https://github.invalid', proxy: undefined },
+      dataLocators: NO_DATA,
+      logger: {
+        info: () => undefined,
+        warn: (...args: unknown[]) => warnings.push(args.join(' ')),
+      },
+      timers: { now: () => 0 },
+    });
+    prepared.catalog.stop();
+    expect(prepared).toMatchObject({ isReadable: true, isReset: true });
+    const canvas = await pluginOf(app.store, CANVAS);
+    expect(canvas).toMatchObject({ origin: 'bundled', current: { version: V1 } });
+    expect(canvas?.previous).toBeUndefined();
+    expect((await app.store.verifyBeforeLoad(CANVAS, V1, OUR_KEY.publicKey)).ok).toBe(true);
+    expect(await app.store.hasVersion(CANVAS, V2)).toBe(false);
+    const trash = await readdir(join(root, 'trash'));
+    expect(trash.filter((name) => name.endsWith('installed.json'))).toHaveLength(1);
+    expect(trash.filter((name) => name.endsWith(V2))).toHaveLength(1);
+    expect(warnings.some((line) => line.includes('从空的重来'))).toBe(true);
   });
 
   test('退到自带的，安装包里却没有那一版（软件换了、不再带它）：记一条警告，不抛', async () => {
