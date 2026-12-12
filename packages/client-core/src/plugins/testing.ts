@@ -14,7 +14,7 @@ import {
   testLatestPlugin,
   testMarketPlugin,
 } from '@openatelier/protocol/testing';
-import { PLUGIN_API_LEVELS, type Context } from '@openatelier/sdk';
+import { PLUGIN_API_LEVELS, type AppInfo, type Context } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import type { z } from 'zod';
 import { createTestHosts, TEST_ENDPOINT, TEST_HOST_ID, type TestHosts } from '../hosts/testing.ts';
@@ -22,7 +22,7 @@ import type { HostsService } from '../hosts/hosts-service.ts';
 import { startPagePlugins } from './page-plugins.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
-import { TEST_APP } from './app-info.ts';
+import { createClientAppInfo } from './app-info.ts';
 import { pluginFilesBase, pluginFileUrl } from './plugin-files-base.ts';
 import { PluginTable } from './plugin-table.ts';
 
@@ -46,6 +46,12 @@ export interface TestPluginSpec {
 
 /** 测试页面的源：测试插件的前端部分按它拼地址。 */
 export const TEST_PAGE_ORIGIN = 'http://page.test';
+
+/** 测试里用的 `ctx.app`：本机构建的写法，键盘按 Mac 认。 */
+export const TEST_APP: AppInfo = createClientAppInfo({
+  version: '0.0.0-alpha+test',
+  keyboardPlatform: 'mac',
+});
 
 const TEST_VERSION = '0.0.0';
 const TEST_GENERATION = 1;

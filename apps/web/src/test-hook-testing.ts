@@ -3,11 +3,13 @@ import {
   ConfigService,
   createClientRoot,
   createMemoryPage,
+  startWorkbench,
+} from '@openatelier/client-core';
+import {
   createTestLocalHost,
   createTestPageLoader,
-  startWorkbench,
   TEST_APP,
-} from '@openatelier/client-core';
+} from '@openatelier/client-core/testing';
 import * as configFixture from '@openatelier/plugin-config-toggle';
 import configManifest from '@openatelier/plugin-config-toggle/plugin.json' with { type: 'json' };
 import * as cardFixture from '@openatelier/plugin-test-cards';

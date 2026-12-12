@@ -1,5 +1,5 @@
 // 页面注册表里的一条（client-core 的测试帮手）：插件自己的测试只能 import testkit，从这里转出去
-export { testRegistryEntryOf } from '@openatelier/client-core';
+export { testRegistryEntryOf } from '@openatelier/client-core/testing';
 export { commandRisksOf } from './command-risks.ts';
 export {
   installTestPlugins,

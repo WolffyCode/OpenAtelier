@@ -178,38 +178,21 @@ export {
   type TargetChoice,
 } from './routing/jump-rules.ts';
 export type { OpenDelivery } from './routing/open-delivery.ts';
-export { createClientAppInfo, TEST_APP } from './plugins/app-info.ts';
+export { createClientAppInfo } from './plugins/app-info.ts';
 export {
   PageActivator,
   type BuiltInPlugin,
   type PageActivatorOptions,
 } from './plugins/page-activator.ts';
 export { PageLoader, type PageLoaderOptions } from './plugins/page-loader.ts';
-export { startPagePlugins, type PagePluginsParts } from './plugins/page-plugins.ts';
+export { startPagePlugins } from './plugins/page-plugins.ts';
 export {
   PLUGIN_MARKET_NOT_CONNECTED,
   PluginMarketService,
   type PluginMarketMethod,
   type PluginMarketView,
 } from './plugins/plugin-market-service.ts';
-export {
-  PluginTable,
-  type PageStartStatus,
-  type PluginActivity,
-  type PluginIdentity,
-  type TableEntry,
-} from './plugins/plugin-table.ts';
-export {
-  createTestLocalHost,
-  createTestPageLoader,
-  provideTestPageKernel,
-  testPageFileUrl,
-  testRegistryEntryOf,
-  TEST_PAGE_ORIGIN,
-  type PageStartReport,
-  type TestLocalHost,
-  type TestPluginSpec,
-} from './plugins/testing.ts';
+export { PluginTable, type TableEntry } from './plugins/plugin-table.ts';
 export type { FocusEvent, OpenEvent, TabSource } from './runtime/open-router.ts';
 export { CardTypeRegistryService } from './registries/card-type-registry.ts';
 export { ComponentRegistryService } from './registries/component-registry.ts';

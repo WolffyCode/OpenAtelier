@@ -11,8 +11,12 @@ import { Context as RootContext } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';
-import { TEST_APP } from './app-info.ts';
-import { createTestLocalHost, createTestPageLoader, type TestPluginSpec } from './testing.ts';
+import {
+  createTestLocalHost,
+  createTestPageLoader,
+  type TestPluginSpec,
+  TEST_APP,
+} from './testing.ts';
 
 const PLUGIN = 'alice.owner';
 const COMPONENT = `${PLUGIN}/card`;

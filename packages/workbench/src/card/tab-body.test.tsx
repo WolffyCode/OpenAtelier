@@ -1,9 +1,6 @@
 import '@openatelier/ui/theme.css';
-import {
-  testRegistryEntryOf,
-  type WorldRect,
-  type WorkbenchRuntime,
-} from '@openatelier/client-core';
+import { type WorldRect, type WorkbenchRuntime } from '@openatelier/client-core';
+import { testRegistryEntryOf } from '@openatelier/client-core/testing';
 import { pluginsContract, wireName, type HostId } from '@openatelier/protocol';
 import { defineCardType, defineComponent, type CardId, type Context } from '@openatelier/sdk';
 import { webView, type ViewProps } from '@openatelier/ui';
