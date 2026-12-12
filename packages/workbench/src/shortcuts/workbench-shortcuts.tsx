@@ -1,6 +1,5 @@
 import {
   type KeyboardSettings,
-  type PageFacade,
   type ShortcutBinding,
   type ShortcutOverrides,
   type ShortcutScope,
@@ -10,13 +9,13 @@ import {
   BLOCKING_POPUP,
   isPointerDragging,
   isSettingsOpenNow,
+  overlaysContract,
   settingsEntryContract,
   shellBinding,
   shortcutsContract,
   ShortcutRoot,
   withEffectiveKeys,
   type CollectScopes,
-  type SettingsEntryApi,
   type ShortcutsApi,
   toggleSettingsOrSafeMode,
 } from '@openatelier/ui';
@@ -30,7 +29,6 @@ import {
   type SafeModeState,
 } from '../safe-mode/safe-mode-store.ts';
 import { useShellService } from '../shell-service.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import { ISLAND_COMMANDS } from '../island/island-commands.ts';
 import { KERNEL_COMMANDS } from './kernel-commands.ts';
 
@@ -131,13 +129,13 @@ function coveredCanvasScopeOf(
 }
 
 /**
- * 「正显示的那一页」登记的那几层此刻怎么用（需求 0283）：设置开着就是设置登记的那几层（它开着时最后登记，槽里就是它的）；面板层
- * 有别人、设置没开，槽里留的还是画布那几层，一层都不用；这两种都在外面垫上截下画布键的那一层。没盖着原样用。
+ * 「正显示的那一页」登记的那几层此刻怎么用（需求 0283）：画布被盖着（设置开着、含缩回齿轮的那段；面板层有人；安全模式页开着，按弹层
+ * 服务的 `isCanvasCovered`）时，在外面垫上截下画布键的那一层；盖着时画布自己不登记，槽里只会是盖在上面那一页的（设置的那几层）或者
+ * 空的。没盖着原样用。按「盖着」判、不按「设置开没开」判：设置缩回的动画里它已经算关上，画布还盖着（0283 一审 S1）。
  */
 function useCurrentPageScopes(overrides: ShortcutOverrides): CollectScopes {
-  const settings: PageFacade<SettingsEntryApi> = useShellService(settingsEntryContract);
+  const overlays = useShellService(overlaysContract);
   const shortcuts = useShellService(shortcutsContract);
-  const { runtime } = useWorkbench();
   const registered = useContext(PageScopesContext);
   if (registered === null) {
     throw new Error('WorkbenchShortcuts 只能在 WorkbenchProviders 里面用');
@@ -145,13 +143,12 @@ function useCurrentPageScopes(overrides: ShortcutOverrides): CollectScopes {
   return useCallback(
     (target, scopeOf) => {
       const pageScopes = registered.get()?.(target, scopeOf) ?? [];
-      if (isSettingsOpenNow(settings)) {
-        return [...pageScopes, coveredCanvasScopeOf(shortcuts, overrides)];
+      if (!overlays.isCanvasCovered()) {
+        return pageScopes;
       }
-      const isPanelShown = runtime.windowLayers.occupantOf('panel') !== undefined;
-      return isPanelShown ? [coveredCanvasScopeOf(shortcuts, overrides)] : pageScopes;
+      return [...pageScopes, coveredCanvasScopeOf(shortcuts, overrides)];
     },
-    [settings, shortcuts, runtime, overrides, registered],
+    [overlays, shortcuts, overrides, registered],
   );
 }
 

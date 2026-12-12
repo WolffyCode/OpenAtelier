@@ -11,6 +11,7 @@ import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
   activeCanvasOf,
+  cameraOnScreen,
   canvasArea,
   cardElement,
   cardLocator,
@@ -483,5 +484,21 @@ describe('外壳的快捷键：重开、关整张卡、切页签、切画布（�
     expect(isIntercepted).toBe(true);
     expect(activeCanvas()).toBe(second);
     expect(runtime.settings.getState().isOpen).toBe(true);
+  });
+});
+
+describe('盖着画布时截下画布的键（0283 一审 S1）', () => {
+  test('设置缩回齿轮的动画途中画布还盖着：⌘= 截下、不落到整页，画布不缩放', async () => {
+    const { runtime } = await renderWorkbench({ motion: 'full' });
+    const settingsRegion = page.getByRole('region', { name: '设置' });
+    runtime.settings.toggle();
+    await expect.element(settingsRegion).toBeVisible();
+    const zoomBefore = cameraOnScreen().zoom;
+    runtime.settings.toggle();
+    expect(runtime.settings.getState().isOpen).toBe(false);
+    expect(dispatchMetaD({ key: '=', code: 'Equal' })).toBe(true);
+    // 还在缩回：设置面板还挂着
+    expect(settingsRegion.elements()).toHaveLength(1);
+    expect(cameraOnScreen().zoom).toBe(zoomBefore);
   });
 });

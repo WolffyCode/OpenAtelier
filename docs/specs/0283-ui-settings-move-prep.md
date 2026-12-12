@@ -77,7 +77,8 @@
 ### J1：盖着画布时截下画布键
 
 - 原来设置自己那几层里垫一层 `coveredCanvasScope`、面板层有人时 `usePanelLayer` 也 `setPageScopes` 一层，两处抢同一个槽。
-- 现在工作台按键分发的 `collectScopes` 自己加：设置开着（读 `settings-entry` 的 `isOpen`）时在设置那几层外面加这一层；面板层有人时只有这一层。`covered-canvas.ts` 删掉，那两处也删掉。
+- 现在工作台按键分发的 `collectScopes` 自己加：画布被盖着（弹层服务的 `isCanvasCovered`，0281 开的：设置开着、含缩回齿轮的那段；面板层有人；安全模式页开着）时，在正显示那一页登记的几层外面加这一层。盖着时画布自己不登记，槽里只会是设置的那几层或者空的。`covered-canvas.ts` 删掉，那两处也删掉。
+- 起初按「设置开没开、面板层有没有人」判，设置缩回的动画途中设置已经算关上、画布还盖着，这一小段画布的键不截（一审 S1）。0281 先合进 alpha，0283 并 alpha 后改按 `isCanvasCovered` 判，补了「设置缩回动画途中 ⌘= 截下、不缩放」的测试（`canvas-shortcuts.test.tsx`，改回旧判法会挂）。
 
 ### 读设置入口的钩子
 
@@ -107,10 +108,6 @@
 - 诊断码文案挪进 `packages/ui`：放这一份。安全模式页现在就要用，设置还在壳子里也能从 `packages/ui` 拿。
 - 测试帮手 `connectedPluginMarket` 挪到内核能用的地方：放这一份。插件表门面在这一份开，它的测试帮手跟着门面走。
 
-### 留给 0281 或 0283 后合的那份
-
-- 截下画布键现在按「设置开没开、面板层有没有人」判。设置缩回的动画途中设置已经算关上，画布的键这一小段不截（一审 S1）。0281 在内核弹层 store 里加「画布此刻被盖着」（overlays 1.1 的 `isCanvasCovered`），0281、0283 谁后合，谁把 `WorkbenchShortcuts` 的判断换成它，补一条「设置缩回动画途中缩放键不落到整页」的测试。
-
 ### 留给 0269
 
 - 整块搬家、设置挂进面板层、提供 `settings-entry` 角色契约、改用内核组件宿主画页、删根上装设置那句、撤 `CLAUDE.md` 第 10 条。
@@ -120,8 +117,8 @@
 ## 验收记录
 
 - 检查：`pnpm check:quick` 全量 15 项全过；Chromium 端到端全量 213 条全过，0 条 `skip`、0 条重试。
-- 条数（`vitest list`）：单测 3243 → 3254（一审后 3248 → 3252，复审后 3254）；端到端（`playwright test --list`）213 → 213。两边都没有 `skip`。
-  - 复审后新加 2 条（`settings-entry-late.test.tsx`，都做过变异）：设置入口不在时从浮岛的画布列表切画布照常（R1）；点「去装插件」经内核的安全模式页服务开安全模式页、不抛。
+- 条数（`vitest list`）：单测 3243 → 3256（一审后 3248 → 3252，复审后 3256；并 alpha 带进来的另算）；端到端（`playwright test --list`）213 → 213。两边都没有 `skip`。
+  - 复审后新加 4 条，都做过变异：设置入口不在时从浮岛的画布列表切画布照常（R1）；点「去装插件」经内核的安全模式页服务开安全模式页、不抛；安全模式页服务只收「设置入口不在」、入口在线时不开（N1、N2）（这三条在 `settings-entry-late.test.tsx`）；设置缩回动画途中 ⌘= 截下（S1，`canvas-shortcuts.test.tsx`）。
   - 一审后新加 4 条：设置入口晚到时工作台照样画、齿轮开安全模式页（`settings-entry-late.test.tsx`，M1）；面板层有人时截下画布的键（`window-layers.test.tsx`，S2）；带种子的 host 接不列它的假市场、重起后还在，不带种子的对照组被移除（`ui-system-plugins.test.ts`，S3）；页面侧契约的方法不写 `allow`（`kernel-contracts.test.ts`，S5）。M1、S2 做过变异：去掉对应的改动就挂；S3 带了不带种子的对照组，证明这条路确实会删。
   - 新加：诊断码表 2 条（`packages/ui/src/diagnostic-text.test.ts`，其中「每个码都有一句话」那条从设置的 `plugin-messages.test.ts` 挪来）、读设置入口的钩子 1 条、内核门面 2 条（`kernel-facades.test.ts`）、测试 host 带种子 1 条（`ui-system-plugins.test.ts`）。
   - 改了期望的：组件占位第二行的字（`tab-body.test.tsx`，见上面「诊断码文案」）；内核契约表加上三个新的页面侧服务（`kernel-contracts.test.ts`）；装设置缺服务时日志只写 `config`（外观改经门面，不再要 `appearance`）。
