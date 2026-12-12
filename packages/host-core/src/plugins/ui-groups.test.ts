@@ -437,3 +437,28 @@ test('退到自带的是 2（需求 0268）：上一个就是自带的那版、�
     ),
   ).toBe(UI_STEPS.current);
 });
+
+test('退过一步以后那一版也起不来、没得退：还在退到的那一步，加载前核不过退的也一样（一审 S1，显式记在 fallback 里）', () => {
+  // 有种子：NEW 核不过退到自带的 OLD，OLD 再起不来
+  expect(
+    uiStepOf(
+      replay([
+        ['seed', OLD],
+        ['place', NEW],
+        ['damage', NEW],
+        ['fail', OLD],
+      ]),
+    ),
+  ).toBe(UI_STEPS.bundled);
+  // 没种子：NEW 核不过退到上一个 OLD，OLD 再起不来
+  expect(
+    uiStepOf(
+      replay([
+        ['place', OLD],
+        ['place', NEW],
+        ['damage', NEW],
+        ['fail', OLD],
+      ]),
+    ),
+  ).toBe(UI_STEPS.previous);
+});

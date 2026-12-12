@@ -169,6 +169,7 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     expect(service?.fallback).toEqual({
       bad: '0.2.0-beta',
       now: 'previous',
+      step: 1,
       problem: { code: 'apply-failed', at: LATER },
     });
     expect(effects.at(-1)).toEqual([
@@ -207,6 +208,7 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     expect(service?.fallback).toEqual({
       bad: '0.2.0-beta',
       now: 'previous',
+      step: 1,
       problem: { ...problem, at: LATER },
     });
     expect(effects.at(-1)).toEqual([{ type: 'trash-version', id: SERVICE, version: '0.2.0-beta' }]);

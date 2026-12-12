@@ -12,6 +12,7 @@ import {
   type RegistryEntry,
   UI_STEPS,
   type UiGroup,
+  type UiStep,
 } from '@openatelier/protocol';
 import type { PluginCaller, PluginSelf } from '@openatelier/sdk';
 import {
@@ -47,7 +48,7 @@ import type { RepoPluginSource } from './repo-candidate.ts';
 import type { BundledSeeds } from './seeds/bundled-seeds.ts';
 import type { PluginDataLocators } from './store/disk-effects.ts';
 import type { PluginStore } from './store/plugin-store.ts';
-import { UiGroups, uiStepOf, type RolePlugin, type UiStep } from './ui-groups.ts';
+import { UiGroups, uiStepOf, type RolePlugin } from './ui-groups.ts';
 
 /** 插件仓（这次读得出时才有）：记试用、起不来要它，系统插件换回上一版时从它读那一版。 */
 export interface PluginServiceStore {

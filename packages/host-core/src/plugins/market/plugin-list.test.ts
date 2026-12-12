@@ -406,6 +406,7 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
             bad: '0.3.0-beta',
             now: 'previous',
             problem: { code: 'apply-failed', at: AT },
+            step: 1,
           },
         },
         [CARD]: installedCard({
@@ -440,7 +441,7 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
         [SERVICE]: {
           ...installedCard(),
           kind: 'system',
-          fallback: { bad: '0.3.0-beta', now: 'previous', problem },
+          fallback: { bad: '0.3.0-beta', now: 'previous', problem, step: 1 },
         },
       },
       uninstalled: {},

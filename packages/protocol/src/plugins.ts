@@ -68,6 +68,16 @@ export const UI_RELOADS_PER_LAUNCH = 2;
 /** 界面系统插件这次用的是哪一步（需求 0265）：现在用的、上一个、自带的。 */
 export const UI_STEPS = { current: 0, previous: 1, bundled: 2 } as const;
 
+/** 哪一步，见 {@link UI_STEPS}：版本组下发它，插件仓的自动换回记录也记它（需求 0268）。 */
+export const uiStepSchema = z.union([
+  z.literal(UI_STEPS.current),
+  z.literal(UI_STEPS.previous),
+  z.literal(UI_STEPS.bundled),
+]);
+
+/** 哪一步，见 {@link uiStepSchema}。 */
+export type UiStep = z.output<typeof uiStepSchema>;
+
 /**
  * 界面系统插件的版本组（需求 0265）：`welcome.uiGroup`，host 按窗口发。`step` 见 {@link UI_STEPS}；`reloadsLeft` 是这个窗口这一次启动还能整页重载几次。
  */
@@ -79,11 +89,7 @@ export const uiGroupSchema = z.object({
       version: z.string(),
       generation: z.number().int().nonnegative(),
       role: uiRoleSchema,
-      step: z.union([
-        z.literal(UI_STEPS.current),
-        z.literal(UI_STEPS.previous),
-        z.literal(UI_STEPS.bundled),
-      ]),
+      step: uiStepSchema,
     }),
   ),
   requiredRoles: z.array(uiRoleSchema),

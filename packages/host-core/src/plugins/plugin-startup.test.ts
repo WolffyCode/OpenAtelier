@@ -144,5 +144,6 @@ test('上次留下的「试用中」：判成崩在试用中（第 8 条），tr
     bad: VERSION,
     now: 'none',
     problem: { code: 'crashed-during-trial', at: '2026-12-11T01:00:00.000Z' },
+    step: 0,
   });
 });

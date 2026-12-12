@@ -363,6 +363,11 @@ export class PluginStore {
     return 'placed';
   }
 
+  /** 这一版的版本目录在不在（是个真目录）。@throws 读不了时（没权限这类，系统错误原样抛出） */
+  async hasVersion(id: PluginId, version: string): Promise<boolean> {
+    return (await entryKindOf(this.versionDirectory(id, version))) === 'directory';
+  }
+
   /**
    * 从安装包的种子把这一版放进来（退到自带的，需求 0268）。没有种子（开发版、测试 host）记一条警告：加载前核会发现目录不在。
    */

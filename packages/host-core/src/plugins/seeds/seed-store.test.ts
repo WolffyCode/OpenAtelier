@@ -50,6 +50,16 @@ function installFromMarket(
   return world.installFromMarket(store, request);
 }
 
+function failed(version: string) {
+  return {
+    type: 'failed' as const,
+    id: CANVAS,
+    version,
+    problem: { code: 'apply-failed' },
+    at: '2026-12-12T08:00:00.000Z',
+  };
+}
+
 function installedVersionOf(version: string) {
   return {
     version,
@@ -90,6 +100,7 @@ describe('种子跟装着的比出来要做什么（业务机制第 6.4 节）',
     name: string;
     plugin: InstalledPlugin | undefined;
     isCurrentCompatible: boolean;
+    isCurrentPlaced?: boolean;
     action: string;
   }[] = [
     { name: '没装过：装', plugin: undefined, isCurrentCompatible: isCompatible, action: 'install' },
@@ -142,8 +153,17 @@ describe('种子跟装着的比出来要做什么（业务机制第 6.4 节）',
       action: 'replace-incompatible',
     },
   ];
-  test.each(cases)('$name', ({ plugin, isCurrentCompatible, action }) => {
-    expect(seedActionOf({ plugin, seed, isCurrentCompatible })).toBe(action);
+  cases.push({
+    name: '现在用的就是这一版、目录却不在（退到自带的、放之前崩了）：补回目录',
+    plugin: installed(V2, { bundled: V2 }),
+    isCurrentCompatible: isCompatible,
+    isCurrentPlaced: false,
+    action: 'restore',
+  });
+  test.each(cases)('$name', ({ plugin, isCurrentCompatible, isCurrentPlaced, action }) => {
+    expect(
+      seedActionOf({ plugin, seed, isCurrentCompatible, isCurrentPlaced: isCurrentPlaced ?? true }),
+    ).toBe(action);
   });
 });
 
@@ -256,18 +276,27 @@ describe('启动时按种子装、换（需求 0268）', () => {
     await app.seed();
     await installFromMarket(app.store, { id: CANVAS, version: V2 });
     await installFromMarket(app.store, { id: CANVAS, version: V3 });
-    const failed = (version: string) => ({
-      type: 'failed' as const,
-      id: CANVAS,
-      version,
-      problem: { code: 'apply-failed' },
-      at: '2026-12-12T08:00:00.000Z',
-    });
     await app.store.apply([failed(V3)], NO_DATA);
     const change = await app.store.apply([failed(V2)], NO_DATA);
     expect(change.runtimeEffects).toEqual([{ type: 'start', id: CANVAS, version: V1 }]);
     expect((await pluginOf(app.store, CANVAS))?.fallback?.now).toBe('bundled');
     expect((await app.store.verifyBeforeLoad(CANVAS, V1, OUR_KEY.publicKey)).ok).toBe(true);
+  });
+
+  test('退到自带的那一刻种子读不出、目录没放成：下次启动从种子补回来（一审 M1）', async () => {
+    await writeSeeds(join(root, 'app-1'), [{ id: CANVAS, version: V1 }]);
+    const app = openApp(join(root, 'app-1'));
+    await app.seed();
+    await installFromMarket(app.store, { id: CANVAS, version: V2 });
+    await installFromMarket(app.store, { id: CANVAS, version: V3 });
+    // 这一次的软件读不到种子：退到自带的只写了记录，place-bundled 只记一条警告
+    const broken = openApp(join(root, 'nowhere'));
+    await broken.store.apply([failed(V3), failed(V2)], NO_DATA);
+    expect((await pluginOf(app.store, CANVAS))?.current.version).toBe(V1);
+    expect(await app.store.hasVersion(CANVAS, V1)).toBe(false);
+    await openApp(join(root, 'app-1')).seed();
+    expect((await app.store.verifyBeforeLoad(CANVAS, V1, OUR_KEY.publicKey)).ok).toBe(true);
+    expect((await pluginOf(app.store, CANVAS))?.fallback?.now).toBe('bundled');
   });
 
   test('退到自带的，安装包里却没有那一版（软件换了、不再带它）：记一条警告，不抛', async () => {

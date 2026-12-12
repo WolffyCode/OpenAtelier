@@ -7,6 +7,9 @@ import {
   type PluginDiagnosticInfo,
   type PluginId,
   type PluginKind,
+  UI_STEPS,
+  uiStepSchema,
+  type UiStep,
 } from '@openatelier/protocol';
 import type { PluginDiagnosticCode } from '@openatelier/sdk';
 import { z } from 'zod';
@@ -58,6 +61,11 @@ const installedPluginSchema = z.object({
     .object({
       bad: z.string(),
       now: z.enum(['previous', 'bundled', 'none']),
+      /**
+       * 退完以后跑的是哪一步（需求 0268）：退到上一个是 1、退到自带的是 2；这一次没得退时照上一次退到的那一步（一直用的就是
+       * 现在这一版是 0）。版本组照它下发，不从版本号推。
+       */
+      step: uiStepSchema,
       /** 为什么换回：起不来的那几种只有码；加载前核出文件被改过的带原因的参数（`reason`、`file`，需求 0260）。 */
       problem: pluginProblemSchema,
     })
@@ -287,6 +295,16 @@ function fallbackTargetOf(plugin: InstalledPlugin): FallbackTarget | undefined {
     : { now: 'bundled', version: bundled, isInStore: false };
 }
 
+// 退到这一处以后跑的是哪一步
+function stepOf(target: FallbackTarget): UiStep {
+  return target.now === 'bundled' ? UI_STEPS.bundled : UI_STEPS.previous;
+}
+
+// 这一次没得退：还在上一次退到的那一步上；从没退过就是现在用的
+function stepWithoutTarget(plugin: InstalledPlugin): UiStep {
+  return plugin.fallback?.step ?? UI_STEPS.current;
+}
+
 // 换到退的那一版：上一个用掉了（换到的就是它，或者它跟自带的同一版）
 function switchTo(plugin: InstalledPlugin, target: FallbackTarget): void {
   plugin.current = target.version;
@@ -304,12 +322,12 @@ function fallBack(plugin: InstalledPlugin, failure: Failure): StoreEffect[] {
   const problem = { code: failure.problem.code, at: failure.at };
   const target = fallbackTargetOf(plugin);
   if (target === undefined) {
-    plugin.fallback = { bad, now: 'none', problem };
+    plugin.fallback = { bad, now: 'none', problem, step: stepWithoutTarget(plugin) };
     return [];
   }
   switchTo(plugin, target);
   plugin.skipped = bad;
-  plugin.fallback = { bad, now: target.now, problem };
+  plugin.fallback = { bad, now: target.now, problem, step: stepOf(target) };
   return [
     { type: 'delete-version', id: failure.id, version: bad },
     ...placeEffectsOf(failure.id, target),
@@ -356,6 +374,7 @@ function markDamaged(draft: InstalledState, event: EventOf<'damaged'>): Change {
     bad: event.version,
     now: target.now,
     problem: { ...event.problem, at: event.at },
+    step: stepOf(target),
   };
   return [
     { type: 'trash-version', id: event.id, version: event.version },
