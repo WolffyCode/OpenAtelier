@@ -101,8 +101,8 @@ interface PageRun {
   readonly applied: PromiseWithResolvers<StartOutcome>;
 }
 
-// 前端部分 import 加 apply 这么久没完算起不来（设计第 4.3 节）
-const START_TIMEOUT_MS = 10_000;
+/** 前端部分 import 加 apply 这么久没完算起不来（设计第 4.3 节）。 */
+export const START_TIMEOUT_MS = 10_000;
 const MS_PER_SECOND = 1000;
 // 第 2 版前端 ctx 里由内核在根上提供的成员（需求 0238「设计」第 5 条）：入口不写 inject，由加载器替它声明，cordis 才让它读；
 // self、secrets、services、extensions、layers、prefs 挂在插件自己的隔离上下文上，不用声明

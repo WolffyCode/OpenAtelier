@@ -289,6 +289,7 @@ export function recordingUiGroup() {
     reloadPage: () => events.push('reload'),
     onCanvasUnavailable: () => events.push('canvas unavailable'),
     isPageHidden: () => page.isHidden,
+    hasLocalHost: false,
     firstFrames: {
       awaitCanvasFirstFrame: () => events.push('await first frame'),
       reportCanvasFirstFrame: () => events.push('first frame'),

@@ -40,6 +40,7 @@ function pageWith(startup: PageStartupBridge) {
     startup,
     reload,
     isPageHidden: () => false,
+    hasLocalHost: true,
   });
   return { group, reload };
 }

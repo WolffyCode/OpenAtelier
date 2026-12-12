@@ -31,12 +31,16 @@ export interface PageUiGroup {
   reportPageReady(): void;
 }
 
-/** 这个窗口的页面那几样：存窗口 id 的地方、Mac 客户端主进程的桥（浏览器页面里没有）、整页重载、窗口看不看得见。 */
+/**
+ * 这个窗口的页面那几样：存窗口 id 的地方、Mac 客户端主进程的桥（浏览器页面里没有）、整页重载、窗口看不看得见、有没有本机 host
+ * 要连。
+ */
 export interface PageUiGroupParts {
   readonly storage: Pick<Storage, 'getItem' | 'setItem'>;
   readonly startup: PageStartupBridge | undefined;
   readonly reload: () => void;
   readonly isPageHidden: () => boolean;
+  readonly hasLocalHost: boolean;
 }
 
 /**
@@ -79,6 +83,7 @@ export function createPageUiGroup(page: PageUiGroupParts): PageUiGroup {
       onCanvasUnavailable,
       isPageHidden: page.isPageHidden,
       firstFrames: startup,
+      hasLocalHost: page.hasLocalHost,
     },
     showNoticesIn: (given) => {
       place = given;

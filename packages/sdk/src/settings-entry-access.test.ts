@@ -2,7 +2,12 @@
 import type { ServiceStatus } from '@openatelier/protocol';
 import { expect, test, vi } from 'vitest';
 import type { PageFacade } from './page-contract.ts';
-import { settingsAnchorReporter, withSettingsOrSafeMode } from './settings-entry-access.ts';
+import {
+  isWaitingForSettings,
+  settingsAnchorReporter,
+  subscribeSettingsWaiting,
+  withSettingsOrSafeMode,
+} from './settings-entry-access.ts';
 import type { SafeModeApi } from './shell-facades.ts';
 import type { SettingsEntryApi } from './shell-page-services.ts';
 
@@ -83,6 +88,29 @@ test('设置还在起：先不开安全模式页，等它起来再做；等的�
   await Promise.all([first, second]);
   expect(act).toHaveBeenCalledOnce();
   expect(open).not.toHaveBeenCalled();
+});
+
+test('等的时候来了另一件事：取代前一个，起来以后只做最后那件（一审 S3：先按 ⌘, 再点「看详情」，开到详情）', async () => {
+  const { entry, changeStatus } = fakeEntry({ state: 'starting' });
+  const { safeMode } = recordingSafeMode();
+  const done: string[] = [];
+  const first = withSettingsOrSafeMode(entry, safeMode, () => done.push('toggle'));
+  const second = withSettingsOrSafeMode(entry, safeMode, () => done.push('detail'));
+  changeStatus({ state: 'online' });
+  await Promise.all([first, second]);
+  expect(done).toEqual(['detail']);
+});
+
+test('在不在等：开始等、等完了都通知，谁发起的都一样（一审 S4：⌘, 等的时候齿轮也显按下）', async () => {
+  const { entry, changeStatus } = fakeEntry({ state: 'starting' });
+  const { safeMode } = recordingSafeMode();
+  const seen: boolean[] = [];
+  subscribeSettingsWaiting(entry, () => seen.push(isWaitingForSettings(entry)));
+  const waiting = withSettingsOrSafeMode(entry, safeMode, () => undefined);
+  expect(isWaitingForSettings(entry)).toBe(true);
+  changeStatus({ state: 'online' });
+  await waiting;
+  expect(seen).toEqual([true, false]);
 });
 
 test('设置还在起、最后起不来：开安全模式页，不做那件事', async () => {

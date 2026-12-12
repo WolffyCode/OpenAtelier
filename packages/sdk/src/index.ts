@@ -215,10 +215,12 @@ export {
 export {
   closeSettingsIfOpen,
   isSettingsOpenNow,
+  isWaitingForSettings,
   settingsAnchorReporter,
   settingsBadgeNow,
   subscribeSettingsBadge,
   subscribeSettingsOpen,
+  subscribeSettingsWaiting,
   toggleSettingsOrSafeMode,
   withSettingsOrSafeMode,
   type SettingsAnchorReporter,

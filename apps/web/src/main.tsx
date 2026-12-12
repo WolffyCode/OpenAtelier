@@ -196,13 +196,12 @@ function installFullScreen(root: ClientRoot, keyboard: LiveValue<KeyboardSetting
   );
 }
 
-/** 本机 host：Mac 客户端的 preload 给的；开发页面是 pnpm dev:web 给的（`devHost`）。 */
+/** 把本机 host 登记进 `ctx.hosts`；这个窗口没有本机 host（没有来源）时什么都不做。 */
 function connectLocalHost(
   root: ClientRoot,
   hosts: HostsService,
-  devHost: LocalHostSource | undefined,
+  localHost: LocalHostSource | undefined,
 ): void {
-  const localHost = globalThis.openatelierLocalHost ?? devHost;
   if (localHost === undefined) {
     return;
   }
@@ -242,12 +241,13 @@ function reloadWindow(): void {
   location.reload();
 }
 
-function createWindowUiGroup(): PageUiGroup {
+function createWindowUiGroup(hasLocalHost: boolean): PageUiGroup {
   return createPageUiGroup({
     storage: sessionStorage,
     startup: globalThis.openatelierPageStartup,
     reload: reloadWindow,
     isPageHidden: () => document.hidden,
+    hasLocalHost,
   });
 }
 
@@ -323,7 +323,9 @@ async function start(): Promise<void> {
   const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
   // 页面门面的「亲手点」和打开时镜头跟不跟过去认的是同一个
   const { isUserGesture } = trackUserGestures(window);
-  const uiGroup = createWindowUiGroup();
+  // 本机 host 从哪来：Mac 客户端的 preload 给的；开发页面是 pnpm dev:web 给的；都没有时这个窗口没有本机 host
+  const localHost = globalThis.openatelierLocalHost ?? testing?.devLocalHost();
+  const uiGroup = createWindowUiGroup(localHost !== undefined);
   const { hosts, config, pages, uiRoles } = startHosts(root, pluginTable, {
     builtIn: testing?.builtInPluginsFor(location.search) ?? [],
     isUserGesture,
@@ -355,7 +357,7 @@ async function start(): Promise<void> {
   startAppearance(root, config, runtime);
   showUiGroupIn(uiGroup, runtime, locale.get);
   const safeMode = installSafeMode(runtime, hosts);
-  connectLocalHost(root, hosts, testing?.devLocalHost());
+  connectLocalHost(root, hosts, localHost);
   installTesting(testing, { root, runtime, hosts });
   installFullScreen(root, fullScreen.keyboard);
   reportAppMenuCommands(runtime.shortcuts);

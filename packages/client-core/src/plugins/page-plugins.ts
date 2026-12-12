@@ -49,7 +49,10 @@ export interface PagePluginsParts
     Omit<PageActivatorOptions, 'loader' | 'extensions' | 'onOutcome'> {
   readonly isUserGesture: () => boolean;
   /** 界面系统插件版本组（需求 0265）要入口给的：提示、整页重载、交给安全模式页、窗口看不看得见、主进程那一侧。 */
-  readonly uiGroup: Omit<UiGroupControllerParts, 'hosts' | 'logger' | 'isUiChangeConfirmedHere'>;
+  readonly uiGroup: Omit<
+    UiGroupControllerParts,
+    'hosts' | 'logger' | 'isUiChangeConfirmedHere' | 'afterDelay'
+  >;
 }
 
 /**
@@ -87,6 +90,7 @@ export function startPagePlugins(
     hosts: () => root.get('hosts'),
     logger: root.logger('plugins'),
     isUiChangeConfirmedHere: (id) => market.isUiChangeConfirmedHere(id),
+    afterDelay: parts.afterDelay,
   });
   root.inject(['hosts'], (scope) => {
     scope.effect(() => scope.hosts.subscribe(() => uiGroup.handleHostChange()), 'plugins.uiGroup');
