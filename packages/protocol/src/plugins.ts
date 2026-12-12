@@ -241,6 +241,8 @@ export const marketPluginSchema = z.object({
   icon: z.string().optional(),
   categories: z.array(z.string()),
   kind: pluginKindSchema,
+  /** 界面系统插件担的角色（需求 0279）：装着的取它自己的产物清单，没装的取总清单条目。 */
+  role: uiRoleSchema.optional(),
   author: z.string().optional(),
   homepage: z.string().optional(),
   license: z.string().optional(),

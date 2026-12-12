@@ -17,7 +17,10 @@ const BROKEN: PluginDiagnosticInfo = { code: 'apply-failed', params: { message: 
 const AT = '2026-12-12T08:00:00.000Z';
 
 /** 假的插件服务：起不来时照状态机，有上一个就换上（换一代），没有就不动；记下每次报给触发器的。 */
-function fakePlugins(plugins: { id: string; role: UiRole; previous?: string }[]) {
+function fakePlugins(
+  plugins: { id: string; role: UiRole; previous?: string }[],
+  requiredRoles: readonly UiRole[] = ['canvas', 'sidebar', 'settings'],
+) {
   const registered = new Map<string, RolePlugin>();
   const previous = new Map<string, string>();
   for (const plugin of plugins) {
@@ -30,6 +33,7 @@ function fakePlugins(plugins: { id: string; role: UiRole; previous?: string }[])
   let groupCount = 0;
   let loadCount = 0;
   const groups = new UiGroups({
+    requiredRoles,
     rolePlugins: () => [...registered.values()],
     stepOf: async (id) =>
       registered.get(id)?.version === NEW ? UI_STEPS.current : UI_STEPS.previous,
@@ -76,7 +80,7 @@ function started(plugin: RolePlugin): PageStartReport {
   return { ...plugin, outcome: 'started' };
 }
 
-test('组里是担角色的插件，带角色、第几步，必需的角色按装着的算，这个窗口还能重载 2 次', async () => {
+test('组里是担角色的插件，带角色、第几步；必需的角色照交来的（种子算的，需求 0279），跟担着的无关；这个窗口还能重载 2 次', async () => {
   const { load } = fakePlugins([
     { id: SETTINGS, role: 'settings' },
     { id: CANVAS, role: 'canvas' },
@@ -86,12 +90,12 @@ test('组里是担角色的插件，带角色、第几步，必需的角色按�
     { id: SETTINGS, version: NEW, generation: 1, role: 'settings', step: 0 },
     { id: CANVAS, version: NEW, generation: 1, role: 'canvas', step: 0 },
   ]);
-  expect(group.requiredRoles).toEqual(['canvas', 'settings']);
+  expect(group.requiredRoles).toEqual(['canvas', 'sidebar', 'settings']);
   expect(group.reloadsLeft).toBe(2);
 });
 
-test('没有插件担角色：组是空的', async () => {
-  const { load } = fakePlugins([]);
+test('没有插件担角色、也没带种子：组是空的，什么都不算缺', async () => {
+  const { load } = fakePlugins([], []);
   const group = await load(WINDOW);
   expect(group.plugins).toEqual([]);
   expect(group.requiredRoles).toEqual([]);

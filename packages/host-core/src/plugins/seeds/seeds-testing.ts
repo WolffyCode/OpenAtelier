@@ -11,6 +11,7 @@ import {
   SEEDS_SIGNATURE_FILE,
   type PluginId,
   type SeedPlugin,
+  type UiRole,
 } from '@openatelier/protocol';
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import { newTestSigningKey, type TestSigningKey } from '@openatelier/testkit/node';
@@ -36,6 +37,8 @@ export interface SeedRequest {
   readonly version: string;
   /** 包写好以后改掉一个字节：sha256 跟种子清单对不上。 */
   readonly isCorrupted?: boolean;
+  /** 产物清单写的界面角色（需求 0279）。 */
+  readonly uiRole?: UiRole;
 }
 
 function systemManifestOf(id: PluginId, version: string, overrides: object = {}) {
@@ -46,7 +49,7 @@ function systemManifestOf(id: PluginId, version: string, overrides: object = {})
 export async function writeSeeds(
   directory: string,
   requests: readonly SeedRequest[],
-  key: TestSigningKey = SEEDS_TEST_KEY,
+  key: Pick<TestSigningKey, 'privateKeyPem'> = SEEDS_TEST_KEY,
 ): Promise<void> {
   await mkdir(directory, { recursive: true });
   const plugins: SeedPlugin[] = [];
@@ -54,7 +57,11 @@ export async function writeSeeds(
     const name = `${request.id}-${request.version}.oaplugin`;
     const zip = join(directory, name);
     await writeTestPluginPackage(zip, {
-      manifest: systemManifestOf(request.id, request.version),
+      manifest: systemManifestOf(
+        request.id,
+        request.version,
+        request.uiRole === undefined ? {} : { uiRole: request.uiRole },
+      ),
       signedBy: SEEDS_TEST_KEY,
     });
     const bytes = await readFile(zip);

@@ -1,6 +1,8 @@
 // 插件机制的 host 契约测试（需求 0107、0242、0252）：插件现打包放进数据目录的插件仓，起真实的 host 进程（入口
 // testing/example-host.ts），直接收发协议帧；host 照真的装载路（读插件仓 → 加载前核 → 按版本目录 import）登记它们
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   PLUGIN_API_LEVELS,
   pluginsContract,
@@ -9,10 +11,14 @@ import {
   type RegistryEntry,
 } from '@openatelier/sdk';
 import { installedFileOf } from '@openatelier/host-core/place-package';
+import { writeSeeds } from '@openatelier/host-core/seeds-testing';
 import {
+  connectProtocolClient,
   frameOf,
   removePluginHome,
   startHostProcess,
+  TEST_SIGNING_KEY_PEM,
+  testTrustEnvironmentOf,
   waitUntil,
   type HostProcess,
   type ProtocolClient,
@@ -229,6 +235,43 @@ test(
       client.close();
     } finally {
       await host.stop();
+      await removePluginHome(home);
+    }
+  },
+  HOST_START_TIMEOUT_MS,
+);
+
+test(
+  '这个软件要哪些角色从安装包带的种子算（需求 0279）：种子担画布、设置，一个都没装上，版本组照样要这两个',
+  async () => {
+    const home = await labHome();
+    const seedsRoot = await mkdtemp(join(tmpdir(), 'oa-seeds-'));
+    const seedsDirectory = join(seedsRoot, '种子 目录');
+    // 种子清单用这台测试 host 认的钥匙签；包是另一把钥匙签的，装不上，正好是「缺」
+    await writeSeeds(
+      seedsDirectory,
+      [
+        { id: 'openatelier.test-settings', version: '0.1.0-beta', uiRole: 'settings' },
+        { id: 'openatelier.test-canvas', version: '0.1.0-beta', uiRole: 'canvas' },
+      ],
+      { privateKeyPem: TEST_SIGNING_KEY_PEM },
+    );
+    const host = await startHostProcess({
+      entry: LAB_ENTRY,
+      home,
+      env: { ...testTrustEnvironmentOf(), OPENATELIER_SEEDS_DIRECTORY: seedsDirectory },
+    });
+    try {
+      const client = await connectProtocolClient(host.url);
+      const reply = await client.hello(host.credential, undefined, 'window-1');
+      expect(reply.t).toBe('welcome');
+      const uiGroup = reply.t === 'welcome' ? reply.uiGroup : undefined;
+      expect(uiGroup?.requiredRoles).toEqual(['canvas', 'settings']);
+      expect(uiGroup?.plugins).toEqual([]);
+      client.close();
+    } finally {
+      await host.stop();
+      await rm(seedsRoot, { recursive: true, force: true });
       await removePluginHome(home);
     }
   },

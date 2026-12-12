@@ -144,5 +144,23 @@ describe('生成条目（需求 0241，设计第 9.1 节）', () => {
       requires: { services: {}, plugins: {} },
     });
     expect(pluginEntrySchema.safeParse({ ...draft, minApp: '1.0.0-beta' }).success).toBe(true);
+    expect(draft).not.toHaveProperty('role');
+  });
+
+  test('界面系统插件带上它担的角色（需求 0279），从产物清单的 uiRole 来', () => {
+    const manifest = productManifestSchema.parse({
+      ...manifestOf(),
+      kind: 'system',
+      uiRole: 'canvas',
+    });
+    const draft = pluginEntryDraftOf({
+      manifest,
+      attachment: ATTACHMENT,
+      publishedAt: PUBLISHED_AT,
+      offered: offeredPluginsOf(INDEX, CHANNEL),
+    });
+    expect(draft).toMatchObject({ kind: 'system', role: 'canvas' });
+    const entry = pluginEntrySchema.parse({ ...draft, minApp: '1.0.0-beta' });
+    expect(entry.role).toBe('canvas');
   });
 });
