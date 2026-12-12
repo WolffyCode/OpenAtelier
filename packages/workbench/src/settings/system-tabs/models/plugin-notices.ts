@@ -63,6 +63,7 @@ const NOTICE_ACTIONS: Readonly<Record<string, readonly NoticeAction[]>> = {
   'partial-install': ['details'],
   'operation-failed': ['details'],
   damaged: ['details'],
+  'bundled-applied': ['details', 'rollback'],
 };
 
 /** 一条 host 推来的提示是什么颜色；认不出的码当蓝的。 */

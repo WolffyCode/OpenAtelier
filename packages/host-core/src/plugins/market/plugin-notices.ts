@@ -7,6 +7,7 @@ import type {
 } from '@openatelier/protocol';
 import type { PluginDiagnosticCode } from '@openatelier/sdk';
 import { isDamage, type LoadProblem } from '../plugin-candidates.ts';
+import type { AppliedSeed } from '../seeds/seed-store.ts';
 import type { InstalledState } from '../store/installed-record.ts';
 import type { PluginCatalog } from './plugin-catalog.ts';
 
@@ -25,6 +26,8 @@ export const NOTICE_CODES = {
   withdrawn: 'withdrawn',
   /** 总清单里没有了的系统插件，启动时移除了。 */
   removed: 'removed',
+  /** 软件换了以后第一次启动，换上了软件自带的那一版（需求 0268）。 */
+  bundledApplied: 'bundled-applied',
   /** 卸载完了。 */
   uninstalled: 'uninstalled',
   /** 一起装时有的装上了、有的没装上。 */
@@ -108,23 +111,29 @@ function zhOf(name: DisplayText): string {
 }
 
 /**
- * host 启动整理插件仓时发生、要说一声的事（这次运行里的提示）：移除了总清单里撤下的系统插件（设计第 10.10 节）；换回系统插件时
+ * host 启动整理插件仓时发生、要说一声的事（这次运行里的提示）：移除了总清单里撤下的系统插件（设计第 10.10 节）；换上了软件自带的
+ * 那一版（需求 0268）；换回系统插件时
  * 坏的那份没能移进废纸篓、挪进了 `trash-pending/`（需求 0260 一审 S4，跟卸载、同号替换一个口径，下次启动再试）。
  */
 export function startupNoticesOf(startup: {
   readonly removed: readonly { readonly id: PluginId; readonly name: DisplayText }[];
+  readonly applied: readonly AppliedSeed[];
   readonly pendingTrash: number;
 }): { readonly pluginId?: PluginId; readonly problem: PluginDiagnosticInfo }[] {
   const removed = startup.removed.map(({ id, name }) => ({
     pluginId: id,
     problem: { code: NOTICE_CODES.removed, params: { name: zhOf(name) } },
   }));
+  const applied = startup.applied.map(({ id, name, version, reason }) => ({
+    pluginId: id,
+    problem: { code: NOTICE_CODES.bundledApplied, params: { name: zhOf(name), version, reason } },
+  }));
   const { pendingTrash } = startup;
   const trash =
     pendingTrash > 0
       ? [{ problem: { code: NOTICE_CODES.pendingTrash, params: { count: pendingTrash } } }]
       : [];
-  return [...removed, ...trash];
+  return [...removed, ...applied, ...trash];
 }
 
 /**

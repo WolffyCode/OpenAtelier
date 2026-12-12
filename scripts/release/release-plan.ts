@@ -21,7 +21,7 @@ import {
 } from './release-index.ts';
 import { PIPELINE_ENV, verifyPassedFile } from './pipeline-environment.ts';
 import { readPublishedPlugins } from './plugin-entries.ts';
-import { type PluginPlan, planPlugins, pluginPlanSchema } from './plugin-plan.ts';
+import { type PluginPlan, planPlugins, planSeeds, pluginPlanSchema } from './plugin-plan.ts';
 import { decideVersion, type PublishedVersion, type ReleaseDecision } from './version-gate.ts';
 import { APP_ENTRY_FILE, appTagOf, PUBLISHED_CHANNEL } from './release-tags.ts';
 import { git, gitSucceeds } from './repository-git.ts';
@@ -62,6 +62,7 @@ const releasePlanSchema = z.object({
     changes: z.array(appChangeSchema),
   }),
   plugins: z.record(z.string(), pluginPlanSchema),
+  seeds: z.array(z.string()),
   index: z.enum(['rebuild', 'keep']),
 });
 
@@ -79,6 +80,8 @@ export interface ReleasePlan {
   };
   /** 打过起点标签的插件，按 id。 */
   readonly plugins: Readonly<Record<string, PluginPlan>>;
+  /** 要进安装包的插件 id（需求 0268）：带 `uiRole` 的系统插件。带哪一版由 `seeds` 作业定，写在它签的 `seeds.json` 里。 */
+  readonly seeds: readonly string[];
   readonly index: IndexDecision;
 }
 
@@ -190,6 +193,7 @@ export async function planRelease(input: {
   }
   const entries = published.map((app) => app.entry);
   const previous = latestAvailableBeta(entries, withdrawals);
+  const plugins = await planPlugins({ repository, alphaCommit, store: input.store, releases });
   return {
     isPublishing: input.isPublishing,
     alphaCommit,
@@ -199,7 +203,8 @@ export async function planRelease(input: {
       tag: appTagOf(version),
       changes: changesSince(computed, previous?.version),
     },
-    plugins: await planPlugins({ repository, alphaCommit, store: input.store, releases }),
+    plugins,
+    seeds: planSeeds(repository, plugins),
     index,
   };
 }

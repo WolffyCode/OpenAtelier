@@ -9,6 +9,9 @@
  * 选项：`--test`（测试包：认测试用的环境变量）、`--version <完整版本号>`（测试包指定版本）、
  * `--out <目录>`（默认 dist/app）、`--signing-config <文件>`、`--skip-smoke`、
  * `--result <文件>`（打完把版本、zip 的大小和 sha256 等写成一行 JSON，发布流水线读它，格式在 package-result.ts）。
+ * 安装包带的插件包（需求 0268）二选一、不默认：`--seeds <目录>`（流水线 `seeds` 作业交来的，核过拷进
+ * `Resources/app/plugins/`）或 `--without-seeds`（空壳版：本机打的、测试包），都没给就报错，免得正式包漏带种子也照样打出来。
+ * ad-hoc 签的包没有清单公钥，host 核不了种子，只能 `--without-seeds`。
  */
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -38,6 +41,7 @@ import {
   RELEASE_KEYS_VARIABLE,
   type ReleaseKeys,
 } from '@openatelier/web/desktop-bridge';
+import { stageSeeds } from './app-seeds.ts';
 import { checkPackagedApp, checkZip, type PackageCheck } from './package-checks.ts';
 import { appRequirementOf } from '@openatelier/host-core/app-update-install';
 import { jsonFileBytes } from './json-file.ts';
@@ -435,6 +439,19 @@ interface Options {
   readonly isSmokeSkipped: boolean;
   /** 打完把结果写到这里（发布流水线用）；不给就只打印。 */
   readonly result: string | undefined;
+  /** 种子目录（`--seeds`）；`--without-seeds` 时是 undefined。 */
+  readonly seeds: string | undefined;
+}
+
+/**
+ * `--seeds <目录>` 和 `--without-seeds` 二选一。
+ * @throws 都没给、都给了时
+ */
+function seedsOptionOf(seeds: string | undefined, isWithoutSeeds: boolean): string | undefined {
+  if ((seeds === undefined) === !isWithoutSeeds) {
+    throw new Error('--seeds <目录> 和 --without-seeds 要给一个，只给一个');
+  }
+  return seeds === undefined ? undefined : resolve(seeds);
 }
 
 function parseOptions(): Options {
@@ -448,6 +465,8 @@ function parseOptions(): Options {
       'p12-password-file': { type: 'string' },
       'skip-smoke': { type: 'boolean', default: false },
       result: { type: 'string' },
+      seeds: { type: 'string' },
+      'without-seeds': { type: 'boolean', default: false },
     },
   });
   const p12File = values.p12;
@@ -466,7 +485,35 @@ function parseOptions(): Options {
         : { p12File: resolve(p12File), p12PasswordFile: resolve(p12PasswordFile) },
     isSmokeSkipped: values['skip-smoke'],
     result: values.result === undefined ? undefined : resolve(values.result),
+    seeds: seedsOptionOf(values.seeds, values['without-seeds']),
   };
+}
+
+/**
+ * 带种子时核过、拷进 `resources/plugins/`（electron-builder 再放到 `Resources/app/plugins/`），回核种子签名用的公钥。
+ * @throws ad-hoc 签的包（`app.json` 没有清单公钥）还给了种子、种子核不过时
+ */
+function stageSeedsFor(
+  resources: string,
+  info: AppBuildInfo,
+  seeds: string | undefined,
+): { readonly publicKey: string } | undefined {
+  if (seeds === undefined) {
+    return undefined;
+  }
+  if (info.releaseKeys === null) {
+    throw new Error('ad-hoc 签的包没有清单公钥，host 核不了种子：要用 --without-seeds');
+  }
+  const staged = stageSeeds({
+    from: seeds,
+    to: join(resources, 'plugins'),
+    appVersion: info.version,
+  });
+  const ids = staged.plugins.map(({ id, version }) => `${id} ${version}`);
+  step(
+    `带上 ${String(staged.plugins.length)} 个插件包${ids.length > 0 ? `：${ids.join('、')}` : ''}`,
+  );
+  return { publicKey: info.releaseKeys.indexPublicKey };
 }
 
 async function packageApp(options: Options): Promise<void> {
@@ -476,6 +523,7 @@ async function packageApp(options: Options): Promise<void> {
   step('构建页面，写出 app.json');
   const info = buildWeb(join(staging, 'resources', 'web'), options);
   step(`版本 ${info.version}，${info.identity.appName}（${info.identity.bundleId}）`);
+  const seeds = stageSeedsFor(join(staging, 'resources'), info, options.seeds);
   step('把 host 和主进程打成 JS');
   await buildHostBundle(REPOSITORY, join(staging, 'resources', 'host'));
   await buildMainBundle(REPOSITORY, join(staging, 'app'), info.hasTestHooks);
@@ -492,6 +540,7 @@ async function packageApp(options: Options): Promise<void> {
       requirement,
       hasTestHooks: info.hasTestHooks,
       iconFile: releaseIconOf(info.channel),
+      seeds,
     }),
   );
   step('打 zip');

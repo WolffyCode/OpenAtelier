@@ -53,6 +53,9 @@ async function bringUp(
       windowCredential: environment.windowCredential,
       userHome: environment.userHome,
       appUpdate: environment.appUpdate,
+      ...(environment.seedsDirectory === undefined
+        ? {}
+        : { seedsDirectory: environment.seedsDirectory }),
     });
     await host.startPlugins();
     const port = await host.listen(environment.port);

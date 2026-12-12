@@ -164,6 +164,7 @@ describe('plan', () => {
         ],
       },
       plugins: {},
+      seeds: [],
       index: 'rebuild',
     });
   });

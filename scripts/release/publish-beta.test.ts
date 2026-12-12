@@ -99,7 +99,7 @@ describe('触发', () => {
 });
 
 describe('权限、环境、并发', () => {
-  test('顶层不给权限；plan、两种 build、sign-plugin 只读，两种 publish、index 能写', () => {
+  test('顶层不给权限；plan、两种 build、sign-plugin、seeds 只读，两种 publish、index 能写', () => {
     expect(workflow.permissions).toEqual({});
     expect(Object.keys(workflow.jobs)).toEqual([
       'plan',
@@ -107,10 +107,11 @@ describe('权限、环境、并发', () => {
       'publish',
       'build-plugin',
       'sign-plugin',
+      'seeds',
       'publish-plugins',
       'index',
     ]);
-    for (const name of ['plan', 'build', 'build-plugin', 'sign-plugin']) {
+    for (const name of ['plan', 'build', 'build-plugin', 'sign-plugin', 'seeds']) {
       expect(job(name).permissions).toEqual({ contents: 'read' });
     }
     for (const name of ['publish', 'publish-plugins', 'index']) {
@@ -118,13 +119,14 @@ describe('权限、环境、并发', () => {
     }
   });
 
-  test('只有 build、sign-plugin、index 进 publish 环境（名字跟生成钥匙时写机密的环境是同一个）', () => {
+  test('只有 build、sign-plugin、seeds、index 进 publish 环境（名字跟生成钥匙时写机密的环境是同一个）', () => {
     const inEnvironment = Object.entries(workflow.jobs)
       .filter(([, current]) => current.environment !== undefined)
       .map(([name, current]) => `${name}：${current.environment ?? ''}`);
     expect(inEnvironment).toEqual([
       `build：${PUBLISH_ENVIRONMENT}`,
       `sign-plugin：${PUBLISH_ENVIRONMENT}`,
+      `seeds：${PUBLISH_ENVIRONMENT}`,
       `index：${PUBLISH_ENVIRONMENT}`,
     ]);
   });
@@ -149,7 +151,7 @@ describe('权限、环境、并发', () => {
   });
 
   test('要算版本号、读撤回记号的 job 取完整历史和 tag', () => {
-    const names = ['plan', 'build', 'build-plugin', 'index'];
+    const names = ['plan', 'build', 'build-plugin', 'seeds', 'index'];
     const checkouts = names.map((name) => ({
       name,
       fetchDepth: checkoutOf(name).with?.['fetch-depth'],
@@ -165,7 +167,7 @@ describe('权限、环境、并发', () => {
   });
 
   test('拿机密的 job 不从缓存恢复依赖', () => {
-    const cached = ['build', 'sign-plugin', 'index'].filter((name) =>
+    const cached = ['build', 'sign-plugin', 'seeds', 'index'].filter((name) =>
       job(name).steps.some((step) => step.with?.cache !== undefined),
     );
     expect(cached).toEqual([]);
@@ -177,11 +179,12 @@ describe('权限、环境、并发', () => {
 });
 
 describe('机密', () => {
-  test('签名证书只给 build 的打包那一步，清单私钥只给签插件包、签总清单那两步', () => {
+  test('签名证书只给 build 的打包那一步，清单私钥只给签插件包、签种子清单、签总清单那三步', () => {
     expect(secretUses()).toEqual([
       `build「打包并签名」：${SIGNING_SECRETS.p12}`,
       `build「打包并签名」：${SIGNING_SECRETS.p12Password}`,
       `sign-plugin「签插件包」：${SIGNING_SECRETS.indexKey}`,
+      `seeds「定安装包带的插件」：${SIGNING_SECRETS.indexKey}`,
       `index「签总清单」：${SIGNING_SECRETS.indexKey}`,
     ]);
   });
@@ -211,10 +214,10 @@ describe('机密', () => {
     expect(order).toEqual(order.toSorted((left, right) => left - right));
   });
 
-  test('只打一个正式包：插件不编进安装包，它就是 0 个插件的那一份（需求 0242）', () => {
+  test('只打一个正式包，带 seeds 交来的插件包（需求 0268），不默认空壳', () => {
     const lines = (stepNamed('build', '打包并签名').run ?? '').trim().split('\n');
     expect(lines).toEqual([
-      'pnpm package:app --out "$RUNNER_TEMP/app" --result "$RUNNER_TEMP/app/result.json"',
+      'pnpm package:app --seeds "$RUNNER_TEMP/seeds" --out "$RUNNER_TEMP/app" --result "$RUNNER_TEMP/app/result.json"',
     ]);
   });
 });
@@ -232,10 +235,14 @@ describe('发布开关', () => {
     expect(elsewhere.join('')).not.toContain('OA_PUBLISH_ENABLED');
   });
 
-  test('只有 plan 判定要发时才构建；开关开着才发布软件', () => {
-    expect(job('build').if).toBe("needs.plan.outputs.app-decision == 'publish'");
+  test('只有 plan 判定要发、种子定好了才构建；构建成了、开关开着才发布软件；上游有跳过的也不被一起跳过（需求 0268）', () => {
+    expect(job('build').needs).toEqual(['plan', 'seeds']);
+    expect(job('build').if).toBe(
+      "!cancelled() && needs.plan.result == 'success' && needs.seeds.result == 'success' && needs.plan.outputs.app-decision == 'publish'",
+    );
+    expect(job('publish').needs).toEqual(['plan', 'build', 'publish-plugins']);
     expect(job('publish').if).toBe(
-      "needs.plan.outputs.app-decision == 'publish' && needs.plan.outputs.is-publishing == 'true'",
+      "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && contains(fromJSON('[\"success\", \"skipped\"]'), needs.publish-plugins.result) && needs.plan.outputs.is-publishing == 'true'",
     );
     expect(job('publish').environment).toBeUndefined();
   });
@@ -440,6 +447,7 @@ describe('插件（需求 0247）', () => {
     for (const [name, step] of [
       ['build-plugin', '核构建产物'],
       ['sign-plugin', '核插件包'],
+      ['seeds', '定安装包带的插件'],
       ['publish-plugins', '发布插件'],
     ] as const) {
       expect(stepNamed(name, step).env?.[PIPELINE_ENV.planSha256]).toBe(planHash);
@@ -481,5 +489,184 @@ describe('插件（需求 0247）', () => {
     });
     const download = job('publish-plugins').steps.find((step) => step.with?.pattern !== undefined);
     expect(download?.with?.pattern).toBe(pluginArtifactNameOf('*'));
+  });
+});
+
+describe('安装包带的插件包（需求 0268）', () => {
+  test('seeds 等签名 job 跑完（没插件要发时它被跳过也照样跑），只在要发软件时跑', () => {
+    expect(job('seeds').needs).toEqual(['plan', 'sign-plugin']);
+    expect(job('seeds').if).toBe(
+      "!cancelled() && needs.plan.result == 'success' && needs.plan.outputs.app-decision == 'publish'",
+    );
+    expect(job('seeds')['runs-on']).toBe('ubuntu-24.04');
+  });
+
+  test('seeds 下 plan 和全部签好的插件，定好、签好以后传成 seeds，build 打包前下它', () => {
+    const downloads = job('seeds')
+      .steps.filter((step) => step.uses?.startsWith('actions/download-artifact@') === true)
+      .map((step) => step.with?.name ?? step.with?.pattern);
+    expect(downloads).toEqual(['plan', pluginArtifactNameOf('*')]);
+    expect(stepNamed('seeds', '定安装包带的插件')).toMatchObject({
+      run: 'pnpm release:seeds --plan "$RUNNER_TEMP/plan/plan.json" --signed "$RUNNER_TEMP/signed" --out "$RUNNER_TEMP/seeds"',
+      env: {
+        GH_TOKEN: '${{ github.token }}',
+        [PIPELINE_ENV.planSha256]: '${{ needs.plan.outputs.plan-sha256 }}',
+        [PIPELINE_ENV.signPluginResult]: '${{ needs.sign-plugin.result }}',
+        [SIGNING_SECRETS.indexKey]: `\${{ secrets.${SIGNING_SECRETS.indexKey} }}`,
+      },
+    });
+    const upload = job('seeds').steps.find(
+      (step) => step.uses?.startsWith('actions/upload-artifact@') === true,
+    );
+    expect(upload?.with).toMatchObject({ name: 'seeds', path: '${{ runner.temp }}/seeds' });
+    const names = job('build').steps.map((step) => step.with?.name ?? step.name);
+    expect(names.indexOf('seeds')).toBeLessThan(names.indexOf('打包并签名'));
+  });
+});
+
+type JobResult = 'success' | 'failure' | 'skipped' | 'cancelled';
+
+/** 一次运行里上游各 job 的结果和输出（`<job>.<输出名>`），判 `if:` 用。 */
+interface RunState {
+  readonly results: Readonly<Record<string, JobResult>>;
+  readonly outputs: Readonly<Record<string, string>>;
+}
+
+const NEEDS_TERM = /^needs\.([\w-]+)\.(?:result|outputs\.([\w-]+)) (==|!=) '([^']*)'$/;
+const CONTAINS_TERM = /^contains\(fromJSON\('(\[[^']*\])'\), needs\.([\w-]+)\.result\)$/;
+const STATUS_FUNCTION = /\b(?:success|failure|always|cancelled)\(\)/;
+
+function directNeedsOf(name: string): readonly string[] {
+  const { needs } = job(name);
+  return typeof needs === 'string' ? [needs] : (needs ?? []);
+}
+
+// 一项：`!cancelled()`（这里不判整次运行被取消）、`contains(fromJSON('[…]'), needs.<job>.result)`、`needs.<job>.… ==|!= '值'`
+function termHolds(term: string, state: RunState): boolean {
+  if (term === '!cancelled()') {
+    return true;
+  }
+  const contains = CONTAINS_TERM.exec(term);
+  if (contains !== null) {
+    const [, list = '[]', upstream = ''] = contains;
+    const allowed: unknown = JSON.parse(list);
+    return Array.isArray(allowed) && allowed.includes(state.results[upstream]);
+  }
+  const match = NEEDS_TERM.exec(term);
+  if (match === null) {
+    throw new Error(`认不出的条件：${term}`);
+  }
+  const [, upstream = '', output, operator, expected] = match;
+  const actual =
+    output === undefined ? state.results[upstream] : state.outputs[`${upstream}.${output}`];
+  return operator === '==' ? actual === expected : actual !== expected;
+}
+
+/**
+ * 照 GitHub 的规则判一个 job 跑不跑：`if:` 里没写状态函数（`success()`、`failure()`、`always()`、`cancelled()`、
+ * `!cancelled()`）时等于前面加了 `success() &&`，直接上游有一个不是 success 就不跑（0268 一审 S2）；再按 `&&` 连起来的每一项判。
+ * 只认这几个 job 用的写法，别的写法直接报错，免得改了条件这里悄悄判错。
+ */
+function runsWhen(name: string, state: RunState): boolean {
+  const condition = job(name).if ?? '';
+  const isImplicitSuccess = !STATUS_FUNCTION.test(condition);
+  const hasUpstreamNotSucceeded = directNeedsOf(name).some(
+    (upstream) => state.results[upstream] !== 'success',
+  );
+  if (isImplicitSuccess && hasUpstreamNotSucceeded) {
+    return false;
+  }
+  return condition === '' || condition.split(' && ').every((term) => termHolds(term, state));
+}
+
+describe('上游失败、跳过时谁跑谁不跑（需求 0268）', () => {
+  const OUTPUTS = {
+    'plan.app-decision': 'publish',
+    'plan.is-publishing': 'true',
+    'plan.plugins': '["openatelier.canvas"]',
+  };
+  const ALL_GOOD: Readonly<Record<string, JobResult>> = {
+    plan: 'success',
+    'build-plugin': 'success',
+    'sign-plugin': 'success',
+    seeds: 'success',
+    build: 'success',
+    'publish-plugins': 'success',
+  };
+  function runs(name: string, results: Partial<Record<string, JobResult>>): boolean {
+    const merged = Object.fromEntries(
+      Object.entries({ ...ALL_GOOD, ...results }).filter(
+        (entry): entry is [string, JobResult] => entry[1] !== undefined,
+      ),
+    );
+    return runsWhen(name, { results: merged, outputs: OUTPUTS });
+  }
+
+  test('没插件要发（插件那几个 job 都跳过）：seeds、build、publish 照样跑', () => {
+    const results = {
+      'build-plugin': 'skipped',
+      'sign-plugin': 'skipped',
+      'publish-plugins': 'skipped',
+    } as const;
+    expect(['seeds', 'build', 'publish'].map((name) => runs(name, results))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  test('build 失败、被跳过：publish 不跑，不发半成品', () => {
+    expect(runs('publish', { build: 'failure' })).toBe(false);
+    expect(runs('publish', { build: 'skipped' })).toBe(false);
+    expect(runs('publish', { build: 'cancelled' })).toBe(false);
+  });
+
+  test('seeds 失败（种子插件没签成）：build 不跑', () => {
+    expect(runs('build', { seeds: 'failure' })).toBe(false);
+    expect(runs('build', { seeds: 'skipped' })).toBe(false);
+  });
+
+  test('plan 失败：seeds、build、publish 都不跑', () => {
+    for (const name of ['seeds', 'build', 'publish']) {
+      expect(runs(name, { plan: 'failure' })).toBe(false);
+    }
+  });
+
+  test('没写状态函数的 job：直接上游跳过、失败，它跟着不跑（GitHub 隐含的 success()，一审 S2）', () => {
+    expect(runs('publish-plugins', {})).toBe(true);
+    expect(runs('publish-plugins', { 'sign-plugin': 'skipped' })).toBe(false);
+    expect(runs('publish-plugins', { 'sign-plugin': 'failure' })).toBe(false);
+  });
+
+  test('publish 等插件发完：发插件失败就不发软件；跳过（没插件要发、不发布）照发（一审 S4）', () => {
+    expect(runs('publish', { 'publish-plugins': 'failure' })).toBe(false);
+    expect(runs('publish', { 'publish-plugins': 'cancelled' })).toBe(false);
+    expect(runs('publish', { 'publish-plugins': 'skipped' })).toBe(true);
+  });
+
+  test('别的插件签名挂了（sign-plugin 失败）：seeds 照样跑，由它看种子插件有没有签名产物', () => {
+    expect(runs('seeds', { 'sign-plugin': 'failure' })).toBe(true);
+  });
+
+  // 有意只等跑完、不看成败的上游：seeds 自己看种子插件有没有签名产物；index 不因插件挂了挡住软件的总清单（上面 index 那条）
+  const WAITS_ONLY: Readonly<Record<string, readonly string[]>> = {
+    seeds: ['sign-plugin'],
+    index: ['build-plugin', 'sign-plugin', 'publish-plugins'],
+  };
+
+  test('写了 !cancelled() 的 job，每个直接上游的结果都写进了条件（有意只等跑完的除外）', () => {
+    for (const [name, current] of Object.entries(workflow.jobs)) {
+      const condition = current.if ?? '';
+      if (!condition.includes('!cancelled()')) {
+        continue;
+      }
+      const needs = typeof current.needs === 'string' ? [current.needs] : (current.needs ?? []);
+      const unchecked = needs.filter(
+        (upstream) =>
+          !condition.includes(`needs.${upstream}.result`) &&
+          !(WAITS_ONLY[name] ?? []).includes(upstream),
+      );
+      expect({ name, unchecked }).toEqual({ name, unchecked: [] });
+    }
   });
 });

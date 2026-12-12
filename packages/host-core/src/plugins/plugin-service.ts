@@ -12,6 +12,7 @@ import {
   type RegistryEntry,
   UI_STEPS,
   type UiGroup,
+  type UiStep,
 } from '@openatelier/protocol';
 import type { PluginCaller, PluginSelf } from '@openatelier/sdk';
 import {
@@ -44,9 +45,10 @@ import {
 import type { InstalledState } from './store/installed-record.ts';
 import { HostRegistrar } from './registration/host-registrar.ts';
 import type { RepoPluginSource } from './repo-candidate.ts';
+import type { BundledSeeds } from './seeds/bundled-seeds.ts';
 import type { PluginDataLocators } from './store/disk-effects.ts';
 import type { PluginStore } from './store/plugin-store.ts';
-import { UiGroups, uiStepOf, type RolePlugin, type UiStep } from './ui-groups.ts';
+import { UiGroups, uiStepOf, type RolePlugin } from './ui-groups.ts';
 
 /** 插件仓（这次读得出时才有）：记试用、起不来要它，系统插件换回上一版时从它读那一版。 */
 export interface PluginServiceStore {
@@ -54,6 +56,8 @@ export interface PluginServiceStore {
   readonly expectation: StoreExpectation;
   /** 插件的数据在哪：状态机让数据进废纸篓时用。 */
   readonly dataLocators: PluginDataLocators;
+  /** 安装包带的插件包（需求 0268）：插件列表的 `bundledVersion`、「装回软件自带的」用；没带是 undefined。 */
+  readonly seeds: BundledSeeds | undefined;
 }
 
 /** 建插件服务要的东西。 */

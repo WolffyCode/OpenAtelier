@@ -282,6 +282,7 @@ describe('系统插件现在这一版文件坏了（需求 0260）', () => {
     expect(plugin?.fallback).toEqual({
       bad: NEXT_VERSION,
       now: 'previous',
+      step: 1,
       problem: {
         code: 'files-tampered',
         params: { reason: 'file-hash', file: 'page.js' },

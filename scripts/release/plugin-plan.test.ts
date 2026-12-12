@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import { planPlugins } from './plugin-plan.ts';
+import { planPlugins, planSeeds } from './plugin-plan.ts';
 import {
   closeFakeGitHubs,
   fakeReleaseStore,
@@ -128,5 +128,45 @@ describe('plan 里每个插件的结论（需求 0247）', () => {
       hasManifest: false,
     });
     await expect(planAt(repository, incomplete)).rejects.toThrow('附件不齐');
+  });
+});
+
+describe('要进安装包的插件（需求 0268）', () => {
+  const CANVAS = 'openatelier.canvas';
+
+  function withCanvas(repository: string, kind = 'system'): void {
+    commitContents(repository, 'feat: 画布搬成插件', {
+      'plugins/canvas/plugin.json': JSON.stringify({
+        formatVersion: 2,
+        id: CANVAS,
+        kind,
+        uiRole: 'canvas',
+      }),
+    });
+  }
+
+  test('源清单带 uiRole 的系统插件都要进；没带的、不是系统插件的不进；不手写名单', async () => {
+    const repository = newRepository();
+    started(repository);
+    withCanvas(repository);
+    git(repository, 'tag', `major/${CANVAS}@0`);
+    const plans = await planAt(repository, await fakeReleaseStore());
+    expect(planSeeds(repository, plans)).toEqual([CANVAS]);
+  });
+
+  test('带 uiRole 的系统插件还没打起点标签：plan 失败，写清是哪个', async () => {
+    const repository = newRepository();
+    started(repository);
+    withCanvas(repository);
+    const plans = await planAt(repository, await fakeReleaseStore());
+    expect(() => planSeeds(repository, plans)).toThrow(`${CANVAS} 带 uiRole`);
+  });
+
+  test('写了 uiRole 却不是系统插件（打包检查会拦）：不当种子', async () => {
+    const repository = newRepository();
+    started(repository);
+    withCanvas(repository, 'official');
+    const plans = await planAt(repository, await fakeReleaseStore());
+    expect(planSeeds(repository, plans)).toEqual([]);
   });
 });

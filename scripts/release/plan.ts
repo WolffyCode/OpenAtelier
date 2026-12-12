@@ -55,4 +55,5 @@ await runStep('plan ', async () => {
   for (const [id, plugin] of Object.entries(plan.plugins)) {
     console.log(`插件 ${id} ${plugin.version}：${plugin.decision}`);
   }
+  console.log(`要进安装包的：${plan.seeds.length === 0 ? '没有' : plan.seeds.join('、')}`);
 });

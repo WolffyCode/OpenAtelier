@@ -55,6 +55,13 @@ function viewOf(changes: Partial<PluginView> = {}): PluginView {
 }
 
 describe('插件列表的一条（需求 0254 A13）', () => {
+  test('安装包带的那一版（需求 0268）：有就写上，没带是 null', () => {
+    expect(marketPluginOf(viewOf()).bundledVersion).toBeNull();
+    expect(marketPluginOf(viewOf({ bundledVersion: '0.1.0-beta' })).bundledVersion).toBe(
+      '0.1.0-beta',
+    );
+  });
+
   test('装着、登记着、在跑：版本、上一个、来源、几部分、加了什么、要什么、能力行都对', () => {
     const plugin = marketPluginOf(viewOf());
     expect(plugin).toMatchObject({
@@ -399,6 +406,7 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
             bad: '0.3.0-beta',
             now: 'previous',
             problem: { code: 'apply-failed', at: AT },
+            step: 1,
           },
         },
         [CARD]: installedCard({
@@ -433,7 +441,7 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
         [SERVICE]: {
           ...installedCard(),
           kind: 'system',
-          fallback: { bad: '0.3.0-beta', now: 'previous', problem },
+          fallback: { bad: '0.3.0-beta', now: 'previous', problem, step: 1 },
         },
       },
       uninstalled: {},
@@ -455,13 +463,39 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
     expect(
       startupNoticesOf({
         removed: [{ id: SERVICE, name: { 'zh-CN': '演示服务', en: 'Demo service' } }],
+        applied: [],
         pendingTrash: 1,
       }),
     ).toEqual([
       { pluginId: SERVICE, problem: { code: NOTICE_CODES.removed, params: { name: '演示服务' } } },
       { problem: { code: NOTICE_CODES.pendingTrash, params: { count: 1 } } },
     ]);
-    expect(startupNoticesOf({ removed: [], pendingTrash: 0 })).toEqual([]);
+    expect(startupNoticesOf({ removed: [], applied: [], pendingTrash: 0 })).toEqual([]);
+  });
+
+  test('启动时换上了软件自带的那一版（需求 0268）：各一条 bundled-applied，带名字、版本和为什么换', () => {
+    expect(
+      startupNoticesOf({
+        removed: [],
+        applied: [
+          {
+            id: SERVICE,
+            name: { 'zh-CN': '演示服务', en: 'Demo service' },
+            version: '0.2.0-beta',
+            reason: 'incompatible',
+          },
+        ],
+        pendingTrash: 0,
+      }),
+    ).toEqual([
+      {
+        pluginId: SERVICE,
+        problem: {
+          code: NOTICE_CODES.bundledApplied,
+          params: { name: '演示服务', version: '0.2.0-beta', reason: 'incompatible' },
+        },
+      },
+    ]);
   });
 
   test('加载前文件坏了的各一条 damaged（需求 0260）：带版本、原因码和原因的参数，id 由插件和版本定；接口级别对不上的不出', () => {

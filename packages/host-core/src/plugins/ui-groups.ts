@@ -2,6 +2,7 @@ import {
   UI_RELOADS_PER_LAUNCH,
   UI_ROLES,
   UI_STEPS,
+  type UiStep,
   type PluginDiagnosticInfo,
   type PluginId,
   type UiGroup,
@@ -18,25 +19,12 @@ export interface RolePlugin {
   readonly role: UiRole;
 }
 
-/** 这个插件这次用的是哪一步：现在用的（0）、上一个（1）、自带的（2）。 */
-export type UiStep = UiGroup['plugins'][number]['step'];
-
 /**
- * 插件仓里这个插件这次用的是哪一步。自动换回过（`fallback`）以后：
- * - 这一次换成了上一个（`fallback.now` 是 `previous`；起不来、加载前核不过都是）：上一个；
- * - 这一次没得退（`none`）：要看之前退过没有。起不来换回上一个时记了跳过的版本（`skipped`），记着就是还在上一个上；没记就是
- *   一直在现在用的那一版上，新版本坏了又没有上一个，还是现在用的。
- * 装上新的一版时 `fallback` 清掉。自带的那一步随种子（需求 0268）。
+ * 插件仓里这个插件这次用的是哪一步：自动换回过（`fallback`）就是那条记录记下的那一步（退到上一个、自带的，起不来、加载前核不过
+ * 两条路同一处记，需求 0268），没换回过、装上新的一版以后（`fallback` 清掉）是现在用的。
  */
-export function uiStepOf(
-  plugin: Pick<InstalledPlugin, 'fallback' | 'skipped'> | undefined,
-): UiStep {
-  const fallback = plugin?.fallback;
-  if (fallback === undefined) {
-    return UI_STEPS.current;
-  }
-  const isOnPrevious = fallback.now === 'previous' || plugin?.skipped !== undefined;
-  return isOnPrevious ? UI_STEPS.previous : UI_STEPS.current;
+export function uiStepOf(plugin: Pick<InstalledPlugin, 'fallback'> | undefined): UiStep {
+  return plugin?.fallback?.step ?? UI_STEPS.current;
 }
 
 /** 一个插件的一代：哪个、哪一版、第几代。 */

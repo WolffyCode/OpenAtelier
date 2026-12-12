@@ -10,6 +10,9 @@ import { appChangeSchema, releaseFileSchema } from './release-index.ts';
 /** 要一个系统插件：最早第几版、是不是可选的（`requires.plugins` 的一项，插件条目和插件列表共用）。 */
 export const requiredPluginSchema = z.object({ minVersion: z.string(), optional: z.boolean() });
 
+/** 条目里的一个插件包：附件的名字、字节数、sha256，加上包里产物清单的指纹。 */
+export const pluginEntryFileSchema = releaseFileSchema.extend({ fingerprint: z.string() });
+
 /**
  * 总清单里一个插件的一版（需求 0238）。`releaseIndexSchema.plugins` 照旧是未知内容，整份解析时谁都不核插件条目；
  * 插件这边逐条用这个 schema 解析，坏一条（字段不对、`kind` 不认识）只丢这一条，不挡软件更新和别的插件。
@@ -24,7 +27,7 @@ export const pluginEntrySchema = z.object({
   tag: z.string(),
   publishedAt: z.string(),
   /** 按平台分；骨架只有 `any`。 */
-  files: z.record(z.string(), releaseFileSchema.extend({ fingerprint: z.string() })),
+  files: z.record(z.string(), pluginEntryFileSchema),
   kind: z.enum(['system', 'official']),
   name: displayTextSchema,
   description: displayTextSchema.optional(),
@@ -58,8 +61,8 @@ export type PluginEntry = z.output<typeof pluginEntrySchema>;
 /** 条目里不分平台的那个文件的键：纯 JS 的插件只有它。 */
 export const ANY_PLATFORM = 'any';
 
-/** 插件条目里的一个文件，见 {@link pluginEntrySchema} 的 `files`。 */
-export type PluginEntryFile = PluginEntry['files'][string];
+/** 插件条目里的一个文件，见 {@link pluginEntryFileSchema}。 */
+export type PluginEntryFile = z.output<typeof pluginEntryFileSchema>;
 
 /**
  * 这台主机该取条目里的哪个文件（设计第 9.1 节）：先找自己的平台（比如 `darwin-arm64`），没有再找 `any`；都没有回

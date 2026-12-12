@@ -47,6 +47,14 @@ function entryPathOf(
 }
 
 /**
+ * 读一个插件目录的源清单 `plugin.json`，原样回（不核格式，打包检查另核）。
+ * @throws 没有 `plugin.json`、不是 JSON 时
+ */
+export function readSourceManifest(directory: string): unknown {
+  return readJson(join(resolve(directory), SOURCE_MANIFEST_FILE));
+}
+
+/**
  * 读一个插件目录：源清单原样读出来（打包检查另核），入口按 `package.json` 的 `exports` 找。
  * @throws 没有 `plugin.json`、`package.json`，或者它们不是 JSON、`exports` 写法不对时
  */
@@ -64,7 +72,7 @@ export function readPluginDirectory(directory: string): PluginDirectory {
   };
   return {
     directory: absolute,
-    rawManifest: readJson(join(absolute, SOURCE_MANIFEST_FILE)),
+    rawManifest: readSourceManifest(absolute),
     entries,
   };
 }

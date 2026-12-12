@@ -17,4 +17,5 @@ export * from './plugin-manifest.ts';
 export * from './plugins.ts';
 export * from './release-index.ts';
 export * from './secrets.ts';
+export * from './seeds.ts';
 export * from './state.ts';
