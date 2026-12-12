@@ -22,8 +22,14 @@ const NOBODY: ServiceStatus = {
 // 内核把自己当系统插件那一种来核：内核的页面侧服务都只给系统插件
 const KERNEL_KIND: PluginKind = 'system';
 
-/** 门面的调用方（需求 0284）：插件调时是它的身份；内核自己调时是 `undefined`，按系统插件那一种核 `allow`。 */
-export type ShellCaller = PluginCaller | undefined;
+/** 调门面的插件（需求 0284）：身份加上这一代的版本和代数，按调用方建的实现换了一代就重建。 */
+export interface PageCaller extends PluginCaller {
+  readonly version: string;
+  readonly generation: number;
+}
+
+/** 门面的调用方（需求 0284）：插件调时是它这一代；内核自己调时是 `undefined`，按系统插件那一种核 `allow`。 */
+export type ShellCaller = PageCaller | undefined;
 
 const SCOPED = Symbol('callerScoped');
 
@@ -45,8 +51,17 @@ function isCallerScoped(provider: object): provider is CallerScoped<object> {
   return Object.hasOwn(provider, SCOPED);
 }
 
+// 同一个插件的同一代：种类没变、换了一代（停了再起、升了一版）也算不同，实现可能按这一代的东西建（比如它担的角色）
 function isSameCaller(first: ShellCaller, second: ShellCaller): boolean {
-  return first?.id === second?.id && first?.kind === second?.kind;
+  if (first === undefined || second === undefined) {
+    return first === second;
+  }
+  return (
+    first.id === second.id &&
+    first.kind === second.kind &&
+    first.version === second.version &&
+    first.generation === second.generation
+  );
 }
 
 /**

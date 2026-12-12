@@ -7,6 +7,7 @@ import {
   type ConfigChange,
   type HostId,
   type JsonValue,
+  type PluginKind,
 } from '@openatelier/protocol';
 import {
   clientConfigContract,
@@ -122,7 +123,12 @@ function configFacadeAs(caller: ShellCaller, store: ConfigStore | undefined) {
   return shell.facade(clientConfigContract, () => caller);
 }
 
-const CANVAS: ShellCaller = { id: 'openatelier.canvas', kind: 'system' };
+// 调门面的插件这一代
+function callerOf(id: string, kind: PluginKind): ShellCaller {
+  return { id, kind, version: '1.0.0', generation: 1 };
+}
+
+const CANVAS = callerOf('openatelier.canvas', 'system');
 
 describe('配置门面 openatelier.shell/client-config（需求 0284）', () => {
   test('系统插件读、订、改核心分类，都转给配置服务；改了订的人收到通知', async () => {
@@ -149,7 +155,7 @@ describe('配置门面 openatelier.shell/client-config（需求 0284）', () => 
       config.update(notesConfig, [{ op: 'set', path: ['isPinned'], value: true }]),
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     expect(updated).toEqual([]);
-    const owner = configFacadeAs({ id: 'alice.notes', kind: 'system' }, store);
+    const owner = configFacadeAs(callerOf('alice.notes', 'system'), store);
     expect(owner.get(notesConfig).isPinned).toBe(false);
     expect(configFacadeAs(undefined, store).get(notesConfig).isPinned).toBe(false);
   });
@@ -176,7 +182,7 @@ describe('配置门面 openatelier.shell/client-config（需求 0284）', () => 
 
   test('只给系统插件：官方插件调被拒', () => {
     const { store } = memoryStore();
-    const config = configFacadeAs({ id: 'alice.notes', kind: 'official' }, store);
+    const config = configFacadeAs(callerOf('alice.notes', 'official'), store);
     expect(() => config.get(generalConfig)).toThrow(
       expect.objectContaining({ code: 'PERMISSION_DENIED' }),
     );

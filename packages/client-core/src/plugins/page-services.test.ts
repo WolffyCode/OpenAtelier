@@ -4,18 +4,21 @@ import {
   pluginsContract,
   shellAvoidRules,
   wireName,
+  type PluginKind,
   type RegistryEntry,
   type ServiceContractDescription,
 } from '@openatelier/protocol';
-import { pageContractOf, type PagePluginContext, type RulePlugin } from '@openatelier/sdk';
+import { pageContractOf, type PagePluginContext } from '@openatelier/sdk';
 import { Context } from 'cordis';
 import { describe, expect, test } from 'vitest';
 import { testRegistrationsOf } from '@openatelier/protocol/testing';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
-import { PageServices } from './page-services.ts';
+import { PageServices, type PagePlugin } from './page-services.ts';
 import { callerScoped, ShellServices, type ShellCaller } from './shell-services.ts';
 
 const PROVIDER = 'alice.provider';
+const PLUGIN_VERSION = '1.0.0';
+const CANVAS_ID = 'openatelier.test-canvas';
 const ECHO = 'alice.provider/echo';
 const ECHO_DESCRIPTION: ServiceContractDescription = {
   name: ECHO,
@@ -48,9 +51,11 @@ const providerEntry: RegistryEntry = {
   },
 };
 
-const user: RulePlugin = {
+const user: PagePlugin = {
   id: 'alice.user',
   kind: 'personal',
+  version: PLUGIN_VERSION,
+  generation: 1,
   requires: { services: { [ECHO]: '1.0', [pluginsContract.name]: '1.0' } },
 };
 
@@ -63,7 +68,7 @@ function setUp(
 ) {
   // 跟页面上一样连本机 host：登记了就去连
   const { hosts, peer } = createTestHosts({ endpoint: { ...TEST_ENDPOINT, isLocal: true } });
-  const plugin: RulePlugin =
+  const plugin: PagePlugin =
     options.wanted === undefined
       ? user
       : { ...user, requires: { services: { [ECHO]: options.wanted } } };
@@ -281,11 +286,7 @@ describe('页面侧的内核服务（需求 0264）', () => {
     const withAvoid = new PageServices({
       hosts: () => undefined,
       isUserGesture: () => false,
-      pluginOf: () => ({
-        id: 'alice.user',
-        kind: 'personal',
-        requires: { services: { [shellAvoidRules.name]: '1.0' } },
-      }),
+      pluginOf: () => avoidUser('alice.user', 'personal'),
       shell: () => shell,
     });
     const avoid = withAvoid.pageFacadeFor('alice.user', testAvoidContract);
@@ -298,11 +299,7 @@ describe('页面侧的内核服务（需求 0264）', () => {
     const broker = new PageServices({
       hosts: () => undefined,
       isUserGesture: () => false,
-      pluginOf: () => ({
-        id: 'openatelier.test-sidebar',
-        kind: 'system',
-        requires: { services: { [shellAvoidRules.name]: '1.0' } },
-      }),
+      pluginOf: () => avoidUser('openatelier.test-sidebar', 'system'),
       shell: () => shell,
     });
     const avoid = broker.pageFacadeFor('openatelier.test-sidebar', testAvoidContract);
@@ -322,17 +319,23 @@ function scopedAvoid() {
   return { built, provider };
 }
 
-// 用 kinds 里写的插件、种类，都声明了要用避让区
-function brokerOf(shell: ShellServices, kinds: Map<string, RulePlugin['kind']>): PageServices {
+// 声明了要用避让区的一个插件，第几代
+function avoidUser(id: string, kind: PluginKind, generation = 1): PagePlugin {
+  return {
+    id,
+    kind,
+    version: PLUGIN_VERSION,
+    generation,
+    requires: { services: { [shellAvoidRules.name]: '1.0' } },
+  };
+}
+
+// 插件表就是 plugins 这张：测试改它就是插件换了种类、换了一代
+function brokerOf(shell: ShellServices, plugins: Map<string, PagePlugin>): PageServices {
   return new PageServices({
     hosts: () => undefined,
     isUserGesture: () => false,
-    pluginOf: (id) => {
-      const kind = kinds.get(id);
-      return kind === undefined
-        ? undefined
-        : { id, kind, requires: { services: { [shellAvoidRules.name]: '1.0' } } };
-    },
+    pluginOf: (id) => plugins.get(id),
     shell: () => shell,
   });
 }
@@ -342,18 +345,16 @@ describe('按调用方建实现（需求 0284）', () => {
     const shell = shellOn();
     const { built, provider } = scopedAvoid();
     shell.provide(testAvoidContract, provider);
-    const kinds = new Map<string, RulePlugin['kind']>([
-      ['openatelier.test-canvas', 'system'],
-      ['openatelier.test-sidebar', 'system'],
-    ]);
-    const broker = brokerOf(shell, kinds);
+    const canvas = avoidUser('openatelier.test-canvas', 'system');
+    const sidebar = avoidUser('openatelier.test-sidebar', 'system');
+    const broker = brokerOf(shell, new Map([canvas, sidebar].map((each) => [each.id, each])));
     broker.pageFacadeFor('openatelier.test-canvas', testAvoidContract).current();
     broker.pageFacadeFor('openatelier.test-canvas', testAvoidContract).current();
     broker.pageFacadeFor('openatelier.test-sidebar', testAvoidContract).current();
     shell.kernelFacade(testAvoidContract).current();
     expect(built).toEqual([
-      { id: 'openatelier.test-canvas', kind: 'system' },
-      { id: 'openatelier.test-sidebar', kind: 'system' },
+      { id: canvas.id, kind: 'system', version: PLUGIN_VERSION, generation: 1 },
+      { id: sidebar.id, kind: 'system', version: PLUGIN_VERSION, generation: 1 },
       undefined,
     ]);
   });
@@ -367,16 +368,34 @@ describe('按调用方建实现（需求 0284）', () => {
     const shell = shellOn();
     const first = scopedAvoid();
     const withdraw = shell.provide(openAvoid, first.provider);
-    const kinds = new Map<string, RulePlugin['kind']>([['openatelier.test-canvas', 'system']]);
-    const avoid = brokerOf(shell, kinds).pageFacadeFor('openatelier.test-canvas', openAvoid);
+    const plugins = new Map([[CANVAS_ID, avoidUser(CANVAS_ID, 'system')]]);
+    const avoid = brokerOf(shell, plugins).pageFacadeFor(CANVAS_ID, openAvoid);
     expect(avoid.current()).toEqual({ isHidden: false });
-    kinds.set('openatelier.test-canvas', 'official');
+    plugins.set(CANVAS_ID, avoidUser(CANVAS_ID, 'official', 2));
     expect(avoid.current()).toEqual({ isHidden: true });
     withdraw();
     const second = scopedAvoid();
     shell.provide(openAvoid, second.provider);
     avoid.current();
     expect(first.built.map((caller) => caller?.kind)).toEqual(['system', 'official']);
-    expect(second.built).toEqual([{ id: 'openatelier.test-canvas', kind: 'official' }]);
+    expect(second.built).toEqual([
+      { id: CANVAS_ID, kind: 'official', version: PLUGIN_VERSION, generation: 2 },
+    ]);
+  });
+
+  test('种类没变、换了一代（停了再起、升了一版）：也按新的那一代重建（审核 C1）', () => {
+    const shell = shellOn();
+    const { built, provider } = scopedAvoid();
+    shell.provide(testAvoidContract, provider);
+    const plugins = new Map([[CANVAS_ID, avoidUser(CANVAS_ID, 'system')]]);
+    const avoid = brokerOf(shell, plugins).pageFacadeFor(CANVAS_ID, testAvoidContract);
+    avoid.current();
+    plugins.set(CANVAS_ID, avoidUser(CANVAS_ID, 'system', 2));
+    avoid.current();
+    plugins.set(CANVAS_ID, { ...avoidUser(CANVAS_ID, 'system', 2), version: '1.1.0' });
+    avoid.current();
+    expect(built.map((caller) => `${caller?.version ?? ''}~${String(caller?.generation)}`)).toEqual(
+      [`${PLUGIN_VERSION}~1`, `${PLUGIN_VERSION}~2`, '1.1.0~2'],
+    );
   });
 });

@@ -52,8 +52,10 @@ export function startPagePlugins(
     shell: () => root.get('shellServices'),
     isUserGesture: parts.isUserGesture,
     pluginOf: (id) => {
-      const current = pluginTable.entryOf(id);
-      return current === undefined ? undefined : rulePluginOf(current.entry);
+      const entry = pluginTable.entryOf(id)?.entry;
+      return entry === undefined
+        ? undefined
+        : { ...rulePluginOf(entry), version: entry.version, generation: entry.generation };
     },
   });
   // 登记表叫醒贡献方要经触发器，触发器要经加载器起插件、加载器又要登记表：先建登记表，叫醒时再找触发器
