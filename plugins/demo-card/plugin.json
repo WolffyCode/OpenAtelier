@@ -3,8 +3,8 @@
   "id": "openatelier.demo-card",
   "name": { "zh-CN": "演示卡", "en": "Demo card" },
   "description": {
-    "zh-CN": "验证插件机制用的官方插件，验完撤下",
-    "en": "An official plugin for trying out the plugin mechanism; removed after the trial"
+    "zh-CN": "验证插件机制用的官方插件（第二版），验完撤下",
+    "en": "An official plugin for trying out the plugin mechanism (second build); removed after the trial"
   },
   "icon": "square-dashed",
   "categories": ["cards", "dev"],
