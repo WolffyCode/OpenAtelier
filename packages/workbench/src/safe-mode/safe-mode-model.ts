@@ -4,7 +4,7 @@ import type { SafeModeReason } from './safe-mode-store.ts';
 // 安全模式页的纯规则（需求 0267）：插件分哪一段、写什么状态、能点哪几个按钮、缺哪些系统插件、诊断信息怎么写
 
 /** 插件表的四段（设置界面重新设计第 4.10 节）。 */
-export const PLUGIN_SECTIONS = ['ui-system', 'core-system', 'official', 'personal'] as const;
+const PLUGIN_SECTIONS = ['ui-system', 'core-system', 'official', 'personal'] as const;
 export type PluginSection = (typeof PLUGIN_SECTIONS)[number];
 
 /** 一行写的状态。 */
