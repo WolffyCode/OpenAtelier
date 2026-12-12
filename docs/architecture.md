@@ -198,7 +198,7 @@ plugins/<名字>/
 
 需求在 [specs/0037-desktop-host.md](specs/0037-desktop-host.md)。
 
-- `apps/host` 导出启动器 `@openatelier/host/launcher`（`launcher.ts`）：数据目录上没有 host 就拉起一个，有同版本的就经 `host.sock`（`shell-socket.ts`）登记凭据接上，版本不同就请它退出；拉起的 host 意外退出、接上的不在了，按退避重新拉起，端口和凭据不变。软件换包前主进程也经它问 host：再核一次能不能装（需求 0225），关上插件的操作队列、不装了再打开（`holdPlugins`、`releasePlugins`，需求 0258）。host 打给拉起方的 `READY`、`RUNNING` 那一行的格式在 `launch-lines.ts`。
+- `apps/host` 导出启动器 `@openatelier/host/launcher`（`launcher.ts`）：数据目录上没有 host 就拉起一个，有同版本的就经 `host.sock`（`shell-socket.ts`；不在数据目录里，在每个用户一个的私有短目录 `/tmp/openatelier-<uid>/`，文件名取数据目录的哈希，路径定长，免得数据目录一长就超过 Unix 套接字路径的上限，需求 0262）登记凭据接上，版本不同就请它退出；拉起的 host 意外退出、接上的不在了，按退避重新拉起，端口和凭据不变。软件换包前主进程也经它问 host：再核一次能不能装（需求 0225），关上插件的操作队列、不装了再打开（`holdPlugins`、`releasePlugins`，需求 0258）。host 打给拉起方的 `READY`、`RUNNING` 那一行的格式在 `launch-lines.ts`。
 - Mac 客户端的主进程和 `pnpm dev:web`（`scripts/dev-web.ts`）都用它。Mac 客户端用 Electron 自带的 Node 跑 host，经 preload（`apps/desktop/src/preload.cjs`）把地址和凭据交给页面；开发页面经 `VITE_OPENATELIER_LOCAL_HOST` 拿到。页面在 `apps/web/src/local-host.ts` 里把它登记成本机 host。
 - 凭据由启动器生成，一次会话一份：拉起时经环境变量交给 host，host 读完就从自己的环境里删掉；接回时经 `host.sock` 登记。
 

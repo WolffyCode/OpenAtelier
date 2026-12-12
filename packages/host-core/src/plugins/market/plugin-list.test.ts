@@ -246,8 +246,9 @@ describe('插件列表的一条（需求 0254 A13）', () => {
   });
 });
 
-describe('插件列表的增量', () => {
-  const base: PluginList = {
+// 一份只有演示卡的插件列表：比增量、订列表都从它起
+function listBase(): PluginList {
+  return {
     hostId: hostIdSchema.parse('host-1'),
     app: {
       version: '1.0.0-beta',
@@ -257,6 +258,10 @@ describe('插件列表的增量', () => {
     plugins: [marketPluginOf(viewOf())],
     notices: [],
   };
+}
+
+describe('插件列表的增量', () => {
+  const base = listBase();
 
   test('没变是 undefined；整条变了的放 changed、不在了的放 removed；提示变了整份给', () => {
     expect(listChangesOf(base, structuredClone(base))).toBeUndefined();
@@ -305,16 +310,7 @@ function slowList(base: PluginList) {
 }
 
 describe('订插件列表（watchPluginList，需求 0262）', () => {
-  const base: PluginList = {
-    hostId: hostIdSchema.parse('host-1'),
-    app: {
-      version: '1.0.0-beta',
-      pluginApi: { host: { level: 2, minLevel: 2 }, page: { level: 2, minLevel: 2 } },
-    },
-    index: { fetchedAt: null, sequence: null, isChecking: false },
-    plugins: [marketPluginOf(viewOf())],
-    notices: [],
-  };
+  const base = listBase();
   const quiet = { warn: () => undefined };
 
   test('拼的时候来了很多次变化：拼完只再拼一次，推最新的那份；开场时的变化也补拼', async () => {
