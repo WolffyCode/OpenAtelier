@@ -164,3 +164,31 @@ describe('插件操作队列（需求 0254 A10）', () => {
     expect(timers.pendingCount()).toBe(0);
   });
 });
+
+describe('下载进度的通知（需求 0262）', () => {
+  test('同一步里进度比上次通知多 1% 以上、或隔了 250 毫秒才通知；下完马上通知；步子照样记最新的', () => {
+    const { timers, queue } = setUp();
+    const operation = queue.begin([CARD], { kind: 'downloading', progress: 0 });
+    let notices = 0;
+    queue.onChange(() => {
+      notices += 1;
+    });
+    const BLOCKS = 1000;
+    for (let block = 1; block < BLOCKS; block += 1) {
+      queue.advance(operation.id, { kind: 'downloading', progress: block / BLOCKS });
+    }
+    expect(notices).toBeLessThanOrEqual(101);
+    expect(notices).toBeGreaterThan(0);
+    expect(queue.operationOf(CARD)?.step).toEqual({ kind: 'downloading', progress: 0.999 });
+    const before = notices;
+    queue.advance(operation.id, { kind: 'downloading', progress: 0.9991 });
+    expect(notices).toBe(before);
+    timers.advance(250);
+    queue.advance(operation.id, { kind: 'downloading', progress: 0.9992 });
+    expect(notices).toBe(before + 1);
+    queue.advance(operation.id, { kind: 'downloading', progress: 1 });
+    expect(notices).toBe(before + 2);
+    queue.advance(operation.id, VERIFYING);
+    expect(notices).toBe(before + 3);
+  });
+});

@@ -25,6 +25,8 @@ interface Running {
   pluginIds: readonly PluginId[];
   readonly controller: AbortController;
   step: OperationStep;
+  /** 上一次为下载进度通知时的进度和时刻；不在下载、或者还没为进度通知过是 undefined。 */
+  progressNotice: { readonly progress: number; readonly at: number } | undefined;
 }
 
 /** 软件换包前关上、打开插件的操作队列（需求 0258，经 `host.sock`）；`OperationQueue` 就是它。 */
@@ -36,6 +38,11 @@ export interface PluginSwapHold {
 
 /** 关着的队列没人打开时，过这么久自己打开（设计第 10.4 节：主进程崩了也不能一直关着）。 */
 export const HOLD_LIMIT_MS = 120_000;
+// 下载每收一块数据（16～64 KB）报一次进度；每次都通知的话，订着插件列表的一方每块都要整份重拼。同一步里进度比上次通知多出
+// 这么多、或者隔了这么久才通知；下完（到 1）照常马上通知
+const PROGRESS_NOTICE_STEP = 0.01;
+const PROGRESS_NOTICE_INTERVAL_MS = 250;
+const PROGRESS_DONE = 1;
 
 function busyWith(id: PluginId): RemoteError {
   return new RemoteError({ code: 'CONFLICT', message: `正在进行别的操作：${id}，等它完成` });
@@ -59,7 +66,7 @@ function abortionOf(signal: AbortSignal): Promise<never> {
  * 关着时下载、校验、出卡照常，换上那一步等队列打开（出入第 7 条）。
  */
 export class OperationQueue implements PluginSwapHold {
-  private readonly timers: Pick<HostTimers, 'schedule'>;
+  private readonly timers: Pick<HostTimers, 'schedule' | 'now'>;
   private readonly running = new Map<string, Running>();
   private readonly listeners = new Set<() => void>();
   private swapping: Promise<void> = Promise.resolve();
@@ -67,7 +74,7 @@ export class OperationQueue implements PluginSwapHold {
   private hold: { readonly opened: Promise<void>; readonly open: () => void } | undefined;
   private cancelHoldLimit: (() => void) | undefined;
 
-  constructor(timers: Pick<HostTimers, 'schedule'>) {
+  constructor(timers: Pick<HostTimers, 'schedule' | 'now'>) {
     this.timers = timers;
   }
 
@@ -90,6 +97,7 @@ export class OperationQueue implements PluginSwapHold {
       pluginIds: [...pluginIds],
       controller: new AbortController(),
       step: firstStep,
+      progressNotice: undefined,
     };
     this.running.set(running.id, running);
     this.notify();
@@ -113,13 +121,29 @@ export class OperationQueue implements PluginSwapHold {
     this.notify();
   }
 
-  /** 操作走到下一步。已经结束、取消的不理。 */
+  /** 操作走到下一步。已经结束、取消的不理。下载进度的通知按上面的步长、间隔合并，步子本身照样记下最新的。 */
   advance(operationId: string, step: OperationStep): void {
     const running = this.running.get(operationId);
     if (running === undefined || running.controller.signal.aborted) {
       return;
     }
     running.step = step;
+    if (step.kind !== 'downloading') {
+      running.progressNotice = undefined;
+      this.notify();
+      return;
+    }
+    const now = this.timers.now();
+    const last = running.progressNotice;
+    const isWorthNotice =
+      last === undefined ||
+      step.progress >= PROGRESS_DONE ||
+      step.progress - last.progress >= PROGRESS_NOTICE_STEP ||
+      now - last.at >= PROGRESS_NOTICE_INTERVAL_MS;
+    if (!isWorthNotice) {
+      return;
+    }
+    running.progressNotice = { progress: step.progress, at: now };
     this.notify();
   }
 

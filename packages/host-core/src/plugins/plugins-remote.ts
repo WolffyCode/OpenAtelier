@@ -1,13 +1,8 @@
-import {
-  pluginsContract,
-  RemoteError,
-  type PluginList,
-  type PluginListChanges,
-  type RegistryEntry,
-} from '@openatelier/protocol';
+import { pluginsContract, RemoteError, type RegistryEntry } from '@openatelier/protocol';
 import type { ServiceImplementation } from '@openatelier/sdk';
+import type { Logger } from 'cordis';
 import type { RemoteHub } from '../remote/remote-hub.ts';
-import { listChangesOf } from './market/plugin-list.ts';
+import { watchPluginList } from './market/plugin-list.ts';
 import type { PluginMarket } from './market/plugin-market.ts';
 import { pluginLogOf } from './plugin-log.ts';
 import type { PluginService } from './plugin-service.ts';
@@ -31,44 +26,6 @@ function marketOrRefuse(market: PluginMarket | undefined): PluginMarket {
     throw new RemoteError({ code: 'UNAVAILABLE', message: '插件仓这次读不出，先重启软件' });
   }
   return market;
-}
-
-/**
- * `list` 话题：开场整份，之后来源一变就重拼、推增量。先挂上监听、开场也排进同一条链里，开场和它之后的每次重拼按顺序来，
- * 拼开场那会儿的变化不会丢（一审 S3）。
- */
-async function openListTopic(
-  market: PluginMarket,
-  push: (changes: PluginListChanges) => void,
-): Promise<{ opening: PluginList; dispose: () => void }> {
-  let reported: PluginList | undefined;
-  let rebuilding: Promise<void> = Promise.resolve();
-  const dispose = market.list.onChange(() => {
-    rebuilding = rebuilding
-      .then(async () => {
-        const next = await market.list.snapshot();
-        const changes = reported === undefined ? undefined : listChangesOf(reported, next);
-        reported = next;
-        if (changes !== undefined) {
-          push(changes);
-        }
-      })
-      // 这一次拼不出（读盘出错）不挡后面的；下一次变化再拼
-      .catch(() => undefined);
-  });
-  const opening = market.list.snapshot();
-  rebuilding = rebuilding
-    .then(async () => {
-      reported = await opening;
-    })
-    // 开场拼不出由下面那次 await 报给订阅方，链上不再报一次
-    .catch(() => undefined);
-  try {
-    return { opening: await opening, dispose };
-  } catch (error) {
-    dispose();
-    throw error;
-  }
 }
 
 type PluginsMethods = ServiceImplementation<typeof pluginsContract>['methods'];
@@ -133,6 +90,7 @@ export function providePluginsService(
     readonly market: PluginMarket | undefined;
     /** host 的日志文件：`readLog` 从里面挑行。 */
     readonly logFile: string;
+    readonly logger: Pick<Logger, 'warn'>;
   },
 ): void {
   const { plugins, market, logFile } = parts;
@@ -158,8 +116,10 @@ export function providePluginsService(
         return { opening: { mode: 'snapshot', data: reported }, dispose: stopWatching };
       },
       list: async (_args, _request, sink) => {
-        const { opening, dispose } = await openListTopic(marketOrRefuse(market), (changes) =>
-          sink.push(changes),
+        const { opening, dispose } = await watchPluginList(
+          marketOrRefuse(market).list,
+          (changes) => sink.push(changes),
+          parts.logger,
         );
         return { opening: { mode: 'snapshot', data: opening }, dispose };
       },

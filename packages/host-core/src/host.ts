@@ -354,6 +354,7 @@ async function provideCoreServices(
     readonly appUpdate: AppUpdateService;
     readonly moveToTrash: (path: string) => Promise<void>;
     readonly logFile: string;
+    readonly logger: Logger;
   },
 ): Promise<void> {
   provideHostService(hub);
@@ -408,7 +409,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
   });
   const { config, state, plugins, catalog, market } = services;
   const shared = { home, userHome, moveToTrash, timers, appUpdate, logFile: logs.path };
-  await provideCoreServices(hub, { ...services, ...shared });
+  await provideCoreServices(hub, { ...services, ...shared, logger: root.logger('plugins') });
   const testServices = await startTestServices(root, hub, options.testServices ?? []);
   const logger = root.logger('host');
   const server = new HostServer({

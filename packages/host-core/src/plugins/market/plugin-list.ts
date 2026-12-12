@@ -13,6 +13,7 @@ import {
   type PluginNotice,
   type ProductManifest,
 } from '@openatelier/protocol';
+import type { Logger } from 'cordis';
 import type { InstalledState } from '../store/installed-record.ts';
 import type { PluginStore } from '../store/plugin-store.ts';
 import { capabilityLinesOf } from './confirm-cards.ts';
@@ -483,4 +484,55 @@ export class PluginListSource {
     const code = NOTICE_CODES.appUpdating;
     return [{ id: `${code}:${this.heldSince}`, problem: { code, at: this.heldSince } }];
   }
+}
+
+/**
+ * 订插件列表（`openatelier.shell/plugins` 的 `list` 话题）：开场整份，之后来源一变就重拼、推增量。先挂上监听再拼开场，拼开场那会儿的变化不会丢（一审 S3）：记成「还有一次
+ * 没拼」，开场拼好以后补拼一次。重拼时又变了的也只记这一个标记，拼完看标记再拼一次，不往后排一长串（需求 0262：下载进度一块
+ * 一报时，每次都排一次读盘重拼会越排越长）。
+ */
+export async function watchPluginList(
+  list: Pick<PluginListSource, 'snapshot' | 'onChange'>,
+  push: (changes: PluginListChanges) => void,
+  logger: Pick<Logger, 'warn'>,
+): Promise<{ opening: PluginList; dispose: () => void }> {
+  let reported: PluginList | undefined;
+  let isStale = false;
+  let isRebuilding = false;
+  const rebuild = async (): Promise<void> => {
+    isRebuilding = true;
+    while (isStale && reported !== undefined) {
+      isStale = false;
+      const before: PluginList = reported;
+      try {
+        const next = await list.snapshot();
+        reported = next;
+        const changes = listChangesOf(before, next);
+        if (changes !== undefined) {
+          push(changes);
+        }
+      } catch (error) {
+        // 这一次拼不出（读盘出错）不挡后面的：下一次变化再拼
+        logger.warn('插件列表这次没拼出来，等下一次变化再拼：%s', String(error));
+      }
+    }
+    isRebuilding = false;
+  };
+  const dispose = list.onChange(() => {
+    isStale = true;
+    if (!isRebuilding && reported !== undefined) {
+      void rebuild();
+    }
+  });
+  try {
+    reported = await list.snapshot();
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  const opening = reported;
+  if (isStale) {
+    void rebuild();
+  }
+  return { opening, dispose };
 }

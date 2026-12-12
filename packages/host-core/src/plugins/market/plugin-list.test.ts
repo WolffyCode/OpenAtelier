@@ -2,7 +2,7 @@ import { hostIdSchema, type PluginList } from '@openatelier/protocol';
 import { describe, expect, test } from 'vitest';
 import type { InstalledState } from '../store/installed-record.ts';
 import { pluginEntryOf } from './market-testing.ts';
-import { listChangesOf, marketPluginOf, type PluginView } from './plugin-list.ts';
+import { listChangesOf, marketPluginOf, watchPluginList, type PluginView } from './plugin-list.ts';
 import {
   damagedNoticesOf,
   derivedNoticesOf,
@@ -268,6 +268,74 @@ describe('插件列表的增量', () => {
       removed: [],
     });
     expect(listChangesOf(base, { ...base, plugins: [] })).toEqual({ changed: [], removed: [CARD] });
+  });
+});
+
+// 来源由测试推：每次 snapshot 都记一次、等测试放行
+function slowList(base: PluginList) {
+  const listeners = new Set<() => void>();
+  const pending: (() => void)[] = [];
+  let snapshots = 0;
+  const list = {
+    snapshot: async (): Promise<PluginList> => {
+      snapshots += 1;
+      const take = snapshots;
+      await new Promise<void>((resolve) => pending.push(resolve));
+      return {
+        ...base,
+        plugins: base.plugins.map((plugin) => ({ ...plugin, name: `第 ${String(take)} 次` })),
+      };
+    },
+    onChange: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  return {
+    list,
+    change: () => listeners.forEach((listener) => listener()),
+    // 放行最早的那次 snapshot，等它后面能走的都走完
+    release: async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      pending.shift()?.();
+      await new Promise((resolve) => setImmediate(resolve));
+    },
+    snapshots: () => snapshots,
+  };
+}
+
+describe('订插件列表（watchPluginList，需求 0262）', () => {
+  const base: PluginList = {
+    hostId: hostIdSchema.parse('host-1'),
+    app: {
+      version: '1.0.0-beta',
+      pluginApi: { host: { level: 2, minLevel: 2 }, page: { level: 2, minLevel: 2 } },
+    },
+    index: { fetchedAt: null, sequence: null, isChecking: false },
+    plugins: [marketPluginOf(viewOf())],
+    notices: [],
+  };
+  const quiet = { warn: () => undefined };
+
+  test('拼的时候来了很多次变化：拼完只再拼一次，推最新的那份；开场时的变化也补拼', async () => {
+    const source = slowList(base);
+    const pushed: unknown[] = [];
+    const watching = watchPluginList(source.list, (changes) => pushed.push(changes), quiet);
+    source.change();
+    await source.release();
+    const { opening } = await watching;
+    expect(opening.plugins[0]?.name).toBe('第 1 次');
+    // 开场时来的那次变化：补拼一次
+    expect(source.snapshots()).toBe(2);
+    for (let times = 0; times < 100; times += 1) {
+      source.change();
+    }
+    await source.release();
+    expect(source.snapshots()).toBe(3);
+    await source.release();
+    expect(source.snapshots()).toBe(3);
+    expect(pushed).toHaveLength(2);
+    expect(pushed.at(-1)).toMatchObject({ changed: [{ name: '第 3 次' }] });
   });
 });
 
