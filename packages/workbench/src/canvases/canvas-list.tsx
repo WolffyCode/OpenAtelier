@@ -1,7 +1,11 @@
 import type { CanvasSummary } from '@openatelier/client-core';
-import { formatMessage, SHELL_SHORTCUT_OWNER, type CanvasId } from '@openatelier/sdk';
 import {
+  formatMessage,
+  SHELL_SHORTCUT_OWNER,
+  type CanvasId,
   type WindowEdge,
+} from '@openatelier/sdk';
+import {
   Icon,
   type PlaceMenu,
   useModelState,

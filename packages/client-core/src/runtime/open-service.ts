@@ -9,7 +9,8 @@ import type {
   TabId,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import type { ComponentHost, ComponentHostCallbacks } from './component-host.ts';
+import type { ComponentHostCallbacks } from '@openatelier/sdk';
+import type { ComponentHost } from './component-host.ts';
 
 /**
  * 打开服务 `ctx.open` 的实现。cordis 调服务方法时 `this.ctx` 是调用方的上下文，所以从它的 fiber 就能认出是哪个组件模型发起的，

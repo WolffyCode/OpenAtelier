@@ -1,5 +1,6 @@
-import type { ComponentDefinition, DisplayText } from '@openatelier/sdk';
+import type { ComponentDefinition } from './component.ts';
 import { readOr } from './component-callback.ts';
+import type { DisplayText } from '@openatelier/protocol';
 
 /** 页签条上显示的东西。 */
 export interface TabDisplay {

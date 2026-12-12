@@ -1,8 +1,13 @@
-import type { AppUpdateSignal } from '@openatelier/client-core';
 import {
   avoidContract,
-  beginPointerDrag,
+  settingsAnchorReporter,
+  settingsEntryContract,
   type PixelRect,
+  type SettingsAnchorReporter,
+} from '@openatelier/sdk';
+import type { AppUpdateSignal } from '@openatelier/client-core';
+import {
+  beginPointerDrag,
   type DragHandlers,
   Icon,
   isVerticalEdge,
@@ -13,7 +18,6 @@ import {
   PRIMARY_BUTTON,
   useText,
   SHELL_ICON,
-  settingsEntryContract,
   useIsSettingsOpen,
 } from '@openatelier/ui';
 import {
@@ -26,7 +30,6 @@ import {
   type RefObject,
 } from 'react';
 import { messages } from '../messages.ts';
-import { useOverlayStore } from '../overlay/overlay-store.ts';
 import { useShellService } from '../shell-service.ts';
 import { useIsland, useIslandStore } from './island-store.ts';
 import {
@@ -288,6 +291,30 @@ function startIslandDrag(event: PointerEvent, context: IslandDragContext): void 
 }
 
 /**
+ * 把齿轮的框报给设置入口（需求 0269）：设置是插件，提供方可能还没来，来了再报一次；面板从齿轮长出来。过渡用：0276 齿轮变成
+ * 设置自己的按钮以后删。回「报这个框」。
+ */
+function useSettingsAnchor(): (box: PixelRect | null) => void {
+  const entry = useShellService(settingsEntryContract);
+  const reporterRef = useRef<SettingsAnchorReporter | null>(null);
+  const lastBoxRef = useRef<PixelRect | null>(null);
+  useEffect(() => {
+    const reporter = settingsAnchorReporter(entry);
+    reporterRef.current = reporter;
+    // 摆浮岛在这之前就量过一次：补报
+    reporter.report(lastBoxRef.current);
+    return () => {
+      reporter.stop();
+      reporterRef.current = null;
+    };
+  }, [entry]);
+  return useCallback((box: PixelRect | null) => {
+    lastBoxRef.current = box;
+    reporterRef.current?.report(box);
+  }, []);
+}
+
+/**
  * 摆浮岛：位置变了（松手贴好、双击握把）、这一层或浮岛自己的大小变了（改窗口大小、里面的字变宽）就按位置重新摆，
  * 窗口变了按在边上的比例摆，不会跑出去。返回「现在就摆一次」，`shouldAnimate` 时从原来的地方滑过去。
  */
@@ -297,8 +324,8 @@ function useIslandLayout(
   corner: IslandSize | undefined,
 ): IslandLayout {
   const island = useIslandStore();
-  const overlays = useOverlayStore();
   const avoid = useShellService(avoidContract);
+  const reportAnchor = useSettingsAnchor();
   const placementRef = useRef(placement);
   const cornerRef = useRef(corner);
   const shouldAnimateNextRef = useRef(false);
@@ -313,7 +340,7 @@ function useIslandLayout(
       const { isCollapsed } = island.getState();
       const boxes = screenBoxesOf(parts, laid, { gear: refs.gear.current, isCollapsed });
       avoid.report({ box: boxes.box });
-      overlays.getState().reportSettingsEntryBox(boxes.settingsEntryBox);
+      reportAnchor(boxes.settingsEntryBox);
       const to = parts.bar.style.transform;
       if (shouldAnimate && from !== to && !prefersReducedMotion()) {
         parts.bar.animate([{ transform: from }, { transform: to }], {
@@ -322,7 +349,7 @@ function useIslandLayout(
         });
       }
     },
-    [refs, island, overlays, avoid],
+    [refs, island, avoid, reportAnchor],
   );
   useLayoutEffect(() => {
     placementRef.current = placement;

@@ -1,5 +1,4 @@
-import type { ComponentDefinition } from '@openatelier/sdk';
-import { readOr } from './component-callback.ts';
+import { readOr, type ComponentDefinition } from '@openatelier/sdk';
 
 type DeclaredMenu = ComponentDefinition['menus'][number];
 

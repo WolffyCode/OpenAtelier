@@ -1,3 +1,4 @@
+import { notificationsContract, settingsEntryContract } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -14,7 +15,6 @@ import { useOverlays } from './overlay/overlay-store.ts';
 import { useSettingsRuntime } from './settings/settings-runtime.ts';
 import { useSettingsUiStore } from './settings/settings-ui-store.ts';
 import { useWorkbench } from './workbench-context.ts';
-import { notificationsContract, settingsEntryContract } from '@openatelier/ui';
 import { useShellService } from './shell-service.ts';
 
 const BREAK_LABEL = '出事';

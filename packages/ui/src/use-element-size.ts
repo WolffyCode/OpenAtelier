@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
-import type { PixelSize } from './edge-popover.ts';
+import type { PixelSize } from '@openatelier/sdk';
 
 /** 元素的像素大小，窗口变了就跟着变。 */
 export function useElementSize(ref: RefObject<HTMLElement | null>): PixelSize {

@@ -1,5 +1,4 @@
-import { type WindowEdge } from '@openatelier/ui';
-import type { PluginPrefs } from '@openatelier/sdk';
+import type { PluginPrefs, WindowEdge } from '@openatelier/sdk';
 import { DEFAULT_ISLAND_PLACEMENT, type IslandPlacement } from './island-geometry.ts';
 
 // 浮岛停在哪记在这台电脑上，所有画布共用（设计第 10.2 节）

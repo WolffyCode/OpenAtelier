@@ -1,4 +1,4 @@
-import { tabIdSchema } from '../ids.ts';
+import { tabIdSchema } from '@openatelier/sdk';
 import { requireCard, updateContentTab, type CanvasState } from '../models/canvas-state.ts';
 import type { JumpRules } from './jump-rules.ts';
 

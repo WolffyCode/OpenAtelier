@@ -67,7 +67,30 @@ export type {
   TopicOpeningEvent,
   WithHost,
 } from './hosts.ts';
-export type { BrandedId, CanvasId, CardId, TabId } from './ids.ts';
+export {
+  canvasIdSchema,
+  cardIdSchema,
+  createCanvasId,
+  createCardId,
+  createGroupId,
+  createTabId,
+  isCanvasId,
+  isCardId,
+  isTabId,
+  tabIdSchema,
+  type BrandedId,
+  type CanvasId,
+  type CardId,
+  type TabId,
+} from './ids.ts';
+export {
+  createModelInstance,
+  ReadOnlyError,
+  type ModelInstance,
+  type ModelInstanceOf,
+  type ModelInstanceOptions,
+} from './model-instance.ts';
+export { createChangeNotifier, type ChangeNotifier } from './notifier.ts';
 export {
   defineMessages,
   formatMessage,
@@ -89,6 +112,7 @@ export {
   type Visibility,
 } from './model.ts';
 export {
+  declaredOpenOf,
   REVEAL_COMMAND,
   revealCommandOf,
   type FocusResult,
@@ -150,6 +174,55 @@ export type {
   ProvideOptions,
 } from './plugin-context.ts';
 export { pageContractOf, type PageContract, type PageFacade } from './page-contract.ts';
+export { readOr } from './component-callback.ts';
+export type {
+  ComponentHostCallbacks,
+  ComponentMountInput,
+  ComponentRelease,
+  MountedComponent,
+} from './component-mount.ts';
+export { isSameJson } from './same-json.ts';
+export { isShowing, revealIn, type ShownThing } from './shown-content.ts';
+export {
+  describeTab,
+  tabCallbackReporter,
+  type DescribeTabInput,
+  type TabDisplay,
+} from './tab-display.ts';
+export {
+  avoidContract,
+  NO_AVOID_AREA,
+  notificationsContract,
+  settingsEntryContract,
+  storageContract,
+  windowContract,
+  type AvoidApi,
+  type AvoidArea,
+  type NotificationsApi,
+  type SettingsEntryApi,
+  type SettingsEntryBadge,
+  type StorageApi,
+  type WindowApi,
+} from './shell-page-services.ts';
+export {
+  clearOfControlsBand,
+  NO_INSETS,
+  type Insets,
+  type PixelRect,
+  type PixelSize,
+  type WindowEdge,
+} from './window-geometry.ts';
+export {
+  closeSettingsIfOpen,
+  isSettingsOpenNow,
+  settingsAnchorReporter,
+  settingsBadgeNow,
+  subscribeSettingsBadge,
+  subscribeSettingsOpen,
+  toggleSettingsOrSafeMode,
+  withSettingsOrSafeMode,
+  type SettingsAnchorReporter,
+} from './settings-entry-access.ts';
 export {
   defineShellCommands,
   effectiveKeys,

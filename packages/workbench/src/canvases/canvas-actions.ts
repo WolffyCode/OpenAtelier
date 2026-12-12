@@ -1,12 +1,12 @@
 import type { CanvasListHandle, CanvasSummary } from '@openatelier/client-core';
-import { formatMessage, type CanvasId } from '@openatelier/sdk';
 import {
-  useText,
-  overlaysContract,
+  formatMessage,
+  type CanvasId,
   notificationsContract,
-  closeSettingsIfOpen,
   settingsEntryContract,
-} from '@openatelier/ui';
+  closeSettingsIfOpen,
+} from '@openatelier/sdk';
+import { useText, overlaysContract } from '@openatelier/ui';
 import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 import { useShellService } from '../shell-service.ts';

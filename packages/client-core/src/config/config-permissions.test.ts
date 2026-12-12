@@ -7,11 +7,11 @@ import {
   keybindingsConfig,
   z,
   type Context,
+  createModelInstance,
 } from '@openatelier/sdk';
 import type { PluginKind } from '@openatelier/protocol';
 import { afterEach, expect, test } from 'vitest';
 import { createTestHosts, settle, TEST_ENDPOINT } from '../hosts/testing.ts';
-import { createModelInstance } from '../models/model-instance.ts';
 import { PluginTable } from '../plugins/plugin-table.ts';
 import { startTestPlugin } from '../plugins/testing.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';

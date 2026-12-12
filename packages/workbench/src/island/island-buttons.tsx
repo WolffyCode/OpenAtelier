@@ -1,4 +1,10 @@
-import { formatMessage, safeModeContract } from '@openatelier/sdk';
+import {
+  formatMessage,
+  safeModeContract,
+  settingsEntryContract,
+  closeSettingsIfOpen,
+  toggleSettingsOrSafeMode,
+} from '@openatelier/sdk';
 import {
   Icon,
   joinClassNames,
@@ -7,11 +13,8 @@ import {
   withShortcutLabel,
   useShellShortcutLabel,
   SHELL_ICON,
-  closeSettingsIfOpen,
-  settingsEntryContract,
   useIsSettingsOpen,
   useSettingsEntryBadge,
-  toggleSettingsOrSafeMode,
 } from '@openatelier/ui';
 import type { ReactNode, Ref } from 'react';
 import { CanvasTile } from '../canvases/canvas-tile.tsx';

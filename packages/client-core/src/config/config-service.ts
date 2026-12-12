@@ -21,11 +21,12 @@ import {
   type ScopedConfigStore,
   type ServiceProxy,
   type TopicHandle,
+  createChangeNotifier,
+  type ChangeNotifier,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import type { z } from 'zod';
 import type { PluginTable } from '../plugins/plugin-table.ts';
-import { createChangeNotifier, type ChangeNotifier } from '../notifier.ts';
 
 /**
  * 上次从 host 拿到的配置在本地留的一份：语言、快捷键、打开哪张画布在连上 host 之前就要用，所以要能同步读。

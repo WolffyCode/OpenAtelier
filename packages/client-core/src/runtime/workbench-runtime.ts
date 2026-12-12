@@ -1,9 +1,12 @@
+import { createModelInstance, type ModelInstanceOf, createChangeNotifier } from '@openatelier/sdk';
 import type {
   AppearanceService,
   AppInfo,
   ConfigStore,
   CanvasId,
   CardId,
+  ComponentRelease,
+  MountedComponent,
   StartupCanvas,
   TabId,
 } from '@openatelier/sdk';
@@ -24,8 +27,6 @@ import type { BesideCard } from '../models/canvas-commands.ts';
 import { canvasListModel, type CanvasListState } from '../models/canvas-list-model.ts';
 import { canvasModel } from '../models/canvas-model.ts';
 import { BLANK_CARD_SIZE, type ContentTabState, type TabState } from '../models/canvas-state.ts';
-import { createModelInstance, type ModelInstanceOf } from '../models/model-instance.ts';
-import { createChangeNotifier } from '../notifier.ts';
 import type { PluginMarketService } from '../plugins/plugin-market-service.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import { ShellServices } from '../plugins/shell-services.ts';
@@ -41,12 +42,7 @@ import { CANVAS_PARTITION, type ReloadScope } from '../canvas-storage/canvas-rec
 import type { StoragePlatform } from '../storage/platform.ts';
 import { StorageSession } from '../storage/storage-session.ts';
 import { tabsThatShouldBeActive, type CanvasEntry } from './canvas-entry.ts';
-import {
-  ComponentHost,
-  type ComponentRelease,
-  type ComponentStorage,
-  type MountedComponent,
-} from './component-host.ts';
+import { ComponentHost, type ComponentStorage } from './component-host.ts';
 import { OpenRouter, type FocusEvent, type OpenEvent } from './open-router.ts';
 import { OpenRequestService } from './open-service.ts';
 

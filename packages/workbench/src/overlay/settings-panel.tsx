@@ -1,14 +1,11 @@
 import {
   type PixelRect,
   type WindowEdge,
-  prefersReducedMotion,
-  useText,
   avoidContract,
-  useAvoid,
   settingsEntryContract,
-  useControlsBand,
   windowContract,
-} from '@openatelier/ui';
+} from '@openatelier/sdk';
+import { prefersReducedMotion, useText, useAvoid, useControlsBand } from '@openatelier/ui';
 import {
   useCallback,
   useLayoutEffect,
@@ -20,7 +17,7 @@ import {
 import { messages } from '../messages.ts';
 import { SettingsPage } from '../settings/settings-page.tsx';
 import { OverlayFrame } from './overlay-frame.tsx';
-import { useOverlayStore } from './overlay-store.ts';
+import { useSettingsUiStore } from '../settings/settings-ui-store.ts';
 import styles from './overlay.module.css';
 import { useShellService } from '../shell-service.ts';
 
@@ -148,7 +145,7 @@ function usePanelMotion(input: {
   readonly onClosed: () => void;
 }): void {
   const { scrim, panel, isClosing, onClosed } = input;
-  const overlays = useOverlayStore();
+  const settingsUi = useSettingsUiStore();
   // 上一段被换方向打断时停在哪：下一段从这里接着走
   const interrupted = useRef<MotionFrame | null>(null);
   useLayoutEffect(() => {
@@ -159,7 +156,7 @@ function usePanelMotion(input: {
       { scrim, panel },
       {
         isClosing,
-        origin: overlays.getState().settingsEntryBox,
+        origin: settingsUi.getState().anchor,
         from: interrupted.current,
       },
     );
@@ -174,7 +171,7 @@ function usePanelMotion(input: {
       animations.panel.cancel();
       animations.scrim.cancel();
     };
-  }, [overlays, scrim, panel, isClosing, onClosed]);
+  }, [settingsUi, scrim, panel, isClosing, onClosed]);
 }
 
 /**

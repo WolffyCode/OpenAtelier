@@ -14,6 +14,10 @@ export function componentsServiceOf(
   // 同一个模型回同一个对象：读的一方在 useSyncExternalStore 里拿它当快照
   const readyByModel = new WeakMap<ModelHandle, ReadyComponent>();
   return {
+    // 只取挂内容的那几样：主机、存储是画布那一半才给的，不经门面开
+    mount: ({ tabId, componentId, params, host }) =>
+      componentHost.mount({ tabId, componentId, params, host }),
+    whenReady: (tabId) => componentHost.whenReady(tabId),
     render: (tabId, situation) => <TabContentView tabId={tabId} {...situation} />,
     model: (tabId) => {
       const content = componentHost.content(tabId);

@@ -1,7 +1,8 @@
+import type { AvoidApi } from '@openatelier/sdk';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { AvoidApi, OverlaysApi } from '@openatelier/ui';
+import type { OverlaysApi } from '@openatelier/ui';
 import {
   DEFAULT_ISLAND_PLACEMENT,
   islandBandInsets,

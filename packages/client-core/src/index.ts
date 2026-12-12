@@ -34,17 +34,6 @@ export {
   type WebSocketLike,
 } from './hosts/transport.ts';
 export {
-  canvasIdSchema,
-  cardIdSchema,
-  createCanvasId,
-  createCardId,
-  createTabId,
-  isCanvasId,
-  isCardId,
-  isTabId,
-  tabIdSchema,
-} from './ids.ts';
-export {
   boundsOf,
   cameraPlannedInView,
   canvasViewOf,
@@ -144,13 +133,6 @@ export {
   type TabState,
 } from './models/canvas-state.ts';
 export {
-  createModelInstance,
-  ReadOnlyError,
-  type ModelInstance,
-  type ModelInstanceOf,
-  type ModelInstanceOptions,
-} from './models/model-instance.ts';
-export {
   hasCardLinks,
   linksOfCanvas,
   linksOfCard,
@@ -160,7 +142,6 @@ export {
 export {
   boundGroupsOf,
   colorSlotOf,
-  declaredOpenOf,
   factoryRuleOf,
   groupCardOf,
   jumpFeaturesOf,
@@ -201,12 +182,6 @@ export type { FocusEvent, OpenEvent, TabSource } from './runtime/open-router.ts'
 export { CardTypeRegistryService } from './registries/card-type-registry.ts';
 export { ComponentRegistryService } from './registries/component-registry.ts';
 export { ThemeRegistryService } from './registries/theme-registry.ts';
-export {
-  describeTab,
-  tabCallbackReporter,
-  type DescribeTabInput,
-  type TabDisplay,
-} from './runtime/tab-display.ts';
 export {
   listTabMenuItems,
   type ListTabMenuItemsInput,

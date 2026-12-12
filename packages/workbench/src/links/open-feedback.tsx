@@ -1,13 +1,13 @@
 import type { TabState } from '@openatelier/client-core';
-import { formatMessage, type CanvasId, type TabId } from '@openatelier/sdk';
 import {
-  isSettingsOpenNow,
-  overlaysContract,
+  formatMessage,
+  type CanvasId,
+  type TabId,
   settingsEntryContract,
+  isSettingsOpenNow,
   subscribeSettingsOpen,
-  useDisplayText,
-  useText,
-} from '@openatelier/ui';
+} from '@openatelier/sdk';
+import { overlaysContract, useDisplayText, useText } from '@openatelier/ui';
 import { useEffect, type ReactNode } from 'react';
 import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';

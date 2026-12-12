@@ -1,10 +1,14 @@
 import {
+  declaredOpenOf,
+  isShowing,
   jsonValueSchema,
+  revealIn,
   REVEAL_COMMAND,
   type CardId,
   type ComponentDefinition,
   type FocusResult,
   type JsonValue,
+  type MountedComponent,
   type OpenLocation,
   type OpenRequest,
   type OpenResult,
@@ -14,14 +18,13 @@ import {
   type SettingsStep,
   type SettingsTabDefinition,
   type TabId,
+  createCardId,
+  createTabId,
+  createChangeNotifier,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import { createCardId, createTabId } from '../ids.ts';
-import { createChangeNotifier } from '../notifier.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
-import { declaredOpenOf } from '../routing/jump-rules.ts';
-import { isShowing, revealIn } from '../routing/shown-thing.ts';
-import type { ComponentHost, MountedComponent } from '../runtime/component-host.ts';
+import type { ComponentHost } from '../runtime/component-host.ts';
 import type { SettingsTabRegistryService } from './settings-tab-registry.ts';
 
 /** 设置里的一张卡：放着哪个组件、什么参数。`contentId` 是它的内容的 id，跟画布上页签的 id 一个用法。 */
@@ -367,7 +370,8 @@ export class SettingsPageService extends Service implements SettingsService {
       return false;
     }
     const content = this.componentHost.content(card.contentId);
-    const shown = { id: card.contentId, component, params: card.params, content };
+    const model = content?.status === 'ready' ? content.model : undefined;
+    const shown = { id: card.contentId, component, params: card.params, model };
     return isShowing(shown, step.target, (message, error) => this.logError(message, error));
   }
 

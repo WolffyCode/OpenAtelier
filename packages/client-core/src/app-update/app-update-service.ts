@@ -10,8 +10,8 @@ import {
   type HostConnections,
   type ServiceProxy,
   type TopicHandle,
+  createChangeNotifier,
 } from '@openatelier/sdk';
-import { createChangeNotifier } from '../notifier.ts';
 
 /**
  * 软件更新在页面这一侧的状态（需求 0227）：跟着本机 host 订阅 `openatelier.shell/app-update` 的 `state` 话题，算浮岛上的「更新」按钮出不出、

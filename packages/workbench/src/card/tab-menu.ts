@@ -2,10 +2,9 @@ import {
   listTabMenuItems,
   type CardState,
   type ContentTabState,
-  type TabDisplay,
   type TabState,
 } from '@openatelier/client-core';
-import { formatMessage, SHELL_SHORTCUT_OWNER } from '@openatelier/sdk';
+import { formatMessage, SHELL_SHORTCUT_OWNER, type TabDisplay } from '@openatelier/sdk';
 import {
   overlaysContract,
   useDisplayText,

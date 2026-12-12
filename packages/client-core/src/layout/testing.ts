@@ -1,4 +1,4 @@
-import { cardIdSchema, tabIdSchema } from '../ids.ts';
+import { cardIdSchema, tabIdSchema } from '@openatelier/sdk';
 import type { CardState } from '../models/canvas-state.ts';
 import type { WorldRect } from './world.ts';
 

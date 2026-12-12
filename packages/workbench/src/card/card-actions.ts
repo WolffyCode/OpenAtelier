@@ -1,12 +1,12 @@
 import type { CanvasState, CardState, TabState } from '@openatelier/client-core';
-import { formatMessage, type CardId, type DisplayText, type TabId } from '@openatelier/sdk';
 import {
+  formatMessage,
+  type CardId,
+  type DisplayText,
+  type TabId,
   notificationsContract,
-  overlaysContract,
-  useDisplayText,
-  useText,
-  type ConfirmRequest,
-} from '@openatelier/ui';
+} from '@openatelier/sdk';
+import { overlaysContract, useDisplayText, useText, type ConfirmRequest } from '@openatelier/ui';
 import { useMemo } from 'react';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { revealCard } from '../canvas/reveal-card.ts';

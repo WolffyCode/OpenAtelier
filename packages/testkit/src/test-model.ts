@@ -1,9 +1,5 @@
-import {
-  createClientRoot,
-  createModelInstance,
-  type ModelInstance,
-  type PluginMarketService,
-} from '@openatelier/client-core';
+import { createModelInstance, type ModelInstance } from '@openatelier/sdk';
+import { createClientRoot, type PluginMarketService } from '@openatelier/client-core';
 import type {
   AppInfo,
   AppearanceService,

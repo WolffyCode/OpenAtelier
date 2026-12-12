@@ -1,4 +1,4 @@
-import type { WindowApi } from '@openatelier/ui';
+import type { WindowApi } from '@openatelier/sdk';
 import { useSyncExternalStore } from 'react';
 import { TRAFFIC_BAND } from './traffic-chip.ts';
 

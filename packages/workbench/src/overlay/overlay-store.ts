@@ -1,6 +1,5 @@
 import type {
   ActionToastRequest,
-  PixelRect,
   ConfirmRequest,
   MenuRequest,
   OverlaysApi,
@@ -29,11 +28,6 @@ export interface OverlayState {
   readonly menu: MenuRequest | null;
   readonly confirmation: ConfirmRequest | null;
   readonly toasts: readonly Toast[];
-  /**
-   * 设置入口此刻的框（视口坐标，需求 0196）：设置面板打开、关上的动画从这里长出、缩回去。没有时是 `null`，设置面板从
-   * 中间出来。只在动画开始那一刻读。齿轮插进侧边栏时改走侧边栏（需求 0275）。
-   */
-  readonly settingsEntryBox: PixelRect | null;
   /** 画布此刻被盖着没有（需求 0281）：内核的画布层算好记在这，`inert` 和弹层服务读同一个值。 */
   readonly isCanvasCovered: boolean;
   // 写成函数属性而不是方法：弹层服务的实现、内核的弹层组件单独取出来调，方法签名会被当成要绑 this
@@ -44,8 +38,6 @@ export interface OverlayState {
   readonly showToast: (text: DisplayText, tone?: ToastTone) => void;
   readonly showActionToast: (request: ActionToastRequest) => void;
   readonly dismissToast: (toastId: number) => void;
-  /** 浮岛量好齿轮的框时登记。 */
-  readonly reportSettingsEntryBox: (box: PixelRect | null) => void;
   readonly reportCanvasCovered: (isCovered: boolean) => void;
 }
 
@@ -62,7 +54,6 @@ export function createOverlayStore(): StoreApi<OverlayState> {
       menu: null,
       confirmation: null,
       toasts: [],
-      settingsEntryBox: null,
       isCanvasCovered: false,
       openMenu: (menu) => set({ menu }),
       closeMenu: () => set({ menu: null }),
@@ -81,7 +72,6 @@ export function createOverlayStore(): StoreApi<OverlayState> {
         setTimeout(() => dismiss(toast.id), durationMs);
       },
       dismissToast: (toastId) => dismiss(toastId),
-      reportSettingsEntryBox: (settingsEntryBox) => set({ settingsEntryBox }),
       reportCanvasCovered: (isCanvasCovered) => set({ isCanvasCovered }),
     };
   });

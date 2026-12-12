@@ -168,6 +168,11 @@ function assertOpenLabel(rule: OpenDefault, usage: string): void {
   }
 }
 
+/** 组件给这种场景声明的出厂默认跳转，画布上用的、设置里用的都在内；没声明过时返回 `undefined`。 */
+export function declaredOpenOf(opens: OpensDeclaration, kind: string): OpenDefault | undefined {
+  return Object.hasOwn(opens, kind) ? opens[kind] : undefined;
+}
+
 /**
  * 检查组件的 `opens`：场景 id 的写法、组名不含 `/`（没写组的场景组 id 就是场景 id，含 `/`，两种才不会撞名）、
  * 设置里往右开的宽度、画布上用的显示名（需求 0152）。

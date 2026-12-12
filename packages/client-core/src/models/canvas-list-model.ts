@@ -1,6 +1,12 @@
-import { defineModel, type CanvasId, type Context, type ModelHandleOf } from '@openatelier/sdk';
+import {
+  defineModel,
+  type CanvasId,
+  type Context,
+  type ModelHandleOf,
+  canvasIdSchema,
+  createCanvasId,
+} from '@openatelier/sdk';
 import { z } from 'zod';
-import { canvasIdSchema, createCanvasId } from '../ids.ts';
 
 /** 画布列表里的一张画布：名字和图标归画布列表管，画布模型只管布局。 */
 export interface CanvasSummary {

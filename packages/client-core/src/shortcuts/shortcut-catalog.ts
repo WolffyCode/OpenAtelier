@@ -14,9 +14,9 @@ import {
   type ShortcutCatalog,
   type ShortcutGroup,
   type ShortcutLayer,
+  createChangeNotifier,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import { createChangeNotifier } from '../notifier.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import type { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';

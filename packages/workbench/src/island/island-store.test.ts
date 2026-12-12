@@ -1,6 +1,6 @@
 // 浮岛的界面状态往内核的避让区登记（需求 0263、0264）：建好先登记一次，换边跟着变，收起时关菜单、藏起、不让那一条
+import { NO_INSETS } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { NO_INSETS } from '@openatelier/ui';
 import { createAvoidArea } from '../overlay/avoid-area.ts';
 import { createOverlayStore, overlaysApiOf } from '../overlay/overlay-store.ts';
 import { createIslandStore } from './island-store.ts';

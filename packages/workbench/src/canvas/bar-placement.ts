@@ -1,4 +1,5 @@
-import { popoverPlacement, type AvoidApi, type PlaceMenu } from '@openatelier/ui';
+import type { AvoidApi } from '@openatelier/sdk';
+import { popoverPlacement, type PlaceMenu } from '@openatelier/ui';
 
 /**
  * 从贴着窗口边的那一条（避让区里登记的框）上 `anchor` 那个按钮弹出的东西放在哪（需求 0273）：弹出时才读那一条的框和边、量按钮；

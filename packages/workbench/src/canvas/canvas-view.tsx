@@ -1,4 +1,10 @@
 import {
+  avoidContract,
+  notificationsContract,
+  windowContract,
+  clearOfControlsBand,
+} from '@openatelier/sdk';
+import {
   cellSizeOf,
   viewAreaOf,
   type CanvasHandle,
@@ -17,14 +23,10 @@ import {
   useKeyboardSettings,
   useModelState,
   useText,
-  avoidContract,
   useAvoid,
   componentsContract,
-  notificationsContract,
-  windowContract,
   useHasAnyPlugin,
   useControlsBand,
-  clearOfControlsBand,
   useIsCanvasCovered,
   overlaysContract,
 } from '@openatelier/ui';

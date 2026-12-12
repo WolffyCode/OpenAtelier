@@ -1,4 +1,4 @@
-import { createCardId } from '@openatelier/client-core';
+import { createCardId } from '@openatelier/sdk';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createCanvasUiStore, SLIDE_MS } from './canvas-ui-store.ts';
 

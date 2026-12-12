@@ -1,6 +1,6 @@
+import { createChangeNotifier } from '@openatelier/sdk';
 import type { CardTypeDefinition, CardTypeRegistry } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import { createChangeNotifier } from '../notifier.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 
 /**

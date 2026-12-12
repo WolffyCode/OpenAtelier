@@ -1,6 +1,6 @@
+import { type ModelInstance } from '@openatelier/sdk';
 import type { DisplayText, HostId, PluginDiagnosticInfo, PluginId } from '@openatelier/protocol';
 import type { ComponentDefinition } from '@openatelier/sdk';
-import type { ModelInstance } from '../models/model-instance.ts';
 import type { ListedPlugin, PluginTable } from '../plugins/plugin-table.ts';
 
 /**

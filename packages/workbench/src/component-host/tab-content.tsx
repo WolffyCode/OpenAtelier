@@ -1,9 +1,14 @@
 import { isWaitingContent, type TabContent, type WaitingContent } from '@openatelier/client-core';
-import { formatMessage, safeModeContract, type TabId } from '@openatelier/sdk';
 import {
-  Button,
+  formatMessage,
+  safeModeContract,
+  type TabId,
   notificationsContract,
   settingsEntryContract,
+  withSettingsOrSafeMode,
+} from '@openatelier/sdk';
+import {
+  Button,
   themeTokens,
   RenderErrorBoundary,
   ShortcutScopeProvider,
@@ -11,7 +16,6 @@ import {
   useDisplayText,
   useText,
   webViewComponentOf,
-  withSettingsOrSafeMode,
   type ContentSituation,
 } from '@openatelier/ui';
 import { createElement, useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';

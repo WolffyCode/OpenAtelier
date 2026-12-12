@@ -1,7 +1,7 @@
+import { type ModelInstance } from '@openatelier/sdk';
 import type { CanvasId, ModelDefinition, TabId } from '@openatelier/sdk';
 import type { CanvasListState, CanvasSummary } from '../models/canvas-list-model.ts';
 import type { CanvasState } from '../models/canvas-state.ts';
-import type { ModelInstance } from '../models/model-instance.ts';
 import type { Scheduler } from '../storage/platform.ts';
 import {
   EMPTY_CANVAS_BATCH,

@@ -1,5 +1,5 @@
+import { cardIdSchema, tabIdSchema } from '@openatelier/sdk';
 import type { CardId, OpensDeclaration, TabId } from '@openatelier/sdk';
-import { cardIdSchema, tabIdSchema } from '../ids.ts';
 import { canvasViewOf, DEFAULT_AREA, HOME_CAMERA, type CanvasView } from '../layout/world.ts';
 import {
   requireTab,

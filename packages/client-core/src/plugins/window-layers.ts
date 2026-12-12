@@ -1,7 +1,7 @@
+import { createChangeNotifier } from '@openatelier/sdk';
 import type { PluginId } from '@openatelier/protocol';
 import type { LayerId } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import { createChangeNotifier } from '../notifier.ts';
 
 /** 一层上挂着的根：谁挂的、怎么画。 */
 export interface LayerOccupant {

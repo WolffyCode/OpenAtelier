@@ -8,13 +8,13 @@ import {
   type CardId,
   type Context,
   type TabId,
+  canvasIdSchema,
+  type ModelInstance,
 } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, expectTypeOf, test, vi } from 'vitest';
-import { canvasIdSchema } from '../ids.ts';
 import { cardPixelSize } from '../layout/world.ts';
 import { BLANK_CARD_SIZE } from '../models/canvas-state.ts';
-import type { ModelInstance } from '../models/model-instance.ts';
 import { createMemoryPage, type MemoryPage } from '../storage/memory-platform.ts';
 import { registerTestCards } from './testing.ts';
 import {

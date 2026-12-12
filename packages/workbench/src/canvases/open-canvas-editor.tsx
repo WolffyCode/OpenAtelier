@@ -1,5 +1,5 @@
-import { formatMessage, type CanvasId } from '@openatelier/sdk';
-import { type WindowEdge, type PlaceMenu, useModelState, useText } from '@openatelier/ui';
+import { formatMessage, type CanvasId, type WindowEdge } from '@openatelier/sdk';
+import { type PlaceMenu, useModelState, useText } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useCanvasCommands, type CanvasLook } from './canvas-actions.ts';

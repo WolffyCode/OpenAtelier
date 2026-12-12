@@ -1,4 +1,4 @@
-import { createChangeNotifier } from '../notifier.ts';
+import { createChangeNotifier } from '@openatelier/sdk';
 import type { StashedWrites, StoragePlatform, WorkbenchStorage } from './platform.ts';
 import {
   EMPTY_BATCH,

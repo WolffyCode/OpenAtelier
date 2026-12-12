@@ -11,17 +11,13 @@ import {
   safeModeContract,
   type PlatformCapabilities,
   type PluginPrefs,
-} from '@openatelier/sdk';
-import {
   avoidContract,
-  componentsContract,
   notificationsContract,
-  overlaysContract,
   settingsEntryContract,
-  shortcutsContract,
   storageContract,
   windowContract,
-} from '@openatelier/ui';
+} from '@openatelier/sdk';
+import { componentsContract, overlaysContract, shortcutsContract } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { CANVAS_COMMANDS } from './canvas/canvas-commands.ts';

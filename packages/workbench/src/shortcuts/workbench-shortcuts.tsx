@@ -4,20 +4,20 @@ import {
   type ShortcutOverrides,
   type ShortcutScope,
   safeModeContract,
+  settingsEntryContract,
+  isSettingsOpenNow,
+  toggleSettingsOrSafeMode,
 } from '@openatelier/sdk';
 import {
   BLOCKING_POPUP,
   isPointerDragging,
-  isSettingsOpenNow,
   overlaysContract,
-  settingsEntryContract,
   shellBinding,
   shortcutsContract,
   ShortcutRoot,
   withEffectiveKeys,
   type CollectScopes,
   type ShortcutsApi,
-  toggleSettingsOrSafeMode,
 } from '@openatelier/ui';
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
 import type { ShortcutCatalogService } from '@openatelier/client-core';

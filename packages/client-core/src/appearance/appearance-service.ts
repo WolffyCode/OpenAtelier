@@ -5,9 +5,9 @@ import {
   type ResolvedAppearance,
   type ThemeKind,
   type ThemeRegistry,
+  createChangeNotifier,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import { createChangeNotifier } from '../notifier.ts';
 import { appearanceStyleText } from './appearance-style.ts';
 import { resolveAppearance } from './resolve-appearance.ts';
 

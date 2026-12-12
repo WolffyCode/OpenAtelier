@@ -1,5 +1,5 @@
+import { createCanvasId, createTabId, isCanvasId } from '@openatelier/sdk';
 import type { CanvasId, TabId } from '@openatelier/sdk';
-import { createCanvasId, createTabId, isCanvasId } from '../ids.ts';
 import type { CanvasSummary } from '../models/canvas-list-model.ts';
 import type { CardState } from '../models/canvas-state.ts';
 import {

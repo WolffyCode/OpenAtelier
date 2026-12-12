@@ -1,9 +1,5 @@
-import {
-  createCardId,
-  createTabId,
-  type JumpFeatureState,
-  type JumpRule,
-} from '@openatelier/client-core';
+import { createCardId, createTabId } from '@openatelier/sdk';
+import { type JumpFeatureState, type JumpRule } from '@openatelier/client-core';
 import type { CardId, OpensDeclaration, TabId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import {

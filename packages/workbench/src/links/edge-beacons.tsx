@@ -7,12 +7,11 @@ import {
   type TabState,
   type WorldRect,
 } from '@openatelier/client-core';
-import { formatMessage, type CardId } from '@openatelier/sdk';
+import { formatMessage, type CardId, avoidContract } from '@openatelier/sdk';
 import {
   Icon,
   useDisplayText,
   useText,
-  avoidContract,
   useAvoid,
   useIsCanvasCovered,
   overlaysContract,

@@ -1,6 +1,6 @@
+import { createChangeNotifier } from '@openatelier/sdk';
 import type { ThemeDefinition, ThemeRegistry } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import { createChangeNotifier } from '../notifier.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 
 /** 主题登记表 `ctx.themes` 的实现（需求 0103）：登记是登记方 fiber 上的副作用，插件卸掉时自动撤掉。 */

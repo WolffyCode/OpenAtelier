@@ -13,9 +13,9 @@ import {
   type PluginMarketView,
   type TopicHandle,
   type WithHost,
+  createChangeNotifier,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import { createChangeNotifier } from '../notifier.ts';
 import { requireGestureIfAsked } from './gesture-rule.ts';
 
 type Methods = typeof pluginsContract.methods;

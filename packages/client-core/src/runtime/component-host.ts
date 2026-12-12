@@ -1,19 +1,16 @@
+import { createModelInstance, type ModelInstance, createChangeNotifier } from '@openatelier/sdk';
 import type { HostId } from '@openatelier/protocol';
 import type {
-  CardId,
   ComponentDefinition,
-  FocusResult,
-  JsonValue,
+  ComponentHostCallbacks,
+  ComponentMountInput,
+  ComponentRelease,
   ModelDefinition,
-  OpenLocation,
-  OpenRequest,
-  OpenResult,
+  MountedComponent,
   TabId,
 } from '@openatelier/sdk';
 import type { Context, Fiber } from 'cordis';
 import { fiberChain } from '../fiber-chain.ts';
-import { createModelInstance, type ModelInstance } from '../models/model-instance.ts';
-import { createChangeNotifier } from '../notifier.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
 import type { RestoredTabState } from '../canvas-storage/tab-state.ts';
@@ -23,19 +20,6 @@ import {
   whenModelReady,
   type TabContent,
 } from './tab-content.ts';
-
-/**
- * 宿主回调（需求 0264）：挂组件的一方（画布的页签、设置里的卡）交给内核的，组件发出的请求交回给它。现在只有打开，
- * 关自己、改标题这几样等第一个用到的组件再加。
- */
-export interface ComponentHostCallbacks {
-  /** 组件的 `ctx.open`：画布上交给打开路由，设置里在右边开下一张。 */
-  readonly open: {
-    request(request: OpenRequest): Promise<OpenResult>;
-    locate(kind: string, target: JsonValue): OpenLocation[];
-    focus(cardId: CardId, tabId: TabId): Promise<FocusResult>;
-  };
-}
 
 /** 组件的内容存在哪（需求 0273）：画布给，页签的内容跟着画布存；设置里的卡不存，不给。 */
 export interface ComponentStorage {
@@ -52,29 +36,11 @@ export interface ComponentStorage {
   isReadOnly(): boolean;
 }
 
-/** {@link ComponentHost.mount} 的参数。 */
-export interface MountInput {
-  /** 这份内容的 id：画布上是页签 id，设置里是卡的内容 id；一个 id 同时只能挂一份。 */
-  readonly tabId: TabId;
-  readonly componentId: string;
+/** {@link ComponentHost.mount} 的参数：挂内容的那几样，内核这边多两样，画布给、设置不给。 */
+export interface MountInput extends ComponentMountInput {
   /** 内容对着哪台主机（需求 0255）：触发插件时请这台带起后台部分；没有就只起前端部分。 */
   readonly hostId?: HostId | undefined;
-  readonly params: JsonValue;
-  readonly host: ComponentHostCallbacks;
   readonly storage?: ComponentStorage | undefined;
-}
-
-/** 怎么撤：`closed` 是关掉了，有存储的等存储写完再销毁模型；`reload` 是整个重读，直接销毁，没写的不写。 */
-export type ComponentRelease = 'closed' | 'reload';
-
-/**
- * 挂上的一份内容：挂的一方只管露没露着和撤掉。按 id 读内容、等建好、重试在 {@link ComponentHost} 上：打开路由、内容区的
- * 「重试」按 id 找，不经挂的一方。
- */
-export interface MountedComponent {
-  /** 露着的模型恢复，没露着的暂停；模型还没建好时记下，建好了照着办。 */
-  setActive(isActive: boolean): void;
-  release(how: ComponentRelease): void;
 }
 
 /** 组件宿主建好时要的东西。 */

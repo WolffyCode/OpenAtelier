@@ -64,7 +64,7 @@ export const shellShortcutsRules = {
 /** 设置入口（角色契约）：担设置的系统插件提供；⌘,、齿轮、画布上「去装插件」都经它找设置。 */
 export const shellSettingsEntryRules = {
   name: 'openatelier.shell/settings-entry',
-  version: '1.0',
+  version: '1.1',
   side: 'page',
   role: 'settings',
   title: { 'zh-CN': '设置入口', en: 'Settings entry' },
@@ -80,18 +80,22 @@ export const shellSettingsEntryRules = {
     openPluginDetail: READ,
     // 只是发「装」再开到确认那一步，真装要在设置里亲手点
     installPlugin: SAFE,
+    // 齿轮此刻在哪，面板从它长出来（过渡：0276 齿轮归设置以后删）
+    reportAnchor: READ,
   },
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 
-/** 组件宿主：画挂着的内容、读建好的模型和组件登记表（需求 0273）。 */
+/** 组件宿主：挂内容、画挂着的内容、读建好的模型和组件登记表（需求 0273、0269）。 */
 export const shellComponentsRules = {
   name: 'openatelier.shell/components',
-  version: '1.0',
+  version: '1.1',
   side: 'page',
   title: { 'zh-CN': '组件宿主', en: 'Component host' },
   allow: SYSTEM_ONLY,
   methods: {
+    mount: SAFE,
+    whenReady: READ,
     render: READ,
     model: READ,
     subscribe: READ,

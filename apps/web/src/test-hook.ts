@@ -1,7 +1,7 @@
+import { type ModelInstance } from '@openatelier/sdk';
 import {
   jumpFeaturesOf,
   type JumpFeatureState,
-  type ModelInstance,
   type PluginTestApis,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';

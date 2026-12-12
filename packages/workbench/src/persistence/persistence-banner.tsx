@@ -1,14 +1,6 @@
+import { type PixelRect, avoidContract, notificationsContract } from '@openatelier/sdk';
 import type { PersistenceStatus, ReadOnlyReason } from '@openatelier/client-core';
-import {
-  type PixelRect,
-  Button,
-  type ButtonVariant,
-  Icon,
-  useText,
-  avoidContract,
-  useAvoid,
-  notificationsContract,
-} from '@openatelier/ui';
+import { Button, type ButtonVariant, Icon, useText, useAvoid } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { usePersistenceStatus } from '../runtime-hooks.ts';

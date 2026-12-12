@@ -9,11 +9,11 @@ import {
   type Context,
   type StartupCanvas,
   type TabId,
+  ReadOnlyError,
 } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import type { CanvasState } from '../models/canvas-state.ts';
-import { ReadOnlyError } from '../models/model-instance.ts';
 import { registerTestCards } from '../runtime/testing.ts';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { TAB_STATE_DEBOUNCE_MS } from './change-tracker.ts';

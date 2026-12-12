@@ -1,4 +1,5 @@
-import { useText, overlaysContract, notificationsContract } from '@openatelier/ui';
+import { notificationsContract } from '@openatelier/sdk';
+import { useText, overlaysContract } from '@openatelier/ui';
 import { useCallback, type MouseEvent } from 'react';
 import { canvasMessages } from './canvas-messages.ts';
 import { isInsideCard } from '../drag/card-element.ts';
