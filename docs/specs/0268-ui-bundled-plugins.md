@@ -176,4 +176,18 @@ plan ──┬──────────────────────
 
 ## 验收记录
 
-（做完填）
+基点 `alpha` `b22aa36b`。
+
+| 验收标准                        | 怎么验的                                                                                                                                                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 现有单测、端到端原样过          | `check:quick` 全过；单测 3127 → 3173 条，没有新的 `skip`、`fixme`；端到端 `tests/e2e/settings`、`tests/e2e/plugins` 43 条全过；Mac 客户端 `test:desktop` 28 条全过                                                         |
+| 安装包里有种子                  | `scripts/release/app-seeds.test.ts`（拷之前核、只拷列的、打包检查照 host 的核法读）；`test:bundled-seeds` 打包检查那一条                                                                                                   |
+| 新装第一次打开（V27）           | `seeds/seed-store.test.ts`（装上、签名不对一个不装、坏一个只跳过、下次补上）；`market/remove-delisted.test.ts`（带着的不移除）；`test:bundled-seeds` 第一步（查更新的地址连不上，等于断网）                                |
+| 软件升级以后第一次打开（V28）   | `seeds/seed-store.test.ts` 的 `seedActionOf` 表和三条整段（更新换上、更新而兼容只记下、不兼容换上记跳过）                                                                                                                  |
+| 打不开时退到自带的              | `store/installed-record.test.ts`「自带的那一版」一组；`ui-groups.test.ts`（`step` 2）；`seeds/seed-store.test.ts`（从种子放回来、核得过；没有那一版只记警告）                                                              |
+| 「装回软件自带的」（V29）       | `seeds/restore-bundled.test.ts`（出卡「装回」、确认后换上记跳过、不下载）；`workbench` 的 `plugin-confirm.test.ts`（按钮字）                                                                                               |
+| 流水线（V30）                   | `plugin-plan.test.ts`（种子 id、没起点标签失败）；`plugin-release.test.ts`「安装包带的插件包」（签了的用这次的、「不用发」取已发布的、一字节不差、签名产物缺了失败）；`publish-beta.test.ts`（作业、条件、上游失败谁不跑） |
+| 撤回前核                        | `withdrawal.test.ts`「撤软件的一版之前核」；`plugin-entries.test.ts`（掉出总清单的算法）                                                                                                                                   |
+| 空壳版                          | `app-seeds.test.ts`（`--without-seeds` 没有 `plugins/`）；`package-app` 两个都没给报错（`seedsOptionOf`）                                                                                                                  |
+| 退回 1.0.0-beta 再升上来（V36） | `pnpm test:bundled-seeds` 一趟全过：新包装上种子 → 放进 0.2.0 → 1.0.0-beta 照常开、两版都在、记录没变 → 再升上来跑 0.2.0、上一个在、自带的记着、没有 `trash-pending`                                                       |
+| 合进 `alpha` 以后软件照常能用   | 种子清单是空的时 `seeds` 作业写空清单；合并门槛和合并后检查                                                                                                                                                                |
