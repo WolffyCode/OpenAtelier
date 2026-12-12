@@ -59,7 +59,8 @@ import {
   waitFor,
 } from './test-app-session.ts';
 import {
-  cachedBetaPackage,
+  CACHED_RELEASES,
+  cachedReleasePackage,
   type CachedTestPackage,
   packageTestApp,
   type TestKeys,
@@ -391,7 +392,7 @@ async function run(): Promise<void> {
       out: join(root, 'build-new'),
       seeds: 'without',
     }).app;
-    const cached = cachedBetaPackage(repository);
+    const cached = cachedReleasePackage(repository, CACHED_RELEASES.firstBeta);
     step(`用缓存里 ${cached.version} 那套钥匙打测试包 ${NEW_BETA_VERSION}`);
     const newBeta = packageTestApp({
       repository,

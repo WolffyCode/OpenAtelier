@@ -1,6 +1,6 @@
 /**
- * `pnpm test:update-install` 用的测试包和钥匙（需求 0226、0249，方案第 6.2 节）：现生成一次性钥匙、照正式流程打测试包；
- * 缓存一个第一次 beta 那个提交打的 0.0.1-beta 测试包，**连同它那套钥匙**。测试包把公钥打进 `app.json`、换包时按运行中
+ * `pnpm test:update-install`、`pnpm test:bundled-seeds` 用的测试包和钥匙（需求 0226、0249、0268，方案第 6.2 节）：现生成一次性钥匙、
+ * 照正式流程打测试包；缓存旧软件那几个提交打的测试包（{@link CACHED_RELEASES}），**连同各自那套钥匙**。测试包把公钥打进 `app.json`、换包时按运行中
  * 那个包的签名身份核新包，只缓存旧包的话，新包和新总清单用的是另一套钥匙，旧包核不过。钥匙都是测试用的，不进仓库、
  * 不进钥匙串、不碰 GitHub，跟正式钥匙无关。
  */
@@ -30,11 +30,28 @@ const COMPLETE_MARKER = 'cached.json';
 const PRIVATE_FILE_MODE = 0o600;
 const PRIVATE_DIRECTORY_MODE = 0o700;
 
-/** 第一次 beta 发的那一版：`app-v0.0.1-beta` 的提交（0233 的合并提交）。 */
-const CACHED_BETA = {
-  version: '0.0.1-beta',
-  commit: 'e86a25f491f20a1d7cbd4fce017c67105e73f987',
-} as const;
+/** 缓存着打的一版旧软件：版本、提交，和那个检出里要构建的依赖（照那时的 `pnpm-workspace.yaml` 的 `allowBuilds`）。 */
+export interface CachedRelease {
+  readonly version: string;
+  readonly commit: string;
+  readonly builtDependencies: readonly string[];
+}
+
+/** 缓存着打的旧软件（每一版连同它那套钥匙）。 */
+export const CACHED_RELEASES = {
+  /** 第一次 beta 发的那一版：`app-v0.0.1-beta` 的提交（0233 的合并提交）。 */
+  firstBeta: {
+    version: '0.0.1-beta',
+    commit: 'e86a25f491f20a1d7cbd4fce017c67105e73f987',
+    builtDependencies: ['esbuild', 'node-pty'],
+  },
+  /** 插件机制骨架那一版：`app-v1.0.0-beta`（需求 0268 的 V36 退回到它再升上来）。 */
+  pluginSkeleton: {
+    version: '1.0.0-beta',
+    commit: '21c94fccdca4bd0450a21174864acbaefded74e6',
+    builtDependencies: ['esbuild'],
+  },
+} as const satisfies Readonly<Record<string, CachedRelease>>;
 
 /** 一套测试钥匙落在目录里的样子：签名配置（公开），p12、口令、清单私钥（权限 600）。 */
 export interface TestKeys {
@@ -194,11 +211,11 @@ function discardCheckout(repository: string, work: string): void {
 }
 
 /**
- * 在 `CACHED_BETA` 那个提交的临时 worktree 里，用一套新钥匙打 0.0.1-beta 测试包，连同钥匙放进 `directory`。
+ * 在 `release` 那个提交的临时 worktree 里，用一套新钥匙打它那一版的测试包，连同钥匙放进 `directory`。
  * 不跑那个检出根上的 prepare（它往共用的 `.git` 里装钩子、改配置）：照那时发布流水线的 build，只构建它放行的两个依赖、
  * vendor，再先下 Electron。
  */
-function buildCachedBeta(repository: string, directory: string): void {
+function buildCachedRelease(repository: string, release: CachedRelease, directory: string): void {
   const environment = environmentWithout(GIT_LOCATION_VARIABLES);
   // 自己的缓存目录，上次做到一半留下的东西不要
   rmSync(directory, { recursive: true, force: true });
@@ -208,12 +225,12 @@ function buildCachedBeta(repository: string, directory: string): void {
   const work = mkdtempSync(join(tmpdir(), 'oa-cached-beta-'));
   const checkout = join(work, 'checkout');
   try {
-    gitIn(repository, ['worktree', 'add', '--detach', checkout, CACHED_BETA.commit]);
+    gitIn(repository, ['worktree', 'add', '--detach', checkout, release.commit]);
     const inCheckout = (command: string, args: readonly string[]): void => {
       execFileSync(command, args, { cwd: checkout, stdio: 'inherit', env: environment });
     };
     inCheckout('pnpm', ['install', '--frozen-lockfile', '--ignore-scripts']);
-    inCheckout('pnpm', ['rebuild', '--recursive', 'esbuild', 'node-pty']);
+    inCheckout('pnpm', ['rebuild', '--recursive', ...release.builtDependencies]);
     inCheckout('pnpm', ['run', 'build:vendor']);
     inCheckout('pnpm', [
       '--filter',
@@ -226,17 +243,14 @@ function buildCachedBeta(repository: string, directory: string): void {
     const built = packageTestApp({
       repository: checkout,
       keys,
-      version: CACHED_BETA.version,
+      version: release.version,
       out: join(work, 'build'),
       seeds: 'before-seeds',
     });
-    execFileSync('ditto', [
-      built.app,
-      join(directory, `${testAppNameOf(CACHED_BETA.version)}.app`),
-    ]);
+    execFileSync('ditto', [built.app, join(directory, `${testAppNameOf(release.version)}.app`)]);
     writeFileSync(
       join(directory, COMPLETE_MARKER),
-      `${JSON.stringify({ ...CACHED_BETA, builtAt: new Date().toISOString() })}\n`,
+      `${JSON.stringify({ ...release, builtAt: new Date().toISOString() })}\n`,
     );
   } finally {
     discardCheckout(repository, work);
@@ -244,21 +258,22 @@ function buildCachedBeta(repository: string, directory: string): void {
 }
 
 /**
- * 缓存着的 0.0.1-beta 测试包和它那套钥匙（本机缓存目录，权限 700）；还没有就现打一个（要几分钟）。以后每次的新包、
+ * 缓存着的 `release` 那一版测试包和它那套钥匙（本机缓存目录，权限 700）；还没有就现打一个（要几分钟）。以后每次的新包、
  * 新总清单都用这套钥匙签，装着它的旧包才认。
  * @throws 打包失败时
  */
-export function cachedBetaPackage(repository: string): CachedTestPackage {
-  const directory = cacheDir(join('test-packages', CACHED_BETA.version));
+export function cachedReleasePackage(
+  repository: string,
+  release: CachedRelease,
+): CachedTestPackage {
+  const directory = cacheDir(join('test-packages', release.version));
   if (!existsSync(join(directory, COMPLETE_MARKER))) {
-    console.log(
-      `\n▶ 缓存里没有 ${CACHED_BETA.version} 测试包，在 ${CACHED_BETA.commit} 上现打一个`,
-    );
-    buildCachedBeta(repository, directory);
+    console.log(`\n▶ 缓存里没有 ${release.version} 测试包，在 ${release.commit} 上现打一个`);
+    buildCachedRelease(repository, release, directory);
   }
   return {
-    app: join(directory, `${testAppNameOf(CACHED_BETA.version)}.app`),
+    app: join(directory, `${testAppNameOf(release.version)}.app`),
     keys: keysIn(join(directory, KEYS_DIRECTORY)),
-    version: CACHED_BETA.version,
+    version: release.version,
   };
 }

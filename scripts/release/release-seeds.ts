@@ -47,7 +47,7 @@ export interface SeedsInput {
 }
 
 /** 一个种子这次带的那一版：产物清单、包的附件名、包的字节。 */
-interface ChosenSeed {
+export interface ChosenSeed {
   readonly manifest: ProductManifest;
   readonly name: string;
   readonly bytes: Buffer;
@@ -124,28 +124,26 @@ function seedOf(chosen: ChosenSeed): SeedPlugin {
 }
 
 /**
- * 定种子、写包、写并签种子清单（plan 里的 `seeds` 一个个来）：这次签了包的用它；这次没构建、或者构建以后「不用发」的，取总清单
- * 里没撤回的最新版。签完用软件认的公钥照 host 的核法读一遍，核不过就失败。回种子清单。
- * @throws 签名 job 没交产物、总清单里没有能用的版本、不是系统插件、接口级别不兼容、下载失败、签好的核不过时
+ * 把定好的几个包写进 `out`，写种子清单（给 `app` 这一版软件）、用清单私钥签，再用软件认的公钥照 host 的核法读一遍，核不过就失败。
+ * `seeds` 作业和打带种子的测试包都走这一份。回种子清单。
+ * @throws 写不了、签好的核不过时
  */
-export async function writeReleaseSeeds(input: SeedsInput): Promise<Seeds> {
+export async function writeSeedsDirectory(input: {
+  readonly out: string;
+  readonly app: string;
+  readonly packages: readonly ChosenSeed[];
+  readonly privateKeyPem: string;
+  readonly publicKey: string;
+}): Promise<Seeds> {
   mkdirSync(input.out, { recursive: true });
-  // 总清单的插件只在有种子要取它时读一次（要下每个插件的产物清单）
-  let published: Promise<PluginCandidate[]> | undefined;
-  const readPublished = (): Promise<PluginCandidate[]> => {
-    published ??= readPublishedPlugins(input);
-    return published;
-  };
-  const plugins: SeedPlugin[] = [];
-  for (const id of input.plan.seeds) {
-    const chosen =
-      (await signedThisTime(input, id)) ??
-      (await latestPublished(input, await readPublished(), id));
-    assertBundlable(chosen);
+  for (const chosen of input.packages) {
     writeFileSync(join(input.out, chosen.name), chosen.bytes);
-    plugins.push(seedOf(chosen));
   }
-  const seeds: Seeds = { format: SEEDS_FORMAT, app: input.plan.app.version, plugins };
+  const seeds: Seeds = {
+    format: SEEDS_FORMAT,
+    app: input.app,
+    plugins: input.packages.map(seedOf),
+  };
   const seedsBytes = jsonFileBytes(seeds);
   writeFileSync(join(input.out, SEEDS_FILE), seedsBytes);
   writeFileSync(join(input.out, SEEDS_SIGNATURE_FILE), signIndex(seedsBytes, input.privateKeyPem));
@@ -154,4 +152,27 @@ export async function writeReleaseSeeds(input: SeedsInput): Promise<Seeds> {
     throw new Error(`签好的种子清单自己核不过：${reading.problem}`);
   }
   return seeds;
+}
+
+/**
+ * 定种子、写包、写并签种子清单（plan 里的 `seeds` 一个个来）：这次签了包的用它；这次没构建、或者构建以后「不用发」的，取总清单
+ * 里没撤回的最新版。回种子清单。
+ * @throws 签名 job 没交产物、总清单里没有能用的版本、不是系统插件、接口级别不兼容、下载失败、签好的核不过时
+ */
+export async function writeReleaseSeeds(input: SeedsInput): Promise<Seeds> {
+  // 总清单的插件只在有种子要取它时读一次（要下每个插件的产物清单）
+  let published: Promise<PluginCandidate[]> | undefined;
+  const readPublished = (): Promise<PluginCandidate[]> => {
+    published ??= readPublishedPlugins(input);
+    return published;
+  };
+  const packages: ChosenSeed[] = [];
+  for (const id of input.plan.seeds) {
+    const chosen =
+      (await signedThisTime(input, id)) ??
+      (await latestPublished(input, await readPublished(), id));
+    assertBundlable(chosen);
+    packages.push(chosen);
+  }
+  return writeSeedsDirectory({ ...input, app: input.plan.app.version, packages });
 }
