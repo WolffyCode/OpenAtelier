@@ -34,8 +34,6 @@ export interface ClientIdentity {
   readonly clientId: ClientId;
   readonly kind: 'window' | 'page' | 'shell';
   readonly version: string;
-  /** 这个窗口是谁（需求 0265）：整页重载还是它，host 按它发界面系统插件的版本组。不是窗口的客户端不给。 */
-  readonly windowId?: string;
 }
 
 /**
@@ -53,6 +51,11 @@ export interface ConnectionPlatform {
 export interface HostConnectionOptions {
   readonly platform: ConnectionPlatform;
   readonly identity: ClientIdentity;
+  /**
+   * 这个窗口是谁（需求 0265）：整页重载还是它，本机 host 按它发界面系统插件的版本组。只放进连本机 host 的 `hello`：页面只跑
+   * 本机 host 的插件，远端的 host 不该为这个窗口记组、等画布。不是窗口的客户端不给。
+   */
+  readonly localWindowId?: string;
 }
 
 // 一帧解析不出来说明两端说的不是一种话：交给调用方断开重连，这里只把它变成「没有这一帧」
@@ -268,6 +271,12 @@ export class HostConnection {
     });
   }
 
+  private windowIdForHello(): { readonly windowId?: string } {
+    const { localWindowId } = this.options;
+    const isLocal = this.endpoint.isLocal === true;
+    return localWindowId === undefined || !isLocal ? {} : { windowId: localWindowId };
+  }
+
   private sendHello(): void {
     const { identity } = this.options;
     this.transport?.send(
@@ -277,7 +286,7 @@ export class HostConnection {
         features: [...PROTOCOL_FEATURE_NAMES],
         credential: this.endpoint.credential,
         clientId: identity.clientId,
-        ...(identity.windowId === undefined ? {} : { windowId: identity.windowId }),
+        ...this.windowIdForHello(),
         client: { kind: identity.kind, version: identity.version },
       } satisfies ClientFrame),
     );

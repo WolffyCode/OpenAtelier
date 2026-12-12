@@ -36,8 +36,8 @@ interface HostIdentity {
 interface HostPluginReport {
   /** 注册表：这台 host 上登记着的插件，`welcome.plugins` 是它的开场整份。 */
   readonly registry: () => RegistryEntry[];
-  /** 这个窗口这次的界面系统插件版本组（需求 0265）。 */
-  readonly uiGroup: (windowId: string) => Promise<UiGroup>;
+  /** 这个窗口这次的界面系统插件版本组（需求 0265）：`clientId` 跟上次一样是重连。 */
+  readonly uiGroup: (windowId: string, clientId: string) => Promise<UiGroup>;
   /** `/plugins/` 路由按它找登记着的版本目录和能回的文件。 */
   readonly files: ServedVersionLookup;
   /** 两侧的插件接口级别：主机内核、客户端内核。 */
@@ -242,7 +242,7 @@ export class Connection {
 
   private async welcome(protocol: number): Promise<void> {
     const { identity, hub, plugins } = this.context;
-    const uiGroup = this.windowId === undefined ? undefined : await plugins.uiGroup(this.windowId);
+    const uiGroup = await this.uiGroupOrNothing();
     if (this.phase !== 'welcoming') {
       return;
     }
@@ -261,6 +261,20 @@ export class Connection {
     this.phase = 'open';
     for (const text of this.earlyFrames.splice(0)) {
       this.receive(text);
+    }
+  }
+
+  // 算不出版本组（读插件仓出错）不赔上整条连接：记一笔，这次 welcome 不带版本组，页面照常连上、照旧由壳子画
+  private async uiGroupOrNothing(): Promise<UiGroup | undefined> {
+    const { windowId, clientId } = this;
+    if (windowId === undefined || clientId === undefined) {
+      return undefined;
+    }
+    try {
+      return await this.context.plugins.uiGroup(windowId, clientId);
+    } catch (error) {
+      this.context.logger.error('%s 的界面插件版本组没算出来：%s', clientId, describeError(error));
+      return undefined;
     }
   }
 

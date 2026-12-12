@@ -110,8 +110,8 @@ function startHosts(
       clientId: clientIdSchema.parse(crypto.randomUUID()),
       kind: 'page',
       version: appVersion,
-      windowId: plugins.windowId,
     },
+    localWindowId: plugins.windowId,
   });
   const config = new ConfigService(root, { hosts, cache: createConfigCache(), pluginTable });
   // 归属跟配置共用同一张身份表：模型里的调用按登记组件的插件算

@@ -104,8 +104,8 @@ export function providePluginsService(
       reportPageStart: async (report, call) => ({
         reload: await plugins.notePageStart(report, call.windowId),
       }),
-      reportFirstFrame: async ({ id, version, generation }, call) => {
-        await plugins.noteFirstFrame(call.windowId, { id, version, generation });
+      reportFirstFrame: async ({ groupId, id, version, generation }, call) => {
+        await plugins.noteFirstFrame(call.windowId, { groupId, id, version, generation });
         return {};
       },
     },

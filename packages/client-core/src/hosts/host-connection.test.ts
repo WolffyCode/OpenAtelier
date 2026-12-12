@@ -145,9 +145,12 @@ describe('握手', () => {
     expect(hosts.list()).toHaveLength(1);
   });
 
-  test('窗口的 hello 带 windowId，welcome 里这个窗口的界面插件版本组记下来（需求 0265）', () => {
+  test('窗口连本机 host 的 hello 带 windowId，welcome 里这个窗口的界面插件版本组记下来（需求 0265）', () => {
     const windowId = 'window-1';
-    const { hosts, peer } = createTestHosts({ identity: { ...TEST_IDENTITY, windowId } });
+    const { hosts, peer } = createTestHosts({
+      endpoint: { ...TEST_ENDPOINT, isLocal: true },
+      localWindowId: windowId,
+    });
     peer.socket().open();
     expect(peer.socket().received[0]).toMatchObject({ t: 'hello', windowId });
     const uiGroup = { groupId: 'group-1', plugins: [], requiredRoles: [], reloadsLeft: 2 };
@@ -155,8 +158,8 @@ describe('握手', () => {
     expect(hosts.get(hostId)?.uiGroup).toEqual(uiGroup);
   });
 
-  test('不是窗口的 hello 不带 windowId；host 没发版本组时是 null', () => {
-    const { hosts, peer } = createTestHosts();
+  test('连远端 host 的 hello 不带 windowId（一审 M2）；host 没发版本组时是 null', () => {
+    const { hosts, peer } = createTestHosts({ localWindowId: 'window-1' });
     peer.socket().open();
     expect(peer.socket().received[0]).not.toHaveProperty('windowId');
     peer.accept();

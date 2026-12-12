@@ -60,7 +60,7 @@ const installedPluginSchema = z.object({
 });
 
 /** 装着的一个插件，见 {@link installedPluginSchema}。 */
-type InstalledPlugin = z.output<typeof installedPluginSchema>;
+export type InstalledPlugin = z.output<typeof installedPluginSchema>;
 
 /** 卸载过的插件：市场里显示「以前装过」用；个人插件的名字、图标只能从这里来。 */
 const uninstalledPluginSchema = z.object({
@@ -232,7 +232,8 @@ function passTrial(draft: InstalledState, event: EventOf<'trial-passed'>): Chang
   return [];
 }
 
-// 第 5 条：页面报这一版在某个窗口起好了。「只有前端部分」由调的一方判断，installed.json 不记插件有几半
+// 第 5 条：页面报这一版在某个窗口起好了（「只有前端部分」、界面系统插件由调的一方判断，installed.json 不记插件有几半）。
+// 转正了就不在试用中：界面系统插件有后台部分时不等后台的 90 秒（需求 0265），这里一起把 trial 删掉
 function provePage(draft: InstalledState, event: EventOf<'page-started'>): Change {
   const plugin = draft.plugins[event.id];
   const isUnprovenCurrent = plugin?.current.version === event.version && !plugin.current.isProven;
@@ -240,6 +241,7 @@ function provePage(draft: InstalledState, event: EventOf<'page-started'>): Chang
     return undefined;
   }
   plugin.current.isProven = true;
+  delete plugin.trial;
   return [];
 }
 

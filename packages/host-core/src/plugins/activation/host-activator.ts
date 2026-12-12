@@ -47,6 +47,8 @@ interface HostActivatorParts {
   readonly record: ((events: readonly StoreEvent[]) => Promise<StoreChange>) | undefined;
   readonly timers: HostTimers;
   readonly logger: Logger;
+  /** 这个插件转正只看页面（界面系统插件，需求 0265）：后台部分起好了也不计 90 秒，等页面报起好、画布报第一帧。 */
+  readonly isProvenByPage: (id: PluginId) => boolean;
 }
 
 // 后台部分第一次跑这一版，撑过这么久才转正（设计第 10.6 节，跟软件「新版 90 秒内报起好」同一个时长）
@@ -109,12 +111,14 @@ export class HostActivator {
   }
 
   /**
-   * 后台部分起好了（第一次起、或者退避重起才起好）：这一代在试用中、还没开始计，就从现在计 90 秒（第 4 条）。
+   * 后台部分起好了（第一次起、或者退避重起才起好）：这一代在试用中、还没开始计，就从现在计 90 秒（第 4 条）。界面系统插件
+   * 不计：转正只看页面（需求 0265）。
    */
   handleStarted(id: PluginId, generation: number): void {
     const trial = this.trials.get(id);
     const isCounting = this.trialTimers.has(id);
-    if (trial === undefined || trial.generation !== generation || isCounting) {
+    const isWaitingForPage = this.parts.isProvenByPage(id);
+    if (trial === undefined || trial.generation !== generation || isCounting || isWaitingForPage) {
       return;
     }
     this.scheduleTrialPass(id, trial.version, generation);

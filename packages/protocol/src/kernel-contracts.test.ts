@@ -19,9 +19,11 @@ describe('内核契约表', () => {
     expect(KERNEL_CONTRACTS.size).toBe(hostSide.length + pageSide.length);
   });
 
-  test('只有设置入口是角色契约；页面侧的都只给系统插件', () => {
-    const roles = [...KERNEL_CONTRACTS.values()].filter((contract) => contract.role === true);
-    expect(roles.map(({ name }) => name)).toEqual(['openatelier.shell/settings-entry']);
+  test('只有设置入口是角色契约，归担设置的那个；页面侧的都只给系统插件', () => {
+    const roles = [...KERNEL_CONTRACTS.values()].filter(({ role }) => role !== undefined);
+    expect(roles.map(({ name, role }) => [name, role])).toEqual([
+      ['openatelier.shell/settings-entry', 'settings'],
+    ]);
     const pageSide = [...KERNEL_CONTRACTS.values()].filter(({ side }) => side === 'page');
     expect(pageSide.every(({ allow }) => allow?.join() === 'system')).toBe(true);
   });

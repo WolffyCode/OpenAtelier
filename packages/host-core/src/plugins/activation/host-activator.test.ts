@@ -57,6 +57,8 @@ function placed(
 interface Fixture {
   readonly targets: Map<string, ActivationTarget>;
   readonly startup?: readonly string[];
+  /** 担着界面角色的（转正只看页面）。 */
+  readonly uiRolePlugins?: readonly string[];
   readonly load?: (id: string) => Promise<LoadOutcome>;
 }
 
@@ -121,6 +123,7 @@ function activatorOf(initial: InstalledState, fixture: Fixture) {
     record,
     timers,
     logger: new CordisContext().logger('plugins'),
+    isProvenByPage: (id) => fixture.uiRolePlugins?.includes(id) === true,
   });
   return { activator, runtime, timers, recorded, steps, started, state: () => state };
 }
@@ -143,6 +146,23 @@ describe('试用和转正', () => {
     expect(state().plugins[CARD]?.trial).toMatchObject({ version: '0.2.0-beta', generation: 1 });
     timers.fire(TRIAL_MS);
     await vi.waitFor(() => expect(state().plugins[CARD]?.current.isProven).toBe(true));
+    expect(state().plugins[CARD]?.trial).toBeUndefined();
+  });
+
+  test('界面系统插件有后台部分：后台起好、满 90 秒也不转正，等页面报起好才转正、试用一起删掉（需求 0265，一审 S8）', async () => {
+    const targets = new Map([[CARD, hostPart('0.2.0-beta')]]);
+    const { activator, timers, state } = activatorOf(
+      placed(emptyInstalled(), { id: CARD, version: '0.2.0-beta' }),
+      { targets, uiRolePlugins: [CARD] },
+    );
+    await activator.activate(CARD);
+    timers.fire(TRIAL_MS);
+    expect(state().plugins[CARD]?.current.isProven).toBe(false);
+    await activator.notePageStart(
+      { id: CARD, version: '0.2.0-beta', generation: 1, outcome: 'started' },
+      true,
+    );
+    expect(state().plugins[CARD]?.current.isProven).toBe(true);
     expect(state().plugins[CARD]?.trial).toBeUndefined();
   });
 
@@ -359,6 +379,7 @@ describe('正常退出（第 7 条）', () => {
       record: undefined,
       timers: new RecordingTimers(),
       logger: new CordisContext().logger('plugins'),
+      isProvenByPage: () => false,
     });
     await activator.activate(CARD);
     await activator.prepareToStop();

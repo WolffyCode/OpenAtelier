@@ -237,14 +237,15 @@ export class PageLoader {
       apply: (outer: Context) => {
         // 身份挂在真的 fiber 上：plugin() 返回的是包了一层 then 的对象，登记表从调用方往上找到的是这个
         this.options.pluginTable.attach(outer.fiber, pluginIdentityOf(entry));
-        // 内核的提供方表也隔开：插件只能经 ctx.services 拿门面，拿不到整张表（需求 0265）
+        // 内核的提供方表、窗口层的登记表也隔开：插件只能经 ctx.services 拿门面、经 ctx.layers 挂根（需求 0265）
         const scope = outer
           .isolate('self')
           .isolate('secrets')
           .isolate('services')
           .isolate('extensions')
           .isolate('layers')
-          .isolate('shellServices');
+          .isolate('shellServices')
+          .isolate('windowLayers');
         scope.provide('self', selfOf(entry));
         scope.provide('secrets', PAGE_SECRETS);
         scope.provide('layers', this.layersOf(outer, entry));

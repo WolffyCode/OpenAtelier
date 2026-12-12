@@ -8,6 +8,7 @@ import {
   wireName,
   type RegistryEntry,
   shellOverlaysRules,
+  shellSettingsEntryRules,
   UI_STEPS,
   type UiGroup,
   type UiRole,
@@ -650,7 +651,7 @@ describe('界面系统插件（需求 0265）', () => {
     expectNoErrors(wired);
   });
 
-  test('ctx.layers：系统插件能挂、每层一个，第二个抛；个人插件调被拒；插件停了跟着撤；拿不到内核的提供方表', async () => {
+  test('ctx.layers：系统插件能挂、每层一个，第二个抛；个人插件调被拒；插件停了跟着撤；拿不到内核的提供方表、窗口层的登记表', async () => {
     const wired = startWired();
     const contexts = new Map<string, Context>();
     const canvas = systemPluginOf(CANVAS_PLUGIN, (ctx) => {
@@ -676,6 +677,7 @@ describe('界面系统插件（需求 0265）', () => {
     expect(() => personalCtx?.layers.mount('panel', () => null)).toThrow('只给系统插件');
     expect(() => personalCtx?.layers.reportFirstFrame()).toThrow('只给系统插件');
     expect(systemCtx?.get('shellServices')).toBeUndefined();
+    expect(personalCtx?.get('windowLayers')).toBeUndefined();
     wired.push([], [CANVAS_PLUGIN]);
     await wired.activator.whenSettled();
     expect(windowLayers.occupantOf('canvas')).toBeUndefined();
@@ -758,6 +760,21 @@ describe('界面系统插件（需求 0265）', () => {
     expect(() =>
       services.get('provider')?.provide(overlays, { closeMenu: () => undefined }),
     ).toThrow('只能提供自己担的角色的角色契约');
+  });
+
+  test('角色契约只给担那个角色的插件：担画布的提供设置入口被拒，担设置的能提供（一审 S3）', async () => {
+    const services = new Map<string, PagePluginContext['services']>();
+    const remember = (key: string) => (ctx: Context) => {
+      services.set(key, Reflect.get(ctx, 'services'));
+    };
+    const { wired } = await startUiGroup(remember('canvas'), remember('settings'));
+    const settingsEntry = pageContractOf<{ close(): void }>(shellSettingsEntryRules);
+    const implementation = { close: () => undefined };
+    expect(() => services.get('canvas')?.provide(settingsEntry, implementation)).toThrow(
+      '只能提供自己担的角色的角色契约',
+    );
+    expect(() => services.get('settings')?.provide(settingsEntry, implementation)).not.toThrow();
+    expect(wired.kernel.shellServices.kernelFacade(settingsEntry).status().state).toBe('online');
   });
 
   test('画布 apply 抛错、host 说换下了：提示一条「画布起不来，换回上一个版本」、整页重载', async () => {

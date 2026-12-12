@@ -1,12 +1,14 @@
 import {
   UI_RELOADS_PER_LAUNCH,
   UI_ROLES,
+  UI_STEPS,
   type PluginDiagnosticInfo,
   type PluginId,
   type UiGroup,
   type UiRole,
 } from '@openatelier/protocol';
 import type { PageStartReport } from './activation/host-activator.ts';
+import type { InstalledPlugin } from './store/installed-record.ts';
 
 /** 现在登记着、担着一个角色的界面系统插件。 */
 export interface RolePlugin {
@@ -18,6 +20,18 @@ export interface RolePlugin {
 
 /** 这个插件这次用的是哪一步：现在用的（0）、上一个（1）、自带的（2）。 */
 export type UiStep = UiGroup['plugins'][number]['step'];
+
+/**
+ * 插件仓里这个插件这次用的是哪一步：记着自动换回过（`fallback`）、也跳过了一版（`skipped`，换回上一个时记）就是上一个。只看
+ * `fallback.now` 不够：上一个再坏、没得退时它变成 `none`，跑的还是上一个。装上新的一版时 `fallback` 清掉。自带的那一步随种子
+ * （需求 0268）。
+ */
+export function uiStepOf(
+  plugin: Pick<InstalledPlugin, 'fallback' | 'skipped'> | undefined,
+): UiStep {
+  const isOnPrevious = plugin?.fallback !== undefined && plugin.skipped !== undefined;
+  return isOnPrevious ? UI_STEPS.previous : UI_STEPS.current;
+}
 
 /** 一个插件的一代：哪个、哪一版、第几代。 */
 type PluginGeneration = Pick<RolePlugin, 'id' | 'version' | 'generation'>;
@@ -37,12 +51,23 @@ export interface UiGroupParts {
   readonly newGroupId: () => string;
 }
 
-/** 一个窗口这一次启动的账：还能整页重载几次、上次发的组、发下去的画布还没报第一帧的那一代。 */
+/** 这个窗口这次发下去的画布走到哪了：在起、起好了（等第一帧）、有了结果（第一帧、起不来、可疑都算）。 */
+type CanvasPhase = 'starting' | 'started' | 'settled';
+
+/**
+ * 一个窗口这一次启动的账：还能整页重载几次；这次加载的组和要组的那条连接（`clientId` 每次整页重载都换，同一个再来是重连）；
+ * 组里的画布走到哪了；这个组批过重载没有。
+ */
 interface WindowRecord {
   reloadsLeft: number;
   group: UiGroup | undefined;
-  awaitingFirstFrame: PluginGeneration | undefined;
+  clientId: string | undefined;
+  canvas: { readonly generation: PluginGeneration; phase: CanvasPhase } | undefined;
+  hasGrantedReload: boolean;
 }
+
+/** 页面报的一次第一帧：哪个组、哪一代。 */
+type FirstFrame = PluginGeneration & { readonly groupId: string };
 
 // 画布那一个画不出第一帧时记进诊断的码
 const NO_FIRST_FRAME = 'no-first-frame';
@@ -59,6 +84,8 @@ function sameGeneration(first: PluginGeneration, second: PluginGeneration): bool
  * 界面系统插件的版本组（需求 0265）：按窗口记这一次启动还能整页重载几次、发下去的画布报没报第一帧。换下哪一版不在这里算：
  * 起不来交给触发器，跟别的系统插件走同一个状态机（换回上一版、记跳过的版本）；这里只看换没换成、这个窗口还有没有重载次数，
  * 回页面要不要整页重载。代码里只有角色名，哪个插件担哪个角色是清单里写的数据。
+ *
+ * 只有这个窗口报了画布起好了，才等它的第一帧：远端的 host 收不到页面的起好（页面只跑本机 host 的插件），断线重连也不重新等。
  */
 export class UiGroups {
   private readonly parts: UiGroupParts;
@@ -69,15 +96,18 @@ export class UiGroups {
   }
 
   /**
-   * 这个窗口这次的版本组：上次发下去的画布一直没报第一帧（浏览器里没有主进程替它计时，卡住以后用户自己重载），先按起不来
-   * 换下它、扣一次重载，再按现在登记着的发。
+   * 这个窗口这次的版本组。同一条连接身份（`clientId`）又来要组是断线重连：原样回上次的组，不判、不扣。新的一次加载：上次
+   * 起好了的画布一直没报第一帧（浏览器里没有主进程替它计时，卡住以后用户自己重载），先按起不来换下它、扣一次重载，再按现在
+   * 登记着的发。
    */
-  async groupFor(windowId: string): Promise<UiGroup> {
+  async groupFor(windowId: string, clientId: string): Promise<UiGroup> {
     const record = this.recordOf(windowId);
-    const missing = record.awaitingFirstFrame;
-    record.awaitingFirstFrame = undefined;
-    if (missing !== undefined && this.isRegistered(missing)) {
-      await this.failRegistered(missing, { code: NO_FIRST_FRAME });
+    if (record.group !== undefined && record.clientId === clientId) {
+      return record.group;
+    }
+    const stuck = record.canvas?.phase === 'started' ? record.canvas.generation : undefined;
+    if (stuck !== undefined && this.isRegistered(stuck)) {
+      await this.failRegistered(stuck, { code: NO_FIRST_FRAME });
       record.reloadsLeft = Math.max(0, record.reloadsLeft - 1);
     }
     const plugins = await Promise.all(
@@ -93,14 +123,17 @@ export class UiGroups {
       requiredRoles: UI_ROLES.filter((role) => roles.has(role)),
       reloadsLeft: record.reloadsLeft,
     };
+    const canvas = plugins.find(({ role }) => role === 'canvas');
     record.group = group;
-    record.awaitingFirstFrame = plugins.find(({ role }) => role === 'canvas');
+    record.clientId = clientId;
+    record.canvas = canvas === undefined ? undefined : { generation: canvas, phase: 'starting' };
+    record.hasGrantedReload = false;
     return group;
   }
 
   /**
-   * 页面报一代前端部分起没起好。版本组里的那几个：画布起好了不算转正（等第一帧），别的起好了就转正；起不来、换下了、这个
-   * 窗口还有重载次数，回 `reload: true` 并扣一次。别的插件照旧交给触发器，不重载。
+   * 页面报一代前端部分起没起好。版本组里的那几个：画布起好了不算转正（从这时起等它的第一帧），别的起好了就转正；起不来、换下了、
+   * 这个窗口还有重载次数，回 `reload: true`。别的插件照旧交给触发器，不重载。
    */
   async noteStart(windowId: string | undefined, report: PageStartReport): Promise<boolean> {
     const record = windowId === undefined ? undefined : this.windows.get(windowId);
@@ -109,37 +142,49 @@ export class UiGroups {
       await this.parts.notePageStart(report);
       return false;
     }
+    const canvas = member.role === 'canvas' ? record.canvas : undefined;
+    if (canvas !== undefined) {
+      canvas.phase = report.outcome === 'started' ? 'started' : 'settled';
+    }
     await this.parts.notePageStart(report, member.role !== 'canvas');
     if (report.outcome === 'started') {
       return false;
     }
-    return this.reloadIfReplaced(record, member);
+    return this.grantReload(record, member);
   }
 
-  /** 页面报画布画出了第一帧：这一代转正，这个窗口不再等它。不是这个窗口这次发的画布不理。 */
-  async noteFirstFrame(windowId: string | undefined, frame: PluginGeneration): Promise<void> {
+  /** 页面报画布画出了第一帧：这一代转正，不再等它。不是这个窗口这次的组、这次的画布（迟到的回执）不理。 */
+  async noteFirstFrame(windowId: string | undefined, frame: FirstFrame): Promise<void> {
     const record = windowId === undefined ? undefined : this.windows.get(windowId);
-    const awaited = record?.awaitingFirstFrame;
-    if (record === undefined || awaited === undefined || !sameGeneration(awaited, frame)) {
+    const canvas = record?.canvas;
+    const isThisGroup = record?.group?.groupId === frame.groupId;
+    if (canvas === undefined || !isThisGroup || !sameGeneration(canvas.generation, frame)) {
       return;
     }
-    record.awaitingFirstFrame = undefined;
-    await this.parts.notePageStart({ ...frame, outcome: 'started' }, true);
+    if (canvas.phase === 'settled') {
+      return;
+    }
+    canvas.phase = 'settled';
+    const { id, version, generation } = frame;
+    await this.parts.notePageStart({ id, version, generation, outcome: 'started' }, true);
   }
 
   /**
-   * Mac 主进程报这个窗口的画布可疑（窗口看得见时 15 秒没报第一帧、渲染进程没响应）：按起不来换下这个窗口在等的画布，回要不要
-   * 整页重载。没在等（已经报过第一帧、这次没有画布）的不理。
+   * Mac 主进程报这个窗口的画布可疑（窗口看得见时 15 秒没报第一帧、渲染进程没响应）：画布还没有结果的话，按起不来换下它，回要不要
+   * 整页重载。已经有结果（报过第一帧、起不来）、这次没有画布的不理。
    */
   async noteSuspect(windowId: string, reason: string): Promise<boolean> {
     const record = this.windows.get(windowId);
-    const awaited = record?.awaitingFirstFrame;
-    if (record === undefined || awaited === undefined || !this.isRegistered(awaited)) {
+    const canvas = record?.canvas;
+    if (record === undefined || canvas === undefined || canvas.phase === 'settled') {
       return false;
     }
-    record.awaitingFirstFrame = undefined;
-    await this.failRegistered(awaited, { code: reason });
-    return this.reloadIfReplaced(record, awaited);
+    canvas.phase = 'settled';
+    if (!this.isRegistered(canvas.generation)) {
+      return false;
+    }
+    await this.failRegistered(canvas.generation, { code: reason });
+    return this.grantReload(record, canvas.generation);
   }
 
   private recordOf(windowId: string): WindowRecord {
@@ -150,7 +195,9 @@ export class UiGroups {
     const record: WindowRecord = {
       reloadsLeft: UI_RELOADS_PER_LAUNCH,
       group: undefined,
-      awaitingFirstFrame: undefined,
+      clientId: undefined,
+      canvas: undefined,
+      hasGrantedReload: false,
     };
     this.windows.set(windowId, record);
     return record;
@@ -164,14 +211,20 @@ export class UiGroups {
     return this.parts.notePageStart({ ...plugin, outcome: { failed } }, false);
   }
 
-  // 换下了（登记着的已经不是这一代）才值得重载：没有上一个可退时重载一次还是它，白重载。整页重载是有序的，不再等它的第一帧
-  private reloadIfReplaced(record: WindowRecord, failed: PluginGeneration): boolean {
+  /**
+   * 一个起不来以后要不要整页重载。这个组已经批过一次（同一次加载里几个一起坏）：页面本来就要重载，回 `true`、不再扣。没批过：
+   * 换下了（登记着的已经不是这一代）、还有次数才批，扣一次；没有上一个可退时重载一次还是它，白重载。
+   */
+  private grantReload(record: WindowRecord, failed: PluginGeneration): boolean {
+    if (record.hasGrantedReload) {
+      return true;
+    }
     const isReplaced = !this.isRegistered(failed);
     if (!isReplaced || record.reloadsLeft === 0) {
       return false;
     }
     record.reloadsLeft -= 1;
-    record.awaitingFirstFrame = undefined;
+    record.hasGrantedReload = true;
     return true;
   }
 }

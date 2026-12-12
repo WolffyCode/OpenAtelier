@@ -40,7 +40,7 @@
 - [ ] 界面系统插件「试用中 → 转正」看上面的「起好了」，不看后台的 90 秒。
 - [ ] 软件「起好了」的发送点挪到内核页面根第一次提交（含只出安全模式页的情况），加本机 host 起好。
 - [ ] 页面侧 `provide`：只有系统插件能调，别的抛「没有这项权限」；系统插件不能 `provide` `openatelier.shell/*`，标了 `role` 的角色契约除外；页面侧和 host 侧同名、两个系统插件页面侧同名，注册时就拒；打包检查拒非系统插件写 `side: page`。（单测）
-- [ ] 插件拿到的 `ctx` 上 `ctx.get('shellServices')` 拿不到提供方表，只能经 `ctx.services.use` 拿门面（0264 审核 S2）。（单测）
+- [ ] 插件拿到的 `ctx` 上 `ctx.get('shellServices')`、`ctx.get('windowLayers')` 都拿不到，只能经 `ctx.services.use` 拿门面、经 `ctx.layers` 挂根（0264 审核 S2、0265 一审 S1）。（单测）
 - [ ] `layers`：画布层、侧边栏层、整窗面板层，每层只收一个，第二个抛「这一层已经有人了」；非系统插件调被拒。（单测）
   - 每一层套内核自己的错误边界，`render()` 在内核的树里调：插件的根跟着内核的 context（语言、外观、快捷键作用域）走，一层画不出来只换掉这一层。
   - 面板层有人时画布层整块 `inert`，面板撤掉后焦点回到打开前的元素；焦点在 `mount()` 被调那一刻记下，不在 effect 里记（插件的 `autoFocus` 在提交时就把焦点挪走了）。
@@ -60,10 +60,10 @@
 
 ```ts
 // packages/protocol/src/frames.ts
-// hello 多一项：这个窗口是谁。页面放在 sessionStorage 里，整页重载还是它，新开的窗口是新的
-hello.windowId: string;
+// hello 多一项：这个窗口是谁。页面放在 sessionStorage 里，整页重载还是它，新开的窗口是新的；只发给本机 host
+hello.windowId?: string;
 
-// welcome 多一项（host 当数据下发，页面代码不写插件 id）。每台 host 都发，页面只读本机 host 的；没有带角色的插件时 plugins 是空的
+// welcome 多一项（host 当数据下发，页面代码不写插件 id）。只发给带 windowId 的连接，也就是本机 host；没有带角色的插件时 plugins 是空的
 welcome.uiGroup: {
   groupId: string;
   plugins: { id: string; version: string; generation: number;
@@ -77,7 +77,10 @@ welcome.uiGroup: {
 reportFirstFrame({ groupId, id, version, generation })
 ```
 
-- **按窗口记**：host 按连接上的 `windowId` 记这个窗口的组（每个角色的 `step`、`reloadsLeft`、上次发的画布有没有回执）。窗口凭据是整个应用一份（`apps/host/src/launcher.ts:354`），`clientId` 每次整页重载都换（`apps/web/src/main.tsx` 里 `crypto.randomUUID()`），都不能当窗口的键，所以 `hello` 加 `windowId`。`reportPageStart`、`reportFirstFrame` 不用再带窗口：host 从这条连接的 `hello` 认。
+- **按窗口记**：host 按连接上的 `windowId` 记这个窗口的组（每个角色的 `step`、`reloadsLeft`、上次发的画布有没有回执）。窗口凭据是整个应用一份（`apps/host/src/launcher.ts:354`），`clientId` 每次整页重载都换（`apps/web/src/main.tsx` 里 `crypto.randomUUID()`），都不能当窗口的键，所以 `hello` 加 `windowId`。`reportPageStart`、`reportFirstFrame` 不用再带窗口：host 从这条连接的 `hello` 认。`windowId` 只放进连本机 host 的 `hello`（`HostConnectionOptions.localWindowId`）：页面只跑本机 host 的插件，远端 host 不该为这个窗口记组、等画布（一审 M2）。
+- **重连**：同一个窗口、同一个 `clientId` 又来要组是断线重连，host 原样回上次的组，不判、不扣、不换 `groupId`；`clientId` 变了才是一次新的加载（一审 M1）。
+- **一个组最多扣一次重载**：同一次加载里几个插件一起坏，第一个批了重载以后，别的照样换下、回 `reload: true`，不再扣（一审 M3）。
+- **算不出组不断连接**：读插件仓出错时记一笔，这次 `welcome` 不带 `uiGroup`，页面照常连上（一审 S2）。
 - **角色从哪来**：host 从登记着的插件的产物清单读 `uiRole`（源清单新加的字段，只有 `kind: system` 的能写，别的写了打包、装的时候就拒）；从 `seeds.json`、总清单的 `role` 读随 0268。
 - **`step` 怎么算**：换下哪一版沿用 host 现成的状态机（`installed-record.ts` 的 `fail` → `fallBack`：系统插件起不来换回上一版、记跳过的版本、删掉坏的那份），这一份不另写一份。`step` 从插件仓里记的 `fallback` 算：换回过（`fallback.now` 是 `previous`）就是 1，别的是 0；「自带的」那一步（2）随 0268 的种子。
 - **`requiredRoles`**：这一份由 host 按装着的、带角色的系统插件算；从 `seeds.json`、总清单的 `role` 算随 0268。
@@ -87,12 +90,13 @@ reportFirstFrame({ groupId, id, version, generation })
 
 - **`startup` 触发**：`isPageCondition`（`packages/protocol/src/plugin-manifest.ts:413`）现在只认 `component:`、`extension:`；`activationOf`（同文件 `:432`）已经给每个系统插件写了 `startup`，只是页面不认。这一份让页面认它：触发器（`packages/client-core/src/plugins/page-activator.ts`）登记完本机 host 的注册表（`sync()`）以后触发 `startup`，并行起。现在唯一的系统插件 `openatelier.demo-service` 只有后台部分，所以页面上没有谁因此多起。
 - **角色插件**：`uiGroup` 里的插件照样走加载器（10 秒超时、领号作废、`reportPageStart` 都是现成的，`packages/client-core/src/plugins/page-loader.ts`），多的是：结果出来以后按角色决定「提示 + 整页重载」还是「照常开、只缺它」；作废时撤掉它挂的层和 `provide`（这些挂在插件的 fiber 上，fiber 停掉跟着撤）。
-- **页面侧 `provide`**：`PagePluginContext.services.provide(契约, 实现)`。页面侧契约的形状照 0264（规则加接口类型，门面就是接口）。0264 的 `ShellServices.provide` 只收 `KERNEL_CONTRACTS` 里 `side: 'page'` 的（`packages/client-core/src/plugins/shell-services.ts`），这一份让它也收：系统插件给的角色契约（`role: true`）、系统插件自己名下的页面侧服务（清单 `provides.services` 里 `side: 'page'` 的）。同名核三处：内核表、本机 host 的服务表（`welcome.services`）、已经有人提供的。
-- **把提供方表从插件的 ctx 上藏起来**（0264 审核 S2）：加载器给每个插件建隔离上下文时（`page-loader.ts` 的 `outer.isolate('self')…`）多隔离一个 `shellServices`，插件 `ctx.get('shellServices')` 拿到的是空；服务中介照旧从根上取（`page-plugins.ts` 里 `shell: () => root.get('shellServices')`），门面不受影响。根上别的服务（`hosts`、`pluginTable`、`pluginMarket` 等）插件也能 `ctx.get`，属于同一类「不是安全边界」，不在 S2 范围里，这一份不动。
+- **页面侧 `provide`**：`PagePluginContext.services.provide(契约, 实现)`。页面侧契约的形状照 0264（规则加接口类型，门面就是接口）。0264 的 `ShellServices.provide` 只收 `KERNEL_CONTRACTS` 里 `side: 'page'` 的（`packages/client-core/src/plugins/shell-services.ts`），这一份让它也收：担着那个角色的系统插件给的角色契约（`KERNEL_CONTRACTS` 的 `role` 从 0264 的 `true` 改成写角色名，比如设置入口是 `settings`，这样能核「是不是自己担的那个角色」，一审 S3）、系统插件自己名下的页面侧服务（清单 `provides.services` 里 `side: 'page'` 的）。同名核三处：内核表、本机 host 的服务表（`welcome.services`）、已经有人提供的。
+- **把提供方表从插件的 ctx 上藏起来**（0264 审核 S2）：加载器给每个插件建隔离上下文时（`page-loader.ts` 的 `outer.isolate('self')…`）多隔离 `shellServices`、`windowLayers`（后一个是这一份新加的根服务，一审 S1），插件 `ctx.get` 拿到的是空；服务中介照旧从根上取（`page-plugins.ts` 里 `shell: () => root.get('shellServices')`），门面不受影响。根上别的服务（`hosts`、`pluginTable`、`pluginMarket` 等）插件也能 `ctx.get`，属于同一类「不是安全边界」，不在 S2 范围里，这一份不动。
 - **`layers`**：`ctx.layers.mount(layer, render)`，内核在 `Workbench` 里画三个空层，交回的元素由内核挂在自己的树上，插件不 `createRoot`（技术验证 `spike/ui-framework-p6` 验过：同一份 React、context 穿得过来）。
 - **整页重载**：报了 `failed` 以后等 host 的回答再定：`reportPageStart` 原来回空，这一份让它回 `{ reload: boolean }`（是这个窗口组里的、host 换下了它、`reloadsLeft` 还有才是 `true`），页面照它出提示、停 1.5 秒让用户看清、`location.reload()`。加载器不等这个回答就出结果（插件表的状态照旧马上变），回答作为 `Promise` 带在起不来的结果里，只有版本组等它。不重载时按角色走：画布交给安全模式页（0267 画），别的照常开。这样「没有上一个」时不白重载一次，页面也不用自己算。
-- **第一帧回执**：插件调 `ctx.layers.reportFirstFrame()`，内核只认组里担画布的那一代、只认一次；`document.hidden` 时画布 `apply` 完内核直接替它报。Mac 主进程从页面说「在等画布」起、只在窗口看得见时计 15 秒。
-- **已知的边角**：页面没重载、只是跟 host 断线重连时，host 也会按「上次发的画布没回执」判；正常第一帧在百毫秒内就到，只有重连恰好落在画布起来的那一下才会误判。
+- **第一帧回执**：插件调 `ctx.layers.reportFirstFrame()`，内核只认组里担画布的那一代、只认一次；`document.hidden` 时画布 `apply` 完内核直接替它报。host 只在这个窗口报了画布起好了以后才等它的第一帧，回执带的 `groupId` 不是这次的组就当迟到的作废（一审 M1、S4）。
+- **15 秒从哪算起**（一审 S6，维护者认了）：原定从内核页面根第一次提交算；实现是从页面拿到带画布的版本组、告诉主进程「在等画布」起算，只在窗口看得见时计。比原定的宽，也把本机 host 起不来的那一段排除在外。
+- **界面系统插件转正只看页面**：有后台部分的也一样，后台起好了不计 90 秒，页面报起好（画布报第一帧）才转正、试用一起删掉（一审 S8）。
 - **`page.js` 取法**：选 `HEAD`。入口现在先 `fetch` 整个取一遍再 `import`（`apps/web/src/main.tsx` 的 `isReachable`），改成 `fetch(url, { method: 'HEAD' })`。不选「直接 `import` 按失败原因分」：Chromium 里取不到和 404 都只抛一个 `TypeError`（「Failed to fetch dynamically imported module」），跟模块求值抛的 `TypeError` 只能靠比消息分，不稳。
 
 ### Mac 主进程
@@ -130,16 +134,18 @@ reportFirstFrame({ groupId, id, version, generation })
 
 ### 留给后面的
 
-| 什么                                                                                                                 | 哪一份               |
-| -------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| 安全模式页本身、以安全模式启动                                                                                       | 0267                 |
-| 端到端测试 host 夹具（重载后重新加 host）                                                                            | 0266                 |
-| `seeds.json`、总清单条目的 `role`，`requiredRoles` 从种子和总清单算                                                  | 0268                 |
-| 界面系统插件更新走「重新载入界面」、官方插件照旧热换（V8）                                                           | 0269 起有真插件时验  |
-| 「起好了」跟画布分开在打包上验（V35 打包那半）                                                                       | 0269 起              |
-| 面板盖着时不分发画布命令真正生效                                                                                     | 0270                 |
-| `claimChromeSlot`                                                                                                    | 0275                 |
-| 原型分支 `spike/ui-framework-p5`、`spike/ui-framework-p6` 删掉（本地、远端，连同 worktree `OpenAtelier-spike-uifw`） | 0265 合进 alpha 以后 |
+| 什么                                                                                                                 | 哪一份                 |
+| -------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| 安全模式页本身、以安全模式启动                                                                                       | 0267                   |
+| 端到端测试 host 夹具（重载后重新加 host）                                                                            | 0266                   |
+| `seeds.json`、总清单条目的 `role`，`requiredRoles` 从种子和总清单算                                                  | 0268                   |
+| 界面系统插件更新走「重新载入界面」、官方插件照旧热换（V8）                                                           | 0269 起有真插件时验    |
+| 「起好了」跟画布分开在打包上验（V35 打包那半）                                                                       | 0269 起                |
+| 面板盖着时不分发画布命令真正生效                                                                                     | 0270                   |
+| `claimChromeSlot`                                                                                                    | 0275                   |
+| 画布可疑、host 回「不重载」时，主进程告诉页面交给安全模式页；可疑而重载窗口时先出一句提示（一审 S5）                 | 0267                   |
+| 插件的 `ctx` 改成只放行白名单里的根服务（`hosts`、`pluginTable`、`pluginMarket` 这一份还拿得到）                     | 以后（主对话记进方案） |
+| 原型分支 `spike/ui-framework-p5`、`spike/ui-framework-p6` 删掉（本地、远端，连同 worktree `OpenAtelier-spike-uifw`） | 0265 合进 alpha 以后   |
 
 ## 验收记录
 
@@ -156,7 +162,7 @@ reportFirstFrame({ groupId, id, version, generation })
 | 界面系统插件转正看「起好了」                                                                                    | `ui-groups.test.ts`「画布起好了不算转正、等第一帧；设置起好了就转正」                                                                                                                                                         |
 | 软件「起好了」挪到内核页面根第一次提交                                                                          | `install-outcome.test.ts`「等内核页面的根提交了才写起好标记」；Mac 客户端三组                                                                                                                                                 |
 | 页面侧 `provide` 的规矩、打包检查拒非系统插件 `side: page`                                                      | `page-activator.test.ts`「页面侧 provide」；`plugin-manifest.test.ts`（非系统插件担角色、写页面侧服务、两侧同名都拒）                                                                                                         |
-| 插件的 `ctx` 拿不到内核提供方表                                                                                 | `page-activator.test.ts`「ctx.layers」那条里 `ctx.get('shellServices')` 是空                                                                                                                                                  |
+| 插件的 `ctx` 拿不到内核提供方表                                                                                 | `page-activator.test.ts`「ctx.layers」那条里 `ctx.get('shellServices')`、`ctx.get('windowLayers')` 都是空                                                                                                                     |
 | `layers` 每层一个、非系统插件被拒；错误边界、context、`inert`、焦点                                             | `window-layers.test.ts`（client-core 四条）；`window-layers.test.tsx`（workbench 三条）；`page-activator.test.ts`「ctx.layers」                                                                                               |
 | 面板盖着时画布命令的判断位置                                                                                    | 内核的 `coveredCanvasScope`，设置开着、面板层有人时都放这一层；0270 换成内核分发自己判断                                                                                                                                      |
 | `page.js` 改 `HEAD`，Mac 主进程转发带上方法                                                                     | `app-protocol.test.ts`「请求方法原样带上」；端到端全量走 `HEAD`                                                                                                                                                               |

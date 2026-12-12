@@ -46,7 +46,7 @@ import { HostRegistrar } from './registration/host-registrar.ts';
 import type { RepoPluginSource } from './repo-candidate.ts';
 import type { PluginDataLocators } from './store/disk-effects.ts';
 import type { PluginStore } from './store/plugin-store.ts';
-import { UiGroups, type RolePlugin, type UiStep } from './ui-groups.ts';
+import { UiGroups, uiStepOf, type RolePlugin, type UiStep } from './ui-groups.ts';
 
 /** 插件仓（这次读得出时才有）：记试用、起不来要它，系统插件换回上一版时从它读那一版。 */
 export interface PluginServiceStore {
@@ -210,6 +210,7 @@ export class PluginService {
         store === undefined ? undefined : (events) => store.store.apply(events, store.dataLocators),
       timers: parts.timers,
       logger: this.logger,
+      isProvenByPage: (id) => this.rolePlugins().some((plugin) => plugin.id === id),
     });
     this.uiGroups = new UiGroups({
       rolePlugins: () => this.rolePlugins(),
@@ -401,15 +402,20 @@ export class PluginService {
     return this.uiGroups.noteStart(windowId, report);
   }
 
-  /** 这个窗口这次的界面系统插件版本组（`welcome.uiGroup`，需求 0265）。 */
-  uiGroupFor(windowId: string): Promise<UiGroup> {
-    return this.uiGroups.groupFor(windowId);
+  /** 这个窗口这次的界面系统插件版本组（`welcome.uiGroup`，需求 0265）：`clientId` 跟上次一样是重连，回上次的组。 */
+  uiGroupFor(windowId: string, clientId: string): Promise<UiGroup> {
+    return this.uiGroups.groupFor(windowId, clientId);
   }
 
   /** 页面报这个窗口的画布画出了第一帧（需求 0265）。 */
   noteFirstFrame(
     windowId: string | undefined,
-    frame: { readonly id: PluginId; readonly version: string; readonly generation: number },
+    frame: {
+      readonly groupId: string;
+      readonly id: PluginId;
+      readonly version: string;
+      readonly generation: number;
+    },
   ): Promise<void> {
     return this.uiGroups.noteFirstFrame(windowId, frame);
   }
@@ -432,14 +438,13 @@ export class PluginService {
     });
   }
 
-  // 插件仓里记着自动换回过，这次用的就是上一个；仓库插件、插件仓读不出时都当现在用的。自带的那一步随种子（需求 0268）
+  // 仓库插件、插件仓读不出时都当现在用的
   private async stepOf(id: PluginId): Promise<UiStep> {
     const store = this.parts.store;
     if (store === undefined) {
       return UI_STEPS.current;
     }
-    const { state } = await store.store.read();
-    return state.plugins[id]?.fallback?.now === 'previous' ? UI_STEPS.previous : UI_STEPS.current;
+    return uiStepOf((await store.store.read()).state.plugins[id]);
   }
 
   /** 注册表：这台 host 上登记着的插件（装着、启用、没被安全模式挡住的），按候选的顺序。 */

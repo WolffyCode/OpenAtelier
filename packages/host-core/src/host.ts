@@ -488,7 +488,7 @@ async function startTestServices(
 function pluginReportOf(plugins: PluginService, isSafeMode: boolean): ServerContext['plugins'] {
   return {
     registry: () => plugins.registry(),
-    uiGroup: (windowId) => plugins.uiGroupFor(windowId),
+    uiGroup: (windowId, clientId) => plugins.uiGroupFor(windowId, clientId),
     files: (id, version, generation) => plugins.registeredFiles(id, version, generation),
     api: PLUGIN_API_LEVELS,
     isSafeMode,

@@ -127,6 +127,75 @@ describe('打插件包（需求 0241）', () => {
   );
 
   test(
+    '界面系统插件在页面侧 provide：自己 side: page 的服务记进产物清单（契约描述照页面侧的规则），角色契约不记（需求 0265，一审 S9）',
+    async () => {
+      const id = 'openatelier.test-page-provide';
+      const pageCode = [
+        'const RULES = {',
+        "  version: '1.0',",
+        "  side: 'page',",
+        "  allow: ['system'],",
+        "  methods: { count: { risk: 'read' } },",
+        '  topics: {},',
+        '};',
+        'export function apply(ctx: any): void {',
+        `  ctx.services.provide({ ...RULES, name: '${id}/canvases', title: '画布' }, { count: () => 1 });`,
+        "  ctx.services.provide({ ...RULES, name: 'openatelier.shell/settings-entry', title: '设置入口' }, { count: () => 1 });",
+        '}',
+        '',
+      ].join('\n');
+      const manifest = {
+        formatVersion: 2,
+        id,
+        kind: 'system',
+        uiRole: 'settings',
+        name: { 'zh-CN': '页面侧提供', en: 'Page provide' },
+        categories: ['dev'],
+        provides: {
+          services: [
+            {
+              name: `${id}/canvases`,
+              version: '1.0',
+              side: 'page',
+              title: { 'zh-CN': '画布', en: 'Canvases' },
+            },
+          ],
+        },
+      };
+      const result = await packagePlugin(
+        request(
+          plugin({
+            manifest,
+            files: { 'src/page/index.ts': pageCode },
+            exports: { '.': './src/page/index.ts' },
+          }),
+        ),
+      );
+      if (!result.publish) {
+        throw new Error('应该出包');
+      }
+      const product = productManifestSchema.parse(
+        JSON.parse(readFileSync(result.manifestFile, 'utf8')),
+      );
+      expect(product.uiRole).toBe('settings');
+      expect(product.registrations.services).toEqual([
+        expect.objectContaining({
+          name: `${id}/canvases`,
+          side: 'page',
+          contract: {
+            name: `${id}/canvases`,
+            version: '1.0',
+            allow: ['system'],
+            methods: { count: { risk: 'read' } },
+            topics: {},
+          },
+        }),
+      ]);
+    },
+    BUILD_TEST_MS,
+  );
+
+  test(
     '包里没有注释、没有 sourcemap，共享模块没打进去',
     async () => {
       const result = await packagePlugin(request(plugin()));

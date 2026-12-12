@@ -282,7 +282,7 @@ export function createTestHosts(
   options: {
     readonly endpoint?: HostEndpoint;
     readonly root?: Context;
-    readonly identity?: ClientIdentity;
+    readonly localWindowId?: string;
   } = {},
 ): TestHosts {
   const scheduler = createManualScheduler();
@@ -294,7 +294,8 @@ export function createTestHosts(
       afterDelay: (delayMs, callback) => scheduler.afterDelay(delayMs, callback),
       now: () => scheduler.now(),
     },
-    identity: options.identity ?? TEST_IDENTITY,
+    identity: TEST_IDENTITY,
+    ...(options.localWindowId === undefined ? {} : { localWindowId: options.localWindowId }),
   });
   const removeEndpoint = hosts.add(options.endpoint ?? TEST_ENDPOINT);
   return { root, hosts, peer, scheduler, removeEndpoint };

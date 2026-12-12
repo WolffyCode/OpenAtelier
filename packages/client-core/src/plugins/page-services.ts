@@ -9,6 +9,7 @@ import {
   type ServiceContractRules,
   type ServiceStatus,
   type TopicSpec,
+  type UiRole,
 } from '@openatelier/protocol';
 import {
   facadeStatusOf,
@@ -169,7 +170,7 @@ export class PageServices {
     }
     const kernel = KERNEL_CONTRACTS.get(name);
     if (kernel !== undefined) {
-      this.assertRoleContract(id, name, kernel.role === true);
+      this.assertRoleContract(id, name, kernel.role);
     } else {
       this.assertOwnPageService(id, name);
     }
@@ -180,12 +181,12 @@ export class PageServices {
     return shell.providePlugin(contract, implementation);
   }
 
-  // 角色契约由担着角色的系统插件提供：内核别的服务插件不能顶
-  private assertRoleContract(id: PluginId, name: string, isRoleContract: boolean): void {
-    const isInGroup = (this.parts.hosts()?.local()?.uiGroup?.plugins ?? []).some(
-      (member) => member.id === id,
+  // 角色契约由担着那个角色的系统插件提供（看本机 host 发的版本组）：内核别的服务、别的角色的契约，插件都不能顶
+  private assertRoleContract(id: PluginId, name: string, role: UiRole | undefined): void {
+    const isMyRole = (this.parts.hosts()?.local()?.uiGroup?.plugins ?? []).some(
+      (member) => member.id === id && member.role === role,
     );
-    if (!isRoleContract || !isInGroup) {
+    if (role === undefined || !isMyRole) {
       throw refused(`${name} 是内核的服务：插件只能提供自己担的角色的角色契约（插件 ${id}）`);
     }
   }

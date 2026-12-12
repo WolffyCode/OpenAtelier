@@ -138,7 +138,7 @@ function sharedMembers(side: RecordedSide, input: RecordInput, recording: Mutabl
       provide: (contract: unknown) => {
         const described = describeContract(contract);
         // 角色契约（内核的、标了 role）不是插件自己名下的服务：谁能提供看清单的 uiRole，不进 provides.services（需求 0265）
-        if (KERNEL_CONTRACTS.get(described.name)?.role !== true) {
+        if (KERNEL_CONTRACTS.get(described.name)?.role === undefined) {
           recording.services.push(described);
         }
         return { setCapability: UNSUBSCRIBE, withdraw: UNSUBSCRIBE };
