@@ -37,14 +37,8 @@ import {
   type PlatformCapabilities,
   type TabId,
 } from '@openatelier/sdk';
-import {
-  captureDocumentFocus,
-  LocaleProvider,
-  TextArea,
-  useModelState,
-  webView,
-  type ViewProps,
-} from '@openatelier/ui';
+import { captureDocumentFocus } from './focus-return.ts';
+import { LocaleProvider, TextArea, useModelState, webView, type ViewProps } from '@openatelier/ui';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { preferReducedMotion } from '@openatelier/testkit/dom';

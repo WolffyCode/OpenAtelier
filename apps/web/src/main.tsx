@@ -22,10 +22,10 @@ import {
   type KeyboardSettings,
   type Locale,
 } from '@openatelier/sdk';
-import { captureDocumentFocus } from '@openatelier/ui';
 import '@openatelier/ui/theme.css';
 import {
   firstCanvasOf,
+  captureDocumentFocus,
   installSystemSettings,
   unreadableCanvasOf,
   type AppUpdateActions,

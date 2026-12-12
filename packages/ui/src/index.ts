@@ -16,7 +16,6 @@ export {
   type WindowEdge,
 } from './edge-popover.ts';
 export { RenderErrorBoundary, type RenderErrorBoundaryProps } from './error-boundary.tsx';
-export { captureDocumentFocus } from './focus-return.ts';
 export { LocaleProvider, useDisplayText, useLocale, useText } from './i18n.tsx';
 export {
   hasIcon,
