@@ -135,11 +135,17 @@ async function publishSignedIndex(
   );
 }
 
-/** 起一个假 GitHub 当插件市场，总清单用测试钥匙签。 */
-export async function startPluginMarket(): Promise<PluginMarket> {
+/**
+ * 起一个假 GitHub 当插件市场，总清单用测试钥匙签。`signingKeyPem` 换一把钥匙签（打测试包那套钥匙：装着测试包的 host 只认它，
+ * 需求 0259 的打包端到端），不给就用这个测试进程的那把。
+ */
+export async function startPluginMarket(
+  options: { readonly signingKeyPem?: string } = {},
+): Promise<PluginMarket> {
   const fake = await startFakeGitHubReleases(RELEASE_REPOSITORY);
   const scratch = await mkdtemp(join(tmpdir(), 'oa-plugin-market-'));
-  await writeFile(join(scratch, 'signing-key.pem'), TEST_SIGNING_KEY_PEM, { mode: KEY_FILE_MODE });
+  const signingKeyPem = options.signingKeyPem ?? TEST_SIGNING_KEY_PEM;
+  await writeFile(join(scratch, 'signing-key.pem'), signingKeyPem, { mode: KEY_FILE_MODE });
   let index = EMPTY_INDEX;
   // 每个插件现在这一版的 release tag（总清单里插件那一格是 unknown，这里自己记）
   const tags = new Map<string, string>();
