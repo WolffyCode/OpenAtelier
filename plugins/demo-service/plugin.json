@@ -7,8 +7,8 @@
     "en": "Demo service"
   },
   "description": {
-    "zh-CN": "验证插件机制用的系统插件，验完撤下",
-    "en": "A system plugin for trying out the plugin mechanism; removed after the trial"
+    "zh-CN": "验证插件机制用的系统插件（第二版），验完撤下",
+    "en": "A system plugin for trying out the plugin mechanism (second build); removed after the trial"
   },
   "icon": "flask-conical",
   "categories": ["dev"],
