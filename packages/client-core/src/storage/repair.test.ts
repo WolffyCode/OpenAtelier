@@ -304,6 +304,15 @@ describe('坏数据的修复', () => {
     ]);
   });
 
+  test('页签带的主机（需求 0255）照样读回来；没有主机的旧页签照常读出、不清', () => {
+    const hosted = { id: 'tab_hosted', ...NOTE, hostId: 'host_本机' };
+    const old = { id: 'tab_old', ...NOTE };
+    const rawCard = { ...cardOf('a', { x: 0, y: 0, w: 300, h: 300 }), tabs: [hosted, old] };
+    const repaired = repairWorkbench(snapshotOf([canvasOf('a', [rawCard])]), CONTEXT);
+    const layout = repaired.layouts.get(canvasIdSchema.parse('canvas_a'));
+    expect(layout?.cards[0]?.tabs).toEqual([hosted, old]);
+  });
+
   test('组固定住的卡（需求 0150）：读回来，指向不在的卡的去掉；写坏了当没固定过、记一笔', () => {
     const stored = {
       ...canvasOf('a', [cardOf('a', { x: 0, y: 0, w: 400, h: 400 })]),

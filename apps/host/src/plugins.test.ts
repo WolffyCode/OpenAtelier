@@ -1,98 +1,121 @@
-// 插件机制的 host 契约测试（需求 0107）：起真实的 host 进程（入口 testing/plugin-lab-host.ts），直接收发协议帧
+// 插件机制的 host 契约测试（需求 0107、0242、0252）：插件现打包放进数据目录的插件仓，起真实的 host 进程（入口
+// testing/example-host.ts），直接收发协议帧；host 照真的装载路（读插件仓 → 加载前核 → 按版本目录 import）登记它们
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import {
-  PLUGIN_API_LEVEL,
-  PLUGIN_API_MIN_LEVEL,
-  PLUGIN_MAX_FAILURES,
+  PLUGIN_API_LEVELS,
   pluginsContract,
+  wireName,
   z,
-  type PluginInfo,
+  type RegistryEntry,
 } from '@openatelier/sdk';
+import { installedFileOf } from '@openatelier/host-core/place-package';
 import {
   frameOf,
+  removePluginHome,
   startHostProcess,
+  waitUntil,
   type HostProcess,
   type ProtocolClient,
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { DEV_APP_VERSION } from './environment.ts';
-import { BROKEN, DEMO_BACKEND, IMPOSTOR_ID } from './testing/plugin-lab.ts';
+import { BROKEN, DEMO_BACKEND, IMPOSTOR_ID, labHome } from './testing/plugin-lab.ts';
 import {
+  activatePlugins,
   call,
+  callOk,
   nextId,
-  nextPluginChange,
   openClient,
   type Welcome,
 } from './testing/protocol-session.ts';
 
-const LAB_ENTRY = new URL('testing/plugin-lab-host.ts', import.meta.url);
-// 起真实进程要几百毫秒，机器忙时更久
-const HOST_START_TIMEOUT_MS = 30_000;
-const EXAMPLE_ID = 'openatelier.example';
-const INSTALLED_TOPIC = 'plugins.installed';
-const installedTopic = pluginsContract.topics.installed;
+const LAB_ENTRY = new URL('testing/example-host.ts', import.meta.url);
+// 现打三个包、起真实进程，机器忙时要十几秒
+const HOST_START_TIMEOUT_MS = 60_000;
+const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
+const registryTopic = pluginsContract.topics.registry;
 const countSchema = z.object({ count: z.number() });
-const stateSchema = z.object({ value: z.number(), revision: z.number() });
 
-function pluginIn(plugins: readonly PluginInfo[] | undefined, id: string): PluginInfo | undefined {
-  return plugins?.find((plugin) => plugin.id === id);
+function entryIn(entries: readonly RegistryEntry[] | undefined, id: string) {
+  return entries?.find((entry) => entry.id === id);
 }
 
-/** 订 `plugins.installed`，返回开场的整份；之后的增量用 {@link nextPluginChange} 等。 */
-async function watchInstalled(
+/** host 日志里带着 `text` 的那一行；还没有是 undefined。 */
+async function logLineWith(host: HostProcess, text: string): Promise<string | undefined> {
+  const log = await readFile(host.logFile, 'utf8');
+  return log.split('\n').find((line) => line.includes(text));
+}
+
+/** 订注册表，等到某次推来的变化里 `matches` 成立。 */
+async function nextRegistryChange(
   client: ProtocolClient,
-): Promise<{ id: string; plugins: PluginInfo[] }> {
-  const id = nextId('installed');
-  client.send({ t: 'sub', id, topic: INSTALLED_TOPIC, args: {} });
-  const opening = await client.next(frameOf('sub.open', id));
-  const { plugins } = installedTopic.snapshot.parse(opening.data);
-  return { id, plugins };
+  subscription: string,
+  matches: (changes: z.output<typeof registryTopic.event>) => boolean,
+): Promise<void> {
+  for (;;) {
+    const event = await client.next(frameOf('sub.event', subscription));
+    if (matches(registryTopic.event.parse(event.data))) {
+      return;
+    }
+  }
 }
 
 describe('插件机制（真实 host 进程）', () => {
+  let home: string;
   let host: HostProcess;
   let client: ProtocolClient;
   let welcome: Welcome;
+  // 刚起好、还没人要过的时候那一份
+  let firstWelcome: Welcome;
 
   beforeAll(async () => {
-    host = await startHostProcess({ entry: LAB_ENTRY });
+    home = await labHome();
+    host = await startHostProcess({ entry: LAB_ENTRY, home });
+    const first = await openClient(host);
+    firstWelcome = first.welcome;
+    // 三个都是个人插件：页面要了才起（需求 0250）
+    await activatePlugins(first.client, [DEMO_BACKEND.id, IMPOSTOR_ID, BROKEN.id]);
+    first.client.close();
     ({ client, welcome } = await openClient(host));
   }, HOST_START_TIMEOUT_MS);
 
   afterAll(async () => {
     client.close();
     await host.stop();
+    await removePluginHome(home);
   });
 
-  test('welcome 报这台 host 上的插件、插件接口级别、是不是安全模式；hostVersion 是软件的完整版本号（测试里没人交版本，是开发版的号）', () => {
+  test('welcome 报这台 host 的注册表、页面这一侧的接口级别、是不是安全模式；hostVersion 是开发版的号', () => {
     expect(welcome.hostVersion).toBe(DEV_APP_VERSION);
-    expect(welcome.pluginApi).toEqual({ level: PLUGIN_API_LEVEL, min: PLUGIN_API_MIN_LEVEL });
+    expect(welcome.pluginApi).toEqual(PLUGIN_API_LEVELS);
     expect(welcome.safeMode).toBe(false);
-    expect(pluginIn(welcome.plugins, EXAMPLE_ID)).toMatchObject({
-      role: 'system',
-      state: 'running',
-      hasHost: true,
+    expect(entryIn(welcome.plugins, DEMO_BACKEND.id)).toMatchObject({
+      version: '0.0.0-alpha',
+      generation: 1,
+      kind: 'personal',
+      origin: 'local',
+      page: { parts: ['page', 'style', 'host', 'shared'] },
     });
-    expect(pluginIn(welcome.plugins, DEMO_BACKEND.id)).toMatchObject({
-      name: { 'zh-CN': '示例后台', en: 'Demo backend' },
-      role: 'third-party',
-      state: 'running',
-      contract: 1,
-      hasClient: true,
-      hasHost: true,
-      failures: 0,
-    });
-    expect(pluginIn(welcome.plugins, DEMO_BACKEND.id)?.version).toMatch(/^0\.0\.0-alpha/);
   });
 
-  test('冒用别人服务名的插件起不来，写明是哪个服务；demo-backend 的服务不受影响', () => {
-    expect(pluginIn(welcome.plugins, IMPOSTOR_ID)).toMatchObject({
-      state: 'failed',
-      diagnostics: [{ code: 'service-not-owned', params: { service: DEMO_BACKEND.service } }],
-    });
-    expect(welcome.services[DEMO_BACKEND.service]).toEqual({ available: true });
+  test('个人插件登记着、后台部分启动时不起，页面要了才起；没起时门面槽报 offline（需求 0250、0252）', () => {
+    expect(entryIn(firstWelcome.plugins, DEMO_BACKEND.id)).toBeDefined();
+    expect(firstWelcome.services[DEMO_BACKEND.service]).toMatchObject({ state: 'offline' });
+    expect(welcome.services[DEMO_BACKEND.service]).toMatchObject({ state: 'online' });
   });
 
-  test('第三方插件带插件 id 的服务：方法调得通，话题订得上、增量照推', async () => {
+  test('清单里没声明就去提供别人服务名的插件起不来，日志写明是哪个服务；demo-backend 的服务不受影响（需求 0252）', async () => {
+    expect(welcome.services[DEMO_BACKEND.service]).toMatchObject({ state: 'online' });
+    const line = await waitUntil(() => logLineWith(host, IMPOSTOR_ID), '日志里记下冒名的插件');
+    expect(line).toContain(`插件 ${IMPOSTOR_ID} 的清单里没有声明提供服务 ${DEMO_BACKEND.service}`);
+  });
+
+  test('apply 抛错的插件：日志写明原因，别的插件照常', async () => {
+    await waitUntil(() => logLineWith(host, BROKEN.message), '日志里记下抛错的插件');
+    expect(welcome.services[DEMO_BACKEND.service]).toMatchObject({ state: 'online' });
+  });
+
+  test('插件仓里装的插件带插件 id 的服务：方法调得通，话题订得上、增量照推', async () => {
     const subscription = nextId('count');
     client.send({ t: 'sub', id: subscription, topic: `${DEMO_BACKEND.service}.count`, args: {} });
     const opening = await client.next(frameOf('sub.open', subscription));
@@ -106,101 +129,81 @@ describe('插件机制（真实 host 进程）', () => {
     client.send({ t: 'unsub', id: subscription });
   });
 
-  test('停用：installed 推变化、服务撤掉；启用回来又起好；系统插件不能停用', async () => {
-    const installed = await watchInstalled(client);
-    expect(installed.plugins.map((plugin) => plugin.id)).toEqual([
-      EXAMPLE_ID,
-      DEMO_BACKEND.id,
-      IMPOSTOR_ID,
-      BROKEN.id,
-    ]);
-
-    // 数记在插件状态里（需求 0110）：停用前先记下是多少
-    const beforeDisabling = await call(client, 'state.get', {
-      plugin: DEMO_BACKEND.id,
-      name: 'count',
-    });
-    if (!beforeDisabling.result.ok) {
-      throw new Error('读不到停用前的计数');
-    }
-    const kept = stateSchema.parse(beforeDisabling.result.output).value;
-
-    const disabling = await call(client, 'plugins.setEnabled', {
+  test('停用：注册表推撤掉、服务撤掉；启用回来又登记上（需求 0254 A11）', async () => {
+    const subscription = nextId('registry');
+    client.send({ t: 'sub', id: subscription, topic: REGISTRY_TOPIC, args: {} });
+    const opening = await client.next(frameOf('sub.open', subscription));
+    expect(entryIn(registryTopic.snapshot.parse(opening.data), DEMO_BACKEND.id)).toBeDefined();
+    await callOk(client, 'openatelier.shell/plugins.setEnabled', {
       id: DEMO_BACKEND.id,
       enabled: false,
     });
-    expect(disabling.result.ok).toBe(true);
-    await nextPluginChange(
-      client,
-      installed.id,
-      (plugin) => plugin.id === DEMO_BACKEND.id && plugin.state === 'disabled',
+    await nextRegistryChange(client, subscription, ({ removed }) =>
+      removed.includes(DEMO_BACKEND.id),
     );
-    const whileDisabled = await call(client, `${DEMO_BACKEND.service}.increment`, {});
-    expect(whileDisabled.result).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    const stopped = await call(client, `${DEMO_BACKEND.service}.increment`, {});
+    expect(stopped.result.ok).toBe(false);
 
-    await call(client, 'plugins.setEnabled', { id: DEMO_BACKEND.id, enabled: true });
-    await nextPluginChange(
-      client,
-      installed.id,
-      (plugin) => plugin.id === DEMO_BACKEND.id && plugin.state === 'running',
+    await callOk(client, 'openatelier.shell/plugins.setEnabled', {
+      id: DEMO_BACKEND.id,
+      enabled: true,
+    });
+    await nextRegistryChange(client, subscription, ({ changed }) =>
+      changed.some((entry) => entry.id === DEMO_BACKEND.id),
     );
-    // 停用再启用不归零：启用回来读到的还是停用前的数，加一接着往上
-    const resumed = await call(client, 'state.get', {
-      plugin: DEMO_BACKEND.id,
-      name: 'count',
-    });
-    expect(resumed.result).toEqual({
-      ok: true,
-      output: { value: kept, revision: expect.any(Number) },
-    });
-    const afterwards = await call(client, `${DEMO_BACKEND.service}.increment`, {});
-    expect(afterwards.result).toEqual({ ok: true, output: { count: kept + 1 } });
-
-    const system = await call(client, 'plugins.setEnabled', { id: EXAMPLE_ID, enabled: false });
-    expect(system.result).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
-    client.send({ t: 'unsub', id: installed.id });
-  });
-
-  test('apply 抛错的插件：写明原因，自动重起，连着 3 次失败停下；重新加载清零再起', async () => {
-    const installed = await watchInstalled(client);
-    const current = pluginIn(installed.plugins, BROKEN.id);
-    expect(current).toMatchObject({
-      state: 'failed',
-      diagnostics: [{ code: 'apply-failed', params: { message: BROKEN.message } }],
-    });
-    if ((current?.failures ?? 0) < PLUGIN_MAX_FAILURES) {
-      await nextPluginChange(
-        client,
-        installed.id,
-        (plugin) => plugin.id === BROKEN.id && plugin.failures === PLUGIN_MAX_FAILURES,
-      );
-    }
-
-    const reloading = await call(client, 'plugins.reload', { id: BROKEN.id });
-
-    expect(reloading.result.ok).toBe(true);
-    await nextPluginChange(
-      client,
-      installed.id,
-      (plugin) => plugin.id === BROKEN.id && plugin.failures === 1,
-    );
-    client.send({ t: 'unsub', id: installed.id });
+    // 登记回来、代码没跑：再要一次才起
+    await activatePlugins(client, [DEMO_BACKEND.id]);
+    const restarted = await call(client, `${DEMO_BACKEND.service}.increment`, {});
+    expect(restarted.result.ok).toBe(true);
+    client.send({ t: 'unsub', id: subscription });
   });
 });
 
 test(
-  '安全模式起的 host：第三方插件不起，出厂插件照常，welcome 写明',
+  '安全模式起的 host：个人插件不登记，welcome 写明',
   async () => {
-    const host = await startHostProcess({ entry: LAB_ENTRY, env: { OPENATELIER_SAFE_MODE: '1' } });
+    const home = await labHome();
+    const host = await startHostProcess({
+      entry: LAB_ENTRY,
+      home,
+      env: { OPENATELIER_SAFE_MODE: '1' },
+    });
     try {
       const { client, welcome } = await openClient(host);
       expect(welcome.safeMode).toBe(true);
-      expect(pluginIn(welcome.plugins, DEMO_BACKEND.id)?.state).toBe('safe-mode');
-      expect(pluginIn(welcome.plugins, EXAMPLE_ID)?.state).toBe('running');
+      expect(entryIn(welcome.plugins, DEMO_BACKEND.id)).toBeUndefined();
       expect(welcome.services[DEMO_BACKEND.service]).toBeUndefined();
       client.close();
     } finally {
       await host.stop();
+      await removePluginHome(home);
+    }
+  },
+  HOST_START_TIMEOUT_MS,
+);
+
+test(
+  '插件仓的 installed.json 读盘出错：host 照常起，这次不登记插件仓里的插件，日志写明',
+  async () => {
+    const home = await labHome();
+    const installedFile = installedFileOf(home);
+    await rm(installedFile);
+    // 换成同名目录：读它是 EISDIR，跟没权限一样是读盘出错，不是「内容坏了」
+    await mkdir(installedFile);
+    const host = await startHostProcess({ entry: LAB_ENTRY, home });
+    try {
+      const { client, welcome } = await openClient(host);
+      expect(entryIn(welcome.plugins, DEMO_BACKEND.id)).toBeUndefined();
+      expect(welcome.services[DEMO_BACKEND.service]).toBeUndefined();
+      const line = await waitUntil(
+        () => logLineWith(host, '整理插件仓出错'),
+        '日志里记下插件仓读不出',
+      );
+      expect(line).toContain('EISDIR');
+      client.close();
+    } finally {
+      await host.stop();
+      await removePluginHome(home);
     }
   },
   HOST_START_TIMEOUT_MS,

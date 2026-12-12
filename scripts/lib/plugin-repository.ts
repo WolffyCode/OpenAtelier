@@ -1,14 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import {
-  apiCompatibilityOf,
-  bundledPluginsSchema,
-  isReservedPluginId,
-  readPluginManifest,
-  type PluginManifest,
-} from '@openatelier/sdk';
-import { checkPluginConfig } from './plugin-config.ts';
-import { checkEntry } from './plugin-entry.ts';
+import { SOURCE_MANIFEST_FORMAT, sourceManifestSchema } from '@openatelier/sdk';
+import { packageScriptProblemsOf } from '../plugins/plugin-directory.ts';
 import { checkPluginSource, checkPublicSource } from './plugin-source-rules.ts';
 import {
   isProductSource,
@@ -19,7 +12,6 @@ import {
 } from './plugin-source.ts';
 
 const PLUGIN_ROOTS = ['plugins', 'tests/fixtures/plugins'];
-const API_PACKAGES = ['sdk', 'ui', 'testkit'];
 function directories(root: string, parent: string): string[] {
   if (!existsSync(join(root, parent))) {
     return [];
@@ -49,63 +41,50 @@ function fieldPosition(source: PluginSource, field: string): number {
   return source.tokens.find((token) => token.isString && token.value === topField)?.start ?? 0;
 }
 
-function manifestAt(
+function formatVersionAt(root: string, directory: string): unknown {
+  try {
+    const raw = jsonAt(root, `${directory}/plugin.json`);
+    return typeof raw === 'object' && raw !== null ? Reflect.get(raw, 'formatVersion') : undefined;
+  } catch {
+    // 读不出、不是 JSON：当成不是第 2 版，由 first-format 报出来
+    return undefined;
+  }
+}
+
+/**
+ * 第 2 版的源清单（需求 0243）：按 protocol 的 `sourceManifestSchema` 核，目录名要是 id 的名字段。官方身份按签名算，入口由
+ * `package.json` 的 `exports` 定、登记由打包时的记录核（K2），这里不管。
+ */
+function secondFormatAt(
   root: string,
   directory: string,
-): { manifest: PluginManifest | undefined; problems: PluginProblem[] } {
+): { id: string | undefined; problems: PluginProblem[] } {
   const path = `${directory}/plugin.json`;
-  let source = readSource(path, '');
-  try {
-    source = readSource(path, readFileSync(join(root, path), 'utf8'));
-    const reading = readPluginManifest(JSON.parse(source.content));
-    const problems = reading.diagnostics.map((diagnostic) =>
+  const source = readSource(path, readFileSync(join(root, path), 'utf8'));
+  const parsed = sourceManifestSchema.safeParse(JSON.parse(source.content));
+  if (!parsed.success) {
+    const problems = parsed.error.issues.map((issue) =>
       problemAt(source, 'manifest', [
-        `${diagnostic.code} ${JSON.stringify(diagnostic.params ?? {})}`,
-        fieldPosition(source, String(diagnostic.params?.['field'] ?? 'formatVersion')),
+        `${issue.path.join('.') || '(根)'}：${issue.message}`,
+        fieldPosition(source, String(issue.path[0] ?? 'formatVersion')),
       ]),
     );
-    if (!reading.ok) {
-      return { manifest: undefined, problems };
-    }
-    const manifest = reading.manifest;
-    if (manifest.id.slice(manifest.id.indexOf('.') + 1) !== basename(directory)) {
-      problems.push(
+    return { id: undefined, problems };
+  }
+  const { id } = parsed.data;
+  const isNamedAfterId = id.slice(id.indexOf('.') + 1) === basename(directory);
+  const problems = isNamedAfterId
+    ? []
+    : [
         problemAt(source, 'directory-id', [
           '目录名必须是插件 id 的名字段',
           fieldPosition(source, 'id'),
         ]),
-      );
-    }
-    // 第一次送 beta 的发版需求升版本时，同时替换这条仓库起始版本约束。
-    if (manifest.version !== '0.0.0') {
-      problems.push(
-        problemAt(source, 'initial-version', [
-          '第一次送 beta 前版本必须为 0.0.0',
-          fieldPosition(source, 'version'),
-        ]),
-      );
-    }
-    const compatibility = apiCompatibilityOf({ required: manifest.engines.api });
-    if (compatibility !== null) {
-      problems.push(
-        problemAt(source, 'manifest', [compatibility.code, fieldPosition(source, 'engines')]),
-      );
-    }
-    return { manifest, problems };
-  } catch (error) {
-    return {
-      manifest: undefined,
-      problems: [
-        problemAt(
-          source,
-          'manifest',
-          `清单读不出来：${error instanceof Error ? error.message : String(error)}`,
-        ),
-      ],
-    };
-  }
+      ];
+  return { id, problems };
 }
 
+// 包声明：不写版本（版本只在 plugin.json）、不许有 scripts（规则跟打包共用一份，需求 0247）
 function checkPackage(root: string, directory: string): PluginProblem[] {
   const source = readSource(`${directory}/package.json`, '');
   try {
@@ -113,15 +92,19 @@ function checkPackage(root: string, directory: string): PluginProblem[] {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       throw new Error('包声明要是对象');
     }
-    return Object.hasOwn(raw, 'version')
-      ? [
-          problemAt(
-            source,
-            'package-version',
-            '版本只写在 plugin.json，删掉 package.json 的 version',
-          ),
-        ]
-      : [];
+    const problems = packageScriptProblemsOf(join(root, directory)).map((message) =>
+      problemAt(source, 'package-scripts', [message, fieldPosition(source, 'scripts')]),
+    );
+    if (Object.hasOwn(raw, 'version')) {
+      problems.push(
+        problemAt(
+          source,
+          'package-version',
+          '版本只写在 plugin.json，删掉 package.json 的 version',
+        ),
+      );
+    }
+    return problems;
   } catch (error) {
     return [
       problemAt(
@@ -133,106 +116,32 @@ function checkPackage(root: string, directory: string): PluginProblem[] {
   }
 }
 
-function publicImportsOf(root: string): Set<string> {
-  const imports = new Set<string>();
-  for (const name of API_PACKAGES) {
-    const path = `packages/${name}/package.json`;
-    if (!existsSync(join(root, path))) {
-      continue;
-    }
-    const raw = jsonAt(root, path);
-    if (typeof raw !== 'object' || raw === null || !('exports' in raw)) {
-      continue;
-    }
-    if (typeof raw.exports !== 'object' || raw.exports === null) {
-      continue;
-    }
-    for (const key of Object.keys(raw.exports)) {
-      imports.add(`@openatelier/${name}${key === '.' ? '' : key.slice(1)}`);
-    }
-  }
-  return imports;
-}
-
-function checkHalves(
-  root: string,
-  directory: string,
-  sources: readonly PluginSource[],
-): PluginProblem[] {
-  const problems: PluginProblem[] = [];
-  for (const side of ['client', 'host', 'shared'] as const) {
-    const path = `${directory}/src/${side}`;
-    if (!existsSync(join(root, path))) {
-      continue;
-    }
-    const entry = sources.find((source) => source.path === `${path}/index.ts`);
-    if (entry === undefined) {
-      problems.push(
-        problemAt(
-          readSource(`${path}/index.ts`, ''),
-          'entry-missing',
-          '存在这一半目录就必须有 index.ts 入口',
-        ),
-      );
-    } else if (side !== 'shared') {
-      problems.push(
-        ...checkEntry(
-          entry,
-          sources.filter((source) => source.path.startsWith(`${path}/`)),
-          side,
-        ),
-      );
-    }
-  }
-  return problems;
-}
-
+/**
+ * 仓库里插件的合规问题（需求 0106、0243、0242）：`plugins/`、`tests/fixtures/plugins/` 下的目录按第 2 版源清单核，源码按
+ * 插件的源码规则核；还是第 1 版（或者清单读不出来）的直接报错。`packages/`、`apps/` 的源码不许写死插件 id。
+ */
 export function scanPlugins(root: string, repositoryFiles: readonly string[]): PluginProblem[] {
   const problems: PluginProblem[] = [];
-  const bundled = bundledPluginsSchema.parse(jsonAt(root, 'plugins/bundled.json'));
-  const officialIds = new Set(bundled.plugins.map((plugin) => plugin.id));
   const ids: string[] = [];
-  const manifests = new Map<string, PluginManifest>();
-  const publicImports = publicImportsOf(root);
   for (const directory of PLUGIN_ROOTS.flatMap((parent) => directories(root, parent))) {
     const hasRepositoryFiles = repositoryFiles.some((path) => path.startsWith(`${directory}/`));
     if (!hasRepositoryFiles) {
       continue;
     }
-    const reading = manifestAt(root, directory);
-    problems.push(...reading.problems);
-    const manifest = reading.manifest;
-    problems.push(...checkPackage(root, directory));
-    if (manifest === undefined) {
+    if (formatVersionAt(root, directory) !== SOURCE_MANIFEST_FORMAT) {
+      problems.push(firstFormatProblem(directory));
       continue;
     }
-    if (ids.includes(manifest.id)) {
-      problems.push(
-        problemAt(readSource(`${directory}/plugin.json`, ''), 'duplicate-id', '插件 id 不能重复'),
-      );
+    const second = secondFormatAt(root, directory);
+    problems.push(...second.problems, ...checkPackage(root, directory));
+    if (second.id === undefined) {
+      continue;
     }
-    ids.push(manifest.id);
-    manifests.set(directory, manifest);
-    const isUnauthorizedOfficial =
-      isReservedPluginId(manifest.id) &&
-      (!officialIds.has(manifest.id) || !directory.startsWith('plugins/'));
-    if (isUnauthorizedOfficial) {
-      problems.push(
-        problemAt(
-          readSource(`${directory}/plugin.json`, ''),
-          'reserved-namespace',
-          '官方命名空间只给出厂清单里的插件',
-        ),
-      );
-    }
+    problems.push(...duplicateIdProblems(directory, second.id, ids));
+    ids.push(second.id);
     const sources = sourceFiles(root, `${directory}/src`);
-    problems.push(...checkHalves(root, directory, sources));
-    problems.push(
-      ...sources.flatMap((source) => checkPluginSource(source, manifest, publicImports)),
-    );
-    problems.push(...checkPluginConfig(sources, manifest.id));
+    problems.push(...sources.flatMap((source) => checkPluginSource(source)));
   }
-  problems.push(...bundledProblems(root, officialIds, manifests));
   for (const directory of ['packages', 'apps'].flatMap((parent) => directories(root, parent))) {
     if (directory === 'packages/testkit') {
       continue;
@@ -244,27 +153,19 @@ export function scanPlugins(root: string, repositoryFiles: readonly string[]): P
   return problems;
 }
 
-function bundledProblems(
-  root: string,
-  officialIds: ReadonlySet<string>,
-  manifests: ReadonlyMap<string, PluginManifest>,
+function firstFormatProblem(directory: string): PluginProblem {
+  return problemAt(readSource(`${directory}/plugin.json`, ''), 'first-format', [
+    `插件清单照第 2 版写（formatVersion: ${String(SOURCE_MANIFEST_FORMAT)}）`,
+    0,
+  ]);
+}
+
+function duplicateIdProblems(
+  directory: string,
+  id: string,
+  seenIds: readonly string[],
 ): PluginProblem[] {
-  const problems: PluginProblem[] = [];
-  const bundledSource = readSource(
-    'plugins/bundled.json',
-    readFileSync(join(root, 'plugins/bundled.json'), 'utf8'),
-  );
-  for (const id of officialIds) {
-    const directory = `plugins/${id.slice(id.indexOf('.') + 1)}`;
-    if (manifests.get(directory)?.id !== id) {
-      const at = bundledSource.tokens.find((token) => token.value === id)?.start ?? 0;
-      problems.push(
-        problemAt(bundledSource, 'bundled-plugin', [
-          `出厂插件 ${id} 必须对应 ${directory}/plugin.json 中同一 id`,
-          at,
-        ]),
-      );
-    }
-  }
-  return problems;
+  return seenIds.includes(id)
+    ? [problemAt(readSource(`${directory}/plugin.json`, ''), 'duplicate-id', '插件 id 不能重复')]
+    : [];
 }

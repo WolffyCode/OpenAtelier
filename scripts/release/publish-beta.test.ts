@@ -1,14 +1,89 @@
 /**
- * 钉住发布工作流 `.github/workflows/publish-beta.yml` 的结构（需求 0184）：触发条件、权限、环境、并发组、机密挂在哪、
- * 发布开关这些「改错了就出事」的地方按结构核一遍。
+ * 钉住发布工作流 `.github/workflows/publish-beta.yml` 的结构（需求 0184；插件 0247）：触发条件、权限、环境、并发组、
+ * 机密挂在哪、发布开关、插件代码在哪跑这些「改错了就出事」的地方按结构核一遍。
  */
 import { describe, expect, test } from 'vitest';
 import { PIPELINE_ENV } from './pipeline-environment.ts';
+import { pluginArtifactNameOf } from './plugin-release.ts';
 import { PUBLISH_ENVIRONMENT, SIGNING_SECRETS } from './signing-keys.ts';
 import { readWorkflow } from './testing/workflow-file.ts';
 
 const { workflow, job, checkoutOf, stepNamed, secretUses, unpinnedActions } =
   readWorkflow('publish-beta.yml');
+
+/**
+ * 「构建插件」那一步的 shell 拆成命令再拆成参数（认双引号、续行），只许两条命令：建输出目录、docker run。docker run 的参数
+ * 逐个跟白名单比，多一个、少一个、换个写法（`--volume=…`、`-v`、`--env=名字`）都算问题。插件代码只在这个容器里跑，
+ * 这条测试守的是安全边界（需求 0247 复审 N1）。
+ */
+const CONTAINER_OUTPUT = '$RUNNER_TEMP/plugin-build/out';
+const ALLOWED_CONTAINER_RUN = [
+  'docker',
+  'run',
+  '--rm',
+  '--network',
+  'none',
+  '--user',
+  '$(id -u):$(id -g)',
+  '--volume',
+  '$GITHUB_WORKSPACE:/repo:ro',
+  '--volume',
+  '$RUNNER_TEMP/plan:/plan:ro',
+  '--volume',
+  `${CONTAINER_OUTPUT}:/out`,
+  '--workdir',
+  '/repo',
+  '--env',
+  'HOME=/tmp',
+  '--env',
+  'GIT_CONFIG_COUNT=1',
+  '--env',
+  'GIT_CONFIG_KEY_0=safe.directory',
+  '--env',
+  'GIT_CONFIG_VALUE_0=/repo',
+  '--env',
+  'OA_PLAN_SHA256=$PLAN_SHA256',
+  '$PLUGIN_BUILD_IMAGE',
+  'node',
+  'scripts/release/build-plugin-release.ts',
+  '--plan',
+  '/plan/plan.json',
+  '--plugin',
+  '$PLUGIN',
+  '--out',
+  '/out',
+];
+
+function shellWordsOf(command: string): string[] {
+  return [...command.matchAll(/"([^"]*)"|(\S+)/g)].map((match) => match[1] ?? match[2] ?? '');
+}
+
+function containerRunProblemsOf(run: string): string[] {
+  const commands = run
+    .replaceAll('\\\n', ' ')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  const [mkdir, dockerRun, ...rest] = commands;
+  const problems: string[] = [];
+  if (mkdir !== `mkdir -p "${CONTAINER_OUTPUT}"`) {
+    problems.push(`第一条命令应当是建输出目录：${mkdir ?? '（没有）'}`);
+  }
+  if (rest.length > 0) {
+    problems.push(`多出来的命令：${rest.join(' / ')}`);
+  }
+  const words = shellWordsOf(dockerRun ?? '');
+  const length = Math.max(words.length, ALLOWED_CONTAINER_RUN.length);
+  const mismatch = Array.from({ length }, (_, index) => index).find(
+    (index) => words[index] !== ALLOWED_CONTAINER_RUN[index],
+  );
+  if (mismatch !== undefined) {
+    problems.push(
+      `docker run 第 ${String(mismatch)} 个参数是 ${words[mismatch] ?? '（没有）'}，应当是 ${ALLOWED_CONTAINER_RUN[mismatch] ?? '（没有）'}`,
+    );
+  }
+  return problems;
+}
 
 describe('触发', () => {
   test('推到 beta 时跑；也能手动跑，可选 dry-run', () => {
@@ -24,21 +99,32 @@ describe('触发', () => {
 });
 
 describe('权限、环境、并发', () => {
-  test('顶层不给权限；plan、build 只读，publish、index 能写', () => {
+  test('顶层不给权限；plan、两种 build、sign-plugin 只读，两种 publish、index 能写', () => {
     expect(workflow.permissions).toEqual({});
-    expect(Object.keys(workflow.jobs)).toEqual(['plan', 'build', 'publish', 'index']);
-    expect(job('plan').permissions).toEqual({ contents: 'read' });
-    expect(job('build').permissions).toEqual({ contents: 'read' });
-    expect(job('publish').permissions).toEqual({ contents: 'write' });
-    expect(job('index').permissions).toEqual({ contents: 'write' });
+    expect(Object.keys(workflow.jobs)).toEqual([
+      'plan',
+      'build',
+      'publish',
+      'build-plugin',
+      'sign-plugin',
+      'publish-plugins',
+      'index',
+    ]);
+    for (const name of ['plan', 'build', 'build-plugin', 'sign-plugin']) {
+      expect(job(name).permissions).toEqual({ contents: 'read' });
+    }
+    for (const name of ['publish', 'publish-plugins', 'index']) {
+      expect(job(name).permissions).toEqual({ contents: 'write' });
+    }
   });
 
-  test('只有 build、index 进 publish 环境（名字跟生成钥匙时写机密的环境是同一个）', () => {
+  test('只有 build、sign-plugin、index 进 publish 环境（名字跟生成钥匙时写机密的环境是同一个）', () => {
     const inEnvironment = Object.entries(workflow.jobs)
       .filter(([, current]) => current.environment !== undefined)
       .map(([name, current]) => `${name}：${current.environment ?? ''}`);
     expect(inEnvironment).toEqual([
       `build：${PUBLISH_ENVIRONMENT}`,
+      `sign-plugin：${PUBLISH_ENVIRONMENT}`,
       `index：${PUBLISH_ENVIRONMENT}`,
     ]);
   });
@@ -63,11 +149,12 @@ describe('权限、环境、并发', () => {
   });
 
   test('要算版本号、读撤回记号的 job 取完整历史和 tag', () => {
-    const checkouts = ['plan', 'build', 'index'].map((name) => ({
+    const names = ['plan', 'build', 'build-plugin', 'index'];
+    const checkouts = names.map((name) => ({
       name,
       fetchDepth: checkoutOf(name).with?.['fetch-depth'],
     }));
-    expect(checkouts).toEqual(['plan', 'build', 'index'].map((name) => ({ name, fetchDepth: 0 })));
+    expect(checkouts).toEqual(names.map((name) => ({ name, fetchDepth: 0 })));
   });
 
   test('checkout 都不把令牌留在 .git/config 里：后面装依赖时安装脚本读不到（gh 用的是 GH_TOKEN）', () => {
@@ -78,7 +165,7 @@ describe('权限、环境、并发', () => {
   });
 
   test('拿机密的 job 不从缓存恢复依赖', () => {
-    const cached = ['build', 'index'].filter((name) =>
+    const cached = ['build', 'sign-plugin', 'index'].filter((name) =>
       job(name).steps.some((step) => step.with?.cache !== undefined),
     );
     expect(cached).toEqual([]);
@@ -90,10 +177,11 @@ describe('权限、环境、并发', () => {
 });
 
 describe('机密', () => {
-  test('签名证书只给 build 的打包那一步，清单私钥只给 index 的签名那一步', () => {
+  test('签名证书只给 build 的打包那一步，清单私钥只给签插件包、签总清单那两步', () => {
     expect(secretUses()).toEqual([
       `build「打包并签名」：${SIGNING_SECRETS.p12}`,
       `build「打包并签名」：${SIGNING_SECRETS.p12Password}`,
+      `sign-plugin「签插件包」：${SIGNING_SECRETS.indexKey}`,
       `index「签总清单」：${SIGNING_SECRETS.indexKey}`,
     ]);
   });
@@ -108,6 +196,12 @@ describe('机密', () => {
     expect(stepNamed('index', '签总清单').env).toEqual({
       [SIGNING_SECRETS.indexKey]: `\${{ secrets.${SIGNING_SECRETS.indexKey} }}`,
     });
+    const signing = stepNamed('sign-plugin', '签插件包');
+    expect(JSON.stringify({ ...signing, env: undefined })).not.toContain('secrets.');
+    expect(signing.env).toEqual({
+      PACKAGE: '${{ steps.check.outputs.file }}',
+      [SIGNING_SECRETS.indexKey]: `\${{ secrets.${SIGNING_SECRETS.indexKey} }}`,
+    });
   });
 
   test('build 先装依赖、下好 Electron，再拿证书：这两步的下载和安装脚本读不到证书', () => {
@@ -117,13 +211,11 @@ describe('机密', () => {
     expect(order).toEqual(order.toSorted((left, right) => left - right));
   });
 
-  test('空壳版跟正式包在同一步签，只冒烟不上传', () => {
+  test('只打一个正式包：插件不编进安装包，它就是 0 个插件的那一份（需求 0242）', () => {
     const lines = (stepNamed('build', '打包并签名').run ?? '').trim().split('\n');
     expect(lines).toEqual([
       'pnpm package:app --out "$RUNNER_TEMP/app" --result "$RUNNER_TEMP/app/result.json"',
-      'pnpm package:app --empty-shell --out "$RUNNER_TEMP/empty-shell"',
     ]);
-    expect(JSON.stringify(job('build').steps)).not.toContain('empty-shell/');
   });
 });
 
@@ -141,37 +233,65 @@ describe('发布开关', () => {
   });
 
   test('只有 plan 判定要发时才构建；开关开着才发布软件', () => {
-    expect(job('build').if).toBe("needs.plan.outputs.decision == 'publish'");
+    expect(job('build').if).toBe("needs.plan.outputs.app-decision == 'publish'");
     expect(job('publish').if).toBe(
-      "needs.plan.outputs.decision == 'publish' && needs.plan.outputs.is-publishing == 'true'",
+      "needs.plan.outputs.app-decision == 'publish' && needs.plan.outputs.is-publishing == 'true'",
     );
     expect(job('publish').environment).toBeUndefined();
   });
 
-  test('index：什么都不用做时不跑；build、publish 失败了不跑，没跑（只补总清单、dry-run）照样跑', () => {
+  test('index：软件要发、总清单不是最新的、发了插件、或者 dry-run 有插件要发才跑；软件的 job 失败了不跑，插件的 job 只等跑完、挂了也照样跑', () => {
     const condition = job('index').if ?? '';
-    expect(condition).toContain("needs.plan.outputs.decision != 'nothing'");
-    expect(condition).toContain('!cancelled()');
-    expect(condition).toContain(`contains(fromJSON('["success", "skipped"]'), needs.build.result)`);
     expect(condition).toContain(
-      `contains(fromJSON('["success", "skipped"]'), needs.publish.result)`,
+      "(needs.plan.outputs.index == 'rebuild' || needs.publish-plugins.outputs.published == 'true' || (needs.plan.outputs.is-publishing != 'true' && needs.plan.outputs.plugins != '[]'))",
     );
+    expect(condition).toContain('!cancelled()');
+    for (const name of ['build', 'publish']) {
+      expect(condition).toContain(
+        `contains(fromJSON('["success", "skipped"]'), needs.${name}.result)`,
+      );
+    }
+    // 插件挂了不能挡住软件的总清单（需求 0247 一审 M4）
+    for (const name of ['build-plugin', 'sign-plugin', 'publish-plugins']) {
+      expect(condition).not.toContain(`needs.${name}.result`);
+    }
+    expect(job('index').needs).toEqual([
+      'plan',
+      'build',
+      'publish',
+      'build-plugin',
+      'sign-plugin',
+      'publish-plugins',
+    ]);
   });
 
-  test('dry-run 时把这次的 plan 和打包结果下到同一个目录，当作待发布的那一版交给重算', () => {
-    const isPending =
-      "needs.plan.outputs.decision == 'publish' && needs.plan.outputs.is-publishing != 'true'";
+  test('dry-run 时把这次的 plan、打包结果、签好的插件下到同一个目录，当作待发布的交给重算（需求 0249）', () => {
+    const isAppPending =
+      "needs.plan.outputs.app-decision == 'publish' && needs.plan.outputs.is-publishing != 'true'";
+    const arePluginsPending =
+      "needs.plan.outputs.plugins != '[]' && needs.plan.outputs.is-publishing != 'true'";
+    const isAnythingPending =
+      "needs.plan.outputs.is-publishing != 'true' && (needs.plan.outputs.app-decision == 'publish' || needs.plan.outputs.plugins != '[]')";
     const downloads = job('index')
       .steps.filter((step) => step.uses?.startsWith('actions/download-artifact@') === true)
       .map((step) => ({ if: step.if, with: step.with }));
     expect(downloads).toEqual([
-      { if: isPending, with: { name: 'plan', path: '${{ runner.temp }}/pending' } },
-      { if: isPending, with: { name: 'app-result', path: '${{ runner.temp }}/pending' } },
+      { if: isAnythingPending, with: { name: 'plan', path: '${{ runner.temp }}/pending' } },
+      { if: isAppPending, with: { name: 'app-result', path: '${{ runner.temp }}/pending' } },
+      {
+        if: arePluginsPending,
+        with: { pattern: pluginArtifactNameOf('*'), path: '${{ runner.temp }}/pending/signed' },
+      },
     ]);
     const rebuild = stepNamed('index', '重算总清单').run ?? '';
-    expect(rebuild).toContain(
-      'pending=(--pending-plan "$RUNNER_TEMP/pending/plan.json" --pending-result "$RUNNER_TEMP/pending/result.json")',
-    );
+    // 签名 job 全挂、一个产物都没下到时目录也在，重算那一步照样核、报缺了哪个
+    for (const argument of [
+      'mkdir -p "$RUNNER_TEMP/pending/signed"',
+      'pending+=(--pending-plan "$RUNNER_TEMP/pending/plan.json" --pending-plugins "$RUNNER_TEMP/pending/signed")',
+      'pending+=(--pending-result "$RUNNER_TEMP/pending/result.json")',
+    ]) {
+      expect(rebuild).toContain(argument);
+    }
     expect(rebuild).toContain(
       'pnpm release:build-index --dir "$RUNNER_TEMP/index" "${pending[@]}"',
     );
@@ -192,5 +312,174 @@ describe('发布开关', () => {
     );
     expect(rehearsal).toBeGreaterThan(names.indexOf('签总清单'));
     expect(rehearsal).toBeLessThan(names.indexOf('发布总清单'));
+  });
+});
+
+describe('插件（需求 0247）', () => {
+  const PLUGIN_MATRIX = { matrix: { plugin: '${{ fromJSON(needs.plan.outputs.plugins) }}' } };
+
+  test('plan 把要构建的插件交给构建、签名的 matrix：一个插件一个 job', () => {
+    expect(job('plan').outputs).toEqual({
+      'app-decision': '${{ steps.plan.outputs.app-decision }}',
+      'is-publishing': '${{ steps.plan.outputs.is-publishing }}',
+      index: '${{ steps.plan.outputs.index }}',
+      plugins: '${{ steps.plan.outputs.plugins }}',
+      'plan-sha256': '${{ steps.plan.outputs.plan-sha256 }}',
+    });
+    expect(job('build-plugin').if).toBe("needs.plan.outputs.plugins != '[]'");
+    expect(job('build-plugin').strategy).toEqual(PLUGIN_MATRIX);
+    expect(job('sign-plugin').needs).toEqual(['plan', 'build-plugin']);
+    expect(job('sign-plugin').strategy).toEqual(PLUGIN_MATRIX);
+  });
+
+  test('插件代码只在 build-plugin 的容器里跑：它不进 publish 环境、没有机密；别的 job、别的步骤都不调打包', () => {
+    expect(job('build-plugin').environment).toBeUndefined();
+    expect(JSON.stringify(job('build-plugin'))).not.toContain('secrets.');
+    const building = job('build-plugin').steps.filter((step) =>
+      /build-plugin-release\.ts|release:build-plugin|package:plugin/.test(step.run ?? ''),
+    );
+    expect(building.map((step) => step.name)).toEqual(['构建插件']);
+    expect(stepNamed('build-plugin', '构建插件').run).toContain('docker run ');
+    const elsewhere = Object.entries(workflow.jobs)
+      .filter(([name]) => name !== 'build-plugin')
+      .map(([, current]) => JSON.stringify(current));
+    expect(elsewhere.join('')).not.toMatch(
+      /build-plugin-release|release:build-plugin|package:plugin/,
+    );
+  });
+
+  test('容器：docker run 的参数逐个按白名单核，只许这几个、恰好这些值（需求 0247 一审 M2、复审 N1）', () => {
+    const run = stepNamed('build-plugin', '构建插件').run ?? '';
+    expect(containerRunProblemsOf(run)).toEqual([]);
+    expect(run).not.toMatch(/TOKEN|ACTIONS_/);
+    expect(job('build-plugin').env?.PLUGIN_BUILD_IMAGE).toMatch(
+      /^node:24\.23\.0-bookworm@sha256:[0-9a-f]{64}$/,
+    );
+    const names = job('build-plugin').steps.map((step) => step.name);
+    expect(names.indexOf('拉构建镜像')).toBeLessThan(names.indexOf('构建插件'));
+  });
+
+  test.each([
+    ['带等号的挂载', '--volume=$HOME:/h'],
+    ['短写的挂载', '-v $HOME:/h'],
+    ['带等号、不带值的环境变量（会把宿主的值带进去）', '--env=ACTIONS_RUNTIME_TOKEN'],
+    ['不带值的环境变量', '--env GH_TOKEN'],
+    ['带等号的网络', '--network=host'],
+    ['放宽隔离', '--privileged'],
+    ['挂 docker.sock', '--mount type=bind,src=/var/run/docker.sock,dst=/s'],
+    ['后台跑', '--detach'],
+  ])('白名单核得出多出来的参数：%s', (_, extra) => {
+    const run = stepNamed('build-plugin', '构建插件').run ?? '';
+    const widened = run.replace('docker run --rm', `docker run ${extra} --rm`);
+    expect(containerRunProblemsOf(widened)).not.toEqual([]);
+  });
+
+  test('白名单也核得出多出来的命令、改掉的挂载', () => {
+    const run = stepNamed('build-plugin', '构建插件').run ?? '';
+    expect(containerRunProblemsOf(`${run}\ncat /etc/passwd`)).not.toEqual([]);
+    expect(
+      containerRunProblemsOf(run.replace('$GITHUB_WORKSPACE:/repo:ro', '$GITHUB_WORKSPACE:/repo')),
+    ).not.toEqual([]);
+    expect(
+      containerRunProblemsOf(
+        run.replace('$RUNNER_TEMP/plugin-build/out:/out', '$RUNNER_TEMP:/out'),
+      ),
+    ).not.toEqual([]);
+  });
+
+  test('容器写出来的先核再传：「核构建产物」在上传前，传的就是输出目录', () => {
+    const steps = job('build-plugin').steps;
+    const checkIndex = steps.findIndex((step) => step.name === '核构建产物');
+    const uploadIndex = steps.findIndex(
+      (step) => step.uses?.startsWith('actions/upload-artifact@') === true,
+    );
+    expect(checkIndex).toBeGreaterThan(steps.findIndex((step) => step.name === '构建插件'));
+    expect(checkIndex).toBeLessThan(uploadIndex);
+    expect(steps[uploadIndex]?.with?.path).toBe('${{ runner.temp }}/plugin-build/out');
+  });
+
+  test('只有 macOS 的 build 装依赖时跑安装脚本；别的 job 都 --ignore-scripts（插件包的脚本会在装依赖时执行）', () => {
+    const installs = Object.entries(workflow.jobs).map(([name, current]) => ({
+      name,
+      run: current.steps.find((step) => step.name === '装依赖')?.run,
+    }));
+    expect(installs).toEqual(
+      Object.keys(workflow.jobs).map((name) => ({
+        name,
+        run:
+          name === 'build'
+            ? 'pnpm install --frozen-lockfile'
+            : 'pnpm install --frozen-lockfile --ignore-scripts',
+      })),
+    );
+    for (const name of Object.keys(workflow.jobs).filter((current) => current !== 'build')) {
+      const names = job(name).steps.map((step) => step.name);
+      expect(names.indexOf('构建 vendor')).toBe(names.indexOf('装依赖') + 1);
+    }
+  });
+
+  test('跑插件代码的 build-plugin 不从缓存恢复依赖，也就不往缓存里存', () => {
+    expect(job('build-plugin').steps.some((step) => step.with?.cache !== undefined)).toBe(false);
+  });
+
+  test('plan.json、软件的打包结果按 job 输出带的 sha256 核过才用（需求 0247 一审 M2）', () => {
+    expect(job('plan').outputs?.['plan-sha256']).toBe('${{ steps.plan.outputs.plan-sha256 }}');
+    expect(job('build').outputs).toEqual({
+      'result-sha256': '${{ steps.digest.outputs.result-sha256 }}',
+    });
+    const planHash = '${{ needs.plan.outputs.plan-sha256 }}';
+    const resultHash = '${{ needs.build.outputs.result-sha256 }}';
+    expect(stepNamed('publish', '发布软件').env).toMatchObject({
+      [PIPELINE_ENV.planSha256]: planHash,
+      [PIPELINE_ENV.appResultSha256]: resultHash,
+    });
+    expect(stepNamed('index', '重算总清单').env).toMatchObject({
+      [PIPELINE_ENV.planSha256]: planHash,
+      [PIPELINE_ENV.appResultSha256]: resultHash,
+    });
+    for (const [name, step] of [
+      ['build-plugin', '核构建产物'],
+      ['sign-plugin', '核插件包'],
+      ['publish-plugins', '发布插件'],
+    ] as const) {
+      expect(stepNamed(name, step).env?.[PIPELINE_ENV.planSha256]).toBe(planHash);
+    }
+    expect(stepNamed('build-plugin', '构建插件').env?.PLAN_SHA256).toBe(planHash);
+  });
+
+  test('matrix 的插件 id 只经 env 进命令，不直接拼进 run', () => {
+    const runs = ['build-plugin', 'sign-plugin'].flatMap((name) =>
+      job(name).steps.map((step) => step.run ?? ''),
+    );
+    expect(runs.join('\n')).not.toContain('${{');
+  });
+
+  test('签名 job 只下自己那个插件的构建产物，先核后签，只签核出来的那个包', () => {
+    const downloads = job('sign-plugin')
+      .steps.filter((step) => step.uses?.startsWith('actions/download-artifact@') === true)
+      .map((step) => step.with?.name);
+    expect(downloads).toEqual(['plan', 'build-plugin-${{ matrix.plugin }}']);
+    const names = job('sign-plugin').steps.map((step) => step.name);
+    expect(names.indexOf('核插件包')).toBeLessThan(names.indexOf('签插件包'));
+    expect(stepNamed('sign-plugin', '签插件包')).toMatchObject({
+      if: "steps.check.outputs.file != ''",
+      run: 'pnpm sign:plugin "$PACKAGE"',
+    });
+    const upload = job('sign-plugin').steps.find(
+      (step) => step.uses?.startsWith('actions/upload-artifact@') === true,
+    );
+    expect(upload?.with?.name).toBe(pluginArtifactNameOf('${{ matrix.plugin }}'));
+  });
+
+  test('开关开着才发布插件，不进 publish 环境，发没发交给 index', () => {
+    expect(job('publish-plugins').if).toBe(
+      "needs.plan.outputs.plugins != '[]' && needs.plan.outputs.is-publishing == 'true'",
+    );
+    expect(job('publish-plugins').environment).toBeUndefined();
+    expect(job('publish-plugins').outputs).toEqual({
+      published: '${{ steps.publish.outputs.published }}',
+    });
+    const download = job('publish-plugins').steps.find((step) => step.with?.pattern !== undefined);
+    expect(download?.with?.pattern).toBe(pluginArtifactNameOf('*'));
   });
 });

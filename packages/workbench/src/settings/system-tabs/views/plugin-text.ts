@@ -1,143 +1,166 @@
-import {
-  formatMessage,
-  isPluginRole,
-  isPluginState,
-  type ContributionKindName,
-} from '@openatelier/sdk';
-import { useText } from '@openatelier/ui';
-import { messages } from '../messages.ts';
-import {
-  isRetryExhausted,
-  type DetailAlert,
-  type PluginReason,
-  type ReloadBlock,
-} from '../models/plugin-data.ts';
+import type { DisplayText, PluginDiagnosticInfo, PluginOperation } from '@openatelier/protocol';
+import { formatMessage } from '@openatelier/sdk';
+import { useDisplayText, useText } from '@openatelier/ui';
+import type { PluginCardAction, PluginCardView } from '../models/plugin-cards.ts';
+import type { NoticeView } from '../models/plugin-notices.ts';
 import type { PluginActionFailure } from '../models/plugins.ts';
+import { pluginMessages } from '../plugin-messages.ts';
 
-type MessageKey = keyof ReturnType<typeof messages.pick>;
+type Texts = ReturnType<typeof pluginMessages.pick>;
+type Params = Readonly<Record<string, string | number>>;
 
-// 每条诊断怎么说；表里没有的码（更新的 host 记的）原样显示
-const REASON_KEYS: Readonly<Record<string, MessageKey>> = {
-  'apply-failed': 'reasonApplyFailed',
-  'load-failed': 'reasonLoadFailed',
-  'invalid-manifest': 'reasonInvalidManifest',
-  'reserved-namespace': 'reasonReservedNamespace',
-  'service-not-owned': 'reasonServiceNotOwned',
-  'undeclared-component': 'reasonUndeclaredComponent',
-  'api-too-new': 'reasonApiTooNew',
-  'api-too-old': 'reasonApiTooOld',
-  'format-too-new': 'reasonFormatTooNew',
-  'format-too-old': 'reasonFormatTooOld',
-  'waiting-for-service': 'reasonWaitingForService',
-  'missing-service': 'reasonMissingService',
-};
+// 还没填上的 `{参数}` 连同前面引出它的冒号一起去掉：host 报的诊断不一定带齐文案要的参数
+const LEFT_PLACEHOLDER = /[：:]?\s*\{\w+\}/gu;
+const PERCENT = 100;
+const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
 
-// 没成功的原因对用户怎么说；host 不让这样做（CONFLICT）在启用停用和重新加载上说的不是一回事
-const FAILURE_KEYS = {
-  offline: 'actionFailedOffline',
-  'not-found': 'actionFailedNotFound',
-  unknown: 'actionFailedUnknown',
-} as const satisfies Partial<Record<PluginActionFailure['reason'], MessageKey>>;
-const CONFLICT_KEYS = {
-  toggle: 'toggleFailedConflict',
-  reload: 'reloadFailedConflict',
-} as const satisfies Record<PluginActionFailure['action'], MessageKey>;
-
-// 重新加载灰着的原因，写在按钮旁边
-const RELOAD_BLOCK_KEYS = {
-  disabled: 'reloadBlockedDisabled',
-  'safe-mode': 'reloadBlockedSafeMode',
-  incompatible: 'reloadBlockedIncompatible',
-  'not-installed': 'reloadBlockedNotInstalled',
-} as const satisfies Record<ReloadBlock, MessageKey>;
-
-const KIND_KEYS = {
-  components: 'kindComponents',
-  cardTypes: 'kindCardTypes',
-  settingsTabs: 'kindSettingsTabs',
-  overlays: 'kindOverlays',
-  shortcuts: 'kindShortcuts',
-  chatRenderers: 'kindChatRenderers',
-  composerControls: 'kindComposerControls',
-  themes: 'kindThemes',
-} as const satisfies Record<ContributionKindName, MessageKey>;
-
-const RAW_SEPARATOR = ' ';
-
-function rawReasonOf(reason: PluginReason): string {
-  const params = Object.entries(reason.params ?? {}).map(
-    ([name, value]) => `${name}=${String(value)}`,
-  );
-  return [reason.code, ...params].join(RAW_SEPARATOR);
+/** 按键名取文案；表里没有（host 报了更新的码）回 undefined。 */
+function lookup(texts: Texts, key: string): string | undefined {
+  return Object.hasOwn(texts, key) ? (texts as Readonly<Record<string, string>>)[key] : undefined;
 }
 
-/** 详情顶上的提示一条条怎么说：写出原因，没记下原因的也说一句；不认识的诊断码原样显示。 */
-export function useAlertLines(): (alert: DetailAlert) => readonly string[] {
-  const text = useText(messages);
-  const reasonText = (reason: PluginReason): string => {
-    const key = REASON_KEYS[reason.code];
-    return key === undefined ? rawReasonOf(reason) : formatMessage(text[key], reason.params ?? {});
-  };
-  // 没记下原因也说一句，不让提示只剩一行光秃秃的标题
-  const reasonLines = (reasons: readonly PluginReason[]): readonly string[] =>
-    reasons.length === 0 ? [text.alertNoReason] : reasons.map(reasonText);
-  const failedLines = (reasons: readonly PluginReason[], failures: number): readonly string[] => [
-    text.alertFailed,
-    ...reasonLines(reasons),
-    ...(failures > 0 ? [formatMessage(text.alertFailures, { count: failures })] : []),
-    ...(isRetryExhausted(failures) ? [text.alertNoRetry] : []),
-  ];
-  return (alert) => {
-    if (alert.kind === 'failed') {
-      return failedLines(alert.reasons, alert.failures);
-    }
-    if (alert.kind === 'incompatible') {
-      return [text.alertIncompatible, ...reasonLines(alert.reasons)];
-    }
-    if (alert.kind === 'waiting') {
-      return [text.alertWaiting, ...reasonLines(alert.reasons)];
-    }
-    if (alert.kind === 'disabled') {
-      return [text.alertDisabled];
-    }
-    if (alert.kind === 'safe-mode') {
-      return [text.alertSafeMode];
-    }
-    return [formatMessage(text.alertUnknownState, { state: alert.state })];
-  };
+function filled(template: string, params: Params): string {
+  return formatMessage(template, params).replaceAll(LEFT_PLACEHOLDER, '');
 }
 
-/** 插件的状态、角色、贡献种类、没成功的原因、重新加载灰着的原因在界面上怎么说；不认识的显示「未知（<值>）」。 */
+/** 一条诊断写成一句话：码表里有的按文案填参数；认不出的原样写码和参数。 */
+function diagnosticTextOf(texts: Texts, info: PluginDiagnosticInfo, extra: Params = {}): string {
+  const params = { ...info.params, ...extra };
+  const template = lookup(texts, `diag:${info.code}`);
+  if (template === undefined) {
+    const shown = Object.entries(params)
+      .map(([key, value]) => `${key}=${String(value)}`)
+      .join(' ');
+    return shown === '' ? info.code : `${info.code}（${shown}）`;
+  }
+  const { cause, ...rest } = params;
+  // 原因也是一个码：带着其余的参数再查一次，写成话（不再带 cause，免得自己套自己）
+  const causeText =
+    typeof cause === 'string' ? diagnosticTextOf(texts, { code: cause, params: rest }) : undefined;
+  return filled(template, causeText === undefined ? params : { ...params, cause: causeText });
+}
+
+function operationTextOf(texts: Texts, operation: PluginOperation): string {
+  const template = lookup(texts, `operation:${operation.kind}`);
+  if (template === undefined) {
+    return formatMessage(texts.operationUnknown, { kind: operation.kind });
+  }
+  const percent = Math.round((operation.progress ?? 0) * PERCENT);
+  return formatMessage(template, { percent });
+}
+
+// 只写一个词、不带参数的主操作
+const PLAIN_ACTION_KEYS = {
+  update: 'actionUpdate',
+  reinstall: 'actionReinstall',
+  retry: 'actionRetry',
+  details: 'actionDetails',
+  logs: 'actionLogs',
+  toggle: 'enable',
+  locked: 'actionLocked',
+  install: 'actionInstall',
+  installed: 'actionInstalled',
+  import: 'actionImport',
+} as const;
+
+function actionTextOf(texts: Texts, action: PluginCardAction): string {
+  if (action.kind === 'progress') {
+    return operationTextOf(texts, action.operation);
+  }
+  if (action.kind === 'needs-app') {
+    return formatMessage(texts.needsApp, { minApp: action.minApp });
+  }
+  if (action.kind === 'rollback') {
+    return formatMessage(texts.actionRollback, { version: action.version });
+  }
+  return texts[PLAIN_ACTION_KEYS[action.kind]];
+}
+
+// 一个时刻离现在多久：刚刚、几分钟前、几小时前，再早写日子和时刻
+function agoTextOf(texts: Texts, at: string, now: number): string {
+  const age = now - Date.parse(at);
+  if (age < MINUTE_MS) {
+    return texts.agoJustNow;
+  }
+  if (age < HOUR_MS) {
+    return formatMessage(texts.agoMinutes, { minutes: Math.floor(age / MINUTE_MS) });
+  }
+  if (age < DAY_MS) {
+    return formatMessage(texts.agoHours, { hours: Math.floor(age / HOUR_MS) });
+  }
+  return new Date(at).toLocaleString();
+}
+
+function checkedTextOf(texts: Texts, fetchedAt: string | null, now: number): string {
+  if (fetchedAt === null) {
+    return texts.checkedNever;
+  }
+  return formatMessage(texts.checkedAgo, { ago: agoTextOf(texts, fetchedAt, now) });
+}
+
+// 顶上一条提示写成一句话：host 的按诊断码表写，页面算的按 notice: 写（上次拉到的时间写成「几分钟前」）
+function noticeTextOf(
+  texts: Texts,
+  notice: NoticeView,
+  shown: { readonly name: string | undefined; readonly now: number },
+): string {
+  const extra = shown.name === undefined ? {} : { name: shown.name };
+  if (notice.wording === 'uninstalled-personal') {
+    return formatMessage(texts.uninstalledPersonalNotice, extra);
+  }
+  if (notice.wording === 'diagnostic') {
+    return diagnosticTextOf(texts, { code: notice.code, params: notice.params }, extra);
+  }
+  const template = lookup(texts, `notice:${notice.code}`) ?? texts.noticeUnknown;
+  const { fetchedAt } = notice.params;
+  const when =
+    typeof fetchedAt === 'string' ? { fetchedAt: agoTextOf(texts, fetchedAt, shown.now) } : {};
+  return filled(template, { ...notice.params, ...when, code: notice.code });
+}
+
+const SOURCE_KEYS = {
+  openatelier: 'sourceOpenAtelier',
+  author: 'sourcePersonal',
+  'unknown-author': 'sourceUnknownAuthor',
+} as const;
+
+/** 列表里一行的 key：几段拼起来。 */
+export function rowKey(...parts: readonly (string | number)[]): string {
+  return parts.join('/');
+}
+
+/** 「插件」页签各处要的话：按现在的语言取文案、填参数。 */
 export function usePluginText() {
-  const text = useText(messages);
-  const unknown = (value: string): string => formatMessage(text.unknownValue, { value });
-  const stateLabels = {
-    running: text.statusRunning,
-    disabled: text.statusDisabled,
-    incompatible: text.statusIncompatible,
-    failed: text.statusFailed,
-    waiting: text.statusWaiting,
-    'safe-mode': text.statusSafeMode,
-  } as const;
-  const roleLabels = {
-    system: text.roleSystem,
-    builtin: text.roleBuiltin,
-    'third-party': text.roleThirdParty,
-  } as const;
+  const texts = useText(pluginMessages);
+  const display = useDisplayText();
   return {
-    failureSentence: (failure: PluginActionFailure, name: string): string => {
-      const reason =
-        failure.reason === 'conflict'
-          ? text[CONFLICT_KEYS[failure.action]]
-          : text[FAILURE_KEYS[failure.reason]];
-      return failure.action === 'reload'
-        ? formatMessage(text.reloadFailed, { reason })
-        : formatMessage(text.pluginActionFailed, { name, reason });
+    texts,
+    display,
+    /** 按键名取文案，没有就用 `fallback`。 */
+    pick: (key: string, fallback: string): string => lookup(texts, key) ?? fallback,
+    diagnostic: (info: PluginDiagnosticInfo, extra?: Params) =>
+      diagnosticTextOf(texts, info, extra),
+    action: (action: PluginCardAction) => actionTextOf(texts, action),
+    operation: (operation: PluginOperation) => operationTextOf(texts, operation),
+    checked: (fetchedAt: string | null, now: number) => checkedTextOf(texts, fetchedAt, now),
+    /** 卡上的来源：系统、官方插件「OpenAtelier · 种类」，个人插件「作者 · 个人插件」。 */
+    source: (card: Pick<PluginCardView, 'kind' | 'source'>): string =>
+      formatMessage(texts[SOURCE_KEYS[card.source.by]], {
+        kind: texts[`kind:${card.kind}`],
+        author: 'author' in card.source ? card.source.author : '',
+      }),
+    /** 顶上一条提示写成一句话：名字取插件列表里的，列表里没有写 id；`now` 算「几分钟前」。 */
+    notice: (notice: NoticeView, nameOf: (id: string) => DisplayText | undefined, now: number) => {
+      const { pluginId } = notice;
+      const name = pluginId === undefined ? undefined : nameOf(pluginId);
+      const shownName = name === undefined ? pluginId : display(name);
+      return noticeTextOf(texts, notice, { name: shownName, now });
     },
-    reloadBlockText: (block: ReloadBlock): string => text[RELOAD_BLOCK_KEYS[block]],
-    stateLabel: (state: string): string =>
-      isPluginState(state) ? stateLabels[state] : unknown(state),
-    roleLabel: (role: string): string => (isPluginRole(role) ? roleLabels[role] : unknown(role)),
-    kindLabel: (kind: ContributionKindName): string => text[KIND_KEYS[kind]],
+    /** 没做成的原因：按错误码写，不把 host 的中文原样写出来。 */
+    failure: (failure: PluginActionFailure): string =>
+      lookup(texts, `failure:${failure.code}`) ??
+      formatMessage(texts.failureOther, { code: failure.code }),
   };
 }

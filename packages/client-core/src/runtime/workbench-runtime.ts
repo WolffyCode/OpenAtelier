@@ -1,3 +1,4 @@
+import type { HostId } from '@openatelier/protocol';
 import type {
   AppInfo,
   CanvasId,
@@ -29,12 +30,9 @@ import {
   type ModelInstanceOf,
 } from '../models/model-instance.ts';
 import { createChangeNotifier } from '../notifier.ts';
-import { FilePickerRegistryService } from '../overlays/file-picker-service.ts';
-import { OverlayRegistryService } from '../overlays/overlay-service.ts';
-import { InstalledPluginsService } from '../plugins/installed-plugins-service.ts';
-import type { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginMarketService } from '../plugins/plugin-market-service.ts';
+import type { PluginTable } from '../plugins/plugin-table.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
-import { ChatRendererRegistryService } from '../registries/chat-renderer-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
 import { ThemeRegistryService } from '../registries/theme-registry.ts';
 import { SettingsPageService } from '../settings/settings-page.ts';
@@ -49,7 +47,12 @@ import type { StoragePlatform } from '../storage/platform.ts';
 import { tabsThatShouldBeActive, type CanvasEntry } from './canvas-entry.ts';
 import { OpenRouter, type FocusEvent, type OpenEvent, type TabSource } from './open-router.ts';
 import { OpenRequestService } from './open-service.ts';
-import { whenModelReady, type TabContent } from './tab-content.ts';
+import {
+  isWaitingContent,
+  waitingContentOf,
+  whenModelReady,
+  type TabContent,
+} from './tab-content.ts';
 
 /** {@link startWorkbench} 的参数。 */
 export interface WorkbenchOptions {
@@ -64,7 +67,7 @@ export interface WorkbenchOptions {
   /** 软件自己的信息：插件经 `ctx.app` 拿，完整版本号也记进隔离表（需求 0106）。 */
   readonly app: AppInfo;
   /** 跟配置、状态服务共用的身份表，由入口创建并显式传入。 */
-  readonly roster: PluginRoster;
+  readonly pluginTable: PluginTable;
   /** 打开时显示哪张画布（需求 0052）；不给就是上次的那张。 */
   readonly startupCanvas?: StartupCanvas | undefined;
   /**
@@ -114,7 +117,7 @@ function contentTabsOn(entry: CanvasEntry): ContentTabState[] {
 
 /** 运行时建好以后交给构造函数的几样。 */
 interface RuntimeParts {
-  readonly roster: PluginRoster;
+  readonly pluginTable: PluginTable;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   readonly persistence: WorkbenchPersistence;
   readonly app: AppInfo;
@@ -127,14 +130,9 @@ interface RuntimeParts {
  */
 export class WorkbenchRuntime {
   /** 框架内部共用的插件归属表；配置、状态服务通过 identityOf 识别调用方。 */
-  readonly roster: PluginRoster;
+  readonly pluginTable: PluginTable;
   readonly components: ComponentRegistryService;
   readonly cardTypes: CardTypeRegistryService;
-  readonly chatRenderers: ChatRendererRegistryService;
-  /** 插件弹层 `ctx.overlays`：界面从这里拿开着的弹层、订阅开关、在 Esc 和点遮罩时关掉它。 */
-  readonly overlays: OverlayRegistryService;
-  /** 文件选择 `ctx.filePicker`：文件选择器插件往里登记实现。 */
-  readonly filePicker: FilePickerRegistryService;
   /** 设置页签 `ctx.settingsTabs`：插件往里登记，界面从这里列出来（需求 0048）。 */
   readonly settingsTabs: SettingsTabRegistryService;
   /** 设置页 `ctx.settings`：开着没有、正看哪个页签、开着哪些卡。 */
@@ -143,8 +141,6 @@ export class WorkbenchRuntime {
   readonly shortcuts: ShortcutCatalogService;
   /** 主题 `ctx.themes`：外壳自带的两套在这里登记，插件的主题也登记在这里（需求 0103）。 */
   readonly themes: ThemeRegistryService;
-  /** 插件加载器 `ctx.installedPlugins`：入口把出厂清单交给它装插件（需求 0106）。 */
-  readonly installedPlugins: InstalledPluginsService;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   /** 存储会话：能编辑还是只读、写入有没有问题、页签和画布上的提示、「在这里编辑」。 */
   readonly persistence: WorkbenchPersistence;
@@ -162,27 +158,22 @@ export class WorkbenchRuntime {
     const { canvasList, persistence, app } = parts;
     this.context = context;
     // 登记表和加载器共用一张插件身份表：加载器记谁是哪个插件，登记表按它认、记下谁登记了什么
-    const { roster } = parts;
-    this.roster = roster;
+    const { pluginTable } = parts;
+    this.pluginTable = pluginTable;
     context.provide('app', app);
-    this.components = new ComponentRegistryService(context, roster);
-    this.cardTypes = new CardTypeRegistryService(context, roster);
-    this.chatRenderers = new ChatRendererRegistryService(context, roster);
-    this.overlays = new OverlayRegistryService(context, roster);
-    this.filePicker = new FilePickerRegistryService(context);
+    this.components = new ComponentRegistryService(context, pluginTable);
+    this.cardTypes = new CardTypeRegistryService(context, pluginTable);
     this.shortcuts = new ShortcutCatalogService(context, {
       components: this.components,
       cardTypes: this.cardTypes,
-      overlays: this.overlays,
-      roster,
+      pluginTable,
     });
-    this.settingsTabs = new SettingsTabRegistryService(context, roster);
-    this.themes = new ThemeRegistryService(context, roster);
+    this.settingsTabs = new SettingsTabRegistryService(context, pluginTable);
+    this.themes = new ThemeRegistryService(context, pluginTable);
     // 到 host 的连接和配置由入口放在根上：它们在，加载器就跟着本机 host 的插件表起停前端半、装插件前先读缓存的启用配置
-    this.installedPlugins = new InstalledPluginsService(context, { roster, app });
     BUILT_IN_THEMES.forEach((theme) => this.themes.register(theme));
     this.settings = new SettingsPageService(context, {
-      roster,
+      pluginTable,
       tabs: this.settingsTabs,
       components: this.components,
     });
@@ -239,7 +230,7 @@ export class WorkbenchRuntime {
       canvasList,
       persistence,
       app: options.app,
-      roster: options.roster,
+      pluginTable: options.pluginTable,
       isUserGesture: options.isUserGesture ?? (() => false),
     });
     runtime.listen();
@@ -385,12 +376,27 @@ export class WorkbenchRuntime {
    */
   async fillBlankTab(input: FillBlankTabInput): Promise<void> {
     const { cardType, canvas } = this.requireCardType(input.canvasId, input.cardTypeId);
+    // 页签记上组件所属插件登记在的那台主机，以后一直对着它（需求 0255）；外壳自己登记的组件没有主机
+    const hostId = this.pluginTable.declaredHostOf(cardType.component);
     await canvas.dispatch('fillBlankTab', {
       tabId: input.tabId,
-      tab: { kind: 'content', component: cardType.component, params: {} },
+      tab: {
+        kind: 'content',
+        component: cardType.component,
+        params: {},
+        ...(hostId === undefined ? {} : { hostId }),
+      },
       size: cardType.defaultSize,
       cell: this.cellSize(),
     });
+  }
+
+  /**
+   * 本机 host 的插件市场（`ctx.pluginMarket`，需求 0257）：画布上「需要插件」的占位从这里装（需求 0260）。页面这一侧的插件机制
+   * 还没起（只有外壳的测试）时没有。
+   */
+  pluginMarket(): PluginMarketService | undefined {
+    return this.context.get('pluginMarket');
   }
 
   /** 页签、设置里的卡的模型建失败了，再建一次。 */
@@ -426,7 +432,10 @@ export class WorkbenchRuntime {
   }
 
   // 页签刚加进画布时模型还在建；等它建好再交代 reveal，建不起来或者页签没了就算了
-  private whenTabReady(tabId: TabId): Promise<ModelInstance | undefined> {
+  /**
+   * 等这个页签的模型建好（它的插件正在起的也等）；建不起来、打不开、插件起不来或取不到、页签没了时得到 `undefined`。
+   */
+  whenTabReady(tabId: TabId): Promise<ModelInstance | undefined> {
     return whenModelReady(
       () => this.tabContent(tabId),
       (listener) => this.changes.subscribe(listener),
@@ -446,7 +455,11 @@ export class WorkbenchRuntime {
     if (cardType === undefined) {
       throw new Error(`卡片类型 ${cardTypeId} 没登记`);
     }
-    if (this.components.get(cardType.component) === undefined) {
+    // 插件声明了的组件代码还没跑也能建：页签要画时才触发它（需求 0250）
+    const isKnownComponent =
+      this.components.get(cardType.component) !== undefined ||
+      this.pluginTable.declaredOwnerOf(cardType.component) !== undefined;
+    if (!isKnownComponent) {
       throw new Error(`卡片类型 ${cardTypeId} 指向的组件 ${cardType.component} 没登记`);
     }
     return { cardType, canvas: this.requireCanvas(canvasId) };
@@ -457,6 +470,7 @@ export class WorkbenchRuntime {
     this.canvasList.subscribe(() => tracker.handleListChange(this.canvasList.getState()));
     this.canvasList.subscribe(() => this.handleCanvasListChange());
     this.components.subscribe(() => this.handleComponentsChange());
+    this.pluginTable.subscribe(() => this.handlePluginTableChange());
     this.settings.subscribe(() => this.handleSettingsChange());
     this.persistence.onReload((scope) => this.reload(scope));
     // 只读和可编辑之间切换时，视图要跟着把输入框禁掉或放开
@@ -527,9 +541,28 @@ export class WorkbenchRuntime {
     for (const entry of this.entries.values()) {
       for (const [tabId, content] of entry.tabs) {
         const isRegistered = this.components.get(content.componentId) !== undefined;
-        const isMissing = content.status === 'missing-component';
-        if (isMissing === isRegistered) {
+        if (isWaitingContent(content) === isRegistered) {
           this.restartTab(entry, tabId);
+        }
+      }
+    }
+  }
+
+  // 组件还没挂上的页签跟着插件表换占位（需求 0255）：正在启动、起不来、取不到。声明它的插件这一代还没触发过的（注册表比画布
+  // 晚到、换了代）再请一次；触发过的不再叫：取不到的由触发器等重连再取
+  private handlePluginTableChange(): void {
+    for (const entry of this.entries.values()) {
+      for (const tab of contentTabsOn(entry)) {
+        const content = entry.tabs.get(tab.id);
+        if (content === undefined || !isWaitingContent(content)) {
+          continue;
+        }
+        if (this.pluginTable.isAwaitingTrigger(tab.component)) {
+          this.pluginTable.requestComponent(tab.component, tab.hostId ?? null);
+        }
+        const next = waitingContentOf(this.pluginTable, tab.component);
+        if (JSON.stringify(next) !== JSON.stringify(content)) {
+          this.setTabContent(entry, tab.id, next);
         }
       }
     }
@@ -544,9 +577,12 @@ export class WorkbenchRuntime {
   private restartTab(entry: CanvasEntry, tabId: TabId): void {
     const tab = contentTabsOn(entry).find((each) => each.id === tabId);
     this.removeTab(entry, tabId, 'restart');
-    if (tab !== undefined) {
-      this.startTab(entry, tab);
+    // 撤的那一下没通知：页签已经不在画布上、不再起了，这时补上
+    if (tab === undefined) {
+      this.changes.notify();
+      return;
     }
+    this.startTab(entry, tab);
   }
 
   private reconcileTabs(entry: CanvasEntry): void {
@@ -569,12 +605,23 @@ export class WorkbenchRuntime {
     const component = this.components.get(tab.component);
     const parent = entry.model?.context;
     if (component === undefined || parent === undefined) {
-      this.setTabContent(entry, tab.id, {
-        status: 'missing-component',
-        componentId: tab.component,
-      });
-      return;
+      // 组件挂上以后按「组件来了就重起页签」画出来
+      this.setTabContent(entry, tab.id, waitingContentOf(this.pluginTable, tab.component));
+    } else {
+      this.loadTab(entry, tab, { component, parent });
     }
+    // 页签要画了就触发它的插件（设计第 7.2 节）：前端部分起过了也照样叫，页签对着的主机还没请过的这时请它带起后台部分。
+    // 先填好内容再叫：触发会同步通知插件表，别的页签换占位时运行时会通知，这个页签那时不能空着（等它的会当成「页签没了」）
+    this.pluginTable.requestComponent(tab.component, tab.hostId ?? null);
+  }
+
+  // 按挂上的组件建这个页签的模型：先读存着的内容，比组件新就打不开；建好之前是「建模型中」
+  private loadTab(
+    entry: CanvasEntry,
+    tab: ContentTabState,
+    found: { readonly component: ComponentDefinition; readonly parent: Context },
+  ): void {
+    const { component, parent } = found;
     const restored = this.persistence.restoreTab(tab.id, component.model);
     if (restored.kind === 'newer') {
       this.setTabContent(entry, tab.id, { status: 'newer-content', componentId: tab.component });
@@ -587,18 +634,24 @@ export class WorkbenchRuntime {
       id: tab.id,
       definition: component.model,
       params: tab.params,
-      prepareContext: (context) => this.roster.adopt(context, component.id),
+      prepareContext: (context) => this.pluginTable.adopt(context, component.id),
       persisted: restored.kind === 'restored' ? restored.persisted : undefined,
       isReadOnly: () => this.persistence.isReadOnly(),
     }).then(
-      (model) => this.finishTab(entry, { tabId: tab.id, loading, component }, model),
+      (model) =>
+        this.finishTab(entry, { tabId: tab.id, loading, component, hostId: tab.hostId }, model),
       (error: unknown) => this.failTab(entry, { tabId: tab.id, loading }, error),
     );
   }
 
   private finishTab(
     entry: CanvasEntry,
-    request: { tabId: TabId; loading: TabContent; component: ComponentDefinition },
+    request: {
+      tabId: TabId;
+      loading: TabContent;
+      component: ComponentDefinition;
+      hostId: HostId | undefined;
+    },
     model: ModelInstance,
   ): void {
     if (entry.tabs.get(request.tabId) !== request.loading) {
@@ -615,6 +668,7 @@ export class WorkbenchRuntime {
       componentId: request.component.id,
       component: request.component,
       model,
+      hostId: request.hostId,
     };
     const location = { canvasId: entry.id, tabId: request.tabId };
     const tracker = this.persistence.changeTracker;
@@ -661,7 +715,10 @@ export class WorkbenchRuntime {
         dispose();
       }
     }
-    this.changes.notify();
+    // 重起的页签马上由 startTab 填上新内容再通知：这里通知的话，等它的人会读到「页签没了」，当成结束
+    if (removal !== 'restart') {
+      this.changes.notify();
+    }
   }
 
   private setTabContent(entry: CanvasEntry, tabId: TabId, content: TabContent): void {
@@ -698,9 +755,9 @@ export class WorkbenchRuntime {
 
 /**
  * 在 cordis 根上下文上启动工作台：打开存储会话（能编辑还是只读、读出并修好数据），建组件和卡片类型的登记表
- * （`ctx.components`、`ctx.cardTypes`）、插件弹层（`ctx.overlays`）、设置（`ctx.settingsTabs`、`ctx.settings`）、
- * 画布列表模型和当前画布，以及 `ctx.app` 和插件加载器 `ctx.installedPlugins`。插件由入口经
- * `runtime.installedPlugins.install(来源)` 按清单装，要等的服务写在各自的 `inject` 里。
+ * （`ctx.components`、`ctx.cardTypes`）、设置（`ctx.settingsTabs`、`ctx.settings`）、
+ * 画布列表模型和当前画布，以及 `ctx.app`。插件由入口另建的 `PageLoader` 按本机 host 的注册表装（需求 0242），
+ * 要等的服务写在各自的 `inject` 里。
  */
 export function startWorkbench(options: WorkbenchOptions): Promise<WorkbenchRuntime> {
   return WorkbenchRuntime.start(options);

@@ -7,7 +7,7 @@ import { comparePluginBaseline, readPluginBaseline } from './lib/plugin-baseline
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 
-test('正式和示例插件遵循同一份合规规则，存量基线没有增长或过期', () => {
+test('仓库里的插件和夹具遵循同一份合规规则，存量基线没有增长或过期', () => {
   const baseline = readPluginBaseline(
     readFileSync(new URL('./plugins-baseline.json', import.meta.url), 'utf8'),
   );

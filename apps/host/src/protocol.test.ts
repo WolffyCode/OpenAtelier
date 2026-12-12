@@ -5,68 +5,32 @@ import {
   startRelay,
   type ProtocolClient,
 } from '@openatelier/testkit/node';
-import type { Cursor, HostFrame } from '@openatelier/sdk';
+import { PROTOCOL_RANGE } from '@openatelier/sdk';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import {
   exampleContract,
   exampleControlContract,
   SECRET_FAILURE_TEXT,
-} from './testing/example-plugin.ts';
+} from './testing/example-services.ts';
 import {
   startExampleHostInProcess,
   startExampleHostProcess,
   type ExampleHost,
 } from './testing/example-hosts.ts';
-import { call, nextId, openClient } from './testing/protocol-session.ts';
-
-type SubscriptionReply = Extract<HostFrame, { t: 'sub.open' | 'sub.closed' }>;
-type SubscriptionEvent = Extract<HostFrame, { t: 'sub.event' }>;
+import {
+  call,
+  callOk,
+  nextEvent,
+  nextId,
+  openClient,
+  openSubscription,
+  subscribe,
+} from './testing/protocol-session.ts';
 
 // 起真实进程要几百毫秒，机器忙时更久
 const HOST_START_TIMEOUT_MS = 30_000;
 // 等的是状态：host 把六十几条 1 MiB 的增量逐条校验、序列化，空闲时几百毫秒，机器忙时几秒
 const FLOOD_WAIT = { timeout: 15_000 };
-
-async function callOk(client: ProtocolClient, method: string, input: unknown): Promise<unknown> {
-  const response = await call(client, method, input);
-  if (!response.result.ok) {
-    throw new Error(`${method} 失败：${JSON.stringify(response.result.error)}`);
-  }
-  return response.result.output;
-}
-
-async function subscribe(
-  client: ProtocolClient,
-  request: { topic: string; args?: unknown; cursor?: Cursor; id?: string },
-): Promise<SubscriptionReply> {
-  const id = request.id ?? nextId('sub');
-  client.send({
-    t: 'sub',
-    id,
-    topic: request.topic,
-    args: request.args ?? {},
-    cursor: request.cursor,
-  });
-  return client.next(
-    (frame): frame is SubscriptionReply =>
-      (frame.t === 'sub.open' || frame.t === 'sub.closed') && frame.id === id,
-  );
-}
-
-async function openSubscription(
-  client: ProtocolClient,
-  request: { topic: string; args?: unknown; cursor?: Cursor; id?: string },
-): Promise<Extract<HostFrame, { t: 'sub.open' }>> {
-  const reply = await subscribe(client, request);
-  if (reply.t !== 'sub.open') {
-    throw new Error(`订阅 ${request.topic} 被关：${JSON.stringify(reply.error)}`);
-  }
-  return reply;
-}
-
-function nextEvent(client: ProtocolClient, id: string): Promise<SubscriptionEvent> {
-  return client.next(frameOf('sub.event', id));
-}
 
 async function stats(client: ProtocolClient, tag: string) {
   const output = await callOk(client, 'exampleControl.stats', { tag });
@@ -90,38 +54,55 @@ describe.each(HOSTS)('host 协议（%s）', (_label, startHost) => {
   });
 
   describe('握手', () => {
-    test('凭据对、协议版本一致时回 welcome：host 的身份、角色和各服务的可用状态', async () => {
+    test('凭据对、协议范围有交集时回 welcome：选的协议号、host 的身份、角色和各服务的状态', async () => {
       const { client, welcome } = await openClient(host);
       expect(welcome).toMatchObject({
-        protocol: 1,
+        protocol: PROTOCOL_RANGE.max,
+        features: [],
         hostId: host.hostId,
         hostVersion: expect.any(String),
         role: 'window',
         services: {
-          host: { available: true },
-          example: { available: true },
-          exampleControl: { available: true },
+          'openatelier.shell/host': { state: 'online', version: '1.0' },
+          example: { state: 'online' },
+          exampleControl: { state: 'online' },
         },
       });
       expect(welcome.hostEpoch).not.toBe('');
       client.close();
     });
 
-    test('凭据不对时回 hello.rejected { bad-credential }，然后断开', async () => {
+    test('凭据不对时回 hello.rejected { bad-credential }，带上 host 的协议范围和版本，然后断开', async () => {
       const client = await connectProtocolClient(host.url);
       const reply = await client.hello('not-the-credential');
-      expect(reply).toEqual({ t: 'hello.rejected', reason: 'bad-credential', hostProtocol: 1 });
+      expect(reply).toEqual({
+        t: 'hello.rejected',
+        reason: 'bad-credential',
+        host: { protocol: PROTOCOL_RANGE, version: expect.any(String) },
+      });
       expect((await client.closed).code).toBe(4401);
     });
 
-    test('协议版本不一致时回 hello.rejected { protocol-mismatch }，然后断开', async () => {
-      const client = await connectProtocolClient(host.url);
-      const reply = await client.hello(host.credential, 2);
-      expect(reply).toEqual({ t: 'hello.rejected', reason: 'protocol-mismatch', hostProtocol: 1 });
-      expect((await client.closed).code).toBe(4003);
-      // 以后的版本 hello 长得可能不一样，照样回 protocol-mismatch 而不是当坏帧断开
+    test.each([
+      ['协议范围不交', { min: PROTOCOL_RANGE.max + 1, max: PROTOCOL_RANGE.max + 2 }],
+      ['协议 1 的客户端发来的数字', 1],
+    ])(
+      '%s：回 hello.rejected { protocol-mismatch }，带上 host 的范围和版本，然后断开',
+      async (_name, protocol) => {
+        const client = await connectProtocolClient(host.url);
+        const reply = await client.hello(host.credential, protocol);
+        expect(reply).toEqual({
+          t: 'hello.rejected',
+          reason: 'protocol-mismatch',
+          host: { protocol: PROTOCOL_RANGE, version: expect.any(String) },
+        });
+        expect((await client.closed).code).toBe(4003);
+      },
+    );
+
+    test('以后的协议 hello 长得不一样，也照样回 protocol-mismatch，不当坏帧断开', async () => {
       const future = await connectProtocolClient(host.url);
-      future.send({ t: 'hello', protocol: 3, token: 'new-shape' });
+      future.send({ t: 'hello', protocol: { min: 3, max: 3 }, token: 'new-shape' });
       expect(await future.next(frameOf('hello.rejected'))).toMatchObject({
         reason: 'protocol-mismatch',
       });
@@ -442,30 +423,35 @@ describe.each(HOSTS)('host 协议（%s）', (_label, startHost) => {
     });
   });
 
-  test('服务变成不可用：调用回 UNAVAILABLE、订阅被关掉，host.status 推送变化；恢复后照常', async () => {
+  test('服务变成不可用：调用回 UNAVAILABLE、订阅被关掉，openatelier.shell/host 的 status 推送变化；恢复后照常', async () => {
     const { client } = await openClient(host);
-    const status = await openSubscription(client, { topic: 'host.status' });
-    expect(status.data).toMatchObject({ services: { example: { available: true } } });
+    const status = await openSubscription(client, { topic: 'openatelier.shell/host.status' });
+    expect(status.data).toMatchObject({ services: { example: { state: 'online' } } });
     const items = await openSubscription(client, { topic: 'example.items' });
 
-    await callOk(client, 'exampleControl.setStatus', { available: false, reason: 'crashed' });
+    await callOk(client, 'exampleControl.setStatus', {
+      state: 'offline',
+      reason: { 'zh-CN': '停了', en: 'Stopped' },
+    });
     expect(await client.next(frameOf('sub.closed', items.id))).toMatchObject({
-      error: { code: 'UNAVAILABLE', details: { reason: 'crashed' } },
+      error: { code: 'UNAVAILABLE', details: { state: 'offline' } },
     });
     expect(await nextEvent(client, status.id)).toMatchObject({
       prevSeq: 0,
       seq: 1,
-      data: { services: { example: { available: false, reason: 'crashed' } } },
+      data: {
+        services: { example: { state: 'offline', reason: { 'zh-CN': '停了', en: 'Stopped' } } },
+      },
     });
     const refused = await call(client, 'example.echo', { text: 'x' });
     expect(refused.result).toMatchObject({ ok: false, error: { code: 'UNAVAILABLE' } });
     const refusedSubscription = await subscribe(client, { topic: 'example.items' });
     expect(refusedSubscription).toMatchObject({ t: 'sub.closed', error: { code: 'UNAVAILABLE' } });
 
-    await callOk(client, 'exampleControl.setStatus', { available: true });
+    await callOk(client, 'exampleControl.setStatus', { state: 'online' });
     expect(await nextEvent(client, status.id)).toMatchObject({
       seq: 2,
-      data: { services: { example: { available: true } } },
+      data: { services: { example: { state: 'online' } } },
     });
     expect(await callOk(client, 'example.echo', { text: '回来了' })).toEqual({ text: '回来了' });
     client.close();

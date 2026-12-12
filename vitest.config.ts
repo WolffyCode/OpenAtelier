@@ -11,7 +11,7 @@ const BROWSER_TEST_FILES = [
   'plugins/*/src/{client,shared}/**/*.test.{ts,tsx}',
   'tests/fixtures/plugins/*/src/{client,shared}/**/*.test.{ts,tsx}',
 ];
-// testkit 的 Node 半边（假模型接口这类）在浏览器目录下，但只能在 Node 里跑
+// testkit 的 Node 半边（起 host 进程这类）在浏览器目录下，但只能在 Node 里跑
 const NODE_ONLY_TESTKIT_FILES = ['packages/testkit/src/node/**'];
 // 组件测试不起整个页面，颜色、字号令牌没人贴；每个浏览器测试文件先贴上默认外观（需求 0103）。开跑前先等测试进程
 // 认出这个文件自己的 iframe（需求 0121，见 own-frame.ts）
@@ -57,6 +57,10 @@ const NODE_TEST_FILES = [
 // 跑门槛时不够：算密码哈希、读大目录、起进程这些纯靠 CPU 的，空闲时半秒，负载 40 时实测 2～6 秒
 const NODE_TEST_TIMEOUT_MS = 30_000;
 
+// 插件版本目录里的代码（host 按 `host.js?gen=<代数>` import，需求 0242）交给 Node 原生加载，跟真的 host 一样：经 Vitest
+// 自己的模块加载器走，host 接共享模块的 Node 模块钩子就接不到
+const PLUGIN_VERSION_MODULES = /[?&]gen=\d+$/;
+
 // 单测最多同时跑几个文件（需求 0156）。默认是核数减一（10 核机器上 9 个），实测整套平均只用到 5 核出头，几套叠在一起时
 // 能把整机负载推到 40～55；写在这里，pnpm test、门禁里的、直接 vitest run 的都照这个来。这个数是每个池子各自的上限
 // （浏览器项目一个池子，Node 项目另一个），所以 Node 项目排在浏览器项目后面跑，同时最多还是这么多
@@ -96,6 +100,7 @@ export default defineConfig({
           name: 'node',
           include: NODE_TEST_FILES,
           environment: 'node',
+          server: { deps: { external: [PLUGIN_VERSION_MODULES] } },
           // Node 的进程池和浏览器的各按 maxWorkers 算，同一组里一起跑就是两倍；排到浏览器那组跑完以后
           sequence: { groupOrder: NODE_GROUP_ORDER },
           testTimeout: NODE_TEST_TIMEOUT_MS,

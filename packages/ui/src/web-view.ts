@@ -1,9 +1,10 @@
+import type { HostId } from '@openatelier/protocol';
 import type { ModelHandle, PlatformCapabilities, ViewSlot } from '@openatelier/sdk';
 import type { ReactNode } from 'react';
 import type { ThemeTokens } from './theme.ts';
 
 /**
- * 卡片内容区的大小：像素，以及占几列几行。插件弹层、设置里的卡不在画布的格子上，`cols`、`rows` 为 0，
+ * 卡片内容区的大小：像素，以及占几列几行。设置里的卡不在画布的格子上，`cols`、`rows` 为 0，
  * 别拿它当格子数去算。
  */
 export interface ContentSize {
@@ -25,6 +26,11 @@ export interface ViewProps<Handle extends ModelHandle = ModelHandle> {
   readonly isReadOnly: boolean;
   readonly theme: ThemeTokens;
   readonly platform: PlatformCapabilities;
+  /**
+   * 这个页签对着哪台主机（设计第 7.2 节的页签 `hostId`，需求 0243 先加类型，K7 按页签存的来填）。
+   * 要调主机上服务的视图拿不到它时显示「关掉重开」，不从别处补。
+   */
+  readonly hostId?: HostId;
 }
 
 // 用方法签名取函数类型：参数按双向协变检查，具体模型的视图才能放进统一的表里

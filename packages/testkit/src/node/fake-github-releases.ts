@@ -12,6 +12,7 @@
  * 默认就是 latest；删了 latest 那条，回落到最近发布的那条正式 release〔推理：GitHub 文档说 latest 按创建时间和
  * 版本号算，没实测删掉以后的行为〕。
  */
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -22,6 +23,8 @@ const FOUND = 302;
 const NOT_FOUND = 404;
 const RANGE_NOT_SATISFIABLE = 416;
 const RANGE_PATTERN = /^bytes=(\d+)-$/;
+/** GitHub 的时间精确到秒：`2026-12-10T22:12:56Z`。 */
+const MILLISECONDS = /\.\d{3}Z$/;
 /** 附件存储的地址后面带的查询串：真 GitHub 的附件地址是签过名的，带一长串参数。 */
 const STORAGE_QUERY = 'sp=r&sv=2026-12-10&sig=fake';
 
@@ -38,10 +41,11 @@ export interface FakeReleaseInput {
   readonly title?: string;
 }
 
-/** 一个附件：名字和字节数（gh 列 release 时也带着大小）。 */
+/** 一个附件：名字、字节数、GitHub 上传时算的 `digest`（`sha256:<十六进制>`），列 release 时都带着。 */
 export interface FakeAssetView {
   readonly name: string;
   readonly size: number;
+  readonly digest: string;
 }
 
 /** 模型里的一条 release（给测试看的快照）。 */
@@ -51,6 +55,8 @@ export interface FakeReleaseView {
   readonly isDraft: boolean;
   readonly targetCommit: string;
   readonly title: string;
+  /** 发布时间（GitHub 的 `published_at`，精确到秒）；草稿是 null。 */
+  readonly publishedAt: string | null;
   readonly assets: readonly FakeAssetView[];
 }
 
@@ -110,6 +116,7 @@ interface StoredRelease {
   isDraft: boolean;
   /** 第几个发布的（草稿是 undefined）：删了 latest 以后按它回落。 */
   publishedOrder: number | undefined;
+  publishedAt: string | null;
   readonly assets: Map<string, Buffer>;
 }
 
@@ -143,6 +150,7 @@ class FakeReleaseStore {
       title: input.title ?? '',
       isDraft: true,
       publishedOrder: undefined,
+      publishedAt: null,
       assets: new Map(),
     };
     this.#releases.set(input.tag, release);
@@ -175,6 +183,7 @@ class FakeReleaseStore {
     release.isDraft = false;
     this.#publishCount += 1;
     release.publishedOrder = this.#publishCount;
+    release.publishedAt = new Date().toISOString().replace(MILLISECONDS, 'Z');
     this.#tags.add(tag);
     this.#publishedTagNames.add(tag);
     for (const name of release.assets.keys()) {
@@ -225,7 +234,12 @@ class FakeReleaseStore {
       isDraft: release.isDraft,
       targetCommit: release.targetCommit,
       title: release.title,
-      assets: [...release.assets].map(([name, content]) => ({ name, size: content.length })),
+      publishedAt: release.publishedAt,
+      assets: [...release.assets].map(([name, content]) => ({
+        name,
+        size: content.length,
+        digest: `sha256:${createHash('sha256').update(content).digest('hex')}`,
+      })),
     }));
   }
 

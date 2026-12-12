@@ -4,7 +4,7 @@ import { FONT_SIZE_LIMITS, LIGHT_THEME_ID } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 import { connectHost } from '@openatelier/testkit/e2e';
-import { HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
+import { HOST_START_TIMEOUT_MS, startSettingsHost } from '../settings/settings-host.ts';
 import { writeConfigFile } from '../settings/config-files.ts';
 import { SettingsUnderTest } from '../settings/settings-page.ts';
 import { clippedTextsOf, expectAppearance, strayColorsOf } from './token-probes.ts';
@@ -24,7 +24,7 @@ let host: HostProcess;
 
 test.beforeEach(async () => {
   test.setTimeout(HOST_START_TIMEOUT_MS * 2);
-  host = await startPickerHost();
+  host = await startSettingsHost();
 });
 
 test.afterEach(async () => {

@@ -11,9 +11,13 @@ import {
 /** 照 yyvpn，主人 2026-12-10 定：启动后 5 秒，之后每 4 小时。 */
 const FIRST_CHECK_DELAY_MS = 5000;
 const CHECK_INTERVAL_MS = 14_400_000;
-const STOPPED: LatestIndex = { ok: false, problem: '更新检查已停止' };
-const TIMED_OUT: LatestIndex = { ok: false, problem: '检查超时，稍后再试' };
-const CHECK_FAILED: LatestIndex = { ok: false, problem: '检查时出了错，稍后再试' };
+const STOPPED: LatestIndex = { ok: false, kind: 'stopped', problem: '更新检查已停止' };
+const TIMED_OUT: LatestIndex = { ok: false, kind: 'network', problem: '检查超时，稍后再试' };
+const CHECK_FAILED: LatestIndex = {
+  ok: false,
+  kind: 'internal',
+  problem: '检查时出了错，稍后再试',
+};
 
 interface ReleaseIndexFeedOptions {
   readonly source: ReleaseSourceOptions;
@@ -34,6 +38,7 @@ export interface ReleaseIndexCheck {
 }
 
 type Listener = (check: ReleaseIndexCheck) => void | Promise<void>;
+type CheckingListener = (isChecking: boolean) => void;
 
 interface CheckWaiter {
   finish(result: LatestIndex): void;
@@ -59,6 +64,7 @@ export class ReleaseIndexFeed {
   readonly #options: ReleaseIndexFeedOptions;
   readonly #request: ReleaseRequest;
   readonly #listeners = new Set<Listener>();
+  readonly #checkingListeners = new Set<CheckingListener>();
   #latest: CachedReleaseIndex | undefined;
   #pending: PendingCheck | undefined;
   #cancelTimer: (() => void) | undefined;
@@ -87,10 +93,22 @@ export class ReleaseIndexFeed {
       }
     }
     this.#listeners.clear();
+    this.#checkingListeners.clear();
   }
 
   latest(): CachedReleaseIndex | undefined {
     return this.#latest;
+  }
+
+  /** 有没有一次检查正在拉（插件列表的 `index.isChecking`，需求 0244）。 */
+  isChecking(): boolean {
+    return this.#pending !== undefined;
+  }
+
+  /** 开始拉、拉完（结果已经通知过订阅者）时各调一次；回取消的函数。 */
+  onCheckingChange(listener: CheckingListener): () => void {
+    this.#checkingListeners.add(listener);
+    return () => this.#checkingListeners.delete(listener);
   }
 
   /** check 会等待监听器完成。监听器不能调用 check（包括 await），新的检查由外部事件发起。 */
@@ -187,10 +205,22 @@ export class ReleaseIndexFeed {
         })
         .finally(() => {
           this.#pending = undefined;
+          this.#announceChecking(false);
         }),
     };
     this.#pending = pending;
+    this.#announceChecking(true);
     return pending;
+  }
+
+  #announceChecking(isChecking: boolean): void {
+    for (const listener of this.#checkingListeners) {
+      try {
+        listener(isChecking);
+      } catch (error) {
+        this.#options.log(`检查状态的订阅者处理失败：${detailOf(error)}`);
+      }
+    }
   }
 
   async #fetch(signal: AbortSignal, checkedAt: string): Promise<LatestIndex> {

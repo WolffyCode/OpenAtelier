@@ -16,9 +16,7 @@ import {
   type PluginCaller,
   generalConfig,
   keybindingsConfig,
-  modelsConfig,
-  pluginsConfig,
-  type ConfigStore,
+  type HostConfigStore,
 } from '@openatelier/sdk';
 import { Service, type Context, type Fiber, type Logger } from 'cordis';
 import type { z } from 'zod';
@@ -49,13 +47,7 @@ export interface HostConfigOptions {
 }
 
 // 核心分类由 SDK 声明；插件分类由加载器按插件运行条件动态登记。
-const CONFIGS: readonly ConfigDefinition[] = [
-  generalConfig,
-  keybindingsConfig,
-  modelsConfig,
-  appearanceConfig,
-  pluginsConfig,
-];
+const CONFIGS: readonly ConfigDefinition[] = [generalConfig, keybindingsConfig, appearanceConfig];
 const CONFIG_DIRECTORY_NAME = 'config';
 const SCHEMAS_DIRECTORY_NAME = 'schemas';
 const PRIVATE_DIRECTORY_MODE = 0o700;
@@ -83,7 +75,7 @@ async function writeIfDifferent(path: string, text: string): Promise<void> {
  * host 的 `ctx.config`（需求 0050）：每类配置一个文件，手改了跟着变，改配置只动文件里那几处。
  * 用之前先 {@link HostConfigService.start}，host 停的时候 {@link HostConfigService.close}。
  */
-export class HostConfigService extends Service implements ConfigStore {
+export class HostConfigService extends Service implements HostConfigStore {
   private readonly directory: string;
   private readonly home: string;
   private readonly files: ConfigFiles;
@@ -149,6 +141,19 @@ export class HostConfigService extends Service implements ConfigStore {
   get<Schema extends z.ZodObject>(config: ConfigDefinition<Schema>): z.output<Schema> {
     this.assertAccess(config, 'read');
     return resolveConfig(config, this.category(config.category).state().values);
+  }
+
+  /**
+   * 一个插件的配置文件和给编辑器用的 schema 在哪（不管在不在）：插件仓移除、卸载插件时把它们移进废纸篓（需求 0244），
+   * 由这里说，不在别处拼配置的路径。
+   * @throws 不是合规的插件 id 时
+   */
+  filesOf(pluginId: string): readonly string[] {
+    if (!isPluginId(pluginId)) {
+      throw new Error(`${pluginId} 不是插件 id`);
+    }
+    const paths = configPaths(pluginId);
+    return [join(this.home, paths.file), join(this.home, paths.schema)];
   }
 
   problems(config: ConfigDefinition): readonly ConfigProblem[] {

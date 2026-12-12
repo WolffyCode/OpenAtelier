@@ -16,6 +16,7 @@ const OTHER_HOST = hostIdSchema.parse('host-b');
 const countSchema = z.object({ count: z.number().int().nonnegative() });
 
 const counterContract = defineService('alice.demo/counter', {
+  version: '1.0',
   methods: {
     add: defineRpc({
       input: z.object({ by: z.number().int().positive() }),
@@ -116,11 +117,11 @@ describe('createFakeService', () => {
     await expect(service.proxy.call('add', { hostId: OTHER_HOST, by: 1 })).rejects.toMatchObject({
       code: 'UNAVAILABLE',
     });
-    service.setStatus({ available: false, reason: 'starting' });
+    service.setStatus({ state: 'starting' });
     await expect(service.proxy.call('add', { hostId: HOST, by: 1 })).rejects.toMatchObject({
       code: 'UNAVAILABLE',
     });
-    service.setStatus({ available: true });
+    service.setStatus({ state: 'online' });
     await expect(service.proxy.call('add', { hostId: HOST, by: 1 })).resolves.toEqual({ count: 1 });
   });
 
@@ -161,10 +162,10 @@ describe('createFakeService', () => {
     const recording = recordingListener();
     service.proxy.watch('count', { hostId: HOST }, recording.listener);
     await settle();
-    service.setStatus({ available: false, reason: 'crashed' });
+    service.setStatus({ state: 'offline', reason: { 'zh-CN': '停了', en: 'Stopped' } });
     expect(service.subscriberCount()).toBe(0);
 
-    service.setStatus({ available: true });
+    service.setStatus({ state: 'online' });
     await settle();
 
     expect(recording.openings).toEqual([0, 0]);

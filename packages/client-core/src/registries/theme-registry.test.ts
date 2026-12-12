@@ -3,12 +3,12 @@ import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { darkTheme } from '../appearance/themes/dark.ts';
 import { lightTheme } from '../appearance/themes/light.ts';
-import { PluginRoster } from '../plugins/plugin-roster.ts';
+import { PluginTable } from '../plugins/plugin-table.ts';
 import { ThemeRegistryService } from './theme-registry.ts';
 
 describe('主题登记表 ctx.themes（需求 0103）', () => {
   test('按 id 排、按 id 找；同一个 id 登记两次报错', () => {
-    const themes = new ThemeRegistryService(new RootContext(), new PluginRoster());
+    const themes = new ThemeRegistryService(new RootContext(), new PluginTable());
     themes.register(lightTheme);
     themes.register(darkTheme);
     expect(themes.list().map((theme) => theme.id)).toEqual([DARK_THEME_ID, LIGHT_THEME_ID]);
@@ -19,7 +19,7 @@ describe('主题登记表 ctx.themes（需求 0103）', () => {
 
   test('登记跟着插件走：卸掉时自动撤掉，并通知订阅者', async () => {
     const root = new RootContext();
-    const themes = new ThemeRegistryService(root, new PluginRoster());
+    const themes = new ThemeRegistryService(root, new PluginTable());
     const listener = vi.fn<() => void>();
     themes.subscribe(listener);
     const dispose = await new Promise<() => Promise<void>>((resolve) => {

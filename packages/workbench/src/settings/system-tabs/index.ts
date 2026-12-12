@@ -34,7 +34,7 @@ export const SYSTEM_SETTINGS_TABS = {
 // 页签和组件的 id 还是设置插件时的样子：以后设置改造成系统插件，id 不用再变（需求 0235）
 const SYSTEM_SETTINGS_NAME = 'openatelier.settings';
 /**
- * 要等组件、快捷键清单、配置、主题和外观、页面的插件加载器、打开请求就绪；版本号、插件接口级别、键盘按哪个系统认从 `ctx.app`
+ * 要等组件、快捷键清单、配置、主题和外观、打开请求就绪；版本号、插件接口级别、键盘按哪个系统认从 `ctx.app`
  * 拿。本机 host 的连接可有可无，模型里用 `ctx.get('hosts')` 看有没有。
  */
 const SYSTEM_SETTINGS_INJECT = [
@@ -43,7 +43,6 @@ const SYSTEM_SETTINGS_INJECT = [
   'config',
   'themes',
   'appearance',
-  'installedPlugins',
   'app',
   'open',
 ];
@@ -79,9 +78,9 @@ const shortcutOwners = defineComponent({
 
 /** 登记四个页签用的组件，返回要交给系统页签登记口的「通用」「外观」「快捷键」「插件」四个页签。 */
 function systemTabsOf(ctx: Context): readonly SystemSettingsTab[] {
-  const { version, api, keyboardPlatform } = ctx.app;
+  const { version, pluginApi, keyboardPlatform } = ctx.app;
   const general = defineComponent({
-    model: createGeneralModel({ version, api }),
+    model: createGeneralModel({ version, api: pluginApi.level }),
     views: { web: webView(GeneralView) },
     tab: { title: () => messages.ref('general'), icon: () => GENERAL_ICON, isDirty: isNeverDirty },
   });

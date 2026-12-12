@@ -79,7 +79,8 @@ describe('app.json（需求 0182）', () => {
       bundleId: 'com.wolffycode.openatelier.beta',
       hostHomeName: '.openatelier-beta',
     },
-    pluginApi: { level: 1, minLevel: 1 },
+    pluginApi: { level: 2, minLevel: 2 },
+    hostPluginApi: { level: 2, minLevel: 2 },
     dataFormats: { canvas: 1 },
     hasTestHooks: false,
     releaseKeys: {
@@ -94,7 +95,13 @@ describe('app.json（需求 0182）', () => {
     expect(parseAppBuildInfo(JSON.stringify(adHoc))).toEqual(adHoc);
   });
 
+  test('0249 以前的包没有 hostPluginApi：照样读得出（换包以后读「上一个版本」）', () => {
+    const { hostPluginApi: _absent, ...beforeHostLevels } = BETA_INFO;
+    expect(parseAppBuildInfo(JSON.stringify(beforeHostLevels))).toEqual(beforeHostLevels);
+  });
+
   test.each([
+    ['对主机内核的接口级别写了但少一项', { hostPluginApi: { level: 2 } }, 'hostPluginApi.minLevel'],
     ['通道不是那三个之一', { channel: 'nightly' }, 'channel'],
     ['通道跟版本号里的不一样', { channel: 'release' }, 'channel'],
     ['版本号没写通道', { version: '0.1.1' }, 'version'],

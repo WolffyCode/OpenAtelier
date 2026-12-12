@@ -12,7 +12,6 @@ import {
   type AppUpdateContext,
   type AppUpdateState,
   type InstallConfirmation,
-  RELEASE_REPOSITORY,
   type ReleaseFile,
   type ReleaseIndex,
   RemoteError,
@@ -21,7 +20,13 @@ import { compareVersions, parseVersion } from '@openatelier/sdk';
 import { z } from 'zod';
 import type { HostTimers } from '../timers.ts';
 import { appRequirementOf, appUpdatePaths, installBlockOf } from './app-update-install.ts';
-import { downloadTo, releaseAgentOf, type ReleaseRequest } from './release-http.ts';
+import {
+  downloadTo,
+  HOST_PLATFORM,
+  releaseAgentOf,
+  releaseAssetUrl,
+  type ReleaseRequest,
+} from './release-http.ts';
 import type { ReleaseIndexCheck, ReleaseIndexFeed } from './release-index-feed.ts';
 import { unpackAndVerify } from './unpack-package.ts';
 
@@ -29,7 +34,6 @@ import { unpackAndVerify } from './unpack-package.ts';
 const CONFIRM_TIMEOUT_MS = 10_000;
 /** 磁盘上至少要留下载大小的几倍：zip、解开的新包、挪走的旧包。 */
 const FREE_SPACE_FACTOR = 3;
-const PLATFORM = `${process.platform}-${process.arch}`;
 const STATE_FORMAT = 1;
 const JSON_INDENT = 2;
 const PROGRESS_STEPS = 100;
@@ -529,7 +533,7 @@ export class AppUpdateService implements AppInstallChecker {
       compareVersions(entry.version, current) > 0 &&
       !withdrawals.has(entry.version) &&
       !this.#saved.skipped.includes(entry.version) &&
-      entry.files[PLATFORM] !== undefined;
+      entry.files[HOST_PLATFORM] !== undefined;
     if (!isUsable || entry === null) {
       return undefined;
     }
@@ -540,7 +544,7 @@ export class AppUpdateService implements AppInstallChecker {
     const current = this.#state.current;
     return {
       version: entry.version,
-      size: entry.files[PLATFORM]?.size ?? 0,
+      size: entry.files[HOST_PLATFORM]?.size ?? 0,
       publishedAt: entry.publishedAt,
       changes: entry.changes.filter((change) => isNewerCore(change.version, current)),
       canvasFormat: entry.dataFormats.canvas,
@@ -557,7 +561,7 @@ export class AppUpdateService implements AppInstallChecker {
   }
 
   async #downloadEntry(settings: AppUpdateSettings, entry: AppEntry): Promise<void> {
-    const file = entry.files[PLATFORM];
+    const file = entry.files[HOST_PLATFORM];
     if (file === undefined) {
       return;
     }
@@ -581,7 +585,7 @@ export class AppUpdateService implements AppInstallChecker {
         ...this.#keptFields(),
       });
       const isIntact = await this.#fetchVerified({
-        url: `${settings.context.baseUrl}/${RELEASE_REPOSITORY}/releases/download/${entry.tag}/${file.name}`,
+        url: releaseAssetUrl(settings.context.baseUrl, entry.tag, file.name),
         file,
         zip: join(downloads, file.name),
         signal: controller.signal,

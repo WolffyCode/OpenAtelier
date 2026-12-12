@@ -2,7 +2,7 @@ import {
   AppearanceRuntimeService,
   BUILT_IN_THEMES,
   createClientRoot,
-  PluginRoster,
+  PluginTable,
   ThemeRegistryService,
   type ColorSchemeSource,
 } from '@openatelier/client-core';
@@ -95,7 +95,7 @@ export function createTestAppearance(options: TestAppearanceOptions): TestAppear
     },
   };
   const root = createClientRoot();
-  const themes = new ThemeRegistryService(root, new PluginRoster());
+  const themes = new ThemeRegistryService(root, new PluginTable());
   (options.themes ?? BUILT_IN_THEMES).forEach((theme) => themes.register(theme));
   const appearance = new AppearanceRuntimeService(root, {
     config: options.config,

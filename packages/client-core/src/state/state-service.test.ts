@@ -1,7 +1,7 @@
 import {
   hostContract,
   hostIdSchema,
-  PROTOCOL_VERSION,
+  PROTOCOL_RANGE,
   stateContract,
   wireName,
   type ClientFrame,
@@ -13,6 +13,7 @@ import {
   defineComponent,
   defineModel,
   defineState,
+  PLUGIN_API_LEVELS,
   z,
   type Context,
 } from '@openatelier/sdk';
@@ -20,9 +21,8 @@ import type { Fiber } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { HostsService } from '../hosts/hosts-service.ts';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
-import { TEST_APP } from '../plugins/app-info.ts';
-import { PluginRoster } from '../plugins/plugin-roster.ts';
-import { testSourceOf } from '../plugins/testing.ts';
+import { PluginTable } from '../plugins/plugin-table.ts';
+import { startTestPlugin, TEST_APP } from '../plugins/testing.ts';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';
 import {
@@ -34,7 +34,7 @@ import {
 
 const PLUGIN = 'alice.tree';
 const COMPONENT = `${PLUGIN}/card`;
-const CHANGES = 'state.changes';
+const CHANGES = 'openatelier.shell/state.changes';
 const EPOCH = 'boot-1';
 const CLIENT_ROLE = 'shell';
 const TEST_VERSION = '0.0.0-test';
@@ -157,8 +157,8 @@ function fakeStateHost() {
       watchers.set(peer, FIRST_SEQ);
     },
     answerGets: (peer: Peer): void => {
-      while (peer.requests('state.get').length > 0) {
-        peer.reply('state.get', { output: current });
+      while (peer.requests('openatelier.shell/state.get').length > 0) {
+        peer.reply('openatelier.shell/state.get', { output: current });
       }
     },
     /**
@@ -174,19 +174,21 @@ function fakeStateHost() {
         readonly isHoldingReply?: boolean;
       } = {},
     ): void => {
-      const request = peer.requests('state.update')[0];
+      const request = peer.requests('openatelier.shell/state.update')[0];
       if (request === undefined) {
         throw new Error('没有还没回的 state.update');
       }
       const input = updateInput.parse(request.input);
       const isOutdated = options.isRefusing === true || input.expectedRevision !== current.revision;
       if (isOutdated) {
-        peer.reply('state.update', { error: { code: 'CONFLICT', message: '别人刚改过' } });
+        peer.reply('openatelier.shell/state.update', {
+          error: { code: 'CONFLICT', message: '别人刚改过' },
+        });
         return;
       }
       current = { value: input.value, revision: current.revision + 1 };
       const reply = (): void => {
-        peer.reply('state.update', { output: { revision: current.revision } });
+        peer.reply('openatelier.shell/state.update', { output: { revision: current.revision } });
       };
       if (options.isReplyingFirst === true) {
         reply();
@@ -200,7 +202,7 @@ function fakeStateHost() {
     },
     /** 回这个连接上最早一个还没回的 `update`（`isHoldingReply` 之后调）。 */
     answerUpdate: (peer: Peer): void => {
-      peer.reply('state.update', { output: { revision: current.revision } });
+      peer.reply('openatelier.shell/state.update', { output: { revision: current.revision } });
     },
   };
 }
@@ -225,12 +227,16 @@ function acceptAs(peer: Peer, hostId: HostId): void {
   peer.socket().open();
   peer.socket().push({
     t: 'welcome',
-    protocol: PROTOCOL_VERSION,
+    protocol: PROTOCOL_RANGE.max,
+    features: [],
     hostId,
     hostEpoch: EPOCH,
     hostVersion: TEST_VERSION,
     role: CLIENT_ROLE,
     services: {},
+    plugins: [],
+    pluginApi: PLUGIN_API_LEVELS,
+    safeMode: false,
   });
   peer.open(wireName(hostContract, 'status'), {
     data: { services: {} },
@@ -295,8 +301,8 @@ async function updateBeforeNewOpening(window: Window, served: ServedState): Prom
   served.reset({ value: [], revision: 0 });
   const outcome = outcomeOf(window.ctx.state.update(recent, (folders) => [...folders, 'x']));
   await settle();
-  expect(sent(window.peer, 'state.get')).toBe(1);
-  expect(sent(window.peer, 'state.update')).toBe(0);
+  expect(sent(window.peer, 'openatelier.shell/state.get')).toBe(1);
+  expect(sent(window.peer, 'openatelier.shell/state.update')).toBe(0);
 
   served.answerGets(window.peer);
   await settle();
@@ -324,10 +330,10 @@ async function openWindow(
   const testHosts = createTestHosts({ endpoint: LOCAL_ENDPOINT });
   roots.push(testHosts.root);
   const logs = collectStateLogs(testHosts.root);
-  const roster = new PluginRoster();
+  const pluginTable = new PluginTable();
   const runtime = await startWorkbench({
     root: testHosts.root,
-    roster,
+    pluginTable,
     platform: createMemoryPage().platform,
     firstCanvas: { name: '状态测试', icon: 'house' },
     unreadableCanvas: { name: '读不出来', icon: 'triangle-alert' },
@@ -338,48 +344,43 @@ async function openWindow(
   // 跟页面入口一样：身份表由入口建，交给工作台和状态服务共用
   const state = new StateService(testHosts.root, {
     hosts: testHosts.hosts,
-    roster,
+    pluginTable,
     cache: cache.cache,
   });
-  const seen = Promise.withResolvers<Context>();
   const models: Context[] = [];
   const views = { web: { platform: 'web' } } as const;
-  await runtime.installedPlugins.install([
-    testSourceOf({
-      id: PLUGIN,
-      inject: ['state', 'components', 'cardTypes'],
-      components: [COMPONENT],
-      apply(ctx) {
-        seen.resolve(ctx);
-        ctx.components.register(
-          defineComponent({
-            model: defineModel({
-              type: COMPONENT,
-              params: z.object({}),
-              commands: {},
-              create(modelCtx: Context) {
-                models.push(modelCtx);
-                return { state: {}, commands: {} };
-              },
-            }),
-            views,
-            tab: { title: () => '目录树', icon: () => 'house', isDirty: () => false },
+  const cardType = defineCardType({
+    id: COMPONENT,
+    title: '目录树',
+    icon: 'house',
+    color: 'teal',
+    defaultSize: { w: 6, h: 6 },
+    component: COMPONENT,
+  });
+  const ctx = await startTestPlugin(testHosts.root, pluginTable, {
+    id: PLUGIN,
+    inject: ['state', 'components', 'cardTypes'],
+    components: [COMPONENT],
+    cardTypes: [cardType],
+    apply(pluginCtx) {
+      pluginCtx.components.register(
+        defineComponent({
+          model: defineModel({
+            type: COMPONENT,
+            params: z.object({}),
+            commands: {},
+            create(modelCtx: Context) {
+              models.push(modelCtx);
+              return { state: {}, commands: {} };
+            },
           }),
-        );
-        ctx.cardTypes.register(
-          defineCardType({
-            id: COMPONENT,
-            title: '目录树',
-            icon: 'house',
-            color: 'teal',
-            defaultSize: { w: 6, h: 6 },
-            component: COMPONENT,
-          }),
-        );
-      },
-    }),
-  ]);
-  const ctx = await seen.promise;
+          views,
+          tab: { title: () => '目录树', icon: () => 'house', isDirty: () => false },
+        }),
+      );
+      pluginCtx.cardTypes.register(cardType);
+    },
+  });
   const isConnecting = options.isConnecting ?? true;
   if (isConnecting) {
     acceptAs(testHosts.peer, options.hostId ?? TEST_HOST_ID);
@@ -447,7 +448,7 @@ describe('连上之前', () => {
       window.ctx.state.update(recent, (folders) => [...folders, 'x']),
     );
     expect(outcome).toMatchObject({ code: 'UNAVAILABLE' });
-    expect(sent(window.peer, 'state.update')).toBe(0);
+    expect(sent(window.peer, 'openatelier.shell/state.update')).toBe(0);
   });
 });
 
@@ -523,12 +524,12 @@ describe('连上以后', () => {
     expect(window.ctx.state.get(recent)).toEqual(['旧缓存']);
     const outcome = outcomeOf(window.ctx.state.update(recent, (folders) => [...folders, '新']));
     await settle();
-    expect(sent(window.peer, 'state.get')).toBe(1);
-    expect(sent(window.peer, 'state.update')).toBe(0);
+    expect(sent(window.peer, 'openatelier.shell/state.get')).toBe(1);
+    expect(sent(window.peer, 'openatelier.shell/state.update')).toBe(0);
     served.answerGets(window.peer);
     await settle();
-    expect(sent(window.peer, 'state.update')).toBe(1);
-    const request = window.peer.requests('state.update')[0];
+    expect(sent(window.peer, 'openatelier.shell/state.update')).toBe(1);
+    const request = window.peer.requests('openatelier.shell/state.update')[0];
     // updater 拿到的是 host 上现在的（空的），不是旧缓存；比的也是 host 给的 revision。线上不带 hostId：连接已经指明了是哪台
     expect(request?.input).toEqual({
       plugin: PLUGIN,
@@ -559,7 +560,7 @@ describe('连上以后', () => {
       }),
     );
     expect(thrown).toBe(failure);
-    expect(sent(window.peer, 'state.update')).toBe(0);
+    expect(sent(window.peer, 'openatelier.shell/state.update')).toBe(0);
   });
 
   test('冲突后取最新的重算：最多重跑 3 次（请求最多发 4 次），还冲突把 CONFLICT 抛给调用方', async () => {
@@ -572,14 +573,18 @@ describe('连上以后', () => {
     await settle();
     for (let attempt = 0; attempt < UPDATES_WHEN_ALWAYS_CONFLICTING; attempt += 1) {
       served.answerGets(window.peer);
-      await vi.waitFor(() => expect(window.peer.requests('state.update')).toHaveLength(1));
+      await vi.waitFor(() =>
+        expect(window.peer.requests('openatelier.shell/state.update')).toHaveLength(1),
+      );
       served.write(window.peer, { isRefusing: true });
       await settle();
     }
     expect(await outcome).toMatchObject({ code: 'CONFLICT' });
     expect(updater).toHaveBeenCalledTimes(UPDATES_WHEN_ALWAYS_CONFLICTING);
-    expect(sent(window.peer, 'state.update')).toBe(UPDATES_WHEN_ALWAYS_CONFLICTING);
-    expect(sent(window.peer, 'state.get')).toBe(GETS_WHEN_ALWAYS_CONFLICTING);
+    expect(sent(window.peer, 'openatelier.shell/state.update')).toBe(
+      UPDATES_WHEN_ALWAYS_CONFLICTING,
+    );
+    expect(sent(window.peer, 'openatelier.shell/state.get')).toBe(GETS_WHEN_ALWAYS_CONFLICTING);
   });
 
   test('host 那边重新从第 0 次数起（文件被删过）：以 host 的为准，不攥着手里更大的 revision', async () => {
@@ -920,8 +925,8 @@ describe('断线重连', () => {
     await settle();
     expect(connecting.isSettled()).toBe(true);
     expect(await connecting.outcome).toMatchObject({ code: 'UNAVAILABLE' });
-    expect(sent(window.peer, 'state.update')).toBe(0);
-    expect(sent(window.peer, 'state.get')).toBe(0);
+    expect(sent(window.peer, 'openatelier.shell/state.update')).toBe(0);
+    expect(sent(window.peer, 'openatelier.shell/state.get')).toBe(0);
   });
 });
 
@@ -942,7 +947,7 @@ describe('声明', () => {
       );
       expect(outcome).toMatchObject({ code: 'NOT_FOUND' });
     }
-    expect(sent(window.peer, 'state.update')).toBe(0);
+    expect(sent(window.peer, 'openatelier.shell/state.update')).toBe(0);
     // 原来那份照常用
     expect(window.ctx.state.get(recent)).toEqual([]);
   });

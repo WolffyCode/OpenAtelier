@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { packagedHostScriptIn, resourcesOf } from '@openatelier/desktop/packaged-layout';
 import { TEST_HOOK_VARIABLES } from '@openatelier/desktop/test-hooks';
+import { REPO_PLUGINS_MARKER } from '@openatelier/host/repo-plugins';
 import { designatedRequirementOf } from '@openatelier/host-core/app-update-install';
 import { helperAppsOf, plistValueOf } from './sign-app.ts';
 
@@ -125,7 +126,7 @@ function fuseChecks(appPath: string): PackageCheck[] {
   const fuses = readFuses(readFileSync(join(appPath, ELECTRON_FRAMEWORK)));
   return [
     {
-      // 引擎靠 ELECTRON_RUN_AS_NODE 用同一个程序起它的后台进程，这个开关一关，打包后引擎就起不来
+      // Mac 客户端靠 ELECTRON_RUN_AS_NODE 用同一个程序起 host（apps/desktop/src/main.ts），这个开关一关，打包后 host 就起不来
       item: 'Electron 开关 runAsNode 开着',
       isPassed: fuses[RUN_AS_NODE_FUSE] === true,
       detail: String(fuses[RUN_AS_NODE_FUSE]),
@@ -195,11 +196,24 @@ export function hostTestHookCheckOf(hostScript: Buffer): PackageCheck {
   };
 }
 
+/**
+ * 仓库插件这条路（需求 0242，设计第 12 节）：它免签名就能当系统插件，所以正式包、测试包的 host.js 里都不能有；只有开发入口
+ * import 它，打包入口不 import。在打好的 host.js 里找它独有的记号。
+ */
+export function repoPluginsCheckOf(hostScript: Buffer): PackageCheck {
+  return {
+    item: 'host 里没有仓库插件这条路',
+    isPassed: !hostScript.includes(REPO_PLUGINS_MARKER),
+    detail: `找到了 ${REPO_PLUGINS_MARKER}`,
+  };
+}
+
 /** 核打好、签好的应用包。 */
 export async function checkPackagedApp(
   appPath: string,
   expected: PackageExpectation,
 ): Promise<PackageCheck[]> {
+  const hostScript = readFileSync(packagedHostScriptIn(resourcesOf(appPath)));
   return [
     ...plistChecks(appPath, expected),
     iconCheckOf(appPath, expected.iconFile),
@@ -209,7 +223,8 @@ export async function checkPackagedApp(
       readFileSync(join(appPath, 'Contents', 'Resources', 'app.asar')),
       expected.hasTestHooks,
     ),
-    hostTestHookCheckOf(readFileSync(packagedHostScriptIn(resourcesOf(appPath)))),
+    hostTestHookCheckOf(hostScript),
+    repoPluginsCheckOf(hostScript),
   ];
 }
 

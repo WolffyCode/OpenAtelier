@@ -6,6 +6,7 @@ import { defineConfig } from './definition.ts';
 const table = z.record(z.string(), z.array(z.string().startsWith('Meta+')));
 const sample = defineConfig({
   category: 'sample',
+  scope: 'device',
   version: 2,
   schema: z.object({
     language: z.enum(['zh-CN', 'en']).optional().describe('界面语言'),

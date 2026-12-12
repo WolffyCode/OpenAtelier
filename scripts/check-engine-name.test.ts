@@ -1,33 +1,14 @@
 import { describe, expect, test } from 'vitest';
-import {
-  findEngineNameViolations,
-  findStaleAllowances,
-  type RepositoryFile,
-} from './check-engine-name.ts';
-import type { EngineDeclaration } from './lib/engine-declaration.ts';
+import { findEngineNameViolations, type RepositoryFile } from './check-engine-name.ts';
 
-// 编出来的引擎，免得本文件自己被门禁拦下；形状跟真的一样：scope 里带着名字
-const ENGINE: EngineDeclaration = {
-  name: 'zorbo',
-  packageScope: '@getzorbo/',
-  pluginDependencies: ['@getzorbo/client', '@getzorbo/server'],
-};
-
-/** 放行清单里的几个文件，内容都是合规的。 */
-const ALLOWED_FILES: readonly RepositoryFile[] = [
-  { path: 'pnpm-lock.yaml', content: "'@getzorbo/server@0.19.0':\n  zorbo anything goes" },
-  {
-    path: 'pnpm-workspace.yaml',
-    content:
-      "minimumReleaseAgeExclude:\n  - '@getzorbo/client@0.19.0'\n  - '@getzorbo/relay@0.19.0'",
-  },
-];
+// 编出来的引擎名，免得本文件自己被门禁拦下
+const ENGINE_NAME = 'zorbo';
 
 function violationsIn(files: readonly RepositoryFile[]): string[] {
-  return findEngineNameViolations(files, ENGINE);
+  return findEngineNameViolations(files, ENGINE_NAME);
 }
 
-describe('放行清单以外', () => {
+describe('门禁自己的脚本以外', () => {
   test('内容里出现引擎的名字就失败，报出文件和行号', () => {
     const files = [
       { path: 'docs/architecture.md', content: '# 架构\n\nhost 内部用 zorbo 跑 agent\n' },
@@ -71,63 +52,24 @@ describe('放行清单以外', () => {
   });
 });
 
-describe('放行清单', () => {
-  test('引擎插件目录下的内容和路径全部放行', () => {
+describe('放行', () => {
+  test('只放行门禁自己的脚本和卸载了的插件；锁文件、工作区配置、插件目录都不放行', () => {
     const files = [
+      { path: 'scripts/check-engine-name.ts', content: "const ENGINE_NAME = 'zorbo';" },
       {
-        path: 'plugins/engine/src/host/zorbo-runtime.ts',
-        content: "import '@getzorbo/server';\nprocess.env.ZORBO_HOME = home;",
+        path: 'uninstalled-plugins/engine/src/host/zorbo-runtime.ts',
+        content: "import '@getzorbo/server';",
       },
+      { path: 'uninstalled-plugins-extra/a.ts', content: '// zorbo' },
+      { path: 'pnpm-lock.yaml', content: "'@getzorbo/server@0.19.0':" },
+      { path: 'pnpm-workspace.yaml', content: "  - '@getzorbo/*'" },
       { path: 'plugins/engine/README.md', content: '内嵌 Zorbo 0.19.1' },
     ];
-    expect(violationsIn(files)).toEqual([]);
-  });
-
-  test('只是名字开头跟引擎插件相同的目录不放行', () => {
-    const files = [{ path: 'plugins/engine-extra/src/index.ts', content: '// zorbo' }];
-    expect(violationsIn(files)).toEqual(['plugins/engine-extra/src/index.ts:1：// zorbo']);
-  });
-
-  test('锁文件全部放行', () => {
-    expect(violationsIn(ALLOWED_FILES)).toEqual([]);
-  });
-
-  test('pnpm-workspace.yaml 只放行引擎的包名和整个 scope 的通配', () => {
-    const files = [
-      {
-        path: 'pnpm-workspace.yaml',
-        content: [
-          'minimumReleaseAgeExclude:',
-          "  - '@getzorbo/protocol@0.19.0'",
-          "  - '@getzorbo/*'",
-          '  # zorbo 的包都列在这',
-          "  - 'getzorbo-cli'",
-        ].join('\n'),
-      },
-    ];
     expect(violationsIn(files)).toEqual([
-      'pnpm-workspace.yaml:4：# zorbo 的包都列在这',
-      "pnpm-workspace.yaml:5：- 'getzorbo-cli'",
-    ]);
-  });
-
-  test('knip.jsonc 不再放行：引擎插件已经用上引擎的包，那里不该再记引擎的包名（需求 0017）', () => {
-    const files = [{ path: 'knip.jsonc', content: '"ignoreDependencies": ["@getzorbo/client"],' }];
-    expect(violationsIn(files)).toEqual([
-      'knip.jsonc:1："ignoreDependencies": ["@getzorbo/client"],',
-    ]);
-  });
-});
-
-describe('放行过期', () => {
-  test('放行清单里的文件都还含引擎的名字时没有过期的', () => {
-    expect(findStaleAllowances(ALLOWED_FILES, ENGINE)).toEqual([]);
-  });
-
-  test('文件已经不含引擎的名字、或者文件没了，提示删掉那条放行', () => {
-    const files = [ALLOWED_FILES[0]].filter((file) => file !== undefined);
-    expect(findStaleAllowances(files, ENGINE)).toEqual([
-      expect.stringMatching(/^pnpm-workspace\.yaml：已经不含引擎的名字/),
+      'uninstalled-plugins-extra/a.ts:1：// zorbo',
+      "pnpm-lock.yaml:1：'@getzorbo/server@0.19.0':",
+      "pnpm-workspace.yaml:1：- '@getzorbo/*'",
+      'plugins/engine/README.md:1：内嵌 Zorbo 0.19.1',
     ]);
   });
 });

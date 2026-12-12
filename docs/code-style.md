@@ -153,22 +153,19 @@ try {
 
 命令行这类对外的命令要到 V6 才做，对外命令名的规范到时跟命令集合一起定；给 agent 用的 MCP 在 V2 做，工具名到时跟 MCP 一起定。在那之前，下面这些名字只要求在仓库内部写法一致，让几个人或几个 agent 同时写出来的东西风格一样。〔部分门禁：`pnpm check:plugins` 检查插件 id、目录名、组件类型字面量和清单声明；其余命名靠自查〕
 
-| 用在哪              | 写法                                                                                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 给人看的地方        | `OpenAtelier`                                                                                                                                           |
-| 机器用的标识        | 全小写 `openatelier`；不写 `open-atelier`、`openAtelier`、`Open Atelier`                                                                                |
-| npm 包              | `@openatelier/<名字>`，全部 `private: true`；插件包是 `@openatelier/plugin-<名字>`                                                                      |
-| 插件 id             | `<作者>.<名字>`，全小写、用短横线连词，比如 `openatelier.files`、`alice.req-board`                                                                      |
-| 组件和模型的类型 id | `<插件 id>/<名字>`，比如 `openatelier.files/tree`；核心自带的用保留的 `openatelier.core/<名字>`，比如 `openatelier.core/canvas`                         |
-| 模型命令            | 动词开头的小驼峰，比如 `setFilter`、`goTo`                                                                                                              |
-| 后台服务命令 id     | `<服务名>.<命令>`，服务名就是 `ctx.` 后面那段，比如 `agents.send`、`terminal.create`；第三方插件的服务前面加插件 id，比如 `alice.req-board/board.parse` |
-| 命令和服务的参数    | 同一个意思只用一个名字：文件路径 `path`、行号 `line`、host 的 id `hostId`；新出现的概念先看已有的命令里叫什么                                           |
-| 对话条目类型        | `<大类>.<小类>`，比如 `message.assistant`、`tool.edit`；插件自定义的是 `custom:<插件 id>/<名字>`                                                        |
-| 环境变量            | 以 `OPENATELIER_` 开头，比如 `OPENATELIER_HOME`                                                                                                         |
+| 用在哪              | 写法                                                                                                                             |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 给人看的地方        | `OpenAtelier`                                                                                                                    |
+| 机器用的标识        | 全小写 `openatelier`；不写 `open-atelier`、`openAtelier`、`Open Atelier`                                                         |
+| npm 包              | `@openatelier/<名字>`，全部 `private: true`；插件包是 `@openatelier/plugin-<名字>`                                               |
+| 插件 id             | `<作者>.<名字>`，全小写、用短横线连词，比如 `openatelier.files`、`alice.req-board`                                               |
+| 组件和模型的类型 id | `<插件 id>/<名字>`，比如 `openatelier.files/tree`；核心自带的用保留的 `openatelier.core/<名字>`，比如 `openatelier.core/canvas`  |
+| 模型命令            | 动词开头的小驼峰，比如 `setFilter`、`goTo`                                                                                       |
+| 后台服务命令 id     | `<服务名>.<命令>`，服务名就是 `ctx.` 后面那段，比如 `fs.stat`；第三方插件的服务前面加插件 id，比如 `alice.req-board/board.parse` |
+| 命令和服务的参数    | 同一个意思只用一个名字：文件路径 `path`、行号 `line`、host 的 id `hostId`；新出现的概念先看已有的命令里叫什么                    |
+| 环境变量            | 以 `OPENATELIER_` 开头，比如 `OPENATELIER_HOME`                                                                                  |
 
-**内部引擎的名字只许出现在 `plugins/engine` 里。** host 内部跑 agent 的那个第三方引擎，它的名字只在引擎插件里出现：引入它的包、启动它要设的环境变量，以及由此带出来、绕不开的（引擎配置里它自己的键、插件清单的文件名、插件自己的 README）。我们别的代码、配置、界面文案、日志、对外接口、文档都不写它，文档里说「内部引擎」。〔门禁：引擎名门禁（`scripts/check-engine-name.ts`，`pnpm check:engine-name`），扫仓库里每个文件的路径和内容，不分大小写；引擎的名字由引擎插件在 `package.json` 的 `openatelier.engine` 里声明，放行清单写在门禁脚本里（需求 0015）〕
-
-引擎插件里自己起的名字（服务名、变量名、日志、标签）也不用引擎的名字，只有上面那几处绕不开的才写。〔自查：门禁放行了整个 `plugins/engine`，查不出这一条〕
+**内部引擎的名字不许出现。** host 内部跑 agent 的那个第三方引擎，它的名字我们的代码、配置、界面文案、日志、对外接口、文档都不写，文档里说「内部引擎」。第 1 版的引擎插件已经卸载到 `uninstalled-plugins/`（需求 0253），那个目录不参与任何检查；按新实现重做之前仓库里没有在用的引擎代码，别处哪里都不放行；重做时引擎插件里绕不开的几处（引入它的包、启动它要设的环境变量、它自己配置里的键）再放行，插件里自己起的名字（服务名、变量名、日志、标签）照样不用它。〔门禁：引擎名门禁（`scripts/check-engine-name.ts`，`pnpm check:engine-name`），扫仓库里每个文件的路径和内容，不分大小写；引擎的名字只写在门禁脚本里，那个文件自己不查（需求 0015、0251、0253）〕
 
 ## 语言
 

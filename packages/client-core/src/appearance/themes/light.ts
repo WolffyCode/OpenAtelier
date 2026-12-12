@@ -26,8 +26,6 @@ export const lightTheme = defineTheme({
     'menu-border': '#d0d7de',
     scrim: 'rgba(0, 0, 0, 0.18)',
     'code-surface': '#f6f8fa', // canvas.inset
-    'code-border': '#d0d7de',
-    'code-gap': '#eaeef2',
     border: '#d0d7deb3', // border.muted
     'border-strong': '#afb8c1', // gray.3
     outline: '#8c959f', // gray.4
@@ -81,32 +79,8 @@ export const lightTheme = defineTheme({
     'on-tile': '#ffffff',
     'tile-shadow': '#000000',
     'tile-neutral': '#6e7781', // gray-5
-    'code-fg': '#1f2328',
-    'code-line-number': '#8c959f',
-    'syntax-comment': '#57606a', // prettylights.syntax.comment
     'syntax-string': '#0a3069', // prettylights.syntax.string
-    'syntax-number': '#0550ae', // prettylights.syntax.constant
     'syntax-keyword': '#cf222e', // prettylights.syntax.keyword
-    'syntax-type': '#953800', // prettylights.syntax.variable
-    'syntax-function': '#6639ba', // prettylights.syntax.entity
-    'syntax-property': '#0550ae',
-    'syntax-tag': '#116329', // prettylights.syntax.entityTag
-    'diff-added': '#dafbe1', // diffBlob.addition.lineBg
-    'diff-removed': '#ffebe9', // diffBlob.deletion.lineBg
-    'diff-added-fg': '#116329', // prettylights markup.inserted.text
-    'diff-removed-fg': '#82071e', // prettylights markup.deleted.text
-    // 数据图的系列色（需求 0143）：跟深色同一组色相，不是 Primer 的；保住色相和彩度、只调暗亮度，在 code-surface、island 上都过 3:1
-    'chart-1': '#257de0',
-    'chart-2': '#e6651f',
-    'chart-3': '#039f80',
-    'chart-4': '#be8103',
-    'chart-5': '#d66996',
-    'chart-6': '#008a17',
-    // 装饰光（需求 0149）：深色那三种在白底上太淡，换成同色相、在 island 上过 3:1 的；亮点在白底上用深蓝
-    'glow-1': '#2da44e',
-    'glow-2': '#218bff',
-    'glow-3': '#a475f9',
-    'glow-spark': '#0550ae',
     ...CARD_TYPE_COLORS,
   } satisfies ThemeColors,
   shadows: {

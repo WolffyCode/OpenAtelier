@@ -14,12 +14,12 @@ describe('工作区里的包', () => {
     expect(workspacePatternsOf(yaml)).toEqual(['apps/*', 'plugins/*']);
   });
 
-  test('照本仓库读出来：插件依赖 sdk，应用依赖插件，依赖写成目录', () => {
+  test('照本仓库读出来：插件依赖 sdk，应用依赖测试构建的夹具插件，依赖写成目录', () => {
     const packages = readWorkspacePackages(process.cwd());
     const dependenciesOf = (dir: string) =>
       packages.find((pkg) => pkg.dir === dir)?.dependencies ?? [];
-    expect(dependenciesOf('plugins/agent-tree')).toContain('packages/sdk');
-    expect(dependenciesOf('apps/web')).toContain('plugins/agent-tree');
+    expect(dependenciesOf('plugins/demo-card')).toContain('packages/sdk');
+    expect(dependenciesOf('apps/web')).toContain('tests/fixtures/plugins/test-cards');
     expect(dependenciesOf('packages/protocol')).toEqual([]);
   });
 });

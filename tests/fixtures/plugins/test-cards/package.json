@@ -4,8 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/client/index.ts",
-    "./plugin.json": "./plugin.json",
-    "./shared": "./src/shared/index.ts"
+    "./plugin.json": "./plugin.json"
   },
   "dependencies": {
     "@openatelier/sdk": "workspace:*",
@@ -13,9 +12,6 @@
     "react": "^19.3.1"
   },
   "devDependencies": {
-    "@openatelier/testkit": "workspace:*",
-    "@types/react": "^19.3.3",
-    "react-dom": "^19.3.1",
-    "@types/react-dom": "^19.3.0"
+    "@types/react": "^19.3.3"
   }
 }

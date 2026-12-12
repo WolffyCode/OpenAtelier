@@ -1,5 +1,5 @@
-# 撤回一版（需求 0228，设计第 10 节）：在 beta 上手动跑。打或删记号 withdrawn/<tag>、改 release 标题，再从已发布的
-# release 和记号重算总清单，最后补触发一次发布。怎么用见 docs/releasing.md 的「撤回」。
+# 撤回一版软件或插件（需求 0228，设计第 10 节；插件 0247）：在 beta 上手动跑。打或删记号 withdrawn/<tag>、
+# 改 release 标题，再从已发布的 release 和记号重算总清单，最后补触发一次发布。怎么用见 docs/releasing.md 的「撤回」。
 #
 # 结构由 scripts/release/withdraw.test.ts 钉住：手动触发、按 job 给的权限、记号在并发组外、重算进 openatelier-index、
 # 机密只挂在签名那一步。改这里要一起改那份测试。
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 撤回哪一版，比如 app-v0.3.1-beta
+        description: 撤回哪一版，比如 app-v0.3.1-beta、plugin-openatelier.demo-card-v0.2.0-beta
         type: string
         required: true
       reason:

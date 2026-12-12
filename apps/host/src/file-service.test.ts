@@ -4,6 +4,7 @@
 import {
   chmod,
   mkdir,
+  mkdtemp,
   readdir,
   realpath,
   rm,
@@ -13,9 +14,10 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { homedir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import {
+  fsContract,
   fsEntrySchema,
   fsFileContentSchema,
   fsFoundItemSchema,
@@ -35,7 +37,7 @@ import {
   type ExampleHost,
 } from './testing/example-hosts.ts';
 import { connectFs, errorCodeOf, outputOf, type FsConnection } from './testing/fs-connection.ts';
-import { makeTrashableDirectory } from './testing/trashable-directory.ts';
+import { trashedNamesOf } from './testing/test-trash.ts';
 
 // 起真实进程要几百毫秒，机器忙时更久
 const HOST_START_TIMEOUT_MS = 30_000;
@@ -54,6 +56,11 @@ const HOSTS: readonly [string, () => Promise<ExampleHost>][] = [
   ['真实进程', startExampleHostProcess],
   ['进程内', () => startExampleHostInProcess()],
 ];
+
+// 改盘、进废纸篓的用例自己的目录，回解析过的路径（系统临时目录经符号链接）。测试 host 的废纸篓哪个卷都移得了，放哪都行
+async function scratchDirectory(): Promise<string> {
+  return realpath(await mkdtemp(join(tmpdir(), 'openatelier-fs-test-')));
+}
 
 function namesOf(page: FsPage): string[] {
   return page.entries.map((entry) => entry.name);
@@ -101,7 +108,10 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
     const other = await connectFs(host);
     const welcome = other.client.frames.find((frame) => frame.t === 'welcome');
     other.client.close();
-    expect(welcome?.t === 'welcome' && welcome.services.fs).toEqual({ available: true });
+    expect(welcome?.t === 'welcome' && welcome.services.fs).toEqual({
+      state: 'online',
+      version: fsContract.version,
+    });
   });
 
   test('list 分页读完：每项一次，total 对，最后一页没有游标；面包屑和上一级由 host 给', async () => {
@@ -342,14 +352,9 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
   });
 
   test('改盘上的东西（需求 0046）：建空文件、改名、拷、挪，盘上真的变了；订着的目录收到推送', async () => {
-    // 挪的时候选「替换」会把原来那份移进废纸篓，所以建在废纸篓所在的卷上
-    const directory = await makeTrashableDirectory();
-    // 几个进程同时把同名的东西移进废纸篓，系统会以「没有权限」失败（需求 0121 实测：三个进程同时移同名文件，
-    // 45 次里 9 次），几个工作区同时跑这个文件就会撞上：名字带上这次独有的一截
+    const directory = await scratchDirectory();
     const stem = `定稿-${randomUUID()}`;
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
-    // 「替换」移进废纸篓的那份也清掉：名字独有，不会跟用户自己的东西重名
-    onTestFinished(() => rm(join(homedir(), '.Trash', `${stem}.md`), { force: true }));
     await mkdir(join(directory, 'box'));
     const watch = await fs.watch(directory);
     const created = outputOf(
@@ -409,27 +414,18 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
     expect((await stat(host.userHome)).isDirectory()).toBe(true);
   });
 
-  // 真的移进这台电脑的废纸篓：移进去的是测试自己建的文件，验完从废纸篓里清掉。名字每次都不一样：废纸篓是整台电脑共用的，
-  // 同名的东西几个进程同时移进去会撞（系统报「没有权限」），验的时候也会认错是哪一份（需求 0121）
-  test.runIf(process.platform === 'darwin')(
-    'trash：移到废纸篓，原处没有了、废纸篓里有；不存在回 NOT_FOUND',
-    async () => {
-      const name = `openatelier-trash-${randomUUID()}.md`;
-      const directory = await makeTrashableDirectory();
-      const file = join(directory, name);
-      await writeFile(file, 'x');
-      const trashed = join(homedir(), '.Trash', name);
-      try {
-        expect(errorCodeOf(await fs.request('trash', { path: file }))).toBeUndefined();
-        await expect(stat(file)).rejects.toMatchObject({ code: 'ENOENT' });
-        expect((await stat(trashed)).isFile()).toBe(true);
-        expect(errorCodeOf(await fs.request('trash', { path: file }))).toBe('NOT_FOUND');
-      } finally {
-        await rm(trashed, { force: true });
-        await rm(directory, { recursive: true, force: true });
-      }
-    },
-  );
+  // 测试 host 的废纸篓是数据目录旁边的临时目录（需求 0254：测试不碰主人的废纸篓）；移进真废纸篓由 host-core 的 trash.test 验
+  test('trash：移到废纸篓，原处没有了、废纸篓里有；不存在回 NOT_FOUND', async () => {
+    const name = `openatelier-trash-${randomUUID()}.md`;
+    const directory = await scratchDirectory();
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const file = join(directory, name);
+    await writeFile(file, 'x');
+    expect(errorCodeOf(await fs.request('trash', { path: file }))).toBeUndefined();
+    await expect(stat(file)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await trashedNamesOf(host.home)).toContain(name);
+    expect(errorCodeOf(await fs.request('trash', { path: file }))).toBe('NOT_FOUND');
+  });
 
   /**
    * 照 `watchDir` 的推送跟着记目录里有哪些名字，跟客户端一样：先订再列，upsert 加上、remove 去掉、reset 整个重新列。

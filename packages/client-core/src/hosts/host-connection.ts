@@ -1,20 +1,18 @@
 import {
   hostContract,
   hostFrameSchema,
+  isServiceOnline,
   pluginsContract,
-  pluginIdOfService,
-  RemoteError,
-  splitWireName,
-  PROTOCOL_VERSION,
+  PROTOCOL_FEATURE_NAMES,
+  PROTOCOL_RANGE,
   wireName,
   type ClientFrame,
   type ClientId,
   type HostFrame,
-  type PluginInfo,
+  type RegistryEntry,
   type ServiceStatus,
   type TopicSpec,
 } from '@openatelier/protocol';
-import { isPluginLinkUsable, pluginLinkOf } from '@openatelier/sdk';
 import type {
   HostConnectionInfo,
   HostEndpoint,
@@ -89,16 +87,10 @@ export class HostConnection {
   private pluginWatch: TopicHandle | undefined;
   private readonly endpoint: HostEndpoint;
   private readonly options: HostConnectionOptions;
-  private readonly pageContractOf: (pluginId: string) => number | undefined;
 
-  constructor(
-    endpoint: HostEndpoint,
-    options: HostConnectionOptions,
-    pageContractOf: (pluginId: string) => number | undefined,
-  ) {
+  constructor(endpoint: HostEndpoint, options: HostConnectionOptions) {
     this.endpoint = endpoint;
     this.options = options;
-    this.pageContractOf = pageContractOf;
     this.info = {
       address: endpoint.address,
       hostId: null,
@@ -118,18 +110,16 @@ export class HostConnection {
       send: (frame) => this.sendFrame(frame),
       nextId: () => this.nextFrameId('r'),
       afterDelay,
-      unavailableReason: (method) => {
-        const target = splitWireName(method);
-        return target === undefined ? undefined : this.pluginUnavailable(target.service);
-      },
       describeHost: () => `host ${this.info.hostId ?? endpoint.address}`,
     });
     this.subscriptions = new TopicSubscriptions({
       send: (frame) => this.sendFrame(frame),
       nextId: () => this.nextFrameId('s'),
-      isServiceAvailable: (service) =>
-        this.info.services[service]?.available !== false &&
-        this.pluginUnavailable(service) === undefined,
+      isServiceAvailable: (service) => {
+        const status = this.info.services[service];
+        // 没报状态的服务不挡：订阅照发，由 host 回 NOT_FOUND 或 UNAVAILABLE
+        return status === undefined || isServiceOnline(status);
+      },
     });
     this.heartbeat = new Heartbeat({
       afterDelay,
@@ -200,34 +190,6 @@ export class HostConnection {
     }
   }
 
-  /** 页面或 host 的插件信息变了，重新核对持久订阅。 */
-  pluginsChanged(): void {
-    this.subscriptions.servicesChanged();
-  }
-
-  private pluginUnavailable(service: string): RemoteError | undefined {
-    const plugin = pluginIdOfService(service);
-    if (plugin === undefined) {
-      return undefined;
-    }
-    const pageContract = this.pageContractOf(plugin);
-    const reason = pluginLinkOf(this.info.plugins, plugin, pageContract);
-    if (isPluginLinkUsable(reason)) {
-      return undefined;
-    }
-    const hostContractLevel = this.info.plugins?.find((entry) => entry.id === plugin)?.contract;
-    return new RemoteError({
-      code: 'UNAVAILABLE',
-      message: `插件 ${plugin} 在这台 host 上不可用：${reason}`,
-      details: {
-        reason,
-        plugin,
-        ...(hostContractLevel === undefined ? {} : { hostContract: hostContractLevel }),
-        ...(pageContract === undefined ? {} : { pageContract }),
-      },
-    });
-  }
-
   private watchServiceStatus(): void {
     const applyStatus = (services: Readonly<Record<string, ServiceStatus>>) => {
       this.update({ services });
@@ -248,24 +210,19 @@ export class HostConnection {
   }
 
   private watchPlugins(): void {
-    this.pluginWatch = undefined;
-    if (this.info.plugins === null) {
-      return;
-    }
-    const applyPlugins = (plugins: readonly PluginInfo[]) => {
+    const applyPlugins = (plugins: readonly RegistryEntry[]) => {
       this.update({ plugins });
-      this.pluginsChanged();
     };
     // 每次握手给了新基线，重新取整份，不能把旧游标后的增量重复应用到新表。
     this.pluginWatch = this.subscriptions.add(
       {
         service: pluginsContract.name,
-        topic: wireName(pluginsContract, 'installed'),
-        spec: pluginsContract.topics.installed,
+        topic: wireName(pluginsContract, 'registry'),
+        spec: pluginsContract.topics.registry,
         args: {},
       },
       {
-        onOpening: ({ data }) => applyPlugins(data.plugins),
+        onOpening: ({ data }) => applyPlugins(data),
         onEvent: ({ changed, removed }) => {
           const plugins = new Map(this.info.plugins?.map((plugin) => [plugin.id, plugin]));
           for (const plugin of changed) {
@@ -313,7 +270,8 @@ export class HostConnection {
     this.transport?.send(
       JSON.stringify({
         t: 'hello',
-        protocol: PROTOCOL_VERSION,
+        protocol: PROTOCOL_RANGE,
+        features: [...PROTOCOL_FEATURE_NAMES],
         credential: this.endpoint.credential,
         clientId: identity.clientId,
         client: { kind: identity.kind, version: identity.version },
@@ -333,7 +291,7 @@ export class HostConnection {
         this.receiveWelcome(frame);
         return;
       case 'hello.rejected':
-        this.update({ state: 'rejected', rejection: frame.reason });
+        this.update({ state: 'rejected', rejection: { reason: frame.reason, host: frame.host } });
         this.closeTransport();
         return;
       case 'res':
@@ -371,9 +329,9 @@ export class HostConnection {
       hostEpoch: frame.hostEpoch,
       hostVersion: frame.hostVersion,
       services: frame.services,
-      plugins: frame.plugins ?? null,
-      pluginApi: frame.pluginApi ?? null,
-      safeMode: frame.safeMode ?? null,
+      plugins: frame.plugins,
+      pluginApi: frame.pluginApi,
+      safeMode: frame.safeMode,
     });
     this.watchPlugins();
     this.heartbeat.start();

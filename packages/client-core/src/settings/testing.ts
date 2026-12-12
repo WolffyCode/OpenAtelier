@@ -1,4 +1,4 @@
-import { PluginRoster } from '../plugins/plugin-roster.ts';
+import { PluginTable } from '../plugins/plugin-table.ts';
 import {
   defineComponent,
   defineModel,
@@ -16,7 +16,7 @@ import { expect, vi } from 'vitest';
 import type { ModelInstance } from '../models/model-instance.ts';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage, type MemoryPage } from '../storage/memory-platform.ts';
-import { TEST_APP } from '../plugins/app-info.ts';
+import { TEST_APP } from '../plugins/testing.ts';
 
 // 只给 client-core 自己的设置测试用：几个能往右开的组件，和像插件那样登记页签的工具
 
@@ -171,7 +171,7 @@ export async function startSettingsWorkbench(page: MemoryPage = createMemoryPage
     },
   });
   const runtime = await startWorkbench({
-    roster: new PluginRoster(),
+    pluginTable: new PluginTable(),
     root,
     firstCanvas: { name: '画布 1', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },

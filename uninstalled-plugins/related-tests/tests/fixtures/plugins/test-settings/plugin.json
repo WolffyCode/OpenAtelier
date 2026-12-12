@@ -1,0 +1,34 @@
+{
+  "formatVersion": 2,
+  "id": "alice.test-settings",
+  "name": {
+    "zh-CN": "设置契约夹具",
+    "en": "Settings contract fixture"
+  },
+  "description": {
+    "zh-CN": "验证第三方设置的三种排法、初始路径、向右路由与错误隔离；仅测试构建加载，默认停用",
+    "en": "Tests third-party settings layouts, initial paths, next routing and error isolation; disabled by default in test builds"
+  },
+  "icon": "flask-conical",
+  "contributes": {
+    "components": [
+      {
+        "type": "alice.test-settings/single"
+      },
+      {
+        "type": "alice.test-settings/left"
+      },
+      {
+        "type": "alice.test-settings/top"
+      },
+      {
+        "type": "alice.test-settings/fragile"
+      },
+      {
+        "type": "alice.test-settings/level"
+      }
+    ]
+  },
+  "categories": ["dev"],
+  "license": "Apache-2.0"
+}

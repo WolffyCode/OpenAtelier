@@ -1,0 +1,21 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+  padding: 8px;
+  overflow: auto;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.value {
+  overflow-wrap: anywhere;
+}
+.hint {
+  color: var(--oa-fg-muted);
+}

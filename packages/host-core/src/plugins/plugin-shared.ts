@@ -1,14 +1,19 @@
 import { isConfigDefinition } from '@openatelier/config';
 import { isStatesDeclaration, type PluginDiagnostic } from '@openatelier/sdk';
+import type { Logger } from 'cordis';
 import type { HostConfigService } from '../config/host-config.ts';
 import { messageOf } from '../remote/errors.ts';
 import type { HostStateService } from '../state/host-state.ts';
-import type { PluginCandidate } from './plugin-candidates.ts';
 
-/** 登记插件声明的两个服务：配置分类归配置服务，状态归状态服务。 */
-export interface PluginSharedStores {
+/**
+ * 登记插件声明的两个服务（配置分类归配置服务，状态归状态服务）、读 `shared.js` 的函数（没有这一部分是 undefined），和登记不上时
+ * 写警告的地方。
+ */
+interface PluginSharedParts {
   readonly config: HostConfigService;
   readonly state: HostStateService;
+  readonly load: (() => Promise<unknown>) | undefined;
+  readonly logger: Pick<Logger, 'warn'>;
 }
 
 type SharedField = 'config' | 'states';
@@ -35,32 +40,40 @@ function exportOf(shared: unknown, field: SharedField): unknown {
   return hasExport ? Reflect.get(shared, field) : undefined;
 }
 
+// 没导出 config、却用别的名字导出了 defineConfig 的声明：host 只按 config 登记，不报的话配置分类没登记、读写都悄悄落空
+function misnamedConfigOf(shared: unknown): PluginDiagnostic | undefined {
+  if (typeof shared !== 'object' || shared === null) {
+    return undefined;
+  }
+  const misnamed = Object.entries(shared).find(([, value]) => isConfigDefinition(value));
+  if (misnamed === undefined) {
+    return undefined;
+  }
+  return {
+    code: 'invalid-manifest',
+    params: { field: 'config', message: `配置声明要用导出名 config，现在叫 ${misnamed[0]}` },
+  };
+}
+
 /**
- * 插件在 `shared/` 里导出的声明——配置分类 `config`、状态 `states`——跟着插件启停登记，独立于后台半的 fiber、
+ * 插件在 `shared.js` 里导出的声明——配置分类 `config`、状态 `states`——跟着插件启停登记，独立于后台部分的 fiber、
  * 失败计数和诊断（需求 0109、0110）。`shared` 只读一次，两样各管各的：一样写坏了只坏这一样，插件照装。
  * 由插件服务串行调用。
  */
 export class PluginShared {
-  private readonly candidate: PluginCandidate;
-  private readonly stores: PluginSharedStores;
+  private readonly id: string;
+  private readonly parts: PluginSharedParts;
   private hasLoaded = false;
-  private isLoading = false;
-  /** 读出来的 `shared` 模块；没读过、读失败时是 `undefined`。 */
-  private shared: unknown;
   /** `shared` 本身读不出来（import 抛错、声明在定义时就抛错）；读出来了是 `undefined`。 */
   private loadFailure: PluginDiagnostic | undefined;
   private halves: Record<SharedField, Half> = newHalves();
 
-  constructor(candidate: PluginCandidate, stores: PluginSharedStores) {
-    this.candidate = candidate;
-    this.stores = stores;
+  constructor(id: string, parts: PluginSharedParts) {
+    this.id = id;
+    this.parts = parts;
   }
 
-  /** 声明已经有了确定结果（包括失败或者没声明）：客户端这时才能开始用。 */
-  isReady(): boolean {
-    return this.hasLoaded && !this.isLoading;
-  }
-
+  /** 登记不上的（`shared` 本身读不出，或者哪一样声明坏了）：插件服务把它们算进插件「运行中的问题」，列表的 `problem` 写它。 */
   diagnostics(): readonly PluginDiagnostic[] {
     const halves = FIELDS.map((field) => this.halves[field].problem);
     return [this.loadFailure, ...halves].filter(
@@ -73,11 +86,11 @@ export class PluginShared {
       return;
     }
     this.hasLoaded = true;
-    const { loadShared, id } = this.candidate;
+    const { id } = this;
+    const loadShared = this.parts.load;
     if (loadShared === undefined) {
       return;
     }
-    this.isLoading = true;
     let shared: unknown;
     try {
       shared = await loadShared();
@@ -87,16 +100,11 @@ export class PluginShared {
         code: 'load-failed',
         params: { field: 'shared', message: messageOf(error) },
       };
-      this.isLoading = false;
+      this.warn(this.loadFailure);
       return;
     }
-    this.shared = shared;
-    try {
-      for (const field of FIELDS) {
-        await this.registerHalf(field, id, shared);
-      }
-    } finally {
-      this.isLoading = false;
+    for (const field of FIELDS) {
+      await this.registerHalf(field, id, shared);
     }
   }
 
@@ -104,7 +112,6 @@ export class PluginShared {
     // 先记下「没加载」、换上一张空表：撤到一半的时候又该跑了，下一次 start 会重新读 shared、往空表里登记，
     // 跟这里正在撤的旧登记互不相干
     this.hasLoaded = false;
-    this.shared = undefined;
     this.loadFailure = undefined;
     const halvesToStop = this.halves;
     this.halves = newHalves();
@@ -113,46 +120,35 @@ export class PluginShared {
     }
   }
 
-  /**
-   * 重新加载登记失败了的声明。只重来失败的那一样：登记好了的不撤（0109 定的：重新加载不撤分类，订阅方不被
-   * 重置）。`shared` 本身读不出来的再读一次；读出来了、只是某一样登记不上的，不再读第二遍。
-   * 没有失败过的什么都不做：后台半重起不撤登记。
-   */
-  async retry(): Promise<void> {
-    if (!this.hasLoaded) {
-      return;
-    }
-    if (this.loadFailure !== undefined) {
-      await this.stop();
-      await this.start();
-      return;
-    }
-    const { id } = this.candidate;
-    for (const field of FIELDS_IN_REVERSE) {
-      if (this.halves[field].problem !== undefined) {
-        this.halves[field].problem = undefined;
-        await this.registerHalf(field, id, this.shared);
-      }
-    }
-  }
-
-  // 已经登记好的那一样不动；登记不上只记诊断，这一份不登记，插件照装
+  // 登记不上只记诊断、写一条警告，这一份不登记，插件照装
   private async registerHalf(field: SharedField, id: string, shared: unknown): Promise<void> {
-    const half = this.halves[field];
-    if (half.unregister !== undefined) {
-      return;
-    }
     const exported = exportOf(shared, field);
     // 两样的登记函数类型不一样，按是哪一样分开调
-    half.problem =
+    const problem =
       field === 'config'
-        ? await this.registerConfig(id, exported)
+        ? await this.registerConfig(id, exported, shared)
         : await this.registerStates(id, exported);
+    this.halves[field].problem = problem;
+    if (problem !== undefined) {
+      this.warn(problem);
+    }
   }
 
-  private async registerConfig(id: string, config: unknown): Promise<PluginDiagnostic | undefined> {
+  private warn(problem: PluginDiagnostic): void {
+    this.parts.logger.warn(
+      '插件 %s 的 shared.js 有一样没登记上：%s',
+      this.id,
+      JSON.stringify(problem),
+    );
+  }
+
+  private async registerConfig(
+    id: string,
+    config: unknown,
+    shared: unknown,
+  ): Promise<PluginDiagnostic | undefined> {
     if (config === undefined) {
-      return undefined;
+      return misnamedConfigOf(shared);
     }
     if (!isConfigDefinition(config)) {
       return {
@@ -166,7 +162,7 @@ export class PluginShared {
         params: { field: 'config', message: `配置分类 ${config.category} 不等于插件 id ${id}` },
       };
     }
-    return this.registered('config', () => this.stores.config.register(config));
+    return this.registered('config', () => this.parts.config.register(config));
   }
 
   // 没导出 states 就是没有状态，不报；导出的不是 defineState 给的声明、名字重复，整份不登记
@@ -177,7 +173,7 @@ export class PluginShared {
     if (!isStatesDeclaration(states)) {
       return { code: 'invalid-manifest', params: { field: 'states' } };
     }
-    return this.registered('states', () => this.stores.state.register(id, states));
+    return this.registered('states', () => this.parts.state.register(id, states));
   }
 
   private async registered(

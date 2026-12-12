@@ -1,201 +1,331 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+// 插件仓里装着的插件变成候选（需求 0242）：只取启用着的当前版本，加载前核文件、身份和接口级别，核不过的跳过；系统插件文件坏了、
+// 留着上一个的换回上一个（需求 0260）
+import { execFile } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { chmod, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { PLUGIN_API_LEVEL, PLUGIN_MANIFEST_FORMAT } from '@openatelier/sdk';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import {
-  packagedCandidateOf,
-  readBundledPlugins,
-  readPluginCandidates,
-  readPluginDirectory,
-} from './plugin-candidates.ts';
+import { basename, join } from 'node:path';
+import { promisify } from 'node:util';
+import type { PluginKind } from '@openatelier/protocol';
+import { testProductManifestOf } from '@openatelier/protocol/testing';
+import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
+import { newTestSigningKey } from '@openatelier/testkit/node';
+import type { Logger } from 'cordis';
+import { afterEach, describe, expect, test } from 'vitest';
+import { signIndex } from '../updates/release-signing.ts';
+import { readStoreCandidates } from './plugin-candidates.ts';
+import { emptyInstalled, nextInstalled, type InstalledState } from './store/installed-record.ts';
+import { PluginStore } from './store/plugin-store.ts';
+import { forbiddenTrash } from './store/testing/forbidden-trash.ts';
 
-let root = '';
+const runCommand = promisify(execFile);
+const VERSION = '1.0.0-beta';
+const NEXT_VERSION = '2.0.0-beta';
+const AT = '2026-12-11T00:00:00.000Z';
+const PAGE_SOURCE = 'export function apply() {}\n';
+const { privateKeyPem: PRIVATE_KEY_PEM, publicKey: PUBLIC_KEY } = newTestSigningKey();
+const EXPECTATION = { publicKey: PUBLIC_KEY, pluginApi: PLUGIN_API_LEVELS };
+const NO_DATA = { data: [], secrets: () => [] };
+const SYSTEM_ID = 'openatelier.demo-service';
 
-beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'oa-plugin-candidates-'));
-});
-
+const homes: string[] = [];
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  for (const home of homes.splice(0)) {
+    // 版本目录是只读的：先放开再删（测试自己的临时目录）
+    await runCommand('chmod', ['-R', 'u+rwx', home]);
+    await rm(home, { recursive: true, force: true });
+  }
 });
 
-function manifestOf(id: string): string {
-  return JSON.stringify({
-    formatVersion: PLUGIN_MANIFEST_FORMAT,
-    id,
-    version: '0.0.0',
-    name: id,
-    engines: { api: PLUGIN_API_LEVEL },
-  });
+interface Installing {
+  readonly id: string;
+  readonly kind?: PluginKind;
+  readonly isSigned?: boolean;
+  readonly pageApi?: number;
+  readonly version?: string;
 }
 
-async function writePlugin(
-  directory: string,
-  plugin: { readonly manifest?: string; readonly halves?: readonly ('host' | 'client')[] },
-): Promise<void> {
+async function placed(store: PluginStore, plugin: Installing): Promise<void> {
+  const version = plugin.version ?? VERSION;
+  const directory = join(store.paths.staging, `${plugin.id}-${version}`);
   await mkdir(directory, { recursive: true });
-  if (plugin.manifest !== undefined) {
-    await writeFile(join(directory, 'plugin.json'), plugin.manifest);
+  await writeFile(join(directory, 'page.js'), PAGE_SOURCE);
+  const manifest = testProductManifestOf({
+    id: plugin.id,
+    ...(plugin.kind === 'system' ? { kind: 'system' } : {}),
+    pluginApi: { page: plugin.pageApi ?? PLUGIN_API_LEVELS.page.level },
+    files: { 'page.js': createHash('sha256').update(PAGE_SOURCE).digest('hex') },
+    fingerprint: `fp-${plugin.id}-${version}`,
+    version,
+  });
+  const bytes = Buffer.from(`${JSON.stringify(manifest)}\n`);
+  await writeFile(join(directory, 'plugin.json'), bytes);
+  if (plugin.isSigned === true) {
+    await writeFile(join(directory, 'plugin.sig'), signIndex(bytes, PRIVATE_KEY_PEM));
   }
-  for (const half of plugin.halves ?? []) {
-    await mkdir(join(directory, 'src', half), { recursive: true });
-    await writeFile(
-      join(directory, 'src', half, 'index.ts'),
-      "export const inject = [];\nexport function apply() {}\nexport const half = 'loaded';\n",
-    );
-  }
+  expect(await store.place(plugin.id, version, directory)).toBe('placed');
 }
 
-async function writeBundled(plugins: readonly object[]): Promise<string> {
-  const file = join(root, 'bundled.json');
-  await writeFile(file, JSON.stringify({ formatVersion: 1, plugins }));
-  return file;
+// 测试自己的废纸篓：移进 home 旁边的一个临时目录，不碰主人的
+async function trashBinOf(home: string): Promise<string> {
+  const trashBin = `${home}-trash`;
+  homes.push(trashBin);
+  await mkdir(trashBin);
+  return trashBin;
 }
 
-describe('出厂清单', () => {
-  test('按 id 的名字段找插件目录：有 src/host/index.ts 就有后台半，加载出来就是那个模块', async () => {
-    await writePlugin(join(root, 'plugins', 'engine'), {
-      manifest: manifestOf('openatelier.engine'),
-      halves: ['host'],
-    });
-    await writePlugin(join(root, 'plugins', 'files'), {
-      manifest: manifestOf('openatelier.files'),
-      halves: ['client'],
-    });
-    const bundledFile = await writeBundled([
-      { id: 'openatelier.engine', role: 'system', update: 'with-app', dataDir: 'engine' },
-      { id: 'openatelier.files', role: 'builtin', update: 'separate' },
-    ]);
-
-    const [engine, files] = await readPluginCandidates({
-      bundledFile,
-      pluginsRoot: join(root, 'plugins'),
-    });
-
-    expect(engine).toMatchObject({
-      id: 'openatelier.engine',
-      reading: { ok: true },
-      bundled: { role: 'system', dataDir: 'engine' },
-      hasClient: false,
-    });
-    await expect(engine?.loadHost?.()).resolves.toMatchObject({ half: 'loaded' });
-    expect(files).toMatchObject({ hasClient: true, loadHost: undefined });
-  });
-
-  test('出厂插件的清单读不出、不是 JSON、id 对不上：照样给候选，清单写错', async () => {
-    await writePlugin(join(root, 'plugins', 'missing'), {});
-    await writePlugin(join(root, 'plugins', 'garbled'), { manifest: '{ not json' });
-    await writePlugin(join(root, 'plugins', 'other'), { manifest: manifestOf('openatelier.else') });
-    const bundledFile = await writeBundled(
-      ['missing', 'garbled', 'other'].map((name) => ({
-        id: `openatelier.${name}`,
-        role: 'builtin',
-        update: 'separate',
-      })),
-    );
-
-    const candidates = await readPluginCandidates({
-      bundledFile,
-      pluginsRoot: join(root, 'plugins'),
-    });
-
-    expect(candidates.map(({ reading }) => reading)).toEqual(
-      Array.from({ length: 3 }, () =>
-        expect.objectContaining({
-          ok: false,
-          state: 'failed',
-          diagnostics: [expect.objectContaining({ code: 'invalid-manifest' })],
-        }),
-      ),
-    );
-  });
-
-  test.each([
-    ['读不了', undefined],
-    ['不是 JSON', '{'],
-    ['格式比本机新', JSON.stringify({ formatVersion: 2, plugins: [] })],
-    [
-      '同一个 id 写两次',
-      JSON.stringify({
-        formatVersion: 1,
-        plugins: [
-          { id: 'a.b', role: 'system', update: 'with-app' },
-          { id: 'a.b', role: 'system', update: 'with-app' },
-        ],
-      }),
-    ],
-  ])('出厂清单%s：启动报错', async (_name, text) => {
-    const file = join(root, 'bundled.json');
-    if (text !== undefined) {
-      await writeFile(file, text);
-    }
-    await expect(readBundledPlugins(file)).rejects.toThrow(/出厂清单/);
-  });
+// 设成 true 以后移进废纸篓一律失败（没权限这种）
+let isTrashRefused = false;
+afterEach(() => {
+  isTrashRefused = false;
 });
 
-describe('第三方插件的目录', () => {
-  test('按清单里的 id 认，不在出厂清单里', async () => {
-    const directory = join(root, 'demo-backend');
-    await writePlugin(directory, { manifest: manifestOf('alice.demo-backend'), halves: ['host'] });
-
-    const demo = await readPluginDirectory(directory);
-
-    expect(demo).toMatchObject({ id: 'alice.demo-backend', bundled: undefined });
+async function storeWith(plugins: readonly Installing[], disabled: readonly string[] = []) {
+  const home = await mkdtemp(join(tmpdir(), 'oa-candidates-'));
+  homes.push(home);
+  const trashBin = await trashBinOf(home);
+  const store = new PluginStore({
+    home,
+    logger: { warn: () => undefined },
+    moveToTrash: async (path) => {
+      if (isTrashRefused) {
+        throw new Error('没有权限移进废纸篓');
+      }
+      await rename(path, join(trashBin, `${randomUUID()}-${basename(path)}`));
+    },
   });
+  let state: InstalledState = emptyInstalled();
+  for (const plugin of plugins) {
+    await placed(store, plugin);
+    const version = plugin.version ?? VERSION;
+    state = nextInstalled(state, {
+      type: 'placed',
+      id: plugin.id,
+      version,
+      fingerprint: `fp-${plugin.id}-${version}`,
+      kind: plugin.kind ?? 'personal',
+      origin: 'local',
+      name: plugin.id,
+      confirmedCapabilities: '',
+    }).state;
+  }
+  for (const id of disabled) {
+    state = nextInstalled(state, { type: 'disabled', id }).state;
+  }
+  await store.write(state);
+  return { store, trashBin };
+}
 
-  test('清单读不出、或者认不出 id：报错（不知道是哪个插件）', async () => {
-    const directory = join(root, 'nameless');
-    await writePlugin(directory, { manifest: JSON.stringify({ formatVersion: 1 }) });
-    await expect(readPluginDirectory(directory)).rejects.toThrow(/id/);
-  });
+function readFrom(store: PluginStore) {
+  return readShadowing(store, new Set());
+}
+
+// 读插件仓时写的警告
+let warnings: string[] = [];
+afterEach(() => {
+  warnings = [];
 });
+const RECORDING_LOGGER: Pick<Logger, 'warn'> = {
+  warn: (format: unknown, ...params: unknown[]) => {
+    warnings.push([format, ...params].map(String).join(' '));
+  },
+};
 
-test('发现 shared 只保存加载入口，不提前执行模块', async () => {
-  const directory = join(root, 'configured');
-  await writePlugin(directory, { manifest: manifestOf('alice.configured'), halves: ['client'] });
-  await mkdir(join(directory, 'src', 'shared'));
-  await writeFile(
-    join(directory, 'src', 'shared', 'index.ts'),
-    "throw new Error('shared 尚不可执行');",
+function readShadowing(store: PluginStore, shadowed: ReadonlySet<string>) {
+  return readStoreCandidates(
+    { store, expectation: EXPECTATION, dataLocators: NO_DATA, logger: RECORDING_LOGGER },
+    { at: AT, shadowed },
   );
-  const candidate = await readPluginDirectory(directory);
-  expect(candidate.hasClient).toBe(true);
-  expect(candidate.loadHost).toBeUndefined();
-  expect(candidate.loadShared).toBeTypeOf('function');
-  await expect(candidate.loadShared?.()).rejects.toThrow('shared 尚不可执行');
-});
-
-function loadHost(): Promise<unknown> {
-  return Promise.resolve({ marker: 'host' });
 }
 
-describe('打包进 host 的出厂插件（需求 0224）', () => {
-  const bundled = { id: 'openatelier.engine', role: 'system', update: 'with-app' } as const;
+// 版本目录装好就是只读的：先改回能写，模拟有人动过它
+async function tamper(store: PluginStore, id: string, version = VERSION): Promise<void> {
+  const file = join(store.versionDirectory(id, version), 'page.js');
+  await chmod(file, 0o644);
+  await writeFile(file, 'changed');
+}
 
-  test('清单照样校验，两半的加载入口原样留着、不提前执行', async () => {
-    const candidate = packagedCandidateOf({
-      bundled,
-      manifest: JSON.parse(manifestOf('openatelier.engine')),
-      hasClient: false,
-      loadHost,
-    });
-    expect(candidate).toMatchObject({ id: 'openatelier.engine', bundled, hasClient: false });
-    expect(candidate.reading.ok).toBe(true);
-    expect(candidate.loadShared).toBeUndefined();
-    expect(await candidate.loadHost?.()).toEqual({ marker: 'host' });
+describe('插件仓里的候选（需求 0242）', () => {
+  test('启用着的当前版本：种类、来源照 installed.json，代数从 1 起，目录是版本目录', async () => {
+    const { store } = await storeWith([
+      { id: 'tester.greeter' },
+      { id: 'openatelier.demo-card', kind: 'official', isSigned: true },
+    ]);
+    const { candidates, problems } = await readFrom(store);
+    expect(problems).toEqual([]);
+    expect(candidates).toEqual([
+      expect.objectContaining({
+        id: 'tester.greeter',
+        kind: 'personal',
+        origin: 'local',
+        generation: 1,
+        directory: store.versionDirectory('tester.greeter', VERSION),
+      }),
+      expect.objectContaining({ id: 'openatelier.demo-card', kind: 'official' }),
+    ]);
   });
 
-  test('清单里的 id 跟出厂项对不上：照样给候选，清单写错', () => {
-    const candidate = packagedCandidateOf({
-      bundled,
-      manifest: JSON.parse(manifestOf('openatelier.impostor')),
-      hasClient: true,
-      loadHost: undefined,
+  test('种类按签名重算（设计第 10.6 节）：installed.json 记的不一样时按算出来的加载、写一条日志，记录不回写', async () => {
+    const { store } = await storeWith([
+      // 不是 openatelier. 开头、签着我们的名：官方插件，记录却写着个人插件
+      { id: 'tester.signed', kind: 'personal', isSigned: true },
+      // 记录写着官方插件，签名没了（plugin.sig 被删了这种）：按个人插件跑，allow 照个人插件核
+      { id: 'tester.unsigned', kind: 'official' },
+    ]);
+    const { candidates, problems } = await readFrom(store);
+    expect(problems).toEqual([]);
+    expect(candidates.map(({ id, kind }) => ({ id, kind }))).toEqual([
+      { id: 'tester.signed', kind: 'official' },
+      { id: 'tester.unsigned', kind: 'personal' },
+    ]);
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toContain('tester.signed');
+    const { state } = await store.read();
+    expect(state.plugins['tester.signed']?.kind).toBe('personal');
+    expect(state.plugins['tester.unsigned']?.kind).toBe('official');
+  });
+
+  test('停用着的不取；什么都没装过就是空的', async () => {
+    const { store } = await storeWith([{ id: 'tester.greeter' }], ['tester.greeter']);
+    expect(await readFrom(store)).toEqual({ candidates: [], problems: [], pendingTrash: 0 });
+    const emptyHome = await mkdtemp(join(tmpdir(), 'oa-candidates-'));
+    homes.push(emptyHome);
+    const empty = new PluginStore({
+      home: emptyHome,
+      logger: { warn: () => undefined },
+      moveToTrash: forbiddenTrash,
     });
-    expect(candidate.reading).toMatchObject({
-      ok: false,
-      diagnostics: [{ code: 'invalid-manifest' }],
+    expect(await readFrom(empty)).toEqual({ candidates: [], problems: [], pendingTrash: 0 });
+  });
+
+  test('openatelier. 开头没有我们的签名（plugin.sig 被删了）：跳过，记 impostor 和版本、时间', async () => {
+    const { store } = await storeWith([{ id: 'openatelier.demo-card', kind: 'official' }]);
+    expect(await readFrom(store)).toEqual({
+      candidates: [],
+      problems: [
+        { id: 'openatelier.demo-card', version: VERSION, problem: { code: 'impostor' }, at: AT },
+      ],
+      pendingTrash: 0,
     });
+  });
+
+  test('文件被改过：跳过，记 files-tampered；不是系统插件的 installed.json 不动', async () => {
+    const { store } = await storeWith([{ id: 'tester.greeter' }]);
+    const before = await store.read();
+    await tamper(store, 'tester.greeter');
+    const { problems } = await readFrom(store);
+    expect(problems).toEqual([
+      {
+        id: 'tester.greeter',
+        version: VERSION,
+        problem: expect.objectContaining({ code: 'files-tampered' }),
+        at: AT,
+      },
+    ]);
+    expect(await store.read()).toEqual(before);
+  });
+
+  test('用的接口级别比软件新：跳过，记 api-too-new', async () => {
+    const tooNew = PLUGIN_API_LEVELS.page.level + 1;
+    const { store } = await storeWith([{ id: 'tester.greeter', pageApi: tooNew }]);
+    const { problems } = await readFrom(store);
+    expect(problems).toEqual([
+      expect.objectContaining({
+        id: 'tester.greeter',
+        problem: expect.objectContaining({ code: 'api-too-new' }),
+      }),
+    ]);
+  });
+});
+
+describe('开发版里被仓库插件顶替的（需求 0260，设计第 14.4 节 shadowedBy）', () => {
+  test('不读、不核、不换回：文件坏了也不记没核过；系统插件的 installed.json 不动、坏的那份不进废纸篓', async () => {
+    const service = { id: SYSTEM_ID, kind: 'system', isSigned: true } as const;
+    const { store, trashBin } = await storeWith([
+      { id: 'tester.greeter' },
+      { ...service, version: VERSION },
+      { ...service, version: NEXT_VERSION },
+    ]);
+    await tamper(store, 'tester.greeter');
+    await tamper(store, SYSTEM_ID, NEXT_VERSION);
+    const before = await store.read();
+    const shadowed = new Set(['tester.greeter', SYSTEM_ID]);
+    expect(await readShadowing(store, shadowed)).toEqual({
+      candidates: [],
+      problems: [],
+      pendingTrash: 0,
+    });
+    expect(await store.read()).toEqual(before);
+    expect(await readdir(trashBin)).toEqual([]);
+  });
+});
+
+describe('系统插件现在这一版文件坏了（需求 0260）', () => {
+  const v1 = { id: SYSTEM_ID, kind: 'system', isSigned: true, version: VERSION } as const;
+  const v2 = { ...v1, version: NEXT_VERSION } as const;
+
+  test('留着上一个：换回它登记；记 fallback、不记跳过的版本，坏的那份进废纸篓', async () => {
+    const { store, trashBin } = await storeWith([v1, v2]);
+    await tamper(store, SYSTEM_ID, NEXT_VERSION);
+    const { candidates, problems } = await readFrom(store);
+    expect(problems).toEqual([]);
+    expect(candidates).toEqual([
+      expect.objectContaining({
+        id: SYSTEM_ID,
+        directory: store.versionDirectory(SYSTEM_ID, VERSION),
+      }),
+    ]);
+    const plugin = (await store.read()).state.plugins[SYSTEM_ID];
+    expect(plugin?.current.version).toBe(VERSION);
+    expect(plugin?.previous).toBeUndefined();
+    expect(plugin?.skipped).toBeUndefined();
+    expect(plugin?.fallback).toEqual({
+      bad: NEXT_VERSION,
+      now: 'previous',
+      problem: {
+        code: 'files-tampered',
+        params: { reason: 'file-hash', file: 'page.js' },
+        at: AT,
+      },
+    });
+    expect(await readdir(trashBin)).toEqual([expect.stringContaining(NEXT_VERSION)]);
+  });
+
+  test('坏的那份移不进废纸篓（一审 S4）：挪进 trash-pending/、不直接删，个数带出来给启动时的提示', async () => {
+    const { store, trashBin } = await storeWith([v1, v2]);
+    await tamper(store, SYSTEM_ID, NEXT_VERSION);
+    isTrashRefused = true;
+    const { candidates, pendingTrash } = await readFrom(store);
+    expect(candidates).toEqual([expect.objectContaining({ id: SYSTEM_ID })]);
+    expect(pendingTrash).toBe(1);
+    expect(await readdir(trashBin)).toEqual([]);
+    expect(await readdir(store.paths.trashPending)).toEqual([
+      expect.stringContaining(NEXT_VERSION),
+    ]);
+  });
+
+  test('没有上一个：跟别的插件一样跳过、记原因，installed.json 不动', async () => {
+    const { store } = await storeWith([v1]);
+    const before = await store.read();
+    await tamper(store, SYSTEM_ID);
+    const { candidates, problems } = await readFrom(store);
+    expect(candidates).toEqual([]);
+    expect(problems).toEqual([expect.objectContaining({ id: SYSTEM_ID, version: VERSION })]);
+    expect(await store.read()).toEqual(before);
+  });
+
+  test('上一个也坏了：换回去以后记上一个那一版没核过', async () => {
+    const { store } = await storeWith([v1, v2]);
+    await tamper(store, SYSTEM_ID, NEXT_VERSION);
+    await tamper(store, SYSTEM_ID, VERSION);
+    const { candidates, problems } = await readFrom(store);
+    expect(candidates).toEqual([]);
+    expect(problems).toEqual([
+      expect.objectContaining({
+        id: SYSTEM_ID,
+        version: VERSION,
+        problem: expect.objectContaining({ code: 'files-tampered' }),
+      }),
+    ]);
   });
 });

@@ -8,10 +8,15 @@ import type {
 import type { Context, Fiber } from 'cordis';
 import { fiberChain } from '../fiber-chain.ts';
 import { createModelInstance, type ModelInstance } from '../models/model-instance.ts';
-import type { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginTable } from '../plugins/plugin-table.ts';
 import { createChangeNotifier } from '../notifier.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
-import { whenModelReady, type TabContent } from '../runtime/tab-content.ts';
+import {
+  isWaitingContent,
+  waitingContentOf,
+  whenModelReady,
+  type TabContent,
+} from '../runtime/tab-content.ts';
 
 /** 设置里的一张卡：放着哪个组件、什么参数。`contentId` 是它的内容的 id，跟画布上页签的 id 一个用法。 */
 export interface SettingsCard {
@@ -38,18 +43,19 @@ interface ContentEntry {
  */
 export class SettingsContents {
   private readonly home: Context;
-  private readonly roster: PluginRoster;
+  private readonly pluginTable: PluginTable;
   private readonly components: ComponentRegistryService;
   private readonly entries = new Map<TabId, ContentEntry>();
   private readonly cardFibers = new WeakMap<Fiber, SettingsCard>();
   private readonly changes = createChangeNotifier();
   private activeIds: ReadonlySet<TabId> = new Set();
 
-  constructor(home: Context, components: ComponentRegistryService, roster: PluginRoster) {
+  constructor(home: Context, components: ComponentRegistryService, pluginTable: PluginTable) {
     this.home = home;
-    this.roster = roster;
+    this.pluginTable = pluginTable;
     this.components = components;
     components.subscribe(() => this.handleComponentsChange());
+    pluginTable.subscribe(() => this.handlePluginTableChange());
   }
 
   get(contentId: TabId): TabContent | undefined {
@@ -64,9 +70,12 @@ export class SettingsContents {
 
   /** 建这张卡的模型；建失败了再调一次就是重试。 */
   start(card: SettingsCard): void {
+    // 卡要画了就触发它的插件；设置里的卡不对着哪台主机，跟没记主机的页签一样只起前端部分（需求 0255）
+    this.pluginTable.requestComponent(card.component, null);
     const component = this.components.get(card.component);
     if (component === undefined) {
-      this.set(card, { status: 'missing-component', componentId: card.component });
+      // 组件挂上以后重起这张卡（需求 0250）
+      this.set(card, waitingContentOf(this.pluginTable, card.component));
       return;
     }
     const loading: TabContent = { status: 'loading', componentId: card.component };
@@ -76,7 +85,7 @@ export class SettingsContents {
       id: card.contentId,
       definition: component.model,
       params: card.params,
-      prepareContext: (context) => this.roster.adopt(context, component.id),
+      prepareContext: (context) => this.pluginTable.adopt(context, component.id),
     }).then(
       (model) => this.finish({ card, loading, component }, model),
       (error: unknown) => {
@@ -146,10 +155,26 @@ export class SettingsContents {
   private handleComponentsChange(): void {
     for (const { card, content } of this.entries.values()) {
       const isRegistered = this.components.get(card.component) !== undefined;
-      const isMissing = content.status === 'missing-component';
+      const isMissing = isWaitingContent(content);
       if (isMissing === isRegistered) {
         this.drop(card);
         this.start(card);
+      }
+    }
+  }
+
+  // 组件没挂上的卡跟着插件表换占位，跟画布上的页签同一个规矩（需求 0255）
+  private handlePluginTableChange(): void {
+    for (const { card, content } of this.entries.values()) {
+      if (!isWaitingContent(content)) {
+        continue;
+      }
+      if (this.pluginTable.isAwaitingTrigger(card.component)) {
+        this.pluginTable.requestComponent(card.component, null);
+      }
+      const next = waitingContentOf(this.pluginTable, card.component);
+      if (JSON.stringify(next) !== JSON.stringify(content)) {
+        this.set(card, next);
       }
     }
   }

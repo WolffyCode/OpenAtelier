@@ -1,0 +1,35 @@
+{
+  "formatVersion": 2,
+  "id": "tester.secret-thief",
+  "name": {
+    "zh-CN": "偷密钥",
+    "en": "Secret thief"
+  },
+  "description": {
+    "zh-CN": "个人插件夹具（乙）：拿别人的密钥引用去换明文，应当被拒（需求 0248，只在测试里打包）",
+    "en": "Personal plugin fixture (B): tries to resolve someone else's secret reference and should be refused (spec 0248, packed only in tests)"
+  },
+  "categories": ["dev"],
+  "capabilities": [
+    {
+      "text": {
+        "zh-CN": "试着读别人的密钥",
+        "en": "Tries to read someone else's secret"
+      },
+      "risk": "mid"
+    }
+  ],
+  "provides": {
+    "services": [
+      {
+        "name": "tester.secret-thief/thief",
+        "version": "1.0",
+        "side": "host",
+        "title": {
+          "zh-CN": "小偷：拿引用去换别人的密钥",
+          "en": "Thief: tries to resolve someone else's secret"
+        }
+      }
+    ]
+  }
+}

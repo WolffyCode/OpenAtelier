@@ -1,5 +1,6 @@
-import type { TabContent } from '@openatelier/client-core';
-import { formatMessage, isPluginState, type PluginState, type TabId } from '@openatelier/sdk';
+import { isWaitingContent, type TabContent, type WaitingContent } from '@openatelier/client-core';
+import type { PluginDiagnosticInfo } from '@openatelier/protocol';
+import { formatMessage, type TabId } from '@openatelier/sdk';
 import {
   Button,
   themeTokens,
@@ -11,8 +12,13 @@ import {
   type ContentSize,
 } from '@openatelier/ui';
 import { createElement, useCallback, useState, type ReactNode } from 'react';
+import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
-import { useDeclaringPlugin, useIsTabActive, useTabContent } from '../runtime-hooks.ts';
+import { useIsTabActive, useTabContent } from '../runtime-hooks.ts';
+import {
+  installPluginFromElsewhere,
+  openPluginDetail,
+} from '../settings/system-tabs/plugins-tab.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import styles from './card.module.css';
 
@@ -43,30 +49,124 @@ function Notice(props: {
   );
 }
 
-// 插件的状态在占位上怎么说：按状态取文案的键
-const PLUGIN_STATE_TEXT = {
-  running: 'pluginRunning',
-  disabled: 'pluginDisabled',
-  incompatible: 'pluginIncompatible',
-  failed: 'pluginFailed',
-  waiting: 'pluginWaiting',
-  'safe-mode': 'pluginSafeMode',
-} as const satisfies Record<PluginState, keyof ReturnType<typeof messages.pick>>;
+const START_TIMEOUT_CODE = 'start-timeout';
 
-/** 组件没登记：按清单查出是哪个插件的、它现在怎么了（需求 0106）；查不到就只说打不开。 */
-function MissingComponentNotice(props: { readonly componentId: string }): ReactNode {
+// 前端部分起不来时 host 那边记的诊断（需求 0250）：超时写几秒，import、apply 出错写原话，别的照码显示
+function diagnosticDetail(diagnostic: PluginDiagnosticInfo, timeoutTemplate: string): string {
+  const params = diagnostic.params ?? {};
+  if (diagnostic.code === START_TIMEOUT_CODE) {
+    return formatMessage(timeoutTemplate, { seconds: params['seconds'] ?? '' });
+  }
+  const message = params['message'];
+  return message === undefined ? diagnostic.code : String(message);
+}
+
+// 只写一句「<插件> 怎么了」的几种占位用哪句文案
+const PLUGIN_TITLES = {
+  'plugin-starting': 'pluginStarting',
+  'plugin-unreachable': 'pluginUnreachable',
+  'plugin-disabled': 'pluginDisabled',
+  'plugin-updating': 'pluginUpdating',
+} as const satisfies Partial<Record<WaitingContent['status'], string>>;
+
+// 没加载、怎么办写在「插件」页签详情里的几种（需求 0260，设计第 14.6 节）：一句话加「看详情」
+const PLUGIN_PROBLEM_TITLES = {
+  'plugin-stopped-by-problem': 'pluginStoppedByProblem',
+  'plugin-damaged': 'pluginDamaged',
+  'plugin-incompatible': 'pluginIncompatible',
+  'plugin-waiting': 'pluginWaiting',
+} as const satisfies Partial<Record<WaitingContent['status'], string>>;
+
+type NotInstalled = Extract<WaitingContent, { status: 'plugin-not-installed' }>;
+
+/**
+ * 这台主机没装这个插件（需求 0260，设计第 7.2 节）：「需要插件 <名字>」，卸载过的带「（已卸载）」；总清单里能装的「安装」（在
+ * 设置里装的那一步亲手确认），装不了的「看详情」。
+ */
+function NotInstalledNotice(props: { readonly content: NotInstalled }): ReactNode {
+  const { content } = props;
   const text = useText(messages);
   const display = useDisplayText();
-  const plugin = useDeclaringPlugin(props.componentId);
-  if (plugin === undefined) {
-    return <Notice title={text.contentMissing} detail={props.componentId} />;
+  const { runtime } = useWorkbench();
+  const reportFailure = useReportFailure();
+  const plugin = display(content.pluginName);
+  const title = content.isUninstalled ? text.pluginNeededUninstalled : text.pluginNeeded;
+  const install = (): void => {
+    const parts = { market: runtime.pluginMarket(), settings: runtime.settings };
+    installPluginFromElsewhere(parts, content.pluginId).catch(reportFailure);
+  };
+  return (
+    <Notice title={formatMessage(title, { plugin })}>
+      {content.canInstall ? (
+        <Button onClick={install}>{text.installPlugin}</Button>
+      ) : (
+        <DetailsButton pluginId={content.pluginId} />
+      )}
+    </Notice>
+  );
+}
+
+// 「看详情」：打开到这个插件在「插件」页签里的详情
+function DetailsButton(props: { readonly pluginId: string }): ReactNode {
+  const text = useText(messages);
+  const { runtime } = useWorkbench();
+  const reportFailure = useReportFailure();
+  return (
+    <Button
+      onClick={() => {
+        openPluginDetail(runtime.settings, props.pluginId).catch(reportFailure);
+      }}
+    >
+      {text.pluginDetails}
+    </Button>
+  );
+}
+
+function isPluginProblem(
+  content: WaitingContent,
+): content is Extract<WaitingContent, { status: keyof typeof PLUGIN_PROBLEM_TITLES }> {
+  return Object.hasOwn(PLUGIN_PROBLEM_TITLES, content.status);
+}
+
+/**
+ * 组件没挂上时的占位（需求 0255、0260，设计第 7.2 节）：正在启动、没有插件提供、起不来、这会儿取不到、没登记、已停用、
+ * 在更新、文件被改过、不兼容、在等服务、没装。内容原样留在存储里，组件挂上了页签自己变正常。
+ */
+function WaitingNotice(props: { readonly content: WaitingContent }): ReactNode {
+  const { content } = props;
+  const text = useText(messages);
+  const display = useDisplayText();
+  if (content.status === 'missing-component') {
+    return <Notice title={formatMessage(text.noProvider, { component: content.componentId })} />;
   }
-  // host 可能报更新的状态，不认识的原样写出来
-  const stateText = isPluginState(plugin.state)
-    ? text[PLUGIN_STATE_TEXT[plugin.state]]
-    : formatMessage(text.pluginUnknown, { state: plugin.state });
-  const title = formatMessage(text.needsPlugin, { name: display(plugin.name), state: stateText });
-  return <Notice title={title} detail={props.componentId} />;
+  if (content.status === 'plugin-not-installed') {
+    return <NotInstalledNotice content={content} />;
+  }
+  const plugin = display(content.pluginName);
+  if (isPluginProblem(content)) {
+    return (
+      <Notice title={formatMessage(text[PLUGIN_PROBLEM_TITLES[content.status]], { plugin })}>
+        <DetailsButton pluginId={content.pluginId} />
+      </Notice>
+    );
+  }
+  if (content.status === 'plugin-failed') {
+    return (
+      <Notice
+        title={formatMessage(text.pluginFailed, { plugin })}
+        detail={diagnosticDetail(content.diagnostic, text.pluginStartTimeout)}
+      />
+    );
+  }
+  if (content.status === 'component-unregistered') {
+    return (
+      <Notice
+        title={formatMessage(text.componentUnregistered, { component: content.componentId })}
+        detail={plugin}
+      />
+    );
+  }
+  return <Notice title={formatMessage(text[PLUGIN_TITLES[content.status]], { plugin })} />;
 }
 
 function ReadyView(
@@ -112,6 +212,8 @@ function ReadyView(
           isReadOnly,
           theme: themeTokens,
           platform,
+          // 页签对着的主机（需求 0255）：没记的不给，要主机的组件自己画「关掉重开」
+          ...(content.hostId === undefined ? {} : { hostId: content.hostId }),
         })}
       </ShortcutScopeProvider>
     </RenderErrorBoundary>
@@ -119,7 +221,8 @@ function ReadyView(
 }
 
 /**
- * 一个页签、一张设置卡的内容：画它的视图；建模型中、建失败、组件没登记、存下来的内容比组件新、模型暂停时显示对应的占位。
+ * 一个页签、一张设置卡的内容：画它的视图；建模型中、建失败、组件没挂上（按插件到了哪一步）、存下来的内容比组件新、模型暂停时
+ * 显示对应的占位。
  * 只读时视图拿到 `isReadOnly`，把输入框禁掉。
  */
 export function TabContentView(props: ContentSituation & { readonly tabId: TabId }): ReactNode {
@@ -138,10 +241,10 @@ export function TabContentView(props: ContentSituation & { readonly tabId: TabId
       </Notice>
     );
   }
-  // 组件没登记、存下来的内容比组件新：都打不开，内容原样留在存储里
-  if (content.status === 'missing-component') {
-    return <MissingComponentNotice componentId={content.componentId} />;
+  if (isWaitingContent(content)) {
+    return <WaitingNotice content={content} />;
   }
+  // 存下来的内容比组件新：打不开，内容原样留在存储里
   if (content.status === 'newer-content') {
     return <Notice title={text.contentMissing} detail={content.componentId} />;
   }

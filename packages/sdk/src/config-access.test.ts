@@ -1,10 +1,9 @@
 import { expect, test } from 'vitest';
 import { assertConfigAccess } from './config-access.ts';
-import type { PluginRole } from './plugin-api.ts';
+import { PLUGIN_KINDS } from '@openatelier/protocol';
 
-const roles: readonly PluginRole[] = ['system', 'builtin', 'third-party'];
-test.each(roles)('%s 只读写自己的插件分类，并能读核心分类', (role) => {
-  const owner = { id: 'alice.board', role };
+test.each(PLUGIN_KINDS)('%s 只读写自己的插件分类，并能读核心分类', (kind) => {
+  const owner = { id: 'alice.board', kind };
   for (const operation of ['read', 'write'] as const) {
     expect(() => assertConfigAccess('alice.board', operation, owner)).not.toThrow();
     expect(() => assertConfigAccess('bob.notes', operation, owner)).toThrow(
@@ -24,12 +23,12 @@ test('没有插件身份的核心调用不受限制', () => {
 
 test('system 能写核心配置', () => {
   expect(() =>
-    assertConfigAccess('general', 'write', { id: 'alice.board', role: 'system' }),
+    assertConfigAccess('general', 'write', { id: 'alice.board', kind: 'system' }),
   ).not.toThrow();
 });
 
-test.each(['builtin', 'third-party'] as const)('%s 不能写核心配置', (role) => {
-  expect(() => assertConfigAccess('general', 'write', { id: 'alice.board', role })).toThrow(
+test.each(['official', 'personal'] as const)('%s 不能写核心配置', (kind) => {
+  expect(() => assertConfigAccess('general', 'write', { id: 'alice.board', kind })).toThrow(
     expect.objectContaining({ code: 'PERMISSION_DENIED' }),
   );
 });

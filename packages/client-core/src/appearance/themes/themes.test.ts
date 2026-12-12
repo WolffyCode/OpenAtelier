@@ -1,4 +1,4 @@
-import { THEME_COLOR_NAMES, type ThemeColorName, type ThemeDefinition } from '@openatelier/sdk';
+import type { ThemeColorName, ThemeDefinition } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { darkTheme } from './dark.ts';
 import { lightTheme } from './light.ts';
@@ -71,7 +71,6 @@ function contrast(theme: ThemeDefinition, front: ThemeColorName, back: ThemeColo
 
 const TEXT = 4.5;
 const LARGE = 3;
-const COMMENT = 2.3;
 type Pair = readonly [ThemeColorName, ThemeColorName, number];
 const PAIRS: readonly Pair[] = [
   ['fg', 'island', TEXT],
@@ -93,17 +92,8 @@ const PAIRS: readonly Pair[] = [
   ['warning-soft-fg', 'warning-soft', TEXT],
   ['ring', 'island', LARGE],
   ['focus-line', 'island', LARGE],
-  ['code-fg', 'code-surface', TEXT],
   ['syntax-string', 'code-surface', LARGE],
-  ['syntax-number', 'code-surface', LARGE],
   ['syntax-keyword', 'code-surface', LARGE],
-  ['syntax-type', 'code-surface', LARGE],
-  ['syntax-function', 'code-surface', LARGE],
-  ['syntax-property', 'code-surface', LARGE],
-  ['syntax-tag', 'code-surface', LARGE],
-  ['syntax-comment', 'code-surface', COMMENT],
-  ['diff-added-fg', 'diff-added', LARGE],
-  ['diff-removed-fg', 'diff-removed', LARGE],
   ['on-tile', 'tile-neutral', LARGE],
   // 提示色的小标记压在列表行的各种底上（需求 0143）
   ['info', 'island', LARGE],
@@ -112,15 +102,6 @@ const PAIRS: readonly Pair[] = [
   ['info', 'checked', LARGE],
   ['info', 'checked-hover', LARGE],
   ['info', 'hover-strong', LARGE],
-  // 数据图的线和柱画在代码底的面板上，也可能直接在卡片底上（需求 0143）
-  ...THEME_COLOR_NAMES.filter((name) => name.startsWith('chart-')).flatMap((name): Pair[] => [
-    [name, 'code-surface', LARGE],
-    [name, 'island', LARGE],
-  ]),
-  // 装饰光的三种颜色也拿来给大标题的字上渐变（需求 0149）
-  ['glow-1', 'island', LARGE],
-  ['glow-2', 'island', LARGE],
-  ['glow-3', 'island', LARGE],
 ];
 // 深色是维护者认可的原样，这两对差一点，不改色，单列下限
 const DARK_EXCEPTIONS: ReadonlyMap<string, number> = new Map([

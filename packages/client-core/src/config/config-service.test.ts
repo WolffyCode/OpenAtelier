@@ -1,11 +1,19 @@
+import { defineConfig, type ConfigDefinition } from '@openatelier/config';
 import { RemoteError, type ConfigProblem } from '@openatelier/protocol';
-import { generalConfig, keybindingsConfig } from '@openatelier/sdk';
+import { generalConfig, hostIdSchema, keybindingsConfig, z } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
-import { PluginRoster } from '../plugins/plugin-roster.ts';
+import { PluginTable } from '../plugins/plugin-table.ts';
 import { ConfigService } from './config-service.ts';
 
-const TOPIC = 'config.values';
+const TOPIC = 'openatelier.shell/config.values';
+// 主机范围的配置分类：内核自己现在没有这种分类（需求 0261 删了模型提供方），测范围用测试自己定义的一个
+const boardConfig = defineConfig({
+  category: 'board',
+  scope: 'host',
+  version: 1,
+  schema: z.object({ notes: z.record(z.string(), z.unknown()).default({}) }),
+});
 const LOCAL_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test/ws', isLocal: true };
 const MOVED_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test:2/ws', isLocal: true };
 const SYNTAX_PROBLEM: ConfigProblem = {
@@ -36,7 +44,7 @@ async function setup(cached: Readonly<Record<string, unknown>> = {}) {
   const config = new ConfigService(testHosts.root, {
     hosts: testHosts.hosts,
     cache,
-    roster: new PluginRoster(),
+    pluginTable: new PluginTable(),
   });
   const open = (values: unknown, problems: readonly ConfigProblem[] = []): void => {
     testHosts.peer.open(TOPIC, { data: { values, problems }, epoch: 'boot-1', seq: 0 });
@@ -125,12 +133,14 @@ describe('连上以后', () => {
     const changes = [{ op: 'set' as const, path: ['language'], value: 'en' }];
     const accepted = config.update(generalConfig, changes);
     await settle();
-    const request = peer.reply('config.update', { output: {} });
+    const request = peer.reply('openatelier.shell/config.update', { output: {} });
     expect(request.input).toEqual({ category: 'general', changes });
     await expect(accepted).resolves.toBeUndefined();
     const refused = config.update(generalConfig, changes);
     await settle();
-    peer.reply('config.update', { error: { code: 'CONFLICT', message: '文件解析不了' } });
+    peer.reply('openatelier.shell/config.update', {
+      error: { code: 'CONFLICT', message: '文件解析不了' },
+    });
     await expect(refused).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
@@ -161,6 +171,50 @@ function closeCategory(peer: ReturnType<typeof createTestHosts>['peer']): void {
   });
 }
 
+describe('配置的范围（需求 0245）', () => {
+  test('主机范围的分类经 forHost 写明本机 host：读、改都发给它', async () => {
+    const { config, peer, open } = await setup();
+    peer.accept();
+    const hostConfig = config.forHost(TEST_HOST_ID);
+    expect(hostConfig.get(boardConfig)).toEqual({ notes: {} });
+    open({ notes: { mine: { name: '我的' } } });
+    expect(hostConfig.get(boardConfig).notes['mine']).toEqual({ name: '我的' });
+    const changes = [{ op: 'remove' as const, path: ['notes', 'mine'] }];
+    const update = hostConfig.update(boardConfig, changes);
+    await settle();
+    const request = peer.reply('openatelier.shell/config.update', { output: {} });
+    expect(request.input).toEqual({ category: 'board', changes });
+    await expect(update).resolves.toBeUndefined();
+  });
+
+  test('混用范围：直接读主机范围的、经 forHost 读设备范围的都抛（插件的 js 不经类型检查）', async () => {
+    const { config, peer } = await setup();
+    peer.accept();
+    // 插件的 js 拿到的就是这种不分范围的样子
+    const deviceFromJs: { get(definition: ConfigDefinition): unknown } = config;
+    expect(() => deviceFromJs.get(boardConfig)).toThrow('host 范围');
+    const hostFromJs: { get(definition: ConfigDefinition): unknown } = config.forHost(TEST_HOST_ID);
+    expect(() => hostFromJs.get(generalConfig)).toThrow('device 范围');
+  });
+
+  test('forHost 拿到的结果存下来：本机 host 后来不是它了，再读、再改都抛，不落到别的主机上', async () => {
+    const { config, peer, removeEndpoint } = await setup();
+    peer.accept();
+    const hostConfig = config.forHost(TEST_HOST_ID);
+    expect(hostConfig.get(boardConfig)).toEqual({ notes: {} });
+    await removeEndpoint();
+    expect(() => hostConfig.get(boardConfig)).toThrow('多主机');
+    await expect(hostConfig.update(boardConfig, [])).rejects.toThrow('多主机');
+  });
+
+  test('forHost 只认本机 host：没连上、别的主机都抛', async () => {
+    const { config, peer } = await setup();
+    expect(() => config.forHost(TEST_HOST_ID)).toThrow('多主机');
+    peer.accept();
+    expect(() => config.forHost(hostIdSchema.parse('host-elsewhere'))).toThrow('多主机');
+  });
+});
+
 test('分类被关闭后保留缓存，get 不重试，下次 watch 重新订阅', async () => {
   const { config, peer, open } = await setup();
   const stop = config.watch(generalConfig, () => undefined);
@@ -187,7 +241,9 @@ test('分类撤着时 update 被拒并清理句柄，恢复后直接写入 get �
   const refused = config.update(generalConfig, [{ op: 'remove', path: ['language'] }]);
   await settle();
   closeCategory(peer);
-  peer.reply('config.update', { error: { code: 'NOT_FOUND', message: '分类已撤销' } });
+  peer.reply('openatelier.shell/config.update', {
+    error: { code: 'NOT_FOUND', message: '分类已撤销' },
+  });
   await expect(refused).rejects.toMatchObject({ code: 'NOT_FOUND' });
   expect(peer.subscriptions(TOPIC)).toHaveLength(0);
   expect(config.get(generalConfig).language).toBe('en');
@@ -195,7 +251,7 @@ test('分类撤着时 update 被拒并清理句柄，恢复后直接写入 get �
   await settle();
   expect(peer.subscriptions(TOPIC)).toHaveLength(1);
   open({ language: 'zh-CN' });
-  peer.reply('config.update', { output: {} });
+  peer.reply('openatelier.shell/config.update', { output: {} });
   await writing;
   expect(config.get(generalConfig).language).toBe('zh-CN');
 });

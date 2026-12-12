@@ -1,16 +1,18 @@
+import type { PageActivator } from '@openatelier/client-core';
 import {
   AppearanceRuntimeService,
   AppUpdateService,
   ConfigService,
-  ConversationsService,
   createClientAppInfo,
   createClientRoot,
   createWebSocketConnector,
   HostsService,
-  PluginRoster,
+  startPagePlugins,
+  PluginTable,
   startWorkbench,
   StateService,
   WORKBENCH_DATABASE,
+  type BuiltInPlugin,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import {
@@ -30,7 +32,6 @@ import {
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { appVersion } from 'virtual:openatelier/app-version';
-import { bundledPlugins } from 'virtual:openatelier/bundled-plugins';
 import { colorSchemeOf, followAppearance } from './appearance.ts';
 import { createBrowserClipboard, browserPlatform } from './clipboard.ts';
 import type { LocalHostSource } from './desktop-bridge.ts';
@@ -71,24 +72,29 @@ function mount(props: LiveWorkbenchProps): void {
   );
 }
 
-// 页面上的 ctx.hosts、ctx.config、ctx.state、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
-// 开发页面从 pnpm dev:web，测试构建从测试钩子
+// 浏览器的计时器：host 连接重连、插件前端部分的时限都用它
+function afterDelay(delayMs: number, callback: () => void): () => void {
+  const timer = setTimeout(callback, delayMs);
+  return () => clearTimeout(timer);
+}
+
+// 页面上的 ctx.hosts、ctx.config、ctx.state。地址由入口登记：Mac 客户端从 preload，
+// 开发页面从 pnpm dev:web，测试构建从测试钩子。插件不编进页面：按本机 host 的注册表登记，触发了才从同源地址取前端部分
+// （需求 0242、0250），插件要的登记表由工作台建好以后它们才 apply
 function startHosts(
   root: ClientRoot,
-  roster: PluginRoster,
+  pluginTable: PluginTable,
+  plugins: { readonly builtIn: readonly BuiltInPlugin[]; readonly isUserGesture: () => boolean },
 ): {
   readonly hosts: HostsService;
   readonly config: ConfigService;
   readonly state: StateService;
-  readonly conversations: ConversationsService;
+  readonly pages: PageActivator;
 } {
   const hosts = new HostsService(root, {
     platform: {
       connect: createWebSocketConnector(WebSocket),
-      afterDelay: (delayMs, callback) => {
-        const timer = setTimeout(callback, delayMs);
-        return () => clearTimeout(timer);
-      },
+      afterDelay,
       now: () => Date.now(),
     },
     identity: {
@@ -97,14 +103,24 @@ function startHosts(
       version: appVersion,
     },
   });
-  const config = new ConfigService(root, { hosts, cache: createConfigCache(), roster });
+  const config = new ConfigService(root, { hosts, cache: createConfigCache(), pluginTable });
   // 归属跟配置共用同一张身份表：模型里的调用按登记组件的插件算
-  const state = new StateService(root, { hosts, roster, cache: createStateCache() });
-  const conversations = new ConversationsService(root, {
-    hosts,
-    randomUUID: () => crypto.randomUUID(),
+  const state = new StateService(root, { hosts, pluginTable, cache: createStateCache() });
+  const { activator: pages } = startPagePlugins(root, {
+    pluginTable,
+    importModule: (url) => import(/* @vite-ignore */ url),
+    // 先同源取一次：取不到（断网、连接断了）只在这个窗口算，取得到以后 import 出错才是插件起不来；第二次取走浏览器缓存
+    isReachable: (url) =>
+      fetch(url).then(
+        (response) => response.ok,
+        () => false,
+      ),
+    afterDelay,
+    origin: location.origin,
+    builtIn: plugins.builtIn,
+    isUserGesture: plugins.isUserGesture,
   });
-  return { hosts, config, state, conversations };
+  return { hosts, config, state, pages };
 }
 
 function logToConsole(root: ClientRoot): void {
@@ -186,38 +202,49 @@ function appUpdatePropsOf(
   return { appUpdate, onWorkbenchReady: () => bridge.reportWorkbenchReady() };
 }
 
+// 帧率读数只给开发版：动态引入，正式构建里这一段连同它的文案整个去掉
+async function installDevFrameMeter(locale: () => Locale): Promise<void> {
+  if (import.meta.env.DEV) {
+    const { installFrameMeter } = await import('./frame-meter.ts');
+    installFrameMeter(locale);
+  }
+}
+
 async function start(): Promise<void> {
   const root = createClientRoot();
   logToConsole(root);
   root.provide('clipboard', createBrowserClipboard());
-  const roster = new PluginRoster();
-  const { hosts, config } = startHosts(root, roster);
+  const pluginTable = new PluginTable();
+  // 正式构建里 MODE 是 production，这一段连同测试钩子在打包时整个去掉
+  const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
+  // 页面门面的「亲手点」和打开时镜头跟不跟过去认的是同一个
+  const { isUserGesture } = trackUserGestures(window);
+  const { hosts, config, pages } = startHosts(root, pluginTable, {
+    builtIn: testing?.builtInPluginsFor(location.search) ?? [],
+    isUserGesture,
+  });
   const keyboardPlatform = keyboardPlatformOf(navigator.platform);
   const keyboard = liveKeyboard(config, keyboardPlatform);
   const fullScreen = fullScreenKeyboardOf(keyboard);
   const locale = liveLocale(config, navigator.language);
   follow(locale, setPageLanguage);
-  // 正式构建里 MODE 是 production，这一段连同测试钩子在打包时整个去掉
-  const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
   performance.mark(STORAGE_READ_MARK);
   const platform = await createBrowserStoragePlatform({
     onError: (error) => root.logger('storage').error('编辑锁出错了', error),
   });
   const runtime = await startWorkbench({
     root,
-    roster,
+    pluginTable,
     firstCanvas: firstCanvasOf(locale.get()),
     unreadableCanvas: unreadableCanvasOf(locale.get()),
     platform: testing?.faults.wrap(platform) ?? platform,
     app: createClientAppInfo({ version: appVersion, keyboardPlatform }),
     startupCanvas: config.get(generalConfig).startup,
-    isUserGesture: trackUserGestures(window).isUserGesture,
+    isUserGesture,
   });
   startAppearance(root, config, runtime);
-  // 设置的系统页签在壳子里，先登记（需求 0235）；出厂插件按出厂清单装（需求 0106），测试构建另装夹具插件，当第三方。
-  // 等它们都有了结果再画界面，页签不会先闪一下「打不开」
+  // 设置的系统页签在壳子里（需求 0235）
   await installSystemSettings(root, runtime.settingsTabs);
-  await runtime.installedPlugins.install([...bundledPlugins, ...(testing?.testPlugins ?? [])]);
   connectLocalHost(root, hosts, testing?.devLocalHost());
   if (testing !== undefined) {
     testing.installTestHook(runtime, {
@@ -228,15 +255,10 @@ async function start(): Promise<void> {
       faults: testing.faults,
       databaseName: WORKBENCH_DATABASE,
       hosts,
-      filePicker: runtime.filePicker,
     });
   }
   installFullScreen(root, fullScreen.keyboard);
-  // 帧率读数只给开发版：动态引入，正式构建里这一段连同它的文案整个去掉
-  if (import.meta.env.DEV) {
-    const { installFrameMeter } = await import('./frame-meter.ts');
-    installFrameMeter(() => locale.get());
-  }
+  await installDevFrameMeter(() => locale.get());
   mount({
     runtime,
     locale,
@@ -245,6 +267,10 @@ async function start(): Promise<void> {
     onRecordingChange: fullScreen.setRecording,
     ...appUpdatePropsOf(hosts),
   });
+  // 测试构建编进页面的夹具先登记、要画时才起：登记和画布打开时触发的那些都做完了再标 ready
+  if (testing !== undefined) {
+    await pages.whenSettled();
+  }
   // 冒烟测试靠它确认脚本在浏览器里真的执行完了
   document.body.dataset.ready = 'true';
 }

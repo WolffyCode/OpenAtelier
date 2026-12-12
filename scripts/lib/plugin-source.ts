@@ -72,7 +72,7 @@ export function isProductSource(path: string): boolean {
 }
 
 /** 按成对括号找结束位置，签名里的对象类型和默认参数不算额外参数。 */
-export function closingToken(tokens: readonly SourceToken[], start: number): number {
+function closingToken(tokens: readonly SourceToken[], start: number): number {
   const closing: Readonly<Record<string, string>> = { '(': ')', '[': ']', '{': '}' };
   const stack: string[] = [];
   for (let index = start; index < tokens.length; index += 1) {
@@ -129,7 +129,7 @@ function scanCodeToken(
   return kind;
 }
 
-export function topLevelTokenIndices(tokens: readonly SourceToken[]): number[] {
+function topLevelTokenIndices(tokens: readonly SourceToken[]): number[] {
   const indices: number[] = [];
   for (let index = 0; index < tokens.length; index += 1) {
     indices.push(index);
@@ -284,8 +284,3 @@ export function topLevelParameters(
   }
   return tokens.slice(1, closingToken(tokens, 0));
 }
-
-/** defineConfig、defineModel 的第一个对象实参在调用词法单元中的位置。 */
-export const CALL_OBJECT_INDEX = 2;
-/** 从属性名越过冒号到属性值。 */
-export const AFTER_PROPERTY_COLON = 2;

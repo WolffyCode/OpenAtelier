@@ -59,7 +59,7 @@ export function resolveCommit(ref: string): string {
 }
 
 /** 从某个提交到工作树改了哪些文件：含没提交的改动和没被忽略的新文件。 */
-export function listChangedFilesSince(base: string): string[] {
+function listChangedFilesSince(base: string): string[] {
   const changed = runGit(['diff', '--name-only', base]);
   const untracked = runGit(['ls-files', '--others', '--exclude-standard']);
   return [...new Set([...changed, ...untracked])];
@@ -139,11 +139,6 @@ export function integrationBranchesCarriedBy(tip: string, into: string): string[
     const shared = findMergeBase(branch, tip);
     return shared !== undefined && !isAncestor(shared, into);
   });
-}
-
-/** 从某个提交到工作树，一个文件的 diff。 */
-export function fileDiffSince(base: string, path: string): string {
-  return execFileSync('git', ['diff', base, '--', path], { encoding: 'utf8' });
 }
 
 /** 两个提交之间改动的文件，range 写成 `base...head`，按合并基点比较。 */

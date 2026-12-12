@@ -78,6 +78,10 @@
   color: var(--oa-fg);
 }
 .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
   margin: auto;
   padding: 14px;
   color: var(--oa-fg-xmuted);

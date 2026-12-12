@@ -2,18 +2,23 @@ import { EventEmitter } from 'node:events';
 import { chmod, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { clientIdSchema, configContract, wireName } from '@openatelier/protocol';
 import {
   appearanceConfig,
+  createCancellation,
   defineConfig,
   generalConfig,
   keybindingsConfig,
   z,
+  type PluginCaller,
 } from '@openatelier/sdk';
 import { Context } from 'cordis';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest';
 import type { DirectoryWatcher } from '../fs/directory-watches.ts';
 import { codeOf, exists } from '../fs/fs-testing.ts';
+import { RemoteHub } from '../remote/remote-hub.ts';
 import { SYSTEM_TIMERS } from '../timers.ts';
+import { provideConfigService } from './config-service.ts';
 import { CONFIG_FILES, type ConfigFiles } from './config-files.ts';
 import { HostConfigService, type HostConfigOptions } from './host-config.ts';
 
@@ -318,6 +323,7 @@ describe('写', () => {
 
 const dynamicConfig = defineConfig({
   category: 'alice.dynamic',
+  scope: 'device',
   version: 1,
   schema: z.object({ isOn: z.boolean().default(false) }),
 });
@@ -386,4 +392,52 @@ test('host 配置必须显式提供调用方识别入口', () => {
   expectTypeOf<Pick<HostConfigOptions, 'ownerOf'>>().toEqualTypeOf<
     Required<Pick<HostConfigOptions, 'ownerOf'>>
   >();
+});
+
+test('一个插件的配置文件和 schema 在哪由配置服务说；不是插件 id 就拒（需求 0244）', async () => {
+  const config = await startConfig();
+  expect(config.filesOf('openatelier.demo-service')).toEqual([
+    join(home, 'config/plugins/openatelier.demo-service.json'),
+    join(home, 'schemas/openatelier.demo-service.schema.json'),
+  ]);
+  expect(() => config.filesOf('../appearance')).toThrow('不是插件 id');
+});
+
+// 不走帧，直接调 hub 上登记的实现；给了 caller 就像后台插件经 ctx.services.use 在进程内调
+async function configPeer(caller: PluginCaller) {
+  const hub = new RemoteHub();
+  provideConfigService(hub, await startConfig());
+  const call = {
+    clientId: clientIdSchema.parse('client-1'),
+    signal: createCancellation().signal,
+    caller,
+  };
+  const update = hub.findMethod(wireName(configContract, 'update'));
+  const values = hub.findTopic(wireName(configContract, 'values'));
+  if (update === undefined || values === undefined) {
+    throw new Error('没有配置服务');
+  }
+  const sink = { push: () => undefined, refresh: () => undefined, reset: () => undefined };
+  return {
+    update: (category: string) =>
+      update.implementation(
+        { category, changes: [{ op: 'set', path: ['language'], value: 'en' }] },
+        call,
+      ),
+    read: (category: string) =>
+      values.implementation({ category }, { cursor: undefined, caller }, sink),
+  };
+}
+
+describe('配置服务按进程内的调用方核（需求 0252 一审 M4）', () => {
+  test('个人插件写核心分类、读别的插件的分类：PERMISSION_DENIED；系统插件写核心分类照常', async () => {
+    const personal = await configPeer({ id: 'alice.thing', kind: 'personal' });
+    await expect(personal.update(generalConfig.category)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
+    await expect(personal.read('bob.other')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+
+    const system = await configPeer({ id: 'openatelier.system-thing', kind: 'system' });
+    await expect(system.update(generalConfig.category)).resolves.toEqual({});
+  });
 });

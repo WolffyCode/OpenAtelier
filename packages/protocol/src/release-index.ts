@@ -38,6 +38,17 @@ export const releaseFileSchema = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
+/**
+ * 插件接口级别的范围：现在是第几级、还认的最老一级。总清单、`welcome`、插件列表都用这一份（需求 0238）。
+ */
+export const pluginApiRangeSchema = z.object({
+  level: z.number().int(),
+  minLevel: z.number().int(),
+});
+
+/** 插件接口级别的范围，见 {@link pluginApiRangeSchema}。 */
+export type PluginApiRange = z.output<typeof pluginApiRangeSchema>;
+
 /** 软件的一版：总清单里 `app.<通道>` 是它，每个软件 release 里的 `app-entry.json` 也是它。 */
 export const appEntrySchema = z.object({
   version: z.string(),
@@ -46,7 +57,10 @@ export const appEntrySchema = z.object({
   publishedAt: z.string(),
   /** 最低的 macOS 版本，比如 `13.0`。 */
   minimumOS: z.string(),
-  pluginApi: z.object({ level: z.number().int(), minLevel: z.number().int() }),
+  /** 对客户端内核（页面）的插件接口级别。 */
+  pluginApi: pluginApiRangeSchema,
+  /** 对主机内核的插件接口级别；1.0.0 以前发的版本没有。 */
+  hostPluginApi: pluginApiRangeSchema.optional(),
   dataFormats: z.object({ canvas: z.number().int() }),
   /** 按平台分，`darwin-arm64` 这样；纯 JS 的东西用 `any`。 */
   files: z.record(z.string(), releaseFileSchema),

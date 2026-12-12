@@ -1,3 +1,7 @@
+import { createClientRoot, PluginMarketService } from '@openatelier/client-core';
+import { createTestLocalHost } from '@openatelier/client-core/testing';
+import type { ConfirmCard, PluginList, PluginListChanges } from '@openatelier/protocol';
+import { expect, vi } from 'vitest';
 import type { CatalogedShortcut, ShortcutCatalog, ShortcutGroup } from '@openatelier/sdk';
 
 // 只给这个插件自己的模型测试用
@@ -58,11 +62,11 @@ export const SAMPLE_SHORTCUTS = {
     keys: ['Mod+Backspace'],
     layer: 'content',
   },
-  pickerSearch: {
-    id: 'openatelier.file-picker/picker:search',
+  boardSearch: {
+    id: 'alice.req-board/board:search',
     title: '搜索',
     keys: ['Mod+F'],
-    layer: 'popup',
+    layer: 'content',
   },
 } as const satisfies Record<string, CatalogedShortcut>;
 
@@ -81,12 +85,43 @@ export function treeGroupOf(shortcuts: readonly CatalogedShortcut[]): ShortcutGr
   };
 }
 
-/** 文件选择器那一处（弹层），放这几条。 */
-export function pickerGroupOf(shortcuts: readonly CatalogedShortcut[]): ShortcutGroup {
+/** 另一个组件（看板）那一处，放这几条：测两个组件用同一个键互不相干。 */
+export function boardGroupOf(shortcuts: readonly CatalogedShortcut[]): ShortcutGroup {
   return {
-    owner: 'openatelier.file-picker/picker',
-    title: '文件选择器',
-    source: 'overlay',
+    owner: 'alice.req-board/board',
+    title: '看板',
+    source: 'component',
     shortcuts,
   };
+}
+
+const LIST_TOPIC = 'openatelier.shell/plugins.list';
+const CARDS_TOPIC = 'openatelier.shell/plugins.confirmCards';
+const TOPIC_EPOCH = 'boot-test';
+
+/**
+ * 连着假本机 host 的真插件市场服务（「插件」页签的模型、视图测试用）：开场推 `list`、`confirmCards` 两份，`pushList` 再推一份
+ * 列表增量；`peer` 是假 host 那一头，看页签调了什么方法、回它。
+ */
+export async function connectedPluginMarket(
+  list: PluginList,
+  cards: readonly ConfirmCard[] = [],
+  options: { readonly isUserGesture?: () => boolean } = {},
+) {
+  const root = createClientRoot();
+  const local = createTestLocalHost({ root });
+  const market = new PluginMarketService(root, {
+    isUserGesture: options.isUserGesture ?? (() => true),
+  });
+  await vi.waitFor(() => {
+    expect(local.peer.subscriptions(CARDS_TOPIC)).toHaveLength(1);
+  });
+  local.peer.open(LIST_TOPIC, { data: list, epoch: TOPIC_EPOCH, seq: 0 });
+  local.peer.open(CARDS_TOPIC, { data: cards, epoch: TOPIC_EPOCH, seq: 0 });
+  let seq = 0;
+  const pushList = (changes: PluginListChanges): void => {
+    local.peer.event(LIST_TOPIC, { data: changes, epoch: TOPIC_EPOCH, prevSeq: seq, seq: seq + 1 });
+    seq += 1;
+  };
+  return { market, hosts: local.hosts, peer: local.peer, pushList };
 }

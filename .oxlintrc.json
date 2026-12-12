@@ -22,6 +22,8 @@
     "coverage/**",
     "test-results/**",
     "playwright-report/**",
+    // 卸载了的插件（需求 0253）：代码留作重做时参考，不维护、不查
+    "uninstalled-plugins/**",
     "**/*.js",
     "**/*.mjs"
   ],

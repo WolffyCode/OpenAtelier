@@ -1,18 +1,6 @@
-import { contributionIdsOf, isTypeId, type PluginManifest } from '@openatelier/sdk';
-import {
-  closingToken,
-  CALL_OBJECT_INDEX,
-  AFTER_PROPERTY_COLON,
-  topLevelTokenIndices,
-  problemAt,
-  type PluginProblem,
-  type PluginSource,
-} from './plugin-source.ts';
+import { problemAt, type PluginProblem, type PluginSource } from './plugin-source.ts';
 
 const BEFORE_COMPUTED_PROPERTY = 2;
-const BEFORE_CALL_ARGUMENT = 2;
-const BEFORE_PROPERTY_VALUE = 2;
-const PACKAGE_SEGMENTS = 2;
 
 const FORBIDDEN_ACCESS = [
   {
@@ -59,58 +47,12 @@ function accessProblems(source: PluginSource): PluginProblem[] {
   return problems;
 }
 
-function importProblems(source: PluginSource, publicImports: ReadonlySet<string>): PluginProblem[] {
-  return source.tokens
-    .filter(
-      (token, index) =>
-        token.isString &&
-        token.value.startsWith('@openatelier/') &&
-        isModuleSpecifier(source, index),
-    )
-    .filter(
-      (token) =>
-        token.value.split('/').length > PACKAGE_SEGMENTS && !publicImports.has(token.value),
-    )
-    .map((token) =>
-      problemAt(source, 'deep-import', [
-        `不要深路径导入 ${token.value}，使用包的公开 exports`,
-        token.start,
-      ]),
-    );
-}
-
-function componentProblems(source: PluginSource, manifest: PluginManifest): PluginProblem[] {
-  const declared = contributionIdsOf(manifest, 'components');
-  const modelTypes = modelTypePositions(source);
-  return source.tokens.flatMap((token, index) => {
-    const isType =
-      source.tokens[index - 1]?.text === ':' &&
-      source.tokens[index - BEFORE_PROPERTY_VALUE]?.value === 'type';
-    if (!token.isString || !isType || (!isTypeId(token.value) && !modelTypes.has(token.start))) {
-      return [];
-    }
-    if (token.value.startsWith(`${manifest.id}/`) && declared.includes(token.value)) {
-      return [];
-    }
-    return [
-      problemAt(source, 'component-type', [
-        `组件类型 ${token.value} 必须以 ${manifest.id}/ 开头并列入清单`,
-        token.start,
-      ]),
-    ];
-  });
-}
-
-export function checkPluginSource(
-  source: PluginSource,
-  manifest: PluginManifest,
-  publicImports: ReadonlySet<string>,
-): PluginProblem[] {
-  return [
-    ...accessProblems(source),
-    ...importProblems(source, publicImports),
-    ...componentProblems(source, manifest),
-  ];
+/**
+ * 插件源码的规矩：不直接碰存储、剪贴板、平台信息、入口的全局。能 import 什么由 `check:deps` 管，组件类型、登记由打包时的
+ * 记录核（需求 0241、0243）。
+ */
+export function checkPluginSource(source: PluginSource): PluginProblem[] {
+  return accessProblems(source);
 }
 
 export function checkPublicSource(
@@ -127,36 +69,4 @@ export function checkPublicSource(
     .map((token) =>
       problemAt(source, 'public-plugin', [`公共层不能认识具体插件 ${token.value}`, token.start]),
     );
-}
-
-function isModuleSpecifier(source: PluginSource, index: number): boolean {
-  const previous = source.tokens[index - 1]?.text;
-  if (previous === 'from' || previous === 'import') {
-    return true;
-  }
-  const caller = source.tokens[index - BEFORE_CALL_ARGUMENT]?.text;
-  return previous === '(' && (caller === 'import' || caller === 'require');
-}
-
-function modelTypePositions(source: PluginSource): Set<number> {
-  const positions = new Set<number>();
-  for (const [index, token] of source.tokens.entries()) {
-    if (token.text !== 'defineModel' || source.tokens[index + 1]?.text !== '(') {
-      continue;
-    }
-    const start = index + CALL_OBJECT_INDEX;
-    if (source.tokens[start]?.text !== '{') {
-      continue;
-    }
-    const object = source.tokens.slice(start + 1, closingToken(source.tokens, start));
-    for (const key of topLevelTokenIndices(object).filter(
-      (position) => object[position]?.value === 'type',
-    )) {
-      const value = object[key + AFTER_PROPERTY_COLON];
-      if (value !== undefined) {
-        positions.add(value.start);
-      }
-    }
-  }
-  return positions;
 }

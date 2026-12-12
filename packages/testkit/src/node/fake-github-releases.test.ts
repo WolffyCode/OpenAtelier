@@ -1,8 +1,15 @@
+import { createHash } from 'node:crypto';
 import { request } from 'node:http';
 import { afterEach, describe, expect, test } from 'vitest';
 import { type FakeGitHubReleases, startFakeGitHubReleases } from './fake-github-releases.ts';
 
 const REPOSITORY = 'WolffyCode/OpenAtelier';
+const MILLISECONDS_PER_SECOND = 1000;
+
+/** GitHub 给附件算的 digest 的写法。 */
+function sha256Of(content: string): string {
+  return `sha256:${createHash('sha256').update(content).digest('hex')}`;
+}
 const fakes: FakeGitHubReleases[] = [];
 
 afterEach(async () => {
@@ -185,7 +192,7 @@ describe('模型的规矩照 GitHub 和「不可改 release」', () => {
     expect(fake.releases().map((release) => release.tag)).toEqual(['app-v0.1.1-beta']);
   });
 
-  test('列出来的 release 带着目标提交和每个附件的大小', async () => {
+  test('列出来的 release 带着目标提交、发布时间和每个附件的大小、digest（需求 0249）', async () => {
     const fake = await started();
     fake.createRelease({
       tag: 'app-v0.1.1-beta',
@@ -195,8 +202,17 @@ describe('模型的规矩照 GitHub 和「不可改 release」', () => {
     });
     fake.uploadAsset('app-v0.1.1-beta', 'a.zip', '0123456789');
     fake.uploadAsset('app-v0.1.1-beta', 'app-entry.json', '{}');
+    // GitHub 的发布时间精确到秒：发布前的时间先去掉毫秒再比
+    const publishedNoEarlierThan =
+      Math.floor(Date.now() / MILLISECONDS_PER_SECOND) * MILLISECONDS_PER_SECOND;
     fake.publishRelease('app-v0.1.1-beta');
+    const publishedNoLaterThan = Date.now();
     fake.createRelease({ tag: 'index-1', isDraft: true });
+    const [published] = fake.releases();
+    const publishedAt = published?.publishedAt ?? '';
+    expect(publishedAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    expect(Date.parse(publishedAt)).toBeGreaterThanOrEqual(publishedNoEarlierThan);
+    expect(Date.parse(publishedAt)).toBeLessThanOrEqual(publishedNoLaterThan);
     expect(fake.releases()).toEqual([
       {
         tag: 'app-v0.1.1-beta',
@@ -204,9 +220,10 @@ describe('模型的规矩照 GitHub 和「不可改 release」', () => {
         isDraft: false,
         targetCommit: '1a2b3c4d',
         title: '',
+        publishedAt,
         assets: [
-          { name: 'a.zip', size: 10 },
-          { name: 'app-entry.json', size: 2 },
+          { name: 'a.zip', size: 10, digest: sha256Of('0123456789') },
+          { name: 'app-entry.json', size: 2, digest: sha256Of('{}') },
         ],
       },
       {
@@ -215,6 +232,7 @@ describe('模型的规矩照 GitHub 和「不可改 release」', () => {
         isDraft: true,
         targetCommit: '',
         title: '',
+        publishedAt: null,
         assets: [],
       },
     ]);

@@ -1,12 +1,7 @@
-// host 的正式入口：按仓库的出厂清单 plugins/bundled.json 装插件（需求 0107）。插件目录按仓库里的位置找，跟 testkit
-// 找 host 入口一样；打包以后从安装包里找，随打包一起做
-import { fileURLToPath } from 'node:url';
-import { readPluginCandidates } from '@openatelier/host-core';
+// host 的开发入口（需求 0242）：`pnpm dev:web`、`pnpm dev:desktop` 起的 host 用它。比打包入口多交一样仓库插件：
+// plugins/ 下第 2 版的插件现构建、登记（设计第 12 节）。装着的插件由 host-core 从插件仓读；移进废纸篓用这台电脑的
+import { moveToSystemTrash } from '@openatelier/host-core';
+import { repoPluginsOf } from './repo-plugins.ts';
 import { runHostProcess } from './run-host.ts';
 
-const PLUGINS_ROOT = fileURLToPath(new URL('../../../plugins/', import.meta.url));
-const BUNDLED_FILE = fileURLToPath(new URL('../../../plugins/bundled.json', import.meta.url));
-
-await runHostProcess(() =>
-  readPluginCandidates({ bundledFile: BUNDLED_FILE, pluginsRoot: PLUGINS_ROOT }),
-);
+await runHostProcess({ repoPluginsOf, trashOf: () => moveToSystemTrash });

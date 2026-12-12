@@ -36,11 +36,11 @@ describe('状态名', () => {
 });
 
 describe('state 服务', () => {
-  test('核心服务的短名：线上名是 state.get、state.update、state.changes', () => {
+  test('内核服务的全名：线上名是 openatelier.shell/state.get、.update、.changes', () => {
     expect(isServiceName(stateContract.name)).toBe(true);
-    expect(wireName(stateContract, 'get')).toBe('state.get');
-    expect(wireName(stateContract, 'update')).toBe('state.update');
-    expect(wireName(stateContract, 'changes')).toBe('state.changes');
+    expect(wireName(stateContract, 'get')).toBe('openatelier.shell/state.get');
+    expect(wireName(stateContract, 'update')).toBe('openatelier.shell/state.update');
+    expect(wireName(stateContract, 'changes')).toBe('openatelier.shell/state.changes');
   });
 
   test('读是 read，整份换是 safe；两边都是 { value, revision }', () => {

@@ -1,6 +1,11 @@
 import { RELEASE_REPOSITORY } from '@openatelier/protocol';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { isPublishingEnabled, PIPELINE_ENV, releaseRepository } from './pipeline-environment.ts';
+import {
+  isPublishingEnabled,
+  PIPELINE_ENV,
+  releaseRepository,
+  takeEnvironment,
+} from './pipeline-environment.ts';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -14,6 +19,15 @@ describe('发布流水线的运行环境', () => {
     expect(() => releaseRepository()).toThrow(`只在 ${RELEASE_REPOSITORY} 里跑`);
     vi.stubEnv(PIPELINE_ENV.repository, '');
     expect(() => releaseRepository()).toThrow('缺环境变量');
+  });
+
+  test('私钥这类只读一次：takeEnvironment 读出来以后环境变量里就没了；没有或者是空的都失败', () => {
+    vi.stubEnv('OA_TEST_SECRET', 'secret');
+    expect(takeEnvironment('OA_TEST_SECRET')).toBe('secret');
+    expect('OA_TEST_SECRET' in process.env).toBe(false);
+    expect(() => takeEnvironment('OA_TEST_SECRET')).toThrow('缺环境变量');
+    vi.stubEnv('OA_TEST_SECRET', '');
+    expect(() => takeEnvironment('OA_TEST_SECRET')).toThrow('缺环境变量');
   });
 
   test.each([

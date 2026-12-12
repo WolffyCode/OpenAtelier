@@ -11,9 +11,8 @@
     "apps/cli/src",
     "apps/desktop/src",
     "plugins/*/src/host",
+    "plugins/*/testing/v2/src/host",
     "tests/fixtures/plugins/*/src/host",
-    "packages/testkit/src/node",
-    "plugins/engine/contract",
-    "tests/chain"
+    "packages/testkit/src/node"
   ]
 }

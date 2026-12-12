@@ -15,8 +15,7 @@ import {
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
-import type { OverlayRegistryService } from '../overlays/overlay-service.ts';
-import type { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginTable } from '../plugins/plugin-table.ts';
 import type { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
 
@@ -24,9 +23,8 @@ import type { ComponentRegistryService } from '../registries/component-registry.
 interface ShortcutSources {
   readonly components: ComponentRegistryService;
   readonly cardTypes: CardTypeRegistryService;
-  readonly overlays: OverlayRegistryService;
   /** 插件身份表：记下哪个插件登记了哪个全局快捷键（需求 0106）。 */
-  readonly roster: PluginRoster;
+  readonly pluginTable: PluginTable;
 }
 
 /** 按键分发要的一条全局快捷键：完整 id、默认键，按下时做什么；`run` 出错只记日志，不往外抛。 */
@@ -75,7 +73,7 @@ function assertKeysFree(shortcut: GlobalShortcut, taken: readonly CatalogedShort
   }
 }
 
-// 组件和弹层的声明里 id 是自己里面的，清单里都是完整 id；层由声明在哪定
+// 组件的声明里 id 是自己里面的，清单里都是完整 id；层由声明在哪定
 function catalogedOf(
   owner: string,
   layer: ShortcutLayer,
@@ -90,7 +88,7 @@ function catalogedOf(
 }
 
 /**
- * 快捷键清单 `ctx.shortcuts` 的实现（需求 0048）：外壳的声明加上组件、弹层两张登记表，变了就重算；插件登记的全局快捷键
+ * 快捷键清单 `ctx.shortcuts` 的实现（需求 0048）：外壳的声明加上组件登记表，变了就重算；插件登记的全局快捷键
  * 归在外壳那一组（需求 0089）。
  */
 export class ShortcutCatalogService extends Service implements ShortcutCatalog {
@@ -110,7 +108,6 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
     sources.components.subscribe(handleChange);
     // 组件没起名字时这一组用卡片类型的名字
     sources.cardTypes.subscribe(handleChange);
-    sources.overlays.subscribeRegistrations(handleChange);
   }
 
   register(shortcut: GlobalShortcut): () => Promise<void> {
@@ -121,7 +118,7 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
         throw new Error(`全局快捷键 ${shortcut.id} 已经登记过了`);
       }
       assertKeysFree(shortcut, this.shellShortcuts());
-      const forget = this.sources.roster.note(this.ctx.fiber, 'shortcuts', shortcut.id);
+      const forget = this.sources.pluginTable.note(this.ctx.fiber, 'shortcuts', shortcut.id);
       this.globals.set(id, shortcut);
       this.handleChange();
       return () => {
@@ -151,7 +148,7 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
         source: 'shell',
         shortcuts: this.shellShortcuts(),
       },
-      ...[...this.componentGroups(), ...this.overlayGroups()]
+      ...this.componentGroups()
         .filter((group) => group.shortcuts.length > 0)
         .toSorted((first, second) => first.owner.localeCompare(second.owner)),
     ];
@@ -195,15 +192,6 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
       title: name ?? cardTypes.findByComponent(id)?.title ?? id,
       source: 'component',
       shortcuts: catalogedOf(id, 'content', shortcuts),
-    }));
-  }
-
-  private overlayGroups(): ShortcutGroup[] {
-    return this.sources.overlays.list().map(({ id, name, shortcuts }) => ({
-      owner: id,
-      title: name ?? id,
-      source: 'overlay',
-      shortcuts: catalogedOf(id, 'popup', shortcuts),
     }));
   }
 }

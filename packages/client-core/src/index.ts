@@ -19,10 +19,6 @@ export {
   type ConfigCache,
   type ConfigServiceOptions,
 } from './config/config-service.ts';
-export {
-  ConversationsService,
-  type ConversationsOptions,
-} from './conversations/conversations-service.ts';
 export type {
   ClientIdentity,
   ConnectionPlatform,
@@ -182,27 +178,23 @@ export {
   type TargetChoice,
 } from './routing/jump-rules.ts';
 export type { OpenDelivery } from './routing/open-delivery.ts';
-export { FilePickerRegistryService } from './overlays/file-picker-service.ts';
-export { createClientAppInfo, TEST_APP } from './plugins/app-info.ts';
+export { createClientAppInfo } from './plugins/app-info.ts';
 export {
-  InstalledPluginsService,
-  type InstalledPluginsOptions,
-  type PluginSource,
-} from './plugins/installed-plugins-service.ts';
-export { PluginRoster, type PluginActivity, type PluginIdentity } from './plugins/plugin-roster.ts';
+  PageActivator,
+  type BuiltInPlugin,
+  type PageActivatorOptions,
+} from './plugins/page-activator.ts';
+export { PageLoader, type PageLoaderOptions } from './plugins/page-loader.ts';
+export { startPagePlugins } from './plugins/page-plugins.ts';
 export {
-  createTestLocalHost,
-  testHostReport,
-  testManifestOf,
-  type TestLocalHost,
-} from './plugins/testing.ts';
-export { OverlayRegistryService, type OverlaySession } from './overlays/overlay-service.ts';
+  PLUGIN_MARKET_NOT_CONNECTED,
+  PluginMarketService,
+  type PluginMarketMethod,
+  type PluginMarketView,
+} from './plugins/plugin-market-service.ts';
+export { PluginTable, type TableEntry } from './plugins/plugin-table.ts';
 export type { FocusEvent, OpenEvent, TabSource } from './runtime/open-router.ts';
 export { CardTypeRegistryService } from './registries/card-type-registry.ts';
-export {
-  ChatRendererRegistryService,
-  FAILURES_BEFORE_DISABLED,
-} from './registries/chat-renderer-registry.ts';
 export { ComponentRegistryService } from './registries/component-registry.ts';
 export { ThemeRegistryService } from './registries/theme-registry.ts';
 export { describeTab, type DescribeTabInput, type TabDisplay } from './runtime/tab-display.ts';
@@ -211,7 +203,7 @@ export {
   type ListTabMenuItemsInput,
   type TabMenuItem,
 } from './runtime/tab-menu-items.ts';
-export type { TabContent } from './runtime/tab-content.ts';
+export { isWaitingContent, type TabContent, type WaitingContent } from './runtime/tab-content.ts';
 export {
   createClientRoot,
   startWorkbench,

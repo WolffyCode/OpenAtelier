@@ -5,6 +5,7 @@ import { messages } from '../messages.ts';
 import { useCardTypes } from '../runtime-hooks.ts';
 import styles from './blank-tab.module.css';
 import { useCardActions } from './card-actions.ts';
+import { GoInstallPluginsButton } from './go-install-plugins.tsx';
 
 const TILE_ICON_SIZE = 26;
 const PLAIN_BUTTON = 'button';
@@ -37,16 +38,27 @@ function CardTypeTile(props: {
   );
 }
 
+// 一种卡片都没有（一个插件都没有）：写明，给「去装插件」直接打开设置的「插件」页签（设计第 7.4 节）
+function EmptyGrid(): ReactNode {
+  const text = useText(messages);
+  return (
+    <div className={styles.empty}>
+      <span>{text.noCardTypes}</span>
+      <GoInstallPluginsButton />
+    </div>
+  );
+}
+
 /**
  * 空白页签的内容区：每种已登记的卡片类型一格，按登记顺序排；点哪格，这个页签就原地变成哪种卡片。
- * 宫格从登记表生成，外壳里不写死任何一种卡片。
+ * 宫格从登记表生成（插件声明的卡片种类，不等插件的代码跑），外壳里不写死任何一种卡片。
  */
 export function BlankTabBody(props: { readonly tabId: TabId }): ReactNode {
   const text = useText(messages);
   const cardTypes = useCardTypes();
   const actions = useCardActions();
   if (cardTypes.length === 0) {
-    return <div className={styles.empty}>{text.noCardTypes}</div>;
+    return <EmptyGrid />;
   }
   return (
     <div className={styles.grid}>

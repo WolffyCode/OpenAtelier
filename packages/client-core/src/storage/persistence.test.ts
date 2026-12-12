@@ -1,4 +1,4 @@
-import { PluginRoster } from '../plugins/plugin-roster.ts';
+import { PluginTable } from '../plugins/plugin-table.ts';
 import {
   defineCardType,
   defineComponent,
@@ -26,7 +26,7 @@ import {
   type MemoryStorageHub,
 } from './memory-platform.ts';
 import type { StoragePlatform } from './platform.ts';
-import { TEST_APP } from '../plugins/app-info.ts';
+import { TEST_APP } from '../plugins/testing.ts';
 import { TEST_VIEW } from '../routing/testing.ts';
 
 const NOTE = 'openatelier.test/note';
@@ -128,7 +128,7 @@ async function openPage(
   const page = createMemoryPage(shared);
   const root = new RootContext();
   const runtime = await startWorkbench({
-    roster: new PluginRoster(),
+    pluginTable: new PluginTable(),
     root,
     firstCanvas: { name: '主页', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },

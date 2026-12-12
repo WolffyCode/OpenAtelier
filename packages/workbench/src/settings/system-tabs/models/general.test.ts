@@ -1,9 +1,6 @@
-import { RemoteError, type ConfigProblem } from '@openatelier/sdk';
-import {
-  createMemoryConfig,
-  createTestInstalledPlugins,
-  createTestModel,
-} from '@openatelier/testkit';
+import { createTestLocalHost } from '@openatelier/client-core/testing';
+import { PLUGIN_API_LEVELS, RemoteError, type ConfigProblem } from '@openatelier/sdk';
+import { createMemoryConfig, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { createGeneralModel, generalSearchItems, GENERAL_ROWS } from './general.ts';
 
@@ -41,13 +38,13 @@ describe('「通用」（需求 0048、0052）', () => {
   });
 
   test('本机 host 报了它还认最老第几级插件接口：记下来', async () => {
-    const plugins = createTestInstalledPlugins();
+    const { hosts } = createTestLocalHost();
     const model = await createTestModel(
       createGeneralModel({ version: '1.2.0-release', api: 3 }),
       {},
-      { config: createMemoryConfig(), hosts: plugins.hosts },
+      { config: createMemoryConfig(), hosts },
     );
-    expect(model.getState().minApi).toBe(1);
+    expect(model.getState().minApi).toBe(PLUGIN_API_LEVELS.page.minLevel);
   });
 
   test('搜得到「插件接口」；「构建」只在版本号带提交号（本机开发构建）时搜得到', () => {

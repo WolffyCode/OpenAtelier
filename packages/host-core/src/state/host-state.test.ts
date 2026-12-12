@@ -1,8 +1,14 @@
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { clientIdSchema, RemoteError } from '@openatelier/protocol';
-import { createCancellation, defineState, z, type Context } from '@openatelier/sdk';
+import { clientIdSchema, RemoteError, stateContract, wireName } from '@openatelier/protocol';
+import {
+  createCancellation,
+  defineState,
+  z,
+  type Context,
+  type PluginCaller,
+} from '@openatelier/sdk';
 import { Context as CordisContext, Logger, type Exporter, type Fiber } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { RemoteHub } from '../remote/remote-hub.ts';
@@ -73,7 +79,8 @@ async function setup(options: Partial<HostStateOptions> = {}): Promise<Harness> 
   });
   const state = new HostStateService(root, {
     home,
-    ownerOf: (fiber) => (fiber.name === PLUGIN ? { id: PLUGIN, role: 'third-party' } : undefined),
+    ownerOf: (fiber) =>
+      fiber.name === PLUGIN ? { id: PLUGIN, kind: 'personal' as const } : undefined,
     ...options,
   });
   const seen = Promise.withResolvers<Context>();
@@ -129,22 +136,23 @@ async function outcomeOf(promise: Promise<unknown>): Promise<unknown> {
   );
 }
 
-// 不走帧，直接调 hub 上登记的实现：入参出参的校验在协议那一层，这里只看实现的做法
-function peerOf(state: HostStateService) {
-  const hub = new RemoteHub(new CordisContext(), () => undefined);
+// 不走帧，直接调 hub 上登记的实现：入参出参的校验在协议那一层，这里只看实现的做法。给了 `caller` 就像后台插件在进程内调
+function peerOf(state: HostStateService, caller?: PluginCaller) {
+  const hub = new RemoteHub();
   provideStateService(hub, state);
   const call = (method: 'get' | 'update', input: unknown): Promise<unknown> => {
-    const target = hub.findMethod(`state.${method}`);
+    const target = hub.findMethod(wireName(stateContract, method));
     if (target === undefined) {
-      throw new Error(`没有 state.${method}`);
+      throw new Error(`没有 ${stateContract.name} 的 ${method}`);
     }
     return target.implementation(target.spec.input.parse(input), {
       clientId: clientIdSchema.parse('client-1'),
       signal: createCancellation().signal,
+      ...(caller === undefined ? {} : { caller }),
     });
   };
   const watch = async (plugin: string, name: string): Promise<ChangesWatch> => {
-    const target = hub.findTopic('state.changes');
+    const target = hub.findTopic('openatelier.shell/state.changes');
     if (target === undefined) {
       throw new Error('没有 state.changes');
     }
@@ -163,7 +171,11 @@ function peerOf(state: HostStateService) {
       },
     };
     const subscription = await target
-      .implementation({ plugin, name }, { cursor: undefined }, sink)
+      .implementation(
+        { plugin, name },
+        { cursor: undefined, ...(caller === undefined ? {} : { caller }) },
+        sink,
+      )
       .catch((error: RemoteError) => {
         closed = error;
         return undefined;
@@ -498,6 +510,23 @@ describe('协议服务', () => {
     expect(watch.closed).toMatchObject({ code: 'NOT_FOUND' });
   });
 
+  test('后台插件在进程内调（壳子填了调用方）：只能动自己的状态，入参里自报别的插件 id 的 PERMISSION_DENIED（0252 一审 M4）', async () => {
+    const { state } = await setup();
+    await state.register(PLUGIN, [count]);
+    const stranger = peerOf(state, { id: 'bob.other', kind: 'personal' });
+    const ref = { plugin: PLUGIN, name: 'count' };
+    expect(await outcomeOf(stranger.call('get', ref))).toMatchObject({ code: 'PERMISSION_DENIED' });
+    expect(
+      await outcomeOf(stranger.call('update', { ...ref, value: 1, expectedRevision: 0 })),
+    ).toMatchObject({ code: 'PERMISSION_DENIED' });
+    expect((await stranger.watch(PLUGIN, 'count')).closed).toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
+
+    const owner = peerOf(state, { id: PLUGIN, kind: 'personal' });
+    expect(await owner.call('get', ref)).toEqual({ value: 0, revision: 0 });
+  });
+
   test('update 带 expectedRevision：对不上回 CONFLICT、什么都不写；对得上就写、回新的 revision', async () => {
     const { file, state } = await setup();
     await state.register(PLUGIN, [count]);
@@ -584,4 +613,12 @@ describe('协议服务', () => {
     await unregister();
     expect(watch.resets).toBe(1);
   });
+});
+
+test('一个插件的状态目录在哪由状态服务说；不是插件 id 就拒（需求 0244）', async () => {
+  const { home, state } = await setup();
+  expect(state.filesOf('openatelier.demo-service')).toEqual([
+    join(home, 'state/openatelier.demo-service'),
+  ]);
+  expect(() => state.filesOf('../config')).toThrow('不是插件 id');
 });

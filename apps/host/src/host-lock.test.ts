@@ -36,8 +36,11 @@ afterEach(async () => {
   );
 });
 
+// 锁里记的 host.sock 路径只给人看，这里随便一个
+const SOCKET = '/tmp/openatelier-501/oa-0123456789abcdef.sock';
+
 describe('抢 host 锁', () => {
-  test('数据目录不存在时按 0700 建出来，锁里记 pid、启动时间和版本，监听好以后写进端口和 hostId', async () => {
+  test('数据目录不存在时按 0700 建出来，锁里记 pid、启动时间和版本，监听好以后写进端口、hostId 和 host.sock 的路径', async () => {
     const home = await freshHome();
     const lock = await acquire(home);
     expect((await stat(home)).mode & 0o777).toBe(0o700);
@@ -46,19 +49,21 @@ describe('抢 host 锁', () => {
       version: VERSION,
       port: null,
       hostId: null,
+      shellSocket: null,
     });
-    await lock.update({ port: 4321, hostId: 'host_x' });
+    await lock.update({ port: 4321, hostId: 'host_x', shellSocket: SOCKET });
     expect(await readLockFile(home)).toMatchObject({
       pid: process.pid,
       port: 4321,
       hostId: 'host_x',
+      shellSocket: SOCKET,
     });
   });
 
   test('锁的主人还活着：拿不到，返回它记的信息', async () => {
     const home = await freshHome();
     const lock = await acquire(home);
-    await lock.update({ port: 4321, hostId: 'host_x' });
+    await lock.update({ port: 4321, hostId: 'host_x', shellSocket: SOCKET });
     const attempt = await acquireHostLock(home, '9.9.9');
     expect(attempt).toMatchObject({
       kind: 'held',
@@ -66,13 +71,16 @@ describe('抢 host 锁', () => {
     });
   });
 
-  test('记版本之前的 host 写的锁没有版本：照样认，版本是 null', async () => {
+  test('旧版的 host 写的锁没有版本、host.sock 的路径：照样认（换包时新版 host 会读到），这两项是 null', async () => {
     const home = await freshHome();
     await mkdir(home);
     const older = { pid: process.pid, startedAt: new Date().toISOString(), port: 1, hostId: null };
     await writeFile(join(home, 'host.lock'), JSON.stringify(older));
     const attempt = await acquireHostLock(home, VERSION);
-    expect(attempt).toEqual({ kind: 'held', owner: { ...older, version: null } });
+    expect(attempt).toEqual({
+      kind: 'held',
+      owner: { ...older, version: null, shellSocket: null },
+    });
   });
 
   test('释放只删自己的锁：锁已经被别人接过去了就不动', async () => {

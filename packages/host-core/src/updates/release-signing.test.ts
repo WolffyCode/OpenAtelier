@@ -55,7 +55,7 @@ describe('签和核', () => {
       publicKey: newKey().publicKey,
       repository: REPOSITORY,
     });
-    expect(reading).toEqual({ ok: false, problem: '清单的签名文件格式不对' });
+    expect(reading).toEqual({ ok: false, kind: 'signature', problem: '清单的签名文件格式不对' });
   });
 
   test('别的钥匙签的、清单被改过、格式不认识、仓库不对：整份不用，说出原因', () => {
@@ -68,6 +68,7 @@ describe('签和核', () => {
       read({ indexBytes: bytes, signatureBytes: signIndex(bytes, stranger.privateKeyPem) }),
     ).toEqual({
       ok: false,
+      kind: 'signature',
       problem: '清单的签名核不过',
     });
     const tampered = indexBytes({ sequence: 4 });
@@ -75,6 +76,7 @@ describe('签和核', () => {
       read({ indexBytes: tampered, signatureBytes: signIndex(bytes, key.privateKeyPem) }),
     ).toEqual({
       ok: false,
+      kind: 'signature',
       problem: '清单的签名核不过',
     });
     const badFormat = indexBytes({ format: 2 });
@@ -82,6 +84,7 @@ describe('签和核', () => {
       read({ indexBytes: badFormat, signatureBytes: signIndex(badFormat, key.privateKeyPem) }),
     ).toEqual({
       ok: false,
+      kind: 'invalid',
       problem: '清单的格式不认识',
     });
     const otherRepository = indexBytes({ repository: 'someone/else' });
@@ -90,7 +93,11 @@ describe('签和核', () => {
         indexBytes: otherRepository,
         signatureBytes: signIndex(otherRepository, key.privateKeyPem),
       }),
-    ).toEqual({ ok: false, problem: `清单写的仓库是 someone/else，不是 ${REPOSITORY}` });
+    ).toEqual({
+      ok: false,
+      kind: 'invalid',
+      problem: `清单写的仓库是 someone/else，不是 ${REPOSITORY}`,
+    });
   });
 
   test.each([
@@ -120,7 +127,7 @@ describe('签和核', () => {
           publicKey: key.publicKey,
           repository: REPOSITORY,
         }),
-      ).toEqual({ ok: false, problem: `清单里 ${channel} 那一版的版本号不对` });
+      ).toEqual({ ok: false, kind: 'invalid', problem: `清单里 ${channel} 那一版的版本号不对` });
     },
   );
 });

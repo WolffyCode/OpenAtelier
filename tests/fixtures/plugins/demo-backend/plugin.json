@@ -1,8 +1,6 @@
 {
-  "$schema": "../../../../packages/sdk/plugin.schema.json",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "id": "alice.demo-backend",
-  "version": "0.0.0",
   "name": {
     "zh-CN": "示例后台",
     "en": "Demo backend"
@@ -11,16 +9,40 @@
     "zh-CN": "带后台半的示例第三方插件：在 host 上数数",
     "en": "A demo third-party plugin with a host half: counts on the host"
   },
-  "engines": {
-    "api": 1
-  },
-  "contract": 1,
   "license": "Apache-2.0",
+  "capabilities": [
+    {
+      "text": {
+        "zh-CN": "在这台电脑上数数，数存在插件自己的状态里",
+        "en": "Counts on this computer and keeps the count in its own state"
+      },
+      "risk": "low"
+    }
+  ],
+  "requires": {
+    "services": {
+      "openatelier.shell/state": "1.0"
+    }
+  },
+  "provides": {
+    "services": [
+      {
+        "name": "alice.demo-backend/counter",
+        "version": "1.0",
+        "side": "host",
+        "title": {
+          "zh-CN": "计数器：在 host 上数数",
+          "en": "Counter: counts on the host"
+        }
+      }
+    ]
+  },
   "contributes": {
     "components": [
       {
         "type": "alice.demo-backend/counter"
       }
     ]
-  }
+  },
+  "categories": ["dev"]
 }

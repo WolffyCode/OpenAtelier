@@ -10,7 +10,6 @@ import {
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLUGIN_API_LEVEL } from '@openatelier/sdk';
 import { describe, expect, onTestFinished, test } from 'vitest';
 import { check, resolveConfig } from 'prettier';
 import { scanPlugins } from './lib/plugin-repository.ts';
@@ -28,7 +27,6 @@ function workspace(): string {
   );
   mkdirSync(join(root, 'plugins'));
   mkdirSync(join(root, 'packages/ui'), { recursive: true });
-  writeFileSync(join(root, 'plugins/bundled.json'), '{"formatVersion":1,"plugins":[]}');
   writeFileSync(
     join(root, 'packages/ui/package.json'),
     JSON.stringify({
@@ -41,7 +39,7 @@ function workspace(): string {
 }
 
 describe('插件脚手架', () => {
-  test('真实命令生成完整骨架、当前接口和可选需求文档，合规检查无问题', () => {
+  test('真实命令生成第 2 版的骨架和可选需求文档，合规检查无问题', () => {
     const root = workspace();
     const output = execFileSync(
       process.execPath,
@@ -51,10 +49,12 @@ describe('插件脚手架', () => {
     expect(output).toContain('pnpm install');
     const manifest = JSON.parse(readFileSync(join(root, 'plugins/sample/plugin.json'), 'utf8'));
     expect(manifest).toMatchObject({
+      formatVersion: 2,
       id: 'alice.sample',
-      version: '0.0.0',
-      engines: { api: PLUGIN_API_LEVEL },
-      contributes: { components: [{ type: 'alice.sample/sample' }] },
+      contributes: {
+        components: [{ type: 'alice.sample/sample' }],
+        cardTypes: [{ id: 'alice.sample/sample', component: 'alice.sample/sample' }],
+      },
     });
     expect(
       readFileSync(join(root, 'plugins/sample/src/client/models/card.test.ts'), 'utf8'),
@@ -92,16 +92,11 @@ describe('插件脚手架', () => {
     ).rejects.toThrow('需求编号已经存在');
     expect(existsSync(join(root, 'plugins/sample'))).toBe(false);
   });
-  test('官方作者只提示登记出厂清单，不改它', () => {
-    const root = workspace();
-    const bundled = readFileSync(join(root, 'plugins/bundled.json'), 'utf8');
-    const output = execFileSync(process.execPath, [CLI, 'sample', '--author', 'openatelier'], {
-      cwd: root,
+  test('不给 --author 时失败，说清要它', () => {
+    const result = spawnSync(process.execPath, [CLI, 'other'], {
+      cwd: workspace(),
       encoding: 'utf8',
     });
-    expect(output).toContain('出厂插件要在 plugins/bundled.json 加一项');
-    expect(readFileSync(join(root, 'plugins/bundled.json'), 'utf8')).toBe(bundled);
-    const result = spawnSync(process.execPath, [CLI, 'other'], { cwd: root, encoding: 'utf8' });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('--author');
   });

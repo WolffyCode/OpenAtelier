@@ -10,8 +10,6 @@ export interface RequestWire {
   nextId(): string;
   afterDelay(delayMs: number, callback: () => void): () => void;
   describeHost(): string;
-  /** 发帧前按最新状态核对，排队的请求出队时也要核对。 */
-  unavailableReason?(method: string): RemoteError | undefined;
 }
 
 interface Waiter {
@@ -69,10 +67,6 @@ export class PendingRequests {
     const { method, input, signal } = request;
     if (signal?.isCancelled === true) {
       return Promise.reject(canceled(method));
-    }
-    const unavailable = this.wire.unavailableReason?.(method);
-    if (unavailable !== undefined) {
-      return Promise.reject(unavailable);
     }
     const id = this.wire.nextId();
     return new Promise((resolve, reject) => {

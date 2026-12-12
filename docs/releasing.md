@@ -8,7 +8,7 @@
 
 - **起点**是大版本标签 `major/app@<n>`，从 `n.0.0` 开始。还没打过时是 `0.0.0`。
 - 之后 `alpha` 第一父链上每个**改到软件**的提交（平时就是一次合并）涨一次：标题类型是 `feat` 的涨第二位、第三位归零，其余涨第三位。分支上的中间提交不算。
-- **什么算改到软件**：会进安装包的一切（`apps/`、`packages/`、`plugins/`、`vendor/`、`scripts/release/`、依赖和 TypeScript 配置），测试和文档不算；准确的规则是 `versions.ts` 里的 `APP_RELEASE_UNIT`。
+- **什么算改到软件**：会进安装包的一切（`apps/`、`packages/`、`vendor/`、`scripts/release/`、依赖和 TypeScript 配置），测试和文档不算；准确的规则是 `versions.ts` 里的 `APP_RELEASE_UNIT`。`plugins/` 不算：插件各自发版（见下面的「插件的版本号」）。
 - **这份规则一个大版本里不改。** 规则一改，老提交重算出来的号就变了，可能比已经发出去的还小。真要改，在改规则的那个合并提交上同时打新的 `major/app@<n+1>`（第一位进一，维护者决定），并更新 `versions.test.ts` 里钉住的那一份——不改那里测试就会红。
 - **通道**：在 `beta` 分支上构建是 `<三段>-beta`，就是发布出去的版本号；本机、功能分支上构建是 `<三段>-alpha+<提交号前 8 位>`，不发布、不查更新。
 - **`beta`、`release` 上按合进来的那个 `alpha` 提交算**（当前提交跟 `alpha` 最近的共同祖先，本地 `alpha` 和 `origin/alpha` 哪个新用哪个），不按它们自己的历史。所以要有 `alpha` 的历史：本机先 `git fetch`，CI 的 checkout 要 `fetch-depth: 0`；浅克隆、没有 `alpha` 的历史都直接报错。
@@ -19,6 +19,14 @@
 git tag major/app@0 <提交号>
 git push origin major/app@0
 ```
+
+### 插件的版本号
+
+每个插件自己一个版本号，跟软件同一套算法（需求 0247），只是规则换成插件自己的（`scripts/plugins/plugin-units.ts`）：
+
+- **起点**是 `major/<插件 id>@<n>`，比如 `major/openatelier.demo-card@0`。**没打起点标签的插件流水线不发**，打标签就是让它开始发版的开关。
+- **什么算改到这个插件**：它目录里会进包的文件（`plugin.json`、`package.json`、`src/`、`i18n/`、`assets/`、`LICENSE`、`THIRD_PARTY_NOTICES.md`，不算测试、测试帮手和 `README.md`）；插件的打包脚本 `scripts/plugins/`；sdk 的源码 `packages/sdk/src/`（接口级别、记录登记用的都是构建时的 sdk，不算的话升接口级别时插件发不出去）；`pnpm-lock.yaml` 里这个插件的依赖变了（它在 `importers` 里那一段，或者从它的依赖走得到的包的解析）、或者构建工具 Vite 的解析变了。锁文件里别人的依赖变了不算。
+- 版本号涨了不等于要发：流水线构建出来跟上一次发布的指纹比，一样（比如只改了注释）就「不用发」，这个号跳过。
 
 页面构建时把这次的版本、通道、提交号和应用身份写进产物旁边的 `app.json`（格式在 `apps/web/src/desktop-bridge.ts`，怎么填在 `apps/web/src/boot/app-info.ts`），Mac 客户端从那里读，装好的应用不再调 git。应用身份按通道定：beta 叫「OpenAtelier Beta」、包名 `com.wolffycode.openatelier.beta`、数据放 `~/.openatelier-beta`；正式版叫「OpenAtelier」、`com.wolffycode.openatelier`、`~/.openatelier`；本机打的 alpha 包是「OpenAtelier Alpha」。**包名定了就永远不改**：系统靠「包名 + 签名证书」认同一个应用，改了等于换了一个应用。正式签名的包，`app.json` 里还有 `releaseKeys`（`signing.json` 的证书指纹和清单公钥）：软件自己更新时只认这把公钥签的总清单、只装「包名 + 这张证书」签的新包；ad-hoc 签的 alpha 包和开发版这一项是 `null`，不查更新。
 
@@ -31,27 +39,25 @@ pnpm package:app
 本机和发布流水线跑的是同一条命令（`scripts/release/package-app.ts`），依次做：
 
 1. 构建页面，写出 `app.json`（给了证书就把 `signing.json` 的公开部分一起写进去）；
-2. 把 host 和 Mac 客户端的主进程各打成 JS（`scripts/release/bundles.ts`）：装好的应用里没有仓库，出厂插件的清单和两半在这一步静态编进 host；
+2. 把 host 和 Mac 客户端的主进程各打成 JS（`scripts/release/bundles.ts`）：装好的应用里没有仓库，插件不编进 host，都从插件仓装（需求 0242）；
 3. electron-builder 只出应用目录、不签名，用仓库里装好的 Electron；
-4. 照锁文件单独装一棵内部引擎的 `node_modules` 放进应用包：引擎要从磁盘上找自己的文件、用同一个程序起自己的进程，不能编进 JS。用不到的两样不进安装包：Claude SDK 按平台自带的 claude 原生程序（三百多兆）在仓库根的 `pnpm-workspace.yaml` 里用 `ignoredOptionalDependencies` 从源头不装，开发版也没有——claude 从 PATH 找，以后模型提供方配置文件可以指定本地命令的路径；node-pty 里别的平台的预编译文件（它运行时只加载本平台那一份）在拷进应用包时按 `scripts/release/engine-modules.ts` 里声明的排除规则不拷；
-5. 签名（见下）；
-6. 打包检查：主进程里的测试开关正式包没有、测试包有（`apps/desktop/src/test-hooks.ts`，正式构建打主进程时整个换成空的）；`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`、`CFBundleIconFile` 指到的 `.icns` 在包里而且是这个通道的那份（见下面的软件图标）；Electron 开关 `runAsNode` 开着（引擎靠它）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；Claude SDK 自带的 claude 没装、node-pty 只有本平台的文件，引擎直接依赖的包、Claude SDK 的 JS 部分、node-pty 本平台的原生模块都在；
-7. 用 `ditto` 打 zip，不带资源分叉和扩展属性，核一遍里面没有 `__MACOSX`；
-8. 无窗口冒烟：用临时数据目录打开打好的应用（窗口不显示、不进程序坞），等 host 起好、插件都装上，再让它退出，确认这个包里起的进程（host、引擎）都停了；没过就删掉 zip；
-9. 打印版本、zip 的大小和 sha256。
+4. 签名（见下）；
+5. 打包检查：主进程里的测试开关正式包没有、测试包有（`apps/desktop/src/test-hooks.ts`，正式构建打主进程时整个换成空的）；`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`、`CFBundleIconFile` 指到的 `.icns` 在包里而且是这个通道的那份（见下面的软件图标）；Electron 开关 `runAsNode` 开着（Mac 客户端靠它用同一个程序起 host）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；
+6. 用 `ditto` 打 zip，不带资源分叉和扩展属性，核一遍里面没有 `__MACOSX`；
+7. 无窗口冒烟：用临时数据目录打开打好的应用（窗口不显示、不进程序坞），等 host 起好、插件都装上，再让它退出，确认这个包里起的进程都停了；没过就删掉 zip；
+8. 打印版本、zip 的大小和 sha256。
 
 产物在 `dist/app/`。选项：
 
-| 选项                                      | 做什么                                                                                                                                                                          |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--test`                                  | 测试包：`app.json` 里 `hasTestHooks` 是 true，认测试用的环境变量；主进程带着软件更新的测试开关                                                                                  |
-| `--version <完整版本号>`                  | 指定版本号（测试包用），通道和应用身份跟着它走                                                                                                                                  |
-| `--empty-shell`                           | 空壳版：一个插件都不编进去，只验「0 个插件也能起来」                                                                                                                            |
-| `--p12 <文件> --p12-password-file <文件>` | 用这张证书正式签名（只用于本机现生成的测试证书，配 `--signing-config`；正式的私钥只在 GitHub）                                                                                  |
-| `--signing-config <文件>`                 | 证书指纹和清单公钥从这里读（给了证书才读），签名照它、写进 `app.json`，默认 `scripts/release/signing.json`                                                                      |
-| `--out <目录>`                            | 产物放哪，默认 `dist/app`                                                                                                                                                       |
-| `--skip-smoke`                            | 不跑冒烟                                                                                                                                                                        |
-| `--result <文件>`                         | 打完把版本、通道、提交号、最低系统版本、插件接口级别、数据格式号和 zip（路径、文件名、大小、sha256）写成一行 JSON，发布流水线读它（格式在 `scripts/release/package-result.ts`） |
+| 选项                                      | 做什么                                                                                                                                                                                                                                        |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--test`                                  | 测试包：`app.json` 里 `hasTestHooks` 是 true，认测试用的环境变量；主进程带着软件更新的测试开关                                                                                                                                                |
+| `--version <完整版本号>`                  | 指定版本号（测试包用），通道和应用身份跟着它走                                                                                                                                                                                                |
+| `--p12 <文件> --p12-password-file <文件>` | 用这张证书正式签名（只用于本机现生成的测试证书，配 `--signing-config`；正式的私钥只在 GitHub）                                                                                                                                                |
+| `--signing-config <文件>`                 | 证书指纹和清单公钥从这里读（给了证书才读），签名照它、写进 `app.json`，默认 `scripts/release/signing.json`                                                                                                                                    |
+| `--out <目录>`                            | 产物放哪，默认 `dist/app`                                                                                                                                                                                                                     |
+| `--skip-smoke`                            | 不跑冒烟                                                                                                                                                                                                                                      |
+| `--result <文件>`                         | 打完把版本、通道、提交号、最低系统版本、两边的插件接口级别（`pluginApi` 对客户端内核、`hostPluginApi` 对主机内核）、数据格式号和 zip（路径、文件名、大小、sha256）写成一行 JSON，发布流水线读它（格式在 `scripts/release/package-result.ts`） |
 
 **签名**：发布流水线从环境变量 `OA_MAC_SIGNING_P12`（p12 的 base64）和 `OA_MAC_SIGNING_P12_PASSWORD` 拿证书，本机用 `--p12` 和 `--p12-password-file`（两个一起给）；p12 只在签名那一刻写进权限 600 的临时文件，签完就删。都没给时，只有本机的 alpha 包 ad-hoc 签并警告：ad-hoc 的身份绑在这一版上，这个包更新不了、授权每次重来，只能自己试用；beta、release 的包没给证书直接失败。签名工具是 rcodesign（版本钉死），第一次用时下载到本机缓存、核过 sha256 才用；下载走 `curl`，要代理时设 `HTTPS_PROXY`。
 
@@ -73,14 +79,26 @@ pnpm package:app
 
 ## 发布流水线
 
-只发 `beta`。把 `alpha` 合进 `beta` 并推送，GitHub 上的工作流 `.github/workflows/publish-beta.yml` 就会跑；也能在 Actions 页面手动跑（`workflow_dispatch`），可以勾 `dry-run`。一次只跑一次：连着推两次，后一次排队等前一次跑完（并发组 `publish-beta`）。四个 job：
+只发 `beta`。把 `alpha` 合进 `beta` 并推送，GitHub 上的工作流 `.github/workflows/publish-beta.yml` 就会跑；也能在 Actions 页面手动跑（`workflow_dispatch`），可以勾 `dry-run`。一次只跑一次：连着推两次，后一次排队等前一次跑完（并发组 `publish-beta`）。七个 job，软件、插件两条线，最后汇到 index：
 
-| job     | 在哪跑      | 权限                                                           | 做什么                                                                                                                                                                                                                             |
-| ------- | ----------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| plan    | ubuntu      | 只读                                                           | `pnpm release:plan`：核 `beta` 上只有从 `alpha` 合进来的东西，算版本号和变更记录，过版本门禁，判断这次是「发布」「只补总清单」还是「什么都不做」                                                                                   |
-| build   | macOS arm64 | 只读，`publish` 环境                                           | `pnpm package:app` 打正式包，`--empty-shell` 打空壳版只冒烟；两个都在拿签名证书的那一步里                                                                                                                                          |
-| publish | ubuntu      | 能写，不拿机密                                                 | `pnpm release:publish-app`：删掉上次留下的同名草稿，生成 `app-entry.json`，建草稿预发布 `app-v<版本>`、传 zip 和 `app-entry.json`、再发布                                                                                          |
-| index   | ubuntu      | 能写，`publish` 环境，并发组 `openatelier-index`（跟撤回共用） | `pnpm release:build-index` 从全部已发布的 release 和撤回记号重算总清单 → `pnpm release:sign-index` 签名（只有这一步拿清单私钥）→ `pnpm release:publish-index` 发成 latest 的 `index-<n>`、自检 latest 跳到它、总清单只留最近 10 条 |
+| job             | 在哪跑                       | 权限                                                           | 做什么                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------- | ---------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| plan            | ubuntu                       | 只读                                                           | `pnpm release:plan`：核 `beta` 上只有从 `alpha` 合进来的东西；软件算版本号和变更记录、过版本门禁，定「发布」还是「没改」；每个打过起点标签的插件算版本号、过同一个版本门禁，定「构建」还是「没改」；看线上的总清单是不是最新的。不跑插件代码                                                                                                                                          |
+| build           | macOS arm64                  | 只读，`publish` 环境                                           | `pnpm package:app` 打正式包（插件不编进安装包，它就是 0 个插件的那一份），在拿签名证书的那一步里                                                                                                                                                                                                                                                                                      |
+| publish         | ubuntu                       | 能写，不拿机密                                                 | `pnpm release:publish-app`：删掉上次留下的同名草稿，生成 `app-entry.json`，建草稿预发布 `app-v<版本>`、传 zip 和 `app-entry.json`、再发布                                                                                                                                                                                                                                             |
+| build-plugin    | ubuntu，每个要构建的插件一个 | 只读，不进环境、没有机密                                       | `pnpm release:build-plugin` 在没有网络的容器里打包（跑插件代码）、跟上一次发布的指纹比；一样就报「不用发」，不一样出没签名的包；容器外先核输出目录（只有结果和这一个包，都是普通文件）再上传                                                                                                                                                                                          |
+| sign-plugin     | ubuntu，每个要构建的插件一个 | 只读，`publish` 环境                                           | 只下自己那个插件的构建产物；`pnpm release:check-plugin-build` 只读字节核它就是 plan 让发的那个包（id、版本、指纹、构建提交），再 `pnpm sign:plugin` 签它                                                                                                                                                                                                                              |
+| publish-plugins | ubuntu                       | 能写，不拿机密                                                 | `pnpm release:publish-plugins`：每个签好的包用软件认的公钥再核一遍（确实签了名），都过了才逐个建预发布 `plugin-<id>-v<版本>`、传包和产物清单 `<id>-<版本>.plugin.json`、再发布                                                                                                                                                                                                        |
+| index           | ubuntu                       | 能写，`publish` 环境，并发组 `openatelier-index`（跟撤回共用） | 软件要发、线上的总清单不是最新的、这次发了插件、或者 dry-run 有插件要发才跑。`pnpm release:build-index` 从全部已发布的 release 和撤回记号重算总清单（软件条目和插件条目，见下面「总清单里的插件条目」） → `pnpm release:sign-index` 签名 → `pnpm release:publish-index` 发成 latest 的 `index-<n>`、自检 latest 跳到它、总清单只留最近 10 条、每个插件的 release 只留版本最高的 10 条 |
+
+**插件代码只在 build-plugin 的容器里跑**（需求 0247）：打包要构建、在子进程里跑插件的登记，插件代码（含打进包的第三方依赖）起的孙进程能活过这一步；GitHub 的 runner 上它还有免密 sudo，能找到这次运行的令牌，删掉重传本次运行的任何产物（别的插件的包、plan.json）。所以：
+
+- 一个插件一个构建 job，没有任何机密；打包那一步关进 `docker run --rm --network none` 的容器：没网、看不到 runner 的进程和令牌，仓库只读，只有输出目录能写，跑完容器连同孙进程一起没了。镜像按 digest 钉住（`publish-beta.yml` 里 build-plugin 的 `PLUGIN_BUILD_IMAGE`，Node 跟 `.node-version` 一致、带 git）。换 Node 版本时一起换这个镜像。
+- 别的 job 装依赖都带 `--ignore-scripts`（工作区里的插件包也是插件的代码；插件的 `package.json` 本来就不许有 `scripts`，打包检查拦），根上要的 `build:vendor` 单列一步。
+- plan 不跑插件代码（它的结论是后面所有 job 的依据）；`plan.json` 和软件的打包结果经产物传，用它们的 job 先按 job 输出带来的 sha256 核过（job 输出只有写它的 job 改得了；打包结果里写着 zip 的 sha256，zip 跟着核）。
+- 签名 job 只读包的字节，核过（id、版本、按清单现算的指纹、构建提交）才签；发布前再用公钥核一遍，要确实签了名。
+
+**总清单里的插件条目**（需求 0249，`scripts/release/plugin-entries.ts`）：每次重算时，每个插件取已发布、没撤回、版本最高的那一版 beta，从它的产物清单附件生成条目，不下整包；包的大小和 sha256 取 GitHub 列 release 时给的附件 `digest`（上传时由 GitHub 算，开了「不可改 release」以后锁死）。`minApp` 是没撤回的 beta 软件版本里两边接口级别都够的最早一版：插件要 `page` 的看软件条目的 `pluginApi`，要 `host` 的看 `hostPluginApi`，0249 以前发的软件版本没有 `hostPluginApi`，装不了要 `host` 的插件。`requires.plugins` 从同一次算出的条目推。**坏一条只丢这一条**：那一版读不出（没有 digest、产物清单坏了）、算不出 `minApp`、硬依赖这次没人提供的插件，这次不进总清单、日志里写原因，整份照样发，软件发版不因插件卡住。
 
 **发布开关**：仓库变量 `OA_PUBLISH_ENABLED` 不是 `true`，或者手动跑时勾了 `dry-run`，就只构建、签名、冒烟、生成并签好总清单，不建、不改、不删任何 release；签好的总清单留在这次运行的产物 `index` 里，可以下下来看。
 
@@ -93,11 +111,13 @@ pnpm package:app
 
 **失败了怎么办**：在 Actions 页面对这次运行点「Re-run all jobs」，从 plan 重新算起。软件已经发出去、总清单没发的，plan 会认出来，只补总清单；publish 留下的草稿，重跑时先删掉再发。总清单每次都从已发布的 release 整份重算，并发组顶掉、重跑都不会丢东西。
 
+- **插件挂了不挡软件**：插件的构建、签名、发布哪一步失败，index 照样跑（只要软件那边没失败），软件的总清单照常发。修好插件以后「Re-run all jobs」，plan 会判插件「构建」。
+- **publish-plugins 发到一半断了**：也点「Re-run all jobs」。已经发出去的插件 plan 判「没改」，留下的草稿重发时先删。
 - **别用「Re-run failed jobs」**：它跳过 plan，只重跑挂了的那个 job。比如 publish 在最后一步网络出错、GitHub 其实已经发布了，单独重跑 publish 会报「已经发布过」，index 就永远跑不到；重跑全部时 plan 会判「只补总清单」。
 - 重跑一次手动触发的运行，沿用当时选的 `dry-run`。
 - **别手动删最新的那份总清单**：开了「不可改 release」以后，删掉的 release 的 tag 名再也不能用，而下一份总清单的序号是按现存的 `index-<n>` 算的，会撞上那个名字。流水线自己清理时只删最旧的，最新的一直在。
 
-**机密**：`OA_MAC_SIGNING_P12`、`OA_MAC_SIGNING_P12_PASSWORD` 只挂在 build 的「打包并签名」那一步，`OA_INDEX_SIGNING_KEY` 只挂在 index 的「签总清单」那一步，都放在 `publish` 环境里，环境只许 `beta` 用。能往 `beta` 推、能改工作流的人就能拿走它们，所以 `beta` 要设分支保护：只有维护者能推、禁止强推和删除。
+**机密**：`OA_MAC_SIGNING_P12`、`OA_MAC_SIGNING_P12_PASSWORD` 只挂在 build 的「打包并签名」那一步，`OA_INDEX_SIGNING_KEY` 只挂在 sign-plugin 的「签插件包」和 index 的「签总清单」那两步（两步都一开头读出私钥、就从环境变量里删掉），都放在 `publish` 环境里，环境只许 `beta` 用。能往 `beta` 推、能改工作流的人就能拿走它们，所以 `beta` 要设分支保护：只有维护者能推、禁止强推和删除。
 
 ### 第一次推 beta
 
@@ -118,15 +138,19 @@ pnpm package:app
 
 dry-run 能验的：
 
-- [ ] macos-15 的新机器上第一次下载 Electron；rcodesign 下载、核 sha256；用真证书签正式包和空壳版。
+- [ ] macos-15 的新机器上第一次下载 Electron；rcodesign 下载、核 sha256；用真证书签正式包。
 - [ ] `signing.json` 里的公钥跟 `OA_INDEX_SIGNING_KEY` 配得上：签总清单那一步签完自己核得过。
 - [ ] CI 检出后 HEAD 是 `beta`、有 `origin/alpha`、找得到 `major/app@0`；plan 用只读令牌能列 release、下附件。
 - [ ] upload-artifact 和 download-artifact 两个版本配合得上；产物 `app` 里 `result.json` 和 zip 在同一层。
-- [ ] dry-run 时 index 会下 `app-result`、带上 `--pending-result`；产物 `index` 里总清单的内容对。
+- [ ] dry-run 时 index 会下 `app-result`、带上 `--pending-result`；有插件要发时下 `signed-plugin-*`、带上 `--pending-plugins`；产物 `index` 里总清单的内容对（软件条目有 `hostPluginApi`，待发布的插件有条目）。
+- [ ] dry-run 时插件的签名 job 全挂：index 下 `signed-plugin-*` 匹配到 0 个也不失败，重算日志里写「待发布的插件核不过……这次都不算」和缺的是哪个，软件条目照常。
 - [ ] 从 `beta` 以外的分支手动触发，会被 plan 和 `publish` 环境的分支限制挡住。
+- [ ] build-plugin：ubuntu runner 上 `docker pull` 钉住 digest 的镜像拉得下来；容器里以 runner 的用户跑，git 不报 dubious ownership，算出来的版本号跟 plan 的一样；容器里连不上网；输出目录里只有结果和包。
+- [ ] 不跑安装脚本、单跑 `build:vendor` 以后，plan、sign-plugin、publish、publish-plugins、index 的脚本都跑得起来。
 
 只有真发布才能验的：
 
+- [ ] GitHub 列 release 时插件包附件带 `digest`（`sha256:…`），跟包现算的一样；重算的总清单里插件条目的 sha256 就是它。
 - [ ] 开了「不可改 release」以后，草稿照样能删、能重发（上面第 8 步）。
 - [ ] `--latest=true` 以后，仓库首页的「Latest」就是 `index-<n>`；发完自检在 30 秒（10 次 × 3 秒）里对得上。
 - [ ] 「总清单故意失败 → 重跑只补总清单」：「Re-run all jobs」和「Re-run failed jobs」各试一次，两种都应当补上（总清单从已发布的 release 整份重算，软件 release 这时已经发出去了）。「Re-run failed jobs」补不上的只有 publish 在 GitHub 已经发布以后才报错那一种（见「失败了怎么办」），这种不用专门演练。
@@ -153,6 +177,7 @@ gh workflow run withdraw.yml --ref beta --repo WolffyCode/OpenAtelier \
 
 - 三步：打记号（不进并发组，`pnpm release:withdraw`）→ 重算总清单（跟发布流水线共用并发组 `openatelier-index`，同一段脚本）→ 补触发一次发布，保证 `beta` 最新的提交已经发出去。
 - 重算以后：总清单里 beta 回到上一个没撤回的版本，`withdrawn.app` 里有这一版、原因和时间；beta 的版本全被撤回时 `app.beta` 是 `null`。
+- 插件也一样撤（需求 0247）：`tag` 填 `plugin-<id>-v<版本>`；重算以后 `withdrawn.plugins.<id>` 里有这一版、原因和时间。插件的 release 只留 10 条，删掉的旧 release 的撤回记号照样留着、照样写进总清单；这种版本做撤回的撤回时只删记号（没有标题可改了）。
 - 软件那头：还没装的不再被推荐；已经下好、还没装的，下次检查或者点「重启并安装」时删掉下载，提示「已下好的 0.3.1-beta 被撤回了：<原因>」；已经装上的，浮岛提示「这个版本已撤回：<原因>」，带「回到上一个版本」，不自动退。
 - 原因写一句话（一行），会显示给装着这一版的人。同一版已经用别的原因撤回过，会失败，不覆盖；要改原因，先撤回的撤回再撤一次。
 - 中途失败了，或者重算那一步显示 cancelled（被并发组顶掉了），在 Actions 页面对这次运行点「Re-run failed jobs」：只重跑失败的那一步和它后面的。跟发布流水线不一样，这里别用「Re-run all jobs」：撤回的撤回在第一步已经删了记号、改了标题，从头重跑会报「没有撤回过」，后面的重算就跑不到。第一步自己失败了，重跑它也行：撤回时记号已经打上、原因一样就不再重打，只补标题；撤回的撤回时记号已经删了，只去掉标题前缀。
@@ -186,10 +211,10 @@ gh workflow run withdraw.yml --ref beta --repo WolffyCode/OpenAtelier \
 
 Mac 版不用苹果开发者证书，用我们自己的一张固定的自签名证书签名。系统靠「包名 + 签名证书」认出这是同一个应用：文件夹、完全磁盘访问这些授权，以及软件自己更新时核对新包，都靠它。发布用的总清单另用一把 Ed25519 私钥签名，软件只认它签的清单。
 
-| 钥匙                | 用来                               | 放哪                                      |
-| ------------------- | ---------------------------------- | ----------------------------------------- |
-| 代码签名证书（p12） | 给每一版软件签名                   | **只在** GitHub 的 `publish` 环境的机密里 |
-| 清单私钥（Ed25519） | 签发布用的总清单（以后也签插件包） | **只在** GitHub 的 `publish` 环境的机密里 |
+| 钥匙                | 用来                     | 放哪                                      |
+| ------------------- | ------------------------ | ----------------------------------------- |
+| 代码签名证书（p12） | 给每一版软件签名         | **只在** GitHub 的 `publish` 环境的机密里 |
+| 清单私钥（Ed25519） | 签发布用的总清单和插件包 | **只在** GitHub 的 `publish` 环境的机密里 |
 
 - 各只有一把，**不做备份、没有备用**（维护者定，需求 0232）。本机不留私钥，生成时私钥只在内存里，直接写进 GitHub。
 - 公开的部分（证书的 SHA-1 指纹、清单公钥）放在仓库的 `scripts/release/signing.json`，签名脚本和软件都从这里读。**私钥一个字都不进任何仓库**；提交前的密钥扫描会查。

@@ -1,9 +1,22 @@
-import { generateKeyPairSync } from 'node:crypto';
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { ReleaseIndexCheck } from './release-index-feed.ts';
+import { ReleaseIndexFeed, type ReleaseIndexCheck } from './release-index-feed.ts';
 import { indexFixture } from './release-index-testing.ts';
+
+/** 一个确定没人听的本机端口：先听上、拿到号再关掉。 */
+async function closedPort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  if (address === null || typeof address === 'string') {
+    throw new Error('拿不到端口');
+  }
+  return address.port;
+}
 
 describe('共用的总清单检查（0240）', () => {
   let fixture: Awaited<ReturnType<typeof indexFixture>>;
@@ -86,11 +99,7 @@ describe('共用的总清单检查（0240）', () => {
     fixture.publish();
     const good = fixture.publish({ sequence: 2 });
     await feed.check();
-    const { privateKey } = generateKeyPairSync('ed25519');
-    fixture.publish(
-      { sequence: 3 },
-      privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
-    );
+    fixture.publish({ sequence: 3 }, newTestSigningKey().privateKeyPem);
     expect(await feed.check()).toMatchObject({ ok: false, problem: '清单的签名核不过' });
     fixture.fake.setLatest('index-1');
     expect(await feed.check()).toMatchObject({
@@ -103,6 +112,56 @@ describe('共用的总清单检查（0240）', () => {
     expect(restored.latest()?.index).toEqual(good);
     fixture.publish({ sequence: 4 });
     expect(await feed.check()).toMatchObject({ ok: true, index: { sequence: 4 } });
+  });
+
+  test('失败带种类：还没发布、签名文件缺了（带状态码）、签名不对、序号回退、连不上（0244）', async () => {
+    const feed = fixture.createFeed();
+    expect(await feed.check()).toMatchObject({ ok: false, kind: 'http' });
+    fixture.publish();
+    fixture.fake.publishWithAssets({ tag: 'index-2' }, { 'index.json': Buffer.from('{}') });
+    // 软件更新在浮岛上照这句显示，回了不对的状态码也还是这句（0244 不改软件更新的文案）
+    expect(await feed.check()).toMatchObject({
+      ok: false,
+      kind: 'http',
+      status: 404,
+      problem: expect.stringMatching(/^网络不通，稍后再试（.* 回了 404）$/),
+    });
+    fixture.publish({ sequence: 3 }, newTestSigningKey().privateKeyPem);
+    expect(await feed.check()).toMatchObject({ ok: false, kind: 'signature' });
+    fixture.publish({ sequence: 4 });
+    expect(await feed.check()).toMatchObject({ ok: true });
+    fixture.fake.setLatest('index-1');
+    expect(await feed.check()).toMatchObject({ ok: false, kind: 'stale' });
+    const offline = new ReleaseIndexFeed({
+      ...fixture.options,
+      source: {
+        ...fixture.options.source,
+        baseUrl: `http://127.0.0.1:${String(await closedPort())}`,
+      },
+    });
+    expect(await offline.check()).toMatchObject({ ok: false, kind: 'network' });
+    offline.stop();
+  });
+
+  test('检查中 isChecking 为真；开始、拉完各报一次，拉完时结果已经通知过订阅者（0244）', async () => {
+    const feed = fixture.createFeed();
+    fixture.publish();
+    const events: string[] = [];
+    feed.subscribe(() => {
+      events.push('result');
+    });
+    const dispose = feed.onCheckingChange((isChecking) => {
+      events.push(isChecking ? 'checking' : 'done');
+    });
+    expect(feed.isChecking()).toBe(false);
+    const checking = feed.check();
+    expect(feed.isChecking()).toBe(true);
+    await checking;
+    expect(feed.isChecking()).toBe(false);
+    expect(events).toEqual(['checking', 'result', 'done']);
+    dispose();
+    await feed.check();
+    expect(events).toHaveLength(4);
   });
 
   test.each(['format', 'bytes', 'signature', 'watermark', 'json'])(
@@ -166,7 +225,7 @@ describe('共用的总清单检查（0240）', () => {
     await expect.poll(() => fixture.fake.downloads.length).toBe(2);
     const bounded = feed.check({ timeoutMs: 10_000 });
     fixture.timers.advance(10_000);
-    expect(await bounded).toEqual({ ok: false, problem: '检查超时，稍后再试' });
+    expect(await bounded).toEqual({ ok: false, kind: 'network', problem: '检查超时，稍后再试' });
     expect(fixture.fake.downloads).toHaveLength(2);
     feed.stop();
     expect(await first).toMatchObject({ ok: false });

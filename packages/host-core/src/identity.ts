@@ -3,15 +3,12 @@ import { chmod, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { hostIdSchema, type HostId } from '@openatelier/protocol';
 import { ulid } from 'ulid';
+import { isMissingFile } from './fs/missing-file.ts';
 
 const HOST_ID_FILE_NAME = 'host-id';
 const HOST_ID_PATTERN = /^host_[0-9A-HJKMNP-TV-Z]{26}$/;
 const CREDENTIAL_BYTES = 32;
 const PRIVATE_FILE_MODE = 0o600;
-
-function isMissingFile(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
-}
 
 function isExistingFile(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'EEXIST';

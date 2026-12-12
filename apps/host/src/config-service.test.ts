@@ -2,23 +2,35 @@
 // 文件怎么读、怎么写的细节由 host-core 里 config/ 的单测验。
 import { lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { configStateSchema, type ConfigChange, type HostFrame } from '@openatelier/sdk';
-import { connectProtocolClient, frameOf } from '@openatelier/testkit/node';
+import {
+  configStateSchema,
+  pluginsContract,
+  wireName,
+  type ConfigChange,
+  type HostFrame,
+} from '@openatelier/sdk';
+import { connectProtocolClient, frameOf, PLUGIN_SOURCES } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import {
   startExampleHostInProcess,
   startExampleHostProcess,
   type ExampleHost,
 } from './testing/example-hosts.ts';
-import { call, nextId, nextPluginChange, openClient } from './testing/protocol-session.ts';
+import { call, callOk, nextId, openClient } from './testing/protocol-session.ts';
 import { errorCodeOf } from './testing/fs-connection.ts';
 
 const HOST_START_TIMEOUT_MS = 30_000;
 
 const HOSTS: readonly [string, () => Promise<ExampleHost>][] = [
-  ['真实进程', startExampleHostProcess],
+  ['真实进程', () => startExampleHostProcess()],
   ['进程内', () => startExampleHostInProcess()],
 ];
+// 插件配置那一组：插件仓里放着现打包的 config-toggle（它的 shared 声明配置分类 alice.config-toggle）
+const HOSTS_WITH_CARDS: readonly [string, () => Promise<ExampleHost>][] = [
+  ['真实进程', () => startExampleHostProcess([PLUGIN_SOURCES.configToggle])],
+  ['进程内', () => startExampleHostInProcess({ plugins: [PLUGIN_SOURCES.configToggle] })],
+];
+const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
 
 type StateFrame = Extract<HostFrame, { t: 'sub.open' | 'sub.event' }>;
 
@@ -40,19 +52,24 @@ async function connectConfig(host: ExampleHost) {
     /** 订一类配置，返回取下一份（第一份是开场）的函数。 */
     subscribe(category: string) {
       const id = nextRequestId();
-      client.send({ t: 'sub', id, topic: 'config.values', args: { category } });
+      client.send({ t: 'sub', id, topic: 'openatelier.shell/config.values', args: { category } });
       const isState = (frame: HostFrame): frame is StateFrame =>
         (frame.t === 'sub.open' || frame.t === 'sub.event') && frame.id === id;
       return async () => configStateSchema.parse((await client.next(isState)).data);
     },
     async update(category: string, changes: readonly ConfigChange[]) {
       const id = nextRequestId();
-      client.send({ t: 'req', id, method: 'config.update', input: { category, changes } });
+      client.send({
+        t: 'req',
+        id,
+        method: 'openatelier.shell/config.update',
+        input: { category, changes },
+      });
       return (await client.next(frameOf('res', id))).result;
     },
     async subscribeError(category: string) {
       const id = nextRequestId();
-      client.send({ t: 'sub', id, topic: 'config.values', args: { category } });
+      client.send({ t: 'sub', id, topic: 'openatelier.shell/config.values', args: { category } });
       return (await client.next(frameOf('sub.closed', id))).error?.code;
     },
   };
@@ -72,7 +89,7 @@ describe.each(HOSTS)('配置服务（%s）', (_label, startHost) => {
   test('手改文件推给订阅方；一个客户端改了，别的都拿到，文件里的注释还在', async () => {
     const first = await connectConfig(host);
     const second = await connectConfig(host);
-    expect(first.welcome.services['config']).toEqual({ available: true });
+    expect(first.welcome.services['openatelier.shell/config']).toMatchObject({ state: 'online' });
     const nextForFirst = first.subscribe('general');
     const nextForSecond = second.subscribe('general');
     expect(await nextForFirst()).toEqual({ values: {}, problems: [] });
@@ -119,50 +136,62 @@ describe.each(HOSTS)('配置服务（%s）', (_label, startHost) => {
   });
 });
 
-describe.each(HOSTS)('插件配置生命周期（%s，0109）', (_label, startHost) => {
+describe.each(HOSTS_WITH_CARDS)('插件配置生命周期（%s，0109、0242）', (_label, startHost) => {
   test('停用 reset 订阅且文件保留，重订 NOT_FOUND，再启用读回', async () => {
     const host = await startHost();
     const { client } = await openClient(host);
-    const category = 'alice.test-cards';
+    const category = 'alice.config-toggle';
     try {
       expect(
         (
-          await call(client, 'config.update', {
+          await call(client, 'openatelier.shell/config.update', {
             category,
             changes: [{ op: 'set', path: ['isOn'], value: true }],
           })
         ).result.ok,
       ).toBe(true);
       const id = nextId('plugin-config');
-      client.send({ t: 'sub', id, topic: 'config.values', args: { category } });
+      client.send({ t: 'sub', id, topic: 'openatelier.shell/config.values', args: { category } });
       expect((await client.next(frameOf('sub.open', id))).data).toMatchObject({
         values: { isOn: true },
       });
-      await writeFile(
-        join(host.home, 'config', 'plugins.json'),
-        JSON.stringify({ plugins: { [category]: { enabled: false } } }),
-      );
+      await callOk(client, 'openatelier.shell/plugins.setEnabled', {
+        id: category,
+        enabled: false,
+      });
       await client.next(frameOf('sub.reset', id));
       const retry = nextId('plugin-config');
-      client.send({ t: 'sub', id: retry, topic: 'config.values', args: { category } });
+      client.send({
+        t: 'sub',
+        id: retry,
+        topic: 'openatelier.shell/config.values',
+        args: { category },
+      });
       expect((await client.next(frameOf('sub.closed', retry))).error?.code).toBe('NOT_FOUND');
       expect(
         JSON.parse(
           await readFile(join(host.home, 'config', 'plugins', `${category}.json`), 'utf8'),
         ),
       ).toMatchObject({ isOn: true });
-      const installed = nextId('installed');
-      client.send({ t: 'sub', id: installed, topic: 'plugins.installed', args: {} });
-      await client.next(frameOf('sub.open', installed));
-      await writeFile(join(host.home, 'config', 'plugins.json'), '{}');
-      // 停用的收尾可能晚于开场才报（「等待中」）：等到它真的又在跑了、配置分类登记回去，再去订
-      await nextPluginChange(
-        client,
-        installed,
-        (plugin) => plugin.id === category && plugin.state === 'running',
-      );
+      const registry = nextId('registry');
+      client.send({ t: 'sub', id: registry, topic: REGISTRY_TOPIC, args: {} });
+      await client.next(frameOf('sub.open', registry));
+      await callOk(client, 'openatelier.shell/plugins.setEnabled', { id: category, enabled: true });
+      // 注册表推回它的时候，它的 shared 已经起好、配置分类登记回去了，再去订
+      for (;;) {
+        const event = await client.next(frameOf('sub.event', registry));
+        const { changed } = pluginsContract.topics.registry.event.parse(event.data);
+        if (changed.some((entry) => entry.id === category)) {
+          break;
+        }
+      }
       const resumed = nextId('plugin-config');
-      client.send({ t: 'sub', id: resumed, topic: 'config.values', args: { category } });
+      client.send({
+        t: 'sub',
+        id: resumed,
+        topic: 'openatelier.shell/config.values',
+        args: { category },
+      });
       expect((await client.next(frameOf('sub.open', resumed))).data).toMatchObject({
         values: { isOn: true },
       });

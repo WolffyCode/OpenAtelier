@@ -16,6 +16,7 @@ import {
   shownCards,
   startSettingsWorkbench,
 } from './testing.ts';
+import { testRegistryEntryOf } from '../plugins/testing.ts';
 import { TEST_VIEW } from '../routing/testing.ts';
 
 const SYSTEM = 'openatelier.settings';
@@ -409,6 +410,42 @@ describe('设置页：插件装上、卸掉，卡出错', () => {
     }
     expect(runtime.tabContent(missing.contentId)?.status).toBe('missing-component');
     await vi.waitFor(() => expect(runtime.tabContent(plain.contentId)?.status).toBe('ready'));
+  });
+
+  test('组件没挂上的卡跟着插件表换占位：注册表后到就触发（不请主机），起不来、起好了却没登记都跟着写（需求 0255）', async () => {
+    const { root, runtime } = await startSettingsWorkbench();
+    await installSettings(root, {
+      name: SYSTEM,
+      tabs: [
+        settingsTab(GENERAL, { columns: [{ width: 'form', components: ['carol.regex/form'] }] }),
+      ],
+    });
+    runtime.settings.show();
+    const card = runtime.settings.getState().columns[0]?.cards[0];
+    if (card === undefined) {
+      throw new Error('卡没摆出来');
+    }
+    expect(runtime.tabContent(card.contentId)?.status).toBe('missing-component');
+    const requests = vi.fn<(condition: string, hostIds: readonly string[]) => void>();
+    runtime.pluginTable.onRequest(requests);
+    const entry = testRegistryEntryOf({
+      id: 'carol.regex',
+      components: ['carol.regex/form'],
+      apply: () => undefined,
+    });
+    runtime.pluginTable.apply([{ entry, hostId: null }]);
+    expect(requests).toHaveBeenCalledWith('component:carol.regex/form', []);
+    expect(runtime.tabContent(card.contentId)?.status).toBe('plugin-starting');
+    const diagnostic = { code: 'apply-failed', params: { message: '坏了' } };
+    runtime.pluginTable.setPageStatus(entry.id, { phase: 'failed', diagnostic });
+    expect(runtime.tabContent(card.contentId)).toMatchObject({
+      status: 'plugin-failed',
+      diagnostic,
+    });
+    // 起好了却没登记它：算结束，等这张卡的不再挂着
+    runtime.pluginTable.setPageStatus(entry.id, { phase: 'started' });
+    expect(runtime.tabContent(card.contentId)?.status).toBe('component-unregistered');
+    await expect(runtime.whenTabReady(card.contentId)).resolves.toBeUndefined();
   });
 
   test('组件跟着插件卸掉：开着的那张变成打不开，再装上又好了', async () => {

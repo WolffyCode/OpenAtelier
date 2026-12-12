@@ -1,17 +1,4 @@
 {
-  "formatVersion": 1,
-  "plugins": [
-    {
-      "id": "alice.test-cards",
-      "isDisabled": false
-    },
-    {
-      "id": "alice.test-settings",
-      "isDisabled": true
-    },
-    {
-      "id": "alice.demo-backend",
-      "isDisabled": false
-    }
-  ]
+  "formatVersion": 2,
+  "plugins": ["alice.test-cards", "alice.demo-backend", "alice.config-toggle"]
 }

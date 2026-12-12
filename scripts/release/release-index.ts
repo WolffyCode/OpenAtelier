@@ -13,6 +13,8 @@ import {
 import { readSignedIndex, type SignedIndexReading } from '@openatelier/host-core/release-signing';
 import { compareVersions, parseVersion } from '@openatelier/sdk';
 import type { GitHubRelease, ReleaseStore } from './github-releases.ts';
+import { parseJsonOrUndefined } from './json-file.ts';
+import { type PluginCandidate, pluginEntriesOf } from './plugin-entries.ts';
 import {
   APP_ENTRY_FILE,
   appVersionOfTag,
@@ -20,6 +22,7 @@ import {
   INDEX_SIGNATURE_FILE,
   indexSequenceOfTag,
   indexTagOf,
+  pluginOfTag,
   PUBLISHED_CHANNEL,
   WITHDRAWN_TAG_PREFIX,
 } from './release-tags.ts';
@@ -40,15 +43,6 @@ export interface Withdrawal {
 
 const ANNOTATED_TAG = 'tag';
 
-function parseJson(bytes: Buffer): unknown {
-  try {
-    return JSON.parse(bytes.toString('utf8'));
-  } catch {
-    // 不是 JSON：当格式不对，交给 schema 报
-    return undefined;
-  }
-}
-
 /**
  * 读全部已发布的软件 release 的 `app-entry.json`。附件缺了、不合 schema、写的版本或 tag 跟 release 对不上，都直接
  * 失败：总清单是给装好的软件用的，不能悄悄少一版。
@@ -68,7 +62,7 @@ export async function readPublishedApps(
         throw new Error(`软件 release ${release.tag} 没有 ${APP_ENTRY_FILE}`);
       }
       const bytes = await store.downloadAsset(release.tag, APP_ENTRY_FILE);
-      const parsed = appEntrySchema.safeParse(parseJson(bytes));
+      const parsed = appEntrySchema.safeParse(parseJsonOrUndefined(bytes));
       if (!parsed.success) {
         throw new Error(`软件 release ${release.tag} 的 ${APP_ENTRY_FILE} 格式不对`);
       }
@@ -116,6 +110,10 @@ export function readWithdrawals(repository: string): Withdrawal[] {
     });
 }
 
+/**
+ * 软件的撤回记号：按版本号。插件的记号（`plugin-` 开头）不在这里，见 {@link withdrawnPluginsOf}。
+ * @throws 有一个记号既不是插件的、又不指向已发布的软件 release 时
+ */
 function withdrawnVersionsOf(
   apps: readonly AppEntry[],
   withdrawals: readonly Withdrawal[],
@@ -123,10 +121,13 @@ function withdrawnVersionsOf(
   const published = new Set(apps.map((entry) => entry.tag));
   const withdrawn = new Map<string, Withdrawal>();
   for (const withdrawal of withdrawals) {
+    if (pluginOfTag(withdrawal.tag) !== undefined) {
+      continue;
+    }
     const version = appVersionOfTag(withdrawal.tag);
     if (version === undefined || !published.has(withdrawal.tag)) {
       throw new Error(
-        `撤回记号 ${WITHDRAWN_TAG_PREFIX}${withdrawal.tag} 指向的不是已发布的软件 release`,
+        `撤回记号 ${WITHDRAWN_TAG_PREFIX}${withdrawal.tag} 指向的不是已发布的软件 release，也不是插件 release`,
       );
     }
     withdrawn.set(version, withdrawal);
@@ -134,24 +135,61 @@ function withdrawnVersionsOf(
   return withdrawn;
 }
 
+/**
+ * 插件的撤回记号，按插件 id 分、版本从低到高（需求 0247，设计第 10.8 节）。不要求 release 还在：每个插件只留 10 条
+ * release，旧的删了记号还留着，装着那一版的人照样要看到「已撤回」。记号只有撤回命令打得出来，打的时候核过 release。
+ */
+function withdrawnPluginsOf(
+  withdrawals: readonly Withdrawal[],
+): Record<string, { version: string; reason: string; at: string }[]> {
+  const records = withdrawals.flatMap((withdrawal) => {
+    const plugin = pluginOfTag(withdrawal.tag);
+    return plugin === undefined
+      ? []
+      : [{ id: plugin.id, version: plugin.version, reason: withdrawal.reason, at: withdrawal.at }];
+  });
+  const ids = [...new Set(records.map((record) => record.id))];
+  return Object.fromEntries(
+    ids.map((id) => [
+      id,
+      records
+        .filter((record) => record.id === id)
+        .map(({ version, reason, at }) => ({ version, reason, at }))
+        .toSorted((left, right) => compareVersions(left.version, right.version)),
+    ]),
+  );
+}
+
+/** 没撤回的 beta 版本。 */
+function availableBetaApps(
+  apps: readonly AppEntry[],
+  withdrawals: readonly Withdrawal[],
+): AppEntry[] {
+  const withdrawn = withdrawnVersionsOf(apps, withdrawals);
+  return apps
+    .filter((entry) => parseVersion(entry.version).channel === PUBLISHED_CHANNEL)
+    .filter((entry) => !withdrawn.has(entry.version));
+}
+
 /** 没撤回的 beta 版本里最高的那一版；一个都没有是 undefined。 */
 export function latestAvailableBeta(
   apps: readonly AppEntry[],
   withdrawals: readonly Withdrawal[],
 ): AppEntry | undefined {
-  const withdrawn = withdrawnVersionsOf(apps, withdrawals);
-  return apps
-    .filter((entry) => parseVersion(entry.version).channel === PUBLISHED_CHANNEL)
-    .filter((entry) => !withdrawn.has(entry.version))
-    .toSorted((left, right) => compareVersions(right.version, left.version))[0];
+  return availableBetaApps(apps, withdrawals).toSorted((left, right) =>
+    compareVersions(right.version, left.version),
+  )[0];
 }
 
 /**
- * 按已发布的软件条目和撤回记号算出一份总清单。插件还没开始发布，`plugins` 是 `{}`；只发 beta，`release` 是 null。
+ * 按已发布的软件条目、每个插件这次的那一版和撤回记号算出一份总清单。插件条目的 `minApp` 按没撤回的 beta 软件版本算（需求
+ * 0249）；插件的撤回记录写进 `withdrawn.plugins`；只发 beta，`release` 是 null。
  * @throws 撤回记号指向的不是已发布的软件 release 时
  */
 export function composeIndex(input: {
   readonly apps: readonly AppEntry[];
+  /** 每个插件这次的那一版（`plugin-entries.ts` 的 `readPublishedPlugins`，dry-run 时再换上待发布的）。 */
+  readonly plugins: readonly PluginCandidate[];
   readonly withdrawals: readonly Withdrawal[];
   readonly sequence: number;
   readonly generatedAt: string;
@@ -167,8 +205,11 @@ export function composeIndex(input: {
     generatedAt: input.generatedAt,
     repository: input.repository,
     app: { beta: latestAvailableBeta(input.apps, input.withdrawals) ?? null, release: null },
-    plugins: {},
-    withdrawn: { app: withdrawnApps, plugins: {} },
+    plugins: pluginEntriesOf({
+      candidates: input.plugins,
+      apps: availableBetaApps(input.apps, input.withdrawals),
+    }),
+    withdrawn: { app: withdrawnApps, plugins: withdrawnPluginsOf(input.withdrawals) },
   };
 }
 
@@ -204,14 +245,15 @@ export async function readLatestIndex(input: {
     .filter((release) => !release.isDraft)
     .map((release) => indexSequenceOfTag(release.tag))
     .filter((sequence) => sequence !== undefined);
+  // 跟 host 核清单共用 SignedIndexReading，失败得带 kind；流水线只看 problem，这里一律标 invalid，不跟 host 的种类对齐
   if (published.length === 0) {
-    return { ok: false, problem: '还没有发过总清单' };
+    return { ok: false, kind: 'invalid', problem: '还没有发过总清单' };
   }
   const tag = indexTagOf(Math.max(...published));
   const release = input.releases.find((candidate) => candidate.tag === tag);
   const names = new Set(release?.assets.map((asset) => asset.name));
   if (!names.has(INDEX_FILE) || !names.has(INDEX_SIGNATURE_FILE)) {
-    return { ok: false, problem: `${tag} 的附件不齐` };
+    return { ok: false, kind: 'invalid', problem: `${tag} 的附件不齐` };
   }
   const [indexBytes, signatureBytes] = await Promise.all([
     input.store.downloadAsset(tag, INDEX_FILE),

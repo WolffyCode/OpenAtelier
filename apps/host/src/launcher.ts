@@ -3,7 +3,6 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { request } from 'node:http';
-import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -16,17 +15,30 @@ import {
   type AppUpdateContext,
   type InstallConfirmation,
   installConfirmationSchema,
+  type PluginHoldAnswer,
+  pluginHoldReplySchema,
 } from '@openatelier/protocol';
 import { UPDATE_CONTEXT_VARIABLE, UPDATE_PROXY_VARIABLE } from './environment.ts';
 import {
   CONFIRM_INSTALL_PATH,
   INSTALL_RESULT_PATH,
-  SHELL_SOCKET_NAME,
+  PLUGIN_HOLD_PATH,
+  PLUGIN_RELEASE_PATH,
+  shellSocketPathOf,
   WINDOW_CREDENTIALS_PATH,
 } from './shell-socket.ts';
 
 // 主进程认换包脚本还在不在，跟 host 判锁用同一个口径（需求 0226）
 export { isLockOwnerRunning } from './host-lock.ts';
+// 主进程的测试冒充 host.sock 时用：路径只在 shell-socket.ts 定一份，桌面端只能从启动器拿到
+export {
+  CONFIRM_INSTALL_PATH,
+  INSTALL_RESULT_PATH,
+  PLUGIN_HOLD_PATH,
+  PLUGIN_RELEASE_PATH,
+  prepareShellSocketPath,
+  shellSocketPathOf,
+} from './shell-socket.ts';
 
 /** 怎么跑 host 的入口：可执行文件、参数，和给它的环境变量（数据目录、端口、凭据由启动器加上）。 */
 export interface HostCommand {
@@ -113,6 +125,8 @@ const MAX_LAUNCH_ATTEMPTS = 20;
 const STDERR_TAIL_CHARACTERS = 4000;
 const OK = 200;
 const NO_CONTENT = 204;
+const NOT_FOUND = 404;
+const INTERNAL_ERROR = 500;
 /** 经 host.sock 问 host 的事最多等这么久：装更新前 host 拿一次总清单最多 10 秒（设计第 8.2 节），再留些余量。 */
 const SHELL_SOCKET_TIMEOUT_MS = 15_000;
 
@@ -192,14 +206,23 @@ interface ShellSocketReply {
 }
 
 /**
- * 经 `<数据目录>/host.sock` 发一个 `POST`，正文是 JSON。{@link SHELL_SOCKET_TIMEOUT_MS} 内没回就放弃。
- * @throws 连不上（host 不在）、超时
+ * 经这个数据目录的 `host.sock`（`shellSocketPathOf`，跟 host 用同一个函数算）发一个 `POST`，正文是 JSON。
+ * {@link SHELL_SOCKET_TIMEOUT_MS} 内没回就放弃。
+ * @throws 连不上（host 不在、数据目录不在）、超时；报错都带上套接字的路径
  */
 function postToShellSocket(home: string, path: string, body: unknown): Promise<ShellSocketReply> {
+  let socketPath: string;
+  try {
+    socketPath = shellSocketPathOf(home);
+  } catch (error) {
+    return Promise.reject(
+      new Error(`连不上 host.sock：数据目录 ${home} 读不出（${String(error)}）`, { cause: error }),
+    );
+  }
   return new Promise((resolve, reject) => {
     const sent = request(
       {
-        socketPath: join(home, SHELL_SOCKET_NAME),
+        socketPath,
         path,
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -215,10 +238,23 @@ function postToShellSocket(home: string, path: string, body: unknown): Promise<S
         response.on('error', reject);
       },
     );
-    sent.on('timeout', () =>
-      sent.destroy(new Error(`host.sock ${String(SHELL_SOCKET_TIMEOUT_MS)} 毫秒没有回应`)),
+    let isTimedOut = false;
+    sent.on('timeout', () => {
+      isTimedOut = true;
+      sent.destroy(
+        new Error(
+          `超时：host.sock（${socketPath}）${String(SHELL_SOCKET_TIMEOUT_MS)} 毫秒没有回应`,
+        ),
+      );
+    });
+    // 日志里分得清是连不上还是超时（需求 0258）
+    sent.on('error', (error) =>
+      reject(
+        isTimedOut
+          ? error
+          : new Error(`连不上 host.sock（${socketPath}）：${error.message}`, { cause: error }),
+      ),
     );
-    sent.on('error', reject);
     sent.end(JSON.stringify(body));
   });
 }
@@ -269,6 +305,43 @@ export async function recordAppInstallResult(
   const reply = await postToShellSocket(home, INSTALL_RESULT_PATH, result);
   if (reply.status !== NO_CONTENT) {
     throw new Error(`host 没收下换包结果：${reply.status ?? '没有状态码'}`);
+  }
+}
+
+/** host.sock 回的不是要的那样：哪个状态码、是什么意思（日志里分得清是哪一种，需求 0258）。 */
+function replyProblemOf(reply: ShellSocketReply): string {
+  if (reply.status === NOT_FOUND) {
+    return '回 404，没有这条路由（0258 以前的 host）';
+  }
+  if (reply.status === INTERNAL_ERROR) {
+    return '回 500，host 出错了';
+  }
+  return reply.status === undefined ? '没有状态码' : `回 ${String(reply.status)}，回答的格式不对`;
+}
+
+/**
+ * 软件换包前请本机 host 关上插件的操作队列（需求 0258，设计第 10.4 节）：有插件正在换回 `busy`（不等），没有就关上回
+ * `held`，之后排到的插件换上等着，直到 {@link releasePlugins} 或者 2 分钟后 host 自己打开。
+ * @throws 连不上 host、超时、host 回的不对时（旧版 host 没有这条路由也是）
+ */
+export async function holdPlugins(home: string): Promise<PluginHoldAnswer> {
+  const reply = await postToShellSocket(home, PLUGIN_HOLD_PATH, {});
+  const parsed =
+    reply.status === OK ? pluginHoldReplySchema.safeParse(jsonOf(reply.text)) : undefined;
+  if (parsed?.success !== true) {
+    throw new Error(`host 没回插件队列关没关上：${replyProblemOf(reply)}`);
+  }
+  return parsed.data.answer;
+}
+
+/**
+ * 决定不换包了：请本机 host 打开插件的操作队列（需求 0258）。
+ * @throws 连不上 host、超时、host 没收下时
+ */
+export async function releasePlugins(home: string): Promise<void> {
+  const reply = await postToShellSocket(home, PLUGIN_RELEASE_PATH, {});
+  if (reply.status !== NO_CONTENT) {
+    throw new Error(`host 没打开插件队列：${replyProblemOf(reply)}`);
   }
 }
 

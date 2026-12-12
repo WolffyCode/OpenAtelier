@@ -1,7 +1,5 @@
 import {
-  agentsContract,
   fsContract,
-  workspacesContract,
   type HostId,
   type ServiceContract,
   type TopicSpec,
@@ -27,32 +25,19 @@ interface WaitingWatch {
 }
 
 /**
- * 客户端到各台 host 的连接 `ctx.hosts` 的实现，接口见 sdk 的 `HostConnections`。装上时顺带提供常用的三个调用代理
- * `ctx.agents`、`ctx.workspaces`、`ctx.fs`，插件不用自己生成。
+ * 客户端到各台 host 的连接 `ctx.hosts` 的实现，接口见 sdk 的 `HostConnections`。装上时顺带提供常用的调用代理
+ * `ctx.fs`，插件不用自己生成。
  */
 export class HostsService extends Service implements HostConnections {
   private readonly connections = new Map<string, HostConnection>();
   private readonly changes = createChangeNotifier();
   private readonly waiting = new Set<WaitingWatch>();
   private readonly options: HostConnectionOptions;
-  private readonly pageContractOf: (pluginId: string) => number | undefined;
 
   /** `options` 是每条连接共用的平台能力和客户端身份。 */
   constructor(ctx: Context, options: HostConnectionOptions) {
     super(ctx, 'hosts');
     this.options = options;
-    this.pageContractOf = (id) =>
-      ctx
-        .get('installedPlugins')
-        ?.list()
-        .find((plugin) => plugin.id === id)?.contract;
-    ctx.inject(['installedPlugins'], (scope) => {
-      const refresh = () => this.connections.forEach((connection) => connection.pluginsChanged());
-      scope.effect(() => scope.installedPlugins.subscribe(refresh), 'hosts.pagePlugins');
-      refresh();
-    });
-    ctx.provide('agents', this.proxy(agentsContract));
-    ctx.provide('workspaces', this.proxy(workspacesContract));
     ctx.provide('fs', this.proxy(fsContract));
   }
 
@@ -66,7 +51,7 @@ export class HostsService extends Service implements HostConnections {
       if (this.connections.has(endpoint.address)) {
         throw new Error(`${endpoint.address} 已经登记过了`);
       }
-      const connection = new HostConnection(endpoint, this.options, this.pageContractOf);
+      const connection = new HostConnection(endpoint, this.options);
       const stopWatching = connection.subscribe(() => {
         this.attachWaiting();
         this.changes.notify();
@@ -116,7 +101,7 @@ export class HostsService extends Service implements HostConnections {
           return true;
         }
         if (info === undefined || info.state === 'rejected') {
-          reject(new Error(`连不上 ${address}：${info?.rejection ?? '没有登记'}`));
+          reject(new Error(`连不上 ${address}：${info?.rejection?.reason ?? '没有登记'}`));
           return true;
         }
         return false;

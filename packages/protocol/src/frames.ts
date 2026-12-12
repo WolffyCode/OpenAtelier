@@ -1,13 +1,43 @@
 import { z } from 'zod';
 import { protocolErrorSchema } from './errors.ts';
+import { displayTextSchema } from './display-text.ts';
 import { clientIdSchema, hostIdSchema } from './ids.ts';
-import { pluginApiSchema, pluginInfoSchema } from './plugins.ts';
+import { registryEntrySchema } from './plugins.ts';
+import { pluginApiRangeSchema } from './release-index.ts';
+
+/** 协议号的范围：`hello` 带客户端认的范围，`hello.rejected` 带 host 认的范围（需求 0238）。 */
+export const protocolRangeSchema = z
+  .object({ min: z.number().int().positive(), max: z.number().int().positive() })
+  .refine((range) => range.min <= range.max, '范围的 min 不能大于 max');
+
+/** 协议号的范围，见 {@link protocolRangeSchema}。 */
+export type ProtocolRange = z.output<typeof protocolRangeSchema>;
 
 /**
- * 协议的主版本。两端不一致时 host 回 `hello.rejected`，客户端提示升级；只有不兼容的改动才加一，
- * 加帧、加字段、加服务都不加。
+ * 这一版认的协议号范围。协议号管帧的形状和内核服务的契约；从 2 起帧只加不改（只加可选字段，不认识的键忽略），
+ * 真正放开范围（`min` 低于 `max`）等多主机那一版（需求 0245）。
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_RANGE: ProtocolRange = { min: 2, max: 2 };
+
+/**
+ * 握手选协议号（需求 0245）：`client` 是 `hello.protocol` 的原样，不是范围的形状（比如协议 1 的客户端发来的数字）、
+ * 跟 host 的范围不交，都拒并带上 host 的范围；否则取交集里最高的那个。
+ */
+export function negotiateProtocol(
+  client: unknown,
+  host: ProtocolRange,
+): { protocol: number } | { rejected: ProtocolRange } {
+  const parsed = protocolRangeSchema.safeParse(client);
+  if (!parsed.success) {
+    return { rejected: host };
+  }
+  const highest = Math.min(parsed.data.max, host.max);
+  const lowest = Math.max(parsed.data.min, host.min);
+  if (highest < lowest) {
+    return { rejected: host };
+  }
+  return { protocol: highest };
+}
 
 /** 订阅的游标：`epoch` 是这串推送的身份，`seq` 是客户端手里最后一条的序号。 */
 export const cursorSchema = z.object({
@@ -18,14 +48,27 @@ export const cursorSchema = z.object({
 /** 订阅的游标，见 {@link cursorSchema}。 */
 export type Cursor = z.output<typeof cursorSchema>;
 
-/** 一个服务现在可不可用：不可用时写明原因（启动中、崩了、被关掉）。服务常驻，不会因为不可用就消失。 */
-export const serviceStatusSchema = z.object({
-  available: z.boolean(),
-  reason: z.enum(['starting', 'crashed', 'disabled']).optional(),
-});
+/**
+ * 一个服务现在的状态（需求 0238 冻结、0245 落）：`online` 才能用；`offline`、`unavailable` 带给人看的原因，
+ * `missing`（没人提供）、`incompatible`（版本对不上）由门面给出。服务常驻，不会因为不能用就消失。
+ */
+export const serviceStatusSchema = z.union([
+  z.object({
+    state: z.enum(['starting', 'online', 'updating']),
+    version: z.string().optional(),
+  }),
+  z.object({ state: z.enum(['offline', 'missing']), reason: displayTextSchema }),
+  z.object({ state: z.literal('incompatible'), wanted: z.string(), provided: z.string() }),
+  z.object({ state: z.literal('unavailable'), reason: displayTextSchema }),
+]);
 
-/** 一个服务的可用状态，见 {@link serviceStatusSchema}。 */
+/** 一个服务的状态，见 {@link serviceStatusSchema}。 */
 export type ServiceStatus = z.output<typeof serviceStatusSchema>;
+
+/** 服务能不能用只看这一处：没报状态（还没连上、host 不认识这个服务）算不能用。 */
+export function isServiceOnline(status: ServiceStatus | undefined): boolean {
+  return status?.state === 'online';
+}
 
 /** 各服务的可用状态，键是服务名。 */
 export const serviceStatusesSchema = z.record(z.string(), serviceStatusSchema);
@@ -34,7 +77,9 @@ const requestIdSchema = z.string().min(1);
 
 const helloFrameSchema = z.object({
   t: z.literal('hello'),
-  protocol: z.number().int().positive(),
+  protocol: protocolRangeSchema,
+  /** 客户端有的能力，名字只从 `PROTOCOL_FEATURES` 里取。 */
+  features: z.array(z.string()),
   credential: z.string().min(1),
   clientId: clientIdSchema,
   client: z.object({
@@ -91,25 +136,33 @@ export const resultSchema = z.discriminatedUnion('ok', [
 /** 方法调用的结果，见 {@link resultSchema}。 */
 export type Result = z.output<typeof resultSchema>;
 
-// 后面三个是需求 0107 追加的：老 host 不发，所以是可选的；客户端没收到就当这台 host 不报插件
+// 字段一律必填（需求 0245）
 const welcomeFrameSchema = z.object({
   t: z.literal('welcome'),
+  /** 两边范围交集里最高的那个。 */
   protocol: z.number().int().positive(),
+  /** 这台 host 有的能力，名字只从 `PROTOCOL_FEATURES` 里取；查只用 `hasFeature`。 */
+  features: z.array(z.string()),
   hostId: hostIdSchema,
   hostEpoch: z.string().min(1),
   /** 软件的完整版本号，比如 `0.4.0-beta`、`0.0.0-alpha+1a2b3c4d`。 */
   hostVersion: z.string(),
   role: z.enum(['window', 'shell']),
   services: serviceStatusesSchema,
-  plugins: z.array(pluginInfoSchema).optional(),
-  pluginApi: pluginApiSchema.optional(),
-  safeMode: z.boolean().optional(),
+  plugins: z.array(registryEntrySchema),
+  /** 两侧的插件接口级别：主机内核、客户端内核各一个。 */
+  pluginApi: z.object({ host: pluginApiRangeSchema, page: pluginApiRangeSchema }),
+  safeMode: z.boolean(),
 });
+
+/** `welcome` 帧，见 {@link hostFrameSchema}。 */
+export type Welcome = z.output<typeof welcomeFrameSchema>;
 
 const helloRejectedFrameSchema = z.object({
   t: z.literal('hello.rejected'),
   reason: z.enum(['bad-credential', 'protocol-mismatch']),
-  hostProtocol: z.number().int().positive(),
+  /** host 自己认的协议范围和软件版本：客户端据此说清要更新的是哪一边。 */
+  host: z.object({ protocol: protocolRangeSchema, version: z.string() }),
 });
 
 const resFrameSchema = z.object({ t: z.literal('res'), id: requestIdSchema, result: resultSchema });

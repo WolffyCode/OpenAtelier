@@ -21,6 +21,8 @@ test.use({ locale: 'zh-CN' });
 const MAIN = 'canvas_seed_main';
 const OTHER = 'canvas_seed_other';
 const CANNOT_OPEN = '这个内容现在打不开';
+// 谁也没声明的组件（需求 0255）
+const NO_PROVIDER = '没有插件提供';
 const RESET_NOTICE = '存下来的内容读不出来，另外留了一份，现在从头开始';
 const UNREGISTERED = 'alice.test-cards/uninstalled';
 const SEMVER = /^\d+\.\d+\.\d+/;
@@ -68,15 +70,20 @@ function oneCardSnapshot(target: { readonly tab: SeedTab; readonly record: SeedT
   });
 }
 
-/** 页签显示「打不开」和组件 id；改一次布局、冲刷以后，它的内容记录原样留着，也没进隔离表。 */
+/** 页签显示占位（`notice`）和组件 id；改一次布局、冲刷以后，它的内容记录原样留着，也没进隔离表。 */
 async function expectCannotOpenAndKept(
   storage: StoragePage,
-  target: { readonly componentId: string; readonly status: string; readonly record: SeedTabState },
+  target: {
+    readonly componentId: string;
+    readonly status: string;
+    readonly notice: string;
+    readonly record: SeedTabState;
+  },
 ): Promise<void> {
   const { tabId } = target.record;
   await expect.poll(async () => (await storage.tab(tabId))?.status).toBe(target.status);
   const notice = storage.card('card_target').getByRole('alert');
-  await expect(notice).toContainText(CANNOT_OPEN);
+  await expect(notice).toContainText(target.notice);
   await expect(notice).toContainText(target.componentId);
   const movedRect = { x: 400, y: 320, w: 308, h: 228 };
   await storage.dispatchCanvas('moveCard', { cardId: MOVABLE_CARD, rect: movedRect });
@@ -331,7 +338,7 @@ test.describe('坏数据：卡片和页签', () => {
     }
   });
 
-  test('把页签的组件 id 改成没登记的：页签留着，显示「打不开」和组件 id，内容不写不删；改回来后内容还在', async ({
+  test('把页签的组件 id 改成没登记的：页签留着，显示「没有插件提供」和组件 id，内容不写不删；改回来后内容还在', async ({
     page,
   }) => {
     const record = noteState({ tabId: 'tab_lost', canvasId: MAIN }, '还在的内容');
@@ -343,6 +350,7 @@ test.describe('坏数据：卡片和页签', () => {
     await expectCannotOpenAndKept(storage, {
       componentId: UNREGISTERED,
       status: 'missing-component',
+      notice: NO_PROVIDER,
       record,
     });
 
@@ -371,6 +379,7 @@ test.describe('坏数据：卡片和页签', () => {
     await expectCannotOpenAndKept(storage, {
       componentId: CARDS.note,
       status: 'newer-content',
+      notice: CANNOT_OPEN,
       record,
     });
   });

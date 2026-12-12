@@ -1,12 +1,11 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { KeyboardSettings, Locale, PlatformCapabilities } from '@openatelier/sdk';
-import { ChatFallbackProvider, LocaleProvider } from '@openatelier/ui';
+import { LocaleProvider } from '@openatelier/ui';
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AppUpdateContext, type AppUpdateEntry } from './app-update/app-update-context.ts';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
 import { CanvasCoverContext } from './canvas/canvas-cover.ts';
 import { readMinimapShown } from './canvas/minimap-prefs.ts';
-import { RawChatItem } from './chat/raw-chat-item.tsx';
 import { Island } from './island/island.tsx';
 import { readIslandPlacement } from './island/island-prefs.ts';
 import { IslandSlotContext } from './island/island-slot.ts';
@@ -96,17 +95,15 @@ export function Workbench(props: WorkbenchProps): ReactNode {
                 keyboard={props.keyboard}
                 onRecordingChange={props.onRecordingChange}
               >
-                <ChatFallbackProvider view={RawChatItem}>
-                  <div ref={windowRef} className={styles.window}>
-                    <CanvasAndSettings />
-                    <Island className={styles.islandLayer} slotRef={setIslandSlot} />
-                    <WindowChrome />
-                    <PersistenceBanner />
-                    <OverlayLayer />
-                    <OpenFeedback />
-                    <BrowserFallbacks rootRef={windowRef} />
-                  </div>
-                </ChatFallbackProvider>
+                <div ref={windowRef} className={styles.window}>
+                  <CanvasAndSettings />
+                  <Island className={styles.islandLayer} slotRef={setIslandSlot} />
+                  <WindowChrome />
+                  <PersistenceBanner />
+                  <OverlayLayer />
+                  <OpenFeedback />
+                  <BrowserFallbacks rootRef={windowRef} />
+                </div>
               </WorkbenchShortcuts>
             </IslandSlotContext>
           </AppUpdateContext>

@@ -1,10 +1,9 @@
 import type { Clipboard } from './clipboard.ts';
 import type { AppearanceService } from './appearance.ts';
 import type { CardTypeDefinition } from './card-type.ts';
-import type { ChatRendererRegistry } from './chat-renderers.ts';
 import type { ComponentDefinition } from './component.ts';
-import type { InstalledPlugins } from './installed-plugins.ts';
 import type { AppInfo, PluginSelf } from './plugin-api.ts';
+import type { SecretsApi } from './secrets.ts';
 import type { StateStore } from './state.ts';
 import type { ThemeRegistry } from './theme.ts';
 
@@ -30,12 +29,11 @@ declare module 'cordis' {
   interface Context {
     components: ComponentRegistry;
     cardTypes: CardTypeRegistry;
-    chatRenderers: ChatRendererRegistry;
     themes: ThemeRegistry;
     appearance: AppearanceService;
     app: AppInfo;
     self: PluginSelf;
-    installedPlugins: InstalledPlugins;
+    secrets: SecretsApi;
     state: StateStore;
     clipboard: Clipboard;
   }

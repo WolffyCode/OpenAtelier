@@ -1,12 +1,15 @@
-import { generateKeyPairSync } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RELEASE_REPOSITORY, type ReleaseIndex } from '@openatelier/protocol';
-import { type FakeGitHubReleases, startFakeGitHubReleases } from '@openatelier/testkit/node';
+import {
+  type FakeGitHubReleases,
+  newTestSigningKey,
+  startFakeGitHubReleases,
+} from '@openatelier/testkit/node';
 import { manualTimers } from '../fs/fs-testing.ts';
 import { ReleaseIndexFeed } from './release-index-feed.ts';
-import { rawPublicKeyOf, signIndex } from './release-signing.ts';
+import { signIndex } from './release-signing.ts';
 
 export const INDEX_TIME = '2026-12-11T00:00:00.000Z';
 
@@ -40,8 +43,7 @@ function publishIndex(
 export async function indexFixture() {
   const home = await mkdtemp(join(tmpdir(), '总清单 检查-'));
   const fake = await startFakeGitHubReleases(RELEASE_REPOSITORY);
-  const { privateKey } = generateKeyPairSync('ed25519');
-  const privateKeyPem = privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
+  const { privateKeyPem, publicKey } = newTestSigningKey();
   const timers = manualTimers();
   const logs: string[] = [];
   const feeds: ReleaseIndexFeed[] = [];
@@ -50,7 +52,7 @@ export async function indexFixture() {
       home,
       baseUrl: fake.baseUrl,
       repository: RELEASE_REPOSITORY,
-      publicKey: rawPublicKeyOf(privateKey),
+      publicKey,
     },
     timers,
     proxy: undefined,

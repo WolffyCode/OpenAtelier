@@ -5,7 +5,7 @@ import type { HostProcess } from '@openatelier/testkit/node';
 import { openConfigCard } from './config-card.ts';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { connectHost } from '@openatelier/testkit/e2e';
-import { HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
+import { HOST_START_TIMEOUT_MS, startSettingsHost } from './settings-host.ts';
 import { configFileOf, FILE_CHANGE_WAIT, readConfigFile, writeConfigFile } from './config-files.ts';
 import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
 
@@ -17,7 +17,7 @@ let host: HostProcess;
 
 test.beforeEach(async () => {
   test.setTimeout(HOST_START_TIMEOUT_MS * 2);
-  host = await startPickerHost();
+  host = await startSettingsHost();
 });
 
 test.afterEach(async () => {
@@ -144,7 +144,7 @@ test('没连上后台：值不变，说一句为什么', async ({ page }) => {
 });
 
 test('插件设置开关落盘，重开读回，手改文件同步到页面（0109）', async ({ page }) => {
-  const category = 'alice.test-cards';
+  const category = 'alice.config-toggle';
   await connectHost(page, host);
   const card = await openConfigCard(page);
   const toggle = card.getByRole('switch', { name: '配置开关' });
@@ -152,7 +152,7 @@ test('插件设置开关落盘，重开读回，手改文件同步到页面（01
   await toggle.click(WITHOUT_SCROLLING);
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   expect(await readConfigFile(host, category)).toEqual({
-    $schema: '../../schemas/alice.test-cards.schema.json',
+    $schema: '../../schemas/alice.config-toggle.schema.json',
     version: 1,
     isOn: true,
   });
@@ -179,7 +179,9 @@ test('第三方插件的配置组件不能写核心分类：被拒，general.jso
     const tab = hook
       ?.canvas()
       ?.cards.flatMap((card) => card.tabs)
-      .find((entry) => entry.kind === 'content' && entry.component === 'alice.test-cards/config');
+      .find(
+        (entry) => entry.kind === 'content' && entry.component === 'alice.config-toggle/config',
+      );
     if (hook === undefined || tab === undefined) {
       throw new Error('没有配置夹具页签');
     }

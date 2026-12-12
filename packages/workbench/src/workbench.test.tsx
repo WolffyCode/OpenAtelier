@@ -1,5 +1,5 @@
 import '@openatelier/ui/theme.css';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CARD_GAP } from '@openatelier/client-core';
 import { firstCanvasOf } from './canvases/first-canvas.ts';
@@ -10,7 +10,12 @@ import {
   placeCard,
   renderWorkbench,
   TEST_GRID,
+  startWorkbenchWithLocalHost,
 } from './testing.tsx';
+import { PLUGINS_TAB_ID } from './settings/system-tabs/plugins-tab.ts';
+
+// 一个插件都没有时空画布正中的话和按钮（需求 0260）
+const NO_PLUGINS_HINT = '还没有装插件去装插件';
 
 // One Dark Pro Flat 的卡片 #282c34；画布 #1b1e23
 const ISLAND_RGB = 'rgb(40, 44, 52)';
@@ -44,14 +49,14 @@ function renderedStrokeOf(icon: Element): number {
 }
 
 describe('整个工作台', () => {
-  test('首次打开：浮岛写着「画布 1」，中间是空画布和提示；没有顶栏、窄条，画布铺满整个窗口（需求 0195、0196、0197）', async () => {
+  test('首次打开：浮岛写着「画布 1」，中间是空画布和提示（一个插件都没有：「还没有装插件」，需求 0260）；没有顶栏、窄条，画布铺满整个窗口（需求 0195、0196、0197）', async () => {
     const { runtime } = await renderWorkbench();
     await expect.element(islandCanvasButton).toHaveTextContent('画布 1');
     expect(page.getByRole('navigation', { name: '画布列表' }).elements()).toEqual([]);
     expect(page.getByRole('banner').elements()).toEqual([]);
     await expect
       .element(page.getByRole('region', { name: '画布' }))
-      .toMatchTextContent('画布上还没有卡片：在空白处点右键新增');
+      .toMatchTextContent(NO_PLUGINS_HINT);
     expect(runtime.canvasList.getState().canvases).toHaveLength(1);
     expect(canvasArea().getBoundingClientRect()).toMatchObject({
       left: 0,
@@ -122,7 +127,7 @@ describe('整个工作台', () => {
     await expect.element(page.getByRole('button', { name: 'Canvases' })).toBeInTheDocument();
     await expect
       .element(page.getByRole('region', { name: 'Canvas' }))
-      .toMatchTextContent('This canvas is empty. Right-click to add a card.');
+      .toMatchTextContent('No plugins installed yetGet plugins');
     await expect
       .element(page.getByRole('toolbar', { name: 'Island' }))
       .toMatchTextContent(/^画布 10100%$/);
@@ -147,6 +152,18 @@ describe('整个工作台', () => {
     expect(runtime.canvasList.getState().canvases).toEqual([
       expect.objectContaining({ name: '画布 1', icon: CANVAS_ICONS[0] }),
     ]);
+    await expect.element(area).toMatchTextContent(NO_PLUGINS_HINT);
+  });
+
+  test('空画布正中（设计第 7.4 节，验收 1，需求 0260）：一个插件都没有写「还没有装插件」，「去装插件」打开设置的「插件」页签；有插件（列表里装着、停用了也算）就提示右键新增', async () => {
+    const { host, runtime } = await startWorkbenchWithLocalHost();
+    await renderWorkbench({ runtime });
+    const open = vi.spyOn(runtime.settings, 'open').mockResolvedValue();
+    const area = page.getByRole('region', { name: '画布' });
+    await expect.element(area).toMatchTextContent(NO_PLUGINS_HINT);
+    await userEvent.click(area.getByRole('button', { name: '去装插件' }));
+    expect(open).toHaveBeenCalledWith(PLUGINS_TAB_ID);
+    host.listPlugins([{ id: 'tester.stopped', name: '停着的', state: 'disabled' }]);
     await expect.element(area).toMatchTextContent('画布上还没有卡片：在空白处点右键新增');
   });
 

@@ -1,6 +1,10 @@
 import { signIndex } from '@openatelier/host-core/release-signing';
+import { productManifestSchema } from '@openatelier/protocol';
+import { testProductManifestOf } from '@openatelier/protocol/testing';
+import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test } from 'vitest';
 import { jsonFileBytes } from './json-file.ts';
+import type { PluginCandidate } from './plugin-entries.ts';
 import {
   composeIndex,
   hasSameContent,
@@ -13,25 +17,29 @@ import {
 import { APP_ENTRY_FILE, INDEX_FILE, INDEX_SIGNATURE_FILE } from './release-tags.ts';
 import { closeFakeGitHubs, fakeReleaseStore } from './testing/fake-release-store.ts';
 import { commit, git, newRepository, removeTemporaryRepositories } from './testing/git-history.ts';
-import {
-  appEntryFixture,
-  indexKeyFixture,
-  seedApp,
-  TEST_GITHUB_REPOSITORY,
-} from './testing/release-fixtures.ts';
+import { appEntryFixture, seedApp, TEST_GITHUB_REPOSITORY } from './testing/release-fixtures.ts';
 
 afterEach(removeTemporaryRepositories);
 afterEach(closeFakeGitHubs);
 
 const GENERATED_AT = '2026-12-12T08:05:00.000Z';
 
+function withdrawalRecord(version: string) {
+  return { version, reason: '启动时会把画布清空', at: '2026-12-12T09:00:00+08:00' };
+}
+
 function withdrawal(tag: string, reason = '启动时会把画布清空'): Withdrawal {
   return { tag, reason, at: '2026-12-12T09:00:00+08:00' };
 }
 
-function compose(apps: ReturnType<typeof appEntryFixture>[], withdrawals: Withdrawal[] = []) {
+function compose(
+  apps: ReturnType<typeof appEntryFixture>[],
+  withdrawals: Withdrawal[] = [],
+  plugins: PluginCandidate[] = [],
+) {
   return composeIndex({
     apps,
+    plugins,
     withdrawals,
     sequence: 3,
     generatedAt: GENERATED_AT,
@@ -75,14 +83,53 @@ describe('按已发布的 release 重算总清单', () => {
     ]);
   });
 
-  test('撤回记号指向的不是已发布的软件 release：失败，不悄悄跳过', () => {
+  test('撤回记号指向的不是已发布的软件 release、也不是插件的：失败，不悄悄跳过', () => {
     const apps = [appEntryFixture('0.1.0-beta')];
-    expect(() => compose(apps, [withdrawal('plugin-openatelier.demo-v0.2.0-beta')])).toThrow(
-      '不是已发布的软件 release',
-    );
+    expect(() => compose(apps, [withdrawal('index-3')])).toThrow('不是已发布的软件 release');
     expect(() => compose(apps, [withdrawal('app-v0.9.0-beta')])).toThrow(
       '不是已发布的软件 release',
     );
+  });
+
+  test('插件的撤回记号按插件 id 记进 withdrawn.plugins，版本从低到高；release 删了也照记（需求 0247）', () => {
+    const index = compose(
+      [appEntryFixture('0.1.0-beta')],
+      [
+        withdrawal('plugin-openatelier.demo-service-v0.2.0-beta'),
+        withdrawal('plugin-openatelier.demo-service-v0.1.0-beta'),
+        withdrawal('plugin-alice.x-v2-v1.0.0-beta'),
+      ],
+    );
+    expect(index.withdrawn).toEqual({
+      app: [],
+      plugins: {
+        'openatelier.demo-service': [
+          withdrawalRecord('0.1.0-beta'),
+          withdrawalRecord('0.2.0-beta'),
+        ],
+        'alice.x-v2': [withdrawalRecord('1.0.0-beta')],
+      },
+    });
+    expect(index.app.beta?.version).toBe('0.1.0-beta');
+  });
+
+  test('插件条目的 minApp 只看没撤回的 beta 软件版本（需求 0249）', () => {
+    const levelTwo = {
+      pluginApi: { level: 2, minLevel: 2 },
+      hostPluginApi: { level: 2, minLevel: 2 },
+    };
+    const apps = [appEntryFixture('0.1.0-beta', levelTwo), appEntryFixture('0.2.0-beta', levelTwo)];
+    const plugin: PluginCandidate = {
+      manifest: productManifestSchema.parse(testProductManifestOf()),
+      attachment: { name: 'tester.product-0.1.0-beta.oaplugin', size: 1, sha256: 'c'.repeat(64) },
+      publishedAt: '2026-12-12T08:00:00Z',
+    };
+    expect(compose(apps, [], [plugin]).plugins['tester.product']).toMatchObject({
+      beta: { version: '0.1.0-beta', minApp: '0.1.0-beta' },
+      release: null,
+    });
+    const withdrawn = compose(apps, [withdrawal('app-v0.1.0-beta')], [plugin]);
+    expect(withdrawn.plugins['tester.product']).toMatchObject({ beta: { minApp: '0.2.0-beta' } });
   });
 
   test('比内容时不看序号和生成时间、不看键的顺序', () => {
@@ -167,7 +214,7 @@ describe('总清单的序号和线上那一份', () => {
   });
 
   test('读 n 最大的那份并核签名；没有、签名核不过，都给原因', async () => {
-    const key = indexKeyFixture();
+    const key = newTestSigningKey();
     const store = await fakeReleaseStore();
     const read = async (publicKey = key.publicKey) =>
       readLatestIndex({
@@ -176,7 +223,7 @@ describe('总清单的序号和线上那一份', () => {
         publicKey,
         repository: TEST_GITHUB_REPOSITORY,
       });
-    expect(await read()).toEqual({ ok: false, problem: '还没有发过总清单' });
+    expect(await read()).toEqual({ ok: false, kind: 'invalid', problem: '还没有发过总清单' });
     for (const sequence of [2, 10]) {
       const bytes = jsonFileBytes({ ...compose([appEntryFixture('0.1.0-beta')]), sequence });
       store.seed({
@@ -188,7 +235,7 @@ describe('总清单的序号和线上那一份', () => {
     }
     const reading = await read();
     expect(reading.ok && reading.index.sequence).toBe(10);
-    const other = indexKeyFixture();
+    const other = newTestSigningKey();
     expect(await read(other.publicKey)).toMatchObject({ ok: false });
   });
 });

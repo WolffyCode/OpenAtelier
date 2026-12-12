@@ -12,10 +12,9 @@ import type {
 } from '@openatelier/client-core';
 import type {
   CardId,
-  FilePicker,
   HostConnectionInfo,
   HostEndpoint,
-  InstalledPlugin,
+  SharedModuleName,
   TabId,
 } from '@openatelier/sdk';
 
@@ -51,25 +50,6 @@ export interface TestHostsHook {
   list(): HostConnectionInfo[];
 }
 
-/** 测试钩子里管插件弹层的那几样：没有界面也能驱动开着的弹层（需求 0035）。 */
-export interface TestOverlaysHook {
-  /** 开着的弹层：弹层 id 和它模型的状态；没有开着的、或者模型还在建时是 `undefined`。 */
-  current(): { readonly id: string; readonly state: unknown } | undefined;
-  /**
-   * 按名字调开着的弹层的模型命令；输入由命令的 schema 校验。
-   * @throws（Promise 失败）没有开着的弹层、命令失败时
-   */
-  dispatch(command: string, input: unknown): Promise<unknown>;
-}
-
-/**
- * 列出页面上的插件和状态（`ctx.installedPlugins`，需求 0106）。
- * 启用、停用经本机 host 的 `plugins.setEnabled`，跟用户点开关一样（需求 0111）。
- */
-export interface TestPluginsHook {
-  list(): readonly InstalledPlugin[];
-}
-
 /**
  * 测试钩子：只在开发模式和测试构建里挂在页面的 `globalThis.openatelierTest` 上，端到端测试经它
  * 直接调模型命令、读模型状态，再从界面核对结果。正式构建里没有它。
@@ -88,7 +68,10 @@ export interface TestHook {
   dispatchCanvasList(command: string, input: unknown): Promise<unknown>;
   /** 按名字调某张画布（默认当前画布）的模型命令。 */
   dispatchCanvas(command: string, input: unknown, canvasId?: string): Promise<unknown>;
-  /** 用卡片类型在当前画布上新建一张卡；给了 `at`（世界坐标）左上角就放在那里，被占了在附近找空位。 */
+  /**
+   * 用卡片类型在当前画布上新建一张卡；给了 `at`（世界坐标）左上角就放在那里，被占了在附近找空位。等内容的模型建好（插件要先起的
+   * 等它起好）才回；建不起来的照样回，页签上是对应的占位。
+   */
   createCard(
     cardTypeId: string,
     at?: { x: number; y: number },
@@ -108,10 +91,11 @@ export interface TestHook {
   warnings(): string[];
   readonly storage: TestStorageHook;
   readonly hosts: TestHostsHook;
-  readonly overlays: TestOverlaysHook;
-  readonly plugins: TestPluginsHook;
-  /** 起文件选择器，跟别的插件调 `ctx.filePicker.pick` 走同一条路；用 `overlays` 驱动它。 */
-  readonly filePicker: FilePicker;
+  /**
+   * 页面自己的代码 import 到的共享模块，按模块名（需求 0237）：端到端拿它跟运行时经 import map import 的比，看插件拿到的是不是
+   * 页面这一份。
+   */
+  readonly sharedModules: Readonly<Record<SharedModuleName, object>>;
 }
 
 declare global {

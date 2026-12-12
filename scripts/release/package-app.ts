@@ -1,13 +1,13 @@
 /**
  * `pnpm package:app`：打 Mac 版（需求 0224）。本机和 CI 跑同一条命令：
- * 构建页面（写出 app.json）→ 把 host 和主进程打成 JS → electron-builder 只出目录、不签 → 单独装内部引擎的包 →
- * 签名 → 打包检查 → zip（不带扩展属性）→ 无窗口冒烟（没过就删掉 zip）→ 打印版本、大小、sha256。
+ * 构建页面（写出 app.json）→ 把 host 和主进程打成 JS → electron-builder 只出目录、不签 → 签名 →
+ * 打包检查 → zip（不带扩展属性）→ 无窗口冒烟（没过就删掉 zip）→ 打印版本、大小、sha256。
  *
  * 签名：环境变量 `OA_MAC_SIGNING_P12`（base64）和 `OA_MAC_SIGNING_P12_PASSWORD`（发布流水线从 GitHub 的机密拿；正式的
  * 私钥只在那里），或者 `--p12`、`--p12-password-file`（本机用现生成的测试证书时，两个一起给，配 `--signing-config`）；
  * 应用认的证书读 signing.json。都没有时只有 alpha 包能 ad-hoc 签（警告），beta、release 直接失败。
- * 选项：`--test`（测试包：认测试用的环境变量）、`--version <完整版本号>`（测试包指定版本）、`--empty-shell`（不编进任何
- * 插件，只验「0 个插件也能起来」）、`--out <目录>`（默认 dist/app）、`--signing-config <文件>`、`--skip-smoke`、
+ * 选项：`--test`（测试包：认测试用的环境变量）、`--version <完整版本号>`（测试包指定版本）、
+ * `--out <目录>`（默认 dist/app）、`--signing-config <文件>`、`--skip-smoke`、
  * `--result <文件>`（打完把版本、zip 的大小和 sha256 等写成一行 JSON，发布流水线读它，格式在 package-result.ts）。
  */
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
@@ -27,11 +27,10 @@ import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import type { PluginApiRange } from '@openatelier/protocol';
 import { coreVersionOf } from '@openatelier/sdk';
-import { readEngineDeclaration } from '../lib/engine-declaration.ts';
 import { releaseIconOf } from '@openatelier/desktop/app-icons';
 import { buildHostBundle, buildMainBundle, MAIN_BUNDLE_FILE } from './bundles.ts';
-import { checkEngineModules, deployEngineModules } from './engine-modules.ts';
 import {
   APP_INFO_FILE,
   type AppBuildInfo,
@@ -92,14 +91,17 @@ function releaseKeysOf(options: Options): ReleaseKeys | null {
   return { certificateSha1, indexPublicKey };
 }
 
-function buildWeb(webDirectory: string, options: Options): AppBuildInfo {
+/** 这次刚构建的 app.json：只为读旧包才让 hostPluginApi 可缺（desktop-bridge.ts），这次构建的一定有。 */
+type BuiltAppInfo = AppBuildInfo & { readonly hostPluginApi: PluginApiRange };
+
+/** @throws 构建失败、app.json 不对、没写 hostPluginApi 时 */
+function buildWeb(webDirectory: string, options: Options): BuiltAppInfo {
   const releaseKeys = releaseKeysOf(options);
   const env = {
     ...process.env,
     ...(releaseKeys === null ? {} : { [RELEASE_KEYS_VARIABLE]: JSON.stringify(releaseKeys) }),
     ...(options.version === undefined ? {} : { OPENATELIER_APP_VERSION: options.version }),
     ...(options.isTest ? { OPENATELIER_TEST_HOOKS: '1' } : {}),
-    ...(options.isEmptyShell ? { OPENATELIER_EMPTY_SHELL: '1' } : {}),
   };
   run(
     'pnpm',
@@ -115,7 +117,12 @@ function buildWeb(webDirectory: string, options: Options): AppBuildInfo {
     ],
     env,
   );
-  return parseAppBuildInfo(readFileSync(join(webDirectory, APP_INFO_FILE), 'utf8'));
+  const info = parseAppBuildInfo(readFileSync(join(webDirectory, APP_INFO_FILE), 'utf8'));
+  const { hostPluginApi } = info;
+  if (hostPluginApi === undefined) {
+    throw new Error(`${APP_INFO_FILE} 里没有 hostPluginApi：构建出了错`);
+  }
+  return { ...info, hostPluginApi };
 }
 
 function writeAppPackage(appDirectory: string, info: AppBuildInfo): void {
@@ -421,7 +428,6 @@ function zip(appPath: string, out: string, info: AppBuildInfo): string {
 interface Options {
   readonly isTest: boolean;
   readonly version: string | undefined;
-  readonly isEmptyShell: boolean;
   readonly out: string;
   readonly signingConfig: string;
   /** 命令行给的 p12（本机的测试证书）；发布流水线用环境变量，这里是 undefined。 */
@@ -436,7 +442,6 @@ function parseOptions(): Options {
     options: {
       test: { type: 'boolean', default: false },
       version: { type: 'string' },
-      'empty-shell': { type: 'boolean', default: false },
       out: { type: 'string', default: DEFAULT_OUT },
       'signing-config': { type: 'string', default: join(import.meta.dirname, SIGNING_CONFIG_FILE) },
       p12: { type: 'string' },
@@ -453,7 +458,6 @@ function parseOptions(): Options {
   return {
     isTest: values.test,
     version: values.version,
-    isEmptyShell: values['empty-shell'],
     out: resolve(values.out),
     signingConfig: resolve(values['signing-config']),
     p12:
@@ -473,28 +477,23 @@ async function packageApp(options: Options): Promise<void> {
   const info = buildWeb(join(staging, 'resources', 'web'), options);
   step(`版本 ${info.version}，${info.identity.appName}（${info.identity.bundleId}）`);
   step('把 host 和主进程打成 JS');
-  await buildHostBundle(REPOSITORY, join(staging, 'resources', 'host'), options.isEmptyShell);
+  await buildHostBundle(REPOSITORY, join(staging, 'resources', 'host'));
   await buildMainBundle(REPOSITORY, join(staging, 'app'), info.hasTestHooks);
   writeAppPackage(join(staging, 'app'), info);
   step('electron-builder 出应用目录');
   const appPath = runElectronBuilder(staging, info);
-  step('装内部引擎的包');
-  // electron-builder 拷附加资源时会跳过 node_modules，所以出了目录以后再放进去
-  const engineModules = join(appPath, 'Contents', 'Resources', 'app', 'node_modules');
-  deployEngineModules(REPOSITORY, staging, engineModules);
   step('签名');
   const requirement = sign(appPath, info, options);
   step('打包检查');
-  report([
-    ...(await checkPackagedApp(appPath, {
+  report(
+    await checkPackagedApp(appPath, {
       coreVersion: coreVersionOf(info.version),
       bundleId: info.identity.bundleId,
       requirement,
       hasTestHooks: info.hasTestHooks,
       iconFile: releaseIconOf(info.channel),
-    })),
-    ...checkEngineModules(engineModules, readEngineDeclaration().pluginDependencies),
-  ]);
+    }),
+  );
   step('打 zip');
   const zipPath = zip(appPath, options.out, info);
   report([checkZip(zipPath)]);
@@ -520,6 +519,7 @@ async function packageApp(options: Options): Promise<void> {
       platform: PLATFORM,
       minimumOS: MINIMUM_SYSTEM_VERSION,
       pluginApi: info.pluginApi,
+      hostPluginApi: info.hostPluginApi,
       dataFormats: info.dataFormats,
       zip: { path: zipPath, name: basename(zipPath), size, sha256 },
     });

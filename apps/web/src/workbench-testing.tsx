@@ -1,12 +1,16 @@
 import {
-  PluginRoster,
+  PluginTable,
   AppearanceRuntimeService,
   createClientRoot,
   createMemoryPage,
   startWorkbench,
-  TEST_APP,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
+import {
+  createTestLocalHost,
+  createTestPageLoader,
+  TEST_APP,
+} from '@openatelier/client-core/testing';
 import type { AppInfo, Context } from '@openatelier/sdk';
 import {
   createMemoryConfig,
@@ -37,7 +41,7 @@ const DARK_SYSTEM = { current: () => 'dark' as const, subscribe: () => () => {} 
 export interface PluginsToRender {
   /** 插件要的、工作台不提供的服务（比如假文件服务），在装插件之前放到根上。 */
   readonly services?: (root: Context) => void;
-  /** 经加载器按清单装的插件，跟真的入口一样起名、挂身份（需求 0106）。 */
+  /** 经页面加载器装的插件：假本机 host 的注册表里登记一条，跟真的入口一样按地址取、起名、挂身份（需求 0242）。 */
   readonly plugins: readonly TestPlugin[];
   /** `ctx.app`；不写是测试用的那份。 */
   readonly app?: AppInfo;
@@ -60,8 +64,11 @@ export async function renderWithPlugins(setup: PluginsToRender): Promise<{
   root.provide('config', config);
   root.provide('state', createMemoryState());
   root.provide('clipboard', createRecordingClipboard().clipboard);
+  const pluginTable = new PluginTable();
+  const host = createTestLocalHost({ root });
+  const pages = createTestPageLoader({ root, pluginTable, host });
   const runtime = await startWorkbench({
-    roster: new PluginRoster(),
+    pluginTable,
     root,
     firstCanvas: { name: '画布 1', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
@@ -77,7 +84,7 @@ export async function renderWithPlugins(setup: PluginsToRender): Promise<{
   setup.services?.(root);
   // 跟真的入口一样，设置的系统页签由壳子在装插件之前登记（需求 0235）
   await installSystemSettings(root, runtime.settingsTabs);
-  await installTestPlugins(runtime.installedPlugins, setup.plugins);
+  await installTestPlugins({ ...pages, host }, setup.plugins);
   const container = document.createElement('div');
   container.style.height = `${WINDOW.height}px`;
   document.body.append(container);

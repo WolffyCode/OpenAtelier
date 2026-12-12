@@ -2,13 +2,13 @@ import { commandRisksOf } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { appearanceModel } from './appearance.ts';
 import { createGeneralModel } from './general.ts';
-import { pluginDetailModel, pluginsListModel } from './plugins.ts';
+import { pluginDetailModel, pluginLogModel, pluginsListModel, pluginStepModel } from './plugins.ts';
 import { createShortcutGroupModel, shortcutOwnersModel } from './shortcuts.ts';
 
 const APP = { version: '1.2.0-release', api: 1 } as const;
 
 // 风险按「对应用里的东西（卡片和页签、文件、配置、对话）有什么影响」定：只动怎么看的（露出一行、往右开卡、展开收起改键、
-// 开始和停止录键）是 read，改配置的是 privileged，重新加载插件不丢数据是 safe（跟协议的 plugins.reload 一样）。
+// 开始和停止录键）是 read，改配置的是 privileged。
 // 每个模型的每条命令都列在表里，新加的命令没归类就红
 const EXPECTED_RISKS = [
   {
@@ -43,21 +43,74 @@ const EXPECTED_RISKS = [
       reset: 'privileged',
     },
   },
+  // 「插件」页签（需求 0257）：装、更新、停用、导入、确认改插件是 privileged，卸载 destructive，重新加载、拷贝 safe；
+  // 切页、筛选、往右开卡、展开收起、关提示、取消一次还没换上的操作是 read
   {
-    name: '已安装列表',
+    name: '插件列表',
     model: pluginsListModel,
-    risks: { open: 'read', setEnabled: 'privileged' },
+    risks: {
+      setPage: 'read',
+      setInstalledFilters: 'read',
+      setMarketFilters: 'read',
+      check: 'read',
+      updateAll: 'privileged',
+      runCardAction: 'privileged',
+      confirmDisable: 'privileged',
+      cancelDisable: 'read',
+      runNoticeAction: 'privileged',
+      dismissNotice: 'read',
+      dismissUninstalled: 'read',
+      openDetail: 'read',
+      openImport: 'read',
+    },
   },
   {
     name: '插件详情',
     model: pluginDetailModel,
-    risks: { reveal: 'read', setEnabled: 'privileged', reload: 'safe' },
+    risks: {
+      reveal: 'read',
+      install: 'privileged',
+      update: 'privileged',
+      reinstall: 'privileged',
+      rollback: 'privileged',
+      setEnabled: 'privileged',
+      confirmDisable: 'privileged',
+      cancelDisable: 'read',
+      reload: 'safe',
+      openLog: 'read',
+      runNoticeAction: 'privileged',
+      dismissNotice: 'read',
+      startUninstall: 'destructive',
+      setTrashData: 'read',
+      confirmUninstall: 'destructive',
+      cancelUninstall: 'read',
+    },
+  },
+  {
+    name: '插件步骤卡',
+    model: pluginStepModel,
+    risks: {
+      reveal: 'read',
+      setPath: 'read',
+      importLocal: 'privileged',
+      setChecked: 'read',
+      confirm: 'privileged',
+      cancel: 'read',
+      retry: 'privileged',
+      pickAgain: 'read',
+      openDetail: 'read',
+    },
+  },
+  {
+    name: '插件日志',
+    model: pluginLogModel,
+    risks: { reveal: 'read', refresh: 'read', copy: 'safe' },
   },
 ] as const;
 
 describe('设置的命令风险（需求 0117）', () => {
   test.each(EXPECTED_RISKS)(
-    '$name：每条命令的风险——只动怎么看的 read，改配置的 privileged，重新加载 safe',
+    '$name：每条命令的风险——只动怎么看的 read，改配置的 privileged',
     ({ model, risks }) => {
       expect(commandRisksOf(model)).toEqual(risks);
     },

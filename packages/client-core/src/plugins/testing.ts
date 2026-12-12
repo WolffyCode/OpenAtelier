@@ -1,59 +1,175 @@
-import type { PluginInfo } from '@openatelier/protocol';
 import {
-  PLUGIN_API_LEVEL,
-  PLUGIN_API_MIN_LEVEL,
-  type Context,
-  type PluginRole,
-} from '@openatelier/sdk';
+  componentCondition,
+  pluginsContract,
+  wireName,
+  type DisplayText,
+  type MarketPlugin,
+  type PluginKind,
+  type PluginListState,
+  type Registrations,
+  type RegistryEntry,
+} from '@openatelier/protocol';
+import {
+  testAvailablePlugin,
+  testLatestPlugin,
+  testMarketPlugin,
+  testRegistrationsOf,
+} from '@openatelier/protocol/testing';
+import { PLUGIN_API_LEVELS, type AppInfo, type Context } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
-import { createTestHosts, TEST_ENDPOINT, type TestHosts } from '../hosts/testing.ts';
+import type { z } from 'zod';
+import { createTestHosts, TEST_ENDPOINT, TEST_HOST_ID, type TestHosts } from '../hosts/testing.ts';
 import type { HostsService } from '../hosts/hosts-service.ts';
-import { TEST_APP } from './app-info.ts';
-import { InstalledPluginsService, type PluginSource } from './installed-plugins-service.ts';
-import { PluginRoster } from './plugin-roster.ts';
+import { startPagePlugins } from './page-plugins.ts';
+import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
+import { ComponentRegistryService } from '../registries/component-registry.ts';
+import { createClientAppInfo } from './app-info.ts';
+import { pluginFilesBase, pluginFileUrl } from './plugin-files-base.ts';
+import { PluginTable } from './plugin-table.ts';
 
-/** 测试里要装的一个插件：id、角色（不写是第三方）、要等的服务、清单里声明的组件、入口。 */
+/** 测试里要装的一个插件：id、种类（不写是个人插件）、要摸的内核登记表、静态登记的组件和卡片种类、入口。 */
 export interface TestPluginSpec {
   readonly id: string;
-  readonly role?: PluginRole;
-  readonly inject: readonly string[];
+  readonly kind?: PluginKind;
+  /**
+   * 第 2 版 ctx 里没有、只有内核测试摸的登记表（settingsTabs、open 等）：测试工具把 `apply` 包进
+   * `ctx.inject` 拿（需求 0252 出入）。第 2 版的成员由加载器替插件声明，不用写。
+   */
+  readonly inject?: readonly string[];
   readonly components?: readonly string[];
+  readonly cardTypes?: Registrations['cardTypes'];
+  /** 有哪几部分，不写只有前端部分；写了 `host` 就是有后台部分，页面触发它时要请 host 带起来。 */
+  readonly parts?: readonly ('page' | 'host')[];
+  /** 第几代，不写是第 1 代：同一个插件换一代，测换代以后页面怎么跟。 */
+  readonly generation?: number;
   readonly apply: (ctx: Context) => unknown;
 }
 
-/** 照这个插件造一份最小的清单原文：测试里装一个没有 `plugin.json` 的假插件时用。 */
-export function testManifestOf(
-  id: string,
-  components: readonly string[] = [],
-): Record<string, unknown> {
-  return {
-    formatVersion: 1,
-    id,
-    version: '0.0.0',
-    name: id,
-    engines: { api: 1 },
-    contributes: { components: components.map((type) => ({ type })) },
-  };
-}
+/** 测试页面的源：测试插件的前端部分按它拼地址。 */
+export const TEST_PAGE_ORIGIN = 'http://page.test';
 
-/** 造一份插件来源，交给加载器装。只给 client-core 自己的测试用。 */
-export function testSourceOf(spec: TestPluginSpec): PluginSource {
-  const module = { inject: spec.inject, apply: spec.apply };
+/** 测试里用的 `ctx.app`：本机构建的写法，键盘按 Mac 认。 */
+export const TEST_APP: AppInfo = createClientAppInfo({
+  version: '0.0.0-alpha+test',
+  keyboardPlatform: 'mac',
+});
+
+const TEST_VERSION = '0.0.0';
+const TEST_GENERATION = 1;
+const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
+const LIST_TOPIC = wireName(pluginsContract, 'list');
+const REGISTRY_EPOCH = 'boot-1';
+const REPORT_METHOD = wireName(pluginsContract, 'reportPageStart');
+
+/** 照这个插件造一条注册表：只有前端部分，登记的组件就是 `components`。 */
+export function testRegistryEntryOf(spec: TestPluginSpec): RegistryEntry {
   return {
     id: spec.id,
-    role: spec.role ?? 'third-party',
-    manifest: testManifestOf(spec.id, spec.components),
-    load: () => Promise.resolve(module),
+    version: TEST_VERSION,
+    generation: spec.generation ?? TEST_GENERATION,
+    kind: spec.kind ?? 'personal',
+    origin: 'local',
+    page: {
+      parts: [...(spec.parts ?? ['page'])],
+      registrations: testRegistrationsOf({
+        components: (spec.components ?? []).map((type) => ({ type })),
+        cardTypes: [...(spec.cardTypes ?? [])],
+      }),
+      activation: (spec.components ?? []).map(componentCondition),
+      inject: [],
+      imports: {},
+    },
   };
 }
 
-/** 假的本机 host：握手时带一份空的插件表，测试用 {@link TestLocalHost.report} 让它报插件的状态（需求 0111）。 */
+// 加载器只替插件声明第 2 版 ctx 的成员；内核测试要摸的别的登记表在这一处经 cordis 的 inject 拿，加载器不碰（需求 0252 出入）
+function testApplyOf(spec: TestPluginSpec): (ctx: Context) => unknown {
+  const registries = spec.inject ?? [];
+  if (registries.length === 0) {
+    return spec.apply;
+  }
+  // 等里面那层 apply 跑完再算起好（它抛错也算这个插件起不来）：cordis 的 inject 回调在微任务里才跑
+  return async (ctx) => {
+    await ctx.inject([...registries], (inner) => spec.apply(inner));
+  };
+}
+
+/**
+ * 在一个没有工作台的根上提供页面上第 2 版前端 ctx 的内核成员（`app`、`components`、`cardTypes`），跟工作台起来时一样：
+ * 加载器替插件声明了它们，缺一个插件就不起。回两个登记表。
+ */
+export function provideTestPageKernel(root: Context, pluginTable: PluginTable) {
+  root.provide('app', TEST_APP);
+  return {
+    components: new ComponentRegistryService(root, pluginTable),
+    cardTypes: new CardTypeRegistryService(root, pluginTable),
+  };
+}
+
+/** 测试插件的前端部分在测试页面上的地址：跟加载器拼的是同一个。 */
+export function testPageFileUrl(entry: RegistryEntry): string {
+  const base = pluginFilesBase(TEST_HOST_ID, {
+    origin: TEST_PAGE_ORIGIN,
+    localHostId: TEST_HOST_ID,
+  });
+  if (base === undefined) {
+    throw new Error('测试 host 就是本机 host，拼得出地址');
+  }
+  return pluginFileUrl(base, entry, 'page.js');
+}
+
+/** 页面报给 host 的一次「起没起好」。 */
+export type PageStartReport = z.output<typeof pluginsContract.methods.reportPageStart.input>;
+
+/** 假的本机 host：握手时带一份空的注册表，测试用 {@link TestLocalHost.register}、`unregister` 改它。 */
 export interface TestLocalHost {
   readonly hosts: HostsService;
-  /** 假 host 那一头：看加载器发来的请求、回复。 */
+  /** 假 host 那一头：看页面发来的请求、回复。 */
   readonly peer: TestHosts['peer'];
-  /** host 报这几个插件现在的样子（一个插件整条换掉，别的不动）。 */
-  readonly report: (plugins: readonly PluginInfo[]) => void;
+  /** 注册表里加上、换掉这几条（同 id 整条换掉，别的不动）。 */
+  readonly register: (entries: readonly RegistryEntry[]) => void;
+  /** 注册表里撤掉这几个插件。 */
+  readonly unregister: (ids: readonly string[]) => void;
+  /** 页面经 `reportPageStart` 报来的结果，按先后。 */
+  readonly pageStarts: () => PageStartReport[];
+  /** 插件列表（`list` 话题）换成这几个插件（需求 0255）：第一次是开场，之后推增量。 */
+  readonly listPlugins: (plugins: readonly TestListedPlugin[]) => void;
+}
+
+/**
+ * 测试插件列表里的一个插件：页签占位要的 id、名字、状态（见 protocol 的 `PLUGIN_LIST_STATES`）；`notInstalled` 给了就是这台
+ * 主机没装的（卸载过没有、总清单里能不能装，需求 0260），不给是装着的。
+ */
+interface TestListedPlugin {
+  readonly id: string;
+  readonly name: DisplayText;
+  readonly state: PluginListState;
+  readonly notInstalled?: { readonly isUninstalled: boolean; readonly canInstall: boolean };
+  /** 起不来被自动停用的（`state` 要是 `disabled`）。 */
+  readonly isStoppedByProblem?: boolean;
+}
+
+const TEST_UNINSTALLED = { lastVersion: '0.1.0-beta', at: '2026-12-11T08:00:00.000Z' };
+
+// 别的字段照 protocol 测试数据的默认，这里只填页签占位要的 id、名字、状态、装没装
+function testMarketPluginOf(plugin: TestListedPlugin): MarketPlugin {
+  const { notInstalled, isStoppedByProblem, ...listed } = plugin;
+  const shared = {
+    ...listed,
+    categories: [],
+    kind: 'personal' as const,
+    activation: 'registered',
+    isEnabled: plugin.state !== 'disabled',
+    ...(isStoppedByProblem === true ? { disabledReason: 'problem' } : {}),
+  };
+  if (notInstalled === undefined) {
+    return testMarketPlugin(shared);
+  }
+  return testAvailablePlugin({
+    ...shared,
+    latest: notInstalled.canInstall ? testLatestPlugin() : null,
+    ...(notInstalled.isUninstalled ? { uninstalled: TEST_UNINSTALLED } : {}),
+  });
 }
 
 /** {@link createTestLocalHost} 的选项。 */
@@ -64,10 +180,7 @@ interface TestLocalHostOptions {
   readonly isSafeMode?: boolean;
 }
 
-const PLUGINS_TOPIC = 'plugins.installed';
-const PLUGINS_EPOCH = 'boot-1';
-
-/** 建一台握过手、插件表是空的假本机 host，连着 `ctx.hosts`（本机那条）。 */
+/** 建一台握过手、注册表是空的假本机 host，连着 `ctx.hosts`（本机那条）。 */
 export function createTestLocalHost(options: TestLocalHostOptions = {}): TestLocalHost {
   const { hosts, peer } = createTestHosts({
     endpoint: { ...TEST_ENDPOINT, isLocal: true },
@@ -75,59 +188,137 @@ export function createTestLocalHost(options: TestLocalHostOptions = {}): TestLoc
   });
   peer.accept({
     plugins: [],
-    pluginApi: { level: PLUGIN_API_LEVEL, min: PLUGIN_API_MIN_LEVEL },
+    pluginApi: PLUGIN_API_LEVELS,
     safeMode: options.isSafeMode ?? false,
   });
-  peer.open(PLUGINS_TOPIC, { data: { plugins: [] }, epoch: PLUGINS_EPOCH, seq: 0 });
+  peer.open(REGISTRY_TOPIC, { data: [], epoch: REGISTRY_EPOCH, seq: 0 });
+  let listSeq: number | undefined;
+  const listPlugins = (plugins: readonly TestListedPlugin[]) => {
+    const marketPlugins = plugins.map(testMarketPluginOf);
+    if (listSeq === undefined) {
+      const hostId = hosts.local()?.hostId ?? TEST_HOST_ID;
+      const data = {
+        hostId,
+        app: { version: TEST_VERSION, pluginApi: PLUGIN_API_LEVELS },
+        index: { fetchedAt: null, sequence: null, isChecking: false },
+        plugins: marketPlugins,
+        notices: [],
+      };
+      peer.open(LIST_TOPIC, { data, epoch: REGISTRY_EPOCH, seq: 0 });
+      listSeq = 0;
+      return;
+    }
+    const data = { changed: marketPlugins, removed: [] };
+    peer.event(LIST_TOPIC, { data, epoch: REGISTRY_EPOCH, prevSeq: listSeq, seq: listSeq + 1 });
+    listSeq += 1;
+  };
   let seq = 0;
+  const push = (data: { changed: readonly RegistryEntry[]; removed: readonly string[] }) => {
+    peer.event(REGISTRY_TOPIC, { data, epoch: REGISTRY_EPOCH, prevSeq: seq, seq: seq + 1 });
+    seq += 1;
+  };
   return {
     hosts,
     peer,
-    report: (plugins) => {
-      peer.event(PLUGINS_TOPIC, {
-        data: { changed: plugins, removed: [] },
-        epoch: PLUGINS_EPOCH,
-        prevSeq: seq,
-        seq: seq + 1,
-      });
-      seq += 1;
-    },
+    register: (entries) => push({ changed: entries, removed: [] }),
+    listPlugins,
+    unregister: (ids) => push({ changed: [], removed: ids }),
+    pageStarts: () =>
+      peer
+        .requests(REPORT_METHOD)
+        .map(({ input }) => pluginsContract.methods.reportPageStart.input.parse(input)),
   };
 }
 
-/** 本机 host 对一个插件的报告：测试里只关心 id、状态和角色，别的给个说得过去的值。 */
-export function testHostReport(
-  id: string,
-  state: string,
-  role: PluginRole = 'third-party',
-): PluginInfo {
-  return {
-    id,
-    name: id,
-    version: TEST_APP.version,
-    role,
-    state,
-    hasClient: true,
-    hasHost: false,
-    components: [],
-    diagnostics: [],
-    failures: 0,
-  };
+/** {@link createTestPageLoader} 要的：装在哪个根上、插件表、连着的假本机 host。 */
+interface TestPageLoaderParts {
+  readonly root: Context;
+  readonly pluginTable: PluginTable;
+  readonly host: TestLocalHost;
 }
 
-/** 一个只有身份表和加载器的根上下文，加载器连着一台假本机 host：登记表由调用方建，构造时把 `roster` 交给它们。 */
-export function createTestPlugins() {
-  const root = new RootContext();
-  const roster = new PluginRoster();
-  const host = createTestLocalHost({ root });
-  const plugins = new InstalledPluginsService(root, { roster, app: TEST_APP });
-  // 「卸掉」一个插件就是让假 host 报它停用，等页面把它的前端半停完
+/**
+ * 在 `root` 上起页面的插件加载器和触发器，连着假本机 host。装一个测试插件就是让假 host 的注册表里多一条、再触发它，加载器照常
+ * 按地址 import（测试的 import 查表、都取得到），跟页面同一条路；回来的函数把它从注册表撤掉、等页面把它的前端部分停完。
+ */
+export function createTestPageLoader(parts: TestPageLoaderParts) {
+  const modules = new Map<string, unknown>();
+  const importModule = (url: string): Promise<unknown> =>
+    modules.has(url)
+      ? Promise.resolve(modules.get(url))
+      : Promise.reject(new Error(`测试页面上没有 ${url}`));
+  const { activator } = startPagePlugins(parts.root, {
+    pluginTable: parts.pluginTable,
+    importModule,
+    isReachable: (url) => Promise.resolve(modules.has(url)),
+    afterDelay: () => () => undefined,
+    origin: TEST_PAGE_ORIGIN,
+    isUserGesture: () => false,
+  });
+  // 放进假 host 的注册表，页面上备好它的前端部分；不触发
+  const place = async (spec: TestPluginSpec): Promise<void> => {
+    const entry = testRegistryEntryOf(spec);
+    modules.set(testPageFileUrl(entry), { apply: testApplyOf(spec) });
+    parts.host.register([entry]);
+    await activator.whenSettled();
+  };
   const install = async (spec: TestPluginSpec): Promise<() => Promise<void>> => {
-    await plugins.install([testSourceOf(spec)]);
+    await place(spec);
+    await activator.activate(spec.id);
     return async () => {
-      host.report([testHostReport(spec.id, 'disabled', spec.role)]);
-      await plugins.whenReconciled();
+      parts.host.unregister([spec.id]);
+      await activator.whenSettled();
     };
   };
-  return { root, roster, plugins, host, install };
+  return { activator, place, install };
+}
+
+/**
+ * 一个只有身份表、第 2 版前端 ctx 的内核成员和加载器的根上下文，加载器连着一台假本机 host：别的登记表由调用方建，构造时把
+ * `pluginTable` 交给它们。
+ */
+export function createTestPlugins() {
+  const root = new RootContext();
+  const pluginTable = new PluginTable();
+  const kernel = provideTestPageKernel(root, pluginTable);
+  const host = createTestLocalHost({ root });
+  return {
+    root,
+    pluginTable,
+    host,
+    ...kernel,
+    ...createTestPageLoader({ root, pluginTable, host }),
+  };
+}
+
+/**
+ * 不经注册表、直接在 `root` 上起一个测试插件，身份照页面加载器的做法挂在外层 fiber 上；回 `apply` 拿到的上下文。
+ * 只看「按插件身份核什么」的测试用（配置、状态的权限），加载器本身由 page-loader.test.ts 管。
+ */
+export function startTestPlugin(
+  root: Context,
+  pluginTable: PluginTable,
+  spec: TestPluginSpec,
+): Promise<Context> {
+  const started = Promise.withResolvers<Context>();
+  root.plugin({
+    name: spec.id,
+    apply(outer: Context) {
+      pluginTable.attach(outer.fiber, {
+        id: spec.id,
+        kind: spec.kind ?? 'personal',
+        version: TEST_VERSION,
+        components: [...(spec.components ?? [])],
+        cardTypes: (spec.cardTypes ?? []).map(({ id }) => id),
+      });
+      outer.plugin({
+        inject: [...(spec.inject ?? [])],
+        apply(ctx: Context) {
+          started.resolve(ctx);
+          return spec.apply(ctx);
+        },
+      });
+    },
+  });
+  return started.promise;
 }

@@ -5,12 +5,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./app-update-install": "./src/updates/app-update-install.ts",
-    "./release-signing": "./src/updates/release-signing.ts"
+    "./release-signing": "./src/updates/release-signing.ts",
+    "./plugin-package": "./src/plugins/package/plugin-package.ts",
+    "./test-services": "./src/testing/test-services.ts",
+    "./place-package": "./src/plugins/store/testing/place-package.ts"
   },
   "dependencies": {
-    "@cordisjs/fs": "workspace:*",
-    "@cordisjs/fs-node": "workspace:*",
-    "@cordisjs/loader": "workspace:*",
     "@openatelier/config": "workspace:*",
     "@openatelier/protocol": "workspace:*",
     "@openatelier/sdk": "workspace:*",
@@ -21,7 +21,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cordisjs/hmr": "workspace:*",
     "@types/ws": "^8.18.2"
   }
 }

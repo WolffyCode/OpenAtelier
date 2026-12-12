@@ -1,453 +1,567 @@
-// 「插件」页签的组件测试：真的加载器和假本机 host 接真的模型，把列表和详情画出来核对（需求 0111）
+// 「插件」页签的视图测试（需求 0257）：真插件市场服务连着假本机 host，点界面、看假 host 收到什么
 import '@openatelier/ui/theme.css';
-import type { Locale } from '@openatelier/sdk';
 import {
-  createMemoryConfig,
+  fsContract,
+  wireName,
+  type ConfirmCard,
+  type MarketPlugin,
+  type PluginList,
+} from '@openatelier/protocol';
+import {
+  testAvailablePlugin,
+  testConfirmCard,
+  testLatestPlugin,
+  testMarketPlugin,
+  testPluginList,
+} from '@openatelier/protocol/testing';
+import {
+  createRecordingClipboard,
   createRecordingOpen,
-  createTestInstalledPlugins,
   createTestModel,
-  testHostReport,
-  testManifestOf,
 } from '@openatelier/testkit';
-import { SettingsNextProvider } from '@openatelier/ui';
-import { act } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { pluginDetailModel, pluginsListModel } from '../models/plugins.ts';
+import {
+  PLUGIN_STEP_KIND,
+  pluginDetailModel,
+  pluginLogModel,
+  pluginsListModel,
+  pluginStepModel,
+} from '../models/plugins.ts';
+import { connectedPluginMarket } from '../models/testing.ts';
 import { PluginDetailView } from './plugin-detail-view.tsx';
-import { PluginsListView } from './plugins-view.tsx';
+import { PluginLogView } from './plugin-log-view.tsx';
+import { PluginStepView } from './plugin-step-view.tsx';
+import { PluginsListView } from './plugins-list-view.tsx';
 import { mountView, viewProps } from './view-testing.tsx';
 
-const BOARD = 'alice.board';
-const DETAIL_KIND = 'openatelier.settings/plugin-detail';
-const ENGINE = 'openatelier.engine';
-const BROKEN = 'alice.broken';
-const FUTURE = 'alice.future';
-const BOARD_NAME = '看板';
-// 页面装一个看板插件；本机 host 报看板、只有后台半的引擎、一个后台起不来的、一个要的接口级别比本机高的
-async function setUp(options: { readonly isSafeMode?: boolean } = {}) {
-  const plugins = createTestInstalledPlugins(options);
-  await plugins.install([
-    {
-      manifest: {
-        ...testManifestOf(BOARD, ['alice.board/board']),
-        name: BOARD_NAME,
-        icon: 'kanban',
-      },
-      module: { inject: ['self'], apply: () => undefined },
-    },
-  ]);
-  plugins.report([
-    testHostReport(BOARD, 'running'),
-    { ...testHostReport(ENGINE, 'running', 'system'), name: '引擎', hasClient: false },
-    {
-      ...testHostReport(BROKEN, 'failed'),
-      name: '坏插件',
-      failures: 3,
-      diagnostics: [{ code: 'apply-failed', params: { message: '后台起不来' } }],
-    },
-    {
-      ...testHostReport(FUTURE, 'incompatible'),
-      name: '未来的插件',
-      diagnostics: [{ code: 'api-too-new', params: { required: 4, available: 1 } }],
-    },
-  ]);
-  const { open, requests } = createRecordingOpen();
-  const config = createMemoryConfig();
-  const services = {
-    installedPlugins: plugins.installedPlugins,
-    hosts: plugins.hosts,
-    app: plugins.app,
-    config,
-    open,
-  };
-  return { plugins, requests, services, config };
+const AT = '2026-12-11T08:00:00.000Z';
+const METHOD = 'openatelier.shell/plugins.';
+const LATEST = testLatestPlugin({
+  size: 2048,
+  changes: [{ version: '0.2.0-beta', title: 'feat: 多一个徽章', commit: 'aaaaaaaa' }],
+});
+
+// 只在真点击派发的那一下里算「亲手点」：捕获阶段一开始记上，冒泡到 window 时（React 的处理都跑完了）抹掉。await 以后才发的
+// 请求就不算——比软件里「1 秒以内」更严，正好测出哪个命令没有先同步发请求
+let isClicking = false;
+window.addEventListener('click', () => (isClicking = true), { capture: true });
+window.addEventListener('click', () => (isClicking = false));
+const isUserGesture = (): boolean => isClicking;
+
+function connect(list: PluginList, cards: readonly ConfirmCard[] = []) {
+  return connectedPluginMarket(list, cards, { isUserGesture });
 }
 
-async function showList(options: { readonly isSafeMode?: boolean } = {}, locale?: Locale) {
-  const set = await setUp(options);
-  const model = await createTestModel(pluginsListModel, {}, set.services);
-  mountView(<PluginsListView {...viewProps(model)} />, { locale });
-  return { ...set, model };
-}
+const SERVICE = testMarketPlugin({
+  id: 'openatelier.demo-service',
+  name: '演示服务',
+  kind: 'system',
+  hasHost: true,
+  latest: LATEST,
+});
+const CARD = testAvailablePlugin({
+  id: 'openatelier.demo-card',
+  name: '演示卡',
+  categories: ['cards'],
+  latest: LATEST,
+});
+const GREETER = testMarketPlugin({
+  id: 'tester.greeter-new',
+  name: '新的打招呼',
+  kind: 'personal',
+  origin: 'local',
+  author: 'mira',
+});
 
-async function showDetail(
-  id: string,
-  locale?: Locale,
-  options: { readonly isSafeMode?: boolean } = {},
+async function showList(
+  plugins: readonly MarketPlugin[],
+  extra: Parameters<typeof testPluginList>[0] = {},
 ) {
-  const set = await setUp(options);
-  const model = await createTestModel(pluginDetailModel, { id }, set.services);
-  mountView(<PluginDetailView {...viewProps(model)} />, { locale });
-  return { ...set, model };
-}
-
-// 右边开着的详情是看板的：选中的是它那一行
-function isTarget(target: unknown): boolean {
-  return typeof target === 'object' && target !== null && Reflect.get(target, 'id') === BOARD;
-}
-
-const boxShadowOf = (element: Element): string => getComputedStyle(element).boxShadow;
-
-// 提示条的描边是「令牌色 32% 混透明」，这里用同样的写法算出这个令牌在这一页上的样子
-function ringOf(token: string): string {
-  const probe = document.body.appendChild(document.createElement('i'));
-  probe.style.boxShadow = `inset 0 0 0 1px color-mix(in srgb, var(${token}) 32%, transparent)`;
-  const value = getComputedStyle(probe).boxShadow;
-  probe.remove();
-  return value;
-}
-
-const switchOf = (name: string) => page.getByRole('switch', { name: `启用或停用「${name}」` });
-
-describe('「已安装」列表', () => {
-  test('每个插件一行：名字、版本号和通道小标、角色、状态；卡顶写个数和软件版本', async () => {
-    await showList();
-    await expect.element(page.getByRole('heading', { name: '已安装' })).toBeVisible();
-    await expect.element(page.getByText('4 个 · 软件 0.0.0-alpha+test')).toBeVisible();
-    await expect.element(page.getByText(BOARD_NAME, { exact: true })).toBeVisible();
-    await expect.element(page.getByText('0.0.0', { exact: true }).first()).toBeVisible();
-    await expect.element(page.getByText('alpha', { exact: true }).first()).toBeVisible();
-    await expect.element(page.getByText('第三方').first()).toBeVisible();
-    await expect.element(page.getByText('系统', { exact: true })).toBeVisible();
-    await expect.element(page.getByText('运行中').first()).toBeVisible();
-    await expect.element(page.getByText('失败', { exact: true })).toBeVisible();
-    await expect.element(page.getByText('不兼容', { exact: true })).toBeVisible();
-  });
-
-  test('系统插件没有开关，写「锁定」；第三方的开关显示配置里的值：写了停用就是关的，状态写已停用', async () => {
-    const { plugins, config } = await showList();
-    await expect.element(page.getByText('锁定')).toBeVisible();
-    expect(page.getByRole('switch').elements()).toHaveLength(3);
-    await expect.element(switchOf(BOARD_NAME)).toHaveAttribute('aria-checked', 'true');
-    act(() => config.write('plugins', { plugins: { [BOARD]: { enabled: false } } }));
-    act(() => plugins.report([testHostReport(BOARD, 'disabled')]));
-    await expect.element(switchOf(BOARD_NAME)).toHaveAttribute('aria-checked', 'false');
-    await expect.element(page.getByText('已停用', { exact: true })).toBeVisible();
-  });
-
-  test('点开关：经本机 host 的 plugins.setEnabled，不自己改状态', async () => {
-    const { plugins } = await showList();
-    await userEvent.click(switchOf(BOARD_NAME));
-    await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
-    expect(plugins.peer.requests('plugins.setEnabled')[0]).toMatchObject({
-      input: { id: BOARD, enabled: false },
-    });
-    await expect.element(switchOf(BOARD_NAME)).toHaveAttribute('aria-checked', 'true');
-  });
-
-  test('没成功：卡顶写是哪个插件、为什么，用字典里的话，不原样搬 host 回的话', async () => {
-    const { plugins } = await showList();
-    await userEvent.click(switchOf(BOARD_NAME));
-    await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
-    plugins.peer.reply('plugins.setEnabled', { error: { code: 'CONFLICT', message: '先别停' } });
-    await expect
-      .element(page.getByRole('alert').getByText(`「${BOARD_NAME}」没成功：系统插件不能停用。`))
-      .toBeVisible();
-    expect(page.getByText('先别停').elements()).toHaveLength(0);
-  });
-
-  test('没成功的原因在英文界面也是英文：host 回的中文不冒出来', async () => {
-    const { plugins } = await showList({}, 'en');
-    await userEvent.click(page.getByRole('switch', { name: `Turn “${BOARD_NAME}” on or off` }));
-    await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
-    plugins.peer.reply('plugins.setEnabled', {
-      error: { code: 'NOT_FOUND', message: '这台 host 上没有插件 alice.board' },
-    });
-    await expect
-      .element(
-        page
-          .getByRole('alert')
-          .getByText(`“${BOARD_NAME}” didn’t work: The host doesn’t have this plugin.`),
-      )
-      .toBeVisible();
-    expect(page.getByText('这台 host 上没有插件').elements()).toHaveLength(0);
-  });
-
-  test('安全模式：卡顶说开关的改动下次正常启动后生效；第三方的开关点得动，显示配置里的值', async () => {
-    const { plugins, config } = await showList({ isSafeMode: true });
-    act(() => plugins.report([testHostReport(BOARD, 'safe-mode')]));
-    await expect
-      .element(
-        page
-          .getByRole('alert')
-          .getByText('安全模式：第三方插件没有启动，开关的改动下次正常启动后生效'),
-      )
-      .toBeVisible();
-    await expect.element(switchOf(BOARD_NAME)).toBeEnabled();
-    await expect.element(switchOf(BOARD_NAME)).toHaveAttribute('aria-checked', 'true');
-    await expect.element(page.getByText('安全模式', { exact: true })).toBeVisible();
-    act(() => config.write('plugins', { plugins: { [BOARD]: { enabled: false } } }));
-    await expect.element(switchOf(BOARD_NAME)).toHaveAttribute('aria-checked', 'false');
-    await userEvent.click(switchOf(BOARD_NAME));
-    await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
-    expect(plugins.peer.requests('plugins.setEnabled')[0]).toMatchObject({
-      input: { id: BOARD, enabled: true },
-    });
-  });
-
-  test('不兼容的插件：开关显示配置里的值，不是按状态推；点了改配置，状态还是不兼容', async () => {
-    const { plugins, config } = await showList();
-    await expect.element(switchOf('未来的插件')).toHaveAttribute('aria-checked', 'true');
-    await userEvent.click(switchOf('未来的插件'));
-    await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
-    expect(plugins.peer.requests('plugins.setEnabled')[0]).toMatchObject({
-      input: { id: FUTURE, enabled: false },
-    });
-    act(() => config.write('plugins', { plugins: { [FUTURE]: { enabled: false } } }));
-    await expect.element(switchOf('未来的插件')).toHaveAttribute('aria-checked', 'false');
-    await expect.element(page.getByText('不兼容', { exact: true })).toBeVisible();
-  });
-
-  test('host 断线：卡顶说没连上、开关都灰着，列表还是断开前最后的状态', async () => {
-    const { plugins } = await showList();
-    expect(page.getByText('没连上本机 host').elements()).toHaveLength(0);
-    act(() => plugins.peer.socket().drop());
-    await expect
-      .element(page.getByRole('alert').getByText(/^没连上本机 host，开关暂时不能用/))
-      .toBeVisible();
-    await expect.element(switchOf(BOARD_NAME)).toBeDisabled();
-    await expect.element(page.getByText('运行中').first()).toBeVisible();
-  });
-
-  test('host 不管的插件（页面独有的）：开关灰着，不让点出「没有这个插件」', async () => {
-    const { plugins } = await showList();
-    await plugins.install([
-      {
-        manifest: { ...testManifestOf('alice.solo', []), name: '独有的' },
-        module: { inject: ['self'], apply: () => undefined },
-      },
-    ]);
-    await expect.element(switchOf('独有的')).toBeDisabled();
-    await expect.element(switchOf(BOARD_NAME)).toBeEnabled();
-  });
-
-  test('点一行：往右开它的详情', async () => {
-    const { requests } = await showList();
-    await userEvent.click(page.getByRole('button', { name: new RegExp(`^${BOARD_NAME}`) }));
-    expect(requests).toEqual([
-      { kind: 'openatelier.settings/plugin-detail', target: { id: BOARD } },
-    ]);
-  });
-
-  test.each(['constructor', 'toString'])(
-    'host 报的状态叫 %s：当成不认识的，不把原型上的函数当成颜色的类名',
-    async (state) => {
-      const { plugins } = await showList();
-      act(() => plugins.report([testHostReport('bob.odd', state)]));
-      const label = page.getByText(`未知（${state}）`);
-      await expect.element(label).toBeVisible();
-      expect(label.element().className).not.toMatch(/function|Object|native/);
-    },
+  const connected = await connect(testPluginList({ plugins: [...plugins], ...extra }));
+  const { open, requests } = createRecordingOpen();
+  const model = await createTestModel(
+    pluginsListModel,
+    {},
+    { pluginMarket: connected.market, open, hosts: connected.hosts },
   );
+  mountView(<PluginsListView {...viewProps(model)} />);
+  return { ...connected, model, requests };
+}
 
-  test('选中的那一行底色铺满整行：状态和开关也在里面，跟悬停的底色一致', async () => {
-    const set = await setUp();
-    const model = await createTestModel(pluginsListModel, {}, set.services);
-    mountView(
-      <SettingsNextProvider isOpenNext={(kind, target) => kind === DETAIL_KIND && isTarget(target)}>
-        <PluginsListView {...viewProps(model)} />
-      </SettingsNextProvider>,
+describe('列表卡：已安装和插件市场（需求 0257）', () => {
+  test('已安装分组：系统插件写「装了 1 个，共 1 个」，个人插件写作者；卡上的开关、「一直开着」', async () => {
+    await showList([SERVICE, CARD, GREETER]);
+    await expect.element(page.getByText('装了 1 个，共 1 个')).toBeVisible();
+    await expect.element(page.getByText('mira · 个人插件')).toBeVisible();
+    await expect.element(page.getByText('🔒 一直开着')).toBeVisible();
+    await expect.element(page.getByRole('switch', { name: '启用「新的打招呼」' })).toBeVisible();
+    // 没装的演示卡不在已安装里
+    await expect.element(page.getByRole('button', { name: '演示卡' })).not.toBeInTheDocument();
+  });
+
+  test('切到插件市场：列出总清单里的；搜 id 筛出一个，写「1 个（共 2 个）」；点「安装」发 install、回来的操作 id 往右开步骤卡', async () => {
+    const { peer, requests } = await showList([SERVICE, CARD]);
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await userEvent.fill(page.getByRole('searchbox', { name: '找插件' }), 'demo-card');
+    await expect.element(page.getByText('1 个（共 2 个）')).toBeVisible();
+    await userEvent.click(page.getByRole('button', { name: '安装' }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}install`)).toHaveLength(1));
+    expect(peer.reply(`${METHOD}install`, { output: { operationId: 'op-1' } }).input).toEqual({
+      ids: [CARD.id],
+    });
+    await vi.waitFor(() =>
+      expect(requests).toContainEqual(
+        expect.objectContaining({
+          kind: PLUGIN_STEP_KIND,
+          target: {
+            flow: 'market',
+            operationId: 'op-1',
+            retry: { action: 'install', ids: [CARD.id] },
+          },
+        }),
+      ),
     );
-    const switchElement = switchOf(BOARD_NAME);
-    await expect.element(switchElement).toBeVisible();
-    const row = switchElement.element().closest('[class*="row"]');
-    if (row === null) {
-      throw new Error('找不到开关所在的那一行');
-    }
-    const probe = document.body.appendChild(document.createElement('i'));
-    probe.style.backgroundColor = 'var(--oa-current-item)';
-    const current = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    expect(getComputedStyle(row).backgroundColor).toBe(current);
   });
 
-  test('不认识的状态、角色显示「未知（值）」，不当成系统插件', async () => {
-    const { plugins } = await showList();
-    act(() => plugins.report([{ ...testHostReport('bob.odd', 'upgrading'), role: 'partner' }]));
-    await expect.element(page.getByText('未知（upgrading）')).toBeVisible();
-    await expect.element(page.getByText('未知（partner）')).toBeVisible();
+  test('筛「个人插件」：写这一版要从本地导入，带「从本地导入…」；从没拉到过总清单写明', async () => {
+    await showList([SERVICE], { index: { fetchedAt: null, sequence: null, isChecking: false } });
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await expect.element(page.getByText(/还没拉到过总更新清单/u)).toBeVisible();
+    await userEvent.selectOptions(page.getByRole('combobox', { name: '类别' }), 'personal');
+    await expect.element(page.getByText(/这一版个人插件要从本地导入/u)).toBeVisible();
   });
 
-  test('英文界面：文案走字典', async () => {
-    await showList({ isSafeMode: true }, 'en');
-    await expect.element(page.getByRole('heading', { name: 'Installed' })).toBeVisible();
+  test('提示：起不来停用的红条写插件名和原因，带出路；点「×」发 dismissNotice；认不出的码原样写', async () => {
+    const notices = [
+      {
+        id: 'n1',
+        pluginId: GREETER.id,
+        problem: {
+          code: 'disabled-by-problem',
+          params: { cause: 'apply-failed', version: '0.1.0' },
+          at: AT,
+        },
+      },
+      { id: 'n2', problem: { code: 'brand-new-code', params: { x: 1 }, at: AT } },
+    ];
+    const { peer } = await showList([GREETER], { notices });
+    await expect
+      .element(page.getByText('新的打招呼 0.1.0 有问题，已停用：启动时出错'))
+      .toBeVisible();
+    await expect.element(page.getByText('brand-new-code（x=1）')).toBeVisible();
+    await userEvent.click(page.getByRole('button', { name: '关掉这条提示' }).first());
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}dismissNotice`)).toHaveLength(1));
+  });
+
+  test('文件被改过（需求 0260 一审 M1、S1）：换回上一个的系统插件、没加载的插件，原因写成完整的一句、只写一次，不留空括号', async () => {
+    const tampered = { reason: 'file-hash', file: 'host.js' };
+    const notices = [
+      {
+        id: 'n1',
+        pluginId: SERVICE.id,
+        problem: {
+          code: 'fallback',
+          params: { ...tampered, bad: '0.2.0-beta', now: 'previous', cause: 'files-tampered' },
+          at: AT,
+        },
+      },
+      {
+        id: 'n2',
+        pluginId: GREETER.id,
+        problem: {
+          code: 'damaged',
+          params: { ...tampered, version: '0.1.0', cause: 'files-tampered' },
+          at: AT,
+        },
+      },
+    ];
+    await showList([SERVICE, GREETER], { notices });
     await expect
       .element(
         page.getByText(
-          'Safe mode: third-party plugins are not running. Switch changes take effect after the next normal start.',
+          '演示服务 0.2.0-beta 起不来，已经换回上一个版本：版本目录里的文件被改过（file-hash host.js），没加载',
         ),
       )
       .toBeVisible();
-    await expect.element(page.getByText('Locked')).toBeVisible();
-  });
-});
-
-describe('插件的详情卡', () => {
-  test('版本、接口级别、会加的东西、用到的服务、来源；没有数据的行不画', async () => {
-    await showDetail(BOARD);
-    await expect.element(page.getByRole('heading', { name: BOARD_NAME })).toBeVisible();
-    await expect.element(page.getByText(BOARD, { exact: true })).toBeVisible();
-    await expect.element(page.getByText('版本', { exact: true })).toBeVisible();
-    await expect.element(page.getByText('要第 1 级，本机第 1 级')).toBeVisible();
-    await expect.element(page.getByText('组件 1')).toBeVisible();
-    await expect.element(page.getByText('读插件自己的 id 和版本')).toBeVisible();
-    await expect.element(page.getByText('本地', { exact: true })).toBeVisible();
-    expect(page.getByText('出厂版本').elements()).toHaveLength(0);
-  });
-
-  test('只有后台半的插件：没有接口级别和会加的东西，来源写出厂', async () => {
-    await showDetail(ENGINE);
-    await expect.element(page.getByText('出厂', { exact: true })).toBeVisible();
-    expect(page.getByText('插件接口', { exact: true }).elements()).toHaveLength(0);
-    expect(page.getByText('会加的东西').elements()).toHaveLength(0);
-    expect(page.getByRole('button', { name: '停用' }).elements()).toHaveLength(0);
-  });
-
-  test('失败：顶上写原因、连续失败几次、不再自动重试', async () => {
-    await showDetail(BROKEN);
-    const alert = page.getByRole('alert');
-    await expect.element(alert.getByText('起不来：后台起不来')).toBeVisible();
-    await expect.element(alert.getByText('已经连续失败 3 次。')).toBeVisible();
-    await expect
-      .element(alert.getByText('本次运行不再自动重试，点「重新加载」再试。'))
-      .toBeVisible();
-  });
-
-  test('不兼容：顶上写要第几级、本机第几级', async () => {
-    await showDetail(FUTURE);
     await expect
       .element(
-        page.getByRole('alert').getByText('要第 4 级，本机第 1 级。更新软件以后会自动用上。'),
+        page.getByText('新的打招呼 0.1.0：版本目录里的文件被改过（file-hash host.js），没加载'),
       )
       .toBeVisible();
+    expect(page.getByText(/（）/u).elements()).toEqual([]);
   });
 
-  test('停用着：顶上说已停用，按钮是「启用」，重新加载灰着', async () => {
-    const { plugins, config } = await showDetail(BOARD);
-    act(() => config.write('plugins', { plugins: { [BOARD]: { enabled: false } } }));
-    act(() => plugins.report([testHostReport(BOARD, 'disabled')]));
-    await expect.element(page.getByRole('alert').getByText(/已停用。/)).toBeVisible();
-    await expect.element(page.getByRole('button', { name: '启用' })).toBeEnabled();
-    await expect.element(page.getByRole('button', { name: '重新加载' })).toBeDisabled();
-  });
-
-  test('两边的状态不一样：多写一行前端和 host 各自的状态', async () => {
-    const { plugins } = await showDetail(BOARD);
-    act(() => plugins.report([testHostReport(BOARD, 'failed')]));
-    await expect.element(page.getByText('前端：运行中 · host：失败')).toBeVisible();
-  });
-
-  test('点停用、重新加载：经本机 host', async () => {
-    const { plugins } = await showDetail(BOARD);
-    await userEvent.click(page.getByRole('button', { name: '停用' }));
-    await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
-    plugins.peer.reply('plugins.setEnabled', { output: {} });
-    await userEvent.click(page.getByRole('button', { name: '重新加载' }));
-    await vi.waitFor(() => expect(plugins.peer.requests('plugins.reload')).toHaveLength(1));
-  });
-
-  test('失败的提示是红的（危险色令牌）', async () => {
-    await showDetail(BROKEN);
-    expect(boxShadowOf(page.getByRole('alert').first().element())).toBe(ringOf('--oa-danger'));
-  });
-
-  test('不兼容的提示是橙的（提醒色令牌）：跟失败一眼分得出', async () => {
-    await showDetail(FUTURE);
-    expect(boxShadowOf(page.getByRole('alert').first().element())).toBe(ringOf('--oa-warning'));
-  });
-
-  test('等服务但没有记下是哪个：也写一句没有记下原因，不让提示只剩标题', async () => {
-    const { plugins } = await showDetail(BOARD);
-    act(() => plugins.report([testHostReport(BOARD, 'waiting')]));
-    const alert = page.getByRole('alert');
-    await expect.element(alert.getByText('还在等它要的服务。')).toBeVisible();
-    await expect.element(alert.getByText('没有记下原因。')).toBeVisible();
-  });
-
-  test('安全模式下的第三方插件：按钮按配置里的值写「停用」或「启用」，点了改配置；重新加载灰着，旁边写为什么', async () => {
-    const { plugins, config } = await showDetail(BOARD, undefined, { isSafeMode: true });
-    act(() => plugins.report([testHostReport(BOARD, 'safe-mode')]));
-    await expect.element(page.getByRole('button', { name: '停用' })).toBeEnabled();
-    await expect.element(page.getByRole('button', { name: '重新加载' })).toBeDisabled();
-    await expect
-      .element(page.getByText('安全模式下第三方插件不启动', { exact: true }))
-      .toBeVisible();
-    act(() => config.write('plugins', { plugins: { [BOARD]: { enabled: false } } }));
-    await expect.element(page.getByRole('button', { name: '启用' })).toBeEnabled();
-    await userEvent.click(page.getByRole('button', { name: '启用' }));
-    await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
-    expect(plugins.peer.requests('plugins.setEnabled')[0]).toMatchObject({
-      input: { id: BOARD, enabled: true },
+  test('有新版本：顶上「全部更新（1）」和蓝条；点「全部更新」带上能更新的那几个', async () => {
+    const { peer } = await showList([{ ...SERVICE, hasUpdate: true, latest: LATEST }]);
+    await expect.element(page.getByText('打开这一页时查过了：1 个插件有新版本')).toBeVisible();
+    await userEvent.click(page.getByRole('button', { name: '全部更新（1）' }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}update`)).toHaveLength(1));
+    expect(peer.reply(`${METHOD}update`, { output: { operationId: 'op-2' } }).input).toEqual({
+      ids: [SERVICE.id],
     });
   });
 
-  test.each([
-    ['disabled', '已停用，启用后才能重新加载'],
-    ['safe-mode', '安全模式下第三方插件不启动'],
-    ['incompatible', '跟这个版本的软件不兼容，重新加载没有用'],
-    ['not-installed', '插件没装上，重新加载没有用，原因见上面的提示'],
-  ] as const)('重新加载灰掉的原因 %s：按钮旁写「%s」', async (block, note) => {
-    const { plugins, config } = await showDetail(BOARD);
-    if (block === 'disabled') {
-      act(() => config.write('plugins', { plugins: { [BOARD]: { enabled: false } } }));
-    } else if (block === 'not-installed') {
-      act(() => plugins.report([{ ...testHostReport(BOARD, 'failed'), failures: 0 }]));
-    } else {
-      act(() => plugins.report([testHostReport(BOARD, block)]));
+  test('手势：点「安装」在点的那一下里发出去；不在点击里发（反例）被拒，写「这一步要你亲手点」，host 什么都没收到', async () => {
+    const { peer, model } = await showList([SERVICE, CARD]);
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await model.dispatch('runCardAction', { id: CARD.id });
+    await expect.element(page.getByText('这一步要你亲手点')).toBeVisible();
+    expect(peer.requests(`${METHOD}install`)).toHaveLength(0);
+    await userEvent.click(page.getByRole('button', { name: '安装' }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}install`)).toHaveLength(1));
+  });
+
+  test('连不上：黄条写「连不上」和上次拉到的时间，列表照旧，「安装」灰着', async () => {
+    const offline = { fetchedAt: AT, sequence: 1, isChecking: false, error: { kind: 'network' } };
+    await showList([SERVICE, CARD], { index: offline });
+    await expect.element(page.getByText(/连不上，先用上次拉到的清单/u)).toBeVisible();
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await expect.element(page.getByRole('button', { name: '安装' })).toBeDisabled();
+  });
+
+  test('连不上：「全部更新（1）」灰着，直接发 updateAll 也不发到 host', async () => {
+    const offline = { fetchedAt: AT, sequence: 1, isChecking: false, error: { kind: 'network' } };
+    const updatable = { ...SERVICE, hasUpdate: true, latest: LATEST };
+    const { peer, model } = await showList([updatable], { index: offline });
+    await expect.element(page.getByRole('button', { name: '全部更新（1）' })).toBeDisabled();
+    await model.dispatch('updateAll', {});
+    expect(peer.requests(`${METHOD}update`)).toHaveLength(0);
+  });
+
+  test('从没拉到过又连不上：黄条换一句，不留空括号', async () => {
+    const never = {
+      fetchedAt: null,
+      sequence: null,
+      isChecking: false,
+      error: { kind: 'network' },
+    };
+    await showList([SERVICE], { index: never });
+    await expect.element(page.getByText('连不上，还没拉到过总更新清单')).toBeVisible();
+  });
+
+  test('打开页签时从没拉到过：只自己查一次（建好、显示挨着来也不连发）', async () => {
+    const never = { fetchedAt: null, sequence: null, isChecking: false };
+    const { peer, model } = await showList([SERVICE], { index: never });
+    model.activate();
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}check`)).toHaveLength(1));
+    model.activate();
+    expect(peer.requests(`${METHOD}check`)).toHaveLength(1);
+  });
+
+  test('关开关：有卡片种类的先在卡下面展开说影响，点「停用」才发 setEnabled；没影响的直接发', async () => {
+    const withCards = testMarketPlugin({
+      id: 'tester.cards',
+      name: '有卡的',
+      contributes: {
+        cardTypes: ['x'],
+        commands: 0,
+        services: [],
+        extensionPoints: [],
+        extensions: {},
+      },
+    });
+    const { peer } = await showList([withCards, GREETER]);
+    await userEvent.click(page.getByRole('switch', { name: '启用「有卡的」' }));
+    await expect.element(page.getByText(/画布上它的卡变成「需要插件（已停用）」/u)).toBeVisible();
+    expect(peer.requests(`${METHOD}setEnabled`)).toHaveLength(0);
+    await userEvent.click(page.getByRole('button', { name: '停用', exact: true }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}setEnabled`)).toHaveLength(1));
+    expect(peer.reply(`${METHOD}setEnabled`, { output: {} }).input).toEqual({
+      id: 'tester.cards',
+      enabled: false,
+    });
+    await userEvent.click(page.getByRole('switch', { name: '启用「新的打招呼」' }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}setEnabled`)).toHaveLength(1));
+  });
+
+  test('以前装过的个人插件：市场里「不再显示」发 dismissUninstalled', async () => {
+    const former = testAvailablePlugin({
+      id: 'tester.old',
+      name: '旧的',
+      kind: 'personal',
+      latest: null,
+      uninstalled: { lastVersion: '0.1.0', at: AT },
+    });
+    const { peer } = await showList([former]);
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await userEvent.click(page.getByRole('button', { name: '不再显示' }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}dismissUninstalled`)).toHaveLength(1));
+  });
+});
+
+async function showStep(card: ConfirmCard, flow: 'market' | 'import' = 'market') {
+  const plugin = testMarketPlugin({
+    operation: { id: card.operationId, kind: 'awaiting-confirm', cardId: card.id },
+  });
+  const connected = await connect(testPluginList({ plugins: [plugin] }), [card]);
+  const model = await createTestModel(
+    pluginStepModel,
+    { flow, operationId: card.operationId, retry: null },
+    { pluginMarket: connected.market, open: createRecordingOpen().open },
+  );
+  mountView(<PluginStepView {...viewProps(model)} />);
+  return { ...connected, model };
+}
+
+const [BASE_ITEM] = testConfirmCard().items;
+const PLACES_METHOD = wireName(fsContract, 'places');
+const DOWNLOADS = '/用户/我 的/下载';
+
+describe('从本地导入的路径框（需求 0260：默认值晚到跟输入拼在一起的偶发）', () => {
+  test('点「从本地导入…」：先问主机的「下载」目录，回来以后才开卡，起始路径作为卡的参数带进去', async () => {
+    const { peer, requests } = await showList([SERVICE]);
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await userEvent.selectOptions(page.getByRole('combobox', { name: '类别' }), 'personal');
+    await userEvent.click(page.getByRole('button', { name: '从本地导入…' }).first());
+    await vi.waitFor(() => expect(peer.requests(PLACES_METHOD)).toHaveLength(1));
+    expect(requests).toEqual([]);
+    peer.reply(PLACES_METHOD, {
+      output: {
+        favorites: [],
+        locations: [],
+        tags: [],
+        known: { home: '/用户/我 的', desktop: null, documents: null, downloads: DOWNLOADS },
+      },
+    });
+    await vi.waitFor(() =>
+      expect(requests.map(({ kind, target }) => [kind, target])).toEqual([
+        [
+          PLUGIN_STEP_KIND,
+          { flow: 'import', operationId: null, retry: null, startPath: `${DOWNLOADS}/` },
+        ],
+      ]),
+    );
+  });
+
+  test('导入卡建出来时起始路径就在框里；卡自己不再问主机、不再往框里写：你输入的就是框里的（以前默认值晚到会拼在你的字前面）', async () => {
+    const connected = await connect(testPluginList({ plugins: [SERVICE] }));
+    const model = await createTestModel(
+      pluginStepModel,
+      { flow: 'import', operationId: null, retry: null, startPath: `${DOWNLOADS}/` },
+      { pluginMarket: connected.market, open: createRecordingOpen().open, hosts: connected.hosts },
+    );
+    mountView(<PluginStepView {...viewProps(model)} />);
+    const path = page.getByRole('combobox', { name: '插件包在主机上的路径' });
+    await expect.element(path).toHaveValue(`${DOWNLOADS}/`);
+    const typed = '/别处/我的 插件/新的 打招呼.oaplugin';
+    await userEvent.fill(path, typed);
+    await expect.element(path).toHaveValue(typed);
+    expect(model.getState().path).toBe(typed);
+    expect(connected.peer.requests(PLACES_METHOD)).toEqual([]);
+  });
+});
+
+describe('步骤卡：确认那一步（需求 0257，设计第 14.5 节）', () => {
+  test('一起装的系统插件写「要一起装」；信任说明；版本「从 → 到」；点「安装」发 confirm', async () => {
+    if (BASE_ITEM === undefined) {
+      throw new Error('测试的确认卡上要有一项');
     }
-    await expect.element(page.getByRole('button', { name: '重新加载' })).toBeDisabled();
-    await expect.element(page.getByText(note, { exact: true })).toBeVisible();
+    const card = testConfirmCard({
+      items: [
+        { ...BASE_ITEM, trust: ['page-code'], plugin: { ...BASE_ITEM.plugin, name: '演示卡' } },
+        {
+          ...BASE_ITEM,
+          reason: 'required',
+          trust: ['host-code'],
+          plugin: { ...BASE_ITEM.plugin, id: SERVICE.id, name: '演示服务', kind: 'system' },
+        },
+      ],
+    });
+    const { peer } = await showStep(card);
+    await expect.element(page.getByText('要一起装')).toBeVisible();
+    await expect.element(page.getByText('它会在这台电脑上以你的权限运行代码')).toBeVisible();
+    await userEvent.click(page.getByRole('button', { name: '安装' }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}confirm`)).toHaveLength(1));
+    expect(peer.reply(`${METHOD}confirm`, { output: {} }).input).toEqual({
+      cardId: card.id,
+      unchecked: [],
+    });
   });
 
-  test('重新加载灰掉的原因在英文界面也是英文', async () => {
-    const { plugins } = await showDetail(BOARD, 'en');
-    act(() => plugins.report([testHostReport(BOARD, 'incompatible')]));
+  test('第一次导入个人插件：提醒「这不是官方插件」和两句信任说明；装不上的原因灰掉确认', async () => {
+    if (BASE_ITEM === undefined) {
+      throw new Error('测试的确认卡上要有一项');
+    }
+    const card = testConfirmCard({
+      items: [
+        {
+          ...BASE_ITEM,
+          change: 'import',
+          trust: ['host-code', 'not-official'],
+          imported: { comparison: 'new', path: '/下载 目录/新的 打招呼.oaplugin' },
+          plugin: { ...BASE_ITEM.plugin, kind: 'personal' },
+        },
+      ],
+      problems: [
+        {
+          id: BASE_ITEM.plugin.id,
+          problem: { code: 'service-missing', params: { service: 'x/y', wanted: '1.0' } },
+        },
+      ],
+    });
+    await showStep(card, 'import');
     await expect
-      .element(
-        page.getByText('Not compatible with this version of the app; reloading won’t help.', {
-          exact: true,
-        }),
-      )
+      .element(page.getByText('第一次导入：这不是官方插件，只装你信得过的'))
       .toBeVisible();
-  });
-
-  test('跑起来以后失败的（失败次数大于 0）：重新加载亮着，点了让 host 重起', async () => {
-    const { plugins } = await showDetail(BROKEN);
-    const button = page.getByRole('button', { name: '重新加载' });
-    await expect.element(button).toBeEnabled();
-    await userEvent.click(button);
-    await vi.waitFor(() => expect(plugins.peer.requests('plugins.reload')).toHaveLength(1));
-    expect(plugins.peer.requests('plugins.reload')[0]).toMatchObject({ input: { id: BROKEN } });
-  });
-
-  test('重新加载被 host 回 CONFLICT（兜底）：写「没能重新加载」，不借用停用那句', async () => {
-    const { plugins } = await showDetail(BROKEN);
-    await userEvent.click(page.getByRole('button', { name: '重新加载' }));
-    await vi.waitFor(() => expect(plugins.peer.requests('plugins.reload')).toHaveLength(1));
-    plugins.peer.reply('plugins.reload', { error: { code: 'CONFLICT', message: '停用着' } });
+    await expect.element(page.getByText('这不是官方插件', { exact: true })).toBeVisible();
+    await expect.element(page.getByText('本地 · /下载 目录/新的 打招呼.oaplugin')).toBeVisible();
     await expect
-      .element(page.getByRole('alert').getByText('没能重新加载：现在不能重新加载这个插件。'))
+      .element(page.getByText(/要的服务 x\/y（第 1.0 版）装好以后没人提供/u))
       .toBeVisible();
-    expect(page.getByText('系统插件不能停用').elements()).toHaveLength(0);
+    await expect.element(page.getByRole('button', { name: '导入' })).toBeDisabled();
   });
 
-  test('重新加载没成功，英文界面：Couldn’t reload: …', async () => {
-    const { plugins } = await showDetail(BROKEN, 'en');
-    await userEvent.click(page.getByRole('button', { name: 'Reload' }));
-    await vi.waitFor(() => expect(plugins.peer.requests('plugins.reload')).toHaveLength(1));
-    plugins.peer.reply('plugins.reload', { error: { code: 'CONFLICT', message: '停用着' } });
+  test('版本过低：问「是否强制覆盖？」，主按钮写「强制覆盖」', async () => {
+    if (BASE_ITEM === undefined) {
+      throw new Error('测试的确认卡上要有一项');
+    }
+    const card = testConfirmCard({
+      items: [
+        {
+          ...BASE_ITEM,
+          change: 'import',
+          imported: { comparison: 'downgrade', path: '/a.oaplugin' },
+        },
+      ],
+    });
+    await showStep(card, 'import');
+    await expect.element(page.getByText(/是否强制覆盖？/u)).toBeVisible();
+    await expect.element(page.getByRole('button', { name: '强制覆盖' })).toBeEnabled();
+  });
+
+  test('取消：等 host 回了成功才写「已取消」，左下「什么都没变」只写一处', async () => {
+    const card = testConfirmCard();
+    const { peer } = await showStep(card);
+    await userEvent.click(page.getByRole('button', { name: '取消' }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}cancel`)).toHaveLength(1));
+    await expect.element(page.getByText('已取消', { exact: true })).not.toBeInTheDocument();
+    peer.reply(`${METHOD}cancel`, { output: {} });
+    await expect.element(page.getByText('已取消', { exact: true })).toBeVisible();
+    await expect.element(page.getByText(/什么都没变/u)).toHaveTextContent('什么都没变');
+  });
+
+  test('关掉还在等确认的步骤卡：跟 host 说取消', async () => {
+    const card = testConfirmCard();
+    const { peer, model } = await showStep(card);
+    await model.dispose();
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}cancel`)).toHaveLength(1));
+    expect(peer.reply(`${METHOD}cancel`, { output: {} }).input).toEqual({
+      operationId: card.operationId,
+    });
+  });
+});
+
+async function showDetail(plugins: readonly MarketPlugin[], id: string) {
+  const connected = await connect(testPluginList({ plugins: [...plugins] }));
+  const model = await createTestModel(
+    pluginDetailModel,
+    { id },
+    { pluginMarket: connected.market },
+  );
+  mountView(<PluginDetailView {...viewProps(model)} />);
+  return { connected, model };
+}
+
+// 打开个人插件的详情，点「卸载…」，host 回操作 id、推来卸载的确认卡
+async function openUninstall(card: Partial<ConfirmCard> = {}) {
+  const shown = await showDetail([GREETER], GREETER.id);
+  const { peer } = shown.connected;
+  await userEvent.click(page.getByRole('button', { name: '卸载…' }));
+  await vi.waitFor(() => expect(peer.requests(`${METHOD}uninstall`)).toHaveLength(1));
+  peer.reply(`${METHOD}uninstall`, { output: { operationId: 'op-u' } });
+  await expect.element(page.getByText('它存的密钥一律移到废纸篓')).toBeVisible();
+  peer.event(`${METHOD}confirmCards`, {
+    data: {
+      changed: [testConfirmCard({ id: 'card-u', operationId: 'op-u', ...card })],
+      removed: [],
+    },
+    epoch: 'boot-test',
+    prevSeq: 0,
+    seq: 1,
+  });
+  return shown;
+}
+
+describe('详情：卸载（需求 0257，验收 35 的界面那半）', () => {
+  test('系统插件没有「卸载」，写不能停用、不能卸载', async () => {
+    await showDetail([SERVICE], SERVICE.id);
     await expect
-      .element(
-        page
-          .getByRole('alert')
-          .getByText('Couldn’t reload: This plugin can’t be reloaded right now.'),
-      )
+      .element(page.getByText('系统插件不能停用、不能卸载；别的插件都建在它上面'))
       .toBeVisible();
+    await expect.element(page.getByRole('button', { name: '卸载…' })).not.toBeInTheDocument();
   });
 
-  test('这个插件没有了：写一句', async () => {
-    await showDetail('bob.nobody');
-    await expect.element(page.getByRole('heading', { name: '这个插件现在没有了' })).toBeVisible();
+  test('点「卸载…」发 uninstall；卡来了展开：卡变占位、密钥一律进废纸篓、默认不勾；勾上点「卸载」发 confirm 带 shouldTrashData', async () => {
+    const { connected } = await openUninstall({ canTrashData: true });
+    const trashData = page.getByRole('checkbox', { name: '同时把它的设置和数据移到废纸篓' });
+    await expect.element(trashData).not.toBeChecked();
+    await userEvent.click(trashData);
+    await userEvent.click(page.getByRole('button', { name: '卸载', exact: true }));
+    await vi.waitFor(() => expect(connected.peer.requests(`${METHOD}confirm`)).toHaveLength(1));
+    expect(connected.peer.reply(`${METHOD}confirm`, { output: {} }).input).toEqual({
+      cardId: 'card-u',
+      unchecked: [],
+      shouldTrashData: true,
+    });
+  });
+
+  test('卸载展开着、还没确认就关掉详情：跟 host 说取消', async () => {
+    const { connected, model } = await openUninstall();
+    await expect.element(page.getByRole('button', { name: '卸载', exact: true })).toBeEnabled();
+    await model.dispose();
+    await vi.waitFor(() => expect(connected.peer.requests(`${METHOD}cancel`)).toHaveLength(1));
+  });
+
+  test('详情的开关：别的插件用着它，停用前在原处列出来，点「停用」才发', async () => {
+    const provider = testMarketPlugin({
+      id: 'tester.provider',
+      name: '提供方',
+      contributes: {
+        cardTypes: [],
+        commands: 0,
+        services: ['tester.provider/x'],
+        extensionPoints: [],
+        extensions: {},
+      },
+    });
+    const user = testMarketPlugin({
+      id: 'tester.user',
+      name: '用它的',
+      requires: {
+        services: { 'tester.provider/x': { version: '1.0', optional: false } },
+        extensionPoints: {},
+        plugins: {},
+      },
+    });
+    const { connected } = await showDetail([provider, user], provider.id);
+    await userEvent.click(page.getByRole('switch', { name: '启用「提供方」' }));
+    await expect.element(page.getByText('这些插件会用不了：用它的')).toBeVisible();
+    await userEvent.click(page.getByRole('button', { name: '停用', exact: true }));
+    await vi.waitFor(() => expect(connected.peer.requests(`${METHOD}setEnabled`)).toHaveLength(1));
+  });
+});
+
+describe('日志卡（需求 0257，P10）', () => {
+  test('读回来的行一行一条，错的、警告的分开上色；「拷贝日志」拷进剪贴板', async () => {
+    const connected = await connect(testPluginList({ plugins: [GREETER] }));
+    const clipboard = createRecordingClipboard();
+    const model = await createTestModel(
+      pluginLogModel,
+      { id: GREETER.id },
+      { pluginMarket: connected.market, clipboard: clipboard.clipboard },
+    );
+    mountView(<PluginLogView {...viewProps(model)} />);
+    await vi.waitFor(() => expect(connected.peer.requests(`${METHOD}readLog`)).toHaveLength(1));
+    const lines = [
+      { at: AT, level: 'error', text: `插件 ${GREETER.id} 起不来` },
+      { at: AT, level: 'info', text: `${GREETER.id} 起好了` },
+    ];
+    connected.peer.reply(`${METHOD}readLog`, { output: { lines, isTruncated: true } });
+    await expect.element(page.getByText(`${AT} error 插件 ${GREETER.id} 起不来`)).toBeVisible();
+    await expect.element(page.getByText(/只列最近的/u)).toBeVisible();
+    await userEvent.click(page.getByRole('button', { name: '拷贝日志' }));
+    await vi.waitFor(() => expect(clipboard.writes).toHaveLength(1));
+    expect(clipboard.writes[0]).toContain('起不来');
   });
 });

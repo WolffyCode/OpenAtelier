@@ -1,11 +1,5 @@
-import {
-  createTestLocalHost,
-  startWorkbench,
-  testHostReport,
-  testManifestOf,
-  type TestLocalHost,
-  type WorkbenchRuntime,
-} from '@openatelier/client-core';
+import type { WorkbenchRuntime } from '@openatelier/client-core';
+import type { createTestPageLoader } from '@openatelier/client-core/testing';
 import {
   defineComponent,
   defineModel,
@@ -30,7 +24,7 @@ import {
 import type { ReactNode } from 'react';
 import { page, type Locator } from 'vitest/browser';
 import { registerTestCards } from '../test-cards.tsx';
-import { renderWorkbench, testNote, testWorkbenchOptions } from '../testing.tsx';
+import { renderWorkbench, startWorkbenchWithLocalHost } from '../testing.tsx';
 
 // 只给设置页的组件测试用：一张有输入框的表单、一张能一直往右开的列表，和几个页签
 
@@ -224,31 +218,19 @@ export const layoutTab = defineSettingsTab({
 });
 
 /**
- * 经加载器装一个只登记设置页签的插件（需求 0106）；返回停用它的函数：让假本机 host 报它停用，页面把它的前端半停掉
- * （需求 0111）。
+ * 经页面加载器装一个只登记设置页签的插件（需求 0106、0242）：假本机 host 的注册表里登记一条；返回卸掉它的函数：
+ * 从注册表撤掉，页面把它的前端部分停掉（需求 0111）。
  */
-async function installTabs(
-  workbench: { readonly runtime: WorkbenchRuntime; readonly host: TestLocalHost },
+function installTabs(
+  pages: ReturnType<typeof createTestPageLoader>,
   pluginId: string,
   tabs: readonly SettingsTabDefinition[],
 ): Promise<() => Promise<void>> {
-  const { runtime, host } = workbench;
-  const module = {
+  return pages.install({
+    id: pluginId,
     inject: ['settingsTabs'],
     apply: (ctx: Context) => tabs.forEach((tab) => ctx.settingsTabs.register(tab)),
-  };
-  await runtime.installedPlugins.install([
-    {
-      id: pluginId,
-      role: 'third-party',
-      manifest: testManifestOf(pluginId),
-      load: () => Promise.resolve(module),
-    },
-  ]);
-  return async () => {
-    host.report([testHostReport(pluginId, 'disabled')]);
-    await runtime.installedPlugins.whenReconciled();
-  };
+  });
 }
 
 /** 渲染一个壳子登记好两个系统页签的工作台，设置还没打开。 */
@@ -258,12 +240,7 @@ export async function renderWithSettings(): Promise<{
   /** 装上一个插件，它登记这个设置页签；返回卸掉它的函数。 */
   readonly installPluginTab: (tab: SettingsTabDefinition) => Promise<() => Promise<void>>;
 }> {
-  const options = testWorkbenchOptions();
-  // ctx.hosts 要在工作台之前就位，加载器才跟着本机 host 走
-  const host = createTestLocalHost({ root: options.root });
-  const runtime = await startWorkbench(options);
-  runtime.components.register(testNote.component);
-  runtime.cardTypes.register(testNote.cardType);
+  const { pages, runtime } = await startWorkbenchWithLocalHost();
   registerTestCards(runtime);
   runtime.components.register(form);
   runtime.components.register(level);
@@ -274,7 +251,7 @@ export async function renderWithSettings(): Promise<{
   return {
     runtime,
     container,
-    installPluginTab: (tab) => installTabs({ runtime, host }, 'alice.board', [tab]),
+    installPluginTab: (tab) => installTabs(pages, 'alice.board', [tab]),
   };
 }
 

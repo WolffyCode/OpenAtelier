@@ -18,8 +18,9 @@ export interface HostEnvironment {
   /** 用户的主目录（`HOME`）：文件服务的个人收藏、目录建议从这里开始。 */
   readonly userHome: string;
   /**
-   * `OPENATELIER_SAFE_MODE=1`：安全模式，第三方插件一个都不起（需求 0107）。读完就从环境里删掉，插件拉起的进程、
-   * agent 在里面再起的 host 都不跟着进安全模式。
+   * `OPENATELIER_SAFE_MODE=1`：安全模式，个人插件一个都不起（需求 0107）：host 不起它们的后台部分，经握手的 `safeMode` 告诉页面，
+   * 页面也不起它们的前端部分。它是设计第 15.2 节「安全模式那一页」背后的开关：那一页做成以后从那里打开，环境变量是开发、排查时的
+   * 入口（需求 0262 定的去留）。读完就从环境里删掉，插件拉起的进程、agent 在里面再起的 host 都不跟着进安全模式。
    */
   readonly isSafeMode: boolean;
   /**

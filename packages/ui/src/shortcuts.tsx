@@ -24,7 +24,7 @@ import {
 } from 'react';
 
 // 页面上的快捷键（需求 0045）：一个按键分发在 window 的捕获阶段拿到按键，向外壳要焦点所在的各层，
-// 按 sdk 的 resolveKeyPress 找到接住的那一条。组件页签、插件弹层把自己的快捷键登记成一层，视图在里面接没写命令的那些
+// 按 sdk 的 resolveKeyPress 找到接住的那一条。组件页签把自己的快捷键登记成一层，视图在里面接没写命令的那些
 
 /** 登记了的一层：按键时才现算它的快捷键，覆盖表、视图接的键都是那一刻的。 */
 interface ScopeEntry {
@@ -242,7 +242,7 @@ function declaredShortcut<Specs extends CommandSpecs>(
 }
 
 /**
- * 一个组件页签或插件弹层的快捷键：登记成一层（外壳按 `scopeKey` 取），里面的视图用 {@link useShortcut} 接没写命令的那些、
+ * 一个组件页签的快捷键：登记成一层（外壳按 `scopeKey` 取），里面的视图用 {@link useShortcut} 接没写命令的那些、
  * 用 {@link useShortcutLabel} 取显示的字。
  */
 export function ShortcutScopeProvider<Specs extends CommandSpecs>(
@@ -294,7 +294,7 @@ const collectStandaloneScope: CollectScopes = (target, scopeOf) => {
 };
 
 /**
- * 单独画一个组件或弹层的视图时用（视图的组件测试、单独预览）：自带按键分发，焦点在页面哪儿都归这一层，
+ * 单独画一个组件的视图时用（视图的组件测试、单独预览）：自带按键分发，焦点在页面哪儿都归这一层，
  * 没有外壳的焦点卡、全局那几层。
  */
 export function StandaloneShortcutScope<Specs extends CommandSpecs>(
@@ -319,7 +319,7 @@ function useViewShortcuts(): ViewShortcuts {
 }
 
 /**
- * 视图接一条没写命令的快捷键（`id` 是组件或弹层声明里的 id）：接着的时候这一层才算声明了它。
+ * 视图接一条没写命令的快捷键（`id` 是组件声明里的 id）：接着的时候这一层才算声明了它。
  * `handler` 给 `undefined` 是现在不接（比如列表换成了搜索结果），按键照旧往外层走。
  * @throws 这条快捷键没声明、或者写了命令时
  */

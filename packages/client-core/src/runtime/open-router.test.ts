@@ -1,4 +1,4 @@
-import { PluginRoster } from '../plugins/plugin-roster.ts';
+import { PluginTable } from '../plugins/plugin-table.ts';
 import {
   defineCardType,
   defineComponent,
@@ -24,7 +24,7 @@ import {
 } from '../storage/memory-platform.ts';
 import type { FocusEvent, OpenEvent } from './open-router.ts';
 import { startWorkbench, type WorkbenchRuntime } from './workbench-runtime.ts';
-import { TEST_APP } from '../plugins/app-info.ts';
+import { TEST_APP } from '../plugins/testing.ts';
 import { TEST_VIEW } from '../routing/testing.ts';
 import { CARD_GAP, cardPixelSize, cellSizeOf } from '../layout/world.ts';
 import type { CardState } from '../models/canvas-state.ts';
@@ -164,7 +164,7 @@ async function setUp(given?: MemoryPage, cardTypes = [viewerCard]) {
   });
   const page = given ?? createMemoryPage();
   const runtime = await startWorkbench({
-    roster: new PluginRoster(),
+    pluginTable: new PluginTable(),
     root,
     firstCanvas: { name: '画布 1', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },

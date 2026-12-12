@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { TestSelection } from './affected.ts';
-import { afterMergeGatesFor, staticGatesFor, testGatesFor, type GateMode } from './gate-plan.ts';
+import { afterMergeGatesFor, staticGatesFor, testGatesFor, type GateKind } from './gate-plan.ts';
 
 const FULL: TestSelection = { isFull: true, reason: '改到 packages/sdk/src/index.ts' };
 const AGENTS_ONLY: TestSelection = {
@@ -17,8 +17,8 @@ const DOCS_ONLY: TestSelection = {
   lintTargets: [],
   formatFiles: ['docs/a.md'],
 };
-const MERGE: GateMode = { kind: 'merge', hasEngineChanges: false };
-const QUICK: GateMode = { kind: 'quick', hasEngineChanges: false };
+const MERGE: GateKind = 'merge';
+const QUICK: GateKind = 'quick';
 
 function commandsOf(gates: readonly { readonly command: readonly string[] }[]): string[] {
   return gates.map((gate) => gate.command.join(' '));
@@ -56,14 +56,11 @@ describe('静态检查', () => {
 });
 
 describe('测试', () => {
-  test('合并门槛全量：单测和覆盖率、Chromium 端到端；碰到引擎再加引擎那一套', () => {
+  test('合并门槛全量：单测和覆盖率、Chromium 端到端', () => {
     expect(commandsOf(testGatesFor(MERGE, FULL))).toEqual([
       'run --silent test:coverage',
       'run --silent test:e2e',
     ]);
-    expect(
-      testGatesFor({ kind: 'merge', hasEngineChanges: true }, FULL).map((gate) => gate.name),
-    ).toContain('引擎契约和主链路验收');
   });
 
   test('合并门槛挑着跑：单测按包过滤、不带覆盖率，端到端只跑挑出的用例', () => {
@@ -78,11 +75,8 @@ describe('测试', () => {
     expect(commandsOf(testGatesFor(MERGE, selection))[1]).toBe('run --silent test:e2e');
   });
 
-  test('只改了文档：不跑单测和端到端；碰到引擎那一套照旧', () => {
+  test('只改了文档：不跑单测和端到端', () => {
     expect(testGatesFor(MERGE, DOCS_ONLY)).toEqual([]);
-    expect(
-      testGatesFor({ kind: 'merge', hasEngineChanges: true }, DOCS_ONLY).map((gate) => gate.name),
-    ).toEqual(['引擎契约和主链路验收']);
   });
 
   test('快检：只有单测，全量时也不带覆盖率', () => {
@@ -93,19 +87,12 @@ describe('测试', () => {
   });
 
   test('只跑静态检查：没有测试', () => {
-    expect(testGatesFor({ kind: 'static', hasEngineChanges: true }, FULL)).toEqual([]);
+    expect(testGatesFor('static', FULL)).toEqual([]);
   });
 
-  test('check:all：全部，含引擎那一套和 Mac 客户端', () => {
-    const names = testGatesFor({ kind: 'all', hasEngineChanges: false }, FULL).map(
-      (gate) => gate.name,
-    );
-    expect(names).toEqual([
-      '单测和覆盖率',
-      'Chromium 端到端',
-      '引擎契约和主链路验收',
-      'Mac 客户端',
-    ]);
+  test('check:all：全部，含 Mac 客户端', () => {
+    const names = testGatesFor('all', FULL).map((gate) => gate.name);
+    expect(names).toEqual(['单测和覆盖率', 'Chromium 端到端', 'Mac 客户端']);
   });
 });
 

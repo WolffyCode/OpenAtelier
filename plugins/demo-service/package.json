@@ -1,0 +1,13 @@
+{
+  "name": "@openatelier/plugin-demo-service",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./host": "./src/host/index.ts",
+    "./shared": "./src/shared/index.ts",
+    "./plugin.json": "./plugin.json"
+  },
+  "dependencies": {
+    "@openatelier/sdk": "workspace:*"
+  }
+}

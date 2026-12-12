@@ -11,12 +11,21 @@ export interface HostLockInfo {
   readonly version: string | null;
   readonly port: number | null;
   readonly hostId: string | null;
+  /**
+   * `host.sock` 的实际路径（还没监听好时是 `null`）：只给排查的人看，文件名是哈希、看不出是哪个数据目录的。程序不读它，主进程
+   * 跟 host 用同一个函数算（需求 0262）。
+   */
+  readonly shellSocket: string | null;
 }
 
 /** 拿到的锁。 */
 export interface HostLock {
-  /** 监听好以后把端口和 `hostId` 写进锁里，第二个 host 据此告诉调用方去连谁。 */
-  update(where: { readonly port: number; readonly hostId: string }): Promise<void>;
+  /** 监听好以后把端口、`hostId`、`host.sock` 的路径写进锁里，第二个 host 据此告诉调用方去连谁。 */
+  update(where: {
+    readonly port: number;
+    readonly hostId: string;
+    readonly shellSocket: string;
+  }): Promise<void>;
   /** 释放：只删自己的锁。 */
   release(): Promise<void>;
 }
@@ -51,6 +60,11 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === 'string';
 }
 
+// 后来才加进锁里的一项：换包时新版的 host 会读到旧版 host 的锁（还没有这一项），当 null，别把活着的 host 的锁当成坏的
+function laterFieldOf(lock: object, name: 'version' | 'shellSocket'): unknown {
+  return Reflect.get(lock, name) ?? null;
+}
+
 function parseLockInfo(content: string): HostLockInfo | undefined {
   const value: unknown = JSON.parse(content);
   if (typeof value !== 'object' || value === null) {
@@ -60,14 +74,16 @@ function parseLockInfo(content: string): HostLockInfo | undefined {
   const startedAt: unknown = Reflect.get(value, 'startedAt');
   const port: unknown = Reflect.get(value, 'port');
   const hostId: unknown = Reflect.get(value, 'hostId');
-  const version: unknown = Reflect.get(value, 'version') ?? null;
+  const version = laterFieldOf(value, 'version');
+  const shellSocket = laterFieldOf(value, 'shellSocket');
   const isValid =
     isPositiveInteger(pid) &&
     typeof startedAt === 'string' &&
     isNullableString(version) &&
     isNullableNumber(port) &&
-    isNullableString(hostId);
-  return isValid ? { pid, startedAt, version, port, hostId } : undefined;
+    isNullableString(hostId) &&
+    isNullableString(shellSocket);
+  return isValid ? { pid, startedAt, version, port, hostId, shellSocket } : undefined;
 }
 
 type LockRead =
@@ -228,6 +244,7 @@ export async function acquireHostLock(home: string, version: string): Promise<Lo
     version,
     port: null,
     hostId: null,
+    shellSocket: null,
   };
   try {
     await writeLock(path, mine, 'wx');

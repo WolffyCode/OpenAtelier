@@ -4,7 +4,6 @@ import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
   ChangedDot,
-  SettingsLinkRow,
   SettingsListItem,
   SettingsNextProvider,
   SettingsNotice,
@@ -12,7 +11,6 @@ import {
   SettingsPanel,
   SettingsPanels,
   SettingsRow,
-  SettingsSection,
   SettingsSelect,
   SettingsTable,
   SettingsTableDetail,
@@ -100,28 +98,6 @@ function LanguageRow(props: { readonly onChange: (value: string) => void }): Rea
   );
 }
 
-/** 很多行能点开的；点按钮把最后一行变成当前的，跟从搜索跳过来一样。 */
-function LongLinkPane(): ReactNode {
-  const [currentName, setCurrentName] = useState<string | undefined>(undefined);
-  return (
-    <div style={SMALL_PANE}>
-      <button type={PLAIN_BUTTON} onClick={() => setCurrentName(rowNames.at(-1))}>
-        {JUMP}
-      </button>
-      <SettingsPane>
-        {rowNames.map((name) => (
-          <SettingsLinkRow
-            key={name}
-            title={name}
-            isCurrent={name === currentName}
-            onSelect={() => undefined}
-          />
-        ))}
-      </SettingsPane>
-    </div>
-  );
-}
-
 const TABLE_COLUMNS = ['操作', '按键', '来源'];
 const KEY_LABEL = '⌘F';
 const LANGUAGE_KEY = 'general.language';
@@ -194,19 +170,16 @@ function OpenedMark(props: { readonly name: string }): ReactNode {
 }
 
 describe('画设置用的零件（需求 0048）', () => {
-  test('标题和小节标题是标题元素，一行设置有名字、说明和右边的内容', async () => {
+  test('标题是标题元素，一行设置有名字、说明和右边的内容', async () => {
     render(
       <SettingsPane>
         <SettingsTitle title={TITLE} />
-        <SettingsSection title={SECTION}>
-          <SettingsRow title={VERSION} description={VERSION_DETAIL}>
-            <span>{VERSION_VALUE}</span>
-          </SettingsRow>
-        </SettingsSection>
+        <SettingsRow title={VERSION} description={VERSION_DETAIL}>
+          <span>{VERSION_VALUE}</span>
+        </SettingsRow>
       </SettingsPane>,
     );
     await expect.element(page.getByRole('heading', { level: 2, name: TITLE })).toBeVisible();
-    await expect.element(page.getByRole('heading', { level: 3, name: SECTION })).toBeVisible();
     await expect.element(page.getByText(VERSION, { exact: true })).toBeVisible();
     await expect.element(page.getByText(VERSION_DETAIL)).toBeVisible();
     await expect.element(page.getByText(VERSION_VALUE)).toBeVisible();
@@ -247,27 +220,14 @@ describe('画设置用的零件（需求 0048）', () => {
     expect(getComputedStyle(danger).boxShadow).toBe(ringOfToken('--oa-danger'));
   });
 
-  test('列表项、能点开的一行：当前项标出来，点了调 onSelect', async () => {
+  test('列表项：当前项标出来，点了调 onSelect', async () => {
     const onSelect = vi.fn<(name: string) => void>();
-    render(
-      <>
-        <SettingsListItem title={TREE} isCurrent onSelect={() => onSelect('列表项')} />
-        <SettingsLinkRow
-          title={VERSION}
-          description={VERSION_DETAIL}
-          isCurrent={false}
-          onSelect={() => onSelect('一行')}
-        />
-      </>,
-    );
+    render(<SettingsListItem title={TREE} isCurrent onSelect={() => onSelect('列表项')} />);
     await expect
       .element(page.getByRole('button', { name: TREE }))
       .toHaveAttribute('aria-current', 'true');
-    const row = page.getByRole('button', { name: new RegExp(`^${VERSION}`) });
-    await expect.element(row).toHaveAttribute('aria-current', 'false');
     await userEvent.click(page.getByRole('button', { name: TREE }));
-    await userEvent.click(row);
-    expect(onSelect.mock.calls.flat()).toEqual(['列表项', '一行']);
+    expect(onSelect.mock.calls.flat()).toEqual(['列表项']);
   });
 
   test('交代要露出哪一行：滚到那一行、亮一下；同一行再交代一次照样再来', async () => {
@@ -348,14 +308,6 @@ describe('画设置用的零件（需求 0048）', () => {
     expect(narrowSecond?.top).toBeGreaterThan((narrowFirst?.bottom ?? 0) - 1);
     await expect.element(page.getByText(LANGUAGE_KEY).first()).toBeVisible();
     await expect.element(page.getByText(VERSION_VALUE).first()).toBeVisible();
-  });
-
-  test('能点开的一行成了当前的、又不在眼前：滚到它', async () => {
-    render(<LongLinkPane />);
-    const lastRow = page.getByRole('button', { name: rowNames.at(-1) ?? '', exact: true });
-    await expect.element(lastRow).not.toBeInViewport();
-    await userEvent.click(page.getByRole('button', { name: JUMP }));
-    await expect.element(lastRow).toBeInViewport();
   });
 
   test('下拉框：显示现在的，点开打着勾，选了交出去；选现在这个、点外面、再点一下按钮都只是关掉', async () => {

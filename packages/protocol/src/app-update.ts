@@ -3,7 +3,7 @@ import { defineRpc, defineService, defineTopic, emptySchema } from './contract.t
 import { appChangeSchema } from './release-index.ts';
 
 /**
- * 软件更新（需求 0225）：页面经 `appUpdate` 话题看状态、调检查和下载；主进程和 host 之间另有几样（换包结果、装前再问一次、
+ * 软件更新（需求 0225）：页面经 `openatelier.shell/app-update` 的话题看状态、调检查和下载；主进程和 host 之间另有几样（换包结果、装前再问一次、
  * 启动时交给 host 的上下文），只有主进程能调，走数据目录里的 `host.sock`（开沙箱的页面连不上），见 `@openatelier/host/launcher`。
  */
 
@@ -40,6 +40,12 @@ export const installConfirmationSchema = z.object({
   reason: z.string().optional(),
 });
 
+/**
+ * 软件换包前关插件队列（`holdPlugins`，需求 0258）的回答：`held` 关上了，之后排到的插件换上等着；`busy` 有插件正在换，
+ * 没关，这次不装。
+ */
+export const pluginHoldReplySchema = z.object({ answer: z.enum(['held', 'busy']) });
+
 /** 「上一个版本」：留在 `app-updates/previous/` 里的那一版，退回前要告诉用户版本和画布格式号。 */
 export const previousReleaseSchema = z.object({
   version: z.string(),
@@ -50,6 +56,8 @@ export const previousReleaseSchema = z.object({
 export type AppInstallResult = z.output<typeof appInstallResultSchema>;
 /** 装之前再问一次的回答，见 {@link installConfirmationSchema}。 */
 export type InstallConfirmation = z.output<typeof installConfirmationSchema>;
+/** 关插件队列的回答，见 {@link pluginHoldReplySchema}。 */
+export type PluginHoldAnswer = z.output<typeof pluginHoldReplySchema>['answer'];
 /** 「上一个版本」，见 {@link previousReleaseSchema}。 */
 export type PreviousRelease = z.output<typeof previousReleaseSchema>;
 
@@ -137,7 +145,7 @@ export const appUpdatePhaseSchema = z.enum([
  */
 export const appInstallBlockSchema = z.enum(['translocated', 'notWritable', 'otherVolume']);
 
-/** `appUpdate.state` 的整份状态。每次变化推一份新的整份。 */
+/** `openatelier.shell/app-update` 的 `state` 话题的整份状态。每次变化推一份新的整份。 */
 export const appUpdateStateSchema = z.object({
   phase: appUpdatePhaseSchema,
   /** 正在用的完整版本号。 */
@@ -168,7 +176,7 @@ export const appUpdateStateSchema = z.object({
 
 /** 主进程交给 host 的上下文，见 {@link appUpdateContextSchema}。 */
 export type AppUpdateContext = z.output<typeof appUpdateContextSchema>;
-/** `appUpdate.state` 的数据，见 {@link appUpdateStateSchema}。 */
+/** `openatelier.shell/app-update` 的 `state` 话题的数据，见 {@link appUpdateStateSchema}。 */
 export type AppUpdateState = z.output<typeof appUpdateStateSchema>;
 /** 一个可更新的版本，见 {@link appReleaseSchema}。 */
 export type AppRelease = z.output<typeof appReleaseSchema>;
@@ -179,7 +187,10 @@ export type AppInstallBlock = z.output<typeof appInstallBlockSchema>;
  * 软件更新（核心服务，只有 host 自己能提供）：查 GitHub 上的总清单、下载、核对。装和退回不在这里，由 Mac 客户端的
  * 主进程做（只有你在窗口里点了才装）。
  */
-export const appUpdateContract = defineService('appUpdate', {
+export const appUpdateContract = defineService('openatelier.shell/app-update', {
+  version: '1.0',
+  title: { 'zh-CN': '软件更新', en: 'App updates' },
+  allow: ['system'],
   methods: {
     check: defineRpc({
       input: z.object({ isManual: z.boolean() }),
@@ -192,6 +203,8 @@ export const appUpdateContract = defineService('appUpdate', {
       input: emptySchema,
       output: emptySchema,
       risk: 'safe',
+      // 维护者定的「点了『更新』才下载」：下载是要用户亲手点的那一步（需求 0245）
+      requiresGesture: true,
       describe: '下载发现的新版本并核对，进度和结果经 state 话题推。没有可下的版本回 CONFLICT',
     }),
     cancelDownload: defineRpc({

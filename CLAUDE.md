@@ -21,8 +21,8 @@ OpenAtelier 是一个「AI + 编辑器」应用：整个界面是一张卡片画
 2. **新功能先写需求文档，维护者确认后才开工。** 需求写在 `docs/specs/`；分支名写成 `<类型>/<简述>`，从最新的 `alpha` 拉出来，一个需求一个 worktree。修缺陷不写需求文档，但要在提交信息里说清楚，并补一个会复现缺陷的测试。
 3. **本地检查和验收都过了、`pnpm check:quick` 过了，交给攒批一起合回 `alpha`**（`pnpm merge:batch`，[合回 alpha](docs/development.md#合回-alpha)）；只有一份等着合、或者急修时，自己用 `git merge --no-ff` 合，合并时钩子会在合并结果上再跑一遍。不直接在 `alpha`、`beta`、`release` 和集成分支 `next/*` 上提交；合到 `beta`、`release` 只在维护者说了之后。
 4. **改在根上。** 写错了就在原处改对、删掉旧写法，不另外叠一层兼容、映射或补丁。
-5. **跨包只用包名导入，并按依赖方向来**（[docs/architecture.md](docs/architecture.md#依赖方向)）。插件只能依赖 `@openatelier/sdk`、`@openatelier/ui`、`@openatelier/testkit`；内部引擎的包只能出现在 `plugins/engine`。
-6. **内部引擎的名字只许出现在 `plugins/engine` 里**（引入它的包、启动它要设的环境变量）。别的代码、配置、界面文案、日志、对外接口、文档一律不写，文档里说「内部引擎」；`pnpm check` 里的引擎名门禁会拦（[code-style.md](docs/code-style.md#名字)）。
+5. **跨包只用包名导入，并按依赖方向来**（[docs/architecture.md](docs/architecture.md#依赖方向)）。插件只能依赖 `@openatelier/sdk`、`@openatelier/ui`、`@openatelier/testkit`。
+6. **内部引擎的名字不许出现**（第 1 版的引擎插件已卸载到 `uninstalled-plugins/`，重做前别处哪里都不放行）。代码、配置、界面文案、日志、对外接口、文档一律不写，文档里说「内部引擎」；`pnpm check` 里的引擎名门禁会拦（[code-style.md](docs/code-style.md#名字)）。
 7. **并发开发的分支只改自己的目录，不加依赖。** 要改协议或公共包，走[协议变更](docs/development.md#协议变更)。
 8. **测试不碰真实的用户数据。** 数据目录一律用临时的 `OPENATELIER_HOME`。
 9. **不绕过门禁。** 不用 `--no-verify`，不加 lint 豁免注释来让检查通过。规则确实不适用时，在需求文档里说明，然后改规则本身。
@@ -43,12 +43,11 @@ OpenAtelier 是一个「AI + 编辑器」应用：整个界面是一张卡片画
 pnpm install          # 装依赖，同时装好 Git 钩子、编译 vendor/cordis
 pnpm check            # 格式、lint、类型、依赖边界、没人用的代码、重复代码、本机路径、引擎名、密钥、分支约定
 pnpm check:quick      # 快检：静态检查 + 单测（不带覆盖率）；要合之前在自己的分支上跑
-pnpm check:merge      # 合并门槛：再加上单测和覆盖率、Chromium 端到端，按改动挑着跑（--full 强制全量）；改动碰到引擎或对话主链路时加上引擎契约测试和主链路验收
+pnpm check:merge      # 合并门槛：再加上单测和覆盖率、Chromium 端到端，按改动挑着跑（--full 强制全量）
 pnpm merge:batch      # 攒一批一起合：几个分支合到批次上过一遍合并门槛，挂了找出是哪份踢掉，过了快进 alpha、推送、跑合并后检查
 pnpm check:after-merge # 合进 alpha 之后在 alpha 上跑：Mac 客户端
 pnpm check:last       # 看最近一次合并后检查的结果
-pnpm check:all        # 全部：合并门槛 + 引擎契约测试和主链路验收 + Mac 客户端；合到 beta 前跑
-pnpm check:engine     # 引擎契约测试和主链路验收；--engine-version <版本> 对着 npm 上那个引擎版本跑，--engine-tarballs <目录> 对着本地打好的引擎包跑
+pnpm check:all        # 全部：合并门槛 + Mac 客户端；合到 beta 前跑
 pnpm test             # 单测：浏览器项目 + Node 项目
 pnpm test:e2e         # 浏览器端到端测试（只支持 Chromium）
 pnpm test:perf        # 画布帧率和文件服务的性能基准；不在上面任何一条里，合到 beta 前在机器空闲时跑

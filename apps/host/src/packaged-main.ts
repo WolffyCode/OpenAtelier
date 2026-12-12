@@ -1,7 +1,6 @@
-// host 打包后的入口（需求 0224）：装好的应用里没有仓库，出厂插件的清单和两半由构建时生成的表静态编进来；
-// 开发时的入口是 main.ts，从仓库的插件目录读
-import { packagedCandidateOf } from '@openatelier/host-core';
-import { packagedPlugins } from 'virtual:openatelier/packaged-plugins';
+// host 打包后的入口（需求 0224、0242）：正式包、测试包都用它。装着的插件由 host-core 从插件仓读；不 import 仓库插件那段，
+// 所以打出来的 host.js 里没有它（设计第 12 节）。开发时的入口是 main.ts。移进废纸篓用这台电脑的
+import { moveToSystemTrash } from '@openatelier/host-core';
 import { runHostProcess } from './run-host.ts';
 
-await runHostProcess(() => Promise.resolve(packagedPlugins.map(packagedCandidateOf)));
+await runHostProcess({ trashOf: () => moveToSystemTrash });

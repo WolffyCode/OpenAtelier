@@ -1,303 +1,303 @@
-// 设置「插件」页签：已安装（需求 0111）。接真 host 进程（读真实出厂清单，加示例第三方插件和两个有问题的），数据目录是
-// 临时的；页面上开关、手改 config/plugins.json、安全模式，都经 host 报回来的状态
-import { mkdtemp, rm } from 'node:fs/promises';
+// 设置的「插件」页签（需求 0257，设计验收 1、3、9、22、35 的界面那半）：签了名的演示服务、演示卡现打成包，放进插件仓或发到假插件
+// 市场，真 host 连上，在页签上点装、卸载、导入、看日志，从页签和画布上看结果
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import type { HostProcess } from '@openatelier/testkit/node';
-import { CARDS, WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 import { connectHost } from '@openatelier/testkit/e2e';
-import { HOST_START_TIMEOUT_MS } from '../file-picker/picker-page.ts';
-import { readConfigFile } from './config-files.ts';
 import {
-  BROKEN_PLUGIN,
-  TEST_CARDS_PLUGIN,
-  disablePluginsInFile,
-  expectPluginState,
-  FUTURE_PLUGIN,
-  PLUGIN_STATE_WAIT,
-  startPluginsHost,
-} from './plugins-host.ts';
+  DEMO_CARD_PAGE_CRASH,
+  packPluginFixture,
+  PLUGIN_SOURCES,
+  removePluginHome,
+  type HostProcess,
+  type PlacedPluginRequest,
+} from '@openatelier/testkit/node';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
+import {
+  AT,
+  CARD_V1,
+  CARD_V2,
+  DEMO_CARD,
+  DEMO_SERVICE,
+  SERVICE_V1,
+  SERVICE_V2,
+  TEST_TIMEOUT_MS,
+  withDemoHost,
+  withDemoMarket,
+} from '../plugins/demo-card-page.ts';
 import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
 
+const GREETER: PlacedPluginRequest = { source: PLUGIN_SOURCES.greeterNew, version: '0.1.0-beta' };
+const GREETER_NAME = '悄悄说';
+// 演示卡的前端部分一起就抛错：页面报起不来，host 把它停用
+const CARD_CRASHES: PlacedPluginRequest = { ...CARD_V1, overlay: DEMO_CARD_PAGE_CRASH };
+
+test.describe.configure({ timeout: TEST_TIMEOUT_MS });
+
+// 用例自己建的临时目录：超时时用例体会被丢下、finally 不一定跑到，放在 afterEach 里收，挂了也清
+const temporaryDirectories: string[] = [];
+test.afterEach(async () => {
+  for (const directory of temporaryDirectories.splice(0)) {
+    // 插件仓里的文件是只读的：按插件仓的办法清（先放开权限再删）
+    await removePluginHome(directory);
+  }
+});
+// 断言按中文文案找：浏览器语言定成中文
 test.use({ locale: 'zh-CN' });
 
-const OPEN_SETTINGS_KEY = 'Meta+,';
-const NOTE_RECT = { x: 0, y: 0, w: 388, h: 308 };
-const LIST_MIN_WIDTH = 380;
-// 版本号里 + 后面的提交号是 8 位十六进制
-const COMMIT_PATTERN = /[0-9a-f]{8}/;
-// 软件版本号按 Git 历史算，每合进一个改到软件的提交就涨，所以只看三段号的样子，不写死哪一版
-const APP_VERSION_CORE = String.raw`\d+\.\d+\.\d+`;
-
-let host: HostProcess;
-
-test.beforeEach(async () => {
-  test.setTimeout(HOST_START_TIMEOUT_MS * 2);
-  host = await startPluginsHost();
-});
-
-test.afterEach(async () => {
-  await host.stop();
-});
-
-/** 接上 host、打开设置的「插件」页签，返回已安装那张卡。 */
+/** 连上 host、打开设置的「插件」页签，回页签那一块。 */
 async function openPluginsTab(
   page: Page,
-  startedHost: HostProcess = host,
-): Promise<{ settings: SettingsUnderTest; list: Locator }> {
-  const settings = await openConnectedSettings(page, startedHost);
-  await settings.selectTab('插件');
-  const list = settings.card('已安装');
-  await expect(list).toBeVisible();
-  return { settings, list };
-}
-
-// 点这个按钮开详情；名字后面跟着版本号，所以「对话」不会匹配到「对话内容显示」
-function nameButton(list: Locator, name: string): Locator {
-  return list.getByRole('button', { name: new RegExp(`^${name}\\s+\\d`) });
-}
-
-/** 列表里的一行：名字的按钮、状态和开关都在里面。 */
-function rowOf(list: Locator, name: string): Locator {
-  return nameButton(list, name).locator('xpath=..');
-}
-
-function switchOf(list: Locator, name: string): Locator {
-  return list.getByRole('switch', { name: `启用或停用「${name}」`, exact: true });
-}
-
-test('已安装：页面装着的和只有后台半的各一行，版本号加通道小标、角色、状态', async ({ page }) => {
-  const { settings, list } = await openPluginsTab(page);
-  // 一行要放名字、版本、角色、状态和开关，列表卡不能窄成导航那一档
-  expect((await settings.workbench.boxOf(list)).width).toBeGreaterThanOrEqual(LIST_MIN_WIDTH);
-  await expect(
-    list.getByText(new RegExp(String.raw`^\d+ 个 · 软件 ${APP_VERSION_CORE}-alpha`)),
-  ).toBeVisible();
-  for (const name of ['agent对话框', '目录树', '文件选择器', '对话内容显示', '假对话']) {
-    await expect(nameButton(list, name)).toBeVisible();
-  }
-  const card = nameButton(list, '卡片契约夹具');
-  await expect(card).toContainText('0.0.0');
-  await expect(card).toContainText('alpha');
-  await expect(card).toContainText('第三方');
-  await expect(nameButton(list, '假对话')).toContainText('系统');
-  // 设置的系统页签在壳子里，不是插件（需求 0235）
-  await expect(nameButton(list, '设置')).toHaveCount(0);
-  await expect(nameButton(list, '目录树')).toContainText('自带');
-  await expect(list.getByText('运行中').first()).toBeVisible();
-});
-
-test('系统插件没有开关，写「锁定」；第三方和自带的都有开关', async ({ page }) => {
-  const { list } = await openPluginsTab(page);
-  await expect(switchOf(list, '假对话')).toHaveCount(0);
-  await expect(list.getByText('锁定')).toHaveCount(1);
-  await expect(switchOf(list, '卡片契约夹具')).toBeEnabled();
-  await expect(switchOf(list, '目录树')).toBeEnabled();
-});
-
-test('点开关关掉卡片契约夹具插件：写进 config/plugins.json，画布上它的卡写「需要插件…（已停用）」；打开开关卡恢复', async ({
-  page,
-}) => {
-  await connectHost(page, host);
-  const workbench = new WorkbenchPage(page);
-  const note = await workbench.placeCard(CARDS.note, NOTE_RECT);
-  const settings = new SettingsUnderTest(page);
-  await settings.gearButton.click(WITHOUT_SCROLLING);
-  await settings.selectTab('插件');
-  const list = settings.card('已安装');
-  await expect(switchOf(list, '卡片契约夹具')).toHaveAttribute('aria-checked', 'true');
-
-  await switchOf(list, '卡片契约夹具').click(WITHOUT_SCROLLING);
-  await expect(switchOf(list, '卡片契约夹具')).toHaveAttribute(
-    'aria-checked',
-    'false',
-    PLUGIN_STATE_WAIT,
-  );
-  await expect(list.getByText('已停用')).toBeVisible();
-  await expectPluginState(page, TEST_CARDS_PLUGIN, 'disabled');
-  expect(await readConfigFile(host, 'plugins')).toMatchObject({
-    plugins: { [TEST_CARDS_PLUGIN]: { enabled: false } },
-  });
-
-  await page.keyboard.press(OPEN_SETTINGS_KEY);
-  await expect(workbench.card(note.cardId).getByRole('alert')).toContainText(
-    '需要插件「卡片契约夹具」（已停用）',
-  );
-
-  await page.keyboard.press(OPEN_SETTINGS_KEY);
-  await settings.selectTab('插件');
-  await switchOf(settings.card('已安装'), '卡片契约夹具').click(WITHOUT_SCROLLING);
-  await expectPluginState(page, TEST_CARDS_PLUGIN, 'running');
-  await page.keyboard.press(OPEN_SETTINGS_KEY);
-  await expect(workbench.card(note.cardId).getByRole('textbox', { name: '便签' })).toBeVisible();
-});
-
-test('手改 config/plugins.json 停用、再改回：列表跟着变', async ({ page }) => {
-  const { list } = await openPluginsTab(page);
-  await disablePluginsInFile(host, [TEST_CARDS_PLUGIN]);
-  await expect(switchOf(list, '卡片契约夹具')).toHaveAttribute(
-    'aria-checked',
-    'false',
-    PLUGIN_STATE_WAIT,
-  );
-  await disablePluginsInFile(host, []);
-  await expect(switchOf(list, '卡片契约夹具')).toHaveAttribute(
-    'aria-checked',
-    'true',
-    PLUGIN_STATE_WAIT,
-  );
-});
-
-test('详情：版本、接口级别、会加的东西、用到的服务、来源；点停用按钮停用', async ({ page }) => {
-  const { settings, list } = await openPluginsTab(page);
-  await nameButton(list, '卡片契约夹具').click(WITHOUT_SCROLLING);
-  const detail = settings.card('卡片契约夹具');
-  await expect(detail).toBeVisible();
-  await expect(detail.getByText(TEST_CARDS_PLUGIN, { exact: true })).toBeVisible();
-  await expect(detail.getByText('要第 1 级，本机第 1 级')).toBeVisible();
-  await expect(detail.getByText('组件', { exact: false }).first()).toBeVisible();
-  await expect(detail.getByText('本地', { exact: true })).toBeVisible();
-  await expect(detail.getByText('出厂版本')).toHaveCount(0);
-
-  await detail.getByRole('button', { name: '停用' }).click(WITHOUT_SCROLLING);
-  await expectPluginState(page, TEST_CARDS_PLUGIN, 'disabled');
-  await expect(detail.getByRole('button', { name: '启用' })).toBeVisible();
-  await expect(detail.getByRole('alert')).toContainText('已停用');
-});
-
-test('后台半起不来的插件：列表里是失败，详情顶上写原因，连着失败 3 次写明不再自动重试；别的照常', async ({
-  page,
-}) => {
-  const { settings, list } = await openPluginsTab(page);
-  await expect(rowOf(list, '坏插件')).toContainText('失败');
-  await expect(rowOf(list, '卡片契约夹具')).toContainText('运行中');
-  await nameButton(list, '坏插件').click(WITHOUT_SCROLLING);
-  const alert = settings.card('坏插件').getByRole('alert');
-  await expect(alert).toContainText(`起不来：${BROKEN_PLUGIN.message}`);
-  await expect(alert).toContainText('已经连续失败 3 次。', PLUGIN_STATE_WAIT);
-  await expect(alert).toContainText('本次运行不再自动重试');
-});
-
-test('要的插件接口级别比本机高：列表里是不兼容，详情顶上写要第几级、本机第几级', async ({
-  page,
-}) => {
-  const { settings, list } = await openPluginsTab(page);
-  await expect(rowOf(list, '未来的插件')).toContainText('不兼容');
-  await nameButton(list, '未来的插件').click(WITHOUT_SCROLLING);
-  await expect(settings.card('未来的插件').getByRole('alert')).toContainText(
-    '要第 2 级，本机第 1 级。更新软件以后会自动用上。',
-  );
-});
-
-test('不兼容的插件：开关显示配置里的值（没写是开着），点了只改配置，状态还是不兼容；再点写回启用', async ({
-  page,
-}) => {
-  const { list } = await openPluginsTab(page);
-  const future = switchOf(list, '未来的插件');
-  await expect(future).toHaveAttribute('aria-checked', 'true');
-  await future.click(WITHOUT_SCROLLING);
-  await expect(future).toHaveAttribute('aria-checked', 'false', PLUGIN_STATE_WAIT);
-  expect(await readConfigFile(host, 'plugins')).toMatchObject({
-    plugins: { [FUTURE_PLUGIN]: { enabled: false } },
-  });
-  await expect(rowOf(list, '未来的插件')).toContainText('不兼容');
-  await future.click(WITHOUT_SCROLLING);
-  await expect(future).toHaveAttribute('aria-checked', 'true', PLUGIN_STATE_WAIT);
-  expect(await readConfigFile(host, 'plugins')).toMatchObject({
-    plugins: { [FUTURE_PLUGIN]: { enabled: true } },
-  });
-  await expect(rowOf(list, '未来的插件')).toContainText('不兼容');
-});
-
-test('重新加载：不兼容的灰着并写原因；跑起来以后失败的亮着，点了让 host 重起、不报没成功', async ({
-  page,
-}) => {
-  const { settings, list } = await openPluginsTab(page);
-  await nameButton(list, '未来的插件').click(WITHOUT_SCROLLING);
-  const future = settings.card('未来的插件');
-  await expect(future.getByRole('button', { name: '重新加载' })).toBeDisabled();
-  await expect(future.getByText('跟这个版本的软件不兼容，重新加载没有用')).toBeVisible();
-
-  await nameButton(list, '坏插件').click(WITHOUT_SCROLLING);
-  const broken = settings.card('坏插件');
-  await expect(broken.getByText('已经连续失败 3 次。')).toBeVisible(PLUGIN_STATE_WAIT);
-  const reload = broken.getByRole('button', { name: '重新加载' });
-  await expect(reload).toBeEnabled();
-  await reload.click(WITHOUT_SCROLLING);
-  await expect(broken.getByText('没能重新加载', { exact: false })).toHaveCount(0);
-  await expect(reload).toBeEnabled();
-});
-
-test('「通用」的「关于」：软件版本和通道小标、插件接口级别、构建的提交号', async ({ page }) => {
+  host: HostProcess,
+): Promise<{ settings: SettingsUnderTest; tab: Locator }> {
   const settings = await openConnectedSettings(page, host);
-  const about = settings.card('通用');
-  await expect(about.getByText('关于')).toBeVisible();
-  const version = about.locator('[data-settings-row]').filter({ hasText: '现在装着的是哪一版' });
-  await expect(version).toContainText(new RegExp(APP_VERSION_CORE));
-  await expect(version).toContainText('alpha');
-  await expect(about.getByText('第 1 级，还认第 1 级起的插件')).toBeVisible();
-  const build = about
-    .locator('[data-settings-row]')
-    .filter({ hasText: '这一版是从哪个提交构建的' });
-  await expect(build).toContainText(COMMIT_PATTERN);
+  await settings.selectTab('插件');
+  return { settings, tab: settings.region };
+}
+
+// 点开要的东西前，先把它滚进它所在的那张卡的视野：卡里能滚，点击不让 Playwright 替我们滚（docs/testing.md）
+async function reveal(locator: Locator): Promise<Locator> {
+  await locator.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  return locator;
+}
+
+function pluginCard(tab: Locator, name: string): Locator {
+  return tab.getByRole('button', { name, exact: true });
+}
+
+// 下拉框选一项：不经 Playwright 的 selectOption（它会聚焦、可能把元素滚进视野），直接改值、发 change
+async function chooseOption(select: Locator, value: string): Promise<void> {
+  await select.evaluate((element, wanted) => {
+    if (element instanceof HTMLSelectElement) {
+      element.value = wanted;
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }, value);
+}
+
+// 从列表点开这个插件的详情，展开「卸载…」：写清后果、默认不勾设置和数据；点「卸载」
+async function uninstallFrom(settings: SettingsUnderTest, name: string): Promise<void> {
+  await click(await reveal(pluginCard(settings.card('插件'), name)));
+  const detail = settings.card(name);
+  await click(await reveal(detail.getByRole('button', { name: '卸载…' })));
+  await expect(detail.getByText('它存的密钥一律移到废纸篓')).toBeVisible();
+  const trashData = detail.getByRole('checkbox', { name: '同时把它的设置和数据移到废纸篓' });
+  await expect(trashData).not.toBeChecked();
+  const confirm = detail.getByRole('button', { name: '卸载', exact: true });
+  await expect(confirm).toBeEnabled();
+  await click(await reveal(confirm));
+  await expect(detail.getByText('卸载了', { exact: true })).toBeVisible();
+}
+
+async function click(locator: Locator): Promise<void> {
+  await locator.click(WITHOUT_SCROLLING);
+}
+
+test('0 个插件：「插件」页签打得开，写还没有装插件、系统插件装了 0 个；市场写还没拉到过总清单（验收 1 的界面那半）', async ({
+  page,
+}) => {
+  await withDemoHost([], async (host) => {
+    const { tab } = await openPluginsTab(page, host);
+    await expect(tab.getByText('还没有装插件')).toBeVisible();
+    await expect(tab.getByText('装了 0 个，共 0 个')).toBeVisible();
+    await click(tab.getByRole('button', { name: '插件市场' }));
+    await expect(tab.getByText(/还没拉到过总更新清单/u)).toBeVisible();
+  });
 });
 
-test.describe('安全模式', () => {
-  let safeHost: HostProcess;
-
-  test.beforeEach(async () => {
-    test.setTimeout(HOST_START_TIMEOUT_MS * 2);
-    safeHost = await startPluginsHost({ isSafeMode: true });
+test('0 个插件：空画布正中写「还没有装插件」，点「去装插件」打开设置的「插件」页签（验收 1 的界面那半，需求 0260）', async ({
+  page,
+}) => {
+  await withDemoHost([], async (host) => {
+    // 测试构建默认把夹具插件编进页面，这里不要：插件只有这台 host 上装着的（一个都没有）
+    await connectHost(page, host, { hasFixtures: false });
+    const canvas = page.getByRole('region', { name: '画布' });
+    await expect(canvas.getByText('还没有装插件', { exact: true })).toBeVisible();
+    await click(canvas.getByRole('button', { name: '去装插件' }));
+    const settings = new SettingsUnderTest(page);
+    await expect(settings.region.getByText('还没有装插件')).toBeVisible();
+    await expect(settings.region.getByText('装了 0 个，共 0 个')).toBeVisible();
   });
+});
 
-  test.afterEach(async () => {
-    await safeHost.stop();
+test('市场列出、搜、筛；从市场装演示卡：步骤卡写要一起装演示服务，装上不重启、写已登记；发了新版本：顶上蓝条、左栏写 2、齿轮有小点（验收 3、4、9 的界面那半）', async ({
+  page,
+}) => {
+  const published = [
+    { ...SERVICE_V1, id: DEMO_SERVICE },
+    { ...CARD_V1, id: DEMO_CARD },
+  ];
+  await withDemoMarket({ placed: [], published }, async ({ host, publish }) => {
+    // 从没拉到过总清单：打开页签自己查一次
+    const { settings, tab } = await openPluginsTab(page, host);
+    await click(tab.getByRole('button', { name: '插件市场' }));
+    await expect(pluginCard(tab, '演示服务')).toBeVisible();
+    await expect(pluginCard(tab, '演示卡')).toBeVisible();
+    const search = tab.getByRole('searchbox', { name: '找插件' });
+    await settings.workbench.fillWithoutScrolling(search, 'demo-card');
+    await expect(tab.getByText('1 个（共 2 个）')).toBeVisible();
+    await settings.workbench.fillWithoutScrolling(search, '');
+    await chooseOption(tab.getByRole('combobox', { name: '状态' }), 'not-installed');
+    await expect(tab.getByText('2 个', { exact: true })).toBeVisible();
+    await chooseOption(tab.getByRole('combobox', { name: '分类' }), 'cards');
+    await expect(pluginCard(tab, '演示服务')).toHaveCount(0);
+    await chooseOption(tab.getByRole('combobox', { name: '类别' }), 'official');
+    await expect(tab.getByText('1 个（共 2 个）')).toBeVisible();
+    await chooseOption(tab.getByRole('combobox', { name: '分类' }), 'all');
+    await chooseOption(tab.getByRole('combobox', { name: '类别' }), 'all');
+
+    await click(pluginCard(tab, '演示卡').getByRole('button', { name: '安装' }));
+    await expect(tab.getByText('要一起装')).toBeVisible();
+    await click(tab.getByRole('button', { name: '安装', exact: true }).last());
+    await expect(tab.getByText('已经生效 · 没有重启软件')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await click(tab.getByRole('button', { name: '已安装' }));
+    await expect(pluginCard(tab, '演示卡').getByText('已登记（还没用到）')).toBeVisible();
+
+    await publish([
+      { ...SERVICE_V2, id: DEMO_SERVICE },
+      { ...CARD_V2, id: DEMO_CARD },
+    ]);
+    await click(tab.getByRole('button', { name: '检查更新' }));
+    await expect(tab.getByText('打开这一页时查过了：2 个插件有新版本')).toBeVisible();
+    await expect(settings.tab('插件')).toContainText('2');
+    await expect(settings.gearButton.locator('[data-settings-badge]')).toBeAttached();
+    // 不自动更新：演示卡还是 0.1.0-beta → 0.2.0-beta
+    await expect(
+      pluginCard(tab.getByRole('region', { name: '官方插件' }), '演示卡').getByText('→ 0.2.0-beta'),
+    ).toBeVisible();
   });
+});
 
-  test('列表顶上写第三方插件没有启动、开关的改动下次正常启动后生效；第三方的状态是安全模式，开关点得动；出厂插件照常', async ({
-    page,
-  }) => {
-    const { list } = await openPluginsTab(page, safeHost);
-    await expect(list.getByRole('alert')).toContainText(
-      '安全模式：第三方插件没有启动，开关的改动下次正常启动后生效',
-    );
-    await expect(rowOf(list, '卡片契约夹具')).toContainText('安全模式');
-    await expect(switchOf(list, '卡片契约夹具')).toBeEnabled();
-    await expect(switchOf(list, '卡片契约夹具')).toHaveAttribute('aria-checked', 'true');
-    await expect(rowOf(list, '目录树')).toContainText('运行中');
-    await expectPluginState(page, TEST_CARDS_PLUGIN, 'safe-mode');
+test('卸载演示卡：先展开写清后果，设置和数据默认不勾；卸载后已安装里没有它，市场里看得出以前装过；个人插件留「以前装过」，点「不再显示」就没了；系统插件没有卸载（验收 35 的界面那半）', async ({
+  page,
+}) => {
+  const published = [
+    { ...SERVICE_V1, id: DEMO_SERVICE },
+    { ...CARD_V1, id: DEMO_CARD },
+  ];
+  const setup = { placed: [SERVICE_V1, CARD_V1, GREETER], published };
+  await withDemoMarket(setup, async ({ host, goOffline }) => {
+    const { settings } = await openPluginsTab(page, host);
+    const list = settings.card('插件');
+    // 停用前先在卡下面说影响（演示卡有卡片种类），点「停用」才停；再打开就启用回来
+    const demoSwitch = list.getByRole('switch', { name: '启用「演示卡」' });
+    await click(await reveal(demoSwitch));
+    await expect(list.getByText(/画布上它的卡变成「需要插件（已停用）」/u)).toBeVisible();
+    await click(await reveal(list.getByRole('button', { name: '停用', exact: true })));
+    await expect(pluginCard(list, '演示卡').getByText('已停用', { exact: true })).toBeVisible();
+    await click(await reveal(demoSwitch));
+    await expect(pluginCard(list, '演示卡').getByText('已停用', { exact: true })).toHaveCount(0);
+
+    await click(await reveal(pluginCard(list, '演示服务')));
+    const service = settings.card('演示服务');
+    await expect(await reveal(service.getByText(/系统插件不能停用、不能卸载/u))).toBeVisible();
+    await expect(service.getByRole('button', { name: '卸载…' })).toHaveCount(0);
+    // 点插件往右开详情（target 是 { id }）：没记下一条错误，reveal 一次都没被拒
+    expect(await settings.workbench.errors()).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    await uninstallFrom(settings, '演示卡');
+    await expect(list.getByText(/卸载了「演示卡」/u)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(pluginCard(list, '演示卡')).toHaveCount(0);
+    await click(list.getByRole('button', { name: '插件市场' }));
+    const former = pluginCard(list, '演示卡');
+    await expect(former.getByText('以前装过')).toBeVisible();
+    await expect(former.getByRole('button', { name: '安装' })).toBeVisible();
+
+    await click(list.getByRole('button', { name: '已安装' }));
+    await uninstallFrom(settings, GREETER_NAME);
+    await page.keyboard.press('Escape');
+    await click(list.getByRole('button', { name: '插件市场' }));
+    const formerPersonal = pluginCard(list, GREETER_NAME);
+    await expect(formerPersonal.getByText('以前装过')).toBeVisible();
+    await click(await reveal(formerPersonal.getByRole('button', { name: '不再显示' })));
+    await expect(formerPersonal).toHaveCount(0);
+
+    // 连不上（验收 3 的离线那半）：黄条写连不上和上次拉到的时间，列表照旧，「安装」灰着
+    await goOffline();
+    await click(list.getByRole('button', { name: '检查更新' }));
+    await expect(list.getByText(/连不上，先用上次拉到的清单/u)).toBeVisible();
+    await expect(former.getByRole('button', { name: '安装' })).toBeDisabled();
   });
+});
 
-  test('安全模式下停掉一个第三方插件：改的是配置，这次运行里还是安全模式；换成正常模式、同一个数据目录起 host，它是已停用', async ({
-    page,
-  }) => {
-    const home = await mkdtemp(join(tmpdir(), 'oa-plugins-safe-'));
-    const hosts: HostProcess[] = [];
-    try {
-      const safe = await startPluginsHost({ isSafeMode: true, home });
-      hosts.push(safe);
-      const { list } = await openPluginsTab(page, safe);
-      await switchOf(list, '卡片契约夹具').click(WITHOUT_SCROLLING);
-      await expect(switchOf(list, '卡片契约夹具')).toHaveAttribute(
-        'aria-checked',
-        'false',
-        PLUGIN_STATE_WAIT,
-      );
-      await expect(rowOf(list, '卡片契约夹具')).toContainText('安全模式');
-      expect(await readConfigFile(safe, 'plugins')).toMatchObject({
-        plugins: { [TEST_CARDS_PLUGIN]: { enabled: false } },
-      });
-      await safe.stop();
+test('从本地导入个人插件（包的路径带中文和空格）：第一次导入写「这不是官方插件」和两句信任说明，导入以后在个人插件里；坏包写哪一关没过、什么都没变（验收 22 的界面）', async ({
+  page,
+}) => {
+  const packages = await mkdtemp(join(tmpdir(), '插件 包-'));
+  temporaryDirectories.push(packages);
+  // 包放在很深的目录里：路径几百个字符、带中文和空格，长路径不能把步骤卡撑宽、把底下的按钮挤出去
+  const levels = Array.from({ length: 4 }, (_, index) => `很长的 目录名字 第${index}层`.repeat(5));
+  const deep = join(packages, ...levels);
+  await mkdir(deep, { recursive: true });
+  const packed = await packPluginFixture({
+    ...GREETER,
+    version: '0.1.0-beta',
+    outDirectory: join(deep, '悄悄 说'),
+  });
+  const broken = join(deep, '坏的 包.oaplugin');
+  await writeFile(broken, '这不是插件包');
+  // 数据目录也带中文和空格（验收 22：路径都要经得起）
+  const home = join(packages, '数据 目录');
+  await mkdir(home);
+  await withDemoHost(
+    [SERVICE_V2, CARD_V1],
+    async (host) => {
+      const { settings, tab } = await openPluginsTab(page, host);
+      const path = tab.getByRole('combobox', { name: '插件包在主机上的路径' });
 
-      const normal = await startPluginsHost({ home });
-      hosts.push(normal);
-      const { list: restarted } = await openPluginsTab(page, normal);
-      await expect(rowOf(restarted, '卡片契约夹具')).toContainText('已停用');
-      await expect(switchOf(restarted, '卡片契约夹具')).toHaveAttribute('aria-checked', 'false');
-    } finally {
-      await Promise.all(hosts.map((started) => started.stop()));
-      await rm(home, { recursive: true, force: true });
-    }
+      await click(tab.getByRole('button', { name: '从本地导入…' }).first());
+      // 框就绪：开卡时主机的起始目录已经在框里（以「/」结尾），再填
+      await expect(path).toHaveValue(/\/$/u);
+      await settings.workbench.fillWithoutScrolling(path, broken);
+      await click(tab.getByRole('button', { name: '导入', exact: true }));
+      await expect(tab.getByText(/没做成：/u)).toBeVisible();
+      // 「什么都没变」只写一处（步骤卡左下）
+      await expect(tab.getByText(/什么都没变/u)).toHaveCount(1);
+      await expect(tab.getByText('什么都没变', { exact: true })).toBeVisible();
+      await page.keyboard.press('Escape');
+
+      await click(tab.getByRole('button', { name: '从本地导入…' }).first());
+      await expect(path.last()).toHaveValue(/\/$/u);
+      await settings.workbench.fillWithoutScrolling(path.last(), packed.file);
+      // 开卡后马上在里面打字：那一排的滚动不能停在半路，步骤卡底下的按钮整个露着
+      const importButton = tab.getByRole('button', { name: '导入', exact: true }).last();
+      await expect(importButton).toBeInViewport({ ratio: 1 });
+      await click(importButton);
+      await expect(tab.getByText('第一次导入：这不是官方插件，只装你信得过的')).toBeVisible();
+      await expect(tab.getByText('它会在这台电脑上以你的权限运行代码').last()).toBeVisible();
+      await expect(tab.getByText('这不是官方插件', { exact: true }).last()).toBeVisible();
+      await expect(importButton).toBeInViewport({ ratio: 1 });
+      await click(importButton);
+      await expect(tab.getByText('已经生效 · 没有重启软件')).toBeVisible();
+      await page.keyboard.press('Escape');
+      const personal = tab.getByRole('region', { name: '个人插件' });
+      await expect(pluginCard(personal, GREETER_NAME)).toBeVisible();
+    },
+    { home },
+  );
+});
+
+test('演示卡起不来：页签顶上红条写有问题已停用，左栏换成红点；看详情、看日志里有停用那一行', async ({
+  page,
+}) => {
+  await withDemoHost([SERVICE_V1, CARD_CRASHES], async (host) => {
+    await connectHost(page, host);
+    // 从宫格建一张演示卡：前端部分一起就抛错，页面报起不来
+    const workbench = new WorkbenchPage(page);
+    const cardId = await workbench.createBlankCardByRightClick(AT);
+    await workbench.chooseCardType(cardId, '演示卡');
+    const settings = new SettingsUnderTest(page);
+    await click(settings.gearButton);
+    await settings.selectTab('插件');
+    const tab = settings.region;
+    await expect(tab.getByText(/演示卡 0\.1\.0-beta 有问题，已停用/u)).toBeVisible();
+    await expect(settings.tab('插件').getByRole('img', { name: '有问题要看' })).toBeVisible();
+    await click(tab.getByRole('button', { name: '看详情' }).first());
+    await click(tab.getByRole('button', { name: '看日志' }).last());
+    await expect(tab.getByText(/起不来，停用了/u)).toBeVisible();
   });
 });

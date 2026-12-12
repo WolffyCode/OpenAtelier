@@ -41,6 +41,14 @@
   font-size: var(--oa-text-base);
   pointer-events: none;
 }
+.noPluginsHint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  /* 外层整块不接指针（不挡平移、右键），按钮这一块要点得到 */
+  pointer-events: auto;
+}
 .unreadableHint {
   position: absolute;
   inset: 0;

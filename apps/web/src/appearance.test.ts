@@ -1,11 +1,11 @@
 import {
-  PluginRoster,
+  PluginTable,
   AppearanceRuntimeService,
   createClientRoot,
   createMemoryPage,
   startWorkbench,
-  TEST_APP,
 } from '@openatelier/client-core';
+import { TEST_APP } from '@openatelier/client-core/testing';
 import { appearanceConfig, DARK_THEME_ID, LIGHT_THEME_ID, SYSTEM_THEME } from '@openatelier/sdk';
 import { createMemoryConfig } from '@openatelier/testkit';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -37,7 +37,7 @@ async function setUp() {
   const root = createClientRoot();
   const config = createMemoryConfig();
   const runtime = await startWorkbench({
-    roster: new PluginRoster(),
+    pluginTable: new PluginTable(),
     root,
     firstCanvas: { name: '画布 1', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },

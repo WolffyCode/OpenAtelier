@@ -28,12 +28,16 @@ const ZIP_BYTES = Buffer.from('打好的应用');
 const NOW = new Date('2026-12-12T08:00:00.000Z');
 
 const plan: ReleasePlan = {
-  decision: 'publish',
   isPublishing: true,
   alphaCommit: ALPHA_COMMIT,
-  version: '0.3.1-beta',
-  tag: 'app-v0.3.1-beta',
-  changes: [{ version: '0.3.1-beta', title: 'fix: 卡窄时先截次要的', commit: '1a2b3c4d' }],
+  app: {
+    decision: 'publish',
+    version: '0.3.1-beta',
+    tag: 'app-v0.3.1-beta',
+    changes: [{ version: '0.3.1-beta', title: 'fix: 卡窄时先截次要的', commit: '1a2b3c4d' }],
+  },
+  plugins: {},
+  index: 'rebuild',
 };
 
 /** 在一个新目录里放一个假 zip 和对应的打包结果，返回打包结果文件。 */
@@ -49,7 +53,8 @@ function packaged(overrides: Partial<Omit<PackageResult, 'format'>> = {}): strin
     commit: '1a2b3c4d',
     platform: 'darwin-arm64',
     minimumOS: '13.0',
-    pluginApi: { level: 1, minLevel: 1 },
+    pluginApi: { level: 2, minLevel: 2 },
+    hostPluginApi: { level: 3, minLevel: 2 },
     dataFormats: { canvas: 2 },
     zip: {
       path: join('/打包机器上的', name),
@@ -87,6 +92,14 @@ describe('打包结果', () => {
     expect(() => readPackageResult(resultFile)).toThrow('不是 package:app --result 写的格式');
   });
 
+  test('少了对主机内核的插件接口级别：失败（这次打的包一定有，需求 0249）', () => {
+    const resultFile = packaged();
+    const written: unknown = JSON.parse(readFileSync(resultFile, 'utf8'));
+    Reflect.deleteProperty(Object(written), 'hostPluginApi');
+    writeFileSync(resultFile, JSON.stringify(written));
+    expect(() => readPackageResult(resultFile)).toThrow('不是 package:app --result 写的格式');
+  });
+
   test('格式不对就失败', () => {
     const resultFile = packaged();
     writeFileSync(resultFile, JSON.stringify({ format: 2 }));
@@ -107,7 +120,8 @@ describe('软件条目', () => {
       tag: 'app-v0.3.1-beta',
       publishedAt: '2026-12-12T08:00:00.000Z',
       minimumOS: '13.0',
-      pluginApi: { level: 1, minLevel: 1 },
+      pluginApi: { level: 2, minLevel: 2 },
+      hostPluginApi: { level: 3, minLevel: 2 },
       dataFormats: { canvas: 2 },
       files: {
         'darwin-arm64': {
@@ -116,7 +130,7 @@ describe('软件条目', () => {
           sha256: createHash('sha256').update(ZIP_BYTES).digest('hex'),
         },
       },
-      changes: plan.changes,
+      changes: plan.app.changes,
     });
   });
 
@@ -159,7 +173,7 @@ describe('发布软件', () => {
       targetCommit: ALPHA_COMMIT,
     });
     expect(store.github.latestTag()).toBeUndefined();
-    const uploaded = (await store.downloadAsset(plan.tag, APP_ENTRY_FILE)).toString('utf8');
+    const uploaded = (await store.downloadAsset(plan.app.tag, APP_ENTRY_FILE)).toString('utf8');
     expect(JSON.parse(uploaded)).toEqual(
       JSON.parse(readFileSync(join(workDirectory, APP_ENTRY_FILE), 'utf8')),
     );
@@ -180,20 +194,20 @@ describe('发布软件', () => {
       });
     const halfDone = await fakeReleaseStore();
     halfDone.seed({
-      tag: plan.tag,
+      tag: plan.app.tag,
       targetCommit: ALPHA_COMMIT,
       isPrerelease: true,
       isDraft: true,
       files: {},
     });
     // 草稿还没有 tag（GitHub 等发布时才建）：删草稿不能去删 tag，不然 gh 会报错
-    expect(halfDone.github.tags()).not.toContain(plan.tag);
+    expect(halfDone.github.tags()).not.toContain(plan.app.tag);
     await publish(halfDone);
     expect(halfDone.calls[0]).toBe('remove-draft app-v0.3.1-beta');
     expect(halfDone.github.releases()).toHaveLength(1);
 
     const done = await fakeReleaseStore();
-    done.seed({ tag: plan.tag, targetCommit: ALPHA_COMMIT, isPrerelease: true, files: {} });
+    done.seed({ tag: plan.app.tag, targetCommit: ALPHA_COMMIT, isPrerelease: true, files: {} });
     await expect(publish(done)).rejects.toThrow('已经发布过');
     expect(done.calls).toEqual([]);
   });

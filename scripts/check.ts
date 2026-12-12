@@ -4,10 +4,9 @@
  * - 不带参数：只跑静态检查。
  * - `--quick`：快检——静态检查加单测（不带覆盖率），要号、攒批之前在自己的 worktree 跑（需求 0096）。全过记一张快检凭据，
  *   攒批命令（scripts/merge-batch.ts）只收分支最新代码有凭据的。
- * - `--merge`：合并门槛——静态检查、单测和覆盖率、Chromium 端到端；改动碰到引擎这一套测试要测的东西时
- *   （scripts/lib/engine-contract.ts），再加上引擎契约测试和对话主链路验收（需求 0017、0021）。全过就记一张凭据
+ * - `--merge`：合并门槛——静态检查、单测和覆盖率、Chromium 端到端。全过就记一张凭据
  *   （scripts/lib/check-receipt.ts）；合并钩子发现合并结果的代码跟凭据里那棵树一模一样，就直接放行不再重跑。
- * - `--all`：上面这些（引擎契约测试和主链路验收每次都跑）再加（只在 macOS 上）Mac 客户端测试，合到 beta 之前跑。
+ * - `--all`：上面这些再加（只在 macOS 上）Mac 客户端测试，合到 beta 之前跑。
  * - `--after-merge`：只跑移出合并门槛的 Mac 客户端测试，合进 alpha 之后由
  *   `pnpm check:after-merge`（scripts/run-after-merge.ts）在单独的 worktree 里调起，结果写进文件，用 `pnpm check:last` 看
  *   （scripts/lib/after-merge.ts）。这棵树的门槛是按改动挑着跑的（或者找不到凭据），
@@ -25,14 +24,13 @@ import { parseArgs } from 'node:util';
 import { describeSelection, selectTests, type TestSelection } from './lib/affected.ts';
 import { writeAfterMergeResult } from './lib/after-merge.ts';
 import { describeReceipt, readReceipt, worktreeTree, writeReceipt } from './lib/check-receipt.ts';
-import { branchTouchesEngineSuite } from './lib/engine-contract.ts';
 import {
   afterMergeGatesFor,
   DESKTOP_GATE,
   staticGatesFor,
   testGatesFor,
   type Gate,
-  type GateMode,
+  type GateKind,
 } from './lib/gate-plan.ts';
 import { BASE_OVERRIDE_ENV, changeBase, listChangesSince } from './lib/git.ts';
 import { describeQueue, holdMachineLock } from './lib/machine-lock.ts';
@@ -134,7 +132,7 @@ if (values['after-merge']) {
   process.exit((await runAfterMerge()) ? 0 : 1);
 }
 
-function modeKindOf(options: typeof values): GateMode['kind'] {
+function modeKindOf(options: typeof values): GateKind {
   if (options.all) {
     return 'all';
   }
@@ -145,7 +143,7 @@ function modeKindOf(options: typeof values): GateMode['kind'] {
 }
 
 /** 这一趟记哪一种凭据：合并门槛和 check:all 记合并门槛的，快检记快检的，只跑静态检查的不记。 */
-function receiptScopeOf(kind: GateMode['kind']): string | undefined {
+function receiptScopeOf(kind: GateKind): string | undefined {
   if (kind === 'merge' || kind === 'all') {
     return MERGE_SCOPE;
   }
@@ -153,7 +151,7 @@ function receiptScopeOf(kind: GateMode['kind']): string | undefined {
 }
 
 /** 照改动挑这一趟跑什么；check:all 和 --full 一直全量。 */
-function selectionOf(kind: GateMode['kind'], base: string): TestSelection {
+function selectionOf(kind: GateKind, base: string): TestSelection {
   if (kind === 'all') {
     return { isFull: true, reason: 'check:all 一直跑全量' };
   }
@@ -174,7 +172,7 @@ function changeBaseOrExit(): string {
 }
 
 // 刚跑过、代码一模一样、跟同一个提交比：直接放行，不重跑。快检也认合并门槛的凭据；要全量的不认挑着跑的凭据
-function reusableReceipt(tree: string, kind: GateMode['kind'], base: string) {
+function reusableReceipt(tree: string, kind: GateKind, base: string) {
   const scope = receiptScopeOf(kind);
   if (scope === undefined || kind === 'all') {
     return undefined;
@@ -186,7 +184,7 @@ function reusableReceipt(tree: string, kind: GateMode['kind'], base: string) {
   return isEnough ? receipt : undefined;
 }
 
-const LOCK_LABELS: Readonly<Record<GateMode['kind'], string>> = {
+const LOCK_LABELS: Readonly<Record<GateKind, string>> = {
   static: 'pnpm check',
   quick: 'pnpm check:quick',
   merge: 'pnpm check:merge',
@@ -196,7 +194,7 @@ const LOCK_LABELS: Readonly<Record<GateMode['kind'], string>> = {
 /** 全过了就给跑之前那棵树记一张凭据；跑的中途树被改过就对不上，不记，下次照常跑。 */
 function rememberPassed(
   run: { readonly tree: string; readonly base: string },
-  kind: GateMode['kind'],
+  kind: GateKind,
   selection: TestSelection,
 ): void {
   const { tree, base } = run;
@@ -216,7 +214,7 @@ function rememberPassed(
  * 拿到机器锁以后跑这一趟，回全过没有。树、凭据、挑哪些测试都在这时才算：排队期间树可能被改过，
  * 前面那一趟也可能刚给这棵树记了凭据。
  */
-async function runGatesOnCurrentTree(kind: GateMode['kind']): Promise<boolean> {
+async function runGatesOnCurrentTree(kind: GateKind): Promise<boolean> {
   const tree = worktreeTree();
   const base = changeBaseOrExit();
   const reused = reusableReceipt(tree, kind, base);
@@ -226,10 +224,9 @@ async function runGatesOnCurrentTree(kind: GateMode['kind']): Promise<boolean> {
   }
   const selection = selectionOf(kind, base);
   console.log(`${describeSelection(selection, { hasE2e: kind === 'merge' })}\n`);
-  const mode: GateMode = { kind, hasEngineChanges: kind === 'merge' && branchTouchesEngineSuite() };
   // 静态检查之间互不相干，一起跑；测试一套一套跑
   const staticResults = await Promise.all(staticGatesFor(selection).map(runGate));
-  const testResults = await runSequentially(onThisMachine(testGatesFor(mode, selection)));
+  const testResults = await runSequentially(onThisMachine(testGatesFor(kind, selection)));
   const isAllPassed = report([...staticResults, ...testResults]);
   if (isAllPassed) {
     rememberPassed({ tree, base }, kind, selection);

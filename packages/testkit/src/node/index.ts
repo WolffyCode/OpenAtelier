@@ -1,27 +1,3 @@
-export { FAKE_PROVIDER_ID, fakeAgent } from './fake-agent.ts';
-export {
-  agentPatchSchema,
-  FAKE_SERVICES,
-  fakeAgentsControlContract,
-  fakeCallSchema,
-  type AgentPatch,
-  type FakeCall,
-} from './fake-agents-control.ts';
-export {
-  startFakeAgentsHost,
-  type FakeAgentsControl,
-  type FakeAgentsHost,
-} from './fake-agents-host.ts';
-export { fakeAgentsPlugin } from './fake-agents-plugin.ts';
-export {
-  isConversationTurn,
-  startFakeModelServer,
-  type FakeModelServer,
-  type FakeModelServerOptions,
-  type ScriptedReply,
-  type ScriptedTurn,
-  type ScriptedTurnInput,
-} from './fake-model-server.ts';
 export {
   startFakeGitHubReleases,
   type FakeAssetView,
@@ -33,19 +9,36 @@ export {
 export { type FakeAppBundleInput, writeFakeAppBundle } from './fake-app-bundle.ts';
 export { fillDirectory } from './fill-directory.ts';
 export {
-  startHostIn,
+  DEMO_CARD_V2,
+  DEMO_CARD_PAGE_CRASH,
+  DEMO_CARD_V3,
+  DEMO_SERVICE_V2,
+  DEMO_SERVICE_V3,
+  RECORDING_VERSION,
+} from './demo-versions.ts';
+export {
+  combineOverlays,
+  CRASH_ON_IMPORT,
+  placePluginFixture,
+  removePluginHome,
+  startHostWithPlugins,
+  overlaidPluginCopy,
+  packPluginFixture,
+  PLUGIN_SOURCES,
+  type PackedPlugin,
+  type PlacedPluginRequest,
+  type OverlayStep,
+  type PluginFixtureRequest,
+  type PluginOverlay,
+} from './plugin-fixtures.ts';
+export { RECORDED_SCRIPT, startRecordingHost, type RecordingHost } from './recording-host.ts';
+export {
   startHostProcess,
   HostStartError,
   type HostExit,
   type HostProcess,
   type HostProcessOptions,
 } from './host-process.ts';
-export {
-  CONFIG_MARKERS,
-  createIsolatedEnvironment,
-  type IsolatedEnvironment,
-} from './isolated-environment.ts';
-export type { ModelApi, RecordedModelRequest } from './model-request.ts';
 export {
   connectProtocolClient,
   frameOf,
@@ -55,3 +48,11 @@ export {
 } from './protocol-client.ts';
 export { startRelay, type Relay } from './relay.ts';
 export { waitUntil } from './waiting.ts';
+export {
+  newTestSigningKey,
+  TEST_SIGNING_KEY_PEM,
+  TEST_SIGNING_PUBLIC_KEY,
+  testTrustEnvironmentOf,
+  type TestSigningKey,
+} from './test-signing.ts';
+export { startPluginMarket, type PluginMarket, type PublishedPackage } from './plugin-market.ts';

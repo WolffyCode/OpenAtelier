@@ -6,6 +6,7 @@ import { keepValidItems, resolveConfig } from './valid-items.ts';
 const keysTable = z.record(z.string(), z.array(z.string().startsWith('Meta+')));
 const sample = defineConfig({
   category: 'sample',
+  scope: 'device',
   version: 1,
   schema: z.object({
     language: z.enum(['zh-CN', 'en']).optional(),

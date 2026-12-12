@@ -1,0 +1,22 @@
+{
+  "formatVersion": 2,
+  "id": "alice.config-toggle",
+  "name": {
+    "zh-CN": "配置开关夹具",
+    "en": "Config toggle fixture"
+  },
+  "description": {
+    "zh-CN": "个人插件夹具：自己的配置分类加一张配置卡，验证第三方插件的配置落盘、同步和写核心分类被拒；只在测试里用",
+    "en": "Personal plugin fixture: its own config category and a config card, for third-party config saving, syncing and core-category refusal; tests only"
+  },
+  "icon": "toggle-left",
+  "categories": ["dev"],
+  "license": "Apache-2.0",
+  "contributes": {
+    "components": [
+      {
+        "type": "alice.config-toggle/config"
+      }
+    ]
+  }
+}

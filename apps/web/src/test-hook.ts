@@ -4,8 +4,9 @@ import {
   type ModelInstance,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
-import type { CanvasId, FilePicker, HostConnections, TabId } from '@openatelier/sdk';
-import type { TestHook, TestOverlaysHook, TestStorageHook } from '@openatelier/testkit';
+import type { CanvasId, HostConnections, TabId } from '@openatelier/sdk';
+import type { TestHook, TestStorageHook } from '@openatelier/testkit';
+import { pageSharedModules } from './page-shared-modules.ts';
 import {
   bumpDatabaseVersion,
   dumpDatabase,
@@ -13,13 +14,12 @@ import {
   type StorageFaults,
 } from './storage/test-storage.ts';
 
-/** {@link installTestHook} 要用的东西：日志、写失败注入器、数据库名、到各台 host 的连接、文件选择器。 */
+/** {@link installTestHook} 要用的东西：日志、写失败注入器、数据库名、到各台 host 的连接。 */
 export interface TestHookSources {
   readonly logs: (type: 'error' | 'warn') => string[];
   readonly faults: StorageFaults;
   readonly databaseName: string;
   readonly hosts: HostConnections;
-  readonly filePicker: FilePicker;
 }
 
 // 没给 id、或者给的 id 不在列表里，就用当前画布；一张画布都没有时是 null
@@ -77,24 +77,6 @@ function storageHookOf(runtime: WorkbenchRuntime, sources: TestHookSources): Tes
   };
 }
 
-function overlaysHookOf(runtime: WorkbenchRuntime): TestOverlaysHook {
-  return {
-    current: () => {
-      const session = runtime.overlays.current();
-      return session === undefined
-        ? undefined
-        : { id: session.overlay.id, state: session.model.getState() };
-    },
-    dispatch: async (command, input) => {
-      const session = runtime.overlays.current();
-      if (session === undefined) {
-        throw new Error('没有开着的弹层');
-      }
-      return session.model.dispatch(command, input);
-    },
-  };
-}
-
 function requireActiveCanvasId(runtime: WorkbenchRuntime): CanvasId {
   const canvasId = runtime.canvasList.getState().activeCanvasId;
   if (canvasId === null) {
@@ -119,11 +101,13 @@ export function installTestHook(runtime: WorkbenchRuntime, sources: TestHookSour
       }
       return canvas.dispatch(command, input);
     },
-    // 跟用户点宫格走同一条路：先建空白卡，再把空白页签换成这种卡片
+    // 跟用户点宫格走同一条路：先建空白卡，再把空白页签换成这种卡片；等内容的模型建好（插件要先起的等它起好）再回，
+    // 测试拿到页签就能往里发命令
     createCard: async (cardTypeId, at) => {
       const canvasId = requireActiveCanvasId(runtime);
       const created = await runtime.createBlankCard({ canvasId, at });
       await runtime.fillBlankTab({ canvasId, tabId: created.tabId, cardTypeId });
+      await runtime.whenTabReady(created.tabId);
       return created;
     },
     canvasView: () => runtime.canvasView(requireActiveCanvasId(runtime)),
@@ -153,11 +137,7 @@ export function installTestHook(runtime: WorkbenchRuntime, sources: TestHookSour
       },
       list: () => sources.hosts.list(),
     },
-    overlays: overlaysHookOf(runtime),
-    plugins: {
-      list: () => runtime.installedPlugins.list(),
-    },
-    filePicker: sources.filePicker,
+    sharedModules: pageSharedModules,
   };
   globalThis.openatelierTest = hook;
 }

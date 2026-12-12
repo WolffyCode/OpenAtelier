@@ -1,19 +1,11 @@
-// 插件状态的 host 契约测试（需求 0110）：起真实的 host 进程（入口 testing/plugin-lab-host.ts，装着 demo-backend），
+// 插件状态的 host 契约测试（需求 0110、0242）：起真实的 host 进程（入口 testing/example-host.ts，插件仓里装着 demo-backend），
 // 直接收发协议帧。文件怎么读、怎么写、怎么排队的细节由 host-core 里 state/ 的单测验。
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  pluginsContract,
-  stateContract,
-  STATE_VALUE_MAX_BYTES,
-  z,
-  wireName,
-  type HostFrame,
-  type PluginInfo,
-} from '@openatelier/sdk';
+import { stateContract, STATE_VALUE_MAX_BYTES, z, type HostFrame } from '@openatelier/sdk';
 import {
   frameOf,
+  removePluginHome,
   startHostProcess,
   waitUntil,
   type HostProcess,
@@ -21,14 +13,14 @@ import {
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { errorCodeOf } from './testing/fs-connection.ts';
-import { DEMO_BACKEND } from './testing/plugin-lab.ts';
-import { call, nextId, nextPluginChange, openClient } from './testing/protocol-session.ts';
+import { DEMO_BACKEND, labHome } from './testing/plugin-lab.ts';
+import { activatePlugins, call, callOk, nextId, openClient } from './testing/protocol-session.ts';
 
-const LAB_ENTRY = new URL('testing/plugin-lab-host.ts', import.meta.url);
-// 起真实进程要几百毫秒，机器忙时更久
-const HOST_START_TIMEOUT_MS = 30_000;
+const LAB_ENTRY = new URL('testing/example-host.ts', import.meta.url);
+// 现构建插件、起真实进程，机器忙时要十几秒
+const HOST_START_TIMEOUT_MS = 60_000;
 const STATE_NAME = 'count';
-const STATE_TOPIC = 'state.changes';
+const STATE_TOPIC = 'openatelier.shell/state.changes';
 const REF = { plugin: DEMO_BACKEND.id, name: STATE_NAME };
 // 这份状态的值是数字
 const snapshotSchema = stateContract.methods.get.output.extend({ value: z.number() });
@@ -60,7 +52,7 @@ async function nextData<T>(
 type Snapshot = z.output<typeof snapshotSchema>;
 
 async function getCount(client: ProtocolClient): Promise<Snapshot> {
-  const { result } = await call(client, 'state.get', REF);
+  const { result } = await call(client, 'openatelier.shell/state.get', REF);
   if (!result.ok) {
     throw new Error(`读不到状态：${result.error.code}`);
   }
@@ -70,7 +62,7 @@ async function getCount(client: ProtocolClient): Promise<Snapshot> {
 /** 等到这份状态登记着（插件起回来、重新登记要一会儿）。 */
 function waitUntilRegistered(client: ProtocolClient): Promise<true> {
   const probe = async (): Promise<true | undefined> => {
-    const { result } = await call(client, 'state.get', REF);
+    const { result } = await call(client, 'openatelier.shell/state.get', REF);
     return result.ok ? true : undefined;
   };
   return waitUntil(probe, 'demo-backend 的状态登记回来');
@@ -91,35 +83,35 @@ function watchCount(client: ProtocolClient) {
   };
 }
 
-/** 订上 `plugins.installed`，等某个插件满足条件的那条变化。 */
-function watchInstalled(client: ProtocolClient) {
-  const id = nextId('installed');
-  client.send({ t: 'sub', id, topic: wireName(pluginsContract, 'installed'), args: {} });
-  return {
-    id,
-    async waitFor(matches: (plugin: PluginInfo) => boolean): Promise<void> {
-      await nextPluginChange(client, id, matches);
-    },
-  };
+/** 经内核的插件服务停用、启用 demo-backend（需求 0254：停用只认 `installed.json`）。 */
+async function setBackendEnabled(client: ProtocolClient, isEnabled: boolean): Promise<void> {
+  await callOk(client, 'openatelier.shell/plugins.setEnabled', {
+    id: DEMO_BACKEND.id,
+    enabled: isEnabled,
+  });
 }
 
 describe('插件状态（真实 host 进程）', () => {
+  let home: string;
   let host: HostProcess;
   let client: ProtocolClient;
 
   beforeAll(async () => {
-    host = await startHostProcess({ entry: LAB_ENTRY });
+    home = await labHome();
+    host = await startHostProcess({ entry: LAB_ENTRY, home });
     ({ client } = await openClient(host));
+    await activatePlugins(client, [DEMO_BACKEND.id]);
   }, HOST_START_TIMEOUT_MS);
 
   afterAll(async () => {
     client.close();
     await host.stop();
+    await removePluginHome(home);
   });
 
   test('welcome 的服务表里有核心服务 state', async () => {
     const { welcome } = await openClient(host);
-    expect(welcome.services.state).toEqual({ available: true });
+    expect(welcome.services[stateContract.name]).toMatchObject({ state: 'online' });
   });
 
   test('demo-backend 的计数记在 state/<插件 id>/<状态名>.json：加一次，文件的 revision 加一、值跟着变', async () => {
@@ -137,14 +129,14 @@ describe('插件状态（真实 host 进程）', () => {
 
   test('update 带 expectedRevision：对不上 CONFLICT、什么都不写；值不合声明或者太大 INVALID_INPUT；对得上就写', async () => {
     const before = await getCount(client);
-    const stale = await call(client, 'state.update', {
+    const stale = await call(client, 'openatelier.shell/state.update', {
       ...REF,
       value: 100,
       expectedRevision: before.revision + 1,
     });
     expect(errorCodeOf(stale.result)).toBe(CONFLICT);
     for (const value of ['不是数字', 'x'.repeat(STATE_VALUE_MAX_BYTES)]) {
-      const wrong = await call(client, 'state.update', {
+      const wrong = await call(client, 'openatelier.shell/state.update', {
         ...REF,
         value,
         expectedRevision: before.revision,
@@ -153,7 +145,7 @@ describe('插件状态（真实 host 进程）', () => {
     }
     expect(await getCount(client)).toEqual(before);
 
-    const accepted = await call(client, 'state.update', {
+    const accepted = await call(client, 'openatelier.shell/state.update', {
       ...REF,
       value: SET_ASIDE,
       expectedRevision: before.revision,
@@ -164,12 +156,15 @@ describe('插件状态（真实 host 进程）', () => {
   });
 
   test('没声明的名字、没装的插件：NOT_FOUND', async () => {
-    const undeclared = await call(client, 'state.get', {
+    const undeclared = await call(client, 'openatelier.shell/state.get', {
       plugin: DEMO_BACKEND.id,
       name: 'nope',
     });
     expect(errorCodeOf(undeclared.result)).toBe(NOT_FOUND);
-    const stranger = await call(client, 'state.get', { plugin: 'bob.nobody', name: STATE_NAME });
+    const stranger = await call(client, 'openatelier.shell/state.get', {
+      plugin: 'bob.nobody',
+      name: STATE_NAME,
+    });
     expect(errorCodeOf(stranger.result)).toBe(NOT_FOUND);
   });
 
@@ -181,7 +176,7 @@ describe('插件状态（真实 host 进程）', () => {
     expect(await firstWatch.next()).toEqual(before);
     expect(await secondWatch.next()).toEqual(before);
 
-    const change = await call(client, 'state.update', {
+    const change = await call(client, 'openatelier.shell/state.update', {
       ...REF,
       value: before.value + 1,
       expectedRevision: before.revision,
@@ -198,33 +193,33 @@ describe('插件状态（真实 host 进程）', () => {
     const before = await getCount(client);
     const watch = watchCount(client);
     expect(await watch.next()).toEqual(before);
-    const installed = watchInstalled(client);
-    await client.next(frameOf('sub.open', installed.id));
 
-    await call(client, 'plugins.setEnabled', { id: DEMO_BACKEND.id, enabled: false });
+    await setBackendEnabled(client, false);
     // 撤登记的那一下：这条订阅被 reset，之后状态读不到
     await client.next(frameOf('sub.reset', watch.id));
-    expect(errorCodeOf((await call(client, 'state.get', REF)).result)).toBe(NOT_FOUND);
+    expect(errorCodeOf((await call(client, 'openatelier.shell/state.get', REF)).result)).toBe(
+      NOT_FOUND,
+    );
     expect(JSON.parse(await readFile(stateFile(host.home), 'utf8')).value).toBe(before.value);
     expect(await watchCount(client).closedCode()).toBe(NOT_FOUND);
 
-    await call(client, 'plugins.setEnabled', { id: DEMO_BACKEND.id, enabled: true });
+    await setBackendEnabled(client, true);
     await waitUntilRegistered(client);
     expect(await getCount(client)).toEqual(before);
     const again = watchCount(client);
     expect(await again.next()).toEqual(before);
-    client.send({ t: 'unsub', id: installed.id });
   });
 });
 
 test(
   'host 停了，用同一个数据目录再起：计数还在，revision 接着往上加',
   async () => {
-    const home = await mkdtemp(join(tmpdir(), 'openatelier-state-restart-'));
+    const home = await labHome();
     const first = await startHostProcess({ entry: LAB_ENTRY, home });
     let second: HostProcess | undefined;
     try {
       const firstClient = await openClient(first);
+      await activatePlugins(firstClient.client, [DEMO_BACKEND.id]);
       await call(firstClient.client, `${DEMO_BACKEND.service}.increment`, {});
       await call(firstClient.client, `${DEMO_BACKEND.service}.increment`, {});
       const before = await getCount(firstClient.client);
@@ -235,6 +230,7 @@ test(
       second = await startHostProcess({ entry: LAB_ENTRY, home });
       const reopened = await openClient(second);
       expect(await getCount(reopened.client)).toEqual(before);
+      await activatePlugins(reopened.client, [DEMO_BACKEND.id]);
       // 后台半起来时读的就是这份状态：话题的开场是上次的数，再加一接着往上
       const subscription = nextId('count');
       reopened.client.send({
@@ -255,7 +251,7 @@ test(
     } finally {
       await second?.stop();
       await first.stop();
-      await rm(home, { recursive: true, force: true });
+      await removePluginHome(home);
     }
   },
   HOST_START_TIMEOUT_MS,

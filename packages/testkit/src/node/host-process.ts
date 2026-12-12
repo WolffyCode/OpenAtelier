@@ -5,11 +5,10 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import type { IsolatedEnvironment } from './isolated-environment.ts';
 
 /** 起 host 进程的选项，都可以不给。 */
 export interface HostProcessOptions {
-  /** 要跑的入口文件。默认是 `apps/host/src/main.ts`；要多装一个测试插件时，照它的写法另写一个入口传进来。 */
+  /** 要跑的入口文件。默认是测试入口 `apps/host/src/testing/test-host.ts`（不带仓库插件，移进废纸篓进临时目录）；要多装一个测试插件时，照它的写法另写一个入口传进来。 */
   readonly entry?: URL;
   /** 数据目录。不给就用临时目录里的，停止时删掉；给了就用它、不删（测重启后 `hostId` 不变这类）。 */
   readonly home?: string;
@@ -18,7 +17,7 @@ export interface HostProcessOptions {
   /** 端口，默认 0（随机）。 */
   readonly port?: number;
   /**
-   * 再加的环境变量，比如假模型接口的地址。不能有 {@link HOST_MANAGED_VARIABLES} 里的：它们由上面几项定，
+   * 再加的环境变量，比如测试入口要的开关。不能有 {@link HOST_MANAGED_VARIABLES} 里的：它们由上面几项定，
    * 盖掉了返回值里的数据目录、主目录就跟子进程实际用的对不上。
    */
   readonly env?: Readonly<Record<string, string>>;
@@ -72,8 +71,9 @@ export class HostStartError extends Error {
   }
 }
 
-// testkit 不能依赖 apps/host（依赖方向），按仓库里的位置找入口：这个文件在 packages/testkit/src/node/ 下
-const DEFAULT_ENTRY = new URL('../../../../apps/host/src/main.ts', import.meta.url);
+// testkit 不能依赖 apps/host（依赖方向），按仓库里的位置找入口：这个文件在 packages/testkit/src/node/ 下。默认是测试入口，
+// 移进废纸篓的移进临时目录；开发入口 main.ts 用的是这台电脑的废纸篓（需求 0254）
+const DEFAULT_ENTRY = new URL('../../../../apps/host/src/testing/test-host.ts', import.meta.url);
 const READY_PREFIX = 'READY ';
 // 子进程只带这些环境变量：测试机上的 OPENATELIER_*、引擎和各家 CLI 的变量一个都进不去
 const INHERITED_VARIABLES = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR'];
@@ -223,23 +223,4 @@ export async function startHostProcess(options: HostProcessOptions = {}): Promis
       return exit;
     },
   };
-}
-
-/**
- * 在一套隔离环境里起正式入口的 host（装着内部引擎）：数据目录是这套环境的 `openatelierHome`，`HOME` 是它的 `home`，
- * 其余环境变量是它的基础环境（两家 CLI 的配置目录、假模型接口）。几样必须取自同一套环境，所以不让调用方分开给。
- * 子进程的环境变量是继承白名单里的几项加上这份基础环境；基础环境由 `createIsolatedEnvironment` 从零拼出来，不是测试进程的全部环境变量。
- * @throws {Error} 基础环境里带着 `OPENATELIER_HOME` 这类由 host 进程自己定的变量时（建环境时经 `inherited` 塞进去的），不起进程
- * @throws {HostStartError} 进程没打 `READY` 就退出时
- */
-export function startHostIn(environment: IsolatedEnvironment): Promise<HostProcess> {
-  // 基础环境的 HOME 就是这套环境的 home，改由 userHome 交出去
-  const env = Object.fromEntries(
-    Object.entries(environment.baseEnvironment).filter(([name]) => name !== USER_HOME_VARIABLE),
-  );
-  return startHostProcess({
-    home: environment.openatelierHome,
-    userHome: environment.home,
-    env,
-  });
 }

@@ -214,7 +214,7 @@ describe('外壳的快捷键', () => {
     expect(new Set(titles.map((title) => title.en)).size).toBe(titles.length);
   });
 
-  test('完整 id：外壳的写成 shell:<名字>，组件和弹层的写成 <所属>:<名字>', () => {
+  test('完整 id：外壳的写成 shell:<名字>，组件的写成 <所属>:<名字>', () => {
     expect(shortcutIdOf(SHELL_SHORTCUT_OWNER, 'closeTab')).toBe('shell:closeTab');
     expect(shortcutIdOf('openatelier.agent-tree/tree', 'search')).toBe(
       'openatelier.agent-tree/tree:search',

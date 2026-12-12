@@ -29,7 +29,7 @@ async function ping(client: ProtocolClient, at: number): Promise<void> {
 
 test('连上后 15 秒内没收到 hello 就断开（注入的时钟）', async () => {
   const timers = new ManualTimers();
-  host = await startExampleHostInProcess(timers);
+  host = await startExampleHostInProcess({ timers });
   const client = await connectProtocolClient(host.url);
   timers.advance(HELLO_TIMEOUT_MS - 1);
   expect((await client.hello(host.credential)).t).toBe('welcome');
@@ -42,7 +42,7 @@ test('连上后 15 秒内没收到 hello 就断开（注入的时钟）', async 
 
 test('没发过 ping 的连接没有心跳租约，多久不说话都不断开（注入的时钟）', async () => {
   const timers = new ManualTimers();
-  host = await startExampleHostInProcess(timers);
+  host = await startExampleHostInProcess({ timers });
   const client = await connectProtocolClient(host.url);
   await client.hello(host.credential);
   timers.advance(TEN_MINUTES_MS);
@@ -56,7 +56,7 @@ test('没发过 ping 的连接没有心跳租约，多久不说话都不断开�
 
 test('第一次 ping 之后领 45 秒租约，收到任何帧都续；到期后下一次检查（每 10 秒一次）就断开（注入的时钟）', async () => {
   const timers = new ManualTimers();
-  host = await startExampleHostInProcess(timers);
+  host = await startExampleHostInProcess({ timers });
   const client = await connectProtocolClient(host.url);
   await client.hello(host.credential);
 

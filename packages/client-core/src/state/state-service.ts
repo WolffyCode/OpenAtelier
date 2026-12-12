@@ -22,7 +22,7 @@ import {
   type z,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import type { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginTable } from '../plugins/plugin-table.ts';
 
 /**
  * 留在本地缓存里的一份：写它的时候声明的版本，和值。不存 revision——`expectedRevision` 只能来自这次连接里 host 给的
@@ -56,7 +56,7 @@ export interface StateCacheKey {
 /** {@link StateService} 要用的东西。 */
 export interface StateServiceOptions {
   /** 跟登记表、加载器共用的插件身份表：按调用方的 fiber 认它属于哪个插件。 */
-  readonly roster: PluginRoster;
+  readonly pluginTable: PluginTable;
   readonly hosts: HostConnections;
   readonly cache: StateCache;
 }
@@ -133,11 +133,11 @@ async function sendUpdate(
  * 客户端的 `ctx.state`（需求 0110）：跟着本机 host，用到哪一份建哪一条、订哪一条。刚打开页面先给上次留在本地的值；
  * 连上以后以 host 的为准、留一份在本地；断开的期间 `get` 还是上次的值，`update` 回 `UNAVAILABLE`。
  * `expectedRevision` 只来自现在这条连接里 host 给的快照：断开一次就丢掉，重连以后先向 host 要现在的样子。
- * 归哪个插件由框架按调用方的 fiber 认（{@link PluginRoster.identityOf}），填进协议请求。
+ * 归哪个插件由框架按调用方的 fiber 认（{@link PluginTable.identityOf}），填进协议请求。
  */
 export class StateService extends Service implements StateStore {
   private readonly hosts: HostConnections;
-  private readonly roster: PluginRoster;
+  private readonly pluginTable: PluginTable;
   private readonly cache: StateCache;
   private readonly remote: ServiceProxy<typeof stateContract>;
   private readonly entries = new Map<string, Entry>();
@@ -149,7 +149,7 @@ export class StateService extends Service implements StateStore {
   constructor(ctx: Context, options: StateServiceOptions) {
     super(ctx, 'state');
     this.hosts = options.hosts;
-    this.roster = options.roster;
+    this.pluginTable = options.pluginTable;
     this.cache = options.cache;
     this.remote = options.hosts.proxy(stateContract);
     // 日志记在建这个服务的上下文上：调用方的插件可能已经卸掉了
@@ -219,7 +219,7 @@ export class StateService extends Service implements StateStore {
 
   // 认不出调用方就没有它的目录：不给自报插件 id 的口子
   private entryFor(state: StateDefinition): Entry {
-    const pluginId = this.roster.identityOf(this.ctx.fiber)?.manifest.id;
+    const pluginId = this.pluginTable.identityOf(this.ctx.fiber)?.id;
     if (pluginId === undefined) {
       throw new RemoteError({
         code: 'PERMISSION_DENIED',

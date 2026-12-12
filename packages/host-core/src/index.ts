@@ -5,12 +5,11 @@ export type {
   AppUpdateSettings,
   DisabledAppUpdate,
 } from './updates/app-update-service.ts';
+export { type PluginCandidate } from './plugins/plugin-candidates.ts';
+export type { PluginSwapHold } from './plugins/market/operation-queue.ts';
 export {
-  readBundledPlugins,
-  packagedCandidateOf,
-  readPluginCandidates,
-  readPluginDirectory,
-  type PackagedPlugin,
-  type PluginCandidate,
-  type PluginLocations,
-} from './plugins/plugin-candidates.ts';
+  readRepoCandidate,
+  type RepoBuildFailure,
+  type RepoPluginSource,
+} from './plugins/repo-candidate.ts';
+export { moveToSystemTrash } from './fs/trash.ts';

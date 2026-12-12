@@ -51,9 +51,9 @@ export type MenuContribution<State, Specs extends CommandSpecs> = CommandInvocat
 };
 
 /**
- * 组件或弹层声明的一条快捷键（需求 0045）。按键从里往外找：弹层 → 页签内容 → 焦点卡 → 全局，第一个声明了这个键的那一层接住；
- * 组件的快捷键在它的页签有焦点时算，弹层的在它开着时算。外壳的键也能声明，里层优先。
- * - `id`：在这个组件或弹层里唯一，完整 id 是 `<组件或弹层 id>:<id>`，用户改键、设置页都靠它；
+ * 组件声明的一条快捷键（需求 0045）。按键从里往外找：页签内容 → 焦点卡 → 全局，第一个声明了这个键的那一层接住；
+ * 组件的快捷键在它的页签有焦点时算。外壳的键也能声明，里层优先。
+ * - `id`：在这个组件里唯一，完整 id 是 `<组件 id>:<id>`，用户改键、设置页都靠它；
  * - `title`：设置页、按钮提示上的名字；
  * - `keys`：默认键，单键（`KeyboardEvent.key` 的值，比如 `+`）或者组合键（`Mod+F`、`Ctrl+0`、`Alt+Shift+F`，写法见
  *   `normalizeShortcut`）。光标在文字框里时单键是打字、编辑文字的键归文字框，都不算；
@@ -181,11 +181,11 @@ function assertCommandsExist<State, Specs extends CommandSpecs>(
 const PLATFORMS: readonly KeyboardPlatform[] = ['mac', 'other'];
 
 /**
- * 检查组件或弹层声明的快捷键：id 不重复、命令都在、键的写法对；同一个键在哪个系统上都不能声明两次
- * （`Mod+K` 和 `Meta+K` 在 Mac 上是同一个键）。组件和弹层都用它。
+ * 检查组件声明的快捷键：id 不重复、命令都在、键的写法对；同一个键在哪个系统上都不能声明两次
+ * （`Mod+K` 和 `Meta+K` 在 Mac 上是同一个键）。
  * @throws 有一条不合时
  */
-export function assertShortcutContributions<State, Specs extends CommandSpecs>(
+function assertShortcutContributions<State, Specs extends CommandSpecs>(
   shortcuts: readonly ShortcutContribution<Specs>[],
   model: ModelDefinition<State, Specs>,
 ): void {

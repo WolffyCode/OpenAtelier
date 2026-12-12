@@ -4,7 +4,7 @@ import { createTestHosts, settle, TEST_ENDPOINT } from '../hosts/testing.ts';
 import { WORKBENCH_STORAGE_VERSION } from '../storage/schema.ts';
 import { appUpdateSignalOf, AppUpdateService, changesSince } from './app-update-service.ts';
 
-const TOPIC = 'appUpdate.state';
+const TOPIC = 'openatelier.shell/app-update.state';
 const LOCAL_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test/ws', isLocal: true };
 const CURRENT = '0.3.0-beta';
 const RELEASE = {
@@ -117,11 +117,15 @@ describe('跟着本机 host', () => {
     await settle();
     const checking = service.check(true);
     await settle();
-    expect(peer.reply('appUpdate.check', { output: {} }).input).toEqual({ isManual: true });
+    expect(peer.reply('openatelier.shell/app-update.check', { output: {} }).input).toEqual({
+      isManual: true,
+    });
     await expect(checking).resolves.toBeUndefined();
     const skipping = service.skip('0.3.1-beta');
     await settle();
-    expect(peer.reply('appUpdate.skip', { output: {} }).input).toEqual({ version: '0.3.1-beta' });
+    expect(peer.reply('openatelier.shell/app-update.skip', { output: {} }).input).toEqual({
+      version: '0.3.1-beta',
+    });
     await expect(skipping).resolves.toBeUndefined();
   });
 

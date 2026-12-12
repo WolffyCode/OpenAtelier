@@ -9,7 +9,7 @@ import {
 } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
-import { PluginRoster } from '../plugins/plugin-roster.ts';
+import { PluginTable } from '../plugins/plugin-table.ts';
 import { ThemeRegistryService } from '../registries/theme-registry.ts';
 import { AppearanceRuntimeService, type ColorSchemeSource } from './appearance-service.ts';
 import { BUILT_IN_THEMES } from './built-in-themes.ts';
@@ -56,13 +56,16 @@ function fakeConfig() {
       }
       write(next);
     },
+    forHost: () => {
+      throw new Error('外观是设备范围的配置，这里不读主机范围的');
+    },
   };
   return { store, write };
 }
 
 function setUp(systemKind: ThemeKind = 'dark') {
   const root = new RootContext();
-  const themes = new ThemeRegistryService(root, new PluginRoster());
+  const themes = new ThemeRegistryService(root, new PluginTable());
   BUILT_IN_THEMES.forEach((theme) => themes.register(theme));
   const config = fakeConfig();
   const colorScheme = fakeColorScheme(systemKind);

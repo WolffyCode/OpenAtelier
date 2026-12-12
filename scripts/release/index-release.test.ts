@@ -1,8 +1,10 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { signIndex } from '@openatelier/host-core/release-signing';
+import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test } from 'vitest';
 import { composeCurrentIndex, publishIndex } from './index-release.ts';
+import { NOTHING_PENDING } from './pending-release.ts';
 import { jsonFileBytes } from './json-file.ts';
 import { INDEX_FILE, INDEX_SIGNATURE_FILE } from './release-tags.ts';
 import {
@@ -19,8 +21,8 @@ import {
 } from './testing/git-history.ts';
 import {
   appEntryFixture,
-  indexKeyFixture,
   seedApp,
+  seedPlugin,
   TEST_GITHUB_REPOSITORY,
 } from './testing/release-fixtures.ts';
 
@@ -48,7 +50,7 @@ describe('按 GitHub 上现在的样子重算总清单', () => {
       store,
       repository: repositoryWithWithdrawal('app-v0.2.0-beta'),
       githubRepository: TEST_GITHUB_REPOSITORY,
-      pending: undefined,
+      pending: NOTHING_PENDING,
       now: NOW,
     });
     expect(index.sequence).toBe(5);
@@ -64,7 +66,7 @@ describe('按 GitHub 上现在的样子重算总清单', () => {
       store,
       repository: repositoryWithWithdrawal(undefined),
       githubRepository: TEST_GITHUB_REPOSITORY,
-      pending: appEntryFixture('0.1.1-beta'),
+      pending: { app: appEntryFixture('0.1.1-beta'), plugins: [] },
       now: NOW,
     });
     expect(index.sequence).toBe(1);
@@ -73,7 +75,7 @@ describe('按 GitHub 上现在的样子重算总清单', () => {
 });
 
 const BETA_HEAD = 'beadbeadbeadbeadbeadbeadbeadbeadbeadbead';
-const key = indexKeyFixture();
+const key = newTestSigningKey();
 
 /** 已经发过 `count` 份总清单（index-1 … index-count），上面放着一条已发布的软件 release。 */
 async function storeWithIndexes(count: number, options: { readonly failOn?: string } = {}) {
@@ -96,7 +98,7 @@ async function signedIndexIn(store: FakeReleaseStore) {
     store,
     repository: repositoryWithWithdrawal(undefined),
     githubRepository: TEST_GITHUB_REPOSITORY,
-    pending: undefined,
+    pending: NOTHING_PENDING,
     now: NOW,
   });
   const directory = newDirectory();
@@ -153,6 +155,40 @@ describe('发总清单', () => {
     expect(store.github.downloads.map((download) => `${download.tag}/${download.name}`)).toContain(
       `index-13/${INDEX_FILE}`,
     );
+  });
+
+  test('每个插件只留版本最高的 10 条 release，连 tag 一起删；草稿、别的插件不动（需求 0247）', async () => {
+    const store = await storeWithIndexes(1);
+    const service = 'openatelier.demo-service';
+    const versions = Array.from({ length: 12 }, (_, minor) => `0.${String(minor)}.0-beta`);
+    for (const version of versions) {
+      seedPlugin(store, { id: service, version, targetCommit: BETA_HEAD, fingerprint: version });
+    }
+    seedPlugin(store, {
+      id: 'openatelier.demo-card',
+      version: '0.0.0-beta',
+      targetCommit: BETA_HEAD,
+      fingerprint: 'card',
+    });
+    store.seed({
+      tag: `plugin-${service}-v0.12.0-beta`,
+      targetCommit: BETA_HEAD,
+      isPrerelease: true,
+      isDraft: true,
+      files: {},
+    });
+    const { directory } = await signedIndexIn(store);
+    await publish(store, directory);
+    const removed = store.calls.filter((call) => call.startsWith('remove plugin-'));
+    expect(removed).toEqual([
+      `remove plugin-${service}-v0.1.0-beta`,
+      `remove plugin-${service}-v0.0.0-beta`,
+    ]);
+    expect(store.github.tags()).not.toContain(`plugin-${service}-v0.0.0-beta`);
+    const remaining = store.github.releases().map((release) => release.tag);
+    expect(remaining).toContain(`plugin-${service}-v0.11.0-beta`);
+    expect(remaining).toContain(`plugin-${service}-v0.12.0-beta`);
+    expect(remaining).toContain('plugin-openatelier.demo-card-v0.0.0-beta');
   });
 
   test('正文写各通道的版本、下载链接、第一次安装怎么放行、换包到一半断了怎么恢复', async () => {

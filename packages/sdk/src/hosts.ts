@@ -1,10 +1,10 @@
 import type {
-  agentsContract,
   Cursor,
   fsContract,
   HostId,
-  PluginInfo,
-  PluginApiLevels,
+  PluginApiRange,
+  ProtocolRange,
+  RegistryEntry,
   RemoteError,
   RpcInput,
   RpcOutput,
@@ -14,15 +14,17 @@ import type {
   TopicEvent,
   TopicSnapshot,
   TopicSpec,
-  workspacesContract,
 } from '@openatelier/protocol';
 import type { CancelSignal } from './model.ts';
 
 /** 到一台 host 的连接现在怎样：在连、在线、断了（等着重连）、被拒（不再重连）。 */
 export type HostConnectionState = 'connecting' | 'online' | 'offline' | 'rejected';
 
-/** 被拒的原因：凭据不对、协议版本不一致。 */
-export type HostRejection = 'bad-credential' | 'protocol-mismatch';
+/** host 为什么拒了这次握手：凭据不对，或者协议范围不交；带上 host 认的协议范围和它的软件版本，说得清要更新哪一边。 */
+export interface HostRejection {
+  readonly reason: 'bad-credential' | 'protocol-mismatch';
+  readonly host: { readonly protocol: ProtocolRange; readonly version: string };
+}
 
 /**
  * 要连的一台 host：地址和凭据。由入口给出（Mac 客户端从 preload，浏览器页面从配对时存下的记录，测试构建从测试钩子）。
@@ -47,13 +49,13 @@ export interface HostConnectionInfo {
   /** host 这次启动的编号；还没连上过为 `null`。变了说明 host 重启过。 */
   readonly hostEpoch: string | null;
   readonly hostVersion: string | null;
-  /** 各服务可不可用：`welcome` 里一份，之后跟着 `host.status` 话题变。 */
+  /** 各服务的状态：`welcome` 里一份，之后跟着 `openatelier.shell/host` 的 `status` 话题变。 */
   readonly services: Readonly<Record<string, ServiceStatus>>;
-  /** 这台 host 报的插件表：握手后跟着 plugins.installed 变；未握手或老 host 不报时为 null，空表为 []。断线保留。 */
-  readonly plugins: readonly PluginInfo[] | null;
-  /** 这次握手报告的插件接口级别；未报告时为 null。 */
-  readonly pluginApi: PluginApiLevels | null;
-  /** 这次启动是否处于安全模式；未报告时为 null。 */
+  /** 这台 host 的注册表：握手后跟着 registry 话题变；还没握手过为 null，空表为 []。断线保留。 */
+  readonly plugins: readonly RegistryEntry[] | null;
+  /** 这次握手报的两侧插件接口级别；还没握手过为 null。 */
+  readonly pluginApi: { readonly host: PluginApiRange; readonly page: PluginApiRange } | null;
+  /** 这次启动是否处于安全模式；还没握手过为 null。 */
   readonly safeMode: boolean | null;
   readonly rejection: HostRejection | null;
 }
@@ -64,10 +66,10 @@ export interface HostRef {
 }
 
 /**
- * 入参加上 `hostId`。入参是空对象的方法和话题（比如 `host.status`、`agents.listProviders`），zod 给的输入类型是
+ * 入参加上 `hostId`。入参是空对象的方法和话题（比如 `openatelier.shell/host` 的 `status`），zod 给的输入类型是
  * `Record<string, never>`，直接跟 `HostRef` 交叉会让 `hostId` 也变成 `never`，所以这时只要 `hostId`。
  */
-type WithHost<Input> = (Input extends Record<string, never> ? unknown : Input) & HostRef;
+export type WithHost<Input> = (Input extends Record<string, never> ? unknown : Input) & HostRef;
 
 /** 调方法时可以带的：调用方不要结果了就取消的信号（比如换了目录，上一次列目录就不用了）。 */
 export interface CallOptions {
@@ -120,8 +122,6 @@ export interface TopicHandle {
 export interface ServiceProxy<Contract extends ServiceContract> {
   /**
    * 调一个方法。入参不合声明回 `INVALID_INPUT`（不发出去）；这台 host 没登记或不在线回 `UNAVAILABLE`；
-   * 插件命名空间服务先按 pluginLinkOf 核对这台 host：没装、没运行或契约不匹配时不发，回 UNAVAILABLE，
-   * details 带 reason、plugin 和已有的 hostContract、pageContract；核心短名及老 host 不受此检查影响。
    * 发出后断线回 `UNKNOWN_OUTCOME`；`options.signal` 取消时马上回 `CANCELED`，已经发出去的让 host 也停下（读会停，
    * 已经交出去的写照常做完，结果不再送回来，所以只给读带）；host 回的错误原样抛出。都是 {@link RemoteError}。
    */
@@ -146,7 +146,7 @@ export interface ServiceProxy<Contract extends ServiceContract> {
 
 /**
  * 客户端到各台 host 的连接 `ctx.hosts`：每个地址一条连接，后台的服务都经 {@link HostConnections.proxy} 生成的代理调
- * （常用的 `ctx.agents`、`ctx.workspaces`、`ctx.fs` 已经生成好了）。登记时只给地址和凭据；hostId 照内部引擎的客户端，
+ * （常用的 `ctx.fs` 已经生成好了）。登记时只给地址和凭据；hostId 照内部引擎的客户端，
  * 连上后认 host 自己报的（见 {@link HostConnections.whenOnline}）。
  */
 export interface HostConnections {
@@ -179,10 +179,6 @@ export interface HostConnections {
 declare module 'cordis' {
   interface Context {
     hosts: HostConnections;
-    /** 目录服务的调用代理，等于 `ctx.hosts.proxy(workspacesContract)`。 */
-    workspaces: ServiceProxy<typeof workspacesContract>;
-    /** 对话服务的调用代理，等于 `ctx.hosts.proxy(agentsContract)`。 */
-    agents: ServiceProxy<typeof agentsContract>;
     /** 文件服务的调用代理，等于 `ctx.hosts.proxy(fsContract)`。 */
     fs: ServiceProxy<typeof fsContract>;
   }
