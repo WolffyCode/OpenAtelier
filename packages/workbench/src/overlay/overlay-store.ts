@@ -1,13 +1,12 @@
 import type {
   ActionToastRequest,
-  PixelRect,
   ConfirmRequest,
   MenuRequest,
   OverlaysApi,
   ToastAction,
   ToastTone,
 } from '@openatelier/ui';
-import type { DisplayText } from '@openatelier/sdk';
+import type { DisplayText, PixelRect } from '@openatelier/sdk';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';

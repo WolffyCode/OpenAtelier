@@ -1,4 +1,4 @@
-import { NO_INSETS } from '@openatelier/ui';
+import { NO_INSETS } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { maximizedBoxOf, maximizeKeyframes } from './maximize-motion.ts';
 

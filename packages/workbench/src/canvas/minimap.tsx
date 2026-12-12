@@ -1,3 +1,4 @@
+import { type PixelRect, type WindowEdge, avoidContract } from '@openatelier/sdk';
 import {
   cameraCenteredOn,
   cameraPlannedInView,
@@ -16,16 +17,13 @@ import {
 import type { CardId } from '@openatelier/sdk';
 import {
   beginPointerDrag,
-  type PixelRect,
   cardColorValue,
-  type WindowEdge,
   playEdgePopover,
   popoverPlacement,
   type PopoverPresence,
   usePopoverPresence,
   useShrinkIntoEdge,
   useText,
-  avoidContract,
   useAvoid,
   useIsCanvasCovered,
   overlaysContract,

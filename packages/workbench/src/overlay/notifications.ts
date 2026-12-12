@@ -1,5 +1,5 @@
-import { formatMessage, type LocalizedText } from '@openatelier/sdk';
-import type { NotificationsApi, OverlaysApi } from '@openatelier/ui';
+import { formatMessage, type LocalizedText, type NotificationsApi } from '@openatelier/sdk';
+import type { OverlaysApi } from '@openatelier/ui';
 import { messages } from '../messages.ts';
 
 function reasonOf(error: unknown): string {

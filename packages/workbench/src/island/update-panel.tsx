@@ -1,10 +1,14 @@
 import { changesSince, WORKBENCH_STORAGE_VERSION } from '@openatelier/client-core';
 import { willClearCanvas, type AppInstallResult, type AppUpdateState } from '@openatelier/protocol';
-import { formatMessage, relativeTimeOf, type RelativeTime } from '@openatelier/sdk';
+import {
+  formatMessage,
+  relativeTimeOf,
+  type RelativeTime,
+  type WindowEdge,
+} from '@openatelier/sdk';
 import {
   Button,
   type ButtonVariant,
-  type WindowEdge,
   type PlaceMenu,
   usePlacedPopover,
   useShrinkIntoEdge,

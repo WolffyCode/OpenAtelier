@@ -1,7 +1,6 @@
-import { pageContractOf, type DisplayText } from '@openatelier/sdk';
+import { pageContractOf, type DisplayText, type WindowEdge } from '@openatelier/sdk';
 import { shellOverlaysRules } from '@openatelier/protocol';
 import { useSyncExternalStore } from 'react';
-import type { WindowEdge } from '../edge-popover.ts';
 import type { PlaceMenu, PopupMenuEntry } from '../popup-menu.tsx';
 
 /** 菜单里的一行：公共弹出菜单的一项，加上选了它做什么（需求 0075）。 */

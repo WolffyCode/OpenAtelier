@@ -1,7 +1,7 @@
+import { type AvoidApi, avoidContract } from '@openatelier/sdk';
 import { cardsByRecentUse, type CanvasState, type CardState } from '@openatelier/client-core';
 import {
   Icon,
-  type AvoidApi,
   type PlaceMenu,
   type PopoverPresence,
   shortcutPopupProps,
@@ -10,7 +10,6 @@ import {
   usePopoverPresence,
   useShrinkIntoEdge,
   useText,
-  avoidContract,
   useAvoid,
 } from '@openatelier/ui';
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';

@@ -1,4 +1,5 @@
-import { type PixelRect, Icon, useDisplayText, avoidContract, useAvoid } from '@openatelier/ui';
+import { type PixelRect, avoidContract } from '@openatelier/sdk';
+import { Icon, useDisplayText, useAvoid } from '@openatelier/ui';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useOverlays, type OverlayState } from './overlay-store.ts';
 import styles from './overlay.module.css';

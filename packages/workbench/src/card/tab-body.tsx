@@ -1,11 +1,7 @@
+import { storageContract } from '@openatelier/sdk';
 import type { CardState } from '@openatelier/client-core';
 import type { TabId } from '@openatelier/sdk';
-import {
-  componentsContract,
-  storageContract,
-  useIsReadOnly,
-  type ContentSize,
-} from '@openatelier/ui';
+import { componentsContract, useIsReadOnly, type ContentSize } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { useShellService } from '../shell-service.ts';

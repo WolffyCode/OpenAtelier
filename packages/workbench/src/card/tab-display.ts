@@ -6,10 +6,14 @@ import {
   type TabDisplay,
   type TabState,
 } from '@openatelier/client-core';
-import { formatMessage, type CardTypeDefinition, type DisplayText } from '@openatelier/sdk';
+import {
+  formatMessage,
+  type CardTypeDefinition,
+  type DisplayText,
+  notificationsContract,
+} from '@openatelier/sdk';
 import {
   componentsContract,
-  notificationsContract,
   useDisplayText,
   useReadyState,
   type ComponentsApi,

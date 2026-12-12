@@ -1,12 +1,6 @@
 import type { Camera, ZoomCommand } from '@openatelier/client-core';
-import { formatMessage } from '@openatelier/sdk';
-import {
-  useText,
-  avoidContract,
-  overlaysContract,
-  type MenuEntry,
-  useShellShortcutLabel,
-} from '@openatelier/ui';
+import { formatMessage, avoidContract } from '@openatelier/sdk';
+import { useText, overlaysContract, type MenuEntry, useShellShortcutLabel } from '@openatelier/ui';
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { canvasMessages } from './canvas-messages.ts';
 import { CANVAS_COMMANDS } from './canvas-commands.ts';

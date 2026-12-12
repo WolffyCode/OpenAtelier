@@ -1,3 +1,4 @@
+import { notificationsContract } from '@openatelier/sdk';
 import {
   jumpFeaturesOf,
   rulesForChoice,
@@ -15,7 +16,6 @@ import { revealCard } from '../canvas/reveal-card.ts';
 import { isSameFeature } from './link-choice.ts';
 import { opensLookupOf } from './link-display.ts';
 import { useLinks } from './link-store.ts';
-import { notificationsContract } from '@openatelier/ui';
 import { useShellService } from '../shell-service.ts';
 import { useTabDisplaySources } from '../card/tab-display.ts';
 

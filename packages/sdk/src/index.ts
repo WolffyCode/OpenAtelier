@@ -151,6 +151,29 @@ export type {
 } from './plugin-context.ts';
 export { pageContractOf, type PageContract, type PageFacade } from './page-contract.ts';
 export {
+  avoidContract,
+  NO_AVOID_AREA,
+  notificationsContract,
+  settingsEntryContract,
+  storageContract,
+  windowContract,
+  type AvoidApi,
+  type AvoidArea,
+  type NotificationsApi,
+  type SettingsEntryApi,
+  type SettingsEntryBadge,
+  type StorageApi,
+  type WindowApi,
+} from './shell-page-services.ts';
+export {
+  clearOfControlsBand,
+  NO_INSETS,
+  type Insets,
+  type PixelRect,
+  type PixelSize,
+  type WindowEdge,
+} from './window-geometry.ts';
+export {
   defineShellCommands,
   effectiveKeys,
   formatShortcut,

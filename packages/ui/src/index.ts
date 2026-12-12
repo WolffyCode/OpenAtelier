@@ -6,15 +6,7 @@ export {
   TextInput,
   type ButtonVariant,
 } from './controls.tsx';
-export {
-  isVerticalEdge,
-  placeFromBar,
-  playEdgePopover,
-  popoverPlacement,
-  type PixelRect,
-  type PixelSize,
-  type WindowEdge,
-} from './edge-popover.ts';
+export { isVerticalEdge, placeFromBar, playEdgePopover, popoverPlacement } from './edge-popover.ts';
 export { RenderErrorBoundary, type RenderErrorBoundaryProps } from './error-boundary.tsx';
 export { LocaleProvider, useDisplayText, useLocale, useText } from './i18n.tsx';
 export {
@@ -88,15 +80,7 @@ export { useElementSize } from './use-element-size.ts';
 export { useModelState } from './use-model-state.ts';
 export { VersionTag } from './version-tag.tsx';
 export { webView, webViewComponentOf, type ContentSize, type ViewProps } from './web-view.ts';
-export {
-  avoidContract,
-  NO_AVOID_AREA,
-  NO_INSETS,
-  useAvoid,
-  type AvoidApi,
-  type AvoidArea,
-  type Insets,
-} from './shell-services/avoid.ts';
+export { useAvoid } from './shell-services/avoid.ts';
 export { CardBox } from './card-box.tsx';
 export {
   componentsContract,
@@ -108,7 +92,6 @@ export {
   type ReadyComponent,
 } from './shell-services/components.ts';
 export { SHELL_ICON, TILE_ICON } from './icon-variants.ts';
-export { notificationsContract, type NotificationsApi } from './shell-services/notifications.ts';
 export {
   BLOCKING_POPUP,
   shellBinding,
@@ -116,14 +99,9 @@ export {
   useShellShortcutLabel,
   withEffectiveKeys,
 } from './shell-bindings.ts';
-export { storageContract, useIsReadOnly, type StorageApi } from './shell-services/storage.ts';
+export { useIsReadOnly } from './shell-services/storage.ts';
 export { useDismiss } from './use-dismiss.ts';
-export {
-  clearOfControlsBand,
-  useControlsBand,
-  windowContract,
-  type WindowApi,
-} from './shell-services/window.ts';
+export { useControlsBand } from './shell-services/window.ts';
 export {
   overlaysContract,
   useIsCanvasCovered,
@@ -137,7 +115,6 @@ export {
   type ToastTone,
 } from './shell-services/overlays.ts';
 export {
-  settingsEntryContract,
   closeSettingsIfOpen,
   toggleSettingsOrSafeMode,
   withSettingsOrSafeMode,
@@ -145,8 +122,6 @@ export {
   subscribeSettingsOpen,
   useIsSettingsOpen,
   useSettingsEntryBadge,
-  type SettingsEntryApi,
-  type SettingsEntryBadge,
 } from './shell-services/settings-entry.ts';
 export { shortcutsContract, type ShortcutsApi } from './shell-services/shortcuts.ts';
 export {

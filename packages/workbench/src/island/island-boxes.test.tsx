@@ -1,8 +1,9 @@
+import { avoidContract, type PixelRect } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { avoidContract, overlaysContract, useAvoid, type PixelRect } from '@openatelier/ui';
+import { overlaysContract, useAvoid } from '@openatelier/ui';
 import { renderInWorkbench, renderWorkbench, shellPrefKey } from '../testing.tsx';
 import { useShellService } from '../shell-service.ts';
 import { useOverlays } from '../overlay/overlay-store.ts';

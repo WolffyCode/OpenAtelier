@@ -9,8 +9,8 @@ import {
   type CardState,
   type WorldRect,
 } from '@openatelier/client-core';
-import { formatMessage, type CardId } from '@openatelier/sdk';
-import { useText, overlaysContract, type MenuEntry, notificationsContract } from '@openatelier/ui';
+import { formatMessage, type CardId, notificationsContract } from '@openatelier/sdk';
+import { useText, overlaysContract, type MenuEntry } from '@openatelier/ui';
 import { useMemo } from 'react';
 import { canvasMessages } from './canvas-messages.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';

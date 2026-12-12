@@ -4,13 +4,13 @@ import {
   type ShortcutOverrides,
   type ShortcutScope,
   safeModeContract,
+  settingsEntryContract,
 } from '@openatelier/sdk';
 import {
   BLOCKING_POPUP,
   isPointerDragging,
   isSettingsOpenNow,
   overlaysContract,
-  settingsEntryContract,
   shellBinding,
   shortcutsContract,
   ShortcutRoot,

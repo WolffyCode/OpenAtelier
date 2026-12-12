@@ -1,6 +1,7 @@
+import { notificationsContract } from '@openatelier/sdk';
 import type { SettingsColumn, SettingsPageState } from '@openatelier/client-core';
 import type { CardId, SettingsCardWidth, SettingsDestination } from '@openatelier/sdk';
-import { joinClassNames, useElementSize, useText, notificationsContract } from '@openatelier/ui';
+import { joinClassNames, useElementSize, useText } from '@openatelier/ui';
 import {
   useCallback,
   useEffect,

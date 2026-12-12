@@ -1,11 +1,6 @@
 // 浮岛停在哪的几何（需求 0195）：停在四条边中的一条上，沿着边停在任意位置；只算数，不碰 DOM，单独测。
-import {
-  isVerticalEdge,
-  type PixelRect,
-  type WindowEdge,
-  NO_INSETS,
-  type Insets,
-} from '@openatelier/ui';
+import { type PixelRect, type WindowEdge, NO_INSETS, type Insets } from '@openatelier/sdk';
+import { isVerticalEdge } from '@openatelier/ui';
 
 /**
  * 浮岛停在哪：贴着哪条边，沿着这条边走到了哪。`ratio` 是浮岛在这条边上能停的那一段里的位置，0 是左端（竖边是上端），

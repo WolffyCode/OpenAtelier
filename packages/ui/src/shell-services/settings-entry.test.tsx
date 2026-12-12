@@ -1,15 +1,10 @@
 // 读设置入口的钩子（0264 审核 S1，需求 0283）：提供方不在时给默认值、不抛；提供方来了、走了跟着变
 import type { ServiceStatus } from '@openatelier/protocol';
-import type { PageFacade } from '@openatelier/sdk';
+import type { PageFacade, SettingsEntryApi, SettingsEntryBadge } from '@openatelier/sdk';
 import { act, type ReactNode } from 'react';
 import { expect, test } from 'vitest';
 import { renderForTest } from '../render-testing.tsx';
-import {
-  useIsSettingsOpen,
-  useSettingsEntryBadge,
-  type SettingsEntryApi,
-  type SettingsEntryBadge,
-} from './settings-entry.ts';
+import { useIsSettingsOpen, useSettingsEntryBadge } from './settings-entry.ts';
 
 const ONLINE: ServiceStatus = { state: 'online' };
 const MISSING: ServiceStatus = { state: 'missing', reason: '设置插件还没起来' };

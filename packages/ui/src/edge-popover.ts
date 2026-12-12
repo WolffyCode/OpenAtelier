@@ -1,25 +1,9 @@
+import type { PixelRect, PixelSize, WindowEdge } from '@openatelier/sdk';
 import { MOTION_EASING, prefersReducedMotion } from './motion.ts';
 import type { PlaceMenu } from './popup-menu.tsx';
 
 // 从贴着窗口某条边的一条上弹出的东西：摆在哪、怎么长出来和缩回去（需求 0195、0196）。
 // 只认「贴着哪条边、那一条和按钮的框」，不认是谁画的那一条。进了 ui 就是插件接口的一部分：只加不改。
-
-/** 一条贴着的窗口边。贴左右两边的竖着摆。 */
-export type WindowEdge = 'top' | 'bottom' | 'left' | 'right';
-
-/** 一块矩形：左上角和宽高，单位是像素。坐标系由用它的地方定，字段名或注释里写明。 */
-export interface PixelRect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-/** 一块的宽高，单位是像素。 */
-export interface PixelSize {
-  readonly width: number;
-  readonly height: number;
-}
 
 // 弹出的东西离那一条这么远
 const POPOVER_GAP = 6;

@@ -1,14 +1,11 @@
 import {
   type PixelRect,
   type WindowEdge,
-  prefersReducedMotion,
-  useText,
   avoidContract,
-  useAvoid,
   settingsEntryContract,
-  useControlsBand,
   windowContract,
-} from '@openatelier/ui';
+} from '@openatelier/sdk';
+import { prefersReducedMotion, useText, useAvoid, useControlsBand } from '@openatelier/ui';
 import {
   useCallback,
   useLayoutEffect,

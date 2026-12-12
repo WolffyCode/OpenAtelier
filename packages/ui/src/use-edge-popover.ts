@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { playEdgePopover, type WindowEdge } from './edge-popover.ts';
+import type { WindowEdge } from '@openatelier/sdk';
+import { playEdgePopover } from './edge-popover.ts';
 import type { PlaceMenu } from './popup-menu.tsx';
 
 // 从贴边那一条弹出的东西在 React 里怎么开、怎么关（需求 0191、0196）。进了 ui 就是插件接口的一部分：只加不改。

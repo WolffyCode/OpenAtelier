@@ -1,7 +1,6 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
-import { pluginMarketContract } from '@openatelier/sdk';
+import { pluginMarketContract, type SettingsEntryApi } from '@openatelier/sdk';
 import type { StoreApi } from 'zustand/vanilla';
-import type { SettingsEntryApi } from '@openatelier/ui';
 import type { SettingsUiState } from './settings-ui-store.ts';
 import {
   installPluginFromElsewhere,

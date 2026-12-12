@@ -2,8 +2,7 @@
 // 齿轮开安全模式页；提供方来了以后齿轮开设置，读设置开没开的地方跟着变
 import '@openatelier/ui/theme.css';
 import { startWorkbench, type WorkbenchRuntime } from '@openatelier/client-core';
-import { safeModeContract, type PageContract } from '@openatelier/sdk';
-import { settingsEntryContract } from '@openatelier/ui';
+import { safeModeContract, type PageContract, settingsEntryContract } from '@openatelier/sdk';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { renderWorkbench } from './testing.tsx';

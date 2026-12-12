@@ -1,7 +1,7 @@
 import '@openatelier/ui/theme.css';
 import type { ServiceStatus } from '@openatelier/protocol';
-import type { PageFacade } from '@openatelier/sdk';
-import { overlaysContract, toggleSettingsOrSafeMode, type SettingsEntryApi } from '@openatelier/ui';
+import type { PageFacade, SettingsEntryApi } from '@openatelier/sdk';
+import { overlaysContract, toggleSettingsOrSafeMode } from '@openatelier/ui';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { OverlayLayer } from '../overlay/overlay-layer.tsx';

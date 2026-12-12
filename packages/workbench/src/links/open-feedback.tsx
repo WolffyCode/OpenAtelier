@@ -1,9 +1,8 @@
 import type { TabState } from '@openatelier/client-core';
-import { formatMessage, type CanvasId, type TabId } from '@openatelier/sdk';
+import { formatMessage, type CanvasId, type TabId, settingsEntryContract } from '@openatelier/sdk';
 import {
   isSettingsOpenNow,
   overlaysContract,
-  settingsEntryContract,
   subscribeSettingsOpen,
   useDisplayText,
   useText,

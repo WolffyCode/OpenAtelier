@@ -1,9 +1,13 @@
 import { isWaitingContent, type TabContent, type WaitingContent } from '@openatelier/client-core';
-import { formatMessage, safeModeContract, type TabId } from '@openatelier/sdk';
 import {
-  Button,
+  formatMessage,
+  safeModeContract,
+  type TabId,
   notificationsContract,
   settingsEntryContract,
+} from '@openatelier/sdk';
+import {
+  Button,
   themeTokens,
   RenderErrorBoundary,
   ShortcutScopeProvider,

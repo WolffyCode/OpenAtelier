@@ -1,4 +1,4 @@
-import { formatMessage, safeModeContract } from '@openatelier/sdk';
+import { formatMessage, safeModeContract, settingsEntryContract } from '@openatelier/sdk';
 import {
   Icon,
   joinClassNames,
@@ -8,7 +8,6 @@ import {
   useShellShortcutLabel,
   SHELL_ICON,
   closeSettingsIfOpen,
-  settingsEntryContract,
   useIsSettingsOpen,
   useSettingsEntryBadge,
   toggleSettingsOrSafeMode,

@@ -4,13 +4,9 @@ import {
   type KeyboardSettings,
   type Locale,
   type PlatformCapabilities,
-} from '@openatelier/sdk';
-import {
-  IconDefs,
-  LocaleProvider,
   settingsEntryContract,
-  useIsSettingsOpen,
-} from '@openatelier/ui';
+} from '@openatelier/sdk';
+import { IconDefs, LocaleProvider, useIsSettingsOpen } from '@openatelier/ui';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useStore } from 'zustand';
 import { AppUpdateContext, type AppUpdateEntry } from './app-update/app-update-context.ts';

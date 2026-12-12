@@ -1,8 +1,7 @@
+import { avoidContract, type PixelRect, settingsEntryContract } from '@openatelier/sdk';
 import type { AppUpdateSignal } from '@openatelier/client-core';
 import {
-  avoidContract,
   beginPointerDrag,
-  type PixelRect,
   type DragHandlers,
   Icon,
   isVerticalEdge,
@@ -13,7 +12,6 @@ import {
   PRIMARY_BUTTON,
   useText,
   SHELL_ICON,
-  settingsEntryContract,
   useIsSettingsOpen,
 } from '@openatelier/ui';
 import {

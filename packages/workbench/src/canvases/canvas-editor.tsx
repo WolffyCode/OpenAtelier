@@ -1,7 +1,7 @@
+import type { WindowEdge } from '@openatelier/sdk';
 import {
   Button,
   type ButtonVariant,
-  type WindowEdge,
   Icon,
   type PlaceMenu,
   TextInput,
