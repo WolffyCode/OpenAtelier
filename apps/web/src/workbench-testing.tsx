@@ -3,12 +3,14 @@ import {
   AppearanceRuntimeService,
   createClientRoot,
   createMemoryPage,
-  createTestLocalHost,
-  createTestPageLoader,
   startWorkbench,
-  TEST_APP,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
+import {
+  createTestLocalHost,
+  createTestPageLoader,
+  TEST_APP,
+} from '@openatelier/client-core/testing';
 import type { AppInfo, Context } from '@openatelier/sdk';
 import {
   createMemoryConfig,

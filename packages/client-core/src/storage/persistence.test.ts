@@ -26,7 +26,7 @@ import {
   type MemoryStorageHub,
 } from './memory-platform.ts';
 import type { StoragePlatform } from './platform.ts';
-import { TEST_APP } from '../plugins/app-info.ts';
+import { TEST_APP } from '../plugins/testing.ts';
 import { TEST_VIEW } from '../routing/testing.ts';
 
 const NOTE = 'openatelier.test/note';

@@ -22,7 +22,7 @@ import {
   type WorkbenchOptions,
   type WorkbenchRuntime,
 } from './workbench-runtime.ts';
-import { TEST_APP } from '../plugins/app-info.ts';
+import { TEST_APP } from '../plugins/testing.ts';
 
 interface Spies {
   readonly activate: () => void;

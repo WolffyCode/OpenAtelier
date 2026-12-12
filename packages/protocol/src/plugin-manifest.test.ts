@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { testProductManifestOf } from './testing/product-manifest.ts';
+import { testProductManifestOf, testRegistrationsOf } from './testing/product-manifest.ts';
 import { pluginEntrySchema } from './plugin-entry.ts';
 import {
   firstDuplicatePluginFile,
@@ -116,15 +116,9 @@ describe('源清单第 2 版（需求 0238）', () => {
 });
 
 test('产物清单在源清单上加打包时算的字段，文件指纹是 sha256', () => {
-  const demoRegistrations = {
+  const demoRegistrations = testRegistrationsOf({
     components: [{ type: 'openatelier.demo-card/card' }],
-    cardTypes: [],
-    services: [],
-    extensionPoints: [],
-    extensions: {},
-    commands: [],
-    themes: [],
-  };
+  });
   const product = testProductManifestOf({
     ...demoCardSource,
     registrations: demoRegistrations,

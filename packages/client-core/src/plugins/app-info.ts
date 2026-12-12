@@ -22,9 +22,3 @@ export function createClientAppInfo(input: {
     keyboardPlatform: input.keyboardPlatform,
   };
 }
-
-/** 测试里用的 `ctx.app`：本机构建的写法，键盘按 Mac 认。标成没有副作用，正式构建里没人用它就整个摇掉。 */
-export const TEST_APP: AppInfo = /* @__PURE__ */ createClientAppInfo({
-  version: '0.0.0-alpha+test',
-  keyboardPlatform: 'mac',
-});

@@ -52,16 +52,16 @@ export function fixtureRegistryEntryOf(rawManifest: unknown): RegistryEntry {
   };
 }
 
-/** 生成一张插件表的模块源码：`export const <名字> = [ { entry, load }, … ];`，按插件分开 import，一个出错只坏它自己。 */
-export function pluginTableSource(
-  exportName: string,
-  entries: readonly PluginTableEntry[],
-): string {
+/**
+ * 生成夹具插件表（{@link TEST_PLUGINS_MODULE}）的模块源码：`export const testPlugins = [ { entry, load }, … ];`，按插件分开
+ * import，一个出错只坏它自己。
+ */
+export function testPluginTableSource(entries: readonly PluginTableEntry[]): string {
   const items = entries.map(
     ({ entry, packageName }) =>
       `  { entry: ${JSON.stringify(entry)}, load: () => import(${JSON.stringify(packageName)}) },`,
   );
-  return [`export const ${exportName} = [`, ...items, '];', ''].join('\n');
+  return ['export const testPlugins = [', ...items, '];', ''].join('\n');
 }
 
 /** 生成软件版本号的模块源码。 */

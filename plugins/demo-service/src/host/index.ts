@@ -46,12 +46,14 @@ export function apply(ctx: HostPluginContext): void {
     methods: {
       echo: async ({ text, greeter }) => {
         const id = greeter ?? PLAIN_GREETER;
+        // by 是挑中的那一条是谁插的（设计第 13.1 节）：被个人插件写 takes 顶替了的 plain，就是那个个人插件
+        const by = greeters.items().find((item) => item.entry.id === id)?.owner;
         // 只叫醒挑中的那一条的贡献方（设计第 6.1 节）
         const chosen = await greeters.load(id);
-        if (chosen === undefined) {
+        if (chosen === undefined || by === undefined) {
           throw new RemoteError({ code: 'NOT_FOUND', message: `「回声的说法」里没有 ${id}` });
         }
-        return { text: chosen.greet(text), by: id, version: ctx.self.version, startedAt };
+        return { text: chosen.greet(text), by, version: ctx.self.version, startedAt };
       },
     },
     topics: { ticks: createTicks() },

@@ -17,7 +17,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { RemoteError } from '@openatelier/protocol';
-import { testProductManifestOf } from '@openatelier/protocol/testing';
+import { testProductManifestOf, testRegistrationsOf } from '@openatelier/protocol/testing';
 import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test } from 'vitest';
 import { signIndex } from '../../updates/release-signing.ts';
@@ -119,15 +119,7 @@ async function writePluginDirectory(
     id: ID,
     name: { 'zh-CN': '插件仓演示', en: 'Store demo' },
     contributes: { components: [{ type: `${ID}/card` }] },
-    registrations: {
-      components: [{ type: `${ID}/card` }],
-      cardTypes: [],
-      services: [],
-      extensionPoints: [],
-      extensions: {},
-      commands: [],
-      themes: [],
-    },
+    registrations: testRegistrationsOf({ components: [{ type: `${ID}/card` }] }),
     activation: [`component:${ID}/card`],
     files,
     fingerprint: options.fingerprint ?? `fp-${options.version}`,

@@ -494,6 +494,19 @@ describe('起不来的报给 host（需求 0242、0250）', () => {
     ]);
   });
 
+  test('别的主机注册表里的插件：不拼地址、不取前端部分（设计第 10.5 节，需求 0262）', async () => {
+    const wired = startWired();
+    const apply = vi.fn<(ctx: Context) => void>();
+    const { entry, module, condition } = pluginOf(apply);
+    wired.modules.set(testPageFileUrl(entry), module);
+    wired.handshake([]);
+    await wired.activator.whenSettled();
+    wired.pluginTable.apply([{ hostId: hostIdSchema.parse('another-host'), entry }]);
+    await wired.activator.trigger(condition);
+    expect(wired.imported).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
+  });
+
   test('地址里的 id、版本带中文、空格、+ 都各自编码', () => {
     const entry = { ...pluginOf(() => undefined).entry, version: '1.0.0-测试 版+3' };
     expect(testPageFileUrl(entry)).toBe(

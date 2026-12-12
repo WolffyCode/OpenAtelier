@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { UNINSTALLED_PLUGINS_DIRECTORY } from './scripts/lib/uninstalled-plugins.ts';
 
 const isHeaded = process.env.OPENATELIER_HEADED === '1';
 const BASE_E2E_PORT = 4173;
@@ -24,7 +25,7 @@ const E2E_WORKERS = 3;
 /** 量帧率的用例：不进合并检查，用 `pnpm test:perf` 在机器空闲时单独跑（docs/testing.md「性能测试」）。 */
 export const PERFORMANCE_SPECS = '**/performance.spec.ts';
 // 卸载了的插件（需求 0253）不跑：testMatch 按路径后段匹配，它们里面的 tests/e2e/ 也会被认成用例
-export const UNINSTALLED_PLUGINS = '**/uninstalled-plugins/**';
+export const UNINSTALLED_PLUGINS = `**/${UNINSTALLED_PLUGINS_DIRECTORY}**`;
 
 export default defineConfig({
   testMatch: ['tests/e2e/**/*.spec.ts', 'plugins/*/e2e/**/*.spec.ts'],

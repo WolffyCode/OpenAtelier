@@ -23,13 +23,6 @@
   color: var(--oa-fg-xmuted);
   font-size: var(--oa-text-sm);
 }
-.sectionTitle {
-  margin: 0;
-  padding: 16px 18px 5px;
-  font-size: var(--oa-text-sm);
-  font-weight: 400;
-  color: var(--oa-fg-muted);
-}
 .row {
   position: relative;
   width: 100%;
@@ -69,22 +62,6 @@
   margin-left: auto;
   color: var(--oa-fg-muted);
 }
-.linkRow {
-  border: 0;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-}
-.linkRow:hover {
-  background: var(--oa-wash-1);
-}
-.linkRow[aria-current='true'] {
-  background: var(--oa-selected);
-}
-.chevron {
-  display: grid;
-  color: var(--oa-fg-xmuted);
-}
 .list {
   padding: 4px 8px;
 }
@@ -118,8 +95,7 @@
   text-overflow: ellipsis;
 }
 /* 焦点框画在里面：内容区会滚动，画在外面会被裁掉 */
-.listItem:focus-visible,
-.linkRow:focus-visible {
+.listItem:focus-visible {
   outline-offset: -2px;
 }
 .keyCap {

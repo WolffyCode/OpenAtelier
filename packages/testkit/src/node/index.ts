@@ -10,6 +10,7 @@ export { type FakeAppBundleInput, writeFakeAppBundle } from './fake-app-bundle.t
 export { fillDirectory } from './fill-directory.ts';
 export {
   DEMO_CARD_V2,
+  DEMO_CARD_PAGE_CRASH,
   DEMO_CARD_V3,
   DEMO_SERVICE_V2,
   DEMO_SERVICE_V3,
@@ -49,7 +50,6 @@ export { startRelay, type Relay } from './relay.ts';
 export { waitUntil } from './waiting.ts';
 export {
   newTestSigningKey,
-  TEST_MARKET_APP_VERSION,
   TEST_SIGNING_KEY_PEM,
   TEST_SIGNING_PUBLIC_KEY,
   testTrustEnvironmentOf,

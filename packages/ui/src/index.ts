@@ -14,7 +14,6 @@ export { subtleScrollbar } from './scrollbar.ts';
 export {
   ChangedDot,
   KeyCap,
-  SettingsLinkRow,
   SettingsList,
   SettingsListItem,
   SettingsNextProvider,
@@ -23,7 +22,6 @@ export {
   SettingsPanel,
   SettingsPanels,
   SettingsRow,
-  SettingsSection,
   SettingsSelect,
   SettingsTable,
   SettingsTableDetail,

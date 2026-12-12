@@ -21,9 +21,8 @@ import type { Fiber } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { HostsService } from '../hosts/hosts-service.ts';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
-import { TEST_APP } from '../plugins/app-info.ts';
 import { PluginTable } from '../plugins/plugin-table.ts';
-import { startTestPlugin } from '../plugins/testing.ts';
+import { startTestPlugin, TEST_APP } from '../plugins/testing.ts';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';
 import {

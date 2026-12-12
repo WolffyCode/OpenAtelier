@@ -57,27 +57,8 @@ export type TabContent =
   /** 存下来的内容版本比组件声明的新：打不开，内容原样留着，不写不删。 */
   | { readonly status: 'newer-content'; readonly componentId: string };
 
-/** 组件没挂上时的几种占位（{@link waitingContentOf} 算出来的）。 */
-export type WaitingContent = Extract<
-  TabContent,
-  {
-    status:
-      | 'missing-component'
-      | 'plugin-starting'
-      | 'plugin-failed'
-      | 'plugin-unreachable'
-      | 'component-unregistered'
-      | 'plugin-disabled'
-      | 'plugin-stopped-by-problem'
-      | 'plugin-updating'
-      | 'plugin-damaged'
-      | 'plugin-incompatible'
-      | 'plugin-waiting'
-      | 'plugin-not-installed';
-  }
->;
-
-const WAITING_STATUSES: ReadonlySet<TabContent['status']> = new Set([
+// 组件没挂上时的几种占位：类型和 isWaitingContent 都从这一份推，加一种只加这里
+const WAITING_STATUSES = [
   'missing-component',
   'plugin-starting',
   'plugin-failed',
@@ -90,7 +71,12 @@ const WAITING_STATUSES: ReadonlySet<TabContent['status']> = new Set([
   'plugin-incompatible',
   'plugin-waiting',
   'plugin-not-installed',
-]);
+] as const satisfies readonly TabContent['status'][];
+
+/** 组件没挂上时的几种占位（{@link waitingContentOf} 算出来的）。 */
+export type WaitingContent = Extract<TabContent, { status: (typeof WAITING_STATUSES)[number] }>;
+
+const WAITING_STATUS_SET: ReadonlySet<TabContent['status']> = new Set(WAITING_STATUSES);
 
 // 插件列表里的状态（protocol 的 PLUGIN_LIST_STATES）：这几种页签有自己的占位（设计第 14.6 节）
 const LIST_STATE_PLACEHOLDERS: ReadonlyMap<
@@ -110,7 +96,7 @@ const LIST_STATE_PLACEHOLDERS: ReadonlyMap<
 
 /** 是不是组件没挂上的占位：插件表一变就要重算。 */
 export function isWaitingContent(content: TabContent): content is WaitingContent {
-  return WAITING_STATUSES.has(content.status);
+  return WAITING_STATUS_SET.has(content.status);
 }
 
 // 声明了这个组件的插件在这个窗口里到了哪一步

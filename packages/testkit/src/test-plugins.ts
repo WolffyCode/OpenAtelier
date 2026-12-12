@@ -1,4 +1,4 @@
-import type { createTestPageLoader, TestLocalHost } from '@openatelier/client-core';
+import type { createTestPageLoader, TestLocalHost } from '@openatelier/client-core/testing';
 import type { PluginKind, Registrations } from '@openatelier/protocol';
 import type { Context, PagePluginContext } from '@openatelier/sdk';
 

@@ -24,7 +24,7 @@ import {
 } from '../storage/memory-platform.ts';
 import type { FocusEvent, OpenEvent } from './open-router.ts';
 import { startWorkbench, type WorkbenchRuntime } from './workbench-runtime.ts';
-import { TEST_APP } from '../plugins/app-info.ts';
+import { TEST_APP } from '../plugins/testing.ts';
 import { TEST_VIEW } from '../routing/testing.ts';
 import { CARD_GAP, cardPixelSize, cellSizeOf } from '../layout/world.ts';
 import type { CardState } from '../models/canvas-state.ts';

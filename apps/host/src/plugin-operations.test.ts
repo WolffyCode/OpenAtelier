@@ -374,7 +374,7 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
       expect(watch.plugin(SERVICE)).toMatchObject({ version: V2, previousVersion: V1 });
       expect(await callOk(client, ECHO_METHOD, { text: 'hello', greeter: 'loud' })).toMatchObject({
         text: 'HELLO',
-        by: 'loud',
+        by: CARD,
       });
       client.close();
     },
