@@ -7,7 +7,7 @@ import {
   type WriteBatch,
 } from '@openatelier/client-core';
 
-/** 三张存工作台数据的表，加上隔离表：每个写事务都要带上全部四张。 */
+/** `meta`、按分区存的记录，加上隔离表：每个写事务都要带上全部三张（需求 0281）。 */
 export const ALL_STORES = [STORE_NAMES.meta, STORE_NAMES.records, STORE_NAMES.quarantine];
 
 /** `records` 表的 key：`[分区, 类别, key]`。 */
@@ -39,6 +39,7 @@ export function transactionDone(transaction: IDBTransaction): Promise<void> {
   });
 }
 
+/** 在一个事务里读出 `meta` 和全部记录。 */
 export async function readSnapshot(transaction: IDBTransaction): Promise<StoredSnapshot> {
   const [meta, records] = await Promise.all([
     requestResult<unknown>(transaction.objectStore(STORE_NAMES.meta).get(META_KEY)),
@@ -88,6 +89,10 @@ export async function applyBatch(transaction: IDBTransaction, batch: WriteBatch)
   }
 }
 
+/**
+ * 不带版本号打开数据库：拿到的是它现在的版本，不会触发升级。
+ * @throws（Promise 失败）打不开时
+ */
 export function openAtCurrentVersion(name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(name);
@@ -96,7 +101,7 @@ export function openAtCurrentVersion(name: string): Promise<IDBDatabase> {
   });
 }
 
-/** 新建第 1 版的四张表和 `tabStates` 上按画布查的索引。 */
+/** 新建第 2 版的三张表和 `records` 上按组查的索引（需求 0281）。 */
 export function createStores(database: IDBDatabase): void {
   database.createObjectStore(STORE_NAMES.meta);
   const records = database.createObjectStore(STORE_NAMES.records, { keyPath: RECORD_KEY_PATH });

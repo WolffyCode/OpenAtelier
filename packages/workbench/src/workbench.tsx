@@ -62,12 +62,13 @@ function CanvasAndPanels(): ReactNode {
   const panel = useSettingsPanelPhase(useIsSettingsOpen(useShellService(settingsEntryContract)));
   const isPanelLayerShown = usePanelLayer();
   const isSafeModeShown = useStore(useSafeModeStore(), (state) => state.reason !== null);
-  const isCovered = panel.isShown || isPanelLayerShown || isSafeModeShown;
+  const isCoveredNow = panel.isShown || isPanelLayerShown || isSafeModeShown;
   const overlayStore = useOverlayStore();
-  // 画之前记好：画布这一帧读到的跟 inert 是同一个值
+  // 画之前记进弹层状态；inert 跟画布、弹层服务读的都是那一个值（需求 0281）
   useLayoutEffect(() => {
-    overlayStore.getState().reportCanvasCovered(isCovered);
-  }, [overlayStore, isCovered]);
+    overlayStore.getState().reportCanvasCovered(isCoveredNow);
+  }, [overlayStore, isCoveredNow]);
+  const isCovered = useStore(overlayStore, (state) => state.isCanvasCovered);
   return (
     <>
       <div className={styles.canvasLayer} inert={isCovered}>

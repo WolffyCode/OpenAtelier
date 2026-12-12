@@ -373,7 +373,11 @@ function closeAfterFlush(window: BrowserWindow): void {
 let shortcutOverrides = parseShortcutOverrides({});
 
 function receiveShortcutOverrides(): void {
-  ipcMain.on(SHORTCUT_OVERRIDES_CHANNEL, (_event, received: unknown) => {
+  ipcMain.on(SHORTCUT_OVERRIDES_CHANNEL, (event, received: unknown) => {
+    // 只认应用自己的页面交来的（需求 0281 一审 S2），跟安全模式、更新那几条一样
+    if (!isFromAppPage(event)) {
+      return;
+    }
     try {
       shortcutOverrides = parseShortcutOverrides(received);
     } catch (error) {
@@ -441,7 +445,11 @@ function toggleFullScreenOnShortcut(window: BrowserWindow): void {
 let appMenuCommands: readonly AppMenuCommand[] = [];
 
 function receiveAppMenuCommands(): void {
-  ipcMain.on(APP_MENU_COMMANDS_CHANNEL, (_event, received: unknown) => {
+  ipcMain.on(APP_MENU_COMMANDS_CHANNEL, (event, received: unknown) => {
+    // 只认应用自己的页面交来的（需求 0281 一审 S2），跟安全模式、更新那几条一样
+    if (!isFromAppPage(event)) {
+      return;
+    }
     try {
       appMenuCommands = parseAppMenuCommands(received);
     } catch (error) {

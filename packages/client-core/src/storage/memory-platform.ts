@@ -14,6 +14,7 @@ import {
 import {
   changeOf,
   epochOf,
+  recordKeyOf,
   type QuarantineRecord,
   type StorageChange,
   type StoredRecord,
@@ -54,12 +55,6 @@ interface Tables {
   quarantine: QuarantineRecord[];
 }
 
-const KEY_SEPARATOR = '\u0000';
-
-function tableKeyOf(record: { partition: string; collection: string; key: string }): string {
-  return [record.partition, record.collection, record.key].join(KEY_SEPARATOR);
-}
-
 function applyBatch(tables: Tables, batch: WriteBatch): void {
   tables.quarantine.push(...copyOf(batch.quarantine));
   for (const [key, record] of tables.records) {
@@ -73,8 +68,8 @@ function applyBatch(tables: Tables, batch: WriteBatch): void {
       tables.records.delete(key);
     }
   }
-  batch.delete.forEach((ref) => tables.records.delete(tableKeyOf(ref)));
-  batch.put.forEach((record) => tables.records.set(tableKeyOf(record), copyOf(record)));
+  batch.delete.forEach((ref) => tables.records.delete(recordKeyOf(ref)));
+  batch.put.forEach((record) => tables.records.set(recordKeyOf(record), copyOf(record)));
   if (batch.meta !== undefined) {
     tables.meta = copyOf(batch.meta);
   }
@@ -120,7 +115,9 @@ export function createMemoryStorageHub(): MemoryStorageHub {
       if ('meta' in snapshot) {
         tables.meta = copyOf(snapshot.meta);
       }
-      snapshot.records?.forEach((record) => tables.records.set(tableKeyOf(record), copyOf(record)));
+      snapshot.records?.forEach((record) =>
+        tables.records.set(recordKeyOf(record), copyOf(record)),
+      );
     },
     failWrites: (kind, count) => {
       failures.kind = kind;

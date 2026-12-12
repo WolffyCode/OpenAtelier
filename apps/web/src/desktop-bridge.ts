@@ -207,17 +207,29 @@ export function isFullScreenShortcut(press: KeyPress, keyboard: KeyboardSettings
 }
 
 /**
+ * 应用菜单里会抢键的几项本来的键（Electron 默认菜单的「放大」「缩小」「实际大小」，需求 0281 一审 M2）：只有这些键才要截。
+ * 用户把缩放改到别的键时菜单本来就不抢，不用截；插件写错项、写别的键也吞不掉 ⌘Q、⌘C 这类。
+ */
+const APP_MENU_KEYS: Readonly<Record<AppMenuItem, readonly string[]>> = {
+  zoomIn: ['Meta+=', 'Meta+Shift+='],
+  zoomOut: ['Meta+-'],
+  zoomReset: ['Meta+0'],
+};
+
+/**
  * 这次按键是不是页面要从应用菜单手里截下来的（需求 0189、0281）：比如画布缩放的 ⌘= ⌘- ⌘0，不截的话 Electron 默认菜单的
- * 「放大」「缩小」「实际大小」会把整页缩放掉。主进程碰到它们时让应用菜单这一下不接，按键照常交给页面。认用户改过的键。
+ * 「放大」「缩小」「实际大小」会把整页缩放掉。主进程碰到它们时让应用菜单这一下不接，按键照常交给页面。按键要既是命令
+ * 此刻生效的键（认用户改过的），又是它标的那一项菜单本来的键，才截。
  */
 export function isAppMenuShortcut(
   press: KeyPress,
   keyboard: KeyboardSettings,
   commands: readonly AppMenuCommand[],
 ): boolean {
+  const matches = (key: string): boolean => matchesShortcut(key, press, keyboard.platform);
   return commands.some((command) => {
-    const keys = effectiveKeys(command.id, command.keys, keyboard.overrides);
-    return keys.some((key) => matchesShortcut(key, press, keyboard.platform));
+    const isMenuKey = APP_MENU_KEYS[command.appMenu].some(matches);
+    return isMenuKey && effectiveKeys(command.id, command.keys, keyboard.overrides).some(matches);
   });
 }
 

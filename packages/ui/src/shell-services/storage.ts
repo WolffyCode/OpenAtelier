@@ -9,7 +9,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 export interface StorageApi {
   /** 此刻是不是只读（别的窗口在编辑、存储打不开）。 */
   isReadOnly(): boolean;
-  /** 只读、小提示变了就通知；回取消的函数。 */
+  /** 只读变了就通知；回取消的函数。 */
   subscribe(listener: () => void): () => void;
 }
 

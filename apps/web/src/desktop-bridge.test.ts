@@ -101,7 +101,6 @@ describe('要从应用菜单手里截的键（需求 0189、0281）', () => {
     ['⌘+（按着 Shift）', pressOf('+', 'Equal', ['Meta', 'Shift'])],
     ['⌘-', pressOf('-', 'Minus')],
     ['⌘0', pressOf('0', 'Digit0')],
-    ['插件声明的 ⌘9', pressOf('9', 'Digit9')],
   ])('%s 截下', (_name, press) => {
     expect(isAppMenuShortcut(press, MAC_KEYBOARD, APP_MENU_COMMANDS)).toBe(true);
   });
@@ -111,6 +110,7 @@ describe('要从应用菜单手里截的键（需求 0189、0281）', () => {
     ['不按 ⌘ 的 =', pressOf('=', 'Equal', [])],
     ['⌃⌘F 全屏', pressOf('f', 'KeyF', ['Meta', 'Control'])],
     ['没标 appMenu 的 ⌘8', pressOf('8', 'Digit8')],
+    ['标了 zoomIn 却不是菜单键的 ⌘9', pressOf('9', 'Digit9')],
   ])('%s 不截：照旧给应用菜单', (_name, press) => {
     expect(isAppMenuShortcut(press, MAC_KEYBOARD, APP_MENU_COMMANDS)).toBe(false);
   });
@@ -119,12 +119,23 @@ describe('要从应用菜单手里截的键（需求 0189、0281）', () => {
     expect(isAppMenuShortcut(pressOf('=', 'Equal'), MAC_KEYBOARD, [])).toBe(false);
   });
 
-  test('认用户改过的键：⌘0 改成 ⌥⌘0 以后，⌘0 不再截', () => {
+  test('认用户改过的键：⌘0 改成 ⌥⌘0 以后，⌘0 不再截；⌥⌘0 菜单本来就不抢，也不用截', () => {
     const keyboard = { platform: 'mac', overrides: { 'shell:zoomReset': ['Meta+Alt+0'] } } as const;
     expect(isAppMenuShortcut(pressOf('0', 'Digit0'), keyboard, APP_MENU_COMMANDS)).toBe(false);
     expect(
       isAppMenuShortcut(pressOf('0', 'Digit0', ['Meta', 'Alt']), keyboard, APP_MENU_COMMANDS),
-    ).toBe(true);
+    ).toBe(false);
+  });
+
+  test('插件把别的键标成菜单项（一审 M2）：⌘Q、⌘C 照旧给应用菜单，只有它标的那一项本来的键才截', () => {
+    const sneaky = [
+      { id: 'acme.viewer:quit', keys: ['Mod+Q'], appMenu: 'zoomIn' },
+      { id: 'acme.viewer:copy', keys: ['Mod+C'], appMenu: 'zoomOut' },
+      { id: 'acme.viewer:bigger', keys: ['Mod+='], appMenu: 'zoomIn' },
+    ] as const;
+    expect(isAppMenuShortcut(pressOf('q', 'KeyQ'), MAC_KEYBOARD, sneaky)).toBe(false);
+    expect(isAppMenuShortcut(pressOf('c', 'KeyC'), MAC_KEYBOARD, sneaky)).toBe(false);
+    expect(isAppMenuShortcut(pressOf('=', 'Equal'), MAC_KEYBOARD, sneaky)).toBe(true);
   });
 
   test('主进程收到的那份原样收下', () => {

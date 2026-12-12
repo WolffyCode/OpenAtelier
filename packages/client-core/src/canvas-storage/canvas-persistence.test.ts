@@ -789,6 +789,22 @@ describe('多个页面：只有一个能编辑', () => {
     await vi.waitFor(() => expect(noteText(viewer.runtime, tabId)).toEqual({ text: '走之前写的' }));
   });
 
+  test('拿到编辑权以后、画布按存储重读完之前还是只读（一审 S1）：那一段的改动不会进了写入队列又被重建丢掉', async () => {
+    const shared = createShared();
+    const first = await openPage(shared);
+    const second = await openPage(shared);
+    expect(second.runtime.persistence.isReadOnly()).toBe(true);
+    const whenEditing: boolean[] = [];
+    second.runtime.storage.subscribe(() => {
+      if (second.runtime.storage.getStatus().mode === 'editing') {
+        whenEditing.push(second.runtime.persistence.isReadOnly());
+      }
+    });
+    await first.runtime.dispose();
+    await vi.waitFor(() => expect(second.runtime.persistence.isReadOnly()).toBe(false));
+    expect(whenEditing[0]).toBe(true);
+  });
+
   test('从往返缓存恢复：先转成只读，锁空着就重新拿到编辑权', async () => {
     const shared = createShared();
     const { runtime, page } = await openPage(shared);

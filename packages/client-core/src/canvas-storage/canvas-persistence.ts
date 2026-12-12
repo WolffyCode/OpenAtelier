@@ -68,9 +68,12 @@ export class CanvasPersistence {
     return persistence;
   }
 
-  /** 现在是不是只读：只读时页签模型的改动类命令都被拒掉，什么都不写。 */
+  /**
+   * 现在是不是只读：只读时页签模型的改动类命令都被拒掉，什么都不写。会话拿到编辑权以后，要等画布按存储重读完才算能编辑
+   * （需求 0281 一审 S1）：不然重读之前的改动进了写入队列，重读回来按存储重建模型时就丢了。
+   */
   isReadOnly(): boolean {
-    return this.options.session.isReadOnly();
+    return !this.isWriting;
   }
 
   /** 该显示的工作台：画布列表和读不出来的画布。重新读过以后会换。 */
@@ -83,7 +86,7 @@ export class CanvasPersistence {
     return this.notices.get(tabId);
   }
 
-  /** 页签提示变了就调 `listener`；返回取消订阅的函数。能不能编辑看内核的存储会话。 */
+  /** 页签提示、能不能编辑变了就调 `listener`；返回取消订阅的函数。 */
   subscribe(listener: () => void): () => void {
     return this.changes.subscribe(listener);
   }
@@ -138,19 +141,23 @@ export class CanvasPersistence {
     const { partition, session } = this.options;
     partition.onReload((change) => void this.reload(change));
     partition.onFlush(() => this.flush());
-    session.subscribe(() => this.followEditing());
-    this.followEditing();
+    // 会话转成只读马上停写；转成能编辑要等这一轮重读完（见 load）
+    session.subscribe(() => {
+      if (session.isReadOnly()) {
+        this.setWriting(false);
+      }
+    });
     await this.load();
   }
 
   // 能编辑时改动交给分区，只读时不写、没写的丢掉
-  private followEditing(): void {
-    const isWriting = !this.options.session.isReadOnly();
+  private setWriting(isWriting: boolean): void {
     if (isWriting === this.isWriting) {
       return;
     }
     this.isWriting = isWriting;
     this.tracker.setSink(isWriting ? this.sinkOf(this.options.partition) : undefined);
+    this.changes.notify();
   }
 
   private sinkOf(partition: StoragePartition): ChangeSink {
@@ -179,7 +186,8 @@ export class CanvasPersistence {
       return false;
     }
     this.apply(workbench);
-    if (!this.isReadOnly()) {
+    this.setWriting(!this.options.session.isReadOnly());
+    if (this.isWriting) {
       workbench.problems.forEach((problem) => this.options.log.warn(problem));
       if (workbench.isClean) {
         this.options.scheduler.whenIdle(() => void this.sweep());
@@ -196,12 +204,12 @@ export class CanvasPersistence {
   }
 
   private async sweep(): Promise<void> {
-    if (this.isReadOnly()) {
+    if (!this.isWriting) {
       return;
     }
     const context = this.repairContext();
     try {
-      const count = await this.options.partition.load((snapshot) =>
+      const count = await this.options.partition.update((snapshot) =>
         sweepOrphanTabStates(snapshot, context),
       );
       if (count > 0) {

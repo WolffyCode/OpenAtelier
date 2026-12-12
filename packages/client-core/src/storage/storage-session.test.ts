@@ -37,6 +37,14 @@ function repairWithMark(snapshot: PartitionSnapshot) {
   };
 }
 
+// 写一条、回读到的类别数
+function writeOne(snapshot: PartitionSnapshot) {
+  return {
+    batch: { ...EMPTY_PARTITION_BATCH, put: [{ collection: 'items', key: 'a', value: 1 }] },
+    result: Object.keys(snapshot).length,
+  };
+}
+
 describe('抢编辑权', () => {
   test('拿到锁：写入权编号加一写进 meta，状态是能编辑；没申请过长期保存就申请一次、记进 meta', async () => {
     const shared = createShared();
@@ -165,6 +173,66 @@ describe('分区', () => {
     await settle();
     expect(handOver).toHaveBeenCalledOnce();
     expect(shared.storage.read().records.map(({ key }) => key)).toEqual(['late']);
+  });
+
+  test('修复写不回去（一审 M1）：会话转成只读、记错、等锁；之后的写丢掉，原样记录不会没进隔离表就被盖掉', async () => {
+    const shared = createShared();
+    shared.storage.seed({
+      records: [{ partition: 'canvas', collection: 'list', key: 'main', value: '坏的' }],
+    });
+    const errors: string[] = [];
+    const page = createMemoryPage(shared);
+    const session = await StorageSession.open({
+      platform: page.platform,
+      appVersion: '1.2.3',
+      log: { warn: () => undefined, error: (message) => errors.push(message) },
+    });
+    // 另一个窗口排着等锁：这边放掉锁以后归它，这边一直只读
+    const waiting = await open(createMemoryPage(shared));
+    const canvas = session.partition('canvas');
+    const sidebarChanges: PartitionChange[] = [];
+    const canvasChanges: PartitionChange[] = [];
+    session.partition('sidebar').onReload((change) => sidebarChanges.push(change));
+    canvas.onReload((change) => canvasChanges.push(change));
+    shared.storage.failWrites('failed', 1);
+    const repaired = await canvas.load((snapshot) => ({
+      batch: {
+        ...EMPTY_PARTITION_BATCH,
+        quarantine: [{ collection: 'list', key: 'main', raw: '坏的', reason: '读不出来' }],
+        put: [{ collection: 'list', key: 'main', value: '修好的' }],
+      },
+      result: snapshot,
+    }));
+    expect(repaired).toEqual({ list: [{ key: 'main', group: undefined, value: '坏的' }] });
+    expect(session.getStatus()).toEqual({ mode: 'read-only', reason: 'other-tab' });
+    expect(errors).toEqual(['分区 canvas 的修复没写回去，转成只读']);
+    // 别的分区整个重读；读的这一份已经按只读的读法拿到了，不再叫它
+    expect(sidebarChanges).toEqual([{ kind: 'all' }]);
+    expect(canvasChanges).toEqual([]);
+    canvas.write({
+      ...EMPTY_PARTITION_BATCH,
+      put: [{ collection: 'list', key: 'main', value: '覆盖' }],
+    });
+    await session.flush();
+    expect(shared.storage.read().records).toEqual([
+      { partition: 'canvas', collection: 'list', key: 'main', value: '坏的' },
+    ]);
+    expect(shared.storage.quarantine()).toEqual([]);
+    await vi.waitFor(() => expect(waiting.getStatus()).toEqual({ mode: 'editing', problem: null }));
+    expect(session.getStatus()).toEqual({ mode: 'read-only', reason: 'other-tab' });
+  });
+
+  test('update 只在能编辑时写：只读时抛；写不进去时抛出去、会话转成只读（启动清扫靠它知道没写成）', async () => {
+    const shared = createShared();
+    const session = await open(createMemoryPage(shared));
+    const reader = await open(createMemoryPage(shared));
+    await expect(reader.partition('canvas').update(writeOne)).rejects.toThrow(
+      '分区 canvas 现在只读，不能写',
+    );
+    await expect(session.partition('canvas').update(writeOne)).resolves.toBe(0);
+    shared.storage.failWrites('failed', 1);
+    await expect(session.partition('canvas').update(writeOne)).rejects.toThrow('测试注入的写失败');
+    expect(session.getStatus()).toEqual({ mode: 'read-only', reason: 'other-tab' });
   });
 
   test('存储用不了：只读，分区照样读到空的', async () => {

@@ -89,17 +89,16 @@ test('画布缩放的 ⌘= ⌘- ⌘0 不让应用菜单接，⌘Q 照旧给菜�
   await desktop.quit(app);
 });
 
-test('插件清单里标了 appMenu 的命令，它的键主进程也截下（需求 0281）', async () => {
+test('插件清单里标了 appMenu 的命令：是那一项菜单本来的键才截，别的键照旧给菜单（需求 0281）', async () => {
   const { app, window } = await desktop.launch();
-  const nine = [{ key: '9', code: 'Digit9', held: ['meta'] }] as const;
   await expect.poll(() => menuIgnoredOf(app, ZOOM_KEYS)).toEqual([true, true, true, false]);
-  expect(await menuIgnoredOf(app, nine)).toEqual([false]);
-  // 页面交过去的就是快捷键登记表里标了 appMenu 的那些；这里直接交一份带插件命令的，看主进程只按交来的认
+  // 页面交过去的就是快捷键登记表里标了 appMenu 的那些；这里直接交一份只有插件命令的，看主进程只按交来的认
   await window.evaluate(() =>
     globalThis.openatelierKeyboard?.setAppMenuCommands([
-      { id: 'acme.viewer:bigger', keys: ['Meta+9'], appMenu: 'zoomIn' },
+      { id: 'acme.viewer:bigger', keys: ['Mod+='], appMenu: 'zoomIn' },
+      { id: 'acme.viewer:quit', keys: ['Mod+Q'], appMenu: 'zoomOut' },
     ]),
   );
-  await expect.poll(() => menuIgnoredOf(app, nine)).toEqual([true]);
+  await expect.poll(() => menuIgnoredOf(app, ZOOM_KEYS)).toEqual([true, false, false, false]);
   await desktop.quit(app);
 });

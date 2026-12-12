@@ -51,9 +51,16 @@ export type PartitionDecide<Result> = (snapshot: PartitionSnapshot) => {
 export interface StoragePartition {
   /**
    * 读出这一份交给 `decide` 修好：能编辑时在核对写入权编号的同一个事务里写回修复；只读、存储用不了时照样读、修，修复不写。
+   * 修复写不进去时会话转成只读、等锁，这一次照只读的读法给数据。
    * @throws（Promise 失败）存储读不出来时
    */
   load<Result>(decide: PartitionDecide<Result>): Promise<Result>;
+  /**
+   * 只在能编辑时用：在核对写入权编号的同一个事务里读出这一份、写回 `decide` 算出的一批。启动清扫这类要知道写没写成的用它。
+   * 写不进去时会话转成只读、等锁。
+   * @throws（Promise 失败）只读时、写不进去时
+   */
+  update<Result>(decide: PartitionDecide<Result>): Promise<Result>;
   /** 交给写入队列：按先后合并、失败重试、写不进去提示、刷新前暂存；只读时丢掉。 */
   write(batch: PartitionBatch): void;
   /** 前面交的都写进去以后调 `callback`；只读时马上调。 */
@@ -195,6 +202,7 @@ export class StorageSession {
     this.reloadListeners.set(name, listeners);
     return {
       load: (decide) => this.loadPartition(name, decide),
+      update: (decide) => this.updatePartition(name, decide),
       write: (batch) => this.queue?.enqueue(stampBatch(name, batch, this.stamp())),
       afterSaved: (callback) => {
         if (this.queue === undefined) {
@@ -229,16 +237,52 @@ export class StorageSession {
     }
     if (this.queue !== undefined) {
       try {
-        return await storage.update((snapshot) => {
-          const { batch, result } = decide(partitionOf(snapshot, name));
-          return { batch: stampBatch(name, batch, this.stamp()), result };
-        }, this.meta.editorEpoch);
+        return await this.writeDecided(storage, name, decide);
       } catch (error) {
-        // 写不回修复（多半是编辑权刚被抢走）：照只读的读法给主人数据，编辑权的事由编辑锁那边办
-        this.options.log.error(`分区 ${name} 的修复没写回去，先只读出来`, error);
+        this.options.log.error(`分区 ${name} 的修复没写回去，转成只读`, error);
+        this.giveUpEditing(name);
       }
     }
     return decide(partitionOf(await storage.read(), name)).result;
+  }
+
+  private async updatePartition<Result>(
+    name: string,
+    decide: PartitionDecide<Result>,
+  ): Promise<Result> {
+    const storage = this.storage;
+    if (storage === undefined || this.queue === undefined) {
+      throw new Error(`分区 ${name} 现在只读，不能写`);
+    }
+    try {
+      return await this.writeDecided(storage, name, decide);
+    } catch (error) {
+      this.giveUpEditing(name);
+      throw error;
+    }
+  }
+
+  // 在核对写入权编号的同一个事务里读出这个分区、写回主人算出的一批
+  private writeDecided<Result>(
+    storage: WorkbenchStorage,
+    name: string,
+    decide: PartitionDecide<Result>,
+  ): Promise<Result> {
+    return storage.update((snapshot) => {
+      const { batch, result } = decide(partitionOf(snapshot, name));
+      return { batch: stampBatch(name, batch, this.stamp()), result };
+    }, this.meta.editorEpoch);
+  }
+
+  // 分区读写的事务没写成：照抢编辑权失败的做法停写、转只读、等锁（需求 0281 一审 M1）。不然会话还当自己能编辑，主人
+  // 以为修复写进去了，之后的写会盖掉还没进隔离表的原样记录。`except` 这个分区已经在按只读的读法拿数据，不用再叫它重读
+  private giveUpEditing(except: string): void {
+    if (this.status.mode !== 'editing') {
+      return;
+    }
+    this.stopWriting();
+    this.becomeReadOnly('other-tab', except);
+    this.waitForLock();
   }
 
   private async start(): Promise<void> {
@@ -343,9 +387,9 @@ export class StorageSession {
     await this.claimOrWait();
   }
 
-  private becomeReadOnly(reason: ReadOnlyReason): void {
+  private becomeReadOnly(reason: ReadOnlyReason, except?: string): void {
     this.setStatus({ mode: 'read-only', reason });
-    this.emitReload(() => ({ kind: 'all' }));
+    this.emitReload((partition) => (partition === except ? undefined : { kind: 'all' }));
   }
 
   // 别的页面写了：只读、因为别的窗口在编辑的时候，叫动到的分区重新读

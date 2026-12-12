@@ -125,7 +125,12 @@ export const EMPTY_BATCH: WriteBatch = {
 
 const KEY_SEPARATOR = '\u0000';
 
-function recordKeyOf(ref: { partition: string; collection: string; key: string }): string {
+/** 一条记录在「分区 · 类别 · key」下的唯一字串：合并一批、内存版的表都按它认是不是同一条。 */
+export function recordKeyOf(ref: {
+  readonly partition: string;
+  readonly collection: string;
+  readonly key: string;
+}): string {
   return [ref.partition, ref.collection, ref.key].join(KEY_SEPARATOR);
 }
 
