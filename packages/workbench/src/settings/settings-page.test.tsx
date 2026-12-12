@@ -72,6 +72,20 @@ function rightGapOf(title: string): number {
   return Math.round(region.right - settingsCard(title).element().getBoundingClientRect().right);
 }
 
+/** 开到「甲乙丙甲」，再往右开「甲乙丙甲乙」，等那一排的平滑滚动刚开始，回那一排。 */
+async function openLevelWhileScrolling(): Promise<HTMLElement> {
+  await openLevels('乙', '丙', '甲');
+  await settledAtLastCard('甲乙丙甲');
+  const deck = document.querySelector('[data-settings-column]')?.parentElement;
+  if (deck === null || deck === undefined) {
+    throw new Error('设置页里没有那一排卡');
+  }
+  const before = deck.scrollLeft;
+  await userEvent.click(settingsCard('甲乙丙甲').getByRole('button', { name: '乙', exact: true }));
+  await expect.poll(() => deck.scrollLeft, { interval: 5 }).toBeGreaterThan(before);
+  return deck;
+}
+
 /** 等卡都进完场：进场时在挪、在变大，量出来的位置是半路上的。 */
 async function cardsArrived(): Promise<void> {
   const animations = settingsRegion.element().getAnimations({ subtree: true });
@@ -340,17 +354,7 @@ describe('一排固定的卡', () => {
   });
 
   test('开新卡滚到一半被打断（比如马上在里面打字，浏览器为露出输入框自己滚了一下）：停下以后补到整张露出来（需求 0257）', async () => {
-    await openLevels('乙', '丙', '甲');
-    await settledAtLastCard('甲乙丙甲');
-    const deck = document.querySelector('[data-settings-column]')?.parentElement;
-    if (deck === null || deck === undefined) {
-      throw new Error('设置页里没有那一排卡');
-    }
-    const before = deck.scrollLeft;
-    await userEvent.click(
-      settingsCard('甲乙丙甲').getByRole('button', { name: '乙', exact: true }),
-    );
-    await expect.poll(() => deck.scrollLeft, { interval: 5 }).toBeGreaterThan(before);
+    const deck = await openLevelWhileScrolling();
     // 打断时卡确实还在半路（机器慢到已经滚完，这条就测不到东西）
     expect(rightGapOf('甲乙丙甲乙')).not.toBe(CARD_GAP);
     // 半路上来一下别的滚动（像浏览器为露出聚焦的输入框挪的那一下）：平滑滚动就停在这里
@@ -359,17 +363,7 @@ describe('一排固定的卡', () => {
   });
 
   test('开新卡滚到一半你自己用滚轮往回滚了：照你的来，停下以后不拽回新卡（需求 0257）', async () => {
-    await openLevels('乙', '丙', '甲');
-    await settledAtLastCard('甲乙丙甲');
-    const deck = document.querySelector('[data-settings-column]')?.parentElement;
-    if (deck === null || deck === undefined) {
-      throw new Error('设置页里没有那一排卡');
-    }
-    const before = deck.scrollLeft;
-    await userEvent.click(
-      settingsCard('甲乙丙甲').getByRole('button', { name: '乙', exact: true }),
-    );
-    await expect.poll(() => deck.scrollLeft, { interval: 5 }).toBeGreaterThan(before);
+    const deck = await openLevelWhileScrolling();
     const settled = new Promise((resolve) => {
       deck.addEventListener('scrollend', resolve, { once: true });
     });
