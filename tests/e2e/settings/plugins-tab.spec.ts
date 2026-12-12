@@ -94,19 +94,19 @@ async function click(locator: Locator): Promise<void> {
   await locator.click(WITHOUT_SCROLLING);
 }
 
-test('0 个插件：「插件」页签打得开，写还没有装插件、系统插件装了 0 个；市场写还没拉到过总清单（验收 1 的界面那半）', async ({
+test('0 个插件：「插件」页签打得开，写还没有装插件，系统插件只有设置自己（需求 0269）；市场写还没拉到过总清单（验收 1 的界面那半）', async ({
   page,
 }) => {
   await withDemoHost([], async (host) => {
     const { tab } = await openPluginsTab(page, host);
     await expect(tab.getByText('还没有装插件')).toBeVisible();
-    await expect(tab.getByText('装了 0 个，共 0 个')).toBeVisible();
+    await expect(tab.getByText('装了 1 个，共 1 个')).toBeVisible();
     await click(tab.getByRole('button', { name: '插件市场' }));
     await expect(tab.getByText(/还没拉到过总更新清单/u)).toBeVisible();
   });
 });
 
-test('0 个插件：空画布正中写「还没有装插件」，点「去装插件」打开设置的「插件」页签（验收 1 的界面那半，需求 0260）', async ({
+test('0 个插件（系统插件不算，需求 0269）：空画布正中写「还没有装插件」，点「去装插件」打开设置的「插件」页签（验收 1 的界面那半，需求 0260）', async ({
   page,
 }) => {
   await withDemoHost([], async (host) => {
@@ -117,7 +117,7 @@ test('0 个插件：空画布正中写「还没有装插件」，点「去装插
     await click(canvas.getByRole('button', { name: '去装插件' }));
     const settings = new SettingsUnderTest(page);
     await expect(settings.region.getByText('还没有装插件')).toBeVisible();
-    await expect(settings.region.getByText('装了 0 个，共 0 个')).toBeVisible();
+    await expect(settings.region.getByText('装了 1 个，共 1 个')).toBeVisible();
   });
 });
 

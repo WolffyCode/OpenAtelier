@@ -1,5 +1,5 @@
 // 设置（需求 0048、0219）。插件登记的设置页签由 K6 重写（需求 0251）
-import { connectHost, expect, test } from '@openatelier/testkit/e2e';
+import { connectHost, expect, expectPluggedHostOnline, test } from '@openatelier/testkit/e2e';
 import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { openConfigCard } from './config-card.ts';
 import { setUpSettingsHost } from './settings-host.ts';
@@ -11,6 +11,8 @@ setUpSettingsHost();
 // 设置面板离窗口四边至少 56（设置界面重新设计第 3.1 节）
 const PANEL_WINDOW_GAP = 56;
 const MAC_KEYS = { openSettings: 'Meta+,', search: 'Meta+f', newCard: 'Meta+d', close: 'Meta+w' };
+// 设置插件的入口（host 上那一版的 page.js）
+const SETTINGS_ENTRY = '**/openatelier.settings/**/page.js';
 
 test.describe('设置（需求 0048）', () => {
   test('点设置打开、按 ⌘, 回来：画布的镜头和没发的字都在，布局没变', async ({ page }) => {
@@ -89,6 +91,30 @@ test.describe('设置（需求 0048）', () => {
     await expect(settings.shortcutRow('外壳', '关页签')).toContainText('⌘W');
     await expect(settings.shortcutRow('外壳', '关页签')).toBeInViewport();
     await expect(settings.searchBox).toHaveValue('');
+  });
+
+  test('刚开窗口、设置还在起就点齿轮（需求 0269）：齿轮按下等着，不开安全模式页；设置起来开的就是设置', async ({
+    page,
+  }) => {
+    const settings = new SettingsUnderTest(page);
+    const safeMode = page.getByRole('dialog', { name: '安全模式' });
+    const entryGate = Promise.withResolvers<void>();
+    // 设置的入口先压着不给：这段时间里设置还在起。先探一下取不取得到的 HEAD 照常放
+    await page.route(SETTINGS_ENTRY, async (route) => {
+      if (route.request().method() === 'GET') {
+        await entryGate.promise;
+      }
+      await route.fallback();
+    });
+    await page.goto('/');
+    await expectPluggedHostOnline(page);
+    await settings.gearButton.click(WITHOUT_SCROLLING);
+    await expect(settings.gearButton).toHaveAttribute('aria-busy', 'true');
+    await expect(safeMode).toHaveCount(0);
+    entryGate.resolve();
+    await expect(settings.region).toBeVisible();
+    await expect(settings.gearButton).toHaveAttribute('aria-busy', 'false');
+    await expect(safeMode).toHaveCount(0);
   });
 
   test('一张画布都没有时也能打开设置', async ({ page }) => {

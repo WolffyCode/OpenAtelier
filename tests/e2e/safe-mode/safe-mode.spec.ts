@@ -108,6 +108,32 @@ test('设置起不来、没有可退的：提示里点「恢复插件…」，�
   });
 });
 
+test('设置起不来（V5，需求 0269）：画布照常，齿轮没有小点；点齿轮、按 ⌘, 都开安全模式页', async ({
+  page,
+}) => {
+  const plugins = [
+    uiRolePlugin('canvas', V1),
+    uiRolePlugin('settings', V2, { failsWhenQueryHas: '' }),
+  ];
+  await withHost({ plugins, shouldPlaceUiSystemPlugins: false }, async (host) => {
+    await plugLocalHost(page.context(), host);
+    await page.goto('/?fixtures=none');
+    await expect(page.getByText('设置起不来，也没有可以换回的版本')).toBeVisible();
+    await expect(page.getByText(`假画布 ${V1}`)).toBeAttached();
+    const gear = page
+      .getByRole('toolbar', { name: '浮岛' })
+      .getByRole('button', { name: '设置', exact: true });
+    await expect(gear.locator('[data-settings-badge]')).toHaveCount(0);
+    const safeMode = safeModePage(page);
+    await gear.click(WITHOUT_SCROLLING);
+    await expect(safeMode).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(safeMode).toHaveCount(0);
+    await page.keyboard.press('Meta+,');
+    await expect(safeMode).toBeVisible();
+  });
+});
+
 test('画布起不来、也没有可退的：窗口里只剩安全模式页，主按钮「重新载入界面」', async ({ page }) => {
   const plugins = [uiRolePlugin('canvas', V2, { failsWhenQueryHas: '' })];
   await withHost({ plugins, shouldPlaceUiSystemPlugins: false }, async (host) => {

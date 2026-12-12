@@ -6,7 +6,7 @@ import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { connectHost, expect, test, unplugLocalHost } from '@openatelier/testkit/e2e';
 import { setUpSettingsHost } from './settings-host.ts';
 import { configFileOf, FILE_CHANGE_WAIT, readConfigFile, writeConfigFile } from './config-files.ts';
-import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
+import { openConnectedSettings } from './settings-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -132,10 +132,10 @@ test('手改写错了：顶上写着文件和第几行，照旧用原来的键�
   await expect(row).toContainText('⌘]');
 });
 
-test('没连上后台：值不变，说一句为什么', async ({ page }) => {
-  unplugLocalHost(page.context());
-  const settings = new SettingsUnderTest(page);
-  await settings.open();
+test('开着设置时后台断了：值不变，说一句为什么', async ({ page }) => {
+  // 设置是 host 上的插件（需求 0269）：先连上、开着设置，再停掉 host；断线时页面上起着的插件不动
+  const settings = await openConnectedSettings(page, host);
+  await host.stop();
   await settings.choose('语言', 'English');
   await expect(settings.card('通用').getByRole('alert')).toContainText('没连上后台，没改成。');
   await expect(settings.optionButton('语言')).toContainText('跟随系统');
