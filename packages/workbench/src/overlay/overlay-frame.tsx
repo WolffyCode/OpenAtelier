@@ -12,27 +12,6 @@ import styles from './overlay.module.css';
 
 const DIALOG_ROLE = 'dialog';
 
-/**
- * 按 Esc 关掉弹层。听在 document 的冒泡阶段：React 把视图的键盘事件派在根容器上，先到；视图处理了（`preventDefault`）
- * 就不关。关的这一下也 `preventDefault`，window 上「Esc 还原放大的卡」看见了就不还原（需求 0035）。
- */
-function useEscapeToDismiss(dismiss: (() => void) | undefined): void {
-  useEffect(() => {
-    if (dismiss === undefined) {
-      return undefined;
-    }
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.defaultPrevented) {
-        return;
-      }
-      event.preventDefault();
-      dismiss();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [dismiss]);
-}
-
 /** 打开时焦点挪进弹层（里面已经有东西拿着焦点就不动），关掉时还给打开之前有焦点的元素。 */
 function useFocusInside(element: HTMLElement | null): void {
   // 第一次渲染时弹层还没挂上去，这时的焦点就是打开之前的那个
@@ -54,14 +33,12 @@ function useFocusInside(element: HTMLElement | null): void {
 }
 
 /**
- * 整窗弹层的框（需求 0035、0219）：压暗整个窗口、居中一个对话框；点压暗处关，给了 `onEscape` 时按 Esc 也关；
- * 焦点进出。插件弹层和设置面板共用；框多大、长什么样由用的那一方给 `boxClassName`。
+ * 整窗弹层的框（需求 0035、0219）：压暗整个窗口、居中一个对话框；点压暗处关；焦点进出。Esc 由里面自己处理
+ * （设置面板一层层往外退）。现在只有设置面板用；框多大、长什么样由用的那一方给 `boxClassName`。
  */
 export function OverlayFrame(props: {
   readonly label: string;
   readonly onDismiss: () => void;
-  /** 按 Esc 做什么；不给就不管 Esc，由里面自己处理（设置面板一层层往外退）。 */
-  readonly onEscape?: (() => void) | undefined;
   readonly scrimClassName?: string | undefined;
   readonly scrimStyle?: CSSProperties | undefined;
   readonly boxClassName: string | undefined;
@@ -78,7 +55,6 @@ export function OverlayFrame(props: {
     },
     [onBox],
   );
-  useEscapeToDismiss(props.onEscape);
   useFocusInside(box);
   const dismissOnScrim = (event: PointerEvent): void => {
     if (event.target === event.currentTarget) {

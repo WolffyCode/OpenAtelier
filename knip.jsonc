@@ -18,7 +18,8 @@
         "!uninstalled-plugins/**",
       ],
       // 卸载了的插件和挪出去的参考代码（需求 0253、0261）不查，也不算使用方：只写 ignore 的话它们照样进模块图，只给它们用的
-      // 导出就查不出来。所以 project 和入口都排掉它，vitest、playwright 两个插件的入口也是（它们默认会把里面的测试当入口）
+      // 导出就查不出来。所以 project 和入口都排掉它；vitest、playwright 两个插件按各自默认的匹配规则找测试，也会把里面的测试
+      // 当入口，它们的 entry 只写一条排除（写了 entry 就不再从配置文件里读入口，测试仍按插件默认的规则找）
       "project": ["**/*.{js,mjs,cjs,ts,tsx,mts,cts}", "!uninstalled-plugins/**"],
       // 经机器锁脚本或显式手动命令运行的 Playwright 配置，knip 从命令调用里看不出来
       "playwright": {
@@ -27,12 +28,12 @@
           "playwright.perf.config.ts",
           "tests/desktop/manual/playwright.config.ts",
         ],
-        "entry": ["tests/**/*.spec.ts", "plugins/*/e2e/**/*.spec.ts", "!uninstalled-plugins/**"],
+        "entry": ["!uninstalled-plugins/**"],
       },
       // host 的性能基准（pnpm test:perf:host）用单独的 vitest 配置跑，knip 默认只认 vitest.config.ts
       "vitest": {
         "config": ["vitest.config.ts", "vitest.perf.config.ts"],
-        "entry": ["**/*.test.{ts,tsx}", "!uninstalled-plugins/**"],
+        "entry": ["!uninstalled-plugins/**"],
       },
       "ignoreDependencies": ["@secretlint/secretlint-rule-preset-recommend"],
     },
@@ -48,7 +49,8 @@
     },
     "apps/host": {
       // 测试起的 host 进程跑 example-host；打包后的入口由打包脚本按路径交给 Vite（需求 0224）；性能基准由
-      // vitest.perf.config.ts 跑（根上给 vitest 插件写了 entry 以后，它不再从那份配置里读）。knip 从 import 里看不出来
+      // vitest.perf.config.ts 跑（根上给 vitest 插件写了 entry，它不再从那份配置里读入口，`*.perf.ts` 也不在它默认的
+      // 规则里）。knip 从 import 里看不出来
       "entry": ["src/testing/example-host.ts", "src/packaged-main.ts", "src/**/*.perf.ts"],
     },
     "packages/host-core": {

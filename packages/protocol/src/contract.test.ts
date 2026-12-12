@@ -91,7 +91,7 @@ describe('defineService', () => {
 });
 
 describe('服务名', () => {
-  test.each(['agents', 'fakeAgentsControl', 'alice.req-board/board', 'openatelier.files/index'])(
+  test.each(['fs', 'exampleControl', 'alice.req-board/board', 'openatelier.files/index'])(
     '%s 合写法',
     (name) => {
       expect(isServiceName(name)).toBe(true);
@@ -154,8 +154,8 @@ describe('服务名、扩展点名的短名用短横线写法（需求 0238）',
   });
 
   test('还没搬走的老短名照旧是小驼峰；扩展点名必须带插件 id', () => {
-    expect(isServiceName('fakeAgentsControl')).toBe(true);
-    expect(isExtensionPointName('agents')).toBe(false);
+    expect(isServiceName('exampleControl')).toBe(true);
+    expect(isExtensionPointName('fs')).toBe(false);
   });
 
   test('短横线写法的服务能声明，小驼峰的报错', () => {

@@ -12,10 +12,12 @@ import { NOTICE_CODES } from './market/plugin-notices.ts';
 const REPOSITORY_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 // 产出插件诊断的几处：host 的插件机制、页面内核、sdk 的加载和规则
 const SCANNED = ['packages/host-core/src', 'packages/client-core/src', 'packages/sdk/src'];
-// 写成 `code: '<小写>'` 或 `failure('<小写>'` 的；大写的是协议的错误码（RemoteError），不算
-const CODE_PATTERNS = [/\bcode: '([a-z][a-z0-9-]*)'/g, /\bfailure\('([a-z][a-z0-9-]*)'/g];
-// 码表自己：反查产出时不算它
-const CODE_TABLE = 'packages/sdk/src/plugin-api.ts';
+// 写成 `code: '<小写>'`、`failure('<小写>'` 或 `: PluginDiagnosticCode = '<小写>'` 的；大写的是协议的错误码（RemoteError），不算
+const CODE_PATTERNS = [
+  /\bcode: '([a-z][a-z0-9-]*)'/g,
+  /\bfailure\('([a-z][a-z0-9-]*)'/g,
+  /: PluginDiagnosticCode = '([a-z][a-z0-9-]*)'/g,
+];
 
 function sourceFiles(): string[] {
   const listed = execFileSync('git', ['ls-files', '--', ...SCANNED], {
@@ -45,13 +47,14 @@ describe('插件诊断码都在 sdk 的表里（需求 0256）', () => {
     expect(Object.values(NOTICE_CODES).filter((code) => !isPluginDiagnosticCode(code))).toEqual([]);
   });
 
-  test('表里的每个码，产出诊断的源码里都写着（码表自己不算）', () => {
-    const producers = sourceFiles()
-      .filter((file) => file !== CODE_TABLE)
-      .map((file) => readFileSync(join(REPOSITORY_ROOT, file), 'utf8'));
-    const unproduced = PLUGIN_DIAGNOSTIC_CODES.filter(
-      (code) => !producers.some((text) => text.includes(`'${code}'`)),
-    );
-    expect(unproduced).toEqual([]);
+  test('表里的每个码都有人产出：源码里按上面的写法写着，或者是提示的码', () => {
+    // 只认产出诊断的写法，不认随便哪个带引号的同名字符串：「removed」「withdrawn」这类常用词会被不相干的地方蹭过去
+    const produced = new Set([
+      ...sourceFiles()
+        .flatMap(codesIn)
+        .map(({ code }) => code),
+      ...Object.values(NOTICE_CODES),
+    ]);
+    expect(PLUGIN_DIAGNOSTIC_CODES.filter((code) => !produced.has(code))).toEqual([]);
   });
 });
