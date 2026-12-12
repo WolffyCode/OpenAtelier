@@ -371,6 +371,24 @@ describe('组件打不开', () => {
     await expect.poll(() => settled?.model).toBeDefined();
   });
 
+  test('起不来被自动停用（需求 0260，设计第 7.2、14.6 节）：写「<插件名> 有问题，已停用」带「看详情」，不是「启用后恢复」；内容留着，重新加载后画回来', async () => {
+    const { host, pages, runtime, listed, spec, card, textbox } = await laterNoteWithText();
+    const open = vi.spyOn(runtime.settings, 'open').mockResolvedValue();
+    host.listPlugins([{ ...listed, state: 'disabled', isStoppedByProblem: true }]);
+    host.unregister([LATER_PLUGIN]);
+    const alert = cardLocator(card).getByRole('alert');
+    await expect
+      .element(alert.getByText(`${LATER_NAME.zh} 有问题，已停用`, { exact: true }))
+      .toBeInTheDocument();
+    await userEvent.click(alert.getByRole('button', { name: '看详情' }));
+    expect(open).toHaveBeenCalledWith(PLUGINS_TAB_ID, {
+      path: [{ kind: PLUGIN_DETAIL_KIND, target: { id: LATER_PLUGIN } }],
+    });
+    host.listPlugins([{ ...listed, state: 'running' }]);
+    await pages.place(spec);
+    await expect.element(textbox).toHaveValue(KEPT_TEXT);
+  });
+
   test('文件被改过、不兼容、在等服务（需求 0260，设计第 14.6 节）：各写一句、带「看详情」，内容留着；「看详情」打开到它在「插件」页签的详情；恢复后画回来', async () => {
     const { host, pages, runtime, listed, spec, card, textbox } = await laterNoteWithText();
     const open = vi.spyOn(runtime.settings, 'open').mockResolvedValue();

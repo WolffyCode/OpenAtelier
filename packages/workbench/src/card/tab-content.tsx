@@ -71,6 +71,7 @@ const PLUGIN_TITLES = {
 
 // 没加载、怎么办写在「插件」页签详情里的几种（需求 0260，设计第 14.6 节）：一句话加「看详情」
 const PLUGIN_PROBLEM_TITLES = {
+  'plugin-stopped-by-problem': 'pluginStoppedByProblem',
   'plugin-damaged': 'pluginDamaged',
   'plugin-incompatible': 'pluginIncompatible',
   'plugin-waiting': 'pluginWaiting',

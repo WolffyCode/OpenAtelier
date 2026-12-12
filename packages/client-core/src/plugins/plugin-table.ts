@@ -73,6 +73,8 @@ export interface ListedPlugin {
   readonly name: DisplayText;
   readonly state: string;
   readonly isInstalled: boolean;
+  /** 起不来被自动停用的（`disabledReason: problem`）：占位写「有问题，已停用」，不是你停的那种。 */
+  readonly isStoppedByProblem: boolean;
   /** 卸载过、现在没装。 */
   readonly isUninstalled: boolean;
   /** 总清单里有它、这台主机能装（没装的「安装」按它给）。 */

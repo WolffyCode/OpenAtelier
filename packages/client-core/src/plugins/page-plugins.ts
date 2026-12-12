@@ -15,6 +15,7 @@ function listedPluginsOf(market: PluginMarketService): ListedPlugin[] {
     name: plugin.name,
     state: plugin.state,
     isInstalled: plugin.version !== undefined,
+    isStoppedByProblem: plugin.disabledReason === 'problem',
     isUninstalled: plugin.uninstalled !== undefined,
     canInstall: plugin.latest?.isInstallable === true,
   }));

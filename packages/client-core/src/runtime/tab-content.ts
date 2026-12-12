@@ -35,8 +35,10 @@ export type TabContent =
   | PluginWaiting<'plugin-unreachable'>
   /** 插件起好了，却没登记它声明的这个组件：插件自己的毛病，它后来登记上了页签自己变正常。 */
   | PluginWaiting<'component-unregistered'>
-  /** 插件停用了（你停的，或起不来自动停的）：内容原样留着，启用后自己变正常。 */
+  /** 你停用了插件：内容原样留着，启用后自己变正常。 */
   | PluginWaiting<'plugin-disabled'>
+  /** 插件起不来，被自动停用了（设计第 7.2、14.6 节「有问题，已停用」）：重新加载、回到上一个版本以后自己变正常。 */
+  | PluginWaiting<'plugin-stopped-by-problem'>
   /** 插件在换版本：新版本起来后按存着的内容画回来。 */
   | PluginWaiting<'plugin-updating'>
   /** 插件的文件被改过，没加载（设计第 14.6 节 `damaged`）：重新装好以后自己变正常。 */
@@ -66,6 +68,7 @@ export type WaitingContent = Extract<
       | 'plugin-unreachable'
       | 'component-unregistered'
       | 'plugin-disabled'
+      | 'plugin-stopped-by-problem'
       | 'plugin-updating'
       | 'plugin-damaged'
       | 'plugin-incompatible'
@@ -81,6 +84,7 @@ const WAITING_STATUSES: ReadonlySet<TabContent['status']> = new Set([
   'plugin-unreachable',
   'component-unregistered',
   'plugin-disabled',
+  'plugin-stopped-by-problem',
   'plugin-updating',
   'plugin-damaged',
   'plugin-incompatible',
@@ -141,6 +145,9 @@ function listedContentOf(
     }
     const { isUninstalled, canInstall } = listed;
     return { status: 'plugin-not-installed', ...known, isUninstalled, canInstall };
+  }
+  if (listed.state === 'disabled' && listed.isStoppedByProblem) {
+    return { status: 'plugin-stopped-by-problem', ...known };
   }
   const status = LIST_STATE_PLACEHOLDERS.get(listed.state);
   return status === undefined ? undefined : { status, ...known };

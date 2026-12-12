@@ -143,19 +143,22 @@ interface TestListedPlugin {
   readonly name: DisplayText;
   readonly state: PluginListState;
   readonly notInstalled?: { readonly isUninstalled: boolean; readonly canInstall: boolean };
+  /** 起不来被自动停用的（`state` 要是 `disabled`）。 */
+  readonly isStoppedByProblem?: boolean;
 }
 
 const TEST_UNINSTALLED = { lastVersion: '0.1.0-beta', at: '2026-12-11T08:00:00.000Z' };
 
 // 别的字段照 protocol 测试数据的默认，这里只填页签占位要的 id、名字、状态、装没装
 function testMarketPluginOf(plugin: TestListedPlugin): MarketPlugin {
-  const { notInstalled, ...listed } = plugin;
+  const { notInstalled, isStoppedByProblem, ...listed } = plugin;
   const shared = {
     ...listed,
     categories: [],
     kind: 'personal' as const,
     activation: 'registered',
     isEnabled: plugin.state !== 'disabled',
+    ...(isStoppedByProblem === true ? { disabledReason: 'problem' } : {}),
   };
   if (notInstalled === undefined) {
     return testMarketPlugin(shared);
