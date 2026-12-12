@@ -74,4 +74,14 @@
 
 ## 验收记录
 
-（做完填）
+| 验收标准                                                      | 怎么验的                                                                                                                                                                                           |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 整次运行开头打一次包、用这次运行的钥匙签，worker 里的 host 认 | `packages/testkit/src/node/ui-system-plugins.test.ts`：用 `tests/fixtures/plugins` 的假画布插件打一次，放进两台 host，两台的 `welcome.uiGroup` 都下发它、角色 `canvas`；端到端全量走 `globalSetup` |
+| 页面连的 host 都经 `startTestHost`，每条用例一台              | canvas-shell、设置、外观、演示卡、插件页、插件文件、剪贴板、ui-group 都改走它；端到端全量照过                                                                                                      |
+| 页面一起来就连着本机 host，重载、新开页面照样在，能拔掉       | `tests/e2e/test-host.spec.ts` 两条                                                                                                                                                                 |
+| `ui-group.spec.ts` 6 条照过                                   | 端到端全量                                                                                                                                                                                         |
+| canvas-shell 118 条、设置 27 条改走夹具照过                   | 端到端全量；条数见下表                                                                                                                                                                             |
+| 演示卡、插件页、插件文件也走同一个接法                        | 端到端全量                                                                                                                                                                                         |
+| 合进 alpha 以后照常、5173 无变化                              | 只动测试、测试帮手、`docs/testing.md` 和 lint 配置那一行；`pnpm check:quick` 全过                                                                                                                  |
+
+端到端条数（Chromium，跑一遍）：改之前 207 条，改之后 209 条，多的 2 条是 `tests/e2e/test-host.spec.ts`；`skip`、`fixme` 都是 0。各组改前 → 改后：canvas-shell 118 → 118、settings 27 → 27、storage 32 → 32、plugins 16 → 16、platform-clipboard 6 → 6、appearance 3 → 3、plugin-files 2 → 2、shared-modules 2 → 2、web-entry 1 → 1、test-host 0 → 2。改的时候挂过一条 canvas-shell（`cards.spec.ts` 选卡片类型那条）：连着本机 host 时新开的内容页签记下声明组件的 host（`hostId`），跟 Mac 客户端一样，断言改成带上测试 host 的 id，`WorkbenchPage.open()` 插着 host 时先等它连上。
