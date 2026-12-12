@@ -1,4 +1,4 @@
-import { formatMessage } from '@openatelier/sdk';
+import { formatMessage, safeModeContract } from '@openatelier/sdk';
 import {
   Icon,
   joinClassNames,
@@ -11,13 +11,12 @@ import {
   settingsEntryContract,
   useIsSettingsOpen,
   useSettingsEntryBadge,
+  toggleSettingsOrSafeMode,
 } from '@openatelier/ui';
 import type { ReactNode, Ref } from 'react';
 import { CanvasTile } from '../canvases/canvas-tile.tsx';
 import { messages } from '../messages.ts';
 import { KERNEL_COMMANDS } from '../shortcuts/kernel-commands.ts';
-import { toggleSettingsOrSafeMode } from '../safe-mode/safe-mode-control.ts';
-import { useSafeModeStore } from '../safe-mode/safe-mode-store.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 import styles from './island.module.css';
@@ -108,7 +107,7 @@ export function IslandBackButton(): ReactNode {
 /** 浮岛最右边的齿轮（需求 0196）：点了打开设置、再点回来；设置开着时亮着（底变项目蓝、转 90°）。 */
 export function IslandGearButton(props: { readonly buttonRef: Ref<HTMLButtonElement> }): ReactNode {
   const settings = useShellService(settingsEntryContract);
-  const safeMode = useSafeModeStore();
+  const safeMode = useShellService(safeModeContract);
   const text = useText(messages);
   const isOpen = useIsSettingsOpen(settings);
   // 系统页签有角标时齿轮右上角出一个小点，有红点时是红的（需求 0235）

@@ -6,6 +6,7 @@ import {
 import {
   appearanceContract,
   pluginMarketContract,
+  safeModeContract,
   type PlatformCapabilities,
 } from '@openatelier/sdk';
 import {
@@ -42,7 +43,11 @@ import {
 } from './overlay/overlay-store.ts';
 import { storageServiceOf } from './persistence/storage-service.ts';
 import { readPrefs, SHELL_PREFS_OWNER, ShellPrefsContext, type Prefs } from './prefs.ts';
-import { safeModeControlOf, type SafeModeControl } from './safe-mode/safe-mode-control.ts';
+import {
+  safeModeControlOf,
+  safeModeServiceOf,
+  type SafeModeControl,
+} from './safe-mode/safe-mode-control.ts';
 import {
   createSafeModeStore,
   SafeModeStoreContext,
@@ -134,6 +139,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   );
   const canvas = createCanvasUiStore({ isMinimapShown: readMinimapShown(prefs) });
   const safeMode = createSafeModeStore();
+  shellServices.provide(safeModeContract, safeModeServiceOf(safeMode));
   return { stores: { overlays, island, canvas, settings, safeMode }, prefs, pageScopes };
 }
 

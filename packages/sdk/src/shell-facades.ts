@@ -3,6 +3,7 @@
 import {
   shellAppearanceRules,
   shellPluginMarketRules,
+  shellSafeModeRules,
   type ConfirmCard,
   type HostId,
   type PluginList,
@@ -74,3 +75,17 @@ export interface AppearanceApi {
 
 /** 外观的契约。 */
 export const appearanceContract = pageContractOf<AppearanceApi>(shellAppearanceRules);
+
+/** 为什么开安全模式页：先只有「设置入口不在」（没人担设置，或者担设置的插件没起来）。 */
+export type SafeModeOpenReason = 'settings-missing';
+
+/**
+ * 内核的安全模式页 `openatelier.shell/safe-mode`（需求 0283）：设置入口不在时，要经设置做的事改开它。页还是内核画、内核管的，这里
+ * 只能开。
+ */
+export interface SafeModeApi {
+  open(reason: SafeModeOpenReason): void;
+}
+
+/** 安全模式页的契约。 */
+export const safeModeContract = pageContractOf<SafeModeApi>(shellSafeModeRules);

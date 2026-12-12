@@ -144,6 +144,8 @@ export {
 export {
   settingsEntryContract,
   closeSettingsIfOpen,
+  toggleSettingsOrSafeMode,
+  withSettingsOrSafeMode,
   isSettingsOpenNow,
   subscribeSettingsOpen,
   useIsSettingsOpen,

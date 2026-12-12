@@ -1,14 +1,14 @@
 import '@openatelier/ui/theme.css';
 import type { ServiceStatus } from '@openatelier/protocol';
 import type { PageFacade } from '@openatelier/sdk';
-import type { SettingsEntryApi } from '@openatelier/ui';
+import { toggleSettingsOrSafeMode, type SettingsEntryApi } from '@openatelier/ui';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { OverlayLayer } from '../overlay/overlay-layer.tsx';
 import { renderInWorkbench, renderWorkbench } from '../testing.tsx';
 import { safeModeOf } from '../workbench-providers.tsx';
 import type { SafeModeActions } from './safe-mode-actions.ts';
-import { toggleSettingsOrSafeMode } from './safe-mode-control.ts';
+import { safeModeServiceOf } from './safe-mode-control.ts';
 import { PrimaryButton } from './safe-mode-page.tsx';
 import { createSafeModeStore } from './safe-mode-store.ts';
 
@@ -87,11 +87,11 @@ describe('安全模式页的状态（需求 0267）', () => {
   test('⌘, 和菜单「设置…」：设置入口在就开关设置；没人提供时开安全模式页（撤掉提供方）', () => {
     const store = createSafeModeStore();
     const online = fakeSettingsEntry({ state: 'online' });
-    toggleSettingsOrSafeMode(online, store, { isFromKeyboard: true });
+    toggleSettingsOrSafeMode(online, safeModeServiceOf(store), { isFromKeyboard: true });
     expect(online.toggle).toHaveBeenCalledWith({ isFromKeyboard: true });
     expect(store.getState().reason).toBeNull();
     const offline = fakeSettingsEntry({ state: 'missing', reason: '没人提供' });
-    toggleSettingsOrSafeMode(offline, store, { isFromKeyboard: true });
+    toggleSettingsOrSafeMode(offline, safeModeServiceOf(store), { isFromKeyboard: true });
     expect(offline.toggle).not.toHaveBeenCalled();
     expect(store.getState().reason).toBe('settings-missing');
   });

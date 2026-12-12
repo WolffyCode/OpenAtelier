@@ -4,6 +4,7 @@ import {
   type ShortcutBinding,
   type ShortcutOverrides,
   type ShortcutScope,
+  safeModeContract,
 } from '@openatelier/sdk';
 import {
   BLOCKING_POPUP,
@@ -17,12 +18,12 @@ import {
   type CollectScopes,
   type SettingsEntryApi,
   type ShortcutsApi,
+  toggleSettingsOrSafeMode,
 } from '@openatelier/ui';
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
 import type { ShortcutCatalogService } from '@openatelier/client-core';
 import { useIslandStore } from '../island/island-store.ts';
 import { useOverlayStore } from '../overlay/overlay-store.ts';
-import { toggleSettingsOrSafeMode } from '../safe-mode/safe-mode-control.ts';
 import {
   isCoveringReason,
   useSafeModeStore,
@@ -164,12 +165,13 @@ export function WorkbenchShortcuts(props: {
   const overlays = useOverlayStore();
   const island = useIslandStore();
   const safeMode = useSafeModeStore();
+  const safeModePage = useShellService(safeModeContract);
   const { overrides } = props.keyboard;
   const currentPageScopes = useCurrentPageScopes(overrides);
   // ⌘,：设置入口不在时开安全模式页（需求 0267）
   const toggleSettings = useCallback(
-    () => toggleSettingsOrSafeMode(settings, safeMode, { isFromKeyboard: true }),
-    [settings, safeMode],
+    () => toggleSettingsOrSafeMode(settings, safeModePage, { isFromKeyboard: true }),
+    [settings, safeModePage],
   );
   // 设置开着时 ⌘\ 被截下、不做事（设置界面重新设计第 6 节）：开之前收成圆点的，开着时还是圆点
   const toggleIslandCollapsed = useCallback(() => {

@@ -1,4 +1,4 @@
-import { pageContractOf, type PageFacade } from '@openatelier/sdk';
+import { pageContractOf, type PageFacade, type SafeModeApi } from '@openatelier/sdk';
 import { useCallback, useSyncExternalStore } from 'react';
 import { shellSettingsEntryRules } from '@openatelier/protocol';
 
@@ -68,6 +68,32 @@ function subscribeWhileOnline(
 /** 此刻设置面板开着没有：提供方不在时当没开，不抛（按键分发这类不在渲染里读的地方用）。 */
 export function isSettingsOpenNow(entry: PageFacade<SettingsEntryApi>): boolean {
   return isOnline(entry) && entry.isOpen();
+}
+
+/**
+ * 要经设置入口做的事：入口在就照 `act` 做；没人提供时开安全模式页（需求 0267、0283 复审）。设置起不来时插件的事只能在安全模式页里
+ * 处理，所以不出提示、也不调设置入口的门面（门面这时一调就同步抛 `UNAVAILABLE`，会从点击处理里冒出去）。⌘,、菜单「设置…」、浮岛
+ * 齿轮、画布和组件占位上的「去装插件」「安装」「看详情」都走这一个。
+ */
+export function withSettingsOrSafeMode(
+  entry: PageFacade<SettingsEntryApi>,
+  safeMode: SafeModeApi,
+  act: (entry: PageFacade<SettingsEntryApi>) => void,
+): void {
+  if (isOnline(entry)) {
+    act(entry);
+    return;
+  }
+  safeMode.open('settings-missing');
+}
+
+/** 开关设置，设置入口不在时开安全模式页；`isFromKeyboard` 是用键盘开的（⌘,、菜单），光标放进搜索框。 */
+export function toggleSettingsOrSafeMode(
+  entry: PageFacade<SettingsEntryApi>,
+  safeMode: SafeModeApi,
+  options: { readonly isFromKeyboard: boolean },
+): void {
+  withSettingsOrSafeMode(entry, safeMode, (online) => online.toggle(options));
 }
 
 /**

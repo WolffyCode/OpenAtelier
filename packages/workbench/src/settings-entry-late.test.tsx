@@ -2,7 +2,7 @@
 // 齿轮开安全模式页；提供方来了以后齿轮开设置，读设置开没开的地方跟着变
 import '@openatelier/ui/theme.css';
 import { startWorkbench } from '@openatelier/client-core';
-import type { PageContract } from '@openatelier/sdk';
+import { safeModeContract, type PageContract } from '@openatelier/sdk';
 import { settingsEntryContract } from '@openatelier/ui';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -55,9 +55,11 @@ test('设置入口不在：从浮岛的画布列表切画布照常，不先在�
   await expect.poll(() => runtime.canvasList.getState().activeCanvasId).toBe(first);
 });
 
-test('设置入口不在：点空画布上的「去装插件」开安全模式页，不抛（0283 复审）', async () => {
+test('设置入口不在：点空画布上的「去装插件」经内核的安全模式页服务开安全模式页，不抛（0283 复审）', async () => {
   const { runtime } = await startWithLateSettingsEntry();
   await renderWorkbench({ runtime });
+  const open = vi.spyOn(runtime.shellServices.kernelFacade(safeModeContract), 'open');
   await page.getByRole('button', { name: '去装插件' }).click();
+  expect(open).toHaveBeenCalledWith('settings-missing');
   await expect.element(page.getByRole('dialog', { name: '安全模式' })).toBeVisible();
 });

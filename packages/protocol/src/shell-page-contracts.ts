@@ -160,6 +160,20 @@ export const shellAppearanceRules = {
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 
+/**
+ * 安全模式页（需求 0283）：内核画的那一页。设置入口不在时，要经设置做的事（开关设置、去装插件、看插件详情）改开它，设置起不来时插件
+ * 的事只能在那里处理。只开「开」，为什么开先只有「设置入口不在」一种；只动怎么看，标 safe。
+ */
+export const shellSafeModeRules = {
+  name: 'openatelier.shell/safe-mode',
+  version: '1.0',
+  side: 'page',
+  title: { 'zh-CN': '安全模式页', en: 'Safe mode page' },
+  allow: SYSTEM_ONLY,
+  methods: { open: SAFE },
+  topics: NO_TOPICS,
+} as const satisfies KernelContractRules;
+
 /** 内核页面侧的服务，登记进 `KERNEL_CONTRACTS`。 */
 export const SHELL_PAGE_CONTRACTS: readonly KernelContractRules[] = [
   shellOverlaysRules,
@@ -172,4 +186,5 @@ export const SHELL_PAGE_CONTRACTS: readonly KernelContractRules[] = [
   shellWindowRules,
   shellPluginMarketRules,
   shellAppearanceRules,
+  shellSafeModeRules,
 ];

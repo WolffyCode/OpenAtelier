@@ -267,8 +267,11 @@ export {
   appearanceContract,
   PLUGIN_MARKET_NOT_CONNECTED,
   pluginMarketContract,
+  safeModeContract,
   type AppearanceApi,
   type PluginMarketApi,
+  type SafeModeApi,
+  type SafeModeOpenReason,
   type PluginMarketMethod,
   type PluginMarketView,
 } from './shell-facades.ts';

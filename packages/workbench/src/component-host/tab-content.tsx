@@ -1,5 +1,5 @@
 import { isWaitingContent, type TabContent, type WaitingContent } from '@openatelier/client-core';
-import { formatMessage, type TabId } from '@openatelier/sdk';
+import { formatMessage, safeModeContract, type TabId } from '@openatelier/sdk';
 import {
   Button,
   notificationsContract,
@@ -11,12 +11,11 @@ import {
   useDisplayText,
   useText,
   webViewComponentOf,
+  withSettingsOrSafeMode,
   type ContentSituation,
 } from '@openatelier/ui';
 import { createElement, useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
-import { withSettingsOrSafeMode } from '../safe-mode/safe-mode-control.ts';
-import { useSafeModeStore } from '../safe-mode/safe-mode-store.ts';
 import { useShellService } from '../shell-service.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import styles from './tab-content.module.css';
@@ -79,7 +78,7 @@ function NotInstalledNotice(props: { readonly content: NotInstalled }): ReactNod
   const text = useText(messages);
   const display = useDisplayText();
   const settingsEntry = useShellService(settingsEntryContract);
-  const safeMode = useSafeModeStore();
+  const safeMode = useShellService(safeModeContract);
   const { reportFailure } = useShellService(notificationsContract);
   const plugin = display(content.pluginName);
   const title = content.isUninstalled ? text.pluginNeededUninstalled : text.pluginNeeded;
@@ -103,7 +102,7 @@ function NotInstalledNotice(props: { readonly content: NotInstalled }): ReactNod
 function DetailsButton(props: { readonly pluginId: string }): ReactNode {
   const text = useText(messages);
   const settingsEntry = useShellService(settingsEntryContract);
-  const safeMode = useSafeModeStore();
+  const safeMode = useShellService(safeModeContract);
   const { reportFailure } = useShellService(notificationsContract);
   return (
     <Button

@@ -1,8 +1,13 @@
-import { Button, useText, notificationsContract, settingsEntryContract } from '@openatelier/ui';
+import { safeModeContract } from '@openatelier/sdk';
+import {
+  Button,
+  notificationsContract,
+  settingsEntryContract,
+  useText,
+  withSettingsOrSafeMode,
+} from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { canvasMessages } from '../canvas/canvas-messages.ts';
-import { withSettingsOrSafeMode } from '../safe-mode/safe-mode-control.ts';
-import { useSafeModeStore } from '../safe-mode/safe-mode-store.ts';
 import { useShellService } from '../shell-service.ts';
 
 /**
@@ -11,7 +16,7 @@ import { useShellService } from '../shell-service.ts';
 export function GoInstallPluginsButton(): ReactNode {
   const text = useText(canvasMessages);
   const settings = useShellService(settingsEntryContract);
-  const safeMode = useSafeModeStore();
+  const safeMode = useShellService(safeModeContract);
   const { reportFailure } = useShellService(notificationsContract);
   return (
     <Button
