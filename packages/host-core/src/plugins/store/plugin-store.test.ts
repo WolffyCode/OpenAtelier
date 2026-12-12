@@ -269,21 +269,81 @@ describe('installed.json 和启动（需求 0239）', () => {
       },
     });
     const report = await refusingPending.startUp();
-    expect(report).toMatchObject({ isReadable: true, orphansTrashed: 1, pendingTrash: 1 });
+    expect(report).toMatchObject({ isReset: false, orphansTrashed: 1, pendingTrash: 1 });
     await expect(stat(store.versionDirectory(ID, V1))).resolves.toBeDefined();
     await expect(stat(store.versionDirectory(ID, V2))).rejects.toThrow('ENOENT');
     await expect(stat(leftOver)).resolves.toBeDefined();
   });
 
-  test('installed.json 读不出：当成空的，启动时不动任何版本目录', async () => {
+  test('installed.json 读不出（需求 0278）：它和装过的版本都进废纸篓，从空的重来，之后记得上', async () => {
+    const { home, trashBin } = await setUp();
+    const store = new PluginStore({ logger: quietLogger, home, moveToTrash: trashInto(trashBin) });
+    await store.write(installedWith(V1, V2));
+    await store.place(ID, V1, await staged(store, { version: V1 }));
+    await store.place(ID, V2, await staged(store, { version: V2 }));
+    // 旧格式：0268 起 fallback.step 必填，以前自动换回过的记录就对不上了
+    const oldRecord = JSON.parse(await readFile(store.paths.installedFile, 'utf8'));
+    oldRecord.plugins[ID].fallback = {
+      bad: V2,
+      now: 'previous',
+      problem: { code: 'apply-failed' },
+    };
+    const oldText = JSON.stringify(oldRecord);
+    await writeFile(store.paths.installedFile, oldText);
+    const report = await store.startUp();
+    expect(report).toMatchObject({ isReset: true, orphansTrashed: 2, state: emptyInstalled() });
+    await expect(stat(store.paths.installedFile)).rejects.toThrow('ENOENT');
+    await expect(stat(store.versionDirectory(ID, V1))).rejects.toThrow('ENOENT');
+    await expect(stat(store.versionDirectory(ID, V2))).rejects.toThrow('ENOENT');
+    const trashedRecord = (await readdir(trashBin)).find((name) => name.endsWith('installed.json'));
+    expect(await readFile(join(trashBin, String(trashedRecord)), 'utf8')).toBe(oldText);
+    expect(await store.read()).toEqual({ state: emptyInstalled(), isReadable: true });
+    const placed = {
+      type: 'placed',
+      id: ID,
+      version: V1,
+      fingerprint: `fp-${V1}`,
+      kind: 'personal',
+      origin: 'local',
+      name: '插件仓演示',
+      confirmedCapabilities: '',
+    } as const;
+    const change = await store.apply([placed], { data: [], secrets: () => [] });
+    expect(change.isRecorded).toBe(true);
+    expect((await store.startUp()).isReset).toBe(false);
+  });
+
+  test('读不出的 installed.json 进不了废纸篓：挪进 trash-pending/，照样从空的重来，下次启动再移', async () => {
+    const { home, trashBin } = await setUp();
+    let isTrashWorking = false;
+    const store = new PluginStore({
+      logger: quietLogger,
+      home,
+      moveToTrash: async (path) => {
+        if (!isTrashWorking) {
+          await refuseTrash();
+        }
+        await trashInto(trashBin)(path);
+      },
+    });
+    await mkdir(store.paths.root);
+    await writeFile(store.paths.installedFile, '{"format": 1, "plu');
+    const report = await store.startUp();
+    expect(report).toMatchObject({ isReset: true, pendingTrash: 1, state: emptyInstalled() });
+    await expect(stat(store.paths.installedFile)).rejects.toThrow('ENOENT');
+    isTrashWorking = true;
+    expect(await store.startUp()).toMatchObject({ isReset: false, pendingTrash: 0 });
+    expect((await readdir(trashBin)).some((name) => name.endsWith('installed.json'))).toBe(true);
+  });
+
+  test('从空的重来崩在中间（记录移走了、版本目录还在）：下次启动剩下的当孤儿进废纸篓', async () => {
     const { home, trashBin } = await setUp();
     const store = new PluginStore({ logger: quietLogger, home, moveToTrash: trashInto(trashBin) });
     await store.place(ID, V1, await staged(store, { version: V1 }));
-    await writeFile(store.paths.installedFile, '{"format": 1, "plu');
+    // 记录已经移走，就是没有 installed.json
     const report = await store.startUp();
-    expect(report).toMatchObject({ isReadable: false, orphansTrashed: 0, state: emptyInstalled() });
-    await expect(stat(store.versionDirectory(ID, V1))).resolves.toBeDefined();
-    expect(await readdir(trashBin)).toEqual([]);
+    expect(report).toMatchObject({ isReset: false, orphansTrashed: 1, state: emptyInstalled() });
+    await expect(stat(store.versionDirectory(ID, V1))).rejects.toThrow('ENOENT');
   });
 
   test(
@@ -558,7 +618,7 @@ describe('一审改的（需求 0239）', () => {
     // trash-pending 的位置被一个文件占着，连挪进去都不成
     await writeFile(store.paths.trashPending, '');
     const report = await store.startUp();
-    expect(report).toMatchObject({ isReadable: true, orphansTrashed: 0, orphansLeft: 1 });
+    expect(report).toMatchObject({ isReset: false, orphansTrashed: 0, orphansLeft: 1 });
     expect(logger.warnings).toHaveLength(1);
     await expect(stat(store.versionDirectory(ID, V1))).resolves.toBeDefined();
   });
