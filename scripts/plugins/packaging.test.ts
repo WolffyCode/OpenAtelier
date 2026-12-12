@@ -294,6 +294,28 @@ describe('打包检查和记录登记拦下的（需求 0241）', () => {
   );
 
   test(
+    '提供的服务契约写错（风险不是那四种）：记录这一步就报，不等合产物清单（需求 0262）',
+    async () => {
+      const directory = plugin(
+        withFile(
+          'src/host/index.ts',
+          [
+            'export function apply(ctx: any): void {',
+            "  const contract = { name: 'tester.minimal/echo', version: '1.0', methods: { echo: { risk: 'risky' } }, topics: {} };",
+            '  ctx.services.provide(contract, { echo: async () => ({}) });',
+            '}',
+            '',
+          ].join('\n'),
+        ),
+      );
+      const problems = await problemsOf(packagePlugin(request(directory)));
+      expect(problems).toContain('记录登记');
+      expect(problems).toContain('risk');
+    },
+    BUILD_TEST_MS,
+  );
+
+  test(
     '插件目录里的 postcss 配置不执行',
     async () => {
       const marker = join(root, 'postcss 跑过了');

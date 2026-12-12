@@ -11,6 +11,7 @@ import {
 import type { TopicHandle, WithHost } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
+import { requireGestureIfAsked } from './gesture-rule.ts';
 
 /** `openatelier.shell/plugins` 的方法里，页签用的（不含只给页面内核的 `activate`、`reportPageStart`）。 */
 export type PluginMarketMethod = Exclude<
@@ -120,12 +121,7 @@ export class PluginMarketService extends Service {
     input: WithHost<RpcInput<Methods[Name]>>,
   ): Promise<RpcOutput<Methods[Name]>> {
     const spec: { readonly requiresGesture?: true } = pluginsContract.methods[method];
-    if (spec.requiresGesture === true && !this.isUserGesture()) {
-      throw new RemoteError({
-        code: 'PERMISSION_DENIED',
-        message: `${pluginsContract.name}.${method} 要在你亲手点的时候才能调`,
-      });
-    }
+    requireGestureIfAsked(`${pluginsContract.name}.${method}`, spec, this.isUserGesture);
     const hosts = this.home.get('hosts');
     if (hosts === undefined) {
       throw new RemoteError({ code: 'UNAVAILABLE', message: '还没连上本机的后台，管不了插件' });
