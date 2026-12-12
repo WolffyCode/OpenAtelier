@@ -18,7 +18,6 @@ export type KernelRuntime = Pick<
   | 'isTabActive'
   | 'subscribe'
   | 'retryTab'
-  | 'pluginMarket'
 >;
 
 /** 工作台里各处都要用的东西：内核的运行时和平台能力。 */

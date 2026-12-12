@@ -1,6 +1,6 @@
 /** 左键。 */
 export const PRIMARY_BUTTON = 0;
-/** 中键：画布上按住中键拖是平移（需求 0186）。 */
+/** 中键：按住中键拖常用来平移（需求 0186）。 */
 export const MIDDLE_BUTTON = 1;
 
 /** 一次拖动的各个阶段。 */
@@ -31,7 +31,7 @@ const DRAG_START_THRESHOLD_PX = 4;
 interface DragOptions {
   /** 只认这个键按下的，默认左键。 */
   readonly button?: number | undefined;
-  /** 挪出这么多像素才算开始拖，默认 4；浮岛的握把是 0，一动就算（需求 0195）。 */
+  /** 挪出这么多像素才算开始拖，默认 4；握把这类一按就要跟手的写 0，一动就算（需求 0195）。 */
   readonly startDistance?: number | undefined;
 }
 
@@ -48,9 +48,8 @@ function swallowNextClick(): void {
 }
 
 /**
- * 页面里正拖着东西（卡、页签、缩放把手、画布、浮岛）时 body 上的标记：红绿灯那块和顶边的细条看到它就不当窗口拖动区。
- * Mac 客户端里指针一进窗口拖动区，系统就把鼠标拿走，页面收不到后面的移动和松手，拖动断掉（需求 0023，真鼠标实测）。
- * 样式在 window-chrome/window-chrome.module.css（需求 0197）。
+ * 页面里正拖着东西时 body 上的标记：窗口的拖动区看到它就不当拖动区。Mac 客户端里指针一进窗口拖动区，系统就把鼠标拿走，
+ * 页面收不到后面的移动和松手，拖动断掉（需求 0023，真鼠标实测）。
  */
 const DRAGGING_ATTRIBUTE = 'pointerDragging';
 
@@ -141,7 +140,7 @@ class PointerDragSession {
   }
 }
 
-/** 页面里是不是正拖着东西（卡、页签、缩放把手、画布）：外壳的快捷键这时不做事（需求 0025）。 */
+/** 页面里是不是正拖着东西（经 {@link beginPointerDrag} 起的拖动）：快捷键这时不做事（需求 0025）。 */
 export function isPointerDragging(): boolean {
   return document.body.dataset[DRAGGING_ATTRIBUTE] === 'true';
 }

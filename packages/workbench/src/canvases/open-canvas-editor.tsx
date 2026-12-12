@@ -1,5 +1,5 @@
 import { formatMessage, type CanvasId } from '@openatelier/sdk';
-import { type Edge, type PlaceMenu, useModelState, useText } from '@openatelier/ui';
+import { type WindowEdge, type PlaceMenu, useModelState, useText } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { useCanvasCommands, type CanvasLook } from './canvas-actions.ts';
@@ -13,7 +13,7 @@ import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 export function OpenCanvasEditor(props: {
   readonly canvasId: CanvasId;
   readonly isNew: boolean;
-  readonly edge: Edge;
+  readonly edge: WindowEdge;
   readonly place: PlaceMenu;
   readonly onClose: () => void;
 }): ReactNode {

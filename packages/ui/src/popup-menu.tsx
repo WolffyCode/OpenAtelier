@@ -431,7 +431,7 @@ export function PopupMenu(props: {
   readonly opener?: HTMLElement | undefined;
   /** 菜单对着的那个东西（右键点的那一行、那个页签）：开着时描一圈线，选中不变（需求 0075）。 */
   readonly target?: HTMLElement | undefined;
-  /** 量好大小以后左上角放在哪（比如从外壳的浮岛往画布里面弹）；不给就放在 `anchor` 上、不超出窗口。 */
+  /** 量好大小以后左上角放在哪（比如从贴边的一条往窗口里面弹）；不给就放在 `anchor` 上、不超出窗口。 */
   readonly place?: PlaceMenu | undefined;
   /** 菜单第一次摆好时调一次，交出菜单那块元素（比如播一段弹出的动画）。 */
   readonly onOpened?: ((menu: HTMLElement) => void) | undefined;

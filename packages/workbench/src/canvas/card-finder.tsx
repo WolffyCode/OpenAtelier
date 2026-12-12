@@ -1,6 +1,6 @@
 import { cardsByRecentUse, type CanvasState, type CardState } from '@openatelier/client-core';
 import {
-  type Edge,
+  type WindowEdge,
   Icon,
   type PlaceMenu,
   placeFromBar,
@@ -35,7 +35,7 @@ const FIND_CARDS_BUTTON_SELECTOR = '[data-find-cards]';
 /**
  * 找卡片的面板从浮岛上的放大镜那里弹出：弹出时才去找按钮和它所在的那一条，找不到就放在窗口左上角。⌘E 打开的也从这里出来。
  */
-function placeFromFindCardsButton(edge: Edge): PlaceMenu {
+function placeFromFindCardsButton(edge: WindowEdge): PlaceMenu {
   return (popup) => {
     const button = document.querySelector(FIND_CARDS_BUTTON_SELECTOR);
     const bar = button?.closest(FLOATING_BAR_SELECTOR) ?? null;

@@ -1,21 +1,22 @@
 import { MOTION_EASING, prefersReducedMotion } from './motion.ts';
 import type { PlaceMenu } from './popup-menu.tsx';
 
-// 从贴着窗口某条边的一条（现在是浮岛）上弹出的东西：摆在哪、怎么长出来和缩回去（需求 0195、0196）。
+// 从贴着窗口某条边的一条上弹出的东西：摆在哪、怎么长出来和缩回去（需求 0195、0196）。
 // 只认「贴着哪条边、那一条和按钮的框」，不认是谁画的那一条。进了 ui 就是插件接口的一部分：只加不改。
 
 /** 一条贴着的窗口边。贴左右两边的竖着摆。 */
-export type Edge = 'top' | 'bottom' | 'left' | 'right';
+export type WindowEdge = 'top' | 'bottom' | 'left' | 'right';
 
-/** 一个框：左上角和宽高。坐标系由用它的地方定，字段名或注释里写明。 */
-export interface Box {
+/** 一块矩形：左上角和宽高。坐标系由用它的地方定，字段名或注释里写明。 */
+export interface ViewRect {
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
 }
 
-interface Size {
+/** 一块的宽高。 */
+export interface ViewSize {
   readonly width: number;
   readonly height: number;
 }
@@ -27,7 +28,7 @@ const POPOVER_SCREEN_MARGIN = 8;
 const HALF = 2;
 
 /** 贴左右两边时竖着摆。 */
-export function isVerticalEdge(edge: Edge): boolean {
+export function isVerticalEdge(edge: WindowEdge): boolean {
   return edge === 'left' || edge === 'right';
 }
 
@@ -41,11 +42,11 @@ function clamp(value: number, min: number, max: number): number {
  * `bar` 是那一条的框，`anchor` 是点开它的那个按钮的框，`popup` 是弹出的东西多大，`screen` 是窗口多大，都是视口坐标。
  */
 export function popoverPlacement(input: {
-  readonly edge: Edge;
-  readonly bar: Box;
-  readonly anchor: Box;
-  readonly popup: Size;
-  readonly screen: Size;
+  readonly edge: WindowEdge;
+  readonly bar: ViewRect;
+  readonly anchor: ViewRect;
+  readonly popup: ViewSize;
+  readonly screen: ViewSize;
 }): { readonly x: number; readonly y: number } {
   const { edge, bar, anchor, popup, screen } = input;
   const maxX = screen.width - popup.width - POPOVER_SCREEN_MARGIN;
@@ -68,7 +69,7 @@ export function popoverPlacement(input: {
   };
 }
 
-function boxOf(element: Element): Box {
+function boxOf(element: Element): ViewRect {
   const { x, y, width, height } = element.getBoundingClientRect();
   return { x, y, width, height };
 }
@@ -77,7 +78,11 @@ function boxOf(element: Element): Box {
  * 从贴边那一条上 `anchor` 那个按钮弹出的东西放在哪（{@link popoverPlacement}）。弹出时才量那一条和按钮的框；
  * 没有那一条或按钮就放在窗口左上角。
  */
-export function placeFromBar(bar: Element | null, anchor: Element | null, edge: Edge): PlaceMenu {
+export function placeFromBar(
+  bar: Element | null,
+  anchor: Element | null,
+  edge: WindowEdge,
+): PlaceMenu {
   return (popup) => {
     if (bar === null || anchor === null) {
       return { left: 0, top: 0 };
@@ -100,7 +105,7 @@ const GROW_FROM_SCALE = 0.96;
 const OPEN_MS = 160;
 const CLOSE_MS = 120;
 
-const OFFSET_BY_EDGE: Readonly<Record<Edge, { readonly x: number; readonly y: number }>> = {
+const OFFSET_BY_EDGE: Readonly<Record<WindowEdge, { readonly x: number; readonly y: number }>> = {
   bottom: { x: 0, y: OFFSET_PX },
   top: { x: 0, y: -OFFSET_PX },
   left: { x: -OFFSET_PX, y: 0 },
@@ -109,9 +114,13 @@ const OFFSET_BY_EDGE: Readonly<Record<Edge, { readonly x: number; readonly y: nu
 
 /**
  * 播一次从 `edge` 那一侧长出来（`isOpening`）或缩回去的动画，返回这次动画；缩回去的停在最后一帧，等调用方把元素拿掉。
- * 系统开了「减少动态效果」时只淡入淡出。菜单、画布列表、改名面板、找卡片面板、小地图都用它（需求 0196）。
+ * 系统开了「减少动态效果」时只淡入淡出（需求 0196）。
  */
-export function playEdgePopover(element: HTMLElement, edge: Edge, isOpening: boolean): Animation {
+export function playEdgePopover(
+  element: HTMLElement,
+  edge: WindowEdge,
+  isOpening: boolean,
+): Animation {
   const { x, y } = OFFSET_BY_EDGE[edge];
   const isReduced = prefersReducedMotion();
   const hidden: Keyframe = isReduced

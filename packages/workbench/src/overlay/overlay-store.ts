@@ -1,4 +1,4 @@
-import type { Box, Edge, PlaceMenu, PopupMenuEntry } from '@openatelier/ui';
+import type { ViewRect, WindowEdge, PlaceMenu, PopupMenuEntry } from '@openatelier/ui';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
@@ -23,7 +23,7 @@ export interface MenuRequest {
   /** 量好大小以后摆在哪（从浮岛弹出的菜单往画布里面弹，需求 0195）；不给就放在 `anchor` 上。 */
   readonly place?: PlaceMenu | undefined;
   /** 从贴着这条边的那一条长出来、关的时候缩回去（需求 0196）；不给就没有这段动画。 */
-  readonly growFromEdge?: Edge | undefined;
+  readonly growFromEdge?: WindowEdge | undefined;
 }
 
 /** 确认框里的一组列表（比如关有联动的卡时「它关联着」「被这些关联」），每行可以带一个颜色点。 */
@@ -82,9 +82,9 @@ export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
  */
 export interface FloatingBar {
   /** 此刻在屏幕上的框（视口坐标）：藏成圆点时是圆点的框；没有那一条时是 `null`。 */
-  readonly box: Box | null;
+  readonly box: ViewRect | null;
   /** 贴着哪条边：从它弹出的东西从这一侧长出来。 */
-  readonly edge: Edge;
+  readonly edge: WindowEdge;
   /** 藏成了一个圆点（⌘\，需求 0195）：小地图、边缘提示跟着藏起来。 */
   readonly isHidden: boolean;
   /** 放大的卡、开着的设置页要让开的那一条（设计第 10.2 节）；藏成圆点时不让。 */
@@ -93,7 +93,7 @@ export interface FloatingBar {
    * 设置入口此刻的框（视口坐标，需求 0196）：设置面板打开、关上的动画从这里长出、缩回去。没有时是 `null`，设置面板从
    * 中间出来。只在动画开始那一刻读。
    */
-  readonly settingsEntryBox: Box | null;
+  readonly settingsEntryBox: ViewRect | null;
 }
 
 const NO_FLOATING_BAR: FloatingBar = {

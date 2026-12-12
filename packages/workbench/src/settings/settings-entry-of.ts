@@ -16,7 +16,17 @@ export function settingsEntryOf(
   const { settings, settingsTabs } = runtime;
   return {
     isOpen: () => settings.getState().isOpen,
-    subscribe: (listener) => settings.subscribe(listener),
+    // 设置页的任何变化（切页签、开一张卡）都会通知，入口只答应「开没开变了」：记着上一次的，变了才转
+    subscribe: (listener) => {
+      let wasOpen = settings.getState().isOpen;
+      return settings.subscribe(() => {
+        const { isOpen } = settings.getState();
+        if (isOpen !== wasOpen) {
+          wasOpen = isOpen;
+          listener();
+        }
+      });
+    },
     toggle: (options) => {
       if (options?.isFromKeyboard === true && !settings.getState().isOpen) {
         ui.getState().expectSearch();

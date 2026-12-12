@@ -23,9 +23,9 @@ const NOT_ON_CANVAS = [
 /** 作用在画布上的外壳快捷键。 */
 export type CanvasShortcut = Exclude<ShellShortcut, (typeof NOT_ON_CANVAS)[number]>;
 
+// 名字都从 SHELL_SHORTCUTS 的键里来，排掉不归画布的就是画布的
 function isCanvasShortcut(name: string): name is CanvasShortcut {
-  const isShellShortcut = Object.hasOwn(SHELL_SHORTCUTS, name);
-  return isShellShortcut && !NOT_ON_CANVAS.some((each) => each === name);
+  return !NOT_ON_CANVAS.some((each) => each === name);
 }
 
 /** 作用在画布上的外壳快捷键，按 sdk 里登记的先后；设置盖着画布时它们截下、不做事。 */

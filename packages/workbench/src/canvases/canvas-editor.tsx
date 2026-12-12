@@ -1,7 +1,7 @@
 import {
   Button,
   type ButtonVariant,
-  type Edge,
+  type WindowEdge,
   Icon,
   type PlaceMenu,
   TextInput,
@@ -25,7 +25,7 @@ export interface CanvasEditorProps {
   /** 量好面板多大以后，它的左上角放在哪（从浮岛往画布里面弹，需求 0196）。 */
   readonly place: PlaceMenu;
   /** 浮岛贴着的那条边：面板从那一侧长出来。 */
-  readonly edge: Edge;
+  readonly edge: WindowEdge;
   readonly onSave: (look: CanvasLook) => void;
   readonly onClose: () => void;
 }

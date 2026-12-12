@@ -6,7 +6,7 @@ import {
   type CanvasId,
 } from '@openatelier/sdk';
 import {
-  type Edge,
+  type WindowEdge,
   Icon,
   type PlaceMenu,
   useModelState,
@@ -43,7 +43,7 @@ const POSITION_KEYS = CANVAS_SWITCH_SHORTCUTS.length - 1;
 /** {@link CanvasList} 的参数。 */
 export interface CanvasListProps {
   /** 浮岛贴着的那条边：列表从那一侧长出来。 */
-  readonly edge: Edge;
+  readonly edge: WindowEdge;
   readonly place: PlaceMenu;
   /** 点开列表的那个按钮：在它上面按下不算点在列表外面，由它自己开关。 */
   readonly openerRef: RefObject<HTMLElement | null>;

@@ -11,13 +11,14 @@ export {
   placeFromBar,
   playEdgePopover,
   popoverPlacement,
-  type Box,
-  type Edge,
+  type ViewRect,
+  type ViewSize,
+  type WindowEdge,
 } from './edge-popover.ts';
 export { RenderErrorBoundary, type RenderErrorBoundaryProps } from './error-boundary.tsx';
 export { LocaleProvider, useDisplayText, useLocale, useText } from './i18n.tsx';
 export { hasIcon, Icon } from './icons.tsx';
-export { MOTION_EASING, prefersReducedMotion, REDUCED_MOTION_QUERY } from './motion.ts';
+export { MOTION_EASING, prefersReducedMotion } from './motion.ts';
 export {
   beginPointerDrag,
   isPointerDragging,

@@ -50,15 +50,16 @@ export function createIslandStore(
   return createStore<IslandState>()((set, get) => ({
     placement,
     isCollapsed: false,
+    // 先登记、再改自己：浮岛订着自己的状态、一变就量框登记，那时内核那边的边和收没收已经是新的，不留对不上的一瞬
     place: (next) => {
-      set({ placement: next });
       report(next, get().isCollapsed);
+      set({ placement: next });
     },
     toggleCollapsed: () => {
       const isCollapsed = !get().isCollapsed;
       overlays.getState().closeMenu();
-      set({ isCollapsed });
       report(get().placement, isCollapsed);
+      set({ isCollapsed });
     },
   }));
 }

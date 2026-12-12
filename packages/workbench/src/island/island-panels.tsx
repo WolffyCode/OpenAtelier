@@ -1,7 +1,7 @@
 import type { CanvasId } from '@openatelier/sdk';
 import type { PlaceMenu } from '@openatelier/ui';
 import { useCallback, useState, type ReactNode, type RefObject } from 'react';
-import { type Edge, placeFromBar } from '@openatelier/ui';
+import { type WindowEdge, placeFromBar } from '@openatelier/ui';
 import { CanvasList } from '../canvases/canvas-list.tsx';
 import { OpenCanvasEditor } from '../canvases/open-canvas-editor.tsx';
 import { UpdatePanel } from './update-panel.tsx';
@@ -80,7 +80,7 @@ export function IslandPanelView(props: {
   readonly canvasButtonRef: RefObject<HTMLElement | null>;
   readonly updateButtonRef: RefObject<HTMLElement | null>;
   readonly update: IslandUpdate;
-  readonly edge: Edge;
+  readonly edge: WindowEdge;
 }): ReactNode {
   const { panels, barRef, canvasButtonRef, updateButtonRef, edge } = props;
   const { panel } = panels;

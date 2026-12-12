@@ -37,17 +37,11 @@ import {
   type PlatformCapabilities,
   type TabId,
 } from '@openatelier/sdk';
-import {
-  LocaleProvider,
-  REDUCED_MOTION_QUERY,
-  TextArea,
-  useModelState,
-  webView,
-  type ViewProps,
-} from '@openatelier/ui';
+import { LocaleProvider, TextArea, useModelState, webView, type ViewProps } from '@openatelier/ui';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, onTestFinished, vi } from 'vitest';
+import { preferReducedMotion } from '@openatelier/testkit/dom';
+import { expect, onTestFinished } from 'vitest';
 import { locators, page, type Locator } from 'vitest/browser';
 import type { AppUpdateEntry } from './app-update/app-update-context.ts';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
@@ -239,15 +233,6 @@ export async function renderInWorkbench(
   return { runtime, ...rendered };
 }
 
-/** 这条测试里当系统开了「减少动态效果」：问这一条媒体查询时答成立（`all` 一定成立），别的照常；测试结束还原。 */
-function preferReducedMotion(): void {
-  const matchMedia = window.matchMedia.bind(window);
-  const spy = vi
-    .spyOn(window, 'matchMedia')
-    .mockImplementation((query) => matchMedia(query === REDUCED_MOTION_QUERY ? 'all' : query));
-  onTestFinished(() => spy.mockRestore());
-}
-
 /**
  * 把整个工作台渲染出来，窗口调成一列 30 像素、一行 40 像素（见 {@link TEST_GRID}）；
  * 这条测试结束时卸掉界面、关掉运行时。
@@ -269,7 +254,7 @@ export async function renderWorkbench(
 ): Promise<Rendered> {
   await page.viewport(WORKBENCH_VIEWPORT.width, WORKBENCH_VIEWPORT.height);
   if ((options.motion ?? 'reduced') === 'reduced') {
-    preferReducedMotion();
+    onTestFinished(preferReducedMotion());
   }
   const runtime = options.runtime ?? (await startTestRuntime());
   const rendered = await renderIntoContainer(

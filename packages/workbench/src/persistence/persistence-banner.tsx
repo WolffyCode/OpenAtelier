@@ -1,5 +1,5 @@
 import type { PersistenceStatus, ReadOnlyReason } from '@openatelier/client-core';
-import { type Box, Button, type ButtonVariant, Icon, useText } from '@openatelier/ui';
+import { type ViewRect, Button, type ButtonVariant, Icon, useText } from '@openatelier/ui';
 import { useOverlays } from '../overlay/overlay-store.ts';
 import type { ReactNode } from 'react';
 import { useReportFailure } from '../command-feedback.ts';
@@ -49,7 +49,7 @@ const BELOW_ISLAND_GAP = 8;
 const HALF = 2;
 
 /** 浮岛停在上边正中时提示条往下让开（设计第 10.5 节第 17 条）：返回提示条的上边；不用让时是 `undefined`，照 CSS 的离顶 8。 */
-function topBelowIsland(island: Box | null): number | undefined {
+function topBelowIsland(island: ViewRect | null): number | undefined {
   if (island === null) {
     return undefined;
   }

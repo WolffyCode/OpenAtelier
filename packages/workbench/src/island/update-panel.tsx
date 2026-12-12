@@ -4,7 +4,7 @@ import { formatMessage, relativeTimeOf, type RelativeTime } from '@openatelier/s
 import {
   Button,
   type ButtonVariant,
-  type Edge,
+  type WindowEdge,
   type PlaceMenu,
   usePlacedPopover,
   useShrinkIntoEdge,
@@ -586,7 +586,7 @@ export function UpdatePanel(props: {
   readonly entry: AppUpdateEntry;
   readonly state: AppUpdateState | undefined;
   readonly install: InstallRequest;
-  readonly edge: Edge;
+  readonly edge: WindowEdge;
   readonly place: PlaceMenu;
   readonly openerRef: RefObject<HTMLElement | null>;
   readonly isClosing: boolean;

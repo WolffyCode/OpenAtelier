@@ -1,4 +1,4 @@
-import { type Box, type Edge, prefersReducedMotion, useText } from '@openatelier/ui';
+import { type ViewRect, type WindowEdge, prefersReducedMotion, useText } from '@openatelier/ui';
 import {
   useCallback,
   useLayoutEffect,
@@ -28,7 +28,7 @@ const CENTER = 'center';
 const ISLAND_GAP_PX = 8;
 
 /** 从窗口那条边量到浮岛里侧再加 8：面板在这条边上至少要留这么多。窗口多大由样式算，这里只用浮岛交出来的框。 */
-const CLEARANCE_ON_EDGE: Readonly<Record<Edge, (island: Box) => string>> = {
+const CLEARANCE_ON_EDGE: Readonly<Record<WindowEdge, (island: ViewRect) => string>> = {
   top: (island) => `${String(island.y + island.height + ISLAND_GAP_PX)}px`,
   left: (island) => `${String(island.x + island.width + ISLAND_GAP_PX)}px`,
   bottom: (island) => `calc(100vh - ${String(island.y - ISLAND_GAP_PX)}px)`,
@@ -54,7 +54,7 @@ function usePanelClearance(): CSSProperties {
 }
 
 /** 面板放大缩小的原点：齿轮（收成圆点时是圆点）的中心，按面板自己的左上角算；没有浮岛时从面板正中。 */
-function transformOriginOf(panel: DOMRect, origin: Box | null): string {
+function transformOriginOf(panel: DOMRect, origin: ViewRect | null): string {
   if (origin === null) {
     return CENTER;
   }
@@ -106,7 +106,7 @@ function playPanelMotion(
   parts: { readonly scrim: HTMLElement; readonly panel: HTMLElement },
   motion: {
     readonly isClosing: boolean;
-    readonly origin: Box | null;
+    readonly origin: ViewRect | null;
     readonly from: MotionFrame | null;
   },
 ): { readonly panel: Animation; readonly scrim: Animation } {

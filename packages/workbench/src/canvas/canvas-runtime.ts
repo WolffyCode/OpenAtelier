@@ -19,7 +19,6 @@ export type CanvasRuntime = KernelRuntime &
     | 'setVisibleCards'
     | 'subscribeFocus'
     | 'subscribeOpens'
-    | 'whenTabReady'
   >;
 
 /** 工作台里画布用的运行时。 */

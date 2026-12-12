@@ -1,5 +1,5 @@
 // 浮岛停在哪的几何（需求 0195）：停在四条边中的一条上，沿着边停在任意位置；只算数，不碰 DOM，单独测。
-import { isVerticalEdge, type Box, type Edge } from '@openatelier/ui';
+import { isVerticalEdge, type ViewRect, type WindowEdge } from '@openatelier/ui';
 import { NO_INSETS, type Insets } from '../overlay/overlay-store.ts';
 
 /**
@@ -7,7 +7,7 @@ import { NO_INSETS, type Insets } from '../overlay/overlay-store.ts';
  * 1 是右端（下端）。存比例而不存像素：窗口变大变小时按比例重新摆，不会跑出去。
  */
 export interface IslandPlacement {
-  readonly edge: Edge;
+  readonly edge: WindowEdge;
   readonly ratio: number;
 }
 
@@ -46,7 +46,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /** 沿着这条边从哪开始能停：一般离起点一个边距；上边、左边有要让开的一角时从那一角外面开始。 */
-function startOf(edge: Edge, area: IslandArea): number {
+function startOf(edge: WindowEdge, area: IslandArea): number {
   const { corner } = area;
   if (corner === undefined) {
     return ISLAND_MARGIN;
@@ -63,7 +63,11 @@ function travelOf(edgeLength: number, islandLength: number, start: number): numb
 }
 
 /** 浮岛停在 `placement` 时的框。比例超出 0～1 的按两头算，所以永远在 `area` 里面（放得下的话）。 */
-export function islandBoxOf(placement: IslandPlacement, island: IslandSize, area: IslandArea): Box {
+export function islandBoxOf(
+  placement: IslandPlacement,
+  island: IslandSize,
+  area: IslandArea,
+): ViewRect {
   const ratio = clamp(placement.ratio, MIN_RATIO, MAX_RATIO);
   const start = startOf(placement.edge, area);
   if (isVerticalEdge(placement.edge)) {
@@ -76,7 +80,7 @@ export function islandBoxOf(placement: IslandPlacement, island: IslandSize, area
   return { x, y, ...island };
 }
 
-const EDGES: readonly Edge[] = ['bottom', 'top', 'right', 'left'];
+const EDGES: readonly WindowEdge[] = ['bottom', 'top', 'right', 'left'];
 
 /** {@link nearestPlacement} 的参数。 */
 interface SnapInput {
@@ -88,7 +92,7 @@ interface SnapInput {
 }
 
 /** 浮岛贴到 `edge` 上沿着边该停在哪：沿边的位置照浮岛此刻的中心，按贴上去以后的大小算比例。 */
-function placementOnEdge(edge: Edge, input: SnapInput): IslandPlacement {
+function placementOnEdge(edge: WindowEdge, input: SnapInput): IslandPlacement {
   const { center, sizes, area } = input;
   const isVertical = isVerticalEdge(edge);
   const size = isVertical ? sizes.vertical : sizes.horizontal;
@@ -133,14 +137,18 @@ const VERTICAL_ISLAND_WIDTH = 34;
 const HORIZONTAL_BAND = ISLAND_MARGIN + HORIZONTAL_ISLAND_HEIGHT + ISLAND_MARGIN;
 const VERTICAL_BAND = ISLAND_MARGIN + VERTICAL_ISLAND_WIDTH + ISLAND_MARGIN;
 
+// 每条边让多少只有这四种：先建好，同一条边上挪动时登记的是同一个对象，读它的不用跟着重算
+const BAND_INSETS: Readonly<Record<WindowEdge, Insets>> = {
+  top: { ...NO_INSETS, top: HORIZONTAL_BAND },
+  bottom: { ...NO_INSETS, bottom: HORIZONTAL_BAND },
+  left: { ...NO_INSETS, left: VERTICAL_BAND },
+  right: { ...NO_INSETS, right: VERTICAL_BAND },
+};
+
 /**
  * 放大的卡、开着的设置页让开浮岛那一条（设计第 10.2 节）：浮岛在上下边就让开那一边 56，竖着贴左右边就让开那一边 58，
  * 浮岛不盖住里面的东西。⌘\ 收成圆点时不让：那时是在藏浮层，只剩一个圆点盖着一角（照 tldraw 的专注模式）。
  */
-export function islandBandInsets(edge: Edge, isCollapsed: boolean): Insets {
-  if (isCollapsed) {
-    return NO_INSETS;
-  }
-  const band = isVerticalEdge(edge) ? VERTICAL_BAND : HORIZONTAL_BAND;
-  return { ...NO_INSETS, [edge]: band };
+export function islandBandInsets(edge: WindowEdge, isCollapsed: boolean): Insets {
+  return isCollapsed ? NO_INSETS : BAND_INSETS[edge];
 }

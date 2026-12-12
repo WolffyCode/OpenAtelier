@@ -1,6 +1,6 @@
 # 0263 界面框架插件化：拆共用状态、理掉反向依赖
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/ui-split-shared-state`
 
 ## 背景
@@ -22,14 +22,14 @@
 
 ## 验收标准
 
-- [ ] 现有单测、端到端原样过，报改前改后的条数和 skip 数。
-- [ ] `ui-store.ts` 拆成四份，各归其主：弹层（内核，`overlay/overlay-store.ts`）、浮岛（`island/island-store.ts`）、画布（`canvas/canvas-ui-store.ts`）、设置（`settings/settings-ui-store.ts`）。拆完没有一处读别人的界面状态字段，例外见「留给后面的」。
-- [ ] 浮岛占了哪块、贴哪条边、收没收、设置入口（齿轮）此刻的框，由浮岛登记进内核弹层状态里的「浮层此刻占的那块」（`floatingBar`）；提示、存储提示、放大的卡、小地图、找卡片、缩放菜单、设置面板只读它，不读浮岛。
-- [ ] `workbench-context` 不再交出整个 `WorkbenchRuntime`：内核、画布、设置各拿一份只含自己要的那几样的运行时（`KernelRuntime`、`CanvasRuntime`、`SettingsRuntime`）。
-- [ ] 画布、浮岛、按键分发找设置只经内核的「设置入口」（`settings-entry.ts`），不 import 设置的代码。
-- [ ] `runtime-hooks.ts` 按主人分：设置的几个钩子挪进 `settings/settings-hooks.ts`。
-- [ ] 反向依赖 18 处理开：通用的挪进 `@openatelier/ui` 或内核，浮岛上画布那一段留到 0276（见下）。
-- [ ] 画布那 5 个目录（`canvas`、`canvases`、`card`、`drag`、`links`）只 import 自己、内核的文件和公共包，grep 不到 `island/`、`settings/`，例外见「留给后面的」。
+- [x] 现有单测、端到端原样过，报改前改后的条数和 skip 数。
+- [x] `ui-store.ts` 拆成四份，各归其主：弹层（内核，`overlay/overlay-store.ts`）、浮岛（`island/island-store.ts`）、画布（`canvas/canvas-ui-store.ts`）、设置（`settings/settings-ui-store.ts`）。拆完没有一处读别人的界面状态字段，例外见「留给后面的」。
+- [x] 浮岛占了哪块、贴哪条边、收没收、设置入口（齿轮）此刻的框，由浮岛登记进内核弹层状态里的「浮层此刻占的那块」（`floatingBar`）；提示、存储提示、放大的卡、小地图、找卡片、缩放菜单、设置面板只读它，不读浮岛。
+- [x] `workbench-context` 不再交出整个 `WorkbenchRuntime`：内核、画布、设置各拿一份只含自己要的那几样的运行时（`KernelRuntime`、`CanvasRuntime`、`SettingsRuntime`）。
+- [x] 画布、浮岛、按键分发找设置只经内核的「设置入口」（`settings-entry.ts`），不 import 设置的代码。
+- [x] `runtime-hooks.ts` 按主人分：设置的几个钩子挪进 `settings/settings-hooks.ts`。
+- [x] 反向依赖 18 处理开：通用的挪进 `@openatelier/ui` 或内核，浮岛上画布那一段留到 0276（见下）。
+- [x] 画布那 5 个目录（`canvas`、`canvases`、`card`、`drag`、`links`）只 import 自己、内核的文件和公共包，grep 不到 `island/`、`settings/`，例外见「留给后面的」。
 
 ## 设计
 
@@ -37,15 +37,15 @@
 
 ### 挪进 `@openatelier/ui` 的
 
-| 导出                                                                                                      | 从哪来                                                                  | 为什么进 ui                                                                                              |
-| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `beginPointerDrag`、`isPointerDragging`、`PRIMARY_BUTTON`、`MIDDLE_BUTTON`、`DragHandlers`、`PointerDown` | `workbench/src/drag/pointer-drag.ts`                                    | 画布、浮岛、设置、按键分发都用的通用手势                                                                 |
-| `MOTION_EASING`、`prefersReducedMotion`、`REDUCED_MOTION_QUERY`                                           | `workbench/src/motion.ts`                                               | 外观的一部分（跟 `--oa-ease` 同一条曲线），弹出物的动效要用                                              |
-| `useElementSize`                                                                                          | `workbench/src/canvas/canvas-hooks.ts`                                  | 画布和设置都用                                                                                           |
-| `Edge`、`Box`、`isVerticalEdge`、`popoverPlacement`、`placeFromBar`、`playEdgePopover`                    | 浮岛的 `island-geometry.ts`、`island-motion.ts`、`place-from-island.ts` | 从贴边那一条弹出的东西摆在哪、怎么长出来和缩回去；只认「贴哪条边、那一条和按钮的框」，不认是谁画的那一条 |
-| `usePlacedPopover`、`useShrinkIntoEdge`、`usePopoverPresence`、`PopoverPresence`                          | 浮岛的 `use-island-popover.ts`、`use-island-presence.ts`                | 同上，React 里的开关                                                                                     |
+| 导出                                                                                                          | 从哪来                                                                  | 为什么进 ui                                                                                              |
+| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `beginPointerDrag`、`isPointerDragging`、`PRIMARY_BUTTON`、`MIDDLE_BUTTON`、`DragHandlers`、`PointerDown`     | `workbench/src/drag/pointer-drag.ts`                                    | 画布、浮岛、设置、按键分发都用的通用手势                                                                 |
+| `MOTION_EASING`、`prefersReducedMotion`                                                                       | `workbench/src/motion.ts`                                               | 外观的一部分（跟 `--oa-ease` 同一条曲线），弹出物的动效要用                                              |
+| `useElementSize`                                                                                              | `workbench/src/canvas/canvas-hooks.ts`                                  | 画布和设置都用                                                                                           |
+| `WindowEdge`、`ViewRect`、`ViewSize`、`isVerticalEdge`、`popoverPlacement`、`placeFromBar`、`playEdgePopover` | 浮岛的 `island-geometry.ts`、`island-motion.ts`、`place-from-island.ts` | 从贴边那一条弹出的东西摆在哪、怎么长出来和缩回去；只认「贴哪条边、那一条和按钮的框」，不认是谁画的那一条 |
+| `usePlacedPopover`、`useShrinkIntoEdge`、`usePopoverPresence`、`PopoverPresence`                              | 浮岛的 `use-island-popover.ts`、`use-island-presence.ts`                | 同上，React 里的开关                                                                                     |
 
-名字一律改成中性的（不带「浮岛」）。菜单的 `growFromEdge` 跟着改成 `Edge`。这些进了 ui 就是插件接口的一部分：只加不改，改了要涨插件接口级别。
+名字一律改成中性的（不带「浮岛」），也不用 `Box`、`Edge` 这类太泛、以后容易跟组件撞名的名字。菜单的 `growFromEdge` 跟着改成 `WindowEdge`；`useElementSize` 回只读的 `ViewSize`。「减少动态效果」的媒体查询不导出，测试里打开它用 `@openatelier/testkit/dom` 的 `preferReducedMotion`。这些进了 ui 就是插件接口的一部分：只加不改，改了要涨插件接口级别。
 
 页面一侧的插件接口级别跟着从 2 涨到 3（`minLevel` 不动，还认第 2 级的插件）。`packages/sdk/src/plugin-api.ts` 的注释补一条：两次发版之间不管合进几份追加，那一侧只涨一次。涨了以后从这里打包的插件写的是第 3 级，只装得上认第 3 级的软件。
 
@@ -69,14 +69,15 @@
 
 ### 留给后面的（点名列出）
 
-| 哪里                                                                                              | 是什么                                                           | 哪一份去掉                                               |
-| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------- |
-| `island/island-buttons.tsx` 的画布按钮、「← 主页」                                                | 用 `CanvasTile`、画布运行时的画布列表、画布界面状态的提示点      | 0276（画布插进侧边栏）                                   |
-| `island/island-panels.tsx`                                                                        | 画布列表 `CanvasList`、改名换图标 `OpenCanvasEditor` 从浮岛弹出  | 0276                                                     |
-| `island/canvas-island-controls.tsx` 和 `canvas/canvas-view.tsx` 画它的那一行                      | 浮岛里属于当前画布的那一段，经 `IslandSlotContext` portal 画进去 | 0276                                                     |
-| `shortcuts/workbench-shortcuts.tsx`                                                               | ⌘\ 收起浮岛直接调浮岛的状态                                      | 0275（侧边栏插件，⌘\ 归它的命令）                        |
-| `workbench.tsx`、`workbench-providers.tsx`、`overlay/settings-panel.tsx`、`index.ts`              | 内核这边把画布、浮岛、设置装起来                                 | 0269（设置搬成插件）、0274～0276（画布、侧边栏搬成插件） |
-| 画布 5 个目录对 `messages.ts`、`workbench-context`、`command-feedback.ts`、`shortcuts/` 的 import | 都是内核的文件，还没变成内核服务                                 | 0273（画布只走内核服务）                                 |
+| 哪里                                                                                              | 是什么                                                                                      | 哪一份去掉                                               |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `island/island-buttons.tsx` 的画布按钮、「← 主页」                                                | 用 `CanvasTile`、画布运行时的画布列表、画布界面状态的提示点                                 | 0276（画布插进侧边栏）                                   |
+| `island/island-panels.tsx`                                                                        | 画布列表 `CanvasList`、改名换图标 `OpenCanvasEditor` 从浮岛弹出                             | 0276                                                     |
+| `island/canvas-island-controls.tsx` 和 `canvas/canvas-view.tsx` 画它的那一行                      | 浮岛里属于当前画布的那一段，经 `IslandSlotContext` portal 画进去                            | 0276                                                     |
+| `shortcuts/workbench-shortcuts.tsx`                                                               | ⌘\ 收起浮岛直接调浮岛的状态                                                                 | 0275（侧边栏插件，⌘\ 归它的命令）                        |
+| `workbench.tsx`、`workbench-providers.tsx`、`overlay/settings-panel.tsx`、`index.ts`              | 内核这边把画布、浮岛、设置装起来                                                            | 0269（设置搬成插件）、0274～0276（画布、侧边栏搬成插件） |
+| 画布 5 个目录对 `messages.ts`、`workbench-context`、`command-feedback.ts`、`shortcuts/` 的 import | 都是内核的文件，还没变成内核服务                                                            | 0273（画布只走内核服务）                                 |
+| `overlay/overlay-store.ts` 的 `FLOATING_BAR_SELECTOR`                                             | 内核找「贴边那一条」用的是浮岛自己的属性 `[data-island-edge]`（画布列表、更新面板也挂着它） | 0275（侧边栏插件，改成中性的属性名）                     |
 
 ### 怎么验证
 

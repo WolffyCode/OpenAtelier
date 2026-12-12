@@ -2,7 +2,7 @@ import '@openatelier/ui/theme.css';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { type Box } from '@openatelier/ui';
+import { type ViewRect } from '@openatelier/ui';
 import { renderInWorkbench, renderWorkbench } from '../testing.tsx';
 import { useOverlays } from '../overlay/overlay-store.ts';
 import { Island } from './island.tsx';
@@ -28,7 +28,7 @@ function BoxesProbe(): ReactNode {
   return <output data-island-box={JSON.stringify(island)} data-origin={JSON.stringify(origin)} />;
 }
 
-function probed(name: 'data-island-box' | 'data-origin'): Box | null {
+function probed(name: 'data-island-box' | 'data-origin'): ViewRect | null {
   const text = document.querySelector('output')?.getAttribute(name) ?? 'null';
   const value: unknown = JSON.parse(text);
   if (value === null || typeof value !== 'object') {
@@ -48,7 +48,7 @@ function toasts(): Element | null {
   return document.querySelector('[role="status"][data-edge]');
 }
 
-function screenBoxOf(selector: string): Box {
+function screenBoxOf(selector: string): ViewRect {
   const element = document.querySelector(selector);
   if (element === null) {
     throw new Error(`找不到 ${selector}`);
@@ -57,7 +57,7 @@ function screenBoxOf(selector: string): Box {
   return { x, y, width, height };
 }
 
-function expectBoxNear(actual: Box | null, expected: Box): void {
+function expectBoxNear(actual: ViewRect | null, expected: ViewRect): void {
   expect(actual).not.toBeNull();
   for (const key of ['x', 'y', 'width', 'height'] as const) {
     expect(actual?.[key]).toBeCloseTo(expected[key], 0);

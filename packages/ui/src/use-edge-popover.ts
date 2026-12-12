@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { playEdgePopover, type Edge } from './edge-popover.ts';
+import { playEdgePopover, type WindowEdge } from './edge-popover.ts';
 import type { PlaceMenu } from './popup-menu.tsx';
 
 // 从贴边那一条弹出的东西在 React 里怎么开、怎么关（需求 0191、0196）。进了 ui 就是插件接口的一部分：只加不改。
@@ -9,11 +9,11 @@ type PopoverPosition = { readonly left: number; readonly top: number } | undefin
 
 /**
  * 从贴边那一条弹出的东西：打开时量好大小，按 `place` 摆好，从 `edge` 那边长出来；返回摆好的位置。
- * 只在打开时摆一次：开着时那一条不会挪（拖它、收成圆点、开设置都会先收起弹出的东西），里面的内容每次变化都重摆就会跳。
+ * 只在打开时摆一次：开着时那一条不会挪（那一条要挪之前先收起从它弹出的东西），里面的内容每次变化都重摆就会跳。
  */
 export function usePlacedPopover(
   ref: RefObject<HTMLElement | null>,
-  input: { readonly edge: Edge; readonly place: PlaceMenu },
+  input: { readonly edge: WindowEdge; readonly place: PlaceMenu },
 ): PopoverPosition {
   const { edge } = input;
   const placeRef = useRef(input.place);
@@ -32,7 +32,7 @@ export function usePlacedPopover(
 /** `isClosing` 变成真时缩回 `edge` 那边，播完调 `onExited`，由调用方把它拿掉。 */
 export function useShrinkIntoEdge(
   ref: RefObject<HTMLElement | null>,
-  input: { readonly edge: Edge; readonly isClosing: boolean; readonly onExited: () => void },
+  input: { readonly edge: WindowEdge; readonly isClosing: boolean; readonly onExited: () => void },
 ): void {
   const { edge, isClosing, onExited } = input;
   useEffect(() => {

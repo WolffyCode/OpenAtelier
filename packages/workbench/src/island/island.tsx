@@ -1,7 +1,7 @@
 import type { AppUpdateSignal } from '@openatelier/client-core';
 import {
   beginPointerDrag,
-  type Box,
+  type ViewRect,
   type DragHandlers,
   Icon,
   isVerticalEdge,
@@ -108,7 +108,7 @@ function layOut(
   parts: IslandParts,
   placement: IslandPlacement,
   corner: IslandSize | undefined,
-): { readonly bar: Box; readonly dot: Box } | null {
+): { readonly bar: ViewRect; readonly dot: ViewRect } | null {
   const area = { ...sizeOf(parts.layer), corner };
   if (area.width === 0 || area.height === 0) {
     return null;
@@ -129,14 +129,14 @@ function layOut(
  */
 function screenBoxesOf(
   parts: IslandParts,
-  laid: { readonly bar: Box; readonly dot: Box } | null,
+  laid: { readonly bar: ViewRect; readonly dot: ViewRect } | null,
   input: { readonly gear: HTMLElement | null; readonly isCollapsed: boolean },
 ): Pick<FloatingBar, 'box' | 'settingsEntryBox'> {
   if (laid === null) {
     return { box: null, settingsEntryBox: null };
   }
   const layerBox = parts.layer.getBoundingClientRect();
-  const toScreen = (box: Box): Box => ({
+  const toScreen = (box: ViewRect): ViewRect => ({
     x: layerBox.left + box.x,
     y: layerBox.top + box.y,
     width: box.width,
