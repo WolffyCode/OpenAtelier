@@ -2,6 +2,7 @@ import {
   KERNEL_CONTRACTS,
   pluginIdOfService,
   RemoteError,
+  shellComponentsRules,
   type HostId,
   type PluginId,
   type RpcSpec,
@@ -16,7 +17,10 @@ import {
   isCallerAllowed,
   isServiceDeclared,
   wantedServiceVersion,
+  type ComponentMountInput,
+  type ComponentRelease,
   type HostConnections,
+  type MountedComponent,
   type PageContract,
   type PageFacade,
   type PagePluginContext,
@@ -377,16 +381,66 @@ class PluginServicesService extends Service implements PluginServices {
     );
   }
 
-  // 页面侧门面上只有 onStatus 一定是订阅：记在调用方的 fiber 上，插件停了自动退；接口里的订阅由提供方各自管
+  // 页面侧门面上记在调用方 fiber 上的：onStatus 一定是订阅；组件宿主的 mount 挂上的内容由内核管一生（需求 0269），插件停了、崩了
+  // 也得跟着撤。接口里别的订阅由提供方各自管
   private boundPageFacade(contract: PageContract<object>): PageFacade<object> {
     const facade = this.broker.pageFacadeFor(this.pluginId, contract);
-    return {
+    const bound = {
       ...facade,
-      onStatus: (listener) =>
+      onStatus: (listener: (status: ServiceStatus) => void) =>
         effectOnFiber(this.ctx, () => facade.onStatus(listener), {
           label: 'services.onStatus',
           logName: 'services',
         }),
     };
+    if (!isComponentsFacade(contract, facade)) {
+      return bound;
+    }
+    return {
+      ...bound,
+      mount: (input: ComponentMountInput) => mountOnFiber(this.ctx, facade, input),
+    };
   }
+}
+
+/** 组件宿主门面里挂内容的那一个方法。 */
+interface ComponentMounting {
+  mount(input: ComponentMountInput): MountedComponent;
+}
+
+// 契约名对上就是组件宿主：规则保证了门面上 mount 一定在
+function isComponentsFacade(
+  contract: PageContract<object>,
+  facade: object,
+): facade is ComponentMounting {
+  return contract.name === shellComponentsRules.name && 'mount' in facade;
+}
+
+/**
+ * 挂一份内容，记在调用方的 fiber 上（需求 0269）：fiber 停了按「关掉」撤；挂的一方自己先撤了，照它给的撤法撤，fiber 上那一笔跟着
+ * 去掉。
+ */
+function mountOnFiber(
+  ctx: Context,
+  components: ComponentMounting,
+  input: ComponentMountInput,
+): MountedComponent {
+  let mounted: MountedComponent | undefined;
+  let how: ComponentRelease = 'closed';
+  const release = effectOnFiber(
+    ctx,
+    () => {
+      const handle = components.mount(input);
+      mounted = handle;
+      return () => handle.release(how);
+    },
+    { label: 'components.mount', logName: 'services' },
+  );
+  return {
+    setActive: (isActive) => mounted?.setActive(isActive),
+    release: (releaseHow) => {
+      how = releaseHow;
+      release();
+    },
+  };
 }

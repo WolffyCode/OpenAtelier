@@ -31,7 +31,8 @@ export interface ReadyComponent {
  */
 export interface ComponentsApi {
   /**
-   * 挂一份内容（需求 0269）：模型由内核按 id 建、管一生；回的句柄管露没露着和撤掉。挂的一方停了要自己撤。
+   * 挂一份内容（需求 0269）：模型由内核按 id 建、管一生；回的句柄管露没露着和撤掉。插件挂的，插件停了、崩了由服务中介按
+   * 「关掉」撤；内核自己挂的要自己撤。
    * @throws 这个 id 已经挂着时
    */
   mount(input: ComponentMountInput): MountedComponent;
