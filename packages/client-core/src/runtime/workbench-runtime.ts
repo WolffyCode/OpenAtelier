@@ -1,4 +1,11 @@
-import type { AppInfo, CanvasId, CardId, StartupCanvas, TabId } from '@openatelier/sdk';
+import type {
+  AppearanceService,
+  AppInfo,
+  CanvasId,
+  CardId,
+  StartupCanvas,
+  TabId,
+} from '@openatelier/sdk';
 import { Context } from 'cordis';
 import { BUILT_IN_THEMES } from '../appearance/built-in-themes.ts';
 import {
@@ -384,6 +391,11 @@ export class WorkbenchRuntime {
    */
   pluginMarket(): PluginMarketService | undefined {
     return this.context.get('pluginMarket');
+  }
+
+  /** 外观 `ctx.appearance`（需求 0103）：页面入口在画出界面之前放上；只测外壳的上下文里没有（需求 0283 外观门面按它转）。 */
+  appearance(): AppearanceService | undefined {
+    return this.context.get('appearance');
   }
 
   /** 界面上发生的错误（视图渲染出错、页签信息算不出来）记进工作台的日志。 */

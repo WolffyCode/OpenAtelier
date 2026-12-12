@@ -6,6 +6,7 @@ import {
   type ConfigChange,
   type Context,
   type KeyboardPlatform,
+  type ShortcutCatalog,
 } from '@openatelier/sdk';
 import { saveFailureOf, type SaveFailure } from './saving.ts';
 import {
@@ -148,16 +149,18 @@ export interface EditSelf {
 export class KeyEditor {
   private readonly ctx: Context;
   private readonly platform: KeyboardPlatform;
+  private readonly shortcuts: Pick<ShortcutCatalog, 'list'>;
 
-  constructor(ctx: Context, platform: KeyboardPlatform) {
+  constructor(ctx: Context, platform: KeyboardPlatform, shortcuts: Pick<ShortcutCatalog, 'list'>) {
     this.ctx = ctx;
     this.platform = platform;
+    this.shortcuts = shortcuts;
   }
 
   /** 现在有哪些快捷键、各是什么键。 */
   context(): ShortcutContext {
     return {
-      groups: this.ctx.shortcuts.list(),
+      groups: this.shortcuts.list(),
       keyboard: keyboardSettingsOf(this.ctx.config, this.platform),
     };
   }

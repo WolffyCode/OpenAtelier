@@ -3,7 +3,7 @@ import {
   type AppearanceValues,
   type DisplayText,
   type SettingsSearchItem,
-  type ThemeRegistry,
+  type AppearanceApi,
 } from '@openatelier/sdk';
 import { messages } from '../messages.ts';
 import type { FontSizeItem } from './appearance.ts';
@@ -14,11 +14,14 @@ function sizeText(size: number): string {
   return `${String(size)}${PIXELS}`;
 }
 
-function themeText(values: AppearanceValues, themes: ThemeRegistry): DisplayText {
+function themeText(
+  values: AppearanceValues,
+  appearance: Pick<AppearanceApi, 'themes'>,
+): DisplayText {
   if (values.theme === SYSTEM_THEME) {
     return messages.ref('themeSystem');
   }
-  return themes.get(values.theme)?.title ?? values.theme;
+  return appearance.themes().find((theme) => theme.id === values.theme)?.title ?? values.theme;
 }
 
 function fontText(font: string, defaultText: DisplayText): DisplayText {
@@ -38,12 +41,12 @@ function sizeItem(values: AppearanceValues, item: FontSizeItem): SettingsSearchI
 /** 主题和五项字体字号都能搜到：「在哪」写字体的在「字体」面板，右边写现在用的；点了滚到那一行、亮一下（需求 0104）。 */
 export function appearanceSearchItems(
   values: AppearanceValues,
-  themes: ThemeRegistry,
+  appearance: Pick<AppearanceApi, 'themes'>,
 ): readonly SettingsSearchItem[] {
   return [
     {
       title: messages.ref('themePanel'),
-      detail: themeText(values, themes),
+      detail: themeText(values, appearance),
       path: [],
       hints: { row: 'theme' },
     },

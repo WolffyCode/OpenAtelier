@@ -8,11 +8,11 @@ import {
   type ViewProps,
 } from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import type { pluginLogModel } from '../models/plugins.ts';
+import type { pluginLogModelOf } from '../models/plugins.ts';
 import { rowKey, usePluginText } from './plugin-text.ts';
 import styles from './plugins-view.module.css';
 
-type LogHandle = ModelHandleOf<typeof pluginLogModel>;
+type LogHandle = ModelHandleOf<ReturnType<typeof pluginLogModelOf>>;
 
 const PLAIN_BUTTON = 'button';
 const DANGER = 'danger';

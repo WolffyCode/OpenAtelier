@@ -1,10 +1,12 @@
 import {
+  PLUGIN_MARKET_NOT_CONNECTED,
   pluginsContract,
   RemoteError,
   type ConfirmCard,
-  type HostId,
   type PluginList,
   type PluginListChanges,
+  type PluginMarketMethod,
+  type PluginMarketView,
   type RpcInput,
   type RpcOutput,
 } from '@openatelier/protocol';
@@ -13,30 +15,7 @@ import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
 import { requireGestureIfAsked } from './gesture-rule.ts';
 
-/** `openatelier.shell/plugins` 的方法里，页签用的（不含只给页面内核的 `activate`、`reportPageStart`）。 */
-export type PluginMarketMethod = Exclude<
-  keyof typeof pluginsContract.methods,
-  'activate' | 'reportPageStart'
->;
-
 type Methods = typeof pluginsContract.methods;
-
-/**
- * 页面这一侧看到的本机 host 的插件市场：`hostId` 是跟着的那台（还没连上是 null），`list` 是插件列表（还没收到开场是
- * undefined），`cards` 是等确认的确认卡。
- */
-export interface PluginMarketView {
-  readonly hostId: HostId | null;
-  readonly list: PluginList | undefined;
-  readonly cards: readonly ConfirmCard[];
-}
-
-/** 还没连上本机 host 时的插件市场：没有列表、没有确认卡（没有插件市场的上下文也当它）。 */
-export const PLUGIN_MARKET_NOT_CONNECTED: PluginMarketView = {
-  hostId: null,
-  list: undefined,
-  cards: [],
-};
 
 // cordis 的服务表：壳子自己的，插件的 ctx 上没有
 declare module 'cordis' {

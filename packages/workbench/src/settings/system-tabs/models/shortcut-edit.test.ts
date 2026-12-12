@@ -17,9 +17,9 @@ async function setup(id: string) {
   const { catalog, change } = fakeCatalog([shell, tree]);
   const owner = id.startsWith('shell:') ? shell.owner : tree.owner;
   const group = await createTestModel(
-    createShortcutGroupModel('mac'),
+    createShortcutGroupModel('mac', catalog),
     { owner },
-    { config, shortcuts: catalog },
+    { config },
   );
   await group.dispatch('edit', { id });
   const model = {

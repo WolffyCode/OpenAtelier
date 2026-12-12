@@ -1,4 +1,5 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
+import { pluginMarketContract } from '@openatelier/sdk';
 import type { StoreApi } from 'zustand/vanilla';
 import type { SettingsEntryApi } from '@openatelier/ui';
 import type { SettingsUiState } from './settings-ui-store.ts';
@@ -10,7 +11,7 @@ import {
 
 /** 设置交给内核的入口（需求 0263）：开关设置面板、齿轮上的小点、从别处开到「插件」页签。 */
 export function settingsEntryOf(
-  runtime: Pick<WorkbenchRuntime, 'settings' | 'settingsTabs' | 'pluginMarket'>,
+  runtime: Pick<WorkbenchRuntime, 'settings' | 'settingsTabs' | 'shellServices'>,
   ui: StoreApi<SettingsUiState>,
 ): SettingsEntryApi {
   const { settings, settingsTabs } = runtime;
@@ -39,6 +40,9 @@ export function settingsEntryOf(
     openPlugins: () => settings.open(PLUGINS_TAB_ID),
     openPluginDetail: (pluginId) => openPluginDetail(settings, pluginId),
     installPlugin: (pluginId) =>
-      installPluginFromElsewhere({ market: runtime.pluginMarket(), settings }, pluginId),
+      installPluginFromElsewhere(
+        { market: runtime.shellServices.kernelFacade(pluginMarketContract), settings },
+        pluginId,
+      ),
   };
 }

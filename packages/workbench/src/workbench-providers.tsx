@@ -1,5 +1,13 @@
-import type { WorkbenchRuntime } from '@openatelier/client-core';
-import type { PlatformCapabilities } from '@openatelier/sdk';
+import {
+  appearanceFacadeOf,
+  pluginMarketFacadeOf,
+  type WorkbenchRuntime,
+} from '@openatelier/client-core';
+import {
+  appearanceContract,
+  pluginMarketContract,
+  type PlatformCapabilities,
+} from '@openatelier/sdk';
 import {
   avoidContract,
   componentsContract,
@@ -42,6 +50,7 @@ import {
 } from './safe-mode/safe-mode-store.ts';
 import { SETTINGS_COMMANDS } from './settings/settings-commands.ts';
 import { settingsEntryOf } from './settings/settings-entry-of.ts';
+import type { SystemSettingsLinks } from './settings/system-tabs/index.ts';
 import { SettingsRuntimeContext } from './settings/settings-runtime.ts';
 import {
   createSettingsUiStore,
@@ -105,6 +114,14 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
     notificationsOf(overlaysApi, (message, error) => runtime.reportError(message, error)),
   );
   shellServices.provide(windowContract, windowServiceOf());
+  shellServices.provide(
+    pluginMarketContract,
+    pluginMarketFacadeOf(() => runtime.pluginMarket()),
+  );
+  shellServices.provide(
+    appearanceContract,
+    appearanceFacadeOf(runtime.themes, () => runtime.appearance()),
+  );
   registerShellCommands(runtime);
   const settings = createSettingsUiStore();
   shellServices.provide(settingsEntryContract, settingsEntryOf(runtime, settings));
@@ -143,6 +160,20 @@ export function safeModeOf(runtime: WorkbenchRuntime): SafeModeControl {
   return safeModeControlOf(stores.safeMode, () =>
     runtime.shellServices.kernelFacade(settingsEntryContract),
   );
+}
+
+/**
+ * 设置要的内核门面（需求 0283）：插件表和市场、外观、命令和键。先把这个运行时的壳子装好（门面在装壳子时挂上），再交出来；设置变成
+ * 插件以后（0269）它自己 `ctx.services.use` 拿，这里就删。
+ */
+export function systemSettingsLinksOf(runtime: WorkbenchRuntime): SystemSettingsLinks {
+  workbenchShellOf(runtime);
+  const { shellServices } = runtime;
+  return {
+    pluginMarket: shellServices.kernelFacade(pluginMarketContract),
+    appearance: shellServices.kernelFacade(appearanceContract),
+    shortcuts: shellServices.kernelFacade(shortcutsContract),
+  };
 }
 
 /** 把运行时、平台能力、本机偏好和界面状态按主人交给下面。 */

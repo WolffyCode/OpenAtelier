@@ -263,3 +263,9 @@ export {
 } from './version.ts';
 
 export { clipboardFailureOf, type Clipboard, type ClipboardErrorCode } from './clipboard.ts';
+export {
+  appearanceContract,
+  pluginMarketContract,
+  type AppearanceApi,
+  type PluginMarketApi,
+} from './shell-facades.ts';

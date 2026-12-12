@@ -2,9 +2,12 @@ import {
   activationOf,
   pluginsContract,
   wireName,
+  type ConfirmCard,
   type DisplayText,
   type MarketPlugin,
   type PluginKind,
+  type PluginList,
+  type PluginListChanges,
   type PluginListState,
   type Registrations,
   type RegistryEntry,
@@ -24,6 +27,9 @@ import { startPagePlugins } from './page-plugins.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
 import { createClientAppInfo } from './app-info.ts';
+import { pluginMarketFacadeOf } from './kernel-facades.ts';
+import { PluginMarketService } from './plugin-market-service.ts';
+import { createClientRoot } from '../runtime/workbench-runtime.ts';
 import { pluginFilesBase, pluginFileUrl } from './plugin-files-base.ts';
 import type { PagePluginsParts } from './page-plugins.ts';
 import { PluginTable } from './plugin-table.ts';
@@ -352,4 +358,46 @@ export function startTestPlugin(
     },
   });
   return started.promise;
+}
+
+const CARDS_TOPIC = wireName(pluginsContract, 'confirmCards');
+const TOPIC_EPOCH = 'boot-test';
+const SUBSCRIBE_TURNS = 1000;
+
+// 插件市场服务连上本机 host 以后才订话题（假 host 全在微任务里走）：等它订上再推开场
+async function untilSubscribed(local: TestLocalHost, topic: string): Promise<void> {
+  for (let turn = 0; turn < SUBSCRIBE_TURNS; turn += 1) {
+    if (local.peer.subscriptions(topic).length > 0) {
+      return;
+    }
+    await Promise.resolve();
+  }
+  throw new Error(`等不到订 ${topic}`);
+}
+
+/**
+ * 连着假本机 host 的真插件市场服务（设置的「界面插件」页、安全模式页的测试用，需求 0283 从设置的测试帮手挪来）：开场推
+ * `list`、`confirmCards` 两份，`pushList` 再推一份列表增量；`facade` 是接在它上面的内核插件表门面；`peer` 是假 host 那一头，
+ * 看调了什么方法、回它。
+ */
+export async function connectedPluginMarket(
+  list: PluginList,
+  cards: readonly ConfirmCard[] = [],
+  options: { readonly isUserGesture?: () => boolean } = {},
+) {
+  const root = createClientRoot();
+  const local = createTestLocalHost({ root });
+  const market = new PluginMarketService(root, {
+    isUserGesture: options.isUserGesture ?? (() => true),
+  });
+  await untilSubscribed(local, CARDS_TOPIC);
+  local.peer.open(LIST_TOPIC, { data: list, epoch: TOPIC_EPOCH, seq: 0 });
+  local.peer.open(CARDS_TOPIC, { data: cards, epoch: TOPIC_EPOCH, seq: 0 });
+  let seq = 0;
+  const pushList = (changes: PluginListChanges): void => {
+    local.peer.event(LIST_TOPIC, { data: changes, epoch: TOPIC_EPOCH, prevSeq: seq, seq: seq + 1 });
+    seq += 1;
+  };
+  const facade = pluginMarketFacadeOf(() => market);
+  return { market, facade, hosts: local.hosts, peer: local.peer, pushList };
 }

@@ -1,6 +1,6 @@
 // 安全模式页「装上缺的系统插件」（需求 0279）：本机 host 换成假的插件管理，核点了装哪几个、确认卡怎么写、没拿到总清单写什么
 import '@openatelier/ui/theme.css';
-import type { PluginMarketService } from '@openatelier/client-core';
+import { connectedPluginMarket } from '@openatelier/client-core/testing';
 import {
   pluginsContract,
   wireName,
@@ -16,8 +16,8 @@ import {
 } from '@openatelier/protocol/testing';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
-import { connectedPluginMarket } from '../settings/system-tabs/models/testing.ts';
 import { renderInWorkbench } from '../testing.tsx';
+import type { PluginMarketApi } from '@openatelier/sdk';
 import type { SafeModeMarket } from './safe-mode-market.ts';
 import { SafeModePlugins } from './safe-mode-plugins.tsx';
 import { createSafeModeStore, SafeModeStoreContext } from './safe-mode-store.ts';
@@ -56,9 +56,9 @@ function missingSidebar() {
   return store;
 }
 
-// 安全模式页拿的是本机 host 的插件管理：这里直接把真的插件管理（接假的本机 host）接成它
-function safeModeMarketOf(market: PluginMarketService): SafeModeMarket {
-  const view = market.current();
+// 安全模式页拿的是内核的插件表门面：这里直接把真的门面（插件管理接假的本机 host）接成它
+function safeModeMarketOf(market: PluginMarketApi): SafeModeMarket {
+  const view = market.view();
   return {
     view,
     call: async (method, inputFor) =>
@@ -68,11 +68,11 @@ function safeModeMarketOf(market: PluginMarketService): SafeModeMarket {
 
 async function renderPlugins(list: PluginList, cards: readonly ConfirmCard[] = []) {
   const connected = await connectedPluginMarket(list, cards);
-  await vi.waitFor(() => expect(connected.market.current().list).toBeDefined());
+  await vi.waitFor(() => expect(connected.facade.view().list).toBeDefined());
   const rendered = await renderInWorkbench(
     <SafeModeStoreContext value={missingSidebar()}>
       <SafeModePlugins
-        market={safeModeMarketOf(connected.market)}
+        market={safeModeMarketOf(connected.facade)}
         changedIds={new Set()}
         onChanged={() => undefined}
       />

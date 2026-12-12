@@ -15,7 +15,7 @@ import {
 } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import {
-  appearanceModel,
+  appearanceModelOf,
   clampFontSize,
   hasProblemAt,
   isChangedItem,
@@ -34,11 +34,7 @@ const TOO_BIG: ConfigProblem = {
 async function setup(systemKind: ThemeKind = 'dark') {
   const config = createMemoryConfig();
   const services = createTestAppearance({ config, systemKind });
-  const model = await createTestModel(
-    appearanceModel,
-    {},
-    { config, themes: services.themes, appearance: services.appearance },
-  );
+  const model = await createTestModel(appearanceModelOf(services.api), {}, { config });
   return { config, model, ...services };
 }
 
@@ -212,9 +208,9 @@ describe('「外观」的模型（需求 0104）', () => {
 describe('搜索项（需求 0104）', () => {
   test('主题和五项字体字号，右边写现在用的', async () => {
     const config = createMemoryConfig();
-    const { themes } = createTestAppearance({ config });
+    const { api } = createTestAppearance({ config });
     config.write('appearance', { theme: SYSTEM_THEME, codeFont: 'Menlo', uiFontSize: 13 });
-    const items = appearanceSearchItems(config.get(appearanceConfig), themes);
+    const items = appearanceSearchItems(config.get(appearanceConfig), api);
     expect(items.map((item) => [item.hints, item.detail])).toEqual([
       [{ row: 'theme' }, { 'zh-CN': '跟随系统', en: 'Same as system' }],
       [{ row: 'uiFont' }, { 'zh-CN': '系统默认', en: 'System default' }],
@@ -224,7 +220,7 @@ describe('搜索项（需求 0104）', () => {
       [{ row: 'codeFontSize' }, '12px'],
     ]);
     config.write('appearance', { theme: LIGHT_THEME_ID });
-    const [theme] = appearanceSearchItems(config.get(appearanceConfig), themes);
+    const [theme] = appearanceSearchItems(config.get(appearanceConfig), api);
     expect(theme?.detail).toEqual({ 'zh-CN': '浅色', en: 'Light' });
   });
 });

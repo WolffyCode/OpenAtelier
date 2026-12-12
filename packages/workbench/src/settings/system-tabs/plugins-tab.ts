@@ -1,8 +1,5 @@
-import type {
-  PluginMarketService,
-  SettingsTabBadgeSource,
-  SystemSettingsTab,
-} from '@openatelier/client-core';
+import { type PluginMarketApi } from '@openatelier/sdk';
+import type { SettingsTabBadgeSource, SystemSettingsTab } from '@openatelier/client-core';
 import {
   defineComponent,
   defineSettingsTab,
@@ -16,13 +13,12 @@ import {
   PLUGIN_DETAIL_KIND,
   PLUGIN_LOG_KIND,
   PLUGIN_STEP_KIND,
-  marketOf,
-  pluginDetailModel,
+  pluginDetailModelOf,
   pluginDetailStep,
-  pluginLogModel,
+  pluginLogModelOf,
   pluginSearchItems,
-  pluginsListModel,
-  pluginStepModel,
+  pluginsListModelOf,
+  pluginStepModelOf,
   sendFlow,
   stepCardStep,
 } from './models/plugins.ts';
@@ -48,53 +44,6 @@ const OPENS = {
   [PLUGIN_LOG_KIND]: { target: 'next', width: 'wide' },
 } as const;
 
-const pluginsList = defineComponent({
-  model: pluginsListModel,
-  views: { web: webView(PluginsListView) },
-  tab: {
-    title: () => messages.ref('plugins'),
-    icon: () => PLUGINS_ICON,
-    isDirty: isNeverDirty,
-  },
-  opens: OPENS,
-});
-
-const pluginDetail = defineComponent({
-  model: pluginDetailModel,
-  views: { web: webView(PluginDetailView) },
-  tab: {
-    title: (state) =>
-      state.market.list?.plugins.find((plugin) => plugin.id === state.id)?.name ?? state.id,
-    icon: () => PLUGINS_ICON,
-    isDirty: isNeverDirty,
-  },
-  accepts: [PLUGIN_DETAIL_KIND],
-  opens: OPENS,
-});
-
-const pluginStep = defineComponent({
-  model: pluginStepModel,
-  views: { web: webView(PluginStepView) },
-  tab: {
-    title: (state) => pluginMessages.ref(`flow:${state.tracking.flow}`),
-    icon: () => STEP_ICON,
-    isDirty: isNeverDirty,
-  },
-  accepts: [PLUGIN_STEP_KIND],
-  opens: OPENS,
-});
-
-const pluginLog = defineComponent({
-  model: pluginLogModel,
-  views: { web: webView(PluginLogView) },
-  tab: {
-    title: () => pluginMessages.ref('actionLogs'),
-    icon: () => LOG_ICON,
-    isDirty: isNeverDirty,
-  },
-  accepts: [PLUGIN_LOG_KIND],
-});
-
 /** 从别处（画布上的占位）打开到这个插件在「插件」页签里的详情（需求 0260）。 */
 export function openPluginDetail(settings: SettingsService, pluginId: string): Promise<void> {
   return settings.open(PLUGINS_TAB_ID, { path: [pluginDetailStep(pluginId)] });
@@ -106,7 +55,7 @@ export function openPluginDetail(settings: SettingsService, pluginId: string): P
  * @throws {@link RemoteError}：没有插件市场、还没连上本机的后台（`UNAVAILABLE`）；host 回的错
  */
 export async function installPluginFromElsewhere(
-  parts: { readonly market: PluginMarketService | undefined; readonly settings: SettingsService },
+  parts: { readonly market: PluginMarketApi; readonly settings: SettingsService },
   pluginId: string,
 ): Promise<void> {
   const retry = { action: 'install', ids: [pluginId] } as const;
@@ -115,19 +64,65 @@ export async function installPluginFromElsewhere(
   await parts.settings.open(PLUGINS_TAB_ID, { path: [pluginDetailStep(pluginId), installing] });
 }
 
-// 左栏「插件」后面的角标（需求 0235 的信号源）：有新版本的个数，出问题时换成红点；没有插件市场（只测页面的）就不画
-function badgeSourceOf(ctx: Context): SettingsTabBadgeSource {
+// 左栏「插件」后面的角标（需求 0235 的信号源）：有新版本的个数，出问题时换成红点；还没连上（只测页面的）就不画
+function badgeSourceOf(pluginMarket: PluginMarketApi): SettingsTabBadgeSource {
   return {
-    get: () => badgeOf(ctx.get('pluginMarket')?.current().list),
-    subscribe: (listener) => ctx.get('pluginMarket')?.subscribe(listener) ?? (() => undefined),
+    get: () => badgeOf(pluginMarket.view().list),
+    subscribe: (listener) => pluginMarket.subscribe(listener),
   };
 }
 
 /**
- * 「插件」页签（需求 0257）：已安装和插件市场两页、详情、步骤卡、日志，数据和操作都经本机 host 的插件市场
- * （`ctx.pluginMarket`）。单独一个文件：设置换皮时只换视图（需求 0235）。
+ * 「插件」页签（需求 0257）：已安装和插件市场两页、详情、步骤卡、日志，数据和操作都经内核的插件表门面（需求 0283，装的时候
+ * 交进来）。单独一个文件：设置换皮时只换视图（需求 0235）。
  */
-export function pluginsTabOf(ctx: Context): SystemSettingsTab {
+export function pluginsTabOf(ctx: Context, pluginMarket: PluginMarketApi): SystemSettingsTab {
+  const pluginsList = defineComponent({
+    model: pluginsListModelOf(pluginMarket),
+    views: { web: webView(PluginsListView) },
+    tab: {
+      title: () => messages.ref('plugins'),
+      icon: () => PLUGINS_ICON,
+      isDirty: isNeverDirty,
+    },
+    opens: OPENS,
+  });
+
+  const pluginDetail = defineComponent({
+    model: pluginDetailModelOf(pluginMarket),
+    views: { web: webView(PluginDetailView) },
+    tab: {
+      title: (state) =>
+        state.market.list?.plugins.find((plugin) => plugin.id === state.id)?.name ?? state.id,
+      icon: () => PLUGINS_ICON,
+      isDirty: isNeverDirty,
+    },
+    accepts: [PLUGIN_DETAIL_KIND],
+    opens: OPENS,
+  });
+
+  const pluginStep = defineComponent({
+    model: pluginStepModelOf(pluginMarket),
+    views: { web: webView(PluginStepView) },
+    tab: {
+      title: (state) => pluginMessages.ref(`flow:${state.tracking.flow}`),
+      icon: () => STEP_ICON,
+      isDirty: isNeverDirty,
+    },
+    accepts: [PLUGIN_STEP_KIND],
+    opens: OPENS,
+  });
+
+  const pluginLog = defineComponent({
+    model: pluginLogModelOf(pluginMarket),
+    views: { web: webView(PluginLogView) },
+    tab: {
+      title: () => pluginMessages.ref('actionLogs'),
+      icon: () => LOG_ICON,
+      isDirty: isNeverDirty,
+    },
+    accepts: [PLUGIN_LOG_KIND],
+  });
   for (const component of [pluginsList, pluginDetail, pluginStep, pluginLog]) {
     ctx.components.register(component);
   }
@@ -137,7 +132,7 @@ export function pluginsTabOf(ctx: Context): SystemSettingsTab {
     icon: PLUGINS_ICON,
     color: 'orange',
     columns: [{ width: 'wide', components: [pluginsList.id] }],
-    search: () => pluginSearchItems(marketOf(ctx)),
+    search: () => pluginSearchItems(pluginMarket.view()),
   });
-  return { definition, order: PLUGINS_TAB_ORDER, badge: badgeSourceOf(ctx) };
+  return { definition, order: PLUGINS_TAB_ORDER, badge: badgeSourceOf(pluginMarket) };
 }

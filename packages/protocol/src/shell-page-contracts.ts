@@ -8,6 +8,8 @@ const SYSTEM_ONLY: readonly PluginKind[] = ['system'];
 // 只动「怎么看」、不改画布上的东西、文件、配置、对话的，按契约的规矩标 read
 const READ = { risk: 'read' } as const;
 const SAFE = { risk: 'safe' } as const;
+// 能改东西的（装、卸、停用插件）：要不要亲手点按每个转发的方法自己的规矩核（需求 0283）
+const PRIVILEGED = { risk: 'privileged' } as const;
 const NO_TOPICS = {} as const;
 
 /** 弹层：菜单、确认框、底部提示。 */
@@ -42,7 +44,7 @@ export const shellAvoidRules = {
 /** 命令登记表和按键分发：按主人整组登记命令和默认键；正显示的那一页登记它那几层按键。 */
 export const shellShortcutsRules = {
   name: 'openatelier.shell/shortcuts',
-  version: '1.1',
+  version: '1.2',
   side: 'page',
   title: { 'zh-CN': '命令和快捷键', en: 'Commands and shortcuts' },
   allow: SYSTEM_ONLY,
@@ -51,6 +53,8 @@ export const shellShortcutsRules = {
     registeredCommands: READ,
     globalShortcuts: READ,
     setPageScopes: SAFE,
+    list: READ,
+    subscribe: READ,
   },
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
@@ -129,6 +133,33 @@ export const shellWindowRules = {
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 
+/**
+ * 插件表和市场（需求 0283）：本机 host 的插件列表、确认卡、操作，设置的「界面插件」页和安全模式页共用这一份。跟 host 侧的
+ * `openatelier.shell/plugins` 是两个名字：这是页面上包好的那一份（列表合好增量、要亲手点的按方法核）。
+ */
+export const shellPluginMarketRules = {
+  name: 'openatelier.shell/plugin-market',
+  version: '1.0',
+  side: 'page',
+  title: { 'zh-CN': '插件表和市场', en: 'Plugins and marketplace' },
+  allow: SYSTEM_ONLY,
+  methods: { view: READ, subscribe: READ, call: PRIVILEGED },
+  topics: NO_TOPICS,
+} as const satisfies KernelContractRules;
+
+/**
+ * 外观（需求 0283）：登记着的主题、现在的外观。先只给系统插件（设置要用）：可见性从小开始，以后要开给别的插件改 `allow` 就行。
+ */
+export const shellAppearanceRules = {
+  name: 'openatelier.shell/appearance',
+  version: '1.0',
+  side: 'page',
+  title: { 'zh-CN': '外观', en: 'Appearance' },
+  allow: SYSTEM_ONLY,
+  methods: { themes: READ, current: READ, subscribe: READ },
+  topics: NO_TOPICS,
+} as const satisfies KernelContractRules;
+
 /** 内核页面侧的服务，登记进 `KERNEL_CONTRACTS`。 */
 export const SHELL_PAGE_CONTRACTS: readonly KernelContractRules[] = [
   shellOverlaysRules,
@@ -139,4 +170,6 @@ export const SHELL_PAGE_CONTRACTS: readonly KernelContractRules[] = [
   shellStorageRules,
   shellNotificationsRules,
   shellWindowRules,
+  shellPluginMarketRules,
+  shellAppearanceRules,
 ];

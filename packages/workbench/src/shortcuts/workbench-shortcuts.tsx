@@ -77,6 +77,8 @@ export function shortcutsServiceOf(
     registeredCommands: () => catalog.registeredCommands(),
     globalShortcuts: () => catalog.globalShortcuts(),
     setPageScopes: (collect) => pageScopes.set(collect),
+    list: () => catalog.list(),
+    subscribe: (listener) => catalog.subscribe(listener),
   };
 }
 
