@@ -238,10 +238,10 @@ describe('发布开关', () => {
   test('只有 plan 判定要发、种子定好了才构建；构建成了、开关开着才发布软件；上游有跳过的也不被一起跳过（需求 0268）', () => {
     expect(job('build').needs).toEqual(['plan', 'seeds']);
     expect(job('build').if).toBe(
-      "!cancelled() && needs.plan.outputs.app-decision == 'publish' && needs.seeds.result == 'success'",
+      "!cancelled() && needs.plan.result == 'success' && needs.seeds.result == 'success' && needs.plan.outputs.app-decision == 'publish'",
     );
     expect(job('publish').if).toBe(
-      "!cancelled() && needs.build.result == 'success' && needs.plan.outputs.is-publishing == 'true'",
+      "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.plan.outputs.is-publishing == 'true'",
     );
     expect(job('publish').environment).toBeUndefined();
   });
@@ -519,5 +519,108 @@ describe('安装包带的插件包（需求 0268）', () => {
     expect(upload?.with).toMatchObject({ name: 'seeds', path: '${{ runner.temp }}/seeds' });
     const names = job('build').steps.map((step) => step.with?.name ?? step.name);
     expect(names.indexOf('seeds')).toBeLessThan(names.indexOf('打包并签名'));
+  });
+});
+
+type JobResult = 'success' | 'failure' | 'skipped' | 'cancelled';
+
+/** 一次运行里上游各 job 的结果和输出（`<job>.<输出名>`），判 `if:` 用。 */
+interface RunState {
+  readonly results: Readonly<Record<string, JobResult>>;
+  readonly outputs: Readonly<Record<string, string>>;
+}
+
+const NEEDS_TERM = /^needs\.([\w-]+)\.(?:result|outputs\.([\w-]+)) (==|!=) '([^']*)'$/;
+
+/**
+ * 照 GitHub 的意思判一个 job 的 `if:`：只认这几个 job 用的写法（`!cancelled()` 和 `needs.<job>.result|outputs.<名> ==|!= '值'`
+ * 用 `&&` 连起来），别的写法直接报错，免得改了条件这里悄悄判错。
+ */
+function runsWhen(condition: string, state: RunState): boolean {
+  return condition.split(' && ').every((term) => {
+    if (term === '!cancelled()') {
+      return true;
+    }
+    const match = NEEDS_TERM.exec(term);
+    if (match === null) {
+      throw new Error(`认不出的条件：${term}`);
+    }
+    const [, upstream = '', output, operator, expected] = match;
+    const actual =
+      output === undefined ? state.results[upstream] : state.outputs[`${upstream}.${output}`];
+    return operator === '==' ? actual === expected : actual !== expected;
+  });
+}
+
+describe('上游失败、跳过时谁跑谁不跑（需求 0268）', () => {
+  const OUTPUTS = {
+    'plan.app-decision': 'publish',
+    'plan.is-publishing': 'true',
+  };
+  const ALL_GOOD: Readonly<Record<string, JobResult>> = {
+    plan: 'success',
+    'sign-plugin': 'success',
+    seeds: 'success',
+    build: 'success',
+  };
+  function runs(name: string, results: Partial<Record<string, JobResult>>): boolean {
+    const merged = Object.fromEntries(
+      Object.entries({ ...ALL_GOOD, ...results }).filter(
+        (entry): entry is [string, JobResult] => entry[1] !== undefined,
+      ),
+    );
+    return runsWhen(job(name).if ?? '', { results: merged, outputs: OUTPUTS });
+  }
+
+  test('没插件要发（sign-plugin 跳过）：seeds、build、publish 照样跑', () => {
+    const results = { 'sign-plugin': 'skipped' } as const;
+    expect(['seeds', 'build', 'publish'].map((name) => runs(name, results))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  test('build 失败、被跳过：publish 不跑，不发半成品', () => {
+    expect(runs('publish', { build: 'failure' })).toBe(false);
+    expect(runs('publish', { build: 'skipped' })).toBe(false);
+    expect(runs('publish', { build: 'cancelled' })).toBe(false);
+  });
+
+  test('seeds 失败（种子插件没签成）：build 不跑', () => {
+    expect(runs('build', { seeds: 'failure' })).toBe(false);
+    expect(runs('build', { seeds: 'skipped' })).toBe(false);
+  });
+
+  test('plan 失败：seeds、build、publish 都不跑', () => {
+    for (const name of ['seeds', 'build', 'publish']) {
+      expect(runs(name, { plan: 'failure' })).toBe(false);
+    }
+  });
+
+  test('别的插件签名挂了（sign-plugin 失败）：seeds 照样跑，由它看种子插件有没有签名产物', () => {
+    expect(runs('seeds', { 'sign-plugin': 'failure' })).toBe(true);
+  });
+
+  // 有意只等跑完、不看成败的上游：seeds 自己看种子插件有没有签名产物；index 不因插件挂了挡住软件的总清单（上面 index 那条）
+  const WAITS_ONLY: Readonly<Record<string, readonly string[]>> = {
+    seeds: ['sign-plugin'],
+    index: ['build-plugin', 'sign-plugin', 'publish-plugins'],
+  };
+
+  test('写了 !cancelled() 的 job，每个直接上游的结果都写进了条件（有意只等跑完的除外）', () => {
+    for (const [name, current] of Object.entries(workflow.jobs)) {
+      const condition = current.if ?? '';
+      if (!condition.includes('!cancelled()')) {
+        continue;
+      }
+      const needs = typeof current.needs === 'string' ? [current.needs] : (current.needs ?? []);
+      const unchecked = needs.filter(
+        (upstream) =>
+          !condition.includes(`needs.${upstream}.result`) &&
+          !(WAITS_ONLY[name] ?? []).includes(upstream),
+      );
+      expect({ name, unchecked }).toEqual({ name, unchecked: [] });
+    }
   });
 });

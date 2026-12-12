@@ -67,11 +67,13 @@ jobs:
           name: plan
           path: ${{ runner.temp }}/plan/plan.json
 
-  # 要 seeds 交来的种子：没插件要发时 sign-plugin 被跳过，seeds 照样跑；上游有跳过的，不写 !cancelled() 这里会被一起跳过
+  # 要 seeds 交来的种子。上游有跳过的（没插件要发时 sign-plugin），不写 !cancelled() 这里会被一起跳过；写了它就得把每个直接上游
+  # 的结果写全：plan、seeds 都成了才跑
   build:
     needs: [plan, seeds]
     if: >-
-      !cancelled() && needs.plan.outputs.app-decision == 'publish' && needs.seeds.result == 'success'
+      !cancelled() && needs.plan.result == 'success' && needs.seeds.result == 'success' &&
+      needs.plan.outputs.app-decision == 'publish'
     outputs:
       result-sha256: ${{ steps.digest.outputs.result-sha256 }}
     runs-on: macos-15
@@ -125,11 +127,13 @@ jobs:
           path: ${{ runner.temp }}/app/result.json
           if-no-files-found: error
 
-  # build 的上游有跳过的（没插件要发）：不写 !cancelled() 这里会被一起跳过
+  # build 的上游有跳过的（没插件要发）：不写 !cancelled() 这里会被一起跳过；写了它就得把每个直接上游的结果写全：plan、build 都成了
+  # 才发。别的插件签名挂了不挡软件（seeds 只看种子插件），种子插件挂了 seeds 失败、build 不跑，这里也就不发
   publish:
     needs: [plan, build]
     if: >-
-      !cancelled() && needs.build.result == 'success' && needs.plan.outputs.is-publishing == 'true'
+      !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' &&
+      needs.plan.outputs.is-publishing == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # 不进 publish 环境，什么机密都不拿：只用工作流自带的令牌建 release
