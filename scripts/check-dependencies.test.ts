@@ -317,6 +317,19 @@ describe('画布只经内核服务（需求 0273）', () => {
     expect(checkCanvasKernelImports([{ path: canvasFile, content }])).toEqual([]);
   });
 
+  test('浮岛里画画布那几格的 slot 文件也查：另外只许浮岛的 slot 和样式，别的浮岛文件、内核文件不行', () => {
+    const slotFile = 'packages/workbench/src/island/canvas-island-controls.tsx';
+    const allowed = [
+      "import { IslandSlotContext } from './island-slot.ts';",
+      "import styles from './island.module.css';",
+      "import { saveMinimapShown } from '../canvas/minimap-prefs.ts';",
+      "import { useShellService } from '../shell-service.ts';",
+    ].join('\n');
+    expect(checkCanvasKernelImports([{ path: slotFile, content: allowed }])).toEqual([]);
+    const content = "import { a } from './island.tsx';\nimport { messages } from '../messages.ts';";
+    expect(checkCanvasKernelImports([{ path: slotFile, content }])).toHaveLength(2);
+  });
+
   test('别的内核文件不行；测试和测试工具不算，画布以外的目录不管', () => {
     const content = "import { messages } from '../messages.ts';";
     expect(checkCanvasKernelImports([{ path: canvasFile, content }])).toHaveLength(1);

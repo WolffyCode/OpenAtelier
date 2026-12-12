@@ -1,5 +1,4 @@
-import type { CardTypeDefinition, ComponentDefinition, Context, TabId } from '@openatelier/sdk';
-import type { TabContent } from './tab-content.ts';
+import type { CardTypeDefinition, ComponentDefinition, Context } from '@openatelier/sdk';
 
 /** 要登记的一套卡片：一个组件和指向它的卡片类型。 */
 export interface TestCards {
@@ -23,13 +22,4 @@ export function registerTestCards(root: Context, cards: TestCards): Promise<() =
       },
     });
   });
-}
-
-/** 测试里看页签的模型此刻是不是活动的：视口外的卡、切走的画布、被设置盖着时暂停。 */
-export function isTabActive(
-  runtime: { readonly componentHost: { content(tabId: TabId): TabContent | undefined } },
-  tabId: TabId,
-): boolean {
-  const content = runtime.componentHost.content(tabId);
-  return content?.status === 'ready' && content.model.isActive;
 }

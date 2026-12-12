@@ -90,7 +90,6 @@ export { VersionTag } from './version-tag.tsx';
 export { webView, webViewComponentOf, type ContentSize, type ViewProps } from './web-view.ts';
 export {
   avoidContract,
-  FLOATING_BAR_SELECTOR,
   NO_AVOID_AREA,
   NO_INSETS,
   useAvoid,
@@ -119,9 +118,9 @@ export {
 } from './shell-bindings.ts';
 export {
   storageContract,
-  useContentNotice,
+  useTabNotice,
   useIsReadOnly,
-  type ContentNotice,
+  type TabNotice,
   type StorageApi,
 } from './shell-services/storage.ts';
 export { useDismiss } from './use-dismiss.ts';

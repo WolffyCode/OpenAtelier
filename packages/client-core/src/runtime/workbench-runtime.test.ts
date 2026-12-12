@@ -16,13 +16,16 @@ import { cardPixelSize } from '../layout/world.ts';
 import { BLANK_CARD_SIZE } from '../models/canvas-state.ts';
 import type { ModelInstance } from '../models/model-instance.ts';
 import { createMemoryPage, type MemoryPage } from '../storage/memory-platform.ts';
-import { registerTestCards, isTabActive } from './testing.ts';
+import { registerTestCards } from './testing.ts';
 import {
   startWorkbench,
   type WorkbenchOptions,
   type WorkbenchRuntime,
 } from './workbench-runtime.ts';
 import { TEST_APP } from '../plugins/testing.ts';
+
+// 等销毁落定要多少轮微任务：销毁模型是一串 Promise
+const SETTLE_TICKS = 20;
 
 interface Spies {
   readonly activate: () => void;
@@ -199,7 +202,7 @@ describe('工作台运行时', () => {
     expect(card?.tabs.map((tab) => tab.kind)).toEqual(['content', 'blank']);
     expect(card?.activeTabId).toBe(tabId);
     expect(runtime.componentHost.content(tabId)).toBeUndefined();
-    expect(isTabActive(runtime, tabId)).toBe(false);
+    expect(runtime.componentHost.isActive(tabId)).toBe(false);
   });
 
   test('卡片类型没登记、它指向的组件没登记时，换不过去，页签还是空白页签', async () => {
@@ -275,15 +278,15 @@ describe('工作台运行时', () => {
     const right = await createNote(context, 20);
     const { runtime, canvasId } = context;
     const canvas = canvasOf(runtime, canvasId);
-    expect(isTabActive(runtime, left.tabId)).toBe(false);
+    expect(runtime.componentHost.isActive(left.tabId)).toBe(false);
     runtime.setVisibleCards(canvasId, [left.cardId]);
-    expect(isTabActive(runtime, left.tabId)).toBe(true);
-    expect(isTabActive(runtime, right.tabId)).toBe(false);
+    expect(runtime.componentHost.isActive(left.tabId)).toBe(true);
+    expect(runtime.componentHost.isActive(right.tabId)).toBe(false);
     runtime.setVisibleCards(canvasId, [left.cardId, right.cardId]);
-    expect(isTabActive(runtime, right.tabId)).toBe(true);
+    expect(runtime.componentHost.isActive(right.tabId)).toBe(true);
     await canvas.dispatch('maximizeCard', { cardId: left.cardId });
-    expect(isTabActive(runtime, right.tabId)).toBe(false);
-    expect(isTabActive(runtime, left.tabId)).toBe(true);
+    expect(runtime.componentHost.isActive(right.tabId)).toBe(false);
+    expect(runtime.componentHost.isActive(left.tabId)).toBe(true);
   });
 
   test('卡里不是当前的页签暂停；切回来恢复', async () => {
@@ -292,11 +295,11 @@ describe('工作台运行时', () => {
     context.runtime.setVisibleCards(context.canvasId, [cardId]);
     const secondTabId = await addNoteTab(context, cardId);
     await readyModel(context.runtime, secondTabId);
-    expect(isTabActive(context.runtime, tabId)).toBe(false);
-    expect(isTabActive(context.runtime, secondTabId)).toBe(true);
+    expect(context.runtime.componentHost.isActive(tabId)).toBe(false);
+    expect(context.runtime.componentHost.isActive(secondTabId)).toBe(true);
     await canvasOf(context.runtime, context.canvasId).dispatch('activateTab', { tabId });
-    expect(isTabActive(context.runtime, tabId)).toBe(true);
-    expect(isTabActive(context.runtime, secondTabId)).toBe(false);
+    expect(context.runtime.componentHost.isActive(tabId)).toBe(true);
+    expect(context.runtime.componentHost.isActive(secondTabId)).toBe(false);
   });
 
   test('没打开过的画布不建模型；切过去才打开；切走的画布上的页签都暂停', async () => {
@@ -308,10 +311,10 @@ describe('工作台运行时', () => {
       name: '画布 2',
       icon: 'code',
     });
-    expect(isTabActive(runtime, tabId)).toBe(false);
+    expect(runtime.componentHost.isActive(tabId)).toBe(false);
     await vi.waitFor(() => expect(runtime.canvas(secondCanvasId)).toBeDefined());
     await runtime.canvasList.dispatch('activateCanvas', { canvasId });
-    expect(isTabActive(runtime, tabId)).toBe(true);
+    expect(runtime.componentHost.isActive(tabId)).toBe(true);
   });
 
   test('删掉画布时，它上面所有页签的模型都销毁', async () => {
@@ -320,6 +323,12 @@ describe('工作台运行时', () => {
     const { runtime, canvasId } = context;
     await runtime.canvasList.dispatch('createCanvas', { name: '画布 2', icon: 'code' });
     await runtime.canvasList.dispatch('deleteCanvas', { canvasId });
+    // 删画布的那个事务存好之前不销毁（需求 0273：页签由组件宿主逐个撤，不再跟着画布模型一起销毁）。多等几轮微任务：
+    // 要是一删就销毁，这时已经销毁了
+    for (let tick = 0; tick < SETTLE_TICKS; tick += 1) {
+      await Promise.resolve();
+    }
+    expect(context.spies.dispose).not.toHaveBeenCalled();
     letStorageWrite(context);
     await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(1));
     expect(runtime.canvas(canvasId)).toBeUndefined();
@@ -350,7 +359,7 @@ describe('工作台运行时', () => {
     );
     const errors = context.root.logger.buffer.filter((message) => message.type === 'error');
     expect(errors.map((message) => String(message.args[0]))).toContain(
-      `页签 ${tabId} 的内容建不起来`,
+      `页签 ${tabId} 的内容建不起来（组件 ${noteCard.component}）`,
     );
     shouldFail = false;
     context.runtime.componentHost.retry(tabId);

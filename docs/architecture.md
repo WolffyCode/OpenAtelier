@@ -103,7 +103,7 @@ plugins/<名字>/
 - Electron 只能出现在 `apps/desktop`。
 - `protocol`、`config`、`client-core`、`host-core`、`apps/host`、`apps/cli` 不依赖 React。
 - 内部包之间的依赖写 `workspace:*`；Electron 的版本写死。
-- `workbench` 里画布那几个目录（`canvas/`、`canvases/`、`card/`、`drag/`、`links/`，不算测试）对内核只许 import `shell-service.ts`、`prefs.ts`，外加浮岛里画画布那几格的 slot（`island/canvas-island-controls.tsx`，0276 去掉），别的都经内核服务（[specs/0273](specs/0273-ui-canvas-prepare.md)）。
+- `workbench` 里画布那几个目录（`canvas/`、`canvases/`、`card/`、`drag/`、`links/`，不算测试）对内核只许 import `shell-service.ts`、`prefs.ts`，外加浮岛里画画布那几格的 slot（`island/canvas-island-controls.tsx`，0276 去掉；它自己也照这条查，另外只许浮岛的 slot 和样式），别的都经内核服务（[specs/0273](specs/0273-ui-canvas-prepare.md)）。
 - 插件用别的插件发布的契约（服务契约、扩展点契约）：把那个插件写进 `devDependencies`，只用 `import type` / `export type` 拿类型，打包时擦掉；值导入、副作用导入、`export *`、动态 `import()` 一律不行（类型位置的 `import('…')` 可以），来源不是写死地址的动态 `import()` 也不行，运行时只经服务中介和扩展点（[specs/0243](specs/0243-skeleton-demos.md)）。
 
 ## 画布外壳和卡片

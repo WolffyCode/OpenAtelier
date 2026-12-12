@@ -4,7 +4,7 @@ import {
   cardColorValue,
   Icon,
   storageContract,
-  useContentNotice,
+  useTabNotice,
   useDisplayText,
   useText,
 } from '@openatelier/ui';
@@ -46,7 +46,7 @@ const AT_STRIP_END = { right: 0 };
 // 页签上的小提示：存下来的内容读不出来回到了初始状态，或者这次没能存下来；悬停看原因
 function TabNoticeMark(props: { readonly tab: TabState }): ReactNode {
   const text = useText(canvasMessages);
-  const notice = useContentNotice(useShellService(storageContract), props.tab.id);
+  const notice = useTabNotice(useShellService(storageContract), props.tab.id);
   if (notice === undefined) {
     return null;
   }

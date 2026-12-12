@@ -50,9 +50,6 @@ export interface AvoidApi {
 /** 避让区服务的契约。 */
 export const avoidContract = pageContractOf<AvoidApi>(shellAvoidRules);
 
-/** 贴着窗口边的那一条（现在是浮岛）的根元素带的属性：从它上面的按钮弹出的东西按它找位置。 */
-export const FLOATING_BAR_SELECTOR = '[data-island-edge]';
-
 /** 读避让区里的一部分；它变了就重画。`select` 要回不变的值（某一项本身、算出来的数），别每次新建对象。 */
 export function useAvoid<Selected>(
   avoid: AvoidApi,

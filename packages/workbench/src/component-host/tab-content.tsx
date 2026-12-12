@@ -30,10 +30,7 @@ function useContent(tabId: TabId): { content: TabContent | undefined; isActive: 
     [componentHost],
   );
   const content = useSyncExternalStore(subscribe, () => componentHost.content(tabId));
-  const isActive = useSyncExternalStore(subscribe, () => {
-    const current = componentHost.content(tabId);
-    return current?.status === 'ready' && current.model.isActive;
-  });
+  const isActive = useSyncExternalStore(subscribe, () => componentHost.isActive(tabId));
   return { content, isActive };
 }
 

@@ -98,7 +98,7 @@ async function setUp(options: { readonly isRegistered?: boolean } = {}) {
     };
     return { tabId, mounted: host.mount(input) };
   };
-  return { host, behavior, spies, register, mount };
+  return { root, host, behavior, spies, register, mount };
 }
 
 describe('组件宿主管模型的一生', () => {
@@ -123,7 +123,23 @@ describe('组件宿主管模型的一生', () => {
 
     inSettings.mounted.release('closed');
     expect(host.content(inSettings.tabId)).toBeUndefined();
-    expect(() => settingsModel.context.open.locate(KIND, {})).toThrow('认不出');
+    const { open } = settingsModel.context;
+    await expect(open.request(REQUEST)).rejects.toThrow('认不出打开请求是哪个页签发起的');
+    expect(() => open.locate(KIND, {})).toThrow('认不出');
+    await expect(open.focus(createCardId(), createTabId())).rejects.toThrow('认不出');
+  });
+
+  test('不在任何组件模型里调打开：认不出是哪个页签发起的', async () => {
+    const { root } = await setUp();
+    const outside = await new Promise<Context>((resolve) => {
+      root.plugin({
+        name: 'tester.outside',
+        inject: ['open'],
+        apply: (ctx: Context) => resolve(ctx),
+      });
+    });
+    await expect(outside.open.request(REQUEST)).rejects.toThrow('认不出打开请求是哪个页签发起的');
+    expect(() => outside.open.locate(KIND, {})).toThrow('认不出');
   });
 
   test('同一个 id 挂两次被拒', async () => {

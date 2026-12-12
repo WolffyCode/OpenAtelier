@@ -1,9 +1,8 @@
 import { cardsByRecentUse, type CanvasState, type CardState } from '@openatelier/client-core';
 import {
-  type WindowEdge,
   Icon,
+  type AvoidApi,
   type PlaceMenu,
-  placeFromBar,
   type PopoverPresence,
   shortcutPopupProps,
   useDisplayText,
@@ -13,7 +12,6 @@ import {
   useText,
   avoidContract,
   useAvoid,
-  FLOATING_BAR_SELECTOR,
 } from '@openatelier/ui';
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useCardActions } from '../card/card-actions.ts';
@@ -22,6 +20,7 @@ import { canvasMessages } from './canvas-messages.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';
 import { useCanvasEnvironment } from './canvas-environment.ts';
 import styles from './card-finder.module.css';
+import { placeBesideBar } from './bar-placement.ts';
 import { revealCard } from './reveal-card.ts';
 import { useShellService } from '../shell-service.ts';
 
@@ -35,14 +34,10 @@ const DIALOG_ROLE = 'dialog';
 const FIND_CARDS_BUTTON_SELECTOR = '[data-find-cards]';
 
 /**
- * 找卡片的面板从浮岛上的放大镜那里弹出：弹出时才去找按钮和它所在的那一条，找不到就放在窗口左上角。⌘E 打开的也从这里出来。
+ * 找卡片的面板从浮岛上的放大镜那里弹出：弹出时才去找按钮、读那一条登记的框，找不到就放在窗口左上角。⌘E 打开的也从这里出来。
  */
-function placeFromFindCardsButton(edge: WindowEdge): PlaceMenu {
-  return (popup) => {
-    const button = document.querySelector(FIND_CARDS_BUTTON_SELECTOR);
-    const bar = button?.closest(FLOATING_BAR_SELECTOR) ?? null;
-    return placeFromBar(bar, button, edge)(popup);
-  };
+function placeFromFindCardsButton(avoid: AvoidApi): PlaceMenu {
+  return placeBesideBar(avoid, () => document.querySelector(FIND_CARDS_BUTTON_SELECTOR));
 }
 
 /** 清单里的一行：哪张卡，写什么（当前页签的名字和图标、卡片类型）。 */
@@ -185,7 +180,7 @@ function CardFinderPanel(props: {
   const edge = useAvoid(avoid, (area) => area.edge);
   const position = usePlacedPopover(panelRef, {
     edge,
-    place: placeFromFindCardsButton(edge),
+    place: placeFromFindCardsButton(avoid),
   });
   const { isClosing, onExited } = props.presence;
   useShrinkIntoEdge(panelRef, { edge, isClosing, onExited });

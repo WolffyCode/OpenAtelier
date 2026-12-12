@@ -231,13 +231,19 @@ export function checkRelativeImports(
 }
 
 // 画布还在 workbench 里，搬成插件之前只许经内核服务说话（需求 0273）：画布那几个目录对内核只许 import 取门面的那一行、本机偏好；
-// 浮岛里画画布那几格的 slot 到画布插进侧边栏时去掉（需求 0276）。测试和测试工具不算
+// 浮岛里画画布那几格的 slot 文件是画布的代码，也一样查，它另外只许用浮岛的 slot 和样式；到画布插进侧边栏时连同这两个例外一起去掉
+// （需求 0276）。测试和测试工具不算
 const CANVAS_ROOT = 'packages/workbench/src';
 const CANVAS_DIRECTORIES: readonly string[] = ['canvas', 'canvases', 'card', 'drag', 'links'];
+const ISLAND_SLOT_FILE = 'island/canvas-island-controls.tsx';
 const CANVAS_KERNEL_ENTRIES: ReadonlySet<string> = new Set([
   'shell-service.ts',
   'prefs.ts',
-  'island/canvas-island-controls.tsx',
+  ISLAND_SLOT_FILE,
+]);
+const ISLAND_SLOT_EXTRA_ENTRIES: ReadonlySet<string> = new Set([
+  'island/island-slot.ts',
+  'island/island.module.css',
 ]);
 const TEST_SOURCE_PATTERN = /(\.test\.tsx?|-testing\.tsx?)$/;
 
@@ -247,20 +253,32 @@ function canvasDirectoryOf(path: string): string | undefined {
   return first !== undefined && CANVAS_DIRECTORIES.includes(first) ? first : undefined;
 }
 
+function isIslandSlot(path: string): boolean {
+  return relative(resolve(CANVAS_ROOT), resolve(path)) === ISLAND_SLOT_FILE;
+}
+
+// 这个文件可以 import 什么：画布自己的目录、取门面的那一行和本机偏好；浮岛的 slot 文件另外许它的 slot 和样式
+function isAllowedCanvasImport(file: SourceFile, target: string): boolean {
+  const inRoot = relative(resolve(CANVAS_ROOT), target);
+  const isSlotExtra = isIslandSlot(file.path) && ISLAND_SLOT_EXTRA_ENTRIES.has(inRoot);
+  return (
+    canvasDirectoryOf(target) !== undefined || CANVAS_KERNEL_ENTRIES.has(inRoot) || isSlotExtra
+  );
+}
+
 /** 画布那几个目录（不算测试）对内核的 import 只许经内核服务。 */
 export function checkCanvasKernelImports(files: readonly SourceFile[]): string[] {
   const violations: string[] = [];
   const canvasFiles = files.filter(
-    (file) => canvasDirectoryOf(file.path) !== undefined && !TEST_SOURCE_PATTERN.test(file.path),
+    (file) =>
+      (canvasDirectoryOf(file.path) !== undefined || isIslandSlot(file.path)) &&
+      !TEST_SOURCE_PATTERN.test(file.path),
   );
   for (const file of canvasFiles) {
     for (const match of file.content.matchAll(RELATIVE_IMPORT_PATTERN)) {
       const specifier = match[1] ?? '';
       const target = resolve(dirname(resolve(file.path)), specifier);
-      const inRoot = relative(resolve(CANVAS_ROOT), target);
-      const isAllowed =
-        canvasDirectoryOf(target) !== undefined || CANVAS_KERNEL_ENTRIES.has(inRoot);
-      if (!isAllowed) {
+      if (!isAllowedCanvasImport(file, target)) {
         violations.push(
           `${file.path}：'${specifier}' 是内核的东西，画布只经内核服务（useShellService）说话`,
         );

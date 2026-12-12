@@ -63,13 +63,13 @@ componentHost.mount({
 
 // 挂的一方拿到的句柄：只管露没露着和撤掉
 interface MountedComponent {
-  content(): TabContent;          // 建模型中、能显示了、建失败、各种占位
   setActive(isActive: boolean): void;
   release(how: 'closed' | 'reload'): void;   // closed：有存储的等存好再销毁；reload：直接销毁
 }
 
-// 按 id 读、等、重试在组件宿主上：打开路由、内容区的「重试」按 id 找，不经挂的一方
-componentHost.content(tabId); componentHost.whenReady(tabId); componentHost.retry(tabId);
+// 按 id 读、看活不活动、等、重试在组件宿主上：打开路由、内容区的「重试」按 id 找，不经挂的一方
+componentHost.content(tabId); componentHost.isActive(tabId);
+componentHost.whenReady(tabId); componentHost.retry(tabId);
 ```
 
 - **为什么 `mount` 回句柄，不回元素。**
@@ -85,6 +85,8 @@ componentHost.content(tabId); componentHost.whenReady(tabId); componentHost.retr
   - 存着的内容比组件新时打不开。
 
   这两样原来画布和设置各写一份，现在只在组件宿主里写一份。
+
+- **记错**：建不起来记「页签 <内容 id> 的内容建不起来（组件 <组件 id>）」，画布、设置同一句（设置原来记「设置里的卡 <组件> 建不起来」）；日志名从 `workbench`、`settings` 换成 `component-host`。
 
 - 0273 里画布在 `client-core` 那一半直接调 `ComponentHost.mount`；0274 画布搬成插件时改成经 `ctx.services.use(components)` 的门面调，那时 `mount` 才进页面侧契约。
 
@@ -111,13 +113,13 @@ componentHost.content(tabId); componentHost.whenReady(tabId); componentHost.retr
 - 弹层：`BLOCKING_POPUP`、`useDismiss`。
 - 图标画法常量：`icon-variants.ts`。
 - 卡的框和内容区：`CardBox`。
-- 浮层的选择器：`FLOATING_BAR_SELECTOR`。
 - 红绿灯那一条的让法：`clearOfControlsBand`。
-- 包门面的钩子，收门面当参数：`useAvoid(avoid, select)`、`useIsSettingsOpen(entry)`、`useSettingsEntryBadge(entry)`、`useControlsBand(window)`、`useIsReadOnly(storage)`、`useContentNotice(storage, tabId)`、`useReadyComponent(components, tabId)`、`useReadyState(components, tabId)`、`useHasAnyPlugin(components)`。内核里那几份包 `useShellService` 的钩子（`settings-entry.ts`、`useAvoid`）删掉，浮岛、设置也改用这些。
+- 包门面的钩子，收门面当参数：`useAvoid(avoid, select)`、`useIsSettingsOpen(entry)`、`useSettingsEntryBadge(entry)`、`useControlsBand(window)`、`useIsReadOnly(storage)`、`useTabNotice(storage, tabId)`、`useReadyComponent(components, tabId)`、`useReadyState(components, tabId)`、`useHasAnyPlugin(components)`。内核里那几份包 `useShellService` 的钩子（`settings-entry.ts`、`useAvoid`）删掉，浮岛、设置也改用这些。
 
 ### 画布自己的
 
-- 页签怎么显示（标题、图标、别名、卡片类型兜底）是画布的概念，`component-host/tab-display.ts` 挪进 `card/`，经 `components.model` 读。设置里的卡只要一个标题，由组件宿主给一个只按组件算的钩子。
+- 页签怎么显示（标题、图标、别名、空白页签）是画布的概念，`component-host/tab-display.ts` 挪进 `card/`，经 `components.model` 读。设置里的卡只要一个标题，由组件宿主给一个钩子（`useContentTitle`）：组件给的标题 → 指向它的卡片类型的名字 → 组件 id，跟原来一样。组件的页签回调出错「同一个页签同一个回调只记一次」挪进 client-core（`tabCallbackReporter`），两边共用。
+- 找卡片、缩放菜单从浮岛上的按钮弹出时，位置按避让区里那一条登记的框算（`canvas/bar-placement.ts`，`popoverPlacement`），不再拿浮岛 DOM 上的属性去找浮岛的元素。浮岛自己的属性名留在浮岛里，不进 ui。
 - 文案：画布用的那些拆进 `canvas/canvas-messages.ts`。
 - 弹层的 `showToast` 收「待翻译的文字」（只加不改）：`notifications.reportFailure` 是内核在渲染之外调的，拿不到此刻的界面语言，按两种语言都写好交给提示条，显示时再取。
 
@@ -125,6 +127,10 @@ componentHost.content(tabId); componentHost.whenReady(tabId); componentHost.retr
 
 - **`mount` 照原样回 `{ element, release }`**：建模型的那段画布代码在 `client-core`，不依赖 React，拿不住元素；改成 React 一侧挂了视图才 `mount`，视口外的卡就没有模型，打开请求没人接。
 - **这一份就把 `mount` 放进页面侧契约**：0273 里没有经门面调它的使用方，0274 画布变成插件时随第一个使用方进。
+
+### 版本和以后要删的
+
+- `components.hasAnyPlugin` 是这一份加、0274 删掉空画布那句提示时一起删。页面侧接口第 3 级还没发出去，0273 到 0274 之间不发版就不用涨级别；中间要是发了一版，0274 删它时抬 `minLevel`（主对话记在方案里）。
 
 ## 合进 alpha 以后
 
@@ -139,6 +145,12 @@ componentHost.content(tabId); componentHost.whenReady(tabId); componentHost.retr
 | 页签切成两半                             | `client-core/src/runtime/component-host.test.ts`：建好、打开请求交给挂它的一方（模型里再起的 fiber 也认得出）、撤掉以后认不出；同一个 id 挂两次被拒；建失败是 failed、重试再建；组件没挂上是占位、挂上了建、卸掉回到占位；露没露着先记下、建好了照着办、之后跟着暂停恢复；建好之前撤掉等的人拿到 `undefined`。`settings-contents.ts` 删了，`settings-page.test.ts` 原样过                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 视口外的卡照样有模型                     | `workbench-runtime.test.ts`「关掉页签后它的模型销毁…」「删掉画布时，它上面所有页签的模型都销毁」「只有露在屏幕上的卡的当前页签是活动的…」「没打开过的画布不建模型…切走的画布上的页签都暂停」、`open-router.test.ts`「回 opened、focused 时接收页签的模型已经建好…」、`canvas-view.test.tsx`「视口外的卡的页签模型暂停、不挂视图；镜头挪过去以后恢复…」照过                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | 四个新服务、`shortcuts` 只加不改         | `protocol/src/kernel-contracts.test.ts`：页面侧八个都只给系统插件；`shortcuts` 版本 1.1，原有两个方法不变                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| 画布五个目录对内核只剩两样               | `scripts/check-dependencies.ts` 的 `checkCanvasKernelImports`，`pnpm check:deps` 跑；`check-dependencies.test.ts`「画布只经内核服务」2 条                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 画布五个目录对内核只剩两样               | `scripts/check-dependencies.ts` 的 `checkCanvasKernelImports`，`pnpm check:deps` 跑；浮岛里的 slot 文件也查，另外只许浮岛的 slot 和样式。`check-dependencies.test.ts`「画布只经内核服务」3 条                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | 画布的文案拆开                           | `canvas/canvas-messages.ts`；类型检查通过即证明画布那几个目录里取的键都在它里面，内核的 `messages.ts` 里画布独用的键都删了                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | 合进 alpha 以后照常能用、5173 看不出变化 | 上面的单测、端到端全量、Mac 三组                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+
+一审返修（审 6b5d0d14 的意见）：
+
+- 浮岛 DOM 属性的选择器不进 ui，找卡片、缩放菜单改按避让区的框摆；「模型此刻活动没有」收成 `componentHost.isActive`，四处都调它；句柄去掉没人用的 `content()`。
+- 设置卡的标题照原来带上卡片类型那一级、回调出错只记一次；建不起来那句日志带上组件 id；存储门面统一叫 `tabNotice` / `TabNotice` / `useTabNotice`；浮岛 slot 文件也进画布边界检查。
+- 补的测试：`workbench-runtime.test.ts`「删掉画布时……」在存储写完之前断言还没销毁；`persistence.test.ts` 新加「存储整个重读时，页签旧的模型由组件宿主撤掉、销毁……」；`component-host.test.ts` 撤掉以后 `request`、`focus` 也失败，新加「不在任何组件模型里调打开」（共 7 条）；`check-dependencies.test.ts` 新加 slot 文件那条。

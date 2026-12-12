@@ -68,11 +68,10 @@ export interface MountInput {
 export type ComponentRelease = 'closed' | 'reload';
 
 /**
- * 挂上的一份内容：此刻什么样由组件宿主管，挂的一方只管露没露着和撤掉。按 id 读内容、等建好、重试在
- * {@link ComponentHost} 上：打开路由、内容区的「重试」按 id 找，不经挂的一方。
+ * 挂上的一份内容：挂的一方只管露没露着和撤掉。按 id 读内容、等建好、重试在 {@link ComponentHost} 上：打开路由、内容区的
+ * 「重试」按 id 找，不经挂的一方。
  */
 export interface MountedComponent {
-  content(): TabContent;
   /** 露着的模型恢复，没露着的暂停；模型还没建好时记下，建好了照着办。 */
   setActive(isActive: boolean): void;
   release(how: ComponentRelease): void;
@@ -135,7 +134,6 @@ export class ComponentHost {
     this.entries.set(input.tabId, entry);
     this.start(entry);
     return {
-      content: () => entry.content,
       setActive: (isActive) => this.setActive(entry, isActive),
       release: (how) => this.release(entry, how),
     };
@@ -144,6 +142,12 @@ export class ComponentHost {
   /** 这份内容此刻什么样；没挂着时是 `undefined`。 */
   content(tabId: TabId): TabContent | undefined {
     return this.entries.get(tabId)?.content;
+  }
+
+  /** 这份内容的模型此刻在跑没有（建好了、没暂停）；暂停的不挂视图。 */
+  isActive(tabId: TabId): boolean {
+    const content = this.content(tabId);
+    return content?.status === 'ready' && content.model.isActive;
   }
 
   /** 等这份内容的模型建好；建不起来、打不开、撤掉了时得到 `undefined`。 */
@@ -236,7 +240,10 @@ export class ComponentHost {
   }
 
   private fail(entry: MountEntry, loading: TabContent, error: unknown): void {
-    this.logError(`页签 ${entry.input.tabId} 的内容建不起来`, error);
+    this.logError(
+      `页签 ${entry.input.tabId} 的内容建不起来（组件 ${entry.input.componentId}）`,
+      error,
+    );
     if (this.isMounted(entry) && entry.content === loading) {
       this.setContent(entry, { status: 'failed', componentId: loading.componentId, error });
     }

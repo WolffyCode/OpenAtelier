@@ -609,6 +609,26 @@ describe('多个页面：只有一个能编辑', () => {
     await vi.waitFor(() => expect(noteText(viewer.runtime, tabId)).toEqual({ text: '第二版' }));
   });
 
+  test('存储整个重读时，页签旧的模型由组件宿主撤掉、销毁，换成按存储新建的一份（需求 0273）', async () => {
+    const shared = createShared();
+    const editor = await openPage(shared);
+    const tabId = await addNote(editor.runtime, '第一版');
+    await writeEverything(editor.page);
+    const viewer = await openPage(shared);
+    await vi.waitFor(() => expect(noteText(viewer.runtime, tabId)).toEqual({ text: '第一版' }));
+    const before = viewer.runtime.componentHost.content(tabId);
+    if (before?.status !== 'ready') {
+      throw new Error('只读页面的页签没建好');
+    }
+
+    await writeNote(editor.runtime, tabId, '第二版');
+    await writeEverything(editor.page);
+    await vi.waitFor(() => expect(noteText(viewer.runtime, tabId)).toEqual({ text: '第二版' }));
+    const after = viewer.runtime.componentHost.content(tabId);
+    expect(after?.status === 'ready' && after.model).not.toBe(before.model);
+    await expect(before.model.dispatch('peek', {})).rejects.toThrow('已经销毁');
+  });
+
   test('只读页面看得到别的页面改的画布名字和图标：画布列表跟着换', async () => {
     const shared = createShared();
     const editor = await openPage(shared);

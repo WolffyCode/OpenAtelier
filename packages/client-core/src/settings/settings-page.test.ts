@@ -18,7 +18,6 @@ import {
 } from './testing.ts';
 import { testRegistryEntryOf } from '../plugins/testing.ts';
 import { TEST_VIEW } from '../routing/testing.ts';
-import { isTabActive } from '../runtime/testing.ts';
 
 const SYSTEM = 'openatelier.settings';
 const GENERAL = 'openatelier.settings/general';
@@ -104,16 +103,16 @@ describe('设置页：打开和离开（需求 0048）', () => {
       throw new Error('画布没打开');
     }
     runtime.setVisibleCards(canvasId, [created.cardId]);
-    await vi.waitFor(() => expect(isTabActive(runtime, created.tabId)).toBe(true));
+    await vi.waitFor(() => expect(runtime.componentHost.isActive(created.tabId)).toBe(true));
     const layout = canvas.getState();
 
     await runtime.settings.open(KEYS);
-    expect(isTabActive(runtime, created.tabId)).toBe(false);
+    expect(runtime.componentHost.isActive(created.tabId)).toBe(false);
     await openFromColumn(runtime, 0, level('agent对话树'));
     expect(canvas.getState()).toBe(layout);
 
     runtime.settings.close();
-    expect(isTabActive(runtime, created.tabId)).toBe(true);
+    expect(runtime.componentHost.isActive(created.tabId)).toBe(true);
   });
 
   test('换页签时原来那个页签的卡留着、暂停', async () => {
@@ -464,7 +463,7 @@ describe('设置页：插件装上、卸掉，卡出错', () => {
     await vi.waitFor(() => expect(journal).toContain('列表 销毁'));
     await installSettings(root, { name: 'openatelier.test', components: [listComponent(journal)] });
     await vi.waitFor(() => expect(runtime.componentHost.content(contentId)?.status).toBe('ready'));
-    expect(isTabActive(runtime, contentId)).toBe(true);
+    expect(runtime.componentHost.isActive(contentId)).toBe(true);
   });
 
   test('模型建不起来只影响那一张，能重试', async () => {

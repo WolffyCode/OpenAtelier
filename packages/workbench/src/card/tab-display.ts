@@ -1,5 +1,6 @@
 import {
   describeTab,
+  tabCallbackReporter,
   tidyTabAlias,
   type CardTypeRegistryService,
   type TabDisplay,
@@ -20,9 +21,6 @@ import { useShellService } from '../shell-service.ts';
 
 const FALLBACK_ICON = 'square';
 const BLANK_TAB_ICON = 'grid';
-
-// 同一个页签的同一个回调出错只记一次：页签条每次重画都会再算一遍
-const reportedFailures = new Set<string>();
 
 /** 算页签怎么显示要的：建好的模型和组件、卡片类型（组件给不出来时顶上）、出错记到哪。 */
 export interface TabDisplaySources {
@@ -58,13 +56,7 @@ function readTabDisplay(sources: TabDisplaySources, tab: TabState, state: unknow
     state,
     alias: tab.alias,
     fallback: { title: cardType?.title ?? tab.component, icon: cardType?.icon ?? FALLBACK_ICON },
-    onError: (callbackName, error) => {
-      const key = `${tab.id}:${callbackName}`;
-      if (!reportedFailures.has(key)) {
-        reportedFailures.add(key);
-        sources.reportError(`页签 ${tab.id} 的 ${callbackName} 出错了`, error);
-      }
-    },
+    onError: tabCallbackReporter(tab.id, sources.reportError),
   });
 }
 

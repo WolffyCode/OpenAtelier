@@ -117,9 +117,8 @@ export function installTestHook(runtime: WorkbenchRuntime, sources: TestHookSour
       if (id === undefined || content === undefined) {
         return undefined;
       }
-      const isReady = content.status === 'ready';
-      const state = isReady ? content.model.getState() : undefined;
-      const isActive = isReady && content.model.isActive;
+      const state = content.status === 'ready' ? content.model.getState() : undefined;
+      const isActive = runtime.componentHost.isActive(id);
       const notice = runtime.persistence.tabNotice(id);
       return { status: content.status, state, isActive, notice };
     },

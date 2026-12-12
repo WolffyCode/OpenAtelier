@@ -13,6 +13,24 @@ export interface TabDisplay {
   readonly isDirty: boolean;
 }
 
+// 同一个页签的同一个回调出错只记一次：页签条、设置卡每次重画都会再算一遍
+const reportedCallbackFailures = new Set<string>();
+
+/** 交给 {@link describeTab} 的 `onError`：组件的页签回调出错时记一条「页签 … 的 … 出错了」，同一个页签的同一个回调只记一次。 */
+export function tabCallbackReporter(
+  tabId: string,
+  report: (message: string, error: unknown) => void,
+): (callbackName: string, error: unknown) => void {
+  return (callbackName, error) => {
+    const key = `${tabId}:${callbackName}`;
+    if (reportedCallbackFailures.has(key)) {
+      return;
+    }
+    reportedCallbackFailures.add(key);
+    report(`页签 ${tabId} 的 ${callbackName} 出错了`, error);
+  };
+}
+
 /** {@link describeTab} 的参数。 */
 export interface DescribeTabInput {
   /** 页签的组件；模型还没建好、建失败、组件没登记时是 `undefined`。 */
