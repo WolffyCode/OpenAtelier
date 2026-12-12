@@ -3,10 +3,10 @@ import type { CardId, SettingsCardWidth } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { messages } from '../messages.ts';
-import { useUi } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useOverlays } from '../overlay/overlay-store.ts';
 import { COLUMN_SELECTOR, focusInto } from './card-navigation.ts';
 import { layoutColumns, scrollLeftToShow } from './settings-geometry.ts';
+import { useSettingsRuntime } from './settings-runtime.ts';
 
 const SMOOTH: ScrollBehavior = 'smooth';
 const INSTANT: ScrollBehavior = 'instant';
@@ -91,9 +91,9 @@ export function useArrivals(
   deckRef: RefObject<HTMLDivElement | null>,
   state: SettingsPageState,
 ): void {
-  const { runtime } = useWorkbench();
+  const runtime = useSettingsRuntime();
   const text = useText(messages);
-  const showToast = useUi((ui) => ui.showToast);
+  const showToast = useOverlays((ui) => ui.showToast);
   const [arrival, setArrival] = useState<{ readonly cardId: CardId } | null>(null);
   const latestRef = useRef(state);
   useLayoutEffect(() => {

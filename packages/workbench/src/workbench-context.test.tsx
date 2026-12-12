@@ -8,7 +8,13 @@ import { useDrag } from './canvas/drag-store.ts';
 import { useReportFailure } from './command-feedback.ts';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { renderInWorkbench } from './testing.tsx';
-import { useUi } from './ui-store.ts';
+import { useCanvasRuntime } from './canvas/canvas-runtime.ts';
+import { useCanvasUi } from './canvas/canvas-ui-store.ts';
+import { useIsland } from './island/island-store.ts';
+import { useOverlays } from './overlay/overlay-store.ts';
+import { useSettingsEntry } from './settings-entry.ts';
+import { useSettingsRuntime } from './settings/settings-runtime.ts';
+import { useSettingsUiStore } from './settings/settings-ui-store.ts';
 import { useWorkbench } from './workbench-context.ts';
 
 const BREAK_LABEL = '出事';
@@ -18,7 +24,13 @@ const toast = page.getByRole('status');
 // 这些 hook 都只能在它们的 Provider 里面用；在外面用是写错了，要立刻大声报错
 const GUARDED_HOOKS: readonly { readonly name: string; readonly use: () => unknown }[] = [
   { name: 'useWorkbench', use: useWorkbench },
-  { name: 'useUi', use: () => useUi((state) => state.menu) },
+  { name: 'useOverlays', use: () => useOverlays((state) => state.menu) },
+  { name: 'useIsland', use: () => useIsland((state) => state.placement) },
+  { name: 'useCanvasUi', use: () => useCanvasUi((state) => state.focusedCardId) },
+  { name: 'useSettingsUiStore', use: useSettingsUiStore },
+  { name: 'useCanvasRuntime', use: useCanvasRuntime },
+  { name: 'useSettingsRuntime', use: useSettingsRuntime },
+  { name: 'useSettingsEntry', use: useSettingsEntry },
   { name: 'useCanvasEnvironment', use: useCanvasEnvironment },
   { name: 'useDrag', use: () => useDrag((state) => state.ghost) },
 ];

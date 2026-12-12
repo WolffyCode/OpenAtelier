@@ -1,4 +1,4 @@
-/* 设置页（需求 0048）：一排固定的卡，放不下时横着滚。卡的框是画布那一份（card.module.css） */
+/* 设置页（需求 0048）：一排固定的卡，放不下时横着滚。卡的框是内核组件宿主那一份（component-host/card-box.module.css） */
 .area {
   overflow: hidden;
 }
@@ -269,4 +269,16 @@
 }
 .minimap:hover .minimapFrame {
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--oa-fg) 85%, transparent);
+}
+/* 底部状态栏（需求 0048）：缩略图和卡数靠右排 */
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 0 6px;
+  white-space: nowrap;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+  font-variant-numeric: tabular-nums;
 }

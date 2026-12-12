@@ -2,21 +2,21 @@ import { useText } from '@openatelier/ui';
 import { useCallback, type MouseEvent } from 'react';
 import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
-import { useUi } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useOverlays } from '../overlay/overlay-store.ts';
 import { isInsideCard } from '../drag/card-element.ts';
 import { arrangeMenuEntries, useArrangeCards } from './arrange-cards.ts';
 import { areaOriginOf, useCanvasEnvironment, worldAtClient } from './canvas-environment.ts';
+import { useCanvasRuntime } from './canvas-runtime.ts';
 
 const ICON_PLUS = 'plus';
 const NEW_CARD_ENTRY_ID = 'new-card';
 
 /** 右键画布空白处：「新增卡片」（在右键点的地方新建一张空白卡片），下面是一键整理那三种（需求 0194）。 */
 export function useNewCardMenu(): (event: MouseEvent<HTMLElement>) => void {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const environment = useCanvasEnvironment();
   const text = useText(messages);
-  const openMenu = useUi((state) => state.openMenu);
+  const openMenu = useOverlays((state) => state.openMenu);
   const reportFailure = useReportFailure();
   const arrangeCards = useArrangeCards();
   return useCallback(

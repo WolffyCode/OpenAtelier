@@ -5,10 +5,10 @@ import type {
 } from '@openatelier/sdk';
 import { useDisplayText, useKeyboardSettings } from '@openatelier/ui';
 import { useMemo, useState, type KeyboardEvent } from 'react';
-import { useSettingsTabs } from '../runtime-hooks.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useSettingsTabs } from './settings-hooks.ts';
 import type { SettingsSearch } from './settings-nav.tsx';
 import { searchSettings, searchWordsOf, type SearchHit } from './settings-search.ts';
+import { useSettingsRuntime } from './settings-runtime.ts';
 
 /** 搜索框里打着的字、搜到的东西、键盘挑中了哪一项。 */
 export interface SettingsSearchSession extends SettingsSearch {
@@ -23,7 +23,7 @@ export interface SettingsSearchSession extends SettingsSearch {
 
 /** 搜到的东西，按当前语言显示；页签、搜索词变了就重新搜。 */
 function useSearchHits(words: readonly string[]): readonly SearchHit[] {
-  const { runtime } = useWorkbench();
+  const runtime = useSettingsRuntime();
   const textOf = useDisplayText();
   const systemTabs = useSettingsTabs('system');
   const componentTabs = useSettingsTabs('component');

@@ -11,8 +11,9 @@ import {
 import type { CardId, GridSize } from '@openatelier/sdk';
 import { useCallback, type PointerEvent } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
+import { beginPointerDrag } from '@openatelier/ui';
 import type { CardActions } from '../card/card-actions.ts';
-import { useTabTitleText } from '../card/tab-display.ts';
+import { useTabTitleText } from '../component-host/tab-display.ts';
 import {
   areaOriginOf,
   isInArea,
@@ -26,7 +27,6 @@ import {
   useDragStore,
   type DragState,
 } from '../canvas/drag-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import {
   headerOf,
   insertIndexAt,
@@ -35,7 +35,7 @@ import {
 } from './header-targets.ts';
 import { EdgePan } from './edge-pan.ts';
 import { HeaderDwell } from './header-dwell.ts';
-import { beginPointerDrag } from './pointer-drag.ts';
+import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 // 页签拖出来变成的新卡，指针落在它标题栏左边一点（设计第 3.2 节）
 const GRAB_OFFSET = { x: 24, y: 16 } as const;
@@ -226,7 +226,7 @@ export function useTabDrag(
   actions: CardActions,
 ): (event: PointerEvent<HTMLElement>, tab: TabState) => void {
   const environment = useCanvasEnvironment();
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const dragStore = useDragStore();
   const titleOf = useTabTitleText();
   return useCallback(

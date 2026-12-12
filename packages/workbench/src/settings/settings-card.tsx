@@ -2,12 +2,12 @@ import type { SettingsCard, SettingsColumn } from '@openatelier/client-core';
 import type { CardId, JsonValue } from '@openatelier/sdk';
 import { SettingsNextProvider, useDisplayText } from '@openatelier/ui';
 import { useCallback, type ReactNode } from 'react';
-import { CardBox } from '../card/card-box.tsx';
-import { TabContentView } from '../card/tab-content.tsx';
-import { useTabDisplay } from '../card/tab-display.ts';
-import { useSettingsState } from '../runtime-hooks.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { CardBox } from '../component-host/card-box.tsx';
+import { TabContentView } from '../component-host/tab-content.tsx';
+import { useTabDisplay } from '../component-host/tab-display.ts';
+import { useSettingsState } from './settings-hooks.ts';
 import styles from './settings.module.css';
+import { useSettingsRuntime } from './settings-runtime.ts';
 
 const CARD_ROLE = 'group';
 // 设置的卡不在画布的格子上，没有列数行数
@@ -20,7 +20,7 @@ function SettingsCardView(props: {
   readonly onFocus: (cardId: CardId) => void;
 }): ReactNode {
   const { card, isFocused, onFocus } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useSettingsRuntime();
   const display = useDisplayText();
   const { title } = useTabDisplay({ ...card, id: card.contentId, kind: CONTENT_TAB });
   const { columns } = useSettingsState();

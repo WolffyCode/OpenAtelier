@@ -37,16 +37,21 @@ import {
   type PlatformCapabilities,
   type TabId,
 } from '@openatelier/sdk';
-import { LocaleProvider, TextArea, useModelState, webView, type ViewProps } from '@openatelier/ui';
+import {
+  LocaleProvider,
+  REDUCED_MOTION_QUERY,
+  TextArea,
+  useModelState,
+  webView,
+  type ViewProps,
+} from '@openatelier/ui';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, onTestFinished, vi } from 'vitest';
 import { locators, page, type Locator } from 'vitest/browser';
 import type { AppUpdateEntry } from './app-update/app-update-context.ts';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
-import { REDUCED_MOTION_QUERY } from './motion.ts';
-import { createUiStore, UiStoreContext } from './ui-store.ts';
-import { WorkbenchContext } from './workbench-context.ts';
+import { createWorkbenchStores, WorkbenchProviders } from './workbench-providers.tsx';
 import { Workbench } from './workbench.tsx';
 
 // 只给 workbench 自己的组件测试用：一个最小的便签组件、一个起好运行时并挂上界面的工具
@@ -222,11 +227,13 @@ export async function renderInWorkbench(
   const runtime = options.runtime ?? (await startTestRuntime());
   const rendered = await renderIntoContainer(
     <LocaleProvider locale={options.locale ?? 'zh-CN'}>
-      <WorkbenchContext value={{ runtime, platform: NO_CAPABILITIES }}>
-        <UiStoreContext value={createUiStore()}>
-          <WorkbenchShortcuts keyboard={MAC_KEYBOARD}>{children}</WorkbenchShortcuts>
-        </UiStoreContext>
-      </WorkbenchContext>
+      <WorkbenchProviders
+        runtime={runtime}
+        platform={NO_CAPABILITIES}
+        stores={createWorkbenchStores()}
+      >
+        <WorkbenchShortcuts keyboard={MAC_KEYBOARD}>{children}</WorkbenchShortcuts>
+      </WorkbenchProviders>
     </LocaleProvider>,
   );
   return { runtime, ...rendered };

@@ -1,6 +1,6 @@
 import type { SettingsColumn, SettingsPageState } from '@openatelier/client-core';
 import type { CardId, SettingsCardWidth, SettingsDestination } from '@openatelier/sdk';
-import { joinClassNames, useText } from '@openatelier/ui';
+import { joinClassNames, useElementSize, useText } from '@openatelier/ui';
 import {
   useCallback,
   useEffect,
@@ -10,13 +10,10 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { useElementSize } from '../canvas/canvas-hooks.ts';
 import { useDeckWheel } from './wheel-owner.ts';
 import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
-import { useSettingsState } from '../runtime-hooks.ts';
-import { useUiStore } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useSettingsState } from './settings-hooks.ts';
 import { handleArrowKey } from './card-navigation.ts';
 import { SettingsColumnView } from './settings-card.tsx';
 import { layoutColumns, NAV_WIDTH, RESULTS_WIDTHS, type ColumnBox } from './settings-geometry.ts';
@@ -27,6 +24,8 @@ import { SettingsStatusBar } from './settings-status.tsx';
 import styles from './settings.module.css';
 import { focusLastColumn, revealFocusedColumn, useArrivals, widthsOf } from './use-arrivals.ts';
 import { useSettingsSearch, type SettingsSearchSession } from './use-settings-search.ts';
+import { useSettingsUiStore } from './settings-ui-store.ts';
+import { useSettingsRuntime } from './settings-runtime.ts';
 
 const REGION_ROLE = 'region';
 
@@ -122,7 +121,7 @@ function useStepOut(
   search: SettingsSearchSession,
   followFocus: (following: FocusFollowing) => void,
 ): void {
-  const { runtime } = useWorkbench();
+  const runtime = useSettingsRuntime();
   const { query, setQuery } = search;
   useEscapeToStepOut(() => {
     if (query !== '') {
@@ -139,12 +138,12 @@ function useStepOut(
 
 /** 用键盘打开的设置，光标直接放进搜索框；点图标打开的不动。 */
 function useSearchFocusOnEntry(focusSearch: () => void): void {
-  const ui = useUiStore();
+  const ui = useSettingsUiStore();
   useEffect(() => {
-    const { isSettingsSearchExpected, forgetSettingsSearch } = ui.getState();
-    if (isSettingsSearchExpected) {
+    const { isSearchExpected, forgetSearch } = ui.getState();
+    if (isSearchExpected) {
       focusSearch();
-      forgetSettingsSearch();
+      forgetSearch();
     }
   }, [ui, focusSearch]);
 }
@@ -157,7 +156,7 @@ export function SettingsPage(props: {
   readonly areaClassName: string | undefined;
   readonly statusClassName: string | undefined;
 }): ReactNode {
-  const { runtime } = useWorkbench();
+  const runtime = useSettingsRuntime();
   const text = useText(messages);
   const reportFailure = useReportFailure();
   const state = useSettingsState();

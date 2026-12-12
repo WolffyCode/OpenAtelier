@@ -5,20 +5,19 @@ import {
   type JumpFeature,
   type OpensLookup,
   type TabState,
-  type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import { formatMessage, type DisplayText, type TabId } from '@openatelier/sdk';
 import { useDisplayText, useText } from '@openatelier/ui';
-import { currentTabState, readTabDisplay } from '../card/tab-display.ts';
+import { currentTabState, readTabDisplay } from '../component-host/tab-display.ts';
 import { messages } from '../messages.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import { canvasKindsOf } from './link-choice.ts';
+import { useCanvasRuntime, type CanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 /** 一个页签有这么多种功能时，提到它的功能要写功能名；只有一种时只写页签名。 */
 const MANY_KINDS = 2;
 
 /** 按组件 id 取它的 `opens`。 */
-export function opensLookupOf(runtime: WorkbenchRuntime): OpensLookup {
+export function opensLookupOf(runtime: CanvasRuntime): OpensLookup {
   return (componentId) => runtime.components.get(componentId)?.opens;
 }
 
@@ -29,7 +28,7 @@ export function tabOf(state: CanvasState, tabId: TabId): TabState | undefined {
 
 // 打开的一方在 opens 里给这种场景写的说法（需求 0152）：同一个场景在不同页签里是不同的动作（点开对话、分叉对话）
 function openerSaysOf(
-  runtime: WorkbenchRuntime,
+  runtime: CanvasRuntime,
   opener: TabState | undefined,
   kind: string,
 ): DisplayText | undefined {
@@ -44,7 +43,7 @@ function openerSaysOf(
  * 里写的说法 → 接收它的组件的名字 → 那个组件的卡片类型的名字 →「打开别的内容」。场景 id 是给程序看的，绝不显示。
  */
 export function kindTitle(
-  runtime: WorkbenchRuntime,
+  runtime: CanvasRuntime,
   opener: TabState | undefined,
   kind: string,
 ): DisplayText {
@@ -61,7 +60,7 @@ export function kindTitle(
 }
 
 /** 一张卡叫什么：它当前页签的标题（关卡确认里用）。 */
-export function cardTitle(runtime: WorkbenchRuntime, card: CardState): DisplayText {
+export function cardTitle(runtime: CanvasRuntime, card: CardState): DisplayText {
   const active = card.tabs.find((tab) => tab.id === card.activeTabId) ?? card.tabs[0];
   return active === undefined
     ? ''
@@ -77,7 +76,7 @@ export interface TabLook {
 
 /** 按当前语言取页签的标题和图标。 */
 export function useTabLook(): (tab: TabState) => TabLook {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const display = useDisplayText();
   return (tab) => {
     const shown = readTabDisplay(runtime, tab, currentTabState(runtime, tab));
@@ -87,7 +86,7 @@ export function useTabLook(): (tab: TabState) => TabLook {
 }
 
 /** 这个页签在画布上会打开几种东西。 */
-export function kindCountOf(runtime: WorkbenchRuntime, tab: TabState): number {
+export function kindCountOf(runtime: CanvasRuntime, tab: TabState): number {
   if (tab.kind !== 'content') {
     return 0;
   }
@@ -95,7 +94,7 @@ export function kindCountOf(runtime: WorkbenchRuntime, tab: TabState): number {
 }
 
 /** 这个页签提到自己的功能时要不要写功能名（有两种以上功能）。 */
-export function hasManyKinds(runtime: WorkbenchRuntime, tab: TabState): boolean {
+export function hasManyKinds(runtime: CanvasRuntime, tab: TabState): boolean {
   return kindCountOf(runtime, tab) >= MANY_KINDS;
 }
 
@@ -104,7 +103,7 @@ export function hasManyKinds(runtime: WorkbenchRuntime, tab: TabState): boolean 
  * 页签已经不在了时是空的。
  */
 export function useFeatureRef(state: CanvasState): (feature: JumpFeature) => string {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const text = useText(messages);
   const display = useDisplayText();
   const look = useTabLook();

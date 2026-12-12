@@ -1,17 +1,14 @@
+import { type Edge } from '@openatelier/ui';
 import { readLocalPref, writeLocalPref, type ReportPrefError } from '../local-prefs.ts';
-import {
-  DEFAULT_ISLAND_PLACEMENT,
-  type IslandEdge,
-  type IslandPlacement,
-} from './island-geometry.ts';
+import { DEFAULT_ISLAND_PLACEMENT, type IslandPlacement } from './island-geometry.ts';
 
 // 浮岛停在哪记在这台电脑上，所有画布共用（设计第 10.2 节）
 const PLACEMENT_PREF = 'island-placement';
-const EDGES: ReadonlySet<string> = new Set<IslandEdge>(['top', 'bottom', 'left', 'right']);
+const EDGES: ReadonlySet<string> = new Set<Edge>(['top', 'bottom', 'left', 'right']);
 const MIN_RATIO = 0;
 const MAX_RATIO = 1;
 
-function isIslandEdge(value: unknown): value is IslandEdge {
+function isIslandEdge(value: unknown): value is Edge {
   return typeof value === 'string' && EDGES.has(value);
 }
 

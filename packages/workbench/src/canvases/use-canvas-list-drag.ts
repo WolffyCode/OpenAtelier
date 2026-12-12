@@ -1,6 +1,6 @@
+import { beginPointerDrag } from '@openatelier/ui';
 import type { CanvasId } from '@openatelier/sdk';
 import { useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { beginPointerDrag } from '../drag/pointer-drag.ts';
 
 /** 松手后落在哪：去掉被拖的那张之后的第几个位置，以及插入线在列表内容里的纵坐标。 */
 interface DropSlot {

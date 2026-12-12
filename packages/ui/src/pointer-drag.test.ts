@@ -1,6 +1,18 @@
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
-import { firePointer, type Point } from '../pointer-testing.ts';
 import { beginPointerDrag, type DragHandlers } from './pointer-drag.ts';
+
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+// Chromium 里鼠标的指针 id 是 1：合成事件用它，setPointerCapture 才不报错
+const MOUSE_POINTER_ID = 1;
+
+function firePointer(type: string, target: EventTarget, point: Point): void {
+  const init = { bubbles: true, pointerId: MOUSE_POINTER_ID, isPrimary: true, button: 0 };
+  target.dispatchEvent(new PointerEvent(type, { ...init, clientX: point.x, clientY: point.y }));
+}
 
 // 产品代码里的阈值，没有导出，照它写死
 const DRAG_THRESHOLD_PX = 4;

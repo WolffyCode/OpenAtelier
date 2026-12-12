@@ -1,18 +1,27 @@
 import { cardsByRecentUse, type CanvasState, type CardState } from '@openatelier/client-core';
-import { Icon, shortcutPopupProps, useDisplayText, useText } from '@openatelier/ui';
+import {
+  type Edge,
+  Icon,
+  type PlaceMenu,
+  placeFromBar,
+  type PopoverPresence,
+  shortcutPopupProps,
+  useDisplayText,
+  usePlacedPopover,
+  usePopoverPresence,
+  useShrinkIntoEdge,
+  useText,
+} from '@openatelier/ui';
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useCardActions } from '../card/card-actions.ts';
-import { readTabDisplay, currentTabState } from '../card/tab-display.ts';
-import { FIND_CARDS_BUTTON_SELECTOR } from '../island/canvas-island-controls.tsx';
-import { placeFromIslandButton } from '../island/place-from-island.ts';
-import { usePlacedFromIsland, useShrinkIntoIsland } from '../island/use-island-popover.ts';
-import { useIslandPresence, type IslandPresence } from '../island/use-island-presence.ts';
+import { readTabDisplay, currentTabState } from '../component-host/tab-display.ts';
 import { messages } from '../messages.ts';
-import { useUi } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useCanvasUi } from './canvas-ui-store.ts';
+import { FLOATING_BAR_SELECTOR, useOverlays } from '../overlay/overlay-store.ts';
 import { useCanvasEnvironment } from './canvas-environment.ts';
 import styles from './card-finder.module.css';
 import { revealCard } from './reveal-card.ts';
+import { useCanvasRuntime } from './canvas-runtime.ts';
 
 // 第一行是此刻选中的那张，默认选第二行：⌘E ↩ 就是回到上一张（设计第 3.3 节）
 const PREVIOUS_CARD_ROW = 1;
@@ -20,6 +29,19 @@ const ROW_ICON_SIZE = 14;
 const LISTBOX_ROLE = 'listbox';
 const OPTION_ROLE = 'option';
 const DIALOG_ROLE = 'dialog';
+/** 浮岛上找卡片的按钮：找卡片的面板从它那里长出来。 */
+const FIND_CARDS_BUTTON_SELECTOR = '[data-find-cards]';
+
+/**
+ * 找卡片的面板从浮岛上的放大镜那里弹出：弹出时才去找按钮和它所在的那一条，找不到就放在窗口左上角。⌘E 打开的也从这里出来。
+ */
+function placeFromFindCardsButton(edge: Edge): PlaceMenu {
+  return (popup) => {
+    const button = document.querySelector(FIND_CARDS_BUTTON_SELECTOR);
+    const bar = button?.closest(FLOATING_BAR_SELECTOR) ?? null;
+    return placeFromBar(bar, button, edge)(popup);
+  };
+}
 
 /** 清单里的一行：哪张卡，写什么（当前页签的名字和图标、卡片类型）。 */
 interface FinderRow {
@@ -31,9 +53,9 @@ interface FinderRow {
 
 /** 这张画布上的卡，最近用过的在前，每张写当前页签的名字和卡片类型。 */
 function useFinderRows(state: CanvasState): FinderRow[] {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const display = useDisplayText();
-  const recent = useUi((ui) => ui.recentCardIds);
+  const recent = useCanvasUi((ui) => ui.recentCardIds);
   return useMemo(
     () =>
       cardsByRecentUse(state.cards, recent).flatMap((card) => {
@@ -136,12 +158,12 @@ function FinderOptions(props: {
  */
 function CardFinderPanel(props: {
   readonly state: CanvasState;
-  readonly presence: IslandPresence;
+  readonly presence: PopoverPresence;
 }): ReactNode {
   const text = useText(messages);
   const environment = useCanvasEnvironment();
   const actions = useCardActions();
-  const close = useUi((ui) => ui.closeCardFinder);
+  const close = useCanvasUi((ui) => ui.closeCardFinder);
   const rows = useFinderRows(props.state);
   const [query, setQuery] = useState('');
   const [hot, setHot] = useState(PREVIOUS_CARD_ROW);
@@ -157,13 +179,13 @@ function CardFinderPanel(props: {
   };
   const onKeyDown = useFinderKeys({ matched, hotIndex, setHot, go, close });
   const panelRef = useRef<HTMLDivElement>(null);
-  const edge = useUi((ui) => ui.islandPlacement.edge);
-  const position = usePlacedFromIsland(panelRef, {
+  const edge = useOverlays((overlays) => overlays.floatingBar.edge);
+  const position = usePlacedPopover(panelRef, {
     edge,
-    place: placeFromIslandButton(FIND_CARDS_BUTTON_SELECTOR, edge),
+    place: placeFromFindCardsButton(edge),
   });
   const { isClosing, onExited } = props.presence;
-  useShrinkIntoIsland(panelRef, { edge, isClosing, onExited });
+  useShrinkIntoEdge(panelRef, { edge, isClosing, onExited });
   return (
     <div
       ref={panelRef}
@@ -197,8 +219,8 @@ function CardFinderPanel(props: {
 
 /** 找卡片的面板：开着才画（⌘E 开，见 canvas-shortcuts.tsx；或者点浮岛上的放大镜），收起时先缩回放大镜那里再拿掉。 */
 export function CardFinder(props: { readonly state: CanvasState }): ReactNode {
-  const isOpen = useUi((ui) => ui.isCardFinderOpen);
-  const presence = useIslandPresence(isOpen);
+  const isOpen = useCanvasUi((ui) => ui.isCardFinderOpen);
+  const presence = usePopoverPresence(isOpen);
   if (!presence.isMounted) {
     return null;
   }

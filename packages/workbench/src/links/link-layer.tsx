@@ -4,7 +4,6 @@ import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { areaBoxOf, useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { messages } from '../messages.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import { useLinkActions } from './link-actions.ts';
 import { linkColor } from './link-colors.ts';
 import { kindTitle, opensLookupOf, tabOf, useFeatureRef } from './link-display.ts';
@@ -14,6 +13,7 @@ import { useLinks, type Arrival, type LinkUiState } from './link-store.ts';
 import { linkViewsOf, panelTabIds, type LinkView } from './link-views.ts';
 import styles from './links.module.css';
 import { useFrameLoop } from './use-frame-loop.ts';
+import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 const LABEL_ICON_SIZE = 12;
 const OUTLINE_PAD = 2;
@@ -100,7 +100,7 @@ function Lines(props: { readonly drawing: Drawing }): ReactNode {
 }
 
 function Labels(props: { readonly drawing: Drawing; readonly state: CanvasState }): ReactNode {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const text = useText(messages);
   const display = useDisplayText();
   return props.drawing.lines
@@ -234,7 +234,7 @@ function markedTabIds(marks: PanelMarkIds, arrival: Arrival | null): TabId[] {
  */
 export function LinkLayer(props: { readonly state: CanvasState }): ReactNode {
   const { state } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const ui = useLinks((linkState) => linkState);
   const opensOf = useMemo(() => opensLookupOf(runtime), [runtime]);
   const views = linkViewsOf(state, ui, opensOf);

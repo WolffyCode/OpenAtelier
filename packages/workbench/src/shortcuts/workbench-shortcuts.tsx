@@ -4,11 +4,11 @@ import {
   type ShortcutBinding,
   type ShortcutScope,
 } from '@openatelier/sdk';
-import { ShortcutRoot, type CollectScopes } from '@openatelier/ui';
+import { type CollectScopes, isPointerDragging, ShortcutRoot } from '@openatelier/ui';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { isPointerDragging } from '../drag/pointer-drag.ts';
-import { useUiStore } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useIslandStore } from '../island/island-store.ts';
+import { useOverlayStore } from '../overlay/overlay-store.ts';
+import { useSettingsEntry } from '../settings-entry.ts';
 import { shellBinding } from './shell-bindings.ts';
 
 // 工作台的快捷键分层（需求 0045），从里到外：外壳的菜单、确认框、拖动中 → 页签里组件画的弹层 → 焦点所在的卡当前页签的
@@ -49,22 +49,18 @@ export function WorkbenchShortcuts(props: {
   readonly onRecordingChange?: ((isRecording: boolean) => void) | undefined;
   readonly children: ReactNode;
 }): ReactNode {
-  const { runtime } = useWorkbench();
-  const ui = useUiStore();
+  const settings = useSettingsEntry();
+  const overlays = useOverlayStore();
+  const island = useIslandStore();
   const [pageScopes] = useState(createSlot);
   const { overrides } = props.keyboard;
-  const toggleSettings = useCallback(() => {
-    if (!runtime.settings.getState().isOpen) {
-      ui.getState().expectSettingsSearch();
-    }
-    runtime.settings.toggle();
-  }, [runtime, ui]);
+  const toggleSettings = useCallback(() => settings.toggle({ isFromKeyboard: true }), [settings]);
   // 设置开着时 ⌘\ 被截下、不做事（设置界面重新设计第 6 节）：开之前收成圆点的，开着时还是圆点
   const toggleIslandCollapsed = useCallback(() => {
-    if (!runtime.settings.getState().isOpen) {
-      ui.getState().toggleIslandCollapsed();
+    if (!settings.isOpen()) {
+      island.getState().toggleCollapsed();
     }
-  }, [runtime, ui]);
+  }, [settings, island]);
   const collectScopes = useCallback<CollectScopes>(
     (target, scopeOf) => {
       const outermost: ShortcutScope = {
@@ -77,11 +73,11 @@ export function WorkbenchShortcuts(props: {
         ],
       };
       const page = [...(pageScopes.get()?.(target, scopeOf) ?? []), outermost];
-      const { menu, confirmation } = ui.getState();
+      const { menu, confirmation } = overlays.getState();
       const isShellBusy = menu !== null || confirmation !== null || isPointerDragging();
       return isShellBusy ? [BLOCKING_POPUP, ...page] : page;
     },
-    [ui, pageScopes, overrides, toggleSettings, toggleIslandCollapsed],
+    [overlays, pageScopes, overrides, toggleSettings, toggleIslandCollapsed],
   );
   return (
     <ShortcutRoot

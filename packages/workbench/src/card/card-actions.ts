@@ -1,4 +1,4 @@
-import type { CanvasState, CardState, TabState, WorkbenchRuntime } from '@openatelier/client-core';
+import type { CanvasState, CardState, TabState } from '@openatelier/client-core';
 import { formatMessage, type CardId, type DisplayText, type TabId } from '@openatelier/sdk';
 import { useDisplayText, useText } from '@openatelier/ui';
 import { useMemo } from 'react';
@@ -7,9 +7,10 @@ import { revealCard } from '../canvas/reveal-card.ts';
 import { useReportFailure } from '../command-feedback.ts';
 import { linkedCloseRequest } from '../links/close-confirmation.ts';
 import { messages } from '../messages.ts';
-import { useUi, type ConfirmRequest } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
-import { currentTabState, readTabDisplay } from './tab-display.ts';
+import { type ConfirmRequest, useOverlays } from '../overlay/overlay-store.ts';
+import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
+import { currentTabState, readTabDisplay } from '../component-host/tab-display.ts';
+import { useCanvasRuntime, type CanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 /** 卡片标题栏上的操作；改布局的都是画布模型的命令，失败了给一条提示。 */
 export interface CardActions {
@@ -37,7 +38,7 @@ export interface CardActions {
 }
 
 interface ActionDependencies {
-  readonly runtime: WorkbenchRuntime;
+  readonly runtime: CanvasRuntime;
   readonly environment: CanvasEnvironment;
   readonly text: Readonly<Record<keyof ReturnType<typeof messages.pick>, string>>;
   readonly display: (text: DisplayText) => string;
@@ -177,13 +178,13 @@ function createCardActions(dependencies: ActionDependencies): CardActions {
 
 /** 卡片标题栏上的操作。关有未保存改动的页签前先确认。 */
 export function useCardActions(): CardActions {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const environment = useCanvasEnvironment();
   const text = useText(messages);
   const display = useDisplayText();
-  const askToConfirm = useUi((state) => state.askToConfirm);
-  const startRenaming = useUi((state) => state.startRenaming);
-  const focusCard = useUi((state) => state.focusCard);
+  const askToConfirm = useOverlays((state) => state.askToConfirm);
+  const startRenaming = useCanvasUi((state) => state.startRenaming);
+  const focusCard = useCanvasUi((state) => state.focusCard);
   const reportFailure = useReportFailure();
   return useMemo(
     () =>

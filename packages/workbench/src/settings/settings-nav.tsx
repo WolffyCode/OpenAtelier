@@ -12,7 +12,7 @@ import {
 } from '@openatelier/ui';
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import { messages } from '../messages.ts';
-import { useSettingsTabBadge, useSettingsTabs } from '../runtime-hooks.ts';
+import { useSettingsTabBadge, useSettingsTabs } from './settings-hooks.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import styles from './settings.module.css';
 

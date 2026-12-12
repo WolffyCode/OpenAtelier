@@ -5,7 +5,7 @@ import type { StoreApi } from 'zustand/vanilla';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { renderInWorkbench } from '../testing.tsx';
-import { useUiStore, type UiState } from '../ui-store.ts';
+import { useCanvasUiStore, type CanvasUiState } from '../canvas/canvas-ui-store.ts';
 import type { CardActions } from './card-actions.ts';
 import { TabName } from './tab-name.tsx';
 
@@ -54,8 +54,10 @@ function fakeActions() {
 }
 
 // 拿到这次渲染用的界面临时状态，好从外面开始改名（菜单项归联动那边）
-function StoreProbe(props: { readonly onStore: (store: StoreApi<UiState>) => void }): ReactNode {
-  props.onStore(useUiStore());
+function StoreProbe(props: {
+  readonly onStore: (store: StoreApi<CanvasUiState>) => void;
+}): ReactNode {
+  props.onStore(useCanvasUiStore());
   return null;
 }
 
@@ -79,7 +81,7 @@ function HomeOf(props: { readonly home: NameHome; readonly children: ReactNode }
 
 async function renderName(tabDisplay: TabDisplay, home: NameHome = 'tab') {
   const { actions, renameTab } = fakeActions();
-  let uiStore: StoreApi<UiState> | undefined;
+  let uiStore: StoreApi<CanvasUiState> | undefined;
   const rendered = await renderInWorkbench(
     <>
       <StoreProbe

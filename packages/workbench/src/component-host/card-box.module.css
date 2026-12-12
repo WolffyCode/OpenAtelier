@@ -1,0 +1,46 @@
+/* 内核挂组件的框（需求 0263 从画布的 card.module.css 挪出来）：框和内容区、组件起不来时的占位。画布的卡、设置的卡都用它，
+   画布那边按 data-card-inner、data-card-body 在外面加选中、拖动、缩放档的样子 */
+.inner {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--oa-island);
+  border: 1px solid var(--oa-card-border);
+  border-radius: 9px;
+  overflow: hidden;
+  container-type: inline-size;
+}
+/* 框外面那个元素有焦点：设置的卡这样标 */
+[data-focused='true'] > .inner {
+  border-color: var(--oa-outline);
+}
+/* 内容区里的字默认能用鼠标选、能拷贝（需求 0077）；外壳的边框、标题栏照旧不能选（.window 上的 user-select: none）。
+   组件里不想被选的（树的行、按钮）自己设回 none */
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  user-select: text;
+}
+.notice {
+  margin: auto;
+  padding: 14px;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-base);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.noticeDetail {
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-sm);
+  color: var(--oa-fg-xmuted);
+}

@@ -5,21 +5,28 @@ import {
   SHELL_SHORTCUTS,
   type CanvasId,
 } from '@openatelier/sdk';
-import { Icon, useModelState, useText, type PlaceMenu } from '@openatelier/ui';
+import {
+  type Edge,
+  Icon,
+  type PlaceMenu,
+  useModelState,
+  usePlacedPopover,
+  useShrinkIntoEdge,
+  useText,
+} from '@openatelier/ui';
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
-import type { IslandEdge } from '../island/island-geometry.ts';
-import { usePlacedFromIsland, useShrinkIntoIsland } from '../island/use-island-popover.ts';
 import { messages } from '../messages.ts';
-import { CANVAS_SWITCH_SHORTCUTS } from '../shortcuts/canvas-switch.ts';
+import { CANVAS_SWITCH_SHORTCUTS } from '../canvas/canvas-switch.ts';
 import { useShortcutLabeler } from '../shortcuts/shell-bindings.ts';
-import { useUi, useUiStore } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useOverlayStore } from '../overlay/overlay-store.ts';
+import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { useCanvasCommands, useCanvasDeletion } from './canvas-actions.ts';
 import { unusedCanvasIcon } from './canvas-icons.ts';
 import styles from './canvas-list.module.css';
 import { useCanvasMenu } from './canvas-menu.ts';
 import { CanvasTile } from './canvas-tile.tsx';
 import { useCanvasListDrag, type CanvasListDrag } from './use-canvas-list-drag.ts';
+import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 const DIALOG_ROLE = 'dialog';
 const MENU_SELECTOR = '[role="menu"]';
@@ -36,7 +43,7 @@ const POSITION_KEYS = CANVAS_SWITCH_SHORTCUTS.length - 1;
 /** {@link CanvasList} 的参数。 */
 export interface CanvasListProps {
   /** 浮岛贴着的那条边：列表从那一侧长出来。 */
-  readonly edge: IslandEdge;
+  readonly edge: Edge;
   readonly place: PlaceMenu;
   /** 点开列表的那个按钮：在它上面按下不算点在列表外面，由它自己开关。 */
   readonly openerRef: RefObject<HTMLElement | null>;
@@ -74,7 +81,7 @@ function CanvasRow(props: {
 }): ReactNode {
   const { canvas, events } = props;
   const text = useText(messages);
-  const isHinted = useUi((state) => state.hintedCanvasIds.has(canvas.id));
+  const isHinted = useCanvasUi((state) => state.hintedCanvasIds.has(canvas.id));
   return (
     <div
       className={styles.row}
@@ -159,7 +166,7 @@ function useDismissList(
   openerRef: RefObject<HTMLElement | null>,
   onClose: () => void,
 ): void {
-  const ui = useUiStore();
+  const ui = useOverlayStore();
   useEffect(() => {
     const isInside = (target: EventTarget | null): boolean => {
       if (!(target instanceof Node)) {
@@ -198,7 +205,7 @@ function useDismissList(
  */
 export function CanvasList(props: CanvasListProps): ReactNode {
   const { onClose, onEdit } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const text = useText(messages);
   const commands = useCanvasCommands();
   const { canvases, activeCanvasId } = useModelState(runtime.canvasList);
@@ -208,8 +215,8 @@ export function CanvasList(props: CanvasListProps): ReactNode {
   const openCanvasMenu = useCanvasMenu((canvasId) => onEdit(canvasId, false));
   const { cardCountOf } = useCanvasDeletion();
   const keyLabelOf = useSwitchKeyLabels(canvases.length);
-  const position = usePlacedFromIsland(listRef, props);
-  useShrinkIntoIsland(listRef, props);
+  const position = usePlacedPopover(listRef, props);
+  useShrinkIntoEdge(listRef, props);
   useDismissList(listRef, props.openerRef, onClose);
   const events: CanvasRowEvents = {
     onActivate: (canvasId) => {

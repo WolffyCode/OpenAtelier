@@ -1,7 +1,6 @@
-import { PopupMenu } from '@openatelier/ui';
+import { playEdgePopover, PopupMenu } from '@openatelier/ui';
 import { useRef, type ReactNode } from 'react';
-import { playIslandPopover } from '../island/island-motion.ts';
-import { useUi, useUiStore, type MenuRequest } from '../ui-store.ts';
+import { type MenuRequest, useOverlayStore, useOverlays } from './overlay-store.ts';
 
 /**
  * 从浮岛弹出的菜单开的时候从浮岛长出来、关的时候缩回去（需求 0196）。关：先让菜单不接操作、播完缩回去，
@@ -12,7 +11,7 @@ function useIslandMenuMotion(menu: MenuRequest): {
   readonly close: () => void;
   readonly isClosing: () => boolean;
 } {
-  const ui = useUiStore();
+  const ui = useOverlayStore();
   const elementRef = useRef<HTMLElement | null>(null);
   const isClosingRef = useRef(false);
   const edge = menu.growFromEdge;
@@ -24,7 +23,7 @@ function useIslandMenuMotion(menu: MenuRequest): {
   const onOpened = (element: HTMLElement): void => {
     elementRef.current = element;
     if (edge !== undefined) {
-      playIslandPopover(element, edge, true);
+      playEdgePopover(element, edge, true);
     }
   };
   const close = (): void => {
@@ -38,7 +37,7 @@ function useIslandMenuMotion(menu: MenuRequest): {
       return;
     }
     element.inert = true;
-    playIslandPopover(element, edge, false).addEventListener('finish', closeNow);
+    playEdgePopover(element, edge, false).addEventListener('finish', closeNow);
   };
   return { onOpened, close, isClosing: () => isClosingRef.current };
 }
@@ -87,7 +86,7 @@ function menuKey(menu: MenuRequest): number {
 
 /** 外壳的菜单（右键菜单、「⋯」、浮岛上的菜单）：同一时间最多一个，内容由打开它的地方给，由公共的弹出菜单画（需求 0075）。 */
 export function ContextMenu(): ReactNode {
-  const menu = useUi((state) => state.menu);
+  const menu = useOverlays((state) => state.menu);
   if (menu === null) {
     return null;
   }

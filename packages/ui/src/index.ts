@@ -6,9 +6,26 @@ export {
   TextInput,
   type ButtonVariant,
 } from './controls.tsx';
+export {
+  isVerticalEdge,
+  placeFromBar,
+  playEdgePopover,
+  popoverPlacement,
+  type Box,
+  type Edge,
+} from './edge-popover.ts';
 export { RenderErrorBoundary, type RenderErrorBoundaryProps } from './error-boundary.tsx';
 export { LocaleProvider, useDisplayText, useLocale, useText } from './i18n.tsx';
 export { hasIcon, Icon } from './icons.tsx';
+export { MOTION_EASING, prefersReducedMotion, REDUCED_MOTION_QUERY } from './motion.ts';
+export {
+  beginPointerDrag,
+  isPointerDragging,
+  MIDDLE_BUTTON,
+  PRIMARY_BUTTON,
+  type DragHandlers,
+  type PointerDown,
+} from './pointer-drag.ts';
 export { PopupMenu, type PlaceMenu, type PopupMenuEntry } from './popup-menu.tsx';
 export { subtleScrollbar } from './scrollbar.ts';
 export {
@@ -53,6 +70,13 @@ export {
   type CollectScopes,
 } from './shortcuts.tsx';
 export { cardColorValue, themeTokens, type ThemeTokens } from './theme.ts';
+export {
+  usePlacedPopover,
+  usePopoverPresence,
+  useShrinkIntoEdge,
+  type PopoverPresence,
+} from './use-edge-popover.ts';
+export { useElementSize } from './use-element-size.ts';
 export { useModelState } from './use-model-state.ts';
 export { VersionTag } from './version-tag.tsx';
 export { webView, webViewComponentOf, type ContentSize, type ViewProps } from './web-view.ts';

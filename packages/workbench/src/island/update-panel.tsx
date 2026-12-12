@@ -1,15 +1,21 @@
 import { changesSince, WORKBENCH_STORAGE_VERSION } from '@openatelier/client-core';
 import { willClearCanvas, type AppInstallResult, type AppUpdateState } from '@openatelier/protocol';
 import { formatMessage, relativeTimeOf, type RelativeTime } from '@openatelier/sdk';
-import { Button, useText, type ButtonVariant, type PlaceMenu } from '@openatelier/ui';
+import {
+  Button,
+  type ButtonVariant,
+  type Edge,
+  type PlaceMenu,
+  usePlacedPopover,
+  useShrinkIntoEdge,
+  useText,
+} from '@openatelier/ui';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { AppUpdateActions, AppUpdateEntry } from '../app-update/app-update-context.ts';
 import { confirmationLines, updateMessages, type UpdateText } from '../app-update/update-text.ts';
 import { useDismiss } from '../overlay/use-dismiss.ts';
 import { useWorkbench } from '../workbench-context.ts';
-import type { IslandEdge } from './island-geometry.ts';
 import type { InstallRequest } from './use-install-request.ts';
-import { usePlacedFromIsland, useShrinkIntoIsland } from './use-island-popover.ts';
 import styles from './update-panel.module.css';
 
 const DIALOG_ROLE = 'dialog';
@@ -580,7 +586,7 @@ export function UpdatePanel(props: {
   readonly entry: AppUpdateEntry;
   readonly state: AppUpdateState | undefined;
   readonly install: InstallRequest;
-  readonly edge: IslandEdge;
+  readonly edge: Edge;
   readonly place: PlaceMenu;
   readonly openerRef: RefObject<HTMLElement | null>;
   readonly isClosing: boolean;
@@ -590,8 +596,8 @@ export function UpdatePanel(props: {
   const { state } = props;
   const text = useText(updateMessages);
   const panelRef = useRef<HTMLDivElement>(null);
-  const position = usePlacedFromIsland(panelRef, props);
-  useShrinkIntoIsland(panelRef, props);
+  const position = usePlacedPopover(panelRef, props);
+  useShrinkIntoEdge(panelRef, props);
   useDismiss(panelRef, props.onClose, props.openerRef);
   return (
     <div

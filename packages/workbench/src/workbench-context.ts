@@ -2,16 +2,35 @@ import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { PlatformCapabilities } from '@openatelier/sdk';
 import { createContext, useContext } from 'react';
 
-/** 工作台里各处都要用的东西：运行时和平台能力。 */
+/**
+ * 内核这一半的运行时（需求 0263）：报错、存储、插件表、组件和卡片类型的登记表、页签内容。画布、设置各自另有一份
+ * 只含自己要的那几样的（`CanvasRuntime`、`SettingsRuntime`），谁都拿不到整个运行时。
+ */
+export type KernelRuntime = Pick<
+  WorkbenchRuntime,
+  | 'reportError'
+  | 'persistence'
+  | 'pluginTable'
+  | 'cardTypes'
+  | 'components'
+  | 'shortcuts'
+  | 'tabContent'
+  | 'isTabActive'
+  | 'subscribe'
+  | 'retryTab'
+  | 'pluginMarket'
+>;
+
+/** 工作台里各处都要用的东西：内核的运行时和平台能力。 */
 export interface WorkbenchServices {
-  readonly runtime: WorkbenchRuntime;
+  readonly runtime: KernelRuntime;
   readonly platform: PlatformCapabilities;
 }
 
-/** 工作台的运行时和平台能力。 */
+/** 工作台的内核运行时和平台能力。 */
 export const WorkbenchContext = createContext<WorkbenchServices | null>(null);
 
-/** 取工作台的运行时和平台能力。 */
+/** 取工作台的内核运行时和平台能力。 */
 export function useWorkbench(): WorkbenchServices {
   const services = useContext(WorkbenchContext);
   if (services === null) {

@@ -16,7 +16,7 @@ const island = page.getByRole('toolbar', { name: '浮岛' });
 const zoomButton = island.getByRole('button', { name: /^\d+%$/u });
 const zoomMenu = page.getByRole('menu', { name: '缩放' });
 const PLACEMENT_KEY = 'openatelier.workbench/island-placement';
-// 从浮岛弹出的东西离浮岛 6（island-geometry.ts）
+// 从浮岛弹出的东西离浮岛 6（ui 的 edge-popover.ts 的 POPOVER_GAP）
 const POPOVER_GAP = 6;
 
 afterEach(() => {

@@ -1,11 +1,16 @@
 import type { Camera, ZoomCommand } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
-import { useText } from '@openatelier/ui';
+import { placeFromBar, useText } from '@openatelier/ui';
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { messages } from '../messages.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
-import { ISLAND_SELECTOR, placeFromIsland } from '../island/place-from-island.ts';
-import { useUi, useUiStore, type MenuEntry } from '../ui-store.ts';
+import {
+  FLOATING_BAR_SELECTOR,
+  type MenuEntry,
+  useOverlays,
+  useOverlayStore,
+} from '../overlay/overlay-store.ts';
+import { useCanvasUi } from './canvas-ui-store.ts';
 import { arrangeMenuEntries, useArrangeCards } from './arrange-cards.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { frameCards, showAllCards } from './reveal-card.ts';
@@ -43,7 +48,7 @@ function useZoomPercentText(template: string): RefObject<HTMLButtonElement | nul
  */
 function useZoomEntries(): (environment: CanvasEnvironment) => MenuEntry[] {
   const text = useText(messages);
-  const focusedCardId = useUi((state) => state.focusedCardId);
+  const focusedCardId = useCanvasUi((state) => state.focusedCardId);
   const showAllKey = useShellShortcutLabel('showAllCards');
   const frameCardKey = useShellShortcutLabel('frameCard');
   const zoomInKey = useShellShortcutLabel('zoomIn');
@@ -92,21 +97,21 @@ function useZoomEntries(): (environment: CanvasEnvironment) => MenuEntry[] {
 export function ZoomMenuButton(props: { readonly className: string }): ReactNode {
   const environment = useCanvasEnvironment();
   const text = useText(messages);
-  const ui = useUiStore();
-  const openMenu = useUi((state) => state.openMenu);
+  const overlays = useOverlayStore();
+  const openMenu = useOverlays((state) => state.openMenu);
   const buttonRef = useZoomPercentText(text.zoomLevel);
   const entriesOf = useZoomEntries();
   const arrangeCards = useArrangeCards();
   const openZoomMenu = (event: MouseEvent<HTMLButtonElement>): void => {
     const button = event.currentTarget;
     const bounds = button.getBoundingClientRect();
-    const bar = button.closest(ISLAND_SELECTOR);
-    const { edge } = ui.getState().islandPlacement;
+    const bar = button.closest(FLOATING_BAR_SELECTOR);
+    const { edge } = overlays.getState().floatingBar;
     const fromIsland =
       bar === null
         ? {}
         : {
-            place: placeFromIsland(bar, button, edge),
+            place: placeFromBar(bar, button, edge),
             growFromEdge: edge,
           };
     openMenu({

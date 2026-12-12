@@ -18,7 +18,7 @@ import { useTabNotice } from '../runtime-hooks.ts';
 import { useTabArrivalMotion } from './arrival-motion.ts';
 import type { CardActions } from './card-actions.ts';
 import styles from './card.module.css';
-import { tabHoverText, useTabDisplay } from './tab-display.ts';
+import { tabHoverText, useTabDisplay } from '../component-host/tab-display.ts';
 import { TabName } from './tab-name.tsx';
 import type { OpenTabMenu } from './tab-menu.ts';
 

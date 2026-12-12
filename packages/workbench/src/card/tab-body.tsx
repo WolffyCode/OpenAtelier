@@ -3,9 +3,9 @@ import type { TabId } from '@openatelier/sdk';
 import type { ContentSize } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { usePersistenceStatus } from '../runtime-hooks.ts';
-import { useUi } from '../ui-store.ts';
+import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { BlankTabBody } from './blank-tab.tsx';
-import { TabContentView } from './tab-content.tsx';
+import { TabContentView } from '../component-host/tab-content.tsx';
 
 /** 画布上一张卡的内容区：空白页签画宫格，内容页签画它的内容。 */
 export function TabBody(props: {
@@ -14,7 +14,7 @@ export function TabBody(props: {
   readonly size: ContentSize;
 }): ReactNode {
   const { card, tabId, size } = props;
-  const isFocused = useUi((state) => state.focusedCardId === card.id);
+  const isFocused = useCanvasUi((state) => state.focusedCardId === card.id);
   const isReadOnly = usePersistenceStatus().mode === 'read-only';
   const tab = card.tabs.find((each) => each.id === tabId);
   // 空白页签没有模型，内容区是外壳自己画的宫格

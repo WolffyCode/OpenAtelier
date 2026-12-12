@@ -1,11 +1,10 @@
 import { formatMessage, type CanvasId } from '@openatelier/sdk';
-import { useModelState, useText, type PlaceMenu } from '@openatelier/ui';
+import { type Edge, type PlaceMenu, useModelState, useText } from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import type { IslandEdge } from '../island/island-geometry.ts';
 import { messages } from '../messages.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasCommands, type CanvasLook } from './canvas-actions.ts';
 import { CanvasEditor } from './canvas-editor.tsx';
+import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 /**
  * 给一张画布起名、换图标的面板（需求 0196）。`isNew` 是刚从画布列表新建的那张：它已经叫「画布 N」，名字框空着、占位写着它，
@@ -14,12 +13,12 @@ import { CanvasEditor } from './canvas-editor.tsx';
 export function OpenCanvasEditor(props: {
   readonly canvasId: CanvasId;
   readonly isNew: boolean;
-  readonly edge: IslandEdge;
+  readonly edge: Edge;
   readonly place: PlaceMenu;
   readonly onClose: () => void;
 }): ReactNode {
   const { canvasId, isNew, onClose } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const text = useText(messages);
   const commands = useCanvasCommands();
   const { canvases } = useModelState(runtime.canvasList);

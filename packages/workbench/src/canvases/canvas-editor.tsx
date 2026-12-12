@@ -1,16 +1,16 @@
 import {
   Button,
-  Icon,
-  TextInput,
-  useText,
   type ButtonVariant,
+  type Edge,
+  Icon,
   type PlaceMenu,
+  TextInput,
+  usePlacedPopover,
+  useText,
 } from '@openatelier/ui';
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { useDismiss } from '../overlay/use-dismiss.ts';
-import type { IslandEdge } from '../island/island-geometry.ts';
-import { usePlacedFromIsland } from '../island/use-island-popover.ts';
 import type { CanvasLook } from './canvas-actions.ts';
 import styles from './canvas-editor.module.css';
 import { CANVAS_ICONS } from './canvas-icons.ts';
@@ -25,7 +25,7 @@ export interface CanvasEditorProps {
   /** 量好面板多大以后，它的左上角放在哪（从浮岛往画布里面弹，需求 0196）。 */
   readonly place: PlaceMenu;
   /** 浮岛贴着的那条边：面板从那一侧长出来。 */
-  readonly edge: IslandEdge;
+  readonly edge: Edge;
   readonly onSave: (look: CanvasLook) => void;
   readonly onClose: () => void;
 }
@@ -79,7 +79,7 @@ export function CanvasEditor(props: CanvasEditorProps): ReactNode {
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(props.initial.name);
   const [icon, setIcon] = useState(props.initial.icon);
-  const position = usePlacedFromIsland(panelRef, props);
+  const position = usePlacedPopover(panelRef, props);
   useDismiss(panelRef, onClose);
   // 只在打开时聚焦、全选一次：之后每打一个字都会重画，再选就把刚打的字全选上了
   useLayoutEffect(() => {

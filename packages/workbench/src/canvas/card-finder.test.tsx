@@ -18,7 +18,7 @@ const FAR = { x: 4000, y: 2000, w: 228, h: 308 };
 const finder = page.getByRole('dialog', { name: '找卡片' });
 const island = page.getByRole('toolbar', { name: '浮岛' });
 const findButton = island.getByRole('button', { name: '找卡片' });
-// 从浮岛长出来的东西离浮岛 6（island-geometry.ts 的 POPOVER_GAP）
+// 从浮岛长出来的东西离浮岛 6（ui 的 edge-popover.ts 的 POPOVER_GAP）
 const POPOVER_GAP = 6;
 const finderInput = finder.getByRole('textbox', { name: '找卡片' });
 

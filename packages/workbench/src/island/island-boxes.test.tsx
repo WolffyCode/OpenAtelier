@@ -2,9 +2,9 @@ import '@openatelier/ui/theme.css';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { type Box } from '@openatelier/ui';
 import { renderInWorkbench, renderWorkbench } from '../testing.tsx';
-import type { Box } from './island-geometry.ts';
-import { useUi } from '../ui-store.ts';
+import { useOverlays } from '../overlay/overlay-store.ts';
 import { Island } from './island.tsx';
 
 const PLACEMENT_KEY = 'openatelier.workbench/island-placement';
@@ -21,10 +21,10 @@ afterEach(() => {
   localStorage.removeItem(PLACEMENT_KEY);
 });
 
-/** 把 ui-store 里交出来的两个框写在页面上，测试从这里读。 */
+/** 把浮岛登记给内核的两个框写在页面上，测试从这里读。 */
 function BoxesProbe(): ReactNode {
-  const island = useUi((state) => state.islandBox);
-  const origin = useUi((state) => state.settingsOrigin);
+  const island = useOverlays((state) => state.floatingBar.box);
+  const origin = useOverlays((state) => state.floatingBar.settingsEntryBox);
   return <output data-island-box={JSON.stringify(island)} data-origin={JSON.stringify(origin)} />;
 }
 
@@ -77,8 +77,8 @@ async function renderIslandWithProbe(): Promise<void> {
   });
 }
 
-describe('浮岛交给 ui-store 的两个框（需求 0196）', () => {
-  test('settingsOrigin 是齿轮在屏幕上的框，islandBox 是浮岛的框；收成圆点时两个都是圆点的框', async () => {
+describe('浮岛登记给内核的两个框（需求 0196）', () => {
+  test('设置入口的框是齿轮在屏幕上的框，浮层的框是浮岛的框；收成圆点时两个都是圆点的框', async () => {
     await renderIslandWithProbe();
     await expect.poll(() => probed('data-origin')).not.toBeNull();
     expectBoxNear(probed('data-origin'), screenBoxOf('[data-island-gear]'));

@@ -1,17 +1,19 @@
-import type { TabState, WorkbenchRuntime } from '@openatelier/client-core';
+import type { TabState } from '@openatelier/client-core';
 import { formatMessage, type CanvasId, type TabId } from '@openatelier/sdk';
 import { useDisplayText, useText } from '@openatelier/ui';
 import { useEffect, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
-import { useUi } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useOverlays } from '../overlay/overlay-store.ts';
+import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
+import { useSettingsEntry } from '../settings-entry.ts';
 import { kindTitle, tabOf } from './link-display.ts';
+import { useCanvasRuntime, type CanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 const WARN = 'warn';
 
 // 发起这次打开的页签：取它在 opens 里给这种场景写的说法
 function openerOf(
-  runtime: WorkbenchRuntime,
+  runtime: CanvasRuntime,
   event: { readonly canvasId: CanvasId; readonly sourceTabId: TabId },
 ): TabState | undefined {
   const state = runtime.canvas(event.canvasId)?.getState();
@@ -24,13 +26,14 @@ function openerOf(
  * 只管提示，不画东西；到达提示、滚过去由那张画布自己做。
  */
 export function OpenFeedback(): ReactNode {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
+  const settings = useSettingsEntry();
   const text = useText(messages);
   const display = useDisplayText();
-  const showToast = useUi((state) => state.showToast);
-  const hintCanvas = useUi((state) => state.hintCanvas);
-  const clearCanvasHint = useUi((state) => state.clearCanvasHint);
-  const addBeacon = useUi((state) => state.addBeacon);
+  const showToast = useOverlays((state) => state.showToast);
+  const hintCanvas = useCanvasUi((state) => state.hintCanvas);
+  const clearCanvasHint = useCanvasUi((state) => state.clearCanvasHint);
+  const addBeacon = useCanvasUi((state) => state.addBeacon);
   useEffect(
     () =>
       runtime.subscribeOpens((event) => {
@@ -55,26 +58,26 @@ export function OpenFeedback(): ReactNode {
         }
         const isActiveCanvas = event.canvasId === runtime.canvasList.getState().activeCanvasId;
         // 设置盖着时当前画布也看不见
-        if (!isActiveCanvas || runtime.settings.getState().isOpen) {
+        if (!isActiveCanvas || settings.isOpen()) {
           hintCanvas(event.canvasId);
         }
       }),
-    [runtime, text, display, showToast, hintCanvas, addBeacon],
+    [runtime, settings, text, display, showToast, hintCanvas, addBeacon],
   );
   useEffect(() => {
     const clearActive = (): void => {
       const { activeCanvasId } = runtime.canvasList.getState();
-      if (activeCanvasId !== null && !runtime.settings.getState().isOpen) {
+      if (activeCanvasId !== null && !settings.isOpen()) {
         clearCanvasHint(activeCanvasId);
       }
     };
     clearActive();
     const stopFollowingList = runtime.canvasList.subscribe(clearActive);
-    const stopFollowingSettings = runtime.settings.subscribe(clearActive);
+    const stopFollowingSettings = settings.subscribe(clearActive);
     return () => {
       stopFollowingList();
       stopFollowingSettings();
     };
-  }, [runtime, clearCanvasHint]);
+  }, [runtime, settings, clearCanvasHint]);
   return null;
 }

@@ -13,10 +13,10 @@ import { useMemo } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { revealCard } from '../canvas/reveal-card.ts';
 import { useReportFailure } from '../command-feedback.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import { isSameFeature } from './link-choice.ts';
 import { opensLookupOf } from './link-display.ts';
 import { useLinks } from './link-store.ts';
+import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 
 /** 联动面板里的操作：改规则都是画布模型的一条 `setJumpRules` 命令，一次可以改到几个页签（需求 0150）。 */
 export interface LinkActions {
@@ -47,7 +47,7 @@ function matesNowOf(
 
 /** 联动面板里的操作；失败时提示「操作没成功」。 */
 export function useLinkActions(): LinkActions {
-  const { runtime } = useWorkbench();
+  const runtime = useCanvasRuntime();
   const environment = useCanvasEnvironment();
   const reportFailure = useReportFailure();
   const flashCard = useLinks((state) => state.flashCard);

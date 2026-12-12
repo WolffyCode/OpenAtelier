@@ -1,7 +1,7 @@
 import type { AreaSize, Camera, WorldRect } from '@openatelier/client-core';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import type { IslandInsets } from '../island/island-geometry.ts';
-import { MOTION_EASING, prefersReducedMotion } from '../motion.ts';
+import { MOTION_EASING, prefersReducedMotion } from '@openatelier/ui';
+import type { Insets } from '../overlay/overlay-store.ts';
 
 // 照外壳别处过渡的时长
 const MOTION_MS = 200;
@@ -15,7 +15,7 @@ export interface MaximizedBox {
 }
 
 /** 放大的卡铺在画布区里的哪一块：整个画布区让开浮岛那一条（需求 0195，设计第 10.2 节），浮岛不盖住卡里的东西。 */
-export function maximizedBoxOf(area: AreaSize, insets: IslandInsets): MaximizedBox {
+export function maximizedBoxOf(area: AreaSize, insets: Insets): MaximizedBox {
   return {
     left: insets.left,
     top: insets.top,

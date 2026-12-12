@@ -15,37 +15,16 @@ import {
   type CanvasHandle,
   type CardState,
   type DrawnCards,
-  type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import type { CanvasId, CardId } from '@openatelier/sdk';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { worldTransformOf, type CameraStore } from './camera-store.ts';
+import type { CanvasRuntime } from './canvas-runtime.ts';
 
 // 镜头停下多久才记进画布模型、报给运行时：照 OpenCove 判定「视口交互停稳」的 220 毫秒（设计第 4 节第 19 条）
 export const CAMERA_SETTLE_MS = 220;
 /** 镜头停下多久去掉 will-change，让浏览器按新的大小重新画字、不发糊（设计第 3.4 节）。 */
 export const RASTER_SETTLE_MS = 180;
-
-/** 元素的像素大小，窗口变了就跟着变。 */
-export function useElementSize(ref: RefObject<HTMLElement | null>): {
-  width: number;
-  height: number;
-} {
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (element === null) {
-      return undefined;
-    }
-    setSize({ width: element.clientWidth, height: element.clientHeight });
-    const observer = new ResizeObserver(() =>
-      setSize({ width: element.clientWidth, height: element.clientHeight }),
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref]);
-  return size;
-}
 
 /** 还原放大着的那张卡：按 Esc、放大时按着 ⌃ 或 ⌘ 滚轮（需求 0217）都走这一条。 */
 export function restoreMaximized(
@@ -164,7 +143,7 @@ export function useCameraPersistence(
 
 /** {@link useDrawnCards} 的输入。 */
 interface DrawnCardsInput {
-  readonly runtime: WorkbenchRuntime;
+  readonly runtime: CanvasRuntime;
   readonly canvasId: CanvasId;
   readonly cards: readonly CardState[];
   readonly camera: CameraStore;

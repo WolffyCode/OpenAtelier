@@ -1,11 +1,10 @@
 import type { PersistenceStatus, ReadOnlyReason } from '@openatelier/client-core';
-import { Button, Icon, useText, type ButtonVariant } from '@openatelier/ui';
+import { type Box, Button, type ButtonVariant, Icon, useText } from '@openatelier/ui';
+import { useOverlays } from '../overlay/overlay-store.ts';
 import type { ReactNode } from 'react';
 import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
 import { usePersistenceStatus } from '../runtime-hooks.ts';
-import type { Box } from '../island/island-geometry.ts';
-import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import styles from './persistence-banner.module.css';
 
@@ -71,7 +70,7 @@ export function PersistenceBanner(): ReactNode {
   const text = useText(messages);
   const reportFailure = useReportFailure();
   const banner = bannerOf(usePersistenceStatus());
-  const top = useUi((state) => topBelowIsland(state.islandBox));
+  const top = useOverlays((state) => topBelowIsland(state.floatingBar.box));
   if (banner === null) {
     return null;
   }

@@ -13,9 +13,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefOb
 import { useIsCanvasCovered } from '../canvas/canvas-cover.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { revealCard } from '../canvas/reveal-card.ts';
-import { useTabDisplay } from '../card/tab-display.ts';
+import { useTabDisplay } from '../component-host/tab-display.ts';
 import { messages } from '../messages.ts';
-import { useUi, type EdgeBeacon } from '../ui-store.ts';
+import { type EdgeBeacon, useCanvasUi } from '../canvas/canvas-ui-store.ts';
+import { useOverlays } from '../overlay/overlay-store.ts';
 import styles from './links.module.css';
 
 // 画布边上最多摆几个胶囊，再多的收成「+N」（照 OpenCove 的 WorkspaceEdgeBeacons）
@@ -68,7 +69,7 @@ function BeaconPill(props: {
   const { card, tab, isNewCard, register } = props;
   const text = useText(messages);
   const environment = useCanvasEnvironment();
-  const removeBeacon = useUi((state) => state.removeBeacon);
+  const removeBeacon = useCanvasUi((state) => state.removeBeacon);
   const display = useTabDisplay(tab);
   const title = useDisplayText()(display.title);
   return (
@@ -106,7 +107,7 @@ function useBeaconPlacement(
   elementsRef: RefObject<Map<CardId, HTMLButtonElement>>,
 ): void {
   const environment = useCanvasEnvironment();
-  const removeBeacon = useUi((state) => state.removeBeacon);
+  const removeBeacon = useCanvasUi((state) => state.removeBeacon);
   useLayoutEffect(() => {
     const place = (): void => {
       for (const { card } of shown) {
@@ -137,8 +138,8 @@ function useBeaconPlacement(
  */
 function useBeaconLifetime(beacons: readonly EdgeBeacon[], isHidden: boolean): void {
   const { canvasId } = useCanvasEnvironment();
-  const markBeaconsShown = useUi((state) => state.markBeaconsShown);
-  const removeBeacon = useUi((state) => state.removeBeacon);
+  const markBeaconsShown = useCanvasUi((state) => state.markBeaconsShown);
+  const removeBeacon = useCanvasUi((state) => state.removeBeacon);
   const hasUnshown = beacons.some((beacon) => beacon.shownAt === null);
   useEffect(() => {
     if (hasUnshown && !isHidden) {
@@ -184,8 +185,8 @@ function shownBeaconsOf(
 export function EdgeBeacons(props: { readonly state: CanvasState }): ReactNode {
   const text = useText(messages);
   const { canvasId } = useCanvasEnvironment();
-  const allBeacons = useUi((state) => state.beacons);
-  const isHiddenWithIsland = useUi((state) => state.isIslandCollapsed);
+  const allBeacons = useCanvasUi((state) => state.beacons);
+  const isHiddenWithIsland = useOverlays((state) => state.floatingBar.isHidden);
   const isCovered = useIsCanvasCovered();
   const isHidden = isHiddenWithIsland || isCovered;
   const beacons = useMemo(

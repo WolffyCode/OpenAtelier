@@ -2,12 +2,12 @@ import type { SettingsPageState } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
 import { cardColorValue, joinClassNames, useText } from '@openatelier/ui';
 import type { ReactNode, RefObject } from 'react';
-import canvasStyles from '../canvas/canvas.module.css';
 import { Minimap } from './minimap.tsx';
 import { messages } from '../messages.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import { layoutColumns, RESULTS_WIDTHS } from './settings-geometry.ts';
 import { widthsOf } from './use-arrivals.ts';
+import { useSettingsRuntime } from './settings-runtime.ts';
+import styles from './settings.module.css';
 
 // 列着页签的第一张卡也算一张
 const NAV_CARD_COUNT = 1;
@@ -25,7 +25,7 @@ export function SettingsStatusBar(props: {
   readonly deckRef: RefObject<HTMLDivElement | null>;
 }): ReactNode {
   const { state, isSearching, viewWidth } = props;
-  const { runtime } = useWorkbench();
+  const runtime = useSettingsRuntime();
   const text = useText(messages);
   const activeTab =
     isSearching || state.activeTabId === null
@@ -46,10 +46,7 @@ export function SettingsStatusBar(props: {
     ...BLOCK_SPAN,
   }));
   return (
-    <footer
-      className={joinClassNames(canvasStyles.status, props.className)}
-      aria-label={text.statusBar}
-    >
+    <footer className={joinClassNames(styles.status, props.className)} aria-label={text.statusBar}>
       <Minimap
         label={text.settingsMinimap}
         blocks={blocks}

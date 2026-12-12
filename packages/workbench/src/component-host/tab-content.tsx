@@ -15,12 +15,9 @@ import { createElement, useCallback, useState, type ReactNode } from 'react';
 import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
 import { useIsTabActive, useTabContent } from '../runtime-hooks.ts';
-import {
-  installPluginFromElsewhere,
-  openPluginDetail,
-} from '../settings/system-tabs/plugins-tab.ts';
+import { useSettingsEntry } from '../settings-entry.ts';
 import { useWorkbench } from '../workbench-context.ts';
-import styles from './card.module.css';
+import styles from './card-box.module.css';
 
 const ALERT_ROLE = 'alert';
 const CONTENT_LAYER = 'content';
@@ -87,13 +84,12 @@ function NotInstalledNotice(props: { readonly content: NotInstalled }): ReactNod
   const { content } = props;
   const text = useText(messages);
   const display = useDisplayText();
-  const { runtime } = useWorkbench();
+  const settingsEntry = useSettingsEntry();
   const reportFailure = useReportFailure();
   const plugin = display(content.pluginName);
   const title = content.isUninstalled ? text.pluginNeededUninstalled : text.pluginNeeded;
   const install = (): void => {
-    const parts = { market: runtime.pluginMarket(), settings: runtime.settings };
-    installPluginFromElsewhere(parts, content.pluginId).catch(reportFailure);
+    settingsEntry.installPlugin(content.pluginId).catch(reportFailure);
   };
   return (
     <Notice title={formatMessage(title, { plugin })}>
@@ -109,12 +105,12 @@ function NotInstalledNotice(props: { readonly content: NotInstalled }): ReactNod
 // 「看详情」：打开到这个插件在「插件」页签里的详情
 function DetailsButton(props: { readonly pluginId: string }): ReactNode {
   const text = useText(messages);
-  const { runtime } = useWorkbench();
+  const settingsEntry = useSettingsEntry();
   const reportFailure = useReportFailure();
   return (
     <Button
       onClick={() => {
-        openPluginDetail(runtime.settings, props.pluginId).catch(reportFailure);
+        settingsEntry.openPluginDetail(props.pluginId).catch(reportFailure);
       }}
     >
       {text.pluginDetails}

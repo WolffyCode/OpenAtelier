@@ -1,4 +1,4 @@
-import type { IslandInsets } from '../island/island-geometry.ts';
+import type { Insets } from '../overlay/overlay-store.ts';
 
 // 左上角红绿灯那块的尺寸（需求 0197，设计第 10.3 节）：只算数，浮岛、放大的卡、画布的「一屏」都要让开它
 
@@ -20,6 +20,6 @@ export const TRAFFIC_CHIP_CORNER = {
 export const TRAFFIC_BAND = TRAFFIC_CHIP.top + TRAFFIC_CHIP.height + BAND_GAP;
 
 /** 让开浮岛那一条，顶上再至少让开红绿灯那一条（`bandTop`，没有红绿灯是 0）：放大的卡、开着的设置页都照这个让。 */
-export function clearOfTrafficBand(insets: IslandInsets, bandTop: number): IslandInsets {
+export function clearOfTrafficBand(insets: Insets, bandTop: number): Insets {
   return { ...insets, top: Math.max(insets.top, bandTop) };
 }

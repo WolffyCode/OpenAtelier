@@ -1,6 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react';
+import { MOTION_EASING, prefersReducedMotion } from '@openatelier/ui';
 import type { Arrivals } from '../canvas/arrivals.ts';
-import { MOTION_EASING, prefersReducedMotion } from '../motion.ts';
 
 // 新卡出现、合并的过渡（需求 0218，设计第 10.6 节第 4 条）：只动 transform 和 opacity，起止在建卡、松手那一刻量好，
 // 动画过程中不读布局、不走 React；will-change 只在动的时候加。系统开了「减少动态效果」只淡入淡出。

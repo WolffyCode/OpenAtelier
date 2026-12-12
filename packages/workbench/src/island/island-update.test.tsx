@@ -3,17 +3,16 @@ import { WORKBENCH_STORAGE_VERSION } from '@openatelier/client-core';
 import type { AppInstallResult, AppUpdateState } from '@openatelier/protocol';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { type Edge, placeFromBar } from '@openatelier/ui';
 import type { InstallRefusal } from '../app-update/app-update-context.ts';
 import { createFakeAppUpdate, type FakeAppUpdate } from '../app-update/app-update-testing.ts';
 import { renderWorkbench } from '../testing.tsx';
-import type { IslandEdge } from './island-geometry.ts';
-import { placeFromIsland } from './place-from-island.ts';
 
 const island = page.getByRole('toolbar', { name: '浮岛' });
 const updateButton = island.getByRole('button', { name: '软件更新' });
 const panel = page.getByRole('dialog', { name: '软件更新' });
 const HIDE_OVERLAYS = '{Meta>}{Backslash}{/Meta}';
-const ISLAND_EDGES: readonly IslandEdge[] = ['top', 'right', 'bottom', 'left'];
+const ISLAND_EDGES: readonly Edge[] = ['top', 'right', 'bottom', 'left'];
 const CURRENT = '0.3.0-beta';
 const NEXT = '0.3.1-beta';
 const PREVIOUS = '0.2.9-beta';
@@ -96,7 +95,7 @@ function panelOffsetFromButton(): number {
   if (edge === undefined) {
     throw new Error('浮岛上没写贴在哪条边');
   }
-  const expected = placeFromIsland(
+  const expected = placeFromBar(
     bar,
     updateButton.element(),
     edge,
