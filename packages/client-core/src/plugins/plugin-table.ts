@@ -218,6 +218,16 @@ export class PluginTable {
     return this.listed.get(this.declaredOwnerOf(componentId) ?? prefix);
   }
 
+  /**
+   * 这台主机上有没有插件（设计第 7.4 节「一个插件都没有」，需求 0260）：注册表里登记着的（含开发版的仓库插件），或插件列表里装着的
+   * （停用了的也算装着）。都没有时空画布正中写「还没有装插件」。
+   */
+  hasAnyPlugin(): boolean {
+    return (
+      this.entries.size > 0 || [...this.listed.values()].some(({ isInstalled }) => isInstalled)
+    );
+  }
+
   /** 插件列表里这个插件的名字；列表里没有它（还没收到列表、测试构建的夹具）就用它的 id。 */
   nameOf(id: PluginId): DisplayText {
     return this.listed.get(id)?.name ?? id;

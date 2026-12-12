@@ -34,6 +34,16 @@ export function useCardTypes(): readonly CardTypeDefinition[] {
   return useSyncExternalStore(subscribe, () => runtime.cardTypes.list());
 }
 
+/** 这台主机上有没有插件（`PluginTable.hasAnyPlugin`，需求 0260）；插件表变了就重算。 */
+export function useHasAnyPlugin(): boolean {
+  const { runtime } = useWorkbench();
+  const subscribe = useCallback(
+    (listener: () => void) => runtime.pluginTable.subscribe(listener),
+    [runtime],
+  );
+  return useSyncExternalStore(subscribe, () => runtime.pluginTable.hasAnyPlugin());
+}
+
 /** 设置页现在的样子（开着没有、正看哪个页签、开着哪些卡）；变了就重画。 */
 export function useSettingsState(): SettingsPageState {
   const { runtime } = useWorkbench();

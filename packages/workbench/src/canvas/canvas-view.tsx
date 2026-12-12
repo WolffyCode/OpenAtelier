@@ -18,6 +18,7 @@ import {
   type RefObject,
 } from 'react';
 import { useCardActions } from '../card/card-actions.ts';
+import { GoInstallPluginsButton } from '../card/go-install-plugins.tsx';
 import { CardFrame, type CardLayout } from '../card/card-frame.tsx';
 import { maximizedBoxOf } from '../card/maximize-motion.ts';
 import { cardIdAt, isInsideCard } from '../drag/card-element.ts';
@@ -39,6 +40,7 @@ import { LinkPanelHost } from '../links/link-panel.tsx';
 import { LinkStoreContext } from '../links/link-store.ts';
 import { useCanvasLinks } from '../links/use-link-events.ts';
 import { messages } from '../messages.ts';
+import { useHasAnyPlugin } from '../runtime-hooks.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { createArrivals, useCardArrivals } from './arrivals.ts';
@@ -285,6 +287,25 @@ function usePanGestures(state: CanvasState): {
   };
 }
 
+/**
+ * 空画布正中的话：一个插件都没有时写「还没有装插件」带「去装插件」（设计第 7.4 节，验收 1，需求 0260），有插件时提示右键新增卡片。
+ */
+function EmptyCanvasHint(): ReactNode {
+  const text = useText(messages);
+  const hasAnyPlugin = useHasAnyPlugin();
+  if (hasAnyPlugin) {
+    return <div className={styles.emptyHint}>{text.emptyCanvasHint}</div>;
+  }
+  return (
+    <div className={styles.emptyHint}>
+      <div className={styles.noPluginsHint}>
+        <span>{text.noPlugins}</span>
+        <GoInstallPluginsButton />
+      </div>
+    </div>
+  );
+}
+
 function CanvasArea(props: {
   readonly className: string | undefined;
   readonly state: CanvasState;
@@ -328,9 +349,7 @@ function CanvasArea(props: {
           {text.canvasUnreadable}
         </div>
       ) : null}
-      {isEmpty && !isUnreadable ? (
-        <div className={styles.emptyHint}>{text.emptyCanvasHint}</div>
-      ) : null}
+      {isEmpty && !isUnreadable ? <EmptyCanvasHint /> : null}
       <CardFinder state={state} />
       <Minimap state={state} />
       <DragGhost />

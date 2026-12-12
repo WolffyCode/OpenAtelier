@@ -1,10 +1,23 @@
+import type { BuiltInPlugin } from '@openatelier/client-core';
+import { testPlugins } from 'virtual:openatelier/test-plugins';
 import type { LocalHostSource } from './desktop-bridge.ts';
 import { createStorageFaults } from './storage/test-storage.ts';
 
 // 开发模式和测试构建使用测试钩子和写失败注入器；插件表只在测试构建非空。正式构建里整个去掉
 
 export { installTestHook } from './test-hook.ts';
-export { testPlugins } from 'virtual:openatelier/test-plugins';
+
+// 地址带上它，测试构建就一个夹具插件都不编进页面：端到端要验「一个插件都没有」时用（需求 0260）
+const FIXTURES_PARAM = 'fixtures';
+const NO_FIXTURES = 'none';
+
+/**
+ * 这一页编进哪些夹具插件：默认是测试构建的整张夹具表；地址带 `?fixtures=none` 时一个都不编（设计第 7.4 节「一个插件都没有」
+ * 的端到端，需求 0260）。
+ */
+export function builtInPluginsFor(search: string): readonly BuiltInPlugin[] {
+  return new URLSearchParams(search).get(FIXTURES_PARAM) === NO_FIXTURES ? [] : testPlugins;
+}
 
 /** 这个页面的写失败注入器：先套在存储外面，再交给测试钩子。 */
 export const faults = createStorageFaults();

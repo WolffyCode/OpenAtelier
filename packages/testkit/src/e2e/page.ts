@@ -39,10 +39,20 @@ export async function routePluginFiles(page: Page, host: Pick<HostProcess, 'url'
   );
 }
 
-/** 打开测试构建的页面，把 host 当本机 host 接进来（插件文件转给它），等它在线；返回 host 报的 hostId。 */
-export async function connectHost(page: Page, host: HostProcess): Promise<string> {
+// 测试构建的页面带上它就一个夹具插件都不编进来（apps/web 的 testing.ts，需求 0260）
+const WITHOUT_FIXTURES_PATH = '/?fixtures=none';
+
+/**
+ * 打开测试构建的页面，把 host 当本机 host 接进来（插件文件转给它），等它在线；返回 host 报的 hostId。`hasFixtures: false` 时页面
+ * 不编进夹具插件，插件只有这台 host 上装着的（验「一个插件都没有」时用）。
+ */
+export async function connectHost(
+  page: Page,
+  host: HostProcess,
+  options: { readonly hasFixtures?: boolean } = {},
+): Promise<string> {
   await routePluginFiles(page, host);
-  await page.goto('/');
+  await page.goto(options.hasFixtures === false ? WITHOUT_FIXTURES_PATH : '/');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
   const endpoint = { address: host.url, credential: host.credential, isLocal: true };
   await page.evaluate((given) => globalThis.openatelierTest?.hosts.add(given), endpoint);

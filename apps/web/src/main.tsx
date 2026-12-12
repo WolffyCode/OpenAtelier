@@ -226,7 +226,7 @@ async function start(): Promise<void> {
   // 页面门面的「亲手点」和打开时镜头跟不跟过去认的是同一个
   const { isUserGesture } = trackUserGestures(window);
   const { hosts, config, pages } = startHosts(root, pluginTable, {
-    builtIn: testing?.testPlugins ?? [],
+    builtIn: testing?.builtInPluginsFor(location.search) ?? [],
     isUserGesture,
   });
   const keyboardPlatform = keyboardPlatformOf(navigator.platform);
