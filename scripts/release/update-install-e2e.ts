@@ -21,6 +21,7 @@ import { basename, join, resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { appUpdatePaths } from '@openatelier/host-core/app-update-install';
 import { signIndex } from '@openatelier/host-core/release-signing';
+import { shellSocketPathOf } from '@openatelier/host/launcher';
 import {
   appInstallResultSchema,
   type AppInstallResult,
@@ -118,11 +119,29 @@ function updateLogOf(world: World): string {
   return existsSync(world.updateLog) ? readFileSync(world.updateLog, 'utf8') : '';
 }
 
+/**
+ * 换包结果：换包脚本写在 `swap-result.json` 里；重新打开的应用一起来就把它交给 host（经 host.sock），host 记进 `state.json` 的
+ * `lastResult`，交完文件就删。两处都看：只看文件的话，应用交得快、文件在两次查看之间就没了，会一直等到超时（需求 0262 查出的偶发）。
+ */
 function swapResultOf(world: World): AppInstallResult | undefined {
-  if (!existsSync(world.paths.swapResultFile)) {
+  if (existsSync(world.paths.swapResultFile)) {
+    return appInstallResultSchema.parse(
+      JSON.parse(readFileSync(world.paths.swapResultFile, 'utf8')),
+    );
+  }
+  if (!existsSync(world.paths.stateFile)) {
     return undefined;
   }
-  return appInstallResultSchema.parse(JSON.parse(readFileSync(world.paths.swapResultFile, 'utf8')));
+  const saved: unknown = JSON.parse(readFileSync(world.paths.stateFile, 'utf8'));
+  const recorded: unknown =
+    typeof saved === 'object' && saved !== null ? Reflect.get(saved, 'lastResult') : undefined;
+  return recorded === undefined ? undefined : appInstallResultSchema.parse(recorded);
+}
+
+/** 停掉这个场景起的进程，核它的 host.sock 也收掉了（套接字在共用的私有目录里，不随数据目录删，需求 0262）。 */
+async function stopWorld(world: World): Promise<void> {
+  await stopProcessesUnder(world.root);
+  check(!existsSync(shellSocketPathOf(world.home)), 'host.sock 收掉了');
 }
 
 /** 「应用程序」里那个包的界面主进程在跑（主程序后面没跟 .js 的那个）。 */
@@ -163,7 +182,7 @@ async function rejectsOtherIdentity(
   );
   check(versionOf(world.installedApp) === '0.0.1', '「应用程序」里还是旧版');
   rmSync(staged, { recursive: true, force: true });
-  await stopProcessesUnder(world.root);
+  await stopWorld(world);
 }
 
 async function installs(world: World, newApp: string): Promise<void> {
@@ -191,7 +210,7 @@ async function installs(world: World, newApp: string): Promise<void> {
     result === undefined || (result.outcome === 'installed' && result.to === NEW_VERSION),
     `结果是装上了（${JSON.stringify(result ?? '已交给 host')}）`,
   );
-  await stopProcessesUnder(world.root);
+  await stopWorld(world);
 }
 
 async function rollsBack(world: World, newApp: string): Promise<void> {
@@ -226,7 +245,7 @@ async function rollsBack(world: World, newApp: string): Promise<void> {
   console.log(
     `  从点安装到换回用了 ${String(Math.round((Date.now() - startedAt) / MILLISECONDS_PER_SECOND))} 秒`,
   );
-  await stopProcessesUnder(world.root);
+  await stopWorld(world);
 }
 
 /** 页面里点一个按钮：等它出现再用 DOM 的 click 点（不动真鼠标，窗口也不显示）。 */
@@ -342,6 +361,7 @@ async function updatesFromCachedBeta(
       '「应用程序」里是新版',
     );
   } finally {
+    // 前面没过时这里不再核，免得盖掉真正的原因；套接字照样由 stopProcessesUnder 删
     await stopProcessesUnder(world.root);
     await github.close();
   }

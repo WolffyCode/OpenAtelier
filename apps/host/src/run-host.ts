@@ -95,6 +95,7 @@ function stopWhenAsked(running: RunningProcess): void {
     host.logger.info(`${why}，开始停`);
     const forceExit = setTimeout(() => {
       host.logger.error(`${HOST_STOP_TIMEOUT_MS} 毫秒还没停完，直接退出`);
+      running.shellSocket.discardFileNow();
       process.exit(EXIT_FAILURE);
     }, HOST_STOP_TIMEOUT_MS);
     shutDown(running).then(

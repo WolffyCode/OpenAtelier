@@ -37,6 +37,7 @@ export {
   PLUGIN_HOLD_PATH,
   PLUGIN_RELEASE_PATH,
   prepareShellSocketPath,
+  shellSocketPathOf,
 } from './shell-socket.ts';
 
 /** 怎么跑 host 的入口：可执行文件、参数，和给它的环境变量（数据目录、端口、凭据由启动器加上）。 */

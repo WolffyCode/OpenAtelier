@@ -210,6 +210,21 @@ describe('host.sock 的路径（需求 0262）', () => {
     expect(queue.calls).toEqual(['hold', 'release']);
   });
 
+  test('来不及好好关（强行退出前）：同步删掉自己开的那个套接字文件；文件已经换成别人的就不动', async () => {
+    const mine = await listenShellSocket(await newHome(), IGNORED_HANDLERS, QUIET);
+    sockets.push(mine);
+    mine.discardFileNow();
+    await expect(stat(mine.path)).rejects.toThrow('ENOENT');
+    const other = await listenShellSocket(await newHome(), IGNORED_HANDLERS, QUIET);
+    sockets.push(other);
+    // 别人在同一个路径上放了东西（测试里直接换成一个普通文件）
+    await unlink(other.path);
+    await writeFile(other.path, '不是我的');
+    other.discardFileNow();
+    expect((await stat(other.path)).isFile()).toBe(true);
+    await unlink(other.path);
+  });
+
   test('套接字文件被删了（/tmp 被系统清理）：host 自己重开，照样能用', async () => {
     const home = await newHome();
     const warnings: string[] = [];

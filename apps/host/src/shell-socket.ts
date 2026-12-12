@@ -6,7 +6,7 @@
 // 在测试的临时目录里套几层就会超，host 最后一步 listen EINVAL、整个起不来。所以放在每个用户一个的私有短目录里，文件名取数据目录
 // 真实路径的哈希，跟数据目录多长无关
 import { createHash } from 'node:crypto';
-import { realpathSync } from 'node:fs';
+import { realpathSync, statSync, unlinkSync, type Stats } from 'node:fs';
 import { chmod, lstat, mkdir, stat, unlink } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { dirname, join } from 'node:path';
@@ -63,8 +63,13 @@ export interface ShellSocketHandlers {
 /** 在监听的 `host.sock`。 */
 export interface ShellSocket {
   readonly path: string;
-  /** 不再接新的连接，删掉套接字文件。 */
+  /** 不再接新的连接；套接字文件随之删掉（Node 关 Unix 套接字的监听时自己删）。 */
   close(): Promise<void>;
+  /**
+   * 来不及好好关（停太久要强行退出）时同步删掉套接字文件，只删自己开的那个：套接字放在大家共用的私有目录里，数据目录又多半是临时
+   * 的，不删就一直攒着（需求 0262）。
+   */
+  discardFileNow(): void;
 }
 
 /** 监听时除了路由还要的：写日志的地方（host 的 logger）；核套接字文件还在不在的间隔（测试改短）。 */
@@ -91,7 +96,7 @@ function currentUid(): number {
  * @throws 数据目录不在（真实路径算不出）时
  */
 export function shellSocketPathOf(home: string): string {
-  // 用系统的 realpath：JS 版不把大小写规范成盘上的写法，macOS 默认大小写不敏感，/users/x 和 /Users/x 会算出两个
+  // 用系统的 realpath：JS 版不把大小写规范成盘上的写法，macOS 默认大小写不敏感，同一个目录大小写不同的两种写法会算出两个
   const hash = createHash('sha256').update(realpathSync.native(home)).digest('hex');
   const directory = join(SOCKET_ROOT, `${SOCKET_DIRECTORY_PREFIX}${String(currentUid())}`);
   return join(directory, `oa-${hash.slice(0, HOME_HASH_LENGTH)}.sock`);
@@ -271,6 +276,18 @@ export async function prepareShellSocketPath(home: string): Promise<string> {
   return path;
 }
 
+// 同步看一眼文件在不在（强行退出前用，等不了异步）
+function statIfAny(path: string): Stats | undefined {
+  try {
+    return statSync(path);
+  } catch (error) {
+    if (hasErrorCode(error, 'ENOENT')) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
 // 在 path 上开监听，套接字 0600；上一个 host 没来得及删的同名文件先删掉。失败时写明路径和原因
 async function listenAt(server: Server, path: string): Promise<void> {
   await unlink(path).catch((error: unknown) => {
@@ -347,12 +364,13 @@ export async function listenShellSocket(
       clearInterval(timer);
       await rechecking;
       await closeServer(server);
-      await unlink(path).catch((error: unknown) => {
-        // 已经被删了（比如被系统清理了）就算了
-        if (!hasErrorCode(error, 'ENOENT')) {
-          throw error;
-        }
-      });
+    },
+    discardFileNow() {
+      const now = statIfAny(path);
+      const isMine = now !== undefined && now.ino === listened.ino && now.dev === listened.dev;
+      if (isMine) {
+        unlinkSync(path);
+      }
     },
   };
 }
