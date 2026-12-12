@@ -110,7 +110,10 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   shellServices.provide(windowContract, windowServiceOf());
   shellServices.provide(
     pluginMarketContract,
-    pluginMarketProviderOf(() => runtime.pluginMarket()),
+    pluginMarketProviderOf({
+      market: () => runtime.pluginMarket(),
+      pluginTable: runtime.pluginTable,
+    }),
   );
   shellServices.provide(
     appearanceContract,

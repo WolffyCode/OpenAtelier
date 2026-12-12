@@ -44,6 +44,7 @@ export function fixtureRegistryEntryOf(rawManifest: unknown): RegistryEntry {
         extensions,
         commands: contributes.commands ?? [],
         themes: contributes.themes ?? [],
+        settingsTabs: contributes.settingsTabs ?? [],
       },
       activation: activationOf(manifest, { components, extensions }),
       inject: [],

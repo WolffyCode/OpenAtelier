@@ -351,4 +351,5 @@ export {
   type SafeModeOpenReason,
   type PluginMarketMethod,
   type PluginMarketView,
+  type PluginSettingsTabs,
 } from './shell-facades.ts';

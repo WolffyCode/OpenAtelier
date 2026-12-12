@@ -50,6 +50,8 @@ export interface TestPluginSpec {
   readonly inject?: readonly string[];
   readonly components?: readonly string[];
   readonly cardTypes?: Registrations['cardTypes'];
+  /** 清单里往设置挂的页、子页、节（需求 0270）。 */
+  readonly settingsTabs?: Registrations['settingsTabs'];
   /** 清单里写的 `requires`（需求 0269）：要用的服务，系统插件要用内核页面侧的门面时写。不写就是什么都不要。 */
   readonly requires?: RegistryEntry['page']['requires'];
   /** 有哪几部分，不写只有前端部分；写了 `host` 就是有后台部分，页面触发它时要请 host 带起来。 */
@@ -88,6 +90,7 @@ export function testRegistryEntryOf(spec: TestPluginSpec): RegistryEntry {
       registrations: testRegistrationsOf({
         components: (spec.components ?? []).map((type) => ({ type })),
         cardTypes: [...(spec.cardTypes ?? [])],
+        settingsTabs: [...(spec.settingsTabs ?? [])],
       }),
       activation: activationOf(
         { kind: spec.kind === 'system' ? 'system' : undefined },
@@ -452,6 +455,6 @@ export async function connectedPluginMarket(
     local.peer.event(LIST_TOPIC, { data: changes, epoch: TOPIC_EPOCH, prevSeq: seq, seq: seq + 1 });
     seq += 1;
   };
-  const facade = pluginMarketFacadeOf(() => market);
+  const facade = pluginMarketFacadeOf({ market: () => market, pluginTable: new PluginTable() });
   return { market, facade, hosts: local.hosts, peer: local.peer, pushList };
 }

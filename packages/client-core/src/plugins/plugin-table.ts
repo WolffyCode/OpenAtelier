@@ -15,6 +15,7 @@ import {
   type PluginDiagnostic,
   type RulePlugin,
   createChangeNotifier,
+  type PluginSettingsTabs,
 } from '@openatelier/sdk';
 import type { Context, Fiber } from 'cordis';
 import { fiberChain } from '../fiber-chain.ts';
@@ -261,6 +262,18 @@ export class PluginTable {
     return [...this.entries.values()]
       .map(({ entry }) => ({ pluginId: entry.id, commands: entry.page.registrations.commands }))
       .filter(({ commands }) => commands.length > 0);
+  }
+
+  /** 登记着的插件在清单里往设置挂的页、子页、节（需求 0270），按登记先后；没写的不列。 */
+  declaredSettingsTabs(): PluginSettingsTabs[] {
+    return [...this.entries.values()]
+      .map(({ entry }) => ({
+        pluginId: entry.id,
+        kind: entry.kind,
+        name: this.nameOf(entry.id),
+        tabs: entry.page.registrations.settingsTabs,
+      }))
+      .filter(({ tabs }) => tabs.length > 0);
   }
 
   /** 登记着的插件声明的卡片种类（宫格里这些格子不等代码跑就在，设计第 3.2 节）。 */

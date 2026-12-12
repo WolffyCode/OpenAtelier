@@ -467,6 +467,153 @@
               "additionalProperties": {}
             }
           }
+        },
+        "settingsTabs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "place": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "page"
+                      },
+                      "group": {
+                        "type": "string",
+                        "enum": ["system", "components", "host"]
+                      }
+                    },
+                    "required": ["kind", "group"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "subpage"
+                      },
+                      "parent": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": ["kind", "parent"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "section"
+                      },
+                      "page": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": ["kind", "page"]
+                  }
+                ]
+              },
+              "order": {
+                "type": "number"
+              },
+              "title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "zh-CN": {
+                        "type": "string"
+                      },
+                      "en": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["zh-CN", "en"]
+                  }
+                ]
+              },
+              "icon": {
+                "type": "string",
+                "minLength": 1
+              },
+              "follows": {
+                "type": "string",
+                "enum": ["device", "host"]
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1
+              },
+              "search": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "title": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "zh-CN": {
+                              "type": "string"
+                            },
+                            "en": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["zh-CN", "en"]
+                        }
+                      ]
+                    },
+                    "keywords": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "zh-CN": {
+                                "type": "string"
+                              },
+                              "en": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["zh-CN", "en"]
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": ["id", "title"]
+                }
+              }
+            },
+            "required": ["id", "place", "title", "content"]
+          }
         }
       }
     },

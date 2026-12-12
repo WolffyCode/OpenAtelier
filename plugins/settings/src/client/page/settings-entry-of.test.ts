@@ -32,6 +32,7 @@ function recordingMarket() {
   const market: PluginMarketApi = {
     view: () => ({ ...PLUGIN_MARKET_NOT_CONNECTED, hostId: LOCAL_HOST }),
     subscribe: () => () => undefined,
+    settingsTabs: () => [],
     call: (method, input) => {
       calls.push({ method, input });
       const output = MARKET_OUTPUTS[method];

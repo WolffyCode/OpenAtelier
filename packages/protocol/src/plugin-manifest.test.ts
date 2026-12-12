@@ -97,7 +97,37 @@ describe('源清单第 2 版（需求 0238）', () => {
     ],
     ['组件在别人名下', { contributes: { components: [{ type: 'openatelier.chat/chat' }] } }],
     ['写了保留字段 dependencies', { dependencies: {} }],
-    ['写了保留字段 settingsTabs', { settingsTabs: [] }],
+    [
+      '第三方插件往设置的系统组开页（需求 0270）',
+      {
+        contributes: {
+          components: [{ type: 'openatelier.demo-card/settings' }],
+          settingsTabs: [
+            {
+              id: 'openatelier.demo-card/settings',
+              place: { kind: 'page', group: 'system' },
+              title: '演示',
+              content: 'openatelier.demo-card/settings',
+            },
+          ],
+        },
+      },
+    ],
+    [
+      '第三方插件往设置的页里插一节（需求 0270）',
+      {
+        contributes: {
+          settingsTabs: [
+            {
+              id: 'openatelier.demo-card/section',
+              place: { kind: 'section', page: 'openatelier.settings/general' },
+              title: '演示',
+              content: 'openatelier.demo-card/section',
+            },
+          ],
+        },
+      },
+    ],
     [
       '条目的 takes 不是插件 id',
       {

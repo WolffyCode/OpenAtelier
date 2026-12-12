@@ -145,11 +145,12 @@ export const shellWindowRules = {
  */
 export const shellPluginMarketRules = {
   name: 'openatelier.shell/plugin-market',
-  version: '1.0',
+  // 1.1：加 settingsTabs（需求 0270）
+  version: '1.1',
   side: 'page',
   title: { 'zh-CN': '插件表和市场', en: 'Plugins and marketplace' },
   allow: SYSTEM_ONLY,
-  methods: { view: READ, subscribe: READ, call: PRIVILEGED },
+  methods: { view: READ, subscribe: READ, call: PRIVILEGED, settingsTabs: READ },
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 

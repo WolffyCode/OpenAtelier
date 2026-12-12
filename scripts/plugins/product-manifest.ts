@@ -6,6 +6,8 @@
 import {
   activationOf,
   cardTypeEntrySchema,
+  pluginIdOfService,
+  settingsContributionProblems,
   type ExtensionPointSpec,
   type PluginPart,
   type ProductManifest,
@@ -19,6 +21,7 @@ import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import { canonicalJson } from './fingerprint.ts';
 import type { PluginEntries } from './plugin-directory.ts';
 import type { RecordedSide, Recording, SideRecording } from './record-runtime.ts';
+import type { SettingsPagesPoint } from './settings-pages-point.ts';
 
 /** 产物清单里打包时就定下、不随发布变的部分。 */
 export type ProductCore = Pick<
@@ -43,6 +46,8 @@ export interface ProductInputs {
   readonly hasStyle: boolean;
   readonly recording: Extract<Recording, { ok: true }>;
   readonly imports: ProductManifest['imports'];
+  /** 设置挂页的口子：往设置挂了页的，`requires.extensionPoints` 自动补上它（需求 0270）。 */
+  readonly settingsPagesPoint: SettingsPagesPoint;
 }
 
 const SYSTEM_POINT_FIELDS = ['allow', 'takeover', 'risk'] as const;
@@ -332,6 +337,7 @@ function mergeRegistrations(
     extensions: mergeExtensions(manifest, recording, problems),
     commands: contributes.commands ?? [],
     themes: contributes.themes ?? [],
+    settingsTabs: contributes.settingsTabs ?? [],
   };
 }
 
@@ -344,6 +350,41 @@ function pluginApiOf(parts: readonly PluginPart[]): ProductManifest['pluginApi']
   };
 }
 
+// 往设置挂的页（需求 0270）：谁能挂在哪源清单的 schema 已经核过；这里核内容是自己登记的组件、挂到别人名下的是设置的页。设置
+// 开放了哪几页归设置，在它注册时核
+function checkSettingsTabs(
+  manifest: SourceManifest,
+  registrations: Registrations,
+  inputs: ProductInputs,
+): Problems {
+  const components = new Set(registrations.components.map(({ type }) => type));
+  const isSettingsPage = (pageId: string): boolean =>
+    pluginIdOfService(pageId) === inputs.settingsPagesPoint.ownerId;
+  const problems = settingsContributionProblems(
+    manifest,
+    registrations.settingsTabs,
+    isSettingsPage,
+  ).map(({ tabId, message }) => `设置条目 ${tabId}：${message}`);
+  for (const tab of registrations.settingsTabs.filter(({ content }) => !components.has(content))) {
+    problems.push(`设置条目 ${tab.id}：内容 ${tab.content} 没有登记成组件`);
+  }
+  return problems;
+}
+
+// 挂了页的自动要设置的口子：装的时候核版本，作者不用自己写
+function requiresOf(
+  manifest: SourceManifest,
+  registrations: Registrations,
+  point: SettingsPagesPoint,
+): SourceManifest['requires'] {
+  const isSettingsSelf = manifest.id === point.ownerId;
+  if (registrations.settingsTabs.length === 0 || isSettingsSelf) {
+    return manifest.requires;
+  }
+  const extensionPoints = { ...manifest.requires?.extensionPoints, [point.name]: point.version };
+  return { ...manifest.requires, extensionPoints };
+}
+
 /** 从源清单、入口、构建结果和记下的登记合成产物清单里不随发布变的部分。 */
 export function productCoreOf(inputs: ProductInputs): ProductCoreResult {
   const source = checkSourceManifest(inputs.rawManifest);
@@ -354,6 +395,7 @@ export function productCoreOf(inputs: ProductInputs): ProductCoreResult {
   const parts = partsOf(inputs.entries, inputs.hasStyle);
   const problems = checkDeclarations(manifest, parts);
   const registrations = mergeRegistrations(manifest, inputs.recording, problems);
+  problems.push(...checkSettingsTabs(manifest, registrations, inputs));
   const inject = checkUses(manifest, inputs.recording, problems);
   if (problems.length > 0) {
     return { ok: false, problems };
@@ -362,6 +404,7 @@ export function productCoreOf(inputs: ProductInputs): ProductCoreResult {
     ok: true,
     manifest: {
       ...manifest,
+      requires: requiresOf(manifest, registrations, inputs.settingsPagesPoint),
       pluginApi: pluginApiOf(parts),
       parts,
       registrations,

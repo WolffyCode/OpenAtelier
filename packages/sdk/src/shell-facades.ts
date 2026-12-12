@@ -6,11 +6,14 @@ import {
   shellPluginMarketRules,
   shellSafeModeRules,
   type ConfirmCard,
+  type DisplayText,
   type HostId,
+  type PluginKind,
   type PluginList,
   type pluginsContract,
   type RpcInput,
   type RpcOutput,
+  type SettingsContribution,
 } from '@openatelier/protocol';
 import type { ResolvedAppearance } from './appearance.ts';
 import type { ConfigStore } from './config.ts';
@@ -43,6 +46,15 @@ export const PLUGIN_MARKET_NOT_CONNECTED: PluginMarketView = {
   cards: [],
 };
 
+/** 一个登记着的插件在清单里往设置挂的页、子页、节（需求 0270）：设置建左栏、搜索只读这些，不叫醒插件。 */
+export interface PluginSettingsTabs {
+  readonly pluginId: string;
+  readonly kind: PluginKind;
+  /** 插件列表里它的名字；列表里没有它就是它的 id。 */
+  readonly name: DisplayText;
+  readonly tabs: readonly SettingsContribution[];
+}
+
 /**
  * 内核的插件表和市场 `openatelier.shell/plugin-market`（需求 0283）：跟着本机 host 的插件列表和确认卡，往它发装、更新、退回、
  * 停用这些操作。设置的「界面插件」页和安全模式页都经它，只有一份。
@@ -50,8 +62,10 @@ export const PLUGIN_MARKET_NOT_CONNECTED: PluginMarketView = {
 export interface PluginMarketApi {
   /** 此刻的样子；没变时是同一个对象。 */
   view(): PluginMarketView;
-  /** 变了就通知；回取消的函数。 */
+  /** 市场、插件表变了就通知；回取消的函数。 */
   subscribe(listener: () => void): () => void;
+  /** 登记着的插件在清单里往设置挂的条目，按登记先后（1.1，需求 0270）；没写的插件不列。 */
+  settingsTabs(): readonly PluginSettingsTabs[];
   /**
    * 调本机 host 上 `openatelier.shell/plugins` 的一个方法；契约写了要亲手点的，不在点击、按键里就不发。
    * @throws {@link RemoteError}：还没连上（`UNAVAILABLE`）；要亲手点却不在点击里（`PERMISSION_DENIED`）；host 回的错误

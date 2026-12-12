@@ -13,7 +13,7 @@
   "clients": ["canvas"],
   "requires": {
     "services": {
-      "openatelier.shell/plugin-market": "1.0",
+      "openatelier.shell/plugin-market": "1.1",
       "openatelier.shell/appearance": "1.0",
       "openatelier.shell/shortcuts": "1.2",
       "openatelier.shell/components": "1.1",
@@ -23,5 +23,19 @@
       "openatelier.shell/notifications": "1.0",
       "openatelier.shell/client-config": "1.0"
     }
+  },
+  "provides": {
+    "extensionPoints": [
+      {
+        "name": "openatelier.settings/pages",
+        "version": "1.0",
+        "side": "page",
+        "cardinality": "multiple",
+        "allow": ["system", "official", "personal"],
+        "takeover": "never",
+        "title": { "zh-CN": "设置里的页", "en": "Pages in settings" },
+        "risk": "low"
+      }
+    ]
   }
 }

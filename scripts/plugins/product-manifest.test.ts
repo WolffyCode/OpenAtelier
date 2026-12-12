@@ -13,6 +13,11 @@ const ECHO_CONTRACT: ServiceContractDescription = {
   methods: { echo: { risk: 'read' } },
   topics: { ticks: { sequence: 'source' } },
 };
+const SETTINGS_POINT = {
+  name: 'openatelier.settings/pages',
+  version: '1.2',
+  ownerId: 'openatelier.settings',
+};
 const GREETERS_ENTRY = { type: 'object', properties: { id: { type: 'string' } } };
 
 const SERVICE_MANIFEST = {
@@ -79,6 +84,7 @@ function serviceInputs(
       },
     },
     imports: NO_IMPORTS,
+    settingsPagesPoint: SETTINGS_POINT,
   };
 }
 
@@ -133,6 +139,7 @@ describe('合成产物清单（需求 0241）', () => {
         extensionPoints: {},
       },
       imports: NO_IMPORTS,
+      settingsPagesPoint: SETTINGS_POINT,
     });
     expect(result).toMatchObject({
       ok: true,
@@ -294,11 +301,152 @@ describe('合成产物清单（需求 0241）', () => {
         extensionPoints: {},
       },
       imports: NO_IMPORTS,
+      settingsPagesPoint: SETTINGS_POINT,
     });
     expect(productCoreOf(inputs(['tester.card/open']))).toMatchObject({
       ok: true,
       manifest: { registrations: { cardTypes: [cardType] } },
     });
     expect(problemsOf(inputs(['tester.card/other']))).toContain('组件 tester.card/card');
+  });
+});
+
+const NOTES_PAGE = {
+  id: 'tester.notes/settings',
+  place: { kind: 'page', group: 'components' },
+  title: '笔记',
+  content: 'tester.notes/settings',
+  search: [{ id: 'font', title: '笔记字号' }],
+};
+
+function notesInputs(
+  settingsTabs: readonly Readonly<Record<string, unknown>>[],
+  kind?: 'system',
+): ProductInputs {
+  return {
+    rawManifest: {
+      formatVersion: 2,
+      id: kind === 'system' ? 'openatelier.notes' : 'tester.notes',
+      ...(kind === undefined ? {} : { kind }),
+      name: '笔记',
+      categories: ['tools'],
+      contributes: { settingsTabs },
+    },
+    entries: { page: ENTRIES.page },
+    hasStyle: false,
+    recording: {
+      ok: true,
+      sides: {
+        page: side({
+          components: [{ type: 'tester.notes/settings' }, { type: 'openatelier.notes/section' }],
+        }),
+      },
+      extensionPoints: {},
+    },
+    imports: NO_IMPORTS,
+    settingsPagesPoint: SETTINGS_POINT,
+  };
+}
+
+describe('往设置挂的页（需求 0270）', () => {
+  test('原样进产物清单单独一栏，不算往口子里插的条目，不加 extension: 触发；自动要设置的口子', () => {
+    const result = productCoreOf(notesInputs([NOTES_PAGE]));
+    if (!result.ok) {
+      throw new Error(result.problems.join('\n'));
+    }
+    const { manifest } = result;
+    expect(manifest.registrations.settingsTabs).toEqual([NOTES_PAGE]);
+    expect(manifest.registrations.extensions).toEqual({});
+    expect(manifest.activation.filter((condition) => !condition.startsWith('component:'))).toEqual(
+      [],
+    );
+    expect(manifest.requires?.extensionPoints).toEqual({ 'openatelier.settings/pages': '1.2' });
+  });
+
+  test('没挂页的不要设置的口子', () => {
+    const result = productCoreOf(notesInputs([]));
+    expect(result.ok && result.manifest.requires).toBeUndefined();
+  });
+
+  test.each([
+    [
+      '第三方插件往系统组开页',
+      [{ ...NOTES_PAGE, place: { kind: 'page', group: 'system' } }],
+      '只能在「组件」「主机」组开页',
+    ],
+    [
+      '第三方插件往设置的页里插一节',
+      [{ ...NOTES_PAGE, place: { kind: 'section', page: 'openatelier.settings/general' } }],
+      '第三方插件只能挂在自己的页下面',
+    ],
+    [
+      '子页写 follows',
+      [
+        NOTES_PAGE,
+        {
+          ...NOTES_PAGE,
+          id: 'tester.notes/sub',
+          place: { kind: 'subpage', parent: NOTES_PAGE.id },
+          follows: 'host',
+        },
+      ],
+      'follows 只有新开一页能写',
+    ],
+    [
+      '系统组的页写跟主机走',
+      [{ ...NOTES_PAGE, place: { kind: 'page', group: 'system' }, follows: 'host' }],
+      '系统组的页都跟设备走',
+    ],
+    [
+      '挂到清单里没有的页',
+      [{ ...NOTES_PAGE, place: { kind: 'subpage', parent: 'tester.notes/none' } }],
+      '不在这份清单里',
+    ],
+    [
+      '子页挂在子页下面',
+      [
+        NOTES_PAGE,
+        {
+          ...NOTES_PAGE,
+          id: 'tester.notes/sub',
+          place: { kind: 'subpage', parent: NOTES_PAGE.id },
+        },
+        {
+          ...NOTES_PAGE,
+          id: 'tester.notes/deep',
+          place: { kind: 'subpage', parent: 'tester.notes/sub' },
+        },
+      ],
+      '子页只能挂在页下面',
+    ],
+    ['id 不在自己名下', [{ ...NOTES_PAGE, id: 'other.plugin/settings' }], '不在 tester.notes 名下'],
+    [
+      '内容不是自己登记的组件',
+      [{ ...NOTES_PAGE, content: 'tester.notes/missing' }],
+      '没有登记成组件',
+    ],
+    ['同一个 id 写了两条', [NOTES_PAGE, NOTES_PAGE], '写了两条'],
+  ])('打包拒：%s', (_name, settingsTabs, message) => {
+    expect(problemsOf(notesInputs(settingsTabs))).toContain(message);
+  });
+
+  test('系统插件能往设置的页里插一节、在系统组开页；挂到别的插件的页被拒', () => {
+    const section = {
+      id: 'openatelier.notes/section',
+      place: { kind: 'section', page: 'openatelier.settings/general' },
+      title: '笔记',
+      content: 'openatelier.notes/section',
+    };
+    const systemPage = {
+      ...section,
+      id: 'openatelier.notes/page',
+      place: { kind: 'page', group: 'system' },
+    };
+    expect(problemsOf(notesInputs([section, systemPage], 'system'))).toBe('');
+    const elsewhere = {
+      ...section,
+      place: { kind: 'section', page: 'openatelier.canvas/page' },
+    };
+    expect(problemsOf(notesInputs([elsewhere], 'system'))).toContain('不是设置开放给别人挂的页');
   });
 });

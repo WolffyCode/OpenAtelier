@@ -1,4 +1,5 @@
 import type { PluginMarketService } from './plugin-market-service.ts';
+import type { PluginTable } from './plugin-table.ts';
 import {
   assertConfigScope,
   resolveConfig,
@@ -24,17 +25,32 @@ import type { z } from 'zod';
 
 const NOT_SUBSCRIBED = (): void => undefined;
 
+/** 插件表和市场门面转给的：本机 host 的插件市场服务（页面这一侧的插件机制还没起时没有）、页面的插件表。 */
+export interface PluginMarketSources {
+  readonly market: () => PluginMarketService | undefined;
+  readonly pluginTable: PluginTable;
+}
+
 /**
- * 插件表和市场 `openatelier.shell/plugin-market` 的实现：转给本机 host 的插件市场服务。页面这一侧的插件机制还没起（只测外壳）时
- * 没有它：当没连上，发操作回 `UNAVAILABLE`。`shouldReloadUiHere` 见 {@link PluginMarketService.call}。
+ * 插件表和市场 `openatelier.shell/plugin-market` 的实现：市场转给本机 host 的插件市场服务，清单里的设置条目读插件表。页面这一侧
+ * 的插件机制还没起（只测外壳）时没有市场：当没连上，发操作回 `UNAVAILABLE`。`shouldReloadUiHere` 见 {@link PluginMarketService.call}。
  */
 export function pluginMarketFacadeOf(
-  market: () => PluginMarketService | undefined,
+  sources: PluginMarketSources,
   options: { readonly shouldReloadUiHere: boolean } = { shouldReloadUiHere: false },
 ): PluginMarketApi {
+  const { market, pluginTable } = sources;
   return {
     view: () => market()?.current() ?? PLUGIN_MARKET_NOT_CONNECTED,
-    subscribe: (listener) => market()?.subscribe(listener) ?? NOT_SUBSCRIBED,
+    subscribe: (listener) => {
+      const stopMarket = market()?.subscribe(listener) ?? NOT_SUBSCRIBED;
+      const stopTable = pluginTable.subscribe(listener);
+      return () => {
+        stopMarket();
+        stopTable();
+      };
+    },
+    settingsTabs: () => pluginTable.declaredSettingsTabs(),
     call: async (method, input) => {
       const service = market();
       if (service === undefined) {
@@ -50,10 +66,10 @@ export function pluginMarketFacadeOf(
  * 内核自己（安全模式页）确认的不算，它自己数改了几处、让用户点「重新载入界面」。
  */
 export function pluginMarketProviderOf(
-  market: () => PluginMarketService | undefined,
+  sources: PluginMarketSources,
 ): CallerScoped<PluginMarketApi> {
   return callerScoped((caller) =>
-    pluginMarketFacadeOf(market, { shouldReloadUiHere: caller !== undefined }),
+    pluginMarketFacadeOf(sources, { shouldReloadUiHere: caller !== undefined }),
   );
 }
 
