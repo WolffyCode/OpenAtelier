@@ -13,6 +13,7 @@ import {
 import { compareVersions } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
 import type { HostTimers } from '../../timers.ts';
+import { isDamage } from '../plugin-candidates.ts';
 import type { PluginService, PluginServiceStore } from '../plugin-service.ts';
 import type { InstalledState, StoreEvent } from '../store/installed-record.ts';
 import type { PluginStore, StoreChange } from '../store/plugin-store.ts';
@@ -57,7 +58,7 @@ export interface PluginOperationsParts {
       | 'putBack'
     >;
   };
-  readonly plugins: Pick<PluginService, 'useStoreVersion' | 'remove'>;
+  readonly plugins: Pick<PluginService, 'useStoreVersion' | 'remove' | 'loadProblems'>;
   readonly catalog: Pick<PluginCatalog, 'entries' | 'latestOf' | 'hasUpdate'>;
   readonly downloads: PluginDownloads;
   /** 共用检查；开发版、alpha 没有，「检查更新」什么都不做。 */
@@ -168,11 +169,9 @@ function cardItemInputOf(
   current: CardItemInput['current'],
 ): CardItemInput {
   const { source } = item;
-  const isInstalled = state.plugins[item.id] !== undefined;
-  const marketChange = isInstalled ? 'update' : 'install';
   return {
     reason: item.reason,
-    change: source.origin === 'local' ? 'import' : marketChange,
+    change: source.origin === 'local' ? 'import' : marketChangeOf(item, state),
     plugin: worldPluginOf(item.manifest, item.kind),
     ...(current === undefined ? {} : { current }),
     changes: changesOf(item),
@@ -180,6 +179,15 @@ function cardItemInputOf(
       ? { imported: { comparison: source.comparison, path: source.path } }
       : {}),
   };
+}
+
+// 在线的：没装是装；装着同一版是重新装一次（只有现在这一版坏了才走得到，需求 0260）；别的是更新
+function marketChangeOf(item: Fetched, state: InstalledState): CardItemInput['change'] {
+  const installed = state.plugins[item.id];
+  if (installed === undefined) {
+    return 'install';
+  }
+  return installed.current.version === item.manifest.version ? 'reinstall' : 'update';
 }
 
 function chosenOf(fetched: readonly Fetched[], decision: CardDecision): Fetched[] {
@@ -235,6 +243,24 @@ export class PluginOperations {
     }
     const asked = this.offeredOf(ids, state);
     return this.offer([...asked, ...this.changedTogether(asked, state)]);
+  }
+
+  /**
+   * 重新装一次（P15，需求 0260）：现在用的这一版加载前核出文件坏了、总清单里正好是这一版的，跟装一样下载、核过、出卡，确认后
+   * 换掉坏的那份（坏的进废纸篓）。总清单里是更新的版本时出路是「更新」，不走这里。
+   * @throws `NOT_FOUND` 没装、总清单里没有；`CONFLICT` 文件没坏、有别的操作在进行；`INVALID_INPUT` 总清单里是别的版本、要先更新软件
+   */
+  async reinstall(id: PluginId): Promise<{ operationId: string }> {
+    const state = await this.readInstalled();
+    const { version } = this.pluginIn(state, id).current;
+    if (!this.isDamaged(id, version)) {
+      throw refused('CONFLICT', `${id} ${version} 的文件没坏，不用重新装`);
+    }
+    const entry = this.entryOf(id);
+    if (entry.version !== version) {
+      throw refused('INVALID_INPUT', `总清单里的 ${id} 是 ${entry.version}，更新到它就好`);
+    }
+    return this.offer(this.offeredOf([id], state));
   }
 
   /**
@@ -642,8 +668,13 @@ export class PluginOperations {
     }
   }
 
+  // 这一版的版本目录已经在插件仓里（同号不同内容、重新装一次）就先让开位置再放；别的直接放
   private async swapInOne(item: Fetched): Promise<PluginDiagnosticInfo | undefined> {
-    if (comparisonOf(item) === 'replace') {
+    const installed = (await this.readInstalled()).plugins[item.id];
+    const { version } = item.manifest;
+    const isSameNumber =
+      installed?.current.version === version || installed?.previous?.version === version;
+    if (isSameNumber) {
       return this.replaceAndUse(item);
     }
     const recorded = await this.placeAndRecord(item);
@@ -655,7 +686,7 @@ export class PluginOperations {
     return used;
   }
 
-  // 同号不同内容（需求 0256 出入第 9 条、一审 M1、复审 M2）：替换的是现在用的那一版时先撤掉（照卸载，0254 一审 M4）；旧的
+  // 同号不同内容（需求 0256 出入第 9 条、一审 M1、复审 M2）、重新装一次（需求 0260）：替换的是现在用的那一版时先撤掉（照卸载，0254 一审 M4）；旧的
   // 版本目录挪进 trash-pending/ 让开位置；新的放好、记上以后才把它移进废纸篓。挪开、放、记哪一步出错，都把旧的挪回原位、照原来的记录
   // 换回来，跑的还是旧内容
   private async replaceAndUse(item: Fetched): Promise<PluginDiagnosticInfo | undefined> {
@@ -690,7 +721,7 @@ export class PluginOperations {
     const { store, notices, logger } = this.parts;
     const trashed = await store.store.trashFromPending(aside);
     logger.info(
-      '本地导入替换了 %s %s 的内容（同号不同内容），旧的移进了废纸篓',
+      '替换了 %s %s 的版本目录（同号不同内容、重新装一次），旧的移进了废纸篓',
       item.id,
       item.manifest.version,
     );
@@ -791,13 +822,16 @@ export class PluginOperations {
     }
   }
 
-  // 出导入的卡、等确认、排队换上：「就是上一个」走退回那条边，「已经装了」卡上写明、确认不了
+  // 出导入的卡、等确认、排队换上：「就是上一个」走退回那条边，「已经装了」卡上写明、确认不了——现在这一版的文件坏了时除外，
+  // 那就是重新装一次（需求 0260）
   private async offerImport(operation: Operation, item: Fetched): Promise<void> {
     const comparison = comparisonOf(item);
     const revalidate = await this.importRevalidation(item);
     const alreadyInstalled = { id: item.id, problem: { code: 'already-installed' } };
+    const isNothingToImport =
+      comparison === 'installed' && !this.isDamaged(item.id, item.manifest.version);
     const decision = await this.askToSwap(operation, [item], {
-      problems: comparison === 'installed' ? [alreadyInstalled] : [],
+      problems: isNothingToImport ? [alreadyInstalled] : [],
       revalidate,
     });
     await this.parts.queue.swap(operation.id, async () => {
@@ -1006,6 +1040,13 @@ export class PluginOperations {
     }
     this.parts.list.refresh();
     return change;
+  }
+
+  // 现在这一版加载前核出文件坏了（插件服务那张表，需求 0260）
+  private isDamaged(id: PluginId, version: string): boolean {
+    return this.parts.plugins
+      .loadProblems()
+      .some((each) => each.id === id && each.version === version && isDamage(each.problem));
   }
 
   private async readInstalled(): Promise<InstalledState> {

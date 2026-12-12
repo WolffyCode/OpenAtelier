@@ -56,10 +56,17 @@ export function createPluginMarket(parts: PluginMarketParts): PluginMarket {
     store: parts.store.store,
     catalog: parts.catalog,
     runtime: {
-      isRegistered: (id) => plugins.isRegistered(id),
+      loadProblems: () => plugins.loadProblems(),
       activationOf: (id) => plugins.activationOf(id),
       capabilityOf: (id) => plugins.capabilityOf(id),
-      onRegistryChange: (listener) => plugins.onRegistryChange(listener),
+      onChange: (listener) => {
+        const stopRegistry = plugins.onRegistryChange(listener);
+        const stopLoadProblems = plugins.onLoadProblemsChange(listener);
+        return () => {
+          stopRegistry();
+          stopLoadProblems();
+        };
+      },
     },
     queue,
     notices,

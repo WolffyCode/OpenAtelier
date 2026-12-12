@@ -3,7 +3,12 @@ import { describe, expect, test } from 'vitest';
 import type { InstalledState } from '../store/installed-record.ts';
 import { pluginEntryOf } from './market-testing.ts';
 import { listChangesOf, marketPluginOf, type PluginView } from './plugin-list.ts';
-import { derivedNoticesOf, NOTICE_CODES, PluginNotices } from './plugin-notices.ts';
+import {
+  damagedNoticesOf,
+  derivedNoticesOf,
+  NOTICE_CODES,
+  PluginNotices,
+} from './plugin-notices.ts';
 import { CARD, contributor, demoService, ECHO, SERVICE } from './world-testing.ts';
 
 type InstalledPlugin = InstalledState['plugins'][string];
@@ -41,7 +46,6 @@ function viewOf(changes: Partial<PluginView> = {}): PluginView {
     manifest: CARD_V2.manifest,
     latest: null,
     hasUpdate: false,
-    isRegistered: true,
     activation: 'active',
     world: [demoService(), CARD_V2],
     ...changes,
@@ -71,7 +75,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
     expect(plugin).not.toHaveProperty('uninstalled');
   });
 
-  test('状态：换上中 updating（带操作）；停用 disabled；没登记上 damaged；要的服务没人提供 waiting；版本不够 incompatible', () => {
+  test('状态：换上中 updating（带操作）；停用 disabled；要的服务没人提供 waiting；版本不够 incompatible', () => {
     const swapping = marketPluginOf(
       viewOf({
         operation: {
@@ -91,7 +95,6 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       state: 'disabled',
       disabledReason: 'you',
     });
-    expect(marketPluginOf(viewOf({ isRegistered: false })).state).toBe('damaged');
     expect(marketPluginOf(viewOf({ world: [CARD_V2] })).state).toBe('incompatible');
     const onlyService = contributor(CARD, 'official', {
       overrides: { requires: { services: { [ECHO]: '1.1' } } },
@@ -101,6 +104,25 @@ describe('插件列表的一条（需求 0254 A13）', () => {
     ).toBe('waiting');
     expect(marketPluginOf(viewOf({ world: [demoService({ echo: '1.0' }), CARD_V2] })).state).toBe(
       'incompatible',
+    );
+  });
+
+  test('加载前没核过（需求 0260）：文件坏了 damaged、接口级别对不上 incompatible，原因带时间写进 problem；停用着的照旧 disabled', () => {
+    const tampered = {
+      id: CARD,
+      version: '0.2.0-beta',
+      problem: { code: 'files-tampered', params: { reason: 'file-hash', file: 'page.js' } },
+      at: AT,
+    };
+    expect(marketPluginOf(viewOf({ loadProblem: tampered }))).toMatchObject({
+      state: 'damaged',
+      problem: { code: 'files-tampered', params: { reason: 'file-hash', file: 'page.js' }, at: AT },
+    });
+    const tooNew = { ...tampered, problem: { code: 'api-too-new' } };
+    expect(marketPluginOf(viewOf({ loadProblem: tooNew })).state).toBe('incompatible');
+    const disabled = installedCard({ isEnabled: false, disabledReason: 'you' });
+    expect(marketPluginOf(viewOf({ installed: disabled, loadProblem: tampered })).state).toBe(
+      'disabled',
     );
   });
 
@@ -121,7 +143,6 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       entry,
       latest,
       hasUpdate: false,
-      isRegistered: false,
       world: [],
     });
     expect(plugin).toMatchObject({
@@ -174,7 +195,6 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       },
       latest: null,
       hasUpdate: false,
-      isRegistered: false,
       world: [],
     });
     expect(plugin).toMatchObject({
@@ -250,6 +270,32 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
     expect(again.filter(isWithdrawn).map(({ problem }) => problem.params)).toEqual([
       { version: '0.2.0-beta', reason: '有问题' },
       { version: '0.2.0-beta', reason: '有问题' },
+    ]);
+  });
+
+  test('加载前文件坏了的各一条 damaged（需求 0260）：带版本、原因码和原因的参数，id 由插件和版本定；接口级别对不上的不出', () => {
+    const tampered = {
+      id: CARD,
+      version: '0.2.0-beta',
+      problem: { code: 'files-tampered', params: { reason: 'file-hash', file: 'page.js' } },
+      at: AT,
+    };
+    const tooNew = { ...tampered, id: SERVICE, problem: { code: 'api-too-new' } };
+    expect(damagedNoticesOf([tampered, tooNew])).toEqual([
+      {
+        id: `${NOTICE_CODES.damaged}:${CARD}:0.2.0-beta`,
+        pluginId: CARD,
+        problem: {
+          code: NOTICE_CODES.damaged,
+          params: {
+            reason: 'file-hash',
+            file: 'page.js',
+            version: '0.2.0-beta',
+            cause: 'files-tampered',
+          },
+          at: AT,
+        },
+      },
     ]);
   });
 

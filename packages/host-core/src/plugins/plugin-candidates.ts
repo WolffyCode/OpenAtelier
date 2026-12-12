@@ -9,6 +9,7 @@ import type {
   ProductManifest,
 } from '@openatelier/protocol';
 import { loadProblemOf } from './package/verify-plugin.ts';
+import type { PluginDataLocators } from './store/disk-effects.ts';
 import type { PluginStore } from './store/plugin-store.ts';
 
 /**
@@ -26,10 +27,26 @@ export interface PluginCandidate {
   readonly manifest: ProductManifest;
 }
 
-/** 插件仓里一个装着的插件这次没登记上：是哪个、为什么（给日志和以后的插件列表）。 */
-export interface SkippedPlugin {
+/**
+ * 插件仓里一个装着的插件，现在用的这一版加载前没核过、没登记（需求 0260）：是哪个、哪一版、为什么。插件服务在这次运行里记着，
+ * 插件列表、提示、画布占位都经它取。
+ */
+export interface LoadProblem {
   readonly id: PluginId;
+  readonly version: string;
   readonly problem: PluginDiagnosticInfo;
+  /** 什么时候核的。 */
+  readonly at: string;
+}
+
+// 加载前核出插件接口级别对不上：这一版跟这个软件不兼容，不是文件坏了
+const INCOMPATIBLE_LOAD_CODES: readonly string[] = ['api-too-new', 'api-too-old'];
+
+/**
+ * 加载前没核过的原因是不是「文件坏了」（文件被改过、签名不对、身份对不上，设计第 14.6 节的 `damaged`）；接口级别对不上的算不兼容。
+ */
+export function isDamage(problem: PluginDiagnosticInfo): boolean {
+  return !INCOMPATIBLE_LOAD_CODES.includes(problem.code);
 }
 
 /** 读插件仓要对照的：软件认的公钥（开发版是 null）、软件两侧的插件接口级别范围。 */
@@ -90,35 +107,52 @@ export async function storeCandidateOf(
 
 /**
  * 读插件仓里装着、启用的插件（当前那一版），加载前逐个核文件、身份和接口级别。`installed.json` 内容坏了时当什么都
- * 没装（插件仓自己的规矩），核不过的跳过、放进 `skipped`。仓库插件不在插件仓里，由开发入口另交。
+ * 没装（插件仓自己的规矩），核不过的跳过、放进 `problems`。系统插件文件坏了、留着上一个的，经状态机换回上一个（设计第 10.2 节，
+ * 需求 0260），再核换回的那一版。仓库插件不在插件仓里，由开发入口另交。
  * @throws 读盘出错时（插件仓原样抛出的系统错误）；host 启动时插件仓已经读不出就不调这里，这次不登记插件仓里的插件
  *   （见 `preparePluginStore`）
  */
 export async function readStoreCandidates(
-  store: PluginStore,
-  expectation: StoreExpectation,
-): Promise<{ candidates: PluginCandidate[]; skipped: SkippedPlugin[] }> {
+  pluginStore: {
+    readonly store: PluginStore;
+    readonly expectation: StoreExpectation;
+    readonly dataLocators: PluginDataLocators;
+  },
+  at: string,
+): Promise<{ candidates: PluginCandidate[]; problems: LoadProblem[] }> {
+  const { store, expectation, dataLocators } = pluginStore;
   const { state } = await store.read();
   const candidates: PluginCandidate[] = [];
-  const skipped: SkippedPlugin[] = [];
+  const problems: LoadProblem[] = [];
   for (const [id, plugin] of Object.entries(state.plugins)) {
     if (!plugin.isEnabled) {
       continue;
     }
     const { kind, origin } = plugin;
-    const { version } = plugin.current;
-    const read = await storeCandidateOf(store, expectation, {
-      id,
-      version,
-      kind,
-      origin,
-      generation: FIRST_GENERATION,
-    });
+    const readVersion = (version: string) =>
+      storeCandidateOf(store, expectation, {
+        id,
+        version,
+        kind,
+        origin,
+        generation: FIRST_GENERATION,
+      });
+    let version = plugin.current.version;
+    let read = await readVersion(version);
+    if (!read.ok && isDamage(read.problem)) {
+      const event = { type: 'damaged', id, version, problem: read.problem, at } as const;
+      const fellBackTo = (await store.apply([event], dataLocators)).state.plugins[id]?.current
+        .version;
+      if (fellBackTo !== undefined && fellBackTo !== version) {
+        version = fellBackTo;
+        read = await readVersion(version);
+      }
+    }
     if (read.ok) {
       candidates.push(read.candidate);
     } else {
-      skipped.push({ id, problem: read.problem });
+      problems.push({ id, version, problem: read.problem, at });
     }
   }
-  return { candidates, skipped };
+  return { candidates, problems };
 }

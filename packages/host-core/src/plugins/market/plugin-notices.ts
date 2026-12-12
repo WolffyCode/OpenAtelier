@@ -1,18 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import type { PluginDiagnosticInfo, PluginId, PluginNotice } from '@openatelier/protocol';
 import type { PluginDiagnosticCode } from '@openatelier/sdk';
+import { isDamage, type LoadProblem } from '../plugin-candidates.ts';
 import type { InstalledState } from '../store/installed-record.ts';
 import type { PluginCatalog } from './plugin-catalog.ts';
 
 /**
- * 提示的种类（`problem.code`，界面按它选文案，需求 0254 出入第 1 条）；码和参数写在 sdk 的诊断码表里，这里按名字取。前三种按 `installed.json` 和总清单算，host 重启后照样出；
- * 后面几种是这次运行里发生的事，重启就没了。
+ * 提示的种类（`problem.code`，界面按它选文案，需求 0254 出入第 1 条）；码和参数写在 sdk 的诊断码表里，这里按名字取。前四种按
+ * `installed.json`、总清单和加载前的核对现算，host 重启后照样出；后面几种是这次运行里发生的事，重启就没了。
  */
 export const NOTICE_CODES = {
   /** 系统插件更新起不来，自动换回了上一版。 */
   fallback: 'fallback',
   /** 自定义插件起不来，自动停用了。 */
   disabledByProblem: 'disabled-by-problem',
+  /** 现在用的这一版加载前没核过（文件被改过、签名不对），没加载（需求 0260）。 */
+  damaged: 'damaged',
   /** 现在用的这一版撤回了。 */
   withdrawn: 'withdrawn',
   /** 总清单里没有了的系统插件，启动时移除了。 */
@@ -77,6 +80,22 @@ export function derivedNoticesOf(
     }
     return notices;
   });
+}
+
+/**
+ * 加载前没核过、文件坏了的插件各一条（需求 0260）：带版本、原因码和原因的参数。id 由插件和版本定，关掉的这次运行里不再出；
+ * 接口级别对不上的不算（那是不兼容，列表里写原因，不出提示）。
+ */
+export function damagedNoticesOf(loadProblems: readonly LoadProblem[]): PluginNotice[] {
+  return loadProblems
+    .filter(({ problem }) => isDamage(problem))
+    .map(({ id, version, problem, at }) =>
+      derived(version, id, {
+        code: NOTICE_CODES.damaged,
+        params: { ...problem.params, version, cause: problem.code },
+        at,
+      }),
+    );
 }
 
 /**

@@ -9,6 +9,7 @@ import { removePluginHome } from '@openatelier/testkit/node';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { manualTimers } from '../../fs/fs-testing.ts';
 import { MAX_UNPACKED_BYTES } from '../package/plugin-package.ts';
+import type { LoadProblem } from '../plugin-candidates.ts';
 import { PluginStore } from '../store/plugin-store.ts';
 import {
   newSigningKey,
@@ -47,6 +48,8 @@ interface Context {
   readonly faults: Set<'set-aside' | 'place' | 'record' | 'trash'>;
   /** 总清单里的条目（市场装的那几条测试用）。 */
   readonly catalog: Map<string, PluginEntry>;
+  /** 插件服务记的加载前没核过的（需求 0260）：测试往里放，假装那一版文件坏了。 */
+  readonly loadProblems: LoadProblem[];
 }
 
 let context: Context;
@@ -130,6 +133,7 @@ beforeEach(async () => {
         steps.push(`换上 ${id} ${version}`);
         return { ok: true };
       },
+      loadProblems: () => context.loadProblems,
     },
     catalog: { entries: () => catalog, latestOf: () => null, hasUpdate: () => false },
     downloads: new HangingDownloads({
@@ -159,6 +163,7 @@ beforeEach(async () => {
     isTrashRefused: false,
     faults: new Set(),
     catalog,
+    loadProblems: [],
   };
 });
 
@@ -203,6 +208,11 @@ function nextNotice(code: string): Promise<PluginNotice> {
     }
   });
   return promise;
+}
+
+// 插件服务记的「加载前核出文件被改过」
+function tamperedAt(id: string, version: string): LoadProblem {
+  return { id, version, problem: { code: 'files-tampered' }, at: '2026-12-11T00:00:00.000Z' };
 }
 
 /** 导入这个包，等卡。 */
@@ -323,6 +333,20 @@ describe('本地导入的七种比较结果各自怎么换上（需求 0256 B4�
     await finished.promise;
     expect(await stagingLeft()).toEqual([]);
     expect(context.cards.list()).toEqual([]);
+  });
+
+  test('已经装了、可现在这一版文件坏了（需求 0260）：不报 already-installed，确认后换掉坏的那份（进废纸篓）、换上', async () => {
+    const path = await packageFile('v1.oaplugin', personal(V1));
+    await importConfirmed(path);
+    context.loadProblems.push(tamperedAt(PERSONAL, V1));
+    context.steps.length = 0;
+    const card = await importConfirmed(path);
+    expect(card.items[0]?.imported?.comparison).toBe('installed');
+    expect(card.problems).toEqual([]);
+    expect(context.steps).toEqual([`撤掉 ${PERSONAL}`, `换上 ${PERSONAL} ${V1}`]);
+    expect(await readdir(context.trashBin)).toEqual([expect.stringContaining(`${PERSONAL}-${V1}`)]);
+    expect(await installedPlugin()).toMatchObject({ current: { version: V1 } });
+    expect((await installedPlugin())?.previous).toBeUndefined();
   });
 
   test('就是上一个：确认以后跟「回到上一个版本」一样（两版对调、换下的记跳过），解开的目录删掉', async () => {
@@ -592,5 +616,50 @@ describe('导入跟市场装撞上同一个插件（需求 0256 一审 S5）', (
     const finished = finishedFor(MARKET);
     context.operations.cancel(operationId);
     await finished;
+  });
+});
+
+describe('重新装一次（需求 0260）', () => {
+  test('文件没坏：CONFLICT；没装：NOT_FOUND；总清单里是别的版本：INVALID_INPUT（出路是更新）；接口级别对不上不算坏', async () => {
+    await expect(context.operations.reinstall(OFFICIAL)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    await importConfirmed(await packageFile('v1.oaplugin', personal(V1)));
+    await expect(context.operations.reinstall(PERSONAL)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    context.loadProblems.push({ ...tamperedAt(PERSONAL, V1), problem: { code: 'api-too-new' } });
+    await expect(context.operations.reinstall(PERSONAL)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    context.loadProblems.splice(0, 1, tamperedAt(PERSONAL, V1));
+    await expect(context.operations.reinstall(PERSONAL)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    context.catalog.set(PERSONAL, pluginEntryOf(PERSONAL, V2));
+    await expect(context.operations.reinstall(PERSONAL)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  test('坏了、总清单里正好是这一版：开一次装的操作（下载中），取消就结束、什么都没变', async () => {
+    await importConfirmed(await packageFile('v1.oaplugin', personal(V1)));
+    context.loadProblems.push(tamperedAt(PERSONAL, V1));
+    context.catalog.set(PERSONAL, pluginEntryOf(PERSONAL, V1));
+    const before = await installedPlugin();
+    const { operationId } = await context.operations.reinstall(PERSONAL);
+    expect(context.queue.operationOf(PERSONAL)).toMatchObject({
+      id: operationId,
+      step: { kind: 'downloading' },
+    });
+    const finished = Promise.withResolvers<void>();
+    context.queue.onChange(() => {
+      if (context.queue.operationOf(PERSONAL) === undefined) {
+        finished.resolve();
+      }
+    });
+    context.operations.cancel(operationId);
+    await finished.promise;
+    expect(await installedPlugin()).toEqual(before);
   });
 });

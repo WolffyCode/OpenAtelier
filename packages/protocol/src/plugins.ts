@@ -302,7 +302,7 @@ export type ImportComparison = (typeof IMPORT_COMPARISONS)[number];
 export const confirmCardItemSchema = z.object({
   /** `asked` 你点的、`required` 它要的系统插件、`changedTogether` 一起改过的（默认勾上、可以勾掉）。 */
   reason: z.string().min(1),
-  /** `install`、`update`、`import`、`rollback`、`uninstall`。 */
+  /** `install`、`update`、`reinstall`（现在这一版文件坏了，重新装一次，需求 0260）、`import`、`rollback`、`uninstall`。 */
   change: z.string().min(1),
   plugin: z.object({
     id: pluginIdSchema,
@@ -397,6 +397,14 @@ export const pluginsContract = defineService('openatelier.shell/plugins', {
       risk: 'privileged',
       ...gesture,
       describe: '把这几个插件更新到总清单里的最新版：马上回 operationId，校验完出确认卡',
+    }),
+    reinstall: defineRpc({
+      input: z.object({ id: pluginIdSchema }),
+      output: operationOutput,
+      risk: 'privileged',
+      ...gesture,
+      describe:
+        '现在用的这一版文件被改过、没加载的插件，从总清单重新装同一版：马上回 operationId，校验完出确认卡，确认了才换掉坏的那份',
     }),
     importLocal: defineRpc({
       input: z.object({ source: z.object({ kind: z.literal('path'), path: z.string() }) }),

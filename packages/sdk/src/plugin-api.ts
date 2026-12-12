@@ -104,7 +104,9 @@ export interface PluginCaller {
  * 本地导入的（需求 0256）：
  * - `already-installed`：要导入的包跟现在用的版本号、内容都一样，没什么可导入的
  * 插件提示的（需求 0254、0256，跟着插件列表推，`problem.code`；host-core 的 `NOTICE_CODES` 按名字取它们）：
- * - `fallback`：系统插件更新起不来，自动换回了上一版（`bad`、`now`、`cause`）
+ * - `fallback`：系统插件现在用的这一版起不来、或加载前核出文件被改过，自动换回了上一版（`bad`、`now`、`cause`）
+ * - `damaged`：现在用的这一版加载前没核过（文件被改过、签名不对），没加载（需求 0260；`version`、`cause` 是没核过的原因码，
+ *   另带那个原因的参数）
  * - `disabled-by-problem`：自定义插件起不来，自动停用了（`cause`、`version`）
  * - `withdrawn`：现在用的这一版撤回了（`version`、`reason`）
  * - `removed`：总清单里没有了的系统插件，启动时移除了（`name`）
@@ -158,6 +160,7 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'already-installed',
   'fallback',
   'disabled-by-problem',
+  'damaged',
   'withdrawn',
   'removed',
   'uninstalled',

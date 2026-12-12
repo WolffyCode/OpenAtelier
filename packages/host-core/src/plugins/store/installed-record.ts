@@ -117,6 +117,13 @@ export type StoreEvent =
       readonly problem: PluginDiagnosticInfo;
       readonly at: string;
     } // 6
+  | {
+      readonly type: 'damaged';
+      readonly id: PluginId;
+      readonly version: string;
+      readonly problem: PluginDiagnosticInfo;
+      readonly at: string;
+    } // 加载前核不过（需求 0260，设计第 10.2 节）
   | { readonly type: 'host-stopping' } // 7
   | { readonly type: 'host-starting'; readonly at: string } // 8
   | { readonly type: 'enabled' | 'disabled'; readonly id: PluginId } // 9
@@ -275,6 +282,28 @@ function fail(draft: InstalledState, event: EventOf<'failed'>): Change {
     return undefined;
   }
   return failPlugin(plugin, event);
+}
+
+// 加载前核不过（需求 0260，设计第 10.2 节）：只有系统插件、留着上一个时换回它，别的不记（核不过只记在插件服务这次运行的表里，
+// 盘上的文件是唯一的真相）。跟第 6 条不同：这一版本身没毛病、坏的是盘上这一份，不记跳过的版本（记了「更新」这条修复的路就堵上
+// 了）；坏的那份可能是有人动过、想留着看的，进废纸篓不直接删
+function markDamaged(draft: InstalledState, event: EventOf<'damaged'>): Change {
+  const plugin = draft.plugins[event.id];
+  const previous = plugin?.previous;
+  const isFallingBack =
+    plugin?.kind === 'system' && plugin.current.version === event.version && previous !== undefined;
+  if (!isFallingBack) {
+    return undefined;
+  }
+  plugin.current = previous;
+  delete plugin.previous;
+  delete plugin.trial;
+  plugin.fallback = {
+    bad: event.version,
+    now: 'previous',
+    problem: { code: event.problem.code, at: event.at },
+  };
+  return [{ type: 'trash-version', id: event.id, version: event.version }];
 }
 
 // 第 7 条：正常退出前先删掉所有 `trial`，没撑到 90 秒判不了好坏，下次触发时重新试用
@@ -438,6 +467,7 @@ const HANDLERS: Handlers = {
   'trial-passed': passTrial,
   'page-started': provePage,
   failed: fail,
+  damaged: markDamaged,
   'host-stopping': stopHost,
   'host-starting': startHost,
   enabled: setEnabled,
@@ -458,7 +488,7 @@ function applyEvent<Type extends StoreEvent['type']>(
 }
 
 /**
- * 状态机：照设计第 10.6 节的 14 条边改 `installed.json`，回要插件仓去做的事。不改传进来的那份；不认识的插件、
+ * 状态机：照设计第 10.6 节的 14 条边、加上加载前核不过（需求 0260）改 `installed.json`，回要插件仓去做的事。不改传进来的那份；不认识的插件、
  * 跟现在这一版对不上的事件（比如旧版本迟到的「起不来」）什么都不改，原样交回同一个对象、没有副作用。
  */
 export function nextInstalled(
