@@ -1,6 +1,10 @@
 // 内核契约表的两列（需求 0264）：每一条写明跑在哪一侧，角色契约另标 role；主机侧五个不变
 import { describe, expect, test } from 'vitest';
-import { KERNEL_CONTRACTS } from './kernel-contracts.ts';
+import {
+  KERNEL_CONTRACTS,
+  kernelContractTable,
+  type KernelContractRules,
+} from './kernel-contracts.ts';
 
 function sideOf(name: string): string | undefined {
   return KERNEL_CONTRACTS.get(`openatelier.shell/${name}`)?.side;
@@ -20,5 +24,28 @@ describe('内核契约表', () => {
     expect(roles.map(({ name }) => name)).toEqual(['openatelier.shell/settings-entry']);
     const pageSide = [...KERNEL_CONTRACTS.values()].filter(({ side }) => side === 'page');
     expect(pageSide.every(({ allow }) => allow?.join() === 'system')).toBe(true);
+  });
+});
+
+describe('建表时的检查', () => {
+  const pageSide: KernelContractRules = {
+    name: 'openatelier.shell/test',
+    version: '1.0',
+    side: 'page',
+    title: { 'zh-CN': '测试', en: 'Test' },
+    allow: ['system'],
+    methods: { read: { risk: 'read' } },
+    topics: {},
+  };
+
+  test('同名登不上：页面侧和主机侧也不行', () => {
+    const hostSide: KernelContractRules = { ...pageSide, side: 'host' };
+    expect(() => kernelContractTable([pageSide, hostSide])).toThrow('页面侧和主机侧不许同名');
+  });
+
+  test('页面侧没写 allow 登不上；写了的照建', () => {
+    const { allow: _allow, ...withoutAllow } = pageSide;
+    expect(() => kernelContractTable([withoutAllow])).toThrow('要显式写 allow');
+    expect(kernelContractTable([pageSide]).get(pageSide.name)).toBe(pageSide);
   });
 });
