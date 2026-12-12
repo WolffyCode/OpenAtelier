@@ -1,6 +1,6 @@
 # 0278 插件仓的记录读不出时从空的重来
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `fix/plugin-store-unreadable-reset`
 
 ## 背景
@@ -49,7 +49,7 @@
 
 ## 验收记录
 
-- 现有测试原样过：分支上 `pnpm check:quick`（静态检查 + 全部单测）；合并门槛按改动挑 Chromium 端到端。改了的旧用例只有 `plugin-store.test.ts`「installed.json 读不出：当成空的，启动时不动任何版本目录」，换成下面第一条；另外两条启动报告的断言从 `isReadable: true` 改成 `isReset: false`。
+- 现有测试原样过：分支上 `pnpm check:quick`（静态检查 + 全部单测）全过；端到端 `tests/e2e/plugins` 16 条，`demo-card-lifecycle.spec.ts:53`（更新演示服务后发字等回显）在负载 12～14 时挂过一次，单独重跑 3 遍全过，判为负载偶发，跟这份无关；合并门槛 `pnpm check:merge` 在分支上跑，合并时钩子按树核对，合并后用 `pnpm check:last` 看。改了的旧用例只有 `plugin-store.test.ts`「installed.json 读不出：当成空的，启动时不动任何版本目录」，换成下面第一条；另外两条启动报告的断言从 `isReadable: true` 改成 `isReset: false`。
 - 读不出时从空的重来、种子照常装上：`seed-store.test.ts`「installed.json 格式对不上（需求 0278）：启动整理时旧记录和装过的版本进废纸篓，从空的重来，种子照常装上」（真插件仓、真种子目录，走 `preparePluginStore` 整段，旧记录是缺 `step` 的 `fallback`）；`plugin-store.test.ts`「installed.json 读不出（需求 0278）：它和装过的版本都进废纸篓，从空的重来，之后记得上」（核废纸篓里的就是原来那份记录）。
 - 界面提示：`apps/host/src/plugins.test.ts`「插件仓的 installed.json 内容读不出（需求 0278）：从空的重来……「界面插件」顶上出一条 store-reset」（真 host 进程，订插件列表，核 `notices` 里有它；把 host 里传 `isStoreReset` 的那一处改成 `false` 它就挂）；`plugin-list.test.ts`「启动时插件仓的记录读不出、从头重来了（需求 0278）」（排最前、不带插件 id）；`plugin-notices.test.ts`（workbench）核它是红的；同一个文件核 `badgeOf` 因它亮红点；`seed-store.test.ts` 那条核 `preparePluginStore` 回 `isReset: true`。
 - 进不了废纸篓：`plugin-store.test.ts`「读不出的 installed.json 进不了废纸篓：挪进 trash-pending/，照样从空的重来，下次启动再移」。
