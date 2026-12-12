@@ -73,6 +73,7 @@ export class OperationQueue implements PluginSwapHold {
   private isSwapInProgress = false;
   private hold: { readonly opened: Promise<void>; readonly open: () => void } | undefined;
   private cancelHoldLimit: (() => void) | undefined;
+  private isStopped = false;
 
   constructor(timers: Pick<HostTimers, 'schedule' | 'now'>) {
     this.timers = timers;
@@ -81,13 +82,16 @@ export class OperationQueue implements PluginSwapHold {
   /**
    * 开一个操作，管 `pluginIds` 这几个插件；马上回，操作 id 交给页面。`isAlongside` 的（卸载）不看这几个插件有没有别的操作：
    * 卸载先出卡，你确认时才取消它们（设计第 10.6 节第 13 条）。
-   * @throws `CONFLICT` 其中有插件已经有操作在进行
+   * @throws `CONFLICT` 其中有插件已经有操作在进行；`UNAVAILABLE` host 正在停
    */
   begin(
     pluginIds: readonly PluginId[],
     firstStep: OperationStep,
     options: { readonly isAlongside?: boolean } = {},
   ): Operation {
+    if (this.isStopped) {
+      throw new RemoteError({ code: 'UNAVAILABLE', message: 'host 正在停，不开新的操作' });
+    }
     const busy = pluginIds.find((id) => this.operationOf(id) !== undefined);
     if (busy !== undefined && options.isAlongside !== true) {
       throw busyWith(busy);
@@ -248,6 +252,22 @@ export class OperationQueue implements PluginSwapHold {
   /** 是不是关着（插件列表出「软件正在更新」的提示）。 */
   isHeld(): boolean {
     return this.hold !== undefined;
+  }
+
+  /**
+   * host 停的时候（设计第 10.6 节第 7 条：先收这一摊再停插件）：不再开新的操作，取消还没在换上的（下载、校验、等确认、排队），
+   * 等正在换的那一次做完，清掉关着太久自己打开的计时。停完以后不会再有操作改 `installed.json`。
+   */
+  async stop(): Promise<void> {
+    this.isStopped = true;
+    for (const running of this.running.values()) {
+      if (running.step.kind !== 'swapping') {
+        running.controller.abort(canceled());
+      }
+    }
+    this.cancelHoldLimit?.();
+    this.cancelHoldLimit = undefined;
+    await this.swapping;
   }
 
   /** 操作、开关变了就调；回取消的函数。 */

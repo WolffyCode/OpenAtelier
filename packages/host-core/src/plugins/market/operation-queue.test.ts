@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { manualTimers } from '../../fs/fs-testing.ts';
 import { HOLD_LIMIT_MS, OperationQueue } from './operation-queue.ts';
 
@@ -190,5 +190,45 @@ describe('下载进度的通知（需求 0262）', () => {
     expect(notices).toBe(before + 2);
     queue.advance(operation.id, VERIFYING);
     expect(notices).toBe(before + 3);
+  });
+});
+
+describe('host 停的时候（需求 0262）', () => {
+  test('取消还没换上的、等正在换的那一次做完、清掉自开的计时；之后不再开新操作', async () => {
+    const { timers, queue } = setUp();
+    const swapping = queue.begin([SERVICE], VERIFYING);
+    const finishSwap = Promise.withResolvers<string>();
+    const swapped = queue.swap(swapping.id, () => finishSwap.promise);
+    await settle();
+    const downloading = queue.begin([CARD], { kind: 'downloading', progress: 0.5 });
+    expect(queue.holdForAppSwap()).toBe('busy');
+    const stopped = queue.stop();
+    let isStopped = false;
+    void stopped.then(() => {
+      isStopped = true;
+    });
+    await settle();
+    expect(downloading.signal.aborted).toBe(true);
+    expect(swapping.signal.aborted).toBe(false);
+    expect(isStopped).toBe(false);
+    finishSwap.resolve('换好了');
+    await expect(swapped).resolves.toBe('换好了');
+    await stopped;
+    expect(timers.pendingCount()).toBe(0);
+    expect(() => queue.begin(['tester.later'], VERIFYING)).toThrow(
+      expect.objectContaining({ code: 'UNAVAILABLE' }),
+    );
+  });
+
+  test('关着等打开的时候停：排着的换上取消，自开的计时清掉', async () => {
+    const { timers, queue } = setUp();
+    expect(queue.holdForAppSwap()).toBe('held');
+    const waiting = queue.begin([CARD], VERIFYING);
+    const swap = vi.fn<() => Promise<void>>(async () => undefined);
+    const queued = queue.swap(waiting.id, swap);
+    await queue.stop();
+    await expect(queued).rejects.toMatchObject({ code: 'CANCELED' });
+    expect(swap).not.toHaveBeenCalled();
+    expect(timers.pendingCount()).toBe(0);
   });
 });

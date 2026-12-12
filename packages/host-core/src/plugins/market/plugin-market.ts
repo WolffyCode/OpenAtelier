@@ -17,6 +17,8 @@ export interface PluginMarket {
   readonly cards: PendingCards;
   /** 软件换包前关上、打开（K19 经 `host.sock` 接）。 */
   readonly queue: OperationQueue;
+  /** host 停的时候收这一摊（见 {@link OperationQueue.stop}），在停插件之前调。 */
+  stop(): Promise<void>;
 }
 
 /** 搭这一摊要的东西。 */
@@ -82,5 +84,5 @@ export function createPluginMarket(parts: PluginMarketParts): PluginMarket {
     timers,
     logger: parts.logger,
   });
-  return { operations, list, cards, queue };
+  return { operations, list, cards, queue, stop: () => queue.stop() };
 }

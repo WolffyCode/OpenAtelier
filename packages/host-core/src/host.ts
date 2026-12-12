@@ -214,6 +214,8 @@ class RunningHost implements Host {
     this.#catalog.stop();
     this.#releaseIndexFeed?.stop();
     this.#appUpdate.stop();
+    // 先收「界面插件」那一摊：排着的换上不会在插件服务停了以后再改 installed.json
+    await this.#market?.stop();
     await this.plugins.stop();
     for (const fiber of this.testServices.toReversed()) {
       await fiber.dispose();
