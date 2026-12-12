@@ -376,6 +376,7 @@ const gesture = { requiresGesture: true } as const;
  */
 export const pluginsContract = defineService('openatelier.shell/plugins', {
   version: '1.0',
+  title: { 'zh-CN': '插件管理', en: 'Plugin management' },
   allow: ['system'],
   methods: {
     check: defineRpc({

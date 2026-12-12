@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { DisplayText } from './display-text.ts';
 import { RemoteError } from './errors.ts';
 import { isPluginId } from './ids.ts';
 import { RESERVED_PLUGIN_IDS, type PluginKind } from './plugin-kinds.ts';
@@ -106,6 +107,11 @@ export interface ServiceContract<
   readonly name: Name;
   readonly version: string;
   readonly allow?: readonly PluginKind[];
+  /**
+   * 给人看的名字（确认卡「要用的服务」那一行）。插件的服务写在产物清单的 `title` 里，契约上不写；内核的服务没有清单，写在这里
+   * （登记进 `KERNEL_CONTRACTS` 时核）。
+   */
+  readonly title?: DisplayText;
   readonly methods: Methods;
   readonly topics: Topics;
 }
@@ -215,6 +221,7 @@ export function defineService<
   parts: {
     readonly version: string;
     readonly allow?: readonly PluginKind[];
+    readonly title?: DisplayText;
     readonly methods: Methods;
     readonly topics: Topics;
   },

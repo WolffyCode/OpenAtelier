@@ -84,7 +84,7 @@ function serviceLine(
   const kernel = KERNEL_CONTRACTS.get(service);
   if (kernel !== undefined) {
     const risks = Object.values(kernel.methods).map(({ risk }) => confirmRiskOf(risk));
-    return { key, line: { text: service, risk: highestRisk(risks), via } };
+    return { key, line: { text: kernel.title, risk: highestRisk(risks), via } };
   }
   for (const { manifest } of world) {
     const found = manifest.registrations.services.find(({ name }) => name === service);

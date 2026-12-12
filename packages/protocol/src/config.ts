@@ -47,6 +47,7 @@ export type ConfigState = z.output<typeof configStateSchema>;
  */
 export const configContract = defineService('openatelier.shell/config', {
   version: '1.0',
+  title: { 'zh-CN': '配置', en: 'Settings' },
   // 写核心分类只给系统插件，由 host 按分类核（需求 0050 的分类权限）
   allow: ['system', 'official', 'personal'],
   methods: {

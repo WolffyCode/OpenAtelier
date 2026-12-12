@@ -61,13 +61,16 @@ describe('能力行（设计第 5.6 节，需求 0254 出入第 3 条）', () =>
     ]);
   });
 
-  test('内核的服务取内核契约的风险和版本', () => {
+  test('内核的服务取内核契约的标题、风险和版本', () => {
     const configUser = contributor('tester.config', 'personal', {
       services: { 'openatelier.shell/config': '1.0' },
       overrides: { requires: { services: { 'openatelier.shell/config': '1.0' } } },
     });
     expect(capabilityLinesOf(configUser.manifest, [configUser])).toContainEqual(
-      expect.objectContaining({ via: 'openatelier.shell/config 1.0' }),
+      expect.objectContaining({
+        text: { 'zh-CN': '配置', en: 'Settings' },
+        via: 'openatelier.shell/config 1.0',
+      }),
     );
   });
 });

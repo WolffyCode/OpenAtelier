@@ -14,6 +14,7 @@ export type HostStatus = z.output<typeof hostStatusSchema>;
  */
 export const hostContract = defineService('openatelier.shell/host', {
   version: '1.0',
+  title: { 'zh-CN': '主机信息', en: 'Host info' },
   allow: ['system', 'official', 'personal'],
   methods: {},
   topics: {
