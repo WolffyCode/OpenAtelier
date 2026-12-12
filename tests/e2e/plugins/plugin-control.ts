@@ -1,4 +1,5 @@
-// 端到端里像「界面插件」页签那样经 host 的 openatelier.shell/plugins 管插件（需求 0255）：检查、装、更新出确认卡，确认；启用、停用。
+// 端到端里像「界面插件」页签那样经 host 的 openatelier.shell/plugins 管插件（需求 0255、0260）：检查、装、更新、卸载出确认卡，确认；
+// 启用、停用。
 // 结果只从页面上看（宫格、页签），这里不跟插件列表
 import {
   confirmCardChangesSchema,
@@ -22,6 +23,8 @@ export interface PluginControl {
   call(method: PluginMethod, input: unknown): Promise<unknown>;
   /** 装、更新这几个插件：等这次操作出的确认卡，全勾着确认。 */
   confirmed(method: 'install' | 'update', ids: readonly string[]): Promise<void>;
+  /** 卸载这个插件：等卸载的确认卡，确认（设置和数据不进废纸篓）。 */
+  uninstalled(id: string): Promise<void>;
   close(): void;
 }
 
@@ -66,6 +69,11 @@ export async function openPluginControl(host: HostProcess): Promise<PluginContro
       const { operationId } = operationSchema.parse(await call(method, { ids }));
       const card = await cardOf(operationId);
       await call('confirm', { cardId: card.id, unchecked: [] });
+    },
+    async uninstalled(id) {
+      const { operationId } = operationSchema.parse(await call('uninstall', { id }));
+      const card = await cardOf(operationId);
+      await call('confirm', { cardId: card.id, unchecked: [], shouldTrashData: false });
     },
     close: () => client.close(),
   };

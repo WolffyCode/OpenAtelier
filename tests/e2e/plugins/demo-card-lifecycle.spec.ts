@@ -3,7 +3,8 @@
 import { connectHost } from '@openatelier/testkit/e2e';
 import { z } from '@openatelier/sdk';
 import { expect, test } from '@playwright/test';
-import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
+import { WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
+import { SettingsUnderTest } from '../settings/settings-page.ts';
 import {
   AT,
   CARD_V1,
@@ -115,5 +116,40 @@ test('停用演示卡：画「演示卡 已停用」的占位、内容留着；�
     } finally {
       control.close();
     }
+  });
+});
+
+test('卸载演示卡：画布上它的卡变成「需要插件 演示卡（已卸载）」、内容留着；点卡上的「安装」打开到设置里装的那一步，亲手确认后按存着的内容画回来（验收 35 的界面那半，需求 0260）', async ({
+  page,
+}) => {
+  const published = [
+    { ...SERVICE_V1, id: DEMO_SERVICE },
+    { ...CARD_V1, id: DEMO_CARD },
+  ];
+  await withDemoMarket({ placed: [SERVICE_V1, CARD_V1], published }, async ({ host, control }) => {
+    await connectHost(page, host);
+    const cardId = await createDemoCard(page);
+    const workbench = new WorkbenchPage(page);
+    const card = workbench.card(cardId);
+    const input = card.getByRole('textbox', { name: '要发的字' });
+    await workbench.fillWithoutScrolling(input, KEPT_TEXT);
+    await control.call('check', {});
+
+    await control.uninstalled(DEMO_CARD);
+
+    const placeholder = card.getByRole('alert');
+    await expect(placeholder.getByText('需要插件 演示卡（已卸载）', { exact: true })).toBeVisible();
+    await placeholder.getByRole('button', { name: '安装' }).click(WITHOUT_SCROLLING);
+    const settings = new SettingsUnderTest(page);
+    const step = settings.card('安装、更新');
+    const confirm = step.getByRole('button', { name: '安装', exact: true });
+    await expect(confirm).toBeEnabled();
+    await confirm.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    await confirm.click(WITHOUT_SCROLLING);
+    await expect(step.getByText('已经生效 · 没有重启软件')).toBeVisible();
+    // 设置浮在画布上、开着时画布上的页签不画：关掉设置再看那张卡
+    await settings.gearButton.click(WITHOUT_SCROLLING);
+    await expect(settings.region).toBeHidden();
+    await expect(input).toHaveValue(KEPT_TEXT);
   });
 });
