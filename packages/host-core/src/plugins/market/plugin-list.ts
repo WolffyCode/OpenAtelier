@@ -19,7 +19,7 @@ import { capabilityLinesOf } from './confirm-cards.ts';
 import { requirementProblems, worldPluginOf, type WorldPlugin } from './install-checks.ts';
 import type { Operation, OperationQueue } from './operation-queue.ts';
 import type { PluginCatalog } from './plugin-catalog.ts';
-import { isDamage, type LoadProblem } from '../plugin-candidates.ts';
+import { currentLoadProblemOf, isDamage, type LoadProblem } from '../plugin-candidates.ts';
 import {
   damagedNoticesOf,
   derivedNoticesOf,
@@ -298,10 +298,11 @@ function currentLoadProblemsOf(
   state: InstalledState,
   loadProblems: readonly LoadProblem[],
 ): Map<PluginId, LoadProblem> {
-  const current = loadProblems.filter(
-    ({ id, version }) => state.plugins[id]?.current.version === version,
-  );
-  return new Map(current.map((loadProblem) => [loadProblem.id, loadProblem]));
+  const current = Object.entries(state.plugins).flatMap(([id, plugin]) => {
+    const loadProblem = currentLoadProblemOf(loadProblems, id, plugin.current.version);
+    return loadProblem === undefined ? [] : [[id, loadProblem] as const];
+  });
+  return new Map(current);
 }
 
 /** 拼插件列表要的东西。 */

@@ -237,7 +237,11 @@ describe('系统插件现在这一版文件坏了（需求 0260）', () => {
     expect(plugin?.fallback).toEqual({
       bad: NEXT_VERSION,
       now: 'previous',
-      problem: { code: 'files-tampered', at: AT },
+      problem: {
+        code: 'files-tampered',
+        params: { reason: 'file-hash', file: 'page.js' },
+        at: AT,
+      },
     });
     expect(await readdir(trashBin)).toEqual([expect.stringContaining(NEXT_VERSION)]);
   });

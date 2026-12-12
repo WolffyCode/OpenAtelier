@@ -53,7 +53,7 @@ export function derivedNoticesOf(
       notices.push(
         derived(bad, id, {
           code: NOTICE_CODES.fallback,
-          params: { bad, now, cause: problem.code },
+          params: { ...problem.params, bad, now, cause: problem.code },
           at: problem.at,
         }),
       );

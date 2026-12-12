@@ -294,6 +294,36 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
     ]);
   });
 
+  test('系统插件因文件被改过换回（需求 0260 一审 M1）：fallback 提示带上原因的参数（reason、file），页面才写得全', () => {
+    const problem = {
+      code: 'files-tampered',
+      params: { reason: 'file-hash', file: 'host.js' },
+      at: AT,
+    };
+    const state: InstalledState = {
+      format: 1,
+      plugins: {
+        [SERVICE]: {
+          ...installedCard(),
+          kind: 'system',
+          fallback: { bad: '0.3.0-beta', now: 'previous', problem },
+        },
+      },
+      uninstalled: {},
+    };
+    expect(derivedNoticesOf(state, { withdrawalOf: () => undefined })[0]?.problem).toEqual({
+      code: NOTICE_CODES.fallback,
+      params: {
+        reason: 'file-hash',
+        file: 'host.js',
+        bad: '0.3.0-beta',
+        now: 'previous',
+        cause: 'files-tampered',
+      },
+      at: AT,
+    });
+  });
+
   test('加载前文件坏了的各一条 damaged（需求 0260）：带版本、原因码和原因的参数，id 由插件和版本定；接口级别对不上的不出', () => {
     const tampered = {
       id: CARD,

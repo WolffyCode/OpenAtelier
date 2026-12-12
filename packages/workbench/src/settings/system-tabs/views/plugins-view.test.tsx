@@ -154,6 +154,44 @@ describe('列表卡：已安装和插件市场（需求 0257）', () => {
     await vi.waitFor(() => expect(peer.requests(`${METHOD}dismissNotice`)).toHaveLength(1));
   });
 
+  test('文件被改过（需求 0260 一审 M1、S1）：换回上一个的系统插件、没加载的插件，原因写成完整的一句、只写一次，不留空括号', async () => {
+    const tampered = { reason: 'file-hash', file: 'host.js' };
+    const notices = [
+      {
+        id: 'n1',
+        pluginId: SERVICE.id,
+        problem: {
+          code: 'fallback',
+          params: { ...tampered, bad: '0.2.0-beta', now: 'previous', cause: 'files-tampered' },
+          at: AT,
+        },
+      },
+      {
+        id: 'n2',
+        pluginId: GREETER.id,
+        problem: {
+          code: 'damaged',
+          params: { ...tampered, version: '0.1.0', cause: 'files-tampered' },
+          at: AT,
+        },
+      },
+    ];
+    await showList([SERVICE, GREETER], { notices });
+    await expect
+      .element(
+        page.getByText(
+          '演示服务 0.2.0-beta 起不来，已经换回上一个版本：版本目录里的文件被改过（file-hash host.js），没加载',
+        ),
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        page.getByText('新的打招呼 0.1.0：版本目录里的文件被改过（file-hash host.js），没加载'),
+      )
+      .toBeVisible();
+    expect(page.getByText(/（）/u).elements()).toEqual([]);
+  });
+
   test('有新版本：顶上「全部更新（1）」和蓝条；点「全部更新」带上能更新的那几个', async () => {
     const { peer } = await showList([{ ...SERVICE, hasUpdate: true, latest: LATEST }]);
     await expect.element(page.getByText('打开这一页时查过了：1 个插件有新版本')).toBeVisible();

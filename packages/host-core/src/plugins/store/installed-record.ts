@@ -53,7 +53,8 @@ const installedPluginSchema = z.object({
     .object({
       bad: z.string(),
       now: z.enum(['previous', 'none']),
-      problem: pluginProblemSchema.omit({ params: true }),
+      /** 为什么换回：起不来的那几种只有码；加载前核出文件被改过的带原因的参数（`reason`、`file`，需求 0260）。 */
+      problem: pluginProblemSchema,
     })
     .optional(),
 });
@@ -301,7 +302,7 @@ function markDamaged(draft: InstalledState, event: EventOf<'damaged'>): Change {
   plugin.fallback = {
     bad: event.version,
     now: 'previous',
-    problem: { code: event.problem.code, at: event.at },
+    problem: { ...event.problem, at: event.at },
   };
   return [{ type: 'trash-version', id: event.id, version: event.version }];
 }

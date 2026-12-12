@@ -13,7 +13,7 @@ import {
 import { compareVersions } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
 import type { HostTimers } from '../../timers.ts';
-import { isDamage } from '../plugin-candidates.ts';
+import { currentLoadProblemOf, isDamage } from '../plugin-candidates.ts';
 import type { PluginService, PluginServiceStore } from '../plugin-service.ts';
 import type { InstalledState, StoreEvent } from '../store/installed-record.ts';
 import type { PluginStore, StoreChange } from '../store/plugin-store.ts';
@@ -1042,11 +1042,10 @@ export class PluginOperations {
     return change;
   }
 
-  // 现在这一版加载前核出文件坏了（插件服务那张表，需求 0260）
+  // 这一版（现在用的那一版）加载前核出文件坏了（插件服务那张表，需求 0260）
   private isDamaged(id: PluginId, version: string): boolean {
-    return this.parts.plugins
-      .loadProblems()
-      .some((each) => each.id === id && each.version === version && isDamage(each.problem));
+    const loadProblem = currentLoadProblemOf(this.parts.plugins.loadProblems(), id, version);
+    return loadProblem !== undefined && isDamage(loadProblem.problem);
   }
 
   private async readInstalled(): Promise<InstalledState> {

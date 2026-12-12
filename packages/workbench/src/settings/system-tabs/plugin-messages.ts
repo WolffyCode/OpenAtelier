@@ -301,7 +301,7 @@ export const pluginMessages = defineMessages({
     'diag:already-installed': '跟在用的一模一样，没什么可导入的',
     'diag:fallback': '{name} {bad} 起不来，已经换回上一个版本：{cause}',
     'diag:disabled-by-problem': '{name} {version} 有问题，已停用：{cause}',
-    'diag:damaged': '{name} {version} 的文件被改过，没加载：{cause}',
+    'diag:damaged': '{name} {version}：{cause}',
     'diag:withdrawn': '{name} {version} 已撤回：{reason}',
     'diag:removed': '{name} 已不再提供，已移除',
     'diag:uninstalled': '卸载了「{name}」：版本进了废纸篓；要装回来，去「插件市场」找它',
@@ -622,7 +622,7 @@ export const pluginMessages = defineMessages({
     'diag:already-installed': 'Identical to the version in use; nothing to import',
     'diag:fallback': '{name} {bad} failed to start; switched back to the previous version: {cause}',
     'diag:disabled-by-problem': '{name} {version} has a problem and was disabled: {cause}',
-    'diag:damaged': '{name} {version}: files were changed, not loaded: {cause}',
+    'diag:damaged': '{name} {version}: {cause}',
     'diag:withdrawn': '{name} {version} was withdrawn: {reason}',
     'diag:removed': '{name} is no longer offered and was removed',
     'diag:uninstalled':

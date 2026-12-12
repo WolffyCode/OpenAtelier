@@ -198,7 +198,7 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     expect(service?.fallback).toEqual({
       bad: '0.2.0-beta',
       now: 'previous',
-      problem: { code: 'files-tampered', at: LATER },
+      problem: { ...problem, at: LATER },
     });
     expect(effects.at(-1)).toEqual([{ type: 'trash-version', id: SERVICE, version: '0.2.0-beta' }]);
   });

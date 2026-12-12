@@ -43,6 +43,18 @@ export interface LoadProblem {
 const INCOMPATIBLE_LOAD_CODES: readonly string[] = ['api-too-new', 'api-too-old'];
 
 /**
+ * 插件服务那张「加载前没核过」的表里，这个插件现在用的那一版的那一条（需求 0260 一审 S2）：表里记的是别的版本（换回、重装以前的）
+ * 不算；没装（`currentVersion` 是 undefined）也没有。插件列表、操作都按它认「现在这一版是不是坏了」。
+ */
+export function currentLoadProblemOf(
+  loadProblems: readonly LoadProblem[],
+  id: PluginId,
+  currentVersion: string | undefined,
+): LoadProblem | undefined {
+  return loadProblems.find((each) => each.id === id && each.version === currentVersion);
+}
+
+/**
  * 加载前没核过的原因是不是「文件坏了」（文件被改过、签名不对、身份对不上，设计第 14.6 节的 `damaged`）；接口级别对不上的算不兼容。
  */
 export function isDamage(problem: PluginDiagnosticInfo): boolean {

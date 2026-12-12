@@ -3,7 +3,6 @@ import type {
   SettingsTabBadgeSource,
   SystemSettingsTab,
 } from '@openatelier/client-core';
-import { RemoteError } from '@openatelier/protocol';
 import {
   defineComponent,
   defineSettingsTab,
@@ -23,6 +22,7 @@ import {
   pluginSearchItems,
   pluginsListModel,
   pluginStepModel,
+  sendFlow,
   stepCardStep,
 } from './models/plugins.ts';
 import { isNeverDirty } from './never-dirty.ts';
@@ -108,13 +108,9 @@ export async function installPluginFromElsewhere(
   parts: { readonly market: PluginMarketService | undefined; readonly settings: SettingsService },
   pluginId: string,
 ): Promise<void> {
-  const hostId = parts.market?.current().hostId ?? null;
-  if (parts.market === undefined || hostId === null) {
-    throw new RemoteError({ code: 'UNAVAILABLE', message: '还没连上本机的后台，装不了插件' });
-  }
-  const ids = [pluginId];
-  const { operationId } = await parts.market.call('install', { hostId, ids });
-  const installing = stepCardStep('market', { action: 'install', ids }, operationId);
+  const retry = { action: 'install', ids: [pluginId] } as const;
+  const { operationId } = await sendFlow(parts.market, retry);
+  const installing = stepCardStep('market', retry, operationId);
   await parts.settings.open(PLUGINS_TAB_ID, { path: [pluginDetailStep(pluginId), installing] });
 }
 

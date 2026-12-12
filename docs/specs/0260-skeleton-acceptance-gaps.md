@@ -80,11 +80,22 @@
 - `packages/protocol/src/plugins.ts`：方法 `reinstall`（`risk: privileged`、要亲手点）；卡项 `change` 的注释加 `reinstall`（线上本来收字符串）。
 - `packages/sdk/src/plugin-api.ts`：诊断码表加 `damaged`，`fallback` 的说明写上「或加载前核出文件被改过」。
 
+### 一审（审核员 d64fbc68）改了的
+
+- **M1**：系统插件因文件被改过换回上一个，提示原因缺了 `reason`、`file`，页面写出一对空括号。根上改：`installed.json` 里 `fallback.problem` 改用带参数的 `pluginProblemSchema`（加载前核不过的那条记全原因，起不来的那几种照旧只有码），`derivedNoticesOf` 把原因的参数一起放进 `fallback` 提示。设计第 10.6 节 `fallback` 的类型、第 14.4 节要跟着改一句（工作室那份，主对话同步）。
+- **S1**：`damaged` 提示原来写「<名字> <版本> 的文件被改过，没加载：<原因>」，原因那句又是「版本目录里的文件被改过（…），没加载」，同一件事说两遍；改成「<名字> <版本>：<原因>」。
+- **S2**：「这个插件现在这一版的加载问题」收成 `plugin-candidates.ts` 的 `currentLoadProblemOf`，插件列表和操作（重新装一次、导入放行）都调它，不再各筛一遍。
+- **S3**：「没连上主机」只在 `models/plugins.ts` 的 `withHost` 一处判：`callHost`、`withHost` 改收插件市场，导出 `sendFlow(market, retry)`；`installPluginFromElsewhere` 只剩「`sendFlow` 发装、打开到步骤卡」两步。
+
 ### 留到以后
 
 - 安装包自带的那份（第三版）：系统插件没有上一个时换自带的那份。
 - 移除了的系统插件（设计第 10.10 节）的页签写「需要插件 <名字>」：列表里已经没有它、认不出名字，照旧「没有插件提供」。
 - 不兼容、在等服务的画布占位写出具体原因：插件列表只有状态、不带原因，现在原因只在详情里。
+- 启动时换回系统插件、坏的那份没能进废纸篓（挪进 `trash-pending/`）时，不出「有文件夹没能移进废纸篓」的提示（一审 S4）：下次启动会再试；启动时整理插件仓没移成的也一样只记日志，要出提示一起做。
+- 开发版里插件仓那份被仓库插件顶替时，在页签上卸载、停用它，或导入同号的包，会经 `plugins.remove` 把正在跑的仓库插件也撤掉（一审 S5，以前就有）：顶替着的时候 `remove` 不该碰仓库插件。
+- `local-import.test.ts` 里同号替换出错换回来的那组用例（`set-aside`、`place`、`record`）只从导入进；重新装一次走的是同一段 `replaceAndUse`，以后要守 `swapInOne` 的判断再加从 `reinstall` 进的一组（一审可选项）。
+- 诊断原因里的 `reason`（如 `file-hash`）原样写给人看（以前就有）。
 
 ## 已定的默认
 
@@ -116,4 +127,5 @@
 | 出入第 10 条 | `plugin-candidates.test.ts`「开发版里被仓库插件顶替的」（文件坏了也不核不记、系统插件不换回、不进废纸篓）；`plugin-list.test.ts`「开发版里被仓库插件顶替」（`shadowed`、`shadowedBy: repo`、不当成文件坏了，停用着的、记着没核过的也一样）；`plugin-service.test.ts`「开发版里被仓库插件顶替的」（`useStoreVersion` 不碰插件仓、注册表不变、不记）；`tab-body.test.tsx`「开发版里被仓库插件顶替」（照常画、没有占位）  |
 | 出入第 11 条 | `tab-body.test.tsx`「起不来被自动停用（需求 0260，设计第 7.2、14.6 节）」：写「稍后便签 有问题，已停用」带「看详情」、打开到详情，重新加载后画回原来的字                                                                                                                                                                                                                                                               |
 | 出入第 12 条 | `workbench.test.tsx`「空画布正中（设计第 7.4 节，验收 1，需求 0260）」：没插件写「还没有装插件」、「去装插件」打开「插件」页签，列表里有装着（停用的）插件就提示右键新增；首次打开、英文、删掉最后一张画布三条跟着改成没插件时的那句；端到端 `settings/plugins-tab.spec.ts`「0 个插件：空画布正中写「还没有装插件」……」（不带夹具的页面，跑 2 遍都过）；整套 Chromium 端到端 202 条都过                                |
+| 一审 M1、S1  | `plugin-list.test.ts`「系统插件因文件被改过换回（需求 0260 一审 M1）」（`fallback` 提示带 `reason`、`file`）；`installed-record.test.ts`、`plugin-candidates.test.ts` 换回那几条记全原因；`views/plugins-view.test.tsx`「文件被改过（需求 0260 一审 M1、S1）」（换回的、没加载的两句都写全、只写一次，没有空括号）                                                                                                     |
 | A9           | `tests/e2e/plugins/demo-card-lifecycle.spec.ts`「卸载演示卡：画布上它的卡变成「需要插件 演示卡（已卸载）」……（验收 35 的界面那半，需求 0260）」：连跑 3 遍都过；`tests/e2e/plugins`、`settings/plugins-tab.spec.ts`、`storage` 共 47 条一起跑也过                                                                                                                                                                      |
