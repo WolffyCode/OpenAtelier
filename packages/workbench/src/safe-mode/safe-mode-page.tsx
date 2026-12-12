@@ -2,6 +2,7 @@ import { formatMessage } from '@openatelier/sdk';
 import { Button, Icon, overlaysContract, useText } from '@openatelier/ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
+import { confirmationLines, updateMessages } from '../app-update/update-text.ts';
 import { useShellService } from '../shell-service.ts';
 import { useSafeModeActions, type SafeModeActions } from './safe-mode-actions.ts';
 import { useSafeModeMarket } from './safe-mode-market.ts';
@@ -17,8 +18,30 @@ const PRIMARY = 'primary';
 const HEADER_ICON = 'alert';
 const HEADER_ICON_SIZE = 22;
 
-/** 主按钮：以安全模式启动时「进画布」；别的「重新载入界面」，这次改过插件时写改了几处。 */
-function PrimaryButton(props: {
+/** 重新启动先确认一次（一审 S2）：说的跟装更新那张确认卡一样，会关掉再打开、正在跑的对话会停。 */
+function useConfirmedRestart(
+  desktop: NonNullable<SafeModeActions['desktop']>,
+): (isSafeMode: boolean) => void {
+  const text = useText(safeModeMessages);
+  const update = useText(updateMessages);
+  const overlays = useShellService(overlaysContract);
+  return (isSafeMode) => {
+    overlays.askToConfirm({
+      title: isSafeMode ? text.restartSafeConfirm : text.restartNormalConfirm,
+      body: '',
+      notes: confirmationLines(update, { kind: 'restart', isCanvasCleared: false, current: '' }),
+      confirmLabel: text.restartDo,
+      isDanger: false,
+      onConfirm: () => desktop.restart(isSafeMode),
+    });
+  };
+}
+
+/**
+ * 主按钮：以安全模式启动、还没改过插件时「进画布」；以安全模式启动、改过插件时（Mac 客户端）「正常重新启动（n 处改动）」，那些
+ * 改动要正常模式才生效（一审 S4）；别的「重新载入界面」，改过插件时写改了几处。
+ */
+export function PrimaryButton(props: {
   readonly reason: SafeModeReason;
   readonly changedCount: number;
   readonly actions: SafeModeActions;
@@ -26,7 +49,8 @@ function PrimaryButton(props: {
 }): ReactNode {
   const { reason, changedCount, actions } = props;
   const text = useText(safeModeMessages);
-  if (reason === 'safe-start' && changedCount === 0) {
+  const isSafeStart = reason === 'safe-start';
+  if (isSafeStart && changedCount === 0) {
     const enter = (): void => {
       actions.onEnterCanvas();
       props.onClose();
@@ -37,6 +61,9 @@ function PrimaryButton(props: {
       </Button>
     );
   }
+  if (isSafeStart && actions.desktop !== undefined) {
+    return <RestartNormallyButton desktop={actions.desktop} changedCount={changedCount} />;
+  }
   const label =
     changedCount === 0
       ? text.reload
@@ -44,6 +71,33 @@ function PrimaryButton(props: {
   return (
     <Button variant={PRIMARY} onClick={actions.reloadPage}>
       {label}
+    </Button>
+  );
+}
+
+function RestartNormallyButton(props: {
+  readonly desktop: NonNullable<SafeModeActions['desktop']>;
+  readonly changedCount: number;
+}): ReactNode {
+  const text = useText(safeModeMessages);
+  const restart = useConfirmedRestart(props.desktop);
+  return (
+    <Button variant={PRIMARY} onClick={() => restart(false)}>
+      {formatMessage(text.restartNormalWithChanges, { count: props.changedCount })}
+    </Button>
+  );
+}
+
+/** 换模式重新启动（只在 Mac 客户端）：以安全模式起的写「正常重新启动」，别的写「以安全模式重新启动」；都先确认。 */
+function RestartButton(props: {
+  readonly desktop: NonNullable<SafeModeActions['desktop']>;
+  readonly isSafeModeHost: boolean;
+}): ReactNode {
+  const text = useText(safeModeMessages);
+  const restart = useConfirmedRestart(props.desktop);
+  return (
+    <Button onClick={() => restart(!props.isSafeModeHost)}>
+      {props.isSafeModeHost ? text.restartNormal : text.restartSafe}
     </Button>
   );
 }
@@ -82,9 +136,7 @@ function Footer(props: {
       <div className={styles.buttons}>
         {isCoveringReason(reason) ? null : <Button onClick={close}>{text.backToCanvas}</Button>}
         {desktop === undefined ? null : (
-          <Button onClick={() => desktop.restart(!isSafeModeHost)}>
-            {isSafeModeHost ? text.restartNormal : text.restartSafe}
-          </Button>
+          <RestartButton desktop={desktop} isSafeModeHost={isSafeModeHost} />
         )}
         <PrimaryButton
           reason={reason}
@@ -141,7 +193,7 @@ export function SafeModeLayer(): ReactNode {
   }
   return (
     <div className={isCoveringReason(reason) ? styles.covering : styles.floating}>
-      <SafeModePage key={reason} reason={reason} />
+      <SafeModePage reason={reason} />
     </div>
   );
 }

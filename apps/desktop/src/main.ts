@@ -46,6 +46,8 @@ import {
   SWAP_BACK_CONFIRM,
   swapBackDialogOf,
   swapBackRefusedDialogOf,
+  restartDialogOf,
+  RESTART_CONFIRM,
 } from './app-menu.ts';
 import { isAppPage, PAGE_URL, SCHEME } from './app-page.ts';
 import { createAppProtocolHandler } from './app-protocol.ts';
@@ -60,6 +62,7 @@ import {
   type RunningApp,
 } from './app-update-install.ts';
 import { devIconFile } from './app-icons.ts';
+import { PAGE_RELOAD_FALLBACK_MS, suspectActionOf } from './canvas-suspect.ts';
 import { FirstFrameWatch } from './first-frame-watch.ts';
 import { appUpdateContextOf, proxyUrlOf } from './app-update-context.ts';
 import { InstallGate } from './install-gate.ts';
@@ -545,6 +548,14 @@ function restartApp(isSafeMode: boolean): void {
   app.quit();
 }
 
+/** 菜单的「以安全模式重新启动」「正常重新启动」：先弹系统对话框确认（页面上的那两个由页面自己确认过再发来）。 */
+async function restartFromMenu(locale: Locale, isSafeMode: boolean): Promise<void> {
+  const { response } = await dialog.showMessageBox(restartDialogOf(locale, isSafeMode));
+  if (response === RESTART_CONFIRM) {
+    restartApp(isSafeMode);
+  }
+}
+
 /** 安全模式页的「以安全模式重新启动」「正常重新启动」「打开日志文件夹」（需求 0267）：只收应用自己的页面发来的。 */
 function serveSafeMode(): void {
   ipcMain.on(SAFE_MODE_RESTART_CHANNEL, (event, isSafeMode: unknown) => {
@@ -583,7 +594,11 @@ async function installAppMenu(): Promise<void> {
       openSettings: () => sendToWindows(SAFE_MODE_OPEN_SETTINGS_CHANNEL),
       recoverPlugins: () => sendToWindows(SAFE_MODE_OPEN_CHANNEL),
       checkForUpdates: () => sendToWindows(APP_UPDATE_OPEN_PANEL_CHANNEL),
-      restart: restartApp,
+      restart: (isSafeMode) => {
+        restartFromMenu(locale, isSafeMode).catch((error: unknown) =>
+          console.error('重新启动没成', error),
+        );
+      },
       swapBack: () => {
         swapBackFromMenu(locale).catch((error: unknown) =>
           console.error('[更新] 回到上一个版本出错了', error),
@@ -644,24 +659,47 @@ function trackPageStartup(window: BrowserWindow): void {
   window.on('unresponsive', () => startup.watch?.unresponsive());
 }
 
-// 画布可疑：告诉 host（经 host.sock），再告诉页面 host 的回答（需求 0267）：要重载时页面先出一句提示、自己重载；不重载时页面把
-// 画布交给安全模式页
+// 画布可疑：告诉 host（经 host.sock），再照 suspectActionOf 做这一步（需求 0267 一审 M1）：卡死的主进程自己弄掉渲染进程再重载；
+// 没第一帧的把 host 的回答交给页面（要重载先提示再由页面重载，不重载交给安全模式页），要重载时另开兜底计时
 function reportCanvasSuspect(
   window: BrowserWindow,
   windowId: string | undefined,
   reason: UiSuspectRequest['reason'],
 ): void {
+  const act = (shouldReload: boolean | undefined): void => {
+    const action = suspectActionOf(reason, shouldReload);
+    if (action === undefined || window.isDestroyed()) {
+      return;
+    }
+    if (action.kind === 'crash-and-reload') {
+      window.webContents.forcefullyCrashRenderer();
+      window.webContents.reload();
+      return;
+    }
+    window.webContents.send(CANVAS_SUSPECT_CHANNEL, action.shouldReload);
+    if (action.hasFallback) {
+      reloadIfPageDoesNot(window);
+    }
+  };
   if (windowId === undefined) {
     console.error('画布可疑，但页面没报过这个窗口是谁');
+    act(undefined);
     return;
   }
-  reportUiSuspect(hostHome(), { windowId, reason })
-    .then((shouldReload) => {
-      if (!window.isDestroyed()) {
-        window.webContents.send(CANVAS_SUSPECT_CHANNEL, shouldReload);
-      }
-    })
-    .catch((error: unknown) => console.error('画布可疑没报给 host', error));
+  reportUiSuspect(hostHome(), { windowId, reason }).then(act, (error: unknown) => {
+    console.error('画布可疑没报给 host', error);
+    act(undefined);
+  });
+}
+
+// 交给页面重载以后的兜底：到时还没看到页面开始重载（页面的脚本没接住），主进程自己重载
+function reloadIfPageDoesNot(window: BrowserWindow): void {
+  const timer = setTimeout(() => {
+    if (!window.isDestroyed()) {
+      window.webContents.reload();
+    }
+  }, PAGE_RELOAD_FALLBACK_MS);
+  window.webContents.once('did-start-loading', () => clearTimeout(timer));
 }
 
 // 窗口看得见（没藏、没最小化、页面没被整个遮住）时才计第一帧的 15 秒

@@ -17,7 +17,7 @@ async function freshHome(): Promise<string> {
 const VERSION = '1.2.3';
 
 async function acquire(home: string): Promise<HostLock> {
-  const attempt = await acquireHostLock(home, VERSION);
+  const attempt = await acquireHostLock(home, VERSION, false);
   if (attempt.kind !== 'acquired') {
     throw new Error('锁被别人拿着');
   }
@@ -64,22 +64,22 @@ describe('抢 host 锁', () => {
     const home = await freshHome();
     const lock = await acquire(home);
     await lock.update({ port: 4321, hostId: 'host_x', shellSocket: SOCKET });
-    const attempt = await acquireHostLock(home, '9.9.9');
+    const attempt = await acquireHostLock(home, '9.9.9', false);
     expect(attempt).toMatchObject({
       kind: 'held',
       owner: { pid: process.pid, version: VERSION, port: 4321 },
     });
   });
 
-  test('旧版的 host 写的锁没有版本、host.sock 的路径：照样认（换包时新版 host 会读到），这两项是 null', async () => {
+  test('旧版的 host 写的锁没有版本、模式、host.sock 的路径：照样认（换包时新版 host 会读到），这几项是 null', async () => {
     const home = await freshHome();
     await mkdir(home);
     const older = { pid: process.pid, startedAt: new Date().toISOString(), port: 1, hostId: null };
     await writeFile(join(home, 'host.lock'), JSON.stringify(older));
-    const attempt = await acquireHostLock(home, VERSION);
+    const attempt = await acquireHostLock(home, VERSION, false);
     expect(attempt).toEqual({
       kind: 'held',
-      owner: { ...older, version: null, shellSocket: null },
+      owner: { ...older, version: null, isSafeMode: null, shellSocket: null },
     });
   });
 
@@ -135,6 +135,6 @@ describe('抢 host 锁', () => {
     const home = await freshHome();
     await acquire(home);
     await writeFile(join(home, 'host.lock'), '{"pid":"不是数字"}');
-    await expect(acquireHostLock(home, VERSION)).rejects.toThrow(/host\.lock/);
+    await expect(acquireHostLock(home, VERSION, false)).rejects.toThrow(/host\.lock/);
   });
 });

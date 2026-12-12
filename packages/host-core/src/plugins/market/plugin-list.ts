@@ -65,6 +65,9 @@ export interface PluginView {
 // 要的服务没人提供算「等待」，别的对不上（版本不够、不给用、口子不在）算「不兼容」
 const WAITING_CODES: readonly string[] = ['service-missing'];
 
+// 安全模式挡着时写成「安全模式下没启动」的：本来会跑、会等服务的
+const HELD_STATES: ReadonlySet<PluginListState> = new Set(['running', 'waiting']);
+
 function stateOf(view: PluginView): PluginListState {
   const { installed } = view;
   if (view.operation?.step.kind === 'swapping') {
@@ -79,7 +82,9 @@ function stateOf(view: PluginView): PluginListState {
   if (!installed.isEnabled) {
     return 'disabled';
   }
-  return view.isHeldBySafeMode ? 'safe-mode' : loadStateOf(view, installed);
+  const loadState = loadStateOf(view, installed);
+  // 安全模式下照实写坏在哪（文件被改过、对不上）；本来能跑、在等服务的才写「安全模式下没启动」（需求 0267 一审 S3）
+  return view.isHeldBySafeMode && HELD_STATES.has(loadState) ? 'safe-mode' : loadState;
 }
 
 // 装着、启用、没被顶替的这一版能不能跑：加载前没核过（文件坏了、接口级别对不上）、版本目录读不出、要的对不上（等服务、不兼容）

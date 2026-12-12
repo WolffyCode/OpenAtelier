@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { UiRole } from '@openatelier/sdk';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
 // 内核的安全模式页开着没有、为什么开（需求 0267）。只在界面上、不进模型、不持久化；「进画布」以后这个窗口整页重载不再先出，
@@ -18,22 +19,37 @@ export function isCoveringReason(reason: SafeModeReason): boolean {
   return COVERING_REASONS.has(reason);
 }
 
+/** 本机 host 握手说的、安全模式页要的：是不是安全模式起的、版本组（`welcome.uiGroup`）。 */
+export interface LocalHostNote {
+  readonly isSafeMode: boolean;
+  readonly uiGroup: {
+    readonly plugins: readonly { readonly id: string; readonly role: UiRole }[];
+    readonly requiredRoles: readonly UiRole[];
+  } | null;
+}
+
 export interface SafeModeState {
   /** 开着时为什么开；关着是 `null`。 */
   readonly reason: SafeModeReason | null;
   /** 本机 host 是以安全模式起的：重新启动的按钮写「正常重新启动」。 */
   readonly isSafeModeHost: boolean;
+  /** 本机 host 版本组里担着角色的插件（画布、侧边栏、设置）：插件表里它们归「系统 · 界面框架」那段。 */
+  readonly rolePluginIds: ReadonlySet<string>;
+  /** 必需的角色里没人担的（版本组的 `requiredRoles` 减去担着的）：页上蓝底一块。 */
+  readonly missingRoles: readonly UiRole[];
   // 写成函数属性：页面入口、按键分发单独取出来调
   /** 开这一页。已经盖满开着的，不会被浮着的原因换掉（画布起不来最要紧）。 */
   readonly open: (reason: SafeModeReason) => void;
   readonly close: () => void;
-  readonly noteSafeModeHost: (isSafeModeHost: boolean) => void;
+  readonly noteLocalHost: (localHost: LocalHostNote) => void;
 }
 
 export function createSafeModeStore(): StoreApi<SafeModeState> {
   return createStore<SafeModeState>((set, get) => ({
     reason: null,
     isSafeModeHost: false,
+    rolePluginIds: new Set(),
+    missingRoles: [],
     open: (reason) => {
       const current = get().reason;
       const isKeepingCurrent =
@@ -44,7 +60,15 @@ export function createSafeModeStore(): StoreApi<SafeModeState> {
       }
     },
     close: () => set({ reason: null }),
-    noteSafeModeHost: (isSafeModeHost) => set({ isSafeModeHost }),
+    noteLocalHost: ({ isSafeMode, uiGroup }) => {
+      const members = uiGroup?.plugins ?? [];
+      const filled = new Set(members.map(({ role }) => role));
+      set({
+        isSafeModeHost: isSafeMode,
+        rolePluginIds: new Set(members.map(({ id }) => id)),
+        missingRoles: (uiGroup?.requiredRoles ?? []).filter((role) => !filled.has(role)),
+      });
+    },
   }));
 }
 

@@ -84,7 +84,12 @@ test('带 --safe-mode 启动：先出安全模式页（这次只起了系统插�
   await expect.poll(() => menuLabelOf(app, 'restart')).toBe('正常重新启动');
   const calls = await recordSafeModeCalls(app);
   await safeMode.getByRole('button', { name: '正常重新启动' }).click(WITHOUT_SCROLLING);
-  await expect.poll(calls).toEqual([expect.not.stringContaining('--safe-mode'), 'quit']);
+  // 先确认一次（一审 S2）
+  await window
+    .getByRole('alertdialog', { name: '正常重新启动？' })
+    .getByRole('button', { name: '重新启动' })
+    .click(WITHOUT_SCROLLING);
+  await expect.poll(calls).toEqual([expect.stringMatching(/^relaunch:(?!.*--safe-mode)/), 'quit']);
   await quitRestored(app);
 });
 
@@ -97,6 +102,10 @@ test('菜单「插件恢复…」开安全模式页；页上「以安全模式�
   await expect(safeMode.getByText('插件恢复：在这里停用插件、把插件回到上一个版本')).toBeVisible();
   await safeMode.getByRole('button', { name: '打开日志文件夹' }).click(WITHOUT_SCROLLING);
   await safeMode.getByRole('button', { name: '以安全模式重新启动' }).click(WITHOUT_SCROLLING);
+  await window
+    .getByRole('alertdialog', { name: '以安全模式重新启动？' })
+    .getByRole('button', { name: '重新启动' })
+    .click(WITHOUT_SCROLLING);
   await expect
     .poll(calls)
     .toEqual([
@@ -111,5 +120,18 @@ test('菜单「设置…」跟按 ⌘, 同一条路：设置入口在，打开�
   const { app, window } = await desktop.launch();
   await clickMenu(app, 'settings');
   await expect(window.getByRole('region', { name: '设置' })).toBeVisible();
+  await desktop.quit(app);
+});
+
+// 一审 S7：主进程 → preload → 页面这条链。主进程照报可疑以后那样发给页面（不用等 15 秒），看页面接没接住
+test('主进程判画布可疑、host 说不重载：经 preload 交给页面，窗口里只剩安全模式页', async () => {
+  const { app, window } = await desktop.launch();
+  await app.evaluate(({ BrowserWindow }) => {
+    const [main] = BrowserWindow.getAllWindows();
+    main?.webContents.send('openatelier:canvas-suspect', false);
+  });
+  const safeMode = window.getByRole('dialog', { name: '安全模式' });
+  await expect(safeMode.getByText('「画布」插件起不来，也没有可以换回的版本')).toBeVisible();
+  await expect(safeMode.getByRole('button', { name: '先回画布' })).toHaveCount(0);
   await desktop.quit(app);
 });

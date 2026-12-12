@@ -7,7 +7,7 @@ import { followSafeModeHost, followSafeModeMenu, safeModeActionsOf } from './saf
 function controlOf() {
   return {
     open: vi.fn<SafeModeControl['open']>(),
-    noteSafeModeHost: vi.fn<SafeModeControl['noteSafeModeHost']>(),
+    noteLocalHost: vi.fn<SafeModeControl['noteLocalHost']>(),
     openSettings: vi.fn<SafeModeControl['openSettings']>(),
   };
 }
@@ -64,7 +64,7 @@ describe('页面入口的安全模式页（需求 0267）', () => {
     followSafeModeHost(hosts, { control, session: memorySession() });
     expect(control.open).not.toHaveBeenCalled();
     hosts.change([hostOf(false, true), hostOf(true, true)]);
-    expect(control.noteSafeModeHost).toHaveBeenLastCalledWith(true);
+    expect(control.noteLocalHost).toHaveBeenLastCalledWith({ isSafeMode: true, uiGroup: null });
     expect(control.open).toHaveBeenCalledWith('safe-start');
   });
 
@@ -79,7 +79,7 @@ describe('页面入口的安全模式页（需求 0267）', () => {
     actions.onEnterCanvas();
     const control = controlOf();
     followSafeModeHost(hostsOf([hostOf(true, true)]), { control, session });
-    expect(control.noteSafeModeHost).toHaveBeenCalledWith(true);
+    expect(control.noteLocalHost).toHaveBeenCalledWith({ isSafeMode: true, uiGroup: null });
     expect(control.open).not.toHaveBeenCalled();
   });
 

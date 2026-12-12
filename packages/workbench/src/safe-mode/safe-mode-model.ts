@@ -1,7 +1,7 @@
 import type { MarketPlugin, PluginList } from '@openatelier/protocol';
 import type { SafeModeReason } from './safe-mode-store.ts';
 
-// 安全模式页的纯规则（需求 0267）：插件分哪一段、写什么状态、能点哪几个按钮、缺哪些系统插件、诊断信息怎么写
+// 安全模式页的纯规则（需求 0267）：插件分哪一段、写什么状态、能点哪几个按钮、诊断信息怎么写
 
 /** 插件表的四段（设置界面重新设计第 4.10 节）。 */
 const PLUGIN_SECTIONS = ['ui-system', 'core-system', 'official', 'personal'] as const;
@@ -19,15 +19,18 @@ function isInstalled(plugin: MarketPlugin): boolean {
 }
 
 /**
- * 装着的插件归哪一段；没装的不进表。界面框架那段是有页面部分的系统插件：总清单条目的 `role` 随 0268 才有，现在按「有没有
- * 页面部分」分，跟划分记录里「界面框架层都是页面侧插件」一致。
+ * 装着的插件归哪一段；没装的不进表。界面框架那段是本机 host 版本组里担着角色（画布、侧边栏、设置）的系统插件，别的系统插件
+ * 归协议和引擎。
  */
-export function sectionOf(plugin: MarketPlugin): PluginSection | undefined {
+export function sectionOf(
+  plugin: MarketPlugin,
+  rolePluginIds: ReadonlySet<string>,
+): PluginSection | undefined {
   if (!isInstalled(plugin)) {
     return undefined;
   }
   if (plugin.kind === 'system') {
-    return plugin.hasPage ? 'ui-system' : 'core-system';
+    return rolePluginIds.has(plugin.id) ? 'ui-system' : 'core-system';
   }
   return plugin.kind === 'official' ? 'official' : 'personal';
 }
@@ -48,32 +51,26 @@ export function canToggle(plugin: MarketPlugin): boolean {
   return isInstalled(plugin) && plugin.kind !== 'system';
 }
 
+/** 能从安装包重新装哪一版：软件自带它时（需求 0268）是那一版，断网也装得回；不带是 `undefined`。 */
+export function bundledVersionOf(plugin: MarketPlugin): string | undefined {
+  return isInstalled(plugin) ? (plugin.bundledVersion ?? undefined) : undefined;
+}
+
 /** 能回到哪一版：有上一个时回它（系统插件也能点）；没有是 `undefined`。 */
 export function rollbackVersionOf(plugin: MarketPlugin): string | undefined {
   return isInstalled(plugin) ? plugin.previousVersion : undefined;
 }
 
-/**
- * 缺的系统插件：总清单里有、本机没装的系统插件。总清单条目有了 `role` 以后（0268）改按版本组的 `requiredRoles` 算。
- */
-export function missingSystemPluginsOf(list: PluginList): MarketPlugin[] {
-  return list.plugins.filter(
-    (plugin) => plugin.kind === 'system' && !isInstalled(plugin) && plugin.latest !== null,
-  );
-}
-
-/** 拿到过总清单没有：没拿到时缺的也装不了，写「连上网才能装」。 */
-export function hasIndex(list: PluginList): boolean {
-  return list.index.fetchedAt !== null;
-}
-
 /** 按段分好的插件表；每段按 id 排。 */
-export function pluginTableOf(list: PluginList): ReadonlyMap<PluginSection, MarketPlugin[]> {
+export function pluginTableOf(
+  list: PluginList,
+  rolePluginIds: ReadonlySet<string>,
+): ReadonlyMap<PluginSection, MarketPlugin[]> {
   const table = new Map<PluginSection, MarketPlugin[]>(
     PLUGIN_SECTIONS.map((section) => [section, []]),
   );
   for (const plugin of list.plugins) {
-    const section = sectionOf(plugin);
+    const section = sectionOf(plugin, rolePluginIds);
     if (section !== undefined) {
       table.get(section)?.push(plugin);
     }

@@ -1,7 +1,7 @@
 import type { PageFacade } from '@openatelier/sdk';
 import type { SettingsEntryApi } from '@openatelier/ui';
 import type { StoreApi } from 'zustand/vanilla';
-import type { SafeModeReason, SafeModeState } from './safe-mode-store.ts';
+import type { LocalHostNote, SafeModeReason, SafeModeState } from './safe-mode-store.ts';
 
 const ONLINE = 'online';
 
@@ -23,8 +23,10 @@ export function toggleSettingsOrSafeMode(
 /** 页面入口（apps/web）管安全模式页用的：开它、记下本机 host 是不是安全模式、⌘, 那条路。 */
 export interface SafeModeControl {
   open(reason: SafeModeReason): void;
-  /** 本机 host 的握手说它是不是以安全模式起的；是的话页上的重新启动写「正常重新启动」。 */
-  noteSafeModeHost(isSafeModeHost: boolean): void;
+  /**
+   * 本机 host 的握手说的：是不是以安全模式起的（是的话页上的重新启动写「正常重新启动」）、版本组里担着角色的插件（插件表分段）。
+   */
+  noteLocalHost(localHost: LocalHostNote): void;
   /** 菜单「设置…」：跟按 ⌘, 同一条路。 */
   openSettings(): void;
 }
@@ -36,7 +38,7 @@ export function safeModeControlOf(
 ): SafeModeControl {
   return {
     open: (reason) => safeMode.getState().open(reason),
-    noteSafeModeHost: (isSafeModeHost) => safeMode.getState().noteSafeModeHost(isSafeModeHost),
+    noteLocalHost: (localHost) => safeMode.getState().noteLocalHost(localHost),
     openSettings: () => toggleSettingsOrSafeMode(settingsEntry(), safeMode),
   };
 }

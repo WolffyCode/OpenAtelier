@@ -3,6 +3,8 @@ import { describe, expect, test, vi } from 'vitest';
 import {
   appMenuTemplate,
   menuLocaleOf,
+  RESTART_CONFIRM,
+  restartDialogOf,
   SWAP_BACK_CONFIRM,
   swapBackDialogOf,
   swapBackRefusedDialogOf,
@@ -227,5 +229,17 @@ describe('「回到上一个版本…」的系统对话框', () => {
       message: '没能回到上一个版本',
       detail: '上一个版本的签名对不上',
     });
+  });
+});
+
+describe('菜单的重新启动先确认（需求 0267 一审 S2）', () => {
+  test('写要换到哪个模式，说会关掉再打开、正在跑的对话会停；第一个按钮是重新启动', () => {
+    const safe = restartDialogOf('zh-CN', true);
+    expect(safe.message).toBe('以安全模式重新启动？');
+    expect(safe.detail).toContain('软件会关掉再打开');
+    expect(safe.detail).toContain('正在跑的对话会被打断');
+    expect(safe.buttons).toEqual(['重新启动', '取消']);
+    expect(safe.defaultId).toBe(RESTART_CONFIRM);
+    expect(restartDialogOf('en', false).message).toBe('Restart normally?');
   });
 });

@@ -6,10 +6,9 @@ import {
 } from '@openatelier/protocol/testing';
 import { describe, expect, test } from 'vitest';
 import {
+  bundledVersionOf,
   canToggle,
   diagnosticsOf,
-  hasIndex,
-  missingSystemPluginsOf,
   pluginTableOf,
   rollbackVersionOf,
   sectionOf,
@@ -17,12 +16,14 @@ import {
 } from './safe-mode-model.ts';
 
 const LATEST = testLatestPlugin();
-const CANVAS = testMarketPlugin({ id: 'openatelier.canvas', kind: 'system', hasPage: true });
-const SERVICE = testMarketPlugin({
-  id: 'openatelier.demo-service',
+const CANVAS = testMarketPlugin({
+  id: 'openatelier.canvas',
   kind: 'system',
-  hasPage: false,
+  bundledVersion: '0.1.0-beta',
 });
+const SERVICE = testMarketPlugin({ id: 'openatelier.demo-service', kind: 'system' });
+// 本机 host 版本组里担着角色的
+const ROLE_PLUGINS: ReadonlySet<string> = new Set(['openatelier.canvas']);
 const CARD = testMarketPlugin({
   id: 'openatelier.demo-card',
   previousVersion: '0.1.0-beta',
@@ -33,9 +34,9 @@ const MISSING = testAvailablePlugin({ id: 'openatelier.sidebar', kind: 'system',
 const FORMER = testAvailablePlugin({ id: 'tester.old', kind: 'personal', latest: null });
 
 describe('安全模式页的插件表（需求 0267）', () => {
-  test('分四段：有页面部分的系统插件、别的系统插件、官方、个人；没装的不进表', () => {
+  test('分四段：版本组里担着角色的系统插件、别的系统插件、官方、个人；没装的不进表', () => {
     const list = testPluginList({ plugins: [GREETER, CARD, SERVICE, CANVAS, MISSING, FORMER] });
-    const table = pluginTableOf(list);
+    const table = pluginTableOf(list, ROLE_PLUGINS);
     expect(
       [...table.entries()].map(([section, plugins]) => [section, plugins.map(({ id }) => id)]),
     ).toEqual([
@@ -44,7 +45,8 @@ describe('安全模式页的插件表（需求 0267）', () => {
       ['official', ['openatelier.demo-card']],
       ['personal', ['tester.greeter']],
     ]);
-    expect(sectionOf(MISSING)).toBeUndefined();
+    expect(sectionOf(MISSING, ROLE_PLUGINS)).toBeUndefined();
+    expect(sectionOf(CANVAS, new Set())).toBe('core-system');
   });
 
   test('状态：安全模式下没启动、你停的、起不来停的、对不上的、别的都是运行中', () => {
@@ -72,12 +74,9 @@ describe('安全模式页的插件表（需求 0267）', () => {
     expect(rollbackVersionOf(CARD)).toBe('0.1.0-beta');
     expect(rollbackVersionOf({ ...CANVAS, previousVersion: '0.2.0-beta' })).toBe('0.2.0-beta');
     expect(rollbackVersionOf(GREETER)).toBeUndefined();
-  });
-
-  test('缺的系统插件：总清单里有、本机没装的系统插件；拿没拿到过总清单', () => {
-    const list = testPluginList({ plugins: [CANVAS, MISSING, FORMER] });
-    expect(missingSystemPluginsOf(list).map(({ id }) => id)).toEqual(['openatelier.sidebar']);
-    expect(hasIndex(list)).toBe(list.index.fetchedAt !== null);
+    expect(bundledVersionOf(CANVAS)).toBe('0.1.0-beta');
+    expect(bundledVersionOf(GREETER)).toBeUndefined();
+    expect(bundledVersionOf({ ...MISSING, bundledVersion: '0.1.0-beta' })).toBeUndefined();
   });
 
   test('诊断信息：为什么在这、软件版本、接口级别、每个装着的插件的版本和状态；没连上也拷得出', () => {

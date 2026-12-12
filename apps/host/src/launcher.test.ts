@@ -305,6 +305,20 @@ describe('本机 host 的启动器', () => {
   );
 
   test(
+    '普通启动碰到在跑的安全模式 host：也不接上，请它退出、拉起自己的（需求 0267，两个方向一样）',
+    async () => {
+      const paths = await temporaryRoot();
+      const safe = await launcherFor(paths, { isSafeMode: true }).start();
+      expect((await welcomeOf(safe)).safeMode).toBe(true);
+      const { pid } = await lockOf(paths.home);
+      const normal = await launcherFor(paths).start();
+      expect(isPidRunning(pid)).toBe(false);
+      expect((await welcomeOf(normal)).safeMode).toBe(false);
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+
+  test(
     '还没起好就停下：等这个 host 停干净才返回，start 报错',
     async () => {
       const paths = await temporaryRoot();

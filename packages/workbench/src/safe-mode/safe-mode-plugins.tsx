@@ -1,15 +1,18 @@
 import type { ConfirmCard, MarketPlugin, PluginList } from '@openatelier/protocol';
 import { formatMessage, type DisplayText } from '@openatelier/sdk';
 import { Button, overlaysContract, useDisplayText, useText } from '@openatelier/ui';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useStore } from 'zustand';
+import { messages } from '../messages.ts';
 import { useShellService } from '../shell-service.ts';
+import { roleNameOf } from '../ui-group-notices.ts';
 import type { SafeModeMarket } from './safe-mode-market.ts';
+import { useSafeModeStore } from './safe-mode-store.ts';
 import { safeModeMessages } from './safe-mode-messages.ts';
 import {
   canToggle,
-  hasIndex,
-  missingSystemPluginsOf,
   pluginTableOf,
+  bundledVersionOf,
   rollbackVersionOf,
   statusOf,
   type PluginSection,
@@ -26,6 +29,12 @@ interface PluginsProps {
   readonly market: SafeModeMarket;
   readonly changedIds: ReadonlySet<string>;
   readonly onChanged: (ids: readonly string[]) => void;
+}
+
+/** 这一页发起、等确认的操作：只画它们的确认卡（一审 M3：设置、别的窗口发起的卡不在这里确认）。 */
+interface OwnOperations {
+  readonly ids: ReadonlySet<string>;
+  readonly add: (operationId: string) => void;
 }
 
 function statusTextOf(plugin: MarketPlugin, text: Text): string {
@@ -52,7 +61,7 @@ function useToggle(props: PluginsProps): (plugin: MarketPlugin) => void {
       onConfirm: () => {
         void props.market
           .call('setEnabled', (hostId) => ({ hostId, id: plugin.id, enabled: isEnabling }))
-          .then((isDone) => (isDone ? props.onChanged([plugin.id]) : undefined));
+          .then((output) => (output === undefined ? undefined : props.onChanged([plugin.id])));
       },
     });
   };
@@ -63,11 +72,13 @@ function PluginRow(props: {
   readonly isChanged: boolean;
   readonly onToggle: (plugin: MarketPlugin) => void;
   readonly onRollback: (plugin: MarketPlugin) => void;
+  readonly onRestoreBundled: (plugin: MarketPlugin) => void;
 }): ReactNode {
   const { plugin, isChanged } = props;
   const text = useText(safeModeMessages);
   const display = useDisplayText();
   const rollbackVersion = rollbackVersionOf(plugin);
+  const bundledVersion = bundledVersionOf(plugin);
   return (
     <div className={styles.row} data-status={statusOf(plugin)} aria-label={display(plugin.name)}>
       <div className={styles.pluginName}>
@@ -89,18 +100,37 @@ function PluginRow(props: {
             {formatMessage(text.rollback, { version: rollbackVersion })}
           </Button>
         )}
+        {bundledVersion === undefined ? null : (
+          <Button onClick={() => props.onRestoreBundled(plugin)}>
+            {formatMessage(text.restoreBundled, { version: bundledVersion })}
+          </Button>
+        )}
       </div>
     </div>
   );
 }
 
-function PluginTable(props: PluginsProps & { readonly list: PluginList }): ReactNode {
+function PluginTable(
+  props: PluginsProps & { readonly list: PluginList; readonly own: OwnOperations },
+): ReactNode {
   const text = useText(safeModeMessages);
   const onToggle = useToggle(props);
-  const onRollback = (plugin: MarketPlugin): void => {
-    void props.market.call('rollback', (hostId) => ({ hostId, id: plugin.id }));
+  const remember = (output: { readonly operationId: string } | undefined): void => {
+    if (output !== undefined) {
+      props.own.add(output.operationId);
+    }
   };
-  const sections = [...pluginTableOf(props.list).entries()];
+  const onRollback = (plugin: MarketPlugin): void => {
+    void props.market.call('rollback', (hostId) => ({ hostId, id: plugin.id })).then(remember);
+  };
+  // 从安装包重新装（需求 0268 的 host 操作）：出确认卡，断网也装得回
+  const onRestoreBundled = (plugin: MarketPlugin): void => {
+    void props.market
+      .call('restoreBundled', (hostId) => ({ hostId, ids: [plugin.id] }))
+      .then(remember);
+  };
+  const rolePluginIds = useStore(useSafeModeStore(), (state) => state.rolePluginIds);
+  const sections = [...pluginTableOf(props.list, rolePluginIds).entries()];
   return sections.map(([section, plugins]: [PluginSection, MarketPlugin[]]) => (
     <section key={section} className={styles.section}>
       <h3 className={styles.sectionTitle}>{text[`section:${section}`]}</h3>
@@ -112,48 +142,42 @@ function PluginTable(props: PluginsProps & { readonly list: PluginList }): React
           isChanged={props.changedIds.has(plugin.id)}
           onToggle={onToggle}
           onRollback={onRollback}
+          onRestoreBundled={onRestoreBundled}
         />
       ))}
     </section>
   ));
 }
 
-/** 缺系统插件时一块蓝底：列出名字，「装上缺的系统插件（n 个）」；没拿到过总清单写「连上网才能装」。 */
-function MissingSystemPlugins(props: {
-  readonly market: SafeModeMarket;
-  readonly list: PluginList;
-}): ReactNode {
+/**
+ * 必需的角色没人担时一块蓝底：缺几个、缺哪几个角色。该装哪个插件要等总清单条目带上角色（0279），这时只写一句、不出「装上」。
+ */
+function MissingSystemPlugins(): ReactNode {
   const text = useText(safeModeMessages);
-  const display = useDisplayText();
-  const missing = missingSystemPluginsOf(props.list);
+  const kernel = useText(messages);
+  const missing = useStore(useSafeModeStore(), (state) => state.missingRoles);
   if (missing.length === 0) {
     return null;
   }
-  const count = missing.length;
-  const install = (): void => {
-    void props.market.call('install', (hostId) => ({ hostId, ids: missing.map(({ id }) => id) }));
-  };
+  const title = formatMessage(text.missingTitle, { count: missing.length });
   return (
-    <div
-      className={styles.missing}
-      role={GROUP_ROLE}
-      aria-label={formatMessage(text.missingTitle, { count })}
-    >
-      <strong>{formatMessage(text.missingTitle, { count })}</strong>
-      <span>{missing.map((plugin) => display(plugin.name)).join('、')}</span>
-      {hasIndex(props.list) ? (
-        <Button variant={PRIMARY} onClick={install}>
-          {formatMessage(text.installMissing, { count })}
-        </Button>
-      ) : (
-        <span className={styles.muted}>{text.missingOffline}</span>
-      )}
+    <div className={styles.missing} role={GROUP_ROLE} aria-label={title}>
+      <strong>{title}</strong>
+      <span>{missing.map((role) => roleNameOf(role, kernel)).join('、')}</span>
+      <span className={styles.muted}>{text.missingUnknown}</span>
     </div>
   );
 }
 
+// 卡上一项怎么写：回到上一个版本、装回软件自带的；一起改到的别的插件写「换到」
+const CARD_LINE_KEYS: Readonly<Record<string, 'cardRollback' | 'cardRestoreBundled'>> = {
+  rollback: 'cardRollback',
+  'restore-bundled': 'cardRestoreBundled',
+};
+
 function cardLineOf(item: ConfirmCard['items'][number], name: string, text: Text): string {
-  const template = item.change === 'rollback' ? text.cardRollback : text.cardInstall;
+  const key = Object.hasOwn(CARD_LINE_KEYS, item.change) ? CARD_LINE_KEYS[item.change] : undefined;
+  const template = key === undefined ? text.cardOther : text[key];
   return formatMessage(template, { name, version: item.plugin.version });
 }
 
@@ -164,16 +188,19 @@ function nameIn(card: ConfirmCard, id: string, display: (text: DisplayText) => s
 }
 
 /** host 出的确认卡（回到上一个版本、装上缺的）：安全模式页自己画，不借设置的；一张一张确认。 */
-function ConfirmCards(props: PluginsProps): ReactNode {
+function ConfirmCards(props: PluginsProps & { readonly own: OwnOperations }): ReactNode {
   const text = useText(safeModeMessages);
   const display = useDisplayText();
   const { market } = props;
-  return market.view.cards.map((card) => {
+  const cards = market.view.cards.filter((card) => props.own.ids.has(card.operationId));
+  return cards.map((card) => {
     const confirm = (): void => {
       void market
         .call('confirm', (hostId) => ({ hostId, cardId: card.id, unchecked: [] }))
-        .then((isDone) =>
-          isDone ? props.onChanged(card.items.map(({ plugin }) => plugin.id)) : undefined,
+        .then((output) =>
+          output === undefined
+            ? undefined
+            : props.onChanged(card.items.map(({ plugin }) => plugin.id)),
         );
     };
     const cancel = (): void => {
@@ -207,15 +234,20 @@ function ConfirmCards(props: PluginsProps): ReactNode {
 /** 安全模式页的插件那一块：缺的系统插件、等确认的卡、四段插件表；还没连上本机 host 时只写一句。 */
 export function SafeModePlugins(props: PluginsProps): ReactNode {
   const text = useText(safeModeMessages);
+  const [ownIds, setOwnIds] = useState<ReadonlySet<string>>(new Set());
+  const own: OwnOperations = {
+    ids: ownIds,
+    add: (operationId) => setOwnIds((before) => new Set([...before, operationId])),
+  };
   const { list } = props.market.view;
   if (list === undefined) {
     return <p className={styles.muted}>{text.notConnected}</p>;
   }
   return (
     <>
-      <MissingSystemPlugins market={props.market} list={list} />
-      <ConfirmCards {...props} />
-      <PluginTable {...props} list={list} />
+      <MissingSystemPlugins />
+      <ConfirmCards {...props} own={own} />
+      <PluginTable {...props} list={list} own={own} />
     </>
   );
 }

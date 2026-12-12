@@ -7,7 +7,8 @@ import { safeModeOf } from './workbench-providers.tsx';
 // 缺了一块的提示留久一点：用户要来得及点「恢复插件…」
 const MISSING_NOTICE_MS = 10_000;
 
-function roleNameOf(role: UiRole, text: ReturnType<typeof messages.pick>): string {
+/** 角色的名字（画布、侧边栏、设置）：提示和安全模式页都按它说，不说插件 id。 */
+export function roleNameOf(role: UiRole, text: ReturnType<typeof messages.pick>): string {
   if (role === 'canvas') {
     return text.uiRoleCanvas;
   }

@@ -12,7 +12,8 @@ const ENTERED = '1';
 type SessionStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 /**
- * 跟着本机 host：握手说它是安全模式起的，记下（页上写「正常重新启动」）；这个窗口这次还没进过画布就开安全模式页。
+ * 跟着本机 host：握手说它是不是安全模式起的、版本组里担着角色的插件，记下（页上写「正常重新启动」、插件表分段）；
+ * 以安全模式起的，这个窗口这次还没进过画布就开安全模式页。
  * 远端 host 不看：安全模式页只管本机主机。
  * @returns 不再跟着的函数
  */
@@ -20,16 +21,21 @@ export function followSafeModeHost(
   hosts: Pick<HostConnections, 'list' | 'subscribe'>,
   parts: { readonly control: SafeModeControl; readonly session: SessionStorage },
 ): () => void {
+  let last = '';
   let isLastSafeMode = false;
   const check = (): void => {
     const local = hosts.list().find((info) => info.isLocal && info.safeMode !== null);
     const isSafeMode = local?.safeMode === true;
-    if (isSafeMode === isLastSafeMode) {
+    const uiGroup = local?.uiGroup ?? null;
+    const now = JSON.stringify([isSafeMode, uiGroup?.plugins, uiGroup?.requiredRoles]);
+    if (now === last) {
       return;
     }
+    last = now;
+    parts.control.noteLocalHost({ isSafeMode, uiGroup });
+    const isNewlySafe = isSafeMode && !isLastSafeMode;
     isLastSafeMode = isSafeMode;
-    parts.control.noteSafeModeHost(isSafeMode);
-    if (isSafeMode && parts.session.getItem(ENTERED_CANVAS_KEY) !== ENTERED) {
+    if (isNewlySafe && parts.session.getItem(ENTERED_CANVAS_KEY) !== ENTERED) {
       parts.control.open('safe-start');
     }
   };

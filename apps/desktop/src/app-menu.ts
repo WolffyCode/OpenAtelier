@@ -232,3 +232,28 @@ export function swapBackRefusedDialogOf(locale: Locale, reason: string): Message
   const text = updateMessages.pick(locale);
   return { type: 'warning', message: text.menuSwapBackRefused, detail: reason };
 }
+
+// 「以安全模式重新启动」「正常重新启动」对话框的两个按钮：第 0 个是重新启动，第 1 个是取消（Esc、关掉对话框都算取消）
+export const RESTART_CONFIRM = 0;
+const RESTART_CANCEL = 1;
+
+/**
+ * 菜单「以安全模式重新启动」「正常重新启动」的确认对话框（需求 0267 一审 S2）：说的跟装更新那张确认卡一样，会关掉再打开、
+ * 正在跑的对话会停。`isSafeMode` 是要换到的模式。
+ */
+export function restartDialogOf(locale: Locale, isSafeMode: boolean): MessageBoxOptions {
+  const text = appMenuMessages.pick(locale);
+  const update = updateMessages.pick(locale);
+  return {
+    type: 'question',
+    message: isSafeMode ? text.restartInSafeModeConfirm : text.restartNormallyConfirm,
+    detail: confirmationLines(update, {
+      kind: 'restart',
+      isCanvasCleared: false,
+      current: '',
+    }).join('\n'),
+    buttons: [text.restartConfirm, text.restartCancel],
+    defaultId: RESTART_CONFIRM,
+    cancelId: RESTART_CANCEL,
+  };
+}

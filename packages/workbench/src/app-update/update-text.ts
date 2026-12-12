@@ -1,3 +1,4 @@
+import type { AppUpdateState } from '@openatelier/protocol';
 import { defineMessages, formatMessage } from '@openatelier/sdk';
 
 /**
@@ -113,9 +114,9 @@ export const updateMessages = defineMessages({
 /** 一种语言的软件更新文案。 */
 export type UpdateText = ReturnType<typeof updateMessages.pick>;
 
-/** 确认要换到哪一版：装下好的新版，或者回到上一个版本。 */
+/** 确认要做哪一件：装下好的新版、回到上一个版本，或者只是重新启动（安全模式页和菜单的重新启动，需求 0267）。 */
 export interface ConfirmationInput {
-  readonly kind: 'install' | 'swapBack';
+  readonly kind: 'install' | 'swapBack' | 'restart';
   /** 换过去画布布局会不会清空（那一版的画布格式号跟这一版不一样）。 */
   readonly isCanvasCleared: boolean;
   /** 现在用的版本：装新版起不来会自动回到它。 */
@@ -124,7 +125,7 @@ export interface ConfirmationInput {
 
 /**
  * 确认卡和「回到上一个版本…」对话框里的几句话（设计第 9.3 节）：会重启、对话会被打断、画布会不会清空；
- * 装新版再加一句起不来会自动回去。
+ * 装新版再加一句起不来会自动回去。只是重新启动的，就前两句。
  */
 export function confirmationLines(text: UpdateText, input: ConfirmationInput): string[] {
   const lines = [text.updateConfirmRestart, text.updateConfirmChats];
@@ -138,4 +139,54 @@ export function confirmationLines(text: UpdateText, input: ConfirmationInput): s
     }
   }
   return lines;
+}
+
+const BYTES_PER_MEGABYTE = 1_000_000;
+const PERCENT = 100;
+
+/** 包多大，写成整数 MB。 */
+function megabytesOf(bytes: number): string {
+  return String(Math.round(bytes / BYTES_PER_MEGABYTE));
+}
+
+/** 下到百分之几（往下取整，总数是 0 时写 0）。 */
+export function downloadPercentOf(progress: AppUpdateState['progress']): number {
+  if (progress === undefined || progress.total === 0) {
+    return 0;
+  }
+  return Math.floor((progress.received / progress.total) * PERCENT);
+}
+
+// 每个阶段一句话；空闲、知道有新版或下好了却没带版本时不写
+const STATUS_LINES: Readonly<
+  Record<AppUpdateState['phase'], (state: AppUpdateState, text: UpdateText) => string | undefined>
+> = {
+  idle: () => undefined,
+  disabled: (state, text) => formatMessage(text.updateDisabled, { problem: state.problem ?? '' }),
+  checking: (_state, text) => text.updateChecking,
+  upToDate: (_state, text) => text.updateUpToDate,
+  available: ({ release }, text) =>
+    release === undefined
+      ? undefined
+      : formatMessage(text.updateAvailable, {
+          version: release.version,
+          size: megabytesOf(release.size),
+        }),
+  downloading: ({ progress }, text) =>
+    formatMessage(text.updateDownloading, { percent: String(downloadPercentOf(progress)) }),
+  ready: ({ release }, text) => (release === undefined ? undefined : text.updateReady),
+  // 带着版本是下载、核对失败；不带是检查失败（设计第 7.6 节）
+  failed: ({ release, problem = '' }, text) =>
+    formatMessage(release === undefined ? text.updateCheckFailed : text.updateFailed, {
+      problem,
+    }),
+  blocked: ({ problem }) => problem ?? '',
+};
+
+/**
+ * 软件更新此刻的一句话（设计第 9.2 节）：浮岛的更新那一行和安全模式页的「软件」一节都按它写（需求 0267），只有这一张表。
+ * 空闲时没有这一句。
+ */
+export function updateStatusLineOf(state: AppUpdateState, text: UpdateText): string | undefined {
+  return STATUS_LINES[state.phase](state, text);
 }

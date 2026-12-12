@@ -122,7 +122,7 @@ export interface TestHostOptions {
   readonly isSafeMode?: boolean;
 }
 
-// host 认的安全模式开关（apps/host 的 environment.ts）
+// host 认的安全模式开关：名字和值照 apps/host 的 environment.ts（SAFE_MODE_VARIABLE、SAFE_MODE_ON），testkit 不能依赖 apps/host
 const SAFE_MODE_ENVIRONMENT = { OPENATELIER_SAFE_MODE: '1' };
 
 /**

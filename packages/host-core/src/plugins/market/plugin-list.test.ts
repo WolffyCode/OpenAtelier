@@ -171,8 +171,17 @@ describe('插件列表的一条（需求 0254 A13）', () => {
     expect(marketPluginOf(viewOf())).not.toHaveProperty('shadowedBy');
   });
 
-  test('以安全模式启动、这次没起的：状态是 safe-mode；停用着的照旧是 disabled（需求 0267）', () => {
+  test('以安全模式启动、这次没起的：状态是 safe-mode；停用着的照旧是 disabled、坏了的照实写（需求 0267）', () => {
     expect(marketPluginOf(viewOf({ isHeldBySafeMode: true })).state).toBe('safe-mode');
+    const tampered = {
+      id: CARD,
+      version: '0.2.0-beta',
+      problem: { code: 'files-tampered' },
+      at: AT,
+    };
+    expect(marketPluginOf(viewOf({ isHeldBySafeMode: true, loadProblem: tampered })).state).toBe(
+      'damaged',
+    );
     const disabled = installedCard({ isEnabled: false, disabledReason: 'you' });
     expect(marketPluginOf(viewOf({ isHeldBySafeMode: true, installed: disabled })).state).toBe(
       'disabled',
