@@ -1,0 +1,16 @@
+{
+  "formatVersion": 2,
+  "id": "openatelier.test-canvas",
+  "kind": "system",
+  "uiRole": "canvas",
+  "name": {
+    "zh-CN": "假界面系统插件",
+    "en": "Fake UI system plugin"
+  },
+  "description": {
+    "zh-CN": "界面系统插件夹具：担一个角色、往一层挂根、按配置起不来或晚起、报不报第一帧（需求 0265，只在测试里打包）",
+    "en": "UI system plugin fixture: takes a role, mounts a root on a layer, fails or starts late as configured, reports the first frame or not (spec 0265, packed only in tests)"
+  },
+  "categories": ["dev"],
+  "clients": ["canvas"]
+}

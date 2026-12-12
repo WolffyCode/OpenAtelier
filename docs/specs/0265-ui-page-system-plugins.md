@@ -78,7 +78,8 @@ reportFirstFrame({ groupId, id, version, generation })
 ```
 
 - **按窗口记**：host 按连接上的 `windowId` 记这个窗口的组（每个角色的 `step`、`reloadsLeft`、上次发的画布有没有回执）。窗口凭据是整个应用一份（`apps/host/src/launcher.ts:354`），`clientId` 每次整页重载都换（`apps/web/src/main.tsx` 里 `crypto.randomUUID()`），都不能当窗口的键，所以 `hello` 加 `windowId`。`reportPageStart`、`reportFirstFrame` 不用再带窗口：host 从这条连接的 `hello` 认。
-- **角色从哪来**：开发 host 的仓库插件从清单的 `uiRole` 读（源清单新加的字段，只在 `kind: system` 的清单里认，别的清单写了打包就拒）；装种子时从 `seeds.json` 记进 `installed.json` 随 0268 做，这一份先留字段。
+- **角色从哪来**：host 从登记着的插件的产物清单读 `uiRole`（源清单新加的字段，只有 `kind: system` 的能写，别的写了打包、装的时候就拒）；从 `seeds.json`、总清单的 `role` 读随 0268。
+- **`step` 怎么算**：换下哪一版沿用 host 现成的状态机（`installed-record.ts` 的 `fail` → `fallBack`：系统插件起不来换回上一版、记跳过的版本、删掉坏的那份），这一份不另写一份。`step` 从插件仓里记的 `fallback` 算：换回过（`fallback.now` 是 `previous`）就是 1，别的是 0；「自带的」那一步（2）随 0268 的种子。
 - **`requiredRoles`**：这一份由 host 按装着的、带角色的系统插件算；从 `seeds.json`、总清单的 `role` 算随 0268。
 - 协议能力表 `PROTOCOL_FEATURES` 现在是空的（`packages/protocol/src/features.ts:13`），`welcome` 以前加 `safeMode` 也是直接加必填字段；照这个做，不涨协议号、不加能力名。
 
@@ -89,8 +90,9 @@ reportFirstFrame({ groupId, id, version, generation })
 - **页面侧 `provide`**：`PagePluginContext.services.provide(契约, 实现)`。页面侧契约的形状照 0264（规则加接口类型，门面就是接口）。0264 的 `ShellServices.provide` 只收 `KERNEL_CONTRACTS` 里 `side: 'page'` 的（`packages/client-core/src/plugins/shell-services.ts`），这一份让它也收：系统插件给的角色契约（`role: true`）、系统插件自己名下的页面侧服务（清单 `provides.services` 里 `side: 'page'` 的）。同名核三处：内核表、本机 host 的服务表（`welcome.services`）、已经有人提供的。
 - **把提供方表从插件的 ctx 上藏起来**（0264 审核 S2）：加载器给每个插件建隔离上下文时（`page-loader.ts` 的 `outer.isolate('self')…`）多隔离一个 `shellServices`，插件 `ctx.get('shellServices')` 拿到的是空；服务中介照旧从根上取（`page-plugins.ts` 里 `shell: () => root.get('shellServices')`），门面不受影响。根上别的服务（`hosts`、`pluginTable`、`pluginMarket` 等）插件也能 `ctx.get`，属于同一类「不是安全边界」，不在 S2 范围里，这一份不动。
 - **`layers`**：`ctx.layers.mount(layer, render)`，内核在 `Workbench` 里画三个空层，交回的元素由内核挂在自己的树上，插件不 `createRoot`（技术验证 `spike/ui-framework-p6` 验过：同一份 React、context 穿得过来）。
-- **整页重载**：报了 `failed` 以后等 host 的回答再定：`reportPageStart` 现在回空，这一份让它对 `uiGroup` 里的插件回 `{ reload: boolean }`（host 退成了一步、`reloadsLeft` 还有才是 `true`），页面照它出提示、`location.reload()`。不重载时按角色走：画布交给安全模式页（0267 画），别的照常开。这样「没有上一个」时不白重载一次，页面也不用自己算。
-- **第一帧回执**：内核只认 `role: 'canvas'` 那个插件调的 `reportFirstFrame()`；从根第一次提交起算 15 秒；`document.hidden` 时 `apply` 完直接报。
+- **整页重载**：报了 `failed` 以后等 host 的回答再定：`reportPageStart` 原来回空，这一份让它回 `{ reload: boolean }`（是这个窗口组里的、host 换下了它、`reloadsLeft` 还有才是 `true`），页面照它出提示、停 1.5 秒让用户看清、`location.reload()`。加载器不等这个回答就出结果（插件表的状态照旧马上变），回答作为 `Promise` 带在起不来的结果里，只有版本组等它。不重载时按角色走：画布交给安全模式页（0267 画），别的照常开。这样「没有上一个」时不白重载一次，页面也不用自己算。
+- **第一帧回执**：插件调 `ctx.layers.reportFirstFrame()`，内核只认组里担画布的那一代、只认一次；`document.hidden` 时画布 `apply` 完内核直接替它报。Mac 主进程从页面说「在等画布」起、只在窗口看得见时计 15 秒。
+- **已知的边角**：页面没重载、只是跟 host 断线重连时，host 也会按「上次发的画布没回执」判；正常第一帧在百毫秒内就到，只有重连恰好落在画布起来的那一下才会误判。
 - **`page.js` 取法**：选 `HEAD`。入口现在先 `fetch` 整个取一遍再 `import`（`apps/web/src/main.tsx` 的 `isReachable`），改成 `fetch(url, { method: 'HEAD' })`。不选「直接 `import` 按失败原因分」：Chromium 里取不到和 404 都只抛一个 `TypeError`（「Failed to fetch dynamically imported module」），跟模块求值抛的 `TypeError` 只能靠比消息分，不稳。
 
 ### Mac 主进程

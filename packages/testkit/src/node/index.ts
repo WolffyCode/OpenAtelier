@@ -33,6 +33,12 @@ export {
 } from './plugin-fixtures.ts';
 export { RECORDED_SCRIPT, startRecordingHost, type RecordingHost } from './recording-host.ts';
 export {
+  UI_ROLE_LABELS,
+  uiRolePlugin,
+  uiRolePluginId,
+  type UiRoleBehaviour,
+} from './ui-role-plugins.ts';
+export {
   startHostProcess,
   HostStartError,
   type HostExit,
