@@ -101,13 +101,13 @@ describe('算外观（需求 0103）', () => {
     expect(appearance.theme).toBe(paper);
   });
 
-  test('插件主题没给可以不给的令牌（提示色、装饰光）：贴的是同一种明暗的内置主题那一份；给了的用自己的（需求 0143）', () => {
+  test('插件主题没给可以不给的令牌（提示色）：贴的是同一种明暗的内置主题那一份（需求 0143）', () => {
     const light = builtIn(LIGHT_THEME_ID);
-    const { 'glow-1': _glow1, 'glow-2': _glow2, ...partial } = light.colors;
+    const { info: _info, ...partial } = light.colors;
     const paper: ThemeDefinition = {
       ...light,
       id: 'alice.themes/paper',
-      colors: { ...partial, 'glow-2': '#123456' },
+      colors: partial,
     };
     const appearance = resolveAppearance({
       values: resolveConfig(appearanceConfig, { theme: paper.id }),
@@ -116,8 +116,7 @@ describe('算外观（需求 0103）', () => {
       kindOf: () => undefined,
     });
     expect(appearance.theme).toBe(paper);
-    expect(appearance.colors['glow-1']).toBe(light.colors['glow-1']);
-    expect(appearance.colors['glow-2']).toBe('#123456');
+    expect(appearance.colors.info).toBe(light.colors.info);
     expect(appearance.colors.island).toBe(paper.colors.island);
     const unfilled = OPTIONAL_THEME_COLOR_NAMES.filter(
       (name) => appearance.colors[name] === undefined,
@@ -125,9 +124,25 @@ describe('算外观（需求 0103）', () => {
     expect(unfilled).toEqual([]);
   });
 
+  test('插件主题给了可以不给的令牌：用它自己的（需求 0143）', () => {
+    const light = builtIn(LIGHT_THEME_ID);
+    const paper: ThemeDefinition = {
+      ...light,
+      id: 'alice.themes/paper',
+      colors: { ...light.colors, info: '#123456' },
+    };
+    const appearance = resolveAppearance({
+      values: resolveConfig(appearanceConfig, { theme: paper.id }),
+      themeOf: (id) => (id === paper.id ? paper : byId.get(id)),
+      systemKind: 'dark',
+      kindOf: () => undefined,
+    });
+    expect(appearance.colors.info).toBe('#123456');
+  });
+
   test('补色按主题自己的明暗：深色的插件主题补的是深色那一份，不看系统深浅', () => {
     const dark = builtIn(DARK_THEME_ID);
-    const { 'glow-1': _glow1, ...partial } = dark.colors;
+    const { info: _info, ...partial } = dark.colors;
     const night: ThemeDefinition = { ...dark, id: 'alice.themes/night', colors: partial };
     const appearance = resolveAppearance({
       values: resolveConfig(appearanceConfig, { theme: night.id }),
@@ -135,7 +150,7 @@ describe('算外观（需求 0103）', () => {
       systemKind: 'light',
       kindOf: () => undefined,
     });
-    expect(appearance.colors['glow-1']).toBe(dark.colors['glow-1']);
+    expect(appearance.colors.info).toBe(dark.colors.info);
   });
 
   test('字体：没填用默认栈，填了后面接默认栈', () => {

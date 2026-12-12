@@ -79,19 +79,8 @@ export const lightTheme = defineTheme({
     'on-tile': '#ffffff',
     'tile-shadow': '#000000',
     'tile-neutral': '#6e7781', // gray-5
-    'syntax-comment': '#57606a', // prettylights.syntax.comment
     'syntax-string': '#0a3069', // prettylights.syntax.string
-    'syntax-number': '#0550ae', // prettylights.syntax.constant
     'syntax-keyword': '#cf222e', // prettylights.syntax.keyword
-    'syntax-type': '#953800', // prettylights.syntax.variable
-    'syntax-function': '#6639ba', // prettylights.syntax.entity
-    'syntax-property': '#0550ae',
-    'syntax-tag': '#116329', // prettylights.syntax.entityTag
-    // 装饰光（需求 0149）：深色那三种在白底上太淡，换成同色相、在 island 上过 3:1 的；亮点在白底上用深蓝
-    'glow-1': '#2da44e',
-    'glow-2': '#218bff',
-    'glow-3': '#a475f9',
-    'glow-spark': '#0550ae',
     ...CARD_TYPE_COLORS,
   } satisfies ThemeColors,
   shadows: {

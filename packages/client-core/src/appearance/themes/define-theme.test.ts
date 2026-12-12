@@ -44,19 +44,12 @@ describe('defineTheme（需求 0103）', () => {
     expect(() => defineTheme({ ...darkTheme, colors: withExtra })).toThrow('不认识的：sparkle');
   });
 
-  test('可以不给的令牌（提示色、装饰光）不给照样过；给了照常查写法（需求 0143、0149）', () => {
-    const {
-      info: _info,
-      'glow-1': _glow1,
-      'glow-2': _glow2,
-      'glow-3': _glow3,
-      'glow-spark': _glowSpark,
-      ...older
-    } = darkTheme.colors;
+  test('可以不给的令牌（提示色）不给照样过；给了照常查写法（需求 0143）', () => {
+    const { info: _info, ...older } = darkTheme.colors;
     expect(OPTIONAL_THEME_COLOR_NAMES.filter((name) => Object.hasOwn(older, name))).toEqual([]);
     expect(() => defineTheme({ ...darkTheme, colors: older })).not.toThrow();
-    const wrongGlow = { ...darkTheme, colors: { ...darkTheme.colors, 'glow-3': 'url(x)' } };
-    expect(() => defineTheme(wrongGlow)).toThrow('glow-3');
+    const wrongInfo = { ...darkTheme, colors: { ...darkTheme.colors, info: 'url(x)' } };
+    expect(() => defineTheme(wrongInfo)).toThrow('info');
   });
 
   test('值不是颜色写法：url()、var()、带分号和花括号的、关键字都拒', () => {

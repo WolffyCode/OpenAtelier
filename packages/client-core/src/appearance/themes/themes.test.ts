@@ -71,7 +71,6 @@ function contrast(theme: ThemeDefinition, front: ThemeColorName, back: ThemeColo
 
 const TEXT = 4.5;
 const LARGE = 3;
-const COMMENT = 2.3;
 type Pair = readonly [ThemeColorName, ThemeColorName, number];
 const PAIRS: readonly Pair[] = [
   ['fg', 'island', TEXT],
@@ -94,13 +93,7 @@ const PAIRS: readonly Pair[] = [
   ['ring', 'island', LARGE],
   ['focus-line', 'island', LARGE],
   ['syntax-string', 'code-surface', LARGE],
-  ['syntax-number', 'code-surface', LARGE],
   ['syntax-keyword', 'code-surface', LARGE],
-  ['syntax-type', 'code-surface', LARGE],
-  ['syntax-function', 'code-surface', LARGE],
-  ['syntax-property', 'code-surface', LARGE],
-  ['syntax-tag', 'code-surface', LARGE],
-  ['syntax-comment', 'code-surface', COMMENT],
   ['on-tile', 'tile-neutral', LARGE],
   // 提示色的小标记压在列表行的各种底上（需求 0143）
   ['info', 'island', LARGE],
@@ -109,10 +102,6 @@ const PAIRS: readonly Pair[] = [
   ['info', 'checked', LARGE],
   ['info', 'checked-hover', LARGE],
   ['info', 'hover-strong', LARGE],
-  // 装饰光的三种颜色也拿来给大标题的字上渐变（需求 0149）
-  ['glow-1', 'island', LARGE],
-  ['glow-2', 'island', LARGE],
-  ['glow-3', 'island', LARGE],
 ];
 // 深色是维护者认可的原样，这两对差一点，不改色，单列下限
 const DARK_EXCEPTIONS: ReadonlyMap<string, number> = new Map([
