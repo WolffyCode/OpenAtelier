@@ -1,4 +1,4 @@
-import type { JsonValue } from '@openatelier/sdk';
+import type { PluginPrefs } from '@openatelier/sdk';
 import { createContext, useContext } from 'react';
 
 // 同步读的本机偏好（需求 0195、0264）：浮岛停在哪、小地图开没开这类，要在画第一帧之前读到，不然先画在默认位置再跳过去；
@@ -13,14 +13,6 @@ const KEY_SEPARATOR = '/';
 
 /** 读写出错时记一条：传 `runtime.reportError`。读写失败都不往上抛，只是这次打开记不住。 */
 export type ReportPrefError = (message: string, error: unknown) => void;
-
-/** 一个主人的本机偏好。 */
-export interface Prefs {
-  /** 工作台起来那一刻记着的：读不出来、不是合法 JSON 的当没有；认不认得由读的一方核（格式变了当没有，不兼容旧数据）。 */
-  readonly initial: Readonly<Record<string, unknown>>;
-  /** 记一项；写不进去（禁了本地存储、存满了）记一条，这次打开照样能用，只是下次打开记不住。 */
-  set(key: string, value: JsonValue): void;
-}
 
 /** 一个主人的一项偏好在 localStorage 里的键。 */
 export function prefKeyOf(owner: string, key: string): string {
@@ -56,7 +48,7 @@ function readAll(prefix: string, report: ReportPrefError): Record<string, unknow
 }
 
 /** 读好一个主人的本机偏好。 */
-export function readPrefs(owner: string, report: ReportPrefError): Prefs {
+export function readPrefs(owner: string, report: ReportPrefError): PluginPrefs {
   const prefix = prefKeyOf(owner, '');
   return {
     initial: readAll(prefix, report),
@@ -71,10 +63,10 @@ export function readPrefs(owner: string, report: ReportPrefError): Prefs {
 }
 
 /** 工作台里壳子那份本机偏好。 */
-export const ShellPrefsContext = createContext<Prefs | null>(null);
+export const ShellPrefsContext = createContext<PluginPrefs | null>(null);
 
 /** 取壳子那份本机偏好：浮岛、画布记位置和开关用。 */
-export function useShellPrefs(): Prefs {
+export function useShellPrefs(): PluginPrefs {
   const prefs = useContext(ShellPrefsContext);
   if (prefs === null) {
     throw new Error('本机偏好只能在 Workbench 里面用');

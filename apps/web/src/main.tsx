@@ -28,6 +28,7 @@ import {
   firstCanvasOf,
   captureDocumentFocus,
   installSystemSettings,
+  readPrefs,
   safeModeOf,
   showUiGroupNotice,
   unreadableCanvasOf,
@@ -136,6 +137,9 @@ function startHosts(
     builtIn: plugins.builtIn,
     isUserGesture: plugins.isUserGesture,
     uiGroup: plugins.uiGroup,
+    // 读写出错不往上抛，只是这次打开记不住
+    prefsOf: (pluginId) =>
+      readPrefs(pluginId, (message, error) => root.logger('prefs').warn(message, error)),
   });
   return { hosts, config, state, pages };
 }

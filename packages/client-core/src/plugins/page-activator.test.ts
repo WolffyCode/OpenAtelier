@@ -26,6 +26,7 @@ import type { BuiltInPlugin } from './page-activator.ts';
 import { startPagePlugins } from './page-plugins.ts';
 import { PluginTable } from './plugin-table.ts';
 import {
+  memoryPrefs,
   provideTestPageKernel,
   recordingUiGroup,
   TEST_PAGE_ORIGIN,
@@ -77,6 +78,7 @@ function startWired(order: Order = 'hosts-first', builtIn: readonly BuiltInPlugi
     builtIn,
     isUserGesture: () => false,
     uiGroup: recorder.parts,
+    prefsOf: memoryPrefs(),
   });
   const kit = early ?? connect();
   let seq = 0;
@@ -564,6 +566,34 @@ describe('前端部分的 ctx（需求 0248 A3）', () => {
       expect(JSON.stringify({ secrets: ctx.secrets })).toBe('{"secrets":{}}');
     }
     expect([...contexts.keys()]).toEqual(['alice.board', 'alice.notes']);
+    expectNoErrors(wired);
+  });
+
+  test('ctx.prefs（需求 0281）：每个插件一份、互不相见；记下的插件重起以后在 initial 里读得到', async () => {
+    const wired = startWired();
+    const contexts = new Map<string, Context>();
+    const remember = (id: string) => (ctx: Context) => {
+      contexts.set(id, ctx);
+    };
+    const board = pluginOf(remember('alice.board'));
+    const notes = pluginOf(remember('alice.notes'), 'alice.notes');
+    for (const plugin of [board, notes]) {
+      wired.modules.set(testPageFileUrl(plugin.entry), plugin.module);
+    }
+    wired.handshake([board.entry, notes.entry]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(board.condition);
+    await wired.activator.trigger(notes.condition);
+    contexts.get('alice.board')?.prefs.set('minimap', true);
+    expect(contexts.get('alice.board')?.prefs.initial).toEqual({});
+    expect(contexts.get('alice.notes')?.prefs.initial).toEqual({});
+    // 停掉再起一次：拿到的是那一刻记着的
+    wired.push([], [board.entry.id]);
+    await wired.activator.whenSettled();
+    wired.push([board.entry]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(board.condition);
+    expect(contexts.get('alice.board')?.prefs.initial).toEqual({ minimap: true });
     expectNoErrors(wired);
   });
 });

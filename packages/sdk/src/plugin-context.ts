@@ -23,6 +23,7 @@ import type { CallOptions, TopicListener, WithHost } from './hosts.ts';
 import type { PageContract, PageFacade } from './page-contract.ts';
 import type { AppInfo, PluginSelf } from './plugin-api.ts';
 import type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
+import type { PluginPrefs } from './plugin-prefs.ts';
 import type { LayerMount } from './window-layers.ts';
 import type { ServiceImplementation } from './remote.ts';
 import type { SecretsApi } from './secrets.ts';
@@ -140,6 +141,8 @@ export interface PagePluginContext extends PluginContextBase {
   };
   /** 往内核窗口上挂根（需求 0265），只给系统插件。 */
   readonly layers: LayerMount;
+  /** 同步读的本机偏好（需求 0281）。 */
+  readonly prefs: PluginPrefs;
   readonly components: ComponentRegistry;
   readonly cardTypes: CardTypeRegistry;
 }
