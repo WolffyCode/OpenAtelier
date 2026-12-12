@@ -327,6 +327,39 @@ describe('插件清单里的命令静态登记（需求 0264）', () => {
     expect(catalog.list().map(({ owner }) => owner)).toEqual(['shell']);
   });
 
+  test('清单写了层和 appMenu 的照写的登记，没写层的是全局（需求 0281）', () => {
+    const { catalog } = withPlugin([
+      { id: 'closePage', title: '关掉这一页', keys: ['Meta+Alt+W'], layer: 'card' },
+      { id: 'bigger', title: '放大', keys: ['Meta+Alt+='], appMenu: 'zoomIn' },
+    ]);
+    const group = catalog.list().find(({ owner }) => owner === 'openatelier.test-sidebar');
+    expect(group?.shortcuts).toEqual([
+      {
+        id: 'openatelier.test-sidebar:closePage',
+        title: '关掉这一页',
+        keys: ['Meta+Alt+W'],
+        layer: 'card',
+      },
+      {
+        id: 'openatelier.test-sidebar:bigger',
+        title: '放大',
+        keys: ['Meta+Alt+='],
+        layer: 'global',
+        appMenu: 'zoomIn',
+      },
+    ]);
+  });
+
+  test('外壳命令写了 appMenu 的，清单里带着它（需求 0281）', () => {
+    const { catalog } = setUp();
+    const zoom = defineShellCommands({
+      zoomIn: { title: '放大', layer: 'global', keys: ['Meta+='], appMenu: 'zoomIn' },
+    });
+    catalog.registerCommands(Object.values(zoom));
+    const shell = catalog.list().find(({ owner }) => owner === 'shell');
+    expect(shell?.shortcuts.find(({ id }) => id === 'shell:zoomIn')?.appMenu).toBe('zoomIn');
+  });
+
   test('默认键跟已经占着的撞了：不占这个键，标没绑上', () => {
     const { catalog } = withPlugin([
       { id: 'insert', title: '插一张', keys: ['Meta+D'] },

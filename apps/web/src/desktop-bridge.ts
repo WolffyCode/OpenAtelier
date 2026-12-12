@@ -1,17 +1,20 @@
 import {
+  APP_MENU_ITEMS,
   effectiveKeys,
   isFullVersion,
   matchesShortcut,
   parseVersion,
   SHELL_SHORTCUT_OWNER,
   shortcutIdOf,
+  type AppMenuItem,
   type KeyboardSettings,
   type KeyPress,
   type ReleaseChannel,
+  type ShortcutGroup,
   type ShortcutOverrides,
 } from '@openatelier/sdk';
-import { CANVAS_COMMANDS } from '@openatelier/workbench/canvas-commands';
 import { KERNEL_COMMANDS } from '@openatelier/workbench/kernel-commands';
+import { z } from 'zod';
 
 /**
  * 页面和 Mac 客户端主进程之间的约定：页面在 `globalThis` 上挂一个这个名字的函数，主进程关窗口、退出应用前
@@ -45,6 +48,42 @@ export interface LocalHostSource {
  */
 export interface KeyboardReceiver {
   setOverrides(overrides: ShortcutOverrides): void;
+  /** 要从应用菜单手里截下来的命令（需求 0281）：登记表变了就再交一次。 */
+  setAppMenuCommands(commands: readonly AppMenuCommand[]): void;
+}
+
+/** 页面交给主进程的一条要从应用菜单手里截键的命令（需求 0281）：完整 id、默认键；生效的键主进程按覆盖表算。 */
+export interface AppMenuCommand {
+  readonly id: string;
+  readonly keys: readonly string[];
+  readonly appMenu: AppMenuItem;
+}
+
+const appMenuCommandsSchema = z.array(
+  z.object({ id: z.string(), keys: z.array(z.string()), appMenu: z.enum(APP_MENU_ITEMS) }),
+);
+
+/** 快捷键清单里标了 `appMenu` 的那些：不管是外壳的还是插件清单里的，页面都只按这个标记认，不认命令是谁的。 */
+export function appMenuCommandsOf(groups: readonly ShortcutGroup[]): AppMenuCommand[] {
+  return groups.flatMap(({ shortcuts }) =>
+    shortcuts.flatMap(({ id, keys, appMenu }) =>
+      appMenu === undefined ? [] : [{ id, keys, appMenu }],
+    ),
+  );
+}
+
+/**
+ * 主进程收到的那份要截键的命令。
+ * @throws 形状不对时：主进程不能拿它去认键
+ */
+export function parseAppMenuCommands(received: unknown): readonly AppMenuCommand[] {
+  const parsed = appMenuCommandsSchema.safeParse(received);
+  if (!parsed.success) {
+    throw new Error(`要从应用菜单手里截的命令不对：${JSON.stringify(received)}`, {
+      cause: parsed.error,
+    });
+  }
+  return parsed.data;
 }
 
 /**
@@ -167,21 +206,17 @@ export function isFullScreenShortcut(press: KeyPress, keyboard: KeyboardSettings
   return keys.some((key) => matchesShortcut(key, press, keyboard.platform));
 }
 
-// ⌘= ⌘- ⌘0 是画布缩放（需求 0189），不是 Electron 默认菜单里的整页缩放
-const CANVAS_ZOOM_COMMANDS = [
-  CANVAS_COMMANDS.zoomIn,
-  CANVAS_COMMANDS.zoomOut,
-  CANVAS_COMMANDS.zoomReset,
-] as const;
-
 /**
- * 这次按键是不是画布缩放的键（需求 0189）。Mac 客户端主进程碰到它们时让应用菜单这一下不接，按键照常交给页面，
- * 由页面的按键分发去缩放画布：不然 Electron 默认菜单的「放大」「缩小」「实际大小」会把整页缩放掉。认用户改过的键。
+ * 这次按键是不是页面要从应用菜单手里截下来的（需求 0189、0281）：比如画布缩放的 ⌘= ⌘- ⌘0，不截的话 Electron 默认菜单的
+ * 「放大」「缩小」「实际大小」会把整页缩放掉。主进程碰到它们时让应用菜单这一下不接，按键照常交给页面。认用户改过的键。
  */
-export function isCanvasZoomShortcut(press: KeyPress, keyboard: KeyboardSettings): boolean {
-  return CANVAS_ZOOM_COMMANDS.some((command) => {
-    const id = shortcutIdOf(SHELL_SHORTCUT_OWNER, command.name);
-    const keys = effectiveKeys(id, command.keys, keyboard.overrides);
+export function isAppMenuShortcut(
+  press: KeyPress,
+  keyboard: KeyboardSettings,
+  commands: readonly AppMenuCommand[],
+): boolean {
+  return commands.some((command) => {
+    const keys = effectiveKeys(command.id, command.keys, keyboard.overrides);
     return keys.some((key) => matchesShortcut(key, press, keyboard.platform));
   });
 }

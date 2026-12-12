@@ -1,12 +1,14 @@
 import {
   APP_INFO_FILE,
   FLUSH_TIMEOUT_MS,
-  isCanvasZoomShortcut,
+  isAppMenuShortcut,
   isFullScreenShortcut,
   parseAppBuildInfo,
+  parseAppMenuCommands,
   parseBackgroundColor,
   parseShortcutOverrides,
   PREPARE_TO_CLOSE,
+  type AppMenuCommand,
 } from '@openatelier/web/desktop-bridge';
 import {
   HOST_ENTRY,
@@ -91,6 +93,7 @@ const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url));
 const LOCAL_HOST_CHANNEL = 'openatelier:local-host';
 const LOCAL_HOST_CHANGED_CHANNEL = 'openatelier:local-host-changed';
 const SHORTCUT_OVERRIDES_CHANNEL = 'openatelier:shortcut-overrides';
+const APP_MENU_COMMANDS_CHANNEL = 'openatelier:app-menu-commands';
 const WINDOW_BACKGROUND_CHANNEL = 'openatelier:window-background';
 const APP_UPDATE_INSTALL_CHANNEL = 'openatelier:app-update-install';
 const APP_UPDATE_SWAP_BACK_CHANNEL = 'openatelier:app-update-swap-back';
@@ -434,13 +437,28 @@ function toggleFullScreenOnShortcut(window: BrowserWindow): void {
   });
 }
 
-// ⌘= ⌘- ⌘0 归画布缩放（需求 0189）：这一下让应用菜单不接，按键照常交给页面。不 preventDefault：那样页面也收不到。
+// 页面要从应用菜单手里截的命令（需求 0281），由页面按登记表交过来；交过来之前一个都不截，跟没有画布时一样
+let appMenuCommands: readonly AppMenuCommand[] = [];
+
+function receiveAppMenuCommands(): void {
+  ipcMain.on(APP_MENU_COMMANDS_CHANNEL, (_event, received: unknown) => {
+    try {
+      appMenuCommands = parseAppMenuCommands(received);
+    } catch (error) {
+      // 在主进程里抛出去会弹一个错误框；照旧用原来的那份
+      console.error(error);
+    }
+  });
+}
+
+// 页面要的键（如画布缩放 ⌘= ⌘- ⌘0，需求 0189）这一下让应用菜单不接，按键照常交给页面。不 preventDefault：那样页面也收不到。
 // 每次按键都重新设一遍，别的键照旧给菜单（⌘Q、⌘H 这些）
-function keepZoomKeysForCanvas(window: BrowserWindow): void {
+function keepAppMenuKeysForPage(window: BrowserWindow): void {
   window.webContents.on('before-input-event', (_event, input) => {
-    const isCanvasZoom =
-      input.type === 'keyDown' && isCanvasZoomShortcut(keyPressOf(input), currentKeyboard());
-    window.webContents.setIgnoreMenuShortcuts(isCanvasZoom);
+    const isPageKey =
+      input.type === 'keyDown' &&
+      isAppMenuShortcut(keyPressOf(input), currentKeyboard(), appMenuCommands);
+    window.webContents.setIgnoreMenuShortcuts(isPageKey);
   });
 }
 
@@ -822,6 +840,7 @@ async function openMainWindow(): Promise<void> {
   settleAppUpdate();
   installAppMenu().catch((error: unknown) => console.error('[更新] 应用菜单没建好', error));
   receiveShortcutOverrides();
+  receiveAppMenuCommands();
   const windowBackground = createWindowBackgroundStore(app.getPath('userData'));
   receiveWindowBackground(windowBackground);
   const backgroundColor = windowBackground.read();
@@ -841,7 +860,7 @@ async function openMainWindow(): Promise<void> {
   });
   closeAfterFlush(mainWindow);
   toggleFullScreenOnShortcut(mainWindow);
-  keepZoomKeysForCanvas(mainWindow);
+  keepAppMenuKeysForPage(mainWindow);
   keepOnAppPage(mainWindow);
   trackPageStartup(mainWindow);
   await mainWindow.loadURL(PAGE_URL);

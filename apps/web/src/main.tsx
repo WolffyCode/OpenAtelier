@@ -15,6 +15,7 @@ import {
   type BuiltInPlugin,
   type PagePluginsParts,
   type WorkbenchRuntime,
+  type ShortcutCatalogService,
 } from '@openatelier/client-core';
 import {
   clientIdSchema,
@@ -39,7 +40,7 @@ import { createRoot } from 'react-dom/client';
 import { appVersion } from 'virtual:openatelier/app-version';
 import { colorSchemeOf, followAppearance } from './appearance.ts';
 import { createBrowserClipboard, browserPlatform } from './clipboard.ts';
-import type { LocalHostSource } from './desktop-bridge.ts';
+import { appMenuCommandsOf, type LocalHostSource } from './desktop-bridge.ts';
 import { keyboardPlatformOf } from './keyboard.ts';
 import {
   follow,
@@ -166,6 +167,17 @@ function startAppearance(root: ClientRoot, config: ConfigService, runtime: Workb
 // 读屏、浏览器挑中文字形都看它
 function setPageLanguage(locale: Locale): void {
   document.documentElement.lang = locale;
+}
+
+/** 要从应用菜单手里截的命令交给 Mac 客户端主进程（需求 0281）：快捷键登记表变了就再交一次；浏览器页面里没有应用菜单。 */
+function reportAppMenuCommands(shortcuts: ShortcutCatalogService): void {
+  const receiver = globalThis.openatelierKeyboard;
+  if (receiver === undefined) {
+    return;
+  }
+  const report = (): void => receiver.setAppMenuCommands(appMenuCommandsOf(shortcuts.list()));
+  shortcuts.subscribe(report);
+  report();
 }
 
 /** 全屏键交给在页面之前认它的一方：Mac 客户端里是主进程，浏览器页面里是页面自己的监听。 */
@@ -331,6 +343,7 @@ async function start(): Promise<void> {
   connectLocalHost(root, hosts, testing?.devLocalHost());
   installTesting(testing, { root, runtime, hosts });
   installFullScreen(root, fullScreen.keyboard);
+  reportAppMenuCommands(runtime.shortcuts);
   await installDevFrameMeter(() => locale.get());
   mount({
     runtime,

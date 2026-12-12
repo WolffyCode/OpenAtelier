@@ -1,6 +1,6 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { DesktopUnderTest } from './desktop-app.ts';
-import { interceptionsOf, press } from './key-presses.ts';
+import { interceptionsOf, menuIgnoredOf, press } from './key-presses.ts';
 
 // 需求 0025：全屏键由主进程在页面之前截下（before-input-event），切原生全屏；⌘W 由页面截下，不再关窗口。
 // 真进全屏要 macOS 把应用切到最前面，主人正用着这台 Mac 时系统不一定让后台程序抢到前面，所以这里不真进全屏：
@@ -73,5 +73,33 @@ test('⌘, 打开设置；设置开着时 ⌘W 由页面截下，窗口还在、
   await expect.poll(receivedKeys).toEqual([',:true', 'w:true']);
   await expect(settings).toHaveAttribute('aria-current', 'true');
   expect(await windowCountOf(app)).toBe(1);
+  await desktop.quit(app);
+});
+
+const ZOOM_KEYS = [
+  { key: '=', code: 'Equal', held: ['meta'] },
+  { key: '-', code: 'Minus', held: ['meta'] },
+  { key: '0', code: 'Digit0', held: ['meta'] },
+  { key: 'q', code: 'KeyQ', held: ['meta'] },
+] as const;
+
+test('画布缩放的 ⌘= ⌘- ⌘0 不让应用菜单接，⌘Q 照旧给菜单：主进程只认页面交过来的那份（需求 0189、0281）', async () => {
+  const { app } = await desktop.launch();
+  await expect.poll(() => menuIgnoredOf(app, ZOOM_KEYS)).toEqual([true, true, true, false]);
+  await desktop.quit(app);
+});
+
+test('插件清单里标了 appMenu 的命令，它的键主进程也截下（需求 0281）', async () => {
+  const { app, window } = await desktop.launch();
+  const nine = [{ key: '9', code: 'Digit9', held: ['meta'] }] as const;
+  await expect.poll(() => menuIgnoredOf(app, ZOOM_KEYS)).toEqual([true, true, true, false]);
+  expect(await menuIgnoredOf(app, nine)).toEqual([false]);
+  // 页面交过去的就是快捷键登记表里标了 appMenu 的那些；这里直接交一份带插件命令的，看主进程只按交来的认
+  await window.evaluate(() =>
+    globalThis.openatelierKeyboard?.setAppMenuCommands([
+      { id: 'acme.viewer:bigger', keys: ['Meta+9'], appMenu: 'zoomIn' },
+    ]),
+  );
+  await expect.poll(() => menuIgnoredOf(app, nine)).toEqual([true]);
   await desktop.quit(app);
 });

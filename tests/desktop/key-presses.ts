@@ -66,3 +66,45 @@ export async function press(
     }
   }, key);
 }
+
+/**
+ * 把几次按下依次交给主进程的 before-input-event：每一次应用菜单接不接（`setIgnoreMenuShortcuts` 最后设成了什么，需求 0281）。
+ * `true` 是让应用菜单不接、按键交给页面。
+ */
+export function menuIgnoredOf(
+  app: ElectronApplication,
+  keys: readonly KeyDown[],
+): Promise<boolean[]> {
+  return app.evaluate(({ BrowserWindow }, downs) => {
+    const [mainWindow] = BrowserWindow.getAllWindows();
+    if (mainWindow === undefined) {
+      throw new Error('应用没有打开的窗口');
+    }
+    const { webContents } = mainWindow;
+    const original = webContents.setIgnoreMenuShortcuts.bind(webContents);
+    const decision = { isIgnored: false };
+    webContents.setIgnoreMenuShortcuts = (isIgnored: boolean) => {
+      decision.isIgnored = isIgnored;
+    };
+    try {
+      return downs.map((down) => {
+        decision.isIgnored = false;
+        const input = {
+          type: 'keyDown',
+          key: down.key,
+          code: down.code,
+          meta: down.held?.includes('meta') ?? false,
+          control: down.held?.includes('control') ?? false,
+          alt: false,
+          shift: false,
+          isComposing: down.isComposing ?? false,
+          isAutoRepeat: false,
+        };
+        webContents.emit('before-input-event', { preventDefault: () => undefined }, input);
+        return decision.isIgnored;
+      });
+    } finally {
+      webContents.setIgnoreMenuShortcuts = original;
+    }
+  }, keys);
+}

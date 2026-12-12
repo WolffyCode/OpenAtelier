@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest';
+import type { ShortcutGroup } from '@openatelier/sdk';
 import {
-  isCanvasZoomShortcut,
+  appMenuCommandsOf,
+  isAppMenuShortcut,
   parseAppBuildInfo,
+  parseAppMenuCommands,
   parseBackgroundColor,
   parseShortcutOverrides,
 } from './desktop-bridge.ts';
@@ -42,28 +45,101 @@ describe('主进程收到的窗口底色（需求 0103）', () => {
   );
 });
 
-describe('主进程要让给画布的缩放键（需求 0189）', () => {
+// 外壳那组照画布的三条缩放命令写（需求 0189），插件那组是清单里写了 appMenu 的一条（需求 0281）
+const SHELL_GROUP: ShortcutGroup = {
+  owner: 'shell',
+  title: '外壳',
+  source: 'shell',
+  shortcuts: [
+    {
+      id: 'shell:zoomIn',
+      title: '放大',
+      keys: ['Meta+=', 'Meta+Shift+='],
+      layer: 'global',
+      appMenu: 'zoomIn',
+    },
+    { id: 'shell:zoomOut', title: '缩小', keys: ['Meta+-'], layer: 'global', appMenu: 'zoomOut' },
+    {
+      id: 'shell:zoomReset',
+      title: '100%',
+      keys: ['Meta+0'],
+      layer: 'global',
+      appMenu: 'zoomReset',
+    },
+    { id: 'shell:newTab', title: '新页签', keys: ['Meta+T'], layer: 'card' },
+  ],
+};
+const PLUGIN_GROUP: ShortcutGroup = {
+  owner: 'acme.viewer',
+  title: '看图',
+  source: 'shell',
+  shortcuts: [
+    {
+      id: 'acme.viewer:bigger',
+      title: '放大图',
+      keys: ['Meta+9'],
+      layer: 'global',
+      appMenu: 'zoomIn',
+    },
+    { id: 'acme.viewer:open', title: '打开', keys: ['Meta+8'], layer: 'global' },
+  ],
+};
+const APP_MENU_COMMANDS = appMenuCommandsOf([SHELL_GROUP, PLUGIN_GROUP]);
+
+describe('要从应用菜单手里截的键（需求 0189、0281）', () => {
+  test('页面只按 appMenu 标记挑命令，不管是外壳的还是插件清单里的', () => {
+    expect(APP_MENU_COMMANDS.map(({ id }) => id)).toEqual([
+      'shell:zoomIn',
+      'shell:zoomOut',
+      'shell:zoomReset',
+      'acme.viewer:bigger',
+    ]);
+  });
+
   test.each([
     ['⌘=', pressOf('=', 'Equal')],
     ['⌘+（按着 Shift）', pressOf('+', 'Equal', ['Meta', 'Shift'])],
     ['⌘-', pressOf('-', 'Minus')],
     ['⌘0', pressOf('0', 'Digit0')],
-  ])('%s 是', (_name, press) => {
-    expect(isCanvasZoomShortcut(press, MAC_KEYBOARD)).toBe(true);
+    ['插件声明的 ⌘9', pressOf('9', 'Digit9')],
+  ])('%s 截下', (_name, press) => {
+    expect(isAppMenuShortcut(press, MAC_KEYBOARD, APP_MENU_COMMANDS)).toBe(true);
   });
 
   test.each([
     ['⌘Q', pressOf('q', 'KeyQ')],
     ['不按 ⌘ 的 =', pressOf('=', 'Equal', [])],
     ['⌃⌘F 全屏', pressOf('f', 'KeyF', ['Meta', 'Control'])],
-  ])('%s 不是：照旧给应用菜单', (_name, press) => {
-    expect(isCanvasZoomShortcut(press, MAC_KEYBOARD)).toBe(false);
+    ['没标 appMenu 的 ⌘8', pressOf('8', 'Digit8')],
+  ])('%s 不截：照旧给应用菜单', (_name, press) => {
+    expect(isAppMenuShortcut(press, MAC_KEYBOARD, APP_MENU_COMMANDS)).toBe(false);
   });
 
-  test('认用户改过的键：⌘0 改成 ⌥⌘0 以后，⌘0 不再让给画布', () => {
+  test('页面还没交过来时一个都不截', () => {
+    expect(isAppMenuShortcut(pressOf('=', 'Equal'), MAC_KEYBOARD, [])).toBe(false);
+  });
+
+  test('认用户改过的键：⌘0 改成 ⌥⌘0 以后，⌘0 不再截', () => {
     const keyboard = { platform: 'mac', overrides: { 'shell:zoomReset': ['Meta+Alt+0'] } } as const;
-    expect(isCanvasZoomShortcut(pressOf('0', 'Digit0'), keyboard)).toBe(false);
-    expect(isCanvasZoomShortcut(pressOf('0', 'Digit0', ['Meta', 'Alt']), keyboard)).toBe(true);
+    expect(isAppMenuShortcut(pressOf('0', 'Digit0'), keyboard, APP_MENU_COMMANDS)).toBe(false);
+    expect(
+      isAppMenuShortcut(pressOf('0', 'Digit0', ['Meta', 'Alt']), keyboard, APP_MENU_COMMANDS),
+    ).toBe(true);
+  });
+
+  test('主进程收到的那份原样收下', () => {
+    expect(parseAppMenuCommands(JSON.parse(JSON.stringify(APP_MENU_COMMANDS)))).toEqual(
+      APP_MENU_COMMANDS,
+    );
+  });
+
+  test.each([
+    [undefined],
+    [{ id: 'shell:zoomIn' }],
+    [[{ id: 'shell:zoomIn', keys: ['Meta+='] }]],
+    [[{ id: 'shell:zoomIn', keys: ['Meta+='], appMenu: 'quit' }]],
+  ])('%j 不是，报错', (received) => {
+    expect(() => parseAppMenuCommands(received)).toThrow('要从应用菜单手里截的命令不对');
   });
 });
 
