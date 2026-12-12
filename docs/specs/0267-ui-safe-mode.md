@@ -208,4 +208,4 @@
 | 只用内核的东西                             | `check-dependencies.test.ts`「安全模式页只用内核的东西」两条；`pnpm check:deps`                                                                                                                                                                                                   |
 | 合进 alpha 以后照常、5173 看不出变化       | 正常启动 `welcome.safeMode` 为假，不开这一页；⌘, 设置入口在线照常开设置；端到端、Mac 客户端全量照过                                                                                                                                                                               |
 
-条数（各跑一遍）：Chromium 端到端改之前 209 条，改之后 213 条，多的 4 条是 `tests/e2e/safe-mode/safe-mode.spec.ts`；Mac 客户端改之前 28 条，改之后 31 条，多的 3 条是 `tests/desktop/safe-mode.spec.ts`；`skip`、`fixme` 都是 0。
+条数（各跑一遍）：Chromium 端到端改之前 209 条，改之后 213 条，多的 4 条是 `tests/e2e/safe-mode/safe-mode.spec.ts`（一审返修后 safe-mode、设置、画布外壳三组 149 条全过：4 + 27 + 118）；Mac 客户端改之前 28 条，改之后 32 条，多的 4 条是 `tests/desktop/safe-mode.spec.ts`（含一审 S7 补的「画布可疑经 preload 交给页面」）；`skip`、`fixme` 都是 0。
