@@ -109,6 +109,13 @@ describe('确认那一步（需求 0257，定稿第 4.4.7 节）', () => {
     expect(
       confirmStepOf(testConfirmCard({ items: [itemOf({ change: 'brand-new' })] }), []).label,
     ).toBe('install');
+    // 重新装一次（需求 0260）：主按钮写它；能力跟在用的一样，收成一行
+    const reinstall = confirmStepOf(
+      testConfirmCard({ items: [itemOf({ change: 'reinstall', current: BASE.plugin.version })] }),
+      [],
+    );
+    expect(reinstall.label).toBe('reinstall');
+    expect(reinstall.capabilities[0]?.isAllSame).toBe(true);
     const blocked = testConfirmCard({
       problems: [
         { id: 'tester.plugin', problem: { code: 'app-too-old', params: { minApp: '9.0.0' } } },

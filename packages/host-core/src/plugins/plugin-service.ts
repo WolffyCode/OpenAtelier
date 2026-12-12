@@ -34,6 +34,7 @@ import { HostLoader, type LoadOutcome } from './loader/host-loader.ts';
 import {
   moduleUrlOf,
   storeCandidateOf,
+  type LoadProblem,
   type PluginCandidate,
   type StoreExpectation,
 } from './plugin-candidates.ts';
@@ -57,6 +58,8 @@ export interface PluginServiceParts {
   /** 数据目录：插件的私有目录在它下面。 */
   readonly home: string;
   readonly candidates: readonly PluginCandidate[];
+  /** 启动时插件仓里加载前没核过、没登记的（需求 0260）。 */
+  readonly loadProblems: readonly LoadProblem[];
   /** 插件仓；这次读不出时没有，只有仓库插件。 */
   readonly store: PluginServiceStore | undefined;
   /** 开发入口交来的仓库插件：重新构建好一代就换上（设计第 12 节）。 */
@@ -134,6 +137,9 @@ export class PluginService {
   private readonly services: HostServices;
   private readonly extensions: ExtensionRegistry;
   private readonly listeners = new Set<(entries: readonly RegistryEntry[]) => void>();
+  /** 现在用的这一版加载前没核过的（需求 0260）：只在这次运行里记，每次加载前都会再核，盘上的文件是唯一的真相。 */
+  private readonly loadProblemTable = new Map<PluginId, LoadProblem>();
+  private readonly loadProblemListeners = new Set<() => void>();
   private reported = '';
   private queue: Promise<void> = Promise.resolve();
   private isStopped = false;
@@ -157,6 +163,9 @@ export class PluginService {
     });
     for (const candidate of parts.candidates) {
       this.installed.set(candidate.id, this.install(candidate));
+    }
+    for (const loadProblem of parts.loadProblems) {
+      this.loadProblemTable.set(loadProblem.id, loadProblem);
     }
     this.registrar = new HostRegistrar({
       config: parts.config,
@@ -240,6 +249,10 @@ export class PluginService {
       readonly version: string;
     },
   ): Promise<{ ok: true } | { ok: false; problem: PluginDiagnosticInfo }> {
+    // 开发版里被仓库插件顶替着：插件仓里这份先不加载（设计第 14.4 节 `shadowedBy`），记录照改、跑的还是仓库里那份
+    if (this.isShadowedByRepo(id)) {
+      return { ok: true };
+    }
     const store = this.parts.store;
     if (store === undefined) {
       throw new Error('插件仓这次读不出，不能换上插件仓里的版本');
@@ -251,21 +264,44 @@ export class PluginService {
     });
     if (!read.ok) {
       await this.remove(id);
+      this.noteLoadProblem(id, {
+        id,
+        version: plugin.version,
+        problem: read.problem,
+        at: this.now(),
+      });
       return read;
     }
     await this.replace(read.candidate);
+    this.noteLoadProblem(id, undefined);
     await this.activator.activateIfStartup(id);
     return { ok: true };
+  }
+
+  /**
+   * 这个插件现在跑的是开发入口交来的仓库插件（开发版里，同 id 的插件仓那份被它顶替，插件列表写 `shadowed`，需求 0260）。
+   */
+  isShadowedByRepo(id: PluginId): boolean {
+    return this.installed.get(id)?.candidate.origin === 'repo';
+  }
+
+  /**
+   * 现在用的这一版加载前没核过、没登记的插件（需求 0260，设计第 10.2 节）：启动、换上、启用、重新加载、退回、系统插件换回时
+   * 核不过的。插件列表的状态和原因、提示都从这里取；换上成功、撤掉（停用、卸载）时去掉。
+   */
+  loadProblems(): LoadProblem[] {
+    return [...this.loadProblemTable.values()];
+  }
+
+  /** {@link loadProblems} 变了就调；回取消的函数。 */
+  onLoadProblemsChange(listener: () => void): () => void {
+    this.loadProblemListeners.add(listener);
+    return () => this.loadProblemListeners.delete(listener);
   }
 
   /** 撤掉一个插件（停用、卸载）：停掉在跑的、撤掉登记，注册表推一次。没登记的什么都不做。 */
   remove(id: PluginId): Promise<void> {
     return this.enqueue(() => this.withdraw(id));
-  }
-
-  /** 这个插件现在登记着（插件列表据此认「文件被改过、没加载」）。 */
-  isRegistered(id: PluginId): boolean {
-    return this.registered.has(id);
   }
 
   /**
@@ -477,6 +513,7 @@ export class PluginService {
         JSON.stringify(read.problem),
       );
       await this.withdraw(id);
+      this.noteLoadProblem(id, { id, version, problem: read.problem, at: this.now() });
       return;
     }
     await this.swap(read.candidate);
@@ -489,7 +526,28 @@ export class PluginService {
     await this.registrar.unregister(id);
     this.registered.delete(id);
     this.installed.delete(id);
+    this.noteLoadProblem(id, undefined);
     this.notifyRegistryChange();
+  }
+
+  private now(): string {
+    return new Date(this.parts.timers.now()).toISOString();
+  }
+
+  // 记下（或去掉）一个插件加载前没核过；真变了才通知
+  private noteLoadProblem(id: PluginId, loadProblem: LoadProblem | undefined): void {
+    const before = this.loadProblemTable.get(id);
+    if (JSON.stringify(before) === JSON.stringify(loadProblem)) {
+      return;
+    }
+    if (loadProblem === undefined) {
+      this.loadProblemTable.delete(id);
+    } else {
+      this.loadProblemTable.set(id, loadProblem);
+    }
+    for (const listener of this.loadProblemListeners) {
+      listener();
+    }
   }
 
   // 插件在 apply 里再起的子 fiber 也算它的：往上找到它的后台部分为止，到了根就是核心

@@ -71,6 +71,7 @@ const EXPECTED_RISKS = [
       reveal: 'read',
       install: 'privileged',
       update: 'privileged',
+      reinstall: 'privileged',
       rollback: 'privileged',
       setEnabled: 'privileged',
       confirmDisable: 'privileged',

@@ -19,6 +19,7 @@ import {
 import { exportLogsToFile, type LogFile } from './log-file.ts';
 import {
   readStoreCandidates,
+  type LoadProblem,
   type PluginCandidate,
   type StoreExpectation,
 } from './plugins/plugin-candidates.ts';
@@ -298,10 +299,16 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
     secrets: (id) => secrets.filesOf(id),
   };
   const { pluginStore, prepared } = await openPluginStore(parts, { dataLocators, logger });
+  const at = new Date(timers.now()).toISOString();
+  const { candidates, loadProblems, pendingTrash } = await pluginCandidatesOf(logger, pluginStore, {
+    options,
+    at,
+  });
   const plugins = new PluginService({
     root,
     home,
-    candidates: await pluginCandidatesOf(logger, pluginStore, options),
+    candidates,
+    loadProblems,
     store: pluginStore,
     isSafeMode: options.isSafeMode,
     ...(options.repoPlugins === undefined ? {} : { repoPlugins: options.repoPlugins }),
@@ -324,6 +331,7 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
           downloads: prepared.downloads,
           feed: parts.feed,
           removed: prepared.removed,
+          pendingTrash,
           timers,
           logger,
         });
@@ -495,31 +503,38 @@ function storeExpectationOf(options: HostOptions): StoreExpectation {
 }
 
 /**
- * 这次要登记的插件（需求 0242）：插件仓里装着、启用的，加上开发入口交来的仓库插件；同 id 的仓库插件顶替插件仓那一份。
- * 插件仓里核不过的记一条警告、这次不登记。`pluginStore` 不传是插件仓这次读不出（{@link preparePluginStore}），只有仓库插件。
+ * 这次要登记的插件（需求 0242）：插件仓里装着、启用的，加上开发入口交来的仓库插件；同 id 的仓库插件顶替插件仓那一份，被顶替的
+ * 那份这次不读、不核（设计第 14.4 节 `shadowedBy`，需求 0260）。插件仓里加载前核不过的这次不登记，交给插件服务记着（需求 0260），
+ * 日志里也记一条。`pluginStore` 不传是插件仓这次读不出（{@link preparePluginStore}），只有仓库插件。
  */
 async function pluginCandidatesOf(
   logger: Logger,
   pluginStore: PluginServiceStore | undefined,
-  options: HostOptions,
-): Promise<PluginCandidate[]> {
-  const storeCandidates: PluginCandidate[] = [];
-  if (pluginStore !== undefined) {
-    const { candidates, skipped } = await readStoreCandidates(
-      pluginStore.store,
-      pluginStore.expectation,
-    );
-    for (const { id, problem } of skipped) {
-      logger.warn('插件仓里的 %s 加载前没核过，这次不登记：%s', id, JSON.stringify(problem));
-    }
-    storeCandidates.push(...candidates);
-  }
+  startup: { readonly options: HostOptions; readonly at: string },
+): Promise<{ candidates: PluginCandidate[]; loadProblems: LoadProblem[]; pendingTrash: number }> {
+  const { options } = startup;
   const repoPlugins = options.repoPlugins?.candidates ?? [];
+  const repoIds = new Set(repoPlugins.map(({ id }) => id));
+  const storeRead =
+    pluginStore === undefined
+      ? { candidates: [], problems: [], pendingTrash: 0 }
+      : await readStoreCandidates(pluginStore, { at: startup.at, shadowed: repoIds });
+  for (const { id, version, problem } of storeRead.problems) {
+    logger.warn(
+      '插件仓里的 %s %s 加载前没核过，这次不登记：%s',
+      id,
+      version,
+      JSON.stringify(problem),
+    );
+  }
   for (const { directory, message } of options.repoPlugins?.failures ?? []) {
     logger.warn('仓库插件 %s 没构建成，这次不登记：%s', directory, message);
   }
-  const repoIds = new Set(repoPlugins.map(({ id }) => id));
-  return [...storeCandidates.filter(({ id }) => !repoIds.has(id)), ...repoPlugins];
+  return {
+    candidates: [...storeRead.candidates, ...repoPlugins],
+    loadProblems: storeRead.problems,
+    pendingTrash: storeRead.pendingTrash,
+  };
 }
 
 const NO_UPDATES_REASON = '开发版、本机打的包不查更新';

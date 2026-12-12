@@ -22,7 +22,7 @@ import type { InstallProblem, WorldPlugin } from './install-checks.ts';
 type CardReason = 'asked' | 'required' | 'changedTogether';
 
 /** 一张卡上一个插件要做的事。 */
-type CardChange = 'install' | 'update' | 'import' | 'rollback' | 'uninstall';
+type CardChange = 'install' | 'update' | 'reinstall' | 'import' | 'rollback' | 'uninstall';
 
 /** 现在用的那一版：比能力多了哪些、格式变没变要它。 */
 interface CurrentVersion {

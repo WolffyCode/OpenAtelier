@@ -54,6 +54,7 @@ function operationTextOf(texts: Texts, operation: PluginOperation): string {
 // 只写一个词、不带参数的主操作
 const PLAIN_ACTION_KEYS = {
   update: 'actionUpdate',
+  reinstall: 'actionReinstall',
   retry: 'actionRetry',
   details: 'actionDetails',
   logs: 'actionLogs',

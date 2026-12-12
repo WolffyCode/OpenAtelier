@@ -1,12 +1,12 @@
 import {
   PLUGIN_MARKET_NOT_CONNECTED,
   type PluginMarketMethod,
+  type PluginMarketService,
   type PluginMarketView,
 } from '@openatelier/client-core';
 import {
   fsContract,
   RemoteError,
-  type HostId,
   type PluginList,
   type PluginLog,
   type pluginsContract,
@@ -21,7 +21,6 @@ import {
   type Context,
   type SettingsSearchItem,
   type SettingsStep,
-  type WithHost,
 } from '@openatelier/sdk';
 import {
   cardContextOf,
@@ -59,12 +58,13 @@ export const PLUGIN_STEP_KIND = 'openatelier.settings/plugin-step';
 /** 打开一个插件的日志。 */
 export const PLUGIN_LOG_KIND = 'openatelier.settings/plugin-log';
 
-/** 从「插件」页签往右开到这个插件详情的那一步：搜索结果、提示里的「看详情」、点卡片都用它。 */
-function pluginDetailStep(pluginId: string): SettingsStep {
+/** 从「插件」页签往右开到这个插件详情的那一步：搜索结果、提示里的「看详情」、点卡片、画布上的占位都用它。 */
+export function pluginDetailStep(pluginId: string): SettingsStep {
   return { kind: PLUGIN_DETAIL_KIND, target: { id: pluginId } };
 }
 
-function stepCardStep(
+/** 往右开一次操作的步骤卡：还没回操作 id 的（导入还没点「导入」）是 null；`retry` 是没做成时重发的那一次。 */
+export function stepCardStep(
   flow: StepFlow,
   retry: StepRetry | null,
   operationId: string | null,
@@ -144,32 +144,32 @@ function sendInGesture<Output>(
 
 type Methods = typeof pluginsContract.methods;
 
-/**
- * 经本机 host 调一个方法。
- * @throws {@link RemoteError} 没有插件市场（`UNAVAILABLE`）、要亲手点却不在点击里、host 回的错误
- */
-async function callHost<Name extends PluginMarketMethod>(
-  ctx: Context,
-  method: Name,
-  input: WithHost<RpcInput<Methods[Name]>>,
-): Promise<RpcOutput<Methods[Name]>> {
-  const service = ctx.get('pluginMarket');
-  if (service === undefined) {
-    throw new RemoteError({ code: 'UNAVAILABLE', message: '没有插件市场' });
-  }
-  return service.call(method, input);
-}
+/** 本机 host 的插件市场；有的上下文里没有（只测页面的），当没连上。 */
+type MarketService = Pick<PluginMarketService, 'current' | 'call'> | undefined;
 
 /**
- * 入参带上本机 host 的 id。
- * @throws {@link RemoteError} 还没连上（`UNAVAILABLE`）
+ * 经本机 host 调一个方法，入参带上本机 host 的 id。「没有插件市场」「没连上」只在这里判（需求 0260 一审 S3、复审建议）。
+ * @throws {@link RemoteError} 没有插件市场、还没连上（`UNAVAILABLE`）、要亲手点却不在点击里、host 回的错误
  */
-function withHost<Input extends object>(ctx: Context, input: Input): Input & { hostId: HostId } {
-  const { hostId } = marketOf(ctx);
+function callHost<Name extends PluginMarketMethod>(
+  market: MarketService,
+  method: Name,
+  input: RpcInput<Methods[Name]>,
+): Promise<RpcOutput<Methods[Name]>>;
+// 实现不按方法名分：泛型的方法名下 WithHost 的条件类型解不开，入参补上 hostId 对不上；按方法名检查入参交给上面那个签名
+async function callHost(
+  market: MarketService,
+  method: PluginMarketMethod,
+  input: object,
+): Promise<unknown> {
+  if (market === undefined) {
+    throw new RemoteError({ code: 'UNAVAILABLE', message: '没有插件市场' });
+  }
+  const { hostId } = market.current();
   if (hostId === null) {
     throw new RemoteError({ code: 'UNAVAILABLE', message: '还没连上本机的后台' });
   }
-  return { ...input, hostId };
+  return market.call(method, { ...input, hostId });
 }
 
 const GESTURE = { visibility: 'internal', runsInGesture: true } as const;
@@ -182,20 +182,26 @@ function startFlow(ctx: Context, self: FailureSelf, retry: StepRetry): Promise<v
   const flow: StepFlow = retry.action === 'rollback' ? 'rollback' : 'market';
   return sendInGesture(ctx, self, {
     action: retry.action,
-    send: async () => sendFlow(ctx, retry),
+    send: async () => sendFlow(ctx.get('pluginMarket'), retry),
     onDone: async ({ operationId }) => {
       await ctx.open.request(stepCardStep(flow, retry, operationId));
     },
   });
 }
 
-/** 发一次装、更新、退回，回操作 id。 */
-function sendFlow(ctx: Context, retry: StepRetry): Promise<{ readonly operationId: string }> {
+/**
+ * 发一次装、更新、重新装一次、退回，回操作 id。「插件」页签自己和从别处装（画布上的占位）都走它。
+ * @throws {@link RemoteError}：见 {@link callHost}
+ */
+export function sendFlow(
+  market: MarketService,
+  retry: StepRetry,
+): Promise<{ readonly operationId: string }> {
   const ids = [...retry.ids];
-  if (retry.action === 'rollback') {
-    return callHost(ctx, 'rollback', withHost(ctx, { id: ids[0] ?? '' }));
+  if (retry.action === 'rollback' || retry.action === 'reinstall') {
+    return callHost(market, retry.action, { id: ids[0] ?? '' });
   }
-  return callHost(ctx, retry.action, withHost(ctx, { ids }));
+  return callHost(market, retry.action, { ids });
 }
 
 /** 启用、停用这个插件。 */
@@ -207,7 +213,7 @@ function setPluginEnabled(
   const { id, isEnabled } = change;
   return sendInGesture(ctx, self, {
     action: 'setEnabled',
-    send: async () => callHost(ctx, 'setEnabled', withHost(ctx, { id, enabled: isEnabled })),
+    send: async () => callHost(ctx.get('pluginMarket'), 'setEnabled', { id, enabled: isEnabled }),
   });
 }
 
@@ -215,7 +221,7 @@ function setPluginEnabled(
 function reloadPlugin(ctx: Context, self: FailureSelf, id: string): Promise<void> {
   return sendInGesture(ctx, self, {
     action: 'reload',
-    send: async () => callHost(ctx, 'reload', withHost(ctx, { id })),
+    send: async () => callHost(ctx.get('pluginMarket'), 'reload', { id }),
   });
 }
 
@@ -223,7 +229,7 @@ function reloadPlugin(ctx: Context, self: FailureSelf, id: string): Promise<void
 function dismissNotice(ctx: Context, self: FailureSelf, noticeId: string): Promise<void> {
   return sendInGesture(ctx, self, {
     action: 'dismissNotice',
-    send: async () => callHost(ctx, 'dismissNotice', withHost(ctx, { noticeId })),
+    send: async () => callHost(ctx.get('pluginMarket'), 'dismissNotice', { noticeId }),
   });
 }
 
@@ -250,7 +256,17 @@ const marketFiltersSchema = z.object({
   kind: z.enum(['all', 'system', 'official', 'personal']),
   status: z.enum(['all', 'not-installed', 'installed', 'updates']),
 });
-const noticeActionSchema = z.enum(['details', 'logs', 'reload', 'rollback', 'update-all', 'check']);
+const noticeActionSchema = z.enum([
+  'details',
+  'logs',
+  'reload',
+  'rollback',
+  'update',
+  'reinstall',
+  'import',
+  'update-all',
+  'check',
+]);
 
 const LIST_COMMANDS = {
   setPage: {
@@ -366,12 +382,13 @@ function runCardAction(ctx: Context, self: ListSelf, id: string): Promise<void> 
   const runs: Partial<Record<PluginCardAction['kind'], () => Promise<void>>> = {
     install: () => startFlow(ctx, self, { action: 'install', ids: [id] }),
     update: () => startFlow(ctx, self, { action: 'update', ids: [id] }),
+    reinstall: () => startFlow(ctx, self, { action: 'reinstall', ids: [id] }),
     rollback: () => startFlow(ctx, self, { action: 'rollback', ids: [id] }),
     retry: () => reloadPlugin(ctx, self, id),
     toggle: () => toggle(ctx, self, id),
     logs: () => openStep(ctx, logStep(id)),
     details: () => openStep(ctx, pluginDetailStep(id)),
-    import: () => openStep(ctx, stepCardStep('import', null, null)),
+    import: () => openImportStep(ctx),
   };
   const run = action === undefined ? undefined : runs[action.kind];
   return run === undefined ? Promise.resolve() : run();
@@ -379,6 +396,33 @@ function runCardAction(ctx: Context, self: ListSelf, id: string): Promise<void> 
 
 async function openStep(ctx: Context, step: SettingsStep): Promise<void> {
   await ctx.open.request(step);
+}
+
+/**
+ * 往右开从本地导入的步骤卡（需求 0257、0260）：先问主机的「下载」目录（包多半是下载来的，没有就用家目录），开卡时就放进路径框。
+ * 卡建出来以后不再往框里写：晚到的默认值会跟你正在输入的字抢先后、拼在一起（Mac mini 上端到端偶发过）。问不到就空着开。
+ */
+async function openImportStep(ctx: Context): Promise<void> {
+  const startPath = await importStartPathOf(ctx);
+  const target = { flow: 'import', operationId: null, retry: null, startPath };
+  await openStep(ctx, { kind: PLUGIN_STEP_KIND, target });
+}
+
+// 主机的「下载」目录，没有就家目录，末尾带「/」好接着补全；没连上、问不到是空的
+async function importStartPathOf(ctx: Context): Promise<string> {
+  const hosts = ctx.get('hosts');
+  const { hostId } = marketOf(ctx);
+  if (hosts === undefined || hostId === null) {
+    return '';
+  }
+  try {
+    const places = await hosts.proxy(fsContract).call('places', { hostId });
+    return `${places.known.downloads ?? places.known.home}/`;
+  } catch (error) {
+    // 起始路径只是帮手：问不到照样开卡，空着让你自己填
+    ctx.logger('settings').warn('读不到主机的「下载」目录', error);
+    return '';
+  }
 }
 
 // 提示的出路：只认这条提示此刻真带着的（视图画出来的就是这些）
@@ -399,6 +443,9 @@ function runNoticeAction(
     logs: () => openStep(ctx, logStep(id)),
     reload: () => reloadPlugin(ctx, self, id),
     rollback: () => startFlow(ctx, self, { action: 'rollback', ids: [id] }),
+    update: () => startFlow(ctx, self, { action: 'update', ids: [id] }),
+    reinstall: () => startFlow(ctx, self, { action: 'reinstall', ids: [id] }),
+    import: () => openImportStep(ctx),
     'update-all': () => updateAll(ctx, self, list),
     check: () => checkNow(ctx, self),
   };
@@ -408,7 +455,7 @@ function runNoticeAction(
 function checkNow(ctx: Context, self: FailureSelf): Promise<void> {
   return sendInGesture(ctx, self, {
     action: 'check',
-    send: async () => callHost(ctx, 'check', withHost(ctx, {})),
+    send: async () => callHost(ctx.get('pluginMarket'), 'check', {}),
   });
 }
 
@@ -459,10 +506,10 @@ function listCommandsOf(ctx: Context) {
     dismissUninstalled: ({ id }: { id: string }, self: ListSelf) =>
       sendInGesture(ctx, self, {
         action: 'dismissUninstalled',
-        send: async () => callHost(ctx, 'dismissUninstalled', withHost(ctx, { id })),
+        send: async () => callHost(ctx.get('pluginMarket'), 'dismissUninstalled', { id }),
       }),
     openDetail: ({ id }: { id: string }) => openStep(ctx, pluginDetailStep(id)),
-    openImport: () => openStep(ctx, stepCardStep('import', null, null)),
+    openImport: () => openImportStep(ctx),
   };
 }
 
@@ -538,6 +585,13 @@ const DETAIL_COMMANDS = {
     input: emptyInput,
     output: z.void(),
     describe: '更新这个插件，往右开步骤卡',
+    ...GESTURE,
+    risk: 'privileged',
+  },
+  reinstall: {
+    input: emptyInput,
+    output: z.void(),
+    describe: '这个插件的文件被改过：从总清单重新装同一版，往右开步骤卡',
     ...GESTURE,
     risk: 'privileged',
   },
@@ -625,15 +679,11 @@ function confirmUninstall(ctx: Context, self: DetailSelf): Promise<void> {
   return sendInGesture(ctx, self, {
     action: 'confirm',
     send: () =>
-      callHost(
-        ctx,
-        'confirm',
-        withHost(ctx, {
-          cardId: card.id,
-          unchecked: [],
-          shouldTrashData: uninstall.shouldTrashData,
-        }),
-      ),
+      callHost(ctx.get('pluginMarket'), 'confirm', {
+        cardId: card.id,
+        unchecked: [],
+        shouldTrashData: uninstall.shouldTrashData,
+      }),
   });
 }
 
@@ -654,7 +704,7 @@ function cancelUninstall(ctx: Context, self: DetailSelf): Promise<void> {
   }
   return sendInGesture(ctx, self, {
     action: 'cancel',
-    send: async () => callHost(ctx, 'cancel', withHost(ctx, { operationId })),
+    send: async () => callHost(ctx.get('pluginMarket'), 'cancel', { operationId }),
   });
 }
 
@@ -663,7 +713,7 @@ function startUninstall(ctx: Context, self: DetailSelf, id: string): Promise<voi
   self.setState({ ...self.getState(), uninstall: opened });
   return sendInGesture(ctx, self, {
     action: 'uninstall',
-    send: async () => callHost(ctx, 'uninstall', withHost(ctx, { id })),
+    send: async () => callHost(ctx.get('pluginMarket'), 'uninstall', { id }),
     onDone: ({ operationId }) => {
       const tracking: StepTracking = {
         flow: 'uninstall',
@@ -693,7 +743,7 @@ function setDetailEnabled(ctx: Context, self: DetailSelf, isEnabled: boolean): P
   return setPluginEnabled(ctx, self, { id, isEnabled });
 }
 
-// 详情里提示的出路：看日志、重新加载、回到上一个版本（「看详情」已经在详情里了）
+// 详情里提示的出路：看日志、重新加载、回到上一个版本，文件被改过的修法（「看详情」已经在详情里了）
 function runDetailNoticeAction(
   ctx: Context,
   self: DetailSelf,
@@ -709,6 +759,9 @@ function runDetailNoticeAction(
     logs: () => openStep(ctx, logStep(id)),
     reload: () => reloadPlugin(ctx, self, id),
     rollback: () => startFlow(ctx, self, { action: 'rollback', ids: [id] }),
+    update: () => startFlow(ctx, self, { action: 'update', ids: [id] }),
+    reinstall: () => startFlow(ctx, self, { action: 'reinstall', ids: [id] }),
+    import: () => openImportStep(ctx),
   };
   const run = isOffered ? runs[request.action] : undefined;
   return run === undefined ? Promise.resolve() : run();
@@ -722,6 +775,8 @@ function detailCommandsOf(ctx: Context, id: string) {
       startFlow(ctx, self, { action: 'install', ids: [id] }),
     update: (_input: unknown, self: DetailSelf) =>
       startFlow(ctx, self, { action: 'update', ids: [id] }),
+    reinstall: (_input: unknown, self: DetailSelf) =>
+      startFlow(ctx, self, { action: 'reinstall', ids: [id] }),
     rollback: (_input: unknown, self: DetailSelf) =>
       startFlow(ctx, self, { action: 'rollback', ids: [id] }),
     setEnabled: ({ isEnabled }: { isEnabled: boolean }, self: DetailSelf) =>
@@ -756,7 +811,7 @@ function cancelOnClose(ctx: Context, operationId: string | null): void {
     return;
   }
   const cancel = async (): Promise<unknown> =>
-    callHost(ctx, 'cancel', withHost(ctx, { operationId }));
+    callHost(ctx.get('pluginMarket'), 'cancel', { operationId });
   cancel().catch((error: unknown) => {
     // 卡已经关了，没处显示，只能记一条；host 的确认卡没有超时，这次操作要等 host 重启才收掉
     ctx.logger('settings').warn('关卡时取消插件操作没成', error);
@@ -811,8 +866,13 @@ const stepParams = z.object({
   flow: z.enum(['market', 'import', 'rollback', 'uninstall']),
   operationId: z.string().nullable(),
   retry: z
-    .object({ action: z.enum(['install', 'update', 'rollback']), ids: z.array(z.string()) })
+    .object({
+      action: z.enum(['install', 'update', 'reinstall', 'rollback']),
+      ids: z.array(z.string()),
+    })
     .nullable(),
+  /** 导入：开卡时路径框里先放的（主机的「下载」目录，见 {@link openImportStep}）；没有就空着。 */
+  startPath: z.string().optional(),
 });
 
 const STEP_COMMANDS = {
@@ -886,29 +946,12 @@ async function suggestionsFor(ctx: Context, path: string): Promise<string[]> {
   }
 }
 
-// 导入卡一打开，路径框先放主机的「下载」目录（包多半是下载来的）；没有就空着
-async function startAtDownloads(ctx: Context, self: StepSelf, hostId: HostId): Promise<void> {
-  const hosts = ctx.get('hosts');
-  if (hosts === undefined) {
-    return;
-  }
-  try {
-    const places = await hosts.proxy(fsContract).call('places', { hostId });
-    const start = places.known.downloads ?? places.known.home;
-    if (self.getState().path === '') {
-      self.setState({ ...self.getState(), path: `${start}/` });
-    }
-  } catch (error) {
-    ctx.logger('settings').warn('读不到主机的「下载」目录', error);
-  }
-}
-
 function importNow(ctx: Context, self: StepSelf): Promise<void> {
   const { path } = self.getState();
   const source = { kind: 'path', path: path.trim() } as const;
   return sendInGesture(ctx, self, {
     action: 'importLocal',
-    send: async () => callHost(ctx, 'importLocal', withHost(ctx, { source })),
+    send: async () => callHost(ctx.get('pluginMarket'), 'importLocal', { source }),
     onDone: ({ operationId }) => {
       const { tracking } = self.getState();
       self.setState({ ...self.getState(), tracking: { ...tracking, operationId } });
@@ -927,7 +970,7 @@ function confirmStep(ctx: Context, self: StepSelf): Promise<void> {
   return sendInGesture(ctx, self, {
     action: 'confirm',
     send: async () =>
-      callHost(ctx, 'confirm', withHost(ctx, { cardId: card.id, unchecked: [...unchecked] })),
+      callHost(ctx.get('pluginMarket'), 'confirm', { cardId: card.id, unchecked: [...unchecked] }),
   });
 }
 
@@ -946,7 +989,7 @@ function cancelStep(ctx: Context, self: StepSelf): Promise<void> {
   }
   return sendInGesture(ctx, self, {
     action: 'cancel',
-    send: async () => callHost(ctx, 'cancel', withHost(ctx, { operationId })),
+    send: async () => callHost(ctx.get('pluginMarket'), 'cancel', { operationId }),
     onDone: () => markCanceled(self),
   });
 }
@@ -959,7 +1002,7 @@ function retryStep(ctx: Context, self: StepSelf): Promise<void> {
   }
   return sendInGesture(ctx, self, {
     action: retry.action,
-    send: async () => sendFlow(ctx, retry),
+    send: async () => sendFlow(ctx.get('pluginMarket'), retry),
     onDone: ({ operationId }) => {
       const { tracking } = self.getState();
       const next = { ...tracking, operationId, confirmed: null, isCanceled: false };
@@ -1018,10 +1061,11 @@ export const pluginStepModel = defineModel({
   },
   create(ctx: Context, params: z.output<typeof stepParams>) {
     let shown: StepSelf | undefined;
+    const { startPath, ...tracked } = params;
     const state: PluginStepState = {
-      tracking: { ...params, confirmed: null, isCanceled: false },
+      tracking: { ...tracked, confirmed: null, isCanceled: false },
       market: marketOf(ctx),
-      path: '',
+      path: startPath ?? '',
       suggestions: [],
       unchecked: [],
       failure: null,
@@ -1032,10 +1076,6 @@ export const pluginStepModel = defineModel({
       start: (self) => {
         shown = self;
         followMarket(ctx, self);
-        const { hostId } = marketOf(ctx);
-        if (params.flow === 'import' && hostId !== null) {
-          void startAtDownloads(ctx, self, hostId);
-        }
       },
       dispose: () => {
         if (shown !== undefined) {
@@ -1076,7 +1116,7 @@ export const pluginLogModel = defineModel({
     const read = (self: Pick<CommandContext<PluginLogState>, 'getState' | 'setState'>) =>
       sendInGesture(ctx, self, {
         action: 'readLog',
-        send: async () => callHost(ctx, 'readLog', withHost(ctx, { id })),
+        send: async () => callHost(ctx.get('pluginMarket'), 'readLog', { id }),
         onDone: (log) => self.setState({ ...self.getState(), log }),
       });
     return {

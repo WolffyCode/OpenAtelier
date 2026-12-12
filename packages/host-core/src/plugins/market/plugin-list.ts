@@ -19,7 +19,13 @@ import { capabilityLinesOf } from './confirm-cards.ts';
 import { requirementProblems, worldPluginOf, type WorldPlugin } from './install-checks.ts';
 import type { Operation, OperationQueue } from './operation-queue.ts';
 import type { PluginCatalog } from './plugin-catalog.ts';
-import { derivedNoticesOf, NOTICE_CODES, type PluginNotices } from './plugin-notices.ts';
+import { currentLoadProblemOf, isDamage, type LoadProblem } from '../plugin-candidates.ts';
+import {
+  damagedNoticesOf,
+  derivedNoticesOf,
+  NOTICE_CODES,
+  type PluginNotices,
+} from './plugin-notices.ts';
 
 type InstalledPlugin = InstalledState['plugins'][string];
 type UninstalledPlugin = InstalledState['uninstalled'][string];
@@ -36,7 +42,10 @@ export interface PluginView {
   /** 总清单里有比现在用的新、又不是跳过的那一版（`PluginCatalog.hasUpdate`，需求 0257）。 */
   readonly hasUpdate: boolean;
   readonly withdrawn?: { readonly reason: string; readonly at: string };
-  readonly isRegistered: boolean;
+  /** 现在用的这一版加载前没核过的原因（插件服务那张表里的，需求 0260）。 */
+  readonly loadProblem?: LoadProblem;
+  /** 开发版里被同 id 的仓库插件顶替着：插件仓里这份先不加载（设计第 14.4 节，需求 0260）。 */
+  readonly isShadowedByRepo: boolean;
   readonly activation?: PluginActivation;
   readonly capability?: CapabilityReport;
   readonly operation?: Operation;
@@ -48,17 +57,26 @@ export interface PluginView {
 const WAITING_CODES: readonly string[] = ['service-missing'];
 
 function stateOf(view: PluginView): PluginListState {
-  const { installed, manifest } = view;
+  const { installed } = view;
   if (view.operation?.step.kind === 'swapping') {
     return 'updating';
   }
   if (installed === undefined) {
     return 'running';
   }
-  if (!installed.isEnabled) {
-    return 'disabled';
+  if (view.isShadowedByRepo) {
+    return 'shadowed';
   }
-  if (manifest === undefined || !view.isRegistered) {
+  return installed.isEnabled ? loadStateOf(view, installed) : 'disabled';
+}
+
+// 装着、启用、没被顶替的这一版能不能跑：加载前没核过（文件坏了、接口级别对不上）、版本目录读不出、要的对不上（等服务、不兼容）
+function loadStateOf(view: PluginView, installed: InstalledPlugin): PluginListState {
+  const { manifest } = view;
+  if (view.loadProblem !== undefined) {
+    return isDamage(view.loadProblem.problem) ? 'damaged' : 'incompatible';
+  }
+  if (manifest === undefined) {
     return 'damaged';
   }
   const problems = requirementProblems(worldPluginOf(manifest, installed.kind), view.world);
@@ -139,7 +157,8 @@ function requiresOf(view: PluginView): MarketPlugin['requires'] {
   };
 }
 
-function installedFieldsOf(installed: InstalledPlugin | undefined): Record<string, unknown> {
+function installedFieldsOf(view: PluginView): Record<string, unknown> {
+  const { installed, loadProblem } = view;
   if (installed === undefined) {
     return { isTrial: false, isEnabled: false };
   }
@@ -151,9 +170,16 @@ function installedFieldsOf(installed: InstalledPlugin | undefined): Record<strin
     isTrial: installed.trial !== undefined,
     isEnabled: installed.isEnabled,
     disabledReason: installed.disabledReason,
-    problem: installed.problem,
+    problem: installed.problem ?? loadProblemFieldOf(loadProblem),
     fallback: installed.fallback,
   };
+}
+
+// 加载前没核过的原因跟起不来的一样写进 `problem`（详情的状态按它写）
+function loadProblemFieldOf(
+  loadProblem: LoadProblem | undefined,
+): Record<string, unknown> | undefined {
+  return loadProblem === undefined ? undefined : { ...loadProblem.problem, at: loadProblem.at };
 }
 
 function operationFieldOf(operation: Operation | undefined): Record<string, unknown> | undefined {
@@ -216,12 +242,13 @@ export function marketPluginOf(view: PluginView): MarketPlugin {
       id: view.id,
       ...describedBy(view),
       kind: kindOf(view),
-      ...installedFieldsOf(view.installed),
+      ...installedFieldsOf(view),
       bundledVersion: null,
       latest: view.latest,
       hasUpdate: view.hasUpdate,
       withdrawn: view.withdrawn,
       uninstalled: uninstalledFieldOf(view),
+      shadowedBy: view.isShadowedByRepo && view.installed !== undefined ? 'repo' : undefined,
       state: stateOf(view),
       activation: view.activation ?? 'registered',
       operation: operationFieldOf(view.operation),
@@ -266,6 +293,18 @@ export function listChangesOf(
   return isEmpty ? undefined : { ...wholes, changed, removed };
 }
 
+// 插件服务记的加载前没核过的，只认还是现在用的那一版的（换回、重装以后那一条就不算了）
+function currentLoadProblemsOf(
+  state: InstalledState,
+  loadProblems: readonly LoadProblem[],
+): Map<PluginId, LoadProblem> {
+  const current = Object.entries(state.plugins).flatMap(([id, plugin]) => {
+    const loadProblem = currentLoadProblemOf(loadProblems, id, plugin.current.version);
+    return loadProblem === undefined ? [] : [[id, loadProblem] as const];
+  });
+  return new Map(current);
+}
+
 /** 拼插件列表要的东西。 */
 export interface PluginListParts {
   readonly hostId: HostId;
@@ -273,10 +312,14 @@ export interface PluginListParts {
   readonly store: Pick<PluginStore, 'read' | 'manifestOf'>;
   readonly catalog: PluginCatalog;
   readonly runtime: {
-    readonly isRegistered: (id: PluginId) => boolean;
+    /** 加载前没核过的（插件服务那张表，需求 0260）。 */
+    readonly loadProblems: () => readonly LoadProblem[];
+    /** 跑的是仓库插件（开发版里顶替插件仓那份，需求 0260）。 */
+    readonly isShadowedByRepo: (id: PluginId) => boolean;
     readonly activationOf: (id: PluginId) => PluginActivation | undefined;
     readonly capabilityOf: (id: PluginId) => CapabilityReport | undefined;
-    readonly onRegistryChange: (listener: () => void) => () => void;
+    /** 注册表、加载前没核过的那张表变了。 */
+    readonly onChange: (listener: () => void) => () => void;
   };
   readonly queue: OperationQueue;
   readonly notices: PluginNotices;
@@ -312,8 +355,9 @@ export class PluginListSource {
       ...parts.catalog.entries().keys(),
       ...Object.keys(state.uninstalled),
     ]);
+    const loadProblems = currentLoadProblemsOf(state, parts.runtime.loadProblems());
     const plugins = [...ids].map((id) =>
-      marketPluginOf(this.viewOf(id, { state, manifests, world })),
+      marketPluginOf(this.viewOf(id, { state, manifests, world, loadProblems })),
     );
     return {
       hostId: parts.hostId,
@@ -322,6 +366,7 @@ export class PluginListSource {
       plugins,
       notices: parts.notices.current([
         ...derivedNoticesOf(state, parts.catalog),
+        ...damagedNoticesOf([...loadProblems.values()]),
         ...this.holdNotices(),
       ]),
     };
@@ -336,7 +381,7 @@ export class PluginListSource {
       catalog.onChange(notify),
       queue.onChange(notify),
       notices.onChange(notify),
-      runtime.onRegistryChange(notify),
+      runtime.onChange(notify),
     ];
     return () => {
       this.listeners.delete(notify);
@@ -370,18 +415,16 @@ export class PluginListSource {
       readonly state: InstalledState;
       readonly manifests: ReadonlyMap<PluginId, ProductManifest>;
       readonly world: readonly WorldPlugin[];
+      readonly loadProblems: ReadonlyMap<PluginId, LoadProblem>;
     },
   ): PluginView {
-    const { catalog, runtime, queue } = this.parts;
+    const { catalog } = this.parts;
     const installed = known.state.plugins[id];
     const manifest = known.manifests.get(id);
     const uninstalled = known.state.uninstalled[id];
     const entry = catalog.entries().get(id);
     const withdrawn =
       installed === undefined ? undefined : catalog.withdrawalOf(id, installed.current.version);
-    const activation = runtime.activationOf(id);
-    const capability = runtime.capabilityOf(id);
-    const operation = queue.operationOf(id);
     return {
       id,
       ...(installed === undefined ? {} : { installed }),
@@ -391,11 +434,30 @@ export class PluginListSource {
       latest: catalog.latestOf(id, known.state),
       hasUpdate: catalog.hasUpdate(id, known.state),
       ...(withdrawn === undefined ? {} : { withdrawn }),
-      isRegistered: runtime.isRegistered(id),
+      ...this.runningOf(id, known.loadProblems),
+      world: known.world,
+    };
+  }
+
+  // 它这会儿在这台主机上怎么样：加载前没核过的原因、跑没跑、能力、进行中的操作
+  private runningOf(
+    id: PluginId,
+    loadProblems: ReadonlyMap<PluginId, LoadProblem>,
+  ): Pick<
+    PluginView,
+    'loadProblem' | 'isShadowedByRepo' | 'activation' | 'capability' | 'operation'
+  > {
+    const { runtime, queue } = this.parts;
+    const loadProblem = loadProblems.get(id);
+    const activation = runtime.activationOf(id);
+    const capability = runtime.capabilityOf(id);
+    const operation = queue.operationOf(id);
+    return {
+      ...(loadProblem === undefined ? {} : { loadProblem }),
+      isShadowedByRepo: runtime.isShadowedByRepo(id),
       ...(activation === undefined ? {} : { activation }),
       ...(capability === undefined ? {} : { capability }),
       ...(operation === undefined ? {} : { operation }),
-      world: known.world,
     };
   }
 

@@ -54,6 +54,32 @@ describe('卡底右边那一格只放一样，按定稿的顺序取（需求 025
     });
   });
 
+  test('文件被改过（需求 0260）：总清单里正好是这一版「重新装一次」（蓝的、连不上灰着）；本地来的「从本地导入…」；总清单里有新版本「更新」；都不是进详情', () => {
+    const damaged = { state: 'damaged', problem: { code: 'files-tampered', at: AT } } as const;
+    const listed = testMarketPlugin({
+      ...damaged,
+      latest: testLatestPlugin({ version: '0.1.0-beta' }),
+    });
+    expect(installedCardOf(listed)).toMatchObject({
+      action: { kind: 'reinstall' },
+      actionMode: 'button',
+      isActionPrimary: true,
+      isActionEnabled: true,
+      status: 'damaged',
+      tone: 'problem',
+    });
+    expect(installedCardIn(listed, OFFLINE).isActionEnabled).toBe(false);
+    const local = testMarketPlugin({ ...damaged, origin: 'local' });
+    expect(installedCardOf(local).action).toEqual({ kind: 'import' });
+    const newer = testMarketPlugin({ ...damaged, latest: LATEST, hasUpdate: true });
+    expect(installedCardOf(newer).action).toEqual({ kind: 'update', version: '0.2.0-beta' });
+    const notListable = testMarketPlugin({
+      ...damaged,
+      latest: testLatestPlugin({ version: '0.1.0-beta', isInstallable: false }),
+    });
+    expect(installedCardOf(notListable).action).toEqual({ kind: 'details' });
+  });
+
   test('起不来停用了「再试一次」；不兼容、等待、文件被改过进详情；撤回了「回到上一个」；兜底的「看日志」', () => {
     const stopped = testMarketPlugin({
       state: 'disabled',

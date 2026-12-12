@@ -115,6 +115,21 @@ test('0 个插件：「插件」页签打得开，写还没有装插件、系统
   });
 });
 
+test('0 个插件：空画布正中写「还没有装插件」，点「去装插件」打开设置的「插件」页签（验收 1 的界面那半，需求 0260）', async ({
+  page,
+}) => {
+  await withDemoHost([], async (host) => {
+    // 测试构建默认把夹具插件编进页面，这里不要：插件只有这台 host 上装着的（一个都没有）
+    await connectHost(page, host, { hasFixtures: false });
+    const canvas = page.getByRole('region', { name: '画布' });
+    await expect(canvas.getByText('还没有装插件', { exact: true })).toBeVisible();
+    await click(canvas.getByRole('button', { name: '去装插件' }));
+    const settings = new SettingsUnderTest(page);
+    await expect(settings.region.getByText('还没有装插件')).toBeVisible();
+    await expect(settings.region.getByText('装了 0 个，共 0 个')).toBeVisible();
+  });
+});
+
 test('市场列出、搜、筛；从市场装演示卡：步骤卡写要一起装演示服务，装上不重启、写已登记；发了新版本：顶上蓝条、左栏写 2、齿轮有小点（验收 3、4、9 的界面那半）', async ({
   page,
 }) => {
@@ -242,6 +257,8 @@ test('从本地导入个人插件（包的路径带中文和空格）：第一�
       const path = tab.getByRole('combobox', { name: '插件包在主机上的路径' });
 
       await click(tab.getByRole('button', { name: '从本地导入…' }).first());
+      // 框就绪：开卡时主机的起始目录已经在框里（以「/」结尾），再填
+      await expect(path).toHaveValue(/\/$/u);
       await settings.workbench.fillWithoutScrolling(path, broken);
       await click(tab.getByRole('button', { name: '导入', exact: true }));
       await expect(tab.getByText(/没做成：/u)).toBeVisible();
@@ -251,6 +268,7 @@ test('从本地导入个人插件（包的路径带中文和空格）：第一�
       await page.keyboard.press('Escape');
 
       await click(tab.getByRole('button', { name: '从本地导入…' }).first());
+      await expect(path.last()).toHaveValue(/\/$/u);
       await settings.workbench.fillWithoutScrolling(path.last(), packed.file);
       // 开卡后马上在里面打字：那一排的滚动不能停在半路，步骤卡底下的按钮整个露着
       const importButton = tab.getByRole('button', { name: '导入', exact: true }).last();

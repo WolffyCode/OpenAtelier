@@ -184,6 +184,42 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     expect(effects.at(-1)).toEqual([]);
   });
 
+  test('加载前核不过（需求 0260）：系统插件有上一个就换回、记 fallback，不记跳过的版本，坏的那份进废纸篓', () => {
+    const problem = { code: 'files-tampered', params: { reason: 'file-hash', file: 'host.js' } };
+    const { state, effects } = run([
+      placed(SERVICE, '0.1.0-beta', 'system'),
+      placed(SERVICE, '0.2.0-beta', 'system'),
+      { type: 'damaged', id: SERVICE, version: '0.2.0-beta', problem, at: LATER },
+    ]);
+    const service = state.plugins[SERVICE];
+    expect(service?.current.version).toBe('0.1.0-beta');
+    expect(service?.previous).toBeUndefined();
+    expect(service?.skipped).toBeUndefined();
+    expect(service?.fallback).toEqual({
+      bad: '0.2.0-beta',
+      now: 'previous',
+      problem: { ...problem, at: LATER },
+    });
+    expect(effects.at(-1)).toEqual([{ type: 'trash-version', id: SERVICE, version: '0.2.0-beta' }]);
+  });
+
+  test('加载前核不过（需求 0260）：没有上一个的系统插件、自定义插件、不是现在这一版的，都不改记录（只记在插件服务这次运行的表里）', () => {
+    const problem = { code: 'files-tampered' };
+    const installed = run([
+      placed(SERVICE, '0.1.0-beta', 'system'),
+      placed(CARD, '0.1.0-beta'),
+      placed(CARD, '0.2.0-beta'),
+    ]).state;
+    const events: StoreEvent[] = [
+      { type: 'damaged', id: SERVICE, version: '0.1.0-beta', problem, at: AT },
+      { type: 'damaged', id: CARD, version: '0.2.0-beta', problem, at: AT },
+      { type: 'damaged', id: CARD, version: '0.1.0-beta', problem, at: AT },
+    ];
+    for (const event of events) {
+      expect(nextInstalled(installed, event)).toEqual({ state: installed, effects: [] });
+    }
+  });
+
   test('第 6 条：自定义插件起不来就停用、记原因，不自动退回；旧版本迟到的「起不来」不管', () => {
     const problem = { code: 'apply-failed', params: { message: '坏了' } };
     const { state, effects } = run([
@@ -457,6 +493,13 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
         id: unknown,
         version: '0.1.0-beta',
         problem: { code: 'load-failed' },
+        at: AT,
+      },
+      {
+        type: 'damaged',
+        id: unknown,
+        version: '0.1.0-beta',
+        problem: { code: 'files-tampered' },
         at: AT,
       },
       { type: 'enabled', id: unknown },

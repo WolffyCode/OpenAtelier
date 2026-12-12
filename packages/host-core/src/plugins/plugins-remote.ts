@@ -86,6 +86,7 @@ function marketMethodsOf(
     },
     install: ({ ids }) => operations().install(ids),
     update: ({ ids }) => operations().update(ids),
+    reinstall: ({ id }) => operations().reinstall(id),
     importLocal: ({ source }) => operations().importLocal(source),
     rollback: ({ id }) => operations().rollback(id),
     uninstall: ({ id }) => operations().uninstall(id),

@@ -10,6 +10,7 @@ import { describe, expect, test } from 'vitest';
 import { pluginDetailOf as detailOf, type DetailUninstallState } from './plugin-detail.ts';
 
 const AT = '2026-12-11T08:00:00.000Z';
+const INSTALLED_VERSION = '0.1.0-beta';
 const LATEST = testLatestPlugin({
   requires: {
     plugins: { 'openatelier.demo-service': { minVersion: '0.2.0-beta', optional: false } },
@@ -172,6 +173,22 @@ describe('一个插件的详情（需求 0257，设置定稿第 4.4.6 节）', (
     expect(pluginDetailOf(available, 'tester.plugin')).toMatchObject({
       head: { primary: { kind: 'install' }, toggle: null },
       uninstall: null,
+    });
+  });
+
+  test('文件被改过、总清单里正好是这一版（需求 0260）：头上的主按钮是「重新装 x」，连不上时灰着', () => {
+    const damaged = testMarketPlugin({
+      ...CARD,
+      state: 'damaged',
+      hasUpdate: false,
+      version: INSTALLED_VERSION,
+      latest: testLatestPlugin({ version: INSTALLED_VERSION }),
+    });
+    const list = testPluginList({ plugins: [damaged] });
+    expect(pluginDetailOf(list, CARD.id)?.head.primary).toEqual({
+      kind: 'reinstall',
+      version: INSTALLED_VERSION,
+      isEnabled: true,
     });
   });
 

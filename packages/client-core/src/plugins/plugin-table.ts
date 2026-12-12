@@ -64,13 +64,21 @@ export type PageStartStatus =
 export type ComponentRequestListener = (condition: string, hostIds: readonly HostId[]) => void;
 
 /**
- * 本机 host 插件列表（`openatelier.shell/plugins` 的 `list` 话题）里的一个插件，页签占位要的那两样（需求 0255）：名字，
- * 和状态（见 protocol 的 `PLUGIN_LIST_STATES`，线上收字符串）。停用的插件不在注册表里，只有列表里有它。
+ * 本机 host 插件列表（`openatelier.shell/plugins` 的 `list` 话题）里的一个插件，页签占位要的那几样（需求 0255、0260）：名字、
+ * 状态（见 protocol 的 `PLUGIN_LIST_STATES`，线上收字符串）、装没装、卸载过没有、总清单里能不能装。停用、文件被改过、卸载了的
+ * 插件不在注册表里，只有列表里有它。
  */
 export interface ListedPlugin {
   readonly id: PluginId;
   readonly name: DisplayText;
   readonly state: string;
+  readonly isInstalled: boolean;
+  /** 起不来被自动停用的（`disabledReason: problem`）：占位写「有问题，已停用」，不是你停的那种。 */
+  readonly isStoppedByProblem: boolean;
+  /** 卸载过、现在没装。 */
+  readonly isUninstalled: boolean;
+  /** 总清单里有它、这台主机能装（没装的「安装」按它给）。 */
+  readonly canInstall: boolean;
 }
 
 // 组件 id 写成「<插件 id>/<名字>」（设计第 7.2 节）：注册表里没有的插件（停用了）按它认组件归谁
@@ -208,6 +216,16 @@ export class PluginTable {
   listedOwnerOf(componentId: string): ListedPlugin | undefined {
     const [prefix = ''] = componentId.split(COMPONENT_ID_SEPARATOR);
     return this.listed.get(this.declaredOwnerOf(componentId) ?? prefix);
+  }
+
+  /**
+   * 这台主机上有没有插件（设计第 7.4 节「一个插件都没有」，需求 0260）：注册表里登记着的（含开发版的仓库插件），或插件列表里装着的
+   * （停用了的也算装着）。都没有时空画布正中写「还没有装插件」。
+   */
+  hasAnyPlugin(): boolean {
+    return (
+      this.entries.size > 0 || [...this.listed.values()].some(({ isInstalled }) => isInstalled)
+    );
   }
 
   /** 插件列表里这个插件的名字；列表里没有它（还没收到列表、测试构建的夹具）就用它的 id。 */

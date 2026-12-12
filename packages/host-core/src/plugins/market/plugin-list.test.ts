@@ -3,7 +3,13 @@ import { describe, expect, test } from 'vitest';
 import type { InstalledState } from '../store/installed-record.ts';
 import { pluginEntryOf } from './market-testing.ts';
 import { listChangesOf, marketPluginOf, type PluginView } from './plugin-list.ts';
-import { derivedNoticesOf, NOTICE_CODES, PluginNotices } from './plugin-notices.ts';
+import {
+  damagedNoticesOf,
+  derivedNoticesOf,
+  NOTICE_CODES,
+  PluginNotices,
+  startupNoticesOf,
+} from './plugin-notices.ts';
 import { CARD, contributor, demoService, ECHO, SERVICE } from './world-testing.ts';
 
 type InstalledPlugin = InstalledState['plugins'][string];
@@ -41,7 +47,7 @@ function viewOf(changes: Partial<PluginView> = {}): PluginView {
     manifest: CARD_V2.manifest,
     latest: null,
     hasUpdate: false,
-    isRegistered: true,
+    isShadowedByRepo: false,
     activation: 'active',
     world: [demoService(), CARD_V2],
     ...changes,
@@ -71,7 +77,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
     expect(plugin).not.toHaveProperty('uninstalled');
   });
 
-  test('状态：换上中 updating（带操作）；停用 disabled；没登记上 damaged；要的服务没人提供 waiting；版本不够 incompatible', () => {
+  test('状态：换上中 updating（带操作）；停用 disabled；要的服务没人提供 waiting；版本不够 incompatible', () => {
     const swapping = marketPluginOf(
       viewOf({
         operation: {
@@ -91,7 +97,6 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       state: 'disabled',
       disabledReason: 'you',
     });
-    expect(marketPluginOf(viewOf({ isRegistered: false })).state).toBe('damaged');
     expect(marketPluginOf(viewOf({ world: [CARD_V2] })).state).toBe('incompatible');
     const onlyService = contributor(CARD, 'official', {
       overrides: { requires: { services: { [ECHO]: '1.1' } } },
@@ -102,6 +107,43 @@ describe('插件列表的一条（需求 0254 A13）', () => {
     expect(marketPluginOf(viewOf({ world: [demoService({ echo: '1.0' }), CARD_V2] })).state).toBe(
       'incompatible',
     );
+  });
+
+  test('加载前没核过（需求 0260）：文件坏了 damaged、接口级别对不上 incompatible，原因带时间写进 problem；停用着的照旧 disabled', () => {
+    const tampered = {
+      id: CARD,
+      version: '0.2.0-beta',
+      problem: { code: 'files-tampered', params: { reason: 'file-hash', file: 'page.js' } },
+      at: AT,
+    };
+    expect(marketPluginOf(viewOf({ loadProblem: tampered }))).toMatchObject({
+      state: 'damaged',
+      problem: { code: 'files-tampered', params: { reason: 'file-hash', file: 'page.js' }, at: AT },
+    });
+    const tooNew = { ...tampered, problem: { code: 'api-too-new' } };
+    expect(marketPluginOf(viewOf({ loadProblem: tooNew })).state).toBe('incompatible');
+    const disabled = installedCard({ isEnabled: false, disabledReason: 'you' });
+    expect(marketPluginOf(viewOf({ installed: disabled, loadProblem: tampered })).state).toBe(
+      'disabled',
+    );
+  });
+
+  test('开发版里被仓库插件顶替（需求 0260，设计第 14.4、14.6 节）：shadowed、shadowedBy repo；不当成文件坏了，停用着的、记着没核过的也一样', () => {
+    const tampered = {
+      id: CARD,
+      version: '0.2.0-beta',
+      problem: { code: 'files-tampered' },
+      at: AT,
+    };
+    const shadowed = marketPluginOf(viewOf({ isShadowedByRepo: true }));
+    expect(shadowed).toMatchObject({ state: 'shadowed', shadowedBy: 'repo' });
+    expect(shadowed.problem).toBeUndefined();
+    const disabled = installedCard({ isEnabled: false, disabledReason: 'you' });
+    expect(
+      marketPluginOf(viewOf({ isShadowedByRepo: true, installed: disabled, loadProblem: tampered }))
+        .state,
+    ).toBe('shadowed');
+    expect(marketPluginOf(viewOf())).not.toHaveProperty('shadowedBy');
   });
 
   test('没装、总清单里有：没有 version，名字和几部分取条目，latest 照给', () => {
@@ -121,7 +163,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       entry,
       latest,
       hasUpdate: false,
-      isRegistered: false,
+      isShadowedByRepo: false,
       world: [],
     });
     expect(plugin).toMatchObject({
@@ -174,7 +216,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       },
       latest: null,
       hasUpdate: false,
-      isRegistered: false,
+      isShadowedByRepo: false,
       world: [],
     });
     expect(plugin).toMatchObject({
@@ -250,6 +292,75 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
     expect(again.filter(isWithdrawn).map(({ problem }) => problem.params)).toEqual([
       { version: '0.2.0-beta', reason: '有问题' },
       { version: '0.2.0-beta', reason: '有问题' },
+    ]);
+  });
+
+  test('系统插件因文件被改过换回（需求 0260 一审 M1）：fallback 提示带上原因的参数（reason、file），页面才写得全', () => {
+    const problem = {
+      code: 'files-tampered',
+      params: { reason: 'file-hash', file: 'host.js' },
+      at: AT,
+    };
+    const state: InstalledState = {
+      format: 1,
+      plugins: {
+        [SERVICE]: {
+          ...installedCard(),
+          kind: 'system',
+          fallback: { bad: '0.3.0-beta', now: 'previous', problem },
+        },
+      },
+      uninstalled: {},
+    };
+    expect(derivedNoticesOf(state, { withdrawalOf: () => undefined })[0]?.problem).toEqual({
+      code: NOTICE_CODES.fallback,
+      params: {
+        reason: 'file-hash',
+        file: 'host.js',
+        bad: '0.3.0-beta',
+        now: 'previous',
+        cause: 'files-tampered',
+      },
+      at: AT,
+    });
+  });
+
+  test('启动时发生的事（需求 0260 一审 S4）：移除了的系统插件各一条；换回时坏的那份没进废纸篓，出一条「有 N 个文件夹没能移进废纸篓」；都没有就没有', () => {
+    expect(
+      startupNoticesOf({
+        removed: [{ id: SERVICE, name: { 'zh-CN': '演示服务', en: 'Demo service' } }],
+        pendingTrash: 1,
+      }),
+    ).toEqual([
+      { pluginId: SERVICE, problem: { code: NOTICE_CODES.removed, params: { name: '演示服务' } } },
+      { problem: { code: NOTICE_CODES.pendingTrash, params: { count: 1 } } },
+    ]);
+    expect(startupNoticesOf({ removed: [], pendingTrash: 0 })).toEqual([]);
+  });
+
+  test('加载前文件坏了的各一条 damaged（需求 0260）：带版本、原因码和原因的参数，id 由插件和版本定；接口级别对不上的不出', () => {
+    const tampered = {
+      id: CARD,
+      version: '0.2.0-beta',
+      problem: { code: 'files-tampered', params: { reason: 'file-hash', file: 'page.js' } },
+      at: AT,
+    };
+    const tooNew = { ...tampered, id: SERVICE, problem: { code: 'api-too-new' } };
+    expect(damagedNoticesOf([tampered, tooNew])).toEqual([
+      {
+        id: `${NOTICE_CODES.damaged}:${CARD}:0.2.0-beta`,
+        pluginId: CARD,
+        problem: {
+          code: NOTICE_CODES.damaged,
+          params: {
+            reason: 'file-hash',
+            file: 'page.js',
+            version: '0.2.0-beta',
+            cause: 'files-tampered',
+          },
+          at: AT,
+        },
+      },
     ]);
   });
 

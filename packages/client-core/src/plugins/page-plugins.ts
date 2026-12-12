@@ -7,10 +7,18 @@ import { PageServices } from './page-services.ts';
 import { PluginMarketService } from './plugin-market-service.ts';
 import { rulePluginOf, type ListedPlugin } from './plugin-table.ts';
 
-// 插件表的占位只要名字和状态；还没连上、本机 host 换了时是空的
+// 插件表的占位要的那几样；还没连上、本机 host 换了时是空的
 function listedPluginsOf(market: PluginMarketService): ListedPlugin[] {
   const plugins = market.current().list?.plugins ?? [];
-  return plugins.map(({ id, name, state }) => ({ id, name, state }));
+  return plugins.map((plugin) => ({
+    id: plugin.id,
+    name: plugin.name,
+    state: plugin.state,
+    isInstalled: plugin.version !== undefined,
+    isStoppedByProblem: plugin.disabledReason === 'problem',
+    isUninstalled: plugin.uninstalled !== undefined,
+    canInstall: plugin.latest?.isInstallable === true,
+  }));
 }
 
 /** 起页面这一侧的插件机制要的：加载器、触发器自己的那几样，加上入口给的「是不是亲手点」。 */

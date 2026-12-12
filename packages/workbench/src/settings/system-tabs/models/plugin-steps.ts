@@ -35,7 +35,7 @@ export interface ConfirmedTarget {
 
 /** 没做成时「重试」再发一次的：装、更新、退回哪几个（导入的没有，换一个文件重来）。 */
 export interface StepRetry {
-  readonly action: 'install' | 'update' | 'rollback';
+  readonly action: 'install' | 'update' | 'reinstall' | 'rollback';
   readonly ids: readonly string[];
 }
 

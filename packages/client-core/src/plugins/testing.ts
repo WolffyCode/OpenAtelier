@@ -9,7 +9,11 @@ import {
   type Registrations,
   type RegistryEntry,
 } from '@openatelier/protocol';
-import { testAvailablePlugin } from '@openatelier/protocol/testing';
+import {
+  testAvailablePlugin,
+  testLatestPlugin,
+  testMarketPlugin,
+} from '@openatelier/protocol/testing';
 import { PLUGIN_API_LEVELS, type Context } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import type { z } from 'zod';
@@ -130,21 +134,39 @@ export interface TestLocalHost {
   readonly listPlugins: (plugins: readonly TestListedPlugin[]) => void;
 }
 
-/** 测试插件列表里的一个插件：页签占位要的 id、名字、状态（见 protocol 的 `PLUGIN_LIST_STATES`）。 */
+/**
+ * 测试插件列表里的一个插件：页签占位要的 id、名字、状态（见 protocol 的 `PLUGIN_LIST_STATES`）；`notInstalled` 给了就是这台
+ * 主机没装的（卸载过没有、总清单里能不能装，需求 0260），不给是装着的。
+ */
 interface TestListedPlugin {
   readonly id: string;
   readonly name: DisplayText;
   readonly state: PluginListState;
+  readonly notInstalled?: { readonly isUninstalled: boolean; readonly canInstall: boolean };
+  /** 起不来被自动停用的（`state` 要是 `disabled`）。 */
+  readonly isStoppedByProblem?: boolean;
 }
 
-// 别的字段照 protocol 测试数据的默认，这里只填页签占位要的 id、名字、状态
+const TEST_UNINSTALLED = { lastVersion: '0.1.0-beta', at: '2026-12-11T08:00:00.000Z' };
+
+// 别的字段照 protocol 测试数据的默认，这里只填页签占位要的 id、名字、状态、装没装
 function testMarketPluginOf(plugin: TestListedPlugin): MarketPlugin {
-  return testAvailablePlugin({
-    ...plugin,
+  const { notInstalled, isStoppedByProblem, ...listed } = plugin;
+  const shared = {
+    ...listed,
     categories: [],
-    kind: 'personal',
+    kind: 'personal' as const,
     activation: 'registered',
     isEnabled: plugin.state !== 'disabled',
+    ...(isStoppedByProblem === true ? { disabledReason: 'problem' } : {}),
+  };
+  if (notInstalled === undefined) {
+    return testMarketPlugin(shared);
+  }
+  return testAvailablePlugin({
+    ...shared,
+    latest: notInstalled.canInstall ? testLatestPlugin() : null,
+    ...(notInstalled.isUninstalled ? { uninstalled: TEST_UNINSTALLED } : {}),
   });
 }
 

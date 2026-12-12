@@ -1,6 +1,6 @@
 // 装上、更新、退回、撤回、卸载（需求 0254，〔服务〕层，设计第 10.4、10.6、14.3 节）：插件现打成包，起真实的 host 进程，经协议调
 // 内核服务 `openatelier.shell/plugins`。
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { installedFileOf, placePluginPackage } from '@openatelier/host-core/place-package';
@@ -95,8 +95,8 @@ const SLOW_START: PluginOverlay = combineOverlays(DEMO_SERVICE_V2, {
 });
 
 /**
- * 演示服务的一个测试版：后台部分在 `requires` 里写上内核的插件服务，`echo` 收到「试装」时经自己的门面调 `install`，把结果
- * （成了，或者错误码）当回声还回来。
+ * 演示服务的一个测试版：后台部分在 `requires` 里写上内核的插件服务，`echo` 收到「试装」时经自己的门面调 `install`、再调
+ * `reinstall`（需求 0260），把两个结果（成了，或者错误码）用空格连起来当回声还回来。
  */
 const INSTALL_PROBE: PluginOverlay = {
   'plugin.json': (original) => {
@@ -111,14 +111,15 @@ const INSTALL_PROBE: PluginOverlay = {
     return original.replace(
       PROBE_ANCHOR,
       () => `        if (text === '${TRY_INSTALL}') {
-          const outcome = await ctx.services
-            .use('openatelier.shell/plugins')
-            .call('install', { ids: [] })
-            .then(
+          const plugins = ctx.services.use('openatelier.shell/plugins');
+          const outcomeOf = (call: Promise<unknown>) =>
+            call.then(
               () => '调到了',
               (error: unknown) => String((error as { code?: unknown }).code),
             );
-          return { text: outcome, by: 'probe', version: ctx.self.version, startedAt };
+          const installed = await outcomeOf(plugins.call('install', { ids: [] }));
+          const reinstalled = await outcomeOf(plugins.call('reinstall', { id: 'openatelier.demo-service' }));
+          return { text: \`\${installed} \${reinstalled}\`, by: 'probe', version: ctx.self.version, startedAt };
         }
 ${PROBE_ANCHOR}`,
     );
@@ -126,7 +127,7 @@ ${PROBE_ANCHOR}`,
 };
 
 test(
-  '出入第 8 条：系统插件的后台部分写了 requires 也调不到要亲手点的 install，回 PERMISSION_DENIED',
+  '出入第 8 条：系统插件的后台部分写了 requires 也调不到要亲手点的 install、reinstall（需求 0260），回 PERMISSION_DENIED',
   async () => {
     const { home, packages } = await scratchPluginHome();
     const probe = await packPlugin(packages, {
@@ -140,7 +141,7 @@ test(
     const { client } = await openClient(host);
 
     expect(await callOk(client, ECHO_METHOD, { text: TRY_INSTALL })).toMatchObject({
-      text: 'PERMISSION_DENIED',
+      text: 'PERMISSION_DENIED PERMISSION_DENIED',
       by: 'probe',
     });
     client.close();
@@ -266,6 +267,7 @@ describe('从市场装（真实 host 进程，假 GitHub）', () => {
 
 interface MarketHost {
   readonly home: string;
+  readonly host: Awaited<ReturnType<typeof startPluginStoreHost>>;
   readonly client: ProtocolClient;
   readonly watch: PluginWatch;
   readonly market: Awaited<ReturnType<typeof startPluginMarket>>;
@@ -282,7 +284,7 @@ async function marketHost(
   const { client } = await openClient(host);
   const watch = await watchPlugins(client);
   await callPlugins(client, 'check', {});
-  return { home, client, watch, market };
+  return { home, host, client, watch, market };
 }
 
 // 点一下、等卡、确认、等换完
@@ -1057,6 +1059,152 @@ describe('软件换包前关插件队列（需求 0258，经 host.sock）', () =
       await releasePlugins(home);
       await watch.until(() => settled(watch, CARD, V2));
       await watch.until(() => (hasAppUpdatingNotice() ? undefined : true));
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+// 有人动过插件仓里装好的一版：版本目录装好就是只读的，先把这个文件改回能写，再改它的内容
+async function tamper(
+  home: string,
+  tampered: { readonly id: string; readonly version: string; readonly file: string },
+): Promise<void> {
+  const path = join(home, 'plugins', 'store', tampered.id, tampered.version, tampered.file);
+  await chmod(path, 0o644);
+  await writeFile(path, '// 被改过\n');
+}
+
+// 停掉这台 host、改坏一个文件、在同一个数据目录上重起，连上、检查一次
+async function restartedAfterTamper(
+  context: MarketHost,
+  tampered: { readonly id: string; readonly version: string; readonly file: string },
+) {
+  context.client.close();
+  await context.host.stop();
+  await tamper(context.home, tampered);
+  const host = await startPluginStoreHost(context.home, context.market);
+  const { client, welcome } = await openClient(host);
+  const watch = await watchPlugins(client);
+  await callPlugins(client, 'check', {});
+  return { ...context, host, client, watch, welcome };
+}
+
+describe('加载前核出文件被改过（需求 0260，验收 21，真实 host 进程，假 GitHub）', () => {
+  test(
+    'A1、A2、A7：演示卡的 page.js 被改过，重起 host：不登记、列表 damaged 带原因、出 damaged 提示、installed.json 不变；重新装一次：卡上写 reinstall，确认后坏的那份进废纸篓、登记回来、提示没了',
+    async () => {
+      const installed = await marketHost([
+        { id: SERVICE, file: demos.service.v1 },
+        { id: CARD, file: demos.card.v1 },
+      ]);
+      await installed.watch.until(() => installed.watch.plugin(CARD)?.latest?.isInstallable);
+      await confirmed(installed, callPlugins(installed.client, 'install', { ids: [CARD] }));
+      const recorded = await installedIn(installed.home);
+
+      const context = await restartedAfterTamper(installed, {
+        id: CARD,
+        version: V1,
+        file: 'page.js',
+      });
+      const { client, watch } = context;
+
+      expect(context.welcome.plugins?.map(({ id }) => id)).toEqual([SERVICE]);
+      await watch.until(() => (watch.plugin(CARD)?.state === 'damaged' ? true : undefined));
+      expect(watch.plugin(CARD)?.problem).toMatchObject({
+        code: 'files-tampered',
+        params: { reason: 'file-hash', file: 'page.js' },
+      });
+      expect(
+        watch
+          .list()
+          .notices.map(({ pluginId, problem }) => [pluginId, problem.code, problem.params]),
+      ).toEqual([
+        [
+          CARD,
+          'damaged',
+          expect.objectContaining({ version: V1, cause: 'files-tampered', file: 'page.js' }),
+        ],
+      ]);
+      // 演示卡那一项不变（演示服务重起后重新试用，trial 的时间会变）
+      expect((await installedIn(context.home)).plugins[CARD]).toEqual(recorded.plugins[CARD]);
+
+      const card = await confirmed(context, callPlugins(client, 'reinstall', { id: CARD }));
+
+      expect(card.items.map(({ plugin, change }) => [plugin.id, change])).toEqual([
+        [CARD, 'reinstall'],
+      ]);
+      await watch.until(() => (watch.plugin(CARD)?.state === 'running' ? true : undefined));
+      expect(watch.plugin(CARD)?.problem).toBeUndefined();
+      expect(watch.list().notices).toEqual([]);
+      expect(await generationOf(client, CARD)).toBeGreaterThan(0);
+      expect(await trashedNamesOf(context.home)).toEqual([
+        expect.stringContaining(`${CARD}-${V1}`),
+      ]);
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'A5：开着的时候演示卡的 page.js 被改了，停用再启用：启用时核不过，跟启动时一样记 damaged、出提示，不登记',
+    async () => {
+      const context = await marketHost([
+        { id: SERVICE, file: demos.service.v1 },
+        { id: CARD, file: demos.card.v1 },
+      ]);
+      const { client, watch, home } = context;
+      await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+      await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+      await tamper(home, { id: CARD, version: V1, file: 'page.js' });
+
+      await callPlugins(client, 'setEnabled', { id: CARD, enabled: false });
+      await callPlugins(client, 'setEnabled', { id: CARD, enabled: true });
+
+      await watch.until(() => (watch.plugin(CARD)?.state === 'damaged' ? true : undefined));
+      expect(watch.plugin(CARD)?.problem).toMatchObject({ code: 'files-tampered' });
+      expect(watch.list().notices.map(({ pluginId, problem }) => [pluginId, problem.code])).toEqual(
+        [[CARD, 'damaged']],
+      );
+      const opened = await openSubscription(client, { topic: REGISTRY_TOPIC });
+      const registered = z
+        .array(registryEntrySchema)
+        .parse(opened.data)
+        .map(({ id }) => id);
+      expect(registered).toEqual([SERVICE]);
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'A4：演示服务 v2 的 host.js 被改过、留着 v1，重起 host：换回 v1 照常回声，记 fallback 不记跳过，坏的 v2 进废纸篓；总清单的 v2 照常能更新回去',
+    async () => {
+      const installed = await v1InstalledWithV2Published();
+      await confirmed(installed, callPlugins(installed.client, 'update', { ids: [SERVICE] }));
+
+      const context = await restartedAfterTamper(installed, {
+        id: SERVICE,
+        version: V2,
+        file: 'host.js',
+      });
+      const { client, watch } = context;
+
+      expect(context.welcome.plugins?.find(({ id }) => id === SERVICE)).toMatchObject({
+        version: V1,
+      });
+      expect(await callOk(client, ECHO_METHOD, { text: '还在' })).toMatchObject({ text: '还在' });
+      const service = (await installedIn(context.home)).plugins[SERVICE];
+      expect(service).toMatchObject({
+        current: { version: V1 },
+        fallback: { bad: V2, now: 'previous', problem: { code: 'files-tampered' } },
+      });
+      expect(service?.skipped).toBeUndefined();
+      expect(await trashedNamesOf(context.home)).toEqual([V2]);
+      await watch.until(() => (watch.plugin(SERVICE)?.hasUpdate === true ? true : undefined));
+      expect(
+        watch.list().notices.map(({ problem }) => [problem.code, problem.params?.['cause']]),
+      ).toEqual([['fallback', 'files-tampered']]);
       client.close();
     },
     TEST_TIMEOUT_MS,

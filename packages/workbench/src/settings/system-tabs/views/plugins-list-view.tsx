@@ -46,6 +46,9 @@ const NOTICE_ACTION_KEYS = {
   logs: 'actionLogs',
   reload: 'actionReload',
   rollback: 'rollbackTo',
+  update: 'actionUpdate',
+  reinstall: 'actionReinstall',
+  import: 'actionImport',
   'update-all': 'actionUpdateAll',
   check: 'actionCheckAgain',
 } as const;

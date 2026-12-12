@@ -83,6 +83,7 @@ function setUp(recording: Recording = 'ok') {
         steps.push(`换上 ${id}`);
         return { ok: true };
       },
+      loadProblems: () => [],
     },
     catalog: { entries: () => new Map(), latestOf: () => null, hasUpdate: () => false },
     downloads: new PluginDownloads({
