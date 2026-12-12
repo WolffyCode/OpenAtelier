@@ -88,6 +88,7 @@ describe('读环境变量', () => {
         OPENATELIER_TEST_CREDENTIAL_FILE: '',
         OPENATELIER_WINDOW_CREDENTIAL: 'from-launcher',
         OPENATELIER_APP_VERSION: '0.3.1-beta',
+        OPENATELIER_SEEDS_DIRECTORY: '/app/plugins',
       },
       'user-home',
     );
@@ -100,6 +101,7 @@ describe('读环境变量', () => {
       isSafeMode: false,
       appVersion: '0.3.1-beta',
       appUpdate: { disabledReason: '开发版、本机打的包不查更新' },
+      seedsDirectory: '/app/plugins',
     });
   });
 

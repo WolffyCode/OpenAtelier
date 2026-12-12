@@ -56,6 +56,7 @@ test('有共用检查：移除总清单里没有的系统插件、清掉 staging
   const infos: string[] = [];
   const { catalog } = await preparePluginStore({
     store,
+    seeds: undefined,
     feed,
     app: { version: '1.0.0-beta', channel: 'beta' },
     downloads: { baseUrl: 'https://github.invalid', proxy: undefined },
@@ -75,6 +76,7 @@ test('有共用检查：移除总清单里没有的系统插件、清掉 staging
 test('没有共用检查（开发版、alpha、测试 host）：什么都不移除，staging 照样清', async () => {
   const { catalog } = await preparePluginStore({
     store,
+    seeds: undefined,
     feed: undefined,
     app: { version: '0.0.0-alpha', channel: 'alpha' },
     downloads: { baseUrl: 'https://github.invalid', proxy: undefined },
@@ -98,6 +100,7 @@ test('installed.json 读盘出错：只记警告、不移除任何东西，回�
   const warnings: string[] = [];
   const { catalog, isReadable } = await preparePluginStore({
     store,
+    seeds: undefined,
     feed,
     app: { version: '1.0.0-beta', channel: 'beta' },
     downloads: { baseUrl: 'https://github.invalid', proxy: undefined },
@@ -126,6 +129,7 @@ test('上次留下的「试用中」：判成崩在试用中（第 8 条），tr
   const warnings: string[] = [];
   await preparePluginStore({
     store,
+    seeds: undefined,
     feed: undefined,
     app: { version: '0.0.0-alpha', channel: 'alpha' },
     downloads: { baseUrl: 'https://github.invalid', proxy: undefined },

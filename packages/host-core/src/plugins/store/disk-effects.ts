@@ -2,10 +2,10 @@ import type { PluginId } from '@openatelier/protocol';
 import type { StoreEffect } from './installed-record.ts';
 import type { PluginStore } from './plugin-store.ts';
 
-/** 盘上的副作用：删版本目录、版本目录进废纸篓、配置和状态进废纸篓、密钥进废纸篓。 */
+/** 盘上的副作用：删版本目录、版本目录进废纸篓、从种子放进自带的那一版、配置和状态进废纸篓、密钥进废纸篓。 */
 type DiskEffect = Extract<
   StoreEffect,
-  { type: 'delete-version' | 'trash-version' | 'trash-data' | 'trash-secrets' }
+  { type: 'delete-version' | 'trash-version' | 'place-bundled' | 'trash-data' | 'trash-secrets' }
 >;
 
 /** 剩下归编排做的副作用：起、停插件，取消它的操作（K5、K9）。 */
@@ -35,6 +35,7 @@ function isDiskEffect(effect: StoreEffect): effect is DiskEffect {
   return (
     effect.type === 'delete-version' ||
     effect.type === 'trash-version' ||
+    effect.type === 'place-bundled' ||
     effect.type === 'trash-data' ||
     effect.type === 'trash-secrets'
   );
@@ -42,12 +43,12 @@ function isDiskEffect(effect: StoreEffect): effect is DiskEffect {
 
 /**
  * 状态机回的副作用里，盘上的那几样只在这里做（需求 0244）：删版本目录（先解除只读）、版本目录和数据进废纸篓（移不进的
- * 挪进 `trash-pending/`，下次启动再试）。按顺序一个个做；起停插件、取消操作原样回给调用方。
+ * 挪进 `trash-pending/`，下次启动再试）、从种子放进自带的那一版（需求 0268）。按顺序一个个做；起停插件、取消操作原样回给调用方。
  * 移除、卸载都用它；调用方要先把状态机给的新 `installed.json` 写下去再调，中途崩了留下的目录由启动时清孤儿收拾。
  * @throws 删不掉版本目录、挪不进 `trash-pending/` 时（系统错误原样抛）
  */
 export async function applyDiskEffects(
-  store: Pick<PluginStore, 'deleteVersion' | 'trash' | 'versionDirectory'>,
+  store: Pick<PluginStore, 'deleteVersion' | 'trash' | 'versionDirectory' | 'placeBundled'>,
   effects: readonly StoreEffect[],
   dataLocators: PluginDataLocators,
 ): Promise<DiskEffectsReport> {
@@ -61,6 +62,8 @@ export async function applyDiskEffects(
       await store.deleteVersion(effect.id, effect.version);
     } else if (effect.type === 'trash-version') {
       await trash(store.versionDirectory(effect.id, effect.version));
+    } else if (effect.type === 'place-bundled') {
+      await store.placeBundled(effect.id, effect.version);
     } else {
       const locators = effect.type === 'trash-data' ? dataLocators.data : [dataLocators.secrets];
       for (const path of locators.flatMap((locate) => locate(effect.id))) {

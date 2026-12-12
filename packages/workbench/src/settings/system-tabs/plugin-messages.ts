@@ -294,6 +294,7 @@ export const pluginMessages = defineMessages({
     'diag:damaged': '{name} {version}：{cause}',
     'diag:withdrawn': '{name} {version} 已撤回：{reason}',
     'diag:removed': '{name} 已不再提供，已移除',
+    'diag:bundled-applied': '软件带来了 {name} {version}，已经换上',
     'diag:uninstalled': '卸载了「{name}」：版本进了废纸篓；要装回来，去「插件市场」找它',
     'diag:partial-install': '{installed} 已装上，{failed} 没装上：{cause}',
     'diag:pending-trash': '有 {count} 个文件夹没能移进废纸篓，下次启动再试',
@@ -603,6 +604,7 @@ export const pluginMessages = defineMessages({
     'diag:damaged': '{name} {version}: {cause}',
     'diag:withdrawn': '{name} {version} was withdrawn: {reason}',
     'diag:removed': '{name} is no longer offered and was removed',
+    'diag:bundled-applied': 'The app brought {name} {version}, now in use',
     'diag:uninstalled':
       'Uninstalled “{name}”: its versions went to the Trash; find it in the Marketplace to install it again',
     'diag:partial-install': '{installed} installed, {failed} not: {cause}',

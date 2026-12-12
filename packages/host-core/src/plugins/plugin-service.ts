@@ -44,6 +44,7 @@ import {
 import type { InstalledState } from './store/installed-record.ts';
 import { HostRegistrar } from './registration/host-registrar.ts';
 import type { RepoPluginSource } from './repo-candidate.ts';
+import type { BundledSeeds } from './seeds/bundled-seeds.ts';
 import type { PluginDataLocators } from './store/disk-effects.ts';
 import type { PluginStore } from './store/plugin-store.ts';
 import { UiGroups, uiStepOf, type RolePlugin, type UiStep } from './ui-groups.ts';
@@ -54,6 +55,8 @@ export interface PluginServiceStore {
   readonly expectation: StoreExpectation;
   /** 插件的数据在哪：状态机让数据进废纸篓时用。 */
   readonly dataLocators: PluginDataLocators;
+  /** 安装包带的插件包（需求 0268）：插件列表的 `bundledVersion`、「装回软件自带的」用；没带是 undefined。 */
+  readonly seeds: BundledSeeds | undefined;
 }
 
 /** 建插件服务要的东西。 */

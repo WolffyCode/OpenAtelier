@@ -14,6 +14,7 @@ import {
   type ProductManifest,
 } from '@openatelier/protocol';
 import type { Logger } from 'cordis';
+import type { BundledSeeds } from '../seeds/bundled-seeds.ts';
 import type { InstalledState } from '../store/installed-record.ts';
 import type { PluginStore } from '../store/plugin-store.ts';
 import { capabilityLinesOf } from './confirm-cards.ts';
@@ -55,6 +56,8 @@ export interface PluginView {
   readonly operation?: Operation;
   /** 装着的插件（换上以后的样子就是现在）：算 `waiting`、`incompatible`、能力行。 */
   readonly world: readonly WorldPlugin[];
+  /** 这个软件的安装包带的那一版（需求 0268）。 */
+  readonly bundledVersion?: string;
 }
 
 // 要的服务没人提供算「等待」，别的对不上（版本不够、不给用、口子不在）算「不兼容」
@@ -247,7 +250,7 @@ export function marketPluginOf(view: PluginView): MarketPlugin {
       ...describedBy(view),
       kind: kindOf(view),
       ...installedFieldsOf(view),
-      bundledVersion: null,
+      bundledVersion: view.bundledVersion ?? null,
       latest: view.latest,
       hasUpdate: view.hasUpdate,
       withdrawn: view.withdrawn,
@@ -330,6 +333,17 @@ interface PluginListParts {
   readonly queue: OperationQueue;
   readonly notices: PluginNotices;
   readonly now: () => number;
+  /** 安装包带的插件包（需求 0268）；没带是 undefined。 */
+  readonly seeds: Pick<BundledSeeds, 'read'> | undefined;
+}
+
+// 安装包带的每个插件是哪一版；没带、种子清单核不过是空的
+async function bundledVersionsOf(
+  seeds: Pick<BundledSeeds, 'read'> | undefined,
+): Promise<ReadonlyMap<PluginId, string>> {
+  const reading = await seeds?.read();
+  const plugins = reading?.ok === true ? reading.seeds.plugins : [];
+  return new Map(plugins.map(({ id, version }) => [id, version]));
 }
 
 /**
@@ -362,8 +376,9 @@ export class PluginListSource {
       ...Object.keys(state.uninstalled),
     ]);
     const loadProblems = currentLoadProblemsOf(state, parts.runtime.loadProblems());
+    const bundledVersions = await bundledVersionsOf(parts.seeds);
     const plugins = [...ids].map((id) =>
-      marketPluginOf(this.viewOf(id, { state, manifests, world, loadProblems })),
+      marketPluginOf(this.viewOf(id, { state, manifests, world, loadProblems, bundledVersions })),
     );
     return {
       hostId: parts.hostId,
@@ -422,6 +437,7 @@ export class PluginListSource {
       readonly manifests: ReadonlyMap<PluginId, ProductManifest>;
       readonly world: readonly WorldPlugin[];
       readonly loadProblems: ReadonlyMap<PluginId, LoadProblem>;
+      readonly bundledVersions: ReadonlyMap<PluginId, string>;
     },
   ): PluginView {
     const { catalog } = this.parts;
@@ -431,6 +447,7 @@ export class PluginListSource {
     const entry = catalog.entries().get(id);
     const withdrawn =
       installed === undefined ? undefined : catalog.withdrawalOf(id, installed.current.version);
+    const bundledVersion = known.bundledVersions.get(id);
     return {
       id,
       ...(installed === undefined ? {} : { installed }),
@@ -442,6 +459,7 @@ export class PluginListSource {
       ...(withdrawn === undefined ? {} : { withdrawn }),
       ...this.runningOf(id, known.loadProblems),
       world: known.world,
+      ...(bundledVersion === undefined ? {} : { bundledVersion }),
     };
   }
 

@@ -305,27 +305,32 @@ test('多窗口：一个窗口用掉的重载次数不算到别的窗口上', as
   expect((await load(OTHER_WINDOW)).reloadsLeft).toBe(2);
 });
 
-function kindOfFailure(kind: 'fail' | 'damage'): 'failed' | 'damaged' {
+function kindOfFailure(kind: ReplayKind): 'failed' | 'damaged' {
   return kind === 'fail' ? 'failed' : 'damaged';
 }
 
-/** 照真的状态机走一串（加载前核不过是 `damage`）：装上（`place`）、起不来（`fail`），回这个画布插件在插件仓里的样子。 */
-function replay(steps: readonly (readonly ['place' | 'fail' | 'damage', string])[]) {
+type ReplayKind = 'place' | 'seed' | 'fail' | 'damage';
+
+/**
+ * 照真的状态机走一串（加载前核不过是 `damage`）：从市场装上（`place`）、从安装包装上（`seed`，需求 0268）、起不来（`fail`），
+ * 回这个画布插件在插件仓里的样子。
+ */
+function replay(steps: readonly (readonly [ReplayKind, string])[]) {
   let state: InstalledState = emptyInstalled();
   for (const [kind, version] of steps) {
-    const event =
-      kind === 'place'
-        ? {
-            type: 'placed' as const,
-            id: CANVAS,
-            version,
-            fingerprint: version,
-            kind: 'system' as const,
-            origin: 'market' as const,
-            name: { 'zh-CN': CANVAS, en: CANVAS },
-            confirmedCapabilities: 'c',
-          }
-        : { type: kindOfFailure(kind), id: CANVAS, version, problem: BROKEN, at: AT };
+    const isPlacing = kind === 'place' || kind === 'seed';
+    const event = isPlacing
+      ? {
+          type: 'placed' as const,
+          id: CANVAS,
+          version,
+          fingerprint: version,
+          kind: 'system' as const,
+          origin: kind === 'seed' ? ('bundled' as const) : ('market' as const),
+          name: { 'zh-CN': CANVAS, en: CANVAS },
+          confirmedCapabilities: 'c',
+        }
+      : { type: kindOfFailure(kind), id: CANVAS, version, problem: BROKEN, at: AT };
     state = nextInstalled(state, event).state;
   }
   return state.plugins[CANVAS];
@@ -386,6 +391,48 @@ test('第几步按真的状态机算：退到上一个是 1；上一个再坏、
         ['place', NEW],
         ['fail', NEW],
         ['place', NEWER],
+      ]),
+    ),
+  ).toBe(UI_STEPS.current);
+});
+
+test('退到自带的是 2（需求 0268）：上一个就是自带的那版、或者上一个没了；自带的再坏、没得退，跑的还是自带的，仍是 2', () => {
+  expect(
+    uiStepOf(
+      replay([
+        ['seed', OLD],
+        ['place', NEW],
+        ['fail', NEW],
+      ]),
+    ),
+  ).toBe(UI_STEPS.bundled);
+  expect(
+    uiStepOf(
+      replay([
+        ['seed', OLD],
+        ['place', NEW],
+        ['place', NEWER],
+        ['fail', NEWER],
+        ['fail', NEW],
+      ]),
+    ),
+  ).toBe(UI_STEPS.bundled);
+  expect(
+    uiStepOf(
+      replay([
+        ['seed', OLD],
+        ['place', NEW],
+        ['fail', NEW],
+        ['fail', OLD],
+      ]),
+    ),
+  ).toBe(UI_STEPS.bundled);
+  // 一直用的就是自带的那版、它坏了：还是现在用的
+  expect(
+    uiStepOf(
+      replay([
+        ['seed', OLD],
+        ['fail', OLD],
       ]),
     ),
   ).toBe(UI_STEPS.current);

@@ -14,18 +14,21 @@ import { packageHashProblem, type Unpacked } from './unpack-plugin.ts';
 /**
  * 核一个拆好的插件包（需求 0241，0238「设计」第 8 条，设计第 8.3、10.4、10.9 节），在线装、本地导入、打包命令自查都用它。
  * 五关按顺序，哪一关没过就停在哪一关：
- * ① 包的 sha256 跟条目里这台主机该取的那个文件一样（在线装才有条目）；
+ * ① 包的 sha256 跟条目里这台主机该取的那个文件一样（在线装、装种子才有条目）；
  * ② ③ 签名、每个文件、多余文件、符号链接：调插件仓的 `verifyPluginFiles`，不另写；
  * ④ 跟条目一致（id、版本、指纹、种类）和身份：`openatelier.` 开头没有我们的签名就拒；`kind: system` 要 id 前缀、我们的签名、
- *    总清单条目是 `system` 三条同时满足（本地导入没有条目，系统插件一律拒）；有我们的签名算官方，没有算个人；
+ *    总清单条目（装种子是 `seeds.json` 那一条）是 `system` 三条同时满足（本地导入没有条目，系统插件一律拒）；有我们的签名算官方，没有算个人；
  * ⑤ 用到的那一侧接口级别在软件公布的范围里。
  * 依赖和 `allow` 不在这里核：那要注册表和提供方的契约描述，归装的那一步（0238）。
  */
 
-/** 在线装时总清单里的那一条：插件 id、条目、这台主机的平台（`darwin-arm64` 这种）。 */
+/**
+ * 列出来的那一条：在线装是总清单里的条目，装种子是核过签名的 `seeds.json` 里的那一条（需求 0268）。只用得到版本、种类和包文件，
+ * 不要整条条目：「列为 system」两种来源一个口径核。`platform` 是这台主机的平台（`darwin-arm64` 这种）。
+ */
 export interface ListedPackage {
   readonly id: PluginId;
-  readonly entry: PluginEntry;
+  readonly entry: Pick<PluginEntry, 'version' | 'kind' | 'files'>;
   readonly platform: string;
 }
 

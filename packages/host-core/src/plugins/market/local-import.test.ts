@@ -120,6 +120,7 @@ beforeEach(async () => {
         pluginApi: PLUGIN_API_LEVELS,
       },
       dataLocators: { data: [], secrets: () => [] },
+      seeds: undefined,
     },
     plugins: {
       remove: async (id) => {

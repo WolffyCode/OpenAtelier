@@ -96,6 +96,8 @@ export interface PluginCaller {
  * - `disabled-by-problem`：自定义插件起不来，自动停用了（`cause`、`version`）
  * - `withdrawn`：现在用的这一版撤回了（`version`、`reason`）
  * - `removed`：总清单里没有了的系统插件，启动时移除了（`name`）
+ * - `bundled-applied`：软件换了以后第一次启动，换上了软件自带的那一版（需求 0268；`name`、`version`，`reason` 是 `newer`
+ *   自带的更新、`incompatible` 原来用的跟这个软件不兼容了）
  * - `uninstalled`：卸载完了（`kind`、`version`）
  * - `partial-install`：一起装时有的装上了、有的没装上（`installed`、`failed`、`cause`）
  * - `pending-trash`：有文件夹没能移进废纸篓（`count`）
@@ -139,6 +141,7 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'damaged',
   'withdrawn',
   'removed',
+  'bundled-applied',
   'uninstalled',
   'partial-install',
   'pending-trash',

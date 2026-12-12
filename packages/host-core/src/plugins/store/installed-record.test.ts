@@ -33,6 +33,15 @@ function placed(
   };
 }
 
+/** 从安装包装的一版（需求 0268）。 */
+function seeded(id: string, version: string): Extract<StoreEvent, { type: 'placed' }> {
+  return { ...placed(id, version, 'system'), origin: 'bundled' };
+}
+
+function failed(id: string, version: string): StoreEvent {
+  return { type: 'failed', id, version, problem: { code: 'apply-failed' }, at: LATER };
+}
+
 /** 照顺序喂事件，回最后的记录和每一步的副作用。 */
 function run(events: readonly StoreEvent[], from: InstalledState = emptyInstalled()) {
   let state = from;
@@ -501,6 +510,7 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
       { type: 'removed', id: unknown },
       { type: 'uninstalled', id: unknown, shouldTrashData: true, at: AT },
       { type: 'uninstalled-dismissed', id: unknown },
+      { type: 'bundled-seen', id: unknown, bundled: versionOf('0.1.0-beta') },
     ];
     for (const event of events) {
       const next = nextInstalled(state, event);
@@ -508,6 +518,126 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
       expect(next.effects).toEqual([]);
     }
     expect(state).toEqual(before);
+  });
+});
+
+function versionOf(version: string) {
+  return {
+    version,
+    fingerprint: `fp-${version}`,
+    isProven: false,
+    name: { 'zh-CN': `插件 ${SERVICE}`, en: SERVICE },
+    icon: 'timer',
+    confirmedCapabilities: `caps-${version}`,
+  };
+}
+
+describe('自带的那一版（需求 0268）', () => {
+  test('从安装包装的记下 bundled；从市场装的不改它；bundled-seen 只记、种子没变不改', () => {
+    const { state } = run([seeded(SERVICE, '0.1.0-beta'), placed(SERVICE, '0.2.0-beta', 'system')]);
+    expect(state.plugins[SERVICE]?.bundled).toEqual(versionOf('0.1.0-beta'));
+    expect(state.plugins[SERVICE]?.origin).toBe('market');
+    const seen = nextInstalled(state, {
+      type: 'bundled-seen',
+      id: SERVICE,
+      bundled: versionOf('0.3.0-beta'),
+    });
+    expect(seen.state.plugins[SERVICE]?.bundled?.version).toBe('0.3.0-beta');
+    expect(seen.state.plugins[SERVICE]?.current.version).toBe('0.2.0-beta');
+    expect(seen.effects).toEqual([]);
+    const again = nextInstalled(seen.state, {
+      type: 'bundled-seen',
+      id: SERVICE,
+      bundled: versionOf('0.3.0-beta'),
+    });
+    expect(again.state).toBe(seen.state);
+  });
+
+  test('bundled-seen 只给系统插件', () => {
+    const { state } = run([placed(CARD, '0.1.0-beta')]);
+    const next = nextInstalled(state, {
+      type: 'bundled-seen',
+      id: CARD,
+      bundled: versionOf('0.1.0-beta'),
+    });
+    expect(next.state).toBe(state);
+  });
+
+  test('起不来、上一个就是自带的那版：算退到自带的（目录在，不用放），坏的跳过、删掉', () => {
+    const { state, effects } = run([
+      seeded(SERVICE, '0.1.0-beta'),
+      placed(SERVICE, '0.2.0-beta', 'system'),
+      failed(SERVICE, '0.2.0-beta'),
+    ]);
+    const service = state.plugins[SERVICE];
+    expect(service?.current.version).toBe('0.1.0-beta');
+    expect(service?.previous).toBeUndefined();
+    expect(service?.skipped).toBe('0.2.0-beta');
+    expect(service?.fallback?.now).toBe('bundled');
+    expect(effects.at(-1)).toEqual([
+      { type: 'delete-version', id: SERVICE, version: '0.2.0-beta' },
+      { type: 'start', id: SERVICE, version: '0.1.0-beta' },
+    ]);
+  });
+
+  test('起不来、上一个已经没了（软件换过、自带的那版不在插件仓里）：current 换成记下的 bundled，回 place-bundled', () => {
+    const { state, effects } = run([
+      seeded(SERVICE, '0.1.0-beta'),
+      placed(SERVICE, '0.2.0-beta', 'system'),
+      placed(SERVICE, '0.3.0-beta', 'system'),
+      failed(SERVICE, '0.3.0-beta'),
+      failed(SERVICE, '0.2.0-beta'),
+    ]);
+    const service = state.plugins[SERVICE];
+    expect(service?.current).toEqual(versionOf('0.1.0-beta'));
+    expect(service?.fallback?.now).toBe('bundled');
+    expect(service?.skipped).toBe('0.2.0-beta');
+    expect(effects.at(-2)).toEqual([
+      { type: 'delete-version', id: SERVICE, version: '0.3.0-beta' },
+      { type: 'start', id: SERVICE, version: '0.2.0-beta' },
+    ]);
+    expect(effects.at(-1)).toEqual([
+      { type: 'delete-version', id: SERVICE, version: '0.2.0-beta' },
+      { type: 'place-bundled', id: SERVICE, version: '0.1.0-beta' },
+      { type: 'start', id: SERVICE, version: '0.1.0-beta' },
+    ]);
+  });
+
+  test('自带的那版自己也起不来：记 now = none，只缺它', () => {
+    const { state, effects } = run([seeded(SERVICE, '0.1.0-beta'), failed(SERVICE, '0.1.0-beta')]);
+    expect(state.plugins[SERVICE]?.current.version).toBe('0.1.0-beta');
+    expect(state.plugins[SERVICE]?.fallback?.now).toBe('none');
+    expect(effects.at(-1)).toEqual([]);
+  });
+
+  test('有上一个、又不是自带的那版：照旧先退上一个', () => {
+    const { state } = run([
+      seeded(SERVICE, '0.1.0-beta'),
+      placed(SERVICE, '0.2.0-beta', 'system'),
+      placed(SERVICE, '0.3.0-beta', 'system'),
+      failed(SERVICE, '0.3.0-beta'),
+    ]);
+    expect(state.plugins[SERVICE]?.current.version).toBe('0.2.0-beta');
+    expect(state.plugins[SERVICE]?.fallback?.now).toBe('previous');
+  });
+
+  test('加载前核不过、没有上一个：退到自带的，坏的那份进废纸篓、不记跳过', () => {
+    const problem = { code: 'files-tampered' };
+    const { state, effects } = run([
+      seeded(SERVICE, '0.1.0-beta'),
+      placed(SERVICE, '0.2.0-beta', 'system'),
+      placed(SERVICE, '0.3.0-beta', 'system'),
+      { type: 'damaged', id: SERVICE, version: '0.3.0-beta', problem, at: LATER },
+      { type: 'damaged', id: SERVICE, version: '0.2.0-beta', problem, at: LATER },
+    ]);
+    const service = state.plugins[SERVICE];
+    expect(service?.current.version).toBe('0.1.0-beta');
+    expect(service?.skipped).toBeUndefined();
+    expect(service?.fallback?.now).toBe('bundled');
+    expect(effects.at(-1)).toEqual([
+      { type: 'trash-version', id: SERVICE, version: '0.2.0-beta' },
+      { type: 'place-bundled', id: SERVICE, version: '0.1.0-beta' },
+    ]);
   });
 });
 
