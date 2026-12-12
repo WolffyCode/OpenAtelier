@@ -74,6 +74,12 @@ async function trashBinOf(home: string): Promise<string> {
   return trashBin;
 }
 
+// 设成 true 以后移进废纸篓一律失败（没权限这种）
+let isTrashRefused = false;
+afterEach(() => {
+  isTrashRefused = false;
+});
+
 async function storeWith(plugins: readonly Installing[], disabled: readonly string[] = []) {
   const home = await mkdtemp(join(tmpdir(), 'oa-candidates-'));
   homes.push(home);
@@ -82,6 +88,9 @@ async function storeWith(plugins: readonly Installing[], disabled: readonly stri
     home,
     logger: { warn: () => undefined },
     moveToTrash: async (path) => {
+      if (isTrashRefused) {
+        throw new Error('没有权限移进废纸篓');
+      }
       await rename(path, join(trashBin, `${randomUUID()}-${basename(path)}`));
     },
   });
@@ -147,7 +156,7 @@ describe('插件仓里的候选（需求 0242）', () => {
 
   test('停用着的不取；什么都没装过就是空的', async () => {
     const { store } = await storeWith([{ id: 'tester.greeter' }], ['tester.greeter']);
-    expect(await readFrom(store)).toEqual({ candidates: [], problems: [] });
+    expect(await readFrom(store)).toEqual({ candidates: [], problems: [], pendingTrash: 0 });
     const emptyHome = await mkdtemp(join(tmpdir(), 'oa-candidates-'));
     homes.push(emptyHome);
     const empty = new PluginStore({
@@ -155,7 +164,7 @@ describe('插件仓里的候选（需求 0242）', () => {
       logger: { warn: () => undefined },
       moveToTrash: forbiddenTrash,
     });
-    expect(await readFrom(empty)).toEqual({ candidates: [], problems: [] });
+    expect(await readFrom(empty)).toEqual({ candidates: [], problems: [], pendingTrash: 0 });
   });
 
   test('openatelier. 开头没有我们的签名（plugin.sig 被删了）：跳过，记 impostor 和版本、时间', async () => {
@@ -165,6 +174,7 @@ describe('插件仓里的候选（需求 0242）', () => {
       problems: [
         { id: 'openatelier.demo-card', version: VERSION, problem: { code: 'impostor' }, at: AT },
       ],
+      pendingTrash: 0,
     });
   });
 
@@ -209,7 +219,11 @@ describe('开发版里被仓库插件顶替的（需求 0260，设计第 14.4 �
     await tamper(store, SYSTEM_ID, NEXT_VERSION);
     const before = await store.read();
     const shadowed = new Set(['tester.greeter', SYSTEM_ID]);
-    expect(await readShadowing(store, shadowed)).toEqual({ candidates: [], problems: [] });
+    expect(await readShadowing(store, shadowed)).toEqual({
+      candidates: [],
+      problems: [],
+      pendingTrash: 0,
+    });
     expect(await store.read()).toEqual(before);
     expect(await readdir(trashBin)).toEqual([]);
   });
@@ -244,6 +258,19 @@ describe('系统插件现在这一版文件坏了（需求 0260）', () => {
       },
     });
     expect(await readdir(trashBin)).toEqual([expect.stringContaining(NEXT_VERSION)]);
+  });
+
+  test('坏的那份移不进废纸篓（一审 S4）：挪进 trash-pending/、不直接删，个数带出来给启动时的提示', async () => {
+    const { store, trashBin } = await storeWith([v1, v2]);
+    await tamper(store, SYSTEM_ID, NEXT_VERSION);
+    isTrashRefused = true;
+    const { candidates, pendingTrash } = await readFrom(store);
+    expect(candidates).toEqual([expect.objectContaining({ id: SYSTEM_ID })]);
+    expect(pendingTrash).toBe(1);
+    expect(await readdir(trashBin)).toEqual([]);
+    expect(await readdir(store.paths.trashPending)).toEqual([
+      expect.stringContaining(NEXT_VERSION),
+    ]);
   });
 
   test('没有上一个：跟别的插件一样跳过、记原因，installed.json 不动', async () => {

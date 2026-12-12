@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { PluginDiagnosticInfo, PluginId, PluginNotice } from '@openatelier/protocol';
+import type {
+  DisplayText,
+  PluginDiagnosticInfo,
+  PluginId,
+  PluginNotice,
+} from '@openatelier/protocol';
 import type { PluginDiagnosticCode } from '@openatelier/sdk';
 import { isDamage, type LoadProblem } from '../plugin-candidates.ts';
 import type { InstalledState } from '../store/installed-record.ts';
@@ -96,6 +101,30 @@ export function damagedNoticesOf(loadProblems: readonly LoadProblem[]): PluginNo
         at,
       }),
     );
+}
+
+function zhOf(name: DisplayText): string {
+  return typeof name === 'string' ? name : name['zh-CN'];
+}
+
+/**
+ * host 启动整理插件仓时发生、要说一声的事（这次运行里的提示）：移除了总清单里撤下的系统插件（设计第 10.10 节）；换回系统插件时
+ * 坏的那份没能移进废纸篓、挪进了 `trash-pending/`（需求 0260 一审 S4，跟卸载、同号替换一个口径，下次启动再试）。
+ */
+export function startupNoticesOf(startup: {
+  readonly removed: readonly { readonly id: PluginId; readonly name: DisplayText }[];
+  readonly pendingTrash: number;
+}): { readonly pluginId?: PluginId; readonly problem: PluginDiagnosticInfo }[] {
+  const removed = startup.removed.map(({ id, name }) => ({
+    pluginId: id,
+    problem: { code: NOTICE_CODES.removed, params: { name: zhOf(name) } },
+  }));
+  const { pendingTrash } = startup;
+  const trash =
+    pendingTrash > 0
+      ? [{ problem: { code: NOTICE_CODES.pendingTrash, params: { count: pendingTrash } } }]
+      : [];
+  return [...removed, ...trash];
 }
 
 /**

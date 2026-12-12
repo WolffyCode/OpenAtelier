@@ -86,13 +86,13 @@
 - **S1**：`damaged` 提示原来写「<名字> <版本> 的文件被改过，没加载：<原因>」，原因那句又是「版本目录里的文件被改过（…），没加载」，同一件事说两遍；改成「<名字> <版本>：<原因>」。
 - **S2**：「这个插件现在这一版的加载问题」收成 `plugin-candidates.ts` 的 `currentLoadProblemOf`，插件列表和操作（重新装一次、导入放行）都调它，不再各筛一遍。
 - **S3**：「没连上主机」只在 `models/plugins.ts` 的 `withHost` 一处判：`callHost`、`withHost` 改收插件市场，导出 `sendFlow(market, retry)`；`installPluginFromElsewhere` 只剩「`sendFlow` 发装、打开到步骤卡」两步。
+- **S4**（主对话定做）：启动时换回系统插件、坏的那份没能移进废纸篓（挪进 `trash-pending/`）时，跟卸载、同号替换一样出「有 N 个文件夹没能移进废纸篓」。`readStoreCandidates` 带出 `pendingTrash`，交给插件市场；启动时要出的提示（移除了的系统插件、没进废纸篓的）收成 `plugin-notices.ts` 的 `startupNoticesOf`。
 
 ### 留到以后
 
 - 安装包自带的那份（第三版）：系统插件没有上一个时换自带的那份。
 - 移除了的系统插件（设计第 10.10 节）的页签写「需要插件 <名字>」：列表里已经没有它、认不出名字，照旧「没有插件提供」。
 - 不兼容、在等服务的画布占位写出具体原因：插件列表只有状态、不带原因，现在原因只在详情里。
-- 启动时换回系统插件、坏的那份没能进废纸篓（挪进 `trash-pending/`）时，不出「有文件夹没能移进废纸篓」的提示（一审 S4）：下次启动会再试；启动时整理插件仓没移成的也一样只记日志，要出提示一起做。
 - 开发版里插件仓那份被仓库插件顶替时，在页签上卸载、停用它，或导入同号的包，会经 `plugins.remove` 把正在跑的仓库插件也撤掉（一审 S5，以前就有）：顶替着的时候 `remove` 不该碰仓库插件。
 - `local-import.test.ts` 里同号替换出错换回来的那组用例（`set-aside`、`place`、`record`）只从导入进；重新装一次走的是同一段 `replaceAndUse`，以后要守 `swapInOne` 的判断再加从 `reinstall` 进的一组（一审可选项）。
 - 诊断原因里的 `reason`（如 `file-hash`）原样写给人看（以前就有）。
@@ -128,4 +128,5 @@
 | 出入第 11 条 | `tab-body.test.tsx`「起不来被自动停用（需求 0260，设计第 7.2、14.6 节）」：写「稍后便签 有问题，已停用」带「看详情」、打开到详情，重新加载后画回原来的字                                                                                                                                                                                                                                                               |
 | 出入第 12 条 | `workbench.test.tsx`「空画布正中（设计第 7.4 节，验收 1，需求 0260）」：没插件写「还没有装插件」、「去装插件」打开「插件」页签，列表里有装着（停用的）插件就提示右键新增；首次打开、英文、删掉最后一张画布三条跟着改成没插件时的那句；端到端 `settings/plugins-tab.spec.ts`「0 个插件：空画布正中写「还没有装插件」……」（不带夹具的页面，跑 2 遍都过）；整套 Chromium 端到端 202 条都过                                |
 | 一审 M1、S1  | `plugin-list.test.ts`「系统插件因文件被改过换回（需求 0260 一审 M1）」（`fallback` 提示带 `reason`、`file`）；`installed-record.test.ts`、`plugin-candidates.test.ts` 换回那几条记全原因；`views/plugins-view.test.tsx`「文件被改过（需求 0260 一审 M1、S1）」（换回的、没加载的两句都写全、只写一次，没有空括号）                                                                                                     |
+| 一审 S4      | `plugin-candidates.test.ts`「坏的那份移不进废纸篓（一审 S4）」（挪进 `trash-pending/`、不直接删、`pendingTrash` 是 1）；`plugin-list.test.ts`「启动时发生的事（需求 0260 一审 S4）」                                                                                                                                                                                                                                   |
 | A9           | `tests/e2e/plugins/demo-card-lifecycle.spec.ts`「卸载演示卡：画布上它的卡变成「需要插件 演示卡（已卸载）」……（验收 35 的界面那半，需求 0260）」：连跑 3 遍都过；`tests/e2e/plugins`、`settings/plugins-tab.spec.ts`、`storage` 共 47 条一起跑也过                                                                                                                                                                      |

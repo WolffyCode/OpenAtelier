@@ -8,6 +8,7 @@ import {
   derivedNoticesOf,
   NOTICE_CODES,
   PluginNotices,
+  startupNoticesOf,
 } from './plugin-notices.ts';
 import { CARD, contributor, demoService, ECHO, SERVICE } from './world-testing.ts';
 
@@ -322,6 +323,19 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
       },
       at: AT,
     });
+  });
+
+  test('启动时发生的事（需求 0260 一审 S4）：移除了的系统插件各一条；换回时坏的那份没进废纸篓，出一条「有 N 个文件夹没能移进废纸篓」；都没有就没有', () => {
+    expect(
+      startupNoticesOf({
+        removed: [{ id: SERVICE, name: { 'zh-CN': '演示服务', en: 'Demo service' } }],
+        pendingTrash: 1,
+      }),
+    ).toEqual([
+      { pluginId: SERVICE, problem: { code: NOTICE_CODES.removed, params: { name: '演示服务' } } },
+      { problem: { code: NOTICE_CODES.pendingTrash, params: { count: 1 } } },
+    ]);
+    expect(startupNoticesOf({ removed: [], pendingTrash: 0 })).toEqual([]);
   });
 
   test('加载前文件坏了的各一条 damaged（需求 0260）：带版本、原因码和原因的参数，id 由插件和版本定；接口级别对不上的不出', () => {

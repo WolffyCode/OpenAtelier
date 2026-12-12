@@ -300,7 +300,7 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
   };
   const { pluginStore, prepared } = await openPluginStore(parts, { dataLocators, logger });
   const at = new Date(timers.now()).toISOString();
-  const { candidates, loadProblems } = await pluginCandidatesOf(logger, pluginStore, {
+  const { candidates, loadProblems, pendingTrash } = await pluginCandidatesOf(logger, pluginStore, {
     options,
     at,
   });
@@ -331,6 +331,7 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
           downloads: prepared.downloads,
           feed: parts.feed,
           removed: prepared.removed,
+          pendingTrash,
           timers,
           logger,
         });
@@ -510,13 +511,13 @@ async function pluginCandidatesOf(
   logger: Logger,
   pluginStore: PluginServiceStore | undefined,
   startup: { readonly options: HostOptions; readonly at: string },
-): Promise<{ candidates: PluginCandidate[]; loadProblems: LoadProblem[] }> {
+): Promise<{ candidates: PluginCandidate[]; loadProblems: LoadProblem[]; pendingTrash: number }> {
   const { options } = startup;
   const repoPlugins = options.repoPlugins?.candidates ?? [];
   const repoIds = new Set(repoPlugins.map(({ id }) => id));
   const storeRead =
     pluginStore === undefined
-      ? { candidates: [], problems: [] }
+      ? { candidates: [], problems: [], pendingTrash: 0 }
       : await readStoreCandidates(pluginStore, { at: startup.at, shadowed: repoIds });
   for (const { id, version, problem } of storeRead.problems) {
     logger.warn(
@@ -532,6 +533,7 @@ async function pluginCandidatesOf(
   return {
     candidates: [...storeRead.candidates, ...repoPlugins],
     loadProblems: storeRead.problems,
+    pendingTrash: storeRead.pendingTrash,
   };
 }
 
