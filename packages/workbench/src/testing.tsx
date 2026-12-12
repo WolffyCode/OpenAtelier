@@ -42,9 +42,11 @@ import {
   type RenderedElement,
   type TestWorkbenchView,
 } from './kernel-page-testing.tsx';
+
+// 壳子的偏好键在测试子路径里（设置插件的测试也要用，需求 0269）：workbench 自己的测试照旧从这里拿
+export { shellPrefKey } from './kernel-page-testing.tsx';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
 import { WorkbenchProviders } from './workbench-providers.tsx';
-import { prefKeyOf, SHELL_PREFS_OWNER } from './prefs.ts';
 
 // 只给 workbench 自己的组件测试用：一个最小的便签组件、一个起好运行时并挂上界面的工具
 
@@ -296,26 +298,6 @@ export function cardRectOf(runtime: WorkbenchRuntime, cardId: CardId): WorldRect
 }
 
 /** 当前画布的画布区。 */
-// 量一块的角时往里缩这么多：浮岛离边 12，缩两倍正好落在停在那个角上的浮岛里（被盖住就点不到）
-const CORNER_PROBE_INSET_PX = 24;
-
-/** 这一块四个角往里缩一点、点下去落不到它里面（被浮岛、红绿灯那块之类盖住）的那几个角。 */
-export function coveredCornersOf(region: Element): string[] {
-  const { left, top, right, bottom } = region.getBoundingClientRect();
-  const corners = {
-    左上: { x: left + CORNER_PROBE_INSET_PX, y: top + CORNER_PROBE_INSET_PX },
-    右上: { x: right - CORNER_PROBE_INSET_PX, y: top + CORNER_PROBE_INSET_PX },
-    左下: { x: left + CORNER_PROBE_INSET_PX, y: bottom - CORNER_PROBE_INSET_PX },
-    右下: { x: right - CORNER_PROBE_INSET_PX, y: bottom - CORNER_PROBE_INSET_PX },
-  };
-  return Object.entries(corners)
-    .filter(([, point]) => {
-      const hit = document.elementFromPoint(point.x, point.y);
-      return hit === null || !region.contains(hit);
-    })
-    .map(([name]) => name);
-}
-
 export function canvasArea(): HTMLElement {
   const area = document.querySelector<HTMLElement>('[data-canvas-area]');
   if (area === null) {
@@ -337,11 +319,6 @@ export function clientPointOf(point: WorldPoint, camera: Camera = HOME_CAMERA): 
   const box = canvasArea().getBoundingClientRect();
   const inArea = screenPointOf(camera, point);
   return { x: box.left + inArea.x, y: box.top + inArea.y };
-}
-
-/** 壳子的一项本机偏好在 localStorage 里的键：测试先写好它，看工作台起来时读没读到。 */
-export function shellPrefKey(key: string): string {
-  return prefKeyOf(SHELL_PREFS_OWNER, key);
 }
 
 /** {@link provideTestSettings} 交回的：开关它、看壳子经设置入口找过它什么。 */

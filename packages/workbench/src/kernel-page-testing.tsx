@@ -1,3 +1,4 @@
+import { prefKeyOf, SHELL_PREFS_OWNER } from './prefs.ts';
 import {
   createClientRoot,
   createMemoryPage,
@@ -172,4 +173,29 @@ export async function renderTestWorkbench(
     await runtime.dispose();
   });
   return rendered;
+}
+
+// 量一块的角时往里缩这么多：浮岛离边 12，缩两倍正好落在停在那个角上的浮岛里（被盖住就点不到）
+const CORNER_PROBE_INSET_PX = 24;
+
+/** 这一块四个角往里缩一点、点下去落不到它里面（被浮岛、红绿灯那块之类盖住）的那几个角。 */
+export function coveredCornersOf(region: Element): string[] {
+  const { left, top, right, bottom } = region.getBoundingClientRect();
+  const corners = {
+    左上: { x: left + CORNER_PROBE_INSET_PX, y: top + CORNER_PROBE_INSET_PX },
+    右上: { x: right - CORNER_PROBE_INSET_PX, y: top + CORNER_PROBE_INSET_PX },
+    左下: { x: left + CORNER_PROBE_INSET_PX, y: bottom - CORNER_PROBE_INSET_PX },
+    右下: { x: right - CORNER_PROBE_INSET_PX, y: bottom - CORNER_PROBE_INSET_PX },
+  };
+  return Object.entries(corners)
+    .filter(([, point]) => {
+      const hit = document.elementFromPoint(point.x, point.y);
+      return hit === null || !region.contains(hit);
+    })
+    .map(([name]) => name);
+}
+
+/** 壳子的一项本机偏好在 localStorage 里的键：测试先写好它，看工作台起来时读没读到。 */
+export function shellPrefKey(key: string): string {
+  return prefKeyOf(SHELL_PREFS_OWNER, key);
 }
