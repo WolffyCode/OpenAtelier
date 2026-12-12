@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { signIndex } from '@openatelier/host-core/release-signing';
+import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test } from 'vitest';
 import { jsonFileBytes } from './json-file.ts';
 import { composeIndex, readPublishedApps } from './release-index.ts';
@@ -22,17 +23,12 @@ import {
   newRepository,
   removeTemporaryRepositories,
 } from './testing/git-history.ts';
-import {
-  appEntryFixture,
-  indexKeyFixture,
-  seedApp,
-  TEST_GITHUB_REPOSITORY,
-} from './testing/release-fixtures.ts';
+import { appEntryFixture, seedApp, TEST_GITHUB_REPOSITORY } from './testing/release-fixtures.ts';
 
 afterEach(removeTemporaryRepositories);
 afterEach(closeFakeGitHubs);
 
-const key = indexKeyFixture();
+const key = newTestSigningKey();
 
 async function published(version: string, targetCommit = 'c1'): Promise<FakeReleaseStore> {
   const store = await fakeReleaseStore();
@@ -225,7 +221,7 @@ describe('plan', () => {
     const rotated = await planRelease({
       repository,
       store,
-      indexPublicKey: indexKeyFixture().publicKey,
+      indexPublicKey: newTestSigningKey().publicKey,
       githubRepository: TEST_GITHUB_REPOSITORY,
       isPublishing: false,
     });

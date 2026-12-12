@@ -23,6 +23,7 @@ import {
   type ReleaseIndex,
 } from '@openatelier/protocol';
 import { z } from '@openatelier/sdk';
+import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { packagePlugin } from '../plugins/packaging.ts';
 import { signPluginPackage } from '../plugins/signing.ts';
@@ -51,12 +52,7 @@ import {
   newRepository,
   removeTemporaryRepositories,
 } from './testing/git-history.ts';
-import {
-  appEntryFixture,
-  indexKeyFixture,
-  seedApp,
-  TEST_GITHUB_REPOSITORY,
-} from './testing/release-fixtures.ts';
+import { appEntryFixture, seedApp, TEST_GITHUB_REPOSITORY } from './testing/release-fixtures.ts';
 import { withdrawRelease } from './withdrawal.ts';
 
 afterEach(removeTemporaryRepositories);
@@ -80,7 +76,7 @@ const INDEX_TIME = new Date('2026-12-12T09:00:00.000Z');
 /** 构建两个真插件，负载高时也给够。 */
 const PIPELINE_TIMEOUT_MS = 120_000;
 
-const key = indexKeyFixture();
+const key = newTestSigningKey();
 
 /**
  * 临时仓库：两个 demo 的源码（node_modules 的链接拷成绝对路径，在仓库外照样找得到依赖，不入库），打两个 demo 的起点标签，
@@ -348,7 +344,7 @@ describe('〔流水线〕发插件', () => {
       );
       // 签的不是软件认的那把钥匙：一样拒
       const file = join(artifacts, pluginPackageNameOf(SERVICE, '0.0.0-beta'));
-      const otherKey = indexKeyFixture();
+      const otherKey = newTestSigningKey();
       await signPluginPackage({
         file,
         sign: (bytes) => signIndex(bytes, otherKey.privateKeyPem),

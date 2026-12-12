@@ -1,7 +1,7 @@
-import { generateKeyPairSync } from 'node:crypto';
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ReleaseIndexFeed, type ReleaseIndexCheck } from './release-index-feed.ts';
 import { indexFixture } from './release-index-testing.ts';
@@ -99,11 +99,7 @@ describe('共用的总清单检查（0240）', () => {
     fixture.publish();
     const good = fixture.publish({ sequence: 2 });
     await feed.check();
-    const { privateKey } = generateKeyPairSync('ed25519');
-    fixture.publish(
-      { sequence: 3 },
-      privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
-    );
+    fixture.publish({ sequence: 3 }, newTestSigningKey().privateKeyPem);
     expect(await feed.check()).toMatchObject({ ok: false, problem: '清单的签名核不过' });
     fixture.fake.setLatest('index-1');
     expect(await feed.check()).toMatchObject({
@@ -130,11 +126,7 @@ describe('共用的总清单检查（0240）', () => {
       status: 404,
       problem: expect.stringMatching(/^网络不通，稍后再试（.* 回了 404）$/),
     });
-    const { privateKey } = generateKeyPairSync('ed25519');
-    fixture.publish(
-      { sequence: 3 },
-      privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
-    );
+    fixture.publish({ sequence: 3 }, newTestSigningKey().privateKeyPem);
     expect(await feed.check()).toMatchObject({ ok: false, kind: 'signature' });
     fixture.publish({ sequence: 4 });
     expect(await feed.check()).toMatchObject({ ok: true });

@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   chmod,
   mkdir,
@@ -18,8 +18,9 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { RemoteError } from '@openatelier/protocol';
 import { testProductManifestOf } from '@openatelier/protocol/testing';
+import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test } from 'vitest';
-import { rawPublicKeyOf, signIndex } from '../../updates/release-signing.ts';
+import { signIndex } from '../../updates/release-signing.ts';
 import { emptyInstalled, nextInstalled, type InstalledState } from './installed-record.ts';
 import { PluginStore } from './plugin-store.ts';
 import { verifyPluginFiles } from './verify-files.ts';
@@ -99,9 +100,7 @@ function sha256(text: string): string {
   return createHash('sha256').update(text).digest('hex');
 }
 
-const testKeys = generateKeyPairSync('ed25519');
-const PRIVATE_KEY_PEM = testKeys.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
-const PUBLIC_KEY = rawPublicKeyOf(testKeys.privateKey);
+const { privateKeyPem: PRIVATE_KEY_PEM, publicKey: PUBLIC_KEY } = newTestSigningKey();
 
 const CONTENT_FILES: Readonly<Record<string, string>> = {
   'page.js': 'export function apply() {}\n',
@@ -415,10 +414,7 @@ describe('加载前核（需求 0239，验收 21）', () => {
   });
 
   test('签名对不上（别的钥匙签的、清单签完又被改）：不加载', async () => {
-    const otherKey = generateKeyPairSync('ed25519')
-      .privateKey.export({ type: 'pkcs8', format: 'pem' })
-      .toString();
-    const foreign = await placedVersion({ privateKeyPem: otherKey });
+    const foreign = await placedVersion({ privateKeyPem: newTestSigningKey().privateKeyPem });
     expect(await foreign.store.verifyBeforeLoad(ID, V1, PUBLIC_KEY)).toEqual({
       ok: false,
       problem: { code: 'bad-signature' },

@@ -1,7 +1,7 @@
 // 插件仓里装着的插件变成候选（需求 0242）：只取启用着的当前版本，加载前核文件、身份和接口级别，核不过的跳过；系统插件文件坏了、
 // 留着上一个的换回上一个（需求 0260）
 import { execFile } from 'node:child_process';
-import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -9,9 +9,10 @@ import { promisify } from 'node:util';
 import type { PluginKind } from '@openatelier/protocol';
 import { testProductManifestOf } from '@openatelier/protocol/testing';
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
+import { newTestSigningKey } from '@openatelier/testkit/node';
 import type { Logger } from 'cordis';
 import { afterEach, describe, expect, test } from 'vitest';
-import { rawPublicKeyOf, signIndex } from '../updates/release-signing.ts';
+import { signIndex } from '../updates/release-signing.ts';
 import { readStoreCandidates } from './plugin-candidates.ts';
 import { emptyInstalled, nextInstalled, type InstalledState } from './store/installed-record.ts';
 import { PluginStore } from './store/plugin-store.ts';
@@ -22,9 +23,7 @@ const VERSION = '1.0.0-beta';
 const NEXT_VERSION = '2.0.0-beta';
 const AT = '2026-12-11T00:00:00.000Z';
 const PAGE_SOURCE = 'export function apply() {}\n';
-const testKeys = generateKeyPairSync('ed25519');
-const PRIVATE_KEY_PEM = testKeys.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
-const PUBLIC_KEY = rawPublicKeyOf(testKeys.privateKey);
+const { privateKeyPem: PRIVATE_KEY_PEM, publicKey: PUBLIC_KEY } = newTestSigningKey();
 const EXPECTATION = { publicKey: PUBLIC_KEY, pluginApi: PLUGIN_API_LEVELS };
 const NO_DATA = { data: [], secrets: () => [] };
 const SYSTEM_ID = 'openatelier.demo-service';

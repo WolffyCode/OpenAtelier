@@ -1,26 +1,19 @@
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PluginEntry } from '@openatelier/protocol';
 import { testProductManifestOf } from '@openatelier/protocol/testing';
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
+import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test } from 'vitest';
-import { rawPublicKeyOf, signIndex } from '../../updates/release-signing.ts';
+import { signIndex } from '../../updates/release-signing.ts';
 import { unpackPluginPackage, type Unpacked } from './unpack-plugin.ts';
 import { verifyPluginPackage, type PackageExpectation } from './verify-plugin.ts';
 import { writeZip, type ZipSource } from './zip.ts';
 
-function newKey() {
-  const { privateKey } = generateKeyPairSync('ed25519');
-  return {
-    privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-    publicKey: rawPublicKeyOf(privateKey),
-  };
-}
-
-const OUR_KEY = newKey();
-const OTHER_KEY = newKey();
+const OUR_KEY = newTestSigningKey();
+const OTHER_KEY = newTestSigningKey();
 const VERSION = '0.2.0-beta';
 const FINGERPRINT = 'fp-demo';
 const PLATFORM = 'darwin-arm64';

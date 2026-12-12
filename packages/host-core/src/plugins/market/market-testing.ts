@@ -1,7 +1,7 @@
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import type { PluginEntry, PluginId } from '@openatelier/protocol';
 import { testProductManifestOf } from '@openatelier/protocol/testing';
-import { rawPublicKeyOf, signIndex } from '../../updates/release-signing.ts';
+import { signIndex } from '../../updates/release-signing.ts';
 import { writeZip, type ZipSource } from '../package/plugin-package.ts';
 import { emptyInstalled, nextInstalled, type InstalledState } from '../store/installed-record.ts';
 import type { CatalogHost } from './plugin-catalog.ts';
@@ -64,15 +64,6 @@ export function installedWith(versions: Readonly<Record<PluginId, string>>): Ins
       }).state,
     emptyInstalled(),
   );
-}
-
-/** 一把现生成的签名钥匙：私钥（PEM）签包，公钥（原始字节的 base64）交给核包。 */
-export function newSigningKey(): { readonly privateKeyPem: string; readonly publicKey: string } {
-  const { privateKey } = generateKeyPairSync('ed25519');
-  return {
-    privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-    publicKey: rawPublicKeyOf(privateKey),
-  };
 }
 
 /** 手搭一个小插件包要的：产物清单盖在 protocol 那份测试清单上，包里的文件、签名、故意弄坏的地方。 */

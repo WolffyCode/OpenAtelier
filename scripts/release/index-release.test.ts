@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { signIndex } from '@openatelier/host-core/release-signing';
+import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test } from 'vitest';
 import { composeCurrentIndex, publishIndex } from './index-release.ts';
 import { NOTHING_PENDING } from './pending-release.ts';
@@ -20,7 +21,6 @@ import {
 } from './testing/git-history.ts';
 import {
   appEntryFixture,
-  indexKeyFixture,
   seedApp,
   seedPlugin,
   TEST_GITHUB_REPOSITORY,
@@ -75,7 +75,7 @@ describe('按 GitHub 上现在的样子重算总清单', () => {
 });
 
 const BETA_HEAD = 'beadbeadbeadbeadbeadbeadbeadbeadbeadbead';
-const key = indexKeyFixture();
+const key = newTestSigningKey();
 
 /** 已经发过 `count` 份总清单（index-1 … index-count），上面放着一条已发布的软件 release。 */
 async function storeWithIndexes(count: number, options: { readonly failOn?: string } = {}) {
