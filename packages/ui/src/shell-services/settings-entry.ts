@@ -1,4 +1,4 @@
-import { pageContractOf } from '@openatelier/sdk';
+import { pageContractOf, type PageFacade } from '@openatelier/sdk';
 import { useCallback, useSyncExternalStore } from 'react';
 import { shellSettingsEntryRules } from '@openatelier/protocol';
 
@@ -33,14 +33,59 @@ export interface SettingsEntryApi {
 /** 设置入口的契约。 */
 export const settingsEntryContract = pageContractOf<SettingsEntryApi>(shellSettingsEntryRules);
 
-/** 设置面板开着没有；变了就重画。 */
-export function useIsSettingsOpen(entry: SettingsEntryApi): boolean {
-  const subscribe = useCallback((listener: () => void) => entry.subscribe(listener), [entry]);
-  return useSyncExternalStore(subscribe, () => entry.isOpen());
+const ONLINE = 'online';
+const NOT_SUBSCRIBED = (): void => undefined;
+
+function isOnline(entry: PageFacade<SettingsEntryApi>): boolean {
+  return entry.status().state === ONLINE;
 }
 
-/** 齿轮上的小点；变了就重画。 */
-export function useSettingsEntryBadge(entry: SettingsEntryApi): SettingsEntryBadge {
-  const subscribe = useCallback((listener: () => void) => entry.subscribeBadge(listener), [entry]);
-  return useSyncExternalStore(subscribe, () => entry.badge());
+/**
+ * 提供方在的时候订 `subscribeEntry`，不在的时候不订（门面这时一调就抛 `UNAVAILABLE`）；提供方来了、走了都重订一次再通知，
+ * 渲染里读到的就跟着变（0264 审核 S1：设置变成插件以后提供方可能不在）。
+ */
+function subscribeWhileOnline(
+  entry: PageFacade<SettingsEntryApi>,
+  subscribeEntry: (listener: () => void) => () => void,
+  listener: () => void,
+): () => void {
+  let stopEntry = NOT_SUBSCRIBED;
+  const follow = (): void => {
+    stopEntry();
+    stopEntry = isOnline(entry) ? subscribeEntry(listener) : NOT_SUBSCRIBED;
+  };
+  follow();
+  const stopStatus = entry.onStatus(() => {
+    follow();
+    listener();
+  });
+  return () => {
+    stopStatus();
+    stopEntry();
+  };
+}
+
+/** 此刻设置面板开着没有：提供方不在时当没开，不抛（按键分发这类不在渲染里读的地方用）。 */
+export function isSettingsOpenNow(entry: PageFacade<SettingsEntryApi>): boolean {
+  return isOnline(entry) && entry.isOpen();
+}
+
+/** 设置面板开着没有；提供方不在时当没开；变了就重画。 */
+export function useIsSettingsOpen(entry: PageFacade<SettingsEntryApi>): boolean {
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      subscribeWhileOnline(entry, (changed) => entry.subscribe(changed), listener),
+    [entry],
+  );
+  return useSyncExternalStore(subscribe, () => isSettingsOpenNow(entry));
+}
+
+/** 齿轮上的小点；提供方不在时没有点；变了就重画。 */
+export function useSettingsEntryBadge(entry: PageFacade<SettingsEntryApi>): SettingsEntryBadge {
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      subscribeWhileOnline(entry, (changed) => entry.subscribeBadge(changed), listener),
+    [entry],
+  );
+  return useSyncExternalStore(subscribe, () => (isOnline(entry) ? entry.badge() : null));
 }

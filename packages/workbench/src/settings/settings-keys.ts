@@ -8,7 +8,6 @@ import {
   BLOCKING_POPUP,
 } from '@openatelier/ui';
 import { useCallback, useEffect } from 'react';
-import { coveredCanvasScope } from '../shortcuts/covered-canvas.ts';
 import { useShellService } from '../shell-service.ts';
 import { SETTINGS_COMMANDS } from './settings-commands.ts';
 import { CARD_SELECTOR } from './card-navigation.ts';
@@ -16,8 +15,8 @@ import { CARD_SELECTOR } from './card-navigation.ts';
 const ESCAPE = 'Escape';
 
 /**
- * 设置开着时的按键分层（需求 0048），从里到外：焦点所在的卡里组件画的弹层 → 这张卡的组件 → 设置页自己（⌘F 搜索）→ 画布的键
- * 在最外面截下、不做事（{@link coveredCanvasScope}）。
+ * 设置开着时的按键分层（需求 0048），从里到外：焦点所在的卡里组件画的弹层 → 这张卡的组件 → 设置页自己（⌘F 搜索）。画布的键
+ * 在最外面截下、不做事那一层由内核的按键分发自己加（需求 0283）。
  */
 export function useSettingsScopes(focusSearch: () => void): void {
   const shortcuts = useShellService(shortcutsContract);
@@ -37,10 +36,9 @@ export function useSettingsScopes(focusSearch: () => void): void {
         ...(isInCardPopup ? [BLOCKING_POPUP] : []),
         ...(content === undefined ? [] : [content]),
         settingsPage,
-        coveredCanvasScope(shortcuts, overrides),
       ];
     },
-    [shortcuts, overrides, focusSearch],
+    [overrides, focusSearch],
   );
   useEffect(() => shortcuts.setPageScopes(collect), [shortcuts, collect]);
 }

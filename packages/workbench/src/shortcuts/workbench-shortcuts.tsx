@@ -1,11 +1,21 @@
-import { type KeyboardSettings, type ShortcutBinding, type ShortcutScope } from '@openatelier/sdk';
+import {
+  type KeyboardSettings,
+  type PageFacade,
+  type ShortcutBinding,
+  type ShortcutOverrides,
+  type ShortcutScope,
+} from '@openatelier/sdk';
 import {
   BLOCKING_POPUP,
   isPointerDragging,
+  isSettingsOpenNow,
   settingsEntryContract,
   shellBinding,
+  shortcutsContract,
   ShortcutRoot,
+  withEffectiveKeys,
   type CollectScopes,
+  type SettingsEntryApi,
   type ShortcutsApi,
 } from '@openatelier/ui';
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
@@ -19,6 +29,7 @@ import {
   type SafeModeState,
 } from '../safe-mode/safe-mode-store.ts';
 import { useShellService } from '../shell-service.ts';
+import { useWorkbench } from '../workbench-context.ts';
 import { ISLAND_COMMANDS } from '../island/island-commands.ts';
 import { KERNEL_COMMANDS } from './kernel-commands.ts';
 
@@ -89,6 +100,58 @@ function safeModeScopeOf(state: SafeModeState): ShortcutScope | undefined {
   return { layer: 'popup', isBlocking: true, bindings };
 }
 
+function doNothing(): void {}
+
+/**
+ * 整窗面板盖着画布时，画布的键在最外面截下、不做事（需求 0089、0265）：命令登记表里整窗面板盖着时不做事的那些，连同插件登记的
+ * 全局快捷键。没人截的话 Mac 客户端里 ⌘W 会落到默认菜单去关窗口。由内核自己加在最外面，不经「正显示的那一页」那个槽：设置挂到
+ * 面板层以后，它自己那几层也要登记进那个槽，两边抢同一个槽最后只剩一个（0265 解冲突审核 J1，需求 0283）。
+ */
+function coveredCanvasScopeOf(
+  shortcuts: Pick<ShortcutsApi, 'registeredCommands' | 'globalShortcuts'>,
+  overrides: ShortcutOverrides,
+): ShortcutScope {
+  return {
+    layer: 'global',
+    isBlocking: false,
+    bindings: [
+      ...shortcuts
+        .registeredCommands()
+        .filter(({ isCoverable }) => isCoverable)
+        .map((command) => shellBinding(command, overrides, doNothing)),
+      ...withEffectiveKeys(shortcuts.globalShortcuts(), overrides).map((binding) => ({
+        ...binding,
+        run: doNothing,
+      })),
+    ],
+  };
+}
+
+/**
+ * 「正显示的那一页」登记的那几层此刻怎么用（需求 0283）：设置开着就是设置登记的那几层（它开着时最后登记，槽里就是它的）；面板层
+ * 有别人、设置没开，槽里留的还是画布那几层，一层都不用；这两种都在外面垫上截下画布键的那一层。没盖着原样用。
+ */
+function useCurrentPageScopes(overrides: ShortcutOverrides): CollectScopes {
+  const settings: PageFacade<SettingsEntryApi> = useShellService(settingsEntryContract);
+  const shortcuts = useShellService(shortcutsContract);
+  const { runtime } = useWorkbench();
+  const registered = useContext(PageScopesContext);
+  if (registered === null) {
+    throw new Error('WorkbenchShortcuts 只能在 WorkbenchProviders 里面用');
+  }
+  return useCallback(
+    (target, scopeOf) => {
+      const pageScopes = registered.get()?.(target, scopeOf) ?? [];
+      if (isSettingsOpenNow(settings)) {
+        return [...pageScopes, coveredCanvasScopeOf(shortcuts, overrides)];
+      }
+      const isPanelShown = runtime.windowLayers.occupantOf('panel') !== undefined;
+      return isPanelShown ? [coveredCanvasScopeOf(shortcuts, overrides)] : pageScopes;
+    },
+    [settings, shortcuts, runtime, overrides, registered],
+  );
+}
+
 /** 工作台的按键分发：弹层、外壳的菜单和拖动、打开设置在这里，中间那几层由正显示的那一页登记。 */
 export function WorkbenchShortcuts(props: {
   readonly keyboard: KeyboardSettings;
@@ -98,12 +161,9 @@ export function WorkbenchShortcuts(props: {
   const settings = useShellService(settingsEntryContract);
   const overlays = useOverlayStore();
   const island = useIslandStore();
-  const pageScopes = useContext(PageScopesContext);
-  if (pageScopes === null) {
-    throw new Error('WorkbenchShortcuts 只能在 WorkbenchProviders 里面用');
-  }
   const safeMode = useSafeModeStore();
   const { overrides } = props.keyboard;
+  const currentPageScopes = useCurrentPageScopes(overrides);
   // ⌘,：设置入口不在时开安全模式页（需求 0267）
   const toggleSettings = useCallback(
     () => toggleSettingsOrSafeMode(settings, safeMode),
@@ -111,7 +171,7 @@ export function WorkbenchShortcuts(props: {
   );
   // 设置开着时 ⌘\ 被截下、不做事（设置界面重新设计第 6 节）：开之前收成圆点的，开着时还是圆点
   const toggleIslandCollapsed = useCallback(() => {
-    if (!settings.isOpen()) {
+    if (!isSettingsOpenNow(settings)) {
       island.getState().toggleCollapsed();
     }
   }, [settings, island]);
@@ -130,13 +190,13 @@ export function WorkbenchShortcuts(props: {
       const safeModeScope = safeModeScopeOf(safeMode.getState());
       const page =
         safeModeScope === undefined
-          ? [...(pageScopes.get()?.(target, scopeOf) ?? []), outermost]
+          ? [...currentPageScopes(target, scopeOf), outermost]
           : [safeModeScope, outermost];
       const { menu, confirmation } = overlays.getState();
       const isShellBusy = menu !== null || confirmation !== null || isPointerDragging();
       return isShellBusy ? [BLOCKING_POPUP, ...page] : page;
     },
-    [overlays, pageScopes, overrides, toggleSettings, toggleIslandCollapsed, safeMode],
+    [overlays, overrides, toggleSettings, toggleIslandCollapsed, safeMode, currentPageScopes],
   );
   return (
     <ShortcutRoot

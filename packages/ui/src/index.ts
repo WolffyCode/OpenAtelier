@@ -143,6 +143,7 @@ export {
 } from './shell-services/overlays.ts';
 export {
   settingsEntryContract,
+  isSettingsOpenNow,
   useIsSettingsOpen,
   useSettingsEntryBadge,
   type SettingsEntryApi,
