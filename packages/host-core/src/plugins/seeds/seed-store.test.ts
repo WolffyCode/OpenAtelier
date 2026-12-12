@@ -1,166 +1,53 @@
-// 安装包带的插件包（需求 0268）：插件仓是真的（临时数据目录、测试自己的废纸篓），种子目录照流水线的样子手搭（包几毫秒一个，
-// 清单用测试钥匙签）
-import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+// 安装包带的插件包（需求 0268）：插件仓是真的（临时数据目录、测试自己的废纸篓），种子目录照流水线的样子手搭
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
-import {
-  SEEDS_FILE,
-  SEEDS_SIGNATURE_FILE,
-  type PluginId,
-  type SeedPlugin,
-} from '@openatelier/protocol';
+import type { PluginId, SeedPlugin } from '@openatelier/protocol';
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
-import { newTestSigningKey, type TestSigningKey } from '@openatelier/testkit/node';
+import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { signIndex } from '../../updates/release-signing.ts';
-import { writeTestPluginPackage } from '../market/market-testing.ts';
-import { unpackPluginPackage } from '../package/plugin-package.ts';
 import type { InstalledPlugin } from '../store/installed-record.ts';
-import { PluginStore } from '../store/plugin-store.ts';
-import { BundledSeeds } from './bundled-seeds.ts';
-import { seedActionOf, seedPluginStore } from './seed-store.ts';
+import type { PluginStore } from '../store/plugin-store.ts';
+import { seedActionOf } from './seed-store.ts';
+import {
+  createSeedsWorld,
+  NO_DATA,
+  SEEDS_TEST_KEY,
+  writeSeeds,
+  type SeedsWorld,
+} from './seeds-testing.ts';
 
-const OUR_KEY = newTestSigningKey();
+const OUR_KEY = SEEDS_TEST_KEY;
 const OTHER_KEY = newTestSigningKey();
 const CANVAS = 'openatelier.test-canvas';
 const SIDEBAR = 'openatelier.test-sidebar';
 const V1 = '0.1.0-beta';
 const V2 = '0.2.0-beta';
 const V3 = '0.3.0-beta';
-const NO_DATA = { data: [], secrets: () => [] };
-const runCommand = promisify(execFile);
 // 接口级别比软件认的最老一级还老：这个软件用不了
 const TOO_OLD_API = { page: PLUGIN_API_LEVELS.page.minLevel - 1 };
 
-interface SeedRequest {
-  readonly id: PluginId;
-  readonly version: string;
-  /** 包写好以后改掉一个字节：sha256 跟种子清单对不上。 */
-  readonly isCorrupted?: boolean;
-}
-
-function manifestOf(id: PluginId, version: string, overrides: Record<string, unknown> = {}) {
-  return { id, version, kind: 'system', fingerprint: `fp-${version}`, ...overrides };
-}
-
-/** 照流水线的样子搭一个种子目录：每个插件一个签了名的包，种子清单用 `key` 签。 */
-async function writeSeeds(
-  directory: string,
-  requests: readonly SeedRequest[],
-  key: TestSigningKey = OUR_KEY,
-): Promise<void> {
-  await mkdir(directory, { recursive: true });
-  const plugins: SeedPlugin[] = [];
-  for (const request of requests) {
-    const name = `${request.id}-${request.version}.oaplugin`;
-    const zip = join(directory, name);
-    await writeTestPluginPackage(zip, {
-      manifest: manifestOf(request.id, request.version),
-      signedBy: OUR_KEY,
-    });
-    const bytes = await readFile(zip);
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
-    if (request.isCorrupted === true) {
-      await writeFile(zip, Buffer.concat([bytes, Buffer.from('坏了')]));
-    }
-    plugins.push({
-      id: request.id,
-      version: request.version,
-      kind: 'system',
-      file: { name, size: bytes.length, sha256, fingerprint: `fp-${request.version}` },
-    });
-  }
-  const seedsBytes = Buffer.from(`${JSON.stringify({ format: 1, app: '1.0.0-beta', plugins })}\n`);
-  await writeFile(join(directory, SEEDS_FILE), seedsBytes);
-  await writeFile(join(directory, SEEDS_SIGNATURE_FILE), signIndex(seedsBytes, key.privateKeyPem));
-}
-
+let world: SeedsWorld;
 let root: string;
-let home: string;
 let warnings: string[];
 
 beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), 'oa-seeds-')));
-  home = join(root, 'home');
-  await mkdir(home);
-  await mkdir(join(root, 'trash'));
-  warnings = [];
+  world = await createSeedsWorld();
+  ({ root, warnings } = world);
 });
 
 afterEach(async () => {
-  // 版本目录是只读的：先放开再删（测试自己的临时目录）
-  await runCommand('chmod', ['-R', 'u+rwx', root]);
-  await rm(root, { recursive: true, force: true });
+  await world.remove();
 });
 
-const logger = {
-  info: (): void => undefined,
-  warn: (...args: unknown[]): void => {
-    warnings.push(args.map(String).join(' '));
-  },
-};
-
-/** 一个装着这份种子的软件：种子、带着它的插件仓（软件换了就再开一个）。 */
 function openApp(seedsDirectory: string) {
-  const seeds = new BundledSeeds({
-    directory: seedsDirectory,
-    publicKey: OUR_KEY.publicKey,
-    pluginApi: PLUGIN_API_LEVELS,
-    platform: 'darwin-arm64',
-    logger,
-  });
-  const store = new PluginStore({
-    home,
-    logger,
-    bundled: seeds,
-    moveToTrash: async (path) => {
-      await runCommand('mv', [
-        path,
-        join(root, 'trash', `${Date.now()}-${path.split('/').at(-1)}`),
-      ]);
-    },
-  });
-  const seed = () =>
-    seedPluginStore({ store, seeds, pluginApi: PLUGIN_API_LEVELS, dataLocators: NO_DATA, logger });
-  return { seeds, store, seed };
+  return world.openApp(seedsDirectory);
 }
 
-/** 从市场装上一版（直接放进插件仓、记成装着），`overrides` 改它的产物清单。 */
-async function installFromMarket(
+function installFromMarket(
   store: PluginStore,
   request: { readonly id: PluginId; readonly version: string; readonly overrides?: object },
 ): Promise<void> {
-  const { id, version } = request;
-  const overrides = { ...request.overrides };
-  const zip = join(root, `${id}-${version}-market.oaplugin`);
-  await writeTestPluginPackage(zip, {
-    manifest: manifestOf(id, version, overrides),
-    signedBy: OUR_KEY,
-  });
-  await store.ensureStaging();
-  const unpacked = await unpackPluginPackage(zip, store.paths.staging);
-  if (!unpacked.ok) {
-    throw new Error('拆不开');
-  }
-  await store.place(id, version, unpacked.directory);
-  await store.apply(
-    [
-      {
-        type: 'placed',
-        id,
-        version,
-        fingerprint: `fp-${version}`,
-        kind: 'system',
-        origin: 'market',
-        name: { 'zh-CN': id, en: id },
-        confirmedCapabilities: 'c',
-      },
-    ],
-    NO_DATA,
-  );
+  return world.installFromMarket(store, request);
 }
 
 function installedVersionOf(version: string) {

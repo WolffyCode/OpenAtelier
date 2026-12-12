@@ -9,12 +9,14 @@ import {
   type PluginId,
   type PluginKind,
   type ProductManifest,
+  type SeedPlugin,
 } from '@openatelier/protocol';
 import { compareVersions } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
 import type { HostTimers } from '../../timers.ts';
 import { currentLoadProblemOf, isDamage } from '../plugin-candidates.ts';
 import type { PluginService, PluginServiceStore } from '../plugin-service.ts';
+import type { BundledSeeds } from '../seeds/bundled-seeds.ts';
 import type { InstalledState, StoreEvent } from '../store/installed-record.ts';
 import type { PluginStore, StoreChange } from '../store/plugin-store.ts';
 import { capabilityFingerprintOf, confirmCardOf, type CardItemInput } from './confirm-cards.ts';
@@ -76,10 +78,14 @@ interface Offered {
   readonly reason: CardItemInput['reason'];
 }
 
-/** 下好、核过的一版从哪来：总清单（带条目，换上、不要了都清掉下好的包）或者本地的一个包（导入，带跟已有的比出来的结果）。 */
+/**
+ * 下好、核过的一版从哪来：总清单（带条目，换上、不要了都清掉下好的包）、本地的一个包（导入，带跟已有的比出来的结果）或者安装包带
+ * 的插件包（装回软件自带的，需求 0268）。
+ */
 type FetchedSource =
   | { readonly origin: 'market'; readonly entry: PluginEntry }
-  | { readonly origin: 'local'; readonly path: string; readonly comparison: ImportComparison };
+  | { readonly origin: 'local'; readonly path: string; readonly comparison: ImportComparison }
+  | { readonly origin: 'bundled' };
 
 /** 下好（或者从本地拆开）、核过、等着换上的一版。 */
 interface Fetched {
@@ -166,7 +172,7 @@ function cardItemInputOf(
   const { source } = item;
   return {
     reason: item.reason,
-    change: source.origin === 'local' ? 'import' : marketChangeOf(item, state),
+    change: cardChangeOf(item, state),
     plugin: worldPluginOf(item.manifest, item.kind),
     ...(current === undefined ? {} : { current }),
     changes: changesOf(item),
@@ -174,6 +180,13 @@ function cardItemInputOf(
       ? { imported: { comparison: source.comparison, path: source.path } }
       : {}),
   };
+}
+
+function cardChangeOf(item: Fetched, state: InstalledState): CardItemInput['change'] {
+  if (item.source.origin === 'local') {
+    return 'import';
+  }
+  return item.source.origin === 'bundled' ? 'restore-bundled' : marketChangeOf(item, state);
 }
 
 // 在线的：没装是装；装着同一版是重新装一次（只有现在这一版坏了才走得到，需求 0260）；别的是更新
@@ -269,6 +282,36 @@ export class PluginOperations {
     }
     const operation = this.parts.queue.begin([id], FIRST_STEP);
     this.runInBackground(operation, () => this.runRollback(operation, id));
+    return { operationId: operation.id };
+  }
+
+  /**
+   * 装回软件自带的（需求 0268，业务机制第 6.3 节）：这几个插件安装包带的那一版从种子拆出来、五关校验，出一张卡（变更
+   * `restore-bundled`），确认了换上、来源记 `bundled`；自带的比现在用的旧时被换下的记成跳过的版本（卡上写明了比现在旧，不另问
+   * 强制覆盖）。不下载，断网也能做完。
+   * @throws `NOT_FOUND` 安装包没带它；`INVALID_INPUT` 现在用的就是自带的那一版、文件也没坏；`CONFLICT` 有别的操作在进行
+   */
+  async restoreBundled(ids: readonly PluginId[]): Promise<{ operationId: string }> {
+    const bundled = this.parts.store.seeds;
+    if (bundled === undefined) {
+      throw refused('NOT_FOUND', '这个软件没带插件包');
+    }
+    const state = await this.readInstalled();
+    const seeds: SeedPlugin[] = [];
+    for (const id of ids) {
+      const seed = await bundled.seedOf(id);
+      if (seed === undefined) {
+        throw refused('NOT_FOUND', `安装包没带 ${id}`);
+      }
+      const isAlreadyBundled =
+        state.plugins[id]?.current.version === seed.version && !this.isDamaged(id, seed.version);
+      if (isAlreadyBundled) {
+        throw refused('INVALID_INPUT', `${id} 现在用的就是软件自带的 ${seed.version}`);
+      }
+      seeds.push(seed);
+    }
+    const operation = this.parts.queue.begin(ids, FIRST_STEP);
+    this.runInBackground(operation, () => this.runRestore(operation, bundled, seeds));
     return { operationId: operation.id };
   }
 
@@ -530,6 +573,36 @@ export class PluginOperations {
     }
   }
 
+  // 装回软件自带的：逐个从种子拆出来、核过（没过的写进卡的 problems），出卡、等确认、排队换上；没换上的解开目录删掉
+  private async runRestore(
+    operation: Operation,
+    bundled: BundledSeeds,
+    seeds: readonly SeedPlugin[],
+  ): Promise<void> {
+    const fetched: Fetched[] = [];
+    const problems: InstallProblem[] = [];
+    try {
+      for (const seed of seeds) {
+        const result = await bundled.unpack(this.parts.store.store, seed);
+        if (result.ok) {
+          const { directory, manifest, kind } = result;
+          const source = { origin: 'bundled' } as const;
+          fetched.push({ id: seed.id, reason: 'asked', directory, manifest, kind, source });
+        } else {
+          problems.push({ id: seed.id, problem: result.problem });
+        }
+      }
+      const revalidate = await this.offerRevalidation(fetched);
+      const decision = await this.askToSwap(operation, fetched, { problems, revalidate });
+      await this.parts.queue.swap(operation.id, async () => {
+        await revalidate(decision);
+        await this.swapIn(operation.id, chosenOf(fetched, decision));
+      });
+    } finally {
+      await this.discardLeftovers(fetched);
+    }
+  }
+
   // 装、更新卡的再核：主机上的插件跟出卡时一样，按勾掉以后真要换的那几个整包核得过
   private async offerRevalidation(
     fetched: readonly Fetched[],
@@ -745,9 +818,14 @@ export class PluginOperations {
     }
     const state = await this.readInstalled();
     const comparison = comparisonOf(item);
-    const isReplacingPrevious =
-      comparison === 'replace' && state.plugins[id]?.current.version !== manifest.version;
-    const isDowngrade = comparison === 'downgrade' || isReplacingPrevious;
+    const current = state.plugins[id]?.current.version;
+    const isReplacingPrevious = comparison === 'replace' && current !== manifest.version;
+    // 装回比现在用的旧的自带那份（业务机制第 6.3 节）：原来用的记成退回掉的
+    const isOlderBundled =
+      item.source.origin === 'bundled' &&
+      current !== undefined &&
+      compareVersions(manifest.version, current) < 0;
+    const isDowngrade = comparison === 'downgrade' || isReplacingPrevious || isOlderBundled;
     const world = await this.worldOf(state, {
       replaced: replacedBy([item]),
       removed: NOTHING_REMOVED,

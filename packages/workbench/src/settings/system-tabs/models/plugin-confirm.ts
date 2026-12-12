@@ -47,9 +47,10 @@ interface ConfirmCapabilities {
 
 /**
  * 主按钮写什么：版本过低「强制覆盖」，导入「导入」，退回「回到上一个版本」，更新「更新（n 个）」，重新装一次（需求 0260），
- * 别的「安装」。
+ * 装回软件自带的「装回」（需求 0268），别的「安装」。
  */
-type ConfirmLabel = 'downgrade' | 'import' | 'rollback' | 'update' | 'reinstall' | 'install';
+type ConfirmLabel =
+  'downgrade' | 'import' | 'rollback' | 'update' | 'reinstall' | 'restore' | 'install';
 
 /** 「确认」那一步。 */
 export interface ConfirmStepView {
@@ -86,12 +87,19 @@ export interface ConfirmStepView {
   readonly canConfirm: boolean;
 }
 
-const UPDATE_LIKE: ReadonlySet<string> = new Set(['update', 'reinstall', 'import']);
+const UPDATE_LIKE: ReadonlySet<string> = new Set([
+  'update',
+  'reinstall',
+  'import',
+  'restore-bundled',
+]);
+// 装回软件自带的（需求 0268，业务机制第 6.3 节）：比现在用的旧也是「装回」，卡上写明了，不另问强制覆盖
 const LABEL_OF_CHANGE: Readonly<Record<string, ConfirmLabel>> = {
   import: 'import',
   rollback: 'rollback',
   update: 'update',
   reinstall: 'reinstall',
+  'restore-bundled': 'restore',
 };
 
 function packageOf(item: CardItem, unchecked: readonly string[]): ConfirmPackage {

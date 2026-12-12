@@ -33,6 +33,9 @@ export interface BundledSeedsOptions {
   readonly logger: Pick<Logger, 'warn'>;
 }
 
+/** 拆种子要的那一点插件仓：暂存目录在哪、建好它。 */
+type UnpackTarget = Pick<PluginStore, 'ensureStaging' | 'paths'>;
+
 /** 读种子清单的结果：核过签名的 `seeds.json`；读不出、签名不对、格式不对时一个都不装，`problem` 写原因。 */
 export type SeedsReading =
   { readonly ok: true; readonly seeds: Seeds } | { readonly ok: false; readonly problem: string };
@@ -103,8 +106,11 @@ export class BundledSeeds implements BundledPlacer {
    * `package-mismatch`。没过的、没用上的解开目录都删掉。
    * @throws 读不了包、写不了暂存目录、放不进插件仓时（系统错误原样抛出）
    */
-  async place(store: PluginStore, seed: SeedPlugin): Promise<PlacedSeed> {
-    const fetched = await this.unpackVerified(store, seed);
+  async place(
+    store: Pick<PluginStore, 'ensureStaging' | 'paths' | 'place'>,
+    seed: SeedPlugin,
+  ): Promise<PlacedSeed> {
+    const fetched = await this.unpack(store, seed);
     if (!fetched.ok) {
       return fetched;
     }
@@ -122,8 +128,8 @@ export class BundledSeeds implements BundledPlacer {
    * 只看一个种子的产物清单、不放进插件仓（记下自带的那一版要它的名字、图标）：照样拆包、五关校验，看完删掉解开的目录。
    * @throws 读不了包、写不了暂存目录时（系统错误原样抛出）
    */
-  async inspect(store: PluginStore, seed: SeedPlugin): Promise<PlacedSeed> {
-    const fetched = await this.unpackVerified(store, seed);
+  async inspect(store: UnpackTarget, seed: SeedPlugin): Promise<PlacedSeed> {
+    const fetched = await this.unpack(store, seed);
     if (!fetched.ok) {
       return fetched;
     }
@@ -151,8 +157,11 @@ export class BundledSeeds implements BundledPlacer {
     }
   }
 
-  // 拆进 staging/、五关校验：没过的解开目录由 verifyUnpackedPlugin 删掉，过了的留给调用方放进来或删掉
-  private async unpackVerified(store: PluginStore, seed: SeedPlugin): Promise<FetchedPlugin> {
+  /**
+   * 把一个种子拆进 `staging/`、五关校验（「装回软件自带的」出卡前也走这一步）：没过的解开目录已经删掉，过了的留给调用方放进来或删掉。
+   * @throws 读不了包、写不了暂存目录时（系统错误原样抛出）
+   */
+  async unpack(store: UnpackTarget, seed: SeedPlugin): Promise<FetchedPlugin> {
     await store.ensureStaging();
     const unpacked = await unpackPluginPackage(
       join(this.options.directory, seed.file.name),

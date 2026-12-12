@@ -348,7 +348,10 @@ export type ImportComparison = (typeof IMPORT_COMPARISONS)[number];
 export const confirmCardItemSchema = z.object({
   /** `asked` 你点的、`required` 它要的系统插件、`changedTogether` 一起改过的（默认勾上、可以勾掉）。 */
   reason: z.string().min(1),
-  /** `install`、`update`、`reinstall`（现在这一版文件坏了，重新装一次，需求 0260）、`import`、`rollback`、`uninstall`。 */
+  /**
+   * `install`、`update`、`reinstall`（现在这一版文件坏了，重新装一次，需求 0260）、`import`、`rollback`、`uninstall`、
+   * `restore-bundled`（装回软件自带的那一版，需求 0268）。
+   */
   change: z.string().min(1),
   plugin: z.object({
     id: pluginIdSchema,
@@ -466,6 +469,14 @@ export const pluginsContract = defineService('openatelier.shell/plugins', {
       risk: 'privileged',
       ...gesture,
       describe: '回到这个插件的上一个版本：马上回 operationId，出确认卡',
+    }),
+    restoreBundled: defineRpc({
+      input: z.object({ ids: z.array(pluginIdSchema).min(1) }),
+      output: operationOutput,
+      risk: 'privileged',
+      ...gesture,
+      describe:
+        '装回软件自带的那一版（需求 0268）：从安装包带的插件包拆出来、核过，马上回 operationId，出确认卡，确认了才换上；不下载',
     }),
     uninstall: defineRpc({
       input: z.object({ id: pluginIdSchema }),
