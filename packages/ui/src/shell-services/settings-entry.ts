@@ -70,11 +70,21 @@ export function isSettingsOpenNow(entry: PageFacade<SettingsEntryApi>): boolean 
   return isOnline(entry) && entry.isOpen();
 }
 
+/**
+ * 订设置面板开没开：提供方不在时不订、不抛，来了、走了都重订一次再通知（不在渲染里读、要自己订的地方用，配 {@link isSettingsOpenNow}）。
+ * 回取消的函数。
+ */
+export function subscribeSettingsOpen(
+  entry: PageFacade<SettingsEntryApi>,
+  listener: () => void,
+): () => void {
+  return subscribeWhileOnline(entry, (changed) => entry.subscribe(changed), listener);
+}
+
 /** 设置面板开着没有；提供方不在时当没开；变了就重画。 */
 export function useIsSettingsOpen(entry: PageFacade<SettingsEntryApi>): boolean {
   const subscribe = useCallback(
-    (listener: () => void) =>
-      subscribeWhileOnline(entry, (changed) => entry.subscribe(changed), listener),
+    (listener: () => void) => subscribeSettingsOpen(entry, listener),
     [entry],
   );
   return useSyncExternalStore(subscribe, () => isSettingsOpenNow(entry));

@@ -4,17 +4,20 @@ import type { StoreApi } from 'zustand/vanilla';
 import type { LocalHostNote, SafeModeReason, SafeModeState } from './safe-mode-store.ts';
 
 const ONLINE = 'online';
+// ⌘, 和菜单「设置…」都算从键盘开（菜单项带着 ⌘, 这个键）
+const FROM_KEYBOARD = { isFromKeyboard: true } as const;
 
 /**
- * ⌘, 和菜单「设置…」（需求 0267）：设置入口（角色契约 `settings-entry`）在就开关设置；没人提供时开安全模式页，设置坏了也能救。
- * 按键分发和页面入口都走这一个。
+ * ⌘, 、菜单「设置…」和浮岛齿轮（需求 0267、0283 审核 M1）：设置入口（角色契约 `settings-entry`）在就开关设置；没人提供时开安全
+ * 模式页，设置坏了也能救。按键分发、页面入口、齿轮都走这一个；`isFromKeyboard` 是用键盘开的，光标放进搜索框。
  */
 export function toggleSettingsOrSafeMode(
   settingsEntry: PageFacade<SettingsEntryApi>,
   safeMode: StoreApi<SafeModeState>,
+  options: { readonly isFromKeyboard: boolean },
 ): void {
   if (settingsEntry.status().state === ONLINE) {
-    settingsEntry.toggle({ isFromKeyboard: true });
+    settingsEntry.toggle(options);
     return;
   }
   safeMode.getState().open('settings-missing');
@@ -39,6 +42,6 @@ export function safeModeControlOf(
   return {
     open: (reason) => safeMode.getState().open(reason),
     noteLocalHost: (localHost) => safeMode.getState().noteLocalHost(localHost),
-    openSettings: () => toggleSettingsOrSafeMode(settingsEntry(), safeMode),
+    openSettings: () => toggleSettingsOrSafeMode(settingsEntry(), safeMode, FROM_KEYBOARD),
   };
 }

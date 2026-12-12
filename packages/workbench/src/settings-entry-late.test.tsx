@@ -1,0 +1,43 @@
+// 设置入口的提供方晚到（0283 审核 M1）：0269 以后设置是插件，工作台挂上时它可能还没起来。这时工作台照样画出来、不抛，
+// 齿轮开安全模式页；提供方来了以后齿轮开设置，读设置开没开的地方跟着变
+import '@openatelier/ui/theme.css';
+import { startWorkbench } from '@openatelier/client-core';
+import type { PageContract } from '@openatelier/sdk';
+import { settingsEntryContract } from '@openatelier/ui';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { renderWorkbench, testWorkbenchOptions } from './testing.tsx';
+
+/** 起一个运行时：别的服务照常挂，设置入口先扣下，回「现在挂上」的函数。 */
+async function startWithLateSettingsEntry() {
+  const runtime = await startWorkbench(testWorkbenchOptions());
+  onTestFinished(() => runtime.dispose());
+  const { shellServices } = runtime;
+  const provide = shellServices.provide.bind(shellServices);
+  const held: (() => void)[] = [];
+  vi.spyOn(shellServices, 'provide').mockImplementation(
+    <Api extends object>(contract: PageContract<Api>, implementation: Api) => {
+      if (contract.name !== settingsEntryContract.name) {
+        return provide(contract, implementation);
+      }
+      held.push(() => provide(contract, implementation));
+      return () => undefined;
+    },
+  );
+  return { runtime, provideNow: () => held.forEach((provideHeld) => provideHeld()) };
+}
+
+test('设置入口晚到：工作台照样画出来、不抛，齿轮开安全模式页；来了以后齿轮开设置、跟着亮（0283 审核 M1）', async () => {
+  const { runtime, provideNow } = await startWithLateSettingsEntry();
+  await renderWorkbench({ runtime });
+  await expect.element(page.getByRole('region', { name: '画布' })).toBeVisible();
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect.element(page.getByRole('dialog', { name: '安全模式' })).toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  await expect.element(page.getByRole('dialog', { name: '安全模式' })).not.toBeInTheDocument();
+  provideNow();
+  const gear = page.getByRole('button', { name: '设置', exact: true });
+  await gear.click();
+  await expect.element(page.getByRole('navigation', { name: '设置页签' })).toBeVisible();
+  await expect.element(gear).toHaveAttribute('aria-current', 'true');
+});

@@ -144,6 +144,7 @@ export {
 export {
   settingsEntryContract,
   isSettingsOpenNow,
+  subscribeSettingsOpen,
   useIsSettingsOpen,
   useSettingsEntryBadge,
   type SettingsEntryApi,

@@ -87,11 +87,11 @@ describe('安全模式页的状态（需求 0267）', () => {
   test('⌘, 和菜单「设置…」：设置入口在就开关设置；没人提供时开安全模式页（撤掉提供方）', () => {
     const store = createSafeModeStore();
     const online = fakeSettingsEntry({ state: 'online' });
-    toggleSettingsOrSafeMode(online, store);
+    toggleSettingsOrSafeMode(online, store, { isFromKeyboard: true });
     expect(online.toggle).toHaveBeenCalledWith({ isFromKeyboard: true });
     expect(store.getState().reason).toBeNull();
     const offline = fakeSettingsEntry({ state: 'missing', reason: '没人提供' });
-    toggleSettingsOrSafeMode(offline, store);
+    toggleSettingsOrSafeMode(offline, store, { isFromKeyboard: true });
     expect(offline.toggle).not.toHaveBeenCalled();
     expect(store.getState().reason).toBe('settings-missing');
   });

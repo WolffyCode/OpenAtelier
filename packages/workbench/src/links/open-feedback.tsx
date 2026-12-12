@@ -1,6 +1,13 @@
 import type { TabState } from '@openatelier/client-core';
 import { formatMessage, type CanvasId, type TabId } from '@openatelier/sdk';
-import { useDisplayText, useText, overlaysContract, settingsEntryContract } from '@openatelier/ui';
+import {
+  isSettingsOpenNow,
+  overlaysContract,
+  settingsEntryContract,
+  subscribeSettingsOpen,
+  useDisplayText,
+  useText,
+} from '@openatelier/ui';
 import { useEffect, type ReactNode } from 'react';
 import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
@@ -59,7 +66,7 @@ export function OpenFeedback(): ReactNode {
         }
         const isActiveCanvas = event.canvasId === runtime.canvasList.getState().activeCanvasId;
         // 设置盖着时当前画布也看不见
-        if (!isActiveCanvas || settings.isOpen()) {
+        if (!isActiveCanvas || isSettingsOpenNow(settings)) {
           hintCanvas(event.canvasId);
         }
       }),
@@ -68,13 +75,14 @@ export function OpenFeedback(): ReactNode {
   useEffect(() => {
     const clearActive = (): void => {
       const { activeCanvasId } = runtime.canvasList.getState();
-      if (activeCanvasId !== null && !settings.isOpen()) {
+      if (activeCanvasId !== null && !isSettingsOpenNow(settings)) {
         clearCanvasHint(activeCanvasId);
       }
     };
     clearActive();
     const stopFollowingList = runtime.canvasList.subscribe(clearActive);
-    const stopFollowingSettings = settings.subscribe(clearActive);
+    // 设置变成插件以后工作台挂上时它可能还没起来：提供方不在时不订、不抛，来了再订（0283 审核 M1）
+    const stopFollowingSettings = subscribeSettingsOpen(settings, clearActive);
     return () => {
       stopFollowingList();
       stopFollowingSettings();
