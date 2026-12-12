@@ -28,7 +28,7 @@ function placed(
     kind,
     origin: 'market',
     name: { 'zh-CN': `插件 ${id}`, en: id },
-    icon: 'sparkles',
+    icon: 'timer',
     confirmedCapabilities: `caps-${version}`,
   };
 }
@@ -56,7 +56,7 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     expect(card?.current).toMatchObject({
       version: '0.3.0-beta',
       isProven: false,
-      icon: 'sparkles',
+      icon: 'timer',
     });
     expect(card?.current.confirmedCapabilities).toBe('caps-0.3.0-beta');
     expect(card?.previous?.version).toBe('0.2.0-beta');
@@ -372,7 +372,7 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     expect(state.uninstalled[CARD]).toEqual({
       kind: 'official',
       name: { 'zh-CN': `插件 ${CARD}`, en: CARD },
-      icon: 'sparkles',
+      icon: 'timer',
       lastVersion: '0.2.0-beta',
       at: AT,
     });

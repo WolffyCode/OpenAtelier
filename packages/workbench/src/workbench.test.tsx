@@ -23,7 +23,8 @@ const CANVAS_RGB = 'rgb(27, 30, 35)';
 const CARD_BORDER_RGB = 'rgb(47, 51, 59)';
 // 图标画在 24 的画布上，线宽按屏幕像素算：20 像素以下 1.25
 const ICON_VIEWBOX = 24;
-const STROKE_PX = 1.25;
+// 甲图标 12～18 像素的线宽（需求 0272）
+const STROKE_PX = 1.5;
 // 设置页状态栏左右的内边距（canvas.module.css 的 .status）
 const STATUS_PADDING_PX = 6;
 
@@ -45,7 +46,8 @@ const islandCanvasButton = island.getByRole('button', { name: '画布列表' });
 /** 图标在屏幕上画出来的线有多粗：属性里的线宽是 24 画布上的，按图标实际大小换算。 */
 function renderedStrokeOf(icon: Element): number {
   const width = icon.getBoundingClientRect().width;
-  return (Number.parseFloat(getComputedStyle(icon).strokeWidth) * width) / ICON_VIEWBOX;
+  const line = icon.querySelector('path[stroke-width]');
+  return (Number(line?.getAttribute('stroke-width')) * width) / ICON_VIEWBOX;
 }
 
 describe('整个工作台', () => {
@@ -87,10 +89,13 @@ describe('整个工作台', () => {
     expect(getComputedStyle(cardInner).borderTopColor).toBe(CARD_BORDER_RGB);
   });
 
-  test('图标的线宽按屏幕像素算：浮岛和卡片标题栏的小图标都是 1.25', async () => {
+  test('图标的线宽按屏幕像素算：浮岛（完整版 14）和卡片标题栏（简化版 15）的图标都是 1.5', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, { x: 12, y: 12, w: 228, h: 308 });
-    const islandIcon = island.getByRole('button', { name: '设置' }).element().querySelector('svg');
+    const islandIcon = island
+      .getByRole('button', { name: '找卡片' })
+      .element()
+      .querySelector('svg');
     const cardIcon = cardElement(cardId).querySelector('[data-card-header] svg');
     if (islandIcon === null || cardIcon === null) {
       throw new Error('有个地方没画图标');

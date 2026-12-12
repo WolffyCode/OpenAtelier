@@ -43,7 +43,7 @@
           "zh-CN": "便签",
           "en": "Note"
         },
-        "icon": "sticky-note",
+        "icon": "note",
         "color": "yellow",
         "defaultSize": {
           "w": 8,
@@ -57,7 +57,7 @@
           "zh-CN": "计数器",
           "en": "Counter"
         },
-        "icon": "calculator",
+        "icon": "checks",
         "color": "blue",
         "defaultSize": {
           "w": 8,
@@ -99,7 +99,7 @@
           "zh-CN": "文本",
           "en": "Text"
         },
-        "icon": "file-text",
+        "icon": "file",
         "color": "teal",
         "defaultSize": {
           "w": 8,
@@ -127,7 +127,7 @@
           "zh-CN": "建不起来的卡",
           "en": "Card that fails to load"
         },
-        "icon": "triangle-alert",
+        "icon": "alert",
         "color": "brown",
         "defaultSize": {
           "w": 8,

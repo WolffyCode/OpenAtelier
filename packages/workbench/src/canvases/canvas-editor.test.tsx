@@ -16,8 +16,10 @@ import {
   settled,
 } from './canvases-testing.tsx';
 
-const ICON_ROWS = 6;
+const ICON_ROWS = 2;
 const ICONS_PER_ROW = 8;
+// 第一版画布库里有、甲的 16 个里没有的图标
+const OLD_ICON = 'layout-dashboard';
 const nameBox = page.getByRole('textbox', { name: '名字' });
 const confirmButton = page.getByRole('button', { name: '确定', exact: true });
 const newCanvasButton = canvasList.getByRole('button', { name: '新建画布' });
@@ -56,12 +58,13 @@ describe('新建画布（需求 0196）', () => {
     await startNewCanvas();
     expect(canvasNamesOf(runtime)).toEqual(['画布 1', '画布 2']);
     expect(activeCanvasNameOf(runtime)).toBe('画布 2');
-    expect(runtime.canvasList.getState().canvases[1]?.icon).toBe('code');
+    // 第一张画布用的是库里第一个
+    expect(runtime.canvasList.getState().canvases[1]?.icon).toBe(CANVAS_ICONS[1]);
     await expect.element(canvasList).not.toBeInTheDocument();
     await expect.element(nameBox).toHaveValue('');
     await expect.element(nameBox).toHaveFocus();
     await expect.element(nameBox).toHaveAttribute('placeholder', '画布 2');
-    await expect.element(iconChoice('code')).toHaveAttribute('aria-checked', 'true');
+    await expect.element(iconChoice(CANVAS_ICONS[1])).toHaveAttribute('aria-checked', 'true');
     expect(page.getByRole('radio').elements()).toHaveLength(CANVAS_ICONS.length);
     const panelBox = newCanvasPanel().element().getBoundingClientRect();
     expect(panelBox.bottom).toBeLessThan(island.element().getBoundingClientRect().top);
@@ -118,17 +121,17 @@ describe('新建画布（需求 0196）', () => {
 describe('改名和换图标（需求 0196：从画布列表那一行的菜单打开）', () => {
   test('右键「改名」打开「画布名字和图标」面板，预填现在的名字和图标；只改名字时只发 renameCanvas', async () => {
     const runtime = await renderCanvases();
-    const canvasId = await addCanvas(runtime, { name: '设计', icon: 'palette' });
+    const canvasId = await addCanvas(runtime, { name: '设计', icon: 'database' });
     await openEditPanelFor('设计', '重命名…');
     await expect.element(nameBox).toHaveValue('设计');
     await expect.element(nameBox).toHaveFocus();
-    await expect.element(iconChoice('palette')).toHaveAttribute('aria-checked', 'true');
+    await expect.element(iconChoice('database')).toHaveAttribute('aria-checked', 'true');
     const dispatch = vi.spyOn(runtime.canvasList, 'dispatch');
     await userEvent.fill(nameBox, '视觉设计');
     await userEvent.keyboard('{Enter}');
     await expect.poll(() => canvasNamesOf(runtime)).toEqual(['画布 1', '视觉设计']);
     expect(dispatch.mock.calls).toEqual([['renameCanvas', { canvasId, name: '视觉设计' }]]);
-    expect(runtime.canvasList.getState().canvases[1]).toMatchObject({ icon: 'palette' });
+    expect(runtime.canvasList.getState().canvases[1]).toMatchObject({ icon: 'database' });
     await expect.element(editPanel()).not.toBeInTheDocument();
   });
 
@@ -176,23 +179,36 @@ describe('改名和换图标（需求 0196：从画布列表那一行的菜单�
 });
 
 describe('可选图标', () => {
-  test('6 行、每行 8 个，没有重复，每个都画得出来', () => {
+  test('甲的画布图标库：2 行、每行 8 个，没有重复，每个都画得出来', () => {
     expect(CANVAS_ICONS).toHaveLength(ICON_ROWS * ICONS_PER_ROW);
     expect(new Set(CANVAS_ICONS).size).toBe(CANVAS_ICONS.length);
     expect(CANVAS_ICONS.filter((icon) => !hasIcon(icon))).toEqual([]);
   });
 
-  test('有主页和 git 常用的几个，没有虚线方框', () => {
-    expect(CANVAS_ICONS).toEqual(
-      expect.arrayContaining([
-        'house',
-        'git-branch',
-        'git-commit-horizontal',
-        'git-merge',
-        'git-pull-request',
-      ]),
-    );
-    expect(CANVAS_ICONS).not.toContain('square-dashed');
+  test('有主页和 git 分支', () => {
+    expect(CANVAS_ICONS).toEqual(expect.arrayContaining(['house', 'git-branch']));
+  });
+
+  test('旧画布存的图标不在库里（V40）：照样打开面板、一个都不选中，图标方块画默认图标，不报错；只改名字时旧图标还在', async () => {
+    const runtime = await renderCanvases();
+    await addCanvas(runtime, { name: '旧画布', icon: OLD_ICON });
+    await openEditPanelFor('旧画布', '重命名…');
+    const checked = page
+      .getByRole('radio')
+      .elements()
+      .filter((radio) => {
+        return radio.getAttribute('aria-checked') === 'true';
+      });
+    expect(checked).toEqual([]);
+    expect(document.querySelector(`[data-missing-icon="${OLD_ICON}"]`)).not.toBeNull();
+    // 只改名字：旧图标原样存回去，不被换成库里的第一个
+    await userEvent.fill(nameBox, '旧画布改名');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => canvasNamesOf(runtime)).toContain('旧画布改名');
+    const renamed = runtime.canvasList
+      .getState()
+      .canvases.find((canvas) => canvas.name === '旧画布改名');
+    expect(renamed?.icon).toBe(OLD_ICON);
   });
 });
 
@@ -203,7 +219,7 @@ describe('新画布默认的图标', () => {
       name: icon,
       icon,
     }));
-    expect(unusedCanvasIcon([])).toBe('layout-dashboard');
+    expect(unusedCanvasIcon([])).toBe('code');
     expect(unusedCanvasIcon(canvases)).toBe(CANVAS_ICONS[3]);
   });
 

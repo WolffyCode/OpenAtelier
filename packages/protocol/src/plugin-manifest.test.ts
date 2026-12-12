@@ -38,7 +38,7 @@ const demoCardSource = {
       {
         id: 'demo',
         title: '演示',
-        icon: 'sparkles',
+        icon: 'timer',
         color: 'blue',
         defaultSize: { w: 6, h: 4 },
         component: 'openatelier.demo-card/card',

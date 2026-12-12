@@ -5,7 +5,7 @@ import { demoCardModel } from './models/demo-card.ts';
 import type { DemoCardLinks } from './views/demo-card-links.ts';
 import { demoCardViewOf } from './views/demo-card-view.tsx';
 
-const ICON = 'square-dashed';
+const ICON = 'clipboard';
 
 /** 演示卡这个组件；视图要用 `apply` 里拿到的门面和口子，所以在 `apply` 里按它们现做。 */
 export function demoCardComponentOf(links: DemoCardLinks) {

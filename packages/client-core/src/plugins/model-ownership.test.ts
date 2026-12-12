@@ -49,7 +49,7 @@ async function setup() {
     root,
     platform: createMemoryPage().platform,
     firstCanvas: { name: '归属测试', icon: 'house' },
-    unreadableCanvas: { name: '读不出来', icon: 'triangle-alert' },
+    unreadableCanvas: { name: '读不出来', icon: 'alert' },
     app: TEST_APP,
   });
   const contexts: Context[] = [];

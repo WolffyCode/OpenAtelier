@@ -142,12 +142,14 @@ function CardHeader(props: {
       />
       <span className={styles.spacer} />
       {layout.isMaximized ? <span className={styles.maximizedTag}>{text.maximizedTag}</span> : null}
-      <CardHeaderButtons
-        card={card}
-        isMaximized={layout.isMaximized}
-        width={headerWidth}
-        stripWidth={stripWidth}
-      />
+      <span className={styles.headerButtons}>
+        <CardHeaderButtons
+          card={card}
+          isMaximized={layout.isMaximized}
+          width={headerWidth}
+          stripWidth={stripWidth}
+        />
+      </span>
     </header>
   );
 }

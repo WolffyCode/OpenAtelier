@@ -62,7 +62,7 @@ describe('往右开下一张的声明（需求 0048）', () => {
   const spec = {
     model: listModel,
     views: { web: { platform: 'web' } },
-    tab: { title: () => '构建工具', icon: () => 'wrench', isDirty: () => false },
+    tab: { title: () => '构建工具', icon: () => 'sliders', isDirty: () => false },
   } as const;
 
   test('组件的 opens 里写 next，宽度可以不写', () => {

@@ -41,10 +41,11 @@ import { saveIslandPlacement } from './island-prefs.ts';
 import { IslandUpdateButton } from './island-update-button.tsx';
 import { isUpdateButtonShown, useIslandUpdate, type IslandUpdate } from './use-island-update.ts';
 import styles from './island.module.css';
+import { SHELL_ICON } from '../icon-variants.ts';
 
 const TOOLBAR_ROLE = 'toolbar';
 const BUTTON_TYPE = 'button';
-const GRIP_ICON = 'grip-vertical';
+const GRIP_ICON = 'grip';
 const GRIP_ICON_SIZE = 14;
 const GRIP_SELECTOR = '[data-island-grip]';
 const HORIZONTAL = 'horizontal';
@@ -543,7 +544,7 @@ function IslandBarContents(props: {
         title={text.islandGrip}
         onDoubleClick={props.onGripDoubleClick}
       >
-        <Icon name={GRIP_ICON} size={GRIP_ICON_SIZE} />
+        <Icon name={GRIP_ICON} size={GRIP_ICON_SIZE} variant={SHELL_ICON} />
       </span>
       {isSettingsOpen ? (
         <IslandBackButton />

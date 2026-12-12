@@ -1,6 +1,6 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { KeyboardSettings, Locale, PlatformCapabilities } from '@openatelier/sdk';
-import { LocaleProvider } from '@openatelier/ui';
+import { IconDefs, LocaleProvider } from '@openatelier/ui';
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AppUpdateContext, type AppUpdateEntry } from './app-update/app-update-context.ts';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
@@ -92,6 +92,7 @@ export function Workbench(props: WorkbenchProps): ReactNode {
               onRecordingChange={props.onRecordingChange}
             >
               <div ref={windowRef} className={styles.window}>
+                <IconDefs />
                 <CanvasAndSettings />
                 <Island className={styles.islandLayer} slotRef={setIslandSlot} />
                 <WindowChrome />

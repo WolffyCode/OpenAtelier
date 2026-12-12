@@ -39,7 +39,7 @@ export const PLUGINS_TAB_ID = 'openatelier.settings/plugins-tab';
 const PLUGINS_TAB_ORDER = 40;
 const PLUGINS_ICON = 'puzzle';
 const STEP_ICON = 'download';
-const LOG_ICON = 'file-text';
+const LOG_ICON = 'file';
 
 // 往右开：详情、步骤卡、日志
 const OPENS = {

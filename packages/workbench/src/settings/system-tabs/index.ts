@@ -50,7 +50,7 @@ const SYSTEM_SETTINGS_INJECT = [
 const GENERAL_ORDER = 10;
 const APPEARANCE_ORDER = 20;
 const SHORTCUTS_ORDER = 30;
-const GENERAL_ICON = 'sliders-horizontal';
+const GENERAL_ICON = 'sliders';
 const APPEARANCE_ICON = 'palette';
 const SHORTCUTS_ICON = 'keyboard';
 

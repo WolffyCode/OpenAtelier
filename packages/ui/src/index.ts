@@ -17,7 +17,14 @@ export {
 } from './edge-popover.ts';
 export { RenderErrorBoundary, type RenderErrorBoundaryProps } from './error-boundary.tsx';
 export { LocaleProvider, useDisplayText, useLocale, useText } from './i18n.tsx';
-export { hasIcon, Icon } from './icons.tsx';
+export {
+  hasIcon,
+  Icon,
+  IconDefs,
+  IconFrame,
+  type IconFrameKind,
+  type IconVariant,
+} from './icons.tsx';
 export { MOTION_EASING, prefersReducedMotion } from './motion.ts';
 export {
   beginPointerDrag,

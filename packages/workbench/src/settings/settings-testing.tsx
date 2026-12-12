@@ -98,7 +98,7 @@ function FormView(props: ViewProps<ModelHandleOf<typeof formModel>>): ReactNode 
 const form = defineComponent({
   model: formModel,
   views: { web: webView(FormView) },
-  tab: { title: () => FORM_TITLE, icon: () => 'settings', isDirty: () => false },
+  tab: { title: () => FORM_TITLE, icon: () => 'gear', isDirty: () => false },
   // 外壳的 ⌘W 是关页签；焦点在这张卡里时归它
   shortcuts: [{ id: 'clear', title: '清空', keys: ['Meta+W'], command: 'clear', input: {} }],
 });
@@ -179,7 +179,7 @@ const SYSTEM_TABS: readonly SettingsTabDefinition[] = [
   defineSettingsTab({
     id: 'openatelier.settings/general',
     title: '通用',
-    icon: 'settings',
+    icon: 'gear',
     color: 'teal',
     columns: [{ width: 'form', components: [form.id] }],
     search: () => [{ title: FORM_ROW, path: [], hints: { row: 'last' } }],
@@ -209,7 +209,7 @@ const SYSTEM_TABS: readonly SettingsTabDefinition[] = [
 export const layoutTab = defineSettingsTab({
   id: 'alice.board/settings-tab',
   title: { 'zh-CN': '需求看板', en: 'Board' },
-  icon: 'kanban',
+  icon: 'clipboard',
   color: 'pink',
   columns: [
     { width: 'detail', components: [form.id] },

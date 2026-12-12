@@ -57,14 +57,14 @@ function noteComponent(spies: Spies, shouldFail: () => boolean = () => false) {
   return defineComponent({
     model,
     views: { web: { platform: 'web' } },
-    tab: { title: () => '便签', icon: () => 'sticky-note', isDirty: () => false },
+    tab: { title: () => '便签', icon: () => 'note', isDirty: () => false },
   });
 }
 
 const noteCard = defineCardType({
   id: 'openatelier.test/note',
   title: '便签',
-  icon: 'sticky-note',
+  icon: 'note',
   color: 'yellow',
   defaultSize: { w: 6, h: 6 },
   component: 'openatelier.test/note',
@@ -86,8 +86,8 @@ async function setUp(options: { shouldFail?: () => boolean; isRegistered?: boole
   const runtime = await startWorkbench({
     pluginTable: new PluginTable(),
     root,
-    firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
-    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    firstCanvas: { name: '画布 1', icon: 'code' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'alert' },
     platform: page.platform,
     app: TEST_APP,
   });
@@ -163,7 +163,7 @@ describe('工作台运行时', () => {
   test('启动后有一张空画布，它就是当前画布，已经打开', async () => {
     const { runtime, canvasId } = await setUp();
     expect(runtime.canvasList.getState().canvases).toEqual([
-      { id: canvasId, name: '画布 1', icon: 'layout-dashboard' },
+      { id: canvasId, name: '画布 1', icon: 'code' },
     ]);
     expect(canvasOf(runtime, canvasId).getState().cards).toEqual([]);
   });

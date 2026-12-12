@@ -31,7 +31,7 @@ const counter = defineModel({
   },
 });
 const view = { platform: 'web' } as const;
-const tab = { title: () => '计数器', icon: () => 'calculator', isDirty: () => false };
+const tab = { title: () => '计数器', icon: () => 'checks', isDirty: () => false };
 
 describe('界面文案', () => {
   const text = defineMessages({ 'zh-CN': { hello: '你好' }, en: { hello: 'Hello' } });
@@ -303,7 +303,7 @@ describe('卡片类型', () => {
   const valid = {
     id: 'openatelier.test/counter',
     title: '计数器',
-    icon: 'calculator',
+    icon: 'checks',
     color: 'blue',
     defaultSize: { w: 6, h: 6 },
     component: 'openatelier.test/counter',

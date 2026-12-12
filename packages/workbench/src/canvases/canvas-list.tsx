@@ -31,7 +31,7 @@ import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 const DIALOG_ROLE = 'dialog';
 const MENU_SELECTOR = '[role="menu"]';
 const PLAIN_BUTTON = 'button';
-const MORE_ICON = 'ellipsis';
+const MORE_ICON = 'more';
 const MORE_ICON_SIZE = 14;
 const ADD_ICON = 'plus';
 const ADD_ICON_SIZE = 14;

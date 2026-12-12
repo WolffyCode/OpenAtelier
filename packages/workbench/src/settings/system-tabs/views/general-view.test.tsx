@@ -1,4 +1,5 @@
 // 「通用」里「关于」的组件测试（需求 0111）
+import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
 import { createTestLocalHost } from '@openatelier/client-core/testing';
 import { createMemoryConfig, createTestModel } from '@openatelier/testkit';
@@ -30,7 +31,11 @@ describe('「关于」', () => {
     await showAbout(RELEASE_VERSION, { hasHost: true });
     await expect.element(page.getByText('1.2.0', { exact: true })).toBeVisible();
     await expect.element(page.getByText('release', { exact: true })).toBeVisible();
-    await expect.element(page.getByText('第 3 级，还认第 2 级起的插件')).toBeVisible();
+    // 本机 host 还认的最老一级取 sdk 现在的那一级
+    const oldest = PLUGIN_API_LEVELS.page.minLevel;
+    await expect
+      .element(page.getByText(`第 ${PLUGIN_API} 级，还认第 ${oldest} 级起的插件`))
+      .toBeVisible();
   });
 
   test('本机 host 没报插件接口：只写软件自己这一级', async () => {

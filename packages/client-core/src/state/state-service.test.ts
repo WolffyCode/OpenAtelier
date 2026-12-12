@@ -336,7 +336,7 @@ async function openWindow(
     pluginTable,
     platform: createMemoryPage().platform,
     firstCanvas: { name: '状态测试', icon: 'house' },
-    unreadableCanvas: { name: '读不出来', icon: 'triangle-alert' },
+    unreadableCanvas: { name: '读不出来', icon: 'alert' },
     app: TEST_APP,
   });
   const cache = memoryCache();

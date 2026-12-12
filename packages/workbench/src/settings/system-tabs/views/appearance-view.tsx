@@ -48,7 +48,7 @@ import { ThemeTiles } from './theme-tiles.tsx';
 
 type AppearanceHandle = ModelHandleOf<typeof appearanceModel>;
 
-const RESET_ICON = 'rotate-ccw';
+const RESET_ICON = 'undo';
 const RESET_ICON_SIZE = 13;
 const PLAIN_BUTTON = 'button';
 const SANS_SERIF = 'sans-serif';

@@ -2,6 +2,7 @@
 // 整条路在 apps/host 的〔服务〕测试里走真实 host
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { manualTimers } from '../../fs/fs-testing.ts';
 import { emptyInstalled, nextInstalled, type InstalledState } from '../store/installed-record.ts';
@@ -71,7 +72,7 @@ function setUp(recording: Recording = 'ok') {
       store,
       expectation: {
         publicKey: null,
-        pluginApi: { host: { level: 2, minLevel: 2 }, page: { level: 2, minLevel: 2 } },
+        pluginApi: PLUGIN_API_LEVELS,
       },
       dataLocators: { data: [], secrets: () => [] },
     },

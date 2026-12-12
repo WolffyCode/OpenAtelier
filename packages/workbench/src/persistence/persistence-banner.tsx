@@ -12,8 +12,8 @@ const ALERT_ROLE = 'alert';
 const STATUS_ROLE = 'status';
 const PRIMARY_VARIANT: ButtonVariant = 'primary';
 const ICON_SIZE = 14;
-const WARNING_ICON = 'triangle-alert';
-const INFO_ICON = 'circle-alert';
+const WARNING_ICON = 'alert';
+const INFO_ICON = 'info';
 
 type BannerText = keyof ReturnType<typeof messages.pick>;
 

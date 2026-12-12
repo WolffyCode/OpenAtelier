@@ -1,6 +1,6 @@
 import { stackedCardIds, type CanvasState } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
-import { Icon, joinClassNames, useText } from '@openatelier/ui';
+import { Icon, IconFrame, joinClassNames, useText } from '@openatelier/ui';
 import { useContext, useMemo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useArrangeCards } from '../canvas/arrange-cards.ts';
@@ -14,12 +14,16 @@ import { useOverlays } from '../overlay/overlay-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { IslandSlotContext } from './island-slot.ts';
 import styles from './island.module.css';
+import { SHELL_ICON } from '../icon-variants.ts';
 
-const ITEM_ICON_SIZE = 13;
-const COUNT_ICON = 'layout-dashboard';
-const STACKED_ICON = 'layers';
+// 浮岛按钮是外壳，用完整版甲图标 14（图标规范第 3 节）；卡数、叠着、小地图是带数字的框
+const ITEM_ICON_SIZE = 14;
 const FIND_ICON = 'search';
-const MINIMAP_ICON = 'map';
+// 卡数那格是一张带数字的图：读屏读出「n 张卡」
+const IMAGE_ROLE = 'img';
+const CARDS_FRAME = 'cards';
+const STACKED_FRAME = 'stacked';
+const MINIMAP_FRAME = 'minimap';
 const BUTTON_TYPE = 'button';
 
 /** 找卡片的放大镜（需求 0191）：点了跟 ⌘E 一样，提示里写快捷键。 */
@@ -41,7 +45,7 @@ function FindCardsButton(): ReactNode {
         openCardFinder();
       }}
     >
-      <Icon name={FIND_ICON} size={ITEM_ICON_SIZE} />
+      <Icon name={FIND_ICON} size={ITEM_ICON_SIZE} variant={SHELL_ICON} />
     </button>
   );
 }
@@ -67,7 +71,7 @@ function MinimapToggle(): ReactNode {
       title={text.minimap}
       onClick={toggle}
     >
-      <Icon name={MINIMAP_ICON} size={ITEM_ICON_SIZE} />
+      <IconFrame kind={MINIMAP_FRAME} isLit={isShown} />
     </button>
   );
 }
@@ -97,11 +101,14 @@ export function CanvasIslandControls(props: { readonly state: CanvasState }): Re
     <>
       <FindCardsButton />
       <span className={styles.separator} />
-      <span className={styles.item} title={cardCount} data-card-count>
-        <span className={styles.countIcon}>
-          <Icon name={COUNT_ICON} size={ITEM_ICON_SIZE} />
-        </span>
-        <span>{state.cards.length}</span>
+      <span
+        className={styles.item}
+        role={IMAGE_ROLE}
+        title={cardCount}
+        aria-label={cardCount}
+        data-card-count
+      >
+        <IconFrame kind={CARDS_FRAME} count={state.cards.length} />
       </span>
       <ZoomMenuButton className={joinClassNames(styles.item, styles.zoom)} />
       {stacked > 0 ? (
@@ -113,8 +120,7 @@ export function CanvasIslandControls(props: { readonly state: CanvasState }): Re
           data-stacked-count
           onClick={() => arrange('unstack')}
         >
-          <Icon name={STACKED_ICON} size={ITEM_ICON_SIZE} />
-          <span>{stacked}</span>
+          <IconFrame kind={STACKED_FRAME} count={stacked} />
           <span className={styles.itemLabel}>{text.stackedSuffix}</span>
         </button>
       ) : null}

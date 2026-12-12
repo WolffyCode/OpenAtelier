@@ -6,6 +6,8 @@ import { useLinks } from './link-store.ts';
 import styles from './links.module.css';
 
 const LINK_ICON = 'link';
+// 跟顶部栏别的按钮一样 15（图标规范第 3 节）
+const LINK_ICON_SIZE = 15;
 
 /**
  * 卡片标题栏按钮最左边的「联动」：点开这张卡每个页签的联动设置，再点关掉；鼠标停在上面画进出这张卡的线。
@@ -27,6 +29,7 @@ export function LinkButton(props: { readonly card: CardState }): ReactNode {
     <span className={styles.linkButton} data-changed={isChanged}>
       <IconButton
         icon={LINK_ICON}
+        iconSize={LINK_ICON_SIZE}
         label={text.links}
         title={isChanged ? text.linksChanged : text.links}
         aria-expanded={isOpen}

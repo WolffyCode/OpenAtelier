@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, rename, truncate, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { ConfirmCard, PluginEntry, PluginNotice } from '@openatelier/protocol';
+import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import { newTestSigningKey, removePluginHome } from '@openatelier/testkit/node';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { manualTimers } from '../../fs/fs-testing.ts';
@@ -116,7 +117,7 @@ beforeEach(async () => {
       store: faultyStore(store),
       expectation: {
         publicKey: OUR_KEY.publicKey,
-        pluginApi: { host: { level: 2, minLevel: 2 }, page: { level: 2, minLevel: 2 } },
+        pluginApi: PLUGIN_API_LEVELS,
       },
       dataLocators: { data: [], secrets: () => [] },
     },
@@ -418,7 +419,9 @@ describe('拆不开、核不过的不出卡（需求 0256 B5）', () => {
     },
     {
       name: '接口级别比软件新',
-      request: { manifest: { id: PERSONAL, pluginApi: { page: 3 } } },
+      request: {
+        manifest: { id: PERSONAL, pluginApi: { page: PLUGIN_API_LEVELS.page.level + 1 } },
+      },
       code: 'api-too-new',
     },
     {

@@ -153,9 +153,33 @@
 button.item {
   cursor: pointer;
 }
+/* 外壳按钮的状态照甲（图标规范第 5 节）：悬停一块上亮下暗的浅底加顶上一条亮线，按下凹进去 */
 button.item:hover {
-  background: var(--oa-hover);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--oa-on-tile) 10%, transparent),
+    color-mix(in srgb, var(--oa-on-tile) 4%, transparent)
+  );
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--oa-on-tile) 8%, transparent);
   color: var(--oa-fg);
+}
+button.item:active {
+  background: color-mix(in srgb, var(--oa-tile-shadow) 24%, transparent);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--oa-tile-shadow) 45%, transparent);
+}
+button.item:active > svg {
+  scale: 0.92;
+}
+/* 小地图开着：蓝色渐变底加一圈蓝边，框里发一点蓝光（框自己画） */
+button.item[aria-pressed='true'] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--oa-icon-lit) 30%, transparent),
+    color-mix(in srgb, var(--oa-project) 16%, transparent)
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--oa-icon-lit) 38%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--oa-on-tile) 14%, transparent);
 }
 .island[data-orientation='vertical'] .item {
   width: 28px;
@@ -163,9 +187,8 @@ button.item:hover {
   padding: 0;
   justify-content: center;
 }
-/* 竖着时只留图标和数字：图标后面的说明字、卡数的图标、画布名都收起来 */
+/* 竖着时只留图标和带数字的框：后面的说明字、画布名都收起来 */
 .island[data-orientation='vertical'] .itemLabel,
-.island[data-orientation='vertical'] .countIcon,
 .island[data-orientation='vertical'] .canvasName {
   display: none;
 }
@@ -211,16 +234,21 @@ button.item:hover {
 .gear svg {
   transition: rotate 0.2s var(--oa-ease);
 }
-.gear[aria-current='true'] {
-  background: var(--oa-project);
+.gear[aria-current='true'],
+button.gear[aria-current='true']:hover {
+  background: linear-gradient(180deg, var(--oa-icon-on-top), var(--oa-icon-on-bottom));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--oa-on-tile) 28%, transparent),
+    0 3px 10px -2px color-mix(in srgb, var(--oa-project) 60%, transparent);
   color: var(--oa-on-accent);
 }
 .gear[aria-current='true'] svg {
   rotate: 90deg;
 }
-button.gear[aria-current='true']:hover {
-  background: var(--oa-project);
-  color: var(--oa-on-accent);
+/* 设置开着时银色的齿轮变白 */
+.gear[aria-current='true'] [data-part='gear-body'] {
+  fill: var(--oa-on-tile);
+  stroke: var(--oa-on-tile);
 }
 /* 设置开着时浮岛收成了圆点：圆点加一圈项目蓝细环，面板从它长出来 */
 .layer[data-settings-open='true'] .dot {
@@ -238,7 +266,12 @@ button.gear[aria-current='true']:hover {
   font-size: var(--oa-text-xs);
 }
 .stacked {
-  background: var(--oa-warning-soft);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--oa-icon-warm) 24%, transparent),
+    color-mix(in srgb, var(--oa-warning) 10%, transparent)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-icon-warm) 26%, transparent);
   color: var(--oa-warning-soft-fg);
 }
 .separator {

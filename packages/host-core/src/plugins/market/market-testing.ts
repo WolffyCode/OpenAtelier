@@ -35,7 +35,7 @@ export function pluginEntryOf(
     kind: 'official',
     name: { 'zh-CN': id, en: id },
     categories: ['dev'],
-    pluginApi: { page: 2 },
+    pluginApi: { page: 3 },
     minApp: '1.0.0-beta',
     requires: { services: {}, plugins: {} },
     provides: { services: [], extensionPoints: [] },

@@ -6,6 +6,7 @@ import { useCardTypes } from '../runtime-hooks.ts';
 import styles from './blank-tab.module.css';
 import { useCardActions } from './card-actions.ts';
 import { GoInstallPluginsButton } from './go-install-plugins.tsx';
+import { TILE_ICON } from '../icon-variants.ts';
 
 const TILE_ICON_SIZE = 26;
 const PLAIN_BUTTON = 'button';
@@ -28,10 +29,10 @@ function CardTypeTile(props: {
     >
       <span
         className={styles.tileIcon}
-        style={{ backgroundColor: cardColorValue(cardType.color) }}
+        style={{ ['--tile-color' as string]: cardColorValue(cardType.color) }}
         data-color={cardType.color}
       >
-        <Icon name={cardType.icon} size={TILE_ICON_SIZE} />
+        <Icon name={cardType.icon} size={TILE_ICON_SIZE} variant={TILE_ICON} />
       </span>
       <span className={styles.tileName}>{name}</span>
     </button>

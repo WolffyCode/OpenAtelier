@@ -24,7 +24,7 @@ describe('页签的别名（需求 0151）', () => {
       title: '整理本周进度',
       originalTitle: '整理本周进度',
       alias: null,
-      icon: 'sticky-note',
+      icon: 'note',
       isDirty: false,
     };
     expect(tabHoverText(plain, { display, aliasHover })).toBe('整理本周进度');

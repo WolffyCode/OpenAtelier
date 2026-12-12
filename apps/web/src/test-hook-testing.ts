@@ -79,11 +79,11 @@ export async function setUpTestHook(plugins: readonly TestPlugin[] = []) {
     pluginTable,
     root,
     firstCanvas: { name: '画布 1', icon: 'square' },
-    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'alert' },
     platform: createMemoryPage().platform,
     app: TEST_APP,
   });
-  const tab = { title: () => '累加器', icon: () => 'calculator', isDirty: () => false };
+  const tab = { title: () => '累加器', icon: () => 'checks', isDirty: () => false };
   runtime.components.register(
     defineComponent({ model: tallyModel, views: { web: { platform: 'web' } }, tab }),
   );
@@ -91,7 +91,7 @@ export async function setUpTestHook(plugins: readonly TestPlugin[] = []) {
     defineCardType({
       id: TALLY,
       title: '累加器',
-      icon: 'calculator',
+      icon: 'checks',
       color: 'blue',
       defaultSize: { w: 5, h: 5 },
       component: TALLY,

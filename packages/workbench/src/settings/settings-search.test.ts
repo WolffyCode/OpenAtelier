@@ -6,7 +6,7 @@ function tab(id: string, title: string, items: readonly SettingsSearchItem[] = [
   return defineSettingsTab({
     id,
     title: { 'zh-CN': title, en: id },
-    icon: 'settings',
+    icon: 'gear',
     color: 'teal',
     columns: [{ width: 'form', components: ['openatelier.test/form'] }],
     search: () => items,

@@ -5,7 +5,7 @@ import styles from './overlay.module.css';
 
 const STATUS_ROLE = 'status';
 const BUTTON_TYPE = 'button';
-const ICON_BY_TONE = { info: 'circle-alert', warn: 'triangle-alert' } as const;
+const ICON_BY_TONE = { info: 'info', warn: 'alert' } as const;
 const TOP = 'top';
 const BOTTOM = 'bottom';
 // 提示离窗口底多远写在样式里（overlay.module.css 的 .toasts），这里读出来算它在底部时占哪一块

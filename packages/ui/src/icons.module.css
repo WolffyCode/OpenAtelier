@@ -1,0 +1,141 @@
+/* 甲图标（需求 0272，图标规范第 3～6 节）：三种画法只是同几层的三种涂法；颜色都是外观令牌 */
+.icon {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+.stroke {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 简化版：一个颜色，跟着用的地方给的 color 走 */
+.flat .face {
+  fill: none;
+}
+.flat .stroke {
+  stroke: currentColor;
+}
+.flat .dot,
+.flat .bead {
+  fill: currentColor;
+}
+
+/* 完整版：银色渐变线（IconDefs 里的渐变）、外形里一层 7% 的白、底下一点投影；平时亮度 92%，悬停 108% */
+.full {
+  filter: drop-shadow(0 1px 0.8px color-mix(in srgb, var(--oa-tile-shadow) 45%, transparent))
+    brightness(0.92);
+}
+:hover > .full {
+  filter: drop-shadow(0 1px 0.8px color-mix(in srgb, var(--oa-tile-shadow) 45%, transparent))
+    brightness(1.08);
+}
+.full .face {
+  fill: color-mix(in srgb, var(--oa-on-tile) 7%, transparent);
+}
+.full .stroke {
+  stroke: url(#oa-icon-line);
+}
+.full .dot {
+  fill: url(#oa-icon-line);
+}
+.full .bead {
+  fill: url(#oa-icon-bead);
+}
+.gearBody {
+  fill: url(#oa-icon-line);
+  stroke: url(#oa-icon-line);
+  stroke-linejoin: round;
+}
+.gearHoleEdge {
+  fill: none;
+  stroke: color-mix(in srgb, var(--oa-tile-shadow) 35%, transparent);
+}
+
+/* 方块版：白线、30% 的白面、一点投影，画在彩色方块上 */
+.tile {
+  filter: drop-shadow(0 1px 0.6px color-mix(in srgb, var(--oa-tile-shadow) 32%, transparent));
+}
+.tile .face {
+  fill: color-mix(in srgb, var(--oa-on-tile) 30%, transparent);
+}
+.tile .stroke {
+  stroke: var(--oa-on-tile);
+}
+.tile .dot,
+.tile .bead {
+  fill: var(--oa-on-tile);
+}
+
+/* 渐变和遮罩挂在页面根上，本身不占地方 */
+.defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+.maskKeep {
+  fill: var(--oa-on-tile);
+}
+.maskCut {
+  fill: var(--oa-tile-shadow);
+  stroke: var(--oa-tile-shadow);
+}
+
+/* 带数字的框：22 × 16 的小卡，数字压在上面 */
+.frame {
+  position: relative;
+  width: 22px;
+  height: 16px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 1px 0.8px color-mix(in srgb, var(--oa-tile-shadow) 45%, transparent))
+    brightness(0.92);
+}
+:hover > .frame {
+  filter: drop-shadow(0 1px 0.8px color-mix(in srgb, var(--oa-tile-shadow) 45%, transparent))
+    brightness(1.08);
+}
+.frame[data-lit='true'] {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--oa-icon-lit) 75%, transparent))
+    brightness(1.05);
+}
+.frame svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.frameCount {
+  position: relative;
+  font: 600 9px/1 var(--oa-font-ui); /* style-tokens: 框里的数字是图形的一部分，跟框一样大，不跟着字号变 */
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.2px;
+}
+.frame[data-frame='cards'] .frameCount {
+  color: var(--oa-icon-frame-text);
+  translate: 0 2px;
+}
+.frame[data-frame='stacked'] .frameCount {
+  color: var(--oa-icon-frame-warm-text);
+  translate: -1.5px 3px;
+}
+.mapCardFirst {
+  fill: var(--oa-icon-map-card-1);
+  opacity: 0.8;
+}
+.mapCardSecond {
+  fill: var(--oa-icon-map-card-2);
+  opacity: 0.8;
+}
+.mapCardThird {
+  fill: var(--oa-icon-map-card-3);
+  opacity: 0.8;
+}
+.mapView {
+  stroke: color-mix(in srgb, var(--oa-on-tile) 55%, transparent);
+}
+.frame[data-lit='true'] .mapView {
+  stroke: var(--oa-icon-view-on-top);
+}

@@ -8,10 +8,11 @@ import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 import styles from './island.module.css';
+import { SHELL_ICON } from '../icon-variants.ts';
 
 const PLAIN_BUTTON = 'button';
-const SETTINGS_ICON = 'settings';
-const BACK_ICON = 'arrow-left';
+const SETTINGS_ICON = 'gear';
+const BACK_ICON = 'back';
 const NO_CANVAS_ICON = 'plus';
 const ICON_SIZE = 14;
 // Esc 不是能改的快捷键，直接写
@@ -78,7 +79,7 @@ export function IslandBackButton(): ReactNode {
       title={withShortcutLabel(label, ESCAPE_LABEL)}
       onClick={() => settings.close()}
     >
-      <Icon name={BACK_ICON} size={ICON_SIZE} />
+      <Icon name={BACK_ICON} size={ICON_SIZE} variant={SHELL_ICON} />
       {active === undefined ? (
         <span className={styles.canvasName}>{text.backFromSettings}</span>
       ) : (
@@ -110,7 +111,7 @@ export function IslandGearButton(props: { readonly buttonRef: Ref<HTMLButtonElem
       data-island-gear
       onClick={() => settings.toggle()}
     >
-      <Icon name={SETTINGS_ICON} size={ICON_SIZE} />
+      <Icon name={SETTINGS_ICON} size={ICON_SIZE} variant={SHELL_ICON} />
       {badge === null ? null : <span className={styles.hintDot} data-settings-badge={badge} />}
     </button>
   );

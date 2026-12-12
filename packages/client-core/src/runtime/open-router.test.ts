@@ -146,7 +146,7 @@ function viewerComponent(reveals: unknown[]) {
 const viewerCard = defineCardType({
   id: 'openatelier.test/viewer',
   title: '查看',
-  icon: 'file-text',
+  icon: 'file',
   color: 'blue',
   defaultSize: { w: 6, h: 5 },
   component: 'openatelier.test/viewer',
@@ -167,7 +167,7 @@ async function setUp(given?: MemoryPage, cardTypes = [viewerCard]) {
     pluginTable: new PluginTable(),
     root,
     firstCanvas: { name: '画布 1', icon: 'house' },
-    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'alert' },
     platform: page.platform,
     app: TEST_APP,
   });

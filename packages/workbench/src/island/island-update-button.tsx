@@ -11,9 +11,10 @@ import {
 import { useEffect, useLayoutEffect, type ReactNode, type RefObject } from 'react';
 import { updateMessages } from '../app-update/update-text.ts';
 import styles from './island.module.css';
+import { SHELL_ICON } from '../icon-variants.ts';
 
 const PLAIN_BUTTON = 'button';
-const UPDATE_ICON = 'arrow-down';
+const UPDATE_ICON = 'download';
 const ICON_SIZE = 14;
 // 出现、消失（设计第 9.1 节）：从 60% 放到原大、淡入；消失倒着播、快一点。只动 transform 和 opacity，
 // 浮岛宽度直接变到新宽度（动画只许动这两样）
@@ -75,7 +76,7 @@ function UpdateButtonView(props: {
       data-island-update
       onClick={props.onToggle}
     >
-      <Icon name={UPDATE_ICON} size={ICON_SIZE} />
+      <Icon name={UPDATE_ICON} size={ICON_SIZE} variant={SHELL_ICON} />
       <span className={styles.itemLabel}>
         {props.isPreparing ? text.updatePreparing : text.updateButton}
       </span>

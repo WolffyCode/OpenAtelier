@@ -31,8 +31,11 @@ const LEVEL_THREE = appEntryFixture('0.2.0-beta', {
   hostPluginApi: { level: 3, minLevel: 3 },
 });
 
+// 插件默认要第 2 级，跟上面几个软件版本对着算；不跟 sdk 现在的级别走
 function manifestOf(overrides: Readonly<Record<string, unknown>>) {
-  return productManifestSchema.parse(testProductManifestOf(overrides));
+  return productManifestSchema.parse(
+    testProductManifestOf({ pluginApi: { page: 2 }, ...overrides }),
+  );
 }
 
 const SERVICE_MANIFEST = manifestOf({
