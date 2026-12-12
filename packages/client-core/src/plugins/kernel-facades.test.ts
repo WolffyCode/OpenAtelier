@@ -4,6 +4,7 @@ import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { lightTheme } from '../appearance/themes/light.ts';
 import { ThemeRegistryService } from '../registries/theme-registry.ts';
+import { TEST_HOST_ID } from '../hosts/testing.ts';
 import { appearanceFacadeOf, pluginMarketFacadeOf } from './kernel-facades.ts';
 import { PluginTable } from './plugin-table.ts';
 
@@ -13,7 +14,7 @@ describe('内核页面侧门面（需求 0283）', () => {
     expect(facade.view()).toBe(PLUGIN_MARKET_NOT_CONNECTED);
     expect(() => facade.subscribe(() => undefined)()).not.toThrow();
     await expect(
-      facade.call('reload', { hostId: 'local', id: 'alice.demo' }),
+      facade.call('reload', { hostId: TEST_HOST_ID, id: 'alice.demo' }),
     ).rejects.toMatchObject({
       code: 'UNAVAILABLE',
     });
