@@ -41,12 +41,19 @@ export function useCardButtonActions(card: CardState, isMaximized: boolean): Car
   };
 }
 
-/** 一个操作摆在标题栏上的按钮：图标 15（图标规范第 3 节）、名字、做法。 */
-function headerButtonOf(action: HeaderAction): {
+/** 标题栏上一个按钮的图标、名字、做法；「⋯」的做法要知道是哪个按钮按的，所以收点击事件。 */
+interface HeaderButtonSpec {
+  readonly icon: string;
+  readonly label: string;
+  readonly run: (event: MouseEvent<HTMLElement>) => void;
+}
+
+/** 标题栏上的按钮（几个操作、「⋯」、关上）：图标一律 15（图标规范第 3 节）。 */
+function headerButtonOf(action: HeaderButtonSpec): {
   readonly icon: string;
   readonly iconSize: number;
   readonly label: string;
-  readonly onClick: () => void;
+  readonly onClick: (event: MouseEvent<HTMLElement>) => void;
 } {
   return {
     icon: action.icon,
@@ -104,19 +111,17 @@ export function CardHeaderButtons(props: {
       ))}
       {folded.length === 0 ? null : (
         <IconButton
-          icon={ICON_MORE}
-          iconSize={HEADER_ICON_SIZE}
-          label={text.moreActions}
+          {...headerButtonOf({ icon: ICON_MORE, label: text.moreActions, run: toggleMore })}
           aria-haspopup
-          onClick={toggleMore}
         />
       )}
       <IconButton
-        icon={ICON_CLOSE}
-        iconSize={HEADER_ICON_SIZE}
-        label={text.closeCard}
+        {...headerButtonOf({
+          icon: ICON_CLOSE,
+          label: text.closeCard,
+          run: () => actions.closeCard(card),
+        })}
         data-close-card
-        onClick={() => actions.closeCard(card)}
       />
     </>
   );
