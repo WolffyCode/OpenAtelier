@@ -186,6 +186,7 @@ export {
 } from './plugins/page-activator.ts';
 export { PageLoader, type PageLoaderOptions } from './plugins/page-loader.ts';
 export { startPagePlugins } from './plugins/page-plugins.ts';
+export { ShellServices } from './plugins/shell-services.ts';
 export {
   PLUGIN_MARKET_NOT_CONNECTED,
   PluginMarketService,

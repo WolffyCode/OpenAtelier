@@ -29,160 +29,37 @@ export interface KeyboardSettings {
   readonly overrides: ShortcutOverrides;
 }
 
-interface ShellShortcutSpec {
-  /** 快捷键清单、按钮提示上的名字。 */
+/** 一条外壳命令的声明：快捷键清单、按钮提示上的名字，属于哪层，默认键。 */
+export interface ShellCommandSpec {
   readonly title: LocalizedText;
   readonly layer: 'global' | 'card';
   readonly keys: readonly string[];
 }
 
-/** ⌘1…⌘8 切到第几张画布：照浏览器切第几个标签，一张一条，用户能各自改键（需求 0198）。 */
-function canvasAtPosition(position: string): ShellShortcutSpec {
-  return {
-    title: { 'zh-CN': `切到第 ${position} 张画布`, en: `Switch to canvas ${position}` },
-    layer: 'global',
-    keys: [`Meta+${position}`],
-  };
+/** 一条外壳命令：名字加声明，完整 id 是 `shell:<名字>`（需求 0264：按主人登记进内核的命令登记表）。 */
+export interface ShellCommand extends ShellCommandSpec {
+  readonly name: string;
 }
 
-/**
- * 外壳自己的快捷键（需求 0025、0048、0189、0191、0195、0198）：名字 → 显示名、属于哪层、默认键。键位照 iTerm2、Ghostty（⌘D 向右分屏、⇧⌘D 向下、
- * ⇧⌘↩ 放大当前分屏、⌘↩ 全屏、⌘] ⌘[ 切分屏、⌘T 新标签、⌘W 关），⌃⌘F 全屏照 macOS 和 openidea，⌘, 打开设置照 macOS，
- * ⇧⌘T 重开、⌃Tab ⌃⇧Tab 切标签、⌘1…⌘9 切第几个照浏览器（画布对应浏览器的标签），⌘= ⌘- ⌘0 画布缩放照系统和浏览器，⌘\ 藏起浮层照 Figma。
- * 只写 Mac 的键位：Windows 的键位以后再定，免得 Ctrl+D 撞上终端。快捷键清单按这里的先后列。
- */
-export const SHELL_SHORTCUTS = {
-  openSettings: {
-    title: { 'zh-CN': '打开设置，再按一次回来', en: 'Open settings, press again to go back' },
-    layer: 'global',
-    keys: ['Meta+,'],
-  },
-  // 只在设置开着时算：画布上的 ⌘F 归有焦点的卡
-  searchSettings: {
-    title: { 'zh-CN': '在设置里搜索', en: 'Search in settings' },
-    layer: 'global',
-    keys: ['Meta+F'],
-  },
-  newCardRight: {
-    title: { 'zh-CN': '在右边插一张卡', en: 'Insert a card to the right' },
-    layer: 'global',
-    keys: ['Meta+D'],
-  },
-  newCardBelow: {
-    title: { 'zh-CN': '在下面插一张卡', en: 'Insert a card below' },
-    layer: 'global',
-    keys: ['Meta+Shift+D'],
-  },
-  nextCard: {
-    title: { 'zh-CN': '下一张卡', en: 'Next card' },
-    layer: 'global',
-    keys: ['Meta+]'],
-  },
-  previousCard: {
-    title: { 'zh-CN': '上一张卡', en: 'Previous card' },
-    layer: 'global',
-    keys: ['Meta+['],
-  },
-  toggleMaximize: {
-    title: { 'zh-CN': '放大或还原当前卡', en: 'Maximize or restore the current card' },
-    layer: 'card',
-    keys: ['Meta+Shift+Enter'],
-  },
-  newTab: {
-    title: { 'zh-CN': '新页签', en: 'New tab' },
-    layer: 'card',
-    keys: ['Meta+T'],
-  },
-  closeTab: {
-    title: { 'zh-CN': '关页签', en: 'Close tab' },
-    layer: 'card',
-    keys: ['Meta+W'],
-  },
-  toggleFullScreen: {
-    title: { 'zh-CN': '全屏', en: 'Full screen' },
-    layer: 'global',
-    keys: ['Meta+Enter', 'Meta+Ctrl+F'],
-  },
-  closeCard: {
-    title: { 'zh-CN': '关掉整张卡', en: 'Close the whole card' },
-    layer: 'card',
-    keys: ['Meta+Shift+W'],
-  },
-  reopenClosed: {
-    title: { 'zh-CN': '重新打开刚关的页签或卡', en: 'Reopen the last closed tab or card' },
-    layer: 'global',
-    keys: ['Meta+Shift+T'],
-  },
-  // 带着 ⌃，光标在文字框里也能切（需求 0198）
-  nextTab: {
-    title: { 'zh-CN': '下一个页签', en: 'Next tab' },
-    layer: 'card',
-    keys: ['Ctrl+Tab'],
-  },
-  previousTab: {
-    title: { 'zh-CN': '上一个页签', en: 'Previous tab' },
-    layer: 'card',
-    keys: ['Ctrl+Shift+Tab'],
-  },
-  switchToCanvas1: canvasAtPosition('1'),
-  switchToCanvas2: canvasAtPosition('2'),
-  switchToCanvas3: canvasAtPosition('3'),
-  switchToCanvas4: canvasAtPosition('4'),
-  switchToCanvas5: canvasAtPosition('5'),
-  switchToCanvas6: canvasAtPosition('6'),
-  switchToCanvas7: canvasAtPosition('7'),
-  switchToCanvas8: canvasAtPosition('8'),
-  // ⌘9 照浏览器：不管有几张，都是最后一张
-  switchToLastCanvas: {
-    title: { 'zh-CN': '切到最后一张画布', en: 'Switch to the last canvas' },
-    layer: 'global',
-    keys: ['Meta+9'],
-  },
-  // 画布缩放（需求 0189）：照系统和浏览器的放大、缩小、实际大小；⌘+ 要按住 Shift 才打得出，两种都认
-  zoomIn: {
-    title: { 'zh-CN': '画布放大一档', en: 'Zoom the canvas in' },
-    layer: 'global',
-    keys: ['Meta+=', 'Meta+Shift+='],
-  },
-  zoomOut: {
-    title: { 'zh-CN': '画布缩小一档', en: 'Zoom the canvas out' },
-    layer: 'global',
-    keys: ['Meta+-'],
-  },
-  zoomReset: {
-    title: { 'zh-CN': '画布回到 100%', en: 'Reset the canvas to 100%' },
-    layer: 'global',
-    keys: ['Meta+0'],
-  },
-  // 照 Figma 藏界面的键；收起来留一个圆点能点回来，照 tldraw 专注模式（需求 0195）
-  hideOverlays: {
-    title: {
-      'zh-CN': '藏起浮层，再按一次回来',
-      en: 'Hide overlays, press again to bring them back',
-    },
-    layer: 'global',
-    keys: ['Meta+\\'],
-  },
-  // 找卡（需求 0191）：⇧1 ⇧2 照 tldraw、Figma，加上 ⌘ 是因为焦点多在文字框里，⇧1 会打出「!」
-  showAllCards: {
-    title: { 'zh-CN': '看全部卡片', en: 'Show all cards' },
-    layer: 'global',
-    keys: ['Meta+Shift+1'],
-  },
-  frameCard: {
-    title: { 'zh-CN': '对准当前卡', en: 'Frame the current card' },
-    layer: 'card',
-    keys: ['Meta+Shift+2'],
-  },
-  findCards: {
-    title: { 'zh-CN': '找卡片', en: 'Find cards' },
-    layer: 'global',
-    keys: ['Meta+E'],
-  },
-} as const satisfies Record<string, ShellShortcutSpec>;
+/** 一个主人的外壳命令表：名字 → 命令，按声明的先后。 */
+export type ShellCommandTable<Name extends string> = {
+  readonly [Key in Name]: ShellCommand & { readonly name: Key };
+};
 
-/** 外壳的一个快捷键的名字。 */
-export type ShellShortcut = keyof typeof SHELL_SHORTCUTS;
+/** 写一个主人的外壳命令表：给每条声明配上名字。快捷键清单按这里的先后列。 */
+export function defineShellCommands<Name extends string>(
+  specs: Readonly<Record<Name, ShellCommandSpec>>,
+): ShellCommandTable<Name>;
+/** 实现：名字就是表的键，逐条配上以后形状跟上面那条声明的一样。 */
+export function defineShellCommands(
+  specs: Readonly<Record<string, ShellCommandSpec>>,
+): Readonly<Record<string, ShellCommand>> {
+  const named = Object.entries(specs).map(([name, spec]): [string, ShellCommand] => [
+    name,
+    { ...spec, name },
+  ]);
+  return Object.fromEntries(named);
+}
 
 /** 外壳的快捷键的完整 id 用的所属名：`shell:<名字>`。 */
 export const SHELL_SHORTCUT_OWNER = 'shell';

@@ -1,17 +1,19 @@
 // 页面上的服务中介（需求 0252 A1、A4、A5）：门面同一个对象、状态按连接和 host 报的算、`allow` 和「亲手点」在页面这一侧核，
-// 契约描述从那台 host 注册表里提供方那一条来、内核的从 KERNEL_CONTRACTS 来
+// 契约描述从那台 host 注册表里提供方那一条来、内核的从 KERNEL_CONTRACTS 来；页面侧的内核服务（需求 0264）门面就是接口本身
 import {
   pluginsContract,
+  shellAvoidRules,
   wireName,
   type RegistryEntry,
   type ServiceContractDescription,
 } from '@openatelier/protocol';
-import type { PagePluginContext, RulePlugin } from '@openatelier/sdk';
+import { pageContractOf, type PagePluginContext, type RulePlugin } from '@openatelier/sdk';
 import { Context } from 'cordis';
 import { describe, expect, test } from 'vitest';
 import { testRegistrationsOf } from '@openatelier/protocol/testing';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
 import { PageServices } from './page-services.ts';
+import { ShellServices } from './shell-services.ts';
 
 const PROVIDER = 'alice.provider';
 const ECHO = 'alice.provider/echo';
@@ -52,7 +54,13 @@ const user: RulePlugin = {
   requires: { services: { [ECHO]: '1.0', [pluginsContract.name]: '1.0' } },
 };
 
-function setUp(options: { readonly isGesture?: boolean; readonly wanted?: string } = {}) {
+function setUp(
+  options: {
+    readonly isGesture?: boolean;
+    readonly wanted?: string;
+    readonly shell?: ShellServices;
+  } = {},
+) {
   // 跟页面上一样连本机 host：登记了就去连
   const { hosts, peer } = createTestHosts({ endpoint: { ...TEST_ENDPOINT, isLocal: true } });
   const plugin: RulePlugin =
@@ -63,6 +71,7 @@ function setUp(options: { readonly isGesture?: boolean; readonly wanted?: string
     hosts: () => hosts,
     isUserGesture: () => options.isGesture ?? false,
     pluginOf: (id) => (id === plugin.id ? plugin : undefined),
+    shell: () => options.shell,
   });
   return { broker, peer };
 }
@@ -203,5 +212,102 @@ describe('页面这一侧核调用方（0252 出入第 2 条）', () => {
     await expect(
       broker.facadeFor(user.id, pluginsContract.name).call('activate', input),
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+});
+
+// 页面侧的契约只有规则；测试里配一个只有这几个方法的接口
+interface TestAvoid {
+  report(update: { readonly isHidden: boolean }): void;
+  current(): { readonly isHidden: boolean };
+  subscribe(listener: () => void): () => void;
+}
+const testAvoidContract = pageContractOf<TestAvoid>(shellAvoidRules);
+
+function testAvoid(): TestAvoid {
+  let isHidden = false;
+  return {
+    report: (update) => {
+      isHidden = update.isHidden;
+    },
+    current: () => ({ isHidden }),
+    subscribe: () => () => undefined,
+  };
+}
+
+function shellOn(root = new Context()): ShellServices {
+  return new ShellServices(root);
+}
+
+describe('页面侧的内核服务（需求 0264）', () => {
+  test('壳子拿到的门面就是接口：同步调到实现，同一个契约同一个对象', () => {
+    const shell = shellOn();
+    shell.provide(testAvoidContract, testAvoid());
+    const avoid = shell.kernelFacade(testAvoidContract);
+    avoid.report({ isHidden: true });
+    expect(avoid.current()).toEqual({ isHidden: true });
+    expect(shell.kernelFacade(testAvoidContract)).toBe(avoid);
+  });
+
+  test('提供方撤了：调用抛 UNAVAILABLE，状态从 online 变成 missing 并通知', () => {
+    const shell = shellOn();
+    const withdraw = shell.provide(testAvoidContract, testAvoid());
+    const avoid = shell.kernelFacade(testAvoidContract);
+    const seen: string[] = [];
+    avoid.onStatus((status) => seen.push(status.state));
+    expect(avoid.status()).toEqual({ state: 'online' });
+    withdraw();
+    expect(() => avoid.current()).toThrow(expect.objectContaining({ code: 'UNAVAILABLE' }));
+    expect(avoid.status().state).toBe('missing');
+    expect(seen).toEqual(['missing']);
+  });
+
+  test('只收内核页面侧的契约、一个契约只挂一份实现', () => {
+    const shell = shellOn();
+    const hostSide = { ...shellAvoidRules, name: pluginsContract.name };
+    expect(() => shell.provide(pageContractOf<TestAvoid>(hostSide), testAvoid())).toThrow(
+      '不是内核页面侧的服务',
+    );
+    shell.provide(testAvoidContract, testAvoid());
+    expect(() => shell.provide(testAvoidContract, testAvoid())).toThrow('已经有实现了');
+  });
+
+  test('插件经中介拿：requires 里没写的当场抛；allow 不收的种类调被拒', () => {
+    const shell = shellOn();
+    shell.provide(testAvoidContract, testAvoid());
+    const { broker } = setUp({ shell });
+    expect(() => broker.pageFacadeFor('alice.user', testAvoidContract)).toThrow('没有声明');
+
+    // 个人插件声明了也调不到只给系统插件的服务
+    const withAvoid = new PageServices({
+      hosts: () => undefined,
+      isUserGesture: () => false,
+      pluginOf: () => ({
+        id: 'alice.user',
+        kind: 'personal',
+        requires: { services: { [shellAvoidRules.name]: '1.0' } },
+      }),
+      shell: () => shell,
+    });
+    const avoid = withAvoid.pageFacadeFor('alice.user', testAvoidContract);
+    expect(() => avoid.current()).toThrow(expect.objectContaining({ code: 'PERMISSION_DENIED' }));
+  });
+
+  test('系统插件经中介拿到同一个门面，调到实现', () => {
+    const shell = shellOn();
+    shell.provide(testAvoidContract, testAvoid());
+    const broker = new PageServices({
+      hosts: () => undefined,
+      isUserGesture: () => false,
+      pluginOf: () => ({
+        id: 'openatelier.test-sidebar',
+        kind: 'system',
+        requires: { services: { [shellAvoidRules.name]: '1.0' } },
+      }),
+      shell: () => shell,
+    });
+    const avoid = broker.pageFacadeFor('openatelier.test-sidebar', testAvoidContract);
+    avoid.report({ isHidden: true });
+    expect(avoid.current()).toEqual({ isHidden: true });
+    expect(broker.pageFacadeFor('openatelier.test-sidebar', testAvoidContract)).toBe(avoid);
   });
 });

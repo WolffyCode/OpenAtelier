@@ -20,6 +20,7 @@ import type {
   RuntimeOf,
 } from './extensions.ts';
 import type { CallOptions, TopicListener, WithHost } from './hosts.ts';
+import type { PageContract, PageFacade } from './page-contract.ts';
 import type { AppInfo, PluginSelf } from './plugin-api.ts';
 import type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 import type { ServiceImplementation } from './remote.ts';
@@ -112,12 +113,17 @@ export interface PluginContextBase {
 }
 
 /**
- * 前端部分拿到的 ctx：用 host 上的服务回 {@link PageServiceFacade}，另有组件、卡片种类的登记表。页面上还没有页面侧的服务，
- * 所以没有 `provide`（需求 0252 出入第 3 条）。
+ * 前端部分拿到的 ctx：用 host 上的服务回 {@link PageServiceFacade}，用页面侧的服务回 {@link PageFacade}，另有组件、卡片种类的
+ * 登记表。插件经页面侧 `provide` 自己提供服务还没做（需求 0252 出入第 3 条），页面侧的服务现在只有内核的（需求 0264）。
  */
 export interface PagePluginContext extends PluginContextBase {
   readonly services: {
-    /** 名字不在清单 `requires.services` 里、也不是自己名下的，就抛「没有声明」。 */
+    /**
+     * 用页面侧的服务：传契约，回的门面就是它的接口（需求 0264）。
+     * @throws 名字不在清单 `requires.services` 里时
+     */
+    use<Api extends object>(contract: PageContract<Api>): PageFacade<Api>;
+    /** 用 host 上的服务。名字不在清单 `requires.services` 里、也不是自己名下的，就抛「没有声明」。 */
     use<Contract extends ServiceContract>(name: string): PageServiceFacade<Contract>;
   };
   readonly components: ComponentRegistry;

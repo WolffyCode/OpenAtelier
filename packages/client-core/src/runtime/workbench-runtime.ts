@@ -7,7 +7,7 @@ import type {
   StartupCanvas,
   TabId,
 } from '@openatelier/sdk';
-import { Context, type Fiber } from 'cordis';
+import { Context } from 'cordis';
 import { BUILT_IN_THEMES } from '../appearance/built-in-themes.ts';
 import {
   canvasViewOf,
@@ -32,6 +32,7 @@ import {
 import { createChangeNotifier } from '../notifier.ts';
 import type { PluginMarketService } from '../plugins/plugin-market-service.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
+import { ShellServices } from '../plugins/shell-services.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
 import { ThemeRegistryService } from '../registries/theme-registry.ts';
@@ -45,7 +46,8 @@ import {
 } from '../storage/persistence.ts';
 import type { StoragePlatform } from '../storage/platform.ts';
 import { tabsThatShouldBeActive, type CanvasEntry } from './canvas-entry.ts';
-import { OpenRouter, type FocusEvent, type OpenEvent, type TabSource } from './open-router.ts';
+import { ComponentHost } from './component-host.ts';
+import { OpenRouter, type FocusEvent, type OpenEvent } from './open-router.ts';
 import { OpenRequestService } from './open-service.ts';
 import {
   isWaitingContent,
@@ -141,6 +143,8 @@ export class WorkbenchRuntime {
   readonly shortcuts: ShortcutCatalogService;
   /** 主题 `ctx.themes`：外壳自带的两套在这里登记，插件的主题也登记在这里（需求 0103）。 */
   readonly themes: ThemeRegistryService;
+  /** 内核页面侧服务的提供方表 `ctx.shellServices`（需求 0264）：工作台挂实现，壳子和插件按契约拿门面。 */
+  readonly shellServices: ShellServices;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   /** 存储会话：能编辑还是只读、写入有没有问题、页签和画布上的提示、「在这里编辑」。 */
   readonly persistence: WorkbenchPersistence;
@@ -149,8 +153,8 @@ export class WorkbenchRuntime {
   private readonly changes = createChangeNotifier();
   private readonly router: OpenRouter;
   private readonly openService: OpenRequestService;
-  // 页签模型的 fiber → 页签在哪：打开服务从调用方的 fiber 往上找发起的页签
-  private readonly tabFibers = new WeakMap<Fiber, TabSource>();
+  /** 组件宿主认宿主的那一半：页签、设置里的卡建好模型时登记宿主回调，`ctx.open` 按它转（需求 0264）。 */
+  private readonly componentHost = new ComponentHost();
   /** 界面最近一次报告的画布区大小。 */
   private area: AreaSize = DEFAULT_AREA;
 
@@ -161,6 +165,7 @@ export class WorkbenchRuntime {
     const { pluginTable } = parts;
     this.pluginTable = pluginTable;
     context.provide('app', app);
+    this.shellServices = new ShellServices(context);
     this.components = new ComponentRegistryService(context, pluginTable);
     this.cardTypes = new CardTypeRegistryService(context, pluginTable);
     this.shortcuts = new ShortcutCatalogService(context, {
@@ -176,13 +181,13 @@ export class WorkbenchRuntime {
       pluginTable,
       tabs: this.settingsTabs,
       components: this.components,
+      componentHost: this.componentHost,
     });
     this.canvasList = canvasList;
     this.persistence = persistence;
     this.router = new OpenRouter({
       components: this.components,
       cardTypes: this.cardTypes,
-      tabOfFiber: (fiber) => this.tabFibers.get(fiber),
       canvas: (canvasId) => this.canvas(canvasId),
       tabContent: (tabId) => this.tabContent(tabId),
       viewOf: (canvasId) => this.canvasView(canvasId),
@@ -193,10 +198,7 @@ export class WorkbenchRuntime {
       logError: (message, error) => this.logError(message, error),
     });
     // 构造时就登记成 ctx.open：页签的模型都挂在这个上下文下面，在 create 里就能用
-    this.openService = new OpenRequestService(context, {
-      router: this.router,
-      settings: this.settings,
-    });
+    this.openService = new OpenRequestService(context, this.componentHost);
   }
 
   /** 由 {@link startWorkbench} 调用；先读出存储、建好登记表和画布列表模型，再打开当前画布。 */
@@ -676,7 +678,13 @@ export class WorkbenchRuntime {
       request.tabId,
       tracker.trackTab(location, model, request.component.model),
     );
-    this.tabFibers.set(model.context.fiber, location);
+    this.componentHost.attach(model.context.fiber, {
+      open: {
+        request: (openRequest) => this.router.request(location, openRequest),
+        locate: (kind, target) => this.router.locate(location, { kind, target }),
+        focus: (cardId, tabId) => this.router.focus(location, { cardId, tabId }),
+      },
+    });
     this.setTabContent(entry, request.tabId, content);
     this.updateActivation(entry);
   }
@@ -703,7 +711,7 @@ export class WorkbenchRuntime {
     entry.tabTrackers.get(tabId)?.({ shouldFlush: removal === 'restart' });
     entry.tabTrackers.delete(tabId);
     if (content?.status === 'ready') {
-      this.tabFibers.delete(content.model.context.fiber);
+      this.componentHost.detach(content.model.context.fiber);
       const dispose = (): void => {
         content.model
           .dispose()

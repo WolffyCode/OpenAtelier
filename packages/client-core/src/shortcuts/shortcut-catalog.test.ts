@@ -2,10 +2,12 @@ import {
   defineCardType,
   defineComponent,
   defineModel,
-  SHELL_SHORTCUTS,
+  defineShellCommands,
   z,
   type Context,
 } from '@openatelier/sdk';
+import type { CommandEntry, RegistryEntry } from '@openatelier/protocol';
+import { testRegistrationsOf } from '@openatelier/protocol/testing';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { PluginTable } from '../plugins/plugin-table.ts';
@@ -37,6 +39,24 @@ function component(type: string, options: { name?: string; hasShortcuts?: boolea
   });
 }
 
+// 外壳几块按主人登记的命令（需求 0264）：测试里两组，看得出按登记先后列
+const KERNEL_LIKE = defineShellCommands({
+  openSettings: {
+    title: { 'zh-CN': '打开设置，再按一次回来', en: 'Open settings, press again to go back' },
+    layer: 'global',
+    keys: ['Meta+,'],
+  },
+});
+const CANVAS_LIKE = defineShellCommands({
+  newCardRight: {
+    title: { 'zh-CN': '在右边插一张卡', en: 'Insert a card to the right' },
+    layer: 'global',
+    keys: ['Meta+D'],
+  },
+  closeTab: { title: { 'zh-CN': '关页签', en: 'Close tab' }, layer: 'card', keys: ['Meta+W'] },
+});
+const SHELL_COUNT = 3;
+
 function setUp() {
   const root = new RootContext();
   const pluginTable = new PluginTable();
@@ -47,20 +67,24 @@ function setUp() {
     cardTypes,
     pluginTable,
   });
-  return { root, components, cardTypes, catalog };
+  catalog.registerCommands(Object.values(KERNEL_LIKE));
+  catalog.registerCommands(Object.values(CANVAS_LIKE), { isCoverable: true });
+  return { root, components, cardTypes, catalog, pluginTable };
 }
 
 describe('快捷键清单（需求 0048）', () => {
-  test('外壳排第一，照它声明的先后、用它的显示名、完整 id 和它声明的层', () => {
+  test('外壳排第一，按主人登记的先后、用它的显示名、完整 id 和它声明的层', () => {
     const [shell, ...rest] = setUp().catalog.list();
     expect(rest).toEqual([]);
     expect(shell).toMatchObject({ owner: 'shell', source: 'shell' });
-    expect(shell?.shortcuts.map((shortcut) => shortcut.id)).toEqual(
-      Object.keys(SHELL_SHORTCUTS).map((name) => `shell:${name}`),
-    );
+    expect(shell?.shortcuts.map((shortcut) => shortcut.id)).toEqual([
+      'shell:openSettings',
+      'shell:newCardRight',
+      'shell:closeTab',
+    ]);
     expect(shell?.shortcuts[0]).toEqual({
       id: 'shell:openSettings',
-      title: SHELL_SHORTCUTS.openSettings.title,
+      title: KERNEL_LIKE.openSettings.title,
       keys: ['Meta+,'],
       layer: 'global',
     });
@@ -159,10 +183,10 @@ describe('插件登记的全局快捷键（需求 0089）', () => {
       keys: ['Meta+P'],
       layer: 'global',
     });
-    expect(shell?.shortcuts).toHaveLength(Object.keys(SHELL_SHORTCUTS).length + 1);
+    expect(shell?.shortcuts).toHaveLength(SHELL_COUNT + 1);
     await unregister();
     expect(listener).toHaveBeenCalledTimes(2);
-    expect(catalog.list()[0]?.shortcuts).toHaveLength(Object.keys(SHELL_SHORTCUTS).length);
+    expect(catalog.list()[0]?.shortcuts).toHaveLength(SHELL_COUNT);
   });
 
   test('插件在 apply 里经 ctx.shortcuts 登记：插件卸掉时自动撤掉', async () => {
@@ -229,5 +253,91 @@ describe('插件登记的全局快捷键（需求 0089）', () => {
       catalog.register({ ...QUICK_OPEN, id: 'openatelier.chat/quick', keys: ['Meta+P'] }),
     ).toThrow(/快速打开文件/u);
     expect(catalog.globalShortcuts()).toHaveLength(1);
+  });
+});
+
+describe('命令按主人登记（需求 0264）', () => {
+  test('一组撤掉就从清单里消失；登记着的带着整窗面板盖着时做不做事', () => {
+    const { catalog } = setUp();
+    const coverable = catalog
+      .registeredCommands()
+      .filter(({ isCoverable }) => isCoverable)
+      .map(({ name }) => name);
+    expect(coverable).toEqual(['newCardRight', 'closeTab']);
+    const island = defineShellCommands({
+      hideOverlays: {
+        title: { 'zh-CN': '藏起浮层', en: 'Hide overlays' },
+        layer: 'global',
+        keys: ['Meta+\\'],
+      },
+    });
+    const withdraw = catalog.registerCommands(Object.values(island));
+    expect(catalog.list()[0]?.shortcuts.at(-1)?.id).toBe('shell:hideOverlays');
+    withdraw();
+    expect(catalog.list()[0]?.shortcuts).toHaveLength(SHELL_COUNT);
+  });
+
+  test('名字跟已经登记的撞了登记不上', () => {
+    const { catalog } = setUp();
+    expect(() => catalog.registerCommands(Object.values(CANVAS_LIKE))).toThrow(/newCardRight/u);
+  });
+});
+
+// 一个只有前端部分、清单里写了命令的系统插件
+function testRegistryEntry(input: { id: string; commands: CommandEntry[] }): RegistryEntry {
+  return {
+    id: input.id,
+    version: '1.0.0',
+    generation: 1,
+    kind: 'system',
+    origin: 'bundled',
+    page: {
+      parts: ['page'],
+      registrations: testRegistrationsOf({ commands: input.commands }),
+      activation: ['startup'],
+      inject: [],
+      imports: {},
+    },
+  };
+}
+
+function withPlugin(commands: CommandEntry[]) {
+  const context = setUp();
+  context.pluginTable.apply([
+    { entry: testRegistryEntry({ id: 'openatelier.test-sidebar', commands }), hostId: null },
+  ]);
+  return context;
+}
+
+describe('插件清单里的命令静态登记（需求 0264）', () => {
+  test('插件代码没跑也列得出来、键也占好；插件撤掉就没了', () => {
+    const { catalog, pluginTable } = withPlugin([
+      { id: 'toggle', title: '收起侧边栏', keys: ['Meta+B'] },
+    ]);
+    const group = catalog.list().find(({ owner }) => owner === 'openatelier.test-sidebar');
+    expect(group?.shortcuts).toEqual([
+      {
+        id: 'openatelier.test-sidebar:toggle',
+        title: '收起侧边栏',
+        keys: ['Meta+B'],
+        layer: 'global',
+      },
+    ]);
+    pluginTable.apply([]);
+    expect(catalog.list().map(({ owner }) => owner)).toEqual(['shell']);
+  });
+
+  test('默认键跟已经占着的撞了：不占这个键，标没绑上', () => {
+    const { catalog } = withPlugin([
+      { id: 'insert', title: '插一张', keys: ['Meta+D'] },
+      { id: 'other', title: '别的', keys: ['Meta+B'] },
+      { id: 'again', title: '又一个', keys: ['Meta+B'] },
+    ]);
+    const group = catalog.list().find(({ owner }) => owner === 'openatelier.test-sidebar');
+    expect(group?.shortcuts.map(({ keys, isUnbound }) => ({ keys, isUnbound }))).toEqual([
+      { keys: [], isUnbound: true },
+      { keys: ['Meta+B'], isUnbound: undefined },
+      { keys: [], isUnbound: true },
+    ]);
   });
 });

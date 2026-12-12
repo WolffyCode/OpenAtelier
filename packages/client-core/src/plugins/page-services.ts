@@ -15,6 +15,8 @@ import {
   isServiceDeclared,
   wantedServiceVersion,
   type HostConnections,
+  type PageContract,
+  type PageFacade,
   type PagePluginContext,
   type PageServiceFacade,
   type RulePlugin,
@@ -23,6 +25,7 @@ import { boundToFiber } from '@openatelier/sdk/fiber-bound';
 import { Service, type Context, type Fiber } from 'cordis';
 import { z } from 'zod';
 import { requireGestureIfAsked } from './gesture-rule.ts';
+import type { ShellServices } from './shell-services.ts';
 
 type PluginServices = PagePluginContext['services'];
 
@@ -67,6 +70,8 @@ export interface PageServicesParts {
   readonly isUserGesture: () => boolean;
   /** 现在登记着的这个插件：是谁、哪一种、清单里要什么。不在了回 undefined。 */
   readonly pluginOf: (id: PluginId) => RulePlugin | undefined;
+  /** 内核页面侧服务的提供方表（需求 0264）；工作台还没起来时没有。 */
+  readonly shell: () => ShellServices | undefined;
 }
 
 /**
@@ -78,6 +83,7 @@ export class PageServices {
   private readonly parts: PageServicesParts;
   // 同一个插件对同一个名字拿到的永远是同一个门面，换了代也一样（设计第 5.2 节）
   private readonly facades = new Map<string, PageServiceFacade<ServiceContract>>();
+  private readonly pageFacades = new Map<string, PageFacade<object>>();
 
   constructor(parts: PageServicesParts) {
     this.parts = parts;
@@ -104,6 +110,29 @@ export class PageServices {
     }
     const facade = this.createFacade(id, name);
     this.facades.set(key, facade);
+    return facade;
+  }
+
+  /**
+   * 这个插件用一个页面侧服务的门面（需求 0264）：种类每次调用时按这一代的插件取。
+   * @throws 名字不在它的 `requires.services` 里、工作台还没起来时
+   */
+  pageFacadeFor<Api extends object>(id: PluginId, contract: PageContract<Api>): PageFacade<Api>;
+  pageFacadeFor(id: PluginId, contract: PageContract<object>): PageFacade<object> {
+    if (!isServiceDeclared(this.pluginNow(id), contract.name)) {
+      throw new Error(`插件 ${id} 没有声明要用服务 ${contract.name}：写进清单的 requires.services`);
+    }
+    const shell = this.parts.shell();
+    if (shell === undefined) {
+      throw new RemoteError({ code: 'UNAVAILABLE', message: '工作台还没起来，没有页面侧的服务' });
+    }
+    const key = `${id}\n${contract.name}`;
+    const cached = this.pageFacades.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const facade = shell.facade(contract, () => this.pluginNow(id).kind);
+    this.pageFacades.set(key, facade);
     return facade;
   }
 
@@ -235,9 +264,17 @@ class PluginServicesService extends Service implements PluginServices {
   // 记在哪个 fiber 上的门面：同一个 fiber 对同一个名字拿到同一个对象
   private readonly bound = new WeakMap<Fiber, Map<string, PageServiceFacade<ServiceContract>>>();
 
-  // 服务按名字在运行时找，契约的类型只有调用方知道：签名照 0238 冻结的 `use<Contract>(name)`，实现回通用的门面
+  // 页面侧的服务传契约（需求 0264），门面就是它的接口；host 上的服务按名字在运行时找，契约的类型只有调用方知道：签名照 0238
+  // 冻结的 `use<Contract>(name)`，实现回通用的门面
+  use<Api extends object>(contract: PageContract<Api>): PageFacade<Api>;
   use<Contract extends ServiceContract>(name: string): PageServiceFacade<Contract>;
-  use(name: string): PageServiceFacade<ServiceContract> {
+  use(
+    target: string | PageContract<object>,
+  ): PageServiceFacade<ServiceContract> | PageFacade<object> {
+    if (typeof target !== 'string') {
+      return this.boundPageFacade(target);
+    }
+    const name = target;
     const facade = this.broker.facadeFor(this.pluginId, name);
     const byName =
       this.bound.get(this.ctx.fiber) ?? new Map<string, PageServiceFacade<ServiceContract>>();
@@ -245,5 +282,21 @@ class PluginServicesService extends Service implements PluginServices {
     const bound = byName.get(name) ?? boundToFiber(this.ctx, facade);
     byName.set(name, bound);
     return bound;
+  }
+
+  // 页面侧门面上只有 onStatus 一定是订阅：记在调用方的 fiber 上，插件停了自动退；接口里的订阅由提供方各自管
+  private boundPageFacade(contract: PageContract<object>): PageFacade<object> {
+    const facade = this.broker.pageFacadeFor(this.pluginId, contract);
+    return {
+      ...facade,
+      onStatus: (listener) => {
+        const dispose = this.ctx.effect(() => facade.onStatus(listener), 'services.onStatus');
+        return () => {
+          // fiber 先停了再来退订，cordis 回的是 undefined 而不是 Promise
+          const disposing: Promise<void> | undefined = dispose();
+          disposing?.catch((error: unknown) => this.ctx.logger('services').error(error));
+        };
+      },
+    };
   }
 }

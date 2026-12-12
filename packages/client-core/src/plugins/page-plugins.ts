@@ -45,6 +45,7 @@ export function startPagePlugins(
   const { pluginTable } = parts;
   const services = new PageServices({
     hosts: () => root.get('hosts'),
+    shell: () => root.get('shellServices'),
     isUserGesture: parts.isUserGesture,
     pluginOf: (id) => {
       const current = pluginTable.entryOf(id);

@@ -5,12 +5,12 @@ import type {
   TabId,
   JsonValue,
 } from '@openatelier/sdk';
-import type { Context, Fiber } from 'cordis';
-import { fiberChain } from '../fiber-chain.ts';
+import type { Context } from 'cordis';
 import { createModelInstance, type ModelInstance } from '../models/model-instance.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import { createChangeNotifier } from '../notifier.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
+import type { ComponentHost, ComponentHostCallbacks } from '../runtime/component-host.ts';
 import {
   isWaitingContent,
   waitingContentOf,
@@ -32,6 +32,12 @@ export interface SettingsColumn {
   readonly cards: readonly SettingsCard[];
 }
 
+/** 设置里的卡建好模型时登记给内核组件宿主的（需求 0264）：组件发的打开请求交回设置页。 */
+export interface SettingsCardHost {
+  readonly componentHost: ComponentHost;
+  callbacksOf(card: SettingsCard): ComponentHostCallbacks;
+}
+
 interface ContentEntry {
   readonly card: SettingsCard;
   content: TabContent;
@@ -46,26 +52,29 @@ export class SettingsContents {
   private readonly pluginTable: PluginTable;
   private readonly components: ComponentRegistryService;
   private readonly entries = new Map<TabId, ContentEntry>();
-  private readonly cardFibers = new WeakMap<Fiber, SettingsCard>();
+  private readonly host: SettingsCardHost;
   private readonly changes = createChangeNotifier();
   private activeIds: ReadonlySet<TabId> = new Set();
 
-  constructor(home: Context, components: ComponentRegistryService, pluginTable: PluginTable) {
+  constructor(
+    home: Context,
+    parts: {
+      readonly components: ComponentRegistryService;
+      readonly pluginTable: PluginTable;
+      readonly host: SettingsCardHost;
+    },
+  ) {
+    const { components, pluginTable } = parts;
     this.home = home;
     this.pluginTable = pluginTable;
     this.components = components;
+    this.host = parts.host;
     components.subscribe(() => this.handleComponentsChange());
     pluginTable.subscribe(() => this.handlePluginTableChange());
   }
 
   get(contentId: TabId): TabContent | undefined {
     return this.entries.get(contentId)?.content;
-  }
-
-  /** 这个 fiber 在哪张卡的模型里面；不在设置里时是 `undefined`。 */
-  cardOfFiber(fiber: Fiber): SettingsCard | undefined {
-    const modelFiber = fiberChain(fiber).find((each) => this.cardFibers.has(each));
-    return modelFiber === undefined ? undefined : this.cardFibers.get(modelFiber);
   }
 
   /** 建这张卡的模型；建失败了再调一次就是重试。 */
@@ -145,7 +154,7 @@ export class SettingsContents {
       this.disposeModel(model);
       return;
     }
-    this.cardFibers.set(model.context.fiber, card);
+    this.host.componentHost.attach(model.context.fiber, this.host.callbacksOf(card));
     const content: TabContent = { status: 'ready', componentId: component.id, component, model };
     this.updateActivation(card.contentId, content);
     this.set(card, content);
@@ -196,6 +205,7 @@ export class SettingsContents {
   }
 
   private disposeModel(model: ModelInstance): void {
+    this.host.componentHost.detach(model.context.fiber);
     model
       .dispose()
       .catch((error: unknown) => this.logError(`设置里的卡 ${model.type} 没能销毁干净`, error));

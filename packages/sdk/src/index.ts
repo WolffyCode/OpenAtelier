@@ -149,7 +149,9 @@ export type {
   ProvidedService,
   ProvideOptions,
 } from './plugin-context.ts';
+export { pageContractOf, type PageContract, type PageFacade } from './page-contract.ts';
 export {
+  defineShellCommands,
   effectiveKeys,
   formatShortcut,
   hasCommandModifier,
@@ -159,7 +161,6 @@ export {
   resolveKeyPress,
   resolveShortcut,
   SHELL_SHORTCUT_OWNER,
-  SHELL_SHORTCUTS,
   shortcutIdOf,
   shortcutOf,
   type KeyboardPlatform,
@@ -167,7 +168,9 @@ export {
   type KeyPress,
   type KeyPressContext,
   type KeyResolution,
-  type ShellShortcut,
+  type ShellCommand,
+  type ShellCommandSpec,
+  type ShellCommandTable,
   type ShortcutBinding,
   type ShortcutLayer,
   type ShortcutOverrides,

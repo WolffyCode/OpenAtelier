@@ -8,6 +8,8 @@ export interface CatalogedShortcut {
   readonly keys: readonly string[];
   /** 外壳的是它声明的层（全局、卡），组件的是内容层。 */
   readonly layer: ShortcutLayer;
+  /** 插件清单里写的默认键跟已经占着的撞了：这条没占键（需求 0264）。 */
+  readonly isUnbound?: true;
 }
 
 /**
