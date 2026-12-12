@@ -1,6 +1,6 @@
 # 0261 插件骨架：旧插件在壳子里的残留清出真实代码
 
-> **状态：** 进行中（实现完、等审核）
+> **状态：** 已完成
 > **分支：** `chore/skeleton-drop-legacy-shell`（从集成分支 `next/plugin-skeleton` 拉）
 
 ## 背景
@@ -121,6 +121,8 @@
 - S1：`knip.jsonc` 给 vitest、playwright 插件写的 `entry` 只留一条排除，不再另写一份测试文件的匹配规则；两个插件按各自默认的规则找测试，说明照这个写。apps/host 的 `src/**/*.perf.ts` 留着（去掉会报 `file-service.perf.ts` 没人用）。
 - S2：诊断码的反向检查只认产出诊断的写法（`code: '…'`、`failure('…'`、`: PluginDiagnosticCode = '…'`）和 `NOTICE_CODES` 的值，不认随便哪个带引号的同名字符串；临时往码表里加一个没人产出的码，测试照样挂（验过、已还原）。
 - S3：`docs/code-style.md` 的服务命令例子换成 `fs.stat`、删「对话条目类型」一行；host-core `test-services.ts`、protocol `contract.test.ts`、`apps/web/src/settings.test.tsx` 的用例名、sdk `component.ts`、`shortcut.ts`、ui `shortcuts.tsx` 里把插件弹层当快捷键所有者的说法都改了（ui 的 `'popup'` 层留着，见出入 4）。B3 删掉的旧单测里「点插件开详情没记下一条错误」那一条，新的「插件」页签端到端里没有对应的检查：在「卸载演示卡」那条点开演示服务详情之后补了一句 `errors()` 为空。
+
+复审（f0ac8842）可合：审核员在独立检出上跑了 11 项静态检查、全量单测 3607 条、设置和插件相关端到端 40 条，M1～M3、S1～S3 逐项核过。
 
 ## 验收标准
 
