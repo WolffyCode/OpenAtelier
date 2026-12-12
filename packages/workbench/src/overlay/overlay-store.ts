@@ -1,4 +1,4 @@
-import type { ViewRect, WindowEdge, PlaceMenu, PopupMenuEntry } from '@openatelier/ui';
+import type { PixelRect, WindowEdge, PlaceMenu, PopupMenuEntry } from '@openatelier/ui';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
@@ -82,7 +82,7 @@ export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
  */
 export interface FloatingBar {
   /** 此刻在屏幕上的框（视口坐标）：藏成圆点时是圆点的框；没有那一条时是 `null`。 */
-  readonly box: ViewRect | null;
+  readonly box: PixelRect | null;
   /** 贴着哪条边：从它弹出的东西从这一侧长出来。 */
   readonly edge: WindowEdge;
   /** 藏成了一个圆点（⌘\，需求 0195）：小地图、边缘提示跟着藏起来。 */
@@ -93,7 +93,7 @@ export interface FloatingBar {
    * 设置入口此刻的框（视口坐标，需求 0196）：设置面板打开、关上的动画从这里长出、缩回去。没有时是 `null`，设置面板从
    * 中间出来。只在动画开始那一刻读。
    */
-  readonly settingsEntryBox: ViewRect | null;
+  readonly settingsEntryBox: PixelRect | null;
 }
 
 const NO_FLOATING_BAR: FloatingBar = {

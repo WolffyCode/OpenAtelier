@@ -16,7 +16,7 @@ import {
 import type { CardId } from '@openatelier/sdk';
 import {
   beginPointerDrag,
-  type ViewRect,
+  type PixelRect,
   cardColorValue,
   type WindowEdge,
   playEdgePopover,
@@ -257,7 +257,7 @@ function startMinimapGesture(
 const NOT_PLACED_YET: CSSProperties = { visibility: 'hidden' };
 
 /** 小地图摆在哪：浮岛朝画布里那一侧，跟从浮岛弹出的菜单同一个摆法（`popoverPlacement`），对着整条浮岛。 */
-function minimapStyleOf(barBox: ViewRect | null, edge: WindowEdge): CSSProperties {
+function minimapStyleOf(barBox: PixelRect | null, edge: WindowEdge): CSSProperties {
   if (barBox === null) {
     return NOT_PLACED_YET;
   }

@@ -7,16 +7,16 @@ import type { PlaceMenu } from './popup-menu.tsx';
 /** 一条贴着的窗口边。贴左右两边的竖着摆。 */
 export type WindowEdge = 'top' | 'bottom' | 'left' | 'right';
 
-/** 一块矩形：左上角和宽高。坐标系由用它的地方定，字段名或注释里写明。 */
-export interface ViewRect {
+/** 一块矩形：左上角和宽高，单位是像素。坐标系由用它的地方定，字段名或注释里写明。 */
+export interface PixelRect {
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
 }
 
-/** 一块的宽高。 */
-export interface ViewSize {
+/** 一块的宽高，单位是像素。 */
+export interface PixelSize {
   readonly width: number;
   readonly height: number;
 }
@@ -43,10 +43,10 @@ function clamp(value: number, min: number, max: number): number {
  */
 export function popoverPlacement(input: {
   readonly edge: WindowEdge;
-  readonly bar: ViewRect;
-  readonly anchor: ViewRect;
-  readonly popup: ViewSize;
-  readonly screen: ViewSize;
+  readonly bar: PixelRect;
+  readonly anchor: PixelRect;
+  readonly popup: PixelSize;
+  readonly screen: PixelSize;
 }): { readonly x: number; readonly y: number } {
   const { edge, bar, anchor, popup, screen } = input;
   const maxX = screen.width - popup.width - POPOVER_SCREEN_MARGIN;
@@ -69,7 +69,7 @@ export function popoverPlacement(input: {
   };
 }
 
-function boxOf(element: Element): ViewRect {
+function boxOf(element: Element): PixelRect {
   const { x, y, width, height } = element.getBoundingClientRect();
   return { x, y, width, height };
 }

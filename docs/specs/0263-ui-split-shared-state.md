@@ -37,15 +37,15 @@
 
 ### 挪进 `@openatelier/ui` 的
 
-| 导出                                                                                                          | 从哪来                                                                  | 为什么进 ui                                                                                              |
-| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `beginPointerDrag`、`isPointerDragging`、`PRIMARY_BUTTON`、`MIDDLE_BUTTON`、`DragHandlers`、`PointerDown`     | `workbench/src/drag/pointer-drag.ts`                                    | 画布、浮岛、设置、按键分发都用的通用手势                                                                 |
-| `MOTION_EASING`、`prefersReducedMotion`                                                                       | `workbench/src/motion.ts`                                               | 外观的一部分（跟 `--oa-ease` 同一条曲线），弹出物的动效要用                                              |
-| `useElementSize`                                                                                              | `workbench/src/canvas/canvas-hooks.ts`                                  | 画布和设置都用                                                                                           |
-| `WindowEdge`、`ViewRect`、`ViewSize`、`isVerticalEdge`、`popoverPlacement`、`placeFromBar`、`playEdgePopover` | 浮岛的 `island-geometry.ts`、`island-motion.ts`、`place-from-island.ts` | 从贴边那一条弹出的东西摆在哪、怎么长出来和缩回去；只认「贴哪条边、那一条和按钮的框」，不认是谁画的那一条 |
-| `usePlacedPopover`、`useShrinkIntoEdge`、`usePopoverPresence`、`PopoverPresence`                              | 浮岛的 `use-island-popover.ts`、`use-island-presence.ts`                | 同上，React 里的开关                                                                                     |
+| 导出                                                                                                            | 从哪来                                                                  | 为什么进 ui                                                                                              |
+| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `beginPointerDrag`、`isPointerDragging`、`PRIMARY_BUTTON`、`MIDDLE_BUTTON`、`DragHandlers`、`PointerDown`       | `workbench/src/drag/pointer-drag.ts`                                    | 画布、浮岛、设置、按键分发都用的通用手势                                                                 |
+| `MOTION_EASING`、`prefersReducedMotion`                                                                         | `workbench/src/motion.ts`                                               | 外观的一部分（跟 `--oa-ease` 同一条曲线），弹出物的动效要用                                              |
+| `useElementSize`                                                                                                | `workbench/src/canvas/canvas-hooks.ts`                                  | 画布和设置都用                                                                                           |
+| `WindowEdge`、`PixelRect`、`PixelSize`、`isVerticalEdge`、`popoverPlacement`、`placeFromBar`、`playEdgePopover` | 浮岛的 `island-geometry.ts`、`island-motion.ts`、`place-from-island.ts` | 从贴边那一条弹出的东西摆在哪、怎么长出来和缩回去；只认「贴哪条边、那一条和按钮的框」，不认是谁画的那一条 |
+| `usePlacedPopover`、`useShrinkIntoEdge`、`usePopoverPresence`、`PopoverPresence`                                | 浮岛的 `use-island-popover.ts`、`use-island-presence.ts`                | 同上，React 里的开关                                                                                     |
 
-名字一律改成中性的（不带「浮岛」），也不用 `Box`、`Edge` 这类太泛、以后容易跟组件撞名的名字。菜单的 `growFromEdge` 跟着改成 `WindowEdge`；`useElementSize` 回只读的 `ViewSize`。「减少动态效果」的媒体查询不导出，测试里打开它用 `@openatelier/testkit/dom` 的 `preferReducedMotion`。这些进了 ui 就是插件接口的一部分：只加不改，改了要涨插件接口级别。
+名字一律改成中性的（不带「浮岛」），也不用 `Box`、`Edge` 这类太泛、以后容易跟组件撞名的名字。菜单的 `growFromEdge` 跟着改成 `WindowEdge`；`useElementSize` 回只读的 `PixelSize`。「减少动态效果」的媒体查询不导出，测试里打开它用 `@openatelier/testkit/dom` 的 `preferReducedMotion`。这些进了 ui 就是插件接口的一部分：只加不改，改了要涨插件接口级别。
 
 页面一侧的插件接口级别跟着从 2 涨到 3（`minLevel` 不动，还认第 2 级的插件）。`packages/sdk/src/plugin-api.ts` 的注释补一条：两次发版之间不管合进几份追加，那一侧只涨一次。涨了以后从这里打包的插件写的是第 3 级，只装得上认第 3 级的软件。
 

@@ -1,4 +1,4 @@
-import { type ViewRect, Icon } from '@openatelier/ui';
+import { type PixelRect, Icon } from '@openatelier/ui';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useOverlays, type OverlayState } from './overlay-store.ts';
 import styles from './overlay.module.css';
@@ -13,7 +13,7 @@ const BOTTOM_OFFSET_VAR = '--toast-bottom';
 const HALF = 2;
 
 /** 这一列提示停在底部正中时占的那一块（视口坐标）：按此刻这一列的宽高算。 */
-function bottomBoxOf(column: HTMLElement): ViewRect {
+function bottomBoxOf(column: HTMLElement): PixelRect {
   const { width, height } = column.getBoundingClientRect();
   const offset = Number.parseFloat(getComputedStyle(column).getPropertyValue(BOTTOM_OFFSET_VAR));
   return {
@@ -24,7 +24,7 @@ function bottomBoxOf(column: HTMLElement): ViewRect {
   };
 }
 
-function boxesOverlap(first: ViewRect, second: ViewRect): boolean {
+function boxesOverlap(first: PixelRect, second: PixelRect): boolean {
   const isApartHorizontally =
     first.x + first.width <= second.x || second.x + second.width <= first.x;
   const isApartVertically =

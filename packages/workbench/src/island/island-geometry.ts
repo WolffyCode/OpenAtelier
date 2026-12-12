@@ -1,5 +1,5 @@
 // 浮岛停在哪的几何（需求 0195）：停在四条边中的一条上，沿着边停在任意位置；只算数，不碰 DOM，单独测。
-import { isVerticalEdge, type ViewRect, type WindowEdge } from '@openatelier/ui';
+import { isVerticalEdge, type PixelRect, type WindowEdge } from '@openatelier/ui';
 import { NO_INSETS, type Insets } from '../overlay/overlay-store.ts';
 
 /**
@@ -67,7 +67,7 @@ export function islandBoxOf(
   placement: IslandPlacement,
   island: IslandSize,
   area: IslandArea,
-): ViewRect {
+): PixelRect {
   const ratio = clamp(placement.ratio, MIN_RATIO, MAX_RATIO);
   const start = startOf(placement.edge, area);
   if (isVerticalEdge(placement.edge)) {

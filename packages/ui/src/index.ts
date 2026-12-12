@@ -11,8 +11,8 @@ export {
   placeFromBar,
   playEdgePopover,
   popoverPlacement,
-  type ViewRect,
-  type ViewSize,
+  type PixelRect,
+  type PixelSize,
   type WindowEdge,
 } from './edge-popover.ts';
 export { RenderErrorBoundary, type RenderErrorBoundaryProps } from './error-boundary.tsx';
