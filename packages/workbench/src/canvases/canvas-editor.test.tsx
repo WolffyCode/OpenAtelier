@@ -189,7 +189,7 @@ describe('可选图标', () => {
     expect(CANVAS_ICONS).toEqual(expect.arrayContaining(['house', 'git-branch']));
   });
 
-  test('旧画布存的图标不在库里（V40）：照样打开面板、一个都不选中，图标方块画默认图标，不报错', async () => {
+  test('旧画布存的图标不在库里（V40）：照样打开面板、一个都不选中，图标方块画默认图标，不报错；只改名字时旧图标还在', async () => {
     const runtime = await renderCanvases();
     await addCanvas(runtime, { name: '旧画布', icon: OLD_ICON });
     await openEditPanelFor('旧画布', '重命名…');
@@ -201,6 +201,14 @@ describe('可选图标', () => {
       });
     expect(checked).toEqual([]);
     expect(document.querySelector(`[data-missing-icon="${OLD_ICON}"]`)).not.toBeNull();
+    // 只改名字：旧图标原样存回去，不被换成库里的第一个
+    await userEvent.fill(nameBox, '旧画布改名');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => canvasNamesOf(runtime)).toContain('旧画布改名');
+    const renamed = runtime.canvasList
+      .getState()
+      .canvases.find((canvas) => canvas.name === '旧画布改名');
+    expect(renamed?.icon).toBe(OLD_ICON);
   });
 });
 

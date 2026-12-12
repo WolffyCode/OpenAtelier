@@ -1,15 +1,13 @@
 import type { CardState, TabState } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
-import { cardColorValue, Icon, type IconVariant, useDisplayText, useText } from '@openatelier/ui';
+import { cardColorValue, Icon, useDisplayText, useText } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useZoomTier } from '../canvas/zoom-tier.ts';
 import { messages } from '../messages.ts';
 import styles from './card-summary.module.css';
 import { useTabCardType, useTabDisplay } from '../component-host/tab-display.ts';
-
-// 画在彩色方块上的用方块版甲图标（图标规范第 3 节）
-const TILE_ICON: IconVariant = 'tile';
+import { TILE_ICON } from '../icon-variants.ts';
 
 // 图标按屏幕大小画（样式里乘「1 / 缩放」），交给 Icon 的这个数只定线条粗细：取大图标那一档
 const SUMMARY_ICON_SIZE = 28;

@@ -4,7 +4,6 @@ import {
   type PixelRect,
   type DragHandlers,
   Icon,
-  type IconVariant,
   isVerticalEdge,
   joinClassNames,
   MOTION_EASING,
@@ -42,9 +41,7 @@ import { saveIslandPlacement } from './island-prefs.ts';
 import { IslandUpdateButton } from './island-update-button.tsx';
 import { isUpdateButtonShown, useIslandUpdate, type IslandUpdate } from './use-island-update.ts';
 import styles from './island.module.css';
-
-// 浮在画布上的外壳用完整版甲图标（图标规范第 3 节）
-const SHELL_ICON: IconVariant = 'full';
+import { SHELL_ICON } from '../icon-variants.ts';
 
 const TOOLBAR_ROLE = 'toolbar';
 const BUTTON_TYPE = 'button';

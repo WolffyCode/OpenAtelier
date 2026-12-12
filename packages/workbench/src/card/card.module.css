@@ -238,9 +238,11 @@
   background: color-mix(in srgb, var(--oa-on-tile) 6%, transparent);
   color: var(--oa-icon-hi);
 }
-/* 顶部栏右边的按钮（联动、新增页签、放大、⋯、关上）用甲简化版的次要色，悬停照图标按钮变亮 */
-.header > button,
-.header > span > button {
+/* 顶部栏右边的那组按钮（联动、新增页签、放大、⋯、关上）：外面这层不占位置，只用来认；甲简化版的次要色，悬停照图标按钮变亮 */
+.headerButtons {
+  display: contents;
+}
+.headerButtons button {
   color: var(--oa-icon-dim);
 }
 .tabInsertion {

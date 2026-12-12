@@ -66,6 +66,7 @@ const ADDED_NAMES = [
   'puzzle',
 ];
 const DEFAULT_NAME = 'square';
+const PROTOTYPE_NAME = 'toString';
 const FULL: IconVariant = 'full';
 const TILE: IconVariant = 'tile';
 const BUG = 'bug';
@@ -96,7 +97,7 @@ describe('甲图标', () => {
     expect(hasIcon('plus')).toBe(true);
     expect(hasIcon(MISSING_NAME)).toBe(false);
     // 原型链上的名字不算图标
-    expect(hasIcon('toString')).toBe(false);
+    expect(hasIcon(PROTOTYPE_NAME)).toBe(false);
   });
 
   test('认识的名字写在 data-icon 上；不认识的画默认的圆角方块，在 data-missing-icon 上标出名字、不报错', () => {
@@ -114,6 +115,19 @@ describe('甲图标', () => {
     expect(unknown?.getAttribute('width')).toBe('24');
     const defaultPath = square?.querySelector('path')?.getAttribute('d');
     expect(unknown?.querySelector('path')?.getAttribute('d')).toBe(defaultPath);
+  });
+
+  test('原型链上的名字（toString）也按不认识的画：画默认图标，不是一个空的 svg', () => {
+    const container = renderForTest(
+      <>
+        <Icon name={PROTOTYPE_NAME} />
+        <Icon name={DEFAULT_NAME} />
+      </>,
+    );
+    const [prototypeName, square] = container.querySelectorAll('svg');
+    expect(prototypeName?.getAttribute('data-missing-icon')).toBe(PROTOTYPE_NAME);
+    const defaultPath = square?.querySelector('path')?.getAttribute('d');
+    expect(prototypeName?.querySelector('path')?.getAttribute('d')).toBe(defaultPath);
   });
 
   test('每个名字三种画法都画得出来，至少有一条路径', () => {

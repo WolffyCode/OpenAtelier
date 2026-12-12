@@ -4,7 +4,6 @@ import {
   cardColorValue,
   Icon,
   IconButton,
-  type IconVariant,
   joinClassNames,
   KeyCap,
   subtleScrollbar,
@@ -16,9 +15,7 @@ import { messages } from '../messages.ts';
 import { useSettingsTabBadge, useSettingsTabs } from './settings-hooks.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import styles from './settings.module.css';
-
-// 画在彩色方块上的用方块版甲图标（图标规范第 3 节）
-const TILE_ICON: IconVariant = 'tile';
+import { TILE_ICON } from '../icon-variants.ts';
 
 const PLAIN_BUTTON = 'button';
 const IMAGE_ROLE = 'img';

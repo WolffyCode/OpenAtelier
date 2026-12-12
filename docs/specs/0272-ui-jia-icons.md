@@ -52,10 +52,12 @@
 // @openatelier/ui
 type IconVariant = 'flat' | 'full' | 'tile'
 Icon(props: { name: string; size?: number; variant?: IconVariant }): ReactNode
+//   先问 hasIcon：toString 这类原型链上的名字按不认识的画
 //   variant 不写是简化版；svg 上 data-icon=<名字>，不认识的 data-missing-icon=<名字>、画默认图标
 hasIcon(name: string): boolean            // 照旧
 IconDefs(): ReactNode                     // 完整版和带数字的框要的渐变、遮罩；外壳在页面根上挂一份
-IconFrame(props: { kind: 'cards' | 'stacked' | 'minimap'; count?: number; isLit?: boolean }): ReactNode
+type IconFrameKind = 'cards' | 'stacked' | 'minimap'
+IconFrame(props: { kind: IconFrameKind; count?: number; isLit?: boolean }): ReactNode
 
 // @openatelier/sdk：可以不给的颜色令牌（OPTIONAL_THEME_COLOR_NAMES）新加 icon-* 31 个；
 // 简化版的 icon-dim、icon-hi 两套主题各给各的；别的 29 个画在外壳和彩色小卡上、跟明暗无关，
@@ -106,10 +108,10 @@ IconFrame(props: { kind: 'cards' | 'stacked' | 'minimap'; count?: number; isLit?
 
 软件里正在用、甲定稿 46 个里没有的：`alert`（提示条、存储提示、页签问题、联动）、`undo`（恢复默认、恢复名字）、`trash`（删画布）、`minus`（字号步进）、`minimize`（卡片还原）、`arrow-right`（联动的边缘指示）、`locate`（联动定位）、`pointer`（联动挑卡）、`download`（插件页的步骤；原来这个名字不在表里、画的是方框）、`puzzle`（插件卡的默认图标）。照甲的同一套分层画（以简化版为主），并排截图交维护者看过。
 
-### 范围（维护者定）
+### 范围
 
 - **这一份做**：`Icon` 的三种画法、`IconDefs`、带数字的框（卡片、叠着、小地图三种，浮岛上用）；现在的浮岛按钮换完整版 14，卡数、叠着、小地图换成带数字的框；画布方块换方块版的白线，底色照旧；空白页签和设置左栏、缩小时卡片摘要的彩色方块换方块版；别处一律简化版。
-- **留给侧边栏那几份**：侧边栏的样子和截图；缩放框（缩放现在还是「100%」文字）；画布方块的彩色小卡（要等画布有了自己的颜色）；圆点的星芒、提示点。
+- **留给侧边栏那几份（U11、U12）**：侧边栏的样子和截图；缩放框（缩放现在还是「100%」文字）；画布方块的彩色小卡（要等画布有了自己的颜色）；圆点的星芒、提示点（U11 用到时再加，这一份不留没人用的代码）。
 - **验收 V20 在这一份只验浮岛按钮和宫格**，侧边栏的截图挪到侧边栏那一份。
 
 ### 插件接口级别

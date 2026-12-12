@@ -1,9 +1,7 @@
-import { Icon, type IconVariant } from '@openatelier/ui';
+import { Icon } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import styles from './canvas-tile.module.css';
-
-// 画在彩色方块上的用方块版甲图标（图标规范第 3 节）
-const TILE_ICON: IconVariant = 'tile';
+import { TILE_ICON } from '../icon-variants.ts';
 
 const TILE_ICON_SIZE = 12;
 

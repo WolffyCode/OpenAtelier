@@ -1,7 +1,6 @@
 import type { AppUpdateSignal } from '@openatelier/client-core';
 import {
   Icon,
-  type IconVariant,
   joinClassNames,
   MOTION_EASING,
   type PopoverPresence,
@@ -12,9 +11,7 @@ import {
 import { useEffect, useLayoutEffect, type ReactNode, type RefObject } from 'react';
 import { updateMessages } from '../app-update/update-text.ts';
 import styles from './island.module.css';
-
-// 浮在画布上的外壳用完整版甲图标（图标规范第 3 节）
-const SHELL_ICON: IconVariant = 'full';
+import { SHELL_ICON } from '../icon-variants.ts';
 
 const PLAIN_BUTTON = 'button';
 const UPDATE_ICON = 'download';

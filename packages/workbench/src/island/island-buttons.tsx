@@ -1,12 +1,5 @@
 import { formatMessage } from '@openatelier/sdk';
-import {
-  Icon,
-  type IconVariant,
-  joinClassNames,
-  useModelState,
-  useText,
-  withShortcutLabel,
-} from '@openatelier/ui';
+import { Icon, joinClassNames, useModelState, useText, withShortcutLabel } from '@openatelier/ui';
 import type { ReactNode, Ref } from 'react';
 import { CanvasTile } from '../canvases/canvas-tile.tsx';
 import { messages } from '../messages.ts';
@@ -15,9 +8,7 @@ import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 import styles from './island.module.css';
-
-// 浮在画布上的外壳用完整版甲图标（图标规范第 3 节）
-const SHELL_ICON: IconVariant = 'full';
+import { SHELL_ICON } from '../icon-variants.ts';
 
 const PLAIN_BUTTON = 'button';
 const SETTINGS_ICON = 'gear';

@@ -100,7 +100,8 @@ export function Icon(props: {
 }): ReactNode {
   const size = props.size ?? DEFAULT_ICON_SIZE;
   const variant = props.variant ?? 'flat';
-  const glyph = GLYPHS[props.name];
+  // 先问 hasIcon：toString、constructor 这类原型链上的名字不算认识的图标
+  const glyph = hasIcon(props.name) ? GLYPHS[props.name] : undefined;
   const unit = GRID_SIZE / size;
   const isSolidGear = props.name === 'gear' && variant === 'full';
   const nameAttribute =
@@ -267,7 +268,7 @@ export function IconDefs(): ReactNode {
 }
 
 /** 带数字的框的种类：卡片、n 张叠着、小地图（图标规范第 6 节）。缩放框跟侧边栏的画布工具段一起做。 */
-type IconFrameKind = 'cards' | 'stacked' | 'minimap';
+export type IconFrameKind = 'cards' | 'stacked' | 'minimap';
 
 // 数字过 99 写「99+」
 const MAX_SHOWN_COUNT = 99;

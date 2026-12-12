@@ -1,6 +1,6 @@
 import { stackedCardIds, type CanvasState } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
-import { Icon, IconFrame, type IconVariant, joinClassNames, useText } from '@openatelier/ui';
+import { Icon, IconFrame, joinClassNames, useText } from '@openatelier/ui';
 import { useContext, useMemo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useArrangeCards } from '../canvas/arrange-cards.ts';
@@ -14,13 +14,13 @@ import { useOverlays } from '../overlay/overlay-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { IslandSlotContext } from './island-slot.ts';
 import styles from './island.module.css';
-
-// 浮在画布上的外壳用完整版甲图标（图标规范第 3 节）
-const SHELL_ICON: IconVariant = 'full';
+import { SHELL_ICON } from '../icon-variants.ts';
 
 // 浮岛按钮是外壳，用完整版甲图标 14（图标规范第 3 节）；卡数、叠着、小地图是带数字的框
 const ITEM_ICON_SIZE = 14;
 const FIND_ICON = 'search';
+// 卡数那格是一张带数字的图：读屏读出「n 张卡」
+const IMAGE_ROLE = 'img';
 const CARDS_FRAME = 'cards';
 const STACKED_FRAME = 'stacked';
 const MINIMAP_FRAME = 'minimap';
@@ -101,7 +101,13 @@ export function CanvasIslandControls(props: { readonly state: CanvasState }): Re
     <>
       <FindCardsButton />
       <span className={styles.separator} />
-      <span className={styles.item} title={cardCount} aria-label={cardCount} data-card-count>
+      <span
+        className={styles.item}
+        role={IMAGE_ROLE}
+        title={cardCount}
+        aria-label={cardCount}
+        data-card-count
+      >
         <IconFrame kind={CARDS_FRAME} count={state.cards.length} />
       </span>
       <ZoomMenuButton className={joinClassNames(styles.item, styles.zoom)} />

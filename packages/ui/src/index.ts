@@ -22,6 +22,7 @@ export {
   Icon,
   IconDefs,
   IconFrame,
+  type IconFrameKind,
   type IconVariant,
 } from './icons.tsx';
 export { MOTION_EASING, prefersReducedMotion } from './motion.ts';

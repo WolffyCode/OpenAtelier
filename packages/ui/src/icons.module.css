@@ -99,7 +99,8 @@
     brightness(1.08);
 }
 .frame[data-lit='true'] {
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--oa-info) 75%, transparent)) brightness(1.05);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--oa-icon-lit) 75%, transparent))
+    brightness(1.05);
 }
 .frame svg {
   position: absolute;

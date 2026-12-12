@@ -1,14 +1,12 @@
 import type { CardTypeDefinition, TabId } from '@openatelier/sdk';
-import { cardColorValue, Icon, type IconVariant, useDisplayText, useText } from '@openatelier/ui';
+import { cardColorValue, Icon, useDisplayText, useText } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { useCardTypes } from '../runtime-hooks.ts';
 import styles from './blank-tab.module.css';
 import { useCardActions } from './card-actions.ts';
 import { GoInstallPluginsButton } from './go-install-plugins.tsx';
-
-// 画在彩色方块上的用方块版甲图标（图标规范第 3 节）
-const TILE_ICON: IconVariant = 'tile';
+import { TILE_ICON } from '../icon-variants.ts';
 
 const TILE_ICON_SIZE = 26;
 const PLAIN_BUTTON = 'button';
