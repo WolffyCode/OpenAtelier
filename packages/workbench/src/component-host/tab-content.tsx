@@ -15,6 +15,8 @@ import {
 } from '@openatelier/ui';
 import { createElement, useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
+import { withSettingsOrSafeMode } from '../safe-mode/safe-mode-control.ts';
+import { useSafeModeStore } from '../safe-mode/safe-mode-store.ts';
 import { useShellService } from '../shell-service.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import styles from './tab-content.module.css';
@@ -77,11 +79,14 @@ function NotInstalledNotice(props: { readonly content: NotInstalled }): ReactNod
   const text = useText(messages);
   const display = useDisplayText();
   const settingsEntry = useShellService(settingsEntryContract);
+  const safeMode = useSafeModeStore();
   const { reportFailure } = useShellService(notificationsContract);
   const plugin = display(content.pluginName);
   const title = content.isUninstalled ? text.pluginNeededUninstalled : text.pluginNeeded;
   const install = (): void => {
-    settingsEntry.installPlugin(content.pluginId).catch(reportFailure);
+    withSettingsOrSafeMode(settingsEntry, safeMode, (entry) => {
+      entry.installPlugin(content.pluginId).catch(reportFailure);
+    });
   };
   return (
     <Notice title={formatMessage(title, { plugin })}>
@@ -94,15 +99,18 @@ function NotInstalledNotice(props: { readonly content: NotInstalled }): ReactNod
   );
 }
 
-// 「看详情」：打开到这个插件在「插件」页签里的详情
+// 「看详情」：打开到这个插件在「插件」页签里的详情；设置起不来时开安全模式页（0283 复审）
 function DetailsButton(props: { readonly pluginId: string }): ReactNode {
   const text = useText(messages);
   const settingsEntry = useShellService(settingsEntryContract);
+  const safeMode = useSafeModeStore();
   const { reportFailure } = useShellService(notificationsContract);
   return (
     <Button
       onClick={() => {
-        settingsEntry.openPluginDetail(props.pluginId).catch(reportFailure);
+        withSettingsOrSafeMode(settingsEntry, safeMode, (entry) => {
+          entry.openPluginDetail(props.pluginId).catch(reportFailure);
+        });
       }}
     >
       {text.pluginDetails}

@@ -81,7 +81,7 @@
 
 ### 读设置入口的钩子
 
-`useIsSettingsOpen`、`useSettingsEntryBadge` 先看门面的 `status()`：不是 online 就回默认值（没开、没有角标），订 `onStatus`，提供方来了再订它的变化。工作台别处读设置开没开的也一样（一审 M1）：链接提示（`links/open-feedback.tsx`）读用 `isSettingsOpenNow`、订用 `subscribeSettingsOpen`；浮岛齿轮跟 ⌘, 一样走 `toggleSettingsOrSafeMode`，设置入口不在时开安全模式页（齿轮不算键盘开的，不把光标放进搜索框）。「先回到画布」的操作（切画布、新建画布、开更新面板、浮岛的返回按钮）关设置用 `closeSettingsIfOpen`：设置入口不在或者没开就什么都不做（复审 R1）。
+`useIsSettingsOpen`、`useSettingsEntryBadge` 先看门面的 `status()`：不是 online 就回默认值（没开、没有角标），订 `onStatus`，提供方来了再订它的变化。工作台别处读设置开没开的也一样（一审 M1）：链接提示（`links/open-feedback.tsx`）读用 `isSettingsOpenNow`、订用 `subscribeSettingsOpen`；浮岛齿轮跟 ⌘, 一样走 `toggleSettingsOrSafeMode`，设置入口不在时开安全模式页（齿轮不算键盘开的，不把光标放进搜索框）。「先回到画布」的操作（切画布、新建画布、开更新面板、浮岛的返回按钮）关设置用 `closeSettingsIfOpen`：设置入口不在或者没开就什么都不做（复审 R1）。要经设置做的插件操作（空画布和空宫格的「去装插件」、组件占位的「安装」「看详情」）走 `withSettingsOrSafeMode`，跟 ⌘, 一样：设置入口不在时开安全模式页（设置起不来时插件的事只能在那里处理），不调门面、不从点击处理里抛（复审后主对话定）。
 
 ### 测试 host 带种子
 
@@ -108,8 +108,8 @@
 ## 验收记录
 
 - 检查：`pnpm check:quick` 全量 15 项全过；Chromium 端到端全量 213 条全过，0 条 `skip`、0 条重试。
-- 条数（`vitest list`）：单测 3243 → 3253（一审后 3248 → 3252，复审后 3253）；端到端（`playwright test --list`）213 → 213。两边都没有 `skip`。
-  - 复审后新加 1 条：设置入口不在时从浮岛的画布列表切画布照常（`settings-entry-late.test.tsx`，R1，做过变异）。
+- 条数（`vitest list`）：单测 3243 → 3254（一审后 3248 → 3252，复审后 3254）；端到端（`playwright test --list`）213 → 213。两边都没有 `skip`。
+  - 复审后新加 2 条（`settings-entry-late.test.tsx`，都做过变异）：设置入口不在时从浮岛的画布列表切画布照常（R1）；点「去装插件」开安全模式页、不抛。
   - 一审后新加 4 条：设置入口晚到时工作台照样画、齿轮开安全模式页（`settings-entry-late.test.tsx`，M1）；面板层有人时截下画布的键（`window-layers.test.tsx`，S2）；带种子的 host 接不列它的假市场、重起后还在，不带种子的对照组被移除（`ui-system-plugins.test.ts`，S3）；页面侧契约的方法不写 `allow`（`kernel-contracts.test.ts`，S5）。M1、S2 做过变异：去掉对应的改动就挂；S3 带了不带种子的对照组，证明这条路确实会删。
   - 新加：诊断码表 2 条（`packages/ui/src/diagnostic-text.test.ts`，其中「每个码都有一句话」那条从设置的 `plugin-messages.test.ts` 挪来）、读设置入口的钩子 1 条、内核门面 2 条（`kernel-facades.test.ts`）、测试 host 带种子 1 条（`ui-system-plugins.test.ts`）。
   - 改了期望的：组件占位第二行的字（`tab-body.test.tsx`，见上面「诊断码文案」）；内核契约表加上两个新的页面侧门面（`kernel-contracts.test.ts`）；装设置缺服务时日志只写 `config`（外观改经门面，不再要 `appearance`）。

@@ -54,3 +54,10 @@ test('设置入口不在：从浮岛的画布列表切画布照常，不先在�
     .click();
   await expect.poll(() => runtime.canvasList.getState().activeCanvasId).toBe(first);
 });
+
+test('设置入口不在：点空画布上的「去装插件」开安全模式页，不抛（0283 复审）', async () => {
+  const { runtime } = await startWithLateSettingsEntry();
+  await renderWorkbench({ runtime });
+  await page.getByRole('button', { name: '去装插件' }).click();
+  await expect.element(page.getByRole('dialog', { name: '安全模式' })).toBeVisible();
+});
