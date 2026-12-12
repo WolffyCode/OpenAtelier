@@ -123,8 +123,8 @@ plan ──┬──────────────────────
   - 进 `publish` 环境，只挂 `OA_INDEX_SIGNING_KEY`；`--ignore-scripts` 装依赖；`GH_TOKEN` 只读。
   - 每个种子：这次签了包（`signed-plugin-<id>` 里有包）就用它；「不用发」或者这次不构建，取总清单里没撤回的最新版（`readPublishedPlugins`），下载、按 GitHub 附件的 `digest` 核 sha256；再核它的接口级别落在这版软件的范围里，不兼容就失败，不悄悄退到更旧的。`plan` 判了 `build`、却没有它的签名产物（签名作业挂了），失败。
   - 写 `seeds.json`、签成 `seeds.sig`，跟包一起传成产物 `seeds`。
-- **`build`**：`needs: [plan, seeds]`，`if: ${{ !cancelled() && needs.plan.outputs.app-decision == 'publish' && needs.seeds.result == 'success' }}`（不加 `!cancelled()`，上游有跳过的就会把它一起跳过）。下载 `seeds` 产物，`package:app --seeds <目录>`。别的插件签名失败只挡那个插件，不挡软件；种子插件签名失败才挡。
-- **`publish`**：`if` 改成 `!cancelled() && needs.build.result == 'success' && needs.plan.outputs.is-publishing == 'true'`。`build` 的上游有跳过的（没插件要发时 `sign-plugin`），不写 `!cancelled()` 它会被一起跳过，软件就发不出去。
+- **`build`**：`needs: [plan, seeds]`，`if: ${{ !cancelled() && needs.plan.result == 'success' && needs.seeds.result == 'success' && needs.plan.outputs.app-decision == 'publish' }}`（不加 `!cancelled()`，上游有跳过的就会把它一起跳过；加了就把每个直接上游的结果写全）。下载 `seeds` 产物，`package:app --seeds <目录>`。别的插件签名失败只挡那个插件，不挡软件；种子插件签名失败才挡。
+- **`publish`**（开工后跟维护者定）：`if` 改成 `!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.plan.outputs.is-publishing == 'true'`。`build` 的上游有跳过的（没插件要发时 `sign-plugin`），不写 `!cancelled()` 它会被一起跳过，软件就发不出去；写了就得把每个直接上游的结果写全，`build` 失败、被跳过时不发半成品。`publish-beta.test.ts` 照 GitHub 的意思判这几个 `if:`，核「上游失败、跳过时谁跑谁不跑」，并核写了 `!cancelled()` 的 job 把直接上游都写进了条件（`seeds` 等 `sign-plugin`、`index` 等插件那几个 job 是有意只等跑完）。
 - `publish-beta.test.ts` 钉着结构，一起改。
 
 ### 撤回
