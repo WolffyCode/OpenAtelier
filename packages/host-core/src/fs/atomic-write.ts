@@ -55,9 +55,12 @@ export async function writeFileAtomically(
       await file.writeFile(write.text);
       await file.chmod(write.mode);
       await file.sync();
-    } finally {
-      await file.close();
+    } catch (error) {
+      // 前面一步已经失败：close 再失败也抛前面那一步的错，不然 close 的错会盖掉真正的原因（盘满、没权限）
+      await file.close().catch(() => undefined);
+      throw error;
     }
+    await file.close();
     const shouldReplace = write.shouldReplace === undefined || (await write.shouldReplace());
     if (shouldReplace) {
       await files.rename(temporary, path);
