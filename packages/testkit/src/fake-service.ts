@@ -268,7 +268,7 @@ class FakeServiceSide<Contract extends ServiceContract> {
 }
 
 /**
- * 建一个假后台服务：给契约和它的实现（跟 host 上 `ctx.remote.provide` 写的是同一种），返回跟 `ctx.hosts.proxy(契约)`
+ * 建一个假后台服务：给契约和它的实现（跟内核服务交给 host 服务表 `RemoteHub.provide`、插件后台部分 `ctx.services.provide` 的是同一种），返回跟 `ctx.hosts.proxy(契约)`
  * 同样用的代理。入参、出参、订阅参数、开场和增量都照契约校验；调用方的取消信号传给实现。浏览器和 Node 里都能用。
  */
 export function createFakeService<Contract extends ServiceContract>(

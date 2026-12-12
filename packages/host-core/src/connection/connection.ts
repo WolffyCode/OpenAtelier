@@ -107,7 +107,7 @@ function helloProtocolOf(value: unknown): { readonly protocol: unknown } | undef
 }
 
 /**
- * 一条客户端连接：握手、心跳租约、把请求交给 `ctx.remote`、管这条连接上的订阅、发帧时守积压上限。
+ * 一条客户端连接：握手、心跳租约、把请求交给 host 的服务表（`RemoteHub`）、管这条连接上的订阅、发帧时守积压上限。
  * 握手照内部引擎的 `handleHello`：先按协议范围选协议号，再查凭据；`hello` 之前收到别的帧就断开。
  */
 export class Connection {
