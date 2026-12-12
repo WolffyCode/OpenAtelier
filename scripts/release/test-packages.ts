@@ -94,6 +94,19 @@ function testAppNameOf(version: string): string {
 }
 
 /**
+ * 测试包带不带插件包（需求 0268）：带就给种子目录；`without` 是空壳版；`before-seeds` 是 0268 以前的检出，它的 `package:app`
+ * 还没有这个开关，什么都不传。
+ */
+export type TestPackageSeeds = { readonly directory: string } | 'without' | 'before-seeds';
+
+function seedsArgumentsOf(seeds: TestPackageSeeds): string[] {
+  if (seeds === 'before-seeds') {
+    return [];
+  }
+  return seeds === 'without' ? ['--without-seeds'] : ['--seeds', seeds.directory];
+}
+
+/**
  * 在 `repository` 这个检出里照正式流程打一个测试包（`--test`），用 `keys` 签；不冒烟（这里接着就跑端到端）。
  * @throws 打包失败、打好的包不在该在的地方时
  */
@@ -102,6 +115,7 @@ export function packageTestApp(input: {
   readonly keys: TestKeys;
   readonly version: string;
   readonly out: string;
+  readonly seeds: TestPackageSeeds;
 }): TestPackage {
   const { keys } = input;
   const result = join(input.out, RESULT_FILE);
@@ -123,6 +137,7 @@ export function packageTestApp(input: {
       '--result',
       result,
       '--skip-smoke',
+      ...seedsArgumentsOf(input.seeds),
     ],
     // package:app 里要调 git 读提交号：在别的检出里跑时，钩子带进来的 GIT_DIR 这几个会让它读成真实仓库的
     { cwd: input.repository, stdio: 'inherit', env: environmentWithout(GIT_LOCATION_VARIABLES) },
@@ -213,6 +228,7 @@ function buildCachedBeta(repository: string, directory: string): void {
       keys,
       version: CACHED_BETA.version,
       out: join(work, 'build'),
+      seeds: 'before-seeds',
     });
     execFileSync('ditto', [
       built.app,

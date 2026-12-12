@@ -333,11 +333,16 @@ describe('本机 host 的启动器', () => {
 
 describe('交给 host 的更新变量（需求 0225）', () => {
   const PROBE_ENTRY = fileURLToPath(new URL('testing/update-env-probe-host.ts', import.meta.url));
-  const seenSchema = z.object({ context: z.string().nullable(), proxy: z.string().nullable() });
+  const seenSchema = z.object({
+    context: z.string().nullable(),
+    proxy: z.string().nullable(),
+    seeds: z.string().nullable(),
+  });
   // 登录 shell 里留着的旧值：启动器不能让它们漏给 host
   const STALE = {
     OPENATELIER_UPDATE_CONTEXT: '{"stale":true}',
     OPENATELIER_UPDATE_PROXY: 'http://stale-proxy.invalid:1',
+    OPENATELIER_SEEDS_DIRECTORY: '/stale/plugins',
   };
   const CONTEXT = {
     indexPublicKey: 'cHVibGljLWtleQ==',
@@ -351,6 +356,7 @@ describe('交给 host 的更新变量（需求 0225）', () => {
   /** 用假 host 起一次，看它拿到的两个更新变量。 */
   async function variablesSeenBy(
     appUpdate: LocalHostOptions['appUpdate'],
+    seedsDirectory?: string,
   ): Promise<z.output<typeof seenSchema>> {
     const paths = await temporaryRoot();
     const probeFile = join(paths.userHome, 'probe.json');
@@ -358,6 +364,7 @@ describe('交给 host 的更新变量（需求 0225）', () => {
       home: paths.home,
       appVersion: LAUNCHER_VERSION,
       appUpdate,
+      seedsDirectory,
       command: {
         executable: process.execPath,
         args: [PROBE_ENTRY],
@@ -373,7 +380,7 @@ describe('交给 host 的更新变量（需求 0225）', () => {
     '主进程判了直连：host 拿不到登录 shell 里留着的旧代理',
     async () => {
       const seen = await variablesSeenBy({ context: CONTEXT, proxy: undefined });
-      expect(seen).toEqual({ context: JSON.stringify(CONTEXT), proxy: null });
+      expect(seen).toEqual({ context: JSON.stringify(CONTEXT), proxy: null, seeds: null });
     },
     LAUNCHER_TEST_TIMEOUT_MS,
   );
@@ -390,7 +397,19 @@ describe('交给 host 的更新变量（需求 0225）', () => {
   test(
     '没给更新（开发版、ad-hoc 签的包）：继承来的旧上下文、旧代理都不给 host',
     async () => {
-      expect(await variablesSeenBy(undefined)).toEqual({ context: null, proxy: null });
+      expect(await variablesSeenBy(undefined)).toEqual({ context: null, proxy: null, seeds: null });
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '打包的应用给了种子目录（需求 0268）：交给 host 这一个；没给时继承来的旧值不漏给 host（上面几条）',
+    async () => {
+      const seen = await variablesSeenBy(
+        undefined,
+        '/Applications/A.app/Contents/Resources/app/plugins',
+      );
+      expect(seen.seeds).toBe('/Applications/A.app/Contents/Resources/app/plugins');
     },
     LAUNCHER_TEST_TIMEOUT_MS,
   );

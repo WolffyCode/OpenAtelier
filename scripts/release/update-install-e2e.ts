@@ -380,6 +380,7 @@ async function run(): Promise<void> {
       keys,
       version: OLD_VERSION,
       out: join(root, 'build-old'),
+      seeds: 'without',
     }).app;
     step(`打测试包 ${NEW_VERSION}`);
     const newApp = packageTestApp({
@@ -387,6 +388,7 @@ async function run(): Promise<void> {
       keys,
       version: NEW_VERSION,
       out: join(root, 'build-new'),
+      seeds: 'without',
     }).app;
     const cached = cachedBetaPackage(repository);
     step(`用缓存里 ${cached.version} 那套钥匙打测试包 ${NEW_BETA_VERSION}`);
@@ -395,6 +397,7 @@ async function run(): Promise<void> {
       keys: cached.keys,
       version: NEW_BETA_VERSION,
       out: join(root, 'build-new-beta'),
+      seeds: 'without',
     });
 
     const world = makeWorld(root, 'install', oldApp);

@@ -33,16 +33,16 @@ git push origin major/app@0
 ## 打包
 
 ```sh
-pnpm package:app
+pnpm package:app --without-seeds
 ```
 
-本机和发布流水线跑的是同一条命令（`scripts/release/package-app.ts`），依次做：
+本机和发布流水线跑的是同一条命令（`scripts/release/package-app.ts`）。安装包带不带插件包（需求 0268）没有默认，二选一：`--seeds <目录>`（发布流水线 `seeds` 作业交来的种子目录）或 `--without-seeds`（空壳版：本机打的、测试包）；都没给就报错，免得正式包漏带也照样打出来。ad-hoc 签的包没有清单公钥，只能 `--without-seeds`。依次做：
 
-1. 构建页面，写出 `app.json`（给了证书就把 `signing.json` 的公开部分一起写进去）；
+1. 构建页面，写出 `app.json`（给了证书就把 `signing.json` 的公开部分一起写进去）；带种子时核种子清单是这一版的、签名文件在、每个包的字节数和 sha256 跟清单一样，只把清单、签名和列的包拷进 `Contents/Resources/app/plugins/`（只拷字节，不跑插件代码）；
 2. 把 host 和 Mac 客户端的主进程各打成 JS（`scripts/release/bundles.ts`）：装好的应用里没有仓库，插件不编进 host，都从插件仓装（需求 0242）；
 3. electron-builder 只出应用目录、不签名，用仓库里装好的 Electron；
 4. 签名（见下）；
-5. 打包检查：主进程里的测试开关正式包没有、测试包有（`apps/desktop/src/test-hooks.ts`，正式构建打主进程时整个换成空的）；`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`、`CFBundleIconFile` 指到的 `.icns` 在包里而且是这个通道的那份（见下面的软件图标）；Electron 开关 `runAsNode` 开着（Mac 客户端靠它用同一个程序起 host）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；
+5. 打包检查：主进程里的测试开关正式包没有、测试包有（`apps/desktop/src/test-hooks.ts`，正式构建打主进程时整个换成空的）；`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`、`CFBundleIconFile` 指到的 `.icns` 在包里而且是这个通道的那份（见下面的软件图标）；Electron 开关 `runAsNode` 开着（Mac 客户端靠它用同一个程序起 host）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；带种子的用 `app.json` 的清单公钥照 host 的核法读得出种子清单、列的包都在，`--without-seeds` 打的没有 `plugins/`；
 6. 用 `ditto` 打 zip，不带资源分叉和扩展属性，核一遍里面没有 `__MACOSX`；
 7. 无窗口冒烟：用临时数据目录打开打好的应用（窗口不显示、不进程序坞），等 host 起好、插件都装上，再让它退出，确认这个包里起的进程都停了；没过就删掉 zip；
 8. 打印版本、zip 的大小和 sha256。

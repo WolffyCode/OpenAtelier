@@ -56,7 +56,13 @@ function parseJson(bytes: Buffer): unknown {
   }
 }
 
-async function readSeeds(options: BundledSeedsOptions): Promise<SeedsReading> {
+/**
+ * 读一个种子目录的种子清单、用 `publicKey` 核签名、核格式（host 启动装种子、打包检查都用这一份，核法只在这里）。
+ * 读不出、签名不对、格式不对都不抛，回原因。
+ */
+export async function readSeedsIn(
+  options: Pick<BundledSeedsOptions, 'directory' | 'publicKey'>,
+): Promise<SeedsReading> {
   let seedsBytes: Buffer;
   let signatureBytes: Buffer;
   try {
@@ -91,7 +97,7 @@ export class BundledSeeds implements BundledPlacer {
 
   /** 核过签名的种子清单；第一次调时读，之后都是这一份。 */
   read(): Promise<SeedsReading> {
-    this.reading ??= readSeeds(this.options);
+    this.reading ??= readSeedsIn(this.options);
     return this.reading;
   }
 

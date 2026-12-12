@@ -21,6 +21,11 @@ export function packagedHostScriptIn(resources: string): string {
   return join(resources, PACKAGED_APP_DIRECTORY, 'host', 'host.js');
 }
 
+/** Resources 目录下安装包带的插件包（需求 0268）：`seeds.json`、`seeds.sig` 和各插件包。 */
+export function packagedSeedsIn(resources: string): string {
+  return join(resources, PACKAGED_APP_DIRECTORY, 'plugins');
+}
+
 /** Resources 目录下的换包脚本（需求 0226）：主进程装更新时把它拷到包外再跑。 */
 export function swapScriptIn(resources: string): string {
   return join(resources, 'update', 'swap.sh');

@@ -217,6 +217,7 @@ async function run(): Promise<void> {
       keys,
       version: APP_VERSION,
       out: join(root, 'build'),
+      seeds: 'without',
     });
     step('两个 demo 用这套钥匙签好，发到假插件市场');
     const market = await publishDemos(root, readFileSync(keys.indexKeyFile, 'utf8'));
