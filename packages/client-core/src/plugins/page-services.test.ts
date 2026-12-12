@@ -9,6 +9,7 @@ import {
 import type { PagePluginContext, RulePlugin } from '@openatelier/sdk';
 import { Context } from 'cordis';
 import { describe, expect, test } from 'vitest';
+import { testRegistrationsOf } from '@openatelier/protocol/testing';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
 import { PageServices } from './page-services.ts';
 
@@ -34,17 +35,11 @@ const providerEntry: RegistryEntry = {
   origin: 'local',
   page: {
     parts: ['host'],
-    registrations: {
-      components: [],
-      cardTypes: [],
+    registrations: testRegistrationsOf({
       services: [
         { name: ECHO, version: '1.2', side: 'host', title: ECHO, contract: ECHO_DESCRIPTION },
       ],
-      extensionPoints: [],
-      extensions: {},
-      commands: [],
-      themes: [],
-    },
+    }),
     activation: [],
     inject: [],
     imports: {},

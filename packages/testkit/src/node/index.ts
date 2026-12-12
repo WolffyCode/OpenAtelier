@@ -10,6 +10,7 @@ export { type FakeAppBundleInput, writeFakeAppBundle } from './fake-app-bundle.t
 export { fillDirectory } from './fill-directory.ts';
 export {
   DEMO_CARD_V2,
+  DEMO_CARD_PAGE_CRASH,
   DEMO_CARD_V3,
   DEMO_SERVICE_V2,
   DEMO_SERVICE_V3,

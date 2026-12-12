@@ -13,6 +13,7 @@ import {
   testAvailablePlugin,
   testLatestPlugin,
   testMarketPlugin,
+  testRegistrationsOf,
 } from '@openatelier/protocol/testing';
 import { PLUGIN_API_LEVELS, type AppInfo, type Context } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
@@ -70,15 +71,10 @@ export function testRegistryEntryOf(spec: TestPluginSpec): RegistryEntry {
     origin: 'local',
     page: {
       parts: [...(spec.parts ?? ['page'])],
-      registrations: {
+      registrations: testRegistrationsOf({
         components: (spec.components ?? []).map((type) => ({ type })),
         cardTypes: [...(spec.cardTypes ?? [])],
-        services: [],
-        extensionPoints: [],
-        extensions: {},
-        commands: [],
-        themes: [],
-      },
+      }),
       activation: (spec.components ?? []).map(componentCondition),
       inject: [],
       imports: {},

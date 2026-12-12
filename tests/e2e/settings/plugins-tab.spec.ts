@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connectHost } from '@openatelier/testkit/e2e';
 import {
+  DEMO_CARD_PAGE_CRASH,
   packPluginFixture,
   PLUGIN_SOURCES,
   removePluginHome,
@@ -29,18 +30,8 @@ import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
 
 const GREETER: PlacedPluginRequest = { source: PLUGIN_SOURCES.greeterNew, version: '0.1.0-beta' };
 const GREETER_NAME = '悄悄说';
-// 演示卡的前端部分在页面里一起就抛错：页面报起不来，host 把它停用。打包时也要跑一遍 apply 记登记（在 Node 里，没有 document），
-// 那时照常
-const CARD_CRASHES: PlacedPluginRequest = {
-  ...CARD_V1,
-  overlay: {
-    'src/client/index.ts': (original) =>
-      original.replace(
-        'export function apply(ctx: PagePluginContext): void {',
-        "export function apply(ctx: PagePluginContext): void {\n  if ('document' in globalThis) {\n    throw new Error('演示卡测试：起不来');\n  }",
-      ),
-  },
-};
+// 演示卡的前端部分一起就抛错：页面报起不来，host 把它停用
+const CARD_CRASHES: PlacedPluginRequest = { ...CARD_V1, overlay: DEMO_CARD_PAGE_CRASH };
 
 test.describe.configure({ timeout: TEST_TIMEOUT_MS });
 

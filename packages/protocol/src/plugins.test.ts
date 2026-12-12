@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { testRegistrationsOf } from './testing/product-manifest.ts';
 import { pluginsContract, registryChangesSchema, registryEntrySchema } from './plugins.ts';
 
 const demoCard = {
@@ -9,15 +10,7 @@ const demoCard = {
   origin: 'market',
   page: {
     parts: ['page'],
-    registrations: {
-      components: [{ type: 'openatelier.demo-card/card' }],
-      cardTypes: [],
-      services: [],
-      extensionPoints: [],
-      extensions: {},
-      commands: [],
-      themes: [],
-    },
+    registrations: testRegistrationsOf({ components: [{ type: 'openatelier.demo-card/card' }] }),
     activation: ['component:openatelier.demo-card/card'],
     inject: [],
     imports: { react: ['useState'] },
