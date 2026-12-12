@@ -558,6 +558,7 @@ async function seedsOf(input: {
   readonly store: FakeReleaseStore;
   readonly plan: ReleasePlan;
   readonly signedDirectoryOf: (id: string) => string;
+  readonly isEveryPluginSigned?: boolean;
 }) {
   const out = newDirectory();
   const seeds = await writeReleaseSeeds({
@@ -566,6 +567,7 @@ async function seedsOf(input: {
     withdrawals: [],
     publicKey: key.publicKey,
     privateKeyPem: key.privateKeyPem,
+    isEveryPluginSigned: input.isEveryPluginSigned ?? true,
     out,
   });
   return { seeds, out };
@@ -581,6 +583,10 @@ describe('〔流水线〕安装包带的插件包（需求 0268）', () => {
       expect(first.seeds).toEqual([SERVICE]);
       const firstSigned = await buildAndSign(repository, first);
       const fresh = await seedsOf({ store, plan: first, signedDirectoryOf: firstSigned });
+      // 别的插件没签成：插件一个都不会发，这次签的种子带不得（一审 S4）
+      await expect(
+        seedsOf({ store, plan: first, signedDirectoryOf: firstSigned, isEveryPluginSigned: false }),
+      ).rejects.toThrow('插件一个都不会发');
       expect(fresh.seeds).toMatchObject({
         format: 1,
         app: first.app.version,

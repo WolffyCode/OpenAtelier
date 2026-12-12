@@ -240,8 +240,9 @@ describe('发布开关', () => {
     expect(job('build').if).toBe(
       "!cancelled() && needs.plan.result == 'success' && needs.seeds.result == 'success' && needs.plan.outputs.app-decision == 'publish'",
     );
+    expect(job('publish').needs).toEqual(['plan', 'build', 'publish-plugins']);
     expect(job('publish').if).toBe(
-      "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.plan.outputs.is-publishing == 'true'",
+      "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && contains(fromJSON('[\"success\", \"skipped\"]'), needs.publish-plugins.result) && needs.plan.outputs.is-publishing == 'true'",
     );
     expect(job('publish').environment).toBeUndefined();
   });
@@ -510,6 +511,7 @@ describe('安装包带的插件包（需求 0268）', () => {
       env: {
         GH_TOKEN: '${{ github.token }}',
         [PIPELINE_ENV.planSha256]: '${{ needs.plan.outputs.plan-sha256 }}',
+        [PIPELINE_ENV.signPluginResult]: '${{ needs.sign-plugin.result }}',
         [SIGNING_SECRETS.indexKey]: `\${{ secrets.${SIGNING_SECRETS.indexKey} }}`,
       },
     });
@@ -531,37 +533,65 @@ interface RunState {
 }
 
 const NEEDS_TERM = /^needs\.([\w-]+)\.(?:result|outputs\.([\w-]+)) (==|!=) '([^']*)'$/;
+const CONTAINS_TERM = /^contains\(fromJSON\('(\[[^']*\])'\), needs\.([\w-]+)\.result\)$/;
+const STATUS_FUNCTION = /\b(?:success|failure|always|cancelled)\(\)/;
+
+function directNeedsOf(name: string): readonly string[] {
+  const { needs } = job(name);
+  return typeof needs === 'string' ? [needs] : (needs ?? []);
+}
+
+// 一项：`!cancelled()`（这里不判整次运行被取消）、`contains(fromJSON('[…]'), needs.<job>.result)`、`needs.<job>.… ==|!= '值'`
+function termHolds(term: string, state: RunState): boolean {
+  if (term === '!cancelled()') {
+    return true;
+  }
+  const contains = CONTAINS_TERM.exec(term);
+  if (contains !== null) {
+    const [, list = '[]', upstream = ''] = contains;
+    const allowed: unknown = JSON.parse(list);
+    return Array.isArray(allowed) && allowed.includes(state.results[upstream]);
+  }
+  const match = NEEDS_TERM.exec(term);
+  if (match === null) {
+    throw new Error(`认不出的条件：${term}`);
+  }
+  const [, upstream = '', output, operator, expected] = match;
+  const actual =
+    output === undefined ? state.results[upstream] : state.outputs[`${upstream}.${output}`];
+  return operator === '==' ? actual === expected : actual !== expected;
+}
 
 /**
- * 照 GitHub 的意思判一个 job 的 `if:`：只认这几个 job 用的写法（`!cancelled()` 和 `needs.<job>.result|outputs.<名> ==|!= '值'`
- * 用 `&&` 连起来），别的写法直接报错，免得改了条件这里悄悄判错。
+ * 照 GitHub 的规则判一个 job 跑不跑：`if:` 里没写状态函数（`success()`、`failure()`、`always()`、`cancelled()`、
+ * `!cancelled()`）时等于前面加了 `success() &&`，直接上游有一个不是 success 就不跑（0268 一审 S2）；再按 `&&` 连起来的每一项判。
+ * 只认这几个 job 用的写法，别的写法直接报错，免得改了条件这里悄悄判错。
  */
-function runsWhen(condition: string, state: RunState): boolean {
-  return condition.split(' && ').every((term) => {
-    if (term === '!cancelled()') {
-      return true;
-    }
-    const match = NEEDS_TERM.exec(term);
-    if (match === null) {
-      throw new Error(`认不出的条件：${term}`);
-    }
-    const [, upstream = '', output, operator, expected] = match;
-    const actual =
-      output === undefined ? state.results[upstream] : state.outputs[`${upstream}.${output}`];
-    return operator === '==' ? actual === expected : actual !== expected;
-  });
+function runsWhen(name: string, state: RunState): boolean {
+  const condition = job(name).if ?? '';
+  const isImplicitSuccess = !STATUS_FUNCTION.test(condition);
+  const hasUpstreamNotSucceeded = directNeedsOf(name).some(
+    (upstream) => state.results[upstream] !== 'success',
+  );
+  if (isImplicitSuccess && hasUpstreamNotSucceeded) {
+    return false;
+  }
+  return condition === '' || condition.split(' && ').every((term) => termHolds(term, state));
 }
 
 describe('上游失败、跳过时谁跑谁不跑（需求 0268）', () => {
   const OUTPUTS = {
     'plan.app-decision': 'publish',
     'plan.is-publishing': 'true',
+    'plan.plugins': '["openatelier.canvas"]',
   };
   const ALL_GOOD: Readonly<Record<string, JobResult>> = {
     plan: 'success',
+    'build-plugin': 'success',
     'sign-plugin': 'success',
     seeds: 'success',
     build: 'success',
+    'publish-plugins': 'success',
   };
   function runs(name: string, results: Partial<Record<string, JobResult>>): boolean {
     const merged = Object.fromEntries(
@@ -569,11 +599,15 @@ describe('上游失败、跳过时谁跑谁不跑（需求 0268）', () => {
         (entry): entry is [string, JobResult] => entry[1] !== undefined,
       ),
     );
-    return runsWhen(job(name).if ?? '', { results: merged, outputs: OUTPUTS });
+    return runsWhen(name, { results: merged, outputs: OUTPUTS });
   }
 
-  test('没插件要发（sign-plugin 跳过）：seeds、build、publish 照样跑', () => {
-    const results = { 'sign-plugin': 'skipped' } as const;
+  test('没插件要发（插件那几个 job 都跳过）：seeds、build、publish 照样跑', () => {
+    const results = {
+      'build-plugin': 'skipped',
+      'sign-plugin': 'skipped',
+      'publish-plugins': 'skipped',
+    } as const;
     expect(['seeds', 'build', 'publish'].map((name) => runs(name, results))).toEqual([
       true,
       true,
@@ -596,6 +630,18 @@ describe('上游失败、跳过时谁跑谁不跑（需求 0268）', () => {
     for (const name of ['seeds', 'build', 'publish']) {
       expect(runs(name, { plan: 'failure' })).toBe(false);
     }
+  });
+
+  test('没写状态函数的 job：直接上游跳过、失败，它跟着不跑（GitHub 隐含的 success()，一审 S2）', () => {
+    expect(runs('publish-plugins', {})).toBe(true);
+    expect(runs('publish-plugins', { 'sign-plugin': 'skipped' })).toBe(false);
+    expect(runs('publish-plugins', { 'sign-plugin': 'failure' })).toBe(false);
+  });
+
+  test('publish 等插件发完：发插件失败就不发软件；跳过（没插件要发、不发布）照发（一审 S4）', () => {
+    expect(runs('publish', { 'publish-plugins': 'failure' })).toBe(false);
+    expect(runs('publish', { 'publish-plugins': 'cancelled' })).toBe(false);
+    expect(runs('publish', { 'publish-plugins': 'skipped' })).toBe(true);
   });
 
   test('别的插件签名挂了（sign-plugin 失败）：seeds 照样跑，由它看种子插件有没有签名产物', () => {

@@ -42,6 +42,11 @@ export interface SeedsInput {
   readonly publicKey: string;
   /** 清单私钥（PKCS#8 PEM）：签种子清单。 */
   readonly privateKeyPem: string;
+  /**
+   * 这次要签的插件都签成了（签名 job 成了或者没跑）。有一个没签成，发插件那一步一个都不发，种子带这次签的版本就会是一个不在任何
+   * release 里的版本（一审 S4），这时失败。
+   */
+  readonly isEveryPluginSigned: boolean;
   /** 写到哪个目录（种子清单、签名、各插件包）。 */
   readonly out: string;
 }
@@ -77,6 +82,11 @@ async function signedThisTime(input: SeedsInput, id: string): Promise<ChosenSeed
   });
   if (checked === undefined) {
     return undefined;
+  }
+  if (!input.isEveryPluginSigned) {
+    throw new Error(
+      `这次有插件没签成，插件一个都不会发：${id} 这次签的这一版发不出去，安装包不能带它`,
+    );
   }
   const manifest = productManifestSchema.parse(JSON.parse(checked.manifestBytes.toString('utf8')));
   return { manifest, name: basename(checked.file), bytes: readFileSync(checked.file) };
@@ -157,7 +167,8 @@ export async function writeSeedsDirectory(input: {
 /**
  * 定种子、写包、写并签种子清单（plan 里的 `seeds` 一个个来）：这次签了包的用它；这次没构建、或者构建以后「不用发」的，取总清单
  * 里没撤回的最新版。回种子清单。
- * @throws 签名 job 没交产物、总清单里没有能用的版本、不是系统插件、接口级别不兼容、下载失败、签好的核不过时
+ * @throws 签名 job 没交产物、种子是这次签的而别的插件没签成、总清单里没有能用的版本、不是系统插件、接口级别不兼容、下载失败、
+ *   签好的核不过时
  */
 export async function writeReleaseSeeds(input: SeedsInput): Promise<Seeds> {
   // 总清单的插件只在有种子要取它时读一次（要下每个插件的产物清单）

@@ -9,8 +9,10 @@ import { readablePackagingError } from '../plugins/self-check.ts';
 import { ghReleaseStore } from './github-releases.ts';
 import {
   indexPublicKey,
+  PIPELINE_ENV,
   releaseRepository,
   REPOSITORY_ROOT,
+  requireEnvironment,
   runStep,
   takeEnvironment,
 } from './pipeline-environment.ts';
@@ -19,6 +21,9 @@ import { readWithdrawals } from './release-index.ts';
 import { readPassedReleasePlan } from './release-plan.ts';
 import { writeReleaseSeeds } from './release-seeds.ts';
 import { SIGNING_SECRETS } from './signing-keys.ts';
+
+/** 签名 job 这两种结果算「这次要签的都签成了」：成了，或者没插件要发、整个跳过。 */
+const SIGNED_OR_NOT_RUN: ReadonlySet<string> = new Set(['success', 'skipped']);
 
 await runStep('定安装包带的插件', async () => {
   const privateKeyPem = takeEnvironment(SIGNING_SECRETS.indexKey);
@@ -40,6 +45,7 @@ await runStep('定安装包带的插件', async () => {
       withdrawals: readWithdrawals(REPOSITORY_ROOT),
       publicKey: indexPublicKey(),
       privateKeyPem,
+      isEveryPluginSigned: SIGNED_OR_NOT_RUN.has(requireEnvironment(PIPELINE_ENV.signPluginResult)),
       out: resolve(values.out),
     });
     const ids = seeds.plugins.map(({ id, version }) => `${id} ${version}`);

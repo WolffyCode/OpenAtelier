@@ -28,6 +28,11 @@ export const PIPELINE_ENV = {
   planSha256: 'OA_PLAN_SHA256',
   /** 软件 build job 输出的打包结果 `result.json` 的 sha256（需求 0247）。 */
   appResultSha256: 'OA_APP_RESULT_SHA256',
+  /**
+   * 插件签名那一步的结果（`success`、`failure`、`skipped`……，需求 0268 一审 S4）：有一个没签成，插件这次一个都不发，种子就不能
+   * 带这次签的版本。
+   */
+  signPluginResult: 'OA_SIGN_PLUGIN_RESULT',
 } as const;
 
 /**
