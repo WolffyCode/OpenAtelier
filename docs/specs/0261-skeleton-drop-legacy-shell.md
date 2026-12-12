@@ -122,7 +122,7 @@
 - [ ] V5：README 写清 `related-src/` 的规矩，0253「以后」那一条原处改了；文档（D7）跟代码一致。
 - [ ] V6：`pnpm check:quick` 过；全量单测过；Chromium 端到端全套过；`pnpm test:desktop` 过；`pnpm test:plugin-package` 过。
 - [ ] V7：演示插件照旧：建演示卡、回声、徽章、「界面插件」页签那几条端到端过。
-- [ ] V8：0 个插件时页面起得来；正式构建的页面共享模块比改之前小，量到的数写进验收记录（改之前：`dist/` 共 3111804 字节，其中 `shared/openatelier__ui.js` 237915 字节，`shared/chunks/` 134 个文件 2008043 字节，全部 JS 压缩后 992113 字节）。
+- [ ] V8：0 个插件时页面起得来；正式构建的页面共享模块比改之前小，量到的数写进验收记录（改之前在 c70a199e 上量：`dist/` 共 3115077 字节，其中 `shared/openatelier__ui.js` 237915 字节，`shared/chunks/` 131 个文件 2008043 字节，`shared/`、`assets/` 里的 JS 合起来压缩后 992113 字节）。
 
 ## 验收记录
 

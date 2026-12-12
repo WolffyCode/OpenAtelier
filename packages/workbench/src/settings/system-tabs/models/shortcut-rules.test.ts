@@ -133,7 +133,7 @@ describe('跟别处撞上时归谁', () => {
     ]);
     expect(overlaps(fullScreen, overrides)).toEqual([
       { kind: 'blocks-inside', key: 'Meta+F', place: 'agent对话树', other: '搜索' },
-      { kind: 'blocks-inside', key: 'Meta+F', place: '文件选择器', other: '搜索' },
+      { kind: 'blocks-inside', key: 'Meta+F', place: '看板', other: '搜索' },
       { kind: 'duplicate', key: 'Meta+F', place: '外壳', other: '在设置里搜索' },
     ]);
   });
