@@ -108,7 +108,8 @@ export async function storeCandidateOf(
 /**
  * 读插件仓里装着、启用的插件（当前那一版），加载前逐个核文件、身份和接口级别。`installed.json` 内容坏了时当什么都
  * 没装（插件仓自己的规矩），核不过的跳过、放进 `problems`。系统插件文件坏了、留着上一个的，经状态机换回上一个（设计第 10.2 节，
- * 需求 0260），再核换回的那一版。仓库插件不在插件仓里，由开发入口另交。
+ * 需求 0260），再核换回的那一版。`shadowed` 里的（开发版里被同 id 的仓库插件顶替的）不读、不核、不换回：这次本来就不加载它。
+ * 仓库插件不在插件仓里，由开发入口另交。
  * @throws 读盘出错时（插件仓原样抛出的系统错误）；host 启动时插件仓已经读不出就不调这里，这次不登记插件仓里的插件
  *   （见 `preparePluginStore`）
  */
@@ -118,14 +119,15 @@ export async function readStoreCandidates(
     readonly expectation: StoreExpectation;
     readonly dataLocators: PluginDataLocators;
   },
-  at: string,
+  reading: { readonly at: string; readonly shadowed: ReadonlySet<PluginId> },
 ): Promise<{ candidates: PluginCandidate[]; problems: LoadProblem[] }> {
   const { store, expectation, dataLocators } = pluginStore;
+  const { at } = reading;
   const { state } = await store.read();
   const candidates: PluginCandidate[] = [];
   const problems: LoadProblem[] = [];
   for (const [id, plugin] of Object.entries(state.plugins)) {
-    if (!plugin.isEnabled) {
+    if (!plugin.isEnabled || reading.shadowed.has(id)) {
       continue;
     }
     const { kind, origin } = plugin;

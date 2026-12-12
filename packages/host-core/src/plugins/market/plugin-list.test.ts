@@ -46,6 +46,7 @@ function viewOf(changes: Partial<PluginView> = {}): PluginView {
     manifest: CARD_V2.manifest,
     latest: null,
     hasUpdate: false,
+    isShadowedByRepo: false,
     activation: 'active',
     world: [demoService(), CARD_V2],
     ...changes,
@@ -126,6 +127,24 @@ describe('插件列表的一条（需求 0254 A13）', () => {
     );
   });
 
+  test('开发版里被仓库插件顶替（需求 0260，设计第 14.4、14.6 节）：shadowed、shadowedBy repo；不当成文件坏了，停用着的、记着没核过的也一样', () => {
+    const tampered = {
+      id: CARD,
+      version: '0.2.0-beta',
+      problem: { code: 'files-tampered' },
+      at: AT,
+    };
+    const shadowed = marketPluginOf(viewOf({ isShadowedByRepo: true }));
+    expect(shadowed).toMatchObject({ state: 'shadowed', shadowedBy: 'repo' });
+    expect(shadowed.problem).toBeUndefined();
+    const disabled = installedCard({ isEnabled: false, disabledReason: 'you' });
+    expect(
+      marketPluginOf(viewOf({ isShadowedByRepo: true, installed: disabled, loadProblem: tampered }))
+        .state,
+    ).toBe('shadowed');
+    expect(marketPluginOf(viewOf())).not.toHaveProperty('shadowedBy');
+  });
+
   test('没装、总清单里有：没有 version，名字和几部分取条目，latest 照给', () => {
     const entry = pluginEntryOf(CARD, '0.2.0-beta', { hasHost: true });
     const latest = {
@@ -143,6 +162,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       entry,
       latest,
       hasUpdate: false,
+      isShadowedByRepo: false,
       world: [],
     });
     expect(plugin).toMatchObject({
@@ -195,6 +215,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       },
       latest: null,
       hasUpdate: false,
+      isShadowedByRepo: false,
       world: [],
     });
     expect(plugin).toMatchObject({

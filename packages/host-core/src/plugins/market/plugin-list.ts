@@ -44,6 +44,8 @@ export interface PluginView {
   readonly withdrawn?: { readonly reason: string; readonly at: string };
   /** 现在用的这一版加载前没核过的原因（插件服务那张表里的，需求 0260）。 */
   readonly loadProblem?: LoadProblem;
+  /** 开发版里被同 id 的仓库插件顶替着：插件仓里这份先不加载（设计第 14.4 节，需求 0260）。 */
+  readonly isShadowedByRepo: boolean;
   readonly activation?: PluginActivation;
   readonly capability?: CapabilityReport;
   readonly operation?: Operation;
@@ -55,16 +57,22 @@ export interface PluginView {
 const WAITING_CODES: readonly string[] = ['service-missing'];
 
 function stateOf(view: PluginView): PluginListState {
-  const { installed, manifest } = view;
+  const { installed } = view;
   if (view.operation?.step.kind === 'swapping') {
     return 'updating';
   }
   if (installed === undefined) {
     return 'running';
   }
-  if (!installed.isEnabled) {
-    return 'disabled';
+  if (view.isShadowedByRepo) {
+    return 'shadowed';
   }
+  return installed.isEnabled ? loadStateOf(view, installed) : 'disabled';
+}
+
+// 装着、启用、没被顶替的这一版能不能跑：加载前没核过（文件坏了、接口级别对不上）、版本目录读不出、要的对不上（等服务、不兼容）
+function loadStateOf(view: PluginView, installed: InstalledPlugin): PluginListState {
+  const { manifest } = view;
   if (view.loadProblem !== undefined) {
     return isDamage(view.loadProblem.problem) ? 'damaged' : 'incompatible';
   }
@@ -240,6 +248,7 @@ export function marketPluginOf(view: PluginView): MarketPlugin {
       hasUpdate: view.hasUpdate,
       withdrawn: view.withdrawn,
       uninstalled: uninstalledFieldOf(view),
+      shadowedBy: view.isShadowedByRepo && view.installed !== undefined ? 'repo' : undefined,
       state: stateOf(view),
       activation: view.activation ?? 'registered',
       operation: operationFieldOf(view.operation),
@@ -304,6 +313,8 @@ export interface PluginListParts {
   readonly runtime: {
     /** 加载前没核过的（插件服务那张表，需求 0260）。 */
     readonly loadProblems: () => readonly LoadProblem[];
+    /** 跑的是仓库插件（开发版里顶替插件仓那份，需求 0260）。 */
+    readonly isShadowedByRepo: (id: PluginId) => boolean;
     readonly activationOf: (id: PluginId) => PluginActivation | undefined;
     readonly capabilityOf: (id: PluginId) => CapabilityReport | undefined;
     /** 注册表、加载前没核过的那张表变了。 */
@@ -431,7 +442,10 @@ export class PluginListSource {
   private runningOf(
     id: PluginId,
     loadProblems: ReadonlyMap<PluginId, LoadProblem>,
-  ): Pick<PluginView, 'loadProblem' | 'activation' | 'capability' | 'operation'> {
+  ): Pick<
+    PluginView,
+    'loadProblem' | 'isShadowedByRepo' | 'activation' | 'capability' | 'operation'
+  > {
     const { runtime, queue } = this.parts;
     const loadProblem = loadProblems.get(id);
     const activation = runtime.activationOf(id);
@@ -439,6 +453,7 @@ export class PluginListSource {
     const operation = queue.operationOf(id);
     return {
       ...(loadProblem === undefined ? {} : { loadProblem }),
+      isShadowedByRepo: runtime.isShadowedByRepo(id),
       ...(activation === undefined ? {} : { activation }),
       ...(capability === undefined ? {} : { capability }),
       ...(operation === undefined ? {} : { operation }),

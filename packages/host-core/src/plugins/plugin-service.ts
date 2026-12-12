@@ -249,6 +249,10 @@ export class PluginService {
       readonly version: string;
     },
   ): Promise<{ ok: true } | { ok: false; problem: PluginDiagnosticInfo }> {
+    // 开发版里被仓库插件顶替着：插件仓里这份先不加载（设计第 14.4 节 `shadowedBy`），记录照改、跑的还是仓库里那份
+    if (this.isShadowedByRepo(id)) {
+      return { ok: true };
+    }
     const store = this.parts.store;
     if (store === undefined) {
       throw new Error('插件仓这次读不出，不能换上插件仓里的版本');
@@ -272,6 +276,13 @@ export class PluginService {
     this.noteLoadProblem(id, undefined);
     await this.activator.activateIfStartup(id);
     return { ok: true };
+  }
+
+  /**
+   * 这个插件现在跑的是开发入口交来的仓库插件（开发版里，同 id 的插件仓那份被它顶替，插件列表写 `shadowed`，需求 0260）。
+   */
+  isShadowedByRepo(id: PluginId): boolean {
+    return this.installed.get(id)?.candidate.origin === 'repo';
   }
 
   /**

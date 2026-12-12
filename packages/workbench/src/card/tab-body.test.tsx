@@ -394,6 +394,13 @@ describe('组件打不开', () => {
     await expect.element(textbox).toHaveValue(KEPT_TEXT);
   });
 
+  test('开发版里被仓库插件顶替（列表写 shadowed，需求 0260）：照常画仓库里那份，不出「文件被改过」这类占位', async () => {
+    const { host, listed, card, textbox } = await laterNoteWithText();
+    host.listPlugins([{ ...listed, state: 'shadowed' }]);
+    await expect.element(textbox).toHaveValue(KEPT_TEXT);
+    await expect.element(cardLocator(card).getByRole('alert')).not.toBeInTheDocument();
+  });
+
   test('卸载了（需求 0260，验收 35 的页面那半）：「需要插件 <名字>（已卸载）」带「安装」，内容留着；点了发「装」、打开到它的详情和装的那一步；装回来按存着的内容画回来', async () => {
     const { host, pages, runtime, listed, spec, card, textbox } = await laterNoteWithText();
     const open = vi.spyOn(runtime.settings, 'open').mockResolvedValue();

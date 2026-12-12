@@ -502,9 +502,9 @@ function storeExpectationOf(options: HostOptions): StoreExpectation {
 }
 
 /**
- * 这次要登记的插件（需求 0242）：插件仓里装着、启用的，加上开发入口交来的仓库插件；同 id 的仓库插件顶替插件仓那一份。
- * 插件仓里加载前核不过的这次不登记，交给插件服务记着（需求 0260），日志里也记一条。`pluginStore` 不传是插件仓这次读不出
- * （{@link preparePluginStore}），只有仓库插件。
+ * 这次要登记的插件（需求 0242）：插件仓里装着、启用的，加上开发入口交来的仓库插件；同 id 的仓库插件顶替插件仓那一份，被顶替的
+ * 那份这次不读、不核（设计第 14.4 节 `shadowedBy`，需求 0260）。插件仓里加载前核不过的这次不登记，交给插件服务记着（需求 0260），
+ * 日志里也记一条。`pluginStore` 不传是插件仓这次读不出（{@link preparePluginStore}），只有仓库插件。
  */
 async function pluginCandidatesOf(
   logger: Logger,
@@ -512,10 +512,12 @@ async function pluginCandidatesOf(
   startup: { readonly options: HostOptions; readonly at: string },
 ): Promise<{ candidates: PluginCandidate[]; loadProblems: LoadProblem[] }> {
   const { options } = startup;
+  const repoPlugins = options.repoPlugins?.candidates ?? [];
+  const repoIds = new Set(repoPlugins.map(({ id }) => id));
   const storeRead =
     pluginStore === undefined
       ? { candidates: [], problems: [] }
-      : await readStoreCandidates(pluginStore, startup.at);
+      : await readStoreCandidates(pluginStore, { at: startup.at, shadowed: repoIds });
   for (const { id, version, problem } of storeRead.problems) {
     logger.warn(
       '插件仓里的 %s %s 加载前没核过，这次不登记：%s',
@@ -524,14 +526,12 @@ async function pluginCandidatesOf(
       JSON.stringify(problem),
     );
   }
-  const repoPlugins = options.repoPlugins?.candidates ?? [];
   for (const { directory, message } of options.repoPlugins?.failures ?? []) {
     logger.warn('仓库插件 %s 没构建成，这次不登记：%s', directory, message);
   }
-  const repoIds = new Set(repoPlugins.map(({ id }) => id));
   return {
-    candidates: [...storeRead.candidates.filter(({ id }) => !repoIds.has(id)), ...repoPlugins],
-    loadProblems: storeRead.problems.filter(({ id }) => !repoIds.has(id)),
+    candidates: [...storeRead.candidates, ...repoPlugins],
+    loadProblems: storeRead.problems,
   };
 }
 

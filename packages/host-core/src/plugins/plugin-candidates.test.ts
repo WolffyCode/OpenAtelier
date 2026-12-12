@@ -108,7 +108,14 @@ async function storeWith(plugins: readonly Installing[], disabled: readonly stri
 }
 
 function readFrom(store: PluginStore) {
-  return readStoreCandidates({ store, expectation: EXPECTATION, dataLocators: NO_DATA }, AT);
+  return readShadowing(store, new Set());
+}
+
+function readShadowing(store: PluginStore, shadowed: ReadonlySet<string>) {
+  return readStoreCandidates(
+    { store, expectation: EXPECTATION, dataLocators: NO_DATA },
+    { at: AT, shadowed },
+  );
 }
 
 // 版本目录装好就是只读的：先改回能写，模拟有人动过它
@@ -187,6 +194,24 @@ describe('插件仓里的候选（需求 0242）', () => {
         problem: expect.objectContaining({ code: 'api-too-new' }),
       }),
     ]);
+  });
+});
+
+describe('开发版里被仓库插件顶替的（需求 0260，设计第 14.4 节 shadowedBy）', () => {
+  test('不读、不核、不换回：文件坏了也不记没核过；系统插件的 installed.json 不动、坏的那份不进废纸篓', async () => {
+    const service = { id: SYSTEM_ID, kind: 'system', isSigned: true } as const;
+    const { store, trashBin } = await storeWith([
+      { id: 'tester.greeter' },
+      { ...service, version: VERSION },
+      { ...service, version: NEXT_VERSION },
+    ]);
+    await tamper(store, 'tester.greeter');
+    await tamper(store, SYSTEM_ID, NEXT_VERSION);
+    const before = await store.read();
+    const shadowed = new Set(['tester.greeter', SYSTEM_ID]);
+    expect(await readShadowing(store, shadowed)).toEqual({ candidates: [], problems: [] });
+    expect(await store.read()).toEqual(before);
+    expect(await readdir(trashBin)).toEqual([]);
   });
 });
 

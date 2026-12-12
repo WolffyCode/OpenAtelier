@@ -610,6 +610,30 @@ describe('加载前没核过的（需求 0260）', () => {
   });
 });
 
+describe('开发版里被仓库插件顶替的（需求 0260）', () => {
+  test('换上插件仓里那一版（装、更新、启用……）：跑的照旧是仓库里那份，不碰插件仓、不记没核过', async () => {
+    const directory = await scratch();
+    const repoCandidate = {
+      ...(await candidateOf(directory, { id: 'alice.repo', hasPage: true })),
+      origin: 'repo' as const,
+    };
+    const { plugins } = await startPlugins([repoCandidate]);
+    expect(plugins.isShadowedByRepo('alice.repo')).toBe(true);
+    const registryBefore = plugins.registry();
+    // 插件服务这里没有插件仓：真去读就会抛
+    await expect(
+      plugins.useStoreVersion('alice.repo', {
+        kind: 'personal',
+        origin: 'market',
+        version: VERSION,
+      }),
+    ).resolves.toEqual({ ok: true });
+    expect(plugins.registry()).toEqual(registryBefore);
+    expect(plugins.loadProblems()).toEqual([]);
+    expect(plugins.isShadowedByRepo('tester.other')).toBe(false);
+  });
+});
+
 describe('shared.js', () => {
   const pluginConfig = defineConfig({
     category: 'alice.configured',

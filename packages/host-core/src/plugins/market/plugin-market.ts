@@ -57,6 +57,7 @@ export function createPluginMarket(parts: PluginMarketParts): PluginMarket {
     catalog: parts.catalog,
     runtime: {
       loadProblems: () => plugins.loadProblems(),
+      isShadowedByRepo: (id) => plugins.isShadowedByRepo(id),
       activationOf: (id) => plugins.activationOf(id),
       capabilityOf: (id) => plugins.capabilityOf(id),
       onChange: (listener) => {
