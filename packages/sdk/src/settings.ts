@@ -93,25 +93,10 @@ export function defineSettingsTab(definition: SettingsTabDefinition): SettingsTa
   return definition;
 }
 
-/** {@link SettingsService.open} 打开到页签里的哪儿。 */
+/** 从别处打开设置时，打开到页签里的哪儿。 */
 export interface SettingsDestination {
   /** 从起始的卡依次往右开什么；不写、空的就停在页签现在的样子。 */
   readonly path?: readonly SettingsStep[] | undefined;
   /** 交给最后那张卡的 `reveal`；`path` 是空的就交给起始的、有 `reveal` 的每一张。 */
   readonly hints?: JsonValue | undefined;
-}
-
-/** 设置页 `ctx.settings`：从别处打开设置。设置里的卡往右开下一张用 `ctx.open.request`，不用它。 */
-export interface SettingsService {
-  /**
-   * 打开设置到某个页签，再依次往右开；最后那张卡的模型建好（或者建失败）时兑现。走不通的那一步记日志，停在它前面。
-   * @throws（Promise 失败）没有这个页签时
-   */
-  open(tabId: string, destination?: SettingsDestination): Promise<void>;
-}
-
-declare module 'cordis' {
-  interface Context {
-    settings: SettingsService;
-  }
 }

@@ -296,7 +296,6 @@ export {
   type SettingsColumnSpec,
   type SettingsDestination,
   type SettingsSearchItem,
-  type SettingsService,
   type SettingsStep,
   type SettingsTabDefinition,
 } from './settings.ts';

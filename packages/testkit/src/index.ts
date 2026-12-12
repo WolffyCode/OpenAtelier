@@ -1,5 +1,17 @@
-// 页面注册表里的一条（client-core 的测试帮手）：插件自己的测试只能 import testkit，从这里转出去
-export { testRegistryEntryOf } from '@openatelier/client-core/testing';
+// client-core、protocol 的测试帮手：插件自己的测试只能 import testkit，从这里转出去。页面注册表里的一条、假本机 host、连着假 host
+// 的插件市场（设置的「界面插件」页测试用，需求 0269），插件列表和确认卡的样例
+export {
+  connectedPluginMarket,
+  createTestLocalHost,
+  testRegistryEntryOf,
+} from '@openatelier/client-core/testing';
+export {
+  testAvailablePlugin,
+  testConfirmCard,
+  testLatestPlugin,
+  testMarketPlugin,
+  testPluginList,
+} from '@openatelier/protocol/testing';
 export { commandRisksOf } from './command-risks.ts';
 export { installTestPlugins, type TestPlugin, type TestPluginModule } from './test-plugins.ts';
 export { createMemoryConfig, type MemoryConfig, type MemoryConfigUpdate } from './memory-config.ts';

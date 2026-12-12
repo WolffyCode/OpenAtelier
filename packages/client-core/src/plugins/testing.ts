@@ -43,12 +43,14 @@ export interface TestPluginSpec {
   readonly id: string;
   readonly kind?: PluginKind;
   /**
-   * 第 2 版 ctx 里没有、只有内核测试摸的登记表（settingsTabs、open 等）：测试工具把 `apply` 包进
+   * 第 2 版 ctx 里没有、只有内核测试摸的登记表（open 等）：测试工具把 `apply` 包进
    * `ctx.inject` 拿（需求 0252 出入）。第 2 版的成员由加载器替插件声明，不用写。
    */
   readonly inject?: readonly string[];
   readonly components?: readonly string[];
   readonly cardTypes?: Registrations['cardTypes'];
+  /** 清单里写的 `requires`（需求 0269）：要用的服务，系统插件要用内核页面侧的门面时写。不写就是什么都不要。 */
+  readonly requires?: RegistryEntry['page']['requires'];
   /** 有哪几部分，不写只有前端部分；写了 `host` 就是有后台部分，页面触发它时要请 host 带起来。 */
   readonly parts?: readonly ('page' | 'host')[];
   /** 第几代，不写是第 1 代：同一个插件换一代，测换代以后页面怎么跟。 */
@@ -90,6 +92,7 @@ export function testRegistryEntryOf(spec: TestPluginSpec): RegistryEntry {
         { kind: spec.kind === 'system' ? 'system' : undefined },
         { components: (spec.components ?? []).map((type) => ({ type })), extensions: {} },
       ),
+      ...(spec.requires === undefined ? {} : { requires: spec.requires }),
       inject: [],
       imports: {},
     },

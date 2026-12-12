@@ -196,20 +196,6 @@ export {
   type FillBlankTabInput,
   type WorkbenchOptions,
 } from './runtime/workbench-runtime.ts';
-export {
-  SettingsPageService,
-  type SettingsCard,
-  type SettingsColumn,
-  type SettingsOpenEvent,
-  type SettingsPageState,
-} from './settings/settings-page.ts';
-export {
-  SettingsTabRegistryService,
-  type SettingsTabBadge,
-  type SettingsTabBadgeSource,
-  type SettingsTabGroup,
-  type SystemSettingsTab,
-} from './settings/settings-tab-registry.ts';
 export { ShortcutCatalogService } from './shortcuts/shortcut-catalog.ts';
 export type { TabNotice } from './canvas-storage/change-tracker.ts';
 export type { CanvasPersistence } from './canvas-storage/canvas-persistence.ts';
