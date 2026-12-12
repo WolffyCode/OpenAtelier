@@ -27,16 +27,16 @@
 
 ## 验收标准
 
-- [ ] 现有单测、端到端原样过，报改前改后的条数和 `skip` 数。
-- [ ] 内核开了三个页面侧门面，只给系统插件；设置改经它们拿，不再直接用壳子里的服务：
+- [x] 现有单测、端到端原样过，报改前改后的条数和 `skip` 数。
+- [x] 内核开了三个页面侧门面，只给系统插件；设置改经它们拿，不再直接用壳子里的服务：
   - `openatelier.shell/plugin-market`：本机 host 的插件表、确认卡，和往它发操作（包住现有的插件市场服务）；
   - `openatelier.shell/appearance`：主题列表、现在的外观，变了通知；
   - `openatelier.shell/shortcuts`：加全部命令和键的列表，变了通知。
-- [ ] 安全模式页也改经 `openatelier.shell/plugin-market` 门面，跟设置用同一份。
-- [ ] 诊断码「码 → 一句话」的表只在 `packages/ui` 有一份，设置、安全模式页、组件占位都从那里拿；安全模式页起不来的原因写成一句话。
-- [ ] 设置开着、或者面板层有人时，内核按键分发自己在最外面截下画布的键；设置那几层的快捷键照常。`coveredCanvasScope` 删掉。
-- [ ] 读设置入口的钩子（开没开、角标）在提供方不在时给默认值（没开、没有角标），不抛；提供方回来了跟着变。
-- [ ] 测试 host 能带种子目录起（`startTestHost({ seedsDirectory })`）。放界面系统插件包时同时带上这几个包的种子目录：接假市场的 host 不删它们，版本组的 `requiredRoles` 是它们担的角色。种子清单复用发版脚本写的那一份，不另写。
+- [x] 安全模式页也改经 `openatelier.shell/plugin-market` 门面，跟设置用同一份。
+- [x] 诊断码「码 → 一句话」的表只在 `packages/ui` 有一份，设置、安全模式页、组件占位都从那里拿；安全模式页起不来的原因写成一句话。
+- [x] 设置开着、或者面板层有人时，内核按键分发自己在最外面截下画布的键；设置那几层的快捷键照常。`coveredCanvasScope` 删掉。
+- [x] 读设置入口的钩子（开没开、角标）在提供方不在时给默认值（没开、没有角标），不抛；提供方回来了跟着变。
+- [x] 测试 host 能带种子目录起（`startTestHost({ seedsDirectory })`）。放界面系统插件包时同时带上这几个包的种子目录：接假市场的 host 不删它们，版本组的 `requiredRoles` 是它们担的角色。种子清单复用发版脚本写的那一份，不另写。
 
 ## 设计
 
@@ -102,4 +102,8 @@
 
 ## 验收记录
 
-（合并前填）
+- 检查：`pnpm check:quick` 全量 15 项全过；Chromium 端到端全量 213 条全过，0 条 `skip`、0 条重试。
+- 条数（`vitest list`）：单测 3243 → 3248；端到端（`playwright test --list`）213 → 213。两边都没有 `skip`。
+  - 新加：诊断码表 2 条（`packages/ui/src/diagnostic-text.test.ts`，其中「每个码都有一句话」那条从设置的 `plugin-messages.test.ts` 挪来）、读设置入口的钩子 1 条、内核门面 2 条（`kernel-facades.test.ts`）、测试 host 带种子 1 条（`ui-system-plugins.test.ts`）。
+  - 改了期望的：组件占位第二行的字（`tab-body.test.tsx`，见上面「诊断码文案」）；内核契约表加上两个新的页面侧门面（`kernel-contracts.test.ts`）；装设置缺服务时日志只写 `config`（外观改经门面，不再要 `appearance`）。
+- 设置、安全模式页、界面插件页的端到端都原样过，看不出变化。
