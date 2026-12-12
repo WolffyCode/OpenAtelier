@@ -57,7 +57,7 @@ export interface StoragePartition {
   load<Result>(decide: PartitionDecide<Result>): Promise<Result>;
   /**
    * 只在能编辑时用：在核对写入权编号的同一个事务里读出这一份、写回 `decide` 算出的一批。启动清扫这类要知道写没写成的用它。
-   * 写不进去时会话转成只读、等锁。
+   * 写不进去只把错抛出去，会话照旧能编辑、排着的写照常写。
    * @throws（Promise 失败）只读时、写不进去时
    */
   update<Result>(decide: PartitionDecide<Result>): Promise<Result>;
@@ -254,12 +254,8 @@ export class StorageSession {
     if (storage === undefined || this.queue === undefined) {
       throw new Error(`分区 ${name} 现在只读，不能写`);
     }
-    try {
-      return await this.writeDecided(storage, name, decide);
-    } catch (error) {
-      this.giveUpEditing(name);
-      throw error;
-    }
+    // 一个事务没写成只抛出去（复审 RM1）：不停写、不转只读，排着的写照常写；编辑权真被抢走了由写入队列、编辑锁那边办
+    return this.writeDecided(storage, name, decide);
   }
 
   // 在核对写入权编号的同一个事务里读出这个分区、写回主人算出的一批
@@ -274,12 +270,16 @@ export class StorageSession {
     }, this.meta.editorEpoch);
   }
 
-  // 分区读写的事务没写成：照抢编辑权失败的做法停写、转只读、等锁（需求 0281 一审 M1）。不然会话还当自己能编辑，主人
-  // 以为修复写进去了，之后的写会盖掉还没进隔离表的原样记录。`except` 这个分区已经在按只读的读法拿数据，不用再叫它重读
+  // 分区读出时修复没写成：照抢编辑权失败的做法停写、转只读、等锁（需求 0281 一审 M1）。不然会话还当自己能编辑，主人
+  // 以为修复写进去了，之后的写会盖掉还没进隔离表的原样记录。停之前先叫各分区的主人把攒着的交上来、连同排着的一起暂存，
+  // 再拿到编辑权时补回去，不丢（复审 RM1）。`except` 这个分区已经在按只读的读法拿数据，不用再叫它重读
   private giveUpEditing(except: string): void {
     if (this.status.mode !== 'editing') {
       return;
     }
+    // 主人交上来的那一下是同步进队列的，冲刷本身不等：马上就停
+    this.flushListeners.forEach((listener) => void listener());
+    this.queue?.stash();
     this.stopWriting();
     this.becomeReadOnly('other-tab', except);
     this.waitForLock();

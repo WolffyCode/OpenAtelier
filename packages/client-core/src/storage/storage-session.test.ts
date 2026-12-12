@@ -194,7 +194,20 @@ describe('分区', () => {
     const canvasChanges: PartitionChange[] = [];
     session.partition('sidebar').onReload((change) => sidebarChanges.push(change));
     canvas.onReload((change) => canvasChanges.push(change));
-    shared.storage.failWrites('failed', 1);
+    // 停写之前排着的、主人还攒着没交的，都暂存起来（复审 RM1）
+    canvas.write({
+      ...EMPTY_PARTITION_BATCH,
+      put: [{ collection: 'items', key: 'queued', value: 1 }],
+    });
+    canvas.onFlush(() => {
+      canvas.write({
+        ...EMPTY_PARTITION_BATCH,
+        put: [{ collection: 'items', key: 'late', value: 2 }],
+      });
+      return Promise.resolve();
+    });
+    // 两次：读出时写修复的那一次，和交上来以后队列马上冲刷的那一次
+    shared.storage.failWrites('failed', 2);
     const repaired = await canvas.load((snapshot) => ({
       batch: {
         ...EMPTY_PARTITION_BATCH,
@@ -206,6 +219,11 @@ describe('分区', () => {
     expect(repaired).toEqual({ list: [{ key: 'main', group: undefined, value: '坏的' }] });
     expect(session.getStatus()).toEqual({ mode: 'read-only', reason: 'other-tab' });
     expect(errors).toEqual(['分区 canvas 的修复没写回去，转成只读']);
+    const stash =
+      page.platform.storage.status === 'ready'
+        ? page.platform.storage.storage.readStash()
+        : undefined;
+    expect(stash?.batch.put.map(({ key }) => key)).toEqual(['queued', 'late']);
     // 别的分区整个重读；读的这一份已经按只读的读法拿到了，不再叫它
     expect(sidebarChanges).toEqual([{ kind: 'all' }]);
     expect(canvasChanges).toEqual([]);
@@ -222,7 +240,7 @@ describe('分区', () => {
     expect(session.getStatus()).toEqual({ mode: 'read-only', reason: 'other-tab' });
   });
 
-  test('update 只在能编辑时写：只读时抛；写不进去时抛出去、会话转成只读（启动清扫靠它知道没写成）', async () => {
+  test('update 只在能编辑时写：只读时抛；写不进去只抛出去（启动清扫靠它知道没写成），还能编辑，排着的写照样写进去（复审 RM1）', async () => {
     const shared = createShared();
     const session = await open(createMemoryPage(shared));
     const reader = await open(createMemoryPage(shared));
@@ -230,9 +248,15 @@ describe('分区', () => {
       '分区 canvas 现在只读，不能写',
     );
     await expect(session.partition('canvas').update(writeOne)).resolves.toBe(0);
+    session.partition('canvas').write({
+      ...EMPTY_PARTITION_BATCH,
+      put: [{ collection: 'items', key: 'queued', value: 2 }],
+    });
     shared.storage.failWrites('failed', 1);
     await expect(session.partition('canvas').update(writeOne)).rejects.toThrow('测试注入的写失败');
-    expect(session.getStatus()).toEqual({ mode: 'read-only', reason: 'other-tab' });
+    expect(session.getStatus()).toEqual({ mode: 'editing', problem: null });
+    await session.flush();
+    expect(shared.storage.read().records.map(({ key }) => key)).toEqual(['a', 'queued']);
   });
 
   test('存储用不了：只读，分区照样读到空的', async () => {
