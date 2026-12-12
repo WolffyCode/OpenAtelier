@@ -254,7 +254,7 @@ export interface SettingsSetup {
 }
 
 /** 设置插件，照 `setup` 起；起好的那一份交给 `onStart`。 */
-export function settingsPluginOf(
+function settingsPluginOf(
   setup: SettingsSetup,
   onStart: (settings: SettingsRuntime) => void = () => undefined,
 ): TestPagePlugin {

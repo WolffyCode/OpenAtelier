@@ -44,10 +44,10 @@ const revealCommand = {
 } as const;
 
 /** 测试组件做过什么：建过、收到过的 reveal、暂停、恢复、销毁，按先后。 */
-export type Journal = string[];
+type Journal = string[];
 
 /** 起始的列表：没有参数，点一项往右开一层。 */
-export function listComponent(journal: Journal): ComponentDefinition {
+function listComponent(journal: Journal): ComponentDefinition {
   return defineComponent({
     model: defineModel({
       type: 'openatelier.test/list',
@@ -164,7 +164,7 @@ async function readyModel(
  * 假的组件宿主（需求 0269）：设置页只经组件宿主门面挂卡的内容。照组件定义真建模型（testkit 的 createTestModel，`ctx.open` 交回挂的
  * 一方），露没露着、撤掉照句柄转给模型。宿主自己的占位、重试、跟插件表走这些在内核的测试里。
  */
-export function createTestComponents(definitions: readonly ComponentDefinition[]) {
+function createTestComponents(definitions: readonly ComponentDefinition[]) {
   const byId = new Map(definitions.map((definition) => [definition.id, definition]));
   const contents = new Map<TabId, TestContent>();
   const components: SettingsComponents = {

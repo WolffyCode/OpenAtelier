@@ -63,7 +63,7 @@ plugins/settings/
 ├── package.json         依赖 sdk、ui、react；开发依赖 testkit、react-dom（视图测试挂 React 根）
 └── src/client/
     ├── index.ts             apply：用四个系统页签调 startSettings
-    ├── settings-plugin.ts   startSettings：拿门面 → 建页签表和设置页 → 登记组件和系统页签 → 提供 settings-entry → 开关时挂面板层 → 交测试接口
+    ├── settings-plugin.ts   startSettings：拿门面 → 建页签表和设置页 → 登记组件和系统页签 → 提供 settings-entry → 开关时挂面板层
     ├── page/                设置页、面板、卡、导航、搜索、状态条；⌘F 在面板挂着时登记（settings-keys.ts）
     ├── registry/            系统页签表、设置页状态
     ├── system-tabs.ts       四个系统页签；模型在 models/，视图在 views/

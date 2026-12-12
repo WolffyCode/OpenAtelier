@@ -7,7 +7,6 @@ import {
   settingsEntryContract,
   windowContract,
   type PagePluginContext,
-  type SettingsDestination,
 } from '@openatelier/sdk';
 import { componentsContract, overlaysContract, shortcutsContract } from '@openatelier/ui';
 import { settingsEntryOf } from './page/settings-entry-of.ts';
@@ -25,11 +24,6 @@ export type SystemTabsSource = (
   ctx: SystemTabsContext,
   links: SystemSettingsLinks,
 ) => readonly SystemSettingsTab[];
-
-/** 设置交给测试的接口（需求 0284 的 `ctx.testing`）：从别处打开到某个页签、某一处，跟别的插件经设置入口开一样走设置页。 */
-export interface SettingsTestApi {
-  open(tabId: string, destination?: SettingsDestination): Promise<void>;
-}
 
 /**
  * 起设置（需求 0269）：拿内核门面，建页签表和设置页，登记系统页签和它们的组件，提供设置入口，开着时挂进面板层（⌘F 由面板挂着时
@@ -67,7 +61,5 @@ export function startSettings(
     settingsEntryOf({ page, tabs, ui: runtime.ui, market: links.pluginMarket }),
   );
   followPanelLayer(runtime, (render) => ctx.layers.mount(PANEL_LAYER, render));
-  const testApi: SettingsTestApi = { open: (tabId, destination) => page.open(tabId, destination) };
-  ctx.testing?.expose(testApi);
   return runtime;
 }

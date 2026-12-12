@@ -42,6 +42,19 @@ async function withHost(
   }
 }
 
+/** 设置起不来、也没有可退的版本（画布照常）：起 host、页面连上它打开以后做 `work`。 */
+async function withSettingsBroken(page: Page, work: () => Promise<void>): Promise<void> {
+  const plugins = [
+    uiRolePlugin('canvas', V1),
+    uiRolePlugin('settings', V2, { failsWhenQueryHas: '' }),
+  ];
+  await withHost({ plugins, shouldPlaceUiSystemPlugins: false }, async (host) => {
+    await plugLocalHost(page.context(), host);
+    await page.goto('/?fixtures=none');
+    await work();
+  });
+}
+
 function safeModePage(page: Page) {
   return page.getByRole('dialog', { name: '安全模式' });
 }
@@ -90,13 +103,7 @@ test('停用要过内核的确认框、回到上一个版本要过 host 的确�
 test('设置起不来、没有可退的：提示里点「恢复插件…」，安全模式页浮在压暗的画布上，Esc 回画布', async ({
   page,
 }) => {
-  const plugins = [
-    uiRolePlugin('canvas', V1),
-    uiRolePlugin('settings', V2, { failsWhenQueryHas: '' }),
-  ];
-  await withHost({ plugins, shouldPlaceUiSystemPlugins: false }, async (host) => {
-    await plugLocalHost(page.context(), host);
-    await page.goto('/?fixtures=none');
+  await withSettingsBroken(page, async () => {
     await page.getByRole('button', { name: '恢复插件…' }).click(WITHOUT_SCROLLING);
     const safeMode = safeModePage(page);
     await expect(
@@ -111,13 +118,7 @@ test('设置起不来、没有可退的：提示里点「恢复插件…」，�
 test('设置起不来（V5，需求 0269）：画布照常，齿轮没有小点；点齿轮、按 ⌘, 都开安全模式页', async ({
   page,
 }) => {
-  const plugins = [
-    uiRolePlugin('canvas', V1),
-    uiRolePlugin('settings', V2, { failsWhenQueryHas: '' }),
-  ];
-  await withHost({ plugins, shouldPlaceUiSystemPlugins: false }, async (host) => {
-    await plugLocalHost(page.context(), host);
-    await page.goto('/?fixtures=none');
+  await withSettingsBroken(page, async () => {
     await expect(page.getByText('设置起不来，也没有可以换回的版本')).toBeVisible();
     await expect(page.getByText(`假画布 ${V1}`)).toBeAttached();
     const gear = page
