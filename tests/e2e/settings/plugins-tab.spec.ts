@@ -242,6 +242,8 @@ test('从本地导入个人插件（包的路径带中文和空格）：第一�
       const path = tab.getByRole('combobox', { name: '插件包在主机上的路径' });
 
       await click(tab.getByRole('button', { name: '从本地导入…' }).first());
+      // 框就绪：开卡时主机的起始目录已经在框里（以「/」结尾），再填
+      await expect(path).toHaveValue(/\/$/u);
       await settings.workbench.fillWithoutScrolling(path, broken);
       await click(tab.getByRole('button', { name: '导入', exact: true }));
       await expect(tab.getByText(/没做成：/u)).toBeVisible();
@@ -251,6 +253,7 @@ test('从本地导入个人插件（包的路径带中文和空格）：第一�
       await page.keyboard.press('Escape');
 
       await click(tab.getByRole('button', { name: '从本地导入…' }).first());
+      await expect(path.last()).toHaveValue(/\/$/u);
       await settings.workbench.fillWithoutScrolling(path.last(), packed.file);
       // 开卡后马上在里面打字：那一排的滚动不能停在半路，步骤卡底下的按钮整个露着
       const importButton = tab.getByRole('button', { name: '导入', exact: true }).last();

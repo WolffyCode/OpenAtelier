@@ -48,6 +48,7 @@ describe('openatelier.shell/plugins 服务（0238「设计」第 1 条）', () =
       'confirm',
       'importLocal',
       'install',
+      'reinstall',
       'reload',
       'rollback',
       'setEnabled',

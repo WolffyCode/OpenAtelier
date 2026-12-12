@@ -1,6 +1,12 @@
 // 「插件」页签的视图测试（需求 0257）：真插件市场服务连着假本机 host，点界面、看假 host 收到什么
 import '@openatelier/ui/theme.css';
-import type { ConfirmCard, MarketPlugin, PluginList } from '@openatelier/protocol';
+import {
+  fsContract,
+  wireName,
+  type ConfirmCard,
+  type MarketPlugin,
+  type PluginList,
+} from '@openatelier/protocol';
 import {
   testAvailablePlugin,
   testConfirmCard,
@@ -77,7 +83,7 @@ async function showList(
   const model = await createTestModel(
     pluginsListModel,
     {},
-    { pluginMarket: connected.market, open },
+    { pluginMarket: connected.market, open, hosts: connected.hosts },
   );
   mountView(<PluginsListView {...viewProps(model)} />);
   return { ...connected, model, requests };
@@ -261,6 +267,52 @@ async function showStep(card: ConfirmCard, flow: 'market' | 'import' = 'market')
 }
 
 const [BASE_ITEM] = testConfirmCard().items;
+const PLACES_METHOD = wireName(fsContract, 'places');
+const DOWNLOADS = '/用户/我 的/下载';
+
+describe('从本地导入的路径框（需求 0260：默认值晚到跟输入拼在一起的偶发）', () => {
+  test('点「从本地导入…」：先问主机的「下载」目录，回来以后才开卡，起始路径作为卡的参数带进去', async () => {
+    const { peer, requests } = await showList([SERVICE]);
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await userEvent.selectOptions(page.getByRole('combobox', { name: '类别' }), 'personal');
+    await userEvent.click(page.getByRole('button', { name: '从本地导入…' }).first());
+    await vi.waitFor(() => expect(peer.requests(PLACES_METHOD)).toHaveLength(1));
+    expect(requests).toEqual([]);
+    peer.reply(PLACES_METHOD, {
+      output: {
+        favorites: [],
+        locations: [],
+        tags: [],
+        known: { home: '/用户/我 的', desktop: null, documents: null, downloads: DOWNLOADS },
+      },
+    });
+    await vi.waitFor(() =>
+      expect(requests.map(({ kind, target }) => [kind, target])).toEqual([
+        [
+          PLUGIN_STEP_KIND,
+          { flow: 'import', operationId: null, retry: null, startPath: `${DOWNLOADS}/` },
+        ],
+      ]),
+    );
+  });
+
+  test('导入卡建出来时起始路径就在框里；卡自己不再问主机、不再往框里写：你输入的就是框里的（以前默认值晚到会拼在你的字前面）', async () => {
+    const connected = await connect(testPluginList({ plugins: [SERVICE] }));
+    const model = await createTestModel(
+      pluginStepModel,
+      { flow: 'import', operationId: null, retry: null, startPath: `${DOWNLOADS}/` },
+      { pluginMarket: connected.market, open: createRecordingOpen().open, hosts: connected.hosts },
+    );
+    mountView(<PluginStepView {...viewProps(model)} />);
+    const path = page.getByRole('combobox', { name: '插件包在主机上的路径' });
+    await expect.element(path).toHaveValue(`${DOWNLOADS}/`);
+    const typed = '/别处/我的 插件/新的 打招呼.oaplugin';
+    await userEvent.fill(path, typed);
+    await expect.element(path).toHaveValue(typed);
+    expect(model.getState().path).toBe(typed);
+    expect(connected.peer.requests(PLACES_METHOD)).toEqual([]);
+  });
+});
 
 describe('步骤卡：确认那一步（需求 0257，设计第 14.5 节）', () => {
   test('一起装的系统插件写「要一起装」；信任说明；版本「从 → 到」；点「安装」发 confirm', async () => {

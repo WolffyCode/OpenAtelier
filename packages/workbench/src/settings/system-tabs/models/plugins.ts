@@ -383,7 +383,7 @@ function runCardAction(ctx: Context, self: ListSelf, id: string): Promise<void> 
     toggle: () => toggle(ctx, self, id),
     logs: () => openStep(ctx, logStep(id)),
     details: () => openStep(ctx, pluginDetailStep(id)),
-    import: () => openStep(ctx, stepCardStep('import', null, null)),
+    import: () => openImportStep(ctx),
   };
   const run = action === undefined ? undefined : runs[action.kind];
   return run === undefined ? Promise.resolve() : run();
@@ -391,6 +391,33 @@ function runCardAction(ctx: Context, self: ListSelf, id: string): Promise<void> 
 
 async function openStep(ctx: Context, step: SettingsStep): Promise<void> {
   await ctx.open.request(step);
+}
+
+/**
+ * 往右开从本地导入的步骤卡（需求 0257、0260）：先问主机的「下载」目录（包多半是下载来的，没有就用家目录），开卡时就放进路径框。
+ * 卡建出来以后不再往框里写：晚到的默认值会跟你正在输入的字抢先后、拼在一起（Mac mini 上端到端偶发过）。问不到就空着开。
+ */
+async function openImportStep(ctx: Context): Promise<void> {
+  const startPath = await importStartPathOf(ctx);
+  const target = { flow: 'import', operationId: null, retry: null, startPath };
+  await openStep(ctx, { kind: PLUGIN_STEP_KIND, target });
+}
+
+// 主机的「下载」目录，没有就家目录，末尾带「/」好接着补全；没连上、问不到是空的
+async function importStartPathOf(ctx: Context): Promise<string> {
+  const hosts = ctx.get('hosts');
+  const { hostId } = marketOf(ctx);
+  if (hosts === undefined || hostId === null) {
+    return '';
+  }
+  try {
+    const places = await hosts.proxy(fsContract).call('places', { hostId });
+    return `${places.known.downloads ?? places.known.home}/`;
+  } catch (error) {
+    // 起始路径只是帮手：问不到照样开卡，空着让你自己填
+    ctx.logger('settings').warn('读不到主机的「下载」目录', error);
+    return '';
+  }
 }
 
 // 提示的出路：只认这条提示此刻真带着的（视图画出来的就是这些）
@@ -413,7 +440,7 @@ function runNoticeAction(
     rollback: () => startFlow(ctx, self, { action: 'rollback', ids: [id] }),
     update: () => startFlow(ctx, self, { action: 'update', ids: [id] }),
     reinstall: () => startFlow(ctx, self, { action: 'reinstall', ids: [id] }),
-    import: () => openStep(ctx, stepCardStep('import', null, null)),
+    import: () => openImportStep(ctx),
     'update-all': () => updateAll(ctx, self, list),
     check: () => checkNow(ctx, self),
   };
@@ -477,7 +504,7 @@ function listCommandsOf(ctx: Context) {
         send: async () => callHost(ctx, 'dismissUninstalled', withHost(ctx, { id })),
       }),
     openDetail: ({ id }: { id: string }) => openStep(ctx, pluginDetailStep(id)),
-    openImport: () => openStep(ctx, stepCardStep('import', null, null)),
+    openImport: () => openImportStep(ctx),
   };
 }
 
@@ -733,7 +760,7 @@ function runDetailNoticeAction(
     rollback: () => startFlow(ctx, self, { action: 'rollback', ids: [id] }),
     update: () => startFlow(ctx, self, { action: 'update', ids: [id] }),
     reinstall: () => startFlow(ctx, self, { action: 'reinstall', ids: [id] }),
-    import: () => openStep(ctx, stepCardStep('import', null, null)),
+    import: () => openImportStep(ctx),
   };
   const run = isOffered ? runs[request.action] : undefined;
   return run === undefined ? Promise.resolve() : run();
@@ -843,6 +870,8 @@ const stepParams = z.object({
       ids: z.array(z.string()),
     })
     .nullable(),
+  /** 导入：开卡时路径框里先放的（主机的「下载」目录，见 {@link openImportStep}）；没有就空着。 */
+  startPath: z.string().optional(),
 });
 
 const STEP_COMMANDS = {
@@ -913,23 +942,6 @@ async function suggestionsFor(ctx: Context, path: string): Promise<string[]> {
     // 补全只是帮手：出错不挡导入，记一条
     ctx.logger('settings').warn('补全插件包的路径没成', error);
     return [];
-  }
-}
-
-// 导入卡一打开，路径框先放主机的「下载」目录（包多半是下载来的）；没有就空着
-async function startAtDownloads(ctx: Context, self: StepSelf, hostId: HostId): Promise<void> {
-  const hosts = ctx.get('hosts');
-  if (hosts === undefined) {
-    return;
-  }
-  try {
-    const places = await hosts.proxy(fsContract).call('places', { hostId });
-    const start = places.known.downloads ?? places.known.home;
-    if (self.getState().path === '') {
-      self.setState({ ...self.getState(), path: `${start}/` });
-    }
-  } catch (error) {
-    ctx.logger('settings').warn('读不到主机的「下载」目录', error);
   }
 }
 
@@ -1048,10 +1060,11 @@ export const pluginStepModel = defineModel({
   },
   create(ctx: Context, params: z.output<typeof stepParams>) {
     let shown: StepSelf | undefined;
+    const { startPath, ...tracked } = params;
     const state: PluginStepState = {
-      tracking: { ...params, confirmed: null, isCanceled: false },
+      tracking: { ...tracked, confirmed: null, isCanceled: false },
       market: marketOf(ctx),
-      path: '',
+      path: startPath ?? '',
       suggestions: [],
       unchecked: [],
       failure: null,
@@ -1062,10 +1075,6 @@ export const pluginStepModel = defineModel({
       start: (self) => {
         shown = self;
         followMarket(ctx, self);
-        const { hostId } = marketOf(ctx);
-        if (params.flow === 'import' && hostId !== null) {
-          void startAtDownloads(ctx, self, hostId);
-        }
       },
       dispose: () => {
         if (shown !== undefined) {
