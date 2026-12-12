@@ -9,7 +9,8 @@
     "./plugin-package": "./src/plugins/package/plugin-package.ts",
     "./bundled-seeds": "./src/plugins/seeds/bundled-seeds.ts",
     "./test-services": "./src/testing/test-services.ts",
-    "./place-package": "./src/plugins/store/testing/place-package.ts"
+    "./place-package": "./src/plugins/store/testing/place-package.ts",
+    "./seeds-testing": "./src/plugins/seeds/seeds-testing.ts"
   },
   "dependencies": {
     "@openatelier/config": "workspace:*",

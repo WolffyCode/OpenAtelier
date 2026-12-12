@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, open, rm, type FileHandle } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, rm, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import {
   firstDuplicatePluginFile,
   isPluginFilePath,
   type PluginDiagnosticInfo,
+  type ProductManifest,
 } from '@openatelier/protocol';
 import { systemErrorCodeOf } from '../../fs/fs-errors.ts';
+import { MANIFEST_FILE, parseManifest } from '../store/verify-files.ts';
 import { openZipHandle, ZipFormatError, type ZipArchive, type ZipEntry } from './zip.ts';
 
 /**
@@ -42,6 +44,8 @@ export type UnpackRejection =
 export const MAX_UNPACKED_BYTES = 1_073_741_824; // 1 GiB
 /** 最多这么多个文件：引擎包约 1.85 万个。 */
 export const MAX_UNPACKED_FILES = 50_000;
+/** 产物清单（`plugin.json`）最大这么多字节：它带着每个文件的 sha256，引擎包约 1.85 万个文件也只有几 MB；整包拆、只读清单都按它拒。 */
+export const MAX_MANIFEST_BYTES = 16_777_216; // 16 MiB
 
 const STAGING_PREFIX = 'unpack-';
 const PATH_SEPARATOR = '/';
@@ -85,6 +89,12 @@ function checkEntryKind(entry: ZipEntry): void {
   }
 }
 
+function checkManifestSize(entry: ZipEntry): void {
+  if (entry.path === MANIFEST_FILE && entry.size > MAX_MANIFEST_BYTES) {
+    throw new Rejection('too-large', entry.path);
+  }
+}
+
 function directoryPathOf(entry: ZipEntry): string {
   return entry.path.endsWith(PATH_SEPARATOR) ? entry.path.slice(0, -1) : entry.path;
 }
@@ -104,6 +114,7 @@ function filesToWrite(entries: readonly ZipEntry[]): ZipEntry[] {
       throw new Rejection('bad-path', entry.path);
     }
     if (entry.kind === 'file') {
+      checkManifestSize(entry);
       totalBytes += entry.size;
       files.push(entry);
     }
@@ -224,6 +235,81 @@ export async function unpackPluginPackage(
     }
     const directory = await extractArchive(file, stagingRoot);
     return typeof directory === 'string' ? { ok: true, directory, sha256 } : directory;
+  } finally {
+    await file.close();
+  }
+}
+
+// 只解一个条目：解到暂存目录下新建的临时目录里，读完连目录一起删（暂存是软件自己的东西，直接删）
+async function readEntry(
+  archive: ZipArchive,
+  entry: ZipEntry,
+  stagingRoot: string,
+): Promise<Buffer> {
+  await mkdir(stagingRoot, { recursive: true });
+  const directory = await mkdtemp(join(stagingRoot, STAGING_PREFIX));
+  try {
+    const target = join(directory, 'entry');
+    await archive.extract(entry, target);
+    return await readFile(target);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+async function manifestIn(
+  file: FileHandle,
+  stagingRoot: string,
+): Promise<{ readonly ok: true; readonly manifest: ProductManifest } | Rejected> {
+  let archive: ZipArchive;
+  try {
+    archive = await openZipHandle(file);
+  } catch (error) {
+    if (error instanceof ZipFormatError) {
+      return rejected('bad-zip', error.entry, error.reason);
+    }
+    throw error;
+  }
+  // 只认普通文件、不超过清单的上限：跟整包拆解同样几道关（一审 S2）
+  const entry = archive.entries.find(({ path }) => path === MANIFEST_FILE);
+  if (entry?.kind !== 'file') {
+    return rejected('bad-manifest', MANIFEST_FILE);
+  }
+  if (entry.size > MAX_MANIFEST_BYTES) {
+    return rejected('too-large', MANIFEST_FILE);
+  }
+  try {
+    const manifest = parseManifest(await readEntry(archive, entry, stagingRoot));
+    return manifest === undefined
+      ? rejected('bad-manifest', MANIFEST_FILE)
+      : { ok: true, manifest };
+  } catch (error) {
+    if (error instanceof ZipFormatError) {
+      return rejected('bad-zip', error.entry, error.reason);
+    }
+    throw error;
+  }
+}
+
+/**
+ * 只读插件包里的产物清单、不拆整包（算安装包带的种子担哪些角色，需求 0279）：先算整包的 sha256 跟 `expectedSha256` 比，对不上回
+ * `package-mismatch`；再只把 `plugin.json` 解到 `stagingRoot` 下的临时目录、读完删掉。只读不核：签名、文件表、身份照旧归装的那一步，
+ * 读到的清单不拿来装。没有 `plugin.json`、它不是普通文件、读不懂回 `bad-package`（`reason` 是 `bad-manifest`），超过产物清单的
+ * 上限 `reason` 是 `too-large`。
+ * @throws 读不了包、写不了暂存目录时（系统错误原样抛出）
+ */
+export async function readPackageManifest(
+  zip: string,
+  stagingRoot: string,
+  expectedSha256: string,
+): Promise<{ readonly ok: true; readonly manifest: ProductManifest } | Rejected> {
+  const file = await open(zip, 'r');
+  try {
+    const mismatch = packageHashProblem(await sha256OfHandle(file), expectedSha256);
+    if (mismatch !== undefined) {
+      return { ok: false, problem: mismatch };
+    }
+    return await manifestIn(file, stagingRoot);
   } finally {
     await file.close();
   }

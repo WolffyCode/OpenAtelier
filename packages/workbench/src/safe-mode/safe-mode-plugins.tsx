@@ -1,4 +1,4 @@
-import type { ConfirmCard, MarketPlugin, PluginList } from '@openatelier/protocol';
+import type { ConfirmCard, MarketPlugin, PluginList, UiRole } from '@openatelier/protocol';
 import { formatMessage, type DisplayText } from '@openatelier/sdk';
 import { Button, overlaysContract, useDisplayText, useText } from '@openatelier/ui';
 import { useState, type ReactNode } from 'react';
@@ -11,6 +11,7 @@ import { useSafeModeStore } from './safe-mode-store.ts';
 import { safeModeMessages } from './safe-mode-messages.ts';
 import {
   canToggle,
+  missingPlanOf,
   pluginTableOf,
   bundledVersionOf,
   rollbackVersionOf,
@@ -149,30 +150,73 @@ function PluginTable(
   ));
 }
 
+/** 蓝底那块里一句「哪些角色怎么了」；没有这种角色不写。 */
+function RolesLine(props: {
+  readonly template: string;
+  readonly roles: readonly UiRole[];
+}): ReactNode {
+  const kernel = useText(messages);
+  if (props.roles.length === 0) {
+    return null;
+  }
+  const roles = props.roles.map((role) => roleNameOf(role, kernel)).join('、');
+  return <span className={styles.muted}>{formatMessage(props.template, { roles })}</span>;
+}
+
 /**
- * 必需的角色没人担时一块蓝底：缺几个、缺哪几个角色。该装哪个插件要等总清单条目带上角色（0279），这时只写一句、不出「装上」。
+ * 必需的角色没人担时一块蓝底：缺几个、缺哪几个角色（需求 0267）。总清单里找得到担这个角色、没装的系统插件，出「装上缺的系统插件」，
+ * 走 host 的装和确认卡（需求 0279）；装着没起来的指到插件表，清单里没有、装不了的分开写；还没拿到总清单写「连上网才能装」，断网的
+ * 兜底是插件表上的「从安装包重新装」。按钮在点下去等回答、或者要装的插件已经有操作在跑（等确认、下载中）时灰掉，不重复发。
  */
-function MissingSystemPlugins(): ReactNode {
+function MissingSystemPlugins(props: {
+  readonly market: SafeModeMarket;
+  readonly list: PluginList;
+  readonly own: OwnOperations;
+}): ReactNode {
   const text = useText(safeModeMessages);
   const kernel = useText(messages);
   const missing = useStore(useSafeModeStore(), (state) => state.missingRoles);
+  const [isCalling, setCalling] = useState(false);
   if (missing.length === 0) {
     return null;
   }
+  const plan = missingPlanOf(props.list, missing);
   const title = formatMessage(text.missingTitle, { count: missing.length });
+  const isBusy = isCalling || plan.installable.some(({ operation }) => operation !== undefined);
+  const install = (): void => {
+    const ids = plan.installable.map(({ id }) => id);
+    setCalling(true);
+    void props.market
+      .call('install', (hostId) => ({ hostId, ids }))
+      .then((output) => (output === undefined ? undefined : props.own.add(output.operationId)))
+      .finally(() => setCalling(false));
+  };
   return (
     <div className={styles.missing} role={GROUP_ROLE} aria-label={title}>
       <strong>{title}</strong>
       <span>{missing.map((role) => roleNameOf(role, kernel)).join('、')}</span>
-      <span className={styles.muted}>{text.missingUnknown}</span>
+      <RolesLine template={text.missingInstalledButDown} roles={plan.installedButDown} />
+      {plan.isIndexMissing ? <span className={styles.muted}>{text.missingOffline}</span> : null}
+      <RolesLine template={text.missingUnavailable} roles={plan.unavailable} />
+      <RolesLine template={text.missingUnlisted} roles={plan.unlisted} />
+      {plan.installable.length > 0 ? (
+        <div className={styles.buttons}>
+          <Button variant={PRIMARY} disabled={isBusy} onClick={install}>
+            {formatMessage(text.missingInstall, { count: plan.installable.length })}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-// 卡上一项怎么写：回到上一个版本、装回软件自带的；一起改到的别的插件写「换到」
-const CARD_LINE_KEYS: Readonly<Record<string, 'cardRollback' | 'cardRestoreBundled'>> = {
+// 卡上一项怎么写：回到上一个版本、装回软件自带的、装上缺的；一起改到的别的插件写「换到」
+const CARD_LINE_KEYS: Readonly<
+  Record<string, 'cardRollback' | 'cardRestoreBundled' | 'cardInstall'>
+> = {
   rollback: 'cardRollback',
   'restore-bundled': 'cardRestoreBundled',
+  install: 'cardInstall',
 };
 
 function cardLineOf(item: ConfirmCard['items'][number], name: string, text: Text): string {
@@ -245,7 +289,7 @@ export function SafeModePlugins(props: PluginsProps): ReactNode {
   }
   return (
     <>
-      <MissingSystemPlugins />
+      <MissingSystemPlugins market={props.market} list={list} own={own} />
       <ConfirmCards {...props} own={own} />
       <PluginTable {...props} list={list} own={own} />
     </>

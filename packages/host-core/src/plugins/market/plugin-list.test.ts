@@ -63,6 +63,22 @@ describe('插件列表的一条（需求 0254 A13）', () => {
     );
   });
 
+  test('担的角色（需求 0279）：装着的取它自己的产物清单，没装的取总清单条目，都没有就不带', () => {
+    const canvas = { ...CARD_V2.manifest, kind: 'system' as const, uiRole: 'canvas' as const };
+    expect(marketPluginOf(viewOf({ manifest: canvas })).role).toBe('canvas');
+    const listed: PluginView = {
+      id: CARD,
+      entry: pluginEntryOf(CARD, '0.3.0-beta', { kind: 'system', role: 'sidebar' }),
+      latest: null,
+      hasUpdate: false,
+      isShadowedByRepo: false,
+      isHeldBySafeMode: false,
+      world: [],
+    };
+    expect(marketPluginOf(listed).role).toBe('sidebar');
+    expect(marketPluginOf(viewOf())).not.toHaveProperty('role');
+  });
+
   test('装着、登记着、在跑：版本、上一个、来源、几部分、加了什么、要什么、能力行都对', () => {
     const plugin = marketPluginOf(viewOf());
     expect(plugin).toMatchObject({
