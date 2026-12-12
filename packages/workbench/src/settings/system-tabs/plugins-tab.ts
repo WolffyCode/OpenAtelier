@@ -16,6 +16,7 @@ import {
   PLUGIN_DETAIL_KIND,
   PLUGIN_LOG_KIND,
   PLUGIN_STEP_KIND,
+  marketOf,
   pluginDetailModel,
   pluginDetailStep,
   pluginLogModel,
@@ -136,10 +137,7 @@ export function pluginsTabOf(ctx: Context): SystemSettingsTab {
     icon: PLUGINS_ICON,
     color: 'orange',
     columns: [{ width: 'wide', components: [pluginsList.id] }],
-    search: () =>
-      pluginSearchItems(
-        ctx.get('pluginMarket')?.current() ?? { hostId: null, list: undefined, cards: [] },
-      ),
+    search: () => pluginSearchItems(marketOf(ctx)),
   });
   return { definition, order: PLUGINS_TAB_ORDER, badge: badgeSourceOf(ctx) };
 }

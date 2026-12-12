@@ -102,11 +102,11 @@ export const DEMO_SERVICE_V2: PluginOverlay = {
     ),
     // 同上：reverse 为真时倒着还回去
     replaceOnce(
-      'return { text: chosen.greet(text), by: id, version: ctx.self.version, startedAt };',
+      'return { text: chosen.greet(text), by, version: ctx.self.version, startedAt };',
       [
         'const said = chosen.greet(text);',
         "        const answer = reverse === true ? [...said].toReversed().join('') : said;",
-        '        return { text: answer, by: id, version: ctx.self.version, startedAt };',
+        '        return { text: answer, by, version: ctx.self.version, startedAt };',
       ].join('\n'),
     ),
   ],
@@ -211,11 +211,16 @@ export const DEMO_SERVICE_V3: PluginOverlay = combineOverlays(DEMO_SERVICE_V2, {
   ),
 });
 
-/** 坏的演示卡 v3：v2 的基础上，前端部分的 `apply` 故意抛错（官方插件起不来，自动停用、不自动退回）。 */
-export const DEMO_CARD_V3: PluginOverlay = combineOverlays(DEMO_CARD_V2, {
-  // 第 13.3 节表「v3（坏的）· 演示卡」：前端部分 apply 里故意抛错
+/**
+ * 演示卡的前端部分一起就抛错（打包时记录登记那一遍照常）：哪一版的演示卡要「起不来」都叠它，端到端、单测不各写一份（需求 0262）。
+ */
+export const DEMO_CARD_PAGE_CRASH: PluginOverlay = {
   'src/client/index.ts': breakApply(
     'export function apply(ctx: PagePluginContext): void',
-    '演示卡 v3 故意起不来',
+    '演示卡故意起不来',
   ),
-});
+};
+
+/** 坏的演示卡 v3：v2 的基础上，前端部分的 `apply` 故意抛错（官方插件起不来，自动停用、不自动退回）。 */
+// 第 13.3 节表「v3（坏的）· 演示卡」：前端部分 apply 里故意抛错
+export const DEMO_CARD_V3: PluginOverlay = combineOverlays(DEMO_CARD_V2, DEMO_CARD_PAGE_CRASH);

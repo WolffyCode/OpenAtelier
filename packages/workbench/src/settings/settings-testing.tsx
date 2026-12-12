@@ -1,4 +1,5 @@
-import type { createTestPageLoader, WorkbenchRuntime } from '@openatelier/client-core';
+import type { WorkbenchRuntime } from '@openatelier/client-core';
+import type { createTestPageLoader } from '@openatelier/client-core/testing';
 import {
   defineComponent,
   defineModel,

@@ -16,7 +16,7 @@ import { expect, vi } from 'vitest';
 import type { ModelInstance } from '../models/model-instance.ts';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage, type MemoryPage } from '../storage/memory-platform.ts';
-import { TEST_APP } from '../plugins/app-info.ts';
+import { TEST_APP } from '../plugins/testing.ts';
 
 // 只给 client-core 自己的设置测试用：几个能往右开的组件，和像插件那样登记页签的工具
 

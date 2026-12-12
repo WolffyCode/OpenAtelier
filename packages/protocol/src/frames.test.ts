@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { testRegistrationsOf } from './testing/product-manifest.ts';
 import { hasFeature } from './features.ts';
 import {
   clientFrameSchema,
@@ -81,15 +82,7 @@ const plugin = {
   origin: 'market',
   page: {
     parts: ['host', 'shared'],
-    registrations: {
-      components: [],
-      cardTypes: [],
-      services: [],
-      extensionPoints: [],
-      extensions: {},
-      commands: [],
-      themes: [],
-    },
+    registrations: testRegistrationsOf(),
     activation: [],
     inject: [],
     imports: {},

@@ -1,6 +1,6 @@
 // 「通用」里「关于」的组件测试（需求 0111）
 import '@openatelier/ui/theme.css';
-import { createTestLocalHost } from '@openatelier/client-core';
+import { createTestLocalHost } from '@openatelier/client-core/testing';
 import { createMemoryConfig, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { page } from 'vitest/browser';

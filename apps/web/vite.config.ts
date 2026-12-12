@@ -38,7 +38,7 @@ import {
   appVersionSource,
   fixtureRegistryEntryOf,
   TEST_PLUGINS_MODULE,
-  pluginTableSource,
+  testPluginTableSource,
   type PluginTableEntry,
 } from './src/boot/plugin-tables.ts';
 
@@ -116,8 +116,7 @@ function buildInfoOf(mode: string): AppBuildInfo {
 // 夹具插件表（仅测试构建有内容）、版本号由构建现生成，入口的源码里没有插件 id、不 import 插件包
 function generatedModules(mode: string, info: AppBuildInfo): Plugin {
   const sources: Readonly<Record<string, () => string>> = {
-    [TEST_PLUGINS_MODULE]: () =>
-      pluginTableSource('testPlugins', mode === 'test' ? testPluginEntries() : []),
+    [TEST_PLUGINS_MODULE]: () => testPluginTableSource(mode === 'test' ? testPluginEntries() : []),
     [APP_VERSION_MODULE]: () => appVersionSource(info.version),
   };
   return {

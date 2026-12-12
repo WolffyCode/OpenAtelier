@@ -6,9 +6,9 @@ import {
   type Cursor,
   type HostFrame,
   type PluginId,
-  type PluginKind,
   type ServiceContract,
   type ServiceContractDescription,
+  type ServiceContractRules,
   type ServiceStatus,
   type TopicSpec,
 } from '@openatelier/protocol';
@@ -18,7 +18,6 @@ import {
   isCallerAllowed,
   isServiceDeclared,
   wantedServiceVersion,
-  type AllowRules,
   type CallOptions,
   type HostPluginContext,
   type LocalServiceFacade,
@@ -51,19 +50,6 @@ function clientIdOf(plugin: ServicePlugin): ClientId {
 
 function notDeclared(plugin: ServicePlugin, name: string): Error {
   return new Error(`插件 ${plugin.id} 没有声明要用服务 ${name}：写进清单的 requires.services`);
-}
-
-/** 门面核调用方要的那部分：`allow`，加上方法要不要亲手点。契约对象、产物清单里的契约描述都合这个形状。 */
-interface CallerRules extends AllowRules {
-  readonly methods: Readonly<
-    Record<
-      string,
-      {
-        readonly allow?: readonly PluginKind[] | undefined;
-        readonly requiresGesture?: true | undefined;
-      }
-    >
-  >;
 }
 
 // 后台部分不在任何点击、按键里，满足不了「亲手点」（需求 0254 出入第 8 条）
@@ -316,7 +302,7 @@ export class HostServices {
   }
 
   // 契约里核调用方的那部分：插件的服务从清单的契约描述来，内核的从挂着的契约来
-  private rulesOf(name: string): CallerRules | undefined {
+  private rulesOf(name: string): ServiceContractRules | undefined {
     return this.slots.get(name)?.contract ?? this.hub.serviceOf(name)?.binding?.contract;
   }
 

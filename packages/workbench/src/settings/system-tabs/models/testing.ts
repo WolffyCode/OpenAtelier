@@ -1,8 +1,5 @@
-import {
-  createClientRoot,
-  createTestLocalHost,
-  PluginMarketService,
-} from '@openatelier/client-core';
+import { createClientRoot, PluginMarketService } from '@openatelier/client-core';
+import { createTestLocalHost } from '@openatelier/client-core/testing';
 import type { ConfirmCard, PluginList, PluginListChanges } from '@openatelier/protocol';
 import { expect, vi } from 'vitest';
 import type { CatalogedShortcut, ShortcutCatalog, ShortcutGroup } from '@openatelier/sdk';

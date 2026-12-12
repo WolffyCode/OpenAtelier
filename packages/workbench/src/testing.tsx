@@ -7,19 +7,21 @@ import {
   type CreateBlankCardInput,
   createClientRoot,
   createMemoryPage,
-  createTestLocalHost,
-  createTestPageLoader,
   HOME_CAMERA,
   screenPointOf,
   startWorkbench,
   type StoragePlatform,
-  TEST_APP,
   VISIBLE_COLS,
   type WorkbenchOptions,
   type WorkbenchRuntime,
   type WorldPoint,
   type WorldRect,
 } from '@openatelier/client-core';
+import {
+  createTestLocalHost,
+  createTestPageLoader,
+  TEST_APP,
+} from '@openatelier/client-core/testing';
 import {
   defineCardType,
   defineComponent,

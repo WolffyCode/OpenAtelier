@@ -11,6 +11,7 @@ import {
   type ExtensionPointSpec,
   type PluginId,
   type PluginKind,
+  type ServiceContractRules,
   type ServiceStatus,
 } from '@openatelier/protocol';
 import { z } from 'zod';
@@ -209,13 +210,12 @@ export function dependencyViolations(
   return violations;
 }
 
-/** 一个服务契约里核调用方要的那部分：服务和方法上的 `allow`（契约对象、产物清单里的契约描述都合这个形状）。 */
-export interface AllowRules {
-  readonly allow?: readonly PluginKind[] | undefined;
+/** 一个服务契约里核调用方要的那部分：服务和方法上的 `allow`，从 protocol 的 `ServiceContractRules` 取。 */
+export type AllowRules = Pick<ServiceContractRules, 'allow'> & {
   readonly methods: Readonly<
-    Record<string, { readonly allow?: readonly PluginKind[] | undefined }>
+    Record<string, Pick<ServiceContractRules['methods'][string], 'allow'>>
   >;
-}
+};
 
 const MISSING: ServiceStatus = {
   state: 'missing',

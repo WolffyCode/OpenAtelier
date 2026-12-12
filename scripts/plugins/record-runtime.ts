@@ -4,7 +4,12 @@
  * 记下的东西写成 JSON 交回打包命令（`RECORDING_FILE` 那个文件），由打包命令跟源清单合起来、核对。
  */
 import { writeFileSync } from 'node:fs';
-import { PLUGIN_API_LEVELS, z } from '@openatelier/sdk';
+import {
+  PLUGIN_API_LEVELS,
+  serviceContractDescriptionSchema,
+  z,
+  type ServiceContractDescription,
+} from '@openatelier/sdk';
 
 /** 一侧：前端部分 `page`、后台部分 `host`。 */
 export type RecordedSide = 'page' | 'host';
@@ -13,13 +18,7 @@ export type RecordedSide = 'page' | 'host';
 export interface RecordedService {
   readonly name: string;
   readonly version: string;
-  readonly contract: {
-    readonly name: string;
-    readonly version: string;
-    readonly allow?: readonly string[];
-    readonly methods: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-    readonly topics: Readonly<Record<string, { readonly sequence: string }>>;
-  };
+  readonly contract: ServiceContractDescription;
 }
 
 /** 一侧 `apply` 里登记的东西。 */
@@ -87,44 +86,10 @@ function staticFieldsOf(entry: unknown): Record<string, unknown> {
   return z.record(z.string(), z.unknown()).parse(JSON.parse(JSON.stringify(entry)));
 }
 
-const contractSchema = z.object({
-  name: z.string(),
-  version: z.string(),
-  allow: z.array(z.string()).optional(),
-  methods: z.record(
-    z.string(),
-    z.object({
-      risk: z.string(),
-      allow: z.array(z.string()).optional(),
-      requiresGesture: z.literal(true).optional(),
-    }),
-  ),
-  topics: z.record(z.string(), z.object({ sequence: z.string() })),
-});
-
+// 按 protocol 那份契约描述的 schema 读（只留描述里的几项，schema、说明这些去掉）：风险、序号来源写错在记录这一步就报
 function describeContract(contract: unknown): RecordedService {
-  const parsed = contractSchema.parse(contract);
-  const methods = Object.fromEntries(
-    Object.entries(parsed.methods).map(([name, method]) => [
-      name,
-      {
-        risk: method.risk,
-        ...(method.allow === undefined ? {} : { allow: method.allow }),
-        ...(method.requiresGesture === undefined ? {} : { requiresGesture: true }),
-      },
-    ]),
-  );
-  const topics = Object.fromEntries(
-    Object.entries(parsed.topics).map(([name, topic]) => [name, { sequence: topic.sequence }]),
-  );
-  const description = {
-    name: parsed.name,
-    version: parsed.version,
-    ...(parsed.allow === undefined ? {} : { allow: parsed.allow }),
-    methods,
-    topics,
-  };
-  return { name: parsed.name, version: parsed.version, contract: description };
+  const description = serviceContractDescriptionSchema.parse(contract);
+  return { name: description.name, version: description.version, contract: description };
 }
 
 interface MutableRecording {

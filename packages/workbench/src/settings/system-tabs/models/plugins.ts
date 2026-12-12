@@ -83,7 +83,8 @@ export interface PluginActionFailure {
   readonly code: string;
 }
 
-function marketOf(ctx: Context): PluginMarketView {
+/** 这个上下文里插件市场现在的样子；没有插件市场（只测页面的）当没连上。 */
+export function marketOf(ctx: Context): PluginMarketView {
   return ctx.get('pluginMarket')?.current() ?? PLUGIN_MARKET_NOT_CONNECTED;
 }
 

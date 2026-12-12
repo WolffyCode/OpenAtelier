@@ -116,6 +116,27 @@ export interface ServiceContract<
   readonly topics: Topics;
 }
 
+/**
+ * 契约里核调用方、找连接要的那部分：服务和方法的 `allow`、方法的风险和 `requiresGesture`、话题的序号来源。契约对象和产物清单里的
+ * 契约描述（`ServiceContractDescription`）都合这个形状，页面门面、主机侧的服务中介都按它读，不各写一份（需求 0262）。
+ */
+export interface ServiceContractRules {
+  readonly name: string;
+  readonly version: string;
+  readonly allow?: readonly PluginKind[] | undefined;
+  readonly methods: Readonly<
+    Record<
+      string,
+      {
+        readonly risk: Risk;
+        readonly allow?: readonly PluginKind[] | undefined;
+        readonly requiresGesture?: true | undefined;
+      }
+    >
+  >;
+  readonly topics: Readonly<Record<string, { readonly sequence: TopicSequence }>>;
+}
+
 /** 调用方传的入参（schema 的输入类型：品牌 id 在这里是普通字符串）。 */
 export type RpcInput<Spec extends RpcSpec> = z.input<Spec['input']>;
 

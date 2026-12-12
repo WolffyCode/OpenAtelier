@@ -24,8 +24,6 @@ const FIXED_COLOR_NAMES = [
   'menu-border',
   'scrim',
   'code-surface',
-  'code-border',
-  'code-gap',
   // 线
   'border',
   'border-strong',
@@ -84,20 +82,8 @@ const FIXED_COLOR_NAMES = [
   'tile-shadow',
   'tile-neutral',
   // 代码
-  'code-fg',
-  'code-line-number',
-  'syntax-comment',
   'syntax-string',
-  'syntax-number',
   'syntax-keyword',
-  'syntax-type',
-  'syntax-function',
-  'syntax-property',
-  'syntax-tag',
-  'diff-added',
-  'diff-removed',
-  'diff-added-fg',
-  'diff-removed-fg',
 ] as const;
 
 /**
@@ -107,18 +93,6 @@ const FIXED_COLOR_NAMES = [
 export const OPTIONAL_THEME_COLOR_NAMES = [
   // 提示、有新东西的蓝色小标记（未读点这类），跟 info-soft 配对，像 danger、warning 那样成对
   'info',
-  // 数据图的系列色：一张图的各列按 1～6 的先后取，不轮换
-  'chart-1',
-  'chart-2',
-  'chart-3',
-  'chart-4',
-  'chart-5',
-  'chart-6',
-  // 装饰光：空对话的光团、大标题的渐变、连线和输入框的光圈，绿、蓝、紫按 1～3 排；glow-spark 是光里最亮的那个点
-  'glow-1',
-  'glow-2',
-  'glow-3',
-  'glow-spark',
 ] as const;
 
 /** 可以不给的颜色令牌名，见 {@link OPTIONAL_THEME_COLOR_NAMES}。 */

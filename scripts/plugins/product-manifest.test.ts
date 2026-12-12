@@ -1,10 +1,11 @@
+import type { ServiceContractDescription } from '@openatelier/protocol';
 import { describe, expect, test } from 'vitest';
 import { productCoreOf, type ProductInputs } from './product-manifest.ts';
 import type { SideRecording } from './record-runtime.ts';
 
 const ENTRIES = { page: '/p/page.ts', host: '/p/host.ts', shared: '/p/shared.ts' };
 const NO_IMPORTS = { page: {}, host: {} };
-const ECHO_CONTRACT = {
+const ECHO_CONTRACT: ServiceContractDescription = {
   name: 'openatelier.demo-service/echo',
   version: '1.0',
   allow: ['system', 'official', 'personal'],

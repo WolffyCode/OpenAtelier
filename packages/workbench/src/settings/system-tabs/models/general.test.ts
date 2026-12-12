@@ -1,4 +1,4 @@
-import { createTestLocalHost } from '@openatelier/client-core';
+import { createTestLocalHost } from '@openatelier/client-core/testing';
 import { PLUGIN_API_LEVELS, RemoteError, type ConfigProblem } from '@openatelier/sdk';
 import { createMemoryConfig, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';

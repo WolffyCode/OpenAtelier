@@ -3,12 +3,10 @@ import {
   RemoteError,
   type HostId,
   type PluginId,
-  type PluginKind,
-  type Risk,
   type RpcSpec,
   type ServiceContract,
+  type ServiceContractRules,
   type ServiceStatus,
-  type TopicSequence,
   type TopicSpec,
 } from '@openatelier/protocol';
 import {
@@ -24,6 +22,7 @@ import {
 import { boundToFiber } from '@openatelier/sdk/fiber-bound';
 import { Service, type Context, type Fiber } from 'cordis';
 import { z } from 'zod';
+import { requireGestureIfAsked } from './gesture-rule.ts';
 
 type PluginServices = PagePluginContext['services'];
 
@@ -32,29 +31,8 @@ const HOST_OFFLINE: ServiceStatus = {
   reason: { 'zh-CN': '这台主机没连上', en: 'This host is not connected' },
 };
 
-/**
- * 门面核调用方、找连接要的：契约里的 `allow`、方法的风险和 `requiresGesture`、话题的序号来源。内核的契约对象、插件产物清单里的
- * 契约描述都合这个形状。
- */
-interface ContractRules {
-  readonly name: string;
-  readonly version: string;
-  readonly allow?: readonly PluginKind[] | undefined;
-  readonly methods: Readonly<
-    Record<
-      string,
-      {
-        readonly risk: Risk;
-        readonly allow?: readonly PluginKind[] | undefined;
-        readonly requiresGesture?: true | undefined;
-      }
-    >
-  >;
-  readonly topics: Readonly<Record<string, { readonly sequence: TopicSequence }>>;
-}
-
 // 插件服务的契约描述没有 schema：校验在提供方那一侧（设计第 5.2 节），页面这一侧的代理只要线上名和话题的序号来源
-function proxyContractOf(rules: ContractRules): ServiceContract {
+function proxyContractOf(rules: ServiceContractRules): ServiceContract {
   const anything = z.unknown();
   const methods: Record<string, RpcSpec> = Object.fromEntries(
     Object.entries(rules.methods).map(([name, method]) => [
@@ -137,7 +115,7 @@ export class PageServices {
     return plugin;
   }
 
-  private rulesOf(hostId: HostId, name: string): ContractRules | undefined {
+  private rulesOf(hostId: HostId, name: string): ServiceContractRules | undefined {
     const kernel = KERNEL_CONTRACTS.get(name);
     if (kernel !== undefined) {
       return kernel;
@@ -176,7 +154,7 @@ export class PageServices {
     id: PluginId,
     target: { readonly hostId: HostId; readonly name: string },
     member: { readonly kind: 'method' | 'topic'; readonly name: string },
-  ): ContractRules {
+  ): ServiceContractRules {
     const plugin = this.pluginNow(id);
     const { hostId, name } = target;
     const rules = this.rulesOf(hostId, name);
@@ -186,10 +164,12 @@ export class PageServices {
     if (!isCallerAllowed(rules, member, plugin.kind)) {
       throw refused(`${name}.${member.name} 不给 ${plugin.kind} 插件用（插件 ${id}）`);
     }
-    const needsGesture =
-      member.kind === 'method' && rules.methods[member.name]?.requiresGesture === true;
-    if (needsGesture && !this.parts.isUserGesture()) {
-      throw refused(`${name}.${member.name} 要在你亲手点的时候才能调`);
+    if (member.kind === 'method') {
+      requireGestureIfAsked(
+        `${name}.${member.name}`,
+        rules.methods[member.name],
+        this.parts.isUserGesture,
+      );
     }
     return rules;
   }
@@ -206,7 +186,7 @@ export class PageServices {
     const rulesFor = (
       hostId: HostId,
       member: { readonly kind: 'method' | 'topic'; readonly name: string },
-    ): ContractRules => this.checkedRules(id, { hostId, name }, member);
+    ): ServiceContractRules => this.checkedRules(id, { hostId, name }, member);
     return {
       call: async (method, input, options) => {
         const rules = rulesFor(input.hostId, { kind: 'method', name: method });

@@ -53,9 +53,6 @@
       // 规则里）。knip 从 import 里看不出来
       "entry": ["src/testing/example-host.ts", "src/packaged-main.ts", "src/**/*.perf.ts"],
     },
-    "packages/ui": {
-      "ignoreDependencies": ["@codemirror/merge", "@codemirror/state", "@codemirror/view"],
-    },
     "packages/workbench": {
       "ignoreDependencies": ["@openatelier/config"],
     },

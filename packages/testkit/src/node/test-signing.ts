@@ -39,7 +39,7 @@ export const TEST_SIGNING_KEY_PEM = processKey.privateKeyPem;
 export const TEST_SIGNING_PUBLIC_KEY = processKey.publicKey;
 
 /** 测 host 装、更新插件时的软件版本：beta 通道，共用检查才会拉总清单（假市场的条目按 0.0.1-beta 起发）。 */
-export const TEST_MARKET_APP_VERSION = '0.1.0-beta';
+const TEST_MARKET_APP_VERSION = '0.1.0-beta';
 
 // 更新上下文：认这个测试进程的签名钥匙，总清单从 baseUrl 拉
 function updateContextOf(baseUrl: string): string {
