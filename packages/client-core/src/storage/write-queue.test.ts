@@ -1,8 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
-import { canvasIdSchema } from '../ids.ts';
 import { createManualScheduler, createMemoryStorageHub } from './memory-platform.ts';
 import type { WorkbenchStorage } from './platform.ts';
-import { EMPTY_BATCH, type CanvasRecord, type WriteBatch } from './records.ts';
+import { EMPTY_BATCH, type WriteBatch } from './records.ts';
 import {
   FAILURES_BEFORE_PROBLEM,
   RETRY_DELAYS_MS,
@@ -21,21 +20,17 @@ async function settle(): Promise<void> {
   }
 }
 
+// 写队列不认记录是什么意思：随便一个分区、一类记录，key 就是名字
 function canvasBatch(name: string): WriteBatch {
-  const record: CanvasRecord = {
-    id: canvasIdSchema.parse(`canvas_${name}`),
-    name,
-    icon: 'code',
-    camera: { x: 0, y: 0, zoom: 1 },
-    cards: [],
-    groupCards: {},
+  return {
+    ...EMPTY_BATCH,
+    put: [{ partition: 'canvas', collection: 'items', key: name, value: { name } }],
   };
-  return { ...EMPTY_BATCH, putCanvases: [record] };
 }
 
 function setUp() {
   const hub = createMemoryStorageHub();
-  hub.seed({ meta: { activeCanvasId: null, canvasOrder: [], editorEpoch: EPOCH } });
+  hub.seed({ meta: { editorEpoch: EPOCH } });
   const opening = hub.connect();
   if (opening.status !== 'ready') {
     throw new Error('内存存储没打开');
@@ -53,7 +48,7 @@ function setUp() {
     onEditorLost,
     logError: () => undefined,
   });
-  const storedNames = () => hub.read().canvases.map((entry) => entry.key);
+  const storedNames = () => hub.read().records.map((entry) => entry.key);
   return { hub, storage, scheduler, problems, onEditorLost, reopen, queue, storedNames };
 }
 
@@ -68,7 +63,7 @@ describe('写入队列', () => {
     expect(queue.hasUnsaved).toBe(true);
     expect(saved).not.toHaveBeenCalled();
     await settle();
-    expect(storedNames()).toEqual(['canvas_a', 'canvas_b']);
+    expect(storedNames()).toEqual(['a', 'b']);
     expect(saved).toHaveBeenCalledOnce();
     expect(queue.hasUnsaved).toBe(false);
     expect(write).toHaveBeenCalledOnce();
@@ -86,7 +81,7 @@ describe('写入队列', () => {
     }
     expect(reopen).toHaveBeenCalledTimes(FAILURES_BEFORE_PROBLEM);
     expect(problems).toEqual(['failed', null]);
-    expect(storedNames()).toEqual(['canvas_a']);
+    expect(storedNames()).toEqual(['a']);
     expect(storage.readStash()).toBeUndefined();
   });
 
@@ -95,9 +90,9 @@ describe('写入队列', () => {
     hub.failWrites('connection-lost', 1);
     queue.enqueue(canvasBatch('a'));
     await settle();
-    expect(storage.readStash()?.batch.putCanvases.map((record) => record.name)).toEqual(['a']);
+    expect(storage.readStash()?.batch.put.map((record) => record.key)).toEqual(['a']);
     queue.enqueue(canvasBatch('b'));
-    expect(storage.readStash()?.batch.putCanvases.map((record) => record.name)).toEqual(['a', 'b']);
+    expect(storage.readStash()?.batch.put.map((record) => record.key)).toEqual(['a', 'b']);
     expect(storage.readStash()?.epoch).toBe(EPOCH);
   });
 
@@ -136,6 +131,6 @@ describe('写入队列', () => {
     await settle();
     expect(storedNames()).toEqual([]);
     await queue.flushNow();
-    expect(storedNames()).toEqual(['canvas_a']);
+    expect(storedNames()).toEqual(['a']);
   });
 });

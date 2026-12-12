@@ -99,7 +99,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   const pageScopes = createPageScopes();
   shellServices.provide(shortcutsContract, shortcutsServiceOf(runtime.shortcuts, pageScopes));
   shellServices.provide(componentsContract, componentsServiceOf(runtime));
-  shellServices.provide(storageContract, storageServiceOf(runtime.persistence));
+  shellServices.provide(storageContract, storageServiceOf(runtime.storage));
   shellServices.provide(
     notificationsContract,
     notificationsOf(overlaysApi, (message, error) => runtime.reportError(message, error)),

@@ -12,7 +12,7 @@ export type KernelRuntime = Pick<
   | 'reportError'
   | 'shellServices'
   | 'windowLayers'
-  | 'persistence'
+  | 'storage'
   | 'pluginTable'
   | 'cardTypes'
   | 'components'

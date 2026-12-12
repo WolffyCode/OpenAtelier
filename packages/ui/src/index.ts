@@ -116,13 +116,7 @@ export {
   useShellShortcutLabel,
   withEffectiveKeys,
 } from './shell-bindings.ts';
-export {
-  storageContract,
-  useTabNotice,
-  useIsReadOnly,
-  type TabNotice,
-  type StorageApi,
-} from './shell-services/storage.ts';
+export { storageContract, useIsReadOnly, type StorageApi } from './shell-services/storage.ts';
 export { useDismiss } from './use-dismiss.ts';
 export {
   clearOfControlsBand,

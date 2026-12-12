@@ -235,7 +235,17 @@ export {
   type SystemSettingsTab,
 } from './settings/settings-tab-registry.ts';
 export { ShortcutCatalogService } from './shortcuts/shortcut-catalog.ts';
-export type { TabNotice } from './storage/change-tracker.ts';
+export type { TabNotice } from './canvas-storage/change-tracker.ts';
+export type { CanvasPersistence } from './canvas-storage/canvas-persistence.ts';
+export { canvasView, seedCanvas } from './canvas-storage/testing.ts';
+export {
+  CANVAS_COLLECTIONS,
+  CANVAS_LIST_KEY,
+  CANVAS_PARTITION,
+  type CanvasListRecord,
+  type CanvasRecord,
+  type TabStateRecord,
+} from './canvas-storage/canvas-records.ts';
 export {
   StateService,
   cachedStateSchema,
@@ -257,10 +267,13 @@ export {
   type MemoryStorageHub,
 } from './storage/memory-platform.ts';
 export type {
+  PartitionChange,
+  PartitionDecide,
   PersistenceStatus,
   ReadOnlyReason,
-  WorkbenchPersistence,
-} from './storage/persistence.ts';
+  StoragePartition,
+  StorageSession,
+} from './storage/storage-session.ts';
 export {
   StorageWriteError,
   type EditLock,
@@ -276,20 +289,20 @@ export {
 } from './storage/platform.ts';
 export {
   changeOf,
+  epochOf,
   META_KEY,
   parseStashedWrites,
+  RECORDS_BY_GROUP,
   STORE_NAMES,
-  TAB_STATES_BY_CANVAS,
   WORKBENCH_DATABASE,
-  type CanvasRecord,
   type MetaRecord,
+  type PartitionBatch,
+  type PartitionSnapshot,
   type QuarantineRecord,
   type StorageChange,
-  type StoredEntry,
+  type StoredRecord,
   type StoredSnapshot,
-  type TabStateRecord,
   type WriteBatch,
 } from './storage/records.ts';
 export { WORKBENCH_STORAGE_VERSION } from './storage/schema.ts';
 export type { SaveProblem } from './storage/write-queue.ts';
-export { epochOf } from './storage/repair.ts';

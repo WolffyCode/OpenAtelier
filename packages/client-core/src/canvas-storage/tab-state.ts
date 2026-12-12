@@ -1,5 +1,9 @@
 import type { CanvasId, ModelDefinition, TabId } from '@openatelier/sdk';
-import { tabStateRecordSchema, type QuarantineRecord, type TabStateRecord } from './records.ts';
+import {
+  tabStateRecordSchema,
+  type CanvasQuarantine,
+  type TabStateRecord,
+} from './canvas-records.ts';
 
 /** 一个页签打开时，存下来的内容读成了什么样。 */
 export type RestoredTabState =
@@ -8,16 +12,13 @@ export type RestoredTabState =
   /** 校验（必要时迁移）过的内容，交给模型的 `create`。 */
   | { readonly kind: 'restored'; readonly persisted: unknown }
   /** 认不出来或者迁移失败：原数据进隔离表，页签回到初始状态，页签上标一个小提示。 */
-  | { readonly kind: 'reset'; readonly quarantine: QuarantineRecord }
+  | { readonly kind: 'reset'; readonly quarantine: CanvasQuarantine }
   /** 内容的版本比组件声明的新：页签显示「打不开」，内容原样留着，不写不删。 */
   | { readonly kind: 'newer' };
 
 /** 读页签内容要用到的、记录以外的东西。 */
 export interface RestoreContext {
   readonly tabId: TabId;
-  readonly appVersion: string;
-  /** 现在的时间，ISO 8601。 */
-  readonly now: string;
 }
 
 function resetOf(raw: unknown, reason: string, context: RestoreContext): RestoredTabState {
@@ -28,8 +29,6 @@ function resetOf(raw: unknown, reason: string, context: RestoreContext): Restore
       key: context.tabId,
       raw,
       reason,
-      at: context.now,
-      appVersion: context.appVersion,
     },
   };
 }

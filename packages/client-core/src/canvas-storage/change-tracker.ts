@@ -2,27 +2,25 @@ import type { CanvasId, ModelDefinition, TabId } from '@openatelier/sdk';
 import type { CanvasListState, CanvasSummary } from '../models/canvas-list-model.ts';
 import type { CanvasState } from '../models/canvas-state.ts';
 import type { ModelInstance } from '../models/model-instance.ts';
-import type { Scheduler } from './platform.ts';
+import type { Scheduler } from '../storage/platform.ts';
 import {
-  EMPTY_BATCH,
-  type CanvasRecord,
-  type MetaRecord,
+  EMPTY_CANVAS_BATCH,
   tabStateRecordSchema,
-  type QuarantineRecord,
+  type CanvasBatch,
+  type CanvasListRecord,
+  type CanvasQuarantine,
+  type CanvasRecord,
   type TabStateRecord,
-  type WriteBatch,
-} from './records.ts';
+} from './canvas-records.ts';
 import { EMPTY_CANVAS_LAYOUT, type CanvasLayout } from './repair-canvas.ts';
 import { tabStateRecordOf } from './tab-state.ts';
 
 /** 页签内容状态变化后多久写一次。 */
 export const TAB_STATE_DEBOUNCE_MS = 300;
 
-/** 写到哪：编辑时是写入队列，只读时没有。 */
+/** 写到哪：编辑时是画布分区（内核的写入队列），只读时没有。 */
 export interface ChangeSink {
-  /** 自己的写入权编号，写 `meta` 时填进去。 */
-  readonly epoch: number;
-  enqueue(batch: WriteBatch): void;
+  enqueue(batch: CanvasBatch): void;
   afterSaved(callback: () => void): void;
   flushNow(): Promise<void>;
 }
@@ -40,7 +38,6 @@ export interface ChangeTrackerOptions {
 /** 从存储里读出来、修好的数据：交给 {@link ChangeTracker.load}。 */
 export interface LoadedData {
   readonly list: CanvasListState;
-  readonly isPersistenceGranted: boolean | undefined;
   readonly layouts: ReadonlyMap<CanvasId, CanvasLayout>;
   readonly tabStates: ReadonlyMap<string, unknown>;
 }
@@ -79,13 +76,12 @@ function isSameOrder(previous: CanvasListState, next: CanvasListState): boolean 
 /**
  * 盯着工作台的模型，把改动变成要写的记录：画布列表的改动马上写；画布命令改的布局合到下一帧一起写；
  * 页签内容状态变化后约 300 毫秒写一次。关页签、关卡片时，布局和页签内容的删除在同一批里；删画布时，
- * `meta`、画布记录和它的页签内容在同一批里。只读时只跟着记布局，什么都不写。
+ * 画布列表、画布记录和它的页签内容在同一批里。只读时只跟着记布局，什么都不写。
  */
 export class ChangeTracker {
   private readonly options: ChangeTrackerOptions;
   private sink: ChangeSink | undefined;
   private list: CanvasListState = { canvases: [], activeCanvasId: null };
-  private isPersistenceGranted: boolean | undefined;
   private readonly layouts = new Map<CanvasId, CanvasLayout>();
   private readonly tabStates = new Map<string, unknown>();
   private readonly canvasBaselines = new Map<CanvasId, CanvasState>();
@@ -106,7 +102,6 @@ export class ChangeTracker {
     this.dropUnwritten();
     this.deletedCanvases.clear();
     this.list = data.list;
-    this.isPersistenceGranted = data.isPersistenceGranted;
     this.layouts.clear();
     data.layouts.forEach((layout, canvasId) => this.layouts.set(canvasId, layout));
     this.tabStates.clear();
@@ -142,14 +137,13 @@ export class ChangeTracker {
   }
 
   /** 页签的内容读不出来：原样放进隔离表、从存储里删掉（编辑时），本地也不再留着，页签回到初始状态。 */
-  quarantineTabState(tabId: TabId, quarantine: QuarantineRecord): void {
+  quarantineTabState(tabId: TabId, quarantine: CanvasQuarantine): void {
     this.tabStates.delete(tabId);
-    this.sink?.enqueue({ ...EMPTY_BATCH, quarantine: [quarantine], deleteTabStates: [tabId] });
-  }
-
-  /** 写一批不归哪个模型管的改动（启动时的修复、首次打开的申请结果）。只读时什么都不做。 */
-  write(batch: WriteBatch): void {
-    this.sink?.enqueue(batch);
+    this.sink?.enqueue({
+      ...EMPTY_CANVAS_BATCH,
+      quarantine: [quarantine],
+      deleteTabStates: [tabId],
+    });
   }
 
   /** 画布列表模型的状态变了。 */
@@ -173,8 +167,8 @@ export class ChangeTracker {
       return before === undefined || !isSameSummary(before, canvas);
     });
     sink.enqueue({
-      ...EMPTY_BATCH,
-      meta: isSameOrder(previous, next) ? undefined : this.metaOf(sink.epoch),
+      ...EMPTY_CANVAS_BATCH,
+      list: isSameOrder(previous, next) ? undefined : this.listRecord(),
       putCanvases: changed.map((canvas) => this.recordOf(canvas)),
       deleteCanvases: deleted,
       putTabStates: restoredTabStates,
@@ -182,21 +176,12 @@ export class ChangeTracker {
     });
   }
 
-  /** 现在的画布列表写成一条 `meta`。 */
-  metaOf(epoch: number): MetaRecord {
+  /** 现在的画布列表写成画布列表那一条。 */
+  private listRecord(): CanvasListRecord {
     return {
       activeCanvasId: this.list.activeCanvasId,
       canvasOrder: this.list.canvases.map((canvas) => canvas.id),
-      editorEpoch: epoch,
-      isPersistenceGranted: this.isPersistenceGranted,
     };
-  }
-
-  /** 记下申请长期保存的结果，跟画布列表一起写进 `meta`。只读时只记在内存里。 */
-  recordPersistenceGrant(isGranted: boolean): void {
-    this.isPersistenceGranted = isGranted;
-    const sink = this.sink;
-    sink?.enqueue({ ...EMPTY_BATCH, meta: this.metaOf(sink.epoch) });
   }
 
   /** 开始盯一张打开了的画布的模型；返回不再盯的函数。 */
@@ -287,7 +272,7 @@ export class ChangeTracker {
     try {
       const record = takeRecord();
       this.tabStates.set(location.tabId, record);
-      sink.enqueue({ ...EMPTY_BATCH, putTabStates: [record] });
+      sink.enqueue({ ...EMPTY_CANVAS_BATCH, putTabStates: [record] });
       this.options.onTabNotice(location.tabId, null);
     } catch (error) {
       this.options.logError(`页签 ${location.tabId} 的内容这次没能存下来`, error);
@@ -337,7 +322,7 @@ export class ChangeTracker {
       return summary === undefined ? [] : [this.recordOf(summary)];
     });
     const batch = {
-      ...EMPTY_BATCH,
+      ...EMPTY_CANVAS_BATCH,
       putCanvases: records,
       deleteTabStates: [...this.pendingTabDeletes],
     };

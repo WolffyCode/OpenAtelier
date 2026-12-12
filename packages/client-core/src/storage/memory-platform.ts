@@ -13,12 +13,13 @@ import {
 } from './platform.ts';
 import {
   changeOf,
+  epochOf,
   type QuarantineRecord,
   type StorageChange,
+  type StoredRecord,
   type StoredSnapshot,
   type WriteBatch,
 } from './records.ts';
-import { epochOf } from './repair.ts';
 
 // 内存版只给测试用：浏览器测试和 Node 测试都要能跑，所以不用 DOM 的 structuredClone，记录本来就是 JSON
 function copyOf<Value>(value: Value): Value {
@@ -33,7 +34,7 @@ export interface MemoryStorageHub {
   read(): StoredSnapshot;
   /** 隔离表里的内容（拷贝）。 */
   quarantine(): QuarantineRecord[];
-  /** 不经核对直接改存储，测试用来把存储写成要的样子。 */
+  /** 不经核对直接改存储，测试用来把存储写成要的样子：给了 `meta` 就换掉它，`records` 逐条写进去（同一条覆盖）。 */
   seed(snapshot: Partial<StoredSnapshot>): void;
   /** 接下来 `count` 次写（含 `update`）都按 `kind` 失败。 */
   failWrites(kind: StorageFailureKind, count: number): void;
@@ -48,50 +49,44 @@ interface Connection {
 
 interface Tables {
   meta: unknown;
-  canvases: Map<string, unknown>;
-  tabStates: Map<string, unknown>;
+  /** 按「分区 · 类别 · key」存的记录，按写进来的先后。 */
+  records: Map<string, StoredRecord>;
   quarantine: QuarantineRecord[];
+}
+
+const KEY_SEPARATOR = '\u0000';
+
+function tableKeyOf(record: { partition: string; collection: string; key: string }): string {
+  return [record.partition, record.collection, record.key].join(KEY_SEPARATOR);
 }
 
 function applyBatch(tables: Tables, batch: WriteBatch): void {
   tables.quarantine.push(...copyOf(batch.quarantine));
-  const clearedCanvases = new Set<unknown>(batch.deleteTabStatesOfCanvases);
-  for (const [tabId, record] of tables.tabStates) {
-    const canvasId =
-      typeof record === 'object' && record !== null && 'canvasId' in record
-        ? record.canvasId
-        : undefined;
-    if (clearedCanvases.has(canvasId)) {
-      tables.tabStates.delete(tabId);
+  for (const [key, record] of tables.records) {
+    const isCleared = batch.deleteGroups.some(
+      (group) =>
+        group.partition === record.partition &&
+        group.collection === record.collection &&
+        group.group === record.group,
+    );
+    if (isCleared) {
+      tables.records.delete(key);
     }
   }
-  batch.deleteCanvases.forEach((key) => tables.canvases.delete(key));
-  batch.deleteTabStates.forEach((key) => tables.tabStates.delete(key));
-  batch.putCanvases.forEach((record) => tables.canvases.set(record.id, copyOf(record)));
-  batch.putTabStates.forEach((record) => tables.tabStates.set(record.tabId, copyOf(record)));
+  batch.delete.forEach((ref) => tables.records.delete(tableKeyOf(ref)));
+  batch.put.forEach((record) => tables.records.set(tableKeyOf(record), copyOf(record)));
   if (batch.meta !== undefined) {
     tables.meta = copyOf(batch.meta);
   }
 }
 
 function snapshotOf(tables: Tables): StoredSnapshot {
-  const entries = (table: Map<string, unknown>) =>
-    [...table].map(([key, value]) => ({ key, value: copyOf(value) }));
-  return {
-    meta: copyOf(tables.meta),
-    canvases: entries(tables.canvases),
-    tabStates: entries(tables.tabStates),
-  };
+  return { meta: copyOf(tables.meta), records: [...tables.records.values()].map(copyOf) };
 }
 
 /** 建一份内存存储，给测试模拟同一来源的几个页面。 */
 export function createMemoryStorageHub(): MemoryStorageHub {
-  const tables: Tables = {
-    meta: undefined,
-    canvases: new Map(),
-    tabStates: new Map(),
-    quarantine: [],
-  };
+  const tables: Tables = { meta: undefined, records: new Map(), quarantine: [] };
   const connections = new Set<Connection>();
   const failures: { kind: StorageFailureKind; count: number } = { kind: 'failed', count: 0 };
   const failIfInjected = (): void => {
@@ -125,8 +120,7 @@ export function createMemoryStorageHub(): MemoryStorageHub {
       if ('meta' in snapshot) {
         tables.meta = copyOf(snapshot.meta);
       }
-      snapshot.canvases?.forEach((entry) => tables.canvases.set(entry.key, copyOf(entry.value)));
-      snapshot.tabStates?.forEach((entry) => tables.tabStates.set(entry.key, copyOf(entry.value)));
+      snapshot.records?.forEach((record) => tables.records.set(tableKeyOf(record), copyOf(record)));
     },
     failWrites: (kind, count) => {
       failures.kind = kind;

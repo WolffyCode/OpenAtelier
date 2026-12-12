@@ -35,21 +35,19 @@ export async function dumpDatabase(
   }
 }
 
-/** 不经核对，把三张表整个换成 `snapshot`（隔离表不动）。写完要刷新页面，页面才会按它启动。 */
+/** 不经核对，把 `meta` 和全部记录整个换成 `snapshot`（隔离表不动）。写完要刷新页面，页面才会按它启动。 */
 export async function seedDatabase(name: string, snapshot: StoredSnapshot): Promise<void> {
   const database = await openAtCurrentVersion(name);
   try {
     const transaction = database.transaction(ALL_STORES, 'readwrite');
     const done = transactionDone(transaction);
     const meta = transaction.objectStore(STORE_NAMES.meta);
-    const canvases = transaction.objectStore(STORE_NAMES.canvases);
-    const tabStates = transaction.objectStore(STORE_NAMES.tabStates);
-    [meta, canvases, tabStates].forEach((store) => store.clear());
+    const records = transaction.objectStore(STORE_NAMES.records);
+    [meta, records].forEach((store) => store.clear());
     if (snapshot.meta !== undefined) {
       meta.put(snapshot.meta, META_KEY);
     }
-    snapshot.canvases.forEach((entry) => canvases.put(entry.value));
-    snapshot.tabStates.forEach((entry) => tabStates.put(entry.value));
+    snapshot.records.forEach((record) => records.put(record));
     await done;
   } finally {
     database.close();

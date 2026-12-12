@@ -24,8 +24,9 @@ import {
   type MemoryLockHub,
   type MemoryPage,
   type MemoryStorageHub,
-} from './memory-platform.ts';
-import type { StoragePlatform } from './platform.ts';
+} from '../storage/memory-platform.ts';
+import type { StoragePlatform } from '../storage/platform.ts';
+import { canvasView, seedCanvas } from './testing.ts';
 import { TEST_APP } from '../plugins/testing.ts';
 import { TEST_VIEW } from '../routing/testing.ts';
 
@@ -195,7 +196,7 @@ function activeTabOf(state: CanvasState, cardId: CardId): TabId | undefined {
 
 /** 存储里这张画布的记录；没有时是 `undefined`。 */
 function storedCanvas(shared: Shared, canvasId: CanvasId): unknown {
-  return shared.storage.read().canvases.find((entry) => entry.key === canvasId)?.value;
+  return canvasView(shared.storage).canvases.find((entry) => entry.key === canvasId)?.value;
 }
 
 // 让排着的布局（下一帧）和内容（防抖）都写下去
@@ -206,15 +207,17 @@ async function writeEverything(page: MemoryPage): Promise<void> {
 }
 
 describe('存下来、读回来', () => {
-  test('首次打开：只有一张空的「主页」，连同 meta 一起写进存储，申请长期保存的结果记进 meta', async () => {
+  test('首次打开：只有一张空的「主页」，连同画布列表一起写进画布分区，写入权编号和申请长期保存的结果记进内核的 meta', async () => {
     const shared = createShared();
     const { runtime } = await openPage(shared);
     await settle();
     expect(runtime.canvasList.getState().canvases.map((canvas) => canvas.name)).toEqual(['主页']);
-    expect(runtime.persistence.getStatus()).toEqual({ mode: 'editing', problem: null });
-    const stored = shared.storage.read();
-    expect(stored.canvases).toHaveLength(1);
-    expect(stored.meta).toMatchObject({ editorEpoch: 1, isPersistenceGranted: true });
+    expect(runtime.storage.getStatus()).toEqual({ mode: 'editing', problem: null });
+    expect(canvasView(shared.storage).canvases).toHaveLength(1);
+    expect(canvasView(shared.storage).list).toMatchObject({
+      canvasOrder: [activeCanvasOf(runtime)],
+    });
+    expect(shared.storage.read().meta).toEqual({ editorEpoch: 1, isPersistenceGranted: true });
   });
 
   test('重开以后画布列表、布局、镜头、页签内容都照旧', async () => {
@@ -284,7 +287,7 @@ describe('存下来、读回来', () => {
     await first.runtime.canvasList.dispatch('deleteCanvas', { canvasId });
     await writeEverything(first.page);
     expect(storedCanvas(shared, canvasId)).toBeUndefined();
-    expect(shared.storage.read().tabStates).toEqual([]);
+    expect(canvasView(shared.storage).tabStates).toEqual([]);
 
     await first.runtime.canvasList.dispatch('restoreCanvas', { canvas: summary, index: 0 });
     await writeEverything(first.page);
@@ -379,7 +382,7 @@ describe('存下来、读回来', () => {
     await writeNote(runtime, tabId, '第二版');
     await settle();
     const storedText = () =>
-      shared.storage.read().tabStates.find((entry) => entry.key === tabId)?.value;
+      canvasView(shared.storage).tabStates.find((entry) => entry.key === tabId)?.value;
     expect(storedText()).toMatchObject({ state: { text: '第一版' } });
     page.lifecycle.hide();
     await settle();
@@ -391,7 +394,7 @@ describe('存下来、读回来', () => {
     const { runtime, page } = await openPage(shared);
     const tabId = await addNote(runtime, '关之前写的');
     await page.lifecycle.beforeClose();
-    const stored = shared.storage.read().tabStates.find((entry) => entry.key === tabId)?.value;
+    const stored = canvasView(shared.storage).tabStates.find((entry) => entry.key === tabId)?.value;
     expect(stored).toMatchObject({ state: { text: '关之前写的' } });
   });
 
@@ -414,13 +417,14 @@ describe('存下来、读回来', () => {
     await settle();
     expect(write).toHaveBeenCalledOnce();
     const batch = write.mock.calls[0]?.[0];
-    expect(batch?.deleteTabStates).toEqual([tabId]);
-    expect(batch?.putCanvases.map((record) => record.cards)).toEqual([[]]);
+    expect(batch?.delete).toEqual([{ partition: 'canvas', collection: 'tabStates', key: tabId }]);
+    expect(batch?.put.map((record) => record.collection)).toEqual(['canvases']);
+    expect(batch?.put[0]?.value).toMatchObject({ cards: [] });
     expect(dispose).toHaveBeenCalled();
-    expect(shared.storage.read().tabStates).toEqual([]);
+    expect(canvasView(shared.storage).tabStates).toEqual([]);
   });
 
-  test('删画布：meta、画布记录和它所有的页签内容在同一个事务里删掉', async () => {
+  test('删画布：画布列表、画布记录和它所有的页签内容在同一个事务里删掉', async () => {
     const shared = createShared();
     const { runtime, page } = await openPage(shared);
     const tabId = await addNote(runtime, '画布上的字');
@@ -432,11 +436,18 @@ describe('存下来、读回来', () => {
     expect(write).toHaveBeenCalledOnce();
     const batch = write.mock.calls[0]?.[0];
     expect(batch).toMatchObject({
-      meta: { canvasOrder: [], activeCanvasId: null },
-      deleteCanvases: [canvasId],
-      deleteTabStatesOfCanvases: [canvasId],
+      put: [
+        {
+          partition: 'canvas',
+          collection: 'list',
+          key: 'main',
+          value: { canvasOrder: [], activeCanvasId: null },
+        },
+      ],
+      delete: [{ partition: 'canvas', collection: 'canvases', key: canvasId }],
+      deleteGroups: [{ partition: 'canvas', collection: 'tabStates', group: canvasId }],
     });
-    const stored = shared.storage.read();
+    const stored = canvasView(shared.storage);
     expect(stored.canvases).toEqual([]);
     expect(stored.tabStates.map((entry) => entry.key)).not.toContain(tabId);
   });
@@ -453,20 +464,25 @@ describe('存下来、读回来', () => {
       version: 1,
       state: { text: '' },
     };
-    shared.storage.seed({ tabStates: [{ key: 'tab_orphan', value: orphan }] });
+    seedCanvas(shared.storage, { tabStates: [{ key: 'tab_orphan', value: orphan }] });
     const second = await openPage(shared);
     second.page.scheduler.runIdle();
     await settle();
-    expect(shared.storage.read().tabStates).toEqual([]);
+    expect(canvasView(shared.storage).tabStates).toEqual([]);
     expect(shared.storage.quarantine()).toEqual([
-      expect.objectContaining({ store: 'tabStates', key: 'tab_orphan', raw: orphan }),
+      expect.objectContaining({
+        partition: 'canvas',
+        collection: 'tabStates',
+        key: 'tab_orphan',
+        raw: orphan,
+      }),
     ]);
   });
 });
 
 // 存储里唯一那条页签内容的原始记录
 function storedTabState(shared: Shared): Record<string, unknown> {
-  const value: unknown = shared.storage.read().tabStates[0]?.value;
+  const value: unknown = canvasView(shared.storage).tabStates[0]?.value;
   if (typeof value !== 'object' || value === null) {
     throw new Error('存储里没有页签内容');
   }
@@ -489,14 +505,19 @@ describe('坏内容和打不开的内容', () => {
     await writeEverything(first.page);
     await first.runtime.dispose();
     const broken = { ...storedTabState(shared), state: { text: 42 } };
-    shared.storage.seed({ tabStates: [{ key: tabId, value: broken }] });
+    seedCanvas(shared.storage, { tabStates: [{ key: tabId, value: broken }] });
 
     const second = await openPage(shared);
     await vi.waitFor(() => expect(noteText(second.runtime, tabId)).toEqual({ text: '' }));
     expect(second.runtime.persistence.tabNotice(tabId)).toBe('reset');
     await settle();
     expect(shared.storage.quarantine()).toEqual([
-      expect.objectContaining({ store: 'tabStates', key: tabId, raw: broken }),
+      expect.objectContaining({
+        partition: 'canvas',
+        collection: 'tabStates',
+        key: tabId,
+        raw: broken,
+      }),
     ]);
   });
 
@@ -509,7 +530,7 @@ describe('坏内容和打不开的内容', () => {
     await settle();
     expect(first.runtime.componentHost.content(tabId)?.status).toBe('missing-component');
     await writeEverything(first.page);
-    expect(shared.storage.read().tabStates[0]?.value).toMatchObject({
+    expect(canvasView(shared.storage).tabStates[0]?.value).toMatchObject({
       state: { text: '插件卸掉前写的' },
     });
     await first.register();
@@ -525,13 +546,13 @@ describe('坏内容和打不开的内容', () => {
     await writeEverything(first.page);
     await first.runtime.dispose();
     const newer = { ...storedTabState(shared), version: NEWER_VERSION };
-    shared.storage.seed({ tabStates: [{ key: tabId, value: newer }] });
+    seedCanvas(shared.storage, { tabStates: [{ key: tabId, value: newer }] });
     const second = await openPage(shared);
     await vi.waitFor(() =>
       expect(second.runtime.componentHost.content(tabId)?.status).toBe('newer-content'),
     );
     await writeEverything(second.page);
-    expect(shared.storage.read().tabStates[0]?.value).toEqual(newer);
+    expect(canvasView(shared.storage).tabStates[0]?.value).toEqual(newer);
   });
 
   test('snapshot 出错：这次不写，页签标上提示；下次成功就去掉提示', async () => {
@@ -544,7 +565,9 @@ describe('坏内容和打不开的内容', () => {
     await writeNote(runtime, tabId, '存不了的');
     await writeEverything(page);
     expect(runtime.persistence.tabNotice(tabId)).toBe('snapshot-failed');
-    expect(shared.storage.read().tabStates[0]?.value).toMatchObject({ state: { text: '能存的' } });
+    expect(canvasView(shared.storage).tabStates[0]?.value).toMatchObject({
+      state: { text: '能存的' },
+    });
     shouldFail = false;
     await writeNote(runtime, tabId, '又能存了');
     await writeEverything(page);
@@ -561,9 +584,9 @@ describe('写失败', () => {
     shared.storage.failWrites('connection-lost', Number.MAX_SAFE_INTEGER);
     await writeNote(first.runtime, tabId, '没写进去');
     await writeEverything(first.page);
-    expect(first.runtime.persistence.getStatus()).toEqual({ mode: 'editing', problem: 'failed' });
+    expect(first.runtime.storage.getStatus()).toEqual({ mode: 'editing', problem: 'failed' });
     const stash = storageOf(first.page).readStash();
-    expect(stash?.batch.putTabStates[0]?.state).toEqual({ text: '没写进去' });
+    expect(stash?.batch.put[0]?.value).toMatchObject({ state: { text: '没写进去' } });
 
     // 「刷新」：同一个页面会话（暂存还在）重新启动；存储又能写了
     shared.storage.failWrites('failed', 0);
@@ -579,7 +602,7 @@ describe('写失败', () => {
     shared.storage.failWrites('quota', 1);
     await addNote(runtime, '太大了');
     await writeEverything(page);
-    expect(runtime.persistence.getStatus()).toEqual({ mode: 'editing', problem: 'quota' });
+    expect(runtime.storage.getStatus()).toEqual({ mode: 'editing', problem: 'quota' });
   });
 });
 
@@ -590,7 +613,7 @@ describe('多个页面：只有一个能编辑', () => {
     const tabId = await addNote(editor.runtime, '第一版');
     await writeEverything(editor.page);
     const viewer = await openPage(shared);
-    expect(viewer.runtime.persistence.getStatus()).toEqual({
+    expect(viewer.runtime.storage.getStatus()).toEqual({
       mode: 'read-only',
       reason: 'other-tab',
     });
@@ -715,9 +738,9 @@ describe('多个页面：只有一个能编辑', () => {
     await vi.waitFor(() => expect(viewer.runtime.canvas(canvasId)).toBeDefined());
     await viewer.runtime.canvas(canvasId)?.dispatch('activateTab', { tabId: first });
 
-    await viewer.runtime.persistence.takeOver();
+    await viewer.runtime.storage.takeOver();
     await settle();
-    expect(viewer.runtime.persistence.getStatus()).toEqual({ mode: 'editing', problem: null });
+    expect(viewer.runtime.storage.getStatus()).toEqual({ mode: 'editing', problem: null });
     expect(activeCanvasOf(viewer.runtime)).toBe(canvasId);
     await vi.waitFor(() => expect(viewer.runtime.canvas(canvasId)).toBeDefined());
     const canvas = viewer.runtime.canvas(canvasId);
@@ -740,15 +763,17 @@ describe('多个页面：只有一个能编辑', () => {
     await writeEverything(editor.page);
     const viewer = await openPage(shared);
     await writeNote(editor.runtime, tabId, '接管时还没写的');
-    await viewer.runtime.persistence.takeOver();
+    await viewer.runtime.storage.takeOver();
     await settle();
-    expect(viewer.runtime.persistence.getStatus()).toEqual({ mode: 'editing', problem: null });
-    expect(editor.runtime.persistence.getStatus()).toEqual({
+    expect(viewer.runtime.storage.getStatus()).toEqual({ mode: 'editing', problem: null });
+    expect(editor.runtime.storage.getStatus()).toEqual({
       mode: 'read-only',
       reason: 'other-tab',
     });
     await writeEverything(editor.page);
-    expect(shared.storage.read().tabStates[0]?.value).toMatchObject({ state: { text: '接管前' } });
+    expect(canvasView(shared.storage).tabStates[0]?.value).toMatchObject({
+      state: { text: '接管前' },
+    });
   });
 
   test('编辑的那个关掉：只读的自动拿到编辑权，先重新读一遍存储', async () => {
@@ -759,7 +784,7 @@ describe('多个页面：只有一个能编辑', () => {
     await editor.page.lifecycle.beforeClose();
     await editor.runtime.dispose();
     await vi.waitFor(() =>
-      expect(viewer.runtime.persistence.getStatus()).toEqual({ mode: 'editing', problem: null }),
+      expect(viewer.runtime.storage.getStatus()).toEqual({ mode: 'editing', problem: null }),
     );
     await vi.waitFor(() => expect(noteText(viewer.runtime, tabId)).toEqual({ text: '走之前写的' }));
   });
@@ -768,18 +793,18 @@ describe('多个页面：只有一个能编辑', () => {
     const shared = createShared();
     const { runtime, page } = await openPage(shared);
     const statuses: string[] = [];
-    runtime.persistence.subscribe(() => statuses.push(runtime.persistence.getStatus().mode));
+    runtime.storage.subscribe(() => statuses.push(runtime.storage.getStatus().mode));
     page.lifecycle.restoreFromCache();
     await settle();
     expect(statuses[0]).toBe('read-only');
-    expect(runtime.persistence.getStatus()).toEqual({ mode: 'editing', problem: null });
+    expect(runtime.storage.getStatus()).toEqual({ mode: 'editing', problem: null });
   });
 
   test('别的页面换了新版本、删库重建：这边转成只读并提示刷新，什么都不写', async () => {
     const shared = createShared();
     const { runtime, page } = await openPage(shared);
     shared.storage.close('version-change');
-    expect(runtime.persistence.getStatus()).toEqual({
+    expect(runtime.storage.getStatus()).toEqual({
       mode: 'read-only',
       reason: 'upgraded-elsewhere',
     });
@@ -799,7 +824,7 @@ describe('打开存储的几种结果', () => {
     const { runtime } = await openPage(shared, {
       platform: { ...page.platform, storage: { status: 'blocked' } },
     });
-    expect(runtime.persistence.getStatus()).toEqual({
+    expect(runtime.storage.getStatus()).toEqual({
       mode: 'read-only',
       reason: 'upgrade-blocked',
     });

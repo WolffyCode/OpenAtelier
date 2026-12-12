@@ -64,14 +64,12 @@ function asWriteError(error: unknown): StorageWriteError {
 }
 
 function isStorageChange(value: unknown): value is StorageChange {
-  if (typeof value !== 'object' || value === null) {
+  if (typeof value !== 'object' || value === null || !('touched' in value)) {
     return false;
   }
-  const hasCanvasIds = 'canvasIds' in value && Array.isArray(value.canvasIds);
-  return hasCanvasIds && 'isMetaChanged' in value && typeof value.isMetaChanged === 'boolean';
+  return Array.isArray(value.touched);
 }
 
-// 库不存在：不带版本号打开时读到的版本
 const NO_DATABASE = 0;
 
 // 删库、新建都走到这里时库都是空的（不存在或者刚删掉），所以升级只有新建表这一种

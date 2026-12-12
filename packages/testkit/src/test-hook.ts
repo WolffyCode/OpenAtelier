@@ -34,7 +34,7 @@ export interface TestStorageHook {
   flush(): Promise<void>;
   /** 存储里此刻的原始内容，连同隔离表。 */
   dump(): Promise<StoredSnapshot & { readonly quarantine: QuarantineRecord[] }>;
-  /** 不经核对把三张表整个换成 `snapshot`（隔离表不动）；之后刷新页面，页面按它启动。 */
+  /** 不经核对把 `meta` 和全部记录整个换成 `snapshot`（隔离表不动）；之后刷新页面，页面按它启动。 */
   seed(snapshot: StoredSnapshot): Promise<void>;
   /** 接下来 `count` 次写都按 `kind` 失败。 */
   failWrites(kind: StorageFailureKind, count: number): void;

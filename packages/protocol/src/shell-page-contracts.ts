@@ -105,7 +105,7 @@ export const shellStorageRules = {
   side: 'page',
   title: { 'zh-CN': '客户端存储', en: 'Client storage' },
   allow: SYSTEM_ONLY,
-  methods: { isReadOnly: READ, tabNotice: READ, subscribe: READ },
+  methods: { isReadOnly: READ, subscribe: READ },
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 
