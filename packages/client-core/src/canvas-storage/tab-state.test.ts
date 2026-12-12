@@ -5,7 +5,7 @@ import { restoreTabState, tabStateRecordOf } from './tab-state.ts';
 
 const TAB = tabIdSchema.parse('tab_note');
 const CANVAS = canvasIdSchema.parse('canvas_main');
-const CONTEXT = { tabId: TAB, appVersion: '1.2.3', now: '2026-12-04T00:00:00.000Z' };
+const CONTEXT = { tabId: TAB };
 const SECOND_VERSION = 2;
 const THIRD_VERSION = 3;
 
@@ -74,8 +74,6 @@ describe('页签存下来的内容：校验和迁移', () => {
         store: 'tabStates',
         key: TAB,
         raw,
-        appVersion: '1.2.3',
-        at: CONTEXT.now,
       }),
     });
   });

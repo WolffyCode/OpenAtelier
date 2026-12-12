@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@openatelier/testkit/e2e';
+import type { Page } from '@playwright/test';
 import { CARDS } from '../canvas-shell/workbench-page.ts';
 import { EDITING, StoragePage, storedCanvas, storedTabState } from './storage-page.ts';
 
@@ -124,6 +125,7 @@ test.describe('写失败', () => {
     const cardsAfter = (await storage.canvas()).cards;
     const during = await storage.dump();
     expect(during.meta).toEqual(before.meta);
+    expect(during.list).toEqual(before.list);
     expect(during.canvases).toEqual(before.canvases);
     expect(during.tabStates).toEqual(before.tabStates);
     expect(await storage.stash()).not.toBeNull();

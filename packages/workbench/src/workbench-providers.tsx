@@ -1,5 +1,5 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
-import type { PlatformCapabilities } from '@openatelier/sdk';
+import type { PlatformCapabilities, PluginPrefs } from '@openatelier/sdk';
 import {
   avoidContract,
   componentsContract,
@@ -33,7 +33,7 @@ import {
   type OverlayState,
 } from './overlay/overlay-store.ts';
 import { storageServiceOf } from './persistence/storage-service.ts';
-import { readPrefs, SHELL_PREFS_OWNER, ShellPrefsContext, type Prefs } from './prefs.ts';
+import { readPrefs, SHELL_PREFS_OWNER, ShellPrefsContext } from './prefs.ts';
 import { safeModeControlOf, type SafeModeControl } from './safe-mode/safe-mode-control.ts';
 import {
   createSafeModeStore,
@@ -74,7 +74,7 @@ interface WorkbenchStores {
 /** 一个运行时装好的壳子：界面状态、本机偏好、正显示的那一页登记的按键。 */
 interface WorkbenchShell {
   readonly stores: WorkbenchStores;
-  readonly prefs: Prefs;
+  readonly prefs: PluginPrefs;
   readonly pageScopes: PageScopes;
 }
 
@@ -99,7 +99,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   const pageScopes = createPageScopes();
   shellServices.provide(shortcutsContract, shortcutsServiceOf(runtime.shortcuts, pageScopes));
   shellServices.provide(componentsContract, componentsServiceOf(runtime));
-  shellServices.provide(storageContract, storageServiceOf(runtime.persistence));
+  shellServices.provide(storageContract, storageServiceOf(runtime.storage));
   shellServices.provide(
     notificationsContract,
     notificationsOf(overlaysApi, (message, error) => runtime.reportError(message, error)),

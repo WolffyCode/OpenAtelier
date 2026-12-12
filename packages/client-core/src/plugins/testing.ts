@@ -15,7 +15,7 @@ import {
   testMarketPlugin,
   testRegistrationsOf,
 } from '@openatelier/protocol/testing';
-import { PLUGIN_API_LEVELS, type AppInfo, type Context } from '@openatelier/sdk';
+import { PLUGIN_API_LEVELS, type AppInfo, type Context, type PluginPrefs } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import type { z } from 'zod';
 import { createTestHosts, TEST_ENDPOINT, TEST_HOST_ID, type TestHosts } from '../hosts/testing.ts';
@@ -267,6 +267,23 @@ interface TestPageLoaderParts {
 }
 
 /**
+ * 内存里的本机偏好（`ctx.prefs`，需求 0281）：按插件 id 分，插件每起一次读的是那一刻记着的；同一个测试页面里重起插件照样读得到。
+ */
+export function memoryPrefs(): (pluginId: string) => PluginPrefs {
+  const stored = new Map<string, Record<string, unknown>>();
+  return (pluginId) => {
+    const own = stored.get(pluginId) ?? {};
+    stored.set(pluginId, own);
+    return {
+      initial: { ...own },
+      set: (key, value) => {
+        own[key] = value;
+      },
+    };
+  };
+}
+
+/**
  * 在 `root` 上起页面的插件加载器和触发器，连着假本机 host。装一个测试插件就是让假 host 的注册表里多一条、再触发它，加载器照常
  * 按地址 import（测试的 import 查表、都取得到），跟页面同一条路；回来的函数把它从注册表撤掉、等页面把它的前端部分停完。
  */
@@ -285,6 +302,7 @@ export function createTestPageLoader(parts: TestPageLoaderParts) {
     origin: TEST_PAGE_ORIGIN,
     isUserGesture: () => false,
     uiGroup: uiGroup.parts,
+    prefsOf: memoryPrefs(),
   });
   // 放进假 host 的注册表，页面上备好它的前端部分；不触发
   const place = async (spec: TestPluginSpec): Promise<void> => {

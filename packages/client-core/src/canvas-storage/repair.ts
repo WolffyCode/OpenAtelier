@@ -10,24 +10,22 @@ import {
   type ParsedCanvas,
 } from './repair-canvas.ts';
 import {
-  EMPTY_BATCH,
-  metaRecordSchema,
+  canvasListRecordSchema,
+  CANVAS_LIST_KEY,
+  EMPTY_CANVAS_BATCH,
   tabStateRecordSchema,
+  type CanvasBatch,
+  type CanvasCollection,
+  type CanvasListRecord,
+  type CanvasQuarantine,
   type CanvasRecord,
-  type MetaRecord,
-  type QuarantineRecord,
-  type QuarantineSource,
+  type CanvasSnapshot,
   type StoredEntry,
-  type StoredSnapshot,
   type TabStateRecord,
-  type WriteBatch,
-} from './records.ts';
+} from './canvas-records.ts';
 
 /** 修复时要用到的、存储以外的东西。 */
 export interface RepairContext {
-  readonly appVersion: string;
-  /** 现在的时间，ISO 8601；记进隔离表。 */
-  readonly now: string;
   /** 首次打开（存储里什么都没有）时预置的那张画布的名字和图标。 */
   readonly firstCanvas: { readonly name: string; readonly icon: string };
   /** 读不出来的画布，名字和图标也认不出来时，画布列表里用的名字和图标。 */
@@ -44,41 +42,28 @@ export interface RepairedWorkbench {
   readonly tabStates: ReadonlyMap<string, unknown>;
   /** 整条记录读不出来、显示为空白的画布。 */
   readonly unreadableCanvasIds: ReadonlySet<CanvasId>;
-  /** 申请长期保存的结果；还没申请过（首次打开）是 `undefined`。 */
-  readonly isPersistenceGranted: boolean | undefined;
   /** 所有记录都原样通过了校验，什么都没修：启动清扫的条件之一。 */
   readonly isClean: boolean;
-  /** 编辑的页面要写回去的修复：先把要覆盖、删掉的原样放进隔离表。`meta` 的写入权编号由写的人填。 */
-  readonly repairs: WriteBatch;
+  /** 编辑的页面要写回去的修复：先把要覆盖、删掉的原样放进隔离表。 */
+  readonly repairs: CanvasBatch;
   /** 修了什么，记进日志。 */
   readonly problems: readonly string[];
-}
-
-/** 写入权编号：`meta` 认不出来时当作 0。 */
-export function epochOf(rawMeta: unknown): number {
-  const parsed = metaRecordSchema.shape.editorEpoch.safeParse(
-    typeof rawMeta === 'object' && rawMeta !== null && 'editorEpoch' in rawMeta
-      ? rawMeta.editorEpoch
-      : undefined,
-  );
-  return parsed.success ? parsed.data : 0;
 }
 
 interface Collected {
   readonly canvases: Map<CanvasId, ParsedCanvas>;
   readonly unreadableCanvasIds: Set<CanvasId>;
-  readonly quarantine: QuarantineRecord[];
+  readonly quarantine: CanvasQuarantine[];
   readonly putCanvases: CanvasRecord[];
   readonly deleteCanvases: string[];
   readonly problems: string[];
 }
 
 function quarantineOf(
-  entry: { readonly store: QuarantineSource; readonly key: string; readonly raw: unknown },
+  entry: { readonly store: CanvasCollection; readonly key: string; readonly raw: unknown },
   reason: string,
-  context: RepairContext,
-): QuarantineRecord {
-  return { ...entry, reason, at: context.now, appVersion: context.appVersion };
+): CanvasQuarantine {
+  return { ...entry, reason };
 }
 
 function recordOf(canvas: ParsedCanvas): CanvasRecord {
@@ -106,7 +91,7 @@ function collectCanvases(entries: readonly StoredEntry[], context: RepairContext
       continue;
     }
     if (parsed.problems.length > 0) {
-      collected.quarantine.push(quarantineOf(raw, parsed.problems.join('；'), context));
+      collected.quarantine.push(quarantineOf(raw, parsed.problems.join('；')));
       collected.putCanvases.push(recordOf(parsed));
       collected.problems.push(...parsed.problems.map((problem) => `画布 ${parsed.id}：${problem}`));
     }
@@ -120,7 +105,7 @@ function collectUnreadable(
   raw: { readonly store: 'canvases'; readonly key: string; readonly raw: unknown },
   context: RepairContext,
 ): void {
-  collected.quarantine.push(quarantineOf(raw, '画布记录读不出来', context));
+  collected.quarantine.push(quarantineOf(raw, '画布记录读不出来'));
   if (!isCanvasId(raw.key)) {
     collected.deleteCanvases.push(raw.key);
     collected.problems.push(`画布记录 ${raw.key} 读不出来，key 也不是画布 id，进了隔离表`);
@@ -139,69 +124,63 @@ function collectUnreadable(
   collected.problems.push(`画布 ${raw.key} 的记录读不出来，进了隔离表，先显示为空白`);
 }
 
-interface OrderedMeta {
+interface OrderedList {
   readonly order: CanvasId[];
   readonly activeCanvasId: CanvasId | null;
 }
 
-/** 画布列表的顺序：`meta` 里列着、确实有记录的按原顺序，没列着的按 id 排在后面；当前画布不在就取第一张。 */
-function orderCanvases(meta: MetaRecord | undefined, canvasIds: readonly CanvasId[]): OrderedMeta {
+/** 画布的顺序：列表里列着、确实有记录的按原顺序，没列着的按 id 排在后面；当前画布不在就取第一张。 */
+function orderCanvases(
+  list: CanvasListRecord | undefined,
+  canvasIds: readonly CanvasId[],
+): OrderedList {
   const existing = new Set(canvasIds);
-  const listed = [...new Set(meta?.canvasOrder ?? [])].filter((id) => existing.has(id));
+  const listed = [...new Set(list?.canvasOrder ?? [])].filter((id) => existing.has(id));
   const listedSet = new Set(listed);
   const unlisted = canvasIds.filter((id) => !listedSet.has(id)).toSorted();
   const order = [...listed, ...unlisted];
-  const active = meta?.activeCanvasId;
+  const active = list?.activeCanvasId;
   const activeCanvasId =
     active !== null && active !== undefined && existing.has(active) ? active : null;
   return { order, activeCanvasId: activeCanvasId ?? order[0] ?? null };
 }
 
-function isSameOrder(meta: MetaRecord, ordered: OrderedMeta): boolean {
-  const isSameLength = meta.canvasOrder.length === ordered.order.length;
-  const isSameIds = meta.canvasOrder.every((id, index) => ordered.order[index] === id);
-  return isSameLength && isSameIds && meta.activeCanvasId === ordered.activeCanvasId;
+function isSameOrder(list: CanvasListRecord, ordered: OrderedList): boolean {
+  const isSameLength = list.canvasOrder.length === ordered.order.length;
+  const isSameIds = list.canvasOrder.every((id, index) => ordered.order[index] === id);
+  return isSameLength && isSameIds && list.activeCanvasId === ordered.activeCanvasId;
 }
 
-interface RepairedMeta {
-  readonly ordered: OrderedMeta;
-  readonly isPersistenceGranted: boolean | undefined;
-  readonly put: MetaRecord | undefined;
-  readonly quarantine: readonly QuarantineRecord[];
+interface RepairedList {
+  readonly ordered: OrderedList;
+  readonly put: CanvasListRecord | undefined;
+  readonly quarantine: readonly CanvasQuarantine[];
   readonly problems: readonly string[];
 }
 
-/** 读 `meta`：读不出来的原样进隔离表，从画布记录重建；跟现有的画布对不上的改到对得上。 */
-function repairMeta(
-  rawMeta: unknown,
-  canvasIds: readonly CanvasId[],
-  context: RepairContext,
-): RepairedMeta {
-  const parsed = rawMeta === undefined ? undefined : metaRecordSchema.safeParse(rawMeta);
-  const meta = parsed?.success === true ? parsed.data : undefined;
-  const ordered = orderCanvases(meta, canvasIds);
-  const isPersistenceGranted = meta?.isPersistenceGranted;
-  const put: MetaRecord = {
+/** 读画布列表那一条：读不出来的原样进隔离表，从画布记录重建；跟现有的画布对不上的改到对得上。 */
+function repairList(rawList: unknown, canvasIds: readonly CanvasId[]): RepairedList {
+  const parsed = rawList === undefined ? undefined : canvasListRecordSchema.safeParse(rawList);
+  const list = parsed?.success === true ? parsed.data : undefined;
+  const ordered = orderCanvases(list, canvasIds);
+  const put: CanvasListRecord = {
     canvasOrder: ordered.order,
     activeCanvasId: ordered.activeCanvasId,
-    editorEpoch: epochOf(rawMeta),
-    isPersistenceGranted,
   };
   if (parsed !== undefined && !parsed.success) {
-    const raw = { store: 'meta', key: 'main', raw: rawMeta } as const;
+    const raw = { store: 'list', key: CANVAS_LIST_KEY, raw: rawList } as const;
     return {
       ordered,
-      isPersistenceGranted,
       put,
-      quarantine: [quarantineOf(raw, '画布列表的记录读不出来', context)],
+      quarantine: [quarantineOf(raw, '画布列表的记录读不出来')],
       problems: ['画布列表的记录读不出来，进了隔离表，按画布记录重建'],
     };
   }
-  if (meta !== undefined && isSameOrder(meta, ordered)) {
-    return { ordered, isPersistenceGranted, put: undefined, quarantine: [], problems: [] };
+  if (list !== undefined && isSameOrder(list, ordered)) {
+    return { ordered, put: undefined, quarantine: [], problems: [] };
   }
-  const problems = meta === undefined ? [] : ['画布列表的记录跟现有的画布对不上，改到对得上'];
-  return { ordered, isPersistenceGranted, put, quarantine: [], problems };
+  const problems = list === undefined ? [] : ['画布列表的记录跟现有的画布对不上，改到对得上'];
+  return { ordered, put, quarantine: [], problems };
 }
 
 interface DedupedTabs {
@@ -292,11 +271,10 @@ function firstOpen(context: RepairContext): RepairedWorkbench {
     layouts: new Map([[id, layout]]),
     tabStates: new Map(),
     unreadableCanvasIds: new Set(),
-    isPersistenceGranted: undefined,
     isClean: true,
     repairs: {
-      ...EMPTY_BATCH,
-      meta: { activeCanvasId: id, canvasOrder: [id], editorEpoch: 0 },
+      ...EMPTY_CANVAS_BATCH,
+      list: { activeCanvasId: id, canvasOrder: [id] },
       putCanvases: [{ ...canvas, ...layout }],
     },
     problems: [],
@@ -309,20 +287,20 @@ function firstOpen(context: RepairContext): RepairedWorkbench {
  * 页签打开时再按组件校验和迁移。纯函数：不写存储，要写回去的都在 `repairs` 里。
  */
 export function repairWorkbench(
-  snapshot: StoredSnapshot,
+  snapshot: CanvasSnapshot,
   context: RepairContext,
 ): RepairedWorkbench {
-  if (snapshot.meta === undefined && snapshot.canvases.length === 0) {
+  if (snapshot.list === undefined && snapshot.canvases.length === 0) {
     return firstOpen(context);
   }
   const collected = collectCanvases(snapshot.canvases, context);
-  const meta = repairMeta(snapshot.meta, [...collected.canvases.keys()], context);
+  const list = repairList(snapshot.list, [...collected.canvases.keys()]);
   const rawTabStates = new Map(snapshot.tabStates.map((entry) => [entry.key, entry.value]));
-  const deduped = dedupeTabIds(meta.ordered.order, collected.canvases, rawTabStates);
+  const deduped = dedupeTabIds(list.ordered.order, collected.canvases, rawTabStates);
   const putCanvases = collected.putCanvases.filter(
     (record) => !deduped.changedCanvasIds.has(record.id),
   );
-  const canvases = meta.ordered.order.flatMap((id) => {
+  const canvases = list.ordered.order.flatMap((id) => {
     const canvas = collected.canvases.get(id);
     return canvas === undefined ? [] : [{ id, name: canvas.name, icon: canvas.icon }];
   });
@@ -332,47 +310,36 @@ export function repairWorkbench(
       ? [{ ...summary, ...layout }]
       : [];
   });
-  const problems = [...collected.problems, ...meta.problems, ...deduped.problems];
+  const problems = [...collected.problems, ...list.problems, ...deduped.problems];
   const quarantinedKeys = new Set(collected.quarantine.map((record) => record.key));
-  const dedupeQuarantine = dedupedQuarantine(snapshot, deduped, context).filter(
+  const dedupeQuarantine = dedupedQuarantine(snapshot, deduped).filter(
     (record) => !quarantinedKeys.has(record.key),
   );
   return {
     canvases,
-    activeCanvasId: meta.ordered.activeCanvasId,
+    activeCanvasId: list.ordered.activeCanvasId,
     layouts: deduped.layouts,
     tabStates: deduped.tabStates,
     unreadableCanvasIds: collected.unreadableCanvasIds,
-    isPersistenceGranted: meta.isPersistenceGranted,
     isClean: problems.length === 0,
     repairs: {
-      ...EMPTY_BATCH,
-      meta: meta.put,
+      ...EMPTY_CANVAS_BATCH,
+      list: list.put,
       putCanvases: [...putCanvases, ...dedupedRecords],
       deleteCanvases: collected.deleteCanvases,
       putTabStates: deduped.putTabStates,
-      quarantine: [...collected.quarantine, ...meta.quarantine, ...dedupeQuarantine],
+      quarantine: [...collected.quarantine, ...list.quarantine, ...dedupeQuarantine],
     },
     problems,
   };
 }
 
 // 页签 id 去重会改写画布记录：没进过隔离表的，原样先放一份进去
-function dedupedQuarantine(
-  snapshot: StoredSnapshot,
-  deduped: DedupedTabs,
-  context: RepairContext,
-): QuarantineRecord[] {
+function dedupedQuarantine(snapshot: CanvasSnapshot, deduped: DedupedTabs): CanvasQuarantine[] {
   return snapshot.canvases.flatMap((entry) => {
     const isChanged = isCanvasId(entry.key) && deduped.changedCanvasIds.has(entry.key);
     return isChanged
-      ? [
-          quarantineOf(
-            { store: 'canvases', key: entry.key, raw: entry.value },
-            '页签 id 重复',
-            context,
-          ),
-        ]
+      ? [quarantineOf({ store: 'canvases', key: entry.key, raw: entry.value }, '页签 id 重复')]
       : [];
   });
 }

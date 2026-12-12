@@ -1,10 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@openatelier/testkit/e2e';
+import type { Page } from '@playwright/test';
 import { CARDS } from '../canvas-shell/workbench-page.ts';
 import {
   canvasRecord,
   contentTab,
   counterState,
-  metaRecord,
+  listRecord,
   seedCard,
   noteState,
   snapshotOf,
@@ -47,7 +48,7 @@ async function expectWarning(storage: StoragePage, text: string): Promise<void> 
 /** 只有 MAIN 一张画布，上面是 `target` 那张卡，加一张能拿来改布局的计数器。 */
 function oneCardSnapshot(target: { readonly tab: SeedTab; readonly record: SeedTabState }) {
   return snapshotOf({
-    meta: metaRecord([MAIN]),
+    list: listRecord([MAIN]),
     canvases: [
       canvasRecord({
         id: MAIN,
@@ -129,7 +130,7 @@ test.describe('坏数据：卡片和页签', () => {
     const storage = await openSeeded(
       page,
       snapshotOf({
-        meta: metaRecord([MAIN]),
+        list: listRecord([MAIN]),
         canvases: [canvas],
         tabStates: [
           noteState({ tabId: 'tab_lost', canvasId: MAIN }, '挪了位置的便签'),
@@ -152,7 +153,7 @@ test.describe('坏数据：卡片和页签', () => {
     await expect.poll(() => storage.tabState('tab_stacked')).toEqual({ count: 4 });
     const dump = await storage.dump();
     expect(dump.quarantine).toContainEqual(
-      expect.objectContaining({ store: 'canvases', key: MAIN, raw: canvas }),
+      expect.objectContaining({ collection: 'canvases', key: MAIN, raw: canvas }),
     );
     expect(storedCanvas(dump, MAIN)).toMatchObject({ cards: (await storage.canvas()).cards });
   });
@@ -161,7 +162,7 @@ test.describe('坏数据：卡片和页签', () => {
     const storage = await openSeeded(
       page,
       snapshotOf({
-        meta: metaRecord([MAIN]),
+        list: listRecord([MAIN]),
         canvases: [
           canvasRecord({
             id: MAIN,
@@ -196,7 +197,7 @@ test.describe('坏数据：卡片和页签', () => {
     await expectWarning(storage, '第 0 张卡没有页签，去掉了');
     await expectWarning(storage, '卡片 card_lost_active 的当前页签不在页签列表里，改成了第一个');
     expect((await storage.dump()).quarantine).toContainEqual(
-      expect.objectContaining({ store: 'canvases', key: MAIN }),
+      expect.objectContaining({ collection: 'canvases', key: MAIN }),
     );
   });
 
@@ -208,7 +209,7 @@ test.describe('坏数据：卡片和页签', () => {
     const storage = await openSeeded(
       page,
       snapshotOf({
-        meta: metaRecord([MAIN, OTHER]),
+        list: listRecord([MAIN, OTHER]),
         canvases: [
           canvasRecord({
             id: MAIN,
@@ -264,7 +265,7 @@ test.describe('坏数据：卡片和页签', () => {
     await expectWarning(storage, `页签 id ${duplicated} 重复了，后一个换成了 ${otherCanvasTabId}`);
     for (const canvasId of [MAIN, OTHER]) {
       expect(dump.quarantine).toContainEqual(
-        expect.objectContaining({ store: 'canvases', key: canvasId, reason: '页签 id 重复' }),
+        expect.objectContaining({ collection: 'canvases', key: canvasId, reason: '页签 id 重复' }),
       );
     }
   });
@@ -284,7 +285,7 @@ test.describe('坏数据：卡片和页签', () => {
     const storage = await openSeeded(
       page,
       snapshotOf({
-        meta: metaRecord([MAIN]),
+        list: listRecord([MAIN]),
         canvases: [
           canvasRecord({
             id: MAIN,
@@ -332,7 +333,7 @@ test.describe('坏数据：卡片和页签', () => {
     const { quarantine } = await storage.dump();
     for (const record of [garbled, mismatched]) {
       expect(quarantine).toContainEqual(
-        expect.objectContaining({ store: 'tabStates', key: record.tabId, raw: record }),
+        expect.objectContaining({ collection: 'tabStates', key: record.tabId, raw: record }),
       );
       await expectWarning(storage, `页签 ${record.tabId} 的内容读不出来，回到初始状态`);
     }
@@ -400,7 +401,7 @@ test.describe('坏数据：整条记录', () => {
     const storage = await openSeeded(
       page,
       snapshotOf({
-        meta: metaRecord([MAIN, OTHER], OTHER),
+        list: listRecord([MAIN, OTHER], OTHER),
         canvases: [
           canvasRecord({
             id: MAIN,
@@ -427,7 +428,7 @@ test.describe('坏数据：整条记录', () => {
     const dump = await storage.dump();
     expect(dump.quarantine).toContainEqual(
       expect.objectContaining({
-        store: 'canvases',
+        collection: 'canvases',
         key: OTHER,
         raw: broken,
         reason: '画布记录读不出来',
@@ -452,11 +453,11 @@ test.describe('坏数据：整条记录', () => {
   test('画布列表的记录读不出来：原样进隔离表，从画布记录重建（名字、图标都在），当前画布取第一张', async ({
     page,
   }) => {
-    const brokenMeta = { canvasOrder: '乱掉了', activeCanvasId: 42, editorEpoch: 0 };
+    const brokenList = { canvasOrder: '乱掉了', activeCanvasId: 42 };
     const storage = await openSeeded(
       page,
       snapshotOf({
-        meta: brokenMeta,
+        list: brokenList,
         canvases: [
           canvasRecord({ id: OTHER, name: '乙', icon: 'code', cards: [] }),
           canvasRecord({ id: MAIN, name: '甲', icon: 'house', cards: [] }),
@@ -474,16 +475,13 @@ test.describe('坏数据：整条记录', () => {
     await expect(storage.canvasRow('甲')).toBeVisible();
     await expect(storage.canvasRow('乙')).toBeVisible();
     const dump = await storage.dump();
-    expect(dump.meta).toMatchObject({
-      activeCanvasId: MAIN,
-      canvasOrder: [MAIN, OTHER],
-      editorEpoch: 1,
-    });
+    expect(dump.list).toEqual({ activeCanvasId: MAIN, canvasOrder: [MAIN, OTHER] });
+    expect(dump.meta).toMatchObject({ editorEpoch: 1 });
     expect(dump.quarantine).toContainEqual(
       expect.objectContaining({
-        store: 'meta',
+        collection: 'list',
         key: 'main',
-        raw: brokenMeta,
+        raw: brokenList,
         reason: '画布列表的记录读不出来',
       }),
     );
@@ -494,7 +492,7 @@ test.describe('坏数据：整条记录', () => {
     page,
   }) => {
     const startedAt = Date.now();
-    const brokenMeta = { canvasOrder: 7, editorEpoch: 0 };
+    const brokenList = { canvasOrder: 7, editorEpoch: 0 };
     const broken = { id: OTHER, name: '坏掉的画布', cards: null };
     const garbled: SeedTabState = {
       tabId: 'tab_garbled',
@@ -506,7 +504,7 @@ test.describe('坏数据：整条记录', () => {
     const storage = await openSeeded(
       page,
       snapshotOf({
-        meta: brokenMeta,
+        list: brokenList,
         canvases: [
           canvasRecord({
             id: MAIN,
@@ -525,9 +523,9 @@ test.describe('坏数据：整条记录', () => {
       }),
     );
     const expected = [
-      { store: 'meta', key: 'main', raw: brokenMeta },
-      { store: 'canvases', key: OTHER, raw: broken },
-      { store: 'tabStates', key: garbled.tabId, raw: garbled },
+      { partition: 'canvas', collection: 'list', key: 'main', raw: brokenList },
+      { partition: 'canvas', collection: 'canvases', key: OTHER, raw: broken },
+      { partition: 'canvas', collection: 'tabStates', key: garbled.tabId, raw: garbled },
     ];
     const recordShape = {
       reason: expect.stringMatching(/\S/),
@@ -541,7 +539,7 @@ test.describe('坏数据：整条记录', () => {
     const finishedAt = Date.now();
     for (const record of first) {
       expect(Object.keys(record).toSorted()).toEqual(
-        ['appVersion', 'at', 'key', 'raw', 'reason', 'store'].toSorted(),
+        ['appVersion', 'at', 'collection', 'key', 'partition', 'raw', 'reason'].toSorted(),
       );
       const at = Date.parse(record.at);
       expect(at).toBeGreaterThanOrEqual(startedAt - CLOCK_SLACK_MS);
@@ -562,7 +560,7 @@ test.describe('坏数据：整条记录', () => {
     const storage = await openSeeded(
       page,
       snapshotOf({
-        meta: metaRecord([MAIN]),
+        list: listRecord([MAIN]),
         canvases: [
           canvasRecord({
             id: MAIN,
@@ -584,7 +582,7 @@ test.describe('坏数据：整条记录', () => {
       .toEqual(['tab_live']);
     expect((await storage.dump()).quarantine).toEqual([
       expect.objectContaining({
-        store: 'tabStates',
+        collection: 'tabStates',
         key: orphan.tabId,
         raw: orphan,
         reason: '启动清扫：没有对应的页签',

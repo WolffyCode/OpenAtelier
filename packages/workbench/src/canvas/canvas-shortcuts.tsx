@@ -9,6 +9,8 @@ import {
   shortcutsContract,
   withEffectiveKeys,
   type ShortcutsApi,
+  useIsCanvasCovered,
+  overlaysContract,
 } from '@openatelier/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
@@ -16,7 +18,6 @@ import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { cardElementIn, cardIdAt } from '../drag/card-element.ts';
 import { isCanvasSwitch, switchCanvas, type CanvasSwitchShortcut } from './canvas-switch.ts';
 import { CANVAS_COMMANDS, type CanvasCommand } from './canvas-commands.ts';
-import { useIsCanvasCovered } from './canvas-cover.ts';
 import { useCanvasUiStore, type CanvasUiState } from './canvas-ui-store.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { frameCards, revealCard, showAllCards } from './reveal-card.ts';
@@ -270,7 +271,7 @@ export function CanvasShortcuts(): null {
     [runtime, shortcuts, environment, actions, ui],
   );
   const collect = useMemo(() => canvasScopes(context, overrides), [context, overrides]);
-  const isCovered = useIsCanvasCovered();
+  const isCovered = useIsCanvasCovered(useShellService(overlaysContract));
   // 被设置面板盖着时还挂着，按键归面板（需求 0219），这时不登记
   useEffect(
     () => (isCovered ? undefined : shortcuts.setPageScopes(collect)),

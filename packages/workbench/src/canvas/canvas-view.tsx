@@ -25,6 +25,8 @@ import {
   useHasAnyPlugin,
   useControlsBand,
   clearOfControlsBand,
+  useIsCanvasCovered,
+  overlaysContract,
 } from '@openatelier/ui';
 import {
   useCallback,
@@ -53,7 +55,6 @@ import { useCanvasUi } from './canvas-ui-store.ts';
 import { createArrivals, useCardArrivals } from './arrivals.ts';
 import { stopCameraFlight } from './camera-flight.ts';
 import { createCameraStore, type CameraStore } from './camera-store.ts';
-import { useIsCanvasCovered } from './canvas-cover.ts';
 import {
   CanvasEnvironmentContext,
   useCanvasEnvironment,
@@ -414,7 +415,7 @@ export function CanvasView(props: {
   const environment = useCanvasEnvironmentValue(canvasId, canvas, areaRef);
   const { reportError } = useShellService(notificationsContract);
   useCameraPersistence(canvas, environment.camera, reportError);
-  const isCovered = useIsCanvasCovered();
+  const isCovered = useIsCanvasCovered(useShellService(overlaysContract));
   useEscapeToRestore(canvas, state.maximizedCardId !== null && !isCovered, reportError);
   const dragStore = useMemo(() => createDragStore(), []);
   const linkStore = useCanvasLinks({ runtime, canvasId, environment });

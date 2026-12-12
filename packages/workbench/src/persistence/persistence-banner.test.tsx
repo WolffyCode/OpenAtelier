@@ -1,8 +1,10 @@
 import '@openatelier/ui/theme.css';
 import {
+  canvasView,
   createMemoryLockHub,
   createMemoryPage,
   createMemoryStorageHub,
+  seedCanvas,
   startWorkbench,
   type MemoryPage,
   type MemoryStorageHub,
@@ -93,8 +95,8 @@ describe('存储的提示条', () => {
       .toBeInTheDocument();
     await userEvent.click(page.getByRole('button', { name: '在这里编辑' }), { force: true });
     await expect.element(page.getByRole('button', { name: '在这里编辑' })).not.toBeInTheDocument();
-    expect(viewer.persistence.getStatus()).toEqual({ mode: 'editing', problem: null });
-    expect(editor.persistence.getStatus()).toEqual({ mode: 'read-only', reason: 'other-tab' });
+    expect(viewer.storage.getStatus()).toEqual({ mode: 'editing', problem: null });
+    expect(editor.storage.getStatus()).toEqual({ mode: 'read-only', reason: 'other-tab' });
     await editor.dispose();
   });
 
@@ -125,7 +127,7 @@ describe('存储的提示条', () => {
     await expect
       .element(page.getByText('存储空间不够，改动没能保存；腾出空间后刷新页面'))
       .not.toBeInTheDocument();
-    expect(storage.read().canvases).toHaveLength(2);
+    expect(canvasView(storage).canvases).toHaveLength(2);
   });
 
   test('连接丢了：提示「改动没能保存」并引导刷新', async () => {
@@ -165,11 +167,11 @@ describe('只读的页面和页签上的提示', () => {
     const { tabId } = await addNote(editor, '好的内容');
     await writeEverything(first);
     await editor.dispose();
-    const stored = storage.read().tabStates[0]?.value;
+    const stored = canvasView(storage).tabStates[0]?.value;
     if (typeof stored !== 'object' || stored === null) {
       throw new Error('存储里没有页签内容');
     }
-    storage.seed({ tabStates: [{ key: tabId, value: { ...stored, state: { text: 42 } } }] });
+    seedCanvas(storage, { tabStates: [{ key: tabId, value: { ...stored, state: { text: 42 } } }] });
 
     const reopened = createMemoryPage({ storage, locks: createMemoryLockHub() });
     const runtime = await startOn(reopened.platform);

@@ -85,6 +85,7 @@ export function startPagePlugins(
     extensions,
     layers: () => root.get('windowLayers'),
     onFirstFrame: (entry) => uiGroup.reportFirstFrame(entry),
+    prefsOf: parts.prefsOf,
   });
   const activator = new PageActivator(root, {
     pluginTable,

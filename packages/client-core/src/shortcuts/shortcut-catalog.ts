@@ -5,6 +5,7 @@ import {
   SHELL_SHORTCUT_OWNER,
   shortcutIdOf,
   type CatalogedShortcut,
+  type CommandEntry,
   type GlobalShortcut,
   type KeyboardPlatform,
   type LocalizedText,
@@ -40,8 +41,27 @@ const GLOBAL_LAYER: ShortcutLayer = 'global';
 // 报错信息里写快捷键的名字用中文
 const ERROR_LOCALE = 'zh-CN';
 
-function catalogedOfCommand({ name, title, keys, layer }: ShellCommand): CatalogedShortcut {
-  return { id: shortcutIdOf(SHELL_SHORTCUT_OWNER, name), title, keys, layer };
+function catalogedOfCommand({
+  name,
+  title,
+  keys,
+  layer,
+  appMenu,
+}: ShellCommand): CatalogedShortcut {
+  const shortcut: CatalogedShortcut = {
+    id: shortcutIdOf(SHELL_SHORTCUT_OWNER, name),
+    title,
+    keys,
+    layer,
+  };
+  return appMenu === undefined ? shortcut : { ...shortcut, appMenu };
+}
+
+// 插件清单里的一条命令（需求 0264）：层不写是全局（需求 0281）
+function catalogedOfEntry(pluginId: string, entry: CommandEntry): CatalogedShortcut {
+  const { id, title, keys = [], layer = GLOBAL_LAYER, appMenu } = entry;
+  const shortcut: CatalogedShortcut = { id: shortcutIdOf(pluginId, id), title, keys, layer };
+  return appMenu === undefined ? shortcut : { ...shortcut, appMenu };
 }
 
 /**
@@ -215,19 +235,14 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
     return [...this.commands.map(catalogedOfCommand), ...registered];
   }
 
-  // 插件清单里写的命令（需求 0264）：插件代码没跑也列出来、键先占好；在哪都有效，跟外壳的一样
+  // 插件清单里写的命令（需求 0264）：插件代码没跑也列出来、键先占好；在哪一层按清单写的（需求 0281）
   private pluginCommandGroups(): ShortcutGroup[] {
     const { pluginTable } = this.sources;
     const taken = [...this.shellShortcuts()];
     return pluginTable.declaredCommands().map(({ pluginId, commands }) => {
-      const shortcuts = commands.map(({ id, title, keys = [] }) => {
-        const shortcut: CatalogedShortcut = {
-          id: shortcutIdOf(pluginId, id),
-          title,
-          keys,
-          layer: GLOBAL_LAYER,
-        };
-        if (isKeyTaken(keys, taken)) {
+      const shortcuts = commands.map((entry) => {
+        const shortcut = catalogedOfEntry(pluginId, entry);
+        if (isKeyTaken(shortcut.keys, taken)) {
           return { ...shortcut, keys: [], isUnbound: true as const };
         }
         taken.push(shortcut);

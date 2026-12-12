@@ -91,16 +91,19 @@ export const CANVAS_COMMANDS = defineShellCommands({
     title: { 'zh-CN': '画布放大一档', en: 'Zoom the canvas in' },
     layer: 'global',
     keys: ['Meta+=', 'Meta+Shift+='],
+    appMenu: 'zoomIn',
   },
   zoomOut: {
     title: { 'zh-CN': '画布缩小一档', en: 'Zoom the canvas out' },
     layer: 'global',
     keys: ['Meta+-'],
+    appMenu: 'zoomOut',
   },
   zoomReset: {
     title: { 'zh-CN': '画布回到 100%', en: 'Reset the canvas to 100%' },
     layer: 'global',
     keys: ['Meta+0'],
+    appMenu: 'zoomReset',
   },
   // 找卡（需求 0191）：⇧1 ⇧2 照 tldraw、Figma，加上 ⌘ 是因为焦点多在文字框里，⇧1 会打出「!」
   showAllCards: {

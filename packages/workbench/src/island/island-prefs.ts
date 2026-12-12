@@ -1,5 +1,5 @@
 import { type WindowEdge } from '@openatelier/ui';
-import type { Prefs } from '../prefs.ts';
+import type { PluginPrefs } from '@openatelier/sdk';
 import { DEFAULT_ISLAND_PLACEMENT, type IslandPlacement } from './island-geometry.ts';
 
 // 浮岛停在哪记在这台电脑上，所有画布共用（设计第 10.2 节）
@@ -27,11 +27,11 @@ function parsePlacement(stored: unknown): IslandPlacement | undefined {
 }
 
 /** 这台电脑上记的浮岛位置；没记过、记的认不出来就是默认的右下角。 */
-export function readIslandPlacement(prefs: Prefs): IslandPlacement {
+export function readIslandPlacement(prefs: PluginPrefs): IslandPlacement {
   return parsePlacement(prefs.initial[PLACEMENT_PREF]) ?? DEFAULT_ISLAND_PLACEMENT;
 }
 
 /** 记下浮岛位置。 */
-export function saveIslandPlacement(placement: IslandPlacement, prefs: Prefs): void {
+export function saveIslandPlacement(placement: IslandPlacement, prefs: PluginPrefs): void {
   prefs.set(PLACEMENT_PREF, { edge: placement.edge, ratio: placement.ratio });
 }

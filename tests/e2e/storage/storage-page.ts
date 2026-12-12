@@ -2,11 +2,32 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import type { TestStorageHook } from '@openatelier/testkit';
 import { CARDS, WorkbenchPage, type WorldRect } from '../canvas-shell/workbench-page.ts';
 
-/** 存储里此刻的原始内容，连同隔离表。 */
-type StorageDump = Awaited<ReturnType<TestStorageHook['dump']>>;
+/** 存储里此刻的原始内容（`meta` 和全部记录），连同隔离表。 */
+type RawDump = Awaited<ReturnType<TestStorageHook['dump']>>;
 
-/** 要整个换进存储的三张表。 */
+/** 要整个换进存储的 `meta` 和全部记录。 */
 type StorageSeed = Parameters<TestStorageHook['seed']>[0];
+
+/** 存储里的一条原始记录。 */
+type StoredRecord = StorageSeed['records'][number];
+
+/** 存储里一类记录的一条：key 和原始的值。 */
+interface StoredEntry {
+  readonly key: string;
+  readonly value: unknown;
+}
+
+/**
+ * 存储里此刻的样子，按画布的格式摆好（需求 0281：记录按分区存，画布在 `canvas` 分区下分列表、画布、页签内容三类）：
+ * 内核的 `meta`（写入权编号、长期保存的申请结果）、画布列表那一条、画布、页签内容，连同隔离表。
+ */
+export interface StorageDump {
+  readonly meta: unknown;
+  readonly list: unknown;
+  readonly canvases: readonly StoredEntry[];
+  readonly tabStates: readonly StoredEntry[];
+  readonly quarantine: RawDump['quarantine'];
+}
 
 /** 存储会话的状况：能编辑（写入可能有问题），或者只读和只读的原因。 */
 type PersistenceStatus = ReturnType<TestStorageHook['status']>;
@@ -28,6 +49,10 @@ const FIXTURE_PERSISTED_VERSION = 1;
 // 种进存储的 meta 用的写入权编号：比页面拿到编辑权后的编号（至少是 1）小，
 // 种完到刷新之间旧页面万一还要写，核对编号就写不进去，种好的数据不会被它盖掉
 const SEED_EPOCH = 0;
+// 画布在存储里的分区和三类记录（client-core 的 CANVAS_PARTITION、CANVAS_COLLECTIONS）
+const CANVAS_PARTITION = 'canvas';
+const COLLECTIONS = { list: 'list', canvases: 'canvases', tabStates: 'tabStates' } as const;
+const LIST_KEY = 'main';
 // 镜头在世界原点、100% 缩放（跟 client-core 的 HOME_CAMERA 一样）
 const HOME_CAMERA = { x: 0, y: 0, zoom: 1 };
 
@@ -102,12 +127,12 @@ export function canvasRecord(canvas: {
   };
 }
 
-/** 一条好的 meta：按 `canvasOrder` 排，当前画布默认是第一张；已经申请过长期保存，启动时不再申请。 */
-export function metaRecord(
+/** 一条好的画布列表：按 `canvasOrder` 排，当前画布默认是第一张。 */
+export function listRecord(
   canvasOrder: readonly string[],
   activeCanvasId: string | undefined = canvasOrder[0],
 ): Readonly<Record<string, unknown>> {
-  return { activeCanvasId, canvasOrder, editorEpoch: SEED_EPOCH, isPersistenceGranted: false };
+  return { activeCanvasId, canvasOrder };
 }
 
 /** 便签存下来的内容：正在写的和已保存的都是 `text`。 */
@@ -125,16 +150,119 @@ export function counterState(at: TabLocation, count: number): SeedTabState {
   return { ...at, component: CARDS.counter, version: FIXTURE_PERSISTED_VERSION, state: { count } };
 }
 
-/** 把几条记录拼成要种进存储的三张表；`meta` 不给就是没有那一条。 */
+function canvasRecordOf(record: Omit<StoredRecord, 'partition'>): StoredRecord {
+  return { partition: CANVAS_PARTITION, ...record };
+}
+
+/**
+ * 把几条记录拼成要种进存储的样子；`list` 不给就是没有画布列表那一条。给了列表就连内核的 `meta` 一起种：写入权编号 0、
+ * 已经申请过长期保存，启动时不再申请。
+ */
 export function snapshotOf(tables: {
-  readonly meta?: unknown;
+  readonly list?: unknown;
   readonly canvases: readonly SeedCanvas[];
   readonly tabStates?: readonly SeedTabState[];
 }): StorageSeed {
+  const hasList = 'list' in tables;
+  const list = hasList
+    ? [canvasRecordOf({ collection: COLLECTIONS.list, key: LIST_KEY, value: tables.list })]
+    : [];
   return {
-    meta: tables.meta,
-    canvases: tables.canvases.map((value) => ({ key: value.id, value })),
-    tabStates: (tables.tabStates ?? []).map((value) => ({ key: value.tabId, value })),
+    meta: hasList ? { editorEpoch: SEED_EPOCH, isPersistenceGranted: false } : undefined,
+    records: [
+      ...list,
+      ...tables.canvases.map((value) =>
+        canvasRecordOf({ collection: COLLECTIONS.canvases, key: value.id, value }),
+      ),
+      ...(tables.tabStates ?? []).map((value) =>
+        canvasRecordOf({
+          collection: COLLECTIONS.tabStates,
+          key: value.tabId,
+          value,
+          group: value.canvasId,
+        }),
+      ),
+    ],
+  };
+}
+
+function entriesIn(raw: RawDump, collection: string): StoredEntry[] {
+  return raw.records
+    .filter((record) => record.partition === CANVAS_PARTITION && record.collection === collection)
+    .map(({ key, value }) => ({ key, value }));
+}
+
+/** 存储里此刻的原始内容按画布的格式摆好。 */
+function dumpOf(raw: RawDump): StorageDump {
+  return {
+    meta: raw.meta,
+    list: entriesIn(raw, COLLECTIONS.list).find((entry) => entry.key === LIST_KEY)?.value,
+    canvases: entriesIn(raw, COLLECTIONS.canvases),
+    tabStates: entriesIn(raw, COLLECTIONS.tabStates),
+    quarantine: raw.quarantine,
+  };
+}
+
+function canvasIdOf(value: unknown): string | undefined {
+  const canvasId: unknown =
+    typeof value === 'object' && value !== null ? Reflect.get(value, 'canvasId') : undefined;
+  return typeof canvasId === 'string' ? canvasId : undefined;
+}
+
+/** 把读出来的样子（改过几条以后）原样换回存储要的样子：页签内容按它的画布记组。 */
+export function snapshotOfDump(dump: StorageDump): StorageSeed {
+  const list =
+    dump.list === undefined
+      ? []
+      : [canvasRecordOf({ collection: COLLECTIONS.list, key: LIST_KEY, value: dump.list })];
+  return {
+    meta: dump.meta,
+    records: [
+      ...list,
+      ...dump.canvases.map(({ key, value }) =>
+        canvasRecordOf({ collection: COLLECTIONS.canvases, key, value }),
+      ),
+      ...dump.tabStates.map(({ key, value }) =>
+        canvasRecordOf({ collection: COLLECTIONS.tabStates, key, value, group: canvasIdOf(value) }),
+      ),
+    ],
+  };
+}
+
+function touchedOf(broadcast: unknown): readonly unknown[] {
+  const touched: unknown =
+    typeof broadcast === 'object' && broadcast !== null
+      ? Reflect.get(broadcast, 'touched')
+      : undefined;
+  return Array.isArray(touched) ? touched : [];
+}
+
+function fieldOf(record: unknown, field: string): unknown {
+  return typeof record === 'object' && record !== null ? Reflect.get(record, field) : undefined;
+}
+
+/**
+ * 一次广播（一个事务）动到了画布分区的什么：哪几张画布（画布记录的 key、页签内容记的组），动没动画布列表。
+ * 跟只读的页面据此按画布重读的算法一样（client-core 的 `reloadScopeOf`）。
+ */
+export function canvasChangeOf(broadcast: unknown): {
+  readonly canvasIds: readonly unknown[];
+  readonly isListChanged: boolean;
+} {
+  const touched = touchedOf(broadcast).filter(
+    (record) => fieldOf(record, 'partition') === CANVAS_PARTITION,
+  );
+  const canvasIds = touched.flatMap((record) => {
+    const collection = fieldOf(record, 'collection');
+    if (collection === COLLECTIONS.canvases) {
+      return [fieldOf(record, 'key')];
+    }
+    const group = fieldOf(record, 'group');
+    return collection === COLLECTIONS.tabStates && group !== undefined ? [group] : [];
+  });
+  return {
+    canvasIds: [...new Set(canvasIds)],
+    isListChanged: touched.some((record) => fieldOf(record, 'collection') === COLLECTIONS.list),
   };
 }
 
@@ -217,7 +345,9 @@ export class StoragePage extends WorkbenchPage {
   }
 
   async dump(): Promise<StorageDump> {
-    return defined(await this.page.evaluate(() => globalThis.openatelierTest?.storage.dump()));
+    return dumpOf(
+      defined(await this.page.evaluate(() => globalThis.openatelierTest?.storage.dump())),
+    );
   }
 
   async failWrites(kind: FailureKind, count: number): Promise<void> {
@@ -261,14 +391,14 @@ export class StoragePage extends WorkbenchPage {
     await this.flush();
   }
 
-  /** 等页面静下来，把三张表整个换成 `snapshot`，再刷新：页面按种进去的数据启动，拿到编辑权。 */
+  /** 等页面静下来，把存储整个换成 `snapshot`，再刷新：页面按种进去的数据启动，拿到编辑权。 */
   async seedAndReload(snapshot: StorageSeed): Promise<void> {
     await this.settle();
     await this.seed(snapshot);
     await this.reloadAsEditor();
   }
 
-  /** 不经核对把三张表整个换成 `snapshot`，不广播；页面要刷新才按它启动。 */
+  /** 不经核对把存储整个换成 `snapshot`，不广播；页面要刷新才按它启动。 */
   async seed(snapshot: StorageSeed): Promise<void> {
     await this.page.evaluate((value) => globalThis.openatelierTest?.storage.seed(value), snapshot);
   }

@@ -120,7 +120,11 @@ test('openatelier:// 加载的页面是安全上下文、有 Web Locks；写好�
     .poll(() =>
       first.window.evaluate(async (id) => {
         const stored = await globalThis.openatelierTest?.storage.dump();
-        return stored?.tabStates.find((entry) => entry.key === id)?.value;
+        // 页签内容记在画布分区的 tabStates 类下（需求 0281）
+        return stored?.records.find(
+          (record) =>
+            record.partition === 'canvas' && record.collection === 'tabStates' && record.key === id,
+        )?.value;
       }, tabId),
     )
     .toMatchObject({ state: { draft: text } });

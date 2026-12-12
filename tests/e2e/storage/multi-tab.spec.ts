@@ -1,6 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@openatelier/testkit/e2e';
+import type { Page } from '@playwright/test';
 import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
-import { counterState, EDITING, StoragePage, storedTabState } from './storage-page.ts';
+import {
+  counterState,
+  EDITING,
+  snapshotOfDump,
+  StoragePage,
+  storedTabState,
+} from './storage-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -141,12 +148,14 @@ test.describe('多个浏览器标签页：同一时间只有一个能编辑', ()
     const dump = await first.dump();
     const { activeCanvasId } = await first.canvasList();
     const changed = counterState({ tabId: counter.tabId, canvasId: activeCanvasId ?? '' }, 42);
-    await first.seed({
-      ...dump,
-      tabStates: dump.tabStates.map((entry) =>
-        entry.key === counter.tabId ? { key: entry.key, value: changed } : entry,
-      ),
-    });
+    await first.seed(
+      snapshotOfDump({
+        ...dump,
+        tabStates: dump.tabStates.map((entry) =>
+          entry.key === counter.tabId ? { key: entry.key, value: changed } : entry,
+        ),
+      }),
+    );
     await expect(second.counterDisplay(counter.cardId)).toHaveText('1');
 
     await first.page.close();

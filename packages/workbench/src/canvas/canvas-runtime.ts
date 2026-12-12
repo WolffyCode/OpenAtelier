@@ -1,5 +1,5 @@
-import type { WorkbenchPersistence, WorkbenchRuntime } from '@openatelier/client-core';
-import type { CardTypeDefinition } from '@openatelier/sdk';
+import type { CanvasPersistence, TabNotice, WorkbenchRuntime } from '@openatelier/client-core';
+import type { CardTypeDefinition, TabId } from '@openatelier/sdk';
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 
 /**
@@ -22,8 +22,8 @@ export type CanvasRuntime = Pick<
   | 'subscribeOpens'
 > & {
   readonly persistence: Pick<
-    WorkbenchPersistence,
-    'layoutOf' | 'canRestoreDeletedCanvas' | 'releaseDeletedCanvas'
+    CanvasPersistence,
+    'layoutOf' | 'canRestoreDeletedCanvas' | 'releaseDeletedCanvas' | 'tabNotice' | 'subscribe'
   >;
 };
 
@@ -47,4 +47,14 @@ export function useCardTypes(): readonly CardTypeDefinition[] {
     [cardTypes],
   );
   return useSyncExternalStore(subscribe, () => cardTypes.list());
+}
+
+/** 这个页签上的小提示（内容读不出来回到了初始、这次没存下来，需求 0281 从内核存储服务挪到画布）；变了就重画。 */
+export function useTabNotice(tabId: TabId): TabNotice | undefined {
+  const { persistence } = useCanvasRuntime();
+  const subscribe = useCallback(
+    (listener: () => void) => persistence.subscribe(listener),
+    [persistence],
+  );
+  return useSyncExternalStore(subscribe, () => persistence.tabNotice(tabId));
 }

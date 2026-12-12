@@ -16,7 +16,7 @@ import { createModelInstance, type ModelInstance } from '../models/model-instanc
 import { createChangeNotifier } from '../notifier.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
-import type { RestoredTabState } from '../storage/tab-state.ts';
+import type { RestoredTabState } from '../canvas-storage/tab-state.ts';
 import {
   isWaitingContent,
   waitingContentOf,
