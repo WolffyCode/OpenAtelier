@@ -107,11 +107,16 @@ export function settled(watch: PluginWatch, id: string, version: string): true |
   return plugin?.version === version && plugin.operation === undefined ? true : undefined;
 }
 
+/** 点「装」「更新」「导入」……：等它马上回的操作 id。 */
+export async function operationIdOf(operation: Promise<unknown>): Promise<string> {
+  return operationSchema.parse(await operation).operationId;
+}
+
 /** 点「装」「更新」「导入」……：马上回操作 id，再等这个操作出的卡。 */
 export async function cardFor(
   watch: PluginWatch,
   operation: Promise<unknown>,
 ): Promise<ConfirmCard> {
-  const { operationId } = operationSchema.parse(await operation);
+  const operationId = await operationIdOf(operation);
   return watch.until(() => watch.cards().find((card) => card.operationId === operationId));
 }

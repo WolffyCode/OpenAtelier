@@ -33,6 +33,7 @@ import {
 import {
   callPlugins,
   cardFor,
+  operationIdOf,
   settled,
   watchPlugins,
   type PluginWatch,
@@ -59,6 +60,8 @@ const SLOW_IMPORT_ANCHOR = "import { createTicks } from './ticker.ts';";
 /** 慢起的演示服务等到数据目录里有这个文件才往下起：测试问完 host.sock 再放它，不靠时间。 */
 const SLOW_START_RELEASE_FILE = 'slow-start-release';
 const APP_UPDATING_NOTICE = 'app-updating';
+/** 下载发到这里就卡住或断开，测取消和接着下。 */
+const CUT_BYTES = 1000;
 
 /**
  * 演示服务 v2 的一个测试版：后台部分的模块顶层等到数据目录里出现 {@link SLOW_START_RELEASE_FILE} 才往下走（`apply` 只能
@@ -488,6 +491,56 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
   );
 
   test(
+    '验收 32：两个 demo 全撤回、重启以后：演示服务从总清单撤下被移除（版本目录删掉、数据进废纸篓、提示已移除），演示卡留着、标已撤回',
+    async () => {
+      const market = await startPluginMarket();
+      await market.publish([
+        { id: SERVICE, file: demos.service.v1 },
+        { id: CARD, file: demos.card.v1 },
+      ]);
+      const { home } = await scratchPluginHome();
+      const first = await startPluginStoreHost(home, market);
+      const before = await openClient(first);
+      const context = { client: before.client, watch: await watchPlugins(before.client) };
+      await callPlugins(context.client, 'check', {});
+      await context.watch.until(() => context.watch.plugin(CARD)?.latest?.isInstallable);
+      await confirmed(context, callPlugins(context.client, 'install', { ids: [CARD] }));
+      const serviceState = join(home, 'state', SERVICE);
+      await mkdir(serviceState, { recursive: true });
+      await writeFile(join(serviceState, 'kept.json'), '{}');
+      const withdrawal = { version: V1, reason: '不再提供', at: '2026-12-11T02:00:00.000Z' };
+      await market.withdrawAll({ [SERVICE]: [withdrawal], [CARD]: [withdrawal] });
+      // 这台 host 拉到撤回以后的总清单（存成上一份核过的），下次启动按它移除
+      await callPlugins(context.client, 'check', {});
+      await context.watch.until(() => context.watch.plugin(CARD)?.withdrawn);
+      context.client.close();
+      await first.stop();
+
+      const second = await startPluginStoreHost(home, market);
+      const { client } = await openClient(second);
+      const watch = await watchPlugins(client);
+
+      expect((await installedIn(home)).plugins[SERVICE]).toBeUndefined();
+      const versionDirectory = join(dirname(installedFileOf(home)), 'store', SERVICE, V1);
+      await expect(stat(versionDirectory)).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(await trashedNamesOf(home)).toContain(SERVICE);
+      expect(watch.list().notices).toContainEqual(
+        expect.objectContaining({
+          pluginId: SERVICE,
+          problem: expect.objectContaining({ code: 'removed' }),
+        }),
+      );
+      expect(watch.plugin(SERVICE)?.version).toBeUndefined();
+      expect(watch.plugin(CARD)).toMatchObject({
+        version: V1,
+        withdrawn: { reason: '不再提供' },
+      });
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
     'A5（验收 16）：两个都回到 v1；先退演示服务时卡上写演示卡会用不了',
     async () => {
       const context = await v1InstalledWithV2Published();
@@ -674,6 +727,63 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
       );
       expect(await readdir(staging)).toEqual([]);
       expect(watch.plugin(SERVICE)).not.toHaveProperty('version');
+      client.close();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '验收 14：下到一半点取消，下的文件删掉；断网以后再点装，从断开的地方接着下（Range）',
+    async () => {
+      const market = await startPluginMarket();
+      await market.publish([
+        { id: SERVICE, file: demos.service.v1 },
+        { id: CARD, file: demos.card.v1 },
+      ]);
+      const { home } = await scratchPluginHome();
+      // 演示服务先放好：装演示卡只下它这一个包，卡住、断开的就是它
+      await placePluginPackage(home, demos.service.v1, { isProven: true });
+      const host = await startPluginStoreHost(home, market);
+      const { client } = await openClient(host);
+      const watch = await watchPlugins(client);
+      await callPlugins(client, 'check', {});
+      const latest = await watch.until(() => watch.plugin(CARD)?.latest ?? undefined);
+      expect(latest.size).toBeGreaterThan(CUT_BYTES);
+      const staging = join(dirname(installedFileOf(home)), 'staging', 'downloads');
+      const isIdle = () => (watch.plugin(CARD)?.operation === undefined ? true : undefined);
+
+      market.github.stallNextDownload(CUT_BYTES);
+      const operationId = await operationIdOf(callPlugins(client, 'install', { ids: [CARD] }));
+      await watch.until(() => {
+        const operation = watch.plugin(CARD)?.operation;
+        const hasReceived = operation?.kind === 'downloading' && (operation.progress ?? 0) > 0;
+        return hasReceived ? true : undefined;
+      });
+      await callPlugins(client, 'cancel', { operationId });
+      await watch.until(isIdle);
+      expect(await readdir(staging)).toEqual([]);
+
+      market.github.interruptNextDownload(CUT_BYTES);
+      await callPlugins(client, 'install', { ids: [CARD] });
+      await watch.until(() =>
+        watch
+          .list()
+          .notices.find(
+            ({ pluginId, problem }) => pluginId === CARD && problem.code === 'operation-failed',
+          ),
+      );
+      await watch.until(isIdle);
+      const [part, ...others] = await readdir(staging);
+      expect(others).toEqual([]);
+      expect(part).toMatch(/\.part$/u);
+      expect((await stat(join(staging, part ?? ''))).size).toBe(CUT_BYTES);
+
+      await confirmed({ client, watch }, callPlugins(client, 'install', { ids: [CARD] }));
+      expect(watch.plugin(CARD)?.version).toBe(V1);
+      const ranges = market.github.downloads
+        .filter(({ tag }) => tag.includes(CARD))
+        .map(({ range }) => range);
+      expect(ranges).toEqual([undefined, undefined, `bytes=${String(CUT_BYTES)}-`]);
       client.close();
     },
     TEST_TIMEOUT_MS,

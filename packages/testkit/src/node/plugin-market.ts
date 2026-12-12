@@ -14,7 +14,7 @@ import {
   type ReleaseIndex,
 } from '@openatelier/protocol';
 import { z } from '@openatelier/sdk';
-import { startFakeGitHubReleases } from './fake-github-releases.ts';
+import { startFakeGitHubReleases, type FakeGitHubReleases } from './fake-github-releases.ts';
 import { removePluginHome } from './plugin-fixtures.ts';
 import { TEST_SIGNING_KEY_PEM } from './test-signing.ts';
 
@@ -31,6 +31,16 @@ const SIGN_INDEX_SCRIPT = fileURLToPath(
 const MARKET_MIN_APP = '0.0.1-beta';
 const PUBLISHED_AT = '2026-12-11T00:00:00.000Z';
 const KEY_FILE_MODE = 0o600;
+/** 刚开张、什么都没发的市场的总清单。 */
+const EMPTY_INDEX: ReleaseIndex = {
+  format: 1,
+  sequence: 1,
+  generatedAt: PUBLISHED_AT,
+  repository: RELEASE_REPOSITORY,
+  app: { beta: null, release: null },
+  plugins: {},
+  withdrawn: { app: [], plugins: {} },
+};
 
 /**
  * 发到假市场的一个包。`entry` 改脚本生成的条目：`minApp`、`changes` 是流水线另算的（按软件 release、git 记录），测试里按需改，
@@ -42,9 +52,14 @@ export interface PublishedPackage {
   readonly entry?: (entry: PluginEntry) => PluginEntry;
 }
 
-/** 假 GitHub 上的插件市场：发一批包（连同总清单），撤回；用完 `close`。 */
+/** 假 GitHub 上的插件市场：发一批包（连同总清单），撤回、全撤回；用完 `close`。 */
 export interface PluginMarket {
   readonly baseUrl: string;
+  /** 底下的假 GitHub：看收到过的下载（带 `Range`），让下一次下载卡住或断开，测取消和续传。 */
+  readonly github: Pick<
+    FakeGitHubReleases,
+    'downloads' | 'interruptNextDownload' | 'stallNextDownload'
+  >;
   /**
    * 把这几个包发上去（每个一条预发布 release，附件就是包），再发一份新的总清单：之前发过的照留，同一个插件换成这一版。
    * `withdrawn` 写进顶层的撤回记录。
@@ -53,6 +68,11 @@ export interface PluginMarket {
     packages: readonly PublishedPackage[],
     withdrawn?: ReleaseIndex['withdrawn']['plugins'],
   ): Promise<void>;
+  /**
+   * 这几个插件发过的版本全撤回了：照流水线全撤回的结果，再发一份新的总清单，里面没有它们的条目，`withdrawn` 写进顶层的
+   * 撤回记录。release 照留（流水线撤回只打记号）。
+   */
+  withdrawAll(withdrawn: ReleaseIndex['withdrawn']['plugins']): Promise<void>;
   /** 删掉这个插件现在这一版的 release（包下不下来了），总清单照旧。 */
   dropPackage(id: string): void;
   /** 关掉假 GitHub、删掉临时目录。 */
@@ -99,24 +119,47 @@ async function signatureOf(indexBytes: Buffer, scratch: string, sequence: number
   return readFile(signatureFile);
 }
 
+// 总清单连同测试钥匙的签名发成 release `index-<序号>`
+async function publishSignedIndex(
+  fake: FakeGitHubReleases,
+  index: ReleaseIndex,
+  scratch: string,
+): Promise<void> {
+  const bytes = Buffer.from(JSON.stringify(index));
+  fake.publishWithAssets(
+    { tag: `index-${String(index.sequence)}` },
+    {
+      'index.json': bytes,
+      'index.json.sig': await signatureOf(bytes, scratch, index.sequence),
+    },
+  );
+}
+
 /** 起一个假 GitHub 当插件市场，总清单用测试钥匙签。 */
 export async function startPluginMarket(): Promise<PluginMarket> {
   const fake = await startFakeGitHubReleases(RELEASE_REPOSITORY);
   const scratch = await mkdtemp(join(tmpdir(), 'oa-plugin-market-'));
   await writeFile(join(scratch, 'signing-key.pem'), TEST_SIGNING_KEY_PEM, { mode: KEY_FILE_MODE });
-  let index: ReleaseIndex = {
-    format: 1,
-    sequence: 1,
-    generatedAt: PUBLISHED_AT,
-    repository: RELEASE_REPOSITORY,
-    app: { beta: null, release: null },
-    plugins: {},
-    withdrawn: { app: [], plugins: {} },
-  };
+  let index = EMPTY_INDEX;
   // 每个插件现在这一版的 release tag（总清单里插件那一格是 unknown，这里自己记）
   const tags = new Map<string, string>();
+  // 换成这些插件条目、这份撤回记录，序号加一、签好发上去
+  const publishIndex = async (
+    plugins: ReleaseIndex['plugins'],
+    withdrawn: ReleaseIndex['withdrawn']['plugins'],
+  ): Promise<void> => {
+    const { sequence } = index;
+    index = {
+      ...index,
+      sequence: sequence + 1,
+      plugins,
+      withdrawn: { app: [], plugins: withdrawn },
+    };
+    await publishSignedIndex(fake, index, scratch);
+  };
   return {
     baseUrl: fake.baseUrl,
+    github: fake,
     async close() {
       await fake.close();
       await removePluginHome(scratch);
@@ -140,20 +183,13 @@ export async function startPluginMarket(): Promise<PluginMarket> {
         plugins[id] = { beta: entry, release: null };
         tags.set(id, entry.tag);
       }
-      index = {
-        ...index,
-        sequence: index.sequence + 1,
-        plugins,
-        withdrawn: { app: [], plugins: withdrawn },
-      };
-      const bytes = Buffer.from(JSON.stringify(index));
-      fake.publishWithAssets(
-        { tag: `index-${String(index.sequence)}` },
-        {
-          'index.json': bytes,
-          'index.json.sig': await signatureOf(bytes, scratch, index.sequence),
-        },
+      await publishIndex(plugins, withdrawn);
+    },
+    async withdrawAll(withdrawn) {
+      const plugins = Object.fromEntries(
+        Object.entries(index.plugins).filter(([id]) => !(id in withdrawn)),
       );
+      await publishIndex(plugins, withdrawn);
     },
   };
 }

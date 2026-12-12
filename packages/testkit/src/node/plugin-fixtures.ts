@@ -297,11 +297,12 @@ export async function startHostWithPlugins(
     const request = typeof plugin === 'string' ? { source: plugin } : plugin;
     await placePluginFixture({ ...request, home });
   }
-  // 只有放了签名插件、接了假市场才交更新上下文：别的测试的 host 照旧不带它
+  // 只有放了签名插件、接了假市场、接着用调用方给的数据目录（插件仓里可能有上次放的签名插件，测重起）才交更新上下文：
+  // 别的测试的 host 照旧不带它
   const hasSigned = plugins.some(
     (plugin) => typeof plugin !== 'string' && plugin.isSigned === true,
   );
-  const isTrusting = hasSigned || market !== undefined;
+  const isTrusting = hasSigned || market !== undefined || ownHome === undefined;
   const trust = isTrusting ? testTrustEnvironmentOf(market) : {};
   const host = await startHostProcess({ ...hostOptions, home, env: { ...trust, ...env } });
   return {

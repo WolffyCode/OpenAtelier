@@ -1,5 +1,8 @@
 // 画布上的生效（需求 0255，设计验收 6、7、8，23 的页面那半，27 的界面那半）：签了名的演示服务、演示卡现打成包放进真实 host 的
 // 插件仓（不走「装」），页面连上它；演示卡的前端部分从 host 同源取，后台部分只请页签对着的那台主机带起来
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { connectHost } from '@openatelier/testkit/e2e';
 import {
   combineOverlays,
@@ -8,6 +11,7 @@ import {
   DEMO_SERVICE_V2,
   frameOf,
   PLUGIN_SOURCES,
+  removePluginHome,
   type HostProcess,
   type PlacedPluginRequest,
   type PluginOverlay,
@@ -94,18 +98,43 @@ test('从宫格建演示卡：建之前代码没跑；发送回声回来、徽�
   });
 });
 
-test('关掉页面再打开：演示卡一画就触发，按存着的内容画回来（验收 7）', async ({ page }) => {
-  await withDemoHost([SERVICE_V1, CARD_V1], async (host) => {
-    await connectHost(page, host);
-    const cardId = await createDemoCard(page);
-    const workbench = new WorkbenchPage(page);
-    const input = workbench.card(cardId).getByRole('textbox', { name: '要发的字' });
-    await workbench.fillWithoutScrolling(input, '存着的字');
-    await page.evaluate(() => globalThis.openatelierTest?.storage.flush());
-    await connectHost(page, host);
-    await expect(input).toHaveValue('存着的字');
-    await sendEcho(page, cardId, '回来了');
-  });
+test('关掉软件再打开（页面和 host 都重起，同一个数据目录）：演示卡一画就触发，按存着的内容画回来（验收 7）', async ({
+  page,
+}) => {
+  const home = await mkdtemp(join(tmpdir(), 'oa-demo-reopen-'));
+  try {
+    let cardId = '';
+    let hostId = '';
+    await withDemoHost(
+      [SERVICE_V1, CARD_V1],
+      async (host) => {
+        hostId = await connectHost(page, host);
+        cardId = await createDemoCard(page);
+        const workbench = new WorkbenchPage(page);
+        const input = workbench.card(cardId).getByRole('textbox', { name: '要发的字' });
+        await workbench.fillWithoutScrolling(input, '存着的字');
+        await page.evaluate(() => globalThis.openatelierTest?.storage.flush());
+      },
+      { home },
+    );
+    // 插件仓里已经装着，第二次起不再放
+    await withDemoHost(
+      [],
+      async (host) => {
+        const pageFiles = recordDemoCardPageFiles(page);
+        expect(await connectHost(page, host)).toBe(hostId);
+        const input = new WorkbenchPage(page)
+          .card(cardId)
+          .getByRole('textbox', { name: '要发的字' });
+        await expect(input).toHaveValue('存着的字');
+        expect(pageFiles()).toBe(1);
+        await sendEcho(page, cardId, '回来了');
+      },
+      { home },
+    );
+  } finally {
+    await removePluginHome(home);
+  }
 });
 
 test('两个窗口：前端部分各起一次，演示卡 v2 的后台部分在 host 上只有一份（验收 8）', async ({
