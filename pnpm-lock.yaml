@@ -465,14 +465,11 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/sdk
 
-  tests/fixtures/plugins/test-cards:
+  tests/fixtures/plugins/test-canvas:
     dependencies:
       '@openatelier/sdk':
         specifier: workspace:*
         version: link:../../../../packages/sdk
-      '@openatelier/ui':
-        specifier: workspace:*
-        version: link:../../../../packages/ui
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -481,11 +478,14 @@ importers:
         specifier: ^19.3.3
         version: 19.3.3
 
-  tests/fixtures/plugins/ui-role:
+  tests/fixtures/plugins/test-cards:
     dependencies:
       '@openatelier/sdk':
         specifier: workspace:*
         version: link:../../../../packages/sdk
+      '@openatelier/ui':
+        specifier: workspace:*
+        version: link:../../../../packages/ui
       react:
         specifier: ^19.3.1
         version: 19.3.1

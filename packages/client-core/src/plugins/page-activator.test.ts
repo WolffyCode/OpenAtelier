@@ -26,6 +26,7 @@ import { startPagePlugins } from './page-plugins.ts';
 import { PluginTable } from './plugin-table.ts';
 import {
   provideTestPageKernel,
+  recordingUiGroup,
   TEST_PAGE_ORIGIN,
   testPageFileUrl,
   testRegistryEntryOf,
@@ -51,9 +52,7 @@ function startWired(order: Order = 'hosts-first', builtIn: readonly BuiltInPlugi
   const unreachable = new Set<string>();
   const imported = vi.fn<(url: string) => void>();
   const timers = new Map<number, () => void>();
-  // 界面插件版本组做的事（需求 0265）
-  const uiGroupEvents: string[] = [];
-  const page = { isHidden: false };
+  const recorder = recordingUiGroup();
   const importModule = (url: string): Promise<unknown> => {
     imported(url);
     return modules.has(url)
@@ -76,16 +75,7 @@ function startWired(order: Order = 'hosts-first', builtIn: readonly BuiltInPlugi
     origin: TEST_PAGE_ORIGIN,
     builtIn,
     isUserGesture: () => false,
-    uiGroup: {
-      notify: ({ role, kind }) => uiGroupEvents.push(`notify ${role} ${kind}`),
-      reloadPage: () => uiGroupEvents.push('reload'),
-      onCanvasUnavailable: () => uiGroupEvents.push('canvas unavailable'),
-      isPageHidden: () => page.isHidden,
-      firstFrames: {
-        awaitCanvasFirstFrame: () => uiGroupEvents.push('await first frame'),
-        reportCanvasFirstFrame: () => uiGroupEvents.push('first frame'),
-      },
-    },
+    uiGroup: recorder.parts,
   });
   const kit = early ?? connect();
   let seq = 0;
@@ -126,8 +116,8 @@ function startWired(order: Order = 'hosts-first', builtIn: readonly BuiltInPlugi
     handshake,
     push,
     fire,
-    uiGroupEvents,
-    page,
+    uiGroupEvents: recorder.events,
+    page: recorder.page,
     reports: () => requestsOf(REPORT_METHOD),
     firstFrames: () => requestsOf(FIRST_FRAME_METHOD),
     activations: () => requestsOf(ACTIVATE_METHOD),

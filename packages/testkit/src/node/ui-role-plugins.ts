@@ -1,4 +1,4 @@
-// 假界面系统插件（需求 0265）：tests/fixtures/plugins/ui-role 一份源码，按角色换 id、uiRole，按版本盖掉它怎么起
+// 假界面系统插件（需求 0265）：tests/fixtures/plugins/test-canvas 一份源码，按角色换 id、uiRole，按版本盖掉它怎么起
 import type { UiRole } from '@openatelier/protocol';
 import type { LayerId } from '@openatelier/sdk';
 import { PLUGIN_SOURCES, type PlacedPluginRequest } from './plugin-fixtures.ts';

@@ -13,6 +13,10 @@
       "type": "string",
       "const": "system"
     },
+    "uiRole": {
+      "type": "string",
+      "enum": ["canvas", "sidebar", "settings"]
+    },
     "name": {
       "anyOf": [
         {
