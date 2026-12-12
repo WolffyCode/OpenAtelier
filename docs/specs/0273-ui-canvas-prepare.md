@@ -151,6 +151,6 @@ componentHost.whenReady(tabId); componentHost.retry(tabId);
 
 一审返修（审 6b5d0d14 的意见）：
 
-- 浮岛 DOM 属性的选择器不进 ui，找卡片、缩放菜单改按避让区的框摆；「模型此刻活动没有」收成 `componentHost.isActive`，四处都调它；句柄去掉没人用的 `content()`。
+- 浮岛 DOM 属性的选择器不进 ui，找卡片、缩放菜单改按避让区的框摆（看得出的一处差别：浮岛收成圆点时按 ⌘E，找卡片的面板按圆点的框让开，跟原来差几个像素；复审认为这样更对）；「模型此刻活动没有」收成 `componentHost.isActive`，四处都调它；句柄去掉没人用的 `content()`。
 - 设置卡的标题照原来带上卡片类型那一级、回调出错只记一次；建不起来那句日志带上组件 id；存储门面统一叫 `tabNotice` / `TabNotice` / `useTabNotice`；浮岛 slot 文件也进画布边界检查。
 - 补的测试：`workbench-runtime.test.ts`「删掉画布时……」在存储写完之前断言还没销毁；`persistence.test.ts` 新加「存储整个重读时，页签旧的模型由组件宿主撤掉、销毁……」；`component-host.test.ts` 撤掉以后 `request`、`focus` 也失败，新加「不在任何组件模型里调打开」（共 7 条）；`check-dependencies.test.ts` 新加 slot 文件那条。
