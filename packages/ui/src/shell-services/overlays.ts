@@ -1,4 +1,4 @@
-import { pageContractOf } from '@openatelier/sdk';
+import { pageContractOf, type DisplayText } from '@openatelier/sdk';
 import { shellOverlaysRules } from '@openatelier/protocol';
 import type { WindowEdge } from '../edge-popover.ts';
 import type { PlaceMenu, PopupMenuEntry } from '../popup-menu.tsx';
@@ -68,7 +68,8 @@ export interface OverlaysApi {
   readonly currentMenu: () => MenuRequest | null;
   /** 开确认框；开着的菜单一起关掉。 */
   readonly askToConfirm: (request: ConfirmRequest) => void;
-  readonly showToast: (text: string, tone?: ToastTone) => void;
+  /** 底部提示；文字可以是待翻译的，按此刻的界面语言显示。 */
+  readonly showToast: (text: DisplayText, tone?: ToastTone) => void;
   readonly showActionToast: (request: ActionToastRequest) => void;
 }
 

@@ -1,15 +1,24 @@
 import { formatMessage } from '@openatelier/sdk';
-import { Icon, joinClassNames, useModelState, useText, withShortcutLabel } from '@openatelier/ui';
+import {
+  Icon,
+  joinClassNames,
+  useModelState,
+  useText,
+  withShortcutLabel,
+  useShellShortcutLabel,
+  SHELL_ICON,
+  settingsEntryContract,
+  useIsSettingsOpen,
+  useSettingsEntryBadge,
+} from '@openatelier/ui';
 import type { ReactNode, Ref } from 'react';
 import { CanvasTile } from '../canvases/canvas-tile.tsx';
 import { messages } from '../messages.ts';
-import { useIsSettingsOpen, useSettingsEntry, useSettingsEntryBadge } from '../settings-entry.ts';
 import { KERNEL_COMMANDS } from '../shortcuts/kernel-commands.ts';
-import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 import styles from './island.module.css';
-import { SHELL_ICON } from '../icon-variants.ts';
+import { useShellService } from '../shell-service.ts';
 
 const PLAIN_BUTTON = 'button';
 const SETTINGS_ICON = 'gear';
@@ -65,7 +74,7 @@ export function IslandCanvasButton(props: {
  * 一张画布都没有时只写「返回」。竖着摆时只留箭头。
  */
 export function IslandBackButton(): ReactNode {
-  const settings = useSettingsEntry();
+  const settings = useShellService(settingsEntryContract);
   const text = useText(messages);
   const { active } = useActiveCanvas();
   const label =
@@ -95,11 +104,11 @@ export function IslandBackButton(): ReactNode {
 
 /** 浮岛最右边的齿轮（需求 0196）：点了打开设置、再点回来；设置开着时亮着（底变项目蓝、转 90°）。 */
 export function IslandGearButton(props: { readonly buttonRef: Ref<HTMLButtonElement> }): ReactNode {
-  const settings = useSettingsEntry();
+  const settings = useShellService(settingsEntryContract);
   const text = useText(messages);
-  const isOpen = useIsSettingsOpen();
+  const isOpen = useIsSettingsOpen(useShellService(settingsEntryContract));
   // 系统页签有角标时齿轮右上角出一个小点，有红点时是红的（需求 0235）
-  const badge = useSettingsEntryBadge();
+  const badge = useSettingsEntryBadge(useShellService(settingsEntryContract));
   const title = withShortcutLabel(
     text.settings,
     useShellShortcutLabel(KERNEL_COMMANDS.openSettings),

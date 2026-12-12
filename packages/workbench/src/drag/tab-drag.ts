@@ -13,7 +13,7 @@ import { useCallback, type PointerEvent } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { beginPointerDrag } from '@openatelier/ui';
 import type { CardActions } from '../card/card-actions.ts';
-import { useTabTitleText } from '../component-host/tab-display.ts';
+import { useTabTitleText } from '../card/tab-display.ts';
 import {
   areaOriginOf,
   isInArea,

@@ -1,4 +1,5 @@
 import { pageContractOf } from '@openatelier/sdk';
+import { useCallback, useSyncExternalStore } from 'react';
 import { shellSettingsEntryRules } from '@openatelier/protocol';
 
 /** 齿轮上的小点：有数字的是普通的点，出问题的是红点（需求 0235）；没有是 `null`。 */
@@ -31,3 +32,15 @@ export interface SettingsEntryApi {
 
 /** 设置入口的契约。 */
 export const settingsEntryContract = pageContractOf<SettingsEntryApi>(shellSettingsEntryRules);
+
+/** 设置面板开着没有；变了就重画。 */
+export function useIsSettingsOpen(entry: SettingsEntryApi): boolean {
+  const subscribe = useCallback((listener: () => void) => entry.subscribe(listener), [entry]);
+  return useSyncExternalStore(subscribe, () => entry.isOpen());
+}
+
+/** 齿轮上的小点；变了就重画。 */
+export function useSettingsEntryBadge(entry: SettingsEntryApi): SettingsEntryBadge {
+  const subscribe = useCallback((listener: () => void) => entry.subscribeBadge(listener), [entry]);
+  return useSyncExternalStore(subscribe, () => entry.badge());
+}

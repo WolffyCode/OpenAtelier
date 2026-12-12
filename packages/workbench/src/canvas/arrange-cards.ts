@@ -10,10 +10,9 @@ import {
   type WorldRect,
 } from '@openatelier/client-core';
 import { formatMessage, type CardId } from '@openatelier/sdk';
-import { useText, overlaysContract, type MenuEntry } from '@openatelier/ui';
+import { useText, overlaysContract, type MenuEntry, notificationsContract } from '@openatelier/ui';
 import { useMemo } from 'react';
-import { useReportFailure } from '../command-feedback.ts';
-import { messages } from '../messages.ts';
+import { canvasMessages } from './canvas-messages.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { showAllCards } from './reveal-card.ts';
@@ -76,10 +75,10 @@ function movesFrom(cards: readonly CardState[], rects: ReadonlyMap<CardId, World
  */
 export function useArrangeCards(): ArrangeCards {
   const environment = useCanvasEnvironment();
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const slideCards = useCanvasUi((state) => state.slideCards);
   const { showActionToast } = useShellService(overlaysContract);
-  const reportFailure = useReportFailure();
+  const { reportFailure } = useShellService(notificationsContract);
   return useMemo(() => {
     const { canvas } = environment;
     const slideTo = (moves: readonly CardMove[]): Promise<void> => {
@@ -131,7 +130,7 @@ export function useArrangeCards(): ArrangeCards {
 /** 菜单里整理那一段（右键空白处、缩放菜单）：一条分隔线加三种排法，此刻没东西可排的点不了。 */
 export function arrangeMenuEntries(
   arrangeCards: ArrangeCards,
-  text: ReturnType<typeof messages.pick>,
+  text: ReturnType<typeof canvasMessages.pick>,
 ): MenuEntry[] {
   return [
     { kind: 'separator' },

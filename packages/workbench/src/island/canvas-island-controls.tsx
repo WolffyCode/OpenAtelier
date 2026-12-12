@@ -1,6 +1,14 @@
 import { stackedCardIds, type CanvasState } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
-import { Icon, IconFrame, joinClassNames, overlaysContract, useText } from '@openatelier/ui';
+import {
+  Icon,
+  IconFrame,
+  joinClassNames,
+  overlaysContract,
+  useText,
+  useShellShortcutLabel,
+  SHELL_ICON,
+} from '@openatelier/ui';
 import { useContext, useMemo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useArrangeCards } from '../canvas/arrange-cards.ts';
@@ -8,13 +16,11 @@ import { useIsCanvasCovered } from '../canvas/canvas-cover.ts';
 import { saveMinimapShown } from '../canvas/minimap-prefs.ts';
 import { useShellPrefs } from '../prefs.ts';
 import { ZoomMenuButton } from '../canvas/zoom-menu.tsx';
-import { messages } from '../messages.ts';
-import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { CANVAS_COMMANDS } from '../canvas/canvas-commands.ts';
 import { useCanvasUi, useCanvasUiStore } from '../canvas/canvas-ui-store.ts';
 import { IslandSlotContext } from './island-slot.ts';
 import styles from './island.module.css';
-import { SHELL_ICON } from '../icon-variants.ts';
 import { useShellService } from '../shell-service.ts';
 
 // 浮岛按钮是外壳，用完整版甲图标 14（图标规范第 3 节）；卡数、叠着、小地图是带数字的框
@@ -29,7 +35,7 @@ const BUTTON_TYPE = 'button';
 
 /** 找卡片的放大镜（需求 0191）：点了跟 ⌘E 一样，提示里写快捷键。 */
 function FindCardsButton(): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const openCardFinder = useCanvasUi((state) => state.openCardFinder);
   const { closeMenu } = useShellService(overlaysContract);
   const shortcut = useShellShortcutLabel(CANVAS_COMMANDS.findCards);
@@ -53,7 +59,7 @@ function FindCardsButton(): ReactNode {
 
 /** 小地图开关（需求 0191）：开没开记在这台电脑上，下次打开照旧。 */
 function MinimapToggle(): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const prefs = useShellPrefs();
   const ui = useCanvasUiStore();
   const isShown = useCanvasUi((state) => state.isMinimapShown);
@@ -86,7 +92,7 @@ function MinimapToggle(): ReactNode {
 export function CanvasIslandControls(props: { readonly state: CanvasState }): ReactNode {
   const { state } = props;
   const slot = useContext(IslandSlotContext);
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const stacked = useMemo(() => stackedCardIds(state.cards).length, [state.cards]);
   const { arrange } = useArrangeCards();
   // 设置面板盖着画布时浮岛只留握把、「← 主页」、齿轮（设置设计第 6 节）

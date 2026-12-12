@@ -5,17 +5,17 @@ import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { useCanvasEnvironment } from './canvas/canvas-environment.ts';
 import { useDrag } from './canvas/drag-store.ts';
-import { useReportFailure } from './command-feedback.ts';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { renderInWorkbench } from './testing.tsx';
 import { useCanvasRuntime } from './canvas/canvas-runtime.ts';
 import { useCanvasUi } from './canvas/canvas-ui-store.ts';
 import { useIsland } from './island/island-store.ts';
 import { useOverlays } from './overlay/overlay-store.ts';
-import { useSettingsEntry } from './settings-entry.ts';
 import { useSettingsRuntime } from './settings/settings-runtime.ts';
 import { useSettingsUiStore } from './settings/settings-ui-store.ts';
 import { useWorkbench } from './workbench-context.ts';
+import { notificationsContract, settingsEntryContract } from '@openatelier/ui';
+import { useShellService } from './shell-service.ts';
 
 const BREAK_LABEL = '出事';
 const PLAIN_BUTTON = 'button';
@@ -30,7 +30,7 @@ const GUARDED_HOOKS: readonly { readonly name: string; readonly use: () => unkno
   { name: 'useSettingsUiStore', use: useSettingsUiStore },
   { name: 'useCanvasRuntime', use: useCanvasRuntime },
   { name: 'useSettingsRuntime', use: useSettingsRuntime },
-  { name: 'useSettingsEntry', use: useSettingsEntry },
+  { name: 'useShellService', use: () => useShellService(settingsEntryContract) },
   { name: 'useCanvasEnvironment', use: useCanvasEnvironment },
   { name: 'useDrag', use: () => useDrag((state) => state.ghost) },
 ];
@@ -69,7 +69,7 @@ describe('上下文的边界', () => {
 });
 
 function Breaker(props: { readonly fail: () => unknown }): ReactNode {
-  const reportFailure = useReportFailure();
+  const { reportFailure } = useShellService(notificationsContract);
   return (
     <>
       <button type={PLAIN_BUTTON} onClick={() => reportFailure(props.fail())}>

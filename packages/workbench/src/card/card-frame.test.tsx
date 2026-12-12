@@ -181,7 +181,7 @@ describe('页签条', () => {
     await expect
       .poll(() => cardStateOf(runtime, note).tabs.map((tab) => tab.id))
       .toEqual([noteTab.id]);
-    expect(runtime.tabContent(counterTab.id)).toBeUndefined();
+    expect(runtime.componentHost.content(counterTab.id)).toBeUndefined();
   });
 
   test('有未保存的改动时页签上有标记；关这个页签先确认，取消就不关，确认才关', async () => {

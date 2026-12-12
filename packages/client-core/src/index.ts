@@ -198,7 +198,12 @@ export type { FocusEvent, OpenEvent, TabSource } from './runtime/open-router.ts'
 export { CardTypeRegistryService } from './registries/card-type-registry.ts';
 export { ComponentRegistryService } from './registries/component-registry.ts';
 export { ThemeRegistryService } from './registries/theme-registry.ts';
-export { describeTab, type DescribeTabInput, type TabDisplay } from './runtime/tab-display.ts';
+export {
+  describeTab,
+  tabCallbackReporter,
+  type DescribeTabInput,
+  type TabDisplay,
+} from './runtime/tab-display.ts';
 export {
   listTabMenuItems,
   type ListTabMenuItemsInput,
@@ -213,9 +218,10 @@ export {
   type FillBlankTabInput,
   type WorkbenchOptions,
 } from './runtime/workbench-runtime.ts';
-export type { SettingsCard, SettingsColumn } from './settings/settings-contents.ts';
 export {
   SettingsPageService,
+  type SettingsCard,
+  type SettingsColumn,
   type SettingsOpenEvent,
   type SettingsPageState,
 } from './settings/settings-page.ts';

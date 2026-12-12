@@ -325,7 +325,7 @@ describe('模型的 start（需求 0036）', () => {
 });
 
 describe('技术验证：cordis 在浏览器里跑模型', () => {
-  test('页签模型挂在画布模型下面：画布模型销毁时，它下面的模型一起销毁', async () => {
+  test('模型挂在另一个模型下面：外面的销毁时，它下面的模型一起销毁', async () => {
     const root = new RootContext();
     const canvasDispose = vi.fn<() => void>();
     const tabDispose = vi.fn<() => void>();

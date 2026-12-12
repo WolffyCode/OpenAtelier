@@ -8,7 +8,7 @@ import {
   type ResizeEdge,
   type WorldRect,
 } from '@openatelier/client-core';
-import { PRIMARY_BUTTON, useText } from '@openatelier/ui';
+import { PRIMARY_BUTTON, useText, CardBox } from '@openatelier/ui';
 import {
   memo,
   useCallback,
@@ -24,11 +24,10 @@ import { useDrag } from '../canvas/drag-store.ts';
 import { useCardMove } from '../drag/card-move.ts';
 import { useCardResize } from '../drag/card-resize.ts';
 import { useTabDrag } from '../drag/tab-drag.ts';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { SLIDE_MS, useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { useCardEnterMotion } from './arrival-motion.ts';
 import { useCardActions, type CardActions } from './card-actions.ts';
-import { CardBox } from '../component-host/card-box.tsx';
 import { CardSummary } from './card-summary.tsx';
 import styles from './card.module.css';
 import { CardHeaderButtons } from './header-buttons.tsx';
@@ -106,7 +105,7 @@ function CardHeader(props: {
   readonly actions: CardActions;
 }): ReactNode {
   const { card, layout, actions } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const openTabMenu = useTabMenu(card, layout.isMaximized);
   const headerRef = useRef<HTMLElement>(null);
   const stripWidth = useTabStripWidth(headerRef, card);
@@ -158,7 +157,7 @@ function ResizeHandles(props: {
   readonly card: CardState;
   readonly actions: CardActions;
 }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const startResize = useCardResize(props.card, props.actions);
   return RESIZE_EDGES.map((edge) => (
     <span
@@ -292,7 +291,7 @@ function useFrameGestures(
 /** 一张卡：外壳画框、标题栏、页签条和右上角的按钮；内容区交给当前页签的组件。 */
 export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNode {
   const { card, layout } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const actions = useCardActions();
   const isFocused = useCanvasUi((state) => state.focusedCardId === card.id);
   const isLifted = useDrag((state) => state.liftedCardId === card.id);

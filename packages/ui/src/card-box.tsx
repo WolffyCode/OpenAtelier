@@ -1,4 +1,4 @@
-import type { ContentSize } from '@openatelier/ui';
+import type { ContentSize } from './web-view.ts';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import styles from './card-box.module.css';
 

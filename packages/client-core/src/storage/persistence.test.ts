@@ -154,13 +154,13 @@ async function addNote(runtime: WorkbenchRuntime, text: string): Promise<TabId> 
   const canvasId = activeCanvasOf(runtime);
   const { tabId } = await runtime.createBlankCard({ canvasId });
   await runtime.fillBlankTab({ canvasId, tabId, cardTypeId: NOTE });
-  await vi.waitFor(() => expect(runtime.tabContent(tabId)?.status).toBe('ready'));
+  await vi.waitFor(() => expect(runtime.componentHost.content(tabId)?.status).toBe('ready'));
   await writeNote(runtime, tabId, text);
   return tabId;
 }
 
 async function writeNote(runtime: WorkbenchRuntime, tabId: TabId, text: string): Promise<void> {
-  const content = runtime.tabContent(tabId);
+  const content = runtime.componentHost.content(tabId);
   if (content?.status !== 'ready') {
     throw new Error(`页签 ${tabId} 还没建好`);
   }
@@ -168,7 +168,7 @@ async function writeNote(runtime: WorkbenchRuntime, tabId: TabId, text: string):
 }
 
 function noteText(runtime: WorkbenchRuntime, tabId: TabId): unknown {
-  const content = runtime.tabContent(tabId);
+  const content = runtime.componentHost.content(tabId);
   return content?.status === 'ready' ? content.model.getState() : undefined;
 }
 
@@ -400,7 +400,7 @@ describe('存下来、读回来', () => {
     const { runtime, page } = await openPage(shared);
     const tabId = await addNote(runtime, '要关的');
     await writeEverything(page);
-    const content = runtime.tabContent(tabId);
+    const content = runtime.componentHost.content(tabId);
     if (content?.status !== 'ready') {
       throw new Error('页签没建好');
     }
@@ -507,7 +507,7 @@ describe('坏内容和打不开的内容', () => {
     await writeEverything(first.page);
     await first.unregister();
     await settle();
-    expect(first.runtime.tabContent(tabId)?.status).toBe('missing-component');
+    expect(first.runtime.componentHost.content(tabId)?.status).toBe('missing-component');
     await writeEverything(first.page);
     expect(shared.storage.read().tabStates[0]?.value).toMatchObject({
       state: { text: '插件卸掉前写的' },
@@ -527,7 +527,9 @@ describe('坏内容和打不开的内容', () => {
     const newer = { ...storedTabState(shared), version: NEWER_VERSION };
     shared.storage.seed({ tabStates: [{ key: tabId, value: newer }] });
     const second = await openPage(shared);
-    await vi.waitFor(() => expect(second.runtime.tabContent(tabId)?.status).toBe('newer-content'));
+    await vi.waitFor(() =>
+      expect(second.runtime.componentHost.content(tabId)?.status).toBe('newer-content'),
+    );
     await writeEverything(second.page);
     expect(shared.storage.read().tabStates[0]?.value).toEqual(newer);
   });
@@ -593,7 +595,7 @@ describe('多个页面：只有一个能编辑', () => {
       reason: 'other-tab',
     });
     await vi.waitFor(() => expect(noteText(viewer.runtime, tabId)).toEqual({ text: '第一版' }));
-    const viewed = viewer.runtime.tabContent(tabId);
+    const viewed = viewer.runtime.componentHost.content(tabId);
     if (viewed?.status !== 'ready') {
       throw new Error('只读页面的页签没建好');
     }
@@ -605,6 +607,26 @@ describe('多个页面：只有一个能编辑', () => {
     await writeNote(editor.runtime, tabId, '第二版');
     await writeEverything(editor.page);
     await vi.waitFor(() => expect(noteText(viewer.runtime, tabId)).toEqual({ text: '第二版' }));
+  });
+
+  test('存储整个重读时，页签旧的模型由组件宿主撤掉、销毁，换成按存储新建的一份（需求 0273）', async () => {
+    const shared = createShared();
+    const editor = await openPage(shared);
+    const tabId = await addNote(editor.runtime, '第一版');
+    await writeEverything(editor.page);
+    const viewer = await openPage(shared);
+    await vi.waitFor(() => expect(noteText(viewer.runtime, tabId)).toEqual({ text: '第一版' }));
+    const before = viewer.runtime.componentHost.content(tabId);
+    if (before?.status !== 'ready') {
+      throw new Error('只读页面的页签没建好');
+    }
+
+    await writeNote(editor.runtime, tabId, '第二版');
+    await writeEverything(editor.page);
+    await vi.waitFor(() => expect(noteText(viewer.runtime, tabId)).toEqual({ text: '第二版' }));
+    const after = viewer.runtime.componentHost.content(tabId);
+    expect(after?.status === 'ready' && after.model).not.toBe(before.model);
+    await expect(before.model.dispatch('peek', {})).rejects.toThrow('已经销毁');
   });
 
   test('只读页面看得到别的页面改的画布名字和图标：画布列表跟着换', async () => {

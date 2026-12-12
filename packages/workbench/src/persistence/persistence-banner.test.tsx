@@ -59,8 +59,10 @@ async function addNote(
     canvasId: activeCanvasIdOf(runtime),
     cardTypeId: testNote.cardType.id,
   });
-  await vi.waitFor(() => expect(runtime.tabContent(created.tabId)?.status).toBe('ready'));
-  const content = runtime.tabContent(created.tabId);
+  await vi.waitFor(() =>
+    expect(runtime.componentHost.content(created.tabId)?.status).toBe('ready'),
+  );
+  const content = runtime.componentHost.content(created.tabId);
   if (content?.status !== 'ready') {
     throw new Error('页签没建好');
   }
@@ -149,7 +151,7 @@ describe('只读的页面和页签上的提示', () => {
     await writeEverything(first);
     const viewer = await startOn(second.platform);
     await renderWorkbench({ runtime: viewer });
-    await vi.waitFor(() => expect(viewer.tabContent(tabId)?.status).toBe('ready'));
+    await vi.waitFor(() => expect(viewer.componentHost.content(tabId)?.status).toBe('ready'));
     expect(viewer.persistence.isReadOnly()).toBe(true);
     const field = page.getByRole('textbox');
     await expect.element(field).toBeDisabled();

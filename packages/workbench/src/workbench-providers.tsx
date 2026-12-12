@@ -2,14 +2,19 @@ import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { PlatformCapabilities } from '@openatelier/sdk';
 import {
   avoidContract,
+  componentsContract,
+  notificationsContract,
   overlaysContract,
   settingsEntryContract,
   shortcutsContract,
+  storageContract,
+  windowContract,
 } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { CANVAS_COMMANDS } from './canvas/canvas-commands.ts';
 import { CanvasRuntimeContext } from './canvas/canvas-runtime.ts';
+import { componentsServiceOf } from './component-host/components-service.tsx';
 import {
   CanvasUiStoreContext,
   createCanvasUiStore,
@@ -20,12 +25,14 @@ import { ISLAND_COMMANDS } from './island/island-commands.ts';
 import { readIslandPlacement } from './island/island-prefs.ts';
 import { createIslandStore, IslandStoreContext, type IslandState } from './island/island-store.ts';
 import { createAvoidArea } from './overlay/avoid-area.ts';
+import { notificationsOf } from './overlay/notifications.ts';
 import {
   createOverlayStore,
   overlaysApiOf,
   OverlayStoreContext,
   type OverlayState,
 } from './overlay/overlay-store.ts';
+import { storageServiceOf } from './persistence/storage-service.ts';
 import { readPrefs, SHELL_PREFS_OWNER, ShellPrefsContext, type Prefs } from './prefs.ts';
 import { SETTINGS_COMMANDS } from './settings/settings-commands.ts';
 import { settingsEntryOf } from './settings/settings-entry-of.ts';
@@ -36,10 +43,17 @@ import {
   type SettingsUiState,
 } from './settings/settings-ui-store.ts';
 import { KERNEL_COMMANDS } from './shortcuts/kernel-commands.ts';
+import {
+  createPageScopes,
+  PageScopesContext,
+  shortcutsServiceOf,
+  type PageScopes,
+} from './shortcuts/workbench-shortcuts.tsx';
+import { windowServiceOf } from './window-chrome/window-controls.ts';
 import { WorkbenchContext } from './workbench-context.ts';
 
-// 工作台的装配处（需求 0263、0264）：建四份界面状态，把内核页面侧的服务挂进内核（弹层、避让区、命令登记表；设置入口由设置
-// 那边实现、这里替它登记），外壳的几块按主人登记自己的命令，再把运行时和界面状态按主人交下去。画布、浮岛、设置还没变成插件时
+// 工作台的装配处（需求 0263、0264、0273）：建四份界面状态，把内核页面侧的服务挂进内核（弹层、避让区、命令登记表和按键分发、
+// 组件宿主、存储、通知、窗口；设置入口由设置那边实现、这里替它登记），外壳的几块按主人登记自己的命令，再把运行时和界面状态按主人交下去。画布、浮岛、设置还没变成插件时
 // 在这里装，它们一个个变成插件时从这里拿掉。
 
 /** 工作台的四份界面状态。 */
@@ -50,15 +64,16 @@ interface WorkbenchStores {
   readonly settings: StoreApi<SettingsUiState>;
 }
 
-/** 一个运行时装好的壳子：界面状态和本机偏好。 */
+/** 一个运行时装好的壳子：界面状态、本机偏好、正显示的那一页登记的按键。 */
 interface WorkbenchShell {
   readonly stores: WorkbenchStores;
   readonly prefs: Prefs;
+  readonly pageScopes: PageScopes;
 }
 
 // 按主人登记外壳的命令，快捷键清单按这个先后列；画布的整窗面板盖着时不做事
 function registerShellCommands(runtime: WorkbenchRuntime): void {
-  const { shortcuts } = runtime;
+  const shortcuts = runtime.shellServices.kernelFacade(shortcutsContract);
   shortcuts.registerCommands(Object.values(KERNEL_COMMANDS));
   shortcuts.registerCommands(Object.values(SETTINGS_COMMANDS));
   shortcuts.registerCommands(Object.values(CANVAS_COMMANDS), { isCoverable: true });
@@ -71,9 +86,18 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   );
   const { shellServices } = runtime;
   const overlays = createOverlayStore();
-  shellServices.provide(overlaysContract, overlaysApiOf(overlays));
+  const overlaysApi = overlaysApiOf(overlays);
+  shellServices.provide(overlaysContract, overlaysApi);
   shellServices.provide(avoidContract, createAvoidArea());
-  shellServices.provide(shortcutsContract, runtime.shortcuts);
+  const pageScopes = createPageScopes();
+  shellServices.provide(shortcutsContract, shortcutsServiceOf(runtime.shortcuts, pageScopes));
+  shellServices.provide(componentsContract, componentsServiceOf(runtime));
+  shellServices.provide(storageContract, storageServiceOf(runtime.persistence));
+  shellServices.provide(
+    notificationsContract,
+    notificationsOf(overlaysApi, (message, error) => runtime.reportError(message, error)),
+  );
+  shellServices.provide(windowContract, windowServiceOf());
   registerShellCommands(runtime);
   const settings = createSettingsUiStore();
   shellServices.provide(settingsEntryContract, settingsEntryOf(runtime, settings));
@@ -85,7 +109,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
     { placement: readIslandPlacement(prefs) },
   );
   const canvas = createCanvasUiStore({ isMinimapShown: readMinimapShown(prefs) });
-  return { stores: { overlays, island, canvas, settings }, prefs };
+  return { stores: { overlays, island, canvas, settings }, prefs, pageScopes };
 }
 
 // 一个运行时只装一次：挂实现、登记命令都是副作用，React 的严格模式会把 useMemo 跑两遍
@@ -110,7 +134,7 @@ export function WorkbenchProviders(props: {
 }): ReactNode {
   const { runtime, platform } = props;
   const services = useMemo(() => ({ runtime, platform }), [runtime, platform]);
-  const { stores, prefs } = workbenchShellOf(runtime);
+  const { stores, prefs, pageScopes } = workbenchShellOf(runtime);
   return (
     <WorkbenchContext value={services}>
       <CanvasRuntimeContext value={runtime}>
@@ -120,7 +144,7 @@ export function WorkbenchProviders(props: {
               <IslandStoreContext value={stores.island}>
                 <CanvasUiStoreContext value={stores.canvas}>
                   <SettingsUiStoreContext value={stores.settings}>
-                    {props.children}
+                    <PageScopesContext value={pageScopes}>{props.children}</PageScopesContext>
                   </SettingsUiStoreContext>
                 </CanvasUiStoreContext>
               </IslandStoreContext>

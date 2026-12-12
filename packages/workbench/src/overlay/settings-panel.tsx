@@ -1,4 +1,14 @@
-import { type PixelRect, type WindowEdge, prefersReducedMotion, useText } from '@openatelier/ui';
+import {
+  type PixelRect,
+  type WindowEdge,
+  prefersReducedMotion,
+  useText,
+  avoidContract,
+  useAvoid,
+  settingsEntryContract,
+  useControlsBand,
+  windowContract,
+} from '@openatelier/ui';
 import {
   useCallback,
   useLayoutEffect,
@@ -9,12 +19,10 @@ import {
 } from 'react';
 import { messages } from '../messages.ts';
 import { SettingsPage } from '../settings/settings-page.tsx';
-import { useTrafficBandTop } from '../window-chrome/window-controls.ts';
-import { useSettingsEntry } from '../settings-entry.ts';
 import { OverlayFrame } from './overlay-frame.tsx';
 import { useOverlayStore } from './overlay-store.ts';
 import styles from './overlay.module.css';
-import { useAvoid } from './avoid-area.ts';
+import { useShellService } from '../shell-service.ts';
 
 // 面板从齿轮长出来、缩回齿轮里（设置界面重新设计第 3.7 节）：从 0.42 倍放大、淡入 420 毫秒；缩回去 260 毫秒、先慢后快
 const OPEN_MS = 420;
@@ -41,9 +49,10 @@ const CLEARANCE_ON_EDGE: Readonly<Record<WindowEdge, (island: PixelRect) => stri
  * 浮岛挪了、收成圆点、窗口变了大小，浮岛都会重新交框，面板跟着重新摆。
  */
 function usePanelClearance(): CSSProperties {
-  const island = useAvoid((area) => area.box);
-  const edge = useAvoid((area) => area.edge);
-  const trafficBandTop = useTrafficBandTop();
+  const avoid = useShellService(avoidContract);
+  const island = useAvoid(avoid, (area) => area.box);
+  const edge = useAvoid(avoid, (area) => area.edge);
+  const trafficBandTop = useControlsBand(useShellService(windowContract));
   const clearance: Record<string, string> = {
     '--panel-clear-traffic': `${String(trafficBandTop)}px`,
   };
@@ -177,7 +186,7 @@ export function SettingsPanel(props: {
   readonly isClosing: boolean;
   readonly onClosed: () => void;
 }): ReactNode {
-  const settings = useSettingsEntry();
+  const settings = useShellService(settingsEntryContract);
   const text = useText(messages);
   const [scrim, setScrim] = useState<HTMLDivElement | null>(null);
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);

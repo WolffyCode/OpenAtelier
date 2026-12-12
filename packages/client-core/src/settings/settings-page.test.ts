@@ -103,16 +103,16 @@ describe('设置页：打开和离开（需求 0048）', () => {
       throw new Error('画布没打开');
     }
     runtime.setVisibleCards(canvasId, [created.cardId]);
-    await vi.waitFor(() => expect(runtime.isTabActive(created.tabId)).toBe(true));
+    await vi.waitFor(() => expect(runtime.componentHost.isActive(created.tabId)).toBe(true));
     const layout = canvas.getState();
 
     await runtime.settings.open(KEYS);
-    expect(runtime.isTabActive(created.tabId)).toBe(false);
+    expect(runtime.componentHost.isActive(created.tabId)).toBe(false);
     await openFromColumn(runtime, 0, level('agent对话树'));
     expect(canvas.getState()).toBe(layout);
 
     runtime.settings.close();
-    expect(runtime.isTabActive(created.tabId)).toBe(true);
+    expect(runtime.componentHost.isActive(created.tabId)).toBe(true);
   });
 
   test('换页签时原来那个页签的卡留着、暂停', async () => {
@@ -229,8 +229,8 @@ describe('设置页：往右开下一张', () => {
     if (canvas === undefined || tabId === undefined) {
       throw new Error('画布没打开');
     }
-    await vi.waitFor(() => expect(runtime.tabContent(tabId)?.status).toBe('ready'));
-    const content = runtime.tabContent(tabId);
+    await vi.waitFor(() => expect(runtime.componentHost.content(tabId)?.status).toBe('ready'));
+    const content = runtime.componentHost.content(tabId);
     const model = content?.status === 'ready' ? content.model : undefined;
     await expect(model?.dispatch('open', level('一'))).resolves.toEqual({
       status: 'rejected',
@@ -408,8 +408,10 @@ describe('设置页：插件装上、卸掉，卡出错', () => {
     if (missing === undefined || plain === undefined) {
       throw new Error('卡没摆出来');
     }
-    expect(runtime.tabContent(missing.contentId)?.status).toBe('missing-component');
-    await vi.waitFor(() => expect(runtime.tabContent(plain.contentId)?.status).toBe('ready'));
+    expect(runtime.componentHost.content(missing.contentId)?.status).toBe('missing-component');
+    await vi.waitFor(() =>
+      expect(runtime.componentHost.content(plain.contentId)?.status).toBe('ready'),
+    );
   });
 
   test('组件没挂上的卡跟着插件表换占位：注册表后到就触发（不请主机），起不来、起好了却没登记都跟着写（需求 0255）', async () => {
@@ -425,7 +427,7 @@ describe('设置页：插件装上、卸掉，卡出错', () => {
     if (card === undefined) {
       throw new Error('卡没摆出来');
     }
-    expect(runtime.tabContent(card.contentId)?.status).toBe('missing-component');
+    expect(runtime.componentHost.content(card.contentId)?.status).toBe('missing-component');
     const requests = vi.fn<(condition: string, hostIds: readonly string[]) => void>();
     runtime.pluginTable.onRequest(requests);
     const entry = testRegistryEntryOf({
@@ -435,17 +437,17 @@ describe('设置页：插件装上、卸掉，卡出错', () => {
     });
     runtime.pluginTable.apply([{ entry, hostId: null }]);
     expect(requests).toHaveBeenCalledWith('component:carol.regex/form', []);
-    expect(runtime.tabContent(card.contentId)?.status).toBe('plugin-starting');
+    expect(runtime.componentHost.content(card.contentId)?.status).toBe('plugin-starting');
     const diagnostic = { code: 'apply-failed', params: { message: '坏了' } };
     runtime.pluginTable.setPageStatus(entry.id, { phase: 'failed', diagnostic });
-    expect(runtime.tabContent(card.contentId)).toMatchObject({
+    expect(runtime.componentHost.content(card.contentId)).toMatchObject({
       status: 'plugin-failed',
       diagnostic,
     });
     // 起好了却没登记它：算结束，等这张卡的不再挂着
     runtime.pluginTable.setPageStatus(entry.id, { phase: 'started' });
-    expect(runtime.tabContent(card.contentId)?.status).toBe('component-unregistered');
-    await expect(runtime.whenTabReady(card.contentId)).resolves.toBeUndefined();
+    expect(runtime.componentHost.content(card.contentId)?.status).toBe('component-unregistered');
+    await expect(runtime.componentHost.whenReady(card.contentId)).resolves.toBeUndefined();
   });
 
   test('组件跟着插件卸掉：开着的那张变成打不开，再装上又好了', async () => {
@@ -457,11 +459,11 @@ describe('设置页：插件装上、卸掉，卡出错', () => {
       throw new Error('卡没摆出来');
     }
     await unloadComponents();
-    expect(runtime.tabContent(contentId)?.status).toBe('missing-component');
+    expect(runtime.componentHost.content(contentId)?.status).toBe('missing-component');
     await vi.waitFor(() => expect(journal).toContain('列表 销毁'));
     await installSettings(root, { name: 'openatelier.test', components: [listComponent(journal)] });
-    await vi.waitFor(() => expect(runtime.tabContent(contentId)?.status).toBe('ready'));
-    expect(runtime.isTabActive(contentId)).toBe(true);
+    await vi.waitFor(() => expect(runtime.componentHost.content(contentId)?.status).toBe('ready'));
+    expect(runtime.componentHost.isActive(contentId)).toBe(true);
   });
 
   test('模型建不起来只影响那一张，能重试', async () => {
@@ -472,11 +474,11 @@ describe('设置页：插件装上、卸掉，卡出错', () => {
     if (contentId === undefined) {
       throw new Error('卡没开出来');
     }
-    expect(runtime.tabContent(contentId)?.status).toBe('failed');
+    expect(runtime.componentHost.content(contentId)?.status).toBe('failed');
     expect(errors).toHaveLength(1);
-    runtime.retryTab(contentId);
-    expect(runtime.tabContent(contentId)?.status).toBe('loading');
-    await vi.waitFor(() => expect(runtime.tabContent(contentId)?.status).toBe('failed'));
+    runtime.componentHost.retry(contentId);
+    expect(runtime.componentHost.content(contentId)?.status).toBe('loading');
+    await vi.waitFor(() => expect(runtime.componentHost.content(contentId)?.status).toBe('failed'));
     expect((await settingsModelAt(runtime, 0)).isActive).toBe(true);
   });
 

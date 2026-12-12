@@ -2,9 +2,9 @@ import '@openatelier/ui/theme.css';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { avoidContract, overlaysContract, type PixelRect } from '@openatelier/ui';
+import { avoidContract, overlaysContract, useAvoid, type PixelRect } from '@openatelier/ui';
 import { renderInWorkbench, renderWorkbench, shellPrefKey } from '../testing.tsx';
-import { useAvoid } from '../overlay/avoid-area.ts';
+import { useShellService } from '../shell-service.ts';
 import { useOverlays } from '../overlay/overlay-store.ts';
 import { OverlayLayer } from '../overlay/overlay-layer.tsx';
 import { Island } from './island.tsx';
@@ -25,7 +25,7 @@ afterEach(() => {
 
 /** 把浮岛登记给内核的两个框写在页面上，测试从这里读。 */
 function BoxesProbe(): ReactNode {
-  const island = useAvoid((area) => area.box);
+  const island = useAvoid(useShellService(avoidContract), (area) => area.box);
   const origin = useOverlays((state) => state.settingsEntryBox);
   return <output data-island-box={JSON.stringify(island)} data-origin={JSON.stringify(origin)} />;
 }

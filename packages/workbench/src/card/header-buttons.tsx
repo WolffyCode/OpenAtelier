@@ -2,7 +2,7 @@ import type { CardState } from '@openatelier/client-core';
 import { IconButton, useText, overlaysContract } from '@openatelier/ui';
 import type { MouseEvent, ReactNode } from 'react';
 import { LinkButton } from '../links/link-button.tsx';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useCardActions } from './card-actions.ts';
 import { fitHeaderButtons, type OptionalHeaderButton } from './header-fit.ts';
 import { useShellService } from '../shell-service.ts';
@@ -29,7 +29,7 @@ export type CardButtonActions = Readonly<Record<OptionalHeaderButton, HeaderActi
 
 /** 卡片的那几个操作（{@link CardButtonActions}），名字跟着卡的状态（放大了是「还原」）。 */
 export function useCardButtonActions(card: CardState, isMaximized: boolean): CardButtonActions {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const actions = useCardActions();
   return {
     newTab: { icon: ICON_PLUS, label: text.newTab, run: () => actions.addBlankTab(card) },
@@ -76,7 +76,7 @@ export function CardHeaderButtons(props: {
   readonly stripWidth?: number | undefined;
 }): ReactNode {
   const { card } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const actions = useCardActions();
   const { openMenu, closeMenu, currentMenu } = useShellService(overlaysContract);
   const byId = useCardButtonActions(card, props.isMaximized);

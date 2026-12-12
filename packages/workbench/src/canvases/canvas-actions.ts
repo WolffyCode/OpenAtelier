@@ -1,9 +1,12 @@
 import type { CanvasListHandle, CanvasSummary } from '@openatelier/client-core';
 import { formatMessage, type CanvasId } from '@openatelier/sdk';
-import { useText, overlaysContract } from '@openatelier/ui';
-import { useReportFailure } from '../command-feedback.ts';
-import { messages } from '../messages.ts';
-import { useSettingsEntry } from '../settings-entry.ts';
+import {
+  useText,
+  overlaysContract,
+  notificationsContract,
+  settingsEntryContract,
+} from '@openatelier/ui';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
 import { useShellService } from '../shell-service.ts';
 
@@ -49,8 +52,8 @@ async function applyLook(
 /** 切换、新建、改名换图标、调顺序。 */
 export function useCanvasCommands(): CanvasCommands {
   const { canvasList } = useCanvasRuntime();
-  const settings = useSettingsEntry();
-  const reportFailure = useReportFailure();
+  const settings = useShellService(settingsEntryContract);
+  const { reportFailure } = useShellService(notificationsContract);
   return {
     // 设置开着时点画布、新建画布都是要回到画布（需求 0048）
     activate: (canvasId) => {
@@ -86,9 +89,9 @@ export function useCanvasCommands(): CanvasCommands {
  */
 export function useCanvasDeletion(): CanvasDeletion {
   const runtime = useCanvasRuntime();
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const { showActionToast, showToast } = useShellService(overlaysContract);
-  const reportFailure = useReportFailure();
+  const { reportFailure } = useShellService(notificationsContract);
   // 打开着的画布看模型；没打开过的看存储读出来的布局
   const cardCountOf = (canvasId: CanvasId): number =>
     runtime.canvas(canvasId)?.getState().cards.length ??

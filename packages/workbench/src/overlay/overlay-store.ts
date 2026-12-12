@@ -7,6 +7,7 @@ import type {
   ToastAction,
   ToastTone,
 } from '@openatelier/ui';
+import type { DisplayText } from '@openatelier/sdk';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
@@ -18,13 +19,10 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 /** 底部的一条提示。 */
 interface Toast {
   readonly id: number;
-  readonly text: string;
+  readonly text: DisplayText;
   readonly tone: ToastTone;
   readonly action?: ToastAction | undefined;
 }
-
-/** 贴边那一条在页面上的记号：从它上面的按钮弹出东西时，往上找到它量框。 */
-export const FLOATING_BAR_SELECTOR = '[data-island-edge]';
 
 /** 内核的弹层状态。 */
 export interface OverlayState {
@@ -41,7 +39,7 @@ export interface OverlayState {
   readonly closeMenu: () => void;
   readonly askToConfirm: (request: ConfirmRequest) => void;
   readonly closeConfirmation: () => void;
-  readonly showToast: (text: string, tone?: ToastTone) => void;
+  readonly showToast: (text: DisplayText, tone?: ToastTone) => void;
   readonly showActionToast: (request: ActionToastRequest) => void;
   readonly dismissToast: (toastId: number) => void;
   /** 浮岛量好齿轮的框时登记。 */

@@ -1,12 +1,11 @@
 import type { CardTypeDefinition, TabId } from '@openatelier/sdk';
-import { cardColorValue, Icon, useDisplayText, useText } from '@openatelier/ui';
+import { cardColorValue, Icon, useDisplayText, useText, TILE_ICON } from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import { messages } from '../messages.ts';
-import { useCardTypes } from '../runtime-hooks.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
+import { useCardTypes } from '../canvas/canvas-runtime.ts';
 import styles from './blank-tab.module.css';
 import { useCardActions } from './card-actions.ts';
 import { GoInstallPluginsButton } from './go-install-plugins.tsx';
-import { TILE_ICON } from '../icon-variants.ts';
 
 const TILE_ICON_SIZE = 26;
 const PLAIN_BUTTON = 'button';
@@ -41,7 +40,7 @@ function CardTypeTile(props: {
 
 // 一种卡片都没有（一个插件都没有）：写明，给「去装插件」直接打开设置的「插件」页签（设计第 7.4 节）
 function EmptyGrid(): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   return (
     <div className={styles.empty}>
       <span>{text.noCardTypes}</span>
@@ -55,7 +54,7 @@ function EmptyGrid(): ReactNode {
  * 宫格从登记表生成（插件声明的卡片种类，不等插件的代码跑），外壳里不写死任何一种卡片。
  */
 export function BlankTabBody(props: { readonly tabId: TabId }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const cardTypes = useCardTypes();
   const actions = useCardActions();
   if (cardTypes.length === 0) {

@@ -1,19 +1,18 @@
 import type { Camera, ZoomCommand } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
 import {
-  placeFromBar,
   useText,
   avoidContract,
   overlaysContract,
   type MenuEntry,
+  useShellShortcutLabel,
 } from '@openatelier/ui';
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
-import { messages } from '../messages.ts';
-import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
+import { canvasMessages } from './canvas-messages.ts';
 import { CANVAS_COMMANDS } from './canvas-commands.ts';
-import { FLOATING_BAR_SELECTOR } from '../overlay/overlay-store.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';
 import { arrangeMenuEntries, useArrangeCards } from './arrange-cards.ts';
+import { placeBesideBar } from './bar-placement.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { frameCards, showAllCards } from './reveal-card.ts';
 import { zoomAroundCenter } from './zoom-levels.ts';
@@ -50,7 +49,7 @@ function useZoomPercentText(template: string): RefObject<HTMLButtonElement | nul
  * 没有选中的卡时「对准当前卡」点不了。
  */
 function useZoomEntries(): (environment: CanvasEnvironment) => MenuEntry[] {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const focusedCardId = useCanvasUi((state) => state.focusedCardId);
   const showAllKey = useShellShortcutLabel(CANVAS_COMMANDS.showAllCards);
   const frameCardKey = useShellShortcutLabel(CANVAS_COMMANDS.frameCard);
@@ -99,7 +98,7 @@ function useZoomEntries(): (environment: CanvasEnvironment) => MenuEntry[] {
  */
 export function ZoomMenuButton(props: { readonly className: string }): ReactNode {
   const environment = useCanvasEnvironment();
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const { openMenu } = useShellService(overlaysContract);
   const avoid = useShellService(avoidContract);
   const buttonRef = useZoomPercentText(text.zoomLevel);
@@ -108,13 +107,12 @@ export function ZoomMenuButton(props: { readonly className: string }): ReactNode
   const openZoomMenu = (event: MouseEvent<HTMLButtonElement>): void => {
     const button = event.currentTarget;
     const bounds = button.getBoundingClientRect();
-    const bar = button.closest(FLOATING_BAR_SELECTOR);
-    const { edge } = avoid.current();
+    const { box, edge } = avoid.current();
     const fromIsland =
-      bar === null
+      box === null
         ? {}
         : {
-            place: placeFromBar(bar, button, edge),
+            place: placeBesideBar(avoid, () => button),
             growFromEdge: edge,
           };
     openMenu({

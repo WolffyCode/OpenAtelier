@@ -9,14 +9,14 @@ import {
   subtleScrollbar,
   useDisplayText,
   useText,
+  useShellShortcutLabel,
+  TILE_ICON,
 } from '@openatelier/ui';
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import { messages } from '../messages.ts';
 import { useSettingsTabBadge, useSettingsTabs } from './settings-hooks.ts';
-import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import { SETTINGS_COMMANDS } from './settings-commands.ts';
 import styles from './settings.module.css';
-import { TILE_ICON } from '../icon-variants.ts';
 
 const PLAIN_BUTTON = 'button';
 const IMAGE_ROLE = 'img';

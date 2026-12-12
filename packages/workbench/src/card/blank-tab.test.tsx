@@ -311,7 +311,7 @@ describe('空白页签的宫格', () => {
     const canvasId = activeCanvasIdOf(runtime);
     const note = await placeCard(runtime, { x: 12, y: 12, w: 228, h: 308 });
     const blank = await runtime.addBlankTab({ canvasId, cardId: note });
-    expect(runtime.tabContent(blank.tabId)).toBeUndefined();
+    expect(runtime.componentHost.content(blank.tabId)).toBeUndefined();
     await userEvent.click(cardLocator(note).getByRole('button', { name: '关闭页签「新页签」' }));
     await expect.poll(() => cardStateOf(runtime, note).tabs).toHaveLength(1);
     expect(confirmDialog.elements()).toHaveLength(0);

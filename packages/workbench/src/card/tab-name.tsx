@@ -1,11 +1,11 @@
 import { TAB_ALIAS_MAX_LENGTH, type TabDisplay, type TabState } from '@openatelier/client-core';
 import { useDisplayText, useText } from '@openatelier/ui';
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import type { CardActions } from './card-actions.ts';
 import styles from './card.module.css';
-import { aliasFromInput } from '../component-host/tab-display.ts';
+import { aliasFromInput } from './tab-display.ts';
 
 const TEXT_INPUT = 'text';
 // 改完名把焦点还给页签条上的页签；卡里只有一个页签时标题不能聚焦，还给这张卡
@@ -18,7 +18,7 @@ function TabRenameField(props: {
   readonly actions: CardActions;
 }): ReactNode {
   const { tab, tabDisplay, actions } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const display = useDisplayText();
   const stopRenaming = useCanvasUi((state) => state.stopRenaming);
   const inputRef = useRef<HTMLInputElement>(null);

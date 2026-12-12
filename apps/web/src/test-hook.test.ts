@@ -90,8 +90,10 @@ test('配置夹具的配置写失败由模型记下，不留下未处理的 reje
     size: { w: 12, h: 8 },
     view: runtime.canvasView(canvasId),
   });
-  await vi.waitFor(() => expect(runtime.tabContent(created.tabId)?.status).toBe('ready'));
-  const content = runtime.tabContent(created.tabId);
+  await vi.waitFor(() =>
+    expect(runtime.componentHost.content(created.tabId)?.status).toBe('ready'),
+  );
+  const content = runtime.componentHost.content(created.tabId);
   if (content?.status !== 'ready') {
     throw new Error('夹具模型没建好');
   }

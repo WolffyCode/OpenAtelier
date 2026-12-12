@@ -72,7 +72,7 @@ async function renderCounterCard(): Promise<{ runtime: WorkbenchRuntime; cardId:
 }
 
 async function countUp(runtime: WorkbenchRuntime, cardId: CardId): Promise<void> {
-  const content = runtime.tabContent(cardStateOf(runtime, cardId).activeTabId);
+  const content = runtime.componentHost.content(cardStateOf(runtime, cardId).activeTabId);
   if (content?.status !== 'ready') {
     throw new Error('计数器还没建好');
   }

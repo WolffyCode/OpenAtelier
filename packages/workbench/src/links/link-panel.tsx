@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { kindCountOf, useTabLook } from './link-display.ts';
 import { PickBar } from './link-layer.tsx';
 import { PanelSections, type PanelScope } from './link-sections.tsx';
@@ -27,7 +27,7 @@ import {
 } from './panel-placement.ts';
 import { useFrameLoop } from './use-frame-loop.ts';
 import { useLinkDismiss } from './use-link-dismiss.ts';
-import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
+import { useTabDisplaySources } from '../card/tab-display.ts';
 
 const DIALOG_ROLE = 'dialog';
 const MANUAL_POPOVER = 'manual';
@@ -123,13 +123,13 @@ function placementStyle(placement: PanelPlacement | null): CSSProperties {
 /** 顶上一行：「联动 [页签图标和名字] 这张卡 · N 个页签」或「…这个页签」，右边关闭；下面一句说这是管什么的。 */
 function PanelHead(props: { readonly scope: PanelScope }): ReactNode {
   const { panel, card, tabs } = props.scope;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const look = useTabLook();
   const closePanel = useLinks((state) => state.closePanel);
-  const runtime = useCanvasRuntime();
+  const sources = useTabDisplaySources();
   const isWholeCard = panel.kind === 'card';
   // 两段以上才说「点页签展开或收起」：只有一段时没什么可收的
-  const hasSections = isWholeCard && tabs.filter((tab) => kindCountOf(runtime, tab) > 0).length > 1;
+  const hasSections = isWholeCard && tabs.filter((tab) => kindCountOf(sources, tab) > 0).length > 1;
   const whoTab = isWholeCard ? card.tabs.find((tab) => tab.id === card.activeTabId) : tabs[0];
   const who = whoTab === undefined ? undefined : look(whoTab);
   const cardTail =
@@ -173,7 +173,7 @@ function OpenPanel(props: {
 }): ReactNode {
   const { scope, panelRef } = props;
   const { panel } = scope;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const focusRow = useLinks((state) => state.focusRow);
   const listRef = useRef<HTMLDivElement>(null);
   const placement = usePanelPlacement(panel, { panel: panelRef, list: listRef });

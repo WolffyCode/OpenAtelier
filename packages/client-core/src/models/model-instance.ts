@@ -41,7 +41,7 @@ export class ReadOnlyError extends Error {
 
 /** {@link createModelInstance} 的参数。 */
 export interface ModelInstanceOptions<State, Specs extends CommandSpecs> {
-  /** 挂在哪个上下文下面：画布模型挂在根上，页签模型挂在它所在画布的模型下面。 */
+  /** 挂在哪个上下文下面：画布模型挂在工作台上，页签、设置里的卡的模型由内核的组件宿主挂在工作台上（需求 0273）。 */
   readonly parent: Context;
   readonly id: string;
   readonly definition: ModelDefinition<State, Specs>;
