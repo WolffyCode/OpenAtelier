@@ -280,12 +280,16 @@ describe('插件列表的增量', () => {
 function slowList(base: PluginList) {
   const listeners = new Set<() => void>();
   const pending: (() => void)[] = [];
+  const failing = new Set<number>();
   let snapshots = 0;
   const list = {
     snapshot: async (): Promise<PluginList> => {
       snapshots += 1;
       const take = snapshots;
       await new Promise<void>((resolve) => pending.push(resolve));
+      if (failing.has(take)) {
+        throw new Error(`第 ${String(take)} 次读盘出错`);
+      }
       return {
         ...base,
         plugins: base.plugins.map((plugin) => ({ ...plugin, name: `第 ${String(take)} 次` })),
@@ -306,12 +310,53 @@ function slowList(base: PluginList) {
       await new Promise((resolve) => setImmediate(resolve));
     },
     snapshots: () => snapshots,
+    // 第几次 snapshot 读盘出错
+    failSnapshot: (take: number) => failing.add(take),
   };
 }
 
 describe('订插件列表（watchPluginList，需求 0262）', () => {
   const base = listBase();
   const quiet = { warn: () => undefined };
+
+  test('这次拼不出：写一条警告、不推；推给订阅方出错也只写警告；之后的变化照常拼、照常推', async () => {
+    const source = slowList(base);
+    const pushed: unknown[] = [];
+    const warnings: string[] = [];
+    let isPushBroken = false;
+    const watching = watchPluginList(
+      source.list,
+      (changes) => {
+        if (isPushBroken) {
+          throw new Error('订阅断了');
+        }
+        pushed.push(changes);
+      },
+      {
+        warn: (format: unknown, ...params: unknown[]) =>
+          warnings.push([format, ...params].join(' ')),
+      },
+    );
+    await source.release();
+    await watching;
+    source.failSnapshot(2);
+    source.change();
+    await source.release();
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('第 2 次读盘出错');
+    expect(pushed).toEqual([]);
+    isPushBroken = true;
+    source.change();
+    await source.release();
+    expect(warnings).toHaveLength(2);
+    expect(warnings[1]).toContain('订阅断了');
+    isPushBroken = false;
+    source.change();
+    await source.release();
+    expect(pushed).toEqual([
+      expect.objectContaining({ changed: [expect.objectContaining({ name: '第 4 次' })] }),
+    ]);
+  });
 
   test('拼的时候来了很多次变化：拼完只再拼一次，推最新的那份；开场时的变化也补拼', async () => {
     const source = slowList(base);

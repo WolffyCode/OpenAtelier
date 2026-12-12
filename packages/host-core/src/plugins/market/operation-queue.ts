@@ -159,11 +159,16 @@ export class OperationQueue implements PluginSwapHold {
   }
 
   /**
-   * 排队换上：等前面的换完、等队列打开（软件换包前关着），再跑 `swap`。排队时取消了就不跑、抛 `CANCELED`；换上中取消不了。
-   * @throws `CANCELED` 排队时被取消；`swap` 抛的原样抛
+   * 排队换上：等前面的换完、等队列打开（软件换包前关着），再跑 `swap`。已经取消了（包括 host 在停）、排队时取消了就不跑、抛
+   * `CANCELED`；换上中取消不了。
+   * @throws `CANCELED` 已经取消、排队时被取消；`swap` 抛的原样抛
    */
   async swap<T>(operationId: string, swap: () => Promise<T>): Promise<T> {
     const running = this.runningOf(operationId);
+    // abortionOf 只等之后的取消：进来时已经取消了的在这里挡，不然排队那一下会先赢、照样换上
+    if (running.controller.signal.aborted) {
+      throw canceled();
+    }
     this.advance(operationId, { kind: 'queued' });
     const previous = this.swapping;
     const { promise: done, resolve: release } = Promise.withResolvers<void>();

@@ -86,11 +86,13 @@ function currentUid(): number {
 
 /**
  * 一个数据目录的 `host.sock` 在哪：`/tmp/openatelier-<uid>/oa-<数据目录真实路径 sha256 的前 16 位>.sock`，45 字节上下，跟数据目录
- * 多长无关；同一个数据目录换种写法（符号链接、`..`）算出来是同一个。只在这里算，host 监听、主进程（经启动器）连都调它。
+ * 多长无关；同一个数据目录换种写法（符号链接、`..`、大小写不敏感的盘上换了大小写）算出来是同一个。只在这里算，host 监听、主进程
+ * （经启动器）连都调它。
  * @throws 数据目录不在（真实路径算不出）时
  */
 export function shellSocketPathOf(home: string): string {
-  const hash = createHash('sha256').update(realpathSync(home)).digest('hex');
+  // 用系统的 realpath：JS 版不把大小写规范成盘上的写法，macOS 默认大小写不敏感，/users/x 和 /Users/x 会算出两个
+  const hash = createHash('sha256').update(realpathSync.native(home)).digest('hex');
   const directory = join(SOCKET_ROOT, `${SOCKET_DIRECTORY_PREFIX}${String(currentUid())}`);
   return join(directory, `oa-${hash.slice(0, HOME_HASH_LENGTH)}.sock`);
 }

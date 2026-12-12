@@ -504,16 +504,24 @@ export async function watchPluginList(
     while (isStale && reported !== undefined) {
       isStale = false;
       const before: PluginList = reported;
+      let next: PluginList;
       try {
-        const next = await list.snapshot();
-        reported = next;
-        const changes = listChangesOf(before, next);
-        if (changes !== undefined) {
-          push(changes);
-        }
+        next = await list.snapshot();
       } catch (error) {
         // 这一次拼不出（读盘出错）不挡后面的：下一次变化再拼
         logger.warn('插件列表这次没拼出来，等下一次变化再拼：%s', String(error));
+        continue;
+      }
+      reported = next;
+      const changes = listChangesOf(before, next);
+      if (changes === undefined) {
+        continue;
+      }
+      try {
+        push(changes);
+      } catch (error) {
+        // 推给订阅方出错（订阅已经断了这种）是那一头的事，不挡后面的重拼
+        logger.warn('插件列表的增量没推出去：%s', String(error));
       }
     }
     isRebuilding = false;

@@ -1,4 +1,5 @@
 import { chmod, mkdir, mkdtemp, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +26,7 @@ const PRIVATE_DIRECTORY_MODE = 0o700;
 // 数据目录故意又深又长、带中文和空格：放在数据目录里的话超过 Unix 套接字路径的上限 104 字节（需求 0262）
 const LONG_HOME_SEGMENT = '一个很长的 数据目录 名字';
 const UNIX_SOCKET_PATH_LIMIT_BYTES = 104;
+const IS_TMPDIR_CASE_INSENSITIVE = existsSync(tmpdir().toUpperCase());
 const QUIET = { logger: { info: () => undefined, warn: () => undefined } };
 const roots: string[] = [];
 const sockets: ShellSocket[] = [];
@@ -182,6 +184,17 @@ describe('host.sock 的路径（需求 0262）', () => {
     sockets.push(socket);
     expect((await stat(join(path, '..'))).mode & 0o777).toBe(PRIVATE_DIRECTORY_MODE);
   });
+
+  // 大小写不敏感的盘（macOS 默认）才有这回事；大小写敏感的盘上换了大小写本来就不是同一个目录
+  test.skipIf(!IS_TMPDIR_CASE_INSENSITIVE)(
+    '大小写不敏感的盘上换了大小写：还是同一个路径（一审 S2）',
+    async () => {
+      const home = await newHome();
+      const otherCase = home.replace('openatelier-sock-', 'OPENATELIER-SOCK-');
+      expect(otherCase).not.toBe(home);
+      expect(shellSocketPathOf(otherCase)).toBe(shellSocketPathOf(home));
+    },
+  );
 
   test('长数据目录上主进程经启动器登记凭据、关开插件队列都通', async () => {
     const queue = fakeQueue('held');

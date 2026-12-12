@@ -220,6 +220,15 @@ describe('host 停的时候（需求 0262）', () => {
     );
   });
 
+  test('停了以后（或者已经取消的操作）再要换上：回 CANCELED、不跑，installed.json 不会被改', async () => {
+    const { queue } = setUp();
+    const operation = queue.begin([CARD], VERIFYING);
+    await queue.stop();
+    const swap = vi.fn<() => Promise<void>>(async () => undefined);
+    await expect(queue.swap(operation.id, swap)).rejects.toMatchObject({ code: 'CANCELED' });
+    expect(swap).not.toHaveBeenCalled();
+  });
+
   test('关着等打开的时候停：排着的换上取消，自开的计时清掉', async () => {
     const { timers, queue } = setUp();
     expect(queue.holdForAppSwap()).toBe('held');

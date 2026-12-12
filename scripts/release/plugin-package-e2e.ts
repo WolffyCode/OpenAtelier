@@ -79,9 +79,7 @@ function installApp(root: string, app: string): InstalledTestApp {
   const appName = basename(app, '.app');
   const installedApp = join(root, 'Applications', `${appName}.app`);
   copyApp(app, installedApp);
-  // 带中文和空格，但要短：host 在数据目录里开 Unix 套接字 host.sock，macOS 上套接字路径最长 104 字节，系统临时目录本身
-  // 就很长，一个汉字又占 3 字节，超了 host 起不来（listen EINVAL）
-  const home = join(root, '数 据');
+  const home = join(root, '数据 目录');
   const generalFile = join(home, configPaths('general').file);
   mkdirSync(dirname(generalFile), { recursive: true });
   writeFileSync(generalFile, `${JSON.stringify({ version: 1, language: 'zh-CN' })}\n`);
