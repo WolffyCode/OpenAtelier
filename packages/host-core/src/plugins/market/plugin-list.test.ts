@@ -462,6 +462,7 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
   test('启动时发生的事（需求 0260 一审 S4）：移除了的系统插件各一条；换回时坏的那份没进废纸篓，出一条「有 N 个文件夹没能移进废纸篓」；都没有就没有', () => {
     expect(
       startupNoticesOf({
+        isStoreReset: false,
         removed: [{ id: SERVICE, name: { 'zh-CN': '演示服务', en: 'Demo service' } }],
         applied: [],
         pendingTrash: 1,
@@ -470,12 +471,36 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
       { pluginId: SERVICE, problem: { code: NOTICE_CODES.removed, params: { name: '演示服务' } } },
       { problem: { code: NOTICE_CODES.pendingTrash, params: { count: 1 } } },
     ]);
-    expect(startupNoticesOf({ removed: [], applied: [], pendingTrash: 0 })).toEqual([]);
+    expect(
+      startupNoticesOf({ isStoreReset: false, removed: [], applied: [], pendingTrash: 0 }),
+    ).toEqual([]);
+  });
+
+  test('启动时插件仓的记录读不出、从头重来了（需求 0278）：一条 store-reset，跟哪个插件都无关，排最前', () => {
+    expect(
+      startupNoticesOf({
+        isStoreReset: true,
+        removed: [],
+        applied: [
+          {
+            id: SERVICE,
+            name: { 'zh-CN': '演示服务', en: 'Demo service' },
+            version: '0.2.0-beta',
+            reason: 'newer',
+          },
+        ],
+        pendingTrash: 0,
+      }).map(({ problem }) => problem.code),
+    ).toEqual([NOTICE_CODES.storeReset, NOTICE_CODES.bundledApplied]);
+    expect(
+      startupNoticesOf({ isStoreReset: true, removed: [], applied: [], pendingTrash: 0 }),
+    ).toEqual([{ problem: { code: NOTICE_CODES.storeReset } }]);
   });
 
   test('启动时换上了软件自带的那一版（需求 0268）：各一条 bundled-applied，带名字、版本和为什么换', () => {
     expect(
       startupNoticesOf({
+        isStoreReset: false,
         removed: [],
         applied: [
           {

@@ -15,10 +15,11 @@ function notice(code: string, pluginId?: string) {
 }
 
 describe('顶上的提示（需求 0257）', () => {
-  test('分红黄蓝：出问题红、撤回和没进废纸篓黄、别的蓝；认不出的码当蓝的', () => {
+  test('分红黄蓝：出问题（含插件记录从头重来）红、撤回和没进废纸篓黄、别的蓝；认不出的码当蓝的', () => {
     expect(toneOfNotice('disabled-by-problem')).toBe('bad');
     expect(toneOfNotice('import-rejected')).toBe('bad');
     expect(toneOfNotice('withdrawn')).toBe('warn');
+    expect(toneOfNotice('store-reset')).toBe('bad');
     expect(toneOfNotice('removed')).toBe('info');
     expect(toneOfNotice('从没见过的码')).toBe('info');
   });
@@ -127,6 +128,10 @@ describe('左栏「插件」的角标（需求 0257）', () => {
     const updates = testPluginList({ plugins: [testMarketPlugin({ hasUpdate: true })] });
     expect(badgeOf(updates)).toEqual({ kind: 'count', count: 1 });
     expect(badgeOf({ ...updates, notices: [notice('fallback', 'a.b')] })).toEqual({
+      kind: 'alert',
+    });
+    // 插件记录从头重来（需求 0278）：跟哪个插件都无关，也亮红点
+    expect(badgeOf(testPluginList({ notices: [notice('store-reset')] }))).toEqual({
       kind: 'alert',
     });
     const damaged = testPluginList({ plugins: [testMarketPlugin({ state: 'damaged' })] });

@@ -33,6 +33,8 @@ export interface PreparedPluginStore {
   readonly catalog: PluginCatalog;
   /** 插件仓整理好了（内容读不出的记录已经移走、从空的重来）；读盘出错时是 false，这次不登记插件仓里的插件。 */
   readonly isReadable: boolean;
+  /** 这次启动时 `installed.json` 内容读不出，移走了、从空的重来（出提示，需求 0278）。 */
+  readonly isReset: boolean;
   /** 下插件包（装、更新用）。 */
   readonly downloads: PluginDownloads;
   /** 这次启动移除了的系统插件（提示用）。 */
@@ -103,8 +105,10 @@ export async function preparePluginStore(
 ): Promise<PreparedPluginStore> {
   const { store, logger } = startup;
   let isReadable = true;
+  let isReset = false;
   try {
     const report = await store.startUp();
+    isReset = report.isReset;
     if (report.isReset) {
       logger.warn('插件仓的记录读不出，移进了废纸篓，装过的版本也一起移走，从空的重来');
     }
@@ -139,5 +143,5 @@ export async function preparePluginStore(
     agent: releaseAgentOf(startup.downloads.proxy),
   });
   await downloads.sweep([...catalog.entries().values()]);
-  return { catalog, isReadable, downloads, ...tidied };
+  return { catalog, isReadable, isReset, downloads, ...tidied };
 }

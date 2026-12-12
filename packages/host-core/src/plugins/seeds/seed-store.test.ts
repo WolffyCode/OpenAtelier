@@ -327,7 +327,7 @@ describe('启动时按种子装、换（需求 0268）', () => {
       timers: { now: () => 0 },
     });
     prepared.catalog.stop();
-    expect(prepared.isReadable).toBe(true);
+    expect(prepared).toMatchObject({ isReadable: true, isReset: true });
     const canvas = await pluginOf(app.store, CANVAS);
     expect(canvas).toMatchObject({ origin: 'bundled', current: { version: V1 } });
     expect(canvas?.previous).toBeUndefined();
