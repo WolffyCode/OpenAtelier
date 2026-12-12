@@ -16,9 +16,3 @@ export const TRAFFIC_CHIP_CORNER = {
 
 /** 红绿灯那一条有多高（56）：放大的卡让开它，新开卡的「一屏」从它下面算（设计第 10.5 节第 7、13 条）。 */
 export const TRAFFIC_BAND = TRAFFIC_CHIP.top + TRAFFIC_CHIP.height + BAND_GAP;
-
-/** 让开浮岛那一条，顶上再至少让开红绿灯那一条（`bandTop`，没有红绿灯是 0）：放大的卡、开着的设置页都照这个让。 */
-export function clearOfTrafficBand(insets: Insets, bandTop: number): Insets {
-  return { ...insets, top: Math.max(insets.top, bandTop) };
-}
-import { type Insets } from '@openatelier/ui';

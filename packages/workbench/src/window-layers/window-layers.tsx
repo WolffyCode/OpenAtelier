@@ -1,6 +1,7 @@
 import type { LayerOccupant } from '@openatelier/client-core';
 import type { LayerId } from '@openatelier/sdk';
 import {
+  coveredCanvasScope,
   RenderErrorBoundary,
   shortcutsContract,
   useKeyboardSettings,
@@ -9,13 +10,12 @@ import {
 import {
   isValidElement,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { useShellService } from '../shell-service.ts';
-import { coveredCanvasScope } from '../shortcuts/shell-bindings.ts';
-import { usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
 import { useWorkbench } from '../workbench-context.ts';
 
 // React 画得了的：元素、字、数，或者什么都不画
@@ -75,10 +75,13 @@ export function usePanelLayer(): boolean {
   const shortcuts = useShellService(shortcutsContract);
   const { overrides } = useKeyboardSettings();
   const collect = useCallback<CollectScopes>(
-    () => [coveredCanvasScope(runtime, shortcuts, overrides)],
-    [runtime, shortcuts, overrides],
+    () => [coveredCanvasScope(shortcuts, overrides)],
+    [shortcuts, overrides],
   );
-  usePageScopes(collect, isPanelShown);
+  useEffect(
+    () => (isPanelShown ? shortcuts.setPageScopes(collect) : undefined),
+    [shortcuts, collect, isPanelShown],
+  );
   useLayoutEffect(() => {
     if (!isPanelShown) {
       runtime.windowLayers.returnFocus();

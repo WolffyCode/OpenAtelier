@@ -5,7 +5,12 @@ import {
   type Locale,
   type PlatformCapabilities,
 } from '@openatelier/sdk';
-import { IconDefs, LocaleProvider } from '@openatelier/ui';
+import {
+  IconDefs,
+  LocaleProvider,
+  settingsEntryContract,
+  useIsSettingsOpen,
+} from '@openatelier/ui';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AppUpdateContext, type AppUpdateEntry } from './app-update/app-update-context.ts';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
@@ -20,11 +25,11 @@ import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { SettingsPanel, useSettingsPanelPhase } from './overlay/settings-panel.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
-import { useIsSettingsOpen } from './settings-entry.ts';
 import { WindowChrome } from './window-chrome/window-chrome.tsx';
 import { usePanelLayer, WindowLayer } from './window-layers/window-layers.tsx';
 import { WorkbenchProviders } from './workbench-providers.tsx';
 import styles from './workbench.module.css';
+import { useShellService } from './shell-service.ts';
 
 // 内核窗口上的三层（需求 0265），名字只在 sdk 的 LAYER_IDS 里写一份
 const [CANVAS_LAYER, SIDEBAR_LAYER, PANEL_LAYER] = LAYER_IDS;
@@ -47,7 +52,7 @@ export interface WorkbenchProps {
  * 整块 `inert`，自己那几层快捷键和窗口上听的键都让给面板。界面系统插件挂的画布层跟壳子里的画布同在这一层里，一起被盖住。
  */
 function CanvasAndPanels(): ReactNode {
-  const panel = useSettingsPanelPhase(useIsSettingsOpen());
+  const panel = useSettingsPanelPhase(useIsSettingsOpen(useShellService(settingsEntryContract)));
   const isPanelLayerShown = usePanelLayer();
   const isCovered = panel.isShown || isPanelLayerShown;
   return (

@@ -204,8 +204,8 @@ function requireCanvas(runtime: WorkbenchRuntime, canvasId: CanvasId) {
 }
 
 async function readyModel(runtime: WorkbenchRuntime, tabId: TabId): Promise<ModelInstance> {
-  await vi.waitFor(() => expect(runtime.tabContent(tabId)?.status).toBe('ready'));
-  const content = runtime.tabContent(tabId);
+  await vi.waitFor(() => expect(runtime.componentHost.content(tabId)?.status).toBe('ready'));
+  const content = runtime.componentHost.content(tabId);
   return content?.status === 'ready' ? content.model : fail(`页签 ${tabId} 没建好`);
 }
 
@@ -271,7 +271,9 @@ describe('打开服务 ctx.open', () => {
     const statuses: (string | undefined)[] = [];
     checkRightAfterOpen = (result) => {
       statuses.push(
-        result.status === 'rejected' ? result.reason : runtime.tabContent(result.tabId)?.status,
+        result.status === 'rejected'
+          ? result.reason
+          : runtime.componentHost.content(result.tabId)?.status,
       );
     };
     try {

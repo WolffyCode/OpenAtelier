@@ -1,13 +1,12 @@
 import type { CardState, TabState } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
-import { cardColorValue, Icon, useDisplayText, useText } from '@openatelier/ui';
+import { cardColorValue, Icon, useDisplayText, useText, TILE_ICON } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useZoomTier } from '../canvas/zoom-tier.ts';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import styles from './card-summary.module.css';
-import { useTabCardType, useTabDisplay } from '../component-host/tab-display.ts';
-import { TILE_ICON } from '../icon-variants.ts';
+import { useTabCardType, useTabDisplay } from './tab-display.ts';
 
 // 图标按屏幕大小画（样式里乘「1 / 缩放」），交给 Icon 的这个数只定线条粗细：取大图标那一档
 const SUMMARY_ICON_SIZE = 28;
@@ -27,7 +26,7 @@ function OtherTabName(props: { readonly tab: TabState; readonly separator: strin
 
 function SummaryFace(props: { readonly card: CardState; readonly activeTab: TabState }): ReactNode {
   const { card, activeTab } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const display = useDisplayText();
   const cardType = useTabCardType(activeTab);
   const others = card.tabs.filter((tab) => tab !== activeTab);

@@ -3,7 +3,7 @@ import { formatMessage, type CardId, type TabId } from '@openatelier/sdk';
 import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { areaBoxOf, useCanvasEnvironment } from '../canvas/canvas-environment.ts';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useLinkActions } from './link-actions.ts';
 import { linkColor } from './link-colors.ts';
 import { kindTitle, opensLookupOf, tabOf, useFeatureRef } from './link-display.ts';
@@ -13,7 +13,7 @@ import { useLinks, type Arrival, type LinkUiState } from './link-store.ts';
 import { linkViewsOf, panelTabIds, type LinkView } from './link-views.ts';
 import styles from './links.module.css';
 import { useFrameLoop } from './use-frame-loop.ts';
-import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
+import { useTabDisplaySources } from '../card/tab-display.ts';
 
 const LABEL_ICON_SIZE = 12;
 const OUTLINE_PAD = 2;
@@ -100,14 +100,14 @@ function Lines(props: { readonly drawing: Drawing }): ReactNode {
 }
 
 function Labels(props: { readonly drawing: Drawing; readonly state: CanvasState }): ReactNode {
-  const runtime = useCanvasRuntime();
-  const text = useText(messages);
+  const sources = useTabDisplaySources();
+  const text = useText(canvasMessages);
   const display = useDisplayText();
   return props.drawing.lines
     .filter(({ view }) => !view.isDim)
     .map(({ key, view, shape }) => {
       const opener = tabOf(props.state, view.fromTabId);
-      const names = view.kinds.map((kind) => display(kindTitle(runtime, opener, kind)));
+      const names = view.kinds.map((kind) => display(kindTitle(sources, opener, kind)));
       return (
         <span
           key={key}
@@ -124,7 +124,7 @@ function Labels(props: { readonly drawing: Drawing; readonly state: CanvasState 
 // 新开的卡闪一下；进了已有的卡，新页签亮一下；已经开着的，页签亮一下并提示「已开着 · 切过来了」
 function ArrivalMarks(props: { readonly drawing: Drawing; readonly arrival: Arrival }): ReactNode {
   const { drawing, arrival } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const cardBox = drawing.cards.get(arrival.cardId);
   const tabBox = drawing.tabs.get(arrival.tabId);
   if (arrival.isNewCard && cardBox !== undefined) {
@@ -153,7 +153,7 @@ function PickTargets(props: {
   readonly picking: JumpFeature;
   readonly state: CanvasState;
 }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const actions = useLinkActions();
   const stopPicking = useLinks((state) => state.stopPicking);
   const hoverPickCard = useLinks((state) => state.hoverPickCard);
@@ -234,9 +234,9 @@ function markedTabIds(marks: PanelMarkIds, arrival: Arrival | null): TabId[] {
  */
 export function LinkLayer(props: { readonly state: CanvasState }): ReactNode {
   const { state } = props;
-  const runtime = useCanvasRuntime();
+  const sources = useTabDisplaySources();
   const ui = useLinks((linkState) => linkState);
-  const opensOf = useMemo(() => opensLookupOf(runtime), [runtime]);
+  const opensOf = useMemo(() => opensLookupOf(sources), [sources]);
   const views = linkViewsOf(state, ui, opensOf);
   const marks = panelMarksOf(state, ui);
   const { arrival, flash, picking } = ui;
@@ -318,7 +318,7 @@ export function PickBar(props: {
   readonly state: CanvasState;
 }): ReactNode {
   const { picking } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const featureRef = useFeatureRef(props.state);
   const nudges = useLinks((state) => state.pickNudges);
   const stopPicking = useLinks((state) => state.stopPicking);

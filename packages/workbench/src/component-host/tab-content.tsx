@@ -3,31 +3,35 @@ import type { PluginDiagnosticInfo } from '@openatelier/protocol';
 import { formatMessage, type TabId } from '@openatelier/sdk';
 import {
   Button,
+  notificationsContract,
+  settingsEntryContract,
   themeTokens,
   RenderErrorBoundary,
   ShortcutScopeProvider,
   useDisplayText,
   useText,
   webViewComponentOf,
-  type ContentSize,
+  type ContentSituation,
 } from '@openatelier/ui';
-import { createElement, useCallback, useState, type ReactNode } from 'react';
-import { useReportFailure } from '../command-feedback.ts';
+import { createElement, useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
-import { useIsTabActive, useTabContent } from '../runtime-hooks.ts';
-import { useSettingsEntry } from '../settings-entry.ts';
+import { useShellService } from '../shell-service.ts';
 import { useWorkbench } from '../workbench-context.ts';
-import styles from './card-box.module.css';
+import styles from './tab-content.module.css';
 
 const ALERT_ROLE = 'alert';
 const CONTENT_LAYER = 'content';
 
-/** 内容放在哪儿、现在什么情况，交给视图。 */
-interface ContentSituation {
-  readonly size: ContentSize;
-  /** 这张卡是不是当前焦点。 */
-  readonly isFocused: boolean;
-  readonly isReadOnly: boolean;
+// 这份内容此刻什么样、模型是不是活动的；组件宿主里变了就重画。活动不活动另取一份：暂停、恢复时内容还是同一个对象
+function useContent(tabId: TabId): { content: TabContent | undefined; isActive: boolean } {
+  const { componentHost } = useWorkbench().runtime;
+  const subscribe = useCallback(
+    (listener: () => void) => componentHost.subscribe(listener),
+    [componentHost],
+  );
+  const content = useSyncExternalStore(subscribe, () => componentHost.content(tabId));
+  const isActive = useSyncExternalStore(subscribe, () => componentHost.isActive(tabId));
+  return { content, isActive };
 }
 
 function Notice(props: {
@@ -84,8 +88,8 @@ function NotInstalledNotice(props: { readonly content: NotInstalled }): ReactNod
   const { content } = props;
   const text = useText(messages);
   const display = useDisplayText();
-  const settingsEntry = useSettingsEntry();
-  const reportFailure = useReportFailure();
+  const settingsEntry = useShellService(settingsEntryContract);
+  const { reportFailure } = useShellService(notificationsContract);
   const plugin = display(content.pluginName);
   const title = content.isUninstalled ? text.pluginNeededUninstalled : text.pluginNeeded;
   const install = (): void => {
@@ -105,8 +109,8 @@ function NotInstalledNotice(props: { readonly content: NotInstalled }): ReactNod
 // 「看详情」：打开到这个插件在「插件」页签里的详情
 function DetailsButton(props: { readonly pluginId: string }): ReactNode {
   const text = useText(messages);
-  const settingsEntry = useSettingsEntry();
-  const reportFailure = useReportFailure();
+  const settingsEntry = useShellService(settingsEntryContract);
+  const { reportFailure } = useShellService(notificationsContract);
   return (
     <Button
       onClick={() => {
@@ -225,15 +229,14 @@ export function TabContentView(props: ContentSituation & { readonly tabId: TabId
   const { tabId, ...situation } = props;
   const { runtime } = useWorkbench();
   const text = useText(messages);
-  const content = useTabContent(tabId);
-  const isActive = useIsTabActive(tabId);
+  const { content, isActive } = useContent(tabId);
   if (content === undefined || content.status === 'loading') {
     return null;
   }
   if (content.status === 'failed') {
     return (
       <Notice title={text.contentError}>
-        <Button onClick={() => runtime.retryTab(tabId)}>{text.retry}</Button>
+        <Button onClick={() => runtime.componentHost.retry(tabId)}>{text.retry}</Button>
       </Notice>
     );
   }

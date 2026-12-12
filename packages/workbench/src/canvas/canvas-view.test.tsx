@@ -337,12 +337,12 @@ describe('只画眼前的卡（需求 0186）', () => {
     const far = await placeCard(runtime, { x: 3000, y: 2000, w: 200, h: 200 });
     const nearTab = cardStateOf(runtime, near).activeTabId;
     const farTab = cardStateOf(runtime, far).activeTabId;
-    await expect.poll(() => runtime.isTabActive(nearTab)).toBe(true);
-    expect(runtime.isTabActive(farTab)).toBe(false);
+    await expect.poll(() => runtime.componentHost.isActive(nearTab)).toBe(true);
+    expect(runtime.componentHost.isActive(farTab)).toBe(false);
     expect(isDrawn(far)).toBe(false);
     await activeCanvasOf(runtime).dispatch('setCamera', { camera: { x: 2800, y: 1900, zoom: 1 } });
-    await expect.poll(() => runtime.isTabActive(farTab)).toBe(true);
-    expect(runtime.isTabActive(nearTab)).toBe(false);
+    await expect.poll(() => runtime.componentHost.isActive(farTab)).toBe(true);
+    expect(runtime.componentHost.isActive(nearTab)).toBe(false);
     await expect.element(cardLocator(far).getByRole('textbox')).toBeInTheDocument();
     expect(isParked(near)).toBe(true);
     expect(isParked(far)).toBe(false);

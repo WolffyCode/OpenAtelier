@@ -12,11 +12,12 @@ import type { CardId, TabId } from '@openatelier/sdk';
 import { useMemo } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { revealCard } from '../canvas/reveal-card.ts';
-import { useReportFailure } from '../command-feedback.ts';
 import { isSameFeature } from './link-choice.ts';
 import { opensLookupOf } from './link-display.ts';
 import { useLinks } from './link-store.ts';
-import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
+import { notificationsContract } from '@openatelier/ui';
+import { useShellService } from '../shell-service.ts';
+import { useTabDisplaySources } from '../card/tab-display.ts';
 
 /** 联动面板里的操作：改规则都是画布模型的一条 `setJumpRules` 命令，一次可以改到几个页签（需求 0150）。 */
 export interface LinkActions {
@@ -47,15 +48,15 @@ function matesNowOf(
 
 /** 联动面板里的操作；失败时提示「操作没成功」。 */
 export function useLinkActions(): LinkActions {
-  const runtime = useCanvasRuntime();
+  const sources = useTabDisplaySources();
   const environment = useCanvasEnvironment();
-  const reportFailure = useReportFailure();
+  const { reportFailure } = useShellService(notificationsContract);
   const flashCard = useLinks((state) => state.flashCard);
   const markJustSet = useLinks((state) => state.markJustSet);
   const holdTogether = useLinks((state) => state.holdTogether);
   return useMemo(() => {
     const { canvas } = environment;
-    const opensOf = opensLookupOf(runtime);
+    const opensOf = opensLookupOf(sources);
     // 改成功了（算得出来、发出去了）返回 true，调用方据此决定界面怎么跟；算不出来时提示并返回 false
     const save = (row: JumpFeature, edit: (state: CanvasState) => JumpRuleChanges): boolean => {
       try {
@@ -102,5 +103,5 @@ export function useLinkActions(): LinkActions {
         }
       },
     };
-  }, [runtime, environment, reportFailure, flashCard, markJustSet, holdTogether]);
+  }, [sources, environment, reportFailure, flashCard, markJustSet, holdTogether]);
 }

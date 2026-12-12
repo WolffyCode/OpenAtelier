@@ -1,26 +1,35 @@
 import { cardsInPositionOrder, type CardState } from '@openatelier/client-core';
 import { type CardId, type ShortcutOverrides, type ShortcutScope } from '@openatelier/sdk';
-import { isInShortcutPopup, useKeyboardSettings, type CollectScopes } from '@openatelier/ui';
+import {
+  isInShortcutPopup,
+  useKeyboardSettings,
+  type CollectScopes,
+  shellBinding,
+  BLOCKING_POPUP,
+  shortcutsContract,
+  withEffectiveKeys,
+  type ShortcutsApi,
+} from '@openatelier/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { cardElementIn, cardIdAt } from '../drag/card-element.ts';
 import { isCanvasSwitch, switchCanvas, type CanvasSwitchShortcut } from './canvas-switch.ts';
-import { pluginGlobalBindings, shellBinding } from '../shortcuts/shell-bindings.ts';
 import { CANVAS_COMMANDS, type CanvasCommand } from './canvas-commands.ts';
-import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
 import { useIsCanvasCovered } from './canvas-cover.ts';
 import { useCanvasUiStore, type CanvasUiState } from './canvas-ui-store.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { frameCards, revealCard, showAllCards } from './reveal-card.ts';
 import { zoomAroundCenter } from './zoom-levels.ts';
 import { useCanvasRuntime, type CanvasRuntime } from './canvas-runtime.ts';
+import { useShellService } from '../shell-service.ts';
 
 // 新卡、换到的卡可能还在屏幕外没画出来（只画眼前的卡，需求 0023），镜头挪过去以后才有元素可聚焦；多等一会儿
 const FOCUS_WAIT_FRAMES = 60;
 
 interface ShortcutContext {
   readonly runtime: CanvasRuntime;
+  readonly shortcuts: ShortcutsApi;
   readonly environment: CanvasEnvironment;
   readonly actions: CardActions;
   readonly ui: StoreApi<CanvasUiState>;
@@ -212,7 +221,10 @@ function canvasScopes(context: ShortcutContext, overrides: ShortcutOverrides): C
     const shellGlobal = shellScope('global', overrides, run);
     const global: ShortcutScope = {
       ...shellGlobal,
-      bindings: [...shellGlobal.bindings, ...pluginGlobalBindings(context.runtime, overrides)],
+      bindings: [
+        ...shellGlobal.bindings,
+        ...withEffectiveKeys(context.shortcuts.globalShortcuts(), overrides),
+      ],
     };
     return [
       ...popup,
@@ -248,16 +260,22 @@ function useFocusOnReturn(context: ShortcutContext, isCovered: boolean): void {
  */
 export function CanvasShortcuts(): null {
   const runtime = useCanvasRuntime();
+  const shortcuts = useShellService(shortcutsContract);
   const environment = useCanvasEnvironment();
   const actions = useCardActions();
   const ui = useCanvasUiStore();
   const { overrides } = useKeyboardSettings();
-  const collect = useMemo(
-    () => canvasScopes({ runtime, environment, actions, ui }, overrides),
-    [runtime, environment, actions, ui, overrides],
+  const context = useMemo(
+    () => ({ runtime, shortcuts, environment, actions, ui }),
+    [runtime, shortcuts, environment, actions, ui],
   );
+  const collect = useMemo(() => canvasScopes(context, overrides), [context, overrides]);
   const isCovered = useIsCanvasCovered();
-  usePageScopes(collect, !isCovered);
-  useFocusOnReturn({ runtime, environment, actions, ui }, isCovered);
+  // 被设置面板盖着时还挂着，按键归面板（需求 0219），这时不登记
+  useEffect(
+    () => (isCovered ? undefined : shortcuts.setPageScopes(collect)),
+    [shortcuts, collect, isCovered],
+  );
+  useFocusOnReturn(context, isCovered);
   return null;
 }

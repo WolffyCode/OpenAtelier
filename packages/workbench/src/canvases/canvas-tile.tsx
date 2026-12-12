@@ -1,7 +1,6 @@
-import { Icon } from '@openatelier/ui';
+import { Icon, TILE_ICON } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import styles from './canvas-tile.module.css';
-import { TILE_ICON } from '../icon-variants.ts';
 
 const TILE_ICON_SIZE = 12;
 

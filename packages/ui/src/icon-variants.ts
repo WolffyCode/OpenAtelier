@@ -1,4 +1,4 @@
-import type { IconVariant } from '@openatelier/ui';
+import type { IconVariant } from './icons.tsx';
 
 /** 浮在画布上的外壳（浮岛，以后的侧边栏）用完整版甲图标（需求 0272，图标规范第 3 节）。 */
 export const SHELL_ICON: IconVariant = 'full';

@@ -1,9 +1,8 @@
 import { cardsByRecentUse, type CanvasState, type CardState } from '@openatelier/client-core';
 import {
-  type WindowEdge,
   Icon,
+  type AvoidApi,
   type PlaceMenu,
-  placeFromBar,
   type PopoverPresence,
   shortcutPopupProps,
   useDisplayText,
@@ -11,18 +10,19 @@ import {
   usePopoverPresence,
   useShrinkIntoEdge,
   useText,
+  avoidContract,
+  useAvoid,
 } from '@openatelier/ui';
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useCardActions } from '../card/card-actions.ts';
-import { readTabDisplay, currentTabState } from '../component-host/tab-display.ts';
-import { messages } from '../messages.ts';
+import { tabDisplayNow, useTabDisplaySources } from '../card/tab-display.ts';
+import { canvasMessages } from './canvas-messages.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';
-import { FLOATING_BAR_SELECTOR } from '../overlay/overlay-store.ts';
 import { useCanvasEnvironment } from './canvas-environment.ts';
 import styles from './card-finder.module.css';
+import { placeBesideBar } from './bar-placement.ts';
 import { revealCard } from './reveal-card.ts';
-import { useCanvasRuntime } from './canvas-runtime.ts';
-import { useAvoid } from '../overlay/avoid-area.ts';
+import { useShellService } from '../shell-service.ts';
 
 // 第一行是此刻选中的那张，默认选第二行：⌘E ↩ 就是回到上一张（设计第 3.3 节）
 const PREVIOUS_CARD_ROW = 1;
@@ -34,14 +34,10 @@ const DIALOG_ROLE = 'dialog';
 const FIND_CARDS_BUTTON_SELECTOR = '[data-find-cards]';
 
 /**
- * 找卡片的面板从浮岛上的放大镜那里弹出：弹出时才去找按钮和它所在的那一条，找不到就放在窗口左上角。⌘E 打开的也从这里出来。
+ * 找卡片的面板从浮岛上的放大镜那里弹出：弹出时才去找按钮、读那一条登记的框，找不到就放在窗口左上角。⌘E 打开的也从这里出来。
  */
-function placeFromFindCardsButton(edge: WindowEdge): PlaceMenu {
-  return (popup) => {
-    const button = document.querySelector(FIND_CARDS_BUTTON_SELECTOR);
-    const bar = button?.closest(FLOATING_BAR_SELECTOR) ?? null;
-    return placeFromBar(bar, button, edge)(popup);
-  };
+function placeFromFindCardsButton(avoid: AvoidApi): PlaceMenu {
+  return placeBesideBar(avoid, () => document.querySelector(FIND_CARDS_BUTTON_SELECTOR));
 }
 
 /** 清单里的一行：哪张卡，写什么（当前页签的名字和图标、卡片类型）。 */
@@ -54,7 +50,7 @@ interface FinderRow {
 
 /** 这张画布上的卡，最近用过的在前，每张写当前页签的名字和卡片类型。 */
 function useFinderRows(state: CanvasState): FinderRow[] {
-  const runtime = useCanvasRuntime();
+  const sources = useTabDisplaySources();
   const display = useDisplayText();
   const recent = useCanvasUi((ui) => ui.recentCardIds);
   return useMemo(
@@ -64,13 +60,13 @@ function useFinderRows(state: CanvasState): FinderRow[] {
         if (tab === undefined) {
           return [];
         }
-        const shown = readTabDisplay(runtime, tab, currentTabState(runtime, tab));
+        const shown = tabDisplayNow(sources, tab);
         const cardType =
-          tab.kind === 'blank' ? undefined : runtime.cardTypes.findByComponent(tab.component);
+          tab.kind === 'blank' ? undefined : sources.cardTypes.findByComponent(tab.component);
         const typeName = cardType === undefined ? '' : display(cardType.title);
         return [{ card, title: display(shown.title), icon: shown.icon, typeName }];
       }),
-    [state.cards, recent, runtime, display],
+    [state.cards, recent, sources, display],
   );
 }
 
@@ -125,7 +121,7 @@ function FinderOptions(props: {
   readonly hotIndex: number;
   readonly go: (row: FinderRow) => void;
 }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const { listId, matched, hotIndex, go } = props;
   return (
     <div id={listId} className={styles.list} role={LISTBOX_ROLE} aria-label={text.cardFinder}>
@@ -161,7 +157,7 @@ function CardFinderPanel(props: {
   readonly state: CanvasState;
   readonly presence: PopoverPresence;
 }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const environment = useCanvasEnvironment();
   const actions = useCardActions();
   const close = useCanvasUi((ui) => ui.closeCardFinder);
@@ -180,10 +176,11 @@ function CardFinderPanel(props: {
   };
   const onKeyDown = useFinderKeys({ matched, hotIndex, setHot, go, close });
   const panelRef = useRef<HTMLDivElement>(null);
-  const edge = useAvoid((area) => area.edge);
+  const avoid = useShellService(avoidContract);
+  const edge = useAvoid(avoid, (area) => area.edge);
   const position = usePlacedPopover(panelRef, {
     edge,
-    place: placeFromFindCardsButton(edge),
+    place: placeFromFindCardsButton(avoid),
   });
   const { isClosing, onExited } = props.presence;
   useShrinkIntoEdge(panelRef, { edge, isClosing, onExited });

@@ -1,6 +1,13 @@
 import type { CardState, TabState } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
-import { cardColorValue, Icon, useDisplayText, useText } from '@openatelier/ui';
+import {
+  cardColorValue,
+  Icon,
+  storageContract,
+  useTabNotice,
+  useDisplayText,
+  useText,
+} from '@openatelier/ui';
 import {
   type CSSProperties,
   useEffect,
@@ -14,12 +21,12 @@ import {
 } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useDrag } from '../canvas/drag-store.ts';
-import { messages } from '../messages.ts';
-import { useTabNotice } from '../runtime-hooks.ts';
+import { useShellService } from '../shell-service.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useTabArrivalMotion } from './arrival-motion.ts';
 import type { CardActions } from './card-actions.ts';
 import styles from './card.module.css';
-import { tabHoverText, useTabCardType, useTabDisplay } from '../component-host/tab-display.ts';
+import { tabHoverText, useTabCardType, useTabDisplay } from './tab-display.ts';
 import { TabName } from './tab-name.tsx';
 import type { OpenTabMenu } from './tab-menu.ts';
 
@@ -38,8 +45,8 @@ const AT_STRIP_END = { right: 0 };
 
 // 页签上的小提示：存下来的内容读不出来回到了初始状态，或者这次没能存下来；悬停看原因
 function TabNoticeMark(props: { readonly tab: TabState }): ReactNode {
-  const text = useText(messages);
-  const notice = useTabNotice(props.tab.id);
+  const text = useText(canvasMessages);
+  const notice = useTabNotice(useShellService(storageContract), props.tab.id);
   if (notice === undefined) {
     return null;
   }
@@ -75,7 +82,7 @@ function TabButton(props: {
   readonly onTabMenu: OpenTabMenu;
 }): ReactNode {
   const { tab, actions } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const display = useDisplayText();
   const tabDisplay = useTabDisplay(tab);
   const isLifted = useDrag((dragState) => dragState.liftedTabId === tab.id);
@@ -127,7 +134,7 @@ function SoleTabTitle(props: {
   readonly actions: CardActions;
   readonly onTabMenu: OpenTabMenu;
 }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const display = useDisplayText();
   const tabDisplay = useTabDisplay(props.tab);
   const colorStyle = useTabColorStyle(props.tab);

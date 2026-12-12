@@ -3,18 +3,17 @@ import type { Camera } from '../layout/world.ts';
 import type { ModelInstanceOf } from '../models/model-instance.ts';
 import type { canvasModel } from '../models/canvas-model.ts';
 import type { CanvasState } from '../models/canvas-state.ts';
-import type { TabContent } from './tab-content.ts';
+import type { MountedComponent } from './component-host.ts';
 
 /** 运行时为一张已打开的画布记的东西。 */
 export interface CanvasEntry {
   readonly id: CanvasId;
   model: ModelInstanceOf<typeof canvasModel> | undefined;
-  readonly tabs: Map<TabId, TabContent>;
+  /** 这张画布上每个内容页签在组件宿主里挂着的那一份。 */
+  readonly tabs: Map<TabId, MountedComponent>;
   visibleCards: ReadonlySet<CardId>;
   /** 不再让存储盯着这张画布的布局。 */
   stopTracking: (() => void) | undefined;
-  /** 不再让存储盯着某个页签的内容；`shouldFlush` 为真时先把还没写的写掉。 */
-  readonly tabTrackers: Map<TabId, (options: { readonly shouldFlush: boolean }) => void>;
   /** 界面报告的镜头此刻在哪；界面还没报告过时用模型里记的镜头。 */
   camera: Camera | undefined;
 }

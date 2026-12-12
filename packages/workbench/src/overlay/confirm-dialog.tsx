@@ -1,9 +1,8 @@
-import { Button, joinClassNames, useText, type ConfirmRequest } from '@openatelier/ui';
+import { Button, joinClassNames, useText, type ConfirmRequest, useDismiss } from '@openatelier/ui';
 import { useRef, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { useOverlays } from './overlay-store.ts';
 import styles from './overlay.module.css';
-import { useDismiss } from './use-dismiss.ts';
 
 const DIALOG_ROLE = 'alertdialog';
 

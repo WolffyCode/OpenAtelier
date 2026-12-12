@@ -1,5 +1,5 @@
 import type { Locale } from '@openatelier/sdk';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 
 const HOME_ICON = 'house';
 const UNREADABLE_ICON = 'alert';
@@ -9,7 +9,7 @@ const UNREADABLE_ICON = 'alert';
  * 它跟别的画布一样能改名、换图标、删除、排序，「主页」只是它的名字。
  */
 export function firstCanvasOf(locale: Locale): { readonly name: string; readonly icon: string } {
-  return { name: messages.pick(locale).homeCanvasName, icon: HOME_ICON };
+  return { name: canvasMessages.pick(locale).homeCanvasName, icon: HOME_ICON };
 }
 
 /** 画布记录读不出来、连名字和图标也认不出来时，画布列表里显示的名字和图标。 */
@@ -17,5 +17,5 @@ export function unreadableCanvasOf(locale: Locale): {
   readonly name: string;
   readonly icon: string;
 } {
-  return { name: messages.pick(locale).unreadableCanvasName, icon: UNREADABLE_ICON };
+  return { name: canvasMessages.pick(locale).unreadableCanvasName, icon: UNREADABLE_ICON };
 }

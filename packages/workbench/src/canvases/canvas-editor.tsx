@@ -7,10 +7,10 @@ import {
   TextInput,
   usePlacedPopover,
   useText,
+  useDismiss,
 } from '@openatelier/ui';
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { messages } from '../messages.ts';
-import { useDismiss } from '../overlay/use-dismiss.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import type { CanvasLook } from './canvas-actions.ts';
 import styles from './canvas-editor.module.css';
 import { CANVAS_ICONS } from './canvas-icons.ts';
@@ -73,7 +73,7 @@ function IconChoices(props: {
 /** 新建画布、改画布名字和图标共用的小面板：回车确定，Esc 或点面板外面取消。 */
 export function CanvasEditor(props: CanvasEditorProps): ReactNode {
   const { onClose } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const nameId = useId();
   const panelRef = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);

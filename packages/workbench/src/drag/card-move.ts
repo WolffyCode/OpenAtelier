@@ -17,7 +17,7 @@ import { useCallback, type PointerEvent } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { flyMergeStrip } from '../card/arrival-motion.ts';
 import type { CardActions } from '../card/card-actions.ts';
-import { useTabTitleText } from '../component-host/tab-display.ts';
+import { useTabTitleText } from '../card/tab-display.ts';
 import {
   areaOriginOf,
   isInArea,
@@ -26,7 +26,7 @@ import {
   type CanvasEnvironment,
 } from '../canvas/canvas-environment.ts';
 import { moveGhost, useDragStore, type DragState } from '../canvas/drag-store.ts';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { cardElementIn, closestCardElement, placeCardElement } from './card-element.ts';
 import { EdgePan } from './edge-pan.ts';
 import { HeaderDwell } from './header-dwell.ts';
@@ -241,7 +241,7 @@ class CardMoveSession {
 /** 缩成小条时写什么：当前页签的标题；不止一个页签时写「等 N 个页签」。 */
 function useStripOf(): (card: CardState) => { label: string; hint: string } {
   const titleOf = useTabTitleText();
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   return useCallback(
     (card: CardState) => {
       const tab = card.tabs.find((each) => each.id === card.activeTabId) ?? card.tabs[0];

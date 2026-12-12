@@ -1,7 +1,7 @@
 import { formatMessage } from '@openatelier/sdk';
 import { Button, useModelState, useText, type ButtonVariant } from '@openatelier/ui';
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
-import { messages } from '../messages.ts';
+import { canvasMessages } from './canvas-messages.ts';
 import { useCanvasCommands } from '../canvases/canvas-actions.ts';
 import { CANVAS_ICONS } from '../canvases/canvas-icons.ts';
 import styles from './canvas.module.css';
@@ -14,7 +14,7 @@ const FIRST_POSITION = 1;
 
 /** 一张画布都没有时的画布区：一句提示和「新建画布」按钮，按钮直接建「画布 1」并切过去。 */
 function NoCanvases(props: { readonly className?: string | undefined }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const commands = useCanvasCommands();
   const createFirstCanvas = (): void => {
     const name = formatMessage(text.defaultCanvasName, { n: FIRST_POSITION });

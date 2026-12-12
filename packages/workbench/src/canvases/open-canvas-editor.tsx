@@ -1,7 +1,7 @@
 import { formatMessage, type CanvasId } from '@openatelier/sdk';
 import { type WindowEdge, type PlaceMenu, useModelState, useText } from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useCanvasCommands, type CanvasLook } from './canvas-actions.ts';
 import { CanvasEditor } from './canvas-editor.tsx';
 import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
@@ -19,7 +19,7 @@ export function OpenCanvasEditor(props: {
 }): ReactNode {
   const { canvasId, isNew, onClose } = props;
   const runtime = useCanvasRuntime();
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const commands = useCanvasCommands();
   const { canvases } = useModelState(runtime.canvasList);
   const position = canvases.findIndex((canvas) => canvas.id === canvasId);

@@ -1,6 +1,6 @@
 import type { SettingsColumn, SettingsPageState } from '@openatelier/client-core';
 import type { CardId, SettingsCardWidth, SettingsDestination } from '@openatelier/sdk';
-import { joinClassNames, useElementSize, useText } from '@openatelier/ui';
+import { joinClassNames, useElementSize, useText, notificationsContract } from '@openatelier/ui';
 import {
   useCallback,
   useEffect,
@@ -11,7 +11,6 @@ import {
   type RefObject,
 } from 'react';
 import { useDeckWheel } from './wheel-owner.ts';
-import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
 import { useSettingsState } from './settings-hooks.ts';
 import { handleArrowKey } from './card-navigation.ts';
@@ -26,6 +25,7 @@ import { focusLastColumn, revealFocusedColumn, useArrivals, widthsOf } from './u
 import { useSettingsSearch, type SettingsSearchSession } from './use-settings-search.ts';
 import { useSettingsUiStore } from './settings-ui-store.ts';
 import { useSettingsRuntime } from './settings-runtime.ts';
+import { useShellService } from '../shell-service.ts';
 
 const REGION_ROLE = 'region';
 
@@ -158,7 +158,7 @@ export function SettingsPage(props: {
 }): ReactNode {
   const runtime = useSettingsRuntime();
   const text = useText(messages);
-  const reportFailure = useReportFailure();
+  const { reportFailure } = useShellService(notificationsContract);
   const state = useSettingsState();
   const deckRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);

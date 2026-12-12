@@ -1,17 +1,17 @@
 import type { ShortcutScope } from '@openatelier/sdk';
 import {
+  coveredCanvasScope,
   isInShortcutPopup,
   shortcutsContract,
   useKeyboardSettings,
   type CollectScopes,
+  shellBinding,
+  BLOCKING_POPUP,
 } from '@openatelier/ui';
 import { useCallback, useEffect } from 'react';
 import { useShellService } from '../shell-service.ts';
-import { coveredCanvasScope, shellBinding } from '../shortcuts/shell-bindings.ts';
 import { SETTINGS_COMMANDS } from './settings-commands.ts';
-import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
 import { CARD_SELECTOR } from './card-navigation.ts';
-import { useSettingsRuntime } from './settings-runtime.ts';
 
 const ESCAPE = 'Escape';
 
@@ -20,7 +20,6 @@ const ESCAPE = 'Escape';
  * 在最外面截下、不做事（{@link coveredCanvasScope}）。
  */
 export function useSettingsScopes(focusSearch: () => void): void {
-  const runtime = useSettingsRuntime();
   const shortcuts = useShellService(shortcutsContract);
   const { overrides } = useKeyboardSettings();
   const collect = useCallback<CollectScopes>(
@@ -38,12 +37,12 @@ export function useSettingsScopes(focusSearch: () => void): void {
         ...(isInCardPopup ? [BLOCKING_POPUP] : []),
         ...(content === undefined ? [] : [content]),
         settingsPage,
-        coveredCanvasScope(runtime, shortcuts, overrides),
+        coveredCanvasScope(shortcuts, overrides),
       ];
     },
-    [runtime, shortcuts, overrides, focusSearch],
+    [shortcuts, overrides, focusSearch],
   );
-  usePageScopes(collect);
+  useEffect(() => shortcuts.setPageScopes(collect), [shortcuts, collect]);
 }
 
 /**

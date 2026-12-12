@@ -1,4 +1,4 @@
-// 内核契约表的两列（需求 0264）：每一条写明跑在哪一侧，角色契约另标 role；主机侧五个不变
+// 内核契约表的两列（需求 0264、0273）：每一条写明跑在哪一侧，角色契约另标 role；主机侧五个不变
 import { describe, expect, test } from 'vitest';
 import {
   KERNEL_CONTRACTS,
@@ -11,9 +11,18 @@ function sideOf(name: string): string | undefined {
 }
 
 describe('内核契约表', () => {
-  test('主机侧五个照旧，页面侧的是这一段开的四个', () => {
+  test('主机侧五个照旧，页面侧的是 0264 开的四个、0273 加的四个', () => {
     const hostSide = ['app-update', 'config', 'host', 'plugins', 'state'];
-    const pageSide = ['overlays', 'avoid', 'shortcuts', 'settings-entry'];
+    const pageSide = [
+      'overlays',
+      'avoid',
+      'shortcuts',
+      'settings-entry',
+      'components',
+      'storage',
+      'notifications',
+      'window',
+    ];
     expect(hostSide.map(sideOf)).toEqual(hostSide.map(() => 'host'));
     expect(pageSide.map(sideOf)).toEqual(pageSide.map(() => 'page'));
     expect(KERNEL_CONTRACTS.size).toBe(hostSide.length + pageSide.length);

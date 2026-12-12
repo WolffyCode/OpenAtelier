@@ -9,11 +9,11 @@ import {
   useShrinkIntoEdge,
   useText,
   overlaysContract,
+  useCommandKeyLabeler,
 } from '@openatelier/ui';
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { CANVAS_SWITCH_SHORTCUTS } from '../canvas/canvas-switch.ts';
-import { useShortcutLabeler } from '../shortcuts/shell-bindings.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { useCanvasCommands, useCanvasDeletion } from './canvas-actions.ts';
 import { unusedCanvasIcon } from './canvas-icons.ts';
@@ -54,7 +54,7 @@ export interface CanvasListProps {
 
 /** 一行右边那个切过去的键：前八张是 ⌘1…⌘8，九张以上的最后一张是 ⌘9；用户设成「不用」了没有。 */
 function useSwitchKeyLabels(count: number): (index: number) => string | undefined {
-  const labelOf = useShortcutLabeler();
+  const labelOf = useCommandKeyLabeler();
   return (index) => {
     const isLastBeyondPositions = index >= POSITION_KEYS && index === count - 1;
     const shortcut = isLastBeyondPositions
@@ -77,7 +77,7 @@ function CanvasRow(props: {
   readonly events: CanvasRowEvents;
 }): ReactNode {
   const { canvas, events } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const isHinted = useCanvasUi((state) => state.hintedCanvasIds.has(canvas.id));
   return (
     <div
@@ -122,7 +122,7 @@ function RowMoreButton(props: {
   readonly canvas: CanvasSummary;
   readonly onMenu: CanvasRowEvents['onMenu'];
 }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   return (
     <button
       type={PLAIN_BUTTON}
@@ -203,7 +203,7 @@ function useDismissList(
 export function CanvasList(props: CanvasListProps): ReactNode {
   const { onClose, onEdit } = props;
   const runtime = useCanvasRuntime();
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const commands = useCanvasCommands();
   const { canvases, activeCanvasId } = useModelState(runtime.canvasList);
   const listRef = useRef<HTMLDivElement>(null);

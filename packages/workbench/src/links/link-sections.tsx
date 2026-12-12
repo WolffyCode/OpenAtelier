@@ -11,7 +11,7 @@ import {
 import { formatMessage, type DisplayText, type TabId } from '@openatelier/sdk';
 import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useLinkActions } from './link-actions.ts';
 import {
   choiceOf,
@@ -34,9 +34,9 @@ import {
 } from './link-display.ts';
 import { useLinks, type LinkPanel } from './link-store.ts';
 import styles from './links.module.css';
-import { useCanvasRuntime, type CanvasRuntime } from '../canvas/canvas-runtime.ts';
+import { useTabDisplaySources, type TabDisplaySources } from '../card/tab-display.ts';
 
-type Text = ReturnType<typeof messages.pick>;
+type Text = ReturnType<typeof canvasMessages.pick>;
 
 const PLAIN_BUTTON = 'button';
 const RADIO_ROLE = 'radio';
@@ -143,8 +143,8 @@ function noteText(note: MateNote, context: { readonly text: Text; readonly who: 
  */
 function MateCheck(props: { readonly spot: KindSpot; readonly mate: JumpFeatureState }): ReactNode {
   const { spot, mate } = props;
-  const runtime = useCanvasRuntime();
-  const text = useText(messages);
+  const sources = useTabDisplaySources();
+  const text = useText(canvasMessages);
   const display = useDisplayText();
   const actions = useLinkActions();
   const tabLook = useTabLook();
@@ -171,8 +171,8 @@ function MateCheck(props: { readonly spot: KindSpot; readonly mate: JumpFeatureS
       <span className={styles.mateTab} title={look.title}>
         {formatMessage(text.quoted, { text: look.title })}
       </span>
-      {hasManyKinds(runtime, mateTab) ? (
-        <span className={styles.mateKind}>{display(kindTitle(runtime, mateTab, mate.kind))}</span>
+      {hasManyKinds(sources, mateTab) ? (
+        <span className={styles.mateKind}>{display(kindTitle(sources, mateTab, mate.kind))}</span>
       ) : null}
       {note === undefined ? null : (
         <span className={styles.mateNote}>{noteText(note, { text, who })}</span>
@@ -182,7 +182,7 @@ function MateCheck(props: { readonly spot: KindSpot; readonly mate: JumpFeatureS
 }
 
 function TogetherList(props: { readonly spot: KindSpot }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   return (
     <>
       <div className={styles.togetherLead}>{text.togetherLead}</div>
@@ -197,7 +197,7 @@ function TogetherList(props: { readonly spot: KindSpot }): ReactNode {
 
 function ExistingResult(props: { readonly spot: KindSpot }): ReactNode {
   const { spot } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const startPicking = useLinks((state) => state.startPicking);
   if (spot.feature.rule.target !== 'existing') {
     return null;
@@ -218,7 +218,7 @@ function ExistingResult(props: { readonly spot: KindSpot }): ReactNode {
 }
 
 function ChoiceDetail(props: { readonly spot: KindSpot; readonly choice: LinkChoice }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const actions = useLinkActions();
   const { rule } = props.spot.feature;
   const isAutoChanged = rule.target === 'bound' && rule.autoChanged === true;
@@ -253,7 +253,7 @@ function ChoiceOption(props: {
   readonly shown: LinkChoice;
 }): ReactNode {
   const { spot, option } = props;
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const choose = useChoose(spot);
   const isOn = props.shown === option.choice;
   const isOff =
@@ -288,12 +288,12 @@ function ChoiceOption(props: {
 /** 展开的段里一种功能：有两种以上功能时上面写功能名，下面四个单选项。 */
 function KindChoices(props: { readonly spot: KindSpot; readonly isNamed: boolean }): ReactNode {
   const { spot } = props;
-  const runtime = useCanvasRuntime();
+  const sources = useTabDisplaySources();
   const display = useDisplayText();
   const justSet = useLinks((state) => state.justSet);
   const focusRow = useLinks((state) => state.focusRow);
   const shown = useShownChoice(spot);
-  const title = display(kindTitle(runtime, spot.tab, spot.feature.kind));
+  const title = display(kindTitle(sources, spot.tab, spot.feature.kind));
   return (
     <div
       className={styles.kind}
@@ -314,8 +314,8 @@ function KindChoices(props: { readonly spot: KindSpot; readonly isNamed: boolean
 /** 收起的段里一种功能一行：写选的是哪一项，同组的写跟谁一起。 */
 function KindSummary(props: { readonly spot: KindSpot; readonly isNamed: boolean }): ReactNode {
   const { spot } = props;
-  const runtime = useCanvasRuntime();
-  const text = useText(messages);
+  const sources = useTabDisplaySources();
+  const text = useText(canvasMessages);
   const display = useDisplayText();
   const featureRef = useFeatureRef(spot.state);
   const shown = useShownChoice(spot);
@@ -336,7 +336,7 @@ function KindSummary(props: { readonly spot: KindSpot; readonly isNamed: boolean
       {props.isNamed ? (
         <span className={styles.summaryName}>
           {formatMessage(text.kindLabel, {
-            kind: display(kindTitle(runtime, spot.tab, spot.feature.kind)),
+            kind: display(kindTitle(sources, spot.tab, spot.feature.kind)),
           })}
         </span>
       ) : null}
@@ -345,9 +345,9 @@ function KindSummary(props: { readonly spot: KindSpot; readonly isNamed: boolean
   );
 }
 
-function componentNameOf(runtime: CanvasRuntime, componentId: string): DisplayText {
-  const component = runtime.components.get(componentId);
-  return component?.name ?? runtime.cardTypes.findByComponent(componentId)?.title ?? '';
+function componentNameOf(sources: TabDisplaySources, componentId: string): DisplayText {
+  const component = sources.components.definition(componentId);
+  return component?.name ?? sources.cardTypes.findByComponent(componentId)?.title ?? '';
 }
 
 interface SectionProps {
@@ -374,8 +374,8 @@ function sectionKindOf(
 /** 段头：展开收起的箭头、页签图标和名字、「· 当前」、原名或组件名；改过时右边「恢复默认」。页签面板的段头不能点。 */
 function SectionHead(props: SectionProps): ReactNode {
   const { tab, scope } = props;
-  const runtime = useCanvasRuntime();
-  const text = useText(messages);
+  const sources = useTabDisplaySources();
+  const text = useText(canvasMessages);
   const display = useDisplayText();
   const actions = useLinkActions();
   const look = useTabLook()(tab);
@@ -383,7 +383,7 @@ function SectionHead(props: SectionProps): ReactNode {
   const isCurrent = scope.card.activeTabId === tab.id && scope.card.tabs.length > 1;
   const sectionKind = sectionKindOf(
     look,
-    display(componentNameOf(runtime, tab.component)),
+    display(componentNameOf(sources, tab.component)),
     text.linksOriginalName,
   );
   const isChanged = Object.keys(tab.jump ?? {}).length > 0;
@@ -434,9 +434,9 @@ function SectionHead(props: SectionProps): ReactNode {
 /** 一个页签一段：展开时每种功能一组单选项，收起时每种功能一行写选的是哪一项。 */
 function TabSection(props: SectionProps): ReactNode {
   const { tab, scope, features, isOpen } = props;
-  const runtime = useCanvasRuntime();
+  const sources = useTabDisplaySources();
   const hoverSection = useLinks((state) => state.hoverSection);
-  const isNamed = hasManyKinds(runtime, tab);
+  const isNamed = hasManyKinds(sources, tab);
   const spots = features
     .filter((feature) => feature.tabId === tab.id)
     .map((feature) => ({ tab, feature, features, state: scope.state }));
@@ -468,8 +468,8 @@ function TabSection(props: SectionProps): ReactNode {
 
 function IncomingRow(props: { readonly link: JumpLink; readonly state: CanvasState }): ReactNode {
   const { link } = props;
-  const runtime = useCanvasRuntime();
-  const text = useText(messages);
+  const sources = useTabDisplaySources();
+  const text = useText(canvasMessages);
   const display = useDisplayText();
   const actions = useLinkActions();
   const look = useTabLook();
@@ -479,7 +479,7 @@ function IncomingRow(props: { readonly link: JumpLink; readonly state: CanvasSta
   }
   const { title, icon } = look(source);
   const kinds = link.kinds
-    .map((kind) => formatMessage(text.quoted, { text: display(kindTitle(runtime, source, kind)) }))
+    .map((kind) => formatMessage(text.quoted, { text: display(kindTitle(sources, source, kind)) }))
     .join(text.listSeparator);
   return (
     <div className={styles.incomingRow}>
@@ -493,7 +493,7 @@ function IncomingRow(props: { readonly link: JumpLink; readonly state: CanvasSta
         <span className={styles.chipTitle}>{title}</span>
         <Icon name={LOCATE_ICON} size={TINY_ICON} />
       </button>
-      {hasManyKinds(runtime, source) ? (
+      {hasManyKinds(sources, source) ? (
         <span>{formatMessage(text.incomingKinds, { kinds })}</span>
       ) : null}
     </div>
@@ -502,9 +502,9 @@ function IncomingRow(props: { readonly link: JumpLink; readonly state: CanvasSta
 
 /** 「开到这张卡的」：别的卡上哪些页签的规则指着这张卡。 */
 function Incoming(props: { readonly state: CanvasState; readonly card: CardState }): ReactNode {
-  const runtime = useCanvasRuntime();
-  const text = useText(messages);
-  const opensOf = useMemo(() => opensLookupOf(runtime), [runtime]);
+  const sources = useTabDisplaySources();
+  const text = useText(canvasMessages);
+  const opensOf = useMemo(() => opensLookupOf(sources), [sources]);
   const incoming = linksOfCard(props.state, props.card.id, opensOf).incoming.filter(
     (link) => link.fromCardId !== props.card.id,
   );
@@ -532,16 +532,16 @@ function defaultOpenOf(card: CardState, tabs: readonly ContentTabState[]): Reado
  */
 export function PanelSections(props: { readonly scope: PanelScope }): ReactNode {
   const { scope } = props;
-  const runtime = useCanvasRuntime();
-  const text = useText(messages);
+  const sources = useTabDisplaySources();
+  const text = useText(canvasMessages);
   const look = useTabLook();
-  const opensOf = useMemo(() => opensLookupOf(runtime), [runtime]);
+  const opensOf = useMemo(() => opensLookupOf(sources), [sources]);
   const features = useMemo(() => jumpFeaturesOf(scope.state, opensOf), [scope.state, opensOf]);
   const expandedTabIds = useLinks((state) => state.expandedTabIds);
   const toggleSection = useLinks((state) => state.toggleSection);
   const isTabPanel = scope.panel.kind === 'tab';
-  const withKinds = scope.tabs.filter((tab) => kindCountOf(runtime, tab) > 0);
-  const without = scope.tabs.filter((tab) => kindCountOf(runtime, tab) === 0);
+  const withKinds = scope.tabs.filter((tab) => kindCountOf(sources, tab) > 0);
+  const without = scope.tabs.filter((tab) => kindCountOf(sources, tab) === 0);
   const shown = expandedTabIds ?? defaultOpenOf(scope.card, withKinds);
   const incoming = isTabPanel ? null : <Incoming state={scope.state} card={scope.card} />;
   if (withKinds.length === 0) {

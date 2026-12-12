@@ -25,6 +25,8 @@ import {
   usePopoverPresence,
   useShrinkIntoEdge,
   useText,
+  avoidContract,
+  useAvoid,
 } from '@openatelier/ui';
 import {
   useLayoutEffect,
@@ -34,14 +36,14 @@ import {
   type ReactNode,
 } from 'react';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
-import { messages } from '../messages.ts';
+import { canvasMessages } from './canvas-messages.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';
 import { useIsCanvasCovered } from './canvas-cover.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import styles from './minimap.module.css';
 import { revealCard } from './reveal-card.ts';
 import { useCanvasRuntime, type CanvasRuntime } from './canvas-runtime.ts';
-import { useAvoid } from '../overlay/avoid-area.ts';
+import { useShellService } from '../shell-service.ts';
 
 // 小地图多大（设计第 3.6 节）
 const MINIMAP_SIZE = { width: 212, height: 132 } as const;
@@ -279,8 +281,9 @@ function useMinimapPlacement(
   canvasRef: { readonly current: HTMLCanvasElement | null },
   presence: PopoverPresence,
 ): CSSProperties {
-  const barBox = useAvoid((area) => area.box);
-  const edge = useAvoid((area) => area.edge);
+  const avoid = useShellService(avoidContract);
+  const barBox = useAvoid(avoid, (area) => area.box);
+  const edge = useAvoid(avoid, (area) => area.edge);
   useLayoutEffect(() => {
     const element = canvasRef.current;
     if (element !== null) {
@@ -299,7 +302,7 @@ function MinimapView(props: {
   readonly cards: readonly CardState[];
   readonly presence: PopoverPresence;
 }): ReactNode {
-  const text = useText(messages);
+  const text = useText(canvasMessages);
   const environment = useCanvasEnvironment();
   const actions = useCardActions();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -326,7 +329,8 @@ function MinimapView(props: {
  */
 export function Minimap(props: { readonly state: CanvasState }): ReactNode {
   const isShown = useCanvasUi((ui) => ui.isMinimapShown);
-  const isHiddenWithIsland = useAvoid((area) => area.isHidden);
+  const avoid = useShellService(avoidContract);
+  const isHiddenWithIsland = useAvoid(avoid, (area) => area.isHidden);
   const isCovered = useIsCanvasCovered();
   const presence = usePopoverPresence(isShown);
   const { cards, maximizedCardId } = props.state;

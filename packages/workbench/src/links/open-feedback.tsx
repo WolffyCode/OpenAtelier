@@ -1,13 +1,13 @@
 import type { TabState } from '@openatelier/client-core';
 import { formatMessage, type CanvasId, type TabId } from '@openatelier/sdk';
-import { useDisplayText, useText, overlaysContract } from '@openatelier/ui';
+import { useDisplayText, useText, overlaysContract, settingsEntryContract } from '@openatelier/ui';
 import { useEffect, type ReactNode } from 'react';
-import { messages } from '../messages.ts';
+import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
-import { useSettingsEntry } from '../settings-entry.ts';
 import { kindTitle, tabOf } from './link-display.ts';
 import { useCanvasRuntime, type CanvasRuntime } from '../canvas/canvas-runtime.ts';
 import { useShellService } from '../shell-service.ts';
+import { useTabDisplaySources } from '../card/tab-display.ts';
 
 const WARN = 'warn';
 
@@ -27,8 +27,9 @@ function openerOf(
  */
 export function OpenFeedback(): ReactNode {
   const runtime = useCanvasRuntime();
-  const settings = useSettingsEntry();
-  const text = useText(messages);
+  const sources = useTabDisplaySources();
+  const settings = useShellService(settingsEntryContract);
+  const text = useText(canvasMessages);
   const display = useDisplayText();
   const { showToast } = useShellService(overlaysContract);
   const hintCanvas = useCanvasUi((state) => state.hintCanvas);
@@ -44,7 +45,7 @@ export function OpenFeedback(): ReactNode {
           return;
         }
         if (event.isFallback) {
-          const kind = display(kindTitle(runtime, openerOf(runtime, event), event.kind));
+          const kind = display(kindTitle(sources, openerOf(runtime, event), event.kind));
           showToast(formatMessage(text.existingFellBack, { kind }), WARN);
         }
         // 不是用户亲手开的，镜头不跟：那张画布画出来时卡不在眼前，就在边上朝它出胶囊（需求 0190）
@@ -62,7 +63,7 @@ export function OpenFeedback(): ReactNode {
           hintCanvas(event.canvasId);
         }
       }),
-    [runtime, settings, text, display, showToast, hintCanvas, addBeacon],
+    [runtime, sources, settings, text, display, showToast, hintCanvas, addBeacon],
   );
   useEffect(() => {
     const clearActive = (): void => {

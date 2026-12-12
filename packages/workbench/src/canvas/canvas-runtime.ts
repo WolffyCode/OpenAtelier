@@ -1,25 +1,31 @@
-import type { WorkbenchRuntime } from '@openatelier/client-core';
-import { createContext, useContext } from 'react';
-import type { KernelRuntime } from '../workbench-context.ts';
+import type { WorkbenchPersistence, WorkbenchRuntime } from '@openatelier/client-core';
+import type { CardTypeDefinition } from '@openatelier/sdk';
+import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 
 /**
- * 画布用的那一半运行时（需求 0263）：画布列表、画布模型、建卡和页签、打开和焦点的通知，加上内核那一半。
- * 画布搬成插件之前，这些再改成走内核服务。
+ * 画布自己的运行时（需求 0263、0273）：画布列表、画布模型、建卡和页签、打开和焦点的通知、卡片类型的登记表，加上存储里画布格式
+ * 那几件（布局、删掉的画布还能不能撤回）。对内核的别的一概经内核服务（`useShellService`），画布搬成插件时这几样跟着画布走。
  */
-export type CanvasRuntime = KernelRuntime &
-  Pick<
-    WorkbenchRuntime,
-    | 'canvasList'
-    | 'canvas'
-    | 'createBlankCard'
-    | 'addBlankTab'
-    | 'fillBlankTab'
-    | 'isCanvasUnreadable'
-    | 'setViewport'
-    | 'setVisibleCards'
-    | 'subscribeFocus'
-    | 'subscribeOpens'
+export type CanvasRuntime = Pick<
+  WorkbenchRuntime,
+  | 'canvasList'
+  | 'canvas'
+  | 'cardTypes'
+  | 'createBlankCard'
+  | 'addBlankTab'
+  | 'fillBlankTab'
+  | 'isCanvasUnreadable'
+  | 'setViewport'
+  | 'setVisibleCards'
+  | 'subscribe'
+  | 'subscribeFocus'
+  | 'subscribeOpens'
+> & {
+  readonly persistence: Pick<
+    WorkbenchPersistence,
+    'layoutOf' | 'canRestoreDeletedCanvas' | 'releaseDeletedCanvas'
   >;
+};
 
 /** 工作台里画布用的运行时。 */
 export const CanvasRuntimeContext = createContext<CanvasRuntime | null>(null);
@@ -31,4 +37,14 @@ export function useCanvasRuntime(): CanvasRuntime {
     throw new Error('useCanvasRuntime 只能在 Workbench 里面用');
   }
   return runtime;
+}
+
+/** 已登记的卡片类型（按 id 排序）；变了就重画。 */
+export function useCardTypes(): readonly CardTypeDefinition[] {
+  const { cardTypes } = useCanvasRuntime();
+  const subscribe = useCallback(
+    (listener: () => void) => cardTypes.subscribe(listener),
+    [cardTypes],
+  );
+  return useSyncExternalStore(subscribe, () => cardTypes.list());
 }
