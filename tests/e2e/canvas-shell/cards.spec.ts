@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '@openatelier/testkit/e2e';
 import {
   CARD_GAP,
   CARD_GRID_NAMES,
@@ -33,6 +33,7 @@ const FRAME_TOLERANCE_PX = 1.5;
 test.describe('卡片：新增', () => {
   test('右键画布空白处：「新增卡片」，下面是整理那三种（需求 0194）；点新增卡片出一张空白卡，宫格里列出已登记的卡片类型，点一格它就变成那种卡片', async ({
     page,
+    testHost,
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
@@ -61,7 +62,14 @@ test.describe('卡片：新增', () => {
     await expect(workbench.cardTypeGrid(blank.id).getByRole('button')).toHaveText(CARD_GRID_NAMES);
     await workbench.chooseCardType(blank.id, '计数器');
     expect((await workbench.cardState(blank.id)).tabs).toEqual([
-      { id: blank.activeTabId, kind: 'content', component: CARDS.counter, params: {} },
+      {
+        id: blank.activeTabId,
+        kind: 'content',
+        component: CARDS.counter,
+        params: {},
+        // 连着本机 host：组件记在声明它的那台 host 上
+        hostId: testHost.hostId,
+      },
     ]);
     await expect(page.getByRole('status', { name: '计数器' })).toHaveText('0');
   });

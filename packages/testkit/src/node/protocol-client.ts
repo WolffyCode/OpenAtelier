@@ -19,8 +19,11 @@ export interface ProtocolClient {
   send(frame: unknown): void;
   /** 发一段原始文字，测不是 JSON 的帧。 */
   sendText(text: string): void;
-  /** 发 `hello`，等 `welcome` 或 `hello.rejected`。`protocol` 原样发出，测别的协议（比如协议 1 的数字）时用。 */
-  hello(credential: string, protocol?: unknown): Promise<HelloReply>;
+  /**
+   * 发 `hello`，等 `welcome` 或 `hello.rejected`。`protocol` 原样发出，测别的协议（比如协议 1 的数字）时用；带 `windowId` 的
+   * 像本机 host 的窗口那样要界面系统插件的版本组（需求 0265）。
+   */
+  hello(credential: string, protocol?: unknown, windowId?: string): Promise<HelloReply>;
   /**
    * 等第一条满足条件、还没被之前的 `next` 拿走的帧，拿走它。已经收到的也算。
    * @throws 等到连接关掉、或者收到不合协议的帧时
@@ -77,7 +80,11 @@ class SocketProtocolClient implements ProtocolClient {
     this.socket.send(text);
   }
 
-  async hello(credential: string, protocol: unknown = PROTOCOL_RANGE): Promise<HelloReply> {
+  async hello(
+    credential: string,
+    protocol: unknown = PROTOCOL_RANGE,
+    windowId?: string,
+  ): Promise<HelloReply> {
     clientCount += 1;
     this.send({
       t: 'hello',
@@ -86,6 +93,7 @@ class SocketProtocolClient implements ProtocolClient {
       credential,
       clientId: `test-client-${clientCount}`,
       client: { kind: 'shell', version: CLIENT_VERSION },
+      ...(windowId === undefined ? {} : { windowId }),
     });
     return this.next(
       (frame): frame is HelloReply => frame.t === 'welcome' || frame.t === 'hello.rejected',

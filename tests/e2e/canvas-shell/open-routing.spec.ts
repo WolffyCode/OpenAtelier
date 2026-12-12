@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test } from '@openatelier/testkit/e2e';
+import type { Locator, Page } from '@playwright/test';
 import {
   CARD_GAP,
   CARDS,
