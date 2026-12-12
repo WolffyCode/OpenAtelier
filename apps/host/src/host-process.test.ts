@@ -132,6 +132,7 @@ describe('host 进程', () => {
       const owner = {
         pid: first.child.pid,
         version: DEV_APP_VERSION,
+        isSafeMode: false,
         port: first.port,
         hostId: first.hostId,
       };
