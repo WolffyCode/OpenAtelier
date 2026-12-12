@@ -8,7 +8,8 @@
  *   指向连不上的本机端口，不碰 GitHub；不卸载、不撤回，不往废纸篓里放东西。
  *
  * 走一遍：新包第一次打开，种子装上、画布插件画出来 → 「市场」更新到 0.2.0（直接放进插件仓），自带的那版成了上一个 → 退回
- * 1.0.0-beta：照常开，插件仓里两版都在、记录没变（旧版不认这个插件的接口级别，只当不兼容，不动它）→ 再升上来：照常开，跑的是
+ * 1.0.0-beta：照常开，等它的 host 读过插件仓（日志里那一条，原因是不兼容），两版都在、记录没变（旧版不认这个插件的接口级别，
+ * 只当不兼容，不动它）→ 再升上来：照常开，跑的是
  * 0.2.0，「上一个」还在，自带的那一版重新记上。
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -36,8 +37,10 @@ import {
   type InstalledTestApp,
   launchTestApp,
   runWithMachineLock,
+  STARTUP_TIMEOUT_MS,
   step,
   stopProcessesUnder,
+  waitFor,
 } from './test-app-session.ts';
 import { CACHED_RELEASES, cachedReleasePackage, packageTestApp } from './test-packages.ts';
 
@@ -179,10 +182,37 @@ async function updateFromMarket(journey: Journey): Promise<void> {
   );
 }
 
+function hostLogOf(home: string): string {
+  const file = join(home, 'logs', 'host.log');
+  return existsSync(file) ? readFileSync(file, 'utf8') : '';
+}
+
+/**
+ * 等旧版 host 读过插件仓（一审 S5）：页面起好不等于 host 已经整理过插件仓。旧版不认假画布要的接口级别，读插件仓时记一条
+ * 「插件仓里的 <id> <版本> 加载前没核过」，原因是不兼容（`api-too-new`），不是文件坏了。只看这次起以后写的。
+ */
+async function waitForOldHostReading(home: string, logOffset: number): Promise<string> {
+  const marker = `插件仓里的 ${CANVAS} ${MARKET_CANVAS} 加载前没核过`;
+  return waitFor(
+    '旧版 host 读过插件仓',
+    () =>
+      hostLogOf(home)
+        .slice(logOffset)
+        .split('\n')
+        .find((line) => line.includes(marker)),
+    STARTUP_TIMEOUT_MS,
+  );
+}
+
 async function downgradeToOld(journey: Journey): Promise<void> {
-  step('退回 1.0.0-beta：照常开，插件仓里两版都在、记录没变');
+  step('退回 1.0.0-beta：照常开，读过插件仓以后两版都在、记录没变');
   const { home } = journey.oldApp;
-  await runOnce(journey.root, journey.oldApp, async () => undefined);
+  const logOffset = hostLogOf(home).length;
+  let reading = '';
+  await runOnce(journey.root, journey.oldApp, async () => {
+    reading = await waitForOldHostReading(home, logOffset);
+  });
+  check(reading.includes('api-too-new'), `旧版把假画布当不兼容，不是文件坏了（${reading}）`);
   const canvas = canvasRecordOf(home);
   check(canvas?.current.version === MARKET_CANVAS, `现在用的还是 ${MARKET_CANVAS}`);
   check(canvas?.previous?.version === BUNDLED_CANVAS, `上一个还是 ${BUNDLED_CANVAS}`);
