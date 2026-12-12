@@ -220,7 +220,9 @@ export class PageActivator {
     if (hostId === null) {
       return undefined;
     }
-    const base = pluginFilesBase(hostId, { origin: this.options.origin, localHostId: hostId });
+    // 本机 host 是哪台照实交：别的 host 的条目这一版不取前端部分（设计第 10.5 节），口子就在 pluginFilesBase 那一处
+    const localHostId = this.home.get('hosts')?.local()?.hostId ?? null;
+    const base = pluginFilesBase(hostId, { origin: this.options.origin, localHostId });
     if (base === undefined) {
       return undefined;
     }
