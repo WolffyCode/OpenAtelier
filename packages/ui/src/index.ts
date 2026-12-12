@@ -112,7 +112,6 @@ export { SHELL_ICON, TILE_ICON } from './icon-variants.ts';
 export { notificationsContract, type NotificationsApi } from './shell-services/notifications.ts';
 export {
   BLOCKING_POPUP,
-  coveredCanvasScope,
   shellBinding,
   useCommandKeyLabeler,
   useShellShortcutLabel,

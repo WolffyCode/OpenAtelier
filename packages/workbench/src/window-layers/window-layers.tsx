@@ -1,7 +1,6 @@
 import type { LayerOccupant } from '@openatelier/client-core';
 import type { LayerId } from '@openatelier/sdk';
 import {
-  coveredCanvasScope,
   RenderErrorBoundary,
   shortcutsContract,
   useKeyboardSettings,
@@ -15,6 +14,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { coveredCanvasScope } from '../shortcuts/covered-canvas.ts';
 import { useShellService } from '../shell-service.ts';
 import { useWorkbench } from '../workbench-context.ts';
 

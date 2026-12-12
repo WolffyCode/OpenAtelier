@@ -1,6 +1,5 @@
 import type { ShortcutScope } from '@openatelier/sdk';
 import {
-  coveredCanvasScope,
   isInShortcutPopup,
   shortcutsContract,
   useKeyboardSettings,
@@ -9,6 +8,7 @@ import {
   BLOCKING_POPUP,
 } from '@openatelier/ui';
 import { useCallback, useEffect } from 'react';
+import { coveredCanvasScope } from '../shortcuts/covered-canvas.ts';
 import { useShellService } from '../shell-service.ts';
 import { SETTINGS_COMMANDS } from './settings-commands.ts';
 import { CARD_SELECTOR } from './card-navigation.ts';

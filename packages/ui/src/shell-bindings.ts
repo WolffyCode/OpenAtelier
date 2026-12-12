@@ -8,7 +8,6 @@ import {
   type ShortcutOverrides,
   type ShortcutScope,
 } from '@openatelier/sdk';
-import type { ShortcutsApi } from './shell-services/shortcuts.ts';
 import { useKeyboardSettings } from './shortcuts.tsx';
 
 // 外壳命令的键（需求 0045、0273）：画布、侧边栏、设置、内核的按键分发都照这一份算生效的键，不碰内核的状态
@@ -36,33 +35,6 @@ export function withEffectiveKeys(
     keys: effectiveKeys(binding.id, binding.keys, overrides),
     run: () => binding.run(),
   }));
-}
-
-function doNothing(): void {}
-
-/**
- * 整窗面板盖着画布时，画布的键在最外面截下、不做事（需求 0089、0265）：命令登记表里整窗面板盖着时不做事的那些，连同插件登记的
- * 全局快捷键。没人截的话 Mac 客户端里 ⌘W 会落到默认菜单去关窗口。设置开着、窗口的面板层有人时都放这一层；内核按「盖着」规则
- * 不分发画布的命令以后删掉（需求 0270）。
- */
-export function coveredCanvasScope(
-  shortcuts: Pick<ShortcutsApi, 'registeredCommands' | 'globalShortcuts'>,
-  overrides: ShortcutOverrides,
-): ShortcutScope {
-  return {
-    layer: 'global',
-    isBlocking: false,
-    bindings: [
-      ...shortcuts
-        .registeredCommands()
-        .filter(({ isCoverable }) => isCoverable)
-        .map((command) => shellBinding(command, overrides, doNothing)),
-      ...withEffectiveKeys(shortcuts.globalShortcuts(), overrides).map((binding) => ({
-        ...binding,
-        run: doNothing,
-      })),
-    ],
-  };
 }
 
 /**
