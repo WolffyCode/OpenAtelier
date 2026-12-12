@@ -1,4 +1,5 @@
-import { TAB_ALIAS_MAX_LENGTH, type TabDisplay, type TabState } from '@openatelier/client-core';
+import type { TabDisplay } from '@openatelier/sdk';
+import { TAB_ALIAS_MAX_LENGTH, type TabState } from '@openatelier/client-core';
 import { useDisplayText, useText } from '@openatelier/ui';
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { canvasMessages } from '../canvas/canvas-messages.ts';

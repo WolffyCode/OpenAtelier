@@ -1,4 +1,4 @@
-import type { CardId, OpenDefault, OpensDeclaration, TabId } from '@openatelier/sdk';
+import { declaredOpenOf, type CardId, type OpensDeclaration, type TabId } from '@openatelier/sdk';
 import { createGroupId } from '../ids.ts';
 import type { CanvasState, CardState, ContentTabState, JumpRule } from '../models/canvas-state.ts';
 
@@ -62,11 +62,6 @@ function ownValue<Value>(
   key: string,
 ): Value | undefined {
   return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
-}
-
-/** 组件给这种场景声明的出厂默认跳转，画布上用的、设置里用的都在内；没声明过时返回 `undefined`。 */
-export function declaredOpenOf(opens: OpensDeclaration, kind: string): OpenDefault | undefined {
-  return ownValue(opens, kind);
 }
 
 /**

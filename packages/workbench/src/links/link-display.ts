@@ -1,12 +1,11 @@
 import {
-  declaredOpenOf,
   type CanvasState,
   type CardState,
   type JumpFeature,
   type OpensLookup,
   type TabState,
 } from '@openatelier/client-core';
-import { formatMessage, type DisplayText, type TabId } from '@openatelier/sdk';
+import { formatMessage, type DisplayText, type TabId, declaredOpenOf } from '@openatelier/sdk';
 import { useDisplayText, useText } from '@openatelier/ui';
 import {
   tabDisplayNow,

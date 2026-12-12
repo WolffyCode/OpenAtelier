@@ -160,7 +160,6 @@ export {
 export {
   boundGroupsOf,
   colorSlotOf,
-  declaredOpenOf,
   factoryRuleOf,
   groupCardOf,
   jumpFeaturesOf,
@@ -201,12 +200,6 @@ export type { FocusEvent, OpenEvent, TabSource } from './runtime/open-router.ts'
 export { CardTypeRegistryService } from './registries/card-type-registry.ts';
 export { ComponentRegistryService } from './registries/component-registry.ts';
 export { ThemeRegistryService } from './registries/theme-registry.ts';
-export {
-  describeTab,
-  tabCallbackReporter,
-  type DescribeTabInput,
-  type TabDisplay,
-} from './runtime/tab-display.ts';
 export {
   listTabMenuItems,
   type ListTabMenuItemsInput,

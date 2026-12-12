@@ -89,6 +89,7 @@ export {
   type Visibility,
 } from './model.ts';
 export {
+  declaredOpenOf,
   REVEAL_COMMAND,
   revealCommandOf,
   type FocusResult,
@@ -150,6 +151,15 @@ export type {
   ProvideOptions,
 } from './plugin-context.ts';
 export { pageContractOf, type PageContract, type PageFacade } from './page-contract.ts';
+export { readOr } from './component-callback.ts';
+export { isSameJson } from './same-json.ts';
+export { isShowing, revealIn, type ShownThing } from './shown-content.ts';
+export {
+  describeTab,
+  tabCallbackReporter,
+  type DescribeTabInput,
+  type TabDisplay,
+} from './tab-display.ts';
 export {
   avoidContract,
   NO_AVOID_AREA,

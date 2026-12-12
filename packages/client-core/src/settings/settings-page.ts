@@ -1,5 +1,8 @@
 import {
+  declaredOpenOf,
+  isShowing,
   jsonValueSchema,
+  revealIn,
   REVEAL_COMMAND,
   type CardId,
   type ComponentDefinition,
@@ -19,8 +22,6 @@ import { Service, type Context } from 'cordis';
 import { createCardId, createTabId } from '../ids.ts';
 import { createChangeNotifier } from '../notifier.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
-import { declaredOpenOf } from '../routing/jump-rules.ts';
-import { isShowing, revealIn } from '../routing/shown-thing.ts';
 import type { ComponentHost, MountedComponent } from '../runtime/component-host.ts';
 import type { SettingsTabRegistryService } from './settings-tab-registry.ts';
 
@@ -367,7 +368,8 @@ export class SettingsPageService extends Service implements SettingsService {
       return false;
     }
     const content = this.componentHost.content(card.contentId);
-    const shown = { id: card.contentId, component, params: card.params, content };
+    const model = content?.status === 'ready' ? content.model : undefined;
+    const shown = { id: card.contentId, component, params: card.params, model };
     return isShowing(shown, step.target, (message, error) => this.logError(message, error));
   }
 

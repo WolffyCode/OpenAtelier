@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { isSameJson } from './same-thing.ts';
+import { isSameJson } from './same-json.ts';
 
 test('对象不管键的顺序，数组按顺序比，类型不同就不一样', () => {
   expect(isSameJson({ a: 1, b: { c: [1, 2] } }, { b: { c: [1, 2] }, a: 1 })).toBe(true);

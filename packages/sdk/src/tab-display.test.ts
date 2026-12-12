@@ -1,4 +1,7 @@
-import { defineComponent, defineModel, z, type Context } from '@openatelier/sdk';
+import type { Context } from 'cordis';
+import { z } from 'zod';
+import { defineComponent } from './component.ts';
+import { defineModel } from './model.ts';
 import { describe, expect, test, vi } from 'vitest';
 import { describeTab } from './tab-display.ts';
 

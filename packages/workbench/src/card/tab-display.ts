@@ -1,9 +1,6 @@
 import {
-  describeTab,
-  tabCallbackReporter,
   tidyTabAlias,
   type CardTypeRegistryService,
-  type TabDisplay,
   type TabState,
 } from '@openatelier/client-core';
 import {
@@ -11,6 +8,9 @@ import {
   type CardTypeDefinition,
   type DisplayText,
   notificationsContract,
+  describeTab,
+  tabCallbackReporter,
+  type TabDisplay,
 } from '@openatelier/sdk';
 import {
   componentsContract,

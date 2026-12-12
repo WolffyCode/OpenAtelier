@@ -1,5 +1,4 @@
-import { notificationsContract } from '@openatelier/sdk';
-import { describeTab, tabCallbackReporter } from '@openatelier/client-core';
+import { notificationsContract, describeTab, tabCallbackReporter } from '@openatelier/sdk';
 import type { DisplayText, TabId } from '@openatelier/sdk';
 import { componentsContract, useReadyComponent, useReadyState } from '@openatelier/ui';
 import { useShellService } from '../shell-service.ts';

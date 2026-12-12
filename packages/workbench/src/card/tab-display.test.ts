@@ -1,4 +1,4 @@
-import type { TabDisplay } from '@openatelier/client-core';
+import type { TabDisplay } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { aliasFromInput, tabHoverText } from './tab-display.ts';
 

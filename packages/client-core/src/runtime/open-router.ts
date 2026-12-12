@@ -1,13 +1,16 @@
-import type {
-  CanvasId,
-  CardId,
-  FocusResult,
-  GridSize,
-  OpenLocation,
-  OpenRequest,
-  OpenResult,
-  OpensDeclaration,
-  TabId,
+import {
+  declaredOpenOf,
+  isShowing,
+  revealIn,
+  type CanvasId,
+  type CardId,
+  type FocusResult,
+  type GridSize,
+  type OpenLocation,
+  type OpenRequest,
+  type OpenResult,
+  type OpensDeclaration,
+  type TabId,
 } from '@openatelier/sdk';
 import type { CanvasView } from '../layout/world.ts';
 import type { canvasModel } from '../models/canvas-model.ts';
@@ -15,9 +18,8 @@ import { contentTabSchema, requireContentTab, type CanvasState } from '../models
 import type { ModelInstance, ModelInstanceOf } from '../models/model-instance.ts';
 import type { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
-import { declaredOpenOf, factoryRuleOf } from '../routing/jump-rules.ts';
+import { factoryRuleOf } from '../routing/jump-rules.ts';
 import type { OpenDelivery } from '../routing/open-delivery.ts';
-import { isShowing, revealIn } from '../routing/shown-thing.ts';
 import type { TabContent } from './tab-content.ts';
 
 /** 打开请求是哪个页签发起的：它在哪张画布上。 */
@@ -232,7 +234,8 @@ export class OpenRouter {
         }
         // 模型还没建好的页签用它打开时的参数比
         const content = this.host.tabContent(tab.id);
-        const shown = { id: tab.id, component, params: tab.params, content };
+        const model = content?.status === 'ready' ? content.model : undefined;
+        const shown = { id: tab.id, component, params: tab.params, model };
         const isShown = isShowing(shown, request.target, (message, error) =>
           this.host.logError(message, error),
         );
