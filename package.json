@@ -61,6 +61,7 @@
     "release:build-plugin": "node scripts/release/build-plugin-release.ts",
     "release:check-plugin-build": "node scripts/release/check-plugin-build.ts",
     "release:publish-plugins": "node scripts/release/publish-plugins.ts",
+    "release:seeds": "node scripts/release/seeds.ts",
     "release:build-index": "node scripts/release/build-index.ts",
     "release:sign-index": "node scripts/release/sign-index.ts",
     "release:publish-index": "node scripts/release/publish-index.ts",

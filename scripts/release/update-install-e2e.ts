@@ -290,6 +290,7 @@ function publishNewBeta(github: FakeGitHubReleases, keys: TestKeys, newBeta: Tes
         changes: [],
       },
       plugins: {},
+      seeds: [],
       index: 'rebuild',
     },
     result,

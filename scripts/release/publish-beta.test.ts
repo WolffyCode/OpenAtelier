@@ -99,7 +99,7 @@ describe('触发', () => {
 });
 
 describe('权限、环境、并发', () => {
-  test('顶层不给权限；plan、两种 build、sign-plugin 只读，两种 publish、index 能写', () => {
+  test('顶层不给权限；plan、两种 build、sign-plugin、seeds 只读，两种 publish、index 能写', () => {
     expect(workflow.permissions).toEqual({});
     expect(Object.keys(workflow.jobs)).toEqual([
       'plan',
@@ -107,10 +107,11 @@ describe('权限、环境、并发', () => {
       'publish',
       'build-plugin',
       'sign-plugin',
+      'seeds',
       'publish-plugins',
       'index',
     ]);
-    for (const name of ['plan', 'build', 'build-plugin', 'sign-plugin']) {
+    for (const name of ['plan', 'build', 'build-plugin', 'sign-plugin', 'seeds']) {
       expect(job(name).permissions).toEqual({ contents: 'read' });
     }
     for (const name of ['publish', 'publish-plugins', 'index']) {
@@ -118,13 +119,14 @@ describe('权限、环境、并发', () => {
     }
   });
 
-  test('只有 build、sign-plugin、index 进 publish 环境（名字跟生成钥匙时写机密的环境是同一个）', () => {
+  test('只有 build、sign-plugin、seeds、index 进 publish 环境（名字跟生成钥匙时写机密的环境是同一个）', () => {
     const inEnvironment = Object.entries(workflow.jobs)
       .filter(([, current]) => current.environment !== undefined)
       .map(([name, current]) => `${name}：${current.environment ?? ''}`);
     expect(inEnvironment).toEqual([
       `build：${PUBLISH_ENVIRONMENT}`,
       `sign-plugin：${PUBLISH_ENVIRONMENT}`,
+      `seeds：${PUBLISH_ENVIRONMENT}`,
       `index：${PUBLISH_ENVIRONMENT}`,
     ]);
   });
@@ -149,7 +151,7 @@ describe('权限、环境、并发', () => {
   });
 
   test('要算版本号、读撤回记号的 job 取完整历史和 tag', () => {
-    const names = ['plan', 'build', 'build-plugin', 'index'];
+    const names = ['plan', 'build', 'build-plugin', 'seeds', 'index'];
     const checkouts = names.map((name) => ({
       name,
       fetchDepth: checkoutOf(name).with?.['fetch-depth'],
@@ -165,7 +167,7 @@ describe('权限、环境、并发', () => {
   });
 
   test('拿机密的 job 不从缓存恢复依赖', () => {
-    const cached = ['build', 'sign-plugin', 'index'].filter((name) =>
+    const cached = ['build', 'sign-plugin', 'seeds', 'index'].filter((name) =>
       job(name).steps.some((step) => step.with?.cache !== undefined),
     );
     expect(cached).toEqual([]);
@@ -177,11 +179,12 @@ describe('权限、环境、并发', () => {
 });
 
 describe('机密', () => {
-  test('签名证书只给 build 的打包那一步，清单私钥只给签插件包、签总清单那两步', () => {
+  test('签名证书只给 build 的打包那一步，清单私钥只给签插件包、签种子清单、签总清单那三步', () => {
     expect(secretUses()).toEqual([
       `build「打包并签名」：${SIGNING_SECRETS.p12}`,
       `build「打包并签名」：${SIGNING_SECRETS.p12Password}`,
       `sign-plugin「签插件包」：${SIGNING_SECRETS.indexKey}`,
+      `seeds「定安装包带的插件」：${SIGNING_SECRETS.indexKey}`,
       `index「签总清单」：${SIGNING_SECRETS.indexKey}`,
     ]);
   });
@@ -211,10 +214,10 @@ describe('机密', () => {
     expect(order).toEqual(order.toSorted((left, right) => left - right));
   });
 
-  test('只打一个正式包：插件不编进安装包，它就是 0 个插件的那一份（需求 0242）', () => {
+  test('只打一个正式包，带 seeds 交来的插件包（需求 0268），不默认空壳', () => {
     const lines = (stepNamed('build', '打包并签名').run ?? '').trim().split('\n');
     expect(lines).toEqual([
-      'pnpm package:app --out "$RUNNER_TEMP/app" --result "$RUNNER_TEMP/app/result.json"',
+      'pnpm package:app --seeds "$RUNNER_TEMP/seeds" --out "$RUNNER_TEMP/app" --result "$RUNNER_TEMP/app/result.json"',
     ]);
   });
 });
@@ -232,10 +235,13 @@ describe('发布开关', () => {
     expect(elsewhere.join('')).not.toContain('OA_PUBLISH_ENABLED');
   });
 
-  test('只有 plan 判定要发时才构建；开关开着才发布软件', () => {
-    expect(job('build').if).toBe("needs.plan.outputs.app-decision == 'publish'");
+  test('只有 plan 判定要发、种子定好了才构建；构建成了、开关开着才发布软件；上游有跳过的也不被一起跳过（需求 0268）', () => {
+    expect(job('build').needs).toEqual(['plan', 'seeds']);
+    expect(job('build').if).toBe(
+      "!cancelled() && needs.plan.outputs.app-decision == 'publish' && needs.seeds.result == 'success'",
+    );
     expect(job('publish').if).toBe(
-      "needs.plan.outputs.app-decision == 'publish' && needs.plan.outputs.is-publishing == 'true'",
+      "!cancelled() && needs.build.result == 'success' && needs.plan.outputs.is-publishing == 'true'",
     );
     expect(job('publish').environment).toBeUndefined();
   });
@@ -440,6 +446,7 @@ describe('插件（需求 0247）', () => {
     for (const [name, step] of [
       ['build-plugin', '核构建产物'],
       ['sign-plugin', '核插件包'],
+      ['seeds', '定安装包带的插件'],
       ['publish-plugins', '发布插件'],
     ] as const) {
       expect(stepNamed(name, step).env?.[PIPELINE_ENV.planSha256]).toBe(planHash);
@@ -481,5 +488,36 @@ describe('插件（需求 0247）', () => {
     });
     const download = job('publish-plugins').steps.find((step) => step.with?.pattern !== undefined);
     expect(download?.with?.pattern).toBe(pluginArtifactNameOf('*'));
+  });
+});
+
+describe('安装包带的插件包（需求 0268）', () => {
+  test('seeds 等签名 job 跑完（没插件要发时它被跳过也照样跑），只在要发软件时跑', () => {
+    expect(job('seeds').needs).toEqual(['plan', 'sign-plugin']);
+    expect(job('seeds').if).toBe(
+      "!cancelled() && needs.plan.result == 'success' && needs.plan.outputs.app-decision == 'publish'",
+    );
+    expect(job('seeds')['runs-on']).toBe('ubuntu-24.04');
+  });
+
+  test('seeds 下 plan 和全部签好的插件，定好、签好以后传成 seeds，build 打包前下它', () => {
+    const downloads = job('seeds')
+      .steps.filter((step) => step.uses?.startsWith('actions/download-artifact@') === true)
+      .map((step) => step.with?.name ?? step.with?.pattern);
+    expect(downloads).toEqual(['plan', pluginArtifactNameOf('*')]);
+    expect(stepNamed('seeds', '定安装包带的插件')).toMatchObject({
+      run: 'pnpm release:seeds --plan "$RUNNER_TEMP/plan/plan.json" --signed "$RUNNER_TEMP/signed" --out "$RUNNER_TEMP/seeds"',
+      env: {
+        GH_TOKEN: '${{ github.token }}',
+        [PIPELINE_ENV.planSha256]: '${{ needs.plan.outputs.plan-sha256 }}',
+        [SIGNING_SECRETS.indexKey]: `\${{ secrets.${SIGNING_SECRETS.indexKey} }}`,
+      },
+    });
+    const upload = job('seeds').steps.find(
+      (step) => step.uses?.startsWith('actions/upload-artifact@') === true,
+    );
+    expect(upload?.with).toMatchObject({ name: 'seeds', path: '${{ runner.temp }}/seeds' });
+    const names = job('build').steps.map((step) => step.with?.name ?? step.name);
+    expect(names.indexOf('seeds')).toBeLessThan(names.indexOf('打包并签名'));
   });
 });

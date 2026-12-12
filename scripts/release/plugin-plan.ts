@@ -3,9 +3,10 @@
  * 「要不要构建」——路径规则和锁文件规则算出来的版本号，跟这个插件已发布的 release 过同一个版本门禁。指纹要构建才算得出，
  * 在每个插件自己的构建 job 里跟这里给的上一次的指纹比，见 `plugin-release.ts`。
  */
+import { join } from 'node:path';
 import { isPluginId, productManifestSchema } from '@openatelier/protocol';
 import { compareVersions, fullVersionOf, z } from '@openatelier/sdk';
-import { listRepositoryPlugins } from '../plugins/plugin-directory.ts';
+import { listRepositoryPlugins, readSourceManifest } from '../plugins/plugin-directory.ts';
 import { pluginReleaseUnitOf } from '../plugins/plugin-units.ts';
 import type { GitHubRelease, ReleaseStore } from './github-releases.ts';
 import {
@@ -122,4 +123,36 @@ export async function planPlugins(input: {
     };
   }
   return plans;
+}
+
+// 源清单原样读出来，只看这两项；别的由打包检查核
+const uiSystemPluginSchema = z.looseObject({
+  kind: z.string().optional(),
+  uiRole: z.string().optional(),
+});
+
+function isUiSystemPlugin(repository: string, root: string): boolean {
+  const parsed = uiSystemPluginSchema.safeParse(readSourceManifest(join(repository, root)));
+  return parsed.success && parsed.data.kind === 'system' && parsed.data.uiRole !== undefined;
+}
+
+/**
+ * 这次要进安装包的插件（需求 0268）：仓库 `plugins/` 下源清单写了 `uiRole` 的系统插件，不手写名单。哪一版由 `seeds` 作业定
+ * （构建以后才知道「不用发」），这里只给 id。
+ * @throws 有带 `uiRole` 的系统插件还没打起点标签（`plans` 里没有它）时：它进不了安装包，软件就少一块界面
+ */
+export function planSeeds(
+  repository: string,
+  plans: Readonly<Record<string, PluginPlan>>,
+): string[] {
+  const ids = listRepositoryPlugins(repository)
+    .filter((plugin) => isUiSystemPlugin(repository, plugin.root))
+    .map((plugin) => plugin.id);
+  const unstarted = ids.filter((id) => plans[id] === undefined);
+  if (unstarted.length > 0) {
+    throw new Error(
+      `${unstarted.join('、')} 带 uiRole、要进安装包，还没有起点标签：先打 major/<id>@<n>`,
+    );
+  }
+  return ids;
 }

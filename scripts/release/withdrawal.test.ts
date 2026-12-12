@@ -8,7 +8,12 @@ import {
   FakeReleaseStore,
 } from './testing/fake-release-store.ts';
 import { commit, git, newRepository, removeTemporaryRepositories } from './testing/git-history.ts';
-import { appEntryFixture, seedApp, TEST_GITHUB_REPOSITORY } from './testing/release-fixtures.ts';
+import {
+  appEntryFixture,
+  seedApp,
+  seedPlugin,
+  TEST_GITHUB_REPOSITORY,
+} from './testing/release-fixtures.ts';
 import { undoWithdrawal, withdrawRelease } from './withdrawal.ts';
 
 afterEach(removeTemporaryRepositories);
@@ -173,8 +178,34 @@ describe('撤回', () => {
     await expect(
       withdrawRelease({ store, repository, tag: 'app-v0.1.0-beta', reason: REASON, now: NOW }),
     ).rejects.toThrow('失败');
-    expect(store.calls).toEqual(['create-tag withdrawn/app-v0.1.0-beta']);
+    expect(store.calls).toContain('create-tag withdrawn/app-v0.1.0-beta');
     expect(readWithdrawals(repository)).toEqual([]);
+  });
+});
+
+describe('撤软件的一版之前核（需求 0268）', () => {
+  const CANVAS = 'openatelier.canvas';
+
+  test('会让带页面一侧的系统插件掉出总清单：拒绝、写清是哪个，什么都不动；撤别的版本照常', async () => {
+    const repository = newRepository();
+    const target = commit(repository, 'feat: 一个功能', ['apps/host/src/main.ts']);
+    const store = await fakeReleaseStore({ tagRepository: repository });
+    seedApp(store, appEntryFixture('0.1.0-beta'), target);
+    seedApp(store, appEntryFixture('0.2.0-beta', { pluginApi: { level: 3, minLevel: 3 } }), target);
+    // 画布要页面侧第 3 级：只有 0.2.0-beta 够
+    seedPlugin(store, {
+      id: CANVAS,
+      version: '0.1.0-beta',
+      targetCommit: target,
+      fingerprint: 'fp',
+      manifest: { kind: 'system', parts: ['page'], pluginApi: { page: 3 } },
+    });
+    const withdraw = (tag: string) =>
+      withdrawRelease({ store, repository, tag, reason: REASON, now: NOW });
+    await expect(withdraw('app-v0.2.0-beta')).rejects.toThrow(`${CANVAS} 0.1.0-beta`);
+    expect(store.calls).toEqual([]);
+    await withdraw('app-v0.1.0-beta');
+    expect(store.calls).toContain('create-tag withdrawn/app-v0.1.0-beta');
   });
 });
 

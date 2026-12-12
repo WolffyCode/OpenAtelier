@@ -67,10 +67,17 @@ export function seedPlugin(
     readonly targetCommit: string;
     readonly fingerprint: string;
     readonly hasManifest?: boolean;
+    /** 盖在测试产物清单上的（种类、几部分、接口级别这些）。 */
+    readonly manifest?: Readonly<Record<string, unknown>>;
   },
 ): void {
   const { id, version } = plugin;
-  const manifest = testProductManifestOf({ id, version, fingerprint: plugin.fingerprint });
+  const manifest = testProductManifestOf({
+    ...plugin.manifest,
+    id,
+    version,
+    fingerprint: plugin.fingerprint,
+  });
   store.seed({
     tag: pluginTagOf(id, version),
     targetCommit: plugin.targetCommit,

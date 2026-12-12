@@ -37,6 +37,7 @@ const plan: ReleasePlan = {
     changes: [{ version: '0.3.1-beta', title: 'fix: 卡窄时先截次要的', commit: '1a2b3c4d' }],
   },
   plugins: {},
+  seeds: [],
   index: 'rebuild',
 };
 

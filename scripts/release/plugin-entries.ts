@@ -175,18 +175,26 @@ function isLevelSupported(range: PluginApiRange | undefined, level: number | und
 }
 
 /**
- * 两边接口级别都够的最早一版软件（设计第 8.4 节）：要 `page` 的看 `pluginApi`，要 `host` 的看 `hostPluginApi`。0249 以前发的
- * 软件版本没有 `hostPluginApi`，按字段在不在直接算出来就是装不了要 `host` 的插件。都不够是 undefined。
+ * 软件这一版两边的接口级别够不够插件用（设计第 8.4 节）：要 `page` 的看 `pluginApi`，要 `host` 的看 `hostPluginApi`。0249 以前
+ * 发的软件版本没有 `hostPluginApi`，按字段在不在直接算出来就是装不了要 `host` 的插件。算 `minApp`、挑进安装包的插件版本（需求
+ * 0268）都用它。
  */
+export function supportsPluginApi(
+  app: Pick<AppEntry, 'pluginApi' | 'hostPluginApi'>,
+  pluginApi: ProductManifest['pluginApi'],
+): boolean {
+  return (
+    isLevelSupported(app.pluginApi, pluginApi.page) &&
+    isLevelSupported(app.hostPluginApi, pluginApi.host)
+  );
+}
+
+/** 两边接口级别都够的最早一版软件；都不够是 undefined。 */
 function minAppOf(
   pluginApi: ProductManifest['pluginApi'],
   appsOldestFirst: readonly AppEntry[],
 ): string | undefined {
-  return appsOldestFirst.find(
-    (app) =>
-      isLevelSupported(app.pluginApi, pluginApi.page) &&
-      isLevelSupported(app.hostPluginApi, pluginApi.host),
-  )?.version;
+  return appsOldestFirst.find((app) => supportsPluginApi(app, pluginApi))?.version;
 }
 
 interface ListedCandidate extends PluginCandidate {

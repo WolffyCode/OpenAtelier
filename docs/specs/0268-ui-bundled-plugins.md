@@ -124,6 +124,7 @@ plan ──┬──────────────────────
   - 每个种子：这次签了包（`signed-plugin-<id>` 里有包）就用它；「不用发」或者这次不构建，取总清单里没撤回的最新版（`readPublishedPlugins`），下载、按 GitHub 附件的 `digest` 核 sha256；再核它的接口级别落在这版软件的范围里，不兼容就失败，不悄悄退到更旧的。`plan` 判了 `build`、却没有它的签名产物（签名作业挂了），失败。
   - 写 `seeds.json`、签成 `seeds.sig`，跟包一起传成产物 `seeds`。
 - **`build`**：`needs: [plan, seeds]`，`if: ${{ !cancelled() && needs.plan.outputs.app-decision == 'publish' && needs.seeds.result == 'success' }}`（不加 `!cancelled()`，上游有跳过的就会把它一起跳过）。下载 `seeds` 产物，`package:app --seeds <目录>`。别的插件签名失败只挡那个插件，不挡软件；种子插件签名失败才挡。
+- **`publish`**：`if` 改成 `!cancelled() && needs.build.result == 'success' && needs.plan.outputs.is-publishing == 'true'`。`build` 的上游有跳过的（没插件要发时 `sign-plugin`），不写 `!cancelled()` 它会被一起跳过，软件就发不出去。
 - `publish-beta.test.ts` 钉着结构，一起改。
 
 ### 撤回
