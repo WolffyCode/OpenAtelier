@@ -36,7 +36,7 @@ export interface OverlayState {
    * 中间出来。只在动画开始那一刻读。齿轮插进侧边栏时改走侧边栏（需求 0275）。
    */
   readonly settingsEntryBox: PixelRect | null;
-  // 写成函数属性而不是方法：组件用 useOverlays((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
+  // 写成函数属性而不是方法：弹层服务的实现、内核的弹层组件单独取出来调，方法签名会被当成要绑 this
   readonly openMenu: (menu: MenuRequest) => void;
   readonly closeMenu: () => void;
   readonly askToConfirm: (request: ConfirmRequest) => void;
