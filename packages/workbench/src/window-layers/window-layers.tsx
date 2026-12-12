@@ -1,21 +1,7 @@
 import type { LayerOccupant } from '@openatelier/client-core';
 import type { LayerId } from '@openatelier/sdk';
-import {
-  RenderErrorBoundary,
-  shortcutsContract,
-  useKeyboardSettings,
-  type CollectScopes,
-} from '@openatelier/ui';
-import {
-  isValidElement,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
-import { coveredCanvasScope } from '../shortcuts/covered-canvas.ts';
-import { useShellService } from '../shell-service.ts';
+import { RenderErrorBoundary } from '@openatelier/ui';
+import { isValidElement, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { useWorkbench } from '../workbench-context.ts';
 
 // React 画得了的：元素、字、数，或者什么都不画
@@ -66,22 +52,12 @@ export function WindowLayer(props: { readonly layer: LayerId }): ReactNode {
 }
 
 /**
- * 整窗面板层有人时（需求 0265）：画布的键在最外面截下、不做事（同设置开着时）；面板撤掉、画布层去掉 `inert` 的那次提交以后，
- * 焦点还给挂面板之前的元素。回面板层有没有人，画布层按它设 `inert`。
+ * 整窗面板层有人时（需求 0265）：面板撤掉、画布层去掉 `inert` 的那次提交以后，焦点还给挂面板之前的元素。回面板层有没有人，
+ * 画布层按它设 `inert`。画布的键在最外面截下那一层由内核的按键分发看面板层有没有人自己加（需求 0283）。
  */
 export function usePanelLayer(): boolean {
   const { runtime } = useWorkbench();
   const isPanelShown = useLayerOccupant('panel') !== undefined;
-  const shortcuts = useShellService(shortcutsContract);
-  const { overrides } = useKeyboardSettings();
-  const collect = useCallback<CollectScopes>(
-    () => [coveredCanvasScope(shortcuts, overrides)],
-    [shortcuts, overrides],
-  );
-  useEffect(
-    () => (isPanelShown ? shortcuts.setPageScopes(collect) : undefined),
-    [shortcuts, collect, isPanelShown],
-  );
   useLayoutEffect(() => {
     if (!isPanelShown) {
       runtime.windowLayers.returnFocus();

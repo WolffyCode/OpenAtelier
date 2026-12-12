@@ -2,14 +2,14 @@ import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
 import { SettingsNotice, Switch, useModelState, type ViewProps } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
 import { pluginDetailOf, type PluginDetailView as Detail } from '../models/plugin-detail.ts';
-import type { pluginDetailModel } from '../models/plugins.ts';
+import type { pluginDetailModelOf } from '../models/plugins.ts';
 import { DisableImpactBlock, PluginIcon } from './plugin-card.tsx';
 import { CapabilityList, TrustLines } from './plugin-confirm.tsx';
 import { NoticeLines } from './plugins-list-view.tsx';
 import { rowKey, usePluginText } from './plugin-text.ts';
 import styles from './plugins-view.module.css';
 
-type DetailHandle = ModelHandleOf<typeof pluginDetailModel>;
+type DetailHandle = ModelHandleOf<ReturnType<typeof pluginDetailModelOf>>;
 type Text = ReturnType<typeof usePluginText>;
 type RequirementLine = Detail['requirements']['lines'][number];
 type ContributeLine = Detail['contributes'][number];

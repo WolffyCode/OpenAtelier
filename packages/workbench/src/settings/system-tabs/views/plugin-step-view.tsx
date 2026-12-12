@@ -2,12 +2,12 @@ import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
 import { SettingsNotice, useModelState, type ViewProps } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { stepViewOf, type StepPrimary, type StepView } from '../models/plugin-steps.ts';
-import type { PluginStepState, pluginStepModel } from '../models/plugins.ts';
+import type { PluginStepState, pluginStepModelOf } from '../models/plugins.ts';
 import { ConfirmCardView, confirmLabelOf } from './plugin-confirm.tsx';
 import { usePluginText } from './plugin-text.ts';
 import styles from './plugins-view.module.css';
 
-type StepHandle = ModelHandleOf<typeof pluginStepModel>;
+type StepHandle = ModelHandleOf<ReturnType<typeof pluginStepModelOf>>;
 type Text = ReturnType<typeof usePluginText>;
 
 const PLAIN_BUTTON = 'button';

@@ -1,4 +1,4 @@
-import { formatMessage } from '@openatelier/sdk';
+import { formatMessage, safeModeContract } from '@openatelier/sdk';
 import {
   Icon,
   joinClassNames,
@@ -7,9 +7,11 @@ import {
   withShortcutLabel,
   useShellShortcutLabel,
   SHELL_ICON,
+  closeSettingsIfOpen,
   settingsEntryContract,
   useIsSettingsOpen,
   useSettingsEntryBadge,
+  toggleSettingsOrSafeMode,
 } from '@openatelier/ui';
 import type { ReactNode, Ref } from 'react';
 import { CanvasTile } from '../canvases/canvas-tile.tsx';
@@ -87,7 +89,7 @@ export function IslandBackButton(): ReactNode {
       className={joinClassNames(styles.item, styles.canvasButton)}
       aria-label={label}
       title={withShortcutLabel(label, ESCAPE_LABEL)}
-      onClick={() => settings.close()}
+      onClick={() => closeSettingsIfOpen(settings)}
     >
       <Icon name={BACK_ICON} size={ICON_SIZE} variant={SHELL_ICON} />
       {active === undefined ? (
@@ -105,10 +107,11 @@ export function IslandBackButton(): ReactNode {
 /** 浮岛最右边的齿轮（需求 0196）：点了打开设置、再点回来；设置开着时亮着（底变项目蓝、转 90°）。 */
 export function IslandGearButton(props: { readonly buttonRef: Ref<HTMLButtonElement> }): ReactNode {
   const settings = useShellService(settingsEntryContract);
+  const safeMode = useShellService(safeModeContract);
   const text = useText(messages);
-  const isOpen = useIsSettingsOpen(useShellService(settingsEntryContract));
+  const isOpen = useIsSettingsOpen(settings);
   // 系统页签有角标时齿轮右上角出一个小点，有红点时是红的（需求 0235）
-  const badge = useSettingsEntryBadge(useShellService(settingsEntryContract));
+  const badge = useSettingsEntryBadge(settings);
   const title = withShortcutLabel(
     text.settings,
     useShellShortcutLabel(KERNEL_COMMANDS.openSettings),
@@ -122,7 +125,8 @@ export function IslandGearButton(props: { readonly buttonRef: Ref<HTMLButtonElem
       aria-current={isOpen}
       title={title}
       data-island-gear
-      onClick={() => settings.toggle()}
+      // 设置入口不在时开安全模式页，跟 ⌘, 一样（0283 审核 M1）
+      onClick={() => toggleSettingsOrSafeMode(settings, safeMode, { isFromKeyboard: false })}
     >
       <Icon name={SETTINGS_ICON} size={ICON_SIZE} variant={SHELL_ICON} />
       {badge === null ? null : <span className={styles.hintDot} data-settings-badge={badge} />}

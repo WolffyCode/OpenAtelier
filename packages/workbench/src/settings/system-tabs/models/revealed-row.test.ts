@@ -1,10 +1,11 @@
 import type { z } from '@openatelier/sdk';
 import { createMemoryConfig, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
-import { appearanceModel } from './appearance.ts';
+import { appearanceModelOf } from './appearance.ts';
 import { createGeneralModel } from './general.ts';
 import { NOTHING_REVEALED, revealCountOf, revealRow } from './revealed-row.ts';
 import { createShortcutGroupModel } from './shortcuts.ts';
+import { stubLinks } from './testing.ts';
 
 describe('要露出来的那一行（需求 0048）', () => {
   test('提示里写了哪一行就记下它；同一行再来一次，次数接着加，界面才会再亮一下', () => {
@@ -26,13 +27,15 @@ describe('要露出来的那一行（需求 0048）', () => {
 const APP = { version: '1.2.0-release', api: 1 } as const;
 const MISSING_OWNER = {};
 
+const LINKS = stubLinks();
+
 /** 四个能被打开到的模型：`target` 是外壳交来的这张卡的 params，`wrongTargets` 是少了字段、类型不对的。 */
 const REVEALABLE = [
   { name: '通用', model: createGeneralModel(APP), target: {}, wrongTargets: [] },
-  { name: '外观', model: appearanceModel, target: {}, wrongTargets: [] },
+  { name: '外观', model: appearanceModelOf(LINKS.appearance), target: {}, wrongTargets: [] },
   {
     name: '一处的快捷键',
-    model: createShortcutGroupModel('mac'),
+    model: createShortcutGroupModel('mac', LINKS.shortcuts),
     target: { owner: 'shell' },
     wrongTargets: [MISSING_OWNER, { owner: 1 }],
   },
@@ -66,7 +69,7 @@ describe('reveal 的入参（需求 0117）', () => {
   );
 
   test('target 的静态类型就是这张卡的 params：写错了编译不过，不用等到运行时', () => {
-    const groupReveal = createShortcutGroupModel('mac').commands.reveal.input;
+    const groupReveal = createShortcutGroupModel('mac', LINKS.shortcuts).commands.reveal.input;
     // @ts-expect-error 一处的快捷键的 target 是 { owner: string }
     const wrongTarget: z.input<typeof groupReveal> = { target: { notOwner: 1 }, hints: null };
     expect(groupReveal.safeParse(wrongTarget).success).toBe(false);

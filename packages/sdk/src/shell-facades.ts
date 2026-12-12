@@ -1,0 +1,91 @@
+// 内核页面侧两个门面的接口（需求 0283）：插件表和市场、外观。模型也要用（设置的模型、以后插件的模型都按不带 DOM 的 core 编），
+// 所以接口放 sdk，不放 ui
+import {
+  shellAppearanceRules,
+  shellPluginMarketRules,
+  shellSafeModeRules,
+  type ConfirmCard,
+  type HostId,
+  type PluginList,
+  type pluginsContract,
+  type RpcInput,
+  type RpcOutput,
+} from '@openatelier/protocol';
+import type { ResolvedAppearance } from './appearance.ts';
+import type { ThemeDefinition } from './theme.ts';
+import { pageContractOf } from './page-contract.ts';
+import type { WithHost } from './hosts.ts';
+
+type Methods = typeof pluginsContract.methods;
+
+/**
+ * `openatelier.shell/plugins` 的方法里，页面上「界面插件」页和安全模式页用的（不含只给页面内核的 `activate`、`reportPageStart`）。
+ * 插件表门面按它转发。
+ */
+export type PluginMarketMethod = Exclude<keyof Methods, 'activate' | 'reportPageStart'>;
+
+/**
+ * 页面这一侧看到的本机 host 的插件市场：`hostId` 是跟着的那台（还没连上是 null），`list` 是插件列表（还没收到开场是
+ * undefined），`cards` 是等确认的确认卡。是页面上拼出来的样子，不是线上的格式，所以跟门面放在一起（0283 审核 S4）。
+ */
+export interface PluginMarketView {
+  readonly hostId: HostId | null;
+  readonly list: PluginList | undefined;
+  readonly cards: readonly ConfirmCard[];
+}
+
+/** 还没连上本机 host 时的插件市场：没有列表、没有确认卡。 */
+export const PLUGIN_MARKET_NOT_CONNECTED: PluginMarketView = {
+  hostId: null,
+  list: undefined,
+  cards: [],
+};
+
+/**
+ * 内核的插件表和市场 `openatelier.shell/plugin-market`（需求 0283）：跟着本机 host 的插件列表和确认卡，往它发装、更新、退回、
+ * 停用这些操作。设置的「界面插件」页和安全模式页都经它，只有一份。
+ */
+export interface PluginMarketApi {
+  /** 此刻的样子；没变时是同一个对象。 */
+  view(): PluginMarketView;
+  /** 变了就通知；回取消的函数。 */
+  subscribe(listener: () => void): () => void;
+  /**
+   * 调本机 host 上 `openatelier.shell/plugins` 的一个方法；契约写了要亲手点的，不在点击、按键里就不发。
+   * @throws {@link RemoteError}：还没连上（`UNAVAILABLE`）；要亲手点却不在点击里（`PERMISSION_DENIED`）；host 回的错误
+   */
+  call<Name extends PluginMarketMethod>(
+    method: Name,
+    input: WithHost<RpcInput<Methods[Name]>>,
+  ): Promise<RpcOutput<Methods[Name]>>;
+}
+
+/** 插件表和市场的契约。 */
+export const pluginMarketContract = pageContractOf<PluginMarketApi>(shellPluginMarketRules);
+
+/** 内核的外观 `openatelier.shell/appearance`（需求 0283）：登记着的主题、现在的外观（设置的「外观」页和搜索用）。 */
+export interface AppearanceApi {
+  /** 登记着的主题，按登记先后。 */
+  themes(): readonly ThemeDefinition[];
+  /** 现在的外观；没变时是同一个对象。 */
+  current(): ResolvedAppearance;
+  /** 主题表、外观哪个变了都通知；回取消的函数。 */
+  subscribe(listener: () => void): () => void;
+}
+
+/** 外观的契约。 */
+export const appearanceContract = pageContractOf<AppearanceApi>(shellAppearanceRules);
+
+/** 为什么开安全模式页：先只有「设置入口不在」（没人担设置，或者担设置的插件没起来）。 */
+export type SafeModeOpenReason = 'settings-missing';
+
+/**
+ * 内核的安全模式页 `openatelier.shell/safe-mode`（需求 0283）：设置入口不在时，要经设置做的事改开它。页还是内核画、内核管的，这里
+ * 只能开。
+ */
+export interface SafeModeApi {
+  open(reason: SafeModeOpenReason): void;
+}
+
+/** 安全模式页的契约。 */
+export const safeModeContract = pageContractOf<SafeModeApi>(shellSafeModeRules);

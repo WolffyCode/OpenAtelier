@@ -1,5 +1,15 @@
-import type { WorkbenchRuntime } from '@openatelier/client-core';
-import type { PlatformCapabilities, PluginPrefs } from '@openatelier/sdk';
+import {
+  appearanceFacadeOf,
+  pluginMarketFacadeOf,
+  type WorkbenchRuntime,
+} from '@openatelier/client-core';
+import {
+  appearanceContract,
+  pluginMarketContract,
+  safeModeContract,
+  type PlatformCapabilities,
+  type PluginPrefs,
+} from '@openatelier/sdk';
 import {
   avoidContract,
   componentsContract,
@@ -34,7 +44,12 @@ import {
 } from './overlay/overlay-store.ts';
 import { storageServiceOf } from './persistence/storage-service.ts';
 import { readPrefs, SHELL_PREFS_OWNER, ShellPrefsContext } from './prefs.ts';
-import { safeModeControlOf, type SafeModeControl } from './safe-mode/safe-mode-control.ts';
+import {
+  safeModeControlOf,
+  safeModeServiceOf,
+  type SafeModeControl,
+  type SafeModeServiceParts,
+} from './safe-mode/safe-mode-control.ts';
 import {
   createSafeModeStore,
   SafeModeStoreContext,
@@ -42,6 +57,7 @@ import {
 } from './safe-mode/safe-mode-store.ts';
 import { SETTINGS_COMMANDS } from './settings/settings-commands.ts';
 import { settingsEntryOf } from './settings/settings-entry-of.ts';
+import type { SystemSettingsLinks } from './settings/system-tabs/index.ts';
 import { SettingsRuntimeContext } from './settings/settings-runtime.ts';
 import {
   createSettingsUiStore,
@@ -105,6 +121,14 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
     notificationsOf(overlaysApi, (message, error) => runtime.reportError(message, error)),
   );
   shellServices.provide(windowContract, windowServiceOf());
+  shellServices.provide(
+    pluginMarketContract,
+    pluginMarketFacadeOf(() => runtime.pluginMarket()),
+  );
+  shellServices.provide(
+    appearanceContract,
+    appearanceFacadeOf(runtime.themes, () => runtime.appearance()),
+  );
   registerShellCommands(runtime);
   const settings = createSettingsUiStore();
   shellServices.provide(settingsEntryContract, settingsEntryOf(runtime, settings));
@@ -117,6 +141,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   );
   const canvas = createCanvasUiStore({ isMinimapShown: readMinimapShown(prefs) });
   const safeMode = createSafeModeStore();
+  shellServices.provide(safeModeContract, safeModeServiceOf(safeModePartsOf(runtime, safeMode)));
   return { stores: { overlays, island, canvas, settings, safeMode }, prefs, pageScopes };
 }
 
@@ -140,9 +165,33 @@ function workbenchShellOf(runtime: WorkbenchRuntime): WorkbenchShell {
  */
 export function safeModeOf(runtime: WorkbenchRuntime): SafeModeControl {
   const { stores } = workbenchShellOf(runtime);
-  return safeModeControlOf(stores.safeMode, () =>
-    runtime.shellServices.kernelFacade(settingsEntryContract),
-  );
+  return safeModeControlOf(safeModePartsOf(runtime, stores.safeMode));
+}
+
+/** 安全模式页服务和页面入口共用的：这一份页的状态、内核拿到的设置入口门面、工作台的日志。 */
+function safeModePartsOf(
+  runtime: WorkbenchRuntime,
+  safeMode: StoreApi<SafeModeState>,
+): SafeModeServiceParts {
+  return {
+    safeMode,
+    settingsEntry: () => runtime.shellServices.kernelFacade(settingsEntryContract),
+    reportError: (message, error) => runtime.reportError(message, error),
+  };
+}
+
+/**
+ * 设置要的内核门面（需求 0283）：插件表和市场、外观、命令和键。先把这个运行时的壳子装好（门面在装壳子时挂上），再交出来；设置变成
+ * 插件以后（0269）它自己 `ctx.services.use` 拿，这里就删。
+ */
+export function systemSettingsLinksOf(runtime: WorkbenchRuntime): SystemSettingsLinks {
+  workbenchShellOf(runtime);
+  const { shellServices } = runtime;
+  return {
+    pluginMarket: shellServices.kernelFacade(pluginMarketContract),
+    appearance: shellServices.kernelFacade(appearanceContract),
+    shortcuts: shellServices.kernelFacade(shortcutsContract),
+  };
 }
 
 /** 把运行时、平台能力、本机偏好和界面状态按主人交给下面。 */

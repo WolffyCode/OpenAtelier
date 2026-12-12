@@ -15,6 +15,7 @@ import {
   type ResolvedAppearance,
   type ThemeDefinition,
   revealCommandOf,
+  type AppearanceApi,
 } from '@openatelier/sdk';
 import {
   NOTHING_REVEALED,
@@ -144,12 +145,15 @@ interface AppearanceTabState {
   readonly failure: SaveFailure | null;
 }
 
-function currentIn(ctx: Context): Omit<AppearanceTabState, 'revealed' | 'failure'> {
+function currentIn(
+  ctx: Context,
+  appearance: AppearanceApi,
+): Omit<AppearanceTabState, 'revealed' | 'failure'> {
   return {
     values: ctx.config.get(appearanceConfig),
     problems: ctx.config.problems(appearanceConfig),
-    tiles: themeTilesOf(ctx.themes.list()),
-    appearance: ctx.appearance.current(),
+    tiles: themeTilesOf(appearance.themes()),
+    appearance: appearance.current(),
   };
 }
 
@@ -190,54 +194,54 @@ const APPEARANCE_COMMANDS = {
 } as const;
 
 /** 「外观」的模型（需求 0104）：读写外观配置，跟着登记的主题和正在用的外观变。 */
-export const appearanceModel = defineModel({
-  type: 'openatelier.settings/appearance',
-  params: appearanceParams,
-  commands: APPEARANCE_COMMANDS,
-  create(ctx: Context, _params: Record<string, never>) {
-    const state: AppearanceTabState = {
-      ...currentIn(ctx),
-      revealed: NOTHING_REVEALED,
-      failure: null,
-    };
-    const save = configSaver(ctx, appearanceConfig, APPEARANCE_TAB_NAME);
-    return {
-      state,
-      commands: {
-        reveal: ({ hints }, { getState, setState }) => {
-          const revealed = revealRow(getState().revealed, hints);
-          setState({ ...getState(), revealed });
+/** 「外观」的模型；主题表和现在的外观经内核的外观门面拿（需求 0283，装的时候交进来）。 */
+export function appearanceModelOf(appearance: AppearanceApi) {
+  return defineModel({
+    type: 'openatelier.settings/appearance',
+    params: appearanceParams,
+    commands: APPEARANCE_COMMANDS,
+    create(ctx: Context, _params: Record<string, never>) {
+      const state: AppearanceTabState = {
+        ...currentIn(ctx, appearance),
+        revealed: NOTHING_REVEALED,
+        failure: null,
+      };
+      const save = configSaver(ctx, appearanceConfig, APPEARANCE_TAB_NAME);
+      return {
+        state,
+        commands: {
+          reveal: ({ hints }, { getState, setState }) => {
+            const revealed = revealRow(getState().revealed, hints);
+            setState({ ...getState(), revealed });
+          },
+          setTheme: async ({ theme }, { getState, setState }) => {
+            const failure = await save([changeOf('theme', theme, DEFAULT_VALUES.theme)]);
+            setState({ ...getState(), failure });
+          },
+          setFont: async ({ item, font }, { getState, setState }) => {
+            const failure = await save([changeOf(item, cleanFontName(font), DEFAULT_VALUES[item])]);
+            setState({ ...getState(), failure });
+          },
+          setFontSize: async ({ item, size }, { getState, setState }) => {
+            if (clampFontSize(item, size) !== size) {
+              throw new Error(`${item} 是 ${String(size)}，不在能设的范围里`);
+            }
+            const failure = await save([changeOf(item, size, DEFAULT_VALUES[item])]);
+            setState({ ...getState(), failure });
+          },
+          resetItems: async ({ items }, { getState, setState }) => {
+            const changes = items.map((item): ConfigChange => ({ op: 'remove', path: [item] }));
+            const failure = await save(changes);
+            setState({ ...getState(), failure });
+          },
         },
-        setTheme: async ({ theme }, { getState, setState }) => {
-          const failure = await save([changeOf('theme', theme, DEFAULT_VALUES.theme)]);
-          setState({ ...getState(), failure });
+        start: (self) => {
+          const update = (): void =>
+            self.setState({ ...self.getState(), ...currentIn(ctx, appearance) });
+          const stops = [ctx.config.watch(appearanceConfig, update), appearance.subscribe(update)];
+          stops.forEach((stop) => self.signal.onCancel(stop));
         },
-        setFont: async ({ item, font }, { getState, setState }) => {
-          const failure = await save([changeOf(item, cleanFontName(font), DEFAULT_VALUES[item])]);
-          setState({ ...getState(), failure });
-        },
-        setFontSize: async ({ item, size }, { getState, setState }) => {
-          if (clampFontSize(item, size) !== size) {
-            throw new Error(`${item} 是 ${String(size)}，不在能设的范围里`);
-          }
-          const failure = await save([changeOf(item, size, DEFAULT_VALUES[item])]);
-          setState({ ...getState(), failure });
-        },
-        resetItems: async ({ items }, { getState, setState }) => {
-          const changes = items.map((item): ConfigChange => ({ op: 'remove', path: [item] }));
-          const failure = await save(changes);
-          setState({ ...getState(), failure });
-        },
-      },
-      start: (self) => {
-        const update = (): void => self.setState({ ...self.getState(), ...currentIn(ctx) });
-        const stops = [
-          ctx.config.watch(appearanceConfig, update),
-          ctx.themes.subscribe(update),
-          ctx.appearance.watch(update),
-        ];
-        stops.forEach((stop) => self.signal.onCancel(stop));
-      },
-    };
-  },
-});
+      };
+    },
+  });
+}

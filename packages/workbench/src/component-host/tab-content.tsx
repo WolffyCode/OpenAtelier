@@ -1,6 +1,5 @@
 import { isWaitingContent, type TabContent, type WaitingContent } from '@openatelier/client-core';
-import type { PluginDiagnosticInfo } from '@openatelier/protocol';
-import { formatMessage, type TabId } from '@openatelier/sdk';
+import { formatMessage, safeModeContract, type TabId } from '@openatelier/sdk';
 import {
   Button,
   notificationsContract,
@@ -8,9 +7,11 @@ import {
   themeTokens,
   RenderErrorBoundary,
   ShortcutScopeProvider,
+  useDiagnosticText,
   useDisplayText,
   useText,
   webViewComponentOf,
+  withSettingsOrSafeMode,
   type ContentSituation,
 } from '@openatelier/ui';
 import { createElement, useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -50,18 +51,6 @@ function Notice(props: {
   );
 }
 
-const START_TIMEOUT_CODE = 'start-timeout';
-
-// 前端部分起不来时 host 那边记的诊断（需求 0250）：超时写几秒，import、apply 出错写原话，别的照码显示
-function diagnosticDetail(diagnostic: PluginDiagnosticInfo, timeoutTemplate: string): string {
-  const params = diagnostic.params ?? {};
-  if (diagnostic.code === START_TIMEOUT_CODE) {
-    return formatMessage(timeoutTemplate, { seconds: params['seconds'] ?? '' });
-  }
-  const message = params['message'];
-  return message === undefined ? diagnostic.code : String(message);
-}
-
 // 只写一句「<插件> 怎么了」的几种占位用哪句文案
 const PLUGIN_TITLES = {
   'plugin-starting': 'pluginStarting',
@@ -89,11 +78,14 @@ function NotInstalledNotice(props: { readonly content: NotInstalled }): ReactNod
   const text = useText(messages);
   const display = useDisplayText();
   const settingsEntry = useShellService(settingsEntryContract);
+  const safeMode = useShellService(safeModeContract);
   const { reportFailure } = useShellService(notificationsContract);
   const plugin = display(content.pluginName);
   const title = content.isUninstalled ? text.pluginNeededUninstalled : text.pluginNeeded;
   const install = (): void => {
-    settingsEntry.installPlugin(content.pluginId).catch(reportFailure);
+    withSettingsOrSafeMode(settingsEntry, safeMode, (entry) => {
+      entry.installPlugin(content.pluginId).catch(reportFailure);
+    });
   };
   return (
     <Notice title={formatMessage(title, { plugin })}>
@@ -106,15 +98,18 @@ function NotInstalledNotice(props: { readonly content: NotInstalled }): ReactNod
   );
 }
 
-// 「看详情」：打开到这个插件在「插件」页签里的详情
+// 「看详情」：打开到这个插件在「插件」页签里的详情；设置起不来时开安全模式页（0283 复审）
 function DetailsButton(props: { readonly pluginId: string }): ReactNode {
   const text = useText(messages);
   const settingsEntry = useShellService(settingsEntryContract);
+  const safeMode = useShellService(safeModeContract);
   const { reportFailure } = useShellService(notificationsContract);
   return (
     <Button
       onClick={() => {
-        settingsEntry.openPluginDetail(props.pluginId).catch(reportFailure);
+        withSettingsOrSafeMode(settingsEntry, safeMode, (entry) => {
+          entry.openPluginDetail(props.pluginId).catch(reportFailure);
+        });
       }}
     >
       {text.pluginDetails}
@@ -136,6 +131,7 @@ function WaitingNotice(props: { readonly content: WaitingContent }): ReactNode {
   const { content } = props;
   const text = useText(messages);
   const display = useDisplayText();
+  const diagnosticText = useDiagnosticText();
   if (content.status === 'missing-component') {
     return <Notice title={formatMessage(text.noProvider, { component: content.componentId })} />;
   }
@@ -154,7 +150,7 @@ function WaitingNotice(props: { readonly content: WaitingContent }): ReactNode {
     return (
       <Notice
         title={formatMessage(text.pluginFailed, { plugin })}
-        detail={diagnosticDetail(content.diagnostic, text.pluginStartTimeout)}
+        detail={diagnosticText(content.diagnostic)}
       />
     );
   }

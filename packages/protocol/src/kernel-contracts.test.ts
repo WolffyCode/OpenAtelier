@@ -11,7 +11,7 @@ function sideOf(name: string): string | undefined {
 }
 
 describe('内核契约表', () => {
-  test('主机侧五个照旧，页面侧的是 0264 开的四个、0273 加的四个', () => {
+  test('主机侧五个照旧，页面侧的是 0264 开的四个、0273 加的四个、0283 加的三个', () => {
     const hostSide = ['app-update', 'config', 'host', 'plugins', 'state'];
     const pageSide = [
       'overlays',
@@ -22,6 +22,9 @@ describe('内核契约表', () => {
       'storage',
       'notifications',
       'window',
+      'plugin-market',
+      'appearance',
+      'safe-mode',
     ];
     expect(hostSide.map(sideOf)).toEqual(hostSide.map(() => 'host'));
     expect(pageSide.map(sideOf)).toEqual(pageSide.map(() => 'page'));
@@ -35,6 +38,16 @@ describe('内核契约表', () => {
     ]);
     const pageSide = [...KERNEL_CONTRACTS.values()].filter(({ side }) => side === 'page');
     expect(pageSide.every(({ allow }) => allow?.join() === 'system')).toBe(true);
+  });
+
+  test('页面侧契约的方法不单独写「给谁用」：方法上的 allow 会盖掉契约的，只给系统插件就漏了（0283 审核 S5）', () => {
+    const pageSide = [...KERNEL_CONTRACTS.values()].filter(({ side }) => side === 'page');
+    const methodsWithAllow = pageSide.flatMap(({ name, methods }) =>
+      Object.entries(methods)
+        .filter(([, method]) => method.allow !== undefined)
+        .map(([methodName]) => `${name}.${methodName}`),
+    );
+    expect(methodsWithAllow).toEqual([]);
   });
 });
 

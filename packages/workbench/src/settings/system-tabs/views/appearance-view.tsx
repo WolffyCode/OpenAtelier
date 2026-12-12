@@ -29,7 +29,7 @@ import {
   hasProblemAt,
   isChangedItem,
   isFontNameItem,
-  type appearanceModel,
+  type appearanceModelOf,
   type AppearanceItem,
   type FontNameItem,
   type FontSizeItem,
@@ -46,7 +46,7 @@ import {
 import { FontSizeStepper } from './font-size-stepper.tsx';
 import { ThemeTiles } from './theme-tiles.tsx';
 
-type AppearanceHandle = ModelHandleOf<typeof appearanceModel>;
+type AppearanceHandle = ModelHandleOf<ReturnType<typeof appearanceModelOf>>;
 
 const RESET_ICON = 'undo';
 const RESET_ICON_SIZE = 13;

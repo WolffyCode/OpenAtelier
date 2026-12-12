@@ -4,6 +4,7 @@ import {
   useText,
   overlaysContract,
   notificationsContract,
+  closeSettingsIfOpen,
   settingsEntryContract,
 } from '@openatelier/ui';
 import { canvasMessages } from '../canvas/canvas-messages.ts';
@@ -57,14 +58,14 @@ export function useCanvasCommands(): CanvasCommands {
   return {
     // 设置开着时点画布、新建画布都是要回到画布（需求 0048）
     activate: (canvasId) => {
-      settings.close();
+      closeSettingsIfOpen(settings);
       if (canvasList.getState().activeCanvasId === canvasId) {
         return;
       }
       canvasList.dispatch('activateCanvas', { canvasId }).catch(reportFailure);
     },
     create: (look, onCreated) => {
-      settings.close();
+      closeSettingsIfOpen(settings);
       canvasList
         .dispatch('createCanvas', look)
         .then(({ canvasId }) => onCreated?.(canvasId), reportFailure);

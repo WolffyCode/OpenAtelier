@@ -56,3 +56,33 @@ test('面板层有人时画布整块 inert、焦点进面板；撤掉以后 iner
   expect(overlays.isCanvasCovered()).toBe(false);
   await expect.element(canvasButton).toHaveFocus();
 });
+
+/** 在窗口上发一个 ⌘1 的 keydown（切到第一张画布），返回它有没有被截下。 */
+function dispatchMetaOne(): boolean {
+  const event = new KeyboardEvent('keydown', {
+    key: '1',
+    code: 'Digit1',
+    metaKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+test('面板层有人时画布的键截下、不做事；撤掉以后照常（0283 审核 S2：内核按键分发自己加盖住画布那一层）', async () => {
+  const { runtime } = await renderWorkbench();
+  await runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
+  // 新建的那张成了当前画布
+  const [first, second] = runtime.canvasList.getState().canvases.map((canvas) => canvas.id);
+  const activeCanvas = () => runtime.canvasList.getState().activeCanvasId;
+  expect(activeCanvas()).toBe(second);
+  const unmount = runtime.windowLayers.mount('panel', OWNER, () => <PanelInput />);
+  await expect.element(page.getByRole('textbox', { name: INPUT_LABEL })).toBeVisible();
+  expect(dispatchMetaOne()).toBe(true);
+  expect(activeCanvas()).toBe(second);
+  unmount();
+  await expect.element(page.getByRole('textbox', { name: INPUT_LABEL })).not.toBeInTheDocument();
+  expect(dispatchMetaOne()).toBe(true);
+  await expect.poll(activeCanvas).toBe(first);
+});

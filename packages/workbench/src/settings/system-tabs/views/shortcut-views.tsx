@@ -32,13 +32,13 @@ import {
   keyLabelsOf,
   SHORTCUT_GROUP_KIND,
   type createShortcutGroupModel,
-  type shortcutOwnersModel,
+  type shortcutOwnersModelOf,
 } from '../models/shortcuts.ts';
 import { ConfigProblems } from './config-notices.tsx';
 import { ShortcutEditor } from './shortcut-editor.tsx';
 import styles from './settings-views.module.css';
 
-type OwnersHandle = ModelHandleOf<typeof shortcutOwnersModel>;
+type OwnersHandle = ModelHandleOf<ReturnType<typeof shortcutOwnersModelOf>>;
 type GroupHandle = ModelHandleOf<ReturnType<typeof createShortcutGroupModel>>;
 
 // 速查那张卡比这宽时排成块，窄的时候是列表（需求 0081）：只看它自己的宽度

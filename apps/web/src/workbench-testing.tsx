@@ -21,7 +21,7 @@ import {
   type TestPlugin,
 } from '@openatelier/testkit';
 import '@openatelier/ui/theme.css';
-import { installSystemSettings } from '@openatelier/workbench';
+import { installSystemSettings, systemSettingsLinksOf } from '@openatelier/workbench';
 import { createRoot } from 'react-dom/client';
 import { onTestFinished } from 'vitest';
 import { page } from 'vitest/browser';
@@ -83,7 +83,7 @@ export async function renderWithPlugins(setup: PluginsToRender): Promise<{
   });
   setup.services?.(root);
   // 跟真的入口一样，设置的系统页签由壳子在装插件之前登记（需求 0235）
-  await installSystemSettings(root, runtime.settingsTabs);
+  await installSystemSettings(root, runtime.settingsTabs, systemSettingsLinksOf(runtime));
   await installTestPlugins({ ...pages, host }, setup.plugins);
   const container = document.createElement('div');
   container.style.height = `${WINDOW.height}px`;

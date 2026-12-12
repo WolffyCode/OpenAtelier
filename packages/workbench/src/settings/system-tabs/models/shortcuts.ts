@@ -11,6 +11,7 @@ import {
   type SettingsSearchItem,
   type ShortcutGroup,
   revealCommandOf,
+  type ShortcutCatalog,
 } from '@openatelier/sdk';
 import {
   NOTHING_REVEALED,
@@ -62,34 +63,37 @@ export function shortcutSearchItems(
  * 「快捷键」起始那张卡：宽的时候是各处的速查，窄的时候是按所属分的列表（需求 0081）。右边正开着哪一处由外壳告诉
  * 视图，这里不记。
  */
-export const shortcutOwnersModel = defineModel({
-  type: 'openatelier.settings/shortcut-owners',
-  params: z.object({}),
-  commands: {
-    open: {
-      input: z.object({ owner: z.string(), row: z.string().optional() }),
-      output: z.void(),
-      describe: '在右边打开这一处的快捷键；给了 row 就让那一条亮一下',
-      visibility: 'internal',
-      risk: 'read',
+/** 「快捷键」速查的模型；命令和键经内核的命令登记表门面拿（需求 0283，装的时候交进来）。 */
+export function shortcutOwnersModelOf(shortcuts: Pick<ShortcutCatalog, 'list' | 'subscribe'>) {
+  return defineModel({
+    type: 'openatelier.settings/shortcut-owners',
+    params: z.object({}),
+    commands: {
+      open: {
+        input: z.object({ owner: z.string(), row: z.string().optional() }),
+        output: z.void(),
+        describe: '在右边打开这一处的快捷键；给了 row 就让那一条亮一下',
+        visibility: 'internal',
+        risk: 'read',
+      },
     },
-  },
-  create(ctx: Context, _params: Record<string, never>) {
-    return {
-      state: { groups: ctx.shortcuts.list() },
-      commands: {
-        open: async ({ owner, row }) => {
-          const hints = row === undefined ? {} : { hints: { row } };
-          await ctx.open.request({ kind: SHORTCUT_GROUP_KIND, target: { owner }, ...hints });
+    create(ctx: Context, _params: Record<string, never>) {
+      return {
+        state: { groups: shortcuts.list() },
+        commands: {
+          open: async ({ owner, row }) => {
+            const hints = row === undefined ? {} : { hints: { row } };
+            await ctx.open.request({ kind: SHORTCUT_GROUP_KIND, target: { owner }, ...hints });
+          },
         },
-      },
-      start: (self) => {
-        const update = (): void => self.setState({ groups: ctx.shortcuts.list() });
-        self.signal.onCancel(ctx.shortcuts.subscribe(update));
-      },
-    };
-  },
-});
+        start: (self) => {
+          const update = (): void => self.setState({ groups: shortcuts.list() });
+          self.signal.onCancel(shortcuts.subscribe(update));
+        },
+      };
+    },
+  });
+}
 
 /** 一处的全部快捷键；`group` 是 `null` 时这一处现在没有快捷键（插件卸掉了）。 */
 export interface ShortcutGroupState {
@@ -166,7 +170,10 @@ const shortcutGroupParams = z.object({ owner: z.string() });
  * 一处的全部快捷键排成表，点一条的键在它下面展开改（需求 0081）；`platform` 是这块键盘按哪个系统认，改的也是这个
  * 系统的那张表。
  */
-export function createShortcutGroupModel(platform: KeyboardPlatform) {
+export function createShortcutGroupModel(
+  platform: KeyboardPlatform,
+  shortcuts: Pick<ShortcutCatalog, 'list' | 'subscribe'>,
+) {
   return defineModel({
     type: SHORTCUT_GROUP_KIND,
     params: shortcutGroupParams,
@@ -176,9 +183,9 @@ export function createShortcutGroupModel(platform: KeyboardPlatform) {
     },
     identity: (state: ShortcutGroupState) => ({ owner: state.owner }),
     create(ctx: Context, { owner }: { owner: string }) {
-      const editor = new KeyEditor(ctx, platform);
+      const editor = new KeyEditor(ctx, platform, shortcuts);
       const listed = (): Pick<ShortcutGroupState, 'group' | 'problems'> => ({
-        group: ctx.shortcuts.list().find((group) => group.owner === owner) ?? null,
+        group: shortcuts.list().find((group) => group.owner === owner) ?? null,
         problems: ctx.config.problems(keybindingsConfig),
       });
       const state: ShortcutGroupState = {
@@ -206,7 +213,7 @@ export function createShortcutGroupModel(platform: KeyboardPlatform) {
               editing: editing === null || shown === null ? null : { ...editing, ...shown },
             });
           };
-          self.signal.onCancel(ctx.shortcuts.subscribe(update));
+          self.signal.onCancel(shortcuts.subscribe(update));
           self.signal.onCancel(ctx.config.watch(keybindingsConfig, update));
         },
       };

@@ -16,7 +16,7 @@ import {
 import { act } from 'react';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { appearanceModel } from '../models/appearance.ts';
+import { appearanceModelOf } from '../models/appearance.ts';
 import { AppearanceView } from './appearance-view.tsx';
 import { mountView, viewProps } from './view-testing.tsx';
 
@@ -33,11 +33,7 @@ const TOO_BIG: ConfigProblem = {
 async function showTab(systemKind: ThemeKind = 'dark') {
   const config = createMemoryConfig();
   const services = createTestAppearance({ config, systemKind });
-  const model = await createTestModel(
-    appearanceModel,
-    {},
-    { config, themes: services.themes, appearance: services.appearance },
-  );
+  const model = await createTestModel(appearanceModelOf(services.api), {}, { config });
   mountView(<AppearanceView {...viewProps(model, BOX)} />, { height: BOX.height });
   return { config, model, ...services };
 }

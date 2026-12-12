@@ -1,11 +1,18 @@
 import { commandRisksOf } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
-import { appearanceModel } from './appearance.ts';
+import { appearanceModelOf } from './appearance.ts';
 import { createGeneralModel } from './general.ts';
-import { pluginDetailModel, pluginLogModel, pluginsListModel, pluginStepModel } from './plugins.ts';
-import { createShortcutGroupModel, shortcutOwnersModel } from './shortcuts.ts';
+import {
+  pluginDetailModelOf,
+  pluginLogModelOf,
+  pluginsListModelOf,
+  pluginStepModelOf,
+} from './plugins.ts';
+import { createShortcutGroupModel, shortcutOwnersModelOf } from './shortcuts.ts';
+import { stubLinks } from './testing.ts';
 
 const APP = { version: '1.2.0-release', api: 1 } as const;
+const LINKS = stubLinks();
 
 // 风险按「对应用里的东西（卡片和页签、文件、配置、对话）有什么影响」定：只动怎么看的（露出一行、往右开卡、展开收起改键、
 // 开始和停止录键）是 read，改配置的是 privileged。
@@ -18,7 +25,7 @@ const EXPECTED_RISKS = [
   },
   {
     name: '外观',
-    model: appearanceModel,
+    model: appearanceModelOf(LINKS.appearance),
     risks: {
       reveal: 'read',
       setTheme: 'privileged',
@@ -27,10 +34,10 @@ const EXPECTED_RISKS = [
       resetItems: 'privileged',
     },
   },
-  { name: '快捷键速查', model: shortcutOwnersModel, risks: { open: 'read' } },
+  { name: '快捷键速查', model: shortcutOwnersModelOf(LINKS.shortcuts), risks: { open: 'read' } },
   {
     name: '一处的快捷键',
-    model: createShortcutGroupModel('mac'),
+    model: createShortcutGroupModel('mac', LINKS.shortcuts),
     risks: {
       reveal: 'read',
       edit: 'read',
@@ -47,7 +54,7 @@ const EXPECTED_RISKS = [
   // 切页、筛选、往右开卡、展开收起、关提示、取消一次还没换上的操作是 read
   {
     name: '插件列表',
-    model: pluginsListModel,
+    model: pluginsListModelOf(LINKS.pluginMarket),
     risks: {
       setPage: 'read',
       setInstalledFilters: 'read',
@@ -66,7 +73,7 @@ const EXPECTED_RISKS = [
   },
   {
     name: '插件详情',
-    model: pluginDetailModel,
+    model: pluginDetailModelOf(LINKS.pluginMarket),
     risks: {
       reveal: 'read',
       install: 'privileged',
@@ -88,7 +95,7 @@ const EXPECTED_RISKS = [
   },
   {
     name: '插件步骤卡',
-    model: pluginStepModel,
+    model: pluginStepModelOf(LINKS.pluginMarket),
     risks: {
       reveal: 'read',
       setPath: 'read',
@@ -103,7 +110,7 @@ const EXPECTED_RISKS = [
   },
   {
     name: '插件日志',
-    model: pluginLogModel,
+    model: pluginLogModelOf(LINKS.pluginMarket),
     risks: { reveal: 'read', refresh: 'read', copy: 'safe' },
   },
 ] as const;

@@ -1,4 +1,5 @@
 import {
+  appearanceFacadeOf,
   AppearanceRuntimeService,
   BUILT_IN_THEMES,
   createClientRoot,
@@ -9,6 +10,7 @@ import {
 import {
   defineTheme,
   THEME_COLOR_NAMES,
+  type AppearanceApi,
   type AppearanceService,
   type ConfigStore,
   type DisplayText,
@@ -77,6 +79,8 @@ export interface TestAppearanceOptions {
 export interface TestAppearance {
   readonly themes: ThemeRegistry;
   readonly appearance: AppearanceService;
+  /** 跟内核的外观门面 `openatelier.shell/appearance` 一样的接口，转给上面两个（需求 0283）：设置的模型从它读。 */
+  readonly api: AppearanceApi;
   readonly setSystemKind: (kind: ThemeKind) => void;
 }
 
@@ -105,6 +109,7 @@ export function createTestAppearance(options: TestAppearanceOptions): TestAppear
   return {
     themes,
     appearance,
+    api: appearanceFacadeOf(themes, () => appearance),
     setSystemKind: (kind) => {
       systemKind = kind;
       listeners.forEach((listener) => listener());

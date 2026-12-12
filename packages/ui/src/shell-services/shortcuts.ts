@@ -3,6 +3,7 @@ import {
   type RegisteredCommand,
   type ShellCommand,
   type ShortcutBinding,
+  type ShortcutGroup,
 } from '@openatelier/sdk';
 import { shellShortcutsRules } from '@openatelier/protocol';
 import type { CollectScopes } from '../shortcuts.tsx';
@@ -29,6 +30,10 @@ export interface ShortcutsApi {
    * 登记的那一页。
    */
   setPageScopes(collect: CollectScopes): () => void;
+  /** 全部命令和快捷键，按主人分组（设置的「快捷键」页和搜索用，需求 0283）。 */
+  list(): readonly ShortcutGroup[];
+  /** 命令、快捷键登记变了就通知；回取消的函数。 */
+  subscribe(listener: () => void): () => void;
 }
 
 /** 命令登记表的契约。 */

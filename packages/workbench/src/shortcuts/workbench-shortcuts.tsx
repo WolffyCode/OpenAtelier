@@ -1,18 +1,28 @@
-import { type KeyboardSettings, type ShortcutBinding, type ShortcutScope } from '@openatelier/sdk';
+import {
+  type KeyboardSettings,
+  type ShortcutBinding,
+  type ShortcutOverrides,
+  type ShortcutScope,
+  safeModeContract,
+} from '@openatelier/sdk';
 import {
   BLOCKING_POPUP,
   isPointerDragging,
+  isSettingsOpenNow,
+  overlaysContract,
   settingsEntryContract,
   shellBinding,
+  shortcutsContract,
   ShortcutRoot,
+  withEffectiveKeys,
   type CollectScopes,
   type ShortcutsApi,
+  toggleSettingsOrSafeMode,
 } from '@openatelier/ui';
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
 import type { ShortcutCatalogService } from '@openatelier/client-core';
 import { useIslandStore } from '../island/island-store.ts';
 import { useOverlayStore } from '../overlay/overlay-store.ts';
-import { toggleSettingsOrSafeMode } from '../safe-mode/safe-mode-control.ts';
 import {
   isCoveringReason,
   useSafeModeStore,
@@ -66,6 +76,8 @@ export function shortcutsServiceOf(
     registeredCommands: () => catalog.registeredCommands(),
     globalShortcuts: () => catalog.globalShortcuts(),
     setPageScopes: (collect) => pageScopes.set(collect),
+    list: () => catalog.list(),
+    subscribe: (listener) => catalog.subscribe(listener),
   };
 }
 
@@ -89,6 +101,57 @@ function safeModeScopeOf(state: SafeModeState): ShortcutScope | undefined {
   return { layer: 'popup', isBlocking: true, bindings };
 }
 
+function doNothing(): void {}
+
+/**
+ * 整窗面板盖着画布时，画布的键在最外面截下、不做事（需求 0089、0265）：命令登记表里整窗面板盖着时不做事的那些，连同插件登记的
+ * 全局快捷键。没人截的话 Mac 客户端里 ⌘W 会落到默认菜单去关窗口。由内核自己加在最外面，不经「正显示的那一页」那个槽：设置挂到
+ * 面板层以后，它自己那几层也要登记进那个槽，两边抢同一个槽最后只剩一个（0265 解冲突审核 J1，需求 0283）。
+ */
+function coveredCanvasScopeOf(
+  shortcuts: Pick<ShortcutsApi, 'registeredCommands' | 'globalShortcuts'>,
+  overrides: ShortcutOverrides,
+): ShortcutScope {
+  return {
+    layer: 'global',
+    isBlocking: false,
+    bindings: [
+      ...shortcuts
+        .registeredCommands()
+        .filter(({ isCoverable }) => isCoverable)
+        .map((command) => shellBinding(command, overrides, doNothing)),
+      ...withEffectiveKeys(shortcuts.globalShortcuts(), overrides).map((binding) => ({
+        ...binding,
+        run: doNothing,
+      })),
+    ],
+  };
+}
+
+/**
+ * 「正显示的那一页」登记的那几层此刻怎么用（需求 0283）：画布被盖着（设置开着、含缩回齿轮的那段；面板层有人；安全模式页开着，按弹层
+ * 服务的 `isCanvasCovered`）时，在外面垫上截下画布键的那一层；盖着时画布自己不登记，槽里只会是盖在上面那一页的（设置的那几层）或者
+ * 空的。没盖着原样用。按「盖着」判、不按「设置开没开」判：设置缩回的动画里它已经算关上，画布还盖着（0283 一审 S1）。
+ */
+function useCurrentPageScopes(overrides: ShortcutOverrides): CollectScopes {
+  const overlays = useShellService(overlaysContract);
+  const shortcuts = useShellService(shortcutsContract);
+  const registered = useContext(PageScopesContext);
+  if (registered === null) {
+    throw new Error('WorkbenchShortcuts 只能在 WorkbenchProviders 里面用');
+  }
+  return useCallback(
+    (target, scopeOf) => {
+      const pageScopes = registered.get()?.(target, scopeOf) ?? [];
+      if (!overlays.isCanvasCovered()) {
+        return pageScopes;
+      }
+      return [...pageScopes, coveredCanvasScopeOf(shortcuts, overrides)];
+    },
+    [overlays, shortcuts, overrides, registered],
+  );
+}
+
 /** 工作台的按键分发：弹层、外壳的菜单和拖动、打开设置在这里，中间那几层由正显示的那一页登记。 */
 export function WorkbenchShortcuts(props: {
   readonly keyboard: KeyboardSettings;
@@ -98,20 +161,18 @@ export function WorkbenchShortcuts(props: {
   const settings = useShellService(settingsEntryContract);
   const overlays = useOverlayStore();
   const island = useIslandStore();
-  const pageScopes = useContext(PageScopesContext);
-  if (pageScopes === null) {
-    throw new Error('WorkbenchShortcuts 只能在 WorkbenchProviders 里面用');
-  }
   const safeMode = useSafeModeStore();
+  const safeModePage = useShellService(safeModeContract);
   const { overrides } = props.keyboard;
+  const currentPageScopes = useCurrentPageScopes(overrides);
   // ⌘,：设置入口不在时开安全模式页（需求 0267）
   const toggleSettings = useCallback(
-    () => toggleSettingsOrSafeMode(settings, safeMode),
-    [settings, safeMode],
+    () => toggleSettingsOrSafeMode(settings, safeModePage, { isFromKeyboard: true }),
+    [settings, safeModePage],
   );
   // 设置开着时 ⌘\ 被截下、不做事（设置界面重新设计第 6 节）：开之前收成圆点的，开着时还是圆点
   const toggleIslandCollapsed = useCallback(() => {
-    if (!settings.isOpen()) {
+    if (!isSettingsOpenNow(settings)) {
       island.getState().toggleCollapsed();
     }
   }, [settings, island]);
@@ -126,17 +187,16 @@ export function WorkbenchShortcuts(props: {
           WINDOW_CLOSE_GUARD,
         ],
       };
-      // 安全模式页开着时它在最上面：画布、设置那几层都不收键，只剩它自己的 Esc 和最外层
+      // 安全模式页开着时它在最上面、挡着下面：只剩它自己的 Esc。下面那几层（这时画布算盖着，带着截下画布键那一层）声明了的键截下、
+      // 不做事，⌘D、⌘= 这些画布的键不落到浏览器或 Mac 客户端的默认行为上（0283 合前审核 P1）
       const safeModeScope = safeModeScopeOf(safeMode.getState());
-      const page =
-        safeModeScope === undefined
-          ? [...(pageScopes.get()?.(target, scopeOf) ?? []), outermost]
-          : [safeModeScope, outermost];
+      const underneath = [...currentPageScopes(target, scopeOf), outermost];
+      const page = safeModeScope === undefined ? underneath : [safeModeScope, ...underneath];
       const { menu, confirmation } = overlays.getState();
       const isShellBusy = menu !== null || confirmation !== null || isPointerDragging();
       return isShellBusy ? [BLOCKING_POPUP, ...page] : page;
     },
-    [overlays, pageScopes, overrides, toggleSettings, toggleIslandCollapsed, safeMode],
+    [overlays, overrides, toggleSettings, toggleIslandCollapsed, safeMode, currentPageScopes],
   );
   return (
     <ShortcutRoot

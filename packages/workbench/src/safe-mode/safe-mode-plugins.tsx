@@ -1,6 +1,18 @@
-import type { ConfirmCard, MarketPlugin, PluginList, UiRole } from '@openatelier/protocol';
+import type {
+  ConfirmCard,
+  MarketPlugin,
+  PluginDiagnosticInfo,
+  PluginList,
+  UiRole,
+} from '@openatelier/protocol';
 import { formatMessage, type DisplayText } from '@openatelier/sdk';
-import { Button, overlaysContract, useDisplayText, useText } from '@openatelier/ui';
+import {
+  Button,
+  overlaysContract,
+  useDiagnosticText,
+  useDisplayText,
+  useText,
+} from '@openatelier/ui';
 import { useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { messages } from '../messages.ts';
@@ -38,10 +50,14 @@ interface OwnOperations {
   readonly add: (operationId: string) => void;
 }
 
-function statusTextOf(plugin: MarketPlugin, text: Text): string {
+function statusTextOf(
+  plugin: MarketPlugin,
+  text: Text,
+  diagnosticText: (info: PluginDiagnosticInfo) => string,
+): string {
   const status = statusOf(plugin);
   if (status === 'failed' && plugin.problem !== undefined) {
-    return formatMessage(text.failedBecause, { code: plugin.problem.code });
+    return formatMessage(text.failedBecause, { reason: diagnosticText(plugin.problem) });
   }
   return text[`status:${status}`];
 }
@@ -78,6 +94,7 @@ function PluginRow(props: {
   const { plugin, isChanged } = props;
   const text = useText(safeModeMessages);
   const display = useDisplayText();
+  const diagnosticText = useDiagnosticText();
   const rollbackVersion = rollbackVersionOf(plugin);
   const bundledVersion = bundledVersionOf(plugin);
   return (
@@ -88,7 +105,7 @@ function PluginRow(props: {
       </div>
       <span className={styles.muted}>{plugin.version}</span>
       <span className={isChanged ? styles.changed : undefined}>
-        {isChanged ? text.changed : statusTextOf(plugin, text)}
+        {isChanged ? text.changed : statusTextOf(plugin, text, diagnosticText)}
       </span>
       <div className={styles.buttons}>
         {canToggle(plugin) ? (
@@ -235,6 +252,7 @@ function nameIn(card: ConfirmCard, id: string, display: (text: DisplayText) => s
 function ConfirmCards(props: PluginsProps & { readonly own: OwnOperations }): ReactNode {
   const text = useText(safeModeMessages);
   const display = useDisplayText();
+  const diagnosticText = useDiagnosticText();
   const { market } = props;
   const cards = market.view.cards.filter((card) => props.own.ids.has(card.operationId));
   return cards.map((card) => {
@@ -260,7 +278,7 @@ function ConfirmCards(props: PluginsProps & { readonly own: OwnOperations }): Re
           <span key={problem.id} className={styles.problem}>
             {formatMessage(text.cardProblem, {
               name: nameIn(card, problem.id, display),
-              code: problem.problem.code,
+              reason: diagnosticText(problem.problem),
             })}
           </span>
         ))}

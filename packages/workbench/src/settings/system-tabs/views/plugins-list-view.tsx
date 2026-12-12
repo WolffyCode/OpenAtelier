@@ -22,12 +22,12 @@ import {
   type PluginFilters,
   type PluginsListView as ListView,
 } from '../models/plugin-pages.ts';
-import { PLUGIN_DETAIL_KIND, type pluginsListModel } from '../models/plugins.ts';
+import { PLUGIN_DETAIL_KIND, type pluginsListModelOf } from '../models/plugins.ts';
 import { PluginCard, type PluginCardHandlers } from './plugin-card.tsx';
 import { usePluginText } from './plugin-text.ts';
 import styles from './plugins-view.module.css';
 
-type ListHandle = ModelHandleOf<typeof pluginsListModel>;
+type ListHandle = ModelHandleOf<ReturnType<typeof pluginsListModelOf>>;
 type Text = ReturnType<typeof usePluginText>;
 
 const PLAIN_BUTTON = 'button';

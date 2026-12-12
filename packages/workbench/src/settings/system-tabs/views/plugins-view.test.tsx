@@ -14,6 +14,7 @@ import {
   testMarketPlugin,
   testPluginList,
 } from '@openatelier/protocol/testing';
+import { connectedPluginMarket } from '@openatelier/client-core/testing';
 import {
   createRecordingClipboard,
   createRecordingOpen,
@@ -23,12 +24,11 @@ import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
   PLUGIN_STEP_KIND,
-  pluginDetailModel,
-  pluginLogModel,
-  pluginsListModel,
-  pluginStepModel,
+  pluginDetailModelOf,
+  pluginLogModelOf,
+  pluginsListModelOf,
+  pluginStepModelOf,
 } from '../models/plugins.ts';
-import { connectedPluginMarket } from '../models/testing.ts';
 import { PluginDetailView } from './plugin-detail-view.tsx';
 import { PluginLogView } from './plugin-log-view.tsx';
 import { PluginStepView } from './plugin-step-view.tsx';
@@ -81,9 +81,9 @@ async function showList(
   const connected = await connect(testPluginList({ plugins: [...plugins], ...extra }));
   const { open, requests } = createRecordingOpen();
   const model = await createTestModel(
-    pluginsListModel,
+    pluginsListModelOf(connected.facade),
     {},
-    { pluginMarket: connected.market, open, hosts: connected.hosts },
+    { open, hosts: connected.hosts },
   );
   mountView(<PluginsListView {...viewProps(model)} />);
   return { ...connected, model, requests };
@@ -296,9 +296,9 @@ async function showStep(card: ConfirmCard, flow: 'market' | 'import' = 'market')
   });
   const connected = await connect(testPluginList({ plugins: [plugin] }), [card]);
   const model = await createTestModel(
-    pluginStepModel,
+    pluginStepModelOf(connected.facade),
     { flow, operationId: card.operationId, retry: null },
-    { pluginMarket: connected.market, open: createRecordingOpen().open },
+    { open: createRecordingOpen().open },
   );
   mountView(<PluginStepView {...viewProps(model)} />);
   return { ...connected, model };
@@ -337,9 +337,9 @@ describe('从本地导入的路径框（需求 0260：默认值晚到跟输入�
   test('导入卡建出来时起始路径就在框里；卡自己不再问主机、不再往框里写：你输入的就是框里的（以前默认值晚到会拼在你的字前面）', async () => {
     const connected = await connect(testPluginList({ plugins: [SERVICE] }));
     const model = await createTestModel(
-      pluginStepModel,
+      pluginStepModelOf(connected.facade),
       { flow: 'import', operationId: null, retry: null, startPath: `${DOWNLOADS}/` },
-      { pluginMarket: connected.market, open: createRecordingOpen().open, hosts: connected.hosts },
+      { open: createRecordingOpen().open, hosts: connected.hosts },
     );
     mountView(<PluginStepView {...viewProps(model)} />);
     const path = page.getByRole('combobox', { name: '插件包在主机上的路径' });
@@ -454,11 +454,7 @@ describe('步骤卡：确认那一步（需求 0257，设计第 14.5 节）', ()
 
 async function showDetail(plugins: readonly MarketPlugin[], id: string) {
   const connected = await connect(testPluginList({ plugins: [...plugins] }));
-  const model = await createTestModel(
-    pluginDetailModel,
-    { id },
-    { pluginMarket: connected.market },
-  );
+  const model = await createTestModel(pluginDetailModelOf(connected.facade), { id }, {});
   mountView(<PluginDetailView {...viewProps(model)} />);
   return { connected, model };
 }
@@ -547,9 +543,9 @@ describe('日志卡（需求 0257，P10）', () => {
     const connected = await connect(testPluginList({ plugins: [GREETER] }));
     const clipboard = createRecordingClipboard();
     const model = await createTestModel(
-      pluginLogModel,
+      pluginLogModelOf(connected.facade),
       { id: GREETER.id },
-      { pluginMarket: connected.market, clipboard: clipboard.clipboard },
+      { clipboard: clipboard.clipboard },
     );
     mountView(<PluginLogView {...viewProps(model)} />);
     await vi.waitFor(() => expect(connected.peer.requests(`${METHOD}readLog`)).toHaveLength(1));

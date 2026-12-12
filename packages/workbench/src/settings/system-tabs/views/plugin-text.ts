@@ -1,6 +1,12 @@
 import type { DisplayText, PluginDiagnosticInfo, PluginOperation } from '@openatelier/protocol';
 import { formatMessage } from '@openatelier/sdk';
-import { useDisplayText, useText } from '@openatelier/ui';
+import {
+  diagnosticMessages,
+  diagnosticTextOf,
+  fillMessage,
+  useDisplayText,
+  useText,
+} from '@openatelier/ui';
 import type { PluginCardAction, PluginCardView } from '../models/plugin-cards.ts';
 import type { NoticeView } from '../models/plugin-notices.ts';
 import type { PluginActionFailure } from '../models/plugins.ts';
@@ -9,8 +15,6 @@ import { pluginMessages } from '../plugin-messages.ts';
 type Texts = ReturnType<typeof pluginMessages.pick>;
 type Params = Readonly<Record<string, string | number>>;
 
-// 还没填上的 `{参数}` 连同前面引出它的冒号一起去掉：host 报的诊断不一定带齐文案要的参数
-const LEFT_PLACEHOLDER = /[：:]?\s*\{\w+\}/gu;
 const PERCENT = 100;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -19,27 +23,6 @@ const DAY_MS = 86_400_000;
 /** 按键名取文案；表里没有（host 报了更新的码）回 undefined。 */
 function lookup(texts: Texts, key: string): string | undefined {
   return Object.hasOwn(texts, key) ? (texts as Readonly<Record<string, string>>)[key] : undefined;
-}
-
-function filled(template: string, params: Params): string {
-  return formatMessage(template, params).replaceAll(LEFT_PLACEHOLDER, '');
-}
-
-/** 一条诊断写成一句话：码表里有的按文案填参数；认不出的原样写码和参数。 */
-function diagnosticTextOf(texts: Texts, info: PluginDiagnosticInfo, extra: Params = {}): string {
-  const params = { ...info.params, ...extra };
-  const template = lookup(texts, `diag:${info.code}`);
-  if (template === undefined) {
-    const shown = Object.entries(params)
-      .map(([key, value]) => `${key}=${String(value)}`)
-      .join(' ');
-    return shown === '' ? info.code : `${info.code}（${shown}）`;
-  }
-  const { cause, ...rest } = params;
-  // 原因也是一个码：带着其余的参数再查一次，写成话（不再带 cause，免得自己套自己）
-  const causeText =
-    typeof cause === 'string' ? diagnosticTextOf(texts, { code: cause, params: rest }) : undefined;
-  return filled(template, causeText === undefined ? params : { ...params, cause: causeText });
 }
 
 function operationTextOf(texts: Texts, operation: PluginOperation): string {
@@ -102,22 +85,24 @@ function checkedTextOf(texts: Texts, fetchedAt: string | null, now: number): str
 
 // 顶上一条提示写成一句话：host 的按诊断码表写，页面算的按 notice: 写（上次拉到的时间写成「几分钟前」）
 function noticeTextOf(
-  texts: Texts,
+  texts: { readonly plugins: Texts; readonly diagnostics: Readonly<Record<string, string>> },
   notice: NoticeView,
   shown: { readonly name: string | undefined; readonly now: number },
 ): string {
   const extra = shown.name === undefined ? {} : { name: shown.name };
   if (notice.wording === 'uninstalled-personal') {
-    return formatMessage(texts.uninstalledPersonalNotice, extra);
+    return formatMessage(texts.plugins.uninstalledPersonalNotice, extra);
   }
   if (notice.wording === 'diagnostic') {
-    return diagnosticTextOf(texts, { code: notice.code, params: notice.params }, extra);
+    return diagnosticTextOf(texts.diagnostics, { code: notice.code, params: notice.params }, extra);
   }
-  const template = lookup(texts, `notice:${notice.code}`) ?? texts.noticeUnknown;
+  const template = lookup(texts.plugins, `notice:${notice.code}`) ?? texts.plugins.noticeUnknown;
   const { fetchedAt } = notice.params;
   const when =
-    typeof fetchedAt === 'string' ? { fetchedAt: agoTextOf(texts, fetchedAt, shown.now) } : {};
-  return filled(template, { ...notice.params, ...when, code: notice.code });
+    typeof fetchedAt === 'string'
+      ? { fetchedAt: agoTextOf(texts.plugins, fetchedAt, shown.now) }
+      : {};
+  return fillMessage(template, { ...notice.params, ...when, code: notice.code });
 }
 
 const SOURCE_KEYS = {
@@ -134,6 +119,7 @@ export function rowKey(...parts: readonly (string | number)[]): string {
 /** 「插件」页签各处要的话：按现在的语言取文案、填参数。 */
 export function usePluginText() {
   const texts = useText(pluginMessages);
+  const diagnostics: Readonly<Record<string, string>> = useText(diagnosticMessages);
   const display = useDisplayText();
   return {
     texts,
@@ -141,7 +127,7 @@ export function usePluginText() {
     /** 按键名取文案，没有就用 `fallback`。 */
     pick: (key: string, fallback: string): string => lookup(texts, key) ?? fallback,
     diagnostic: (info: PluginDiagnosticInfo, extra?: Params) =>
-      diagnosticTextOf(texts, info, extra),
+      diagnosticTextOf(diagnostics, info, extra),
     action: (action: PluginCardAction) => actionTextOf(texts, action),
     operation: (operation: PluginOperation) => operationTextOf(texts, operation),
     checked: (fetchedAt: string | null, now: number) => checkedTextOf(texts, fetchedAt, now),
@@ -156,7 +142,7 @@ export function usePluginText() {
       const { pluginId } = notice;
       const name = pluginId === undefined ? undefined : nameOf(pluginId);
       const shownName = name === undefined ? pluginId : display(name);
-      return noticeTextOf(texts, notice, { name: shownName, now });
+      return noticeTextOf({ plugins: texts, diagnostics }, notice, { name: shownName, now });
     },
     /** 没做成的原因：按错误码写，不把 host 的中文原样写出来。 */
     failure: (failure: PluginActionFailure): string =>
