@@ -40,7 +40,7 @@ import {
 } from './testing/plugin-watch.ts';
 import { holdPlugins, releasePlugins } from './launcher.ts';
 import { call, callOk, openClient, openSubscription } from './testing/protocol-session.ts';
-import { trashedNamesOf } from './testing/test-trash.ts';
+import { trashedNamesOf, trashedPathOf } from './testing/test-trash.ts';
 
 // 包要构建、跑一遍记录子进程，再起真实进程
 const TEST_TIMEOUT_MS = 180_000;
@@ -523,7 +523,10 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
       expect((await installedIn(home)).plugins[SERVICE]).toBeUndefined();
       const versionDirectory = join(dirname(installedFileOf(home)), 'store', SERVICE, V1);
       await expect(stat(versionDirectory)).rejects.toMatchObject({ code: 'ENOENT' });
-      expect(await trashedNamesOf(home)).toContain(SERVICE);
+      // 挪走的是它的数据：原处没了，废纸篓里那一项里面是它存的文件
+      await expect(stat(serviceState)).rejects.toMatchObject({ code: 'ENOENT' });
+      const trashedState = await trashedPathOf(home, SERVICE);
+      expect((await stat(join(trashedState ?? '', 'kept.json'))).isFile()).toBe(true);
       expect(watch.list().notices).toContainEqual(
         expect.objectContaining({
           pluginId: SERVICE,

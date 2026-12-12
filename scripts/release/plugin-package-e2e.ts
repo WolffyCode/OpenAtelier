@@ -147,16 +147,17 @@ async function installsDemoCard(page: Page, home: string): Promise<void> {
   const settings = page.getByRole('region', { name: '设置' });
   await settings.getByRole('button', { name: '插件市场' }).click();
   const demoCard = settings.getByRole('button', { name: '演示卡', exact: true });
-  await demoCard.getByRole('button', { name: '安装' }).click({});
-  await settings.getByText('要一起装').waitFor({});
+  await demoCard.getByRole('button', { name: '安装' }).click();
+  await settings.getByText('要一起装').waitFor();
   await settings.getByRole('button', { name: '安装', exact: true }).last().click();
-  await settings.getByText('已经生效 · 没有重启软件').waitFor({});
+  await settings.getByText('已经生效 · 没有重启软件').waitFor();
   const store = join(home, 'plugins', 'store');
   check(
     existsSync(join(store, DEMO_CARD, DEMO_VERSION)) &&
       existsSync(join(store, DEMO_SERVICE, DEMO_VERSION)),
     '两个 demo 都装进了数据目录（带中文和空格）里的插件仓',
   );
+  // Esc 收起装完的那张步骤卡（设置还开着），再点齿轮关掉设置回画布
   await page.keyboard.press('Escape');
   await settingsGearOf(page).click();
   await settings.waitFor({ state: 'hidden' });
@@ -172,7 +173,7 @@ async function usesDemoCard(card: Locator, requested: () => readonly string[]): 
   const input = card.getByRole('textbox', { name: '要发的字' });
   await input.fill(ECHO_TEXT);
   await card.getByRole('button', { name: '发送' }).click();
-  await card.getByText(`回来的：${ECHO_TEXT}`).waitFor({});
+  await card.getByText(`回来的：${ECHO_TEXT}`).waitFor();
   check(true, '回声回来了');
   const pluginFiles = requested().filter((url) => url.startsWith(DEMO_CARD_FILES));
   check(
@@ -225,10 +226,16 @@ async function run(): Promise<void> {
       await page.reload();
       await waitUntilReady(page);
       await walkThrough(page, installed.home).catch(async (error: unknown) => {
-        await keepScene(page, installed.home);
+        // 留现场本身出错（页面已经崩了、截不了图）只记一行，抛的还是原来的错
+        await keepScene(page, installed.home).catch((sceneError: unknown) => {
+          console.log(`没能留下现场：${String(sceneError)}`);
+        });
         throw error;
       });
       check(errors().length === 0, `页面没有报错（${JSON.stringify(errors())}）`);
+      // 打包的 host 用的是这台电脑真的废纸篓：这一趟不卸载、不撤回，一样东西都不该往那儿挪
+      const trashPending = join(installed.home, 'plugins', 'trash-pending');
+      check(!existsSync(trashPending), '没有要挪进废纸篓的东西（插件仓里没有 trash-pending）');
       console.log('\n全部通过');
     } finally {
       await market.close();

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium, type Page } from '@playwright/test';
 import { TEST_HOOK_VARIABLES } from '@openatelier/desktop/test-hooks';
+import { removePluginHome } from '@openatelier/testkit/node';
 import { describeQueue, holdMachineLock, lockPathFor } from '../lib/machine-lock.ts';
 
 const PAGE_URL_PREFIX = 'openatelier://';
@@ -17,9 +18,6 @@ const POLL_MS = 500;
 export const STARTUP_TIMEOUT_MS = 90_000;
 const FAILED = 1;
 const STOP_TIMEOUT_MS = 30_000;
-/** 删临时目录时遇到 ENOTEMPTY（刚停的进程还在落盘）重试几次。 */
-const REMOVE_RETRIES = 5;
-const REMOVE_RETRY_DELAY_MS = 500;
 
 /** 装着的一个测试包：应用在哪、叫什么，用哪个数据目录。 */
 export interface InstalledTestApp {
@@ -164,17 +162,10 @@ export async function stopProcessesUnder(root: string): Promise<void> {
   );
 }
 
-/** 停掉临时目录下起的进程，再删掉它（测试自己建的，含一次性钥匙，不进废纸篓）。 */
+/** 停掉临时目录下起的进程，再删掉它（测试自己建的，含一次性钥匙和装过的插件仓，不进废纸篓）。 */
 export async function discardScratch(root: string): Promise<void> {
   await stopProcessesUnder(root);
-  // 装过插件的话，插件仓的版本目录是只读的：先放开再删
-  execFileSync('chmod', ['-R', 'u+rwx', root]);
-  rmSync(root, {
-    recursive: true,
-    force: true,
-    maxRetries: REMOVE_RETRIES,
-    retryDelay: REMOVE_RETRY_DELAY_MS,
-  });
+  await removePluginHome(root);
 }
 
 /** 拿着机器锁跑一趟；没过打出原因、以 1 退出。 */
