@@ -266,12 +266,12 @@ describe('写', () => {
     let interruptions = 1;
     const files: ConfigFiles = {
       read: (path) => CONFIG_FILES.read(path),
-      replace: async (path, change) => {
+      replace: async (path, change, warn) => {
         if (interruptions > 0) {
           interruptions -= 1;
           await writeByHand('general', `{ "startup": "first-canvas" /* ${interruptions} */ }`);
         }
-        return CONFIG_FILES.replace(path, change);
+        return CONFIG_FILES.replace(path, change, warn);
       },
     };
     const config = await startConfig({ files, startWatcher: silentWatcher });
@@ -362,10 +362,10 @@ test.each(['撤销分类', '关闭服务'])(
       startWatcher: silentWatcher,
       files: {
         ...CONFIG_FILES,
-        replace: async (file, change) => {
+        replace: async (file, change, warn) => {
           entered.resolve();
           await release.promise;
-          return CONFIG_FILES.replace(file, change);
+          return CONFIG_FILES.replace(file, change, warn);
         },
       },
     });

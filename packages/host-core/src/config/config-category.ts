@@ -135,9 +135,9 @@ export class ConfigCategory {
   }
 
   private async replace(change: { readonly from: string; readonly to: string }): Promise<boolean> {
-    const { file, files } = this.options;
+    const { file, files, logger } = this.options;
     try {
-      return await files.replace(file, change);
+      return await files.replace(file, change, (message) => logger.warn('%s', message));
     } catch (error) {
       throw remoteErrorOf(error, file);
     }
