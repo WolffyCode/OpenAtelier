@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineRpc, defineService, defineTopic, emptySchema } from './contract.ts';
 import { displayTextSchema } from './display-text.ts';
 import { hostIdSchema, pluginIdSchema } from './ids.ts';
-import { pluginKindSchema, pluginOriginSchema } from './plugin-kinds.ts';
+import { pluginKindSchema, pluginOriginSchema, uiRoleSchema } from './plugin-kinds.ts';
 import { requiredPluginSchema } from './plugin-entry.ts';
 import {
   confirmRiskSchema,
@@ -61,6 +61,52 @@ export const registryEntrySchema = z.object({
 
 /** 注册表的一条，见 {@link registryEntrySchema}。 */
 export type RegistryEntry = z.output<typeof registryEntrySchema>;
+
+/** 一次启动里一个窗口最多整页重载几次（需求 0265）：一个插件只有「现在用的 → 上一个 → 自带的」两步可退。 */
+export const UI_RELOADS_PER_LAUNCH = 2;
+
+/** 界面系统插件这次用的是哪一步（需求 0265）：现在用的、上一个、自带的。 */
+export const UI_STEPS = { current: 0, previous: 1, bundled: 2 } as const;
+
+/**
+ * 界面系统插件的版本组（需求 0265）：`welcome.uiGroup`，host 按窗口发。`step` 见 {@link UI_STEPS}；`reloadsLeft` 是这个窗口这一次启动还能整页重载几次。
+ */
+export const uiGroupSchema = z.object({
+  groupId: z.string().min(1),
+  plugins: z.array(
+    z.object({
+      id: pluginIdSchema,
+      version: z.string(),
+      generation: z.number().int().nonnegative(),
+      role: uiRoleSchema,
+      step: z.union([
+        z.literal(UI_STEPS.current),
+        z.literal(UI_STEPS.previous),
+        z.literal(UI_STEPS.bundled),
+      ]),
+    }),
+  ),
+  requiredRoles: z.array(uiRoleSchema),
+  reloadsLeft: z.number().int().nonnegative(),
+});
+
+/** 界面系统插件的版本组，见 {@link uiGroupSchema}。 */
+export type UiGroup = z.output<typeof uiGroupSchema>;
+
+/**
+ * Mac 主进程经 `host.sock` 报一个窗口的画布可疑（需求 0265）：窗口看得见时 15 秒没收到第一帧（`no-first-frame`）、渲染进程
+ * 没响应（`unresponsive`）。host 回要不要整页重载这个窗口。
+ */
+export const uiSuspectRequestSchema = z.object({
+  windowId: z.string().min(1),
+  reason: z.enum(['no-first-frame', 'unresponsive']),
+});
+
+/** 报画布可疑，见 {@link uiSuspectRequestSchema}。 */
+export type UiSuspectRequest = z.output<typeof uiSuspectRequestSchema>;
+
+/** 报画布可疑的回答：要不要整页重载这个窗口。 */
+export const uiSuspectReplySchema = z.object({ reload: z.boolean() });
 
 /** `registry` 话题的增量：`changed` 按 `id` 换掉手里的整条，`removed` 是撤掉的。 */
 export const registryChangesSchema = z.object({
@@ -491,11 +537,24 @@ export const pluginsContract = defineService('openatelier.shell/plugins', {
         generation: z.number().int(),
         outcome: z.union([z.literal('started'), z.object({ failed: pluginDiagnosticSchema })]),
       }),
-      output: emptySchema,
+      /** 起不来的是这个窗口版本组里的一个、host 换下了它、这个窗口还有重载次数，`reload` 才是 true（需求 0265）。 */
+      output: z.object({ reload: z.boolean() }),
       risk: 'safe',
       allow: [],
       describe:
-        '页面报这一代前端部分起好了，或者起不来（import 求值、apply 抛错、超时）及原因（只给页面内核）',
+        '页面报这一代前端部分起好了，或者起不来（import 求值、apply 抛错、超时）及原因；回要不要整页重载（只给页面内核）',
+    }),
+    reportFirstFrame: defineRpc({
+      input: z.object({
+        groupId: z.string().min(1),
+        id: pluginIdSchema,
+        version: z.string(),
+        generation: z.number().int(),
+      }),
+      output: emptySchema,
+      risk: 'safe',
+      allow: [],
+      describe: '页面报这个窗口里担画布的界面系统插件画出了第一帧（需求 0265，只给页面内核）',
     }),
   },
   topics: {

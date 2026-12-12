@@ -34,3 +34,12 @@ export const RESERVED_PLUGIN_IDS: readonly string[] = ['openatelier.shell'];
  * 我们自己发的插件的 id 前缀：系统插件的 id 必须以它开头；正式装时以它开头却没有我们的签名就拒（仓库插件例外，K2 的五关）。
  */
 export const OFFICIAL_PLUGIN_ID_PREFIX = 'openatelier.';
+
+/** 界面系统插件担的角色（需求 0265）：内核、host 的代码里只认角色名，哪个插件担哪个角色由 host 当数据下发。 */
+export const UI_ROLES = ['canvas', 'sidebar', 'settings'] as const;
+
+/** 界面系统插件担的角色，见 {@link UI_ROLES}。 */
+export const uiRoleSchema = z.enum(UI_ROLES);
+
+/** 界面系统插件担的角色，见 {@link UI_ROLES}。 */
+export type UiRole = z.output<typeof uiRoleSchema>;

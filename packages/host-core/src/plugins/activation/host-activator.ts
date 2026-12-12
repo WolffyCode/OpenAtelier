@@ -136,9 +136,10 @@ export class HostActivator {
 
   /**
    * 页面报这一代前端部分在一个窗口里起没起好（设计第 10.6 节）：起好了、这一版只有前端部分，记转正（第 5 条）；起不来照
-   * 第 6 条。不是现在登记着的这一版这一代的报告不理。
+   * 第 6 条。不是现在登记着的这一版这一代的报告不理。界面系统插件转正看页面（需求 0265）：`shouldProveVersion` 由版本组给，
+   * 画布起好了还不算、等第一帧，别的起好了就算，不看后台的 90 秒。
    */
-  async notePageStart(report: PageStartReport): Promise<void> {
+  async notePageStart(report: PageStartReport, shouldProveVersion?: boolean): Promise<void> {
     const { id, version, generation, outcome } = report;
     const target = this.parts.runtime.targetOf(id);
     const isCurrent = target?.version === version && target.generation === generation;
@@ -155,7 +156,7 @@ export class HostActivator {
       await this.fail(id, version, outcome.failed);
       return;
     }
-    if (!target.hasHostPart) {
+    if (shouldProveVersion ?? !target.hasHostPart) {
       await this.record([{ type: 'page-started', id, version }]);
     }
   }

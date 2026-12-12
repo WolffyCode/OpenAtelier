@@ -14,6 +14,7 @@ import {
   OFFICIAL_PLUGIN_ID_PREFIX,
   pluginKindSchema,
   RESERVED_PLUGIN_IDS,
+  uiRoleSchema,
 } from './plugin-kinds.ts';
 import { appChangeSchema } from './release-index.ts';
 
@@ -221,6 +222,8 @@ const sourceManifestShape = {
   id: pluginIdSchema,
   /** 只有系统插件写 `system`；不写就是自定义插件，官方还是个人按签名算。 */
   kind: z.literal('system').optional(),
+  /** 界面系统插件担哪个角色（需求 0265）：只有 `kind: system` 的能写。 */
+  uiRole: uiRoleSchema.optional(),
   name: displayTextSchema,
   description: displayTextSchema.optional(),
   icon: z.string().optional(),
@@ -261,7 +264,8 @@ function isOwnName(pluginId: string, name: string): boolean {
 interface ManifestNames {
   readonly id: string;
   readonly kind?: 'system' | undefined;
-  readonly services: readonly { readonly name: string }[];
+  readonly uiRole?: string | undefined;
+  readonly services: readonly { readonly name: string; readonly side: 'page' | 'host' }[];
   readonly extensionPoints: readonly { readonly name: string }[];
   readonly components: readonly { readonly type: string }[];
 }
@@ -284,6 +288,18 @@ function checkManifestRules(
       path: ['kind'],
       message: `系统插件的 id 要以 ${OFFICIAL_PLUGIN_ID_PREFIX} 开头`,
     });
+  }
+  // 页面侧的服务、窗口层只给系统插件（需求 0265）：别的插件写了，打包、装的时候就拒，不等到 provide 才抛
+  if (manifest.kind !== 'system') {
+    if (manifest.uiRole !== undefined) {
+      context.addIssue({ code: 'custom', path: ['uiRole'], message: '只有系统插件能担界面角色' });
+    }
+    for (const service of manifest.services.filter(({ side }) => side === 'page')) {
+      context.addIssue({
+        code: 'custom',
+        message: `${service.name} 是页面侧的服务：只有系统插件能在页面侧提供服务`,
+      });
+    }
   }
   const ownedNames = [
     ...manifest.services.map((service) => service.name),
@@ -386,7 +402,7 @@ export const registrationsSchema = z.object({
 /** 静态登记，见 {@link registrationsSchema}。 */
 export type Registrations = z.output<typeof registrationsSchema>;
 
-/** 触发条件（设计第 4.2 节）的写法只在这里：host 起来（系统插件）。 */
+/** 触发条件（设计第 4.2 节）的写法只在这里：host 起来、页面起来（系统插件）。 */
 export const STARTUP_CONDITION = 'startup';
 /** 作者写的触发条件：软件起好以后。骨架只认格式、不触发它；确认卡照它写「软件一开就在后台跑」（需求 0254）。 */
 export const STARTUP_FINISHED_CONDITION = 'startupFinished';
@@ -412,9 +428,10 @@ export function isHostCondition(condition: string): boolean {
   return condition === STARTUP_CONDITION || condition.startsWith(EXTENSION_CONDITION_PREFIX);
 }
 
-/** 前端部分认的条件：组件的页签要画了、页面侧的口子被查。 */
+/** 前端部分认的条件：页面起来（系统插件，需求 0265）、组件的页签要画了、页面侧的口子被查。 */
 export function isPageCondition(condition: string): boolean {
   return (
+    condition === STARTUP_CONDITION ||
     condition.startsWith(COMPONENT_CONDITION_PREFIX) ||
     condition.startsWith(EXTENSION_CONDITION_PREFIX)
   );

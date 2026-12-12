@@ -1,5 +1,5 @@
 // host.sock：给拉起 host 的一方（Mac 客户端的主进程、开发脚本）用的本机入口：接回已经在跑的 host 时登记凭据；
-// 装软件更新前后问检查器（需求 0225、0226）；换包前关上、打开插件的操作队列（需求 0258）。窗口和页面开着沙箱，连不了 Unix socket，所以这几样页面调不到，
+// 装软件更新前后问检查器（需求 0225、0226）；换包前关上、打开插件的操作队列（需求 0258）；报窗口的画布可疑（需求 0265）。窗口和页面开着沙箱，连不了 Unix socket，所以这几样页面调不到，
 // 它们只能走 WebSocket 的那个端口（技术方案第 5.3 节）。
 //
 // 路径是定长的（需求 0262）：Unix 套接字的路径有硬上限（macOS 103 字节），放在数据目录里的话，数据目录带中文、在外置卷上、
@@ -11,7 +11,11 @@ import { chmod, lstat, mkdir, stat, unlink } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { dirname, join } from 'node:path';
 import type { AppInstallChecker, PluginSwapHold } from '@openatelier/host-core';
-import { appInstallResultSchema } from '@openatelier/protocol';
+import {
+  appInstallResultSchema,
+  uiSuspectRequestSchema,
+  type UiSuspectRequest,
+} from '@openatelier/protocol';
 import { z } from 'zod';
 
 // 写死 /tmp，不用 os.tmpdir()：macOS 上后者是 /var/folders/<2>/<28>/T/，本身就快 50 字节，还跟着 TMPDIR 变
@@ -37,6 +41,11 @@ export const INSTALL_RESULT_PATH = '/app-update/install-result';
 export const PLUGIN_HOLD_PATH = '/plugins/hold';
 /** 决定不换包了，打开插件队列（`releasePlugins`）：`POST`，不要正文，回 204。 */
 export const PLUGIN_RELEASE_PATH = '/plugins/release';
+/**
+ * 这个窗口的画布可疑（需求 0265）：`POST`，正文是 protocol 的 `UiSuspectRequest`，回 200 和 `{ reload }`：要不要整页重载
+ * 这个窗口。
+ */
+export const UI_SUSPECT_PATH = '/plugins/ui-suspect';
 
 const MAX_BODY_BYTES = 4096;
 const PRIVATE_FILE_MODE = 0o600;
@@ -58,6 +67,11 @@ export interface ShellSocketHandlers {
   readonly appUpdate: AppInstallChecker | undefined;
   /** 插件的操作队列（需求 0258）：关上不等，有正在换的回 `busy`。 */
   readonly pluginSwaps: PluginSwapHold;
+  /** 这个窗口的画布可疑（需求 0265），回要不要整页重载。 */
+  readonly noteUiSuspect: (
+    windowId: string,
+    reason: UiSuspectRequest['reason'],
+  ) => Promise<boolean>;
 }
 
 /** 在监听的 `host.sock`。 */
@@ -202,6 +216,14 @@ async function recordInstallResult(text: string, appUpdate: AppInstallChecker): 
   return { status: NO_CONTENT };
 }
 
+async function noteUiSuspect(text: string, handlers: ShellSocketHandlers): Promise<Reply> {
+  const body = parseBody(text, uiSuspectRequestSchema);
+  if (body === undefined) {
+    return { status: BAD_REQUEST };
+  }
+  return { status: OK, body: { reload: await handlers.noteUiSuspect(body.windowId, body.reason) } };
+}
+
 /** 这个请求由谁接；没有这条路由（或者没有检查器）是 undefined。 */
 function routeOf(request: IncomingMessage, handlers: ShellSocketHandlers): Route | undefined {
   if (request.method !== 'POST') {
@@ -212,6 +234,9 @@ function routeOf(request: IncomingMessage, handlers: ShellSocketHandlers): Route
   }
   if (request.url === PLUGIN_HOLD_PATH) {
     return () => ({ status: OK, body: { answer: handlers.pluginSwaps.holdForAppSwap() } });
+  }
+  if (request.url === UI_SUSPECT_PATH) {
+    return (text) => noteUiSuspect(text, handlers);
   }
   if (request.url === PLUGIN_RELEASE_PATH) {
     return () => {
