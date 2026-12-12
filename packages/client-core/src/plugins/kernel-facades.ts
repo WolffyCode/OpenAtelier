@@ -1,10 +1,11 @@
 import type { PluginMarketService } from './plugin-market-service.ts';
-import { PLUGIN_MARKET_NOT_CONNECTED, RemoteError } from '@openatelier/protocol';
-import type {
-  AppearanceApi,
-  AppearanceService,
-  PluginMarketApi,
-  ThemeRegistry,
+import { RemoteError } from '@openatelier/protocol';
+import {
+  PLUGIN_MARKET_NOT_CONNECTED,
+  type AppearanceApi,
+  type AppearanceService,
+  type PluginMarketApi,
+  type ThemeRegistry,
 } from '@openatelier/sdk';
 
 // 内核页面侧两个门面的实现（需求 0283）：插件表和市场、外观。都是转给已有的服务，不另存一份状态；工作台挂内核服务、testkit 造

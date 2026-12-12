@@ -265,7 +265,10 @@ export {
 export { clipboardFailureOf, type Clipboard, type ClipboardErrorCode } from './clipboard.ts';
 export {
   appearanceContract,
+  PLUGIN_MARKET_NOT_CONNECTED,
   pluginMarketContract,
   type AppearanceApi,
   type PluginMarketApi,
+  type PluginMarketMethod,
+  type PluginMarketView,
 } from './shell-facades.ts';

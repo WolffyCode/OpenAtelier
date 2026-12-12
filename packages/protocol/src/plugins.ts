@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineRpc, defineService, defineTopic, emptySchema } from './contract.ts';
 import { displayTextSchema } from './display-text.ts';
-import { hostIdSchema, pluginIdSchema, type HostId } from './ids.ts';
+import { hostIdSchema, pluginIdSchema } from './ids.ts';
 import { pluginKindSchema, pluginOriginSchema, uiRoleSchema } from './plugin-kinds.ts';
 import { requiredPluginSchema } from './plugin-entry.ts';
 import {
@@ -603,29 +603,3 @@ export const pluginsContract = defineService('openatelier.shell/plugins', {
     }),
   },
 });
-
-/**
- * `openatelier.shell/plugins` 的方法里，页面上「界面插件」页和安全模式页用的（不含只给页面内核的 `activate`、`reportPageStart`）。
- * 页面侧的插件市场门面（`openatelier.shell/plugin-market`，需求 0283）按它转发。
- */
-export type PluginMarketMethod = Exclude<
-  keyof typeof pluginsContract.methods,
-  'activate' | 'reportPageStart'
->;
-
-/**
- * 页面这一侧看到的本机 host 的插件市场：`hostId` 是跟着的那台（还没连上是 null），`list` 是插件列表（还没收到开场是
- * undefined），`cards` 是等确认的确认卡。
- */
-export interface PluginMarketView {
-  readonly hostId: HostId | null;
-  readonly list: PluginList | undefined;
-  readonly cards: readonly ConfirmCard[];
-}
-
-/** 还没连上本机 host 时的插件市场：没有列表、没有确认卡。 */
-export const PLUGIN_MARKET_NOT_CONNECTED: PluginMarketView = {
-  hostId: null,
-  list: undefined,
-  cards: [],
-};

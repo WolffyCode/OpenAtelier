@@ -2,17 +2,12 @@ import {
   formatMessage,
   pluginMarketContract,
   type PluginMarketApi,
+  type PluginMarketMethod,
+  type PluginMarketView,
   type WithHost,
 } from '@openatelier/sdk';
 import { overlaysContract, useText } from '@openatelier/ui';
-import type {
-  HostId,
-  PluginMarketMethod,
-  PluginMarketView,
-  pluginsContract,
-  RpcInput,
-  RpcOutput,
-} from '@openatelier/protocol';
+import type { HostId, pluginsContract, RpcInput, RpcOutput } from '@openatelier/protocol';
 import { useCallback, useSyncExternalStore } from 'react';
 import { useShellService } from '../shell-service.ts';
 import { safeModeMessages } from './safe-mode-messages.ts';

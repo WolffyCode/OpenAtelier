@@ -52,8 +52,8 @@
 | `openatelier.shell/shortcuts` 1.1 → 1.2 | 加 `list()` 全部命令和键、`subscribe(listener)`                                                                            | 读   | `@openatelier/ui` 的 `ShortcutsApi`（原来就在） |
 
 - **只给系统插件。** 外观门面现在只有设置用，先只开给系统插件：可见性从最小开始，以后真有官方、个人插件要读外观，再把 `allow` 放宽，放宽不破坏谁；反过来收窄就会弄坏已经在用的插件。插件表门面能装、卸插件，快捷键门面能改键，本来就只给系统插件。
-- **插件表门面不另存状态。** 包住页面已有的 `PluginMarketService`：`view` 就是它的 `current()`，`call` 转给它。页面侧的插件机制还没起时（只测外壳）没有它：`view` 回「没连上」，`call` 回 `UNAVAILABLE`。类型 `PluginMarketView`、`PluginMarketMethod`、`PLUGIN_MARKET_NOT_CONNECTED` 从 client-core 挪进 protocol，插件也能用。
-- **两个新门面的接口放 sdk，不放 ui。** 设置的模型按 `tsconfig.core.json` 编（没有 DOM、JSX，跟插件的模型一样），模型要用的接口只能在 sdk、protocol；ui 里都是 React 的东西。快捷键门面原来就在 ui，模型只要 `list`、`subscribe` 两个，用 sdk 的 `ShortcutCatalog` 里同名的那两个。
+- **插件表门面不另存状态。** 包住页面已有的 `PluginMarketService`：`view` 就是它的 `current()`，`call` 转给它。页面侧的插件机制还没起时（只测外壳）没有它：`view` 回「没连上」，`call` 回 `UNAVAILABLE`。类型 `PluginMarketView`、`PluginMarketMethod`、`PLUGIN_MARKET_NOT_CONNECTED` 从 client-core 挪进 sdk，跟 `PluginMarketApi` 放在一起，插件也能用。它们是页面上拼出来的样子，不是线上的格式，所以不放 protocol（一审 S4）。
+- **两个新门面的接口放 sdk，不放 ui。** 主对话定的规矩（一审 S4）：页面侧契约的接口里不带 DOM、React 类型的放 sdk，带的放 ui，钩子一律在 ui；写进了 `docs/plugins.md`。设置的模型按 `tsconfig.core.json` 编（没有 DOM、JSX，跟插件的模型一样），也只能用 sdk 里的。快捷键门面的 `setPageScopes` 带 `Element`，留在 ui，模型只要 `list`、`subscribe` 两个，用 sdk 的 `ShortcutCatalog` 里同名的那两个。已经在 ui、又不带 DOM 的 5 个（avoid、notifications、settings-entry、storage、window）由 0269 挪。
 - **实现在 client-core 一份。** `pluginMarketFacadeOf`、`appearanceFacadeOf`（`client-core/src/plugins/kernel-facades.ts`）：工作台挂内核服务、testkit 的 `createTestAppearance` 造测试用的门面都用它，不写两份。
 
 ### 设置怎么拿：links
@@ -81,7 +81,7 @@
 
 ### 读设置入口的钩子
 
-`useIsSettingsOpen`、`useSettingsEntryBadge` 先看门面的 `status()`：不是 online 就回默认值（没开、没有角标），订 `onStatus`，提供方来了再订它的变化。
+`useIsSettingsOpen`、`useSettingsEntryBadge` 先看门面的 `status()`：不是 online 就回默认值（没开、没有角标），订 `onStatus`，提供方来了再订它的变化。工作台别处读设置开没开的也一样（一审 M1）：链接提示（`links/open-feedback.tsx`）读用 `isSettingsOpenNow`、订用 `subscribeSettingsOpen`；浮岛齿轮跟 ⌘, 一样走 `toggleSettingsOrSafeMode`，设置入口不在时开安全模式页（齿轮不算键盘开的，不把光标放进搜索框）。
 
 ### 测试 host 带种子
 
@@ -95,10 +95,15 @@
 - 诊断码文案挪进 `packages/ui`：放这一份。安全模式页现在就要用，设置还在壳子里也能从 `packages/ui` 拿。
 - 测试帮手 `connectedPluginMarket` 挪到内核能用的地方：放这一份。插件表门面在这一份开，它的测试帮手跟着门面走。
 
+### 留给 0281 或 0283 后合的那份
+
+- 截下画布键现在按「设置开没开、面板层有没有人」判。设置缩回的动画途中设置已经算关上，画布的键这一小段不截（一审 S1）。0281 在内核弹层 store 里加「画布此刻被盖着」（overlays 1.1 的 `isCanvasCovered`），0281、0283 谁后合，谁把 `WorkbenchShortcuts` 的判断换成它，补一条「设置缩回动画途中缩放键不落到整页」的测试。
+
 ### 留给 0269
 
 - 整块搬家、设置挂进面板层、提供 `settings-entry` 角色契约、改用内核组件宿主画页、删根上装设置那句、撤 `CLAUDE.md` 第 10 条。
 - 测试钩子经 ctx 开的约定：0269 写进 `docs/testing.md`，第一个实现由画布批做。
+- 页面侧契约里不带 DOM、React 类型、还在 ui 的 5 个（avoid、notifications、settings-entry、storage、window）挪进 sdk，ui 只留钩子（一审 S4，主对话定）。
 
 ## 验收记录
 

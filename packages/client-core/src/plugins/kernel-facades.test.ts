@@ -1,5 +1,5 @@
 // 内核页面侧门面的实现（需求 0283）：服务不在时怎么答。服务在时的行为由设置「界面插件」页、外观页的测试经门面验
-import { PLUGIN_MARKET_NOT_CONNECTED } from '@openatelier/protocol';
+import { PLUGIN_MARKET_NOT_CONNECTED } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { lightTheme } from '../appearance/themes/light.ts';

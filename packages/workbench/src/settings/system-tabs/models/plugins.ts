@@ -2,8 +2,6 @@ import {
   fsContract,
   RemoteError,
   type PluginList,
-  type PluginMarketMethod,
-  type PluginMarketView,
   type PluginLog,
   type pluginsContract,
   type RpcInput,
@@ -11,6 +9,8 @@ import {
 } from '@openatelier/protocol';
 import {
   defineModel,
+  type PluginMarketMethod,
+  type PluginMarketView,
   revealCommandOf,
   z,
   type CommandContext,

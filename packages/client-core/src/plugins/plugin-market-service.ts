@@ -1,16 +1,19 @@
 import {
-  PLUGIN_MARKET_NOT_CONNECTED,
   pluginsContract,
   RemoteError,
   type ConfirmCard,
   type PluginList,
   type PluginListChanges,
-  type PluginMarketMethod,
-  type PluginMarketView,
   type RpcInput,
   type RpcOutput,
 } from '@openatelier/protocol';
-import type { TopicHandle, WithHost } from '@openatelier/sdk';
+import {
+  PLUGIN_MARKET_NOT_CONNECTED,
+  type PluginMarketMethod,
+  type PluginMarketView,
+  type TopicHandle,
+  type WithHost,
+} from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
 import { requireGestureIfAsked } from './gesture-rule.ts';
