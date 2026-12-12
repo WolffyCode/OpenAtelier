@@ -1,4 +1,4 @@
-import type { DisplayText } from '@openatelier/protocol';
+import type { AppMenuItem, DisplayText } from '@openatelier/protocol';
 import type { ShortcutLayer } from './shortcut.ts';
 
 /** 快捷键清单里的一条：完整 id、显示名、默认键、在哪一层生效。生效的键用 `effectiveKeys` 按覆盖表算。 */
@@ -10,6 +10,8 @@ export interface CatalogedShortcut {
   readonly layer: ShortcutLayer;
   /** 插件清单里写的默认键跟已经占着的撞了：这条没占键（需求 0264）。 */
   readonly isUnbound?: true;
+  /** 这条的键要从 Mac 应用菜单的哪一项手里截下来（需求 0281）；不写是不截。 */
+  readonly appMenu?: AppMenuItem;
 }
 
 /**

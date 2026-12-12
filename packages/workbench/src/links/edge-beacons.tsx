@@ -8,9 +8,16 @@ import {
   type WorldRect,
 } from '@openatelier/client-core';
 import { formatMessage, type CardId } from '@openatelier/sdk';
-import { Icon, useDisplayText, useText, avoidContract, useAvoid } from '@openatelier/ui';
+import {
+  Icon,
+  useDisplayText,
+  useText,
+  avoidContract,
+  useAvoid,
+  useIsCanvasCovered,
+  overlaysContract,
+} from '@openatelier/ui';
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
-import { useIsCanvasCovered } from '../canvas/canvas-cover.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { revealCard } from '../canvas/reveal-card.ts';
 import { useTabDisplay } from '../card/tab-display.ts';
@@ -188,7 +195,7 @@ export function EdgeBeacons(props: { readonly state: CanvasState }): ReactNode {
   const allBeacons = useCanvasUi((state) => state.beacons);
   const avoid = useShellService(avoidContract);
   const isHiddenWithIsland = useAvoid(avoid, (area) => area.isHidden);
-  const isCovered = useIsCanvasCovered();
+  const isCovered = useIsCanvasCovered(useShellService(overlaysContract));
   const isHidden = isHiddenWithIsland || isCovered;
   const beacons = useMemo(
     () => allBeacons.filter((beacon) => beacon.canvasId === canvasId),

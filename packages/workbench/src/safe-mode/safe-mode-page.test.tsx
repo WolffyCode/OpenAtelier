@@ -1,7 +1,7 @@
 import '@openatelier/ui/theme.css';
 import type { ServiceStatus } from '@openatelier/protocol';
 import type { PageFacade } from '@openatelier/sdk';
-import { toggleSettingsOrSafeMode, type SettingsEntryApi } from '@openatelier/ui';
+import { overlaysContract, toggleSettingsOrSafeMode, type SettingsEntryApi } from '@openatelier/ui';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { OverlayLayer } from '../overlay/overlay-layer.tsx';
@@ -112,12 +112,15 @@ describe('安全模式页（需求 0267）', () => {
     expect(await safeModeText()).toContain('这一页是内核画的，不靠任何插件');
     expect(await safeModeText()).toContain('还没连上本机的后台');
     expect(canvasLayer()).not.toBeNull();
+    const overlays = runtime.shellServices.kernelFacade(overlaysContract);
+    expect(overlays.isCanvasCovered()).toBe(true);
     // 开着时 ⌘, 不在它下面开出设置（一审 S6）
     await userEvent.keyboard('{Meta>},{/Meta}');
     await expect.element(page.getByRole('region', { name: '设置' })).not.toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     await expect.element(safeModePage()).not.toBeInTheDocument();
     expect(canvasLayer()).toBeNull();
+    expect(overlays.isCanvasCovered()).toBe(false);
     safeModeOf(runtime).open('requested');
     await page.getByRole('button', { name: '先回画布' }).click();
     await expect.element(safeModePage()).not.toBeInTheDocument();

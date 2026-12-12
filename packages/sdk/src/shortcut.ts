@@ -1,6 +1,6 @@
 // 快捷键模型的规则（需求 0025、0045）：写法、一次按键对不对得上、生效的键、显示用的字，和外壳自己的快捷键。
 // 外壳、卡片、Mac 客户端主进程、浏览器页面都按这一份认键
-import type { LocalizedText } from '@openatelier/protocol';
+import type { AppMenuItem, CommandLayer, LocalizedText } from '@openatelier/protocol';
 
 /**
  * 一次按键。浏览器的 `KeyboardEvent`（React 的也是）直接就是；Electron 的 `Input` 包一层。
@@ -29,11 +29,12 @@ export interface KeyboardSettings {
   readonly overrides: ShortcutOverrides;
 }
 
-/** 一条外壳命令的声明：快捷键清单、按钮提示上的名字，属于哪层，默认键。 */
+/** 一条外壳命令的声明：快捷键清单、按钮提示上的名字，属于哪层，默认键；要从 Mac 应用菜单手里截的写 `appMenu`（需求 0281）。 */
 export interface ShellCommandSpec {
   readonly title: LocalizedText;
-  readonly layer: 'global' | 'card';
+  readonly layer: CommandLayer;
   readonly keys: readonly string[];
+  readonly appMenu?: AppMenuItem;
 }
 
 /** 一条外壳命令：名字加声明，完整 id 是 `shell:<名字>`（需求 0264：按主人登记进内核的命令登记表）。 */

@@ -1,19 +1,19 @@
 import {
   META_KEY,
+  RECORDS_BY_GROUP,
   STORE_NAMES,
-  TAB_STATES_BY_CANVAS,
-  type StoredEntry,
+  type StoredRecord,
   type StoredSnapshot,
   type WriteBatch,
 } from '@openatelier/client-core';
 
-/** 三张存工作台数据的表，加上隔离表：每个写事务都要带上全部四张。 */
-export const ALL_STORES = [
-  STORE_NAMES.meta,
-  STORE_NAMES.canvases,
-  STORE_NAMES.tabStates,
-  STORE_NAMES.quarantine,
-];
+/** `meta`、按分区存的记录，加上隔离表：每个写事务都要带上全部三张（需求 0281）。 */
+export const ALL_STORES = [STORE_NAMES.meta, STORE_NAMES.records, STORE_NAMES.quarantine];
+
+/** `records` 表的 key：`[分区, 类别, key]`。 */
+const RECORD_KEY_PATH = ['partition', 'collection', 'key'];
+/** 按组查的索引：`[分区, 类别, 组]`；没记组的记录不进这个索引。 */
+const GROUP_KEY_PATH = ['partition', 'collection', 'group'];
 
 /**
  * 把一个 IndexedDB 请求包成 Promise。在事务里依次 await 这些 Promise 是安全的：成功回调里接着发下一个
@@ -39,45 +39,51 @@ export function transactionDone(transaction: IDBTransaction): Promise<void> {
   });
 }
 
-async function entriesOf(store: IDBObjectStore): Promise<StoredEntry[]> {
-  const [keys, values] = await Promise.all([
-    requestResult(store.getAllKeys()),
-    requestResult(store.getAll()),
-  ]);
-  // 我们的 key 都是字符串；万一碰到别的类型，转成 JSON 也认得出来
-  return keys.map((key, index) => ({
-    key: typeof key === 'string' ? key : JSON.stringify(key),
-    value: values[index],
-  }));
-}
-
-/** 在一个事务里读出三张表。 */
+/** 在一个事务里读出 `meta` 和全部记录。 */
 export async function readSnapshot(transaction: IDBTransaction): Promise<StoredSnapshot> {
-  const [meta, canvases, tabStates] = await Promise.all([
-    requestResult(transaction.objectStore(STORE_NAMES.meta).get(META_KEY)),
-    entriesOf(transaction.objectStore(STORE_NAMES.canvases)),
-    entriesOf(transaction.objectStore(STORE_NAMES.tabStates)),
+  const [meta, records] = await Promise.all([
+    requestResult<unknown>(transaction.objectStore(STORE_NAMES.meta).get(META_KEY)),
+    requestResult<unknown[]>(transaction.objectStore(STORE_NAMES.records).getAll()),
   ]);
-  return { meta, canvases, tabStates };
+  return { meta, records: records.flatMap(storedRecordOf) };
 }
 
-/** 在一个读写事务里按「隔离、删除、写入」的顺序执行一批改动。 */
+function textField(raw: object, field: string): string | undefined {
+  const value: unknown = Reflect.get(raw, field);
+  return typeof value === 'string' ? value : undefined;
+}
+
+// 表的 key 就是这三个字段，所以读得出来的记录都带着它们；值由分区的主人自己校验，这里原样交出去
+function storedRecordOf(raw: unknown): StoredRecord[] {
+  if (typeof raw !== 'object' || raw === null) {
+    return [];
+  }
+  const partition = textField(raw, 'partition');
+  const collection = textField(raw, 'collection');
+  const key = textField(raw, 'key');
+  if (partition === undefined || collection === undefined || key === undefined) {
+    return [];
+  }
+  const value: unknown = Reflect.get(raw, 'value');
+  return [{ partition, collection, key, group: textField(raw, 'group'), value }];
+}
+
+/** 在这个读写事务里按「隔离、删除、写入」的顺序执行一批；不等事务结束。 */
 export async function applyBatch(transaction: IDBTransaction, batch: WriteBatch): Promise<void> {
   const quarantine = transaction.objectStore(STORE_NAMES.quarantine);
-  const canvases = transaction.objectStore(STORE_NAMES.canvases);
-  const tabStates = transaction.objectStore(STORE_NAMES.tabStates);
+  const records = transaction.objectStore(STORE_NAMES.records);
   batch.quarantine.forEach((record) => quarantine.add(record));
-  const byCanvas = tabStates.index(TAB_STATES_BY_CANVAS);
+  const byGroup = records.index(RECORDS_BY_GROUP);
   const clearedKeys = await Promise.all(
-    batch.deleteTabStatesOfCanvases.map((canvasId) =>
-      requestResult(byCanvas.getAllKeys(IDBKeyRange.only(canvasId))),
+    batch.deleteGroups.map(({ partition, collection, group }) =>
+      requestResult(byGroup.getAllKeys(IDBKeyRange.only([partition, collection, group]))),
     ),
   );
-  clearedKeys.flat().forEach((key) => tabStates.delete(key));
-  batch.deleteCanvases.forEach((key) => canvases.delete(key));
-  batch.deleteTabStates.forEach((key) => tabStates.delete(key));
-  batch.putCanvases.forEach((record) => canvases.put(record));
-  batch.putTabStates.forEach((record) => tabStates.put(record));
+  clearedKeys.flat().forEach((key) => records.delete(key));
+  batch.delete.forEach(({ partition, collection, key }) =>
+    records.delete([partition, collection, key]),
+  );
+  batch.put.forEach((record) => records.put(record));
   if (batch.meta !== undefined) {
     transaction.objectStore(STORE_NAMES.meta).put(batch.meta, META_KEY);
   }
@@ -95,11 +101,10 @@ export function openAtCurrentVersion(name: string): Promise<IDBDatabase> {
   });
 }
 
-/** 新建第 1 版的四张表和 `tabStates` 上按画布查的索引。 */
+/** 新建第 2 版的三张表和 `records` 上按组查的索引（需求 0281）。 */
 export function createStores(database: IDBDatabase): void {
   database.createObjectStore(STORE_NAMES.meta);
-  database.createObjectStore(STORE_NAMES.canvases, { keyPath: 'id' });
-  const tabStates = database.createObjectStore(STORE_NAMES.tabStates, { keyPath: 'tabId' });
-  tabStates.createIndex(TAB_STATES_BY_CANVAS, 'canvasId');
+  const records = database.createObjectStore(STORE_NAMES.records, { keyPath: RECORD_KEY_PATH });
+  records.createIndex(RECORDS_BY_GROUP, GROUP_KEY_PATH);
   database.createObjectStore(STORE_NAMES.quarantine, { autoIncrement: true });
 }

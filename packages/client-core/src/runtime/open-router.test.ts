@@ -326,12 +326,14 @@ describe('打开服务 ctx.open', () => {
     // 先把布局写进存储：转成只读时整张画布会按存储重建
     page.scheduler.runFrame();
     await vi.waitFor(() =>
-      expect(JSON.stringify(shared.storage.read().canvases)).toContain(source.cardId),
+      expect(JSON.stringify(shared.storage.read().records)).toContain(source.cardId),
     );
-    // 另一个页面把编辑权抢走：这个页面转成只读
+    // 另一个页面把编辑权抢走：这个页面转成只读，按存储重读完（需求 0281：重读在转成只读之后、异步的）再看模型
+    const reloaded = new Promise<void>((resolve) => runtime.persistence.onReload(() => resolve()));
     createMemoryPage(shared);
     await shared.locks.lock().acquire('steal');
-    await vi.waitFor(() => expect(runtime.persistence.isReadOnly()).toBe(true));
+    await reloaded;
+    expect(runtime.persistence.isReadOnly()).toBe(true);
     const model = await readyModel(runtime, source.tabId);
     const before = requireCanvas(runtime, canvasId).getState();
     events.length = 0;

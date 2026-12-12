@@ -1,13 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { canvasIdSchema, isTabId } from '../ids.ts';
 import { CARD_GAP } from '../layout/world.ts';
-import type { StoredSnapshot } from './records.ts';
+import type { CanvasSnapshot } from './canvas-records.ts';
 import { EMPTY_CANVAS_LAYOUT, tabIdsOf } from './repair-canvas.ts';
 import { repairWorkbench, type RepairContext } from './repair.ts';
 
 const CONTEXT: RepairContext = {
-  appVersion: '1.2.3',
-  now: '2026-12-04T00:00:00.000Z',
   firstCanvas: { name: '主页', icon: 'house' },
   unreadableCanvas: { name: '读不出来的画布', icon: 'alert' },
 };
@@ -37,13 +35,12 @@ function canvasOf(name: string, cards: readonly unknown[]) {
 
 function snapshotOf(
   canvases: readonly { readonly id: string }[],
-  extra: Partial<StoredSnapshot> = {},
-): StoredSnapshot {
+  extra: Partial<CanvasSnapshot> = {},
+): CanvasSnapshot {
   return {
-    meta: {
+    list: {
       activeCanvasId: canvases[0]?.id ?? null,
       canvasOrder: canvases.map((canvas) => canvas.id),
-      editorEpoch: 3,
     },
     canvases: canvases.map((canvas) => ({ key: canvas.id, value: canvas })),
     tabStates: [],
@@ -65,13 +62,13 @@ function noteState(tabId: string, canvasId: string, text: string) {
 }
 
 describe('坏数据的修复', () => {
-  test('存储里什么都没有是首次打开：预置一张空的「主页」，连同 meta 写回去', () => {
-    const repaired = repairWorkbench({ meta: undefined, canvases: [], tabStates: [] }, CONTEXT);
+  test('存储里什么都没有是首次打开：预置一张空的「主页」，连同画布列表写回去', () => {
+    const repaired = repairWorkbench({ list: undefined, canvases: [], tabStates: [] }, CONTEXT);
     expect(repaired.canvases).toEqual([
       { id: repaired.activeCanvasId, name: '主页', icon: 'house' },
     ]);
     expect(repaired.repairs.putCanvases).toHaveLength(1);
-    expect(repaired.repairs.meta?.canvasOrder).toEqual([repaired.activeCanvasId]);
+    expect(repaired.repairs.list?.canvasOrder).toEqual([repaired.activeCanvasId]);
     expect(repaired.isClean).toBe(true);
   });
 
@@ -80,7 +77,7 @@ describe('坏数据的修复', () => {
     const repaired = repairWorkbench(snapshotOf([canvas]), CONTEXT);
     expect(repaired.isClean).toBe(true);
     expect(repaired.repairs.putCanvases).toEqual([]);
-    expect(repaired.repairs.meta).toBeUndefined();
+    expect(repaired.repairs.list).toBeUndefined();
     expect(repaired.repairs.quarantine).toEqual([]);
     expect(repaired.layouts.get(canvasIdSchema.parse(canvas.id))?.cards).toHaveLength(1);
   });
@@ -124,7 +121,6 @@ describe('坏数据的修复', () => {
         store: 'canvases',
         key: broken.id,
         raw: broken,
-        appVersion: '1.2.3',
       }),
     ]);
     expect(repaired.problems.some((problem) => problem.includes('换到了空位'))).toBe(true);
@@ -189,8 +185,8 @@ describe('坏数据的修复', () => {
 
   test('整条画布记录读不出来：原样进隔离表，显示为空白，它的页签内容不删', () => {
     const broken = { id: 'canvas_broken', name: '调试', icon: 'bug', scrollCol: 'oops', cards: 1 };
-    const snapshot: StoredSnapshot = {
-      meta: { activeCanvasId: 'canvas_broken', canvasOrder: ['canvas_broken'], editorEpoch: 1 },
+    const snapshot: CanvasSnapshot = {
+      list: { activeCanvasId: 'canvas_broken', canvasOrder: ['canvas_broken'] },
       canvases: [{ key: 'canvas_broken', value: broken }],
       tabStates: [noteState('tab_kept', 'canvas_broken', '还在')],
     };
@@ -214,8 +210,8 @@ describe('坏数据的修复', () => {
   });
 
   test('画布记录的 key 都不像画布 id：进隔离表后删掉，不出现在画布列表里', () => {
-    const snapshot: StoredSnapshot = {
-      meta: { activeCanvasId: null, canvasOrder: [], editorEpoch: 1 },
+    const snapshot: CanvasSnapshot = {
+      list: { activeCanvasId: null, canvasOrder: [] },
       canvases: [{ key: 'garbage', value: 42 }],
       tabStates: [],
     };
@@ -227,45 +223,42 @@ describe('坏数据的修复', () => {
     ]);
   });
 
-  test('meta 读不出来：原样进隔离表，从画布记录重建画布列表，当前画布取第一张', () => {
+  test('画布列表那一条读不出来：原样进隔离表，从画布记录重建画布列表，当前画布取第一张', () => {
     const second = canvasOf('b', []);
     const first = canvasOf('a', []);
-    const snapshot = snapshotOf([second, first], { meta: { canvasOrder: 'oops' } });
+    const snapshot = snapshotOf([second, first], { list: { canvasOrder: 'oops' } });
     const repaired = repairWorkbench(snapshot, CONTEXT);
     expect(repaired.canvases.map((canvas) => canvas.name)).toEqual(['a', 'b']);
     expect(repaired.activeCanvasId).toBe(first.id);
-    expect(repaired.repairs.meta).toMatchObject({
+    expect(repaired.repairs.list).toMatchObject({
       canvasOrder: [first.id, second.id],
       activeCanvasId: first.id,
     });
     expect(repaired.repairs.quarantine).toEqual([
-      expect.objectContaining({ store: 'meta', key: 'main', raw: { canvasOrder: 'oops' } }),
+      expect.objectContaining({ store: 'list', key: 'main', raw: { canvasOrder: 'oops' } }),
     ]);
   });
 
-  test('meta 里列着的画布没有记录就去掉，没列着的接在后面，当前画布不在就取第一张', () => {
+  test('画布列表里列着的画布没有记录就去掉，没列着的接在后面，当前画布不在就取第一张', () => {
     const listed = canvasOf('listed', []);
     const unlisted = canvasOf('unlisted', []);
     const snapshot = snapshotOf([listed, unlisted], {
-      meta: {
+      list: {
         activeCanvasId: 'canvas_gone',
         canvasOrder: ['canvas_gone', listed.id],
-        editorEpoch: 5,
       },
     });
     const repaired = repairWorkbench(snapshot, CONTEXT);
     expect(repaired.canvases.map((canvas) => canvas.id)).toEqual([listed.id, unlisted.id]);
-    expect(repaired.repairs.meta).toEqual({
+    expect(repaired.repairs.list).toEqual({
       canvasOrder: [listed.id, unlisted.id],
       activeCanvasId: listed.id,
-      editorEpoch: 5,
-      isPersistenceGranted: undefined,
     });
   });
 
   test('一张画布都没有、当前画布是 null 也是正常的（画布可以删光）', () => {
-    const snapshot: StoredSnapshot = {
-      meta: { activeCanvasId: null, canvasOrder: [], editorEpoch: 2 },
+    const snapshot: CanvasSnapshot = {
+      list: { activeCanvasId: null, canvasOrder: [] },
       canvases: [],
       tabStates: [],
     };

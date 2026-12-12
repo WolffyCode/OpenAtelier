@@ -193,6 +193,7 @@ export { APP_SHARED_MODULES, SHARED_MODULES, type SharedModuleName } from './sha
 export { relativeTimeOf, type RelativeTime } from './relative-time.ts';
 export type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 export { LAYER_IDS, type LayerId, type LayerMount } from './window-layers.ts';
+export type { PluginPrefs } from './plugin-prefs.ts';
 export {
   defineState,
   defaultStateValue,

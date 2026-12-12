@@ -2,9 +2,10 @@ import {
   pluginsContract,
   RemoteError,
   type PluginDiagnosticInfo,
+  type PluginId,
   type RegistryEntry,
 } from '@openatelier/protocol';
-import type { LayerMount, PagePluginContext, PluginSelf } from '@openatelier/sdk';
+import type { LayerMount, PagePluginContext, PluginPrefs, PluginSelf } from '@openatelier/sdk';
 import { mountExtensions, type ExtensionRegistry } from '@openatelier/sdk/extension-registry';
 import type { Context, Fiber } from 'cordis';
 import type { PageServices } from './page-services.ts';
@@ -33,6 +34,8 @@ export interface PageLoaderOptions {
   readonly layers: () => WindowLayers | undefined;
   /** 系统插件经 `ctx.layers.reportFirstFrame()` 报画出了第一帧（需求 0265）：认不认由界面插件版本组定。 */
   readonly onFirstFrame: (entry: RegistryEntry) => void;
+  /** 这个插件那一份本机偏好（`ctx.prefs`，需求 0281）：插件每起一次读一次，键按插件 id 分。 */
+  readonly prefsOf: (pluginId: PluginId) => PluginPrefs;
 }
 
 /** 要起的一个插件：注册表里的哪一条、结果报给哪台 host，入口从哪 import（地址，或者测试构建编进页面的夹具）。 */
@@ -71,7 +74,7 @@ interface PageRun {
 const START_TIMEOUT_MS = 10_000;
 const MS_PER_SECOND = 1000;
 // 第 2 版前端 ctx 里由内核在根上提供的成员（需求 0238「设计」第 5 条）：入口不写 inject，由加载器替它声明，cordis 才让它读；
-// self、secrets、services、extensions 挂在插件自己的隔离上下文上，不用声明
+// self、secrets、services、extensions、layers、prefs 挂在插件自己的隔离上下文上，不用声明
 const KERNEL_MEMBERS = [
   'app',
   'components',
@@ -244,11 +247,13 @@ export class PageLoader {
           .isolate('services')
           .isolate('extensions')
           .isolate('layers')
+          .isolate('prefs')
           .isolate('shellServices')
           .isolate('windowLayers');
         scope.provide('self', selfOf(entry));
         scope.provide('secrets', PAGE_SECRETS);
         scope.provide('layers', this.layersOf(outer, entry));
+        scope.provide('prefs', this.options.prefsOf(entry.id));
         this.options.services.mount(scope, entry.id);
         mountExtensions(scope, this.options.extensions, () => {
           const current = this.options.pluginTable.entryOf(entry.id);

@@ -68,8 +68,8 @@ function readyModelOf(runtime: WorkbenchRuntime, tabId: string): ModelInstance |
 function storageHookOf(runtime: WorkbenchRuntime, sources: TestHookSources): TestStorageHook {
   const { databaseName, faults } = sources;
   return {
-    status: () => runtime.persistence.getStatus(),
-    flush: () => runtime.persistence.flush(),
+    status: () => runtime.storage.getStatus(),
+    flush: () => runtime.storage.flush(),
     dump: () => dumpDatabase(databaseName),
     seed: (snapshot) => seedDatabase(databaseName, snapshot),
     failWrites: (kind, count) => faults.failWrites(kind, count),

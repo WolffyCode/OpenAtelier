@@ -1,6 +1,7 @@
 import '@openatelier/ui/theme.css';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { overlaysContract } from '@openatelier/ui';
 import { activeCanvasOf, canvasArea, placeCard, renderWorkbench } from '../testing.tsx';
 
 const island = page.getByRole('toolbar', { name: '浮岛' });
@@ -77,18 +78,27 @@ function keyframesOf(animation: Animation | undefined): ComputedKeyframe[] {
 }
 
 describe('设置面板的容器（需求 0219）', () => {
-  test('浮在压暗的画布上：画布还挂着但 inert，点暗处关；缩回去播完才拿掉，画布回来能点', async () => {
+  test('浮在压暗的画布上：画布还挂着但 inert，点暗处关；缩回去播完才拿掉，画布回来能点；弹层服务报的「盖着」跟 inert 一致（需求 0281）', async () => {
     const { runtime } = await renderWorkbench();
+    const overlays = runtime.shellServices.kernelFacade(overlaysContract);
+    const coveredChanges = vi.fn<() => void>();
+    overlays.subscribeCovered(coveredChanges);
+    expect(overlays.isCanvasCovered()).toBe(false);
     await openPanel();
     expect(canvasArea().closest('[inert]')).not.toBeNull();
+    expect(overlays.isCanvasCovered()).toBe(true);
     expect(panelElement().getAttribute('aria-modal')).toBe('true');
 
     scrimElement().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     expect(runtime.settings.getState().isOpen).toBe(false);
-    // 刚关时还在缩回去
+    // 刚关时还在缩回去，还算盖着
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(overlays.isCanvasCovered()).toBe(true);
     await expect.element(panelLocator).not.toBeInTheDocument();
     expect(canvasArea().closest('[inert]')).toBeNull();
+    expect(overlays.isCanvasCovered()).toBe(false);
+    // 只在盖没盖着变了时通知：盖上、揭开各一次
+    expect(coveredChanges).toHaveBeenCalledTimes(2);
   });
 
   test('在面板里按下不关', async () => {

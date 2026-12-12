@@ -1,5 +1,6 @@
 import { pageContractOf, type DisplayText } from '@openatelier/sdk';
 import { shellOverlaysRules } from '@openatelier/protocol';
+import { useSyncExternalStore } from 'react';
 import type { WindowEdge } from '../edge-popover.ts';
 import type { PlaceMenu, PopupMenuEntry } from '../popup-menu.tsx';
 
@@ -71,7 +72,19 @@ export interface OverlaysApi {
   /** 底部提示；文字可以是待翻译的，按此刻的界面语言显示。 */
   readonly showToast: (text: DisplayText, tone?: ToastTone) => void;
   readonly showActionToast: (request: ActionToastRequest) => void;
+  /**
+   * 画布此刻被盖着没有（需求 0219、0281）：设置开着（含缩回齿轮的那段）、窗口的面板层有人、安全模式页开着。盖着时画布不登记
+   * 自己那几层快捷键，窗口上听的键不做事，按键归盖在上面的那一层。
+   */
+  readonly isCanvasCovered: () => boolean;
+  /** 盖没盖着变了就通知；回取消的函数。 */
+  readonly subscribeCovered: (listener: () => void) => () => void;
 }
 
 /** 弹层服务的契约。 */
 export const overlaysContract = pageContractOf<OverlaysApi>(shellOverlaysRules);
+
+/** 画布此刻被盖着没有；变了就重画（需求 0281）。 */
+export function useIsCanvasCovered(overlays: OverlaysApi): boolean {
+  return useSyncExternalStore(overlays.subscribeCovered, overlays.isCanvasCovered);
+}

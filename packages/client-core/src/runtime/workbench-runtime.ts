@@ -35,12 +35,10 @@ import { ThemeRegistryService } from '../registries/theme-registry.ts';
 import { SettingsPageService } from '../settings/settings-page.ts';
 import { SettingsTabRegistryService } from '../settings/settings-tab-registry.ts';
 import { ShortcutCatalogService } from '../shortcuts/shortcut-catalog.ts';
-import {
-  WorkbenchPersistence,
-  type PersistenceOptions,
-  type ReloadScope,
-} from '../storage/persistence.ts';
+import { CanvasPersistence } from '../canvas-storage/canvas-persistence.ts';
+import { CANVAS_PARTITION, type ReloadScope } from '../canvas-storage/canvas-records.ts';
 import type { StoragePlatform } from '../storage/platform.ts';
+import { StorageSession } from '../storage/storage-session.ts';
 import { tabsThatShouldBeActive, type CanvasEntry } from './canvas-entry.ts';
 import {
   ComponentHost,
@@ -121,7 +119,8 @@ function contentTabsOn(entry: CanvasEntry): ContentTabState[] {
 interface RuntimeParts {
   readonly pluginTable: PluginTable;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
-  readonly persistence: WorkbenchPersistence;
+  readonly storage: StorageSession;
+  readonly persistence: CanvasPersistence;
   readonly app: AppInfo;
   readonly isUserGesture: () => boolean;
   readonly captureFocus: CaptureFocus;
@@ -152,8 +151,10 @@ export class WorkbenchRuntime {
   /** 内核的组件宿主（需求 0264、0273）：页签、设置里的卡的模型都由它建、撤，`ctx.open` 按它找挂模型的一方。 */
   readonly componentHost: ComponentHost;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
-  /** 存储会话：能编辑还是只读、写入有没有问题、页签和画布上的提示、「在这里编辑」。 */
-  readonly persistence: WorkbenchPersistence;
+  /** 内核的存储会话（需求 0281）：能编辑还是只读、写入有没有问题、「在这里编辑」。 */
+  readonly storage: StorageSession;
+  /** 画布在存储里的那一半（需求 0281）：画布的布局、页签内容和页签上的提示，经画布分区读写。 */
+  readonly persistence: CanvasPersistence;
   private readonly context: Context;
   private readonly entries = new Map<CanvasId, CanvasEntry>();
   private readonly changes = createChangeNotifier();
@@ -163,7 +164,7 @@ export class WorkbenchRuntime {
   private area: AreaSize = DEFAULT_AREA;
 
   private constructor(context: Context, parts: RuntimeParts) {
-    const { canvasList, persistence, app } = parts;
+    const { canvasList, storage, persistence, app } = parts;
     this.context = context;
     // 登记表和加载器共用一张插件身份表：加载器记谁是哪个插件，登记表按它认、记下谁登记了什么
     const { pluginTable } = parts;
@@ -193,6 +194,7 @@ export class WorkbenchRuntime {
       componentHost: this.componentHost,
     });
     this.canvasList = canvasList;
+    this.storage = storage;
     this.persistence = persistence;
     this.router = new OpenRouter({
       components: this.components,
@@ -221,15 +223,23 @@ export class WorkbenchRuntime {
       });
     });
     const logger = context.logger('storage');
-    const persistenceOptions: PersistenceOptions = {
-      ...options,
-      appVersion: options.app.version,
-      log: {
-        warn: (message) => logger.warn(message),
-        error: (message, error) => logger.error(message, error),
-      },
+    const log = {
+      warn: (message: string) => logger.warn(message),
+      error: (message: string, error: unknown) => logger.error(message, error),
     };
-    const persistence = await WorkbenchPersistence.open(persistenceOptions);
+    const storage = await StorageSession.open({
+      platform: options.platform,
+      appVersion: options.app.version,
+      log,
+    });
+    const persistence = await CanvasPersistence.open({
+      session: storage,
+      partition: storage.partition(CANVAS_PARTITION),
+      scheduler: options.platform.scheduler,
+      firstCanvas: options.firstCanvas,
+      unreadableCanvas: options.unreadableCanvas,
+      log,
+    });
     const canvasList = await createModelInstance({
       parent: context,
       id: 'canvas-list',
@@ -239,6 +249,7 @@ export class WorkbenchRuntime {
     });
     const runtime = new WorkbenchRuntime(context, {
       canvasList,
+      storage,
       persistence,
       app: options.app,
       pluginTable: options.pluginTable,
@@ -405,7 +416,7 @@ export class WorkbenchRuntime {
 
   /** 关掉工作台：关掉存储会话，销毁所有模型，撤掉登记表。 */
   async dispose(): Promise<void> {
-    this.persistence.close();
+    this.storage.close();
     await this.context.fiber.dispose();
   }
 
@@ -448,7 +459,8 @@ export class WorkbenchRuntime {
     this.canvasList.subscribe(() => this.handleCanvasListChange());
     this.settings.subscribe(() => this.handleSettingsChange());
     this.persistence.onReload((scope) => this.reload(scope));
-    // 只读和可编辑之间切换时，视图要跟着把输入框禁掉或放开
+    // 只读和可编辑之间切换时，视图要跟着把输入框禁掉或放开；页签上的提示变了也要重画
+    this.storage.subscribe(() => this.changes.notify());
     this.persistence.subscribe(() => this.changes.notify());
   }
 

@@ -6,8 +6,8 @@ import { useWorkbench } from './workbench-context.ts';
 export function usePersistenceStatus(): PersistenceStatus {
   const { runtime } = useWorkbench();
   const subscribe = useCallback(
-    (listener: () => void) => runtime.persistence.subscribe(listener),
+    (listener: () => void) => runtime.storage.subscribe(listener),
     [runtime],
   );
-  return useSyncExternalStore(subscribe, () => runtime.persistence.getStatus());
+  return useSyncExternalStore(subscribe, () => runtime.storage.getStatus());
 }

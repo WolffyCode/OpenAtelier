@@ -1,4 +1,5 @@
-// Mac 客户端窗口的 preload：把主进程拉起或接上的本机 host 交给页面（需求 0037），把页面从配置里拿到的快捷键交给主进程（需求 0052），
+// Mac 客户端窗口的 preload：把主进程拉起或接上的本机 host 交给页面（需求 0037），把页面从配置里拿到的快捷键和要从应用菜单手里截的命令
+// 交给主进程（需求 0052、0281），
 // 把页面贴完外观后的外框色交给主进程当窗口底色（需求 0103），软件更新的装、退回（需求 0226），
 // 在访达里显示应用、打开 release 页面和应用菜单要打开更新面板的通知（需求 0227），页面起来的几个时刻（需求 0265），
 // 安全模式页的菜单通知、重新启动、打开日志文件夹和画布可疑时 host 的回答（需求 0267）。
@@ -11,6 +12,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const LOCAL_HOST_CHANNEL = 'openatelier:local-host';
 const LOCAL_HOST_CHANGED_CHANNEL = 'openatelier:local-host-changed';
 const SHORTCUT_OVERRIDES_CHANNEL = 'openatelier:shortcut-overrides';
+const APP_MENU_COMMANDS_CHANNEL = 'openatelier:app-menu-commands';
 const WINDOW_BACKGROUND_CHANNEL = 'openatelier:window-background';
 const APP_UPDATE_INSTALL_CHANNEL = 'openatelier:app-update-install';
 const APP_UPDATE_SWAP_BACK_CHANNEL = 'openatelier:app-update-swap-back';
@@ -45,6 +47,7 @@ contextBridge.exposeInMainWorld('openatelierLocalHost', {
 
 contextBridge.exposeInMainWorld('openatelierKeyboard', {
   setOverrides: (overrides) => ipcRenderer.send(SHORTCUT_OVERRIDES_CHANNEL, overrides),
+  setAppMenuCommands: (commands) => ipcRenderer.send(APP_MENU_COMMANDS_CHANNEL, commands),
 });
 
 contextBridge.exposeInMainWorld('openatelierWindow', {

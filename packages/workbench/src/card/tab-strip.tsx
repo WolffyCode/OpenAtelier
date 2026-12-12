@@ -1,13 +1,6 @@
 import type { CardState, TabState } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
-import {
-  cardColorValue,
-  Icon,
-  storageContract,
-  useTabNotice,
-  useDisplayText,
-  useText,
-} from '@openatelier/ui';
+import { cardColorValue, Icon, useDisplayText, useText } from '@openatelier/ui';
 import {
   type CSSProperties,
   useEffect,
@@ -21,7 +14,7 @@ import {
 } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useDrag } from '../canvas/drag-store.ts';
-import { useShellService } from '../shell-service.ts';
+import { useTabNotice } from '../canvas/canvas-runtime.ts';
 import { canvasMessages } from '../canvas/canvas-messages.ts';
 import { useTabArrivalMotion } from './arrival-motion.ts';
 import type { CardActions } from './card-actions.ts';
@@ -46,7 +39,7 @@ const AT_STRIP_END = { right: 0 };
 // 页签上的小提示：存下来的内容读不出来回到了初始状态，或者这次没能存下来；悬停看原因
 function TabNoticeMark(props: { readonly tab: TabState }): ReactNode {
   const text = useText(canvasMessages);
-  const notice = useTabNotice(useShellService(storageContract), props.tab.id);
+  const notice = useTabNotice(props.tab.id);
   if (notice === undefined) {
     return null;
   }

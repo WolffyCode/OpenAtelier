@@ -1,9 +1,9 @@
 import {
   createCanvasId,
   createTabId,
+  RECORDS_BY_GROUP,
   STORE_NAMES,
   StorageWriteError,
-  TAB_STATES_BY_CANVAS,
   WORKBENCH_STORAGE_VERSION,
   type CanvasRecord,
   type MetaRecord,
@@ -12,6 +12,8 @@ import {
   type StorageChange,
   type StorageOpening,
   type StorageUpdate,
+  type StoredRecord,
+  type StoredSnapshot,
   type TabStateRecord,
   type WorkbenchStorage,
   type WriteBatch,
@@ -57,23 +59,52 @@ function openRaw(name: string, version?: number): Promise<IDBDatabase> {
   });
 }
 
-/** 库里此刻的真实内容：版本号和四张表的全部记录。 */
+// 存储那一层只认分区、类别、key 和组（需求 0281）；这里拿画布那样的两类记录来测，页签内容按画布记组
+const PARTITION = 'canvas';
+const CANVASES = 'canvases';
+const TAB_STATES = 'tabStates';
+
+function valuesIn(records: readonly unknown[], collection: string): unknown[] {
+  return records.flatMap((record) =>
+    typeof record === 'object' &&
+    record !== null &&
+    Reflect.get(record, 'collection') === collection
+      ? [Reflect.get(record, 'value')]
+      : [],
+  );
+}
+
+/** 库里此刻的真实内容：版本号、三张表的全部记录，另把两类记录的值单拎出来。 */
 async function rawContents(name: string) {
   const database = await openRaw(name);
   try {
     const transaction = database.transaction(Object.values(STORE_NAMES), 'readonly');
     const readAll = (store: string): Promise<unknown[]> =>
       requestResult(transaction.objectStore(store).getAll());
-    const [meta, canvases, tabStates, quarantine] = await Promise.all([
+    const [meta, records, quarantine] = await Promise.all([
       readAll(STORE_NAMES.meta),
-      readAll(STORE_NAMES.canvases),
-      readAll(STORE_NAMES.tabStates),
+      readAll(STORE_NAMES.records),
       readAll(STORE_NAMES.quarantine),
     ]);
-    return { version: database.version, meta, canvases, tabStates, quarantine };
+    return {
+      version: database.version,
+      meta,
+      quarantine,
+      canvases: valuesIn(records, CANVASES),
+      tabStates: valuesIn(records, TAB_STATES),
+    };
   } finally {
     database.close();
   }
+}
+
+/** 读出来的快照按两类摆好，跟写进去的对得上。 */
+function tablesOf(snapshot: StoredSnapshot) {
+  const entries = (collection: string) =>
+    snapshot.records
+      .filter((record) => record.collection === collection)
+      .map(({ key, value }) => ({ key, value }));
+  return { meta: snapshot.meta, canvases: entries(CANVASES), tabStates: entries(TAB_STATES) };
 }
 
 function deleteDatabase(name: string): Promise<void> {
@@ -126,29 +157,66 @@ function tabStateOf(canvasId: CanvasId, text: string): TabStateRecord {
   };
 }
 
-function metaOf(canvases: readonly CanvasRecord[], editorEpoch: number): MetaRecord {
+function metaOf(editorEpoch: number): MetaRecord {
+  return { editorEpoch };
+}
+
+function canvasRecordOf(canvas: CanvasRecord): StoredRecord {
+  return { partition: PARTITION, collection: CANVASES, key: canvas.id, value: canvas };
+}
+
+function tabRecordOf(tabState: TabStateRecord): StoredRecord {
   return {
-    activeCanvasId: canvases[0]?.id ?? null,
-    canvasOrder: canvases.map((canvas) => canvas.id),
-    editorEpoch,
+    partition: PARTITION,
+    collection: TAB_STATES,
+    key: tabState.tabId,
+    group: tabState.canvasId,
+    value: tabState,
   };
 }
 
-function batchOf(changes: Partial<WriteBatch>): WriteBatch {
+/** 按画布那样写一批：画布、页签内容两类，删画布时按组删它的页签内容。 */
+interface TestChanges {
+  readonly meta?: MetaRecord;
+  readonly putCanvases?: readonly CanvasRecord[];
+  readonly deleteCanvases?: readonly string[];
+  readonly putTabStates?: readonly TabStateRecord[];
+  readonly deleteTabStates?: readonly string[];
+  readonly deleteTabStatesOfCanvases?: readonly string[];
+  readonly quarantine?: readonly QuarantineRecord[];
+}
+
+function batchOf(changes: TestChanges): WriteBatch {
   return {
-    meta: undefined,
-    putCanvases: [],
-    deleteCanvases: [],
-    putTabStates: [],
-    deleteTabStates: [],
-    deleteTabStatesOfCanvases: [],
-    quarantine: [],
-    ...changes,
+    meta: changes.meta,
+    put: [
+      ...(changes.putCanvases ?? []).map(canvasRecordOf),
+      ...(changes.putTabStates ?? []).map(tabRecordOf),
+    ],
+    delete: [
+      ...(changes.deleteCanvases ?? []).map((key) => ({
+        partition: PARTITION,
+        collection: CANVASES,
+        key,
+      })),
+      ...(changes.deleteTabStates ?? []).map((key) => ({
+        partition: PARTITION,
+        collection: TAB_STATES,
+        key,
+      })),
+    ],
+    deleteGroups: (changes.deleteTabStatesOfCanvases ?? []).map((group) => ({
+      partition: PARTITION,
+      collection: TAB_STATES,
+      group,
+    })),
+    quarantine: changes.quarantine ?? [],
   };
 }
 
 const QUARANTINED: QuarantineRecord = {
-  store: 'tabStates',
+  partition: PARTITION,
+  collection: TAB_STATES,
   key: 'tab_broken',
   raw: { unexpected: [1, 2, 3] },
   reason: '测试放进来的坏数据',
@@ -162,27 +230,30 @@ async function seededStorage(label: string) {
   const storage = await openReady(name);
   const canvas = canvasOf('画布 1');
   const tabState = tabStateOf(canvas.id, '便签');
-  const meta = metaOf([canvas], 1);
+  const meta = metaOf(1);
   // 新库里还没有 meta，写入权编号按 0 算
   await storage.write(batchOf({ meta, putCanvases: [canvas], putTabStates: [tabState] }), 0);
   return { name, storage, canvas, tabState, meta };
 }
 
 describe('IndexedDB 存储：读写', () => {
-  test('新库建好四张表和按画布查页签内容的索引，读出来什么都没有', async () => {
+  test('新库建好三张表和按组查记录的索引，读出来什么都没有', async () => {
     const name = newDatabaseName('create');
     const storage = await openReady(name);
-    await expect(storage.read()).resolves.toEqual({ meta: undefined, canvases: [], tabStates: [] });
+    await expect(storage.read().then(tablesOf)).resolves.toEqual({
+      meta: undefined,
+      canvases: [],
+      tabStates: [],
+    });
     const database = await openRaw(name);
     const transaction = database.transaction(Object.values(STORE_NAMES), 'readonly');
-    const tabStates = transaction.objectStore(STORE_NAMES.tabStates);
+    const records = transaction.objectStore(STORE_NAMES.records);
     expect(database.version).toBe(VERSION);
     expect([...database.objectStoreNames].toSorted()).toEqual(
       Object.values(STORE_NAMES).toSorted(),
     );
-    expect(transaction.objectStore(STORE_NAMES.canvases).keyPath).toBe('id');
-    expect(tabStates.keyPath).toBe('tabId');
-    expect(tabStates.index(TAB_STATES_BY_CANVAS).keyPath).toBe('canvasId');
+    expect(records.keyPath).toEqual(['partition', 'collection', 'key']);
+    expect(records.index(RECORDS_BY_GROUP).keyPath).toEqual(['partition', 'collection', 'group']);
     expect(transaction.objectStore(STORE_NAMES.quarantine).autoIncrement).toBe(true);
   });
 
@@ -194,12 +265,12 @@ describe('IndexedDB 存储：读写', () => {
       ...tabStateOf(canvas.id, ''),
       state: { draft: '草稿', saved: '', nested: { list: [1, 2], isPinned: true } },
     };
-    const meta = metaOf([canvas], 1);
+    const meta = metaOf(1);
     await storage.write(
       batchOf({ meta, putCanvases: [canvas], putTabStates: [tabState], quarantine: [QUARANTINED] }),
       0,
     );
-    await expect(storage.read()).resolves.toEqual({
+    await expect(storage.read().then(tablesOf)).resolves.toEqual({
       meta,
       canvases: [{ key: canvas.id, value: canvas }],
       tabStates: [{ key: tabState.tabId, value: tabState }],
@@ -221,11 +292,11 @@ describe('IndexedDB 存储：读写', () => {
   });
 
   test('写入权编号对不上：报 editor-changed，整批一条都没写进去；编号对上了才写', async () => {
-    const { name, storage, canvas, tabState, meta } = await seededStorage('epoch');
+    const { name, storage, tabState, meta } = await seededStorage('epoch');
     const before = await rawContents(name);
     const added = canvasOf('画布 2');
     const batch = batchOf({
-      meta: metaOf([canvas, added], meta.editorEpoch),
+      meta: metaOf(meta.editorEpoch),
       putCanvases: [added],
       putTabStates: [tabStateOf(added.id, '新页签')],
       deleteTabStates: [tabState.tabId],
@@ -242,7 +313,7 @@ describe('IndexedDB 存储：读写', () => {
     expect(after.quarantine).toEqual([QUARANTINED]);
   });
 
-  test('删画布时按 canvasId 索引删掉它的所有页签内容，别的画布的不动', async () => {
+  test('删画布时按组删掉它的所有页签内容，别的画布的不动', async () => {
     const name = newDatabaseName('delete-canvas');
     const storage = await openReady(name);
     const removed = canvasOf('要删的画布');
@@ -250,7 +321,7 @@ describe('IndexedDB 存储：读写', () => {
     const keptTab = tabStateOf(kept.id, '留下');
     await storage.write(
       batchOf({
-        meta: metaOf([removed, kept], 1),
+        meta: metaOf(1),
         putCanvases: [removed, kept],
         putTabStates: [tabStateOf(removed.id, '一'), tabStateOf(removed.id, '二'), keptTab],
       }),
@@ -258,7 +329,7 @@ describe('IndexedDB 存储：读写', () => {
     );
     await storage.write(
       batchOf({
-        meta: metaOf([kept], 1),
+        meta: metaOf(1),
         deleteCanvases: [removed.id],
         deleteTabStatesOfCanvases: [removed.id],
       }),
@@ -276,10 +347,12 @@ describe('IndexedDB 存储：update', () => {
     const claimed = { ...meta, editorEpoch: meta.editorEpoch + 1 };
     const decide = vi.fn<StorageUpdate<number>>((snapshot) => ({
       batch: batchOf({ meta: claimed }),
-      result: snapshot.canvases.length,
+      result: tablesOf(snapshot).canvases.length,
     }));
     await expect(storage.update(decide, meta.editorEpoch)).resolves.toBe(1);
-    expect(decide).toHaveBeenCalledExactlyOnceWith({
+    expect(decide).toHaveBeenCalledOnce();
+    const seen = decide.mock.calls[0]?.[0];
+    expect(seen === undefined ? undefined : tablesOf(seen)).toEqual({
       meta,
       canvases: [{ key: canvas.id, value: canvas }],
       tabStates: [{ key: tabState.tabId, value: tabState }],
@@ -318,7 +391,7 @@ describe('IndexedDB 存储：update', () => {
 
 describe('IndexedDB 存储：连接之间', () => {
   test('一个连接写成功后另一个连接收到改了哪些画布；写失败不广播，写的那个自己也收不到', async () => {
-    const { name, storage: writer, canvas, meta } = await seededStorage('broadcast');
+    const { name, storage: writer, meta } = await seededStorage('broadcast');
     const reader = await openReady(name);
     const received: StorageChange[] = [];
     const echoed: StorageChange[] = [];
@@ -326,7 +399,7 @@ describe('IndexedDB 存储：连接之间', () => {
     writer.onChange((change) => echoed.push(change));
     const added = canvasOf('画布 2');
     const batch = batchOf({
-      meta: metaOf([canvas, added], meta.editorEpoch),
+      meta: metaOf(meta.editorEpoch),
       putCanvases: [added],
       putTabStates: [tabStateOf(added.id, '新页签')],
     });
@@ -335,7 +408,19 @@ describe('IndexedDB 存储：连接之间', () => {
     });
     await writer.write(batch, meta.editorEpoch);
     await vi.waitFor(() => expect(received).toHaveLength(1));
-    expect(received).toEqual([{ canvasIds: [added.id], isMetaChanged: true }]);
+    expect(received).toEqual([
+      {
+        touched: [
+          { partition: PARTITION, collection: CANVASES, key: added.id },
+          {
+            partition: PARTITION,
+            collection: TAB_STATES,
+            key: expect.any(String),
+            group: added.id,
+          },
+        ],
+      },
+    ]);
     expect(echoed).toEqual([]);
   });
 
@@ -367,7 +452,11 @@ describe('IndexedDB 存储：版本对不上', () => {
     const { name } = await seededStorage('newer');
     (await openRaw(name, NEXT_VERSION)).close();
     const storage = await openReady(name);
-    await expect(storage.read()).resolves.toEqual({ meta: undefined, canvases: [], tabStates: [] });
+    await expect(storage.read().then(tablesOf)).resolves.toEqual({
+      meta: undefined,
+      canvases: [],
+      tabStates: [],
+    });
     await expect(rawContents(name)).resolves.toEqual({ version: VERSION, ...EMPTY });
   });
 
@@ -376,7 +465,11 @@ describe('IndexedDB 存储：版本对不上', () => {
     const reasons: string[] = [];
     old.onClosed((reason) => reasons.push(reason));
     const storage = await openReady(name, NEXT_VERSION);
-    await expect(storage.read()).resolves.toEqual({ meta: undefined, canvases: [], tabStates: [] });
+    await expect(storage.read().then(tablesOf)).resolves.toEqual({
+      meta: undefined,
+      canvases: [],
+      tabStates: [],
+    });
     await expect(rawContents(name)).resolves.toEqual({ version: NEXT_VERSION, ...EMPTY });
     expect(reasons).toEqual(['version-change']);
   });
@@ -402,7 +495,7 @@ describe('IndexedDB 存储：暂存没写进去的改动', () => {
     const first: StashedWrites = {
       epoch: 4,
       batch: batchOf({
-        meta: metaOf([canvas], 4),
+        meta: metaOf(4),
         putCanvases: [canvas],
         putTabStates: [tabStateOf(canvas.id, '草稿')],
         deleteTabStates: [createTabId()],

@@ -15,3 +15,4 @@ export { safeModeOf, systemSettingsLinksOf } from './workbench-providers.tsx';
 export type { SafeModeControl } from './safe-mode/safe-mode-control.ts';
 export type { SafeModeActions } from './safe-mode/safe-mode-actions.ts';
 export { captureDocumentFocus } from './focus-return.ts';
+export { readPrefs } from './prefs.ts';

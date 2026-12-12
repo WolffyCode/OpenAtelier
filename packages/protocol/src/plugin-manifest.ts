@@ -185,11 +185,28 @@ export const cardTypeEntrySchema = z.object({
   component: z.string().min(1),
 });
 
-/** 一条命令：id、标题、默认键（第三版才用）。 */
+/** 命令属于哪一层（需求 0281）：`global` 在哪都能按，`card` 只对当前卡。 */
+export const COMMAND_LAYERS = ['global', 'card'] as const;
+
+/** 命令属于哪一层，见 {@link COMMAND_LAYERS}。 */
+export type CommandLayer = (typeof COMMAND_LAYERS)[number];
+
+/**
+ * Mac 客户端应用菜单里会抢键的几项（需求 0281）：命令标上其中一项，它的键就从应用菜单手里截下来，交给页面。
+ * 写明抢的是哪一项，审清单的一眼看得出为什么要截；菜单里再有别的项要让，往这里加。
+ */
+export const APP_MENU_ITEMS = ['zoomIn', 'zoomOut', 'zoomReset'] as const;
+
+/** 应用菜单里会抢键的一项，见 {@link APP_MENU_ITEMS}。 */
+export type AppMenuItem = (typeof APP_MENU_ITEMS)[number];
+
+/** 一条命令：id、标题、默认键；属于哪一层（不写是 `global`），要不要从应用菜单手里截键。 */
 export const commandEntrySchema = z.object({
   id: z.string().min(1),
   title: displayTextSchema,
   keys: z.array(z.string()).optional(),
+  layer: z.enum(COMMAND_LAYERS).optional(),
+  appMenu: z.enum(APP_MENU_ITEMS).optional(),
 });
 
 /** 清单里的一条命令，见 {@link commandEntrySchema}。 */

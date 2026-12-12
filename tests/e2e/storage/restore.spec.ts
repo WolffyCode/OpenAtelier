@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '@openatelier/testkit/e2e';
 import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
-import { StoragePage, storedCanvas, storedTabState } from './storage-page.ts';
+import { canvasChangeOf, StoragePage, storedCanvas, storedTabState } from './storage-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -39,11 +39,8 @@ test.describe('存下来、读回来', () => {
     expect((await storage.canvas()).cards).toEqual([]);
     await storage.settle();
     const dump = await storage.dump();
-    expect(dump.meta).toMatchObject({
-      activeCanvasId: homeId,
-      canvasOrder: [homeId],
-      editorEpoch: 1,
-    });
+    expect(dump.list).toEqual({ activeCanvasId: homeId, canvasOrder: [homeId] });
+    expect(dump.meta).toMatchObject({ editorEpoch: 1 });
     expect(dump.canvases).toEqual([
       {
         key: homeId,
@@ -151,8 +148,8 @@ test.describe('存下来、读回来', () => {
     await page.getByRole('menuitem', { name: /^删除画布/ }).click(WITHOUT_SCROLLING);
     await expect.poll(() => storage.canvasList()).toEqual({ canvases: [], activeCanvasId: null });
     await expect
-      .poll(async () => (await storage.dump()).meta)
-      .toMatchObject({ activeCanvasId: null, canvasOrder: [] });
+      .poll(async () => (await storage.dump()).list)
+      .toEqual({ activeCanvasId: null, canvasOrder: [] });
     expect((await storage.dump()).canvases).toEqual([]);
 
     await storage.reloadAsEditor();
@@ -269,8 +266,8 @@ test.describe('关页签、关卡片、删画布：布局和页签内容在同�
       ],
     });
     expect(storedTabState(dump, card.tabId)).toMatchObject({ state: { count: 2 } });
-    expect(await storage.recordedBroadcasts()).toEqual([
-      { canvasIds: [canvasId], isMetaChanged: false },
+    expect((await storage.recordedBroadcasts()).map(canvasChangeOf)).toEqual([
+      { canvasIds: [canvasId], isListChanged: false },
     ]);
   });
 
@@ -298,8 +295,8 @@ test.describe('关页签、关卡片、删画布：布局和页签内容在同�
     expect(storedCanvas(await storage.dump(), canvasId)).toMatchObject({
       cards: [expect.objectContaining({ id: kept.cardId })],
     });
-    expect(await storage.recordedBroadcasts()).toEqual([
-      { canvasIds: [canvasId], isMetaChanged: false },
+    expect((await storage.recordedBroadcasts()).map(canvasChangeOf)).toEqual([
+      { canvasIds: [canvasId], isListChanged: false },
     ]);
   });
 
@@ -333,10 +330,10 @@ test.describe('关页签、关卡片、删画布：布局和页签内容在同�
       .poll(async () => (await storage.dump()).canvases.map((entry) => entry.key))
       .toEqual([homeId]);
     const dump = await storage.dump();
-    expect(dump.meta).toMatchObject({ activeCanvasId: homeId, canvasOrder: [homeId] });
+    expect(dump.list).toEqual({ activeCanvasId: homeId, canvasOrder: [homeId] });
     expect(dump.tabStates.map((entry) => entry.key)).toEqual([homeCard.tabId]);
-    expect(await storage.recordedBroadcasts()).toEqual([
-      { canvasIds: [deletedId], isMetaChanged: true },
+    expect((await storage.recordedBroadcasts()).map(canvasChangeOf)).toEqual([
+      { canvasIds: [deletedId], isListChanged: true },
     ]);
   });
 });

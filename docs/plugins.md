@@ -91,6 +91,7 @@ pnpm install
 - **插件的种类**：`kind: "system"` 只给我们签名、总清单也写着系统的插件；不写就是自定义插件，有我们的签名算官方，没有算个人。开发版里的仓库插件免签名，种类照清单写的算（下面「插件怎么装上」）。
 - **不认识的字段**：打包时报错，装、导入时放过；`x-` 开头的留给作者和工具。保留字段写了就是清单写错。
 - 插件的 `package.json` 不写 `version`；软件的版本号按 Git 历史算，见 [releasing.md 的版本号](releasing.md#版本号)。
+- **命令** `contributes.commands`：每条 `{ id, title, keys?, layer?, appMenu? }`，插件代码没跑也登记进快捷键页、键先占好（跟已经占着的撞了就不占、标「没绑上」）。`layer` 写 `global`（在哪都能按，不写就是它）或 `card`（只对当前卡）。`appMenu` 写 `zoomIn`、`zoomOut`、`zoomReset` 之一，表示这条命令要从 Mac 客户端应用菜单的那一项手里把键截下来；只有按键既是这条命令此刻的键、又是那一项菜单本来的键（⌘= ⌘+、⌘-、⌘0）才截，别的键照旧给菜单（需求 0281）。
 
 ## 能注册到哪些位置
 
@@ -329,6 +330,8 @@ await ctx.state.update(recentFolders, (current) => [...current, folder].slice(-5
 - 认不出调用方是哪个插件的（外壳、核心代码）回 `PERMISSION_DENIED`：状态只有插件能用。
 
 后台部分用状态服务：`ctx.services.use('openatelier.shell/state')`（清单 `requires.services` 写上），按 `{ plugin, name }` 调 `get`、`update`，订 `changes`。完整例子见 `tests/fixtures/plugins/demo-backend` 的后台部分。
+
+**本机偏好** `ctx.prefs`（前端部分，需求 0281）：要在画第一帧之前就读到的小东西（停在哪、开没开）放这里，插件不许碰 `localStorage`。`ctx.prefs.initial` 是插件这一次起来那一刻记着的那一份（同步读；读不出来、不是合法 JSON 的当没有，认不认得由插件自己核），`ctx.prefs.set(键, 值)` 写回。按插件分开存，插件之间看不到；写不进去只是下次打开记不住，不抛。
 
 单测用 `@openatelier/testkit` 的 `createMemoryState()`，交给 `createTestModel` 的服务选项 `state`：读、校验、冻结跟真的走同一套，值变了才通知 `watch` 的；`write(声明, 值)` 当别的窗口改了，`failNextUpdate(error)` 让下一次 `update` 失败（比如离线的 `UNAVAILABLE`）。
 

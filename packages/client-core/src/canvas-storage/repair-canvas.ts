@@ -19,7 +19,7 @@ import {
   type CardState,
   type TabState,
 } from '../models/canvas-state.ts';
-import { canvasEnvelopeSchema } from './records.ts';
+import { canvasEnvelopeSchema } from './canvas-records.ts';
 
 /** 一张画布的布局：画布模型打开时的参数。 */
 export interface CanvasLayout {

@@ -15,7 +15,7 @@ const NO_TOPICS = {} as const;
 /** 弹层：菜单、确认框、底部提示。 */
 export const shellOverlaysRules = {
   name: 'openatelier.shell/overlays',
-  version: '1.0',
+  version: '1.1',
   side: 'page',
   title: { 'zh-CN': '菜单和提示', en: 'Menus and notices' },
   allow: SYSTEM_ONLY,
@@ -26,6 +26,8 @@ export const shellOverlaysRules = {
     askToConfirm: READ,
     showToast: READ,
     showActionToast: READ,
+    isCanvasCovered: READ,
+    subscribeCovered: READ,
   },
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
@@ -107,7 +109,7 @@ export const shellStorageRules = {
   side: 'page',
   title: { 'zh-CN': '客户端存储', en: 'Client storage' },
   allow: SYSTEM_ONLY,
-  methods: { isReadOnly: READ, tabNotice: READ, subscribe: READ },
+  methods: { isReadOnly: READ, subscribe: READ },
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 

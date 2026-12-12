@@ -95,7 +95,7 @@ export function PersistenceBanner(): ReactNode {
       {banner.action === 'edit-here' ? (
         <Button
           variant={PRIMARY_VARIANT}
-          onClick={() => void runtime.persistence.takeOver().catch(reportFailure)}
+          onClick={() => void runtime.storage.takeOver().catch(reportFailure)}
         >
           {text.editHere}
         </Button>

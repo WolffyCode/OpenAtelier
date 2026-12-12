@@ -98,6 +98,11 @@ export class WriteQueue {
     return saved;
   }
 
+  /** 把还没写进去的（正在写的和排着的）暂存进页面会话，跟写失败时一样；刷新、再拿到编辑权时补回去。 */
+  stash(): void {
+    this.stashUnsaved();
+  }
+
   /** 停下：丢掉没写的改动，等着的回调都马上调（它们只是在等写完好销毁模型）。 */
   stop(): void {
     this.isStopped = true;
