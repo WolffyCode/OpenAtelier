@@ -5,6 +5,7 @@ import { signIndex } from '../../updates/release-signing.ts';
 import { writeZip, type ZipSource } from '../package/plugin-package.ts';
 import { emptyInstalled, nextInstalled, type InstalledState } from '../store/installed-record.ts';
 import type { CatalogHost } from './plugin-catalog.ts';
+import type { PluginOperationsParts } from './plugin-operations.ts';
 
 const SHA256_OF_NOTHING = createHash('sha256').digest('hex');
 
@@ -109,3 +110,24 @@ export async function writeTestPluginPackage(
   }
   await writeZip(zip, sources);
 }
+
+/** 记顺序的假插件服务：撤掉、换上都记进 `steps`（「撤掉 <id>」「换上 <id>」），换上一律成；插件操作的单测用。 */
+export function recordingPluginService(steps: string[]): PluginOperationsParts['plugins'] {
+  return {
+    remove: async (id) => {
+      steps.push(`撤掉 ${id}`);
+    },
+    useStoreVersion: async (id) => {
+      steps.push(`换上 ${id}`);
+      return { ok: true };
+    },
+    loadProblems: () => [],
+  };
+}
+
+/** 空的检索：总清单里什么都没有。 */
+export const EMPTY_CATALOG: PluginOperationsParts['catalog'] = {
+  entries: () => new Map(),
+  latestOf: () => null,
+  hasUpdate: () => false,
+};

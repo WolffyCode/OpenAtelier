@@ -1,4 +1,4 @@
-// 启动器测试用的假 host（需求 0225）：把自己拿到的两个更新变量写进 OPENATELIER_TEST_PROBE_FILE 指的文件，
+// 启动器测试用的假 host（需求 0225）：把自己拿到的两个更新变量、种子目录（需求 0268）写进 OPENATELIER_TEST_PROBE_FILE 指的文件，
 // 再照真 host 的样子打一行 READY，等标准输入关掉（启动器停下）就退出。用来看启动器到底交给子进程什么环境。
 import { writeFileSync } from 'node:fs';
 import { formatLaunchLine } from '../launch-lines.ts';
@@ -16,6 +16,7 @@ writeFileSync(
   JSON.stringify({
     context: process.env.OPENATELIER_UPDATE_CONTEXT ?? null,
     proxy: process.env.OPENATELIER_UPDATE_PROXY ?? null,
+    seeds: process.env.OPENATELIER_SEEDS_DIRECTORY ?? null,
   }),
 );
 process.stdout.write(

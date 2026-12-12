@@ -23,6 +23,7 @@ import {
 import {
   SAFE_MODE_ON,
   SAFE_MODE_VARIABLE,
+  SEEDS_DIRECTORY_VARIABLE,
   UPDATE_CONTEXT_VARIABLE,
   UPDATE_PROXY_VARIABLE,
 } from './environment.ts';
@@ -78,6 +79,10 @@ export interface LocalHostOptions {
   readonly appVersion: string;
   /** 软件更新：给了才查（正式签名的打包版）；开发版、ad-hoc 签的包不给，host 不查。 */
   readonly appUpdate?: HostAppUpdate | undefined;
+  /**
+   * 安装包带的插件包在哪（需求 0268）：只有打包的应用给。每次都显式写，没给就让子进程没有这个变量，继承来的同名变量不漏给 host。
+   */
+  readonly seedsDirectory?: string | undefined;
   /** 启动器自己的事（拉起、接回、重启、host 的标准错误）写到哪；不给就不记。 */
   readonly log?: ((message: string) => void) | undefined;
   /**
@@ -490,6 +495,7 @@ export class LocalHost {
         OPENATELIER_WINDOW_CREDENTIAL: this.credential,
         OPENATELIER_APP_VERSION: this.options.appVersion,
         ...appUpdateVariablesOf(this.options.appUpdate),
+        [SEEDS_DIRECTORY_VARIABLE]: this.options.seedsDirectory,
         ...(this.options.isSafeMode === true ? { [SAFE_MODE_VARIABLE]: SAFE_MODE_ON } : {}),
       },
       stdio: ['pipe', 'pipe', 'pipe'],

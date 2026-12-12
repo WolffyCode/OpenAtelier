@@ -182,6 +182,31 @@ export function latestAvailableBeta(
 }
 
 /**
+ * 撤回软件的 `tag` 那一版以后会掉出总清单的插件（需求 0268，0263 审核 S8）：按没撤回的 beta 软件版本重算插件条目（跟
+ * {@link composeIndex} 一样的算法），撤回前在、撤回后不在的。撤回命令打记号之前先问它。
+ * @throws 撤回记号指向的不是已发布的软件 release 时
+ */
+export function pluginsDroppedByWithdrawing(input: {
+  readonly apps: readonly AppEntry[];
+  readonly plugins: readonly PluginCandidate[];
+  readonly withdrawals: readonly Withdrawal[];
+  readonly tag: string;
+}): PluginCandidate[] {
+  const listedWith = (withdrawals: readonly Withdrawal[]): Set<string> =>
+    new Set(
+      Object.keys(
+        pluginEntriesOf({
+          candidates: input.plugins,
+          apps: availableBetaApps(input.apps, withdrawals),
+        }),
+      ),
+    );
+  const before = listedWith(input.withdrawals);
+  const after = listedWith([...input.withdrawals, { tag: input.tag, reason: '', at: '' }]);
+  return input.plugins.filter(({ manifest }) => before.has(manifest.id) && !after.has(manifest.id));
+}
+
+/**
  * 按已发布的软件条目、每个插件这次的那一版和撤回记号算出一份总清单。插件条目的 `minApp` 按没撤回的 beta 软件版本算（需求
  * 0249）；插件的撤回记录写进 `withdrawn.plugins`；只发 beta，`release` 是 null。
  * @throws 撤回记号指向的不是已发布的软件 release 时

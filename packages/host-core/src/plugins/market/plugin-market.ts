@@ -2,6 +2,7 @@ import type { DisplayText, HostId, PluginList } from '@openatelier/protocol';
 import type { Logger } from 'cordis';
 import type { HostTimers } from '../../timers.ts';
 import type { PluginService, PluginServiceStore } from '../plugin-service.ts';
+import type { AppliedSeed } from '../seeds/seed-store.ts';
 import { OperationQueue } from './operation-queue.ts';
 import { PendingCards } from './pending-cards.ts';
 import type { PluginCatalog } from './plugin-catalog.ts';
@@ -32,6 +33,8 @@ interface PluginMarketParts {
   readonly feed: PluginOperationsParts['feed'];
   /** 这次启动时移除了的系统插件（出「已不再提供，已移除」的提示）。 */
   readonly removed: readonly { readonly id: string; readonly name: DisplayText }[];
+  /** 这次启动换上了软件自带的那一版的系统插件（出「软件带来了…已经换上」的提示，需求 0268）。 */
+  readonly applied: readonly AppliedSeed[];
   /** 启动时换回系统插件、坏的那份没能移进废纸篓（挪进了 `trash-pending/`）的个数（需求 0260 一审 S4）。 */
   readonly pendingTrash: number;
   readonly timers: Pick<HostTimers, 'now' | 'schedule'>;
@@ -71,6 +74,7 @@ export function createPluginMarket(parts: PluginMarketParts): PluginMarket {
     queue,
     notices,
     now: () => timers.now(),
+    seeds: parts.store.seeds,
   });
   const operations = new PluginOperations({
     store: parts.store,

@@ -18,26 +18,31 @@ interface RemovalReport {
 
 const NOTHING_REMOVED: RemovalReport = { removed: [], pendingTrash: 0 };
 
-/** 装着的系统插件里，总清单里已经没有的。 */
+/** 装着的系统插件里，总清单和安装包里都已经没有的。 */
 function delistedSystemPlugins(
   state: InstalledState,
   catalog: Pick<PluginCatalog, 'isListed'>,
+  bundledIds: ReadonlySet<string>,
 ): RemovedPlugin[] {
   return Object.entries(state.plugins)
-    .filter(([id, plugin]) => plugin.kind === 'system' && !catalog.isListed(id))
+    .filter(
+      ([id, plugin]) => plugin.kind === 'system' && !catalog.isListed(id) && !bundledIds.has(id),
+    )
     .map(([id, plugin]) => ({ id, name: plugin.current.name }));
 }
 
 /**
  * host 启动、插件起来之前，移除总清单里已经没有的系统插件（设计第 10.10 节、第 10.6 节第 12 条）：`installed.json` 里删掉这一项，
  * 版本目录直接删，数据进废纸篓。一份能用的总清单都没有（第一次启动就离线）、`installed.json` 内容坏了时什么都不动。
- * 仓库插件不进 `installed.json`，不受这条管。安装包里带的那份（第三版，0181）接进来以后，它带的系统插件也不移除。
+ * 仓库插件不进 `installed.json`，不受这条管。这个软件的安装包带着的（`bundledIds`，需求 0268）不移除，按 id，不看来源。
  * @throws 读 `installed.json` 时读盘出错（host 启动时插件仓已经读不出就不调这里，见 `preparePluginStore`）、写不了
  *   `installed.json`、删不掉版本目录时
  */
 export async function removeDelistedSystemPlugins(input: {
   readonly store: PluginStore;
   readonly catalog: Pick<PluginCatalog, 'hasUsableIndex' | 'isListed'>;
+  /** 这个软件的安装包带着的系统插件 id；没带种子是空的。 */
+  readonly bundledIds: ReadonlySet<string>;
   readonly dataLocators: PluginDataLocators;
 }): Promise<RemovalReport> {
   const { store, catalog, dataLocators } = input;
@@ -45,7 +50,7 @@ export async function removeDelistedSystemPlugins(input: {
     return NOTHING_REMOVED;
   }
   const reading = await store.read();
-  const removed = delistedSystemPlugins(reading.state, catalog);
+  const removed = delistedSystemPlugins(reading.state, catalog, input.bundledIds);
   if (!reading.isReadable || removed.length === 0) {
     return NOTHING_REMOVED;
   }

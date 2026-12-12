@@ -2,7 +2,13 @@ import { createHash } from 'node:crypto';
 import { type AppEntry, pluginEntrySchema, productManifestSchema } from '@openatelier/protocol';
 import { testProductManifestOf } from '@openatelier/protocol/testing';
 import { afterEach, describe, expect, test } from 'vitest';
-import { type PluginCandidate, pluginEntriesOf, readPublishedPlugins } from './plugin-entries.ts';
+import {
+  type PluginCandidate,
+  pluginEntriesOf,
+  readPublishedPlugins,
+  supportsPluginApi,
+} from './plugin-entries.ts';
+import { pluginsDroppedByWithdrawing } from './release-index.ts';
 import { pluginManifestNameOf, pluginPackageNameOf, pluginTagOf } from './release-tags.ts';
 import {
   closeFakeGitHubs,
@@ -272,5 +278,26 @@ describe('每个插件取哪一版（需求 0249）', () => {
         withdrawals: [],
       }),
     ).toEqual([]);
+  });
+});
+
+describe('撤回软件的一版会掉出总清单的插件（需求 0268）', () => {
+  test('只剩那一版够用的会掉；还有别的没撤回的版本够用的不掉', () => {
+    const page3 = manifestOf({ id: 'tester.page-three', pluginApi: { page: 3 } });
+    const page2 = manifestOf({ id: 'tester.page-two', pluginApi: { page: 2 } });
+    const plugins = [candidateOf(page3), candidateOf(page2)];
+    const apps = [LEVEL_TWO, LEVEL_THREE];
+    const droppedBy = (tag: string) =>
+      pluginsDroppedByWithdrawing({ apps, plugins, withdrawals: [], tag }).map(
+        ({ manifest }) => manifest.id,
+      );
+    expect(droppedBy(LEVEL_THREE.tag)).toEqual(['tester.page-three']);
+    expect(droppedBy(LEVEL_TWO.tag)).toEqual(['tester.page-two']);
+  });
+
+  test('软件这一版两边的级别够不够：要哪一边才看哪一边', () => {
+    expect(supportsPluginApi(LEVEL_THREE, { page: 3 })).toBe(true);
+    expect(supportsPluginApi(LEVEL_THREE, { page: 2 })).toBe(false);
+    expect(supportsPluginApi(BEFORE_HOST_LEVELS, { host: 2 })).toBe(false);
   });
 });

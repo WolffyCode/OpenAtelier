@@ -33,16 +33,16 @@ git push origin major/app@0
 ## 打包
 
 ```sh
-pnpm package:app
+pnpm package:app --without-seeds
 ```
 
-本机和发布流水线跑的是同一条命令（`scripts/release/package-app.ts`），依次做：
+本机和发布流水线跑的是同一条命令（`scripts/release/package-app.ts`）。安装包带不带插件包（需求 0268）没有默认，二选一：`--seeds <目录>`（发布流水线 `seeds` 作业交来的种子目录）或 `--without-seeds`（空壳版：本机打的、测试包）；都没给就报错，免得正式包漏带也照样打出来。ad-hoc 签的包没有清单公钥，只能 `--without-seeds`。依次做：
 
-1. 构建页面，写出 `app.json`（给了证书就把 `signing.json` 的公开部分一起写进去）；
+1. 构建页面，写出 `app.json`（给了证书就把 `signing.json` 的公开部分一起写进去）；带种子时核种子清单是这一版的、签名文件在、每个包的字节数和 sha256 跟清单一样，只把清单、签名和列的包拷进 `Contents/Resources/app/plugins/`（只拷字节，不跑插件代码）；
 2. 把 host 和 Mac 客户端的主进程各打成 JS（`scripts/release/bundles.ts`）：装好的应用里没有仓库，插件不编进 host，都从插件仓装（需求 0242）；
 3. electron-builder 只出应用目录、不签名，用仓库里装好的 Electron；
 4. 签名（见下）；
-5. 打包检查：主进程里的测试开关正式包没有、测试包有（`apps/desktop/src/test-hooks.ts`，正式构建打主进程时整个换成空的）；`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`、`CFBundleIconFile` 指到的 `.icns` 在包里而且是这个通道的那份（见下面的软件图标）；Electron 开关 `runAsNode` 开着（Mac 客户端靠它用同一个程序起 host）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；
+5. 打包检查：主进程里的测试开关正式包没有、测试包有（`apps/desktop/src/test-hooks.ts`，正式构建打主进程时整个换成空的）；`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`、`CFBundleIconFile` 指到的 `.icns` 在包里而且是这个通道的那份（见下面的软件图标）；Electron 开关 `runAsNode` 开着（Mac 客户端靠它用同一个程序起 host）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；带种子的用 `app.json` 的清单公钥照 host 的核法读得出种子清单、列的包都在，`--without-seeds` 打的没有 `plugins/`；
 6. 用 `ditto` 打 zip，不带资源分叉和扩展属性，核一遍里面没有 `__MACOSX`；
 7. 无窗口冒烟：用临时数据目录打开打好的应用（窗口不显示、不进程序坞），等 host 起好、插件都装上，再让它退出，确认这个包里起的进程都停了；没过就删掉 zip；
 8. 打印版本、zip 的大小和 sha256。
@@ -84,10 +84,11 @@ pnpm package:app
 | job             | 在哪跑                       | 权限                                                           | 做什么                                                                                                                                                                                                                                                                                                                                                                                |
 | --------------- | ---------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | plan            | ubuntu                       | 只读                                                           | `pnpm release:plan`：核 `beta` 上只有从 `alpha` 合进来的东西；软件算版本号和变更记录、过版本门禁，定「发布」还是「没改」；每个打过起点标签的插件算版本号、过同一个版本门禁，定「构建」还是「没改」；看线上的总清单是不是最新的。不跑插件代码                                                                                                                                          |
-| build           | macOS arm64                  | 只读，`publish` 环境                                           | `pnpm package:app` 打正式包（插件不编进安装包，它就是 0 个插件的那一份），在拿签名证书的那一步里                                                                                                                                                                                                                                                                                      |
-| publish         | ubuntu                       | 能写，不拿机密                                                 | `pnpm release:publish-app`：删掉上次留下的同名草稿，生成 `app-entry.json`，建草稿预发布 `app-v<版本>`、传 zip 和 `app-entry.json`、再发布                                                                                                                                                                                                                                             |
+| build           | macOS arm64                  | 只读，`publish` 环境                                           | 要发软件、`seeds` 成了才跑：`pnpm package:app --seeds` 打正式包，带 `seeds` 定好、签好的插件包（只拷字节、核 sha256），在拿签名证书的那一步里                                                                                                                                                                                                                                         |
+| publish         | ubuntu                       | 能写，不拿机密                                                 | `build` 成了、发插件那一步成了或跳过（种子可能是这次签的，插件没发出去就不发软件，需求 0268）才跑。`pnpm release:publish-app`：删掉上次留下的同名草稿，生成 `app-entry.json`，建草稿预发布 `app-v<版本>`、传 zip 和 `app-entry.json`、再发布                                                                                                                                          |
 | build-plugin    | ubuntu，每个要构建的插件一个 | 只读，不进环境、没有机密                                       | `pnpm release:build-plugin` 在没有网络的容器里打包（跑插件代码）、跟上一次发布的指纹比；一样就报「不用发」，不一样出没签名的包；容器外先核输出目录（只有结果和这一个包，都是普通文件）再上传                                                                                                                                                                                          |
 | sign-plugin     | ubuntu，每个要构建的插件一个 | 只读，`publish` 环境                                           | 只下自己那个插件的构建产物；`pnpm release:check-plugin-build` 只读字节核它就是 plan 让发的那个包（id、版本、指纹、构建提交），再 `pnpm sign:plugin` 签它                                                                                                                                                                                                                              |
+| seeds           | ubuntu                       | 只读，`publish` 环境                                           | 要发软件时跑（需求 0268）：`pnpm release:seeds` 按 plan 的 `seeds`（带 `uiRole` 的系统插件）定安装包带哪一版——这次签了的用这次的，没构建或「不用发」的取总清单里没撤回、接口兼容的最新版，不兼容就失败——写成 `seeds.json`，用清单私钥签；种子插件这次要构建却没有签名产物、或者种子是这次签的而别的插件没签成（那样插件一个都不会发）时失败，别的插件签名挂了、种子没重签时不挡软件   |
 | publish-plugins | ubuntu                       | 能写，不拿机密                                                 | `pnpm release:publish-plugins`：每个签好的包用软件认的公钥再核一遍（确实签了名），都过了才逐个建预发布 `plugin-<id>-v<版本>`、传包和产物清单 `<id>-<版本>.plugin.json`、再发布                                                                                                                                                                                                        |
 | index           | ubuntu                       | 能写，`publish` 环境，并发组 `openatelier-index`（跟撤回共用） | 软件要发、线上的总清单不是最新的、这次发了插件、或者 dry-run 有插件要发才跑。`pnpm release:build-index` 从全部已发布的 release 和撤回记号重算总清单（软件条目和插件条目，见下面「总清单里的插件条目」） → `pnpm release:sign-index` 签名 → `pnpm release:publish-index` 发成 latest 的 `index-<n>`、自检 latest 跳到它、总清单只留最近 10 条、每个插件的 release 只留版本最高的 10 条 |
 
@@ -179,6 +180,7 @@ gh workflow run withdraw.yml --ref beta --repo WolffyCode/OpenAtelier \
 - 重算以后：总清单里 beta 回到上一个没撤回的版本，`withdrawn.app` 里有这一版、原因和时间；beta 的版本全被撤回时 `app.beta` 是 `null`。
 - 插件也一样撤（需求 0247）：`tag` 填 `plugin-<id>-v<版本>`；重算以后 `withdrawn.plugins.<id>` 里有这一版、原因和时间。插件的 release 只留 10 条，删掉的旧 release 的撤回记号照样留着、照样写进总清单；这种版本做撤回的撤回时只删记号（没有标题可改了）。
 - 软件那头：还没装的不再被推荐；已经下好、还没装的，下次检查或者点「重启并安装」时删掉下载，提示「已下好的 0.3.1-beta 被撤回了：<原因>」；已经装上的，浮岛提示「这个版本已撤回：<原因>」，带「回到上一个版本」，不自动退。
+- 撤软件的一版之前先核（需求 0268）：撤回以后，每个系统插件还有没有接口级别够它用、没撤回的软件版本（带页面一侧的掉出去新装的机器拿不到这块界面；只有后台的不在安装包里，用户机器上会被移除）；没有就拒绝撤回，写清哪几个会掉出总清单。先发一版够新的软件再撤。
 - 原因写一句话（一行），会显示给装着这一版的人。同一版已经用别的原因撤回过，会失败，不覆盖；要改原因，先撤回的撤回再撤一次。
 - 中途失败了，或者重算那一步显示 cancelled（被并发组顶掉了），在 Actions 页面对这次运行点「Re-run failed jobs」：只重跑失败的那一步和它后面的。跟发布流水线不一样，这里别用「Re-run all jobs」：撤回的撤回在第一步已经删了记号、改了标题，从头重跑会报「没有撤回过」，后面的重算就跑不到。第一步自己失败了，重跑它也行：撤回时记号已经打上、原因一样就不再重打，只补标题；撤回的撤回时记号已经删了，只去掉标题前缀。
 - 三步都只在 `beta` 上跑，后两步还核发布开关：关掉开关以后再对它们点重跑，不会把总清单发出去。

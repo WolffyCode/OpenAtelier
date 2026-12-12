@@ -116,6 +116,16 @@ describe('确认那一步（需求 0257，定稿第 4.4.7 节）', () => {
     );
     expect(reinstall.label).toBe('reinstall');
     expect(reinstall.capabilities[0]?.isAllSame).toBe(true);
+    // 装回软件自带的（需求 0268）：比现在用的旧也写「装回」，不写强制覆盖；能力只列新增的
+    const restore = confirmStepOf(
+      testConfirmCard({
+        items: [itemOf({ change: 'restore-bundled', current: BASE.plugin.version })],
+      }),
+      [],
+    );
+    expect(restore.label).toBe('restore');
+    expect(restore.isDowngrade).toBe(false);
+    expect(restore.capabilities[0]?.isAllSame).toBe(true);
     const blocked = testConfirmCard({
       problems: [
         { id: 'tester.plugin', problem: { code: 'app-too-old', params: { minApp: '9.0.0' } } },

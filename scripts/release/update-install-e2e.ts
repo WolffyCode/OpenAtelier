@@ -59,7 +59,8 @@ import {
   waitFor,
 } from './test-app-session.ts';
 import {
-  cachedBetaPackage,
+  CACHED_RELEASES,
+  cachedReleasePackage,
   type CachedTestPackage,
   packageTestApp,
   type TestKeys,
@@ -290,6 +291,7 @@ function publishNewBeta(github: FakeGitHubReleases, keys: TestKeys, newBeta: Tes
         changes: [],
       },
       plugins: {},
+      seeds: [],
       index: 'rebuild',
     },
     result,
@@ -380,6 +382,7 @@ async function run(): Promise<void> {
       keys,
       version: OLD_VERSION,
       out: join(root, 'build-old'),
+      seeds: 'without',
     }).app;
     step(`打测试包 ${NEW_VERSION}`);
     const newApp = packageTestApp({
@@ -387,14 +390,16 @@ async function run(): Promise<void> {
       keys,
       version: NEW_VERSION,
       out: join(root, 'build-new'),
+      seeds: 'without',
     }).app;
-    const cached = cachedBetaPackage(repository);
+    const cached = cachedReleasePackage(repository, CACHED_RELEASES.firstBeta);
     step(`用缓存里 ${cached.version} 那套钥匙打测试包 ${NEW_BETA_VERSION}`);
     const newBeta = packageTestApp({
       repository,
       keys: cached.keys,
       version: NEW_BETA_VERSION,
       out: join(root, 'build-new-beta'),
+      seeds: 'without',
     });
 
     const world = makeWorld(root, 'install', oldApp);

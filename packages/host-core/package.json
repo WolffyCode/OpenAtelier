@@ -7,6 +7,7 @@
     "./app-update-install": "./src/updates/app-update-install.ts",
     "./release-signing": "./src/updates/release-signing.ts",
     "./plugin-package": "./src/plugins/package/plugin-package.ts",
+    "./bundled-seeds": "./src/plugins/seeds/bundled-seeds.ts",
     "./test-services": "./src/testing/test-services.ts",
     "./place-package": "./src/plugins/store/testing/place-package.ts"
   },

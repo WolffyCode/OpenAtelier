@@ -7,6 +7,7 @@ import {
   appendFileSync,
   cpSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -53,6 +54,7 @@ import {
   removeTemporaryRepositories,
 } from './testing/git-history.ts';
 import { appEntryFixture, seedApp, TEST_GITHUB_REPOSITORY } from './testing/release-fixtures.ts';
+import { writeReleaseSeeds } from './release-seeds.ts';
 import { withdrawRelease } from './withdrawal.ts';
 
 afterEach(removeTemporaryRepositories);
@@ -83,15 +85,20 @@ const key = newTestSigningKey();
 
 /**
  * 临时仓库：两个 demo 的源码（node_modules 的链接拷成绝对路径，在仓库外照样找得到依赖，不入库），打两个 demo 的起点标签，
- * 合进 beta。
+ * 合进 beta。`serviceRole` 给了就让演示服务（系统插件）担这个界面角色，它就要进安装包（需求 0268）。
  */
-function repositoryWithDemos(): string {
+function repositoryWithDemos(serviceRole?: string): string {
   const repository = newRepository();
   for (const directory of Object.values(DEMOS)) {
     cpSync(join(REPOSITORY_ROOT, 'plugins', directory), join(repository, 'plugins', directory), {
       recursive: true,
       verbatimSymlinks: false,
     });
+  }
+  if (serviceRole !== undefined) {
+    const manifestFile = join(repository, 'plugins', DEMOS[SERVICE], 'plugin.json');
+    const manifest: unknown = JSON.parse(readFileSync(manifestFile, 'utf8'));
+    writeFileSync(manifestFile, JSON.stringify({ ...Object(manifest), uiRole: serviceRole }));
   }
   writeFileSync(join(repository, '.gitignore'), 'node_modules\n');
   git(repository, 'add', '--all');
@@ -541,6 +548,81 @@ describe('〔流水线〕发插件', () => {
           now: INDEX_TIME,
         }),
       ).rejects.toThrow('要跟 --pending-plan 一起给');
+    },
+    PIPELINE_TIMEOUT_MS,
+  );
+});
+
+/** 照 seeds 作业定种子、写进一个新目录（需求 0268）。 */
+async function seedsOf(input: {
+  readonly store: FakeReleaseStore;
+  readonly plan: ReleasePlan;
+  readonly signedDirectoryOf: (id: string) => string;
+  readonly isEveryPluginSigned?: boolean;
+}) {
+  const out = newDirectory();
+  const seeds = await writeReleaseSeeds({
+    ...input,
+    releases: await input.store.list(),
+    withdrawals: [],
+    publicKey: key.publicKey,
+    privateKeyPem: key.privateKeyPem,
+    isEveryPluginSigned: input.isEveryPluginSigned ?? true,
+    out,
+  });
+  return { seeds, out };
+}
+
+describe('〔流水线〕安装包带的插件包（需求 0268）', () => {
+  test(
+    '这次签了的带这次的；构建以后「不用发」的带总清单里的那一版（包跟附件一字节不差）；签名 job 没交产物就失败',
+    async () => {
+      const repository = repositoryWithDemos('canvas');
+      const store = await fakeReleaseStore();
+      const first = await planOf(repository, store);
+      expect(first.seeds).toEqual([SERVICE]);
+      const firstSigned = await buildAndSign(repository, first);
+      const fresh = await seedsOf({ store, plan: first, signedDirectoryOf: firstSigned });
+      // 种子用的是这次签的那一版、别的插件没签成：插件一个都不会发，它带不得（一审 S4）
+      await expect(
+        seedsOf({ store, plan: first, signedDirectoryOf: firstSigned, isEveryPluginSigned: false }),
+      ).rejects.toThrow('插件一个都不会发');
+      expect(fresh.seeds).toMatchObject({
+        format: 1,
+        app: first.app.version,
+        plugins: [{ id: SERVICE, version: '0.0.0-beta', kind: 'system' }],
+      });
+      const freshFile = fresh.seeds.plugins[0]?.file.name ?? '';
+      expect(readdirSync(fresh.out).toSorted()).toEqual(
+        ['seeds.json', 'seeds.sig', freshFile].toSorted(),
+      );
+      await publishAll(store, first, firstSigned);
+
+      changeOnAlpha(repository, 'fix: 只改注释', () => {
+        appendFileSync(join(repository, SERVICE_SOURCE), '\n// 只是一句注释\n');
+      });
+      const second = await planOf(repository, store);
+      expect(second.plugins[SERVICE]).toMatchObject({ decision: 'build', version: '0.0.1-beta' });
+      const secondSigned = await buildAndSign(repository, second);
+      const reused = await seedsOf({ store, plan: second, signedDirectoryOf: secondSigned });
+      expect(reused.seeds.plugins.map(({ version }) => version)).toEqual(['0.0.0-beta']);
+      // 种子用的是已经发过的那一版：别的插件没签成也照样定得出来，软件照发（开工前定的 D）
+      const despiteOthers = await seedsOf({
+        store,
+        plan: second,
+        signedDirectoryOf: secondSigned,
+        isEveryPluginSigned: false,
+      });
+      expect(despiteOthers.seeds.plugins.map(({ version }) => version)).toEqual(['0.0.0-beta']);
+      const published = await store.downloadAsset(
+        pluginTagOf(SERVICE, '0.0.0-beta'),
+        pluginPackageNameOf(SERVICE, '0.0.0-beta'),
+      );
+      expect(readFileSync(join(reused.out, freshFile)).equals(published)).toBe(true);
+
+      await expect(
+        seedsOf({ store, plan: second, signedDirectoryOf: (id) => join(newDirectory(), id) }),
+      ).rejects.toThrow('签名 job 却没交产物');
     },
     PIPELINE_TIMEOUT_MS,
   );

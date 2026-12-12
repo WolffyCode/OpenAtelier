@@ -4,10 +4,15 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
-import { packagedHostScriptIn, resourcesOf } from '@openatelier/desktop/packaged-layout';
+import {
+  packagedHostScriptIn,
+  packagedSeedsIn,
+  resourcesOf,
+} from '@openatelier/desktop/packaged-layout';
 import { TEST_HOOK_VARIABLES } from '@openatelier/desktop/test-hooks';
 import { REPO_PLUGINS_MARKER } from '@openatelier/host/repo-plugins';
 import { designatedRequirementOf } from '@openatelier/host-core/app-update-install';
+import { readSeedsIn } from '@openatelier/host-core/bundled-seeds';
 import { helperAppsOf, plistValueOf } from './sign-app.ts';
 
 /** Electron 的开关（fuses）在框架二进制里的位置：这串记号后面跟格式号、个数，再一个字节一个开关。 */
@@ -42,6 +47,8 @@ export interface PackageExpectation {
   readonly hasTestHooks: boolean;
   /** 这个通道的 .icns（apps/desktop/src/app-icons.ts）。 */
   readonly iconFile: string;
+  /** 带种子（需求 0268）时核种子清单签名的公钥（`app.json` 的那一把）；`--without-seeds` 打的是 undefined。 */
+  readonly seeds: { readonly publicKey: string } | undefined;
 }
 
 /**
@@ -208,6 +215,41 @@ export function repoPluginsCheckOf(hostScript: Buffer): PackageCheck {
   };
 }
 
+const SEEDS_ITEM =
+  '带的插件包：种子清单用 app.json 的清单公钥核得过（跟 host 一份核法），列的包都在';
+
+/**
+ * 安装包带的插件包（需求 0268）：带种子的，`Resources/app/plugins/` 照 host 的核法读得出、列的包都在；`--without-seeds`
+ * 打的，这个目录不在（空壳版）。
+ */
+export async function seedsCheckOf(
+  appPath: string,
+  seeds: PackageExpectation['seeds'],
+): Promise<PackageCheck> {
+  const directory = packagedSeedsIn(resourcesOf(appPath));
+  if (seeds === undefined) {
+    return {
+      item: '不带插件包的包里没有 Resources/app/plugins/',
+      isPassed: !existsSync(directory),
+      detail: directory,
+    };
+  }
+  const reading = await readSeedsIn({ directory, publicKey: seeds.publicKey });
+  if (!reading.ok) {
+    return { item: SEEDS_ITEM, isPassed: false, detail: reading.problem };
+  }
+  const missing = reading.seeds.plugins
+    .map(({ file }) => file.name)
+    .filter((name) => !existsSync(join(directory, name)));
+  const ids = reading.seeds.plugins.map(({ id, version }) => `${id} ${version}`);
+  return {
+    item: SEEDS_ITEM,
+    isPassed: missing.length === 0,
+    detail:
+      missing.length === 0 ? `带了 ${ids.join('、') || '0 个'}` : `少了 ${missing.join('、')}`,
+  };
+}
+
 /** 核打好、签好的应用包。 */
 export async function checkPackagedApp(
   appPath: string,
@@ -225,6 +267,7 @@ export async function checkPackagedApp(
     ),
     hostTestHookCheckOf(hostScript),
     repoPluginsCheckOf(hostScript),
+    await seedsCheckOf(appPath, expected.seeds),
   ];
 }
 

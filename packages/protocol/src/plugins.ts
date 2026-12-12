@@ -68,6 +68,16 @@ export const UI_RELOADS_PER_LAUNCH = 2;
 /** 界面系统插件这次用的是哪一步（需求 0265）：现在用的、上一个、自带的。 */
 export const UI_STEPS = { current: 0, previous: 1, bundled: 2 } as const;
 
+/** 哪一步，见 {@link UI_STEPS}：版本组下发它，插件仓的自动换回记录也记它（需求 0268）。 */
+export const uiStepSchema = z.union([
+  z.literal(UI_STEPS.current),
+  z.literal(UI_STEPS.previous),
+  z.literal(UI_STEPS.bundled),
+]);
+
+/** 哪一步，见 {@link uiStepSchema}。 */
+export type UiStep = z.output<typeof uiStepSchema>;
+
 /**
  * 界面系统插件的版本组（需求 0265）：`welcome.uiGroup`，host 按窗口发。`step` 见 {@link UI_STEPS}；`reloadsLeft` 是这个窗口这一次启动还能整页重载几次。
  */
@@ -79,11 +89,7 @@ export const uiGroupSchema = z.object({
       version: z.string(),
       generation: z.number().int().nonnegative(),
       role: uiRoleSchema,
-      step: z.union([
-        z.literal(UI_STEPS.current),
-        z.literal(UI_STEPS.previous),
-        z.literal(UI_STEPS.bundled),
-      ]),
+      step: uiStepSchema,
     }),
   ),
   requiredRoles: z.array(uiRoleSchema),
@@ -350,7 +356,10 @@ export type ImportComparison = (typeof IMPORT_COMPARISONS)[number];
 export const confirmCardItemSchema = z.object({
   /** `asked` 你点的、`required` 它要的系统插件、`changedTogether` 一起改过的（默认勾上、可以勾掉）。 */
   reason: z.string().min(1),
-  /** `install`、`update`、`reinstall`（现在这一版文件坏了，重新装一次，需求 0260）、`import`、`rollback`、`uninstall`。 */
+  /**
+   * `install`、`update`、`reinstall`（现在这一版文件坏了，重新装一次，需求 0260）、`import`、`rollback`、`uninstall`、
+   * `restore-bundled`（装回软件自带的那一版，需求 0268）。
+   */
   change: z.string().min(1),
   plugin: z.object({
     id: pluginIdSchema,
@@ -468,6 +477,14 @@ export const pluginsContract = defineService('openatelier.shell/plugins', {
       risk: 'privileged',
       ...gesture,
       describe: '回到这个插件的上一个版本：马上回 operationId，出确认卡',
+    }),
+    restoreBundled: defineRpc({
+      input: z.object({ ids: z.array(pluginIdSchema).min(1) }),
+      output: operationOutput,
+      risk: 'privileged',
+      ...gesture,
+      describe:
+        '装回软件自带的那一版（需求 0268）：从安装包带的插件包拆出来、核过，马上回 operationId，出确认卡，确认了才换上；不下载',
     }),
     uninstall: defineRpc({
       input: z.object({ id: pluginIdSchema }),

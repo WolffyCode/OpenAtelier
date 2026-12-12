@@ -64,7 +64,12 @@ import { FirstFrameWatch } from './first-frame-watch.ts';
 import { appUpdateContextOf, proxyUrlOf } from './app-update-context.ts';
 import { InstallGate } from './install-gate.ts';
 import { settleAfterStart } from './install-outcome.ts';
-import { appBundleOf, packagedHostScriptIn, packagedWebRootIn } from './packaged-layout.ts';
+import {
+  appBundleOf,
+  packagedHostScriptIn,
+  packagedSeedsIn,
+  packagedWebRootIn,
+} from './packaged-layout.ts';
 import { readPreviousRelease } from './previous-release.ts';
 import { readTestHooks } from './test-hooks.ts';
 import { isSafeModeLaunch, isShiftHeld, relaunchArgumentsOf } from './safe-mode-launch.ts';
@@ -76,6 +81,8 @@ const WEB_ROOT = app.isPackaged
   ? packagedWebRootIn(process.resourcesPath)
   : fileURLToPath(new URL('../../web/dist/', import.meta.url));
 const HOST_SCRIPT = app.isPackaged ? packagedHostScriptIn(process.resourcesPath) : HOST_ENTRY;
+// 安装包带的插件包（需求 0268）只在打包的应用里有；开发版的 host 从仓库插件起
+const SEEDS_DIRECTORY = app.isPackaged ? packagedSeedsIn(process.resourcesPath) : undefined;
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url));
 // 跟 preload.cjs 里的一样，改了要一起改
 const LOCAL_HOST_CHANNEL = 'openatelier:local-host';
@@ -209,6 +216,7 @@ async function createLocalHost(signal: AbortSignal): Promise<LocalHost | undefin
     home: hostHome(),
     appVersion: appInfo.version,
     appUpdate,
+    seedsDirectory: SEEDS_DIRECTORY,
     isSafeMode: await safeModeLaunch,
     command: {
       executable: process.execPath,

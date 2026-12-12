@@ -46,6 +46,7 @@ function marketMethodsOf(
     reinstall: ({ id }) => operations().reinstall(id),
     importLocal: ({ source }) => operations().importLocal(source),
     rollback: ({ id }) => operations().rollback(id),
+    restoreBundled: ({ ids }) => operations().restoreBundled(ids),
     uninstall: ({ id }) => operations().uninstall(id),
     confirm: async ({ cardId, unchecked, shouldTrashData }) => {
       await operations().confirm(cardId, {

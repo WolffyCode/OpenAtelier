@@ -41,6 +41,8 @@ import {
 import type { RepoPluginSource } from './plugins/repo-candidate.ts';
 import { providePluginsService } from './plugins/plugins-remote.ts';
 import { PluginStore } from './plugins/store/plugin-store.ts';
+import { BundledSeeds } from './plugins/seeds/bundled-seeds.ts';
+import { HOST_PLATFORM } from './updates/release-http.ts';
 import { SecretStore } from './secrets/secret-store.ts';
 import { HostStateService } from './state/host-state.ts';
 import { provideStateService } from './state/state-service.ts';
@@ -89,6 +91,11 @@ export interface HostOptions {
    * alpha 通道的版本给了也不查。
    */
   readonly appUpdate?: AppUpdateSettings | DisabledAppUpdate;
+  /**
+   * 安装包带的插件包在哪（需求 0268）：只有打包的应用由入口交（主进程给的 `OPENATELIER_SEEDS_DIRECTORY`）；开发版没有，测试 host
+   * 要带种子时显式给。核种子用的是软件更新上下文里那把清单公钥，没有它（ad-hoc 包、开发版）就不装。
+   */
+  readonly seedsDirectory?: string;
 }
 
 /** 往 host 的日志文件里写一行；`stop` 之后写不进去。 */
@@ -277,9 +284,16 @@ async function openPluginStore(
 ): Promise<{ pluginStore: PluginServiceStore | undefined; prepared: PreparedPluginStore }> {
   const { options } = parts;
   const { dataLocators, logger } = known;
-  const store = new PluginStore({ home: options.home, logger, moveToTrash: options.moveToTrash });
+  const seeds = bundledSeedsOf(options, logger);
+  const store = new PluginStore({
+    home: options.home,
+    logger,
+    moveToTrash: options.moveToTrash,
+    bundled: seeds,
+  });
   const prepared = await preparePluginStore({
     store,
+    seeds,
     feed: parts.feed,
     app: parts.app,
     downloads: downloadSourceOf(options.appUpdate),
@@ -288,7 +302,7 @@ async function openPluginStore(
     timers: parts.timers,
   });
   const pluginStore = prepared.isReadable
-    ? { store, expectation: storeExpectationOf(options), dataLocators }
+    ? { store, expectation: storeExpectationOf(options), dataLocators, seeds }
     : undefined;
   return { pluginStore, prepared };
 }
@@ -346,6 +360,7 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
           downloads: prepared.downloads,
           feed: parts.feed,
           removed: prepared.removed,
+          applied: prepared.applied,
           pendingTrash,
           timers,
           logger,
@@ -501,6 +516,25 @@ function downloadSourceOf(settings: HostOptions['appUpdate']): PluginStoreStartu
     return { baseUrl: RELEASE_SITE_URL, proxy: undefined };
   }
   return { baseUrl: settings.context.baseUrl, proxy: settings.proxy };
+}
+
+/** 安装包带的插件包：给了种子目录、又有软件认的公钥才有（需求 0268）。 */
+function bundledSeedsOf(options: HostOptions, logger: Logger): BundledSeeds | undefined {
+  if (options.seedsDirectory === undefined) {
+    return undefined;
+  }
+  const publicKey = pluginPublicKeyOf(options.appUpdate);
+  if (publicKey === null) {
+    logger.warn('这个软件没有清单公钥，不装安装包带的插件');
+    return undefined;
+  }
+  return new BundledSeeds({
+    directory: options.seedsDirectory,
+    publicKey,
+    pluginApi: { host: PLUGIN_API_LEVELS.host, page: PLUGIN_API_LEVELS.page },
+    platform: HOST_PLATFORM,
+    logger,
+  });
 }
 
 /** 核插件包用的公钥：主进程交来的上下文里 `app.json` 的那一把；开发版、测试 host 没有，当没有签名。 */

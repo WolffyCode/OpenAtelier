@@ -85,6 +85,7 @@ describe('启动时移除总清单里没有的系统插件（需求 0244，验�
     const report = await removeDelistedSystemPlugins({
       store,
       catalog,
+      bundledIds: new Set(),
       dataLocators: { data: [(id) => [dataOf(id)]], secrets: () => [] },
     });
     expect(report).toEqual({
@@ -96,6 +97,19 @@ describe('启动时移除总清单里没有的系统插件（需求 0244，验�
     expect(await readdir(join(store.paths.store, SERVICE))).toEqual([]);
     expect(await readdir(trashBin)).toEqual([SERVICE]);
     expect(await readdir(join(fixture.home, 'state'))).not.toContain(SERVICE);
+  });
+
+  test('安装包带着的系统插件（需求 0268）：总清单里没有也不移除，按 id 认、不看来源', async () => {
+    fixture.publish({ plugins: { [KEPT]: { beta: pluginEntryOf(KEPT, VERSION), release: null } } });
+    const catalog = await catalogAfterCheck();
+    const report = await removeDelistedSystemPlugins({
+      store,
+      catalog,
+      bundledIds: new Set([SERVICE]),
+      dataLocators: { data: [(id) => [dataOf(id)]], secrets: () => [] },
+    });
+    expect(report).toEqual({ removed: [], pendingTrash: 0 });
+    expect(Object.keys((await store.read()).state.plugins)).toContain(SERVICE);
   });
 
   test('一份能用的总清单都没有（第一次启动就离线）：什么都不动', async () => {
@@ -110,6 +124,7 @@ describe('启动时移除总清单里没有的系统插件（需求 0244，验�
     const report = await removeDelistedSystemPlugins({
       store,
       catalog,
+      bundledIds: new Set(),
       dataLocators: { data: [], secrets: () => [] },
     });
     expect(report).toEqual({ removed: [], pendingTrash: 0 });
@@ -123,6 +138,7 @@ describe('启动时移除总清单里没有的系统插件（需求 0244，验�
     const report = await removeDelistedSystemPlugins({
       store,
       catalog,
+      bundledIds: new Set(),
       dataLocators: { data: [], secrets: () => [] },
     });
     expect(report.removed).toEqual([]);

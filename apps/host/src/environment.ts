@@ -33,6 +33,11 @@ export interface HostEnvironment {
    * `OPENATELIER_UPDATE_PROXY`，都由启动器每次显式写。host 不读任何测试变量。没给上下文（开发版、测试 host）就不查。
    */
   readonly appUpdate: AppUpdateSettings | DisabledAppUpdate;
+  /**
+   * `OPENATELIER_SEEDS_DIRECTORY`：安装包带的插件包在哪（需求 0268），只有打包的应用由主进程给；开发版、测试 host 没有。
+   * 读完就从环境里删掉，agent 在里面再起的 host 不会拿去装。
+   */
+  readonly seedsDirectory: string | undefined;
 }
 
 /** 没人告诉版本时的版本号：没打包的开发版。 */
@@ -49,6 +54,8 @@ const APP_VERSION_VARIABLE = 'OPENATELIER_APP_VERSION';
 export const UPDATE_CONTEXT_VARIABLE = 'OPENATELIER_UPDATE_CONTEXT';
 /** 查更新、下载走的代理（`http://主机:端口`）；启动器按这个名字放。 */
 export const UPDATE_PROXY_VARIABLE = 'OPENATELIER_UPDATE_PROXY';
+/** 安装包带的插件包在哪（需求 0268）；启动器按这个名字放。 */
+export const SEEDS_DIRECTORY_VARIABLE = 'OPENATELIER_SEEDS_DIRECTORY';
 export const SAFE_MODE_ON = '1';
 const USED_VARIABLES: ReadonlySet<string> = new Set([
   HOME_VARIABLE,
@@ -119,6 +126,7 @@ export function readHostEnvironment(
     isSafeMode: environment[SAFE_MODE_VARIABLE] === SAFE_MODE_ON,
     appVersion: nonEmpty(environment[APP_VERSION_VARIABLE]) ?? DEV_APP_VERSION,
     appUpdate: appUpdateOf(environment),
+    seedsDirectory: nonEmpty(environment[SEEDS_DIRECTORY_VARIABLE]),
   };
 }
 

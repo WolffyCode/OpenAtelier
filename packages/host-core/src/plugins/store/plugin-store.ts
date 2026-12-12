@@ -42,6 +42,13 @@ interface PluginStoreOptions {
   readonly moveToTrash: (path: string) => Promise<void>;
   /** 清孤儿时一项没清掉，记一条警告（host 的日志）。 */
   readonly logger: Pick<Logger, 'warn'>;
+  /** 安装包带的插件包（需求 0268）：退到自带的那一版时从它放进来。开发版、测试 host 没有。 */
+  readonly bundled?: BundledPlacer | undefined;
+}
+
+/** 从安装包的种子把一版放进插件仓（状态机的 `place-bundled`）。放不进来自己记日志，不抛。 */
+export interface BundledPlacer {
+  placeBundled(store: PluginStore, id: PluginId, version: string): Promise<void>;
 }
 
 /** 插件仓在盘上的几个位置（设计第 10.1 节）。 */
@@ -242,6 +249,7 @@ export class PluginStore {
   readonly paths: PluginStorePaths;
   private readonly moveItemToTrash: (path: string) => Promise<void>;
   private readonly logger: Pick<Logger, 'warn'>;
+  private readonly bundled: BundledPlacer | undefined;
   // 记事件排成一队：读、改、写 installed.json 是一整步，两次不能交错，不然后写的盖掉先写的
   private recording: Promise<unknown> = Promise.resolve();
 
@@ -256,6 +264,7 @@ export class PluginStore {
     };
     this.logger = options.logger;
     this.moveItemToTrash = options.moveToTrash;
+    this.bundled = options.bundled;
   }
 
   /**
@@ -352,6 +361,22 @@ export class PluginStore {
       throw error;
     }
     return 'placed';
+  }
+
+  /** 这一版的版本目录在不在（是个真目录）。@throws 读不了时（没权限这类，系统错误原样抛出） */
+  async hasVersion(id: PluginId, version: string): Promise<boolean> {
+    return (await entryKindOf(this.versionDirectory(id, version))) === 'directory';
+  }
+
+  /**
+   * 从安装包的种子把这一版放进来（退到自带的，需求 0268）。没有种子（开发版、测试 host）记一条警告：加载前核会发现目录不在。
+   */
+  async placeBundled(id: PluginId, version: string): Promise<void> {
+    if (this.bundled === undefined) {
+      this.logger.warn('插件 %s 要退到自带的 %s，这个软件没带插件包', id, version);
+      return;
+    }
+    await this.bundled.placeBundled(this, id, version);
   }
 
   /**
