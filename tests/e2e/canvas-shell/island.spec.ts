@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test } from '@openatelier/testkit/e2e';
+import type { Locator, Page } from '@playwright/test';
 import { CARDS, WITHOUT_SCROLLING, WorkbenchPage, type Box, type Point } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });

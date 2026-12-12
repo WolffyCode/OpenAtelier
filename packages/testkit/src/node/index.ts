@@ -31,6 +31,7 @@ export {
   type PluginFixtureRequest,
   type PluginOverlay,
 } from './plugin-fixtures.ts';
+export { prepareUiSystemPluginsForRun } from './ui-system-plugins.ts';
 export { RECORDED_SCRIPT, startRecordingHost, type RecordingHost } from './recording-host.ts';
 export {
   UI_ROLE_LABELS,

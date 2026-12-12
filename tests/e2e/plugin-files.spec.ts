@@ -1,5 +1,6 @@
 // 端到端测试里页面的 /plugins/ 转给这条用例的 host（需求 0242，方案第 2.10 节）：页面一律从自己的源取本机 host 上的插件
-// 文件，testkit 的 connectHost 用 page.route 把它们原样转过去；host 只回登记着的那一版那一代的文件
+// 文件。testkit 的 connectHost 把 host 插进浏览器上下文（需求 0266），上下文的路由把 /plugins/ 原样转给这一刻插着的那台；
+// 只验转发的那条用 routePluginFiles 在页面上转给假 host。host 只回登记着的那一版那一代的文件
 import { connectHost, routePluginFiles } from '@openatelier/testkit/e2e';
 import { RECORDED_SCRIPT, startRecordingHost } from '@openatelier/testkit/node';
 import { expect, test } from '@playwright/test';

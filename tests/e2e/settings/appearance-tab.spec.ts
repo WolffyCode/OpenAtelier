@@ -1,9 +1,10 @@
 // 设置「外观」页签（需求 0104）：在页签里改的真的存进 appearance.json、整页马上跟着变；手改文件页签跟着变。
 // 接真 host 进程，数据目录是临时的
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test } from '@openatelier/testkit/e2e';
+import type { Locator, Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
-import { HOST_START_TIMEOUT_MS, startSettingsHost } from './settings-host.ts';
+import { setUpSettingsHost } from './settings-host.ts';
 import { FILE_CHANGE_WAIT, readConfigFile, writeConfigFile } from './config-files.ts';
 import { openConnectedSettings, type SettingsUnderTest } from './settings-page.ts';
 
@@ -14,15 +15,12 @@ const LIGHT_THEME_ID = 'openatelier.core/light';
 const LIGHT_CHROME = 'rgb(246, 248, 250)';
 const DARK_CHROME = 'rgb(33, 37, 43)';
 
+setUpSettingsHost();
+
 let host: HostProcess;
 
-test.beforeEach(async () => {
-  test.setTimeout(HOST_START_TIMEOUT_MS * 2);
-  host = await startSettingsHost();
-});
-
-test.afterEach(async () => {
-  await host.stop();
+test.beforeEach(({ testHost }) => {
+  host = testHost;
 });
 
 /** 接上 host、打开设置的「外观」页签，返回那张卡。 */

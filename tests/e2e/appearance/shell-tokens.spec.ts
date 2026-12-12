@@ -1,10 +1,10 @@
 // 外壳、菜单、设置页、卡片夹具的样式都跟着外观走（需求 0105）：接真 host 进程，数据目录是临时的
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { FONT_SIZE_LIMITS, LIGHT_THEME_ID } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
-import { connectHost } from '@openatelier/testkit/e2e';
-import { HOST_START_TIMEOUT_MS, startSettingsHost } from '../settings/settings-host.ts';
+import { connectHost, expect, test } from '@openatelier/testkit/e2e';
+import { setUpSettingsHost } from '../settings/settings-host.ts';
 import { writeConfigFile } from '../settings/config-files.ts';
 import { SettingsUnderTest } from '../settings/settings-page.ts';
 import { clippedTextsOf, expectAppearance, strayColorsOf } from './token-probes.ts';
@@ -20,15 +20,12 @@ const LINKS_BUTTON = '联动';
 const KEYBINDINGS_TAB = '快捷键';
 const SEARCH_TEXT = '字';
 
+setUpSettingsHost();
+
 let host: HostProcess;
 
-test.beforeEach(async () => {
-  test.setTimeout(HOST_START_TIMEOUT_MS * 2);
-  host = await startSettingsHost();
-});
-
-test.afterEach(async () => {
-  await host.stop();
+test.beforeEach(({ testHost }) => {
+  host = testHost;
 });
 
 // 链接页签点开链接以后，东西开进的那张卡

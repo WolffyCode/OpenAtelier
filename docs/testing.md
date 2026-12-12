@@ -24,7 +24,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - Mac 客户端的测试放在 `tests/desktop/`。
 - 第三方测试夹具及后台示例放在 `tests/fixtures/plugins/`。
 - `uninstalled-plugins/` 里卸载了的插件、它们的测试和从真实代码挪出来的壳子代码不跑、不查（需求 0253、0261）。
-- 几个插件的浏览器端到端都要的帮手放 `@openatelier/testkit/e2e`（需求 0148）：插件自己的 `e2e/` 只能按包名导入，引用不到 `tests/e2e/` 下的帮手。现在有接 host 的 `connectHost`、开卡的 `createCard`、给插件文件路由的 `routePluginFiles`；只有 `tests/e2e/` 里用的留在 `tests/e2e/`。
+- 几个插件的浏览器端到端都要的帮手放 `@openatelier/testkit/e2e`（需求 0148）：插件自己的 `e2e/` 只能按包名导入，引用不到 `tests/e2e/` 下的帮手。现在有带测试 host 的 `test`、起测试 host 的 `startTestHost`、把 host 插进浏览器上下文的 `plugLocalHost` / `unplugLocalHost`、接 host 并打开页面的 `connectHost`、开卡的 `createCard`、只验插件文件转发的 `routePluginFiles`；只有 `tests/e2e/` 里用的留在 `tests/e2e/`。
 - 查样式跟不跟外观（浅色主题下没有写死的颜色、界面字号最小最大时字不被切）用 `tests/e2e/appearance/token-probes.ts` 的探针，能只查某一张卡，用法写在文件开头（需求 0126）；切主题、字号往 host 数据目录写 `config/appearance.json`，假 host 也交出数据目录 `home`。
 
 ## 跑法
@@ -77,7 +77,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - **不碰真实的用户数据。** host 的数据目录一律用临时的 `OPENATELIER_HOME`，测试结束时删掉；`~/.openatelier` 和用户自己装的引擎的数据都不能碰。
 - **不往主人的废纸篓里放东西。** 移进废纸篓由入口交给 host（`HostOptions.moveToTrash`，没有默认值）：测试入口一律交数据目录旁边的临时目录（`apps/host/src/testing/test-trash.ts`），正式入口交这台电脑的废纸篓。只有测真实废纸篓函数的 `packages/host-core/src/fs/trash.test.ts` 例外：它只放带 `openatelier-trash-test-` 前缀的临时文件，验完清掉，清不掉就挂。打包测试版就是正式的二进制，用的是真废纸篓，所以 Mac 客户端测试（`test:desktop`）和测试包的端到端（`test:update-install`、`test:plugin-package`，跑的是正式的 host 入口）不做卸载、移除插件、「移到废纸篓」这类会进废纸篓的操作；要做先定办法（需求 0254）。
 - **不在用户屏幕上弹窗、不抢焦点、不动鼠标（需求 0069）。** 测试跑的时候人还在用这台电脑。浏览器单测、端到端默认无头，只有显式设 `OPENATELIER_HEADED=1`（`pnpm test:headed`、`pnpm test:e2e:headed`）才弹浏览器窗口。Mac 客户端测试经 `tests/desktop/desktop-app.ts` 起应用时带 `OPENATELIER_TEST_HIDDEN=1`：主窗口不显示，应用不进程序坞、不当前台应用；没显示过的窗口里页面照样算可见、动画帧照常走（`tests/desktop/launch.spec.ts` 有一条用例守着）。按键经 `focusOnWebView` 只在应用里给页面焦点，不要系统焦点。别用真鼠标、`CGEvent`、`show()`、`focus()`、`app.focus()` 去够窗口；哪条用例真要看得见的窗口才测得了，写明原因，不进 `check:merge` 和 `check:after-merge`，改成手动跑的命令。
-- **每个 worker 一个 host。** 端到端测试用 worker 级的夹具起 host 和清理：用 `@openatelier/testkit/node` 的 `startHostProcess` 直接运行 host 进程的入口 `apps/host`，不经命令行；它给每个 host 一个临时数据目录、端口 0、测试凭据，子进程只带白名单里的环境变量（加上调用方经 `env` 给的），`HOME` 也指到临时目录，测试之间不共享状态。数据目录、`HOME`、端口、凭据文件这几个变量由它自己按选项定，`env` 里给了就抛错。
+- **端到端每条用例一台测试 host（需求 0266）。** 整次运行开头（`playwright.config.ts` 的 `globalSetup`，`tests/e2e/global-setup.ts`）把 `plugins/` 下 `kind: system`、带 `uiRole` 的插件用这次运行的测试钥匙打一次包，钥匙和包清单经环境变量交给 worker。页面要连的 host 一律经 `@openatelier/testkit/e2e` 的 `startTestHost` 起：插件仓里放好这些包，再加用例自己要的插件，画布、侧边栏、设置搬成插件以后照样有；用假界面系统插件担角色的用例给 `shouldPlaceUiSystemPlugins: false`。从 `@openatelier/testkit/e2e` 拿的 `test` 每条用例起一台、跑完停掉（`test.use({ testHostPlugins })` 再加插件）。页面连 host 只有一种接法：`plugLocalHost` 在浏览器上下文上、页面脚本跑之前交本机 host（跟 Mac 客户端 preload 给的一样），整页重载、同一个上下文新开的页面照样连着；验「还没连上后台」先 `unplugLocalHost`。host 进程都由 `@openatelier/testkit/node` 的 `startHostProcess` 直接运行 `apps/host` 的入口，不经命令行；它给每个 host 一个临时数据目录、端口 0、测试凭据，子进程只带白名单里的环境变量（加上调用方经 `env` 给的），`HOME` 也指到临时目录，测试之间不共享状态。数据目录、`HOME`、端口、凭据文件这几个变量由它自己按选项定，`env` 里给了就抛错。
 - **测试凭据。** host 启动时设了 `OPENATELIER_TEST_CREDENTIAL_FILE` 就签一份窗口凭据写进那个文件，`startHostProcess` 读出来交给测试。浏览器页面的配对是以后的需求；正式包里去掉这段代码随打包一起做。
 - **不靠重试过关。** 测试不自动重试。只有单独跑才过、或者重试才过的测试，是测试本身有问题，要修。
 - **端到端先等到状态再操作、再量。** 不写固定等待，等界面或模型到了要的状态再做下一步；机器忙时一切都变慢，按时间猜的写法就时过时挂：

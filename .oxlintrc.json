@@ -215,6 +215,7 @@
       "files": [
         "**/*.config.ts",
         "tests/desktop/playwright.config.ts",
+        "tests/e2e/global-setup.ts",
         "scripts/lint-rules/plugin.ts"
       ],
       "rules": {

@@ -1,8 +1,8 @@
 // 外观跟着配置文件、系统深浅走，首屏不闪（需求 0103）：接真 host 进程，数据目录是临时的
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
-import { connectHost } from '@openatelier/testkit/e2e';
-import { HOST_START_TIMEOUT_MS, startSettingsHost } from './settings-host.ts';
+import { connectHost, expect, test } from '@openatelier/testkit/e2e';
+import { setUpSettingsHost } from './settings-host.ts';
 import { FILE_CHANGE_WAIT, writeConfigFile } from './config-files.ts';
 
 test.use({ locale: 'zh-CN' });
@@ -15,15 +15,12 @@ const STYLE_SELECTOR = 'style[data-openatelier-appearance]';
 // 打包出来的主脚本：拦住它，看首屏脚本自己贴上的样子
 const MAIN_SCRIPTS = '**/assets/*.js';
 
+setUpSettingsHost();
+
 let host: HostProcess;
 
-test.beforeEach(async () => {
-  test.setTimeout(HOST_START_TIMEOUT_MS * 2);
-  host = await startSettingsHost();
-});
-
-test.afterEach(async () => {
-  await host.stop();
+test.beforeEach(({ testHost }) => {
+  host = testHost;
 });
 
 /** 页面根上现在的 color-scheme、外框色、界面和代码字号，和外观 `<style>` 有几个。 */

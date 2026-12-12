@@ -1,11 +1,10 @@
 // 设置里改的东西真的存进配置文件、马上生效、重新打开还在（需求 0052）：接真 host 进程，数据目录是临时的
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { openConfigCard } from './config-card.ts';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
-import { connectHost } from '@openatelier/testkit/e2e';
-import { HOST_START_TIMEOUT_MS, startSettingsHost } from './settings-host.ts';
+import { connectHost, expect, test, unplugLocalHost } from '@openatelier/testkit/e2e';
+import { setUpSettingsHost } from './settings-host.ts';
 import { configFileOf, FILE_CHANGE_WAIT, readConfigFile, writeConfigFile } from './config-files.ts';
 import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
 
@@ -13,15 +12,12 @@ test.use({ locale: 'zh-CN' });
 
 const NEXT_CARD = '下一张卡';
 
+setUpSettingsHost();
+
 let host: HostProcess;
 
-test.beforeEach(async () => {
-  test.setTimeout(HOST_START_TIMEOUT_MS * 2);
-  host = await startSettingsHost();
-});
-
-test.afterEach(async () => {
-  await host.stop();
+test.beforeEach(({ testHost }) => {
+  host = testHost;
 });
 
 test('换语言：整个界面马上换，存进配置文件；重新打开从第一眼就是它，连上后台之前也是', async ({
@@ -35,6 +31,7 @@ test('换语言：整个界面马上换，存进配置文件；重新打开从�
   expect(await readConfigFile(host, 'general')).toMatchObject({ version: 1, language: 'en' });
 
   // 重新打开，还没接上 host：用的是上次留在本地的
+  unplugLocalHost(page.context());
   await page.goto('/');
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
   await expect(html).toHaveAttribute('lang', 'en');
@@ -136,6 +133,7 @@ test('手改写错了：顶上写着文件和第几行，照旧用原来的键�
 });
 
 test('没连上后台：值不变，说一句为什么', async ({ page }) => {
+  unplugLocalHost(page.context());
   const settings = new SettingsUnderTest(page);
   await settings.open();
   await settings.choose('语言', 'English');
