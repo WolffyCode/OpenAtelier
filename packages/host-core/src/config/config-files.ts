@@ -14,9 +14,14 @@ export interface ConfigFiles {
   /**
    * 文件还是 `from` 的样子就换成 `to`，返回换了没有。先写临时文件再改名，不会留下写了一半的；
    * 是软链接时换它指着的那个文件，用户把配置放在自己的仓库里时链接还在。
+   * 写失败时要附带记的一句（关不上临时文件这类）交给 `warn`。
    * @throws 写不了时（没权限、盘满；错误原样抛出）
    */
-  replace(path: string, change: { readonly from: string; readonly to: string }): Promise<boolean>;
+  replace(
+    path: string,
+    change: { readonly from: string; readonly to: string },
+    warn: (message: string) => void,
+  ): Promise<boolean>;
 }
 
 const NEW_FILE_MODE = 0o600;
@@ -62,7 +67,7 @@ export const CONFIG_FILES: ConfigFiles = {
       return { kind: 'unreadable', detail: String(error) };
     }
   },
-  async replace(path, { from, to }) {
+  async replace(path, { from, to }, warn) {
     const target = await unlessMissing(realpath(path), path);
     const mode = await unlessMissing(
       stat(target).then((info) => info.mode & PERMISSION_BITS),
@@ -73,6 +78,7 @@ export const CONFIG_FILES: ConfigFiles = {
       text: to,
       mode,
       shouldReplace: async () => (await readText(target)) === from,
+      warn,
     });
   },
 };

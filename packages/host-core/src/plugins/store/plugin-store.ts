@@ -292,6 +292,7 @@ export class PluginStore {
     await writeFileAtomically(this.paths.installedFile, {
       text: `${JSON.stringify(state, null, JSON_INDENT)}\n`,
       mode: INSTALLED_FILE_MODE,
+      warn: (message) => this.logger.warn('%s', message),
     });
   }
 

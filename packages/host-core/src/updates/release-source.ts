@@ -101,11 +101,16 @@ async function readIndexState(home: string): Promise<IndexState | undefined> {
   }
 }
 
-async function writeJson(path: string, value: unknown): Promise<void> {
+async function writeJson(
+  path: string,
+  value: unknown,
+  log: (message: string) => void,
+): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFileAtomically(path, {
     text: `${JSON.stringify(value, null, JSON_INDENT)}\n`,
     mode: UPDATE_RECORD_MODE,
+    warn: log,
   });
 }
 
@@ -176,18 +181,26 @@ async function saveVerifiedIndex(
   },
   log: (message: string) => void,
 ): Promise<void> {
-  await writeJson(indexStatePath(home), {
-    format: INDEX_STATE_FORMAT,
-    maxSequence: snapshot.sequence,
-    sha256: snapshot.sha256,
-  });
+  await writeJson(
+    indexStatePath(home),
+    {
+      format: INDEX_STATE_FORMAT,
+      maxSequence: snapshot.sequence,
+      sha256: snapshot.sha256,
+    },
+    log,
+  );
   try {
-    await writeJson(indexCachePath(home), {
-      format: INDEX_CACHE_FORMAT,
-      checkedAt: snapshot.checkedAt,
-      index: snapshot.indexBytes.toString('base64'),
-      signature: snapshot.signatureBytes.toString('base64'),
-    });
+    await writeJson(
+      indexCachePath(home),
+      {
+        format: INDEX_CACHE_FORMAT,
+        checkedAt: snapshot.checkedAt,
+        index: snapshot.indexBytes.toString('base64'),
+        signature: snapshot.signatureBytes.toString('base64'),
+      },
+      log,
+    );
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     log(`总清单缓存写不进，本次检查照常使用：${detail}`);
