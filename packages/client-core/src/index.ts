@@ -176,6 +176,7 @@ export {
   appearanceFacadeOf,
   clientConfigFacadeOf,
   pluginMarketFacadeOf,
+  pluginMarketProviderOf,
 } from './plugins/kernel-facades.ts';
 export { PluginTable, type TableEntry } from './plugins/plugin-table.ts';
 export type { FocusEvent, OpenEvent, TabSource } from './runtime/open-router.ts';

@@ -13,12 +13,13 @@ import type { PageLoadOutcome } from './page-loader.ts';
 type UiGroupMember = UiGroup['plugins'][number];
 
 /**
- * 要内核告诉用户的一件事（需求 0265）：哪个角色、怎么了。`reloading`：起不来、换回了上一个版本，正在整页重载；`timed-out`：
- * 10 秒没起来，正在整页重载；`missing`：起不来、没有可退的了，这次只缺它。文案由内核按角色写，这里不带插件 id。
+ * 要内核告诉用户的一件事（需求 0265、0269）：哪个角色、怎么了。`reloading`：起不来、换回了上一个版本，正在整页重载；`timed-out`：
+ * 10 秒没起来，正在整页重载；`missing`：起不来、没有可退的了，这次只缺它；`updated`：换了版本（别的窗口里换的），重新载入界面
+ * 以后才用上，带「重新载入界面」；`updating`：在这个窗口里确认换的，正在整页重载。文案由内核按角色写，这里不带插件 id。
  */
 export interface UiGroupNotice {
   readonly role: UiRole;
-  readonly kind: 'reloading' | 'timed-out' | 'missing';
+  readonly kind: 'reloading' | 'timed-out' | 'missing' | 'updated' | 'updating';
 }
 
 /** 主进程那一侧（Mac 客户端的桥）：等画布的第一帧、收到了。浏览器页面里没有。 */
@@ -40,6 +41,8 @@ export interface UiGroupControllerParts {
   readonly isPageHidden: () => boolean;
   readonly firstFrames: FirstFrameWatcher | undefined;
   readonly logger: Logger;
+  /** 这个插件是不是在这个窗口里经设置确认换的（需求 0269，插件市场记的）。 */
+  readonly isUiChangeConfirmedHere: (id: RegistryEntry['id']) => boolean;
 }
 
 /**
@@ -145,6 +148,24 @@ export class UiGroupController implements UiRoleStates {
       return;
     }
     this.parts.notify({ role: member.role, kind: 'missing' });
+  }
+
+  /**
+   * 注册表里一个起过的插件换了版本或代数（需求 0269）：是这个窗口版本组里的，就不在页里热换，回真。在这个窗口里经设置确认换的，
+   * 说一句、整页重载一次；别的窗口换的只提示，带「重新载入界面」，不打断这个窗口。不是组里的回假，照旧热换。
+   */
+  handleReplaced(running: RegistryEntry, next: RegistryEntry): boolean {
+    const member = this.memberOf(running);
+    if (member === undefined) {
+      return false;
+    }
+    if (this.parts.isUiChangeConfirmedHere(next.id)) {
+      this.parts.notify({ role: member.role, kind: 'updating' });
+      this.parts.reloadPage();
+      return true;
+    }
+    this.parts.notify({ role: member.role, kind: 'updated' });
+    return true;
   }
 
   /** 插件经 `ctx.layers.reportFirstFrame()` 报第一帧：只认组里担画布的这一代、只报一次。 */

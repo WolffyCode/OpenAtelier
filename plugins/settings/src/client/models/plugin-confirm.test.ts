@@ -45,6 +45,7 @@ describe('确认那一步（需求 0257，定稿第 4.4.7 节）', () => {
       resets: ['卡片的布局'],
       isInterrupting: true,
       breaks: ['用它的'],
+      shouldReloadUi: false,
     });
     expect(view.changes.map(({ id }) => id)).toEqual(['tester.plugin']);
     expect(view.capabilities.map(({ id }) => id)).toEqual([
@@ -53,6 +54,18 @@ describe('确认那一步（需求 0257，定稿第 4.4.7 节）', () => {
       'tester.other',
     ]);
     expect(view).toMatchObject({ label: 'install', checkedCount: 2, canConfirm: true });
+  });
+
+  test('勾着的里有界面系统插件（需求 0269）：写「确认后会重新载入界面」；勾掉了就不写', () => {
+    const settings = itemOf({
+      id: 'openatelier.settings',
+      reason: 'changedTogether',
+      change: 'update',
+    });
+    const withRole = { ...settings, plugin: { ...settings.plugin, role: 'settings' as const } };
+    const card = testConfirmCard({ items: [itemOf({}), withRole] });
+    expect(confirmStepOf(card, []).impact.shouldReloadUi).toBe(true);
+    expect(confirmStepOf(card, ['openatelier.settings']).impact.shouldReloadUi).toBe(false);
   });
 
   test('能力：新装的列全；更新的只列新增的，没新增的收成一行', () => {

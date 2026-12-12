@@ -114,6 +114,9 @@ function ImpactSection(props: { readonly impact: ConfirmStepView['impact'] }): R
   return (
     <Section title={text.texts.impactTitle}>
       <span>{text.texts.impactNoRestart}</span>
+      {impact.shouldReloadUi ? (
+        <span className={styles.warning}>{text.texts.impactReloadsUi}</span>
+      ) : null}
       {impact.isInterrupting ? (
         <span className={styles.warning}>{text.texts.impactInterrupts}</span>
       ) : null}

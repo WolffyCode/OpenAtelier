@@ -96,3 +96,69 @@ describe('跟着本机 host 的插件列表和确认卡（需求 0257）', () =>
     await expect(checking).resolves.toEqual({});
   });
 });
+
+describe('设置里确认换界面系统插件（需求 0269）', () => {
+  const SETTINGS_ID = 'openatelier.settings';
+  const CONFIRM = 'openatelier.shell/plugins.confirm';
+
+  // 一张卡：换设置（界面系统插件）和一个演示卡
+  async function withCard() {
+    const context = await connected();
+    const [plain] = testConfirmCard().items;
+    if (plain === undefined) {
+      throw new Error('测试卡里应该有一项');
+    }
+    const settingsItem = {
+      ...plain,
+      change: 'rollback',
+      plugin: {
+        ...plain.plugin,
+        id: SETTINGS_ID,
+        kind: 'system' as const,
+        role: 'settings' as const,
+      },
+    };
+    const card = testConfirmCard({ id: 'c1', items: [settingsItem, plain] });
+    context.peer.open(CARDS, { data: [card], epoch: 'b', seq: 0 });
+    return { ...context, plainId: plain.plugin.id };
+  }
+
+  test('经设置确认：发出去之前就记下卡上勾着的界面系统插件，别的不记', async () => {
+    const { market, peer, plainId } = await withCard();
+    const confirming = market.call(
+      'confirm',
+      { hostId: TEST_HOST_ID, cardId: 'c1', unchecked: [] },
+      { shouldReloadUiHere: true },
+    );
+    expect(market.isUiChangeConfirmedHere(SETTINGS_ID)).toBe(true);
+    expect(market.isUiChangeConfirmedHere(plainId)).toBe(false);
+    await settle();
+    peer.reply(CONFIRM, { output: {} });
+    await confirming;
+    expect(market.isUiChangeConfirmedHere(SETTINGS_ID)).toBe(true);
+  });
+
+  test('勾掉的、安全模式页（内核自己）确认的不记；host 回错就撤掉记下的', async () => {
+    const { market, peer } = await withCard();
+    void market.call(
+      'confirm',
+      { hostId: TEST_HOST_ID, cardId: 'c1', unchecked: [SETTINGS_ID] },
+      { shouldReloadUiHere: true },
+    );
+    void market.call('confirm', { hostId: TEST_HOST_ID, cardId: 'c1', unchecked: [] });
+    expect(market.isUiChangeConfirmedHere(SETTINGS_ID)).toBe(false);
+    await settle();
+    peer.reply(CONFIRM, { output: {} });
+    peer.reply(CONFIRM, { output: {} });
+
+    const failing = market.call(
+      'confirm',
+      { hostId: TEST_HOST_ID, cardId: 'c1', unchecked: [] },
+      { shouldReloadUiHere: true },
+    );
+    await settle();
+    peer.reply(CONFIRM, { error: { code: 'INTERNAL', message: '没换成' } });
+    await expect(failing).rejects.toMatchObject({ code: 'INTERNAL' });
+    expect(market.isUiChangeConfirmedHere(SETTINGS_ID)).toBe(false);
+  });
+});

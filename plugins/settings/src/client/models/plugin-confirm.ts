@@ -67,6 +67,8 @@ export interface ConfirmStepView {
     readonly isInterrupting: boolean;
     /** 换上以后会用不了的插件。 */
     readonly breaks: readonly DisplayText[];
+    /** 勾着的里有界面系统插件（需求 0269）：「确认后会重新载入界面」，做完这个窗口自己重载一次。 */
+    readonly shouldReloadUi: boolean;
   };
   /** 改了什么：每个写了变更记录的包一组。 */
   readonly changes: readonly {
@@ -157,6 +159,9 @@ export function confirmStepOf(card: ConfirmCard, unchecked: readonly string[]): 
       resets: card.items.flatMap((item) => item.resets.map((reset) => reset.what)),
       isInterrupting: card.items.some((item) => item.interrupts !== undefined),
       breaks: card.breaks.map((each) => each.name),
+      shouldReloadUi: card.items.some(
+        (item) => item.plugin.role !== undefined && !unchecked.includes(item.plugin.id),
+      ),
     },
     changes: card.items
       .filter((item) => item.changes.length > 0)

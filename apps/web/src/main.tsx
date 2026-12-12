@@ -237,11 +237,16 @@ function appUpdatePropsOf(hosts: HostsService): Pick<LiveWorkbenchProps, 'appUpd
 }
 
 /** 这个窗口的界面系统插件版本组：窗口 id 放在 sessionStorage，Mac 客户端主进程那一侧从 preload 来。 */
+// 整页重载这个窗口：版本组的整页重载、「重新载入界面」都是它
+function reloadWindow(): void {
+  location.reload();
+}
+
 function createWindowUiGroup(): PageUiGroup {
   return createPageUiGroup({
     storage: sessionStorage,
     startup: globalThis.openatelierPageStartup,
-    reload: () => location.reload(),
+    reload: reloadWindow,
     isPageHidden: () => document.hidden,
   });
 }
@@ -253,7 +258,8 @@ function showUiGroupIn(
   locale: () => Locale,
 ): void {
   uiGroup.showNoticesIn({
-    show: (notice) => showUiGroupNotice(notice, { runtime, locale: locale() }),
+    show: (notice) =>
+      showUiGroupNotice(notice, { runtime, locale: locale(), reloadPage: reloadWindow }),
     openCanvasUnavailable: () => safeModeOf(runtime).open('canvas-unavailable'),
   });
 }
@@ -270,7 +276,7 @@ function installSafeMode(runtime: WorkbenchRuntime, hosts: HostsService): SafeMo
   return safeModeActionsOf({
     bridge,
     session: sessionStorage,
-    reloadPage: () => location.reload(),
+    reloadPage: reloadWindow,
     copyText: (text) => navigator.clipboard.writeText(text),
   });
 }

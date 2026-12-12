@@ -369,6 +369,8 @@ export const confirmCardItemSchema = z.object({
     kind: pluginKindSchema,
     version: z.string(),
     parts: z.array(z.enum(PLUGIN_PARTS)),
+    /** 界面系统插件担的角色（需求 0269）：换它要重新载入界面，卡上写明，确认的那个窗口做完自动重载一次。 */
+    role: uiRoleSchema.optional(),
   }),
   current: z.string().optional(),
   /** 信任说明，页面按它选文案：`page-code`、`host-code`、`not-official`。线上收字符串。 */

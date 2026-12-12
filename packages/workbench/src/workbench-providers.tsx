@@ -1,7 +1,7 @@
 import {
   appearanceFacadeOf,
   clientConfigFacadeOf,
-  pluginMarketFacadeOf,
+  pluginMarketProviderOf,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import {
@@ -110,7 +110,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   shellServices.provide(windowContract, windowServiceOf());
   shellServices.provide(
     pluginMarketContract,
-    pluginMarketFacadeOf(() => runtime.pluginMarket()),
+    pluginMarketProviderOf(() => runtime.pluginMarket()),
   );
   shellServices.provide(
     appearanceContract,

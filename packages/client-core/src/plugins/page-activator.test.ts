@@ -10,6 +10,7 @@ import {
   type RegistryEntry,
   shellOverlaysRules,
   shellSettingsEntryRules,
+  STARTUP_CONDITION,
   UI_STEPS,
   type UiGroup,
   type UiRole,
@@ -972,6 +973,25 @@ describe('界面系统插件（需求 0265）', () => {
     wired.handshake([settings.entry], groupOf([{ entry: settings.entry, role: 'settings' }]));
     await vi.waitFor(() => expect(wired.reports()).toHaveLength(1));
     expect(wired.uiRoles.isStarting('settings')).toBe(false);
+  });
+
+  test('版本组里的设置换了代（需求 0269）：不在页里热换，旧的照跑、不起新的，提示有了新版本', async () => {
+    const wired = startWired();
+    const dispose = vi.fn<() => void>();
+    const settings = systemPluginOf(SETTINGS_PLUGIN, (ctx) => {
+      ctx.effect(() => dispose);
+    });
+    const next: RegistryEntry = { ...settings.entry, generation: settings.entry.generation + 1 };
+    wired.modules.set(testPageFileUrl(settings.entry), settings.module);
+    wired.modules.set(testPageFileUrl(next), settings.module);
+    wired.handshake([settings.entry], groupOf([{ entry: settings.entry, role: 'settings' }]));
+    await vi.waitFor(() => expect(wired.reports()).toHaveLength(1));
+    wired.push([next]);
+    await wired.activator.whenSettled();
+    await wired.activator.trigger(STARTUP_CONDITION);
+    expect(dispose).not.toHaveBeenCalled();
+    expect(wired.imported).not.toHaveBeenCalledWith(testPageFileUrl(next));
+    expect(wired.uiGroupEvents).toContain('notify settings updated');
   });
 
   test('迟到作废：超时报了起不来，它挂上的层跟着撤掉', async () => {
