@@ -227,7 +227,7 @@ describe('空白页签的宫格', () => {
     await expect.element(cardLocator(cardId).getByText('还没有插件提供卡片')).toBeInTheDocument();
     expect(gridOf(cardId).elements()).toHaveLength(0);
     await userEvent.click(cardLocator(cardId).getByRole('button', { name: '去装插件' }));
-    expect(settings.requests).toEqual(['openPlugins']);
+    expect(settings.requests).toEqual([{ to: 'plugins' }]);
   });
 
   test('有卡片类型登记或撤销时，开着的宫格跟着变', async () => {

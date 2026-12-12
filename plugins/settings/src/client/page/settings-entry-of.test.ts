@@ -78,10 +78,10 @@ describe('设置入口', () => {
     expect(ui.takeSearchExpectation()).toBe(false);
   });
 
-  test('从别处装插件（需求 0260，画布上「需要插件」的「安装」）：发「装」，再开到「插件」页签里它的详情和装的那一步', async () => {
+  test('从别处装插件（需求 0260、0270，画布上「需要插件」的「安装」）：只发「装」（host 出确认卡），再开到它的详情和确认那一步；不点确认就不装', async () => {
     const { entry, page, calls } = entryWithTabs();
     const open = vi.spyOn(page, 'open').mockResolvedValue();
-    await entry.installPlugin(PLUGIN);
+    await entry.open({ to: 'plugin', pluginId: PLUGIN, install: true });
     expect(calls).toEqual([{ method: 'install', input: { ids: [PLUGIN], hostId: LOCAL_HOST } }]);
     expect(open).toHaveBeenCalledWith(PLUGINS_TAB_ID, {
       path: [
@@ -96,6 +96,18 @@ describe('设置入口', () => {
         },
       ],
     });
+  });
+
+  test('打开到「界面插件」、打开到一个插件的详情：只开，不发东西给 host（需求 0270）', async () => {
+    const { entry, page, calls } = entryWithTabs();
+    const open = vi.spyOn(page, 'open').mockResolvedValue();
+    await entry.open({ to: 'plugins' });
+    await entry.open({ to: 'plugin', pluginId: PLUGIN });
+    expect(calls).toEqual([]);
+    expect(open.mock.calls).toEqual([
+      [PLUGINS_TAB_ID],
+      [PLUGINS_TAB_ID, { path: [{ kind: PLUGIN_DETAIL_KIND, target: { id: PLUGIN } }] }],
+    ]);
   });
 
   test('齿轮在哪报进设置的界面状态：面板从它长出来', () => {

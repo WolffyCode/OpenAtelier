@@ -64,7 +64,8 @@ export const shellShortcutsRules = {
 /** 设置入口（角色契约）：担设置的系统插件提供；⌘,、齿轮、画布上「去装插件」都经它找设置。 */
 export const shellSettingsEntryRules = {
   name: 'openatelier.shell/settings-entry',
-  version: '1.1',
+  // 2.0：openPlugins、openPluginDetail、installPlugin 换成一个 open（需求 0270）
+  version: '2.0',
   side: 'page',
   role: 'settings',
   title: { 'zh-CN': '设置入口', en: 'Settings entry' },
@@ -76,10 +77,8 @@ export const shellSettingsEntryRules = {
     close: READ,
     badge: READ,
     subscribeBadge: READ,
-    openPlugins: READ,
-    openPluginDetail: READ,
-    // 只是发「装」再开到确认那一步，真装要在设置里亲手点
-    installPlugin: SAFE,
+    // 带 install 时只是发「装」再开到确认那一步，真装要在设置的确认卡上亲手点
+    open: SAFE,
     // 齿轮此刻在哪，面板从它长出来（过渡：0276 齿轮归设置以后删）
     reportAnchor: READ,
   },

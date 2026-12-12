@@ -32,9 +32,7 @@ function fakeEntry(initial: ServiceStatus) {
     close: unused,
     badge: unused,
     subscribeBadge: unused,
-    openPlugins: unused,
-    openPluginDetail: unused,
-    installPlugin: unused,
+    open: unused,
     reportAnchor,
     status: () => status,
     onStatus: (listener) => {

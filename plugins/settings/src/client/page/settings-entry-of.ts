@@ -34,9 +34,14 @@ export function settingsEntryOf(parts: {
     close: () => page.close(),
     badge: () => tabs.systemBadge(),
     subscribeBadge: (listener) => tabs.subscribeBadges(listener),
-    openPlugins: () => page.open(PLUGINS_TAB_ID),
-    openPluginDetail: (pluginId) => openPluginDetail(page, pluginId),
-    installPlugin: (pluginId) => installPluginFromElsewhere({ market, settings: page }, pluginId),
+    open: (destination) => {
+      if (destination.to === 'plugins') {
+        return page.open(PLUGINS_TAB_ID);
+      }
+      return destination.install === true
+        ? installPluginFromElsewhere({ market, settings: page }, destination.pluginId)
+        : openPluginDetail(page, destination.pluginId);
+    },
     reportAnchor: (box) => ui.reportAnchor(box),
   };
 }

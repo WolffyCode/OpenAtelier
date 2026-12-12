@@ -379,7 +379,7 @@ describe('组件打不开', () => {
       .element(alert.getByText(`${LATER_NAME.zh} 有问题，已停用`, { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(alert.getByRole('button', { name: '看详情' }));
-    expect(settings.requests).toEqual([`openPluginDetail ${LATER_PLUGIN}`]);
+    expect(settings.requests).toEqual([{ to: 'plugin', pluginId: LATER_PLUGIN }]);
     host.listPlugins([{ ...listed, state: 'running' }]);
     await pages.place(spec);
     await expect.element(textbox).toHaveValue(KEPT_TEXT);
@@ -400,7 +400,7 @@ describe('组件打不开', () => {
       await expect.element(alert.getByText(sentence, { exact: true })).toBeInTheDocument();
     }
     await userEvent.click(alert.getByRole('button', { name: '看详情' }));
-    expect(settings.requests).toEqual([`openPluginDetail ${LATER_PLUGIN}`]);
+    expect(settings.requests).toEqual([{ to: 'plugin', pluginId: LATER_PLUGIN }]);
     host.listPlugins([{ ...listed, state: 'running' }]);
     await pages.place(spec);
     await expect.element(textbox).toHaveValue(KEPT_TEXT);
@@ -425,7 +425,7 @@ describe('组件打不开', () => {
       .element(alert.getByText(`需要插件 ${LATER_NAME.zh}（已卸载）`, { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(alert.getByRole('button', { name: '安装' }));
-    expect(settings.requests).toEqual([`installPlugin ${LATER_PLUGIN}`]);
+    expect(settings.requests).toEqual([{ to: 'plugin', pluginId: LATER_PLUGIN, install: true }]);
     host.listPlugins([{ ...listed, state: 'running' }]);
     await pages.place(spec);
     await expect.element(textbox).toHaveValue(KEPT_TEXT);

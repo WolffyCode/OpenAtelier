@@ -308,9 +308,7 @@ describe('工作台运行时', () => {
       close: () => undefined,
       badge: () => null,
       subscribeBadge: () => () => undefined,
-      openPlugins: () => Promise.resolve(),
-      openPluginDetail: () => Promise.resolve(),
-      installPlugin: () => Promise.resolve(),
+      open: () => Promise.resolve(),
       reportAnchor: () => undefined,
     });
     expect(runtime.componentHost.isActive(tabId)).toBe(false);

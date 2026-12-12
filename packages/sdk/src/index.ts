@@ -201,6 +201,7 @@ export {
   type NotificationsApi,
   type SettingsEntryApi,
   type SettingsEntryBadge,
+  type SettingsEntryDestination,
   type StorageApi,
   type WindowApi,
 } from './shell-page-services.ts';

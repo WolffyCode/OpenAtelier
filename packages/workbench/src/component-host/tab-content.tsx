@@ -88,7 +88,7 @@ function NotInstalledNotice(props: { readonly content: NotInstalled }): ReactNod
   const title = content.isUninstalled ? text.pluginNeededUninstalled : text.pluginNeeded;
   const install = (): void => {
     void withSettingsOrSafeMode(settingsEntry, safeMode, (entry) => {
-      entry.installPlugin(content.pluginId).catch(reportFailure);
+      entry.open({ to: 'plugin', pluginId: content.pluginId, install: true }).catch(reportFailure);
     });
   };
   return (
@@ -112,7 +112,7 @@ function DetailsButton(props: { readonly pluginId: string }): ReactNode {
     <Button
       onClick={() => {
         void withSettingsOrSafeMode(settingsEntry, safeMode, (entry) => {
-          entry.openPluginDetail(props.pluginId).catch(reportFailure);
+          entry.open({ to: 'plugin', pluginId: props.pluginId }).catch(reportFailure);
         });
       }}
     >

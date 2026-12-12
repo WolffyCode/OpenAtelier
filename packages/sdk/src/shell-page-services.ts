@@ -6,6 +6,7 @@ import {
   shellSettingsEntryRules,
   shellStorageRules,
   shellWindowRules,
+  type HostId,
 } from '@openatelier/protocol';
 import { pageContractOf } from './page-contract.ts';
 import { NO_INSETS, type Insets, type PixelRect, type WindowEdge } from './window-geometry.ts';
@@ -64,6 +65,21 @@ export const notificationsContract = pageContractOf<NotificationsApi>(shellNotif
 export type SettingsEntryBadge = 'count' | 'alert' | null;
 
 /**
+ * 从别处打开设置到哪（需求 0270）：写「去哪」，不写设置的页 id——内核、工作台不认识具体插件。`hostId` 是对着哪台主机，不写是本机。
+ * - `plugins`：「主机 › 界面插件」那一页（画布上「去装插件」）。
+ * - `plugin`：这个插件在「界面插件」里的详情（占位的「看详情」）；`install` 时在这一下里发「装」，再开到它的详情和确认那一步，
+ *   真装要在设置的确认卡上亲手点（画布上「需要插件」的「安装」）。
+ */
+export type SettingsEntryDestination =
+  | { readonly to: 'plugins'; readonly hostId?: HostId | undefined }
+  | {
+      readonly to: 'plugin';
+      readonly pluginId: string;
+      readonly install?: boolean | undefined;
+      readonly hostId?: HostId | undefined;
+    };
+
+/**
  * 设置入口 `openatelier.shell/settings-entry`（需求 0263、0264）：角色契约，谁当设置谁提供。画布、浮岛、按键分发只经它找设置，
  * 不 import 设置的代码。
  */
@@ -77,15 +93,11 @@ export interface SettingsEntryApi {
   close(): void;
   badge(): SettingsEntryBadge;
   subscribeBadge(listener: () => void): () => void;
-  /** 打开到「插件」那一页（画布上「去装插件」，需求 0260）。 */
-  openPlugins(): Promise<void>;
-  /** 打开到这个插件的详情（画布上占位的「看详情」，需求 0260）。 */
-  openPluginDetail(pluginId: string): Promise<void>;
   /**
-   * 从别处装这个插件（画布上「需要插件」的「安装」，需求 0260）：发「装」，再打开到它的详情和装的那一步。
-   * @throws {@link RemoteError}：没有插件市场、还没连上本机的后台（`UNAVAILABLE`）；host 回的错
+   * 打开设置到某处（2.0，需求 0270），见 {@link SettingsEntryDestination}。
+   * @throws {@link RemoteError}（Promise 失败）：带 `install` 时没有插件市场、还没连上本机的后台（`UNAVAILABLE`）；host 回的错
    */
-  installPlugin(pluginId: string): Promise<void>;
+  open(destination: SettingsEntryDestination): Promise<void>;
   /**
    * 齿轮此刻在哪（视口坐标；浮岛收成圆点时是圆点；没有浮岛是 `null`）：面板从它长出来、缩回它里面（需求 0269）。浮岛在提供方
    * 在线时报，提供方来了再报一次。过渡用：0276 齿轮变成设置自己的按钮以后删。
