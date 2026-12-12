@@ -3,6 +3,7 @@
 import type { PageFacade } from './page-contract.ts';
 import type { SafeModeApi } from './shell-facades.ts';
 import type { SettingsEntryApi, SettingsEntryBadge } from './shell-page-services.ts';
+import type { PixelRect } from './window-geometry.ts';
 
 const ONLINE = 'online';
 const NOT_SUBSCRIBED = (): void => undefined;
@@ -99,4 +100,31 @@ export function subscribeSettingsBadge(
   listener: () => void,
 ): () => void {
   return subscribeWhileOnline(entry, (changed) => entry.subscribeBadge(changed), listener);
+}
+
+/** 把齿轮的框报给设置入口的那一方：报过的记着，提供方不在时不调，来了再报一次（需求 0269，过渡：0276 删）。 */
+export interface SettingsAnchorReporter {
+  report(box: PixelRect | null): void;
+  /** 不再跟着提供方来去。 */
+  stop(): void;
+}
+
+/** 建一个 {@link SettingsAnchorReporter}。 */
+export function settingsAnchorReporter(
+  entry: PageFacade<SettingsEntryApi>,
+): SettingsAnchorReporter {
+  let lastBox: PixelRect | null = null;
+  const send = (): void => {
+    if (isOnline(entry)) {
+      entry.reportAnchor(lastBox);
+    }
+  };
+  const stopStatus = entry.onStatus(send);
+  return {
+    report: (box) => {
+      lastBox = box;
+      send();
+    },
+    stop: stopStatus,
+  };
 }

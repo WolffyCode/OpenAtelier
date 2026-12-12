@@ -40,6 +40,7 @@ function fakeSettingsEntry(status: ServiceStatus) {
     openPlugins: () => Promise.resolve(),
     openPluginDetail: () => Promise.resolve(),
     installPlugin: () => Promise.resolve(),
+    reportAnchor: () => undefined,
     status: () => status,
     onStatus: NOTHING,
   } satisfies PageFacade<SettingsEntryApi>;

@@ -6,7 +6,8 @@ import { page, userEvent } from 'vitest/browser';
 import { overlaysContract, useAvoid } from '@openatelier/ui';
 import { renderInWorkbench, renderWorkbench, shellPrefKey } from '../testing.tsx';
 import { useShellService } from '../shell-service.ts';
-import { useOverlays } from '../overlay/overlay-store.ts';
+import { useStore } from 'zustand';
+import { useSettingsUiStore } from '../settings/settings-ui-store.ts';
 import { OverlayLayer } from '../overlay/overlay-layer.tsx';
 import { Island } from './island.tsx';
 
@@ -27,7 +28,7 @@ afterEach(() => {
 /** 把浮岛登记给内核的两个框写在页面上，测试从这里读。 */
 function BoxesProbe(): ReactNode {
   const island = useAvoid(useShellService(avoidContract), (area) => area.box);
-  const origin = useOverlays((state) => state.settingsEntryBox);
+  const origin = useStore(useSettingsUiStore(), (state) => state.anchor);
   return <output data-island-box={JSON.stringify(island)} data-origin={JSON.stringify(origin)} />;
 }
 

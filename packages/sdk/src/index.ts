@@ -152,6 +152,12 @@ export type {
 } from './plugin-context.ts';
 export { pageContractOf, type PageContract, type PageFacade } from './page-contract.ts';
 export { readOr } from './component-callback.ts';
+export type {
+  ComponentHostCallbacks,
+  ComponentMountInput,
+  ComponentRelease,
+  MountedComponent,
+} from './component-mount.ts';
 export { isSameJson } from './same-json.ts';
 export { isShowing, revealIn, type ShownThing } from './shown-content.ts';
 export {
@@ -186,11 +192,13 @@ export {
 export {
   closeSettingsIfOpen,
   isSettingsOpenNow,
+  settingsAnchorReporter,
   settingsBadgeNow,
   subscribeSettingsBadge,
   subscribeSettingsOpen,
   toggleSettingsOrSafeMode,
   withSettingsOrSafeMode,
+  type SettingsAnchorReporter,
 } from './settings-entry-access.ts';
 export {
   defineShellCommands,

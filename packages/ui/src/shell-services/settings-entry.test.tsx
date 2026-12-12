@@ -37,6 +37,7 @@ function switchableEntry() {
     openPlugins: () => Promise.resolve(),
     openPluginDetail: () => Promise.resolve(),
     installPlugin: () => Promise.resolve(),
+    reportAnchor: () => undefined,
     status: () => status,
     onStatus: (listener) => {
       statusListeners.add(listener);

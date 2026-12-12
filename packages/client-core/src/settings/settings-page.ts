@@ -8,6 +8,7 @@ import {
   type ComponentDefinition,
   type FocusResult,
   type JsonValue,
+  type MountedComponent,
   type OpenLocation,
   type OpenRequest,
   type OpenResult,
@@ -22,7 +23,7 @@ import { Service, type Context } from 'cordis';
 import { createCardId, createTabId } from '../ids.ts';
 import { createChangeNotifier } from '../notifier.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
-import type { ComponentHost, MountedComponent } from '../runtime/component-host.ts';
+import type { ComponentHost } from '../runtime/component-host.ts';
 import type { SettingsTabRegistryService } from './settings-tab-registry.ts';
 
 /** 设置里的一张卡：放着哪个组件、什么参数。`contentId` 是它的内容的 id，跟画布上页签的 id 一个用法。 */

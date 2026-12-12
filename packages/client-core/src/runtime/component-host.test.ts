@@ -14,7 +14,8 @@ import { createCardId, createTabId } from '../ids.ts';
 import { PluginTable } from '../plugins/plugin-table.ts';
 import { TEST_APP } from '../plugins/testing.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';
-import type { ComponentHostCallbacks, MountInput } from './component-host.ts';
+import type { ComponentHostCallbacks } from '@openatelier/sdk';
+import type { MountInput } from './component-host.ts';
 import { registerTestCards } from './testing.ts';
 import { startWorkbench } from './workbench-runtime.ts';
 

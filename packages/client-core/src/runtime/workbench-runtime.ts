@@ -4,6 +4,8 @@ import type {
   ConfigStore,
   CanvasId,
   CardId,
+  ComponentRelease,
+  MountedComponent,
   StartupCanvas,
   TabId,
 } from '@openatelier/sdk';
@@ -41,12 +43,7 @@ import { CANVAS_PARTITION, type ReloadScope } from '../canvas-storage/canvas-rec
 import type { StoragePlatform } from '../storage/platform.ts';
 import { StorageSession } from '../storage/storage-session.ts';
 import { tabsThatShouldBeActive, type CanvasEntry } from './canvas-entry.ts';
-import {
-  ComponentHost,
-  type ComponentRelease,
-  type ComponentStorage,
-  type MountedComponent,
-} from './component-host.ts';
+import { ComponentHost, type ComponentStorage } from './component-host.ts';
 import { OpenRouter, type FocusEvent, type OpenEvent } from './open-router.ts';
 import { OpenRequestService } from './open-service.ts';
 

@@ -43,5 +43,6 @@ export function settingsEntryOf(
         { market: runtime.shellServices.kernelFacade(pluginMarketContract), settings },
         pluginId,
       ),
+    reportAnchor: (box) => ui.getState().reportAnchor(box),
   };
 }

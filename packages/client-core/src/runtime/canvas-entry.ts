@@ -3,7 +3,7 @@ import type { Camera } from '../layout/world.ts';
 import type { ModelInstanceOf } from '../models/model-instance.ts';
 import type { canvasModel } from '../models/canvas-model.ts';
 import type { CanvasState } from '../models/canvas-state.ts';
-import type { MountedComponent } from './component-host.ts';
+import type { MountedComponent } from '@openatelier/sdk';
 
 /** 运行时为一张已打开的画布记的东西。 */
 export interface CanvasEntry {

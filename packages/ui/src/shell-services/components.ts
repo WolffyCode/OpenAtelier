@@ -2,7 +2,9 @@ import { shellComponentsRules } from '@openatelier/protocol';
 import {
   pageContractOf,
   type ComponentDefinition,
+  type ComponentMountInput,
   type ModelHandle,
+  type MountedComponent,
   type TabId,
 } from '@openatelier/sdk';
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
@@ -28,6 +30,13 @@ export interface ReadyComponent {
  * 读建好的模型都经这里。模型和视图分开：模型不依赖 React，视口外的卡也有模型，所以画内容另开 `render`，不在挂的时候回元素。
  */
 export interface ComponentsApi {
+  /**
+   * 挂一份内容（需求 0269）：模型由内核按 id 建、管一生；回的句柄管露没露着和撤掉。挂的一方停了要自己撤。
+   * @throws 这个 id 已经挂着时
+   */
+  mount(input: ComponentMountInput): MountedComponent;
+  /** 等这份内容的模型建好；建不起来、打不开、撤掉了时得到 `undefined`。 */
+  whenReady(tabId: TabId): Promise<ModelHandle | undefined>;
   /** 画这份内容：建模型中、建失败、各种占位、暂停时由内核画对应的样子。 */
   render(tabId: TabId, situation: ContentSituation): ReactNode;
   /** 建好了的模型和它的组件；还没建好、建不起来、没挂着时是 `undefined`。 */
