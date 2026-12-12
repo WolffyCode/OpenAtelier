@@ -11,6 +11,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { z } from 'zod';
 import { isPidRunning } from './host-lock.ts';
 import { LocalHost, type LocalHostEndpoint, type LocalHostOptions } from './launcher.ts';
+import { shellSocketPathOf } from './shell-socket.ts';
 
 type Welcome = Extract<HostFrame, { t: 'welcome' }>;
 
@@ -43,12 +44,21 @@ afterEach(async () => {
 // 启动器交给 host 的版本号：host 记进锁里，接回、请退都按它比
 const LAUNCHER_VERSION = '0.4.0-alpha+1a2b3c4d';
 
+// 数据目录故意放得又深又长、带中文和空格（需求 0262：超过 Unix 套接字路径的上限 104 字节，host.sock 照样开得起来；Mac mini 的
+// 家目录在外置卷上就是这种长度）
+const LONG_HOME_SEGMENT = '一个很长的 数据目录 名字';
+const UNIX_SOCKET_PATH_LIMIT_BYTES = 104;
+
 async function temporaryRoot(): Promise<{ home: string; userHome: string }> {
   const root = await mkdtemp(join(tmpdir(), 'openatelier-launch-'));
   roots.push(root);
   const userHome = join(root, 'user');
   await mkdir(userHome);
-  return { home: join(root, 'data'), userHome };
+  const home = join(root, LONG_HOME_SEGMENT, LONG_HOME_SEGMENT, 'data');
+  // 数据目录本身由 host 建（有的用例把它换成文件）；上面几层先建好
+  await mkdir(join(home, '..'), { recursive: true });
+  expect(Buffer.byteLength(join(home, 'host.sock'))).toBeGreaterThan(UNIX_SOCKET_PATH_LIMIT_BYTES);
+  return { home, userHome };
 }
 
 function launcherFor(paths: { home: string; userHome: string }): LocalHost {
@@ -100,12 +110,18 @@ async function eventuallyWelcome(
   }
 }
 
-async function lockOf(home: string): Promise<{ pid: number; version: string | null }> {
+async function lockOf(
+  home: string,
+): Promise<{ pid: number; version: string | null; shellSocket: unknown }> {
   const lock: unknown = JSON.parse(await readFile(join(home, 'host.lock'), 'utf8'));
   if (typeof lock !== 'object' || lock === null) {
     throw new Error('锁文件不对');
   }
-  return { pid: Number(Reflect.get(lock, 'pid')), version: Reflect.get(lock, 'version') ?? null };
+  return {
+    pid: Number(Reflect.get(lock, 'pid')),
+    version: Reflect.get(lock, 'version') ?? null,
+    shellSocket: Reflect.get(lock, 'shellSocket'),
+  };
 }
 
 /** 等到 host 一拿到锁就返回（这时它还没起好）；`previousPid` 是上一个被杀掉的 host，它留下的锁不算。 */
@@ -229,11 +245,14 @@ describe('本机 host 的启动器', () => {
       expect(replacement.hostId).toBe(shared.hostId);
       await expect(welcomeOf(ownerEndpoint)).rejects.toThrow('bad-credential');
 
-      const { pid } = await lockOf(paths.home);
+      const { pid, shellSocket } = await lockOf(paths.home);
+      // 锁里写着实际的 host.sock 路径，跟主进程算的是同一个（需求 0262）
+      const socketPath = shellSocketPathOf(paths.home);
+      expect(shellSocket).toBe(socketPath);
       await attached.stop();
       expect(isPidRunning(pid)).toBe(false);
       expect(await exists(join(paths.home, 'host.lock'))).toBe(false);
-      expect(await exists(join(paths.home, 'host.sock'))).toBe(false);
+      expect(await exists(socketPath)).toBe(false);
     },
     LAUNCHER_TEST_TIMEOUT_MS,
   );

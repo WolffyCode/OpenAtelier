@@ -3,7 +3,6 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { request } from 'node:http';
-import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -25,14 +24,20 @@ import {
   INSTALL_RESULT_PATH,
   PLUGIN_HOLD_PATH,
   PLUGIN_RELEASE_PATH,
-  SHELL_SOCKET_NAME,
+  shellSocketPathOf,
   WINDOW_CREDENTIALS_PATH,
 } from './shell-socket.ts';
 
 // 主进程认换包脚本还在不在，跟 host 判锁用同一个口径（需求 0226）
 export { isLockOwnerRunning } from './host-lock.ts';
 // 主进程的测试冒充 host.sock 时用：路径只在 shell-socket.ts 定一份，桌面端只能从启动器拿到
-export { CONFIRM_INSTALL_PATH, PLUGIN_HOLD_PATH, PLUGIN_RELEASE_PATH } from './shell-socket.ts';
+export {
+  CONFIRM_INSTALL_PATH,
+  INSTALL_RESULT_PATH,
+  PLUGIN_HOLD_PATH,
+  PLUGIN_RELEASE_PATH,
+  prepareShellSocketPath,
+} from './shell-socket.ts';
 
 /** 怎么跑 host 的入口：可执行文件、参数，和给它的环境变量（数据目录、端口、凭据由启动器加上）。 */
 export interface HostCommand {
@@ -200,14 +205,23 @@ interface ShellSocketReply {
 }
 
 /**
- * 经 `<数据目录>/host.sock` 发一个 `POST`，正文是 JSON。{@link SHELL_SOCKET_TIMEOUT_MS} 内没回就放弃。
- * @throws 连不上（host 不在）、超时
+ * 经这个数据目录的 `host.sock`（`shellSocketPathOf`，跟 host 用同一个函数算）发一个 `POST`，正文是 JSON。
+ * {@link SHELL_SOCKET_TIMEOUT_MS} 内没回就放弃。
+ * @throws 连不上（host 不在、数据目录不在）、超时；报错都带上套接字的路径
  */
 function postToShellSocket(home: string, path: string, body: unknown): Promise<ShellSocketReply> {
+  let socketPath: string;
+  try {
+    socketPath = shellSocketPathOf(home);
+  } catch (error) {
+    return Promise.reject(
+      new Error(`连不上 host.sock：数据目录 ${home} 读不出（${String(error)}）`, { cause: error }),
+    );
+  }
   return new Promise((resolve, reject) => {
     const sent = request(
       {
-        socketPath: join(home, SHELL_SOCKET_NAME),
+        socketPath,
         path,
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -226,12 +240,18 @@ function postToShellSocket(home: string, path: string, body: unknown): Promise<S
     let isTimedOut = false;
     sent.on('timeout', () => {
       isTimedOut = true;
-      sent.destroy(new Error(`超时：host.sock ${String(SHELL_SOCKET_TIMEOUT_MS)} 毫秒没有回应`));
+      sent.destroy(
+        new Error(
+          `超时：host.sock（${socketPath}）${String(SHELL_SOCKET_TIMEOUT_MS)} 毫秒没有回应`,
+        ),
+      );
     });
     // 日志里分得清是连不上还是超时（需求 0258）
     sent.on('error', (error) =>
       reject(
-        isTimedOut ? error : new Error(`连不上 host.sock：${error.message}`, { cause: error }),
+        isTimedOut
+          ? error
+          : new Error(`连不上 host.sock（${socketPath}）：${error.message}`, { cause: error }),
       ),
     );
     sent.end(JSON.stringify(body));
