@@ -23,7 +23,7 @@ const NOBODY: ServiceStatus = {
 const KERNEL_KIND: PluginKind = 'system';
 
 /** 调门面的插件（需求 0284）：身份加上这一代的版本和代数，按调用方建的实现换了一代就重建。 */
-export interface PageCaller extends PluginCaller {
+interface PageCaller extends PluginCaller {
   readonly version: string;
   readonly generation: number;
 }
