@@ -71,7 +71,7 @@ export interface PartitionEntry {
 export type PartitionSnapshot = Readonly<Record<string, readonly PartitionEntry[]>>;
 
 /** 分区里的一条记录在哪：类别和 key。 */
-export interface PartitionRef {
+interface PartitionRef {
   readonly collection: string;
   readonly key: string;
 }
@@ -248,7 +248,7 @@ export function stampBatch(
 const MIN_EPOCH = 0;
 
 /** `meta` 记录的 schema。 */
-export const metaRecordSchema = z.object({
+const metaRecordSchema = z.object({
   editorEpoch: z.number().int().min(MIN_EPOCH),
   isPersistenceGranted: z.boolean().optional(),
 });

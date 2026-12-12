@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '@openatelier/testkit/e2e';
 import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { StoragePage, storedCanvas } from './storage-page.ts';
 

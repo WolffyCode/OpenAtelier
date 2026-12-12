@@ -1,10 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@openatelier/testkit/e2e';
+import type { Page } from '@playwright/test';
 import { CARD_GAP, CARDS } from '../canvas-shell/workbench-page.ts';
 import {
   canvasRecord,
   contentTab,
   counterState,
-  metaRecord,
+  listRecord,
   seedCard,
   noteState,
   snapshotOf,
@@ -52,7 +53,7 @@ function twentyCardsSnapshot() {
     }
   }
   return snapshotOf({
-    meta: metaRecord([CANVAS_ID]),
+    list: listRecord([CANVAS_ID]),
     canvases: [canvasRecord({ id: CANVAS_ID, name: '冷启动', cards })],
     tabStates,
   });
