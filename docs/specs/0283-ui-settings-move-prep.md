@@ -29,10 +29,10 @@
 
 - [ ] 现有单测、端到端原样过，报改前改后的条数和 `skip` 数。
 - [ ] 内核开了三个页面侧门面，只给系统插件；设置改经它们拿，不再直接用壳子里的服务：
-  - `openatelier.shell/plugins`：插件列表、确认卡、操作（包住现有的插件市场服务）；
+  - `openatelier.shell/plugin-market`：本机 host 的插件表、确认卡，和往它发操作（包住现有的插件市场服务）；
   - `openatelier.shell/appearance`：主题列表、现在的外观，变了通知；
   - `openatelier.shell/shortcuts`：加全部命令和键的列表，变了通知。
-- [ ] 安全模式页也改经 `openatelier.shell/plugins` 门面，跟设置用同一份。
+- [ ] 安全模式页也改经 `openatelier.shell/plugin-market` 门面，跟设置用同一份。
 - [ ] 诊断码「码 → 一句话」的表只在 `packages/ui` 有一份，设置、安全模式页、组件占位都从那里拿；安全模式页起不来的原因写成一句话。
 - [ ] 设置开着、或者面板层有人时，内核按键分发自己在最外面截下画布的键；设置那几层的快捷键照常。`coveredCanvasScope` 删掉。
 - [ ] 读设置入口的钩子（开没开、角标）在提供方不在时给默认值（没开、没有角标），不抛；提供方回来了跟着变。
@@ -40,7 +40,55 @@
 
 ## 设计
 
-（开工时写：门面的形状、各处改法、对照）
+### 三个门面
+
+规则写在 protocol 的 `shell-page-contracts.ts`，登记进 `SHELL_PAGE_CONTRACTS`，都是 `SYSTEM_ONLY`。
+
+| 门面                                    | 方法                                                                                                                       | 风险 | 接口类型在哪                                    |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---- | ----------------------------------------------- |
+| `openatelier.shell/plugin-market` 1.0   | `view()` 现在的插件表和确认卡；`subscribe(listener)`                                                                       | 读   | `@openatelier/sdk` 的 `PluginMarketApi`         |
+|                                         | `call(方法, 入参)`：往本机 host 的 `openatelier.shell/plugins` 发一个操作（装、更新、停用、卸载、确认……），入参带 `hostId` | 特权 |                                                 |
+| `openatelier.shell/appearance` 1.0      | `themes()` 主题表；`current()` 现在的外观；`subscribe(listener)` 两样哪个变了都通知                                        | 读   | `@openatelier/sdk` 的 `AppearanceApi`           |
+| `openatelier.shell/shortcuts` 1.1 → 1.2 | 加 `list()` 全部命令和键、`subscribe(listener)`                                                                            | 读   | `@openatelier/ui` 的 `ShortcutsApi`（原来就在） |
+
+- **只给系统插件。** 外观门面现在只有设置用，先只开给系统插件：可见性从最小开始，以后真有官方、个人插件要读外观，再把 `allow` 放宽，放宽不破坏谁；反过来收窄就会弄坏已经在用的插件。插件表门面能装、卸插件，快捷键门面能改键，本来就只给系统插件。
+- **插件表门面不另存状态。** 包住页面已有的 `PluginMarketService`：`view` 就是它的 `current()`，`call` 转给它。页面侧的插件机制还没起时（只测外壳）没有它：`view` 回「没连上」，`call` 回 `UNAVAILABLE`。类型 `PluginMarketView`、`PluginMarketMethod`、`PLUGIN_MARKET_NOT_CONNECTED` 从 client-core 挪进 protocol，插件也能用。
+- **两个新门面的接口放 sdk，不放 ui。** 设置的模型按 `tsconfig.core.json` 编（没有 DOM、JSX，跟插件的模型一样），模型要用的接口只能在 sdk、protocol；ui 里都是 React 的东西。快捷键门面原来就在 ui，模型只要 `list`、`subscribe` 两个，用 sdk 的 `ShortcutCatalog` 里同名的那两个。
+- **实现在 client-core 一份。** `pluginMarketFacadeOf`、`appearanceFacadeOf`（`client-core/src/plugins/kernel-facades.ts`）：工作台挂内核服务、testkit 的 `createTestAppearance` 造测试用的门面都用它，不写两份。
+
+### 设置怎么拿：links
+
+照示例卡片插件的做法：门面在装设置时拿好，经 `links` 交给建组件和模型的那几个函数（`appearanceModelOf(links.appearance)`、`pluginsListModelOf(links.pluginMarket)`、`createShortcutGroupModel(platform, links.shortcuts)` 这样），模型自己不再从 ctx 拿 `pluginMarket`、`themes`、`appearance`、`shortcuts`。
+
+- 这一份设置还在壳子里，`links` 由 `apps/web/src/main.tsx` 经工作台的 `systemSettingsLinksOf(runtime)` 从内核门面拿（`runtime.shellServices.kernelFacade(契约)`）。
+- 0269 搬进插件以后，`links` 改由插件的 `apply` 经 `ctx.services.use(契约)` 拿，模型一行不用改。
+- 装设置要的 ctx 服务少了 `appearance`（现在要 `components`、`config`、`app`、`open`）。
+
+### 安全模式页
+
+`useSafeModeMarket` 改用 `useShellService(pluginMarketContract)`，跟设置的「界面插件」页是同一个门面。
+
+### 诊断码文案
+
+- 表在 `packages/ui/src/diagnostic-text.ts`：`diagnosticMessages`（中英各一份，键就是码），`diagnosticTextOf(文案, 诊断, 补充)` 按码填参数、原因码再查一次，`useDiagnosticText()` 在界面里用。设置 `plugin-messages.ts` 里 `diag:*` 那些删掉。
+- 安全模式页「起不来」那一行原来写码，现在写这句话。
+- 组件占位（`component-host/tab-content.tsx`）原来自己拼「启动超时」那一句（工作台文案 `pluginStartTimeout`、`START_TIMEOUT_CODE`），现在也走这张表，那两样删了。占位第二行的字跟着这张表的写法：比如前端部分入口坏了，第二行原来只有原话「入口坏了」，现在是「启动时出错：入口坏了」；第一行「<插件> 起不来」不变。
+
+### J1：盖着画布时截下画布键
+
+- 原来设置自己那几层里垫一层 `coveredCanvasScope`、面板层有人时 `usePanelLayer` 也 `setPageScopes` 一层，两处抢同一个槽。
+- 现在工作台按键分发的 `collectScopes` 自己加：设置开着（读 `settings-entry` 的 `isOpen`）时在设置那几层外面加这一层；面板层有人时只有这一层。`covered-canvas.ts` 删掉，那两处也删掉。
+
+### 读设置入口的钩子
+
+`useIsSettingsOpen`、`useSettingsEntryBadge` 先看门面的 `status()`：不是 online 就回默认值（没开、没有角标），订 `onStatus`，提供方来了再订它的变化。
+
+### 测试 host 带种子
+
+- `scripts/plugins/testing/write-seeds-fixture.ts`：testkit 起子进程调它，它调发版的 `writeSeedsDirectory`（跟 `seeds` 作业、打带种子的测试包同一个函数），用测试钥匙签。
+- 整次端到端运行开头打好界面系统插件包以后，同时写好它们的种子目录，包清单和种子目录一起交给 worker。仓库里还没有带 `uiRole` 的系统插件，没有包时不写种子，host 不带种子，跟现在一样。
+- `startTestHost` 放这些包时带上这份种子；`seedsDirectory` 选项能换成别的种子（线 2 画布批用）。不放这些包时不带种子，免得版本组多要角色。
+- `startHostWithPlugins` 加 `seedsDirectory`：带种子时也交更新上下文（host 要清单公钥才核种子），经 `OPENATELIER_SEEDS_DIRECTORY` 交给 host。
 
 ### 放哪一份
 

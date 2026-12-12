@@ -4,7 +4,7 @@ import { PLUGIN_FILES_PATH } from '@openatelier/sdk';
 import { test as base, expect, type BrowserContext, type Page, type Route } from '@playwright/test';
 import type { HostProcess } from '../node/host-process.ts';
 import { startHostWithPlugins, type PlacedPluginRequest } from '../node/plugin-fixtures.ts';
-import { uiSystemPluginsOfRun } from '../node/ui-system-plugins.ts';
+import { type UiSystemPluginsOfRun, uiSystemPluginsOfRun } from '../node/ui-system-plugins.ts';
 
 // 只挂示例服务的测试入口：插件都从插件仓读
 const HOST_ENTRY = new URL('../../../../apps/host/src/testing/example-host.ts', import.meta.url);
@@ -120,23 +120,33 @@ export interface TestHostOptions {
   readonly shouldPlaceUiSystemPlugins?: boolean;
   /** 以安全模式起：只起系统插件（需求 0267）。 */
   readonly isSafeMode?: boolean;
+  /**
+   * 种子目录（需求 0283）：host 当它是安装包带的插件包，接假市场也不删它们，版本组要它们担的角色。不给时，放整次运行的界面系统
+   * 插件包就带这次运行的那份种子，不放就不带。
+   */
+  readonly seedsDirectory?: string;
 }
+
+/** 不放整次运行的界面系统插件包时：没有包，也不带种子。 */
+const WITHOUT_RUN_PLUGINS: UiSystemPluginsOfRun = { packages: [], seedsDirectory: undefined };
 
 // host 认的安全模式开关：名字和值照 apps/host 的 environment.ts（SAFE_MODE_VARIABLE、SAFE_MODE_ON），testkit 不能依赖 apps/host
 const SAFE_MODE_ENVIRONMENT = { OPENATELIER_SAFE_MODE: '1' };
 
 /**
- * 起一台端到端用的测试 host：插件仓里放着整次运行开头打好的界面系统插件包，再加用例自己要的插件。页面要连的 host 都从这里起，
+ * 起一台端到端用的测试 host：插件仓里放着整次运行开头打好的界面系统插件包、带着它们的种子，再加用例自己要的插件。页面要连的 host 都从这里起，
  * 画布、侧边栏、设置搬成插件以后照样有。
  * @throws host 没起来、打包放包没成时
  */
 export async function startTestHost(options: TestHostOptions = {}): Promise<HostProcess> {
   const { plugins = [], market, home, shouldPlaceUiSystemPlugins = true, isSafeMode } = options;
-  const packages = shouldPlaceUiSystemPlugins ? await uiSystemPluginsOfRun() : [];
+  const run = shouldPlaceUiSystemPlugins ? await uiSystemPluginsOfRun() : WITHOUT_RUN_PLUGINS;
+  const seedsDirectory = options.seedsDirectory ?? run.seedsDirectory;
   return startHostWithPlugins({
     entry: HOST_ENTRY,
     plugins,
-    packages,
+    packages: run.packages,
+    ...(seedsDirectory === undefined ? {} : { seedsDirectory }),
     ...(isSafeMode === true ? { env: SAFE_MODE_ENVIRONMENT } : {}),
     ...(market === undefined ? {} : { market }),
     ...(home === undefined ? {} : { home }),

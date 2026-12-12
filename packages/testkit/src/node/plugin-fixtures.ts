@@ -12,6 +12,8 @@ const runFile = promisify(execFile);
 
 // testkit 不能 import 脚本，打包照起 host 的做法（host-process.ts）起子进程跑仓库里的脚本
 const REPOSITORY_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
+// host 认的种子目录变量：名字照 apps/host 的 environment.ts（SEEDS_DIRECTORY_VARIABLE），testkit 不能依赖 apps/host
+const SEEDS_DIRECTORY_VARIABLE = 'OPENATELIER_SEEDS_DIRECTORY';
 const PACK_SCRIPT = fileURLToPath(
   new URL('../../../../scripts/plugins/testing/pack-fixture.ts', import.meta.url),
 );
@@ -327,20 +329,28 @@ export async function startHostWithPlugins(
     readonly packages?: readonly PackedPlugin[];
     /** 给了就按 beta 版本起、总清单从这个假市场拉（见 plugin-market.ts），能经 host 装、更新插件。 */
     readonly market?: { readonly baseUrl: string };
+    /** 种子目录（需求 0283）：host 当它是安装包带的插件包，要用测试钥匙签（见 ui-system-plugins.ts 的 `writeTestSeeds`）。 */
+    readonly seedsDirectory?: string;
   },
 ): Promise<HostProcess> {
-  const { plugins, packages = [], market, env, ...hostOptions } = options;
+  const { plugins, packages = [], market, seedsDirectory, env, ...hostOptions } = options;
   const ownHome =
     hostOptions.home === undefined
       ? await mkdtemp(join(tmpdir(), 'openatelier-host-plugins-'))
       : undefined;
   const home = hostOptions.home ?? ownHome ?? '';
   const hasSigned = await fillPluginStore(home, packages, plugins);
-  // 只有放了签名插件、接了假市场、接着用调用方给的数据目录（插件仓里可能有上次放的签名插件，测重起）才交更新上下文：
+  // 只有放了签名插件、接了假市场、带了种子、接着用调用方给的数据目录（插件仓里可能有上次放的签名插件，测重起）才交更新上下文：
   // 别的测试的 host 照旧不带它
-  const isTrusting = hasSigned || market !== undefined || ownHome === undefined;
+  const hasSeeds = seedsDirectory !== undefined;
+  const isTrusting = hasSigned || market !== undefined || hasSeeds || ownHome === undefined;
   const trust = isTrusting ? testTrustEnvironmentOf(market) : {};
-  const host = await startHostProcess({ ...hostOptions, home, env: { ...trust, ...env } });
+  const seeds = hasSeeds ? { [SEEDS_DIRECTORY_VARIABLE]: seedsDirectory } : {};
+  const host = await startHostProcess({
+    ...hostOptions,
+    home,
+    env: { ...trust, ...seeds, ...env },
+  });
   return {
     ...host,
     async stop() {
