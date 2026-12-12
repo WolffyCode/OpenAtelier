@@ -22,7 +22,7 @@ export interface AtomicFileSystem {
 }
 
 /** 写临时文件用到的几样句柄操作（`FileHandle` 的一部分）。 */
-export interface AtomicFileHandle {
+interface AtomicFileHandle {
   writeFile(text: string): Promise<void>;
   chmod(mode: number): Promise<void>;
   sync(): Promise<void>;
