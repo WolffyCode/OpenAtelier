@@ -349,7 +349,9 @@ describe('工作台运行时', () => {
       expect(context.runtime.componentHost.content(tabId)?.status).toBe('failed'),
     );
     const errors = context.root.logger.buffer.filter((message) => message.type === 'error');
-    expect(errors.map((message) => String(message.args[0]))).toContain(`${tabId} 的内容建不起来`);
+    expect(errors.map((message) => String(message.args[0]))).toContain(
+      `页签 ${tabId} 的内容建不起来`,
+    );
     shouldFail = false;
     context.runtime.componentHost.retry(tabId);
     await readyModel(context.runtime, tabId);

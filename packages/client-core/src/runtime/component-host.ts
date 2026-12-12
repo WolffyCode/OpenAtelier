@@ -236,7 +236,7 @@ export class ComponentHost {
   }
 
   private fail(entry: MountEntry, loading: TabContent, error: unknown): void {
-    this.logError(`${entry.input.tabId} 的内容建不起来`, error);
+    this.logError(`页签 ${entry.input.tabId} 的内容建不起来`, error);
     if (this.isMounted(entry) && entry.content === loading) {
       this.setContent(entry, { status: 'failed', componentId: loading.componentId, error });
     }
@@ -330,7 +330,7 @@ export class ComponentHost {
     this.hosts.delete(model.context.fiber);
     model
       .dispose()
-      .catch((error: unknown) => this.logError(`${model.id} 的模型没能销毁干净`, error));
+      .catch((error: unknown) => this.logError(`页签 ${model.id} 的模型没能销毁干净`, error));
   }
 
   private logError(message: string, error: unknown): void {
