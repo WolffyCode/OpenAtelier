@@ -1,12 +1,12 @@
 // 设置（需求 0048、0219）。插件登记的设置页签由 K6 重写（需求 0251）
-import { expect, test } from '@playwright/test';
+import { connectHost, expect, test } from '@openatelier/testkit/e2e';
 import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
-import { connectHost } from '@openatelier/testkit/e2e';
 import { openConfigCard } from './config-card.ts';
-import { HOST_START_TIMEOUT_MS, startSettingsHost } from './settings-host.ts';
+import { setUpSettingsHost } from './settings-host.ts';
 import { SettingsUnderTest } from './settings-page.ts';
 
 test.use({ locale: 'zh-CN' });
+setUpSettingsHost();
 
 // 设置面板离窗口四边至少 56（设置界面重新设计第 3.1 节）
 const PANEL_WINDOW_GAP = 56;
@@ -106,24 +106,18 @@ test.describe('设置（需求 0048）', () => {
 });
 
 // 设置夹具的开关要写进 host 的配置：host 没了就写不进去，失败写在卡内、不冒成没人接的错误（需求 0109）
-test('插件配置写入失败显示在卡内，不产生未处理错误', async ({ page }) => {
-  test.setTimeout(HOST_START_TIMEOUT_MS * 2);
+test('插件配置写入失败显示在卡内，不产生未处理错误', async ({ page, testHost }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const host = await startSettingsHost();
-  try {
-    await connectHost(page, host);
-    const card = await openConfigCard(page);
-    await host.stop();
-    await expect
-      .poll(() => page.evaluate(() => globalThis.openatelierTest?.hosts.list()[0]?.state))
-      .toBe('offline');
-    const toggle = card.getByRole('switch', { name: '配置开关' });
-    await toggle.click(WITHOUT_SCROLLING);
-    await expect(card.getByRole('alert')).toContainText('设置没有保存');
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
-    expect(errors).toEqual([]);
-  } finally {
-    await host.stop();
-  }
+  await connectHost(page, testHost);
+  const card = await openConfigCard(page);
+  await testHost.stop();
+  await expect
+    .poll(() => page.evaluate(() => globalThis.openatelierTest?.hosts.list()[0]?.state))
+    .toBe('offline');
+  const toggle = card.getByRole('switch', { name: '配置开关' });
+  await toggle.click(WITHOUT_SCROLLING);
+  await expect(card.getByRole('alert')).toContainText('设置没有保存');
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  expect(errors).toEqual([]);
 });

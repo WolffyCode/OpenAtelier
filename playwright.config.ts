@@ -30,6 +30,8 @@ export const UNINSTALLED_PLUGINS = `**/${UNINSTALLED_PLUGINS_DIRECTORY}**`;
 export default defineConfig({
   testMatch: ['tests/e2e/**/*.spec.ts', 'plugins/*/e2e/**/*.spec.ts'],
   testIgnore: [PERFORMANCE_SPECS, UNINSTALLED_PLUGINS],
+  // 整次运行开头打一次界面系统插件的包，每台测试 host 都放进它们（需求 0266）
+  globalSetup: './tests/e2e/global-setup.ts',
   outputDir: 'test-results/e2e',
   // 留在代码里的 .only 会让别的用例被悄悄跳过，直接判失败；只跑一部分用 --grep
   forbidOnly: true,
@@ -48,7 +50,7 @@ export default defineConfig({
   },
   // 只支持 Chromium（docs/decisions/0004-chromium-only.md）
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  // 有了 host 之后改成每个 worker 起一个真实 host 的夹具；现在先用浏览器端的测试构建（带契约夹具和测试钩子）
+  // 页面是浏览器端的测试构建（带契约夹具和测试钩子），每条用例连自己的测试 host（@openatelier/testkit/e2e 的 test，需求 0266）
   webServer: {
     command: `pnpm --filter @openatelier/web run build:test && pnpm --filter @openatelier/web run preview --host 127.0.0.1 --port ${e2ePort} --strictPort`,
     url: baseUrl,

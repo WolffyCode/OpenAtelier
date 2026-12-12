@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '@openatelier/testkit/e2e';
 import { CARD_GAP, CARDS, WorkbenchPage, expectRectNear } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });

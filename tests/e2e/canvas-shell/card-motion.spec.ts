@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@openatelier/testkit/e2e';
+import type { Page } from '@playwright/test';
 import { CARDS, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });

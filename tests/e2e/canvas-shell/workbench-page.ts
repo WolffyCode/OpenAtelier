@@ -1,3 +1,4 @@
+import { expectPluggedHostOnline } from '@openatelier/testkit/e2e';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { TestTabSnapshot } from '@openatelier/testkit';
 
@@ -167,6 +168,7 @@ export class WorkbenchPage {
     await this.page.emulateMedia({ reducedMotion: isReduced ? 'reduce' : 'no-preference' });
     await this.page.goto('/');
     await expect(this.page.locator('body')).toHaveAttribute('data-ready', 'true');
+    await expectPluggedHostOnline(this.page);
   }
 
   // page.evaluate 的回调会被序列化到页面里执行，只能用页面上的东西，不能引用这个文件里的函数

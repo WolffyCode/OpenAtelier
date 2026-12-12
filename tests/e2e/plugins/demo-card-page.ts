@@ -1,5 +1,5 @@
 // 演示卡端到端共用（需求 0255）：签了名的演示服务、演示卡现打成包放进真实 host 的插件仓，页面连上它，从宫格建卡、发回声
-import { WITHOUT_SCROLLING } from '@openatelier/testkit/e2e';
+import { startTestHost, WITHOUT_SCROLLING } from '@openatelier/testkit/e2e';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,6 @@ import {
   DEMO_SERVICE_V2,
   packPluginFixture,
   PLUGIN_SOURCES,
-  startHostWithPlugins,
   startPluginMarket,
   TEST_SIGNING_KEY_PEM,
   type HostProcess,
@@ -19,8 +18,6 @@ import { expect, type Page } from '@playwright/test';
 import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 import { openPluginControl, type PluginControl } from './plugin-control.ts';
 
-// 只挂示例服务的测试入口：插件都从插件仓读
-const HOST_ENTRY = new URL('../../../apps/host/src/testing/example-host.ts', import.meta.url);
 /** 每个包都要构建、跑一遍记录子进程，再起真实进程。 */
 export const TEST_TIMEOUT_MS = 240_000;
 export const V1 = '0.1.0-beta';
@@ -60,8 +57,7 @@ export async function withDemoHost(
   options: DemoHostOptions = {},
 ): Promise<void> {
   const { market, home } = options;
-  const host = await startHostWithPlugins({
-    entry: HOST_ENTRY,
+  const host = await startTestHost({
     plugins,
     ...(market === undefined ? {} : { market }),
     ...(home === undefined ? {} : { home }),
