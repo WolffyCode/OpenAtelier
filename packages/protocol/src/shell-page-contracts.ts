@@ -20,6 +20,7 @@ export const shellOverlaysRules = {
   methods: {
     openMenu: READ,
     closeMenu: READ,
+    currentMenu: READ,
     askToConfirm: READ,
     showToast: READ,
     showActionToast: READ,
@@ -45,7 +46,7 @@ export const shellShortcutsRules = {
   side: 'page',
   title: { 'zh-CN': '命令和快捷键', en: 'Commands and shortcuts' },
   allow: SYSTEM_ONLY,
-  methods: { register: SAFE, registered: READ },
+  methods: { registerCommands: SAFE, registeredCommands: READ },
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 

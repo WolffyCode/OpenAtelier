@@ -45,8 +45,9 @@ import { expect, onTestFinished } from 'vitest';
 import { locators, page, type Locator } from 'vitest/browser';
 import type { AppUpdateEntry } from './app-update/app-update-context.ts';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
-import { createWorkbenchStores, WorkbenchProviders } from './workbench-providers.tsx';
+import { WorkbenchProviders } from './workbench-providers.tsx';
 import { Workbench } from './workbench.tsx';
+import { prefKeyOf, SHELL_PREFS_OWNER } from './prefs.ts';
 
 // 只给 workbench 自己的组件测试用：一个最小的便签组件、一个起好运行时并挂上界面的工具
 
@@ -221,11 +222,7 @@ export async function renderInWorkbench(
   const runtime = options.runtime ?? (await startTestRuntime());
   const rendered = await renderIntoContainer(
     <LocaleProvider locale={options.locale ?? 'zh-CN'}>
-      <WorkbenchProviders
-        runtime={runtime}
-        platform={NO_CAPABILITIES}
-        stores={createWorkbenchStores()}
-      >
+      <WorkbenchProviders runtime={runtime} platform={NO_CAPABILITIES}>
         <WorkbenchShortcuts keyboard={MAC_KEYBOARD}>{children}</WorkbenchShortcuts>
       </WorkbenchProviders>
     </LocaleProvider>,
@@ -439,4 +436,9 @@ export function clientPointOf(point: WorldPoint, camera: Camera = HOME_CAMERA): 
   const box = canvasArea().getBoundingClientRect();
   const inArea = screenPointOf(camera, point);
   return { x: box.left + inArea.x, y: box.top + inArea.y };
+}
+
+/** 壳子的一项本机偏好在 localStorage 里的键：测试先写好它，看工作台起来时读没读到。 */
+export function shellPrefKey(key: string): string {
+  return prefKeyOf(SHELL_PREFS_OWNER, key);
 }

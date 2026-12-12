@@ -1,5 +1,5 @@
 import type { CanvasRuntime } from './canvas-runtime.ts';
-import type { ShellShortcut } from '@openatelier/sdk';
+import type { CanvasCommand } from './canvas-commands.ts';
 
 // ⌘1…⌘8 按画布列表里的先后：排第几个就是第几张
 const CANVAS_AT_POSITION = [
@@ -11,7 +11,7 @@ const CANVAS_AT_POSITION = [
   'switchToCanvas6',
   'switchToCanvas7',
   'switchToCanvas8',
-] as const satisfies readonly ShellShortcut[];
+] as const satisfies readonly CanvasCommand[];
 
 /** 切画布的那几条外壳快捷键：⌘1…⌘8 第几张、⌘9 最后一张（需求 0198）。 */
 export type CanvasSwitchShortcut = (typeof CANVAS_AT_POSITION)[number] | 'switchToLastCanvas';
@@ -23,7 +23,7 @@ export const CANVAS_SWITCH_SHORTCUTS: readonly CanvasSwitchShortcut[] = [
 ];
 
 /** 这条外壳快捷键是不是切画布的。 */
-export function isCanvasSwitch(shortcut: ShellShortcut): shortcut is CanvasSwitchShortcut {
+export function isCanvasSwitch(shortcut: CanvasCommand): shortcut is CanvasSwitchShortcut {
   return CANVAS_SWITCH_SHORTCUTS.some((each) => each === shortcut);
 }
 

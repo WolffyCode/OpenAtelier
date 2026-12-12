@@ -4,7 +4,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./update-text": "./src/app-update/update-text.ts"
+    "./update-text": "./src/app-update/update-text.ts",
+    "./kernel-commands": "./src/shortcuts/kernel-commands.ts",
+    "./canvas-commands": "./src/canvas/canvas-commands.ts"
   },
   "dependencies": {
     "@openatelier/client-core": "workspace:*",

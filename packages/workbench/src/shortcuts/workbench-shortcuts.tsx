@@ -1,14 +1,11 @@
-import {
-  SHELL_SHORTCUTS,
-  type KeyboardSettings,
-  type ShortcutBinding,
-  type ShortcutScope,
-} from '@openatelier/sdk';
+import { type KeyboardSettings, type ShortcutBinding, type ShortcutScope } from '@openatelier/sdk';
 import { type CollectScopes, isPointerDragging, ShortcutRoot } from '@openatelier/ui';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useIslandStore } from '../island/island-store.ts';
 import { useOverlayStore } from '../overlay/overlay-store.ts';
 import { useSettingsEntry } from '../settings-entry.ts';
+import { ISLAND_COMMANDS } from '../island/island-commands.ts';
+import { KERNEL_COMMANDS } from './kernel-commands.ts';
 import { shellBinding } from './shell-bindings.ts';
 
 // 工作台的快捷键分层（需求 0045），从里到外：外壳的菜单、确认框、拖动中 → 页签里组件画的弹层 → 焦点所在的卡当前页签的
@@ -18,11 +15,11 @@ import { shellBinding } from './shell-bindings.ts';
 /** 没有快捷键、只拦住外层的弹层：外壳的菜单、确认框，拖动中，页签里组件画的弹层。 */
 export const BLOCKING_POPUP: ShortcutScope = { layer: 'popup', isBlocking: true, bindings: [] };
 
-// ⌘W 没人用时（关页签的键改掉了）也截下、不做事：落到 Mac 客户端的默认菜单会关掉窗口，最后一个窗口关掉应用就退出，
-// 正在跑的对话跟着停（需求 0052）
+// ⌘W 没人用时（关页签的键改掉了、画布不在）也截下、不做事：落到 Mac 客户端的默认菜单会关掉窗口，最后一个窗口关掉应用就
+// 退出，正在跑的对话跟着停（需求 0052）。这是窗口的键，跟画布的「关页签」是两件事，所以内核自己写
 const WINDOW_CLOSE_GUARD: ShortcutBinding = {
   id: 'openatelier.workbench/window-close-guard',
-  keys: SHELL_SHORTCUTS.closeTab.keys,
+  keys: ['Meta+W'],
   run: () => undefined,
 };
 
@@ -67,8 +64,8 @@ export function WorkbenchShortcuts(props: {
         layer: 'global',
         isBlocking: false,
         bindings: [
-          shellBinding('openSettings', overrides, toggleSettings),
-          shellBinding('hideOverlays', overrides, toggleIslandCollapsed),
+          shellBinding(KERNEL_COMMANDS.openSettings, overrides, toggleSettings),
+          shellBinding(ISLAND_COMMANDS.hideOverlays, overrides, toggleIslandCollapsed),
           WINDOW_CLOSE_GUARD,
         ],
       };

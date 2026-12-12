@@ -1,11 +1,11 @@
 import type { CardState } from '@openatelier/client-core';
-import { IconButton, useText } from '@openatelier/ui';
+import { IconButton, useText, overlaysContract } from '@openatelier/ui';
 import type { MouseEvent, ReactNode } from 'react';
 import { LinkButton } from '../links/link-button.tsx';
 import { messages } from '../messages.ts';
-import { useOverlays } from '../overlay/overlay-store.ts';
 import { useCardActions } from './card-actions.ts';
 import { fitHeaderButtons, type OptionalHeaderButton } from './header-fit.ts';
+import { useShellService } from '../shell-service.ts';
 
 const ICON_PLUS = 'plus';
 const ICON_MAXIMIZE = 'maximize';
@@ -78,14 +78,12 @@ export function CardHeaderButtons(props: {
   const { card } = props;
   const text = useText(messages);
   const actions = useCardActions();
-  const openMenu = useOverlays((state) => state.openMenu);
-  const closeMenu = useOverlays((state) => state.closeMenu);
-  const openedBy = useOverlays((state) => state.menu?.opener);
+  const { openMenu, closeMenu, currentMenu } = useShellService(overlaysContract);
   const byId = useCardButtonActions(card, props.isMaximized);
   const { shown, folded } = fitHeaderButtons(props.width, props.stripWidth);
   // 「⋯」点一下开、再点一下关
   const toggleMore = (event: MouseEvent<HTMLElement>): void => {
-    if (openedBy === event.currentTarget) {
+    if (currentMenu()?.opener === event.currentTarget) {
       closeMenu();
       return;
     }

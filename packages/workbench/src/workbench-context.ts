@@ -9,6 +9,7 @@ import { createContext, useContext } from 'react';
 export type KernelRuntime = Pick<
   WorkbenchRuntime,
   | 'reportError'
+  | 'shellServices'
   | 'persistence'
   | 'pluginTable'
   | 'cardTypes'

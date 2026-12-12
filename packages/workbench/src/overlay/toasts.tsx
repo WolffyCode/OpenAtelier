@@ -2,6 +2,7 @@ import { type PixelRect, Icon } from '@openatelier/ui';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useOverlays, type OverlayState } from './overlay-store.ts';
 import styles from './overlay.module.css';
+import { useAvoid } from './avoid-area.ts';
 
 const STATUS_ROLE = 'status';
 const BUTTON_TYPE = 'button';
@@ -40,7 +41,7 @@ function useIsAtTop(
   columnRef: RefObject<HTMLDivElement | null>,
   toasts: OverlayState['toasts'],
 ): boolean {
-  const island = useOverlays((state) => state.floatingBar.box);
+  const island = useAvoid((area) => area.box);
   const [isAtTop, setIsAtTop] = useState(false);
   useLayoutEffect(() => {
     const column = columnRef.current;

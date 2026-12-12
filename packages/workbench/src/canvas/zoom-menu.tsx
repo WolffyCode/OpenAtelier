@@ -1,20 +1,23 @@
 import type { Camera, ZoomCommand } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
-import { placeFromBar, useText } from '@openatelier/ui';
+import {
+  placeFromBar,
+  useText,
+  avoidContract,
+  overlaysContract,
+  type MenuEntry,
+} from '@openatelier/ui';
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { messages } from '../messages.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
-import {
-  FLOATING_BAR_SELECTOR,
-  type MenuEntry,
-  useOverlays,
-  useOverlayStore,
-} from '../overlay/overlay-store.ts';
+import { CANVAS_COMMANDS } from './canvas-commands.ts';
+import { FLOATING_BAR_SELECTOR } from '../overlay/overlay-store.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';
 import { arrangeMenuEntries, useArrangeCards } from './arrange-cards.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { frameCards, showAllCards } from './reveal-card.ts';
 import { zoomAroundCenter } from './zoom-levels.ts';
+import { useShellService } from '../shell-service.ts';
 
 const PLAIN_BUTTON = 'button';
 const PERCENT = 100;
@@ -49,11 +52,11 @@ function useZoomPercentText(template: string): RefObject<HTMLButtonElement | nul
 function useZoomEntries(): (environment: CanvasEnvironment) => MenuEntry[] {
   const text = useText(messages);
   const focusedCardId = useCanvasUi((state) => state.focusedCardId);
-  const showAllKey = useShellShortcutLabel('showAllCards');
-  const frameCardKey = useShellShortcutLabel('frameCard');
-  const zoomInKey = useShellShortcutLabel('zoomIn');
-  const zoomOutKey = useShellShortcutLabel('zoomOut');
-  const zoomResetKey = useShellShortcutLabel('zoomReset');
+  const showAllKey = useShellShortcutLabel(CANVAS_COMMANDS.showAllCards);
+  const frameCardKey = useShellShortcutLabel(CANVAS_COMMANDS.frameCard);
+  const zoomInKey = useShellShortcutLabel(CANVAS_COMMANDS.zoomIn);
+  const zoomOutKey = useShellShortcutLabel(CANVAS_COMMANDS.zoomOut);
+  const zoomResetKey = useShellShortcutLabel(CANVAS_COMMANDS.zoomReset);
   return (environment) => {
     const focused = environment.canvas.getState().cards.find((card) => card.id === focusedCardId);
     const zoomEntry = (id: ZoomCommand, label: string, shortcutLabel: string | undefined) => ({
@@ -97,8 +100,8 @@ function useZoomEntries(): (environment: CanvasEnvironment) => MenuEntry[] {
 export function ZoomMenuButton(props: { readonly className: string }): ReactNode {
   const environment = useCanvasEnvironment();
   const text = useText(messages);
-  const overlays = useOverlayStore();
-  const openMenu = useOverlays((state) => state.openMenu);
+  const { openMenu } = useShellService(overlaysContract);
+  const avoid = useShellService(avoidContract);
   const buttonRef = useZoomPercentText(text.zoomLevel);
   const entriesOf = useZoomEntries();
   const arrangeCards = useArrangeCards();
@@ -106,7 +109,7 @@ export function ZoomMenuButton(props: { readonly className: string }): ReactNode
     const button = event.currentTarget;
     const bounds = button.getBoundingClientRect();
     const bar = button.closest(FLOATING_BAR_SELECTOR);
-    const { edge } = overlays.getState().floatingBar;
+    const { edge } = avoid.current();
     const fromIsland =
       bar === null
         ? {}

@@ -41,6 +41,11 @@ export interface ShellCommand extends ShellCommandSpec {
   readonly name: string;
 }
 
+/** 登记进命令登记表的一条外壳命令：`isCoverable` 的整窗面板（设置）盖着时不做事（画布的命令）。 */
+export interface RegisteredCommand extends ShellCommand {
+  readonly isCoverable: boolean;
+}
+
 /** 一个主人的外壳命令表：名字 → 命令，按声明的先后。 */
 export type ShellCommandTable<Name extends string> = {
   readonly [Key in Name]: ShellCommand & { readonly name: Key };

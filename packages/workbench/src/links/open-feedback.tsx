@@ -1,13 +1,13 @@
 import type { TabState } from '@openatelier/client-core';
 import { formatMessage, type CanvasId, type TabId } from '@openatelier/sdk';
-import { useDisplayText, useText } from '@openatelier/ui';
+import { useDisplayText, useText, overlaysContract } from '@openatelier/ui';
 import { useEffect, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
-import { useOverlays } from '../overlay/overlay-store.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { useSettingsEntry } from '../settings-entry.ts';
 import { kindTitle, tabOf } from './link-display.ts';
 import { useCanvasRuntime, type CanvasRuntime } from '../canvas/canvas-runtime.ts';
+import { useShellService } from '../shell-service.ts';
 
 const WARN = 'warn';
 
@@ -30,7 +30,7 @@ export function OpenFeedback(): ReactNode {
   const settings = useSettingsEntry();
   const text = useText(messages);
   const display = useDisplayText();
-  const showToast = useOverlays((state) => state.showToast);
+  const { showToast } = useShellService(overlaysContract);
   const hintCanvas = useCanvasUi((state) => state.hintCanvas);
   const clearCanvasHint = useCanvasUi((state) => state.clearCanvasHint);
   const addBeacon = useCanvasUi((state) => state.addBeacon);

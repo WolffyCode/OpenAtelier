@@ -16,8 +16,8 @@ import { revealCard } from '../canvas/reveal-card.ts';
 import { useTabDisplay } from '../component-host/tab-display.ts';
 import { messages } from '../messages.ts';
 import { type EdgeBeacon, useCanvasUi } from '../canvas/canvas-ui-store.ts';
-import { useOverlays } from '../overlay/overlay-store.ts';
 import styles from './links.module.css';
+import { useAvoid } from '../overlay/avoid-area.ts';
 
 // 画布边上最多摆几个胶囊，再多的收成「+N」（照 OpenCove 的 WorkspaceEdgeBeacons）
 const MAX_BEACONS = 5;
@@ -186,7 +186,7 @@ export function EdgeBeacons(props: { readonly state: CanvasState }): ReactNode {
   const text = useText(messages);
   const { canvasId } = useCanvasEnvironment();
   const allBeacons = useCanvasUi((state) => state.beacons);
-  const isHiddenWithIsland = useOverlays((state) => state.floatingBar.isHidden);
+  const isHiddenWithIsland = useAvoid((area) => area.isHidden);
   const isCovered = useIsCanvasCovered();
   const isHidden = isHiddenWithIsland || isCovered;
   const beacons = useMemo(

@@ -1,9 +1,10 @@
+import { type MenuEntry } from '@openatelier/ui';
 import '@openatelier/ui/theme.css';
 import { useEffect, type ReactNode } from 'react';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { renderInWorkbench } from '../testing.tsx';
-import { useOverlays, type MenuEntry, type OverlayState } from './overlay-store.ts';
+import { useOverlays, type OverlayState } from './overlay-store.ts';
 import { OverlayLayer } from './overlay-layer.tsx';
 import { fitIntoWindow } from './popover-position.ts';
 

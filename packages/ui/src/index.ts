@@ -88,3 +88,28 @@ export { useElementSize } from './use-element-size.ts';
 export { useModelState } from './use-model-state.ts';
 export { VersionTag } from './version-tag.tsx';
 export { webView, webViewComponentOf, type ContentSize, type ViewProps } from './web-view.ts';
+export {
+  avoidContract,
+  NO_AVOID_AREA,
+  NO_INSETS,
+  type AvoidApi,
+  type AvoidArea,
+  type Insets,
+} from './shell-services/avoid.ts';
+export {
+  overlaysContract,
+  type ActionToastRequest,
+  type ConfirmRequest,
+  type ConfirmSection,
+  type MenuEntry,
+  type MenuRequest,
+  type OverlaysApi,
+  type ToastAction,
+  type ToastTone,
+} from './shell-services/overlays.ts';
+export {
+  settingsEntryContract,
+  type SettingsEntryApi,
+  type SettingsEntryBadge,
+} from './shell-services/settings-entry.ts';
+export { shortcutsContract, type ShortcutsApi } from './shell-services/shortcuts.ts';

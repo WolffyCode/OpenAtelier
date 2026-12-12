@@ -4,13 +4,14 @@ import {
   matchesShortcut,
   parseVersion,
   SHELL_SHORTCUT_OWNER,
-  SHELL_SHORTCUTS,
   shortcutIdOf,
   type KeyboardSettings,
   type KeyPress,
   type ReleaseChannel,
   type ShortcutOverrides,
 } from '@openatelier/sdk';
+import { CANVAS_COMMANDS } from '@openatelier/workbench/canvas-commands';
+import { KERNEL_COMMANDS } from '@openatelier/workbench/kernel-commands';
 
 /**
  * 页面和 Mac 客户端主进程之间的约定：页面在 `globalThis` 上挂一个这个名字的函数，主进程关窗口、退出应用前
@@ -117,7 +118,10 @@ declare global {
 }
 
 /** 外壳全屏键的完整 id。 */
-export const FULL_SCREEN_SHORTCUT_ID = shortcutIdOf(SHELL_SHORTCUT_OWNER, 'toggleFullScreen');
+export const FULL_SCREEN_SHORTCUT_ID = shortcutIdOf(
+  SHELL_SHORTCUT_OWNER,
+  KERNEL_COMMANDS.toggleFullScreen.name,
+);
 
 /**
  * 这次按键是不是外壳的全屏键（需求 0025）。Mac 客户端主进程在页面之前截下它、切原生全屏：跟点绿灯是同一个状态，
@@ -127,23 +131,27 @@ export const FULL_SCREEN_SHORTCUT_ID = shortcutIdOf(SHELL_SHORTCUT_OWNER, 'toggl
 export function isFullScreenShortcut(press: KeyPress, keyboard: KeyboardSettings): boolean {
   const keys = effectiveKeys(
     FULL_SCREEN_SHORTCUT_ID,
-    SHELL_SHORTCUTS.toggleFullScreen.keys,
+    KERNEL_COMMANDS.toggleFullScreen.keys,
     keyboard.overrides,
   );
   return keys.some((key) => matchesShortcut(key, press, keyboard.platform));
 }
 
 // ⌘= ⌘- ⌘0 是画布缩放（需求 0189），不是 Electron 默认菜单里的整页缩放
-const CANVAS_ZOOM_SHORTCUTS = ['zoomIn', 'zoomOut', 'zoomReset'] as const;
+const CANVAS_ZOOM_COMMANDS = [
+  CANVAS_COMMANDS.zoomIn,
+  CANVAS_COMMANDS.zoomOut,
+  CANVAS_COMMANDS.zoomReset,
+] as const;
 
 /**
  * 这次按键是不是画布缩放的键（需求 0189）。Mac 客户端主进程碰到它们时让应用菜单这一下不接，按键照常交给页面，
  * 由页面的按键分发去缩放画布：不然 Electron 默认菜单的「放大」「缩小」「实际大小」会把整页缩放掉。认用户改过的键。
  */
 export function isCanvasZoomShortcut(press: KeyPress, keyboard: KeyboardSettings): boolean {
-  return CANVAS_ZOOM_SHORTCUTS.some((shortcut) => {
-    const id = shortcutIdOf(SHELL_SHORTCUT_OWNER, shortcut);
-    const keys = effectiveKeys(id, SHELL_SHORTCUTS[shortcut].keys, keyboard.overrides);
+  return CANVAS_ZOOM_COMMANDS.some((command) => {
+    const id = shortcutIdOf(SHELL_SHORTCUT_OWNER, command.name);
+    const keys = effectiveKeys(id, command.keys, keyboard.overrides);
     return keys.some((key) => matchesShortcut(key, press, keyboard.platform));
   });
 }

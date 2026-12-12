@@ -19,6 +19,7 @@ import {
   cardLocator,
   placeCard,
   renderWorkbench,
+  shellPrefKey,
 } from '../testing.tsx';
 
 const NEAR = { x: 12, y: 12, w: 228, h: 308 };
@@ -26,8 +27,8 @@ const FAR = { x: 4000, y: 2000, w: 400, h: 300 };
 const MINIMAP_SIZE = { width: 212, height: 132 };
 const island = page.getByRole('toolbar', { name: '浮岛' });
 const minimapToggle = island.getByRole('button', { name: '小地图' });
-const SHOWN_KEY = 'openatelier.workbench/minimap-shown';
-const PLACEMENT_KEY = 'openatelier.workbench/island-placement';
+const SHOWN_KEY = shellPrefKey('minimap-shown');
+const PLACEMENT_KEY = shellPrefKey('island-placement');
 // 从浮岛长出来的东西离浮岛 6（ui 的 edge-popover.ts 的 POPOVER_GAP）
 const POPOVER_GAP = 6;
 const HIDE_OVERLAYS = '{Meta>}{Backslash}{/Meta}';

@@ -1,10 +1,5 @@
 import type { CanvasSummary } from '@openatelier/client-core';
-import {
-  formatMessage,
-  SHELL_SHORTCUT_OWNER,
-  SHELL_SHORTCUTS,
-  type CanvasId,
-} from '@openatelier/sdk';
+import { formatMessage, SHELL_SHORTCUT_OWNER, type CanvasId } from '@openatelier/sdk';
 import {
   type WindowEdge,
   Icon,
@@ -13,12 +8,12 @@ import {
   usePlacedPopover,
   useShrinkIntoEdge,
   useText,
+  overlaysContract,
 } from '@openatelier/ui';
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { messages } from '../messages.ts';
 import { CANVAS_SWITCH_SHORTCUTS } from '../canvas/canvas-switch.ts';
 import { useShortcutLabeler } from '../shortcuts/shell-bindings.ts';
-import { useOverlayStore } from '../overlay/overlay-store.ts';
 import { useCanvasUi } from '../canvas/canvas-ui-store.ts';
 import { useCanvasCommands, useCanvasDeletion } from './canvas-actions.ts';
 import { unusedCanvasIcon } from './canvas-icons.ts';
@@ -27,6 +22,8 @@ import { useCanvasMenu } from './canvas-menu.ts';
 import { CanvasTile } from './canvas-tile.tsx';
 import { useCanvasListDrag, type CanvasListDrag } from './use-canvas-list-drag.ts';
 import { useCanvasRuntime } from '../canvas/canvas-runtime.ts';
+import { useShellService } from '../shell-service.ts';
+import { CANVAS_COMMANDS } from '../canvas/canvas-commands.ts';
 
 const DIALOG_ROLE = 'dialog';
 const MENU_SELECTOR = '[role="menu"]';
@@ -66,7 +63,7 @@ function useSwitchKeyLabels(count: number): (index: number) => string | undefine
     if (shortcut === undefined || (index >= POSITION_KEYS && !isLastBeyondPositions)) {
       return undefined;
     }
-    return labelOf(SHELL_SHORTCUT_OWNER, shortcut, SHELL_SHORTCUTS[shortcut].keys);
+    return labelOf(SHELL_SHORTCUT_OWNER, shortcut, CANVAS_COMMANDS[shortcut].keys);
   };
 }
 
@@ -166,7 +163,7 @@ function useDismissList(
   openerRef: RefObject<HTMLElement | null>,
   onClose: () => void,
 ): void {
-  const ui = useOverlayStore();
+  const overlays = useShellService(overlaysContract);
   useEffect(() => {
     const isInside = (target: EventTarget | null): boolean => {
       if (!(target instanceof Node)) {
@@ -185,7 +182,7 @@ function useDismissList(
       }
     };
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && ui.getState().menu === null) {
+      if (event.key === 'Escape' && overlays.currentMenu() === null) {
         event.stopPropagation();
         onClose();
       }
@@ -196,7 +193,7 @@ function useDismissList(
       document.removeEventListener('pointerdown', handlePointerDown, true);
       document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [listRef, openerRef, onClose, ui]);
+  }, [listRef, openerRef, onClose, overlays]);
 }
 
 /**

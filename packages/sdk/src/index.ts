@@ -168,6 +168,7 @@ export {
   type KeyPress,
   type KeyPressContext,
   type KeyResolution,
+  type RegisteredCommand,
   type ShellCommand,
   type ShellCommandSpec,
   type ShellCommandTable,

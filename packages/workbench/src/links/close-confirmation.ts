@@ -1,3 +1,4 @@
+import { type ConfirmRequest } from '@openatelier/ui';
 import {
   hasCardLinks,
   linksOfCard,
@@ -8,7 +9,6 @@ import {
 import { formatMessage, type DisplayText } from '@openatelier/sdk';
 import { currentTabState, readTabDisplay } from '../component-host/tab-display.ts';
 import type { messages } from '../messages.ts';
-import type { ConfirmRequest } from '../overlay/overlay-store.ts';
 import { linkColor } from './link-colors.ts';
 import { cardTitle, kindTitle, opensLookupOf, tabOf } from './link-display.ts';
 import type { CanvasRuntime } from '../canvas/canvas-runtime.ts';

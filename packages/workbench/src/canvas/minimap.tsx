@@ -36,12 +36,12 @@ import {
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { messages } from '../messages.ts';
 import { useCanvasUi } from './canvas-ui-store.ts';
-import { useOverlays } from '../overlay/overlay-store.ts';
 import { useIsCanvasCovered } from './canvas-cover.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import styles from './minimap.module.css';
 import { revealCard } from './reveal-card.ts';
 import { useCanvasRuntime, type CanvasRuntime } from './canvas-runtime.ts';
+import { useAvoid } from '../overlay/avoid-area.ts';
 
 // 小地图多大（设计第 3.6 节）
 const MINIMAP_SIZE = { width: 212, height: 132 } as const;
@@ -279,8 +279,8 @@ function useMinimapPlacement(
   canvasRef: { readonly current: HTMLCanvasElement | null },
   presence: PopoverPresence,
 ): CSSProperties {
-  const barBox = useOverlays((overlays) => overlays.floatingBar.box);
-  const edge = useOverlays((overlays) => overlays.floatingBar.edge);
+  const barBox = useAvoid((area) => area.box);
+  const edge = useAvoid((area) => area.edge);
   useLayoutEffect(() => {
     const element = canvasRef.current;
     if (element !== null) {
@@ -326,7 +326,7 @@ function MinimapView(props: {
  */
 export function Minimap(props: { readonly state: CanvasState }): ReactNode {
   const isShown = useCanvasUi((ui) => ui.isMinimapShown);
-  const isHiddenWithIsland = useOverlays((overlays) => overlays.floatingBar.isHidden);
+  const isHiddenWithIsland = useAvoid((area) => area.isHidden);
   const isCovered = useIsCanvasCovered();
   const presence = usePopoverPresence(isShown);
   const { cards, maximizedCardId } = props.state;

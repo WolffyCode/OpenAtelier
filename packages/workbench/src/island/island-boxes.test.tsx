@@ -2,12 +2,14 @@ import '@openatelier/ui/theme.css';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { type PixelRect } from '@openatelier/ui';
-import { renderInWorkbench, renderWorkbench } from '../testing.tsx';
+import { avoidContract, overlaysContract, type PixelRect } from '@openatelier/ui';
+import { renderInWorkbench, renderWorkbench, shellPrefKey } from '../testing.tsx';
+import { useAvoid } from '../overlay/avoid-area.ts';
 import { useOverlays } from '../overlay/overlay-store.ts';
+import { OverlayLayer } from '../overlay/overlay-layer.tsx';
 import { Island } from './island.tsx';
 
-const PLACEMENT_KEY = 'openatelier.workbench/island-placement';
+const PLACEMENT_KEY = shellPrefKey('island-placement');
 const LAYER_STYLE = { position: 'relative', width: 800, height: 500, display: 'grid' } as const;
 const HIDE_OVERLAYS = '{Meta>}{Backslash}{/Meta}';
 // 圆点 30 见方（island.module.css）
@@ -23,8 +25,8 @@ afterEach(() => {
 
 /** 把浮岛登记给内核的两个框写在页面上，测试从这里读。 */
 function BoxesProbe(): ReactNode {
-  const island = useOverlays((state) => state.floatingBar.box);
-  const origin = useOverlays((state) => state.floatingBar.settingsEntryBox);
+  const island = useAvoid((area) => area.box);
+  const origin = useOverlays((state) => state.settingsEntryBox);
   return <output data-island-box={JSON.stringify(island)} data-origin={JSON.stringify(origin)} />;
 }
 
@@ -159,5 +161,29 @@ describe('底部提示让开浮岛（需求 0196，设计第 10.5 节第 15 条�
     const toastBox = toasts()?.getBoundingClientRect();
     const islandBox = islandBar.element().getBoundingClientRect();
     expect(toastBox?.right).toBeLessThanOrEqual(islandBox.left);
+  });
+});
+
+describe('提示只读避让区（需求 0264）', () => {
+  test('没有谁登记时提示照常在底部；谁登记了下边正中那块就让开它，不认是不是浮岛', async () => {
+    const { runtime } = await renderInWorkbench(<OverlayLayer />);
+    const overlays = runtime.shellServices.kernelFacade(overlaysContract);
+    const avoid = runtime.shellServices.kernelFacade(avoidContract);
+    overlays.showToast('第一条');
+    await expect.element(page.getByText('第一条')).toBeVisible();
+    expect(toasts()?.getAttribute('data-edge')).toBe('bottom');
+
+    // 底部正中一整块，提示在底部时一定压着它
+    const width = 400;
+    const height = 200;
+    const box = {
+      x: (window.innerWidth - width) / HALF,
+      y: window.innerHeight - height,
+      width,
+      height,
+    };
+    avoid.report({ box, edge: 'bottom' });
+    overlays.showToast('第二条');
+    await expect.poll(() => toasts()?.getAttribute('data-edge')).toBe('top');
   });
 });

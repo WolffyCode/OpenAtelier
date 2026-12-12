@@ -8,6 +8,7 @@ import {
   type GlobalShortcut,
   type KeyboardPlatform,
   type LocalizedText,
+  type RegisteredCommand,
   type ShellCommand,
   type ShortcutCatalog,
   type ShortcutGroup,
@@ -38,11 +39,6 @@ const PLATFORMS: readonly KeyboardPlatform[] = ['mac', 'other'];
 const GLOBAL_LAYER: ShortcutLayer = 'global';
 // 报错信息里写快捷键的名字用中文
 const ERROR_LOCALE = 'zh-CN';
-
-/** 按主人整组登记进来的一条外壳命令（需求 0264）：`isCoverable` 是整窗面板盖着时不该做事的（画布的）。 */
-export interface RegisteredCommand extends ShellCommand {
-  readonly isCoverable: boolean;
-}
 
 function catalogedOfCommand({ name, title, keys, layer }: ShellCommand): CatalogedShortcut {
   return { id: shortcutIdOf(SHELL_SHORTCUT_OWNER, name), title, keys, layer };

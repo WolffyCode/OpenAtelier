@@ -6,22 +6,18 @@ import {
   type TabDisplay,
   type TabState,
 } from '@openatelier/client-core';
-import {
-  formatMessage,
-  SHELL_SHORTCUT_OWNER,
-  SHELL_SHORTCUTS,
-  type ShellShortcut,
-} from '@openatelier/sdk';
-import { useDisplayText, useText } from '@openatelier/ui';
+import { formatMessage, SHELL_SHORTCUT_OWNER } from '@openatelier/sdk';
+import { useDisplayText, useText, overlaysContract, type MenuEntry } from '@openatelier/ui';
 import { useCallback } from 'react';
 import { useLinks } from '../links/link-store.ts';
 import { messages } from '../messages.ts';
 import { useShortcutLabeler } from '../shortcuts/shell-bindings.ts';
-import { type MenuEntry, useOverlays } from '../overlay/overlay-store.ts';
 import { useCardActions, type CardActions } from './card-actions.ts';
 import { useCardButtonActions, type CardButtonActions } from './header-buttons.tsx';
 import { currentTabState, readTabDisplay } from '../component-host/tab-display.ts';
 import { useCanvasRuntime, type CanvasRuntime } from '../canvas/canvas-runtime.ts';
+import { useShellService } from '../shell-service.ts';
+import { CANVAS_COMMANDS, type CanvasCommand } from '../canvas/canvas-commands.ts';
 
 const SEPARATOR: MenuEntry = { kind: 'separator' };
 const LINK_ICON = 'link';
@@ -49,14 +45,14 @@ interface MenuContext {
   readonly tabDisplay: TabDisplay;
 }
 
-function shellKey(context: MenuContext, shortcut: ShellShortcut): string | undefined {
-  return context.labelOf(SHELL_SHORTCUT_OWNER, shortcut, SHELL_SHORTCUTS[shortcut].keys);
+function shellKey(context: MenuContext, shortcut: CanvasCommand): string | undefined {
+  return context.labelOf(SHELL_SHORTCUT_OWNER, shortcut, CANVAS_COMMANDS[shortcut].keys);
 }
 
 function buttonItem(
   context: MenuContext,
   id: keyof CardButtonActions,
-  shortcut?: ShellShortcut,
+  shortcut?: CanvasCommand,
 ): MenuEntry {
   const button = context.buttons[id];
   return {
@@ -206,7 +202,7 @@ export function useTabMenu(card: CardState, isMaximized: boolean): OpenTabMenu {
   const buttons = useCardButtonActions(card, isMaximized);
   const labelOf = useShortcutLabeler();
   const openPanel = useLinks((state) => state.openPanel);
-  const openMenu = useOverlays((state) => state.openMenu);
+  const { openMenu } = useShellService(overlaysContract);
   return useCallback<OpenTabMenu>(
     (tab, anchor, target) => {
       const tabDisplay = readTabDisplay(runtime, tab, currentTabState(runtime, tab));

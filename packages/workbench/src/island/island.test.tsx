@@ -9,6 +9,7 @@ import {
   coveredCornersOf,
   placeCard,
   renderWorkbench,
+  shellPrefKey,
 } from '../testing.tsx';
 
 const island = page.getByRole('toolbar', { name: '浮岛' });
@@ -20,7 +21,7 @@ const MARGIN = 12;
 // 放大的卡让开浮岛那一条：下边 56、竖着贴边 58（设计第 10.2 节）
 const HORIZONTAL_BAND = 56;
 const VERTICAL_BAND = 58;
-const PLACEMENT_KEY = 'openatelier.workbench/island-placement';
+const PLACEMENT_KEY = shellPrefKey('island-placement');
 const HIDE_OVERLAYS = '{Meta>}{Backslash}{/Meta}';
 // 设置开着时圆点那一圈细环是项目蓝 --oa-project #3574f0
 const PROJECT_RGB = 'rgb(53, 116, 240)';

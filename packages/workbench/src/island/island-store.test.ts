@@ -1,14 +1,20 @@
-// 浮岛的界面状态往内核登记（需求 0263）：建好先登记一次，换边跟着变，收起时关菜单、藏起、不让那一条
+// 浮岛的界面状态往内核的避让区登记（需求 0263、0264）：建好先登记一次，换边跟着变，收起时关菜单、藏起、不让那一条
 import { describe, expect, test } from 'vitest';
-import { createOverlayStore, NO_INSETS } from '../overlay/overlay-store.ts';
+import { NO_INSETS } from '@openatelier/ui';
+import { createAvoidArea } from '../overlay/avoid-area.ts';
+import { createOverlayStore, overlaysApiOf } from '../overlay/overlay-store.ts';
 import { createIslandStore } from './island-store.ts';
 
 const MENU = { anchor: { x: 0, y: 0 }, label: '菜单', entries: [] };
 
 function setUp() {
   const overlays = createOverlayStore();
-  const island = createIslandStore(overlays, { placement: { edge: 'left', ratio: 0.5 } });
-  return { overlays, island, bar: () => overlays.getState().floatingBar };
+  const avoid = createAvoidArea();
+  const island = createIslandStore(
+    { avoid, overlays: overlaysApiOf(overlays) },
+    { placement: { edge: 'left', ratio: 0.5 } },
+  );
+  return { overlays, island, bar: () => avoid.current() };
 }
 
 describe('浮岛往内核登记', () => {
