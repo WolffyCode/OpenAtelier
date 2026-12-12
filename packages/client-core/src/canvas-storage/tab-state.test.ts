@@ -1,6 +1,5 @@
-import { defineModel, z, type Context } from '@openatelier/sdk';
+import { defineModel, z, type Context, canvasIdSchema, tabIdSchema } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { canvasIdSchema, tabIdSchema } from '../ids.ts';
 import { restoreTabState, tabStateRecordOf } from './tab-state.ts';
 
 const TAB = tabIdSchema.parse('tab_note');

@@ -1,6 +1,6 @@
+import { createChangeNotifier } from '@openatelier/sdk';
 import type { CanvasId, ModelDefinition, TabId } from '@openatelier/sdk';
 import type { CanvasListState } from '../models/canvas-list-model.ts';
-import { createChangeNotifier } from '../notifier.ts';
 import type { Scheduler } from '../storage/platform.ts';
 import type {
   PartitionChange,

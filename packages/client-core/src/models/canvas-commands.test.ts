@@ -1,6 +1,6 @@
+import { cardIdSchema, tabIdSchema } from '@openatelier/sdk';
 import type { CardId, TabId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { cardIdSchema, tabIdSchema } from '../ids.ts';
 import {
   CARD_GAP,
   cardPixelSize,

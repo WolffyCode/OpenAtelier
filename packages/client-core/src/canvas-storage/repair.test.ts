@@ -1,5 +1,5 @@
+import { canvasIdSchema, isTabId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { canvasIdSchema, isTabId } from '../ids.ts';
 import { CARD_GAP } from '../layout/world.ts';
 import type { CanvasSnapshot } from './canvas-records.ts';
 import { EMPTY_CANVAS_LAYOUT, tabIdsOf } from './repair-canvas.ts';

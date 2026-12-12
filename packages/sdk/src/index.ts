@@ -67,7 +67,30 @@ export type {
   TopicOpeningEvent,
   WithHost,
 } from './hosts.ts';
-export type { BrandedId, CanvasId, CardId, TabId } from './ids.ts';
+export {
+  canvasIdSchema,
+  cardIdSchema,
+  createCanvasId,
+  createCardId,
+  createGroupId,
+  createTabId,
+  isCanvasId,
+  isCardId,
+  isTabId,
+  tabIdSchema,
+  type BrandedId,
+  type CanvasId,
+  type CardId,
+  type TabId,
+} from './ids.ts';
+export {
+  createModelInstance,
+  ReadOnlyError,
+  type ModelInstance,
+  type ModelInstanceOf,
+  type ModelInstanceOptions,
+} from './model-instance.ts';
+export { createChangeNotifier, type ChangeNotifier } from './notifier.ts';
 export {
   defineMessages,
   formatMessage,

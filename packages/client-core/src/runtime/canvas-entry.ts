@@ -1,6 +1,6 @@
+import { type ModelInstanceOf } from '@openatelier/sdk';
 import type { CanvasId, CardId, TabId } from '@openatelier/sdk';
 import type { Camera } from '../layout/world.ts';
-import type { ModelInstanceOf } from '../models/model-instance.ts';
 import type { canvasModel } from '../models/canvas-model.ts';
 import type { CanvasState } from '../models/canvas-state.ts';
 import type { MountedComponent } from '@openatelier/sdk';

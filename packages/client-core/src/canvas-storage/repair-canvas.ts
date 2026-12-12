@@ -1,5 +1,5 @@
+import { createCardId, isCardId } from '@openatelier/sdk';
 import type { CanvasId, CardId, TabId } from '@openatelier/sdk';
-import { createCardId, isCardId } from '../ids.ts';
 import { placeInView } from '../layout/placement.ts';
 import {
   cardPixelSize,

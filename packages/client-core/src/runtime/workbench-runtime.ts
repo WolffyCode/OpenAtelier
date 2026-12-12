@@ -1,3 +1,4 @@
+import { createModelInstance, type ModelInstanceOf, createChangeNotifier } from '@openatelier/sdk';
 import type {
   AppearanceService,
   AppInfo,
@@ -26,8 +27,6 @@ import type { BesideCard } from '../models/canvas-commands.ts';
 import { canvasListModel, type CanvasListState } from '../models/canvas-list-model.ts';
 import { canvasModel } from '../models/canvas-model.ts';
 import { BLANK_CARD_SIZE, type ContentTabState, type TabState } from '../models/canvas-state.ts';
-import { createModelInstance, type ModelInstanceOf } from '../models/model-instance.ts';
-import { createChangeNotifier } from '../notifier.ts';
 import type { PluginMarketService } from '../plugins/plugin-market-service.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import { ShellServices } from '../plugins/shell-services.ts';

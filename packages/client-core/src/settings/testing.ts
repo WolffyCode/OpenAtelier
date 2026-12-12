@@ -10,10 +10,10 @@ import {
   type OpenResult,
   type SettingsTabDefinition,
   type TabId,
+  type ModelInstance,
 } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { expect, vi } from 'vitest';
-import type { ModelInstance } from '../models/model-instance.ts';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage, type MemoryPage } from '../storage/memory-platform.ts';
 import { TEST_APP } from '../plugins/testing.ts';

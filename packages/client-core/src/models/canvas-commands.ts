@@ -1,5 +1,5 @@
+import { createCardId, createTabId } from '@openatelier/sdk';
 import type { CardId, GridSize, TabId } from '@openatelier/sdk';
-import { createCardId, createTabId } from '../ids.ts';
 import { placeBeside, placeInView, placeNear } from '../layout/placement.ts';
 import {
   cardPixelSize,

@@ -1,4 +1,4 @@
-import { createCanvasId } from '@openatelier/client-core';
+import { createCanvasId } from '@openatelier/sdk';
 import { hasIcon } from '@openatelier/ui';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';

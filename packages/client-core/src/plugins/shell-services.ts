@@ -9,9 +9,9 @@ import {
   type PageContract,
   type PageFacade,
   type PluginCaller,
+  createChangeNotifier,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import { createChangeNotifier } from '../notifier.ts';
 
 const ONLINE: ServiceStatus = { state: 'online' };
 const NOBODY: ServiceStatus = {

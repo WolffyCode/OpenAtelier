@@ -1,6 +1,5 @@
+import { createCanvasId, createTabId } from '@openatelier/sdk';
 import {
-  createCanvasId,
-  createTabId,
   RECORDS_BY_GROUP,
   STORE_NAMES,
   StorageWriteError,

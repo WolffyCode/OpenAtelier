@@ -1,6 +1,6 @@
+import { canvasIdSchema, isCanvasId, tabIdSchema } from '@openatelier/sdk';
 import type { CanvasId, CardId, JsonValue, TabId } from '@openatelier/sdk';
 import { z } from 'zod';
-import { canvasIdSchema, isCanvasId, tabIdSchema } from '../ids.ts';
 import type { Camera } from '../layout/world.ts';
 import { cameraSchema, type CardState } from '../models/canvas-state.ts';
 import { entriesOf, type PartitionBatch, type PartitionSnapshot } from '../storage/records.ts';

@@ -1,6 +1,6 @@
+import { createChangeNotifier } from '@openatelier/sdk';
 import type { SettingsTabDefinition } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import { createChangeNotifier } from '../notifier.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 
 /** 设置页签分两组：壳子登记的是系统的，插件登记的都是组件的（需求 0235）。 */

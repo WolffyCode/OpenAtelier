@@ -1,3 +1,4 @@
+import { createChangeNotifier } from '@openatelier/sdk';
 import {
   hostContract,
   hostFrameSchema,
@@ -19,7 +20,6 @@ import type {
   TopicHandle,
   TopicListener,
 } from '@openatelier/sdk';
-import { createChangeNotifier } from '../notifier.ts';
 import { reconnectDelay } from './backoff.ts';
 import { Heartbeat } from './heartbeat.ts';
 import { PendingRequests, type OutgoingRequest } from './pending-requests.ts';

@@ -11,11 +11,12 @@ import {
   type OpenLocation,
   type OpenResult,
   type TabId,
+  cardIdSchema,
+  tabIdSchema,
+  type ModelInstance,
 } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
-import { cardIdSchema, tabIdSchema } from '../ids.ts';
-import type { ModelInstance } from '../models/model-instance.ts';
 import {
   createMemoryLockHub,
   createMemoryPage,

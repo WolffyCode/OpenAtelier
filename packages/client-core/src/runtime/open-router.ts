@@ -6,6 +6,8 @@ import {
   type CardId,
   type FocusResult,
   type GridSize,
+  type ModelInstance,
+  type ModelInstanceOf,
   type OpenLocation,
   type OpenRequest,
   type OpenResult,
@@ -15,7 +17,6 @@ import {
 import type { CanvasView } from '../layout/world.ts';
 import type { canvasModel } from '../models/canvas-model.ts';
 import { contentTabSchema, requireContentTab, type CanvasState } from '../models/canvas-state.ts';
-import type { ModelInstance, ModelInstanceOf } from '../models/model-instance.ts';
 import type { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
 import { factoryRuleOf } from '../routing/jump-rules.ts';

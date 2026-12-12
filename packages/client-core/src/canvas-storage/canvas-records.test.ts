@@ -1,5 +1,5 @@
+import { canvasIdSchema, tabIdSchema } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { canvasIdSchema, tabIdSchema } from '../ids.ts';
 import {
   canvasSnapshotOf,
   EMPTY_CANVAS_BATCH,

@@ -1,12 +1,16 @@
+import {
+  cardIdSchema,
+  tabIdSchema,
+  createModelInstance,
+  type ModelInstanceOf,
+} from '@openatelier/sdk';
 import type { CardId, TabId } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
-import { cardIdSchema, tabIdSchema } from '../ids.ts';
 import { isClearSpot } from '../layout/placement.ts';
 import { cardPixelSize, type CanvasView, type WorldRect } from '../layout/world.ts';
 import { canvasModel } from './canvas-model.ts';
 import { requireCard, type CanvasState, type CardState } from './canvas-state.ts';
-import { createModelInstance, type ModelInstanceOf } from './model-instance.ts';
 
 type CanvasInstance = ModelInstanceOf<typeof canvasModel>;
 

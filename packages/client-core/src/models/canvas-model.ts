@@ -1,6 +1,12 @@
-import { defineModel, MIN_CARD_SIZE, type Context, type ModelHandleOf } from '@openatelier/sdk';
+import {
+  defineModel,
+  MIN_CARD_SIZE,
+  type Context,
+  type ModelHandleOf,
+  cardIdSchema,
+  tabIdSchema,
+} from '@openatelier/sdk';
 import { z } from 'zod';
-import { cardIdSchema, tabIdSchema } from '../ids.ts';
 import { followMovedTabs } from '../routing/follow-tabs.ts';
 import { openFromTab } from '../routing/open-delivery.ts';
 import { setJumpRules } from '../routing/set-jump-rules.ts';

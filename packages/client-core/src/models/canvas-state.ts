@@ -1,7 +1,7 @@
+import { cardIdSchema, tabIdSchema } from '@openatelier/sdk';
 import { hostIdSchema, type HostId } from '@openatelier/protocol';
 import type { CardId, GridSize, JsonValue, TabId } from '@openatelier/sdk';
 import { z } from 'zod';
-import { cardIdSchema, tabIdSchema } from '../ids.ts';
 import { ZOOM_MAX, ZOOM_MIN, type Camera, type WorldRect } from '../layout/world.ts';
 
 /**

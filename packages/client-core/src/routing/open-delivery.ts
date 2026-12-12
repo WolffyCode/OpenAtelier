@@ -1,5 +1,5 @@
+import { createGroupId } from '@openatelier/sdk';
 import type { CardId, GridSize, OpenPlacement, TabId } from '@openatelier/sdk';
-import { createGroupId } from '../ids.ts';
 import {
   activateTab,
   addTab,

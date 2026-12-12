@@ -1,5 +1,10 @@
-import { declaredOpenOf, type CardId, type OpensDeclaration, type TabId } from '@openatelier/sdk';
-import { createGroupId } from '../ids.ts';
+import {
+  createGroupId,
+  declaredOpenOf,
+  type CardId,
+  type OpensDeclaration,
+  type TabId,
+} from '@openatelier/sdk';
 import type { CanvasState, CardState, ContentTabState, JumpRule } from '../models/canvas-state.ts';
 
 // 页签跳转规则的纯逻辑（需求 0003、0150）：取规则、只存跟出厂默认不一样的、联动设置里的单选和「一起固定」的勾选。

@@ -18,10 +18,11 @@ import {
   type SettingsStep,
   type SettingsTabDefinition,
   type TabId,
+  createCardId,
+  createTabId,
+  createChangeNotifier,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import { createCardId, createTabId } from '../ids.ts';
-import { createChangeNotifier } from '../notifier.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
 import type { ComponentHost } from '../runtime/component-host.ts';
 import type { SettingsTabRegistryService } from './settings-tab-registry.ts';

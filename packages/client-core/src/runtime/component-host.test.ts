@@ -7,10 +7,11 @@ import {
   type Context,
   type OpenRequest,
   type TabId,
+  createCardId,
+  createTabId,
 } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
-import { createCardId, createTabId } from '../ids.ts';
 import { PluginTable } from '../plugins/plugin-table.ts';
 import { TEST_APP } from '../plugins/testing.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';

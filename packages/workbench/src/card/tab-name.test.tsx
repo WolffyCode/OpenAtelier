@@ -1,6 +1,6 @@
-import type { TabDisplay } from '@openatelier/sdk';
+import { tabIdSchema, type TabDisplay } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
-import { tabIdSchema, type ContentTabState } from '@openatelier/client-core';
+import type { ContentTabState } from '@openatelier/client-core';
 import type { ReactNode } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';

@@ -1,4 +1,4 @@
-import { cardIdSchema, tabIdSchema } from '@openatelier/client-core';
+import { cardIdSchema, tabIdSchema } from '@openatelier/sdk';
 import { expect, test } from 'vitest';
 import { createLinkStore } from './link-store.ts';
 

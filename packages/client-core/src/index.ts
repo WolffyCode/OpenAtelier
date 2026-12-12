@@ -34,17 +34,6 @@ export {
   type WebSocketLike,
 } from './hosts/transport.ts';
 export {
-  canvasIdSchema,
-  cardIdSchema,
-  createCanvasId,
-  createCardId,
-  createTabId,
-  isCanvasId,
-  isCardId,
-  isTabId,
-  tabIdSchema,
-} from './ids.ts';
-export {
   boundsOf,
   cameraPlannedInView,
   canvasViewOf,
@@ -143,13 +132,6 @@ export {
   type NewTab,
   type TabState,
 } from './models/canvas-state.ts';
-export {
-  createModelInstance,
-  ReadOnlyError,
-  type ModelInstance,
-  type ModelInstanceOf,
-  type ModelInstanceOptions,
-} from './models/model-instance.ts';
 export {
   hasCardLinks,
   linksOfCanvas,

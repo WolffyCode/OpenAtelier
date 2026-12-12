@@ -14,10 +14,10 @@ import {
   type CardTypeDefinition,
   type PluginDiagnostic,
   type RulePlugin,
+  createChangeNotifier,
 } from '@openatelier/sdk';
 import type { Context, Fiber } from 'cordis';
 import { fiberChain } from '../fiber-chain.ts';
-import { createChangeNotifier } from '../notifier.ts';
 
 /** 加载器装上的一个插件是谁：id、种类、版本，和产物清单里静态登记的组件、卡片种类（只有这些能登记）。 */
 export interface PluginIdentity {

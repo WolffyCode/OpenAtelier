@@ -1,7 +1,7 @@
+import { createModelInstance } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test } from 'vitest';
 import { canvasModel } from '../models/canvas-model.ts';
-import { createModelInstance } from '../models/model-instance.ts';
 import { canvasOf, cardId, tabId, tabNamed, TEST_VIEW, TEXT, VIEWER } from './testing.ts';
 
 // 跳转规则的两条命令和挪页签之后的跟随，都经画布模型的命令走一遍：输入按 schema 校验，一条命令一次写完

@@ -1,5 +1,5 @@
+import { canvasIdSchema, cardIdSchema, tabIdSchema } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { canvasIdSchema, cardIdSchema, tabIdSchema } from '../ids.ts';
 import { EMPTY_PARTITION_BATCH, type PartitionSnapshot } from '../storage/records.ts';
 import { loadCanvas, sweepOrphanTabStates } from './canvas-load.ts';
 import type { CanvasRecord } from './canvas-records.ts';

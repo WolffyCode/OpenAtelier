@@ -1,7 +1,8 @@
-import { defineModel, z, type CommandContext, type Context } from '@openatelier/sdk';
-import { Context as RootContext } from 'cordis';
+import { Context as RootContext, type Context } from 'cordis';
+import { z } from 'zod';
 import { describe, expect, test, vi } from 'vitest';
 import { createModelInstance, ReadOnlyError } from './model-instance.ts';
+import { defineModel, type CommandContext } from './model.ts';
 
 interface CounterState {
   readonly count: number;

@@ -1,6 +1,5 @@
 // 组件宿主门面挂内容（需求 0269）：设置变成插件以后经门面挂它的卡、等模型建好；门面只收挂内容的那几样
-import { createTabId } from '@openatelier/client-core';
-import type { ComponentHostCallbacks } from '@openatelier/sdk';
+import { createTabId, type ComponentHostCallbacks } from '@openatelier/sdk';
 import { expect, onTestFinished, test } from 'vitest';
 import { startWorkbenchWithLocalHost, testNote } from '../testing.tsx';
 import { componentsServiceOf } from './components-service.tsx';

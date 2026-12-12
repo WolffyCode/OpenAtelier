@@ -1,14 +1,14 @@
-import {
-  createCancellation,
-  type CommandContext,
-  type CommandImplementations,
-  type CommandSpecs,
-  type ModelDefinition,
-  type ModelHandle,
-  type ModelParts,
-} from '@openatelier/sdk';
 import type { Context } from 'cordis';
 import type { z } from 'zod';
+import { createCancellation } from './cancellation.ts';
+import type {
+  CommandContext,
+  CommandImplementations,
+  CommandSpecs,
+  ModelDefinition,
+  ModelHandle,
+  ModelParts,
+} from './model.ts';
 
 /** 运行中的模型实例：在句柄之外，外壳还能暂停、恢复、销毁它，并在它下面挂子模型。 */
 export interface ModelInstance<

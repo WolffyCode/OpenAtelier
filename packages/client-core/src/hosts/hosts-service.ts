@@ -1,3 +1,4 @@
+import { createChangeNotifier } from '@openatelier/sdk';
 import {
   fsContract,
   type HostId,
@@ -13,7 +14,6 @@ import type {
   TopicListener,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import { createChangeNotifier } from '../notifier.ts';
 import { HostConnection, type HostConnectionOptions } from './host-connection.ts';
 import { createServiceProxy } from './service-proxy.ts';
 import type { TopicRequest } from './topic-subscriptions.ts';

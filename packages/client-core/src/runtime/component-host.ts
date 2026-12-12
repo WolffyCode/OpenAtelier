@@ -1,3 +1,4 @@
+import { createModelInstance, type ModelInstance, createChangeNotifier } from '@openatelier/sdk';
 import type { HostId } from '@openatelier/protocol';
 import type {
   ComponentDefinition,
@@ -10,8 +11,6 @@ import type {
 } from '@openatelier/sdk';
 import type { Context, Fiber } from 'cordis';
 import { fiberChain } from '../fiber-chain.ts';
-import { createModelInstance, type ModelInstance } from '../models/model-instance.ts';
-import { createChangeNotifier } from '../notifier.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
 import type { RestoredTabState } from '../canvas-storage/tab-state.ts';

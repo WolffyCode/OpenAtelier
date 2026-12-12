@@ -1,5 +1,5 @@
+import { cardIdSchema } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { cardIdSchema } from '../ids.ts';
 import {
   cardsByRecentUse,
   cardsInPositionOrder,

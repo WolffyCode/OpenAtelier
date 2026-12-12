@@ -1,8 +1,7 @@
+import { canvasIdSchema, createModelInstance } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test } from 'vitest';
-import { canvasIdSchema } from '../ids.ts';
 import { canvasListModel } from './canvas-list-model.ts';
-import { createModelInstance } from './model-instance.ts';
 
 const first = canvasIdSchema.parse('canvas_first');
 const second = canvasIdSchema.parse('canvas_second');
