@@ -1,0 +1,8 @@
+// 系统插件的单测夹具（需求 0284）：在浏览器单测里起一个内核页面，把插件当系统插件装进去。要碰页面 DOM、要起整个工作台，所以不进包的
+// 主入口（插件模型的测试也导入主入口，模型走核心类型检查面，那里没有 DOM）
+export {
+  startTestPage,
+  type TestPage,
+  type TestPageOptions,
+  type TestPagePlugin,
+} from './test-page.ts';

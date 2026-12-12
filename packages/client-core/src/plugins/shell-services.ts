@@ -4,7 +4,12 @@ import {
   type PluginKind,
   type ServiceStatus,
 } from '@openatelier/protocol';
-import { isCallerAllowed, type PageContract, type PageFacade } from '@openatelier/sdk';
+import {
+  isCallerAllowed,
+  type PageContract,
+  type PageFacade,
+  type PluginCaller,
+} from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
 
@@ -15,7 +20,34 @@ const NOBODY: ServiceStatus = {
 };
 
 // 内核把自己当系统插件那一种来核：内核的页面侧服务都只给系统插件
-const KERNEL_CALLER: PluginKind = 'system';
+const KERNEL_KIND: PluginKind = 'system';
+
+/** 门面的调用方（需求 0284）：插件调时是它的身份；内核自己调时是 `undefined`，按系统插件那一种核 `allow`。 */
+export type ShellCaller = PluginCaller | undefined;
+
+const SCOPED = Symbol('callerScoped');
+
+/** 按调用方建的实现（需求 0284）：门面每次调用时把调用方交给它，同一代调用方只建一次。用 {@link callerScoped} 造。 */
+export interface CallerScoped<Api extends object> {
+  readonly [SCOPED]: (caller: ShellCaller) => Api;
+}
+
+/**
+ * 包一个按调用方建实现的函数（需求 0284）：实现要知道是谁在调（按调用方核权限、按调用方的角色给数据）时，挂它而不是挂对象。
+ */
+export function callerScoped<Api extends object>(
+  build: (caller: ShellCaller) => Api,
+): CallerScoped<Api> {
+  return { [SCOPED]: build };
+}
+
+function isCallerScoped(provider: object): provider is CallerScoped<object> {
+  return Object.hasOwn(provider, SCOPED);
+}
+
+function isSameCaller(first: ShellCaller, second: ShellCaller): boolean {
+  return first?.id === second?.id && first?.kind === second?.kind;
+}
 
 /**
  * 页面侧服务的提供方表和门面（需求 0264、0265）：内核（这一段还有替设置登记的设置入口）和界面系统插件把实现挂上来，壳子和插件
@@ -33,10 +65,13 @@ export class ShellServices extends Service {
   }
 
   /**
-   * 给一个页面侧的内核契约挂上实现；回撤掉的函数。
+   * 给一个页面侧的内核契约挂上实现：一个对象，或者按调用方建实现的 {@link callerScoped}；回撤掉的函数。
    * @throws 不是登记在 `KERNEL_CONTRACTS` 里的页面侧契约、已经挂着实现时
    */
-  provide<Api extends object>(contract: PageContract<Api>, implementation: Api): () => void {
+  provide<Api extends object>(
+    contract: PageContract<Api>,
+    implementation: Api | CallerScoped<Api>,
+  ): () => void {
     const { name } = contract;
     if (KERNEL_CONTRACTS.get(name)?.side !== 'page') {
       throw new Error(
@@ -77,37 +112,37 @@ export class ShellServices extends Service {
     if (cached !== undefined) {
       return cached;
     }
-    const facade = this.facade(contract, () => KERNEL_CALLER);
+    const facade = this.facade(contract, () => undefined);
     this.kernelFacades.set(contract.name, facade);
     return facade;
   }
 
   /**
-   * 一个调用方用这个契约的门面：`callerKind` 每次调用时取，插件换代后种类可能变。
+   * 一个调用方用这个契约的门面：`caller` 每次调用时取，插件换代后种类可能变；内核自己用时回 `undefined`。
    * @throws 每次调用时：种类不在 `allow` 里（`PERMISSION_DENIED`）、没有提供方（`UNAVAILABLE`）
    */
   facade<Api extends object>(
     contract: PageContract<Api>,
-    callerKind: () => PluginKind,
+    caller: () => ShellCaller,
   ): PageFacade<Api>;
   // 方法从规则里一个个建出来，接口类型只有契约知道：规则保证了接口的每个方法都在
-  facade(contract: PageContract<object>, callerKind: () => PluginKind): PageFacade<object> {
+  facade(contract: PageContract<object>, caller: () => ShellCaller): PageFacade<object> {
     const { name } = contract;
+    const implementationFor = this.implementationsFor(name);
     const methods = Object.fromEntries(
       Object.keys(contract.methods).map((method) => [
         method,
         (...args: unknown[]): unknown => {
-          if (!isCallerAllowed(contract, { kind: 'method', name: method }, callerKind())) {
+          const now = caller();
+          const kind = now?.kind ?? KERNEL_KIND;
+          if (!isCallerAllowed(contract, { kind: 'method', name: method }, kind)) {
             throw new RemoteError({
               code: 'PERMISSION_DENIED',
-              message: `${name}.${method} 不给 ${callerKind()} 插件用`,
+              message: `${name}.${method} 不给 ${kind} 插件用`,
             });
           }
-          const provider = this.providers.get(name);
-          if (provider === undefined) {
-            throw new RemoteError({ code: 'UNAVAILABLE', message: `现在没有谁提供 ${name}` });
-          }
-          return Reflect.apply(Reflect.get(provider, method), provider, args);
+          const implementation = implementationFor(now);
+          return Reflect.apply(Reflect.get(implementation, method), implementation, args);
         },
       ]),
     );
@@ -123,6 +158,26 @@ export class ShellServices extends Service {
       });
     };
     return { ...methods, status, onStatus };
+  }
+
+  // 一个门面此刻该调的实现：挂的是对象就是它；按调用方建的，同一个提供方、同一代调用方只建一次
+  private implementationsFor(name: string): (caller: ShellCaller) => object {
+    let built: { provider: object; caller: ShellCaller; implementation: object } | undefined;
+    return (caller) => {
+      const provider = this.providers.get(name);
+      if (provider === undefined) {
+        throw new RemoteError({ code: 'UNAVAILABLE', message: `现在没有谁提供 ${name}` });
+      }
+      if (!isCallerScoped(provider)) {
+        return provider;
+      }
+      if (built?.provider === provider && isSameCaller(built.caller, caller)) {
+        return built.implementation;
+      }
+      const implementation = provider[SCOPED](caller);
+      built = { provider, caller, implementation };
+      return implementation;
+    };
   }
 }
 

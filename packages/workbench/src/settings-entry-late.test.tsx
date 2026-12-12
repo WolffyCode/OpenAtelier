@@ -6,7 +6,8 @@ import { safeModeContract, type PageContract } from '@openatelier/sdk';
 import { settingsEntryContract } from '@openatelier/ui';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { renderWorkbench, testWorkbenchOptions } from './testing.tsx';
+import { renderWorkbench } from './testing.tsx';
+import { testWorkbenchOptions } from './kernel-page-testing.tsx';
 
 /** 起一个运行时：别的服务照常挂，设置入口先扣下，回「现在挂上」的函数。 */
 async function startWithLateSettingsEntry() {

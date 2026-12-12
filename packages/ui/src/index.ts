@@ -25,7 +25,7 @@ export {
   type IconFrameKind,
   type IconVariant,
 } from './icons.tsx';
-export { MOTION_EASING, prefersReducedMotion } from './motion.ts';
+export { MOTION_EASING, preferReducedMotion, prefersReducedMotion } from './motion.ts';
 export {
   beginPointerDrag,
   isPointerDragging,

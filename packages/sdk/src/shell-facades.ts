@@ -1,7 +1,8 @@
-// 内核页面侧两个门面的接口（需求 0283）：插件表和市场、外观。模型也要用（设置的模型、以后插件的模型都按不带 DOM 的 core 编），
-// 所以接口放 sdk，不放 ui
+// 内核页面侧不带 DOM 的门面的接口（需求 0283、0284）：插件表和市场、外观、安全模式页、配置。模型也要用（设置的模型、以后插件的
+// 模型都按不带 DOM 的 core 编），所以接口放 sdk，不放 ui
 import {
   shellAppearanceRules,
+  shellClientConfigRules,
   shellPluginMarketRules,
   shellSafeModeRules,
   type ConfirmCard,
@@ -12,6 +13,7 @@ import {
   type RpcOutput,
 } from '@openatelier/protocol';
 import type { ResolvedAppearance } from './appearance.ts';
+import type { ConfigStore } from './config.ts';
 import type { ThemeDefinition } from './theme.ts';
 import { pageContractOf } from './page-contract.ts';
 import type { WithHost } from './hosts.ts';
@@ -89,3 +91,8 @@ export interface SafeModeApi {
 
 /** 安全模式页的契约。 */
 export const safeModeContract = pageContractOf<SafeModeApi>(shellSafeModeRules);
+
+/**
+ * 配置的契约（需求 0284）：接口就是页面的 {@link ConfigStore}。现在只跟着本机 host；`forHost` 给别的主机抛「要等多主机那一版」。
+ */
+export const clientConfigContract = pageContractOf<ConfigStore>(shellClientConfigRules);

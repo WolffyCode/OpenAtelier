@@ -186,11 +186,16 @@ export {
 } from './plugins/page-activator.ts';
 export { PageLoader, type PageLoaderOptions } from './plugins/page-loader.ts';
 export { startPagePlugins, type PagePluginsParts } from './plugins/page-plugins.ts';
+export { createPluginTestApis, type PluginTestApis } from './plugins/plugin-test-apis.ts';
 export { ShellServices } from './plugins/shell-services.ts';
 export { WindowLayers, type LayerOccupant } from './plugins/window-layers.ts';
 export type { UiGroupNotice } from './plugins/ui-group.ts';
 export { PluginMarketService } from './plugins/plugin-market-service.ts';
-export { appearanceFacadeOf, pluginMarketFacadeOf } from './plugins/kernel-facades.ts';
+export {
+  appearanceFacadeOf,
+  clientConfigFacadeOf,
+  pluginMarketFacadeOf,
+} from './plugins/kernel-facades.ts';
 export { PluginTable, type TableEntry } from './plugins/plugin-table.ts';
 export type { FocusEvent, OpenEvent, TabSource } from './runtime/open-router.ts';
 export { CardTypeRegistryService } from './registries/card-type-registry.ts';

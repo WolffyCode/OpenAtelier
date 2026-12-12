@@ -16,6 +16,9 @@ const CARD_FIXTURE_MARKER = 'alice.test-cards';
 // 后台示例也只经测试构建的插件表装：开发页面不再带它
 const DEMO_BACKEND_MARKER = 'alice.demo-backend';
 const TEST_HOOK_MARKER = 'openatelierTest';
+// 插件经 ctx.testing 交测试接口的那张表（需求 0284，client-core 的 createPluginTestApis）里的一句报错：出现在产物里就说明正式
+// 构建也给了插件 ctx.testing
+const PLUGIN_TESTING_MARKER = '已经交着测试接口了';
 // 版本号是按 Git 历史算的三段加通道，alpha 还带 8 位提交号（字符串压缩后可能换成模板字面量）
 // 设置的四个系统页签在壳子里（需求 0235）
 const SYSTEM_SETTINGS_MARKERS = [
@@ -91,13 +94,14 @@ afterAll(async () => {
 });
 
 describe('浏览器端页面的构建', () => {
-  test('正式构建的产物里一个插件都不编进来、设置的系统页签在，没有卡片夹具、设置夹具页签和测试钩子的代码（需求 0242）', async () => {
+  test('正式构建的产物里一个插件都不编进来、设置的系统页签在，没有卡片夹具、设置夹具页签、测试钩子和插件测试接口表的代码（需求 0242、0284）', async () => {
     const { bundle, html } = await buildPage('production');
     for (const marker of SYSTEM_SETTINGS_MARKERS) {
       expect(bundle).toContain(marker);
     }
     expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
     expect(bundle).not.toContain(TEST_HOOK_MARKER);
+    expect(bundle).not.toContain(PLUGIN_TESTING_MARKER);
     // 首屏脚本（需求 0103）：<head> 里头一个，在样式和主脚本之前；里面带着贴样式的函数，不引用打包出来的模块
     const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
     const firstTag = head.slice('<head>'.length).trim();
@@ -198,11 +202,12 @@ describe('浏览器端页面的构建', () => {
     }
   });
 
-  // 反过来守住上面那条：测试构建里找得到，说明这两个标记确实能认出它们
-  test('测试构建的产物里有卡片夹具和测试钩子的代码', async () => {
+  // 反过来守住上面那条：测试构建里找得到，说明这几个标记确实能认出它们
+  test('测试构建的产物里有卡片夹具、测试钩子和插件测试接口表的代码', async () => {
     const { bundle } = await buildPage('test');
     expect(bundle).toContain(CARD_FIXTURE_MARKER);
     expect(bundle).toContain(TEST_HOOK_MARKER);
+    expect(bundle).toContain(PLUGIN_TESTING_MARKER);
     expect(bundle).toContain(DEMO_BACKEND_MARKER);
   });
 

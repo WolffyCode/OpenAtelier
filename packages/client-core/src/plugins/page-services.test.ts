@@ -13,7 +13,7 @@ import { describe, expect, test } from 'vitest';
 import { testRegistrationsOf } from '@openatelier/protocol/testing';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
 import { PageServices } from './page-services.ts';
-import { ShellServices } from './shell-services.ts';
+import { callerScoped, ShellServices, type ShellCaller } from './shell-services.ts';
 
 const PROVIDER = 'alice.provider';
 const ECHO = 'alice.provider/echo';
@@ -309,5 +309,74 @@ describe('页面侧的内核服务（需求 0264）', () => {
     avoid.report({ isHidden: true });
     expect(avoid.current()).toEqual({ isHidden: true });
     expect(broker.pageFacadeFor('openatelier.test-sidebar', testAvoidContract)).toBe(avoid);
+  });
+});
+
+// 记下每次建实现时交来的调用方；实现的 current 回建它的那个调用方是谁
+function scopedAvoid() {
+  const built: ShellCaller[] = [];
+  const provider = callerScoped((caller): TestAvoid => {
+    built.push(caller);
+    return { ...testAvoid(), current: () => ({ isHidden: caller?.kind !== 'system' }) };
+  });
+  return { built, provider };
+}
+
+// 用 kinds 里写的插件、种类，都声明了要用避让区
+function brokerOf(shell: ShellServices, kinds: Map<string, RulePlugin['kind']>): PageServices {
+  return new PageServices({
+    hosts: () => undefined,
+    isUserGesture: () => false,
+    pluginOf: (id) => {
+      const kind = kinds.get(id);
+      return kind === undefined
+        ? undefined
+        : { id, kind, requires: { services: { [shellAvoidRules.name]: '1.0' } } };
+    },
+    shell: () => shell,
+  });
+}
+
+describe('按调用方建实现（需求 0284）', () => {
+  test('两个插件调同一个服务：实现看到的是各自的身份；同一个调用方只建一次；内核自己调时没有调用方', () => {
+    const shell = shellOn();
+    const { built, provider } = scopedAvoid();
+    shell.provide(testAvoidContract, provider);
+    const kinds = new Map<string, RulePlugin['kind']>([
+      ['openatelier.test-canvas', 'system'],
+      ['openatelier.test-sidebar', 'system'],
+    ]);
+    const broker = brokerOf(shell, kinds);
+    broker.pageFacadeFor('openatelier.test-canvas', testAvoidContract).current();
+    broker.pageFacadeFor('openatelier.test-canvas', testAvoidContract).current();
+    broker.pageFacadeFor('openatelier.test-sidebar', testAvoidContract).current();
+    shell.kernelFacade(testAvoidContract).current();
+    expect(built).toEqual([
+      { id: 'openatelier.test-canvas', kind: 'system' },
+      { id: 'openatelier.test-sidebar', kind: 'system' },
+      undefined,
+    ]);
+  });
+
+  test('插件换了一代、种类变了：按新的那一代重建；提供方换了也重建', () => {
+    // 放宽到官方插件也能用：才看得到换了种类以后实现跟着重建
+    const openAvoid = pageContractOf<TestAvoid>({
+      ...shellAvoidRules,
+      allow: ['system', 'official'],
+    });
+    const shell = shellOn();
+    const first = scopedAvoid();
+    const withdraw = shell.provide(openAvoid, first.provider);
+    const kinds = new Map<string, RulePlugin['kind']>([['openatelier.test-canvas', 'system']]);
+    const avoid = brokerOf(shell, kinds).pageFacadeFor('openatelier.test-canvas', openAvoid);
+    expect(avoid.current()).toEqual({ isHidden: false });
+    kinds.set('openatelier.test-canvas', 'official');
+    expect(avoid.current()).toEqual({ isHidden: true });
+    withdraw();
+    const second = scopedAvoid();
+    shell.provide(openAvoid, second.provider);
+    avoid.current();
+    expect(first.built.map((caller) => caller?.kind)).toEqual(['system', 'official']);
+    expect(second.built).toEqual([{ id: 'openatelier.test-canvas', kind: 'official' }]);
   });
 });

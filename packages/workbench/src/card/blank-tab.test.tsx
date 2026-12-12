@@ -14,8 +14,8 @@ import {
   placeCard,
   renderWorkbench,
   testNote,
-  testWorkbenchOptions,
 } from '../testing.tsx';
+import { testWorkbenchOptions } from '../kernel-page-testing.tsx';
 
 // 设置那边「插件」页签的 id（settings/system-tabs/plugins-tab.ts）：画布不 import 设置的代码，照它写死
 const PLUGINS_TAB_ID = 'openatelier.settings/plugins-tab';

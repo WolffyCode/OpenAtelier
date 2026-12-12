@@ -32,14 +32,15 @@ if (isOnPage && BEHAVIOUR.delayMs > 0) {
   await new Promise((resolve) => setTimeout(resolve, BEHAVIOUR.delayMs));
 }
 
-/** 假界面系统插件（需求 0265）：照 {@link BEHAVIOUR} 起不来、往一层挂根、报第一帧。 */
+/** 假界面系统插件（需求 0265、0284）：照 {@link BEHAVIOUR} 起不来、往一层挂根、报第一帧，交一个测试接口。 */
 export function apply(ctx: PagePluginContext): void {
   if (isFailingHere()) {
     throw new Error(`${BEHAVIOUR.label} 的 apply 故意抛错`);
   }
-  ctx.layers.mount(BEHAVIOUR.layer, () =>
-    createElement('p', { style: ROOT_STYLE }, `${BEHAVIOUR.label} ${ctx.self.version}`),
-  );
+  const label = `${BEHAVIOUR.label} ${ctx.self.version}`;
+  ctx.layers.mount(BEHAVIOUR.layer, () => createElement('p', { style: ROOT_STYLE }, label));
+  // 端到端从 openatelierTest.plugins 按插件 id 读它（需求 0284）
+  ctx.testing?.expose({ label: () => label });
   if (BEHAVIOUR.shouldReportFirstFrame && isOnPage) {
     afterFirstFrame(() => ctx.layers.reportFirstFrame());
   }

@@ -1,6 +1,7 @@
 import type {
   AppearanceService,
   AppInfo,
+  ConfigStore,
   CanvasId,
   CardId,
   StartupCanvas,
@@ -407,6 +408,13 @@ export class WorkbenchRuntime {
   /** 外观 `ctx.appearance`（需求 0103）：页面入口在画出界面之前放上；只测外壳的上下文里没有（需求 0283 外观门面按它转）。 */
   appearance(): AppearanceService | undefined {
     return this.context.get('appearance');
+  }
+
+  /**
+   * 页面的配置 `ctx.config`（需求 0050）：页面入口连 host 时放在根上；只测外壳的上下文里没有（需求 0284 配置门面按它转）。
+   */
+  config(): ConfigStore | undefined {
+    return this.context.get('config');
   }
 
   /** 界面上发生的错误（视图渲染出错、页签信息算不出来）记进工作台的日志。 */

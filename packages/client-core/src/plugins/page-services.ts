@@ -23,7 +23,7 @@ import {
   type PageServiceFacade,
   type RulePlugin,
 } from '@openatelier/sdk';
-import { boundToFiber } from '@openatelier/sdk/fiber-bound';
+import { boundToFiber, effectOnFiber } from '@openatelier/sdk/fiber-bound';
 import { Service, type Context, type Fiber } from 'cordis';
 import { z } from 'zod';
 import { requireGestureIfAsked } from './gesture-rule.ts';
@@ -116,7 +116,7 @@ export class PageServices {
   }
 
   /**
-   * 这个插件用一个页面侧服务的门面（需求 0264）：种类每次调用时按这一代的插件取。
+   * 这个插件用一个页面侧服务的门面（需求 0264）：调用方（id 和种类，需求 0284）每次调用时按这一代的插件取。
    * @throws 名字不在它的 `requires.services` 里、工作台还没起来时
    */
   pageFacadeFor<Api extends object>(id: PluginId, contract: PageContract<Api>): PageFacade<Api>;
@@ -133,7 +133,7 @@ export class PageServices {
     if (cached !== undefined) {
       return cached;
     }
-    const facade = shell.facade(contract, () => this.pluginNow(id).kind);
+    const facade = shell.facade(contract, () => ({ id, kind: this.pluginNow(id).kind }));
     this.pageFacades.set(key, facade);
     return facade;
   }
@@ -361,14 +361,11 @@ class PluginServicesService extends Service implements PluginServices {
 
   provide<Api extends object>(contract: PageContract<Api>, implementation: Api): () => void {
     // 记在调用方的 fiber 上：插件停了（含起到一半作废）跟着撤
-    const dispose = this.ctx.effect(
+    return effectOnFiber(
+      this.ctx,
       () => this.broker.provideFor(this.pluginId, contract, implementation),
-      'services.provide',
+      { label: 'services.provide', logName: 'services' },
     );
-    return () => {
-      const disposing: Promise<void> | undefined = dispose();
-      disposing?.catch((error: unknown) => this.ctx.logger('services').error(error));
-    };
   }
 
   // 页面侧门面上只有 onStatus 一定是订阅：记在调用方的 fiber 上，插件停了自动退；接口里的订阅由提供方各自管
@@ -376,14 +373,11 @@ class PluginServicesService extends Service implements PluginServices {
     const facade = this.broker.pageFacadeFor(this.pluginId, contract);
     return {
       ...facade,
-      onStatus: (listener) => {
-        const dispose = this.ctx.effect(() => facade.onStatus(listener), 'services.onStatus');
-        return () => {
-          // fiber 先停了再来退订，cordis 回的是 undefined 而不是 Promise
-          const disposing: Promise<void> | undefined = dispose();
-          disposing?.catch((error: unknown) => this.ctx.logger('services').error(error));
-        };
-      },
+      onStatus: (listener) =>
+        effectOnFiber(this.ctx, () => facade.onStatus(listener), {
+          label: 'services.onStatus',
+          logName: 'services',
+        }),
     };
   }
 }

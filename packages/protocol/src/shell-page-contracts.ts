@@ -176,6 +176,20 @@ export const shellSafeModeRules = {
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 
+/**
+ * 这个客户端看到的配置（需求 0284）：系统插件在页面上读写配置，跟页面的 `ctx.config` 同一份、同样的规矩。设备范围的直接调，
+ * 主机范围的经 `forHost` 写明哪台。host 侧已经有 `openatelier.shell/config`，页面侧不许同名，所以叫 client-config。
+ */
+export const shellClientConfigRules = {
+  name: 'openatelier.shell/client-config',
+  version: '1.0',
+  side: 'page',
+  title: { 'zh-CN': '配置', en: 'Settings' },
+  allow: SYSTEM_ONLY,
+  methods: { get: READ, problems: READ, watch: READ, forHost: READ, update: PRIVILEGED },
+  topics: NO_TOPICS,
+} as const satisfies KernelContractRules;
+
 /** 内核页面侧的服务，登记进 `KERNEL_CONTRACTS`。 */
 export const SHELL_PAGE_CONTRACTS: readonly KernelContractRules[] = [
   shellOverlaysRules,
@@ -189,4 +203,5 @@ export const SHELL_PAGE_CONTRACTS: readonly KernelContractRules[] = [
   shellPluginMarketRules,
   shellAppearanceRules,
   shellSafeModeRules,
+  shellClientConfigRules,
 ];

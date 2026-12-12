@@ -5,10 +5,18 @@ import {
   type PluginId,
   type RegistryEntry,
 } from '@openatelier/protocol';
-import type { LayerMount, PagePluginContext, PluginPrefs, PluginSelf } from '@openatelier/sdk';
+import type {
+  LayerMount,
+  PagePluginContext,
+  PluginPrefs,
+  PluginSelf,
+  PluginTesting,
+} from '@openatelier/sdk';
 import { mountExtensions, type ExtensionRegistry } from '@openatelier/sdk/extension-registry';
+import { effectOnFiber } from '@openatelier/sdk/fiber-bound';
 import type { Context, Fiber } from 'cordis';
 import type { PageServices } from './page-services.ts';
+import type { PluginTestApis } from './plugin-test-apis.ts';
 import type { WindowLayers } from './window-layers.ts';
 import {
   pluginIdentityOf,
@@ -36,6 +44,11 @@ export interface PageLoaderOptions {
   readonly onFirstFrame: (entry: RegistryEntry) => void;
   /** 这个插件那一份本机偏好（`ctx.prefs`，需求 0281）：插件每起一次读一次，键按插件 id 分。 */
   readonly prefsOf: (pluginId: PluginId) => PluginPrefs;
+  /**
+   * 插件经 `ctx.testing` 交测试接口的那张表（需求 0284）：只有开发模式、测试构建的页面入口和单测夹具给；不给时插件拿到的
+   * `ctx.testing` 是 `undefined`。
+   */
+  readonly testing?: PluginTestApis | undefined;
 }
 
 /** 要起的一个插件：注册表里的哪一条、结果报给哪台 host，入口从哪 import（地址，或者测试构建编进页面的夹具）。 */
@@ -248,12 +261,15 @@ export class PageLoader {
           .isolate('extensions')
           .isolate('layers')
           .isolate('prefs')
+          .isolate('testing')
           .isolate('shellServices')
           .isolate('windowLayers');
         scope.provide('self', selfOf(entry));
         scope.provide('secrets', PAGE_SECRETS);
         scope.provide('layers', this.layersOf(outer, entry));
         scope.provide('prefs', this.options.prefsOf(entry.id));
+        // 没有测试接口表时也要提供（值是 undefined）：没提供的成员 cordis 一读就抛
+        scope.provide('testing', this.testingOf(outer, entry));
         this.options.services.mount(scope, entry.id);
         mountExtensions(scope, this.options.extensions, () => {
           const current = this.options.pluginTable.entryOf(entry.id);
@@ -268,6 +284,21 @@ export class PageLoader {
     });
     this.loaded.set(entry.id, fiber);
     return applied.promise;
+  }
+
+  // 插件的 ctx.testing（需求 0284）：交的接口记在插件的 fiber 上，插件停了（含超时作废）跟着撤
+  private testingOf(outer: Context, entry: RegistryEntry): PluginTesting | undefined {
+    const apis = this.options.testing;
+    if (apis === undefined) {
+      return undefined;
+    }
+    return {
+      expose: (api) =>
+        effectOnFiber(outer, () => apis.expose(entry.id, api), {
+          label: 'testing.expose',
+          logName: 'plugins',
+        }),
+    };
   }
 
   // 系统插件的 ctx.layers（需求 0265）：挂的根记在插件的 fiber 上，插件停了（含超时作废）跟着撤；种类每次调用时按这一代的插件核
@@ -285,11 +316,10 @@ export class PageLoader {
         if (layers === undefined) {
           throw new RemoteError({ code: 'UNAVAILABLE', message: '工作台还没起来，没有窗口层' });
         }
-        const dispose = outer.effect(() => layers.mount(layer, entry.id, render), 'layers.mount');
-        return () => {
-          const disposing: Promise<void> | undefined = dispose();
-          disposing?.catch((error: unknown) => this.home.logger('plugins').error(error));
-        };
+        return effectOnFiber(outer, () => layers.mount(layer, entry.id, render), {
+          label: 'layers.mount',
+          logName: 'plugins',
+        });
       },
       reportFirstFrame: () => {
         assertSystem('ctx.layers.reportFirstFrame');

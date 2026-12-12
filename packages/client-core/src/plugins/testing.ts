@@ -11,6 +11,7 @@ import {
   type PluginListState,
   type Registrations,
   type RegistryEntry,
+  type UiGroup,
 } from '@openatelier/protocol';
 import {
   testAvailablePlugin,
@@ -33,6 +34,7 @@ import { createClientRoot } from '../runtime/workbench-runtime.ts';
 import { pluginFilesBase, pluginFileUrl } from './plugin-files-base.ts';
 import type { PagePluginsParts } from './page-plugins.ts';
 import { PluginTable } from './plugin-table.ts';
+import type { PluginTestApis } from './plugin-test-apis.ts';
 import { ShellServices } from './shell-services.ts';
 import { WindowLayers } from './window-layers.ts';
 
@@ -193,6 +195,8 @@ interface TestLocalHostOptions {
   readonly root?: RootContext;
   /** host 是不是安全模式起的，默认不是。 */
   readonly isSafeMode?: boolean;
+  /** 握手时发的界面系统插件版本组（需求 0284）：系统插件要担角色（提供角色契约）时给；不给就没有版本组。 */
+  readonly uiGroup?: UiGroup;
 }
 
 /** 建一台握过手、注册表是空的假本机 host，连着 `ctx.hosts`（本机那条）。 */
@@ -205,6 +209,7 @@ export function createTestLocalHost(options: TestLocalHostOptions = {}): TestLoc
     plugins: [],
     pluginApi: PLUGIN_API_LEVELS,
     safeMode: options.isSafeMode ?? false,
+    ...(options.uiGroup === undefined ? {} : { uiGroup: options.uiGroup }),
   });
   peer.open(REGISTRY_TOPIC, { data: [], epoch: REGISTRY_EPOCH, seq: 0 });
   let listSeq: number | undefined;
@@ -265,11 +270,12 @@ export function recordingUiGroup() {
   return { events, page, parts };
 }
 
-/** {@link createTestPageLoader} 要的：装在哪个根上、插件表、连着的假本机 host。 */
+/** {@link createTestPageLoader} 要的：装在哪个根上、插件表、连着的假本机 host；给了测试接口表插件就有 `ctx.testing`。 */
 interface TestPageLoaderParts {
   readonly root: Context;
   readonly pluginTable: PluginTable;
   readonly host: TestLocalHost;
+  readonly testing?: PluginTestApis;
 }
 
 /**
@@ -309,6 +315,7 @@ export function createTestPageLoader(parts: TestPageLoaderParts) {
     isUserGesture: () => false,
     uiGroup: uiGroup.parts,
     prefsOf: memoryPrefs(),
+    ...(parts.testing === undefined ? {} : { testing: parts.testing }),
   });
   // 放进假 host 的注册表，页面上备好它的前端部分；不触发
   const place = async (spec: TestPluginSpec): Promise<void> => {

@@ -163,6 +163,8 @@ function pageMembers(recording: MutableRecording) {
   return {
     // 打包时不挂根、不报第一帧（需求 0265）
     layers: strict('ctx.layers', { mount: () => UNSUBSCRIBE, reportFirstFrame: UNSUBSCRIBE }),
+    // 打包时照正式构建：没有给测试用的接口（需求 0284）
+    testing: undefined,
     components: strict('ctx.components', {
       register: (component: { id: string; accepts?: readonly string[] }) => {
         const accepts = [...(component.accepts ?? [])];

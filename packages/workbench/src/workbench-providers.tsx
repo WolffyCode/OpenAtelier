@@ -1,10 +1,12 @@
 import {
   appearanceFacadeOf,
+  clientConfigFacadeOf,
   pluginMarketFacadeOf,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import {
   appearanceContract,
+  clientConfigContract,
   pluginMarketContract,
   safeModeContract,
   type PlatformCapabilities,
@@ -128,6 +130,10 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   shellServices.provide(
     appearanceContract,
     appearanceFacadeOf(runtime.themes, () => runtime.appearance()),
+  );
+  shellServices.provide(
+    clientConfigContract,
+    clientConfigFacadeOf(() => runtime.config()),
   );
   registerShellCommands(runtime);
   const settings = createSettingsUiStore();

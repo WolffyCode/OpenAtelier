@@ -24,6 +24,7 @@ import type { PageContract, PageFacade } from './page-contract.ts';
 import type { AppInfo, PluginSelf } from './plugin-api.ts';
 import type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 import type { PluginPrefs } from './plugin-prefs.ts';
+import type { PluginTesting } from './plugin-testing.ts';
 import type { LayerMount } from './window-layers.ts';
 import type { ServiceImplementation } from './remote.ts';
 import type { SecretsApi } from './secrets.ts';
@@ -143,6 +144,8 @@ export interface PagePluginContext extends PluginContextBase {
   readonly layers: LayerMount;
   /** 同步读的本机偏好（需求 0281）。 */
   readonly prefs: PluginPrefs;
+  /** 给测试用的接口（需求 0284）：只在开发模式、测试构建和单测夹具里有，正式构建里是 `undefined`。 */
+  readonly testing: PluginTesting | undefined;
   readonly components: ComponentRegistry;
   readonly cardTypes: CardTypeRegistry;
 }

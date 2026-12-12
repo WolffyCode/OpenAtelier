@@ -24,6 +24,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - Mac 客户端的测试放在 `tests/desktop/`。
 - 第三方测试夹具及后台示例放在 `tests/fixtures/plugins/`。
 - `uninstalled-plugins/` 里卸载了的插件、它们的测试和从真实代码挪出来的壳子代码不跑、不查（需求 0253、0261）。
+- 系统插件（画布、侧边栏、设置这类挂在内核窗口层上的）的界面单测用 `@openatelier/testkit/page` 的 `startTestPage({ plugins })`（需求 0284）：在浏览器单测里起一个内核页面（工作台运行时加界面，连一台假本机 host），把插件照页面入口的路子装进去，写了 `uiRole` 的进版本组、能提供自己角色的角色契约；插件起不来就抛。插件经 `ctx.testing` 交的测试接口用 `testApi(插件 id, 认形状的函数)` 拿，工作台日志里的错误用 `errors()` 看，根上的配置是一份内存配置。内核页面的夹具本身在 `@openatelier/workbench/testing`，workbench 自己的单测也用它，只写这一份。
 - 几个插件的浏览器端到端都要的帮手放 `@openatelier/testkit/e2e`（需求 0148）：插件自己的 `e2e/` 只能按包名导入，引用不到 `tests/e2e/` 下的帮手。现在有带测试 host 的 `test`、起测试 host 的 `startTestHost`、把 host 插进浏览器上下文的 `plugLocalHost` / `unplugLocalHost`、接 host 并打开页面的 `connectHost`、开卡的 `createCard`、只验插件文件转发的 `routePluginFiles`；只有 `tests/e2e/` 里用的留在 `tests/e2e/`。
 - 查样式跟不跟外观（浅色主题下没有写死的颜色、界面字号最小最大时字不被切）用 `tests/e2e/appearance/token-probes.ts` 的探针，能只查某一张卡，用法写在文件开头（需求 0126）；切主题、字号往 host 数据目录写 `config/appearance.json`，假 host 也交出数据目录 `home`。
 
@@ -123,6 +124,11 @@ pnpm exec node scripts/with-machine-lock.ts playwright test --config tests/deskt
 
 - **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`）按 `tests/fixtures/plugins/test-build.json` 走真实加载器装第三方插件。`alice.test-cards` 提供外壳、持久化、路由与渲染器契约夹具，只编进测试构建、不打包（它要的渲染器、打开登记表第 2 版 ctx 里没有，入口自己经 `ctx.inject` 拿）；`alice.config-toggle` 是配置夹具，配置分类 `alice.config-toggle`，配置组件只读写自己的分类；`alice.demo-backend` 保留两半对接和状态示例。后两个要后台的测试由 testkit 的 `startHostWithPlugins` 现打包、放进 host 的插件仓；手改配置或点开关均走本机 host。
 - **测试钩子**：页面上的 `globalThis.openatelierTest`，接口写在 `@openatelier/testkit` 的 `TestHook` 里：读画布列表、画布、页签的模型状态，按名字调模型命令，用卡片类型新建卡片，读页面上插件的状态，读日志里的错误。端到端测试经它摆好场景，再从界面核对。
+- **插件交的测试接口**（需求 0284）：内核只知道内核自己的状态，插件里的状态（画布、设置这类搬成插件的）由插件自己交。约定：
+  - 插件在 `apply` 里调 `ctx.testing?.expose(接口)`，交一个对象，里面是读状态、调命令的函数，长什么样插件自己定；回撤掉的函数，插件停了自动撤。同一个插件同时只能交一份，交第二份抛错。
+  - 端到端从 `openatelierTest.plugins['<插件 id>']` 拿，插件的单测从 testkit/page 的 `testApi` 拿。接口的类型由插件导出，测试 `import type`；拿到以后先认一下形状再用。
+  - `ctx.testing` 只在开发模式、测试构建和单测夹具里有，正式构建和打包时的记录登记里是 `undefined`，所以一律写 `ctx.testing?.`。正式构建里没有这块代码，`apps/web/build.test.ts` 守着。
+  - 内核代码不认识任何插件：插件 id 只在端到端里出现。
 - **构建隔离**：开发和正式构建不加载测试插件表；开发模式仍提供测试钩子并连接开发 host。`apps/web/build.test.ts` 分别验证正式、开发、测试三种产物，正式构建也没有测试钩子。
 
 ## 性能测试

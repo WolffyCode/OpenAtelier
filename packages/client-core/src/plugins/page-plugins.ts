@@ -76,16 +76,13 @@ export function startPagePlugins(
     // 订上之前可能已经握过手了
     uiGroup.handleHostChange();
   });
+  // 加载器自己的那几样照入口给的整份交（多给的它不读）：逐项抄会漏掉新加的选项
   const loader = new PageLoader(root, {
-    pluginTable,
-    importModule: parts.importModule,
-    isReachable: parts.isReachable,
-    afterDelay: parts.afterDelay,
+    ...parts,
     services,
     extensions,
     layers: () => root.get('windowLayers'),
     onFirstFrame: (entry) => uiGroup.reportFirstFrame(entry),
-    prefsOf: parts.prefsOf,
   });
   const activator = new PageActivator(root, {
     pluginTable,
