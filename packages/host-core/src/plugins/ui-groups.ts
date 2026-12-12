@@ -22,14 +22,20 @@ export interface RolePlugin {
 export type UiStep = UiGroup['plugins'][number]['step'];
 
 /**
- * 插件仓里这个插件这次用的是哪一步：记着自动换回过（`fallback`）、也跳过了一版（`skipped`，换回上一个时记）就是上一个。只看
- * `fallback.now` 不够：上一个再坏、没得退时它变成 `none`，跑的还是上一个。装上新的一版时 `fallback` 清掉。自带的那一步随种子
- * （需求 0268）。
+ * 插件仓里这个插件这次用的是哪一步。自动换回过（`fallback`）以后：
+ * - 这一次换成了上一个（`fallback.now` 是 `previous`；起不来、加载前核不过都是）：上一个；
+ * - 这一次没得退（`none`）：要看之前退过没有。起不来换回上一个时记了跳过的版本（`skipped`），记着就是还在上一个上；没记就是
+ *   一直在现在用的那一版上，新版本坏了又没有上一个，还是现在用的。
+ * 装上新的一版时 `fallback` 清掉。自带的那一步随种子（需求 0268）。
  */
 export function uiStepOf(
   plugin: Pick<InstalledPlugin, 'fallback' | 'skipped'> | undefined,
 ): UiStep {
-  const isOnPrevious = plugin?.fallback !== undefined && plugin.skipped !== undefined;
+  const fallback = plugin?.fallback;
+  if (fallback === undefined) {
+    return UI_STEPS.current;
+  }
+  const isOnPrevious = fallback.now === 'previous' || plugin?.skipped !== undefined;
   return isOnPrevious ? UI_STEPS.previous : UI_STEPS.current;
 }
 
@@ -78,6 +84,18 @@ function sameGeneration(first: PluginGeneration, second: PluginGeneration): bool
     first.version === second.version &&
     first.generation === second.generation
   );
+}
+
+/**
+ * 画布报了起好、起不来：记下它走到哪了。已经有结果的（插件在 apply 里就报了第一帧、回执先到）不改回「起好了」，不然下次整页重载
+ * 会把它当成没回执（复审 N1）。
+ */
+function followCanvas(record: WindowRecord, report: PageStartReport): void {
+  const { canvas } = record;
+  if (canvas === undefined || canvas.phase === 'settled') {
+    return;
+  }
+  canvas.phase = report.outcome === 'started' ? 'started' : 'settled';
 }
 
 /**
@@ -142,9 +160,8 @@ export class UiGroups {
       await this.parts.notePageStart(report);
       return false;
     }
-    const canvas = member.role === 'canvas' ? record.canvas : undefined;
-    if (canvas !== undefined) {
-      canvas.phase = report.outcome === 'started' ? 'started' : 'settled';
+    if (member.role === 'canvas') {
+      followCanvas(record, report);
     }
     await this.parts.notePageStart(report, member.role !== 'canvas');
     if (report.outcome === 'started') {

@@ -246,6 +246,19 @@ test('画布起好了、第一帧之前断线重连：不判，还在等的照�
   ]);
 });
 
+test('第一帧回执先到、起好了后到：不改回「起好了」，下次整页重载不判（复审 N1）', async () => {
+  const { groups, registered, reports, load } = fakePlugins([
+    { id: CANVAS, role: 'canvas', previous: OLD },
+  ]);
+  const { groupId } = await load(WINDOW);
+  const canvas = registeredOf(registered, CANVAS);
+  await groups.noteFirstFrame(WINDOW, { ...canvas, groupId });
+  await groups.noteStart(WINDOW, started(canvas));
+  const reloaded = await load(WINDOW);
+  expect(reports.filter((line) => line.includes('no-first-frame'))).toEqual([]);
+  expect(reloaded.plugins[0]?.version).toBe(NEW);
+});
+
 test('迟到的回执：带的是上一次加载的组，不算（一审 S4）', async () => {
   const { groups, registered, reports, load } = fakePlugins([{ id: CANVAS, role: 'canvas' }]);
   const stale = await load(WINDOW);
@@ -292,8 +305,12 @@ test('多窗口：一个窗口用掉的重载次数不算到别的窗口上', as
   expect((await load(OTHER_WINDOW)).reloadsLeft).toBe(2);
 });
 
-/** 照真的状态机走一串：装上（`place`）、起不来（`fail`），回这个画布插件在插件仓里的样子。 */
-function replay(steps: readonly (readonly ['place' | 'fail', string])[]) {
+function kindOfFailure(kind: 'fail' | 'damage'): 'failed' | 'damaged' {
+  return kind === 'fail' ? 'failed' : 'damaged';
+}
+
+/** 照真的状态机走一串（加载前核不过是 `damage`）：装上（`place`）、起不来（`fail`），回这个画布插件在插件仓里的样子。 */
+function replay(steps: readonly (readonly ['place' | 'fail' | 'damage', string])[]) {
   let state: InstalledState = emptyInstalled();
   for (const [kind, version] of steps) {
     const event =
@@ -308,7 +325,7 @@ function replay(steps: readonly (readonly ['place' | 'fail', string])[]) {
             name: { 'zh-CN': CANVAS, en: CANVAS },
             confirmedCapabilities: 'c',
           }
-        : { type: 'failed' as const, id: CANVAS, version, problem: BROKEN, at: AT };
+        : { type: kindOfFailure(kind), id: CANVAS, version, problem: BROKEN, at: AT };
     state = nextInstalled(state, event).state;
   }
   return state.plugins[CANVAS];
@@ -339,6 +356,16 @@ test('第几步按真的状态机算：退到上一个是 1；上一个再坏、
         ['place', NEW],
         ['fail', NEW],
         ['fail', OLD],
+      ]),
+    ),
+  ).toBe(UI_STEPS.previous);
+  // 加载前核不过（只记 fallback、不记跳过的版本）换成上一个：也是上一个（复审 S7′）
+  expect(
+    uiStepOf(
+      replay([
+        ['place', OLD],
+        ['place', NEW],
+        ['damage', NEW],
       ]),
     ),
   ).toBe(UI_STEPS.previous);
