@@ -30,12 +30,9 @@ import {
   type ModelInstanceOf,
 } from '../models/model-instance.ts';
 import { createChangeNotifier } from '../notifier.ts';
-import { FilePickerRegistryService } from '../overlays/file-picker-service.ts';
-import { OverlayRegistryService } from '../overlays/overlay-service.ts';
 import type { PluginMarketService } from '../plugins/plugin-market-service.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
-import { ChatRendererRegistryService } from '../registries/chat-renderer-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
 import { ThemeRegistryService } from '../registries/theme-registry.ts';
 import { SettingsPageService } from '../settings/settings-page.ts';
@@ -136,11 +133,6 @@ export class WorkbenchRuntime {
   readonly pluginTable: PluginTable;
   readonly components: ComponentRegistryService;
   readonly cardTypes: CardTypeRegistryService;
-  readonly chatRenderers: ChatRendererRegistryService;
-  /** 插件弹层 `ctx.overlays`：界面从这里拿开着的弹层、订阅开关、在 Esc 和点遮罩时关掉它。 */
-  readonly overlays: OverlayRegistryService;
-  /** 文件选择 `ctx.filePicker`：文件选择器插件往里登记实现。 */
-  readonly filePicker: FilePickerRegistryService;
   /** 设置页签 `ctx.settingsTabs`：插件往里登记，界面从这里列出来（需求 0048）。 */
   readonly settingsTabs: SettingsTabRegistryService;
   /** 设置页 `ctx.settings`：开着没有、正看哪个页签、开着哪些卡。 */
@@ -171,13 +163,9 @@ export class WorkbenchRuntime {
     context.provide('app', app);
     this.components = new ComponentRegistryService(context, pluginTable);
     this.cardTypes = new CardTypeRegistryService(context, pluginTable);
-    this.chatRenderers = new ChatRendererRegistryService(context, pluginTable);
-    this.overlays = new OverlayRegistryService(context, pluginTable);
-    this.filePicker = new FilePickerRegistryService(context);
     this.shortcuts = new ShortcutCatalogService(context, {
       components: this.components,
       cardTypes: this.cardTypes,
-      overlays: this.overlays,
       pluginTable,
     });
     this.settingsTabs = new SettingsTabRegistryService(context, pluginTable);
@@ -767,7 +755,7 @@ export class WorkbenchRuntime {
 
 /**
  * 在 cordis 根上下文上启动工作台：打开存储会话（能编辑还是只读、读出并修好数据），建组件和卡片类型的登记表
- * （`ctx.components`、`ctx.cardTypes`）、插件弹层（`ctx.overlays`）、设置（`ctx.settingsTabs`、`ctx.settings`）、
+ * （`ctx.components`、`ctx.cardTypes`）、设置（`ctx.settingsTabs`、`ctx.settings`）、
  * 画布列表模型和当前画布，以及 `ctx.app`。插件由入口另建的 `PageLoader` 按本机 host 的注册表装（需求 0242），
  * 要等的服务写在各自的 `inject` 里。
  */

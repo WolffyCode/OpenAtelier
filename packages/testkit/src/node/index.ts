@@ -1,18 +1,3 @@
-export { FAKE_PROVIDER_ID, fakeAgent } from './fake-agent.ts';
-export {
-  agentPatchSchema,
-  FAKE_SERVICES,
-  fakeAgentsControlContract,
-  fakeCallSchema,
-  type AgentPatch,
-  type FakeCall,
-} from './fake-agents-control.ts';
-export {
-  startFakeAgentsHost,
-  type FakeAgentsControl,
-  type FakeAgentsHost,
-} from './fake-agents-host.ts';
-export { fakeAgentsServices } from './fake-agents-services.ts';
 export {
   startFakeGitHubReleases,
   type FakeAssetView,

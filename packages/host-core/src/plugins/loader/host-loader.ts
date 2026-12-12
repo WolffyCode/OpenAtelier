@@ -60,11 +60,7 @@ const START_TIMEOUT_MS = 30_000;
 const MS_PER_SECOND = 1000;
 // 第 2 版后台 ctx 里由内核在根上提供的成员（需求 0238「设计」第 5 条）：入口不写 inject，由加载器替它声明，cordis 才让它读；
 // self、secrets、services、extensions 挂在插件自己的隔离上下文上，不用声明
-const KERNEL_MEMBERS = [
-  'app',
-  'paths',
-  'config',
-] as const satisfies readonly (keyof HostPluginContext)[];
+const KERNEL_MEMBERS = ['app', 'config'] as const satisfies readonly (keyof HostPluginContext)[];
 
 /**
  * 认出后台部分的模块。

@@ -26,7 +26,7 @@ import {
 } from '@openatelier/sdk';
 import { Context as CordisContext } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { hostAppInfoOf, hostPathsOf } from '../app-info.ts';
+import { hostAppInfoOf } from '../app-info.ts';
 import { HostConfigService } from '../config/host-config.ts';
 import { RemoteHub } from '../remote/remote-hub.ts';
 import { SecretStore } from '../secrets/secret-store.ts';
@@ -172,7 +172,6 @@ async function startPlugins(
   const home = options.home ?? (await mkdtemp(join(tmpdir(), 'oa-plugins-')));
   const root = new CordisContext();
   root.provide('app', hostAppInfoOf(VERSION));
-  root.provide('paths', hostPathsOf(home));
   const config = new HostConfigService(root, {
     home,
     timers: SYSTEM_TIMERS,

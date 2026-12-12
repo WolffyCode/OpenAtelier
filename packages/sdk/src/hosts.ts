@@ -1,5 +1,4 @@
 import type {
-  agentsContract,
   Cursor,
   fsContract,
   HostId,
@@ -15,7 +14,6 @@ import type {
   TopicEvent,
   TopicSnapshot,
   TopicSpec,
-  workspacesContract,
 } from '@openatelier/protocol';
 import type { CancelSignal } from './model.ts';
 
@@ -68,7 +66,7 @@ export interface HostRef {
 }
 
 /**
- * 入参加上 `hostId`。入参是空对象的方法和话题（比如 `openatelier.shell/host` 的 `status`、`agents.listProviders`），zod 给的输入类型是
+ * 入参加上 `hostId`。入参是空对象的方法和话题（比如 `openatelier.shell/host` 的 `status`），zod 给的输入类型是
  * `Record<string, never>`，直接跟 `HostRef` 交叉会让 `hostId` 也变成 `never`，所以这时只要 `hostId`。
  */
 export type WithHost<Input> = (Input extends Record<string, never> ? unknown : Input) & HostRef;
@@ -148,7 +146,7 @@ export interface ServiceProxy<Contract extends ServiceContract> {
 
 /**
  * 客户端到各台 host 的连接 `ctx.hosts`：每个地址一条连接，后台的服务都经 {@link HostConnections.proxy} 生成的代理调
- * （常用的 `ctx.agents`、`ctx.workspaces`、`ctx.fs` 已经生成好了）。登记时只给地址和凭据；hostId 照内部引擎的客户端，
+ * （常用的 `ctx.fs` 已经生成好了）。登记时只给地址和凭据；hostId 照内部引擎的客户端，
  * 连上后认 host 自己报的（见 {@link HostConnections.whenOnline}）。
  */
 export interface HostConnections {
@@ -181,10 +179,6 @@ export interface HostConnections {
 declare module 'cordis' {
   interface Context {
     hosts: HostConnections;
-    /** 目录服务的调用代理，等于 `ctx.hosts.proxy(workspacesContract)`。 */
-    workspaces: ServiceProxy<typeof workspacesContract>;
-    /** 对话服务的调用代理，等于 `ctx.hosts.proxy(agentsContract)`。 */
-    agents: ServiceProxy<typeof agentsContract>;
     /** 文件服务的调用代理，等于 `ctx.hosts.proxy(fsContract)`。 */
     fs: ServiceProxy<typeof fsContract>;
   }

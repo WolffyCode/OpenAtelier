@@ -2,14 +2,12 @@ import {
   defineCardType,
   defineComponent,
   defineModel,
-  defineOverlay,
   SHELL_SHORTCUTS,
   z,
   type Context,
 } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
-import { OverlayRegistryService } from '../overlays/overlay-service.ts';
 import { PluginTable } from '../plugins/plugin-table.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
@@ -44,14 +42,12 @@ function setUp() {
   const pluginTable = new PluginTable();
   const components = new ComponentRegistryService(root, pluginTable);
   const cardTypes = new CardTypeRegistryService(root, pluginTable);
-  const overlays = new OverlayRegistryService(root, pluginTable);
   const catalog = new ShortcutCatalogService(root, {
     components,
     cardTypes,
-    overlays,
     pluginTable,
   });
-  return { root, components, cardTypes, overlays, catalog };
+  return { root, components, cardTypes, catalog };
 }
 
 describe('快捷键清单（需求 0048）', () => {
@@ -71,22 +67,12 @@ describe('快捷键清单（需求 0048）', () => {
     expect(shell?.shortcuts.find(({ id }) => id === 'shell:closeTab')?.layer).toBe('card');
   });
 
-  test('组件和弹层按 id 排，组件的在内容层、弹层的在弹层层；没声明快捷键的不列', () => {
-    const { catalog, components, overlays } = setUp();
+  test('组件按 id 排，在内容层；没声明快捷键的不列', () => {
+    const { catalog, components } = setUp();
     // 登记的先后跟 id 的顺序反着，看得出是按 id 排的
     components.register(component('openatelier.chat/chat', { name: 'agent对话框' }));
     components.register(component('openatelier.agent-tree/tree', { name: 'agent对话树' }));
     components.register(component('openatelier.chat/plain', { hasShortcuts: false }));
-    overlays.register(
-      defineOverlay({
-        model: modelOf('openatelier.file-picker/picker'),
-        name: '文件选择器',
-        result: z.null(),
-        views: VIEW,
-        title: () => '选一个文件',
-        shortcuts: [SEARCH],
-      }),
-    );
     expect(catalog.list().slice(1)).toEqual([
       {
         owner: 'openatelier.agent-tree/tree',
@@ -114,19 +100,6 @@ describe('快捷键清单（需求 0048）', () => {
           },
         ],
       },
-      {
-        owner: 'openatelier.file-picker/picker',
-        title: '文件选择器',
-        source: 'overlay',
-        shortcuts: [
-          {
-            id: 'openatelier.file-picker/picker:search',
-            title: '搜索',
-            keys: ['Mod+F'],
-            layer: 'popup',
-          },
-        ],
-      },
     ]);
   });
 
@@ -148,7 +121,7 @@ describe('快捷键清单（需求 0048）', () => {
     expect(titles.slice(1)).toEqual(['看板', 'alice.req-board/loose']);
   });
 
-  test('装上、卸掉组件和弹层、补上卡片类型都通知订阅者；没变时两次拿到同一个数组', async () => {
+  test('装上、卸掉组件、补上卡片类型都通知订阅者；没变时两次拿到同一个数组', async () => {
     const { catalog, components } = setUp();
     const listener = vi.fn<() => void>();
     const unsubscribe = catalog.subscribe(listener);

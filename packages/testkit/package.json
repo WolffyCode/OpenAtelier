@@ -5,7 +5,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./dom": "./src/dom/index.ts",
-    "./headless": "./src/headless-client.ts",
     "./node": "./src/node/index.ts",
     "./e2e": "./src/e2e/index.ts"
   },

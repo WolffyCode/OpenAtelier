@@ -6,7 +6,7 @@ import type { Context, PagePluginContext } from '@openatelier/sdk';
 type TestPluginContext = PagePluginContext & Context;
 
 /**
- * 插件前端部分的入口模块。`inject` 只给内核测试插件用：第 2 版 ctx 里没有的登记表（chatRenderers 等），测试工具包进
+ * 插件前端部分的入口模块。`inject` 只给内核测试插件用：第 2 版 ctx 里没有的登记表（open 等），测试工具包进
  * `ctx.inject` 拿（需求 0252 出入）。
  */
 export interface TestPluginModule {

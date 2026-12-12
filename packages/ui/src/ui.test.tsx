@@ -2,16 +2,13 @@ import './theme.css';
 import { defineMessages, type ModelHandle } from '@openatelier/sdk';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { Button, IconButton, joinClassNames, TextArea, TextInput } from './controls.tsx';
 import { hasIcon, Icon } from './icons.tsx';
 import { LocaleProvider, useDisplayText, useText } from './i18n.tsx';
-import type { MarkdownTable } from './markdown-table.ts';
-import { Markdown, type MarkdownCodeProps, type MarkdownParts } from './markdown.tsx';
 import { subtleScrollbar } from './scrollbar.ts';
 import { themeTokens } from './theme.ts';
-import { UnifiedDiff } from './unified-diff.tsx';
 import { useModelState } from './use-model-state.ts';
 import { webView, webViewComponentOf, type ViewProps } from './web-view.ts';
 
@@ -41,34 +38,6 @@ const text = defineMessages({
   en: { greeting: 'Hello', count: '{n} items' },
 });
 
-const CODE = 'const answer = 42;';
-const LINK = 'https://example.com/';
-const RAW_HTML = '前面 <img src="x" onerror="boom()"> 后面';
-const LINK_TEXT = `看 [这里](${LINK})`;
-const LOCAL_LINK_AND_TABLE = '[本地文件](src/a.ts)\n\n| 列 |\n| - |\n| 一 |';
-const TWO_PARAGRAPHS = '第一段\n\n第二段 with **加粗**';
-const EVERY_PART = [
-  `\`行内\` ![小猫](${LINK}cat.png) [这里](${LINK})`,
-  '',
-  '| 名字 | 值 |',
-  '| - | - |',
-  '| **甲** | 1 |',
-  '',
-  '```ts',
-  CODE,
-].join('\n');
-const DIFF_FILE = 'src/x.ts';
-const DIFF = [
-  '--- a/x.ts',
-  '+++ b/x.ts',
-  '@@ -1,2 +1,3 @@',
-  ' const a = 1;',
-  '-let b = 2;',
-  '+let b = 3;',
-  '+let c = 4;',
-].join('\n');
-const DIFF_WITH_NEWLINE = `${DIFF}\n`;
-const LONG_DIFF = Array.from({ length: 60 }, (_, index) => `+第 ${index} 行`).join('\n');
 const HIDDEN_THUMB = 'rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)';
 // 深色主题的 --oa-wash-3：测试先贴的是默认外观（深色）
 const SHOWN_THUMB = 'rgba(255, 255, 255, 0.11) rgba(0, 0, 0, 0)';
@@ -262,127 +231,21 @@ describe('视图槽', () => {
   });
 });
 
-describe('Markdown', () => {
-  test('段落、列表、加粗、行内代码、表格都按 GFM 画出来', async () => {
-    const markdown = [
-      '第一段 **加粗** 和 `行内`',
-      '',
-      '- 一',
-      '- 二',
-      '',
-      '| 列 | 值 |',
-      '| - | - |',
-      '| a | 1 |',
-    ];
-    const container = render(<Markdown text={markdown.join('\n')} />);
-    await expect.element(page.getByText('加粗')).toBeVisible();
-    expect(container.querySelector('strong')?.textContent).toBe('加粗');
-    expect(container.querySelector('p code')?.textContent).toBe('行内');
-    expect(container.querySelectorAll('li')).toHaveLength(2);
-    expect(container.querySelector('td')?.textContent).toBe('a');
-  });
-
-  test('原始 HTML 不执行，只是不画出来', async () => {
-    const container = render(<Markdown text={RAW_HTML} />);
-    await expect.element(page.getByText(/前面/u)).toBeVisible();
-    expect(container.querySelector('img')).toBeNull();
-  });
-
-  test('链接在新窗口打开，不带走 agent对话框所在的页面', async () => {
-    render(<Markdown text={LINK_TEXT} />);
-    const link = page.getByRole('link', { name: '这里' });
-    await expect.element(link).toHaveAttribute('target', '_blank');
-    await expect.element(link).toHaveAttribute('rel', 'noreferrer');
-  });
-
-  test('不是网页、邮件地址的链接点不开，只显示文字；宽表格自己横着滚', async () => {
-    const container = render(<Markdown text={LOCAL_LINK_AND_TABLE} />);
-    await expect.element(page.getByText('本地文件')).toBeVisible();
-    expect(container.querySelector('a')).toBeNull();
-    expect(container.querySelector('table')?.parentElement?.className).toContain(subtleScrollbar);
-  });
-
-  test('还在写的：只有最后一块拆成一个个词；写完变回普通文字', () => {
-    const container = render(<Markdown text={TWO_PARAGRAPHS} isLive />);
-    const [first, last] = container.querySelectorAll('p');
-    expect(first?.querySelector('span')).toBeNull();
-    const words = [...(last?.querySelectorAll('span') ?? [])].map((word) => word.textContent);
-    expect(words).toEqual(['第二', '段', 'with', '加粗']);
-    expect(last?.textContent).toBe('第二段 with 加粗');
-
-    const done = render(<Markdown text={TWO_PARAGRAPHS} />);
-    expect(done.querySelector('p span')).toBeNull();
-  });
-
-  test('能按位置换画法：代码块知道语言和写没写完，表格拿到文字和画好的内容', () => {
-    const seenCode: MarkdownCodeProps[] = [];
-    const seenTables: MarkdownTable[] = [];
-    const parts: MarkdownParts = {
-      codeBlock: (code) => {
-        seenCode.push(code);
-        return null;
-      },
-      table: ({ table }) => {
-        seenTables.push(table);
-        return table.rows[0]?.[0]?.content;
-      },
-      inlineCode: (code) => `〔${code.text}〕`,
-      image: (image) => `图：${image.alt}`,
-      link: (link) => `去 ${link.href}`,
-    };
-    const container = render(<Markdown text={EVERY_PART} parts={parts} isLive />);
-    expect(seenCode.at(-1)).toEqual({ code: CODE, language: 'ts', isGrowing: true });
-    expect(seenTables[0]?.head.map((cell) => cell.text)).toEqual(['名字', '值']);
-    expect(seenTables[0]?.rows.map((row) => row.map((cell) => cell.text))).toEqual([['甲', '1']]);
-    expect(container.querySelector('strong')?.textContent).toBe('甲');
-    expect(container.textContent).toContain('〔行内〕');
-    expect(container.textContent).toContain('图：小猫');
-    expect(container.textContent).toContain(`去 ${LINK}`);
-  });
-
-  test('代码块上面写语言，「复制」把代码写进剪贴板，过一会儿变回「复制」', async () => {
-    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-    onTestFinished(() => writeText.mockRestore());
-    const container = render(<Markdown text={['```ts', CODE, '```'].join('\n')} />);
-    await expect.element(page.getByText('ts', { exact: true })).toBeVisible();
-    expect(container.querySelector('pre')?.className).toContain(subtleScrollbar);
-    await page.getByRole('button', { name: '复制' }).click();
-    expect(writeText).toHaveBeenCalledWith(CODE);
-    await expect.element(page.getByRole('button', { name: '已复制' })).toBeVisible();
-    await expect.element(page.getByRole('button', { name: '复制' })).toBeVisible();
-  });
-});
-
-describe('UnifiedDiff', () => {
-  test('左边行号、加减号，代码上色；文件头不显示；长了自己滚', async () => {
-    const container = render(<UnifiedDiff diff={DIFF_WITH_NEWLINE} filePath={DIFF_FILE} />);
-    const lines = [...container.querySelectorAll('pre > div > div')].map(
-      (line) => line.textContent,
-    );
-    expect(lines).toEqual(['1const a = 1;', '2−let b = 2;', '2+let b = 3;', '3+let c = 4;']);
-    const keyword = () => container.querySelector('pre [class*="keyword"]')?.textContent;
-    await expect.poll(keyword).toBe('const');
-    expect(container.querySelector('pre')?.className).toContain(subtleScrollbar);
-  });
-
-  test('只给了改前改后、没带位置的：不编行号', () => {
-    const container = render(<UnifiedDiff diff={['-旧的', '+新的'].join('\n')} />);
-    const lines = [...container.querySelectorAll('pre > div > div')].map(
-      (line) => line.textContent,
-    );
-    expect(lines).toEqual(['−旧的', '+新的']);
-  });
-
+describe('细滚动条', () => {
   test('滚动条平时看不见，鼠标移进去才出一条半透明的细条', async () => {
-    const container = render(<UnifiedDiff diff={LONG_DIFF} />);
-    const diff = container.querySelector('pre');
-    if (diff === null) {
-      throw new Error('没画出 diff');
+    const container = render(
+      <div className={subtleScrollbar} style={{ height: 40, overflow: 'auto' }}>
+        <div style={{ height: 400 }} />
+      </div>,
+    );
+    const scroller = container.firstElementChild;
+    if (!(scroller instanceof HTMLElement)) {
+      throw new Error('没画出滚动区');
     }
-    expect(diff.scrollHeight).toBeGreaterThan(diff.clientHeight);
-    expect(getComputedStyle(diff).scrollbarWidth).toBe('thin');
-    expect(getComputedStyle(diff).scrollbarColor).toBe(HIDDEN_THUMB);
-    await userEvent.hover(diff);
-    expect(getComputedStyle(diff).scrollbarColor).toBe(SHOWN_THUMB);
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    expect(getComputedStyle(scroller).scrollbarWidth).toBe('thin');
+    expect(getComputedStyle(scroller).scrollbarColor).toBe(HIDDEN_THUMB);
+    await userEvent.hover(scroller);
+    expect(getComputedStyle(scroller).scrollbarColor).toBe(SHOWN_THUMB);
   });
 });

@@ -17,8 +17,8 @@ export interface TestServices {
 }
 
 /**
- * 把一个 cordis 插件标成测试入口直接挂在 host 上的服务（host 契约测试的示例服务、端到端的假对话）：它们测的是协议和页面，
- * 不是插件机制，又要用 `example`、`agents` 这类不归任何插件的名字，所以按核心算、不经插件仓。只给测试入口用。
+ * 把一个 cordis 插件标成测试入口直接挂在 host 上的服务（host 契约测试的示例服务）：它们测的是协议和页面，
+ * 不是插件机制，又要用 `example` 这类不归任何插件的名字，所以按核心算、不经插件仓。只给测试入口用。
  */
 export function testOnlyServices(services: Omit<TestServices, typeof TEST_ONLY>): TestServices {
   return { ...services, [TEST_ONLY]: true };

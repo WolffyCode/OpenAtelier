@@ -4,19 +4,16 @@ import {
   type ShortcutBinding,
   type ShortcutScope,
 } from '@openatelier/sdk';
-import { isInShortcutPopup, ShortcutRoot, type CollectScopes } from '@openatelier/ui';
+import { ShortcutRoot, type CollectScopes } from '@openatelier/ui';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { isPointerDragging } from '../drag/pointer-drag.ts';
 import { useUiStore } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { shellBinding } from './shell-bindings.ts';
 
-// 工作台的快捷键分层（需求 0045），从里到外：插件弹层里再弹出来的菜单、确认框 → 插件弹层（或外壳的菜单、确认框、
-// 拖动中）→ 页签里组件画的弹层 → 焦点所在的卡当前页签的组件 → 焦点卡 → 全局。中间那几层由正显示的那一页
+// 工作台的快捷键分层（需求 0045），从里到外：外壳的菜单、确认框、拖动中 → 页签里组件画的弹层 → 焦点所在的卡当前页签的
+// 组件 → 焦点卡 → 全局。中间那几层由正显示的那一页
 // （画布或者设置，需求 0048）登记进来；打开设置、藏起浮层（需求 0195）在哪一页都能用，排在最外面
-
-/** 插件弹层登记快捷键用的 key：同一时间只有一个插件弹层。 */
-export const OVERLAY_SCOPE_KEY = 'openatelier.workbench/overlay';
 
 /** 没有快捷键、只拦住外层的弹层：外壳的菜单、确认框，拖动中，页签里组件画的弹层。 */
 export const BLOCKING_POPUP: ShortcutScope = { layer: 'popup', isBlocking: true, bindings: [] };
@@ -80,16 +77,11 @@ export function WorkbenchShortcuts(props: {
         ],
       };
       const page = [...(pageScopes.get()?.(target, scopeOf) ?? []), outermost];
-      if (runtime.overlays.current() !== undefined) {
-        const overlay = scopeOf(OVERLAY_SCOPE_KEY) ?? BLOCKING_POPUP;
-        // 焦点在插件弹层自己画的弹层里（右键菜单、确认框）：那是更里面的一层，插件弹层的快捷键这时不算
-        return isInShortcutPopup(target) ? [BLOCKING_POPUP, overlay, ...page] : [overlay, ...page];
-      }
       const { menu, confirmation } = ui.getState();
       const isShellBusy = menu !== null || confirmation !== null || isPointerDragging();
       return isShellBusy ? [BLOCKING_POPUP, ...page] : page;
     },
-    [runtime, ui, pageScopes, overrides, toggleSettings, toggleIslandCollapsed],
+    [ui, pageScopes, overrides, toggleSettings, toggleIslandCollapsed],
   );
   return (
     <ShortcutRoot

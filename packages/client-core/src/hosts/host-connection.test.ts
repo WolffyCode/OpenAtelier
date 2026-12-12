@@ -1,30 +1,96 @@
 import {
-  agentsContract,
+  defineRpc,
+  defineService,
+  defineTopic,
+  emptySchema,
   hostContract,
   hostIdSchema,
   PROTOCOL_RANGE,
-  workspacesContract,
+  wireName,
+  type Cursor,
   type RemoteError,
 } from '@openatelier/protocol';
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
-import {
-  agentIdOf,
-  agentOf,
-  assistantItem,
-  cursorOf,
-  EMPTY_QUEUE,
-  pageOf,
-  TEST_EPOCH,
-} from '../conversations/testing.ts';
+import { z } from 'zod';
 import { reconnectDelay } from './backoff.ts';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID, TEST_IDENTITY } from './testing.ts';
 
-const AGENT = agentIdOf(1);
 const hostId = TEST_HOST_ID;
 const { address } = TEST_ENDPOINT;
 
+const NOTES_SERVICE = 'alice.notes/notes';
+const NOTE = 'note-1';
+const SOURCE_EPOCH = 'timeline-1';
+const NOTE_TEXT = '便签';
+const entrySchema = z.object({ seq: z.number().int(), text: z.string() });
+const noteRef = { noteId: z.string() };
+const noteStateSchema = z.object({ isDone: z.boolean() });
+
+/** 测连接层借用的服务：普通方法、空入参的方法、来源编号的条目流、host 编号的整份状态各有一样。 */
+const notesContract = defineService(NOTES_SERVICE, {
+  version: '1.0',
+  methods: {
+    get: defineRpc({
+      input: z.object(noteRef),
+      output: z.object({ id: z.string(), text: z.string() }),
+      risk: 'read',
+      describe: '取一条便签',
+    }),
+    cancel: defineRpc({
+      input: z.object(noteRef),
+      output: emptySchema,
+      risk: 'safe',
+      describe: '停下这条便签正在做的事',
+    }),
+    count: defineRpc({
+      input: emptySchema,
+      output: z.object({ count: z.number().int() }),
+      risk: 'read',
+      describe: '数一数有几条便签',
+    }),
+  },
+  topics: {
+    timeline: defineTopic({
+      args: z.object(noteRef),
+      snapshot: z.object({ items: z.array(entrySchema) }),
+      event: z.object({ kind: z.literal('item'), item: entrySchema }),
+      sequence: 'source',
+      describe: '便签的条目流：开场是最后一页或游标之后缺的那段，之后推新增和原地更新',
+    }),
+    state: defineTopic({
+      args: z.object(noteRef),
+      snapshot: noteStateSchema,
+      event: noteStateSchema,
+      sequence: 'host',
+      describe: '便签的状态；每次变化推一份新的整份',
+    }),
+  },
+});
+const TIMELINE = wireName(notesContract, 'timeline');
+const STATE = wireName(notesContract, 'state');
+const GET = wireName(notesContract, 'get');
+const CANCEL = wireName(notesContract, 'cancel');
+const COUNT = wireName(notesContract, 'count');
+const NOTE_STATE = { isDone: false };
+
 const ignore = () => undefined;
+
+function entryOf(seq: number, text: string) {
+  return { seq, text };
+}
+
+function pageOf(entries: readonly ReturnType<typeof entryOf>[]) {
+  return { items: [...entries] };
+}
+
+function cursorOf(seq: number): Cursor {
+  return { epoch: SOURCE_EPOCH, seq };
+}
+
+function noteOf() {
+  return { id: NOTE, text: NOTE_TEXT };
+}
 
 function watchTimeline(hosts: ReturnType<typeof createTestHosts>['hosts']) {
   const seen = {
@@ -32,15 +98,15 @@ function watchTimeline(hosts: ReturnType<typeof createTestHosts>['hosts']) {
     events: [] as number[],
     closed: [] as (RemoteError | undefined)[],
   };
-  const handle = hosts.proxy(agentsContract).watch(
+  const handle = hosts.proxy(notesContract).watch(
     'timeline',
-    { hostId, agentId: AGENT },
+    { hostId, noteId: NOTE },
     {
       onOpening: ({ mode, data }) =>
-        seen.openings.push({ mode, seqs: data.items.map((item) => item.position.seqStart) }),
+        seen.openings.push({ mode, seqs: data.items.map((item) => item.seq) }),
       onEvent: (event) => {
         if (event.kind === 'item') {
-          seen.events.push(event.item.position.seqStart);
+          seen.events.push(event.item.seq);
         }
       },
       onClosed: (error) => seen.closed.push(error),
@@ -66,7 +132,7 @@ describe('握手', () => {
     });
     peer.accept({
       hostEpoch: 'boot-7',
-      services: { agents: { state: 'starting' } },
+      services: { [NOTES_SERVICE]: { state: 'starting' } },
     });
     await expect(online).resolves.toBe(hostId);
     await expect(hosts.whenOnline(address)).resolves.toBe(hostId);
@@ -74,21 +140,21 @@ describe('握手', () => {
       address,
       state: 'online',
       hostEpoch: 'boot-7',
-      services: { agents: { state: 'starting' } },
+      services: { [NOTES_SERVICE]: { state: 'starting' } },
     });
     expect(hosts.list()).toHaveLength(1);
   });
 
   test('host.status 推来的变化更新服务的可用状态', () => {
     const { hosts, peer } = createTestHosts();
-    peer.accept({ services: { agents: { state: 'starting' } } });
+    peer.accept({ services: { [NOTES_SERVICE]: { state: 'starting' } } });
     peer.event('openatelier.shell/host.status', {
-      data: { services: { agents: { state: 'online' } } },
+      data: { services: { [NOTES_SERVICE]: { state: 'online' } } },
       epoch: 'boot-1',
       prevSeq: 0,
       seq: 1,
     });
-    expect(hosts.get(hostId)?.services).toEqual({ agents: { state: 'online' } });
+    expect(hosts.get(hostId)?.services).toEqual({ [NOTES_SERVICE]: { state: 'online' } });
   });
 
   test('hello 被拒：状态是 rejected、写明原因，关掉传输，不再重连', async () => {
@@ -289,18 +355,9 @@ describe('本机 host 和常用代理', () => {
     expect(hosts.local()).toMatchObject({ address: 'ws://local/ws', isLocal: true });
   });
 
-  test('装上 ctx.hosts 时顺带提供 ctx.agents、ctx.workspaces、ctx.fs 三个代理', async () => {
+  test('装上 ctx.hosts 时顺带提供 ctx.fs 代理', async () => {
     const { root, peer } = createTestHosts();
     peer.accept();
-    const opened = root.workspaces.call('open', { hostId, path: '/tmp/project' });
-    expect(peer.requests('workspaces.open')[0]?.input).toEqual({ path: '/tmp/project' });
-    peer.reply('workspaces.open', {
-      output: { id: 'wks_1', path: '/tmp/project', name: 'project', kind: 'project' },
-    });
-    await expect(opened).resolves.toMatchObject({ id: 'wks_1' });
-    const fetched = root.agents.call('get', { hostId, agentId: AGENT });
-    peer.reply('agents.get', { output: agentOf(AGENT) });
-    await expect(fetched).resolves.toMatchObject({ id: AGENT });
     const stat = root.fs.call('stat', { hostId, path: '/tmp/project' });
     expect(peer.requests('fs.stat')[0]?.input).toEqual({ path: '/tmp/project' });
     peer.reply('fs.stat', {
@@ -313,13 +370,13 @@ describe('本机 host 和常用代理', () => {
 describe('请求', () => {
   test('断开等重连时直接回 UNAVAILABLE，不发出去；还没连上过的 host 也是', async () => {
     const { hosts, peer } = createTestHosts();
-    const agents = hosts.proxy(agentsContract);
-    await expect(agents.call('get', { hostId, agentId: AGENT })).rejects.toMatchObject({
+    const notes = hosts.proxy(notesContract);
+    await expect(notes.call('get', { hostId, noteId: NOTE })).rejects.toMatchObject({
       code: 'UNAVAILABLE',
     });
     peer.accept();
     peer.socket().drop();
-    await expect(agents.call('get', { hostId, agentId: AGENT })).rejects.toMatchObject({
+    await expect(notes.call('get', { hostId, noteId: NOTE })).rejects.toMatchObject({
       code: 'UNAVAILABLE',
     });
     expect(peer.sockets[0]?.received.filter((frame) => frame.t === 'req')).toEqual([]);
@@ -330,17 +387,17 @@ describe('请求', () => {
     peer.accept();
     peer.socket().drop();
     scheduler.advance(1500);
-    const agents = hosts.proxy(agentsContract);
-    const queued = agents.call('get', { hostId, agentId: AGENT });
+    const notes = hosts.proxy(notesContract);
+    const queued = notes.call('get', { hostId, noteId: NOTE });
     expect(peer.requests()).toEqual([]);
     peer.accept();
-    expect(peer.requests('agents.get')).toHaveLength(1);
-    peer.reply('agents.get', { output: agentOf(AGENT) });
-    await expect(queued).resolves.toMatchObject({ id: AGENT });
+    expect(peer.requests(GET)).toHaveLength(1);
+    peer.reply(GET, { output: noteOf() });
+    await expect(queued).resolves.toMatchObject({ id: NOTE });
 
     peer.socket().drop();
     scheduler.advance(1500);
-    const failed = agents.call('get', { hostId, agentId: AGENT });
+    const failed = notes.call('get', { hostId, noteId: NOTE });
     peer.socket().drop();
     await expect(failed).rejects.toMatchObject({ code: 'UNAVAILABLE' });
   });
@@ -348,8 +405,8 @@ describe('请求', () => {
   test('发出后断线回 UNKNOWN_OUTCOME', async () => {
     const { hosts, peer } = createTestHosts();
     peer.accept();
-    const pending = hosts.proxy(agentsContract).call('cancel', { hostId, agentId: AGENT });
-    expect(peer.requests('agents.cancel')).toHaveLength(1);
+    const pending = hosts.proxy(notesContract).call('cancel', { hostId, noteId: NOTE });
+    expect(peer.requests(CANCEL)).toHaveLength(1);
     peer.socket().drop();
     await expect(pending).rejects.toMatchObject({ code: 'UNKNOWN_OUTCOME' });
   });
@@ -357,17 +414,17 @@ describe('请求', () => {
   test('host 回的错误变回 RemoteError，出参按声明校验', async () => {
     const { hosts, peer } = createTestHosts();
     peer.accept();
-    const agents = hosts.proxy(agentsContract);
-    const missing = agents.call('get', { hostId, agentId: AGENT });
-    peer.reply('agents.get', { error: { code: 'NOT_FOUND', message: '没有', details: { id: 1 } } });
+    const notes = hosts.proxy(notesContract);
+    const missing = notes.call('get', { hostId, noteId: NOTE });
+    peer.reply(GET, { error: { code: 'NOT_FOUND', message: '没有', details: { id: 1 } } });
     await expect(missing).rejects.toMatchObject({ code: 'NOT_FOUND', details: { id: 1 } });
 
-    const found = agents.call('get', { hostId, agentId: AGENT });
-    peer.reply('agents.get', { output: agentOf(AGENT) });
-    await expect(found).resolves.toMatchObject({ id: AGENT, provider: 'claude' });
+    const found = notes.call('get', { hostId, noteId: NOTE });
+    peer.reply(GET, { output: noteOf() });
+    await expect(found).resolves.toMatchObject({ id: NOTE, text: NOTE_TEXT });
 
-    const broken = agents.call('get', { hostId, agentId: AGENT });
-    peer.reply('agents.get', { output: { id: 'not-an-agent' } });
+    const broken = notes.call('get', { hostId, noteId: NOTE });
+    peer.reply(GET, { output: { id: 'no-text' } });
     await expect(broken).rejects.toMatchObject({ code: 'INTERNAL' });
   });
 });
@@ -376,16 +433,16 @@ describe('调用代理', () => {
   test('类型来自契约：方法名、话题名、入参（多一个 hostId）写错编译不过', async () => {
     const { hosts, peer } = createTestHosts();
     peer.accept();
-    const agents = hosts.proxy(agentsContract);
+    const notes = hosts.proxy(notesContract);
     // @ts-expect-error 契约里没有这个方法
-    await expect(agents.call('nope', { hostId })).rejects.toThrow('不在契约里');
+    await expect(notes.call('nope', { hostId })).rejects.toThrow('不在契约里');
     // @ts-expect-error 少了 hostId
-    await expect(agents.call('get', { agentId: AGENT })).rejects.toMatchObject({
+    await expect(notes.call('get', { noteId: NOTE })).rejects.toMatchObject({
       code: 'UNAVAILABLE',
     });
     expect(() =>
       // @ts-expect-error 契约里没有这个话题
-      agents.watch('nope', { hostId }, { onOpening: ignore, onEvent: ignore }),
+      notes.watch('nope', { hostId }, { onOpening: ignore, onEvent: ignore }),
     ).toThrow('不在契约里');
     expect(peer.requests()).toEqual([]);
   });
@@ -393,8 +450,8 @@ describe('调用代理', () => {
   test('入参是空对象的方法和话题只要 hostId', () => {
     const { hosts, peer } = createTestHosts();
     peer.accept();
-    void hosts.proxy(agentsContract).call('listProviders', { hostId });
-    expect(peer.requests('agents.listProviders')[0]?.input).toEqual({});
+    void hosts.proxy(notesContract).call('count', { hostId });
+    expect(peer.requests(COUNT)[0]?.input).toEqual({});
     hosts.proxy(hostContract).watch('status', { hostId }, { onOpening: ignore, onEvent: ignore });
     expect(peer.subscriptions('openatelier.shell/host.status')).toHaveLength(2);
   });
@@ -405,16 +462,16 @@ describe('持久订阅', () => {
     const { hosts, peer, scheduler } = createTestHosts();
     const { seen, handle } = watchTimeline(hosts);
     peer.accept();
-    expect(peer.subscriptions('agents.timeline')[0]).toMatchObject({ args: { agentId: AGENT } });
-    expect(peer.subscriptions('agents.timeline')[0]).not.toHaveProperty('cursor');
-    peer.open('agents.timeline', {
-      data: pageOf([assistantItem(1, '你好')]),
-      epoch: TEST_EPOCH,
+    expect(peer.subscriptions(TIMELINE)[0]).toMatchObject({ args: { noteId: NOTE } });
+    expect(peer.subscriptions(TIMELINE)[0]).not.toHaveProperty('cursor');
+    peer.open(TIMELINE, {
+      data: pageOf([entryOf(1, '你好')]),
+      epoch: SOURCE_EPOCH,
       seq: 1,
     });
-    peer.event('agents.timeline', {
-      data: { kind: 'item', item: assistantItem(2, '在') },
-      epoch: TEST_EPOCH,
+    peer.event(TIMELINE, {
+      data: { kind: 'item', item: entryOf(2, '在') },
+      epoch: SOURCE_EPOCH,
       prevSeq: 1,
       seq: 2,
     });
@@ -423,10 +480,10 @@ describe('持久订阅', () => {
     peer.socket().drop();
     scheduler.advance(1500);
     peer.accept();
-    expect(peer.subscriptions('agents.timeline')[0]?.cursor).toEqual(cursorOf(2));
-    peer.open('agents.timeline', {
-      data: pageOf([assistantItem(3, '续上了')]),
-      epoch: TEST_EPOCH,
+    expect(peer.subscriptions(TIMELINE)[0]?.cursor).toEqual(cursorOf(2));
+    peer.open(TIMELINE, {
+      data: pageOf([entryOf(3, '续上了')]),
+      epoch: SOURCE_EPOCH,
       seq: 3,
       mode: 'changes',
     });
@@ -441,19 +498,19 @@ describe('持久订阅', () => {
     const { hosts, peer } = createTestHosts();
     const { seen } = watchTimeline(hosts);
     peer.accept();
-    const first = peer.open('agents.timeline', { data: pageOf([]), epoch: TEST_EPOCH, seq: 4 });
+    const first = peer.open(TIMELINE, { data: pageOf([]), epoch: SOURCE_EPOCH, seq: 4 });
     peer.socket().push({ t: 'sub.reset', id: first.id, reason: 'epoch-changed' });
     expect(peer.socket().received).toContainEqual({ t: 'unsub', id: first.id });
-    const second = peer.subscriptions('agents.timeline');
+    const second = peer.subscriptions(TIMELINE);
     expect(second).toHaveLength(1);
     expect(second[0]?.cursor).toEqual(cursorOf(4));
     peer.socket().push({
       t: 'sub.event',
       id: first.id,
-      epoch: TEST_EPOCH,
+      epoch: SOURCE_EPOCH,
       prevSeq: 4,
       seq: 5,
-      data: { kind: 'item', item: assistantItem(5, '旧的') },
+      data: { kind: 'item', item: entryOf(5, '旧的') },
     });
     expect(seen.events).toEqual([]);
   });
@@ -462,29 +519,29 @@ describe('持久订阅', () => {
     const { hosts, peer } = createTestHosts();
     const { seen } = watchTimeline(hosts);
     peer.accept();
-    const first = peer.open('agents.timeline', { data: pageOf([]), epoch: TEST_EPOCH, seq: 2 });
-    peer.event('agents.timeline', {
-      data: { kind: 'item', item: assistantItem(2, '重复') },
-      epoch: TEST_EPOCH,
+    const first = peer.open(TIMELINE, { data: pageOf([]), epoch: SOURCE_EPOCH, seq: 2 });
+    peer.event(TIMELINE, {
+      data: { kind: 'item', item: entryOf(2, '重复') },
+      epoch: SOURCE_EPOCH,
       prevSeq: 1,
       seq: 2,
     });
-    peer.event('agents.timeline', {
-      data: { kind: 'item', item: assistantItem(3, '接得上') },
-      epoch: TEST_EPOCH,
+    peer.event(TIMELINE, {
+      data: { kind: 'item', item: entryOf(3, '接得上') },
+      epoch: SOURCE_EPOCH,
       prevSeq: 1,
       seq: 3,
     });
     expect(seen.events).toEqual([3]);
-    expect(peer.subscriptions('agents.timeline')[0]?.id).toBe(first.id);
-    peer.event('agents.timeline', {
-      data: { kind: 'item', item: assistantItem(6, '跳号') },
-      epoch: TEST_EPOCH,
+    expect(peer.subscriptions(TIMELINE)[0]?.id).toBe(first.id);
+    peer.event(TIMELINE, {
+      data: { kind: 'item', item: entryOf(6, '跳号') },
+      epoch: SOURCE_EPOCH,
       prevSeq: 5,
       seq: 6,
     });
     expect(seen.events).toEqual([3]);
-    const resubscribed = peer.subscriptions('agents.timeline');
+    const resubscribed = peer.subscriptions(TIMELINE);
     expect(resubscribed.map((frame) => frame.id)).not.toContain(first.id);
     expect(resubscribed[0]?.cursor).toEqual(cursorOf(3));
   });
@@ -493,11 +550,11 @@ describe('持久订阅', () => {
     const { hosts, peer } = createTestHosts();
     const { seen } = watchTimeline(hosts);
     peer.accept();
-    const first = peer.open('agents.timeline', { data: pageOf([]), epoch: TEST_EPOCH, seq: 3 });
+    const first = peer.open(TIMELINE, { data: pageOf([]), epoch: SOURCE_EPOCH, seq: 3 });
     const refreshAt = (seq: number) =>
-      peer.event('agents.timeline', {
-        data: { kind: 'item', item: assistantItem(seq, '补上了统计') },
-        epoch: TEST_EPOCH,
+      peer.event(TIMELINE, {
+        data: { kind: 'item', item: entryOf(seq, '补上了统计') },
+        epoch: SOURCE_EPOCH,
         prevSeq: seq,
         seq,
       });
@@ -505,50 +562,50 @@ describe('持久订阅', () => {
     refreshAt(3);
     refreshAt(2);
     expect(seen.events).toEqual([3, 3]);
-    peer.event('agents.timeline', {
-      data: { kind: 'item', item: assistantItem(4, '接着来') },
-      epoch: TEST_EPOCH,
+    peer.event(TIMELINE, {
+      data: { kind: 'item', item: entryOf(4, '接着来') },
+      epoch: SOURCE_EPOCH,
       prevSeq: 3,
       seq: 4,
     });
     expect(seen.events).toEqual([3, 3, 4]);
-    expect(peer.subscriptions('agents.timeline')[0]?.id).toBe(first.id);
+    expect(peer.subscriptions(TIMELINE)[0]?.id).toBe(first.id);
     refreshAt(6);
     expect(seen.events).toEqual([3, 3, 4]);
-    expect(peer.subscriptions('agents.timeline')[0]?.cursor).toEqual(cursorOf(4));
+    expect(peer.subscriptions(TIMELINE)[0]?.cursor).toEqual(cursorOf(4));
   });
 
   test('还没连上过的 host 上的订阅先挂着，报这个 hostId 的连接连上后接上去', () => {
     const { hosts, peer } = createTestHosts();
     const handle = hosts
-      .proxy(agentsContract)
+      .proxy(notesContract)
       .watch(
-        'queue',
-        { hostId: hostIdSchema.parse('host-a'), agentId: AGENT, resumeFrom: cursorOf(4) },
+        'state',
+        { hostId: hostIdSchema.parse('host-a'), noteId: NOTE, resumeFrom: cursorOf(4) },
         { onOpening: ignore, onEvent: ignore },
       );
     expect(handle.cursor()).toEqual(cursorOf(4));
     const stranger = hosts
-      .proxy(agentsContract)
+      .proxy(notesContract)
       .watch(
-        'queue',
-        { hostId: hostIdSchema.parse('nowhere'), agentId: AGENT },
+        'state',
+        { hostId: hostIdSchema.parse('nowhere'), noteId: NOTE },
         { onOpening: ignore, onEvent: ignore },
       );
     stranger.close();
     peer.accept();
-    expect(peer.subscriptions('agents.queue')).toHaveLength(1);
+    expect(peer.subscriptions(STATE)).toHaveLength(1);
     handle.close();
-    expect(peer.subscriptions('agents.queue')).toEqual([]);
+    expect(peer.subscriptions(STATE)).toEqual([]);
   });
 
   test('来源换了 epoch 的增量也当作接不上，带游标重订', () => {
     const { hosts, peer } = createTestHosts();
     watchTimeline(hosts);
     peer.accept();
-    const first = peer.open('agents.timeline', { data: pageOf([]), epoch: TEST_EPOCH, seq: 2 });
-    peer.event('agents.timeline', {
-      data: { kind: 'item', item: assistantItem(1, '新的') },
+    const first = peer.open(TIMELINE, { data: pageOf([]), epoch: SOURCE_EPOCH, seq: 2 });
+    peer.event(TIMELINE, {
+      data: { kind: 'item', item: entryOf(1, '新的') },
       epoch: 'timeline-2',
       prevSeq: 0,
       seq: 1,
@@ -560,38 +617,38 @@ describe('持久订阅', () => {
     const { hosts, peer, scheduler } = createTestHosts();
     watchTimeline(hosts);
     hosts
-      .proxy(agentsContract)
-      .watch('queue', { hostId, agentId: AGENT }, { onOpening: ignore, onEvent: ignore });
+      .proxy(notesContract)
+      .watch('state', { hostId, noteId: NOTE }, { onOpening: ignore, onEvent: ignore });
     peer.accept({ hostEpoch: 'boot-1' });
-    peer.open('agents.timeline', { data: pageOf([]), epoch: TEST_EPOCH, seq: 3 });
-    peer.open('agents.queue', { data: EMPTY_QUEUE, epoch: 'boot-1', seq: 9 });
+    peer.open(TIMELINE, { data: pageOf([]), epoch: SOURCE_EPOCH, seq: 3 });
+    peer.open(STATE, { data: NOTE_STATE, epoch: 'boot-1', seq: 9 });
 
     peer.socket().drop();
     scheduler.advance(1500);
     peer.accept({ hostEpoch: 'boot-1' });
-    expect(peer.subscriptions('agents.queue')[0]?.cursor).toEqual({ epoch: 'boot-1', seq: 9 });
-    peer.open('agents.queue', { data: EMPTY_QUEUE, epoch: 'boot-1', seq: 9 });
+    expect(peer.subscriptions(STATE)[0]?.cursor).toEqual({ epoch: 'boot-1', seq: 9 });
+    peer.open(STATE, { data: NOTE_STATE, epoch: 'boot-1', seq: 9 });
 
     peer.socket().drop();
     scheduler.advance(1500);
     peer.accept({ hostEpoch: 'boot-2' });
-    expect(peer.subscriptions('agents.queue')[0]).not.toHaveProperty('cursor');
+    expect(peer.subscriptions(STATE)[0]).not.toHaveProperty('cursor');
     expect(peer.subscriptions('openatelier.shell/host.status')[0]).not.toHaveProperty('cursor');
-    expect(peer.subscriptions('agents.timeline')[0]?.cursor).toEqual(cursorOf(3));
+    expect(peer.subscriptions(TIMELINE)[0]?.cursor).toEqual(cursorOf(3));
   });
 
   test('服务不可用时先不订；host 因为不可用关掉订阅后，服务恢复了自己重订', () => {
     const { hosts, peer } = createTestHosts();
     watchTimeline(hosts);
-    peer.accept({ services: { agents: { state: 'starting' } } });
-    expect(peer.subscriptions('agents.timeline')).toEqual([]);
+    peer.accept({ services: { [NOTES_SERVICE]: { state: 'starting' } } });
+    expect(peer.subscriptions(TIMELINE)).toEqual([]);
     peer.event('openatelier.shell/host.status', {
-      data: { services: { agents: { state: 'online' } } },
+      data: { services: { [NOTES_SERVICE]: { state: 'online' } } },
       epoch: 'boot-1',
       prevSeq: 0,
       seq: 1,
     });
-    const first = peer.subscriptions('agents.timeline')[0];
+    const first = peer.subscriptions(TIMELINE)[0];
     expect(first).toBeDefined();
 
     peer.socket().push({
@@ -599,10 +656,12 @@ describe('持久订阅', () => {
       id: first?.id ?? '',
       error: { code: 'UNAVAILABLE', message: '崩了' },
     });
-    expect(peer.subscriptions('agents.timeline')).toHaveLength(1);
+    expect(peer.subscriptions(TIMELINE)).toHaveLength(1);
     peer.event('openatelier.shell/host.status', {
       data: {
-        services: { agents: { state: 'offline', reason: { 'zh-CN': '停了', en: 'Stopped' } } },
+        services: {
+          [NOTES_SERVICE]: { state: 'offline', reason: { 'zh-CN': '停了', en: 'Stopped' } },
+        },
       },
       epoch: 'boot-1',
       prevSeq: 1,
@@ -613,7 +672,7 @@ describe('持久订阅', () => {
         .socket()
         .received.filter(
           (frame): frame is Extract<typeof frame, { t: 'sub' }> =>
-            frame.t === 'sub' && frame.topic === 'agents.timeline',
+            frame.t === 'sub' && frame.topic === TIMELINE,
         );
     expect(reopened()).toHaveLength(2);
     peer.socket().push({
@@ -622,7 +681,7 @@ describe('持久订阅', () => {
       error: { code: 'UNAVAILABLE', message: '崩了' },
     });
     peer.event('openatelier.shell/host.status', {
-      data: { services: { agents: { state: 'online' } } },
+      data: { services: { [NOTES_SERVICE]: { state: 'online' } } },
       epoch: 'boot-1',
       prevSeq: 2,
       seq: 3,
@@ -634,25 +693,25 @@ describe('持久订阅', () => {
     const { hosts, peer, scheduler } = createTestHosts();
     const { seen } = watchTimeline(hosts);
     peer.accept();
-    const first = peer.subscriptions('agents.timeline')[0];
+    const first = peer.subscriptions(TIMELINE)[0];
     peer.socket().push({
       t: 'sub.closed',
       id: first?.id ?? '',
       error: { code: 'NOT_FOUND', message: '没有' },
     });
     expect(seen.closed[0]).toMatchObject({ code: 'NOT_FOUND' });
-    expect(peer.subscriptions('agents.timeline')).toEqual([]);
+    expect(peer.subscriptions(TIMELINE)).toEqual([]);
     peer.socket().drop();
     scheduler.advance(1500);
     peer.accept();
-    expect(peer.subscriptions('agents.timeline')).toHaveLength(1);
+    expect(peer.subscriptions(TIMELINE)).toHaveLength(1);
   });
 
   test('推来的数据不合声明：退订、告诉订阅方是 host 出错', () => {
     const { hosts, peer } = createTestHosts();
     const { seen } = watchTimeline(hosts);
     peer.accept();
-    const first = peer.open('agents.timeline', { data: { nope: true }, epoch: TEST_EPOCH, seq: 1 });
+    const first = peer.open(TIMELINE, { data: { nope: true }, epoch: SOURCE_EPOCH, seq: 1 });
     expect(seen.closed[0]).toMatchObject({ code: 'INTERNAL' });
     expect(peer.socket().received).toContainEqual({ t: 'unsub', id: first.id });
     peer.socket().drop();
@@ -662,10 +721,10 @@ describe('持久订阅', () => {
     const { hosts, peer } = createTestHosts();
     const onOpening = vi.fn<() => void>();
     const handle = hosts
-      .proxy(workspacesContract)
-      .watch('list', { hostId }, { onOpening, onEvent: ignore });
+      .proxy(notesContract)
+      .watch('state', { hostId, noteId: NOTE }, { onOpening, onEvent: ignore });
     peer.accept();
-    const frame = peer.subscriptions('workspaces.list')[0];
+    const frame = peer.subscriptions(STATE)[0];
     handle.close();
     handle.close();
     expect(peer.socket().received.filter((sent) => sent.t === 'unsub')).toEqual([

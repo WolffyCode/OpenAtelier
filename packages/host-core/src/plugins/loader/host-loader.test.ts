@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { PluginDiagnostic } from '@openatelier/sdk';
 import { Context as CordisContext } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { hostAppInfoOf, hostPathsOf } from '../../app-info.ts';
+import { hostAppInfoOf } from '../../app-info.ts';
 import { HostConfigService } from '../../config/host-config.ts';
 import { RecordingTimers } from '../testing/recording-timers.ts';
 import { HostLoader } from './host-loader.ts';
@@ -29,7 +29,6 @@ function loaderOf(load: () => Promise<unknown>) {
   // 跟正式 host 一样在根上提供第 2 版后台 ctx 的内核成员：加载器替插件声明了它们，缺一个插件就不起
   const home = mkdtempSync(join(tmpdir(), 'oa-loader-'));
   root.provide('app', hostAppInfoOf('1.0.0-alpha'));
-  root.provide('paths', hostPathsOf(home));
   const config = new HostConfigService(root, { home, timers, ownerOf: () => undefined });
   const failures: PluginDiagnostic[] = [];
   const starts: number[] = [];

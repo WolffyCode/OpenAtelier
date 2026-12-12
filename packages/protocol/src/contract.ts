@@ -140,7 +140,7 @@ function assertName(kind: string, name: string): void {
 }
 
 /**
- * 服务名里的插件 id：插件自己的服务写成 `<插件 id>/<短名>`，返回前半；核心和出厂插件的短名（`agents`）返回 undefined。
+ * 服务名里的插件 id：插件自己的服务写成 `<插件 id>/<短名>`，返回前半；核心的老短名（`fs`）返回 undefined。
  * 不检查写法，写法用 {@link isServiceName}。
  */
 export function pluginIdOfService(serviceName: string): string | undefined {
@@ -163,7 +163,7 @@ function isPluginScopedName(name: string): boolean {
 
 /**
  * 是不是服务名的写法：插件和内核的是 `<插件 id>/<短名>`（`alice.req-board/board`、`openatelier.shell/app-update`）；
- * 还没搬走的老短名是小驼峰（`agents`）。短名谁能提供由 host 认，协议只管写法。
+ * 还没搬走的老短名是小驼峰（`fs`）。短名谁能提供由 host 认，协议只管写法。
  */
 export function isServiceName(serviceName: string): boolean {
   if (pluginIdOfService(serviceName) === undefined) {
@@ -221,7 +221,7 @@ export function defineService<
 ): ServiceContract<Name, Methods, Topics> {
   if (!isServiceName(name)) {
     throw new Error(
-      `服务名 ${name} 要写成 <插件 id>/<短名>，短名用短横线写法（比如 openatelier.shell/app-update）；还没搬走的老短名是小驼峰（比如 agents）`,
+      `服务名 ${name} 要写成 <插件 id>/<短名>，短名用短横线写法（比如 openatelier.shell/app-update）；还没搬走的老短名是小驼峰（比如 fs）`,
     );
   }
   if (!contractVersionSchema.safeParse(parts.version).success) {
@@ -244,7 +244,7 @@ export function defineService<
 }
 
 /**
- * 方法或话题在线上的名字：`<服务名>.<名字>`，比如 `agents.create`、`agents.timeline`、
+ * 方法或话题在线上的名字：`<服务名>.<名字>`，比如 `fs.stat`、`openatelier.shell/host.status`、
  * `alice.req-board/board.parse`。
  */
 export function wireName(contract: Pick<ServiceContract, 'name'>, member: string): string {

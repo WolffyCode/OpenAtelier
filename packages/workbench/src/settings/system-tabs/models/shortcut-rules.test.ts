@@ -8,14 +8,14 @@ import {
   overlapsOf,
   type LocatedShortcut,
 } from './shortcut-rules.ts';
-import { pickerGroupOf, SAMPLE_SHORTCUTS, shellGroupOf, treeGroupOf } from './testing.ts';
+import { boardGroupOf, SAMPLE_SHORTCUTS, shellGroupOf, treeGroupOf } from './testing.ts';
 
 const MAC: KeyboardSettings = { platform: 'mac', overrides: {} };
 const S = SAMPLE_SHORTCUTS;
 const shell = shellGroupOf([S.searchSettings, S.newCardRight, S.nextCard, S.toggleFullScreen]);
 const tree = treeGroupOf([S.treeSearch, S.treeArchive]);
-const picker = pickerGroupOf([S.pickerSearch]);
-const groups = [shell, tree, picker];
+const board = boardGroupOf([S.boardSearch]);
+const groups = [shell, tree, board];
 
 function located(id: string) {
   const found = findShortcut(groups, id);
@@ -133,7 +133,7 @@ describe('跟别处撞上时归谁', () => {
     ]);
     expect(overlaps(fullScreen, overrides)).toEqual([
       { kind: 'blocks-inside', key: 'Meta+F', place: 'agent对话树', other: '搜索' },
-      { kind: 'blocks-inside', key: 'Meta+F', place: '文件选择器', other: '搜索' },
+      { kind: 'blocks-inside', key: 'Meta+F', place: '看板', other: '搜索' },
       { kind: 'duplicate', key: 'Meta+F', place: '外壳', other: '在设置里搜索' },
     ]);
   });

@@ -203,6 +203,8 @@ test('卸载演示卡：先展开写清后果，设置和数据默认不勾；�
     const service = settings.card('演示服务');
     await expect(await reveal(service.getByText(/系统插件不能停用、不能卸载/u))).toBeVisible();
     await expect(service.getByRole('button', { name: '卸载…' })).toHaveCount(0);
+    // 点插件往右开详情（target 是 { id }）：没记下一条错误，reveal 一次都没被拒
+    expect(await settings.workbench.errors()).toEqual([]);
     await page.keyboard.press('Escape');
 
     await uninstallFrom(settings, '演示卡');

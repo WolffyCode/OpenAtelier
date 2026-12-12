@@ -73,7 +73,7 @@ describe('系统的设置页签（需求 0048）', () => {
 });
 
 describe('一个插件都没有（需求 0235）', () => {
-  test('设置照样打得开：系统组还是「通用」「外观」「快捷键」「插件」四个，前三个点开都有内容（「插件」的在 settings-plugins-tab.test.tsx）', async () => {
+  test('设置照样打得开：系统组还是「通用」「外观」「快捷键」「插件」四个，前三个点开都有内容（「插件」的在端到端 tests/e2e/settings/plugins-tab.spec.ts）', async () => {
     await renderWithPlugins({ plugins: [] });
     await userEvent.keyboard('{Meta>},{/Meta}');
     await expect.element(settingsPage).toBeVisible();

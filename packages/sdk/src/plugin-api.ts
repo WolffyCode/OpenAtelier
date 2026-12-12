@@ -32,12 +32,6 @@ export interface AppInfo {
   readonly keyboardPlatform: KeyboardPlatform;
 }
 
-/** 后台部分的 `ctx.paths`：核心约定的位置。前端部分没有。 */
-export interface HostPaths {
-  /** 不带目录新建的对话放在它下面，一个对话一个子目录。 */
-  readonly privateWorkspaces: string;
-}
-
 /** `ctx.self`：插件自己是谁。由加载器按清单挂到插件的 fiber 上，插件不能自报。 */
 export interface PluginSelf {
   readonly id: string;
@@ -59,25 +53,15 @@ export interface PluginCaller {
 /**
  * 诊断的种类（协议 2 发布以后只追加）；协议里收的是开放字符串，页面按码选文案、把 `params` 填进去，不认识的码原样显示。
  * 清单的：
- * - `unknown-field`：本机不认识的字段，跳过了（`field`）
- * - `unknown-contribution-kind`：本机不认识的贡献种类，跳过了（`kind`）
- * - `undeclarable-contribution-kind`：这一类由运行时记下，不在源清单里写，跳过了（`kind`）
- * - `contribution-above-api`：用了第 `since` 级才有的贡献种类，`engines.api` 却没提上去（`kind`、`since`）
- * - `unknown-value`：开放集合里本机不认识的值，跳过了（`field`、`value`）
  * - `invalid-manifest`：清单写错了：读不出、用了保留字段、认识的字段或贡献项不合 schema（`field`、`message`）
- * - `format-too-new`：清单格式比软件新，要更新软件（`format`、`supported`）
- * - `format-too-old`：清单格式太老、本机没有转换（`format`）
  * 兼容和身份：
  * - `api-too-new`：要的插件接口级别比本机高，要更新软件（`required`、`available`）
  * - `api-too-old`：构建时的插件接口级别低于本机还认的最老一级，要更新插件（`built`、`minimum`）
- * - `reserved-namespace`：不在出厂清单里，却用了 `openatelier.` 开头的 id（`id`）
  * 起的时候：
  * - `load-failed`：代码 import 失败、模块形状不对（`message`）
  * - `apply-failed`：`apply` 抛错（`message`）
- * - `system-cannot-disable`：`system` 角色的插件写了停用，不生效
  * 登记的：
  * - `undeclared-component`：登记了清单里没声明的组件，被拒了（`type`）
- * - `declared-not-registered`：清单里声明了、起好后没登记的组件（`type`）
  * 插件仓的（需求 0239）：
  * - `crashed-during-trial`：上次 host 崩在这一版试用中（`version`）
  * - `files-tampered`：版本目录里的文件被改过、少了、多了、是符号链接、路径不合规或重名，不加载（`reason`：`file-hash`、
@@ -124,22 +108,12 @@ export interface PluginCaller {
  *   `provided`、`message`）；运行时交了清单里没静态声明的条目时 `reason` 是 `undeclared`
  */
 export const PLUGIN_DIAGNOSTIC_CODES = [
-  'unknown-field',
-  'unknown-contribution-kind',
-  'undeclarable-contribution-kind',
-  'contribution-above-api',
-  'unknown-value',
   'invalid-manifest',
-  'format-too-new',
-  'format-too-old',
   'api-too-new',
   'api-too-old',
-  'reserved-namespace',
   'load-failed',
   'apply-failed',
-  'system-cannot-disable',
   'undeclared-component',
-  'declared-not-registered',
   'crashed-during-trial',
   'files-tampered',
   'bad-signature',

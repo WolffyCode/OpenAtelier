@@ -1,12 +1,19 @@
-import type { ConfigDefinition } from '@openatelier/config';
+import { defineConfig, type ConfigDefinition } from '@openatelier/config';
 import { RemoteError, type ConfigProblem } from '@openatelier/protocol';
-import { generalConfig, hostIdSchema, keybindingsConfig, modelsConfig } from '@openatelier/sdk';
+import { generalConfig, hostIdSchema, keybindingsConfig, z } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
 import { PluginTable } from '../plugins/plugin-table.ts';
 import { ConfigService } from './config-service.ts';
 
 const TOPIC = 'openatelier.shell/config.values';
+// 主机范围的配置分类：内核自己现在没有这种分类（需求 0261 删了模型提供方），测范围用测试自己定义的一个
+const boardConfig = defineConfig({
+  category: 'board',
+  scope: 'host',
+  version: 1,
+  schema: z.object({ notes: z.record(z.string(), z.unknown()).default({}) }),
+});
 const LOCAL_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test/ws', isLocal: true };
 const MOVED_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test:2/ws', isLocal: true };
 const SYNTAX_PROBLEM: ConfigProblem = {
@@ -169,14 +176,14 @@ describe('配置的范围（需求 0245）', () => {
     const { config, peer, open } = await setup();
     peer.accept();
     const hostConfig = config.forHost(TEST_HOST_ID);
-    expect(hostConfig.get(modelsConfig)).toEqual({ providers: {} });
-    open({ providers: { mine: { name: '我的' } } });
-    expect(hostConfig.get(modelsConfig).providers['mine']).toEqual({ name: '我的' });
-    const changes = [{ op: 'remove' as const, path: ['providers', 'mine'] }];
-    const update = hostConfig.update(modelsConfig, changes);
+    expect(hostConfig.get(boardConfig)).toEqual({ notes: {} });
+    open({ notes: { mine: { name: '我的' } } });
+    expect(hostConfig.get(boardConfig).notes['mine']).toEqual({ name: '我的' });
+    const changes = [{ op: 'remove' as const, path: ['notes', 'mine'] }];
+    const update = hostConfig.update(boardConfig, changes);
     await settle();
     const request = peer.reply('openatelier.shell/config.update', { output: {} });
-    expect(request.input).toEqual({ category: 'models', changes });
+    expect(request.input).toEqual({ category: 'board', changes });
     await expect(update).resolves.toBeUndefined();
   });
 
@@ -185,7 +192,7 @@ describe('配置的范围（需求 0245）', () => {
     peer.accept();
     // 插件的 js 拿到的就是这种不分范围的样子
     const deviceFromJs: { get(definition: ConfigDefinition): unknown } = config;
-    expect(() => deviceFromJs.get(modelsConfig)).toThrow('host 范围');
+    expect(() => deviceFromJs.get(boardConfig)).toThrow('host 范围');
     const hostFromJs: { get(definition: ConfigDefinition): unknown } = config.forHost(TEST_HOST_ID);
     expect(() => hostFromJs.get(generalConfig)).toThrow('device 范围');
   });
@@ -194,10 +201,10 @@ describe('配置的范围（需求 0245）', () => {
     const { config, peer, removeEndpoint } = await setup();
     peer.accept();
     const hostConfig = config.forHost(TEST_HOST_ID);
-    expect(hostConfig.get(modelsConfig)).toEqual({ providers: {} });
+    expect(hostConfig.get(boardConfig)).toEqual({ notes: {} });
     await removeEndpoint();
-    expect(() => hostConfig.get(modelsConfig)).toThrow('多主机');
-    await expect(hostConfig.update(modelsConfig, [])).rejects.toThrow('多主机');
+    expect(() => hostConfig.get(boardConfig)).toThrow('多主机');
+    await expect(hostConfig.update(boardConfig, [])).rejects.toThrow('多主机');
   });
 
   test('forHost 只认本机 host：没连上、别的主机都抛', async () => {

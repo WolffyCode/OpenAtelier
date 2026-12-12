@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import {
-  agentsContract,
   clientIdSchema,
   createCancellation,
   defineRpc,
   defineService,
   defineTopic,
+  fsContract,
   z,
   type ServiceContract,
   type ServiceImplementation,
@@ -111,8 +111,8 @@ describe('插件后台半按契约写实现', () => {
     await expect(remote.invoke('add', { by: 'two' })).rejects.toThrow(/expected number/);
   });
 
-  test('sdk 转导出全部契约：插件只依赖 sdk 就能拿到对话服务', () => {
-    expect(agentsContract.name).toBe('agents');
+  test('sdk 转导出全部契约：插件只依赖 sdk 就能拿到文件服务的契约', () => {
+    expect(fsContract.name).toBe('fs');
   });
 
   test('写错入参、出参或者漏了方法时类型检查报错', () => {

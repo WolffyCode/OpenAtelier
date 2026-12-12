@@ -1,11 +1,3 @@
-export * from './agents/agent.ts';
-export * from './agents/background-work.ts';
-export * from './agents/chat-item.ts';
-export * from './agents/subagent.ts';
-export * from './agents/queue.ts';
-export * from './agents/timeline.ts';
-export * from './agents/tool-detail.ts';
-export * from './agents.ts';
 export * from './app-update.ts';
 export * from './config.ts';
 export * from './contract.ts';
@@ -25,4 +17,3 @@ export * from './plugins.ts';
 export * from './release-index.ts';
 export * from './secrets.ts';
 export * from './state.ts';
-export * from './workspaces.ts';

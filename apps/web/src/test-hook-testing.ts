@@ -112,7 +112,6 @@ export async function setUpTestHook(plugins: readonly TestPlugin[] = []) {
     faults: createStorageFaults(),
     databaseName: 'openatelier-test-hook',
     hosts: localHost.hosts,
-    filePicker: runtime.filePicker,
   });
   const hook = globalThis.openatelierTest;
   if (hook === undefined) {

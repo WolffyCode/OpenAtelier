@@ -211,8 +211,6 @@ export const messages = defineMessages({
     canvasRowMore: '改名、换图标、删除',
     closePanel: '关闭',
     moreActions: '更多',
-    rawChatItem: '原样显示：{kind}',
-    rawChatData: '原始数据',
   },
   en: {
     canvasArea: 'Canvas',
@@ -429,7 +427,5 @@ export const messages = defineMessages({
     canvasRowMore: 'Rename, change icon, delete',
     closePanel: 'Close',
     moreActions: 'More',
-    rawChatItem: 'Shown as is: {kind}',
-    rawChatData: 'Raw data',
   },
 });

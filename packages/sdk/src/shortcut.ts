@@ -189,7 +189,7 @@ export const SHELL_SHORTCUT_OWNER = 'shell';
 
 const ID_SEPARATOR = ':';
 
-/** 一条快捷键的完整 id：`<所属>:<名字>`，所属是组件、弹层的类型 id，外壳的是 {@link SHELL_SHORTCUT_OWNER}。 */
+/** 一条快捷键的完整 id：`<所属>:<名字>`，所属是组件的类型 id，外壳的是 {@link SHELL_SHORTCUT_OWNER}。 */
 export function shortcutIdOf(owner: string, localId: string): string {
   return `${owner}${ID_SEPARATOR}${localId}`;
 }
