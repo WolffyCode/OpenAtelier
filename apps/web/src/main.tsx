@@ -28,6 +28,9 @@ import '@openatelier/ui/theme.css';
 import {
   firstCanvasOf,
   captureDocumentFocus,
+  liveKeyboard,
+  liveLocale,
+  LiveWorkbench,
   readPrefs,
   safeModeOf,
   showUiGroupNotice,
@@ -35,6 +38,8 @@ import {
   type SafeModeActions,
   type AppUpdateActions,
   type AppUpdateEntry,
+  type LiveValue,
+  type LiveWorkbenchProps,
 } from '@openatelier/workbench';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -43,14 +48,7 @@ import { colorSchemeOf, followAppearance } from './appearance.ts';
 import { createBrowserClipboard, browserPlatform } from './clipboard.ts';
 import { appMenuCommandsOf, type LocalHostSource } from './desktop-bridge.ts';
 import { keyboardPlatformOf } from './keyboard.ts';
-import {
-  follow,
-  fullScreenKeyboardOf,
-  liveKeyboard,
-  liveLocale,
-  type LiveValue,
-} from './live-settings.ts';
-import { LiveWorkbench, type LiveWorkbenchProps } from './live-workbench.tsx';
+import { follow, fullScreenKeyboardOf } from './live-settings.ts';
 import { registerLocalHost } from './local-host.ts';
 import { followSafeModeHost, followSafeModeMenu, safeModeActionsOf } from './safe-mode-entry.ts';
 import { createPageUiGroup, type PageUiGroup } from './page-ui-group.ts';

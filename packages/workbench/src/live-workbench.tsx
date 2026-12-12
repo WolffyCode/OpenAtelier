@@ -1,5 +1,5 @@
 import type { KeyboardSettings, Locale } from '@openatelier/sdk';
-import { Workbench, type WorkbenchProps } from '@openatelier/workbench';
+import { Workbench, type WorkbenchProps } from './workbench.tsx';
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import type { LiveValue } from './live-settings.ts';
 

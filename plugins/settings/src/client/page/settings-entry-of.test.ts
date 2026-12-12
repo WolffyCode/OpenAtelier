@@ -1,5 +1,12 @@
 // 设置交给内核的入口（需求 0263、0269）：订阅只答应「开没开变了」；从别处装插件时发「装」，再开到它的详情和装的那一步
-import { PLUGIN_MARKET_NOT_CONNECTED, type PluginMarketApi } from '@openatelier/sdk';
+import {
+  hostIdSchema,
+  PLUGIN_MARKET_NOT_CONNECTED,
+  type PluginMarketApi,
+  type PluginMarketMethod,
+  type pluginsContract,
+  type RpcOutput,
+} from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { PLUGIN_DETAIL_KIND, PLUGIN_STEP_KIND } from '../models/plugins.ts';
 import { PLUGINS_TAB_ID } from '../plugins-tab.ts';
@@ -9,8 +16,15 @@ import { SettingsUi } from './settings-ui.ts';
 
 const GENERAL = 'openatelier.settings/general';
 const LEVELS = 'openatelier.settings/levels';
-const LOCAL_HOST = 'host-local';
+const LOCAL_HOST = hostIdSchema.parse('host-local');
 const PLUGIN = 'alice.later';
+
+type MarketMethods = typeof pluginsContract.methods;
+
+// 假插件表只答得了的那几个方法回什么
+const MARKET_OUTPUTS: { readonly [Name in PluginMarketMethod]?: RpcOutput<MarketMethods[Name]> } = {
+  install: { operationId: 'op-1' },
+};
 
 // 连着本机 host 的插件表：发什么都记下，「装」回一个操作号
 function recordingMarket() {
@@ -20,7 +34,11 @@ function recordingMarket() {
     subscribe: () => () => undefined,
     call: (method, input) => {
       calls.push({ method, input });
-      return Promise.resolve({ operationId: 'op-1' });
+      const output = MARKET_OUTPUTS[method];
+      if (output === undefined) {
+        return Promise.reject(new Error(`假插件表答不了 ${method}`));
+      }
+      return Promise.resolve(output);
     },
   };
   return { market, calls };

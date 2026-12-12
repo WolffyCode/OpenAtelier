@@ -1,10 +1,10 @@
-import { createPluginTestApis } from '@openatelier/client-core';
+import { createClientAppInfo, createPluginTestApis } from '@openatelier/client-core';
 import { UI_STEPS, type UiGroup, type UiRole } from '@openatelier/protocol';
-import { testRegistryEntryOf } from '@openatelier/client-core/testing';
+import { TEST_APP, testRegistryEntryOf } from '@openatelier/client-core/testing';
 import {
-  renderTestWorkbench,
+  renderLiveTestWorkbench,
   startTestKernel,
-  type TestWorkbenchView,
+  type LiveTestWorkbenchView,
 } from '@openatelier/workbench/testing';
 import { createMemoryConfig, type MemoryConfig } from '../memory-config.ts';
 import { installTestPlugins, type TestPlugin } from '../test-plugins.ts';
@@ -14,11 +14,16 @@ export interface TestPagePlugin extends TestPlugin {
   readonly uiRole?: UiRole;
 }
 
-/** {@link startTestPage} 的选项：装哪些插件、根上的配置，和画工作台的那几样（语言、键盘、平台能力、动画）。 */
-export interface TestPageOptions extends TestWorkbenchView {
+/**
+ * {@link startTestPage} 的选项：装哪些插件、根上的配置、软件版本，和画工作台的那几样（系统语言、平台能力、动画）。界面语言、改过的
+ * 快捷键跟着配置变，跟页面入口一样。
+ */
+export interface TestPageOptions extends LiveTestWorkbenchView {
   readonly plugins: readonly TestPagePlugin[];
   /** 内核配置门面转给的那一份；不给就是一份空的内存配置。 */
   readonly config?: MemoryConfig;
+  /** 软件的完整版本号（`ctx.app.version`，通道从它取）；不给是测试用的那份。 */
+  readonly appVersion?: string;
 }
 
 /** 起好的测试页面。 */
@@ -63,12 +68,21 @@ export async function startTestPage(options: TestPageOptions): Promise<TestPage>
   const testing = createPluginTestApis();
   const config = options.config ?? createMemoryConfig();
   const uiGroup = uiGroupOf(options.plugins);
+  // 只换版本号，键盘照测试用的那份
+  const app =
+    options.appVersion === undefined
+      ? TEST_APP
+      : createClientAppInfo({
+          version: options.appVersion,
+          keyboardPlatform: TEST_APP.keyboardPlatform,
+        });
   const kernel = await startTestKernel({
     testing,
     config,
     ...(uiGroup === undefined ? {} : { uiGroup }),
+    app,
   });
-  const { container } = await renderTestWorkbench(kernel.runtime, options);
+  const { container } = await renderLiveTestWorkbench(kernel.runtime, config, options);
   await installTestPlugins({ ...kernel.pages, host: kernel.host }, options.plugins);
   const { root } = kernel.options;
   return {

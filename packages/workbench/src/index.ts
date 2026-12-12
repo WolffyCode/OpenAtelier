@@ -1,4 +1,6 @@
 export { Workbench, type WorkbenchProps } from './workbench.tsx';
+export { LiveWorkbench, type LiveWorkbenchProps } from './live-workbench.tsx';
+export { liveKeyboard, liveLocale, liveValue, type LiveValue } from './live-settings.ts';
 export type {
   AppUpdateActions,
   AppUpdateEntry,

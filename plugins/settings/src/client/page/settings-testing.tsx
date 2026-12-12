@@ -278,10 +278,10 @@ export interface RenderedSettings {
   readonly settings: SettingsRuntime;
 }
 
-/** 把设置插件装进测试页面（真的工作台），照 `setup` 起；设置还没打开。 */
-/** 画工作台的那几样（语言、键盘、动画），照 testkit/page 的。 */
+/** 画工作台的那几样（软件版本、系统语言、动画），照 testkit/page 的。 */
 export type SettingsView = Omit<TestPageOptions, 'plugins' | 'config'>;
 
+/** 把设置插件装进测试页面（真的工作台），照 `setup` 起；设置还没打开。 */
 export async function renderSettingsWith(
   setup: SettingsSetup,
   view: SettingsView = {},

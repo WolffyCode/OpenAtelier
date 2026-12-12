@@ -208,8 +208,10 @@ export function createTestComponents(definitions: readonly ComponentDefinition[]
     whenReady: (tabId) => contents.get(tabId)?.ready ?? Promise.resolve(undefined),
     model: (tabId) => {
       const content = contents.get(tabId);
-      const isReady = content?.component !== undefined && content.model !== undefined;
-      return isReady ? { component: content.component, model: content.model } : undefined;
+      if (content?.component === undefined || content.model === undefined) {
+        return undefined;
+      }
+      return { component: content.component, model: content.model };
     },
     definition: (componentId) => byId.get(componentId),
     acceptorsOf: (kind) =>
