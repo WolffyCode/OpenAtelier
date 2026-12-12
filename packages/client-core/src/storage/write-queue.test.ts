@@ -111,7 +111,7 @@ describe('写入队列', () => {
 
   test('写入权编号对不上：队列停下，没写的改动丢掉，通知接管，之后加的也不写', async () => {
     const { hub, scheduler, onEditorLost, queue, storedNames } = setUp();
-    hub.seed({ meta: { activeCanvasId: null, canvasOrder: [], editorEpoch: EPOCH + 1 } });
+    hub.seed({ meta: { editorEpoch: EPOCH + 1 } });
     const saved = vi.fn<() => void>();
     queue.enqueue(canvasBatch('a'));
     queue.afterSaved(saved);
