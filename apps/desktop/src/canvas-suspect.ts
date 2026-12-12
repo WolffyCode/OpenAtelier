@@ -31,3 +31,14 @@ export function suspectActionOf(
   }
   return { kind: 'hand-to-page', shouldReload, hasFallback: shouldReload };
 }
+
+/**
+ * 交给页面重载以后，这一次导航算不算页面开始重载了（复审 R1）：只认主框架、换了文档的导航；子框架的加载、同一个文档里的跳转
+ * 不算，不然兜底计时会被它们误清。
+ */
+export function isPageReloadStart(navigation: {
+  readonly isMainFrame: boolean;
+  readonly isSameDocument: boolean;
+}): boolean {
+  return navigation.isMainFrame && !navigation.isSameDocument;
+}

@@ -62,7 +62,7 @@ import {
   type RunningApp,
 } from './app-update-install.ts';
 import { devIconFile } from './app-icons.ts';
-import { PAGE_RELOAD_FALLBACK_MS, suspectActionOf } from './canvas-suspect.ts';
+import { isPageReloadStart, PAGE_RELOAD_FALLBACK_MS, suspectActionOf } from './canvas-suspect.ts';
 import { FirstFrameWatch } from './first-frame-watch.ts';
 import { appUpdateContextOf, proxyUrlOf } from './app-update-context.ts';
 import { InstallGate } from './install-gate.ts';
@@ -692,14 +692,22 @@ function reportCanvasSuspect(
   });
 }
 
-// 交给页面重载以后的兜底：到时还没看到页面开始重载（页面的脚本没接住），主进程自己重载
+// 交给页面重载以后的兜底：到时还没看到页面开始重载（页面的脚本没接住），主进程自己重载。只认主框架换文档的导航（复审 R1）
 function reloadIfPageDoesNot(window: BrowserWindow): void {
+  const { webContents } = window;
+  const onNavigation = (navigation: { isMainFrame: boolean; isSameDocument: boolean }): void => {
+    if (isPageReloadStart(navigation)) {
+      clearTimeout(timer);
+      webContents.off('did-start-navigation', onNavigation);
+    }
+  };
   const timer = setTimeout(() => {
+    webContents.off('did-start-navigation', onNavigation);
     if (!window.isDestroyed()) {
-      window.webContents.reload();
+      webContents.reload();
     }
   }, PAGE_RELOAD_FALLBACK_MS);
-  window.webContents.once('did-start-loading', () => clearTimeout(timer));
+  webContents.on('did-start-navigation', onNavigation);
 }
 
 // 窗口看得见（没藏、没最小化、页面没被整个遮住）时才计第一帧的 15 秒
