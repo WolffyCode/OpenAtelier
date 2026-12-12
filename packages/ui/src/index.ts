@@ -143,6 +143,7 @@ export {
 } from './shell-services/overlays.ts';
 export {
   settingsEntryContract,
+  closeSettingsIfOpen,
   isSettingsOpenNow,
   subscribeSettingsOpen,
   useIsSettingsOpen,

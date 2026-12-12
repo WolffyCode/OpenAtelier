@@ -41,3 +41,16 @@ test('设置入口晚到：工作台照样画出来、不抛，齿轮开安全�
   await expect.element(page.getByRole('navigation', { name: '设置页签' })).toBeVisible();
   await expect.element(gear).toHaveAttribute('aria-current', 'true');
 });
+
+test('设置入口不在：从浮岛的画布列表切画布照常，不先在关设置那一步抛（0283 复审 R1）', async () => {
+  const { runtime } = await startWithLateSettingsEntry();
+  await renderWorkbench({ runtime });
+  await runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
+  const [first] = runtime.canvasList.getState().canvases.map((canvas) => canvas.id);
+  await page.getByRole('button', { name: '画布列表' }).click();
+  await page
+    .getByRole('dialog', { name: '画布列表' })
+    .getByRole('button', { name: '画布 1' })
+    .click();
+  await expect.poll(() => runtime.canvasList.getState().activeCanvasId).toBe(first);
+});

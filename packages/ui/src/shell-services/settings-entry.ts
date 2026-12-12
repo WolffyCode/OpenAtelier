@@ -71,6 +71,16 @@ export function isSettingsOpenNow(entry: PageFacade<SettingsEntryApi>): boolean 
 }
 
 /**
+ * 设置开着就关上；提供方不在、或者没开就什么都不做，不抛（0283 复审 R1）。切画布、新建画布、开更新面板这些「先回到画布」的操作用：
+ * 设置起不来时画布照常。
+ */
+export function closeSettingsIfOpen(entry: PageFacade<SettingsEntryApi>): void {
+  if (isSettingsOpenNow(entry)) {
+    entry.close();
+  }
+}
+
+/**
  * 订设置面板开没开：提供方不在时不订、不抛，来了、走了都重订一次再通知（不在渲染里读、要自己订的地方用，配 {@link isSettingsOpenNow}）。
  * 回取消的函数。
  */

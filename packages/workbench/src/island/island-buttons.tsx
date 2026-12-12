@@ -7,6 +7,7 @@ import {
   withShortcutLabel,
   useShellShortcutLabel,
   SHELL_ICON,
+  closeSettingsIfOpen,
   settingsEntryContract,
   useIsSettingsOpen,
   useSettingsEntryBadge,
@@ -89,7 +90,7 @@ export function IslandBackButton(): ReactNode {
       className={joinClassNames(styles.item, styles.canvasButton)}
       aria-label={label}
       title={withShortcutLabel(label, ESCAPE_LABEL)}
-      onClick={() => settings.close()}
+      onClick={() => closeSettingsIfOpen(settings)}
     >
       <Icon name={BACK_ICON} size={ICON_SIZE} variant={SHELL_ICON} />
       {active === undefined ? (
