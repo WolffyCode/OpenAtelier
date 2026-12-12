@@ -3,7 +3,6 @@ import {
   AppearanceRuntimeService,
   AppUpdateService,
   ConfigService,
-  ConversationsService,
   createClientAppInfo,
   createClientRoot,
   createWebSocketConnector,
@@ -79,7 +78,7 @@ function afterDelay(delayMs: number, callback: () => void): () => void {
   return () => clearTimeout(timer);
 }
 
-// 页面上的 ctx.hosts、ctx.config、ctx.state、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
+// 页面上的 ctx.hosts、ctx.config、ctx.state。地址由入口登记：Mac 客户端从 preload，
 // 开发页面从 pnpm dev:web，测试构建从测试钩子。插件不编进页面：按本机 host 的注册表登记，触发了才从同源地址取前端部分
 // （需求 0242、0250），插件要的登记表由工作台建好以后它们才 apply
 function startHosts(
@@ -90,7 +89,6 @@ function startHosts(
   readonly hosts: HostsService;
   readonly config: ConfigService;
   readonly state: StateService;
-  readonly conversations: ConversationsService;
   readonly pages: PageActivator;
 } {
   const hosts = new HostsService(root, {
@@ -108,10 +106,6 @@ function startHosts(
   const config = new ConfigService(root, { hosts, cache: createConfigCache(), pluginTable });
   // 归属跟配置共用同一张身份表：模型里的调用按登记组件的插件算
   const state = new StateService(root, { hosts, pluginTable, cache: createStateCache() });
-  const conversations = new ConversationsService(root, {
-    hosts,
-    randomUUID: () => crypto.randomUUID(),
-  });
   const { activator: pages } = startPagePlugins(root, {
     pluginTable,
     importModule: (url) => import(/* @vite-ignore */ url),
@@ -126,7 +120,7 @@ function startHosts(
     builtIn: plugins.builtIn,
     isUserGesture: plugins.isUserGesture,
   });
-  return { hosts, config, state, conversations, pages };
+  return { hosts, config, state, pages };
 }
 
 function logToConsole(root: ClientRoot): void {
@@ -261,7 +255,6 @@ async function start(): Promise<void> {
       faults: testing.faults,
       databaseName: WORKBENCH_DATABASE,
       hosts,
-      filePicker: runtime.filePicker,
     });
   }
   installFullScreen(root, fullScreen.keyboard);

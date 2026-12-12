@@ -31,7 +31,7 @@ export interface TestPluginSpec {
   readonly id: string;
   readonly kind?: PluginKind;
   /**
-   * 第 2 版 ctx 里没有、只有内核测试摸的登记表（chatRenderers、overlays、settingsTabs、open 等）：测试工具把 `apply` 包进
+   * 第 2 版 ctx 里没有、只有内核测试摸的登记表（settingsTabs、open 等）：测试工具把 `apply` 包进
    * `ctx.inject` 拿（需求 0252 出入）。第 2 版的成员由加载器替插件声明，不用写。
    */
   readonly inject?: readonly string[];

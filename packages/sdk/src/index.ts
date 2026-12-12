@@ -15,25 +15,6 @@ export {
   type CardTypeDefinition,
 } from './card-type.ts';
 export {
-  CHAT_DATA_VERSION,
-  chatItemSubject,
-  COMPOSER_SLOTS,
-  defineChatRenderer,
-  defineComposerControl,
-  pendingRequestSubject,
-  type ChatRenderScope,
-  type ChatRenderScopeOptions,
-  type ChatRenderSubject,
-  type ChatRendererDefinition,
-  type ChatRendererMatch,
-  type ChatRendererRegistry,
-  type ChatRendererSpec,
-  type ChatSessionInfo,
-  type ComposerControlDefinition,
-  type ComposerControlSpec,
-  type ComposerSlot,
-} from './chat-renderers.ts';
-export {
   defineComponent,
   type CommandInvocation,
   type ComponentDefinition,
@@ -66,45 +47,11 @@ export {
   generalConfig,
   keybindingsConfig,
   keyboardSettingsOf,
-  modelProvidersOf,
-  modelsConfig,
   STARTUP_CANVASES,
   type AppearanceValues,
-  type ModelProvider,
-  type ModelProviders,
   type StartupCanvas,
 } from './config-categories.ts';
 export type { ConfigStore, HostConfigStore, ScopedConfigStore } from './config.ts';
-export { AGENT_SCENE } from './conversations.ts';
-export type {
-  AgentListLease,
-  AgentListOptions,
-  AgentListView,
-  Conversation,
-  ConversationDraft,
-  ConversationItem,
-  ConversationKey,
-  ConversationLease,
-  ConversationPhase,
-  ConversationSync,
-  ConversationWindow,
-  LocalUserMessage,
-  NewDraftInput,
-  RewindTarget,
-  SendResult,
-  SharedConversations,
-  SubagentTimeline,
-  SubagentTimelineLease,
-} from './conversations.ts';
-export {
-  pickOptionsSchema,
-  pickResultSchema,
-  type FilePicker,
-  type FilePickerService,
-  type PickMode,
-  type PickOptions,
-  type PickResult,
-} from './file-picker.ts';
 export { GRID_ROWS, MIN_CARD_SIZE, type GridSize } from './grid.ts';
 export type {
   CallOptions,
@@ -154,12 +101,6 @@ export {
   type OpenService,
   type OpensDeclaration,
 } from './open.ts';
-export {
-  defineOverlay,
-  type OverlayDefinition,
-  type OverlayService,
-  type OverlaySpec,
-} from './overlays.ts';
 export type { PlatformCapabilities } from './platform.ts';
 export {
   isPluginDiagnosticCode,
@@ -167,7 +108,6 @@ export {
   PLUGIN_MAX_FAILURES,
   PLUGIN_API_LEVELS,
   type AppInfo,
-  type HostPaths,
   type PluginDiagnostic,
   type PluginDiagnosticCode,
   type PluginCaller,
@@ -245,25 +185,7 @@ export {
   type TopicSink,
   type TopicSubscription,
 } from './remote.ts';
-export { shortPathOf, type PathBases } from './short-path.ts';
 export { APP_SHARED_MODULES, SHARED_MODULES, type SharedModuleName } from './shared-modules.ts';
-export {
-  checkEntryName,
-  copyName,
-  spareName,
-  stemLength,
-  type EntryNameCheck,
-  type Naming,
-} from './file-names.ts';
-export {
-  pasteModeOf,
-  pasteStepOf,
-  type ClipboardMode,
-  type FileItem,
-  type PasteMode,
-  type PasteStep,
-  type PasteTarget,
-} from './file-paste.ts';
 export { relativeTimeOf, type RelativeTime } from './relative-time.ts';
 export type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 export {

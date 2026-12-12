@@ -185,7 +185,7 @@ const PLATFORMS: readonly KeyboardPlatform[] = ['mac', 'other'];
  * （`Mod+K` 和 `Meta+K` 在 Mac 上是同一个键）。组件和弹层都用它。
  * @throws 有一条不合时
  */
-export function assertShortcutContributions<State, Specs extends CommandSpecs>(
+function assertShortcutContributions<State, Specs extends CommandSpecs>(
   shortcuts: readonly ShortcutContribution<Specs>[],
   model: ModelDefinition<State, Specs>,
 ): void {

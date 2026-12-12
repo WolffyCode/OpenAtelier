@@ -20,7 +20,7 @@ import type {
   RuntimeOf,
 } from './extensions.ts';
 import type { CallOptions, TopicListener, WithHost } from './hosts.ts';
-import type { AppInfo, HostPaths, PluginSelf } from './plugin-api.ts';
+import type { AppInfo, PluginSelf } from './plugin-api.ts';
 import type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 import type { ServiceImplementation } from './remote.ts';
 import type { SecretsApi } from './secrets.ts';
@@ -142,5 +142,4 @@ export interface HostPluginContext extends PluginContextBase {
   /** 这台 host 上的配置：主机范围的、窗口范围的都收（需求 0245）。 */
   readonly config: HostConfigStore;
   readonly secrets: SecretsApi;
-  readonly paths: HostPaths;
 }

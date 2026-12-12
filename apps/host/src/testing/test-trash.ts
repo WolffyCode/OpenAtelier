@@ -1,4 +1,4 @@
-// 测试起的 host（进程入口 example-host.ts、fake-agents-host.ts，进程内 startExampleHostInProcess）移进废纸篓的东西，一律移进
+// 测试起的 host（进程入口 example-host.ts，进程内 startExampleHostInProcess）移进废纸篓的东西，一律移进
 // 数据目录旁边的「废纸篓」目录，不碰主人的废纸篓（设计第 10.1 节）
 import { randomUUID } from 'node:crypto';
 import { cp, mkdir, readdir, rename, rm } from 'node:fs/promises';

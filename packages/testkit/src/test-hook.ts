@@ -12,7 +12,6 @@ import type {
 } from '@openatelier/client-core';
 import type {
   CardId,
-  FilePicker,
   HostConnectionInfo,
   HostEndpoint,
   SharedModuleName,
@@ -49,17 +48,6 @@ export interface TestHostsHook {
   add(endpoint: HostEndpoint): void;
   /** 所有连接此刻的样子。 */
   list(): HostConnectionInfo[];
-}
-
-/** 测试钩子里管插件弹层的那几样：没有界面也能驱动开着的弹层（需求 0035）。 */
-export interface TestOverlaysHook {
-  /** 开着的弹层：弹层 id 和它模型的状态；没有开着的、或者模型还在建时是 `undefined`。 */
-  current(): { readonly id: string; readonly state: unknown } | undefined;
-  /**
-   * 按名字调开着的弹层的模型命令；输入由命令的 schema 校验。
-   * @throws（Promise 失败）没有开着的弹层、命令失败时
-   */
-  dispatch(command: string, input: unknown): Promise<unknown>;
 }
 
 /**
@@ -103,9 +91,6 @@ export interface TestHook {
   warnings(): string[];
   readonly storage: TestStorageHook;
   readonly hosts: TestHostsHook;
-  readonly overlays: TestOverlaysHook;
-  /** 起文件选择器，跟别的插件调 `ctx.filePicker.pick` 走同一条路；用 `overlays` 驱动它。 */
-  readonly filePicker: FilePicker;
   /**
    * 页面自己的代码 import 到的共享模块，按模块名（需求 0237）：端到端拿它跟运行时经 import map import 的比，看插件拿到的是不是
    * 页面这一份。

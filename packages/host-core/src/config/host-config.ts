@@ -16,7 +16,6 @@ import {
   type PluginCaller,
   generalConfig,
   keybindingsConfig,
-  modelsConfig,
   type HostConfigStore,
 } from '@openatelier/sdk';
 import { Service, type Context, type Fiber, type Logger } from 'cordis';
@@ -48,12 +47,7 @@ export interface HostConfigOptions {
 }
 
 // 核心分类由 SDK 声明；插件分类由加载器按插件运行条件动态登记。
-const CONFIGS: readonly ConfigDefinition[] = [
-  generalConfig,
-  keybindingsConfig,
-  modelsConfig,
-  appearanceConfig,
-];
+const CONFIGS: readonly ConfigDefinition[] = [generalConfig, keybindingsConfig, appearanceConfig];
 const CONFIG_DIRECTORY_NAME = 'config';
 const SCHEMAS_DIRECTORY_NAME = 'schemas';
 const PRIVATE_DIRECTORY_MODE = 0o700;

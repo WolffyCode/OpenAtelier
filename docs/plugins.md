@@ -55,7 +55,7 @@ plugins/<名字>/                  名字是插件 id 中点后面的部分
 
 扫描时跳过不含任何仓库文件（已跟踪或没被忽略的新文件）的目录，其余目录仍按插件检查，没有第 2 版清单照常报错。
 
-**卸载了的插件**放在仓库根的 `uninstalled-plugins/`（需求 0253）：第 1 版的 6 个插件和只属于它们的测试，加上等设置的扩展机制、K11 重写的设置页签旧测试，代码原样留作参考，不维护、不保证能编过，不在 pnpm 工作区里，各项检查、测试、打包、开发 host 都不碰它。重做某个插件时从那里取，照第 2 版写进 `plugins/<名字>/`，取完删掉那边的目录；细则见目录里的 README。
+**卸载了的插件**放在仓库根的 `uninstalled-plugins/`（需求 0253）：第 1 版的 6 个插件和只属于它们的测试，加上等设置的扩展机制重写的设置页签旧测试，还有从真实代码里挪出来、只为它们存在的壳子代码（`related-src/`，需求 0261），代码原样留作参考，不维护、不保证能编过，不在 pnpm 工作区里，各项检查、测试、打包、开发 host 都不碰它。重做某个插件时从那里取，照第 2 版写进 `plugins/<名字>/`，取完删掉那边的目录；细则见目录里的 README。
 
 源码检查不执行插件：通过词法扫描排除注释，字符串中的示例代码不算能力访问。动态拼接、别名传播、从 navigator 解构属性仍需自查，不把静态检查当隔离机制。词法扫描依赖 `typescript/unstable/ast`，升级 TypeScript 时要复验源码扫描测试。
 
@@ -94,30 +94,22 @@ pnpm install
 
 ## 能注册到哪些位置
 
-| 位置                             | 怎么注册                                                                                                                                                                                      | 例子                                                                |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| 组件：一张卡里的内容             | `ctx.components.register(defineComponent(…))`                                                                                                                                                 | `plugins/demo-card`、`tests/fixtures/plugins/test-cards`            |
-| 「新增卡片」宫格里的一格         | `ctx.cardTypes.register(defineCardType(…))`                                                                                                                                                   | `plugins/demo-card`                                                 |
-| 快捷键                           | 写在组件、弹层的 `shortcuts` 里；自动出现在设置的「快捷键」里，用户能改                                                                                                                       | `tests/fixtures/plugins/test-cards`                                 |
-| 在画布上哪都能按的快捷键         | `ctx.shortcuts.register({ id, title, keys, run })`，列在设置「快捷键」的外壳那一组，跟外壳的键一起查冲突                                                                                      | —                                                                   |
-| 页签右键菜单的中间那段           | 写在组件的 `menus` 里，规矩见下面「右键菜单」                                                                                                                                                 | `tests/fixtures/plugins/test-cards`                                 |
-| 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，模型的命令里调画布 ctx 的 `ctx.open.request`                                                                                                                | `tests/fixtures/plugins/test-cards`                                 |
-| 盖在整个窗口上的弹层             | `ctx.overlays.register(defineOverlay(…))`                                                                                                                                                     | —                                                                   |
-| 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`                                                                                                                                           | `tests/fixtures/plugins/test-cards`                                 |
-| 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                                                                                                     | `tests/fixtures/plugins/test-cards`                                 |
-| 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                                                                                                                                                | —                                                                   |
-| 后台服务                         | 后台部分 `ctx.services.provide(契约, 实现)`；服务名写成 `<插件 id>/<名字>`，名字用短横线写法，契约要写版本（`大.小`）、放在 `src/shared/`，清单 `provides.services` 里声明，见下面「服务」    | `plugins/demo-service`、`tests/fixtures/plugins/demo-backend`       |
-| 往别人开的口子里插一条           | 清单 `contributes.extensions` 写静态部分，`apply` 里 `ctx.extensions.contribute(口子, 条目)` 交运行时部分，见下面「扩展点」                                                                   | `plugins/demo-card`、`tests/fixtures/plugins/greeter-takes`         |
-| 插件自己的状态                   | 在 `shared/` 导出 `states`（`defineState` 造的声明的数组）；模型用画布 ctx 的 `ctx.state`，后台部分用状态服务 `openatelier.shell/state`                                                       | `tests/fixtures/plugins/demo-backend`                               |
-| 主题                             | `ctx.themes.register(defineTheme(…))`，每套一种明暗，颜色令牌要给全（`OPTIONAL_THEME_COLOR_NAMES` 里的可以不给，用同一种明暗的内置主题那一份）；`appearance.json` 的 `theme` 写它的 id 就用上 | 外壳的两套内置主题（`packages/client-core/src/appearance/themes/`） |
+| 位置                           | 怎么注册                                                                                                                                                                                      | 例子                                                                |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 组件：一张卡里的内容           | `ctx.components.register(defineComponent(…))`                                                                                                                                                 | `plugins/demo-card`、`tests/fixtures/plugins/test-cards`            |
+| 「新增卡片」宫格里的一格       | `ctx.cardTypes.register(defineCardType(…))`                                                                                                                                                   | `plugins/demo-card`                                                 |
+| 快捷键                         | 写在组件的 `shortcuts` 里；自动出现在设置的「快捷键」里，用户能改                                                                                                                             | `tests/fixtures/plugins/test-cards`                                 |
+| 在画布上哪都能按的快捷键       | `ctx.shortcuts.register({ id, title, keys, run })`，列在设置「快捷键」的外壳那一组，跟外壳的键一起查冲突                                                                                      | —                                                                   |
+| 页签右键菜单的中间那段         | 写在组件的 `menus` 里，规矩见下面「右键菜单」                                                                                                                                                 | `tests/fixtures/plugins/test-cards`                                 |
+| 点一项打开别的东西，或者接住它 | 写在组件的 `opens`、`accepts` 里，模型的命令里调画布 ctx 的 `ctx.open.request`                                                                                                                | `tests/fixtures/plugins/test-cards`                                 |
+| 后台服务                       | 后台部分 `ctx.services.provide(契约, 实现)`；服务名写成 `<插件 id>/<名字>`，名字用短横线写法，契约要写版本（`大.小`）、放在 `src/shared/`，清单 `provides.services` 里声明，见下面「服务」    | `plugins/demo-service`、`tests/fixtures/plugins/demo-backend`       |
+| 往别人开的口子里插一条         | 清单 `contributes.extensions` 写静态部分，`apply` 里 `ctx.extensions.contribute(口子, 条目)` 交运行时部分，见下面「扩展点」                                                                   | `plugins/demo-card`、`tests/fixtures/plugins/greeter-takes`         |
+| 插件自己的状态                 | 在 `shared/` 导出 `states`（`defineState` 造的声明的数组）；模型用画布 ctx 的 `ctx.state`，后台部分用状态服务 `openatelier.shell/state`                                                       | `tests/fixtures/plugins/demo-backend`                               |
+| 主题                           | `ctx.themes.register(defineTheme(…))`，每套一种明暗，颜色令牌要给全（`OPTIONAL_THEME_COLOR_NAMES` 里的可以不给，用同一种明暗的内置主题那一份）；`appearance.json` 的 `theme` 写它的 id 就用上 | 外壳的两套内置主题（`packages/client-core/src/appearance/themes/`） |
 
-弹层（`ctx.overlays`）、对话的渲染器和输入区控件（`ctx.chatRenderers`）、文件选择器（`ctx.filePicker`）、主题（`ctx.themes`）、画布上哪都能按的快捷键（`ctx.shortcuts`）这几张登记表还在页面上，内核和内核的测试插件在用，第 2 版插件的 ctx 上没有它们：去留等对话壳子、设置的扩展机制定了再定，到时候开成口子或者撤掉（需求 0252「留到以后」）。插件也还不能往设置里加页签。
+主题（`ctx.themes`）、画布上哪都能按的快捷键（`ctx.shortcuts`）这两张登记表还在页面上，内核和内核的测试插件在用，第 2 版插件的 ctx 上没有它们：去留等设置的扩展机制定了再定，到时候开成口子或者撤掉（需求 0252「留到以后」）。第 1 版的弹层（`ctx.overlays`）、对话的渲染器和输入区控件（`ctx.chatRenderers`）、文件选择器（`ctx.filePicker`）只有卸载了的插件在用，已经挪出真实代码（需求 0261）：对话壳子、文件选择器按新机制重做时，照设计改走扩展点和服务。插件也还不能往设置里加页签。
 
-**打开场景**（`opens` 的键、`accepts` 里的项、`ctx.open.request` 的 `kind`）跟组件类型一样写成 `<插件 id>/<名字>`。只在自己插件里发、自己接的场景归插件自己（目录树的 `openatelier.files/file`）；几个插件之间都要发、要接的，由 `sdk` 在核心保留的 `openatelier.core/` 下定义，发的和接的都从 `sdk` 拿，谁也不认得谁：
-
-| 场景                                      | `target`                                 | 谁发、谁接                                                                                                                          |
-| ----------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENT_SCENE`（`openatelier.core/agent`） | `ConversationKey`：`{ hostId, agentId }` | agent对话树打开对话、agent对话框分叉时发；agent对话框接（需求 0119）；这两个插件卸载了，按新实现重做之前没人发、没人接（需求 0253） |
+**打开场景**（`opens` 的键、`accepts` 里的项、`ctx.open.request` 的 `kind`）跟组件类型一样写成 `<插件 id>/<名字>`。只在自己插件里发、自己接的场景归插件自己（比如目录树的 `openatelier.files/file`）；几个插件之间都要发、要接的，由 `sdk` 在核心保留的 `openatelier.core/` 下定义，发的和接的都从 `sdk` 拿，谁也不认得谁。现在没有这样的场景：第 1 版的「打开一个对话」随对话插件卸载，在需求 0261 删了，重做对话时再定。
 
 不能拿别的插件的组件类型当场景：拆开或换掉那个插件，发的一方就接不住了。
 
@@ -339,7 +331,7 @@ host 起来时先整理插件仓（清孤儿、移除总清单里撤下的系统
 
 ### 测试里
 
-- 页面这边：`@openatelier/testkit` 的 `installTestPlugins`、`createTestChatRenderers().install` 让假本机 host 的注册表里多一条，加载器照常按地址取（测试的 import 查表）、起名、挂身份。
+- 页面这边：`@openatelier/testkit` 的 `installTestPlugins` 让假本机 host 的注册表里多一条，加载器照常按地址取（测试的 import 查表）、起名、挂身份。
 - host 这边：testkit 的 `placePluginFixture`、`startHostWithPlugins` 把夹具用 `packPluginFixture` 现打成包、直接放进插件仓（不签名的记成本地导入）；要签名的系统、官方插件写 `isSigned`，用 testkit `test-signing.ts` 里这个测试进程唯一的那把测试钥匙签、记成市场来的，host 经 `testTrustEnvironmentOf` 认它。要经 host 真的装、更新，用 testkit 的 `startPluginMarket` 起假插件市场，host 起的时候带上它（`startHostWithPlugins` 的 `market`）。只测协议、不测插件的测试入口用 `@openatelier/host-core/test-services` 的 `testOnlyServices` 把服务直接挂在 host 上。
 
 ## 第 2 版：插件包和打包命令

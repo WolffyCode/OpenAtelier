@@ -8,14 +8,14 @@ import {
   overlapsOf,
   type LocatedShortcut,
 } from './shortcut-rules.ts';
-import { pickerGroupOf, SAMPLE_SHORTCUTS, shellGroupOf, treeGroupOf } from './testing.ts';
+import { boardGroupOf, SAMPLE_SHORTCUTS, shellGroupOf, treeGroupOf } from './testing.ts';
 
 const MAC: KeyboardSettings = { platform: 'mac', overrides: {} };
 const S = SAMPLE_SHORTCUTS;
 const shell = shellGroupOf([S.searchSettings, S.newCardRight, S.nextCard, S.toggleFullScreen]);
 const tree = treeGroupOf([S.treeSearch, S.treeArchive]);
-const picker = pickerGroupOf([S.pickerSearch]);
-const groups = [shell, tree, picker];
+const board = boardGroupOf([S.boardSearch]);
+const groups = [shell, tree, board];
 
 function located(id: string) {
   const found = findShortcut(groups, id);

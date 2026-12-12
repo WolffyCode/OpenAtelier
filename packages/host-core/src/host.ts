@@ -5,7 +5,7 @@ import { PLUGIN_API_LEVELS, type AppInfo, type PluginCaller } from '@openatelier
 import type { Fiber, Logger } from 'cordis';
 import type { KernelServiceTable, TestServices } from './testing/test-services.ts';
 import { Context } from 'cordis';
-import { hostAppInfoOf, hostPathsOf } from './app-info.ts';
+import { hostAppInfoOf } from './app-info.ts';
 import { provideConfigService } from './config/config-service.ts';
 import { HostConfigService } from './config/host-config.ts';
 import { HostServer, type ServerContext } from './connection/host-server.ts';
@@ -289,7 +289,6 @@ async function createCoreServices(parts: CoreServiceParts): Promise<CoreServices
   const config = new HostConfigService(root, { home, timers, ownerOf });
   const state = new HostStateService(root, { home, ownerOf });
   root.provide('app', app);
-  root.provide('paths', hostPathsOf(home));
   await config.start();
   const secrets = new SecretStore({ home, logger: root.logger('secrets') });
   await secrets.start();
@@ -371,7 +370,7 @@ async function provideCoreServices(
 }
 
 /**
- * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、配置 `ctx.config`、状态 `ctx.state`、`ctx.app`、`ctx.paths`、服务表
+ * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、配置 `ctx.config`、状态 `ctx.state`、`ctx.app`、服务表
  * 和内置的 `host`、`fs`、`config`、`state`、`plugins` 服务、WebSocket 服务。
  * 还没起插件、没监听。
  * @throws 数据目录建不了、`hostId` 文件坏了、凭据文件写不了、软件版本号不合格式时

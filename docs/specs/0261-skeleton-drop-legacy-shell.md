@@ -1,6 +1,6 @@
 # 0261 插件骨架：旧插件在壳子里的残留清出真实代码
 
-> **状态：** 待确认
+> **状态：** 进行中
 > **分支：** `chore/skeleton-drop-legacy-shell`（从集成分支 `next/plugin-skeleton` 拉）
 
 ## 背景
@@ -25,7 +25,7 @@
 
 ## 清单
 
-### A. 挪进 `uninstalled-plugins/`（共 65 个文件、10172 行，其中测试 18 个）
+### A. 挪进 `uninstalled-plugins/`（共 66 个文件、10188 行，其中测试 18 个）
 
 | #   | 原路径                                                                                                                                                                                                                                                                                                                                                                     | 是什么                                                               | 核的结果（真实代码里的使用者）                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -41,6 +41,9 @@
 | A10 | `packages/testkit/src/headless-client.ts`（连 `headless-client.test.ts`、`node/headless-client.test.ts`）                                                                                                                                                                                                                                                                  | 没有界面的客户端：`ctx.hosts` 加 `ctx.conversations`                 | 核 `startHeadlessClient\|testkit/headless`：只有假对话 host 一族（一起挪）和它自己的测试；`package.json` 的 `./headless` 出口一起删。审计原建议「只留 `ctx.hosts`」，可去掉对话以后没有使用者，整个挪，见出入 1                                                                                                                                                                                                                                                                                        |
 | A11 | `packages/testkit/src/node/` 下 `fake-agent.ts`、`fake-agents-control.ts`、`fake-agents-host.ts`（连测试）、`fake-agents-services.ts`、`fake-agents-store.ts`；`apps/host/src/testing/fake-agents-host.ts`；`tests/e2e/fake-agents-host.spec.ts`                                                                                                                           | 假对话 host 一族：内存里的假 `agents`、`workspaces` 服务             | 核 `fakeAgent\|startFakeAgentsHost\|fakeAgentsServices\|FAKE_SERVICES\|fakeAgentsControlContract`：只有 testkit `node/index.ts:1`～`:15`（删）、它自己的自测和端到端。`knip.jsonc` 里 apps/host 的那条入口、`apps/host/src/testing/test-trash.ts:1` 的注释跟着改。**推翻 0251**，见出入 1                                                                                                                                                                                                              |
 | A12 | `tests/fixtures/plugins/test-cards/` 下 `src/client/renderers.ts`、`src/client/views/renderers.tsx`、`i18n/renderers.ts`、`src/client/renderers.test.tsx`                                                                                                                                                                                                                  | 夹具里的第三方渲染器                                                 | 只有夹具 `index.ts:1`、`:15`～`:17` 用：`KERNEL_REGISTRIES` 只剩 `'open'`，不再调 `registerRenderers`；`plugin.json` 的说明去掉「渲染器」。组件、卡片种类测的是画布本身，留着                                                                                                                                                                                                                                                                                                                          |
+| A13 | `packages/ui/src/messages.ts`                                                                                                                                                                                                                                                                                                                                              | ui 自己的文案：渲染器出错、复制按钮                                  | B1 改完 knip 报它没人用：只有 A4、A5 挪走的 `chat-slots.tsx`、`markdown.tsx` 用                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+改完 B1 再跑 knip 又报出三处，跟着收：sdk `component.ts` 的 `assertShortcutContributions` 只剩本文件用（以前弹层也调），改成不导出；testkit `test-model.ts` 的 `provideTestServices` 只剩 `createTestModel` 一处用（以前 A8 也调），并回调用方；test-cards 夹具的 `@openatelier/testkit`、`react-dom`、`@types/react-dom` 三个开发依赖只有挪走的渲染器测试用，删掉。
 
 ### B. 门禁和目录规矩
 
@@ -93,16 +96,22 @@
 - `fs` 契约：workbench 的连线面板、设置的插件模型在用；`fsIconSizeSchema`、`fsSortSchema` 是契约的一部分，单独导出没人用，不在这份里收。
 - 演示插件（`plugins/demo-card`、`plugins/demo-service`）和测试夹具：全仓核过，不用 A～C 的任何一项；test-cards 只去掉渲染器那一块（A12）。
 - ui 的 `useShortcut`、`useShortcutLabel`、`useShortcutLabeler`、`StandaloneShortcutScope`、`useLocale`、`SettingsLinkRow`、`SettingsSection`：knip（B1）也报了，但它们是组件快捷键、多语言、设置界面件这几套通用机制的一部分（`ComponentDefinition.shortcuts` 还在第 2 版里），不是旧插件专属，见出入 4。
-- ui 的 `@codemirror/merge`、`@codemirror/state`、`@codemirror/view`（审计 R-12）：搭骨架时给编辑器预留、一直没用上，不是旧插件带进来的，见出入 4。
-- 主题里 `code-*`、`diff-*`、`chart-*` 这些令牌（审计 O-6）：是插件能用的主题契约，设置外观页也用 `syntax-*`。
-- `OPENATELIER_SAFE_MODE`（审计 L11）：第 1 版的安全模式开关，不是只为旧插件，不在这份里定。
+- ui 的 `@codemirror/merge`、`@codemirror/state`、`@codemirror/view`（审计 R-12）：搭骨架时给编辑器预留、一直没用上，不是旧插件带进来的，留给 0262。
+- 主题里 `code-*`、`diff-*`、`chart-*` 这些令牌（审计 O-6）：是插件能用的主题契约，设置外观页也用 `syntax-*`；挪完以后还有没有人用，留给 0262。
+- `OPENATELIER_SAFE_MODE`（审计 L11）：第 1 版的安全模式开关，不是只为旧插件，留给 0262。
 
-## 出入（要主对话定）
+## 出入（主对话 2026-12-11 认可）
 
-1. **testkit 的假对话 host 一族、无界面客户端、假文件服务整个挪走，推翻 0251「按通用的测试工具留着」。** 核过，它们的使用者只有自己的自测；无界面客户端去掉对话以后也没有使用者，审计「只留 `ctx.hosts`」那样做就是留一个没人用的帮手。重做文件、对话插件时从 `related-src/` 取回。
+1. **testkit 的假对话 host 一族、无界面客户端、假文件服务整个挪走，这份推翻 0251「按通用的测试工具留着」那一句。** 核过，它们的使用者只有自己的自测；无界面客户端去掉对话以后也没有使用者，审计「只留 `ctx.hosts`」那样做就是留一个没人用的帮手。以后对话、文件按新机制重做要用，从 `related-src/` 拿回来。
 2. **`knip --include-entry-exports` 不放进门禁。** 在基点上（旧配置）一加它就报 246 条，大半不是旧插件的：每个插件、夹具入口的 `apply`、脚本里给测试用的导出、protocol 里契约的子 schema（`appReleaseSchema` 这类公开的形状）。放进门禁就要在这份里顺带把这些全处理掉，超出范围。这份只把 O-1 的根因修了（不再把 `uninstalled-plugins/` 当使用方），`--include-entry-exports` 在这份里当盘点工具用一次：改完以后再跑，A、C 两节的名字一个都不剩，结果写进验收记录。要不要当成偶尔跑的检查，留到以后。
-3. **sdk 里的 `chat-renderers.ts`、`overlays.ts`、`file-picker.ts`、`conversations.ts`、`file-names.ts`、`file-paste.ts`、`short-path.ts` 删，不挪。** 主对话定的「sdk、protocol 里只有旧插件在用的契约和类型直接删」我按 sdk 整包都算公开接口来读；审计甲对 L1、L2、L8 写的是「挪」。旧插件 import 的那份在 git 历史里。
-4. **knip 报了、但不算旧插件残留的，不动**（「不动的」那一节第 5、6 条）。要一起收的话告诉我。
+3. **sdk 里的 `chat-renderers.ts`、`overlays.ts`、`file-picker.ts`、`conversations.ts`、`file-names.ts`、`file-paste.ts`、`short-path.ts` 删，不挪。** 它们是第 1 版的公开接口；审计甲对 L1、L2、L8 写的是「挪」。client-core、ui、workbench、testkit 里对应的实现照常挪进 `related-src/` 当参考，那里的代码不参与编译，引用到已删的 sdk 类型也没关系，README 写明。
+4. **knip 报了、但不算旧插件残留的，不动**（「不动的」那一节第 5～8 条）。
+
+## 留给 0262（插件机制整理）
+
+- ui 预留的 `@codemirror/merge`、`@codemirror/state`、`@codemirror/view`：没用上的依赖（审计乙 R-12）。
+- `code-*`、`diff-*`、`chart-*` 主题令牌：这份挪完以后再看还有没有人用（审计乙 O-6）。
+- `OPENATELIER_SAFE_MODE`：第 1 版的安全模式开关去留（审计甲 L11）。
 
 ## 验收标准
 

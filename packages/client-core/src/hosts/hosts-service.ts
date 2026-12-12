@@ -1,7 +1,5 @@
 import {
-  agentsContract,
   fsContract,
-  workspacesContract,
   type HostId,
   type ServiceContract,
   type TopicSpec,
@@ -27,8 +25,8 @@ interface WaitingWatch {
 }
 
 /**
- * 客户端到各台 host 的连接 `ctx.hosts` 的实现，接口见 sdk 的 `HostConnections`。装上时顺带提供常用的三个调用代理
- * `ctx.agents`、`ctx.workspaces`、`ctx.fs`，插件不用自己生成。
+ * 客户端到各台 host 的连接 `ctx.hosts` 的实现，接口见 sdk 的 `HostConnections`。装上时顺带提供常用的调用代理
+ * `ctx.fs`，插件不用自己生成。
  */
 export class HostsService extends Service implements HostConnections {
   private readonly connections = new Map<string, HostConnection>();
@@ -40,8 +38,6 @@ export class HostsService extends Service implements HostConnections {
   constructor(ctx: Context, options: HostConnectionOptions) {
     super(ctx, 'hosts');
     this.options = options;
-    ctx.provide('agents', this.proxy(agentsContract));
-    ctx.provide('workspaces', this.proxy(workspacesContract));
     ctx.provide('fs', this.proxy(fsContract));
   }
 

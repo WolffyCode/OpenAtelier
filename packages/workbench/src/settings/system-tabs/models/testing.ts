@@ -65,11 +65,11 @@ export const SAMPLE_SHORTCUTS = {
     keys: ['Mod+Backspace'],
     layer: 'content',
   },
-  pickerSearch: {
-    id: 'openatelier.file-picker/picker:search',
+  boardSearch: {
+    id: 'alice.req-board/board:search',
     title: '搜索',
     keys: ['Mod+F'],
-    layer: 'popup',
+    layer: 'content',
   },
 } as const satisfies Record<string, CatalogedShortcut>;
 
@@ -88,12 +88,12 @@ export function treeGroupOf(shortcuts: readonly CatalogedShortcut[]): ShortcutGr
   };
 }
 
-/** 文件选择器那一处（弹层），放这几条。 */
-export function pickerGroupOf(shortcuts: readonly CatalogedShortcut[]): ShortcutGroup {
+/** 另一个组件（看板）那一处，放这几条：测两个组件用同一个键互不相干。 */
+export function boardGroupOf(shortcuts: readonly CatalogedShortcut[]): ShortcutGroup {
   return {
-    owner: 'openatelier.file-picker/picker',
-    title: '文件选择器',
-    source: 'overlay',
+    owner: 'alice.req-board/board',
+    title: '看板',
+    source: 'component',
     shortcuts,
   };
 }
