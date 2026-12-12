@@ -7,7 +7,7 @@
  * - 应用装在临时的「应用程序」目录，数据目录带中文和空格；窗口不显示、不进程序坞，经 CDP 操作页面（发的是页面里的输入事件，
  *   不动真鼠标、不抢焦点）；不卸载、不撤回，不往废纸篓里放东西。
  *
- * 走一遍：0 个插件时页面起来、浮岛和画布在，空白卡写「还没有插件提供卡片」，「去装插件」打开设置的「插件」页签；在页签的市场里
+ * 走一遍：0 个插件时页面起来、浮岛和画布在，空画布正中写「还没有装插件」，空白卡写「还没有插件提供卡片」，「去装插件」打开设置的「插件」页签；在页签的市场里
  * 装演示卡（顺带装演示服务），装进带中文和空格的插件仓；回到画布选演示卡，前端部分经 `openatelier://app/plugins/…` 取到，
  * 发一句回声回来；整趟页面没有报错。
  */
@@ -50,7 +50,7 @@ const STEP_TIMEOUT_MS = 120_000;
 const DEMO_CARD_FILES = `openatelier://app/plugins/${DEMO_CARD}/`;
 const ECHO_TEXT = '打包里的回声';
 const ERROR_MESSAGE = 'error';
-const HALF = 0.5;
+const QUARTER = 0.25;
 /** 没过时打出页面上前这么多个字。 */
 const SCENE_TEXT_LENGTH = 800;
 
@@ -111,18 +111,24 @@ function settingsGearOf(page: Page): Locator {
     .getByRole('button', { name: '设置', exact: true });
 }
 
-/** 0 个插件：在画布中间右键新增一张空白卡，核它写「还没有插件提供卡片」；点「去装插件」打开设置的「插件」页签。回那张卡。 */
+/**
+ * 0 个插件：空画布正中写「还没有装插件」；在画布左上那一块右键新增一张空白卡（正中是那句话和它的按钮），核它写「还没有插件
+ * 提供卡片」；点卡上的「去装插件」打开设置的「插件」页签。回那张卡。
+ */
 async function opensWithoutPlugins(page: Page): Promise<Locator> {
   step(
-    '0 个插件：浮岛和画布在；空白卡写「还没有插件提供卡片」，「去装插件」打开设置的「插件」页签',
+    '0 个插件：浮岛和画布在，空画布正中写「还没有装插件」；空白卡写「还没有插件提供卡片」，「去装插件」打开设置的「插件」页签',
   );
   await settingsGearOf(page).waitFor({ timeout: STARTUP_TIMEOUT_MS });
-  const box = await page.locator('[data-canvas-area]').boundingBox();
+  const canvasArea = page.locator('[data-canvas-area]');
+  await canvasArea.getByText('还没有装插件').waitFor();
+  check(true, '空画布正中写「还没有装插件」');
+  const box = await canvasArea.boundingBox();
   if (box === null) {
     throw new Error('画布区没画出来');
   }
-  const center = { x: box.x + box.width * HALF, y: box.y + box.height * HALF };
-  await page.mouse.click(center.x, center.y, { button: 'right' });
+  const upperLeft = { x: box.x + box.width * QUARTER, y: box.y + box.height * QUARTER };
+  await page.mouse.click(upperLeft.x, upperLeft.y, { button: 'right' });
   await page.getByRole('menu').getByRole('menuitem', { name: '新增卡片', exact: true }).click();
   const card = page.locator('[data-card-id]').first();
   await card.getByText('还没有插件提供卡片').waitFor();
