@@ -207,6 +207,30 @@ describe('撤软件的一版之前核（需求 0268）', () => {
     await withdraw('app-v0.1.0-beta');
     expect(store.calls).toContain('create-tag withdrawn/app-v0.1.0-beta');
   });
+
+  test('只有后台部分的系统插件会掉出去也拒绝（一审 S3）：它不在安装包里，用户机器上会被移除', async () => {
+    const repository = newRepository();
+    const target = commit(repository, 'feat: 一个功能', ['apps/host/src/main.ts']);
+    const store = await fakeReleaseStore({ tagRepository: repository });
+    seedApp(store, appEntryFixture('0.1.0-beta'), target);
+    seedApp(
+      store,
+      appEntryFixture('0.2.0-beta', { hostPluginApi: { level: 2, minLevel: 2 } }),
+      target,
+    );
+    // 后台要第 2 级：只有带 hostPluginApi 的 0.2.0-beta 够
+    seedPlugin(store, {
+      id: 'openatelier.demo-service',
+      version: '0.1.0-beta',
+      targetCommit: target,
+      fingerprint: 'fp',
+      manifest: { kind: 'system', parts: ['host'], pluginApi: { host: 2 } },
+    });
+    await expect(
+      withdrawRelease({ store, repository, tag: 'app-v0.2.0-beta', reason: REASON, now: NOW }),
+    ).rejects.toThrow('openatelier.demo-service 0.1.0-beta');
+    expect(store.calls).toEqual([]);
+  });
 });
 
 describe('撤回的撤回', () => {

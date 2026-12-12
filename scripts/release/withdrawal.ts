@@ -49,11 +49,12 @@ function existingReasonOf(repository: string, tag: string): string | undefined {
 }
 
 /**
- * 撤回软件的一版之前核（需求 0268，0263 审核 S8）：撤回以后，带页面一侧的系统插件（画布、侧边栏、设置这类）还有没有接口级别
- * 够它用的、没撤回的软件版本；没有的话它会掉出总清单，没装它的机器（新装、修复）就拿不到这块界面。有就拒绝撤回，写清是哪几个。
- * @throws 有带页面一侧的系统插件会掉出总清单、读已发布的 release 失败时
+ * 撤回软件的一版之前核（需求 0268，0263 审核 S8、0268 一审 S3）：撤回以后，每个系统插件还有没有接口级别够它用的、没撤回的软件
+ * 版本。没有的话它会掉出总清单：带页面一侧的（画布、侧边栏、设置这类）没装它的机器（新装、修复）就拿不到这块界面；只有后台的
+ * 不在安装包里，用户机器上会被「移除总清单里没有的系统插件」直接删掉，更糟。有就拒绝撤回，写清是哪几个。
+ * @throws 有系统插件会掉出总清单、读已发布的 release 失败时
  */
-async function assertPagePluginsStayListed(input: {
+async function assertSystemPluginsStayListed(input: {
   readonly store: ReleaseStore;
   readonly repository: string;
   readonly tag: string;
@@ -66,12 +67,12 @@ async function assertPagePluginsStayListed(input: {
     withdrawals,
     tag: input.tag,
   });
-  const pagePlugins = dropped
-    .filter(({ manifest }) => manifest.kind === 'system' && manifest.parts.includes('page'))
+  const systemPlugins = dropped
+    .filter(({ manifest }) => manifest.kind === 'system')
     .map(({ manifest }) => `${manifest.id} ${manifest.version}`);
-  if (pagePlugins.length > 0) {
+  if (systemPlugins.length > 0) {
     throw new Error(
-      `撤回 ${input.tag} 以后，${pagePlugins.join('、')} 没有接口级别够用的软件版本，会掉出总清单：先发一版够新的软件再撤`,
+      `撤回 ${input.tag} 以后，系统插件 ${systemPlugins.join('、')} 没有接口级别够用的软件版本，会掉出总清单：先发一版够新的软件再撤`,
     );
   }
 }
@@ -79,9 +80,9 @@ async function assertPagePluginsStayListed(input: {
 /**
  * 撤回一版：核对是已发布的软件或插件 release，打附注 tag `withdrawn/<tag>`（说明就是原因，指向 release 的目标提交），再给
  * 标题加「（已撤回）」。记号是唯一的依据，所以先打记号、后改标题。能重跑：记号已经在、原因一样，就当打过了，只补标题。
- * 撤软件的一版之前先核带页面一侧的系统插件不会因此掉出总清单（{@link assertPagePluginsStayListed}）。
+ * 撤软件的一版之前先核系统插件不会因此掉出总清单（{@link assertSystemPluginsStayListed}）。
  * @param input.repository 本地检出（要有 tag），用来看记号是不是已经有了
- * @throws 原因是空的或者不止一行、tag 不对、已经用别的原因撤回过、会让带页面一侧的系统插件掉出总清单、GitHub 操作失败时
+ * @throws 原因是空的或者不止一行、tag 不对、已经用别的原因撤回过、会让系统插件掉出总清单、GitHub 操作失败时
  */
 export async function withdrawRelease(input: {
   readonly store: ReleaseStore;
@@ -102,7 +103,7 @@ export async function withdrawRelease(input: {
     );
   }
   if (existingReason === undefined && appVersionOfTag(input.tag) !== undefined) {
-    await assertPagePluginsStayListed(input);
+    await assertSystemPluginsStayListed(input);
   }
   if (existingReason === undefined) {
     await input.store.createAnnotatedTag({
