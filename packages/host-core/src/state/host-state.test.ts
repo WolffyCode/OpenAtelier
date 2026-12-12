@@ -121,9 +121,9 @@ async function readCountFile(file: string): Promise<unknown> {
 function slowFiles(): StateFiles {
   return {
     read: (path) => STATE_FILES.read(path),
-    write: async (path, text) => {
+    write: async (path, text, warn) => {
       await new Promise((resolve) => setTimeout(resolve, WRITE_DELAY_MS));
-      await STATE_FILES.write(path, text);
+      await STATE_FILES.write(path, text, warn);
     },
   };
 }

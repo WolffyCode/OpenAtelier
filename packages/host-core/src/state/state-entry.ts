@@ -144,6 +144,7 @@ export class StateEntry {
       await this.options.files.write(
         this.options.file,
         `${JSON.stringify(record, null, JSON_INDENT)}\n`,
+        (message) => this.options.logger.warn('%s', message),
       );
     } catch (error) {
       throw remoteErrorOf(error, this.options.file);

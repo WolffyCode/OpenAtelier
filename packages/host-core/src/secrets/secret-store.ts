@@ -243,6 +243,7 @@ export class SecretStore {
     await writeFileAtomically(this.fileOf(pluginId), {
       text: `${JSON.stringify(file)}\n`,
       mode: SECRET_FILE_MODE,
+      warn: (message) => this.logger.warn('%s', message),
     });
   }
 

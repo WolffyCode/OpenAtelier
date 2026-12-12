@@ -8,6 +8,8 @@ import { writeFileAtomically, type AtomicFileSystem } from './atomic-write.ts';
 const PRIVATE_FILE_MODE = 0o600;
 const PERMISSION_BITS = 0o777;
 const roots: string[] = [];
+// 不出错的用例不会有警告；要看警告的那一条自己记
+const IGNORE_WARNING = (): void => undefined;
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
@@ -66,7 +68,7 @@ test('先写临时文件、设权限、同步到盘、关掉，再改名；最�
   const { files, steps } = recordingFileSystem();
   const isReplaced = await writeFileAtomically(
     target,
-    { text: '{"新":1}\n', mode: PRIVATE_FILE_MODE },
+    { text: '{"新":1}\n', mode: PRIVATE_FILE_MODE, warn: IGNORE_WARNING },
     files,
   );
   expect(isReplaced).toBe(true);
@@ -95,7 +97,11 @@ test.each([
     await writeFile(target, '{"旧":1}\n');
     const { files, steps } = recordingFileSystem([failing]);
     await expect(
-      writeFileAtomically(target, { text: '{"新":1}\n', mode: PRIVATE_FILE_MODE }, files),
+      writeFileAtomically(
+        target,
+        { text: '{"新":1}\n', mode: PRIVATE_FILE_MODE, warn: IGNORE_WARNING },
+        files,
+      ),
     ).rejects.toThrow(`EIO: ${failing} 不行`);
     expect(steps).toEqual(expectedSteps);
     expect(await readFile(target, 'utf8')).toBe('{"旧":1}\n');
@@ -103,12 +109,20 @@ test.each([
   },
 );
 
-test('同步失败、关掉也失败：抛同步那一步的错，不让关掉的错盖掉原因', async () => {
+test('同步失败、关掉也失败：抛同步那一步的错，关掉的错记一句警告、带临时文件的路径', async () => {
   const target = await targetIn();
   const { files } = recordingFileSystem(['sync', 'close']);
+  const warnings: string[] = [];
   await expect(
-    writeFileAtomically(target, { text: '{"新":1}\n', mode: PRIVATE_FILE_MODE }, files),
+    writeFileAtomically(
+      target,
+      { text: '{"新":1}\n', mode: PRIVATE_FILE_MODE, warn: (message) => warnings.push(message) },
+      files,
+    ),
   ).rejects.toThrow('EIO: sync 不行');
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toContain(`${target}.`);
+  expect(warnings[0]).toContain('EIO: close 不行');
   expect(await readdir(join(target, '..'))).toEqual([]);
 });
 
@@ -118,7 +132,12 @@ test('改名前再问一次不换了：照样同步过，不改名，原来的�
   const { files, steps } = recordingFileSystem();
   const isReplaced = await writeFileAtomically(
     target,
-    { text: '{"新":1}\n', mode: PRIVATE_FILE_MODE, shouldReplace: async () => false },
+    {
+      text: '{"新":1}\n',
+      mode: PRIVATE_FILE_MODE,
+      shouldReplace: async () => false,
+      warn: IGNORE_WARNING,
+    },
     files,
   );
   expect(isReplaced).toBe(false);

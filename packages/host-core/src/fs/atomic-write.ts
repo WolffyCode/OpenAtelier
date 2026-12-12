@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { open, rename, rm } from 'node:fs/promises';
+import { messageOf } from '../remote/errors.ts';
 
 /** 整份换掉一个文件要的东西。 */
 export interface AtomicWrite {
@@ -8,6 +9,8 @@ export interface AtomicWrite {
   readonly mode: number;
   /** 临时文件写好、改名之前再问一次还换不换（配置文件「还是原来的样子才换」用）；不给就换。 */
   readonly shouldReplace?: () => Promise<boolean>;
+  /** 前面一步已经失败、关临时文件又失败时，关的错记在这里（调用方接到 host 日志）；抛出去的是前面那一步的错。 */
+  readonly warn: (message: string) => void;
 }
 
 /**
@@ -56,8 +59,10 @@ export async function writeFileAtomically(
       await file.chmod(write.mode);
       await file.sync();
     } catch (error) {
-      // 前面一步已经失败：close 再失败也抛前面那一步的错，不然 close 的错会盖掉真正的原因（盘满、没权限）
-      await file.close().catch(() => undefined);
+      // 前面一步已经失败：close 再失败也抛前面那一步的错，不然 close 的错会盖掉真正的原因（盘满、没权限）；close 的错记进日志
+      await file.close().catch((closeError: unknown) => {
+        write.warn(`关不上临时文件 ${temporary}：${messageOf(closeError)}`);
+      });
       throw error;
     }
     await file.close();
