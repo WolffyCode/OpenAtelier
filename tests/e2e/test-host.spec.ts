@@ -34,8 +34,15 @@ test('页面一起来就把测试 host 当本机 host 连上；整页重载、�
   await expect.poll(() => hostsOf(other)).toEqual(connected);
 });
 
-test('拔掉以后打开的页面没有本机 host', async ({ page }) => {
+test('拔掉以后打开的页面没有本机 host，取 /plugins/ 的请求被掐掉', async ({ page }) => {
   unplugLocalHost(page.context());
   await openPage(page);
   expect(await hostsOf(page)).toEqual([]);
+  const result = await page.evaluate(() =>
+    fetch('/plugins/alice.demo/1.0.0/~1/page.js').then(
+      () => 'reached',
+      () => 'aborted',
+    ),
+  );
+  expect(result).toBe('aborted');
 });

@@ -66,12 +66,19 @@ export async function packUiSystemPlugins(
  */
 export async function prepareUiSystemPluginsForRun(): Promise<() => Promise<void>> {
   const directory = await mkdtemp(join(tmpdir(), 'openatelier-e2e-ui-plugins-'));
-  const packed = await packUiSystemPlugins(directory);
-  const listFile = join(directory, PACKAGE_LIST_FILE);
-  await writeFile(listFile, JSON.stringify(packed));
-  process.env[PACKAGE_LIST_VARIABLE] = listFile;
+  const removeDirectory = () => rm(directory, { recursive: true, force: true });
+  try {
+    const packed = await packUiSystemPlugins(directory);
+    const listFile = join(directory, PACKAGE_LIST_FILE);
+    await writeFile(listFile, JSON.stringify(packed));
+    process.env[PACKAGE_LIST_VARIABLE] = listFile;
+  } catch (error) {
+    // 打到一半没过：Playwright 不调收尾，已经打好的包在这里收掉
+    await removeDirectory();
+    throw error;
+  }
   shareSigningKeyWithWorkers();
-  return () => rm(directory, { recursive: true, force: true });
+  return removeDirectory;
 }
 
 function isPackedList(value: unknown): value is readonly PackedPlugin[] {
