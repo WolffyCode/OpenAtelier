@@ -288,6 +288,42 @@ export function checkCanvasKernelImports(files: readonly SourceFile[]): string[]
   return violations;
 }
 
+// 内核的安全模式页只用内核的东西（需求 0267）：设置、画布、浮岛会坏，救它们的页不能长在它们身上，所以它的目录不许 import 这几块
+// （它们以后都是插件）。测试和测试工具不算
+const SAFE_MODE_DIRECTORY = 'safe-mode';
+const PLUGIN_BOUND_DIRECTORIES: ReadonlySet<string> = new Set([
+  ...CANVAS_DIRECTORIES,
+  'island',
+  'settings',
+]);
+
+function workbenchDirectoryOf(path: string): string | undefined {
+  const inRoot = relative(resolve(CANVAS_ROOT), resolve(path));
+  return inRoot.startsWith('..') ? undefined : inRoot.split('/')[0];
+}
+
+/** 安全模式页的目录（不算测试）不许 import 画布、浮岛、设置。 */
+export function checkSafeModeImports(files: readonly SourceFile[]): string[] {
+  const violations: string[] = [];
+  const safeModeFiles = files.filter(
+    (file) =>
+      workbenchDirectoryOf(file.path) === SAFE_MODE_DIRECTORY &&
+      !TEST_SOURCE_PATTERN.test(file.path),
+  );
+  for (const file of safeModeFiles) {
+    for (const match of file.content.matchAll(RELATIVE_IMPORT_PATTERN)) {
+      const specifier = match[1] ?? '';
+      const target = workbenchDirectoryOf(resolve(dirname(resolve(file.path)), specifier));
+      if (target !== undefined && PLUGIN_BOUND_DIRECTORIES.has(target)) {
+        violations.push(
+          `${file.path}：'${specifier}' 是${target}的代码，安全模式页只用内核的东西（它们坏了还要靠它救）`,
+        );
+      }
+    }
+  }
+  return violations;
+}
+
 /** 这个模块说明符是不是指向这几个包之一（包名本身或它的子路径）。 */
 function isImportOf(specifier: string, packageNames: ReadonlySet<string>): boolean {
   return [...packageNames].some((name) => specifier === name || specifier.startsWith(`${name}/`));
@@ -438,6 +474,7 @@ if (import.meta.main) {
       ...checkRelativeImports(pkg, files),
       ...checkPluginTypeImports(pkg, files, packages),
       ...checkCanvasKernelImports(files),
+      ...checkSafeModeImports(files),
     ];
   });
   if (violations.length > 0) {

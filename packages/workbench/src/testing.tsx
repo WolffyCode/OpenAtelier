@@ -45,6 +45,7 @@ import { preferReducedMotion } from '@openatelier/testkit/dom';
 import { expect, onTestFinished } from 'vitest';
 import { locators, page, type Locator } from 'vitest/browser';
 import type { AppUpdateEntry } from './app-update/app-update-context.ts';
+import type { SafeModeActions } from './safe-mode/safe-mode-actions.ts';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
 import { WorkbenchProviders } from './workbench-providers.tsx';
 import { Workbench } from './workbench.tsx';
@@ -249,6 +250,8 @@ export async function renderWorkbench(
     readonly motion?: 'reduced' | 'full';
     /** 浮岛上的软件更新入口（需求 0227）；不给就没有更新按钮。 */
     readonly appUpdate?: AppUpdateEntry;
+    /** 安全模式页要的动作（需求 0267）；不给就不画那一排按钮。 */
+    readonly safeMode?: SafeModeActions;
   } = {},
 ): Promise<Rendered> {
   await page.viewport(WORKBENCH_VIEWPORT.width, WORKBENCH_VIEWPORT.height);
@@ -263,6 +266,7 @@ export async function renderWorkbench(
       platform={options.platform ?? NO_CAPABILITIES}
       keyboard={options.keyboard ?? MAC_KEYBOARD}
       appUpdate={options.appUpdate}
+      safeMode={options.safeMode}
     />,
   );
   onTestFinished(async () => {

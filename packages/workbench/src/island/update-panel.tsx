@@ -13,7 +13,13 @@ import {
 } from '@openatelier/ui';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { AppUpdateActions, AppUpdateEntry } from '../app-update/app-update-context.ts';
-import { confirmationLines, updateMessages, type UpdateText } from '../app-update/update-text.ts';
+import {
+  confirmationLines,
+  downloadPercentOf,
+  updateMessages,
+  updateStatusLineOf,
+  type UpdateText,
+} from '../app-update/update-text.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import type { InstallRequest } from './use-install-request.ts';
 import styles from './update-panel.module.css';
@@ -23,8 +29,6 @@ const PLAIN_BUTTON = 'button';
 const PROGRESS_ROLE = 'progressbar';
 const PRIMARY: ButtonVariant = 'primary';
 const NORMAL: ButtonVariant = 'normal';
-const BYTES_PER_MEGABYTE = 1_000_000;
-const PERCENT = 100;
 const NOTICE_SEPARATOR = '；';
 
 type Phase = AppUpdateState['phase'];
@@ -63,22 +67,14 @@ interface RowContext {
   readonly onConfirm: (confirmation: Confirmation) => void;
 }
 
+// 进度条按百分比画
+const PERCENT = 100;
+
 const TONE_CLASS: Record<RowContent['tone'], string | undefined> = {
   normal: undefined,
   muted: styles.muted,
   warning: styles.warning,
 };
-
-function megabytesOf(bytes: number): string {
-  return String(Math.round(bytes / BYTES_PER_MEGABYTE));
-}
-
-function percentOf(progress: AppUpdateState['progress']): number {
-  if (progress === undefined || progress.total === 0) {
-    return 0;
-  }
-  return Math.floor((progress.received / progress.total) * PERCENT);
-}
 
 function dismissAction(context: RowContext): RowAction {
   const { text, entry, call } = context;
@@ -98,10 +94,7 @@ function availableRow(context: RowContext): RowContent | null {
   return {
     kind: state.phase,
     tone: 'normal',
-    message: formatMessage(text.updateAvailable, {
-      version: release.version,
-      size: megabytesOf(release.size),
-    }),
+    message: updateStatusLineOf(state, text) ?? '',
     actions: [
       {
         id: 'download',
@@ -120,11 +113,11 @@ function availableRow(context: RowContext): RowContent | null {
 
 function downloadingRow(context: RowContext): RowContent {
   const { state, entry, text, call } = context;
-  const percent = percentOf(state.progress);
+  const percent = downloadPercentOf(state.progress);
   return {
     kind: state.phase,
     tone: 'normal',
-    message: formatMessage(text.updateDownloading, { percent: String(percent) }),
+    message: updateStatusLineOf(state, text) ?? '',
     percent,
     actions: [
       {
@@ -145,7 +138,7 @@ function readyRow(context: RowContext): RowContent | null {
   return {
     kind: state.phase,
     tone: 'normal',
-    message: text.updateReady,
+    message: updateStatusLineOf(state, text) ?? '',
     actions: [
       {
         id: 'install',
@@ -165,19 +158,18 @@ function readyRow(context: RowContext): RowContent | null {
 /** 带着版本是下载、核对失败，能重试；不带是检查失败（设计第 7.6 节），只能关掉。 */
 function failedRow(context: RowContext): RowContent {
   const { state, entry, text, call } = context;
-  const problem = state.problem ?? '';
   if (state.release === undefined) {
     return {
       kind: state.phase,
       tone: 'warning',
-      message: formatMessage(text.updateCheckFailed, { problem }),
+      message: updateStatusLineOf(state, text) ?? '',
       actions: [dismissAction(context)],
     };
   }
   return {
     kind: state.phase,
     tone: 'warning',
-    message: formatMessage(text.updateFailed, { problem }),
+    message: updateStatusLineOf(state, text) ?? '',
     actions: [
       {
         id: 'retry',
@@ -214,19 +206,19 @@ const STATUS_ROWS: Record<Phase, (context: RowContext) => RowContent | null> = {
   disabled: ({ state, text }) => ({
     kind: state.phase,
     tone: 'muted',
-    message: formatMessage(text.updateDisabled, { problem: state.problem ?? '' }),
+    message: updateStatusLineOf(state, text) ?? '',
     actions: [],
   }),
   checking: ({ state, text }) => ({
     kind: state.phase,
     tone: 'muted',
-    message: text.updateChecking,
+    message: updateStatusLineOf(state, text) ?? '',
     actions: [],
   }),
   upToDate: (context) => ({
     kind: context.state.phase,
     tone: 'normal',
-    message: context.text.updateUpToDate,
+    message: updateStatusLineOf(context.state, context.text) ?? '',
     actions: [dismissAction(context)],
   }),
   available: availableRow,
@@ -236,7 +228,7 @@ const STATUS_ROWS: Record<Phase, (context: RowContext) => RowContent | null> = {
   blocked: ({ state, entry, text }) => ({
     kind: state.phase,
     tone: 'warning',
-    message: state.problem ?? '',
+    message: updateStatusLineOf(state, text) ?? '',
     actions: blockedActionsOf(state.blockedBy, entry.actions, text),
   }),
 };

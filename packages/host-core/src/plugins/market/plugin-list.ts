@@ -52,6 +52,8 @@ export interface PluginView {
   /** 登记着、运行中的问题：`shared.js` 登记不上、往口子里插的条目被拒（需求 0262）。 */
   readonly runningProblem?: RunningProblem;
   readonly activation?: PluginActivation;
+  /** 以安全模式启动、这一类插件这次没起（需求 0267）。 */
+  readonly isHeldBySafeMode: boolean;
   readonly capability?: CapabilityReport;
   readonly operation?: Operation;
   /** 装着的插件（换上以后的样子就是现在）：算 `waiting`、`incompatible`、能力行。 */
@@ -62,6 +64,9 @@ export interface PluginView {
 
 // 要的服务没人提供算「等待」，别的对不上（版本不够、不给用、口子不在）算「不兼容」
 const WAITING_CODES: readonly string[] = ['service-missing'];
+
+// 安全模式挡着时写成「安全模式下没启动」的：本来会跑、会等服务的
+const HELD_STATES: ReadonlySet<PluginListState> = new Set(['running', 'waiting']);
 
 function stateOf(view: PluginView): PluginListState {
   const { installed } = view;
@@ -74,7 +79,12 @@ function stateOf(view: PluginView): PluginListState {
   if (view.isShadowedByRepo) {
     return 'shadowed';
   }
-  return installed.isEnabled ? loadStateOf(view, installed) : 'disabled';
+  if (!installed.isEnabled) {
+    return 'disabled';
+  }
+  const loadState = loadStateOf(view, installed);
+  // 安全模式下照实写坏在哪（文件被改过、对不上）；本来能跑、在等服务的才写「安全模式下没启动」（需求 0267 一审 S3）
+  return view.isHeldBySafeMode && HELD_STATES.has(loadState) ? 'safe-mode' : loadState;
 }
 
 // 装着、启用、没被顶替的这一版能不能跑：加载前没核过（文件坏了、接口级别对不上）、版本目录读不出、要的对不上（等服务、不兼容）
@@ -332,6 +342,8 @@ interface PluginListParts {
     /** 登记着、运行中的问题（插件服务的，需求 0262）。 */
     readonly runningProblemOf: (id: PluginId) => RunningProblem | undefined;
     readonly activationOf: (id: PluginId) => PluginActivation | undefined;
+    /** 以安全模式启动时这一类插件没起（需求 0267）。 */
+    readonly isHeldBySafeMode: (kind: InstalledPlugin['kind']) => boolean;
     readonly capabilityOf: (id: PluginId) => CapabilityReport | undefined;
     /** 注册表、加载前没核过的、运行中的问题变了。 */
     readonly onChange: (listener: () => void) => () => void;
@@ -463,6 +475,8 @@ export class PluginListSource {
       latest: catalog.latestOf(id, known.state),
       hasUpdate: catalog.hasUpdate(id, known.state),
       ...(withdrawn === undefined ? {} : { withdrawn }),
+      isHeldBySafeMode:
+        installed !== undefined && this.parts.runtime.isHeldBySafeMode(installed.kind),
       ...this.runningOf(id, known.loadProblems),
       world: known.world,
       ...(bundledVersion === undefined ? {} : { bundledVersion }),

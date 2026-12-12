@@ -698,9 +698,14 @@ export class PluginService {
     return undefined;
   }
 
-  // 停用的插件不在候选里（插件仓只交启用的，需求 0254）；这里只剩安全模式挡个人插件
+  /** 这一类插件这次被安全模式挡着没起：安全模式下只起系统插件（需求 0267）。 */
+  isHeldBySafeMode(kind: PluginCandidate['kind']): boolean {
+    return this.parts.isSafeMode && kind !== 'system';
+  }
+
+  // 停用的插件不在候选里（插件仓只交启用的，需求 0254）；这里只剩安全模式挡着的
   private shouldRun(candidate: PluginCandidate): boolean {
-    return !(this.parts.isSafeMode && candidate.kind === 'personal');
+    return !this.isHeldBySafeMode(candidate.kind);
   }
 
   private nextGenerationOf(id: PluginId): number {

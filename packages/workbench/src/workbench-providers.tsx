@@ -34,6 +34,12 @@ import {
 } from './overlay/overlay-store.ts';
 import { storageServiceOf } from './persistence/storage-service.ts';
 import { readPrefs, SHELL_PREFS_OWNER, ShellPrefsContext, type Prefs } from './prefs.ts';
+import { safeModeControlOf, type SafeModeControl } from './safe-mode/safe-mode-control.ts';
+import {
+  createSafeModeStore,
+  SafeModeStoreContext,
+  type SafeModeState,
+} from './safe-mode/safe-mode-store.ts';
 import { SETTINGS_COMMANDS } from './settings/settings-commands.ts';
 import { settingsEntryOf } from './settings/settings-entry-of.ts';
 import { SettingsRuntimeContext } from './settings/settings-runtime.ts';
@@ -52,7 +58,7 @@ import {
 import { windowServiceOf } from './window-chrome/window-controls.ts';
 import { WorkbenchContext } from './workbench-context.ts';
 
-// 工作台的装配处（需求 0263、0264、0273）：建四份界面状态，把内核页面侧的服务挂进内核（弹层、避让区、命令登记表和按键分发、
+// 工作台的装配处（需求 0263、0264、0273、0267）：建五份界面状态（多的一份是内核的安全模式页），把内核页面侧的服务挂进内核（弹层、避让区、命令登记表和按键分发、
 // 组件宿主、存储、通知、窗口；设置入口由设置那边实现、这里替它登记），外壳的几块按主人登记自己的命令，再把运行时和界面状态按主人交下去。画布、浮岛、设置还没变成插件时
 // 在这里装，它们一个个变成插件时从这里拿掉。
 
@@ -62,6 +68,7 @@ interface WorkbenchStores {
   readonly island: StoreApi<IslandState>;
   readonly canvas: StoreApi<CanvasUiState>;
   readonly settings: StoreApi<SettingsUiState>;
+  readonly safeMode: StoreApi<SafeModeState>;
 }
 
 /** 一个运行时装好的壳子：界面状态、本机偏好、正显示的那一页登记的按键。 */
@@ -109,7 +116,8 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
     { placement: readIslandPlacement(prefs) },
   );
   const canvas = createCanvasUiStore({ isMinimapShown: readMinimapShown(prefs) });
-  return { stores: { overlays, island, canvas, settings }, prefs, pageScopes };
+  const safeMode = createSafeModeStore();
+  return { stores: { overlays, island, canvas, settings, safeMode }, prefs, pageScopes };
 }
 
 // 一个运行时只装一次：挂实现、登记命令都是副作用，React 的严格模式会把 useMemo 跑两遍
@@ -124,6 +132,17 @@ function workbenchShellOf(runtime: WorkbenchRuntime): WorkbenchShell {
   const shell = assemble(runtime);
   shells.set(runtime, shell);
   return shell;
+}
+
+/**
+ * 页面入口管安全模式页用的（需求 0267）：菜单、本机 host 的安全模式、版本组交来的画布起不来都从这里开它。跟工作台共用同一份
+ * 状态（这个运行时装好的壳子），先于工作台画出来调也行。
+ */
+export function safeModeOf(runtime: WorkbenchRuntime): SafeModeControl {
+  const { stores } = workbenchShellOf(runtime);
+  return safeModeControlOf(stores.safeMode, () =>
+    runtime.shellServices.kernelFacade(settingsEntryContract),
+  );
 }
 
 /** 把运行时、平台能力、本机偏好和界面状态按主人交给下面。 */
@@ -144,7 +163,9 @@ export function WorkbenchProviders(props: {
               <IslandStoreContext value={stores.island}>
                 <CanvasUiStoreContext value={stores.canvas}>
                   <SettingsUiStoreContext value={stores.settings}>
-                    <PageScopesContext value={pageScopes}>{props.children}</PageScopesContext>
+                    <SafeModeStoreContext value={stores.safeMode}>
+                      <PageScopesContext value={pageScopes}>{props.children}</PageScopesContext>
+                    </SafeModeStoreContext>
                   </SettingsUiStoreContext>
                 </CanvasUiStoreContext>
               </IslandStoreContext>

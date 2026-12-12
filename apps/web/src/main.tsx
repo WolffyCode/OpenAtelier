@@ -27,7 +27,10 @@ import {
   firstCanvasOf,
   captureDocumentFocus,
   installSystemSettings,
+  safeModeOf,
+  showUiGroupNotice,
   unreadableCanvasOf,
+  type SafeModeActions,
   type AppUpdateActions,
   type AppUpdateEntry,
 } from '@openatelier/workbench';
@@ -47,7 +50,8 @@ import {
 } from './live-settings.ts';
 import { LiveWorkbench, type LiveWorkbenchProps } from './live-workbench.tsx';
 import { registerLocalHost } from './local-host.ts';
-import { createPageUiGroup } from './page-ui-group.ts';
+import { followSafeModeHost, followSafeModeMenu, safeModeActionsOf } from './safe-mode-entry.ts';
+import { createPageUiGroup, type PageUiGroup } from './page-ui-group.ts';
 import type * as Testing from './testing.ts';
 import { createBrowserStoragePlatform } from './storage/browser-platform.ts';
 import { createConfigCache } from './storage/config-cache.ts';
@@ -212,6 +216,45 @@ function appUpdatePropsOf(hosts: HostsService): Pick<LiveWorkbenchProps, 'appUpd
   return { appUpdate };
 }
 
+/** 这个窗口的界面系统插件版本组：窗口 id 放在 sessionStorage，Mac 客户端主进程那一侧从 preload 来。 */
+function createWindowUiGroup(): PageUiGroup {
+  return createPageUiGroup({
+    storage: sessionStorage,
+    startup: globalThis.openatelierPageStartup,
+    reload: () => location.reload(),
+    isPageHidden: () => document.hidden,
+  });
+}
+
+/** 工作台建好以后，版本组的提示出在它上面，画布没得退时开它的安全模式页（需求 0265、0267）。 */
+function showUiGroupIn(
+  uiGroup: PageUiGroup,
+  runtime: WorkbenchRuntime,
+  locale: () => Locale,
+): void {
+  uiGroup.showNoticesIn({
+    show: (notice) => showUiGroupNotice(notice, { runtime, locale: locale() }),
+    openCanvasUnavailable: () => safeModeOf(runtime).open('canvas-unavailable'),
+  });
+}
+
+/**
+ * 内核的安全模式页（需求 0267）：跟着本机 host 的安全模式、Mac 客户端菜单的两项；回交给工作台的动作（重新载入、拷贝、
+ * 「进画布」记在 sessionStorage，Mac 客户端里多重新启动、打开日志文件夹）。
+ */
+function installSafeMode(runtime: WorkbenchRuntime, hosts: HostsService): SafeModeActions {
+  const control = safeModeOf(runtime);
+  const bridge = globalThis.openatelierSafeMode;
+  followSafeModeHost(hosts, { control, session: sessionStorage });
+  followSafeModeMenu(bridge, control);
+  return safeModeActionsOf({
+    bridge,
+    session: sessionStorage,
+    reloadPage: () => location.reload(),
+    copyText: (text) => navigator.clipboard.writeText(text),
+  });
+}
+
 /** 测试构建：把测试钩子挂到页面上，日志、存储故障、host 都经它看、经它改；不是测试构建（没有 `testing`）什么都不做。 */
 function installTesting(
   testing: typeof Testing | undefined,
@@ -253,7 +296,7 @@ async function start(): Promise<void> {
   const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
   // 页面门面的「亲手点」和打开时镜头跟不跟过去认的是同一个
   const { isUserGesture } = trackUserGestures(window);
-  const uiGroup = createPageUiGroup();
+  const uiGroup = createWindowUiGroup();
   const { hosts, config, pages } = startHosts(root, pluginTable, {
     builtIn: testing?.builtInPluginsFor(location.search) ?? [],
     isUserGesture,
@@ -281,11 +324,8 @@ async function start(): Promise<void> {
     captureFocus: captureDocumentFocus,
   });
   startAppearance(root, config, runtime);
-  uiGroup.showNoticesIn({
-    runtime,
-    locale: locale.get,
-    onError: (error) => root.logger('plugins').error('界面插件的提示没处理好', error),
-  });
+  showUiGroupIn(uiGroup, runtime, locale.get);
+  const safeMode = installSafeMode(runtime, hosts);
   // 设置的系统页签在壳子里（需求 0235）
   await installSystemSettings(root, runtime.settingsTabs);
   connectLocalHost(root, hosts, testing?.devLocalHost());
@@ -299,6 +339,7 @@ async function start(): Promise<void> {
     keyboard,
     onRecordingChange: fullScreen.setRecording,
     onPageReady: () => uiGroup.reportPageReady(),
+    safeMode,
     ...appUpdatePropsOf(hosts),
   });
   // 测试构建编进页面的夹具先登记、要画时才起：登记和画布打开时触发的那些都做完了再标 ready

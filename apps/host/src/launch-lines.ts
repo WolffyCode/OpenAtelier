@@ -8,11 +8,12 @@ interface ReadyLine {
   readonly port: number;
 }
 
-/** 数据目录上已经有 host 在跑：它的进程号、版本、端口（还没监听好时是 `null`）。 */
+/** 数据目录上已经有 host 在跑：它的进程号、版本、是不是安全模式（需求 0267）、端口（还没监听好时是 `null`）。 */
 export interface RunningLine {
   readonly kind: 'running';
   readonly pid: number;
   readonly version: string | null;
+  readonly isSafeMode: boolean | null;
   readonly port: number | null;
   readonly hostId: string | null;
 }
@@ -28,8 +29,8 @@ export function formatLaunchLine(line: LaunchLine): string {
   if (line.kind === 'ready') {
     return `${READY_PREFIX}${JSON.stringify({ hostId: line.hostId, port: line.port })}\n`;
   }
-  const { pid, version, port, hostId } = line;
-  return `${RUNNING_PREFIX}${JSON.stringify({ pid, version, port, hostId })}\n`;
+  const { pid, version, isSafeMode, port, hostId } = line;
+  return `${RUNNING_PREFIX}${JSON.stringify({ pid, version, isSafeMode, port, hostId })}\n`;
 }
 
 function isNullable<Value>(
@@ -41,6 +42,10 @@ function isNullable<Value>(
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';
+}
+
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === 'boolean';
 }
 
 function isNumber(value: unknown): value is number {
@@ -69,15 +74,17 @@ function runningOf(fields: object, line: string): RunningLine {
   const version: unknown = Reflect.get(fields, 'version');
   const port: unknown = Reflect.get(fields, 'port');
   const hostId: unknown = Reflect.get(fields, 'hostId');
+  const isSafeMode: unknown = Reflect.get(fields, 'isSafeMode') ?? null;
   const isValid =
     isNumber(pid) &&
     isNullable(version, isString) &&
+    isNullable(isSafeMode, isBoolean) &&
     isNullable(port, isNumber) &&
     isNullable(hostId, isString);
   if (!isValid) {
     throw new Error(`RUNNING 行的格式不对：${line}`);
   }
-  return { kind: 'running', pid, version, port, hostId };
+  return { kind: 'running', pid, version, isSafeMode, port, hostId };
 }
 
 /**

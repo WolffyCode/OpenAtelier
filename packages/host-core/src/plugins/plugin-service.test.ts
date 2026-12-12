@@ -422,22 +422,34 @@ describe('注册表', () => {
     expect(hub.isAvailable('alice.toggle/echo')).toBe(true);
   });
 
-  test('安全模式只挡个人插件', async () => {
+  test('安全模式只起系统插件：官方插件、个人插件都不起（需求 0267）', async () => {
     const directory = await scratch();
     const system = await candidateOf(directory, {
       id: 'openatelier.demo-service',
       kind: 'system',
       ...providing('openatelier.demo-service/echo'),
     });
+    const official = await candidateOf(directory, {
+      id: 'openatelier.demo-official',
+      kind: 'official',
+      ...providing('openatelier.demo-official/echo'),
+    });
     const personal = await candidateOf(directory, {
       id: 'tester.greeter',
       ...providing('tester.greeter/echo'),
     });
-    const { plugins, hub } = await startPlugins([system, personal], { isSafeMode: true });
+    const { plugins, hub } = await startPlugins([system, official, personal], {
+      isSafeMode: true,
+    });
     expect(plugins.registry().map(({ id }) => id)).toEqual(['openatelier.demo-service']);
     expect(hub.isAvailable('openatelier.demo-service/echo')).toBe(true);
+    await plugins.activate('openatelier.demo-official');
     await plugins.activate('tester.greeter');
+    expect(hub.isAvailable('openatelier.demo-official/echo')).toBe(false);
     expect(hub.isAvailable('tester.greeter/echo')).toBe(false);
+    expect(
+      (['system', 'official', 'personal'] as const).map((kind) => plugins.isHeldBySafeMode(kind)),
+    ).toEqual([false, true, true]);
   });
 
   test('/plugins/ 路由只认登记着的这一版这一代', async () => {

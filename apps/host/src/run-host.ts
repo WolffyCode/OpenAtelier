@@ -138,11 +138,13 @@ async function startHostProcess(entry: HostEntry): Promise<void> {
   const environment = readHostEnvironment(process.env, homedir());
   removeUnusedVariables(process.env);
   const { appVersion } = environment;
-  const attempt = await acquireHostLock(environment.home, appVersion);
+  const attempt = await acquireHostLock(environment.home, appVersion, environment.isSafeMode);
   if (attempt.kind === 'held') {
-    // 照内部引擎：数据目录上已经有 host 在跑，告诉调用方去连它，自己退出；带上版本，调用方据此接回或者请它退出
-    const { pid, version, port, hostId } = attempt.owner;
-    process.stdout.write(formatLaunchLine({ kind: 'running', pid, version, port, hostId }));
+    // 照内部引擎：数据目录上已经有 host 在跑，告诉调用方去连它，自己退出；带上版本和模式，调用方据此接回或者请它退出
+    const { pid, version, isSafeMode, port, hostId } = attempt.owner;
+    process.stdout.write(
+      formatLaunchLine({ kind: 'running', pid, version, isSafeMode, port, hostId }),
+    );
     return;
   }
   const repoPlugins = await entry.repoPluginsOf?.(environment.home);
