@@ -8,6 +8,7 @@ import { OperationQueue } from '../market/operation-queue.ts';
 import { PendingCards } from '../market/pending-cards.ts';
 import { PluginDownloads } from '../market/plugin-downloads.ts';
 import { PluginNotices } from '../market/plugin-notices.ts';
+import { EMPTY_CATALOG, recordingPluginService } from '../market/market-testing.ts';
 import { PluginOperations } from '../market/plugin-operations.ts';
 import type { BundledSeeds } from './bundled-seeds.ts';
 import {
@@ -51,17 +52,8 @@ function operationsOver(seeds: BundledSeeds | undefined) {
       dataLocators: NO_DATA,
       seeds,
     },
-    plugins: {
-      remove: async (id) => {
-        steps.push(`撤掉 ${id}`);
-      },
-      useStoreVersion: async (id) => {
-        steps.push(`换上 ${id}`);
-        return { ok: true };
-      },
-      loadProblems: () => [],
-    },
-    catalog: { entries: () => new Map(), latestOf: () => null, hasUpdate: () => false },
+    plugins: recordingPluginService(steps),
+    catalog: EMPTY_CATALOG,
     downloads: new PluginDownloads({ store: app.store, baseUrl: UNREACHABLE, agent: undefined }),
     feed: undefined,
     queue,

@@ -11,6 +11,7 @@ import { OperationQueue } from './operation-queue.ts';
 import { PendingCards } from './pending-cards.ts';
 import { PluginDownloads } from './plugin-downloads.ts';
 import { PluginNotices } from './plugin-notices.ts';
+import { EMPTY_CATALOG, recordingPluginService } from './market-testing.ts';
 import { PluginOperations, type PluginOperationsParts } from './plugin-operations.ts';
 import { CARD, contributor } from './world-testing.ts';
 import { forbiddenTrash } from '../store/testing/forbidden-trash.ts';
@@ -77,17 +78,8 @@ function setUp(recording: Recording = 'ok') {
       dataLocators: { data: [], secrets: () => [] },
       seeds: undefined,
     },
-    plugins: {
-      remove: async (id) => {
-        steps.push(`撤掉 ${id}`);
-      },
-      useStoreVersion: async (id) => {
-        steps.push(`换上 ${id}`);
-        return { ok: true };
-      },
-      loadProblems: () => [],
-    },
-    catalog: { entries: () => new Map(), latestOf: () => null, hasUpdate: () => false },
+    plugins: recordingPluginService(steps),
+    catalog: EMPTY_CATALOG,
     downloads: new PluginDownloads({
       store: realStore,
       baseUrl: 'http://127.0.0.1:9',

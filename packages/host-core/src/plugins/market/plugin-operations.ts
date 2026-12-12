@@ -562,12 +562,7 @@ export class PluginOperations {
         }
       }
       this.parts.queue.advance(operation.id, { kind: 'verifying' });
-      const revalidate = await this.offerRevalidation(fetched);
-      const decision = await this.askToSwap(operation, fetched, { problems, revalidate });
-      await this.parts.queue.swap(operation.id, async () => {
-        await revalidate(decision);
-        await this.swapIn(operation.id, chosenOf(fetched, decision));
-      });
+      await this.confirmAndSwapIn(operation, fetched, problems);
     } finally {
       await this.discardLeftovers(fetched);
     }
@@ -592,15 +587,24 @@ export class PluginOperations {
           problems.push({ id: seed.id, problem: result.problem });
         }
       }
-      const revalidate = await this.offerRevalidation(fetched);
-      const decision = await this.askToSwap(operation, fetched, { problems, revalidate });
-      await this.parts.queue.swap(operation.id, async () => {
-        await revalidate(decision);
-        await this.swapIn(operation.id, chosenOf(fetched, decision));
-      });
+      await this.confirmAndSwapIn(operation, fetched, problems);
     } finally {
       await this.discardLeftovers(fetched);
     }
+  }
+
+  // 装、更新、装回自带的共用的后半段：按现在的样子出卡、等你确认，排队换上勾着的那几个（换之前再核一遍）
+  private async confirmAndSwapIn(
+    operation: Operation,
+    fetched: readonly Fetched[],
+    problems: readonly InstallProblem[],
+  ): Promise<void> {
+    const revalidate = await this.offerRevalidation(fetched);
+    const decision = await this.askToSwap(operation, fetched, { problems, revalidate });
+    await this.parts.queue.swap(operation.id, async () => {
+      await revalidate(decision);
+      await this.swapIn(operation.id, chosenOf(fetched, decision));
+    });
   }
 
   // 装、更新卡的再核：主机上的插件跟出卡时一样，按勾掉以后真要换的那几个整包核得过
