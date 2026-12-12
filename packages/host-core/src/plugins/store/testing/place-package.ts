@@ -1,6 +1,6 @@
 // 测试帮手（需求 0250、0252）：把打好的插件包直接放进数据目录的插件仓、记成装着，不走「装」（K9）。起在这个数据目录上的 host
 // 照真的装载路登记它。只给测试用：经子路径 `@openatelier/host-core/place-package` 导出。
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   OFFICIAL_PLUGIN_ID_PREFIX,
@@ -54,6 +54,10 @@ export async function placePluginPackage(
   );
   const { id, version } = manifest;
   const placed = await store.place(id, version, unpacked.directory);
+  if (placed !== 'placed') {
+    // 没放进去时解开的那份还在暂存目录里，由调用方清（plugin-store 的 place）
+    await rm(unpacked.directory, { recursive: true, force: true });
+  }
   // 同一份已经放过（接着用上次的数据目录再起 host，整次运行的界面系统插件包又放一遍）：上次已经记成装着，不再记一次
   if (placed === 'already-placed') {
     return { id, version };
