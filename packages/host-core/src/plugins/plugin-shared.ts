@@ -5,7 +5,7 @@ import { messageOf } from '../remote/errors.ts';
 import type { HostStateService } from '../state/host-state.ts';
 
 /** 登记插件声明的两个服务（配置分类归配置服务，状态归状态服务），和读 `shared.js` 的函数（没有这一部分是 undefined）。 */
-export interface PluginSharedParts {
+interface PluginSharedParts {
   readonly config: HostConfigService;
   readonly state: HostStateService;
   readonly load: (() => Promise<unknown>) | undefined;

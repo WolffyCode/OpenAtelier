@@ -11,7 +11,7 @@ export interface RemovedPlugin {
 }
 
 /** 启动时移除的结果：移除了哪些，数据没移成、挪进 `trash-pending/` 的有几个。 */
-export interface RemovalReport {
+interface RemovalReport {
   readonly removed: readonly RemovedPlugin[];
   readonly pendingTrash: number;
 }

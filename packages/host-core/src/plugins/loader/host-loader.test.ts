@@ -13,7 +13,6 @@ import { HostLoader } from './host-loader.ts';
 
 const FIRST_RETRY_MS = 1000;
 const SECOND_RETRY_MS = 2000;
-const STABLE_RUN_MS = 60_000;
 const START_TIMEOUT_MS = 30_000;
 
 const loaders: HostLoader[] = [];
@@ -55,7 +54,7 @@ describe('起好', () => {
     const apply = vi.fn<() => void>();
     const { loader } = loaderOfModule({ apply });
     await expect(loader.load()).resolves.toEqual({ kind: 'started' });
-    expect(loader.snapshot().phase).toBe('running');
+    expect(loader.phase()).toBe('running');
     await expect(loader.load()).resolves.toEqual({ kind: 'started' });
     expect(apply).toHaveBeenCalledOnce();
   });
@@ -93,12 +92,12 @@ describe('出错只坏它自己', () => {
     });
     const first = { code: 'apply-failed', params: { message: '第 1 次起不来' } };
     await expect(loader.load()).resolves.toEqual({ kind: 'failed', problem: first });
-    expect(loader.snapshot()).toMatchObject({ phase: 'failed', failures: 1 });
+    expect(loader.phase()).toBe('failed');
     // 在等重起时再要：回这一次的诊断，不另起
     await expect(loader.load()).resolves.toEqual({ kind: 'failed', problem: first });
     expect(failures).toEqual([]);
     timers.fire(FIRST_RETRY_MS);
-    await vi.waitFor(() => expect(loader.snapshot().failures).toBe(2));
+    await vi.waitFor(() => expect(attempts).toBe(2));
     timers.fire(SECOND_RETRY_MS);
     const third = { code: 'apply-failed', params: { message: '第 3 次起不来' } };
     await vi.waitFor(() => expect(failures).toEqual([third]));
@@ -113,49 +112,44 @@ describe('出错只坏它自己', () => {
         throw new Error('晚一点才失败');
       },
     });
-    void loader.load();
-    await vi.waitFor(() =>
-      expect(loader.snapshot()).toMatchObject({
-        phase: 'failed',
-        diagnostics: [{ code: 'apply-failed', params: { message: '晚一点才失败' } }],
-      }),
-    );
+    await expect(loader.load()).resolves.toEqual({
+      kind: 'failed',
+      problem: { code: 'apply-failed', params: { message: '晚一点才失败' } },
+    });
+    expect(loader.phase()).toBe('failed');
   });
 
   test('模块没导出 apply：load-failed', async () => {
     for (const module of [{ name: 'x' }, { apply: 3 }]) {
       const { loader } = loaderOfModule(module);
-      void loader.load();
-      await vi.waitFor(() =>
-        expect(loader.snapshot()).toMatchObject({
-          phase: 'failed',
-          diagnostics: [{ code: 'load-failed' }],
-        }),
-      );
+      await expect(loader.load()).resolves.toMatchObject({
+        kind: 'failed',
+        problem: { code: 'load-failed' },
+      });
     }
   });
 
   test('import 加 apply 30 秒没完：start-timeout，算一次失败；迟到的 import 不再起', async () => {
     const imported = Promise.withResolvers<unknown>();
     const apply = vi.fn<() => void>();
-    const { loader, timers } = loaderOf(() => imported.promise);
-    void loader.load();
+    const { loader, timers, failures } = loaderOf(() => imported.promise);
+    const pending = loader.load();
     await vi.waitFor(() => expect(timers.delays()).toContain(START_TIMEOUT_MS));
     timers.fire(START_TIMEOUT_MS);
-    await vi.waitFor(() =>
-      expect(loader.snapshot()).toMatchObject({
-        phase: 'failed',
-        failures: 1,
-        diagnostics: [{ code: 'start-timeout', params: { seconds: 30 } }],
-      }),
-    );
+    await expect(pending).resolves.toEqual({
+      kind: 'failed',
+      problem: { code: 'start-timeout', params: { seconds: 30 } },
+    });
+    // 算一次失败：照退避等第一次重起，还没交给 onFailed
+    expect(timers.delays()).toContain(FIRST_RETRY_MS);
+    expect(failures).toEqual([]);
     imported.resolve({ apply });
     await imported.promise;
     await new Promise((resolve) => setImmediate(resolve));
     expect(apply).not.toHaveBeenCalled();
   });
 
-  test('退避重起起好了报 onStarted；起好跑满一分钟失败次数清零；停掉再起从头算', async () => {
+  test('退避重起起好了报 onStarted；停掉再起又失败，失败次数从头算（按第一次的退避）', async () => {
     let shouldFail = true;
     const { loader, timers, starts } = loaderOfModule({
       apply() {
@@ -167,14 +161,12 @@ describe('出错只坏它自己', () => {
     await expect(loader.load()).resolves.toMatchObject({ kind: 'failed' });
     shouldFail = false;
     timers.fire(FIRST_RETRY_MS);
-    await vi.waitFor(() => expect(loader.snapshot().phase).toBe('running'));
+    await vi.waitFor(() => expect(loader.phase()).toBe('running'));
     expect(starts).toHaveLength(1);
-    expect(loader.snapshot().failures).toBe(1);
-    timers.fire(STABLE_RUN_MS);
-    expect(loader.snapshot().failures).toBe(0);
     await loader.unload();
     shouldFail = true;
     await expect(loader.load()).resolves.toMatchObject({ kind: 'failed' });
-    expect(loader.snapshot()).toMatchObject({ phase: 'failed', failures: 1 });
+    expect(timers.delays()).not.toContain(SECOND_RETRY_MS);
+    expect(timers.delays()).toContain(FIRST_RETRY_MS);
   });
 });

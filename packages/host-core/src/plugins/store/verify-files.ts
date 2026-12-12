@@ -41,7 +41,7 @@ export type SignatureState = 'valid' | 'unsigned' | 'unchecked';
  * 核一个插件目录的结果。过了另给出读好的产物清单和签名的情况，调用方不用再读一遍；没过给出原因和是哪个文件
  * （跟哪个文件无关的原因，比如签名，不带 `file`）。
  */
-export type FilesVerification =
+type FilesVerification =
   | { readonly ok: true; readonly manifest: ProductManifest; readonly signature: SignatureState }
   | { readonly ok: false; readonly problem: FilesProblem; readonly file?: string };
 

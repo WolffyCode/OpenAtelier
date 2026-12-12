@@ -48,7 +48,7 @@ describe('盘上副作用的执行（需求 0244）', () => {
     await rename(path, join(trashBin, `${randomUUID()}-${basename(path)}`));
   }
 
-  test('删版本目录（只读的也删得掉）、版本目录、配置和状态、密钥进废纸篓；起停和取消原样按顺序回给编排', async () => {
+  test('删版本目录（只读的也删得掉）、版本目录、配置和状态、密钥进废纸篓；起停原样按顺序回给编排', async () => {
     const store = await storeWithVersions(intoTrashBin, '0.1.0-beta', '0.2.0-beta');
     const configFile = join(home, 'config.json');
     const stateDirectory = join(home, 'state 目录');
@@ -64,7 +64,7 @@ describe('盘上副作用的执行（需求 0244）', () => {
         { type: 'trash-version', id: ID, version: '0.2.0-beta' },
         { type: 'trash-data', id: ID },
         { type: 'trash-secrets', id: ID },
-        { type: 'cancel-operations', id: ID },
+        { type: 'start', id: ID, version: '0.1.0-beta' },
       ],
       {
         data: [() => [configFile], () => [stateDirectory, join(home, '不在的')]],
@@ -75,7 +75,7 @@ describe('盘上副作用的执行（需求 0244）', () => {
       pendingTrash: 0,
       runtimeEffects: [
         { type: 'stop', id: ID },
-        { type: 'cancel-operations', id: ID },
+        { type: 'start', id: ID, version: '0.1.0-beta' },
       ],
     });
     expect(await readdir(join(store.paths.store, ID))).toEqual([]);

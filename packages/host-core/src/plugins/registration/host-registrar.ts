@@ -10,7 +10,7 @@ import { PluginShared } from '../plugin-shared.ts';
  * 登记要的东西：`shared.js` 里声明的配置分类、状态登记到前两个服务；提供的服务建门面槽、口子和条目进 host 侧的登记表
  * （需求 0252）。
  */
-export interface HostRegistrarParts {
+interface HostRegistrarParts {
   readonly config: HostConfigService;
   readonly state: HostStateService;
   readonly services: HostServices;

@@ -15,7 +15,7 @@ const DOWNLOADS_DIRECTORY = 'downloads';
 const PART_SUFFIX = '.part';
 
 /** 建下载要的东西。 */
-export interface PluginDownloadsOptions {
+interface PluginDownloadsOptions {
   /** 插件仓：下载放在它的 `staging/downloads/` 下（设计第 10.1 节），目录由它建。 */
   readonly store: Pick<PluginStore, 'paths' | 'ensureStaging' | 'clearStaging'>;
   /** GitHub 的根地址；测试里换成假 GitHub（设计第 10.3 节）。 */

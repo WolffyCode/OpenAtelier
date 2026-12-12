@@ -26,7 +26,7 @@ export interface PluginDataLocators {
 }
 
 /** 做完盘上副作用的结果：没移成、挪进 `trash-pending/` 的有几个；剩下要编排去做的副作用，按原来的顺序。 */
-export interface DiskEffectsReport {
+interface DiskEffectsReport {
   readonly pendingTrash: number;
   readonly runtimeEffects: readonly RuntimeEffect[];
 }

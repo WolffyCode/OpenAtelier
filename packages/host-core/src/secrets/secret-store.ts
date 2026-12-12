@@ -33,7 +33,7 @@ const secretFileSchema = z.object({
 type SecretEntry = z.output<typeof secretFileSchema>['secrets'][string];
 
 /** 建 {@link SecretStore} 要的东西。 */
-export interface SecretStoreOptions {
+interface SecretStoreOptions {
   /** 数据目录（`$OPENATELIER_HOME`）。 */
   readonly home: string;
   readonly logger: Pick<Logger, 'warn'>;

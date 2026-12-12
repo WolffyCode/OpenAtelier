@@ -9,15 +9,7 @@ import { messageOf } from '../../remote/errors.ts';
 import { UndeclaredServiceError } from '../../services/host-services.ts';
 
 /** 后台部分这会儿在哪一步。`starting` 是在加载模块、等 `apply` 跑完。 */
-export type HostLoaderPhase = 'stopped' | 'starting' | 'running' | 'failed';
-
-/** 后台部分现在的样子，插件服务据此报状态。 */
-export interface HostLoaderSnapshot {
-  readonly phase: HostLoaderPhase;
-  /** 连着失败了几次；起好跑满一分钟、停掉都清零。 */
-  readonly failures: number;
-  readonly diagnostics: readonly PluginDiagnostic[];
-}
+type HostLoaderPhase = 'stopped' | 'starting' | 'running' | 'failed';
 
 /**
  * 一次 {@link HostLoader.load} 的结果：起好了；这一次没起来（之后照退避
@@ -29,7 +21,7 @@ export type LoadOutcome =
   | { readonly kind: 'stopped' };
 
 /** 起一个插件后台部分要的东西。 */
-export interface HostLoaderParts {
+interface HostLoaderParts {
   readonly id: string;
   /** 装这个插件的上下文：里面已经挂好它的 ctx 成员（`self` 等）。 */
   readonly scope: Context;
@@ -37,11 +29,11 @@ export interface HostLoaderParts {
   readonly load: () => Promise<unknown>;
   readonly timers: HostTimers;
   readonly logger: Logger;
-  /** 状态、失败次数、诊断变了就调。 */
+  /** 在哪一步变了就调。 */
   readonly onChange: () => void;
   /** 每次起好（包括退避重起起好）时调：交给触发器计 90 秒转正。 */
   readonly onStarted: () => void;
-  /** 连着失败到了次数、不再自动重起时调（起好以后又连着出错也算）：交给触发器判起不来。 */
+  /** 连着失败到了次数、不再自动重起时调：交给触发器判起不来。 */
   readonly onFailed: (problem: PluginDiagnostic) => void;
 }
 
@@ -53,8 +45,6 @@ interface HostPluginModule {
 // 连着失败 `PLUGIN_MAX_FAILURES` 次（3 次）停下；两次之间等 1 秒、2 秒（需求 0107「已定的默认」）
 const RETRY_BASE_MS = 1000;
 const RETRY_GROWTH = 2;
-// 起好以后跑满这么久，失败次数清零：照启动器重启 host 的做法
-const STABLE_RUN_MS = 60_000;
 // 一次起：import 加 apply 这么久没完算失败（设计第 4.3 节）
 const START_TIMEOUT_MS = 30_000;
 const MS_PER_SECOND = 1000;
@@ -94,14 +84,15 @@ const TIMED_OUT: PluginDiagnostic = {
  */
 export class HostLoader {
   private readonly parts: HostLoaderParts;
-  private phase: HostLoaderPhase = 'stopped';
+  private currentPhase: HostLoaderPhase = 'stopped';
+  // 连着失败了几次，停掉时清零。起好以后不会再失败（只有停掉再起），所以起好时不用管它、也不用等它跑稳再清
   private failures = 0;
-  private diagnostics: readonly PluginDiagnostic[] = [];
+  // 最近一次没起来的原因；起好、停掉时清掉
+  private lastProblem: PluginDiagnostic | undefined;
   private fiber: Fiber | undefined;
   // 每次要起（load、退避重起）领一个号；超时、被停掉时换号，排着的、迟到的那一次认出自己已经作废，不再建 fiber
   private attempt = 0;
   private cancelRetry: (() => void) | undefined;
-  private cancelStableTimer: (() => void) | undefined;
   private pendingLoad: PromiseWithResolvers<LoadOutcome> | undefined;
   // 正在起的那一次：停的时候不等它（import 卡住时最多要等 30 秒，退出只给 10 秒），直接让它作废
   private abortLaunch: (() => void) | undefined;
@@ -111,8 +102,8 @@ export class HostLoader {
     this.parts = parts;
   }
 
-  snapshot(): HostLoaderSnapshot {
-    return { phase: this.phase, failures: this.failures, diagnostics: this.diagnostics };
+  phase(): HostLoaderPhase {
+    return this.currentPhase;
   }
 
   /** 这个 fiber 是不是这个插件的后台部分（插件在里面再起的子 fiber 由调用方往上找）。 */
@@ -127,11 +118,11 @@ export class HostLoader {
    * 才能再起。
    */
   load(): Promise<LoadOutcome> {
-    if (this.phase === 'running') {
+    if (this.currentPhase === 'running') {
       return Promise.resolve({ kind: 'started' });
     }
-    const [lastProblem] = this.diagnostics;
-    if (this.phase === 'failed' && lastProblem !== undefined) {
+    const { lastProblem } = this;
+    if (this.currentPhase === 'failed' && lastProblem !== undefined) {
       return Promise.resolve({ kind: 'failed', problem: lastProblem });
     }
     if (this.pendingLoad !== undefined) {
@@ -150,7 +141,7 @@ export class HostLoader {
     return this.enqueue(async () => {
       await this.halt();
       this.failures = 0;
-      this.diagnostics = [];
+      this.lastProblem = undefined;
       this.update('stopped');
       this.settleLoad({ kind: 'stopped' });
     });
@@ -172,7 +163,7 @@ export class HostLoader {
   }
 
   private async launch(attempt: number): Promise<void> {
-    if (this.phase === 'running' || attempt !== this.attempt) {
+    if (this.currentPhase === 'running' || attempt !== this.attempt) {
       return;
     }
     this.cancelRetry = undefined;
@@ -236,20 +227,15 @@ export class HostLoader {
     if (this.fiber !== fiber) {
       return;
     }
-    this.diagnostics = [];
+    this.lastProblem = undefined;
     this.update('running');
     this.settleLoad({ kind: 'started' });
     this.parts.onStarted();
-    this.cancelStableTimer?.();
-    this.cancelStableTimer = this.parts.timers.schedule(() => {
-      this.failures = 0;
-      this.parts.onChange();
-    }, STABLE_RUN_MS);
   }
 
   private fail(diagnostic: PluginDiagnostic): void {
     this.failures += 1;
-    this.diagnostics = [diagnostic];
+    this.lastProblem = diagnostic;
     this.parts.logger.warn(
       '插件 %s 的后台部分第 %d 次失败：%s',
       this.parts.id,
@@ -276,15 +262,13 @@ export class HostLoader {
   private async halt(): Promise<void> {
     this.cancelRetry?.();
     this.cancelRetry = undefined;
-    this.cancelStableTimer?.();
-    this.cancelStableTimer = undefined;
     const fiber = this.fiber;
     this.fiber = undefined;
     await fiber?.dispose();
   }
 
   private update(phase: HostLoaderPhase): void {
-    this.phase = phase;
+    this.currentPhase = phase;
     this.parts.onChange();
   }
 }

@@ -81,15 +81,15 @@ function forbidden(plugin: ServicePlugin, member: string): RemoteError {
   });
 }
 
-/**
- * 进程内的一条持久订阅（`LocalServiceFacade.subscribe`）：跟连接上的订阅同一套（`HostSubscription` 校验、编号），帧转成
- * 订阅方的回调。服务不可用时关掉、等它回来带着游标重订，跟页面的连接一样（设计第 5.3 节）。
- */
 // 交给内核服务的调用方只有 id 和种类：清单里别的（要的服务、代数）不是给提供方看的
 function identityOf(plugin: ServicePlugin): PluginCaller {
   return { id: plugin.id, kind: plugin.kind };
 }
 
+/**
+ * 进程内的一条持久订阅（`LocalServiceFacade.subscribe`）：跟连接上的订阅同一套（`HostSubscription` 校验、编号），帧转成
+ * 订阅方的回调。服务不可用时关掉、等它回来带着游标重订，跟页面的连接一样（设计第 5.3 节）。
+ */
 class LocalWatch {
   private readonly hub: RemoteHub;
   private readonly parts: {

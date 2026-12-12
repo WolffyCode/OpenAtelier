@@ -36,7 +36,7 @@ export interface ActivationRuntime {
 }
 
 /** 建触发器要的东西。 */
-export interface HostActivatorParts {
+interface HostActivatorParts {
   readonly runtime: ActivationRuntime;
   /** 后台部分认这个条件的插件，见 `HostRegistrar.idsFor`。 */
   readonly idsFor: (condition: string) => readonly PluginId[];

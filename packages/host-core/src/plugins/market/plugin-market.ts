@@ -20,7 +20,7 @@ export interface PluginMarket {
 }
 
 /** 搭这一摊要的东西。 */
-export interface PluginMarketParts {
+interface PluginMarketParts {
   readonly hostId: HostId;
   readonly app: PluginList['app'];
   readonly store: PluginServiceStore;

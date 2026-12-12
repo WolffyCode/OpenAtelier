@@ -53,14 +53,6 @@
       // 规则里）。knip 从 import 里看不出来
       "entry": ["src/testing/example-host.ts", "src/packaged-main.ts", "src/**/*.perf.ts"],
     },
-    "packages/host-core": {
-      "ignoreDependencies": [
-        "@cordisjs/fs",
-        "@cordisjs/fs-node",
-        "@cordisjs/hmr",
-        "@cordisjs/loader",
-      ],
-    },
     "packages/ui": {
       "ignoreDependencies": ["@codemirror/merge", "@codemirror/state", "@codemirror/view"],
     },

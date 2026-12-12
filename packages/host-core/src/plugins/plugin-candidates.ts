@@ -8,7 +8,8 @@ import type {
   PluginOrigin,
   ProductManifest,
 } from '@openatelier/protocol';
-import { loadProblemOf } from './package/verify-plugin.ts';
+import type { Logger } from 'cordis';
+import { kindOf, loadProblemOf } from './package/verify-plugin.ts';
 import type { PluginDataLocators } from './store/disk-effects.ts';
 import type { PluginStore } from './store/plugin-store.ts';
 
@@ -81,21 +82,33 @@ export function moduleUrlOf(candidate: PluginCandidate, file: string): string {
   return url.href;
 }
 
+/** 从插件仓读候选要的：插件仓、要对照的、种类跟记录对不上时写日志的地方。 */
+interface StoreReader {
+  readonly store: PluginStore;
+  readonly expectation: StoreExpectation;
+  readonly logger: Pick<Logger, 'warn'>;
+}
+
 /**
- * 插件仓里一个插件的一个版本：加载前核文件、身份和接口级别，过了回候选，没过回原因。启动时读、系统插件起不来换回上一版
- * 时都走它。
+ * 插件仓里一个插件的一个版本：加载前核文件、身份和接口级别，过了回候选，没过回原因。启动时读、换上、系统插件起不来换回上一版
+ * 时都走它。种类按这次核出来的签名重算（设计第 10.6 节「每次加载前按签名再算一遍」）：跟 `installed.json` 记的不一样时以算出的
+ * 为准、写一条日志，不回写记录（盘上的文件是唯一的真相，跟需求 0260 出入 1 一样）。
  * @throws 读盘出错时（插件仓原样抛出的系统错误）
  */
 export async function storeCandidateOf(
-  store: PluginStore,
-  expectation: StoreExpectation,
-  plugin: { readonly id: PluginId; readonly version: string; readonly generation: number } & Pick<
-    PluginCandidate,
-    'kind' | 'origin'
-  >,
+  reader: StoreReader,
+  plugin: {
+    readonly id: PluginId;
+    readonly version: string;
+    readonly generation: number;
+    /** `installed.json` 里记的种类，只用来比对。 */
+    readonly recordedKind: PluginKind;
+    readonly origin: PluginOrigin;
+  },
 ): Promise<
   { ok: true; candidate: PluginCandidate } | { ok: false; problem: PluginDiagnosticInfo }
 > {
+  const { store, expectation } = reader;
   const { id, version } = plugin;
   const verification = await store.verifyBeforeLoad(id, version, expectation.publicKey);
   if (!verification.ok) {
@@ -106,9 +119,20 @@ export async function storeCandidateOf(
   if (problem !== undefined) {
     return { ok: false, problem };
   }
+  const kind = kindOf(manifest, signature);
+  if (kind !== plugin.recordedKind) {
+    reader.logger.warn(
+      '插件 %s %s 按签名算是 %s，跟记录里的 %s 不一样，按 %s 加载',
+      id,
+      version,
+      kind,
+      plugin.recordedKind,
+      kind,
+    );
+  }
   const candidate: PluginCandidate = {
     id,
-    kind: plugin.kind,
+    kind,
     origin: plugin.origin,
     generation: plugin.generation,
     directory: store.versionDirectory(id, version),
@@ -126,14 +150,10 @@ export async function storeCandidateOf(
  *   （见 `preparePluginStore`）
  */
 export async function readStoreCandidates(
-  pluginStore: {
-    readonly store: PluginStore;
-    readonly expectation: StoreExpectation;
-    readonly dataLocators: PluginDataLocators;
-  },
+  pluginStore: StoreReader & { readonly dataLocators: PluginDataLocators },
   reading: { readonly at: string; readonly shadowed: ReadonlySet<PluginId> },
 ): Promise<{ candidates: PluginCandidate[]; problems: LoadProblem[]; pendingTrash: number }> {
-  const { store, expectation, dataLocators } = pluginStore;
+  const { store, dataLocators } = pluginStore;
   const { at } = reading;
   const { state } = await store.read();
   const candidates: PluginCandidate[] = [];
@@ -145,10 +165,10 @@ export async function readStoreCandidates(
     }
     const { kind, origin } = plugin;
     const readVersion = (version: string) =>
-      storeCandidateOf(store, expectation, {
+      storeCandidateOf(pluginStore, {
         id,
         version,
-        kind,
+        recordedKind: kind,
         origin,
         generation: FIRST_GENERATION,
       });

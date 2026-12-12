@@ -517,7 +517,10 @@ async function pluginCandidatesOf(
   const storeRead =
     pluginStore === undefined
       ? { candidates: [], problems: [], pendingTrash: 0 }
-      : await readStoreCandidates(pluginStore, { at: startup.at, shadowed: repoIds });
+      : await readStoreCandidates(
+          { ...pluginStore, logger },
+          { at: startup.at, shadowed: repoIds },
+        );
   for (const { id, version, problem } of storeRead.problems) {
     logger.warn(
       '插件仓里的 %s %s 加载前没核过，这次不登记：%s',

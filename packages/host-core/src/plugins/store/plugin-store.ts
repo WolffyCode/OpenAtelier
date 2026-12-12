@@ -32,7 +32,7 @@ import {
 } from './verify-files.ts';
 
 /** 建插件仓要的东西。 */
-export interface PluginStoreOptions {
+interface PluginStoreOptions {
   /** 数据目录（`OPENATELIER_HOME`）：插件仓在它下面的 `plugins/`。 */
   readonly home: string;
   /**
@@ -45,7 +45,7 @@ export interface PluginStoreOptions {
 }
 
 /** 插件仓在盘上的几个位置（设计第 10.1 节）。 */
-export interface PluginStorePaths {
+interface PluginStorePaths {
   readonly root: string;
   readonly installedFile: string;
   readonly store: string;
@@ -54,10 +54,10 @@ export interface PluginStorePaths {
 }
 
 /** 放一个版本目录的结果：`already-placed` 是同一个版本、同一份内容已经放过；`conflict` 是同一个版本号、内容不一样。 */
-export type PlaceResult = 'placed' | 'already-placed' | 'conflict';
+type PlaceResult = 'placed' | 'already-placed' | 'conflict';
 
 /** 移进废纸篓的结果：`pending` 是没移成、挪进了 `trash-pending/`，下次启动再试；`missing` 是本来就不在。 */
-export type TrashResult =
+type TrashResult =
   { readonly kind: 'trashed' | 'missing' } | { readonly kind: 'pending'; readonly reason: string };
 
 /**
@@ -72,7 +72,7 @@ interface OrphanReport {
 const NO_ORPHANS: Readonly<OrphanReport> = { orphansTrashed: 0, orphansLeft: 0 };
 
 /** 启动时读到的记录，以及清孤儿、重试废纸篓的结果；`pendingTrash` 是 `trash-pending/` 里还剩几个。 */
-export interface StartUpReport extends InstalledReading, Readonly<OrphanReport> {
+interface StartUpReport extends InstalledReading, Readonly<OrphanReport> {
   readonly pendingTrash: number;
 }
 
@@ -220,7 +220,7 @@ function versionsInUse(state: InstalledState, id: string): ReadonlySet<string> {
 }
 
 /** 加载前核的结果：过了给出产物清单和签名的情况，没过给出界面显示用的诊断。 */
-export type LoadVerification =
+type LoadVerification =
   | { readonly ok: true; readonly manifest: ProductManifest; readonly signature: SignatureState }
   | { readonly ok: false; readonly problem: PluginDiagnosticInfo };
 

@@ -7,7 +7,7 @@ export interface CardDecision {
 }
 
 /** `confirmCards` 话题的一条增量。 */
-export interface CardChanges {
+interface CardChanges {
   readonly changed: readonly ConfirmCard[];
   readonly removed: readonly string[];
 }
@@ -16,7 +16,7 @@ export interface CardChanges {
  * 确认前再核一遍：卡出来以后这台主机上装着的插件变了，或者按你勾掉以后真要换的那几个核不过，就抛（`CONFLICT` 情况变了、
  * `INVALID_INPUT` 勾掉以后装不上）。确认时、排到队真换上之前各调一次（需求 0254 一审 M1）。
  */
-export type CardRevalidation = (decision: CardDecision) => Promise<void>;
+type CardRevalidation = (decision: CardDecision) => Promise<void>;
 
 interface Pending {
   readonly card: ConfirmCard;

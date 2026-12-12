@@ -306,7 +306,7 @@ function currentLoadProblemsOf(
 }
 
 /** 拼插件列表要的东西。 */
-export interface PluginListParts {
+interface PluginListParts {
   readonly hostId: HostId;
   readonly app: PluginList['app'];
   readonly store: Pick<PluginStore, 'read' | 'manifestOf'>;

@@ -13,8 +13,8 @@ export const PLUGIN_API_LEVELS = {
 } as const satisfies Readonly<Record<'host' | 'page', PluginApiRange>>;
 
 /**
- * host 起一个插件的后台半，连着失败这么多次就停下，不再自动重起，等主人「重新加载」或改启用配置（需求 0107）。
- * host 靠它停、「已安装」靠它写「本次运行不再自动重试」，是同一个数。
+ * host 起一个插件的后台部分，连着失败这么多次判起不来：不再自动重起，按插件仓状态机第 6 条处理（试用版换回上一个，别的记成
+ * 「有问题，已停用」，设计第 10.6 节），等主人在「界面插件」里重新加载或回到上一个版本。
  */
 export const PLUGIN_MAX_FAILURES = 3;
 

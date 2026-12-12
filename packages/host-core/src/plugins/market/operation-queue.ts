@@ -5,7 +5,7 @@ import type { HostTimers } from '../../timers.ts';
 /**
  * 一个操作现在走到哪（插件列表的 `operation.kind`）：下载中（带进度）、校验中、等你确认（带卡）、排队等换上、换上中。
  */
-export type OperationStep =
+type OperationStep =
   | { readonly kind: 'downloading'; readonly progress: number }
   | { readonly kind: 'verifying' }
   | { readonly kind: 'awaiting-confirm'; readonly cardId: string }

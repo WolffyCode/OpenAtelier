@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, test } from 'vitest';
-import { openZip, writeZip, type ZipSource } from './zip.ts';
+import { openZipHandle, writeZip, type ZipSource } from './zip.ts';
 
 const runCommand = promisify(execFile);
 const IS_MAC = process.platform === 'darwin';
@@ -41,7 +41,7 @@ async function scratch(): Promise<string> {
 }
 
 async function readBack(file: string): Promise<Map<string, Buffer>> {
-  const archive = await openZip(file);
+  const archive = await openZipHandle(await open(file, 'r'));
   const target = await scratch();
   try {
     const contents = new Map<string, Buffer>();
@@ -64,7 +64,7 @@ describe('插件包的 zip（需求 0241）', () => {
     for (const source of SOURCES) {
       expect(contents.get(source.path)?.equals(source.bytes)).toBe(true);
     }
-    const archive = await openZip(file);
+    const archive = await openZipHandle(await open(file, 'r'));
     const paths = archive.entries.map((entry) => entry.path);
     expect(paths).toEqual(paths.toSorted());
     expect(archive.entries.every((entry) => entry.kind === 'file')).toBe(true);

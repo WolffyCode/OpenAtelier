@@ -285,7 +285,7 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     ]);
     expect(disabled.state.plugins[CARD]).toMatchObject({ isEnabled: false, disabledReason: 'you' });
     expect(disabled.state.plugins[SERVICE]?.isEnabled).toBe(true);
-    expect(disabled.effects.slice(2)).toEqual([[{ type: 'stop', id: CARD }], []]);
+    expect(disabled.effects.slice(2)).toEqual([[], []]);
     const enabled = nextInstalled(disabled.state, { type: 'enabled', id: CARD });
     expect(enabled.state.plugins[CARD]?.isEnabled).toBe(true);
     expect(enabled.state.plugins[CARD]?.disabledReason).toBeUndefined();
@@ -341,7 +341,7 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     expect(nextInstalled(stopped, { type: 'reloaded', id: CARD }).state).toBe(stopped);
   });
 
-  test('第 12 条：移除系统插件：停掉、删两个版本目录、数据进废纸篓；自定义插件不理', () => {
+  test('第 12 条：移除系统插件：删两个版本目录、数据进废纸篓（停由插件操作编排）；自定义插件不理', () => {
     const { state, effects } = run([
       placed(SERVICE, '0.1.0-beta', 'system'),
       placed(SERVICE, '0.2.0-beta', 'system'),
@@ -353,7 +353,6 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     expect(state.plugins[CARD]).toBeDefined();
     expect(effects.slice(3)).toEqual([
       [
-        { type: 'stop', id: SERVICE },
         { type: 'delete-version', id: SERVICE, version: '0.2.0-beta' },
         { type: 'delete-version', id: SERVICE, version: '0.1.0-beta' },
         { type: 'trash-data', id: SERVICE },
@@ -363,7 +362,7 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     ]);
   });
 
-  test('第 13 条：卸载自定义插件：取消排队的、停掉、两个版本和密钥进废纸篓，勾了的配置和状态也进；留「卸载过」', () => {
+  test('第 13 条：卸载自定义插件：两个版本和密钥进废纸篓，勾了的配置和状态也进（取消、停由插件操作先做）；留「卸载过」', () => {
     const { state, effects } = run([
       placed(CARD, '0.1.0-beta'),
       placed(CARD, '0.2.0-beta'),
@@ -378,8 +377,6 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
       at: AT,
     });
     expect(effects.at(-1)).toEqual([
-      { type: 'cancel-operations', id: CARD },
-      { type: 'stop', id: CARD },
       { type: 'trash-version', id: CARD, version: '0.2.0-beta' },
       { type: 'trash-version', id: CARD, version: '0.1.0-beta' },
       { type: 'trash-secrets', id: CARD },
@@ -396,12 +393,7 @@ describe('nextInstalled 每条边（需求 0239，设计第 10.6 节）', () => 
     ]);
     expect(state.plugins[SERVICE]).toBeDefined();
     expect(effects[2]).toEqual([]);
-    expect(effects[3]?.map((effect) => effect.type)).toEqual([
-      'cancel-operations',
-      'stop',
-      'trash-version',
-      'trash-secrets',
-    ]);
+    expect(effects[3]?.map((effect) => effect.type)).toEqual(['trash-version', 'trash-secrets']);
   });
 
   test('第 14 条：「不再显示」删掉卸载过的那一条；没有那一条不理', () => {

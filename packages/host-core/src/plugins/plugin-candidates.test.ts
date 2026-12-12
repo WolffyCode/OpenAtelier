@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import type { PluginKind } from '@openatelier/protocol';
 import { testProductManifestOf } from '@openatelier/protocol/testing';
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
+import type { Logger } from 'cordis';
 import { afterEach, describe, expect, test } from 'vitest';
 import { rawPublicKeyOf, signIndex } from '../updates/release-signing.ts';
 import { readStoreCandidates } from './plugin-candidates.ts';
@@ -120,9 +121,20 @@ function readFrom(store: PluginStore) {
   return readShadowing(store, new Set());
 }
 
+// 读插件仓时写的警告
+let warnings: string[] = [];
+afterEach(() => {
+  warnings = [];
+});
+const RECORDING_LOGGER: Pick<Logger, 'warn'> = {
+  warn: (format: unknown, ...params: unknown[]) => {
+    warnings.push([format, ...params].map(String).join(' '));
+  },
+};
+
 function readShadowing(store: PluginStore, shadowed: ReadonlySet<string>) {
   return readStoreCandidates(
-    { store, expectation: EXPECTATION, dataLocators: NO_DATA },
+    { store, expectation: EXPECTATION, dataLocators: NO_DATA, logger: RECORDING_LOGGER },
     { at: AT, shadowed },
   );
 }
@@ -152,6 +164,26 @@ describe('插件仓里的候选（需求 0242）', () => {
       }),
       expect.objectContaining({ id: 'openatelier.demo-card', kind: 'official' }),
     ]);
+  });
+
+  test('种类按签名重算（设计第 10.6 节）：installed.json 记的不一样时按算出来的加载、写一条日志，记录不回写', async () => {
+    const { store } = await storeWith([
+      // 不是 openatelier. 开头、签着我们的名：官方插件，记录却写着个人插件
+      { id: 'tester.signed', kind: 'personal', isSigned: true },
+      // 记录写着官方插件，签名没了（plugin.sig 被删了这种）：按个人插件跑，allow 照个人插件核
+      { id: 'tester.unsigned', kind: 'official' },
+    ]);
+    const { candidates, problems } = await readFrom(store);
+    expect(problems).toEqual([]);
+    expect(candidates.map(({ id, kind }) => ({ id, kind }))).toEqual([
+      { id: 'tester.signed', kind: 'official' },
+      { id: 'tester.unsigned', kind: 'personal' },
+    ]);
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toContain('tester.signed');
+    const { state } = await store.read();
+    expect(state.plugins['tester.signed']?.kind).toBe('personal');
+    expect(state.plugins['tester.unsigned']?.kind).toBe('official');
   });
 
   test('停用着的不取；什么都没装过就是空的', async () => {

@@ -45,7 +45,7 @@ export interface CardItemInput {
 }
 
 /** 拼一张卡要的。 */
-export interface CardInput {
+interface CardInput {
   readonly id: string;
   readonly operationId: string;
   readonly items: readonly CardItemInput[];

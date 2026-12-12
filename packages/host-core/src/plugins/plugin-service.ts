@@ -53,7 +53,7 @@ export interface PluginServiceStore {
 }
 
 /** 建插件服务要的东西。 */
-export interface PluginServiceParts {
+interface PluginServiceParts {
   readonly root: Context;
   /** 数据目录：插件的私有目录在它下面。 */
   readonly home: string;
@@ -257,11 +257,16 @@ export class PluginService {
     if (store === undefined) {
       throw new Error('插件仓这次读不出，不能换上插件仓里的版本');
     }
-    const read = await storeCandidateOf(store.store, store.expectation, {
-      id,
-      ...plugin,
-      generation: this.nextGenerationOf(id),
-    });
+    const read = await storeCandidateOf(
+      { ...store, logger: this.logger },
+      {
+        id,
+        version: plugin.version,
+        recordedKind: plugin.kind,
+        origin: plugin.origin,
+        generation: this.nextGenerationOf(id),
+      },
+    );
     if (!read.ok) {
       await this.remove(id);
       this.noteLoadProblem(id, {
@@ -328,7 +333,7 @@ export class PluginService {
     if (installed === undefined || !this.registered.has(id)) {
       return undefined;
     }
-    const phase = installed.loader?.snapshot().phase;
+    const phase = installed.loader?.phase();
     if (phase === 'running') {
       return 'active';
     }
@@ -399,7 +404,7 @@ export class PluginService {
       isRunning: (id, generation) => {
         const installed = this.installed.get(id);
         const isThisGeneration = installed?.candidate.generation === generation;
-        return isThisGeneration && installed.loader?.snapshot().phase === 'running';
+        return isThisGeneration && installed.loader?.phase() === 'running';
       },
       switchVersion: (id, version) => this.enqueue(() => this.switchVersion(id, version)),
       withdraw: (id) => this.enqueue(() => this.withdraw(id)),
@@ -467,7 +472,7 @@ export class PluginService {
       timers: this.parts.timers,
       logger: this.logger,
       onChange: () => {
-        this.logger.debug('插件 %s 的后台部分：%s', candidate.id, loader.snapshot().phase);
+        this.logger.debug('插件 %s 的后台部分：%s', candidate.id, loader.phase());
       },
       onStarted: () => this.activator.handleStarted(candidate.id, candidate.generation),
       onFailed: (problem) => {
@@ -498,13 +503,16 @@ export class PluginService {
     if (old === undefined || store === undefined) {
       return;
     }
-    const read = await storeCandidateOf(store.store, store.expectation, {
-      id,
-      version,
-      kind: old.kind,
-      origin: old.origin,
-      generation: this.nextGenerationOf(id),
-    });
+    const read = await storeCandidateOf(
+      { ...store, logger: this.logger },
+      {
+        id,
+        version,
+        recordedKind: old.kind,
+        origin: old.origin,
+        generation: this.nextGenerationOf(id),
+      },
+    );
     if (!read.ok) {
       this.logger.warn(
         '插件 %s 换回的 %s 核不过，不登记：%s',

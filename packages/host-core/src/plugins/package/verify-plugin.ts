@@ -70,7 +70,8 @@ function checkPackageHash(
   return problem === undefined ? undefined : { ok: false, problem };
 }
 
-function kindOf(manifest: ProductManifest, signature: SignatureState): PluginKind {
+/** 插件的种类按清单和签名算（设计第 5.6 节）：清单写系统的是系统插件，签着我们的名是官方插件，别的是个人插件。 */
+export function kindOf(manifest: ProductManifest, signature: SignatureState): PluginKind {
   if (manifest.kind === 'system') {
     return 'system';
   }
@@ -124,12 +125,16 @@ function checkIdentity(
   return checkListing(manifest, kindOf(manifest, signature), listed);
 }
 
-function pluginApiProblemOf(
-  manifest: ProductManifest,
+/**
+ * 插件构建时用的接口级别（清单或总清单条目里的 `pluginApi`）落不落在本机这一边的范围里：比最新的还新要更新软件
+ * （`api-too-new`），比最老的还老要更新插件（`api-too-old`）。装、加载前核包和市场列表算能不能装都用这一份。
+ */
+export function pluginApiProblemOf(
+  used: ProductManifest['pluginApi'],
   ranges: PackageExpectation['pluginApi'],
 ): PluginDiagnosticInfo | undefined {
   for (const side of SIDES) {
-    const required = manifest.pluginApi[side];
+    const required = used[side];
     if (required === undefined) {
       continue;
     }
@@ -153,7 +158,10 @@ export function loadProblemOf(
   signature: SignatureState,
   pluginApi: PackageExpectation['pluginApi'],
 ): PluginDiagnosticInfo | undefined {
-  return identityProblemOf(manifest, signature, true) ?? pluginApiProblemOf(manifest, pluginApi);
+  return (
+    identityProblemOf(manifest, signature, true) ??
+    pluginApiProblemOf(manifest.pluginApi, pluginApi)
+  );
 }
 
 /**
@@ -184,7 +192,7 @@ export async function verifyPluginPackage(
   if (identityFailure !== undefined) {
     return identityFailure;
   }
-  const apiProblem = pluginApiProblemOf(manifest, expectation.pluginApi);
+  const apiProblem = pluginApiProblemOf(manifest.pluginApi, expectation.pluginApi);
   if (apiProblem !== undefined) {
     return { ok: false, problem: apiProblem };
   }
