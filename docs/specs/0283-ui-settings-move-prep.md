@@ -91,7 +91,8 @@
 | --------------------------------- | ------------------------------------------------------------------------ | ---- | ----------------------------------- |
 | `openatelier.shell/safe-mode` 1.0 | `open(reason)`：开内核画的安全模式页，`reason` 先只有 `settings-missing` | 安全 | `@openatelier/sdk` 的 `SafeModeApi` |
 
-- 只给系统插件；实现是内核的 `safeModeServiceOf(安全模式页的状态)`，页面入口的 `safeModeOf(runtime)` 也用它。
+- 只给系统插件；实现是内核的 `safeModeServiceOf`，页面入口的 `safeModeOf(runtime)` 也用它。
+- 服务自己核两件（合并前审核 N1、N2）：原因只收 `settings-missing`，别的记一条工作台日志、不开、不抛给插件（以安全模式启动、画布起不来由内核自己开，插件开出来就是盖满、换不掉的页）；设置入口此刻在线就不理。设置好好的时候谁也开不出这一页，有毛病的插件反复调也困不住人。
 - `withSettingsOrSafeMode`、`toggleSettingsOrSafeMode` 在 ui（收设置入口和安全模式页两个门面）：⌘,、菜单「设置…」、浮岛齿轮、画布的「去装插件」、组件占位的「安装」「看详情」都走它，只有这一份。
 
 ### 测试 host 带种子

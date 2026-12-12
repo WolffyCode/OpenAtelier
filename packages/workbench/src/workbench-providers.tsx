@@ -47,6 +47,7 @@ import {
   safeModeControlOf,
   safeModeServiceOf,
   type SafeModeControl,
+  type SafeModeServiceParts,
 } from './safe-mode/safe-mode-control.ts';
 import {
   createSafeModeStore,
@@ -139,7 +140,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   );
   const canvas = createCanvasUiStore({ isMinimapShown: readMinimapShown(prefs) });
   const safeMode = createSafeModeStore();
-  shellServices.provide(safeModeContract, safeModeServiceOf(safeMode));
+  shellServices.provide(safeModeContract, safeModeServiceOf(safeModePartsOf(runtime, safeMode)));
   return { stores: { overlays, island, canvas, settings, safeMode }, prefs, pageScopes };
 }
 
@@ -163,9 +164,19 @@ function workbenchShellOf(runtime: WorkbenchRuntime): WorkbenchShell {
  */
 export function safeModeOf(runtime: WorkbenchRuntime): SafeModeControl {
   const { stores } = workbenchShellOf(runtime);
-  return safeModeControlOf(stores.safeMode, () =>
-    runtime.shellServices.kernelFacade(settingsEntryContract),
-  );
+  return safeModeControlOf(safeModePartsOf(runtime, stores.safeMode));
+}
+
+/** 安全模式页服务和页面入口共用的：这一份页的状态、内核拿到的设置入口门面、工作台的日志。 */
+function safeModePartsOf(
+  runtime: WorkbenchRuntime,
+  safeMode: StoreApi<SafeModeState>,
+): SafeModeServiceParts {
+  return {
+    safeMode,
+    settingsEntry: () => runtime.shellServices.kernelFacade(settingsEntryContract),
+    reportError: (message, error) => runtime.reportError(message, error),
+  };
 }
 
 /**
