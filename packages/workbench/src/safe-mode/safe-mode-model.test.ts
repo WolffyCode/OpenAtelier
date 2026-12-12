@@ -9,6 +9,7 @@ import {
   bundledVersionOf,
   canToggle,
   diagnosticsOf,
+  missingPlanOf,
   pluginTableOf,
   rollbackVersionOf,
   sectionOf,
@@ -93,5 +94,53 @@ describe('安全模式页的插件表（需求 0267）', () => {
     expect(diagnosticsOf({ reason: 'requested', list: undefined })).toBe(
       'safe-mode: requested\nhost: not connected',
     );
+  });
+});
+
+describe('缺的系统插件该装哪个（需求 0279）', () => {
+  const SIDEBAR_LISTED = testAvailablePlugin({
+    id: 'openatelier.sidebar',
+    kind: 'system',
+    role: 'sidebar',
+    latest: LATEST,
+  });
+  const SETTINGS_INSTALLED = testMarketPlugin({
+    id: 'openatelier.settings',
+    kind: 'system',
+    role: 'settings',
+    state: 'damaged',
+  });
+  // 角色对、却不是系统插件：总清单不会这样写，这里也不认（一审 S1）
+  const FAKE_CANVAS = testAvailablePlugin({
+    id: 'tester.canvas',
+    kind: 'official',
+    role: 'canvas',
+    latest: LATEST,
+  });
+
+  test('总清单里有、没装、担这个角色的系统插件就装它；装着却起不来的交给插件表；只认系统插件，别的算总清单里没有', () => {
+    const list = testPluginList({ plugins: [SIDEBAR_LISTED, SETTINGS_INSTALLED, FAKE_CANVAS] });
+    const plan = missingPlanOf(list, ['canvas', 'sidebar', 'settings']);
+    expect(plan.installable.map(({ id }) => id)).toEqual(['openatelier.sidebar']);
+    expect(plan.unlisted).toEqual(['canvas']);
+    expect(plan.isIndexMissing).toBe(false);
+  });
+
+  test('总清单里看得到、却没有能装的版本（latest 是 null）：算总清单里没有', () => {
+    const withdrawn = { ...SIDEBAR_LISTED, latest: null };
+    const plan = missingPlanOf(testPluginList({ plugins: [withdrawn] }), ['sidebar']);
+    expect(plan).toEqual({ installable: [], unlisted: ['sidebar'], isIndexMissing: false });
+  });
+
+  test('还没拿到过总清单：不知道该装哪个，写「连上网才能装」', () => {
+    const list = testPluginList({
+      index: { fetchedAt: null, sequence: null, isChecking: false },
+      plugins: [SIDEBAR_LISTED],
+    });
+    expect(missingPlanOf(list, ['sidebar'])).toEqual({
+      installable: [],
+      unlisted: [],
+      isIndexMissing: true,
+    });
   });
 });

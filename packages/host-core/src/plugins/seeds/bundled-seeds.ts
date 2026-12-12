@@ -206,12 +206,18 @@ export class BundledSeeds implements BundledPlacer {
     return { ...verified, directory: unpacked.directory };
   }
 
+  // 读盘出错（暂存目录建不了这类）不让 host 起不来：记一条警告，当什么都不缺（一审 S3）
   private async readRoles(store: UnpackTarget): Promise<readonly UiRole[]> {
     const reading = await this.read();
     if (!reading.ok) {
       return [];
     }
-    await store.ensureStaging();
+    try {
+      await store.ensureStaging();
+    } catch (error) {
+      this.options.logger.warn('算这个软件要哪些界面角色时建不了暂存目录：%s', messageOf(error));
+      return [];
+    }
     const roles = new Set<UiRole>();
     for (const seed of reading.seeds.plugins) {
       const role = await this.roleOf(store, seed);

@@ -1,4 +1,4 @@
-import type { MarketPlugin, PluginList } from '@openatelier/protocol';
+import type { MarketPlugin, PluginList, UiRole } from '@openatelier/protocol';
 import type { SafeModeReason } from './safe-mode-store.ts';
 
 // 安全模式页的纯规则（需求 0267）：插件分哪一段、写什么状态、能点哪几个按钮、诊断信息怎么写
@@ -79,6 +79,41 @@ export function pluginTableOf(
     plugins.sort((left, right) => left.id.localeCompare(right.id));
   }
   return table;
+}
+
+/**
+ * 缺的角色各该怎么办（需求 0279）：`installable` 总清单里有、没装、担这个角色的系统插件，「装上缺的系统插件」装它们；
+ * `unlisted` 总清单里没有担这个角色的；`isIndexMissing` 还没拿到过总清单，该装哪个不知道，写「连上网才能装」。
+ * 担这个角色的系统插件已经装着（起不来、文件坏了）不算在两边里：插件表那一行有回到上一个版本、从安装包重新装。
+ */
+export interface MissingPlan {
+  readonly installable: readonly MarketPlugin[];
+  readonly unlisted: readonly UiRole[];
+  readonly isIndexMissing: boolean;
+}
+
+/** 按总清单条目和装着的产物清单写的角色找（只认系统插件，一审 S1）。 */
+export function missingPlanOf(list: PluginList, missingRoles: readonly UiRole[]): MissingPlan {
+  if (list.index.fetchedAt === null) {
+    return { installable: [], unlisted: [], isIndexMissing: true };
+  }
+  const installable: MarketPlugin[] = [];
+  const unlisted: UiRole[] = [];
+  for (const role of missingRoles) {
+    const holders = list.plugins.filter(
+      (plugin) => plugin.kind === 'system' && plugin.role === role,
+    );
+    if (holders.some(isInstalled)) {
+      continue;
+    }
+    const listed = holders.find((plugin) => plugin.latest !== null);
+    if (listed === undefined) {
+      unlisted.push(role);
+    } else {
+      installable.push(listed);
+    }
+  }
+  return { installable, unlisted, isIndexMissing: false };
 }
 
 /** 「拷贝诊断信息」拷的：软件版本、插件接口级别、为什么在这、每个装着的插件的版本和状态（不写名字，id 就够认）。 */

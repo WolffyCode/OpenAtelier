@@ -72,6 +72,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
       latest: null,
       hasUpdate: false,
       isShadowedByRepo: false,
+      isHeldBySafeMode: false,
       world: [],
     };
     expect(marketPluginOf(listed).role).toBe('sidebar');

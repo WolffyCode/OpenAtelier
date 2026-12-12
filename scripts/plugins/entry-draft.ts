@@ -180,8 +180,10 @@ export function pluginEntryDraftOf(input: {
     ...(manifest.description === undefined ? {} : { description: manifest.description }),
     ...(manifest.icon === undefined ? {} : { icon: manifest.icon }),
     ...(manifest.interrupts === undefined ? {} : { interrupts: manifest.interrupts }),
-    // 清单的规矩只许系统插件担角色（需求 0279）
-    ...(manifest.uiRole === undefined ? {} : { role: manifest.uiRole }),
+    // 只有系统插件担角色（需求 0279）：清单的规矩已经这样核，这里再挡一层，总清单里的角色不靠别处保证（一审 S1）
+    ...(manifest.kind === 'system' && manifest.uiRole !== undefined
+      ? { role: manifest.uiRole }
+      : {}),
   };
   return {
     version: manifest.version,

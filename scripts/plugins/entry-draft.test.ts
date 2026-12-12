@@ -163,4 +163,15 @@ describe('生成条目（需求 0241，设计第 9.1 节）', () => {
     const entry = pluginEntrySchema.parse({ ...draft, minApp: '1.0.0-beta' });
     expect(entry.role).toBe('canvas');
   });
+
+  test('不是系统插件的清单就算带着 uiRole，条目也不写角色（一审 S1：不只靠清单的规矩）', () => {
+    const draft = pluginEntryDraftOf({
+      manifest: { ...manifestOf(), uiRole: 'canvas' },
+      attachment: ATTACHMENT,
+      publishedAt: PUBLISHED_AT,
+      offered: offeredPluginsOf(INDEX, CHANNEL),
+    });
+    expect(draft.kind).toBe('official');
+    expect(draft).not.toHaveProperty('role');
+  });
 });

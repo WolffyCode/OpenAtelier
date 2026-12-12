@@ -11,6 +11,7 @@ import { useSafeModeStore } from './safe-mode-store.ts';
 import { safeModeMessages } from './safe-mode-messages.ts';
 import {
   canToggle,
+  missingPlanOf,
   pluginTableOf,
   bundledVersionOf,
   rollbackVersionOf,
@@ -150,29 +151,57 @@ function PluginTable(
 }
 
 /**
- * 必需的角色没人担时一块蓝底：缺几个、缺哪几个角色。该装哪个插件要等总清单条目带上角色（0279），这时只写一句、不出「装上」。
+ * 必需的角色没人担时一块蓝底：缺几个、缺哪几个角色（需求 0267）。总清单里找得到担这个角色、没装的系统插件，出「装上缺的系统插件」，
+ * 走 host 的装和确认卡（需求 0279）；还没拿到总清单写「连上网才能装」，断网的兜底是插件表上的「从安装包重新装」。
  */
-function MissingSystemPlugins(): ReactNode {
+function MissingSystemPlugins(props: {
+  readonly market: SafeModeMarket;
+  readonly list: PluginList;
+  readonly own: OwnOperations;
+}): ReactNode {
   const text = useText(safeModeMessages);
   const kernel = useText(messages);
   const missing = useStore(useSafeModeStore(), (state) => state.missingRoles);
   if (missing.length === 0) {
     return null;
   }
+  const plan = missingPlanOf(props.list, missing);
   const title = formatMessage(text.missingTitle, { count: missing.length });
+  const install = (): void => {
+    const ids = plan.installable.map(({ id }) => id);
+    void props.market
+      .call('install', (hostId) => ({ hostId, ids }))
+      .then((output) => (output === undefined ? undefined : props.own.add(output.operationId)));
+  };
+  const unlisted = plan.unlisted.map((role) => roleNameOf(role, kernel)).join('、');
   return (
     <div className={styles.missing} role={GROUP_ROLE} aria-label={title}>
       <strong>{title}</strong>
       <span>{missing.map((role) => roleNameOf(role, kernel)).join('、')}</span>
-      <span className={styles.muted}>{text.missingUnknown}</span>
+      {plan.isIndexMissing ? <span className={styles.muted}>{text.missingOffline}</span> : null}
+      {plan.unlisted.length > 0 ? (
+        <span className={styles.muted}>
+          {formatMessage(text.missingUnlisted, { roles: unlisted })}
+        </span>
+      ) : null}
+      {plan.installable.length > 0 ? (
+        <div className={styles.buttons}>
+          <Button variant={PRIMARY} onClick={install}>
+            {formatMessage(text.missingInstall, { count: plan.installable.length })}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-// 卡上一项怎么写：回到上一个版本、装回软件自带的；一起改到的别的插件写「换到」
-const CARD_LINE_KEYS: Readonly<Record<string, 'cardRollback' | 'cardRestoreBundled'>> = {
+// 卡上一项怎么写：回到上一个版本、装回软件自带的、装上缺的；一起改到的别的插件写「换到」
+const CARD_LINE_KEYS: Readonly<
+  Record<string, 'cardRollback' | 'cardRestoreBundled' | 'cardInstall'>
+> = {
   rollback: 'cardRollback',
   'restore-bundled': 'cardRestoreBundled',
+  install: 'cardInstall',
 };
 
 function cardLineOf(item: ConfirmCard['items'][number], name: string, text: Text): string {
@@ -245,7 +274,7 @@ export function SafeModePlugins(props: PluginsProps): ReactNode {
   }
   return (
     <>
-      <MissingSystemPlugins />
+      <MissingSystemPlugins market={props.market} list={list} own={own} />
       <ConfirmCards {...props} own={own} />
       <PluginTable {...props} list={list} own={own} />
     </>

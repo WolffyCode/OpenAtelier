@@ -377,6 +377,20 @@ describe('这个软件要哪些角色（需求 0279）', () => {
     ).toBe(true);
   });
 
+  test('暂存目录建不了（plugins/ 没权限这类）：不挡 host 起来，记一条警告，当什么都不缺（一审 S3）', async () => {
+    const seedsDirectory = join(root, 'app-1');
+    await writeSeeds(seedsDirectory, [{ id: CANVAS, version: V1, uiRole: 'canvas' }]);
+    const app = openApp(seedsDirectory);
+    const unwritable = {
+      paths: app.store.paths,
+      ensureStaging: async (): Promise<void> => {
+        throw Object.assign(new Error('EACCES: 没权限'), { code: 'EACCES' });
+      },
+    };
+    expect(await app.seeds.requiredRoles(unwritable)).toEqual([]);
+    expect(warnings.some((line) => line.includes('EACCES'))).toBe(true);
+  });
+
   test('种子清单的签名不对：当没有种子，什么都不算缺', async () => {
     const seedsDirectory = join(root, 'app-1');
     await writeSeeds(seedsDirectory, [{ id: CANVAS, version: V1, uiRole: 'canvas' }], OTHER_KEY);
