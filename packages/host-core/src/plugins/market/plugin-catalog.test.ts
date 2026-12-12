@@ -40,11 +40,11 @@ describe('能不能装（latestPluginOf）', () => {
   test('接口级别比本机最老的还老：要更新插件；比本机最新的还新：要更新软件', () => {
     expect(blockOf({ pluginApi: { host: 1 } })).toEqual({
       code: 'api-too-old',
-      params: { built: 1, minimum: 2 },
+      params: { side: 'host', built: 1, minimum: 2 },
     });
     expect(blockOf({ pluginApi: { page: 4 } })).toEqual({
       code: 'api-too-new',
-      params: { required: 4, available: 3 },
+      params: { side: 'page', required: 4, available: 3 },
     });
   });
 

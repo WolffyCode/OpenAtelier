@@ -1,9 +1,7 @@
 /**
  * 发布流水线测试用的软件条目、已发布的软件和插件 release、清单钥匙（需求 0184、0247）。
  */
-import { generateKeyPairSync } from 'node:crypto';
 import type { AppEntry } from '@openatelier/protocol';
-import { rawPublicKeyOf } from '@openatelier/host-core/release-signing';
 import { testProductManifestOf } from '@openatelier/protocol/testing';
 import {
   APP_ENTRY_FILE,
@@ -84,13 +82,4 @@ export function seedPlugin(
         : { [pluginManifestNameOf(id, version)]: JSON.stringify(manifest) }),
     },
   });
-}
-
-/** 一把现生成的清单钥匙：私钥 PEM 和软件认的公钥（原始 32 字节的 base64）。 */
-export function indexKeyFixture(): { readonly privateKeyPem: string; readonly publicKey: string } {
-  const { privateKey } = generateKeyPairSync('ed25519');
-  return {
-    privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-    publicKey: rawPublicKeyOf(privateKey),
-  };
 }

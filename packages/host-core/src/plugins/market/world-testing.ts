@@ -55,7 +55,12 @@ export function manifestOf(
  * 演示服务：提供回声（这个版本）和只给系统插件的「密钥」、开「回声的说法」口子（风险中）、自己插 plain。
  */
 export function demoService(
-  options: { readonly echo?: string; readonly allow?: readonly PluginKind[] } = {},
+  options: {
+    readonly echo?: string;
+    readonly allow?: readonly PluginKind[];
+    /** 回声服务 echo 方法的风险（系统插件改版时可能变）。 */
+    readonly echoRisk?: string;
+  } = {},
 ): WorldPlugin {
   return worldPluginOf(
     manifestOf({
@@ -64,7 +69,9 @@ export function demoService(
       name: { 'zh-CN': '演示服务', en: 'Demo service' },
       registrations: {
         services: [
-          providedService(ECHO, options.echo ?? '1.1', { methods: { echo: { risk: 'read' } } }),
+          providedService(ECHO, options.echo ?? '1.1', {
+            methods: { echo: { risk: options.echoRisk ?? 'read' } },
+          }),
           providedService(SECRET, '1.0', { allow: ['system'] }),
         ],
         extensionPoints: [

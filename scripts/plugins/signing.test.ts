@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync, type KeyObject } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -6,9 +6,10 @@ import {
   verifyPluginPackage,
   writeZip,
 } from '@openatelier/host-core/plugin-package';
-import { rawPublicKeyOf, signIndex } from '@openatelier/host-core/release-signing';
+import { signIndex } from '@openatelier/host-core/release-signing';
 import { testProductManifestOf } from '@openatelier/protocol/testing';
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
+import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { packagePlugin } from './packaging.ts';
 import { PackagingError } from './self-check.ts';
@@ -32,15 +33,6 @@ beforeAll(() => {
 afterAll(() => {
   removeFixtureRoot(root);
 });
-
-function keyPair(): { privateKey: KeyObject; privateKeyPem: string; publicKey: string } {
-  const { privateKey } = generateKeyPairSync('ed25519');
-  return {
-    privateKey,
-    privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-    publicKey: rawPublicKeyOf(privateKey),
-  };
-}
 
 function signerOf(privateKeyPem: string): (bytes: Buffer) => Buffer {
   return (bytes) => signIndex(bytes, privateKeyPem);
@@ -89,7 +81,7 @@ describe('给插件包签名（需求 0241）', () => {
   test(
     '打包命令出的官方插件包：签好后带 plugin.sig，用对的公钥核得过、算官方；同一个包签两次字节一样',
     async () => {
-      const keys = keyPair();
+      const keys = newTestSigningKey();
       const directory = writeFixturePlugin(root, '官方插件', { id: 'openatelier.minimal' });
       const result = await packagePlugin({
         directory,
@@ -129,7 +121,7 @@ describe('给插件包签名（需求 0241）', () => {
   );
 
   test('只碰包的字节：包里的插件代码有副作用，签名时不执行', async () => {
-    const keys = keyPair();
+    const keys = newTestSigningKey();
     const marker = join(mkdtempSync(join(root, '记号 ')), 'ran.txt');
     const file = await sideEffectPackage(marker);
 
@@ -144,8 +136,8 @@ describe('给插件包签名（需求 0241）', () => {
   });
 
   test('私钥跟软件认的公钥对不上：自查核不过，原来的包一个字节都不动', async () => {
-    const signer = keyPair();
-    const other = keyPair();
+    const signer = newTestSigningKey();
+    const other = newTestSigningKey();
     const file = await sideEffectPackage(join(root, '不会写的记号'));
     const before = readFileSync(file);
 
@@ -162,7 +154,7 @@ describe('给插件包签名（需求 0241）', () => {
   });
 
   test('已经签过的包不重签', async () => {
-    const keys = keyPair();
+    const keys = newTestSigningKey();
     const file = await sideEffectPackage(join(root, '不会写的记号'));
     const request = { file, sign: signerOf(keys.privateKeyPem), publicKey: keys.publicKey };
     await signPluginPackage(request);

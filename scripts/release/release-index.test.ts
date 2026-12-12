@@ -1,6 +1,7 @@
 import { signIndex } from '@openatelier/host-core/release-signing';
 import { productManifestSchema } from '@openatelier/protocol';
 import { testProductManifestOf } from '@openatelier/protocol/testing';
+import { newTestSigningKey } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test } from 'vitest';
 import { jsonFileBytes } from './json-file.ts';
 import type { PluginCandidate } from './plugin-entries.ts';
@@ -16,12 +17,7 @@ import {
 import { APP_ENTRY_FILE, INDEX_FILE, INDEX_SIGNATURE_FILE } from './release-tags.ts';
 import { closeFakeGitHubs, fakeReleaseStore } from './testing/fake-release-store.ts';
 import { commit, git, newRepository, removeTemporaryRepositories } from './testing/git-history.ts';
-import {
-  appEntryFixture,
-  indexKeyFixture,
-  seedApp,
-  TEST_GITHUB_REPOSITORY,
-} from './testing/release-fixtures.ts';
+import { appEntryFixture, seedApp, TEST_GITHUB_REPOSITORY } from './testing/release-fixtures.ts';
 
 afterEach(removeTemporaryRepositories);
 afterEach(closeFakeGitHubs);
@@ -218,7 +214,7 @@ describe('总清单的序号和线上那一份', () => {
   });
 
   test('读 n 最大的那份并核签名；没有、签名核不过，都给原因', async () => {
-    const key = indexKeyFixture();
+    const key = newTestSigningKey();
     const store = await fakeReleaseStore();
     const read = async (publicKey = key.publicKey) =>
       readLatestIndex({
@@ -239,7 +235,7 @@ describe('总清单的序号和线上那一份', () => {
     }
     const reading = await read();
     expect(reading.ok && reading.index.sequence).toBe(10);
-    const other = indexKeyFixture();
+    const other = newTestSigningKey();
     expect(await read(other.publicKey)).toMatchObject({ ok: false });
   });
 });

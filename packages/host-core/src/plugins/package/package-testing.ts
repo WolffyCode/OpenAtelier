@@ -1,18 +1,17 @@
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type PluginEntry, productManifestSchema } from '@openatelier/protocol';
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
-import { packPluginFixture, type PluginFixtureRequest } from '@openatelier/testkit/node';
-import { rawPublicKeyOf } from '../../updates/release-signing.ts';
+import {
+  packPluginFixture,
+  TEST_SIGNING_PUBLIC_KEY,
+  type PluginFixtureRequest,
+} from '@openatelier/testkit/node';
 import { unpackPluginPackage, verifyPluginPackage } from './plugin-package.ts';
 
 /** 每个包都要构建、跑一遍记录子进程，用例的时限按它放宽。 */
 export const PACKING_TIMEOUT_MS = 120_000;
-const testKey = generateKeyPairSync('ed25519').privateKey;
-/** 测试钥匙：现打的包用它签，核包认它的公钥。 */
-export const TEST_SIGNING_KEY_PEM = testKey.export({ type: 'pkcs8', format: 'pem' }).toString();
-const publicKey = rawPublicKeyOf(testKey);
 const PLATFORM = 'any';
 
 /**
@@ -69,7 +68,7 @@ export async function packAndVerify(
     throw new Error(`拆不开：${JSON.stringify(unpacked.problem)}`);
   }
   const verified = await verifyPluginPackage(unpacked, {
-    publicKey,
+    publicKey: TEST_SIGNING_PUBLIC_KEY,
     pluginApi: PLUGIN_API_LEVELS,
     ...(request.signingKeyPem === undefined ? {} : { listed: await listingOf(packed) }),
   });

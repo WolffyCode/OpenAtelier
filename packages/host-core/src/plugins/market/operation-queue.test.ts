@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { manualTimers } from '../../fs/fs-testing.ts';
 import { HOLD_LIMIT_MS, OperationQueue } from './operation-queue.ts';
 
@@ -161,6 +161,83 @@ describe('插件操作队列（需求 0254 A10）', () => {
     await swapped;
     expect(isSwapped).toBe(true);
     expect(queue.isHeld()).toBe(false);
+    expect(timers.pendingCount()).toBe(0);
+  });
+});
+
+describe('下载进度的通知（需求 0262）', () => {
+  test('同一步里进度比上次通知多 1% 以上、或隔了 250 毫秒才通知；下完马上通知；步子照样记最新的', () => {
+    const { timers, queue } = setUp();
+    const operation = queue.begin([CARD], { kind: 'downloading', progress: 0 });
+    let notices = 0;
+    queue.onChange(() => {
+      notices += 1;
+    });
+    const BLOCKS = 1000;
+    for (let block = 1; block < BLOCKS; block += 1) {
+      queue.advance(operation.id, { kind: 'downloading', progress: block / BLOCKS });
+    }
+    expect(notices).toBeLessThanOrEqual(101);
+    expect(notices).toBeGreaterThan(0);
+    expect(queue.operationOf(CARD)?.step).toEqual({ kind: 'downloading', progress: 0.999 });
+    const before = notices;
+    queue.advance(operation.id, { kind: 'downloading', progress: 0.9991 });
+    expect(notices).toBe(before);
+    timers.advance(250);
+    queue.advance(operation.id, { kind: 'downloading', progress: 0.9992 });
+    expect(notices).toBe(before + 1);
+    queue.advance(operation.id, { kind: 'downloading', progress: 1 });
+    expect(notices).toBe(before + 2);
+    queue.advance(operation.id, VERIFYING);
+    expect(notices).toBe(before + 3);
+  });
+});
+
+describe('host 停的时候（需求 0262）', () => {
+  test('取消还没换上的、等正在换的那一次做完、清掉自开的计时；之后不再开新操作', async () => {
+    const { timers, queue } = setUp();
+    const swapping = queue.begin([SERVICE], VERIFYING);
+    const finishSwap = Promise.withResolvers<string>();
+    const swapped = queue.swap(swapping.id, () => finishSwap.promise);
+    await settle();
+    const downloading = queue.begin([CARD], { kind: 'downloading', progress: 0.5 });
+    expect(queue.holdForAppSwap()).toBe('busy');
+    const stopped = queue.stop();
+    let isStopped = false;
+    void stopped.then(() => {
+      isStopped = true;
+    });
+    await settle();
+    expect(downloading.signal.aborted).toBe(true);
+    expect(swapping.signal.aborted).toBe(false);
+    expect(isStopped).toBe(false);
+    finishSwap.resolve('换好了');
+    await expect(swapped).resolves.toBe('换好了');
+    await stopped;
+    expect(timers.pendingCount()).toBe(0);
+    expect(() => queue.begin(['tester.later'], VERIFYING)).toThrow(
+      expect.objectContaining({ code: 'UNAVAILABLE' }),
+    );
+  });
+
+  test('停了以后（或者已经取消的操作）再要换上：回 CANCELED、不跑，installed.json 不会被改', async () => {
+    const { queue } = setUp();
+    const operation = queue.begin([CARD], VERIFYING);
+    await queue.stop();
+    const swap = vi.fn<() => Promise<void>>(async () => undefined);
+    await expect(queue.swap(operation.id, swap)).rejects.toMatchObject({ code: 'CANCELED' });
+    expect(swap).not.toHaveBeenCalled();
+  });
+
+  test('关着等打开的时候停：排着的换上取消，自开的计时清掉', async () => {
+    const { timers, queue } = setUp();
+    expect(queue.holdForAppSwap()).toBe('held');
+    const waiting = queue.begin([CARD], VERIFYING);
+    const swap = vi.fn<() => Promise<void>>(async () => undefined);
+    const queued = queue.swap(waiting.id, swap);
+    await queue.stop();
+    await expect(queued).rejects.toMatchObject({ code: 'CANCELED' });
+    expect(swap).not.toHaveBeenCalled();
     expect(timers.pendingCount()).toBe(0);
   });
 });

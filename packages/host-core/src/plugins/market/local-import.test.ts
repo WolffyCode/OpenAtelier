@@ -5,26 +5,21 @@ import { mkdir, mkdtemp, readdir, rename, truncate, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { ConfirmCard, PluginEntry, PluginNotice } from '@openatelier/protocol';
-import { removePluginHome } from '@openatelier/testkit/node';
+import { newTestSigningKey, removePluginHome } from '@openatelier/testkit/node';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { manualTimers } from '../../fs/fs-testing.ts';
 import { MAX_UNPACKED_BYTES } from '../package/plugin-package.ts';
 import type { LoadProblem } from '../plugin-candidates.ts';
 import { PluginStore } from '../store/plugin-store.ts';
-import {
-  newSigningKey,
-  pluginEntryOf,
-  writeTestPluginPackage,
-  type TestPluginPackage,
-} from './market-testing.ts';
+import { pluginEntryOf, writeTestPluginPackage, type TestPluginPackage } from './market-testing.ts';
 import { OperationQueue } from './operation-queue.ts';
 import { PendingCards } from './pending-cards.ts';
 import { PluginDownloads, type DownloadedPackage } from './plugin-downloads.ts';
 import { PluginNotices } from './plugin-notices.ts';
 import { PluginOperations, type PluginOperationsParts } from './plugin-operations.ts';
 
-const OUR_KEY = newSigningKey();
-const OTHER_KEY = newSigningKey();
+const OUR_KEY = newTestSigningKey();
+const OTHER_KEY = newTestSigningKey();
 const PLATFORM = 'darwin-arm64';
 const PERSONAL = 'tester.local';
 const OFFICIAL = 'openatelier.local';

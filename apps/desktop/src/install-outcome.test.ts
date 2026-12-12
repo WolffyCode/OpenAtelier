@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { appUpdatePaths, TRASH_PREFIX } from '@openatelier/host-core/app-update-install';
+import { INSTALL_RESULT_PATH, prepareShellSocketPath } from '@openatelier/host/launcher';
 import { type AppInstallResult, appInstallResultSchema } from '@openatelier/protocol';
 import { afterEach, describe, expect, test } from 'vitest';
 import { settleAfterStart, type StartupSignals } from './install-outcome.ts';
@@ -15,7 +16,6 @@ import { settleAfterStart, type StartupSignals } from './install-outcome.ts';
 
 const VERSION = '1.1.0-beta';
 const PREVIOUS = '1.0.0-beta';
-const INSTALL_RESULT_PATH = '/app-update/install-result';
 const NO_CONTENT = 204;
 const NOT_FOUND = 404;
 const POLL_MS = 50;
@@ -70,7 +70,8 @@ async function fakeHost(home: string, isAccepting = true): Promise<AppInstallRes
     });
   });
   servers.push(server);
-  await new Promise<void>((resolve) => server.listen(join(home, 'host.sock'), resolve));
+  const socketPath = await prepareShellSocketPath(home);
+  await new Promise<void>((resolve) => server.listen(socketPath, resolve));
   return received;
 }
 

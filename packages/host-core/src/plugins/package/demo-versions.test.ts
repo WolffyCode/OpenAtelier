@@ -13,9 +13,10 @@ import {
   PLUGIN_SOURCES,
   RECORDING_VERSION,
   type PluginOverlay,
+  TEST_SIGNING_KEY_PEM,
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { PACKING_TIMEOUT_MS, packAndVerify, TEST_SIGNING_KEY_PEM } from './package-testing.ts';
+import { PACKING_TIMEOUT_MS, packAndVerify } from './package-testing.ts';
 
 const runFile = promisify(execFile);
 const REPOSITORY_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));

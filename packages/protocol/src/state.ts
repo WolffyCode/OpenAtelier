@@ -74,6 +74,7 @@ const stateRefSchema = z.object({ plugin: pluginIdSchema, name: stateNameSchema 
  */
 export const stateContract = defineService('openatelier.shell/state', {
   version: '1.0',
+  title: { 'zh-CN': '插件状态', en: 'Plugin state' },
   allow: ['system', 'official', 'personal'],
   methods: {
     get: defineRpc({

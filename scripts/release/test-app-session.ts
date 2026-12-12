@@ -5,10 +5,11 @@
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium, type Page } from '@playwright/test';
 import { TEST_HOOK_VARIABLES } from '@openatelier/desktop/test-hooks';
+import { shellSocketPathOf } from '@openatelier/host/launcher';
 import { removePluginHome } from '@openatelier/testkit/node';
 import { describeQueue, holdMachineLock, lockPathFor } from '../lib/machine-lock.ts';
 
@@ -18,6 +19,8 @@ const POLL_MS = 500;
 export const STARTUP_TIMEOUT_MS = 90_000;
 const FAILED = 1;
 const STOP_TIMEOUT_MS = 30_000;
+// 起过应用的数据目录：应用、host 是被强行杀掉的，来不及删自己的 host.sock，收尾时替它们删（需求 0262）
+const launchedHomes = new Set<string>();
 
 /** 装着的一个测试包：应用在哪、叫什么，用哪个数据目录。 */
 export interface InstalledTestApp {
@@ -79,6 +82,7 @@ export function launchTestApp(
 ): void {
   // 上一次起留下的端口文件不算：等这一次写的
   rmSync(devToolsPortFile(app.home), { force: true });
+  launchedHomes.add(app.home);
   const userHome = join(app.home, 'user');
   mkdirSync(userHome, { recursive: true });
   const executable = join(app.installedApp, 'Contents', 'MacOS', app.appName);
@@ -160,6 +164,21 @@ export async function stopProcessesUnder(root: string): Promise<void> {
     },
     STOP_TIMEOUT_MS,
   );
+  removeShellSocketsUnder(root);
+}
+
+/**
+ * 删掉 `root` 下起过应用的数据目录的 host.sock：它们不在数据目录里，在每个用户一个的共用私有目录里（见 host 的
+ * `shellSocketPathOf`），数据目录删了也还在。进程都已经停了，删的是死掉的套接字。
+ */
+function removeShellSocketsUnder(root: string): void {
+  for (const home of launchedHomes) {
+    const isUnderRoot = home.startsWith(`${root}${sep}`);
+    if (isUnderRoot && existsSync(home)) {
+      rmSync(shellSocketPathOf(home), { force: true });
+      launchedHomes.delete(home);
+    }
+  }
 }
 
 /** 停掉临时目录下起的进程，再删掉它（测试自己建的，含一次性钥匙和装过的插件仓，不进废纸篓）。 */

@@ -1,12 +1,12 @@
 // 软件更新的检查器（需求 0225）：起真实的 host 进程，主进程交的上下文和测试地址经环境变量给它，假 GitHub 上发签好的
 // 总清单，经协议调 appUpdate、读 state 话题。核签名、核软件包、下载续传的细节由 host-core 的单测验。
 import { execFileSync } from 'node:child_process';
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appUpdatePaths } from '@openatelier/host-core/app-update-install';
-import { rawPublicKeyOf, signIndex } from '@openatelier/host-core/release-signing';
+import { signIndex } from '@openatelier/host-core/release-signing';
 import {
   type AppEntry,
   appUpdateContract,
@@ -24,6 +24,7 @@ import {
   startFakeGitHubReleases,
   startHostProcess,
   writeFakeAppBundle,
+  newTestSigningKey,
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { confirmAppInstall, recordAppInstallResult } from './launcher.ts';
@@ -123,16 +124,8 @@ function publishIndex(
   );
 }
 
-function newIndexKey(): { privateKeyPem: string; publicKey: string } {
-  const { privateKey } = generateKeyPairSync('ed25519');
-  return {
-    privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-    publicKey: rawPublicKeyOf(privateKey),
-  };
-}
-
 describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => {
-  const indexKey = newIndexKey();
+  const indexKey = newTestSigningKey();
   let fake: FakeGitHubReleases;
   let host: HostProcess;
   let client: ProtocolClient;
@@ -293,7 +286,7 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
   });
 
   test('清单不是认的那把钥匙签的：整份不用，原因写明', async () => {
-    const otherKey = newIndexKey();
+    const otherKey = newTestSigningKey();
     publishIndex(fake, { sequence: 2, beta: null }, otherKey.privateKeyPem);
     await invoke('dismiss', {});
     await invoke('check', { isManual: true });

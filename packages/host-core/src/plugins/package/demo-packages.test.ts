@@ -1,9 +1,9 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CRASH_ON_IMPORT, PLUGIN_SOURCES } from '@openatelier/testkit/node';
+import { CRASH_ON_IMPORT, PLUGIN_SOURCES, TEST_SIGNING_KEY_PEM } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { PACKING_TIMEOUT_MS, packAndVerify, TEST_SIGNING_KEY_PEM } from './package-testing.ts';
+import { PACKING_TIMEOUT_MS, packAndVerify } from './package-testing.ts';
 
 describe('demo 和个人插件夹具现打成包（需求 0243）', () => {
   let root: string;

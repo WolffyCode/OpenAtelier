@@ -137,15 +137,18 @@ export type StoreEvent =
     } // 13
   | { readonly type: 'uninstalled-dismissed'; readonly id: PluginId }; // 14
 
-/** 状态机要插件仓去做的事。删目录、移废纸篓之前插件仓一律先解除只读；移不进废纸篓的挪进 `trash-pending/`。 */
+/**
+ * 状态机要插件仓去做的事。删目录、移废纸篓之前插件仓一律先解除只读；移不进废纸篓的挪进 `trash-pending/`。`start`、`stop` 只有
+ * 起不来（第 6 条）、启动时转正（第 7 条）两处回，由触发器照做；停用、移除、卸载时的停和取消操作由插件操作那边自己编排（卸载要
+ * 先撤掉再记，记完才回的副作用驱动不了它），这里不回。
+ */
 export type StoreEffect =
   | { readonly type: 'delete-version'; readonly id: PluginId; readonly version: string }
   | { readonly type: 'start'; readonly id: PluginId; readonly version: string }
   | { readonly type: 'stop'; readonly id: PluginId }
   | { readonly type: 'trash-version'; readonly id: PluginId; readonly version: string }
   | { readonly type: 'trash-data'; readonly id: PluginId }
-  | { readonly type: 'trash-secrets'; readonly id: PluginId }
-  | { readonly type: 'cancel-operations'; readonly id: PluginId };
+  | { readonly type: 'trash-secrets'; readonly id: PluginId };
 
 /** 什么都没装时的 `installed.json`。 */
 export function emptyInstalled(): InstalledState {
@@ -347,7 +350,7 @@ function setEnabled(draft: InstalledState, event: EventOf<'enabled' | 'disabled'
     }
     plugin.isEnabled = false;
     plugin.disabledReason = 'you';
-    return [{ type: 'stop', id: event.id }];
+    return [];
   }
   if (plugin.isEnabled) {
     return undefined;
@@ -411,7 +414,6 @@ function remove(draft: InstalledState, event: EventOf<'removed'>): Change {
     version,
   }));
   return [
-    { type: 'stop', id: event.id },
     ...deletions,
     { type: 'trash-data', id: event.id },
     { type: 'trash-secrets', id: event.id },
@@ -437,13 +439,7 @@ function uninstall(draft: InstalledState, event: EventOf<'uninstalled'>): Change
   const dataTrash: StoreEffect[] = event.shouldTrashData
     ? [{ type: 'trash-data', id: event.id }]
     : [];
-  return [
-    { type: 'cancel-operations', id: event.id },
-    { type: 'stop', id: event.id },
-    ...trashes,
-    { type: 'trash-secrets', id: event.id },
-    ...dataTrash,
-  ];
+  return [...trashes, { type: 'trash-secrets', id: event.id }, ...dataTrash];
 }
 
 // 第 14 条：你在市场里点「不再显示」

@@ -449,17 +449,3 @@ export async function openZipHandle(file: FileHandle): Promise<ZipArchive> {
     close: () => file.close(),
   };
 }
-
-/**
- * 打开一个 zip 文件，见 {@link openZipHandle}。
- * @throws {@link ZipFormatError} 不是 zip、用了不认的特性、中央目录坏了；打不开文件时系统错误原样抛出
- */
-export async function openZip(path: string): Promise<ZipArchive> {
-  const file = await open(path, 'r');
-  try {
-    return await openZipHandle(file);
-  } catch (error) {
-    await file.close();
-    throw error;
-  }
-}

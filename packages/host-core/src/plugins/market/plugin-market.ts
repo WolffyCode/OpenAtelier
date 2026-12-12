@@ -17,10 +17,12 @@ export interface PluginMarket {
   readonly cards: PendingCards;
   /** 软件换包前关上、打开（K19 经 `host.sock` 接）。 */
   readonly queue: OperationQueue;
+  /** host 停的时候收这一摊（见 {@link OperationQueue.stop}），在停插件之前调。 */
+  stop(): Promise<void>;
 }
 
 /** 搭这一摊要的东西。 */
-export interface PluginMarketParts {
+interface PluginMarketParts {
   readonly hostId: HostId;
   readonly app: PluginList['app'];
   readonly store: PluginServiceStore;
@@ -53,14 +55,15 @@ export function createPluginMarket(parts: PluginMarketParts): PluginMarket {
     runtime: {
       loadProblems: () => plugins.loadProblems(),
       isShadowedByRepo: (id) => plugins.isShadowedByRepo(id),
+      runningProblemOf: (id) => plugins.runningProblemOf(id),
       activationOf: (id) => plugins.activationOf(id),
       capabilityOf: (id) => plugins.capabilityOf(id),
       onChange: (listener) => {
         const stopRegistry = plugins.onRegistryChange(listener);
-        const stopLoadProblems = plugins.onLoadProblemsChange(listener);
+        const stopProblems = plugins.onProblemsChange(listener);
         return () => {
           stopRegistry();
-          stopLoadProblems();
+          stopProblems();
         };
       },
     },
@@ -81,5 +84,5 @@ export function createPluginMarket(parts: PluginMarketParts): PluginMarket {
     timers,
     logger: parts.logger,
   });
-  return { operations, list, cards, queue };
+  return { operations, list, cards, queue, stop: () => queue.stop() };
 }

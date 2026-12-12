@@ -9,6 +9,7 @@ import {
   CONFIRM_INSTALL_PATH,
   PLUGIN_HOLD_PATH,
   PLUGIN_RELEASE_PATH,
+  prepareShellSocketPath,
 } from '@openatelier/host/launcher';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
@@ -124,7 +125,8 @@ async function hostAnswering(
     });
   });
   servers.push(server);
-  await new Promise<void>((resolve) => server.listen(join(home, 'host.sock'), resolve));
+  const socketPath = await prepareShellSocketPath(home);
+  await new Promise<void>((resolve) => server.listen(socketPath, resolve));
   return requests;
 }
 

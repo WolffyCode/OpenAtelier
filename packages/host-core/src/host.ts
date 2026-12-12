@@ -214,6 +214,8 @@ class RunningHost implements Host {
     this.#catalog.stop();
     this.#releaseIndexFeed?.stop();
     this.#appUpdate.stop();
+    // 先收「界面插件」那一摊：排着的换上不会在插件服务停了以后再改 installed.json
+    await this.#market?.stop();
     await this.plugins.stop();
     for (const fiber of this.testServices.toReversed()) {
       await fiber.dispose();
@@ -354,6 +356,7 @@ async function provideCoreServices(
     readonly appUpdate: AppUpdateService;
     readonly moveToTrash: (path: string) => Promise<void>;
     readonly logFile: string;
+    readonly logger: Logger;
   },
 ): Promise<void> {
   provideHostService(hub);
@@ -408,7 +411,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
   });
   const { config, state, plugins, catalog, market } = services;
   const shared = { home, userHome, moveToTrash, timers, appUpdate, logFile: logs.path };
-  await provideCoreServices(hub, { ...services, ...shared });
+  await provideCoreServices(hub, { ...services, ...shared, logger: root.logger('plugins') });
   const testServices = await startTestServices(root, hub, options.testServices ?? []);
   const logger = root.logger('host');
   const server = new HostServer({
@@ -517,7 +520,10 @@ async function pluginCandidatesOf(
   const storeRead =
     pluginStore === undefined
       ? { candidates: [], problems: [], pendingTrash: 0 }
-      : await readStoreCandidates(pluginStore, { at: startup.at, shadowed: repoIds });
+      : await readStoreCandidates(
+          { ...pluginStore, logger },
+          { at: startup.at, shadowed: repoIds },
+        );
   for (const { id, version, problem } of storeRead.problems) {
     logger.warn(
       '插件仓里的 %s %s 加载前没核过，这次不登记：%s',

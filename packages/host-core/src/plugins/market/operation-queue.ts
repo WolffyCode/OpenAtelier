@@ -5,7 +5,7 @@ import type { HostTimers } from '../../timers.ts';
 /**
  * 一个操作现在走到哪（插件列表的 `operation.kind`）：下载中（带进度）、校验中、等你确认（带卡）、排队等换上、换上中。
  */
-export type OperationStep =
+type OperationStep =
   | { readonly kind: 'downloading'; readonly progress: number }
   | { readonly kind: 'verifying' }
   | { readonly kind: 'awaiting-confirm'; readonly cardId: string }
@@ -25,6 +25,8 @@ interface Running {
   pluginIds: readonly PluginId[];
   readonly controller: AbortController;
   step: OperationStep;
+  /** 上一次为下载进度通知时的进度和时刻；不在下载、或者还没为进度通知过是 undefined。 */
+  progressNotice: { readonly progress: number; readonly at: number } | undefined;
 }
 
 /** 软件换包前关上、打开插件的操作队列（需求 0258，经 `host.sock`）；`OperationQueue` 就是它。 */
@@ -36,6 +38,11 @@ export interface PluginSwapHold {
 
 /** 关着的队列没人打开时，过这么久自己打开（设计第 10.4 节：主进程崩了也不能一直关着）。 */
 export const HOLD_LIMIT_MS = 120_000;
+// 下载每收一块数据（16～64 KB）报一次进度；每次都通知的话，订着插件列表的一方每块都要整份重拼。同一步里进度比上次通知多出
+// 这么多、或者隔了这么久才通知；下完（到 1）照常马上通知
+const PROGRESS_NOTICE_STEP = 0.01;
+const PROGRESS_NOTICE_INTERVAL_MS = 250;
+const PROGRESS_DONE = 1;
 
 function busyWith(id: PluginId): RemoteError {
   return new RemoteError({ code: 'CONFLICT', message: `正在进行别的操作：${id}，等它完成` });
@@ -59,28 +66,32 @@ function abortionOf(signal: AbortSignal): Promise<never> {
  * 关着时下载、校验、出卡照常，换上那一步等队列打开（出入第 7 条）。
  */
 export class OperationQueue implements PluginSwapHold {
-  private readonly timers: Pick<HostTimers, 'schedule'>;
+  private readonly timers: Pick<HostTimers, 'schedule' | 'now'>;
   private readonly running = new Map<string, Running>();
   private readonly listeners = new Set<() => void>();
   private swapping: Promise<void> = Promise.resolve();
   private isSwapInProgress = false;
   private hold: { readonly opened: Promise<void>; readonly open: () => void } | undefined;
   private cancelHoldLimit: (() => void) | undefined;
+  private isStopped = false;
 
-  constructor(timers: Pick<HostTimers, 'schedule'>) {
+  constructor(timers: Pick<HostTimers, 'schedule' | 'now'>) {
     this.timers = timers;
   }
 
   /**
    * 开一个操作，管 `pluginIds` 这几个插件；马上回，操作 id 交给页面。`isAlongside` 的（卸载）不看这几个插件有没有别的操作：
    * 卸载先出卡，你确认时才取消它们（设计第 10.6 节第 13 条）。
-   * @throws `CONFLICT` 其中有插件已经有操作在进行
+   * @throws `CONFLICT` 其中有插件已经有操作在进行；`UNAVAILABLE` host 正在停
    */
   begin(
     pluginIds: readonly PluginId[],
     firstStep: OperationStep,
     options: { readonly isAlongside?: boolean } = {},
   ): Operation {
+    if (this.isStopped) {
+      throw new RemoteError({ code: 'UNAVAILABLE', message: 'host 正在停，不开新的操作' });
+    }
     const busy = pluginIds.find((id) => this.operationOf(id) !== undefined);
     if (busy !== undefined && options.isAlongside !== true) {
       throw busyWith(busy);
@@ -90,6 +101,7 @@ export class OperationQueue implements PluginSwapHold {
       pluginIds: [...pluginIds],
       controller: new AbortController(),
       step: firstStep,
+      progressNotice: undefined,
     };
     this.running.set(running.id, running);
     this.notify();
@@ -113,13 +125,29 @@ export class OperationQueue implements PluginSwapHold {
     this.notify();
   }
 
-  /** 操作走到下一步。已经结束、取消的不理。 */
+  /** 操作走到下一步。已经结束、取消的不理。下载进度的通知按上面的步长、间隔合并，步子本身照样记下最新的。 */
   advance(operationId: string, step: OperationStep): void {
     const running = this.running.get(operationId);
     if (running === undefined || running.controller.signal.aborted) {
       return;
     }
     running.step = step;
+    if (step.kind !== 'downloading') {
+      running.progressNotice = undefined;
+      this.notify();
+      return;
+    }
+    const now = this.timers.now();
+    const last = running.progressNotice;
+    const isWorthNotice =
+      last === undefined ||
+      step.progress >= PROGRESS_DONE ||
+      step.progress - last.progress >= PROGRESS_NOTICE_STEP ||
+      now - last.at >= PROGRESS_NOTICE_INTERVAL_MS;
+    if (!isWorthNotice) {
+      return;
+    }
+    running.progressNotice = { progress: step.progress, at: now };
     this.notify();
   }
 
@@ -131,11 +159,16 @@ export class OperationQueue implements PluginSwapHold {
   }
 
   /**
-   * 排队换上：等前面的换完、等队列打开（软件换包前关着），再跑 `swap`。排队时取消了就不跑、抛 `CANCELED`；换上中取消不了。
-   * @throws `CANCELED` 排队时被取消；`swap` 抛的原样抛
+   * 排队换上：等前面的换完、等队列打开（软件换包前关着），再跑 `swap`。已经取消了（包括 host 在停）、排队时取消了就不跑、抛
+   * `CANCELED`；换上中取消不了。
+   * @throws `CANCELED` 已经取消、排队时被取消；`swap` 抛的原样抛
    */
   async swap<T>(operationId: string, swap: () => Promise<T>): Promise<T> {
     const running = this.runningOf(operationId);
+    // abortionOf 只等之后的取消：进来时已经取消了的在这里挡，不然排队那一下会先赢、照样换上
+    if (running.controller.signal.aborted) {
+      throw canceled();
+    }
     this.advance(operationId, { kind: 'queued' });
     const previous = this.swapping;
     const { promise: done, resolve: release } = Promise.withResolvers<void>();
@@ -224,6 +257,22 @@ export class OperationQueue implements PluginSwapHold {
   /** 是不是关着（插件列表出「软件正在更新」的提示）。 */
   isHeld(): boolean {
     return this.hold !== undefined;
+  }
+
+  /**
+   * host 停的时候（设计第 10.6 节第 7 条：先收这一摊再停插件）：不再开新的操作，取消还没在换上的（下载、校验、等确认、排队），
+   * 等正在换的那一次做完，清掉关着太久自己打开的计时。停完以后不会再有操作改 `installed.json`。
+   */
+  async stop(): Promise<void> {
+    this.isStopped = true;
+    for (const running of this.running.values()) {
+      if (running.step.kind !== 'swapping') {
+        running.controller.abort(canceled());
+      }
+    }
+    this.cancelHoldLimit?.();
+    this.cancelHoldLimit = undefined;
+    await this.swapping;
   }
 
   /** 操作、开关变了就调；回取消的函数。 */

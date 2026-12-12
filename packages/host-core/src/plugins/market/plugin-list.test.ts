@@ -2,7 +2,7 @@ import { hostIdSchema, type PluginList } from '@openatelier/protocol';
 import { describe, expect, test } from 'vitest';
 import type { InstalledState } from '../store/installed-record.ts';
 import { pluginEntryOf } from './market-testing.ts';
-import { listChangesOf, marketPluginOf, type PluginView } from './plugin-list.ts';
+import { listChangesOf, marketPluginOf, watchPluginList, type PluginView } from './plugin-list.ts';
 import {
   damagedNoticesOf,
   derivedNoticesOf,
@@ -128,6 +128,23 @@ describe('插件列表的一条（需求 0254 A13）', () => {
     );
   });
 
+  test('运行中的问题（需求 0262：shared.js 登记不上、口子条目被拒）：状态照旧，problem 写它；installed.json、加载前没核过的问题在前', () => {
+    const rejected = {
+      code: 'extension-rejected',
+      params: { point: 'openatelier.demo-service/greeters', entry: 'hi', reason: 'not-required' },
+      at: AT,
+    };
+    const plugin = marketPluginOf(viewOf({ runningProblem: rejected }));
+    expect(plugin.state).toBe('running');
+    expect(plugin.problem).toEqual(rejected);
+    const crashed = { code: 'apply-failed', at: AT };
+    expect(
+      marketPluginOf(
+        viewOf({ installed: installedCard({ problem: crashed }), runningProblem: rejected }),
+      ).problem,
+    ).toEqual(crashed);
+  });
+
   test('开发版里被仓库插件顶替（需求 0260，设计第 14.4、14.6 节）：shadowed、shadowedBy repo；不当成文件坏了，停用着的、记着没核过的也一样', () => {
     const tampered = {
       id: CARD,
@@ -229,8 +246,9 @@ describe('插件列表的一条（需求 0254 A13）', () => {
   });
 });
 
-describe('插件列表的增量', () => {
-  const base: PluginList = {
+// 一份只有演示卡的插件列表：比增量、订列表都从它起
+function listBase(): PluginList {
+  return {
     hostId: hostIdSchema.parse('host-1'),
     app: {
       version: '1.0.0-beta',
@@ -240,6 +258,10 @@ describe('插件列表的增量', () => {
     plugins: [marketPluginOf(viewOf())],
     notices: [],
   };
+}
+
+describe('插件列表的增量', () => {
+  const base = listBase();
 
   test('没变是 undefined；整条变了的放 changed、不在了的放 removed；提示变了整份给', () => {
     expect(listChangesOf(base, structuredClone(base))).toBeUndefined();
@@ -251,6 +273,110 @@ describe('插件列表的增量', () => {
       removed: [],
     });
     expect(listChangesOf(base, { ...base, plugins: [] })).toEqual({ changed: [], removed: [CARD] });
+  });
+});
+
+// 来源由测试推：每次 snapshot 都记一次、等测试放行
+function slowList(base: PluginList) {
+  const listeners = new Set<() => void>();
+  const pending: (() => void)[] = [];
+  const failing = new Set<number>();
+  let snapshots = 0;
+  const list = {
+    snapshot: async (): Promise<PluginList> => {
+      snapshots += 1;
+      const take = snapshots;
+      await new Promise<void>((resolve) => pending.push(resolve));
+      if (failing.has(take)) {
+        throw new Error(`第 ${String(take)} 次读盘出错`);
+      }
+      return {
+        ...base,
+        plugins: base.plugins.map((plugin) => ({ ...plugin, name: `第 ${String(take)} 次` })),
+      };
+    },
+    onChange: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  return {
+    list,
+    change: () => listeners.forEach((listener) => listener()),
+    // 放行最早的那次 snapshot，等它后面能走的都走完
+    release: async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      pending.shift()?.();
+      await new Promise((resolve) => setImmediate(resolve));
+    },
+    snapshots: () => snapshots,
+    // 第几次 snapshot 读盘出错
+    failSnapshot: (take: number) => failing.add(take),
+  };
+}
+
+describe('订插件列表（watchPluginList，需求 0262）', () => {
+  const base = listBase();
+  const quiet = { warn: () => undefined };
+
+  test('这次拼不出：写一条警告、不推；推给订阅方出错也只写警告；之后的变化照常拼、照常推', async () => {
+    const source = slowList(base);
+    const pushed: unknown[] = [];
+    const warnings: string[] = [];
+    let isPushBroken = false;
+    const watching = watchPluginList(
+      source.list,
+      (changes) => {
+        if (isPushBroken) {
+          throw new Error('订阅断了');
+        }
+        pushed.push(changes);
+      },
+      {
+        warn: (format: unknown, ...params: unknown[]) =>
+          warnings.push([format, ...params].join(' ')),
+      },
+    );
+    await source.release();
+    await watching;
+    source.failSnapshot(2);
+    source.change();
+    await source.release();
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('第 2 次读盘出错');
+    expect(pushed).toEqual([]);
+    isPushBroken = true;
+    source.change();
+    await source.release();
+    expect(warnings).toHaveLength(2);
+    expect(warnings[1]).toContain('订阅断了');
+    isPushBroken = false;
+    source.change();
+    await source.release();
+    expect(pushed).toEqual([
+      expect.objectContaining({ changed: [expect.objectContaining({ name: '第 4 次' })] }),
+    ]);
+  });
+
+  test('拼的时候来了很多次变化：拼完只再拼一次，推最新的那份；开场时的变化也补拼', async () => {
+    const source = slowList(base);
+    const pushed: unknown[] = [];
+    const watching = watchPluginList(source.list, (changes) => pushed.push(changes), quiet);
+    source.change();
+    await source.release();
+    const { opening } = await watching;
+    expect(opening.plugins[0]?.name).toBe('第 1 次');
+    // 开场时来的那次变化：补拼一次
+    expect(source.snapshots()).toBe(2);
+    for (let times = 0; times < 100; times += 1) {
+      source.change();
+    }
+    await source.release();
+    expect(source.snapshots()).toBe(3);
+    await source.release();
+    expect(source.snapshots()).toBe(3);
+    expect(pushed).toHaveLength(2);
+    expect(pushed.at(-1)).toMatchObject({ changed: [{ name: '第 3 次' }] });
   });
 });
 

@@ -4,18 +4,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RELEASE_REPOSITORY, type PluginEntry } from '@openatelier/protocol';
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
-import { type FakeGitHubReleases, startFakeGitHubReleases } from '@openatelier/testkit/node';
+import {
+  type FakeGitHubReleases,
+  newTestSigningKey,
+  startFakeGitHubReleases,
+} from '@openatelier/testkit/node';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { PluginStore } from '../store/plugin-store.ts';
-import { newSigningKey, pluginEntryOf, writeTestPluginPackage } from './market-testing.ts';
+import { pluginEntryOf, writeTestPluginPackage } from './market-testing.ts';
 import { fetchVerifiedPlugin } from './fetch-verified.ts';
 import { PluginDownloads } from './plugin-downloads.ts';
 import { forbiddenTrash } from '../store/testing/forbidden-trash.ts';
 
 const VERSION = '0.1.0-beta';
 const FINGERPRINT = 'fp-demo';
-const OUR_KEY = newSigningKey();
-const OTHER_KEY = newSigningKey();
+const OUR_KEY = newTestSigningKey();
+const OTHER_KEY = newTestSigningKey();
 
 function sha256(bytes: string | Buffer): string {
   return createHash('sha256').update(bytes).digest('hex');

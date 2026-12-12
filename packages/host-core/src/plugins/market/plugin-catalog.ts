@@ -15,6 +15,7 @@ import type { Logger } from 'cordis';
 import type { ReleaseIndexCheck, ReleaseIndexFeed } from '../../updates/release-index-feed.ts';
 import type { CachedReleaseIndex, IndexFailureKind } from '../../updates/release-source.ts';
 import type { InstalledState } from '../store/installed-record.ts';
+import { pluginApiProblemOf } from '../package/verify-plugin.ts';
 import { byRisk } from './confirm-cards.ts';
 
 /** 总清单里每个插件按通道分的两格；alpha 没有总清单，读不到。 */
@@ -40,20 +41,7 @@ interface InstallContext {
 
 type Block = (entry: PluginEntry, context: InstallContext) => PluginDiagnosticInfo | undefined;
 
-// 构建时的接口级别要落在本机这一边的范围里：比最老的还老要更新插件，比最新的还新要更新软件
-const apiBlock: Block = (entry, { host }) => {
-  for (const side of ['host', 'page'] as const) {
-    const used = entry.pluginApi[side];
-    const range = host.pluginApi[side];
-    if (used !== undefined && used < range.minLevel) {
-      return { code: 'api-too-old', params: { built: used, minimum: range.minLevel } };
-    }
-    if (used !== undefined && used > range.level) {
-      return { code: 'api-too-new', params: { required: used, available: range.level } };
-    }
-  }
-  return undefined;
-};
+const apiBlock: Block = (entry, { host }) => pluginApiProblemOf(entry.pluginApi, host.pluginApi);
 
 const appBlock: Block = (entry, { host }) =>
   compareVersions(entry.minApp, host.appVersion) > 0
@@ -143,7 +131,7 @@ function entriesOf(
 }
 
 /** 建检索要的东西。 */
-export interface PluginCatalogOptions {
+interface PluginCatalogOptions {
   /** 共用检查；开发版、alpha 没有，检索结果就一直是空的。 */
   readonly feed: ReleaseIndexFeed | undefined;
   readonly channel: ReleaseChannel;

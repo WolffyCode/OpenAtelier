@@ -62,6 +62,10 @@ interface PluginShape {
   readonly services?: readonly string[];
   readonly shared?: () => Promise<unknown>;
   readonly hasPage?: boolean;
+  /** 开的 host 侧口子（版本 1.0，收多条）。 */
+  readonly points?: readonly string[];
+  /** 往口子里插的条目：口子名 → 条目 id。 */
+  readonly extensions?: Readonly<Record<string, readonly string[]>>;
 }
 
 function partsTable(): Map<string, unknown> {
@@ -91,10 +95,20 @@ export const states = declared.states;
 // 跟别处共用一份测试用的产物清单（protocol 的 testProductManifestOf），只换 id、几部分、文件表和版本
 // 系统插件的产物清单带 startup（打包时自动带出来的，设计第 4.2 节）
 function manifestOf(
-  shape: Pick<PluginShape, 'id' | 'kind' | 'services'>,
+  shape: Pick<PluginShape, 'id' | 'kind' | 'services' | 'points' | 'extensions'>,
   parts: readonly PluginPart[],
 ): ProductManifest {
-  const { id, kind = 'personal', services = [] } = shape;
+  const { id, kind = 'personal', services = [], points = [], extensions = {} } = shape;
+  const extensionPoints = points.map((name) => ({
+    name,
+    version: '1.0',
+    side: 'host',
+    cardinality: 'multiple',
+    entry: {},
+  }));
+  const entries = Object.fromEntries(
+    Object.entries(extensions).map(([point, ids]) => [point, ids.map((entry) => ({ id: entry }))]),
+  );
   const provided = services.map((name) => ({
     name,
     version: '1.0',
@@ -110,7 +124,12 @@ function manifestOf(
       categories: [],
       pluginApi: {},
       parts: [...parts],
-      registrations: { ...base.registrations, services: provided },
+      registrations: {
+        ...base.registrations,
+        services: provided,
+        extensionPoints,
+        extensions: entries,
+      },
       activation: kind === 'system' ? ['startup'] : [],
       files: Object.fromEntries(parts.map((part) => [`${part}.js`, '0'.repeat(64)])),
       fingerprint: 'test',
@@ -598,7 +617,7 @@ describe('加载前没核过的（需求 0260）', () => {
     const { plugins } = await startPlugins([], { loadProblems: [tampered] });
     expect(plugins.loadProblems()).toEqual([tampered]);
     let changes = 0;
-    plugins.onLoadProblemsChange(() => {
+    plugins.onProblemsChange(() => {
       changes += 1;
     });
     await plugins.remove('tester.other');
@@ -654,10 +673,56 @@ describe('shared.js', () => {
     );
   });
 
+  test('shared.js 读不出：插件照登记，运行中的问题写 load-failed 带时刻、通知一次；撤掉就没了（需求 0262）', async () => {
+    const candidate = await candidateOf(await scratch(), {
+      id: 'alice.broken-shared',
+      shared: async () => {
+        throw new Error('共享声明读不出');
+      },
+    });
+    const { plugins } = await startPlugins([candidate]);
+    expect(plugins.registry().map(({ id }) => id)).toContain('alice.broken-shared');
+    expect(plugins.runningProblemOf('alice.broken-shared')).toEqual({
+      code: 'load-failed',
+      params: { field: 'shared', message: '共享声明读不出' },
+      at: expect.any(String),
+    });
+    let changes = 0;
+    plugins.onProblemsChange(() => {
+      changes += 1;
+    });
+    await plugins.remove('alice.broken-shared');
+    expect(plugins.runningProblemOf('alice.broken-shared')).toBeUndefined();
+    expect(changes).toBe(1);
+  });
+
   test('安全模式挡着的个人插件不读 shared.js', async () => {
     const shared = vi.fn<() => Promise<unknown>>(async () => ({}));
     const candidate = await candidateOf(await scratch(), { id: 'alice.skipped', shared });
     await startPlugins([candidate], { isSafeMode: true });
     expect(shared).not.toHaveBeenCalled();
+  });
+});
+
+describe('往口子里插的条目运行时被拒（需求 0262，设计第 6.1 节）', () => {
+  test('没在 requires 里写口子就插：运行中的问题写 extension-rejected（口子、条目、原因）；口子撤了，拒的也没了', async () => {
+    const root = await scratch();
+    const owner = await candidateOf(root, {
+      id: 'alice.points',
+      points: ['alice.points/greeters'],
+    });
+    const greeter = await candidateOf(root, {
+      id: 'bob.greeter',
+      extensions: { 'alice.points/greeters': ['hello'] },
+    });
+    const { plugins } = await startPlugins([owner, greeter]);
+    expect(plugins.runningProblemOf('bob.greeter')).toEqual({
+      code: 'extension-rejected',
+      params: { point: 'alice.points/greeters', entry: 'hello', reason: 'not-required' },
+      at: expect.any(String),
+    });
+    expect(plugins.runningProblemOf('alice.points')).toBeUndefined();
+    await plugins.remove('alice.points');
+    expect(plugins.runningProblemOf('bob.greeter')).toBeUndefined();
   });
 });

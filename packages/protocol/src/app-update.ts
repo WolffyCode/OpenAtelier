@@ -189,6 +189,7 @@ export type AppInstallBlock = z.output<typeof appInstallBlockSchema>;
  */
 export const appUpdateContract = defineService('openatelier.shell/app-update', {
   version: '1.0',
+  title: { 'zh-CN': '软件更新', en: 'App updates' },
   allow: ['system'],
   methods: {
     check: defineRpc({

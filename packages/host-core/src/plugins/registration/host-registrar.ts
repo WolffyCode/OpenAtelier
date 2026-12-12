@@ -1,5 +1,7 @@
 import { isHostCondition, type PluginId } from '@openatelier/protocol';
+import type { PluginDiagnostic } from '@openatelier/sdk';
 import type { ExtensionRegistry } from '@openatelier/sdk/extension-registry';
+import type { Logger } from 'cordis';
 import type { HostConfigService } from '../../config/host-config.ts';
 import type { HostServices } from '../../services/host-services.ts';
 import type { HostStateService } from '../../state/host-state.ts';
@@ -10,11 +12,12 @@ import { PluginShared } from '../plugin-shared.ts';
  * 登记要的东西：`shared.js` 里声明的配置分类、状态登记到前两个服务；提供的服务建门面槽、口子和条目进 host 侧的登记表
  * （需求 0252）。
  */
-export interface HostRegistrarParts {
+interface HostRegistrarParts {
   readonly config: HostConfigService;
   readonly state: HostStateService;
   readonly services: HostServices;
   readonly extensions: ExtensionRegistry;
+  readonly logger: Pick<Logger, 'warn'>;
 }
 
 interface Registered {
@@ -44,7 +47,7 @@ export class HostRegistrar {
     this.parts = parts;
   }
 
-  /** 登记一个插件（同一个 id 先撤掉旧的）；`shared.js` 出错只记在它的诊断里，不抛。 */
+  /** 登记一个插件（同一个 id 先撤掉旧的）；`shared.js` 出错写警告、记在它的诊断里（{@link sharedProblemsOf}），不抛。 */
   async register(candidate: PluginCandidate): Promise<void> {
     await this.unregister(candidate.id, { isSwapping: true });
     const { manifest } = candidate;
@@ -66,6 +69,7 @@ export class HostRegistrar {
       config: this.parts.config,
       state: this.parts.state,
       load: hasShared ? () => import(moduleUrlOf(candidate, 'shared.js')) : undefined,
+      logger: this.parts.logger,
     });
     this.registered.set(candidate.id, { shared, conditions: hostConditionsOf(candidate) });
     await shared.start();
@@ -83,6 +87,11 @@ export class HostRegistrar {
       this.parts.services.unregister(id);
     }
     await registered?.shared.stop();
+  }
+
+  /** 这个插件的 `shared.js` 登记不上的；没登记的是空的。 */
+  sharedProblemsOf(id: PluginId): readonly PluginDiagnostic[] {
+    return this.registered.get(id)?.shared.diagnostics() ?? [];
   }
 
   /** 后台部分认这个条件的插件。 */

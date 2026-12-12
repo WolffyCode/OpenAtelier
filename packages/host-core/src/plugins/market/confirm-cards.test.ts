@@ -61,13 +61,16 @@ describe('能力行（设计第 5.6 节，需求 0254 出入第 3 条）', () =>
     ]);
   });
 
-  test('内核的服务取内核契约的风险和版本', () => {
+  test('内核的服务取内核契约的标题、风险和版本', () => {
     const configUser = contributor('tester.config', 'personal', {
       services: { 'openatelier.shell/config': '1.0' },
       overrides: { requires: { services: { 'openatelier.shell/config': '1.0' } } },
     });
     expect(capabilityLinesOf(configUser.manifest, [configUser])).toContainEqual(
-      expect.objectContaining({ via: 'openatelier.shell/config 1.0' }),
+      expect.objectContaining({
+        text: { 'zh-CN': '配置', en: 'Settings' },
+        via: 'openatelier.shell/config 1.0',
+      }),
     );
   });
 });
@@ -75,7 +78,7 @@ describe('能力行（设计第 5.6 节，需求 0254 出入第 3 条）', () =>
 describe('确认卡（需求 0254 A12，设计第 14.5 节）', () => {
   test('更新：只有多出来的能力标 isNew（现在那一版确认过）；信任说明按包里有没有代码写；格式变了的回到默认', () => {
     const world = [demoService(), CARD_V2];
-    const confirmed = capabilityFingerprintOf(capabilityLinesOf(CARD_V1.manifest, world));
+    const confirmed = capabilityFingerprintOf(CARD_V1.manifest, world);
     const card = cardWith([
       {
         reason: 'asked',
@@ -99,6 +102,35 @@ describe('确认卡（需求 0254 A12，设计第 14.5 节）', () => {
       ['口子', false],
       [`${ECHO} 1.1`, true],
     ]);
+  });
+
+  test('提供方改了服务的方法风险：用它的插件更新时这一行不算新的（指纹只算插件自己决定的部分，需求 0262）', () => {
+    const confirmed = capabilityFingerprintOf(CARD_V1.manifest, [demoService(), CARD_V1]);
+    const patched = contributor(CARD, 'official', {
+      services: { [ECHO]: '1.0' },
+      overrides: {
+        version: '0.1.1-beta',
+        parts: ['page'],
+        requires: { services: { [ECHO]: '1.0' } },
+      },
+      entry: { id: 'loud', title: '大声说' },
+    });
+    const world = [demoService({ echoRisk: 'destructive' }), patched];
+    const card = cardWith(
+      [
+        {
+          reason: 'asked',
+          change: 'update',
+          plugin: patched,
+          current: { manifest: CARD_V1.manifest, confirmedCapabilities: confirmed },
+          changes: [],
+        },
+      ],
+      world,
+    );
+    const lines = card.items[0]?.capabilities ?? [];
+    expect(lines.find(({ via }) => via === `${ECHO} 1.0`)).toMatchObject({ isNew: false });
+    expect(lines.every(({ isNew }) => !isNew)).toBe(true);
   });
 
   test('确认过的指纹对不上（现在那一版的能力行变了）：全算新的', () => {

@@ -23,7 +23,7 @@ const NAME = { 'zh-CN': '演示', en: 'Demo' };
 const BROKEN: PluginDiagnostic = { code: 'apply-failed', params: { message: '坏了' } };
 
 function isRuntimeEffect(effect: StoreEffect): effect is RuntimeEffect {
-  return effect.type === 'start' || effect.type === 'stop' || effect.type === 'cancel-operations';
+  return effect.type === 'start' || effect.type === 'stop';
 }
 
 // 一个插件放进插件仓（第 1 条），可选再转正
