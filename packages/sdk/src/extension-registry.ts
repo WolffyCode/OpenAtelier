@@ -90,8 +90,9 @@ export class ExtensionRegistry {
    * `work` 返回 Promise 时等它完了再核；批没完时读的一方看到的是批开始前的登记，所以调用方要保证同一时间只有一批在改
    * （host 经 `PluginService` 的队列，页面在同步的一次 `syncExtensions` 里）。
    */
-  batch(work: () => void): void;
+  // 交 Promise 的那种放前面：() => Promise<void> 也能赋给 () => void，反过来写会挑中同步那种，回的 Promise 类型上就丢了
   batch(work: () => Promise<void>): Promise<void>;
+  batch(work: () => void): void;
   batch(work: () => void | Promise<void>): void | Promise<void> {
     this.batchDepth += 1;
     let result: void | Promise<void>;

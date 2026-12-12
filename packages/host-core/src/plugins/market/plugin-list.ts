@@ -20,6 +20,7 @@ import { requirementProblems, worldPluginOf, type WorldPlugin } from './install-
 import type { Operation, OperationQueue } from './operation-queue.ts';
 import type { PluginCatalog } from './plugin-catalog.ts';
 import { currentLoadProblemOf, isDamage, type LoadProblem } from '../plugin-candidates.ts';
+import type { RunningProblem } from '../plugin-service.ts';
 import {
   damagedNoticesOf,
   derivedNoticesOf,
@@ -46,6 +47,8 @@ export interface PluginView {
   readonly loadProblem?: LoadProblem;
   /** 开发版里被同 id 的仓库插件顶替着：插件仓里这份先不加载（设计第 14.4 节，需求 0260）。 */
   readonly isShadowedByRepo: boolean;
+  /** 登记着、运行中的问题：`shared.js` 登记不上、往口子里插的条目被拒（需求 0262）。 */
+  readonly runningProblem?: RunningProblem;
   readonly activation?: PluginActivation;
   readonly capability?: CapabilityReport;
   readonly operation?: Operation;
@@ -158,7 +161,7 @@ function requiresOf(view: PluginView): MarketPlugin['requires'] {
 }
 
 function installedFieldsOf(view: PluginView): Record<string, unknown> {
-  const { installed, loadProblem } = view;
+  const { installed, loadProblem, runningProblem } = view;
   if (installed === undefined) {
     return { isTrial: false, isEnabled: false };
   }
@@ -170,7 +173,7 @@ function installedFieldsOf(view: PluginView): Record<string, unknown> {
     isTrial: installed.trial !== undefined,
     isEnabled: installed.isEnabled,
     disabledReason: installed.disabledReason,
-    problem: installed.problem ?? loadProblemFieldOf(loadProblem),
+    problem: installed.problem ?? loadProblemFieldOf(loadProblem) ?? runningProblem,
     fallback: installed.fallback,
   };
 }
@@ -316,9 +319,11 @@ interface PluginListParts {
     readonly loadProblems: () => readonly LoadProblem[];
     /** 跑的是仓库插件（开发版里顶替插件仓那份，需求 0260）。 */
     readonly isShadowedByRepo: (id: PluginId) => boolean;
+    /** 登记着、运行中的问题（插件服务的，需求 0262）。 */
+    readonly runningProblemOf: (id: PluginId) => RunningProblem | undefined;
     readonly activationOf: (id: PluginId) => PluginActivation | undefined;
     readonly capabilityOf: (id: PluginId) => CapabilityReport | undefined;
-    /** 注册表、加载前没核过的那张表变了。 */
+    /** 注册表、加载前没核过的、运行中的问题变了。 */
     readonly onChange: (listener: () => void) => () => void;
   };
   readonly queue: OperationQueue;
@@ -439,21 +444,28 @@ export class PluginListSource {
     };
   }
 
-  // 它这会儿在这台主机上怎么样：加载前没核过的原因、跑没跑、能力、进行中的操作
+  // 它这会儿在这台主机上怎么样：加载前没核过的原因、运行中的问题、跑没跑、能力、进行中的操作
   private runningOf(
     id: PluginId,
     loadProblems: ReadonlyMap<PluginId, LoadProblem>,
   ): Pick<
     PluginView,
-    'loadProblem' | 'isShadowedByRepo' | 'activation' | 'capability' | 'operation'
+    | 'loadProblem'
+    | 'runningProblem'
+    | 'isShadowedByRepo'
+    | 'activation'
+    | 'capability'
+    | 'operation'
   > {
     const { runtime, queue } = this.parts;
     const loadProblem = loadProblems.get(id);
+    const runningProblem = runtime.runningProblemOf(id);
     const activation = runtime.activationOf(id);
     const capability = runtime.capabilityOf(id);
     const operation = queue.operationOf(id);
     return {
       ...(loadProblem === undefined ? {} : { loadProblem }),
+      ...(runningProblem === undefined ? {} : { runningProblem }),
       isShadowedByRepo: runtime.isShadowedByRepo(id),
       ...(activation === undefined ? {} : { activation }),
       ...(capability === undefined ? {} : { capability }),

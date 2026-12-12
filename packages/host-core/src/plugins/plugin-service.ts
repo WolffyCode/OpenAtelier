@@ -119,6 +119,24 @@ function registryEntryOf({
   };
 }
 
+/** 插件运行中的一个问题（{@link PluginService.runningProblemOf}）：诊断加上第一次看到它的时刻。 */
+export type RunningProblem = PluginDiagnosticInfo & { readonly at: string };
+
+// 往口子里插的一条被拒，写成插件列表的诊断：跟装的时候核出来的同一个码、同一套参数（install-checks.ts）
+function rejectedEntryDiagnosticOf({
+  point,
+  entry,
+  rejection,
+}: ExtensionRejection): PluginDiagnosticInfo {
+  return { code: 'extension-rejected', params: { point, entry, ...rejection } };
+}
+
+function sameDiagnostic(problem: RunningProblem, diagnostic: PluginDiagnosticInfo): boolean {
+  return (
+    JSON.stringify({ code: problem.code, params: problem.params }) === JSON.stringify(diagnostic)
+  );
+}
+
 /**
  * host 的插件服务（需求 0107、0242、0250）：管这台 host 上登记着哪些插件、各是哪一版哪一代。登记（`HostRegistrar`）不跑代码；
  * 后台部分什么时候起由触发器（`HostActivator`）定：系统插件启动就起，别的等页面要、口子被查。每个插件一个隔离的上下文
@@ -139,7 +157,12 @@ export class PluginService {
   private readonly listeners = new Set<(entries: readonly RegistryEntry[]) => void>();
   /** 现在用的这一版加载前没核过的（需求 0260）：只在这次运行里记，每次加载前都会再核，盘上的文件是唯一的真相。 */
   private readonly loadProblemTable = new Map<PluginId, LoadProblem>();
-  private readonly loadProblemListeners = new Set<() => void>();
+  /**
+   * 登记着的插件运行中的问题（需求 0262）：`shared.js` 登记不上、往口子里插的条目被拒。登记一变就按登记现算，`at` 是第一次看到
+   * 这个问题的时刻。
+   */
+  private runningProblemTable = new Map<PluginId, RunningProblem>();
+  private readonly problemListeners = new Set<() => void>();
   private reported = '';
   private queue: Promise<void> = Promise.resolve();
   private isStopped = false;
@@ -172,6 +195,7 @@ export class PluginService {
       state: parts.state,
       services: this.services,
       extensions: this.extensions,
+      logger: this.logger,
     });
     const { store } = parts;
     this.activator = new HostActivator({
@@ -298,10 +322,19 @@ export class PluginService {
     return [...this.loadProblemTable.values()];
   }
 
-  /** {@link loadProblems} 变了就调；回取消的函数。 */
-  onLoadProblemsChange(listener: () => void): () => void {
-    this.loadProblemListeners.add(listener);
-    return () => this.loadProblemListeners.delete(listener);
+  /**
+   * 登记着的这个插件运行中的问题（需求 0262）：`shared.js` 登记不上（配置分类、状态声明坏了，或者它本身读不出），或者往口子里
+   * 插的条目被拒（设计第 6.1 节，口子换了版本、位置被别人占了这种装好以后才变的）。有几样时取第一样。插件列表的 `problem` 在
+   * `installed.json` 的问题、加载前没核过都没有时写它。
+   */
+  runningProblemOf(id: PluginId): RunningProblem | undefined {
+    return this.runningProblemTable.get(id);
+  }
+
+  /** {@link loadProblems}、{@link runningProblemOf} 变了就调；回取消的函数。 */
+  onProblemsChange(listener: () => void): () => void {
+    this.problemListeners.add(listener);
+    return () => this.problemListeners.delete(listener);
   }
 
   /** 撤掉一个插件（停用、卸载）：停掉在跑的、撤掉登记，注册表推一次。没登记的什么都不做。 */
@@ -383,11 +416,6 @@ export class PluginService {
       return undefined;
     }
     return { directory: found.directory, files: new Set(Object.keys(found.manifest.files)) };
-  }
-
-  /** 往口子里插的、现在还没登记上的条目（需求 0252）：「界面插件」页签以后按它列诊断。重核以后不再拒的不在里面。 */
-  extensionRejections(): readonly ExtensionRejection[] {
-    return this.extensions.rejections();
   }
 
   /** 框架服务识别调用方插件的唯一入口；核心调用返回 undefined，子 fiber 沿用后台部分的归属。 */
@@ -553,7 +581,35 @@ export class PluginService {
     } else {
       this.loadProblemTable.set(id, loadProblem);
     }
-    for (const listener of this.loadProblemListeners) {
+    this.notifyProblemsChange();
+  }
+
+  // 按现在的登记重算运行中的问题（被拒的条目会因为别的插件登记、撤掉而变）：问题没变的留着原来的时刻；真变了才通知
+  private refreshRunningProblems(): void {
+    const next = new Map<PluginId, RunningProblem>();
+    const rejectionsByPlugin = Map.groupBy(this.extensions.rejections(), ({ plugin }) => plugin);
+    for (const id of this.registered) {
+      const [rejection] = rejectionsByPlugin.get(id) ?? [];
+      const [diagnostic] = [
+        ...this.registrar.sharedProblemsOf(id),
+        ...(rejection === undefined ? [] : [rejectedEntryDiagnosticOf(rejection)]),
+      ];
+      if (diagnostic === undefined) {
+        continue;
+      }
+      const before = this.runningProblemTable.get(id);
+      const isSame = before !== undefined && sameDiagnostic(before, diagnostic);
+      next.set(id, isSame ? before : { ...diagnostic, at: this.now() });
+    }
+    const isChanged = JSON.stringify([...next]) !== JSON.stringify([...this.runningProblemTable]);
+    this.runningProblemTable = next;
+    if (isChanged) {
+      this.notifyProblemsChange();
+    }
+  }
+
+  private notifyProblemsChange(): void {
+    for (const listener of this.problemListeners) {
       listener();
     }
   }
@@ -584,9 +640,12 @@ export class PluginService {
   }
 
   // 一件登记、撤掉、换代的事做完，扩展点登记表再整体核一次（一个个登记时中间那半截不报假的拒法）。一批会跨过 await（等 unload、
-  // 等 shared.js 的 import），批没完时读的一方看到的是批开始前的登记；所以登记表的 register、unregister 只能经这个队列调
+  // 等 shared.js 的 import），批没完时读的一方看到的是批开始前的登记；所以登记表的 register、unregister 只能经这个队列调。
+  // 批完了登记表才核出拒法，运行中的问题在这时重算（不管这件事成没成，登记可能已经变了）
   private enqueue(task: () => Promise<void>): Promise<void> {
-    const next = this.queue.then(() => this.extensions.batch(task));
+    const next = this.queue.then(() =>
+      this.extensions.batch(task).finally(() => this.refreshRunningProblems()),
+    );
     // 每次调用的错误交给自己的调用方，不挡住后续登记、撤掉。
     this.queue = next.catch(() => undefined);
     return next;
@@ -596,25 +655,21 @@ export class PluginService {
     return this.enqueue(() => this.registerWanted());
   }
 
-  // 该登记的登记上（代码不跑），不该的（配置里停用了）停掉、撤掉；推一次注册表
+  // 该登记的登记上（代码不跑）；推一次注册表。登记过的一直是该跑的：安全模式一次启动里不变，换上另一代时登记先撤掉了
   private async registerWanted(): Promise<void> {
     if (this.isStopped) {
       return;
     }
-    for (const { candidate, loader } of this.installed.values()) {
+    for (const { candidate } of this.installed.values()) {
       const { id } = candidate;
-      const isWanted = this.shouldRun(candidate);
-      const isRegistered = this.registered.has(id);
-      if (isWanted && !isRegistered) {
+      if (this.registered.has(id)) {
+        continue;
+      }
+      if (this.shouldRun(candidate)) {
         await this.registrar.register(candidate);
         this.registered.add(id);
-      } else if (!isWanted && isRegistered) {
-        this.activator.forget(id);
-        await loader?.unload();
-        await this.registrar.unregister(id);
-        this.registered.delete(id);
-      } else if (!isWanted) {
-        // 换代以后不再登记的（换上的这一代被停用了）：换代时留着的门面槽也撤掉
+      } else {
+        // 安全模式下换上的这一代是个人插件，不登记：换代时留着的门面槽也撤掉
         this.services.unregister(id);
       }
     }

@@ -135,7 +135,7 @@ async function setPretendNoEcho(client: ProtocolClient, isPretending: boolean): 
   });
 }
 
-// host 的拒只进日志（和 PluginService.extensionRejections，没有对外接口）：日志里那一行带着整条拒的 JSON
+// host 的拒进日志，也进插件列表的 problem（需求 0262，见 plugin-service.test.ts）：这里按日志核，那一行带着整条拒的 JSON
 async function rejectionsIn(logFile: string): Promise<unknown[]> {
   const marker = '往口子里插的一条没登记上：';
   const lines = (await readFile(logFile, 'utf8')).split('\n');

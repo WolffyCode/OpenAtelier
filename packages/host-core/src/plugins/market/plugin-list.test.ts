@@ -128,6 +128,23 @@ describe('插件列表的一条（需求 0254 A13）', () => {
     );
   });
 
+  test('运行中的问题（需求 0262：shared.js 登记不上、口子条目被拒）：状态照旧，problem 写它；installed.json、加载前没核过的问题在前', () => {
+    const rejected = {
+      code: 'extension-rejected',
+      params: { point: 'openatelier.demo-service/greeters', entry: 'hi', reason: 'not-required' },
+      at: AT,
+    };
+    const plugin = marketPluginOf(viewOf({ runningProblem: rejected }));
+    expect(plugin.state).toBe('running');
+    expect(plugin.problem).toEqual(rejected);
+    const crashed = { code: 'apply-failed', at: AT };
+    expect(
+      marketPluginOf(
+        viewOf({ installed: installedCard({ problem: crashed }), runningProblem: rejected }),
+      ).problem,
+    ).toEqual(crashed);
+  });
+
   test('开发版里被仓库插件顶替（需求 0260，设计第 14.4、14.6 节）：shadowed、shadowedBy repo；不当成文件坏了，停用着的、记着没核过的也一样', () => {
     const tampered = {
       id: CARD,

@@ -53,14 +53,15 @@ export function createPluginMarket(parts: PluginMarketParts): PluginMarket {
     runtime: {
       loadProblems: () => plugins.loadProblems(),
       isShadowedByRepo: (id) => plugins.isShadowedByRepo(id),
+      runningProblemOf: (id) => plugins.runningProblemOf(id),
       activationOf: (id) => plugins.activationOf(id),
       capabilityOf: (id) => plugins.capabilityOf(id),
       onChange: (listener) => {
         const stopRegistry = plugins.onRegistryChange(listener);
-        const stopLoadProblems = plugins.onLoadProblemsChange(listener);
+        const stopProblems = plugins.onProblemsChange(listener);
         return () => {
           stopRegistry();
-          stopLoadProblems();
+          stopProblems();
         };
       },
     },
