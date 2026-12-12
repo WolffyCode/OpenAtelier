@@ -18,6 +18,7 @@ import {
   cardElement,
   cardLocator,
   placeCard,
+  provideTestSettings,
   renderWorkbench,
   shellPrefKey,
 } from '../testing.tsx';
@@ -150,12 +151,13 @@ describe('小地图（需求 0191）', () => {
 
   test('开着设置时不画小地图（设置页四个角不会被它盖住）；关上设置又画出来', async () => {
     const { runtime } = await renderWorkbench();
+    const settings = provideTestSettings(runtime);
     await placeCard(runtime, NEAR);
     await expect.poll(minimapElement).not.toBeNull();
-    runtime.settings.toggle();
+    settings.toggle();
     await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
     expect(minimapElement()).toBeNull();
-    runtime.settings.toggle();
+    settings.toggle();
     await expect.poll(minimapElement).not.toBeNull();
   });
 

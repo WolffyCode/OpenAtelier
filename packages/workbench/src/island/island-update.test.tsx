@@ -7,7 +7,7 @@ import { page, userEvent } from 'vitest/browser';
 import { placeFromBar } from '@openatelier/ui';
 import type { InstallRefusal } from '../app-update/app-update-context.ts';
 import { createFakeAppUpdate, type FakeAppUpdate } from '../app-update/app-update-testing.ts';
-import { renderWorkbench } from '../testing.tsx';
+import { provideTestSettings, renderWorkbench } from '../testing.tsx';
 
 const island = page.getByRole('toolbar', { name: '浮岛' });
 const updateButton = island.getByRole('button', { name: '软件更新' });
@@ -184,11 +184,12 @@ describe('浮岛上的更新按钮（需求 0227，设计第 9.1 节）', () => 
 
   test('开着设置时浮岛上没有更新按钮，关掉回来', async () => {
     const { runtime } = await renderWithUpdate(stateOf({ phase: 'available', release: RELEASE }));
+    const settings = provideTestSettings(runtime);
     await expect.element(updateButton).toBeVisible();
-    runtime.settings.toggle();
+    settings.toggle();
     await expect.element(island.getByRole('button', { name: '回到「画布 1」' })).toBeVisible();
     await expect.poll(() => updateButton.query()).toBeNull();
-    runtime.settings.toggle();
+    settings.toggle();
     await expect.element(updateButton).toBeVisible();
   });
 });
@@ -412,12 +413,13 @@ describe('确认卡（设计第 9.3 节）', () => {
 describe('应用菜单的「检查更新…」（设计第 9.6 节）', () => {
   test('收着、开着设置时：关掉设置、展开浮岛、弹出更新面板，手动查一次', async () => {
     const fake = await renderWithUpdate(stateOf({ phase: 'upToDate' }));
+    const settings = provideTestSettings(fake.runtime);
     await userEvent.keyboard(HIDE_OVERLAYS);
-    fake.runtime.settings.toggle();
+    settings.toggle();
     await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
     fake.requestOpen();
     await expect.element(panel).toBeVisible();
-    expect(fake.runtime.settings.getState().isOpen).toBe(false);
+    expect(settings.isOpen()).toBe(false);
     await expect.element(updateButton).toBeVisible();
     expect(fake.service.check).toHaveBeenCalledWith(true);
   });

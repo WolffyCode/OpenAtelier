@@ -1,7 +1,7 @@
 import '@openatelier/ui/theme.css';
 import { startWorkbench, type WorkbenchRuntime } from '@openatelier/client-core';
 import { defineCardType, type CanvasId, type CardId, type TabId } from '@openatelier/sdk';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { page, userEvent, type Locator } from 'vitest/browser';
 import { COUNTER_LABEL, registerTestCards, testCounter } from '../test-cards.tsx';
 import {
@@ -12,13 +12,12 @@ import {
   cardRectOf,
   cardStateOf,
   placeCard,
+  provideTestSettings,
   renderWorkbench,
   testNote,
 } from '../testing.tsx';
 import { testWorkbenchOptions } from '../kernel-page-testing.tsx';
 
-// 设置那边「插件」页签的 id（settings/system-tabs/plugins-tab.ts）：画布不 import 设置的代码，照它写死
-const PLUGINS_TAB_ID = 'openatelier.settings/plugins-tab';
 const GRID_LABEL = '选一种卡片';
 // 登记表按卡片类型 id 排：counter、faulty-create、faulty-tab、faulty-view、note
 const TILE_NAMES = ['计数器', '建不起来', '算不出标题', '出错的视图', '便签'];
@@ -223,13 +222,12 @@ describe('空白页签的宫格', () => {
 
   test('一种卡片类型都没登记（一个插件都没有）：写着「还没有插件提供卡片」，「去装插件」打开设置的插件页签（需求 0255）', async () => {
     const runtime = await startWorkbench(testWorkbenchOptions());
-    // 设置的系统页签要配置服务才登记得上，这里只看按钮打开的是哪个页签
-    const openSettings = vi.spyOn(runtime.settings, 'open').mockResolvedValue();
+    const settings = provideTestSettings(runtime);
     const { cardId } = await renderBlankCard(runtime);
     await expect.element(cardLocator(cardId).getByText('还没有插件提供卡片')).toBeInTheDocument();
     expect(gridOf(cardId).elements()).toHaveLength(0);
     await userEvent.click(cardLocator(cardId).getByRole('button', { name: '去装插件' }));
-    expect(openSettings).toHaveBeenCalledWith(PLUGINS_TAB_ID);
+    expect(settings.requests).toEqual(['openPlugins']);
   });
 
   test('有卡片类型登记或撤销时，开着的宫格跟着变', async () => {

@@ -30,6 +30,7 @@ import {
   cameraOnScreen,
   cardStateOf,
   placeCard,
+  provideTestSettings,
   renderWorkbench,
 } from '../testing.tsx';
 import { asUserGesture } from '../kernel-page-testing.tsx';
@@ -841,10 +842,11 @@ describe('打开以后', () => {
 
   test('开着设置时来的胶囊：设置盖着时先不算 14 秒，关上设置才画出来（需求 0190 复审建议）', async () => {
     const { runtime, linksTab } = await renderLinks();
+    const settings = provideTestSettings(runtime);
     const away = { x: -3000, y: 0, zoom: 1 };
     await activeCanvasOf(runtime).dispatch('setCamera', { camera: away });
     await expect.poll(() => cameraOnScreen()).toEqual(away);
-    runtime.settings.toggle();
+    settings.toggle();
     await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     try {
@@ -855,7 +857,7 @@ describe('打开以后', () => {
     } finally {
       vi.useRealTimers();
     }
-    runtime.settings.toggle();
+    settings.toggle();
     await expect.poll(isBeaconShown).toBe(true);
   });
 

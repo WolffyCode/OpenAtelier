@@ -28,9 +28,7 @@ import '@openatelier/ui/theme.css';
 import {
   firstCanvasOf,
   captureDocumentFocus,
-  installSystemSettings,
   readPrefs,
-  systemSettingsLinksOf,
   safeModeOf,
   showUiGroupNotice,
   unreadableCanvasOf,
@@ -349,8 +347,6 @@ async function start(): Promise<void> {
   startAppearance(root, config, runtime);
   showUiGroupIn(uiGroup, runtime, locale.get);
   const safeMode = installSafeMode(runtime, hosts);
-  // 设置的系统页签在壳子里（需求 0235）
-  await installSystemSettings(root, runtime.settingsTabs, systemSettingsLinksOf(runtime));
   connectLocalHost(root, hosts, testing?.devLocalHost());
   installTesting(testing, { root, runtime, hosts });
   installFullScreen(root, fullScreen.keyboard);

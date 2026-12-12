@@ -13,16 +13,19 @@ import {
   type WorldRect,
 } from '@openatelier/client-core';
 import {
+  createChangeNotifier,
   defineCardType,
   defineComponent,
   defineModel,
   GRID_ROWS,
+  settingsEntryContract,
   z,
   type CanvasId,
   type CardId,
   type Context,
   type Locale,
   type ModelHandleOf,
+  type PixelRect,
   type TabId,
 } from '@openatelier/sdk';
 import { LocaleProvider, TextArea, useModelState, webView, type ViewProps } from '@openatelier/ui';
@@ -339,4 +342,70 @@ export function clientPointOf(point: WorldPoint, camera: Camera = HOME_CAMERA): 
 /** 壳子的一项本机偏好在 localStorage 里的键：测试先写好它，看工作台起来时读没读到。 */
 export function shellPrefKey(key: string): string {
   return prefKeyOf(SHELL_PREFS_OWNER, key);
+}
+
+/** {@link provideTestSettings} 交回的：开关它、看壳子经设置入口找过它什么。 */
+export interface TestSettings {
+  toggle(): void;
+  isOpen(): boolean;
+  /** 壳子经设置入口发来的打开请求，按先后：`openPlugins`、`openPluginDetail <id>`、`installPlugin <id>`。 */
+  readonly requests: readonly string[];
+  /** 浮岛最近一次报的齿轮框；还没报过是 `null`。 */
+  anchor(): PixelRect | null;
+}
+
+// 假设置挂进面板层用的身份：面板层只认挂的人是谁
+const TEST_SETTINGS_ID = 'openatelier.test-settings';
+const PANEL_LAYER = 'panel';
+const REGION_ROLE = 'region';
+const SETTINGS_LABEL = '设置';
+
+/**
+ * 假的设置（需求 0269）：设置已经是插件，壳子的测试用它担设置入口。开着时在面板层挂一块叫「设置」的区域（跟真设置一样盖住画布），
+ * 从别处开到「插件」页签这几样只记下来、顺带打开。真设置的样子和行为在设置插件自己的测试里测。
+ */
+export function provideTestSettings(runtime: WorkbenchRuntime): TestSettings {
+  const changes = createChangeNotifier();
+  const requests: string[] = [];
+  let anchor: PixelRect | null = null;
+  let unmountPanel: (() => void) | undefined;
+  const setOpen = (isOpen: boolean): void => {
+    if (isOpen === (unmountPanel !== undefined)) {
+      return;
+    }
+    if (isOpen) {
+      unmountPanel = runtime.windowLayers.mount(PANEL_LAYER, TEST_SETTINGS_ID, () => (
+        <div role={REGION_ROLE} aria-label={SETTINGS_LABEL} />
+      ));
+    } else {
+      unmountPanel?.();
+      unmountPanel = undefined;
+    }
+    changes.notify();
+  };
+  const openFromElsewhere = (request: string): Promise<void> => {
+    requests.push(request);
+    setOpen(true);
+    return Promise.resolve();
+  };
+  runtime.shellServices.provide(settingsEntryContract, {
+    isOpen: () => unmountPanel !== undefined,
+    subscribe: (listener) => changes.subscribe(listener),
+    toggle: () => setOpen(unmountPanel === undefined),
+    close: () => setOpen(false),
+    badge: () => null,
+    subscribeBadge: () => () => undefined,
+    openPlugins: () => openFromElsewhere('openPlugins'),
+    openPluginDetail: (pluginId) => openFromElsewhere(`openPluginDetail ${pluginId}`),
+    installPlugin: (pluginId) => openFromElsewhere(`installPlugin ${pluginId}`),
+    reportAnchor: (box) => {
+      anchor = box;
+    },
+  });
+  return {
+    toggle: () => setOpen(unmountPanel === undefined),
+    isOpen: () => unmountPanel !== undefined,
+    requests,
+    anchor: () => anchor,
+  };
 }

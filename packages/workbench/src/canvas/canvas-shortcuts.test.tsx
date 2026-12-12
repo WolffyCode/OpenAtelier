@@ -18,6 +18,7 @@ import {
   cardRectOf,
   cardStateOf,
   placeCard,
+  provideTestSettings,
   renderWorkbench,
   TEST_GRID,
   testNote,
@@ -466,6 +467,7 @@ describe('外壳的快捷键：重开、关整张卡、切页签、切画布（�
 
   test('⌘1…⌘8 切到第几张画布，⌘9 最后一张，没有那一张不做事；设置开着时截下、不切画布', async () => {
     const { runtime } = await renderWorkbench();
+    const settings = provideTestSettings(runtime);
     await runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
     await runtime.canvasList.dispatch('createCanvas', { name: '第三张', icon: 'code' });
     const [first, second, third] = canvasIdsOf(runtime);
@@ -479,12 +481,12 @@ describe('外壳的快捷键：重开、关整张卡、切页签、切画布（�
     // 停在第二张再按 ⌘5：没有第五张就不动，不会夹到最后一张
     await userEvent.keyboard('{Meta>}5{/Meta}');
     expect(activeCanvas()).toBe(second);
-    runtime.settings.toggle();
+    settings.toggle();
     await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
     const isIntercepted = dispatchMetaD({ key: '1', code: 'Digit1' });
     expect(isIntercepted).toBe(true);
     expect(activeCanvas()).toBe(second);
-    expect(runtime.settings.getState().isOpen).toBe(true);
+    expect(settings.isOpen()).toBe(true);
   });
 });
 
@@ -499,20 +501,6 @@ describe('盖着画布时截下画布的键（0283 一审 S1、合前审核 P1�
     expect(dispatchMetaD()).toBe(true);
     expect(dispatchMetaD({ key: '=', code: 'Equal' })).toBe(true);
     expect(cardIdsOf(runtime)).toEqual(before);
-    expect(cameraOnScreen().zoom).toBe(zoomBefore);
-  });
-
-  test('设置缩回齿轮的动画途中画布还盖着：⌘= 截下、不落到整页，画布不缩放', async () => {
-    const { runtime } = await renderWorkbench({ motion: 'full' });
-    const settingsRegion = page.getByRole('region', { name: '设置' });
-    runtime.settings.toggle();
-    await expect.element(settingsRegion).toBeVisible();
-    const zoomBefore = cameraOnScreen().zoom;
-    runtime.settings.toggle();
-    expect(runtime.settings.getState().isOpen).toBe(false);
-    expect(dispatchMetaD({ key: '=', code: 'Equal' })).toBe(true);
-    // 还在缩回：设置面板还挂着
-    expect(settingsRegion.elements()).toHaveLength(1);
     expect(cameraOnScreen().zoom).toBe(zoomBefore);
   });
 });

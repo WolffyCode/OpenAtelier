@@ -1,5 +1,5 @@
 import '@openatelier/ui/theme.css';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CARD_GAP } from '@openatelier/client-core';
 import { firstCanvasOf } from './canvases/first-canvas.ts';
@@ -8,11 +8,11 @@ import {
   activeCanvasIdOf,
   cardElement,
   placeCard,
+  provideTestSettings,
   renderWorkbench,
   TEST_GRID,
   startWorkbenchWithLocalHost,
 } from './testing.tsx';
-import { PLUGINS_TAB_ID } from './settings/system-tabs/plugins-tab.ts';
 
 // 一个插件都没有时空画布正中的话和按钮（需求 0260）
 const NO_PLUGINS_HINT = '还没有装插件去装插件';
@@ -25,8 +25,6 @@ const CARD_BORDER_RGB = 'rgb(47, 51, 59)';
 const ICON_VIEWBOX = 24;
 // 甲图标 12～18 像素的线宽（需求 0272）
 const STROKE_PX = 1.5;
-// 设置页状态栏左右的内边距（canvas.module.css 的 .status）
-const STATUS_PADDING_PX = 6;
 
 function canvasArea(): Element {
   return page.getByRole('region', { name: '画布' }).element();
@@ -111,22 +109,6 @@ describe('整个工作台', () => {
     expect((areaBox.height - CARD_GAP) / 16).toBe(TEST_GRID.rowPx);
   });
 
-  test('开着设置时底下的状态栏排成一行靠右、字是次要色：缩略图和卡数不散在左下角', async () => {
-    const { runtime } = await renderWorkbench();
-    runtime.settings.toggle();
-    const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
-    await expect.element(statusBar).toBeVisible();
-    const footer = statusBar.element();
-    const style = getComputedStyle(footer);
-    expect(style.display).toBe('flex');
-    expect(style.whiteSpace).toBe('nowrap');
-    // 卡数是最后一样，贴着状态栏右边（只隔内边距）
-    const cardCount = statusBar.getByText(/张卡$/u).element().getBoundingClientRect();
-    expect(cardCount.right).toBeGreaterThan(
-      footer.getBoundingClientRect().right - STATUS_PADDING_PX * 2,
-    );
-  });
-
   test('英文环境下外壳文案用英文', async () => {
     await renderWorkbench({ locale: 'en' });
     await expect.element(page.getByRole('button', { name: 'Canvases' })).toBeInTheDocument();
@@ -163,11 +145,11 @@ describe('整个工作台', () => {
   test('空画布正中（设计第 7.4 节，验收 1，需求 0260）：一个插件都没有写「还没有装插件」，「去装插件」打开设置的「插件」页签；有插件（列表里装着、停用了也算）就提示右键新增', async () => {
     const { host, runtime } = await startWorkbenchWithLocalHost();
     await renderWorkbench({ runtime });
-    const open = vi.spyOn(runtime.settings, 'open').mockResolvedValue();
+    const settings = provideTestSettings(runtime);
     const area = page.getByRole('region', { name: '画布' });
     await expect.element(area).toMatchTextContent(NO_PLUGINS_HINT);
     await userEvent.click(area.getByRole('button', { name: '去装插件' }));
-    expect(open).toHaveBeenCalledWith(PLUGINS_TAB_ID);
+    expect(settings.requests).toEqual(['openPlugins']);
     host.listPlugins([{ id: 'tester.stopped', name: '停着的', state: 'disabled' }]);
     await expect.element(area).toMatchTextContent('画布上还没有卡片：在空白处点右键新增');
   });

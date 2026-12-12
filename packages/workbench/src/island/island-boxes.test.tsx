@@ -4,10 +4,14 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { overlaysContract, useAvoid } from '@openatelier/ui';
-import { renderInWorkbench, renderWorkbench, shellPrefKey } from '../testing.tsx';
+import {
+  provideTestSettings,
+  renderInWorkbench,
+  renderWorkbench,
+  shellPrefKey,
+  type TestSettings,
+} from '../testing.tsx';
 import { useShellService } from '../shell-service.ts';
-import { useStore } from 'zustand';
-import { useSettingsUiStore } from '../settings/settings-ui-store.ts';
 import { OverlayLayer } from '../overlay/overlay-layer.tsx';
 import { Island } from './island.tsx';
 
@@ -25,15 +29,14 @@ afterEach(() => {
   localStorage.removeItem(PLACEMENT_KEY);
 });
 
-/** 把浮岛登记给内核的两个框写在页面上，测试从这里读。 */
+/** 把浮岛登记给内核的避让框写在页面上，测试从这里读。 */
 function BoxesProbe(): ReactNode {
   const island = useAvoid(useShellService(avoidContract), (area) => area.box);
-  const origin = useStore(useSettingsUiStore(), (state) => state.anchor);
-  return <output data-island-box={JSON.stringify(island)} data-origin={JSON.stringify(origin)} />;
+  return <output data-island-box={JSON.stringify(island)} />;
 }
 
-function probed(name: 'data-island-box' | 'data-origin'): PixelRect | null {
-  const text = document.querySelector('output')?.getAttribute(name) ?? 'null';
+function probedIslandBox(): PixelRect | null {
+  const text = document.querySelector('output')?.getAttribute('data-island-box') ?? 'null';
   const value: unknown = JSON.parse(text);
   if (value === null || typeof value !== 'object') {
     return null;
@@ -68,7 +71,8 @@ function expectBoxNear(actual: PixelRect | null, expected: PixelRect): void {
   }
 }
 
-async function renderIslandWithProbe(): Promise<void> {
+// 设置入口是假的（需求 0269）：齿轮框经它的 reportAnchor 报过来
+async function renderIslandWithProbe(): Promise<TestSettings> {
   const { runtime, unmount } = await renderInWorkbench(
     <div style={LAYER_STYLE}>
       <Island slotRef={() => undefined} />
@@ -79,21 +83,23 @@ async function renderIslandWithProbe(): Promise<void> {
     await unmount();
     await runtime.dispose();
   });
+  return provideTestSettings(runtime);
 }
 
 describe('浮岛登记给内核的两个框（需求 0196）', () => {
-  test('设置入口的框是齿轮在屏幕上的框，浮层的框是浮岛的框；收成圆点时两个都是圆点的框', async () => {
-    await renderIslandWithProbe();
-    await expect.poll(() => probed('data-origin')).not.toBeNull();
-    expectBoxNear(probed('data-origin'), screenBoxOf('[data-island-gear]'));
-    expectBoxNear(probed('data-island-box'), screenBoxOf('[data-island-edge]'));
+  test('报给设置入口的框是齿轮在屏幕上的框，浮层的框是浮岛的框；收成圆点时两个都是圆点的框', async () => {
+    const settings = await renderIslandWithProbe();
+    await expect.poll(() => settings.anchor()).not.toBeNull();
+    expectBoxNear(settings.anchor(), screenBoxOf('[data-island-gear]'));
+    expectBoxNear(probedIslandBox(), screenBoxOf('[data-island-edge]'));
     await userEvent.click(page.getByRole('button', { name: '画布列表' }));
     await userEvent.keyboard(HIDE_OVERLAYS);
     // 圆点从浮岛里长出来（缩放过渡），停稳了再量
     await expect.poll(() => screenBoxOf('[data-island-dot]').width).toBe(DOT_SIZE);
     const dot = screenBoxOf('[data-island-dot]');
-    expectBoxNear(probed('data-origin'), dot);
-    expectBoxNear(probed('data-island-box'), dot);
+    await expect.poll(() => settings.anchor()?.width).toBe(DOT_SIZE);
+    expectBoxNear(settings.anchor(), dot);
+    expectBoxNear(probedIslandBox(), dot);
   });
 });
 

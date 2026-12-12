@@ -31,8 +31,8 @@
 - [ ] **设置入口**：设置插件提供角色契约 `settings-entry`；浮岛齿轮、⌘,、菜单「设置…」、画布和组件占位上的「去装插件」「安装」「看详情」照旧经它说话，壳子里不写插件 id。
 - [ ] **面板层**：设置挂进面板层（`ctx.layers.mount('panel', …)`），只在开着和缩回齿轮的那段挂，缩完撤掉；画布被盖着靠面板层有人，工作台里画设置面板那一路删掉。面板照旧从齿轮长出来、缩回齿轮里。
 - [ ] **卡里的内容**：设置的卡经组件宿主门面 `components` 建模型（`mount`）、等模型建好（`whenReady`）、画内容（`render`），不再借画布的 `TabContentView`。
+- [ ] **经门面登记的跟着登记的插件撤**：页面侧门面里调了就一直挂着的方法（`components.mount`、`shortcuts.registerCommands`、`client-config` 的 `watch`，连同 `forHost` 回的那一份），服务中介照一张表替调用方记在它的 fiber 上（跟 `onStatus` 一样），插件停了、崩了跟着撤。插件的 ctx 上没有 `effect`，不靠插件自己记得。单测：插件停掉以后它挂的内容撤了（`model(tabId)` 读不到）、登记的命令撤了、改配置回调不再被调。
 - [ ] **门面**：设置经 `ctx.services.use` 拿 `plugin-market`、`appearance`、`shortcuts`、`components`、`overlays`、`avoid`、`window`、`notifications`、`client-config`；交给模型的 `links` 不变。
-- [ ] **配置的订阅跟着插件撤**：经 `client-config` 门面订的配置变化，每个都挂在设置插件的 `ctx.effect` 上：门面的 `watch` 不跟调用方走，不这样做插件停了订阅还挂着。单测：插件停了以后改配置，设置那边的回调不再被调。
 - [ ] **内核运行时**：「设置开着时画布的页签不算活动」改读 `settings-entry`（提供方不在当没开）。
 - [ ] **「打开时显示」那一行**暂住设置插件，到画布变成插件时挪给画布，任何时候只有一份。
 - [ ] **页面侧契约分包**：`avoid`、`notifications`、`settings-entry`、`storage`、`window` 的契约和设置入口的帮手在 sdk，ui 只留钩子。
@@ -89,20 +89,17 @@ plugins/settings/
 
 考虑过做成 `components` 门面的方法（`isShowing(tabId, target)`、`reveal(tabId, hints)`）：规则留在内核，但门面变宽，画布的路由每次都要经门面，没选。
 
-### 组件宿主门面 1.1
+### 经门面登记的跟着调用方撤
 
-| 方法               | 风险 | 说明                                                                                                                                                                       |
-| ------------------ | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mount(input)`     | 安全 | 照内核 `ComponentHost.mount`：`tabId`、`componentId`、`params`、宿主回调（`open.request`、`locate`、`focus`）。回句柄 `{ setActive, release }`，模型由内核按 id 建、管一生 |
-| `whenReady(tabId)` | 读   | 等这份内容的模型建好；建不起来、撤掉了回 `undefined`                                                                                                                       |
+门面上原来只有 `onStatus` 会被服务中介套在调用方的 fiber 上。设置在 `apply` 里还要做三样调了就一直挂着的事：经 `components.mount` 挂卡的内容（模型由内核管，插件停了、崩了它还在，设置页每次新建内容 id，结果是泄漏）、经 `shortcuts.registerCommands` 登记 ⌘F（命令表要报给 Mac 的应用菜单，只能在 `apply` 里登记）、经 `client-config` 订配置。插件的 ctx 上没有 `effect`，插件自己套不了。
 
-- 打开请求的结果类型（`OpenResult` 那几个）跟着进 sdk，宿主回调的接口不带 DOM。
-- 设置不给存储（设置里的卡不存内容），所以门面的 `mount` 不收 `storage`；画布那一份到它变成插件时再加。
-- page 接口第 3 级还没发过版，不抬级别。
+所以服务中介里放一张表，列出页面侧门面里这类方法：`components.mount`、`shortcuts.registerCommands`、`client-config` 的 `watch`（`forHost` 回的那一份一样）。插件调它们时，中介在调用方的 fiber 上登记一个撤销：`mount` 是回的句柄的 `release('closed')`，另两个是回的撤掉函数；调用方自己先撤了就把登记去掉，`mount` 照它给的撤法撤。内核自己调（没有调用方）时不套。以后页面侧契约新加这类方法都进这张表；只在视图的 effect 里订、卸载时清理的订阅不用进。
 
 ### 设置自己的状态跟着搬
 
 `SettingsTabRegistryService`（系统页签表、角标）、`SettingsPageService`（开没开、看哪个页签、开着哪些卡）只有设置自己用，进插件，不开门面。插件清单的 `settingsTabs` 字段照旧是保留字，0270 做注册机制时再开。
+
+页签登记表里还有一条第 1 版插件留下的旧路：插件经 `ctx.settingsTabs.register` 往设置里加页签，排在左栏「组件」一组。第 2 版插件的 ctx 里早就没有 `settingsTabs`，这条路走不到，搬家时删掉（连同 sdk 的 `SettingsService` 和 cordis 上 `ctx.settings`、`ctx.settingsTabs` 的声明），登记表只留系统页签。**删的只是旧路，不是不要插件往设置里注册**：设置只管全局公共部分，别的插件注册进来自己画（三种位置、清单静态写），这套新的注册口子由 0270 按这个模型重做。「组件 · 暂时为空」那一组这一份照旧静态画，看起来不变，到 0270 按新机制换掉。
 
 内核运行时用到「设置开没开」的两处（设置一开，画布上的页签就不算活动）改读 `settings-entry`：订用 `subscribeSettingsOpen`，读用 `isSettingsOpenNow`，提供方不在当没开。这两个帮手不带 React，client-core 又不能依赖 ui，所以跟 `withSettingsOrSafeMode`、`toggleSettingsOrSafeMode`、`closeSettingsIfOpen` 一起放在 sdk，ui 只留 `useIsSettingsOpen`、`useSettingsEntryBadge` 两个钩子。
 
@@ -120,7 +117,7 @@ plugins/settings/
 ### 配置
 
 - 组件模型拿的是画布的 ctx，`ctx.config` 照旧，按插件身份核：设置是系统插件，能写核心分类（通用、外观、快捷键）。
-- `apply` 里要读配置的地方（外观页的搜索读外观配置、快捷键页的搜索读键盘设置）用 `client-config` 门面；订的变化都挂在插件的 `ctx.effect` 上。
+- `apply` 里要读配置的地方（外观页的搜索读外观配置、快捷键页的搜索读键盘设置）用 `client-config` 门面，只读不订；要订也由服务中介记在插件的 fiber 上（见上一节）。
 
 ### 安全模式和起不来
 
@@ -137,7 +134,10 @@ plugins/settings/
 
 ## 留给后面的
 
-- 设置的新样子、注册机制、`contributes.settingsTabs`：0270。
+- `components.mount` 的入参不校验（页面侧门面的惯例，0285 审核 S2）：`componentId` 不存在、`params` 不合 schema，要到建模型时才报。设置照内核原来的调法用。
+- 系统插件能用别人以后才会挂的 `tabId` 先挂，后来的那一挂就抛（0285 审核 R1）。现在只有系统插件能调、都是自己人；画布也经门面挂时（0274）再看要不要按调用方给 id 分开。
+
+- 设置的新样子、注册机制、`contributes.settingsTabs`：0270。别的插件往设置里注册的口子在 0270 按「设置只管全局公共部分、别的插件注册进来自己画」重做，「组件 · 暂时为空」那一组那时按新机制换掉。
 - 「打开时显示」挪给画布：画布变成插件那一份。
 - `settings-entry` 的 `reportAnchor` 和浮岛读角标那一路：0276 齿轮变成设置自己的按钮后删。
 

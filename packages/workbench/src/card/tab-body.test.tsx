@@ -22,16 +22,13 @@ import {
   cardStateOf,
   createCardOfType,
   placeCard,
+  provideTestSettings,
   renderWorkbench,
   startWorkbenchWithLocalHost,
-  testNote,
   TEST_GRID,
+  testNote,
 } from '../testing.tsx';
 
-// 设置那边「插件」页签、详情、步骤卡的 id（settings/system-tabs）：画布不 import 设置的代码，照它写死
-const PLUGINS_TAB_ID = 'openatelier.settings/plugins-tab';
-const PLUGIN_DETAIL_KIND = 'openatelier.settings/plugin-detail';
-const PLUGIN_STEP_KIND = 'openatelier.settings/plugin-step';
 const NOTE_CARD: WorldRect = { x: 12, y: 12, w: 228, h: 308 };
 const LATER_PLUGIN = 'alice.later';
 const LATER_TYPE = 'alice.later/note';
@@ -374,7 +371,7 @@ describe('组件打不开', () => {
 
   test('起不来被自动停用（需求 0260，设计第 7.2、14.6 节）：写「<插件名> 有问题，已停用」带「看详情」，不是「启用后恢复」；内容留着，重新加载后画回来', async () => {
     const { host, pages, runtime, listed, spec, card, textbox } = await laterNoteWithText();
-    const open = vi.spyOn(runtime.settings, 'open').mockResolvedValue();
+    const settings = provideTestSettings(runtime);
     host.listPlugins([{ ...listed, state: 'disabled', isStoppedByProblem: true }]);
     host.unregister([LATER_PLUGIN]);
     const alert = cardLocator(card).getByRole('alert');
@@ -382,9 +379,7 @@ describe('组件打不开', () => {
       .element(alert.getByText(`${LATER_NAME.zh} 有问题，已停用`, { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(alert.getByRole('button', { name: '看详情' }));
-    expect(open).toHaveBeenCalledWith(PLUGINS_TAB_ID, {
-      path: [{ kind: PLUGIN_DETAIL_KIND, target: { id: LATER_PLUGIN } }],
-    });
+    expect(settings.requests).toEqual([`openPluginDetail ${LATER_PLUGIN}`]);
     host.listPlugins([{ ...listed, state: 'running' }]);
     await pages.place(spec);
     await expect.element(textbox).toHaveValue(KEPT_TEXT);
@@ -392,7 +387,7 @@ describe('组件打不开', () => {
 
   test('文件被改过、不兼容、在等服务（需求 0260，设计第 14.6 节）：各写一句、带「看详情」，内容留着；「看详情」打开到它在「插件」页签的详情；恢复后画回来', async () => {
     const { host, pages, runtime, listed, spec, card, textbox } = await laterNoteWithText();
-    const open = vi.spyOn(runtime.settings, 'open').mockResolvedValue();
+    const settings = provideTestSettings(runtime);
     const alert = cardLocator(card).getByRole('alert');
     host.unregister([LATER_PLUGIN]);
     const sentences = [
@@ -405,9 +400,7 @@ describe('组件打不开', () => {
       await expect.element(alert.getByText(sentence, { exact: true })).toBeInTheDocument();
     }
     await userEvent.click(alert.getByRole('button', { name: '看详情' }));
-    expect(open).toHaveBeenCalledWith(PLUGINS_TAB_ID, {
-      path: [{ kind: PLUGIN_DETAIL_KIND, target: { id: LATER_PLUGIN } }],
-    });
+    expect(settings.requests).toEqual([`openPluginDetail ${LATER_PLUGIN}`]);
     host.listPlugins([{ ...listed, state: 'running' }]);
     await pages.place(spec);
     await expect.element(textbox).toHaveValue(KEPT_TEXT);
@@ -420,14 +413,9 @@ describe('组件打不开', () => {
     await expect.element(cardLocator(card).getByRole('alert')).not.toBeInTheDocument();
   });
 
-  test('卸载了（需求 0260，验收 35 的页面那半）：「需要插件 <名字>（已卸载）」带「安装」，内容留着；点了发「装」、打开到它的详情和装的那一步；装回来按存着的内容画回来', async () => {
+  test('卸载了（需求 0260，验收 35 的页面那半）：「需要插件 <名字>（已卸载）」带「安装」，内容留着；点了经设置入口去装它（发「装」、打开到详情和装的那一步归设置，见设置插件的测试）；装回来按存着的内容画回来', async () => {
     const { host, pages, runtime, listed, spec, card, textbox } = await laterNoteWithText();
-    const open = vi.spyOn(runtime.settings, 'open').mockResolvedValue();
-    const market = runtime.pluginMarket();
-    if (market === undefined) {
-      throw new Error('没有插件市场');
-    }
-    const install = vi.spyOn(market, 'call').mockResolvedValue({ operationId: 'op-1' });
+    const settings = provideTestSettings(runtime);
     host.listPlugins([
       { ...listed, state: 'running', notInstalled: { isUninstalled: true, canInstall: true } },
     ]);
@@ -437,24 +425,7 @@ describe('组件打不开', () => {
       .element(alert.getByText(`需要插件 ${LATER_NAME.zh}（已卸载）`, { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(alert.getByRole('button', { name: '安装' }));
-    await vi.waitFor(() => expect(open).toHaveBeenCalled());
-    expect(install).toHaveBeenCalledWith('install', {
-      hostId: host.hosts.local()?.hostId,
-      ids: [LATER_PLUGIN],
-    });
-    expect(open).toHaveBeenCalledWith(PLUGINS_TAB_ID, {
-      path: [
-        { kind: PLUGIN_DETAIL_KIND, target: { id: LATER_PLUGIN } },
-        {
-          kind: PLUGIN_STEP_KIND,
-          target: {
-            flow: 'market',
-            operationId: 'op-1',
-            retry: { action: 'install', ids: [LATER_PLUGIN] },
-          },
-        },
-      ],
-    });
+    expect(settings.requests).toEqual([`installPlugin ${LATER_PLUGIN}`]);
     host.listPlugins([{ ...listed, state: 'running' }]);
     await pages.place(spec);
     await expect.element(textbox).toHaveValue(KEPT_TEXT);
@@ -462,7 +433,7 @@ describe('组件打不开', () => {
 
   test('从没装过（需求 0260）：总清单里能装的「需要插件 <名字>」带「安装」；装不了的带「看详情」；注册表里有人声明这个组件的（开发版的仓库插件）不算没装', async () => {
     const { host, runtime, listed, card } = await laterNoteWithText();
-    vi.spyOn(runtime.settings, 'open').mockResolvedValue();
+    provideTestSettings(runtime);
     const alert = cardLocator(card).getByRole('alert');
     const notInstalled = (canInstall: boolean) => ({
       ...listed,

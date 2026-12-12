@@ -21,7 +21,6 @@ import {
   type TestPlugin,
 } from '@openatelier/testkit';
 import '@openatelier/ui/theme.css';
-import { installSystemSettings, systemSettingsLinksOf } from '@openatelier/workbench';
 import { createRoot } from 'react-dom/client';
 import { onTestFinished } from 'vitest';
 import { page } from 'vitest/browser';
@@ -75,15 +74,13 @@ export async function renderWithPlugins(setup: PluginsToRender): Promise<{
     platform: createMemoryPage().platform,
     app: setup.app ?? TEST_APP,
   });
-  // 跟真的入口一样有 ctx.appearance（需求 0103），设置的系统页签要等它；样式由测试的 setupFiles 贴好了默认的
+  // 跟真的入口一样有 ctx.appearance（需求 0103）；样式由测试的 setupFiles 贴好了默认的
   const appearance = new AppearanceRuntimeService(root, {
     config,
     themes: runtime.themes,
     colorScheme: DARK_SYSTEM,
   });
   setup.services?.(root);
-  // 跟真的入口一样，设置的系统页签由壳子在装插件之前登记（需求 0235）
-  await installSystemSettings(root, runtime.settingsTabs, systemSettingsLinksOf(runtime));
   await installTestPlugins({ ...pages, host }, setup.plugins);
   const container = document.createElement('div');
   container.style.height = `${WINDOW.height}px`;
