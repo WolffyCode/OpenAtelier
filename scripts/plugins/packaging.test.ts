@@ -8,6 +8,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { productManifestSchema } from '@openatelier/protocol';
+import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { readPackageFiles } from './testing/read-package.ts';
 import { packagePlugin, type PackageRequest } from './packaging.ts';
@@ -96,7 +97,10 @@ describe('打插件包（需求 0241）', () => {
         JSON.parse(readFileSync(result.manifestFile, 'utf8')),
       );
       expect(manifest.parts).toEqual(['page', 'style', 'host', 'shared']);
-      expect(manifest.pluginApi).toEqual({ page: 2, host: 2 });
+      expect(manifest.pluginApi).toEqual({
+        page: PLUGIN_API_LEVELS.page.level,
+        host: PLUGIN_API_LEVELS.host.level,
+      });
       expect(manifest.registrations.components).toEqual([{ type: 'tester.minimal/board' }]);
       expect(manifest.registrations.services[0]?.contract).toEqual({
         name: 'tester.minimal/echo',

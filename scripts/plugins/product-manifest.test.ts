@@ -1,4 +1,5 @@
 import type { ServiceContractDescription } from '@openatelier/protocol';
+import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { productCoreOf, type ProductInputs } from './product-manifest.ts';
 import type { SideRecording } from './record-runtime.ts';
@@ -137,7 +138,7 @@ describe('合成产物清单（需求 0241）', () => {
       ok: true,
       manifest: {
         parts: ['page', 'style'],
-        pluginApi: { page: 2 },
+        pluginApi: { page: PLUGIN_API_LEVELS.page.level },
         activation: ['component:tester.card/card', 'startupFinished'],
       },
     });
