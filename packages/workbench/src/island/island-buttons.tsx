@@ -16,7 +16,7 @@ import {
   useIsSettingsOpen,
   useSettingsEntryBadge,
 } from '@openatelier/ui';
-import type { ReactNode, Ref } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import { CanvasTile } from '../canvases/canvas-tile.tsx';
 import { messages } from '../messages.ts';
 import { KERNEL_COMMANDS } from '../shortcuts/kernel-commands.ts';
@@ -115,6 +115,8 @@ export function IslandGearButton(props: { readonly buttonRef: Ref<HTMLButtonElem
   const isOpen = useIsSettingsOpen(settings);
   // 系统页签有角标时齿轮右上角出一个小点，有红点时是红的（需求 0235）
   const badge = useSettingsEntryBadge(settings);
+  // 点了、设置还在起：等的这一会儿齿轮一直是按下的样子
+  const [isWaiting, setIsWaiting] = useState(false);
   const title = withShortcutLabel(
     text.settings,
     useShellShortcutLabel(KERNEL_COMMANDS.openSettings),
@@ -128,8 +130,14 @@ export function IslandGearButton(props: { readonly buttonRef: Ref<HTMLButtonElem
       aria-current={isOpen}
       title={title}
       data-island-gear
-      // 设置入口不在时开安全模式页，跟 ⌘, 一样（0283 审核 M1）
-      onClick={() => toggleSettingsOrSafeMode(settings, safeMode, { isFromKeyboard: false })}
+      aria-busy={isWaiting}
+      // 设置入口不在时开安全模式页、还在起时先等它，跟 ⌘, 一样（0283 审核 M1、需求 0269）
+      onClick={() => {
+        setIsWaiting(true);
+        void toggleSettingsOrSafeMode(settings, safeMode, { isFromKeyboard: false }).finally(() =>
+          setIsWaiting(false),
+        );
+      }}
     >
       <Icon name={SETTINGS_ICON} size={ICON_SIZE} variant={SHELL_ICON} />
       {badge === null ? null : <span className={styles.hintDot} data-settings-badge={badge} />}

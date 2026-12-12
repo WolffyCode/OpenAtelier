@@ -5,7 +5,7 @@ import {
   type UiGroup,
   type UiRole,
 } from '@openatelier/protocol';
-import type { HostConnections } from '@openatelier/sdk';
+import { createChangeNotifier, type HostConnections } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
 import type { PageLoadOutcome } from './page-loader.ts';
 
@@ -42,8 +42,28 @@ export interface UiGroupControllerParts {
   readonly logger: Logger;
 }
 
+/**
+ * 版本组里各角色此刻还在不在起（需求 0269）：组里有担这个角色的插件、加载器还没给出结果（起好了、起不来、取不到）就算在起。
+ * 加载器 10 秒内一定给结果。担角色的契约（设置入口）没有提供方时，内核据此分「还在起」和「起不来」。
+ */
+export interface UiRoleStates {
+  isStarting(role: UiRole): boolean;
+  /** 哪个角色起完了、版本组换了就通知；回取消的函数。 */
+  subscribe(listener: () => void): () => void;
+}
+
+/** 没有版本组（内核自己的测试、没连 host 时）：哪个角色都不在起。 */
+export const NO_UI_ROLES_STARTING: UiRoleStates = {
+  isStarting: () => false,
+  subscribe: () => () => undefined,
+};
+
 // 加载器 10 秒没起来记的码（page-loader.ts 的 start-timeout）
 const START_TIMEOUT_CODE = 'start-timeout';
+
+function memberKeyOf({ id, version, generation }: UiGroupMember | RegistryEntry): string {
+  return `${id}@${version}~${String(generation)}`;
+}
 
 function isSameGeneration(member: UiGroupMember, entry: RegistryEntry): boolean {
   return (
@@ -58,17 +78,30 @@ function isSameGeneration(member: UiGroupMember, entry: RegistryEntry): boolean 
  * 加载器起完一个，这里按角色定下一步：起不来、host 说换下了，提示一声、整页重载；host 说不用重载（没有可退的、重载用完了），
  * 画布交给安全模式页，别的这次只缺它。画布还要报第一帧：只认组里担画布的那一代报的第一次。代码里只有角色名。
  */
-export class UiGroupController {
+export class UiGroupController implements UiRoleStates {
   private readonly parts: UiGroupControllerParts;
   private readonly reportedFirstFrames = new Set<string>();
+  // 加载器给过结果的那几代：起好了、起不来、取不到都算有了结果；作废的不算，后来的那一次还会给
+  private readonly settledMembers = new Set<string>();
+  private readonly roleChanges = createChangeNotifier();
   private isWatchingCanvas = false;
 
   constructor(parts: UiGroupControllerParts) {
     this.parts = parts;
   }
 
+  isStarting(role: UiRole): boolean {
+    const member = this.group()?.plugins.find((each) => each.role === role);
+    return member !== undefined && !this.settledMembers.has(memberKeyOf(member));
+  }
+
+  subscribe(listener: () => void): () => void {
+    return this.roleChanges.subscribe(listener);
+  }
+
   /** 本机 host 的版本组变了（握手了）：组里有画布、还没让主进程等，就让它开始等第一帧。 */
   handleHostChange(): void {
+    this.roleChanges.notify();
     const canvas = this.group()?.plugins.find(({ role }) => role === 'canvas');
     if (canvas === undefined || this.isWatchingCanvas) {
       return;
@@ -80,16 +113,18 @@ export class UiGroupController {
   /** 加载器起完一个插件：不是组里的不管。 */
   handleOutcome(entry: RegistryEntry, outcome: PageLoadOutcome): void {
     const member = this.memberOf(entry);
-    if (member === undefined) {
+    if (member === undefined || outcome === 'superseded') {
       return;
     }
+    this.settledMembers.add(memberKeyOf(member));
+    this.roleChanges.notify();
     if (outcome === 'started') {
       if (member.role === 'canvas' && this.parts.isPageHidden()) {
         this.reportFirstFrame(entry);
       }
       return;
     }
-    if (outcome === 'unreachable' || outcome === 'superseded') {
+    if (outcome === 'unreachable') {
       return;
     }
     outcome.reload
@@ -116,7 +151,7 @@ export class UiGroupController {
   reportFirstFrame(entry: RegistryEntry): void {
     const group = this.group();
     const member = this.memberOf(entry);
-    const key = `${entry.id}@${entry.version}~${String(entry.generation)}`;
+    const key = memberKeyOf(entry);
     const hostId = this.localHostId();
     const isCanvas = member?.role === 'canvas';
     if (group === undefined || !isCanvas || hostId === null || this.reportedFirstFrames.has(key)) {

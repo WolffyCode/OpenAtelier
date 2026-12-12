@@ -90,7 +90,7 @@ export interface InstalledPage {
   /** 筛出几个、共几个（装着的）。 */
   readonly shown: number;
   readonly total: number;
-  /** 一个插件都没装、也没有没装的系统插件：写「还没有装插件」。 */
+  /** 除了系统插件一个都没有（需求 0269：系统插件一直装着）：写「还没有装插件」，系统组照样列出来。 */
   readonly isEmpty: boolean;
 }
 
@@ -245,7 +245,8 @@ export function installedPageOf(
     groups,
     shown: shownPlugins.filter(isInstalled).length,
     total,
-    isEmpty: candidates.length === 0,
+    // 系统插件一直装着（设置自己就是）：只有它们时还是「还没有装插件」（需求 0269）
+    isEmpty: candidates.every((plugin) => plugin.kind === 'system'),
   };
 }
 

@@ -39,6 +39,7 @@ import { BLANK_CARD_SIZE, type ContentTabState, type TabState } from '../models/
 import type { PluginMarketService } from '../plugins/plugin-market-service.ts';
 import type { PluginTable } from '../plugins/plugin-table.ts';
 import { ShellServices } from '../plugins/shell-services.ts';
+import { NO_UI_ROLES_STARTING, type UiRoleStates } from '../plugins/ui-group.ts';
 import { WindowLayers, type CaptureFocus } from '../plugins/window-layers.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
@@ -79,6 +80,11 @@ export interface WorkbenchOptions {
    * （无头客户端）就不记。
    */
   readonly captureFocus?: CaptureFocus | undefined;
+  /**
+   * 版本组里各角色还在不在起（需求 0269，`startPagePlugins` 回的）：设置入口没有提供方、设置还在起时，点齿轮、按 ⌘, 先等它。
+   * 不给（无头客户端、内核自己的测试）就当哪个角色都不在起。
+   */
+  readonly uiRoles?: UiRoleStates | undefined;
 }
 
 /** 新建空白卡片的参数。 */
@@ -128,6 +134,7 @@ interface RuntimeParts {
   readonly app: AppInfo;
   readonly isUserGesture: () => boolean;
   readonly captureFocus: CaptureFocus;
+  readonly uiRoles: UiRoleStates;
 }
 
 /**
@@ -170,7 +177,7 @@ export class WorkbenchRuntime {
     const { pluginTable } = parts;
     this.pluginTable = pluginTable;
     context.provide('app', app);
-    this.shellServices = new ShellServices(context);
+    this.shellServices = new ShellServices(context, parts.uiRoles);
     this.windowLayers = new WindowLayers(context, parts.captureFocus);
     this.components = new ComponentRegistryService(context, pluginTable);
     this.cardTypes = new CardTypeRegistryService(context, pluginTable);
@@ -249,6 +256,7 @@ export class WorkbenchRuntime {
       pluginTable: options.pluginTable,
       isUserGesture: options.isUserGesture ?? (() => false),
       captureFocus: options.captureFocus ?? NO_FOCUS,
+      uiRoles: options.uiRoles ?? NO_UI_ROLES_STARTING,
     });
     runtime.listen();
     const { activeCanvasId } = canvasList.getState();

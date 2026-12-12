@@ -6,6 +6,8 @@ import type { SettingsEntryApi, SettingsEntryBadge } from './shell-page-services
 import type { PixelRect } from './window-geometry.ts';
 
 const ONLINE = 'online';
+const STARTING = 'starting';
+const NOT_WAITING: Promise<void> = Promise.resolve();
 const NOT_SUBSCRIBED = (): void => undefined;
 
 function isOnline(entry: PageFacade<SettingsEntryApi>): boolean {
@@ -42,30 +44,61 @@ export function isSettingsOpenNow(entry: PageFacade<SettingsEntryApi>): boolean 
   return isOnline(entry) && entry.isOpen();
 }
 
+// 正在等设置起来的那一次（按门面记）：等的时候再点、再按不再排一次，不然起来以后开了又关
+const waiting = new WeakMap<PageFacade<SettingsEntryApi>, Promise<void>>();
+
+// 等设置起完（需求 0269）：门面的状态从「还在起」变成别的就定，加载器 10 秒内一定给结果
+function afterStarting(
+  entry: PageFacade<SettingsEntryApi>,
+  safeMode: SafeModeApi,
+  act: (entry: PageFacade<SettingsEntryApi>) => void,
+): Promise<void> {
+  const settled = Promise.withResolvers<void>();
+  const stop = entry.onStatus((status) => {
+    stop();
+    waiting.delete(entry);
+    if (status.state === ONLINE) {
+      act(entry);
+    } else {
+      safeMode.open('settings-missing');
+    }
+    settled.resolve();
+  });
+  waiting.set(entry, settled.promise);
+  return settled.promise;
+}
+
 /**
  * 要经设置入口做的事：入口在就照 `act` 做；没人提供时开安全模式页（需求 0267、0283 复审）。设置起不来时插件的事只能在安全模式页里
- * 处理，所以不出提示、也不调设置入口的门面（门面这时一调就同步抛 `UNAVAILABLE`，会从点击处理里冒出去）。⌘,、菜单「设置…」、浮岛
- * 齿轮、画布和组件占位上的「去装插件」「安装」「看详情」都走这一个。
+ * 处理，所以不出提示、也不调设置入口的门面（门面这时一调就同步抛 `UNAVAILABLE`，会从点击处理里冒出去）。设置还在起（门面状态
+ * `starting`，需求 0269）时先等它：起来了照 `act` 做，起不来才开安全模式页；等的时候再来的不另排。回的 Promise 在做完（或开了
+ * 安全模式页）时完成，按钮据此在等的时候显出按下的样子。⌘,、菜单「设置…」、浮岛齿轮、画布和组件占位上的「去装插件」「安装」
+ * 「看详情」都走这一个。
  */
 export function withSettingsOrSafeMode(
   entry: PageFacade<SettingsEntryApi>,
   safeMode: SafeModeApi,
   act: (entry: PageFacade<SettingsEntryApi>) => void,
-): void {
-  if (isOnline(entry)) {
+): Promise<void> {
+  const state = entry.status().state;
+  if (state === ONLINE) {
     act(entry);
-    return;
+    return NOT_WAITING;
   }
-  safeMode.open('settings-missing');
+  if (state !== STARTING) {
+    safeMode.open('settings-missing');
+    return NOT_WAITING;
+  }
+  return waiting.get(entry) ?? afterStarting(entry, safeMode, act);
 }
 
-/** 开关设置，设置入口不在时开安全模式页；`isFromKeyboard` 是用键盘开的（⌘,、菜单），光标放进搜索框。 */
+/** 开关设置，设置入口不在时开安全模式页、还在起时先等它；`isFromKeyboard` 是用键盘开的（⌘,、菜单），光标放进搜索框。 */
 export function toggleSettingsOrSafeMode(
   entry: PageFacade<SettingsEntryApi>,
   safeMode: SafeModeApi,
   options: { readonly isFromKeyboard: boolean },
-): void {
-  withSettingsOrSafeMode(entry, safeMode, (online) => online.toggle(options));
+): Promise<void> {
+  return withSettingsOrSafeMode(entry, safeMode, (online) => online.toggle(options));
 }
 
 /**

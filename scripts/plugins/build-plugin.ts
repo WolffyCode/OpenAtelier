@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { APP_SHARED_MODULES, SHARED_MODULES } from '@openatelier/sdk';
+import { APP_SHARED_MODULES, PLUGIN_PAGE_FILES, SHARED_MODULES } from '@openatelier/sdk';
 import { build, parseAst, type InlineConfig, type Plugin } from 'vite';
 import type { PluginEntries } from './plugin-directory.ts';
 import { isPackagedSource } from './plugin-units.ts';
@@ -23,7 +23,6 @@ const SHARED_MODULE_NAMES: ReadonlySet<string> = new Set([
   ...APP_SHARED_MODULES,
 ]);
 const NODE_PREFIX = 'node:';
-const PAGE_STYLE_FILE = 'page.css';
 const CSS_EXTENSION = '.css';
 const JAVASCRIPT_EXTENSION = '.js';
 const PAGE_CHUNK_PREFIX = 'chunks/page-';
@@ -154,7 +153,7 @@ async function buildPage(root: string, entry: string, outDirectory: string): Pro
           chunkFileNames: `${PAGE_CHUNK_PREFIX}[name]-[hash].js`,
           assetFileNames: (asset) =>
             asset.names.some((name) => name.endsWith(CSS_EXTENSION))
-              ? PAGE_STYLE_FILE
+              ? PLUGIN_PAGE_FILES.style
               : 'assets/[name]-[hash][extname]',
         },
       },
@@ -226,7 +225,7 @@ function importedNamesOf(code: string): Map<string, Set<string>> {
 }
 
 function sideOf(file: string): 'page' | 'host' {
-  return file === 'page.js' || file.startsWith(PAGE_CHUNK_PREFIX) ? 'page' : 'host';
+  return file === PLUGIN_PAGE_FILES.page || file.startsWith(PAGE_CHUNK_PREFIX) ? 'page' : 'host';
 }
 
 function sortedImports(side: ReadonlyMap<string, ReadonlySet<string>>): Record<string, string[]> {
@@ -278,5 +277,5 @@ export async function buildPluginParts(
       .toSorted()
       .map((file) => [file, readFileSync(join(outDirectory, ...file.split('/')))] as const),
   );
-  return { files, hasStyle: files.has(PAGE_STYLE_FILE), imports: collectImports(files) };
+  return { files, hasStyle: files.has(PLUGIN_PAGE_FILES.style), imports: collectImports(files) };
 }

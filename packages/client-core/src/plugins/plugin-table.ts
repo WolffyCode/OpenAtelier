@@ -71,6 +71,8 @@ export type ComponentRequestListener = (condition: string, hostIds: readonly Hos
  */
 export interface ListedPlugin {
   readonly id: PluginId;
+  /** 系统插件不算「装了插件」（需求 0269：设置自己就是系统插件）。 */
+  readonly kind: PluginKind;
   readonly name: DisplayText;
   readonly state: string;
   readonly isInstalled: boolean;
@@ -220,13 +222,16 @@ export class PluginTable {
   }
 
   /**
-   * 这台主机上有没有插件（设计第 7.4 节「一个插件都没有」，需求 0260）：注册表里登记着的（含开发版的仓库插件），或插件列表里装着的
-   * （停用了的也算装着）。都没有时空画布正中写「还没有装插件」。
+   * 这台主机上有没有用户装的插件（设计第 7.4 节「一个插件都没有」，需求 0260）：注册表里登记着的（含开发版的仓库插件），或插件列表
+   * 里装着的（停用了的也算装着）。系统插件不算（需求 0269）：设置、画布这些一直在，算上就再也不会「一个插件都没有」。都没有时
+   * 空画布正中写「还没有装插件」。
    */
   hasAnyPlugin(): boolean {
-    return (
-      this.entries.size > 0 || [...this.listed.values()].some(({ isInstalled }) => isInstalled)
+    const isRegistered = [...this.entries.values()].some(({ entry }) => entry.kind !== 'system');
+    const isListed = [...this.listed.values()].some(
+      ({ isInstalled, kind }) => isInstalled && kind !== 'system',
     );
+    return isRegistered || isListed;
   }
 
   /** 插件列表里这个插件的名字；列表里没有它（还没收到列表、测试构建的夹具）就用它的 id。 */

@@ -421,6 +421,9 @@ export const PLUGIN_PARTS = ['page', 'style', 'host', 'shared'] as const;
 /** 插件包的一部分，见 {@link PLUGIN_PARTS}。 */
 export type PluginPart = (typeof PLUGIN_PARTS)[number];
 
+/** 前端部分在包里的文件（需求 0242、0269）：`page`（入口）、`style`（有 CSS 时打出来的样式，页面在 import 入口之前载入）。 */
+export const PLUGIN_PAGE_FILES = { page: 'page.js', style: 'page.css' } as const;
+
 /** 打包时在 Node 里把插件跑一遍记下的静态登记，加上源清单里直接写的，合在一起。 */
 export const registrationsSchema = z.object({
   components: z.array(componentEntrySchema),

@@ -1,4 +1,4 @@
-import type { PageActivator } from '@openatelier/client-core';
+import type { PageActivator, UiRoleStates } from '@openatelier/client-core';
 import {
   AppearanceRuntimeService,
   AppUpdateService,
@@ -50,6 +50,7 @@ import { appMenuCommandsOf, type LocalHostSource } from './desktop-bridge.ts';
 import { keyboardPlatformOf } from './keyboard.ts';
 import { follow, fullScreenKeyboardOf } from './live-settings.ts';
 import { registerLocalHost } from './local-host.ts';
+import { loadStylesheet } from './plugin-style.ts';
 import { followSafeModeHost, followSafeModeMenu, safeModeActionsOf } from './safe-mode-entry.ts';
 import { createPageUiGroup, type PageUiGroup } from './page-ui-group.ts';
 import type * as Testing from './testing.ts';
@@ -105,6 +106,7 @@ function startHosts(
   readonly config: ConfigService;
   readonly state: StateService;
   readonly pages: PageActivator;
+  readonly uiRoles: UiRoleStates;
 } {
   const hosts = new HostsService(root, {
     platform: {
@@ -122,9 +124,10 @@ function startHosts(
   const config = new ConfigService(root, { hosts, cache: createConfigCache(), pluginTable });
   // 归属跟配置共用同一张身份表：模型里的调用按登记组件的插件算
   const state = new StateService(root, { hosts, pluginTable, cache: createStateCache() });
-  const { activator: pages } = startPagePlugins(root, {
+  const { activator: pages, uiRoles } = startPagePlugins(root, {
     pluginTable,
     importModule: (url) => import(/* @vite-ignore */ url),
+    loadStyle: loadStylesheet,
     // 先同源 HEAD 探一下（需求 0265，不整个取两遍）：取不到（断网、连接断了、404）只在这个窗口算，取得到以后 import 出错才是
     // 插件起不来。不直接 import 按失败的原因分：Chromium 里取不到和模块求值都只抛 TypeError，只能比消息才分得开
     isReachable: (url) =>
@@ -142,7 +145,7 @@ function startHosts(
       readPrefs(pluginId, (message, error) => root.logger('prefs').warn(message, error)),
     ...(plugins.testing === undefined ? {} : { testing: plugins.testing }),
   });
-  return { hosts, config, state, pages };
+  return { hosts, config, state, pages, uiRoles };
 }
 
 function logToConsole(root: ClientRoot): void {
@@ -315,7 +318,7 @@ async function start(): Promise<void> {
   // 页面门面的「亲手点」和打开时镜头跟不跟过去认的是同一个
   const { isUserGesture } = trackUserGestures(window);
   const uiGroup = createWindowUiGroup();
-  const { hosts, config, pages } = startHosts(root, pluginTable, {
+  const { hosts, config, pages, uiRoles } = startHosts(root, pluginTable, {
     builtIn: testing?.builtInPluginsFor(location.search) ?? [],
     isUserGesture,
     windowId: uiGroup.windowId,
@@ -341,6 +344,7 @@ async function start(): Promise<void> {
     startupCanvas: config.get(generalConfig).startup,
     isUserGesture,
     captureFocus: captureDocumentFocus,
+    uiRoles,
   });
   startAppearance(root, config, runtime);
   showUiGroupIn(uiGroup, runtime, locale.get);

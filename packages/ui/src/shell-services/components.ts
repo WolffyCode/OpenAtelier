@@ -48,7 +48,7 @@ export interface ComponentsApi {
   definition(componentId: string): ComponentDefinition | undefined;
   /** 声明接收这种打开请求的组件，按组件 id 排。 */
   acceptorsOf(kind: string): readonly ComponentDefinition[];
-  /** 这台主机上有没有插件：登记着的（含开发版的仓库插件），或插件列表里装着的。 */
+  /** 这台主机上有没有用户装的插件：登记着的（含开发版的仓库插件），或插件列表里装着的；系统插件不算（需求 0269）。 */
   hasAnyPlugin(): boolean;
 }
 
@@ -81,7 +81,7 @@ export function useReadyState(components: ComponentsApi, tabId: TabId): unknown 
   return useSyncExternalStore(subscribe, () => model?.getState());
 }
 
-/** 这台主机上有没有插件；变了就重算。 */
+/** 这台主机上有没有用户装的插件（系统插件不算）；变了就重算。 */
 export function useHasAnyPlugin(components: ComponentsApi): boolean {
   const subscribe = useCallback(
     (listener: () => void) => components.subscribe(listener),

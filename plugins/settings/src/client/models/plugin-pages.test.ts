@@ -159,6 +159,22 @@ describe('已安装（需求 0257，设置定稿第 4.4.3 节）', () => {
     expect(page.total).toBe(0);
     expect(page.groups.every((group) => group.cards.length === 0)).toBe(true);
   });
+
+  test('只装着系统插件（设置自己就是，需求 0269）：还是写「还没有装插件」，系统组照实写装了几个', () => {
+    const list = testPluginList({ plugins: [SERVICE] });
+    const page = installedPageOf(list, DEFAULT_INSTALLED_FILTERS, OPTIONS);
+    expect(page.isEmpty).toBe(true);
+    expect(page.groups.find((group) => group.kind === 'system')).toMatchObject({
+      installedCount: 1,
+      totalCount: 1,
+    });
+    const withCard = installedPageOf(
+      testPluginList({ plugins: [SERVICE, CARD] }),
+      DEFAULT_INSTALLED_FILTERS,
+      OPTIONS,
+    );
+    expect(withCard.isEmpty).toBe(false);
+  });
 });
 
 describe('插件市场（需求 0257，设置定稿第 4.4.5 节）', () => {

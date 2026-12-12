@@ -112,7 +112,8 @@ export async function startTestKernel(options: TestKernelOptions = {}) {
     host,
     ...(options.testing === undefined ? {} : { testing: options.testing }),
   });
-  const runtime = await startWorkbench(workbenchOptions);
+  // 版本组里各角色还在不在起，跟页面入口一样交给工作台（需求 0269）
+  const runtime = await startWorkbench({ ...workbenchOptions, uiRoles: pages.uiRoles });
   const appearance =
     options.config === undefined
       ? undefined

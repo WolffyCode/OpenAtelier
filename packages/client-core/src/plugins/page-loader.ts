@@ -32,6 +32,11 @@ export interface PageLoaderOptions {
   readonly importModule: (url: string) => Promise<unknown>;
   /** 这个地址现在取不取得到（同源 `fetch` 一次）：取不到就只在这个窗口记「取不到」，不报给 host。 */
   readonly isReachable: (url: string) => Promise<boolean>;
+  /**
+   * 把一份样式表载进页面（需求 0269），等它载完，回撤掉它的函数：浏览器里是插一个 `<link rel="stylesheet">`，测试换成假的。
+   * @throws 载不进（取不到、不是样式表）时
+   */
+  readonly loadStyle: (url: string) => Promise<() => void>;
   /** 过 `delayMs` 毫秒调 `callback`；返回取消的函数。 */
   readonly afterDelay: (delayMs: number, callback: () => void) => () => void;
   /** 前端部分的 `ctx.services` 由它挂（需求 0252）。 */
@@ -51,9 +56,14 @@ export interface PageLoaderOptions {
   readonly testing?: PluginTestApis | undefined;
 }
 
-/** 要起的一个插件：注册表里的哪一条、结果报给哪台 host，入口从哪 import（地址，或者测试构建编进页面的夹具）。 */
+/**
+ * 要起的一个插件：注册表里的哪一条、结果报给哪台 host，入口从哪 import（地址，或者测试构建编进页面的夹具）；按地址取的、包里有
+ * 样式的，`styleUrl` 是同一版那份 `page.css`。
+ */
 export interface PageLoadTarget extends TableEntry {
-  readonly entryModule: { readonly url: string } | { readonly load: () => Promise<unknown> };
+  readonly entryModule:
+    | { readonly url: string; readonly styleUrl?: string | undefined }
+    | { readonly load: () => Promise<unknown> };
 }
 
 /**
@@ -74,6 +84,14 @@ type StartOutcome = Exclude<PageLoadOutcome, 'unreachable'>;
 interface PageModule {
   readonly apply: (ctx: Context) => unknown;
 }
+
+/** import 上的入口，和撤掉它那份样式的函数（没有样式时什么都不做）。 */
+interface ImportedEntry {
+  readonly module: PageModule;
+  readonly removeStyle: () => void;
+}
+
+const NO_STYLE = (): void => undefined;
 
 /** 正在起的一次：起哪个、第几次、入口模块、`apply` 有了结果时交给谁。 */
 interface PageRun {
@@ -147,7 +165,7 @@ const PAGE_SECRETS: unknown = new Proxy(Object.freeze({}), {
 
 /**
  * 页面的插件加载器（需求 0242、0250，方案第 1.1 节的 `PageLoader`）：触发器叫它时才起一个插件的前端部分——先同源取一次
- * `page.js`，取不到只在这个窗口算；取得到再 import、建 fiber、跑 `apply`，10 秒没完算起不来；结果经 `reportPageStart`
+ * `page.js`，取不到只在这个窗口算；取得到再载样式（包里有的话）、import、建 fiber、跑 `apply`，10 秒没完算起不来；结果经 `reportPageStart`
  * 报给 host（取不到的不报）。每个插件一个外层 fiber，里面隔离出这个插件自己的 `self`、`services`、`extensions`，身份记进插件表。一个插件
  * 起不来只有它不起。
  */
@@ -223,13 +241,9 @@ export class PageLoader {
 
   private async start(target: PageLoadTarget, attempt: number): Promise<StartOutcome> {
     const { entry, entryModule } = target;
-    let module: PageModule;
+    let imported: ImportedEntry;
     try {
-      const raw =
-        'url' in entryModule
-          ? await this.options.importModule(entryModule.url)
-          : await entryModule.load();
-      module = moduleOf(raw);
+      imported = await this.importEntry(entryModule);
     } catch (error) {
       if (!this.isCurrent(entry.id, attempt)) {
         return 'superseded';
@@ -238,13 +252,16 @@ export class PageLoader {
       const failed = { code: 'load-failed', params: { message: messageOf(error) } };
       return { failed, reload: this.report(target, failed) };
     }
+    const { module, removeStyle } = imported;
     if (!this.isCurrent(entry.id, attempt)) {
+      removeStyle();
       return 'superseded';
     }
-    // 同一个插件已经起着的那一代先停掉，不留没人管的 fiber
+    // 同一个插件已经起着的那一代先停掉，不留没人管的 fiber；它那份样式跟着它撤，新一代的已经载好了
     await this.disposeLoaded(entry.id);
     // 停旧的那一下 await 里也可能被停掉、换号
     if (!this.isCurrent(entry.id, attempt)) {
+      removeStyle();
       return 'superseded';
     }
     const applied = Promise.withResolvers<StartOutcome>();
@@ -253,6 +270,8 @@ export class PageLoader {
       apply: (outer: Context) => {
         // 身份挂在真的 fiber 上：plugin() 返回的是包了一层 then 的对象，登记表从调用方往上找到的是这个
         this.options.pluginTable.attach(outer.fiber, pluginIdentityOf(entry));
+        // 样式跟着这一代走：插件停了、崩了、换代都撤
+        effectOnFiber(outer, () => removeStyle, { label: 'page.css', logName: 'plugins' });
         // 内核的提供方表、窗口层的登记表也隔开：插件只能经 ctx.services 拿门面、经 ctx.layers 挂根（需求 0265）
         const scope = outer
           .isolate('self')
@@ -284,6 +303,27 @@ export class PageLoader {
     });
     this.loaded.set(entry.id, fiber);
     return applied.promise;
+  }
+
+  /**
+   * import 入口（需求 0269）：包里有样式的先载样式、等它载完，入口模块求值、`apply` 画第一帧时样式已经在了；入口没 import 上就把
+   * 样式撤掉。
+   * @throws 样式载不进、入口取不到或求值出错、形状不对时
+   */
+  private async importEntry(entryModule: PageLoadTarget['entryModule']): Promise<ImportedEntry> {
+    if (!('url' in entryModule)) {
+      return { module: moduleOf(await entryModule.load()), removeStyle: NO_STYLE };
+    }
+    const removeStyle =
+      entryModule.styleUrl === undefined
+        ? NO_STYLE
+        : await this.options.loadStyle(entryModule.styleUrl);
+    try {
+      return { module: moduleOf(await this.options.importModule(entryModule.url)), removeStyle };
+    } catch (error) {
+      removeStyle();
+      throw error;
+    }
   }
 
   // 插件的 ctx.testing（需求 0284）：交的接口记在插件的 fiber 上，插件停了（含超时作废）跟着撤

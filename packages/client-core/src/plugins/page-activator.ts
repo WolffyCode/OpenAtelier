@@ -1,4 +1,5 @@
 import {
+  PLUGIN_PAGE_FILES,
   pluginsContract,
   STARTUP_CONDITION,
   type HostId,
@@ -45,7 +46,6 @@ interface Activation {
   readonly done: Promise<void>;
 }
 
-const PAGE_FILE = 'page.js';
 const PAGE_PART = 'page';
 const HOST_PART = 'host';
 
@@ -230,7 +230,14 @@ export class PageActivator {
     if (base === undefined) {
       return undefined;
     }
-    return { ...tableEntry, entryModule: { url: pluginFileUrl(base, entry, PAGE_FILE) } };
+    const hasStyle = entry.page.parts.includes('style');
+    return {
+      ...tableEntry,
+      entryModule: {
+        url: pluginFileUrl(base, entry, PLUGIN_PAGE_FILES.page),
+        styleUrl: hasStyle ? pluginFileUrl(base, entry, PLUGIN_PAGE_FILES.style) : undefined,
+      },
+    };
   }
 
   private handleHostChange(): void {

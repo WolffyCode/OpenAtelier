@@ -2,6 +2,7 @@ import '@openatelier/ui/theme.css';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CARD_GAP } from '@openatelier/client-core';
+import { testRegistryEntryOf } from '@openatelier/client-core/testing';
 import { firstCanvasOf } from './canvases/first-canvas.ts';
 import { CANVAS_ICONS } from './canvases/canvas-icons.ts';
 import {
@@ -16,6 +17,7 @@ import {
 
 // 一个插件都没有时空画布正中的话和按钮（需求 0260）
 const NO_PLUGINS_HINT = '还没有装插件去装插件';
+const SYSTEM_PLUGIN = 'openatelier.settings';
 
 // One Dark Pro Flat 的卡片 #282c34；画布 #1b1e23
 const ISLAND_RGB = 'rgb(40, 44, 52)';
@@ -142,11 +144,17 @@ describe('整个工作台', () => {
     await expect.element(area).toMatchTextContent(NO_PLUGINS_HINT);
   });
 
-  test('空画布正中（设计第 7.4 节，验收 1，需求 0260）：一个插件都没有写「还没有装插件」，「去装插件」打开设置的「插件」页签；有插件（列表里装着、停用了也算）就提示右键新增', async () => {
+  test('空画布正中（设计第 7.4 节，验收 1，需求 0260）：一个插件都没有（系统插件不算，需求 0269）写「还没有装插件」，「去装插件」打开设置的「插件」页签；有插件（列表里装着、停用了也算）就提示右键新增', async () => {
     const { host, runtime } = await startWorkbenchWithLocalHost();
     await renderWorkbench({ runtime });
     const settings = provideTestSettings(runtime);
     const area = page.getByRole('region', { name: '画布' });
+    await expect.element(area).toMatchTextContent(NO_PLUGINS_HINT);
+    // 设置这样的系统插件一直装着、登记着，不算
+    host.register([
+      testRegistryEntryOf({ id: SYSTEM_PLUGIN, kind: 'system', apply: () => undefined }),
+    ]);
+    host.listPlugins([{ id: SYSTEM_PLUGIN, name: '设置', state: 'running', kind: 'system' }]);
     await expect.element(area).toMatchTextContent(NO_PLUGINS_HINT);
     await userEvent.click(area.getByRole('button', { name: '去装插件' }));
     expect(settings.requests).toEqual(['openPlugins']);

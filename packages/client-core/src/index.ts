@@ -170,7 +170,7 @@ export { startPagePlugins, type PagePluginsParts } from './plugins/page-plugins.
 export { createPluginTestApis, type PluginTestApis } from './plugins/plugin-test-apis.ts';
 export { ShellServices } from './plugins/shell-services.ts';
 export { WindowLayers, type LayerOccupant } from './plugins/window-layers.ts';
-export type { UiGroupNotice } from './plugins/ui-group.ts';
+export type { UiGroupNotice, UiRoleStates } from './plugins/ui-group.ts';
 export { PluginMarketService } from './plugins/plugin-market-service.ts';
 export {
   appearanceFacadeOf,

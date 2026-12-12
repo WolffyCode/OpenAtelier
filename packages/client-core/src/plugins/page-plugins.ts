@@ -6,13 +6,14 @@ import { PageLoader, type PageLoaderOptions } from './page-loader.ts';
 import { PageServices } from './page-services.ts';
 import { PluginMarketService } from './plugin-market-service.ts';
 import { rulePluginOf, type ListedPlugin } from './plugin-table.ts';
-import { UiGroupController, type UiGroupControllerParts } from './ui-group.ts';
+import { UiGroupController, type UiGroupControllerParts, type UiRoleStates } from './ui-group.ts';
 
 // 插件表的占位要的那几样；还没连上、本机 host 换了时是空的
 function listedPluginsOf(market: PluginMarketService): ListedPlugin[] {
   const plugins = market.current().list?.plugins ?? [];
   return plugins.map((plugin) => ({
     id: plugin.id,
+    kind: plugin.kind,
     name: plugin.name,
     state: plugin.state,
     isInstalled: plugin.version !== undefined,
@@ -45,6 +46,8 @@ export function startPagePlugins(
   readonly loader: PageLoader;
   readonly activator: PageActivator;
   readonly market: PluginMarketService;
+  /** 版本组里各角色还在不在起（需求 0269）：交给工作台运行时，担角色的契约没有提供方时据此分「还在起」和「起不来」。 */
+  readonly uiRoles: UiRoleStates;
 } {
   const { pluginTable } = parts;
   const services = new PageServices({
@@ -98,5 +101,5 @@ export function startPagePlugins(
   // 建的时候就挂到 root 上（cordis 的服务），页签经 ctx.pluginMarket 拿
   const market = new PluginMarketService(root, { isUserGesture: parts.isUserGesture });
   market.subscribe(() => pluginTable.applyList(listedPluginsOf(market)));
-  return { loader, activator, market };
+  return { loader, activator, market, uiRoles: uiGroup };
 }
