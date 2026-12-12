@@ -53,6 +53,14 @@ export function intoTestTrash(
   };
 }
 
+/** 测试 host 移进「废纸篓」的、原来叫 `name` 的那一项现在在哪；没有是 undefined。 */
+export async function trashedPathOf(home: string, name: string): Promise<string | undefined> {
+  const trash = join(dirname(home), TEST_TRASH_DIRECTORY);
+  const names = await readdir(trash).catch(() => []);
+  const found = names.find((each) => each.slice(TRASHED_PREFIX_LENGTH) === name);
+  return found === undefined ? undefined : join(trash, found);
+}
+
 /** 测试 host 移进「废纸篓」的东西，按原来的名字列出来；什么都没移过是空的。 */
 export async function trashedNamesOf(home: string): Promise<string[]> {
   const names = await readdir(join(dirname(home), TEST_TRASH_DIRECTORY)).catch(() => []);

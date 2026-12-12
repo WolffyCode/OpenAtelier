@@ -32,6 +32,9 @@ const PACK_TIMEOUT_MS = 60_000;
  * 仓库里能现打的插件源码（需求 0243、0248、0252）：两个 demo 的 v1，demo-backend、config-toggle 两个要放进 host 的个人插件夹具，
  * 六个个人插件夹具（四个插口子的、两个存取密钥的）。路径相对仓库根。
  */
+/** 删测试目录遇到 ENOTEMPTY 时重试几次、隔多久。 */
+const REMOVE_RETRIES = 5;
+const REMOVE_RETRY_DELAY_MS = 500;
 export const PLUGIN_SOURCES = {
   demoService: 'plugins/demo-service',
   demoCard: 'plugins/demo-card',
@@ -272,7 +275,13 @@ export async function removePluginHome(home: string): Promise<void> {
     return;
   }
   await runFile('chmod', ['-R', 'u+rwx', home]);
-  await rm(home, { recursive: true, force: true });
+  // 刚停的进程可能还在落盘，删到一半遇到 ENOTEMPTY：重试几次
+  await rm(home, {
+    recursive: true,
+    force: true,
+    maxRetries: REMOVE_RETRIES,
+    retryDelay: REMOVE_RETRY_DELAY_MS,
+  });
 }
 
 /**
@@ -297,11 +306,12 @@ export async function startHostWithPlugins(
     const request = typeof plugin === 'string' ? { source: plugin } : plugin;
     await placePluginFixture({ ...request, home });
   }
-  // 只有放了签名插件、接了假市场才交更新上下文：别的测试的 host 照旧不带它
+  // 只有放了签名插件、接了假市场、接着用调用方给的数据目录（插件仓里可能有上次放的签名插件，测重起）才交更新上下文：
+  // 别的测试的 host 照旧不带它
   const hasSigned = plugins.some(
     (plugin) => typeof plugin !== 'string' && plugin.isSigned === true,
   );
-  const isTrusting = hasSigned || market !== undefined;
+  const isTrusting = hasSigned || market !== undefined || ownHome === undefined;
   const trust = isTrusting ? testTrustEnvironmentOf(market) : {};
   const host = await startHostProcess({ ...hostOptions, home, env: { ...trust, ...env } });
   return {

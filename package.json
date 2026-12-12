@@ -65,6 +65,7 @@
     "release:sign-index": "node scripts/release/sign-index.ts",
     "release:publish-index": "node scripts/release/publish-index.ts",
     "test:update-install": "node scripts/release/update-install-e2e.ts",
+    "test:plugin-package": "node scripts/release/plugin-package-e2e.ts",
     "release:withdraw": "node scripts/release/withdraw.ts"
   },
   "devDependencies": {

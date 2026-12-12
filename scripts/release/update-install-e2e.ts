@@ -13,13 +13,12 @@
  * 装着缓存的 0.0.1-beta，从假 GitHub 读新总清单（带插件条目、软件条目带 hostPluginApi、还有一条坏的插件条目），
  * 自己查到、下载、换上新版（设计验收 31、36 的软件那半）。
  */
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { chromium, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { appUpdatePaths } from '@openatelier/host-core/app-update-install';
 import { signIndex } from '@openatelier/host-core/release-signing';
 import {
@@ -33,7 +32,6 @@ import { TEST_HOOK_VARIABLES } from '@openatelier/desktop/test-hooks';
 import { coreVersionOf } from '@openatelier/sdk';
 import { type FakeGitHubReleases, startFakeGitHubReleases } from '@openatelier/testkit/node';
 import { environmentWithout, GIT_LOCATION_VARIABLES } from '../lib/git-environment.ts';
-import { holdMachineLock, describeQueue, lockPathFor } from '../lib/machine-lock.ts';
 import { appEntryOf } from './app-release.ts';
 import { jsonFileBytes } from './json-file.ts';
 import { readPackageResult, zipBesideResult } from './package-result.ts';
@@ -46,6 +44,19 @@ import {
   indexTagOf,
 } from './release-tags.ts';
 import { signApp } from './sign-app.ts';
+import {
+  check,
+  connectAppPage,
+  copyApp,
+  discardScratch,
+  type InstalledTestApp,
+  launchTestApp,
+  runWithMachineLock,
+  STARTUP_TIMEOUT_MS,
+  step,
+  stopProcessesUnder,
+  waitFor,
+} from './test-app-session.ts';
 import {
   cachedBetaPackage,
   type CachedTestPackage,
@@ -60,34 +71,9 @@ const OLD_VERSION = '0.0.1-alpha';
 const NEW_VERSION = '0.0.2-alpha';
 /** 缓存着的 0.0.1-beta 要更新到的新版：用现在的代码、缓存里那套钥匙打。 */
 const NEW_BETA_VERSION = '0.0.2-beta';
-const PAGE_URL_PREFIX = 'openatelier://';
-const POLL_MS = 500;
-const STARTUP_TIMEOUT_MS = 90_000;
 /** 换包脚本等起好最多 90 秒，再加上旧版退出、新版起来、退回的时间。 */
 const SWAP_TIMEOUT_MS = 240_000;
-const FAILED = 1;
-const STOP_TIMEOUT_MS = 30_000;
-/** 删临时目录时遇到 ENOTEMPTY（刚停的进程还在落盘）重试几次。 */
-const REMOVE_RETRIES = 5;
-const REMOVE_RETRY_DELAY_MS = 500;
 const MILLISECONDS_PER_SECOND = 1000;
-
-function step(message: string): void {
-  console.log(`\n▶ ${message}`);
-}
-
-function check(isPassed: boolean, item: string): void {
-  console.log(`  ${isPassed ? '通过' : '失败'}  ${item}`);
-  if (!isPassed) {
-    throw new Error(`没过：${item}`);
-  }
-}
-
-/** ditto 拷包：保住框架里的符号链接和签名。 */
-function copyApp(from: string, to: string): void {
-  mkdirSync(join(to, '..'), { recursive: true });
-  execFileSync('ditto', [from, to]);
-}
 
 function versionOf(appPath: string): string {
   return execFileSync(
@@ -105,12 +91,8 @@ function versionOf(appPath: string): string {
 }
 
 /** 一个场景的临时世界：自己的「应用程序」目录、host 数据目录、假的用户主目录。 */
-interface World {
+interface World extends InstalledTestApp {
   readonly root: string;
-  /** 装着的应用叫什么（按通道）。 */
-  readonly appName: string;
-  readonly installedApp: string;
-  readonly home: string;
   readonly paths: ReturnType<typeof appUpdatePaths>;
   readonly updateLog: string;
 }
@@ -122,7 +104,6 @@ function makeWorld(root: string, name: string, oldApp: string): World {
   const installedApp = join(worldRoot, 'Applications', `${appName}.app`);
   copyApp(oldApp, installedApp);
   const home = join(worldRoot, 'home');
-  mkdirSync(join(home, 'user'), { recursive: true });
   return {
     root: worldRoot,
     appName,
@@ -131,72 +112,6 @@ function makeWorld(root: string, name: string, oldApp: string): World {
     paths: appUpdatePaths(home),
     updateLog: join(home, 'desktop', 'logs', 'update.log'),
   };
-}
-
-function devToolsPortFile(world: World): string {
-  return join(world.home, 'desktop', 'DevToolsActivePort');
-}
-
-function launch(world: World, extraEnvironment: Record<string, string>): void {
-  // 上一次起留下的端口文件不算：等这一次写的
-  rmSync(devToolsPortFile(world), { force: true });
-  const executable = join(world.installedApp, 'Contents', 'MacOS', world.appName);
-  spawn(executable, ['--remote-debugging-port=0'], {
-    env: {
-      PATH: process.env.PATH,
-      HOME: join(world.home, 'user'),
-      OPENATELIER_HOME: world.home,
-      OPENATELIER_TEST_HIDDEN: '1',
-      [TEST_HOOK_VARIABLES.launchDirectly]: '1',
-      ...extraEnvironment,
-    },
-    stdio: 'ignore',
-    detached: true,
-  }).unref();
-}
-
-async function waitFor<T>(what: string, read: () => T | undefined, timeoutMs: number): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value !== undefined) {
-      return value;
-    }
-    if (Date.now() > deadline) {
-      throw new Error(`${String(timeoutMs)} 毫秒内等不到：${what}`);
-    }
-    await sleep(POLL_MS);
-  }
-}
-
-/** Chromium 把调试端口写在用户数据目录的 DevToolsActivePort 第一行。 */
-function devToolsPortOf(world: World): number | undefined {
-  const file = devToolsPortFile(world);
-  if (!existsSync(file)) {
-    return undefined;
-  }
-  const port = Number.parseInt(readFileSync(file, 'utf8').split('\n')[0] ?? '', 10);
-  return Number.isSafeInteger(port) && port > 0 ? port : undefined;
-}
-
-/** 接上应用的页面，等它启动完（`body[data-ready]`）。 */
-async function connectPage(world: World): Promise<Page> {
-  const port = await waitFor('调试端口', () => devToolsPortOf(world), STARTUP_TIMEOUT_MS);
-  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${String(port)}`);
-  const page = await waitFor(
-    '应用的页面',
-    () =>
-      browser
-        .contexts()
-        .flatMap((context) => context.pages())
-        .find((each) => each.url().startsWith(PAGE_URL_PREFIX)),
-    STARTUP_TIMEOUT_MS,
-  );
-  // 写成字符串：这个脚本跑在 Node 里，类型检查不带 DOM
-  await page.waitForFunction("document.body.dataset.ready === 'true'", undefined, {
-    timeout: STARTUP_TIMEOUT_MS,
-  });
-  return page;
 }
 
 function updateLogOf(world: World): string {
@@ -208,37 +123,6 @@ function swapResultOf(world: World): AppInstallResult | undefined {
     return undefined;
   }
   return appInstallResultSchema.parse(JSON.parse(readFileSync(world.paths.swapResultFile, 'utf8')));
-}
-
-/** 停掉这个场景里起的进程：命令行里带着它的临时目录（随机目录名，认不错）。 */
-function processesUnder(root: string): number[] {
-  return execFileSync('/bin/ps', ['-axww', '-o', 'pid=,command='], { encoding: 'utf8' })
-    .split('\n')
-    .filter((line) => line.includes(root))
-    .map((line) => Number.parseInt(line.trim(), 10))
-    .filter((pid) => Number.isSafeInteger(pid) && pid !== process.pid);
-}
-
-/**
- * 停掉，并等它们真的退了：没退完就删目录，还在写文件的进程会让删除报 ENOTEMPTY。每一轮都把还在的再杀一遍：
- * 杀的那一下可能正好有进程刚被拉起来（比如 host 起子进程），只杀一轮会漏掉它。
- */
-async function stopProcessesUnder(root: string): Promise<void> {
-  await waitFor(
-    '进程都退了',
-    () => {
-      const remaining = processesUnder(root);
-      for (const pid of remaining) {
-        try {
-          process.kill(pid, 'SIGKILL');
-        } catch {
-          // 刚好自己退了
-        }
-      }
-      return remaining.length === 0 ? true : undefined;
-    },
-    STOP_TIMEOUT_MS,
-  );
 }
 
 /** 「应用程序」里那个包的界面主进程在跑（主程序后面没跟 .js 的那个）。 */
@@ -270,8 +154,8 @@ async function rejectsOtherIdentity(
       certificateSha1: otherKeys.certificateSha1,
     },
   });
-  launch(world, {});
-  const page = await connectPage(world);
+  launchTestApp(world, {});
+  const page = await connectAppPage(world.home);
   const answer = await requestInstall(page, NEW_VERSION);
   check(
     JSON.stringify(answer) === JSON.stringify({ reason: '安装包签名校验失败：不是同一个身份签的' }),
@@ -285,8 +169,8 @@ async function rejectsOtherIdentity(
 async function installs(world: World, newApp: string): Promise<void> {
   step('换上新版：旧版退出，换包脚本换包、打开新版，新版画出画布、host 起好后报起好');
   copyApp(newApp, world.paths.stagedAppOf(NEW_VERSION, world.appName));
-  launch(world, {});
-  const page = await connectPage(world);
+  launchTestApp(world, {});
+  const page = await connectAppPage(world.home);
   void requestInstall(page, NEW_VERSION).catch(() => undefined);
   await waitFor(
     '换包脚本报告起好或者退回',
@@ -313,8 +197,8 @@ async function installs(world: World, newApp: string): Promise<void> {
 async function rollsBack(world: World, newApp: string): Promise<void> {
   step('新版不报起好（测试开关）：90 秒后换包脚本停掉新版、换回旧版并打开');
   copyApp(newApp, world.paths.stagedAppOf(NEW_VERSION, world.appName));
-  launch(world, { [TEST_HOOK_VARIABLES.skipHealthyVersion]: NEW_VERSION });
-  const page = await connectPage(world);
+  launchTestApp(world, { [TEST_HOOK_VARIABLES.skipHealthyVersion]: NEW_VERSION });
+  const page = await connectAppPage(world.home);
   const startedAt = Date.now();
   void requestInstall(page, NEW_VERSION).catch(() => undefined);
   await waitFor(
@@ -434,8 +318,8 @@ async function updatesFromCachedBeta(
   const world = makeWorld(root, 'from-cached-beta', cached.app);
   try {
     publishNewBeta(github, cached.keys, newBeta);
-    launch(world, { [TEST_HOOK_VARIABLES.updateBaseUrl]: github.baseUrl });
-    const page = await connectPage(world);
+    launchTestApp(world, { [TEST_HOOK_VARIABLES.updateBaseUrl]: github.baseUrl });
+    const page = await connectAppPage(world.home);
     // 旧版起来 5 秒后第一次检查，查到新版浮岛上才有更新按钮；照用户的点法：打开面板、更新、重启并安装、确认
     await clickWhenShown(page, '[data-island-update]');
     await clickWhenShown(page, '[data-update-action="download"]');
@@ -500,27 +384,8 @@ async function run(): Promise<void> {
     await updatesFromCachedBeta(root, cached, newBeta);
     console.log('\n全部通过');
   } finally {
-    await stopProcessesUnder(root);
-    // 测试自己的临时目录（含一次性钥匙），不进废纸篓
-    rmSync(root, {
-      recursive: true,
-      force: true,
-      maxRetries: REMOVE_RETRIES,
-      retryDelay: REMOVE_RETRY_DELAY_MS,
-    });
+    await discardScratch(root);
   }
 }
 
-const release = await holdMachineLock({
-  label: 'test:update-install',
-  lockPath: lockPathFor([], process.cwd()),
-  onWait: (queue) => console.log(describeQueue(queue)),
-});
-try {
-  await run();
-} catch (error) {
-  console.error(`\n端到端没过：${error instanceof Error ? error.message : String(error)}`);
-  process.exitCode = FAILED;
-} finally {
-  release();
-}
+await runWithMachineLock('test:update-install', run);
