@@ -155,7 +155,10 @@ describe('服务中介和扩展点（需求 0252）', () => {
 
       const echoed = await echo(client, { text: '你好', greeter: 'plain' });
 
-      expect(echoed).toMatchObject({ ok: true, output: { text: '顶替：你好', by: 'plain' } });
+      expect(echoed).toMatchObject({
+        ok: true,
+        output: { text: '顶替：你好', by: 'tester.greeter-takes' },
+      });
       const rejections = await waitUntil(async () => {
         const found = await rejectionsIn(host.logFile);
         return found.length > 0 ? found : undefined;
@@ -184,7 +187,7 @@ describe('服务中介和扩展点（需求 0252）', () => {
       // greeter-new 说的时候试着 use 回声服务，把被拒的错误原样当作说出来的话
       const echoed = await echo(client, { text: '悄悄', greeter: 'whisper' });
 
-      expect(echoed).toMatchObject({ ok: true, output: { by: 'whisper' } });
+      expect(echoed).toMatchObject({ ok: true, output: { by: 'tester.greeter-new' } });
       const said = echoed.ok ? Reflect.get(Object(echoed.output), 'text') : undefined;
       expect(said).toContain(`没有声明要用服务 ${ECHO}`);
       client.close();

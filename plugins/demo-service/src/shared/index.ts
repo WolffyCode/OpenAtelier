@@ -25,7 +25,8 @@ export const echoContract = defineService('openatelier.demo-service/echo', {
         startedAt: z.string(),
       }),
       risk: 'read',
-      describe: '按 greeter 从口子 greeters 里挑一种说法，把字还回去；没给就用 plain',
+      describe:
+        '按 greeter 从口子 greeters 里挑一种说法，把字还回去；没给就用 plain。by 是挑中的那一条是哪个插件插的',
     }),
   },
   topics: {

@@ -102,11 +102,11 @@ export const DEMO_SERVICE_V2: PluginOverlay = {
     ),
     // 同上：reverse 为真时倒着还回去
     replaceOnce(
-      'return { text: chosen.greet(text), by: id, version: ctx.self.version, startedAt };',
+      'return { text: chosen.greet(text), by, version: ctx.self.version, startedAt };',
       [
         'const said = chosen.greet(text);',
         "        const answer = reverse === true ? [...said].toReversed().join('') : said;",
-        '        return { text: answer, by: id, version: ctx.self.version, startedAt };',
+        '        return { text: answer, by, version: ctx.self.version, startedAt };',
       ].join('\n'),
     ),
   ],

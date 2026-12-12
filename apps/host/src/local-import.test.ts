@@ -275,7 +275,7 @@ describe('本地导入（真实 host 进程）', () => {
       );
       expect(
         await callOk(context.client, ECHO_METHOD, { text: '你好', greeter: 'plain' }),
-      ).toMatchObject({ text: '顶替：你好', by: 'plain' });
+      ).toMatchObject({ text: '顶替：你好', by: 'tester.greeter-takes' });
       context.client.close();
     },
     TEST_TIMEOUT_MS,
