@@ -82,6 +82,8 @@ export const SETTINGS_PAGES = {
   appearance: 'openatelier.settings/appearance',
   shortcuts: 'openatelier.settings/shortcuts',
   plugins: 'openatelier.settings/plugins',
+  about: 'openatelier.settings/about',
+  hostOverview: 'openatelier.settings/host-overview',
 } as const;
 
 /**

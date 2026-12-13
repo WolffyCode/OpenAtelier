@@ -66,11 +66,13 @@ export type SettingsEntryBadge = 'count' | 'alert' | null;
 
 /**
  * 从别处打开设置到哪（需求 0270）：写「去哪」，不写设置的页 id——内核、工作台不认识具体插件。`hostId` 是对着哪台主机，不写是本机。
+ * - `about`：「系统 › 关于」，软件更新在这里（需求 0288，应用菜单的「检查更新…」）。
  * - `plugins`：「主机 › 界面插件」那一页（画布上「去装插件」）。
  * - `plugin`：这个插件在「界面插件」里的详情（占位的「看详情」）；`install` 时在这一下里发「装」，再开到它的详情和确认那一步，
  *   真装要在设置的确认卡上亲手点（画布上「需要插件」的「安装」）。
  */
 export type SettingsEntryDestination =
+  | { readonly to: 'about' }
   | { readonly to: 'plugins'; readonly hostId?: HostId | undefined }
   | {
       readonly to: 'plugin';
