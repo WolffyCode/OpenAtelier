@@ -25,6 +25,7 @@ test('换语言：整个界面马上换，存进配置文件；重新打开从�
 }) => {
   const settings = await openConnectedSettings(page, host);
   const html = page.locator('html');
+  await settings.openPage('通用');
   await settings.choose('语言', 'English');
   await expect(page.getByRole('region', { name: 'Settings' })).toBeVisible();
   await expect(html).toHaveAttribute('lang', 'en');
@@ -46,6 +47,7 @@ test('打开时显示第一张画布：下次打开从它开始', async ({ page 
   const { workbench } = settings;
   await workbench.dispatchCanvasList('createCanvas', { name: '第二张', icon: 'code' });
   const { canvases } = await workbench.canvasList();
+  await settings.openPage('通用');
   await settings.choose('打开时显示', '第一张画布');
   await expect(settings.optionButton('打开时显示')).toContainText('第一张画布');
   await connectHost(page, host);
@@ -118,7 +120,7 @@ test('手改写错了：顶上写着文件和第几行，照旧用原来的键�
   await writeConfigFile(host, 'keybindings', '{\n  "overrides": {\n}');
   // 表上面说配置文件写错的那一条；改键没存成的提示在展开的那一段里，不算
   const problems = settings
-    .card('外壳')
+    .layer('外壳')
     .getByRole('alert')
     .filter({ hasText: configFileOf(host, 'keybindings') });
   await expect(problems).toContainText(configFileOf(host, 'keybindings'));
@@ -135,9 +137,10 @@ test('手改写错了：顶上写着文件和第几行，照旧用原来的键�
 test('开着设置时后台断了：值不变，说一句为什么', async ({ page }) => {
   // 设置是 host 上的插件（需求 0269）：先连上、开着设置，再停掉 host；断线时页面上起着的插件不动
   const settings = await openConnectedSettings(page, host);
+  await settings.openPage('通用');
   await host.stop();
   await settings.choose('语言', 'English');
-  await expect(settings.card('通用').getByRole('alert')).toContainText('没连上后台，没改成。');
+  await expect(settings.layer('通用').getByRole('alert')).toContainText('没连上后台，没改成。');
   await expect(settings.optionButton('语言')).toContainText('跟随系统');
 });
 

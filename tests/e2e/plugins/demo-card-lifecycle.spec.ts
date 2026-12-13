@@ -141,7 +141,7 @@ test('卸载演示卡：画布上它的卡变成「需要插件 演示卡（已�
     await expect(placeholder.getByText('需要插件 演示卡（已卸载）', { exact: true })).toBeVisible();
     await placeholder.getByRole('button', { name: '安装' }).click(WITHOUT_SCROLLING);
     const settings = new SettingsUnderTest(page);
-    const step = settings.card('安装、更新');
+    const step = settings.layer('安装、更新');
     const confirm = step.getByRole('button', { name: '安装', exact: true });
     await expect(confirm).toBeEnabled();
     await confirm.evaluate((element) => element.scrollIntoView({ block: 'center' }));

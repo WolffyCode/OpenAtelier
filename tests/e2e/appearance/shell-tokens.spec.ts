@@ -87,7 +87,7 @@ async function visitScenes(page: Page, inspect: (scene: string) => Promise<void>
   await settings.gearButton.click(WITHOUT_SCROLLING);
   await expect(settings.region).toBeVisible();
   await inspect('设置「通用」');
-  await settings.selectTab(KEYBINDINGS_TAB);
+  await settings.openPage(KEYBINDINGS_TAB);
   await inspect('设置「快捷键」');
   await workbench.focusWithoutScrolling(settings.searchBox);
   await page.keyboard.type(SEARCH_TEXT);

@@ -1,4 +1,4 @@
-// 设置（需求 0048、0219）。插件登记的设置页签由 K6 重写（需求 0251）
+// 设置（需求 0048、0219、0270）。插件往设置里挂的页见 settings-registry.spec.ts
 import { connectHost, expect, expectPluggedHostOnline, test } from '@openatelier/testkit/e2e';
 import type { Page, WebSocketRoute } from '@playwright/test';
 import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
@@ -97,25 +97,36 @@ test.describe('设置（需求 0048）', () => {
     await expect(settings.workbench.canvasArea).toBeVisible();
   });
 
-  test('系统组是「通用」「外观」「快捷键」「插件」，「组件」暂时为空；快捷键从声明列出来，按键能搜到', async ({
+  test('左栏三组（需求 0270）：第一次打开落在系统组的总览页；系统组是通用、外观、快捷键，主机组是界面插件，组件组空着；快捷键从声明列出来，按键能搜到', async ({
     page,
   }) => {
     const settings = new SettingsUnderTest(page);
     await settings.open();
-    await expect(settings.tabs.getByRole('button')).toHaveText(['通用', '外观', '快捷键', '插件']);
-    await expect(settings.tabs.getByText('暂时为空')).toBeVisible();
-    await expect(settings.card('通用').getByText('Apache-2.0')).toBeVisible();
+    await expect(settings.groupButton('系统')).toHaveAttribute('aria-current', 'page');
+    await expect(settings.overview).toContainText('软件本身的设置');
+    await expect(settings.overview.getByRole('button')).toHaveText(['通用', '外观', '快捷键']);
+    await expect(settings.group('系统').getByRole('button')).toHaveText([
+      '系统',
+      '通用',
+      '外观',
+      '快捷键',
+    ]);
+    await expect(settings.group('组件')).toContainText('还没有组件的设置');
+    await expect(settings.group('主机')).toContainText('本机');
+    await expect(settings.navItem('界面插件')).toBeVisible();
+    await settings.openPage('通用');
+    await expect(settings.layer('通用').getByText('Apache-2.0')).toBeVisible();
 
-    await settings.selectTab('快捷键');
-    await expect(settings.card('快捷键').getByRole('region', { name: '外壳' })).toContainText(
+    await settings.openPage('快捷键');
+    await expect(settings.layer('快捷键').getByRole('region', { name: '外壳' })).toContainText(
       '在右边插一张卡⌘D',
     );
     await page.keyboard.press(MAC_KEYS.search);
     await expect(settings.searchBox).toBeFocused();
     await page.keyboard.type('⌘W');
-    await expect(
-      settings.card('搜索结果').getByRole('row').filter({ hasText: '关页签' }),
-    ).toContainText('快捷键 › 外壳');
+    await expect(settings.results.getByRole('row').filter({ hasText: '关页签' })).toContainText(
+      '快捷键 › 外壳',
+    );
     await page.keyboard.press('Enter');
     await expect(settings.shortcutRow('外壳', '关页签')).toContainText('⌘W');
     await expect(settings.shortcutRow('外壳', '关页签')).toBeInViewport();
