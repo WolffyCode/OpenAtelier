@@ -129,4 +129,4 @@ interface HostsApi {
 | `useAppUpdateView`                                 | `packages/ui/src/shell-services/client-app-update.test.tsx`「先读此刻的样子、订上门面，门面推了新的就重画」（钩子不订阅，这条挂，做过变异）                                                                                                                                                                                                                                                                                    |
 | 插件里深路径 import 被门禁拦                       | `scripts/check-dependencies.test.ts`「进包的源文件里写一句共享模块的深路径就挂……」「按名单上的名字、import type、测试文件里的……都不算」；在设置的模型里加一句 `@openatelier/ui/update-text` 的 import，`pnpm check:deps` 报出来（做过变异）；`scripts/plugins/packaging.test.ts` 深路径打包失败那条照旧过                                                                                                                      |
 
-检查：设置端到端 `tests/e2e/settings` 的 about、settings、settings-registry 三个文件全过；Mac 客户端 settings、shortcuts、app-update-menu、window-chrome、safe-mode 五组 18 条全过；`pnpm check:quick` 见送审那次。
+检查（在 2c585b03 上）：`pnpm check:quick` 全量 15 项全过；设置端到端 `tests/e2e/settings` 42 条全过；Mac 客户端 settings、shortcuts、app-update-menu、window-chrome、safe-mode 五组 18 条全过。
