@@ -39,9 +39,9 @@ const NOWHERE_KIND = 'openatelier.test/nowhere';
 /** 每一层列出的几项。 */
 const LEVEL_ITEMS = ['甲', '乙', '丙'] as const;
 /** 点了没有组件能接的那一项。 */
-export const NOWHERE_ITEM = '打不开的';
-export const FORM_TITLE = '通用';
-export const FORM_FIELD = '名字';
+const NOWHERE_ITEM = '打不开的';
+const FORM_TITLE = '通用';
+const FORM_FIELD = '名字';
 export const FORM_ROW = '最后一行';
 
 const revealCommand = {

@@ -1,6 +1,6 @@
 {
   "formatVersion": 2,
-  "id": "alice.settings-page",
+  "id": "alice.test-settings-page",
   "name": {
     "zh-CN": "设置页夹具",
     "en": "Settings page fixture"
@@ -14,20 +14,20 @@
   "license": "Apache-2.0",
   "contributes": {
     "components": [
-      { "type": "alice.settings-page/notes" },
-      { "type": "alice.settings-page/sync" },
-      { "type": "alice.settings-page/first-section" },
-      { "type": "alice.settings-page/second-section" },
-      { "type": "alice.settings-page/host" }
+      { "type": "alice.test-settings-page/notes" },
+      { "type": "alice.test-settings-page/sync" },
+      { "type": "alice.test-settings-page/first-section" },
+      { "type": "alice.test-settings-page/second-section" },
+      { "type": "alice.test-settings-page/host" }
     ],
     "settingsTabs": [
       {
-        "id": "alice.settings-page/notes",
+        "id": "alice.test-settings-page/notes",
         "place": { "kind": "page", "group": "components" },
         "follows": "device",
         "title": { "zh-CN": "夹具笔记", "en": "Fixture notes" },
         "icon": "file",
-        "content": "alice.settings-page/notes",
+        "content": "alice.test-settings-page/notes",
         "search": [
           {
             "id": "font",
@@ -37,31 +37,31 @@
         ]
       },
       {
-        "id": "alice.settings-page/sync",
-        "place": { "kind": "subpage", "parent": "alice.settings-page/notes" },
+        "id": "alice.test-settings-page/sync",
+        "place": { "kind": "subpage", "parent": "alice.test-settings-page/notes" },
         "title": { "zh-CN": "夹具同步", "en": "Fixture sync" },
-        "content": "alice.settings-page/sync"
+        "content": "alice.test-settings-page/sync"
       },
       {
-        "id": "alice.settings-page/second-section",
-        "place": { "kind": "section", "page": "alice.settings-page/notes" },
+        "id": "alice.test-settings-page/second-section",
+        "place": { "kind": "section", "page": "alice.test-settings-page/notes" },
         "order": 20,
         "title": { "zh-CN": "夹具第二节", "en": "Fixture second section" },
-        "content": "alice.settings-page/second-section"
+        "content": "alice.test-settings-page/second-section"
       },
       {
-        "id": "alice.settings-page/first-section",
-        "place": { "kind": "section", "page": "alice.settings-page/notes" },
+        "id": "alice.test-settings-page/first-section",
+        "place": { "kind": "section", "page": "alice.test-settings-page/notes" },
         "order": 10,
         "title": { "zh-CN": "夹具第一节", "en": "Fixture first section" },
-        "content": "alice.settings-page/first-section"
+        "content": "alice.test-settings-page/first-section"
       },
       {
-        "id": "alice.settings-page/host",
+        "id": "alice.test-settings-page/host",
         "place": { "kind": "page", "group": "host" },
         "title": { "zh-CN": "夹具主机页", "en": "Fixture host page" },
         "icon": "server",
-        "content": "alice.settings-page/host",
+        "content": "alice.test-settings-page/host",
         "search": [
           { "id": "host-id", "title": { "zh-CN": "夹具主机编号", "en": "Fixture host id" } }
         ]

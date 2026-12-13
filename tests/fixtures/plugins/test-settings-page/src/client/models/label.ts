@@ -26,7 +26,7 @@ export function labelModelOf(type: string) {
 
 /** 主机组那一页的模型：画出设置交来的 `hostId`，验它是本机 host 的真 id。 */
 export const hostModel = defineModel({
-  type: 'alice.settings-page/host',
+  type: 'alice.test-settings-page/host',
   params: z.object({ hostId: z.string() }),
   commands: {},
   create(_ctx: Context, params: { readonly hostId: string }) {

@@ -10,7 +10,7 @@ import { openPluginControl } from '../plugins/plugin-control.ts';
 import { routeHostSocket } from './host-socket.ts';
 import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
 
-const FIXTURE = 'alice.settings-page';
+const FIXTURE = 'alice.test-settings-page';
 const FIXTURE_PAGE_FILE = `**/plugins/${FIXTURE}/**/page.js`;
 const NOTES = '夹具笔记';
 const SYNC = '夹具同步';

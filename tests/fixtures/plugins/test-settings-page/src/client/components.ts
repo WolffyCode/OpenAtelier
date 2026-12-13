@@ -21,10 +21,10 @@ function labelComponentOf(type: string, titleKey: TitleKey, bodyKey: BodyKey) {
 
 /** 清单 `contributes.settingsTabs` 里各条的 `content`：组件组的页、它的子页、插进它的两节，加主机组的页。 */
 export const settingsComponents = [
-  labelComponentOf('alice.settings-page/notes', 'notes', 'notesBody'),
-  labelComponentOf('alice.settings-page/sync', 'sync', 'syncBody'),
-  labelComponentOf('alice.settings-page/first-section', 'firstSection', 'firstSectionBody'),
-  labelComponentOf('alice.settings-page/second-section', 'secondSection', 'secondSectionBody'),
+  labelComponentOf('alice.test-settings-page/notes', 'notes', 'notesBody'),
+  labelComponentOf('alice.test-settings-page/sync', 'sync', 'syncBody'),
+  labelComponentOf('alice.test-settings-page/first-section', 'firstSection', 'firstSectionBody'),
+  labelComponentOf('alice.test-settings-page/second-section', 'secondSection', 'secondSectionBody'),
   defineComponent({
     model: hostModel,
     views: { web: webView(HostView) },

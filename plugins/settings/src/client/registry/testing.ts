@@ -124,7 +124,7 @@ const plainComponent = defineComponent({
 });
 
 /** 测试列表组件的 id：设置自己的页默认挂它。 */
-export const LIST = 'openatelier.test/list';
+const LIST = 'openatelier.test/list';
 /** 测试里「什么都没有」组件的 id：插进来的节默认挂它。 */
 export const PLAIN = 'openatelier.test/plain';
 
@@ -289,7 +289,7 @@ export function shownLayers(page: SettingsPage): string[][] {
 export type TestSettings = ReturnType<typeof startTestSettings>;
 
 /** 第 `layer` 层里第 `index` 份内容的模型，等它建好。 */
-export async function settingsModelAt(
+async function settingsModelAt(
   settings: TestSettings,
   layer: number,
   index = 0,

@@ -49,7 +49,7 @@ export interface SettingsLayer {
 }
 
 /** 设置正看着哪：某一组的总览页，或者某一页。 */
-export type SettingsWhere =
+type SettingsWhere =
   | { readonly kind: 'overview'; readonly group: SettingsGroup }
   | { readonly kind: 'page'; readonly pageId: string };
 
