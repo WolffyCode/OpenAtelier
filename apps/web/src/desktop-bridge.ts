@@ -41,6 +41,11 @@ export interface LocalHostEndpoint {
 export interface LocalHostSource {
   current(): Promise<LocalHostEndpoint>;
   onChange(listener: (endpoint: LocalHostEndpoint) => void): () => void;
+  /**
+   * 在访达里显示本机 host 的数据目录（需求 0288）：显示哪个由主进程按它拉起 host 时的目录定，页面不传路径。只有 Mac 客户端有；
+   * 开发页面那一份没有，「主机 › 概览」就不出这个按钮。
+   */
+  readonly revealDataDirectory?: (() => void) | undefined;
 }
 
 /**

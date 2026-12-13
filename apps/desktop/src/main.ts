@@ -91,6 +91,7 @@ const SEEDS_DIRECTORY = app.isPackaged ? packagedSeedsIn(process.resourcesPath) 
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url));
 // 跟 preload.cjs 里的一样，改了要一起改
 const LOCAL_HOST_CHANNEL = 'openatelier:local-host';
+const LOCAL_HOST_REVEAL_DATA_CHANNEL = 'openatelier:local-host-reveal-data';
 const LOCAL_HOST_CHANGED_CHANNEL = 'openatelier:local-host-changed';
 const SHORTCUT_OVERRIDES_CHANNEL = 'openatelier:shortcut-overrides';
 const APP_MENU_COMMANDS_CHANNEL = 'openatelier:app-menu-commands';
@@ -804,8 +805,14 @@ function startupOf(event: Electron.IpcMainEvent): PageStartup | undefined {
   return isFromAppPage(event) ? pageStartups.get(event.sender.id) : undefined;
 }
 
-// 页面经 preload 要本机 host 的地址和凭据（等 host 起好）；重新拉起换了端口时推给每个窗口
+// 页面经 preload 要本机 host 的地址和凭据（等 host 起好）；重新拉起换了端口时推给每个窗口；要在访达里显示它的数据目录时，
+// 显示哪个由这里按拉起 host 时的目录定，页面不传路径（需求 0288）
 function serveLocalHost(): void {
+  ipcMain.on(LOCAL_HOST_REVEAL_DATA_CHANNEL, (event) => {
+    if (isFromAppPage(event)) {
+      shell.showItemInFolder(hostHome());
+    }
+  });
   ipcMain.handle(LOCAL_HOST_CHANNEL, async () => {
     const localHost = await localHostReady;
     if (localHost === undefined) {

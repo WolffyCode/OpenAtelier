@@ -17,7 +17,9 @@ import {
   type AppUpdateDesktopActions,
   type AppearanceService,
   type ConfigStore,
+  type HostConnectionInfo,
   type HostConnections,
+  type HostOverview,
   type HostsApi,
   type PluginMarketApi,
   type ScopedConfigStore,
@@ -167,17 +169,47 @@ export function clientConfigFacadeOf(
   }));
 }
 
+// 握手时报的那几样：一次握手一起填上，没握手过都是 null
+function overviewOf(info: HostConnectionInfo | undefined): HostOverview | undefined {
+  if (info === undefined) {
+    return undefined;
+  }
+  const { hostVersion, safeMode, dataDirectory, pluginApi } = info;
+  const hasShakenHands =
+    hostVersion !== null && safeMode !== null && dataDirectory !== null && pluginApi !== null;
+  if (!hasShakenHands) {
+    return undefined;
+  }
+  return { version: hostVersion, isSafeMode: safeMode, dataDirectory, pluginApi };
+}
+
 /**
- * 主机 `openatelier.shell/hosts` 的实现（需求 0270）：转给页面的主机连接服务（`ctx.hosts`）。只测外壳、没有连接服务时当一台都
- * 没连过。
+ * 主机 `openatelier.shell/hosts` 的实现（需求 0270、0288）：转给页面的主机连接服务（`ctx.hosts`）。只测外壳、没有连接服务时当一台
+ * 都没连过。`revealLocalDataDirectory` 是 Mac 客户端交来的「在访达里显示本机 host 的数据目录」，浏览器页面里没有。
  */
 export function hostsFacadeOf(
   hosts: () => Pick<HostConnections, 'local' | 'get' | 'subscribe'> | undefined,
+  revealLocalDataDirectory: (() => void) | undefined,
 ): HostsApi {
+  const canReveal = (hostId: HostId): boolean => {
+    const isLocal = hosts()?.local()?.hostId === hostId;
+    return isLocal && revealLocalDataDirectory !== undefined;
+  };
   return {
     localId: () => hosts()?.local()?.hostId ?? null,
     state: (hostId) => hosts()?.get(hostId)?.state,
     subscribe: (listener) => hosts()?.subscribe(listener) ?? NOT_SUBSCRIBED,
+    overview: (hostId) => overviewOf(hosts()?.get(hostId)),
+    canRevealDataDirectory: canReveal,
+    revealDataDirectory: (hostId) => {
+      if (revealLocalDataDirectory === undefined || !canReveal(hostId)) {
+        throw new RemoteError({
+          code: 'UNAVAILABLE',
+          message: '只有 Mac 客户端里本机的数据目录能在访达里显示',
+        });
+      }
+      revealLocalDataDirectory();
+    },
   };
 }
 

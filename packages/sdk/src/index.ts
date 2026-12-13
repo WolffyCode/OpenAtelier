@@ -345,6 +345,7 @@ export {
   type AppUpdateDesktopActions,
   type AppUpdateSignal,
   type AppUpdateView,
+  type HostOverview,
   type HostsApi,
   type InstallRefusal,
   type PluginMarketApi,

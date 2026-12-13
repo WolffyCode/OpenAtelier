@@ -129,7 +129,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   );
   shellServices.provide(
     hostsContract,
-    hostsFacadeOf(() => runtime.hosts()),
+    hostsFacadeOf(() => runtime.hosts(), runtime.revealLocalDataDirectory),
   );
   shellServices.provide(clientAppUpdateContract, appUpdateFacadeOf(runtime.appUpdate));
   registerShellCommands(runtime);

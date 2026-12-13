@@ -92,6 +92,11 @@ export interface WorkbenchOptions {
    * 跟着本机 host 建；不给（无头客户端、没有本机 host 的测试）就没有软件更新。
    */
   readonly appUpdate?: AppUpdateEntry | undefined;
+  /**
+   * 在访达里显示本机 host 的数据目录（需求 0288）：Mac 客户端主进程做，显示哪个由它定；主机门面按它做。不给（浏览器页面、测试）就
+   * 没有这个按钮。
+   */
+  readonly revealLocalDataDirectory?: (() => void) | undefined;
 }
 
 /** 新建空白卡片的参数。 */
@@ -143,6 +148,7 @@ interface RuntimeParts {
   readonly captureFocus: CaptureFocus;
   readonly uiRoles: UiRoleStates;
   readonly appUpdate: AppUpdateEntry | undefined;
+  readonly revealLocalDataDirectory: (() => void) | undefined;
 }
 
 /**
@@ -172,6 +178,8 @@ export class WorkbenchRuntime {
   readonly persistence: CanvasPersistence;
   /** 入口交来的软件更新（需求 0291）；没有本机 host 的场合没有。 */
   readonly appUpdate: AppUpdateEntry | undefined;
+  /** 入口交来的「在访达里显示本机 host 的数据目录」（需求 0288）；只有 Mac 客户端有。 */
+  readonly revealLocalDataDirectory: (() => void) | undefined;
   private readonly context: Context;
   private readonly entries = new Map<CanvasId, CanvasEntry>();
   private readonly changes = createChangeNotifier();
@@ -211,6 +219,7 @@ export class WorkbenchRuntime {
     this.storage = storage;
     this.persistence = persistence;
     this.appUpdate = parts.appUpdate;
+    this.revealLocalDataDirectory = parts.revealLocalDataDirectory;
     this.router = new OpenRouter({
       components: this.components,
       cardTypes: this.cardTypes,
@@ -272,6 +281,7 @@ export class WorkbenchRuntime {
       captureFocus: options.captureFocus ?? NO_FOCUS,
       uiRoles: options.uiRoles ?? NO_UI_ROLES_STARTING,
       appUpdate: options.appUpdate,
+      revealLocalDataDirectory: options.revealLocalDataDirectory,
     });
     runtime.listen();
     const { activeCanvasId } = canvasList.getState();

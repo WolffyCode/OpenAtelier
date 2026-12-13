@@ -267,6 +267,7 @@ function connectionOf(state: HostConnectionState): HostConnectionInfo {
     nextRetryAt: null,
     hostEpoch: null,
     hostVersion: null,
+    dataDirectory: null,
     services: {},
     plugins: null,
     pluginApi: null,
@@ -280,14 +281,17 @@ describe('主机门面 openatelier.shell/hosts（需求 0270）', () => {
   test('本机是哪台、按 hostId 取连接状态；断了 id 还在、状态是 offline，变了通知', () => {
     let local = connectionOf('online');
     const listeners = new Set<() => void>();
-    const facade = hostsFacadeOf(() => ({
-      local: () => local,
-      get: (hostId) => (hostId === local.hostId ? local : undefined),
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    }));
+    const facade = hostsFacadeOf(
+      () => ({
+        local: () => local,
+        get: (hostId) => (hostId === local.hostId ? local : undefined),
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      }),
+      undefined,
+    );
     const listener = vi.fn<() => void>();
     const stop = facade.subscribe(listener);
     expect(facade.localId()).toBe(TEST_HOST_ID);
@@ -304,12 +308,63 @@ describe('主机门面 openatelier.shell/hosts（需求 0270）', () => {
   });
 
   test('没有主机连接服务（只测外壳）：当一台都没连过，订阅不报错', () => {
-    const facade = hostsFacadeOf(() => undefined);
+    const facade = hostsFacadeOf(() => undefined, undefined);
     expect(facade.localId()).toBeNull();
     expect(facade.state(TEST_HOST_ID)).toBeUndefined();
     expect(() => facade.subscribe(() => undefined)()).not.toThrow();
+    expect(facade.overview(TEST_HOST_ID)).toBeUndefined();
+    expect(facade.canRevealDataDirectory(TEST_HOST_ID)).toBe(false);
+  });
+
+  test('概览（需求 0288）：握手时报的版本、安全模式、数据目录、接口级别；没握手过是 undefined', () => {
+    const pluginApi = { host: { level: 1, minLevel: 1 }, page: { level: 2, minLevel: 1 } };
+    const shaken: HostConnectionInfo = {
+      ...connectionOf('offline'),
+      hostVersion: '1.0.0-beta',
+      safeMode: false,
+      dataDirectory: '/tmp/openatelier-test-home',
+      pluginApi,
+    };
+    const facade = hostsFacadeOf(() => singleHost(shaken), undefined);
+    expect(facade.overview(TEST_HOST_ID)).toEqual({
+      version: '1.0.0-beta',
+      isSafeMode: false,
+      dataDirectory: '/tmp/openatelier-test-home',
+      pluginApi,
+    });
+    const notYet = hostsFacadeOf(() => singleHost(connectionOf('connecting')), undefined);
+    expect(notYet.overview(TEST_HOST_ID)).toBeUndefined();
+  });
+
+  test('在访达里显示数据目录（需求 0288）：只有本机、而且在 Mac 客户端里；别的回 UNAVAILABLE、不调主进程', () => {
+    const reveal = vi.fn<() => void>();
+    const local = hostsFacadeOf(() => singleHost(connectionOf('online')), reveal);
+    expect(local.canRevealDataDirectory(TEST_HOST_ID)).toBe(true);
+    local.revealDataDirectory(TEST_HOST_ID);
+    expect(reveal).toHaveBeenCalledTimes(1);
+
+    const other = hostIdSchema.parse('h_其它');
+    expect(local.canRevealDataDirectory(other)).toBe(false);
+    expect(() => local.revealDataDirectory(other)).toThrow(
+      expect.objectContaining({ code: 'UNAVAILABLE' }),
+    );
+    const browser = hostsFacadeOf(() => singleHost(connectionOf('online')), undefined);
+    expect(browser.canRevealDataDirectory(TEST_HOST_ID)).toBe(false);
+    expect(() => browser.revealDataDirectory(TEST_HOST_ID)).toThrow(
+      expect.objectContaining({ code: 'UNAVAILABLE' }),
+    );
+    expect(reveal).toHaveBeenCalledTimes(1);
   });
 });
+
+// 只有本机一台，连接不变
+function singleHost(info: HostConnectionInfo) {
+  return {
+    local: () => info,
+    get: (hostId: HostId) => (hostId === info.hostId ? info : undefined),
+    subscribe: () => () => undefined,
+  };
+}
 
 const VIEW_WITH_RELEASE: AppUpdateView = {
   state: { phase: 'available', current: '1.0.0-beta' },

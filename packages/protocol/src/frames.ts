@@ -152,6 +152,8 @@ const welcomeFrameSchema = z.object({
   hostEpoch: z.string().min(1),
   /** 软件的完整版本号，比如 `0.4.0-beta`、`0.0.0-alpha+1a2b3c4d`。 */
   hostVersion: z.string(),
+  /** 这台 host 的数据目录（需求 0288）：给人看的，设置的「主机 › 概览」显示它。 */
+  dataDirectory: z.string(),
   role: z.enum(['window', 'shell']),
   services: serviceStatusesSchema,
   plugins: z.array(registryEntrySchema),
