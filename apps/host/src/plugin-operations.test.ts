@@ -849,6 +849,38 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
   );
 });
 
+// 演示卡现在是「已登记」；页面报这一代前端起好了以后，列表推来的那一份里它在用（需求 0298）
+async function expectActiveOncePageStarted({ client, watch }: MarketHost): Promise<void> {
+  await watch.until(() => (watch.plugin(CARD)?.activation === 'registered' ? true : undefined));
+  await callPlugins(client, 'reportPageStart', {
+    id: CARD,
+    version: V1,
+    generation: await generationOf(client, CARD),
+    outcome: 'started',
+  });
+  await watch.until(() => (watch.plugin(CARD)?.activation === 'active' ? true : undefined));
+}
+
+test(
+  '只有前端的插件：列表开着时页面报这一代起好了，列表推来的那一份里它从「已登记」变成在用；换一代以后要重新报（需求 0298）',
+  async () => {
+    const context = await marketHost([
+      { id: SERVICE, file: demos.service.v1 },
+      { id: CARD, file: demos.card.v1 },
+    ]);
+    const { client, watch } = context;
+    await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
+    await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
+    await expectActiveOncePageStarted(context);
+    // 重新加载换一代：前端要重新报，报之前又是「已登记」
+    await callPlugins(client, 'reload', { id: CARD });
+    await expectActiveOncePageStarted(context);
+    expect(watch.plugin(CARD)?.activation).toBe('active');
+    client.close();
+  },
+  TEST_TIMEOUT_MS,
+);
+
 test(
   'A12：卡出来以后卡上的插件变了（起不来被停用）：确认回 CONFLICT「情况变了」、卡撤掉、什么都没换',
   async () => {

@@ -345,7 +345,7 @@ interface PluginListParts {
     /** 以安全模式启动时这一类插件没起（需求 0267）。 */
     readonly isHeldBySafeMode: (kind: InstalledPlugin['kind']) => boolean;
     readonly capabilityOf: (id: PluginId) => CapabilityReport | undefined;
-    /** 注册表、加载前没核过的、运行中的问题变了。 */
+    /** 注册表、加载前没核过的、运行中的问题、只有前端的插件在不在用（需求 0298）变了。 */
     readonly onChange: (listener: () => void) => () => void;
   };
   readonly queue: OperationQueue;

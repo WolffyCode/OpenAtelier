@@ -348,6 +348,26 @@ describe('按需起（需求 0250）', () => {
     await expect(plugins.activate('alice.page-only')).resolves.toBeUndefined();
     await expect(plugins.activate('bob.unknown')).resolves.toBeUndefined();
   });
+
+  test('只有前端部分的：页面报这一代起好以前是「已登记」，报了以后在用，通知一次（需求 0298）', async () => {
+    const id = 'alice.page-only';
+    const candidate = await candidateOf(await scratch(), { id, hasPage: true });
+    const { plugins } = await startPlugins([candidate]);
+    expect(plugins.activationOf(id)).toBe('registered');
+    const changes = vi.fn<() => void>();
+    plugins.onActivityChange(changes);
+    const generation = plugins.registry().find((entry) => entry.id === id)?.generation ?? 0;
+    const report = {
+      id,
+      version: candidate.manifest.version,
+      generation,
+      outcome: 'started',
+    } as const;
+    await plugins.notePageStart(report, undefined);
+    await plugins.notePageStart(report, undefined);
+    expect(plugins.activationOf(id)).toBe('active');
+    expect(changes).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('共享模块（需求 0237、0242）', () => {

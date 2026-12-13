@@ -65,11 +65,15 @@ export function createPluginMarket(parts: PluginMarketParts): PluginMarket {
       isHeldBySafeMode: (kind) => plugins.isHeldBySafeMode(kind),
       capabilityOf: (id) => plugins.capabilityOf(id),
       onChange: (listener) => {
-        const stopRegistry = plugins.onRegistryChange(listener);
-        const stopProblems = plugins.onProblemsChange(listener);
+        const stops = [
+          plugins.onRegistryChange(listener),
+          plugins.onProblemsChange(listener),
+          plugins.onActivityChange(listener),
+        ];
         return () => {
-          stopRegistry();
-          stopProblems();
+          for (const stop of stops) {
+            stop();
+          }
         };
       },
     },

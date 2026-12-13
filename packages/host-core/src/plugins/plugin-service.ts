@@ -175,6 +175,7 @@ export class PluginService {
    */
   private runningProblemTable = new Map<PluginId, RunningProblem>();
   private readonly problemListeners = new Set<() => void>();
+  private readonly activityListeners = new Set<() => void>();
   private reported = '';
   private queue: Promise<void> = Promise.resolve();
   private isStopped = false;
@@ -218,6 +219,11 @@ export class PluginService {
       timers: parts.timers,
       logger: this.logger,
       isProvenByPage: (id) => this.rolePlugins().some((plugin) => plugin.id === id),
+      onPageStarted: () => {
+        for (const listener of this.activityListeners) {
+          listener();
+        }
+      },
     });
     this.uiGroups = new UiGroups({
       requiredRoles: parts.requiredRoles,
@@ -357,6 +363,12 @@ export class PluginService {
     return () => this.problemListeners.delete(listener);
   }
 
+  /** {@link activationOf} 因为页面报前端起好了而变了就调（需求 0298）；回取消的函数。 */
+  onActivityChange(listener: () => void): () => void {
+    this.activityListeners.add(listener);
+    return () => this.activityListeners.delete(listener);
+  }
+
   /** 撤掉一个插件（停用、卸载）：停掉在跑的、撤掉登记，注册表推一次。没登记的什么都不做。 */
   remove(id: PluginId): Promise<void> {
     return this.enqueue(() => this.withdraw(id));
@@ -393,8 +405,9 @@ export class PluginService {
     if (phase === 'starting') {
       return 'starting';
     }
-    const isPageOnlyActivated = installed.loader === undefined && this.activator.isActivated(id);
-    return isPageOnlyActivated ? 'active' : 'registered';
+    // 只有前端的：页面报过这一代起好了就在用（需求 0298）
+    const isPageOnlyActive = installed.loader === undefined && this.activator.isPageStarted(id);
+    return isPageOnlyActive ? 'active' : 'registered';
   }
 
   /** 页面要一个插件的后台部分（`activate`，设计第 4.2 节）：等它有了结果；没登记、没有后台部分的什么都不做。 */
