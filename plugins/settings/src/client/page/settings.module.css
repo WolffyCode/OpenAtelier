@@ -1,93 +1,68 @@
-/* 设置页（需求 0048）：一排固定的卡，放不下时横着滚。卡的框是内核组件宿主那一份（component-host/card-box.module.css） */
-.area {
-  overflow: hidden;
-}
-.deck {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  gap: 12px;
-  padding: 12px 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
-.deck::-webkit-scrollbar {
-  display: none;
-}
-.column,
-.navColumn {
-  position: relative;
-  flex: none;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-/* 最右边也留出间距：滚动区只算到最后一个元素的边上，不算容器的内边距 */
-.column:last-child::after {
-  content: '';
-  position: absolute;
-  left: 100%;
-  width: 12px;
-  height: 1px;
-}
-/* 第一张卡钉在左边，别的卡从它底下滚过去；底下垫一块跟设置面板一样的底色（需求 0219：设置浮在面板里，不再是整页画布色），
-   缝里不露出别的卡，也不在面板里多出一层整页的底 */
-.navColumn {
-  position: sticky;
-  left: 12px;
-  margin-left: 12px;
-  z-index: 5;
-}
-.navColumn::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -12px -6px -12px -12px;
-  background: var(--oa-island);
-}
-.navColumn[data-covering='true']::after {
-  content: '';
-  position: absolute;
-  top: -12px;
-  bottom: -12px;
-  right: -20px;
-  width: 14px;
-  background: linear-gradient(to right, var(--oa-shade), transparent);
-  pointer-events: none;
-}
-/* 进场动画放在卡上不放在列上：列一动，能滚多远就算少了，新卡滚不到底 */
-.card {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  outline: none;
-  animation: cardIn 0.2s var(--oa-ease);
-}
-@keyframes cardIn {
-  from {
-    opacity: 0;
-    translate: -10px 0;
-  }
-}
-.navCard {
+/* 设置（需求 0270，设置稿第 3 节）：左栏 220 的树，右边顶上目录条、下面一次一层。只做深色，颜色全走外观令牌 */
+.settings {
   flex: 1;
   min-height: 0;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+}
+@media (max-width: 759px), (max-height: 559px) {
+  .settings {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+  .navTitle,
+  .groupTitle,
+  .hostLine,
+  .laterItem,
+  .emptyGroup,
+  .search,
+  .chevron,
+  .chevronSpace,
+  .navRow[data-level='subpage'] {
+    display: none;
+  }
+}
+
+/* 左栏：底色比内容暗一档，右边一条线 */
+.nav {
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  background: var(--oa-island);
-  border: 1px solid var(--oa-card-border);
-  border-radius: 9px;
+  background: var(--oa-chrome);
+  border-right: 1px solid var(--oa-wash-2);
+}
+.backToCanvas,
+.navItem,
+.groupTitle,
+.subpageRow,
+.crumb {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.backToCanvas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 10px 8px 0;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--oa-fg-muted);
+}
+.backToCanvas:hover {
+  background: var(--oa-wash-2);
+  color: var(--oa-fg);
 }
 .search {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: calc(var(--oa-row) + 6px);
-  margin: 8px 8px 0;
+  height: 32px;
+  margin: 8px 8px 4px;
   padding: 0 6px 0 10px;
   border-radius: 8px;
   background: var(--oa-wash-2);
@@ -113,79 +88,114 @@
   width: 20px;
   height: 20px;
 }
-.tabs {
+.tree {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 2px 8px 8px;
+  padding: 0 8px 10px;
+}
+.navGroup {
+  padding-top: 8px;
 }
 .groupTitle {
-  margin: 0;
-  padding: 12px 8px 4px;
+  display: block;
+  width: 100%;
+  padding: 6px 8px 4px;
+  border-radius: 6px;
   font-size: var(--oa-text-sm);
-  font-weight: 400;
   color: var(--oa-fg-xmuted);
+}
+.groupTitle:hover,
+.groupTitle[aria-current='page'] {
+  color: var(--oa-fg);
+}
+.hostLine,
+.laterItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin: 0;
+  padding: 0 8px 0 24px;
+  color: var(--oa-fg-muted);
+}
+.laterItem {
+  opacity: 0.55;
+}
+.laterTag {
+  font-size: var(--oa-text-xs);
+  color: var(--oa-fg-xmuted);
+}
+.hostDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--oa-success);
 }
 .emptyGroup {
   margin: 0;
-  padding: 4px 8px;
+  padding: 4px 8px 4px 24px;
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-xmuted);
 }
-.tab {
-  width: 100%;
-  height: calc(var(--oa-row) + 4px);
+.navRow {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 0 9px 0 7px;
-  margin-bottom: 1px;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
 }
-.tab:hover {
+.chevron,
+.chevronSpace {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.navItem {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--oa-fg-muted);
+  white-space: nowrap;
+}
+.navRow[data-level='subpage'] .navItem {
+  height: 28px;
+  margin-left: 23px;
+  font-size: var(--oa-text-sm);
+}
+.navItem:hover {
   background: var(--oa-wash-2);
 }
-.tab[aria-current='true'] {
+.navItem[aria-current='page'] {
   background: var(--oa-current-item);
+  color: var(--oa-fg);
 }
-.tab[data-dimmed='true'] {
-  opacity: 0.36;
+.navItem[data-ancestor='true'] {
+  color: var(--oa-fg);
 }
-.tab:focus-visible {
+.navItem[data-dimmed='true'] {
+  opacity: 0.4;
+}
+.navItem:focus-visible,
+.groupTitle:focus-visible,
+.subpageRow:focus-visible,
+.crumb:focus-visible {
+  outline: 2px solid var(--oa-ring);
   outline-offset: -2px;
 }
-.tabTile {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  border-radius: 5px;
-  color: var(--oa-on-tile);
-  /* 底色是页签自己的颜色（行内样式），上面叠一层由亮到暗的渐变，跟顶栏的小方块一个样 */
-  background-image: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--oa-on-tile) 10%, transparent),
-    transparent 55%,
-    color-mix(in srgb, var(--oa-tile-shadow) 16%, transparent)
-  );
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-on-tile) 13%, transparent);
-}
-.tabTitle {
+.navTitle {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .hitCount {
   font-size: var(--oa-text-sm);
   color: var(--oa-fg-muted);
-  font-variant-numeric: tabular-nums;
 }
-/* 页签内容给的角标（需求 0235）：数字是蓝底小签，出问题是红点 */
 .countBadge {
   min-width: 18px;
   padding: 0 5px;
@@ -193,92 +203,244 @@
   background: var(--oa-info);
   color: var(--oa-on-accent);
   font-size: var(--oa-text-xs);
-  line-height: 18px;
   text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 .alertBadge {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin-right: 4px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--oa-danger);
 }
-.nothing {
+
+/* 右边：目录条 54 高、不跟内容滚；下面一次一层 */
+.main {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--oa-island);
+}
+.breadcrumb {
+  flex: none;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--oa-wash-2);
+}
+.crumbs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  height: 100%;
   margin: 0;
-  padding: 70px 18px;
-  text-align: center;
+  padding: 0;
+  list-style: none;
+  font-size: var(--oa-text-base);
+}
+.crumbs li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.crumbs li + li::before {
+  content: '›';
+  padding: 0 4px;
+  color: var(--oa-fg-xmuted);
+}
+.crumb,
+.currentCrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 7px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.crumb {
   color: var(--oa-fg-muted);
 }
-.card mark {
-  background: color-mix(in srgb, var(--oa-card-yellow) 38%, transparent);
-  color: inherit;
-  border-radius: 2px;
+.crumb:hover {
+  background: var(--oa-wash-2);
+  color: var(--oa-fg);
 }
-/* 搜索结果那张表：名字是能点的按钮，在哪写得淡一点（需求 0081） */
+.currentCrumb {
+  color: var(--oa-fg);
+  font-weight: 600;
+}
+.followsTag {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: var(--oa-wash-2);
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-xs);
+}
+.layers {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+/* 上面几层挂着、藏起来：不销毁，滚动位置、填了一半的字都在 */
+.layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+.layer[data-hidden='true'] {
+  visibility: hidden;
+}
+.layer[data-swipe-ready='true'] {
+  opacity: 0.85;
+}
+.layerContents {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* 往下开的层只有一份内容：照外框画，铺满这一层、它自己滚 */
+.content {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+}
+/* 一页的第一层按内容长高（需求 0270 一审 S1）：页自己的内容、插进来的节、子页那几行竖着排，整层一起滚 */
+.layer[data-fit='content'] {
+  overflow-y: auto;
+}
+.layer[data-fit='content'] .layerContents,
+.layer[data-fit='content'] .content {
+  flex: none;
+}
+/* 竖着排，卡框横向照旧撑满这一层的宽 */
+.layer[data-fit='content'] .content {
+  flex-direction: column;
+}
+.content + .content {
+  border-top: 1px solid var(--oa-wash-2);
+}
+.layerScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 24px;
+}
+.subpageRows {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-width: 680px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 8px 24px 16px;
+}
+.subpageRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+}
+.subpageRow > span {
+  flex: 1;
+}
+.subpageRow:hover {
+  background: var(--oa-wash-2);
+}
+[data-flash] {
+  animation: rowFlash 1.4s var(--oa-ease);
+}
+@keyframes rowFlash {
+  from {
+    background: var(--oa-current-item);
+  }
+}
+.overview {
+  max-width: 728px;
+  width: 100%;
+  margin: 0 auto;
+}
+.overviewText {
+  margin: 0 0 12px;
+  padding: 0 12px;
+  color: var(--oa-fg-muted);
+}
+.withdrawn {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--oa-wash-2);
+  color: var(--oa-warning-soft-fg);
+}
+.emptyOverview {
+  margin: 0 12px 12px;
+  padding: 24px;
+  border: 1px dashed var(--oa-wash-2);
+  border-radius: 10px;
+  text-align: center;
+}
+.placeholder {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+}
+.placeholderTitle {
+  margin: 0;
+  font-weight: 600;
+}
+.placeholderDetail {
+  margin: 0;
+  max-width: 420px;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+}
+
+/* 搜索结果 */
+.nothing {
+  margin: 0;
+  padding: 24px 12px;
+  color: var(--oa-fg-muted);
+}
+.layerScroll mark {
+  background: var(--oa-match);
+  color: inherit;
+}
 .hit {
-  padding: 0;
-  border: none;
+  border: 0;
   background: none;
   color: var(--oa-fg);
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
 .hit:focus-visible {
-  outline-offset: 2px;
+  outline: 2px solid var(--oa-ring);
 }
 .hitPlace {
   color: var(--oa-fg-muted);
 }
-
-/* 设置那一排卡的横向缩略图（需求 0048）：每张卡按页签的颜色画，这一屏是一块亮的玻璃框 */
-.minimap {
-  position: relative;
-  flex: none;
-  width: 180px;
-  height: 18px;
-  border-radius: 5px;
-  background: var(--oa-shade);
-  box-shadow: inset 0 0 0 1px var(--oa-wash-2);
-  cursor: pointer;
-  overflow: hidden;
-  touch-action: none;
-}
-/* 每张卡按它的颜色画（需求 0013），半透明；选中的那张不透明、带一圈白边，滚远了也知道它在哪 */
-.minimapBlock {
-  position: absolute;
-  border-radius: 2px;
-  opacity: 0.72;
-}
-.minimapBlock[data-focused='true'] {
-  opacity: 1;
-  z-index: 1;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--oa-fg) 85%, transparent);
-}
-/* 这一屏的范围：一块亮的玻璃框，不用绿色，绿色只留给要你注意的东西 */
-.minimapFrame {
-  position: absolute;
-  z-index: 2;
-  top: 1px;
-  bottom: 1px;
-  border-radius: 4px;
-  background: var(--oa-wash-2);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--oa-fg) 55%, transparent);
-  pointer-events: none;
-}
-.minimap:hover .minimapFrame {
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--oa-fg) 85%, transparent);
-}
-/* 底部状态栏（需求 0048）：缩略图和卡数靠右排 */
-.status {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
-  padding: 0 6px;
-  white-space: nowrap;
-  color: var(--oa-fg-muted);
-  font-size: var(--oa-text-sm);
-  font-variant-numeric: tabular-nums;
+@media (prefers-reduced-motion: reduce) {
+  [data-flash] {
+    animation-duration: 0.14s;
+  }
 }

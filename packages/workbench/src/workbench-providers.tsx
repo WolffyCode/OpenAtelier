@@ -1,12 +1,14 @@
 import {
   appearanceFacadeOf,
   clientConfigFacadeOf,
+  hostsFacadeOf,
   pluginMarketProviderOf,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import {
   appearanceContract,
   clientConfigContract,
+  hostsContract,
   pluginMarketContract,
   safeModeContract,
   type PlatformCapabilities,
@@ -110,7 +112,10 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   shellServices.provide(windowContract, windowServiceOf());
   shellServices.provide(
     pluginMarketContract,
-    pluginMarketProviderOf(() => runtime.pluginMarket()),
+    pluginMarketProviderOf({
+      market: () => runtime.pluginMarket(),
+      pluginTable: runtime.pluginTable,
+    }),
   );
   shellServices.provide(
     appearanceContract,
@@ -119,6 +124,10 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   shellServices.provide(
     clientConfigContract,
     clientConfigFacadeOf(() => runtime.config()),
+  );
+  shellServices.provide(
+    hostsContract,
+    hostsFacadeOf(() => runtime.hosts()),
   );
   registerShellCommands(runtime);
   const island = createIslandStore(

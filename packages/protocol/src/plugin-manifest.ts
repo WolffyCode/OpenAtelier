@@ -17,6 +17,11 @@ import {
   uiRoleSchema,
 } from './plugin-kinds.ts';
 import { appChangeSchema } from './release-index.ts';
+import {
+  settingsContributionProblems,
+  settingsContributionSchema,
+  type SettingsContribution,
+} from './settings-contribution.ts';
 
 /**
  * 插件清单第 2 版（需求 0238）：作者写的源清单 `plugin.json`，和打包时从它算出来、放进插件包的产物清单。两份都是线上数据
@@ -42,7 +47,7 @@ export type MarketCategory = (typeof MARKET_CATEGORIES)[number];
 export const MAX_MARKET_CATEGORIES = 2;
 
 /** 源清单里出现就报错的保留字段：以后要用，现在不许写。`x-` 开头的自定义字段放过。 */
-export const RESERVED_SOURCE_FIELDS = ['dependencies', 'permissions', 'settingsTabs'] as const;
+export const RESERVED_SOURCE_FIELDS = ['dependencies', 'permissions'] as const;
 
 /** 自定义字段的前缀：源清单里 `x-` 开头的字段谁都不读，也不报。 */
 export const CUSTOM_FIELD_PREFIX = 'x-';
@@ -267,6 +272,8 @@ const sourceManifestShape = {
       commands: z.array(commandEntrySchema).optional(),
       themes: z.array(themeEntrySchema).optional(),
       extensions: z.record(extensionPointNameSchema, z.array(extensionEntrySchema)).optional(),
+      /** 往设置里挂的页、子页、节（需求 0270）：单独一栏，不算往口子里插的条目，设置读它时不叫醒插件。 */
+      settingsTabs: z.array(settingsContributionSchema).optional(),
     })
     .optional(),
   /** 作者自己写的触发条件：{@link STARTUP_FINISHED_CONDITION}、`schedule:<秒>`（骨架只认格式）。 */
@@ -285,6 +292,7 @@ interface ManifestNames {
   readonly services: readonly { readonly name: string; readonly side: 'page' | 'host' }[];
   readonly extensionPoints: readonly { readonly name: string }[];
   readonly components: readonly { readonly type: string }[];
+  readonly settingsTabs: readonly SettingsContribution[];
 }
 
 /**
@@ -317,6 +325,11 @@ function checkPageSideRules(manifest: ManifestNames, context: z.RefinementCtx): 
   }
 }
 
+// 挂到设置的哪几页开放，归设置、在它注册时核；清单这一层先把第三方挂到别人名下、进系统组这类早报出来（需求 0270）
+function isOpenPageCheckedBySettings(): boolean {
+  return true;
+}
+
 /**
  * 源清单、产物清单共用的规矩（需求 0238）：id 不是保留的；`kind: system` 的 id 以我们的前缀开头；提供的服务、开的口子、
  * 组件都在自己名下；保留字段没写（loose 对象留着原始的键，才看得到）。
@@ -337,6 +350,17 @@ function checkManifestRules(
     });
   }
   checkPageSideRules(manifest, context);
+  for (const problem of settingsContributionProblems(
+    manifest,
+    manifest.settingsTabs,
+    isOpenPageCheckedBySettings,
+  )) {
+    context.addIssue({
+      code: 'custom',
+      path: ['contributes', 'settingsTabs'],
+      message: problem.message,
+    });
+  }
   const ownedNames = [
     ...manifest.services.map((service) => service.name),
     ...manifest.extensionPoints.map((point) => point.name),
@@ -376,6 +400,7 @@ export const sourceManifestSchema = z
         services: manifest.provides?.services ?? [],
         extensionPoints: manifest.provides?.extensionPoints ?? [],
         components: manifest.contributes?.components ?? [],
+        settingsTabs: manifest.contributes?.settingsTabs ?? [],
       },
       context,
     );
@@ -436,6 +461,7 @@ export const registrationsSchema = z.object({
   extensions: z.record(extensionPointNameSchema, z.array(extensionEntrySchema)),
   commands: z.array(commandEntrySchema),
   themes: z.array(themeEntrySchema),
+  settingsTabs: z.array(settingsContributionSchema),
 });
 
 /** 静态登记，见 {@link registrationsSchema}。 */
@@ -552,6 +578,7 @@ export const productManifestSchema = z
           ...manifest.registrations.components,
           ...(manifest.contributes?.components ?? []),
         ],
+        settingsTabs: manifest.registrations.settingsTabs,
       },
       context,
     );

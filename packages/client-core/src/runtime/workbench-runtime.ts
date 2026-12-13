@@ -15,6 +15,7 @@ import type {
   CanvasId,
   CardId,
   ComponentRelease,
+  HostConnections,
   MountedComponent,
   StartupCanvas,
   TabId,
@@ -404,6 +405,11 @@ export class WorkbenchRuntime {
    */
   pluginMarket(): PluginMarketService | undefined {
     return this.context.get('pluginMarket');
+  }
+
+  /** 页面的主机连接 `ctx.hosts`：主机门面按它转（需求 0270）；只测外壳的上下文里没有。 */
+  hosts(): HostConnections | undefined {
+    return this.context.get('hosts');
   }
 
   /** 外观 `ctx.appearance`（需求 0103）：页面入口在画出界面之前放上；只测外壳的上下文里没有（需求 0283 外观门面按它转）。 */

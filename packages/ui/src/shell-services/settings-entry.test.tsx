@@ -34,9 +34,7 @@ function switchableEntry() {
     close: () => undefined,
     badge: () => unlessOnline(() => badge),
     subscribeBadge: subscribe,
-    openPlugins: () => Promise.resolve(),
-    openPluginDetail: () => Promise.resolve(),
-    installPlugin: () => Promise.resolve(),
+    open: () => Promise.resolve(),
     reportAnchor: () => undefined,
     status: () => status,
     onStatus: (listener) => {

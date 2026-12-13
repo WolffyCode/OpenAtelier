@@ -65,7 +65,7 @@ describe('一处的全部快捷键', () => {
     });
   });
 
-  test('打开到某一条：那一条亮一下，同一条再来一次再亮；改键在表里展开，不往右开卡（需求 0081）', async () => {
+  test('打开到某一条：那一条亮一下，同一条再来一次再亮；改键在表里展开，不往下开一层（需求 0081）', async () => {
     const { model, requests } = await setupGroup('shell');
     const hints = { row: 'shell:closeTab' };
     await model.dispatch('reveal', { target: { owner: 'shell' }, hints });

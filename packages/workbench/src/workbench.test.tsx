@@ -157,7 +157,7 @@ describe('整个工作台', () => {
     host.listPlugins([{ id: SYSTEM_PLUGIN, name: '设置', state: 'running', kind: 'system' }]);
     await expect.element(area).toMatchTextContent(NO_PLUGINS_HINT);
     await userEvent.click(area.getByRole('button', { name: '去装插件' }));
-    expect(settings.requests).toEqual(['openPlugins']);
+    expect(settings.requests).toEqual([{ to: 'plugins' }]);
     host.listPlugins([{ id: 'tester.stopped', name: '停着的', state: 'disabled' }]);
     await expect.element(area).toMatchTextContent('画布上还没有卡片：在空白处点右键新增');
   });

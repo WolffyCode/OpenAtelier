@@ -21,7 +21,7 @@ export function GoInstallPluginsButton(): ReactNode {
     <Button
       onClick={() => {
         void withSettingsOrSafeMode(settings, safeMode, (entry) => {
-          entry.openPlugins().catch(reportFailure);
+          entry.open({ to: 'plugins' }).catch(reportFailure);
         });
       }}
     >

@@ -23,7 +23,6 @@ export const TEST_TIMEOUT_MS = 240_000;
 export const V1 = '0.1.0-beta';
 export const V2 = '0.2.0-beta';
 export const DEMO_CARD = 'openatelier.demo-card';
-const DEMO_CARD_PAGE_FILE = new RegExp(`/plugins/${DEMO_CARD}/[^/]+/~\\d+/page\\.js`);
 export const SERVICE_V1: PlacedPluginRequest = {
   source: PLUGIN_SOURCES.demoService,
   version: V1,
@@ -42,7 +41,6 @@ export const SERVICE_V2: PlacedPluginRequest = {
 };
 export const CARD_V2: PlacedPluginRequest = { ...CARD_V1, version: V2, overlay: DEMO_CARD_V2 };
 export const AT = { x: 200, y: 200 };
-const SCRIPT_RESOURCE = 'script';
 
 /** {@link withDemoHost} 的选项：从哪个假市场拉总清单、数据目录放哪（不给就建一个临时的）。 */
 interface DemoHostOptions {
@@ -131,18 +129,6 @@ export async function withDemoMarket(
     await market?.close();
     await rm(packages, { recursive: true, force: true });
   }
-}
-
-/** 数这个窗口 import 了几次演示卡的前端部分（加载器先 fetch 一次看取不取得到，那一次不算）。 */
-export function recordDemoCardPageFiles(page: Page): () => number {
-  let count = 0;
-  page.on('request', (request) => {
-    const isImport = request.resourceType() === SCRIPT_RESOURCE;
-    if (isImport && DEMO_CARD_PAGE_FILE.test(request.url())) {
-      count += 1;
-    }
-  });
-  return () => count;
 }
 
 /** 右键新增一张空白卡，在宫格里选这种卡片，等模型建好，回卡的 id。 */

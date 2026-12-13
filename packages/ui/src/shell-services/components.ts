@@ -8,6 +8,7 @@ import {
   type TabId,
 } from '@openatelier/sdk';
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
+import type { ContentFit } from '../content-fit.ts';
 import type { ContentSize } from '../web-view.ts';
 
 /** 挂内容的一方交给 {@link ComponentsApi.render} 的：内容放在哪儿、现在什么情况。 */
@@ -17,6 +18,8 @@ export interface ContentSituation {
   readonly isFocused: boolean;
   /** 只读时视图把输入框禁掉。 */
   readonly isReadOnly: boolean;
+  /** 照外框画还是按内容长高（需求 0270），见 {@link ContentFit}；不写是 `frame`。 */
+  readonly fit?: ContentFit;
 }
 
 /** 建好了的一份内容：它的组件和模型。 */

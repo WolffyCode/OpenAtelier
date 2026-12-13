@@ -1,4 +1,4 @@
-// 设置「外观」页签（需求 0104）：在页签里改的真的存进 appearance.json、整页马上跟着变；手改文件页签跟着变。
+// 设置「外观」页（需求 0104、0270）：在页里改的真的存进 appearance.json、整页马上跟着变；手改文件页上跟着变。
 // 接真 host 进程，数据目录是临时的
 import { expect, test } from '@openatelier/testkit/e2e';
 import type { Locator, Page } from '@playwright/test';
@@ -23,16 +23,16 @@ test.beforeEach(({ testHost }) => {
   host = testHost;
 });
 
-/** 接上 host、打开设置的「外观」页签，返回那张卡。 */
+/** 接上 host、打开设置的「外观」页，返回露着的那一层。 */
 async function openAppearance(page: Page): Promise<{ settings: SettingsUnderTest; tab: Locator }> {
   const settings = await openConnectedSettings(page, host);
-  await settings.selectTab('外观');
-  const tab = settings.card('外观');
+  await settings.openPage('外观');
+  const tab = settings.layer('外观');
   await expect(tab).toBeVisible();
   return { settings, tab };
 }
 
-/** 外观页签里的一行，按它写出的配置名找。 */
+/** 外观页里的一行，按它写出的配置名找。 */
 function rowOf(tab: Locator, item: string): Locator {
   const configKey = tab.page().getByText(`appearance.${item}`, { exact: true });
   return tab.locator('[data-settings-row]').filter({ has: configKey });
@@ -67,7 +67,7 @@ function rootToken(page: Page, name: string): Promise<string> {
   );
 }
 
-/** 浅色在页签里点不了（需求 0157），要浅色就往配置文件里写。 */
+/** 浅色在页里点不了（需求 0157），要浅色就往配置文件里写。 */
 async function useLightTheme(page: Page): Promise<void> {
   await writeConfigFile(host, 'appearance', JSON.stringify({ theme: LIGHT_THEME_ID }));
   await expect.poll(() => bodyBackground(page), FILE_CHANGE_WAIT).toBe(LIGHT_CHROME);
@@ -138,7 +138,7 @@ test('在下拉框和缩略图上按方向键、Esc：归它们自己，设置�
   await page.keyboard.press('Escape');
   await expect(codeFont).toHaveValue('');
   await expect(codeFont).toBeFocused();
-  await expect(settings.tab('外观')).toHaveAttribute('aria-current', 'true');
+  await expect(settings.navItem('外观')).toHaveAttribute('aria-current', 'page');
 
   const dark = tab.getByRole('radio', { name: /^深色/ });
   await settings.workbench.focusWithoutScrolling(dark);
@@ -167,7 +167,7 @@ test('浅色下字体下拉框：弹层是浅色的菜单底，键盘高亮那�
   });
 });
 
-test('手改 appearance.json：页签跟着变；写错的顶上说出文件和第几行，那一项先用默认', async ({
+test('手改 appearance.json：页上跟着变；写错的顶上说出文件和第几行，那一项先用默认', async ({
   page,
 }) => {
   const { tab } = await openAppearance(page);
@@ -191,15 +191,15 @@ test('手改 appearance.json：页签跟着变；写错的顶上说出文件和�
   await expect(tab.getByRole('textbox', { name: '界面字号' })).toHaveValue('14');
 });
 
-test('搜「内容字号」：右边写着现在的值；回车跳到外观页签那一行', async ({ page }) => {
+test('搜「内容字号」：右边写着现在的值；回车跳到外观页那一行', async ({ page }) => {
   const { settings } = await openAppearance(page);
-  await settings.selectTab('通用');
+  await settings.openPage('通用');
   await settings.workbench.focusWithoutScrolling(settings.searchBox);
   await page.keyboard.type('内容字号');
-  const results = settings.card('搜索结果').getByRole('row').filter({ hasText: '内容字号' });
+  const results = settings.results.getByRole('row').filter({ hasText: '内容字号' });
   await expect(results).toContainText('外观 › 字体');
   await expect(results).toContainText('14px');
   await page.keyboard.press('Enter');
-  await expect(settings.tab('外观')).toHaveAttribute('aria-current', 'true');
-  await expect(settings.card('外观').getByRole('textbox', { name: '内容字号' })).toBeInViewport();
+  await expect(settings.navItem('外观')).toHaveAttribute('aria-current', 'page');
+  await expect(settings.layer('外观').getByRole('textbox', { name: '内容字号' })).toBeInViewport();
 });

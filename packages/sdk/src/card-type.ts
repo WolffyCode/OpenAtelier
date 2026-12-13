@@ -42,7 +42,7 @@ export interface CardTypeDefinition {
  * 检查颜色。卡片类型和设置页签用同一组。
  * @throws 不在 {@link CARD_COLORS} 里时，错误信息里带上用在哪（`usage`）
  */
-export function assertCardColor(color: CardColor, usage: string): void {
+function assertCardColor(color: CardColor, usage: string): void {
   // 插件不一定用 TypeScript 写，类型挡不住任意字符串，这里再查一遍
   const isKnownColor: boolean = CARD_COLORS.some((each) => each === color);
   if (!isKnownColor) {

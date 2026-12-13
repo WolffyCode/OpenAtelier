@@ -2,9 +2,9 @@ import {
   SYSTEM_THEME,
   type AppearanceValues,
   type DisplayText,
-  type SettingsSearchItem,
   type AppearanceApi,
 } from '@openatelier/sdk';
+import type { SettingsSearchItem } from '../registry/settings-definitions.ts';
 import { messages } from '../messages.ts';
 import type { FontSizeItem } from './appearance.ts';
 

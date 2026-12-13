@@ -193,7 +193,7 @@ export function SettingsPanel(props: {
       onScrim={setScrim}
       onBox={setPanel}
     >
-      <SettingsPage areaClassName={styles.settingsArea} statusClassName={styles.settingsStatus} />
+      <SettingsPage />
     </OverlayFrame>
   );
 }

@@ -45,11 +45,11 @@ function isSamePage(page: Page): Promise<boolean> {
 async function openPluginDetail(page: Page, name: string): Promise<Locator> {
   const settings = new SettingsUnderTest(page);
   await settings.gearButton.click(WITHOUT_SCROLLING);
-  await settings.selectTab('插件');
-  const card = settings.card('插件').getByRole('button', { name, exact: true });
+  await settings.openPage('界面插件');
+  const card = settings.layer('界面插件').getByRole('button', { name, exact: true });
   await card.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   await card.click(WITHOUT_SCROLLING);
-  return settings.card(name);
+  return settings.layer(name);
 }
 
 test('V16、V8：在设置里把画布退回上一个版本：确认卡写明会重新载入界面，这个窗口重载一次换上旧版；另一个窗口只出提示', async ({

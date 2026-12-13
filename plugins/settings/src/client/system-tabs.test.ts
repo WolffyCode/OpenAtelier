@@ -3,30 +3,30 @@ import '@openatelier/ui/theme.css';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { REAL_SETTINGS, renderSettingsWith } from './page/settings-testing.tsx';
-import { SYSTEM_SETTINGS_TABS } from './system-tabs.ts';
+import { SETTINGS_PAGES } from './registry/settings-definitions.ts';
 
-describe('设置的系统页签（需求 0235）', () => {
-  test('四个系统页签按顺序登记好，不靠任何别的插件；工作台没记错误', async () => {
+describe('设置自己的页（需求 0235、0270）', () => {
+  test('系统组「通用」「外观」「快捷键」、主机组「界面插件」按顺序登记好，不靠任何别的插件；工作台没记错误', async () => {
     const { settings, testPage } = await renderSettingsWith(REAL_SETTINGS);
-    expect(settings.tabs.list().map((tab) => tab.id)).toEqual([
-      SYSTEM_SETTINGS_TABS.general,
-      SYSTEM_SETTINGS_TABS.appearance,
-      SYSTEM_SETTINGS_TABS.shortcuts,
-      SYSTEM_SETTINGS_TABS.plugins,
+    expect(settings.registry.pages('system').map(({ id }) => id)).toEqual([
+      SETTINGS_PAGES.general,
+      SETTINGS_PAGES.appearance,
+      SETTINGS_PAGES.shortcuts,
     ]);
+    expect(settings.registry.pages('host').map(({ id }) => id)).toEqual([SETTINGS_PAGES.plugins]);
     expect(testPage.errors()).toEqual([]);
   });
 
-  test('⌘, 打开，左栏是「通用」「外观」「快捷键」「插件」', async () => {
+  test('⌘, 打开，左栏是三组：系统「通用」「外观」「快捷键」，主机「界面插件」', async () => {
     await renderSettingsWith(REAL_SETTINGS);
     await userEvent.keyboard('{Meta>},{/Meta}');
-    const nav = page.getByRole('navigation', { name: '设置页签' });
+    const nav = page.getByRole('navigation', { name: '设置的目录' });
     await expect.element(nav).toBeVisible();
     expect(
       nav
         .getByRole('button')
         .elements()
         .map((tab) => tab.textContent),
-    ).toEqual(['通用', '外观', '快捷键', '插件']);
+    ).toEqual(['系统', '通用', '外观', '快捷键', '组件', '主机', '界面插件']);
   });
 });

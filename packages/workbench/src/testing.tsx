@@ -19,6 +19,7 @@ import {
   defineModel,
   GRID_ROWS,
   settingsEntryContract,
+  type SettingsEntryDestination,
   z,
   type CanvasId,
   type CardId,
@@ -325,8 +326,8 @@ export function clientPointOf(point: WorldPoint, camera: Camera = HOME_CAMERA): 
 export interface TestSettings {
   toggle(): void;
   isOpen(): boolean;
-  /** 壳子经设置入口发来的打开请求，按先后：`openPlugins`、`openPluginDetail <id>`、`installPlugin <id>`。 */
-  readonly requests: readonly string[];
+  /** 壳子经设置入口发来的打开请求，按先后。 */
+  readonly requests: readonly SettingsEntryDestination[];
   /** 浮岛最近一次报的齿轮框；还没报过是 `null`。 */
   anchor(): PixelRect | null;
 }
@@ -345,7 +346,7 @@ const FULL_WINDOW = { position: 'fixed', inset: 0 } as const;
  */
 export function provideTestSettings(runtime: WorkbenchRuntime): TestSettings {
   const changes = createChangeNotifier();
-  const requests: string[] = [];
+  const requests: SettingsEntryDestination[] = [];
   let anchor: PixelRect | null = null;
   let unmountPanel: (() => void) | undefined;
   const setOpen = (isOpen: boolean): void => {
@@ -362,10 +363,6 @@ export function provideTestSettings(runtime: WorkbenchRuntime): TestSettings {
     }
     changes.notify();
   };
-  const openFromElsewhere = (request: string): Promise<void> => {
-    requests.push(request);
-    return Promise.resolve();
-  };
   runtime.shellServices.provide(settingsEntryContract, {
     isOpen: () => unmountPanel !== undefined,
     subscribe: (listener) => changes.subscribe(listener),
@@ -373,9 +370,10 @@ export function provideTestSettings(runtime: WorkbenchRuntime): TestSettings {
     close: () => setOpen(false),
     badge: () => null,
     subscribeBadge: () => () => undefined,
-    openPlugins: () => openFromElsewhere('openPlugins'),
-    openPluginDetail: (pluginId) => openFromElsewhere(`openPluginDetail ${pluginId}`),
-    installPlugin: (pluginId) => openFromElsewhere(`installPlugin ${pluginId}`),
+    open: (destination) => {
+      requests.push(destination);
+      return Promise.resolve();
+    },
     reportAnchor: (box) => {
       anchor = box;
     },

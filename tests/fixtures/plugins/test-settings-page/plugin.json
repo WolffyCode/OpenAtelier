@@ -1,0 +1,71 @@
+{
+  "formatVersion": 2,
+  "id": "alice.test-settings-page",
+  "name": {
+    "zh-CN": "设置页夹具",
+    "en": "Settings page fixture"
+  },
+  "description": {
+    "zh-CN": "个人插件夹具：往设置的组件组开一页（带一个子页、两节）、往主机组开一页，清单里写搜索项；只在测试里打包",
+    "en": "Personal plugin fixture: a page in the components group of settings (with a subpage and two sections) and a page in the host group, with search items in the manifest; packed only in tests"
+  },
+  "icon": "sliders",
+  "categories": ["dev"],
+  "license": "Apache-2.0",
+  "contributes": {
+    "components": [
+      { "type": "alice.test-settings-page/notes" },
+      { "type": "alice.test-settings-page/sync" },
+      { "type": "alice.test-settings-page/first-section" },
+      { "type": "alice.test-settings-page/second-section" },
+      { "type": "alice.test-settings-page/host" }
+    ],
+    "settingsTabs": [
+      {
+        "id": "alice.test-settings-page/notes",
+        "place": { "kind": "page", "group": "components" },
+        "follows": "device",
+        "title": { "zh-CN": "夹具笔记", "en": "Fixture notes" },
+        "icon": "file",
+        "content": "alice.test-settings-page/notes",
+        "search": [
+          {
+            "id": "font",
+            "title": { "zh-CN": "夹具笔记字号", "en": "Fixture note font size" },
+            "keywords": [{ "zh-CN": "字体大小", "en": "type size" }]
+          }
+        ]
+      },
+      {
+        "id": "alice.test-settings-page/sync",
+        "place": { "kind": "subpage", "parent": "alice.test-settings-page/notes" },
+        "title": { "zh-CN": "夹具同步", "en": "Fixture sync" },
+        "content": "alice.test-settings-page/sync"
+      },
+      {
+        "id": "alice.test-settings-page/second-section",
+        "place": { "kind": "section", "page": "alice.test-settings-page/notes" },
+        "order": 20,
+        "title": { "zh-CN": "夹具第二节", "en": "Fixture second section" },
+        "content": "alice.test-settings-page/second-section"
+      },
+      {
+        "id": "alice.test-settings-page/first-section",
+        "place": { "kind": "section", "page": "alice.test-settings-page/notes" },
+        "order": 10,
+        "title": { "zh-CN": "夹具第一节", "en": "Fixture first section" },
+        "content": "alice.test-settings-page/first-section"
+      },
+      {
+        "id": "alice.test-settings-page/host",
+        "place": { "kind": "page", "group": "host" },
+        "title": { "zh-CN": "夹具主机页", "en": "Fixture host page" },
+        "icon": "server",
+        "content": "alice.test-settings-page/host",
+        "search": [
+          { "id": "host-id", "title": { "zh-CN": "夹具主机编号", "en": "Fixture host id" } }
+        ]
+      }
+    ]
+  }
+}

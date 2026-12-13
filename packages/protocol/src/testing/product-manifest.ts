@@ -10,6 +10,7 @@ export function testRegistrationsOf(overrides: Partial<Registrations> = {}): Reg
     extensions: {},
     commands: [],
     themes: [],
+    settingsTabs: [],
     ...overrides,
   };
 }

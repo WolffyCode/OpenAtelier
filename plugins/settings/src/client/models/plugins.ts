@@ -6,8 +6,6 @@ import {
   z,
   type CommandContext,
   type Context,
-  type SettingsSearchItem,
-  type SettingsStep,
   type PluginMarketApi,
   fsContract,
   RemoteError,
@@ -17,6 +15,7 @@ import {
   type RpcInput,
   type RpcOutput,
 } from '@openatelier/sdk';
+import type { SettingsSearchItem, SettingsStep } from '../registry/settings-definitions.ts';
 import {
   cardContextOf,
   installedCardOf,
@@ -53,12 +52,12 @@ export const PLUGIN_STEP_KIND = 'openatelier.settings/plugin-step';
 /** 打开一个插件的日志。 */
 export const PLUGIN_LOG_KIND = 'openatelier.settings/plugin-log';
 
-/** 从「插件」页签往右开到这个插件详情的那一步：搜索结果、提示里的「看详情」、点卡片、画布上的占位都用它。 */
+/** 从「界面插件」页往下开到这个插件详情的那一层：搜索结果、提示里的「看详情」、点卡片、画布上的占位都用它。 */
 export function pluginDetailStep(pluginId: string): SettingsStep {
   return { kind: PLUGIN_DETAIL_KIND, target: { id: pluginId } };
 }
 
-/** 往右开一次操作的步骤卡：还没回操作 id 的（导入还没点「导入」）是 null；`retry` 是没做成时重发的那一次。 */
+/** 往下开一层一次操作的步骤卡：还没回操作 id 的（导入还没点「导入」）是 null；`retry` 是没做成时重发的那一次。 */
 export function stepCardStep(
   flow: StepFlow,
   retry: StepRetry | null,
@@ -106,7 +105,7 @@ type FailureSelf = Pick<
 
 /**
  * 在你点的那一下里发一个方法：先同步发出去（要亲手点的方法按此刻核），之后只记没做成的原因。`onDone` 是做成以后接着做的
- * （往右开步骤卡、记下操作 id、交出读到的日志）。
+ * （往下开一层步骤卡、记下操作 id、交出读到的日志）。
  */
 function sendInGesture<Output>(
   ctx: Context,
@@ -166,7 +165,7 @@ const OPEN = { visibility: 'internal', risk: 'read' } as const;
 const emptyInput = z.object({});
 const idInput = z.object({ id: z.string() });
 
-// 装、更新、退回：发出去，回来的操作 id 往右开步骤卡（记着发的是什么，没做成能重试）
+// 装、更新、退回：发出去，回来的操作 id 往下开步骤卡（记着发的是什么，没做成能重试）
 function startFlow(
   { ctx, pluginMarket }: MarketAccess,
   self: FailureSelf,
@@ -292,7 +291,7 @@ const LIST_COMMANDS = {
   updateAll: {
     input: emptyInput,
     output: z.void(),
-    describe: '更新所有有新版本、能装的插件（要先更新软件的不带），往右开步骤卡',
+    describe: '更新所有有新版本、能装的插件（要先更新软件的不带），往下开步骤卡',
     ...GESTURE,
     risk: 'privileged',
   },
@@ -331,11 +330,11 @@ const LIST_COMMANDS = {
     describe: '市场里不再显示这个以前装过的个人插件',
     ...OPEN,
   },
-  openDetail: { input: idInput, output: z.void(), describe: '往右开这个插件的详情', ...OPEN },
+  openDetail: { input: idInput, output: z.void(), describe: '往下开这个插件的详情', ...OPEN },
   openImport: {
     input: emptyInput,
     output: z.void(),
-    describe: '往右开从本地导入的步骤卡',
+    describe: '往下开从本地导入的步骤卡',
     ...OPEN,
   },
 } as const;
@@ -408,7 +407,7 @@ async function openStep(ctx: Context, step: SettingsStep): Promise<void> {
 }
 
 /**
- * 往右开从本地导入的步骤卡（需求 0257、0260）：先问主机的「下载」目录（包多半是下载来的，没有就用家目录），开卡时就放进路径框。
+ * 往下开从本地导入的步骤卡（需求 0257、0260）：先问主机的「下载」目录（包多半是下载来的，没有就用家目录），开卡时就放进路径框。
  * 卡建出来以后不再往框里写：晚到的默认值会跟你正在输入的字抢先后、拼在一起（Mac mini 上端到端偶发过）。问不到就空着开。
  */
 async function openImportStep({ ctx, pluginMarket }: MarketAccess): Promise<void> {
@@ -589,28 +588,28 @@ const DETAIL_COMMANDS = {
   install: {
     input: emptyInput,
     output: z.void(),
-    describe: '装这个插件，往右开步骤卡',
+    describe: '装这个插件，往下开步骤卡',
     ...GESTURE,
     risk: 'privileged',
   },
   update: {
     input: emptyInput,
     output: z.void(),
-    describe: '更新这个插件，往右开步骤卡',
+    describe: '更新这个插件，往下开步骤卡',
     ...GESTURE,
     risk: 'privileged',
   },
   reinstall: {
     input: emptyInput,
     output: z.void(),
-    describe: '这个插件的文件被改过：从总清单重新装同一版，往右开步骤卡',
+    describe: '这个插件的文件被改过：从总清单重新装同一版，往下开步骤卡',
     ...GESTURE,
     risk: 'privileged',
   },
   rollback: {
     input: emptyInput,
     output: z.void(),
-    describe: '回到上一个版本，往右开步骤卡',
+    describe: '回到上一个版本，往下开步骤卡',
     ...GESTURE,
     risk: 'privileged',
   },
@@ -636,7 +635,7 @@ const DETAIL_COMMANDS = {
     ...GESTURE,
     risk: 'safe',
   },
-  openLog: { input: emptyInput, output: z.void(), describe: '往右开这个插件的日志', ...OPEN },
+  openLog: { input: emptyInput, output: z.void(), describe: '往下开这个插件的日志', ...OPEN },
   runNoticeAction: {
     input: z.object({ key: z.string(), action: noticeActionSchema }),
     output: z.void(),
@@ -941,7 +940,7 @@ const STEP_COMMANDS = {
     describe: '导入没做成以后换一个文件：回到选包那一步',
     ...OPEN,
   },
-  openDetail: { input: idInput, output: z.void(), describe: '往右开这个插件的详情', ...OPEN },
+  openDetail: { input: idInput, output: z.void(), describe: '往下开这个插件的详情', ...OPEN },
 } as const;
 
 type StepSelf = CommandContext<PluginStepState>;

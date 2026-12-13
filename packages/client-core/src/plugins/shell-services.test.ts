@@ -47,9 +47,7 @@ test('设置起好、提供了：门面是 online，角色那边再变也不再�
     close: unusedSettingsEntry,
     badge: () => null,
     subscribeBadge: () => () => undefined,
-    openPlugins: unusedSettingsEntry,
-    openPluginDetail: unusedSettingsEntry,
-    installPlugin: unusedSettingsEntry,
+    open: unusedSettingsEntry,
     reportAnchor: unusedSettingsEntry,
   });
   settle('settings');

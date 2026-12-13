@@ -1,4 +1,4 @@
-// 内核页面侧门面的实现（需求 0283、0284）：服务不在时怎么答；配置门面按调用方核权限。插件表、外观在服务在时的行为由设置「界面插件」
+// 内核页面侧门面的实现（需求 0283、0284、0270）：服务不在时怎么答；配置门面按调用方核权限。插件表、外观在服务在时的行为由设置「界面插件」
 // 页、外观页的测试经门面验
 import { defineConfig, resolveConfig, type ConfigScope } from '@openatelier/config';
 import {
@@ -16,6 +16,8 @@ import {
   PLUGIN_MARKET_NOT_CONNECTED,
   pluginMarketContract,
   type ConfigStore,
+  type HostConnectionInfo,
+  type HostConnectionState,
   type ScopedConfigStore,
 } from '@openatelier/sdk';
 import { z } from 'zod';
@@ -27,16 +29,21 @@ import { TEST_HOST_ID } from '../hosts/testing.ts';
 import {
   appearanceFacadeOf,
   clientConfigFacadeOf,
+  hostsFacadeOf,
   pluginMarketFacadeOf,
   pluginMarketProviderOf,
 } from './kernel-facades.ts';
 import { PluginMarketService } from './plugin-market-service.ts';
 import { PluginTable } from './plugin-table.ts';
 import { ShellServices, type ShellCaller } from './shell-services.ts';
+import { testRegistryEntryOf } from './testing.ts';
 
 describe('内核页面侧门面（需求 0283）', () => {
   test('插件表：没有插件市场时当没连上，订阅不出错，发操作回 UNAVAILABLE', async () => {
-    const facade = pluginMarketFacadeOf(() => undefined);
+    const facade = pluginMarketFacadeOf({
+      market: () => undefined,
+      pluginTable: new PluginTable(),
+    });
     expect(facade.view()).toBe(PLUGIN_MARKET_NOT_CONNECTED);
     expect(() => facade.subscribe(() => undefined)()).not.toThrow();
     await expect(
@@ -44,6 +51,37 @@ describe('内核页面侧门面（需求 0283）', () => {
     ).rejects.toMatchObject({
       code: 'UNAVAILABLE',
     });
+  });
+
+  test('插件表：清单里往设置挂的条目按登记着的插件交出来，带种类和名字；插件表变了照常通知（需求 0270）', () => {
+    const pluginTable = new PluginTable();
+    const facade = pluginMarketFacadeOf({ market: () => undefined, pluginTable });
+    const listener = vi.fn<() => void>();
+    const stop = facade.subscribe(listener);
+    const notes = {
+      id: 'tester.notes/settings',
+      place: { kind: 'page', group: 'components' },
+      title: '笔记',
+      content: 'tester.notes/settings',
+    } as const;
+    pluginTable.apply([
+      {
+        entry: testRegistryEntryOf({
+          id: 'tester.notes',
+          settingsTabs: [notes],
+          apply: () => undefined,
+        }),
+        hostId: null,
+      },
+      { entry: testRegistryEntryOf({ id: 'tester.plain', apply: () => undefined }), hostId: null },
+    ]);
+    expect(listener).toHaveBeenCalled();
+    expect(facade.settingsTabs()).toEqual([
+      { pluginId: 'tester.notes', kind: 'personal', name: 'tester.notes', tabs: [notes] },
+    ]);
+    pluginTable.apply([]);
+    expect(facade.settingsTabs()).toEqual([]);
+    stop();
   });
 
   test('外观：外观服务还没放上时读现在的外观回 UNAVAILABLE，主题表照读、变了照通知', () => {
@@ -139,7 +177,7 @@ describe('插件表和市场按调用方建（需求 0269，一审 S2）', () =>
     const shell = new ShellServices(root);
     shell.provide(
       pluginMarketContract,
-      pluginMarketProviderOf(() => market),
+      pluginMarketProviderOf({ market: () => market, pluginTable: new PluginTable() }),
     );
     const input = { hostId: TEST_HOST_ID, id: 'alice.demo' };
     await shell.kernelFacade(pluginMarketContract).call('reload', input);
@@ -210,5 +248,59 @@ describe('配置门面 openatelier.shell/client-config（需求 0284）', () => 
     );
     // 规则里写的就是只给系统插件
     expect(pageContractOf(shellClientConfigRules).allow).toEqual(['system']);
+  });
+});
+
+// 本机那一条连接，在给定的状态
+function connectionOf(state: HostConnectionState): HostConnectionInfo {
+  return {
+    address: 'ws://127.0.0.1:1/ws',
+    hostId: TEST_HOST_ID,
+    state,
+    isLocal: true,
+    nextRetryAt: null,
+    hostEpoch: null,
+    hostVersion: null,
+    services: {},
+    plugins: null,
+    pluginApi: null,
+    safeMode: null,
+    uiGroup: null,
+    rejection: null,
+  };
+}
+
+describe('主机门面 openatelier.shell/hosts（需求 0270）', () => {
+  test('本机是哪台、按 hostId 取连接状态；断了 id 还在、状态是 offline，变了通知', () => {
+    let local = connectionOf('online');
+    const listeners = new Set<() => void>();
+    const facade = hostsFacadeOf(() => ({
+      local: () => local,
+      get: (hostId) => (hostId === local.hostId ? local : undefined),
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    }));
+    const listener = vi.fn<() => void>();
+    const stop = facade.subscribe(listener);
+    expect(facade.localId()).toBe(TEST_HOST_ID);
+    expect(facade.state(TEST_HOST_ID)).toBe('online');
+    expect(facade.state(hostIdSchema.parse('h_其它'))).toBeUndefined();
+
+    local = connectionOf('offline');
+    listeners.forEach((each) => each());
+    expect(facade.localId()).toBe(TEST_HOST_ID);
+    expect(facade.state(TEST_HOST_ID)).toBe('offline');
+    expect(listener).toHaveBeenCalledTimes(1);
+    stop();
+    expect(listeners.size).toBe(0);
+  });
+
+  test('没有主机连接服务（只测外壳）：当一台都没连过，订阅不报错', () => {
+    const facade = hostsFacadeOf(() => undefined);
+    expect(facade.localId()).toBeNull();
+    expect(facade.state(TEST_HOST_ID)).toBeUndefined();
+    expect(() => facade.subscribe(() => undefined)()).not.toThrow();
   });
 });

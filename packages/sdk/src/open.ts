@@ -6,7 +6,6 @@ import {
   type JsonValue,
 } from '@openatelier/protocol';
 import { z } from 'zod';
-import { assertSettingsCardWidth, type SettingsCardWidth } from './settings.ts';
 import { assertTypeId } from './type-id.ts';
 
 /**
@@ -25,7 +24,7 @@ export interface OpenLabel {
 
 /**
  * 组件 `opens` 里一种场景的出厂默认跳转。画布上用：每次新增（`new`）、新增后固定（`bound`）；「选择已有」要指定一张卡，
- * 只能由用户在联动设置里选，所以不能当出厂默认。设置里用：在右边开下一张（`next`，需求 0048）。
+ * 只能由用户在联动设置里选，所以不能当出厂默认。设置里用：在发起的那一层后面往下开一层（`next`，需求 0048、0270）。
  */
 export type OpenDefault =
   | ({ readonly target: 'new' } & OpenLabel)
@@ -35,10 +34,8 @@ export type OpenDefault =
       readonly group?: string;
     } & OpenLabel)
   | {
-      /** 只在设置里有效：在发起的卡右边开下一张，原来右边的都收掉。 */
+      /** 只在设置里有效：往下开一层，原来后面的层都收掉（需求 0270）。 */
       readonly target: 'next';
-      /** 新开的那张多宽；不写是 `form`。 */
-      readonly width?: SettingsCardWidth;
     };
 
 /** 组件会打开哪些场景，以及每种的出厂默认跳转。键是场景 id（`<插件 id>/<名字>`）。 */
@@ -92,8 +89,8 @@ export type FocusResult =
  * 组件不用传；打开到哪张卡按这个页签的跳转规则定，请求里说了 `placement: 'new-card'` 就新开一张卡。
  * `locate`、`focus` 只看发起页签那张画布。
  *
- * 设置里的卡也用它（需求 0048）：按 `opens` 里的 `next` 在自己右边开下一张，右边已经是同一个东西就只交代 `reveal`，
- * `placement` 不起作用；`locate`、`focus` 只看发起的卡所在的那个设置页签。
+ * 设置里的内容也用它（需求 0048、0270）：按 `opens` 里的 `next` 在发起的那一层后面往下开一层，下一层已经是同一个东西就只
+ * 交代 `reveal`，`placement` 不起作用；`locate`、`focus` 只按设置里这一页开着的那串层找。
  */
 export interface OpenService {
   /**
@@ -158,7 +155,7 @@ function assertOpenLabel(rule: OpenDefault, usage: string): void {
   const title: unknown = 'title' in rule ? rule.title : undefined;
   const icon: unknown = 'icon' in rule ? rule.icon : undefined;
   if (rule.target === 'next' && (title !== undefined || icon !== undefined)) {
-    throw new Error(`${usage} 是设置里往右开的，不显示在联动设置里，不能写 title、icon`);
+    throw new Error(`${usage} 是设置里往下一层开的，不显示在联动设置里，不能写 title、icon`);
   }
   if (title !== undefined && !isFilledText(title)) {
     throw new Error(`${usage} 的 title 要是不空的文字，或者每种语言都不空的一份`);
@@ -175,7 +172,7 @@ export function declaredOpenOf(opens: OpensDeclaration, kind: string): OpenDefau
 
 /**
  * 检查组件的 `opens`：场景 id 的写法、组名不含 `/`（没写组的场景组 id 就是场景 id，含 `/`，两种才不会撞名）、
- * 设置里往右开的宽度、画布上用的显示名（需求 0152）。
+ * 设置里往下一层开的不写显示名、画布上用的显示名（需求 0152）。
  * @throws 写法不对时，错误信息里带上是哪个组件
  */
 export function assertOpensDeclaration(opens: OpensDeclaration, componentId: string): void {
@@ -186,9 +183,6 @@ export function assertOpensDeclaration(opens: OpensDeclaration, componentId: str
     const isBadGroup = group !== undefined && (group === '' || group.includes(GROUP_SEPARATOR));
     if (isBadGroup) {
       throw new Error(`组件 ${componentId} 的场景 ${kind} 的组名「${group}」不能是空的、不许含 /`);
-    }
-    if (rule.target === 'next' && rule.width !== undefined) {
-      assertSettingsCardWidth(rule.width, `组件 ${componentId} 的场景 ${kind} `);
     }
   }
 }

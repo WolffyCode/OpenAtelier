@@ -271,7 +271,7 @@ describe('组件会打开和能接的场景', () => {
     expect(component.opens).toEqual(opens);
   });
 
-  test('显示名空的、形状不对，图标空的，设置里往右开的写了显示名：报错（需求 0152）', () => {
+  test('显示名空的、形状不对，图标空的，设置里往下一层开的写了显示名：报错（需求 0152）', () => {
     const scene = 'openatelier.test/text';
     expect(componentOpening({ [scene]: { target: 'new', title: ' ' } })).toThrow('title');
     expect(
@@ -280,8 +280,8 @@ describe('组件会打开和能接的场景', () => {
     // @ts-expect-error 故意写成数字：插件不一定用 TypeScript 写，类型挡不住
     expect(componentOpening({ [scene]: { target: 'new', title: 3 } })).toThrow('title');
     expect(componentOpening({ [scene]: { target: 'new', icon: '' } })).toThrow('icon');
-    // @ts-expect-error 故意给设置里往右开的写显示名
-    expect(componentOpening({ [scene]: { target: 'next', title: '往右开' } })).toThrow(
+    // @ts-expect-error 故意给设置里往下一层开的写显示名
+    expect(componentOpening({ [scene]: { target: 'next', title: '往下开' } })).toThrow(
       '不能写 title',
     );
   });

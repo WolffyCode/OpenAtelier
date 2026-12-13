@@ -6,6 +6,13 @@
   overflow-y: auto;
   padding-bottom: 16px;
 }
+/* 按内容长高（需求 0270）：设置一页的第一层整块一起滚，一节不自己滚。横向用 clip：overflow-x: hidden 配
+   overflow-y: visible 会被算成 auto，又是一个滚动框，里面 sticky 的东西钉不到外面那一层（复审 M2） */
+.pane[data-fit='content'] {
+  flex: none;
+  overflow-x: clip;
+  overflow-y: visible;
+}
 .title {
   display: flex;
   align-items: baseline;

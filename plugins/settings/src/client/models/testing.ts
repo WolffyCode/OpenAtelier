@@ -104,6 +104,7 @@ function notConnectedMarket(): PluginMarketApi {
   return {
     view: () => PLUGIN_MARKET_NOT_CONNECTED,
     subscribe: () => () => undefined,
+    settingsTabs: () => [],
     call: () => Promise.reject(new RemoteError({ code: 'UNAVAILABLE', message: '没有插件市场' })),
   };
 }

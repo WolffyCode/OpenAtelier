@@ -1,11 +1,9 @@
 import {
   defineComponent,
   defineModel,
-  defineSettingsTab,
   z,
   type Context,
   type ModelHandleOf,
-  type SettingsTabDefinition,
 } from '@openatelier/sdk';
 import {
   startTestPage,
@@ -29,20 +27,21 @@ import type { ReactNode } from 'react';
 import { page, type Locator } from 'vitest/browser';
 import manifest from '../../../plugin.json' with { type: 'json' };
 import { startSettings, type SystemTabsSource } from '../settings-plugin.ts';
+import type { OwnSettingsEntry } from '../registry/settings-definitions.ts';
 import { systemTabsOf } from '../system-tabs.ts';
 import type { SettingsRuntime } from './settings-runtime.ts';
 
-// 只给设置插件自己的页面测试用：把设置插件装进测试页面（testkit/page）；设置页框架的测试另用一张有输入框的表单、一张能一直往右开的
-// 列表、一张视图出错的卡，和几个页签
+// 只给设置插件自己的页面测试用：把设置插件装进测试页面（testkit/page）；设置框架的测试另用一张有输入框的表单、一张能一直往下开的
+// 列表、一张视图出错的，和几页
 
 const LEVEL_KIND = 'openatelier.test/level';
 const NOWHERE_KIND = 'openatelier.test/nowhere';
 /** 每一层列出的几项。 */
 const LEVEL_ITEMS = ['甲', '乙', '丙'] as const;
 /** 点了没有组件能接的那一项。 */
-export const NOWHERE_ITEM = '打不开的';
-export const FORM_TITLE = '通用';
-export const FORM_FIELD = '名字';
+const NOWHERE_ITEM = '打不开的';
+const FORM_TITLE = '通用';
+const FORM_FIELD = '名字';
 export const FORM_ROW = '最后一行';
 
 const revealCommand = {
@@ -118,7 +117,7 @@ const levelModel = defineModel({
     open: {
       input: z.object({ name: z.string() }),
       output: z.unknown(),
-      describe: '往右开这一项',
+      describe: '往下开这一项',
       visibility: 'internal',
       risk: 'safe',
     },
@@ -178,26 +177,33 @@ const level = defineComponent({
   views: { web: webView(LevelView) },
   tab: { title: (state) => levelTitle(state.path), icon: () => 'layers', isDirty: () => false },
   accepts: [LEVEL_KIND],
-  opens: { [LEVEL_KIND]: { target: 'next', width: 'detail' }, [NOWHERE_KIND]: { target: 'next' } },
+  opens: { [LEVEL_KIND]: { target: 'next' }, [NOWHERE_KIND]: { target: 'next' } },
 });
 
-/** 系统的两个页签：一张表单；一张能一直往右开的列表，点开就停在「甲」。 */
-const SYSTEM_TABS: readonly SettingsTabDefinition[] = [
-  defineSettingsTab({
+/** 测试的几页：「通用」（没有自己的内容，表单是它的一节）；「层级」（能一直往下开的列表）。 */
+const TEST_ENTRIES: readonly OwnSettingsEntry[] = [
+  {
     id: 'openatelier.settings/general',
+    place: { kind: 'page', group: 'system' },
+    order: 10,
     title: '通用',
     icon: 'gear',
-    color: 'teal',
-    columns: [{ width: 'form', components: [form.id] }],
+  },
+  {
+    id: 'openatelier.settings/general-form',
+    place: { kind: 'section', page: 'openatelier.settings/general' },
+    order: 10,
+    title: '通用',
+    content: form.id,
     search: () => [{ title: FORM_ROW, path: [], hints: { row: 'last' } }],
-  }),
-  defineSettingsTab({
+  },
+  {
     id: 'openatelier.settings/levels',
+    place: { kind: 'page', group: 'system' },
+    order: 20,
     title: '层级',
     icon: 'layers',
-    color: 'blue',
-    columns: [{ width: 'list', components: [level.id] }],
-    initialPath: () => [{ kind: LEVEL_KIND, target: { path: ['甲'] } }],
+    content: level.id,
     search: () => [
       {
         title: '关页签',
@@ -209,7 +215,7 @@ const SYSTEM_TABS: readonly SettingsTabDefinition[] = [
         ],
       },
     ],
-  }),
+  },
 ];
 
 const faultyModel = defineModel({
@@ -232,17 +238,23 @@ const faulty = defineComponent({
   tab: { title: () => '出错的视图', icon: () => 'bug', isDirty: () => false },
 });
 
-/** 再加的一个页签：左边一张表单，右边一列上下两张，上面那张的视图会出错。 */
-export const layoutTab = defineSettingsTab({
-  id: 'alice.board/settings-tab',
-  title: { 'zh-CN': '需求看板', en: 'Board' },
-  icon: 'clipboard',
-  color: 'pink',
-  columns: [
-    { width: 'detail', components: [form.id] },
-    { width: 'form', components: ['openatelier.test/faulty-view', level.id] },
-  ],
-});
+/** 再加的一页（测登记、撤掉）：自己是一张表单，插着一节视图会出错的。 */
+export const BOARD_ENTRIES: readonly OwnSettingsEntry[] = [
+  {
+    id: 'openatelier.settings/board',
+    place: { kind: 'page', group: 'system' },
+    order: 30,
+    title: { 'zh-CN': '需求看板', en: 'Board' },
+    icon: 'clipboard',
+    content: form.id,
+  },
+  {
+    id: 'openatelier.settings/board-faulty',
+    place: { kind: 'section', page: 'openatelier.settings/board' },
+    title: '出错的视图',
+    content: 'openatelier.test/faulty-view',
+  },
+];
 
 // 跟壳子的测试窗口一样大（一屏 32 列 × 30 像素、16 行 × 40 像素，四周各半个缝）：设置面板的位置、卡的宽度都照它量
 const TEST_WINDOW = { width: 972, height: 652 } as const;
@@ -317,14 +329,14 @@ export const REAL_SETTINGS: SettingsSetup = {
   ],
 };
 
-/** 装上设置插件，系统页签换成测试的两个（一张表单、一张能一直往右开的列表）；设置还没打开。 */
+/** 装上设置插件，系统组换成测试的两页（一张表单、一张能一直往下开的列表）；设置还没打开。 */
 export function renderWithSettings(view: SettingsView = {}): Promise<RenderedSettings> {
   const testComponents = [form, level, faulty];
   return renderSettingsWith(
     {
       systemTabs: ({ components }) => {
         testComponents.forEach((component) => components.register(component));
-        return SYSTEM_TABS.map((definition, order) => ({ definition, order }));
+        return TEST_ENTRIES;
       },
       components: testComponents.map((component) => component.id),
     },
@@ -339,22 +351,22 @@ export const settingsRegion = page.getByRole('region', { name: '设置' });
 /** 设置里的搜索框。 */
 export const searchBox = page.getByRole('textbox', { name: '搜索设置' });
 
-/** 左边第一张卡里的一个页签；搜索时名字后面跟着命中几项。 */
-export function settingsTabButton(title: string): Locator {
+/** 左栏树里的一项（页、子页）；搜索时名字后面跟着命中几项。 */
+export function settingsNavItem(title: string): Locator {
   return page
-    .getByRole('navigation', { name: '设置页签' })
+    .getByRole('navigation', { name: '设置的目录' })
     .getByRole('button', { name: new RegExp(`^${title}`) });
 }
 
-/** 设置里的一张卡，按它的标题找。 */
-export function settingsCard(title: string): Locator {
+/** 露着的那一层，按它的名字找（上面几层挂着、藏起来，读屏看不到）。 */
+export function settingsLayer(title: string): Locator {
   return settingsRegion.getByRole('group', { name: title, exact: true });
 }
 
-/** 现在开着的卡，从左到右、从上到下各叫什么。 */
-export function settingsCardTitles(): (string | null)[] {
-  return settingsRegion
-    .getByRole('group')
-    .elements()
-    .map((card) => card.getAttribute('aria-label'));
+/** 目录条。 */
+export const breadcrumb = page.getByRole('navigation', { name: '在设置里的位置' });
+
+/** 目录条上当前这节的字。 */
+export function currentCrumb(): string | null {
+  return breadcrumb.element().querySelector('[aria-current="location"]')?.textContent ?? null;
 }

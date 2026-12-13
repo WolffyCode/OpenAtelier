@@ -1,8 +1,8 @@
-// 设置（需求 0048、0219）。插件登记的设置页签由 K6 重写（需求 0251）
+// 设置（需求 0048、0219、0270）。插件往设置里挂的页见 settings-registry.spec.ts
 import { connectHost, expect, expectPluggedHostOnline, test } from '@openatelier/testkit/e2e';
-import type { Page, WebSocketRoute } from '@playwright/test';
 import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { openConfigCard } from './config-card.ts';
+import { holdHostSocket } from './host-socket.ts';
 import { setUpSettingsHost } from './settings-host.ts';
 import { SettingsUnderTest } from './settings-page.ts';
 
@@ -14,34 +14,6 @@ const PANEL_WINDOW_GAP = 56;
 const MAC_KEYS = { openSettings: 'Meta+,', search: 'Meta+f', newCard: 'Meta+d', close: 'Meta+w' };
 // 设置插件的入口（host 上那一版的 page.js）
 const SETTINGS_ENTRY = '**/openatelier.settings/**/page.js';
-// 页面到测试 host 的套接字（host 的地址是 ws://127.0.0.1:<端口>/ws）
-const HOST_SOCKET = /^ws:\/\/127\.0\.0\.1:\d+\/ws$/;
-
-/**
- * 页面到 host 的连接先压着，回放行的函数：页面这边的套接字照样开着，发出的帧攒着；放行时再接上 host、补发攒着的，之后两边照转。
- * 放行之前页面跟 host 握不上手，跟 Mac 客户端刚打开、host 还在拉起时一样。
- */
-async function holdHostSocket(page: Page): Promise<() => void> {
-  const gate = Promise.withResolvers<void>();
-  await page.routeWebSocket(HOST_SOCKET, (socket) => {
-    const held: (string | Buffer)[] = [];
-    let server: WebSocketRoute | undefined;
-    socket.onMessage((message) => {
-      if (server === undefined) {
-        held.push(message);
-        return;
-      }
-      server.send(message);
-    });
-    void gate.promise.then(() => {
-      const connected = socket.connectToServer();
-      connected.onMessage((message) => socket.send(message));
-      held.forEach((message) => connected.send(message));
-      server = connected;
-    });
-  });
-  return () => gate.resolve();
-}
 
 test.describe('设置（需求 0048）', () => {
   test('点设置打开、按 ⌘, 回来：画布的镜头和没发的字都在，布局没变', async ({ page }) => {
@@ -97,25 +69,36 @@ test.describe('设置（需求 0048）', () => {
     await expect(settings.workbench.canvasArea).toBeVisible();
   });
 
-  test('系统组是「通用」「外观」「快捷键」「插件」，「组件」暂时为空；快捷键从声明列出来，按键能搜到', async ({
+  test('左栏三组（需求 0270）：第一次打开落在系统组的总览页；系统组是通用、外观、快捷键，主机组是界面插件，组件组空着；快捷键从声明列出来，按键能搜到', async ({
     page,
   }) => {
     const settings = new SettingsUnderTest(page);
     await settings.open();
-    await expect(settings.tabs.getByRole('button')).toHaveText(['通用', '外观', '快捷键', '插件']);
-    await expect(settings.tabs.getByText('暂时为空')).toBeVisible();
-    await expect(settings.card('通用').getByText('Apache-2.0')).toBeVisible();
+    await expect(settings.groupButton('系统')).toHaveAttribute('aria-current', 'page');
+    await expect(settings.overview).toContainText('软件本身的设置');
+    await expect(settings.overview.getByRole('button')).toHaveText(['通用', '外观', '快捷键']);
+    await expect(settings.group('系统').getByRole('button')).toHaveText([
+      '系统',
+      '通用',
+      '外观',
+      '快捷键',
+    ]);
+    await expect(settings.group('组件')).toContainText('还没有组件的设置');
+    await expect(settings.group('主机')).toContainText('本机');
+    await expect(settings.navItem('界面插件')).toBeVisible();
+    await settings.openPage('通用');
+    await expect(settings.layer('通用').getByText('Apache-2.0')).toBeVisible();
 
-    await settings.selectTab('快捷键');
-    await expect(settings.card('快捷键').getByRole('region', { name: '外壳' })).toContainText(
+    await settings.openPage('快捷键');
+    await expect(settings.layer('快捷键').getByRole('region', { name: '外壳' })).toContainText(
       '在右边插一张卡⌘D',
     );
     await page.keyboard.press(MAC_KEYS.search);
     await expect(settings.searchBox).toBeFocused();
     await page.keyboard.type('⌘W');
-    await expect(
-      settings.card('搜索结果').getByRole('row').filter({ hasText: '关页签' }),
-    ).toContainText('快捷键 › 外壳');
+    await expect(settings.results.getByRole('row').filter({ hasText: '关页签' })).toContainText(
+      '快捷键 › 外壳',
+    );
     await page.keyboard.press('Enter');
     await expect(settings.shortcutRow('外壳', '关页签')).toContainText('⌘W');
     await expect(settings.shortcutRow('外壳', '关页签')).toBeInViewport();

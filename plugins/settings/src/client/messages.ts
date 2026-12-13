@@ -112,7 +112,7 @@ export const messages = defineMessages({
     problemInvalid: '第 {line} 行的 {item} 写得不对，当没写。',
     problemNewer: '这份配置来自更新的版本：认得的照用，在这里改不了。',
     problemUnreadable: '没有权限读这个文件，现在用的是上一次的设置。',
-    plugins: '插件',
+    plugins: '界面插件',
     pluginApiLevel: '插件接口',
     pluginApiLevelDescription: '软件认第几级的插件接口。',
     apiLevelNow: '第 {level} 级',
@@ -238,7 +238,7 @@ export const messages = defineMessages({
     problemNewer:
       'These settings come from a newer version. What this version knows is used, but you can’t change them here.',
     problemUnreadable: 'No permission to read this file. The previous settings are in use.',
-    plugins: 'Plugins',
+    plugins: 'UI plugins',
     pluginApiLevel: 'Plugin API',
     pluginApiLevelDescription: 'Which level of the plugin API this app speaks.',
     apiLevelNow: 'Level {level}',

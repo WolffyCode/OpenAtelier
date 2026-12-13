@@ -11,6 +11,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { useContentFit } from './content-fit.ts';
 import { joinClassNames } from './controls.tsx';
 import { Icon } from './icons.tsx';
 import { PopupMenu, type PopupMenuEntry } from './popup-menu.tsx';
@@ -53,10 +54,12 @@ interface PaneMenuHost {
 const PaneMenuContext = createContext<PaneMenuHost | null>(null);
 
 /**
- * 一张卡的内容区：铺满整张卡，放不下时竖着滚。里面的下拉框点开的菜单也由它放：同一时间只开一个，
+ * 一张卡的内容区：铺满整张卡，放不下时竖着滚；按内容长高时（`useContentFit()` 是 `content`，需求 0270）不铺满、不自己滚，
+ * 外面整块滚。里面的下拉框点开的菜单也由它放：同一时间只开一个，
  * 画在浏览器的顶层、按窗口摆，不跟着内容滚、不被内容区裁掉（需求 0084）。
  */
 export function SettingsPane(props: { readonly children: ReactNode }): ReactNode {
+  const fit = useContentFit();
   const [menu, setMenu] = useState<PaneMenu | null>(null);
   const close = useCallback(() => {
     setMenu(null);
@@ -72,7 +75,11 @@ export function SettingsPane(props: { readonly children: ReactNode }): ReactNode
   const openerBox = menu?.opener.getBoundingClientRect();
   return (
     <PaneMenuContext value={host}>
-      <div className={joinClassNames(styles.pane, subtleScrollbar)} data-settings-pane>
+      <div
+        className={joinClassNames(styles.pane, subtleScrollbar)}
+        data-settings-pane
+        data-fit={fit}
+      >
         {props.children}
       </div>
       {menu === null || openerBox === undefined ? null : (

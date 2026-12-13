@@ -5,9 +5,9 @@ import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
   searchBox,
-  settingsCard as card,
+  settingsLayer as card,
   settingsRegion as settingsPage,
-  settingsTabButton as tabButton,
+  settingsNavItem as tabButton,
 } from './page/settings-testing.tsx';
 import {
   editShortcut,
@@ -24,14 +24,16 @@ const OPEN_SETTINGS = '打开设置，再按一次回来';
 
 // 「关于」里写的是页面这一侧的级别
 const PAGE_API = PLUGIN_API_LEVELS.page;
+// 左栏：三组的组名和各自的页（需求 0270）
+const SETTINGS_TREE = ['系统', '通用', '外观', '快捷键', '组件', '主机', '界面插件'];
 
 describe('系统的设置页签（需求 0048）', () => {
-  test('系统组是「通用」「外观」「快捷键」「插件」，「组件」暂时为空；「通用」的「关于」写着版本、接口级别和许可证', async () => {
+  test('左栏三组：系统「通用」「外观」「快捷键」，组件空着，主机「界面插件」；「通用」的「关于」写着版本、接口级别和许可证', async () => {
     await openSettings({ appVersion: '1.2.0-release' });
-    const nav = page.getByRole('navigation', { name: '设置页签' });
+    const nav = page.getByRole('navigation', { name: '设置的目录' });
     const tabs = nav.getByRole('button').elements();
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['通用', '外观', '快捷键', '插件']);
-    await expect.element(nav.getByText('暂时为空')).toBeVisible();
+    expect(tabs.map((tab) => tab.textContent)).toEqual(SETTINGS_TREE);
+    await expect.element(nav.getByText('还没有组件的设置', { exact: false })).toBeVisible();
     await expect.element(card('通用').getByText('版本')).toBeVisible();
     expect(rowText('通用', '版本')).toBe('版本现在装着的是哪一版。1.2.0release');
     expect(rowText('通用', '插件接口')).toBe(
@@ -64,7 +66,7 @@ describe('系统的设置页签（需求 0048）', () => {
   test('按键搜：⌘W、cmd w 都搜到「关页签」（⇧⌘W 的「关掉整张卡」带着 ⌘W，排在后面），↩ 开到外壳的表、那一条露出来（需求 0081）', async () => {
     await openSettings();
     await userEvent.fill(searchBox, 'cmd w');
-    const hits = card('搜索结果').getByRole('button');
+    const hits = page.getByRole('region', { name: '搜索结果' }).getByRole('button');
     await expect
       .poll(() => hits.elements().map((hit) => hit.textContent))
       .toEqual([expect.stringContaining('关页签'), expect.stringContaining('关掉整张卡')]);
@@ -77,16 +79,15 @@ describe('系统的设置页签（需求 0048）', () => {
 });
 
 describe('一个插件都没有（需求 0235）', () => {
-  test('设置照样打得开：系统组还是「通用」「外观」「快捷键」「插件」四个，前三个点开都有内容（「插件」的在端到端 tests/e2e/settings/plugins-tab.spec.ts）', async () => {
+  test('设置照样打得开：左栏照旧三组，系统组三页点开都有内容（「界面插件」的在端到端 tests/e2e/settings/plugins-tab.spec.ts）', async () => {
     await openSettings();
-    const nav = page.getByRole('navigation', { name: '设置页签' });
+    const nav = page.getByRole('navigation', { name: '设置的目录' });
     expect(
       nav
         .getByRole('button')
         .elements()
         .map((tab) => tab.textContent),
-    ).toEqual(['通用', '外观', '快捷键', '插件']);
-    await expect.element(nav.getByText('暂时为空')).toBeVisible();
+    ).toEqual(SETTINGS_TREE);
     const firstCards = [
       ['通用', '通用'],
       ['外观', '外观'],
@@ -105,7 +106,9 @@ describe('外壳交给 reveal 的入参，严格的 schema 都收（需求 0117�
     const { testPage, settings } = await openSettings();
     // 搜索：path 是空的，提示交给起始那张卡，target 是起始卡的 {}
     await userEvent.fill(searchBox, '许可证');
-    await expect.element(card('搜索结果').getByText('许可证', { exact: true })).toBeVisible();
+    await expect
+      .element(page.getByRole('region', { name: '搜索结果' }).getByText('许可证', { exact: true }))
+      .toBeVisible();
     await userEvent.keyboard('{Enter}');
     await expect
       .poll(() => isFlashing(card('通用').getByText('许可证', { exact: true }).element()))
@@ -113,12 +116,14 @@ describe('外壳交给 reveal 的入参，严格的 schema 都收（需求 0117�
 
     // 搜索：path 走到一处的表，target 是 { owner }，提示是 { row }
     await userEvent.fill(searchBox, '⌘W');
-    await expect.element(card('搜索结果').getByText('快捷键 › 外壳').first()).toBeVisible();
+    await expect
+      .element(page.getByRole('region', { name: '搜索结果' }).getByText('快捷键 › 外壳').first())
+      .toBeVisible();
     await userEvent.keyboard('{Enter}');
     await expect.poll(() => isFlashing(shortcutRow('外壳', '关页签').element())).toBe(true);
 
     // 别的插件经设置入口打开到一处，target 多带了字段：组件宿主按 params 规范化掉，reveal 收到的只有 { owner }
-    await settings.page.open('openatelier.settings/shortcuts-tab', {
+    await settings.page.open('openatelier.settings/shortcuts', {
       path: [
         {
           kind: 'openatelier.settings/shortcut-group',
@@ -189,9 +194,9 @@ describe('改快捷键（需求 0052）', () => {
     await expect.element(editor.getByRole('button', { name: '去掉 ⌘J' })).toBeVisible();
     await expect.element(shortcutRow('外壳', OPEN_SETTINGS)).toMatchTextContent('⌘,⌘J');
     await expect.element(card('外壳').getByText('改过 · 原来 ⌘,')).toBeVisible();
-    await expect
-      .element(card('快捷键').getByRole('button', { name: /^外壳/ }).getByRole('img'))
-      .toBeVisible();
+    // 回上一层看速查：改过的那一条标了蓝点（需求 0270：一次一层，速查在上一层，整层宽，各处并排）
+    await userEvent.click(page.getByRole('button', { name: '回到「快捷键」（Esc 或 ⌘[）' }));
+    await expect.element(card('快捷键').getByRole('img', { name: '改过' })).toBeVisible();
 
     await userEvent.keyboard('{Meta>}j{/Meta}');
     await expect.element(settingsPage).not.toBeInTheDocument();

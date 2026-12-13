@@ -9,7 +9,7 @@ import type { FocusResult, OpenLocation, OpenRequest, OpenResult } from './open.
  * 组件再加。
  */
 export interface ComponentHostCallbacks {
-  /** 组件的 `ctx.open`：画布上交给打开路由，设置里在右边开下一张。 */
+  /** 组件的 `ctx.open`：画布上交给打开路由，设置里往下开一层。 */
   readonly open: {
     request(request: OpenRequest): Promise<OpenResult>;
     locate(kind: string, target: JsonValue): OpenLocation[];

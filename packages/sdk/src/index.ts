@@ -201,6 +201,7 @@ export {
   type NotificationsApi,
   type SettingsEntryApi,
   type SettingsEntryBadge,
+  type SettingsEntryDestination,
   type StorageApi,
   type WindowApi,
 } from './shell-page-services.ts';
@@ -291,16 +292,6 @@ export {
   type StateValueReader,
   type StoredState,
 } from './state.ts';
-export {
-  defineSettingsTab,
-  SETTINGS_CARD_WIDTHS,
-  type SettingsCardWidth,
-  type SettingsColumnSpec,
-  type SettingsDestination,
-  type SettingsSearchItem,
-  type SettingsStep,
-  type SettingsTabDefinition,
-} from './settings.ts';
 export type {
   CatalogedShortcut,
   GlobalShortcut,
@@ -342,13 +333,16 @@ export { clipboardFailureOf, type Clipboard, type ClipboardErrorCode } from './c
 export {
   appearanceContract,
   clientConfigContract,
+  hostsContract,
   PLUGIN_MARKET_NOT_CONNECTED,
   pluginMarketContract,
   safeModeContract,
   type AppearanceApi,
+  type HostsApi,
   type PluginMarketApi,
   type SafeModeApi,
   type SafeModeOpenReason,
   type PluginMarketMethod,
   type PluginMarketView,
+  type PluginSettingsTabs,
 } from './shell-facades.ts';

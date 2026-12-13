@@ -26,6 +26,7 @@ import {
   readPluginDirectory,
 } from './plugin-directory.ts';
 import { checkSourceManifest, productCoreOf, type ProductCore } from './product-manifest.ts';
+import { readSettingsPagesPoint } from './settings-pages-point.ts';
 import type { PluginRelease } from './plugin-units.ts';
 import { recordRegistrations } from './record-registrations.ts';
 import { PackagingError, selfCheckPackage } from './self-check.ts';
@@ -100,6 +101,7 @@ export async function buildProduct(
     hasStyle: built.hasStyle,
     recording,
     imports: built.imports,
+    settingsPagesPoint: readSettingsPagesPoint(),
   });
   if (!core.ok) {
     throw new PackagingError(core.problems);

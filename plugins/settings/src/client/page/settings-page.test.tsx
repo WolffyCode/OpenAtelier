@@ -1,528 +1,269 @@
 import '@openatelier/ui/theme.css';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import type { SettingsTabBadge } from '../registry/settings-tab-registry.ts';
+import type { SettingsBadge } from '../registry/settings-definitions.ts';
 import {
-  FORM_FIELD,
+  BOARD_ENTRIES,
+  breadcrumb,
+  currentCrumb,
   FORM_ROW,
-  FORM_TITLE,
-  layoutTab,
-  NOWHERE_ITEM,
   renderWithSettings,
   searchBox,
   settingsButton,
-  settingsCard,
-  settingsCardTitles,
+  settingsLayer,
+  settingsNavItem,
   settingsRegion,
-  settingsTabButton,
 } from './settings-testing.tsx';
 
-const CARD_GAP = 12;
-const NAV_WIDTH = 212;
-const canvasRegion = page.getByRole('region', { name: '画布' });
-// 浮岛上的画布按钮；设置开着时它换成「回到「画布 1」」（需求 0196）
-const canvasButton = page.getByRole('button', { name: '画布列表' });
-const backButton = page.getByRole('button', { name: '回到「画布 1」' });
+const tree = page.getByRole('navigation', { name: '设置的目录' });
 
 async function openSettings() {
   const rendered = await renderWithSettings();
   await userEvent.click(settingsButton);
   await expect.element(settingsRegion).toBeVisible();
-  await panelArrived();
   return rendered;
 }
 
-/** 等设置面板从齿轮长完：长的时候在变大，量出来的位置是半路上的。 */
-async function panelArrived(): Promise<void> {
-  const panel = settingsRegion.element().closest('[role="dialog"]');
-  const animations = panel?.getAnimations() ?? [];
-  await Promise.all(animations.map((animation) => animation.finished));
-}
-
-/** 开到「层级」页签，再点几下往右开。 */
+/** 开到「层级」那一页，再点几下往下开；每点一下等新的一层露出来。 */
 async function openLevels(...names: readonly string[]) {
   const rendered = await openSettings();
-  await userEvent.click(settingsTabButton('层级'));
-  await expect.element(settingsCard('甲')).toBeVisible();
-  let path = '甲';
+  await userEvent.click(settingsNavItem('层级'));
+  let title = '层级';
+  let path = '';
   for (const name of names) {
-    await userEvent.click(settingsCard(path).getByRole('button', { name, exact: true }));
+    await userEvent.click(settingsLayer(title).getByRole('button', { name, exact: true }));
     path += name;
-    await expect.element(settingsCard(path)).toBeVisible();
+    title = path;
+    await expect.element(settingsLayer(title)).toBeVisible();
   }
   return rendered;
 }
 
-/** 等整排滚到这张最右边的卡：它的右边离页边 12。 */
-async function settledAtLastCard(title: string): Promise<void> {
-  await expect.poll(() => rightGapOf(title)).toBe(CARD_GAP);
+/** 露着的那一层叫什么（上面几层藏着、不算）。 */
+function shownLayerTitles(): (string | null)[] {
+  return settingsRegion
+    .getByRole('group')
+    .elements()
+    .filter((element) => element.hasAttribute('data-settings-layer'))
+    .map((element) => element.getAttribute('aria-label'));
 }
 
-/** 这张卡的右边离页边多远（整张露出来、右边留好间距时是 12）。 */
-function rightGapOf(title: string): number {
-  const region = settingsRegion.element().getBoundingClientRect();
-  return Math.round(region.right - settingsCard(title).element().getBoundingClientRect().right);
-}
-
-/** 开到「甲乙丙甲」，再往右开「甲乙丙甲乙」，等那一排的平滑滚动刚开始，回那一排。 */
-async function openLevelWhileScrolling(): Promise<HTMLElement> {
-  await openLevels('乙', '丙', '甲');
-  await settledAtLastCard('甲乙丙甲');
-  const deck = document.querySelector('[data-settings-column]')?.parentElement;
-  if (deck === null || deck === undefined) {
-    throw new Error('设置页里没有那一排卡');
-  }
-  const before = deck.scrollLeft;
-  await userEvent.click(settingsCard('甲乙丙甲').getByRole('button', { name: '乙', exact: true }));
-  await expect.poll(() => deck.scrollLeft, { interval: 5 }).toBeGreaterThan(before);
-  return deck;
-}
-
-/** 等卡都进完场：进场时在挪、在变大，量出来的位置是半路上的。 */
-async function cardsArrived(): Promise<void> {
-  const animations = settingsRegion.element().getAnimations({ subtree: true });
-  await Promise.all(animations.map((animation) => animation.finished));
-}
-
-/** 按一个键，返回它有没有被截下（不交给浏览器和 Mac 客户端的默认菜单）。 */
-function isIntercepted(key: string, code: string): boolean {
-  const target = document.activeElement ?? document.body;
-  const event = new KeyboardEvent('keydown', {
-    key,
-    code,
-    metaKey: true,
-    bubbles: true,
-    cancelable: true,
-  });
-  target.dispatchEvent(event);
+/** 按鼠标的「后退」侧键（button 3），回这一下有没有被截下。 */
+function backButton(type: 'mousedown' | 'mouseup'): boolean {
+  const event = new MouseEvent(type, { button: 3, bubbles: true, cancelable: true });
+  settingsRegion.element().dispatchEvent(event);
   return event.defaultPrevented;
 }
 
-describe('打开和离开设置（需求 0048）', () => {
-  test('点设置浮出设置面板：背后的画布还在、点不到也走不进；浮岛上齿轮亮着、画布按钮换成返回；再点一次回来', async () => {
-    await openSettings();
-    expect(canvasRegion.element().closest('[inert]')).not.toBeNull();
-    expect(settingsRegion.element().closest('[role="dialog"]')).not.toBeNull();
-    await expect.element(settingsButton).toHaveAttribute('aria-current', 'true');
-    await expect.element(backButton).toBeVisible();
-    await expect.element(canvasButton).not.toBeInTheDocument();
-    expect(settingsCardTitles()).toEqual([FORM_TITLE]);
+function crumbTexts(): string[] {
+  return [...breadcrumb.element().querySelectorAll('li')].map((item) => item.textContent ?? '');
+}
 
-    await userEvent.click(settingsButton);
-    await expect.element(canvasRegion).toBeVisible();
+describe('一次一层、目录条（需求 0270）', () => {
+  test('打开在系统组的总览页；点左栏的一页到它的第一层，目录条从组写起，右头写跟谁走', async () => {
+    await openSettings();
+    expect(crumbTexts()).toEqual(['系统']);
+    await expect.element(page.getByText('软件本身的设置', { exact: false })).toBeVisible();
+    await userEvent.click(settingsNavItem('层级'));
+    await expect.poll(shownLayerTitles).toEqual(['层级']);
+    expect(crumbTexts()).toEqual(['系统', '层级']);
+    await expect.element(breadcrumb.getByText('跟这台设备走')).toBeVisible();
+    await expect.element(settingsNavItem('层级')).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('往下开一层：上一层藏起来不撤；点目录条前面那一节退回去，焦点落回点进去的那一行', async () => {
+    await openLevels('甲', '乙');
+    expect(shownLayerTitles()).toEqual(['甲乙']);
+    expect(crumbTexts()).toEqual(['系统', '层级', '甲', '甲乙']);
+    expect(document.querySelectorAll('[data-settings-layer]')).toHaveLength(3);
+    await userEvent.click(breadcrumb.getByRole('button', { name: '回到「层级」' }));
+    await expect.poll(shownLayerTitles).toEqual(['层级']);
+    const row = settingsLayer('层级').getByRole('button', { name: '甲', exact: true });
+    await expect.poll(() => document.activeElement).toBe(row.element());
+    expect(document.querySelectorAll('[data-settings-layer]')).toHaveLength(1);
+  });
+
+  test('目录条太长时中间收成「…」，点它列出来；再往下开一层又收起来（一审 S4）', async () => {
+    await openLevels('甲', '乙', '丙');
+    expect(crumbTexts()).toEqual(['系统', '…甲乙', '甲乙丙']);
+    await userEvent.click(breadcrumb.getByRole('button', { name: '收起的几节' }));
+    expect(crumbTexts()).toEqual(['系统', '层级', '甲', '甲乙', '甲乙丙']);
+    await userEvent.click(settingsLayer('甲乙丙').getByRole('button', { name: '甲', exact: true }));
+    await expect.element(settingsLayer('甲乙丙甲')).toBeVisible();
+    expect(crumbTexts()).toEqual(['系统', '…甲乙丙', '甲乙丙甲']);
+  });
+
+  test('⌘[ 回上一层；在第一层回到总览页、焦点在那一页的那一行；在总览页晃一下、不关设置', async () => {
+    await openLevels('甲');
+    await userEvent.keyboard('{Meta>}[[{/Meta}');
+    await expect.poll(shownLayerTitles).toEqual(['层级']);
+    await userEvent.keyboard('{Meta>}[[{/Meta}');
+    await expect.poll(crumbTexts).toEqual(['系统']);
+    await expect
+      .poll(() => document.activeElement?.getAttribute('data-page-row'))
+      .toBe('openatelier.settings/levels');
+    await userEvent.keyboard('{Meta>}[[{/Meta}');
+    await expect.element(breadcrumb).toHaveAttribute('data-shake-count', '1');
+    await expect.element(settingsRegion).toBeVisible();
+  });
+
+  test('Esc 从里往外退：搜索 → 上一层 → 总览页 → 关上', async () => {
+    await openLevels('甲');
+    await userEvent.fill(searchBox, '甲');
+    await userEvent.keyboard('{Escape}');
+    await expect.element(searchBox).toHaveValue('');
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(shownLayerTitles).toEqual(['层级']);
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(crumbTexts).toEqual(['系统']);
+    await userEvent.keyboard('{Escape}');
     await expect.element(settingsRegion).not.toBeInTheDocument();
-    await expect.element(canvasButton).toHaveTextContent('画布 1');
-    await expect.element(settingsButton).toHaveAttribute('aria-current', 'false');
   });
 
-  test('⌘, 打开、光标在搜索框里，再按一次回来；Esc、点画布也回来', async () => {
-    await renderWithSettings();
-    await userEvent.keyboard('{Meta>},{/Meta}');
+  test('鼠标「后退」侧键回上一层，挡掉浏览器的后退；在总览页不关设置', async () => {
+    await openLevels('甲');
+    expect(backButton('mousedown')).toBe(true);
+    expect(backButton('mouseup')).toBe(true);
+    await expect.poll(shownLayerTitles).toEqual(['层级']);
+    backButton('mouseup');
+    backButton('mouseup');
+    await expect.poll(crumbTexts).toEqual(['系统']);
     await expect.element(settingsRegion).toBeVisible();
-    await expect.element(searchBox).toHaveFocus();
-    await userEvent.keyboard('{Meta>},{/Meta}');
-    await expect.element(canvasRegion).toBeVisible();
-
-    // 点图标打开的，光标不动
-    await userEvent.click(settingsButton);
-    await expect.element(settingsRegion).toBeVisible();
-    await expect.element(searchBox).not.toHaveFocus();
-    await userEvent.keyboard('{Escape}');
-    await expect.element(canvasRegion).toBeVisible();
-
-    await userEvent.click(settingsButton);
-    await expect.element(settingsRegion).toBeVisible();
-    await userEvent.click(backButton);
-    await expect.element(canvasRegion).toBeVisible();
   });
 
-  test('设置开着时浮岛只留返回和亮着的齿轮（需求 0196）：点「回到「画布 1」」回到画布', async () => {
-    await openSettings();
-    const island = page.getByRole('toolbar', { name: '浮岛' });
-    await expect
-      .element(island.getByRole('button', { name: '设置' }))
-      .toHaveAttribute('aria-current', 'true');
-    expect(island.getByRole('button', { name: '画布列表' }).elements()).toEqual([]);
-    await userEvent.click(island.getByRole('button', { name: '回到「画布 1」' }));
-    await expect.element(canvasRegion).toBeVisible();
-  });
-
-  test('离开再回来还在原来的页签、开着原来的卡', async () => {
-    await openLevels('乙');
-    await userEvent.click(settingsButton);
-    await expect.element(canvasRegion).toBeVisible();
-    await userEvent.click(settingsButton);
-    await expect.element(settingsCard('甲乙')).toBeVisible();
-    expect(settingsCardTitles()).toEqual(['层级', '甲', '甲乙']);
-    await expect.element(settingsTabButton('层级')).toHaveAttribute('aria-current', 'true');
+  test('触控板双指往右滑：够远松手回上一层，不够就弹回去', async () => {
+    await openLevels('甲');
+    const layer = settingsLayer('甲').element();
+    const swipe = (deltaX: number): void => {
+      layer.dispatchEvent(new WheelEvent('wheel', { deltaX, deltaY: 0, bubbles: true }));
+    };
+    swipe(-60);
+    await expect.poll(() => layer.style.transform).toContain('translateX');
+    await expect.poll(() => layer.style.transform).toBe('');
+    expect(shownLayerTitles()).toEqual(['甲']);
+    swipe(-80);
+    swipe(-80);
+    await expect.poll(shownLayerTitles).toEqual(['层级']);
   });
 });
 
-describe('左边第一张卡', () => {
-  test('分系统、组件两组，组件那组写「暂时为空」（别的插件往这里注册的口子到 0270）；登记、撤掉系统页签时跟着变', async () => {
+describe('左栏（需求 0270）', () => {
+  test('三组；组件组空着写一行；主机组写本机，agent 插件标「以后」；点组名进总览页', async () => {
+    await openSettings();
+    await expect.element(tree.getByText('还没有组件的设置', { exact: false })).toBeVisible();
+    await expect.element(tree.getByText('本机')).toBeVisible();
+    await expect.element(tree.getByText('以后')).toBeVisible();
+    await userEvent.click(tree.getByRole('button', { name: '主机', exact: true }));
+    expect(crumbTexts()).toEqual(['主机 · 本机']);
+  });
+
+  test('登记、撤掉一页跟着变；正看着的被撤掉回到总览页、说一句；一节的视图出错只那一节提示', async () => {
     const { settings } = await openSettings();
-    const nav = page.getByRole('navigation', { name: '设置页签' });
-    expect(
-      nav
-        .getByRole('heading')
-        .elements()
-        .map((each) => each.textContent),
-    ).toEqual(['系统', '组件']);
-    const titles = () =>
-      nav
-        .getByRole('button')
-        .elements()
-        .map((each) => each.textContent);
-    expect(titles()).toEqual(['通用', '层级']);
-    await expect.element(nav.getByText('暂时为空')).toBeVisible();
-
-    const unregister = settings.tabs.register({ definition: layoutTab, order: 99 });
-    await expect.element(settingsTabButton('需求看板')).toBeVisible();
-    expect(titles()).toEqual(['通用', '层级', '需求看板']);
-    await expect.element(nav.getByText('暂时为空')).toBeVisible();
-
-    await userEvent.click(settingsTabButton('需求看板'));
-    await expect.element(settingsTabButton('需求看板')).toHaveAttribute('aria-current', 'true');
-    unregister();
-    await expect.element(settingsTabButton('通用')).toHaveAttribute('aria-current', 'true');
-    expect(titles()).toEqual(['通用', '层级']);
-    expect(settingsCardTitles()).toEqual([FORM_TITLE]);
-  });
-});
-
-/** 一个能改的角标信号源。 */
-function badgeSource(initial: SettingsTabBadge | null) {
-  let current = initial;
-  const listeners = new Set<() => void>();
-  return {
-    get: () => current,
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    set(next: SettingsTabBadge | null) {
-      current = next;
-      listeners.forEach((listener) => listener());
-    },
-  };
-}
-
-const gearDot = () => settingsButton.element().querySelector('[data-settings-badge]');
-const alertMark = () => settingsTabButton('需求看板').getByRole('img', { name: '有问题要看' });
-
-function tabText(title: string): string | null {
-  return settingsTabButton(title).element().textContent;
-}
-
-describe('系统页签的角标（需求 0235）', () => {
-  test('数字画在页签名后面，出问题换成红点，没有就不画；浮岛齿轮跟着出小点，有红点是红的；搜索时让给命中数', async () => {
-    const { settings } = await renderWithSettings();
-    const badge = badgeSource({ kind: 'count', count: 2 });
-    settings.tabs.register({ definition: layoutTab, order: 99, badge });
-    // 信号源每次现做一个新对象也只画一次，不会一直重画
-    const unregisterFresh = settings.tabs.register({
-      definition: { ...layoutTab, id: 'alice.board/fresh-badge', title: '新对象' },
-      order: 100,
-      badge: { get: () => ({ kind: 'count', count: 5 }), subscribe: () => () => undefined },
-    });
-    await expect.poll(() => gearDot()?.getAttribute('data-settings-badge')).toBe('count');
-    await userEvent.click(settingsButton);
-    await expect.poll(() => tabText('需求看板')).toBe('需求看板2');
-    expect(tabText('通用')).toBe('通用');
-    expect(tabText('新对象')).toBe('新对象5');
-
-    badge.set({ kind: 'alert' });
-    await expect.element(alertMark()).toBeVisible();
-    expect(tabText('需求看板')).toBe('需求看板');
-    expect(gearDot()?.getAttribute('data-settings-badge')).toBe('alert');
-    expect(getComputedStyle(gearDot() ?? document.body).backgroundColor).toBe(
-      getComputedStyle(alertMark().element()).backgroundColor,
-    );
-
-    await userEvent.fill(searchBox, '需求');
-    await expect.element(alertMark()).not.toBeInTheDocument();
-    await userEvent.fill(searchBox, '');
-    await expect.element(alertMark()).toBeVisible();
-
-    badge.set(null);
-    await expect.element(alertMark()).not.toBeInTheDocument();
-    expect(gearDot()?.getAttribute('data-settings-badge')).toBe('count');
-    unregisterFresh();
-    await expect.poll(gearDot).toBeNull();
-  });
-});
-
-describe('一排固定的卡', () => {
-  test('跟画布的卡同一个框，离四边和彼此都是 12；没有顶部栏和缩放把手，最右边那张撑到右边（需求 0081）', async () => {
-    await openSettings();
-    const region = settingsRegion.element().getBoundingClientRect();
-    const card = settingsCard(FORM_TITLE).element();
-    // 卡进场时从左边滑进来一点
-    await cardsArrived();
-    const box = card.getBoundingClientRect();
-    expect(box.left - region.left).toBe(CARD_GAP + NAV_WIDTH + CARD_GAP);
-    expect(box.top - region.top).toBe(CARD_GAP);
-    expect(region.bottom - box.bottom).toBe(CARD_GAP);
-    expect(region.right - box.right).toBe(CARD_GAP);
-    // 设置区铺满面板里面：左边贴着面板的内沿
-    const panel = settingsRegion.element().closest('[role="dialog"]');
-    expect(panel).not.toBeNull();
-    expect(region.left).toBe((panel?.getBoundingClientRect().left ?? 0) + (panel?.clientLeft ?? 0));
-    expect(card.querySelector('header[data-card-header]')).toBeNull();
-    expect(card.querySelector('[data-edge]')).toBeNull();
-    expect(settingsCard(FORM_TITLE).getByRole('button').elements()).toHaveLength(0);
+    const unregister = BOARD_ENTRIES.map((entry) => settings.registry.register(entry));
+    await userEvent.click(settingsNavItem('需求看板'));
+    await expect.element(settingsLayer('需求看板').getByText(FORM_ROW)).toBeVisible();
+    await expect.element(settingsLayer('需求看板').getByText('内容出错了')).toBeVisible();
+    unregister.forEach((each) => each());
+    await expect.element(settingsNavItem('需求看板')).not.toBeInTheDocument();
+    expect(crumbTexts()).toEqual(['系统']);
   });
 
-  test('左右两列、一列里上下两张，照页签写的摆；视图出错只有那一张提示', async () => {
+  test('主机组的页对着本机：内容挂上，目录条写「跟主机走」（本机连不上的占位见设置页的单测和端到端）', async () => {
     const { settings } = await openSettings();
-    settings.tabs.register({ definition: layoutTab, order: 99 });
-    await userEvent.click(settingsTabButton('需求看板'));
-    await expect.element(settingsCard('出错的视图')).toBeVisible();
-    expect(settingsCardTitles()).toEqual([FORM_TITLE, '出错的视图', '层级']);
-    await cardsArrived();
-    const left = settingsCard(FORM_TITLE).element().getBoundingClientRect();
-    const top = settingsCard('出错的视图').element().getBoundingClientRect();
-    const bottom = settingsCard('层级').element().getBoundingClientRect();
-    expect(top.left).toBe(left.right + CARD_GAP);
-    expect(bottom.left).toBe(top.left);
-    expect(bottom.top).toBe(top.bottom + CARD_GAP);
-    expect(bottom.height).toBe(top.height);
-    await expect.element(settingsCard('出错的视图').getByText('内容出错了')).toBeVisible();
-    expect(page.getByText('内容出错了').elements()).toHaveLength(1);
-    await expect.element(settingsCard('层级').getByRole('button', { name: '甲' })).toBeVisible();
-  });
-
-  test('一直往右开：新开的滚进视野、右边留出 12，第一张卡一直钉在左边；当前项标出来', async () => {
-    await openLevels('乙', '丙', '甲', '乙');
-    await settledAtLastCard('甲乙丙甲乙');
-    const region = settingsRegion.element().getBoundingClientRect();
-    const nav = page.getByRole('navigation', { name: '设置页签' }).element();
-    expect(Math.round(nav.getBoundingClientRect().left - region.left)).toBeLessThanOrEqual(
-      CARD_GAP + 1,
-    );
-    await expect
-      .element(settingsCard('甲').getByRole('button', { name: '乙', exact: true }))
-      .toHaveAttribute('aria-current', 'true');
-    expect(settingsCardTitles()).toHaveLength(6);
-
-    // 前面的卡被第一张盖住了，滚回去再点：后面的全换掉
-    await userEvent.keyboard('{Escape}{Escape}{Escape}');
-    await expect.element(settingsCard('甲乙')).toBeVisible();
-    await userEvent.click(settingsCard('层级').getByRole('button', { name: '丙', exact: true }));
-    await expect.poll(settingsCardTitles).toEqual(['层级', '丙']);
-  });
-
-  test('开新卡滚到一半被打断（比如马上在里面打字，浏览器为露出输入框自己滚了一下）：停下以后补到整张露出来（需求 0257）', async () => {
-    const deck = await openLevelWhileScrolling();
-    // 打断时卡确实还在半路（机器慢到已经滚完，这条就测不到东西）
-    expect(rightGapOf('甲乙丙甲乙')).not.toBe(CARD_GAP);
-    // 半路上来一下别的滚动（像浏览器为露出聚焦的输入框挪的那一下）：平滑滚动就停在这里
-    deck.scrollTo({ left: deck.scrollLeft + 1, behavior: 'instant' });
-    await settledAtLastCard('甲乙丙甲乙');
-  });
-
-  test('开新卡滚到一半你自己用滚轮往回滚了：照你的来，停下以后不拽回新卡（需求 0257）', async () => {
-    const deck = await openLevelWhileScrolling();
-    const settled = new Promise((resolve) => {
-      deck.addEventListener('scrollend', resolve, { once: true });
+    settings.registry.register({
+      id: 'openatelier.settings/host-page',
+      place: { kind: 'page', group: 'host' },
+      title: '主机的页',
+      content: 'openatelier.test/form',
     });
-    // 按着 Shift 滚轮横着挪那一排（需求 0082）：往回滚
-    settingsCard('甲乙丙甲')
-      .element()
-      .dispatchEvent(
-        new WheelEvent('wheel', { deltaY: -300, shiftKey: true, bubbles: true, cancelable: true }),
-      );
-    await settled;
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    expect(rightGapOf('甲乙丙甲乙')).toBeLessThan(CARD_GAP);
+    await userEvent.click(settingsNavItem('主机的页'));
+    await expect.element(settingsLayer('主机的页').getByText(FORM_ROW)).toBeVisible();
+    expect(breadcrumb.element().textContent).toContain('跟主机走');
   });
 
-  test('在卡的内容上竖着滚只归这张卡，那一排不跟着横着走（需求 0073）', async () => {
-    await openLevels('乙', '丙', '甲', '乙');
-    await settledAtLastCard('甲乙丙甲乙');
-    const deck = document.querySelector('[data-settings-column]')?.parentElement;
-    if (deck === null || deck === undefined) {
-      throw new Error('设置页里没有那一排卡');
-    }
-    const scrolledTo = deck.scrollLeft;
-    expect(scrolledTo).toBeGreaterThan(0);
-    const inCard = settingsCard('甲乙丙甲')
-      .getByRole('button', { name: '乙', exact: true })
-      .element();
-    inCard.dispatchEvent(
-      new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }),
+  test('主机组的页往下开了一层以后本机断了：露着的那一层也画「本机连不上」，不画内容（一审 M1）', async () => {
+    const { settings } = await openSettings();
+    settings.registry.register({
+      id: 'openatelier.settings/host-levels',
+      place: { kind: 'page', group: 'host' },
+      title: '主机的层级',
+      content: 'openatelier.test/level-card',
+    });
+    await userEvent.click(settingsNavItem('主机的层级'));
+    await userEvent.click(
+      settingsLayer('主机的层级').getByRole('button', { name: '甲', exact: true }),
     );
-    expect(deck.scrollLeft).toBe(scrolledTo);
-    // 按着 Shift 才横着挪那一排（需求 0082）
-    inCard.dispatchEvent(
-      new WheelEvent('wheel', { deltaY: -120, shiftKey: true, bubbles: true, cancelable: true }),
-    );
-    expect(deck.scrollLeft).toBe(scrolledTo - 120);
-  });
-
-  test('Esc 从最右边一张张收，收到起始的样子再按就离开设置', async () => {
-    await openLevels('乙', '丙');
-    await userEvent.keyboard('{Escape}');
-    await expect.poll(settingsCardTitles).toEqual(['层级', '甲', '甲乙']);
-    await userEvent.keyboard('{Escape}');
-    await expect.poll(settingsCardTitles).toEqual(['层级', '甲']);
-    await userEvent.keyboard('{Escape}');
-    await expect.element(canvasRegion).toBeVisible();
-  });
-
-  test('点了没有组件能接的东西：底部提示，卡不变', async () => {
-    await openLevels();
-    await userEvent.click(settingsCard('甲').getByRole('button', { name: NOWHERE_ITEM }));
-    await expect.element(page.getByText('没有能显示它的卡片')).toBeVisible();
-    expect(settingsCardTitles()).toEqual(['层级', '甲']);
-  });
-
-  test('状态栏的缩略图画的是设置里的卡，点右边就滚过去；写着一共几张', async () => {
-    await openLevels('乙', '丙', '甲');
-    const status = page.getByRole('contentinfo', { name: '状态栏' });
-    await expect.element(status.getByText('6 张卡')).toBeVisible();
-    const minimap = status.getByRole('scrollbar');
-    await settledAtLastCard('甲乙丙甲');
-    expect(minimap.element().querySelectorAll('i')).toHaveLength(5);
-    await userEvent.click(minimap, { position: { x: 2, y: 9 } });
-    const region = settingsRegion.element().getBoundingClientRect();
+    await expect.element(settingsLayer('甲')).toBeVisible();
+    // 测试页面连的是假的本机 host，断不了：直接让设置看到「没连着」，再往下开一层让它重画
+    vi.spyOn(settings.host, 'current').mockReturnValue(null);
+    await userEvent.click(settingsLayer('甲').getByRole('button', { name: '乙', exact: true }));
+    const shown = settingsLayer('甲乙');
     await expect
-      .poll(() => Math.round(settingsCard('层级').element().getBoundingClientRect().left))
-      .toBe(Math.round(region.left) + CARD_GAP + NAV_WIDTH + CARD_GAP);
+      .element(shown.getByRole('status').getByText('本机连不上', { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(shown.getByRole('button', { name: '丙', exact: true }))
+      .not.toBeInTheDocument();
+  });
+
+  test('角标：数字画在名字后面，出问题换成红点；搜索时让给命中数', async () => {
+    const { settings } = await openSettings();
+    let badge: SettingsBadge | null = { kind: 'count', count: 3 };
+    const listeners = new Set<() => void>();
+    settings.registry.register({
+      id: 'openatelier.settings/badged',
+      place: { kind: 'page', group: 'system' },
+      title: '带角标的',
+      content: 'openatelier.test/form',
+      badge: {
+        get: () => badge,
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+    });
+    await expect.element(settingsNavItem('带角标的')).toHaveTextContent('带角标的3');
+    badge = { kind: 'alert' };
+    listeners.forEach((listener) => listener());
+    await expect
+      .element(settingsNavItem('带角标的').getByRole('img', { name: '有问题要看' }))
+      .toBeVisible();
   });
 });
 
-describe('设置里的按键', () => {
-  test('画布的键截下、不做事：⌘D、⌘W、⌘T、⌘]', async () => {
-    await openLevels();
-    const keys: readonly (readonly [string, string])[] = [
-      ['d', 'KeyD'],
-      ['w', 'KeyW'],
-      ['t', 'KeyT'],
-      [']', 'BracketRight'],
-    ];
-    expect(keys.map(([key, code]) => isIntercepted(key, code))).toEqual([true, true, true, true]);
-    await expect.element(settingsRegion).toBeVisible();
-  });
-
-  test('焦点所在的卡声明了同一个键就归它', async () => {
-    await openSettings();
-    const field = settingsCard(FORM_TITLE).getByRole('textbox', { name: FORM_FIELD });
-    await userEvent.fill(field, '要清掉的');
-    await userEvent.keyboard('{Meta>}w{/Meta}');
-    await expect.element(field).toHaveValue('');
-  });
-
-  test('↑↓ 在一张卡里走、走到哪开哪，→ 到右边那张，← 回左边；在文字框里是挪光标', async () => {
-    await openLevels();
-    settingsCard('层级').getByRole('button', { name: '甲' }).element().focus();
-    await userEvent.keyboard('{ArrowDown}');
-    await expect.poll(settingsCardTitles).toEqual(['层级', '乙']);
-    const listItem = settingsCard('层级').getByRole('button', { name: '乙' });
-    await expect.element(listItem).toHaveFocus();
-    await userEvent.keyboard('{ArrowRight}');
-    await expect.element(settingsCard('乙').getByRole('button', { name: '甲' })).toHaveFocus();
-    await userEvent.keyboard('{ArrowLeft}');
-    await expect.element(listItem).toHaveFocus();
-    await userEvent.keyboard('{ArrowLeft}');
-    await expect.element(settingsTabButton('层级')).toHaveFocus();
-    await userEvent.keyboard('{ArrowUp}');
-    await expect.poll(settingsCardTitles).toEqual([FORM_TITLE]);
-    await expect.element(settingsTabButton('通用')).toHaveFocus();
-
-    await userEvent.keyboard('{ArrowRight}');
-    const field = settingsCard(FORM_TITLE).getByRole('textbox', { name: FORM_FIELD });
-    await expect.element(field).toHaveFocus();
-    await userEvent.keyboard('{ArrowLeft}');
-    await expect.element(field).toHaveFocus();
-  });
-
-  test('用方向键走到没露全的卡：整排跟着滚过去', async () => {
-    await openLevels('乙', '丙', '甲');
-    await settledAtLastCard('甲乙丙甲');
-    settingsCard('甲乙丙甲').getByRole('button', { name: '甲' }).element().focus();
-    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}');
-    const region = settingsRegion.element().getBoundingClientRect();
-    const firstCardLeft = region.left + CARD_GAP + NAV_WIDTH + CARD_GAP;
-    await expect
-      .poll(() => Math.round(settingsCard('甲').element().getBoundingClientRect().left))
-      .toBeGreaterThanOrEqual(Math.round(firstCardLeft));
-    expect(settingsCard('甲').element().contains(document.activeElement)).toBe(true);
-  });
-
-  test('收掉有焦点的卡，焦点回到左边那张的当前项', async () => {
-    await openLevels('乙');
-    settingsCard('甲乙').getByRole('button', { name: '丙' }).element().focus();
-    await userEvent.keyboard('{Escape}');
-    await expect.poll(settingsCardTitles).toEqual(['层级', '甲']);
-    await expect
-      .poll(() => settingsCard('甲').element().contains(document.activeElement))
-      .toBe(true);
-  });
-
-  test('外壳的菜单开着时 Esc 先关菜单', async () => {
-    await openSettings();
-    // 设置开着时浮岛上没有能右键的（需求 0196），用搜索框的编辑菜单
-    await userEvent.click(searchBox, { button: 'right' });
-    await expect.element(page.getByRole('menu')).toBeVisible();
-    await userEvent.keyboard('{Escape}');
-    await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
-    await expect.element(settingsRegion).toBeVisible();
-  });
-});
-
-describe('搜索设置', () => {
-  test('⌘F 到搜索框；按名字、键、位置都搜得到，写着在哪；没命中的页签变淡', async () => {
+describe('搜索设置（需求 0270）', () => {
+  test('⌘F 到搜索框；目录条后面多一节「搜索」；没命中的页淡下去', async () => {
     await openSettings();
     await userEvent.keyboard('{Meta>}f{/Meta}');
     await expect.element(searchBox).toHaveFocus();
-    for (const query of ['关页签', '⌘w', '外壳 层级']) {
-      await userEvent.fill(searchBox, query);
-      const result = settingsCard('搜索结果').getByRole('button');
-      await expect.element(result).toBeVisible();
-      expect(result.elements()).toHaveLength(1);
-      // 搜索结果是一张表（需求 0081）：名字是按钮，在哪、键在同一行的别的格里
-      const row = result.element().closest('tr');
-      expect(row?.textContent).toContain('层级 › 外壳');
-      expect(row?.textContent).toContain('⌘W');
-    }
-    await expect.element(settingsTabButton('通用')).toHaveAttribute('data-dimmed', 'true');
-    await expect.element(settingsTabButton('层级')).toHaveAttribute('data-dimmed', 'false');
-  });
-
-  test('没写搜索内容的页签按页签名搜得到', async () => {
-    const { settings } = await openSettings();
-    settings.tabs.register({ definition: layoutTab, order: 99 });
-    await userEvent.fill(searchBox, '看板');
-    await userEvent.click(settingsCard('搜索结果').getByRole('button'));
-    await expect.element(settingsTabButton('需求看板')).toHaveAttribute('aria-current', 'true');
+    await userEvent.keyboard('关页签');
+    await expect.poll(currentCrumb).toBe('搜索「关页签」 1 项');
+    await expect.element(settingsNavItem('通用')).toHaveAttribute('data-dimmed', 'true');
+    await expect.element(settingsNavItem('层级')).toHaveAttribute('data-dimmed', 'false');
+    // 目录条上搜索那一节的 ×：清掉搜索、回到原来那一处，光标回搜索框（一审 S3）
+    await userEvent.click(breadcrumb.getByRole('button', { name: '清空搜索' }));
     await expect.element(searchBox).toHaveValue('');
+    await expect.element(searchBox).toHaveFocus();
+    await expect.poll(currentCrumb).toBe('系统');
   });
 
-  test('↓ 挑下一项、↩ 跳过去：开到那一张，搜索清空', async () => {
+  test('↩ 跳过去：一次排好整条路，搜索清空；返回能一层层回', async () => {
     await openSettings();
-    await userEvent.fill(searchBox, '层级');
-    const results = settingsCard('搜索结果').getByRole('button');
-    await expect.poll(() => results.elements()).toHaveLength(2);
-    await userEvent.keyboard('{ArrowDown}');
-    await expect
-      .poll(() => results.elements()[1]?.closest('tr')?.getAttribute('aria-current'))
-      .toBe('true');
+    await userEvent.fill(searchBox, '关页签');
     await userEvent.keyboard('{Enter}');
-    await expect.poll(settingsCardTitles).toEqual(['层级', '乙', '乙丙']);
+    await expect.poll(() => crumbTexts()).toEqual(['系统', '层级', '乙', '乙丙']);
     await expect.element(searchBox).toHaveValue('');
-    // 焦点跟到那张卡里，方向键接着能用
-    await expect
-      .poll(() => settingsCard('乙丙').element().contains(document.activeElement))
-      .toBe(true);
+    await userEvent.keyboard('{Meta>}[[{/Meta}');
+    await expect.poll(shownLayerTitles).toEqual(['乙']);
   });
 
-  test('跳到起始的卡里的一行：那一行亮一下', async () => {
+  test('跳到一节里的一行：开到那一页，那一行亮一下', async () => {
     await openLevels();
     await userEvent.fill(searchBox, FORM_ROW);
     await userEvent.keyboard('{Enter}');
-    await expect.element(settingsTabButton('通用')).toHaveAttribute('aria-current', 'true');
-    const row = settingsCard(FORM_TITLE).getByText(FORM_ROW);
+    await expect.element(settingsNavItem('通用')).toHaveAttribute('aria-current', 'page');
+    const row = settingsLayer('通用').getByText(FORM_ROW);
     await expect
       .poll(() => row.element().closest('[data-settings-row]')?.getAnimations().length)
       .toBe(1);
@@ -531,10 +272,64 @@ describe('搜索设置', () => {
   test('没有结果写「没有找到」；Esc 先清搜索，不离开设置', async () => {
     await openSettings();
     await userEvent.fill(searchBox, '不存在的东西');
-    await expect.element(page.getByText('没有找到「不存在的东西」')).toBeVisible();
+    await expect
+      .element(page.getByText('没有找到「不存在的东西」', { exact: false }))
+      .toBeVisible();
     await userEvent.keyboard('{Escape}');
     await expect.element(searchBox).toHaveValue('');
-    expect(settingsCardTitles()).toEqual([FORM_TITLE]);
     await expect.element(settingsRegion).toBeVisible();
+  });
+});
+
+describe('一页的第一层按内容长高（需求 0270 一审 S1）', () => {
+  const TALL_PAGE = 'openatelier.settings/tall';
+  // 页自己的一份加四节，一层放不下
+  const SECTION_NAMES = ['first', 'second', 'third', 'fourth'];
+  const FORM_COUNT = SECTION_NAMES.length + 1;
+
+  function registerTallPage(settings: Awaited<ReturnType<typeof openSettings>>['settings']) {
+    settings.registry.register({
+      id: TALL_PAGE,
+      place: { kind: 'page', group: 'system' },
+      title: '高的页',
+      content: 'openatelier.test/form',
+    });
+    for (const name of SECTION_NAMES) {
+      settings.registry.register({
+        id: `${TALL_PAGE}-${name}`,
+        place: { kind: 'section', page: TALL_PAGE },
+        title: name,
+        content: 'openatelier.test/form',
+      });
+    }
+  }
+
+  test('页自己的内容加四节：竖着排、各按内容长高，整层一起滚、各节不自己滚；节里的视图不看高度也画全了', async () => {
+    const { settings } = await openSettings();
+    registerTallPage(settings);
+    await userEvent.click(settingsNavItem('高的页'));
+    const layer = settingsLayer('高的页');
+    await expect.poll(() => layer.getByText(FORM_ROW).elements().length).toBe(FORM_COUNT);
+    const layerElement = layer.element();
+    expect(layerElement.getAttribute('data-fit')).toBe('content');
+    expect(layerElement.scrollHeight).toBeGreaterThan(layerElement.clientHeight);
+    const panes = [...layerElement.querySelectorAll<HTMLElement>('[data-settings-pane]')];
+    expect(panes.every((pane) => pane.scrollHeight === pane.clientHeight)).toBe(true);
+    const boxes = panes.map((pane) => pane.getBoundingClientRect());
+    const isStacked = boxes.every(
+      (box, index) => index === 0 || box.top >= (boxes[index - 1]?.bottom ?? 0),
+    );
+    expect(isStacked).toBe(true);
+    // 交给节的高是 0：表单不看它，最后一行照样画出来、有高度
+    const lastRows = layer.getByText(FORM_ROW).elements();
+    expect(lastRows.every((row) => row.getBoundingClientRect().height > 0)).toBe(true);
+  });
+
+  test('往下开的层只有一份内容：照外框画、它自己滚', async () => {
+    await openLevels('甲');
+    const fits = [...settingsRegion.element().querySelectorAll('[data-settings-layer]')].map(
+      (layer) => layer.getAttribute('data-fit'),
+    );
+    expect(fits).toEqual(['content', 'frame']);
   });
 });
