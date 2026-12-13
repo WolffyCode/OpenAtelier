@@ -29,8 +29,10 @@ const SETTINGS_TREE = [
 ];
 
 // 系统组总览页上「关于」那一行、左栏「关于」后面的点（需求 0288）
-const ABOUT_OVERVIEW_ROW = '[data-page-row="openatelier.settings/about"]';
+const ABOUT_OVERVIEW_ROW = '[data-row-id="openatelier.settings/about"]';
 const BREADCRUMB = '[aria-label="在设置里的位置"]';
+// 同一行上的东西，竖着的中线最多差这么多
+const ALIGN_SLACK_PX = 4;
 const NEW_RELEASE = {
   version: '1.2.1-release',
   size: 1,
@@ -156,6 +158,46 @@ function borderWidthsOf(frame: Element): string[] {
     style.borderLeftWidth,
   ];
 }
+
+// 一组的总览页
+function overviewOf(group: string): Element {
+  const overview = document.querySelector(`[data-settings-overview="${group}"]`);
+  if (overview === null) {
+    throw new Error(`没有「${group}」组的总览页`);
+  }
+  return overview;
+}
+
+// 一个元素竖着的中线
+function middleOf(element: Element): number {
+  const box = element.getBoundingClientRect();
+  return box.top + box.height / 2;
+}
+
+describe('组的总览页（需求 0297）', () => {
+  test('一页一行：图标、名字、右边的「›」在同一行上，排成设置零件的一行', async () => {
+    await openSettings();
+    const nav = page.getByRole('navigation', { name: '设置的目录' });
+    await userEvent.click(nav.getByRole('button', { name: '系统', exact: true }));
+    await expect.element(page.getByText('软件本身的设置', { exact: false })).toBeVisible();
+    const overview = page.elementLocator(overviewOf('system'));
+    const row = overview.getByRole('button', { name: /^通用/ });
+    await expect.element(row).toBeVisible();
+    const icons = [...row.element().querySelectorAll('svg')];
+    const title = row.getByText('通用', { exact: true }).element();
+    const [lead, chevron] = [icons.at(0), icons.at(-1)];
+    expect(icons.length).toBeGreaterThanOrEqual(2);
+    if (lead === undefined || chevron === undefined) {
+      throw new Error('这一行没有图标或「›」');
+    }
+    const line = middleOf(title);
+    expect(Math.abs(middleOf(lead) - line)).toBeLessThan(ALIGN_SLACK_PX);
+    expect(Math.abs(middleOf(chevron) - line)).toBeLessThan(ALIGN_SLACK_PX);
+    expect(lead.getBoundingClientRect().right).toBeLessThan(title.getBoundingClientRect().left);
+    expect(title.getBoundingClientRect().right).toBeLessThan(chevron.getBoundingClientRect().left);
+    expect(row.element().closest('section')).not.toBeNull();
+  });
+});
 
 describe('设置的一层（0287 一审 S5）', () => {
   test('不画卡框：内容和子页那一组之间没有贴边的横线；子页那几行放在设置零件的一小节里', async () => {

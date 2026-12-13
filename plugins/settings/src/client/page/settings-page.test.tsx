@@ -100,7 +100,7 @@ describe('一次一层、目录条（需求 0270）', () => {
     await userEvent.keyboard('{Meta>}[[{/Meta}');
     await expect.poll(crumbTexts).toEqual(['系统']);
     await expect
-      .poll(() => document.activeElement?.getAttribute('data-page-row'))
+      .poll(() => document.activeElement?.getAttribute('data-row-id'))
       .toBe('openatelier.settings/levels');
     await userEvent.keyboard('{Meta>}[[{/Meta}');
     await expect.element(breadcrumb).toHaveAttribute('data-shake-count', '1');

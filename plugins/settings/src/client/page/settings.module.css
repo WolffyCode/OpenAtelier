@@ -33,7 +33,6 @@
 .backToCanvas,
 .navItem,
 .groupTitle,
-.subpageRow,
 .crumb {
   border: 0;
   background: none;
@@ -181,7 +180,6 @@
 }
 .navItem:focus-visible,
 .groupTitle:focus-visible,
-.subpageRow:focus-visible,
 .crumb:focus-visible {
   outline: 2px solid var(--oa-ring);
   outline-offset: -2px;
@@ -355,22 +353,10 @@
   overflow-y: auto;
   padding: 16px 24px;
 }
-.subpageRows {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  max-width: 680px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 8px 24px 16px;
-}
 .rowSummary {
   font-style: normal;
   font-size: var(--oa-text-sm);
   color: var(--oa-fg-muted);
-}
-.subpageRow:hover {
-  background: var(--oa-wash-2);
 }
 [data-flash] {
   animation: rowFlash 1.4s var(--oa-ease);

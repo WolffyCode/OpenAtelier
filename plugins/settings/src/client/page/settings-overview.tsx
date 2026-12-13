@@ -4,7 +4,17 @@ import {
   type DisplayText,
   type SettingsGroup,
 } from '@openatelier/sdk';
-import { Icon, joinClassNames, subtleScrollbar, useDisplayText, useText } from '@openatelier/ui';
+import {
+  ContentFitContext,
+  joinClassNames,
+  SettingsDrillRow,
+  SettingsPane,
+  SettingsSection,
+  subtleScrollbar,
+  useDisplayText,
+  useText,
+  type ContentFit,
+} from '@openatelier/ui';
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
 import type { WithdrawnPage } from '../registry/settings-page.ts';
 import { messages } from './messages.ts';
@@ -13,12 +23,11 @@ import { GROUPS } from './settings-nav.tsx';
 import { useSettingsRuntime } from './settings-runtime.ts';
 import styles from './settings.module.css';
 
-const PLAIN_BUTTON = 'button';
 const REGION_ROLE = 'region';
 const STATUS_ROLE = 'status';
 const FALLBACK_ICON = 'panel';
-const CHEVRON_ICON = 'chevron-right';
-const ROW_ICON_SIZE = 15;
+// 各页那一组按内容长高，跟总览页一起滚（同 settings-layers 的子页那一组）
+const FIT_CONTENT: ContentFit = 'content';
 
 const DESCRIPTIONS = {
   system: 'systemOverview',
@@ -101,24 +110,24 @@ export function SettingsOverview(props: {
       {withdrawn === null ? null : <WithdrawnNotice withdrawn={withdrawn} />}
       <p className={styles.overviewText}>{text[DESCRIPTIONS[group]]}</p>
       {group === 'components' && pages.length === 0 ? <EmptyComponents /> : null}
-      <div className={styles.subpageRows}>
-        {pages.map((entry) => (
-          <button
-            key={entry.id}
-            type={PLAIN_BUTTON}
-            className={styles.subpageRow}
-            data-page-row={entry.id}
-            onClick={() => {
-              page.open(entry.id).catch(facades.notifications.reportFailure);
-            }}
-          >
-            <Icon name={entry.icon ?? FALLBACK_ICON} size={ROW_ICON_SIZE} />
-            <span>{display(entry.title)}</span>
-            <RowSummary pageId={entry.id} />
-            <Icon name={CHEVRON_ICON} size={ROW_ICON_SIZE} />
-          </button>
-        ))}
-      </div>
+      <ContentFitContext value={FIT_CONTENT}>
+        <SettingsPane>
+          <SettingsSection>
+            {pages.map((entry) => (
+              <SettingsDrillRow
+                key={entry.id}
+                rowId={entry.id}
+                icon={entry.icon ?? FALLBACK_ICON}
+                title={display(entry.title)}
+                value={<RowSummary pageId={entry.id} />}
+                onOpen={() => {
+                  page.open(entry.id).catch(facades.notifications.reportFailure);
+                }}
+              />
+            ))}
+          </SettingsSection>
+        </SettingsPane>
+      </ContentFitContext>
     </section>
   );
 }
