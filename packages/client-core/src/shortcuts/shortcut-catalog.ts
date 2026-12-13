@@ -38,6 +38,7 @@ const SHELL_TITLE: LocalizedText = { 'zh-CN': '外壳', en: 'Shell' };
 const PLATFORMS: readonly KeyboardPlatform[] = ['mac', 'other'];
 // 插件登记的全局快捷键跟外壳的全局键在同一层（需求 0089）
 const GLOBAL_LAYER: ShortcutLayer = 'global';
+const COVERABLE = { isCoverable: true } as const;
 // 报错信息里写快捷键的名字用中文
 const ERROR_LOCALE = 'zh-CN';
 
@@ -47,12 +48,14 @@ function catalogedOfCommand({
   keys,
   layer,
   appMenu,
-}: ShellCommand): CatalogedShortcut {
+  isCoverable,
+}: RegisteredCommand): CatalogedShortcut {
   const shortcut: CatalogedShortcut = {
     id: shortcutIdOf(SHELL_SHORTCUT_OWNER, name),
     title,
     keys,
     layer,
+    ...(isCoverable ? COVERABLE : {}),
   };
   return appMenu === undefined ? shortcut : { ...shortcut, appMenu };
 }

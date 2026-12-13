@@ -1,4 +1,4 @@
-import type { KeyboardSettings } from '@openatelier/sdk';
+import type { CatalogedShortcut, KeyboardSettings } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import {
   checkKey,
@@ -143,5 +143,51 @@ describe('跟别处撞上时归谁', () => {
     expect(overlaps(archive, overrides)).toEqual([
       { kind: 'duplicate', key: 'Meta+F', place: 'agent对话树', other: '搜索' },
     ]);
+  });
+});
+
+describe('设置自己的命令跟设置盖着时不做事的命令（需求 0292）', () => {
+  const back: CatalogedShortcut = {
+    id: 'shell:settingsBack',
+    title: '在设置里回上一层',
+    keys: ['Meta+['],
+    layer: 'global',
+  };
+  const previousCard: CatalogedShortcut = {
+    id: 'shell:previousCard',
+    title: '上一张卡',
+    keys: ['Meta+['],
+    layer: 'global',
+    isCoverable: true,
+  };
+  const openSettings: CatalogedShortcut = {
+    id: 'shell:toggleSettings',
+    title: '打开设置，再按一次回来',
+    keys: ['Meta+,'],
+    layer: 'global',
+  };
+  const group = shellGroupOf([back, previousCard, openSettings]);
+  const at = (shortcut: CatalogedShortcut): LocatedShortcut => ({ group, shortcut });
+  const contextOf = (overrides: KeyboardSettings['overrides']) => ({
+    groups: [group],
+    keyboard: withOverrides(overrides),
+  });
+
+  test('⌘[ 一边是回上一层、一边是画布的上一张卡：不会同时生效，不算撞，改键时也不算被占', () => {
+    expect(overlapsOf(at(back), contextOf({}))).toEqual([]);
+    expect(overlapsOf(at(previousCard), contextOf({}))).toEqual([]);
+    const unbound = contextOf({ [back.id]: [] });
+    expect(checkKey({ key: 'Meta+[', target: at(back) }, unbound)).toEqual({ kind: 'free' });
+  });
+
+  test('设置开着照样管用的（打开设置 ⌘,）照旧算撞、改键时算被占', () => {
+    const overrides = { [back.id]: ['Meta+,'] };
+    expect(overlapsOf(at(back), contextOf(overrides))).toEqual([
+      { kind: 'duplicate', key: 'Meta+,', place: '外壳', other: '打开设置，再按一次回来' },
+    ]);
+    expect(checkKey({ key: 'Meta+,', target: at(back) }, contextOf({}))).toEqual({
+      kind: 'taken',
+      holder: openSettings,
+    });
   });
 });
