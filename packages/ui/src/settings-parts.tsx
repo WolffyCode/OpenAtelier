@@ -25,7 +25,6 @@ import styles from './settings-parts.module.css';
 
 const PLAIN_BUTTON = 'button';
 const SWITCH_ROLE = 'switch';
-const IMAGE_ROLE = 'img';
 const ALERT_ROLE = 'alert';
 const RADIO_GROUP_ROLE = 'radiogroup';
 const RADIO_ROLE = 'radio';
@@ -448,45 +447,6 @@ export function SegmentedControl<Value extends string>(props: {
         </button>
       ))}
     </span>
-  );
-}
-
-/** 一列列表项外面的留白。 */
-export function SettingsList(props: { readonly children: ReactNode }): ReactNode {
-  return <div className={styles.list}>{props.children}</div>;
-}
-
-/** 列表里的一项，点了往右开；`isCurrent` 是右边正开着它。键盘 ↑↓ 走到它就算选中，跟点一下一样。 */
-export function SettingsListItem(props: {
-  readonly title: string;
-  readonly isCurrent: boolean;
-  readonly onSelect: () => void;
-  /** 放在最右边的小标记。 */
-  readonly children?: ReactNode;
-}): ReactNode {
-  return (
-    <button
-      type={PLAIN_BUTTON}
-      className={styles.listItem}
-      aria-current={props.isCurrent}
-      data-select-on-arrow
-      onClick={props.onSelect}
-    >
-      <span className={styles.listItemTitle}>{props.title}</span>
-      {props.children}
-    </button>
-  );
-}
-
-/** 蓝点：这一项用户改过，跟默认不一样；`label` 是悬停提示和给读屏的字。 */
-export function ChangedDot(props: { readonly label: string }): ReactNode {
-  return (
-    <span
-      role={IMAGE_ROLE}
-      aria-label={props.label}
-      title={props.label}
-      className={styles.changedDot}
-    />
   );
 }
 

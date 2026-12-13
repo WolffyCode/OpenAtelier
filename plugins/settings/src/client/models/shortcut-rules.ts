@@ -70,7 +70,8 @@ const CONTROL_KEYS: ReadonlySet<string> = new Set([
 const COMMAND_MODIFIER = /(?:Meta|Ctrl|Alt)\+/;
 const FUNCTION_KEY = /(?:^|\+)F\d+$/;
 
-function isSettingsOnly(shortcut: CatalogedShortcut): boolean {
+/** 设置自己的命令：只在设置开着时管用（需求 0292）。 */
+export function isSettingsOnly(shortcut: CatalogedShortcut): boolean {
   return SETTINGS_ONLY_IDS.has(shortcut.id);
 }
 

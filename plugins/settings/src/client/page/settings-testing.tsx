@@ -12,13 +12,11 @@ import {
   type TestPagePlugin,
 } from '@openatelier/testkit/page';
 import {
-  SettingsList,
-  SettingsListItem,
+  SettingsDrillRow,
   SettingsPane,
   SettingsRow,
   SettingsSection,
   TextInput,
-  useIsOpenNext,
   useModelState,
   webView,
   type ViewProps,
@@ -150,25 +148,20 @@ function levelTitle(path: readonly string[]): string {
 
 function LevelView(props: ViewProps<ModelHandleOf<typeof levelModel>>): ReactNode {
   const { path } = useModelState(props.model);
-  const isOpenNext = useIsOpenNext();
   return (
     <SettingsPane>
       <SettingsSection title={levelTitle(path)}>
-        <SettingsList>
-          {LEVEL_ITEMS.map((name) => (
-            <SettingsListItem
-              key={name}
-              title={name}
-              isCurrent={isOpenNext(LEVEL_KIND, { path: [...path, name] })}
-              onSelect={() => void props.model.dispatch('open', { name })}
-            />
-          ))}
-          <SettingsListItem
-            title={NOWHERE_ITEM}
-            isCurrent={false}
-            onSelect={() => void props.model.dispatch('openNowhere', {})}
+        {LEVEL_ITEMS.map((name) => (
+          <SettingsDrillRow
+            key={name}
+            title={name}
+            onOpen={() => void props.model.dispatch('open', { name })}
           />
-        </SettingsList>
+        ))}
+        <SettingsDrillRow
+          title={NOWHERE_ITEM}
+          onOpen={() => void props.model.dispatch('openNowhere', {})}
+        />
       </SettingsSection>
     </SettingsPane>
   );
@@ -324,8 +317,7 @@ export const REAL_SETTINGS: SettingsSetup = {
     'openatelier.settings/appearance',
     'openatelier.settings/fonts',
     'openatelier.settings/font-choice',
-    'openatelier.settings/shortcut-owners',
-    'openatelier.settings/shortcut-group',
+    'openatelier.settings/shortcuts',
     'openatelier.settings/about',
     'openatelier.settings/about-confirm',
     'openatelier.settings/host-overview',

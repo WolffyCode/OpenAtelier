@@ -3,10 +3,8 @@ import { useState, type ReactNode } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
-  ChangedDot,
   SegmentedControl,
   SettingsDrillRow,
-  SettingsListItem,
   SettingsNextProvider,
   SettingsNotice,
   SettingsPane,
@@ -35,12 +33,11 @@ const DANGER = '出错了';
 const DANGER_TONE = 'danger';
 const VERSION_VALUE = '开发版';
 const TREE = 'agent对话树';
+const KIND = 'openatelier.test/level';
 const LIVE = '边写边匹配';
 const JUMP = '跳过去';
 const PLAIN_BUTTON = 'button';
-const KIND = 'openatelier.test/level';
 const LANGUAGE = '语言';
-const CHANGED = '改过';
 const TROUBLE = '⌘D 已经是「在右边插一张卡」';
 const LANGUAGES = [
   { value: 'system', label: '跟随系统' },
@@ -170,14 +167,13 @@ function ChangedRow(props: {
   );
 }
 
+// 拿 useIsOpenNext 标当前项的一个按钮
 function OpenedMark(props: { readonly name: string }): ReactNode {
   const isOpenNext = useIsOpenNext();
   return (
-    <SettingsListItem
-      title={props.name}
-      isCurrent={isOpenNext(KIND, { name: props.name })}
-      onSelect={() => undefined}
-    />
+    <button type={PLAIN_BUTTON} aria-current={isOpenNext(KIND, { name: props.name })}>
+      {props.name}
+    </button>
   );
 }
 
@@ -233,16 +229,6 @@ describe('画设置用的零件（需求 0048）', () => {
     }
     expect(getComputedStyle(warning).boxShadow).toBe(ringOfToken('--oa-warning'));
     expect(getComputedStyle(danger).boxShadow).toBe(ringOfToken('--oa-danger'));
-  });
-
-  test('列表项：当前项标出来，点了调 onSelect', async () => {
-    const onSelect = vi.fn<(name: string) => void>();
-    render(<SettingsListItem title={TREE} isCurrent onSelect={() => onSelect('列表项')} />);
-    await expect
-      .element(page.getByRole('button', { name: TREE }))
-      .toHaveAttribute('aria-current', 'true');
-    await userEvent.click(page.getByRole('button', { name: TREE }));
-    expect(onSelect.mock.calls.flat()).toEqual(['列表项']);
   });
 
   test('交代要露出哪一行：滚到那一行、亮一下；同一行再交代一次照样再来', async () => {
@@ -465,21 +451,14 @@ describe('画设置用的零件（需求 0048）', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
-  test('提示条是 alert，下面放得了按钮；蓝点有名字', async () => {
+  test('提示条是 alert，下面放得了按钮', async () => {
     render(
-      <>
-        <SettingsNotice text={TROUBLE}>
-          <button type={PLAIN_BUTTON}>{JUMP}</button>
-        </SettingsNotice>
-        <SettingsListItem title={TREE} isCurrent={false} onSelect={() => undefined}>
-          <ChangedDot label={CHANGED} />
-        </SettingsListItem>
-      </>,
+      <SettingsNotice text={TROUBLE}>
+        <button type={PLAIN_BUTTON}>{JUMP}</button>
+      </SettingsNotice>,
     );
     await expect.element(page.getByRole('alert').getByText(TROUBLE)).toBeVisible();
     await expect.element(page.getByRole('alert').getByRole('button')).toBeVisible();
-    const item = page.getByRole('button', { name: new RegExp(`^${TREE}`) });
-    await expect.element(item.getByRole('img', { name: CHANGED })).toBeVisible();
   });
 
   test('useIsOpenNext 问外壳右边开着的是不是它；不在设置里时一律不是', async () => {

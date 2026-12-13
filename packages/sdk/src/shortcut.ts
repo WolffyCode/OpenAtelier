@@ -368,22 +368,47 @@ const KEY_GLYPHS: Readonly<Record<KeyboardPlatform, Readonly<Record<string, stri
   other: ARROW_GLYPHS,
 };
 
+// Mac 写修饰键的符号连着写，别的系统用加号连起来
+const CAP_JOINERS: Readonly<Record<KeyboardPlatform, string>> = { mac: '', other: PLUS_KEY };
+
+// 按着的这几个修饰键照这个系统的写法和先后：Mac 是 ⌃⌥⇧⌘，别的系统是 Ctrl、Alt、Shift、Meta
+function modifierCapsOf(
+  modifiers: ReadonlySet<PhysicalModifier>,
+  platform: KeyboardPlatform,
+): readonly string[] {
+  if (platform === 'mac') {
+    return MAC_MODIFIER_GLYPHS.filter(([modifier]) => modifiers.has(modifier)).map(
+      ([, glyph]) => glyph,
+    );
+  }
+  return OTHER_MODIFIER_ORDER.filter((modifier) => modifiers.has(modifier));
+}
+
+/**
+ * 一个快捷键显示用的字拆成一个个键（键帽一格一个，需求 0292）：Mac 上 `⇧⌘.` 是 ⇧、⌘、.，别的系统 `Ctrl+Shift+.` 是
+ * Ctrl、Shift、.。
+ * @throws 写法不对时
+ */
+export function shortcutCapsOf(binding: string, platform: KeyboardPlatform): readonly string[] {
+  const parsed = parseShortcut(binding);
+  // 字母一律写大写，跟菜单一样；Enter、F10 这些名字照写
+  const writtenKey = parsed.key.length === 1 ? parsed.key.toUpperCase() : parsed.key;
+  const key = KEY_GLYPHS[platform][parsed.key] ?? writtenKey;
+  return [...modifierCapsOf(physicalModifiersOf(parsed, platform), platform), key];
+}
+
 /**
  * 一个快捷键显示用的字：Mac 上照菜单的写法（`⇧⌘.`、`⌃↩`），别的系统用加号连起来（`Ctrl+Shift+.`）。
  * @throws 写法不对时
  */
 export function formatShortcut(binding: string, platform: KeyboardPlatform): string {
-  const parsed = parseShortcut(binding);
-  const modifiers = physicalModifiersOf(parsed, platform);
-  // 字母一律写大写，跟菜单一样；Enter、F10 这些名字照写
-  const writtenKey = parsed.key.length === 1 ? parsed.key.toUpperCase() : parsed.key;
-  const key = KEY_GLYPHS[platform][parsed.key] ?? writtenKey;
-  if (platform === 'mac') {
-    const glyphs = MAC_MODIFIER_GLYPHS.filter(([modifier]) => modifiers.has(modifier));
-    return [...glyphs.map(([, glyph]) => glyph), key].join('');
-  }
-  const names = OTHER_MODIFIER_ORDER.filter((modifier) => modifiers.has(modifier));
-  return [...names, key].join(PLUS_KEY);
+  return shortcutCapsOf(binding, platform).join(CAP_JOINERS[platform]);
+}
+
+/** 录键时按着、还没按下主键的修饰键，一个一格，照 {@link shortcutCapsOf} 的写法；一个都没按着是空的。 */
+export function heldModifierCapsOf(press: KeyPress, platform: KeyboardPlatform): readonly string[] {
+  const held = PHYSICAL_MODIFIERS.filter((modifier) => isPressed(modifier, press));
+  return modifierCapsOf(new Set(held), platform);
 }
 
 /** 一层里能接住的一条快捷键：生效的键，和接住时做什么。 */

@@ -30,7 +30,7 @@ import {
   type EditOutcome,
   type ShortcutEditState,
 } from './shortcut-edit.ts';
-import { isChanged, keysOf, type ShortcutContext } from './shortcut-rules.ts';
+import { isChanged, isSettingsOnly, keysOf, type ShortcutContext } from './shortcut-rules.ts';
 
 const KEY_SEPARATOR = ' ';
 const LINE_BREAK = '\n';
@@ -64,6 +64,32 @@ export function changedIdsOf(
     .map(({ id }) => id);
 }
 
+/**
+ * 一条在什么时候管用，一组里按它分小节（设置稿第 4.3 节）：设置自己的命令只在设置开着时，别的照登记的层（在哪都能按、
+ * 焦点在卡上、组件有焦点、弹层开着）。
+ */
+export type ShortcutWhen = 'global' | 'card' | 'settings' | 'content' | 'popup';
+
+const WHEN_ORDER: readonly ShortcutWhen[] = ['global', 'card', 'settings', 'content', 'popup'];
+
+/** 一组里的一小节：什么时候管用、有哪几条。 */
+export interface ShortcutSection {
+  readonly when: ShortcutWhen;
+  readonly shortcuts: readonly CatalogedShortcut[];
+}
+
+function whenOf(shortcut: CatalogedShortcut): ShortcutWhen {
+  return isSettingsOnly(shortcut) ? 'settings' : shortcut.layer;
+}
+
+/** 一组照什么时候管用分成几小节，按在哪都能按、焦点在卡上、设置开着时……排；一小节里照登记的先后。 */
+export function shortcutSectionsOf(group: ShortcutGroup): readonly ShortcutSection[] {
+  return WHEN_ORDER.map((when) => ({
+    when,
+    shortcuts: group.shortcuts.filter((shortcut) => whenOf(shortcut) === when),
+  })).filter(({ shortcuts }) => shortcuts.length > 0);
+}
+
 /** 照什么认一条：键按这块键盘写，名字由 `textOf` 按现在的语言写成字。 */
 export interface ShortcutReading {
   readonly keyboard: KeyboardSettings;
@@ -82,6 +108,26 @@ export function visibleGroupsOf(
     .filter(({ shortcuts }) => shortcuts.length > 0);
 }
 
+/**
+ * 不是快捷键的几行（手势和滚轮）照过滤留不留：按键找、写成组合键时都不留（它们没有键可比），别的跟快捷键一样每个词都要在
+ * `texts` 里出现。
+ */
+export function isTextShown(
+  texts: readonly string[],
+  filter: ShortcutFilter,
+  platform: KeyboardPlatform,
+): boolean {
+  if (filter.kind === 'key' || shortcutInQuery(filter.query, platform) !== undefined) {
+    return false;
+  }
+  return hasEveryWord(texts, searchWordsOf(filter.query, platform));
+}
+
+function hasEveryWord(texts: readonly string[], words: readonly string[]): boolean {
+  const haystack = texts.join(LINE_BREAK).toLowerCase();
+  return words.every((word) => haystack.includes(word));
+}
+
 // 按键找、整句写成组合键（cmd f）时比键，一个不差：⌘F 不该连 ⌃⌘F 一起列出来；别的跟设置的全局搜索一样，每个词都要在
 // 名字或键里出现
 function shownTestOf(
@@ -97,12 +143,8 @@ function shownTestOf(
     return (shortcut) => keyLabelsOf(shortcut, keyboard).includes(typedKey);
   }
   const words = searchWordsOf(filter.query, keyboard.platform);
-  return (shortcut) => {
-    const haystack = [textOf(shortcut.title), ...keyLabelsOf(shortcut, keyboard)]
-      .join(LINE_BREAK)
-      .toLowerCase();
-    return words.every((word) => haystack.includes(word));
-  };
+  return (shortcut) =>
+    hasEveryWord([textOf(shortcut.title), ...keyLabelsOf(shortcut, keyboard)], words);
 }
 
 /** 每条快捷键都能按名字、键、在哪一处搜到；点了开到这一页、滚到那一条亮一下（需求 0292：只有一层）。 */

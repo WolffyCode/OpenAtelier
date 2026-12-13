@@ -1,0 +1,365 @@
+/* 「系统 › 快捷键」（需求 0292，设置稿第 4.3 节）：一层里左边 150 宽的索引，右边一组组列完；顶上过滤框钉着；键帽原地改 */
+.page {
+  container: shortcuts / inline-size;
+}
+
+/* 顶上钉着的过滤框：滚动时留在这一层的顶上，底下渐隐盖住滚上来的行 */
+.tools {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: -16px -24px 0;
+  padding: 14px 24px 12px;
+  background: linear-gradient(var(--oa-island) 86%, transparent);
+}
+.filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--oa-wash-2);
+  border-radius: 9px;
+  background: var(--oa-wash-1);
+  color: var(--oa-fg-xmuted);
+}
+.filter:focus-within {
+  border-color: var(--oa-ring);
+}
+/* 按键找、等用户按：外框轻轻呼吸 */
+.filterRecording {
+  border-color: var(--oa-info);
+  animation: breathe 1.4s ease-in-out infinite;
+}
+.filterInput {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--oa-fg);
+  font: inherit;
+  font-size: var(--oa-text-sm);
+}
+.filterInput::placeholder {
+  color: var(--oa-fg-xmuted);
+}
+.filterFound {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--oa-text-sm);
+  color: var(--oa-fg);
+}
+.filterPrompt {
+  color: color-mix(in srgb, var(--oa-info), var(--oa-fg) 55%);
+}
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--oa-wash-1);
+  color: var(--oa-fg-muted);
+  font: inherit;
+  font-size: var(--oa-text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.toggle:hover {
+  background: var(--oa-wash-2);
+  color: var(--oa-fg);
+}
+.toggle[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--oa-info) 22%, transparent);
+  color: var(--oa-fg);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 22px;
+  margin-top: 8px;
+}
+/* 窄到放不下索引时只列各组 */
+@container shortcuts (max-width: 560px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side {
+    display: none;
+  }
+}
+
+/* 左边的索引：钉在过滤框下面，跟着滚动亮当前那组 */
+.side {
+  position: sticky;
+  top: 64px;
+  align-self: start;
+}
+.index {
+  display: grid;
+  gap: 1px;
+}
+.indexItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--oa-fg-muted);
+  font: inherit;
+  font-size: var(--oa-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.indexItem:hover {
+  background: var(--oa-wash-2);
+  color: var(--oa-fg);
+}
+.indexItem[aria-current='true'] {
+  background: var(--oa-current-item);
+  color: var(--oa-fg);
+}
+.indexItem:focus-visible {
+  outline-offset: -2px;
+}
+.indexName {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.indexCount {
+  font-size: var(--oa-text-xs);
+  color: var(--oa-fg-xmuted);
+}
+.changedDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--oa-info);
+}
+.foot {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  margin: 10px 8px 0;
+  font-size: var(--oa-text-xs);
+  line-height: 1.8;
+  color: var(--oa-fg-xmuted);
+}
+.footLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--oa-link);
+  font: inherit;
+  cursor: pointer;
+}
+.footLink:hover {
+  text-decoration: underline;
+}
+.fromCatalog {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: help;
+}
+
+/* 右边的一组：组名、几条，下面按什么时候管用分几小节 */
+.group + .group {
+  margin-top: 28px;
+}
+.groupHead {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 4px 10px;
+}
+.groupHead h2 {
+  margin: 0;
+  font-size: var(--oa-text-base);
+  font-weight: 600;
+}
+.groupNote {
+  font-size: var(--oa-text-sm);
+  color: var(--oa-fg-xmuted);
+}
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 40px 0;
+  font-size: var(--oa-text-sm);
+  color: var(--oa-fg-muted);
+}
+.empty strong {
+  font-size: var(--oa-text-base);
+  font-weight: 600;
+  color: var(--oa-fg);
+}
+
+/* 一条的键帽：每个键是一个按钮，悬停描一圈；几个之间写「或」；「＋」悬停这一行才出 */
+.keys {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.caps {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.keyButton {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  cursor: pointer;
+}
+.keyButton:hover {
+  border-color: var(--oa-wash-4);
+  background: var(--oa-wash-1);
+}
+.keyButton:focus-visible {
+  outline-offset: 1px;
+}
+/* 撞了：被撞的那个键描黄 */
+.keyTaken {
+  border-color: var(--oa-warning);
+  background: color-mix(in srgb, var(--oa-warning) 10%, transparent);
+  cursor: default;
+}
+.unusedButton {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px dashed var(--oa-wash-4);
+  border-radius: 7px;
+  background: none;
+  color: var(--oa-fg-muted);
+  font: inherit;
+  font-size: var(--oa-text-sm);
+  cursor: pointer;
+}
+.unusedButton:hover {
+  color: var(--oa-fg);
+}
+.or {
+  font-size: var(--oa-text-xs);
+  color: var(--oa-fg-xmuted);
+}
+.addKey {
+  opacity: 0;
+}
+[data-settings-row]:hover .addKey,
+[data-settings-row]:focus-within .addKey {
+  opacity: 1;
+}
+/* 正在录：那一格变成蓝框，外框轻轻呼吸 */
+.recorder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--oa-info);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--oa-info) 12%, transparent);
+  color: var(--oa-fg);
+  font-size: var(--oa-text-sm);
+  outline: none;
+  animation: breathe 1.4s ease-in-out infinite;
+}
+/* 撞了：这一行底色微黄 */
+[data-settings-row]:has(.keyTaken) {
+  background: color-mix(in srgb, var(--oa-warning) 6%, transparent);
+}
+
+/* 一行下面的那句话 */
+.lines {
+  display: grid;
+  gap: 4px;
+  animation: lineIn 0.24s ease-out;
+}
+.line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--oa-text-sm);
+  line-height: 1.6;
+}
+.lineText {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.lineTaken {
+  color: var(--oa-warning-soft-fg);
+}
+.lineRefused {
+  color: var(--oa-danger-soft-fg);
+}
+.lineHint {
+  margin: 0;
+  text-align: right;
+  font-size: var(--oa-text-xs);
+  color: var(--oa-fg-xmuted);
+}
+.lineNote {
+  margin: 0;
+  font-size: var(--oa-text-sm);
+  line-height: 1.6;
+  color: var(--oa-fg-xmuted);
+}
+
+/* 手势和滚轮那几格是说明，不是键：宽一点 */
+.gesture {
+  padding: 0 4px;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--oa-info) 0%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--oa-info) 18%, transparent);
+  }
+}
+@keyframes lineIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .filterRecording,
+  .recorder {
+    animation: none;
+  }
+  .lines {
+    animation-duration: 0.12s;
+    animation-name: fadeIn;
+  }
+}
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}

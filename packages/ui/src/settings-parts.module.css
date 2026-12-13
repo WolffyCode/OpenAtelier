@@ -183,57 +183,21 @@
   background: var(--oa-wash-4);
   color: var(--oa-fg);
 }
-.list {
-  padding: 4px 8px;
-}
-.listItem {
-  width: 100%;
-  height: calc(var(--oa-row) + 4px);
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 0 9px;
-  margin-bottom: 1px;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  color: var(--oa-icon);
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.listItem:hover {
-  background: var(--oa-wash-2);
-  color: var(--oa-fg);
-}
-.listItem[aria-current='true'] {
-  background: var(--oa-current-item);
-  color: var(--oa-fg);
-}
-.listItemTitle {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* 焦点框画在里面：内容区会滚动，画在外面会被裁掉 */
-.listItem:focus-visible {
-  outline-offset: -2px;
-}
 .keyCap {
-  font: inherit;
-  font-size: var(--oa-text-sm);
-  padding: 2px 7px;
+  /* 键帽 11 号（设置稿第 3.6 节）；一个字的键也是方的 */
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
   border-radius: 5px;
   background: var(--oa-wash-2);
   color: var(--oa-fg);
+  font: inherit;
+  font-size: var(--oa-text-xs);
+  font-weight: 500;
   white-space: nowrap;
-}
-.changedDot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--oa-project), var(--oa-fg) 22%);
 }
 .notice {
   display: flex;
