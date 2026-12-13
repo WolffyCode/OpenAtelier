@@ -296,3 +296,24 @@ describe('步骤卡要画的（需求 0257，定稿第 4.4.7 节）', () => {
     });
   });
 });
+
+describe('装回软件自带的（需求 0271）', () => {
+  test('只有「确认 · 换上 · 生效」三步；换上那一步跟退回同一种叫法', () => {
+    const tracking: StepTracking = {
+      ...MARKET,
+      flow: 'restore',
+      retry: { action: 'restore-bundled', ids: [PLUGIN] },
+    };
+    const view = stepViewOf({
+      tracking,
+      market: { list: testPluginList({ plugins: [] }), cards: [] },
+      unchecked: [],
+      path: '',
+    });
+    expect(view.steps.map(({ name, labelKey }) => [name, labelKey])).toEqual([
+      ['confirm', 'confirm'],
+      ['swap', 'swap-rollback'],
+      ['done', 'done'],
+    ]);
+  });
+});

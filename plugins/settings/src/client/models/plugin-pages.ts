@@ -1,4 +1,4 @@
-import type { MarketPlugin, PluginList } from '@openatelier/sdk';
+import type { MarketPlugin, PluginDiagnosticInfo, PluginList } from '@openatelier/sdk';
 import {
   cardContextOf,
   hasProblem,
@@ -80,12 +80,36 @@ interface InstalledGroup {
 const ATTENTION_MAX = 3;
 const KIND_ORDER: readonly MarketPlugin['kind'][] = ['system', 'official', 'personal'];
 
+/**
+ * 「要处理」一张大卡下面那句（需求 0271，设置稿第 4.4.3 节）：有问题的写原因（插件的问题，或者换回时记的问题；都没有就只写
+ * 状态），有新版本的写新版本改了什么的第一条（没写就不写）。
+ */
+export type AttentionLine =
+  | { readonly kind: 'problem'; readonly problem: PluginDiagnosticInfo | undefined }
+  | { readonly kind: 'update'; readonly change: string | undefined };
+
+/** 「要处理」里的一张大卡。 */
+export interface AttentionCard {
+  readonly card: ListedCard;
+  readonly line: AttentionLine;
+}
+
+/** 状态小段后面的个数：已停用、有新版本、有问题（装着的，不看筛选）。 */
+interface StatusCounts {
+  readonly disabled: number;
+  readonly updates: number;
+  readonly problems: number;
+}
+
 /** 已安装这一页。 */
 export interface InstalledPage {
   /** 要处理：有问题的在前、有新版本的在后，最多 3 张；搜了、筛了不出（定稿第 4.4.3 节）。 */
-  readonly attention: readonly ListedCard[];
+  readonly attention: readonly AttentionCard[];
   /** 要处理的一共几个（「看全部 n 个」）。 */
   readonly attentionCount: number;
+  /** 「看全部 n 个」筛哪一种：有有问题的筛「有问题」，不然筛「有新版本」。 */
+  readonly attentionFilter: 'problems' | 'updates';
+  readonly statusCounts: StatusCounts;
   readonly groups: readonly InstalledGroup[];
   /** 筛出几个、共几个（装着的）。 */
   readonly shown: number;
@@ -97,6 +121,8 @@ export interface InstalledPage {
 /** 插件市场这一页。 */
 export interface MarketPage {
   readonly cards: readonly ListedCard[];
+  /** 「有新版本」小段后面的个数（市场里的，不看筛选）。 */
+  readonly updatesCount: number;
   /** 筛了「个人插件」：那一格写「这一版个人插件要从本地导入」，带「从本地导入…」。 */
   readonly isPersonalNote: boolean;
   /** 从没拉到过总清单：整块写「还没拉到过总更新清单」。 */
@@ -213,6 +239,32 @@ function listedCardsOf(
   }));
 }
 
+function attentionLineOf(plugin: MarketPlugin): AttentionLine {
+  if (hasProblem(plugin)) {
+    return { kind: 'problem', problem: plugin.problem ?? plugin.fallback?.problem };
+  }
+  return { kind: 'update', change: plugin.latest?.changes[0]?.title };
+}
+
+function attentionCardsOf(
+  plugins: readonly MarketPlugin[],
+  list: PluginList,
+  shown: { readonly cardOf: CardOf; readonly disablingId: string | null },
+): AttentionCard[] {
+  const cards = listedCardsOf(plugins, list, shown);
+  return plugins.flatMap((plugin, index) => {
+    const card = cards[index];
+    return card === undefined ? [] : [{ card, line: attentionLineOf(plugin) }];
+  });
+}
+
+function countOf(
+  plugins: readonly MarketPlugin[],
+  test: (plugin: MarketPlugin) => boolean,
+): number {
+  return plugins.filter(test).length;
+}
+
 /** 已安装这一页：按筛选、排序分组，算「要处理」和个数。 */
 export function installedPageOf(
   list: PluginList,
@@ -238,10 +290,17 @@ export function installedPageOf(
     };
   });
   const attention = isFiltered(filters) ? [] : attentionOf(candidates);
-  const total = candidates.filter(isInstalled).length;
+  const installed = candidates.filter(isInstalled);
+  const total = installed.length;
   return {
-    attention: listedCardsOf(attention.slice(0, ATTENTION_MAX), list, shown),
+    attention: attentionCardsOf(attention.slice(0, ATTENTION_MAX), list, shown),
     attentionCount: attention.length,
+    attentionFilter: attention.some(hasProblem) ? 'problems' : 'updates',
+    statusCounts: {
+      disabled: countOf(installed, INSTALLED_STATUS_TESTS.disabled),
+      updates: countOf(installed, INSTALLED_STATUS_TESTS.updates),
+      problems: countOf(installed, INSTALLED_STATUS_TESTS.problems),
+    },
     groups,
     shown: shownPlugins.filter(isInstalled).length,
     total,
@@ -275,6 +334,7 @@ export function marketPageOf(
       cardOf: marketCardOf,
       disablingId,
     }),
+    updatesCount: countOf(candidates, MARKET_STATUS_TESTS.updates),
     isPersonalNote: filters.kind === 'personal',
     isIndexMissing,
     isNoneMatched: shownPlugins.length === 0 && !isIndexMissing,
@@ -296,6 +356,8 @@ export interface ListInput {
 export interface PluginsListView {
   readonly top: {
     readonly page: 'installed' | 'market';
+    /** 「已安装 n」的 n：装着的个数。 */
+    readonly installedCount: number;
     readonly fetchedAt: string | null;
     readonly isChecking: boolean;
     /** 「全部更新（n）」的 n：能更新的个数，0 不出按钮。 */
@@ -315,6 +377,7 @@ export function pluginsListViewOf(input: ListInput, displayOf: DisplayOf): Plugi
   return {
     top: {
       page,
+      installedCount: list.plugins.filter(isInstalled).length,
       fetchedAt: list.index.fetchedAt,
       isChecking: list.index.isChecking,
       updateAllCount: updatableIdsOf(list).length,

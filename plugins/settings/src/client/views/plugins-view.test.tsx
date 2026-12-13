@@ -92,7 +92,7 @@ async function showList(
 describe('列表卡：已安装和插件市场（需求 0257）', () => {
   test('已安装分组：系统插件写「装了 1 个，共 1 个」，个人插件写作者；卡上的开关、「一直开着」', async () => {
     await showList([SERVICE, CARD, GREETER]);
-    await expect.element(page.getByText('装了 1 个，共 1 个')).toBeVisible();
+    await expect.element(page.getByText('1 / 1', { exact: true })).toBeVisible();
     await expect.element(page.getByText('mira · 个人插件')).toBeVisible();
     await expect.element(page.getByText('🔒 一直开着')).toBeVisible();
     await expect.element(page.getByRole('switch', { name: '启用「新的打招呼」' })).toBeVisible();
@@ -128,7 +128,9 @@ describe('列表卡：已安装和插件市场（需求 0257）', () => {
     await showList([SERVICE], { index: { fetchedAt: null, sequence: null, isChecking: false } });
     await userEvent.click(page.getByRole('button', { name: '插件市场' }));
     await expect.element(page.getByText(/还没拉到过总更新清单/u)).toBeVisible();
-    await userEvent.selectOptions(page.getByRole('combobox', { name: '类别' }), 'personal');
+    await userEvent.click(
+      page.getByRole('radiogroup', { name: '类别' }).getByRole('radio', { name: '个人插件' }),
+    );
     await expect.element(page.getByText(/这一版个人插件要从本地导入/u)).toBeVisible();
   });
 
@@ -312,7 +314,9 @@ describe('从本地导入的路径框（需求 0260：默认值晚到跟输入�
   test('点「从本地导入…」：先问主机的「下载」目录，回来以后才开卡，起始路径作为卡的参数带进去', async () => {
     const { peer, requests } = await showList([SERVICE]);
     await userEvent.click(page.getByRole('button', { name: '插件市场' }));
-    await userEvent.selectOptions(page.getByRole('combobox', { name: '类别' }), 'personal');
+    await userEvent.click(
+      page.getByRole('radiogroup', { name: '类别' }).getByRole('radio', { name: '个人插件' }),
+    );
     await userEvent.click(page.getByRole('button', { name: '从本地导入…' }).first());
     await vi.waitFor(() => expect(peer.requests(PLACES_METHOD)).toHaveLength(1));
     expect(requests).toEqual([]);
@@ -559,5 +563,140 @@ describe('日志卡（需求 0257，P10）', () => {
     await userEvent.click(page.getByRole('button', { name: '拷贝日志' }));
     await vi.waitFor(() => expect(clipboard.writes).toHaveLength(1));
     expect(clipboard.writes[0]).toContain('起不来');
+  });
+});
+
+describe('卡片画廊的新样子（需求 0271）', () => {
+  const CANVAS = testMarketPlugin({
+    id: 'openatelier.canvas',
+    name: '画布',
+    kind: 'system',
+    role: 'canvas',
+  });
+  const FORMER_CARD = testAvailablePlugin({
+    id: 'openatelier.demo-card',
+    name: '演示卡',
+    latest: LATEST,
+    bundledVersion: '0.1.0-beta',
+    uninstalled: { lastVersion: '0.1.0-beta', at: AT },
+  });
+  const BROKEN = testMarketPlugin({
+    id: 'tester.broken',
+    name: '坏掉的',
+    kind: 'personal',
+    state: 'disabled',
+    isEnabled: false,
+    disabledReason: 'problem',
+    problem: { code: 'apply-failed', at: AT },
+  });
+
+  test('卡：图标底板按分类上色，系统插件钢灰；系统插件的来源写哪一层', async () => {
+    await showList([CANVAS, SERVICE, GREETER]);
+    const canvas = page.getByRole('button', { name: '画布', exact: true });
+    await expect.element(canvas).toHaveAttribute('data-plate', 'system');
+    await expect.element(canvas.getByText('OpenAtelier · 系统插件 · 界面框架')).toBeVisible();
+    await expect
+      .element(
+        page
+          .getByRole('button', { name: '演示服务' })
+          .getByText('OpenAtelier · 系统插件 · 协议和引擎'),
+      )
+      .toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: '新的打招呼' }))
+      .toHaveAttribute('data-plate', 'cards');
+  });
+
+  test('市场里卸载过、软件自带它的：「安装 ▾」里选「装回软件自带的」，发 restoreBundled、往下开装回的步骤卡', async () => {
+    const { peer, requests } = await showList([SERVICE, FORMER_CARD]);
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await userEvent.click(page.getByRole('button', { name: '怎么装「演示卡」' }));
+    await expect
+      .element(page.getByRole('menuitem', { name: /装最新的 0\.2\.0-beta/u }))
+      .toBeVisible();
+    await userEvent.click(page.getByRole('menuitem', { name: /装回软件自带的 0\.1\.0-beta/u }));
+    await vi.waitFor(() => expect(peer.requests(`${METHOD}restoreBundled`)).toHaveLength(1));
+    expect(
+      peer.reply(`${METHOD}restoreBundled`, { output: { operationId: 'op-r' } }).input,
+    ).toEqual({ ids: [FORMER_CARD.id] });
+    await vi.waitFor(() =>
+      expect(requests).toContainEqual(
+        expect.objectContaining({
+          kind: PLUGIN_STEP_KIND,
+          target: {
+            flow: 'restore',
+            operationId: 'op-r',
+            retry: { action: 'restore-bundled', ids: [FORMER_CARD.id] },
+          },
+        }),
+      ),
+    );
+  });
+
+  test('连不上时「安装 ▾」里「装最新的」灰着，「装回软件自带的」照样能点', async () => {
+    await showList([FORMER_CARD], {
+      index: { fetchedAt: AT, sequence: 1, isChecking: false, error: { kind: 'network' } },
+    });
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await userEvent.click(page.getByRole('button', { name: '怎么装「演示卡」' }));
+    await expect
+      .element(page.getByRole('menuitem', { name: /装最新的/u }))
+      .toHaveAttribute('aria-disabled', 'true');
+    await expect
+      .element(page.getByRole('menuitem', { name: /装回软件自带的/u }))
+      .toHaveAttribute('aria-disabled', 'false');
+  });
+
+  test('「添加 ▾」：「添加开发中的插件…」灰着写「以后」，「从本地导入插件包…」开导入那一层', async () => {
+    const { peer } = await showList([SERVICE]);
+    await userEvent.click(page.getByRole('button', { name: '添加插件' }));
+    await expect
+      .element(page.getByRole('menuitem', { name: /添加开发中的插件/u }))
+      .toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(page.getByRole('menuitem', { name: /从本地导入插件包/u }));
+    await vi.waitFor(() => expect(peer.requests(PLACES_METHOD)).toHaveLength(1));
+  });
+
+  test('状态小段带个数，有问题的有了才出；「要处理」大卡写原因，「看全部」筛出有问题的', async () => {
+    await showList([SERVICE, GREETER, BROKEN]);
+    const statuses = page.getByRole('radiogroup', { name: '状态' });
+    await expect.element(statuses.getByRole('radio', { name: '已停用 1' })).toBeVisible();
+    await expect.element(statuses.getByRole('radio', { name: '有问题 1' })).toBeVisible();
+    const attention = page.getByRole('region', { name: '要处理' });
+    await expect.element(attention.getByText('启动时出错')).toBeVisible();
+    await userEvent.click(attention.getByRole('button', { name: '看全部 1 个' }));
+    await expect
+      .element(statuses.getByRole('radio', { name: '有问题 1' }))
+      .toHaveAttribute('aria-checked', 'true');
+    await expect.element(page.getByRole('region', { name: '要处理' })).not.toBeInTheDocument();
+  });
+});
+
+describe('详情里装回软件自带的（需求 0271）', () => {
+  test('在用的不是自带的那一版：「软件自带」一行带「装回软件自带的 x」，点了发 restoreBundled', async () => {
+    const updated = testMarketPlugin({
+      ...SERVICE,
+      version: '0.2.0-beta',
+      bundledVersion: '0.1.0-beta',
+    });
+    const { connected } = await showDetail([updated], updated.id);
+    await expect.element(page.getByText('软件自带 0.1.0-beta')).toBeVisible();
+    await userEvent.click(page.getByRole('button', { name: '装回软件自带的 0.1.0-beta' }));
+    await vi.waitFor(() =>
+      expect(connected.peer.requests(`${METHOD}restoreBundled`)).toHaveLength(1),
+    );
+  });
+
+  test('在用的就是自带的那一版：只写出来，不给装回', async () => {
+    const same = testMarketPlugin({
+      ...SERVICE,
+      version: '0.1.0-beta',
+      bundledVersion: '0.1.0-beta',
+    });
+    await showDetail([same], same.id);
+    await expect.element(page.getByText('在用的就是这一版')).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: /装回软件自带的/u }))
+      .not.toBeInTheDocument();
   });
 });

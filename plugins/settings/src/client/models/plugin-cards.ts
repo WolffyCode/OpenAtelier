@@ -1,4 +1,5 @@
 import {
+  MARKET_CATEGORIES,
   PLUGIN_DISABLED_REASONS,
   type DisplayText,
   type MarketPlugin,
@@ -93,6 +94,13 @@ export interface PluginCardView {
   readonly kind: MarketPlugin['kind'];
   /** 来源那一行：系统、官方插件「OpenAtelier · 种类」，个人插件「作者 · 个人插件」（没写作者只写「个人插件」）。 */
   readonly source: CardSource;
+  /** 系统插件在哪一层（来源那一行后面写）：担着界面角色的是界面框架，别的是协议和引擎；自定义插件没有（需求 0271）。 */
+  readonly layer: 'ui' | 'core' | undefined;
+  /**
+   * 图标底板按什么上色（颜色令牌 `plate-<它>`，需求 0271，设置稿第 4.4.4 节）：系统插件 `system`，别的是第一个市场分类，
+   * 没写、认不出的当工具。
+   */
+  readonly plate: string;
   /** 版本那一格先写的：在用的；没装的写最新那一版，以前装过的写最后装的那一版。 */
   readonly version: string | undefined;
   /** 有新版本时「在用 → 新」的新那一个；别的时候没有箭头。 */
@@ -111,6 +119,11 @@ export interface PluginCardView {
   readonly hasLockedHint: boolean;
   /** 以前装过的个人插件卡上多一个「不再显示」（只在插件市场里）。 */
   readonly canDismiss: boolean;
+  /**
+   * 没装、软件自带它的：「安装」旁边多一个「▾」，里面「装回软件自带的 x」，不用下载、断网也能点（需求 0271，设置稿第 4.4.5
+   * 节）。别的时候没有。
+   */
+  readonly bundledOffer: string | undefined;
   /** 卡的框：有新版本淡蓝、有问题淡红、停用的淡下去、没装的系统插件虚线。 */
   readonly tone: 'normal' | 'update' | 'problem' | 'dimmed' | 'placeholder';
 }
@@ -363,6 +376,33 @@ function versionsOf(plugin: MarketPlugin): Pick<PluginCardView, 'version' | 'nex
   };
 }
 
+const SYSTEM_PLATE = 'system';
+const FALLBACK_PLATE = 'tools';
+const KNOWN_PLATES: ReadonlySet<string> = new Set(MARKET_CATEGORIES);
+
+function plateOf(plugin: MarketPlugin): string {
+  if (plugin.kind === 'system') {
+    return SYSTEM_PLATE;
+  }
+  const [first] = plugin.categories;
+  return first !== undefined && KNOWN_PLATES.has(first) ? first : FALLBACK_PLATE;
+}
+
+function layerOf(plugin: MarketPlugin): PluginCardView['layer'] {
+  if (plugin.kind !== 'system') {
+    return undefined;
+  }
+  return plugin.role === undefined ? 'core' : 'ui';
+}
+
+// 没装、要装的那一格（能装，或者要先更新软件）才给「装回软件自带的」；host 只对核得过的种子报 bundledVersion
+const INSTALL_ACTIONS: ReadonlySet<PluginCardAction['kind']> = new Set(['install', 'needs-app']);
+
+function bundledOfferOf(plugin: MarketPlugin, action: PluginCardAction): string | undefined {
+  const canOffer = !isInstalled(plugin) && INSTALL_ACTIONS.has(action.kind);
+  return canOffer ? (plugin.bundledVersion ?? undefined) : undefined;
+}
+
 function cardOf(
   plugin: MarketPlugin,
   shown: {
@@ -382,6 +422,8 @@ function cardOf(
     description: plugin.description,
     kind: plugin.kind,
     source: sourceOf(plugin),
+    layer: layerOf(plugin),
+    plate: plateOf(plugin),
     ...versionsOf(plugin),
     status,
     isStatusBad: tone === 'problem',
@@ -392,6 +434,7 @@ function cardOf(
     isActionEnabled: !(isDownload && context.isOffline),
     hasLockedHint: action.kind === 'locked',
     canDismiss: shown.canDismiss,
+    bundledOffer: bundledOfferOf(plugin, action),
     tone,
   };
 }

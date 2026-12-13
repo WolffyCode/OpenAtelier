@@ -105,6 +105,11 @@ export interface PluginDetailView {
     readonly canRollback: boolean;
     readonly skipped: string | undefined;
   } | null;
+  /**
+   * 软件自带的那一版（需求 0271，设置稿第 4.4.6 节「版本」）：host 只对核得过的种子报。`canRestore`：在用的不是它（或者是它但文件
+   * 被改过）、此刻没在做操作，给「装回软件自带的 x」。软件没带它是 null。
+   */
+  readonly bundled: { readonly version: string; readonly canRestore: boolean } | null;
   /** 新版本（装着的有新版本）或最新版本（没装的）；都不是没有。 */
   readonly latest: {
     readonly isNew: boolean;
@@ -301,6 +306,16 @@ function versionsOf(plugin: MarketPlugin): PluginDetailView['versions'] {
   };
 }
 
+function bundledOf(plugin: MarketPlugin): PluginDetailView['bundled'] {
+  const version = plugin.bundledVersion;
+  if (version === null) {
+    return null;
+  }
+  // 跟 host 的「装回」一样：在用的就是这一版、文件也没坏时不用装回
+  const isInUse = plugin.version === version && plugin.state !== 'damaged';
+  return { version, canRestore: isIdle(plugin) && !isInUse };
+}
+
 function latestOf(plugin: MarketPlugin, list: PluginList): PluginDetailView['latest'] {
   const { latest } = plugin;
   const isThere = isInstalled(plugin);
@@ -406,6 +421,7 @@ export function pluginDetailOf(input: DetailInput): PluginDetailView | null {
       })),
     status: statusOf(plugin, card),
     versions: versionsOf(plugin),
+    bundled: bundledOf(plugin),
     latest: latestOf(plugin, list),
     requirements: {
       hostApi: list.app.pluginApi.host.level,
