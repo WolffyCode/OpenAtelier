@@ -30,13 +30,14 @@ const MAX_OUTPUT_BYTES = 16_777_216; // 16 MiB
  */
 const PACK_TIMEOUT_MS = 60_000;
 
-/**
- * 仓库里能现打的插件源码（需求 0243、0248、0252）：两个 demo 的 v1，demo-backend、config-toggle 两个要放进 host 的个人插件夹具，
- * 六个个人插件夹具（四个插口子的、两个存取密钥的）。路径相对仓库根。
- */
 /** 删测试目录遇到 ENOTEMPTY 时重试几次、隔多久。 */
 const REMOVE_RETRIES = 5;
 const REMOVE_RETRY_DELAY_MS = 500;
+
+/**
+ * 仓库里能现打的插件源码（需求 0243、0248、0252）：两个 demo 的 v1，demo-backend、config-toggle 两个要放进 host 的个人插件夹具，
+ * 六个个人插件夹具（四个插口子的、两个存取密钥的），界面插件夹具，往设置里挂页的个人插件夹具（需求 0270）。路径相对仓库根。
+ */
 export const PLUGIN_SOURCES = {
   demoService: 'plugins/demo-service',
   demoCard: 'plugins/demo-card',
@@ -49,6 +50,7 @@ export const PLUGIN_SOURCES = {
   secretKeeper: 'tests/fixtures/plugins/secret-keeper',
   secretThief: 'tests/fixtures/plugins/secret-thief',
   uiRole: 'tests/fixtures/plugins/test-canvas',
+  settingsPage: 'tests/fixtures/plugins/test-settings-page',
 } as const;
 
 /**
