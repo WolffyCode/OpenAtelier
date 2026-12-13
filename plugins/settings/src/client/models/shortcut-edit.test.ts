@@ -183,6 +183,31 @@ describe('在键帽上原地改（需求 0292）', () => {
     expect(model.getState().failure).toBe('file');
   });
 
+  test('存还没回来时点了另一个键帽：命令排着队，存完收起这一条，再开点的那一个（0292 一审 S1）', async () => {
+    const config = createMemoryConfig();
+    const gate = Promise.withResolvers<void>();
+    const slow: typeof config = {
+      ...config,
+      update: async (definition, changes) => {
+        await gate.promise;
+        await config.update(definition, changes);
+      },
+    };
+    const { catalog } = fakeCatalog([shell, tree]);
+    const model = await createTestModel(shortcutsModelOf('mac', catalog), {}, { config: slow });
+    await model.dispatch('edit', { id: FULL_SCREEN, slot: 1 });
+    const saving = model.dispatch('tryKey', { key: 'Shift+Meta+F' });
+    const opening = model.dispatch('edit', { id: NEXT_CARD, slot: 0 });
+    gate.resolve();
+    await Promise.all([saving, opening]);
+    expect(config.updates).toHaveLength(1);
+    expect(model.getState().editing).toMatchObject({
+      id: NEXT_CARD,
+      slot: 0,
+      attempt: { kind: 'listening' },
+    });
+  });
+
   test('声明它的插件卸掉了：正在改的收起，什么都不存', async () => {
     const { model, config, changeCatalog } = await setup();
     await model.dispatch('edit', { id: SEARCH, slot: 0 });

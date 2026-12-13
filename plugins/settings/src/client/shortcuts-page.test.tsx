@@ -1,4 +1,5 @@
 // 「系统 › 快捷键」（需求 0052、0081，0292 换成一层、在键帽上原地改）：测试页面上的真工作台，装正式的设置插件
+import { settingsScrollerOf } from '@openatelier/ui';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { searchBox, settingsRegion } from './page/settings-testing.tsx';
@@ -17,6 +18,7 @@ const OPEN_SETTINGS = '打开设置，再按一次回来';
 const NEXT_CARD = '下一张卡';
 const NEW_CARD_RIGHT = '在右边插一张卡';
 const CLOSE_TAB = '关页签';
+const SETTINGS_BACK = '在设置里回上一层';
 const RECORDING = '按下新的组合键';
 const SETTINGS_ROW = '[data-settings-row]';
 
@@ -60,7 +62,7 @@ describe('「快捷键」只有一层（需求 0292）', () => {
       '焦点在卡上时有效',
       '设置开着时有效',
     ]);
-    await expect.element(shortcutKeys('在设置里回上一层')).toHaveTextContent('⌘[');
+    await expect.element(shortcutKeys(SETTINGS_BACK)).toHaveTextContent('⌘[');
     await expect.element(shortcutKeys('上一张卡')).toHaveTextContent('⌘[');
     await expect.element(shortcutsLayer().getByText('从命令登记表读')).toBeVisible();
     await expect.element(shortcutsLayer().getByText('⌘ + 拖')).toBeInTheDocument();
@@ -82,7 +84,7 @@ describe('「快捷键」只有一层（需求 0292）', () => {
     expect([...caps].map((cap) => cap.textContent)).toEqual(['⇧', '⌘', 'W']);
   });
 
-  test('点索引滚到那一组、它亮着；滚到底时亮最后一组', async () => {
+  test('点索引滚到那一组、它亮着；再点外壳回到外壳', async () => {
     await openSettings();
     await openShortcuts();
     const shell = index().getByRole('button', { name: /^外壳/ });
@@ -93,6 +95,23 @@ describe('「快捷键」只有一层（需求 0292）', () => {
     await expect.element(gestures).toHaveAttribute('aria-current', 'true');
     await expect.element(shell).toHaveAttribute('aria-current', 'false');
     await userEvent.click(shell);
+    await expect.element(shell).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('不点索引、只滚这一层：索引跟着亮当前那一组（0292 一审 S3）', async () => {
+    await openSettings();
+    await openShortcuts();
+    const shell = index().getByRole('button', { name: /^外壳/ });
+    const gestures = index().getByRole('button', { name: /^手势和滚轮/ });
+    const gestureLine = shortcutsLayer().getByText('中键拖').element();
+    const scroller = settingsScrollerOf(gestureLine);
+    if (scroller === null) {
+      throw new Error('快捷键这一层没有在滚的框');
+    }
+    scroller.scrollTop = scroller.scrollHeight;
+    await expect.element(gestures).toHaveAttribute('aria-current', 'true');
+    await expect.element(shell).toHaveAttribute('aria-current', 'false');
+    scroller.scrollTop = 0;
     await expect.element(shell).toHaveAttribute('aria-current', 'true');
   });
 
@@ -146,6 +165,18 @@ describe('页里过滤、按键找（需求 0292：只滤这一页）', () => {
     await userEvent.click(shortcutsLayer().getByRole('button', { name: '不按键找了' }));
     await expect.element(filterBox()).toHaveValue('');
     await expect.element(shortcutKeys('全屏')).toBeInTheDocument();
+  });
+
+  test('按键找时按 Esc：不找了，回到按名字滤，设置还开着（0292 一审 S3）', async () => {
+    await openSettings();
+    await openShortcuts();
+    await userEvent.click(shortcutsLayer().getByRole('button', { name: '按键找' }));
+    await expect.element(shortcutsLayer().getByText('按下要找的组合键…')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(shortcutsLayer().getByText('按下要找的组合键…')).not.toBeInTheDocument();
+    await expect.element(filterBox()).toHaveValue('');
+    await expect.element(shortcutKeys('全屏')).toBeInTheDocument();
+    await expect.element(settingsRegion).toBeVisible();
   });
 });
 
@@ -215,6 +246,14 @@ describe('在键帽上原地改（需求 0292）', () => {
     expect(testPage.config.updates).toEqual([]);
   });
 
+  test('改「在设置里回上一层」的 ⌘[：跟画布的「上一张卡」同键不同层，不说重了（0292 一审 M1）', async () => {
+    await openSettings();
+    await openShortcuts();
+    await editShortcut(SETTINGS_BACK, '⌘[');
+    await expect.element(shortcutKeys(SETTINGS_BACK).getByText(RECORDING)).toBeVisible();
+    await expect.element(shortcutsLayer().getByText(/重了/)).not.toBeInTheDocument();
+  });
+
   test('撞了：这一行问三选一，说拿过来的后果；「换一个键」回到蓝框、不动别人，「取消」收起，「拿过来」两条一起改', async () => {
     await openSettings();
     await openShortcuts();
@@ -247,6 +286,20 @@ describe('在键帽上原地改（需求 0292）', () => {
     await userEvent.click(question.getByRole('button', { name: '拿过来' }));
     await expect.element(shortcutKeys(NEXT_CARD)).toHaveTextContent('⌘D');
     await expect.element(shortcutKeys(NEW_CARD_RIGHT)).toHaveTextContent('不用');
+  });
+
+  test('撞上的那一条还有别的键：后果只说它没了这个键（0292 一审 S3）', async () => {
+    await openSettings();
+    await openShortcuts();
+    await record(OPEN_SETTINGS, '{Meta>}={/Meta}', '⌘,');
+    await expect
+      .element(shortcutsLayer().getByRole('alert'))
+      .toMatchTextContent('⌘= 已经是「画布放大一档」的键');
+    await expect
+      .element(
+        shortcutsLayer().getByText('拿过来以后「画布放大一档」就没有 ⌘= 了。', { exact: true }),
+      )
+      .toBeVisible();
   });
 
   test('不让用的红字说为什么，蓝框不收、接着录', async () => {

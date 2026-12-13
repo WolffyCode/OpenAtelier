@@ -277,6 +277,15 @@ describe('命令按主人登记（需求 0264）', () => {
     expect(catalog.list()[0]?.shortcuts).toHaveLength(SHELL_COUNT);
   });
 
+  test('列出来的条目带着登记时的 isCoverable：快捷键页按它判跟设置自己的键不算撞（0292 一审 M1）', () => {
+    const shortcuts = setUp().catalog.list()[0]?.shortcuts ?? [];
+    const coverableIds = shortcuts.filter(({ isCoverable }) => isCoverable).map(({ id }) => id);
+    expect(coverableIds).toEqual(['shell:newCardRight', 'shell:closeTab']);
+    expect(shortcuts.find(({ id }) => id === 'shell:openSettings')).not.toHaveProperty(
+      'isCoverable',
+    );
+  });
+
   test('名字跟已经登记的撞了登记不上', () => {
     const { catalog } = setUp();
     expect(() => catalog.registerCommands(Object.values(CANVAS_LIKE))).toThrow(/newCardRight/u);
