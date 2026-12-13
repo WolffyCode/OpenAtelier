@@ -1,3 +1,4 @@
+import { useDisplayText } from '@openatelier/ui';
 import { useCallback, useSyncExternalStore } from 'react';
 import type { SettingsPageState } from '../registry/settings-page.ts';
 import { useSettingsRuntime } from './settings-runtime.ts';
@@ -35,6 +36,20 @@ export function useSettingsBadge(id: string): number | 'alert' | 'info' | 'warni
       return badge.tone;
     }
     return badge.kind === 'alert' ? badge.kind : badge.count;
+  });
+}
+
+/** 组的总览页上这一页那一行写的一句（需求 0288）：角标带着的话，按现在的语言取；没有是 `null`。变了就重画。 */
+export function useSettingsBadgeSummary(id: string): string | null {
+  const { registry } = useSettingsRuntime();
+  const display = useDisplayText();
+  const subscribe = useCallback(
+    (listener: () => void) => registry.subscribeBadges(listener),
+    [registry],
+  );
+  return useSyncExternalStore(subscribe, () => {
+    const badge = registry.badgeOf(id);
+    return badge?.kind === 'dot' ? display(badge.summary) : null;
   });
 }
 

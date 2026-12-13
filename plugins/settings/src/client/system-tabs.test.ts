@@ -6,7 +6,7 @@ import { REAL_SETTINGS, renderSettingsWith } from './page/settings-testing.tsx';
 import { SETTINGS_PAGES } from './registry/settings-definitions.ts';
 
 describe('设置自己的页（需求 0235、0270）', () => {
-  test('系统组「通用」「外观」「快捷键」「关于」、主机组「界面插件」按顺序登记好，不靠任何别的插件；工作台没记错误', async () => {
+  test('系统组「通用」「外观」「快捷键」「关于」、主机组「概览」「界面插件」按顺序登记好，不靠任何别的插件；工作台没记错误', async () => {
     const { settings, testPage } = await renderSettingsWith(REAL_SETTINGS);
     expect(settings.registry.pages('system').map(({ id }) => id)).toEqual([
       SETTINGS_PAGES.general,
@@ -21,7 +21,7 @@ describe('设置自己的页（需求 0235、0270）', () => {
     expect(testPage.errors()).toEqual([]);
   });
 
-  test('⌘, 打开，左栏是三组：系统「通用」「外观」「快捷键」「关于」，主机「界面插件」', async () => {
+  test('⌘, 打开，左栏是三组：系统「通用」「外观」「快捷键」「关于」，主机「概览」「界面插件」', async () => {
     await renderSettingsWith(REAL_SETTINGS);
     await userEvent.keyboard('{Meta>},{/Meta}');
     const nav = page.getByRole('navigation', { name: '设置的目录' });

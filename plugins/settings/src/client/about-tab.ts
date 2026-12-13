@@ -3,34 +3,20 @@ import { webView } from '@openatelier/ui';
 import { messages } from './messages.ts';
 import {
   ABOUT_CONFIRM_KIND,
+  aboutBadgeSourceOf,
   aboutSearchItems,
   createAboutConfirmModel,
   createAboutModel,
   createInstallTracker,
 } from './models/about.ts';
 import { isNeverDirty } from './never-dirty.ts';
-import {
-  SETTINGS_PAGES,
-  type OwnSettingsEntry,
-  type SettingsBadgeSource,
-} from './registry/settings-definitions.ts';
+import { SETTINGS_PAGES, type OwnSettingsEntry } from './registry/settings-definitions.ts';
 import { AboutConfirmView, AboutView } from './views/about-view.tsx';
 
 // 系统组里排在快捷键后面（通用 10、外观 20、快捷键 30）
 const ABOUT_ORDER = 40;
 const ABOUT_ICON = 'info';
 const CONFIRM_ICON = 'download';
-
-// 左栏「关于」后面的点：软件更新该提醒时，蓝是有新版本、黄是要看一眼；不提醒时没有
-function badgeSourceOf(appUpdate: AppUpdateApi): SettingsBadgeSource {
-  return {
-    get: () => {
-      const { signal } = appUpdate.view();
-      return signal === 'none' ? null : { kind: 'dot', tone: signal };
-    },
-    subscribe: (listener) => appUpdate.subscribe(listener),
-  };
-}
 
 /**
  * 「系统 › 关于」（需求 0288）：软件的版本和软件更新，确认那一步往下开一层。状态和动作都经内核的软件更新门面；`back` 是设置
@@ -72,6 +58,6 @@ export function aboutTabOf(
     icon: ABOUT_ICON,
     content: about.id,
     search: () => aboutSearchItems(version),
-    badge: badgeSourceOf(links.appUpdate),
+    badge: aboutBadgeSourceOf(links.appUpdate),
   };
 }

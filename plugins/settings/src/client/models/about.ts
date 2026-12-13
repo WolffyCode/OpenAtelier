@@ -1,6 +1,7 @@
 import {
   createChangeNotifier,
   defineModel,
+  formatMessage,
   isStillOffered,
   parseVersion,
   revealCommandOf,
@@ -8,12 +9,13 @@ import {
   type AppUpdateApi,
   type AppUpdateView,
   type Context,
+  type DisplayText,
   type InstallRefusal,
   type ReleaseChannel,
   type UpdateTarget,
 } from '@openatelier/sdk';
 import { messages } from '../messages.ts';
-import type { SettingsSearchItem } from '../registry/settings-definitions.ts';
+import type { SettingsBadgeSource, SettingsSearchItem } from '../registry/settings-definitions.ts';
 import {
   NOTHING_REVEALED,
   REVEAL_ROW_DESCRIPTION,
@@ -171,6 +173,35 @@ function send(action: () => Promise<void> | void) {
     } catch (error) {
       self.setState({ ...self.getState(), failure: errorTextOf(error) });
     }
+  };
+}
+
+/** 系统组总览页「关于」那一行写的：有要装的新版本写哪一版，别的要提醒的写「要看一眼」。 */
+function summaryOf(view: AppUpdateView): DisplayText {
+  const version = view.state?.release?.version;
+  if (view.signal !== 'info' || version === undefined) {
+    return messages.ref('aboutNeedsLook');
+  }
+  const template = messages.ref('aboutNewVersion');
+  return {
+    'zh-CN': formatMessage(template['zh-CN'], { version }),
+    en: formatMessage(template.en, { version }),
+  };
+}
+
+/** 左栏「关于」后面的点（需求 0288）：软件更新该提醒时，颜色照门面的 signal（蓝、黄），总览页那一行跟着写一句；不提醒时没有。 */
+export function aboutBadgeSourceOf(
+  appUpdate: Pick<AppUpdateApi, 'view' | 'subscribe'>,
+): SettingsBadgeSource {
+  return {
+    get: () => {
+      const view = appUpdate.view();
+      if (view.signal === 'none') {
+        return null;
+      }
+      return { kind: 'dot', tone: view.signal, summary: summaryOf(view) };
+    },
+    subscribe: (listener) => appUpdate.subscribe(listener),
   };
 }
 

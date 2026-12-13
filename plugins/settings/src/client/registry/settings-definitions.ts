@@ -35,8 +35,8 @@ export interface SettingsDestination {
 export type SettingsBadge =
   | { readonly kind: 'count'; readonly count: number }
   | { readonly kind: 'alert' }
-  // 「关于」后面的点（需求 0288）：软件更新该提醒时，颜色照门面的 signal
-  | { readonly kind: 'dot'; readonly tone: 'info' | 'warning' };
+  // 「关于」后面的点（需求 0288）：软件更新该提醒时，颜色照门面的 signal；`summary` 是组的总览页那一行写的一句
+  | { readonly kind: 'dot'; readonly tone: 'info' | 'warning'; readonly summary: DisplayText };
 
 /** 角标的信号源：页的内容那边给，框架只负责画（需求 0235）。 */
 export interface SettingsBadgeSource {

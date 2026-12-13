@@ -1,6 +1,8 @@
 // 系统的设置页签（需求 0048、0052、0117、0235；0269 从 apps/web 搬来）：测试页面上的真工作台，装正式的设置插件。「插件」页签的由
 // K11 重写（需求 0251）
 import { PLUGIN_API_LEVELS, RemoteError } from '@openatelier/sdk';
+import { createFakeAppUpdate } from '@openatelier/testkit/page';
+import { act } from 'react';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
@@ -37,8 +39,31 @@ const SETTINGS_TREE = [
   '界面插件',
 ];
 
+// 系统组总览页上「关于」那一行、左栏「关于」后面的点（需求 0288）
+const ABOUT_OVERVIEW_ROW = '[data-page-row="openatelier.settings/about"]';
+const NEW_RELEASE = {
+  version: '1.2.1-release',
+  size: 1,
+  publishedAt: '2026-12-12T08:00:00Z',
+  changes: [],
+  canvasFormat: 1,
+};
+
+function aboutOverviewRow(): Element {
+  const row = document.querySelector(ABOUT_OVERVIEW_ROW);
+  if (row === null) {
+    throw new Error('总览页上没有「关于」那一行');
+  }
+  return row;
+}
+
+function aboutDotTone(): string | null {
+  const dot = tabButton('关于').element().querySelector('[data-badge-tone]');
+  return dot?.getAttribute('data-badge-tone') ?? null;
+}
+
 describe('系统的设置页签（需求 0048）', () => {
-  test('左栏三组：系统「通用」「外观」「快捷键」「关于」，组件空着，主机「界面插件」；「关于」写着版本、接口级别和许可证（需求 0288 从「通用」挪过来）', async () => {
+  test('左栏三组：系统「通用」「外观」「快捷键」「关于」，组件空着，主机「概览」「界面插件」；「关于」写着版本、接口级别和许可证（需求 0288 从「通用」挪过来）', async () => {
     await openSettings({ appVersion: '1.2.0-release' });
     const nav = page.getByRole('navigation', { name: '设置的目录' });
     const tabs = nav.getByRole('button').elements();
@@ -55,6 +80,29 @@ describe('系统的设置页签（需求 0048）', () => {
     expect(rowText('关于', '许可证')).toBe('许可证开源，可以自由使用、修改和分发。Apache-2.0');
     await userEvent.click(tabButton('通用'));
     expect(rowText('通用', '语言')).toContain('general.language');
+  });
+
+  test('软件更新该提醒时（需求 0288）：左栏「关于」后面蓝点、系统组总览页那一行写有新版本；要看一眼时黄点；不提醒时都没有', async () => {
+    const fake = createFakeAppUpdate({ hasActions: false });
+    await openSettings({ appUpdate: fake.entry });
+    const nav = page.getByRole('navigation', { name: '设置的目录' });
+    await userEvent.click(nav.getByRole('button', { name: '系统', exact: true }));
+    await expect.element(page.getByText('软件本身的设置', { exact: false })).toBeVisible();
+    const aboutRow = page.elementLocator(aboutOverviewRow());
+    expect(aboutDotTone()).toBeNull();
+    expect(aboutRow.element().textContent).toBe('关于');
+
+    act(() => {
+      fake.show({ phase: 'available', current: '1.2.0-release', release: NEW_RELEASE });
+    });
+    expect(aboutDotTone()).toBe('info');
+    await expect.element(aboutRow).toHaveTextContent('关于有新版本 1.2.1-release');
+
+    act(() => {
+      fake.show({ phase: 'failed', current: '1.2.0-release', problem: '网络断了' });
+    });
+    expect(aboutDotTone()).toBe('warning');
+    await expect.element(aboutRow).toHaveTextContent('关于要看一眼');
   });
 
   test('本机构建写完整版本号：三段、通道、提交号（需求 0106）', async () => {
@@ -94,7 +142,7 @@ describe('系统的设置页签（需求 0048）', () => {
 });
 
 describe('一个插件都没有（需求 0235）', () => {
-  test('设置照样打得开：左栏照旧三组，系统组三页点开都有内容（「界面插件」的在端到端 tests/e2e/settings/plugins-tab.spec.ts）', async () => {
+  test('设置照样打得开：左栏照旧三组，系统组四页和主机「概览」点开都有内容（「界面插件」的在端到端 tests/e2e/settings/plugins-tab.spec.ts）', async () => {
     await openSettings();
     const nav = page.getByRole('navigation', { name: '设置的目录' });
     expect(
@@ -108,6 +156,7 @@ describe('一个插件都没有（需求 0235）', () => {
       ['外观', '外观'],
       ['快捷键', '快捷键'],
       ['关于', '关于'],
+      ['概览', '概览'],
     ] as const;
     for (const [tab, firstCard] of firstCards) {
       await userEvent.click(tabButton(tab));

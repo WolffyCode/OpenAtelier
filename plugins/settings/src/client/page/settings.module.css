@@ -369,6 +369,11 @@
 .subpageRow > span {
   flex: 1;
 }
+.rowSummary {
+  font-style: normal;
+  font-size: var(--oa-text-sm);
+  color: var(--oa-fg-muted);
+}
 .subpageRow:hover {
   background: var(--oa-wash-2);
 }
