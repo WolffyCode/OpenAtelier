@@ -1,22 +1,25 @@
 import {
+  createChangeNotifier,
   defineComponent,
+  hostIdSchema,
   defineModel,
-  defineSettingsTab,
   z,
   type ComponentDefinition,
   type ComponentMountInput,
   type Context,
+  type HostId,
   type JsonValue,
   type ModelInstance,
   type OpenResult,
-  type SettingsTabDefinition,
+  type PluginSettingsTabs,
   type TabId,
 } from '@openatelier/sdk';
 import { createTestModel } from '@openatelier/testkit';
-import { SettingsPage, type SettingsComponents } from './settings-page.ts';
-import { SettingsTabRegistry } from './settings-tab-registry.ts';
+import type { OwnSettingsEntry } from './settings-definitions.ts';
+import { SettingsPage, type SettingsComponents, type SettingsHost } from './settings-page.ts';
+import { SettingsRegistry } from './settings-registry.ts';
 
-// 只给设置页、页签表的单测用：几个能往右开的组件，一个照组件定义真建模型的假组件宿主
+// 只给设置页、登记表的单测用：几个能往下开的组件，一个照组件定义真建模型的假组件宿主，假的插件表和本机 host
 
 /** 往右开一层的场景：哪个名字的。 */
 export const LEVEL = 'openatelier.test/level';
@@ -69,7 +72,7 @@ function listComponent(journal: Journal): ComponentDefinition {
     views: VIEW,
     tab: { title: () => '列表', icon: () => 'layers', isDirty: () => false },
     opens: {
-      [LEVEL]: { target: 'next', width: 'list' },
+      [LEVEL]: { target: 'next' },
       [NOWHERE]: { target: 'next' },
       [ON_CANVAS]: { target: 'new' },
     },
@@ -120,19 +123,44 @@ const plainComponent = defineComponent({
   tab: { title: () => '空的', icon: () => 'square', isDirty: () => false },
 });
 
-/** 一个设置页签，默认只摆一张列表。 */
-export function settingsTab(
-  id: string,
-  overrides: Partial<Omit<SettingsTabDefinition, 'id'>> = {},
-): SettingsTabDefinition {
-  return defineSettingsTab({
-    id,
-    title: id,
-    icon: 'gear',
-    color: 'teal',
-    columns: [{ width: 'detail', components: ['openatelier.test/list'] }],
-    ...overrides,
-  });
+/** 测试列表组件的 id：设置自己的页默认挂它。 */
+export const LIST = 'openatelier.test/list';
+/** 测试里「什么都没有」组件的 id：插进来的节默认挂它。 */
+export const PLAIN = 'openatelier.test/plain';
+
+/** 设置自己的一页：默认在系统组、内容是测试列表。 */
+export function ownPage(id: string, overrides: Partial<OwnSettingsEntry> = {}): OwnSettingsEntry {
+  return { id, place: { kind: 'page', group: 'system' }, title: id, content: LIST, ...overrides };
+}
+
+/** 假的插件表：清单里的设置条目由测试换，换了通知。 */
+function createTestSource() {
+  const changes = createChangeNotifier();
+  let plugins: readonly PluginSettingsTabs[] = [];
+  return {
+    settingsTabs: () => plugins,
+    subscribe: (listener: () => void) => changes.subscribe(listener),
+    set: (next: readonly PluginSettingsTabs[]) => {
+      plugins = next;
+      changes.notify();
+    },
+  };
+}
+
+/** 假的本机 host：连没连上由测试换。 */
+function createTestHost(initial: HostId | null): SettingsHost & {
+  set(hostId: HostId | null): void;
+} {
+  const changes = createChangeNotifier();
+  let current = initial;
+  return {
+    current: () => current,
+    subscribe: (listener) => changes.subscribe(listener),
+    set: (hostId) => {
+      current = hostId;
+      changes.notify();
+    },
+  };
 }
 
 /** 挂在假宿主上的一份内容：组件、建好的模型、露没露着、撤没撤。 */
@@ -222,57 +250,68 @@ function createTestComponents(definitions: readonly ComponentDefinition[]) {
   return { components, modelOf: (tabId: TabId) => contents.get(tabId)?.model };
 }
 
-/** 起一份设置页：页签表、假组件宿主（装好测试组件），连同组件做过什么、记了哪些错误。 */
-export function startTestSettings() {
+/** 测试里本机 host 的 id。 */
+export const TEST_HOST: HostId = hostIdSchema.parse('host-test');
+
+/** 起一份设置页：登记表（假的插件表）、假组件宿主（装好测试组件）、假的本机 host，连同组件做过什么、记了哪些错误。 */
+export function startTestSettings(options: { readonly host?: HostId | null } = {}) {
   const journal: Journal = [];
   const errors: string[] = [];
   const logError = (message: string): void => void errors.push(message);
-  const tabs = new SettingsTabRegistry(logError);
-  const host = createTestComponents([
+  const source = createTestSource();
+  const registry = new SettingsRegistry({
+    owner: { id: 'openatelier.settings', name: '设置' },
+    source,
+    logError,
+  });
+  const host = createTestHost(options.host === undefined ? TEST_HOST : options.host);
+  const components = createTestComponents([
     listComponent(journal),
     levelComponent(journal),
     plainComponent,
   ]);
-  const page = new SettingsPage({ tabs, components: host.components, logError });
-  return { page, tabs, host, journal, errors };
+  const page = new SettingsPage({ registry, components: components.components, host, logError });
+  return { page, registry, source, host, components, journal, errors };
 }
 
-/** 现在这个页签开着的卡：每列里各是哪个组件、什么参数。 */
-export function shownCards(page: SettingsPage): string[][] {
+/** 这一页开着的层：每层里各是哪个组件、什么参数。 */
+export function shownLayers(page: SettingsPage): string[][] {
   return page
     .getState()
-    .columns.map((column) =>
-      column.cards.map((card) => `${card.component.split('/')[1]} ${JSON.stringify(card.params)}`),
+    .layers.map((layer) =>
+      layer.contents.map(
+        (content) => `${content.component.split('/')[1] ?? ''} ${JSON.stringify(content.params)}`,
+      ),
     );
 }
 
 /** {@link startTestSettings} 起好的那一份。 */
 export type TestSettings = ReturnType<typeof startTestSettings>;
 
-/** 设置里第 `column` 列、第 `row` 张卡的模型，等它建好。 */
+/** 第 `layer` 层里第 `index` 份内容的模型，等它建好。 */
 export async function settingsModelAt(
   settings: TestSettings,
-  column: number,
-  row = 0,
+  layer: number,
+  index = 0,
 ): Promise<ModelInstance> {
-  const contentId = settings.page.getState().columns[column]?.cards[row]?.contentId;
+  const contentId = settings.page.getState().layers[layer]?.contents[index]?.contentId;
   if (contentId === undefined) {
-    throw new Error(`设置里第 ${column} 列没有第 ${row} 张卡`);
+    throw new Error(`设置里第 ${String(layer)} 层没有第 ${String(index)} 份内容`);
   }
-  await settings.host.components.whenReady(contentId);
-  const model = settings.host.modelOf(contentId);
+  await settings.components.components.whenReady(contentId);
+  const model = settings.components.modelOf(contentId);
   if (model === undefined) {
     throw new Error(`${contentId} 的模型没建好`);
   }
   return model;
 }
 
-/** 从第 `column` 列那张卡里点开一个东西，跟用户点列表里的一项走同一条路。 */
-export async function openFromColumn(
+/** 从第 `layer` 层的内容里点开一个东西，跟用户点列表里的一项走同一条路。 */
+export async function openFromLayer(
   settings: TestSettings,
-  column: number,
+  layer: number,
   request: { readonly kind: string; readonly target: JsonValue },
 ): Promise<OpenResult> {
-  const model = await settingsModelAt(settings, column);
+  const model = await settingsModelAt(settings, layer);
   return openResult.parse(await model.dispatch('open', request));
 }

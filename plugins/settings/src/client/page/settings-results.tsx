@@ -5,23 +5,23 @@ import {
   SettingsTable,
   SettingsTableRow,
   SettingsTitle,
+  subtleScrollbar,
+  joinClassNames,
   useText,
-  CardBox,
 } from '@openatelier/ui';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { messages } from './messages.ts';
 import { splitByWords, type SearchHit } from './settings-search.ts';
 import styles from './settings.module.css';
 
-const CARD_ROLE = 'group';
+const REGION_ROLE = 'region';
 const STATUS_ROLE = 'status';
-const OFF_GRID = { cols: 0, rows: 0 } as const;
 const ROW_SELECTOR = '[data-settings-row]';
 const PLAIN_BUTTON = 'button';
 
-// 同一个页签里名字、位置都一样的两项也要分得开
+// 同一块里名字、位置都一样的两项也要分得开
 function hitKey(hit: SearchHit, index: number): string {
-  return `${hit.tab.id} ${index}`;
+  return `${hit.unit.entryId} ${index}`;
 }
 
 function Highlighted(props: {
@@ -47,10 +47,7 @@ function ResultsTable(props: {
   const text = useText(messages);
   return (
     <SettingsPane>
-      <SettingsTitle
-        title={text.searchResults}
-        aside={formatMessage(text.searchResultCount, { n: hits.length })}
-      />
+      <SettingsTitle title={text.searchResults} />
       <SettingsTable
         label={text.searchResults}
         columns={[text.resultSetting, text.resultPlace, text.resultValue]}
@@ -77,10 +74,9 @@ function ResultsTable(props: {
   );
 }
 
-/** 搜索结果那张卡：`pickedIndex` 是键盘挑中的那项，挑到哪滚到哪；`width` 由外框排好。 */
+/** 搜索结果（需求 0270）：在右边占一层的地方；`pickedIndex` 是键盘挑中的那项，挑到哪滚到哪。 */
 export function SettingsResults(props: {
   readonly query: string;
-  readonly width: number;
   readonly words: readonly string[];
   readonly hits: readonly SearchHit[];
   readonly pickedIndex: number;
@@ -88,29 +84,25 @@ export function SettingsResults(props: {
 }): ReactNode {
   const { hits, pickedIndex } = props;
   const text = useText(messages);
-  const cardRef = useRef<HTMLElement>(null);
+  const areaRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    const rows = cardRef.current?.querySelectorAll(ROW_SELECTOR);
+    const rows = areaRef.current?.querySelectorAll(ROW_SELECTOR);
     rows?.[pickedIndex]?.scrollIntoView({ block: 'nearest' });
   }, [pickedIndex]);
-  const list = <ResultsTable {...props} />;
-  const nothing = (
-    <p className={styles.nothing} role={STATUS_ROLE}>
-      {formatMessage(text.nothingFound, { query: props.query.trim() })}
-    </p>
-  );
   return (
-    <div className={styles.column} style={{ width: props.width }} data-settings-column>
-      <section
-        ref={cardRef}
-        role={CARD_ROLE}
-        aria-label={text.searchResults}
-        tabIndex={-1}
-        className={styles.card}
-        data-settings-card
-      >
-        <CardBox cells={OFF_GRID} renderContent={() => (hits.length === 0 ? nothing : list)} />
-      </section>
-    </div>
+    <section
+      ref={areaRef}
+      role={REGION_ROLE}
+      aria-label={text.searchResults}
+      className={joinClassNames(styles.layerScroll, subtleScrollbar)}
+    >
+      {hits.length === 0 ? (
+        <p className={styles.nothing} role={STATUS_ROLE}>
+          {formatMessage(text.nothingFound, { query: props.query.trim() })}
+        </p>
+      ) : (
+        <ResultsTable {...props} />
+      )}
+    </section>
   );
 }

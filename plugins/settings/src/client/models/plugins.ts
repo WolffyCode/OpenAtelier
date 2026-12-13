@@ -6,8 +6,6 @@ import {
   z,
   type CommandContext,
   type Context,
-  type SettingsSearchItem,
-  type SettingsStep,
   type PluginMarketApi,
   fsContract,
   RemoteError,
@@ -17,6 +15,7 @@ import {
   type RpcInput,
   type RpcOutput,
 } from '@openatelier/sdk';
+import type { SettingsSearchItem, SettingsStep } from '../registry/settings-definitions.ts';
 import {
   cardContextOf,
   installedCardOf,

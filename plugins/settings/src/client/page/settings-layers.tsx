@@ -1,0 +1,233 @@
+import { formatMessage, type JsonValue } from '@openatelier/sdk';
+import {
+  CardBox,
+  Icon,
+  joinClassNames,
+  prefersReducedMotion,
+  SettingsNextProvider,
+  subtleScrollbar,
+  useDisplayText,
+  useText,
+} from '@openatelier/ui';
+import { useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import type {
+  SettingsContent,
+  SettingsLayer,
+  SettingsPageState,
+} from '../registry/settings-page.ts';
+import { messages } from './messages.ts';
+import { useRegistryRevision } from './settings-hooks.ts';
+import { useSettingsRuntime } from './settings-runtime.ts';
+import styles from './settings.module.css';
+
+const GROUP_ROLE = 'group';
+const STATUS_ROLE = 'status';
+const PLAIN_BUTTON = 'button';
+const OFF_GRID = { cols: 0, rows: 0 } as const;
+const CHEVRON_ICON = 'chevron-right';
+const ROW_ICON_SIZE = 14;
+const ENTER_MS = 320;
+const LEAVE_MS = 200;
+const ENTER_FROM_PX = 40;
+const RETURN_FROM_PX = -32;
+const FADE_MS = 140;
+const FLASH_MS = 1400;
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** 一份内容：经组件宿主画，宽高由外框量；列表经 `isOpenNext` 标出下一层是从哪一项进去的。 */
+function ContentView(props: {
+  readonly content: SettingsContent;
+  readonly isShown: boolean;
+}): ReactNode {
+  const { content, isShown } = props;
+  const { page, facades } = useSettingsRuntime();
+  const isOpenNext = useCallback(
+    (kind: string, target: JsonValue) => page.isOpenNext(content.contentId, { kind, target }),
+    [page, content.contentId],
+  );
+  return (
+    <div className={styles.content} data-content-id={content.contentId}>
+      <SettingsNextProvider isOpenNext={isOpenNext}>
+        <CardBox
+          cells={OFF_GRID}
+          renderContent={(size) =>
+            facades.components.render(content.contentId, {
+              size,
+              isFocused: isShown,
+              isReadOnly: false,
+            })
+          }
+        />
+      </SettingsNextProvider>
+    </div>
+  );
+}
+
+/** 页的第一层下面：它的子页，每个一行，点了往下一层（行用最简单的样子，新样子是 0287 的）。 */
+function SubpageRows(props: { readonly entryId: string }): ReactNode {
+  const { registry, page, facades } = useSettingsRuntime();
+  const display = useDisplayText();
+  useRegistryRevision();
+  const subpages = registry.subpages(props.entryId);
+  if (subpages.length === 0) {
+    return null;
+  }
+  return (
+    <div className={styles.subpageRows}>
+      {subpages.map((subpage) => (
+        <button
+          key={subpage.id}
+          type={PLAIN_BUTTON}
+          className={styles.subpageRow}
+          onClick={() => {
+            page.open(subpage.id).catch(facades.notifications.reportFailure);
+          }}
+        >
+          <span>{display(subpage.title)}</span>
+          <Icon name={CHEVRON_ICON} size={ROW_ICON_SIZE} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 主机组的页在本机 host 连不上时：不挂内容、不叫醒插件，画这一块（V41）。 */
+function HostUnreachable(): ReactNode {
+  const text = useText(messages);
+  return (
+    <div className={styles.placeholder} role={STATUS_ROLE}>
+      <p className={styles.placeholderTitle}>
+        {formatMessage(text.hostUnreachable, { host: text.localHost })}
+      </p>
+      <p className={styles.placeholderDetail}>{text.hostUnreachableDetail}</p>
+    </div>
+  );
+}
+
+function LayerView(props: {
+  readonly layer: SettingsLayer;
+  readonly isShown: boolean;
+  readonly isHostMissing: boolean;
+}): ReactNode {
+  const { layer, isShown } = props;
+  const isWaiting = layer.isWaitingForHost || props.isHostMissing;
+  return (
+    <section
+      role={GROUP_ROLE}
+      className={styles.layer}
+      data-settings-layer={layer.id}
+      data-hidden={!isShown}
+      inert={!isShown}
+      aria-hidden={!isShown}
+      tabIndex={-1}
+    >
+      {isWaiting ? (
+        <HostUnreachable />
+      ) : (
+        <div className={styles.layerContents}>
+          {layer.contents.map((content) => (
+            <ContentView key={content.contentId} content={content} isShown={isShown} />
+          ))}
+        </div>
+      )}
+      {layer.entryId === undefined || isWaiting ? null : <SubpageRows entryId={layer.entryId} />}
+    </section>
+  );
+}
+
+function slide(element: HTMLElement, fromPx: number, durationMs: number): void {
+  const isReduced = prefersReducedMotion();
+  const from = isReduced
+    ? { opacity: 0 }
+    : { opacity: 0, transform: `translateX(${String(fromPx)}px)` };
+  const to = isReduced ? { opacity: 1 } : { opacity: 1, transform: 'none' };
+  element.animate([from, to], { duration: isReduced ? FADE_MS : durationMs, easing: 'ease-out' });
+}
+
+function focusFirstIn(layer: HTMLElement): void {
+  const target = layer.querySelector<HTMLElement>(FOCUSABLE) ?? layer;
+  target.focus({ preventScroll: true });
+}
+
+// 回来时焦点落在当初点进去的那一行，那一行亮一下
+function restoreFocus(element: HTMLElement): void {
+  element.focus({ preventScroll: true });
+  element.setAttribute('data-flash', '');
+  window.setTimeout(() => element.removeAttribute('data-flash'), FLASH_MS);
+}
+
+/**
+ * 层进退时的动效和焦点（需求 0270）：进一层从右边滑进来、焦点落在新一层第一个能操作的东西上，进去前记下焦点在哪；退一层从左边
+ * 滑回来、焦点回到记下的那一行并亮一下。上面几层一直挂着，滚动位置自己留着。
+ */
+function shownLayerElement(
+  area: HTMLDivElement | null,
+  layer: SettingsLayer | undefined,
+): HTMLElement | null {
+  if (area === null || layer === undefined) {
+    return null;
+  }
+  return area.querySelector<HTMLElement>(`[data-settings-layer="${layer.id}"]`);
+}
+
+// 退回来：从左边滑回来，焦点回到当初点进去的那一行；那一行没了就落在这一层里第一个能操作的
+function returnTo(element: HTMLElement, row: HTMLElement | undefined): void {
+  slide(element, RETURN_FROM_PX, LEAVE_MS);
+  if (row?.isConnected === true) {
+    restoreFocus(row);
+  } else {
+    focusFirstIn(element);
+  }
+}
+
+function useLayerMotion(
+  areaRef: RefObject<HTMLDivElement | null>,
+  layers: readonly SettingsLayer[],
+): void {
+  const previous = useRef<readonly SettingsLayer[]>(layers);
+  const leftFrom = useRef(new Map<string, HTMLElement>());
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = layers;
+    const last = layers.at(-1);
+    const element = shownLayerElement(areaRef.current, last);
+    if (element === null || last === undefined || before.at(-1)?.id === last.id) {
+      return;
+    }
+    const isBack = before.some((layer) => layer.id === last.id);
+    if (isBack) {
+      returnTo(element, leftFrom.current.get(last.id));
+      leftFrom.current.delete(last.id);
+      return;
+    }
+    const left = before.at(-1);
+    if (left !== undefined && document.activeElement instanceof HTMLElement) {
+      leftFrom.current.set(left.id, document.activeElement);
+    }
+    slide(element, ENTER_FROM_PX, ENTER_MS);
+    focusFirstIn(element);
+  }, [areaRef, layers]);
+}
+
+/** 一页开着的层：只露最后一层，上面几层挂着、藏起来（`inert`）。 */
+export function SettingsLayers(props: {
+  readonly state: SettingsPageState;
+  readonly isHostMissing: (layer: SettingsLayer) => boolean;
+}): ReactNode {
+  const { layers } = props.state;
+  const areaRef = useRef<HTMLDivElement>(null);
+  useLayerMotion(areaRef, layers);
+  return (
+    <div ref={areaRef} className={joinClassNames(styles.layers, subtleScrollbar)}>
+      {layers.map((layer, index) => (
+        <LayerView
+          key={layer.id}
+          layer={layer}
+          isShown={index === layers.length - 1}
+          isHostMissing={props.isHostMissing(layer)}
+        />
+      ))}
+    </div>
+  );
+}

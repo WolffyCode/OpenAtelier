@@ -2,7 +2,8 @@ import type { AvoidApi, NotificationsApi, PageFacade, WindowApi } from '@openate
 import type { ComponentsApi, OverlaysApi, ShortcutsApi } from '@openatelier/ui';
 import { createContext, useContext } from 'react';
 import type { SettingsPage } from '../registry/settings-page.ts';
-import type { SettingsTabRegistry } from '../registry/settings-tab-registry.ts';
+import type { SettingsRegistry } from '../registry/settings-registry.ts';
+import type { SettingsHost } from '../registry/settings-page.ts';
 import type { SettingsUi } from './settings-ui.ts';
 
 /** 设置的界面用到的内核门面：插件 `apply` 里经 `ctx.services.use` 拿好交进来（需求 0269）。 */
@@ -18,7 +19,9 @@ export interface SettingsFacades {
 /** 设置插件的这一份：设置页、页签登记表、界面状态和要用的门面（需求 0269，插件自己建，不在内核运行时上）。 */
 export interface SettingsRuntime {
   readonly page: SettingsPage;
-  readonly tabs: SettingsTabRegistry;
+  readonly registry: SettingsRegistry;
+  /** 本机 host 是哪一台（主机组的页对着它）；还没连上是 `null`。 */
+  readonly host: SettingsHost;
   readonly ui: SettingsUi;
   readonly facades: SettingsFacades;
 }

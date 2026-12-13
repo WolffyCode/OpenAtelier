@@ -1,9 +1,4 @@
-import {
-  defineComponent,
-  defineSettingsTab,
-  type PagePluginContext,
-  type PluginMarketApi,
-} from '@openatelier/sdk';
+import { defineComponent, type PagePluginContext, type PluginMarketApi } from '@openatelier/sdk';
 import { webView } from '@openatelier/ui';
 import { messages } from './messages.ts';
 import { badgeOf } from './models/plugin-notices.ts';
@@ -27,24 +22,23 @@ import { PluginStepView } from './views/plugin-step-view.tsx';
 import { PluginsListView } from './views/plugins-list-view.tsx';
 import { pluginMessages } from './plugin-messages.ts';
 import type { SettingsPage } from './registry/settings-page.ts';
-import type {
-  SettingsTabBadgeSource,
-  SystemSettingsTab,
-} from './registry/settings-tab-registry.ts';
+import {
+  SETTINGS_PAGES,
+  type OwnSettingsEntry,
+  type SettingsBadgeSource,
+} from './registry/settings-definitions.ts';
 
-/** 「插件」页签的 id：从外面打开到这个页签用（需求 0235）。 */
-export const PLUGINS_TAB_ID = 'openatelier.settings/plugins-tab';
-// 系统页签里排第四（需求 0235）
-const PLUGINS_TAB_ORDER = 40;
+// 主机组里排在「概览」后面（需求 0270；概览是 0288 的）
+const PLUGINS_PAGE_ORDER = 20;
 const PLUGINS_ICON = 'puzzle';
 const STEP_ICON = 'download';
 const LOG_ICON = 'file';
 
-// 往右开：详情、步骤卡、日志
+// 往下开一层：详情、步骤卡、日志
 const OPENS = {
-  [PLUGIN_DETAIL_KIND]: { target: 'next', width: 'wide' },
-  [PLUGIN_STEP_KIND]: { target: 'next', width: 'wide' },
-  [PLUGIN_LOG_KIND]: { target: 'next', width: 'wide' },
+  [PLUGIN_DETAIL_KIND]: { target: 'next' },
+  [PLUGIN_STEP_KIND]: { target: 'next' },
+  [PLUGIN_LOG_KIND]: { target: 'next' },
 } as const;
 
 /** 从别处（画布上的占位）打开到这个插件在「插件」页签里的详情（需求 0260）。 */
@@ -52,7 +46,7 @@ export function openPluginDetail(
   settings: Pick<SettingsPage, 'open'>,
   pluginId: string,
 ): Promise<void> {
-  return settings.open(PLUGINS_TAB_ID, { path: [pluginDetailStep(pluginId)] });
+  return settings.open(SETTINGS_PAGES.plugins, { path: [pluginDetailStep(pluginId)] });
 }
 
 /**
@@ -67,36 +61,21 @@ export async function installPluginFromElsewhere(
   const retry = { action: 'install', ids: [pluginId] } as const;
   const { operationId } = await sendFlow(parts.market, retry);
   const installing = stepCardStep('market', retry, operationId);
-  await parts.settings.open(PLUGINS_TAB_ID, { path: [pluginDetailStep(pluginId), installing] });
+  await parts.settings.open(SETTINGS_PAGES.plugins, {
+    path: [pluginDetailStep(pluginId), installing],
+  });
 }
 
 // 左栏「插件」后面的角标（需求 0235 的信号源）：有新版本的个数，出问题时换成红点；还没连上（只测页面的）就不画
-function badgeSourceOf(pluginMarket: PluginMarketApi): SettingsTabBadgeSource {
+function badgeSourceOf(pluginMarket: PluginMarketApi): SettingsBadgeSource {
   return {
     get: () => badgeOf(pluginMarket.view().list),
     subscribe: (listener) => pluginMarket.subscribe(listener),
   };
 }
 
-/**
- * 「插件」页签（需求 0257）：已安装和插件市场两页、详情、步骤卡、日志，数据和操作都经内核的插件表门面（需求 0283，装的时候
- * 交进来）。单独一个文件：设置换皮时只换视图（需求 0235）。
- */
-export function pluginsTabOf(
-  ctx: Pick<PagePluginContext, 'components'>,
-  pluginMarket: PluginMarketApi,
-): SystemSettingsTab {
-  const pluginsList = defineComponent({
-    model: pluginsListModelOf(pluginMarket),
-    views: { web: webView(PluginsListView) },
-    tab: {
-      title: () => messages.ref('plugins'),
-      icon: () => PLUGINS_ICON,
-      isDirty: isNeverDirty,
-    },
-    opens: OPENS,
-  });
-
+/** 「界面插件」页往下开的三层：详情、步骤卡、日志。 */
+function deeperComponentsOf(pluginMarket: PluginMarketApi): ComponentDefinition[] {
   const pluginDetail = defineComponent({
     model: pluginDetailModelOf(pluginMarket),
     views: { web: webView(PluginDetailView) },
@@ -109,7 +88,6 @@ export function pluginsTabOf(
     accepts: [PLUGIN_DETAIL_KIND],
     opens: OPENS,
   });
-
   const pluginStep = defineComponent({
     model: pluginStepModelOf(pluginMarket),
     views: { web: webView(PluginStepView) },
@@ -121,7 +99,6 @@ export function pluginsTabOf(
     accepts: [PLUGIN_STEP_KIND],
     opens: OPENS,
   });
-
   const pluginLog = defineComponent({
     model: pluginLogModelOf(pluginMarket),
     views: { web: webView(PluginLogView) },
@@ -132,16 +109,37 @@ export function pluginsTabOf(
     },
     accepts: [PLUGIN_LOG_KIND],
   });
-  for (const component of [pluginsList, pluginDetail, pluginStep, pluginLog]) {
-    ctx.components.register(component);
-  }
-  const definition = defineSettingsTab({
-    id: PLUGINS_TAB_ID,
+  return [pluginDetail, pluginStep, pluginLog];
+}
+
+/**
+ * 「插件」页签（需求 0257）：已安装和插件市场两页、详情、步骤卡、日志，数据和操作都经内核的插件表门面（需求 0283，装的时候
+ * 交进来）。单独一个文件：设置换皮时只换视图（需求 0235）。
+ */
+export function pluginsTabOf(
+  ctx: Pick<PagePluginContext, 'components'>,
+  pluginMarket: PluginMarketApi,
+): OwnSettingsEntry {
+  const pluginsList = defineComponent({
+    model: pluginsListModelOf(pluginMarket),
+    views: { web: webView(PluginsListView) },
+    tab: {
+      title: () => messages.ref('plugins'),
+      icon: () => PLUGINS_ICON,
+      isDirty: isNeverDirty,
+    },
+    opens: OPENS,
+  });
+  const deeper = deeperComponentsOf(pluginMarket);
+  [pluginsList, ...deeper].forEach((each) => ctx.components.register(each));
+  return {
+    id: SETTINGS_PAGES.plugins,
+    place: { kind: 'page', group: 'host' },
+    order: PLUGINS_PAGE_ORDER,
     title: messages.ref('plugins'),
     icon: PLUGINS_ICON,
-    color: 'orange',
-    columns: [{ width: 'wide', components: [pluginsList.id] }],
+    content: pluginsList.id,
     search: () => pluginSearchItems(pluginMarket.view()),
-  });
-  return { definition, order: PLUGINS_TAB_ORDER, badge: badgeSourceOf(pluginMarket) };
+    badge: badgeSourceOf(pluginMarket),
+  };
 }

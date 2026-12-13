@@ -1,7 +1,6 @@
 import {
   appearanceConfig,
   defineComponent,
-  defineSettingsTab,
   keyboardSettingsOf,
   type AppearanceApi,
   type ConfigStore,
@@ -21,19 +20,11 @@ import {
   shortcutSearchItems,
 } from './models/shortcuts.ts';
 import { isNeverDirty } from './never-dirty.ts';
-import { PLUGINS_TAB_ID, pluginsTabOf } from './plugins-tab.ts';
-import type { SystemSettingsTab } from './registry/settings-tab-registry.ts';
+import { pluginsTabOf } from './plugins-tab.ts';
+import { SETTINGS_PAGES, type OwnSettingsEntry } from './registry/settings-definitions.ts';
 import { AppearanceView } from './views/appearance-view.tsx';
 import { GeneralView } from './views/general-view.tsx';
 import { ShortcutGroupView, ShortcutOwnersView } from './views/shortcut-views.tsx';
-
-/** 四个系统页签的 id：从外面打开设置到某个页签时用（需求 0235）。 */
-export const SYSTEM_SETTINGS_TABS = {
-  general: 'openatelier.settings/general-tab',
-  appearance: 'openatelier.settings/appearance-tab',
-  shortcuts: 'openatelier.settings/shortcuts-tab',
-  plugins: PLUGINS_TAB_ID,
-} as const;
 
 /**
  * 登记四个页签要的：登记组件、软件的版本和接口级别、键盘按哪个系统认（`ctx.app`），搜索时读配置（`client-config` 门面，只读不订）。
@@ -48,10 +39,14 @@ export interface SystemSettingsLinks {
   readonly appearance: AppearanceApi;
   readonly shortcuts: Pick<ShortcutCatalog, 'list' | 'subscribe'>;
 }
-// 系统页签之间留空，以后插进来的不用挪别人
+// 系统组的页、页里的节之间留空，画布、侧边栏以后插进来不用挪别人（需求 0270）
 const GENERAL_ORDER = 10;
 const APPEARANCE_ORDER = 20;
 const SHORTCUTS_ORDER = 30;
+const OWN_SECTION_ORDER = 10;
+// 「通用」「外观」两页没有自己的内容：原来的内容登记成它们的一节，跟别的插件插进来的节按先后排在一起
+const GENERAL_SECTION = 'openatelier.settings/general-section';
+const APPEARANCE_SECTION = 'openatelier.settings/appearance-section';
 const GENERAL_ICON = 'sliders';
 const APPEARANCE_ICON = 'palette';
 const SHORTCUTS_ICON = 'keyboard';
@@ -60,7 +55,7 @@ const SHORTCUTS_ICON = 'keyboard';
 function shortcutsTabOf(
   ctx: SystemTabsContext,
   shortcuts: SystemSettingsLinks['shortcuts'],
-): SystemSettingsTab {
+): OwnSettingsEntry {
   const { keyboardPlatform } = ctx.app;
   const shortcutOwners = defineComponent({
     model: shortcutOwnersModelOf(shortcuts),
@@ -70,8 +65,7 @@ function shortcutsTabOf(
       icon: () => SHORTCUTS_ICON,
       isDirty: isNeverDirty,
     },
-    // 一处的表至少要宽表那一档，撑满时更宽（需求 0081）
-    opens: { [SHORTCUT_GROUP_KIND]: { target: 'next', width: 'wide' } },
+    opens: { [SHORTCUT_GROUP_KIND]: { target: 'next' } },
   });
   // 改键在一处的表里展开，要知道键盘按哪个系统认（需求 0081）
   const shortcutGroup = defineComponent({
@@ -86,24 +80,24 @@ function shortcutsTabOf(
   });
   ctx.components.register(shortcutOwners);
   ctx.components.register(shortcutGroup);
-  const shortcutsTab = defineSettingsTab({
-    id: SYSTEM_SETTINGS_TABS.shortcuts,
+  // 一打开只有速查，点一处再往下开它的表（需求 0081）
+  return {
+    id: SETTINGS_PAGES.shortcuts,
+    place: { kind: 'page', group: 'system' },
+    order: SHORTCUTS_ORDER,
     title: messages.ref('shortcuts'),
     icon: SHORTCUTS_ICON,
-    color: 'blue',
-    // 一打开只有速查，点一处再往右开它的表（需求 0081）
-    columns: [{ width: 'list', components: [shortcutOwners.id] }],
+    content: shortcutOwners.id,
     search: () =>
       shortcutSearchItems(shortcuts.list(), keyboardSettingsOf(ctx.config, keyboardPlatform)),
-  });
-  return { definition: shortcutsTab, order: SHORTCUTS_ORDER };
+  };
 }
 
-/** 登记四个页签用的组件，返回要交给页签登记表的「通用」「外观」「快捷键」「插件」四个页签。 */
+/** 登记设置自己的页用的组件，返回要交给登记表的页和节：「通用」「外观」「快捷键」「界面插件」，「通用」「外观」各一节。 */
 export function systemTabsOf(
   ctx: SystemTabsContext,
   links: SystemSettingsLinks,
-): readonly SystemSettingsTab[] {
+): readonly OwnSettingsEntry[] {
   const { version, pluginApi } = ctx.app;
   const appearance = defineComponent({
     model: appearanceModelOf(links.appearance),
@@ -122,25 +116,37 @@ export function systemTabsOf(
   });
   ctx.components.register(general);
   ctx.components.register(appearance);
-  const generalTab = defineSettingsTab({
-    id: SYSTEM_SETTINGS_TABS.general,
-    title: messages.ref('general'),
-    icon: GENERAL_ICON,
-    color: 'teal',
-    columns: [{ width: 'form', components: [general.id] }],
-    search: () => generalSearchItems(version),
-  });
-  const appearanceTab = defineSettingsTab({
-    id: SYSTEM_SETTINGS_TABS.appearance,
-    title: messages.ref('appearance'),
-    icon: APPEARANCE_ICON,
-    color: 'purple',
-    columns: [{ width: 'form', components: [appearance.id] }],
-    search: () => appearanceSearchItems(ctx.config.get(appearanceConfig), links.appearance),
-  });
   return [
-    { definition: generalTab, order: GENERAL_ORDER },
-    { definition: appearanceTab, order: APPEARANCE_ORDER },
+    {
+      id: SETTINGS_PAGES.general,
+      place: { kind: 'page', group: 'system' },
+      order: GENERAL_ORDER,
+      title: messages.ref('general'),
+      icon: GENERAL_ICON,
+    },
+    {
+      id: GENERAL_SECTION,
+      place: { kind: 'section', page: SETTINGS_PAGES.general },
+      order: OWN_SECTION_ORDER,
+      title: messages.ref('general'),
+      content: general.id,
+      search: () => generalSearchItems(version),
+    },
+    {
+      id: SETTINGS_PAGES.appearance,
+      place: { kind: 'page', group: 'system' },
+      order: APPEARANCE_ORDER,
+      title: messages.ref('appearance'),
+      icon: APPEARANCE_ICON,
+    },
+    {
+      id: APPEARANCE_SECTION,
+      place: { kind: 'section', page: SETTINGS_PAGES.appearance },
+      order: OWN_SECTION_ORDER,
+      title: messages.ref('appearance'),
+      content: appearance.id,
+      search: () => appearanceSearchItems(ctx.config.get(appearanceConfig), links.appearance),
+    },
     shortcutsTabOf(ctx, links.shortcuts),
     pluginsTabOf(ctx, links.pluginMarket),
   ];

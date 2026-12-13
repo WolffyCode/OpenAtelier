@@ -1,360 +1,232 @@
+import type { PluginSettingsTabs, SettingsContribution } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import {
   LEVEL,
   NOWHERE,
   ON_CANVAS,
-  openFromColumn,
-  settingsModelAt,
-  settingsTab,
-  shownCards,
+  openFromLayer,
+  ownPage,
+  PLAIN,
+  shownLayers,
   startTestSettings,
+  TEST_HOST,
 } from './testing.ts';
 
 const GENERAL = 'openatelier.settings/general';
 const KEYS = 'openatelier.settings/shortcuts';
+const PLUGINS = 'openatelier.settings/plugins';
+// 测试组件都在 openatelier.test 名下：当成一个第三方插件，它的页挂自己的组件
+const NOTES = 'openatelier.test';
 
-// 两个系统页签：一张列表；同一张列表，起始就往右开到「外壳」
-function setUp() {
-  const settings = startTestSettings();
-  settings.tabs.register({ definition: settingsTab(GENERAL), order: 1 });
-  settings.tabs.register({
-    definition: settingsTab(KEYS, {
-      initialPath: () => [{ kind: LEVEL, target: { name: '外壳' } }],
-    }),
-    order: 2,
-  });
-  return settings;
-}
+// 主机组的页对着测试的本机 host
+const HOST_LIST = `list ${JSON.stringify({ hostId: TEST_HOST })}`;
 
 function level(name: string) {
   return { kind: LEVEL, target: { name } };
 }
 
-function levelCard(name: string): string {
-  return `level-card ${JSON.stringify({ name, isOpen: false })}`;
+function levelLayer(name: string): string[] {
+  return [`level-card ${JSON.stringify({ name, isOpen: false })}`];
 }
 
-describe('设置页：打开和离开（需求 0048）', () => {
-  test('第一次打开停在第一个系统页签，照它写的摆卡，参数是 {}', async () => {
-    const settings = setUp();
-    const { page } = settings;
-    expect(page.getState()).toMatchObject({ isOpen: false });
-    page.show();
-    expect(page.getState()).toMatchObject({ isOpen: true, activeTabId: GENERAL });
-    expect(shownCards(page)).toEqual([['list {}']]);
-    expect(page.getState().columns[0]?.width).toBe('detail');
-  });
+// 两页系统组的（列表），一页主机组的（列表）
+function setUp(options: { readonly host?: null } = {}) {
+  const settings = startTestSettings(options);
+  settings.registry.register(ownPage(GENERAL, { order: 10 }));
+  settings.registry.register(ownPage(KEYS, { order: 20 }));
+  settings.registry.register(ownPage(PLUGINS, { place: { kind: 'page', group: 'host' } }));
+  return settings;
+}
 
-  test('没开着时再关一次什么都不做，不惊动界面', async () => {
-    const settings = setUp();
-    const { page } = settings;
-    const listener = vi.fn<() => void>();
-    page.subscribe(listener);
+function notesTabs(tabs: readonly SettingsContribution[]): PluginSettingsTabs[] {
+  return [{ pluginId: NOTES, kind: 'personal', name: '笔记', tabs }];
+}
+
+const NOTES_PAGE: SettingsContribution = {
+  id: `${NOTES}/notes`,
+  place: { kind: 'page', group: 'components' },
+  title: '笔记',
+  content: PLAIN,
+};
+
+describe('设置页：一页一串层（需求 0270）', () => {
+  test('第一次打开在系统组的总览页；打开一页是它的第一层，关上再开还在原来那一层', async () => {
+    const { page } = setUp();
+    page.show();
+    expect(page.getState()).toMatchObject({
+      isOpen: true,
+      where: { kind: 'overview', group: 'system' },
+      layers: [],
+    });
+    await page.open(GENERAL);
+    expect(page.getState().where).toEqual({ kind: 'page', pageId: GENERAL });
+    expect(shownLayers(page)).toEqual([['list {}']]);
     page.close();
-    expect(listener).not.toHaveBeenCalled();
-  });
-
-  test('一个页签都没登记也能打开；后来登记了就停在第一个上', async () => {
-    const { page, tabs } = startTestSettings();
     page.show();
-    expect(page.getState()).toEqual({ isOpen: true, activeTabId: null, columns: [] });
-    tabs.register({ definition: settingsTab(GENERAL), order: 1 });
-    expect(page.getState().activeTabId).toBe(GENERAL);
-    expect(shownCards(page)).toEqual([['list {}']]);
+    expect(page.getState().where).toEqual({ kind: 'page', pageId: GENERAL });
   });
 
-  test('离开只暂停：卡和模型都在，再打开还在原来的页签', async () => {
+  test('往下开一层：只有最后一层露着，上面几层暂停不撤；从上一层换一项，后面的层撤掉', async () => {
     const settings = setUp();
     const { page, journal } = settings;
-    await page.open(KEYS);
-    await openFromColumn(settings, 0, level('agent对话树'));
-    const list = await settingsModelAt(settings, 0);
-    expect(list.isActive).toBe(true);
-
-    page.close();
-    expect(page.getState().isOpen).toBe(false);
-    expect(list.isActive).toBe(false);
-
-    page.toggle();
-    expect(page.getState()).toMatchObject({ isOpen: true, activeTabId: KEYS });
-    expect(shownCards(page)).toEqual([['list {}'], [levelCard('agent对话树')]]);
-    expect(await settingsModelAt(settings, 0)).toBe(list);
-    expect(list.isActive).toBe(true);
+    await page.open(GENERAL);
+    expect(await openFromLayer(settings, 0, level('一'))).toMatchObject({ status: 'opened' });
+    await openFromLayer(settings, 1, level('二'));
+    expect(shownLayers(page)).toEqual([['list {}'], levelLayer('一'), levelLayer('二')]);
+    expect(journal).toContain('列表 暂停');
     expect(journal).not.toContain('列表 销毁');
+    await openFromLayer(settings, 0, level('三'));
+    expect(shownLayers(page)).toEqual([['list {}'], levelLayer('三')]);
+    await vi.waitFor(() => expect(journal).toEqual(expect.arrayContaining(['一 销毁', '二 销毁'])));
   });
 
-  test('换页签时原来那个页签的卡留着、暂停', async () => {
+  test('从同一项再开一次是「已经开着」，不重建', async () => {
     const settings = setUp();
-    const { page } = settings;
-    await page.open(GENERAL);
-    const general = await settingsModelAt(settings, 0);
+    await settings.page.open(GENERAL);
+    await openFromLayer(settings, 0, level('一'));
+    const before = settings.page.getState().layers[1];
+    expect(await openFromLayer(settings, 0, level('一'))).toMatchObject({ status: 'focused' });
+    expect(settings.page.getState().layers[1]).toBe(before);
+  });
+
+  test('回上一层撤掉最后一层；在第一层回到这一组的总览页；在总览页什么都不做', async () => {
+    const settings = setUp();
+    const { page, journal } = settings;
     await page.open(KEYS);
-    expect(general.isActive).toBe(false);
-    await page.open(GENERAL);
-    expect(await settingsModelAt(settings, 0)).toBe(general);
-    expect(general.isActive).toBe(true);
-  });
-});
-
-describe('设置页：往右开下一张', () => {
-  test('在发起的卡右边开，原来右边的都收掉、模型销毁；宽度照 opens 写的，不写是 form', async () => {
-    const settings = setUp();
-    const { page, journal } = settings;
-    await page.open(GENERAL);
-    await openFromColumn(settings, 0, level('一'));
-    await openFromColumn(settings, 1, level('二'));
-    await openFromColumn(settings, 2, level('三'));
-    expect(shownCards(page)).toEqual([
-      ['list {}'],
-      [levelCard('一')],
-      [levelCard('二')],
-      [levelCard('三')],
-    ]);
-    const widths = page.getState().columns.map((column) => column.width);
-    expect(widths).toEqual(['detail', 'list', 'form', 'form']);
-
-    const result = await openFromColumn(settings, 0, level('另一个'));
-    const opened = page.getState().columns[1]?.cards[0];
-    expect(result).toEqual({ status: 'opened', cardId: opened?.id, tabId: opened?.contentId });
-    expect(shownCards(page)).toEqual([['list {}'], [levelCard('另一个')]]);
-    await vi.waitFor(() =>
-      expect(journal.filter((line) => line.endsWith('销毁')).toSorted()).toEqual(
-        ['一 销毁', '二 销毁', '三 销毁'].toSorted(),
-      ),
-    );
+    await openFromLayer(settings, 0, level('一'));
+    expect(page.back()).toBe(true);
+    expect(shownLayers(page)).toEqual([['list {}']]);
+    expect(journal.at(-1)).toBe('列表 恢复');
+    await vi.waitFor(() => expect(journal).toContain('一 销毁'));
+    expect(page.back()).toBe(true);
+    expect(page.getState()).toMatchObject({ where: { kind: 'overview', group: 'system' } });
+    await vi.waitFor(() => expect(journal).toContain('列表 销毁'));
+    expect(page.back()).toBe(false);
   });
 
-  test('右边已经是同一个东西就不重开，后面的卡也留着，只调 reveal；按 params 规范化后比', async () => {
-    const settings = setUp();
-    const { page, journal } = settings;
-    await page.open(GENERAL);
-    await openFromColumn(settings, 0, level('一'));
-    await openFromColumn(settings, 1, level('二'));
-    const before = page.getState().columns;
-    const again = await openFromColumn(settings, 0, {
-      kind: LEVEL,
-      target: { isOpen: false, name: '一' },
-    });
-    expect(again).toMatchObject({ status: 'focused', cardId: before[1]?.cards[0]?.id });
-    expect(shownCards(page)).toEqual([['list {}'], [levelCard('一')], [levelCard('二')]]);
-    await vi.waitFor(() =>
-      expect(journal.filter((line) => line === '一 reveal null')).toHaveLength(2),
-    );
-  });
-
-  test('知道右边开着的是不是这个东西：列表拿它标出当前项', async () => {
+  test('退到第几层：点目录条前面那一节；0 是组的总览页', async () => {
     const settings = setUp();
     const { page } = settings;
-    await page.open(GENERAL);
-    await openFromColumn(settings, 0, level('一'));
-    const listId = page.getState().columns[0]?.cards[0]?.id;
-    if (listId === undefined) {
-      throw new Error('没有列表');
-    }
-    expect(page.isOpenNext(listId, level('一'))).toBe(true);
-    expect(page.isOpenNext(listId, level('二'))).toBe(false);
-    expect(page.isOpenNext(listId, { kind: NOWHERE, target: { name: '一' } })).toBe(false);
-    page.closeLastCard();
-    expect(page.isOpenNext(listId, level('一'))).toBe(false);
+    await page.open(PLUGINS);
+    await openFromLayer(settings, 0, level('一'));
+    await openFromLayer(settings, 1, level('二'));
+    page.backTo(2);
+    expect(shownLayers(page)).toEqual([[HOST_LIST], levelLayer('一')]);
+    page.backTo(0);
+    expect(page.getState().where).toEqual({ kind: 'overview', group: 'host' });
   });
 
-  test('没在 opens 里声明、没人能接、声明的是画布上用的跳转：都拒掉，卡不变', async () => {
+  test('照一串打开请求开到底，提示交给最后一层；走不通停在前面、记日志、提示不交', async () => {
     const settings = setUp();
-    const { page, errors } = settings;
-    await page.open(GENERAL);
-    const rejected = vi.fn<(reason: string) => void>();
-    page.subscribeOpens((event) => {
-      if (event.status === 'rejected') {
-        rejected(event.reason);
-      }
-    });
-    const target = { name: '一' };
-    const undeclared = { kind: 'openatelier.test/unknown', target };
-    expect(await openFromColumn(settings, 0, undeclared)).toEqual({
-      status: 'rejected',
-      reason: 'undeclared-kind',
-    });
-    expect(await openFromColumn(settings, 0, { kind: ON_CANVAS, target })).toEqual({
+    const { page, journal, errors } = settings;
+    await page.open(GENERAL, { path: [level('一'), level('二')], hints: { row: 3 } });
+    expect(shownLayers(page)).toEqual([['list {}'], levelLayer('一'), levelLayer('二')]);
+    expect(journal).toContain('二 reveal {"row":3}');
+    await page.open(GENERAL, { path: [level('一'), { kind: NOWHERE, target: {} }], hints: 1 });
+    expect(shownLayers(page)).toEqual([['list {}'], levelLayer('一')]);
+    expect(errors.at(-1)).toContain(NOWHERE);
+    expect(journal.filter((entry) => entry.includes('reveal 1'))).toEqual([]);
+  });
+
+  test('打开请求被拒：画布上用的跳转、没有组件能接', async () => {
+    const settings = setUp();
+    await settings.page.open(GENERAL);
+    expect(await openFromLayer(settings, 0, { kind: ON_CANVAS, target: { name: '一' } })).toEqual({
       status: 'rejected',
       reason: 'wrong-place',
     });
-    expect(await openFromColumn(settings, 0, { kind: NOWHERE, target })).toEqual({
+    expect(await openFromLayer(settings, 0, { kind: NOWHERE, target: {} })).toEqual({
       status: 'rejected',
       reason: 'no-acceptor',
     });
-    expect(shownCards(page)).toEqual([['list {}']]);
-    expect(rejected.mock.calls.flat()).toEqual(['undeclared-kind', 'wrong-place', 'no-acceptor']);
-    expect(errors).toHaveLength(2);
+    expect(shownLayers(settings.page)).toEqual([['list {}']]);
   });
 
-  test('模型在别的页签里看着的时候才回来的打开请求，开在它自己的页签里', async () => {
-    const settings = setUp();
-    const { page } = settings;
-    await page.open(GENERAL);
-    const general = await settingsModelAt(settings, 0);
-    await page.open(KEYS);
-    const arrived = vi.fn<(status: string) => void>();
-    page.subscribeOpens((event) => arrived(event.status));
-    await general.dispatch('open', level('一'));
-    expect(shownCards(page)).toEqual([['list {}'], [levelCard('外壳')]]);
-    expect(arrived).not.toHaveBeenCalled();
-    await page.open(GENERAL);
-    expect(shownCards(page)).toEqual([['list {}'], [levelCard('一')]]);
+  test('打开子页一次排好整条路：父页的第一层、子页的第一层；一节打不开', async () => {
+    const { page, registry } = setUp();
+    registry.register(ownPage(`${KEYS}-sub`, { place: { kind: 'subpage', parent: KEYS } }));
+    await page.open(`${KEYS}-sub`);
+    expect(page.getState().where).toEqual({ kind: 'page', pageId: KEYS });
+    expect(page.getState().layers.map(({ entryId }) => entryId)).toEqual([KEYS, `${KEYS}-sub`]);
+    registry.register(ownPage(`${KEYS}-section`, { place: { kind: 'section', page: KEYS } }));
+    await expect(page.open(`${KEYS}-section`)).rejects.toThrow('一节');
+    await expect(page.open('openatelier.settings/none')).rejects.toThrow('没有');
   });
 
-  test('locate 找这个页签里已经开着它的卡，focus 通知界面露出它；别处的卡找不到', async () => {
-    const settings = setUp();
-    const { page } = settings;
-    await page.open(GENERAL);
-    await openFromColumn(settings, 0, level('一'));
-    const [listColumn, levelColumn] = page.getState().columns;
-    const list = listColumn?.cards[0];
-    const opened = levelColumn?.cards[0];
-    if (list === undefined || opened === undefined) {
-      throw new Error('卡没开出来');
-    }
-    const location = { cardId: opened.id, tabId: opened.contentId };
-    expect(page.locate(list.id, level('一'))).toEqual([location]);
-    expect(page.locate(list.id, level('二'))).toEqual([]);
-
-    const arrivals: string[] = [];
-    page.subscribeOpens((event) => {
-      if (event.status === 'arrived') {
-        arrivals.push(event.cardId);
-      }
-    });
-    expect(page.focus(list.id, location)).toEqual({ status: 'focused', ...location });
-    expect(arrivals).toEqual([opened.id]);
-    page.closeLastCard();
-    expect(page.focus(list.id, location)).toEqual({
-      status: 'rejected',
-      reason: 'not-found',
-    });
-  });
-});
-
-describe('设置页：起始的样子和路径', () => {
-  test('initialPath 接着往右开；Esc 只收后来点开的，收到起始的样子就收不动了', async () => {
-    const settings = setUp();
-    const { page, journal } = settings;
-    await page.open(KEYS);
-    expect(shownCards(page)).toEqual([['list {}'], [levelCard('外壳')]]);
-    expect(page.closeLastCard()).toBe(false);
-
-    await openFromColumn(settings, 1, level('改一条'));
-    expect(page.closeLastCard()).toBe(true);
-    expect(shownCards(page)).toEqual([['list {}'], [levelCard('外壳')]]);
-    await vi.waitFor(() => expect(journal).toContain('改一条 销毁'));
-    expect(page.closeLastCard()).toBe(false);
-  });
-
-  test('从别处打开到某一张：从起始的卡依次往右开，提示只交给最后那张', async () => {
-    const settings = setUp();
-    const { page, journal } = settings;
-    await page.open(KEYS, {
-      path: [level('agent对话树'), level('搜索')],
-      hints: { row: 'search' },
-    });
-    expect(page.getState()).toMatchObject({ isOpen: true, activeTabId: KEYS });
-    expect(shownCards(page)).toEqual([
-      ['list {}'],
-      [levelCard('agent对话树')],
-      [levelCard('搜索')],
-    ]);
-    await vi.waitFor(() => expect(journal).toContain('搜索 reveal {"row":"search"}'));
-    expect(journal).not.toContain('agent对话树 reveal {"row":"search"}');
-  });
-
-  test('路径是空的：提示交给起始的、有 reveal 的每一张，没有的跳过', async () => {
-    const settings = setUp();
-    const { page, tabs, journal, errors } = settings;
-    tabs.register({
-      definition: settingsTab('alice.board/settings-tab', {
-        columns: [
-          { width: 'detail', components: ['openatelier.test/plain'] },
-          { width: 'form', components: ['openatelier.test/list', 'openatelier.test/plain'] },
-        ],
+  test('一页的第一层：自己的内容在上，插进来的节按 order 排在下面（没写的在后）', async () => {
+    const { page, registry } = setUp();
+    registry.register(
+      ownPage('openatelier.settings/b', {
+        place: { kind: 'section', page: GENERAL },
+        content: PLAIN,
       }),
-      order: 3,
-    });
-    await page.open('alice.board/settings-tab', { hints: { row: 'density' } });
-    expect(shownCards(page)).toEqual([['plain {}'], ['list {}', 'plain {}']]);
-    await vi.waitFor(() => expect(journal).toContain('列表 reveal {"row":"density"}'));
-    expect(errors).toEqual([]);
-  });
-
-  test('没有这个页签：打开失败，设置不动', async () => {
-    const settings = setUp();
-    const { page } = settings;
-    await expect(page.open('bob.build/settings-tab')).rejects.toThrow(
-      '没有设置页签 bob.build/settings-tab',
     );
-    expect(page.getState().isOpen).toBe(false);
-  });
-
-  test('路径里有一步走不通：记日志，停在它前面，提示不交给中间那张；initialPath 抛错也只是不往右开', async () => {
-    const settings = setUp();
-    const { page, errors, journal } = settings;
-    await page.open(GENERAL, {
-      path: [level('一'), { kind: NOWHERE, target: {} }, level('二')],
-      hints: { row: 'second' },
-    });
-    expect(shownCards(page)).toEqual([['list {}'], [levelCard('一')]]);
-    expect(errors).toHaveLength(1);
-    expect(journal).toContain('一 reveal null');
-    expect(journal.filter((line) => line.includes('second'))).toEqual([]);
-
-    settings.tabs.register({
-      definition: settingsTab('bob.build/settings-tab', {
-        initialPath: () => {
-          throw new Error('算不出来');
-        },
+    registry.register(
+      ownPage('openatelier.settings/a', {
+        place: { kind: 'section', page: GENERAL },
+        content: PLAIN,
+        order: 5,
       }),
-      order: 3,
-    });
-    await page.open('bob.build/settings-tab');
-    expect(shownCards(page)).toEqual([['list {}']]);
-    expect(errors).toHaveLength(2);
+    );
+    await page.open(GENERAL);
+    expect(page.getState().layers[0]?.contents.map(({ entryId }) => entryId)).toEqual([
+      GENERAL,
+      'openatelier.settings/a',
+      'openatelier.settings/b',
+    ]);
   });
 
-  test('路径里的 target 不合接收组件的参数：跟走不通一样，一步都没走成时提示也不交给起始的卡', async () => {
-    const settings = setUp();
-    const { page, errors, journal } = settings;
-    const path = [{ kind: LEVEL, target: { name: 1 } }];
-    await page.open(GENERAL, { path, hints: { row: 'second' } });
-    expect(shownCards(page)).toEqual([['list {}']]);
-    expect(errors).toHaveLength(1);
-    expect(journal.filter((line) => line.includes('second'))).toEqual([]);
+  test('正看着的页插进来一节：第一层加上它，原来那份不重建', async () => {
+    const { page, registry } = setUp();
+    await page.open(GENERAL);
+    const own = page.getState().layers[0]?.contents[0];
+    registry.register(
+      ownPage('openatelier.settings/extra', { place: { kind: 'section', page: GENERAL } }),
+    );
+    const contents = page.getState().layers[0]?.contents ?? [];
+    expect(contents.map(({ entryId }) => entryId)).toEqual([GENERAL, 'openatelier.settings/extra']);
+    expect(contents[0]).toBe(own);
   });
 });
 
-describe('设置页：页签撤掉，卡收掉', () => {
-  test('页签撤掉：它开着的卡都销毁，正看着的回到第一个页签', async () => {
-    const settings = setUp();
-    const { page, journal } = settings;
-    const unregister = settings.tabs.register({
-      definition: settingsTab('bob.build/settings-tab'),
-      order: 3,
-    });
-    await page.open('bob.build/settings-tab');
-    await openFromColumn(settings, 0, level('一'));
-    unregister();
-    expect(page.getState()).toMatchObject({ isOpen: true, activeTabId: GENERAL });
-    expect(shownCards(page)).toEqual([['list {}']]);
-    await vi.waitFor(() => expect(journal).toContain('一 销毁'));
-    expect(journal).toContain('列表 销毁');
+describe('设置页：主机组的页、撤掉的页（需求 0270）', () => {
+  test('主机组的页对着本机 host：内容的参数带它的 id', async () => {
+    const { page, components } = setUp();
+    const mount = vi.spyOn(components.components, 'mount');
+    await page.open(PLUGINS);
+    expect(mount).toHaveBeenLastCalledWith(
+      expect.objectContaining({ params: { hostId: TEST_HOST } }),
+    );
   });
 
-  test('卡还没建好就被收掉：建好的模型没人要，销毁', async () => {
+  test('本机 host 还没连上：主机组的页不挂内容（不叫醒插件），连上了再挂', async () => {
+    const settings = setUp({ host: null });
+    const { page, host } = settings;
+    await page.open(PLUGINS);
+    expect(page.getState().layers[0]).toMatchObject({ isWaitingForHost: true, contents: [] });
+    host.set(TEST_HOST);
+    expect(page.getState().layers[0]).toMatchObject({ isWaitingForHost: false });
+    expect(shownLayers(page)).toEqual([[HOST_LIST]]);
+  });
+
+  test('插件的页停用、卸载时撤掉：正看着就回到它那一组的总览页，说一句是哪一页；关着的设置不打开', async () => {
     const settings = setUp();
-    const { page, journal } = settings;
+    const { page, source, journal } = settings;
+    source.set(notesTabs([{ ...NOTES_PAGE, content: 'openatelier.test/list' }]));
+    await page.open(NOTES_PAGE.id);
+    await openFromLayer(settings, 0, level('一'));
+    page.close();
+    source.set([]);
+    expect(page.getState()).toEqual({
+      isOpen: false,
+      where: { kind: 'overview', group: 'components' },
+      layers: [],
+      withdrawn: '笔记',
+    });
+    await vi.waitFor(() =>
+      expect(journal).toEqual(expect.arrayContaining(['一 销毁', '列表 销毁'])),
+    );
     await page.open(GENERAL);
-    const list = await settingsModelAt(settings, 0);
-    const opening = list.dispatch('open', level('一'));
-    await vi.waitFor(() => expect(shownCards(page)).toHaveLength(2));
-    page.closeLastCard();
-    await opening;
-    expect(shownCards(page)).toEqual([['list {}']]);
-    await vi.waitFor(() => expect(journal).toContain('一 销毁'));
+    expect(page.getState().withdrawn).toBeNull();
   });
 });

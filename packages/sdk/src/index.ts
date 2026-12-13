@@ -292,16 +292,6 @@ export {
   type StateValueReader,
   type StoredState,
 } from './state.ts';
-export {
-  defineSettingsTab,
-  SETTINGS_CARD_WIDTHS,
-  type SettingsCardWidth,
-  type SettingsColumnSpec,
-  type SettingsDestination,
-  type SettingsSearchItem,
-  type SettingsStep,
-  type SettingsTabDefinition,
-} from './settings.ts';
 export type {
   CatalogedShortcut,
   GlobalShortcut,

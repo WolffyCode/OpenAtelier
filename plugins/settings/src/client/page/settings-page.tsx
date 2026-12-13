@@ -1,140 +1,42 @@
-import type { SettingsColumn, SettingsPageState } from '../registry/settings-page.ts';
-import type { CardId, SettingsCardWidth, SettingsDestination } from '@openatelier/sdk';
-import { joinClassNames, useElementSize, useText } from '@openatelier/ui';
+import { useDisplayText, useText } from '@openatelier/ui';
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
-  type KeyboardEvent,
+  useSyncExternalStore,
   type ReactNode,
-  type RefObject,
 } from 'react';
-import { useDeckWheel } from './wheel-owner.ts';
+import type { SettingsLayer, SettingsPageState } from '../registry/settings-page.ts';
 import { messages } from './messages.ts';
+import { SettingsBreadcrumb } from './settings-breadcrumb.tsx';
 import { useSettingsState } from './settings-hooks.ts';
-import { handleArrowKey } from './card-navigation.ts';
-import { SettingsColumnView } from './settings-card.tsx';
-import { layoutColumns, NAV_WIDTH, RESULTS_WIDTHS, type ColumnBox } from './settings-geometry.ts';
-import { useEscapeToStepOut, useSettingsScopes } from './settings-keys.ts';
+import {
+  useEscapeToStepOut,
+  useMouseBack,
+  useSettingsScopes,
+  useSwipeBack,
+} from './settings-keys.ts';
+import { SettingsLayers } from './settings-layers.tsx';
 import { SettingsNav } from './settings-nav.tsx';
+import { SettingsOverview } from './settings-overview.tsx';
 import { SettingsResults } from './settings-results.tsx';
-import { SettingsStatusBar } from './settings-status.tsx';
-import styles from './settings.module.css';
-import { focusLastColumn, revealFocusedColumn, useArrivals, widthsOf } from './use-arrivals.ts';
-import { useSettingsSearch, type SettingsSearchSession } from './use-settings-search.ts';
 import { useSettingsRuntime } from './settings-runtime.ts';
+import { useSettingsSearch, type SettingsSearchSession } from './use-settings-search.ts';
+import styles from './settings.module.css';
 
 const REGION_ROLE = 'region';
+const FLASH_MS = 1400;
 
-function columnKey(column: SettingsColumn): string {
-  return column.cards.map((card) => card.id).join(' ');
+/** 本机 host 还没连上：主机组的页画「本机连不上」。 */
+function useIsHostMissing(): boolean {
+  const { host } = useSettingsRuntime();
+  const subscribe = useCallback((listener: () => void) => host.subscribe(listener), [host]);
+  return useSyncExternalStore(subscribe, () => host.current() === null);
 }
 
-function moveByArrows(
-  event: KeyboardEvent<HTMLElement>,
-  widths: readonly SettingsCardWidth[],
-): void {
-  const isPlainKey = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
-  if (isPlainKey && !event.defaultPrevented && handleArrowKey(event.key, event.target)) {
-    event.preventDefault();
-    revealFocusedColumn(event.currentTarget, widths);
-  }
-}
-
-/** 一排卡：左边第一张是搜索和页签，后面是这个页签开着的卡，搜索时换成结果。`boxes` 是后面各列排在哪、多宽。 */
-function SettingsDeck(props: {
-  readonly deckRef: RefObject<HTMLDivElement | null>;
-  readonly searchRef: RefObject<HTMLInputElement | null>;
-  readonly state: SettingsPageState;
-  readonly search: SettingsSearchSession;
-  readonly boxes: readonly ColumnBox[];
-  readonly onSelectTab: (tabId: string) => void;
-}): ReactNode {
-  const { state, search, boxes } = props;
-  const [focusedCardId, setFocusedCardId] = useState<CardId | null>(null);
-  // 第一张卡底下压着别的卡时，右边画一道影子
-  const [isCovering, setIsCovering] = useState(false);
-  return (
-    <div
-      ref={props.deckRef}
-      className={styles.deck}
-      onScroll={(event) => setIsCovering(event.currentTarget.scrollLeft > 0)}
-      onKeyDown={(event) =>
-        moveByArrows(event, search.isSearching ? RESULTS_WIDTHS : widthsOf(state))
-      }
-    >
-      <div
-        className={styles.navColumn}
-        style={{ width: NAV_WIDTH }}
-        data-covering={isCovering}
-        data-settings-column
-      >
-        <SettingsNav
-          activeTabId={state.activeTabId}
-          search={search}
-          inputRef={props.searchRef}
-          onSearchKeyDown={search.handleKeyDown}
-          onSelect={props.onSelectTab}
-        />
-      </div>
-      {search.isSearching ? (
-        <SettingsResults {...search} width={boxes[0]?.width ?? 0} onGo={search.go} />
-      ) : (
-        state.columns.map((column, index) => (
-          <SettingsColumnView
-            key={columnKey(column)}
-            column={column}
-            width={boxes[index]?.width ?? 0}
-            focusedCardId={focusedCardId}
-            onFocus={setFocusedCardId}
-          />
-        ))
-      )}
-    </div>
-  );
-}
-
-/** 最右边那列换了以后焦点怎么办：`always` 一定跟过去，`if-lost` 原来有焦点的东西没了才跟过去。 */
-type FocusFollowing = 'always' | 'if-lost';
-
-/** 等界面换好了再挪焦点；返回的函数在换之前调。 */
-function useFocusFollowing(
-  deckRef: RefObject<HTMLDivElement | null>,
-): (following: FocusFollowing) => void {
-  // 每次都是新对象：连着收两张也各挪一次
-  const [request, setRequest] = useState<{ readonly following: FocusFollowing } | null>(null);
-  useEffect(() => {
-    const isLost = document.activeElement === document.body;
-    const shouldFollow = request?.following === 'always' || isLost;
-    if (request !== null && shouldFollow && deckRef.current !== null) {
-      focusLastColumn(deckRef.current);
-    }
-  }, [deckRef, request]);
-  return useCallback((following) => setRequest({ following }), []);
-}
-
-/** Esc 从里往外退一步：先清搜索，再收最右边那张后来点开的卡，都没有就离开设置。 */
-function useStepOut(
-  search: SettingsSearchSession,
-  followFocus: (following: FocusFollowing) => void,
-): void {
-  const { page } = useSettingsRuntime();
-  const { query, setQuery } = search;
-  useEscapeToStepOut(() => {
-    if (query !== '') {
-      setQuery('');
-      return;
-    }
-    if (page.closeLastCard()) {
-      followFocus('if-lost');
-    } else {
-      page.close();
-    }
-  });
-}
-
-/** 用键盘打开的设置，光标直接放进搜索框；点图标打开的不动。 */
+/** 用键盘打开的设置，光标直接放进搜索框；点齿轮打开的不动。 */
 function useSearchFocusOnEntry(focusSearch: () => void): void {
   const { ui } = useSettingsRuntime();
   useEffect(() => {
@@ -144,66 +46,134 @@ function useSearchFocusOnEntry(focusSearch: () => void): void {
   }, [ui, focusSearch]);
 }
 
+/** 从一页退回组的总览页：焦点落在刚才那一页的那一行，那一行亮一下。 */
+function useOverviewReturnFocus(state: SettingsPageState): void {
+  const lastPage = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const { where } = state;
+    if (where.kind === 'page') {
+      lastPage.current = where.pageId;
+      return;
+    }
+    const pageId = lastPage.current;
+    lastPage.current = null;
+    const row =
+      pageId === null ? null : document.querySelector<HTMLElement>(`[data-page-row="${pageId}"]`);
+    if (row !== null) {
+      row.focus({ preventScroll: true });
+      row.setAttribute('data-flash', '');
+      window.setTimeout(() => row.removeAttribute('data-flash'), FLASH_MS);
+    }
+  }, [state]);
+}
+
 /**
- * 设置页（需求 0048）：一排固定的卡，后面的由页签的提供方摆，点一项往右开下一张。
- * 跟画布一样占外壳网格里的两格：中间那一块和状态栏。
+ * 返回（需求 0270）：Esc 从里往外退一步（搜索 → 上一层 → 组的总览页 → 关上）；⌘[、侧键、双指往右滑回上一层，搜索时清掉搜索；
+ * ⌘[ 在总览页让目录条晃一下，侧键、双指在总览页不做事。
  */
-export function SettingsPage(props: {
-  readonly areaClassName: string | undefined;
-  readonly statusClassName: string | undefined;
+function useBackActions(search: SettingsSearchSession): {
+  readonly stepOut: () => void;
+  readonly backByKey: () => void;
+  readonly backByPointer: () => void;
+  readonly shakeCount: number;
+} {
+  const { page } = useSettingsRuntime();
+  const [shakeCount, setShakeCount] = useState(0);
+  const { isSearching, setQuery } = search;
+  const backByPointer = useCallback(() => {
+    if (isSearching) {
+      setQuery('');
+      return;
+    }
+    page.back();
+  }, [page, isSearching, setQuery]);
+  const backByKey = useCallback(() => {
+    if (isSearching) {
+      setQuery('');
+    } else if (!page.back()) {
+      setShakeCount((count) => count + 1);
+    }
+  }, [page, isSearching, setQuery]);
+  const stepOut = useCallback(() => {
+    if (search.query !== '') {
+      setQuery('');
+    } else if (!page.back()) {
+      page.close();
+    }
+  }, [page, search.query, setQuery]);
+  return { stepOut, backByKey, backByPointer, shakeCount };
+}
+
+function MainArea(props: {
+  readonly state: SettingsPageState;
+  readonly search: SettingsSearchSession;
 }): ReactNode {
-  const { page, facades } = useSettingsRuntime();
+  const { state, search } = props;
+  const { registry } = useSettingsRuntime();
+  const display = useDisplayText();
+  const isHostGone = useIsHostMissing();
+  const isHostMissing = useCallback(
+    (layer: SettingsLayer) => isHostGone && registry.groupOf(layer.entryId ?? layer.id) === 'host',
+    [isHostGone, registry],
+  );
+  if (search.isSearching) {
+    return <SettingsResults {...search} onGo={search.go} />;
+  }
+  if (state.where.kind === 'overview') {
+    const withdrawn = state.withdrawn === null ? null : display(state.withdrawn);
+    return <SettingsOverview group={state.where.group} withdrawn={withdrawn} />;
+  }
+  return <SettingsLayers state={state} isHostMissing={isHostMissing} />;
+}
+
+/**
+ * 设置（需求 0048、0270）：左栏三组的树，右边顶上目录条、下面一次一层。面板容器、从齿轮长出来归 `settings-panel`。
+ */
+export function SettingsPage(): ReactNode {
+  const { page } = useSettingsRuntime();
   const text = useText(messages);
-  const { reportFailure } = facades.notifications;
   const state = useSettingsState();
-  const deckRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const { width: viewWidth } = useElementSize(deckRef);
-  const openTab = (tabId: string, destination?: SettingsDestination): void => {
-    page.open(tabId, destination).catch(reportFailure);
-  };
-  const followFocus = useFocusFollowing(deckRef);
-  const search = useSettingsSearch((tabId, destination) => {
-    openTab(tabId, destination);
-    followFocus('always');
-  });
-  const { boxes } = layoutColumns(search.isSearching ? RESULTS_WIDTHS : widthsOf(state), viewWidth);
+  const search = useSettingsSearch();
+  const { stepOut, backByKey, backByPointer, shakeCount } = useBackActions(search);
   const focusSearch = useCallback(() => {
     searchRef.current?.focus();
     searchRef.current?.select();
   }, []);
-  useDeckWheel(deckRef);
-  useArrivals(deckRef, state);
-  useSettingsScopes(focusSearch);
+  useSettingsScopes({ focusSearch, back: backByKey });
   useSearchFocusOnEntry(focusSearch);
-  useStepOut(search, followFocus);
-  const selectTab = (tabId: string): void => {
+  useEscapeToStepOut(stepOut);
+  useMouseBack(rootRef, backByPointer);
+  useSwipeBack(mainRef, {
+    isEnabled: search.isSearching || state.where.kind === 'page',
+    back: backByPointer,
+  });
+  useOverviewReturnFocus(state);
+  const onCrumbBack = (depth: number): void => {
     search.setQuery('');
-    openTab(tabId);
+    page.backTo(depth);
   };
   return (
-    <>
-      <div
-        role={REGION_ROLE}
-        aria-label={text.settings}
-        className={joinClassNames(styles.area, props.areaClassName)}
-      >
-        <SettingsDeck
-          deckRef={deckRef}
-          searchRef={searchRef}
-          state={state}
-          search={search}
-          boxes={boxes}
-          onSelectTab={selectTab}
-        />
-      </div>
-      <SettingsStatusBar
-        className={props.statusClassName}
+    <div ref={rootRef} role={REGION_ROLE} aria-label={text.settings} className={styles.settings}>
+      <SettingsNav
         state={state}
-        isSearching={search.isSearching}
-        viewWidth={viewWidth}
-        deckRef={deckRef}
+        search={search}
+        inputRef={searchRef}
+        onSearchKeyDown={search.handleKeyDown}
       />
-    </>
+      <div ref={mainRef} className={styles.main}>
+        <SettingsBreadcrumb
+          state={state}
+          search={
+            search.isSearching ? { query: search.query.trim(), hitCount: search.hits.length } : null
+          }
+          shakeCount={shakeCount}
+          onBack={onCrumbBack}
+        />
+        <MainArea state={state} search={search} />
+      </div>
+    </div>
   );
 }

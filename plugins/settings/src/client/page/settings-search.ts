@@ -1,20 +1,5 @@
-import {
-  formatShortcut,
-  type DisplayText,
-  type KeyboardPlatform,
-  type SettingsSearchItem,
-  type SettingsTabDefinition,
-} from '@openatelier/sdk';
-
-/** 搜到的一项：在哪个页签、显示什么、点了去哪。 */
-export interface SearchHit {
-  readonly tab: SettingsTabDefinition;
-  readonly item: SettingsSearchItem;
-  readonly title: string;
-  /** 在哪：页签名，后面接页签里的位置；命中的是页签自己时是空的。 */
-  readonly place: string;
-  readonly detail: string;
-}
+import { formatShortcut, type DisplayText, type KeyboardPlatform } from '@openatelier/sdk';
+import type { SettingsSearchItem } from '../registry/settings-definitions.ts';
 
 const PLACE_SEPARATOR = ' › ';
 // 带一个捕获组的 split：没命中、命中、没命中……两段一轮
@@ -82,43 +67,73 @@ export function searchWordsOf(query: string, platform: KeyboardPlatform): readon
 }
 
 /**
- * 在各个页签里找每个词都对得上的项，按页签的先后、提供方给的先后排。名字、右边的字、所在的位置（含页签名）都算；
- * 页签自己只看页签名，排在它那些项的前面。
+ * 能搜的一块（需求 0270）：一页、一个子页或一节，点它的项开到 `targetId`（节开到它所在的页），提示交给 `entryId` 那一份内容。
+ * `place` 是它上面几级的名字；`isPage` 的块自己的名字也能被搜到。
+ */
+export interface SearchUnit {
+  readonly targetId: string;
+  readonly entryId: string;
+  readonly title: DisplayText;
+  readonly place: readonly DisplayText[];
+  readonly isPage: boolean;
+  readonly items: readonly SettingsSearchItem[];
+}
+
+/** 搜到的一项：在哪一块、显示什么、点了去哪。 */
+export interface SearchHit {
+  readonly unit: SearchUnit;
+  readonly item: SettingsSearchItem;
+  readonly title: string;
+  /** 在哪：页名，后面接页里的位置。 */
+  readonly place: string;
+  readonly detail: string;
+  /** 不显示、只参与搜索的词。 */
+  readonly keywords: string;
+}
+
+function hitsOf(unit: SearchUnit, textOf: (text: DisplayText) => string): SearchHit[] {
+  const place = unit.place.map((text) => textOf(text));
+  const own = textOf(unit.title);
+  const pageHit = {
+    unit,
+    item: { title: unit.title, path: [] },
+    title: own,
+    place: place.join(PLACE_SEPARATOR),
+    detail: '',
+    keywords: '',
+  };
+  const itemPlace = unit.isPage ? [...place, own] : place;
+  const itemHits = unit.items.map((item) => ({
+    unit,
+    item,
+    title: textOf(item.title),
+    place: [...itemPlace, ...(item.under === undefined ? [] : [textOf(item.under)])].join(
+      PLACE_SEPARATOR,
+    ),
+    detail: item.detail === undefined ? '' : textOf(item.detail),
+    keywords: (item.keywords ?? []).map((keyword) => textOf(keyword)).join(' '),
+  }));
+  return unit.isPage ? [pageHit, ...itemHits] : itemHits;
+}
+
+/**
+ * 在各块里找每个词都对得上的项，按块的先后、提供方给的先后排；名字对上的排在只有位置、右边的字对上的前面。名字、右边的字、
+ * 所在的位置都算；页、子页自己的名字也算。
  */
 export function searchSettings(
-  tabs: readonly SettingsTabDefinition[],
+  units: readonly SearchUnit[],
   words: readonly string[],
-  context: {
-    readonly textOf: (text: DisplayText) => string;
-    readonly itemsOf: (tab: SettingsTabDefinition) => readonly SettingsSearchItem[];
-  },
+  textOf: (text: DisplayText) => string,
 ): readonly SearchHit[] {
-  const { textOf, itemsOf } = context;
   const isHit = (...texts: readonly string[]): boolean => {
     const haystack = texts.join('\n').toLowerCase();
     return words.every((word) => haystack.includes(word));
   };
-  return tabs.flatMap((tab) => {
-    const tabTitle = textOf(tab.title);
-    const tabHit = {
-      tab,
-      item: { title: tab.title, path: [] },
-      title: tabTitle,
-      place: '',
-      detail: '',
-    };
-    const itemHits = itemsOf(tab).map((item) => {
-      const under = item.under === undefined ? [] : [textOf(item.under)];
-      return {
-        tab,
-        item,
-        title: textOf(item.title),
-        place: [tabTitle, ...under].join(PLACE_SEPARATOR),
-        detail: item.detail === undefined ? '' : textOf(item.detail),
-      };
-    });
-    return [tabHit, ...itemHits].filter((hit) => isHit(hit.title, hit.place, hit.detail));
-  });
+  const hits = units
+    .flatMap((unit) => hitsOf(unit, textOf))
+    .filter((hit) => isHit(hit.title, hit.place, hit.detail, hit.keywords));
+  const byTitle = hits.filter((hit) => isHit(hit.title));
+  return [...byTitle, ...hits.filter((hit) => !byTitle.includes(hit))];
 }
 
 /** 把一段文字按命中的词切开，命中的那几段要标出来。 */

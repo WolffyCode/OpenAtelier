@@ -6,7 +6,6 @@ import {
   type JsonValue,
 } from '@openatelier/protocol';
 import { z } from 'zod';
-import { assertSettingsCardWidth, type SettingsCardWidth } from './settings.ts';
 import { assertTypeId } from './type-id.ts';
 
 /**
@@ -35,10 +34,8 @@ export type OpenDefault =
       readonly group?: string;
     } & OpenLabel)
   | {
-      /** 只在设置里有效：在发起的卡右边开下一张，原来右边的都收掉。 */
+      /** 只在设置里有效：往下开一层，原来后面的层都收掉（需求 0270）。 */
       readonly target: 'next';
-      /** 新开的那张多宽；不写是 `form`。 */
-      readonly width?: SettingsCardWidth;
     };
 
 /** 组件会打开哪些场景，以及每种的出厂默认跳转。键是场景 id（`<插件 id>/<名字>`）。 */
@@ -186,9 +183,6 @@ export function assertOpensDeclaration(opens: OpensDeclaration, componentId: str
     const isBadGroup = group !== undefined && (group === '' || group.includes(GROUP_SEPARATOR));
     if (isBadGroup) {
       throw new Error(`组件 ${componentId} 的场景 ${kind} 的组名「${group}」不能是空的、不许含 /`);
-    }
-    if (rule.target === 'next' && rule.width !== undefined) {
-      assertSettingsCardWidth(rule.width, `组件 ${componentId} 的场景 ${kind} `);
     }
   }
 }

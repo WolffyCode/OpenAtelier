@@ -9,10 +9,10 @@ import {
   type Context,
   type Locale,
   type ReleaseChannel,
-  type SettingsSearchItem,
   type StartupCanvas,
   revealCommandOf,
 } from '@openatelier/sdk';
+import type { SettingsSearchItem } from '../registry/settings-definitions.ts';
 import { messages } from '../messages.ts';
 import {
   NOTHING_REVEALED,

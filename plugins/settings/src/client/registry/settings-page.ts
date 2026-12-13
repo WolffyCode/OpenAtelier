@@ -4,143 +4,140 @@ import {
   jsonValueSchema,
   revealIn,
   REVEAL_COMMAND,
-  type CardId,
   type ComponentDefinition,
+  type DisplayText,
   type FocusResult,
+  type HostId,
   type JsonValue,
   type MountedComponent,
   type OpenLocation,
   type OpenRequest,
   type OpenResult,
-  type SettingsCardWidth,
-  type SettingsDestination,
-  type SettingsStep,
-  type SettingsTabDefinition,
+  type SettingsGroup,
   type TabId,
   createCardId,
-  createTabId,
   createChangeNotifier,
+  createTabId,
 } from '@openatelier/sdk';
 import type { ComponentsApi } from '@openatelier/ui';
-import type { SettingsTabRegistry } from './settings-tab-registry.ts';
+import type { SettingsDestination, SettingsEntry, SettingsStep } from './settings-definitions.ts';
+import type { SettingsRegistry } from './settings-registry.ts';
 
-/** 设置页用到的组件宿主门面那几样：挂卡的内容、等模型建好、读建好的模型、查组件登记表。 */
+/** 设置页用到的组件宿主门面那几样：挂内容、等模型建好、读建好的模型、查组件登记表。 */
 export type SettingsComponents = Pick<
   ComponentsApi,
   'mount' | 'whenReady' | 'model' | 'definition' | 'acceptorsOf'
 >;
 
-/** 设置里的一张卡：放着哪个组件、什么参数。`contentId` 是它的内容的 id，跟画布上页签的 id 一个用法。 */
-export interface SettingsCard {
-  readonly id: CardId;
+/** 一层里的一份内容：哪个组件、什么参数；`entryId` 是它是哪一页、哪一节的（往下开的层没有）。 */
+export interface SettingsContent {
   readonly contentId: TabId;
   readonly component: string;
   readonly params: JsonValue;
+  readonly entryId: string | undefined;
 }
 
-/** 设置里的一列：多宽，从上到下几张卡。 */
-export interface SettingsColumn {
-  readonly width: SettingsCardWidth;
-  readonly cards: readonly SettingsCard[];
+/**
+ * 一层（需求 0270）。`entryId` 是页、子页的第一层（往下开的层没有）；`contents` 是这一层挂着的内容：页的第一层是页自己的内容加
+ * 插进来的节，往下开的层只有一份。主机组的页在本机 host 连不上时不挂内容（`isWaitingForHost`），连上了再挂。
+ */
+export interface SettingsLayer {
+  readonly id: string;
+  readonly entryId: string | undefined;
+  readonly contents: readonly SettingsContent[];
+  readonly isWaitingForHost: boolean;
 }
+
+/** 设置正看着哪：某一组的总览页，或者某一页。 */
+export type SettingsWhere =
+  | { readonly kind: 'overview'; readonly group: SettingsGroup }
+  | { readonly kind: 'page'; readonly pageId: string };
 
 /** 设置页现在的样子；没变时是同一个对象。 */
 export interface SettingsPageState {
   readonly isOpen: boolean;
-  /** 正看着哪个设置页签；一个都没登记、还没打开过时是 `null`。 */
-  readonly activeTabId: string | null;
-  /** 这个页签开着的卡，从左到右；不含最左边那张列页签的。 */
-  readonly columns: readonly SettingsColumn[];
+  readonly where: SettingsWhere;
+  /** 这一页开着的层，最后一层露着；总览页时是空的。 */
+  readonly layers: readonly SettingsLayer[];
+  /** 正看着的页被撤掉了（插件停用、卸载）：回到总览页时说一句是哪一页；再换个地方就清掉。 */
+  readonly withdrawn: DisplayText | null;
 }
 
 type Rejection = Extract<OpenResult, { readonly status: 'rejected' }>;
+type Placement =
+  { readonly status: 'opened' | 'focused'; readonly content: SettingsContent } | Rejection;
+type FoundContent = { readonly index: number; readonly content: SettingsContent };
 
-/** 正看着的页签里往右开了一次的结果：到了哪张卡，或者没开成以及为什么。 */
-export type SettingsOpenEvent = { readonly status: 'arrived'; readonly cardId: CardId } | Rejection;
-
-/** 打开过的一个页签：它的定义、开着的卡、起始的样子有几列（Esc 收到这里为止）。 */
-interface OpenedTab {
-  readonly definition: SettingsTabDefinition;
-  columns: readonly SettingsColumn[];
-  startingCount: number;
+/** 本机 host 是哪一台：主机组的页挂内容时带上它的 id；还没连上是 `null`。 */
+export interface SettingsHost {
+  current(): HostId | null;
+  subscribe(listener: () => void): () => void;
 }
 
-type Placement = { readonly status: 'opened' | 'focused'; readonly card: SettingsCard } | Rejection;
+const FIRST_GROUP: SettingsGroup = 'system';
+// 第 index 层后面那一层之后：已经开着同一个时，再后面的层收掉
+const LAYERS_TO_NEXT = 2;
+const CLOSED: SettingsPageState = {
+  isOpen: false,
+  where: { kind: 'overview', group: FIRST_GROUP },
+  layers: [],
+  withdrawn: null,
+};
 
-const DEFAULT_WIDTH: SettingsCardWidth = 'form';
-const CLOSED: SettingsPageState = { isOpen: false, activeTabId: null, columns: [] };
-
-function cardsOf(columns: readonly SettingsColumn[]): readonly SettingsCard[] {
-  return columns.flatMap((column) => column.cards);
+// 规范化后的参数跟画布上页签的参数一样，都是能存成 JSON 的值
+function normalizedTarget(acceptor: ComponentDefinition, target: JsonValue): JsonValue {
+  return jsonValueSchema.parse(acceptor.model.params.parse(target));
 }
 
 /**
- * 设置页（需求 0048、0269）：开着没有、正看哪个页签、每个页签开着哪些卡。页签声明的几列一直在，后来点开的排在它们右边，每次只换掉
- * 发起的那张卡右边的。卡的内容经组件宿主门面挂在内核里（需求 0273），不存，收掉就没了，也不看画布的只读；刷新页面从头来。设置插件
- * 停了，挂着的内容由服务中介跟着撤（需求 0269）。
+ * 设置页（需求 0048、0269、0270）：开着没有、正看哪一页、这一页开着哪几层。一次只露最后一层，上面几层挂着、暂停（`setActive`），
+ * 退掉的层撤掉。往下一层就是层里的内容发的打开请求（`target: 'next'`）。换页从那一页的第一层开始；关上只是暂停，再开还在原来
+ * 那一层。内容经组件宿主门面挂在内核里，设置插件停了由服务中介跟着撤（需求 0269）。
  */
 export class SettingsPage {
-  private readonly tabs: SettingsTabRegistry;
+  private readonly registry: SettingsRegistry;
   private readonly components: SettingsComponents;
+  private readonly host: SettingsHost;
   private readonly logError: (message: string, error: unknown) => void;
-  /** 开着的卡在组件宿主里挂着的那一份，按内容 id。 */
   private readonly mounted = new Map<TabId, MountedComponent>();
-  private readonly openedTabs = new Map<string, OpenedTab>();
   private readonly changes = createChangeNotifier();
-  private readonly openListeners = new Set<(event: SettingsOpenEvent) => void>();
-  private state = CLOSED;
+  private state: SettingsPageState = CLOSED;
+  // 正看着的页叫什么、在哪一组：它被撤掉时登记表里已经查不到了
+  private openedPage: { readonly title: DisplayText; readonly group: SettingsGroup } | undefined;
 
   constructor(parts: {
-    readonly tabs: SettingsTabRegistry;
+    readonly registry: SettingsRegistry;
     readonly components: SettingsComponents;
+    readonly host: SettingsHost;
     readonly logError: (message: string, error: unknown) => void;
   }) {
-    this.tabs = parts.tabs;
+    this.registry = parts.registry;
     this.components = parts.components;
+    this.host = parts.host;
     this.logError = parts.logError;
-    this.tabs.subscribe(() => this.handleTabsChange());
+    this.registry.subscribe(() => this.handleRegistryChange());
+    this.host.subscribe(() => this.handleHostChange());
   }
 
-  /**
-   * 打开设置到某个页签，再依次往右开；最后那张卡的模型建好（或者建失败）时兑现。走不通的那一步记日志，停在它前面。
-   * @throws（Promise 失败）没有这个页签时
-   */
-  async open(tabId: string, destination: SettingsDestination = {}): Promise<void> {
-    const opened = this.openedTab(tabId);
-    const { path = [] } = destination;
-    const reached = this.follow(opened, path);
-    // 没走到头时提示不交出去：它说的是最后那张卡里的事
-    const hints = reached.length === path.length ? destination.hints : undefined;
-    this.publish({ isOpen: true, activeTabId: tabId });
-    const last = reached.at(-1);
-    if (last !== undefined) {
-      this.emit({ status: 'arrived', cardId: last.id });
-      await this.reveal(last, hints ?? null);
-      return;
-    }
-    const startingCards = cardsOf(opened.columns.slice(0, opened.definition.columns.length));
-    await Promise.all(
-      startingCards.map((card) =>
-        hints === undefined ? this.components.whenReady(card.contentId) : this.reveal(card, hints),
-      ),
-    );
+  getState(): SettingsPageState {
+    return this.state;
   }
 
-  /** 打开设置，停在上次看的页签；第一次、或者那个页签没了就停在第一个。 */
+  /** 设置页的样子变了就调 `listener`；返回取消订阅的函数。 */
+  subscribe(listener: () => void): () => void {
+    return this.changes.subscribe(listener);
+  }
+
+  /** 打开设置，停在原来那一层。 */
   show(): void {
-    const activeTabId = this.state.activeTabId ?? this.tabs.first()?.id ?? null;
-    if (activeTabId !== null) {
-      this.openedTab(activeTabId);
-    }
-    this.publish({ isOpen: true, activeTabId });
+    this.publish({ ...this.state, isOpen: true });
   }
 
-  /** 离开设置：卡都留着，模型暂停。 */
+  /** 离开设置：层都留着，模型暂停。 */
   close(): void {
-    if (!this.state.isOpen) {
-      return;
+    if (this.state.isOpen) {
+      this.publish({ ...this.state, isOpen: false });
     }
-    this.publish({ isOpen: false, activeTabId: this.state.activeTabId });
   }
 
   toggle(): void {
@@ -151,183 +148,203 @@ export class SettingsPage {
     }
   }
 
-  /** 收掉正看着的页签里最右边那张后来点开的卡；只剩起始的样子时什么都不做，返回 `false`。 */
-  closeLastCard(): boolean {
-    const opened = this.activeTab();
-    if (opened === undefined || opened.columns.length <= opened.startingCount) {
-      return false;
-    }
-    this.replaceColumns(opened, opened.columns.slice(0, -1));
-    this.publish(this.state);
-    return true;
-  }
-
-  getState(): SettingsPageState {
-    return this.state;
+  /** 到某一组的总览页：这一页开着的层都撤掉。 */
+  openOverview(group: SettingsGroup): void {
+    this.openedPage = undefined;
+    this.replaceLayers([]);
+    this.publish({ isOpen: true, where: { kind: 'overview', group }, layers: [], withdrawn: null });
   }
 
   /**
-   * 设置里的卡发来的打开请求：在它右边开下一张，等那张的模型建好（或者建失败）再回。
-   * @throws（Promise 失败）发起的卡已经收掉了、`target` 不合接收组件的参数 schema 时
+   * 打开一页（或子页）到它的第一层，再照 `destination.path` 一层层往下开；最后一层的模型建好（或建失败）时兑现。走不通的那一步
+   * 记日志，停在它前面。子页先排好它的父页。
+   * @throws（Promise 失败）没有这一页时
    */
-  async openNext(sourceId: CardId, request: OpenRequest): Promise<OpenResult> {
-    const { opened, card: source } = this.requireCard(sourceId);
-    const placement = this.place(opened, source, request);
-    if (placement.status === 'rejected') {
-      if (placement.reason !== 'no-acceptor') {
-        const error = new Error(
-          `组件 ${source.component} 的 opens 里没有能在设置里用的 ${request.kind}`,
-        );
-        this.logError(`设置里的打开请求被拒了：${placement.reason}`, error);
-      }
-      this.emitIfShown(opened, placement);
-      return placement;
+  async open(id: string, destination: SettingsDestination = {}): Promise<void> {
+    const page = this.registry.pageOf(id);
+    const target = this.registry.get(id);
+    const group = this.registry.groupOf(id);
+    if (page === undefined || target === undefined || group === undefined) {
+      throw new Error(`设置里没有 ${id} 这一页`);
     }
-    const { status, card } = placement;
-    this.publish(this.state);
-    this.emitIfShown(opened, { status: 'arrived', cardId: card.id });
-    await this.components.whenReady(card.contentId);
-    void this.reveal(card, request.hints ?? null);
-    return { status, cardId: card.id, tabId: card.contentId };
+    if (target.place.kind === 'section') {
+      throw new Error(`${id} 是一节，打开它所在的页`);
+    }
+    const layers = [this.createEntryLayer(page)];
+    if (target !== page) {
+      layers.push(this.createEntryLayer(target));
+    }
+    const { path = [] } = destination;
+    const reached = this.follow(layers, path);
+    this.openedPage = { title: page.title, group };
+    this.replaceLayers(layers);
+    this.publish({
+      isOpen: true,
+      where: { kind: 'page', pageId: page.id },
+      layers,
+      withdrawn: null,
+    });
+    // 没走到头时提示不交出去：它说的是最后一层里的事
+    const hints = reached === path.length ? destination.hints : undefined;
+    await this.revealLast(hints, destination.entryId);
   }
 
-  /** 这张卡右边开着的是不是这个东西：列表拿它标出当前项。 */
-  isOpenNext(sourceId: CardId, step: SettingsStep): boolean {
-    const found = this.findCard(sourceId);
-    if (found === undefined) {
+  /** 回上一层；在一页的第一层回到这一组的总览页。已经在总览页时什么都不做，返回 `false`。 */
+  back(): boolean {
+    const { where, layers } = this.state;
+    if (where.kind === 'overview') {
       return false;
     }
-    const next = found.opened.columns.at(this.nextIndexOf(found.opened, found.card));
-    return next !== undefined && next.cards.some((card) => this.isCardShowing(card, step));
+    this.backTo(layers.length - 1);
+    return true;
   }
 
-  /** `ctx.open.locate`：发起的卡所在的页签里，已经显示着这个东西的卡。 */
-  locate(sourceId: CardId, step: SettingsStep): OpenLocation[] {
-    return cardsOf(this.requireCard(sourceId).opened.columns)
-      .filter((card) => this.isCardShowing(card, step))
-      .map((card) => ({ cardId: card.id, tabId: card.contentId }));
+  /** 退到只剩前 `depth` 层；0 是这一组的总览页。 */
+  backTo(depth: number): void {
+    const { where, layers } = this.state;
+    if (where.kind === 'overview' || depth >= layers.length) {
+      return;
+    }
+    if (depth <= 0) {
+      this.openOverview(this.openedPage?.group ?? FIRST_GROUP);
+      return;
+    }
+    const kept = layers.slice(0, depth);
+    this.replaceLayers(kept);
+    this.publish({ ...this.state, layers: kept, withdrawn: null });
   }
 
-  /** `ctx.open.focus`：让界面露出发起的卡所在页签里的一张卡。 */
-  focus(sourceId: CardId, location: OpenLocation): FocusResult {
-    const { opened } = this.requireCard(sourceId);
-    const hasCard = cardsOf(opened.columns).some(
-      (card) => card.id === location.cardId && card.contentId === location.tabId,
+  /**
+   * 设置里的内容发来的打开请求：在它那一层后面开一层，等新的模型建好（或建失败）再回。
+   * @throws（Promise 失败）发起的内容已经撤掉了、`target` 不合接收组件的参数 schema 时
+   */
+  async openNext(sourceId: TabId, request: OpenRequest): Promise<OpenResult> {
+    const found = this.requireContent(sourceId);
+    const source = found.content;
+    const layers = [...this.state.layers];
+    const placement = this.place(layers, found, request);
+    if (placement.status === 'rejected') {
+      if (placement.reason !== 'no-acceptor') {
+        const message = `组件 ${source.component} 的 opens 里没有能在设置里用的 ${request.kind}`;
+        this.logError(`设置里的打开请求被拒了：${placement.reason}`, new Error(message));
+      }
+      return placement;
+    }
+    this.replaceLayers(layers);
+    this.publish({ ...this.state, layers, withdrawn: null });
+    const { content } = placement;
+    await this.components.whenReady(content.contentId);
+    void this.reveal(content, request.hints ?? null);
+    return { status: placement.status, cardId: createCardId(), tabId: content.contentId };
+  }
+
+  /** 这份内容后面那一层开着的是不是这个东西：列表拿它标出是从哪一项进去的。 */
+  isOpenNext(sourceId: TabId, step: SettingsStep): boolean {
+    const found = this.findContent(sourceId);
+    const next = found === undefined ? undefined : this.state.layers[found.index + 1];
+    if (next === undefined || next.entryId !== undefined) {
+      return false;
+    }
+    return next.contents.some((content) => this.isContentShowing(content, step));
+  }
+
+  /** `ctx.open.locate`：开着的层里已经显示着这个东西的内容。 */
+  locate(sourceId: TabId, step: SettingsStep): OpenLocation[] {
+    this.requireContent(sourceId);
+    return this.state.layers
+      .flatMap((layer) => layer.contents)
+      .filter((content) => this.isContentShowing(content, step))
+      .map((content) => ({ cardId: createCardId(), tabId: content.contentId }));
+  }
+
+  /** `ctx.open.focus`：退到这份内容所在的那一层。 */
+  focus(sourceId: TabId, location: OpenLocation): FocusResult {
+    this.requireContent(sourceId);
+    const index = this.state.layers.findIndex((layer) =>
+      layer.contents.some((content) => content.contentId === location.tabId),
     );
-    if (!hasCard) {
+    if (index < 0) {
       return { status: 'rejected', reason: 'not-found' };
     }
-    this.emitIfShown(opened, { status: 'arrived', cardId: location.cardId });
+    this.backTo(index + 1);
     return { status: 'focused', ...location };
   }
 
-  /** 设置页的样子、哪张卡的内容变了就调 `listener`；返回取消订阅的函数。 */
-  subscribe(listener: () => void): () => void {
-    return this.changes.subscribe(listener);
+  // 页、子页的第一层：自己的内容在上，插进来的节按先后在下；主机组的页带本机 host 的 id，还没连上就先不挂
+  private createEntryLayer(entry: SettingsEntry): SettingsLayer {
+    const params = this.paramsOf(entry);
+    const contents =
+      params === null
+        ? []
+        : this.partsOf(entry).map(({ component, entryId }) =>
+            this.createContent(component, params, entryId),
+          );
+    return { id: entry.id, entryId: entry.id, contents, isWaitingForHost: params === null };
   }
 
-  /** 正看着的页签里往右开了（含被拒的）之后调 `listener`：界面据此把卡露出来；返回取消订阅的函数。 */
-  subscribeOpens(listener: (event: SettingsOpenEvent) => void): () => void {
-    this.openListeners.add(listener);
-    return () => this.openListeners.delete(listener);
-  }
-
-  private activeTab(): OpenedTab | undefined {
-    const { activeTabId } = this.state;
-    return activeTabId === null ? undefined : this.openedTabs.get(activeTabId);
-  }
-
-  // 第一次看到这个页签时照它写的摆卡
-  private openedTab(tabId: string): OpenedTab {
-    const existing = this.openedTabs.get(tabId);
-    if (existing !== undefined) {
-      return existing;
+  // 主机组的页对着本机 host（参数带它的 id，不写死）；还没连上是 null，先不挂
+  private paramsOf(entry: SettingsEntry): JsonValue | null {
+    if (this.registry.groupOf(entry.id) !== 'host') {
+      return {};
     }
-    const definition = this.tabs.get(tabId);
-    if (definition === undefined) {
-      throw new Error(`没有设置页签 ${tabId}`);
-    }
-    const columns = definition.columns.map(({ width, components }) => ({
-      width,
-      cards: components.map((component) => this.createCard(component, {})),
-    }));
-    const opened: OpenedTab = { definition, columns, startingCount: columns.length };
-    this.openedTabs.set(tabId, opened);
-    this.follow(opened, this.initialPathOf(definition));
-    opened.startingCount = opened.columns.length;
-    return opened;
+    const hostId = this.host.current();
+    return hostId === null ? null : { hostId };
   }
 
-  private initialPathOf(definition: SettingsTabDefinition): readonly SettingsStep[] {
-    try {
-      return definition.initialPath?.() ?? [];
-    } catch (error) {
-      this.logError(`设置页签 ${definition.id} 的 initialPath 出错了`, error);
-      return [];
-    }
+  private partsOf(entry: SettingsEntry): { component: string; entryId: string }[] {
+    return [entry, ...this.registry.sections(entry.id)].flatMap(({ id, content }) =>
+      content === undefined ? [] : [{ component: content, entryId: id }],
+    );
   }
 
-  private createCard(component: string, params: JsonValue): SettingsCard {
-    const card = { id: createCardId(), contentId: createTabId(), component, params };
-    // 设置里的卡不对着哪台主机，跟没记主机的页签一样只起前端部分（需求 0255）
+  private createContent(
+    component: string,
+    params: JsonValue,
+    entryId: string | undefined,
+  ): SettingsContent {
+    const content: SettingsContent = { contentId: createTabId(), component, params, entryId };
     const mounted = this.components.mount({
-      tabId: card.contentId,
+      tabId: content.contentId,
       componentId: component,
       params,
       host: {
         open: {
-          request: (request) => this.openNext(card.id, request),
-          locate: (kind, target) => this.locate(card.id, { kind, target }),
-          focus: async (cardId, tabId) => this.focus(card.id, { cardId, tabId }),
+          request: (request) => this.openNext(content.contentId, request),
+          locate: (kind, target) => this.locate(content.contentId, { kind, target }),
+          focus: async (cardId, tabId) => this.focus(content.contentId, { cardId, tabId }),
         },
       },
     });
-    this.mounted.set(card.contentId, mounted);
-    return card;
+    this.mounted.set(content.contentId, mounted);
+    return content;
   }
 
-  /** 照一串打开请求依次往右开，返回走到的每一张；走不通就停下、记日志。 */
-  private follow(opened: OpenedTab, path: readonly SettingsStep[]): readonly SettingsCard[] {
-    const reached: SettingsCard[] = [];
-    for (const step of path) {
-      const last = reached.at(-1);
-      const candidates =
-        last === undefined
-          ? cardsOf(opened.columns.slice(0, opened.definition.columns.length))
-          : [last];
-      try {
-        reached.push(this.advance(opened, candidates, step));
-      } catch (error) {
-        this.logError(`设置页签 ${opened.definition.id} 走不到 ${step.kind}`, error);
-        break;
+  /** 照一串打开请求在 `layers` 后面依次往下开（改 `layers`），回走到了几步；走不通就停下、记日志。 */
+  private follow(layers: SettingsLayer[], path: readonly SettingsStep[]): number {
+    for (const [reached, step] of path.entries()) {
+      const index = layers.length - 1;
+      const source = layers[index]?.contents.findLast(
+        (content) => this.ruleOf(content, step.kind)?.target === 'next',
+      );
+      const placement =
+        source === undefined
+          ? ({ status: 'rejected', reason: 'undeclared-kind' } as const)
+          : this.place(layers, { index, content: source }, step);
+      if (placement.status === 'rejected') {
+        this.logError(`设置走不到 ${step.kind}`, new Error(placement.reason));
+        return reached;
       }
     }
-    return reached;
+    return path.length;
   }
 
-  /** 从 `candidates` 里声明了这种场景的那张卡往右开一步。 @throws 开不了时 */
-  private advance(
-    opened: OpenedTab,
-    candidates: readonly SettingsCard[],
-    step: SettingsStep,
-  ): SettingsCard {
-    const source = candidates.findLast((card) => this.ruleOf(card, step.kind)?.target === 'next');
-    if (source === undefined) {
-      throw new Error(`没有卡声明会在设置里打开 ${step.kind}`);
-    }
-    const placement = this.place(opened, source, step);
-    if (placement.status === 'rejected') {
-      throw new Error(`打不开 ${step.kind}：${placement.reason}`);
-    }
-    return placement.card;
+  private ruleOf(content: SettingsContent, kind: string) {
+    return declaredOpenOf(this.components.definition(content.component)?.opens ?? {}, kind);
   }
 
-  private ruleOf(card: SettingsCard, kind: string) {
-    return declaredOpenOf(this.components.definition(card.component)?.opens ?? {}, kind);
-  }
-
-  /** 在发起的卡右边摆上要打开的东西；已经是同一个就不动。只摆，不通知。 */
-  private place(opened: OpenedTab, source: SettingsCard, request: SettingsStep): Placement {
+  /** 在 `from` 那份内容的那一层后面摆上要打开的东西（改 `layers`）；后面那层已经是同一个就不动。 */
+  private place(layers: SettingsLayer[], from: FoundContent, request: SettingsStep): Placement {
+    const { index, content: source } = from;
     const rule = this.ruleOf(source, request.kind);
     if (rule === undefined) {
       return { status: 'rejected', reason: 'undeclared-kind' };
@@ -339,118 +356,161 @@ export class SettingsPage {
     if (acceptor === undefined) {
       return { status: 'rejected', reason: 'no-acceptor' };
     }
-    const nextIndex = this.nextIndexOf(opened, source);
-    const current = opened.columns[nextIndex]?.cards[0];
-    if (current?.component === acceptor.id && this.isCardShowing(current, request)) {
-      return { status: 'focused', card: current };
+    const next = layers[index + 1];
+    const shown = next?.entryId === undefined ? next?.contents[0] : undefined;
+    if (shown?.component === acceptor.id && this.isContentShowing(shown, request)) {
+      layers.splice(index + LAYERS_TO_NEXT);
+      return { status: 'focused', content: shown };
     }
-    const card = this.createCard(acceptor.id, normalizedTarget(acceptor, request.target));
-    const column = { width: rule.width ?? DEFAULT_WIDTH, cards: [card] };
-    this.replaceColumns(opened, [...opened.columns.slice(0, nextIndex), column]);
-    return { status: 'opened', card };
+    const params = normalizedTarget(acceptor, request.target);
+    const content = this.createContent(acceptor.id, params, undefined);
+    layers.splice(index + 1);
+    layers.push({
+      id: content.contentId,
+      entryId: undefined,
+      contents: [content],
+      isWaitingForHost: false,
+    });
+    return { status: 'opened', content };
   }
 
-  // 页签声明的几列一直在：从靠左的那列点开，也排在它们全部的右边
-  private nextIndexOf(opened: OpenedTab, source: SettingsCard): number {
-    const sourceIndex = opened.columns.findIndex((column) => column.cards.includes(source));
-    return Math.max(sourceIndex + 1, opened.definition.columns.length);
-  }
-
-  private replaceColumns(opened: OpenedTab, columns: readonly SettingsColumn[]): void {
-    const kept = new Set(cardsOf(columns));
-    const dropped = cardsOf(opened.columns).filter((card) => !kept.has(card));
-    opened.columns = columns;
-    dropped.forEach((card) => this.drop(card));
-  }
-
-  private isCardShowing(card: SettingsCard, step: SettingsStep): boolean {
-    const component = this.components.definition(card.component);
+  private isContentShowing(content: SettingsContent, step: SettingsStep): boolean {
+    const component = this.components.definition(content.component);
     if (component?.accepts.includes(step.kind) !== true) {
       return false;
     }
-    const model = this.components.model(card.contentId)?.model;
-    const shown = { id: card.contentId, component, params: card.params, model };
+    const model = this.components.model(content.contentId)?.model;
+    const shown = { id: content.contentId, component, params: content.params, model };
     return isShowing(shown, step.target, (message, error) => this.logError(message, error));
   }
 
-  private findCard(
-    cardId: CardId,
-  ): { readonly opened: OpenedTab; readonly card: SettingsCard } | undefined {
-    for (const opened of this.openedTabs.values()) {
-      const card = cardsOf(opened.columns).find((each) => each.id === cardId);
-      if (card !== undefined) {
-        return { opened, card };
+  private findContent(contentId: TabId): FoundContent | undefined {
+    for (const [index, layer] of this.state.layers.entries()) {
+      const content = layer.contents.find((each) => each.contentId === contentId);
+      if (content !== undefined) {
+        return { index, content };
       }
     }
     return undefined;
   }
 
-  private requireCard(cardId: CardId): {
-    readonly opened: OpenedTab;
-    readonly card: SettingsCard;
-  } {
-    const found = this.findCard(cardId);
+  private requireContent(contentId: TabId): FoundContent {
+    const found = this.findContent(contentId);
     if (found === undefined) {
-      throw new Error('发起打开请求的那张设置卡已经收掉了');
+      throw new Error('发起打开请求的那份设置内容已经撤掉了');
     }
     return found;
   }
 
-  private async reveal(card: SettingsCard, hints: JsonValue): Promise<void> {
-    const model = await this.components.whenReady(card.contentId);
-    const component = this.components.definition(card.component);
+  private async revealLast(
+    hints: JsonValue | undefined,
+    entryId: string | undefined,
+  ): Promise<void> {
+    const last = this.state.layers.at(-1);
+    const targets = (last?.contents ?? []).filter(
+      (content) => entryId === undefined || content.entryId === entryId,
+    );
+    await Promise.all(
+      targets.map((content) =>
+        hints === undefined
+          ? this.components.whenReady(content.contentId)
+          : this.reveal(content, hints),
+      ),
+    );
+  }
+
+  private async reveal(content: SettingsContent, hints: JsonValue): Promise<void> {
+    const model = await this.components.whenReady(content.contentId);
+    const component = this.components.definition(content.component);
     const canReveal =
       component !== undefined && Object.hasOwn(component.model.commands, REVEAL_COMMAND);
     if (model !== undefined && canReveal) {
-      await revealIn(model, { target: card.params, hints }, (message, error) =>
+      await revealIn(model, { target: content.params, hints }, (message, error) =>
         this.logError(message, error),
       );
     }
   }
 
-  // 页签跟着插件走了：它的卡都收掉；正看着的就回到第一个
-  private handleTabsChange(): void {
-    for (const [tabId, opened] of this.openedTabs) {
-      if (this.tabs.get(tabId) !== opened.definition) {
-        this.openedTabs.delete(tabId);
-        cardsOf(opened.columns).forEach((card) => this.drop(card));
-      }
+  // 登记表变了：正看着的页没了就回到它那一组的总览页、说一句；还在就照新的表重排第一层的节，子页没了退到它前面
+  private handleRegistryChange(): void {
+    const { where } = this.state;
+    if (where.kind === 'overview') {
+      return;
     }
-    const { isOpen, activeTabId } = this.state;
-    const isActiveKept = activeTabId !== null && this.tabs.get(activeTabId) !== undefined;
-    this.state = { isOpen, activeTabId: isActiveKept ? activeTabId : null, columns: [] };
-    if (isOpen) {
-      this.show();
+    if (this.registry.get(where.pageId) === undefined) {
+      const withdrawn = this.openedPage;
+      this.openedPage = undefined;
+      this.replaceLayers([]);
+      this.publish({
+        isOpen: this.state.isOpen,
+        where: { kind: 'overview', group: withdrawn?.group ?? FIRST_GROUP },
+        layers: [],
+        withdrawn: withdrawn?.title ?? null,
+      });
+      return;
+    }
+    const layers = this.syncedLayers();
+    this.replaceLayers(layers);
+    this.publish({ ...this.state, layers });
+  }
+
+  // 本机 host 连上了：等着它的主机组的层挂上内容
+  private handleHostChange(): void {
+    if (!this.state.layers.some((layer) => layer.isWaitingForHost)) {
+      return;
+    }
+    const layers = this.state.layers.map((layer) => {
+      const entry = layer.entryId === undefined ? undefined : this.registry.get(layer.entryId);
+      return layer.isWaitingForHost && entry !== undefined ? this.createEntryLayer(entry) : layer;
+    });
+    this.replaceLayers(layers);
+    this.publish({ ...this.state, layers });
+  }
+
+  private syncedLayers(): SettingsLayer[] {
+    const layers: SettingsLayer[] = [];
+    for (const layer of this.state.layers) {
+      const entry = layer.entryId === undefined ? undefined : this.registry.get(layer.entryId);
+      if (layer.entryId !== undefined && entry === undefined) {
+        break;
+      }
+      layers.push(entry === undefined ? layer : this.syncedEntryLayer(layer, entry));
+    }
+    return layers;
+  }
+
+  // 节变了的第一层：还在的那几份留着（模型不重建），新来的挂上，没了的由 replaceLayers 撤
+  private syncedEntryLayer(layer: SettingsLayer, entry: SettingsEntry): SettingsLayer {
+    const wanted = this.partsOf(entry);
+    const isSame =
+      wanted.length === layer.contents.length &&
+      wanted.every(({ entryId }, index) => layer.contents[index]?.entryId === entryId);
+    if (isSame || layer.isWaitingForHost) {
+      return layer;
+    }
+    const params = this.paramsOf(entry) ?? {};
+    const contents = wanted.map(
+      ({ component, entryId }) =>
+        layer.contents.find((content) => content.entryId === entryId) ??
+        this.createContent(component, params, entryId),
+    );
+    return { ...layer, contents };
+  }
+
+  // 换成新的一串层：不在新的里的内容撤掉
+  private replaceLayers(next: readonly SettingsLayer[]): void {
+    const kept = new Set(next.flatMap((layer) => layer.contents.map(({ contentId }) => contentId)));
+    for (const [contentId, mounted] of [...this.mounted].filter(([id]) => !kept.has(id))) {
+      mounted.release('closed');
+      this.mounted.delete(contentId);
     }
   }
 
-  private publish(next: Pick<SettingsPageState, 'isOpen' | 'activeTabId'>): void {
-    const { isOpen, activeTabId } = next;
-    const columns = activeTabId === null ? [] : (this.openedTabs.get(activeTabId)?.columns ?? []);
-    this.state = { isOpen, activeTabId, columns };
-    const visibleIds = new Set((isOpen ? cardsOf(columns) : []).map((card) => card.contentId));
-    this.mounted.forEach((mounted, contentId) => mounted.setActive(visibleIds.has(contentId)));
+  private publish(next: SettingsPageState): void {
+    this.state = next;
+    const last = next.isOpen ? next.layers.at(-1) : undefined;
+    const visible = new Set(last?.contents.map(({ contentId }) => contentId) ?? []);
+    this.mounted.forEach((mounted, contentId) => mounted.setActive(visible.has(contentId)));
     this.changes.notify();
   }
-
-  // 收掉一张卡：撤掉它的模型
-  private drop(card: SettingsCard): void {
-    this.mounted.get(card.contentId)?.release('closed');
-    this.mounted.delete(card.contentId);
-  }
-
-  private emitIfShown(opened: OpenedTab, event: SettingsOpenEvent): void {
-    if (this.state.isOpen && this.activeTab() === opened) {
-      this.emit(event);
-    }
-  }
-
-  private emit(event: SettingsOpenEvent): void {
-    this.openListeners.forEach((listener) => listener(event));
-  }
-}
-
-// 规范化后的参数跟画布上页签的参数一样，都是能存成 JSON 的值
-function normalizedTarget(acceptor: ComponentDefinition, target: JsonValue): JsonValue {
-  return jsonValueSchema.parse(acceptor.model.params.parse(target));
 }

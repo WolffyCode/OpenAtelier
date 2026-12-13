@@ -8,11 +8,11 @@ import {
   type Context,
   type KeyboardPlatform,
   type KeyboardSettings,
-  type SettingsSearchItem,
   type ShortcutGroup,
   revealCommandOf,
   type ShortcutCatalog,
 } from '@openatelier/sdk';
+import type { SettingsSearchItem } from '../registry/settings-definitions.ts';
 import {
   NOTHING_REVEALED,
   REVEAL_ROW_DESCRIPTION,
