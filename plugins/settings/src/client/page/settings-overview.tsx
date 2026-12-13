@@ -3,6 +3,7 @@ import { Icon, joinClassNames, subtleScrollbar, useDisplayText, useText } from '
 import type { ReactNode } from 'react';
 import { messages } from './messages.ts';
 import { useRegistryRevision } from './settings-hooks.ts';
+import { GROUPS } from './settings-nav.tsx';
 import { useSettingsRuntime } from './settings-runtime.ts';
 import styles from './settings.module.css';
 
@@ -43,10 +44,11 @@ export function SettingsOverview(props: {
   const display = useDisplayText();
   useRegistryRevision();
   const pages = registry.pages(group);
+  const groupTitle = GROUPS.find((each) => each.group === group)?.title ?? 'groupSystem';
   return (
     <section
       role={REGION_ROLE}
-      aria-label={text.breadcrumb}
+      aria-label={text[groupTitle]}
       className={joinClassNames(styles.layerScroll, styles.overview, subtleScrollbar)}
       data-settings-overview={group}
     >
