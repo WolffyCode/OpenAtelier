@@ -324,6 +324,7 @@ export const REAL_SETTINGS: SettingsSetup = {
     'openatelier.settings/shortcut-group',
     'openatelier.settings/about',
     'openatelier.settings/about-confirm',
+    'openatelier.settings/host-overview',
     'openatelier.settings/plugins-list',
     'openatelier.settings/plugin-detail',
     'openatelier.settings/plugin-step',

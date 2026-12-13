@@ -67,10 +67,12 @@ export function startSettings(
     appearance: ctx.services.use(appearanceContract),
     shortcuts: facades.shortcuts,
     appUpdate: ctx.services.use(clientAppUpdateContract),
-    // 设置页在下面才建；只在确认那一层里点了才调
+    // 设置页在下面才建；只在点了以后才调
     back: () => {
       page.back();
     },
+    hosts: ctx.services.use(hostsContract),
+    open: (id, destination) => page.open(id, destination),
   };
   const config = ctx.services.use(clientConfigContract);
   const logError = (message: string, error: unknown): void =>
@@ -81,7 +83,7 @@ export function startSettings(
     source: pluginMarket,
     logError,
   });
-  const host = localHostOf(ctx.services.use(hostsContract));
+  const host = localHostOf(links.hosts);
   const page = new SettingsPage({ registry, components: facades.components, host, logError });
   const runtime: SettingsRuntime = { page, registry, host, ui: new SettingsUi(), facades };
   for (const entry of systemTabs({ components: ctx.components, app: ctx.app, config }, links)) {

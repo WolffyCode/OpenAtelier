@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { appearanceModelOf } from './appearance.ts';
 import { createAboutConfirmModel, createAboutModel, createInstallTracker } from './about.ts';
 import { createGeneralModel } from './general.ts';
+import { createHostOverviewModel } from './host-overview.ts';
 import {
   pluginDetailModelOf,
   pluginLogModelOf,
@@ -57,6 +58,17 @@ const EXPECTED_RISKS = [
       copyVersion: 'read',
       confirm: 'read',
     },
+  },
+  {
+    name: '主机概览',
+    model: createHostOverviewModel({
+      hosts: LINKS.hosts,
+      pluginMarket: LINKS.pluginMarket,
+      appVersion: APP.version,
+      openAbout: () => Promise.resolve(),
+      openPluginDetail: () => Promise.resolve(),
+    }),
+    risks: { revealData: 'safe', copyDiagnostics: 'read', openAbout: 'read', openBackend: 'read' },
   },
   {
     name: '关于的确认',

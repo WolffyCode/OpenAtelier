@@ -14,7 +14,10 @@ describe('设置自己的页（需求 0235、0270）', () => {
       SETTINGS_PAGES.shortcuts,
       SETTINGS_PAGES.about,
     ]);
-    expect(settings.registry.pages('host').map(({ id }) => id)).toEqual([SETTINGS_PAGES.plugins]);
+    expect(settings.registry.pages('host').map(({ id }) => id)).toEqual([
+      SETTINGS_PAGES.hostOverview,
+      SETTINGS_PAGES.plugins,
+    ]);
     expect(testPage.errors()).toEqual([]);
   });
 
@@ -28,6 +31,6 @@ describe('设置自己的页（需求 0235、0270）', () => {
         .getByRole('button')
         .elements()
         .map((tab) => tab.textContent),
-    ).toEqual(['系统', '通用', '外观', '快捷键', '关于', '组件', '主机', '界面插件']);
+    ).toEqual(['系统', '通用', '外观', '快捷键', '关于', '组件', '主机', '概览', '界面插件']);
   });
 });

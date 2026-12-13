@@ -1,0 +1,151 @@
+import {
+  defineModel,
+  diagnosticsOf,
+  hostIdSchema,
+  z,
+  type Context,
+  type DisplayText,
+  type HostId,
+  type HostOverview,
+  type HostsApi,
+  type PluginList,
+  type PluginMarketApi,
+} from '@openatelier/sdk';
+
+// 设置的「主机 › 概览」（需求 0288，设置稿第 4.6.2 节）：这台主机的连接和版本、跑着的后台、数据目录、拷贝诊断信息。连接和版本
+// 读内核的主机门面，跑着的后台读插件表门面（插件列表归它）；本机连不上时由设置的框架画占位，这一页不挂
+
+/** 这台主机上跑着的一个后台：主机侧的系统插件。 */
+export interface HostBackend {
+  readonly id: string;
+  readonly name: DisplayText;
+  readonly version: string;
+  readonly state: string;
+}
+
+/** 「概览」显示什么。 */
+interface HostOverviewState {
+  readonly hostId: HostId;
+  /** 握手时报的；还没握手过是 `undefined`。 */
+  readonly overview: HostOverview | undefined;
+  /** 跟这个客户端是不是同一版：本机写「跟软件同一版」，不一样时带「去更新」。 */
+  readonly isSameVersion: boolean;
+  readonly canRevealData: boolean;
+  readonly backends: readonly HostBackend[];
+  /** 最近一次没做成的原因；做成了是 `null`。 */
+  readonly failure: string | null;
+}
+
+/** 「概览」要的：主机门面、插件表门面、软件的版本，和设置自己的「开到某一页」。 */
+export interface HostOverviewLinks {
+  readonly hosts: HostsApi;
+  readonly pluginMarket: PluginMarketApi;
+  readonly appVersion: string;
+  /** 开到「系统 › 关于」（去更新）、开到「界面插件」里某个插件的详情。 */
+  readonly openAbout: () => Promise<void>;
+  readonly openPluginDetail: (pluginId: string) => Promise<void>;
+}
+
+const params = z.object({ hostId: hostIdSchema });
+const NO_INPUT = z.object({});
+
+const HOST_OVERVIEW_COMMANDS = {
+  revealData: {
+    input: NO_INPUT,
+    output: z.void(),
+    describe: '在访达里显示这台主机的数据目录',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  copyDiagnostics: {
+    input: NO_INPUT,
+    output: z.void(),
+    describe: '拷贝诊断信息：软件版本、插件接口级别、每个装着的插件的版本和状态',
+    visibility: 'internal',
+    risk: 'read',
+  },
+  openAbout: {
+    input: NO_INPUT,
+    output: z.void(),
+    describe: '开到「系统 › 关于」去更新',
+    visibility: 'internal',
+    risk: 'read',
+  },
+  openBackend: {
+    input: z.object({ id: z.string() }),
+    output: z.void(),
+    describe: '开到这个后台在「界面插件」里的详情',
+    visibility: 'internal',
+    risk: 'read',
+  },
+} as const;
+
+/** 跑着的后台：装着的、主机侧有东西的系统插件。 */
+export function backendsOf(list: PluginList | undefined): readonly HostBackend[] {
+  return (list?.plugins ?? []).flatMap((plugin) => {
+    const isHostSystemPlugin = plugin.kind === 'system' && plugin.hasHost;
+    if (!isHostSystemPlugin || plugin.version === undefined) {
+      return [];
+    }
+    return [{ id: plugin.id, name: plugin.name, version: plugin.version, state: plugin.state }];
+  });
+}
+
+function errorTextOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function stateOf(links: HostOverviewLinks, hostId: HostId, failure: string | null) {
+  const overview = links.hosts.overview(hostId);
+  return {
+    hostId,
+    overview,
+    isSameVersion: overview?.version === links.appVersion,
+    canRevealData: links.hosts.canRevealDataDirectory(hostId),
+    backends: backendsOf(links.pluginMarket.view().list),
+    failure,
+  } satisfies HostOverviewState;
+}
+
+/** 「主机 › 概览」的模型；参数是对着哪台主机（现在只有本机）。 */
+export function createHostOverviewModel(links: HostOverviewLinks) {
+  const { hosts, pluginMarket } = links;
+  return defineModel({
+    type: 'openatelier.settings/host-overview',
+    params,
+    commands: HOST_OVERVIEW_COMMANDS,
+    create(ctx: Context, { hostId }: z.output<typeof params>) {
+      const state: HostOverviewState = stateOf(links, hostId, null);
+      return {
+        state,
+        commands: {
+          revealData: (_input, { getState, setState }) => {
+            try {
+              hosts.revealDataDirectory(hostId);
+            } catch (error) {
+              setState({ ...getState(), failure: errorTextOf(error) });
+            }
+          },
+          copyDiagnostics: async (_input, { getState, setState }) => {
+            const clipboard = ctx.get('clipboard');
+            if (clipboard === undefined) {
+              return;
+            }
+            try {
+              await clipboard.writeText(diagnosticsOf(pluginMarket.view().list));
+            } catch (error) {
+              setState({ ...getState(), failure: errorTextOf(error) });
+            }
+          },
+          openAbout: () => links.openAbout(),
+          openBackend: ({ id }) => links.openPluginDetail(id),
+        },
+        start: (self) => {
+          const update = (): void => self.setState(stateOf(links, hostId, self.getState().failure));
+          self.signal.onCancel(hosts.subscribe(update));
+          self.signal.onCancel(pluginMarket.subscribe(update));
+        },
+      };
+    },
+  });
+}

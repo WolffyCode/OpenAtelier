@@ -5,6 +5,7 @@ import {
   type AppUpdateApi,
   type AppUpdateState,
   type AppUpdateView,
+  type HostsApi,
   type CatalogedShortcut,
   type PluginMarketApi,
   type ShortcutCatalog,
@@ -114,6 +115,18 @@ function notConnectedMarket(): PluginMarketApi {
   };
 }
 
+/** 一台主机都没连过的主机门面。 */
+const NO_HOSTS: HostsApi = {
+  localId: () => null,
+  state: () => undefined,
+  subscribe: () => () => undefined,
+  overview: () => undefined,
+  canRevealDataDirectory: () => false,
+  revealDataDirectory: () => {
+    throw new RemoteError({ code: 'UNAVAILABLE', message: '没有主机' });
+  },
+};
+
 /**
  * 只看模型定义（命令的风险、params 怎么核）、不建实例的测试用的门面（需求 0283）：没连上的插件表、空的命令清单、默认配置下的外观。
  */
@@ -124,6 +137,8 @@ export function stubLinks() {
     appearance: createTestAppearance({ config: createMemoryConfig() }).api,
     appUpdate: fakeAppUpdate().api,
     back: () => undefined,
+    hosts: NO_HOSTS,
+    open: () => Promise.resolve(),
   };
 }
 
