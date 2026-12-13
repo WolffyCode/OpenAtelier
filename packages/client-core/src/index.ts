@@ -175,6 +175,7 @@ export { PluginMarketService } from './plugins/plugin-market-service.ts';
 export {
   appearanceFacadeOf,
   clientConfigFacadeOf,
+  hostsFacadeOf,
   pluginMarketFacadeOf,
   pluginMarketProviderOf,
 } from './plugins/kernel-facades.ts';

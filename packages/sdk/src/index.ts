@@ -333,10 +333,12 @@ export { clipboardFailureOf, type Clipboard, type ClipboardErrorCode } from './c
 export {
   appearanceContract,
   clientConfigContract,
+  hostsContract,
   PLUGIN_MARKET_NOT_CONNECTED,
   pluginMarketContract,
   safeModeContract,
   type AppearanceApi,
+  type HostsApi,
   type PluginMarketApi,
   type SafeModeApi,
   type SafeModeOpenReason,

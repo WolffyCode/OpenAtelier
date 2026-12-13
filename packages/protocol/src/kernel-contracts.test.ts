@@ -26,6 +26,7 @@ describe('内核契约表', () => {
       'appearance',
       'safe-mode',
       'client-config',
+      'hosts',
     ];
     expect(hostSide.map(sideOf)).toEqual(hostSide.map(() => 'host'));
     expect(pageSide.map(sideOf)).toEqual(pageSide.map(() => 'page'));

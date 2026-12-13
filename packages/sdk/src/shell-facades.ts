@@ -1,8 +1,9 @@
-// 内核页面侧不带 DOM 的门面的接口（需求 0283、0284）：插件表和市场、外观、安全模式页、配置。模型也要用（设置的模型、以后插件的
+// 内核页面侧不带 DOM 的门面的接口（需求 0283、0284、0270）：插件表和市场、外观、安全模式页、配置、主机。模型也要用（设置的模型、以后插件的
 // 模型都按不带 DOM 的 core 编），所以接口放 sdk，不放 ui
 import {
   shellAppearanceRules,
   shellClientConfigRules,
+  shellHostsRules,
   shellPluginMarketRules,
   shellSafeModeRules,
   type ConfirmCard,
@@ -17,6 +18,7 @@ import {
 } from '@openatelier/protocol';
 import type { ResolvedAppearance } from './appearance.ts';
 import type { ConfigStore } from './config.ts';
+import type { HostConnectionState } from './hosts.ts';
 import type { ThemeDefinition } from './theme.ts';
 import { pageContractOf } from './page-contract.ts';
 import type { WithHost } from './hosts.ts';
@@ -110,3 +112,19 @@ export const safeModeContract = pageContractOf<SafeModeApi>(shellSafeModeRules);
  * 配置的契约（需求 0284）：接口就是页面的 {@link ConfigStore}。现在只跟着本机 host；`forHost` 给别的主机抛「要等多主机那一版」。
  */
 export const clientConfigContract = pageContractOf<ConfigStore>(shellClientConfigRules);
+
+/**
+ * 主机（需求 0270）：这个客户端连着的几台主机此刻怎样。按 hostId 问，不写死本机，留着连几台的口子；版本、安全模式、跑着的后台
+ * 这些概览内容由 0288 往里加。只读。
+ */
+export interface HostsApi {
+  /** 本机 host 的 id；还没连上过本机 host 时是 `null`。 */
+  localId(): HostId | null;
+  /** 这台主机的连接此刻怎样；没连上过报这个 id 的主机是 `undefined`。 */
+  state(hostId: HostId): HostConnectionState | undefined;
+  /** 哪台主机的连接变了、登记或撤掉了主机，就调 `listener`；返回取消订阅的函数。 */
+  subscribe(listener: () => void): () => void;
+}
+
+/** 主机的契约。 */
+export const hostsContract = pageContractOf<HostsApi>(shellHostsRules);

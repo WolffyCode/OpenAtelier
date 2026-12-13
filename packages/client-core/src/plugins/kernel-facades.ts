@@ -13,6 +13,8 @@ import {
   type AppearanceApi,
   type AppearanceService,
   type ConfigStore,
+  type HostConnections,
+  type HostsApi,
   type PluginMarketApi,
   type ScopedConfigStore,
   type ThemeRegistry,
@@ -159,4 +161,18 @@ export function clientConfigFacadeOf(
       return scopedConfigOf(caller, 'host', () => config()?.forHost(hostId));
     },
   }));
+}
+
+/**
+ * 主机 `openatelier.shell/hosts` 的实现（需求 0270）：转给页面的主机连接服务（`ctx.hosts`）。只测外壳、没有连接服务时当一台都
+ * 没连过。
+ */
+export function hostsFacadeOf(
+  hosts: () => Pick<HostConnections, 'local' | 'get' | 'subscribe'> | undefined,
+): HostsApi {
+  return {
+    localId: () => hosts()?.local()?.hostId ?? null,
+    state: (hostId) => hosts()?.get(hostId)?.state,
+    subscribe: (listener) => hosts()?.subscribe(listener) ?? NOT_SUBSCRIBED,
+  };
 }

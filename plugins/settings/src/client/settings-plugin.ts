@@ -2,10 +2,12 @@ import {
   appearanceContract,
   avoidContract,
   clientConfigContract,
+  hostsContract,
   notificationsContract,
   pluginMarketContract,
   settingsEntryContract,
   windowContract,
+  type HostsApi,
   type PagePluginContext,
 } from '@openatelier/sdk';
 import { componentsContract, overlaysContract, shortcutsContract } from '@openatelier/ui';
@@ -20,6 +22,20 @@ import { messages as frameMessages } from './page/messages.ts';
 import type { SystemSettingsLinks, SystemTabsContext } from './system-tabs.ts';
 
 const PANEL_LAYER = 'panel';
+
+/**
+ * 主机组的页对着的本机 host（需求 0270）：连着时是它的 id，没连过、断了都是 `null`。插件表门面的 hostId 断了以后还在，判不出
+ * 断线，所以问主机门面。
+ */
+function localHostOf(hosts: HostsApi): SettingsHost {
+  return {
+    current: () => {
+      const hostId = hosts.localId();
+      return hostId !== null && hosts.state(hostId) === 'online' ? hostId : null;
+    },
+    subscribe: (listener) => hosts.subscribe(listener),
+  };
+}
 
 /** 登记设置自己的哪几页、几节：正式的是「通用」「外观」「快捷键」「界面插件」，设置框架的测试换成自己的。 */
 export type SystemTabsSource = (
@@ -58,10 +74,7 @@ export function startSettings(
     source: pluginMarket,
     logError,
   });
-  const host: SettingsHost = {
-    current: () => pluginMarket.view().hostId,
-    subscribe: (listener: () => void) => pluginMarket.subscribe(listener),
-  };
+  const host = localHostOf(ctx.services.use(hostsContract));
   const page = new SettingsPage({ registry, components: facades.components, host, logError });
   const runtime: SettingsRuntime = { page, registry, host, ui: new SettingsUi(), facades };
   for (const entry of systemTabs({ components: ctx.components, app: ctx.app, config }, links)) {
