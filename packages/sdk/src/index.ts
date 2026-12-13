@@ -330,6 +330,7 @@ export {
 } from './version.ts';
 
 export { diagnosticsOf } from './diagnostics.ts';
+export { isStillOffered, type UpdateTarget } from './app-update-target.ts';
 export { clipboardFailureOf, type Clipboard, type ClipboardErrorCode } from './clipboard.ts';
 export {
   APP_UPDATE_NOT_CONNECTED,

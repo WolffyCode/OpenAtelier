@@ -1,19 +1,22 @@
 import { WORKBENCH_STORAGE_VERSION, type AppUpdateEntry } from '@openatelier/client-core';
 import { willClearCanvas, type AppUpdateState } from '@openatelier/protocol';
-import { formatMessage, type WindowEdge } from '@openatelier/sdk';
+import {
+  formatMessage,
+  isStillOffered,
+  type UpdateTarget,
+  type WindowEdge,
+} from '@openatelier/sdk';
 import {
   Button,
   changesSince,
   confirmationLines,
   isCheckAllowed,
-  isStillOffered,
   lastCheckedTextOf,
   type ButtonVariant,
   type PlaceMenu,
   type UpdateActionId,
   type UpdateRow,
   type UpdateRowTone,
-  type UpdateTarget,
   updateMessages,
   updateRowsOf,
   usePlacedPopover,

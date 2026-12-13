@@ -1,6 +1,7 @@
 import {
   createChangeNotifier,
   defineModel,
+  isStillOffered,
   parseVersion,
   revealCommandOf,
   z,
@@ -9,8 +10,8 @@ import {
   type Context,
   type InstallRefusal,
   type ReleaseChannel,
+  type UpdateTarget,
 } from '@openatelier/sdk';
-import { isStillOffered, type UpdateTarget } from '@openatelier/ui/update-text';
 import { messages } from '../messages.ts';
 import type { SettingsSearchItem } from '../registry/settings-definitions.ts';
 import {

@@ -131,11 +131,9 @@ export {
   changesSince,
   confirmationLines,
   downloadPercentOf,
-  isStillOffered,
   updateMessages,
   updateStatusLineOf,
   type ConfirmationInput,
-  type UpdateTarget,
   type UpdateText,
 } from './app-update/update-text.ts';
 export {
