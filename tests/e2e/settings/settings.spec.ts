@@ -1,8 +1,8 @@
 // 设置（需求 0048、0219、0270）。插件往设置里挂的页见 settings-registry.spec.ts
 import { connectHost, expect, expectPluggedHostOnline, test } from '@openatelier/testkit/e2e';
-import type { Page, WebSocketRoute } from '@playwright/test';
 import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { openConfigCard } from './config-card.ts';
+import { holdHostSocket } from './host-socket.ts';
 import { setUpSettingsHost } from './settings-host.ts';
 import { SettingsUnderTest } from './settings-page.ts';
 
@@ -14,34 +14,6 @@ const PANEL_WINDOW_GAP = 56;
 const MAC_KEYS = { openSettings: 'Meta+,', search: 'Meta+f', newCard: 'Meta+d', close: 'Meta+w' };
 // 设置插件的入口（host 上那一版的 page.js）
 const SETTINGS_ENTRY = '**/openatelier.settings/**/page.js';
-// 页面到测试 host 的套接字（host 的地址是 ws://127.0.0.1:<端口>/ws）
-const HOST_SOCKET = /^ws:\/\/127\.0\.0\.1:\d+\/ws$/;
-
-/**
- * 页面到 host 的连接先压着，回放行的函数：页面这边的套接字照样开着，发出的帧攒着；放行时再接上 host、补发攒着的，之后两边照转。
- * 放行之前页面跟 host 握不上手，跟 Mac 客户端刚打开、host 还在拉起时一样。
- */
-async function holdHostSocket(page: Page): Promise<() => void> {
-  const gate = Promise.withResolvers<void>();
-  await page.routeWebSocket(HOST_SOCKET, (socket) => {
-    const held: (string | Buffer)[] = [];
-    let server: WebSocketRoute | undefined;
-    socket.onMessage((message) => {
-      if (server === undefined) {
-        held.push(message);
-        return;
-      }
-      server.send(message);
-    });
-    void gate.promise.then(() => {
-      const connected = socket.connectToServer();
-      connected.onMessage((message) => socket.send(message));
-      held.forEach((message) => connected.send(message));
-      server = connected;
-    });
-  });
-  return () => gate.resolve();
-}
 
 test.describe('设置（需求 0048）', () => {
   test('点设置打开、按 ⌘, 回来：画布的镜头和没发的字都在，布局没变', async ({ page }) => {

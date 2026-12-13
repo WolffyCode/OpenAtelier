@@ -3,10 +3,11 @@
 // 什么时候被叫醒
 import { connectHost, expect, startTestHost, test } from '@openatelier/testkit/e2e';
 import { PLUGIN_SOURCES } from '@openatelier/testkit/node';
-import type { Page, WebSocketRoute } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { recordPageFileImports } from '../plugins/page-file-imports.ts';
 import { openPluginControl } from '../plugins/plugin-control.ts';
+import { routeHostSocket } from './host-socket.ts';
 import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
 
 const FIXTURE = 'alice.settings-page';
@@ -20,8 +21,6 @@ const KEYS = { back: 'Meta+[', search: 'Meta+f', settings: 'Meta+,' };
 const BACK_BUTTON = 3;
 // 双指往右滑：攒够 110 像素松手就回上一层，一下滑 150
 const SWIPE_RIGHT_DELTA_X = -150;
-// 页面到测试 host 的套接字（host 的地址是 ws://127.0.0.1:<端口>/ws）
-const HOST_SOCKET = /^ws:\/\/127\.0\.0\.1:\d+\/ws$/;
 // 断开以后页面按退避重连，退几次就要等几秒
 const RECONNECT_WAIT = { timeout: 30_000 };
 /** 现打夹具包、起 host：一条用例要的时间。 */
@@ -29,32 +28,6 @@ const TEST_TIMEOUT_MS = 120_000;
 
 test.use({ locale: 'zh-CN', testHostPlugins: [PLUGIN_SOURCES.settingsPage] });
 test.describe.configure({ timeout: TEST_TIMEOUT_MS });
-
-/**
- * 页面到测试 host 的连接经这里转：`cut` 断开这一条、之后来重连的都拒掉（跟 host 那头掉线一样，页面上本机 host 变成 offline）；
- * `restore` 放行，页面下一次重连就连上。要在页面打开之前调。
- */
-async function routeHostSocket(page: Page): Promise<{ cut(): void; restore(): void }> {
-  let isCut = false;
-  let current: WebSocketRoute | undefined;
-  await page.routeWebSocket(HOST_SOCKET, (socket) => {
-    if (isCut) {
-      void socket.close();
-      return;
-    }
-    current = socket;
-    socket.connectToServer();
-  });
-  return {
-    cut: () => {
-      isCut = true;
-      void current?.close();
-    },
-    restore: () => {
-      isCut = false;
-    },
-  };
-}
 
 /** 开到夹具那一页的子页：左栏点页，再点第一层底下那一行。 */
 async function openSync(settings: SettingsUnderTest): Promise<void> {
