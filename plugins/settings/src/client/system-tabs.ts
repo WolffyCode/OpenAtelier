@@ -44,7 +44,8 @@ import { GeneralView } from './views/general-view.tsx';
 import { ShortcutGroupView, ShortcutOwnersView } from './views/shortcut-views.tsx';
 
 /**
- * 登记四个页签要的：登记组件、软件的版本和接口级别、键盘按哪个系统认（`ctx.app`），搜索时读配置（`client-config` 门面，只读不订）。
+ * 登记各页要的：登记组件、软件的版本和接口级别、键盘按哪个系统认（`ctx.app`），配置（`client-config` 门面：搜索时现读，
+ * 「外观」那一层「字体」一行订着它跟着变，需求 0287）。
  */
 export type SystemTabsContext = Pick<PagePluginContext, 'components' | 'app'> & {
   readonly config: ConfigStore;

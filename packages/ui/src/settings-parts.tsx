@@ -269,7 +269,6 @@ function ResetButton(props: { readonly change: SettingsChange | undefined }): Re
       iconSize={ROW_ICON_SIZE}
       label={text.resetDefault}
       title={formatMessage(text.resetDefaultTo, { value: change.defaultText })}
-      className={styles.reset}
       onClick={change.onReset}
     />
   );
