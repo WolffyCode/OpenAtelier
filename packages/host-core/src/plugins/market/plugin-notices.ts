@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  DisplayText,
-  PluginDiagnosticInfo,
-  PluginId,
-  PluginNotice,
+import {
+  PLUGIN_DISABLED_REASONS,
+  type DisplayText,
+  type PluginDiagnosticInfo,
+  type PluginId,
+  type PluginNotice,
 } from '@openatelier/protocol';
 import type { PluginDiagnosticCode } from '@openatelier/sdk';
 import { isDamage, type LoadProblem } from '../plugin-candidates.ts';
 import type { AppliedSeed } from '../seeds/seed-store.ts';
-import type { InstalledState } from '../store/installed-record.ts';
+import type { InstalledPlugin, InstalledState } from '../store/installed-record.ts';
 import type { PluginCatalog } from './plugin-catalog.ts';
 
 /**
@@ -18,6 +19,10 @@ import type { PluginCatalog } from './plugin-catalog.ts';
 export const NOTICE_CODES = {
   /** 系统插件更新起不来，自动换回了上一版。 */
   fallback: 'fallback',
+  /** 同上，换回的是软件自带的那一版（需求 0271）。 */
+  fallbackBundled: 'fallback-bundled',
+  /** 同上，没有能换的版本（需求 0271）。 */
+  fallbackNone: 'fallback-none',
   /** 自定义插件起不来，自动停用了。 */
   disabledByProblem: 'disabled-by-problem',
   /** 现在用的这一版加载前没核过（文件被改过、签名不对），没加载（需求 0260）。 */
@@ -44,6 +49,15 @@ export const NOTICE_CODES = {
   importRejected: 'import-rejected',
 } as const satisfies Readonly<Record<string, PluginDiagnosticCode>>;
 
+// 换回了哪一份就用哪个码，提示按它分开写（需求 0271：原来一律写「上一个版本」）
+const FALLBACK_CODES = {
+  previous: NOTICE_CODES.fallback,
+  bundled: NOTICE_CODES.fallbackBundled,
+  none: NOTICE_CODES.fallbackNone,
+} as const satisfies Readonly<
+  Record<NonNullable<InstalledPlugin['fallback']>['now'], PluginDiagnosticCode>
+>;
+
 function derived(key: string, pluginId: PluginId, problem: PluginNotice['problem']): PluginNotice {
   return { id: `${problem.code}:${pluginId}:${key}`, pluginId, problem };
 }
@@ -62,13 +76,13 @@ export function derivedNoticesOf(
       const { bad, now, problem } = plugin.fallback;
       notices.push(
         derived(bad, id, {
-          code: NOTICE_CODES.fallback,
-          params: { ...problem.params, bad, now, cause: problem.code },
+          code: FALLBACK_CODES[now],
+          params: { ...problem.params, bad, version: plugin.current.version, cause: problem.code },
           at: problem.at,
         }),
       );
     }
-    if (plugin.disabledReason === 'problem' && plugin.problem !== undefined) {
+    if (plugin.disabledReason === PLUGIN_DISABLED_REASONS.problem && plugin.problem !== undefined) {
       const { code, at } = plugin.problem;
       notices.push(
         derived(at, id, {

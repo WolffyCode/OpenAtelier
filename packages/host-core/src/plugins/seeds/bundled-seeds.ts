@@ -94,6 +94,7 @@ export class BundledSeeds implements BundledPlacer {
   private readonly options: BundledSeedsOptions;
   private reading: Promise<SeedsReading> | undefined;
   private roles: Promise<readonly UiRole[]> | undefined;
+  private verified: Promise<ReadonlyMap<PluginId, string>> | undefined;
 
   constructor(options: BundledSeedsOptions) {
     this.options = options;
@@ -113,6 +114,16 @@ export class BundledSeeds implements BundledPlacer {
   requiredRoles(store: UnpackTarget): Promise<readonly UiRole[]> {
     this.roles ??= this.readRoles(store);
     return this.roles;
+  }
+
+  /**
+   * 核得过的种子各是哪一版（插件列表的 `bundledVersion`，需求 0271）：每个包照「装回软件自带的」那样拆进暂存目录、五关校验，
+   * 看完删掉。核不过、读不了的不算，只记一条警告：页面上就不给装回它（0289 发现种子包坏了还给「从安装包重新装」）。第一次调时
+   * 核，之后都是这一份：安装包里的东西不会变。种子清单读不出时是空的。
+   */
+  verifiedVersions(store: UnpackTarget): Promise<ReadonlyMap<PluginId, string>> {
+    this.verified ??= this.verifyAll(store);
+    return this.verified;
   }
 
   /** 种子清单里这个插件的那一条；清单读不出、没带它是 undefined。 */
@@ -204,6 +215,41 @@ export class BundledSeeds implements BundledPlacer {
       return verified;
     }
     return { ...verified, directory: unpacked.directory };
+  }
+
+  // 一个包核不过、读不了只算它不能装回，不挡插件列表
+  private async verifyAll(store: UnpackTarget): Promise<ReadonlyMap<PluginId, string>> {
+    const reading = await this.read();
+    const versions = new Map<PluginId, string>();
+    for (const seed of reading.ok ? reading.seeds.plugins : []) {
+      if (await this.isUsable(store, seed)) {
+        versions.set(seed.id, seed.version);
+      }
+    }
+    return versions;
+  }
+
+  private async isUsable(store: UnpackTarget, seed: SeedPlugin): Promise<boolean> {
+    try {
+      const inspected = await this.inspect(store, seed);
+      if (!inspected.ok) {
+        this.options.logger.warn(
+          '种子 %s %s 核不过，不给装回：%s',
+          seed.id,
+          seed.version,
+          inspected.problem.code,
+        );
+      }
+      return inspected.ok;
+    } catch (error) {
+      this.options.logger.warn(
+        '种子 %s %s 读不了，不给装回：%s',
+        seed.id,
+        seed.version,
+        messageOf(error),
+      );
+      return false;
+    }
   }
 
   // 读盘出错（暂存目录建不了这类）不让 host 起不来：记一条警告，当什么都不缺（一审 S3）

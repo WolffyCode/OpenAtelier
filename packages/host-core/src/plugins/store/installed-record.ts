@@ -1,5 +1,6 @@
 import {
   displayTextSchema,
+  PLUGIN_DISABLED_REASONS,
   pluginIdSchema,
   pluginKindSchema,
   pluginProblemSchema,
@@ -54,7 +55,7 @@ const installedPluginSchema = z.object({
    */
   bundled: installedVersionSchema.optional(),
   isEnabled: z.boolean(),
-  disabledReason: z.enum(['you', 'problem']).optional(),
+  disabledReason: z.enum(PLUGIN_DISABLED_REASONS).optional(),
   problem: pluginProblemSchema.optional(),
   /** 系统插件自动换回过。 */
   fallback: z
@@ -224,7 +225,7 @@ function place(draft: InstalledState, event: EventOf<'placed'>): Change {
     delete existing.skipped;
   }
   // 「有问题」停用的是旧版本的问题，换了版本就解除；你自己停的不动
-  if (existing.disabledReason === 'problem') {
+  if (existing.disabledReason === PLUGIN_DISABLED_REASONS.problem) {
     existing.isEnabled = true;
     delete existing.disabledReason;
     delete existing.problem;
@@ -342,7 +343,7 @@ function failPlugin(plugin: InstalledPlugin, failure: Failure): StoreEffect[] {
     return fallBack(plugin, failure);
   }
   plugin.isEnabled = false;
-  plugin.disabledReason = 'problem';
+  plugin.disabledReason = PLUGIN_DISABLED_REASONS.problem;
   plugin.problem = { ...failure.problem, at: failure.at };
   return [{ type: 'stop', id: failure.id }];
 }
@@ -421,7 +422,7 @@ function setEnabled(draft: InstalledState, event: EventOf<'enabled' | 'disabled'
       return undefined;
     }
     plugin.isEnabled = false;
-    plugin.disabledReason = 'you';
+    plugin.disabledReason = PLUGIN_DISABLED_REASONS.you;
     return [];
   }
   if (plugin.isEnabled) {
@@ -445,7 +446,7 @@ function rollBack(draft: InstalledState, event: EventOf<'rolled-back'>): Change 
   plugin.previous = plugin.current;
   plugin.current = previous;
   delete plugin.trial;
-  if (plugin.disabledReason === 'problem') {
+  if (plugin.disabledReason === PLUGIN_DISABLED_REASONS.problem) {
     plugin.isEnabled = true;
     delete plugin.disabledReason;
     delete plugin.problem;
@@ -456,7 +457,7 @@ function rollBack(draft: InstalledState, event: EventOf<'rolled-back'>): Change 
 // 第 11 条：你点重新加载（自动停用的那个）
 function reload(draft: InstalledState, event: EventOf<'reloaded'>): Change {
   const plugin = draft.plugins[event.id];
-  if (plugin?.disabledReason !== 'problem') {
+  if (plugin?.disabledReason !== PLUGIN_DISABLED_REASONS.problem) {
     return undefined;
   }
   plugin.isEnabled = true;

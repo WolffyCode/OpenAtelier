@@ -33,7 +33,9 @@ export const diagnosticMessages = defineMessages({
     'dependency-upward': '硬依赖往上指：用了更高一层的服务 {service}',
     'version-conflict': '插件仓里已经有 {version}，内容不一样',
     'already-installed': '跟在用的一模一样，没什么可导入的',
-    fallback: '{name} {bad} 起不来，已经换回上一个版本：{cause}',
+    fallback: '{name} {bad} 起不来，已经换回上一个版本 {version}：{cause}',
+    'fallback-bundled': '{name} {bad} 起不来，已经换回软件自带的 {version}：{cause}',
+    'fallback-none': '{name} {bad} 起不来，没有能换的版本，这次没用上：{cause}',
     'disabled-by-problem': '{name} {version} 有问题，已停用：{cause}',
     damaged: '{name} {version}：{cause}',
     withdrawn: '{name} {version} 已撤回：{reason}',
@@ -77,7 +79,11 @@ export const diagnosticMessages = defineMessages({
     'dependency-upward': 'Hard dependency points up a layer: service {service}',
     'version-conflict': 'Version {version} is already stored with different content',
     'already-installed': 'Identical to the version in use; nothing to import',
-    fallback: '{name} {bad} failed to start; switched back to the previous version: {cause}',
+    fallback:
+      '{name} {bad} failed to start; switched back to the previous version {version}: {cause}',
+    'fallback-bundled':
+      '{name} {bad} failed to start; switched back to the version that came with the app, {version}: {cause}',
+    'fallback-none': '{name} {bad} failed to start and there is no other version to use: {cause}',
     'disabled-by-problem': '{name} {version} has a problem and was disabled: {cause}',
     damaged: '{name} {version}: {cause}',
     withdrawn: '{name} {version} was withdrawn: {reason}',

@@ -1,6 +1,7 @@
 import {
   compareVersions,
   KERNEL_CONTRACTS,
+  PLUGIN_DISABLED_REASONS,
   type AppChange,
   type CapabilityLine,
   type ConfirmCard,
@@ -241,7 +242,7 @@ export function disableImpactOf(plugin: MarketPlugin, list: PluginList): Disable
 function isReloadable(plugin: MarketPlugin): boolean {
   return (
     plugin.state === 'running' ||
-    (plugin.state === 'disabled' && plugin.disabledReason === 'problem')
+    (plugin.state === 'disabled' && plugin.disabledReason === PLUGIN_DISABLED_REASONS.problem)
   );
 }
 

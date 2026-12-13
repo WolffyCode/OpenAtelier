@@ -1,6 +1,7 @@
 import { DARK_THEME_ID, defineTheme, type ThemeColors } from '@openatelier/sdk';
 import { CARD_TYPE_COLORS } from './card-type-colors.ts';
 import { ICON_COLORS } from './icon-colors.ts';
+import { PLATE_COLORS } from './plate-colors.ts';
 
 /**
  * 深色（需求 0103）：就是原来 theme.css 里那一套，值一个没改。
@@ -84,6 +85,7 @@ export const darkTheme = defineTheme({
     'syntax-string': '#98c379',
     'syntax-keyword': '#c678dd',
     ...ICON_COLORS,
+    ...PLATE_COLORS,
     ...CARD_TYPE_COLORS,
   } satisfies ThemeColors,
   shadows: {

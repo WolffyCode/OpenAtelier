@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import {
+  PLUGIN_DISABLED_REASONS,
   RemoteError,
   type AppChange,
   type ImportComparison,
@@ -423,11 +424,11 @@ export class PluginOperations {
    */
   async reload(id: PluginId): Promise<void> {
     const plugin = await this.installedPluginOf(id);
-    if (plugin.disabledReason === 'you') {
+    if (plugin.disabledReason === PLUGIN_DISABLED_REASONS.you) {
       throw refused('INVALID_INPUT', `插件 ${id} 是你停用的，先启用`);
     }
     await this.swapNow(id, async () => {
-      const isReenabling = plugin.disabledReason === 'problem';
+      const isReenabling = plugin.disabledReason === PLUGIN_DISABLED_REASONS.problem;
       if (isReenabling) {
         await this.assertRunnable(id);
       }

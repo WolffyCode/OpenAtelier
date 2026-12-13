@@ -134,3 +134,18 @@ describe('装回软件自带的（需求 0268）', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
+
+describe('核得过的种子（需求 0271）', () => {
+  test('包坏了的那个不报版本：插件列表就不给装回它（0289 发现）；核一次以后都用这一份', async () => {
+    const directory = join(world.root, 'broken');
+    await writeSeeds(directory, [
+      { id: CANVAS, version: V1 },
+      { id: SIDEBAR, version: V2, isCorrupted: true },
+    ]);
+    const broken = world.openApp(directory);
+    const versions = await broken.seeds.verifiedVersions(broken.store);
+    expect([...versions]).toEqual([[CANVAS, V1]]);
+    expect(world.warnings.some((line) => line.includes(SIDEBAR))).toBe(true);
+    expect(await broken.seeds.verifiedVersions(broken.store)).toBe(versions);
+  });
+});

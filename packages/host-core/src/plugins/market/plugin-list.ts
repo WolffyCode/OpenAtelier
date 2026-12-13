@@ -332,7 +332,7 @@ function currentLoadProblemsOf(
 interface PluginListParts {
   readonly hostId: HostId;
   readonly app: PluginList['app'];
-  readonly store: Pick<PluginStore, 'read' | 'manifestOf'>;
+  readonly store: Pick<PluginStore, 'read' | 'manifestOf' | 'ensureStaging' | 'paths'>;
   readonly catalog: PluginCatalog;
   readonly runtime: {
     /** 加载前没核过的（插件服务那张表，需求 0260）。 */
@@ -352,16 +352,12 @@ interface PluginListParts {
   readonly notices: PluginNotices;
   readonly now: () => number;
   /** 安装包带的插件包（需求 0268）；没带是 undefined。 */
-  readonly seeds: Pick<BundledSeeds, 'read'> | undefined;
+  readonly seeds: Pick<BundledSeeds, 'verifiedVersions'> | undefined;
 }
 
-// 安装包带的每个插件是哪一版；没带、种子清单核不过是空的
-async function bundledVersionsOf(
-  seeds: Pick<BundledSeeds, 'read'> | undefined,
-): Promise<ReadonlyMap<PluginId, string>> {
-  const reading = await seeds?.read();
-  const plugins = reading?.ok === true ? reading.seeds.plugins : [];
-  return new Map(plugins.map(({ id, version }) => [id, version]));
+// 安装包带的、核得过的每个插件是哪一版（需求 0271）；没带、种子清单核不过是空的
+function bundledVersionsOf(parts: PluginListParts): Promise<ReadonlyMap<PluginId, string>> {
+  return parts.seeds?.verifiedVersions(parts.store) ?? Promise.resolve(new Map());
 }
 
 /**
@@ -394,7 +390,7 @@ export class PluginListSource {
       ...Object.keys(state.uninstalled),
     ]);
     const loadProblems = currentLoadProblemsOf(state, parts.runtime.loadProblems());
-    const bundledVersions = await bundledVersionsOf(parts.seeds);
+    const bundledVersions = await bundledVersionsOf(parts);
     const plugins = [...ids].map((id) =>
       marketPluginOf(this.viewOf(id, { state, manifests, world, loadProblems, bundledVersions })),
     );

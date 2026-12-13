@@ -14,7 +14,9 @@ import type { ReleaseChannel } from './version.ts';
  * `SettingsTable*`、`SettingsFontPicker`，加了 `SettingsSection`、`SettingsDrillRow`、`SegmentedControl`、`NumberStepper`）；
  * 0292 又删了 ui 的 `ChangedDot`、`SettingsList`、`SettingsListItem`（快捷键页换成一层，没人再用），`SettingsSection` 的标题
  * 可以不给，ui 加了 `settingsScrollerOf`（设置一层里真正在滚的框），sdk 加了 `shortcutCapsOf`、`heldModifierCapsOf`（键帽一格
- * 一个键），快捷键清单的 `CatalogedShortcut` 带上 `isCoverable`（查两条键撞不撞）。
+ * 一个键），快捷键清单的 `CatalogedShortcut` 带上 `isCoverable`（查两条键撞不撞）；0271 加了停用原因
+ * `PLUGIN_DISABLED_REASONS`、诊断码 `fallback-bundled`、`fallback-none`（换回了软件自带的、没得换），可以不给的颜色令牌
+ * `plate-*`（「界面插件」页图标的底板）。
  */
 export const PLUGIN_API_LEVELS = {
   host: { level: 2, minLevel: 2 },
@@ -97,7 +99,9 @@ export interface PluginCaller {
  * 本地导入的（需求 0256）：
  * - `already-installed`：要导入的包跟现在用的版本号、内容都一样，没什么可导入的
  * 插件提示的（需求 0254、0256，跟着插件列表推，`problem.code`；host-core 的 `NOTICE_CODES` 按名字取它们）：
- * - `fallback`：系统插件现在用的这一版起不来、或加载前核出文件被改过，自动换回了上一版（`bad`、`now`、`cause`）
+ * - `fallback`：系统插件现在用的这一版起不来、或加载前核出文件被改过，自动换回了上一版（`bad`、`version` 换回的那一版、`cause`）
+ * - `fallback-bundled`：同上，换回的是软件自带的那一版（需求 0271；`bad`、`version`、`cause`）
+ * - `fallback-none`：同上，没有能换的版本，这个插件这次缺着（需求 0271；`bad`、`cause`）
  * - `damaged`：现在用的这一版加载前没核过（文件被改过、签名不对），没加载（需求 0260；`version`、`cause` 是没核过的原因码，
  *   另带那个原因的参数）
  * - `disabled-by-problem`：自定义插件起不来，自动停用了（`cause`、`version`）
@@ -145,6 +149,8 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
   'version-conflict',
   'already-installed',
   'fallback',
+  'fallback-bundled',
+  'fallback-none',
   'disabled-by-problem',
   'damaged',
   'withdrawn',

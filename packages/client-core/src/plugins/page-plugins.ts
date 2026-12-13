@@ -1,4 +1,4 @@
-import { extensionCondition } from '@openatelier/protocol';
+import { extensionCondition, PLUGIN_DISABLED_REASONS } from '@openatelier/protocol';
 import { ExtensionRegistry } from '@openatelier/sdk/extension-registry';
 import type { Context } from 'cordis';
 import { PageActivator, type PageActivatorOptions } from './page-activator.ts';
@@ -17,7 +17,7 @@ function listedPluginsOf(market: PluginMarketService): ListedPlugin[] {
     name: plugin.name,
     state: plugin.state,
     isInstalled: plugin.version !== undefined,
-    isStoppedByProblem: plugin.disabledReason === 'problem',
+    isStoppedByProblem: plugin.disabledReason === PLUGIN_DISABLED_REASONS.problem,
     isUninstalled: plugin.uninstalled !== undefined,
     canInstall: plugin.latest?.isInstallable === true,
   }));

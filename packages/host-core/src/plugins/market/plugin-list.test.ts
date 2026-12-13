@@ -488,11 +488,32 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
         reason: 'file-hash',
         file: 'host.js',
         bad: '0.3.0-beta',
-        now: 'previous',
+        version: '0.2.0-beta',
         cause: 'files-tampered',
       },
       at: AT,
     });
+  });
+
+  test('换回了哪一份就用哪个码（需求 0271）：上一个 fallback、软件自带的 fallback-bundled、没得换 fallback-none', () => {
+    const problem = { code: 'apply-failed', at: AT };
+    const fallenBack = (now: 'previous' | 'bundled' | 'none') => ({
+      ...installedCard(),
+      kind: 'system' as const,
+      fallback: { bad: '0.3.0-beta', now, problem, step: 1 as const },
+    });
+    const state: InstalledState = {
+      format: 1,
+      plugins: { a: fallenBack('previous'), b: fallenBack('bundled'), c: fallenBack('none') },
+      uninstalled: {},
+    };
+    const notices = derivedNoticesOf(state, { withdrawalOf: () => undefined });
+    expect(notices.map(({ problem: shown }) => shown.code)).toEqual([
+      NOTICE_CODES.fallback,
+      NOTICE_CODES.fallbackBundled,
+      NOTICE_CODES.fallbackNone,
+    ]);
+    expect(notices[1]?.problem.params).toMatchObject({ bad: '0.3.0-beta', version: '0.2.0-beta' });
   });
 
   test('启动时发生的事（需求 0260 一审 S4）：移除了的系统插件各一条；换回时坏的那份没进废纸篓，出一条「有 N 个文件夹没能移进废纸篓」；都没有就没有', () => {

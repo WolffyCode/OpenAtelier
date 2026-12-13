@@ -1,6 +1,7 @@
 import { defineTheme, LIGHT_THEME_ID, type ThemeColors } from '@openatelier/sdk';
 import { CARD_TYPE_COLORS } from './card-type-colors.ts';
 import { ICON_COLORS } from './icon-colors.ts';
+import { PLATE_COLORS } from './plate-colors.ts';
 
 /**
  * 浅色（需求 0103）：白底卡片、浅灰外框、淡蓝选中。
@@ -84,6 +85,7 @@ export const lightTheme = defineTheme({
     'syntax-string': '#0a3069', // prettylights.syntax.string
     'syntax-keyword': '#cf222e', // prettylights.syntax.keyword
     ...ICON_COLORS,
+    ...PLATE_COLORS,
     ...CARD_TYPE_COLORS,
   } satisfies ThemeColors,
   shadows: {

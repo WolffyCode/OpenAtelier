@@ -214,6 +214,16 @@ export const PLUGIN_LIST_STATES = [
 /** 插件列表里一个插件的状态，见 {@link PLUGIN_LIST_STATES}。 */
 export type PluginListState = (typeof PLUGIN_LIST_STATES)[number];
 
+/**
+ * 一个插件为什么停用着（插件列表、`installed.json` 的 `disabledReason`）：`you` 你停的、`problem` 起不来自动停的。host、内核、
+ * 设置都按这里的值比，不写字面值（需求 0271）。线上按「只追加」收字符串。
+ */
+export const PLUGIN_DISABLED_REASONS = { you: 'you', problem: 'problem' } as const;
+
+/** 停用原因，见 {@link PLUGIN_DISABLED_REASONS}。 */
+export type PluginDisabledReason =
+  (typeof PLUGIN_DISABLED_REASONS)[keyof typeof PLUGIN_DISABLED_REASONS];
+
 /** 后台部分跑没跑：`registered` 已登记还没跑、`starting` 正在启动、`active` 在跑。 */
 export const PLUGIN_ACTIVATIONS = ['registered', 'starting', 'active'] as const;
 
@@ -268,7 +278,7 @@ export const marketPluginSchema = z.object({
   activation: z.string().min(1),
   operation: pluginOperationSchema.optional(),
   isEnabled: z.boolean(),
-  /** `you` 你停的、`problem` 起不来自动停的。 */
+  /** 见 {@link PLUGIN_DISABLED_REASONS}，线上收字符串。 */
   disabledReason: z.string().min(1).optional(),
   problem: pluginProblemSchema.optional(),
   fallback: z

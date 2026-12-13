@@ -1,4 +1,10 @@
-import type { DisplayText, MarketPlugin, PluginList, PluginOperation } from '@openatelier/sdk';
+import {
+  PLUGIN_DISABLED_REASONS,
+  type DisplayText,
+  type MarketPlugin,
+  type PluginList,
+  type PluginOperation,
+} from '@openatelier/sdk';
 
 /*
  * 「界面插件」页签上一张插件卡要的东西（需求 0257，设置定稿第 4.4.4 节「一张卡只留六样」）：已安装、插件市场两页用同一种卡。
@@ -33,7 +39,8 @@ export type PluginCardAction =
 
 /**
  * 版本后面写的状态（定稿第 4.4.4 节：正常运行不写；停用、有问题、在换的时候才写）。`registered` 已登记还没用到、`starting`
- * 正在启动、`trial` 试用中（换上以后还没撑过 90 秒）、`withdrawn` 已撤回、`fallback` 在用上一个、`unavailable` 这台主机没
+ * 正在启动、`trial` 试用中（换上以后还没撑过 90 秒）、`withdrawn` 已撤回、`fallback` 起不来在用上一个（`fallback-bundled` 在用软件
+ * 自带的、`fallback-none` 没有能换的，需求 0271）、`unavailable` 这台主机没
  * 这项能力，别的照插件列表的 `state`（`disabled` 分你停的和起不来停的；`safe-mode` 以安全模式启动、这次没起，需求 0267）。
  */
 type PluginCardStatus =
@@ -50,6 +57,8 @@ type PluginCardStatus =
   | 'safe-mode'
   | 'withdrawn'
   | 'fallback'
+  | 'fallback-bundled'
+  | 'fallback-none'
   | 'unavailable'
   | 'not-installed'
   | 'formerly-installed';
@@ -124,7 +133,8 @@ export function isInstalled(plugin: MarketPlugin): boolean {
 
 /** 有问题：起不来停用了、不兼容、等待、文件被改过、系统插件在用兜底的那份。 */
 export function hasProblem(plugin: MarketPlugin): boolean {
-  const isStoppedByProblem = plugin.state === 'disabled' && plugin.disabledReason === 'problem';
+  const isStoppedByProblem =
+    plugin.state === 'disabled' && plugin.disabledReason === PLUGIN_DISABLED_REASONS.problem;
   const isBroken = PROBLEM_STATES.has(plugin.state);
   return isInstalled(plugin) && (isStoppedByProblem || isBroken || plugin.fallback !== undefined);
 }
@@ -167,7 +177,7 @@ function pendingActionOf(plugin: MarketPlugin): PluginCardAction | undefined {
   if (update !== undefined) {
     return update;
   }
-  if (plugin.state === 'disabled' && plugin.disabledReason === 'problem') {
+  if (plugin.state === 'disabled' && plugin.disabledReason === PLUGIN_DISABLED_REASONS.problem) {
     return { kind: 'retry' };
   }
   const problemAction = problemActionOf(plugin);
@@ -217,7 +227,9 @@ const STATE_STATUSES: Readonly<Record<string, PluginCardStatus>> = {
 };
 
 function disabledStatusOf(plugin: MarketPlugin): PluginCardStatus {
-  return plugin.disabledReason === 'problem' ? 'disabled-by-problem' : 'disabled';
+  return plugin.disabledReason === PLUGIN_DISABLED_REASONS.problem
+    ? 'disabled-by-problem'
+    : 'disabled';
 }
 
 // 状态是 host 报来的字符串：只认表里自己写的，`constructor` 这类原型上的名字不算
@@ -238,12 +250,23 @@ export function installedStatusOf(plugin: MarketPlugin): PluginCardStatus | null
     return 'withdrawn';
   }
   if (plugin.fallback !== undefined) {
-    return 'fallback';
+    return fallbackStatusOf(plugin.fallback.now);
   }
   if (plugin.capability?.available === false) {
     return 'unavailable';
   }
   return activityStatusOf(plugin);
+}
+
+// 换回了哪一份（插件列表的 `fallback.now`，线上收字符串）；认不出的照「上一个」写
+const FALLBACK_STATUSES: Readonly<Record<string, PluginCardStatus>> = {
+  previous: 'fallback',
+  bundled: 'fallback-bundled',
+  none: 'fallback-none',
+};
+
+function fallbackStatusOf(now: string): PluginCardStatus {
+  return (Object.hasOwn(FALLBACK_STATUSES, now) ? FALLBACK_STATUSES[now] : undefined) ?? 'fallback';
 }
 
 function activityStatusOf(plugin: MarketPlugin): PluginCardStatus | null {

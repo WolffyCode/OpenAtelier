@@ -1,4 +1,9 @@
-import { formatMessage, type DisplayText, type SettingsGroup } from '@openatelier/sdk';
+import {
+  formatMessage,
+  PLUGIN_DISABLED_REASONS,
+  type DisplayText,
+  type SettingsGroup,
+} from '@openatelier/sdk';
 import { Icon, joinClassNames, subtleScrollbar, useDisplayText, useText } from '@openatelier/ui';
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
 import type { WithdrawnPage } from '../registry/settings-page.ts';
@@ -11,8 +16,6 @@ import styles from './settings.module.css';
 const PLAIN_BUTTON = 'button';
 const REGION_ROLE = 'region';
 const STATUS_ROLE = 'status';
-// 插件列表里「起不来自动停的」那种停用原因
-const FAILED_REASON = 'problem';
 const FALLBACK_ICON = 'panel';
 const CHEVRON_ICON = 'chevron-right';
 const ROW_ICON_SIZE = 15;
@@ -32,7 +35,7 @@ function useFailedPluginName(ownerId: string): DisplayText | null {
   );
   return useSyncExternalStore(subscribe, () => {
     const plugin = pluginMarket.view().list?.plugins.find(({ id }) => id === ownerId);
-    return plugin?.disabledReason === FAILED_REASON ? plugin.name : null;
+    return plugin?.disabledReason === PLUGIN_DISABLED_REASONS.problem ? plugin.name : null;
   });
 }
 

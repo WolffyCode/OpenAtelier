@@ -18,6 +18,12 @@ test('写成一句话：按文案填参数，原因码再查一次；没给的�
       params: { name: '演示卡', version: '0.1.0-beta', cause: 'apply-failed' },
     }),
   ).toBe('演示卡 0.1.0-beta 有问题，已停用：启动时出错');
+  expect(
+    diagnosticTextOf(texts, {
+      code: 'fallback-bundled',
+      params: { name: '文件服务', bad: '0.2.1-beta', version: '0.2.0-beta', cause: 'apply-failed' },
+    }),
+  ).toBe('文件服务 0.2.1-beta 起不来，已经换回软件自带的 0.2.0-beta：启动时出错');
   expect(diagnosticTextOf(texts, { code: 'from-the-future', params: { at: 1 } })).toBe(
     'from-the-future（at=1）',
   );

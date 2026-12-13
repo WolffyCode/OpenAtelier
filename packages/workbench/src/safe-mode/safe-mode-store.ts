@@ -33,8 +33,6 @@ export interface SafeModeState {
   readonly reason: SafeModeReason | null;
   /** 本机 host 是以安全模式起的：重新启动的按钮写「正常重新启动」。 */
   readonly isSafeModeHost: boolean;
-  /** 本机 host 版本组里担着角色的插件（画布、侧边栏、设置）：插件表里它们归「系统 · 界面框架」那段。 */
-  readonly rolePluginIds: ReadonlySet<string>;
   /** 必需的角色里没人担的（版本组的 `requiredRoles` 减去担着的）：页上蓝底一块。 */
   readonly missingRoles: readonly UiRole[];
   // 写成函数属性：页面入口、按键分发单独取出来调
@@ -48,7 +46,6 @@ export function createSafeModeStore(): StoreApi<SafeModeState> {
   return createStore<SafeModeState>((set, get) => ({
     reason: null,
     isSafeModeHost: false,
-    rolePluginIds: new Set(),
     missingRoles: [],
     open: (reason) => {
       const current = get().reason;
@@ -65,7 +62,6 @@ export function createSafeModeStore(): StoreApi<SafeModeState> {
       const filled = new Set(members.map(({ role }) => role));
       set({
         isSafeModeHost: isSafeMode,
-        rolePluginIds: new Set(members.map(({ id }) => id)),
         missingRoles: (uiGroup?.requiredRoles ?? []).filter((role) => !filled.has(role)),
       });
     },
