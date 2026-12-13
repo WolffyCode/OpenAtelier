@@ -68,6 +68,13 @@ test('V15：插件清单里的三种位置都出来，节按 order 排；点开�
   await settings.openPage(NOTES);
   // 页自己的内容在上，插进来的两节照 order（第一节 10、第二节 20）排，跟 id 的先后反着
   await expect(settings.layer(NOTES).getByRole('region')).toHaveText(NOTES_CONTENTS);
+  // 一审 S1：三份内容按内容长高、挨着排，不平分这一层的高度
+  const frameHeights = await settings
+    .layer(NOTES)
+    .locator('[data-card-inner]')
+    .evaluateAll((frames) => frames.map((frame) => frame.getBoundingClientRect().height));
+  const layerHeight = (await settings.layer(NOTES).boundingBox())?.height ?? 0;
+  expect(Math.max(...frameHeights)).toBeLessThan(layerHeight / NOTES_CONTENTS.length);
   await expect(settings.breadcrumb).toContainText('跟这台设备走');
   expect(imports()).toBe(1);
   await settings.openNext(SYNC);

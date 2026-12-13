@@ -312,11 +312,23 @@
   display: flex;
   flex-direction: column;
 }
-/* 一层里的几份内容（页自己的内容、插进来的节）平分高度，各自竖着滚 */
+/* 往下开的层只有一份内容：照外框画，铺满这一层、它自己滚 */
 .content {
   flex: 1 1 0;
   min-height: 0;
   display: flex;
+}
+/* 一页的第一层按内容长高（需求 0270 一审 S1）：页自己的内容、插进来的节、子页那几行竖着排，整层一起滚 */
+.layer[data-fit='content'] {
+  overflow-y: auto;
+}
+.layer[data-fit='content'] .layerContents,
+.layer[data-fit='content'] .content {
+  flex: none;
+}
+/* 竖着排，卡框横向照旧撑满这一层的宽 */
+.layer[data-fit='content'] .content {
+  flex-direction: column;
 }
 .content + .content {
   border-top: 1px solid var(--oa-wash-2);

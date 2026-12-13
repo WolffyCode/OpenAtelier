@@ -280,3 +280,56 @@ describe('搜索设置（需求 0270）', () => {
     await expect.element(settingsRegion).toBeVisible();
   });
 });
+
+describe('一页的第一层按内容长高（需求 0270 一审 S1）', () => {
+  const TALL_PAGE = 'openatelier.settings/tall';
+  // 页自己的一份加四节，一层放不下
+  const SECTION_NAMES = ['first', 'second', 'third', 'fourth'];
+  const FORM_COUNT = SECTION_NAMES.length + 1;
+
+  function registerTallPage(settings: Awaited<ReturnType<typeof openSettings>>['settings']) {
+    settings.registry.register({
+      id: TALL_PAGE,
+      place: { kind: 'page', group: 'system' },
+      title: '高的页',
+      content: 'openatelier.test/form',
+    });
+    for (const name of SECTION_NAMES) {
+      settings.registry.register({
+        id: `${TALL_PAGE}-${name}`,
+        place: { kind: 'section', page: TALL_PAGE },
+        title: name,
+        content: 'openatelier.test/form',
+      });
+    }
+  }
+
+  test('页自己的内容加四节：竖着排、各按内容长高，整层一起滚、各节不自己滚；节里的视图不看高度也画全了', async () => {
+    const { settings } = await openSettings();
+    registerTallPage(settings);
+    await userEvent.click(settingsNavItem('高的页'));
+    const layer = settingsLayer('高的页');
+    await expect.poll(() => layer.getByText(FORM_ROW).elements().length).toBe(FORM_COUNT);
+    const layerElement = layer.element();
+    expect(layerElement.getAttribute('data-fit')).toBe('content');
+    expect(layerElement.scrollHeight).toBeGreaterThan(layerElement.clientHeight);
+    const panes = [...layerElement.querySelectorAll<HTMLElement>('[data-settings-pane]')];
+    expect(panes.every((pane) => pane.scrollHeight === pane.clientHeight)).toBe(true);
+    const boxes = panes.map((pane) => pane.getBoundingClientRect());
+    const isStacked = boxes.every(
+      (box, index) => index === 0 || box.top >= (boxes[index - 1]?.bottom ?? 0),
+    );
+    expect(isStacked).toBe(true);
+    // 交给节的高是 0：表单不看它，最后一行照样画出来、有高度
+    const lastRows = layer.getByText(FORM_ROW).elements();
+    expect(lastRows.every((row) => row.getBoundingClientRect().height > 0)).toBe(true);
+  });
+
+  test('往下开的层只有一份内容：照外框画、它自己滚', async () => {
+    await openLevels('甲');
+    const fits = [...settingsRegion.element().querySelectorAll('[data-settings-layer]')].map(
+      (layer) => layer.getAttribute('data-fit'),
+    );
+    expect(fits).toEqual(['content', 'frame']);
+  });
+});

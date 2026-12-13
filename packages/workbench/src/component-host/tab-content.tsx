@@ -9,6 +9,7 @@ import {
 } from '@openatelier/sdk';
 import {
   Button,
+  ContentFitContext,
   themeTokens,
   RenderErrorBoundary,
   ShortcutScopeProvider,
@@ -172,7 +173,7 @@ function WaitingNotice(props: { readonly content: WaitingContent }): ReactNode {
 function ReadyView(
   props: ContentSituation & { readonly content: Extract<TabContent, { status: 'ready' }> },
 ): ReactNode {
-  const { content, size, isFocused, isReadOnly } = props;
+  const { content, size, isFocused, isReadOnly, fit = 'frame' } = props;
   const { runtime, platform } = useWorkbench();
   const text = useText(messages);
   const [attempt, setAttempt] = useState(0);
@@ -196,26 +197,29 @@ function ReadyView(
       )}
     >
       {/* 这个页签的组件声明的快捷键：焦点在这张卡里时它们是页签内容那一层（需求 0045） */}
-      <ShortcutScopeProvider
-        scopeKey={content.model.id}
-        owner={content.componentId}
-        layer={CONTENT_LAYER}
-        shortcuts={content.component.shortcuts}
-        model={content.model}
-        onError={reportError}
-      >
-        {createElement(View, {
-          model: content.model,
-          size,
-          isFocused,
-          isActive: true,
-          isReadOnly,
-          theme: themeTokens,
-          platform,
-          // 页签对着的主机（需求 0255）：没记的不给，要主机的组件自己画「关掉重开」
-          ...(content.hostId === undefined ? {} : { hostId: content.hostId }),
-        })}
-      </ShortcutScopeProvider>
+      {/* 照外框画还是按内容长高（需求 0270）：设置零件看它决定撑不撑满、自己滚不滚 */}
+      <ContentFitContext value={fit}>
+        <ShortcutScopeProvider
+          scopeKey={content.model.id}
+          owner={content.componentId}
+          layer={CONTENT_LAYER}
+          shortcuts={content.component.shortcuts}
+          model={content.model}
+          onError={reportError}
+        >
+          {createElement(View, {
+            model: content.model,
+            size,
+            isFocused,
+            isActive: true,
+            isReadOnly,
+            theme: themeTokens,
+            platform,
+            // 页签对着的主机（需求 0255）：没记的不给，要主机的组件自己画「关掉重开」
+            ...(content.hostId === undefined ? {} : { hostId: content.hostId }),
+          })}
+        </ShortcutScopeProvider>
+      </ContentFitContext>
     </RenderErrorBoundary>
   );
 }

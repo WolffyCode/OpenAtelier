@@ -6,6 +6,11 @@
   overflow-y: auto;
   padding-bottom: 16px;
 }
+/* 按内容长高（需求 0270）：设置一页的第一层整块一起滚，一节不自己滚 */
+.pane[data-fit='content'] {
+  flex: none;
+  overflow-y: visible;
+}
 .title {
   display: flex;
   align-items: baseline;

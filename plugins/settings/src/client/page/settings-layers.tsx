@@ -1,6 +1,7 @@
 import { formatMessage, type JsonValue } from '@openatelier/sdk';
 import {
   CardBox,
+  type ContentFit,
   Icon,
   joinClassNames,
   prefersReducedMotion,
@@ -40,8 +41,9 @@ const FOCUSABLE =
 function ContentView(props: {
   readonly content: SettingsContent;
   readonly isShown: boolean;
+  readonly fit: ContentFit;
 }): ReactNode {
-  const { content, isShown } = props;
+  const { content, isShown, fit } = props;
   const { page, facades } = useSettingsRuntime();
   const isOpenNext = useCallback(
     (kind: string, target: JsonValue) => page.isOpenNext(content.contentId, { kind, target }),
@@ -52,11 +54,13 @@ function ContentView(props: {
       <SettingsNextProvider isOpenNext={isOpenNext}>
         <CardBox
           cells={OFF_GRID}
+          fit={fit}
           renderContent={(size) =>
             facades.components.render(content.contentId, {
               size,
               isFocused: isShown,
               isReadOnly: false,
+              fit,
             })
           }
         />
@@ -116,12 +120,16 @@ function LayerView(props: {
   const display = useDisplayText();
   const title = display(useLayerTitle(layer));
   const isWaiting = layer.isWaitingForHost || props.isHostMissing;
+  // 一页的第一层（页自己的内容、插进来的节、子页那几行）按内容长高、整层一起滚；往下开的层只有一份内容，照外框画、它自己滚
+  // （步骤卡那条不动的底栏靠这个）
+  const fit: ContentFit = layer.entryId === undefined ? 'frame' : 'content';
   return (
     <section
       role={GROUP_ROLE}
       aria-label={title}
-      className={styles.layer}
+      className={joinClassNames(styles.layer, subtleScrollbar)}
       data-settings-layer={layer.id}
+      data-fit={fit}
       data-hidden={!isShown}
       inert={!isShown}
       aria-hidden={!isShown}
@@ -137,7 +145,7 @@ function LayerView(props: {
       ) : (
         <div className={styles.layerContents}>
           {layer.contents.map((content) => (
-            <ContentView key={content.contentId} content={content} isShown={isShown} />
+            <ContentView key={content.contentId} content={content} isShown={isShown} fit={fit} />
           ))}
         </div>
       )}

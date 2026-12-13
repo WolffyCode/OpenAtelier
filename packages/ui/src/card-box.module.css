@@ -28,3 +28,8 @@
   overflow: hidden;
   user-select: text;
 }
+/* 按内容长高（需求 0270）：不铺满外面给的地方，外面整块滚 */
+.inner[data-fit='content'],
+.inner[data-fit='content'] > .body {
+  flex: none;
+}

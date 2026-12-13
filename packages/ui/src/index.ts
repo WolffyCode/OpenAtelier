@@ -82,6 +82,7 @@ export { VersionTag } from './version-tag.tsx';
 export { webView, webViewComponentOf, type ContentSize, type ViewProps } from './web-view.ts';
 export { useAvoid } from './shell-services/avoid.ts';
 export { CardBox } from './card-box.tsx';
+export { ContentFitContext, useContentFit, type ContentFit } from './content-fit.ts';
 export {
   componentsContract,
   useHasAnyPlugin,
