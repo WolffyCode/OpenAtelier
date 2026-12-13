@@ -343,6 +343,11 @@
 .content + .content {
   border-top: 1px solid var(--oa-wash-2);
 }
+/* 设置的一层不画卡框：组件宿主套的是卡的框，在这里它的边会变成贴着内容的一条横线（0287 合进去以后看出） */
+.content [data-card-inner] {
+  border: 0;
+  border-radius: 0;
+}
 .layerScroll {
   flex: 1;
   min-height: 0;
@@ -357,29 +362,6 @@
   width: 100%;
   margin: 0 auto;
   padding: 8px 24px 16px;
-}
-/* 页的第一层下面子页那几行（需求 0287）：一组，跟页里的小节一样宽、一样的底 */
-.subpageGroup {
-  flex: none;
-  width: 100%;
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 0 24px 24px;
-}
-.subpageGroup > div {
-  border-radius: 10px;
-  background: var(--oa-wash-1);
-}
-.subpageRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: 8px;
-}
-.subpageRow > span {
-  flex: 1;
 }
 .rowSummary {
   font-style: normal;
