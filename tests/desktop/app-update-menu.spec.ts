@@ -1,12 +1,16 @@
 import { expect, test, type ElectronApplication } from '@playwright/test';
 import { appMenuMessages } from '../../apps/desktop/src/app-menu-text.ts';
 import { menuLocaleOf } from '../../apps/desktop/src/app-menu.ts';
+import { WITHOUT_SCROLLING } from '../e2e/canvas-shell/workbench-page.ts';
 import { DesktopUnderTest } from './desktop-app.ts';
+import { press } from './key-presses.ts';
 
 // 需求 0227：主进程自己建的应用菜单，和页面经 preload 让主进程在访达里显示应用、打开 release 页面。
 // 「回到上一个版本…」要弹系统对话框，自动测试不点它（不在主人屏幕上弹窗）；它的内容由 app-menu.ts 的纯函数出，单测核过。
 const desktop = new DesktopUnderTest();
 const RELEASES_PAGE = 'https://github.com/WolffyCode/OpenAtelier/releases';
+// 拉起 host，机器忙时要十几秒
+const HOST_WAIT = { timeout: 60_000 };
 
 declare global {
   // 用例在主进程里记 shell 被调了什么
@@ -58,8 +62,16 @@ async function recordShellCalls(app: ElectronApplication): Promise<() => Promise
       calls.push(`openExternal:${url}`);
       return Promise.resolve();
     };
-    Object.assign(shell, { showItemInFolder, openExternal });
-    return shell.showItemInFolder === showItemInFolder && shell.openExternal === openExternal;
+    const openPath = (path: string): Promise<string> => {
+      calls.push(`openPath:${path}`);
+      return Promise.resolve('');
+    };
+    Object.assign(shell, { showItemInFolder, openExternal, openPath });
+    return (
+      shell.showItemInFolder === showItemInFolder &&
+      shell.openExternal === openExternal &&
+      shell.openPath === openPath
+    );
   });
   if (!isReplaced) {
     throw new Error('换不掉主进程的 shell，不往下测，免得真打开浏览器和访达');
@@ -130,5 +142,32 @@ test('页面让主进程在访达里显示应用、打开 release 页面：显�
   expect(reveal).toMatch(/^showItemInFolder:.+\.app$/);
   expect(reveal).not.toContain('/etc');
   expect(open).toBe(`openExternal:${RELEASES_PAGE}`);
+  await desktop.quit(app);
+});
+
+test('「主机 › 概览」的「在访达中显示」：主进程打开它拉起 host 时的数据目录本身，页面塞的路径不认（需求 0288，一审 S5）', async () => {
+  const { app, window } = await desktop.launch();
+  const shellCalls = await recordShellCalls(app);
+  await press(app, { keyCode: ',', modifiers: ['meta'] });
+  const settings = window.getByRole('region', { name: '设置' });
+  await settings
+    .getByRole('navigation', { name: '设置的目录' })
+    .getByRole('button')
+    .filter({ has: window.getByText('概览', { exact: true }) })
+    .click(WITHOUT_SCROLLING);
+  // 拉起 host 要等一会儿，按钮跟着本机连上才出
+  await settings
+    .getByRole('button', { name: '在访达中显示' })
+    .click({ ...WITHOUT_SCROLLING, ...HOST_WAIT });
+  await expect.poll(shellCalls).toEqual([`openPath:${desktop.home}`]);
+  // 页面硬塞路径也不认：preload 不往主进程传参数
+  await window.evaluate(() => {
+    const bridge = globalThis.openatelierLocalHost;
+    if (bridge?.revealDataDirectory === undefined) {
+      throw new Error('页面里没有 openatelierLocalHost.revealDataDirectory');
+    }
+    Reflect.apply(bridge.revealDataDirectory, bridge, ['/etc']);
+  });
+  await expect.poll(shellCalls).toEqual([`openPath:${desktop.home}`, `openPath:${desktop.home}`]);
   await desktop.quit(app);
 });
