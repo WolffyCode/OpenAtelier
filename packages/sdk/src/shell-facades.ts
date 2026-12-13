@@ -138,10 +138,22 @@ export type AppUpdateSignal = 'none' | 'info' | 'warning';
 export interface AppUpdateView {
   readonly state: AppUpdateState | undefined;
   readonly signal: AppUpdateSignal;
+  /**
+   * 装发现的、下好的那一版，画布布局会不会清空（需求 0291）：那一版的画布格式号跟这个客户端的不一样就清空。内核算好给，插件拿不到
+   * 格式号；没发现新版时是假。确认那一步照它写「画布布局会清空」。
+   */
+  readonly isCanvasClearedByInstall: boolean;
+  /** 回到上一个版本，画布布局会不会清空：同上；没留上一个版本时是假。 */
+  readonly isCanvasClearedBySwapBack: boolean;
 }
 
-/** 还没连上本机 host：没有状态，不提醒。 */
-export const APP_UPDATE_NOT_CONNECTED: AppUpdateView = { state: undefined, signal: 'none' };
+/** 还没连上本机 host：没有状态，不提醒，没有要换过去的版本。 */
+export const APP_UPDATE_NOT_CONNECTED: AppUpdateView = {
+  state: undefined,
+  signal: 'none',
+  isCanvasClearedByInstall: false,
+  isCanvasClearedBySwapBack: false,
+};
 
 /** 装不了、退不回的原因，给人看的一句话（Mac 客户端主进程照原话给）。 */
 export interface InstallRefusal {
@@ -167,6 +179,10 @@ export interface AppUpdateDesktopActions {
  * 软件更新 `openatelier.shell/client-app-update`（需求 0291）：跟着本机 host 的更新状态和该不该提醒，检查、下载这些转给 host；
  * Mac 客户端主进程做的那几样（{@link AppUpdateDesktopActions}）也经它，浏览器页面里没有（{@link AppUpdateApi.canInstall} 是假）。
  * 侧边栏齿轮上的小点、设置的「关于」读的都是这一份，跟浮岛的更新面板是同一个内核服务。
+ *
+ * 两种失败不一样：门面拒（调用方的种类不在 `allow` 里、要亲手点却不在点击按键里，`PERMISSION_DENIED`）在调用那一下同步抛，跟所有
+ * 页面侧门面一样，是调用方写错了；做不了（没连上本机 host、浏览器页面里没有桌面桥，`UNAVAILABLE`）和 host 回的错，回 Promise
+ * 的方法回失败的 Promise，照常 `.catch` 接，不回 Promise 的（在访达中显示、打开下载页）同步抛。
  */
 export interface AppUpdateApi extends AppUpdateDesktopActions {
   /** 此刻的样子；没变时是同一个对象。 */
@@ -178,7 +194,7 @@ export interface AppUpdateApi extends AppUpdateDesktopActions {
    * @throws {@link RemoteError}：还没连上本机 host（`UNAVAILABLE`）；host 回的错误
    */
   check(isManual: boolean): Promise<void>;
-  /** 下载发现的新版本（host 要求是你亲手点的）。 */
+  /** 下载发现的新版本：要在你亲手点的那一下里调（需求 0245「点了『更新』才下载」）。 */
   download(): Promise<void>;
   cancelDownload(): Promise<void>;
   retry(): Promise<void>;
@@ -187,8 +203,8 @@ export interface AppUpdateApi extends AppUpdateDesktopActions {
   /** 关掉「已经是最新」、不带版本的失败、一次性提示和上次换包的结果。 */
   dismiss(): Promise<void>;
   /**
-   * 这个窗口做不做得了装、退回、在访达中显示、打开下载页：Mac 客户端里是真；浏览器页面里是假，那几样调了抛 `UNAVAILABLE`。
-   * 装、退回只在你亲手点的那一下里放行，不在就抛 `PERMISSION_DENIED`。
+   * 这个窗口做不做得了装、退回、在访达中显示、打开下载页：Mac 客户端里是真；浏览器页面里是假，那几样调了回 `UNAVAILABLE`。
+   * 装、退回只在你亲手点的那一下里放行，不在就同步抛 `PERMISSION_DENIED`。
    */
   canInstall(): boolean;
 }

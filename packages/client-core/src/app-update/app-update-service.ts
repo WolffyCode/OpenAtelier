@@ -1,6 +1,7 @@
 import {
   appUpdateContract,
   RemoteError,
+  willClearCanvas,
   type AppChange,
   type AppUpdateState,
   type HostId,
@@ -16,6 +17,7 @@ import {
   type TopicHandle,
   createChangeNotifier,
 } from '@openatelier/sdk';
+import { WORKBENCH_STORAGE_VERSION } from '../storage/schema.ts';
 
 /**
  * 软件更新在页面这一侧的状态（需求 0227）：跟着本机 host 订阅 `openatelier.shell/app-update` 的 `state` 话题，算浮岛上的「更新」按钮出不出、
@@ -52,6 +54,22 @@ export function appUpdateSignalOf(state: AppUpdateState | undefined): AppUpdateS
   }
   const isInfo = INFO_PHASES.has(state.phase) || state.lastResult !== undefined;
   return isInfo ? 'info' : 'none';
+}
+
+/**
+ * 一份状态在页面上的样子（需求 0227、0291）：该不该提醒，和换到发现的那一版、上一个版本画布会不会清空（照这个客户端的画布
+ * 格式号算，插件拿不到它）。
+ */
+export function appUpdateViewOf(state: AppUpdateState): AppUpdateView {
+  const { release, previous } = state;
+  return {
+    state,
+    signal: appUpdateSignalOf(state),
+    isCanvasClearedByInstall:
+      release !== undefined && willClearCanvas(release.canvasFormat, WORKBENCH_STORAGE_VERSION),
+    isCanvasClearedBySwapBack:
+      previous !== undefined && willClearCanvas(previous.canvasFormat, WORKBENCH_STORAGE_VERSION),
+  };
 }
 
 /** 新版本的更新内容里，只留「现在用的」之后的那几条（设计第 6.3 节）；版本号认不出的当不在这之后。 */
@@ -168,8 +186,7 @@ export class AppUpdateService {
     if (state === this.view.state) {
       return;
     }
-    this.view =
-      state === undefined ? APP_UPDATE_NOT_CONNECTED : { state, signal: appUpdateSignalOf(state) };
+    this.view = state === undefined ? APP_UPDATE_NOT_CONNECTED : appUpdateViewOf(state);
     this.changes.notify();
   }
 }

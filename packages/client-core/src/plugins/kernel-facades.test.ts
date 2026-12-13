@@ -314,6 +314,8 @@ describe('主机门面 openatelier.shell/hosts（需求 0270）', () => {
 const VIEW_WITH_RELEASE: AppUpdateView = {
   state: { phase: 'available', current: '1.0.0-beta' },
   signal: 'info',
+  isCanvasClearedByInstall: false,
+  isCanvasClearedBySwapBack: false,
 };
 
 /** 一份软件更新入口：方法都记下调用；`hasDesktop` 为假时当浏览器页面，没有主进程。 */
@@ -403,10 +405,13 @@ describe('软件更新门面 openatelier.shell/client-app-update（需求 0291�
     expect(desktop.openReleasesPage).toHaveBeenCalledTimes(1);
   });
 
-  test('不是亲手点的那一下：装、退回都拒（PERMISSION_DENIED），桌面桥一下都没被调；内核自己调也一样', () => {
-    const { entry, desktop } = updateEntryOf({ hasDesktop: true });
+  test('不是亲手点的那一下：下载、装、退回都拒（PERMISSION_DENIED），入口一下都没被调；内核自己调也一样', () => {
+    const { entry, service, desktop } = updateEntryOf({ hasDesktop: true });
     for (const caller of [SIDEBAR, undefined]) {
       const update = updateFacadeAs(caller, entry, () => false);
+      expect(() => update.download()).toThrow(
+        expect.objectContaining({ code: 'PERMISSION_DENIED' }),
+      );
       expect(() => update.install('1.0.1-beta')).toThrow(
         expect.objectContaining({ code: 'PERMISSION_DENIED' }),
       );
@@ -417,31 +422,32 @@ describe('软件更新门面 openatelier.shell/client-app-update（需求 0291�
       expect(update.view()).toBe(VIEW_WITH_RELEASE);
       update.revealApp();
     }
+    expect(service.download).not.toHaveBeenCalled();
     expect(desktop.install).not.toHaveBeenCalled();
     expect(desktop.swapBack).not.toHaveBeenCalled();
     expect(desktop.revealApp).toHaveBeenCalledTimes(2);
   });
 
-  test('浏览器页面（没有桌面桥）：装不了，那几样调了回 UNAVAILABLE', () => {
+  test('浏览器页面（没有桌面桥）：装不了，装、退回回失败的 Promise（UNAVAILABLE），在访达中显示、打开下载页同步抛', async () => {
     const { entry } = updateEntryOf({ hasDesktop: false });
     const update = updateFacadeAs(SIDEBAR, entry);
     expect(update.canInstall()).toBe(false);
     expect(update.view()).toBe(VIEW_WITH_RELEASE);
-    expect(() => update.install('1.0.1-beta')).toThrow(
-      expect.objectContaining({ code: 'UNAVAILABLE' }),
-    );
+    await expect(update.install('1.0.1-beta')).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    await expect(update.swapBack()).rejects.toMatchObject({ code: 'UNAVAILABLE' });
     expect(() => update.revealApp()).toThrow(expect.objectContaining({ code: 'UNAVAILABLE' }));
     expect(() => update.openReleasesPage()).toThrow(
       expect.objectContaining({ code: 'UNAVAILABLE' }),
     );
   });
 
-  test('没有入口（只测外壳、没有本机 host）：当没连上，订阅不报错，发操作回 UNAVAILABLE', () => {
+  test('没有入口（只测外壳、没有本机 host）：当没连上，订阅不报错，发操作回失败的 Promise（UNAVAILABLE）', async () => {
     const update = updateFacadeAs(SIDEBAR, undefined);
     expect(update.view()).toBe(APP_UPDATE_NOT_CONNECTED);
     expect(update.canInstall()).toBe(false);
     expect(() => update.subscribe(() => undefined)()).not.toThrow();
-    expect(() => update.check(true)).toThrow(expect.objectContaining({ code: 'UNAVAILABLE' }));
+    await expect(update.check(true)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    await expect(update.download()).rejects.toMatchObject({ code: 'UNAVAILABLE' });
   });
 
   test('只给系统插件：官方插件调被拒', () => {

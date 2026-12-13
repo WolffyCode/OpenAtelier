@@ -1,6 +1,7 @@
 export {
   appUpdateSignalOf,
   AppUpdateService,
+  appUpdateViewOf,
   changesSince,
   type AppUpdateCalls,
   type AppUpdateEntry,

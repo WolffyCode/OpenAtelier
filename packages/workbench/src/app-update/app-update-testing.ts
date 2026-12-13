@@ -1,5 +1,5 @@
 import {
-  appUpdateSignalOf,
+  appUpdateViewOf,
   type AppUpdateCalls,
   type AppUpdateEntry,
 } from '@openatelier/client-core';
@@ -67,7 +67,7 @@ export function createFakeAppUpdate(
     service,
     actions,
     show: (state) => {
-      view = { state, signal: appUpdateSignalOf(state) };
+      view = appUpdateViewOf(state);
       for (const listener of listeners) {
         listener();
       }

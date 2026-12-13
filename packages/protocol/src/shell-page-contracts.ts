@@ -12,6 +12,8 @@ const SAFE = { risk: 'safe' } as const;
 const PRIVILEGED = { risk: 'privileged' } as const;
 // 换掉正在用的软件（装新版、退回上一版）：只在你亲手点的那一下里放行，一行代码悄悄调不动（需求 0291）
 const PRIVILEGED_BY_HAND = { risk: 'privileged', requiresGesture: true } as const;
+// 下载新版：维护者定的「点了『更新』才下载」（需求 0245）。页面客户端经 RPC 调时 host 不核亲手点，所以页面侧门面这一道要核
+const SAFE_BY_HAND = { risk: 'safe', requiresGesture: true } as const;
 const NO_TOPICS = {} as const;
 
 /** 弹层：菜单、确认框、底部提示。 */
@@ -223,7 +225,7 @@ export const shellClientAppUpdateRules = {
     view: READ,
     subscribe: READ,
     check: SAFE,
-    download: SAFE,
+    download: SAFE_BY_HAND,
     cancelDownload: SAFE,
     retry: SAFE,
     skip: SAFE,
