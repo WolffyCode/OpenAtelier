@@ -8,6 +8,7 @@ import {
   z,
   type AppUpdateApi,
   type AppUpdateView,
+  type CancelSignal,
   type Context,
   type DisplayText,
   type InstallRefusal,
@@ -342,12 +343,16 @@ function confirmStateOf(
  */
 export function createAboutConfirmModel(links: AboutConfirmLinks) {
   const { appUpdate, install, back } = links;
-  const report = (refusal: InstallRefusal | undefined): void => {
+  // 被拒的原因记在两层共用的进度里，「关于」最上面写它。等回话的那几秒里你可能换了页：这一层已经撤了（模型被取消）就不退，
+  // 不然退掉的是你此刻那一页的最上一层（0288 一审 M1）
+  const report = (refusal: InstallRefusal | undefined, signal: CancelSignal): void => {
     if (refusal === undefined) {
       return;
     }
     install.set({ kind: 'refused', reason: refusal.reason });
-    back();
+    if (!signal.isCancelled) {
+      back();
+    }
   };
   return defineModel({
     type: ABOUT_CONFIRM_KIND,
@@ -360,16 +365,16 @@ export function createAboutConfirmModel(links: AboutConfirmLinks) {
         commands: {
           reveal: () => undefined,
           // 点下去直接调门面：门面只认 1 秒内亲手点的（0291 一审 R2）
-          go: async () => {
+          go: async (_input, { signal }) => {
             install.set({ kind: 'preparing' });
             try {
               const swap =
                 target.kind === 'install'
                   ? appUpdate.install(target.version)
                   : appUpdate.swapBack();
-              report(await swap);
+              report(await swap, signal);
             } catch (error) {
-              report({ reason: errorTextOf(error) });
+              report({ reason: errorTextOf(error) }, signal);
             }
           },
           cancel: () => back(),

@@ -1,7 +1,7 @@
 // 系统的设置页签（需求 0048、0052、0117、0235；0269 从 apps/web 搬来）：测试页面上的真工作台，装正式的设置插件。「插件」页签的由
 // K11 重写（需求 0251）
 import { PLUGIN_API_LEVELS, RemoteError } from '@openatelier/sdk';
-import { createFakeAppUpdate } from '@openatelier/testkit/page';
+import { asUserGesture, createFakeAppUpdate } from '@openatelier/testkit/page';
 import { act } from 'react';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -103,6 +103,34 @@ describe('系统的设置页签（需求 0048）', () => {
     });
     expect(aboutDotTone()).toBe('warning');
     await expect.element(aboutRow).toHaveTextContent('关于要看一眼');
+  });
+
+  test('点了「重启并安装」等回话时换到别的页，主进程拒了：那一页不动，回「关于」最上面写原因（0288 一审 M1）', async () => {
+    const fake = createFakeAppUpdate();
+    const refusal = Promise.withResolvers<{ reason: string }>();
+    fake.actions.install.mockImplementation(() => refusal.promise);
+    await openSettings({ appUpdate: fake.entry });
+    act(() => {
+      fake.show({ phase: 'ready', current: '1.2.0-release', release: NEW_RELEASE });
+    });
+    await userEvent.click(tabButton('关于'));
+    await userEvent.click(card('关于').getByRole('button', { name: '重启并安装', exact: true }));
+    const confirm = page.getByRole('button', { name: '重启并安装', exact: true });
+    await expect.element(confirm).toBeVisible();
+    await asUserGesture(() => userEvent.click(confirm));
+    await expect.element(page.getByText('正在准备安装…', { exact: true })).toBeVisible();
+
+    await userEvent.click(tabButton('快捷键'));
+    await expect.element(card('快捷键')).toBeVisible();
+    await act(async () => {
+      refusal.resolve({ reason: '另一个窗口在装' });
+      await refusal.promise;
+    });
+    await expect.element(card('快捷键')).toBeVisible();
+    expect(tabButton('快捷键').element().getAttribute('aria-current')).toBe('page');
+
+    await userEvent.click(tabButton('关于'));
+    await expect.element(card('关于').getByText('另一个窗口在装', { exact: false })).toBeVisible();
   });
 
   test('本机构建写完整版本号：三段、通道、提交号（需求 0106）', async () => {
