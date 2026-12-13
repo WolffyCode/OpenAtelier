@@ -1,5 +1,6 @@
 import type { PluginKind, SettingsContribution } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
+import { SettingsRegistry } from './settings-registry.ts';
 import { ownPage, startTestSettings } from './testing.ts';
 
 const GENERAL = 'openatelier.settings/general';
@@ -93,6 +94,7 @@ describe('设置的登记表（需求 0270）', () => {
     const { registry, source } = setUp();
     const listener = vi.fn<() => void>();
     registry.subscribe(listener);
+    expect(registry.get('tester.notes/page')).toBeUndefined();
     source.set([
       plugin('tester.notes', 'personal', [
         contribution('tester.notes/page', { kind: 'page', group: 'system' }),
@@ -116,7 +118,27 @@ describe('设置的登记表（需求 0270）', () => {
     const { registry, source } = setUp();
     const listener = vi.fn<() => void>();
     registry.subscribe(listener);
+    registry.all();
     source.set([]);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  test('建登记表、登记自己的页都不读插件表门面（打包时替身门面读不出），第一次读登记表时才读、不通知', () => {
+    const notes = plugin('tester.notes', 'personal', [
+      contribution('tester.notes/page', { kind: 'page', group: 'components' }),
+    ]);
+    const settingsTabs = vi.fn<() => (typeof notes)[]>(() => [notes]);
+    const registry = new SettingsRegistry({
+      owner: { id: 'openatelier.settings', name: '设置' },
+      source: { settingsTabs, subscribe: () => () => undefined },
+      logError: () => undefined,
+    });
+    registry.register(ownPage(GENERAL));
+    const listener = vi.fn<() => void>();
+    registry.subscribe(listener);
+    expect(settingsTabs).not.toHaveBeenCalled();
+    expect(registry.pages('components').map(({ id }) => id)).toEqual(['tester.notes/page']);
+    expect(registry.get(GENERAL)).toBeDefined();
     expect(listener).not.toHaveBeenCalled();
   });
 

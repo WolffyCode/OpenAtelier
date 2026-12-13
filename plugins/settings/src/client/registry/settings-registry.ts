@@ -79,6 +79,7 @@ export class SettingsRegistry {
   private readonly own = new Map<string, SettingsEntry>();
   private contributed: readonly SettingsEntry[] = [];
   private contributedKey = '';
+  private hasReadContributed = false;
   private entries = new Map<string, SettingsEntry>();
   private readonly changes = createChangeNotifier();
   private readonly badgeChanges = createChangeNotifier();
@@ -95,8 +96,12 @@ export class SettingsRegistry {
     this.ownerName = parts.owner.name;
     this.source = parts.source;
     this.logError = parts.logError;
-    this.source.subscribe(() => this.readContributed());
-    this.readContributed();
+    // 还没人读过登记表就不急着读：第一次读时自然是新的
+    this.source.subscribe(() => {
+      if (this.hasReadContributed && this.readContributed()) {
+        this.notifyChanged();
+      }
+    });
   }
 
   /**
@@ -123,6 +128,7 @@ export class SettingsRegistry {
     this.own.set(own.id, entry);
     this.watchBadge(entry);
     this.rebuild();
+    this.notifyChanged();
     return () => {
       if (this.own.get(own.id) !== entry) {
         return;
@@ -131,6 +137,7 @@ export class SettingsRegistry {
       this.badgeWatchers.get(own.id)?.();
       this.badgeWatchers.delete(own.id);
       this.rebuild();
+      this.notifyChanged();
     };
   }
 
@@ -141,17 +148,18 @@ export class SettingsRegistry {
 
   /** 按 id 找；不在表里是 `undefined`。 */
   get(id: string): SettingsEntry | undefined {
-    return this.entries.get(id);
+    return this.current().get(id);
   }
 
   /** 第几版：登记、撤掉一次加一，界面拿它判断要不要重算。 */
   revision(): number {
+    this.current();
     return this.revisionCount;
   }
 
   /** 表里全部的，设置自己的在前。 */
   all(): readonly SettingsEntry[] {
-    return [...this.entries.values()];
+    return [...this.current().values()];
   }
 
   /** 这一组的页。 */
@@ -173,7 +181,7 @@ export class SettingsRegistry {
 
   /** 页、子页、节在哪一组；不在表里是 `undefined`。 */
   groupOf(id: string): SettingsGroup | undefined {
-    const entry = this.entries.get(id);
+    const entry = this.current().get(id);
     if (entry === undefined) {
       return undefined;
     }
@@ -186,7 +194,7 @@ export class SettingsRegistry {
 
   /** 子页、节所在的那一页（顶上那一级）；页就是它自己。 */
   pageOf(id: string): SettingsEntry | undefined {
-    const entry = this.entries.get(id);
+    const entry = this.current().get(id);
     const parent = entry === undefined ? undefined : parentOf(entry);
     return parent === undefined ? entry : this.pageOf(parent);
   }
@@ -211,7 +219,7 @@ export class SettingsRegistry {
    * 弄崩。
    */
   badgeOf(id: string): SettingsBadge | null {
-    const source = this.entries.get(id)?.badge;
+    const source = this.current().get(id)?.badge;
     if (source === undefined) {
       return null;
     }
@@ -225,7 +233,7 @@ export class SettingsRegistry {
 
   /** 所有角标合起来（齿轮上的小点用）：有红点是 `'alert'`，只有数字是 `'count'`，都没有是 `null`。 */
   systemBadge(): SettingsBadge['kind'] | null {
-    const kinds = [...this.entries.keys()].map((id) => this.badgeOf(id)?.kind);
+    const kinds = [...this.current().keys()].map((id) => this.badgeOf(id)?.kind);
     if (kinds.includes('alert')) {
       return 'alert';
     }
@@ -250,16 +258,29 @@ export class SettingsRegistry {
     }
   }
 
-  // 插件表门面变了（市场变了也会通知）：清单里的条目真变了才重建
-  private readContributed(): void {
+  /**
+   * 打包时 `apply` 在替身 ctx 里跑一遍，门面只能订阅、读不出东西：清单里的条目等第一次有人读登记表时再读。这一次不通知，
+   * 读的人可能正在画（通知了就是在画的时候改别人的状态）；读到的就是全的。
+   */
+  private current(): ReadonlyMap<string, SettingsEntry> {
+    if (!this.hasReadContributed) {
+      this.readContributed();
+    }
+    return this.entries;
+  }
+
+  // 插件表门面变了（市场变了也会通知）：清单里的条目真变了才重建；回重建了没有
+  private readContributed(): boolean {
+    this.hasReadContributed = true;
     const plugins = this.source.settingsTabs();
     const key = JSON.stringify(plugins);
     if (key === this.contributedKey) {
-      return;
+      return false;
     }
     this.contributedKey = key;
     this.contributed = plugins.flatMap((plugin) => this.acceptedEntriesOf(plugin));
     this.rebuild();
+    return true;
   }
 
   private acceptedEntriesOf(plugin: PluginSettingsTabs): SettingsEntry[] {
@@ -293,6 +314,9 @@ export class SettingsRegistry {
     const maxDepth = 2;
     this.entries = new Map([...candidates].filter(([, entry]) => isRooted(entry, maxDepth)));
     this.revisionCount += 1;
+  }
+
+  private notifyChanged(): void {
     this.changes.notify();
     this.badgeChanges.notify();
   }

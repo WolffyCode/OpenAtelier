@@ -2,11 +2,13 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { productManifestSchema } from '@openatelier/protocol';
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -30,6 +32,21 @@ const RELEASE: PluginRelease = {
 /** 记录超时那条要等满 5 秒。 */
 const SLOW_TEST_MS = 60_000;
 const BUILD_TEST_MS = 30_000;
+const REPOSITORY_PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
+
+// 仓库里担界面角色的系统插件（清单写了 uiRole）：页面一起来就起，打不出包整个界面就起不来
+function uiSystemPluginDirectories(): string[] {
+  return readdirSync(REPOSITORY_PLUGINS)
+    .map((name) => join(REPOSITORY_PLUGINS, name))
+    .filter((directory) => {
+      const manifestFile = join(directory, 'plugin.json');
+      if (!existsSync(manifestFile)) {
+        return false;
+      }
+      const manifest: unknown = JSON.parse(readFileSync(manifestFile, 'utf8'));
+      return typeof manifest === 'object' && manifest !== null && 'uiRole' in manifest;
+    });
+}
 
 let root: string;
 
@@ -74,6 +91,15 @@ function withFile(path: string, content: string) {
 }
 
 describe('打插件包（需求 0241）', () => {
+  test.each(uiSystemPluginDirectories())(
+    '仓库里的界面系统插件打得出包：apply 在打包的替身 ctx 里只做登记，不读门面（0270 设置的登记表一建就读插件表门面，打包挂了）：%s',
+    async (directory) => {
+      const result = await packagePlugin(request(directory));
+      expect(result.publish).toBe(true);
+    },
+    BUILD_TEST_MS,
+  );
+
   test('package.json 带 scripts：拒（装依赖时会执行，需求 0247）', async () => {
     const directory = plugin();
     const packageFile = join(directory, 'package.json');
