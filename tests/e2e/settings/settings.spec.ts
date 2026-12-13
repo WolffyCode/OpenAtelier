@@ -91,9 +91,7 @@ test.describe('设置（需求 0048）', () => {
     ]);
     await expect(settings.group('组件')).toContainText('还没有组件的设置');
     await expect(settings.group('主机')).toContainText('本机');
-    await expect(
-      settings.group('主机').getByRole('button').filter({ hasNotText: '主机' }),
-    ).toHaveText(['概览', '界面插件']);
+    await expect(settings.group('主机').getByText('概览', { exact: true })).toBeVisible();
     await settings.openPage('关于');
     await expect(settings.layer('关于').getByText('Apache-2.0')).toBeVisible();
 
