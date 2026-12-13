@@ -12,7 +12,6 @@ import {
   createDemoCard,
   DEMO_CARD,
   DEMO_SERVICE,
-  recordDemoCardPageFiles,
   sendEcho,
   SERVICE_V1,
   SERVICE_V2,
@@ -21,6 +20,7 @@ import {
   withDemoHost,
   withDemoMarket,
 } from './demo-card-page.ts';
+import { recordPageFileImports } from './page-file-imports.ts';
 import { openPluginControl } from './plugin-control.ts';
 const KEPT_TEXT = '更新前写的字';
 // 演示卡模型里只在内存的两样：模型重建了起来的时间会变、计数归零
@@ -38,7 +38,7 @@ test('运行中从市场装上演示卡：不重启，宫格里多了「演示�
     { ...CARD_V1, id: DEMO_CARD },
   ];
   await withDemoMarket({ placed: [], published }, async ({ host, control }) => {
-    const pageFiles = recordDemoCardPageFiles(page);
+    const pageFiles = recordPageFileImports(page, DEMO_CARD);
     await connectHost(page, host);
     const workbench = new WorkbenchPage(page);
     const cardId = await workbench.createBlankCardByRightClick(AT);

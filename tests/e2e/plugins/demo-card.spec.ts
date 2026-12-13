@@ -22,7 +22,7 @@ import {
   AT,
   CARD_V1,
   createDemoCard,
-  recordDemoCardPageFiles,
+  DEMO_CARD,
   sendEcho,
   SERVICE_V1,
   TEST_TIMEOUT_MS,
@@ -30,6 +30,7 @@ import {
   V2,
   withDemoHost,
 } from './demo-card-page.ts';
+import { recordPageFileImports } from './page-file-imports.ts';
 
 const SECOND_WINDOW_TIMEOUT_MS = 30_000;
 const EXTENSION_REJECTED = '往口子里插的一条没登记上';
@@ -78,7 +79,7 @@ test('从宫格建演示卡：建之前代码没跑；发送回声回来、徽�
   page,
 }) => {
   await withDemoHost([SERVICE_V1, CARD_V1], async (host) => {
-    const pageFiles = recordDemoCardPageFiles(page);
+    const pageFiles = recordPageFileImports(page, DEMO_CARD);
     await connectHost(page, host);
     const workbench = new WorkbenchPage(page);
     const cardId = await workbench.createBlankCardByRightClick(AT);
@@ -121,7 +122,7 @@ test('关掉软件再打开（页面和 host 都重起，同一个数据目录�
     await withDemoHost(
       [],
       async (host) => {
-        const pageFiles = recordDemoCardPageFiles(page);
+        const pageFiles = recordPageFileImports(page, DEMO_CARD);
         expect(await connectHost(page, host)).toBe(hostId);
         const input = new WorkbenchPage(page)
           .card(cardId)
@@ -147,14 +148,14 @@ test('两个窗口：前端部分各起一次，演示卡 v2 的后台部分在 
     overlay: combineOverlays(DEMO_CARD_V2, COUNT_HOST_APPLIES),
   };
   await withDemoHost([service, card], async (host) => {
-    const firstFiles = recordDemoCardPageFiles(page);
+    const firstFiles = recordPageFileImports(page, DEMO_CARD);
     await connectHost(page, host);
     const cardId = await createDemoCard(page, '演示卡 v2');
     await sendEcho(page, cardId, '一号窗口');
     // 第二个窗口从存储读画布：先把刚建的卡写下去
     await page.evaluate(() => globalThis.openatelierTest?.storage.flush());
     const second = await page.context().newPage();
-    const secondFiles = recordDemoCardPageFiles(second);
+    const secondFiles = recordPageFileImports(second, DEMO_CARD);
     await connectHost(second, host);
     // 第二个窗口要从头读画布、取前端部分，机器忙时比默认的 5 秒久
     await expect(new WorkbenchPage(second).card(cardId).getByLabel('徽章')).toHaveText('点星', {
