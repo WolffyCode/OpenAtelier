@@ -8,7 +8,6 @@ import {
 import { IconDefs, LocaleProvider } from '@openatelier/ui';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useStore } from 'zustand';
-import { AppUpdateContext, type AppUpdateEntry } from './app-update/app-update-context.ts';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
 import { Island } from './island/island.tsx';
 import { IslandSlotContext } from './island/island-slot.ts';
@@ -40,8 +39,6 @@ export interface WorkbenchProps {
   readonly keyboard: KeyboardSettings;
   /** 用户开始在设置里录键、录完了；在页面之前就截走的键（全屏键）录的时候要放开，不然录不到（需求 0052）。 */
   readonly onRecordingChange?: ((isRecording: boolean) => void) | undefined;
-  /** 浮岛上的软件更新入口（需求 0227）；不给就没有更新按钮。 */
-  readonly appUpdate?: AppUpdateEntry | undefined;
   /** 安全模式页要入口交进来的动作（需求 0267）；不给就不画那一排按钮。 */
   readonly safeMode?: SafeModeActions | undefined;
 }
@@ -92,29 +89,27 @@ export function Workbench(props: WorkbenchProps): ReactNode {
   return (
     <LocaleProvider locale={locale}>
       <WorkbenchProviders runtime={runtime} platform={platform}>
-        <AppUpdateContext value={props.appUpdate}>
-          <SafeModeActionsContext value={props.safeMode}>
-            <IslandSlotContext value={islandSlot}>
-              <WorkbenchShortcuts
-                keyboard={props.keyboard}
-                onRecordingChange={props.onRecordingChange}
-              >
-                <div ref={windowRef} className={styles.window}>
-                  <IconDefs />
-                  <CanvasAndPanels />
-                  <Island className={styles.islandLayer} slotRef={setIslandSlot} />
-                  <WindowLayer layer={SIDEBAR_LAYER} />
-                  <WindowChrome />
-                  <SafeModeLayer />
-                  <PersistenceBanner />
-                  <OverlayLayer />
-                  <OpenFeedback />
-                  <BrowserFallbacks rootRef={windowRef} />
-                </div>
-              </WorkbenchShortcuts>
-            </IslandSlotContext>
-          </SafeModeActionsContext>
-        </AppUpdateContext>
+        <SafeModeActionsContext value={props.safeMode}>
+          <IslandSlotContext value={islandSlot}>
+            <WorkbenchShortcuts
+              keyboard={props.keyboard}
+              onRecordingChange={props.onRecordingChange}
+            >
+              <div ref={windowRef} className={styles.window}>
+                <IconDefs />
+                <CanvasAndPanels />
+                <Island className={styles.islandLayer} slotRef={setIslandSlot} />
+                <WindowLayer layer={SIDEBAR_LAYER} />
+                <WindowChrome />
+                <SafeModeLayer />
+                <PersistenceBanner />
+                <OverlayLayer />
+                <OpenFeedback />
+                <BrowserFallbacks rootRef={windowRef} />
+              </div>
+            </WorkbenchShortcuts>
+          </IslandSlotContext>
+        </SafeModeActionsContext>
       </WorkbenchProviders>
     </LocaleProvider>
   );

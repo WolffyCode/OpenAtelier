@@ -8,3 +8,5 @@ export {
 } from './test-page.ts';
 // 量设置面板躲没躲开浮岛、红绿灯，摆浮岛停的位置（需求 0269：设置的测试从壳子搬进插件）
 export { coveredCornersOf, shellPrefKey, stubDesktopWindow } from '@openatelier/workbench/testing';
+// 软件更新的假入口（需求 0291）：侧边栏、设置的单测经 `startTestPage({ appUpdate })` 交给内核，摆状态、看调了什么
+export { createFakeAppUpdate, type FakeAppUpdate } from '@openatelier/workbench/testing';

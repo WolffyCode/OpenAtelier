@@ -1,5 +1,6 @@
 import {
   CARD_GAP,
+  type AppUpdateEntry,
   type Camera,
   type CanvasHandle,
   type CardState,
@@ -135,8 +136,8 @@ const WORKBENCH_VIEWPORT = {
 };
 
 /** 起一个装好测试便签的运行时。 */
-async function startTestRuntime(): Promise<WorkbenchRuntime> {
-  const runtime = await startWorkbench(testWorkbenchOptions());
+async function startTestRuntime(appUpdate?: AppUpdateEntry): Promise<WorkbenchRuntime> {
+  const runtime = await startWorkbench({ ...testWorkbenchOptions(), appUpdate });
   runtime.components.register(testNote.component);
   runtime.cardTypes.register(testNote.cardType);
   return runtime;
@@ -168,10 +169,14 @@ export async function renderInWorkbench(
  * 这条测试结束时卸掉界面、关掉运行时。
  */
 export async function renderWorkbench(
-  options: TestWorkbenchView & { readonly runtime?: WorkbenchRuntime } = {},
+  options: TestWorkbenchView & {
+    readonly runtime?: WorkbenchRuntime;
+    /** 软件更新入口（需求 0227、0291）；不给就没有更新按钮。给了 `runtime` 时不看它。 */
+    readonly appUpdate?: AppUpdateEntry;
+  } = {},
 ): Promise<Rendered> {
   await page.viewport(WORKBENCH_VIEWPORT.width, WORKBENCH_VIEWPORT.height);
-  const runtime = options.runtime ?? (await startTestRuntime());
+  const runtime = options.runtime ?? (await startTestRuntime(options.appUpdate));
   const rendered = await renderTestWorkbench(runtime, options);
   return { runtime, ...rendered };
 }

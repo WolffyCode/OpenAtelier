@@ -1,11 +1,13 @@
-// 内核页面侧不带 DOM 的门面的接口（需求 0283、0284、0270）：插件表和市场、外观、安全模式页、配置、主机。模型也要用（设置的模型、以后插件的
+// 内核页面侧不带 DOM 的门面的接口（需求 0283、0284、0270、0291）：插件表和市场、外观、安全模式页、配置、主机、软件更新。模型也要用（设置的模型、以后插件的
 // 模型都按不带 DOM 的 core 编），所以接口放 sdk，不放 ui
 import {
   shellAppearanceRules,
+  shellClientAppUpdateRules,
   shellClientConfigRules,
   shellHostsRules,
   shellPluginMarketRules,
   shellSafeModeRules,
+  type AppUpdateState,
   type ConfirmCard,
   type DisplayText,
   type HostId,
@@ -128,3 +130,68 @@ export interface HostsApi {
 
 /** 主机的契约。 */
 export const hostsContract = pageContractOf<HostsApi>(shellHostsRules);
+
+/** 软件更新该不该提醒（需求 0227）：不提醒、主题色小圆点、警告色小圆点。 */
+export type AppUpdateSignal = 'none' | 'info' | 'warning';
+
+/** 页面这一侧看到的软件更新：还没连上本机 host 时 `state` 是 undefined。 */
+export interface AppUpdateView {
+  readonly state: AppUpdateState | undefined;
+  readonly signal: AppUpdateSignal;
+}
+
+/** 还没连上本机 host：没有状态，不提醒。 */
+export const APP_UPDATE_NOT_CONNECTED: AppUpdateView = { state: undefined, signal: 'none' };
+
+/** 装不了、退不回的原因，给人看的一句话（Mac 客户端主进程照原话给）。 */
+export interface InstallRefusal {
+  readonly reason: string;
+}
+
+/**
+ * 只有 Mac 客户端主进程做得了的（需求 0226、0227）：装得了应用就退出，这次调用不再有回音；装不了回原因。页面入口把桌面桥交给内核
+ * 时就是这个形状。
+ */
+export interface AppUpdateDesktopActions {
+  /** 装已下好的这一版。 */
+  install(version: string): Promise<InstallRefusal | undefined>;
+  /** 回到上一个版本。 */
+  swapBack(): Promise<InstallRefusal | undefined>;
+  /** 在访达里显示运行中的应用（没拖进「应用程序」时让人拖）。 */
+  revealApp(): void;
+  /** 在浏览器里打开下载页（写不进「应用程序」、没有上一个版本时去手动下载）。 */
+  openReleasesPage(): void;
+}
+
+/**
+ * 软件更新 `openatelier.shell/client-app-update`（需求 0291）：跟着本机 host 的更新状态和该不该提醒，检查、下载这些转给 host；
+ * Mac 客户端主进程做的那几样（{@link AppUpdateDesktopActions}）也经它，浏览器页面里没有（{@link AppUpdateApi.canInstall} 是假）。
+ * 侧边栏齿轮上的小点、设置的「关于」读的都是这一份，跟浮岛的更新面板是同一个内核服务。
+ */
+export interface AppUpdateApi extends AppUpdateDesktopActions {
+  /** 此刻的样子；没变时是同一个对象。 */
+  view(): AppUpdateView;
+  /** 变了就调 `listener`；返回取消的函数。 */
+  subscribe(listener: () => void): () => void;
+  /**
+   * 查一次。`isManual` 是你点的：结果都写进状态（定时查的只在有新版本时改）。下面几个同样转给本机 host。
+   * @throws {@link RemoteError}：还没连上本机 host（`UNAVAILABLE`）；host 回的错误
+   */
+  check(isManual: boolean): Promise<void>;
+  /** 下载发现的新版本（host 要求是你亲手点的）。 */
+  download(): Promise<void>;
+  cancelDownload(): Promise<void>;
+  retry(): Promise<void>;
+  /** 跳过这一版：以后不再提示它，直到有更新的。 */
+  skip(version: string): Promise<void>;
+  /** 关掉「已经是最新」、不带版本的失败、一次性提示和上次换包的结果。 */
+  dismiss(): Promise<void>;
+  /**
+   * 这个窗口做不做得了装、退回、在访达中显示、打开下载页：Mac 客户端里是真；浏览器页面里是假，那几样调了抛 `UNAVAILABLE`。
+   * 装、退回只在你亲手点的那一下里放行，不在就抛 `PERMISSION_DENIED`。
+   */
+  canInstall(): boolean;
+}
+
+/** 软件更新的契约。 */
+export const clientAppUpdateContract = pageContractOf<AppUpdateApi>(shellClientAppUpdateRules);

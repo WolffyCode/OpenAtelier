@@ -1,8 +1,13 @@
-import { changesSince, WORKBENCH_STORAGE_VERSION } from '@openatelier/client-core';
+import {
+  changesSince,
+  WORKBENCH_STORAGE_VERSION,
+  type AppUpdateEntry,
+} from '@openatelier/client-core';
 import { willClearCanvas, type AppInstallResult, type AppUpdateState } from '@openatelier/protocol';
 import {
   formatMessage,
   relativeTimeOf,
+  type AppUpdateDesktopActions,
   type RelativeTime,
   type WindowEdge,
 } from '@openatelier/sdk';
@@ -16,7 +21,6 @@ import {
   useDismiss,
 } from '@openatelier/ui';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
-import type { AppUpdateActions, AppUpdateEntry } from '../app-update/app-update-context.ts';
 import {
   confirmationLines,
   downloadPercentOf,
@@ -187,7 +191,7 @@ function failedRow(context: RowContext): RowContent {
 /** 位置不对时按是哪一种给按钮：在访达里显示好拖进「应用程序」、去 GitHub 下载；在别的磁盘上只提示。 */
 function blockedActionsOf(
   blockedBy: AppUpdateState['blockedBy'],
-  actions: AppUpdateActions | undefined,
+  actions: AppUpdateDesktopActions | undefined,
   text: UpdateText,
 ): readonly RowAction[] {
   if (actions === undefined) {

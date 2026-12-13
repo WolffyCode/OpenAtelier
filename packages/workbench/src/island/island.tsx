@@ -5,7 +5,7 @@ import {
   type PixelRect,
   type SettingsAnchorReporter,
 } from '@openatelier/sdk';
-import type { AppUpdateSignal } from '@openatelier/client-core';
+import type { AppUpdateSignal } from '@openatelier/sdk';
 import {
   beginPointerDrag,
   type DragHandlers,

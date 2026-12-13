@@ -1,3 +1,4 @@
+import type { AppUpdateCalls, AppUpdateEntry } from '../app-update/app-update-service.ts';
 import type { PluginMarketService } from './plugin-market-service.ts';
 import type { PluginTable } from './plugin-table.ts';
 import {
@@ -8,9 +9,12 @@ import {
 } from '@openatelier/config';
 import { RemoteError, type ConfigChange, type HostId } from '@openatelier/protocol';
 import {
+  APP_UPDATE_NOT_CONNECTED,
   assertConfigAccess,
   PLUGIN_MARKET_NOT_CONNECTED,
   type AppearanceApi,
+  type AppUpdateApi,
+  type AppUpdateDesktopActions,
   type AppearanceService,
   type ConfigStore,
   type HostConnections,
@@ -22,7 +26,7 @@ import {
 import { callerScoped, type CallerScoped, type ShellCaller } from './shell-services.ts';
 import type { z } from 'zod';
 
-// 内核页面侧几个门面的实现（需求 0283、0284）：插件表和市场、外观、配置。都是转给已有的服务，不另存一份状态；工作台挂内核服务、
+// 内核页面侧几个门面的实现（需求 0283、0284、0270、0291）：插件表和市场、外观、配置、主机、软件更新。都是转给已有的服务，不另存一份状态；工作台挂内核服务、
 // testkit 造测试用的门面都用这一份
 
 const NOT_SUBSCRIBED = (): void => undefined;
@@ -174,5 +178,39 @@ export function hostsFacadeOf(
     localId: () => hosts()?.local()?.hostId ?? null,
     state: (hostId) => hosts()?.get(hostId)?.state,
     subscribe: (listener) => hosts()?.subscribe(listener) ?? NOT_SUBSCRIBED,
+  };
+}
+
+/**
+ * 软件更新 `openatelier.shell/client-app-update` 的实现（需求 0291）：转给页面入口交给运行时的那一份入口，浮岛读的也是它。没有
+ * 入口（只测外壳、没有本机 host 的场合）时当没连上；没有桌面桥（浏览器页面）时装、退回这几样做不了。亲手点由门面按契约核。
+ */
+export function appUpdateFacadeOf(entry: AppUpdateEntry | undefined): AppUpdateApi {
+  const service = (): AppUpdateCalls => {
+    if (entry === undefined) {
+      throw new RemoteError({ code: 'UNAVAILABLE', message: '这个页面没有软件更新' });
+    }
+    return entry.service;
+  };
+  const desktop = (): AppUpdateDesktopActions => {
+    if (entry?.actions === undefined) {
+      throw new RemoteError({ code: 'UNAVAILABLE', message: '只能在 Mac 客户端里装、退回' });
+    }
+    return entry.actions;
+  };
+  return {
+    view: () => entry?.service.current() ?? APP_UPDATE_NOT_CONNECTED,
+    subscribe: (listener) => entry?.service.subscribe(listener) ?? NOT_SUBSCRIBED,
+    check: (isManual) => service().check(isManual),
+    download: () => service().download(),
+    cancelDownload: () => service().cancelDownload(),
+    retry: () => service().retry(),
+    skip: (version) => service().skip(version),
+    dismiss: () => service().dismiss(),
+    canInstall: () => entry?.actions !== undefined,
+    install: (version) => desktop().install(version),
+    swapBack: () => desktop().swapBack(),
+    revealApp: () => desktop().revealApp(),
+    openReleasesPage: () => desktop().openReleasesPage(),
   };
 }

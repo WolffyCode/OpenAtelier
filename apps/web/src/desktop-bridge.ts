@@ -7,6 +7,7 @@ import {
   SHELL_SHORTCUT_OWNER,
   shortcutIdOf,
   type AppMenuItem,
+  type InstallRefusal,
   type KeyboardSettings,
   type KeyPress,
   type ReleaseChannel,
@@ -129,7 +130,7 @@ export function parseBackgroundColor(received: unknown): string {
  * 浮岛的更新面板调 `install`、`swapBack`：装不了回原因；装得了应用就退出，这次调用不再有回音。位置不对、没有上一个版本时
  * 调 `revealApp`（在访达里显示运行中的应用）、`openReleasesPage`（浏览器里打开 GitHub 的 release 页面）。
  * 应用菜单点了「检查更新…」，主进程经 `onOpenPanel` 通知页面打开更新面板。
- * 这份文件主进程也编译（没有 DOM），引不了工作台；页面入口把它交给工作台时由类型检查对上工作台的 `AppUpdateActions`。
+ * 页面入口把它交给内核时由类型检查对上 sdk 的 `AppUpdateDesktopActions`。
  */
 export interface AppUpdateBridge {
   install(version: string): Promise<InstallRefusal | undefined>;
@@ -167,11 +168,6 @@ export interface SafeModeBridge {
   /** 整个重开应用：`isSafeMode` 为真是以安全模式重开。 */
   restart(isSafeMode: boolean): void;
   openLogFolder(): void;
-}
-
-/** 装不了、退不回的原因，给人看的一句话。 */
-export interface InstallRefusal {
-  readonly reason: string;
 }
 
 declare global {

@@ -331,14 +331,21 @@ export {
 
 export { clipboardFailureOf, type Clipboard, type ClipboardErrorCode } from './clipboard.ts';
 export {
+  APP_UPDATE_NOT_CONNECTED,
   appearanceContract,
+  clientAppUpdateContract,
   clientConfigContract,
   hostsContract,
   PLUGIN_MARKET_NOT_CONNECTED,
   pluginMarketContract,
   safeModeContract,
   type AppearanceApi,
+  type AppUpdateApi,
+  type AppUpdateDesktopActions,
+  type AppUpdateSignal,
+  type AppUpdateView,
   type HostsApi,
+  type InstallRefusal,
   type PluginMarketApi,
   type SafeModeApi,
   type SafeModeOpenReason,

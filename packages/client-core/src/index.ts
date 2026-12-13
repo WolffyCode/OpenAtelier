@@ -1,10 +1,9 @@
 export {
-  APP_UPDATE_NOT_CONNECTED,
   appUpdateSignalOf,
   AppUpdateService,
   changesSince,
-  type AppUpdateSignal,
-  type AppUpdateView,
+  type AppUpdateCalls,
+  type AppUpdateEntry,
 } from './app-update/app-update-service.ts';
 export {
   AppearanceRuntimeService,
@@ -174,6 +173,7 @@ export type { UiGroupNotice, UiRoleStates } from './plugins/ui-group.ts';
 export { PluginMarketService } from './plugins/plugin-market-service.ts';
 export {
   appearanceFacadeOf,
+  appUpdateFacadeOf,
   clientConfigFacadeOf,
   hostsFacadeOf,
   pluginMarketFacadeOf,
