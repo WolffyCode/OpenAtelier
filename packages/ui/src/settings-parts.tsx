@@ -12,7 +12,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { useContentFit } from './content-fit.ts';
+import { useContentFit, type ContentFit } from './content-fit.ts';
 import { IconButton, joinClassNames } from './controls.tsx';
 import { useText } from './i18n.tsx';
 import { Icon } from './icons.tsx';
@@ -25,7 +25,6 @@ import styles from './settings-parts.module.css';
 
 const PLAIN_BUTTON = 'button';
 const SWITCH_ROLE = 'switch';
-const IMAGE_ROLE = 'img';
 const ALERT_ROLE = 'alert';
 const RADIO_GROUP_ROLE = 'radiogroup';
 const RADIO_ROLE = 'radio';
@@ -37,7 +36,10 @@ const CONFIG_KEY_ICON = 'braces';
 const RESET_ICON = 'undo';
 const DRILL_ICON = 'chevron-right';
 const MENU_GAP = 4;
+const MENU_KEY_SEPARATOR = ',';
 const PANE_SELECTOR = '[data-settings-pane]';
+const CONTENT_FIT: ContentFit = 'content';
+const SCROLLING_OVERFLOWS: ReadonlySet<string> = new Set(['auto', 'scroll']);
 const HALF = 2;
 const ROW_MENU_RESET = 'reset';
 const ROW_MENU_COPY = 'copy-key';
@@ -63,7 +65,10 @@ interface PaneMenu {
 
 interface PaneHost {
   readonly openOwnerId: string | null;
+  /** 下拉框用：同一个再点一次是关掉。 */
   readonly toggle: (menu: PaneMenu) => void;
+  /** 右键用：一律在这次的位置重开，跟浏览器自己的右键菜单一样（0287 一审 S4）。 */
+  readonly open: (menu: PaneMenu) => void;
   /** 拷贝配置项名用；页没给就不出「{ }」和菜单里那一项。 */
   readonly copyText: ((text: string) => void) | undefined;
 }
@@ -99,10 +104,14 @@ export function SettingsPane(props: {
     () => ({
       openOwnerId: menu?.ownerId ?? null,
       toggle: (next) => (menu?.ownerId === next.ownerId ? close() : setMenu(next)),
+      open: setMenu,
       copyText: props.copyText,
     }),
     [menu, close, props.copyText],
   );
+  // 换了开的位置就换一个菜单：同一行再右键，菜单在新位置从头摆
+  const menuAnchor = menu === null ? null : menuAnchorOf(menu);
+  const menuKey = menuAnchor === null ? '' : [menuAnchor.x, menuAnchor.y].join(MENU_KEY_SEPARATOR);
   return (
     <PaneContext value={host}>
       <div
@@ -113,11 +122,12 @@ export function SettingsPane(props: {
       >
         <div className={styles.column}>{props.children}</div>
       </div>
-      {menu === null ? null : (
+      {menu === null || menuAnchor === null ? null : (
         <PopupMenu
+          key={menuKey}
           label={menu.label}
           entries={menu.entries}
-          anchor={menuAnchorOf(menu)}
+          anchor={menuAnchor}
           opener={menu.opener}
           onChoose={(id) => {
             close();
@@ -130,30 +140,47 @@ export function SettingsPane(props: {
   );
 }
 
-// 只滚这一层的内容区：scrollIntoView 会连外面一起滚
-function scrollPaneTo(row: HTMLElement): void {
-  const pane = row.closest(PANE_SELECTOR);
-  if (pane === null) {
-    return;
+/**
+ * 设置一层里真正在滚的那个框（需求 0292）：内容区自己滚就是它；按内容长高时（`useContentFit()` 是 `content`，页的第一层）
+ * 内容区不滚，是外面整层。不在设置的一层里是 `null`。
+ */
+export function settingsScrollerOf(element: Element): HTMLElement | null {
+  const pane = element.closest<HTMLElement>(PANE_SELECTOR);
+  if (pane === null || pane.dataset.fit !== CONTENT_FIT) {
+    return pane;
   }
-  const paneBox = pane.getBoundingClientRect();
-  const rowBox = row.getBoundingClientRect();
-  const offsetInPane = rowBox.top - paneBox.top + pane.scrollTop;
-  pane.scrollTop = offsetInPane - (paneBox.height - rowBox.height) / HALF;
+  for (let parent = pane.parentElement; parent !== null; parent = parent.parentElement) {
+    if (SCROLLING_OVERFLOWS.has(getComputedStyle(parent).overflowY)) {
+      return parent;
+    }
+  }
+  return null;
 }
 
-// 只滚这一层的内容区，挪到刚好整个露出来：在下面就让底边贴着内容区底边，在上面就让顶边贴着顶边
-function scrollPaneToShow(element: HTMLElement): void {
-  const pane = element.closest(PANE_SELECTOR);
-  if (pane === null) {
+// 只滚这一层：scrollIntoView 会连外面一起滚
+function scrollPaneTo(row: HTMLElement): void {
+  const scroller = settingsScrollerOf(row);
+  if (scroller === null) {
     return;
   }
-  const paneBox = pane.getBoundingClientRect();
+  const scrollerBox = scroller.getBoundingClientRect();
+  const rowBox = row.getBoundingClientRect();
+  const offsetInScroller = rowBox.top - scrollerBox.top + scroller.scrollTop;
+  scroller.scrollTop = offsetInScroller - (scrollerBox.height - rowBox.height) / HALF;
+}
+
+// 只滚这一层，挪到刚好整个露出来：在下面就让底边贴着可见区底边，在上面就让顶边贴着顶边
+function scrollPaneToShow(element: HTMLElement): void {
+  const scroller = settingsScrollerOf(element);
+  if (scroller === null) {
+    return;
+  }
+  const scrollerBox = scroller.getBoundingClientRect();
   const box = element.getBoundingClientRect();
-  if (box.bottom > paneBox.bottom) {
-    pane.scrollTop += Math.min(box.bottom - paneBox.bottom, box.top - paneBox.top);
-  } else if (box.top < paneBox.top) {
-    pane.scrollTop -= paneBox.top - box.top;
+  if (box.bottom > scrollerBox.bottom) {
+    scroller.scrollTop += Math.min(box.bottom - scrollerBox.bottom, box.top - scrollerBox.top);
+  } else if (box.top < scrollerBox.top) {
+    scroller.scrollTop -= scrollerBox.top - box.top;
   }
 }
 
@@ -183,11 +210,12 @@ export function useSettingsReveal(
 }
 
 /**
- * 一小节（设置稿第 3.5 节）：小节标题（12 号粗 600 浅灰），下面一组行；`onResetAll` 给了（这一节有改过的）标题右边出
+ * 一小节（设置稿第 3.5 节）：小节标题（12 号粗 600 浅灰，可以不给），下面一组行；`onResetAll` 给了（这一节有改过的）标题右边出
  * 「全部恢复默认」，`aside` 放在它前面；`note` 是这一组底下的一句说明。
  */
 export function SettingsSection(props: {
-  readonly title: string;
+  /** 不给就不画标题那一行（比如页的第一层下面子页那几行）。 */
+  readonly title?: string | undefined;
   readonly aside?: ReactNode;
   readonly onResetAll?: (() => void) | undefined;
   readonly note?: ReactNode;
@@ -196,16 +224,21 @@ export function SettingsSection(props: {
   const titleId = useId();
   const text = useText(settingsPartMessages);
   return (
-    <section className={styles.section} aria-labelledby={titleId}>
-      <header className={styles.sectionHead}>
-        <h3 id={titleId}>{props.title}</h3>
-        {props.aside}
-        {props.onResetAll === undefined ? null : (
-          <button type={PLAIN_BUTTON} className={styles.linkButton} onClick={props.onResetAll}>
-            {text.resetAll}
-          </button>
-        )}
-      </header>
+    <section
+      className={styles.section}
+      aria-labelledby={props.title === undefined ? undefined : titleId}
+    >
+      {props.title === undefined ? null : (
+        <header className={styles.sectionHead}>
+          <h3 id={titleId}>{props.title}</h3>
+          {props.aside}
+          {props.onResetAll === undefined ? null : (
+            <button type={PLAIN_BUTTON} className={styles.linkButton} onClick={props.onResetAll}>
+              {text.resetAll}
+            </button>
+          )}
+        </header>
+      )}
       <div className={styles.sectionRows}>{props.children}</div>
       {props.note === undefined ? null : <p className={styles.sectionNote}>{props.note}</p>}
     </section>
@@ -307,7 +340,7 @@ function useRowMenu(row: {
   return (event) => {
     event.preventDefault();
     const anchor = { x: event.clientX, y: event.clientY };
-    host.toggle({
+    host.open({
       ownerId,
       opener: event.currentTarget,
       label: row.title,
@@ -433,45 +466,6 @@ export function SegmentedControl<Value extends string>(props: {
         </button>
       ))}
     </span>
-  );
-}
-
-/** 一列列表项外面的留白。 */
-export function SettingsList(props: { readonly children: ReactNode }): ReactNode {
-  return <div className={styles.list}>{props.children}</div>;
-}
-
-/** 列表里的一项，点了往右开；`isCurrent` 是右边正开着它。键盘 ↑↓ 走到它就算选中，跟点一下一样。 */
-export function SettingsListItem(props: {
-  readonly title: string;
-  readonly isCurrent: boolean;
-  readonly onSelect: () => void;
-  /** 放在最右边的小标记。 */
-  readonly children?: ReactNode;
-}): ReactNode {
-  return (
-    <button
-      type={PLAIN_BUTTON}
-      className={styles.listItem}
-      aria-current={props.isCurrent}
-      data-select-on-arrow
-      onClick={props.onSelect}
-    >
-      <span className={styles.listItemTitle}>{props.title}</span>
-      {props.children}
-    </button>
-  );
-}
-
-/** 蓝点：这一项用户改过，跟默认不一样；`label` 是悬停提示和给读屏的字。 */
-export function ChangedDot(props: { readonly label: string }): ReactNode {
-  return (
-    <span
-      role={IMAGE_ROLE}
-      aria-label={props.label}
-      title={props.label}
-      className={styles.changedDot}
-    />
   );
 }
 

@@ -8,21 +8,9 @@ import { page, userEvent } from 'vitest/browser';
 import {
   searchBox,
   settingsLayer as card,
-  settingsRegion as settingsPage,
   settingsNavItem as tabButton,
 } from './page/settings-testing.tsx';
-import {
-  editShortcut,
-  expectSettingsTip,
-  isFlashing,
-  openSettings,
-  record,
-  rowText,
-  shortcutRow,
-  startRecording,
-} from './system-tabs-testing.ts';
-
-const OPEN_SETTINGS = '打开设置，再按一次回来';
+import { isFlashing, openSettings, rowText, shortcutKeys } from './system-tabs-testing.ts';
 
 // 「关于」里写的是页面这一侧的级别
 const PAGE_API = PLUGIN_API_LEVELS.page;
@@ -156,32 +144,21 @@ describe('系统的设置页签（需求 0048）', () => {
     expect(rowText('关于', '版本')).toBe('版本现在装着的是哪一版。0.0.0alpha拷贝版本信息');
     expect(rowText('关于', '构建')).toBe('构建这一版是从哪个提交构建的。1a2b3c4d');
   });
+});
 
-  test('外壳的表列出 0198 补的键：重开、关整张卡、切页签、切画布', async () => {
+describe('设置的一层（0287 一审 S5）', () => {
+  test('不画卡框：内容和子页那一组之间没有贴边的横线；子页那几行放在设置零件的一小节里', async () => {
     await openSettings();
-    await userEvent.click(tabButton('快捷键'));
-    await userEvent.click(card('快捷键').getByRole('button', { name: '外壳', exact: true }));
-    await expect.element(shortcutRow('外壳', '重新打开刚关的页签或卡')).toHaveTextContent('⇧⌘T');
-    await expect.element(shortcutRow('外壳', '关掉整张卡')).toHaveTextContent('⇧⌘W');
-    await expect.element(shortcutRow('外壳', '下一个页签')).toHaveTextContent('⌃⇥');
-    await expect.element(shortcutRow('外壳', '上一个页签')).toHaveTextContent('⌃⇧⇥');
-    await expect.element(shortcutRow('外壳', '切到第 1 张画布')).toHaveTextContent('⌘1');
-    await expect.element(shortcutRow('外壳', '切到第 8 张画布')).toHaveTextContent('⌘8');
-    await expect.element(shortcutRow('外壳', '切到最后一张画布')).toHaveTextContent('⌘9');
-  });
-
-  test('按键搜：⌘W、cmd w 都搜到「关页签」（⇧⌘W 的「关掉整张卡」带着 ⌘W，排在后面），↩ 开到外壳的表、那一条露出来（需求 0081）', async () => {
-    await openSettings();
-    await userEvent.fill(searchBox, 'cmd w');
-    const hits = page.getByRole('region', { name: '搜索结果' }).getByRole('button');
-    await expect
-      .poll(() => hits.elements().map((hit) => hit.textContent))
-      .toEqual([expect.stringContaining('关页签'), expect.stringContaining('关掉整张卡')]);
-    await userEvent.fill(searchBox, '⌘W');
-    await expect.element(hits.first()).toMatchTextContent(/^关页签/);
-    await userEvent.keyboard('{Enter}');
-    await expect.element(shortcutRow('外壳', '关页签')).toBeInViewport();
-    await expect.element(shortcutRow('外壳', '关页签')).toHaveTextContent('⌘W');
+    await userEvent.click(tabButton('外观'));
+    const layer = card('外观');
+    await expect.element(layer.getByRole('button', { name: /^字体/ })).toBeVisible();
+    const frames = [...layer.element().querySelectorAll('[data-card-inner]')];
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames.map((frame) => getComputedStyle(frame).borderTopWidth)).toEqual(
+      frames.map(() => '0px'),
+    );
+    const fontRow = layer.getByRole('button', { name: /^字体/ }).element();
+    expect(fontRow.closest('section')).not.toBeNull();
   });
 });
 
@@ -223,25 +200,19 @@ describe('外壳交给 reveal 的入参，严格的 schema 都收（需求 0117�
       .poll(() => isFlashing(card('关于').getByText('许可证', { exact: true }).element()))
       .toBe(true);
 
-    // 搜索：path 走到一处的表，target 是 { owner }，提示是 { row }
+    // 搜索：快捷键只有一层（需求 0292），path 是空的，提示是 { row }
     await userEvent.fill(searchBox, '⌘W');
     await expect
       .element(page.getByRole('region', { name: '搜索结果' }).getByText('快捷键 › 外壳').first())
       .toBeVisible();
     await userEvent.keyboard('{Enter}');
-    await expect.poll(() => isFlashing(shortcutRow('外壳', '关页签').element())).toBe(true);
+    await expect.poll(() => isFlashing(shortcutKeys('关页签').element())).toBe(true);
 
-    // 别的插件经设置入口打开到一处，target 多带了字段：组件宿主按 params 规范化掉，reveal 收到的只有 { owner }
+    // 别的插件经设置入口打开到快捷键，提示多带了字段：照样认出要亮的那一行
     await settings.page.open('openatelier.settings/shortcuts', {
-      path: [
-        {
-          kind: 'openatelier.settings/shortcut-group',
-          target: { owner: 'shell', extra: true },
-        },
-      ],
-      hints: { row: 'shell:closeTab' },
+      hints: { row: 'shell:newTab', extra: true },
     });
-    await expect.poll(() => isFlashing(shortcutRow('外壳', '关页签').element())).toBe(true);
+    await expect.poll(() => isFlashing(shortcutKeys('新页签').element())).toBe(true);
     expect(testPage.errors()).toEqual([]);
   });
 });
@@ -289,74 +260,5 @@ describe('「通用」（需求 0052）', () => {
     await expect
       .element(card('通用').getByRole('button', { name: /^语言/ }))
       .toMatchTextContent('跟随系统');
-  });
-});
-
-describe('改快捷键（需求 0052）', () => {
-  test('加一个键：马上管用，清单上的字、蓝点跟着变；录的时候按什么都不触发原来的事', async () => {
-    await openSettings();
-    const editor = await editShortcut('外壳', OPEN_SETTINGS);
-    // ⌘, 本来是离开设置：录的时候只是录，它已经是这一条的，什么都不变
-    await record(editor, '{Meta>},{/Meta}');
-    await expect.element(editor.getByRole('button', { name: '再加一个键' })).toBeVisible();
-    await record(editor, '{Meta>}j{/Meta}');
-    await expect.element(editor.getByRole('button', { name: '去掉 ⌘J' })).toBeVisible();
-    await expect.element(shortcutRow('外壳', OPEN_SETTINGS)).toMatchTextContent('⌘,⌘J');
-    await expect.element(card('外壳').getByText('改过 · 原来 ⌘,')).toBeVisible();
-    // 回上一层看速查：改过的那一条标了蓝点（需求 0270：一次一层，速查在上一层，整层宽，各处并排）
-    await userEvent.click(page.getByRole('button', { name: '回到「快捷键」（Esc 或 ⌘[）' }));
-    await expect.element(card('快捷键').getByRole('img', { name: '改过' })).toBeVisible();
-
-    await userEvent.keyboard('{Meta>}j{/Meta}');
-    await expect.element(settingsPage).not.toBeInTheDocument();
-    await userEvent.keyboard('{Meta>}j{/Meta}');
-    await expect.element(settingsPage).toBeVisible();
-  });
-
-  test('去掉一个键：按了不管用，按钮提示上的字跟着没了；恢复默认又回来', async () => {
-    await openSettings();
-    const editor = await editShortcut('外壳', OPEN_SETTINGS);
-    await expectSettingsTip('设置 ⌘,');
-    await userEvent.click(editor.getByRole('button', { name: '去掉 ⌘,' }));
-    await expect.element(shortcutRow('外壳', OPEN_SETTINGS)).toMatchTextContent('不用');
-    await expectSettingsTip('设置');
-    await userEvent.keyboard('{Meta>},{/Meta}');
-    await expect.element(settingsPage).toBeVisible();
-    await userEvent.click(editor.getByRole('button', { name: '恢复默认 ⌘,' }));
-    await expectSettingsTip('设置 ⌘,');
-    await expect.element(editor.getByRole('button', { name: /恢复默认/ })).not.toBeInTheDocument();
-  });
-
-  test('同一处有人用：先问；Esc 只收掉这句话，换过来是两条一起改', async () => {
-    await openSettings();
-    const editor = await editShortcut('外壳', '下一张卡');
-    await record(editor, '{Meta>}d{/Meta}');
-    const question = editor.getByRole('alert');
-    await expect.element(question).toMatchTextContent('⌘D 已经是「在右边插一张卡」');
-    await userEvent.keyboard('{Escape}');
-    await expect.element(question).not.toBeInTheDocument();
-    await expect.element(editor).toBeVisible();
-
-    await record(editor, '{Meta>}d{/Meta}');
-    await userEvent.click(question.getByRole('button', { name: '换过来' }));
-    await expect.element(shortcutRow('外壳', '下一张卡')).toMatchTextContent('⌘]⌘D');
-    await expect.element(shortcutRow('外壳', '在右边插一张卡')).toMatchTextContent('不用');
-  });
-
-  test('不能用的说原因；Esc、点别处都是不录了', async () => {
-    const { testPage } = await openSettings();
-    const editor = await editShortcut('外壳', '下一张卡');
-    await record(editor, 'j');
-    await expect.element(editor.getByRole('alert')).toMatchTextContent('要带 ⌘、⌃ 或 ⌥');
-    await record(editor, '{ArrowDown}');
-    await expect
-      .element(editor.getByRole('alert'))
-      .toMatchTextContent('↓ 是列表和输入框自己要用的');
-    await record(editor, '{Escape}');
-    await expect.element(editor.getByRole('button', { name: '再加一个键' })).toBeVisible();
-    await startRecording(editor);
-    await userEvent.click(card('外壳').getByRole('heading', { level: 3 }));
-    await expect.element(editor.getByRole('button', { name: '再加一个键' })).toBeVisible();
-    expect(testPage.config.updates).toEqual([]);
   });
 });

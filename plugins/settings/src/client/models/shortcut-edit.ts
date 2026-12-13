@@ -1,14 +1,13 @@
 import {
   keybindingsConfig,
   keyboardSettingsOf,
-  z,
   type CatalogedShortcut,
   type ConfigChange,
   type Context,
   type KeyboardPlatform,
   type ShortcutCatalog,
 } from '@openatelier/sdk';
-import { saveFailureOf, type SaveFailure } from './saving.ts';
+import { configSaver, type SaveFailure } from './saving.ts';
 import {
   areDefaultKeys,
   checkKey,
@@ -22,9 +21,10 @@ import {
   type ShortcutContext,
 } from './shortcut-rules.ts';
 
-/** 加键加到哪一步：没在加、等用户按、按的不能用、按的在同一处有人用。 */
+/**
+ * 录键录到哪一步：等用户按、按的不让用（蓝框不收，接着录）、按的在同一处有人用（停下来问：取消、换一个键还是拿过来）。
+ */
 export type KeyAttempt =
-  | { readonly kind: 'idle' }
   | { readonly kind: 'listening' }
   | { readonly kind: 'refused'; readonly key: string; readonly reason: RefusalReason }
   | { readonly kind: 'taken'; readonly key: string; readonly holder: CatalogedShortcut };
@@ -38,13 +38,19 @@ interface ShownShortcut {
   readonly overlaps: readonly KeyOverlap[];
 }
 
-/** 表里展开改的那一条显示什么（需求 0052；0081 起在一处的表里展开，不单独开卡）。 */
+/** 正在改的那一条、那一个键（需求 0292：在键帽上原地改）。 */
 export interface ShortcutEditState extends ShownShortcut {
   readonly id: string;
+  /** 换掉第几个键；`null` 是在最后再加一个（点了「＋」，或者原来是「不用」）。 */
+  readonly slot: number | null;
   readonly attempt: KeyAttempt;
-  /** 最近一次没改成的原因；改成了、重新录了是 `null`。 */
-  readonly failure: SaveFailure | null;
 }
+
+/** 录到一个键、拿过来、去掉一个键以后怎么样：存了（或者不用存）、没存成、还要用户看一眼（不让用、有人用着）。 */
+export type EditOutcome =
+  | { readonly kind: 'done' }
+  | { readonly kind: 'failed'; readonly failure: SaveFailure }
+  | { readonly kind: 'asking'; readonly attempt: KeyAttempt };
 
 /** 一条快捷键换成哪几个键。 */
 interface KeysChange {
@@ -52,13 +58,11 @@ interface KeysChange {
   readonly keys: readonly string[];
 }
 
-const IDLE: KeyAttempt = { kind: 'idle' };
 /** 开始等用户按键。 */
 export const LISTENING: KeyAttempt = { kind: 'listening' };
 const NOTHING_SHOWN: ShownShortcut = { located: null, keys: [], isChanged: false, overlaps: [] };
-const noInput = z.object({});
-const keyInput = z.object({ key: z.string() });
-const nothing = z.void();
+const DONE: EditOutcome = { kind: 'done' };
+const SHORTCUTS_TAB_NAME = '快捷键';
 
 /** 这一条现在在清单里的样子、生效的键、跟别处撞上的；别处改了、手改了文件时重算。 */
 export function shownShortcutOf(id: string, context: ShortcutContext): ShownShortcut {
@@ -74,87 +78,34 @@ export function shownShortcutOf(id: string, context: ShortcutContext): ShownShor
   };
 }
 
-/** 展开一条开始改：还没开始录。 */
-export function startEditing(id: string, context: ShortcutContext): ShortcutEditState {
-  return { id, ...shownShortcutOf(id, context), attempt: IDLE, failure: null };
+/** 点了一个键帽（`slot` 是第几个）或「＋」（不给 `slot`）：那里变成蓝框，等用户按。 */
+export function startEditing(
+  id: string,
+  slot: number | undefined,
+  context: ShortcutContext,
+): ShortcutEditState {
+  const shown = shownShortcutOf(id, context);
+  const isExistingKey = slot !== undefined && slot < shown.keys.length;
+  return { id, ...shown, slot: isExistingKey ? slot : null, attempt: LISTENING };
 }
 
-/** 改键的命令：展开、收起，和原来改键卡的那几个；没展开时都不做事。 */
-export const EDIT_COMMANDS = {
-  edit: {
-    input: z.object({ id: z.string() }),
-    output: nothing,
-    describe: '在这一条下面展开改键；已经展开的是它就收起',
-    visibility: 'internal',
-    risk: 'read',
-  },
-  closeEdit: {
-    input: noInput,
-    output: nothing,
-    describe: '收起改键',
-    visibility: 'internal',
-    risk: 'read',
-  },
-  listen: {
-    input: noInput,
-    output: nothing,
-    describe: '开始等用户按下想加的键',
-    visibility: 'internal',
-    risk: 'read',
-  },
-  stop: {
-    input: noInput,
-    output: nothing,
-    describe: '不加了：不再等按键，也不管刚才按的那个',
-    visibility: 'internal',
-    risk: 'read',
-  },
-  tryKey: {
-    input: keyInput,
-    output: nothing,
-    describe: '加上这个键；不能用、同一处有人用时先不加，记下来给用户看',
-    visibility: 'internal',
-    risk: 'privileged',
-  },
-  takeOver: {
-    input: noInput,
-    output: nothing,
-    describe: '把刚才按的、同一处有人用的那个键换过来，那一条就少了它',
-    visibility: 'internal',
-    risk: 'privileged',
-  },
-  removeKey: {
-    input: keyInput,
-    output: nothing,
-    describe: '去掉一个键，去光了就是不用',
-    visibility: 'internal',
-    risk: 'privileged',
-  },
-  reset: {
-    input: noInput,
-    output: nothing,
-    describe: '恢复默认的键',
-    visibility: 'internal',
-    risk: 'privileged',
-  },
-} as const;
-
-/** 正在改的那一条的状态，命令都经它读、改。 */
-export interface EditSelf {
-  getState(): ShortcutEditState;
-  setState(next: ShortcutEditState): void;
+/** 录到的键放进去：换掉第 `slot` 个，或者加在最后。 */
+function keysWith(keys: readonly string[], slot: number | null, key: string): readonly string[] {
+  return slot === null ? [...keys, key] : keys.with(slot, key);
 }
 
-/** 改一条快捷键的那几个命令做的事：查、存、把没改成的原因记给用户看。 */
+/** 改快捷键的那几件事：查、存；结果交回给页模型，由它定这一行接下来显示什么。 */
 export class KeyEditor {
   private readonly ctx: Context;
   private readonly platform: KeyboardPlatform;
   private readonly shortcuts: Pick<ShortcutCatalog, 'list'>;
+  private readonly save: (changes: readonly ConfigChange[]) => Promise<SaveFailure | null>;
 
   constructor(ctx: Context, platform: KeyboardPlatform, shortcuts: Pick<ShortcutCatalog, 'list'>) {
     this.ctx = ctx;
     this.platform = platform;
     this.shortcuts = shortcuts;
+    this.save = configSaver(ctx, keybindingsConfig, SHORTCUTS_TAB_NAME);
   }
 
   /** 现在有哪些快捷键、各是什么键。 */
@@ -165,62 +116,58 @@ export class KeyEditor {
     };
   }
 
-  async tryKey(self: EditSelf, key: string): Promise<void> {
-    const { located, keys } = self.getState();
+  /** 录到一个键：能用就存，已经是它的就算了，不让用、有人用着就先问。 */
+  async tryKey(editing: ShortcutEditState, key: string): Promise<EditOutcome> {
+    const { located, keys, slot } = editing;
     if (located === null) {
-      return;
+      return DONE;
     }
     const check = checkKey({ key, target: located }, this.context());
     if (check.kind === 'refused' || check.kind === 'taken') {
-      self.setState({ ...self.getState(), attempt: { ...check, key } });
-      return;
+      return { kind: 'asking', attempt: { ...check, key } };
     }
-    const isNew = check.kind === 'free';
-    await this.save(self, isNew ? [{ shortcut: located.shortcut, keys: [...keys, key] }] : []);
+    if (check.kind === 'already') {
+      return DONE;
+    }
+    return this.saveKeys([{ shortcut: located.shortcut, keys: keysWith(keys, slot, key) }]);
   }
 
-  async takeOver(self: EditSelf): Promise<void> {
-    const { located, keys, attempt } = self.getState();
+  /** 把同一处有人用着的那个键拿过来：两条一起改，那一条就少了它。 */
+  async takeOver(editing: ShortcutEditState): Promise<EditOutcome> {
+    const { located, keys, slot, attempt } = editing;
     if (located === null || attempt.kind !== 'taken') {
-      return;
+      return DONE;
     }
     const { key, holder } = attempt;
     const holderKeys = keysOf(holder, this.context().keyboard);
-    await this.save(self, [
+    return this.saveKeys([
       { shortcut: holder, keys: holderKeys.filter((each) => each !== key) },
-      { shortcut: located.shortcut, keys: [...keys, key] },
+      { shortcut: located.shortcut, keys: keysWith(keys, slot, key) },
     ]);
   }
 
-  async removeKey(self: EditSelf, key: string): Promise<void> {
-    const { located, keys } = self.getState();
-    if (located !== null) {
-      const kept = keys.filter((each) => each !== key);
-      await this.save(self, [{ shortcut: located.shortcut, keys: kept }]);
+  /** 去掉正在改的那个键，去光了就是「不用」；在加新的时没有要去掉的。 */
+  async removeKey(editing: ShortcutEditState): Promise<EditOutcome> {
+    const { located, keys, slot } = editing;
+    if (located === null || slot === null) {
+      return DONE;
     }
+    const kept = keys.filter((_key, index) => index !== slot);
+    return this.saveKeys([{ shortcut: located.shortcut, keys: kept }]);
   }
 
-  async reset(self: EditSelf): Promise<void> {
-    const { located } = self.getState();
-    if (located !== null) {
-      const defaults = keysOf(located.shortcut, { platform: this.platform, overrides: {} });
-      await this.save(self, [{ shortcut: located.shortcut, keys: defaults }]);
+  /** 这几条恢复成默认的键：一起从配置里去掉，以后默认键变了也跟着变。 */
+  async reset(ids: readonly string[]): Promise<SaveFailure | null> {
+    if (ids.length === 0) {
+      return null;
     }
+    return this.save(ids.map((id) => ({ op: 'remove', path: ['overrides', this.platform, id] })));
   }
 
-  // 一起存，要么都改要么都不改；刚才录的那一步到此为止
-  private async save(self: EditSelf, changes: readonly KeysChange[]): Promise<void> {
-    self.setState({ ...self.getState(), attempt: IDLE, failure: null });
-    if (changes.length === 0) {
-      return;
-    }
-    try {
-      const configChanges = changes.map((change) => this.configChangeOf(change));
-      await this.ctx.config.update(keybindingsConfig, configChanges);
-    } catch (error) {
-      this.ctx.logger('settings').warn('快捷键没改成', error);
-      self.setState({ ...self.getState(), failure: saveFailureOf(error) });
-    }
+  // 一起存，要么都改要么都不改
+  private async saveKeys(changes: readonly KeysChange[]): Promise<EditOutcome> {
+    const failure = await this.save(changes.map((change) => this.configChangeOf(change)));
+    return failure === null ? DONE : { kind: 'failed', failure };
   }
 
   // 跟默认一样就去掉这一项，以后默认键变了也跟着变

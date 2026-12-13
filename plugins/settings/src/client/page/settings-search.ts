@@ -33,7 +33,7 @@ const KEYS_BY_NAME: Readonly<Record<string, string>> = {
 const FUNCTION_KEY_NAME = /^f\d{1,2}$/;
 
 /** 整句是不是一个快捷键（`cmd w`、`shift+cmd+o`，先后不论）：是就写成界面上显示的字，不是就是 `undefined`。 */
-function shortcutInQuery(query: string, platform: KeyboardPlatform): string | undefined {
+export function shortcutInQuery(query: string, platform: KeyboardPlatform): string | undefined {
   const names = query
     .toLowerCase()
     .split(/[\s+]+/)

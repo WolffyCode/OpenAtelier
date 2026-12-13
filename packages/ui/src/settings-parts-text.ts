@@ -8,8 +8,8 @@ export const settingsPartMessages = defineMessages({
     resetAll: '全部恢复默认',
     copyKey: '拷贝配置项名',
     copyKeyHint: '配置项 {key}，点一下拷贝',
-    smaller: '小一号',
-    larger: '大一号',
+    smaller: '减少',
+    larger: '增加',
   },
   en: {
     resetDefault: 'Restore default',
@@ -17,7 +17,7 @@ export const settingsPartMessages = defineMessages({
     resetAll: 'Restore all defaults',
     copyKey: 'Copy setting name',
     copyKeyHint: 'Setting {key}. Click to copy',
-    smaller: 'Smaller',
-    larger: 'Larger',
+    smaller: 'Decrease',
+    larger: 'Increase',
   },
 });

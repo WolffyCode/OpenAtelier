@@ -88,7 +88,7 @@ test('界面字号加一号、往下一层挑代码字体、自定义界面字�
 }) => {
   const { settings, fonts } = await openFonts(page);
   await expect.poll(() => rootToken(page, '--oa-text-base')).toBe('14px');
-  await rowOf(fonts, '界面字号').getByRole('button', { name: '大一号' }).click(WITHOUT_SCROLLING);
+  await rowOf(fonts, '界面字号').getByRole('button', { name: '增加' }).click(WITHOUT_SCROLLING);
   await expect.poll(() => rootToken(page, '--oa-text-base')).toBe('15px');
   await expect(rowOf(fonts, '界面字号')).toContainText('现在小字 11 / 13、正文 15、标题 17');
 

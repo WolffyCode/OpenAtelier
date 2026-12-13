@@ -3,19 +3,19 @@ import { useState, type ReactNode } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
-  ChangedDot,
   SegmentedControl,
   SettingsDrillRow,
-  SettingsListItem,
   SettingsNextProvider,
   SettingsNotice,
   SettingsPane,
   SettingsRow,
   SettingsSection,
   SettingsSelect,
+  settingsScrollerOf,
   Switch,
   useIsOpenNext,
 } from './settings-parts.tsx';
+import { ContentFitContext, type ContentFit } from './content-fit.ts';
 import { renderForTest as render } from './render-testing.tsx';
 
 const TITLE = '通用';
@@ -35,12 +35,11 @@ const DANGER = '出错了';
 const DANGER_TONE = 'danger';
 const VERSION_VALUE = '开发版';
 const TREE = 'agent对话树';
+const KIND = 'openatelier.test/level';
 const LIVE = '边写边匹配';
 const JUMP = '跳过去';
 const PLAIN_BUTTON = 'button';
-const KIND = 'openatelier.test/level';
 const LANGUAGE = '语言';
-const CHANGED = '改过';
 const TROUBLE = '⌘D 已经是「在右边插一张卡」';
 const LANGUAGES = [
   { value: 'system', label: '跟随系统' },
@@ -50,25 +49,32 @@ const LANGUAGES = [
 const CARD_BODY = { position: 'relative', width: 400, height: 300, display: 'flex' } as const;
 const ROW_COUNT = 40;
 const SMALL_PANE = { height: 200, display: 'flex' } as const;
+const SMALL_SCROLLING_LAYER = { height: 200, overflowY: 'auto' } as const;
+const LAYER_ID = 'layer';
+const CONTENT_FIT: ContentFit = 'content';
 const rowNames = Array.from({ length: ROW_COUNT }, (_, index) => `第 ${index} 行`);
 
 /** 很多行的一张卡；点按钮让最后一行露出来，每点一次算一次。 */
-function LongPane(): ReactNode {
+/** 一长串行，点「跳过去」交代露出最后一行；`fit` 是 `content` 时内容区不滚，外面这一层滚（页的第一层，需求 0270）。 */
+function LongPane(props: { readonly fit?: ContentFit }): ReactNode {
   const [revealCount, setRevealCount] = useState(0);
+  const fit = props.fit ?? 'frame';
   return (
-    <div style={SMALL_PANE}>
+    <div style={fit === CONTENT_FIT ? SMALL_SCROLLING_LAYER : SMALL_PANE} data-testid={LAYER_ID}>
       <button type={PLAIN_BUTTON} onClick={() => setRevealCount((count) => count + 1)}>
         {JUMP}
       </button>
-      <SettingsPane>
-        {rowNames.map((name, index) => (
-          <SettingsRow
-            key={name}
-            title={name}
-            revealCount={index === ROW_COUNT - 1 ? revealCount : 0}
-          />
-        ))}
-      </SettingsPane>
+      <ContentFitContext value={fit}>
+        <SettingsPane>
+          {rowNames.map((name, index) => (
+            <SettingsRow
+              key={name}
+              title={name}
+              revealCount={index === ROW_COUNT - 1 ? revealCount : 0}
+            />
+          ))}
+        </SettingsPane>
+      </ContentFitContext>
     </div>
   );
 }
@@ -98,6 +104,11 @@ function LanguageRow(props: { readonly onChange: (value: string) => void }): Rea
 const LANGUAGE_KEY = 'general.language';
 const DEFAULT_TEXT = '跟随系统';
 const COPY_NAME = `配置项 ${LANGUAGE_KEY}，点一下拷贝`;
+// 右键一行的两个位置（相对那一行的左上角）
+const RIGHT_CLICK_NEAR = { x: 20, y: 10 } as const;
+const RIGHT_CLICK_FAR = { x: 70, y: 40 } as const;
+// 菜单框比鼠标点的地方多出它自己的内边距
+const MENU_SLACK = 6;
 
 // 一个颜色令牌在这一页上算出来的颜色
 function colorOfToken(token: string): string {
@@ -165,14 +176,13 @@ function ChangedRow(props: {
   );
 }
 
+// 拿 useIsOpenNext 标当前项的一个按钮
 function OpenedMark(props: { readonly name: string }): ReactNode {
   const isOpenNext = useIsOpenNext();
   return (
-    <SettingsListItem
-      title={props.name}
-      isCurrent={isOpenNext(KIND, { name: props.name })}
-      onSelect={() => undefined}
-    />
+    <button type={PLAIN_BUTTON} aria-current={isOpenNext(KIND, { name: props.name })}>
+      {props.name}
+    </button>
   );
 }
 
@@ -193,6 +203,18 @@ describe('画设置用的零件（需求 0048）', () => {
     await expect.element(page.getByText(VERSION_DETAIL)).toBeVisible();
     await expect.element(page.getByText(VERSION_VALUE)).toBeVisible();
     expect(page.getByRole('heading', { level: 2 }).elements()).toHaveLength(0);
+  });
+
+  test('小节不给标题：不画标题那一行，没有空的 header、h3（0292 一审 S2）', async () => {
+    const container = render(
+      <SettingsPane>
+        <SettingsSection>
+          <SettingsRow title={VERSION} />
+        </SettingsSection>
+      </SettingsPane>,
+    );
+    await expect.element(page.getByText(VERSION, { exact: true })).toBeVisible();
+    expect(container.querySelectorAll('section header, section h3')).toHaveLength(0);
   });
 
   test('开关是 switch，点一下交出相反的值；名字给读屏', async () => {
@@ -230,16 +252,6 @@ describe('画设置用的零件（需求 0048）', () => {
     expect(getComputedStyle(danger).boxShadow).toBe(ringOfToken('--oa-danger'));
   });
 
-  test('列表项：当前项标出来，点了调 onSelect', async () => {
-    const onSelect = vi.fn<(name: string) => void>();
-    render(<SettingsListItem title={TREE} isCurrent onSelect={() => onSelect('列表项')} />);
-    await expect
-      .element(page.getByRole('button', { name: TREE }))
-      .toHaveAttribute('aria-current', 'true');
-    await userEvent.click(page.getByRole('button', { name: TREE }));
-    expect(onSelect.mock.calls.flat()).toEqual(['列表项']);
-  });
-
   test('交代要露出哪一行：滚到那一行、亮一下；同一行再交代一次照样再来', async () => {
     const container = render(<LongPane />);
     const lastName = rowNames.at(-1) ?? '';
@@ -260,6 +272,21 @@ describe('画设置用的零件（需求 0048）', () => {
     pane.scrollTop = 0;
     await userEvent.click(page.getByRole('button', { name: JUMP }));
     await expect.poll(() => pane.scrollTop).toBeGreaterThan(0);
+  });
+
+  test('按内容长高（页的第一层，需求 0292）：内容区不滚，露出一行时滚的是外面整层', async () => {
+    const container = render(<LongPane fit={CONTENT_FIT} />);
+    const layer = container.querySelector(`[data-testid="${LAYER_ID}"]`);
+    const lastRow = page.getByText(rowNames.at(-1) ?? '', { exact: true }).element();
+    if (!(layer instanceof HTMLElement)) {
+      throw new Error('没有外面那一层');
+    }
+    expect(settingsScrollerOf(lastRow)).toBe(layer);
+    await userEvent.click(page.getByRole('button', { name: JUMP }));
+    await expect.poll(() => layer.scrollTop).toBeGreaterThan(0);
+    expect(lastRow.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      layer.getBoundingClientRect().bottom,
+    );
   });
 
   test('一行下面展开一段：占满整行；落在可见区外面就只滚这一层的内容，让它整个露出来', async () => {
@@ -366,6 +393,26 @@ describe('画设置用的零件（需求 0048）', () => {
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 
+  test('右键一行（0287 一审 S4）：菜单开在鼠标那里；同一行再右键，在新位置重开、不是关掉', async () => {
+    render(<ChangedRow onReset={() => undefined} copyText={() => undefined} />);
+    const row = languageRow();
+    if (!(row instanceof HTMLElement)) {
+      throw new Error('没有「语言」那一行');
+    }
+    const menu = page.getByRole('menu', { name: LANGUAGE });
+    const box = row.getBoundingClientRect();
+    // 直接派发右键事件：真的点第二下会先落在开着的菜单外面那一下关掉菜单，这里只看行收到右键以后怎么开
+    for (const offset of [RIGHT_CLICK_NEAR, RIGHT_CLICK_FAR]) {
+      const clientX = box.left + offset.x;
+      const clientY = box.top + offset.y;
+      row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX, clientY }));
+      await expect.element(menu).toBeVisible();
+      const menuBox = menu.element().getBoundingClientRect();
+      expect(Math.abs(menuBox.left - (box.left + offset.x))).toBeLessThanOrEqual(MENU_SLACK);
+      expect(Math.abs(menuBox.top - (box.top + offset.y))).toBeLessThanOrEqual(MENU_SLACK);
+    }
+  });
+
   test('往下一层的一行（需求 0287）：整行是按钮，右边写现在的值；点、↩、空格都往下开', async () => {
     const onOpen = vi.fn<() => void>();
     render(
@@ -440,21 +487,14 @@ describe('画设置用的零件（需求 0048）', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
-  test('提示条是 alert，下面放得了按钮；蓝点有名字', async () => {
+  test('提示条是 alert，下面放得了按钮', async () => {
     render(
-      <>
-        <SettingsNotice text={TROUBLE}>
-          <button type={PLAIN_BUTTON}>{JUMP}</button>
-        </SettingsNotice>
-        <SettingsListItem title={TREE} isCurrent={false} onSelect={() => undefined}>
-          <ChangedDot label={CHANGED} />
-        </SettingsListItem>
-      </>,
+      <SettingsNotice text={TROUBLE}>
+        <button type={PLAIN_BUTTON}>{JUMP}</button>
+      </SettingsNotice>,
     );
     await expect.element(page.getByRole('alert').getByText(TROUBLE)).toBeVisible();
     await expect.element(page.getByRole('alert').getByRole('button')).toBeVisible();
-    const item = page.getByRole('button', { name: new RegExp(`^${TREE}`) });
-    await expect.element(item.getByRole('img', { name: CHANGED })).toBeVisible();
   });
 
   test('useIsOpenNext 问外壳右边开着的是不是它；不在设置里时一律不是', async () => {

@@ -23,12 +23,7 @@ import {
   fontsRowSummaryOf,
 } from './models/fonts.ts';
 import { createGeneralModel, generalSearchItems } from './models/general.ts';
-import {
-  createShortcutGroupModel,
-  SHORTCUT_GROUP_KIND,
-  shortcutOwnersModelOf,
-  shortcutSearchItems,
-} from './models/shortcuts.ts';
+import { shortcutSearchItems, shortcutsModelOf } from './models/shortcuts.ts';
 import { isNeverDirty } from './never-dirty.ts';
 import { pluginsTabOf } from './plugins-tab.ts';
 import type { SettingsPage } from './registry/settings-page.ts';
@@ -41,7 +36,7 @@ import { AppearanceView } from './views/appearance-view.tsx';
 import { FontChoiceView } from './views/font-choice-view.tsx';
 import { FontsView } from './views/fonts-view.tsx';
 import { GeneralView } from './views/general-view.tsx';
-import { ShortcutGroupView, ShortcutOwnersView } from './views/shortcut-views.tsx';
+import { ShortcutsView } from './views/shortcut-views.tsx';
 
 /**
  * 登记各页要的：登记组件、软件的版本和接口级别、键盘按哪个系统认（`ctx.app`），配置（`client-config` 门面：搜索时现读，
@@ -78,43 +73,29 @@ const APPEARANCE_ICON = 'palette';
 const SHORTCUTS_ICON = 'keyboard';
 const FONTS_ICON = 'palette';
 
-/** 「快捷键」页签：登记速查和一处的表两个组件，搜索列全部命令和键（需求 0081）。 */
+/** 「快捷键」页签：只有一层（需求 0292），改键要知道键盘按哪个系统认；搜索列全部命令和键。 */
 function shortcutsTabOf(
   ctx: SystemTabsContext,
   shortcuts: SystemSettingsLinks['shortcuts'],
 ): OwnSettingsEntry {
   const { keyboardPlatform } = ctx.app;
-  const shortcutOwners = defineComponent({
-    model: shortcutOwnersModelOf(shortcuts),
-    views: { web: webView(ShortcutOwnersView) },
+  const shortcutsPage = defineComponent({
+    model: shortcutsModelOf(keyboardPlatform, shortcuts),
+    views: { web: webView(ShortcutsView) },
     tab: {
       title: () => messages.ref('shortcuts'),
       icon: () => SHORTCUTS_ICON,
       isDirty: isNeverDirty,
     },
-    opens: { [SHORTCUT_GROUP_KIND]: { target: 'next' } },
   });
-  // 改键在一处的表里展开，要知道键盘按哪个系统认（需求 0081）
-  const shortcutGroup = defineComponent({
-    model: createShortcutGroupModel(keyboardPlatform, shortcuts),
-    views: { web: webView(ShortcutGroupView) },
-    tab: {
-      title: (state) => state.group?.title ?? state.owner,
-      icon: () => SHORTCUTS_ICON,
-      isDirty: isNeverDirty,
-    },
-    accepts: [SHORTCUT_GROUP_KIND],
-  });
-  ctx.components.register(shortcutOwners);
-  ctx.components.register(shortcutGroup);
-  // 一打开只有速查，点一处再往下开它的表（需求 0081）
+  ctx.components.register(shortcutsPage);
   return {
     id: SETTINGS_PAGES.shortcuts,
     place: { kind: 'page', group: 'system' },
     order: SHORTCUTS_ORDER,
     title: messages.ref('shortcuts'),
     icon: SHORTCUTS_ICON,
-    content: shortcutOwners.id,
+    content: shortcutsPage.id,
     search: () =>
       shortcutSearchItems(shortcuts.list(), keyboardSettingsOf(ctx.config, keyboardPlatform)),
   };

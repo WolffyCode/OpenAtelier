@@ -19,7 +19,7 @@ const FAILURE_BY_CODE: Partial<Record<ErrorCode, SaveFailure>> = {
 };
 
 /** 改配置抛出来的错误，对用户说成哪一种。 */
-export function saveFailureOf(error: unknown): SaveFailure {
+function saveFailureOf(error: unknown): SaveFailure {
   const failure = error instanceof RemoteError ? FAILURE_BY_CODE[error.code] : undefined;
   return failure ?? 'unknown';
 }

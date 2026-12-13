@@ -29,18 +29,16 @@ export {
 export { PopupMenu, type PlaceMenu, type PopupMenuEntry } from './popup-menu.tsx';
 export { subtleScrollbar } from './scrollbar.ts';
 export {
-  ChangedDot,
   KeyCap,
   SegmentedControl,
   SettingsDrillRow,
-  SettingsList,
-  SettingsListItem,
   SettingsNextProvider,
   SettingsNotice,
   SettingsPane,
   SettingsRow,
   SettingsSection,
   SettingsSelect,
+  settingsScrollerOf,
   Switch,
   useIsOpenNext,
   useSettingsReveal,

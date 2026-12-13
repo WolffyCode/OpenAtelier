@@ -12,6 +12,8 @@ export interface CatalogedShortcut {
   readonly isUnbound?: true;
   /** 这条的键要从 Mac 应用菜单的哪一项手里截下来（需求 0281）；不写是不截。 */
   readonly appMenu?: AppMenuItem;
+  /** 整窗面板（设置）盖着时不做事（画布的命令，登记时标的 `isCoverable`）；不写是照样做（需求 0292，查冲突用）。 */
+  readonly isCoverable?: true;
 }
 
 /**

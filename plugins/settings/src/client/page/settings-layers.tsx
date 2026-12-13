@@ -4,8 +4,11 @@ import {
   type ContentFit,
   joinClassNames,
   prefersReducedMotion,
+  ContentFitContext,
   SettingsDrillRow,
   SettingsNextProvider,
+  SettingsPane,
+  SettingsSection,
   subtleScrollbar,
   useDisplayText,
   useText,
@@ -37,6 +40,8 @@ import styles from './settings.module.css';
 const GROUP_ROLE = 'group';
 const STATUS_ROLE = 'status';
 const OFF_GRID = { cols: 0, rows: 0 } as const;
+// 子页那几行跟页的第一层一起按内容长高、整层一起滚
+const FIT_CONTENT: ContentFit = 'content';
 const ENTER_MS = 320;
 const LEAVE_MS = 200;
 const ENTER_FROM_PX = 40;
@@ -121,7 +126,7 @@ function SubpageRow(props: { readonly subpage: SettingsEntry }): ReactNode {
   );
 }
 
-/** 页的第一层下面：它的子页，每个一行，点了往下一层（需求 0287 换成往下一层的一行）。 */
+/** 页的第一层下面：它的子页，每个一行，点了往下一层；用设置零件排成跟页里一样的一栏、一组（需求 0287，0292 收回 ui）。 */
 function SubpageRows(props: { readonly entryId: string }): ReactNode {
   const { registry } = useSettingsRuntime();
   useRegistryRevision();
@@ -130,13 +135,15 @@ function SubpageRows(props: { readonly entryId: string }): ReactNode {
     return null;
   }
   return (
-    <div className={styles.subpageGroup}>
-      <div>
-        {subpages.map((subpage) => (
-          <SubpageRow key={subpage.id} subpage={subpage} />
-        ))}
-      </div>
-    </div>
+    <ContentFitContext value={FIT_CONTENT}>
+      <SettingsPane>
+        <SettingsSection>
+          {subpages.map((subpage) => (
+            <SubpageRow key={subpage.id} subpage={subpage} />
+          ))}
+        </SettingsSection>
+      </SettingsPane>
+    </ContentFitContext>
   );
 }
 

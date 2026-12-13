@@ -11,7 +11,10 @@ import type { ReleaseChannel } from './version.ts';
  * 第 3 级还没发出去，后合进来的都算在这一级里、不再涨：0281 加了 `ctx.prefs`、清单命令的 `layer` 和 `appMenu`、`overlays` 的「盖着」，
  * 删了页面侧 `storage` 服务的 `tabNotice`（0273 加的）；0287 从颜色清单里删了 `project-tint`、`canvas-edge`（旧外壳的颜色，
  * 主题要给的颜色、插件能 `var(--oa-…)` 用的令牌都少了这两个），ui 的设置零件换了一套（删了 `SettingsTitle`、`SettingsPanel(s)`、
- * `SettingsTable*`、`SettingsFontPicker`，加了 `SettingsSection`、`SettingsDrillRow`、`SegmentedControl`、`NumberStepper`）。
+ * `SettingsTable*`、`SettingsFontPicker`，加了 `SettingsSection`、`SettingsDrillRow`、`SegmentedControl`、`NumberStepper`）；
+ * 0292 又删了 ui 的 `ChangedDot`、`SettingsList`、`SettingsListItem`（快捷键页换成一层，没人再用），`SettingsSection` 的标题
+ * 可以不给，ui 加了 `settingsScrollerOf`（设置一层里真正在滚的框），sdk 加了 `shortcutCapsOf`、`heldModifierCapsOf`（键帽一格
+ * 一个键），快捷键清单的 `CatalogedShortcut` 带上 `isCoverable`（查两条键撞不撞）。
  */
 export const PLUGIN_API_LEVELS = {
   host: { level: 2, minLevel: 2 },

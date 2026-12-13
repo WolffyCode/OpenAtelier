@@ -5,7 +5,8 @@ import { appearanceModelOf } from './appearance.ts';
 import { createAboutModel, createInstallTracker } from './about.ts';
 import { createGeneralModel } from './general.ts';
 import { NOTHING_REVEALED, revealCountOf, revealRow } from './revealed-row.ts';
-import { createShortcutGroupModel } from './shortcuts.ts';
+import { shortcutsModelOf } from './shortcuts.ts';
+import { createFontChoiceModel } from './fonts.ts';
 import { stubLinks } from './testing.ts';
 
 describe('要露出来的那一行（需求 0048）', () => {
@@ -26,7 +27,7 @@ describe('要露出来的那一行（需求 0048）', () => {
 });
 
 const APP = { version: '1.2.0-release', api: 1 } as const;
-const MISSING_OWNER = {};
+const MISSING_ITEM = {};
 
 const LINKS = stubLinks();
 
@@ -44,11 +45,12 @@ const REVEALABLE = [
     target: {},
     wrongTargets: [],
   },
+  { name: '快捷键', model: shortcutsModelOf('mac', LINKS.shortcuts), target: {}, wrongTargets: [] },
   {
-    name: '一处的快捷键',
-    model: createShortcutGroupModel('mac', LINKS.shortcuts),
-    target: { owner: 'shell' },
-    wrongTargets: [MISSING_OWNER, { owner: 1 }],
+    name: '挑字体',
+    model: createFontChoiceModel(),
+    target: { item: 'uiFont' },
+    wrongTargets: [MISSING_ITEM, { item: 1 }, { item: '没有这一项' }],
   },
 ] as const;
 
@@ -80,10 +82,10 @@ describe('reveal 的入参（需求 0117）', () => {
   );
 
   test('target 的静态类型就是这张卡的 params：写错了编译不过，不用等到运行时', () => {
-    const groupReveal = createShortcutGroupModel('mac', LINKS.shortcuts).commands.reveal.input;
-    // @ts-expect-error 一处的快捷键的 target 是 { owner: string }
-    const wrongTarget: z.input<typeof groupReveal> = { target: { notOwner: 1 }, hints: null };
-    expect(groupReveal.safeParse(wrongTarget).success).toBe(false);
+    const choiceReveal = createFontChoiceModel().commands.reveal.input;
+    // @ts-expect-error 挑字体的 target 是 { item: 'uiFont' | 'codeFont' }
+    const wrongTarget: z.input<typeof choiceReveal> = { target: { notItem: 1 }, hints: null };
+    expect(choiceReveal.safeParse(wrongTarget).success).toBe(false);
   });
 
   test('不认识的提示收下、不动；认识的 { row } 照旧亮那一行', async () => {

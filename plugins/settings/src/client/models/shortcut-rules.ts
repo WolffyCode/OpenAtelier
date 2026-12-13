@@ -9,6 +9,7 @@ import {
   type KeyboardSettings,
   type ShortcutGroup,
 } from '@openatelier/sdk';
+import { SETTINGS_COMMANDS } from '../page/settings-commands.ts';
 
 /** 清单里的一条，连同它在哪一处。 */
 export interface LocatedShortcut {
@@ -49,8 +50,10 @@ export interface KeyOverlap {
 }
 
 const FULL_SCREEN_ID = shortcutIdOf(SHELL_SHORTCUT_OWNER, 'toggleFullScreen');
-// 只在设置开着时管用，那时没有别的卡，撞不上组件里的键
-const SEARCH_SETTINGS_ID = shortcutIdOf(SHELL_SHORTCUT_OWNER, 'searchSettings');
+// 设置自己的命令（搜索、回上一层）只在设置开着时管用（需求 0292）
+const SETTINGS_ONLY_IDS: ReadonlySet<string> = new Set(
+  Object.values(SETTINGS_COMMANDS).map(({ name }) => shortcutIdOf(SHELL_SHORTCUT_OWNER, name)),
+);
 // 列表、输入框、弹层自己要用的键，不带修饰键时不能拿走
 const CONTROL_KEYS: ReadonlySet<string> = new Set([
   'ArrowUp',
@@ -67,6 +70,24 @@ const CONTROL_KEYS: ReadonlySet<string> = new Set([
 const COMMAND_MODIFIER = /(?:Meta|Ctrl|Alt)\+/;
 const FUNCTION_KEY = /(?:^|\+)F\d+$/;
 
+/** 设置自己的命令：只在设置开着时管用（需求 0292）。 */
+export function isSettingsOnly(shortcut: CatalogedShortcut): boolean {
+  return SETTINGS_ONLY_IDS.has(shortcut.id);
+}
+
+/**
+ * 两条能不能同时生效（需求 0292）：设置自己的命令只在设置开着时管用，设置盖着时不做事的命令（`isCoverable`，画布的）那时
+ * 不管用，这两种用一个键不算撞、改键时也不算被占。设置开着照样管用的（⌘,、全屏、⌘\）照旧算。
+ */
+function canWorkTogether(first: CatalogedShortcut, second: CatalogedShortcut): boolean {
+  return !isApart(first, second) && !isApart(second, first);
+}
+
+// 一条只在设置开着时管用、另一条设置盖着时不做事
+function isApart(one: CatalogedShortcut, other: CatalogedShortcut): boolean {
+  return isSettingsOnly(one) && other.isCoverable === true;
+}
+
 /** 按完整 id 在清单里找一条；声明它的插件卸掉了就没有。 */
 export function findShortcut(
   groups: readonly ShortcutGroup[],
@@ -81,7 +102,11 @@ export function findShortcut(
   return undefined;
 }
 
-function defaultKeysOf(shortcut: CatalogedShortcut, { platform }: KeyboardSettings): string[] {
+/** 声明时给的默认键，按这个系统写全（`Mod` 展开）：恢复默认、「恢复默认：…」的提示都按它。 */
+export function defaultKeysOf(
+  shortcut: CatalogedShortcut,
+  { platform }: KeyboardSettings,
+): string[] {
   return shortcut.keys.map((key) => resolveShortcut(key, platform));
 }
 
@@ -143,8 +168,9 @@ export function checkKey(
   if (reason !== undefined) {
     return { kind: 'refused', reason };
   }
-  const holder = target.group.shortcuts.find((each) =>
-    keysOf(each, context.keyboard).includes(key),
+  const holder = target.group.shortcuts.find(
+    (each) =>
+      keysOf(each, context.keyboard).includes(key) && canWorkTogether(each, target.shortcut),
   );
   return holder === undefined ? { kind: 'free' } : { kind: 'taken', holder };
 }
@@ -153,13 +179,18 @@ function overlapKindOf(
   target: LocatedShortcut,
   other: LocatedShortcut,
 ): KeyOverlap['kind'] | undefined {
+  if (!canWorkTogether(target.shortcut, other.shortcut)) {
+    return undefined;
+  }
   if (target.group.owner === other.group.owner) {
     return 'duplicate';
   }
   const ids = [target.shortcut.id, other.shortcut.id];
   const isShell = target.group.source === 'shell';
   const isOtherShell = other.group.source === 'shell';
-  if (isShell === isOtherShell || ids.includes(SEARCH_SETTINGS_ID)) {
+  // 设置自己的命令管用时没有别的卡，撞不上组件里的键
+  const hasSettingsOnly = [target.shortcut, other.shortcut].some(isSettingsOnly);
+  if (isShell === isOtherShell || hasSettingsOnly) {
     return undefined;
   }
   if (ids.includes(FULL_SCREEN_ID)) {
