@@ -35,7 +35,7 @@
 
 - [ ] **注册时再核一次**：设置建登记表时照同样的规矩核每个插件交来的条目。挂到别的插件名下的页，要求那一页是设置开放的页；被拒的条目不进登记表，记一条错误（同一条只记一次）。单测：第三方往系统组插一节被拒；系统插件挂到没开放的设置页被拒；挂到不存在的页被拒。
 - [ ] **开放的页 id 表**：设置开放 `openatelier.settings/general`、`openatelier.settings/appearance` 两页给系统插件挂，写进 `docs/plugins.md` 设置那一节，标「只加不改」（改名、删页要涨口子的大版本）。
-- [ ] **插件表门面交出清单里的条目**：内核的 `openatelier.shell/plugin-market` 门面 1.0 → 1.1，加只读的 `settingsTabs()`，交出登记着的插件各自的条目、种类、名字；插件表变了照常经 `subscribe` 通知。插件表 `PluginTable` 加 `declaredSettingsTabs()`。
+- [ ] **插件表门面交出清单里的条目**：内核的 `openatelier.shell/plugin-market` 门面加只读的 `settingsTabs()`（原处加，版本不升，见设计「契约版本」），交出登记着的插件各自的条目、种类、名字；插件表变了照常经 `subscribe` 通知。插件表 `PluginTable` 加 `declaredSettingsTabs()`。
 - [ ] **安全模式不出、停用卸载撤掉**：不另开门面，靠 host 推给页面的注册表本来就只含装着、启用、没被安全模式挡住的插件（`packages/host-core/src/plugins/plugin-service.ts` 的 `registry()`，用 `shouldRun` 过滤）。端到端用 `--safe-mode` 起测试 host 验第三方的页不出；停用、卸载以后页撤掉；正看着时退回总览页并提示一句。
 - [ ] **左栏**：「系统」「组件」「主机」三组，组名能点（进总览页）。
   - 「主机」组名下是一行不能点的「本机」，下面是它的页。
@@ -85,7 +85,7 @@
   - 删 `SETTINGS_CARD_WIDTHS`、`SettingsCardWidth`、`SettingsColumnSpec`、`assertSettingsCardWidth`、`defineSettingsTab`、`SettingsTabDefinition`、`SettingsSearchItem`、`SettingsDestination`、`SettingsStep`。只有设置在用，挪进设置插件，原处删。
   - `opens` 的 `{ target: 'next' }` 去掉 `width`。
   - 页面侧插件接口还在第 3 级，没发过，不涨级别。
-- [ ] **设置入口契约 2.0**：`openPlugins`、`openPluginDetail`、`installPlugin` 换成一个 `open(dest)`；风险 `safe`，只开到页面和确认那一步，真装一定要在设置的确认卡上亲手点。工作台的占位按钮、安全模式页、测试替身和要用它的地方一起改到 2.0，不留 1.x 的写法。
+- [ ] **设置入口换成 `open(dest)`**：`openPlugins`、`openPluginDetail`、`installPlugin` 换成一个 `open(dest)`；风险 `safe`，只开到页面和确认那一步，真装一定要在设置的确认卡上亲手点。原处改、版本不升（见设计「契约版本」）；工作台的占位按钮、安全模式页、测试替身和要用它的地方一起改，不留旧方法。
 - [ ] **测试夹具** `tests/fixtures/plugins/test-settings-page`（第三方插件，不进 `plugins/`）：
   - 在「组件」组开一页（跟设备走），挂一个子页，往自己的页里插一节；
   - 在「主机」组开一页，画出拿到的 `hostId`；
@@ -169,7 +169,7 @@ interface SettingsContribution {
 - 正看着的页没了：退回这一组的总览页，经 `notifications` 提示一句「「x」的设置已经撤掉」。
 - 那一页挂着的内容随之撤掉。
 
-### 插件表门面 1.1
+### 插件表门面加 `settingsTabs()`
 
 ```ts
 interface PluginMarketApi {
@@ -184,7 +184,7 @@ interface PluginMarketApi {
 }
 ```
 
-放在插件表门面上：它就是「内核的插件表和市场」，安全模式页和设置共用一份。只加方法，1.0 → 1.1。
+放在插件表门面上：它就是「内核的插件表和市场」，安全模式页和设置共用一份。
 
 ### 一串层
 
@@ -210,7 +210,7 @@ interface SettingsPageState {
 - 往外退（`back`、`backTo(level)`）撤掉退掉的层。退到第一层以外就回到组的总览页。
 - `open(pageId, { path, hints })`：从那一页的第一层照 `path` 一层层开下去，`hints` 交给最后一层的 `reveal`。
 
-### 设置入口 2.0
+### 设置入口 `open(dest)`
 
 ```ts
 type SettingsEntryDestination =
@@ -237,7 +237,11 @@ interface SettingsEntryApi {
 
 - 内核、工作台不能写设置的页 id（同上，不认识具体插件），所以 `dest` 写的是「去哪」：「界面插件」页、某个插件的详情。以后「检查更新…」开到「关于」（0288），在这里加一种 `to`，只加不改。
 - `install: true` 跟原来的 `installPlugin` 一样，在你点的那一下发「装」，确认卡出在设置里，要你亲手点确认；所以 `open` 归 `safe`。
-- 删了方法，契约版本记 2.0。用它的几处（工作台的占位按钮、`withSettingsOrSafeMode` 的调用方、安全模式页、测试替身、`requires` 里写的版本）一起改。页面侧插件接口级别不涨（第 3 级还没发过）。
+- 删了方法，用它的几处（工作台的占位按钮、`withSettingsOrSafeMode` 的调用方、安全模式页、测试替身）一起改。
+
+### 契约版本
+
+上次发版 app-v1.0.0-beta 时页面侧插件接口是第 2 级，还没有 `settings-entry`、`plugin-market` 这些页面侧契约。之后新加的页面侧契约和接口，下次发版前改了一律原处改、不升号（维护者 2026-12-12 定）。所以 `settings-entry` 删方法、`plugin-market` 加方法都不动版本号（还是 1.1、1.0），`requires` 里写的版本也不动；页面侧插件接口级别不涨（第 3 级还没发过）。
 
 ### 设置自己的页
 

@@ -94,7 +94,7 @@ export interface SettingsEntryApi {
   badge(): SettingsEntryBadge;
   subscribeBadge(listener: () => void): () => void;
   /**
-   * 打开设置到某处（2.0，需求 0270），见 {@link SettingsEntryDestination}。
+   * 打开设置到某处（需求 0270），见 {@link SettingsEntryDestination}。
    * @throws {@link RemoteError}（Promise 失败）：带 `install` 时没有插件市场、还没连上本机的后台（`UNAVAILABLE`）；host 回的错
    */
   open(destination: SettingsEntryDestination): Promise<void>;

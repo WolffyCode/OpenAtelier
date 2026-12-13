@@ -64,8 +64,7 @@ export const shellShortcutsRules = {
 /** 设置入口（角色契约）：担设置的系统插件提供；⌘,、齿轮、画布上「去装插件」都经它找设置。 */
 export const shellSettingsEntryRules = {
   name: 'openatelier.shell/settings-entry',
-  // 2.0：openPlugins、openPluginDetail、installPlugin 换成一个 open（需求 0270）
-  version: '2.0',
+  version: '1.1',
   side: 'page',
   role: 'settings',
   title: { 'zh-CN': '设置入口', en: 'Settings entry' },
@@ -144,8 +143,7 @@ export const shellWindowRules = {
  */
 export const shellPluginMarketRules = {
   name: 'openatelier.shell/plugin-market',
-  // 1.1：加 settingsTabs（需求 0270）
-  version: '1.1',
+  version: '1.0',
   side: 'page',
   title: { 'zh-CN': '插件表和市场', en: 'Plugins and marketplace' },
   allow: SYSTEM_ONLY,

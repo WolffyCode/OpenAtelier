@@ -13,7 +13,7 @@
   "clients": ["canvas"],
   "requires": {
     "services": {
-      "openatelier.shell/plugin-market": "1.1",
+      "openatelier.shell/plugin-market": "1.0",
       "openatelier.shell/appearance": "1.0",
       "openatelier.shell/shortcuts": "1.2",
       "openatelier.shell/components": "1.1",
