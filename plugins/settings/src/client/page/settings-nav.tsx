@@ -106,6 +106,9 @@ function ItemBadge(props: { readonly id: string; readonly search: SettingsSearch
       <span className={styles.alertBadge} role={IMAGE_ROLE} aria-label={text.settingsTabAlert} />
     );
   }
+  if (badge === 'info' || badge === 'warning') {
+    return <span className={styles.dotBadge} data-badge-tone={badge} aria-hidden />;
+  }
   return <span className={styles.countBadge}>{badge}</span>;
 }
 

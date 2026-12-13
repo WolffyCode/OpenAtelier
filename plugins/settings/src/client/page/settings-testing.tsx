@@ -314,7 +314,7 @@ export async function renderSettingsWith(
   return { testPage, settings: started };
 }
 
-/** 正式的设置：四个系统页签，登记的组件跟打包时记下来的一样。 */
+/** 正式的设置：系统的页签，登记的组件跟打包时记下来的一样。 */
 export const REAL_SETTINGS: SettingsSetup = {
   systemTabs: systemTabsOf,
   components: [
@@ -322,6 +322,8 @@ export const REAL_SETTINGS: SettingsSetup = {
     'openatelier.settings/appearance',
     'openatelier.settings/shortcut-owners',
     'openatelier.settings/shortcut-group',
+    'openatelier.settings/about',
+    'openatelier.settings/about-confirm',
     'openatelier.settings/plugins-list',
     'openatelier.settings/plugin-detail',
     'openatelier.settings/plugin-step',

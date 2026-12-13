@@ -20,7 +20,7 @@ export function useRegistryRevision(): number {
  * 左栏一项现在的角标：数字是几，红点是 `'alert'`，没有是 `null`。变了就重画（需求 0235）。拆成值再比，信号源每次现做一个新对象
  * 也不会一直重画。
  */
-export function useSettingsBadge(id: string): number | 'alert' | null {
+export function useSettingsBadge(id: string): number | 'alert' | 'info' | 'warning' | null {
   const { registry } = useSettingsRuntime();
   const subscribe = useCallback(
     (listener: () => void) => registry.subscribeBadges(listener),
@@ -30,6 +30,9 @@ export function useSettingsBadge(id: string): number | 'alert' | null {
     const badge = registry.badgeOf(id);
     if (badge === null) {
       return null;
+    }
+    if (badge.kind === 'dot') {
+      return badge.tone;
     }
     return badge.kind === 'alert' ? badge.kind : badge.count;
   });

@@ -2,6 +2,7 @@ import type { z } from '@openatelier/sdk';
 import { createMemoryConfig, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { appearanceModelOf } from './appearance.ts';
+import { createAboutModel, createInstallTracker } from './about.ts';
 import { createGeneralModel } from './general.ts';
 import { NOTHING_REVEALED, revealCountOf, revealRow } from './revealed-row.ts';
 import { createShortcutGroupModel } from './shortcuts.ts';
@@ -29,10 +30,20 @@ const MISSING_OWNER = {};
 
 const LINKS = stubLinks();
 
-/** 四个能被打开到的模型：`target` 是外壳交来的这张卡的 params，`wrongTargets` 是少了字段、类型不对的。 */
+/** 能被打开到的模型：`target` 是外壳交来的这张卡的 params，`wrongTargets` 是少了字段、类型不对的。 */
 const REVEALABLE = [
-  { name: '通用', model: createGeneralModel(APP), target: {}, wrongTargets: [] },
+  { name: '通用', model: createGeneralModel(), target: {}, wrongTargets: [] },
   { name: '外观', model: appearanceModelOf(LINKS.appearance), target: {}, wrongTargets: [] },
+  {
+    name: '关于',
+    model: createAboutModel({
+      app: APP,
+      appUpdate: LINKS.appUpdate,
+      install: createInstallTracker(),
+    }),
+    target: {},
+    wrongTargets: [],
+  },
   {
     name: '一处的快捷键',
     model: createShortcutGroupModel('mac', LINKS.shortcuts),
@@ -76,11 +87,7 @@ describe('reveal 的入参（需求 0117）', () => {
   });
 
   test('不认识的提示收下、不动；认识的 { row } 照旧亮那一行', async () => {
-    const model = await createTestModel(
-      createGeneralModel(APP),
-      {},
-      { config: createMemoryConfig() },
-    );
+    const model = await createTestModel(createGeneralModel(), {}, { config: createMemoryConfig() });
     await model.dispatch('reveal', { target: {}, hints: { line: 3 } });
     expect(model.getState().revealed).toEqual(NOTHING_REVEALED);
     await model.dispatch('reveal', { target: {}, hints: { row: 'license' } });

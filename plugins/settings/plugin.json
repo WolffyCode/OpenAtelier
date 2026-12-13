@@ -22,7 +22,8 @@
       "openatelier.shell/window": "1.0",
       "openatelier.shell/notifications": "1.0",
       "openatelier.shell/client-config": "1.0",
-      "openatelier.shell/hosts": "1.0"
+      "openatelier.shell/hosts": "1.0",
+      "openatelier.shell/client-app-update": "1.0"
     }
   },
   "provides": {

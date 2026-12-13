@@ -211,6 +211,16 @@
   border-radius: 50%;
   background: var(--oa-danger);
 }
+/* 「关于」后面的点（需求 0288）：蓝是有新版本，黄是要看一眼 */
+.dotBadge {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--oa-info);
+}
+.dotBadge[data-badge-tone='warning'] {
+  background: var(--oa-warning);
+}
 
 /* 右边：目录条 54 高、不跟内容滚；下面一次一层 */
 .main {

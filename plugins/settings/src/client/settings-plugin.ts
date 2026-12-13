@@ -1,6 +1,7 @@
 import {
   appearanceContract,
   avoidContract,
+  clientAppUpdateContract,
   clientConfigContract,
   hostsContract,
   notificationsContract,
@@ -65,6 +66,11 @@ export function startSettings(
     pluginMarket: facades.pluginMarket,
     appearance: ctx.services.use(appearanceContract),
     shortcuts: facades.shortcuts,
+    appUpdate: ctx.services.use(clientAppUpdateContract),
+    // 设置页在下面才建；只在确认那一层里点了才调
+    back: () => {
+      page.back();
+    },
   };
   const config = ctx.services.use(clientConfigContract);
   const logError = (message: string, error: unknown): void =>

@@ -25,29 +25,34 @@ const OPEN_SETTINGS = '打开设置，再按一次回来';
 // 「关于」里写的是页面这一侧的级别
 const PAGE_API = PLUGIN_API_LEVELS.page;
 // 左栏：三组的组名和各自的页（需求 0270）
-const SETTINGS_TREE = ['系统', '通用', '外观', '快捷键', '组件', '主机', '界面插件'];
+const SETTINGS_TREE = ['系统', '通用', '外观', '快捷键', '关于', '组件', '主机', '界面插件'];
 
 describe('系统的设置页签（需求 0048）', () => {
-  test('左栏三组：系统「通用」「外观」「快捷键」，组件空着，主机「界面插件」；「通用」的「关于」写着版本、接口级别和许可证', async () => {
+  test('左栏三组：系统「通用」「外观」「快捷键」「关于」，组件空着，主机「界面插件」；「关于」写着版本、接口级别和许可证（需求 0288 从「通用」挪过来）', async () => {
     await openSettings({ appVersion: '1.2.0-release' });
     const nav = page.getByRole('navigation', { name: '设置的目录' });
     const tabs = nav.getByRole('button').elements();
     expect(tabs.map((tab) => tab.textContent)).toEqual(SETTINGS_TREE);
     await expect.element(nav.getByText('还没有组件的设置', { exact: false })).toBeVisible();
-    await expect.element(card('通用').getByText('版本')).toBeVisible();
-    expect(rowText('通用', '版本')).toBe('版本现在装着的是哪一版。1.2.0release');
-    expect(rowText('通用', '插件接口')).toBe(
+    expect(card('通用').getByText('版本', { exact: true }).elements()).toHaveLength(0);
+    await userEvent.click(tabButton('关于'));
+    await expect.element(card('关于').getByText('版本', { exact: true })).toBeVisible();
+    expect(rowText('关于', '版本')).toBe('版本现在装着的是哪一版。1.2.0release拷贝版本信息');
+    expect(rowText('关于', '插件接口')).toBe(
       `插件接口软件认第几级的插件接口。第 ${String(PAGE_API.level)} 级，还认第 ${String(PAGE_API.minLevel)} 级起的插件`,
     );
-    expect(card('通用').getByText('构建', { exact: true }).elements()).toHaveLength(0);
-    expect(rowText('通用', '许可证')).toBe('许可证开源，可以自由使用、修改和分发。Apache-2.0');
+    expect(card('关于').getByText('构建', { exact: true }).elements()).toHaveLength(0);
+    expect(rowText('关于', '许可证')).toBe('许可证开源，可以自由使用、修改和分发。Apache-2.0');
+    await userEvent.click(tabButton('通用'));
     expect(rowText('通用', '语言')).toContain('general.language');
   });
 
   test('本机构建写完整版本号：三段、通道、提交号（需求 0106）', async () => {
     await openSettings({ appVersion: '0.0.0-alpha+1a2b3c4d' });
-    expect(rowText('通用', '版本')).toBe('版本现在装着的是哪一版。0.0.0alpha');
-    expect(rowText('通用', '构建')).toBe('构建这一版是从哪个提交构建的。1a2b3c4d');
+    await userEvent.click(tabButton('关于'));
+    await expect.element(card('关于').getByText('版本', { exact: true })).toBeVisible();
+    expect(rowText('关于', '版本')).toBe('版本现在装着的是哪一版。0.0.0alpha拷贝版本信息');
+    expect(rowText('关于', '构建')).toBe('构建这一版是从哪个提交构建的。1a2b3c4d');
   });
 
   test('外壳的表列出 0198 补的键：重开、关整张卡、切页签、切画布', async () => {
@@ -92,6 +97,7 @@ describe('一个插件都没有（需求 0235）', () => {
       ['通用', '通用'],
       ['外观', '外观'],
       ['快捷键', '快捷键'],
+      ['关于', '关于'],
     ] as const;
     for (const [tab, firstCard] of firstCards) {
       await userEvent.click(tabButton(tab));
@@ -111,7 +117,7 @@ describe('外壳交给 reveal 的入参，严格的 schema 都收（需求 0117�
       .toBeVisible();
     await userEvent.keyboard('{Enter}');
     await expect
-      .poll(() => isFlashing(card('通用').getByText('许可证', { exact: true }).element()))
+      .poll(() => isFlashing(card('关于').getByText('许可证', { exact: true }).element()))
       .toBe(true);
 
     // 搜索：path 走到一处的表，target 是 { owner }，提示是 { row }

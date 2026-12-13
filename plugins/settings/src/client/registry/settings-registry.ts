@@ -232,7 +232,8 @@ export class SettingsRegistry {
   }
 
   /** 所有角标合起来（齿轮上的小点用）：有红点是 `'alert'`，只有数字是 `'count'`，都没有是 `null`。 */
-  systemBadge(): SettingsBadge['kind'] | null {
+  // 「关于」的点不算进齿轮：齿轮上软件更新的点由侧边栏读软件更新门面（0275）
+  systemBadge(): 'count' | 'alert' | null {
     const kinds = [...this.current().keys()].map((id) => this.badgeOf(id)?.kind);
     if (kinds.includes('alert')) {
       return 'alert';

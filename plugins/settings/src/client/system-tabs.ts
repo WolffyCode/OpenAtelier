@@ -3,12 +3,14 @@ import {
   defineComponent,
   keyboardSettingsOf,
   type AppearanceApi,
+  type AppUpdateApi,
   type ConfigStore,
   type PagePluginContext,
   type PluginMarketApi,
   type ShortcutCatalog,
 } from '@openatelier/sdk';
 import { webView } from '@openatelier/ui';
+import { aboutTabOf } from './about-tab.ts';
 import { messages } from './messages.ts';
 import { appearanceModelOf } from './models/appearance.ts';
 import { appearanceSearchItems } from './models/appearance-search.ts';
@@ -38,6 +40,10 @@ export interface SystemSettingsLinks {
   readonly pluginMarket: PluginMarketApi;
   readonly appearance: AppearanceApi;
   readonly shortcuts: Pick<ShortcutCatalog, 'list' | 'subscribe'>;
+  /** 软件更新（需求 0288，「关于」用）。 */
+  readonly appUpdate: AppUpdateApi;
+  /** 设置自己的「回上一层」：「关于」的确认那一层取消、被拒时用。 */
+  readonly back: () => void;
 }
 // 系统组的页、页里的节之间留空，画布、侧边栏以后插进来不用挪别人（需求 0270）
 const GENERAL_ORDER = 10;
@@ -93,12 +99,11 @@ function shortcutsTabOf(
   };
 }
 
-/** 登记设置自己的页用的组件，返回要交给登记表的页和节：「通用」「外观」「快捷键」「界面插件」，「通用」「外观」各一节。 */
+/** 登记设置自己的页用的组件，返回要交给登记表的页和节：「通用」「外观」「快捷键」「关于」「界面插件」，「通用」「外观」各一节。 */
 export function systemTabsOf(
   ctx: SystemTabsContext,
   links: SystemSettingsLinks,
 ): readonly OwnSettingsEntry[] {
-  const { version, pluginApi } = ctx.app;
   const appearance = defineComponent({
     model: appearanceModelOf(links.appearance),
     views: { web: webView(AppearanceView) },
@@ -110,7 +115,7 @@ export function systemTabsOf(
   });
 
   const general = defineComponent({
-    model: createGeneralModel({ version, api: pluginApi.level }),
+    model: createGeneralModel(),
     views: { web: webView(GeneralView) },
     tab: { title: () => messages.ref('general'), icon: () => GENERAL_ICON, isDirty: isNeverDirty },
   });
@@ -130,7 +135,7 @@ export function systemTabsOf(
       order: OWN_SECTION_ORDER,
       title: messages.ref('general'),
       content: general.id,
-      search: () => generalSearchItems(version),
+      search: () => generalSearchItems(),
     },
     {
       id: SETTINGS_PAGES.appearance,
@@ -148,6 +153,7 @@ export function systemTabsOf(
       search: () => appearanceSearchItems(ctx.config.get(appearanceConfig), links.appearance),
     },
     shortcutsTabOf(ctx, links.shortcuts),
+    aboutTabOf(ctx, links),
     pluginsTabOf(ctx, links.pluginMarket),
   ];
 }
