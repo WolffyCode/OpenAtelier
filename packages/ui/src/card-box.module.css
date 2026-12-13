@@ -28,8 +28,10 @@
   overflow: hidden;
   user-select: text;
 }
-/* 按内容长高（需求 0270）：不铺满外面给的地方，外面整块滚 */
+/* 按内容长高（需求 0270）：不铺满外面给的地方，外面整块滚。裁边用 clip 不用 hidden：hidden 会让它变成滚动框，
+   里面 position: sticky 的东西就钉在它身上、钉不到外面滚的那一层（复审 M2） */
 .inner[data-fit='content'],
 .inner[data-fit='content'] > .body {
   flex: none;
+  overflow: clip;
 }

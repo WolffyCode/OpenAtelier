@@ -12,6 +12,7 @@ const FRAME_PX = 200;
 const ROW_COUNT = 20;
 const ROW_PX = 40;
 const OFF_GRID = { cols: 0, rows: 0 } as const;
+const CONTENT: ContentFit = 'content';
 
 function Rows(): ReactNode {
   return Array.from({ length: ROW_COUNT }, (_, index) => (
@@ -54,6 +55,32 @@ function renderCard(fit: ContentFit): {
   return { sizes, card, pane };
 }
 
+// 按内容长高的一份内容，顶上一条 sticky：外面那一层滚的时候它该钉在那一层的顶上
+function renderStickyCard(): { readonly scroller: HTMLElement; readonly sticky: HTMLElement } {
+  const container = render(
+    <div data-scroller style={{ height: FRAME_PX, overflow: 'auto' }}>
+      <CardBox
+        cells={OFF_GRID}
+        fit={CONTENT}
+        renderContent={() => (
+          <ContentFitContext value={CONTENT}>
+            <SettingsPane>
+              <div data-sticky style={{ position: 'sticky', top: 0, height: ROW_PX }} />
+              <Rows />
+            </SettingsPane>
+          </ContentFitContext>
+        )}
+      />
+    </div>,
+  );
+  const scroller = container.querySelector<HTMLElement>('[data-scroller]');
+  const sticky = container.querySelector<HTMLElement>('[data-sticky]');
+  if (scroller === null || sticky === null) {
+    throw new Error('滚动的那一层、钉住的那一条没画出来');
+  }
+  return { scroller, sticky };
+}
+
 describe('照外框画还是按内容长高（需求 0270 一审 S1）', () => {
   test('frame：卡框铺满外面给的 200 高，内容自己滚，交给内容的高是量出来的', async () => {
     const { sizes, card, pane } = renderCard('frame');
@@ -68,5 +95,12 @@ describe('照外框画还是按内容长高（需求 0270 一审 S1）', () => {
     expect(card.getBoundingClientRect().height).toBeGreaterThanOrEqual(ROW_COUNT * ROW_PX);
     expect(pane.scrollHeight).toBe(pane.clientHeight);
     expect(sizes.every(({ height }) => height === 0)).toBe(true);
+  });
+
+  test('content：里面 position: sticky 的东西钉在外面那一层的顶上，卡框、设置零件都不是滚动框（复审 M2）', () => {
+    const { scroller, sticky } = renderStickyCard();
+    scroller.scrollTop = ROW_COUNT * ROW_PX;
+    const scrollerTop = scroller.getBoundingClientRect().top;
+    expect(sticky.getBoundingClientRect().top).toBeCloseTo(scrollerTop, 0);
   });
 });
