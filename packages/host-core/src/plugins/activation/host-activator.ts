@@ -49,6 +49,8 @@ interface HostActivatorParts {
   readonly logger: Logger;
   /** 这个插件转正只看页面（界面系统插件，需求 0265）：后台部分起好了也不计 90 秒，等页面报起好、画布报第一帧。 */
   readonly isProvenByPage: (id: PluginId) => boolean;
+  /** 页面头一回报这一代的前端部分起好了（需求 0298）：插件列表里只有前端的插件这时从「已登记」变成在用。 */
+  readonly onPageStarted: (id: PluginId) => void;
 }
 
 // 后台部分第一次跑这一版，撑过这么久才转正（设计第 10.6 节，跟软件「新版 90 秒内报起好」同一个时长）
@@ -63,6 +65,8 @@ const TRIAL_MS = 90_000;
 export class HostActivator {
   private readonly parts: HostActivatorParts;
   private readonly activations = new Map<PluginId, Promise<void>>();
+  // 页面报过这一代前端部分起好了的（需求 0298）；停掉、换版本时跟触发过的一起忘掉
+  private readonly pageStarted = new Set<PluginId>();
   private readonly trialTimers = new Map<PluginId, () => void>();
   // 这一次触发记下的「试用中」：起好（可能是退避重起才起好）时从这里认要不要计 90 秒
   private readonly trials = new Map<
@@ -102,9 +106,10 @@ export class HostActivator {
     return activation;
   }
 
-  /** 忘掉这个插件触发过：它被停掉、换了版本，下次触发重新起。 */
+  /** 忘掉这个插件触发过、前端起好过：它被停掉、换了版本，下次触发重新起，前端也要重新报。 */
   forget(id: PluginId): void {
     this.activations.delete(id);
+    this.pageStarted.delete(id);
     this.trials.delete(id);
     this.trialTimers.get(id)?.();
     this.trialTimers.delete(id);
@@ -124,9 +129,17 @@ export class HostActivator {
     this.scheduleTrialPass(id, trial.version, generation);
   }
 
-  /** 触发过（起好、在起、起不来）的插件。 */
+  /** 后台部分触发过（起好、在起、起不来）的插件。 */
   isActivated(id: PluginId): boolean {
     return this.activations.has(id);
+  }
+
+  /**
+   * 页面报过这一代前端部分起好了的插件（需求 0298）。只有前端的插件从不经后台触发（`activate` 对它们什么都不做），在不在用只能
+   * 看这个；跟「后台触发过」分开记：换代时只把后台触发过的接着起，不因为前端起好过就去起后台部分。
+   */
+  isPageStarted(id: PluginId): boolean {
+    return this.pageStarted.has(id);
   }
 
   /** 后台部分连着失败到了次数（起的时候、起好以后都算）：按状态机第 6 条判起不来。 */
@@ -159,6 +172,10 @@ export class HostActivator {
       );
       await this.fail(id, version, outcome.failed);
       return;
+    }
+    if (!this.pageStarted.has(id)) {
+      this.pageStarted.add(id);
+      this.parts.onPageStarted(id);
     }
     if (shouldProveVersion ?? !target.hasHostPart) {
       await this.record([{ type: 'page-started', id, version }]);

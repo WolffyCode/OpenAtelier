@@ -66,6 +66,7 @@ function activatorOf(initial: InstalledState, fixture: Fixture) {
   let state = initial;
   const recorded: StoreEvent['type'][] = [];
   const steps: string[] = [];
+  const pageStarts: string[] = [];
   const timers = new RecordingTimers();
   const running = new Set<string>();
   const runtime = {
@@ -124,8 +125,9 @@ function activatorOf(initial: InstalledState, fixture: Fixture) {
     timers,
     logger: new CordisContext().logger('plugins'),
     isProvenByPage: (id) => fixture.uiRolePlugins?.includes(id) === true,
+    onPageStarted: (id) => pageStarts.push(id),
   });
-  return { activator, runtime, timers, recorded, steps, started, state: () => state };
+  return { activator, runtime, timers, recorded, steps, started, pageStarts, state: () => state };
 }
 
 const hostPart = (version: string, generation = 1): ActivationTarget => ({
@@ -332,6 +334,41 @@ describe('页面报的结果', () => {
     expect(state().plugins[CARD]?.current.isProven).toBe(false);
   });
 
+  test('页面报起好：记成前端起好过、通知一次（需求 0298）；再报不再通知；不是这一代的不算；忘掉以后要重新报', async () => {
+    const targets = new Map([[CARD, pageOnly]]);
+    const { activator, pageStarts } = activatorOf(
+      placed(emptyInstalled(), { id: CARD, version: '0.1.0-beta', isProven: true }),
+      { targets },
+    );
+    const report = { id: CARD, version: '0.1.0-beta', outcome: 'started' } as const;
+    await activator.notePageStart({ ...report, generation: 2 });
+    expect(activator.isPageStarted(CARD)).toBe(false);
+    await activator.notePageStart({ ...report, generation: 3 });
+    await activator.notePageStart({ ...report, generation: 3 });
+    expect(activator.isPageStarted(CARD)).toBe(true);
+    expect(pageStarts).toEqual([CARD]);
+    // 前端起好过不算后台触发过：换代时不因为它去起后台部分
+    expect(activator.isActivated(CARD)).toBe(false);
+    activator.forget(CARD);
+    expect(activator.isPageStarted(CARD)).toBe(false);
+  });
+
+  test('页面报起不来：不算起好过（需求 0298）', async () => {
+    const targets = new Map([[CARD, pageOnly]]);
+    const { activator, pageStarts } = activatorOf(
+      placed(emptyInstalled(), { id: CARD, version: '0.1.0-beta' }),
+      { targets },
+    );
+    await activator.notePageStart({
+      id: CARD,
+      version: '0.1.0-beta',
+      generation: 3,
+      outcome: { failed: BROKEN },
+    });
+    expect(activator.isPageStarted(CARD)).toBe(false);
+    expect(pageStarts).toEqual([]);
+  });
+
   test('页面报起不来：照第 6 条停用', async () => {
     const targets = new Map([[CARD, pageOnly]]);
     const { activator, runtime, state } = activatorOf(
@@ -380,6 +417,7 @@ describe('正常退出（第 7 条）', () => {
       timers: new RecordingTimers(),
       logger: new CordisContext().logger('plugins'),
       isProvenByPage: () => false,
+      onPageStarted: () => undefined,
     });
     await activator.activate(CARD);
     await activator.prepareToStop();
