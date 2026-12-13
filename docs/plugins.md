@@ -1,6 +1,6 @@
 # 插件规范
 
-所有功能组件都是插件，自带的和第三方的用同一套写法：agent对话树、agent对话框、文件选择器都是这样登记进来的，以后的目录树、编辑器、终端、Git 也一样。外壳只提供能注册的位置，不认识任何具体的组件。设置自己也是插件：界面系统插件 `plugins/settings/`（担 `settings` 角色，提供设置入口契约、挂进面板层，[specs/0269](specs/0269-ui-settings-plugin.md)），系统页签「通用」「外观」「快捷键」「插件」在它里面；别的插件往设置里注册自己的页的口子由 0270 做。
+所有功能组件都是插件，自带的和第三方的用同一套写法：agent对话树、agent对话框、文件选择器都是这样登记进来的，以后的目录树、编辑器、终端、Git 也一样。外壳只提供能注册的位置，不认识任何具体的组件。设置自己也是插件：界面系统插件 `plugins/settings/`（担 `settings` 角色，提供设置入口契约、挂进面板层，[specs/0269](specs/0269-ui-settings-plugin.md)），设置自己的页「通用」「外观」「快捷键」「界面插件」在它里面；别的插件在清单里把自己的页、子页、一节挂进设置，内容由它自己的组件画（下面「往设置里挂页」，[specs/0270](specs/0270-ui-settings-registry.md)）。
 
 目录怎么分见 [architecture.md](architecture.md#插件的结构)，这里讲一个插件怎么写、能注册到哪些位置、以后怎么加新的位置。
 
@@ -106,23 +106,71 @@ pnpm install
 | 后台服务                       | 后台部分 `ctx.services.provide(契约, 实现)`；服务名写成 `<插件 id>/<名字>`，名字用短横线写法，契约要写版本（`大.小`）、放在 `src/shared/`，清单 `provides.services` 里声明，见下面「服务」    | `plugins/demo-service`、`tests/fixtures/plugins/demo-backend`       |
 | 往别人开的口子里插一条         | 清单 `contributes.extensions` 写静态部分，`apply` 里 `ctx.extensions.contribute(口子, 条目)` 交运行时部分，见下面「扩展点」                                                                   | `plugins/demo-card`、`tests/fixtures/plugins/greeter-takes`         |
 | 插件自己的状态                 | 在 `shared/` 导出 `states`（`defineState` 造的声明的数组）；模型用画布 ctx 的 `ctx.state`，后台部分用状态服务 `openatelier.shell/state`                                                       | `tests/fixtures/plugins/demo-backend`                               |
+| 设置里的一页、子页、一节       | 清单 `contributes.settingsTabs`，内容是自己登记的组件，见下面「往设置里挂页」                                                                                                                 | `tests/fixtures/plugins/test-settings-page`                         |
 | 主题                           | `ctx.themes.register(defineTheme(…))`，每套一种明暗，颜色令牌要给全（`OPTIONAL_THEME_COLOR_NAMES` 里的可以不给，用同一种明暗的内置主题那一份）；`appearance.json` 的 `theme` 写它的 id 就用上 | 外壳的两套内置主题（`packages/client-core/src/appearance/themes/`） |
 
-主题（`ctx.themes`）、画布上哪都能按的快捷键（`ctx.shortcuts`）这两张登记表还在页面上，内核和内核的测试插件在用，第 2 版插件的 ctx 上没有它们：去留等设置的扩展机制定了再定，到时候开成口子或者撤掉（需求 0252「留到以后」）。第 1 版的弹层（`ctx.overlays`）、对话的渲染器和输入区控件（`ctx.chatRenderers`）、文件选择器（`ctx.filePicker`）只有卸载了的插件在用，已经挪出真实代码（需求 0261）：对话壳子、文件选择器按新机制重做时，照设计改走扩展点和服务。插件也还不能往设置里加页签。
+主题（`ctx.themes`）、画布上哪都能按的快捷键（`ctx.shortcuts`）这两张登记表还在页面上，内核和内核的测试插件在用，第 2 版插件的 ctx 上没有它们：开成口子还是撤掉还没定（需求 0252「留到以后」）。第 1 版的弹层（`ctx.overlays`）、对话的渲染器和输入区控件（`ctx.chatRenderers`）、文件选择器（`ctx.filePicker`）只有卸载了的插件在用，已经挪出真实代码（需求 0261）：对话壳子、文件选择器按新机制重做时，照设计改走扩展点和服务。
 
 **打开场景**（`opens` 的键、`accepts` 里的项、`ctx.open.request` 的 `kind`）跟组件类型一样写成 `<插件 id>/<名字>`。只在自己插件里发、自己接的场景归插件自己（比如目录树的 `openatelier.files/file`）；几个插件之间都要发、要接的，由 `sdk` 在核心保留的 `openatelier.core/` 下定义，发的和接的都从 `sdk` 拿，谁也不认得谁。现在没有这样的场景：第 1 版的「打开一个对话」随对话插件卸载，在需求 0261 删了，重做对话时再定。
 
 不能拿别的插件的组件类型当场景：拆开或换掉那个插件，发的一方就接不住了。
 
-`opens` 里画布上用的两种跳转（`new`、`bound`）可以带 `title`、`icon`，由打开的一方写成动作，比如目录树的「点开文件」。一个页签会打开好几种东西时，联动设置靠它分开各行，连线的标签也用它。不写时外壳用接收它的组件的名字、卡片类型的名字，不显示场景 id；图标表里认不出的图标名按没写处理。设置里往右开的（`next`）不写（需求 0152）。
+`opens` 里画布上用的两种跳转（`new`、`bound`）可以带 `title`、`icon`，由打开的一方写成动作，比如目录树的「点开文件」。一个页签会打开好几种东西时，联动设置靠它分开各行，连线的标签也用它。不写时外壳用接收它的组件的名字、卡片类型的名字，不显示场景 id；图标表里认不出的图标名按没写处理。设置里往下一层开的（`next`）不写（需求 0152）。
 
 能接场景的组件，模型的 `reveal` 用 `sdk` 的 `revealCommandOf(这张卡的 params, 说明)` 声明：`target` 就是外壳规范化过的 params，严格收；`hints` 收任何 JSON 值，认哪几项由实现定，认不出的当没给；风险 `read`、`internal`（需求 0124）。
 
 不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（目录树里看文件的卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
 
-设置里的卡和画布上的卡是同一种组件：同一个 `defineComponent`、同一张登记表，只是摆在哪由设置页签写（一张卡、点一项往右开、自己摆左右上下三种摆法）。
+设置里的内容和画布上的卡是同一种组件：同一个 `defineComponent`、同一张登记表。设置一次只露一层（需求 0270）：页自己的内容和插进来的节是这一页的第一层；组件的 `opens` 写 `{ target: 'next' }` 的，模型调 `ctx.open.request` 就在它后面开一层，整块换成接收它的组件，上面几层挂着、暂停。`@openatelier/ui` 的设置零件里有并排的面板（`SettingsPanels`、`SettingsPanel`）、能亮一行的表（`SettingsTable`、`SettingsTableRow`、`SettingsTableDetail`），存进配置文件的一项用 `SettingsRow` 的 `configKey` 写出它在文件里的名字。
 
-设置里最右边那张卡撑到窗口右边，前面的照页签写的档位宽（需求 0081）。卡宽了要换排法，用多出来的地方放真信息，不是把同样的东西拉开：视图看自己的 `size.width` 决定怎么排，比如「快捷键」起始那张宽的时候是各处并排的速查，右边开了一处的表、它缩窄以后是列表。`@openatelier/ui` 的设置零件里有并排的面板（`SettingsPanels`、`SettingsPanel`）、能亮一行的表（`SettingsTable`、`SettingsTableRow`、`SettingsTableDetail`），存进配置文件的一项用 `SettingsRow` 的 `configKey` 写出它在文件里的名字。
+## 往设置里挂页
+
+设置只管全局公共的部分（框架、搜索、设置自己的几页）。别的插件在清单 `contributes.settingsTabs` 里把自己的页挂进设置，内容由它自己登记的组件画（需求 0270）：
+
+```jsonc
+"contributes": {
+  "components": [{ "type": "acme.notes/settings" }, { "type": "acme.notes/sync-settings" }],
+  "settingsTabs": [
+    {
+      "id": "acme.notes/settings",
+      "place": { "kind": "page", "group": "components" },
+      "follows": "device",
+      "title": { "zh-CN": "笔记", "en": "Notes" },
+      "icon": "file",
+      "content": "acme.notes/settings",
+      "search": [{ "id": "font", "title": { "zh-CN": "笔记字号", "en": "Note font size" } }]
+    },
+    {
+      "id": "acme.notes/sync",
+      "place": { "kind": "subpage", "parent": "acme.notes/settings" },
+      "title": { "zh-CN": "同步", "en": "Sync" },
+      "content": "acme.notes/sync-settings"
+    }
+  ]
+}
+```
+
+- **三种位置**（`place`）：`page` 在一组里新开一页（`system`、`components`、`host` 三组）；`subpage` 在一页下面挂子页（树最多三级：组 › 页 › 子页）；`section` 往一页或子页的第一层插一节。同一个位置里按 `order` 排，小的在前；没写的在写了的后面，按 `id` 排。
+- **`follows`**：这一页跟谁走，`device` 或 `host`，只有 `page` 能写；不写按组，系统、组件跟设备，主机跟主机。系统组的页不能写 `host`。
+- **`content`**：自己登记的组件 id。主机组的页，内容的 `params` 是 `{ hostId }`（本机 host 的 id），别的是 `{}`。
+- **`search`**：能被搜到的项，静态写在清单里。点搜索结果开到这一页，内容的 `reveal` 收到的 `hints` 是 `{ search: <项的 id> }`。
+- **点开才叫醒**：设置建左栏、搜索只读清单，不叫醒插件；打开那一页时内核才挂它的内容、按 `component:` 条件叫醒它。所以 `settingsTabs` 单独一栏，不走 `extensions`（插进口子的条目会给插件加 `extension:` 条件，设置一读就全叫醒了）。
+- **没起来、停了、断了**：内容还在起、起不来、停了，画组件宿主的占位，设置别的地方照常。主机组的页在本机 host 连不上时画「本机连不上」，不挂内容、不叫醒插件，连上后自己挂回去。插件停用、卸载、以安全模式启动时它的页都不出；正看着的页撤掉了，退回这一组的总览页、说一句。
+- **口子**：设置开的扩展点 `openatelier.settings/pages` 只管版本。打包时自动给写了 `settingsTabs` 的插件补上 `requires.extensionPoints` 里的这一项，作者不用写。
+
+谁能挂在哪，打包时核一遍，设置建登记表时再核一遍，被拒的那一条不出：
+
+| 谁                       | 能开页的组       | `subpage.parent`、`section.page` 能是    |
+| ------------------------ | ---------------- | ---------------------------------------- |
+| 系统插件                 | 系统、组件、主机 | 自己的页；设置开放的页                   |
+| 第三方插件（官方、个人） | 组件、主机       | 只能是自己的页，而且是同一份清单里写了的 |
+
+设置开放给系统插件挂的页（只加不改：改名、删页要涨 `openatelier.settings/pages` 的大版本）：
+
+| 页 id                             | 是什么      |
+| --------------------------------- | ----------- |
+| `openatelier.settings/general`    | 系统 › 通用 |
+| `openatelier.settings/appearance` | 系统 › 外观 |
 
 ## 每个位置都一样的规矩
 
@@ -208,7 +256,7 @@ echo.setCapability({ available: false, reason: { 'zh-CN': '…', en: '…' } });
 - 在同一个 fiber 里对同一个名字拿到的是同一个对象，换代时也不变；`subscribe`、`onStatus` 记在调 `use` 的那个 fiber 上，它停了（一般是插件停了）自动退订。视图、模型拿插件交来的门面去订时，订阅也记在插件的 fiber 上：用完自己调回的那个函数退订（视图在 `useEffect` 的清理里，模型交给 `ctx.effect`），不然卡关了订阅还挂到插件停。
 - **状态**：`starting`（提供方正在起）、`online`、`updating`（提供方在换代：订阅照「不可用」关掉，新一代挂上回 `online`，带旧游标重订）、`unavailable`（这台主机没这项能力，带原因）、`offline`（提供方没在跑、连接不在线）、`missing`（那台 host 没有这个服务，可选的服务没人提供也是它）、`incompatible`（版本不够 `requires` 要的，带两边的版本）。
 - **谁能调**：门面每次调都按调用方插件的种类（按签名算）核方法上的 `allow`，没有就核服务的 `allow`；不在里面的不发、回 `PERMISSION_DENIED`。契约里标了 `requiresGesture` 的方法，前端部分只能在用户亲手的一次点击、按键里调，不然也回 `PERMISSION_DENIED`。这些防的是诚实的插件没声明就用，不是安全边界。
-- **页面侧的服务**（需求 0264、0273、0283）：跟使用方在同一页、同一线程，渲染里要同步读，参数里带回调和元素，所以契约只有规则（名字、版本、`allow`、每个方法的风险）加接口类型，不写 zod、不回 Promise，入参由提供方自己核。规则登记在 protocol 的 `KERNEL_CONTRACTS`（`side: 'page'`）。接口类型配在哪按一条规矩分（需求 0283）：接口里不带 DOM、React 类型的放 `@openatelier/sdk`（不带 DOM 的模型也能用），带的放 `@openatelier/ui`；读它的 React 钩子一律在 ui。现在 sdk 里有 `pluginMarketContract`（本机 host 的插件表和市场操作，连同它的 `PluginMarketView`）、`appearanceContract`（主题表和现在的外观）、`safeModeContract`（开内核画的安全模式页，只有 `open(reason)`：原因只收 `settings-missing`，设置入口此刻在线时不理）、`clientConfigContract`（`openatelier.shell/client-config`，需求 0284：系统插件在页面上读写配置，接口就是页面的 `ConfigStore`，设备范围的直接调、主机范围的经 `forHost(hostId)`，现在只跟着本机 host；按调用的那个插件核分类权限，跟 `ctx.config` 一样），还有 `avoidContract`、`notificationsContract`、`settingsEntryContract`、`storageContract`、`windowContract`（需求 0269），避让区用到的窗口几何（`WindowEdge`、`PixelRect`、`Insets`）也在 sdk；ui 里带 DOM、React 类型的有 `overlaysContract`、`componentsContract`、`shortcutsContract`。组件宿主 `components` 的模型由内核按 id 建、管一生，挂内容的一方只管位置；模型不依赖 React，视口外的卡也有模型，所以画内容另开 `render(tabId, situation)`，不在挂的时候回元素；挂内容用 `mount(input)`，回句柄 `{ setActive, release }`，挂的一方停了要自己撤，`whenReady(tabId)` 等模型建好（需求 0285）。门面只收挂内容的那几样，主机、存储不经门面开。门面每次调用先核 `allow` 和提供方在不在，不在回 `UNAVAILABLE`（同步抛）；实现要知道是谁在调的（按调用方核权限、按调用方的角色给数据），内核挂按调用方建的实现，门面每次把调用方（插件 id 和种类）交给它（需求 0284）。所以要经设置入口做的事（开关设置、去装插件、安装、看详情）一律走 sdk 的 `withSettingsOrSafeMode`（开关设置是 `toggleSettingsOrSafeMode`）：入口在就做，不在就经 `safeModeContract` 开安全模式页，设置起不来时插件的事只能在那里处理；「先回到画布」的操作关设置用 `closeSettingsIfOpen`（需求 0283）。`KERNEL_CONTRACTS` 每条写明 `side: 'host' | 'page'`，标了 `role` 的是角色契约（`settings-entry` 的 `role` 是 `settings`），由担这个角色的系统插件提供；`settings-entry` 的 `reportAnchor(box)` 是浮岛把齿轮的框报给设置、面板从它长出来，过渡用，0276 齿轮归设置以后删（需求 0285）；页面侧和主机侧不许同名。现在这几个只给系统插件用。
+- **页面侧的服务**（需求 0264、0273、0283）：跟使用方在同一页、同一线程，渲染里要同步读，参数里带回调和元素，所以契约只有规则（名字、版本、`allow`、每个方法的风险）加接口类型，不写 zod、不回 Promise，入参由提供方自己核。规则登记在 protocol 的 `KERNEL_CONTRACTS`（`side: 'page'`）。接口类型配在哪按一条规矩分（需求 0283）：接口里不带 DOM、React 类型的放 `@openatelier/sdk`（不带 DOM 的模型也能用），带的放 `@openatelier/ui`；读它的 React 钩子一律在 ui。现在 sdk 里有 `pluginMarketContract`（本机 host 的插件表和市场操作，连同它的 `PluginMarketView`）、`appearanceContract`（主题表和现在的外观）、`safeModeContract`（开内核画的安全模式页，只有 `open(reason)`：原因只收 `settings-missing`，设置入口此刻在线时不理）、`clientConfigContract`（`openatelier.shell/client-config`，需求 0284：系统插件在页面上读写配置，接口就是页面的 `ConfigStore`，设备范围的直接调、主机范围的经 `forHost(hostId)`，现在只跟着本机 host；按调用的那个插件核分类权限，跟 `ctx.config` 一样），还有 `avoidContract`、`notificationsContract`、`settingsEntryContract`、`storageContract`、`windowContract`（需求 0269），`hostsContract`（`openatelier.shell/hosts`，需求 0270：本机是哪台、按 `hostId` 取连接状态，变了通知；接口按 `hostId` 写，留着连几台的口子），避让区用到的窗口几何（`WindowEdge`、`PixelRect`、`Insets`）也在 sdk；ui 里带 DOM、React 类型的有 `overlaysContract`、`componentsContract`、`shortcutsContract`。组件宿主 `components` 的模型由内核按 id 建、管一生，挂内容的一方只管位置；模型不依赖 React，视口外的卡也有模型，所以画内容另开 `render(tabId, situation)`，不在挂的时候回元素；挂内容用 `mount(input)`，回句柄 `{ setActive, release }`，挂的一方停了要自己撤，`whenReady(tabId)` 等模型建好（需求 0285）。门面只收挂内容的那几样，主机、存储不经门面开。门面每次调用先核 `allow` 和提供方在不在，不在回 `UNAVAILABLE`（同步抛）；实现要知道是谁在调的（按调用方核权限、按调用方的角色给数据），内核挂按调用方建的实现，门面每次把调用方（插件 id 和种类）交给它（需求 0284）。所以要经设置入口做的事（开关设置、去装插件、安装、看详情）一律走 sdk 的 `withSettingsOrSafeMode`（开关设置是 `toggleSettingsOrSafeMode`）：入口在就做，不在就经 `safeModeContract` 开安全模式页，设置起不来时插件的事只能在那里处理；「先回到画布」的操作关设置用 `closeSettingsIfOpen`（需求 0283）。`KERNEL_CONTRACTS` 每条写明 `side: 'host' | 'page'`，标了 `role` 的是角色契约（`settings-entry` 的 `role` 是 `settings`），由担这个角色的系统插件提供；`settings-entry` 的 `reportAnchor(box)` 是浮岛把齿轮的框报给设置、面板从它长出来，过渡用，0276 齿轮归设置以后删（需求 0285）；页面侧和主机侧不许同名。现在这几个只给系统插件用。
 - **系统插件在页面侧提供服务**（需求 0265）：`ctx.services.provide(契约, 实现)`，只给系统插件，别的抛「没有这项权限」。能提供的只有两种：自己清单 `provides.services` 里 `side: page` 的（打包时也只许系统插件这么写；同一个名字页面侧、host 侧不许各有一份）、自己担的角色的角色契约。内核别的服务不能顶。使用方拿不到提供方包里的契约值，按名字用、只 `import type` 接口，规则从提供方的产物清单读。插件停了实现自动摘掉。
 - 页面这一侧入参不校验（host 上的提供方按契约核），出参原样交回。
 

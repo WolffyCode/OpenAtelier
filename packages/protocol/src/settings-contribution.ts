@@ -33,7 +33,7 @@ export const settingsContributionSchema = z.object({
     z.object({ kind: z.literal('subpage'), parent: z.string().min(1) }),
     z.object({ kind: z.literal('section'), page: z.string().min(1) }),
   ]),
-  /** 同一个位置里的先后，小的在前；不写的排在写了的后面，按标题排。 */
+  /** 同一个位置里的先后，小的在前；不写的排在写了的后面，按 id 排（登记表不知道用的是哪种语言，排不了标题）。 */
   order: z.number().optional(),
   title: displayTextSchema,
   icon: z.string().min(1).optional(),
