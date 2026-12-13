@@ -146,6 +146,22 @@ describe('系统的设置页签（需求 0048）', () => {
   });
 });
 
+describe('设置的一层（0287 一审 S5）', () => {
+  test('不画卡框：内容和子页那一组之间没有贴边的横线；子页那几行放在设置零件的一小节里', async () => {
+    await openSettings();
+    await userEvent.click(tabButton('外观'));
+    const layer = card('外观');
+    await expect.element(layer.getByRole('button', { name: /^字体/ })).toBeVisible();
+    const frames = [...layer.element().querySelectorAll('[data-card-inner]')];
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames.map((frame) => getComputedStyle(frame).borderTopWidth)).toEqual(
+      frames.map(() => '0px'),
+    );
+    const fontRow = layer.getByRole('button', { name: /^字体/ }).element();
+    expect(fontRow.closest('section')).not.toBeNull();
+  });
+});
+
 describe('一个插件都没有（需求 0235）', () => {
   test('设置照样打得开：左栏照旧三组，系统组四页和主机「概览」点开都有内容（「界面插件」的在端到端 tests/e2e/settings/plugins-tab.spec.ts）', async () => {
     await openSettings();

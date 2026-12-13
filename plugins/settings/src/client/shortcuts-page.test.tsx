@@ -154,6 +154,9 @@ describe('在键帽上原地改（需求 0292）', () => {
     await openSettings();
     await openShortcuts();
     await editShortcut(OPEN_SETTINGS, '⌘,');
+    await expect
+      .element(shortcutsLayer().getByText('按下新的组合键换掉它 · Esc 取消 · ⌫ 去掉这个键'))
+      .toBeVisible();
     // 按着修饰键时先显示按着的
     await userEvent.keyboard('{Meta>}{Shift>}');
     await expect.element(shortcutKeys(OPEN_SETTINGS)).toHaveTextContent('⇧⌘');
@@ -173,7 +176,9 @@ describe('在键帽上原地改（需求 0292）', () => {
   test('「＋」再加一个键，几个之间写「或」；录到这一条已经有的键什么都不变', async () => {
     const { testPage } = await openSettings();
     await openShortcuts();
-    await record(OPEN_SETTINGS, '{Meta>},{/Meta}');
+    await editShortcut(OPEN_SETTINGS);
+    await expect.element(shortcutsLayer().getByText('按下要加的组合键 · Esc 取消')).toBeVisible();
+    await userEvent.keyboard('{Meta>},{/Meta}');
     await expect.element(shortcutKeys(OPEN_SETTINGS).getByText(RECORDING)).not.toBeInTheDocument();
     expect(testPage.config.updates).toEqual([]);
     await record(OPEN_SETTINGS, '{Meta>}j{/Meta}');

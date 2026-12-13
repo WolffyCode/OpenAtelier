@@ -129,7 +129,7 @@ export function ShortcutRoot(props: {
         return;
       }
       claim(event);
-      // 按住不放接着来的不算：用 ↩ 点的「再加一个键」，↩ 还没松开
+      // 按住不放接着来的不算：用 ↩ 点的键帽，↩ 还没松开
       if (!event.repeat) {
         recorderRef.current(event);
       }
