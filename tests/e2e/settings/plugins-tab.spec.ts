@@ -119,6 +119,10 @@ test('0 个插件：「界面插件」页打得开，写还没有装插件，系
     const { tab } = await openPluginsPage(page, host);
     await expect(tab.getByText('还没有装插件')).toBeVisible();
     await expect(systemCount(tab)).toHaveText('1 / 1');
+    // 设置自己就在用：只有前端的插件，页面报起好了就不再写「已登记」（需求 0298）
+    const settingsCard = pluginCard(tab, '设置');
+    await expect(settingsCard).toBeVisible();
+    await expect(settingsCard).not.toContainText('已登记（还没用到）');
     await click(tab.getByRole('button', { name: '插件市场' }));
     await expect(tab.getByText(/还没拉到过总更新清单/u)).toBeVisible();
   });
