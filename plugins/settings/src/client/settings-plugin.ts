@@ -59,9 +59,10 @@ export function startSettings(
     avoid: ctx.services.use(avoidContract),
     window: ctx.services.use(windowContract),
     shortcuts: ctx.services.use(shortcutsContract),
+    pluginMarket: ctx.services.use(pluginMarketContract),
   };
   const links: SystemSettingsLinks = {
-    pluginMarket: ctx.services.use(pluginMarketContract),
+    pluginMarket: facades.pluginMarket,
     appearance: ctx.services.use(appearanceContract),
     shortcuts: facades.shortcuts,
   };

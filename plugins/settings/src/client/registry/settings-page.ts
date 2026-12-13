@@ -53,14 +53,20 @@ type SettingsWhere =
   | { readonly kind: 'overview'; readonly group: SettingsGroup }
   | { readonly kind: 'page'; readonly pageId: string };
 
+/** 被撤掉的那一页：叫什么、哪个插件提供的。 */
+export interface WithdrawnPage {
+  readonly title: DisplayText;
+  readonly ownerId: string;
+}
+
 /** 设置页现在的样子；没变时是同一个对象。 */
 export interface SettingsPageState {
   readonly isOpen: boolean;
   readonly where: SettingsWhere;
   /** 这一页开着的层，最后一层露着；总览页时是空的。 */
   readonly layers: readonly SettingsLayer[];
-  /** 正看着的页被撤掉了（插件停用、卸载）：回到总览页时说一句是哪一页；再换个地方就清掉。 */
-  readonly withdrawn: DisplayText | null;
+  /** 正看着的页被撤掉了（插件停用、卸载、起不来被停）：回到总览页时说一句是哪一页、哪个插件的；再换个地方就清掉。 */
+  readonly withdrawn: WithdrawnPage | null;
 }
 
 type Rejection = Extract<OpenResult, { readonly status: 'rejected' }>;
@@ -103,7 +109,7 @@ export class SettingsPage {
   private readonly changes = createChangeNotifier();
   private state: SettingsPageState = CLOSED;
   // 正看着的页叫什么、在哪一组：它被撤掉时登记表里已经查不到了
-  private openedPage: { readonly title: DisplayText; readonly group: SettingsGroup } | undefined;
+  private openedPage: (WithdrawnPage & { readonly group: SettingsGroup }) | undefined;
 
   constructor(parts: {
     readonly registry: SettingsRegistry;
@@ -176,7 +182,7 @@ export class SettingsPage {
     }
     const { path = [] } = destination;
     const reached = this.follow(layers, path);
-    this.openedPage = { title: page.title, group };
+    this.openedPage = { title: page.title, ownerId: page.ownerId, group };
     this.replaceLayers(layers);
     this.publish({
       isOpen: true,
@@ -447,7 +453,8 @@ export class SettingsPage {
         isOpen: this.state.isOpen,
         where: { kind: 'overview', group: withdrawn?.group ?? FIRST_GROUP },
         layers: [],
-        withdrawn: withdrawn?.title ?? null,
+        withdrawn:
+          withdrawn === undefined ? null : { title: withdrawn.title, ownerId: withdrawn.ownerId },
       });
       return;
     }

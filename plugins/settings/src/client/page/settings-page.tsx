@@ -1,4 +1,4 @@
-import { useDisplayText, useText } from '@openatelier/ui';
+import { useText } from '@openatelier/ui';
 import {
   useCallback,
   useEffect,
@@ -110,14 +110,12 @@ function MainArea(props: {
 }): ReactNode {
   const { state, search } = props;
   const { registry } = useSettingsRuntime();
-  const display = useDisplayText();
   const isHostGone = useIsHostMissing();
   if (search.isSearching) {
     return <SettingsResults {...search} onGo={search.go} />;
   }
   if (state.where.kind === 'overview') {
-    const withdrawn = state.withdrawn === null ? null : display(state.withdrawn);
-    return <SettingsOverview group={state.where.group} withdrawn={withdrawn} />;
+    return <SettingsOverview group={state.where.group} withdrawn={state.withdrawn} />;
   }
   // 一页的层都在这一页所在的组里：往下开的层没有登记表里的 id，按页判断
   const isHostMissing = isHostGone && registry.groupOf(state.where.pageId) === 'host';

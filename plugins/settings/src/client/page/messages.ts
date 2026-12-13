@@ -43,6 +43,8 @@ export const messages = defineMessages({
     hostUnreachable: '{host}连不上',
     hostUnreachableDetail: '这一页的设置存在主机上。连上以后这一页自己出来，别的设置照常能用。',
     withdrawn: '「{page}」的设置已经撤掉：提供它的插件停用或卸载了。',
+    withdrawnFailed:
+      '「{page}」的设置已经撤掉：提供它的「{plugin}」起不来，已经停用。去「主机 › 界面插件」看详情。',
   },
   en: {
     settings: 'Settings',
@@ -90,5 +92,7 @@ export const messages = defineMessages({
       'This page is stored on the host. It shows up once connected; the rest of settings works as usual.',
     withdrawn:
       'The settings of “{page}” were removed: the plugin providing them was disabled or uninstalled.',
+    withdrawnFailed:
+      'The settings of “{page}” were removed: “{plugin}”, which provides them, failed to start and was disabled. See Host › UI plugins for details.',
   },
 });

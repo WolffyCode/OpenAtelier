@@ -1,4 +1,10 @@
-import type { AvoidApi, NotificationsApi, PageFacade, WindowApi } from '@openatelier/sdk';
+import type {
+  AvoidApi,
+  NotificationsApi,
+  PageFacade,
+  PluginMarketApi,
+  WindowApi,
+} from '@openatelier/sdk';
 import type { ComponentsApi, OverlaysApi, ShortcutsApi } from '@openatelier/ui';
 import { createContext, useContext } from 'react';
 import type { SettingsPage } from '../registry/settings-page.ts';
@@ -14,6 +20,8 @@ export interface SettingsFacades {
   readonly avoid: PageFacade<AvoidApi>;
   readonly window: PageFacade<WindowApi>;
   readonly shortcuts: PageFacade<ShortcutsApi>;
+  /** 插件表和市场：撤页时看那个插件是停用、卸载了，还是起不来被停了。 */
+  readonly pluginMarket: PageFacade<PluginMarketApi>;
 }
 
 /** 设置插件的这一份：设置页、页签登记表、界面状态和要用的门面（需求 0269，插件自己建，不在内核运行时上）。 */

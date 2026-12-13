@@ -221,7 +221,7 @@ describe('设置页：主机组的页、撤掉的页（需求 0270）', () => {
       isOpen: false,
       where: { kind: 'overview', group: 'components' },
       layers: [],
-      withdrawn: '笔记',
+      withdrawn: { title: '笔记', ownerId: NOTES },
     });
     await vi.waitFor(() =>
       expect(journal).toEqual(expect.arrayContaining(['一 销毁', '列表 销毁'])),

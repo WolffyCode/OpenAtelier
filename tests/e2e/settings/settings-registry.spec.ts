@@ -304,7 +304,10 @@ test.describe('插件起不来', () => {
   }) => {
     const settings = await openConnectedSettings(page, testHost);
     await settings.openPage(NOTES);
-    await expect(settings.overview.getByRole('status')).toContainText(`「${NOTES}」的设置已经撤掉`);
+    // 一审 S2：说的是起不来被停，不说「停用或卸载」
+    await expect(settings.overview.getByRole('status')).toHaveText(
+      `「${NOTES}」的设置已经撤掉：提供它的「设置页夹具」起不来，已经停用。去「主机 › 界面插件」看详情。`,
+    );
     await expect(
       settings.navItem('界面插件').getByRole('img', { name: '有问题要看' }),
     ).toBeVisible();
