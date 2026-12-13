@@ -61,6 +61,25 @@ describe('谁能挂在哪（需求 0270，设置注册时那一层）', () => {
     expect(settingsContributionProblems(thirdParty, tabs, isOpenPage)).toEqual([]);
   });
 
+  test('id、内容不在自己名下：拒（装的时候、注册的时候只靠这一条，一审 S10）', () => {
+    const othersId = tab({
+      id: 'other.plugin/page',
+      place: { kind: 'page', group: 'components' },
+      content: 'tester.notes/settings',
+    });
+    const othersContent = tab({
+      id: 'tester.notes/page',
+      place: { kind: 'page', group: 'components' },
+      content: 'other.plugin/settings',
+    });
+    expect(settingsContributionProblems(thirdParty, [othersId], isOpenPage)).toEqual([
+      { tabId: othersId.id, message: 'other.plugin/page 不在 tester.notes 名下' },
+    ]);
+    expect(settingsContributionProblems(thirdParty, [othersContent], isOpenPage)).toEqual([
+      { tabId: othersContent.id, message: '内容 other.plugin/settings 不是自己的组件' },
+    ]);
+  });
+
   test('往一节里挂：拒', () => {
     const page = tab({ id: 'tester.notes/page', place: { kind: 'page', group: 'components' } });
     const section = tab({ id: 'tester.notes/section', place: { kind: 'section', page: page.id } });
