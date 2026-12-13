@@ -66,7 +66,7 @@ export interface PluginMarketApi {
   view(): PluginMarketView;
   /** 市场、插件表变了就通知；回取消的函数。 */
   subscribe(listener: () => void): () => void;
-  /** 登记着的插件在清单里往设置挂的条目，按登记先后（1.1，需求 0270）；没写的插件不列。 */
+  /** 登记着的插件在清单里往设置挂的条目，按登记先后（需求 0270）；没写的插件不列。 */
   settingsTabs(): readonly PluginSettingsTabs[];
   /**
    * 调本机 host 上 `openatelier.shell/plugins` 的一个方法；契约写了要亲手点的，不在点击、按键里就不发。

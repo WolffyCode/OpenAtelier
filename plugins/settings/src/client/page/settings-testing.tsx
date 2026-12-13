@@ -117,7 +117,7 @@ const levelModel = defineModel({
     open: {
       input: z.object({ name: z.string() }),
       output: z.unknown(),
-      describe: '往右开这一项',
+      describe: '往下开这一项',
       visibility: 'internal',
       risk: 'safe',
     },

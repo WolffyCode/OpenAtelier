@@ -87,7 +87,7 @@ describe('联动面板的四选一', () => {
   });
 });
 
-test('画布上用得着的场景：设置窗口里专用的「在右边开下一张」不算', () => {
+test('画布上用得着的场景：设置里专用的「往下开一层」不算', () => {
   const opens: OpensDeclaration = {
     [WEB]: { target: 'bound', group: 'companion' },
     [TEXT]: { target: 'bound', group: 'companion' },

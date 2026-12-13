@@ -100,7 +100,7 @@ describe('列表卡：已安装和插件市场（需求 0257）', () => {
     await expect.element(page.getByRole('button', { name: '演示卡' })).not.toBeInTheDocument();
   });
 
-  test('切到插件市场：列出总清单里的；搜 id 筛出一个，写「1 个（共 2 个）」；点「安装」发 install、回来的操作 id 往右开步骤卡', async () => {
+  test('切到插件市场：列出总清单里的；搜 id 筛出一个，写「1 个（共 2 个）」；点「安装」发 install、回来的操作 id 往下开步骤卡', async () => {
     const { peer, requests } = await showList([SERVICE, CARD]);
     await userEvent.click(page.getByRole('button', { name: '插件市场' }));
     await userEvent.fill(page.getByRole('searchbox', { name: '找插件' }), 'demo-card');

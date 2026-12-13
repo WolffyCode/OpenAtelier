@@ -14,7 +14,7 @@ import { stubLinks } from './testing.ts';
 const APP = { version: '1.2.0-release', api: 1 } as const;
 const LINKS = stubLinks();
 
-// 风险按「对应用里的东西（卡片和页签、文件、配置、对话）有什么影响」定：只动怎么看的（露出一行、往右开卡、展开收起改键、
+// 风险按「对应用里的东西（卡片和页签、文件、配置、对话）有什么影响」定：只动怎么看的（露出一行、往下开一层、展开收起改键、
 // 开始和停止录键）是 read，改配置的是 privileged。
 // 每个模型的每条命令都列在表里，新加的命令没归类就红
 const EXPECTED_RISKS = [
@@ -51,7 +51,7 @@ const EXPECTED_RISKS = [
     },
   },
   // 「插件」页签（需求 0257）：装、更新、停用、导入、确认改插件是 privileged，卸载 destructive，重新加载、拷贝 safe；
-  // 切页、筛选、往右开卡、展开收起、关提示、取消一次还没换上的操作是 read
+  // 切页、筛选、往下开一层、展开收起、关提示、取消一次还没换上的操作是 read
   {
     name: '插件列表',
     model: pluginsListModelOf(LINKS.pluginMarket),

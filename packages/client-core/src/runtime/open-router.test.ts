@@ -33,7 +33,7 @@ import type { CardState } from '../models/canvas-state.ts';
 const TEXT = 'openatelier.test/text';
 const WEB = 'openatelier.test/web';
 const AGENT = 'openatelier.test/agent';
-// 设置里往右开的跳转：画布上的卡也声明了，但在画布上不算数
+// 设置里往下一层开的跳转：画布上的卡也声明了，但在画布上不算数
 const DETAIL = 'openatelier.test/detail';
 const VIEW = { web: { platform: 'web' } } as const;
 const ICON = () => 'link';
@@ -363,7 +363,7 @@ describe('打开服务 ctx.open', () => {
     expect(requireCanvas(runtime, canvasId).getState().cards).toEqual(before.cards);
   });
 
-  test('没声明过的场景、声明的是设置里往右开的（next）：拒掉并记错误；没有组件能接的：拒掉；都通知界面', async () => {
+  test('没声明过的场景、声明的是设置里往下一层开的（next）：拒掉并记错误；没有组件能接的：拒掉；都通知界面', async () => {
     const { runtime, events, errors } = await setUp();
     const canvasId = activeCanvasIdOf(runtime);
     const source = await placeLinks(runtime, canvasId);

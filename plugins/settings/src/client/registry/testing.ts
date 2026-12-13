@@ -21,7 +21,7 @@ import { SettingsRegistry } from './settings-registry.ts';
 
 // 只给设置页、登记表的单测用：几个能往下开的组件，一个照组件定义真建模型的假组件宿主，假的插件表和本机 host
 
-/** 往右开一层的场景：哪个名字的。 */
+/** 往下开一层的场景：哪个名字的。 */
 export const LEVEL = 'openatelier.test/level';
 /** 没有组件能接的场景。 */
 export const NOWHERE = 'openatelier.test/nowhere';
@@ -49,7 +49,7 @@ const revealCommand = {
 /** 测试组件做过什么：建过、收到过的 reveal、暂停、恢复、销毁，按先后。 */
 type Journal = string[];
 
-/** 起始的列表：没有参数，点一项往右开一层。 */
+/** 起始的列表：没有参数，点一项往下开一层。 */
 function listComponent(journal: Journal): ComponentDefinition {
   return defineComponent({
     model: defineModel({
@@ -79,7 +79,7 @@ function listComponent(journal: Journal): ComponentDefinition {
   });
 }
 
-/** 一层：`{ name }`，能接着往右开下一层；名字是「坏的」时模型建不起来。 */
+/** 一层：`{ name }`，能接着往下开一层；名字是「坏的」时模型建不起来。 */
 function levelComponent(journal: Journal): ComponentDefinition {
   return defineComponent({
     model: defineModel({
