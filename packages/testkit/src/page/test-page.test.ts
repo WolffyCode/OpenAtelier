@@ -1,7 +1,8 @@
-import { createElement } from 'react';
+import { clientAppUpdateContract, type AppUpdateApi } from '@openatelier/sdk';
+import { act, createElement } from 'react';
 import { expect, test } from 'vitest';
 import { page } from 'vitest/browser';
-import { startTestPage, type TestPagePlugin } from './index.ts';
+import { asUserGesture, createFakeAppUpdate, startTestPage, type TestPagePlugin } from './index.ts';
 
 interface LabelApi {
   label(): string;
@@ -49,4 +50,42 @@ test('插件起不来：startTestPage 抛错，带上原因', async () => {
     },
   };
   await expect(startTestPage({ plugins: [failing] })).rejects.toThrow('故意起不来');
+});
+
+interface UpdateProbe {
+  update(): AppUpdateApi;
+}
+
+function isUpdateProbe(api: object): api is UpdateProbe {
+  return typeof Reflect.get(api, 'update') === 'function';
+}
+
+// 写在测试里的系统插件：经门面拿软件更新，交出来给用例调（侧边栏的齿轮点、设置的「关于」就是这样用的）
+const updateReader: TestPagePlugin = {
+  id: 'openatelier.fake-sidebar',
+  kind: 'system',
+  requires: { services: { [clientAppUpdateContract.name]: clientAppUpdateContract.version } },
+  module: {
+    apply: (ctx) => {
+      const update = ctx.services.use(clientAppUpdateContract);
+      ctx.testing?.expose({ update: () => update });
+    },
+  },
+};
+
+test('交了软件更新的假入口（需求 0291）：系统插件经门面读到状态和提醒，装要在亲手点的那一下里', async () => {
+  const fake = createFakeAppUpdate();
+  const testPage = await startTestPage({ plugins: [updateReader], appUpdate: fake.entry });
+  const update = testPage.testApi(updateReader.id, isUpdateProbe).update();
+  expect(update.view().signal).toBe('none');
+  act(() => fake.show({ phase: 'ready', current: '1.0.0-beta' }));
+  expect(update.view().signal).toBe('info');
+  expect(update.canInstall()).toBe(true);
+
+  expect(() => update.install('1.0.1-beta')).toThrow(
+    expect.objectContaining({ code: 'PERMISSION_DENIED' }),
+  );
+  expect(fake.actions.install).not.toHaveBeenCalled();
+  await asUserGesture(() => update.install('1.0.1-beta'));
+  expect(fake.actions.install).toHaveBeenCalledWith('1.0.1-beta');
 });
