@@ -16,7 +16,8 @@ import type { ReleaseChannel } from './version.ts';
  * 可以不给，ui 加了 `settingsScrollerOf`（设置一层里真正在滚的框），sdk 加了 `shortcutCapsOf`、`heldModifierCapsOf`（键帽一格
  * 一个键），快捷键清单的 `CatalogedShortcut` 带上 `isCoverable`（查两条键撞不撞）；0271 加了停用原因
  * `PLUGIN_DISABLED_REASONS`、诊断码 `fallback-bundled`、`fallback-none`（换回了软件自带的、没得换），可以不给的颜色令牌
- * `plate-*`（「界面插件」页图标的底板）。
+ * `plate-*`（「界面插件」页图标的底板）；0297 给 ui 的 `SettingsDrillRow` 加了可选的行首图标
+ * `icon` 和 `rowId`。
  */
 export const PLUGIN_API_LEVELS = {
   host: { level: 2, minLevel: 2 },

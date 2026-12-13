@@ -57,7 +57,7 @@ function useOverviewReturnFocus(state: SettingsPageState): void {
     const pageId = lastPage.current;
     lastPage.current = null;
     const row =
-      pageId === null ? null : document.querySelector<HTMLElement>(`[data-page-row="${pageId}"]`);
+      pageId === null ? null : document.querySelector<HTMLElement>(`[data-row-id="${pageId}"]`);
     if (row !== null) {
       returnFocusTo(row);
     }

@@ -32,6 +32,8 @@ const MENU_POPUP = 'menu';
 const SELECT_ICON = 'chevrons-up-down';
 const SELECT_ICON_SIZE = 13;
 const ROW_ICON_SIZE = 14;
+// 往下一层那一行左边的图标（设置稿原型的 rowIc）
+const LEAD_ICON_SIZE = 16;
 const CONFIG_KEY_ICON = 'braces';
 const RESET_ICON = 'undo';
 const DRILL_ICON = 'chevron-right';
@@ -406,15 +408,18 @@ export function SettingsRow(props: {
 }
 
 /**
- * 往下一层的一行（设置稿第 3.5 节）：整行是一个按钮（↩、空格也行），右边写现在的值和「›」。回来时焦点落在这一行由设置的层
- * 管。`isChanged` 时左边一道蓝线。
+ * 往下一层的一行（设置稿第 3.5 节）：整行是一个按钮（↩、空格也行），左边可以有个图标（组的总览页列各页时用，需求 0297），右边写
+ * 现在的值和「›」。回来时焦点落在这一行由设置的层管；`rowId` 给了就写在 `data-row-id` 上，这一行重画过以后别处按它找回来（退回
+ * 组的总览页时焦点落回那一页的那一行）。`isChanged` 时左边一道蓝线。
  */
 export function SettingsDrillRow(props: {
   readonly title: string;
+  readonly icon?: string | undefined;
   readonly description?: ReactNode;
   readonly value?: ReactNode;
   readonly isChanged?: boolean | undefined;
   readonly revealCount?: number | undefined;
+  readonly rowId?: string | undefined;
   readonly onOpen: () => void;
 }): ReactNode {
   const rowRef = useRef<HTMLButtonElement>(null);
@@ -425,9 +430,15 @@ export function SettingsDrillRow(props: {
       type={PLAIN_BUTTON}
       className={joinClassNames(styles.row, styles.drillRow)}
       data-settings-row
+      data-row-id={props.rowId}
       data-changed={props.isChanged === true}
       onClick={props.onOpen}
     >
+      {props.icon === undefined ? null : (
+        <span className={styles.rowIcon}>
+          <Icon name={props.icon} size={LEAD_ICON_SIZE} />
+        </span>
+      )}
       <RowText title={props.title} description={props.description} />
       <span className={styles.rowEnd}>
         {props.value === undefined ? null : (

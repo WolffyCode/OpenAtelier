@@ -102,6 +102,12 @@
   border-radius: 1px;
   background: var(--oa-info);
 }
+/* 往下一层那一行左边的图标（组的总览页，需求 0297） */
+.rowIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--oa-icon);
+}
 .rowText {
   flex: 1 1 220px;
   min-width: 0;

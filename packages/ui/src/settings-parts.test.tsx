@@ -38,6 +38,8 @@ const TREE = 'agent对话树';
 const KIND = 'openatelier.test/level';
 const LIVE = '边写边匹配';
 const JUMP = '跳过去';
+const DRILL_ICON_NAME = 'info';
+const ROW_ID = 'openatelier.test/about';
 const PLAIN_BUTTON = 'button';
 const LANGUAGE = '语言';
 const TROUBLE = '⌘D 已经是「在右边插一张卡」';
@@ -215,6 +217,30 @@ describe('画设置用的零件（需求 0048）', () => {
     );
     await expect.element(page.getByText(VERSION, { exact: true })).toBeVisible();
     expect(container.querySelectorAll('section header, section h3')).toHaveLength(0);
+  });
+
+  test('往下一层的一行带图标：图标在名字左边、同一行上；rowId 写在 data-row-id 上（需求 0297）', async () => {
+    const container = render(
+      <SettingsPane>
+        <SettingsSection>
+          <SettingsDrillRow
+            title={VERSION}
+            icon={DRILL_ICON_NAME}
+            rowId={ROW_ID}
+            onOpen={() => undefined}
+          />
+        </SettingsSection>
+      </SettingsPane>,
+    );
+    const row = page.getByRole('button', { name: VERSION });
+    await expect.element(row).toHaveAttribute('data-row-id', ROW_ID);
+    const [icon] = container.querySelectorAll('button svg');
+    const title = row.getByText(VERSION, { exact: true }).element().getBoundingClientRect();
+    const iconBox = icon?.getBoundingClientRect();
+    expect(iconBox?.right).toBeLessThan(title.left);
+    expect(
+      Math.abs((iconBox?.top ?? 0) + (iconBox?.height ?? 0) / 2 - (title.top + title.height / 2)),
+    ).toBeLessThan(4);
   });
 
   test('开关是 switch，点一下交出相反的值；名字给读屏', async () => {
