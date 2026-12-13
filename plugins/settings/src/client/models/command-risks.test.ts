@@ -11,14 +11,14 @@ import {
   pluginsListModelOf,
   pluginStepModelOf,
 } from './plugins.ts';
-import { createShortcutGroupModel, shortcutOwnersModelOf } from './shortcuts.ts';
+import { shortcutsModelOf } from './shortcuts.ts';
 import { stubLinks } from './testing.ts';
 
 const APP = { version: '1.2.0-release', api: 1 } as const;
 const LINKS = stubLinks();
 
-// 风险按「对应用里的东西（卡片和页签、文件、配置、对话）有什么影响」定：只动怎么看的（露出一行、往下开一层、展开收起改键、
-// 开始和停止录键）是 read，改配置的是 privileged。
+// 风险按「对应用里的东西（卡片和页签、文件、配置、对话）有什么影响」定：只动怎么看的（露出一行、往下开一层、开始和收起改键、
+// 滤这一页）是 read，改配置的是 privileged。
 // 每个模型的每条命令都列在表里，新加的命令没归类就红
 const EXPECTED_RISKS = [
   {
@@ -58,7 +58,6 @@ const EXPECTED_RISKS = [
     model: createFontChoiceModel(),
     risks: { reveal: 'read', setFont: 'privileged' },
   },
-  { name: '快捷键速查', model: shortcutOwnersModelOf(LINKS.shortcuts), risks: { open: 'read' } },
   {
     name: '关于',
     model: createAboutModel({
@@ -102,18 +101,21 @@ const EXPECTED_RISKS = [
     risks: { reveal: 'read', go: 'privileged', cancel: 'read' },
   },
   {
-    name: '一处的快捷键',
-    model: createShortcutGroupModel('mac', LINKS.shortcuts),
+    name: '快捷键',
+    model: shortcutsModelOf('mac', LINKS.shortcuts),
     risks: {
       reveal: 'read',
       edit: 'read',
       closeEdit: 'read',
       listen: 'read',
-      stop: 'read',
       tryKey: 'privileged',
       takeOver: 'privileged',
       removeKey: 'privileged',
       reset: 'privileged',
+      resetAll: 'privileged',
+      filter: 'read',
+      findByKey: 'read',
+      filterByKey: 'read',
     },
   },
   // 「插件」页签（需求 0257）：装、更新、停用、导入、确认改插件是 privileged，卸载 destructive，重新加载、拷贝 safe；
