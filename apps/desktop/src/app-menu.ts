@@ -1,10 +1,6 @@
 import type { Locale, PreviousRelease } from '@openatelier/protocol';
 import { formatMessage } from '@openatelier/sdk';
-import {
-  confirmationLines,
-  updateMessages,
-  type UpdateText,
-} from '@openatelier/workbench/update-text';
+import { confirmationLines, updateMessages, type UpdateText } from '@openatelier/ui/update-text';
 import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron';
 import { appMenuMessages, type AppMenuText } from './app-menu-text.ts';
 

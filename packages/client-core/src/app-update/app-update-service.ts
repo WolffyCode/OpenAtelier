@@ -2,13 +2,11 @@ import {
   appUpdateContract,
   RemoteError,
   willClearCanvas,
-  type AppChange,
   type AppUpdateState,
   type HostId,
 } from '@openatelier/protocol';
 import {
   APP_UPDATE_NOT_CONNECTED,
-  compareVersions,
   type AppUpdateDesktopActions,
   type AppUpdateSignal,
   type AppUpdateView,
@@ -70,18 +68,6 @@ export function appUpdateViewOf(state: AppUpdateState): AppUpdateView {
     isCanvasClearedBySwapBack:
       previous !== undefined && willClearCanvas(previous.canvasFormat, WORKBENCH_STORAGE_VERSION),
   };
-}
-
-/** 新版本的更新内容里，只留「现在用的」之后的那几条（设计第 6.3 节）；版本号认不出的当不在这之后。 */
-export function changesSince(current: string, changes: readonly AppChange[]): AppChange[] {
-  return changes.filter((change) => {
-    try {
-      return compareVersions(change.version, current) > 0;
-    } catch {
-      // 清单里的版本号认不出：不知道它在不在这之后，不列
-      return false;
-    }
-  });
 }
 
 /** 软件更新的状态和操作，见文件开头。 */

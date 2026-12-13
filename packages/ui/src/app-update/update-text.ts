@@ -1,10 +1,10 @@
-import type { AppUpdateState } from '@openatelier/protocol';
-import { defineMessages, formatMessage } from '@openatelier/sdk';
+import type { AppChange, AppUpdateState } from '@openatelier/protocol';
+import { compareVersions, defineMessages, formatMessage } from '@openatelier/sdk';
 
 /**
- * 软件更新的文案（需求 0227）：浮岛的更新面板、确认卡，和 Mac 客户端主进程的应用菜单、「回到上一个版本…」系统对话框。
- * 主进程按系统语言取、页面按应用的语言取，说的是同一件事，只留这一份；不带 React，主进程经
- * `@openatelier/workbench/update-text` 引。
+ * 软件更新的文案和规则（需求 0227、0288）：浮岛的更新面板、安全模式页的软件一节、设置的「系统 › 关于」，和 Mac 客户端主进程的
+ * 应用菜单、「回到上一个版本…」系统对话框。主进程按系统语言取、页面按应用的语言取，说的是同一件事，只留这一份。不带 React：
+ * 主进程经 `@openatelier/ui/update-text` 引，依赖门禁守着这个入口不拉进 React。
  */
 export const updateMessages = defineMessages({
   'zh-CN': {
@@ -189,4 +189,32 @@ const STATUS_LINES: Readonly<
  */
 export function updateStatusLineOf(state: AppUpdateState, text: UpdateText): string | undefined {
   return STATUS_LINES[state.phase](state, text);
+}
+
+/** 要换到哪一版：装下好的新版，或者回到上一个版本。 */
+export interface UpdateTarget {
+  readonly kind: 'install' | 'swapBack';
+  readonly version: string;
+}
+
+/**
+ * 确认那一步要换到的那一版还在不在：已下好的被撤回、上一个版本没了，确认就收起来，不停在旧版本上（需求 0227、0288）。
+ */
+export function isStillOffered(target: UpdateTarget, state: AppUpdateState): boolean {
+  if (target.kind === 'install') {
+    return state.phase === 'ready' && state.release?.version === target.version;
+  }
+  return state.previous?.version === target.version;
+}
+
+/** 新版本的更新内容里，只留「现在用的」之后的那几条（设计第 6.3 节）；版本号认不出的当不在这之后。 */
+export function changesSince(current: string, changes: readonly AppChange[]): AppChange[] {
+  return changes.filter((change) => {
+    try {
+      return compareVersions(change.version, current) > 0;
+    } catch {
+      // 清单里的版本号认不出：不知道它在不在这之后，不列
+      return false;
+    }
+  });
 }

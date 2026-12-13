@@ -3,7 +3,7 @@ import { defineMessages } from '@openatelier/sdk';
 /**
  * 应用菜单里系统自带那几项的文案（需求 0227）：Electron 给这些项的默认标签只有英文，中文系统下会跟「检查更新…」混成
  * 中英两种，所以按系统语言自己配。项目和顺序照 Electron 默认菜单（`new MenuItem({ role: 'editMenu' })` 等打出来的），
- * 中文照 macOS 自带应用的叫法。软件更新那两项的文案在 `@openatelier/workbench/update-text`。
+ * 中文照 macOS 自带应用的叫法。软件更新那两项的文案在 `@openatelier/ui/update-text`。
  */
 export const appMenuMessages = defineMessages({
   'zh-CN': {

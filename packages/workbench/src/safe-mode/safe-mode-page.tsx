@@ -1,8 +1,14 @@
 import { formatMessage } from '@openatelier/sdk';
-import { Button, Icon, overlaysContract, useText } from '@openatelier/ui';
+import {
+  Button,
+  confirmationLines,
+  Icon,
+  overlaysContract,
+  updateMessages,
+  useText,
+} from '@openatelier/ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
-import { confirmationLines, updateMessages } from '../app-update/update-text.ts';
 import { useShellService } from '../shell-service.ts';
 import { useSafeModeActions, type SafeModeActions } from './safe-mode-actions.ts';
 import { useSafeModeMarket } from './safe-mode-market.ts';

@@ -324,6 +324,52 @@ export function checkSafeModeImports(files: readonly SourceFile[]): string[] {
   return violations;
 }
 
+// 不带 React 的入口（需求 0288）：Mac 主进程（没有 DOM）也引的文件。所在的包带 React，按包查管不住，所以从入口顺着相对 import
+// 走完它拉进来的每个文件：碰到 .tsx、React 或带 React 的内部包就报
+const REACT_FREE_ENTRIES: readonly string[] = ['packages/ui/src/app-update/update-text.ts'];
+const PACKAGES_WITH_REACT: ReadonlySet<string> = new Set([...REACT_PACKAGES, UI, WORKBENCH]);
+const MODULE_IMPORT_PATTERN = /(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g;
+const TSX_EXTENSION = '.tsx';
+
+/** 一个不带 React 的入口拉进来的文件里，哪些带了 React。`files` 里没有这个入口（入口不在这个包里）就不查。 */
+function reactInEntry(entry: string, files: ReadonlyMap<string, SourceFile>): string[] {
+  const violations: string[] = [];
+  const seen = new Set<string>();
+  const pending = [resolve(entry)];
+  for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
+    const file = files.get(path);
+    if (seen.has(path) || file === undefined) {
+      continue;
+    }
+    seen.add(path);
+    if (path.endsWith(TSX_EXTENSION)) {
+      violations.push(
+        `${entry}：拉进了 ${file.path}（.tsx），这个入口给 Mac 主进程用，不能带 React`,
+      );
+    }
+    for (const match of file.content.matchAll(MODULE_IMPORT_PATTERN)) {
+      const specifier = match[1] ?? '';
+      if (specifier.startsWith('.')) {
+        pending.push(resolve(dirname(path), specifier));
+      } else if (isImportOf(specifier, PACKAGES_WITH_REACT)) {
+        violations.push(
+          `${entry}：${file.path} 引了 '${specifier}'，这个入口给 Mac 主进程用，不能带 React`,
+        );
+      }
+    }
+  }
+  return violations;
+}
+
+/** 不带 React 的入口（{@link REACT_FREE_ENTRIES}）连同它拉进来的文件都不带 React。 */
+export function checkReactFreeEntries(
+  files: readonly SourceFile[],
+  entries: readonly string[] = REACT_FREE_ENTRIES,
+): string[] {
+  const byPath = new Map(files.map((file) => [resolve(file.path), file]));
+  return entries.flatMap((entry) => reactInEntry(entry, byPath));
+}
+
 /** 这个模块说明符是不是指向这几个包之一（包名本身或它的子路径）。 */
 function isImportOf(specifier: string, packageNames: ReadonlySet<string>): boolean {
   return [...packageNames].some((name) => specifier === name || specifier.startsWith(`${name}/`));
@@ -475,6 +521,7 @@ if (import.meta.main) {
       ...checkPluginTypeImports(pkg, files, packages),
       ...checkCanvasKernelImports(files),
       ...checkSafeModeImports(files),
+      ...checkReactFreeEntries(files),
     ];
   });
   if (violations.length > 0) {

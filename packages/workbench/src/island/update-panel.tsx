@@ -1,8 +1,4 @@
-import {
-  changesSince,
-  WORKBENCH_STORAGE_VERSION,
-  type AppUpdateEntry,
-} from '@openatelier/client-core';
+import { WORKBENCH_STORAGE_VERSION, type AppUpdateEntry } from '@openatelier/client-core';
 import { willClearCanvas, type AppInstallResult, type AppUpdateState } from '@openatelier/protocol';
 import {
   formatMessage,
@@ -13,21 +9,22 @@ import {
 } from '@openatelier/sdk';
 import {
   Button,
+  changesSince,
+  confirmationLines,
+  downloadPercentOf,
+  isStillOffered,
   type ButtonVariant,
   type PlaceMenu,
+  type UpdateTarget,
+  type UpdateText,
+  updateMessages,
+  updateStatusLineOf,
   usePlacedPopover,
   useShrinkIntoEdge,
   useText,
   useDismiss,
 } from '@openatelier/ui';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
-import {
-  confirmationLines,
-  downloadPercentOf,
-  updateMessages,
-  updateStatusLineOf,
-  type UpdateText,
-} from '../app-update/update-text.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import type { InstallRequest } from './use-install-request.ts';
 import styles from './update-panel.module.css';
@@ -42,9 +39,7 @@ const NOTICE_SEPARATOR = '；';
 type Phase = AppUpdateState['phase'];
 
 /** 确认卡要换到的那一版：装下好的新版，或者回到上一个版本；`canvasFormat` 定画布会不会清空。 */
-interface Confirmation {
-  readonly kind: 'install' | 'swapBack';
-  readonly version: string;
+interface Confirmation extends UpdateTarget {
   readonly canvasFormat: number;
 }
 
@@ -521,14 +516,6 @@ function refusalRowOf(install: InstallRequest, text: UpdateText): RowContent | n
     message: progress.reason,
     actions: [{ id: 'dismissRefusal', label: text.updateDismiss, run: install.clearRefusal }],
   };
-}
-
-/** 确认卡要换到的那一版还在不在：已下好的被撤回、上一个版本没了，卡就收起来，不停在旧版本上。 */
-function isStillOffered(confirmation: Confirmation, state: AppUpdateState): boolean {
-  if (confirmation.kind === 'install') {
-    return state.phase === 'ready' && state.release?.version === confirmation.version;
-  }
-  return state.previous?.version === confirmation.version;
 }
 
 function UpdatePanelBody(props: {
