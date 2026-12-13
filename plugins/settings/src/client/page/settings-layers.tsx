@@ -160,8 +160,8 @@ function focusFirstIn(layer: HTMLElement): void {
   target.focus({ preventScroll: true });
 }
 
-// 回来时焦点落在当初点进去的那一行，那一行亮一下
-function restoreFocus(element: HTMLElement): void {
+/** 回来时焦点落在当初点进去的那一行，那一行亮一下：退回上一层、退回组的总览页都用它。 */
+export function returnFocusTo(element: HTMLElement): void {
   element.focus({ preventScroll: true });
   element.setAttribute('data-flash', '');
   window.setTimeout(() => element.removeAttribute('data-flash'), FLASH_MS);
@@ -185,7 +185,7 @@ function shownLayerElement(
 function returnTo(element: HTMLElement, row: HTMLElement | undefined): void {
   slide(element, RETURN_FROM_PX, LEAVE_MS);
   if (row?.isConnected === true) {
-    restoreFocus(row);
+    returnFocusTo(row);
   } else {
     focusFirstIn(element);
   }

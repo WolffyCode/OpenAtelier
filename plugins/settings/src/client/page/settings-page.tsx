@@ -18,7 +18,7 @@ import {
   useSettingsScopes,
   useSwipeBack,
 } from './settings-keys.ts';
-import { SettingsLayers } from './settings-layers.tsx';
+import { returnFocusTo, SettingsLayers } from './settings-layers.tsx';
 import { SettingsNav } from './settings-nav.tsx';
 import { SettingsOverview } from './settings-overview.tsx';
 import { SettingsResults } from './settings-results.tsx';
@@ -27,7 +27,6 @@ import { useSettingsSearch, type SettingsSearchSession } from './use-settings-se
 import styles from './settings.module.css';
 
 const REGION_ROLE = 'region';
-const FLASH_MS = 1400;
 
 /** 本机 host 还没连上：主机组的页画「本机连不上」。 */
 function useIsHostMissing(): boolean {
@@ -60,9 +59,7 @@ function useOverviewReturnFocus(state: SettingsPageState): void {
     const row =
       pageId === null ? null : document.querySelector<HTMLElement>(`[data-page-row="${pageId}"]`);
     if (row !== null) {
-      row.focus({ preventScroll: true });
-      row.setAttribute('data-flash', '');
-      window.setTimeout(() => row.removeAttribute('data-flash'), FLASH_MS);
+      returnFocusTo(row);
     }
   }, [state]);
 }
