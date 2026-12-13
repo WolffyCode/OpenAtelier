@@ -158,11 +158,11 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 
 契约（内核服务、插件提供的服务、扩展点）的版本号 `大.小` 是给装在用户机器上的插件看的，所以改不改号看它发没发出去过：
 
-- **发没发过**：看最近的软件版本标签里有没有这个契约的名字，比如 `git grep -n '<契约名>' $(git tag -l 'app-v*' --sort=-v:refname | head -1) -- packages plugins`。搜不到就是上次发版以后新加的。
+- **发没发过**：看最近的软件版本标签里有没有这个契约的名字，比如 `git grep -n '<契约名>' $(git -c versionsort.suffix=- tag -l 'app-v*' --sort=-v:refname | head -1) -- packages plugins`。搜不到就是上次发版以后新加的。`versionsort.suffix=-` 让同一个号的正式版排在 `-beta` 前面：同时有 `app-v1.0.0-beta` 和 `app-v1.0.0` 时挑正式版；有更新的 `app-v1.1.0-beta` 时挑它。
 - **没发过的**：下次发版前在原处改、不升号，`requires` 里写的版本也不动；外面还没有插件靠它。
 - **发过的**：只加不改。加方法、加话题把小号加一；删掉、改了已有的要升大号，用它的插件的 `requires` 跟着改。
 
-插件接口级别另有规矩，见上面[分支和发布](#分支和发布)最后两段。
+插件接口级别另有规矩，见 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 的注释。
 
 ## 插件开发
 
