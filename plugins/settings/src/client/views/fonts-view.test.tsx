@@ -76,7 +76,7 @@ describe('「外观 › 字体」（需求 0287）', () => {
         ),
       )
       .toBeVisible();
-    await userEvent.click(buttonIn('界面字号', '大一号') ?? document.body);
+    await userEvent.click(buttonIn('界面字号', '增加') ?? document.body);
     await expect
       .element(
         page.getByText(
@@ -121,8 +121,8 @@ describe('「外观 › 字体」（需求 0287）', () => {
   test('字号到了范围的头那一头的按钮灰掉；输了范围外的数改成边界存、框抖一下；不是数回到原来的', async () => {
     const { config } = await showFonts();
     act(() => config.write('appearance', { codeFontSize: 22 }));
-    await expect.poll(() => buttonIn('代码字号', '大一号')?.disabled).toBe(true);
-    expect(buttonIn('代码字号', '小一号')?.disabled).toBe(false);
+    await expect.poll(() => buttonIn('代码字号', '增加')?.disabled).toBe(true);
+    expect(buttonIn('代码字号', '减少')?.disabled).toBe(false);
     const input = page.getByRole('textbox', { name: '界面字号' });
     await userEvent.click(input);
     await userEvent.keyboard('abc{Enter}');
@@ -131,7 +131,7 @@ describe('「外观 › 字体」（需求 0287）', () => {
     await userEvent.keyboard('30{Enter}');
     await expect.element(input).toHaveValue('21');
     expect(input.element().parentElement?.getAnimations()).toHaveLength(1);
-    await expect.poll(() => buttonIn('界面字号', '大一号')?.disabled).toBe(true);
+    await expect.poll(() => buttonIn('界面字号', '增加')?.disabled).toBe(true);
     expect(config.updates.at(-1)?.changes).toEqual([
       { op: 'set', path: ['uiFontSize'], value: 21 },
     ]);

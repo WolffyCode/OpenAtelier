@@ -98,6 +98,11 @@ function LanguageRow(props: { readonly onChange: (value: string) => void }): Rea
 const LANGUAGE_KEY = 'general.language';
 const DEFAULT_TEXT = '跟随系统';
 const COPY_NAME = `配置项 ${LANGUAGE_KEY}，点一下拷贝`;
+// 右键一行的两个位置（相对那一行的左上角）
+const RIGHT_CLICK_NEAR = { x: 20, y: 10 } as const;
+const RIGHT_CLICK_FAR = { x: 70, y: 40 } as const;
+// 菜单框比鼠标点的地方多出它自己的内边距
+const MENU_SLACK = 6;
 
 // 一个颜色令牌在这一页上算出来的颜色
 function colorOfToken(token: string): string {
@@ -364,6 +369,26 @@ describe('画设置用的零件（需求 0048）', () => {
     await userEvent.click(title, { button: 'right' });
     await userEvent.click(menu.getByRole('menuitem', { name: '恢复默认' }));
     expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  test('右键一行（0287 一审 S4）：菜单开在鼠标那里；同一行再右键，在新位置重开、不是关掉', async () => {
+    render(<ChangedRow onReset={() => undefined} copyText={() => undefined} />);
+    const row = languageRow();
+    if (!(row instanceof HTMLElement)) {
+      throw new Error('没有「语言」那一行');
+    }
+    const menu = page.getByRole('menu', { name: LANGUAGE });
+    const box = row.getBoundingClientRect();
+    // 直接派发右键事件：真的点第二下会先落在开着的菜单外面那一下关掉菜单，这里只看行收到右键以后怎么开
+    for (const offset of [RIGHT_CLICK_NEAR, RIGHT_CLICK_FAR]) {
+      const clientX = box.left + offset.x;
+      const clientY = box.top + offset.y;
+      row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX, clientY }));
+      await expect.element(menu).toBeVisible();
+      const menuBox = menu.element().getBoundingClientRect();
+      expect(Math.abs(menuBox.left - (box.left + offset.x))).toBeLessThanOrEqual(MENU_SLACK);
+      expect(Math.abs(menuBox.top - (box.top + offset.y))).toBeLessThanOrEqual(MENU_SLACK);
+    }
   });
 
   test('往下一层的一行（需求 0287）：整行是按钮，右边写现在的值；点、↩、空格都往下开', async () => {

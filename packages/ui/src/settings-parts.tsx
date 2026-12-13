@@ -37,6 +37,7 @@ const CONFIG_KEY_ICON = 'braces';
 const RESET_ICON = 'undo';
 const DRILL_ICON = 'chevron-right';
 const MENU_GAP = 4;
+const MENU_KEY_SEPARATOR = ',';
 const PANE_SELECTOR = '[data-settings-pane]';
 const HALF = 2;
 const ROW_MENU_RESET = 'reset';
@@ -63,7 +64,10 @@ interface PaneMenu {
 
 interface PaneHost {
   readonly openOwnerId: string | null;
+  /** 下拉框用：同一个再点一次是关掉。 */
   readonly toggle: (menu: PaneMenu) => void;
+  /** 右键用：一律在这次的位置重开，跟浏览器自己的右键菜单一样（0287 一审 S4）。 */
+  readonly open: (menu: PaneMenu) => void;
   /** 拷贝配置项名用；页没给就不出「{ }」和菜单里那一项。 */
   readonly copyText: ((text: string) => void) | undefined;
 }
@@ -99,10 +103,14 @@ export function SettingsPane(props: {
     () => ({
       openOwnerId: menu?.ownerId ?? null,
       toggle: (next) => (menu?.ownerId === next.ownerId ? close() : setMenu(next)),
+      open: setMenu,
       copyText: props.copyText,
     }),
     [menu, close, props.copyText],
   );
+  // 换了开的位置就换一个菜单：同一行再右键，菜单在新位置从头摆
+  const menuAnchor = menu === null ? null : menuAnchorOf(menu);
+  const menuKey = menuAnchor === null ? '' : [menuAnchor.x, menuAnchor.y].join(MENU_KEY_SEPARATOR);
   return (
     <PaneContext value={host}>
       <div
@@ -113,11 +121,12 @@ export function SettingsPane(props: {
       >
         <div className={styles.column}>{props.children}</div>
       </div>
-      {menu === null ? null : (
+      {menu === null || menuAnchor === null ? null : (
         <PopupMenu
+          key={menuKey}
           label={menu.label}
           entries={menu.entries}
-          anchor={menuAnchorOf(menu)}
+          anchor={menuAnchor}
           opener={menu.opener}
           onChoose={(id) => {
             close();
@@ -307,7 +316,7 @@ function useRowMenu(row: {
   return (event) => {
     event.preventDefault();
     const anchor = { x: event.clientX, y: event.clientY };
-    host.toggle({
+    host.open({
       ownerId,
       opener: event.currentTarget,
       label: row.title,
