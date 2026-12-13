@@ -84,7 +84,7 @@ const KIND_ORDER: readonly MarketPlugin['kind'][] = ['system', 'official', 'pers
  * 「要处理」一张大卡下面那句（需求 0271，设置稿第 4.4.3 节）：有问题的写原因（插件的问题，或者换回时记的问题；都没有就只写
  * 状态），有新版本的写新版本改了什么的第一条（没写就不写）。
  */
-export type AttentionLine =
+type AttentionLine =
   | { readonly kind: 'problem'; readonly problem: PluginDiagnosticInfo | undefined }
   | { readonly kind: 'update'; readonly change: string | undefined };
 
