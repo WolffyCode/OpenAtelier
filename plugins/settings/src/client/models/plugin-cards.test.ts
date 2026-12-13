@@ -243,6 +243,24 @@ describe('卡片画廊要的（需求 0271）', () => {
     expect(marketCardOf(installed).bundledOffer).toBeUndefined();
   });
 
+  test('「安装 ▾」只在要装的那一格给：能装、要先更新软件的给；正在装的不给（0271 一审 S2）', () => {
+    const blocked = testLatestPlugin({ isInstallable: false, minApp: '9.0.0' });
+    const needsApp = testAvailablePlugin({ latest: blocked, bundledVersion: '0.1.0-beta' });
+    expect(marketCardOf(needsApp)).toMatchObject({
+      action: { kind: 'needs-app' },
+      bundledOffer: '0.1.0-beta',
+    });
+    const installing = testAvailablePlugin({
+      latest: LATEST,
+      bundledVersion: '0.1.0-beta',
+      operation: { id: 'op', kind: 'downloading', progress: 0.5 },
+    });
+    expect(marketCardOf(installing)).toMatchObject({
+      action: { kind: 'progress' },
+      bundledOffer: undefined,
+    });
+  });
+
   test('起不来换回了哪一份，状态就写哪一份：上一个、软件自带的、没得换', () => {
     expect(installedCardOf(fallenBack('previous')).status).toBe('fallback');
     expect(installedCardOf(fallenBack('bundled')).status).toBe('fallback-bundled');

@@ -324,3 +324,18 @@ describe('状态小段的个数、「要处理」那一句（需求 0271）', ()
     expect(view.top.installedCount).toBe(5);
   });
 });
+
+describe('「要处理」一排最多 3 张（设置稿第 4.4.3 节，0271 一审 S2）', () => {
+  test('4 个有新版本：一排只放 3 张，「看全部」写 4 个', () => {
+    const updates = ['a', 'b', 'c', 'd'].map((letter) =>
+      named(`openatelier.${letter}`, letter, { hasUpdate: true }),
+    );
+    const page = installedPageOf(
+      testPluginList({ plugins: updates }),
+      DEFAULT_INSTALLED_FILTERS,
+      OPTIONS,
+    );
+    expect(page.attention).toHaveLength(3);
+    expect(page.attentionCount).toBe(4);
+  });
+});
