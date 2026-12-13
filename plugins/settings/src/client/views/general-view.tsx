@@ -1,11 +1,10 @@
 import { generalConfig, type ModelHandleOf, type StartupCanvas } from '@openatelier/sdk';
 import {
+  SegmentedControl,
   SettingsPane,
-  SettingsPanel,
-  SettingsPanels,
   SettingsRow,
+  SettingsSection,
   SettingsSelect,
-  SettingsTitle,
   useModelState,
   useText,
   type SettingsOption,
@@ -13,9 +12,16 @@ import {
 } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { messages } from '../messages.ts';
-import { GENERAL_ROWS, type createGeneralModel, type LanguageChoice } from '../models/general.ts';
+import {
+  GENERAL_ROWS,
+  isChangedGeneralItem,
+  type createGeneralModel,
+  type GeneralItem,
+  type LanguageChoice,
+} from '../models/general.ts';
 import { revealCountOf } from '../models/revealed-row.ts';
 import { ConfigProblems, SaveFailureNotice } from './config-notices.tsx';
+import { configKeyOf, useCopyConfigKey } from './config-key.ts';
 
 type GeneralHandle = ModelHandleOf<ReturnType<typeof createGeneralModel>>;
 
@@ -23,15 +29,22 @@ type GeneralHandle = ModelHandleOf<ReturnType<typeof createGeneralModel>>;
 const CHINESE_NAME = '简体中文';
 const ENGLISH_NAME = 'English';
 
-/** 存进配置文件的一项在文件里叫什么：`<分类>.<名字>`，手改文件时好找（需求 0081）。 */
-function configKeyOf(field: 'language' | 'startup'): string {
-  return `${generalConfig.category}.${field}`;
+/** 一行的「改过」：跟默认比、提示里写默认是什么、恢复就是从配置文件里删掉这一项。 */
+function useGeneralChange(model: GeneralHandle) {
+  const state = useModelState(model);
+  return (item: GeneralItem, defaultText: string) => ({
+    isChanged: isChangedGeneralItem(state, item),
+    defaultText,
+    onReset: () => void model.dispatch('resetItems', { items: [item] }),
+  });
 }
 
 function StartupAndLanguage(props: { readonly model: GeneralHandle }): ReactNode {
   const { model } = props;
-  const { language, startup, revealed } = useModelState(model);
+  const state = useModelState(model);
+  const { language, startup, revealed } = state;
   const text = useText(messages);
+  const changeOf = useGeneralChange(model);
   const languages: readonly SettingsOption<LanguageChoice>[] = [
     { value: 'system', label: text.languageSystem },
     { value: 'zh-CN', label: CHINESE_NAME },
@@ -41,12 +54,21 @@ function StartupAndLanguage(props: { readonly model: GeneralHandle }): ReactNode
     { value: 'last-canvas', label: text.startupLastCanvas },
     { value: 'first-canvas', label: text.startupFirstCanvas },
   ];
+  const changed = Object.values(GENERAL_ROWS).filter((item) => isChangedGeneralItem(state, item));
   return (
-    <SettingsPanel title={text.startupAndLanguage}>
+    <SettingsSection
+      title={text.startupAndLanguage}
+      onResetAll={
+        changed.length === 0
+          ? undefined
+          : () => void model.dispatch('resetItems', { items: changed })
+      }
+    >
       <SettingsRow
         title={text.language}
         description={text.languageDescription}
-        configKey={configKeyOf('language')}
+        configKey={configKeyOf(generalConfig.category, GENERAL_ROWS.language)}
+        change={changeOf(GENERAL_ROWS.language, text.languageSystem)}
         revealCount={revealCountOf(revealed, GENERAL_ROWS.language)}
       >
         <SettingsSelect
@@ -59,32 +81,32 @@ function StartupAndLanguage(props: { readonly model: GeneralHandle }): ReactNode
       <SettingsRow
         title={text.startup}
         description={text.startupDescription}
-        configKey={configKeyOf('startup')}
+        configKey={configKeyOf(generalConfig.category, GENERAL_ROWS.startup)}
+        change={changeOf(GENERAL_ROWS.startup, text.startupLastCanvas)}
         revealCount={revealCountOf(revealed, GENERAL_ROWS.startup)}
       >
-        <SettingsSelect
+        <SegmentedControl
           label={text.startup}
           value={startup}
           options={startups}
           onChange={(next) => void model.dispatch('setStartup', { startup: next })}
         />
       </SettingsRow>
-    </SettingsPanel>
+    </SettingsSection>
   );
 }
 
-/** 「通用」：语言、打开时显示（需求 0081）；版本那几行在「系统 › 关于」（需求 0288）。有功能接的才放上来。 */
+/**
+ * 「通用」（设置稿第 4.1 节）：一节「启动和语言」，配置文件出问题的提示在最上面；版本那几行在「系统 › 关于」（需求 0288）。
+ * 有功能接的才放上来。
+ */
 export function GeneralView(props: ViewProps<GeneralHandle>): ReactNode {
   const { problems, failure } = useModelState(props.model);
-  const text = useText(messages);
   return (
-    <SettingsPane>
-      <SettingsTitle title={text.general} />
+    <SettingsPane copyText={useCopyConfigKey(props.model)}>
       <ConfigProblems problems={problems} />
       <SaveFailureNotice failure={failure} />
-      <SettingsPanels>
-        <StartupAndLanguage model={props.model} />
-      </SettingsPanels>
+      <StartupAndLanguage model={props.model} />
     </SettingsPane>
   );
 }

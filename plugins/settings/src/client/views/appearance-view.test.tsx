@@ -1,12 +1,6 @@
-// 「外观」页签的组件测试：真的主题登记表和外观服务接内存配置，把页签画出来核对（需求 0104）
+// 「外观」第一层的组件测试：真的主题登记表和外观服务接内存配置，把主题那一节画出来核对（需求 0104、0287）
 import '@openatelier/ui/theme.css';
-import {
-  DARK_THEME_ID,
-  LIGHT_THEME_ID,
-  SYSTEM_THEME,
-  type ConfigProblem,
-  type ThemeKind,
-} from '@openatelier/sdk';
+import { DARK_THEME_ID, LIGHT_THEME_ID, SYSTEM_THEME, type ThemeKind } from '@openatelier/sdk';
 import {
   createMemoryConfig,
   createTestAppearance,
@@ -23,12 +17,6 @@ import { mountView, viewProps } from './view-testing.tsx';
 const BOX = { width: 1100, height: 900, cols: 0, rows: 0 };
 const PAPER_ID = 'alice.themes/paper';
 const NIGHT_ID = 'alice.themes/night';
-const TOO_BIG: ConfigProblem = {
-  kind: 'invalid',
-  file: '/data/config/appearance.json',
-  path: ['uiFontSize'],
-  position: { line: 4, column: 17 },
-};
 
 async function showTab(systemKind: ThemeKind = 'dark') {
   const config = createMemoryConfig();
@@ -40,27 +28,11 @@ async function showTab(systemKind: ThemeKind = 'dark') {
 
 const tile = (name: string) => page.getByRole('radio', { name: new RegExp(`^${name}`) });
 
-/** 设置里的一行：按它写出的配置名找，名字后面的标记变了也找得到。 */
-function rowOf(item: string): HTMLElement {
-  const rows = [...document.querySelectorAll<HTMLElement>('[data-settings-row]')];
-  const found = rows.find(
-    (each) => each.querySelector('code')?.textContent === `appearance.${item}`,
-  );
-  if (found === undefined) {
-    throw new Error(`没找到 appearance.${item} 那一行`);
-  }
-  return found;
+/** 一格缩略图里某一块的底色。 */
+function thumbPartColor(name: string, part: string): string {
+  const element = tile(name).element().querySelector(`[class*="${part}"]`);
+  return element === null ? '' : getComputedStyle(element).backgroundColor;
 }
-
-function buttonIn(item: string, name: string): HTMLButtonElement {
-  const button = rowOf(item).querySelector(`button[aria-label="${name}"]`);
-  if (!(button instanceof HTMLButtonElement)) {
-    throw new Error(`appearance.${item} 那一行没有「${name}」`);
-  }
-  return button;
-}
-
-const textOf = (item: string): string => rowOf(item).textContent ?? '';
 
 /** 一个颜色值在这个浏览器里算出来是什么（rgb 写法），跟取到的样式比。 */
 function computedColor(color: string): string {
@@ -75,8 +47,9 @@ describe('「外观」页签（需求 0104）', () => {
   test('三格缩略图：浅色、深色、跟随系统，各用那套主题自己的颜色画', async () => {
     const { themes } = await showTab();
     await expect
-      .element(page.getByText('主题、字体和字号；改了马上生效，所有窗口一起变'))
+      .element(page.getByText(/^界面现在只打磨深色，浅色和跟随系统暂时停用；以后装了带主题的插件/))
       .toBeVisible();
+    await expect.element(page.getByRole('heading', { level: 3, name: '主题' })).toBeVisible();
     const radios = page.getByRole('radiogroup', { name: '主题' }).getByRole('radio');
     expect(
       radios.elements().map((each) => each.querySelector('[class*="tileName"]')?.textContent),
@@ -85,15 +58,11 @@ describe('「外观」页签（需求 0104）', () => {
       ['浅色', LIGHT_THEME_ID],
       ['深色', DARK_THEME_ID],
     ] as const) {
-      const thumb = tile(name).element().querySelector('[class*="thumb_"]');
       const colors = themes.get(id)?.colors;
-      expect(thumb === null ? '' : getComputedStyle(thumb).backgroundColor).toBe(
-        computedColor(colors?.chrome ?? ''),
-      );
-      const card = tile(name).element().querySelector('[class*="thumbCard"]');
-      expect(card === null ? '' : getComputedStyle(card).backgroundColor).toBe(
-        computedColor(colors?.island ?? ''),
-      );
+      expect(thumbPartColor(name, 'thumb_')).toBe(computedColor(colors?.chrome ?? ''));
+      expect(thumbPartColor(name, 'thumbCard')).toBe(computedColor(colors?.island ?? ''));
+      // 新外壳（需求 0287）：卡浮在整块画布上，左边一整条侧边栏
+      expect(thumbPartColor(name, 'thumbCanvas')).toBe(computedColor(colors?.canvas ?? ''));
     }
     expect(tile('跟随系统').element().querySelectorAll('[class*="thumb_"]')).toHaveLength(2);
   });
@@ -152,9 +121,14 @@ describe('「外观」页签（需求 0104）', () => {
     await expect.element(tile('夜')).toHaveAttribute('aria-checked', 'true');
     await expect.element(tile('夜').getByText('正在用')).toBeVisible();
     await expect.element(tile('深色').getByText('正在用')).not.toBeInTheDocument();
-    await expect.element(page.getByText('改过')).toBeVisible();
     await userEvent.click(tile('深色'));
+    await expect.element(page.getByRole('button', { name: '恢复默认' })).not.toBeInTheDocument();
+    await userEvent.click(tile('夜'));
+    await userEvent.click(page.getByRole('button', { name: '恢复默认' }));
+    await expect.element(tile('深色')).toHaveAttribute('aria-checked', 'true');
     expect(config.updates.flatMap(({ changes }) => changes)).toEqual([
+      { op: 'set', path: ['theme'], value: NIGHT_ID },
+      { op: 'remove', path: ['theme'] },
       { op: 'set', path: ['theme'], value: NIGHT_ID },
       { op: 'remove', path: ['theme'] },
     ]);
@@ -180,86 +154,6 @@ describe('「外观」页签（需求 0104）', () => {
     await expect.element(tile('夜')).toHaveFocus();
   });
 
-  test('界面字号那一行写出现在的小字、正文、标题、列表行高；加一号跟着变', async () => {
-    const { config } = await showTab();
-    await expect
-      .element(
-        page.getByText(
-          '导航、列表、按钮和标签；现在小字 11 / 12、正文 14、标题 16；列表行高 23 / 27',
-        ),
-      )
-      .toBeVisible();
-    await userEvent.click(buttonIn('uiFontSize', '大一号'));
-    await expect
-      .element(
-        page.getByText(
-          '导航、列表、按钮和标签；现在小字 11 / 13、正文 15、标题 17；列表行高 25 / 29',
-        ),
-      )
-      .toBeVisible();
-    await expect.element(page.getByRole('textbox', { name: '界面字号' })).toHaveValue('15');
-    expect(textOf('uiFontSize')).toMatch(/^界面字号改过/);
-    expect(config.updates.at(-1)?.changes).toEqual([
-      { op: 'set', path: ['uiFontSize'], value: 15 },
-    ]);
-  });
-
-  test('每行写出配置名；改过的标「改过」、能单独恢复默认；全部恢复默认一次五项', async () => {
-    const { config } = await showTab();
-    for (const key of [
-      'theme',
-      'uiFont',
-      'uiFontSize',
-      'contentFontSize',
-      'codeFont',
-      'codeFontSize',
-    ]) {
-      await expect.element(page.getByText(`appearance.${key}`, { exact: true })).toBeVisible();
-    }
-    const resetAll = page.getByRole('button', { name: '全部恢复默认' });
-    await expect.element(resetAll).toBeDisabled();
-    act(() =>
-      config.write('appearance', { contentFontSize: 18, codeFont: 'Menlo', theme: LIGHT_THEME_ID }),
-    );
-    await expect.poll(() => textOf('contentFontSize')).toMatch(/^内容字号改过/);
-    expect(textOf('uiFontSize')).not.toMatch(/改过/);
-    expect(buttonIn('uiFontSize', '恢复默认').disabled).toBe(true);
-    await userEvent.click(buttonIn('contentFontSize', '恢复默认'));
-    await expect.element(page.getByRole('textbox', { name: '内容字号' })).toHaveValue('14');
-    await userEvent.click(resetAll);
-    await expect.element(page.getByRole('combobox', { name: '代码字体' })).toHaveValue('');
-    await expect.element(tile('浅色')).toHaveAttribute('aria-checked', 'true');
-    await expect.element(resetAll).toBeDisabled();
-  });
-
-  test('字号到了范围的头那一头的按钮灰掉；输了范围外的数改成边界存、框抖一下；不是数回到原来的', async () => {
-    const { config } = await showTab();
-    act(() => config.write('appearance', { codeFontSize: 22 }));
-    await expect.poll(() => buttonIn('codeFontSize', '大一号').disabled).toBe(true);
-    expect(buttonIn('codeFontSize', '小一号').disabled).toBe(false);
-    const input = page.getByRole('textbox', { name: '界面字号' });
-    await userEvent.click(input);
-    await userEvent.keyboard('abc{Enter}');
-    await expect.element(input).toHaveValue('14');
-    expect(config.updates).toHaveLength(0);
-    await userEvent.keyboard('30{Enter}');
-    await expect.element(input).toHaveValue('21');
-    expect(input.element().parentElement?.getAnimations()).toHaveLength(1);
-    await expect.poll(() => buttonIn('uiFontSize', '大一号').disabled).toBe(true);
-    expect(config.updates.at(-1)?.changes).toEqual([
-      { op: 'set', path: ['uiFontSize'], value: 21 },
-    ]);
-  });
-
-  test('文件里写错了：顶上说出文件和位置，那一行标「文件里写错了」、能恢复默认', async () => {
-    const { config } = await showTab();
-    act(() => config.setProblems('appearance', [TOO_BIG]));
-    await expect.element(page.getByRole('alert').getByText(TOO_BIG.file)).toBeVisible();
-    await expect.element(page.getByText('第 4 行的 uiFontSize 写得不对，当没写。')).toBeVisible();
-    expect(textOf('uiFontSize')).toMatch(/^界面字号文件里写错了/);
-    expect(buttonIn('uiFontSize', '恢复默认').disabled).toBe(false);
-  });
-
   test('选的主题插件卸了：顶上说先用哪一套，那一格标「代用中」，配置没动', async () => {
     const { themes, model } = await showTab();
     const unregister = themes.register(createTestTheme(PAPER_ID, 'light', '纸'));
@@ -277,19 +171,5 @@ describe('「外观」页签（需求 0104）', () => {
       .toBeVisible();
     await expect.element(tile('浅色').getByText('代用中')).toBeVisible();
     expect(model.getState().values.theme).toBe(PAPER_ID);
-  });
-
-  test('从下拉里选代码字体就存；候选右边写它通常在哪儿有', async () => {
-    const { model } = await showTab();
-    const picker = page.getByRole('combobox', { name: '代码字体' });
-    await expect.element(picker).toHaveAttribute('placeholder', '默认（Monaco）');
-    await userEvent.click(picker);
-    const list = page.getByRole('listbox', { name: '代码字体' });
-    await expect
-      .element(list.getByRole('option', { name: /Cascadia Mono/ }))
-      .toHaveTextContent('Cascadia MonoWindows 11 自带');
-    await userEvent.click(list.getByRole('option', { name: /^Menlo/ }));
-    await expect.poll(() => model.getState().values.codeFont).toBe('Menlo');
-    await expect.poll(() => textOf('codeFont')).toMatch(/^代码字体改过/);
   });
 });

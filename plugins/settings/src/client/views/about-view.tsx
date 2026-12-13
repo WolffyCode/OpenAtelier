@@ -7,9 +7,8 @@ import {
   lastCheckedTextOf,
   SettingsNotice,
   SettingsPane,
-  SettingsPanel,
   SettingsRow,
-  SettingsTitle,
+  SettingsSection,
   updateMessages,
   UpdateProgressBar,
   updateRowsOf,
@@ -112,16 +111,16 @@ function SoftwareUpdate(props: { readonly model: AboutHandle }): ReactNode {
   const { state } = update;
   if (state === undefined) {
     return (
-      <SettingsPanel title={text.softwareUpdate}>
-        <div className={styles.muted}>{updateText.updateNotConnected}</div>
-      </SettingsPanel>
+      <SettingsSection title={text.softwareUpdate}>
+        <div className={styles.note}>{updateText.updateNotConnected}</div>
+      </SettingsSection>
     );
   }
   const rows = updateRowsOf({ state, text: updateText, canInstall });
   const changes =
     state.release === undefined ? [] : changesSince(state.current, state.release.changes);
   return (
-    <SettingsPanel title={text.softwareUpdate}>
+    <SettingsSection title={text.softwareUpdate}>
       <SettingsRow
         title={formatMessage(updateText.updateCurrentVersion, { version: state.current })}
         description={lastCheckedTextOf(state, updateText, nowMs)}
@@ -143,7 +142,7 @@ function SoftwareUpdate(props: { readonly model: AboutHandle }): ReactNode {
         </SettingsNotice>
       ) : null}
       {failure === null ? null : <SettingsNotice tone={WARNING} text={failure} />}
-      {canInstall ? null : <div className={styles.muted}>{updateText.updateDesktopOnly}</div>}
+      {canInstall ? null : <div className={styles.note}>{updateText.updateDesktopOnly}</div>}
       <RowView row={rows.withdrawn} model={model} canInstall={canInstall} />
       <RowView row={rows.notice} model={model} canInstall={canInstall} />
       <RowView row={rows.status} model={model} canInstall={canInstall} />
@@ -155,7 +154,7 @@ function SoftwareUpdate(props: { readonly model: AboutHandle }): ReactNode {
         </ul>
       )}
       <RowView row={rows.previous} model={model} canInstall={canInstall} />
-    </SettingsPanel>
+    </SettingsSection>
   );
 }
 
@@ -176,7 +175,7 @@ function AboutHeader(props: { readonly model: AboutHandle }): ReactNode {
   const text = useText(messages);
   const { version, channel, build, license, revealed } = state;
   return (
-    <SettingsPanel title={text.about}>
+    <SettingsSection title={text.thisApp}>
       <SettingsRow
         title={text.version}
         description={text.versionDescription}
@@ -210,42 +209,36 @@ function AboutHeader(props: { readonly model: AboutHandle }): ReactNode {
       >
         {license}
       </SettingsRow>
-    </SettingsPanel>
+    </SettingsSection>
   );
 }
 
-/** 「系统 › 关于」（需求 0288）：头和「软件更新」一节。 */
+/** 「系统 › 关于」（需求 0288）：头和「软件更新」一节；页名在目录条上，页里不再写一遍（需求 0287）。 */
 export function AboutView(props: ViewProps<AboutHandle>): ReactNode {
-  const text = useText(messages);
   return (
     <SettingsPane>
-      <SettingsTitle title={text.about} />
       <AboutHeader model={props.model} />
       <SoftwareUpdate model={props.model} />
     </SettingsPane>
   );
 }
 
-/** 「重启并安装…」「回到…」往下开的确认那一层：几句话，底部「取消」「重启并安装」贴底。 */
+/** 「重启并安装…」「回到…」往下开的确认那一层：几句话，底部「取消」「重启并安装」贴底；标题在目录条上。 */
 export function AboutConfirmView(props: ViewProps<ConfirmHandle>): ReactNode {
   const { model } = props;
   const { target, current, isCanvasCleared, install } = useModelState(model);
   const text = useText(updateMessages);
   const isInstall = target.kind === 'install';
   const isPreparing = install.kind === 'preparing';
-  const title = formatMessage(isInstall ? text.updateConfirmInstall : text.updateConfirmSwapBack, {
-    version: target.version,
-  });
   return (
     <SettingsPane>
-      <SettingsTitle title={title} />
       <div data-update-confirm={target.kind}>
         <ul className={styles.confirmLines}>
           {confirmationLines(text, { kind: target.kind, isCanvasCleared, current }).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
-        {isPreparing ? <div className={styles.muted}>{text.updatePreparing}</div> : null}
+        {isPreparing ? <div className={styles.preparing}>{text.updatePreparing}</div> : null}
         <div className={styles.footer}>
           <Button disabled={isPreparing} onClick={() => void model.dispatch('cancel', {})}>
             {text.updateCancel}

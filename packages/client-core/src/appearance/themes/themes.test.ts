@@ -130,7 +130,6 @@ describe('内置主题（需求 0103）', () => {
       chrome: '#21252b',
       island: '#282c34',
       canvas: '#1b1e23',
-      'canvas-edge': '#2a2e36',
       'card-border': '#2f333b',
       field: '#21252b',
       popover: '#21252b',

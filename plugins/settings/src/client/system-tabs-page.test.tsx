@@ -26,10 +26,11 @@ const OPEN_SETTINGS = '打开设置，再按一次回来';
 
 // 「关于」里写的是页面这一侧的级别
 const PAGE_API = PLUGIN_API_LEVELS.page;
-// 左栏：三组的组名和各自的页（需求 0270）
+// 左栏：三组的组名和各自的页（需求 0270）；「外观」前面那个空的是收起展开子页「字体」的「›」（需求 0287）
 const SETTINGS_TREE = [
   '系统',
   '通用',
+  '',
   '外观',
   '快捷键',
   '关于',
@@ -80,7 +81,11 @@ describe('系统的设置页签（需求 0048）', () => {
     expect(card('关于').getByText('构建', { exact: true }).elements()).toHaveLength(0);
     expect(rowText('关于', '许可证')).toBe('许可证开源，可以自由使用、修改和分发。Apache-2.0');
     await userEvent.click(tabButton('通用'));
-    expect(rowText('通用', '语言')).toContain('general.language');
+    // 配置项名平时不写出来，悬停那一行出「{ }」点了拷贝（需求 0287）
+    expect(rowText('通用', '语言')).not.toContain('general.language');
+    await expect
+      .element(card('通用').getByRole('button', { name: '配置项 general.language，点一下拷贝' }))
+      .toBeInTheDocument();
   });
 
   test('软件更新该提醒时（需求 0288）：左栏「关于」后面蓝点、系统组总览页那一行写有新版本；要看一眼时黄点；不提醒时都没有', async () => {
@@ -173,7 +178,7 @@ describe('系统的设置页签（需求 0048）', () => {
       .poll(() => hits.elements().map((hit) => hit.textContent))
       .toEqual([expect.stringContaining('关页签'), expect.stringContaining('关掉整张卡')]);
     await userEvent.fill(searchBox, '⌘W');
-    await expect.element(hits.first()).toHaveTextContent('关页签');
+    await expect.element(hits.first()).toMatchTextContent(/^关页签/);
     await userEvent.keyboard('{Enter}');
     await expect.element(shortcutRow('外壳', '关页签')).toBeInViewport();
     await expect.element(shortcutRow('外壳', '关页签')).toHaveTextContent('⌘W');
@@ -350,7 +355,7 @@ describe('改快捷键（需求 0052）', () => {
     await record(editor, '{Escape}');
     await expect.element(editor.getByRole('button', { name: '再加一个键' })).toBeVisible();
     await startRecording(editor);
-    await userEvent.click(card('外壳').getByRole('heading', { name: '外壳' }));
+    await userEvent.click(card('外壳').getByRole('heading', { level: 3 }));
     await expect.element(editor.getByRole('button', { name: '再加一个键' })).toBeVisible();
     expect(testPage.config.updates).toEqual([]);
   });

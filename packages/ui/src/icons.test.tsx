@@ -4,7 +4,7 @@ import { hasIcon, Icon, IconDefs, IconFrame, type IconVariant } from './icons.ts
 import { renderForTest } from './render-testing.tsx';
 
 const MISSING_NAME = '不存在';
-// 定稿的 46 个、0272 补画的 10 个、默认图标 square
+// 定稿的 46 个、0272 补画的 10 个和后来加的、默认图标 square
 const DESIGNED_NAMES = [
   'gear',
   'more',
@@ -64,6 +64,8 @@ const ADDED_NAMES = [
   'pointer',
   'download',
   'puzzle',
+  // 0287：设置的下拉框右边的上下箭头
+  'chevrons-up-down',
 ];
 const DEFAULT_NAME = 'square';
 const PROTOTYPE_NAME = 'toString';

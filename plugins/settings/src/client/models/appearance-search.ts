@@ -31,14 +31,13 @@ function fontText(font: string, defaultText: DisplayText): DisplayText {
 function sizeItem(values: AppearanceValues, item: FontSizeItem): SettingsSearchItem {
   return {
     title: messages.ref(item),
-    under: messages.ref('fontPanel'),
     detail: sizeText(values[item]),
     path: [],
     hints: { row: item },
   };
 }
 
-/** 主题和五项字体字号都能搜到：「在哪」写字体的在「字体」面板，右边写现在用的；点了滚到那一行、亮一下（需求 0104）。 */
+/** 「外观」第一层能搜到主题，右边写现在用的；点了滚到那一排、亮一下（需求 0104）。 */
 export function appearanceSearchItems(
   values: AppearanceValues,
   appearance: Pick<AppearanceApi, 'themes'>,
@@ -50,9 +49,14 @@ export function appearanceSearchItems(
       path: [],
       hints: { row: 'theme' },
     },
+  ];
+}
+
+/** 「外观 › 字体」五项字体字号都能搜到，右边写现在用的；点了开到这个子页、滚到那一行（需求 0287）。 */
+export function fontsSearchItems(values: AppearanceValues): readonly SettingsSearchItem[] {
+  return [
     {
       title: messages.ref('uiFont'),
-      under: messages.ref('fontPanel'),
       detail: fontText(values.uiFont, messages.ref('uiFontDefault')),
       path: [],
       hints: { row: 'uiFont' },
@@ -61,7 +65,6 @@ export function appearanceSearchItems(
     sizeItem(values, 'contentFontSize'),
     {
       title: messages.ref('codeFont'),
-      under: messages.ref('fontPanel'),
       detail: fontText(values.codeFont, messages.ref('codeFontDefault')),
       path: [],
       hints: { row: 'codeFont' },

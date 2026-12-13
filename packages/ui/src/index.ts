@@ -31,30 +31,23 @@ export { subtleScrollbar } from './scrollbar.ts';
 export {
   ChangedDot,
   KeyCap,
+  SegmentedControl,
+  SettingsDrillRow,
   SettingsList,
   SettingsListItem,
   SettingsNextProvider,
   SettingsNotice,
   SettingsPane,
-  SettingsPanel,
-  SettingsPanels,
   SettingsRow,
+  SettingsSection,
   SettingsSelect,
-  SettingsTable,
-  SettingsTableDetail,
-  SettingsTableRow,
-  SettingsTitle,
   Switch,
   useIsOpenNext,
   useSettingsReveal,
+  type SettingsChange,
   type SettingsOption,
 } from './settings-parts.tsx';
-export {
-  SettingsFontPicker,
-  type SettingsFontChoice,
-  type SettingsFontPickerProps,
-  type SettingsFontPickerTexts,
-} from './settings-font-picker.tsx';
+export { NumberStepper, type NumberStepperProps } from './number-stepper.tsx';
 export {
   isInShortcutPopup,
   ShortcutRoot,

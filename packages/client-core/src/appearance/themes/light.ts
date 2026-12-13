@@ -15,9 +15,7 @@ export const lightTheme = defineTheme({
   kind: 'light',
   colors: {
     chrome: '#f6f8fa', // canvas.subtle
-    'project-tint': 'color-mix(in srgb, #0969da 10%, transparent)',
     canvas: '#eaeef2', // gray.1
-    'canvas-edge': '#d0d7de', // border.default
     island: '#ffffff', // canvas.default
     'card-border': '#d0d7de',
     field: '#ffffff',

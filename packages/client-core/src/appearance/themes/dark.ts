@@ -15,9 +15,7 @@ export const darkTheme = defineTheme({
   kind: 'dark',
   colors: {
     chrome: '#21252b',
-    'project-tint': 'color-mix(in srgb, #3574f0 22%, transparent)',
     canvas: '#1b1e23',
-    'canvas-edge': '#2a2e36',
     island: '#282c34',
     'card-border': '#2f333b',
     field: '#21252b',

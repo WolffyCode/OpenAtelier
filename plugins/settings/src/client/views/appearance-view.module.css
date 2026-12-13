@@ -1,7 +1,6 @@
-/* 「外观」页签（需求 0104）：只用外观令牌，换主题、换字号都跟着变 */
+/* 「外观」「外观 › 字体」和挑字体那一层（需求 0104、0287）：只用外观令牌，换主题、换字号都跟着变 */
 
-/* 一行名字后面的标记 */
-.tagChanged,
+/* 一行名字后面的标记：文件里这一项写错了 */
 .tagBad {
   display: inline-flex;
   align-items: center;
@@ -12,18 +11,8 @@
   font-size: var(--oa-text-xs);
   font-weight: 400;
   vertical-align: middle;
-}
-.tagChanged {
-  color: var(--oa-accent-bright);
-  background: var(--oa-wash-2);
-}
-.tagBad {
   color: var(--oa-danger-soft-fg);
   background: var(--oa-danger-soft);
-}
-/* 没改过时占着位置不显示，几行的控件才对得齐 */
-.reset[data-shown='false'] {
-  visibility: hidden;
 }
 .linkButton {
   padding: 2px 6px;
@@ -34,96 +23,13 @@
   font-size: var(--oa-text-sm);
   cursor: pointer;
 }
-.linkButton:hover:not(:disabled) {
+.linkButton:hover {
   background: var(--oa-wash-2);
 }
-.linkButton:disabled {
-  color: var(--oa-fg-xmuted);
-  cursor: default;
-}
 
-/* 字号的「− 数 +」 */
-.stepper {
-  display: inline-flex;
-  align-items: center;
-  height: var(--oa-row);
-  overflow: hidden;
-  border: 1px solid var(--oa-field-border);
-  border-radius: 8px;
-  background: var(--oa-field);
-  box-shadow: inset 0 0 0 1px var(--oa-wash-1);
-}
-.stepper:focus-within {
-  border-color: var(--oa-ring);
-}
-.stepper button {
-  width: 30px;
-  height: 100%;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--oa-fg-muted);
-  cursor: pointer;
-}
-.stepper button:hover:not(:disabled) {
-  background: var(--oa-wash-2);
-  color: var(--oa-fg);
-}
-.stepper button:active:not(:disabled) {
-  background: var(--oa-wash-3);
-}
-.stepper button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.stepper input {
-  width: 40px;
-  height: 100%;
-  padding: 0;
-  border: none;
-  outline: none;
-  background: none;
-  color: var(--oa-fg);
-  font-size: var(--oa-text-base);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-/* 整个框已经描了焦点色，全局的焦点框不再画 */
-.stepper input:focus-visible,
-.stepper button:focus-visible {
-  outline: none;
-}
-.unit {
-  color: var(--oa-fg-xmuted);
-  font-size: var(--oa-text-sm);
-}
-
-/* 主题：说明一行，下面一排缩略图 */
-.themeBlock {
-  padding: 12px 18px 14px;
-}
-.themeHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin-bottom: 10px;
-}
-.themeDescription {
-  flex: 1 1 200px;
-  min-width: 0;
-  color: var(--oa-fg-muted);
-  font-size: var(--oa-text-sm);
-}
-.configKey {
-  font-family: var(--oa-font-code);
-  font-size: var(--oa-text-xs);
-  color: var(--oa-fg-xmuted);
-}
+/* 主题：一排缩略图 */
 .tiles {
+  padding: 12px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 12px;
@@ -212,11 +118,6 @@
   margin-top: -4px;
   color: var(--oa-fg-muted);
 }
-.moreHint {
-  margin: 10px 0 0;
-  font-size: var(--oa-text-xs);
-  color: var(--oa-fg-xmuted);
-}
 
 /* 缩略图：里面的 var(--oa-…) 取的是这一格那套主题的颜色（视图把它们放在 .thumb 上） */
 .thumbFrame {
@@ -234,37 +135,24 @@
   background: var(--oa-chrome);
   box-shadow: inset 0 0 0 1px var(--oa-wash-3);
 }
-.thumb::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(70% 60% at 0 0, var(--oa-project-tint), transparent);
-}
 /* 跟随系统那一格：深色那一张斜着盖住右半边 */
 .thumbHalf {
   clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%);
 }
-.thumbTitle {
-  position: absolute;
-  left: 22%;
-  top: 3.5%;
-  width: 26%;
-  height: 4%;
-  border-radius: 2px;
-  background: var(--oa-fg-muted);
-  opacity: 0.45;
-}
+/* 新外壳（需求 0287）：左边的侧边栏一整条，右边整块画布，两张卡浮在上面 */
 .thumbRail {
   position: absolute;
   left: 0;
-  top: 13%;
-  bottom: 9%;
+  top: 0;
+  bottom: 0;
   width: 12%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 7%;
-  padding-top: 3%;
+  padding-top: 14%;
+  background: var(--oa-chrome);
+  box-shadow: inset -1px 0 0 var(--oa-wash-3);
 }
 .thumbRail i {
   width: 46%;
@@ -280,20 +168,18 @@
 .thumbCanvas {
   position: absolute;
   left: 12%;
-  top: 13%;
+  top: 0;
   right: 0;
-  bottom: 9%;
+  bottom: 0;
   display: flex;
-  gap: 5%;
-  padding: 6% 5% 0 6%;
-  border: 1px solid var(--oa-canvas-edge);
-  border-right: 0;
-  border-bottom: 0;
-  border-top-left-radius: 6px;
+  align-items: flex-start;
+  gap: 6%;
+  padding: 10% 7% 12% 8%;
   background: var(--oa-canvas);
 }
 .thumbCard {
   flex: 1;
+  align-self: stretch;
   display: flex;
   flex-direction: column;
   gap: 9%;
@@ -339,4 +225,64 @@
   width: 34%;
   height: 5px;
   background: var(--oa-accent);
+}
+
+/* 「外观 › 字体」的预览小卡：三种字号各写一段 */
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+}
+.previewTitle {
+  font-size: var(--oa-text-lg);
+  font-weight: 600;
+}
+.previewBody {
+  font-size: var(--oa-text-content);
+}
+.previewCode {
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-code);
+}
+.previewSizes {
+  font-size: var(--oa-text-sm);
+  color: var(--oa-fg-xmuted);
+}
+
+/* 挑字体那一层的一个候选：整行能点，用它自己的字写名字，选着的打勾 */
+.choice {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--oa-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.choice:hover {
+  background: var(--oa-wash-1);
+}
+.choice:focus-visible {
+  outline-offset: -2px;
+}
+.choice[aria-checked='true'] {
+  color: var(--oa-accent-bright);
+}
+.choiceText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.choiceHint {
+  font-size: var(--oa-text-sm);
+  color: var(--oa-fg-muted);
 }

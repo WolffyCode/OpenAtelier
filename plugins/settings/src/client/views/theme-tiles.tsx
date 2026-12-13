@@ -1,5 +1,4 @@
 import {
-  appearanceConfig,
   DARK_THEME_ID,
   formatMessage,
   LIGHT_THEME_ID,
@@ -18,7 +17,6 @@ const RADIO_ROLE = 'radio';
 const PLAIN_BUTTON = 'button';
 const CHECK_ICON = 'check';
 const CHECK_ICON_SIZE = 12;
-const THEME_CONFIG_KEY = `${appearanceConfig.category}.theme`;
 const ARROW_STEPS: Readonly<Record<string, number>> = {
   ArrowRight: 1,
   ArrowDown: 1,
@@ -45,7 +43,7 @@ function themeVariablesOf(theme: ThemeDefinition | undefined): CSSProperties | u
   return variables;
 }
 
-/** 用一套主题自己的颜色画的小窗口：外框、窄条、画布、两张卡、一行选中、一行代码。 */
+/** 用一套主题自己的颜色画的新外壳缩略样子（需求 0287）：左边的侧边栏、画布、两张卡、一行选中、一行代码。 */
 function ThemeThumb(props: {
   readonly theme: ThemeDefinition | undefined;
   readonly isHalf?: boolean;
@@ -56,7 +54,6 @@ function ThemeThumb(props: {
       style={themeVariablesOf(props.theme)}
       aria-hidden
     >
-      <i className={styles.thumbTitle} />
       <span className={styles.thumbRail}>
         <i />
         <i />
@@ -188,24 +185,16 @@ function arrowHandlerOf(
   };
 }
 
-/** 主题那一块：说明、配置名、恢复默认，下面一排缩略图（需求 0104）。 */
+/** 主题那一排缩略图（需求 0104）：方向键在能选的格之间换；搜索跳过来时整排亮一下。 */
 export function ThemeTiles(props: {
   readonly state: ThemeTilesState;
   readonly revealCount: number;
-  /** 名字后面的标记（改过）和恢复默认的按钮。 */
-  readonly marks: ReactNode;
   readonly onChoose: (value: string) => void;
 }): ReactNode {
   const { state, onChoose } = props;
   const text = useText(messages);
-  const displayText = useDisplayText();
   const blockRef = useRef<HTMLDivElement>(null);
   useSettingsReveal(blockRef, props.revealCount);
-  const description = state.appearance.isSystem
-    ? formatMessage(text.themeDescriptionSystem, {
-        theme: displayText(state.appearance.theme.title),
-      })
-    : text.themeDescription;
   const choosable = state.tiles.filter((tile) => !isSuspendedTheme(tile.value));
   // Tab 只停在能选的格上：选中的那一格；它停用了或主题不在了，就停在正在用的，再不行停第一格
   const focusTarget =
@@ -213,29 +202,22 @@ export function ThemeTiles(props: {
     choosable.find((tile) => isTileInUse(tile, state.appearance)) ??
     choosable[0];
   return (
-    <div ref={blockRef} className={styles.themeBlock}>
-      <div className={styles.themeHead}>
-        <span className={styles.themeDescription}>{description}</span>
-        <code className={styles.configKey}>{THEME_CONFIG_KEY}</code>
-        {props.marks}
-      </div>
-      <div
-        role={RADIOGROUP_ROLE}
-        aria-label={text.themePanel}
-        className={styles.tiles}
-        onKeyDown={arrowHandlerOf(choosable, onChoose)}
-      >
-        {state.tiles.map((tile) => (
-          <TileButton
-            key={tile.value}
-            tile={tile}
-            state={state}
-            isFocusTarget={tile === focusTarget}
-            onChoose={onChoose}
-          />
-        ))}
-      </div>
-      <p className={styles.moreHint}>{text.themesMore}</p>
+    <div
+      ref={blockRef}
+      role={RADIOGROUP_ROLE}
+      aria-label={text.themePanel}
+      className={styles.tiles}
+      onKeyDown={arrowHandlerOf(choosable, onChoose)}
+    >
+      {state.tiles.map((tile) => (
+        <TileButton
+          key={tile.value}
+          tile={tile}
+          state={state}
+          isFocusTarget={tile === focusTarget}
+          onChoose={onChoose}
+        />
+      ))}
     </div>
   );
 }

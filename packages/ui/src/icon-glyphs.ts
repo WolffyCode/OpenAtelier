@@ -85,6 +85,9 @@ export const GLYPHS: Readonly<Record<string, GlyphLayers>> = {
   'chevron-down': {
     line: 'M6 9.5L12 15.5L18 9.5',
   },
+  'chevrons-up-down': {
+    line: 'M8 9.5L12 5.5L16 9.5M8 14.5L12 18.5L16 14.5',
+  },
   pencil: {
     outline: 'M15.6 4.4a2 2 0 0 1 2.8 0l1.2 1.2a2 2 0 0 1 0 2.8L9 19H5v-4Z',
     detail: 'M13.5 6.5l4 4',

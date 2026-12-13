@@ -16,7 +16,7 @@ import {
   SettingsListItem,
   SettingsPane,
   SettingsRow,
-  SettingsTitle,
+  SettingsSection,
   TextInput,
   useIsOpenNext,
   useModelState,
@@ -89,14 +89,15 @@ function FormView(props: ViewProps<ModelHandleOf<typeof formModel>>): ReactNode 
   const { text, revealCount } = useModelState(props.model);
   return (
     <SettingsPane>
-      <SettingsTitle title={FORM_TITLE} />
-      <TextInput
-        aria-label={FORM_FIELD}
-        value={text}
-        disabled={props.isReadOnly}
-        onChange={(event) => void props.model.dispatch('write', { text: event.target.value })}
-      />
-      <SettingsRow title={FORM_ROW} revealCount={revealCount} />
+      <SettingsSection title={FORM_TITLE}>
+        <TextInput
+          aria-label={FORM_FIELD}
+          value={text}
+          disabled={props.isReadOnly}
+          onChange={(event) => void props.model.dispatch('write', { text: event.target.value })}
+        />
+        <SettingsRow title={FORM_ROW} revealCount={revealCount} />
+      </SettingsSection>
     </SettingsPane>
   );
 }
@@ -152,22 +153,23 @@ function LevelView(props: ViewProps<ModelHandleOf<typeof levelModel>>): ReactNod
   const isOpenNext = useIsOpenNext();
   return (
     <SettingsPane>
-      <SettingsTitle title={levelTitle(path)} />
-      <SettingsList>
-        {LEVEL_ITEMS.map((name) => (
+      <SettingsSection title={levelTitle(path)}>
+        <SettingsList>
+          {LEVEL_ITEMS.map((name) => (
+            <SettingsListItem
+              key={name}
+              title={name}
+              isCurrent={isOpenNext(LEVEL_KIND, { path: [...path, name] })}
+              onSelect={() => void props.model.dispatch('open', { name })}
+            />
+          ))}
           <SettingsListItem
-            key={name}
-            title={name}
-            isCurrent={isOpenNext(LEVEL_KIND, { path: [...path, name] })}
-            onSelect={() => void props.model.dispatch('open', { name })}
+            title={NOWHERE_ITEM}
+            isCurrent={false}
+            onSelect={() => void props.model.dispatch('openNowhere', {})}
           />
-        ))}
-        <SettingsListItem
-          title={NOWHERE_ITEM}
-          isCurrent={false}
-          onSelect={() => void props.model.dispatch('openNowhere', {})}
-        />
-      </SettingsList>
+        </SettingsList>
+      </SettingsSection>
     </SettingsPane>
   );
 }
@@ -320,6 +322,8 @@ export const REAL_SETTINGS: SettingsSetup = {
   components: [
     'openatelier.settings/general',
     'openatelier.settings/appearance',
+    'openatelier.settings/fonts',
+    'openatelier.settings/font-choice',
     'openatelier.settings/shortcut-owners',
     'openatelier.settings/shortcut-group',
     'openatelier.settings/about',

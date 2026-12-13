@@ -1,7 +1,16 @@
 import { RemoteError, type ConfigProblem } from '@openatelier/sdk';
-import { createMemoryConfig, createTestModel } from '@openatelier/testkit';
+import {
+  createMemoryConfig,
+  createRecordingClipboard,
+  createTestModel,
+} from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
-import { createGeneralModel, generalSearchItems, GENERAL_ROWS } from './general.ts';
+import {
+  createGeneralModel,
+  generalSearchItems,
+  GENERAL_ROWS,
+  isChangedGeneralItem,
+} from './general.ts';
 
 const PROBLEM: ConfigProblem = {
   kind: 'invalid',
@@ -49,6 +58,35 @@ describe('「通用」（需求 0048、0052）', () => {
       { op: 'remove', path: ['language'] },
       { op: 'remove', path: ['startup'] },
     ]);
+  });
+
+  test('改过（需求 0287）：跟配置声明里的默认比；恢复默认一次去掉几项', async () => {
+    const { config, model } = await setup();
+    expect(isChangedGeneralItem(model.getState(), 'language')).toBe(false);
+    config.write('general', { language: 'en', startup: 'first-canvas' });
+    expect(isChangedGeneralItem(model.getState(), 'language')).toBe(true);
+    expect(isChangedGeneralItem(model.getState(), 'startup')).toBe(true);
+    await model.dispatch('resetItems', { items: ['language', 'startup'] });
+    expect(config.updates.at(-1)?.changes).toEqual([
+      { op: 'remove', path: ['language'] },
+      { op: 'remove', path: ['startup'] },
+    ]);
+    expect(model.getState()).toMatchObject({ language: 'system', startup: 'last-canvas' });
+  });
+
+  test('拷贝配置项名（需求 0287）：拷进页面的剪贴板；没有剪贴板就不拷', async () => {
+    const clipboard = createRecordingClipboard();
+    const model = await createTestModel(
+      createGeneralModel(),
+      {},
+      { config: createMemoryConfig(), clipboard: clipboard.clipboard },
+    );
+    await model.dispatch('copyConfigKey', { key: 'general.language' });
+    expect(clipboard.writes).toEqual(['general.language']);
+    const { model: withoutClipboard } = await setup();
+    await expect(
+      withoutClipboard.dispatch('copyConfigKey', { key: 'general.language' }),
+    ).resolves.toBeUndefined();
   });
 
   test('手改了文件、文件里有写错的：跟着变；卡收掉就不再听', async () => {
