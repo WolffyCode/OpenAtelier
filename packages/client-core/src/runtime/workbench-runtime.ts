@@ -21,6 +21,7 @@ import type {
   TabId,
 } from '@openatelier/sdk';
 import { Context } from 'cordis';
+import type { AppUpdateEntry } from '../app-update/app-update-service.ts';
 import { BUILT_IN_THEMES } from '../appearance/built-in-themes.ts';
 import {
   canvasViewOf,
@@ -86,6 +87,11 @@ export interface WorkbenchOptions {
    * 不给（无头客户端、内核自己的测试）就当哪个角色都不在起。
    */
   readonly uiRoles?: UiRoleStates | undefined;
+  /**
+   * 软件更新入口（需求 0227、0291）：浮岛的更新面板和页面侧门面 `openatelier.shell/client-app-update` 都读这一份。由有界面的入口
+   * 跟着本机 host 建；不给（无头客户端、没有本机 host 的测试）就没有软件更新。
+   */
+  readonly appUpdate?: AppUpdateEntry | undefined;
 }
 
 /** 新建空白卡片的参数。 */
@@ -136,6 +142,7 @@ interface RuntimeParts {
   readonly isUserGesture: () => boolean;
   readonly captureFocus: CaptureFocus;
   readonly uiRoles: UiRoleStates;
+  readonly appUpdate: AppUpdateEntry | undefined;
 }
 
 /**
@@ -163,6 +170,8 @@ export class WorkbenchRuntime {
   readonly storage: StorageSession;
   /** 画布在存储里的那一半（需求 0281）：画布的布局、页签内容和页签上的提示，经画布分区读写。 */
   readonly persistence: CanvasPersistence;
+  /** 入口交来的软件更新（需求 0291）；没有本机 host 的场合没有。 */
+  readonly appUpdate: AppUpdateEntry | undefined;
   private readonly context: Context;
   private readonly entries = new Map<CanvasId, CanvasEntry>();
   private readonly changes = createChangeNotifier();
@@ -178,7 +187,10 @@ export class WorkbenchRuntime {
     const { pluginTable } = parts;
     this.pluginTable = pluginTable;
     context.provide('app', app);
-    this.shellServices = new ShellServices(context, parts.uiRoles);
+    this.shellServices = new ShellServices(context, {
+      roles: parts.uiRoles,
+      isUserGesture: parts.isUserGesture,
+    });
     this.windowLayers = new WindowLayers(context, parts.captureFocus);
     this.components = new ComponentRegistryService(context, pluginTable);
     this.cardTypes = new CardTypeRegistryService(context, pluginTable);
@@ -198,6 +210,7 @@ export class WorkbenchRuntime {
     this.canvasList = canvasList;
     this.storage = storage;
     this.persistence = persistence;
+    this.appUpdate = parts.appUpdate;
     this.router = new OpenRouter({
       components: this.components,
       cardTypes: this.cardTypes,
@@ -258,6 +271,7 @@ export class WorkbenchRuntime {
       isUserGesture: options.isUserGesture ?? (() => false),
       captureFocus: options.captureFocus ?? NO_FOCUS,
       uiRoles: options.uiRoles ?? NO_UI_ROLES_STARTING,
+      appUpdate: options.appUpdate,
     });
     runtime.listen();
     const { activeCanvasId } = canvasList.getState();

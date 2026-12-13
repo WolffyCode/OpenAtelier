@@ -5,6 +5,7 @@ import {
   createMemoryPage,
   PluginTable,
   startWorkbench,
+  type AppUpdateEntry,
   type ColorSchemeSource,
   type PluginTestApis,
   type StoragePlatform,
@@ -28,7 +29,6 @@ import { preferReducedMotion } from '@openatelier/ui';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { onTestFinished } from 'vitest';
-import type { AppUpdateEntry } from './app-update/app-update-context.ts';
 import { captureDocumentFocus } from './focus-return.ts';
 import { liveKeyboard, liveLocale } from './live-settings.ts';
 import { LiveWorkbench } from './live-workbench.tsx';
@@ -78,6 +78,8 @@ export function testWorkbenchOptions(
   };
 }
 
+export { createFakeAppUpdate, type FakeAppUpdate } from './app-update/app-update-testing.ts';
+
 /** {@link startTestKernel} 的选项。 */
 export interface TestKernelOptions {
   /** 存储；不给是一份新的内存版。 */
@@ -90,6 +92,8 @@ export interface TestKernelOptions {
   readonly config?: ConfigStore;
   /** `ctx.app`：软件的版本、键盘平台；不给是测试用的那份。 */
   readonly app?: AppInfo;
+  /** 软件更新入口（需求 0291）：浮岛和门面 `client-app-update` 读它；不给就没有软件更新。 */
+  readonly appUpdate?: AppUpdateEntry;
 }
 
 /**
@@ -113,7 +117,11 @@ export async function startTestKernel(options: TestKernelOptions = {}) {
     ...(options.testing === undefined ? {} : { testing: options.testing }),
   });
   // 版本组里各角色还在不在起，跟页面入口一样交给工作台（需求 0269）
-  const runtime = await startWorkbench({ ...workbenchOptions, uiRoles: pages.uiRoles });
+  const runtime = await startWorkbench({
+    ...workbenchOptions,
+    uiRoles: pages.uiRoles,
+    appUpdate: options.appUpdate,
+  });
   const appearance =
     options.config === undefined
       ? undefined
@@ -166,8 +174,6 @@ export interface TestWorkbenchView {
    * 量位置、量大小的测试不用等动画播完；专门测动画的用例给 `full`。
    */
   readonly motion?: 'reduced' | 'full';
-  /** 浮岛上的软件更新入口（需求 0227）；不给就没有更新按钮。 */
-  readonly appUpdate?: AppUpdateEntry;
   /** 安全模式页要的动作（需求 0267）；不给就不画那一排按钮。 */
   readonly safeMode?: SafeModeActions;
 }
@@ -185,7 +191,6 @@ export function renderTestWorkbench(
       locale={view.locale ?? 'zh-CN'}
       platform={view.platform ?? NO_CAPABILITIES}
       keyboard={view.keyboard ?? MAC_KEYBOARD}
-      appUpdate={view.appUpdate}
       safeMode={view.safeMode}
     />,
   );
@@ -214,7 +219,6 @@ export function renderLiveTestWorkbench(
       locale={liveLocale(config, view.systemLanguage ?? 'zh-CN')}
       platform={view.platform ?? NO_CAPABILITIES}
       keyboard={liveKeyboard(config, MAC_KEYBOARD.platform)}
-      appUpdate={view.appUpdate}
       safeMode={view.safeMode}
     />,
   );

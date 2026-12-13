@@ -1,11 +1,7 @@
-import { settingsEntryContract, closeSettingsIfOpen } from '@openatelier/sdk';
-import type { AppUpdateView } from '@openatelier/client-core';
+import { settingsEntryContract, closeSettingsIfOpen, type AppUpdateView } from '@openatelier/sdk';
+import type { AppUpdateEntry } from '@openatelier/client-core';
 import { useEffect, useState, type RefObject } from 'react';
-import {
-  useAppUpdateEntry,
-  useAppUpdateView,
-  type AppUpdateEntry,
-} from '../app-update/app-update-context.ts';
+import { useAppUpdateEntry, useAppUpdateView } from '../app-update/use-app-update.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useIslandStore } from './island-store.ts';
 import { useInstallRequest, type InstallRequest } from './use-install-request.ts';

@@ -12,6 +12,7 @@ import {
   startWorkbench,
   StateService,
   WORKBENCH_DATABASE,
+  type AppUpdateEntry,
   type BuiltInPlugin,
   type PagePluginsParts,
   type PluginTestApis,
@@ -21,6 +22,7 @@ import {
 import {
   clientIdSchema,
   generalConfig,
+  type AppUpdateDesktopActions,
   type KeyboardSettings,
   type Locale,
 } from '@openatelier/sdk';
@@ -36,8 +38,6 @@ import {
   showUiGroupNotice,
   unreadableCanvasOf,
   type SafeModeActions,
-  type AppUpdateActions,
-  type AppUpdateEntry,
   type LiveValue,
   type LiveWorkbenchProps,
 } from '@openatelier/workbench';
@@ -211,28 +211,23 @@ function connectLocalHost(
 }
 
 /**
- * 软件更新交给工作台的（需求 0226、0227）：浮岛的更新入口，状态跟着本机 host；装、退回、在访达里显示、打开 release 页面、
- * 菜单的「检查更新…」，都走 Mac 客户端的 preload。浏览器页面里没有这座桥：面板里写只能在 Mac 客户端里装。只交工作台要的
+ * 软件更新交给工作台运行时的（需求 0226、0227、0291）：状态跟着本机 host；装、退回、在访达里显示、打开 release 页面、菜单的
+ * 「检查更新…」，都走 Mac 客户端的 preload。浏览器页面里没有这座桥：装不了。浮岛和页面侧门面读的都是这一份。只交内核要的
  * 那几样，不把整座桥交出去。
  */
-function appUpdatePropsOf(hosts: HostsService): Pick<LiveWorkbenchProps, 'appUpdate'> {
+function appUpdateEntryOf(hosts: HostsService): AppUpdateEntry {
   const service = new AppUpdateService(hosts);
   const bridge = globalThis.openatelierAppUpdate;
   if (bridge === undefined) {
-    return { appUpdate: { service, actions: undefined, onOpenRequest: undefined } };
+    return { service, actions: undefined, onOpenRequest: undefined };
   }
-  const actions: AppUpdateActions = {
+  const actions: AppUpdateDesktopActions = {
     install: (version) => bridge.install(version),
     swapBack: () => bridge.swapBack(),
     revealApp: () => bridge.revealApp(),
     openReleasesPage: () => bridge.openReleasesPage(),
   };
-  const appUpdate: AppUpdateEntry = {
-    service,
-    actions,
-    onOpenRequest: (listener) => bridge.onOpenPanel(listener),
-  };
-  return { appUpdate };
+  return { service, actions, onOpenRequest: (listener) => bridge.onOpenPanel(listener) };
 }
 
 /** 这个窗口的界面系统插件版本组：窗口 id 放在 sessionStorage，Mac 客户端主进程那一侧从 preload 来。 */
@@ -353,6 +348,7 @@ async function start(): Promise<void> {
     isUserGesture,
     captureFocus: captureDocumentFocus,
     uiRoles,
+    appUpdate: appUpdateEntryOf(hosts),
   });
   startAppearance(root, config, runtime);
   showUiGroupIn(uiGroup, runtime, locale.get);
@@ -370,7 +366,6 @@ async function start(): Promise<void> {
     onRecordingChange: fullScreen.setRecording,
     onPageReady: () => uiGroup.reportPageReady(),
     safeMode,
-    ...appUpdatePropsOf(hosts),
   });
   // 测试构建编进页面的夹具先登记、要画时才起：登记和画布打开时触发的那些都做完了再标 ready
   if (testing !== undefined) {

@@ -1,6 +1,6 @@
+import type { AppUpdateDesktopActions } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import { useCallback, useState } from 'react';
-import type { AppUpdateActions } from '../app-update/app-update-context.ts';
 import { updateMessages } from '../app-update/update-text.ts';
 
 /** 要换到哪一版：装下好的新版，或者回到上一个版本。 */
@@ -29,7 +29,7 @@ const IDLE: InstallProgress = { kind: 'idle' };
  * 能再点一次。状态放在浮岛这一层、不放在面板里：等回话的那几秒里面板可能被关掉，关了再开还要看得到「正在准备安装…」
  * 或者被拒的原因。浏览器页面里没有主进程，直接说只能在 Mac 客户端里装。
  */
-export function useInstallRequest(actions: AppUpdateActions | undefined): InstallRequest {
+export function useInstallRequest(actions: AppUpdateDesktopActions | undefined): InstallRequest {
   const text = useText(updateMessages);
   const [progress, setProgress] = useState<InstallProgress>(IDLE);
   const start = useCallback(

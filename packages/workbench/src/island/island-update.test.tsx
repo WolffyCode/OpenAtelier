@@ -1,11 +1,10 @@
-import type { WindowEdge } from '@openatelier/sdk';
+import type { InstallRefusal, WindowEdge } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
 import { WORKBENCH_STORAGE_VERSION } from '@openatelier/client-core';
 import type { AppInstallResult, AppUpdateState } from '@openatelier/protocol';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { placeFromBar } from '@openatelier/ui';
-import type { InstallRefusal } from '../app-update/app-update-context.ts';
 import { createFakeAppUpdate, type FakeAppUpdate } from '../app-update/app-update-testing.ts';
 import { provideTestSettings, renderWorkbench } from '../testing.tsx';
 

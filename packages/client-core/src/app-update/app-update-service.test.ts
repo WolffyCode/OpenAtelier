@@ -1,8 +1,14 @@
 import type { AppUpdateState } from '@openatelier/protocol';
+import { APP_UPDATE_NOT_CONNECTED } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestHosts, settle, TEST_ENDPOINT } from '../hosts/testing.ts';
 import { WORKBENCH_STORAGE_VERSION } from '../storage/schema.ts';
-import { appUpdateSignalOf, AppUpdateService, changesSince } from './app-update-service.ts';
+import {
+  appUpdateSignalOf,
+  AppUpdateService,
+  appUpdateViewOf,
+  changesSince,
+} from './app-update-service.ts';
 
 const TOPIC = 'openatelier.shell/app-update.state';
 const LOCAL_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test/ws', isLocal: true };
@@ -89,6 +95,36 @@ describe('确认卡要的', () => {
 
     expect(changesSince(CURRENT, changes).map((change) => change.title)).toEqual(['fix: 新的']);
   });
+
+  test('换过去画布会不会清空（需求 0291）：格式号跟这个客户端的不一样才清空；没有那一版是假', () => {
+    const otherFormat = WORKBENCH_STORAGE_VERSION + 1;
+    const same = appUpdateViewOf(
+      stateOf({
+        phase: 'ready',
+        release: RELEASE,
+        previous: { version: '0.2.9-beta', canvasFormat: WORKBENCH_STORAGE_VERSION },
+      }),
+    );
+    expect(same).toMatchObject({
+      isCanvasClearedByInstall: false,
+      isCanvasClearedBySwapBack: false,
+    });
+    const changed = appUpdateViewOf(
+      stateOf({
+        phase: 'ready',
+        release: { ...RELEASE, canvasFormat: otherFormat },
+        previous: { version: '0.2.9-beta', canvasFormat: otherFormat },
+      }),
+    );
+    expect(changed).toMatchObject({
+      isCanvasClearedByInstall: true,
+      isCanvasClearedBySwapBack: true,
+    });
+    expect(appUpdateViewOf(stateOf())).toMatchObject({
+      isCanvasClearedByInstall: false,
+      isCanvasClearedBySwapBack: false,
+    });
+  });
 });
 
 describe('跟着本机 host', () => {
@@ -96,16 +132,16 @@ describe('跟着本机 host', () => {
     const { service, peer } = setup();
     const listener = vi.fn<() => void>();
     service.subscribe(listener);
-    expect(service.current()).toEqual({ state: undefined, signal: 'none' });
+    expect(service.current()).toBe(APP_UPDATE_NOT_CONNECTED);
 
     peer.accept();
     await settle();
     peer.open(TOPIC, { data: stateOf(), epoch: 'boot-1', seq: 0 });
-    expect(service.current()).toEqual({ state: stateOf(), signal: 'none' });
+    expect(service.current()).toMatchObject({ state: stateOf(), signal: 'none' });
     const available = stateOf({ phase: 'available', release: RELEASE });
     peer.event(TOPIC, { epoch: 'boot-1', data: available, prevSeq: 0, seq: 1 });
 
-    expect(service.current()).toEqual({ state: available, signal: 'info' });
+    expect(service.current()).toMatchObject({ state: available, signal: 'info' });
     expect(listener).toHaveBeenCalledTimes(2);
   });
 

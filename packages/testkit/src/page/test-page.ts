@@ -1,4 +1,8 @@
-import { createClientAppInfo, createPluginTestApis } from '@openatelier/client-core';
+import {
+  createClientAppInfo,
+  createPluginTestApis,
+  type AppUpdateEntry,
+} from '@openatelier/client-core';
 import { UI_STEPS, type UiGroup, type UiRole } from '@openatelier/protocol';
 import { TEST_APP, testRegistryEntryOf } from '@openatelier/client-core/testing';
 import {
@@ -24,6 +28,8 @@ export interface TestPageOptions extends LiveTestWorkbenchView {
   readonly config?: MemoryConfig;
   /** 软件的完整版本号（`ctx.app.version`，通道从它取）；不给是测试用的那份。 */
   readonly appVersion?: string;
+  /** 软件更新入口（需求 0291）：门面 `client-app-update` 转给它，用 `createFakeAppUpdate` 造；不给就当没连上。 */
+  readonly appUpdate?: AppUpdateEntry;
 }
 
 /** 起好的测试页面。 */
@@ -81,6 +87,7 @@ export async function startTestPage(options: TestPageOptions): Promise<TestPage>
     config,
     ...(uiGroup === undefined ? {} : { uiGroup }),
     app,
+    ...(options.appUpdate === undefined ? {} : { appUpdate: options.appUpdate }),
   });
   const { container } = await renderLiveTestWorkbench(kernel.runtime, config, options);
   await installTestPlugins({ ...kernel.pages, host: kernel.host }, options.plugins);

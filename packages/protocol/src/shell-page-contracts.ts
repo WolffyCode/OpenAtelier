@@ -10,6 +10,10 @@ const READ = { risk: 'read' } as const;
 const SAFE = { risk: 'safe' } as const;
 // 能改东西的（装、卸、停用插件）：要不要亲手点按每个转发的方法自己的规矩核（需求 0283）
 const PRIVILEGED = { risk: 'privileged' } as const;
+// 换掉正在用的软件（装新版、退回上一版）：只在你亲手点的那一下里放行，一行代码悄悄调不动（需求 0291）
+const PRIVILEGED_BY_HAND = { risk: 'privileged', requiresGesture: true } as const;
+// 下载新版：维护者定的「点了『更新』才下载」（需求 0245）。页面客户端经 RPC 调时 host 不核亲手点，所以页面侧门面这一道要核
+const SAFE_BY_HAND = { risk: 'safe', requiresGesture: true } as const;
 const NO_TOPICS = {} as const;
 
 /** 弹层：菜单、确认框、底部提示。 */
@@ -206,6 +210,35 @@ export const shellHostsRules = {
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 
+/**
+ * 这个客户端看到的软件更新（需求 0291）：本机 host 上更新的状态和该不该提醒，检查、下载这些转给 host；装、退回、在访达中显示、
+ * 打开下载页是 Mac 客户端主进程做的，也经它走。侧边栏齿轮上的小点、设置的「关于」读的都是这一份。host 侧已经有
+ * `openatelier.shell/app-update`，页面侧不许同名，所以叫 client-app-update。
+ */
+export const shellClientAppUpdateRules = {
+  name: 'openatelier.shell/client-app-update',
+  version: '1.0',
+  side: 'page',
+  title: { 'zh-CN': '软件更新', en: 'Software Update' },
+  allow: SYSTEM_ONLY,
+  methods: {
+    view: READ,
+    subscribe: READ,
+    check: SAFE,
+    download: SAFE_BY_HAND,
+    cancelDownload: SAFE,
+    retry: SAFE,
+    skip: SAFE,
+    dismiss: SAFE,
+    canInstall: READ,
+    install: PRIVILEGED_BY_HAND,
+    swapBack: PRIVILEGED_BY_HAND,
+    revealApp: SAFE,
+    openReleasesPage: SAFE,
+  },
+  topics: NO_TOPICS,
+} as const satisfies KernelContractRules;
+
 /** 内核页面侧的服务，登记进 `KERNEL_CONTRACTS`。 */
 export const SHELL_PAGE_CONTRACTS: readonly KernelContractRules[] = [
   shellOverlaysRules,
@@ -221,4 +254,5 @@ export const SHELL_PAGE_CONTRACTS: readonly KernelContractRules[] = [
   shellSafeModeRules,
   shellClientConfigRules,
   shellHostsRules,
+  shellClientAppUpdateRules,
 ];

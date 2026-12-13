@@ -1,11 +1,15 @@
 import {
-  APP_UPDATE_NOT_CONNECTED,
-  appUpdateSignalOf,
-  type AppUpdateView,
+  appUpdateViewOf,
+  type AppUpdateCalls,
+  type AppUpdateEntry,
 } from '@openatelier/client-core';
 import type { AppUpdateState } from '@openatelier/protocol';
+import {
+  APP_UPDATE_NOT_CONNECTED,
+  type AppUpdateDesktopActions,
+  type AppUpdateView,
+} from '@openatelier/sdk';
 import { vi, type Mock } from 'vitest';
-import type { AppUpdateActions, AppUpdateCalls, AppUpdateEntry } from './app-update-context.ts';
 
 type CalledMethod = Exclude<keyof AppUpdateCalls, 'current' | 'subscribe'>;
 
@@ -13,14 +17,16 @@ type CalledMethod = Exclude<keyof AppUpdateCalls, 'current' | 'subscribe'>;
 export interface FakeAppUpdate {
   readonly entry: AppUpdateEntry;
   readonly service: { readonly [Name in CalledMethod]: Mock<AppUpdateCalls[Name]> };
-  readonly actions: { readonly [Name in keyof AppUpdateActions]: Mock<AppUpdateActions[Name]> };
+  readonly actions: {
+    readonly [Name in keyof AppUpdateDesktopActions]: Mock<AppUpdateDesktopActions[Name]>;
+  };
   /** 换成这份状态并通知（React 外面调要包 act）。 */
   readonly show: (state: AppUpdateState) => void;
   /** 应用菜单点了「检查更新…」。 */
   readonly requestOpen: () => void;
 }
 
-/** 建一个测试用的入口；`hasActions` 为假时当浏览器页面，没有主进程。 */
+/** 建一个测试用的入口（交给运行时，浮岛和门面 `client-app-update` 都读它）；`hasActions` 为假时当浏览器页面，没有主进程。 */
 export function createFakeAppUpdate(
   options: { readonly hasActions?: boolean } = {},
 ): FakeAppUpdate {
@@ -36,10 +42,10 @@ export function createFakeAppUpdate(
     dismiss: vi.fn<AppUpdateCalls['dismiss']>(() => Promise.resolve()),
   };
   const actions = {
-    install: vi.fn<AppUpdateActions['install']>(() => Promise.resolve(undefined)),
-    swapBack: vi.fn<AppUpdateActions['swapBack']>(() => Promise.resolve(undefined)),
-    revealApp: vi.fn<AppUpdateActions['revealApp']>(),
-    openReleasesPage: vi.fn<AppUpdateActions['openReleasesPage']>(),
+    install: vi.fn<AppUpdateDesktopActions['install']>(() => Promise.resolve(undefined)),
+    swapBack: vi.fn<AppUpdateDesktopActions['swapBack']>(() => Promise.resolve(undefined)),
+    revealApp: vi.fn<AppUpdateDesktopActions['revealApp']>(),
+    openReleasesPage: vi.fn<AppUpdateDesktopActions['openReleasesPage']>(),
   };
   const entry: AppUpdateEntry = {
     service: {
@@ -61,7 +67,7 @@ export function createFakeAppUpdate(
     service,
     actions,
     show: (state) => {
-      view = { state, signal: appUpdateSignalOf(state) };
+      view = appUpdateViewOf(state);
       for (const listener of listeners) {
         listener();
       }

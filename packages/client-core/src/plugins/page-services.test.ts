@@ -12,6 +12,7 @@ import {
   type ServiceContractDescription,
 } from '@openatelier/protocol';
 import {
+  clientAppUpdateContract,
   createTabId,
   defineConfig,
   pageContractOf,
@@ -31,6 +32,7 @@ import { z } from 'zod';
 import { describe, expect, test } from 'vitest';
 import { testRegistrationsOf } from '@openatelier/protocol/testing';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
+import { appUpdateFacadeOf } from './kernel-facades.ts';
 import { PageServices, type PagePlugin } from './page-services.ts';
 import { callerScoped, ShellServices, type ShellCaller } from './shell-services.ts';
 
@@ -632,6 +634,37 @@ describe('插件在 apply 里登记的跟着插件撤（需求 0269）', () => {
     fire();
 
     expect(calls).toEqual(['device', 'host']);
+    await root.fiber.dispose();
+  });
+
+  test('软件更新的订阅（需求 0291）：插件停了以后状态再变，回调不再被调', async () => {
+    const listeners = new Set<() => void>();
+    const update = appUpdateFacadeOf({
+      service: {
+        current: unused,
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        check: unused,
+        download: unused,
+        cancelDownload: unused,
+        retry: unused,
+        skip: unused,
+        dismiss: unused,
+      },
+      actions: undefined,
+      onOpenRequest: undefined,
+    });
+    const { root, plugin, facade } = await systemPluginUsing(clientAppUpdateContract, update);
+    const calls: string[] = [];
+    facade.subscribe(() => calls.push('changed'));
+    listeners.forEach((listener) => listener());
+    expect(calls).toEqual(['changed']);
+
+    await plugin.stop();
+
+    expect(listeners.size).toBe(0);
     await root.fiber.dispose();
   });
 

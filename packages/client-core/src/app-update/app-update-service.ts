@@ -1,35 +1,29 @@
 import {
   appUpdateContract,
   RemoteError,
+  willClearCanvas,
   type AppChange,
   type AppUpdateState,
   type HostId,
 } from '@openatelier/protocol';
 import {
+  APP_UPDATE_NOT_CONNECTED,
   compareVersions,
+  type AppUpdateDesktopActions,
+  type AppUpdateSignal,
+  type AppUpdateView,
   type HostConnections,
   type ServiceProxy,
   type TopicHandle,
   createChangeNotifier,
 } from '@openatelier/sdk';
+import { WORKBENCH_STORAGE_VERSION } from '../storage/schema.ts';
 
 /**
  * 软件更新在页面这一侧的状态（需求 0227）：跟着本机 host 订阅 `openatelier.shell/app-update` 的 `state` 话题，算浮岛上的「更新」按钮出不出、
  * 小圆点什么颜色，转调检查、下载这几个方法。浮岛只管画，规则都在这里。装、回到上一个版本不经 host，走 Mac 客户端的
  * preload（需求 0226），不在这个服务里。
  */
-
-/** 浮岛上的「更新」按钮：不出、主题色小圆点、警告色小圆点。 */
-export type AppUpdateSignal = 'none' | 'info' | 'warning';
-
-/** 页面这一侧看到的软件更新：还没连上本机 host 时 `state` 是 undefined。 */
-export interface AppUpdateView {
-  readonly state: AppUpdateState | undefined;
-  readonly signal: AppUpdateSignal;
-}
-
-/** 还没连上本机 host：没有状态，按钮不出。 */
-export const APP_UPDATE_NOT_CONNECTED: AppUpdateView = { state: undefined, signal: 'none' };
 
 /** 有了就该让人看一眼的：有新版本、正在下、下好了。 */
 const INFO_PHASES: ReadonlySet<AppUpdateState['phase']> = new Set([
@@ -60,6 +54,22 @@ export function appUpdateSignalOf(state: AppUpdateState | undefined): AppUpdateS
   }
   const isInfo = INFO_PHASES.has(state.phase) || state.lastResult !== undefined;
   return isInfo ? 'info' : 'none';
+}
+
+/**
+ * 一份状态在页面上的样子（需求 0227、0291）：该不该提醒，和换到发现的那一版、上一个版本画布会不会清空（照这个客户端的画布
+ * 格式号算，插件拿不到它）。
+ */
+export function appUpdateViewOf(state: AppUpdateState): AppUpdateView {
+  const { release, previous } = state;
+  return {
+    state,
+    signal: appUpdateSignalOf(state),
+    isCanvasClearedByInstall:
+      release !== undefined && willClearCanvas(release.canvasFormat, WORKBENCH_STORAGE_VERSION),
+    isCanvasClearedBySwapBack:
+      previous !== undefined && willClearCanvas(previous.canvasFormat, WORKBENCH_STORAGE_VERSION),
+  };
 }
 
 /** 新版本的更新内容里，只留「现在用的」之后的那几条（设计第 6.3 节）；版本号认不出的当不在这之后。 */
@@ -176,8 +186,26 @@ export class AppUpdateService {
     if (state === this.view.state) {
       return;
     }
-    this.view =
-      state === undefined ? APP_UPDATE_NOT_CONNECTED : { state, signal: appUpdateSignalOf(state) };
+    this.view = state === undefined ? APP_UPDATE_NOT_CONNECTED : appUpdateViewOf(state);
     this.changes.notify();
   }
+}
+
+/** 内核要的那几样：此刻的状态、变了通知，和检查、下载这几个方法。 */
+export type AppUpdateCalls = Pick<
+  AppUpdateService,
+  'current' | 'subscribe' | 'check' | 'download' | 'cancelDownload' | 'retry' | 'skip' | 'dismiss'
+>;
+
+/**
+ * 页面入口交给工作台运行时的软件更新入口（需求 0227、0291）：状态和检查、下载走 {@link AppUpdateService}；装、退回、在访达里显示、
+ * 打开下载页只有 Mac 客户端主进程做得了，应用菜单的「检查更新…」也从那里来，都经 preload 交进来（浏览器页面里没有）。内核的
+ * 浮岛和页面侧门面 `openatelier.shell/client-app-update` 读的都是运行时里这一份。
+ */
+export interface AppUpdateEntry {
+  readonly service: AppUpdateCalls;
+  /** 浏览器页面里没有。 */
+  readonly actions: AppUpdateDesktopActions | undefined;
+  /** 应用菜单要打开更新面板时调 `listener`；返回取消的函数。浏览器页面里没有。 */
+  readonly onOpenRequest: ((listener: () => void) => () => void) | undefined;
 }

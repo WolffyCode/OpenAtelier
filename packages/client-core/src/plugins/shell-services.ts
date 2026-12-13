@@ -12,6 +12,7 @@ import {
   createChangeNotifier,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
+import { requireGestureIfAsked } from './gesture-rule.ts';
 import { NO_UI_ROLES_STARTING, type UiRoleStates } from './ui-group.ts';
 
 const ONLINE: ServiceStatus = { state: 'online' };
@@ -66,24 +67,37 @@ function isSameCaller(first: ShellCaller, second: ShellCaller): boolean {
   );
 }
 
+/** {@link ShellServices} 建的时候要的；不给的照默认。 */
+export interface ShellServicesParts {
+  /**
+   * 版本组里各角色还在不在起（需求 0269）：担角色的契约没有提供方、那个角色还在起时，门面的状态是 `starting`，不是 `missing`。
+   * 不给就当哪个角色都不在起。
+   */
+  readonly roles?: UiRoleStates;
+  /** 此刻是不是在你亲手的一次点击、按键里（入口给的，需求 0291）；不给（无头客户端）就一律当不是。 */
+  readonly isUserGesture?: () => boolean;
+}
+
+const NEVER_BY_HAND = (): boolean => false;
+
 /**
  * 页面侧服务的提供方表和门面（需求 0264、0265）：内核（这一段还有替设置登记的设置入口）和界面系统插件把实现挂上来，壳子和插件
  * 按契约拿门面。
- * 门面就是契约的接口：每次调用先核调用方的种类在不在 `allow` 里、提供方在不在，再转给此刻的实现；提供方换了门面不变。
+ * 门面就是契约的接口：每次调用先核调用方的种类在不在 `allow` 里、方法要亲手点时是不是在亲手点的那一下里（需求 0291）、提供方在
+ * 不在，再转给此刻的实现；提供方换了门面不变。内核自己经门面调也一样核。
  */
 export class ShellServices extends Service {
   private readonly providers = new Map<string, object>();
   private readonly changes = createChangeNotifier();
   private readonly kernelFacades = new Map<string, PageFacade<object>>();
   private readonly roles: UiRoleStates;
+  private readonly isUserGesture: () => boolean;
 
-  /**
-   * 建的时候就挂到 `ctx` 上（`ctx.shellServices`）：插件的服务中介按名字从这里找页面侧的服务。`roles` 是版本组里各角色还在不在起
-   * （需求 0269）：担角色的契约没有提供方、那个角色还在起时，门面的状态是 `starting`，不是 `missing`。
-   */
-  constructor(ctx: Context, roles: UiRoleStates = NO_UI_ROLES_STARTING) {
+  /** 建的时候就挂到 `ctx` 上（`ctx.shellServices`）：插件的服务中介按名字从这里找页面侧的服务。 */
+  constructor(ctx: Context, parts: ShellServicesParts = {}) {
     super(ctx, 'shellServices');
-    this.roles = roles;
+    this.roles = parts.roles ?? NO_UI_ROLES_STARTING;
+    this.isUserGesture = parts.isUserGesture ?? NEVER_BY_HAND;
   }
 
   /**
@@ -141,7 +155,7 @@ export class ShellServices extends Service {
 
   /**
    * 一个调用方用这个契约的门面：`caller` 每次调用时取，插件换代后种类可能变；内核自己用时回 `undefined`。
-   * @throws 每次调用时：种类不在 `allow` 里（`PERMISSION_DENIED`）、没有提供方（`UNAVAILABLE`）
+   * @throws 每次调用时：种类不在 `allow` 里、要亲手点却不在点击按键里（`PERMISSION_DENIED`）；没有提供方（`UNAVAILABLE`）
    */
   facade<Api extends object>(
     contract: PageContract<Api>,
@@ -163,6 +177,7 @@ export class ShellServices extends Service {
               message: `${name}.${method} 不给 ${kind} 插件用`,
             });
           }
+          requireGestureIfAsked(`${name}.${method}`, contract.methods[method], this.isUserGesture);
           const implementation = implementationFor(now);
           return Reflect.apply(Reflect.get(implementation, method), implementation, args);
         },

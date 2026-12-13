@@ -2,6 +2,7 @@ import {
   KERNEL_CONTRACTS,
   pluginIdOfService,
   RemoteError,
+  shellClientAppUpdateRules,
   shellClientConfigRules,
   shellComponentsRules,
   shellShortcutsRules,
@@ -417,7 +418,12 @@ interface CommandRegistering {
   ): () => void;
 }
 
-// 下面三个按契约名认门面：规则保证了门面上这几个方法一定在
+/** 软件更新门面里订状态的那一个方法。 */
+interface UpdateSubscribing {
+  subscribe(listener: () => void): () => void;
+}
+
+// 下面四个按契约名认门面：规则保证了门面上这几个方法一定在
 function isComponentsFacade(facade: object): facade is ComponentMounting {
   return 'mount' in facade;
 }
@@ -428,6 +434,10 @@ function isCommandsFacade(facade: object): facade is CommandRegistering {
 
 function isConfigFacade(facade: object): facade is ConfigStore {
   return 'watch' in facade && 'forHost' in facade;
+}
+
+function isAppUpdateFacade(facade: object): facade is UpdateSubscribing {
+  return 'subscribe' in facade && 'canInstall' in facade;
 }
 
 /** 门面上要换成「记在调用方 fiber 上」的那几个方法：交回换好的，铺在门面上。 */
@@ -465,6 +475,17 @@ const FIBER_BOUND: ReadonlyMap<string, FiberBinder> = new Map<string, FiberBinde
   [
     shellClientConfigRules.name,
     (ctx, facade) => (isConfigFacade(facade) ? configOnFiber(ctx, facade) : {}),
+  ],
+  // 软件更新的订阅（需求 0291）：侧边栏齿轮上的小点、设置左栏「关于」的点按状态记提醒，不一定只在视图里订，插件停了跟着撤
+  [
+    shellClientAppUpdateRules.name,
+    (ctx, facade) =>
+      isAppUpdateFacade(facade)
+        ? {
+            subscribe: (listener: () => void) =>
+              effectOnFiber(ctx, () => facade.subscribe(listener), namesOf('subscribe')),
+          }
+        : {},
   ],
 ]);
 

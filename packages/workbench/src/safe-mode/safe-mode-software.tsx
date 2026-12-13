@@ -1,14 +1,9 @@
-import { WORKBENCH_STORAGE_VERSION } from '@openatelier/client-core';
+import { WORKBENCH_STORAGE_VERSION, type AppUpdateEntry } from '@openatelier/client-core';
 import { willClearCanvas, type AppUpdateState } from '@openatelier/protocol';
-import { formatMessage } from '@openatelier/sdk';
+import { formatMessage, type InstallRefusal } from '@openatelier/sdk';
 import { Button, overlaysContract, useText } from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import {
-  useAppUpdateEntry,
-  useAppUpdateView,
-  type AppUpdateEntry,
-  type InstallRefusal,
-} from '../app-update/app-update-context.ts';
+import { useAppUpdateEntry, useAppUpdateView } from '../app-update/use-app-update.ts';
 import {
   confirmationLines,
   updateMessages,

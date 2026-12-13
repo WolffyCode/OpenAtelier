@@ -1,4 +1,4 @@
-import type { AppUpdateSignal } from '@openatelier/client-core';
+import type { AppUpdateSignal } from '@openatelier/sdk';
 import {
   Icon,
   joinClassNames,

@@ -1,5 +1,6 @@
 import {
   appearanceFacadeOf,
+  appUpdateFacadeOf,
   clientConfigFacadeOf,
   hostsFacadeOf,
   pluginMarketProviderOf,
@@ -7,6 +8,7 @@ import {
 } from '@openatelier/client-core';
 import {
   appearanceContract,
+  clientAppUpdateContract,
   clientConfigContract,
   hostsContract,
   pluginMarketContract,
@@ -129,6 +131,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
     hostsContract,
     hostsFacadeOf(() => runtime.hosts()),
   );
+  shellServices.provide(clientAppUpdateContract, appUpdateFacadeOf(runtime.appUpdate));
   registerShellCommands(runtime);
   const island = createIslandStore(
     {

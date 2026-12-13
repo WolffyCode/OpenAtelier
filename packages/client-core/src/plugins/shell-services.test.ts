@@ -25,7 +25,9 @@ function unusedSettingsEntry(): never {
 
 test('设置还在起：门面是 starting；起完了还没人提供变成 missing，订状态的收到一次', () => {
   const { roles, settle } = settableRoles(['settings']);
-  const facade = new ShellServices(new RootContext(), roles).kernelFacade(settingsEntryContract);
+  const facade = new ShellServices(new RootContext(), { roles }).kernelFacade(
+    settingsEntryContract,
+  );
   const listener = vi.fn<(state: string) => void>();
   facade.onStatus((status) => listener(status.state));
   expect(facade.status().state).toBe('starting');
@@ -36,7 +38,7 @@ test('设置还在起：门面是 starting；起完了还没人提供变成 miss
 
 test('设置起好、提供了：门面是 online，角色那边再变也不再通知', () => {
   const { roles, settle } = settableRoles(['settings']);
-  const shell = new ShellServices(new RootContext(), roles);
+  const shell = new ShellServices(new RootContext(), { roles });
   const facade = shell.kernelFacade(settingsEntryContract);
   const listener = vi.fn<(state: string) => void>();
   facade.onStatus((status) => listener(status.state));
