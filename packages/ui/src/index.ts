@@ -138,3 +138,13 @@ export {
   type UpdateTarget,
   type UpdateText,
 } from './app-update/update-text.ts';
+export {
+  isCheckAllowed,
+  lastCheckedTextOf,
+  updateRowsOf,
+  type UpdateActionId,
+  type UpdateRow,
+  type UpdateRowAction,
+  type UpdateRows,
+  type UpdateRowTone,
+} from './app-update/update-rows.ts';

@@ -1,24 +1,21 @@
 import { WORKBENCH_STORAGE_VERSION, type AppUpdateEntry } from '@openatelier/client-core';
-import { willClearCanvas, type AppInstallResult, type AppUpdateState } from '@openatelier/protocol';
-import {
-  formatMessage,
-  relativeTimeOf,
-  type AppUpdateDesktopActions,
-  type RelativeTime,
-  type WindowEdge,
-} from '@openatelier/sdk';
+import { willClearCanvas, type AppUpdateState } from '@openatelier/protocol';
+import { formatMessage, type WindowEdge } from '@openatelier/sdk';
 import {
   Button,
   changesSince,
   confirmationLines,
-  downloadPercentOf,
+  isCheckAllowed,
   isStillOffered,
+  lastCheckedTextOf,
   type ButtonVariant,
   type PlaceMenu,
+  type UpdateActionId,
+  type UpdateRow,
+  type UpdateRowTone,
   type UpdateTarget,
-  type UpdateText,
   updateMessages,
-  updateStatusLineOf,
+  updateRowsOf,
   usePlacedPopover,
   useShrinkIntoEdge,
   useText,
@@ -34,37 +31,23 @@ const PLAIN_BUTTON = 'button';
 const PROGRESS_ROLE = 'progressbar';
 const PRIMARY: ButtonVariant = 'primary';
 const NORMAL: ButtonVariant = 'normal';
-const NOTICE_SEPARATOR = '；';
-
-type Phase = AppUpdateState['phase'];
 
 /** 确认卡要换到的那一版：装下好的新版，或者回到上一个版本；`canvasFormat` 定画布会不会清空。 */
 interface Confirmation extends UpdateTarget {
   readonly canvasFormat: number;
 }
 
-/** 面板里一行上的一个按钮；`id` 写进 `data-update-action`。 */
-interface RowAction {
+/** 面板上的一个按钮：行里的照 ui 的规则给，「检查更新」、确认卡上的两个、「知道了」是面板自己的。 */
+interface PanelAction {
   readonly id: string;
   readonly label: string;
-  readonly variant?: ButtonVariant;
-  readonly run: () => void;
+  readonly isPrimary: boolean;
 }
 
-/** 面板里的一行：一句话（普通、淡、警告色）、可能有进度条、几个按钮；`kind` 写进 `data-update-row`。 */
-interface RowContent {
-  readonly kind: string;
-  readonly message: string;
-  readonly tone: 'normal' | 'muted' | 'warning';
-  readonly actions: readonly RowAction[];
-  readonly percent?: number;
-}
-
-/** 算一行要用的。`call` 调 host 的方法，出错交给工作台记下，不往上抛。 */
+/** 接按钮要用的。`call` 调 host 的方法，出错交给工作台记下，不往上抛。 */
 interface RowContext {
   readonly state: AppUpdateState;
   readonly entry: AppUpdateEntry;
-  readonly text: UpdateText;
   /** 调 host 的方法；`failure` 是失败时记进日志的那句话。 */
   readonly call: (failure: string, action: () => Promise<unknown>) => void;
   readonly onConfirm: (confirmation: Confirmation) => void;
@@ -72,280 +55,69 @@ interface RowContext {
 
 // 进度条按百分比画
 const PERCENT = 100;
+const REFUSED_ROW = 'refused';
 
-const TONE_CLASS: Record<RowContent['tone'], string | undefined> = {
+const TONE_CLASS: Record<UpdateRowTone, string | undefined> = {
   normal: undefined,
   muted: styles.muted,
   warning: styles.warning,
 };
 
-function dismissAction(context: RowContext): RowAction {
-  const { text, entry, call } = context;
-  return {
-    id: 'dismiss',
-    label: text.updateDismiss,
-    run: () => call('没能关掉这条提示', () => entry.service.dismiss()),
+/** 行里的按钮按 id 接上要做的事（需求 0288：有哪几行、给哪几个按钮的规则在 ui，浮岛只管接）。 */
+function runOf(id: UpdateActionId, context: RowContext): () => void {
+  const { state, entry, call, onConfirm } = context;
+  const { release, previous } = state;
+  const { service, actions } = entry;
+  const runs: Record<UpdateActionId, () => void> = {
+    dismiss: () => call('没能关掉这条提示', () => service.dismiss()),
+    download: () => call('没能开始下载更新', () => service.download()),
+    cancel: () => call('没能取消下载', () => service.cancelDownload()),
+    retry: () => call('没能重新下载更新', () => service.retry()),
+    skip: () => {
+      if (release !== undefined) {
+        call('没能跳过这一版', () => service.skip(release.version));
+      }
+    },
+    install: () => {
+      if (release !== undefined) {
+        const { version, canvasFormat } = release;
+        onConfirm({ kind: 'install', version, canvasFormat });
+      }
+    },
+    goBack: () => {
+      if (previous !== undefined) {
+        const { version, canvasFormat } = previous;
+        onConfirm({ kind: 'swapBack', version, canvasFormat });
+      }
+    },
+    reveal: () => actions?.revealApp(),
+    releases: () => actions?.openReleasesPage(),
   };
-}
-
-function availableRow(context: RowContext): RowContent | null {
-  const { state, entry, text, call } = context;
-  const { release } = state;
-  if (release === undefined) {
-    return null;
-  }
-  return {
-    kind: state.phase,
-    tone: 'normal',
-    message: updateStatusLineOf(state, text) ?? '',
-    actions: [
-      {
-        id: 'download',
-        label: text.updateDownload,
-        variant: PRIMARY,
-        run: () => call('没能开始下载更新', () => entry.service.download()),
-      },
-      {
-        id: 'skip',
-        label: text.updateSkip,
-        run: () => call('没能跳过这一版', () => entry.service.skip(release.version)),
-      },
-    ],
-  };
-}
-
-function downloadingRow(context: RowContext): RowContent {
-  const { state, entry, text, call } = context;
-  const percent = downloadPercentOf(state.progress);
-  return {
-    kind: state.phase,
-    tone: 'normal',
-    message: updateStatusLineOf(state, text) ?? '',
-    percent,
-    actions: [
-      {
-        id: 'cancel',
-        label: text.updateCancel,
-        run: () => call('没能取消下载', () => entry.service.cancelDownload()),
-      },
-    ],
-  };
-}
-
-function readyRow(context: RowContext): RowContent | null {
-  const { state, text, onConfirm } = context;
-  const { release } = state;
-  if (release === undefined) {
-    return null;
-  }
-  return {
-    kind: state.phase,
-    tone: 'normal',
-    message: updateStatusLineOf(state, text) ?? '',
-    actions: [
-      {
-        id: 'install',
-        label: text.updateRestartInstall,
-        variant: PRIMARY,
-        run: () =>
-          onConfirm({
-            kind: 'install',
-            version: release.version,
-            canvasFormat: release.canvasFormat,
-          }),
-      },
-    ],
-  };
-}
-
-/** 带着版本是下载、核对失败，能重试；不带是检查失败（设计第 7.6 节），只能关掉。 */
-function failedRow(context: RowContext): RowContent {
-  const { state, entry, text, call } = context;
-  if (state.release === undefined) {
-    return {
-      kind: state.phase,
-      tone: 'warning',
-      message: updateStatusLineOf(state, text) ?? '',
-      actions: [dismissAction(context)],
-    };
-  }
-  return {
-    kind: state.phase,
-    tone: 'warning',
-    message: updateStatusLineOf(state, text) ?? '',
-    actions: [
-      {
-        id: 'retry',
-        label: text.updateRetry,
-        run: () => call('没能重新下载更新', () => entry.service.retry()),
-      },
-    ],
-  };
-}
-
-/** 位置不对时按是哪一种给按钮：在访达里显示好拖进「应用程序」、去 GitHub 下载；在别的磁盘上只提示。 */
-function blockedActionsOf(
-  blockedBy: AppUpdateState['blockedBy'],
-  actions: AppUpdateDesktopActions | undefined,
-  text: UpdateText,
-): readonly RowAction[] {
-  if (actions === undefined) {
-    return [];
-  }
-  if (blockedBy === 'translocated') {
-    return [{ id: 'reveal', label: text.updateRevealApp, run: () => actions.revealApp() }];
-  }
-  if (blockedBy === 'notWritable') {
-    return [
-      { id: 'releases', label: text.updateOpenReleases, run: () => actions.openReleasesPage() },
-    ];
-  }
-  return [];
-}
-
-/** 更新那一行（设计第 9.2 节）：每个状态写一句、给能做的那几个按钮；空闲时没有这一行。 */
-const STATUS_ROWS: Record<Phase, (context: RowContext) => RowContent | null> = {
-  idle: () => null,
-  disabled: ({ state, text }) => ({
-    kind: state.phase,
-    tone: 'muted',
-    message: updateStatusLineOf(state, text) ?? '',
-    actions: [],
-  }),
-  checking: ({ state, text }) => ({
-    kind: state.phase,
-    tone: 'muted',
-    message: updateStatusLineOf(state, text) ?? '',
-    actions: [],
-  }),
-  upToDate: (context) => ({
-    kind: context.state.phase,
-    tone: 'normal',
-    message: updateStatusLineOf(context.state, context.text) ?? '',
-    actions: [dismissAction(context)],
-  }),
-  available: availableRow,
-  downloading: downloadingRow,
-  ready: readyRow,
-  failed: failedRow,
-  blocked: ({ state, entry, text }) => ({
-    kind: state.phase,
-    tone: 'warning',
-    message: updateStatusLineOf(state, text) ?? '',
-    actions: blockedActionsOf(state.blockedBy, entry.actions, text),
-  }),
-};
-
-/** 上次换包的结果：装上了写「已更新到」；没成（中止、退回、退回也没成）照换包脚本写的原话，不自己拼。 */
-function resultTextOf(
-  lastResult: AppInstallResult | undefined,
-  text: UpdateText,
-): string | undefined {
-  if (lastResult === undefined) {
-    return undefined;
-  }
-  if (lastResult.outcome === 'installed') {
-    return formatMessage(text.updateInstalled, { version: lastResult.to });
-  }
-  return lastResult.reason;
-}
-
-/** 一次性的提示（已下好的被撤回了）和上次换包的结果，合成一行，关掉（`dismiss`）以后不再出现。 */
-function noticeRowOf(context: RowContext): RowContent | null {
-  const { state, text } = context;
-  const lines = [state.notice, resultTextOf(state.lastResult, text)].filter(
-    (line) => line !== undefined,
-  );
-  if (lines.length === 0) {
-    return null;
-  }
-  const isSwapUnsuccessful =
-    state.lastResult !== undefined && state.lastResult.outcome !== 'installed';
-  const isWarning = state.notice !== undefined || isSwapUnsuccessful;
-  return {
-    kind: 'notice',
-    tone: isWarning ? 'warning' : 'normal',
-    message: lines.join(NOTICE_SEPARATOR),
-    actions: [dismissAction(context)],
-  };
-}
-
-/** 正在用的版本被撤回了：一直显示，直到换了版本。 */
-function withdrawnRowOf(context: RowContext): RowContent | null {
-  const { withdrawnCurrent } = context.state;
-  if (withdrawnCurrent === undefined) {
-    return null;
-  }
-  return {
-    kind: 'withdrawn',
-    tone: 'warning',
-    message: formatMessage(context.text.updateWithdrawnCurrent, {
-      reason: withdrawnCurrent.reason,
-    }),
-    actions: [],
-  };
-}
-
-/** 没有留着上一个版本：指去 GitHub（浏览器页面里没有打开它的路子，只写一句）。 */
-function noPreviousRowOf(context: RowContext): RowContent {
-  const { entry, text } = context;
-  const { actions } = entry;
-  const releasesPage: readonly RowAction[] =
-    actions === undefined
-      ? []
-      : [{ id: 'releases', label: text.updateOpenReleases, run: () => actions.openReleasesPage() }];
-  return {
-    kind: 'no-previous',
-    tone: 'muted',
-    message: text.updateNoPrevious,
-    actions: releasesPage,
-  };
-}
-
-/** 最后一行：有「上一个版本」就能回去，没有就指去 GitHub。 */
-function previousRowOf(context: RowContext): RowContent {
-  const { state, text, onConfirm } = context;
-  const { previous } = state;
-  if (previous === undefined) {
-    return noPreviousRowOf(context);
-  }
-  return {
-    kind: 'previous',
-    tone: 'normal',
-    message: formatMessage(text.updatePrevious, { version: previous.version }),
-    actions: [
-      {
-        id: 'goBack',
-        label: text.updateGoBack,
-        run: () =>
-          onConfirm({
-            kind: 'swapBack',
-            version: previous.version,
-            canvasFormat: previous.canvasFormat,
-          }),
-      },
-    ],
-  };
+  return runs[id];
 }
 
 function ActionButton(props: {
-  readonly action: RowAction;
+  readonly action: PanelAction;
+  readonly onClick: () => void;
   readonly isDisabled?: boolean;
 }): ReactNode {
   const { action } = props;
   return (
     <Button
-      variant={action.variant ?? NORMAL}
+      variant={action.isPrimary ? PRIMARY : NORMAL}
       disabled={props.isDisabled}
       data-update-action={action.id}
-      onClick={action.run}
+      onClick={props.onClick}
     >
       {action.label}
     </Button>
   );
 }
 
-function UpdateRow(props: { readonly row: RowContent | null }): ReactNode {
+function UpdateRowView(props: {
+  readonly row: UpdateRow | null;
+  readonly runOf: (id: UpdateActionId) => () => void;
+}): ReactNode {
   const { row } = props;
   if (row === null) {
     return null;
@@ -368,57 +140,32 @@ function UpdateRow(props: { readonly row: RowContent | null }): ReactNode {
         </span>
       )}
       {row.actions.map((action) => (
-        <ActionButton key={action.id} action={action} />
+        <ActionButton key={action.id} action={action} onClick={props.runOf(action.id)} />
       ))}
     </div>
   );
 }
 
-/** 正在查、正在下、不查的时候点不了「检查更新」。 */
-const UNCHECKABLE_PHASES: ReadonlySet<Phase> = new Set(['disabled', 'checking', 'downloading']);
-
-/** 上次检查离现在多久，写成「10 分钟前」这样（设计第 9.2 节）。 */
-function relativeTextOf(relative: RelativeTime, text: UpdateText): string {
-  if (relative.unit === 'justNow') {
-    return text.updateCheckedJustNow;
-  }
-  if (relative.unit === 'yesterday') {
-    return text.updateCheckedYesterday;
-  }
-  const template = {
-    minutes: text.updateCheckedMinutesAgo,
-    hours: text.updateCheckedHoursAgo,
-    days: text.updateCheckedDaysAgo,
-  }[relative.unit];
-  return formatMessage(template, { count: String(relative.count) });
-}
-
 /** 第一行：当前版本、上次检查是什么时候、「检查更新」（正在查、正在下、不查时点不了）。 */
 function UpdateHeader(props: { readonly context: RowContext }): ReactNode {
-  const { state, entry, text, call } = props.context;
+  const { state, entry, call } = props.context;
+  const text = useText(updateMessages);
   // 打开面板那一刻的时间：面板开着的那一会儿不跟着走
   const [nowMs] = useState(() => Date.now());
-  const lastChecked =
-    state.lastCheckedAt === undefined
-      ? text.updateNeverChecked
-      : formatMessage(text.updateLastChecked, {
-          time: relativeTextOf(relativeTimeOf(state.lastCheckedAt, nowMs), text),
-        });
-  const isCheckable = !UNCHECKABLE_PHASES.has(state.phase);
-  const check: RowAction = {
-    id: 'check',
-    label: text.updateCheck,
-    run: () => call('没能检查更新', () => entry.service.check(true)),
-  };
+  const check: PanelAction = { id: 'check', label: text.updateCheck, isPrimary: false };
   return (
     <div className={styles.header}>
       <div className={styles.headerText}>
         <span className={styles.version}>
           {formatMessage(text.updateCurrentVersion, { version: state.current })}
         </span>
-        <span className={styles.muted}>{lastChecked}</span>
+        <span className={styles.muted}>{lastCheckedTextOf(state, text, nowMs)}</span>
       </div>
-      <ActionButton action={check} isDisabled={!isCheckable} />
+      <ActionButton
+        action={check}
+        onClick={() => call('没能检查更新', () => entry.service.check(true))}
+        isDisabled={!isCheckAllowed(state)}
+      />
     </div>
   );
 }
@@ -476,13 +223,14 @@ function ConfirmCard(props: {
   const title = formatMessage(isInstall ? text.updateConfirmInstall : text.updateConfirmSwapBack, {
     version: confirmation.version,
   });
-  const cancel: RowAction = { id: 'cancel', label: text.updateCancel, run: props.onCancel };
-  const go: RowAction = {
+  const cancel: PanelAction = { id: 'cancel', label: text.updateCancel, isPrimary: false };
+  const go: PanelAction = {
     id: 'confirm',
     label: isInstall ? text.updateRestartInstall : text.updateConfirmGoBack,
-    variant: PRIMARY,
-    run: () => install.start({ kind: confirmation.kind, version: confirmation.version }),
+    isPrimary: true,
   };
+  const start = (): void =>
+    install.start({ kind: confirmation.kind, version: confirmation.version });
   return (
     <div className={styles.confirm} data-update-confirm={confirmation.kind}>
       <div className={styles.confirmTitle}>{title}</div>
@@ -497,25 +245,31 @@ function ConfirmCard(props: {
       </ul>
       {isPreparing ? <div className={styles.muted}>{text.updatePreparing}</div> : null}
       <div className={styles.confirmButtons}>
-        <ActionButton action={cancel} isDisabled={isPreparing} />
-        <ActionButton action={go} isDisabled={isPreparing} />
+        <ActionButton action={cancel} onClick={props.onCancel} isDisabled={isPreparing} />
+        <ActionButton action={go} onClick={start} isDisabled={isPreparing} />
       </div>
     </div>
   );
 }
 
 /** 装不了、退不回的原因：关了面板再开也还在，看过点「知道了」才拿掉。 */
-function refusalRowOf(install: InstallRequest, text: UpdateText): RowContent | null {
-  const { progress } = install;
+function RefusalRow(props: { readonly install: InstallRequest }): ReactNode {
+  const { progress, clearRefusal } = props.install;
+  const text = useText(updateMessages);
   if (progress.kind !== 'refused') {
     return null;
   }
-  return {
-    kind: 'refused',
-    tone: 'warning',
-    message: progress.reason,
-    actions: [{ id: 'dismissRefusal', label: text.updateDismiss, run: install.clearRefusal }],
+  const dismiss: PanelAction = {
+    id: 'dismissRefusal',
+    label: text.updateDismiss,
+    isPrimary: false,
   };
+  return (
+    <div className={styles.row} data-update-row={REFUSED_ROW}>
+      <span className={TONE_CLASS.warning}>{progress.reason}</span>
+      <ActionButton action={dismiss} onClick={clearRefusal} />
+    </div>
+  );
 }
 
 function UpdatePanelBody(props: {
@@ -530,7 +284,6 @@ function UpdatePanelBody(props: {
   const context: RowContext = {
     state,
     entry,
-    text,
     call: (failure, action) => {
       action().catch((error: unknown) => runtime.reportError(failure, error));
     },
@@ -542,15 +295,17 @@ function UpdatePanelBody(props: {
     setConfirmation(null);
   }
   const shownConfirmation = isStale ? null : confirmation;
+  const rows = updateRowsOf({ state, text, canInstall: entry.actions !== undefined });
+  const runRow = (id: UpdateActionId): (() => void) => runOf(id, context);
   return (
     <>
       <UpdateHeader context={context} />
-      <UpdateRow row={refusalRowOf(install, text)} />
-      <UpdateRow row={withdrawnRowOf(context)} />
-      <UpdateRow row={noticeRowOf(context)} />
-      <UpdateRow row={STATUS_ROWS[state.phase](context)} />
+      <RefusalRow install={install} />
+      <UpdateRowView row={rows.withdrawn} runOf={runRow} />
+      <UpdateRowView row={rows.notice} runOf={runRow} />
+      <UpdateRowView row={rows.status} runOf={runRow} />
       <ChangesList state={state} />
-      <UpdateRow row={previousRowOf(context)} />
+      <UpdateRowView row={rows.previous} runOf={runRow} />
       {shownConfirmation === null ? null : (
         <ConfirmCard
           key={shownConfirmation.version}
