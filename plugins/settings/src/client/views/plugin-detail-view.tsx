@@ -80,7 +80,7 @@ function StatusBlock(props: { readonly detail: Detail; readonly model: DetailHan
   return (
     <Block title={text.texts.detailStatus}>
       <div className={styles.row}>
-        <span>{text.pick(`cardStatus:${status.status}`, text.texts.statusRunning)}</span>
+        <span>{text.status(status.status)}</span>
         {status.problem === undefined ? null : (
           <span className={styles.statusBad}>{text.diagnostic(status.problem)}</span>
         )}

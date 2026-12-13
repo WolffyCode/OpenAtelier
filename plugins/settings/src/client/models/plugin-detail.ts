@@ -88,8 +88,8 @@ export interface PluginDetailView {
   /** 这个插件的提示（有问题、改用兜底的那份、撤回）；已经在详情里了，不带「看详情」。 */
   readonly notices: readonly NoticeView[];
   readonly status: {
-    /** 按它选状态的话（`cardStatus:<它>`），正常在跑是 `running`。 */
-    readonly status: string;
+    /** 按它选状态的话（`cardStatus:<它>`），正常在跑是 `null`。 */
+    readonly status: string | null;
     readonly problem: PluginDiagnosticInfo | undefined;
     /** 这台主机没这项能力的原因。 */
     readonly unavailableReason: DisplayText | undefined;
@@ -279,7 +279,7 @@ function toggleOf(plugin: MarketPlugin): PluginDetailView['head']['toggle'] {
 function statusOf(plugin: MarketPlugin, card: PluginCardView): PluginDetailView['status'] {
   const { capability } = plugin;
   return {
-    status: card.status ?? 'running',
+    status: card.status,
     problem: plugin.problem,
     unavailableReason: capability?.available === false ? capability.reason : undefined,
     canReload: isIdle(plugin) && isInstalled(plugin) && isReloadable(plugin),

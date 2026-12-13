@@ -14,6 +14,7 @@ import {
 import type { ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import type { createHostOverviewModel } from '../models/host-overview.ts';
+import { usePluginText } from './plugin-text.ts';
 
 type OverviewHandle = ModelHandleOf<ReturnType<typeof createHostOverviewModel>>;
 
@@ -48,6 +49,7 @@ function Backends(props: { readonly model: OverviewHandle }): ReactNode {
   const { backends } = useModelState(props.model);
   const text = useText(messages);
   const displayText = useDisplayText();
+  const pluginText = usePluginText();
   return (
     <SettingsPanel title={text.hostBackends}>
       {backends.length === 0 ? <SettingsRow title={text.hostNoBackends} /> : null}
@@ -57,7 +59,7 @@ function Backends(props: { readonly model: OverviewHandle }): ReactNode {
           title={displayText(backend.name)}
           description={formatMessage(text.hostBackendState, {
             version: backend.version,
-            state: backend.state,
+            state: pluginText.status(backend.status),
           })}
         >
           <Button onClick={() => void props.model.dispatch('openBackend', { id: backend.id })}>

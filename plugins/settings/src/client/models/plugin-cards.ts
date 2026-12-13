@@ -225,8 +225,8 @@ function stateStatusOf(state: string): PluginCardStatus | undefined {
   return Object.hasOwn(STATE_STATUSES, state) ? STATE_STATUSES[state] : undefined;
 }
 
-// 装着的：先看列表的状态，再看撤回、兜底、能力、试用、还没跑
-function installedStatusOf(plugin: MarketPlugin): PluginCardStatus | null {
+// 装着的：先看列表的状态，再看撤回、兜底、能力、试用、还没跑；正常在跑是 null。「主机 › 概览」的后台也照它写（0288 一审 S2）
+export function installedStatusOf(plugin: MarketPlugin): PluginCardStatus | null {
   if (plugin.state === 'disabled') {
     return disabledStatusOf(plugin);
   }

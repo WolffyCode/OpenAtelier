@@ -153,7 +153,7 @@ describe('一个插件的详情（需求 0257，设置定稿第 4.4.6 节）', (
       },
       versions: { canRollback: true },
       uninstall: { step: 'idle', isPersonal: false, version: '0.1.0-beta' },
-      status: { status: 'running', canReload: true, canOpenLog: true },
+      status: { status: null, canReload: true, canOpenLog: true },
     });
     const offline = testPluginList({
       plugins: [CARD],

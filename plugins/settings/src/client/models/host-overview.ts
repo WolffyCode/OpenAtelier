@@ -11,6 +11,7 @@ import {
   type PluginList,
   type PluginMarketApi,
 } from '@openatelier/sdk';
+import { installedStatusOf } from './plugin-cards.ts';
 
 // 设置的「主机 › 概览」（需求 0288，设置稿第 4.6.2 节）：这台主机的连接和版本、跑着的后台、数据目录、拷贝诊断信息。连接和版本
 // 读内核的主机门面，跑着的后台读插件表门面（插件列表归它）；本机连不上时由设置的框架画占位，这一页不挂
@@ -20,7 +21,8 @@ export interface HostBackend {
   readonly id: string;
   readonly name: DisplayText;
   readonly version: string;
-  readonly state: string;
+  /** 跟「界面插件」卡片同一种写法（`installedStatusOf`）；正常在跑是 `null`。 */
+  readonly status: string | null;
 }
 
 /** 「概览」显示什么。 */
@@ -87,7 +89,8 @@ export function backendsOf(list: PluginList | undefined): readonly HostBackend[]
     if (!isHostSystemPlugin || plugin.version === undefined) {
       return [];
     }
-    return [{ id: plugin.id, name: plugin.name, version: plugin.version, state: plugin.state }];
+    const status = installedStatusOf(plugin);
+    return [{ id: plugin.id, name: plugin.name, version: plugin.version, status }];
   });
 }
 
