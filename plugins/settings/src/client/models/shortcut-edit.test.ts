@@ -129,16 +129,19 @@ describe('在键帽上原地改（需求 0292）', () => {
     ]);
   });
 
-  test('⌫ 去掉正在改的那个键，去光了是「不用」；在加新的时 ⌫ 不去掉别的', async () => {
+  test('⌫ 去掉正在改的那个键，去光了是「不用」，存了就收起；在加新的时 ⌫ 不去掉别的', async () => {
     const { model, savedChanges } = await setup();
-    await model.dispatch('edit', { id: FULL_SCREEN, slot: 0 });
+    await model.dispatch('edit', { id: FULL_SCREEN, slot: 1 });
     await model.dispatch('removeKey', {});
+    // 存的时候配置先变、那个键先没了，也是收起，不当成接着再加一个
+    expect(model.getState()).toMatchObject(IDLE_PAGE);
     await model.dispatch('edit', { id: NEXT_CARD });
     await model.dispatch('removeKey', {});
     await model.dispatch('edit', { id: NEXT_CARD, slot: 0 });
     await model.dispatch('removeKey', {});
+    expect(model.getState()).toMatchObject(IDLE_PAGE);
     expect(savedChanges()).toEqual([
-      [{ op: 'set', path: ['overrides', 'mac', FULL_SCREEN], value: ['Meta+Ctrl+F'] }],
+      [{ op: 'set', path: ['overrides', 'mac', FULL_SCREEN], value: ['Meta+Enter'] }],
       [{ op: 'set', path: ['overrides', 'mac', NEXT_CARD], value: [] }],
     ]);
   });
@@ -151,7 +154,7 @@ describe('在键帽上原地改（需求 0292）', () => {
     expect(savedChanges()).toEqual([[{ op: 'remove', path: ['overrides', 'mac', NEXT_CARD] }]]);
   });
 
-  test('别处改了、手改了文件：正在改的那一条跟着变，撞上的也跟着说；换的那个键没了就当成再加一个', async () => {
+  test('别处改了、手改了文件：正在改的那一条跟着变，撞上的也跟着说；换的那个键没了就收起', async () => {
     const { model, config, editing } = await setup();
     await model.dispatch('edit', { id: NEXT_CARD, slot: 0 });
     config.write('keybindings', { overrides: { mac: { [SEARCH]: ['Meta+]'] } } });
@@ -159,7 +162,7 @@ describe('在键帽上原地改（需求 0292）', () => {
       { kind: 'covered-inside', key: 'Meta+]', place: 'agent对话树', other: '搜索' },
     ]);
     config.write('keybindings', { overrides: { mac: { [NEXT_CARD]: [] } } });
-    expect(editing()).toMatchObject({ id: NEXT_CARD, keys: [], slot: null, isChanged: true });
+    expect(editing()).toBeNull();
   });
 
   test('没改成：收起，键不变，说出为什么；再点键帽就不说了', async () => {

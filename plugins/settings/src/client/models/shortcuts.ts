@@ -295,7 +295,10 @@ async function onEditing(
   setState({ ...getState(), editing: next, failure });
 }
 
-/** 清单、按键变了以后正在改的那一条：跟着重算；那一条没了就收起，换的那个键没了就当成再加一个。 */
+/**
+ * 清单、按键变了以后正在改的那一条：跟着重算；那一条没了、正在换的那个键没了（别处去掉了，或者自己刚 ⌫ 去掉、存的时候配置
+ * 先变了）就收起。
+ */
 function refreshedEditing(
   editing: ShortcutEditState | null,
   context: ShortcutContext,
@@ -304,11 +307,11 @@ function refreshedEditing(
     return null;
   }
   const shown = shownShortcutOf(editing.id, context);
-  if (shown.located === null) {
+  const isSlotGone = editing.slot !== null && editing.slot >= shown.keys.length;
+  if (shown.located === null || isSlotGone) {
     return null;
   }
-  const isSlotGone = editing.slot !== null && editing.slot >= shown.keys.length;
-  return { ...editing, ...shown, slot: isSlotGone ? null : editing.slot };
+  return { ...editing, ...shown };
 }
 
 /** 改键、恢复默认那几条命令做的事。 */

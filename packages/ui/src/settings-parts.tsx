@@ -12,7 +12,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { useContentFit } from './content-fit.ts';
+import { useContentFit, type ContentFit } from './content-fit.ts';
 import { IconButton, joinClassNames } from './controls.tsx';
 import { useText } from './i18n.tsx';
 import { Icon } from './icons.tsx';
@@ -38,6 +38,8 @@ const DRILL_ICON = 'chevron-right';
 const MENU_GAP = 4;
 const MENU_KEY_SEPARATOR = ',';
 const PANE_SELECTOR = '[data-settings-pane]';
+const CONTENT_FIT: ContentFit = 'content';
+const SCROLLING_OVERFLOWS: ReadonlySet<string> = new Set(['auto', 'scroll']);
 const HALF = 2;
 const ROW_MENU_RESET = 'reset';
 const ROW_MENU_COPY = 'copy-key';
@@ -138,30 +140,47 @@ export function SettingsPane(props: {
   );
 }
 
-// 只滚这一层的内容区：scrollIntoView 会连外面一起滚
-function scrollPaneTo(row: HTMLElement): void {
-  const pane = row.closest(PANE_SELECTOR);
-  if (pane === null) {
-    return;
+/**
+ * 设置一层里真正在滚的那个框（需求 0292）：内容区自己滚就是它；按内容长高时（`useContentFit()` 是 `content`，页的第一层）
+ * 内容区不滚，是外面整层。不在设置的一层里是 `null`。
+ */
+export function settingsScrollerOf(element: Element): HTMLElement | null {
+  const pane = element.closest<HTMLElement>(PANE_SELECTOR);
+  if (pane === null || pane.dataset.fit !== CONTENT_FIT) {
+    return pane;
   }
-  const paneBox = pane.getBoundingClientRect();
-  const rowBox = row.getBoundingClientRect();
-  const offsetInPane = rowBox.top - paneBox.top + pane.scrollTop;
-  pane.scrollTop = offsetInPane - (paneBox.height - rowBox.height) / HALF;
+  for (let parent = pane.parentElement; parent !== null; parent = parent.parentElement) {
+    if (SCROLLING_OVERFLOWS.has(getComputedStyle(parent).overflowY)) {
+      return parent;
+    }
+  }
+  return null;
 }
 
-// 只滚这一层的内容区，挪到刚好整个露出来：在下面就让底边贴着内容区底边，在上面就让顶边贴着顶边
-function scrollPaneToShow(element: HTMLElement): void {
-  const pane = element.closest(PANE_SELECTOR);
-  if (pane === null) {
+// 只滚这一层：scrollIntoView 会连外面一起滚
+function scrollPaneTo(row: HTMLElement): void {
+  const scroller = settingsScrollerOf(row);
+  if (scroller === null) {
     return;
   }
-  const paneBox = pane.getBoundingClientRect();
+  const scrollerBox = scroller.getBoundingClientRect();
+  const rowBox = row.getBoundingClientRect();
+  const offsetInScroller = rowBox.top - scrollerBox.top + scroller.scrollTop;
+  scroller.scrollTop = offsetInScroller - (scrollerBox.height - rowBox.height) / HALF;
+}
+
+// 只滚这一层，挪到刚好整个露出来：在下面就让底边贴着可见区底边，在上面就让顶边贴着顶边
+function scrollPaneToShow(element: HTMLElement): void {
+  const scroller = settingsScrollerOf(element);
+  if (scroller === null) {
+    return;
+  }
+  const scrollerBox = scroller.getBoundingClientRect();
   const box = element.getBoundingClientRect();
-  if (box.bottom > paneBox.bottom) {
-    pane.scrollTop += Math.min(box.bottom - paneBox.bottom, box.top - paneBox.top);
-  } else if (box.top < paneBox.top) {
-    pane.scrollTop -= paneBox.top - box.top;
+  if (box.bottom > scrollerBox.bottom) {
+    scroller.scrollTop += Math.min(box.bottom - scrollerBox.bottom, box.top - scrollerBox.top);
+  } else if (box.top < scrollerBox.top) {
+    scroller.scrollTop -= scrollerBox.top - box.top;
   }
 }
 

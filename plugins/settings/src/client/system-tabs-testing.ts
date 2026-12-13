@@ -24,33 +24,39 @@ export function rowText(cardTitle: string, rowTitle: string): string | null | un
     ?.textContent;
 }
 
-/** 「快捷键」里一处的表上，一条的键那一格（点它展开改键），按名字找。 */
-export function shortcutRow(cardTitle: string, title: string) {
-  return settingsLayer(cardTitle).getByRole('button', { name: `改「${title}」的键` });
+const SHORTCUTS = '快捷键';
+const RECORDING = '按下新的组合键';
+
+/** 「快捷键」那一层（需求 0292：只有一层）。 */
+export function shortcutsLayer() {
+  return settingsLayer(SHORTCUTS);
 }
 
-/** 从速查点开一处的表，在表里展开改一条（需求 0081）；改键就在这一处的卡里。 */
-export async function editShortcut(owner: string, title: string) {
-  await userEvent.click(settingsNavItem('快捷键'));
-  await userEvent.click(
-    settingsLayer('快捷键').getByRole('button', { name: new RegExp(`^${owner}`) }),
-  );
-  await userEvent.click(shortcutRow(owner, title));
-  const editor = settingsLayer(owner).getByRole('group', { name: `改「${title}」的键` });
-  await expect.element(editor).toBeVisible();
-  return editor;
+/** 一条快捷键的键帽那一组，按名字找：字是它的几个键，几个之间写「或」，没键写「不用」。 */
+export function shortcutKeys(title: string) {
+  return shortcutsLayer().getByRole('group', { name: `「${title}」的键` });
 }
 
-export async function startRecording(editor: ReturnType<typeof settingsLayer>): Promise<void> {
-  await userEvent.click(editor.getByRole('button', { name: /再加一个键|设一个键/ }));
-  await expect.element(editor.getByText('按下想用的键，Esc 取消')).toBeVisible();
+/** 点左栏「快捷键」，等那一层出来。 */
+export async function openShortcuts(): Promise<void> {
+  await userEvent.click(settingsNavItem(SHORTCUTS));
+  await expect.element(shortcutsLayer()).toBeVisible();
 }
 
-export async function record(
-  editor: ReturnType<typeof settingsLayer>,
-  keys: string,
-): Promise<void> {
-  await startRecording(editor);
+/**
+ * 在键帽上原地改：点一条的 `key` 那个键帽换掉它；`key` 不给是点「＋」在最后再加一个（没键时点「不用」）。等蓝框出来。
+ */
+export async function editShortcut(title: string, key?: string): Promise<void> {
+  const keys = shortcutKeys(title);
+  const name =
+    key === undefined ? new RegExp(`^给「${title}」(再加|设)一个键$`) : `改「${title}」的 ${key}`;
+  await userEvent.click(keys.getByRole('button', { name }));
+  await expect.element(keys.getByText(RECORDING)).toBeVisible();
+}
+
+/** 点了键帽、按下 `keys`（userEvent.keyboard 的写法）。 */
+export async function record(title: string, keys: string, key?: string): Promise<void> {
+  await editShortcut(title, key);
   await userEvent.keyboard(keys);
 }
 

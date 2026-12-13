@@ -346,7 +346,7 @@ export function renderWithSettings(view: SettingsView = {}): Promise<RenderedSet
 /** 窄条最下面的设置按钮。 */
 export const settingsButton = page.getByRole('button', { name: '设置', exact: true });
 /** 设置那一页。 */
-export const settingsRegion = page.getByRole('region', { name: '设置' });
+export const settingsRegion = page.getByRole('region', { name: '设置', exact: true });
 /** 设置里的搜索框。 */
 export const searchBox = page.getByRole('textbox', { name: '搜索设置' });
 

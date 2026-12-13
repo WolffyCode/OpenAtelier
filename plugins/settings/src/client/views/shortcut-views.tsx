@@ -15,6 +15,7 @@ import {
   SettingsPane,
   SettingsRow,
   SettingsSection,
+  settingsScrollerOf,
   useDisplayText,
   useKeyboardSettings,
   useModelState,
@@ -73,7 +74,6 @@ const SPY_SLACK = 24;
 const JUMP_GAP = 8;
 // 滚到离底不到这么多就算滚到底了（小数像素对不齐）
 const END_SLACK = 2;
-const SCROLLING_OVERFLOWS: ReadonlySet<string> = new Set(['auto', 'scroll']);
 // 「⌘ + 拖」的 ⌘ 照这个系统的「Mod」写：Mac 是 ⌘，别的是 Ctrl
 const MOD_PROBE = 'Mod+A';
 
@@ -122,20 +122,10 @@ function whenSentenceOf(when: ShortcutWhen, groupTitle: string, text: Text): str
   return sentences[when];
 }
 
-// 往上找真正在滚的那一层：设置一页的第一层是整层一起滚，不一定是内容区自己
-function scrollerOf(element: Element): Element | null {
-  for (let parent = element.parentElement; parent !== null; parent = parent.parentElement) {
-    const isScrolling = SCROLLING_OVERFLOWS.has(getComputedStyle(parent).overflowY);
-    if (isScrolling && parent.scrollHeight > parent.clientHeight) {
-      return parent;
-    }
-  }
-  return null;
-}
-
+// 滚得动、又滚到底了；滚不动（内容不够长）不算
 function isScrolledToEnd(list: HTMLElement | null): boolean {
-  const scroller = list === null ? null : scrollerOf(list);
-  if (scroller === null) {
+  const scroller = list === null ? null : settingsScrollerOf(list);
+  if (scroller === null || scroller.scrollHeight <= scroller.clientHeight) {
     return false;
   }
   return scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - END_SLACK;
@@ -176,7 +166,7 @@ function useGroupSpy(
     const group = groupElementsOf(listRef.current).find(
       (each) => each.getAttribute(GROUP_ATTRIBUTE) === id,
     );
-    const scroller = group === undefined ? null : scrollerOf(group);
+    const scroller = group === undefined ? null : settingsScrollerOf(group);
     if (group === undefined || scroller === null) {
       return;
     }

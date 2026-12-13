@@ -67,15 +67,14 @@ test('改快捷键：两个开着的页面马上都认新键，注释还在，�
   const otherSettings = await openConnectedSettings(otherPage, host);
   await page.bringToFront();
 
-  const editor = await settings.editShortcut('外壳', NEXT_CARD);
-  await settings.record(editor, 'Meta+j');
-  await expect(editor.getByRole('button', { name: '去掉 ⌘J' })).toBeVisible();
+  await settings.record(NEXT_CARD, 'Meta+j');
+  await expect(settings.shortcutKeys(NEXT_CARD)).toContainText('⌘]或⌘J');
   const text = await readFile(configFileOf(host, 'keybindings'), 'utf8');
   expect(text).toContain('// 我的快捷键');
   expect(text).toContain('"shell:nextCard"');
 
-  await otherSettings.openShortcuts('外壳');
-  await expect(otherSettings.shortcutRow('外壳', NEXT_CARD)).toContainText('⌘]⌘J');
+  await otherSettings.openShortcuts();
+  await expect(otherSettings.shortcutKeys(NEXT_CARD)).toContainText('⌘]或⌘J');
   await page.keyboard.press('Meta+,');
   await expect(settings.region).toHaveCount(0);
   const left = await settings.workbench.placeCard('alice.test-cards/note', {
@@ -96,15 +95,16 @@ test('改快捷键：两个开着的页面马上都认新键，注释还在，�
 
   await connectHost(page, host);
   await settings.gearButton.click(WITHOUT_SCROLLING);
-  await settings.openShortcuts('外壳');
-  await expect(settings.shortcutRow('外壳', NEXT_CARD)).toContainText('⌘]⌘J');
+  await settings.openShortcuts();
+  await expect(settings.shortcutKeys(NEXT_CARD)).toContainText('⌘]或⌘J');
 });
 
 test('录的时候按全屏键：不进全屏，说它给不了别人', async ({ page }) => {
   const settings = await openConnectedSettings(page, host);
-  const editor = await settings.editShortcut('外壳', NEXT_CARD);
-  await settings.record(editor, 'Meta+Enter');
-  await expect(editor.getByRole('alert')).toContainText('⌘↩ 是全屏键，别的快捷键盖不住它。');
+  await settings.record(NEXT_CARD, 'Meta+Enter', '⌘]');
+  await expect(settings.layer('快捷键').getByRole('alert')).toContainText(
+    '⌘↩ 是全屏键，别的快捷键盖不住它。',
+  );
   expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
 });
 
@@ -117,20 +117,18 @@ test('手改写错了：顶上写着文件和第几行，照旧用原来的键�
     '{ "overrides": { "mac": { "shell:nextCard": ["Meta+J"] } } }',
   );
   const settings = await openConnectedSettings(page, host);
-  const editor = await settings.editShortcut('外壳', NEXT_CARD);
-  const row = settings.shortcutRow('外壳', NEXT_CARD);
+  await settings.openShortcuts();
+  const row = settings.shortcutKeys(NEXT_CARD);
   await expect(row).toContainText('⌘J');
   await writeConfigFile(host, 'keybindings', '{\n  "overrides": {\n}');
-  // 表上面说配置文件写错的那一条；改键没存成的提示在展开的那一段里，不算
-  const problems = settings
-    .layer('外壳')
-    .getByRole('alert')
-    .filter({ hasText: configFileOf(host, 'keybindings') });
+  // 这一页顶上说配置文件写错的那一条；改键没存成的提示是另一条
+  const alerts = settings.layer('快捷键').getByRole('alert');
+  const problems = alerts.filter({ hasText: configFileOf(host, 'keybindings') });
   await expect(problems).toContainText(configFileOf(host, 'keybindings'));
   await expect(problems).toContainText('第 3 行第');
   await expect(row).toContainText('⌘J');
-  await settings.record(editor, 'Meta+k');
-  await expect(editor.getByRole('alert')).toContainText('配置文件现在改不了，没改成。');
+  await settings.record(NEXT_CARD, 'Meta+k', '⌘J');
+  await expect(alerts.filter({ hasText: '配置文件现在改不了，没改成。' })).toBeVisible();
 
   await writeConfigFile(host, 'keybindings', '{}');
   await expect(problems).toHaveCount(0);

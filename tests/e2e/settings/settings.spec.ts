@@ -108,8 +108,8 @@ test.describe('设置（需求 0048）', () => {
       '快捷键 › 外壳',
     );
     await page.keyboard.press('Enter');
-    await expect(settings.shortcutRow('外壳', '关页签')).toContainText('⌘W');
-    await expect(settings.shortcutRow('外壳', '关页签')).toBeInViewport();
+    await expect(settings.shortcutKeys('关页签')).toContainText('⌘W');
+    await expect(settings.shortcutKeys('关页签')).toBeInViewport();
     await expect(settings.searchBox).toHaveValue('');
   });
 

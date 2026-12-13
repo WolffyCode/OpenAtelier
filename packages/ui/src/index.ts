@@ -38,6 +38,7 @@ export {
   SettingsRow,
   SettingsSection,
   SettingsSelect,
+  settingsScrollerOf,
   Switch,
   useIsOpenNext,
   useSettingsReveal,

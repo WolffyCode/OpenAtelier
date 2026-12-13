@@ -43,9 +43,27 @@
 
 0286（画布那一批，还没进 alpha）会删 `isCoverable`，画布命令挪进「画布」那一组、按角色截：0292 跟画布那一批谁后合，谁就把这条判断改成 0286 的规则。
 
+### 一页一个模型
+
+速查和「一处的表」两个模型并成 `shortcutsModelOf`（`plugins/settings/src/client/models/shortcuts.ts`），组件 `openatelier.settings/shortcuts`，`shortcut-group` 组件和它的场景删掉。模型管全部分组、配置文件的问题、要亮的一行、正在改哪一条的第几个键（`slot`，不给是在最后再加一个）、页内过滤、最近一次没改成的原因。搜索项不再往下开一层：`path` 空的，`hints` 写那一条的 id；跳过来时把页内过滤清掉，免得要亮的那一条正被滤掉。
+
+改键的查和存在 `KeyEditor`（`models/shortcut-edit.ts`），规则照旧在 `shortcut-rules.ts`：录到的键能用就存、存了就收起；不让用的、同一处有人用的先不存，交回页模型给用户看。「换一个键」回到蓝框接着录、不动别人；「取消」收起。存的时候配置会先变，正在换的那个键要是没了（自己刚 ⌫ 去掉，或者别处去掉了），就收起，不当成接着再加一个。
+
+### 视图
+
+`views/shortcut-views.tsx` 画一页：左边 150 宽的索引（跟着滚动亮顶已经过了过滤框的最后一组，滚到底时亮最后一组；点了滚过去），右边每组按「什么时候管用」分小节（`shortcutSectionsOf`：在哪都能按、焦点在卡上、设置开着时、组件有焦点时、弹层开着时），一条一个 `SettingsRow`，键帽在 `views/shortcut-editor.tsx`。键帽一格一个键用 sdk 新加的 `shortcutCapsOf`，录键时按着的修饰键用 `heldModifierCapsOf`；`formatShortcut` 改成由 `shortcutCapsOf` 拼出来，修饰键怎么写只有 sdk 一份。手势和滚轮写在视图里，只列不改，Mac 用 ⌘、别的系统用 Ctrl（照 `Mod` 写），「⌃ 点一下」只有 Mac 有。
+
+页的第一层按内容长高（0270），`SettingsPane` 自己不滚，滚的是外面整层：ui 加 `settingsScrollerOf` 找这一层真正在滚的框，搜索跳过来滚到一行、展开的一段露出来、索引点了滚过去都用它（原来只滚 `SettingsPane`，第一层里跳到一行不会动）。
+
+### 删掉的零件
+
+ui 的 `ChangedDot`、`SettingsList`、`SettingsListItem` 只剩快捷键页和测试页在用，一起删了；测试页的一层换成 `SettingsDrillRow`。`useIsOpenNext`、`SettingsNextProvider` 设置的层和「界面插件」的列表还在用，留着。变更记在 `plugin-api.ts` 第 3 级的说明里（第 3 级还没发，不涨）。键帽照设置稿第 3.6 节改成 11 号，设置的搜索框、搜索结果里的键帽跟着变。
+
 ## 留给后面的
 
 - 插件登记的几组写「由「x」插件声明」：`ShortcutGroup` 现在没有这一项，第二版看不到插件组，等插件组回来那几版再做。
+- 撞了那句里的名字设置稿说能点（直接按键找那个键），这一份没做：三个按钮已经够用，点名字跟「取消」后再按键找是一样的。
+- 窄到放不下索引时（这一层不到 560 宽）只列各组、不画索引。
 
 ## 验收记录
 

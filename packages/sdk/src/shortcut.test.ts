@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   effectiveKeys,
   formatShortcut,
+  heldModifierCapsOf,
   isTextEditingKey,
   isTextEditingShortcut,
   matchesShortcut,
@@ -9,6 +10,7 @@ import {
   resolveKeyPress,
   resolveShortcut,
   SHELL_SHORTCUT_OWNER,
+  shortcutCapsOf,
   shortcutIdOf,
   shortcutOf,
   type KeyPress,
@@ -183,6 +185,25 @@ describe('显示用的字', () => {
     expect(formatShortcut('Mod+Shift+.', 'other')).toBe('Ctrl+Shift+.');
     expect(formatShortcut('Mod+1', 'other')).toBe('Ctrl+1');
     expect(formatShortcut('Shift+Enter', 'other')).toBe('Shift+Enter');
+  });
+
+  test('拆成一格格键帽（需求 0292）：每个修饰键一格，键一格；加号键也是一格', () => {
+    expect(shortcutCapsOf('Mod+Shift+.', 'mac')).toEqual(['⇧', '⌘', '.']);
+    expect(shortcutCapsOf('Meta+Ctrl+F', 'mac')).toEqual(['⌃', '⌘', 'F']);
+    expect(shortcutCapsOf('Shift+F10', 'mac')).toEqual(['⇧', 'F10']);
+    expect(shortcutCapsOf('Mod+Shift+.', 'other')).toEqual(['Ctrl', 'Shift', '.']);
+    expect(shortcutCapsOf('+', 'other')).toEqual(['+']);
+  });
+
+  test('录键时按着的修饰键，照这个系统的写法和先后；没按着是空的', () => {
+    expect(heldModifierCapsOf(press('Meta', 'MetaLeft', ['Meta', 'Shift']), 'mac')).toEqual([
+      '⇧',
+      '⌘',
+    ]);
+    expect(
+      heldModifierCapsOf(press('Control', 'ControlLeft', ['Control', 'Alt']), 'other'),
+    ).toEqual(['Ctrl', 'Alt']);
+    expect(heldModifierCapsOf(press('Shift', 'ShiftLeft'), 'mac')).toEqual([]);
   });
 });
 

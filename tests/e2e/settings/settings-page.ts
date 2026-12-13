@@ -1,12 +1,14 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
-import { WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
+import { clickInView, WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 import { connectHost } from '@openatelier/testkit/e2e';
 
 /** 左栏的三组（需求 0270）。 */
 export type SettingsGroupName = '系统' | '组件' | '主机';
 
 // 层、目录条上的读屏名字照设置插件 page/messages.ts
+const SHORTCUTS = '快捷键';
+const RECORDING = '按下新的组合键';
 const BACK_TO = (place: string): RegExp => new RegExp(`^回到「${escapeRegExp(place)}」`);
 
 function escapeRegExp(text: string): string {
@@ -33,7 +35,7 @@ export class SettingsUnderTest {
 
   /** 面板里的设置：左栏加右边。 */
   get region(): Locator {
-    return this.page.getByRole('region', { name: '设置' });
+    return this.page.getByRole('region', { name: '设置', exact: true });
   }
 
   /** 浮岛最右边的齿轮（需求 0196）。 */
@@ -163,31 +165,29 @@ export class SettingsUnderTest {
       .getByRole('radio', { name: option });
   }
 
-  /** 「快捷键」里一处的表上，一条的键那一格（点它展开改键，需求 0081）。 */
-  shortcutRow(owner: string, title: string): Locator {
-    return this.layer(owner).getByRole('button', { name: `改「${title}」的键` });
+  /** 「快捷键」里一条的键帽那一组，按名字找（需求 0292：只有一层）：字是它的几个键，几个之间写「或」，没键写「不用」。 */
+  shortcutKeys(title: string): Locator {
+    return this.layer(SHORTCUTS).getByRole('group', { name: `「${title}」的键` });
   }
 
-  /** 从速查点开一处的表（往下一层）。 */
-  async openShortcuts(owner: string): Promise<void> {
-    await this.openPage('快捷键');
-    await this.openNext(owner);
+  /** 开到「快捷键」那一层。 */
+  async openShortcuts(): Promise<void> {
+    await this.openPage(SHORTCUTS);
   }
 
-  /** 在一处的表里展开改一条，返回展开的那一段。 */
-  async editShortcut(owner: string, title: string): Promise<Locator> {
-    await this.openShortcuts(owner);
-    await this.shortcutRow(owner, title).click(WITHOUT_SCROLLING);
-    const editor = this.layer(owner).getByRole('group', { name: `改「${title}」的键` });
-    await expect(editor).toBeVisible();
-    return editor;
+  /** 在键帽上原地改：点一条的 `key` 那个键帽换掉它，不给是点「＋」在最后再加一个；等蓝框出来。 */
+  async editShortcut(title: string, key?: string): Promise<void> {
+    await this.openShortcuts();
+    const keys = this.shortcutKeys(title);
+    const name = key === undefined ? `给「${title}」再加一个键` : `改「${title}」的 ${key}`;
+    await clickInView(keys.getByRole('button', { name, exact: true }));
+    await expect(keys.getByText(RECORDING)).toBeVisible();
   }
 
-  /** 在展开的改键里点「再加一个键」，按下这个键。 */
-  async record(editor: Locator, key: string): Promise<void> {
-    await editor.getByRole('button', { name: '再加一个键' }).click(WITHOUT_SCROLLING);
-    await expect(editor.getByText('按下想用的键，Esc 取消')).toBeVisible();
-    await this.page.keyboard.press(key);
+  /** 点了键帽（同 {@link editShortcut}），按下 `pressed`（Playwright 的写法，如 `Meta+j`）。 */
+  async record(title: string, pressed: string, key?: string): Promise<void> {
+    await this.editShortcut(title, key);
+    await this.page.keyboard.press(pressed);
   }
 }
 

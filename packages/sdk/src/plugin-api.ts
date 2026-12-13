@@ -13,7 +13,8 @@ import type { ReleaseChannel } from './version.ts';
  * 主题要给的颜色、插件能 `var(--oa-…)` 用的令牌都少了这两个），ui 的设置零件换了一套（删了 `SettingsTitle`、`SettingsPanel(s)`、
  * `SettingsTable*`、`SettingsFontPicker`，加了 `SettingsSection`、`SettingsDrillRow`、`SegmentedControl`、`NumberStepper`）；
  * 0292 又删了 ui 的 `ChangedDot`、`SettingsList`、`SettingsListItem`（快捷键页换成一层，没人再用），`SettingsSection` 的标题
- * 可以不给，sdk 加了 `shortcutCapsOf`、`heldModifierCapsOf`（键帽一格一个键）。
+ * 可以不给，ui 加了 `settingsScrollerOf`（设置一层里真正在滚的框），sdk 加了 `shortcutCapsOf`、`heldModifierCapsOf`（键帽一格
+ * 一个键），快捷键清单的 `CatalogedShortcut` 带上 `isCoverable`（查两条键撞不撞）。
  */
 export const PLUGIN_API_LEVELS = {
   host: { level: 2, minLevel: 2 },

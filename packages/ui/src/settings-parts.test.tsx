@@ -11,9 +11,11 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsSelect,
+  settingsScrollerOf,
   Switch,
   useIsOpenNext,
 } from './settings-parts.tsx';
+import { ContentFitContext, type ContentFit } from './content-fit.ts';
 import { renderForTest as render } from './render-testing.tsx';
 
 const TITLE = '通用';
@@ -47,25 +49,32 @@ const LANGUAGES = [
 const CARD_BODY = { position: 'relative', width: 400, height: 300, display: 'flex' } as const;
 const ROW_COUNT = 40;
 const SMALL_PANE = { height: 200, display: 'flex' } as const;
+const SMALL_SCROLLING_LAYER = { height: 200, overflowY: 'auto' } as const;
+const LAYER_ID = 'layer';
+const CONTENT_FIT: ContentFit = 'content';
 const rowNames = Array.from({ length: ROW_COUNT }, (_, index) => `第 ${index} 行`);
 
 /** 很多行的一张卡；点按钮让最后一行露出来，每点一次算一次。 */
-function LongPane(): ReactNode {
+/** 一长串行，点「跳过去」交代露出最后一行；`fit` 是 `content` 时内容区不滚，外面这一层滚（页的第一层，需求 0270）。 */
+function LongPane(props: { readonly fit?: ContentFit }): ReactNode {
   const [revealCount, setRevealCount] = useState(0);
+  const fit = props.fit ?? 'frame';
   return (
-    <div style={SMALL_PANE}>
+    <div style={fit === CONTENT_FIT ? SMALL_SCROLLING_LAYER : SMALL_PANE} data-testid={LAYER_ID}>
       <button type={PLAIN_BUTTON} onClick={() => setRevealCount((count) => count + 1)}>
         {JUMP}
       </button>
-      <SettingsPane>
-        {rowNames.map((name, index) => (
-          <SettingsRow
-            key={name}
-            title={name}
-            revealCount={index === ROW_COUNT - 1 ? revealCount : 0}
-          />
-        ))}
-      </SettingsPane>
+      <ContentFitContext value={fit}>
+        <SettingsPane>
+          {rowNames.map((name, index) => (
+            <SettingsRow
+              key={name}
+              title={name}
+              revealCount={index === ROW_COUNT - 1 ? revealCount : 0}
+            />
+          ))}
+        </SettingsPane>
+      </ContentFitContext>
     </div>
   );
 }
@@ -251,6 +260,21 @@ describe('画设置用的零件（需求 0048）', () => {
     pane.scrollTop = 0;
     await userEvent.click(page.getByRole('button', { name: JUMP }));
     await expect.poll(() => pane.scrollTop).toBeGreaterThan(0);
+  });
+
+  test('按内容长高（页的第一层，需求 0292）：内容区不滚，露出一行时滚的是外面整层', async () => {
+    const container = render(<LongPane fit={CONTENT_FIT} />);
+    const layer = container.querySelector(`[data-testid="${LAYER_ID}"]`);
+    const lastRow = page.getByText(rowNames.at(-1) ?? '', { exact: true }).element();
+    if (!(layer instanceof HTMLElement)) {
+      throw new Error('没有外面那一层');
+    }
+    expect(settingsScrollerOf(lastRow)).toBe(layer);
+    await userEvent.click(page.getByRole('button', { name: JUMP }));
+    await expect.poll(() => layer.scrollTop).toBeGreaterThan(0);
+    expect(lastRow.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      layer.getBoundingClientRect().bottom,
+    );
   });
 
   test('一行下面展开一段：占满整行；落在可见区外面就只滚这一层的内容，让它整个露出来', async () => {

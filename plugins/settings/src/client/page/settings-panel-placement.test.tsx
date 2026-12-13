@@ -9,7 +9,7 @@ import { renderWithSettings } from './settings-testing.tsx';
 const PLACEMENT_KEY = shellPrefKey('island-placement');
 const HIDE_OVERLAYS = '{Meta>}{Backslash}{/Meta}';
 const settingsPanel = page.getByRole('dialog', { name: '设置' });
-const settingsRegion = page.getByRole('region', { name: '设置' });
+const settingsRegion = page.getByRole('region', { name: '设置', exact: true });
 const dot = page.getByRole('button', { name: /浮层藏起来了/ });
 // 浮岛停在每条边的两头：0 是起点那一头，1 是另一头
 const SETTINGS_CORNER_PLACEMENTS = (['top', 'right', 'bottom', 'left'] as const).flatMap((edge) => [

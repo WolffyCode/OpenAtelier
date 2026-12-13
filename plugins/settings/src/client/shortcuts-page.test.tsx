@@ -1,0 +1,278 @@
+// 「系统 › 快捷键」（需求 0052、0081，0292 换成一层、在键帽上原地改）：测试页面上的真工作台，装正式的设置插件
+import { describe, expect, test } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { searchBox, settingsRegion } from './page/settings-testing.tsx';
+import {
+  editShortcut,
+  expectSettingsTip,
+  isFlashing,
+  openSettings,
+  openShortcuts,
+  record,
+  shortcutKeys,
+  shortcutsLayer,
+} from './system-tabs-testing.ts';
+
+const OPEN_SETTINGS = '打开设置，再按一次回来';
+const NEXT_CARD = '下一张卡';
+const NEW_CARD_RIGHT = '在右边插一张卡';
+const CLOSE_TAB = '关页签';
+const RECORDING = '按下新的组合键';
+const SETTINGS_ROW = '[data-settings-row]';
+
+function index() {
+  return shortcutsLayer().getByRole('navigation', { name: '快捷键分组' });
+}
+
+function filterBox() {
+  return shortcutsLayer().getByRole('textbox', { name: '过滤快捷键' });
+}
+
+/** 这一页上露出来的快捷键名字（有键帽那一组的），按先后。 */
+function shownShortcutTitles(): string[] {
+  const groups = shortcutsLayer()
+    .getByRole('group', { name: /^「.+」的键$/ })
+    .elements();
+  return groups.map(
+    (group) => /^「(.+)」的键$/.exec(group.getAttribute('aria-label') ?? '')?.[1] ?? '',
+  );
+}
+
+/** 一条那一行改没改过（左边蓝线）。 */
+function isRowChanged(title: string): boolean {
+  return (
+    shortcutKeys(title).element().closest(SETTINGS_ROW)?.getAttribute('data-changed') === 'true'
+  );
+}
+
+describe('「快捷键」只有一层（需求 0292）', () => {
+  test('左边索引写各处和条数，右边一组组列完、按什么时候管用分小节；设置自己的「回上一层 ⌘[」列着，最后是手势', async () => {
+    await openSettings();
+    await openShortcuts();
+    const entries = index().getByRole('button').elements();
+    expect(entries.map((entry) => entry.textContent)).toEqual([
+      expect.stringMatching(/^外壳\d+$/),
+      '手势和滚轮5',
+    ]);
+    const sections = shortcutsLayer().getByRole('heading', { level: 3 }).elements();
+    expect(sections.map((heading) => heading.textContent)).toEqual([
+      '在哪都有效',
+      '焦点在卡上时有效',
+      '设置开着时有效',
+    ]);
+    await expect.element(shortcutKeys('在设置里回上一层')).toHaveTextContent('⌘[');
+    await expect.element(shortcutKeys('上一张卡')).toHaveTextContent('⌘[');
+    await expect.element(shortcutsLayer().getByText('从命令登记表读')).toBeVisible();
+    await expect.element(shortcutsLayer().getByText('⌘ + 拖')).toBeInTheDocument();
+    await expect.element(shortcutsLayer().getByText('只列出来，不能改')).toBeInTheDocument();
+  });
+
+  test('外壳列出 0198 补的键：每个键一个键帽，几个之间写「或」', async () => {
+    await openSettings();
+    await openShortcuts();
+    await expect.element(shortcutKeys('重新打开刚关的页签或卡')).toHaveTextContent('⇧⌘T');
+    await expect.element(shortcutKeys('关掉整张卡')).toHaveTextContent('⇧⌘W');
+    await expect.element(shortcutKeys('下一个页签')).toHaveTextContent('⌃⇥');
+    await expect.element(shortcutKeys('上一个页签')).toHaveTextContent('⌃⇧⇥');
+    await expect.element(shortcutKeys('切到第 1 张画布')).toHaveTextContent('⌘1');
+    await expect.element(shortcutKeys('切到第 8 张画布')).toHaveTextContent('⌘8');
+    await expect.element(shortcutKeys('切到最后一张画布')).toHaveTextContent('⌘9');
+    await expect.element(shortcutKeys('全屏')).toHaveTextContent('⌘↩或⌃⌘F');
+    const caps = shortcutKeys('关掉整张卡').element().querySelectorAll('kbd');
+    expect([...caps].map((cap) => cap.textContent)).toEqual(['⇧', '⌘', 'W']);
+  });
+
+  test('点索引滚到那一组、它亮着；滚到底时亮最后一组', async () => {
+    await openSettings();
+    await openShortcuts();
+    const shell = index().getByRole('button', { name: /^外壳/ });
+    const gestures = index().getByRole('button', { name: /^手势和滚轮/ });
+    await expect.element(shell).toHaveAttribute('aria-current', 'true');
+    await userEvent.click(gestures);
+    await expect.element(shortcutsLayer().getByText('中键拖')).toBeInViewport();
+    await expect.element(gestures).toHaveAttribute('aria-current', 'true');
+    await expect.element(shell).toHaveAttribute('aria-current', 'false');
+    await userEvent.click(shell);
+    await expect.element(shell).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('按键搜：⌘W、cmd w 都搜到「关页签」，↩ 开到这一层、那一条露出来亮一下；页里的过滤清掉', async () => {
+    await openSettings();
+    await openShortcuts();
+    await userEvent.fill(filterBox(), '全屏');
+    await userEvent.fill(searchBox, 'cmd w');
+    const hits = page.getByRole('region', { name: '搜索结果' }).getByRole('button');
+    await expect
+      .poll(() => hits.elements().map((hit) => hit.textContent))
+      .toEqual([expect.stringContaining(CLOSE_TAB), expect.stringContaining('关掉整张卡')]);
+    await userEvent.fill(searchBox, '⌘W');
+    await expect.element(hits.first()).toMatchTextContent(/^关页签/);
+    await userEvent.keyboard('{Enter}');
+    await expect.element(shortcutKeys(CLOSE_TAB)).toBeInViewport();
+    await expect.poll(() => isFlashing(shortcutKeys(CLOSE_TAB).element())).toBe(true);
+    await expect.element(filterBox()).toHaveValue('');
+    await expect.element(shortcutKeys('全屏')).toBeInTheDocument();
+  });
+});
+
+describe('页里过滤、按键找（需求 0292：只滤这一页）', () => {
+  test('按名字滤、写成组合键按键一个不差地滤；没有的说一句、提示能按键找', async () => {
+    await openSettings();
+    await openShortcuts();
+    await userEvent.fill(filterBox(), '页签');
+    await expect
+      .poll(shownShortcutTitles)
+      .toEqual(['重新打开刚关的页签或卡', '新页签', CLOSE_TAB, '下一个页签', '上一个页签']);
+    await expect.element(shortcutsLayer().getByText('中键拖')).not.toBeInTheDocument();
+    await userEvent.fill(filterBox(), 'cmd w');
+    await expect.poll(shownShortcutTitles).toEqual([CLOSE_TAB]);
+    await userEvent.fill(filterBox(), '没有这个');
+    await expect.element(shortcutsLayer().getByText('没有叫「没有这个」的快捷键')).toBeVisible();
+    await expect
+      .element(shortcutsLayer().getByText('也可以点「按键找」，直接按下组合键。'))
+      .toBeVisible();
+    await expect.element(settingsRegion).toBeVisible();
+  });
+
+  test('按键找：按下组合键只列用它的；按下的不触发原来的事；「不按键找了」回来', async () => {
+    await openSettings();
+    await openShortcuts();
+    await userEvent.click(shortcutsLayer().getByRole('button', { name: '按键找' }));
+    await expect.element(shortcutsLayer().getByText('按下要找的组合键…')).toBeVisible();
+    // ⌘, 本来是关上设置：按键找时只是找
+    await userEvent.keyboard('{Meta>},{/Meta}');
+    await expect.poll(shownShortcutTitles).toEqual([OPEN_SETTINGS]);
+    await expect.element(settingsRegion).toBeVisible();
+    await userEvent.click(shortcutsLayer().getByRole('button', { name: '不按键找了' }));
+    await expect.element(filterBox()).toHaveValue('');
+    await expect.element(shortcutKeys('全屏')).toBeInTheDocument();
+  });
+});
+
+describe('在键帽上原地改（需求 0292）', () => {
+  test('点键帽换掉它：马上管用，按钮提示上的字跟着变；改过的蓝线、索引的点、「改过 1 条」都出来', async () => {
+    await openSettings();
+    await openShortcuts();
+    await editShortcut(OPEN_SETTINGS, '⌘,');
+    // 按着修饰键时先显示按着的
+    await userEvent.keyboard('{Meta>}{Shift>}');
+    await expect.element(shortcutKeys(OPEN_SETTINGS)).toHaveTextContent('⇧⌘');
+    await userEvent.keyboard('{/Shift}j{/Meta}');
+    await expect.element(shortcutKeys(OPEN_SETTINGS)).toHaveTextContent('⌘J');
+    await expectSettingsTip('设置 ⌘J');
+    expect(isRowChanged(OPEN_SETTINGS)).toBe(true);
+    await expect.element(index().getByRole('img', { name: '有改过的' })).toBeVisible();
+    await expect.element(shortcutsLayer().getByText('改过 1 条')).toBeVisible();
+
+    await userEvent.keyboard('{Meta>}j{/Meta}');
+    await expect.element(settingsRegion).not.toBeInTheDocument();
+    await userEvent.keyboard('{Meta>}j{/Meta}');
+    await expect.element(settingsRegion).toBeVisible();
+  });
+
+  test('「＋」再加一个键，几个之间写「或」；录到这一条已经有的键什么都不变', async () => {
+    const { testPage } = await openSettings();
+    await openShortcuts();
+    await record(OPEN_SETTINGS, '{Meta>},{/Meta}');
+    await expect.element(shortcutKeys(OPEN_SETTINGS).getByText(RECORDING)).not.toBeInTheDocument();
+    expect(testPage.config.updates).toEqual([]);
+    await record(OPEN_SETTINGS, '{Meta>}j{/Meta}');
+    await expect.element(shortcutKeys(OPEN_SETTINGS)).toHaveTextContent('⌘,或⌘J');
+    await expectSettingsTip('设置 ⌘,');
+  });
+
+  test('⌫ 去掉这个键，去光了写「不用」；行前的「恢复默认」提示写默认键，点了回来', async () => {
+    await openSettings();
+    await openShortcuts();
+    await expectSettingsTip('设置 ⌘,');
+    await record(OPEN_SETTINGS, '{Backspace}', '⌘,');
+    await expect.element(shortcutKeys(OPEN_SETTINGS)).toHaveTextContent('不用');
+    await expectSettingsTip('设置');
+    await userEvent.keyboard('{Meta>},{/Meta}');
+    await expect.element(settingsRegion).toBeVisible();
+    const reset = shortcutsLayer().getByRole('button', { name: '恢复默认', exact: true });
+    await expect.element(reset).toHaveAttribute('title', '恢复默认：⌘,');
+    await userEvent.click(reset);
+    await expectSettingsTip('设置 ⌘,');
+    await expect.element(reset).not.toBeInTheDocument();
+  });
+
+  test('Esc 不改了：蓝框收起、键帽回原样、焦点回到键帽上；点别处也是', async () => {
+    const { testPage } = await openSettings();
+    await openShortcuts();
+    await record(NEXT_CARD, '{Escape}', '⌘]');
+    await expect.element(shortcutKeys(NEXT_CARD)).toHaveTextContent('⌘]');
+    const keyCap = shortcutKeys(NEXT_CARD).getByRole('button', { name: '改「下一张卡」的 ⌘]' });
+    await expect.element(keyCap).toHaveFocus();
+    await editShortcut(NEXT_CARD, '⌘]');
+    await userEvent.click(index().getByRole('button', { name: /^外壳/ }));
+    await expect.element(shortcutKeys(NEXT_CARD).getByText(RECORDING)).not.toBeInTheDocument();
+    expect(testPage.config.updates).toEqual([]);
+  });
+
+  test('撞了：这一行问三选一，说拿过来的后果；「换一个键」回到蓝框、不动别人，「取消」收起，「拿过来」两条一起改', async () => {
+    await openSettings();
+    await openShortcuts();
+    await record(NEXT_CARD, '{Meta>}d{/Meta}', '⌘]');
+    const question = shortcutsLayer().getByRole('alert');
+    await expect.element(question).toMatchTextContent('⌘D 已经是「在右边插一张卡」的键');
+    await expect
+      .element(
+        shortcutsLayer().getByText(
+          '拿过来以后「在右边插一张卡」就没有 ⌘D 了，它会变成不用快捷键。',
+        ),
+      )
+      .toBeVisible();
+
+    await userEvent.click(question.getByRole('button', { name: '换一个键' }));
+    await expect.element(question).not.toBeInTheDocument();
+    await expect.element(shortcutKeys(NEXT_CARD).getByText(RECORDING)).toBeVisible();
+    await expect.element(shortcutKeys(NEW_CARD_RIGHT)).toHaveTextContent('⌘D');
+
+    await userEvent.keyboard('{Meta>}d{/Meta}');
+    await userEvent.click(question.getByRole('button', { name: '取消' }));
+    await expect.element(question).not.toBeInTheDocument();
+    await expect.element(shortcutKeys(NEXT_CARD)).toHaveTextContent('⌘]');
+
+    await record(NEXT_CARD, '{Meta>}d{/Meta}', '⌘]');
+    await userEvent.keyboard('{Escape}');
+    await expect.element(question).not.toBeInTheDocument();
+
+    await record(NEXT_CARD, '{Meta>}d{/Meta}', '⌘]');
+    await userEvent.click(question.getByRole('button', { name: '拿过来' }));
+    await expect.element(shortcutKeys(NEXT_CARD)).toHaveTextContent('⌘D');
+    await expect.element(shortcutKeys(NEW_CARD_RIGHT)).toHaveTextContent('不用');
+  });
+
+  test('不让用的红字说为什么，蓝框不收、接着录', async () => {
+    const { testPage } = await openSettings();
+    await openShortcuts();
+    await record(NEXT_CARD, 'j', '⌘]');
+    await expect.element(shortcutsLayer().getByRole('alert')).toMatchTextContent('要带 ⌘、⌃ 或 ⌥');
+    await expect.element(shortcutKeys(NEXT_CARD).getByText(RECORDING)).toBeVisible();
+    await userEvent.keyboard('{ArrowDown}');
+    await expect
+      .element(shortcutsLayer().getByRole('alert'))
+      .toMatchTextContent('↓ 是列表和输入框自己要用的');
+    await userEvent.keyboard('{Meta>}c{/Meta}');
+    await expect
+      .element(shortcutsLayer().getByRole('alert'))
+      .toMatchTextContent('⌘C 是编辑文字用的');
+    await userEvent.keyboard('{Escape}');
+    await expect.element(shortcutsLayer().getByRole('alert')).not.toBeInTheDocument();
+    expect(testPage.config.updates).toEqual([]);
+  });
+
+  test('「全部恢复默认」把改过的几条一起恢复，「改过 n 条」跟着没了', async () => {
+    await openSettings();
+    await openShortcuts();
+    await record(NEXT_CARD, '{Meta>}{Alt>}n{/Alt}{/Meta}', '⌘]');
+    await record(CLOSE_TAB, '{Meta>}{Alt>}w{/Alt}{/Meta}', '⌘W');
+    await expect.element(shortcutsLayer().getByText('改过 2 条')).toBeVisible();
+    await userEvent.click(shortcutsLayer().getByRole('button', { name: '全部恢复默认' }));
+    await expect.element(shortcutKeys(NEXT_CARD)).toHaveTextContent('⌘]');
+    await expect.element(shortcutKeys(CLOSE_TAB)).toHaveTextContent('⌘W');
+    await expect.element(shortcutsLayer().getByText(/^改过 \d+ 条$/)).not.toBeInTheDocument();
+    expect(isRowChanged(NEXT_CARD)).toBe(false);
+  });
+});

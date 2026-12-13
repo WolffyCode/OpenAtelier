@@ -3,6 +3,8 @@ import { createMemoryConfig, createRecordingOpen, createTestModel } from '@opena
 import { describe, expect, test } from 'vitest';
 import {
   changedIdsOf,
+  isTextShown,
+  shortcutSectionsOf,
   keyLabelsOf,
   shortcutSearchItems,
   shortcutsModelOf,
@@ -123,6 +125,15 @@ describe('这一页自己的过滤（只滤这一页、不跳走）', () => {
     expect(shownIdsOf({ kind: 'words', query: 'cmd w' }, changed)).toEqual([]);
   });
 
+  test('手势那几行：按名字滤跟快捷键一样；写成组合键、按键找时不列（它们没有键）', () => {
+    const texts = ['平移画布', '⌘ + 拖'];
+    expect(isTextShown(texts, { kind: 'words', query: '' }, 'mac')).toBe(true);
+    expect(isTextShown(texts, { kind: 'words', query: '平移 拖' }, 'mac')).toBe(true);
+    expect(isTextShown(texts, { kind: 'words', query: '缩放' }, 'mac')).toBe(false);
+    expect(isTextShown(texts, { kind: 'words', query: 'cmd w' }, 'mac')).toBe(false);
+    expect(isTextShown(texts, { kind: 'key', key: null }, 'mac')).toBe(false);
+  });
+
   test('按键找：比写全的键，一个不差；还没按时都列着', () => {
     expect(shownIdsOf({ kind: 'key', key: null })).toHaveLength(4);
     expect(shownIdsOf({ kind: 'key', key: 'Meta+Ctrl+F' })).toEqual([FULL_SCREEN]);
@@ -155,6 +166,21 @@ describe('这一页自己的过滤（只滤这一页、不跳走）', () => {
     await model.dispatch('filterByKey', { key: 'Meta+W' });
     await model.dispatch('edit', { id: CLOSE_TAB, slot: 0 });
     expect(model.getState().filter).toEqual({ kind: 'key', key: 'Meta+W' });
+  });
+});
+
+describe('一组分小节（设置稿第 4.3 节）', () => {
+  test('按什么时候管用分：在哪都能按、焦点在卡上、设置开着时（设置自己的命令）、组件有焦点时；一节里照登记的先后', () => {
+    const { searchSettings } = SAMPLE_SHORTCUTS;
+    const mixed = shellGroupOf([closeTab, searchSettings, newCardRight, toggleFullScreen]);
+    expect(
+      shortcutSectionsOf(mixed).map(({ when, shortcuts }) => [when, shortcuts.map(({ id }) => id)]),
+    ).toEqual([
+      ['global', [NEW_CARD, FULL_SCREEN]],
+      ['card', [CLOSE_TAB]],
+      ['settings', ['shell:searchSettings']],
+    ]);
+    expect(shortcutSectionsOf(tree).map(({ when }) => when)).toEqual(['content']);
   });
 });
 
