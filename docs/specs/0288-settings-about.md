@@ -33,7 +33,7 @@
 - [ ] 浏览器页面里（门面 `canInstall()` 为假）「重启并安装…」「回到…」灰着，写「只能在 Mac 客户端里装」。
 - [ ] 左栏「关于」后面的点：颜色照门面的 `signal`（蓝、黄），不提醒时没有；系统组总览页「关于」那一行写「有新版本 x」或「要看一眼」。
 - [ ] 应用菜单「检查更新…」：设置开到「系统 › 关于」，调一次 `check(true)`；设置入口不在时开安全模式页。单测守着工作台这一半，Mac 客户端端到端真点菜单看「关于」打开、开始查。浮岛不再接菜单。
-- [ ] 「主机 › 概览」：连接（本机那句）和版本（「去更新」开到「关于」）；跑着的后台（这台主机上主机侧系统插件的版本、状态，点一行开到「界面插件」里它的详情）；数据目录（`welcome.dataDirectory`）和「在访达中显示」（只在有桌面桥时出）；「拷贝诊断信息」（跟安全模式页同一份 `diagnosticsOf`）。重启后台标「以后」。
+- [ ] 「主机 › 概览」：连接（本机那句）和版本（「去更新」开到「关于」）；跑着的后台（这台主机上主机侧系统插件的版本、状态，每行「看详情」开到「界面插件」里它的详情，跟那一页里点卡走同一个 `openPluginDetail`）；数据目录（`welcome.dataDirectory`）和「在访达中显示」（只在有桌面桥时出）；「拷贝诊断信息」（跟安全模式页同一份 `diagnosticsOf`）。重启后台标「以后」。
 - [ ] 「在访达中显示」由主进程按它起 host 时的数据目录显示，页面不传路径。
 - [ ] 更新的文案和规则只有 `packages/ui` 一份，经不带 React 的子路径 `@openatelier/ui/update-text` 给 Mac 主进程；依赖门禁证明这个子路径连同它 import 的东西不带 React。
 - [ ] 浮岛的更新按钮、面板，安全模式页的软件一节照旧（文案从 ui 引）。
@@ -60,7 +60,7 @@
 ```ts
 interface HostOverview {
   readonly version: string;
-  readonly safeMode: boolean;
+  readonly isSafeMode: boolean;
   readonly dataDirectory: string;
   readonly pluginApi: { readonly host: PluginApiRange; readonly page: PluginApiRange };
 }
@@ -79,8 +79,8 @@ interface HostsApi {
 
 ### 桌面桥
 
-- preload 的 `openatelierHost`（新）加 `revealDataDirectory()`；主进程收到后 `shell.showItemInFolder(hostHome())`，只认应用自己的页面（跟 `revealApp` 一样核来源）。
-- 页面入口把它交给运行时，主机门面按它做。
+- 不另开桥：preload 已有的 `openatelierLocalHost`（本机 host 的地址就从它拿）加 `revealDataDirectory()`，经 IPC 发给主进程；主进程收到后 `shell.showItemInFolder(hostHome())`，只认应用自己的页面（跟 `revealApp` 一样核来源）。浏览器页面里没有这座桥。
+- 页面入口把它作为 `revealLocalDataDirectory` 交给运行时（`desktopOptionsOf`，跟软件更新入口一起），主机门面按它做：没有就 `canRevealDataDirectory` 为假、`revealDataDirectory` 抛 `UNAVAILABLE`。
 
 ### 菜单「检查更新…」
 

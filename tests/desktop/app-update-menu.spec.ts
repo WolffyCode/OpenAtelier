@@ -89,7 +89,7 @@ test('应用菜单：应用、编辑、显示、窗口四组；关于下面是�
   await desktop.quit(app);
 });
 
-test('点「检查更新…」：浮岛弹出更新面板，开发版写不检查的原因（host 推来的真状态）', async () => {
+test('点「检查更新…」：设置开到「系统 › 关于」并查一次，开发版写不检查的原因（host 推来的真状态；需求 0288）', async () => {
   const { app, window } = await desktop.launch();
   await expect
     .poll(async () => (await menuOf(app)).appItems.some((item) => item.id === 'check-for-updates'))
@@ -103,9 +103,13 @@ test('点「检查更新…」：浮岛弹出更新面板，开发版写不检�
     const activate = item.click;
     activate();
   });
-  const panel = window.getByRole('dialog', { name: '软件更新' });
-  await expect(panel).toBeVisible();
-  await expect(panel.getByText(/^不检查更新：/)).toBeVisible();
+  // 设置一次只露一层（需求 0270），读屏是 group，名字是页名
+  const about = window
+    .getByRole('region', { name: '设置' })
+    .getByRole('group', { name: '关于', exact: true });
+  await expect(about).toBeVisible();
+  await expect(about.locator('[data-update-action="check"]')).toBeVisible();
+  await expect(about.getByText(/^不检查更新：/)).toBeVisible();
   await desktop.quit(app);
 });
 
