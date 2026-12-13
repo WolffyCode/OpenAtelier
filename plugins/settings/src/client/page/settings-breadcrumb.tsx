@@ -1,8 +1,8 @@
-import { createTabId, formatMessage, type DisplayText } from '@openatelier/sdk';
+import { formatMessage } from '@openatelier/sdk';
 import { Icon, prefersReducedMotion, useDisplayText, useText } from '@openatelier/ui';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { SettingsLayer, SettingsPageState } from '../registry/settings-page.ts';
-import { useContentTitle } from './content-title.ts';
+import { useLayerTitle } from './content-title.ts';
 import { messages } from './messages.ts';
 import { GROUPS } from './settings-nav.tsx';
 import { useSettingsRuntime } from './settings-runtime.ts';
@@ -18,25 +18,12 @@ const SHAKE_MS = 260;
 const SHAKE_PX = 6;
 const SHAKE_HALF_PX = 3;
 const SHAKE_STEPS = [0, -SHAKE_PX, SHAKE_PX, -SHAKE_HALF_PX, 0];
-// 页、子页的层用登记表里的名字；往下开的层用它的内容按状态给的标题
-const NO_CONTENT = { contentId: createTabId(), component: '' };
 
 /** 目录条上的一节：组（`layer` 不写），或者一层。`depth` 是点了退到只剩几层，0 是组的总览页。 */
 interface Crumb {
   readonly key: string;
   readonly depth: number;
   readonly layer?: SettingsLayer | undefined;
-}
-
-/** 这一层叫什么。 */
-function useLayerTitle(layer: SettingsLayer): DisplayText {
-  const { registry } = useSettingsRuntime();
-  const content = layer.contents[0] ?? NO_CONTENT;
-  const contentTitle = useContentTitle(content.contentId, content.component);
-  if (layer.entryId === undefined) {
-    return contentTitle;
-  }
-  return registry.get(layer.entryId)?.title ?? layer.entryId;
 }
 
 /** 组那一节的名字和图标：主机组写是哪台主机。 */
@@ -150,6 +137,22 @@ function useShake(barRef: RefObject<HTMLElement | null>, shakeCount: number): vo
   }, [barRef, shakeCount]);
 }
 
+/** 中间收起来的那几节：点「…」列出来。 */
+function ExpandButton(props: { readonly onExpand: () => void }): ReactNode {
+  const text = useText(messages);
+  return (
+    <button
+      type={PLAIN_BUTTON}
+      className={styles.crumb}
+      title={text.collapsedCrumbs}
+      aria-label={text.collapsedCrumbs}
+      onClick={props.onExpand}
+    >
+      {ELLIPSIS}
+    </button>
+  );
+}
+
 /** 搜索那一节说什么；不在搜时是 `null`。 */
 export interface SearchCrumb {
   readonly query: string;
@@ -181,22 +184,19 @@ export function SettingsBreadcrumb(props: {
   const hidden = isCollapsed ? clickable.slice(1, -1) : [];
   const pageId = state.where.kind === 'page' ? state.where.pageId : null;
   return (
-    <header ref={barRef} className={styles.breadcrumb} aria-label={text.breadcrumb}>
+    <nav
+      ref={barRef}
+      className={styles.breadcrumb}
+      aria-label={text.breadcrumb}
+      data-shake-count={props.shakeCount}
+    >
       <ol className={styles.crumbs}>
         {clickable
           .filter((crumb) => !hidden.includes(crumb))
           .map((crumb, index) => (
             <li key={crumb.key}>
               {isCollapsed && index === 1 ? (
-                <button
-                  type={PLAIN_BUTTON}
-                  className={styles.crumb}
-                  title={text.collapsedCrumbs}
-                  aria-label={text.collapsedCrumbs}
-                  onClick={() => setIsExpanded(true)}
-                >
-                  {ELLIPSIS}
-                </button>
+                <ExpandButton onExpand={() => setIsExpanded(true)} />
               ) : null}
               <CrumbButton
                 crumb={crumb}
@@ -216,6 +216,6 @@ export function SettingsBreadcrumb(props: {
         </li>
       </ol>
       {pageId === null || search !== null ? null : <FollowsTag pageId={pageId} />}
-    </header>
+    </nav>
   );
 }

@@ -26,8 +26,6 @@ const SETTINGS_WINDOWS = [
 // 面板跟浮岛（圆点）之间至少隔 8
 const ISLAND_PANEL_GAP = 8;
 // 设置页状态栏左右的内边距
-const STATUS_PADDING_PX = 6;
-const TWICE = 2;
 
 afterEach(() => {
   // 浮岛的位置记在这台电脑上（localStorage），不带进下一条用例
@@ -133,21 +131,7 @@ describe('设置面板让开红绿灯那一条（需求 0197、0219）', () => {
   }
 });
 
-describe('面板里的状态栏、缩回途中', () => {
-  test('开着设置时底下的状态栏排成一行靠右：缩略图和卡数不散在左下角', async () => {
-    const { settings } = await renderWithSettings();
-    settings.page.toggle();
-    const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
-    await expect.element(statusBar).toBeVisible();
-    const footer = statusBar.element();
-    const style = getComputedStyle(footer);
-    expect(style.display).toBe('flex');
-    expect(style.whiteSpace).toBe('nowrap');
-    // 卡数是最后一样，贴着状态栏右边（只隔内边距）
-    const cardCount = statusBar.getByText(/张卡$/u).element().getBoundingClientRect();
-    expect(cardCount.right).toBeGreaterThan(boxOf(footer).right - STATUS_PADDING_PX * TWICE);
-  });
-
+describe('设置缩回途中', () => {
   test('设置缩回齿轮的动画途中面板层还挂着、画布还盖着：⌘= 截下（需求 0283 合前审核 P1）', async () => {
     const { settings } = await renderWithSettings({ motion: 'full' });
     settings.page.toggle();

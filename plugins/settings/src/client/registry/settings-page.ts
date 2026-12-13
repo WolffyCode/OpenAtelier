@@ -407,8 +407,10 @@ export class SettingsPage {
     entryId: string | undefined,
   ): Promise<void> {
     const last = this.state.layers.at(-1);
+    // 只交给那一节：最后一层是页的第一层时才分得出节；往下开过的层只有一份，就交给它
     const targets = (last?.contents ?? []).filter(
-      (content) => entryId === undefined || content.entryId === entryId,
+      (content) =>
+        entryId === undefined || content.entryId === undefined || content.entryId === entryId,
     );
     await Promise.all(
       targets.map((content) =>

@@ -1,4 +1,4 @@
-// 设置交给内核的入口（需求 0263、0269）：订阅只答应「开没开变了」；从别处装插件时发「装」，再开到它的详情和装的那一步
+// 设置交给内核的入口（需求 0263、0269、0270）：订阅只答应「开没开变了」；从别处装插件时发「装」，再开到它的详情和装的那一步
 import {
   hostIdSchema,
   PLUGIN_MARKET_NOT_CONNECTED,
@@ -9,8 +9,8 @@ import {
 } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { PLUGIN_DETAIL_KIND, PLUGIN_STEP_KIND } from '../models/plugins.ts';
-import { PLUGINS_TAB_ID } from '../plugins-tab.ts';
-import { settingsTab, startTestSettings } from '../registry/testing.ts';
+import { SETTINGS_PAGES } from '../registry/settings-definitions.ts';
+import { ownPage, startTestSettings } from '../registry/testing.ts';
 import { settingsEntryOf } from './settings-entry-of.ts';
 import { SettingsUi } from './settings-ui.ts';
 
@@ -47,8 +47,8 @@ function recordingMarket() {
 
 function entryWithTabs() {
   const settings = startTestSettings();
-  settings.tabs.register({ definition: settingsTab(GENERAL), order: 1 });
-  settings.tabs.register({ definition: settingsTab(LEVELS), order: 2 });
+  settings.registry.register(ownPage(GENERAL, { order: 1 }));
+  settings.registry.register(ownPage(LEVELS, { order: 2 }));
   const { market, calls } = recordingMarket();
   const entry = settingsEntryOf({ ...settings, ui: new SettingsUi(), market });
   return { ...settings, entry, calls };
@@ -83,7 +83,7 @@ describe('设置入口', () => {
     const open = vi.spyOn(page, 'open').mockResolvedValue();
     await entry.open({ to: 'plugin', pluginId: PLUGIN, install: true });
     expect(calls).toEqual([{ method: 'install', input: { ids: [PLUGIN], hostId: LOCAL_HOST } }]);
-    expect(open).toHaveBeenCalledWith(PLUGINS_TAB_ID, {
+    expect(open).toHaveBeenCalledWith(SETTINGS_PAGES.plugins, {
       path: [
         { kind: PLUGIN_DETAIL_KIND, target: { id: PLUGIN } },
         {
@@ -105,8 +105,8 @@ describe('设置入口', () => {
     await entry.open({ to: 'plugin', pluginId: PLUGIN });
     expect(calls).toEqual([]);
     expect(open.mock.calls).toEqual([
-      [PLUGINS_TAB_ID],
-      [PLUGINS_TAB_ID, { path: [{ kind: PLUGIN_DETAIL_KIND, target: { id: PLUGIN } }] }],
+      [SETTINGS_PAGES.plugins],
+      [SETTINGS_PAGES.plugins, { path: [{ kind: PLUGIN_DETAIL_KIND, target: { id: PLUGIN } }] }],
     ]);
   });
 

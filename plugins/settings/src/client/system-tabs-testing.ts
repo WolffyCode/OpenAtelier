@@ -4,9 +4,9 @@ import { page, userEvent } from 'vitest/browser';
 import {
   REAL_SETTINGS,
   renderSettingsWith,
-  settingsCard,
+  settingsLayer,
   settingsRegion,
-  settingsTabButton,
+  settingsNavItem,
   type RenderedSettings,
   type SettingsView,
 } from './page/settings-testing.tsx';
@@ -20,33 +20,36 @@ function settingsRowAround(inside: Element): Element | null {
 
 /** 一行设置的整行文字，按行名找。 */
 export function rowText(cardTitle: string, rowTitle: string): string | null | undefined {
-  return settingsRowAround(settingsCard(cardTitle).getByText(rowTitle, { exact: true }).element())
+  return settingsRowAround(settingsLayer(cardTitle).getByText(rowTitle, { exact: true }).element())
     ?.textContent;
 }
 
 /** 「快捷键」里一处的表上，一条的键那一格（点它展开改键），按名字找。 */
 export function shortcutRow(cardTitle: string, title: string) {
-  return settingsCard(cardTitle).getByRole('button', { name: `改「${title}」的键` });
+  return settingsLayer(cardTitle).getByRole('button', { name: `改「${title}」的键` });
 }
 
 /** 从速查点开一处的表，在表里展开改一条（需求 0081）；改键就在这一处的卡里。 */
 export async function editShortcut(owner: string, title: string) {
-  await userEvent.click(settingsTabButton('快捷键'));
+  await userEvent.click(settingsNavItem('快捷键'));
   await userEvent.click(
-    settingsCard('快捷键').getByRole('button', { name: new RegExp(`^${owner}`) }),
+    settingsLayer('快捷键').getByRole('button', { name: new RegExp(`^${owner}`) }),
   );
   await userEvent.click(shortcutRow(owner, title));
-  const editor = settingsCard(owner).getByRole('group', { name: `改「${title}」的键` });
+  const editor = settingsLayer(owner).getByRole('group', { name: `改「${title}」的键` });
   await expect.element(editor).toBeVisible();
   return editor;
 }
 
-export async function startRecording(editor: ReturnType<typeof settingsCard>): Promise<void> {
+export async function startRecording(editor: ReturnType<typeof settingsLayer>): Promise<void> {
   await userEvent.click(editor.getByRole('button', { name: /再加一个键|设一个键/ }));
   await expect.element(editor.getByText('按下想用的键，Esc 取消')).toBeVisible();
 }
 
-export async function record(editor: ReturnType<typeof settingsCard>, keys: string): Promise<void> {
+export async function record(
+  editor: ReturnType<typeof settingsLayer>,
+  keys: string,
+): Promise<void> {
   await startRecording(editor);
   await userEvent.keyboard(keys);
 }
@@ -57,11 +60,12 @@ export async function expectSettingsTip(tip: string): Promise<void> {
   await expect.element(gear).toHaveAttribute('title', tip);
 }
 
-/** 装上正式的设置（四个系统页签），照 `view` 画工作台（软件版本、系统语言），按 ⌘, 打开。 */
+/** 装上正式的设置，照 `view` 画工作台（软件版本、系统语言），按 ⌘, 打开、点进「通用」。 */
 export async function openSettings(view: SettingsView = {}): Promise<RenderedSettings> {
   const rendered = await renderSettingsWith(REAL_SETTINGS, view);
   await userEvent.keyboard('{Meta>},{/Meta}');
   await expect.element(settingsRegion).toBeVisible();
+  await userEvent.click(settingsNavItem('通用'));
   return rendered;
 }
 

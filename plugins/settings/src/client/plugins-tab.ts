@@ -1,4 +1,9 @@
-import { defineComponent, type PagePluginContext, type PluginMarketApi } from '@openatelier/sdk';
+import {
+  defineComponent,
+  type ComponentDefinition,
+  type PagePluginContext,
+  type PluginMarketApi,
+} from '@openatelier/sdk';
 import { webView } from '@openatelier/ui';
 import { messages } from './messages.ts';
 import { badgeOf } from './models/plugin-notices.ts';

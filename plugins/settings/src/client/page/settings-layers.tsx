@@ -15,6 +15,7 @@ import type {
   SettingsLayer,
   SettingsPageState,
 } from '../registry/settings-page.ts';
+import { useLayerTitle } from './content-title.ts';
 import { messages } from './messages.ts';
 import { useRegistryRevision } from './settings-hooks.ts';
 import { useSettingsRuntime } from './settings-runtime.ts';
@@ -109,18 +110,27 @@ function LayerView(props: {
   readonly layer: SettingsLayer;
   readonly isShown: boolean;
   readonly isHostMissing: boolean;
+  readonly onFocusIn: (layerId: string, element: HTMLElement) => void;
 }): ReactNode {
   const { layer, isShown } = props;
+  const display = useDisplayText();
+  const title = display(useLayerTitle(layer));
   const isWaiting = layer.isWaitingForHost || props.isHostMissing;
   return (
     <section
       role={GROUP_ROLE}
+      aria-label={title}
       className={styles.layer}
       data-settings-layer={layer.id}
       data-hidden={!isShown}
       inert={!isShown}
       aria-hidden={!isShown}
       tabIndex={-1}
+      onFocusCapture={(event) => {
+        if (event.target instanceof HTMLElement) {
+          props.onFocusIn(layer.id, event.target);
+        }
+      }}
     >
       {isWaiting ? (
         <HostUnreachable />
@@ -158,8 +168,8 @@ function restoreFocus(element: HTMLElement): void {
 }
 
 /**
- * 层进退时的动效和焦点（需求 0270）：进一层从右边滑进来、焦点落在新一层第一个能操作的东西上，进去前记下焦点在哪；退一层从左边
- * 滑回来、焦点回到记下的那一行并亮一下。上面几层一直挂着，滚动位置自己留着。
+ * 层进退时的动效和焦点（需求 0270）：进一层从右边滑进来、焦点落在新一层第一个能操作的东西上；退一层从左边滑回来、焦点回到那一层
+ * 最后有焦点的那一行并亮一下。上面几层一直挂着，滚动位置自己留着。
  */
 function shownLayerElement(
   area: HTMLDivElement | null,
@@ -184,9 +194,9 @@ function returnTo(element: HTMLElement, row: HTMLElement | undefined): void {
 function useLayerMotion(
   areaRef: RefObject<HTMLDivElement | null>,
   layers: readonly SettingsLayer[],
+  focused: RefObject<Map<string, HTMLElement>>,
 ): void {
   const previous = useRef<readonly SettingsLayer[]>(layers);
-  const leftFrom = useRef(new Map<string, HTMLElement>());
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = layers;
@@ -197,17 +207,12 @@ function useLayerMotion(
     }
     const isBack = before.some((layer) => layer.id === last.id);
     if (isBack) {
-      returnTo(element, leftFrom.current.get(last.id));
-      leftFrom.current.delete(last.id);
+      returnTo(element, focused.current.get(last.id));
       return;
-    }
-    const left = before.at(-1);
-    if (left !== undefined && document.activeElement instanceof HTMLElement) {
-      leftFrom.current.set(left.id, document.activeElement);
     }
     slide(element, ENTER_FROM_PX, ENTER_MS);
     focusFirstIn(element);
-  }, [areaRef, layers]);
+  }, [areaRef, layers, focused]);
 }
 
 /** 一页开着的层：只露最后一层，上面几层挂着、藏起来（`inert`）。 */
@@ -217,7 +222,9 @@ export function SettingsLayers(props: {
 }): ReactNode {
   const { layers } = props.state;
   const areaRef = useRef<HTMLDivElement>(null);
-  useLayerMotion(areaRef, layers);
+  // 每一层里最后有焦点的那一行：往下开时上一层变成 inert、焦点就丢了，所以在焦点进来时就记下
+  const focused = useRef(new Map<string, HTMLElement>());
+  useLayerMotion(areaRef, layers, focused);
   return (
     <div ref={areaRef} className={joinClassNames(styles.layers, subtleScrollbar)}>
       {layers.map((layer, index) => (
@@ -226,6 +233,7 @@ export function SettingsLayers(props: {
           layer={layer}
           isShown={index === layers.length - 1}
           isHostMissing={props.isHostMissing(layer)}
+          onFocusIn={(layerId, element) => focused.current.set(layerId, element)}
         />
       ))}
     </div>
