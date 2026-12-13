@@ -1,5 +1,5 @@
 import { formatMessage } from '@openatelier/sdk';
-import { Icon, prefersReducedMotion, useDisplayText, useText } from '@openatelier/ui';
+import { Icon, IconButton, prefersReducedMotion, useDisplayText, useText } from '@openatelier/ui';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { SettingsLayer, SettingsPageState } from '../registry/settings-page.ts';
 import { useLayerTitle } from './content-title.ts';
@@ -12,6 +12,8 @@ const PLAIN_BUTTON = 'button';
 const ELLIPSIS = '…';
 const CURRENT_LOCATION = 'location';
 const GROUP_ICON_SIZE = 15;
+const CLEAR_ICON = 'x';
+const CLEAR_ICON_SIZE = 12;
 // 整条最多露几节：多了中间的收成「…」，第一节、上一层、当前这层永远露着
 const MAX_SHOWN = 4;
 const SHAKE_MS = 260;
@@ -159,25 +161,51 @@ export interface SearchCrumb {
   readonly hitCount: number;
 }
 
+/** 搜索那一节：「搜索「x」 n 项」，后面一个 ×，点了清掉搜索（一审 S3）。 */
+function SearchCrumbLabel(props: {
+  readonly search: SearchCrumb;
+  readonly onClear: () => void;
+}): ReactNode {
+  const { search } = props;
+  const text = useText(messages);
+  return (
+    <>
+      {formatMessage(text.searchCrumb, { query: search.query, n: search.hitCount })}
+      <IconButton
+        icon={CLEAR_ICON}
+        iconSize={CLEAR_ICON_SIZE}
+        label={text.clearSearch}
+        className={styles.clearSearch}
+        onClick={props.onClear}
+      />
+    </>
+  );
+}
+
 /**
  * 目录条（需求 0270）：它就是这一层的标题，从组起每层一节；当前这节不能点，前面的点了退回那一层。太长时中间收成「…」，点它
- * 列出来。搜索时最后多一节「搜索「x」 n 项」，前面的都能点（清掉搜索）。`shakeCount` 变了晃一下（在总览页按 ⌘[）。
+ * 列出来，换了一层、换了页就收回去。搜索时最后多一节「搜索「x」 n 项 ×」，点 × 或前面任意一节都清掉搜索。`shakeCount` 变了
+ * 晃一下（在总览页按 ⌘[）。
  */
 export function SettingsBreadcrumb(props: {
   readonly state: SettingsPageState;
   readonly search: SearchCrumb | null;
   readonly shakeCount: number;
   readonly onBack: (depth: number) => void;
+  readonly onClearSearch: () => void;
 }): ReactNode {
   const { state, search, onBack } = props;
   const text = useText(messages);
   const barRef = useRef<HTMLElement>(null);
-  const [isExpanded, setIsExpanded] = useState(false);
   useShake(barRef, props.shakeCount);
   const crumbs: Crumb[] = [
     { key: 'group', depth: 0 },
     ...state.layers.map((layer, index) => ({ key: layer.id, depth: index + 1, layer })),
   ];
+  // 点开「…」时记下是对哪一串层点开的：换了一层、换了页，这一串就变了，自然收回去（一审 S4）
+  const path = crumbs.map(({ key }) => key).join('/');
+  const [expandedPath, setExpandedPath] = useState<string | null>(null);
+  const isExpanded = expandedPath === path;
   const current = search === null ? crumbs.at(-1) : undefined;
   const clickable = search === null ? crumbs.slice(0, -1) : crumbs;
   const isCollapsed = !isExpanded && clickable.length + 1 > MAX_SHOWN;
@@ -196,7 +224,7 @@ export function SettingsBreadcrumb(props: {
           .map((crumb, index) => (
             <li key={crumb.key}>
               {isCollapsed && index === 1 ? (
-                <ExpandButton onExpand={() => setIsExpanded(true)} />
+                <ExpandButton onExpand={() => setExpandedPath(path)} />
               ) : null}
               <CrumbButton
                 crumb={crumb}
@@ -208,9 +236,9 @@ export function SettingsBreadcrumb(props: {
           ))}
         <li>
           <span className={styles.currentCrumb} aria-current={CURRENT_LOCATION}>
-            {search === null
-              ? null
-              : formatMessage(text.searchCrumb, { query: search.query, n: search.hitCount })}
+            {search === null ? null : (
+              <SearchCrumbLabel search={search} onClear={props.onClearSearch} />
+            )}
             {current === undefined ? null : <CrumbLabel crumb={current} state={state} />}
           </span>
         </li>

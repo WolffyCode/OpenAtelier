@@ -83,11 +83,14 @@ describe('一次一层、目录条（需求 0270）', () => {
     expect(document.querySelectorAll('[data-settings-layer]')).toHaveLength(1);
   });
 
-  test('目录条太长时中间收成「…」，点它列出来', async () => {
+  test('目录条太长时中间收成「…」，点它列出来；再往下开一层又收起来（一审 S4）', async () => {
     await openLevels('甲', '乙', '丙');
     expect(crumbTexts()).toEqual(['系统', '…甲乙', '甲乙丙']);
     await userEvent.click(breadcrumb.getByRole('button', { name: '收起的几节' }));
     expect(crumbTexts()).toEqual(['系统', '层级', '甲', '甲乙', '甲乙丙']);
+    await userEvent.click(settingsLayer('甲乙丙').getByRole('button', { name: '甲', exact: true }));
+    await expect.element(settingsLayer('甲乙丙甲')).toBeVisible();
+    expect(crumbTexts()).toEqual(['系统', '…甲乙丙', '甲乙丙甲']);
   });
 
   test('⌘[ 回上一层；在第一层回到总览页、焦点在那一页的那一行；在总览页晃一下、不关设置', async () => {
@@ -238,6 +241,11 @@ describe('搜索设置（需求 0270）', () => {
     await expect.poll(currentCrumb).toBe('搜索「关页签」 1 项');
     await expect.element(settingsNavItem('通用')).toHaveAttribute('data-dimmed', 'true');
     await expect.element(settingsNavItem('层级')).toHaveAttribute('data-dimmed', 'false');
+    // 目录条上搜索那一节的 ×：清掉搜索、回到原来那一处，光标回搜索框（一审 S3）
+    await userEvent.click(breadcrumb.getByRole('button', { name: '清空搜索' }));
+    await expect.element(searchBox).toHaveValue('');
+    await expect.element(searchBox).toHaveFocus();
+    await expect.poll(currentCrumb).toBe('系统');
   });
 
   test('↩ 跳过去：一次排好整条路，搜索清空；返回能一层层回', async () => {

@@ -167,6 +167,10 @@ export function SettingsPage(): ReactNode {
           }
           shakeCount={shakeCount}
           onBack={onCrumbBack}
+          onClearSearch={() => {
+            search.setQuery('');
+            focusSearch();
+          }}
         />
         <MainArea state={state} search={search} />
       </div>
