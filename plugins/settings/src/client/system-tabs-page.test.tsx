@@ -98,6 +98,10 @@ describe('系统的设置页签（需求 0048）', () => {
     });
     expect(aboutDotTone()).toBe('info');
     await expect.element(aboutRow).toHaveTextContent('关于有新版本 1.2.1-release');
+    // 读屏念得到点（0288 一审 S6）
+    await expect
+      .element(tabButton('关于').getByRole('img', { name: '有新版本 1.2.1-release' }))
+      .toBeInTheDocument();
 
     act(() => {
       fake.show({ phase: 'failed', current: '1.2.0-release', problem: '网络断了' });

@@ -30,7 +30,7 @@ interface HostOverviewState {
   readonly hostId: HostId;
   /** 握手时报的；还没握手过是 `undefined`。 */
   readonly overview: HostOverview | undefined;
-  /** 跟这个客户端是不是同一版：本机写「跟软件同一版」，不一样时带「去更新」。 */
+  /** 跟这个客户端是不是同一版：是就写「跟软件同一版」。「去更新」本机一直带（设置稿第 4.6.2 节），开到「关于」。 */
   readonly isSameVersion: boolean;
   readonly canRevealData: boolean;
   readonly backends: readonly HostBackend[];
