@@ -106,6 +106,8 @@ export class SettingsPage {
   private readonly host: SettingsHost;
   private readonly logError: (message: string, error: unknown) => void;
   private readonly mounted = new Map<TabId, MountedComponent>();
+  // 开到主机组的页时本机 host 断着：第一层在等它，往下开的路、提示先记在那一层上，连上了接着走（一审 S12）
+  private readonly waitingDestinations = new Map<string, SettingsDestination>();
   private readonly changes = createChangeNotifier();
   private state: SettingsPageState = CLOSED;
   // 正看着的页叫什么、在哪一组：它被撤掉时登记表里已经查不到了
@@ -167,6 +169,38 @@ export class SettingsPage {
    * @throws（Promise 失败）没有这一页时
    */
   async open(id: string, destination: SettingsDestination = {}): Promise<void> {
+    const { page, target, group } = this.openableOf(id);
+    const layers = [this.createEntryLayer(page)];
+    if (target !== page) {
+      layers.push(this.createEntryLayer(target));
+    }
+    const waiting = layers.at(-1)?.isWaitingForHost === true ? layers.at(-1) : undefined;
+    const reached = waiting === undefined ? this.follow(layers, destination.path ?? []) : 0;
+    this.openedPage = { title: page.title, ownerId: page.ownerId, group };
+    this.replaceLayers(layers);
+    if (waiting !== undefined) {
+      this.waitingDestinations.set(waiting.id, destination);
+    }
+    this.publish({
+      isOpen: true,
+      where: { kind: 'page', pageId: page.id },
+      layers,
+      withdrawn: null,
+    });
+    if (waiting === undefined) {
+      await this.revealReached(destination, reached);
+    }
+  }
+
+  /**
+   * 要开的那一页（或子页）、它所在的顶上那一页和组。
+   * @throws 没有这一页、或者它是一节时
+   */
+  private openableOf(id: string): {
+    readonly page: SettingsEntry;
+    readonly target: SettingsEntry;
+    readonly group: SettingsGroup;
+  } {
     const page = this.registry.pageOf(id);
     const target = this.registry.get(id);
     const group = this.registry.groupOf(id);
@@ -176,23 +210,13 @@ export class SettingsPage {
     if (target.place.kind === 'section') {
       throw new Error(`${id} 是一节，打开它所在的页`);
     }
-    const layers = [this.createEntryLayer(page)];
-    if (target !== page) {
-      layers.push(this.createEntryLayer(target));
-    }
-    const { path = [] } = destination;
-    const reached = this.follow(layers, path);
-    this.openedPage = { title: page.title, ownerId: page.ownerId, group };
-    this.replaceLayers(layers);
-    this.publish({
-      isOpen: true,
-      where: { kind: 'page', pageId: page.id },
-      layers,
-      withdrawn: null,
-    });
-    // 没走到头时提示不交出去：它说的是最后一层里的事
-    const hints = reached === path.length ? destination.hints : undefined;
-    await this.revealLast(hints, destination.entryId);
+    return { page, target, group };
+  }
+
+  // 没走到头时提示不交出去：它说的是最后一层里的事
+  private async revealReached(destination: SettingsDestination, reached: number): Promise<void> {
+    const isAllReached = reached === (destination.path ?? []).length;
+    await this.revealLast(isAllReached ? destination.hints : undefined, destination.entryId);
   }
 
   /** 回上一层；在一页的第一层回到这一组的总览页。已经在总览页时什么都不做，返回 `false`。 */
@@ -463,7 +487,7 @@ export class SettingsPage {
     this.publish({ ...this.state, layers });
   }
 
-  // 本机 host 连上了：等着它的主机组的层挂上内容
+  // 本机 host 连上了：等着它的主机组的层挂上内容；开的时候记下的路接着往下走
   private handleHostChange(): void {
     if (!this.state.layers.some((layer) => layer.isWaitingForHost)) {
       return;
@@ -472,8 +496,19 @@ export class SettingsPage {
       const entry = layer.entryId === undefined ? undefined : this.registry.get(layer.entryId);
       return layer.isWaitingForHost && entry !== undefined ? this.createEntryLayer(entry) : layer;
     });
+    const last = layers.at(-1);
+    const destination = last === undefined ? undefined : this.waitingDestinations.get(last.id);
+    const isConnected = last !== undefined && !last.isWaitingForHost;
+    const isResuming = destination !== undefined && isConnected;
+    const reached = isResuming ? this.follow(layers, destination.path ?? []) : 0;
     this.replaceLayers(layers);
     this.publish({ ...this.state, layers });
+    if (isResuming) {
+      this.waitingDestinations.delete(last.id);
+      this.revealReached(destination, reached).catch((error: unknown) =>
+        this.logError('设置连上主机以后没开到原来要去的地方', error),
+      );
+    }
   }
 
   private syncedLayers(): SettingsLayer[] {
@@ -497,7 +532,11 @@ export class SettingsPage {
     if (isSame || layer.isWaitingForHost) {
       return layer;
     }
-    const params = this.paramsOf(entry) ?? {};
+    const params = this.paramsOf(entry);
+    if (params === null) {
+      // 主机断着时节变了：跟刚打开时一样整层先等着，连上了一起挂；新来的节不挂上不带 hostId 的参数（一审 S12）
+      return this.createEntryLayer(entry);
+    }
     const contents = wanted.map(
       ({ component, entryId }) =>
         layer.contents.find((content) => content.entryId === entryId) ??
@@ -508,6 +547,12 @@ export class SettingsPage {
 
   // 换成新的一串层：不在新的里的内容撤掉
   private replaceLayers(next: readonly SettingsLayer[]): void {
+    const keptLayers = new Set(next.map(({ id }) => id));
+    for (const layerId of [...this.waitingDestinations.keys()].filter(
+      (id) => !keptLayers.has(id),
+    )) {
+      this.waitingDestinations.delete(layerId);
+    }
     const kept = new Set(next.flatMap((layer) => layer.contents.map(({ contentId }) => contentId)));
     for (const [contentId, mounted] of [...this.mounted].filter(([id]) => !kept.has(id))) {
       mounted.release('closed');

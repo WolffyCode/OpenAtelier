@@ -209,6 +209,36 @@ describe('设置页：主机组的页、撤掉的页（需求 0270）', () => {
     expect(shownLayers(page)).toEqual([[HOST_LIST]]);
   });
 
+  test('本机断着时开到主机组页的深处（点搜索结果）：不记错误；连上以后接着开到底，提示交给最后一层（一审 S12）', async () => {
+    const settings = setUp({ host: null });
+    const { page, host, journal, errors } = settings;
+    await page.open(PLUGINS, { path: [level('一')], hints: { row: 3 } });
+    expect(errors).toEqual([]);
+    expect(page.getState().layers).toMatchObject([{ isWaitingForHost: true, contents: [] }]);
+    host.set(TEST_HOST);
+    expect(shownLayers(page)).toEqual([[HOST_LIST], levelLayer('一')]);
+    await vi.waitFor(() => expect(journal).toContain('一 reveal {"row":3}'));
+    expect(errors).toEqual([]);
+  });
+
+  test('本机断着、主机组的页挂着内容时插进来一节：整层先等着，不给它挂不带 hostId 的参数；连上了一起挂（一审 S12）', async () => {
+    const settings = setUp();
+    const { page, host, registry } = settings;
+    await page.open(PLUGINS);
+    host.set(null);
+    registry.register({
+      id: `${PLUGINS}-extra`,
+      place: { kind: 'section', page: PLUGINS },
+      title: '插进来的一节',
+      content: PLAIN,
+    });
+    expect(page.getState().layers).toMatchObject([{ isWaitingForHost: true, contents: [] }]);
+    host.set(TEST_HOST);
+    expect(shownLayers(page)).toEqual([
+      [HOST_LIST, `plain ${JSON.stringify({ hostId: TEST_HOST })}`],
+    ]);
+  });
+
   test('插件的页停用、卸载时撤掉：正看着就回到它那一组的总览页，说一句是哪一页；关着的设置不打开', async () => {
     const settings = setUp();
     const { page, source, journal } = settings;
