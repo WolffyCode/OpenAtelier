@@ -2,9 +2,7 @@ import { formatMessage } from '@openatelier/sdk';
 import {
   KeyCap,
   SettingsPane,
-  SettingsTable,
-  SettingsTableRow,
-  SettingsTitle,
+  SettingsSection,
   subtleScrollbar,
   joinClassNames,
   useText,
@@ -36,8 +34,8 @@ function Highlighted(props: {
   });
 }
 
-/** 结果表：名字、在哪、右边的字（快捷键的键）；键盘挑中的那项标出来。 */
-function ResultsTable(props: {
+/** 结果一组：每项一行，名字、下面写在哪、右边的字（快捷键的键）；点一行跳过去，键盘挑中的那项标出来。 */
+function ResultRows(props: {
   readonly words: readonly string[];
   readonly hits: readonly SearchHit[];
   readonly pickedIndex: number;
@@ -47,29 +45,28 @@ function ResultsTable(props: {
   const text = useText(messages);
   return (
     <SettingsPane>
-      <SettingsTitle title={text.searchResults} />
-      <SettingsTable
-        label={text.searchResults}
-        columns={[text.resultSetting, text.resultPlace, text.resultValue]}
-      >
+      <SettingsSection title={text.searchResults}>
         {hits.map((hit, index) => (
-          <SettingsTableRow key={hitKey(hit, index)} isCurrent={index === pickedIndex}>
-            <td>
-              <button type={PLAIN_BUTTON} className={styles.hit} onClick={() => props.onGo(hit)}>
-                <Highlighted text={hit.title} words={words} />
-              </button>
-            </td>
-            <td className={styles.hitPlace}>{hit.place}</td>
-            <td>
-              {hit.detail === '' ? null : (
-                <KeyCap>
-                  <Highlighted text={hit.detail} words={words} />
-                </KeyCap>
-              )}
-            </td>
-          </SettingsTableRow>
+          <button
+            key={hitKey(hit, index)}
+            type={PLAIN_BUTTON}
+            className={styles.hit}
+            data-settings-row
+            aria-current={index === pickedIndex ? true : undefined}
+            onClick={() => props.onGo(hit)}
+          >
+            <span className={styles.hitText}>
+              <Highlighted text={hit.title} words={words} />
+              <span className={styles.hitPlace}>{hit.place}</span>
+            </span>
+            {hit.detail === '' ? null : (
+              <KeyCap>
+                <Highlighted text={hit.detail} words={words} />
+              </KeyCap>
+            )}
+          </button>
         ))}
-      </SettingsTable>
+      </SettingsSection>
     </SettingsPane>
   );
 }
@@ -101,7 +98,7 @@ export function SettingsResults(props: {
           {formatMessage(text.nothingFound, { query: props.query.trim() })}
         </p>
       ) : (
-        <ResultsTable {...props} />
+        <ResultRows {...props} />
       )}
     </section>
   );

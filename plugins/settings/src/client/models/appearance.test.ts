@@ -2,7 +2,6 @@ import {
   appearanceConfig,
   DARK_THEME_ID,
   LIGHT_THEME_ID,
-  RemoteError,
   SYSTEM_THEME,
   type ConfigProblem,
   type ThemeKind,
@@ -14,13 +13,7 @@ import {
   createTestTheme,
 } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
-import {
-  appearanceModelOf,
-  clampFontSize,
-  hasProblemAt,
-  isChangedItem,
-  themeTilesOf,
-} from './appearance.ts';
+import { appearanceModelOf, hasProblemAt, isChangedItem, themeTilesOf } from './appearance.ts';
 import { appearanceSearchItems } from './appearance-search.ts';
 
 const PAPER_ID = 'alice.themes/paper';
@@ -107,41 +100,6 @@ describe('「外观」的模型（需求 0104）', () => {
     expect(model.getState().appearance.theme.id).toBe(DARK_THEME_ID);
   });
 
-  test('字体存清洗过的那串；清空就是默认，从配置里去掉', async () => {
-    const { config, model } = await setup();
-    await model.dispatch('setFont', { item: 'codeFont', font: " 'JetBrains Mono', Menlo;{}\n" });
-    expect(model.getState().values.codeFont).toBe("'JetBrains Mono', Menlo");
-    expect(model.getState().appearance.fonts.code).toMatch(/^'JetBrains Mono', Menlo, Monaco/);
-    await model.dispatch('setFont', { item: 'codeFont', font: '  ' });
-    expect(changesOf(config)).toEqual([
-      { op: 'set', path: ['codeFont'], value: "'JetBrains Mono', Menlo" },
-      { op: 'remove', path: ['codeFont'] },
-    ]);
-  });
-
-  test('字号存了马上算出新的字阶和行高；选回默认从配置里去掉', async () => {
-    const { config, model } = await setup();
-    await model.dispatch('setFontSize', { item: 'uiFontSize', size: 13 });
-    expect(model.getState().appearance.text).toMatchObject({ xs: 10, sm: 11, base: 13, lg: 15 });
-    expect(model.getState().appearance.rows).toEqual({ compact: 22, regular: 26 });
-    await model.dispatch('setFontSize', { item: 'uiFontSize', size: 14 });
-    expect(changesOf(config)).toEqual([
-      { op: 'set', path: ['uiFontSize'], value: 13 },
-      { op: 'remove', path: ['uiFontSize'] },
-    ]);
-  });
-
-  test('字号不在范围里：命令报错，什么都不存', async () => {
-    const { config, model } = await setup();
-    await expect(model.dispatch('setFontSize', { item: 'codeFontSize', size: 23 })).rejects.toThrow(
-      '不在能设的范围里',
-    );
-    expect(config.updates).toEqual([]);
-    expect(clampFontSize('codeFontSize', 23)).toBe(22);
-    expect(clampFontSize('uiFontSize', 9)).toBe(10);
-    expect(clampFontSize('contentFontSize', 15)).toBe(15);
-  });
-
   test('恢复默认：一次去掉几项', async () => {
     const { config, model } = await setup();
     config.write('appearance', { uiFont: 'Inter', codeFontSize: 13, theme: LIGHT_THEME_ID });
@@ -181,43 +139,16 @@ describe('「外观」的模型（需求 0104）', () => {
     expect(model.getState().appearance).toMatchObject({ missingThemeId: null });
     expect(changesOf(config)).toHaveLength(1);
   });
-
-  test('没改成：值不变，说出为什么；下一次改成了就没了', async () => {
-    const { config, model } = await setup();
-    config.failNextUpdate(new RemoteError({ code: 'UNAVAILABLE', message: '没连上' }));
-    await model.dispatch('setFontSize', { item: 'uiFontSize', size: 18 });
-    expect(model.getState()).toMatchObject({ failure: 'offline' });
-    expect(model.getState().values.uiFontSize).toBe(14);
-    await model.dispatch('setFontSize', { item: 'uiFontSize', size: 18 });
-    expect(model.getState()).toMatchObject({ failure: null });
-  });
-
-  test('从搜索跳过来：记下要露出哪一行；卡收掉就不再听', async () => {
-    const { config, model } = await setup();
-    await model.dispatch('reveal', { target: {}, hints: { row: 'codeFont' } });
-    expect(model.getState().revealed).toEqual({ row: 'codeFont', count: 1 });
-    const last = model.getState();
-    await model.dispatch('reveal', { target: {}, hints: {} });
-    expect(model.getState().revealed).toEqual(last.revealed);
-    await model.dispose();
-    config.write('appearance', { uiFontSize: 20 });
-    expect(model.getState().values.uiFontSize).toBe(14);
-  });
 });
 
 describe('搜索项（需求 0104）', () => {
-  test('主题和五项字体字号，右边写现在用的', async () => {
+  test('「外观」第一层只有主题，右边写现在用的', async () => {
     const config = createMemoryConfig();
     const { api } = createTestAppearance({ config });
-    config.write('appearance', { theme: SYSTEM_THEME, codeFont: 'Menlo', uiFontSize: 13 });
+    config.write('appearance', { theme: SYSTEM_THEME });
     const items = appearanceSearchItems(config.get(appearanceConfig), api);
     expect(items.map((item) => [item.hints, item.detail])).toEqual([
       [{ row: 'theme' }, { 'zh-CN': '跟随系统', en: 'Same as system' }],
-      [{ row: 'uiFont' }, { 'zh-CN': '系统默认', en: 'System default' }],
-      [{ row: 'uiFontSize' }, '13px'],
-      [{ row: 'contentFontSize' }, '14px'],
-      [{ row: 'codeFont' }, 'Menlo'],
-      [{ row: 'codeFontSize' }, '12px'],
     ]);
     config.write('appearance', { theme: LIGHT_THEME_ID });
     const [theme] = appearanceSearchItems(config.get(appearanceConfig), api);

@@ -46,6 +46,20 @@ export interface SettingsBadgeSource {
   subscribe(listener: () => void): () => void;
 }
 
+/** 子页在父页第一层那一行写的：一句说明、右边现在的值，`isChanged` 时那一行左边一道蓝线（需求 0287）。 */
+export interface SettingsRowSummary {
+  readonly description: DisplayText;
+  readonly value: DisplayText;
+  readonly isChanged: boolean;
+}
+
+/** 那一行的信号源：子页的内容那边给，框架只负责画。 */
+export interface SettingsRowSummarySource {
+  get(): SettingsRowSummary;
+  /** 变了就调 `listener`；返回取消订阅的函数。 */
+  subscribe(listener: () => void): () => void;
+}
+
 /**
  * 设置自己登记的一页、一节（需求 0270）：跟插件清单里来的条目同一个样子，多了现取的搜索项和角标。`content` 不写的页没有自己的
  * 内容，第一层只有插进来的节。
@@ -60,6 +74,8 @@ export interface OwnSettingsEntry {
   /** 能被搜到的东西，每次搜索现取。 */
   readonly search?: (() => readonly SettingsSearchItem[]) | undefined;
   readonly badge?: SettingsBadgeSource | undefined;
+  /** 子页在父页那一行写什么（需求 0287）；不写只写名字。 */
+  readonly summary?: SettingsRowSummarySource | undefined;
 }
 
 /** 登记表里的一项：设置自己的，或者插件清单里来的。 */
@@ -77,12 +93,14 @@ export interface SettingsEntry {
   readonly content: string | undefined;
   readonly search: () => readonly SettingsSearchItem[];
   readonly badge: SettingsBadgeSource | undefined;
+  readonly summary: SettingsRowSummarySource | undefined;
 }
 
 /** 设置自己的页（需求 0270）。 */
 export const SETTINGS_PAGES = {
   general: 'openatelier.settings/general',
   appearance: 'openatelier.settings/appearance',
+  fonts: 'openatelier.settings/fonts',
   shortcuts: 'openatelier.settings/shortcuts',
   plugins: 'openatelier.settings/plugins',
   about: 'openatelier.settings/about',

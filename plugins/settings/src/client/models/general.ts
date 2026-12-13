@@ -4,6 +4,7 @@ import {
   LOCALES,
   STARTUP_CANVASES,
   z,
+  type ConfigChange,
   type ConfigProblem,
   type Context,
   type Locale,
@@ -18,6 +19,7 @@ import {
   revealRow,
   type RevealedRow,
 } from './revealed-row.ts';
+import { COPY_CONFIG_KEY_COMMAND, copyConfigKeyOf } from './config-key.ts';
 import { changeOf, configSaver, type SaveFailure } from './saving.ts';
 
 /** 「通用」里的各行；搜索跳过来时提示里写的就是它们。 */
@@ -25,6 +27,11 @@ export const GENERAL_ROWS = {
   language: 'language',
   startup: 'startup',
 } as const;
+
+/** 「通用」里的一项配置，也是页上的一行。 */
+export type GeneralItem = keyof typeof GENERAL_ROWS;
+
+const GENERAL_ITEMS = ['language', 'startup'] as const satisfies readonly GeneralItem[];
 
 /** 「通用」里能被搜到的行，点了露出那一行。版本那几行在「关于」（需求 0288）。 */
 export function generalSearchItems(): readonly SettingsSearchItem[] {
@@ -52,18 +59,34 @@ interface GeneralState {
   readonly failure: SaveFailure | null;
 }
 
-const DEFAULT_STARTUP: StartupCanvas = 'last-canvas';
+// 默认值由通用配置的声明给，这里只是照着算一份；语言不写就是跟随系统
+const DEFAULT_STARTUP: StartupCanvas = generalConfig.schema.parse({}).startup;
+const DEFAULT_LANGUAGE: LanguageChoice = 'system';
+
+/** 这一项跟默认不一样：页上那一行标「改过」、能恢复默认。 */
+export function isChangedGeneralItem(
+  values: Pick<GeneralState, GeneralItem>,
+  item: GeneralItem,
+): boolean {
+  const defaults = { language: DEFAULT_LANGUAGE, startup: DEFAULT_STARTUP };
+  return values[item] !== defaults[item];
+}
 const GENERAL_TAB_NAME = '通用';
 
 function configuredIn(ctx: Context): Pick<GeneralState, 'language' | 'startup' | 'problems'> {
   const { language, startup } = ctx.config.get(generalConfig);
-  return { language: language ?? 'system', startup, problems: ctx.config.problems(generalConfig) };
+  return {
+    language: language ?? DEFAULT_LANGUAGE,
+    startup,
+    problems: ctx.config.problems(generalConfig),
+  };
 }
 
 const generalParams = z.object({});
 
 const GENERAL_COMMANDS = {
   reveal: revealCommandOf(generalParams, REVEAL_ROW_DESCRIPTION),
+  copyConfigKey: COPY_CONFIG_KEY_COMMAND,
   setLanguage: {
     input: z.object({ language: z.enum(LANGUAGE_CHOICES) }),
     output: z.void(),
@@ -78,9 +101,16 @@ const GENERAL_COMMANDS = {
     visibility: 'internal',
     risk: 'privileged',
   },
+  resetItems: {
+    input: z.object({ items: z.array(z.enum(GENERAL_ITEMS)).min(1) }),
+    output: z.void(),
+    describe: '把这几项恢复成默认：从配置文件里删掉',
+    visibility: 'internal',
+    risk: 'privileged',
+  },
 } as const;
 
-/** 「通用」的模型：语言、打开时显示。 */
+/** 「通用」的模型：语言、打开时显示，恢复默认、拷贝配置项名。 */
 export function createGeneralModel() {
   return defineModel({
     type: 'openatelier.settings/general',
@@ -101,13 +131,19 @@ export function createGeneralModel() {
             setState({ ...getState(), revealed });
           },
           setLanguage: async ({ language }, { getState, setState }) => {
-            const failure = await save([changeOf('language', language, 'system')]);
+            const failure = await save([changeOf('language', language, DEFAULT_LANGUAGE)]);
             setState({ ...getState(), failure });
           },
           setStartup: async ({ startup }, { getState, setState }) => {
             const failure = await save([changeOf('startup', startup, DEFAULT_STARTUP)]);
             setState({ ...getState(), failure });
           },
+          resetItems: async ({ items }, { getState, setState }) => {
+            const changes = items.map((item): ConfigChange => ({ op: 'remove', path: [item] }));
+            const failure = await save(changes);
+            setState({ ...getState(), failure });
+          },
+          copyConfigKey: copyConfigKeyOf(ctx),
         },
         start: (self) => {
           const update = (): void => self.setState({ ...self.getState(), ...configuredIn(ctx) });

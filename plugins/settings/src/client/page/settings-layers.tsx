@@ -1,16 +1,28 @@
-import { formatMessage, type JsonValue } from '@openatelier/sdk';
+import { formatMessage, type DisplayText, type JsonValue } from '@openatelier/sdk';
 import {
   CardBox,
   type ContentFit,
-  Icon,
   joinClassNames,
   prefersReducedMotion,
+  SettingsDrillRow,
   SettingsNextProvider,
   subtleScrollbar,
   useDisplayText,
   useText,
 } from '@openatelier/ui';
-import { useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import type {
+  SettingsEntry,
+  SettingsRowSummary,
+  SettingsRowSummarySource,
+} from '../registry/settings-definitions.ts';
 import type {
   SettingsContent,
   SettingsLayer,
@@ -24,10 +36,7 @@ import styles from './settings.module.css';
 
 const GROUP_ROLE = 'group';
 const STATUS_ROLE = 'status';
-const PLAIN_BUTTON = 'button';
 const OFF_GRID = { cols: 0, rows: 0 } as const;
-const CHEVRON_ICON = 'chevron-right';
-const ROW_ICON_SIZE = 14;
 const ENTER_MS = 320;
 const LEAVE_MS = 200;
 const ENTER_FROM_PX = 40;
@@ -69,30 +78,64 @@ function ContentView(props: {
   );
 }
 
-/** 页的第一层下面：它的子页，每个一行，点了往下一层（行用最简单的样子，新样子是 0287 的）。 */
-function SubpageRows(props: { readonly entryId: string }): ReactNode {
-  const { registry, page, facades } = useSettingsRuntime();
+const NO_SUMMARY = (): (() => void) => () => undefined;
+
+// 子页那一行写的说明、现在的值、改没改过：跟着信号源变，各取成字符串和布尔（同一份不变时快照才稳）；没有信号源只写名字
+function useRowSummary(source: SettingsRowSummarySource | undefined) {
   const display = useDisplayText();
+  const subscribe = useCallback(
+    (listener: () => void) => source?.subscribe(listener) ?? NO_SUMMARY(),
+    [source],
+  );
+  const textOf = (pick: (summary: SettingsRowSummary) => DisplayText) => () =>
+    source === undefined ? undefined : display(pick(source.get()));
+  return {
+    description: useSyncExternalStore(
+      subscribe,
+      textOf((summary) => summary.description),
+    ),
+    value: useSyncExternalStore(
+      subscribe,
+      textOf((summary) => summary.value),
+    ),
+    isChanged: useSyncExternalStore(subscribe, () => source?.get().isChanged === true),
+  };
+}
+
+/** 子页在父页第一层的那一行：往下一层的一行，点了开那个子页。 */
+function SubpageRow(props: { readonly subpage: SettingsEntry }): ReactNode {
+  const { subpage } = props;
+  const { page, facades } = useSettingsRuntime();
+  const display = useDisplayText();
+  const summary = useRowSummary(subpage.summary);
+  return (
+    <SettingsDrillRow
+      title={display(subpage.title)}
+      description={summary.description}
+      value={summary.value}
+      isChanged={summary.isChanged}
+      onOpen={() => {
+        page.open(subpage.id).catch(facades.notifications.reportFailure);
+      }}
+    />
+  );
+}
+
+/** 页的第一层下面：它的子页，每个一行，点了往下一层（需求 0287 换成往下一层的一行）。 */
+function SubpageRows(props: { readonly entryId: string }): ReactNode {
+  const { registry } = useSettingsRuntime();
   useRegistryRevision();
   const subpages = registry.subpages(props.entryId);
   if (subpages.length === 0) {
     return null;
   }
   return (
-    <div className={styles.subpageRows}>
-      {subpages.map((subpage) => (
-        <button
-          key={subpage.id}
-          type={PLAIN_BUTTON}
-          className={styles.subpageRow}
-          onClick={() => {
-            page.open(subpage.id).catch(facades.notifications.reportFailure);
-          }}
-        >
-          <span>{display(subpage.title)}</span>
-          <Icon name={CHEVRON_ICON} size={ROW_ICON_SIZE} />
-        </button>
-      ))}
+    <div className={styles.subpageGroup}>
+      <div>
+        {subpages.map((subpage) => (
+          <SubpageRow key={subpage.id} subpage={subpage} />
+        ))}
+      </div>
     </div>
   );
 }

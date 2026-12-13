@@ -4,18 +4,15 @@ import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
   ChangedDot,
+  SegmentedControl,
+  SettingsDrillRow,
   SettingsListItem,
   SettingsNextProvider,
   SettingsNotice,
   SettingsPane,
-  SettingsPanel,
-  SettingsPanels,
   SettingsRow,
+  SettingsSection,
   SettingsSelect,
-  SettingsTable,
-  SettingsTableDetail,
-  SettingsTableRow,
-  SettingsTitle,
   Switch,
   useIsOpenNext,
 } from './settings-parts.tsx';
@@ -98,44 +95,25 @@ function LanguageRow(props: { readonly onChange: (value: string) => void }): Rea
   );
 }
 
-const TABLE_COLUMNS = ['操作', '按键', '来源'];
-const KEY_LABEL = '⌘F';
 const LANGUAGE_KEY = 'general.language';
+const DEFAULT_TEXT = '跟随系统';
+const COPY_NAME = `配置项 ${LANGUAGE_KEY}，点一下拷贝`;
 
-/** 名字是 `name` 的几块面板各在哪，按出现的先后。 */
-function boxesOf(name: string): DOMRect[] {
-  return page
-    .getByRole('region', { name })
-    .elements()
-    .map((element) => element.getBoundingClientRect());
+// 一个颜色令牌在这一页上算出来的颜色
+function colorOfToken(token: string): string {
+  const element = document.body.appendChild(document.createElement('i'));
+  element.style.backgroundColor = `var(${token})`;
+  const value = getComputedStyle(element).backgroundColor;
+  element.remove();
+  return value;
 }
+const STARTUPS = [
+  { value: 'last-canvas', label: '上次的画布' },
+  { value: 'first-canvas', label: '第一张画布' },
+] as const;
 
-/** 很多行的一张表；点按钮让最后一行露出来，第二行下面展开一段。 */
-function LongTable(): ReactNode {
-  const [revealCount, setRevealCount] = useState(0);
-  return (
-    <div style={SMALL_PANE}>
-      <button type={PLAIN_BUTTON} onClick={() => setRevealCount((count) => count + 1)}>
-        {JUMP}
-      </button>
-      <SettingsPane>
-        <SettingsTable label={TREE} columns={TABLE_COLUMNS}>
-          {rowNames.map((name, index) => (
-            <SettingsTableRow key={name} revealCount={index === ROW_COUNT - 1 ? revealCount : 0}>
-              <td>{name}</td>
-              <td>{KEY_LABEL}</td>
-              <td>{CHANGED}</td>
-            </SettingsTableRow>
-          ))}
-          <SettingsTableDetail>{TROUBLE}</SettingsTableDetail>
-        </SettingsTable>
-      </SettingsPane>
-    </div>
-  );
-}
-
-/** 很多行的一张表；点按钮在最后一行下面展开一段，跟点开最后一行的改键一样。 */
-function TableWithDetail(): ReactNode {
+/** 很多行；点按钮在最后一行下面展开一段，跟点开最后一条快捷键的改键一样。 */
+function RowsWithDetail(): ReactNode {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <div style={SMALL_PANE}>
@@ -143,16 +121,45 @@ function TableWithDetail(): ReactNode {
         {JUMP}
       </button>
       <SettingsPane>
-        <SettingsTable label={TREE} columns={TABLE_COLUMNS}>
-          {rowNames.map((name) => (
-            <SettingsTableRow key={name}>
-              <td>{name}</td>
-              <td>{KEY_LABEL}</td>
-              <td>{CHANGED}</td>
-            </SettingsTableRow>
-          ))}
-          {isOpen ? <SettingsTableDetail>{TROUBLE}</SettingsTableDetail> : null}
-        </SettingsTable>
+        {rowNames.map((name, index) => (
+          <SettingsRow
+            key={name}
+            title={name}
+            detail={isOpen && index === ROW_COUNT - 1 ? TROUBLE : undefined}
+          />
+        ))}
+      </SettingsPane>
+    </div>
+  );
+}
+
+/** 「语言」那一行设置。 */
+function languageRow(): Element | null {
+  return page.getByText(LANGUAGE, { exact: true }).element().closest('[data-settings-row]');
+}
+
+/** 一节里一行语言：点按钮算改过；恢复默认、拷贝配置项名交给外面看。 */
+function ChangedRow(props: {
+  readonly onReset: () => void;
+  readonly copyText?: (text: string) => void;
+}): ReactNode {
+  const [isChanged, setIsChanged] = useState(false);
+  return (
+    <div style={CARD_BODY}>
+      <button type={PLAIN_BUTTON} onClick={() => setIsChanged(true)}>
+        {JUMP}
+      </button>
+      <SettingsPane copyText={props.copyText}>
+        <SettingsSection title={SECTION} onResetAll={isChanged ? props.onReset : undefined}>
+          <SettingsRow
+            title={LANGUAGE}
+            description={VERSION_DETAIL}
+            configKey={LANGUAGE_KEY}
+            change={{ isChanged, defaultText: DEFAULT_TEXT, onReset: props.onReset }}
+          >
+            <span>{VERSION_VALUE}</span>
+          </SettingsRow>
+        </SettingsSection>
       </SettingsPane>
     </div>
   );
@@ -170,19 +177,22 @@ function OpenedMark(props: { readonly name: string }): ReactNode {
 }
 
 describe('画设置用的零件（需求 0048）', () => {
-  test('标题是标题元素，一行设置有名字、说明和右边的内容', async () => {
+  test('小节标题是 h3，一行设置有名字、说明和右边的内容；页里不再有页标题', async () => {
     render(
       <SettingsPane>
-        <SettingsTitle title={TITLE} />
-        <SettingsRow title={VERSION} description={VERSION_DETAIL}>
-          <span>{VERSION_VALUE}</span>
-        </SettingsRow>
+        <SettingsSection title={TITLE}>
+          <SettingsRow title={VERSION} description={VERSION_DETAIL}>
+            <span>{VERSION_VALUE}</span>
+          </SettingsRow>
+        </SettingsSection>
       </SettingsPane>,
     );
-    await expect.element(page.getByRole('heading', { level: 2, name: TITLE })).toBeVisible();
+    await expect.element(page.getByRole('heading', { level: 3, name: TITLE })).toBeVisible();
+    await expect.element(page.getByRole('region', { name: TITLE })).toBeVisible();
     await expect.element(page.getByText(VERSION, { exact: true })).toBeVisible();
     await expect.element(page.getByText(VERSION_DETAIL)).toBeVisible();
     await expect.element(page.getByText(VERSION_VALUE)).toBeVisible();
+    expect(page.getByRole('heading', { level: 2 }).elements()).toHaveLength(0);
   });
 
   test('开关是 switch，点一下交出相反的值；名字给读屏', async () => {
@@ -252,25 +262,8 @@ describe('画设置用的零件（需求 0048）', () => {
     await expect.poll(() => pane.scrollTop).toBeGreaterThan(0);
   });
 
-  test('表（需求 0081）：列名是列头，展开的一段占满整行；交代要露出哪一行照样滚到、亮一下', async () => {
-    const container = render(<LongTable />);
-    await expect
-      .element(page.getByRole('table', { name: TREE }).getByRole('columnheader'))
-      .toHaveLength(TABLE_COLUMNS.length);
-    const detail = page.getByText(TROUBLE).element().closest('td');
-    expect(detail?.colSpan).toBe(TABLE_COLUMNS.length);
-    const pane = container.querySelector('[data-settings-pane]');
-    await userEvent.click(page.getByRole('button', { name: JUMP }));
-    await expect.poll(() => pane?.scrollTop ?? 0).toBeGreaterThan(0);
-    const row = page
-      .getByText(rowNames.at(-1) ?? '', { exact: true })
-      .element()
-      .closest('tr');
-    expect(row?.getAnimations()).toHaveLength(1);
-  });
-
-  test('表里在靠下的一行下面展开一段：只滚这张卡的内容，让展开的那段整个露出来', async () => {
-    const container = render(<TableWithDetail />);
+  test('一行下面展开一段：占满整行；落在可见区外面就只滚这一层的内容，让它整个露出来', async () => {
+    const container = render(<RowsWithDetail />);
     const pane = container.querySelector('[data-settings-pane]');
     if (pane === null) {
       throw new Error('没有能滚的内容区');
@@ -284,30 +277,135 @@ describe('画设置用的零件（需求 0048）', () => {
     const detailBox = detail.element().getBoundingClientRect();
     expect(detailBox.bottom).toBeLessThanOrEqual(paneBox.bottom);
     expect(detailBox.top).toBeGreaterThanOrEqual(paneBox.top);
+    const rowBox = detail.element().closest('[data-settings-row]')?.getBoundingClientRect();
+    expect(detailBox.width).toBeGreaterThan((rowBox?.width ?? 0) / 2);
   });
 
-  test('面板（需求 0081）：够宽时并排，窄了上下排；一行设置能写出它在配置文件里的名字', async () => {
-    const panels = (width: number) => (
+  test('一行设置（需求 0287）：行高至少 54；窄到放不下时控件挪到下一行，名字不压扁', async () => {
+    const rowOf = (width: number) => (
       <div style={{ width }}>
-        <SettingsPanels>
-          <SettingsPanel title={SECTION} aside={VERSION_VALUE}>
-            <SettingsRow title={LANGUAGE} description={VERSION_DETAIL} configKey={LANGUAGE_KEY} />
-          </SettingsPanel>
-          <SettingsPanel title={TITLE}>
-            <SettingsRow title={VERSION} />
-          </SettingsPanel>
-        </SettingsPanels>
+        <SettingsRow title={LANGUAGE} description={VERSION_DETAIL}>
+          <SegmentedControl
+            label={LANGUAGE}
+            value={STARTUPS[0].value}
+            options={STARTUPS}
+            onChange={() => undefined}
+          />
+        </SettingsRow>
       </div>
     );
-    render(panels(1200));
-    render(panels(500));
-    const [wideFirst, narrowFirst] = boxesOf(SECTION);
-    const [wideSecond, narrowSecond] = boxesOf(TITLE);
-    expect(wideSecond?.top).toBe(wideFirst?.top);
-    expect(wideSecond?.left).toBeGreaterThan(wideFirst?.right ?? 0);
-    expect(narrowSecond?.top).toBeGreaterThan((narrowFirst?.bottom ?? 0) - 1);
-    await expect.element(page.getByText(LANGUAGE_KEY).first()).toBeVisible();
-    await expect.element(page.getByText(VERSION_VALUE).first()).toBeVisible();
+    render(rowOf(600));
+    render(rowOf(260));
+    const [wide, narrow] = page.getByText(LANGUAGE, { exact: true }).elements();
+    const [wideControl, narrowControl] = page
+      .getByRole('radiogroup', { name: LANGUAGE })
+      .elements();
+    const wideRow = wide?.closest('[data-settings-row]')?.getBoundingClientRect();
+    expect(wideRow?.height).toBeGreaterThanOrEqual(54);
+    expect(wideControl?.getBoundingClientRect().top).toBeLessThan(
+      wide?.getBoundingClientRect().bottom ?? 0,
+    );
+    expect(narrowControl?.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      narrow?.getBoundingClientRect().bottom ?? 0,
+    );
+  });
+
+  test('改过（需求 0287）：左边一道蓝线、「恢复默认」提示写默认值、小节出「全部恢复默认」；没改过都没有', async () => {
+    const onReset = vi.fn<() => void>();
+    render(<ChangedRow onReset={onReset} />);
+    expect(languageRow()?.getAttribute('data-changed')).toBe('false');
+    await expect.element(page.getByRole('button', { name: '恢复默认' })).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: '全部恢复默认' }))
+      .not.toBeInTheDocument();
+
+    await userEvent.click(page.getByRole('button', { name: JUMP }));
+    expect(languageRow()?.getAttribute('data-changed')).toBe('true');
+    const line = getComputedStyle(languageRow() ?? document.body, '::after');
+    expect(line.width).toBe('2px');
+    expect(line.backgroundColor).toBe(colorOfToken('--oa-info'));
+    const reset = page.getByRole('button', { name: '恢复默认', exact: true });
+    await expect.element(reset).toHaveAttribute('title', `恢复默认：${DEFAULT_TEXT}`);
+    await userEvent.click(reset);
+    await userEvent.click(page.getByRole('button', { name: '全部恢复默认' }));
+    expect(onReset).toHaveBeenCalledTimes(2);
+  });
+
+  test('配置项名（需求 0287）：页面没给剪贴板就没有，平时也不写出来', async () => {
+    render(<ChangedRow onReset={() => undefined} />);
+    await expect.element(page.getByText(LANGUAGE_KEY)).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: COPY_NAME })).not.toBeInTheDocument();
+  });
+
+  test('配置项名（需求 0287）：悬停一行出「{ }」，点了拷贝', async () => {
+    const copyText = vi.fn<(text: string) => void>();
+    render(<ChangedRow onReset={() => undefined} copyText={copyText} />);
+    const copy = page.getByRole('button', { name: COPY_NAME });
+    expect(getComputedStyle(copy.element()).opacity).toBe('0');
+    await userEvent.hover(page.getByText(LANGUAGE, { exact: true }));
+    await expect.poll(() => getComputedStyle(copy.element()).opacity).toBe('1');
+    await userEvent.click(copy);
+    expect(copyText.mock.calls).toEqual([[LANGUAGE_KEY]]);
+  });
+
+  test('右键一行（需求 0287）：菜单里「恢复默认」（没改过灰着）、「拷贝配置项名」，选了照做', async () => {
+    const copyText = vi.fn<(text: string) => void>();
+    const onReset = vi.fn<() => void>();
+    render(<ChangedRow onReset={onReset} copyText={copyText} />);
+    const title = page.getByText(LANGUAGE, { exact: true });
+    const menu = page.getByRole('menu', { name: LANGUAGE });
+    await userEvent.click(title, { button: 'right' });
+    await expect.element(menu.getByRole('menuitem', { name: '恢复默认' })).toBeDisabled();
+    await userEvent.click(menu.getByRole('menuitem', { name: '拷贝配置项名' }));
+    expect(copyText.mock.calls).toEqual([[LANGUAGE_KEY]]);
+    await expect.element(menu).not.toBeInTheDocument();
+
+    await userEvent.click(page.getByRole('button', { name: JUMP }));
+    await userEvent.click(title, { button: 'right' });
+    await userEvent.click(menu.getByRole('menuitem', { name: '恢复默认' }));
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  test('往下一层的一行（需求 0287）：整行是按钮，右边写现在的值；点、↩、空格都往下开', async () => {
+    const onOpen = vi.fn<() => void>();
+    render(
+      <SettingsPane>
+        <SettingsDrillRow
+          title={TREE}
+          description={VERSION_DETAIL}
+          value={VERSION_VALUE}
+          isChanged
+          onOpen={onOpen}
+        />
+      </SettingsPane>,
+    );
+    const row = page.getByRole('button', { name: new RegExp(`^${TREE}`) });
+    await expect.element(row.getByText(VERSION_VALUE)).toBeVisible();
+    await expect.element(row).toHaveAttribute('data-changed', 'true');
+    await userEvent.click(row);
+    row.element().focus();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard(' ');
+    expect(onOpen).toHaveBeenCalledTimes(3);
+  });
+
+  test('分段按钮（需求 0287）：选着的那段 aria-checked，点别的交出去，点选着的不交', async () => {
+    const onChange = vi.fn<(value: string) => void>();
+    render(
+      <SegmentedControl
+        label={LANGUAGE}
+        value={STARTUPS[0].value}
+        options={STARTUPS}
+        onChange={onChange}
+      />,
+    );
+    const group = page.getByRole('radiogroup', { name: LANGUAGE });
+    await expect
+      .element(group.getByRole('radio', { name: STARTUPS[0].label }))
+      .toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(group.getByRole('radio', { name: STARTUPS[0].label }));
+    await userEvent.click(group.getByRole('radio', { name: STARTUPS[1].label }));
+    expect(onChange.mock.calls).toEqual([[STARTUPS[1].value]]);
   });
 
   test('下拉框：显示现在的，点开打着勾，选了交出去；选现在这个、点外面、再点一下按钮都只是关掉', async () => {

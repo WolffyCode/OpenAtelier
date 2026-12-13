@@ -12,9 +12,7 @@ export type ThemeKind = (typeof THEME_KINDS)[number];
 const FIXED_COLOR_NAMES = [
   // 表面
   'chrome',
-  'project-tint',
   'canvas',
-  'canvas-edge',
   'island',
   'card-border',
   'field',

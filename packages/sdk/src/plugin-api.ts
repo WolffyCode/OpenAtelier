@@ -9,7 +9,9 @@ import type { ReleaseChannel } from './version.ts';
  * 那一侧只涨一次（同一个级别还没发出去，后合的看到已经涨过就不再涨）；删了、改了的照样把 `minLevel` 抬到这一级。
  * 页面那一侧 2 → 3：`ui` 加了指针拖动、动效、元素尺寸、贴边弹出物（需求 0263）。minLevel 3：ui 图标改名（换成甲，需求 0272），也覆盖 sdk 删 SHELL_SHORTCUTS（0264）。
  * 第 3 级还没发出去，后合进来的都算在这一级里、不再涨：0281 加了 `ctx.prefs`、清单命令的 `layer` 和 `appMenu`、`overlays` 的「盖着」，
- * 删了页面侧 `storage` 服务的 `tabNotice`（0273 加的）。
+ * 删了页面侧 `storage` 服务的 `tabNotice`（0273 加的）；0287 从颜色清单里删了 `project-tint`、`canvas-edge`（旧外壳的颜色，
+ * 主题要给的颜色、插件能 `var(--oa-…)` 用的令牌都少了这两个），ui 的设置零件换了一套（删了 `SettingsTitle`、`SettingsPanel(s)`、
+ * `SettingsTable*`、`SettingsFontPicker`，加了 `SettingsSection`、`SettingsDrillRow`、`SegmentedControl`、`NumberStepper`）。
  */
 export const PLUGIN_API_LEVELS = {
   host: { level: 2, minLevel: 2 },

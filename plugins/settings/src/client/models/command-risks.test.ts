@@ -2,6 +2,7 @@ import { commandRisksOf } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { appearanceModelOf } from './appearance.ts';
 import { createAboutConfirmModel, createAboutModel, createInstallTracker } from './about.ts';
+import { createFontChoiceModel, fontsModelOf } from './fonts.ts';
 import { createGeneralModel } from './general.ts';
 import { createHostOverviewModel } from './host-overview.ts';
 import {
@@ -23,18 +24,39 @@ const EXPECTED_RISKS = [
   {
     name: '通用',
     model: createGeneralModel(),
-    risks: { reveal: 'read', setLanguage: 'privileged', setStartup: 'privileged' },
+    risks: {
+      reveal: 'read',
+      copyConfigKey: 'read',
+      setLanguage: 'privileged',
+      setStartup: 'privileged',
+      resetItems: 'privileged',
+    },
   },
   {
     name: '外观',
     model: appearanceModelOf(LINKS.appearance),
     risks: {
       reveal: 'read',
+      copyConfigKey: 'read',
       setTheme: 'privileged',
-      setFont: 'privileged',
-      setFontSize: 'privileged',
       resetItems: 'privileged',
     },
+  },
+  {
+    name: '外观 › 字体',
+    model: fontsModelOf(LINKS.appearance),
+    risks: {
+      reveal: 'read',
+      copyConfigKey: 'read',
+      setFontSize: 'privileged',
+      chooseFont: 'read',
+      resetItems: 'privileged',
+    },
+  },
+  {
+    name: '挑字体',
+    model: createFontChoiceModel(),
+    risks: { reveal: 'read', setFont: 'privileged' },
   },
   { name: '快捷键速查', model: shortcutOwnersModelOf(LINKS.shortcuts), risks: { open: 'read' } },
   {

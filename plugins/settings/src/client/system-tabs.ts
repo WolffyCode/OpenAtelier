@@ -15,7 +15,13 @@ import { aboutTabOf } from './about-tab.ts';
 import { hostOverviewTabOf } from './host-overview-tab.ts';
 import { messages } from './messages.ts';
 import { appearanceModelOf } from './models/appearance.ts';
-import { appearanceSearchItems } from './models/appearance-search.ts';
+import { appearanceSearchItems, fontsSearchItems } from './models/appearance-search.ts';
+import {
+  createFontChoiceModel,
+  FONT_CHOICE_KIND,
+  fontsModelOf,
+  fontsRowSummaryOf,
+} from './models/fonts.ts';
 import { createGeneralModel, generalSearchItems } from './models/general.ts';
 import {
   createShortcutGroupModel,
@@ -26,8 +32,14 @@ import {
 import { isNeverDirty } from './never-dirty.ts';
 import { pluginsTabOf } from './plugins-tab.ts';
 import type { SettingsPage } from './registry/settings-page.ts';
-import { SETTINGS_PAGES, type OwnSettingsEntry } from './registry/settings-definitions.ts';
+import {
+  SETTINGS_PAGES,
+  type OwnSettingsEntry,
+  type SettingsRowSummarySource,
+} from './registry/settings-definitions.ts';
 import { AppearanceView } from './views/appearance-view.tsx';
+import { FontChoiceView } from './views/font-choice-view.tsx';
+import { FontsView } from './views/fonts-view.tsx';
 import { GeneralView } from './views/general-view.tsx';
 import { ShortcutGroupView, ShortcutOwnersView } from './views/shortcut-views.tsx';
 
@@ -63,6 +75,7 @@ const APPEARANCE_SECTION = 'openatelier.settings/appearance-section';
 const GENERAL_ICON = 'sliders';
 const APPEARANCE_ICON = 'palette';
 const SHORTCUTS_ICON = 'keyboard';
+const FONTS_ICON = 'palette';
 
 /** 「快捷键」页签：登记速查和一处的表两个组件，搜索列全部命令和键（需求 0081）。 */
 function shortcutsTabOf(
@@ -106,7 +119,45 @@ function shortcutsTabOf(
   };
 }
 
-/** 登记设置自己的页用的组件，返回要交给登记表的页和节：「通用」「外观」「快捷键」「关于」「概览」「界面插件」，「通用」「外观」各一节。 */
+/** 「外观 › 字体」子页（需求 0287）：字体那一层和往下开的挑字体那一层；父页那一行写现在的字体字号。 */
+function fontsSubpageOf(ctx: SystemTabsContext, appearance: AppearanceApi): OwnSettingsEntry {
+  const fonts = defineComponent({
+    model: fontsModelOf(appearance),
+    views: { web: webView(FontsView) },
+    tab: { title: () => messages.ref('fontPanel'), icon: () => FONTS_ICON, isDirty: isNeverDirty },
+    opens: { [FONT_CHOICE_KIND]: { target: 'next' } },
+  });
+  const fontChoice = defineComponent({
+    model: createFontChoiceModel(),
+    views: { web: webView(FontChoiceView) },
+    tab: {
+      title: (state) => messages.ref(state.item),
+      icon: () => FONTS_ICON,
+      isDirty: isNeverDirty,
+    },
+    accepts: [FONT_CHOICE_KIND],
+  });
+  ctx.components.register(fonts);
+  ctx.components.register(fontChoice);
+  const summary: SettingsRowSummarySource = {
+    get: () => fontsRowSummaryOf(ctx.config.get(appearanceConfig)),
+    subscribe: (listener) => ctx.config.watch(appearanceConfig, listener),
+  };
+  return {
+    id: SETTINGS_PAGES.fonts,
+    place: { kind: 'subpage', parent: SETTINGS_PAGES.appearance },
+    title: messages.ref('fontPanel'),
+    icon: FONTS_ICON,
+    content: fonts.id,
+    search: () => fontsSearchItems(ctx.config.get(appearanceConfig)),
+    summary,
+  };
+}
+
+/**
+ * 登记设置自己的页用的组件，返回要交给登记表的页和节：「通用」「外观」「快捷键」「关于」「概览」「界面插件」，「通用」「外观」各一节，
+ * 「外观」下面的子页「字体」。
+ */
 export function systemTabsOf(
   ctx: SystemTabsContext,
   links: SystemSettingsLinks,
@@ -159,6 +210,7 @@ export function systemTabsOf(
       content: appearance.id,
       search: () => appearanceSearchItems(ctx.config.get(appearanceConfig), links.appearance),
     },
+    fontsSubpageOf(ctx, links.appearance),
     shortcutsTabOf(ctx, links.shortcuts),
     aboutTabOf(ctx, links),
     hostOverviewTabOf(ctx, links),

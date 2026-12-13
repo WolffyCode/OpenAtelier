@@ -4,7 +4,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 8px 0;
+  padding: 10px 16px;
 }
 .message {
   flex: 1 1 200px;
@@ -15,7 +15,12 @@
   font-size: var(--oa-text-sm);
   color: var(--oa-fg-muted);
 }
-.muted {
+/* 一组里不是一行设置的几句：跟上面各行的字对齐（0288 合进去以后看出贴着左边） */
+.note {
+  padding: 10px 16px;
+  color: var(--oa-fg-muted);
+}
+.preparing {
   color: var(--oa-fg-muted);
 }
 .warning {
@@ -26,7 +31,7 @@
 }
 .changes {
   margin: 0;
-  padding-left: 18px;
+  padding: 0 16px 10px 34px;
   color: var(--oa-fg-muted);
 }
 .confirmLines {

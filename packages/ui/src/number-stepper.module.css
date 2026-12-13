@@ -1,0 +1,58 @@
+/* 「− 值 +」加单位（需求 0104 的字号框，0287 挪进 ui） */
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  height: var(--oa-row);
+  overflow: hidden;
+  border: 1px solid var(--oa-field-border);
+  border-radius: 8px;
+  background: var(--oa-field);
+  box-shadow: inset 0 0 0 1px var(--oa-wash-1);
+}
+.stepper:focus-within {
+  border-color: var(--oa-ring);
+}
+.stepper button {
+  width: 30px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--oa-fg-muted);
+  cursor: pointer;
+}
+.stepper button:hover:not(:disabled) {
+  background: var(--oa-wash-2);
+  color: var(--oa-fg);
+}
+.stepper button:active:not(:disabled) {
+  background: var(--oa-wash-3);
+}
+.stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.stepper input {
+  width: 40px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--oa-fg);
+  font-size: var(--oa-text-base);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+/* 整个框已经描了焦点色，全局的焦点框不再画 */
+.stepper input:focus-visible,
+.stepper button:focus-visible {
+  outline: none;
+}
+.unit {
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-text-sm);
+}

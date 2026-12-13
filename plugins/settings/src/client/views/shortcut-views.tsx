@@ -13,10 +13,8 @@ import {
   SettingsList,
   SettingsListItem,
   SettingsPane,
-  SettingsTable,
-  SettingsTableDetail,
-  SettingsTableRow,
-  SettingsTitle,
+  SettingsRow,
+  SettingsSection,
   useDisplayText,
   useIsOpenNext,
   useKeyboardSettings,
@@ -49,6 +47,7 @@ const PLAIN_BUTTON = 'button';
 const SEE_ALL_ICON = 'chevron-right';
 const SEE_ALL_ICON_SIZE = 13;
 const KEY_SEPARATOR = ' ';
+const DESCRIPTION_SEPARATOR = ' · ';
 
 function KeyLabels(props: { readonly labels: readonly string[] }): ReactNode {
   const text = useText(messages);
@@ -146,7 +145,6 @@ function OwnerList(props: { readonly model: OwnersHandle }): ReactNode {
   const keyboard = useKeyboardSettings();
   return (
     <SettingsPane>
-      <SettingsTitle title={text.shortcuts} />
       <SettingsList>
         {groups.map((group) => (
           <SettingsListItem
@@ -179,8 +177,8 @@ export function ShortcutOwnersView(props: ViewProps<OwnersHandle>): ReactNode {
     changed: changedCountOf(groups, keyboard),
   });
   return (
-    <SettingsPane>
-      <SettingsTitle title={text.shortcuts} aside={summary} />
+    <SettingsPane isWide>
+      <p className={styles.sheetSummary}>{summary}</p>
       <div className={styles.sheet}>
         {groups.map((group) => (
           <SheetBlock key={group.owner} group={group} model={props.model} />
@@ -190,7 +188,7 @@ export function ShortcutOwnersView(props: ViewProps<OwnersHandle>): ReactNode {
   );
 }
 
-/** 表里一条的来源：默认，或者改过、原来是什么。 */
+/** 一条的来源：默认，或者改过、原来是什么。 */
 function Source(props: { readonly shortcut: CatalogedShortcut }): ReactNode {
   const keyboard = useKeyboardSettings();
   const text = useText(messages);
@@ -206,8 +204,8 @@ function Source(props: { readonly shortcut: CatalogedShortcut }): ReactNode {
   );
 }
 
-/** 表里的一条，正在改它时下面展开改键。 */
-function ShortcutTableRows(props: {
+/** 一条快捷键一行：名字、在哪生效和来源，右边是键（点了在下面展开改）。0292 换成键帽上原地改。 */
+function ShortcutRow(props: {
   readonly model: GroupHandle;
   readonly group: ShortcutGroup;
   readonly shortcut: CatalogedShortcut;
@@ -221,63 +219,60 @@ function ShortcutTableRows(props: {
   const title = display(shortcut.title);
   const isEditing = editing?.id === shortcut.id;
   return (
-    <>
-      <SettingsTableRow revealCount={revealCountOf(revealed, shortcut.id)} isCurrent={isEditing}>
-        <td>{title}</td>
-        <td>
-          <button
-            type={PLAIN_BUTTON}
-            className={styles.keysCell}
-            aria-label={formatMessage(text.editKeysOf, { title })}
-            aria-expanded={isEditing}
-            onClick={() => void model.dispatch('edit', { id: shortcut.id })}
-          >
-            <KeyLabels labels={keyLabelsOf(shortcut, keyboard)} />
-          </button>
-        </td>
-        <td className={styles.muted}>{whereItWorks(shortcut, group)}</td>
-        <td>
+    <SettingsRow
+      title={title}
+      description={
+        <>
+          {whereItWorks(shortcut, group)}
+          {DESCRIPTION_SEPARATOR}
           <Source shortcut={shortcut} />
-        </td>
-      </SettingsTableRow>
-      {isEditing && editing !== null ? (
-        <SettingsTableDetail>
+        </>
+      }
+      revealCount={revealCountOf(revealed, shortcut.id)}
+      detail={
+        isEditing && editing !== null ? (
           <ShortcutEditor model={model} editing={editing} />
-        </SettingsTableDetail>
-      ) : null}
-    </>
+        ) : undefined
+      }
+    >
+      <button
+        type={PLAIN_BUTTON}
+        className={styles.keysCell}
+        aria-label={formatMessage(text.editKeysOf, { title })}
+        aria-expanded={isEditing}
+        onClick={() => void model.dispatch('edit', { id: shortcut.id })}
+      >
+        <KeyLabels labels={keyLabelsOf(shortcut, keyboard)} />
+      </button>
+    </SettingsRow>
   );
 }
 
-/** 一处的全部快捷键排成表；点一条的键在它下面展开改（需求 0081）。 */
+/** 一处的全部快捷键，一条一行；点一条的键在它下面展开改（需求 0081）。 */
 export function ShortcutGroupView(props: ViewProps<GroupHandle>): ReactNode {
   const { model } = props;
   const { group, problems } = useModelState(model);
   const text = useText(messages);
-  const display = useDisplayText();
   const keyboard = useKeyboardSettings();
   if (group === null) {
     return (
-      <SettingsPane>
-        <SettingsTitle title={text.shortcuts} aside={text.groupGone} />
+      <SettingsPane isWide>
+        <p className={styles.sheetSummary}>{text.groupGone}</p>
       </SettingsPane>
     );
   }
-  const title = display(group.title);
   const summary = formatMessage(text.groupSummary, {
     count: group.shortcuts.length,
     changed: changedCountOf([group], keyboard),
   });
-  const columns = [text.columnAction, text.columnKeys, text.columnWhen, text.columnSource];
   return (
-    <SettingsPane>
-      <SettingsTitle title={title} aside={summary} />
+    <SettingsPane isWide>
       <ConfigProblems problems={problems} />
-      <SettingsTable label={title} columns={columns}>
+      <SettingsSection title={summary}>
         {group.shortcuts.map((shortcut) => (
-          <ShortcutTableRows key={shortcut.id} model={model} group={group} shortcut={shortcut} />
+          <ShortcutRow key={shortcut.id} model={model} group={group} shortcut={shortcut} />
         ))}
-      </SettingsTable>
+      </SettingsSection>
     </SettingsPane>
   );
 }

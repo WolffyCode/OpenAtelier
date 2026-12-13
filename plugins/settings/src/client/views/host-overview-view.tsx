@@ -3,9 +3,8 @@ import {
   Button,
   SettingsNotice,
   SettingsPane,
-  SettingsPanel,
   SettingsRow,
-  SettingsTitle,
+  SettingsSection,
   useDisplayText,
   useModelState,
   useText,
@@ -25,7 +24,7 @@ function ConnectionAndVersion(props: { readonly model: OverviewHandle }): ReactN
   const { overview, isSameVersion } = useModelState(props.model);
   const text = useText(messages);
   return (
-    <SettingsPanel title={text.hostConnection}>
+    <SettingsSection title={text.hostConnection}>
       <SettingsRow title={text.hostLocalConnection} />
       {overview === undefined ? null : (
         <SettingsRow
@@ -40,7 +39,7 @@ function ConnectionAndVersion(props: { readonly model: OverviewHandle }): ReactN
       {overview?.isSafeMode === true ? (
         <SettingsNotice tone={WARNING} text={text.hostSafeMode} />
       ) : null}
-    </SettingsPanel>
+    </SettingsSection>
   );
 }
 
@@ -51,7 +50,7 @@ function Backends(props: { readonly model: OverviewHandle }): ReactNode {
   const displayText = useDisplayText();
   const pluginText = usePluginText();
   return (
-    <SettingsPanel title={text.hostBackends}>
+    <SettingsSection title={text.hostBackends}>
       {backends.length === 0 ? <SettingsRow title={text.hostNoBackends} /> : null}
       {backends.map((backend) => (
         <SettingsRow
@@ -67,22 +66,21 @@ function Backends(props: { readonly model: OverviewHandle }): ReactNode {
           </Button>
         </SettingsRow>
       ))}
-    </SettingsPanel>
+    </SettingsSection>
   );
 }
 
-/** 「主机 › 概览」（需求 0288）：连接和版本、跑着的后台、数据目录、操作。 */
+/** 「主机 › 概览」（需求 0288）：连接和版本、跑着的后台、数据目录、操作；页名在目录条上（需求 0287）。 */
 export function HostOverviewView(props: ViewProps<OverviewHandle>): ReactNode {
   const { model } = props;
   const { overview, canRevealData, failure } = useModelState(model);
   const text = useText(messages);
   return (
     <SettingsPane>
-      <SettingsTitle title={text.hostOverview} />
       {failure === null ? null : <SettingsNotice tone={WARNING} text={failure} />}
       <ConnectionAndVersion model={model} />
       <Backends model={model} />
-      <SettingsPanel title={text.hostData}>
+      <SettingsSection title={text.hostData}>
         <SettingsRow title={text.hostDataDirectory} description={overview?.dataDirectory}>
           {canRevealData ? (
             <Button onClick={() => void model.dispatch('revealData', {})}>
@@ -90,15 +88,15 @@ export function HostOverviewView(props: ViewProps<OverviewHandle>): ReactNode {
             </Button>
           ) : null}
         </SettingsRow>
-      </SettingsPanel>
-      <SettingsPanel title={text.hostActions}>
+      </SettingsSection>
+      <SettingsSection title={text.hostActions}>
         <SettingsRow title={text.hostCopyDiagnostics}>
           <Button onClick={() => void model.dispatch('copyDiagnostics', {})}>
             {text.hostCopyDiagnostics}
           </Button>
         </SettingsRow>
         <SettingsRow title={text.hostRestartLater} />
-      </SettingsPanel>
+      </SettingsSection>
     </SettingsPane>
   );
 }

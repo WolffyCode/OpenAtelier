@@ -45,6 +45,7 @@ function contributedEntryOf(plugin: PluginSettingsTabs, tab: SettingsContributio
     content: tab.content,
     search: contributedSearchOf(tab),
     badge: undefined,
+    summary: undefined,
   };
 }
 
@@ -124,6 +125,7 @@ export class SettingsRegistry {
       content: own.content,
       search: own.search ?? (() => NO_ITEMS),
       badge: own.badge,
+      summary: own.summary,
     };
     this.own.set(own.id, entry);
     this.watchBadge(entry);
