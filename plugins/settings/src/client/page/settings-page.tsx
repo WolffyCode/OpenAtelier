@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import type { SettingsLayer, SettingsPageState } from '../registry/settings-page.ts';
+import type { SettingsPageState } from '../registry/settings-page.ts';
 import { messages } from './messages.ts';
 import { SettingsBreadcrumb } from './settings-breadcrumb.tsx';
 import { useSettingsState } from './settings-hooks.ts';
@@ -112,10 +112,6 @@ function MainArea(props: {
   const { registry } = useSettingsRuntime();
   const display = useDisplayText();
   const isHostGone = useIsHostMissing();
-  const isHostMissing = useCallback(
-    (layer: SettingsLayer) => isHostGone && registry.groupOf(layer.entryId ?? layer.id) === 'host',
-    [isHostGone, registry],
-  );
   if (search.isSearching) {
     return <SettingsResults {...search} onGo={search.go} />;
   }
@@ -123,6 +119,8 @@ function MainArea(props: {
     const withdrawn = state.withdrawn === null ? null : display(state.withdrawn);
     return <SettingsOverview group={state.where.group} withdrawn={withdrawn} />;
   }
+  // 一页的层都在这一页所在的组里：往下开的层没有登记表里的 id，按页判断
+  const isHostMissing = isHostGone && registry.groupOf(state.where.pageId) === 'host';
   return <SettingsLayers state={state} isHostMissing={isHostMissing} />;
 }
 

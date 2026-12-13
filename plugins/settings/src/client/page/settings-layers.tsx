@@ -218,7 +218,8 @@ function useLayerMotion(
 /** 一页开着的层：只露最后一层，上面几层挂着、藏起来（`inert`）。 */
 export function SettingsLayers(props: {
   readonly state: SettingsPageState;
-  readonly isHostMissing: (layer: SettingsLayer) => boolean;
+  /** 这一页在主机组、本机 host 又连不上：每一层都画占位。 */
+  readonly isHostMissing: boolean;
 }): ReactNode {
   const { layers } = props.state;
   const areaRef = useRef<HTMLDivElement>(null);
@@ -232,7 +233,7 @@ export function SettingsLayers(props: {
           key={layer.id}
           layer={layer}
           isShown={index === layers.length - 1}
-          isHostMissing={props.isHostMissing(layer)}
+          isHostMissing={props.isHostMissing}
           onFocusIn={(layerId, element) => focused.current.set(layerId, element)}
         />
       ))}

@@ -1,5 +1,5 @@
 import '@openatelier/ui/theme.css';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { SettingsBadge } from '../registry/settings-definitions.ts';
 import {
@@ -176,6 +176,31 @@ describe('左栏（需求 0270）', () => {
     await userEvent.click(settingsNavItem('主机的页'));
     await expect.element(settingsLayer('主机的页').getByText(FORM_ROW)).toBeVisible();
     expect(breadcrumb.element().textContent).toContain('跟主机走');
+  });
+
+  test('主机组的页往下开了一层以后本机断了：露着的那一层也画「本机连不上」，不画内容（一审 M1）', async () => {
+    const { settings } = await openSettings();
+    settings.registry.register({
+      id: 'openatelier.settings/host-levels',
+      place: { kind: 'page', group: 'host' },
+      title: '主机的层级',
+      content: 'openatelier.test/level-card',
+    });
+    await userEvent.click(settingsNavItem('主机的层级'));
+    await userEvent.click(
+      settingsLayer('主机的层级').getByRole('button', { name: '甲', exact: true }),
+    );
+    await expect.element(settingsLayer('甲')).toBeVisible();
+    // 测试页面连的是假的本机 host，断不了：直接让设置看到「没连着」，再往下开一层让它重画
+    vi.spyOn(settings.host, 'current').mockReturnValue(null);
+    await userEvent.click(settingsLayer('甲').getByRole('button', { name: '乙', exact: true }));
+    const shown = settingsLayer('甲乙');
+    await expect
+      .element(shown.getByRole('status').getByText('本机连不上', { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(shown.getByRole('button', { name: '丙', exact: true }))
+      .not.toBeInTheDocument();
   });
 
   test('角标：数字画在名字后面，出问题换成红点；搜索时让给命中数', async () => {
