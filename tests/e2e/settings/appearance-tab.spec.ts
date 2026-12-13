@@ -1,4 +1,4 @@
-// 设置「外观」页（需求 0104、0270）：在页里改的真的存进 appearance.json、整页马上跟着变；手改文件页上跟着变。
+// 设置「外观」页和「外观 › 字体」（需求 0104、0270、0287）：在页里改的真的存进 appearance.json、整页马上跟着变；手改文件页上跟着变。
 // 接真 host 进程，数据目录是临时的
 import { expect, test } from '@openatelier/testkit/e2e';
 import type { Locator, Page } from '@playwright/test';
@@ -32,32 +32,23 @@ async function openAppearance(page: Page): Promise<{ settings: SettingsUnderTest
   return { settings, tab };
 }
 
-/** 外观页里的一行，按它写出的配置名找。 */
-function rowOf(tab: Locator, item: string): Locator {
-  const configKey = tab.page().getByText(`appearance.${item}`, { exact: true });
-  return tab.locator('[data-settings-row]').filter({ has: configKey });
+/** 接上 host、从「外观」那一行往下开到「外观 › 字体」，返回那一层。 */
+async function openFonts(page: Page): Promise<{ settings: SettingsUnderTest; fonts: Locator }> {
+  const { settings, tab } = await openAppearance(page);
+  await tab.getByRole('button', { name: /^字体/ }).click(WITHOUT_SCROLLING);
+  const fonts = settings.layer('字体');
+  await expect(fonts).toBeVisible();
+  await settings.settled();
+  return { settings, fonts };
+}
+
+/** 一层里的一行设置，按名字找（名字后面可能跟着「文件里写错了」）。 */
+function rowOf(layer: Locator, title: string): Locator {
+  return layer.locator('[data-settings-row]').filter({ hasText: new RegExp(`^${title}`) });
 }
 
 function bodyBackground(page: Page): Promise<string> {
   return page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-}
-
-/** 一个颜色令牌在这一页现在算出来是什么（rgb 写法），跟取到的样式比。 */
-function tokenColor(page: Page, name: string): Promise<string> {
-  return page.evaluate((token) => {
-    const probe = document.body.appendChild(document.createElement('i'));
-    probe.style.backgroundColor = `var(${token})`;
-    const value = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return value;
-  }, name);
-}
-
-function colorsOf(target: Locator): Promise<{ background: string; text: string }> {
-  return target.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return { background: style.backgroundColor, text: style.color };
-  });
 }
 
 function rootToken(page: Page, name: string): Promise<string> {
@@ -92,25 +83,32 @@ test('浅色、跟随系统停用点不了；以前存的浅色照样生效，�
   expect(await settings.workbench.errors()).toEqual([]);
 });
 
-test('界面字号加一号、选代码字体、敲一串界面字体：都存进文件，令牌跟着变', async ({ page }) => {
-  const { settings, tab } = await openAppearance(page);
+test('界面字号加一号、往下一层挑代码字体、自定义界面字体：都存进文件，令牌跟着变，「字体」那一行写现在的', async ({
+  page,
+}) => {
+  const { settings, fonts } = await openFonts(page);
   await expect.poll(() => rootToken(page, '--oa-text-base')).toBe('14px');
-  await rowOf(tab, 'uiFontSize').getByRole('button', { name: '大一号' }).click(WITHOUT_SCROLLING);
+  await rowOf(fonts, '界面字号').getByRole('button', { name: '大一号' }).click(WITHOUT_SCROLLING);
   await expect.poll(() => rootToken(page, '--oa-text-base')).toBe('15px');
-  await expect(rowOf(tab, 'uiFontSize')).toContainText('现在小字 11 / 13、正文 15、标题 17');
+  await expect(rowOf(fonts, '界面字号')).toContainText('现在小字 11 / 13、正文 15、标题 17');
 
-  const codeFont = tab.getByRole('combobox', { name: '代码字体' });
-  await settings.workbench.focusWithoutScrolling(codeFont);
-  await page.keyboard.press('ArrowDown');
-  await page.getByRole('option', { name: /^Menlo/ }).click(WITHOUT_SCROLLING);
+  await settings.openNext(/^代码字体/, '代码字体');
+  await settings
+    .layer('代码字体')
+    .getByRole('radio', { name: /^Menlo/ })
+    .click(WITHOUT_SCROLLING);
   await expect.poll(() => rootToken(page, '--oa-font-code')).toMatch(/^Menlo, Monaco/);
-
-  const uiFont = tab.getByRole('combobox', { name: '界面字体' });
-  await settings.workbench.focusWithoutScrolling(uiFont);
-  await page.keyboard.type("'Avenir Next', Inter;");
-  await expect(page.getByRole('option', { name: /^'Avenir Next', Inter/ })).toContainText(
-    '回车用这一串',
+  await expect(settings.layer('代码字体').getByRole('radio', { name: /^Menlo/ })).toHaveAttribute(
+    'aria-checked',
+    'true',
   );
+  await settings.crumb('字体').click(WITHOUT_SCROLLING);
+  await expect(fonts).toBeVisible();
+
+  await settings.openNext(/^界面字体/, '界面字体');
+  const custom = settings.layer('界面字体').getByRole('textbox', { name: '直接写字体名' });
+  await settings.workbench.fillWithoutScrolling(custom, "'Avenir Next', Inter;");
+  // 「用这一串」按钮在组件测试里点；这里走输入框里的 ↩
   await page.keyboard.press('Enter');
   await expect.poll(() => rootToken(page, '--oa-font-ui')).toMatch(/^'Avenir Next', Inter, /);
   expect(await readConfigFile(host, 'appearance')).toMatchObject({
@@ -118,28 +116,16 @@ test('界面字号加一号、选代码字体、敲一串界面字体：都存�
     codeFont: 'Menlo',
     uiFont: "'Avenir Next', Inter",
   });
-  await expect(rowOf(tab, 'codeFont')).toContainText('改过');
+  await settings.crumb('外观').click(WITHOUT_SCROLLING);
+  await expect(settings.layer('外观').getByRole('button', { name: /^字体/ })).toContainText(
+    "'Avenir Next' 15 · 内容 14 · Menlo 12",
+  );
 });
 
-test('在下拉框和缩略图上按方向键、Esc：归它们自己，设置页不拿去换焦点、不退出', async ({
+test('缩略图上按方向键归它自己；在「字体」那一层按 Esc 回到「外观」，焦点落回「字体」那一行', async ({
   page,
 }) => {
   const { settings, tab } = await openAppearance(page);
-  const codeFont = tab.getByRole('combobox', { name: '代码字体' });
-  await settings.workbench.focusWithoutScrolling(codeFont);
-  await page.keyboard.type('Fira');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowUp');
-  await expect(codeFont).toBeFocused();
-  await expect(page.getByRole('listbox', { name: '代码字体' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('listbox', { name: '代码字体' })).toHaveCount(0);
-  await expect(codeFont).toHaveValue('Fira');
-  await page.keyboard.press('Escape');
-  await expect(codeFont).toHaveValue('');
-  await expect(codeFont).toBeFocused();
-  await expect(settings.navItem('外观')).toHaveAttribute('aria-current', 'page');
-
   const dark = tab.getByRole('radio', { name: /^深色/ });
   await settings.workbench.focusWithoutScrolling(dark);
   // 两边都是停用的格，方向键没有别处可去
@@ -148,58 +134,46 @@ test('在下拉框和缩略图上按方向键、Esc：归它们自己，设置�
   await page.keyboard.press('ArrowLeft');
   await expect(dark).toBeFocused();
   await expect(dark).toHaveAttribute('aria-checked', 'true');
-});
 
-test('浅色下字体下拉框：弹层是浅色的菜单底，键盘高亮那一行是浅色的选中底和字', async ({ page }) => {
-  const { settings, tab } = await openAppearance(page);
-  await useLightTheme(page);
-  const codeFont = tab.getByRole('combobox', { name: '代码字体' });
-  await settings.workbench.focusWithoutScrolling(codeFont);
-  await page.keyboard.press('ArrowDown');
-  const list = page.getByRole('listbox', { name: '代码字体' });
-  await expect(list).toBeVisible();
-  const hot = list.locator('[data-hot="true"]');
-  await expect(hot).toHaveCount(1);
-  expect((await colorsOf(list)).background).toBe(await tokenColor(page, '--oa-menu'));
-  expect(await colorsOf(hot)).toEqual({
-    background: await tokenColor(page, '--oa-select'),
-    text: await tokenColor(page, '--oa-on-select'),
-  });
+  const fontsRow = tab.getByRole('button', { name: /^字体/ });
+  await settings.workbench.focusWithoutScrolling(fontsRow);
+  await page.keyboard.press('Enter');
+  await expect(settings.layer('字体')).toBeVisible();
+  await settings.settled();
+  await page.keyboard.press('Escape');
+  await expect(settings.layer('外观')).toBeVisible();
+  await expect(fontsRow).toBeFocused();
 });
 
 test('手改 appearance.json：页上跟着变；写错的顶上说出文件和第几行，那一项先用默认', async ({
   page,
 }) => {
-  const { tab } = await openAppearance(page);
-  await writeConfigFile(
-    host,
-    'appearance',
-    '{\n  "theme": "system",\n  "contentFontSize": 18\n}\n',
+  const { fonts } = await openFonts(page);
+  await writeConfigFile(host, 'appearance', '{\n  "contentFontSize": 18\n}\n');
+  await expect(fonts.getByRole('textbox', { name: '内容字号' })).toHaveValue(
+    '18',
+    FILE_CHANGE_WAIT,
   );
-  await expect(tab.getByRole('textbox', { name: '内容字号' })).toHaveValue('18', FILE_CHANGE_WAIT);
-  await expect(tab.getByRole('radio', { name: /^跟随系统/ })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
+  await expect(rowOf(fonts, '内容字号')).toHaveAttribute('data-changed', 'true');
 
   await writeConfigFile(host, 'appearance', '{\n  // 手改的\n  "uiFontSize": 30\n}\n');
-  await expect(tab.getByRole('alert').filter({ hasText: 'appearance.json' })).toContainText(
+  await expect(fonts.getByRole('alert').filter({ hasText: 'appearance.json' })).toContainText(
     '第 3 行的 uiFontSize 写得不对，当没写。',
     FILE_CHANGE_WAIT,
   );
-  await expect(rowOf(tab, 'uiFontSize')).toContainText('文件里写错了');
-  await expect(tab.getByRole('textbox', { name: '界面字号' })).toHaveValue('14');
+  await expect(rowOf(fonts, '界面字号')).toContainText('文件里写错了');
+  await expect(fonts.getByRole('textbox', { name: '界面字号' })).toHaveValue('14');
 });
 
-test('搜「内容字号」：右边写着现在的值；回车跳到外观页那一行', async ({ page }) => {
+test('搜「内容字号」：右边写着现在的值；回车跳到「外观 › 字体」那一行', async ({ page }) => {
   const { settings } = await openAppearance(page);
   await settings.openPage('通用');
   await settings.workbench.focusWithoutScrolling(settings.searchBox);
   await page.keyboard.type('内容字号');
-  const results = settings.results.getByRole('row').filter({ hasText: '内容字号' });
+  const results = settings.results.getByRole('button').filter({ hasText: '内容字号' });
   await expect(results).toContainText('外观 › 字体');
   await expect(results).toContainText('14px');
   await page.keyboard.press('Enter');
-  await expect(settings.navItem('外观')).toHaveAttribute('aria-current', 'page');
-  await expect(settings.layer('外观').getByRole('textbox', { name: '内容字号' })).toBeInViewport();
+  await expect(settings.navItem('字体')).toHaveAttribute('aria-current', 'page');
+  await expect(settings.layer('字体').getByRole('textbox', { name: '内容字号' })).toBeInViewport();
 });

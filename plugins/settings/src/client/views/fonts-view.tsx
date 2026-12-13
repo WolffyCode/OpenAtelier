@@ -52,7 +52,7 @@ export function fontStyleOf(item: FontNameItem, font: string): CSSProperties {
 }
 
 /** 字体那一行右边写的：默认写「系统默认」「默认」，自己选的写字体名。 */
-export function useFontLabel(): (item: FontNameItem, font: string) => string {
+function useFontLabel(): (item: FontNameItem, font: string) => string {
   const text = useText(messages);
   const defaults = { uiFont: text.uiFontDefault, codeFont: text.codeFontDefault };
   return (item, font) => (font === '' ? defaults[item] : font);

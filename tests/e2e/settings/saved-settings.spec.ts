@@ -48,8 +48,11 @@ test('打开时显示第一张画布：下次打开从它开始', async ({ page 
   await workbench.dispatchCanvasList('createCanvas', { name: '第二张', icon: 'code' });
   const { canvases } = await workbench.canvasList();
   await settings.openPage('通用');
-  await settings.choose('打开时显示', '第一张画布');
-  await expect(settings.optionButton('打开时显示')).toContainText('第一张画布');
+  await settings.segment('打开时显示', '第一张画布').click(WITHOUT_SCROLLING);
+  await expect(settings.segment('打开时显示', '第一张画布')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
   await connectHost(page, host);
   expect((await workbench.canvasList()).activeCanvasId).toBe(canvases[0]?.id);
 });

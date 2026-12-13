@@ -52,11 +52,6 @@ export const FONT_NAME_ITEMS = ['uiFont', 'codeFont'] as const satisfies readonl
 /** 填字体名的两项。 */
 export type FontNameItem = (typeof FONT_NAME_ITEMS)[number];
 
-/** 这一项填的是字体名（不是字号）。 */
-export function isFontNameItem(item: AppearanceItem): item is FontNameItem {
-  return FONT_NAME_ITEMS.some((each) => each === item);
-}
-
 /** 填字号的三项。 */
 export const FONT_SIZE_ITEMS = [
   'uiFontSize',

@@ -212,7 +212,7 @@ test('V14：搜得到插件清单里写的项，这时插件还没被叫醒；�
   await expect(settings.searchBox).toBeFocused();
   // 按关键词搜：清单里「夹具笔记字号」的关键词是「字体大小」
   await page.keyboard.type('字体大小');
-  const hit = settings.results.getByRole('row').filter({ hasText: '夹具笔记字号' });
+  const hit = settings.results.getByRole('button').filter({ hasText: '夹具笔记字号' });
   await expect(hit).toContainText(NOTES);
   await expect(settings.breadcrumb).toContainText('搜索「字体大小」');
   await expect(settings.navItem(NOTES)).toHaveAttribute('data-dimmed', 'false');
@@ -321,6 +321,6 @@ test.describe('插件起不来', () => {
     await settings.openPage('关于');
     await expect(settings.layer('关于').getByText('Apache-2.0')).toBeVisible();
     await settings.workbench.fillWithoutScrolling(settings.searchBox, '快捷键');
-    await expect(settings.results.getByRole('row').first()).toBeVisible();
+    await expect(settings.results.getByRole('button').first()).toBeVisible();
   });
 });

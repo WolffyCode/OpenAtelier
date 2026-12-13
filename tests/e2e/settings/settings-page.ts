@@ -125,9 +125,13 @@ export class SettingsUnderTest {
     await this.settled();
   }
 
-  /** 在露着的那一层里点一项往下一层，等名字是 `layerTitle` 的那层露出来（不给就跟点的那项同名）。 */
-  async openNext(item: string, layerTitle = item): Promise<void> {
-    await this.shownLayer.getByRole('button', { name: item, exact: true }).click(WITHOUT_SCROLLING);
+  /**
+   * 在露着的那一层里点一项往下一层，等名字是 `layerTitle` 的那层露出来（不给就跟点的那项同名）。往下一层的一行（需求 0287）
+   * 名字后面跟着说明和现在的值，用 `^名字` 的正则找。
+   */
+  async openNext(item: string | RegExp, layerTitle = String(item)): Promise<void> {
+    const name = typeof item === 'string' ? { name: item, exact: true } : { name: item };
+    await this.shownLayer.getByRole('button', name).click(WITHOUT_SCROLLING);
     await expect(this.layer(layerTitle)).toBeVisible();
     await this.settled();
   }
@@ -146,10 +150,17 @@ export class SettingsUnderTest {
     return this.layer('通用').getByRole('button', { name: title });
   }
 
-  /** 在「通用」的一行里选一个。 */
+  /** 在「通用」的一行下拉框里选一个。 */
   async choose(title: string, option: string): Promise<void> {
     await this.optionButton(title).click(WITHOUT_SCROLLING);
     await this.page.getByRole('menuitemcheckbox', { name: option }).click(WITHOUT_SCROLLING);
+  }
+
+  /** 「通用」里一行的分段按钮里的一段，按行名和那一段的字找（需求 0287）。 */
+  segment(title: string, option: string): Locator {
+    return this.layer('通用')
+      .getByRole('radiogroup', { name: title })
+      .getByRole('radio', { name: option });
   }
 
   /** 「快捷键」里一处的表上，一条的键那一格（点它展开改键，需求 0081）。 */

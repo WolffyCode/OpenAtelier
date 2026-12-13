@@ -82,9 +82,11 @@ test.describe('设置（需求 0048）', () => {
       '快捷键',
       '关于',
     ]);
+    // 「外观」前面那个空的是收起展开子页「字体」的「›」（需求 0287）
     await expect(settings.group('系统').getByRole('button')).toHaveText([
       '系统',
       '通用',
+      '',
       '外观',
       '快捷键',
       '关于',
@@ -102,7 +104,7 @@ test.describe('设置（需求 0048）', () => {
     await page.keyboard.press(MAC_KEYS.search);
     await expect(settings.searchBox).toBeFocused();
     await page.keyboard.type('⌘W');
-    await expect(settings.results.getByRole('row').filter({ hasText: '关页签' })).toContainText(
+    await expect(settings.results.getByRole('button').filter({ hasText: '关页签' })).toContainText(
       '快捷键 › 外壳',
     );
     await page.keyboard.press('Enter');
