@@ -1,4 +1,4 @@
-import { formatMessage } from '@openatelier/sdk';
+import { diagnosticsOf, formatMessage } from '@openatelier/sdk';
 import {
   Button,
   confirmationLines,
@@ -13,7 +13,6 @@ import { useShellService } from '../shell-service.ts';
 import { useSafeModeActions, type SafeModeActions } from './safe-mode-actions.ts';
 import { useSafeModeMarket } from './safe-mode-market.ts';
 import { safeModeMessages } from './safe-mode-messages.ts';
-import { diagnosticsOf } from './safe-mode-model.ts';
 import { SafeModePlugins } from './safe-mode-plugins.tsx';
 import { SafeModeSoftware } from './safe-mode-software.tsx';
 import { isCoveringReason, useSafeModeStore, type SafeModeReason } from './safe-mode-store.ts';
@@ -185,7 +184,7 @@ function SafeModePage(props: { readonly reason: SafeModeReason }): ReactNode {
       <Footer
         reason={reason}
         changedCount={changedIds.size}
-        diagnostics={() => diagnosticsOf({ reason, list: market.view.list })}
+        diagnostics={() => diagnosticsOf(market.view.list, [`safe-mode: ${reason}`])}
       />
     </div>
   );
