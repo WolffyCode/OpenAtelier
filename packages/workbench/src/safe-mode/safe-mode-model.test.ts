@@ -19,11 +19,10 @@ const LATEST = testLatestPlugin();
 const CANVAS = testMarketPlugin({
   id: 'openatelier.canvas',
   kind: 'system',
+  role: 'canvas',
   bundledVersion: '0.1.0-beta',
 });
 const SERVICE = testMarketPlugin({ id: 'openatelier.demo-service', kind: 'system' });
-// 本机 host 版本组里担着角色的
-const ROLE_PLUGINS: ReadonlySet<string> = new Set(['openatelier.canvas']);
 const CARD = testMarketPlugin({
   id: 'openatelier.demo-card',
   previousVersion: '0.1.0-beta',
@@ -34,9 +33,9 @@ const MISSING = testAvailablePlugin({ id: 'openatelier.sidebar', kind: 'system',
 const FORMER = testAvailablePlugin({ id: 'tester.old', kind: 'personal', latest: null });
 
 describe('安全模式页的插件表（需求 0267）', () => {
-  test('分四段：版本组里担着角色的系统插件、别的系统插件、官方、个人；没装的不进表', () => {
+  test('分四段：担着角色的系统插件、别的系统插件、官方、个人；没装的不进表', () => {
     const list = testPluginList({ plugins: [GREETER, CARD, SERVICE, CANVAS, MISSING, FORMER] });
-    const table = pluginTableOf(list, ROLE_PLUGINS);
+    const table = pluginTableOf(list);
     expect(
       [...table.entries()].map(([section, plugins]) => [section, plugins.map(({ id }) => id)]),
     ).toEqual([
@@ -45,8 +44,12 @@ describe('安全模式页的插件表（需求 0267）', () => {
       ['official', ['openatelier.demo-card']],
       ['personal', ['tester.greeter']],
     ]);
-    expect(sectionOf(MISSING, ROLE_PLUGINS)).toBeUndefined();
-    expect(sectionOf(CANVAS, new Set())).toBe('core-system');
+    expect(sectionOf(MISSING)).toBeUndefined();
+  });
+
+  test('刚装上、还没重新载入进版本组的界面系统插件按 role 归界面框架那段（0289 发现）', () => {
+    const fresh = testMarketPlugin({ id: 'openatelier.sidebar', kind: 'system', role: 'sidebar' });
+    expect(sectionOf(fresh)).toBe('ui-system');
   });
 
   test('状态：安全模式下没启动、你停的、起不来停的、对不上的、别的都是运行中', () => {

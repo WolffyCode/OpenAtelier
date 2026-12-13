@@ -212,3 +212,59 @@ describe('卡底右边那一格只放一样，按定稿的顺序取（需求 025
     expect(hasProblem(testAvailablePlugin({ state: 'damaged' }))).toBe(false);
   });
 });
+
+// 系统插件起不来、换回了 `now` 那一份
+const fallenBack = (now: string) =>
+  testMarketPlugin({ kind: 'system', fallback: { bad: '0.2.0-beta', now, problem: PROBLEM } });
+
+describe('卡片画廊要的（需求 0271）', () => {
+  test('底板：系统插件 system，别的取第一个市场分类，没写、认不出的当工具；层：担角色的界面框架、别的协议和引擎', () => {
+    const canvas = testMarketPlugin({ kind: 'system', role: 'canvas', categories: ['cards'] });
+    const engine = testMarketPlugin({ kind: 'system', categories: [] });
+    expect(installedCardOf(canvas)).toMatchObject({ plate: 'system', layer: 'ui' });
+    expect(installedCardOf(engine)).toMatchObject({ plate: 'system', layer: 'core' });
+    expect(installedCardOf(testMarketPlugin({ categories: ['chat', 'files'] }))).toMatchObject({
+      plate: 'chat',
+      layer: undefined,
+    });
+    expect(installedCardOf(testMarketPlugin({ categories: [] })).plate).toBe('tools');
+    expect(installedCardOf(testMarketPlugin({ categories: ['weather'] })).plate).toBe('tools');
+  });
+
+  test('「安装 ▾」：没装、要装、软件自带它的才给装回的那一版；装着的、软件没带的不给', () => {
+    const former = testAvailablePlugin({ latest: LATEST, bundledVersion: '0.1.0-beta' });
+    expect(marketCardOf(former).bundledOffer).toBe('0.1.0-beta');
+    expect(marketCardIn(former, OFFLINE)).toMatchObject({
+      bundledOffer: '0.1.0-beta',
+      isActionEnabled: false,
+    });
+    expect(marketCardOf(testAvailablePlugin({ latest: LATEST })).bundledOffer).toBeUndefined();
+    const installed = testMarketPlugin({ bundledVersion: '0.1.0-beta' });
+    expect(marketCardOf(installed).bundledOffer).toBeUndefined();
+  });
+
+  test('「安装 ▾」只在要装的那一格给：能装、要先更新软件的给；正在装的不给（0271 一审 S2）', () => {
+    const blocked = testLatestPlugin({ isInstallable: false, minApp: '9.0.0' });
+    const needsApp = testAvailablePlugin({ latest: blocked, bundledVersion: '0.1.0-beta' });
+    expect(marketCardOf(needsApp)).toMatchObject({
+      action: { kind: 'needs-app' },
+      bundledOffer: '0.1.0-beta',
+    });
+    const installing = testAvailablePlugin({
+      latest: LATEST,
+      bundledVersion: '0.1.0-beta',
+      operation: { id: 'op', kind: 'downloading', progress: 0.5 },
+    });
+    expect(marketCardOf(installing)).toMatchObject({
+      action: { kind: 'progress' },
+      bundledOffer: undefined,
+    });
+  });
+
+  test('起不来换回了哪一份，状态就写哪一份：上一个、软件自带的、没得换', () => {
+    expect(installedCardOf(fallenBack('previous')).status).toBe('fallback');
+    expect(installedCardOf(fallenBack('bundled')).status).toBe('fallback-bundled');
+    expect(installedCardOf(fallenBack('none')).status).toBe('fallback-none');
+    expect(installedCardOf(fallenBack('from-the-future')).status).toBe('fallback');
+  });
+});

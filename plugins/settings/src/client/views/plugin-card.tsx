@@ -4,21 +4,41 @@ import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import type { PluginCardView } from '../models/plugin-cards.ts';
 import type { DisableImpact } from '../models/plugin-detail.ts';
 import type { ListedCard } from '../models/plugin-pages.ts';
+import { MenuButton } from './menu-button.tsx';
 import { usePluginText } from './plugin-text.ts';
 import styles from './plugins-view.module.css';
 
 const FALLBACK_ICON = 'puzzle';
-const CARD_ICON_SIZE = 22;
+const ICON_SIZES = { card: 22, large: 28 } as const;
+const INSTALL_LATEST = 'install-latest';
+const RESTORE_BUNDLED = 'restore-bundled';
 const PLAIN_BUTTON = 'button';
 const ROLE_BUTTON = 'button';
 const OPEN_KEYS: ReadonlySet<string> = new Set(['Enter', ' ']);
 
-/** 一个插件的图标：清单里写的；没写、或者图标表里没有，用拼图。 */
-export function PluginIcon(props: { readonly icon: string | undefined }): ReactNode {
-  const name = props.icon !== undefined && hasIcon(props.icon) ? props.icon : FALLBACK_ICON;
+/** 插件清单写的图标名；没写、或者图标表里没有，用拼图。 */
+export function iconOf(icon: string | undefined): string {
+  return icon !== undefined && hasIcon(icon) ? icon : FALLBACK_ICON;
+}
+
+/**
+ * 一个插件的图标，放在按分类上色的底板上（需求 0271，设置稿第 4.4.4 节）：清单里写的；没写、或者图标表里没有，用拼图。
+ * `plate` 见 {@link PluginCardView.plate}；`size` 卡上 40、详情头上 52。
+ */
+export function PluginIcon(props: {
+  readonly icon: string | undefined;
+  readonly plate: string;
+  readonly size?: keyof typeof ICON_SIZES;
+}): ReactNode {
+  const name = iconOf(props.icon);
+  const size = props.size ?? 'card';
   return (
-    <span className={styles.cardIcon}>
-      <Icon name={name} size={CARD_ICON_SIZE} />
+    <span
+      className={joinClassNames(styles.cardIcon, styles.plated)}
+      data-plate={props.plate}
+      data-size={size}
+    >
+      <Icon name={name} size={ICON_SIZES[size]} />
     </span>
   );
 }
@@ -39,12 +59,62 @@ function stopping(handler: () => void): (event: MouseEvent) => void {
   };
 }
 
+// 「安装 ▾」：没装、软件自带它的，「装最新的」（要下载，连不上时灰着）和「装回软件自带的 x」（不用下载）
+function InstallMenu(props: {
+  readonly card: PluginCardView;
+  readonly bundled: string;
+  readonly onAction: () => void;
+  readonly onRestoreBundled: () => void;
+}): ReactNode {
+  const { card, bundled, onAction, onRestoreBundled } = props;
+  const text = usePluginText();
+  const name = text.display(card.name);
+  const latest = card.action.kind === 'install' ? card.action.version : undefined;
+  const entries = [
+    {
+      kind: 'item',
+      id: INSTALL_LATEST,
+      label: formatMessage(text.texts.installLatest, { version: latest ?? '' }),
+      hint: latest === undefined ? text.action(card.action) : text.texts.installLatestHint,
+      isDisabled: latest === undefined || !card.isActionEnabled,
+    },
+    {
+      kind: 'item',
+      id: RESTORE_BUNDLED,
+      label: formatMessage(text.texts.restoreBundled, { version: bundled }),
+      hint: text.texts.restoreBundledHint,
+    },
+  ] as const;
+  return (
+    <MenuButton
+      label={formatMessage(text.texts.installMenu, { name })}
+      menuLabel={formatMessage(text.texts.installMenu, { name })}
+      className={styles.primary}
+      entries={entries}
+      onChoose={(id) => (id === RESTORE_BUNDLED ? onRestoreBundled() : onAction())}
+    >
+      {text.texts.actionInstallMenu}
+    </MenuButton>
+  );
+}
+
 function ActionCell(props: {
   readonly card: PluginCardView;
   readonly onAction: () => void;
+  readonly onRestoreBundled: () => void;
 }): ReactNode {
   const { card, onAction } = props;
   const text = usePluginText();
+  if (card.bundledOffer !== undefined) {
+    return (
+      <InstallMenu
+        card={card}
+        bundled={card.bundledOffer}
+        onAction={onAction}
+        onRestoreBundled={props.onRestoreBundled}
+      />
+    );
+  }
   const { action } = card;
   if (card.actionMode === 'switch') {
     return (
@@ -106,17 +176,18 @@ export function DisableImpactBlock(props: {
   );
 }
 
-/** 卡上能点的几样：进详情、主操作、「不再显示」、停用前那一块的「停用」「取消」。 */
+/** 卡上能点的几样：进详情、主操作、「安装 ▾」里装回自带的、「不再显示」、停用前那一块的「停用」「取消」。 */
 export interface PluginCardHandlers {
   readonly onOpen: () => void;
   readonly onAction: () => void;
+  readonly onRestoreBundled: () => void;
   readonly onDismiss: () => void;
   readonly onConfirmDisable: () => void;
   readonly onCancelDisable: () => void;
 }
 
-// 卡底一行：版本（有新版本加箭头）、状态、主操作、以前装过的「不再显示」
-function CardFoot(props: {
+/** 卡底一行：版本（有新版本加箭头）、状态、主操作、以前装过的「不再显示」；「要处理」的大卡也用它。 */
+export function CardFoot(props: {
   readonly card: ListedCard;
   readonly handlers: PluginCardHandlers;
 }): ReactNode {
@@ -136,7 +207,11 @@ function CardFoot(props: {
         </span>
       )}
       <span className={styles.spacer} />
-      <ActionCell card={card} onAction={handlers.onAction} />
+      <ActionCell
+        card={card}
+        onAction={handlers.onAction}
+        onRestoreBundled={handlers.onRestoreBundled}
+      />
       {card.canDismiss ? (
         <button
           type={PLAIN_BUTTON}
@@ -172,11 +247,12 @@ export function PluginCard(props: {
       aria-label={name}
       aria-current={props.isCurrent}
       data-plugin-id={card.id}
-      className={joinClassNames(styles.card, TONE_CLASSES[card.tone])}
+      data-plate={card.plate}
+      className={joinClassNames(styles.card, styles.plated, TONE_CLASSES[card.tone])}
       onClick={handlers.onOpen}
       onKeyDown={handleKey}
     >
-      <PluginIcon icon={card.icon} />
+      <PluginIcon icon={card.icon} plate={card.plate} />
       <span className={styles.cardName}>{name}</span>
       <span className={styles.cardSource}>{text.source(card)}</span>
       {card.description === undefined ? null : (

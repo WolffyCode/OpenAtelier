@@ -34,6 +34,8 @@ import {
 } from './plugin-pages.ts';
 import {
   confirmedTargetsOf,
+  RETRY_ACTIONS,
+  STEP_FLOWS,
   stepCardOf,
   type StepFlow,
   type StepRetry,
@@ -165,15 +167,26 @@ const OPEN = { visibility: 'internal', risk: 'read' } as const;
 const emptyInput = z.object({});
 const idInput = z.object({ id: z.string() });
 
-// 装、更新、退回：发出去，回来的操作 id 往下开步骤卡（记着发的是什么，没做成能重试）
+// 每种操作的步骤卡走哪一种流程、发 host 的哪个方法
+const FLOW_ACTIONS = {
+  install: { flow: 'market', method: 'install' },
+  update: { flow: 'market', method: 'update' },
+  reinstall: { flow: 'market', method: 'reinstall' },
+  rollback: { flow: 'rollback', method: 'rollback' },
+  'restore-bundled': { flow: 'restore', method: 'restoreBundled' },
+} as const satisfies Readonly<
+  Record<StepRetry['action'], { readonly flow: StepFlow; readonly method: PluginMarketMethod }>
+>;
+
+// 装、更新、退回、装回自带的：发出去，回来的操作 id 往下开步骤卡（记着发的是什么，没做成能重试）
 function startFlow(
   { ctx, pluginMarket }: MarketAccess,
   self: FailureSelf,
   retry: StepRetry,
 ): Promise<void> {
-  const flow: StepFlow = retry.action === 'rollback' ? 'rollback' : 'market';
+  const { flow, method } = FLOW_ACTIONS[retry.action];
   return sendInGesture(ctx, self, {
-    action: retry.action,
+    action: method,
     send: async () => sendFlow(pluginMarket, retry),
     onDone: async ({ operationId }) => {
       await ctx.open.request(stepCardStep(flow, retry, operationId));
@@ -182,7 +195,7 @@ function startFlow(
 }
 
 /**
- * 发一次装、更新、重新装一次、退回，回操作 id。「插件」页签自己和从别处装（画布上的占位）都走它。
+ * 发一次装、更新、重新装一次、退回、装回软件自带的，回操作 id。「插件」页签自己和从别处装（画布上的占位）都走它。
  * @throws {@link RemoteError}：见 {@link callHost}
  */
 export function sendFlow(
@@ -190,10 +203,11 @@ export function sendFlow(
   retry: StepRetry,
 ): Promise<{ readonly operationId: string }> {
   const ids = [...retry.ids];
-  if (retry.action === 'rollback' || retry.action === 'reinstall') {
-    return callHost(pluginMarket, retry.action, { id: ids[0] ?? '' });
+  const { method } = FLOW_ACTIONS[retry.action];
+  if (method === 'rollback' || method === 'reinstall') {
+    return callHost(pluginMarket, method, { id: ids[0] ?? '' });
   }
-  return callHost(pluginMarket, retry.action, { ids });
+  return callHost(pluginMarket, method, { ids });
 }
 
 /** 启用、停用这个插件。 */
@@ -329,6 +343,13 @@ const LIST_COMMANDS = {
     output: z.void(),
     describe: '市场里不再显示这个以前装过的个人插件',
     ...OPEN,
+  },
+  restoreBundled: {
+    input: idInput,
+    output: z.void(),
+    describe: '「安装 ▾」里的「装回软件自带的」：不用下载，往下开步骤卡',
+    ...GESTURE,
+    risk: 'privileged',
   },
   openDetail: { input: idInput, output: z.void(), describe: '往下开这个插件的详情', ...OPEN },
   openImport: {
@@ -517,6 +538,8 @@ function listCommandsOf({ ctx, pluginMarket }: MarketAccess) {
         action: 'dismissUninstalled',
         send: async () => callHost(pluginMarket, 'dismissUninstalled', { id }),
       }),
+    restoreBundled: ({ id }: { id: string }, self: ListSelf) =>
+      startFlow({ ctx, pluginMarket }, self, { action: 'restore-bundled', ids: [id] }),
     openDetail: ({ id }: { id: string }) => openStep(ctx, pluginDetailStep(id)),
     openImport: () => openImportStep({ ctx, pluginMarket }),
   };
@@ -610,6 +633,13 @@ const DETAIL_COMMANDS = {
     input: emptyInput,
     output: z.void(),
     describe: '回到上一个版本，往下开步骤卡',
+    ...GESTURE,
+    risk: 'privileged',
+  },
+  restoreBundled: {
+    input: emptyInput,
+    output: z.void(),
+    describe: '装回软件自带的那一版（不用下载），往下开步骤卡',
     ...GESTURE,
     risk: 'privileged',
   },
@@ -798,6 +828,8 @@ function detailCommandsOf({ ctx, pluginMarket }: MarketAccess, id: string) {
       startFlow({ ctx, pluginMarket }, self, { action: 'reinstall', ids: [id] }),
     rollback: (_input: unknown, self: DetailSelf) =>
       startFlow({ ctx, pluginMarket }, self, { action: 'rollback', ids: [id] }),
+    restoreBundled: (_input: unknown, self: DetailSelf) =>
+      startFlow({ ctx, pluginMarket }, self, { action: 'restore-bundled', ids: [id] }),
     setEnabled: ({ isEnabled }: { isEnabled: boolean }, self: DetailSelf) =>
       setDetailEnabled({ ctx, pluginMarket }, self, isEnabled),
     confirmDisable: (_input: unknown, self: DetailSelf) => {
@@ -886,11 +918,11 @@ export interface PluginStepState {
 }
 
 const stepParams = z.object({
-  flow: z.enum(['market', 'import', 'rollback', 'uninstall']),
+  flow: z.enum(STEP_FLOWS),
   operationId: z.string().nullable(),
   retry: z
     .object({
-      action: z.enum(['install', 'update', 'reinstall', 'rollback']),
+      action: z.enum(RETRY_ACTIONS),
       ids: z.array(z.string()),
     })
     .nullable(),
@@ -1027,7 +1059,7 @@ function retryStep({ ctx, pluginMarket }: MarketAccess, self: StepSelf): Promise
     return Promise.resolve();
   }
   return sendInGesture(ctx, self, {
-    action: retry.action,
+    action: FLOW_ACTIONS[retry.action].method,
     send: async () => sendFlow(pluginMarket, retry),
     onDone: ({ operationId }) => {
       const { tracking } = self.getState();

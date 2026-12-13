@@ -6,8 +6,14 @@ import { confirmStepOf, type ConfirmStepView } from './plugin-confirm.ts';
  * 列表的 `operation`、确认卡、带这个操作 id 的提示（0257 出入第 3 条）、列表里插件的版本算出来。纯函数。
  */
 
-/** 哪一种操作：市场装和更新「下载 · 核对 · 确认 · 装上 · 生效」，导入「选包 · 核对 · 确认 · 导入 · 生效」，退回、卸载「确认 · 换上 · 生效」。 */
-export type StepFlow = 'market' | 'import' | 'rollback' | 'uninstall';
+/**
+ * 哪一种操作：市场装和更新「下载 · 核对 · 确认 · 装上 · 生效」，导入「选包 · 核对 · 确认 · 导入 · 生效」，退回、装回软件自带的
+ * （需求 0271）、卸载「确认 · 换上 · 生效」。
+ */
+export const STEP_FLOWS = ['market', 'import', 'rollback', 'restore', 'uninstall'] as const;
+
+/** 一种操作，见 {@link STEP_FLOWS}。 */
+export type StepFlow = (typeof STEP_FLOWS)[number];
 
 /** 步骤卡上的一步。 */
 type StepName = 'pick' | 'download' | 'verify' | 'confirm' | 'swap' | 'done';
@@ -16,6 +22,7 @@ const FLOW_STEPS: Readonly<Record<StepFlow, readonly StepName[]>> = {
   market: ['download', 'verify', 'confirm', 'swap', 'done'],
   import: ['pick', 'verify', 'confirm', 'swap', 'done'],
   rollback: ['confirm', 'swap', 'done'],
+  restore: ['confirm', 'swap', 'done'],
   uninstall: ['confirm', 'swap', 'done'],
 };
 
@@ -28,9 +35,18 @@ export interface ConfirmedTarget {
   readonly isAsked: boolean;
 }
 
-/** 没做成时「重试」再发一次的：装、更新、退回哪几个（导入的没有，换一个文件重来）。 */
+/** 「重试」能再发的操作：装、更新、重新装一次、退回、装回软件自带的（需求 0271）。 */
+export const RETRY_ACTIONS = [
+  'install',
+  'update',
+  'reinstall',
+  'rollback',
+  'restore-bundled',
+] as const;
+
+/** 没做成时「重试」再发一次的：哪种操作、哪几个（导入的没有，换一个文件重来）。 */
 export interface StepRetry {
-  readonly action: 'install' | 'update' | 'reinstall' | 'rollback';
+  readonly action: (typeof RETRY_ACTIONS)[number];
   readonly ids: readonly string[];
 }
 
@@ -238,6 +254,7 @@ const SWAP_LABELS: Readonly<Record<StepFlow, string>> = {
   market: 'swap',
   import: 'swap-import',
   rollback: 'swap-rollback',
+  restore: 'swap-rollback',
   uninstall: 'swap-rollback',
 };
 

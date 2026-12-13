@@ -72,7 +72,7 @@ describe('安全模式页的状态（需求 0267）', () => {
     expect(store.getState().reason).toBeNull();
   });
 
-  test('缺的系统插件：必需的角色减去担着的；担着角色的插件归界面框架那段', () => {
+  test('缺的系统插件：必需的角色减去担着的', () => {
     const store = createSafeModeStore();
     store.getState().noteLocalHost({
       isSafeMode: false,
@@ -82,7 +82,6 @@ describe('安全模式页的状态（需求 0267）', () => {
       },
     });
     expect(store.getState().missingRoles).toEqual(['settings']);
-    expect([...store.getState().rolePluginIds]).toEqual(['openatelier.test-canvas']);
     store.getState().noteLocalHost({ isSafeMode: false, uiGroup: null });
     expect(store.getState().missingRoles).toEqual([]);
   });

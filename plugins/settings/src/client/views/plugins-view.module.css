@@ -1,4 +1,9 @@
-/* 「插件」页签（需求 0257）：顶上一条、提示、筛选、卡片网格、详情、步骤卡、日志。只做深色，颜色都走外观令牌 */
+/* 「界面插件」页签（需求 0257，0271 换成卡片画廊）：顶上一条、提示、筛选、卡片网格、详情、步骤卡、日志。只做深色，颜色都走外观
+   令牌。字号只有四级（设置稿第 4.4.4 节「层次的规矩」）：组标题 xl、大卡名字 lg、卡名 base、别的 sm / xs */
+.page {
+  min-width: 0;
+  padding-bottom: 18px;
+}
 .top {
   position: sticky;
   top: 0;
@@ -135,14 +140,154 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
-  margin: 0 0 10px;
-  font-size: var(--oa-text-lg);
+  margin: 6px 0 14px;
+  font-size: var(--oa-text-xl);
   font-weight: 650;
 }
 .groupCount {
   color: var(--oa-fg-muted);
   font-size: var(--oa-text-sm);
   font-weight: 400;
+}
+.info {
+  display: inline-flex;
+  align-self: center;
+  color: var(--oa-fg-xmuted);
+  cursor: help;
+}
+.info:hover {
+  color: var(--oa-fg-muted);
+}
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-text-xs);
+}
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--oa-link);
+  font-size: var(--oa-text-sm);
+  font-weight: 400;
+  cursor: pointer;
+}
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--oa-wash-1);
+}
+.chip {
+  padding: 3px 10px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chip:hover {
+  color: var(--oa-fg);
+}
+.chip[aria-checked='true'] {
+  background: var(--oa-wash-3);
+  color: var(--oa-fg);
+}
+/* 底板按分类上色（plate-* 令牌，需求 0271）：卡、图标、「要处理」的大卡都挂它，左上角的淡光、图标底板、大卡的底都用 --plate */
+.plated {
+  --plate: var(--oa-plate-tools);
+}
+.plated[data-plate='chat'] {
+  --plate: var(--oa-plate-chat);
+}
+.plated[data-plate='files'] {
+  --plate: var(--oa-plate-files);
+}
+.plated[data-plate='lang'] {
+  --plate: var(--oa-plate-lang);
+}
+.plated[data-plate='dev'] {
+  --plate: var(--oa-plate-dev);
+}
+.plated[data-plate='cards'] {
+  --plate: var(--oa-plate-cards);
+}
+.plated[data-plate='theme'] {
+  --plate: var(--oa-plate-theme);
+}
+.plated[data-plate='system'] {
+  --plate: var(--oa-plate-system);
+}
+/* 「要处理」一排大卡：上半插件颜色的底和大图标，下半名字、一句话、卡底（照市场「精选」的样子，设置稿第 4.4.3、4.4.4 节） */
+.features {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - 32px) / 3)), 1fr));
+  gap: 16px;
+}
+.feature {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--oa-card-border);
+  border-radius: 18px;
+  background: var(--oa-wash-1);
+  cursor: pointer;
+  transition:
+    transform 0.2s var(--oa-ease),
+    border-color 0.2s var(--oa-ease),
+    box-shadow 0.2s var(--oa-ease);
+}
+.feature:hover {
+  transform: translateY(-3px);
+  border-color: var(--oa-wash-4);
+  box-shadow: var(--oa-shadow-float);
+}
+.feature[data-tone='problem'] {
+  --plate: var(--oa-danger);
+  border-color: color-mix(in srgb, var(--oa-danger) 35%, transparent);
+}
+.featureArt {
+  display: grid;
+  place-items: center;
+  height: 88px;
+  color: var(--oa-on-tile);
+  background:
+    radial-gradient(
+      80% 120% at 20% 0%,
+      color-mix(in srgb, var(--plate) 70%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--plate) 55%, var(--oa-chrome)),
+      var(--oa-chrome)
+    );
+}
+.featureBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+}
+.featureName {
+  font-size: var(--oa-text-lg);
+  font-weight: 650;
+}
+.featureLine {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
 }
 /* 每行 3 张，放不下自动换成 2 张、1 张（主人定，设置定稿第 4.4.4 节） */
 .grid {
@@ -153,29 +298,38 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
-  padding: 16px;
+  padding: 16px 16px 12px;
   border: 1px solid var(--oa-card-border);
   border-radius: 16px;
-  background: var(--oa-wash-1);
+  background:
+    radial-gradient(
+      120% 80% at 0% 0%,
+      color-mix(in srgb, var(--plate) 10%, transparent),
+      transparent 60%
+    ),
+    var(--oa-wash-1);
   cursor: pointer;
   transition:
     transform 0.18s var(--oa-ease),
-    border-color 0.18s var(--oa-ease);
+    border-color 0.18s var(--oa-ease),
+    box-shadow 0.18s var(--oa-ease);
 }
 .card:hover {
   transform: translateY(-2px);
   border-color: var(--oa-wash-4);
+  box-shadow: var(--oa-shadow-float);
 }
 .card[aria-current='true'] {
   border-color: var(--oa-ring);
 }
 .cardUpdate {
-  border-color: var(--oa-info);
+  border-color: color-mix(in srgb, var(--oa-info) 45%, transparent);
 }
 .cardProblem {
-  border-color: var(--oa-danger);
+  border-color: color-mix(in srgb, var(--oa-danger) 45%, transparent);
+  background: var(--oa-danger-soft);
 }
 .cardDimmed .cardIcon,
 .cardDimmed .cardName {
@@ -183,20 +337,42 @@
 }
 .cardPlaceholder {
   border-style: dashed;
+  background: none;
 }
 .cardIcon {
   display: grid;
+  flex: none;
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: 10px;
-  background: var(--oa-wash-3);
-  color: var(--oa-icon);
+  margin-bottom: 8px;
+  border-radius: 11px;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--plate) 55%, var(--oa-chrome)),
+    color-mix(in srgb, var(--plate) 22%, var(--oa-chrome))
+  );
+  box-shadow:
+    inset 0 1px 0 var(--oa-wash-4),
+    0 4px 14px color-mix(in srgb, var(--plate) 22%, transparent);
+  color: var(--oa-on-tile);
+}
+.cardIcon[data-size='large'] {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 0;
+  border-radius: 13px;
+}
+.cardPlaceholder .cardIcon {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--oa-wash-3);
+  color: var(--oa-fg-xmuted);
 }
 .cardName {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: var(--oa-text-base);
   font-weight: 600;
 }
 .cardSource {
@@ -208,6 +384,8 @@
   overflow: hidden;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  min-height: 2.6em;
+  margin-top: 4px;
   color: var(--oa-fg-muted);
   font-size: var(--oa-text-sm);
 }
@@ -215,11 +393,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 6px 8px;
+  min-height: 30px;
   margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--oa-card-border);
-  font-size: var(--oa-text-sm);
+  padding-top: 10px;
+  border-top: 1px solid var(--oa-wash-2);
+  font-size: var(--oa-text-xs);
 }
 .version {
   color: var(--oa-fg-muted);
@@ -287,8 +466,36 @@
 }
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+/* 名字后面的类别标签：系统插件描边、官方偏蓝、个人中性灰（设置稿第 4.4.1 节） */
+.kindTag {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--oa-wash-2);
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-xs);
+  font-weight: 400;
+  vertical-align: middle;
+}
+.kindTag[data-kind='system'] {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--oa-wash-4);
+}
+.kindTag[data-kind='official'] {
+  background: var(--oa-info-soft);
+  color: var(--oa-info);
+}
+.sectionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  font-size: var(--oa-text-sm);
 }
 .headText {
   display: flex;
@@ -329,28 +536,118 @@
 .warning {
   color: var(--oa-warning);
 }
+/* 步骤卡（设置稿第 4.4.7 节，需求 0271）：在这一层里居中、最宽 660；中间长了只滚中间，底下一排钉在卡的下边 */
+.stepStage {
+  display: flex;
+  justify-content: center;
+  height: 100%;
+  min-height: 0;
+  padding: 18px;
+}
+.stepCard {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 660px;
+  max-height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--oa-card-border);
+  border-radius: 16px;
+  background: var(--oa-wash-1);
+  overflow-wrap: anywhere;
+}
+.stepHead {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 14px;
+}
+.stepBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 20px 18px;
+}
+.stepBody > * {
+  min-width: 0;
+}
+/* 一排圆圈：每一步一个圈，前一段连线画在圈的左边；做完的那几段变绿 */
 .steps {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--oa-text-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .step {
-  display: inline-flex;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
   color: var(--oa-fg-xmuted);
+  font-size: var(--oa-text-xs);
+  text-align: center;
+}
+.step + .step::before {
+  position: absolute;
+  top: 11px;
+  right: calc(50% + 16px);
+  left: calc(-50% + 16px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--oa-wash-3);
+  content: '';
+}
+.step[data-state='done']::before,
+.step[data-state='current']::before,
+.step[data-state='failed']::before {
+  background: var(--oa-success);
+}
+.stepMark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--oa-wash-4);
+  font-weight: 600;
 }
 .step[data-state='done'] {
   color: var(--oa-success);
 }
+.step[data-state='done'] .stepMark {
+  background: var(--oa-success);
+  box-shadow: none;
+  color: var(--oa-on-tile);
+}
 .step[data-state='current'] {
-  color: var(--oa-accent-bright);
+  color: var(--oa-fg);
   font-weight: 600;
+}
+.step[data-state='current'] .stepMark {
+  background: var(--oa-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--oa-accent) 30%, transparent);
+  color: var(--oa-on-accent);
 }
 .step[data-state='failed'] {
   color: var(--oa-danger);
+}
+.step[data-state='failed'] .stepMark {
+  background: var(--oa-danger-strong);
+  box-shadow: none;
+  color: var(--oa-on-accent);
+}
+.stepName {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .progress {
   height: 4px;
@@ -362,20 +659,17 @@
   height: 100%;
   background: var(--oa-accent);
 }
-/* 步骤卡底下一排固定在卡的下边：内容长了只滚中间，它不动（定稿第 4.4.7 节） */
+/* 步骤卡底下一排：在卡的下边，内容长了只滚中间，它不动（定稿第 4.4.7 节） */
 .footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: 8px;
-  margin: 0 -18px -18px;
-  padding: 10px 18px;
-  background: var(--oa-island);
-  border-top: 1px solid var(--oa-card-border);
+  padding: 12px 20px;
+  border-top: 1px solid var(--oa-wash-2);
+  background: var(--oa-wash-1);
 }
 .impact {
   display: flex;

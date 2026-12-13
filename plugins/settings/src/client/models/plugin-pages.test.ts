@@ -97,7 +97,7 @@ describe('已安装（需求 0257，设置定稿第 4.4.3 节）', () => {
 
   test('「要处理」：有问题的在前、有新版本的在后；搜了、筛了不出', () => {
     const page = installedPageOf(LIST, DEFAULT_INSTALLED_FILTERS, OPTIONS);
-    expect(idsOf(page.attention)).toEqual([BROKEN.id, CARD.id]);
+    expect(idsOf(page.attention.map(({ card }) => card))).toEqual([BROKEN.id, CARD.id]);
     expect(page.attentionCount).toBe(2);
     const searched = installedPageOf(
       LIST,
@@ -268,4 +268,74 @@ test('列表卡：顶上「全部更新（n）」数能更新的、0 个不出�
   expect(onlyBlocked.notices).toMatchObject([
     { code: 'updates-available', params: { count: 1 }, actions: [] },
   ]);
+});
+
+describe('状态小段的个数、「要处理」那一句（需求 0271）', () => {
+  test('已停用、有新版本、有问题按装着的数，不看筛选；「看全部」有有问题的筛有问题', () => {
+    const page = installedPageOf(LIST, { ...DEFAULT_INSTALLED_FILTERS, query: '演示' }, OPTIONS);
+    expect(page.statusCounts).toEqual({ disabled: 1, updates: 1, problems: 1 });
+    const unfiltered = installedPageOf(LIST, DEFAULT_INSTALLED_FILTERS, OPTIONS);
+    expect(unfiltered.attentionFilter).toBe('problems');
+    const onlyUpdates = installedPageOf(
+      testPluginList({ plugins: [SERVICE, CARD] }),
+      DEFAULT_INSTALLED_FILTERS,
+      OPTIONS,
+    );
+    expect(onlyUpdates.attentionFilter).toBe('updates');
+  });
+
+  test('「要处理」：有问题的写问题，有新版本的写改了什么的第一条', () => {
+    const changed = named('openatelier.x', '改过的', {
+      hasUpdate: true,
+      latest: testLatestPlugin({
+        changes: [{ version: '0.2.0-beta', title: 'feat: 多一个徽章', commit: 'aaaaaaaa' }],
+      }),
+    });
+    const problem = { code: 'apply-failed', at: AT };
+    const stopped = named('openatelier.y', '停了的', {
+      state: 'disabled',
+      isEnabled: false,
+      disabledReason: 'problem',
+      problem,
+    });
+    const page = installedPageOf(
+      testPluginList({ plugins: [changed, stopped] }),
+      DEFAULT_INSTALLED_FILTERS,
+      OPTIONS,
+    );
+    expect(page.attention.map(({ line }) => line)).toEqual([
+      { kind: 'problem', problem },
+      { kind: 'update', change: 'feat: 多一个徽章' },
+    ]);
+  });
+
+  test('市场「有新版本」的个数；顶上「已安装 n」数装着的', () => {
+    expect(marketPageOf(LIST, DEFAULT_MARKET_FILTERS, OPTIONS).updatesCount).toBe(1);
+    const view = pluginsListViewOf(
+      {
+        list: LIST,
+        page: 'installed',
+        installedFilters: DEFAULT_INSTALLED_FILTERS,
+        marketFilters: DEFAULT_MARKET_FILTERS,
+        disablingId: null,
+      },
+      displayOf,
+    );
+    expect(view.top.installedCount).toBe(5);
+  });
+});
+
+describe('「要处理」一排最多 3 张（设置稿第 4.4.3 节，0271 一审 S2）', () => {
+  test('4 个有新版本：一排只放 3 张，「看全部」写 4 个', () => {
+    const updates = ['a', 'b', 'c', 'd'].map((letter) =>
+      named(`openatelier.${letter}`, letter, { hasUpdate: true }),
+    );
+    const page = installedPageOf(
+      testPluginList({ plugins: updates }),
+      DEFAULT_INSTALLED_FILTERS,
+      OPTIONS,
+    );
+    expect(page.attention).toHaveLength(3);
+    expect(page.attentionCount).toBe(4);
+  });
 });

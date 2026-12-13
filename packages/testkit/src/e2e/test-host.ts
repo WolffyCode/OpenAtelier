@@ -12,6 +12,8 @@ const HOST_ENTRY = new URL('../../../../apps/host/src/testing/example-host.ts', 
 const LOCAL_HOST_BINDING = 'openatelierTestLocalHost';
 /** Mac 客户端的 preload 放本机 host 来源的全局名（apps/web 的 desktop-bridge.ts）。 */
 const LOCAL_HOST_GLOBAL = 'openatelierLocalHost';
+/** 转不过去时页面看到的错，跟浏览器连不上 host 一样。 */
+const CONNECTION_REFUSED = 'connectionrefused';
 
 /** 页面连本机 host 要的：地址和窗口凭据。 */
 interface LocalHostEndpoint {
@@ -31,13 +33,26 @@ declare global {
   var openatelierTestLocalHost: (() => Promise<LocalHostEndpoint | null>) | undefined;
 }
 
-/** 把页面同源的一个 `/plugins/…` 请求原样转给 host：路径不解码、不改写，由 host 按段解码（需求 0242）。 */
+/**
+ * 把页面同源的一个 `/plugins/…` 请求原样转给 host：路径不解码、不改写，由 host 按段解码（需求 0242）。
+ *
+ * 转不过去（连不上、连接被断：host 已经停了，或者页面整页重载把请求断了）时，跟浏览器直接连不上 host 一样，让这个请求以
+ * 连不上失败，不把错往外抛（0271 一审 M1）。往外抛的话，Playwright 把路由处理器里的错算成用例挂：断言都过了、`host.stop()`
+ * 以后页面才来要的文件（设置插件晚一点加载的 `page.css`）会让用例挂掉。这样处理不藏真问题：页面拿到的是网络错误，靠这个
+ * 文件的界面画不出来，用例里该挂的断言照样挂；host 回的错误状态（404、500）照原样交给页面，不在这里。
+ */
 async function forwardToHost(route: Route, hostAddress: string): Promise<void> {
   const { pathname, search } = new URL(route.request().url());
   const hostOrigin = `http://${new URL(hostAddress).host}`;
-  await route.fulfill({
-    response: await route.fetch({ url: `${hostOrigin}${pathname}${search}` }),
-  });
+  let response: Awaited<ReturnType<Route['fetch']>>;
+  try {
+    response = await route.fetch({ url: `${hostOrigin}${pathname}${search}` });
+  } catch {
+    // 转不过去只能是连接层面的（host 停了、请求被页面重载断了）：照连不上交给页面，见上面的说明
+    await route.abort(CONNECTION_REFUSED);
+    return;
+  }
+  await route.fulfill({ response });
 }
 
 /**

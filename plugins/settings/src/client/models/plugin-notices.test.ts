@@ -17,6 +17,9 @@ function notice(code: string, pluginId?: string) {
 describe('顶上的提示（需求 0257）', () => {
   test('分红黄蓝：出问题（含插件记录从头重来）红、撤回和没进废纸篓黄、别的蓝；认不出的码当蓝的', () => {
     expect(toneOfNotice('disabled-by-problem')).toBe('bad');
+    // 换回了软件自带的、没得换的，跟换回上一个一样是红的（需求 0271）
+    expect(toneOfNotice('fallback-bundled')).toBe('bad');
+    expect(toneOfNotice('fallback-none')).toBe('bad');
     expect(toneOfNotice('import-rejected')).toBe('bad');
     expect(toneOfNotice('withdrawn')).toBe('warn');
     expect(toneOfNotice('store-reset')).toBe('bad');

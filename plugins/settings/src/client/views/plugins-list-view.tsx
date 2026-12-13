@@ -6,6 +6,7 @@ import {
   MARKET_CATEGORIES,
 } from '@openatelier/sdk';
 import {
+  Icon,
   joinClassNames,
   SettingsNotice,
   subtleScrollbar,
@@ -17,6 +18,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { NoticeAction, NoticeView } from '../models/plugin-notices.ts';
 import {
   pluginsListViewOf,
+  type AttentionCard,
   type DisplayOf,
   type InstalledFilters,
   type InstalledPage,
@@ -27,7 +29,8 @@ import {
   type PluginsListView as ListView,
 } from '../models/plugin-pages.ts';
 import { PLUGIN_DETAIL_KIND, type pluginsListModelOf } from '../models/plugins.ts';
-import { PluginCard, type PluginCardHandlers } from './plugin-card.tsx';
+import { MenuButton } from './menu-button.tsx';
+import { CardFoot, iconOf, PluginCard, type PluginCardHandlers } from './plugin-card.tsx';
 import { usePluginText } from './plugin-text.ts';
 import styles from './plugins-view.module.css';
 
@@ -44,6 +47,17 @@ const KINDS = ['all', 'system', 'official', 'personal'] as const;
 const INSTALLED_STATUSES = ['all', 'enabled', 'disabled', 'updates', 'problems'] as const;
 const MARKET_STATUSES = ['all', 'not-installed', 'installed', 'updates'] as const;
 const SORTS = ['updates-first', 'name'] as const;
+const RADIO_GROUP = 'radiogroup';
+const RADIO = 'radio';
+const IMG_ROLE = 'img';
+const ROLE_BUTTON = 'button';
+const INFO_ICON = 'info';
+const INFO_ICON_SIZE = 12;
+const ALERT_ICON = 'alert';
+const FEATURE_ICON_SIZE = 30;
+const OPEN_KEYS: ReadonlySet<string> = new Set(['Enter', ' ']);
+const ADD_IMPORT = 'import';
+const ADD_DEV = 'dev';
 
 const NOTICE_ACTION_KEYS = {
   details: 'actionDetails',
@@ -154,10 +168,69 @@ function Select<Value extends string>(props: {
   );
 }
 
-function CommonFilters<Status extends string>(props: {
+/** 一排可点的小段（种类、状态，设置稿第 4.4.3 节第二行）：`countOf` 回个数的段后面写个数，回 null 的段不出，回 undefined 只写名字。 */
+function Chips<Value extends string>(props: {
+  readonly label: string;
+  readonly value: Value;
+  readonly options: readonly Value[];
+  readonly labelOf: (value: Value) => string;
+  readonly countOf?: (value: Value) => number | null | undefined;
+  readonly onChange: (value: Value) => void;
+}): ReactNode {
+  const { value, onChange, countOf } = props;
+  const text = usePluginText();
+  const shown = props.options.filter((option) => countOf?.(option) !== null);
+  return (
+    <span role={RADIO_GROUP} aria-label={props.label} className={styles.chips}>
+      {shown.map((option) => {
+        const count = countOf?.(option);
+        const label = props.labelOf(option);
+        return (
+          <button
+            key={option}
+            type={PLAIN_BUTTON}
+            role={RADIO}
+            aria-checked={option === value}
+            className={styles.chip}
+            onClick={() => onChange(option)}
+          >
+            {count === undefined || count === null
+              ? label
+              : formatMessage(text.texts.statusWithCount, { status: label, count })}
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
+/** 个数，后面一个 ⓘ，悬停说这一页列的是什么。 */
+function CountLine(props: {
+  readonly shown: number;
+  readonly total: number;
+  readonly info: string;
+}): ReactNode {
+  const text = usePluginText();
+  return (
+    <span className={styles.count}>
+      {countText(text, props.shown, props.total)}
+      <InfoMark info={props.info} />
+    </span>
+  );
+}
+
+function InfoMark(props: { readonly info: string }): ReactNode {
+  return (
+    <span className={styles.info} title={props.info} aria-label={props.info} role={IMG_ROLE}>
+      <Icon name={INFO_ICON} size={INFO_ICON_SIZE} />
+    </span>
+  );
+}
+
+// 第一行：找、分类，已安装另有排序（放在 children）
+function SearchRow<Status extends string>(props: {
   readonly filters: PluginFilters<Status>;
   readonly placeholder: string;
-  readonly statuses: readonly Status[];
   readonly onChange: (filters: PluginFilters<Status>) => void;
   readonly children?: ReactNode;
 }): ReactNode {
@@ -181,20 +254,39 @@ function CommonFilters<Status extends string>(props: {
         labelOf={(value) => text.pick(`category:${value}`, text.texts.categoryAll)}
         onChange={(category) => onChange({ ...filters, category })}
       />
-      <Select
+      {props.children}
+    </div>
+  );
+}
+
+// 第二行：种类、状态两排小段，个数和 ⓘ
+function ChipRow<Status extends string>(props: {
+  readonly filters: PluginFilters<Status>;
+  readonly statuses: readonly Status[];
+  readonly countOf: (status: Status) => number | null | undefined;
+  readonly onChange: (filters: PluginFilters<Status>) => void;
+  readonly children: ReactNode;
+}): ReactNode {
+  const { filters, onChange } = props;
+  const text = usePluginText();
+  return (
+    <div className={styles.filters}>
+      <Chips
         label={text.texts.filterKind}
         value={filters.kind}
         options={KINDS}
         labelOf={(value) => text.pick(`kind:${value}`, text.texts.kindAll)}
         onChange={(kind) => onChange({ ...filters, kind })}
       />
-      <Select
+      <Chips
         label={text.texts.filterStatus}
         value={filters.status}
         options={props.statuses}
         labelOf={(value) => text.pick(`status:${value}`, value)}
+        countOf={props.countOf}
         onChange={(status) => onChange({ ...filters, status })}
       />
+      <span className={styles.spacer} />
       {props.children}
     </div>
   );
@@ -204,6 +296,7 @@ function handlersOf(model: ListHandle, id: string): PluginCardHandlers {
   return {
     onOpen: () => void model.dispatch('openDetail', { id }),
     onAction: () => void model.dispatch('runCardAction', { id }),
+    onRestoreBundled: () => void model.dispatch('restoreBundled', { id }),
     onDismiss: () => void model.dispatch('dismissUninstalled', { id }),
     onConfirmDisable: () => void model.dispatch('confirmDisable', { id }),
     onCancelDisable: () => void model.dispatch('cancelDisable', {}),
@@ -236,6 +329,28 @@ function countText(text: Text, shown: number, total: number): string {
     : formatMessage(text.texts.countFiltered, { shown, total });
 }
 
+/** 一组的标题：20 号粗，后面一个小计数和 ⓘ（设置稿第 4.4.4 节「层次的规矩」）。 */
+function GroupTitle(props: {
+  readonly title: string;
+  readonly count: ReactNode;
+  readonly info?: string | undefined;
+  readonly aside?: ReactNode;
+}): ReactNode {
+  return (
+    <h3 className={styles.groupTitle}>
+      {props.title}
+      <span className={styles.groupCount}>{props.count}</span>
+      {props.info === undefined ? null : <InfoMark info={props.info} />}
+      {props.aside === undefined ? null : (
+        <>
+          <span className={styles.spacer} />
+          {props.aside}
+        </>
+      )}
+    </h3>
+  );
+}
+
 function InstalledGroups(props: {
   readonly groups: InstalledPage['groups'];
   readonly model: ListHandle;
@@ -249,22 +364,123 @@ function InstalledGroups(props: {
           className={styles.group}
           aria-label={text.texts[`kind:${group.kind}`]}
         >
-          <h3 className={styles.groupTitle}>
-            {text.texts[`kind:${group.kind}`]}
-            <span className={styles.groupCount}>
-              {group.totalCount === null
+          <GroupTitle
+            title={text.texts[`kind:${group.kind}`]}
+            count={
+              group.totalCount === null
                 ? group.installedCount
                 : formatMessage(text.texts.systemCount, {
                     installed: group.installedCount,
                     total: group.totalCount,
-                  })}
-            </span>
-          </h3>
+                  })
+            }
+            info={text.texts[`groupInfo:${group.kind}`]}
+          />
           <CardGrid cards={group.cards} model={props.model} />
         </section>
       ))}
     </>
   );
+}
+
+// 「要处理」一张大卡下面那句：有问题写原因，有新版本写改了什么
+function AttentionText(props: { readonly item: AttentionCard }): ReactNode {
+  const { line, card } = props.item;
+  const text = usePluginText();
+  if (line.kind === 'problem') {
+    const reason =
+      line.problem === undefined ? text.status(card.status) : text.diagnostic(line.problem);
+    return <span className={styles.featureLine}>{reason}</span>;
+  }
+  return line.change === undefined ? null : (
+    <span className={styles.featureLine}>{line.change}</span>
+  );
+}
+
+/** 「要处理」的一张大卡（设置稿第 4.4.3 节）：上半插件颜色的底和大图标，下半名字、一句话、卡底的状态和那一个修的按钮。 */
+function AttentionCardView(props: {
+  readonly item: AttentionCard;
+  readonly model: ListHandle;
+}): ReactNode {
+  const { item, model } = props;
+  const { card } = item;
+  const text = usePluginText();
+  const handlers = handlersOf(model, card.id);
+  return (
+    <div
+      role={ROLE_BUTTON}
+      tabIndex={0}
+      aria-label={text.display(card.name)}
+      data-plugin-id={card.id}
+      data-plate={card.plate}
+      data-tone={item.line.kind}
+      className={joinClassNames(styles.feature, styles.plated)}
+      onClick={handlers.onOpen}
+      onKeyDown={(event) => {
+        if (event.target === event.currentTarget && OPEN_KEYS.has(event.key)) {
+          event.preventDefault();
+          handlers.onOpen();
+        }
+      }}
+    >
+      <span className={styles.featureArt}>
+        <Icon
+          name={item.line.kind === 'problem' ? ALERT_ICON : iconOf(card.icon)}
+          size={FEATURE_ICON_SIZE}
+        />
+      </span>
+      <span className={styles.featureBody}>
+        <span className={styles.featureName}>{text.display(card.name)}</span>
+        <AttentionText item={item} />
+        <CardFoot card={card} handlers={handlers} />
+      </span>
+    </div>
+  );
+}
+
+function AttentionRow(props: {
+  readonly page: InstalledPage;
+  readonly filters: InstalledFilters;
+  readonly model: ListHandle;
+}): ReactNode {
+  const { page, filters, model } = props;
+  const text = usePluginText();
+  if (page.attention.length === 0) {
+    return null;
+  }
+  const seeAll = (
+    <button
+      type={PLAIN_BUTTON}
+      className={styles.link}
+      onClick={() =>
+        void model.dispatch('setInstalledFilters', { ...filters, status: page.attentionFilter })
+      }
+    >
+      {formatMessage(text.texts.attentionMore, { count: page.attentionCount })}
+    </button>
+  );
+  return (
+    <section className={styles.group} aria-label={text.texts.attention}>
+      <GroupTitle title={text.texts.attention} count={page.attentionCount} aside={seeAll} />
+      <div className={styles.features}>
+        {page.attention.map((item) => (
+          <AttentionCardView key={item.card.id} item={item} model={model} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// 已安装的状态小段：已停用、有新版本写个数，有问题的有了才出
+function installedCountOf(
+  counts: InstalledPage['statusCounts'],
+): (status: InstalledFilters['status']) => number | null | undefined {
+  return (status) => {
+    if (status === 'problems') {
+      return counts.problems === 0 ? null : counts.problems;
+    }
+    return status === 'disabled' || status === 'updates' ? counts[status] : undefined;
+  };
 }
 
 function InstalledPageView(props: {
@@ -274,14 +490,12 @@ function InstalledPageView(props: {
 }): ReactNode {
   const { page, filters, model } = props;
   const text = usePluginText();
+  const change = (next: PluginFilters<InstalledFilters['status']>) =>
+    void model.dispatch('setInstalledFilters', { ...filters, ...next });
+  const countOf = installedCountOf(page.statusCounts);
   return (
     <>
-      <CommonFilters
-        filters={filters}
-        placeholder={text.texts.searchInstalled}
-        statuses={INSTALLED_STATUSES}
-        onChange={(next) => void model.dispatch('setInstalledFilters', { ...filters, ...next })}
-      >
+      <SearchRow filters={filters} placeholder={text.texts.searchInstalled} onChange={change}>
         <Select
           label={text.texts.filterSort}
           value={filters.sort}
@@ -289,19 +503,11 @@ function InstalledPageView(props: {
           labelOf={(value) => text.texts[`sort:${value}`]}
           onChange={(sort) => void model.dispatch('setInstalledFilters', { ...filters, sort })}
         />
-        <span className={styles.muted}>{countText(text, page.shown, page.total)}</span>
-      </CommonFilters>
-      {page.attention.length === 0 ? null : (
-        <section className={styles.group} aria-label={text.texts.attention}>
-          <h3 className={styles.groupTitle}>
-            {text.texts.attention}
-            <span className={styles.groupCount}>
-              {formatMessage(text.texts.attentionMore, { count: page.attentionCount })}
-            </span>
-          </h3>
-          <CardGrid cards={page.attention} model={model} />
-        </section>
-      )}
+      </SearchRow>
+      <ChipRow filters={filters} statuses={INSTALLED_STATUSES} countOf={countOf} onChange={change}>
+        <CountLine shown={page.shown} total={page.total} info={text.texts.infoInstalled} />
+      </ChipRow>
+      <AttentionRow page={page} filters={filters} model={model} />
       {page.isEmpty ? <p className={styles.empty}>{text.texts.noInstalled}</p> : null}
       <InstalledGroups groups={page.groups} model={model} />
       <div className={styles.note}>
@@ -324,16 +530,16 @@ function MarketPageView(props: {
 }): ReactNode {
   const { page, filters, model } = props;
   const text = usePluginText();
+  const change = (next: PluginFilters<MarketStatusFilter>) =>
+    void model.dispatch('setMarketFilters', next);
+  const countOf = (status: MarketStatusFilter): number | undefined =>
+    status === 'updates' ? page.updatesCount : undefined;
   return (
     <>
-      <CommonFilters
-        filters={filters}
-        placeholder={text.texts.searchMarket}
-        statuses={MARKET_STATUSES}
-        onChange={(next) => void model.dispatch('setMarketFilters', next)}
-      >
-        <span className={styles.muted}>{countText(text, page.shown, page.total)}</span>
-      </CommonFilters>
+      <SearchRow filters={filters} placeholder={text.texts.searchMarket} onChange={change} />
+      <ChipRow filters={filters} statuses={MARKET_STATUSES} countOf={countOf} onChange={change}>
+        <CountLine shown={page.shown} total={page.total} info={text.texts.infoMarket} />
+      </ChipRow>
       {page.isPersonalNote ? (
         <div className={styles.note}>
           <span className={styles.noticeText}>{text.texts.personalNote}</span>
@@ -348,7 +554,8 @@ function MarketPageView(props: {
       ) : null}
       {page.isIndexMissing ? <p className={styles.empty}>{text.texts.indexMissing}</p> : null}
       {page.isNoneMatched ? <p className={styles.empty}>{text.texts.noneMatched}</p> : null}
-      <section className={styles.group}>
+      <section className={styles.group} aria-label={text.texts.marketAll}>
+        <GroupTitle title={text.texts.marketAll} count={page.shown} />
         <CardGrid cards={page.cards} model={model} />
       </section>
     </>
@@ -365,10 +572,41 @@ function useNow(): number {
   return now;
 }
 
+// 「添加 ▾」：从本地导入能点；添加开发中的插件是以后的，灰着写「以后」
+function AddMenu(props: { readonly model: ListHandle }): ReactNode {
+  const { model } = props;
+  const text = usePluginText();
+  const entries = [
+    { kind: 'item', id: ADD_IMPORT, label: text.texts.addImport },
+    {
+      kind: 'item',
+      id: ADD_DEV,
+      label: text.texts.addDev,
+      hint: text.texts.laterHint,
+      isDisabled: true,
+    },
+  ] as const;
+  return (
+    <MenuButton
+      label={text.texts.addMenuLabel}
+      menuLabel={text.texts.addMenuLabel}
+      className={styles.button}
+      entries={entries}
+      onChoose={() => void model.dispatch('openImport', {})}
+    >
+      {text.texts.addMenu}
+    </MenuButton>
+  );
+}
+
 function TopBar(props: { readonly top: ListView['top']; readonly model: ListHandle }): ReactNode {
   const { top, model } = props;
   const text = usePluginText();
   const now = useNow();
+  const pages = {
+    installed: formatMessage(text.texts.pageInstalledCount, { count: top.installedCount }),
+    market: text.texts.pageMarket,
+  };
   return (
     <div className={styles.top}>
       <div className={styles.segments}>
@@ -380,7 +618,7 @@ function TopBar(props: { readonly top: ListView['top']; readonly model: ListHand
             aria-pressed={top.page === each}
             onClick={() => void model.dispatch('setPage', { page: each })}
           >
-            {each === 'installed' ? text.texts.pageInstalled : text.texts.pageMarket}
+            {pages[each]}
           </button>
         ))}
       </div>
@@ -406,13 +644,7 @@ function TopBar(props: { readonly top: ListView['top']; readonly model: ListHand
           {formatMessage(text.texts.updateAll, { count: top.updateAllCount })}
         </button>
       )}
-      <button
-        type={PLAIN_BUTTON}
-        className={styles.button}
-        onClick={() => void model.dispatch('openImport', {})}
-      >
-        {text.texts.importLocal}
-      </button>
+      <AddMenu model={model} />
     </div>
   );
 }
@@ -428,7 +660,7 @@ function useDisplayOf(text: Text): DisplayOf {
   );
 }
 
-/** 「插件」页签起始那张卡：顶上一条、提示、已安装和插件市场两页。 */
+/** 「界面插件」页签起始那张卡：顶上一条（贴顶）、提示、已安装和插件市场两页（设置稿第 4.4.2～4.4.5 节）。 */
 export function PluginsListView(props: ViewProps<ListHandle>): ReactNode {
   const { model } = props;
   const state = useModelState(model);
@@ -444,7 +676,7 @@ export function PluginsListView(props: ViewProps<ListHandle>): ReactNode {
   }
   const nameOf = (id: string) => list.plugins.find((plugin) => plugin.id === id)?.name;
   return (
-    <div className={subtleScrollbar} data-plugins-page={view.top.page}>
+    <div className={joinClassNames(styles.page, subtleScrollbar)} data-plugins-page={view.top.page}>
       <TopBar top={view.top} model={model} />
       <NoticeLines
         notices={view.notices}

@@ -147,8 +147,7 @@ function PluginTable(
       .call('restoreBundled', (hostId) => ({ hostId, ids: [plugin.id] }))
       .then(remember);
   };
-  const rolePluginIds = useStore(useSafeModeStore(), (state) => state.rolePluginIds);
-  const sections = [...pluginTableOf(props.list, rolePluginIds).entries()];
+  const sections = [...pluginTableOf(props.list).entries()];
   return sections.map(([section, plugins]: [PluginSection, MarketPlugin[]]) => (
     <section key={section} className={styles.section}>
       <h3 className={styles.sectionTitle}>{text[`section:${section}`]}</h3>

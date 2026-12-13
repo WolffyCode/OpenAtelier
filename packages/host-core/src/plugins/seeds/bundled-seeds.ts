@@ -94,6 +94,8 @@ export class BundledSeeds implements BundledPlacer {
   private readonly options: BundledSeedsOptions;
   private reading: Promise<SeedsReading> | undefined;
   private roles: Promise<readonly UiRole[]> | undefined;
+  /** 每个种子核过没有（安装包里的东西不会变，结论记住）；核的时候抛错的不记。 */
+  private readonly verdicts = new Map<PluginId, Promise<boolean>>();
 
   constructor(options: BundledSeedsOptions) {
     this.options = options;
@@ -113,6 +115,23 @@ export class BundledSeeds implements BundledPlacer {
   requiredRoles(store: UnpackTarget): Promise<readonly UiRole[]> {
     this.roles ??= this.readRoles(store);
     return this.roles;
+  }
+
+  /**
+   * 核得过的种子各是哪一版（插件列表的 `bundledVersion`，需求 0271）：每个包照「装回软件自带的」那样拆进暂存目录、五关校验，
+   * 看完删掉。核不过、读不了的不算，只记一条警告：页面上就不给装回它（0289 发现种子包坏了还给「从安装包重新装」）。每个包核过、
+   * 核不过的结论记住，安装包里的东西不会变；核的时候抛错（读不了包、建不了暂存目录）是一时的，不记，下次再核（0271 一审 S1）。
+   * 种子清单读不出时是空的。
+   */
+  async verifiedVersions(store: UnpackTarget): Promise<ReadonlyMap<PluginId, string>> {
+    const reading = await this.read();
+    const versions = new Map<PluginId, string>();
+    for (const seed of reading.ok ? reading.seeds.plugins : []) {
+      if (await this.isUsable(store, seed)) {
+        versions.set(seed.id, seed.version);
+      }
+    }
+    return versions;
   }
 
   /** 种子清单里这个插件的那一条；清单读不出、没带它是 undefined。 */
@@ -204,6 +223,39 @@ export class BundledSeeds implements BundledPlacer {
       return verified;
     }
     return { ...verified, directory: unpacked.directory };
+  }
+
+  // 一个包核不过、读不了只算它这次不能装回，不挡插件列表；同一个包同时只核一遍
+  private isUsable(store: UnpackTarget, seed: SeedPlugin): Promise<boolean> {
+    const known = this.verdicts.get(seed.id);
+    if (known !== undefined) {
+      return known;
+    }
+    const verdict = this.inspect(store, seed).then(
+      (inspected) => {
+        if (!inspected.ok) {
+          this.options.logger.warn(
+            '种子 %s %s 核不过，不给装回：%s',
+            seed.id,
+            seed.version,
+            inspected.problem.code,
+          );
+        }
+        return inspected.ok;
+      },
+      (error: unknown) => {
+        this.verdicts.delete(seed.id);
+        this.options.logger.warn(
+          '种子 %s %s 这次读不了，先不给装回、下次再核：%s',
+          seed.id,
+          seed.version,
+          messageOf(error),
+        );
+        return false;
+      },
+    );
+    this.verdicts.set(seed.id, verdict);
+    return verdict;
   }
 
   // 读盘出错（暂存目录建不了这类）不让 host 起不来：记一条警告，当什么都不缺（一审 S3）

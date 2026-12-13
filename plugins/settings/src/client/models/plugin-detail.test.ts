@@ -291,3 +291,27 @@ describe('一个插件的详情（需求 0257，设置定稿第 4.4.6 节）', (
     expect(pluginDetailOf(LIST, 'tester.gone')).toBeNull();
   });
 });
+
+// 一个软件自带 0.1.0-beta 的插件，它的详情里「软件自带」那一行
+const bundledOf = (overrides: Parameters<typeof testMarketPlugin>[0]) => {
+  const plugin = testMarketPlugin({
+    id: 'tester.x',
+    bundledVersion: '0.1.0-beta',
+    ...overrides,
+  });
+  return pluginDetailOf(testPluginList({ plugins: [plugin] }), plugin.id)?.bundled;
+};
+
+describe('软件自带的那一版（需求 0271）', () => {
+  test('在用的不是它：能装回；就是它、文件没坏：不用装回；文件坏了：能装回；在做操作：不能点；软件没带：没有这一行', () => {
+    expect(bundledOf({ version: '0.2.0-beta' })).toEqual({
+      version: '0.1.0-beta',
+      canRestore: true,
+    });
+    expect(bundledOf({ version: '0.1.0-beta' })?.canRestore).toBe(false);
+    expect(bundledOf({ version: '0.1.0-beta', state: 'damaged' })?.canRestore).toBe(true);
+    const busy = { id: 'op', kind: 'downloading' } as const;
+    expect(bundledOf({ version: '0.2.0-beta', operation: busy })?.canRestore).toBe(false);
+    expect(bundledOf({ bundledVersion: null })).toBeNull();
+  });
+});

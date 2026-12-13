@@ -124,6 +124,15 @@ export const OPTIONAL_THEME_COLOR_NAMES = [
   'icon-on-bottom',
   'icon-lit',
   'icon-warm',
+  // 「界面插件」页卡片上图标的底板（需求 0271）：按插件的第一个市场分类上色，系统插件一种钢灰；名字是 `plate-<分类>`
+  'plate-chat',
+  'plate-files',
+  'plate-lang',
+  'plate-dev',
+  'plate-tools',
+  'plate-cards',
+  'plate-theme',
+  'plate-system',
 ] as const;
 
 /** 可以不给的颜色令牌名，见 {@link OPTIONAL_THEME_COLOR_NAMES}。 */

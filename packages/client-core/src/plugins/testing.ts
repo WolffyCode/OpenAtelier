@@ -1,4 +1,5 @@
 import {
+  PLUGIN_DISABLED_REASONS,
   PLUGIN_PAGE_FILES,
   activationOf,
   pluginsContract,
@@ -207,7 +208,7 @@ function testMarketPluginOf(plugin: TestListedPlugin): MarketPlugin {
     kind,
     activation: 'registered',
     isEnabled: plugin.state !== 'disabled',
-    ...(isStoppedByProblem === true ? { disabledReason: 'problem' } : {}),
+    ...(isStoppedByProblem === true ? { disabledReason: PLUGIN_DISABLED_REASONS.problem } : {}),
   };
   if (notInstalled === undefined) {
     return testMarketPlugin(shared);

@@ -1,5 +1,11 @@
 import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
-import { SettingsNotice, useModelState, type ViewProps } from '@openatelier/ui';
+import {
+  joinClassNames,
+  SettingsNotice,
+  subtleScrollbar,
+  useModelState,
+  type ViewProps,
+} from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { stepViewOf, type StepPrimary, type StepView } from '../models/plugin-steps.ts';
 import type { PluginStepState, pluginStepModelOf } from '../models/plugins.ts';
@@ -24,12 +30,10 @@ const STEP_MARKS: Readonly<Record<StepView['steps'][number]['state'], string | n
   todo: null,
 };
 
-// 步骤条上一步的字：做完的打勾、停下的打叉，别的写第几步，后面是步骤名
-function stepText(text: Text, step: StepView['steps'][number], index: number): string {
-  const mark = STEP_MARKS[step.state] ?? String(index + 1);
-  return `${mark} ${text.pick(`step:${step.labelKey}`, step.name)}`;
-}
-
+/**
+ * 一排圆圈连成的步骤（设置稿第 4.4.7 节，需求 0271）：做完的绿勾、正在的蓝底一圈光、没轮到的灰圈写数字、没过的红叉；做完的
+ * 那几段连线变绿。
+ */
 function Steps(props: { readonly view: StepView }): ReactNode {
   const { view } = props;
   const text = usePluginText();
@@ -42,7 +46,10 @@ function Steps(props: { readonly view: StepView }): ReactNode {
           data-state={step.state}
           aria-current={step.state === 'current' ? 'step' : undefined}
         >
-          {stepText(text, step, index)}
+          <span className={styles.stepMark} aria-hidden>
+            {STEP_MARKS[step.state] ?? String(index + 1)}
+          </span>
+          <span className={styles.stepName}>{text.pick(`step:${step.labelKey}`, step.name)}</span>
         </li>
       ))}
     </ol>
@@ -226,21 +233,30 @@ function Footer(props: { readonly view: StepView; readonly model: StepHandle }):
   );
 }
 
-/** 装、更新、导入、退回的步骤卡：一排步骤、这一步的内容、底下一排按钮（设置定稿第 4.4.7 节，照现在的框架开在右边）。 */
+/**
+ * 装、更新、导入、退回、装回自带的、卸载的步骤卡（设置稿第 4.4.7 节）：在这一层里居中、最宽 660 的一张卡；上面标题和一排步骤，
+ * 中间这一步的内容（长了只滚中间），底下一排按钮钉在卡的下边。
+ */
 export function PluginStepView(props: ViewProps<StepHandle>): ReactNode {
   const { model } = props;
   const state = useModelState(model);
   const text = usePluginText();
   const view = stepViewOf(state);
   return (
-    <div className={styles.body} data-step={view.phase.step}>
-      <h2 className={styles.headName}>{text.pick(`flow:${view.flow}`, view.flow)}</h2>
-      <Steps view={view} />
-      {state.failure === null ? null : (
-        <SettingsNotice tone={DANGER} text={text.failure(state.failure)} />
-      )}
-      <PhaseBody view={view} state={state} model={model} />
-      <Footer view={view} model={model} />
+    <div className={styles.stepStage}>
+      <div className={styles.stepCard} data-step={view.phase.step}>
+        <div className={styles.stepHead}>
+          <h2 className={styles.headName}>{text.pick(`flow:${view.flow}`, view.flow)}</h2>
+          <Steps view={view} />
+        </div>
+        <div className={joinClassNames(styles.stepBody, subtleScrollbar)}>
+          {state.failure === null ? null : (
+            <SettingsNotice tone={DANGER} text={text.failure(state.failure)} />
+          )}
+          <PhaseBody view={view} state={state} model={model} />
+        </div>
+        <Footer view={view} model={model} />
+      </div>
     </div>
   );
 }

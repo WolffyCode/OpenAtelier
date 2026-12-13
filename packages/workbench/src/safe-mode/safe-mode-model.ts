@@ -1,4 +1,9 @@
-import type { MarketPlugin, PluginList, UiRole } from '@openatelier/protocol';
+import {
+  PLUGIN_DISABLED_REASONS,
+  type MarketPlugin,
+  type PluginList,
+  type UiRole,
+} from '@openatelier/protocol';
 
 // 安全模式页的纯规则（需求 0267）：插件分哪一段、写什么状态、能点哪几个按钮、诊断信息怎么写
 
@@ -18,18 +23,15 @@ function isInstalled(plugin: MarketPlugin): boolean {
 }
 
 /**
- * 装着的插件归哪一段；没装的不进表。界面框架那段是本机 host 版本组里担着角色（画布、侧边栏、设置）的系统插件，别的系统插件
- * 归协议和引擎。
+ * 装着的插件归哪一段；没装的不进表。界面框架那段是担着角色（画布、侧边栏、设置）的系统插件，按插件列表里它产物清单写的
+ * `role` 认：刚装上、还没重新载入进版本组的也在这段（需求 0271，0289 发现）。别的系统插件归协议和引擎。
  */
-export function sectionOf(
-  plugin: MarketPlugin,
-  rolePluginIds: ReadonlySet<string>,
-): PluginSection | undefined {
+export function sectionOf(plugin: MarketPlugin): PluginSection | undefined {
   if (!isInstalled(plugin)) {
     return undefined;
   }
   if (plugin.kind === 'system') {
-    return rolePluginIds.has(plugin.id) ? 'ui-system' : 'core-system';
+    return plugin.role === undefined ? 'core-system' : 'ui-system';
   }
   return plugin.kind === 'official' ? 'official' : 'personal';
 }
@@ -40,7 +42,7 @@ export function statusOf(plugin: MarketPlugin): SafeModePluginStatus {
     return 'safe-mode';
   }
   if (plugin.state === 'disabled') {
-    return plugin.disabledReason === 'problem' ? 'failed' : 'disabled';
+    return plugin.disabledReason === PLUGIN_DISABLED_REASONS.problem ? 'failed' : 'disabled';
   }
   return FAILED_STATES.has(plugin.state) ? 'failed' : 'running';
 }
@@ -61,15 +63,12 @@ export function rollbackVersionOf(plugin: MarketPlugin): string | undefined {
 }
 
 /** 按段分好的插件表；每段按 id 排。 */
-export function pluginTableOf(
-  list: PluginList,
-  rolePluginIds: ReadonlySet<string>,
-): ReadonlyMap<PluginSection, MarketPlugin[]> {
+export function pluginTableOf(list: PluginList): ReadonlyMap<PluginSection, MarketPlugin[]> {
   const table = new Map<PluginSection, MarketPlugin[]>(
     PLUGIN_SECTIONS.map((section) => [section, []]),
   );
   for (const plugin of list.plugins) {
-    const section = sectionOf(plugin, rolePluginIds);
+    const section = sectionOf(plugin);
     if (section !== undefined) {
       table.get(section)?.push(plugin);
     }

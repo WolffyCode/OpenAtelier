@@ -47,6 +47,8 @@ export interface NoticeView {
 
 const BAD_CODES: ReadonlySet<string> = new Set([
   'fallback',
+  'fallback-bundled',
+  'fallback-none',
   'disabled-by-problem',
   'damaged',
   'partial-install',
@@ -60,6 +62,8 @@ const WARN_CODES: ReadonlySet<string> = new Set(['withdrawn', 'pending-trash']);
 // 每种提示带什么出路（设计第 14.7 节）；表里没有的只能关
 const NOTICE_ACTIONS: Readonly<Record<string, readonly NoticeAction[]>> = {
   fallback: ['details', 'logs'],
+  'fallback-bundled': ['details', 'logs'],
+  'fallback-none': ['details', 'logs'],
   'disabled-by-problem': ['details', 'logs', 'reload', 'rollback'],
   withdrawn: ['details', 'rollback'],
   'partial-install': ['details'],

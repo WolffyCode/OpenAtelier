@@ -109,6 +109,7 @@ function noticeTextOf(
   return fillMessage(template, { ...notice.params, ...when, code: notice.code });
 }
 
+const SOURCE_SEPARATOR = ' · ';
 const SOURCE_KEYS = {
   openatelier: 'sourceOpenAtelier',
   author: 'sourcePersonal',
@@ -138,12 +139,16 @@ export function usePluginText() {
     action: (action: PluginCardAction) => actionTextOf(texts, action),
     operation: (operation: PluginOperation) => operationTextOf(texts, operation),
     checked: (fetchedAt: string | null, now: number) => checkedTextOf(texts, fetchedAt, now),
-    /** 卡上的来源：系统、官方插件「OpenAtelier · 种类」，个人插件「作者 · 个人插件」。 */
-    source: (card: Pick<PluginCardView, 'kind' | 'source'>): string =>
-      formatMessage(texts[SOURCE_KEYS[card.source.by]], {
+    /** 卡上的来源：系统、官方插件「OpenAtelier · 种类」（系统插件再写哪一层），个人插件「作者 · 个人插件」。 */
+    source: (card: Pick<PluginCardView, 'kind' | 'source' | 'layer'>): string => {
+      const source = formatMessage(texts[SOURCE_KEYS[card.source.by]], {
         kind: texts[`kind:${card.kind}`],
         author: 'author' in card.source ? card.source.author : '',
-      }),
+      });
+      return card.layer === undefined
+        ? source
+        : `${source}${SOURCE_SEPARATOR}${texts[`layer:${card.layer}`]}`;
+    },
     /** 顶上一条提示写成一句话：名字取插件列表里的，列表里没有写 id；`now` 算「几分钟前」。 */
     notice: (notice: NoticeView, nameOf: (id: string) => DisplayText | undefined, now: number) => {
       const { pluginId } = notice;
