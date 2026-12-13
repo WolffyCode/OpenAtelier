@@ -241,7 +241,7 @@ interface SettingsEntryApi {
 
 ### 契约版本
 
-上次发版 app-v1.0.0-beta 时页面侧插件接口是第 2 级，还没有 `settings-entry`、`plugin-market` 这些页面侧契约。之后新加的页面侧契约和接口，下次发版前改了一律原处改、不升号（维护者 2026-12-12 定）。所以 `settings-entry` 删方法、`plugin-market` 加方法都不动版本号（还是 1.1、1.0），`requires` 里写的版本也不动；页面侧插件接口级别不涨（第 3 级还没发过）。
+上次发版 app-v1.0.0-beta 时页面侧插件接口是第 2 级，还没有 `settings-entry`、`plugin-market` 这些页面侧契约。之后新加的契约，下次发版前改了一律原处改、不升号（规矩写进 `docs/development.md`「协议变更」，这一份加的）。所以 `settings-entry` 删方法、`plugin-market` 加方法都不动版本号（还是 1.1、1.0），`requires` 里写的版本也不动；页面侧插件接口级别不涨（第 3 级还没发过）。
 
 ### 设置自己的页
 
