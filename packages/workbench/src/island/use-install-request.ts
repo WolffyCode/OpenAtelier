@@ -1,7 +1,6 @@
 import type { AppUpdateDesktopActions } from '@openatelier/sdk';
-import { useText } from '@openatelier/ui';
+import { updateMessages, useText } from '@openatelier/ui';
 import { useCallback, useState } from 'react';
-import { updateMessages } from '../app-update/update-text.ts';
 
 /** 要换到哪一版：装下好的新版，或者回到上一个版本。 */
 interface InstallTarget {

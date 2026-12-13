@@ -57,3 +57,13 @@ export function formatMessage(
     return value === undefined ? placeholder : String(value);
   });
 }
+
+/**
+ * 「待翻译的文字」里每种语言都填上参数（{@link formatMessage}），比如带版本号的页签标题、提示：交给外壳显示，按当时的语言取。
+ */
+export function formatLocalizedMessage(
+  text: LocalizedText,
+  values: Readonly<Record<string, string | number>>,
+): LocalizedText {
+  return { 'zh-CN': formatMessage(text['zh-CN'], values), en: formatMessage(text.en, values) };
+}

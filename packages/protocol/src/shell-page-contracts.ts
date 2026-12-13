@@ -197,8 +197,8 @@ export const shellClientConfigRules = {
 } as const satisfies KernelContractRules;
 
 /**
- * 这个客户端连着的几台主机（需求 0270）：本机是哪台、按 hostId 取连接此刻怎样，变了通知。接口按 hostId 写，留着连几台的口子；
- * 版本、安全模式、跑着的后台这些概览内容由 0288 往里加。host 侧已经有 `openatelier.shell/host`，页面侧这个叫 hosts。
+ * 这个客户端连着的几台主机（需求 0270、0288）：本机是哪台、按 hostId 取连接此刻怎样，变了通知；握手时报的版本、安全模式、数据
+ * 目录，在访达里显示数据目录。接口按 hostId 写，留着连几台的口子。host 侧已经有 `openatelier.shell/host`，页面侧这个叫 hosts。
  */
 export const shellHostsRules = {
   name: 'openatelier.shell/hosts',
@@ -206,7 +206,14 @@ export const shellHostsRules = {
   side: 'page',
   title: { 'zh-CN': '主机', en: 'Hosts' },
   allow: SYSTEM_ONLY,
-  methods: { localId: READ, state: READ, subscribe: READ },
+  methods: {
+    localId: READ,
+    state: READ,
+    subscribe: READ,
+    overview: READ,
+    canRevealDataDirectory: READ,
+    revealDataDirectory: SAFE,
+  },
   topics: NO_TOPICS,
 } as const satisfies KernelContractRules;
 

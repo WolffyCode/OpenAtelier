@@ -4,7 +4,6 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./update-text": "./src/app-update/update-text.ts",
     "./kernel-commands": "./src/shortcuts/kernel-commands.ts",
     "./testing": "./src/kernel-page-testing.tsx"
   },

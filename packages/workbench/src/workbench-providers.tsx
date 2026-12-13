@@ -24,6 +24,7 @@ import {
 import { componentsContract, overlaysContract, shortcutsContract } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
+import { followCheckForUpdatesMenu } from './app-update/check-updates-menu.ts';
 import { CANVAS_COMMANDS } from './canvas/canvas-commands.ts';
 import { CanvasRuntimeContext } from './canvas/canvas-runtime.ts';
 import { componentsServiceOf } from './component-host/components-service.tsx';
@@ -129,7 +130,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   );
   shellServices.provide(
     hostsContract,
-    hostsFacadeOf(() => runtime.hosts()),
+    hostsFacadeOf(() => runtime.hosts(), runtime.revealLocalDataDirectory),
   );
   shellServices.provide(clientAppUpdateContract, appUpdateFacadeOf(runtime.appUpdate));
   registerShellCommands(runtime);
@@ -143,6 +144,7 @@ function assemble(runtime: WorkbenchRuntime): WorkbenchShell {
   const canvas = createCanvasUiStore({ isMinimapShown: readMinimapShown(prefs) });
   const safeMode = createSafeModeStore();
   shellServices.provide(safeModeContract, safeModeServiceOf(safeModePartsOf(runtime, safeMode)));
+  followCheckForUpdatesMenu(runtime);
   return { stores: { overlays, island, canvas, safeMode }, prefs, pageScopes };
 }
 

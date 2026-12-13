@@ -93,6 +93,7 @@ export {
 export { createChangeNotifier, type ChangeNotifier } from './notifier.ts';
 export {
   defineMessages,
+  formatLocalizedMessage,
   formatMessage,
   localeFromLanguageTag,
   resolveText,
@@ -329,6 +330,8 @@ export {
   type Version,
 } from './version.ts';
 
+export { diagnosticsOf } from './diagnostics.ts';
+export { isStillOffered, type UpdateTarget } from './app-update-target.ts';
 export { clipboardFailureOf, type Clipboard, type ClipboardErrorCode } from './clipboard.ts';
 export {
   APP_UPDATE_NOT_CONNECTED,
@@ -344,6 +347,7 @@ export {
   type AppUpdateDesktopActions,
   type AppUpdateSignal,
   type AppUpdateView,
+  type HostOverview,
   type HostsApi,
   type InstallRefusal,
   type PluginMarketApi,

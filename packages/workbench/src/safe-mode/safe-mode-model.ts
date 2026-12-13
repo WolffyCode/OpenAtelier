@@ -1,5 +1,4 @@
 import type { MarketPlugin, PluginList, UiRole } from '@openatelier/protocol';
-import type { SafeModeReason } from './safe-mode-store.ts';
 
 // 安全模式页的纯规则（需求 0267）：插件分哪一段、写什么状态、能点哪几个按钮、诊断信息怎么写
 
@@ -132,29 +131,4 @@ export function missingPlanOf(list: PluginList, missingRoles: readonly UiRole[])
     unlisted: rolesWith('unlisted'),
     isIndexMissing: situations.some(({ situation }) => situation.kind === 'index-missing'),
   };
-}
-
-/** 「拷贝诊断信息」拷的：软件版本、插件接口级别、为什么在这、每个装着的插件的版本和状态（不写名字，id 就够认）。 */
-export function diagnosticsOf(input: {
-  readonly reason: SafeModeReason;
-  readonly list: PluginList | undefined;
-}): string {
-  const { reason, list } = input;
-  if (list === undefined) {
-    return `safe-mode: ${reason}\nhost: not connected`;
-  }
-  const { app } = list;
-  const header = [
-    `safe-mode: ${reason}`,
-    `app: ${app.version}`,
-    `plugin-api: host ${JSON.stringify(app.pluginApi.host)}, page ${JSON.stringify(app.pluginApi.page)}`,
-    `index: ${list.index.fetchedAt ?? 'never fetched'}`,
-  ];
-  const rows = list.plugins
-    .filter((plugin) => isInstalled(plugin))
-    .map((plugin) => {
-      const problem = plugin.problem === undefined ? '' : ` (${plugin.problem.code})`;
-      return `${plugin.id} ${plugin.version ?? ''} ${plugin.kind} ${plugin.state}${problem}`;
-    });
-  return [...header, ...rows].join('\n');
 }

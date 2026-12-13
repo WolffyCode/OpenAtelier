@@ -54,18 +54,7 @@
 }
 /* 下载进度：只动 transform，不动宽度 */
 .progress {
-  flex: none;
   width: 72px;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--oa-wash-2);
-}
-.progressFill {
-  display: block;
-  height: 100%;
-  background: var(--oa-info);
-  transform-origin: left;
 }
 .disclosure {
   padding: 0;

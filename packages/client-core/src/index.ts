@@ -2,7 +2,6 @@ export {
   appUpdateSignalOf,
   AppUpdateService,
   appUpdateViewOf,
-  changesSince,
   type AppUpdateCalls,
   type AppUpdateEntry,
 } from './app-update/app-update-service.ts';

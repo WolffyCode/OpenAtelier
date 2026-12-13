@@ -208,6 +208,7 @@ describe('握手', () => {
       hostId: hostIdSchema.parse('other-host'),
       hostEpoch: 'boot-2',
       hostVersion: '1',
+      dataDirectory: '/tmp/openatelier-test-home',
       role: 'shell',
       services: {},
       plugins: [],

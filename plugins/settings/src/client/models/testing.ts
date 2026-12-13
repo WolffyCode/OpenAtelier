@@ -1,12 +1,18 @@
 import {
+  APP_UPDATE_NOT_CONNECTED,
   PLUGIN_MARKET_NOT_CONNECTED,
   RemoteError,
+  type AppUpdateApi,
+  type AppUpdateState,
+  type AppUpdateView,
+  type HostsApi,
   type CatalogedShortcut,
   type PluginMarketApi,
   type ShortcutCatalog,
   type ShortcutGroup,
 } from '@openatelier/sdk';
 import { createMemoryConfig, createTestAppearance } from '@openatelier/testkit';
+import { vi } from 'vitest';
 
 // 只给这个插件自己的模型测试用
 
@@ -109,6 +115,18 @@ function notConnectedMarket(): PluginMarketApi {
   };
 }
 
+/** 一台主机都没连过的主机门面。 */
+const NO_HOSTS: HostsApi = {
+  localId: () => null,
+  state: () => undefined,
+  subscribe: () => () => undefined,
+  overview: () => undefined,
+  canRevealDataDirectory: () => false,
+  revealDataDirectory: () => {
+    throw new RemoteError({ code: 'UNAVAILABLE', message: '没有主机' });
+  },
+};
+
 /**
  * 只看模型定义（命令的风险、params 怎么核）、不建实例的测试用的门面（需求 0283）：没连上的插件表、空的命令清单、默认配置下的外观。
  */
@@ -117,5 +135,49 @@ export function stubLinks() {
     pluginMarket: notConnectedMarket(),
     shortcuts: fakeCatalog([]).catalog,
     appearance: createTestAppearance({ config: createMemoryConfig() }).api,
+    appUpdate: fakeAppUpdate().api,
+    back: () => undefined,
+    hosts: NO_HOSTS,
+    open: () => Promise.resolve(),
+  };
+}
+
+/**
+ * 假的软件更新门面（需求 0288）：状态由用例 `show` 进去（提醒和画布会不会清空照给的写），方法都记下调用；`canInstall` 为假时当
+ * 浏览器页面。
+ */
+export function fakeAppUpdate(options: { readonly canInstall?: boolean } = {}) {
+  let view: AppUpdateView = APP_UPDATE_NOT_CONNECTED;
+  const listeners = new Set<() => void>();
+  const api = {
+    view: () => view,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    check: vi.fn<AppUpdateApi['check']>(() => Promise.resolve()),
+    download: vi.fn<AppUpdateApi['download']>(() => Promise.resolve()),
+    cancelDownload: vi.fn<AppUpdateApi['cancelDownload']>(() => Promise.resolve()),
+    retry: vi.fn<AppUpdateApi['retry']>(() => Promise.resolve()),
+    skip: vi.fn<AppUpdateApi['skip']>(() => Promise.resolve()),
+    dismiss: vi.fn<AppUpdateApi['dismiss']>(() => Promise.resolve()),
+    canInstall: () => options.canInstall ?? true,
+    install: vi.fn<AppUpdateApi['install']>(() => Promise.resolve(undefined)),
+    swapBack: vi.fn<AppUpdateApi['swapBack']>(() => Promise.resolve(undefined)),
+    revealApp: vi.fn<AppUpdateApi['revealApp']>(),
+    openReleasesPage: vi.fn<AppUpdateApi['openReleasesPage']>(),
+  } satisfies AppUpdateApi;
+  return {
+    api,
+    show: (state: AppUpdateState, overrides: Partial<AppUpdateView> = {}) => {
+      view = {
+        state,
+        signal: 'info',
+        isCanvasClearedByInstall: false,
+        isCanvasClearedBySwapBack: false,
+        ...overrides,
+      };
+      listeners.forEach((listener) => listener());
+    },
   };
 }

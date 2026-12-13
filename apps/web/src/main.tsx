@@ -16,6 +16,7 @@ import {
   type BuiltInPlugin,
   type PagePluginsParts,
   type PluginTestApis,
+  type WorkbenchOptions,
   type WorkbenchRuntime,
   type ShortcutCatalogService,
 } from '@openatelier/client-core';
@@ -230,6 +231,20 @@ function appUpdateEntryOf(hosts: HostsService): AppUpdateEntry {
   return { service, actions, onOpenRequest: (listener) => bridge.onOpenPanel(listener) };
 }
 
+/**
+ * 交给运行时的、Mac 客户端主进程才做得了的（需求 0291、0288）：软件更新入口，在访达里显示本机 host 的数据目录。浏览器页面里
+ * 没有桥：更新只能看不能装，数据目录不出按钮。
+ */
+function desktopOptionsOf(
+  hosts: HostsService,
+  localHost: LocalHostSource | undefined,
+): Pick<WorkbenchOptions, 'appUpdate' | 'revealLocalDataDirectory'> {
+  return {
+    appUpdate: appUpdateEntryOf(hosts),
+    revealLocalDataDirectory: localHost?.revealDataDirectory,
+  };
+}
+
 /** 这个窗口的界面系统插件版本组：窗口 id 放在 sessionStorage，Mac 客户端主进程那一侧从 preload 来。 */
 // 整页重载这个窗口：版本组的整页重载、「重新载入界面」都是它
 function reloadWindow(): void {
@@ -348,7 +363,7 @@ async function start(): Promise<void> {
     isUserGesture,
     captureFocus: captureDocumentFocus,
     uiRoles,
-    appUpdate: appUpdateEntryOf(hosts),
+    ...desktopOptionsOf(hosts, localHost),
   });
   startAppearance(root, config, runtime);
   showUiGroupIn(uiGroup, runtime, locale.get);

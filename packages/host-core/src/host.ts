@@ -457,7 +457,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
   const logger = root.logger('host');
   const server = new HostServer({
     hub,
-    identity: { hostId, hostEpoch, hostVersion: appVersion },
+    identity: { hostId, hostEpoch, hostVersion: appVersion, dataDirectory: home },
     plugins: pluginReportOf(plugins, options.isSafeMode),
     credentials,
     timers,

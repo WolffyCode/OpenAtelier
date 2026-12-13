@@ -1,3 +1,4 @@
+import { useDisplayText } from '@openatelier/ui';
 import { useCallback, useSyncExternalStore } from 'react';
 import type { SettingsPageState } from '../registry/settings-page.ts';
 import { useSettingsRuntime } from './settings-runtime.ts';
@@ -20,7 +21,7 @@ export function useRegistryRevision(): number {
  * 左栏一项现在的角标：数字是几，红点是 `'alert'`，没有是 `null`。变了就重画（需求 0235）。拆成值再比，信号源每次现做一个新对象
  * 也不会一直重画。
  */
-export function useSettingsBadge(id: string): number | 'alert' | null {
+export function useSettingsBadge(id: string): number | 'alert' | 'info' | 'warning' | null {
   const { registry } = useSettingsRuntime();
   const subscribe = useCallback(
     (listener: () => void) => registry.subscribeBadges(listener),
@@ -31,7 +32,24 @@ export function useSettingsBadge(id: string): number | 'alert' | null {
     if (badge === null) {
       return null;
     }
+    if (badge.kind === 'dot') {
+      return badge.tone;
+    }
     return badge.kind === 'alert' ? badge.kind : badge.count;
+  });
+}
+
+/** 组的总览页上这一页那一行写的一句（需求 0288）：角标带着的话，按现在的语言取；没有是 `null`。变了就重画。 */
+export function useSettingsBadgeSummary(id: string): string | null {
+  const { registry } = useSettingsRuntime();
+  const display = useDisplayText();
+  const subscribe = useCallback(
+    (listener: () => void) => registry.subscribeBadges(listener),
+    [registry],
+  );
+  return useSyncExternalStore(subscribe, () => {
+    const badge = registry.badgeOf(id);
+    return badge?.kind === 'dot' ? display(badge.summary) : null;
   });
 }
 

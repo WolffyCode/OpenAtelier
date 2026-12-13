@@ -19,6 +19,7 @@ import {
   useExpansion,
   useRegistryRevision,
   useSettingsBadge,
+  useSettingsBadgeSummary,
 } from './settings-hooks.ts';
 import { useSettingsRuntime } from './settings-runtime.ts';
 import type { SettingsSearch } from './use-settings-search.ts';
@@ -93,6 +94,7 @@ function SearchBox(props: {
 function ItemBadge(props: { readonly id: string; readonly search: SettingsSearch }): ReactNode {
   const { id, search } = props;
   const badge = useSettingsBadge(id);
+  const summary = useSettingsBadgeSummary(id);
   const text = useText(messages);
   if (search.isSearching) {
     const count = search.hitCounts.get(id) ?? 0;
@@ -104,6 +106,17 @@ function ItemBadge(props: { readonly id: string; readonly search: SettingsSearch
   if (badge === 'alert') {
     return (
       <span className={styles.alertBadge} role={IMAGE_ROLE} aria-label={text.settingsTabAlert} />
+    );
+  }
+  if (badge === 'info' || badge === 'warning') {
+    // 读屏念点带着的那句（「有新版本 x」「要看一眼」），跟总览页那一行同一句（0288 一审 S6）
+    return (
+      <span
+        className={styles.dotBadge}
+        data-badge-tone={badge}
+        role={IMAGE_ROLE}
+        aria-label={summary ?? undefined}
+      />
     );
   }
   return <span className={styles.countBadge}>{badge}</span>;

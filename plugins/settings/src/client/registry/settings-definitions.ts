@@ -33,7 +33,10 @@ export interface SettingsDestination {
 
 /** 左栏一项后面的角标：数字（比如有几个新版本），或者一个红点（出了问题）。 */
 export type SettingsBadge =
-  { readonly kind: 'count'; readonly count: number } | { readonly kind: 'alert' };
+  | { readonly kind: 'count'; readonly count: number }
+  | { readonly kind: 'alert' }
+  // 「关于」后面的点（需求 0288）：软件更新该提醒时，颜色照门面的 signal；`summary` 是组的总览页那一行写的一句
+  | { readonly kind: 'dot'; readonly tone: 'info' | 'warning'; readonly summary: DisplayText };
 
 /** 角标的信号源：页的内容那边给，框架只负责画（需求 0235）。 */
 export interface SettingsBadgeSource {
@@ -82,6 +85,8 @@ export const SETTINGS_PAGES = {
   appearance: 'openatelier.settings/appearance',
   shortcuts: 'openatelier.settings/shortcuts',
   plugins: 'openatelier.settings/plugins',
+  about: 'openatelier.settings/about',
+  hostOverview: 'openatelier.settings/host-overview',
 } as const;
 
 /**

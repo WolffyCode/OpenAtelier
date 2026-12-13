@@ -3,12 +3,16 @@ import {
   defineComponent,
   keyboardSettingsOf,
   type AppearanceApi,
+  type AppUpdateApi,
+  type HostsApi,
   type ConfigStore,
   type PagePluginContext,
   type PluginMarketApi,
   type ShortcutCatalog,
 } from '@openatelier/sdk';
 import { webView } from '@openatelier/ui';
+import { aboutTabOf } from './about-tab.ts';
+import { hostOverviewTabOf } from './host-overview-tab.ts';
 import { messages } from './messages.ts';
 import { appearanceModelOf } from './models/appearance.ts';
 import { appearanceSearchItems } from './models/appearance-search.ts';
@@ -21,6 +25,7 @@ import {
 } from './models/shortcuts.ts';
 import { isNeverDirty } from './never-dirty.ts';
 import { pluginsTabOf } from './plugins-tab.ts';
+import type { SettingsPage } from './registry/settings-page.ts';
 import { SETTINGS_PAGES, type OwnSettingsEntry } from './registry/settings-definitions.ts';
 import { AppearanceView } from './views/appearance-view.tsx';
 import { GeneralView } from './views/general-view.tsx';
@@ -38,6 +43,14 @@ export interface SystemSettingsLinks {
   readonly pluginMarket: PluginMarketApi;
   readonly appearance: AppearanceApi;
   readonly shortcuts: Pick<ShortcutCatalog, 'list' | 'subscribe'>;
+  /** 软件更新（需求 0288，「关于」用）。 */
+  readonly appUpdate: AppUpdateApi;
+  /** 设置自己的「回上一层」：「关于」的确认那一层取消、被拒时用。 */
+  readonly back: () => void;
+  /** 主机（需求 0288，「主机 › 概览」用）。 */
+  readonly hosts: HostsApi;
+  /** 设置自己的「开到某一页」：概览的「去更新」、点一个后台进它的详情。 */
+  readonly open: SettingsPage['open'];
 }
 // 系统组的页、页里的节之间留空，画布、侧边栏以后插进来不用挪别人（需求 0270）
 const GENERAL_ORDER = 10;
@@ -93,12 +106,11 @@ function shortcutsTabOf(
   };
 }
 
-/** 登记设置自己的页用的组件，返回要交给登记表的页和节：「通用」「外观」「快捷键」「界面插件」，「通用」「外观」各一节。 */
+/** 登记设置自己的页用的组件，返回要交给登记表的页和节：「通用」「外观」「快捷键」「关于」「概览」「界面插件」，「通用」「外观」各一节。 */
 export function systemTabsOf(
   ctx: SystemTabsContext,
   links: SystemSettingsLinks,
 ): readonly OwnSettingsEntry[] {
-  const { version, pluginApi } = ctx.app;
   const appearance = defineComponent({
     model: appearanceModelOf(links.appearance),
     views: { web: webView(AppearanceView) },
@@ -110,7 +122,7 @@ export function systemTabsOf(
   });
 
   const general = defineComponent({
-    model: createGeneralModel({ version, api: pluginApi.level }),
+    model: createGeneralModel(),
     views: { web: webView(GeneralView) },
     tab: { title: () => messages.ref('general'), icon: () => GENERAL_ICON, isDirty: isNeverDirty },
   });
@@ -130,7 +142,7 @@ export function systemTabsOf(
       order: OWN_SECTION_ORDER,
       title: messages.ref('general'),
       content: general.id,
-      search: () => generalSearchItems(version),
+      search: () => generalSearchItems(),
     },
     {
       id: SETTINGS_PAGES.appearance,
@@ -148,6 +160,8 @@ export function systemTabsOf(
       search: () => appearanceSearchItems(ctx.config.get(appearanceConfig), links.appearance),
     },
     shortcutsTabOf(ctx, links.shortcuts),
+    aboutTabOf(ctx, links),
+    hostOverviewTabOf(ctx, links),
     pluginsTabOf(ctx, links.pluginMarket),
   ];
 }

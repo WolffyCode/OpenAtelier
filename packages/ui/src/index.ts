@@ -100,6 +100,7 @@ export {
   useShellShortcutLabel,
   withEffectiveKeys,
 } from './shell-bindings.ts';
+export { useAppUpdateView } from './shell-services/client-app-update.ts';
 export { useIsReadOnly } from './shell-services/storage.ts';
 export { useDismiss } from './use-dismiss.ts';
 export { useControlsBand } from './shell-services/window.ts';
@@ -127,3 +128,23 @@ export {
   fillMessage,
   useDiagnosticText,
 } from './diagnostic-text.ts';
+export {
+  changesSince,
+  confirmationLines,
+  downloadPercentOf,
+  updateMessages,
+  updateStatusLineOf,
+  type ConfirmationInput,
+  type UpdateText,
+} from './app-update/update-text.ts';
+export {
+  isCheckAllowed,
+  lastCheckedTextOf,
+  updateRowsOf,
+  type UpdateActionId,
+  type UpdateRow,
+  type UpdateRowAction,
+  type UpdateRows,
+  type UpdateRowTone,
+} from './app-update/update-rows.ts';
+export { UpdateProgressBar } from './app-update/update-progress.tsx';

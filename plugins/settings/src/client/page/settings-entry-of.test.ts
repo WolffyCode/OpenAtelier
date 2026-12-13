@@ -98,15 +98,18 @@ describe('设置入口', () => {
     });
   });
 
-  test('打开到「界面插件」、打开到一个插件的详情：只开，不发东西给 host（需求 0270）', async () => {
+  test('打开到「界面插件」、一个插件的详情、「系统 › 关于」：只开，不发东西给 host（需求 0270、0288）', async () => {
     const { entry, page, calls } = entryWithTabs();
     const open = vi.spyOn(page, 'open').mockResolvedValue();
     await entry.open({ to: 'plugins' });
     await entry.open({ to: 'plugin', pluginId: PLUGIN });
+    // 菜单「检查更新…」只剩这条路（0288 一审 S4）
+    await entry.open({ to: 'about' });
     expect(calls).toEqual([]);
     expect(open.mock.calls).toEqual([
       [SETTINGS_PAGES.plugins],
       [SETTINGS_PAGES.plugins, { path: [{ kind: PLUGIN_DETAIL_KIND, target: { id: PLUGIN } }] }],
+      [SETTINGS_PAGES.about],
     ]);
   });
 

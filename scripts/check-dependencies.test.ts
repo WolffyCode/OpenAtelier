@@ -7,8 +7,10 @@ import { describe, expect, onTestFinished, test } from 'vitest';
 import {
   checkInternalDependencies,
   checkCanvasKernelImports,
+  checkReactFreeEntries,
   checkSafeModeImports,
   checkPluginDependencies,
+  checkPluginSharedImports,
   checkPluginTypeImports,
   checkRelativeImports,
   checkThirdPartyDependencies,
@@ -351,7 +353,7 @@ describe('安全模式页只用内核的东西（需求 0267）', () => {
     const content = [
       "import { useShellService } from '../shell-service.ts';",
       "import { useWorkbench } from '../workbench-context.ts';",
-      "import { updateMessages } from '../app-update/update-text.ts';",
+      "import { useAppUpdateEntry } from '../app-update/use-app-update.ts';",
       "import { safeModeMessages } from './safe-mode-messages.ts';",
     ].join('\n');
     expect(checkSafeModeImports([{ path: safeModeFile, content }])).toEqual([]);
@@ -370,5 +372,90 @@ describe('安全模式页只用内核的东西（需求 0267）', () => {
         { path: 'packages/workbench/src/workbench.tsx', content },
       ]),
     ).toEqual([]);
+  });
+});
+
+describe('不带 React 的入口（需求 0288）：Mac 主进程也引的文件', () => {
+  const entry = 'packages/ui/src/app-update/update-text.ts';
+  const helper = 'packages/ui/src/app-update/helper.ts';
+
+  test('入口连同它相对 import 的文件只引 sdk、protocol：过', () => {
+    const files = [
+      {
+        path: entry,
+        content:
+          "import { formatMessage } from '@openatelier/sdk';\nimport { x } from './helper.ts';",
+      },
+      { path: helper, content: "import type { AppUpdateState } from '@openatelier/protocol';" },
+    ];
+    expect(checkReactFreeEntries(files, [entry])).toEqual([]);
+  });
+
+  test('隔一层的文件引了 react、引了带 React 的 ui 主入口、拉进 .tsx：都抓到', () => {
+    const files = [
+      {
+        path: entry,
+        content: "import { x } from './helper.ts';\nimport { View } from './view.tsx';",
+      },
+      {
+        path: helper,
+        content: "import { useState } from 'react';\nimport { Button } from '@openatelier/ui';",
+      },
+      { path: 'packages/ui/src/app-update/view.tsx', content: '' },
+    ];
+    const violations = checkReactFreeEntries(files, [entry]);
+    expect(violations).toHaveLength(3);
+    expect(violations.join('\n')).toMatch(/'react'/);
+    expect(violations.join('\n')).toMatch(/'@openatelier\/ui'/);
+    expect(violations.join('\n')).toMatch(/view\.tsx/);
+  });
+
+  test('入口不在这一批文件里（别的包）：不查', () => {
+    expect(checkReactFreeEntries([{ path: helper, content: "import 'react';" }], [entry])).toEqual(
+      [],
+    );
+  });
+});
+
+describe('插件只按共享模块的名字 import（需求 0288）', () => {
+  const plugin = makePackage('@openatelier/plugin-consumer', 'plugins/consumer');
+
+  test('进包的源文件里写一句共享模块的深路径就挂；说明跟打包时那条一样', () => {
+    const files = [
+      {
+        path: 'plugins/consumer/src/client/models/about.ts',
+        content: "import { isStillOffered } from '@openatelier/ui/update-text';",
+      },
+    ];
+    expect(checkPluginSharedImports(plugin, files)).toEqual([
+      expect.stringContaining('@openatelier/ui/update-text 是共享模块的深路径'),
+    ]);
+  });
+
+  test('按名单上的名字、import type、测试文件里的、不是共享模块的包都不算；不是插件的包不查', () => {
+    const files = [
+      {
+        path: 'plugins/consumer/src/a.ts',
+        content: [
+          "import { useText } from '@openatelier/ui';",
+          "import { createRoot } from 'react-dom/client';",
+          "import type { UpdateText } from '@openatelier/ui/update-text';",
+          "import { startTestPage } from '@openatelier/testkit/page';",
+        ].join('\n'),
+      },
+      {
+        path: 'plugins/consumer/src/a.test.ts',
+        content: "import { updateMessages } from '@openatelier/ui/update-text';",
+      },
+    ];
+    expect(checkPluginSharedImports(plugin, files)).toEqual([]);
+    const core = makePackage('@openatelier/desktop', 'apps/desktop');
+    const coreFiles = [
+      {
+        path: 'apps/desktop/src/app-menu.ts',
+        content: "import { updateMessages } from '@openatelier/ui/update-text';",
+      },
+    ];
+    expect(checkPluginSharedImports(core, coreFiles)).toEqual([]);
   });
 });

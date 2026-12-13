@@ -238,6 +238,7 @@ function createFakeHost(): FakeHost {
         hostId: TEST_HOST_ID,
         hostEpoch,
         hostVersion: '0.0.0-test',
+        dataDirectory: '/tmp/openatelier-test-home',
         role: 'shell',
         services,
         plugins: [],

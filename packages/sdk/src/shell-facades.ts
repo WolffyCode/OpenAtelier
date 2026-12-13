@@ -20,7 +20,7 @@ import {
 } from '@openatelier/protocol';
 import type { ResolvedAppearance } from './appearance.ts';
 import type { ConfigStore } from './config.ts';
-import type { HostConnectionState } from './hosts.ts';
+import type { HostConnectionInfo, HostConnectionState } from './hosts.ts';
 import type { ThemeDefinition } from './theme.ts';
 import { pageContractOf } from './page-contract.ts';
 import type { WithHost } from './hosts.ts';
@@ -115,9 +115,21 @@ export const safeModeContract = pageContractOf<SafeModeApi>(shellSafeModeRules);
  */
 export const clientConfigContract = pageContractOf<ConfigStore>(shellClientConfigRules);
 
+/** 一台主机握手时报的（需求 0288）：设置的「主机 › 概览」照它写。 */
+export interface HostOverview {
+  /** 软件的完整版本号。 */
+  readonly version: string;
+  /** 这台主机是不是以安全模式起的。 */
+  readonly isSafeMode: boolean;
+  /** 数据目录，给人看的。 */
+  readonly dataDirectory: string;
+  /** 两侧的插件接口级别。 */
+  readonly pluginApi: NonNullable<HostConnectionInfo['pluginApi']>;
+}
+
 /**
- * 主机（需求 0270）：这个客户端连着的几台主机此刻怎样。按 hostId 问，不写死本机，留着连几台的口子；版本、安全模式、跑着的后台
- * 这些概览内容由 0288 往里加。只读。
+ * 主机（需求 0270、0288）：这个客户端连着的几台主机此刻怎样。按 hostId 问，不写死本机，留着连几台的口子。跑着的后台不在这里：
+ * 插件列表归插件表门面。
  */
 export interface HostsApi {
   /** 本机 host 的 id；还没连上过本机 host 时是 `null`。 */
@@ -126,6 +138,15 @@ export interface HostsApi {
   state(hostId: HostId): HostConnectionState | undefined;
   /** 哪台主机的连接变了、登记或撤掉了主机，就调 `listener`；返回取消订阅的函数。 */
   subscribe(listener: () => void): () => void;
+  /** 这台主机握手时报的版本、安全模式、数据目录、接口级别；没连上过是 `undefined`。断线保留。 */
+  overview(hostId: HostId): HostOverview | undefined;
+  /** 能不能在访达里显示这台主机的数据目录：本机、而且在 Mac 客户端里。 */
+  canRevealDataDirectory(hostId: HostId): boolean;
+  /**
+   * 在访达里显示这台主机的数据目录：显示哪个由 Mac 客户端主进程定，页面不传路径。
+   * @throws {@link RemoteError}（`UNAVAILABLE`）：不是本机、不在 Mac 客户端里
+   */
+  revealDataDirectory(hostId: HostId): void;
 }
 
 /** 主机的契约。 */

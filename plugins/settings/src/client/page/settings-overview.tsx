@@ -3,7 +3,7 @@ import { Icon, joinClassNames, subtleScrollbar, useDisplayText, useText } from '
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
 import type { WithdrawnPage } from '../registry/settings-page.ts';
 import { messages } from './messages.ts';
-import { useRegistryRevision } from './settings-hooks.ts';
+import { useRegistryRevision, useSettingsBadgeSummary } from './settings-hooks.ts';
 import { GROUPS } from './settings-nav.tsx';
 import { useSettingsRuntime } from './settings-runtime.ts';
 import styles from './settings.module.css';
@@ -54,6 +54,15 @@ function WithdrawnNotice(props: { readonly withdrawn: WithdrawnPage }): ReactNod
   );
 }
 
+/** 这一页那一行右边的一句（「关于」写有新版本）；没有就不画。 */
+function RowSummary(props: { readonly pageId: string }): ReactNode {
+  const summary = useSettingsBadgeSummary(props.pageId);
+  if (summary === null) {
+    return null;
+  }
+  return <em className={styles.rowSummary}>{summary}</em>;
+}
+
 function EmptyComponents(): ReactNode {
   const text = useText(messages);
   return (
@@ -66,7 +75,7 @@ function EmptyComponents(): ReactNode {
 
 /**
  * 组的总览页（需求 0270，设置稿第 4.9 节）：一句话说这一组管什么，下面列它的各页，点了进那一页（行用最简单的样子，每页的摘要是
- * 0287、0288 的）。正看着的页被撤掉、退回这里时，上面说一句。
+ * 0287 的；「关于」那一行写有新版本，是 0288 的）。正看着的页被撤掉、退回这里时，上面说一句。
  */
 export function SettingsOverview(props: {
   readonly group: SettingsGroup;
@@ -102,6 +111,7 @@ export function SettingsOverview(props: {
           >
             <Icon name={entry.icon ?? FALLBACK_ICON} size={ROW_ICON_SIZE} />
             <span>{display(entry.title)}</span>
+            <RowSummary pageId={entry.id} />
             <Icon name={CHEVRON_ICON} size={ROW_ICON_SIZE} />
           </button>
         ))}

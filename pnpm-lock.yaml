@@ -100,12 +100,12 @@ importers:
       '@openatelier/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      '@openatelier/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@openatelier/web':
         specifier: workspace:*
         version: link:../web
-      '@openatelier/workbench':
-        specifier: workspace:*
-        version: link:../../packages/workbench
     devDependencies:
       '@openatelier/testkit':
         specifier: workspace:*

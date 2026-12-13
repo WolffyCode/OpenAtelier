@@ -1,10 +1,13 @@
+import { WORKBENCH_STORAGE_VERSION } from '@openatelier/client-core';
 import { toggleSettingsOrSafeMode } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
 import type { ServiceStatus } from '@openatelier/protocol';
 import type { PageFacade, SettingsEntryApi } from '@openatelier/sdk';
 import { overlaysContract } from '@openatelier/ui';
+import { act } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { createFakeAppUpdate } from '../app-update/app-update-testing.ts';
 import { OverlayLayer } from '../overlay/overlay-layer.tsx';
 import { renderInWorkbench, renderWorkbench } from '../testing.tsx';
 import { safeModeOf } from '../workbench-providers.tsx';
@@ -207,5 +210,39 @@ describe('安全模式页的主按钮（需求 0267 一审 S4）', () => {
     );
     await page.getByRole('button', { name: '重新载入界面（1 处改动）' }).click();
     expect(actions.reloadPage).toHaveBeenCalledOnce();
+  });
+});
+
+describe('安全模式页的软件一节（需求 0288）', () => {
+  test('确认框里「画布会不会清空」读门面算好的：装的读装那一个、退回读退回那一个，不混（0288 一审 S4）', async () => {
+    const fake = createFakeAppUpdate();
+    const { runtime } = await renderWorkbench({ safeMode: testActions(), appUpdate: fake.entry });
+    act(() => {
+      fake.show({
+        phase: 'ready',
+        current: '1.2.0-release',
+        release: {
+          version: '1.2.1-release',
+          size: 1,
+          publishedAt: '2026-12-12T08:00:00Z',
+          changes: [],
+          canvasFormat: WORKBENCH_STORAGE_VERSION + 1,
+        },
+        previous: { version: '1.1.0-release', canvasFormat: WORKBENCH_STORAGE_VERSION },
+      });
+    });
+    safeModeOf(runtime).open('canvas-unavailable');
+    await expect.element(safeModePage()).toBeVisible();
+    const cleared = '画布布局会清空（这一版的画布格式变了）';
+
+    await page.getByRole('button', { name: '重启并安装', exact: true }).click();
+    const install = page.getByRole('alertdialog', { name: '重启并安装到 1.2.1-release？' });
+    await expect.element(install.getByText(cleared)).toBeVisible();
+    await userEvent.click(install.getByRole('button', { name: '取消' }));
+
+    await page.getByRole('button', { name: '回到上一个版本 1.1.0-release' }).click();
+    const swapBack = page.getByRole('alertdialog', { name: '回到 1.1.0-release？' });
+    await expect.element(swapBack).toBeVisible();
+    expect(swapBack.getByText(cleared).elements()).toHaveLength(0);
   });
 });

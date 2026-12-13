@@ -8,9 +8,9 @@ import {
   usePopoverPresence,
   useText,
   SHELL_ICON,
+  updateMessages,
 } from '@openatelier/ui';
 import { useEffect, useLayoutEffect, type ReactNode, type RefObject } from 'react';
-import { updateMessages } from '../app-update/update-text.ts';
 import styles from './island.module.css';
 
 const PLAIN_BUTTON = 'button';

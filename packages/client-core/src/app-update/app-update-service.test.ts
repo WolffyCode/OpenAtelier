@@ -3,12 +3,7 @@ import { APP_UPDATE_NOT_CONNECTED } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestHosts, settle, TEST_ENDPOINT } from '../hosts/testing.ts';
 import { WORKBENCH_STORAGE_VERSION } from '../storage/schema.ts';
-import {
-  appUpdateSignalOf,
-  AppUpdateService,
-  appUpdateViewOf,
-  changesSince,
-} from './app-update-service.ts';
+import { appUpdateSignalOf, AppUpdateService, appUpdateViewOf } from './app-update-service.ts';
 
 const TOPIC = 'openatelier.shell/app-update.state';
 const LOCAL_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test/ws', isLocal: true };
@@ -86,16 +81,6 @@ describe('按钮出不出、小圆点什么颜色（需求 0227）', () => {
 });
 
 describe('确认卡要的', () => {
-  test('更新内容只列现在用的这一版之后的；版本号认不出的不列', () => {
-    const changes = [
-      { version: '0.3.1-beta', title: 'fix: 新的', commit: 'aaaaaaaa' },
-      { version: '0.3.0-beta', title: 'feat: 已经有了', commit: 'bbbbbbbb' },
-      { version: 'not-a-version', title: '坏的', commit: 'cccccccc' },
-    ];
-
-    expect(changesSince(CURRENT, changes).map((change) => change.title)).toEqual(['fix: 新的']);
-  });
-
   test('换过去画布会不会清空（需求 0291）：格式号跟这个客户端的不一样才清空；没有那一版是假', () => {
     const otherFormat = WORKBENCH_STORAGE_VERSION + 1;
     const same = appUpdateViewOf(

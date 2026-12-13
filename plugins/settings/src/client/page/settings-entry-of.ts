@@ -36,6 +36,9 @@ export function settingsEntryOf(parts: {
     badge: () => registry.systemBadge(),
     subscribeBadge: (listener) => registry.subscribeBadges(listener),
     open: (destination) => {
+      if (destination.to === 'about') {
+        return page.open(SETTINGS_PAGES.about);
+      }
       if (destination.to === 'plugins') {
         return page.open(SETTINGS_PAGES.plugins);
       }

@@ -1,7 +1,9 @@
 import { commandRisksOf } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { appearanceModelOf } from './appearance.ts';
+import { createAboutConfirmModel, createAboutModel, createInstallTracker } from './about.ts';
 import { createGeneralModel } from './general.ts';
+import { createHostOverviewModel } from './host-overview.ts';
 import {
   pluginDetailModelOf,
   pluginLogModelOf,
@@ -20,7 +22,7 @@ const LINKS = stubLinks();
 const EXPECTED_RISKS = [
   {
     name: '通用',
-    model: createGeneralModel(APP),
+    model: createGeneralModel(),
     risks: { reveal: 'read', setLanguage: 'privileged', setStartup: 'privileged' },
   },
   {
@@ -35,6 +37,48 @@ const EXPECTED_RISKS = [
     },
   },
   { name: '快捷键速查', model: shortcutOwnersModelOf(LINKS.shortcuts), risks: { open: 'read' } },
+  {
+    name: '关于',
+    model: createAboutModel({
+      app: APP,
+      appUpdate: LINKS.appUpdate,
+      install: createInstallTracker(),
+    }),
+    risks: {
+      reveal: 'read',
+      check: 'safe',
+      download: 'safe',
+      cancelDownload: 'safe',
+      retry: 'safe',
+      skip: 'safe',
+      dismiss: 'safe',
+      revealApp: 'safe',
+      openReleases: 'safe',
+      dismissRefusal: 'read',
+      copyVersion: 'read',
+      confirm: 'read',
+    },
+  },
+  {
+    name: '主机概览',
+    model: createHostOverviewModel({
+      hosts: LINKS.hosts,
+      pluginMarket: LINKS.pluginMarket,
+      appVersion: APP.version,
+      openAbout: () => Promise.resolve(),
+      openPluginDetail: () => Promise.resolve(),
+    }),
+    risks: { revealData: 'safe', copyDiagnostics: 'read', openAbout: 'read', openBackend: 'read' },
+  },
+  {
+    name: '关于的确认',
+    model: createAboutConfirmModel({
+      appUpdate: LINKS.appUpdate,
+      install: createInstallTracker(),
+      back: LINKS.back,
+    }),
+    risks: { reveal: 'read', go: 'privileged', cancel: 'read' },
+  },
   {
     name: '一处的快捷键',
     model: createShortcutGroupModel('mac', LINKS.shortcuts),

@@ -63,6 +63,7 @@ const welcome = {
   hostId: 'host_abc',
   hostEpoch: 'run-1',
   hostVersion: '0.0.0',
+  dataDirectory: '/tmp/openatelier-test-home',
   role: 'window',
   services: {
     agents: { state: 'starting' },

@@ -8,7 +8,6 @@ import { describe, expect, test } from 'vitest';
 import {
   bundledVersionOf,
   canToggle,
-  diagnosticsOf,
   missingPlanOf,
   pluginTableOf,
   rollbackVersionOf,
@@ -78,22 +77,6 @@ describe('安全模式页的插件表（需求 0267）', () => {
     expect(bundledVersionOf(CANVAS)).toBe('0.1.0-beta');
     expect(bundledVersionOf(GREETER)).toBeUndefined();
     expect(bundledVersionOf({ ...MISSING, bundledVersion: '0.1.0-beta' })).toBeUndefined();
-  });
-
-  test('诊断信息：为什么在这、软件版本、接口级别、每个装着的插件的版本和状态；没连上也拷得出', () => {
-    const list = testPluginList({
-      plugins: [CARD, MISSING, { ...GREETER, problem: { code: 'files-tampered', at: 'x' } }],
-    });
-    const text = diagnosticsOf({ reason: 'safe-start', list });
-    expect(text).toContain('safe-mode: safe-start');
-    expect(text).toContain(`app: ${list.app.version}`);
-    expect(text).toContain('plugin-api: host');
-    expect(text).toContain(`openatelier.demo-card ${CARD.version ?? ''} official safe-mode`);
-    expect(text).toContain('(files-tampered)');
-    expect(text).not.toContain('openatelier.sidebar');
-    expect(diagnosticsOf({ reason: 'requested', list: undefined })).toBe(
-      'safe-mode: requested\nhost: not connected',
-    );
   });
 });
 

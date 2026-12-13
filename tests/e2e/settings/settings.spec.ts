@@ -69,25 +69,31 @@ test.describe('设置（需求 0048）', () => {
     await expect(settings.workbench.canvasArea).toBeVisible();
   });
 
-  test('左栏三组（需求 0270）：第一次打开落在系统组的总览页；系统组是通用、外观、快捷键，主机组是界面插件，组件组空着；快捷键从声明列出来，按键能搜到', async ({
+  test('左栏三组（需求 0270、0288）：第一次打开落在系统组的总览页；系统组是通用、外观、快捷键、关于，主机组是概览、界面插件，组件组空着；快捷键从声明列出来，按键能搜到', async ({
     page,
   }) => {
     const settings = new SettingsUnderTest(page);
     await settings.open();
     await expect(settings.groupButton('系统')).toHaveAttribute('aria-current', 'page');
     await expect(settings.overview).toContainText('软件本身的设置');
-    await expect(settings.overview.getByRole('button')).toHaveText(['通用', '外观', '快捷键']);
+    await expect(settings.overview.getByRole('button')).toHaveText([
+      '通用',
+      '外观',
+      '快捷键',
+      '关于',
+    ]);
     await expect(settings.group('系统').getByRole('button')).toHaveText([
       '系统',
       '通用',
       '外观',
       '快捷键',
+      '关于',
     ]);
     await expect(settings.group('组件')).toContainText('还没有组件的设置');
     await expect(settings.group('主机')).toContainText('本机');
-    await expect(settings.navItem('界面插件')).toBeVisible();
-    await settings.openPage('通用');
-    await expect(settings.layer('通用').getByText('Apache-2.0')).toBeVisible();
+    await expect(settings.group('主机').getByText('概览', { exact: true })).toBeVisible();
+    await settings.openPage('关于');
+    await expect(settings.layer('关于').getByText('Apache-2.0')).toBeVisible();
 
     await settings.openPage('快捷键');
     await expect(settings.layer('快捷键').getByRole('region', { name: '外壳' })).toContainText(

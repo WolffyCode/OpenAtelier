@@ -130,6 +130,9 @@ export function usePluginText() {
     display,
     /** 按键名取文案，没有就用 `fallback`。 */
     pick: (key: string, fallback: string): string => lookup(texts, key) ?? fallback,
+    /** 一个装着的插件此刻怎样（卡片、详情、「主机 › 概览」都照它写）；`null` 是正常在跑。 */
+    status: (status: string | null): string =>
+      (status === null ? undefined : lookup(texts, `cardStatus:${status}`)) ?? texts.statusRunning,
     diagnostic: (info: PluginDiagnosticInfo, extra?: Params) =>
       diagnosticTextOf(diagnostics, info, extra),
     action: (action: PluginCardAction) => actionTextOf(texts, action),

@@ -1,14 +1,16 @@
-import { WORKBENCH_STORAGE_VERSION, type AppUpdateEntry } from '@openatelier/client-core';
-import { willClearCanvas, type AppUpdateState } from '@openatelier/protocol';
-import { formatMessage, type InstallRefusal } from '@openatelier/sdk';
-import { Button, overlaysContract, useText } from '@openatelier/ui';
-import type { ReactNode } from 'react';
-import { useAppUpdateEntry, useAppUpdateView } from '../app-update/use-app-update.ts';
+import type { AppUpdateEntry } from '@openatelier/client-core';
+import type { AppUpdateState } from '@openatelier/protocol';
+import { formatMessage, type AppUpdateView, type InstallRefusal } from '@openatelier/sdk';
 import {
+  Button,
   confirmationLines,
+  overlaysContract,
   updateMessages,
   updateStatusLineOf,
-} from '../app-update/update-text.ts';
+  useText,
+} from '@openatelier/ui';
+import type { ReactNode } from 'react';
+import { useAppUpdateEntry, useAppUpdateView } from '../app-update/use-app-update.ts';
 import { useShellService } from '../shell-service.ts';
 import { safeModeMessages } from './safe-mode-messages.ts';
 import styles from './safe-mode.module.css';
@@ -18,15 +20,13 @@ const PRIMARY = 'primary';
 /** 装、回到上一个版本：先过内核的确认框，说的跟浮岛确认卡一样；浏览器页面里没有主进程，写「只能在 Mac 客户端里装」。 */
 function useConfirmedSwap(
   entry: AppUpdateEntry,
+  view: AppUpdateView,
   state: AppUpdateState,
-): (
-  kind: 'install' | 'swapBack',
-  target: { readonly version: string; readonly canvasFormat: number },
-) => void {
+): (kind: 'install' | 'swapBack', version: string) => void {
   const text = useText(updateMessages);
   const overlays = useShellService(overlaysContract);
   const { actions } = entry;
-  return (kind, { version, canvasFormat }) => {
+  return (kind, version) => {
     if (actions === undefined) {
       overlays.showToast(text.updateDesktopOnly, 'warn');
       return;
@@ -42,10 +42,10 @@ function useConfirmedSwap(
         version,
       }),
       body: '',
-      // 那一版的画布格式跟这一版不一样就会清空画布：跟浮岛确认卡一样算（一审 M2）
+      // 画布会不会清空由内核按这个客户端的画布格式号算好（需求 0291），这里不另算
       notes: confirmationLines(text, {
         kind,
-        isCanvasCleared: willClearCanvas(canvasFormat, WORKBENCH_STORAGE_VERSION),
+        isCanvasCleared: isInstall ? view.isCanvasClearedByInstall : view.isCanvasClearedBySwapBack,
         current: state.current,
       }),
       confirmLabel: isInstall ? text.updateRestartInstall : text.updateConfirmGoBack,
@@ -61,12 +61,13 @@ function useConfirmedSwap(
 /** 软件那一节的按钮：检查、下载、重启并安装、回到上一个版本。 */
 function SoftwareButtons(props: {
   readonly entry: AppUpdateEntry;
+  readonly view: AppUpdateView;
   readonly state: AppUpdateState;
 }): ReactNode {
-  const { entry, state } = props;
+  const { entry, view, state } = props;
   const text = useText(updateMessages);
   const overlays = useShellService(overlaysContract);
-  const swap = useConfirmedSwap(entry, state);
+  const swap = useConfirmedSwap(entry, view, state);
   const report = (error: unknown): void => overlays.showToast(String(error), 'warn');
   const { release, previous } = state;
   return (
@@ -80,12 +81,12 @@ function SoftwareButtons(props: {
         </Button>
       ) : null}
       {state.phase === 'ready' && release !== undefined ? (
-        <Button variant={PRIMARY} onClick={() => swap('install', release)}>
+        <Button variant={PRIMARY} onClick={() => swap('install', release.version)}>
           {text.updateRestartInstall}
         </Button>
       ) : null}
       {previous === undefined ? null : (
-        <Button onClick={() => swap('swapBack', previous)}>
+        <Button onClick={() => swap('swapBack', previous.version)}>
           {formatMessage(text.updatePrevious, { version: previous.version })}
         </Button>
       )}
@@ -109,7 +110,7 @@ export function SafeModeSoftware(): ReactNode {
         <>
           <span>{formatMessage(update.updateCurrentVersion, { version: state.current })}</span>
           <span className={styles.muted}>{updateStatusLineOf(state, update)}</span>
-          <SoftwareButtons entry={entry} state={state} />
+          <SoftwareButtons entry={entry} view={view} state={state} />
         </>
       )}
     </section>

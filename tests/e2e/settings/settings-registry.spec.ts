@@ -318,8 +318,8 @@ test.describe('插件起不来', () => {
     await expect(
       settings.navItem('界面插件').getByRole('img', { name: '有问题要看' }),
     ).toBeVisible();
-    await settings.openPage('通用');
-    await expect(settings.layer('通用').getByText('Apache-2.0')).toBeVisible();
+    await settings.openPage('关于');
+    await expect(settings.layer('关于').getByText('Apache-2.0')).toBeVisible();
     await settings.workbench.fillWithoutScrolling(settings.searchBox, '快捷键');
     await expect(settings.results.getByRole('row').first()).toBeVisible();
   });

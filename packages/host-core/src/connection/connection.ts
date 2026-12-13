@@ -30,6 +30,8 @@ interface HostIdentity {
   readonly hostId: HostId;
   readonly hostEpoch: string;
   readonly hostVersion: string;
+  /** 数据目录（需求 0288）：设置的「主机 › 概览」照它显示；在访达里显示哪个由 Mac 主进程定，不按它。 */
+  readonly dataDirectory: string;
 }
 
 /** 这台 host 上的插件：`welcome` 里给客户端的那一段（需求 0107）。 */

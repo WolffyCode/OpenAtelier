@@ -1,10 +1,10 @@
-import type { AppUpdateState } from '@openatelier/protocol';
-import { defineMessages, formatMessage } from '@openatelier/sdk';
+import type { AppChange, AppUpdateState } from '@openatelier/protocol';
+import { compareVersions, defineMessages, formatMessage } from '@openatelier/sdk';
 
 /**
- * 软件更新的文案（需求 0227）：浮岛的更新面板、确认卡，和 Mac 客户端主进程的应用菜单、「回到上一个版本…」系统对话框。
- * 主进程按系统语言取、页面按应用的语言取，说的是同一件事，只留这一份；不带 React，主进程经
- * `@openatelier/workbench/update-text` 引。
+ * 软件更新的文案和规则（需求 0227、0288）：浮岛的更新面板、安全模式页的软件一节、设置的「系统 › 关于」，和 Mac 客户端主进程的
+ * 应用菜单、「回到上一个版本…」系统对话框。主进程按系统语言取、页面按应用的语言取，说的是同一件事，只留这一份。不带 React：
+ * 主进程经 `@openatelier/ui/update-text` 引，依赖门禁守着这个入口不拉进 React。
  */
 export const updateMessages = defineMessages({
   'zh-CN': {
@@ -52,6 +52,18 @@ export const updateMessages = defineMessages({
     updateConfirmGoBack: '回到这一版',
     updatePreparing: '正在准备安装…',
     updateDesktopOnly: '只能在 Mac 客户端里装',
+    updateConfirmInstallTitle: '重启并安装 {version}',
+    updateConfirmSwapBackTitle: '回到 {version}',
+    updateInstallRefused: '没能重启并安装：{reason}',
+    updateSwapBackRefused: '没能回到上一个版本：{reason}',
+    updateDownloadingDetail: '在后台下，关掉设置也照样下',
+    updateCheckFailedDetail: '检查失败不能重试，过一会儿再点「检查更新」',
+    updateFailedResumeDetail: '什么都没装；重试从 {percent}% 接着下',
+    updateFailedDetail: '什么都没装；可以重试',
+    updatePreviousDetail: '上一个版本还留着；新版起不来时也会自动回到它',
+    updateWithdrawnUpdateDetail: '正在用的照常能用；建议更新到 {version}',
+    updateWithdrawnGoBackDetail: '正在用的照常能用；建议回到上一个版本',
+    updateWithdrawnDetail: '正在用的照常能用',
     menuCheckForUpdates: '检查更新…',
     menuSwapBack: '回到上一个版本…',
     menuSwapBackRefused: '没能回到上一个版本',
@@ -105,6 +117,22 @@ export const updateMessages = defineMessages({
     updateConfirmGoBack: 'Go back',
     updatePreparing: 'Preparing to install…',
     updateDesktopOnly: 'Updates can only be installed in the Mac app',
+    updateConfirmInstallTitle: 'Restart and install {version}',
+    updateConfirmSwapBackTitle: 'Go back to {version}',
+    updateInstallRefused: 'Couldn’t restart and install: {reason}',
+    updateSwapBackRefused: 'Couldn’t go back to the previous version: {reason}',
+    updateDownloadingDetail: 'Downloads in the background, even with Settings closed',
+    updateCheckFailedDetail:
+      'A failed check can’t be retried — click Check for Updates again later',
+    updateFailedResumeDetail: 'Nothing was installed; retrying picks up from {percent}%',
+    updateFailedDetail: 'Nothing was installed; you can retry',
+    updatePreviousDetail:
+      'The previous version is kept; if a new version won’t start, the app goes back to it automatically',
+    updateWithdrawnUpdateDetail:
+      'The version in use keeps working; updating to {version} is recommended',
+    updateWithdrawnGoBackDetail:
+      'The version in use keeps working; going back to the previous version is recommended',
+    updateWithdrawnDetail: 'The version in use keeps working',
     menuCheckForUpdates: 'Check for Updates…',
     menuSwapBack: 'Go Back to Previous Version…',
     menuSwapBackRefused: 'Couldn’t go back to the previous version',
@@ -189,4 +217,16 @@ const STATUS_LINES: Readonly<
  */
 export function updateStatusLineOf(state: AppUpdateState, text: UpdateText): string | undefined {
   return STATUS_LINES[state.phase](state, text);
+}
+
+/** 新版本的更新内容里，只留「现在用的」之后的那几条（设计第 6.3 节）；版本号认不出的当不在这之后。 */
+export function changesSince(current: string, changes: readonly AppChange[]): AppChange[] {
+  return changes.filter((change) => {
+    try {
+      return compareVersions(change.version, current) > 0;
+    } catch {
+      // 清单里的版本号认不出：不知道它在不在这之后，不列
+      return false;
+    }
+  });
 }

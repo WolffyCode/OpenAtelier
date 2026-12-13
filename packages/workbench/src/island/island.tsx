@@ -482,11 +482,7 @@ export function Island(props: {
   const drop = useDropIsland(animateNext);
   useIslandDragging(refs, { drop, settle, closePanels: panels.closeNow, cornerOf });
   useClosePanelsWhenHidden(panels.closeNow, isCollapsed || isSettingsOpen);
-  const update = useIslandUpdate({
-    barRef: refs.bar,
-    isHidden: isCollapsed || isSettingsOpen,
-    openPanel: panels.openUpdate,
-  });
+  const update = useIslandUpdate();
   const orientation = isVerticalEdge(placement.edge) ? VERTICAL : HORIZONTAL;
   return (
     <div
