@@ -268,14 +268,9 @@ interface ShortcutsSelf {
   readonly setState: (next: ShortcutsState) => void;
 }
 
-/** 正在改的还是不是这一个：存完回来时用户可能已经收起、点了别的键帽。 */
-function isSameEdit(current: ShortcutEditState | null, editing: ShortcutEditState): boolean {
-  return current?.id === editing.id && current.slot === editing.slot;
-}
-
 /**
- * 对正在改的那一个做一件事，照结果定这一行接下来显示什么：存了就收起，没存成收起、说为什么，要问的接着问。做完时用户已经
- * 去改别的了，只记没存成的原因。
+ * 对正在改的那一个做一件事，照结果定这一行接下来显示什么：存了就收起，没存成收起、说为什么，要问的接着问。存的时候用户点了
+ * 别的键帽也不用另外判：同一个模型的命令按调用顺序一条条跑，那一下等这件做完才开（0292 一审 S1）。
  */
 async function onEditing(
   { getState, setState }: ShortcutsSelf,
@@ -287,10 +282,6 @@ async function onEditing(
   }
   const outcome = await act(editing);
   const failure = outcome.kind === 'failed' ? outcome.failure : null;
-  if (!isSameEdit(getState().editing, editing)) {
-    setState({ ...getState(), failure });
-    return;
-  }
   const next = outcome.kind === 'asking' ? { ...editing, attempt: outcome.attempt } : null;
   setState({ ...getState(), editing: next, failure });
 }

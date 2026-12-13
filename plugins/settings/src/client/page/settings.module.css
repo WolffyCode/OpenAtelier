@@ -343,8 +343,9 @@
 .content + .content {
   border-top: 1px solid var(--oa-wash-2);
 }
-/* 设置的一层不画卡框：组件宿主套的是卡的框，在这里它的边会变成贴着内容的一条横线（0287 合进去以后看出） */
-.content [data-card-inner] {
+/* 设置的一层不画卡框：组件宿主套的是卡的框，在这里它的边会变成贴着内容的一条横线（0287 合进去以后看出）。只管设置自己
+   套的那一层，插件内容里画的卡框不动（0292 一审 S4） */
+.content > [data-card-inner] {
   border: 0;
   border-radius: 0;
 }

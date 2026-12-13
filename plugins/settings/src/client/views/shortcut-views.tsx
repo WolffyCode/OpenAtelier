@@ -34,7 +34,7 @@ import {
 } from 'react';
 import { messages } from '../messages.ts';
 import { revealCountOf } from '../models/revealed-row.ts';
-import { isChanged, keysOf } from '../models/shortcut-rules.ts';
+import { defaultKeysOf, isChanged } from '../models/shortcut-rules.ts';
 import {
   changedIdsOf,
   isTextShown,
@@ -364,7 +364,7 @@ function ShortcutRow(props: {
   const display = useDisplayText();
   const keyboard = useKeyboardSettings();
   const editingThis = editing?.id === shortcut.id ? editing : null;
-  const defaults = keysOf(shortcut, { ...keyboard, overrides: {} }).map((key) =>
+  const defaults = defaultKeysOf(shortcut, keyboard).map((key) =>
     formatShortcut(key, keyboard.platform),
   );
   const defaultText = defaults.length === 0 ? text.unused : defaults.join(` ${text.or} `);

@@ -205,6 +205,18 @@ describe('画设置用的零件（需求 0048）', () => {
     expect(page.getByRole('heading', { level: 2 }).elements()).toHaveLength(0);
   });
 
+  test('小节不给标题：不画标题那一行，没有空的 header、h3（0292 一审 S2）', async () => {
+    const container = render(
+      <SettingsPane>
+        <SettingsSection>
+          <SettingsRow title={VERSION} />
+        </SettingsSection>
+      </SettingsPane>,
+    );
+    await expect.element(page.getByText(VERSION, { exact: true })).toBeVisible();
+    expect(container.querySelectorAll('section header, section h3')).toHaveLength(0);
+  });
+
   test('开关是 switch，点一下交出相反的值；名字给读屏', async () => {
     const onChange = vi.fn<(isOn: boolean) => void>();
     render(<Switch label={LIVE} isOn={false} onChange={onChange} />);

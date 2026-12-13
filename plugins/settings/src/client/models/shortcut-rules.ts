@@ -102,7 +102,11 @@ export function findShortcut(
   return undefined;
 }
 
-function defaultKeysOf(shortcut: CatalogedShortcut, { platform }: KeyboardSettings): string[] {
+/** 声明时给的默认键，按这个系统写全（`Mod` 展开）：恢复默认、「恢复默认：…」的提示都按它。 */
+export function defaultKeysOf(
+  shortcut: CatalogedShortcut,
+  { platform }: KeyboardSettings,
+): string[] {
   return shortcut.keys.map((key) => resolveShortcut(key, platform));
 }
 
