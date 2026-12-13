@@ -10,6 +10,7 @@ import {
   checkReactFreeEntries,
   checkSafeModeImports,
   checkPluginDependencies,
+  checkPluginSharedImports,
   checkPluginTypeImports,
   checkRelativeImports,
   checkThirdPartyDependencies,
@@ -413,5 +414,48 @@ describe('不带 React 的入口（需求 0288）：Mac 主进程也引的文件
     expect(checkReactFreeEntries([{ path: helper, content: "import 'react';" }], [entry])).toEqual(
       [],
     );
+  });
+});
+
+describe('插件只按共享模块的名字 import（需求 0288）', () => {
+  const plugin = makePackage('@openatelier/plugin-consumer', 'plugins/consumer');
+
+  test('进包的源文件里写一句共享模块的深路径就挂；说明跟打包时那条一样', () => {
+    const files = [
+      {
+        path: 'plugins/consumer/src/client/models/about.ts',
+        content: "import { isStillOffered } from '@openatelier/ui/update-text';",
+      },
+    ];
+    expect(checkPluginSharedImports(plugin, files)).toEqual([
+      expect.stringContaining('@openatelier/ui/update-text 是共享模块的深路径'),
+    ]);
+  });
+
+  test('按名单上的名字、import type、测试文件里的、不是共享模块的包都不算；不是插件的包不查', () => {
+    const files = [
+      {
+        path: 'plugins/consumer/src/a.ts',
+        content: [
+          "import { useText } from '@openatelier/ui';",
+          "import { createRoot } from 'react-dom/client';",
+          "import type { UpdateText } from '@openatelier/ui/update-text';",
+          "import { startTestPage } from '@openatelier/testkit/page';",
+        ].join('\n'),
+      },
+      {
+        path: 'plugins/consumer/src/a.test.ts',
+        content: "import { updateMessages } from '@openatelier/ui/update-text';",
+      },
+    ];
+    expect(checkPluginSharedImports(plugin, files)).toEqual([]);
+    const core = makePackage('@openatelier/desktop', 'apps/desktop');
+    const coreFiles = [
+      {
+        path: 'apps/desktop/src/app-menu.ts',
+        content: "import { updateMessages } from '@openatelier/ui/update-text';",
+      },
+    ];
+    expect(checkPluginSharedImports(core, coreFiles)).toEqual([]);
   });
 });

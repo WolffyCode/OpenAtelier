@@ -3,8 +3,10 @@
  * 这里的规则就是 docs/architecture.md「依赖方向」一节的唯一出处，改规则时两边一起改。
  */
 import { globSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseAst } from 'vite';
+import { isPackagedSource } from './plugins/plugin-units.ts';
+import { deepSharedImportProblemOf } from './plugins/shared-modules.ts';
 
 /** 工作区里的一个包，只取检查要用的字段。 */
 export interface WorkspacePackage {
@@ -475,6 +477,27 @@ export function checkPluginTypeImports(
   );
 }
 
+/**
+ * 插件进包的源文件只按共享模块的名字 import，不许深路径（需求 0288）：打插件包时同一条规矩会拒，这里提前在快检里拦下，不等到
+ * 端到端起 host 打包才炸。规矩和打包共用 `scripts/plugins/shared-modules.ts` 那一份；测试、测试帮手不进包，不查。
+ */
+export function checkPluginSharedImports(
+  pkg: WorkspacePackage,
+  files: readonly SourceFile[],
+): string[] {
+  if (!isPluginPackage(pkg)) {
+    return [];
+  }
+  return files
+    .filter((file) => isPackagedSource(relative(pkg.dir, file.path).split(sep).join('/')))
+    .flatMap((file) =>
+      valueImportsOf(file).flatMap((source) => {
+        const problem = deepSharedImportProblemOf(source);
+        return problem === undefined ? [] : [`${file.path}：${problem}`];
+      }),
+    );
+}
+
 function readJson(path: string): unknown {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
@@ -519,6 +542,7 @@ if (import.meta.main) {
       ...checkThirdPartyDependencies(pkg),
       ...checkRelativeImports(pkg, files),
       ...checkPluginTypeImports(pkg, files, packages),
+      ...checkPluginSharedImports(pkg, files),
       ...checkCanvasKernelImports(files),
       ...checkSafeModeImports(files),
       ...checkReactFreeEntries(files),

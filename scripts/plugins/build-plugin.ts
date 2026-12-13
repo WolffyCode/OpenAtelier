@@ -6,10 +6,11 @@
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { APP_SHARED_MODULES, PLUGIN_PAGE_FILES, SHARED_MODULES } from '@openatelier/sdk';
+import { PLUGIN_PAGE_FILES } from '@openatelier/sdk';
 import { build, parseAst, type InlineConfig, type Plugin } from 'vite';
 import type { PluginEntries } from './plugin-directory.ts';
 import { isPackagedSource } from './plugin-units.ts';
+import { deepSharedImportProblemOf, SHARED_MODULE_NAMES } from './shared-modules.ts';
 
 /** 构建出来的东西：包里每个文件（相对路径用 `/`）、有哪几部分、两侧从共享模块导入了哪些名字。 */
 export interface BuiltParts {
@@ -18,10 +19,6 @@ export interface BuiltParts {
   readonly imports: { page: Record<string, string[]>; host: Record<string, string[]> };
 }
 
-const SHARED_MODULE_NAMES: ReadonlySet<string> = new Set([
-  ...SHARED_MODULES,
-  ...APP_SHARED_MODULES,
-]);
 const NODE_PREFIX = 'node:';
 const CSS_EXTENSION = '.css';
 const JAVASCRIPT_EXTENSION = '.js';
@@ -29,36 +26,20 @@ const PAGE_CHUNK_PREFIX = 'chunks/page-';
 const POSIX_SEPARATOR = '/';
 const DEFAULT_IMPORT = 'default';
 const NAMESPACE_IMPORT = '*';
-/** 共享模块的包名：`react-dom/client` 的包是 `react-dom`，`@openatelier/sdk` 的包就是它自己。 */
-const SCOPED_PACKAGE_SEGMENTS = 2;
-
-function packageNameOf(specifier: string): string {
-  const segments = specifier.split(POSIX_SEPARATOR);
-  const length = specifier.startsWith('@') ? SCOPED_PACKAGE_SEGMENTS : 1;
-  return segments.slice(0, length).join(POSIX_SEPARATOR);
-}
-
-const SHARED_PACKAGES: ReadonlySet<string> = new Set([...SHARED_MODULE_NAMES].map(packageNameOf));
 
 function isNodeBuiltin(specifier: string): boolean {
   return specifier.startsWith(NODE_PREFIX) || builtinModules.includes(specifier);
 }
 
-/**
- * 深路径 import 共享模块的包（`@openatelier/sdk/src/x`、`react-dom/server`）会把那份代码打进插件包，运行时就有两份，
- * 直接构建失败。
- */
+/** 深路径 import 共享模块的包直接构建失败（规矩见 shared-modules.ts，依赖门禁也照它查）。 */
 function rejectDeepSharedImports(): Plugin {
   return {
     name: 'openatelier-shared-modules',
     enforce: 'pre',
     resolveId(source) {
-      const isDeepImport =
-        !SHARED_MODULE_NAMES.has(source) && SHARED_PACKAGES.has(packageNameOf(source));
-      if (isDeepImport) {
-        this.error(
-          `${source} 是共享模块的深路径：共享模块只能按 ${[...SHARED_MODULE_NAMES].join('、')} 这些名字 import`,
-        );
+      const problem = deepSharedImportProblemOf(source);
+      if (problem !== undefined) {
+        this.error(problem);
       }
       return null;
     },
