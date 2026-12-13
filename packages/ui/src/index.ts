@@ -147,3 +147,4 @@ export {
   type UpdateRows,
   type UpdateRowTone,
 } from './app-update/update-rows.ts';
+export { UpdateProgressBar } from './app-update/update-progress.tsx';

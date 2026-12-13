@@ -16,18 +16,7 @@
   color: var(--oa-warning);
 }
 .progress {
-  flex: none;
   width: 96px;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--oa-wash-2);
-}
-.progressFill {
-  display: block;
-  height: 100%;
-  background: var(--oa-info);
-  transform-origin: left;
 }
 .changes {
   margin: 0;

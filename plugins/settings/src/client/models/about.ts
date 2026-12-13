@@ -52,7 +52,7 @@ export function aboutSearchItems(version: string): readonly SettingsSearchItem[]
 }
 
 /** 点了确认以后：等主进程回话（装得了应用就退出），或者装不了的原因。 */
-export type InstallProgress =
+type InstallProgress =
   | { readonly kind: 'idle' }
   | { readonly kind: 'preparing' }
   | { readonly kind: 'refused'; readonly reason: string };

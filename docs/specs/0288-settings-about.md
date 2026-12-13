@@ -46,7 +46,7 @@
 
 - `packages/workbench/src/app-update/update-text.ts`（`updateMessages`、`confirmationLines`、`updateStatusLineOf`、`downloadPercentOf`），client-core 的 `changesSince`，挪进 `packages/ui/src/app-update/update-text.ts`。`ui` 的出口加 `./update-text`，主入口也转出。workbench 的出口 `./update-text` 删掉。
 - `update-panel.tsx` 里的 `isStillOffered`（连同 `UpdateTarget`）挪进 sdk（`app-update-target.ts`）：设置「关于」的模型也要它，模型不带 DOM、引不了 ui 主入口；插件又只能按共享模块的名字 import（`scripts/plugins/build-plugin.ts`），`@openatelier/ui/update-text` 这种深路径打包时不认。它不带文案，是一条软件更新状态上的规则，跟 0291 放进 sdk 的 `AppUpdateView` 一类。
-- `apps/desktop` 的依赖加 `@openatelier/ui`（`workspace:*`）；`scripts/check-dependencies.ts` 的依赖方向表跟着加。
+- `apps/desktop` 的依赖加 `@openatelier/ui`（`workspace:*`），原来只为引更新文案的 `@openatelier/workbench` 去掉；`scripts/check-dependencies.ts` 的依赖方向表跟着加。
 - **证明不带 React**：依赖门禁加一张「不带 React 的入口」表（先只有 `@openatelier/ui/update-text`），从入口文件顺着相对 import 走完，碰到 `react`、`react-dom` 或 `.tsx` 就报错。单测：表里的入口真 import 了 React 会被抓到。
 
 ### `diagnosticsOf` 进 sdk

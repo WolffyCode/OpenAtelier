@@ -11,6 +11,7 @@ import {
   SettingsRow,
   SettingsTitle,
   updateMessages,
+  UpdateProgressBar,
   updateRowsOf,
   useModelState,
   useText,
@@ -34,11 +35,9 @@ type ConfirmHandle = ModelHandleOf<ReturnType<typeof createAboutConfirmModel>>;
 
 const PRIMARY = 'primary';
 const NORMAL = 'normal';
-const PROGRESS_ROLE = 'progressbar';
 const WARNING = 'warning';
 const CHECK_ACTION = 'check';
 const CONFIRM_ACTION = 'confirm';
-const PERCENT = 100;
 // 换掉正在用的软件的两个按钮：浏览器页面里灰着
 const SWAP_ACTIONS: ReadonlySet<UpdateActionId> = new Set(['install', 'goBack']);
 
@@ -72,18 +71,7 @@ function RowView(props: {
     <div className={styles.updateRow} data-update-row={row.kind}>
       <span className={[styles.message, toneClass].filter(Boolean).join(' ')}>{row.message}</span>
       {row.percent === undefined ? null : (
-        <span
-          className={styles.progress}
-          role={PROGRESS_ROLE}
-          aria-valuenow={row.percent}
-          aria-valuemin={0}
-          aria-valuemax={PERCENT}
-        >
-          <span
-            className={styles.progressFill}
-            style={{ transform: `scaleX(${String(row.percent / PERCENT)})` }}
-          />
-        </span>
+        <UpdateProgressBar percent={row.percent} className={styles.progress} />
       )}
       {row.actions.map((action) => (
         <Button

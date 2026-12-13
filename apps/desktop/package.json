@@ -15,8 +15,7 @@
     "@openatelier/protocol": "workspace:*",
     "@openatelier/sdk": "workspace:*",
     "@openatelier/ui": "workspace:*",
-    "@openatelier/web": "workspace:*",
-    "@openatelier/workbench": "workspace:*"
+    "@openatelier/web": "workspace:*"
   },
   "devDependencies": {
     "@openatelier/testkit": "workspace:*",

@@ -18,6 +18,7 @@ import {
   type UpdateRow,
   type UpdateRowTone,
   updateMessages,
+  UpdateProgressBar,
   updateRowsOf,
   usePlacedPopover,
   useShrinkIntoEdge,
@@ -31,7 +32,6 @@ import styles from './update-panel.module.css';
 
 const DIALOG_ROLE = 'dialog';
 const PLAIN_BUTTON = 'button';
-const PROGRESS_ROLE = 'progressbar';
 const PRIMARY: ButtonVariant = 'primary';
 const NORMAL: ButtonVariant = 'normal';
 
@@ -57,7 +57,6 @@ interface RowContext {
 }
 
 // 进度条按百分比画
-const PERCENT = 100;
 const REFUSED_ROW = 'refused';
 
 const TONE_CLASS: Record<UpdateRowTone, string | undefined> = {
@@ -129,18 +128,7 @@ function UpdateRowView(props: {
     <div className={styles.row} data-update-row={row.kind}>
       <span className={TONE_CLASS[row.tone]}>{row.message}</span>
       {row.percent === undefined ? null : (
-        <span
-          className={styles.progress}
-          role={PROGRESS_ROLE}
-          aria-valuenow={row.percent}
-          aria-valuemin={0}
-          aria-valuemax={PERCENT}
-        >
-          <span
-            className={styles.progressFill}
-            style={{ transform: `scaleX(${String(row.percent / PERCENT)})` }}
-          />
-        </span>
+        <UpdateProgressBar percent={row.percent} className={styles.progress} />
       )}
       {row.actions.map((action) => (
         <ActionButton key={action.id} action={action} onClick={props.runOf(action.id)} />
