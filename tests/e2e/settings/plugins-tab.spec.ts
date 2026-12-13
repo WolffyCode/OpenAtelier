@@ -90,6 +90,24 @@ async function uninstallFrom(settings: SettingsUnderTest, name: string): Promise
   await expect(detail.getByText('卸载了', { exact: true })).toBeVisible();
 }
 
+// 顶上一条「添加 ▾」里的「从本地导入插件包…」（需求 0271）：菜单画在浏览器顶层，不在设置那一块里
+async function openImportFromAddMenu(page: Page, tab: Locator): Promise<void> {
+  await click(tab.getByRole('button', { name: '添加插件' }).first());
+  await click(page.getByRole('menuitem', { name: /从本地导入插件包/u }));
+}
+
+// 种类、状态是一排小段（需求 0271）：点那一段
+async function chooseChip(tab: Locator, group: string, name: string): Promise<void> {
+  await click(
+    tab.getByRole('radiogroup', { name: group }).getByRole('radio', { name, exact: true }),
+  );
+}
+
+// 「系统插件」组标题后面那个「装了几个 / 共几个」
+function systemCount(tab: Locator): Locator {
+  return tab.getByRole('region', { name: '系统插件' }).getByRole('heading').locator('span').first();
+}
+
 async function click(locator: Locator): Promise<void> {
   await locator.click(WITHOUT_SCROLLING);
 }
@@ -100,7 +118,7 @@ test('0 个插件：「界面插件」页打得开，写还没有装插件，系
   await withDemoHost([], async (host) => {
     const { tab } = await openPluginsPage(page, host);
     await expect(tab.getByText('还没有装插件')).toBeVisible();
-    await expect(tab.getByText('装了 1 个，共 1 个')).toBeVisible();
+    await expect(systemCount(tab)).toHaveText('1 / 1');
     await click(tab.getByRole('button', { name: '插件市场' }));
     await expect(tab.getByText(/还没拉到过总更新清单/u)).toBeVisible();
   });
@@ -117,7 +135,7 @@ test('0 个插件（系统插件不算，需求 0269）：空画布正中写「�
     await click(canvas.getByRole('button', { name: '去装插件' }));
     const settings = new SettingsUnderTest(page);
     await expect(settings.region.getByText('还没有装插件')).toBeVisible();
-    await expect(settings.region.getByText('装了 1 个，共 1 个')).toBeVisible();
+    await expect(systemCount(settings.region)).toHaveText('1 / 1');
   });
 });
 
@@ -138,21 +156,21 @@ test('市场列出、搜、筛；从市场装演示卡：步骤卡写要一起�
     await settings.workbench.fillWithoutScrolling(search, 'demo-card');
     await expect(tab.getByText('1 个（共 2 个）')).toBeVisible();
     await settings.workbench.fillWithoutScrolling(search, '');
-    await chooseOption(tab.getByRole('combobox', { name: '状态' }), 'not-installed');
+    await chooseChip(tab, '状态', '未安装');
     await expect(tab.getByText('2 个', { exact: true })).toBeVisible();
     await chooseOption(tab.getByRole('combobox', { name: '分类' }), 'cards');
     await expect(pluginCard(tab, '演示服务')).toHaveCount(0);
-    await chooseOption(tab.getByRole('combobox', { name: '类别' }), 'official');
+    await chooseChip(tab, '类别', '官方插件');
     await expect(tab.getByText('1 个（共 2 个）')).toBeVisible();
     await chooseOption(tab.getByRole('combobox', { name: '分类' }), 'all');
-    await chooseOption(tab.getByRole('combobox', { name: '类别' }), 'all');
+    await chooseChip(tab, '类别', '全部');
 
     await click(pluginCard(tab, '演示卡').getByRole('button', { name: '安装' }));
     await expect(tab.getByText('要一起装')).toBeVisible();
     await click(tab.getByRole('button', { name: '安装', exact: true }).last());
     await expect(tab.getByText('已经生效 · 没有重启软件')).toBeVisible();
     await page.keyboard.press('Escape');
-    await click(tab.getByRole('button', { name: '已安装' }));
+    await click(tab.getByRole('button', { name: /^已安装/u }));
     await expect(pluginCard(tab, '演示卡').getByText('已登记（还没用到）')).toBeVisible();
 
     await publish([
@@ -250,7 +268,7 @@ test('从本地导入个人插件（包的路径带中文和空格）：第一�
       const { settings, tab } = await openPluginsPage(page, host);
       const path = tab.getByRole('combobox', { name: '插件包在主机上的路径' });
 
-      await click(tab.getByRole('button', { name: '从本地导入…' }).first());
+      await openImportFromAddMenu(page, tab);
       // 框就绪：开卡时主机的起始目录已经在框里（以「/」结尾），再填
       await expect(path).toHaveValue(/\/$/u);
       await settings.workbench.fillWithoutScrolling(path, broken);
@@ -261,7 +279,7 @@ test('从本地导入个人插件（包的路径带中文和空格）：第一�
       await expect(tab.getByText('什么都没变', { exact: true })).toBeVisible();
       await page.keyboard.press('Escape');
 
-      await click(tab.getByRole('button', { name: '从本地导入…' }).first());
+      await openImportFromAddMenu(page, tab);
       await expect(path.last()).toHaveValue(/\/$/u);
       await settings.workbench.fillWithoutScrolling(path.last(), packed.file);
       // 开卡后马上在里面打字：那一排的滚动不能停在半路，步骤卡底下的按钮整个露着

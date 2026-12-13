@@ -146,6 +146,17 @@ describe('系统的设置页签（需求 0048）', () => {
   });
 });
 
+// 一个框四边的线宽：上、右、下、左
+function borderWidthsOf(frame: Element): string[] {
+  const style = getComputedStyle(frame);
+  return [
+    style.borderTopWidth,
+    style.borderRightWidth,
+    style.borderBottomWidth,
+    style.borderLeftWidth,
+  ];
+}
+
 describe('设置的一层（0287 一审 S5）', () => {
   test('不画卡框：内容和子页那一组之间没有贴边的横线；子页那几行放在设置零件的一小节里', async () => {
     await openSettings();
@@ -154,9 +165,8 @@ describe('设置的一层（0287 一审 S5）', () => {
     await expect.element(layer.getByRole('button', { name: /^字体/ })).toBeVisible();
     const frames = [...layer.element().querySelectorAll('[data-card-inner]')];
     expect(frames.length).toBeGreaterThan(0);
-    expect(frames.map((frame) => getComputedStyle(frame).borderTopWidth)).toEqual(
-      frames.map(() => '0px'),
-    );
+    // 四边都去掉（0292 复审：只核上边，样式只去上边框也会过）
+    expect(frames.map(borderWidthsOf)).toEqual(frames.map(() => ['0px', '0px', '0px', '0px']));
     const fontRow = layer.getByRole('button', { name: /^字体/ }).element();
     expect(fontRow.closest('section')).not.toBeNull();
   });
