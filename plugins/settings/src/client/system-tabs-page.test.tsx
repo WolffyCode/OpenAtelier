@@ -41,6 +41,7 @@ const SETTINGS_TREE = [
 
 // 系统组总览页上「关于」那一行、左栏「关于」后面的点（需求 0288）
 const ABOUT_OVERVIEW_ROW = '[data-page-row="openatelier.settings/about"]';
+const BREADCRUMB = '[aria-label="在设置里的位置"]';
 const NEW_RELEASE = {
   version: '1.2.1-release',
   size: 1,
@@ -117,6 +118,10 @@ describe('系统的设置页签（需求 0048）', () => {
     await userEvent.click(card('关于').getByRole('button', { name: '重启并安装', exact: true }));
     const confirm = page.getByRole('button', { name: '重启并安装', exact: true });
     await expect.element(confirm).toBeVisible();
+    // 目录条写「重启并安装 x」（0288 一审 S3）
+    await expect
+      .poll(() => document.querySelector(BREADCRUMB)?.textContent)
+      .toContain('关于重启并安装 1.2.1-release');
     await asUserGesture(() => userEvent.click(confirm));
     await expect.element(page.getByText('正在准备安装…', { exact: true })).toBeVisible();
 
@@ -130,7 +135,9 @@ describe('系统的设置页签（需求 0048）', () => {
     expect(tabButton('快捷键').element().getAttribute('aria-current')).toBe('page');
 
     await userEvent.click(tabButton('关于'));
-    await expect.element(card('关于').getByText('另一个窗口在装', { exact: false })).toBeVisible();
+    await expect
+      .element(card('关于').getByText('没能重启并安装：另一个窗口在装', { exact: true }))
+      .toBeVisible();
   });
 
   test('本机构建写完整版本号：三段、通道、提交号（需求 0106）', async () => {

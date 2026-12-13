@@ -93,6 +93,7 @@ export {
 export { createChangeNotifier, type ChangeNotifier } from './notifier.ts';
 export {
   defineMessages,
+  formatLocalizedMessage,
   formatMessage,
   localeFromLanguageTag,
   resolveText,

@@ -44,7 +44,11 @@ describe('确认那一层', () => {
     const { update, install, back, model } = await confirmLayer();
     update.api.install.mockResolvedValue({ reason: '写不进「应用程序」' });
     await model.dispatch('go', {});
-    expect(install.current()).toEqual({ kind: 'refused', reason: '写不进「应用程序」' });
+    expect(install.current()).toEqual({
+      kind: 'refused',
+      target: 'install',
+      reason: '写不进「应用程序」',
+    });
     expect(back).toHaveBeenCalledTimes(1);
   });
 

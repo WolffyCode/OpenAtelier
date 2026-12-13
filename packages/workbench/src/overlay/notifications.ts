@@ -1,4 +1,4 @@
-import { formatMessage, type LocalizedText, type NotificationsApi } from '@openatelier/sdk';
+import { formatLocalizedMessage, type NotificationsApi } from '@openatelier/sdk';
 import type { OverlaysApi } from '@openatelier/ui';
 import { messages } from '../messages.ts';
 
@@ -16,12 +16,9 @@ export function notificationsOf(
 ): NotificationsApi {
   return {
     reportFailure: (error) => {
-      const template = messages.ref('commandFailed');
-      const reason = reasonOf(error);
-      const text: LocalizedText = {
-        'zh-CN': formatMessage(template['zh-CN'], { reason }),
-        en: formatMessage(template.en, { reason }),
-      };
+      const text = formatLocalizedMessage(messages.ref('commandFailed'), {
+        reason: reasonOf(error),
+      });
       overlays.showToast(text, 'warn');
     },
     reportError,

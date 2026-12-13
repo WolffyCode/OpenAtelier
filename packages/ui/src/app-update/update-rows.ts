@@ -27,11 +27,15 @@ export interface UpdateRowAction {
 /** 一句话的样子：普通、淡、警告色。 */
 export type UpdateRowTone = 'normal' | 'muted' | 'warning';
 
-/** 一行：一句话、可能有进度条（百分之几）、几个按钮；`kind` 画的时候写进 `data-update-row`。 */
+/**
+ * 一行：一句话、可能有进度条（百分之几）、几个按钮；`kind` 画的时候写进 `data-update-row`。`detail` 是下面那句淡的副句
+ * （设置稿第 4.5 节，「关于」画；浮岛地方小，不画）。
+ */
 export interface UpdateRow {
   readonly kind: string;
   readonly tone: UpdateRowTone;
   readonly message: string;
+  readonly detail?: string;
   readonly actions: readonly UpdateRowAction[];
   readonly percent?: number;
 }
@@ -85,14 +89,28 @@ function blockedActionsOf({ state, text, canInstall }: RowInput): readonly Updat
   return NO_ACTIONS;
 }
 
+/** 下载、核对失败的副句：下过一部分就写从百分之几接着下。 */
+function failedDetailOf(state: AppUpdateState, text: UpdateText): string {
+  const percent = downloadPercentOf(state.progress);
+  if (percent === 0) {
+    return text.updateFailedDetail;
+  }
+  return formatMessage(text.updateFailedResumeDetail, { percent: String(percent) });
+}
+
 /** 带着版本是下载、核对失败，能重试；不带是检查失败（设计第 7.6 节），只能关掉。 */
 function failedRow(input: RowInput): UpdateRow {
   const { state, text } = input;
-  const action =
-    state.release === undefined
-      ? actionOf('dismiss', text.updateDismiss)
-      : actionOf('retry', text.updateRetry);
-  return statusRow(input, 'warning', [action]);
+  if (state.release === undefined) {
+    return {
+      ...statusRow(input, 'warning', [actionOf('dismiss', text.updateDismiss)]),
+      detail: text.updateCheckFailedDetail,
+    };
+  }
+  return {
+    ...statusRow(input, 'warning', [actionOf('retry', text.updateRetry)]),
+    detail: failedDetailOf(state, text),
+  };
 }
 
 /** 按状态的那一行（设计第 9.2 节）：每个状态写一句、给能做的那几个按钮；空闲时、知道有新版却没带版本时没有。 */
@@ -111,6 +129,7 @@ const STATUS_ROWS: Readonly<Record<Phase, (input: RowInput) => UpdateRow | null>
   downloading: (input) => ({
     ...statusRow(input, 'normal', [actionOf('cancel', input.text.updateCancel)]),
     percent: downloadPercentOf(input.state.progress),
+    detail: input.text.updateDownloadingDetail,
   }),
   ready: (input) =>
     input.state.release === undefined
@@ -153,6 +172,16 @@ function noticeRowOf({ state, text }: RowInput): UpdateRow | null {
   };
 }
 
+/** 正在用的版本被撤回了，副句建议怎么办：有新版本就更新，没有但留着上一个就回去。 */
+function withdrawnDetailOf(state: AppUpdateState, text: UpdateText): string {
+  if (state.release !== undefined) {
+    return formatMessage(text.updateWithdrawnUpdateDetail, { version: state.release.version });
+  }
+  return state.previous === undefined
+    ? text.updateWithdrawnDetail
+    : text.updateWithdrawnGoBackDetail;
+}
+
 /** 正在用的版本被撤回了：一直显示，直到换了版本。 */
 function withdrawnRowOf({ state, text }: RowInput): UpdateRow | null {
   const { withdrawnCurrent } = state;
@@ -163,6 +192,7 @@ function withdrawnRowOf({ state, text }: RowInput): UpdateRow | null {
     kind: 'withdrawn',
     tone: 'warning',
     message: formatMessage(text.updateWithdrawnCurrent, { reason: withdrawnCurrent.reason }),
+    detail: withdrawnDetailOf(state, text),
     actions: NO_ACTIONS,
   };
 }
@@ -182,6 +212,7 @@ function previousRowOf({ state, text, canInstall }: RowInput): UpdateRow {
     kind: 'previous',
     tone: 'normal',
     message: formatMessage(text.updatePrevious, { version: previous.version }),
+    detail: text.updatePreviousDetail,
     actions: [actionOf('goBack', text.updateGoBack)],
   };
 }

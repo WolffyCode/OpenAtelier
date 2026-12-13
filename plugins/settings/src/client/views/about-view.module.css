@@ -9,6 +9,12 @@
 .message {
   flex: 1 1 200px;
 }
+.detail {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--oa-text-sm);
+  color: var(--oa-fg-muted);
+}
 .muted {
   color: var(--oa-fg-muted);
 }

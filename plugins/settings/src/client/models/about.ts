@@ -1,7 +1,7 @@
 import {
   createChangeNotifier,
   defineModel,
-  formatMessage,
+  formatLocalizedMessage,
   isStillOffered,
   parseVersion,
   revealCommandOf,
@@ -56,7 +56,8 @@ export function aboutSearchItems(version: string): readonly SettingsSearchItem[]
 type InstallProgress =
   | { readonly kind: 'idle' }
   | { readonly kind: 'preparing' }
-  | { readonly kind: 'refused'; readonly reason: string };
+  // `target` 是装还是退回：「关于」上写「没能重启并安装：…」还是「没能回到上一个版本：…」
+  | { readonly kind: 'refused'; readonly target: UpdateTarget['kind']; readonly reason: string };
 
 const IDLE: InstallProgress = { kind: 'idle' };
 
@@ -183,11 +184,7 @@ function summaryOf(view: AppUpdateView): DisplayText {
   if (view.signal !== 'info' || version === undefined) {
     return messages.ref('aboutNeedsLook');
   }
-  const template = messages.ref('aboutNewVersion');
-  return {
-    'zh-CN': formatMessage(template['zh-CN'], { version }),
-    en: formatMessage(template.en, { version }),
-  };
+  return formatLocalizedMessage(messages.ref('aboutNewVersion'), { version });
 }
 
 /** 左栏「关于」后面的点（需求 0288）：软件更新该提醒时，颜色照门面的 signal（蓝、黄），总览页那一行跟着写一句；不提醒时没有。 */
@@ -345,11 +342,15 @@ export function createAboutConfirmModel(links: AboutConfirmLinks) {
   const { appUpdate, install, back } = links;
   // 被拒的原因记在两层共用的进度里，「关于」最上面写它。等回话的那几秒里你可能换了页：这一层已经撤了（模型被取消）就不退，
   // 不然退掉的是你此刻那一页的最上一层（0288 一审 M1）
-  const report = (refusal: InstallRefusal | undefined, signal: CancelSignal): void => {
+  const report = (
+    target: UpdateTarget,
+    refusal: InstallRefusal | undefined,
+    signal: CancelSignal,
+  ): void => {
     if (refusal === undefined) {
       return;
     }
-    install.set({ kind: 'refused', reason: refusal.reason });
+    install.set({ kind: 'refused', target: target.kind, reason: refusal.reason });
     if (!signal.isCancelled) {
       back();
     }
@@ -372,9 +373,9 @@ export function createAboutConfirmModel(links: AboutConfirmLinks) {
                 target.kind === 'install'
                   ? appUpdate.install(target.version)
                   : appUpdate.swapBack();
-              report(await swap, signal);
+              report(target, await swap, signal);
             } catch (error) {
-              report({ reason: errorTextOf(error) }, signal);
+              report(target, { reason: errorTextOf(error) }, signal);
             }
           },
           cancel: () => back(),

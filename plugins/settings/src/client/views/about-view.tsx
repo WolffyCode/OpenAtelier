@@ -69,7 +69,10 @@ function RowView(props: {
   const toneClass = row.tone === 'normal' ? undefined : styles[row.tone];
   return (
     <div className={styles.updateRow} data-update-row={row.kind}>
-      <span className={[styles.message, toneClass].filter(Boolean).join(' ')}>{row.message}</span>
+      <span className={[styles.message, toneClass].filter(Boolean).join(' ')}>
+        {row.message}
+        {row.detail === undefined ? null : <small className={styles.detail}>{row.detail}</small>}
+      </span>
       {row.percent === undefined ? null : (
         <UpdateProgressBar percent={row.percent} className={styles.progress} />
       )}
@@ -86,6 +89,16 @@ function RowView(props: {
       ))}
     </div>
   );
+}
+
+/** 主进程拒了装、退回：「没能重启并安装：<原因>」「没能回到上一个版本：<原因>」。 */
+function refusalTextOf(
+  text: ReturnType<typeof updateMessages.pick>,
+  refusal: { readonly target: 'install' | 'swapBack'; readonly reason: string },
+): string {
+  const template =
+    refusal.target === 'install' ? text.updateInstallRefused : text.updateSwapBackRefused;
+  return formatMessage(template, { reason: refusal.reason });
 }
 
 /** 「软件更新」一节（设置稿第 4.5 节）：上次检查、检查更新，按 ui 的规则排的几行，新版本的更新内容。 */
@@ -123,7 +136,7 @@ function SoftwareUpdate(props: { readonly model: AboutHandle }): ReactNode {
         </Button>
       </SettingsRow>
       {install.kind === 'refused' ? (
-        <SettingsNotice tone={WARNING} text={install.reason}>
+        <SettingsNotice tone={WARNING} text={refusalTextOf(updateText, install)}>
           <Button onClick={() => void model.dispatch('dismissRefusal', {})}>
             {updateText.updateDismiss}
           </Button>

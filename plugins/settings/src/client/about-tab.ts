@@ -1,5 +1,10 @@
-import { defineComponent, type AppUpdateApi, type PagePluginContext } from '@openatelier/sdk';
-import { webView } from '@openatelier/ui';
+import {
+  defineComponent,
+  formatLocalizedMessage,
+  type AppUpdateApi,
+  type PagePluginContext,
+} from '@openatelier/sdk';
+import { updateMessages, webView } from '@openatelier/ui';
 import { messages } from './messages.ts';
 import {
   ABOUT_CONFIRM_KIND,
@@ -17,6 +22,10 @@ import { AboutConfirmView, AboutView } from './views/about-view.tsx';
 const ABOUT_ORDER = 40;
 const ABOUT_ICON = 'info';
 const CONFIRM_ICON = 'download';
+const CONFIRM_TITLES = {
+  install: 'updateConfirmInstallTitle',
+  swapBack: 'updateConfirmSwapBackTitle',
+} as const;
 
 /**
  * 「系统 › 关于」（需求 0288）：软件的版本和软件更新，确认那一步往下开一层。状态和动作都经内核的软件更新门面；`back` 是设置
@@ -42,7 +51,11 @@ export function aboutTabOf(
     model: createAboutConfirmModel({ appUpdate: links.appUpdate, install, back: links.back }),
     views: { web: webView(AboutConfirmView) },
     tab: {
-      title: (state) => state.target.version,
+      // 目录条「系统 › 关于 › 重启并安装 x」，退回是「回到 x」（设置稿第 4.5 节）
+      title: (state) =>
+        formatLocalizedMessage(updateMessages.ref(CONFIRM_TITLES[state.target.kind]), {
+          version: state.target.version,
+        }),
       icon: () => CONFIRM_ICON,
       isDirty: isNeverDirty,
     },

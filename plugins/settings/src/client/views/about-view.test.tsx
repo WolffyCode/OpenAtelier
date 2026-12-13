@@ -75,6 +75,22 @@ describe('软件更新那一节（需求 0288）', () => {
       );
   });
 
+  test('行下面的副句照设置稿画：下载中写在后台下，留着上一个版本写会自动回去（0288 一审 S3）', async () => {
+    const update = fakeAppUpdate();
+    update.show({
+      phase: 'downloading',
+      current: RELEASE_VERSION,
+      release: RELEASE,
+      progress: { received: 45, total: 100 },
+      previous: { version: '1.1.0-release', canvasFormat: 1 },
+    });
+    await showAbout(RELEASE_VERSION, { hasHost: false, update });
+    await expect.element(page.getByText('在后台下，关掉设置也照样下')).toBeVisible();
+    await expect
+      .element(page.getByText('上一个版本还留着；新版起不来时也会自动回到它'))
+      .toBeVisible();
+  });
+
   test('浏览器页面里：「重启并安装」灰着，写只能在 Mac 客户端里装', async () => {
     const update = fakeAppUpdate({ canInstall: false });
     update.show({ phase: 'ready', current: RELEASE_VERSION, release: RELEASE });
