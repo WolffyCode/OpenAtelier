@@ -100,6 +100,7 @@ export {
   useShellShortcutLabel,
   withEffectiveKeys,
 } from './shell-bindings.ts';
+export { useAppUpdateView } from './shell-services/client-app-update.ts';
 export { useIsReadOnly } from './shell-services/storage.ts';
 export { useDismiss } from './use-dismiss.ts';
 export { useControlsBand } from './shell-services/window.ts';
