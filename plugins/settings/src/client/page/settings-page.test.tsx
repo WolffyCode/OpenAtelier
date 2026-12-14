@@ -26,6 +26,8 @@ const SCROLLED_PX = 40;
 const CHANGED_TOGGLE_KEY = 'Meta+Shift+,';
 // 同一行上的东西，竖着的中线最多差这么多
 const SAME_ROW_SLACK_PX = 4;
+// 左边对齐的，最多差这么多（不到一像素是取整）
+const SAME_EDGE_SLACK_PX = 1;
 // 左栏收成一列图标的窗口（小于 760 × 560）
 const NARROW_WINDOW = { width: 740, height: 540 } as const;
 // 系统组的四页：通用、层级、收着子页、列出子页
@@ -49,6 +51,11 @@ function requireElement(element: Element | null): Element {
     throw new Error('要找的元素没画出来');
   }
   return element;
+}
+
+// 一个元素的左边
+function leftOf(element: Element): number {
+  return element.getBoundingClientRect().left;
 }
 
 // 一个元素竖着的中线
@@ -287,6 +294,28 @@ describe('左栏（需求 0270）', () => {
     await expect
       .element(back)
       .toHaveAttribute('title', `回到画布 ${formatShortcut(CHANGED_TOGGLE_KEY, 'mac')}`);
+  });
+
+  test('缩进：「›」的箭头左边对着组名的字，子页的图标左边对着父页名字的起点，选中的底色跟着往里缩（需求 0302）', async () => {
+    const { settings } = await openSettings();
+    NAV_ENTRIES.forEach((entry) => settings.registry.register(entry));
+    await settings.page.open('openatelier.settings/listed-sub');
+    await expect.element(settingsNavItem('列出的子页')).toHaveAttribute('aria-current', 'page');
+    const groupName = requireElement(
+      tree.getByRole('button', { name: '系统', exact: true }).element().firstElementChild,
+    );
+    const arrow = requireElement(
+      tree.getByRole('button', { name: '收起「列出子页」' }).element().querySelector('svg'),
+    );
+    const parentName = requireElement(
+      settingsNavItem('列出子页').element().querySelector('[class*="navTitle"]'),
+    );
+    const subpage = settingsNavItem('列出的子页').element();
+    const subpageIcon = requireElement(subpage.querySelector('svg'));
+    expect(Math.abs(leftOf(arrow) - leftOf(groupName))).toBeLessThan(SAME_EDGE_SLACK_PX);
+    expect(Math.abs(leftOf(subpageIcon) - leftOf(parentName))).toBeLessThan(SAME_EDGE_SLACK_PX);
+    // 选中的底色（子页那个按钮）从父页图标的右边起，比父页那一块靠里
+    expect(leftOf(subpage)).toBeGreaterThan(leftOf(settingsNavItem('列出子页').element()));
   });
 
   test('页没写 hasSubpagesInNav：子页不进左栏、没有「›」，从第一层那一行点进去，左栏亮这一页；写了的子页列在左栏、亮子页（需求 0301）', async () => {

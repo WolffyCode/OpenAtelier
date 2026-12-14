@@ -8,7 +8,7 @@ import {
   useShellShortcutLabel,
   useText,
 } from '@openatelier/ui';
-import type { KeyboardEvent, ReactNode, RefObject } from 'react';
+import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from 'react';
 import type { SettingsEntry } from '../registry/settings-definitions.ts';
 import type { SettingsPageState } from '../registry/settings-page.ts';
 import type { SettingsRegistry } from '../registry/settings-registry.ts';
@@ -40,6 +40,12 @@ const SEARCH_ICON_SIZE = 14;
 const CLEAR_ICON_SIZE = 12;
 const ITEM_ICON_SIZE = 15;
 const CHEVRON_SIZE = 12;
+// 样式表按这两个尺寸算缩进：箭头对着组名的字、子页的图标对着父页的名字（需求 0302）
+const NAV_SIZE_VARIABLES: Record<string, string> = {
+  '--nav-chevron-glyph': `${String(CHEVRON_SIZE)}px`,
+  '--nav-icon': `${String(ITEM_ICON_SIZE)}px`,
+};
+const NAV_SIZES: CSSProperties = NAV_SIZE_VARIABLES;
 
 /** 三组的名字和图标，左栏、目录条、总览页共用。 */
 export const GROUPS: readonly {
@@ -336,7 +342,11 @@ export function SettingsNav(props: {
         <span className={styles.navTitle}>{text.backToCanvas}</span>
       </button>
       <SearchBox search={search} inputRef={props.inputRef} onKeyDown={props.onSearchKeyDown} />
-      <nav className={joinClassNames(styles.tree, subtleScrollbar)} aria-label={text.settingsTree}>
+      <nav
+        className={joinClassNames(styles.tree, subtleScrollbar)}
+        style={NAV_SIZES}
+        aria-label={text.settingsTree}
+      >
         {GROUPS.map((group) => (
           <GroupBlock key={group.group} group={group} state={state} search={search} />
         ))}

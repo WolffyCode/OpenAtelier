@@ -72,6 +72,15 @@
   height: 20px;
 }
 .tree {
+  /*
+   * 左栏横着的几个量（需求 0302）：组名的字从 --nav-indent 起；「›」那一格 --nav-chevron 宽、里面的箭头 12，居中，所以一行左边让出
+   * 「组名缩进 − 箭头两边的空」，箭头的左边正好对着组名的字；子页的图标对着父页名字的起点。箭头、图标多大由左栏组件按它画的
+   * 尺寸给（--nav-chevron-glyph、--nav-icon）
+   */
+  --nav-indent: 8px;
+  --nav-chevron: 16px;
+  --nav-item-padding: 8px;
+  --nav-gap: 8px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -86,7 +95,7 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 6px 8px 4px;
+  padding: 6px var(--nav-indent) 4px;
   border-radius: 6px;
   font-size: var(--oa-text-sm);
   color: var(--oa-fg-xmuted);
@@ -122,12 +131,13 @@
 .navRow {
   display: flex;
   align-items: center;
+  padding-left: calc(var(--nav-indent) - (var(--nav-chevron) - var(--nav-chevron-glyph)) / 2);
 }
 .chevron,
 .chevronSpace {
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: var(--nav-chevron);
+  height: var(--nav-chevron);
 }
 .navItem {
   flex: 1;
@@ -135,15 +145,16 @@
   height: 32px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 8px;
+  gap: var(--nav-gap);
+  padding: 0 var(--nav-item-padding);
   border-radius: 7px;
   color: var(--oa-fg-muted);
   white-space: nowrap;
 }
+/* 子页没有「›」那一格：让出它、父页的图标和间距，子页的图标就对着父页名字的起点，选中的底色跟着往里缩 */
 .navRow[data-level='subpage'] .navItem {
   height: 28px;
-  margin-left: 23px;
+  margin-left: calc(var(--nav-chevron) + var(--nav-icon) + var(--nav-gap));
   font-size: var(--oa-text-sm);
 }
 .navItem:hover {
@@ -465,6 +476,9 @@
 @media (max-width: 759px), (max-height: 559px) {
   .settings {
     grid-template-columns: 52px minmax(0, 1fr);
+  }
+  .navRow {
+    padding-left: 0;
   }
   .navTitle,
   .groupTitle,
