@@ -54,17 +54,15 @@ function buttonIn(title: string, name: string): HTMLButtonElement | null {
 }
 
 describe('「外观 › 字体」（需求 0287）', () => {
-  test('三节加预览：界面字体、界面字号、内容字号、代码字体、代码字号；字体那两行往下开、用它自己的字写', async () => {
+  test('只有三节（0304 删了预览）：界面字体、界面字号、内容字号、代码字体、代码字号；字体那两行往下开、用它自己的字写', async () => {
     const { requests } = await showFonts();
-    for (const title of ['界面', '内容', '代码', '预览']) {
-      await expect.element(page.getByRole('heading', { level: 3, name: title })).toBeVisible();
-    }
+    await expect.element(page.getByRole('heading', { level: 3, name: '代码' })).toBeVisible();
+    const headings = page.getByRole('heading', { level: 3 }).elements();
+    expect(headings.map((heading) => heading.textContent)).toEqual(['界面', '内容', '代码']);
     const codeFont = page.getByRole('button', { name: /^代码字体/ });
     await expect.element(codeFont).toMatchTextContent(/默认$/);
     await userEvent.click(codeFont);
     expect(requests).toEqual([{ kind: FONT_CHOICE_KIND, target: { item: 'codeFont' } }]);
-    await expect.element(page.getByText('卡片标题')).toBeVisible();
-    await expect.element(page.getByText('界面 14 px · 内容 14 px · 代码 12 px')).toBeVisible();
   });
 
   test('界面字号那一行写出现在的小字、正文、标题、列表行高；加一号跟着变、标改过', async () => {

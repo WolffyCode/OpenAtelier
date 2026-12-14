@@ -35,7 +35,6 @@ import { configKeyOf, useCopyConfigKey } from './config-key.ts';
 type FontsHandle = ModelHandleOf<ReturnType<typeof fontsModelOf>>;
 
 const PIXELS = 'px';
-const CODE_SAMPLE = 'const answer = 42;';
 const UI_FONT: FontNameItem = 'uiFont';
 const CODE_FONT: FontNameItem = 'codeFont';
 const UI_SIZE: FontSizeItem = 'uiFontSize';
@@ -134,30 +133,8 @@ function FontSizeRow(props: {
   );
 }
 
-/** 预览小卡：标题用界面字号、一段正文用内容字号、一行代码用代码字号，下面写三个字号。 */
-function FontsPreview(props: { readonly model: FontsHandle }): ReactNode {
-  const { values } = useModelState(props.model);
-  const text = useText(messages);
-  return (
-    <SettingsSection title={text.fontsPreview} note={text.fontsPreviewNote}>
-      <div className={styles.preview} aria-hidden>
-        <span className={styles.previewTitle}>{text.fontsPreviewTitle}</span>
-        <span className={styles.previewBody}>{text.fontsPreviewBody}</span>
-        <code className={styles.previewCode}>{CODE_SAMPLE}</code>
-        <span className={styles.previewSizes}>
-          {formatMessage(text.fontsPreviewSizes, {
-            ui: values.uiFontSize,
-            content: values.contentFontSize,
-            code: values.codeFontSize,
-          })}
-        </span>
-      </div>
-    </SettingsSection>
-  );
-}
-
 /**
- * 「外观 › 字体」（设置稿第 4.2.1 节）：界面、内容、代码三节和预览；「界面」右边有改过的才出「全部恢复默认」，五项一起恢复。
+ * 「外观 › 字体」（设置稿第 4.2.1 节）：界面、内容、代码三节；「界面」右边有改过的才出「全部恢复默认」，五项一起恢复。
  */
 export function FontsView(props: ViewProps<FontsHandle>): ReactNode {
   const { model } = props;
@@ -183,7 +160,6 @@ export function FontsView(props: ViewProps<FontsHandle>): ReactNode {
         <FontNameRow model={model} item={CODE_FONT} />
         <FontSizeRow model={model} item={CODE_SIZE} />
       </SettingsSection>
-      <FontsPreview model={model} />
     </SettingsPane>
   );
 }

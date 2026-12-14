@@ -227,29 +227,6 @@
   background: var(--oa-accent);
 }
 
-/* 「外观 › 字体」的预览小卡：三种字号各写一段 */
-.preview {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px;
-}
-.previewTitle {
-  font-size: var(--oa-text-lg);
-  font-weight: 600;
-}
-.previewBody {
-  font-size: var(--oa-text-content);
-}
-.previewCode {
-  font-family: var(--oa-font-code);
-  font-size: var(--oa-text-code);
-}
-.previewSizes {
-  font-size: var(--oa-text-sm);
-  color: var(--oa-fg-xmuted);
-}
-
 /* 挑字体那一层的一个候选：整行能点，用它自己的字写名字，选着的打勾 */
 .choice {
   width: 100%;
