@@ -2,7 +2,7 @@
  * `pnpm test:plugin-package`：插件在打好的包里的无窗口端到端（需求 0259，设计验收 1、33 的〔打包〕那半）。慢（要打一个测试包），
  * 不进门禁；合回 alpha 前的整体验收里跑，改到打包、同源取前端部分、插件仓、插件签名时手动跑。
  *
- * - 现生成一套一次性钥匙，`package:app --test` 打一个 beta 测试包（空壳，一个插件都不带）；两个回声夹具 用同一套钥匙签好、发到
+ * - 现生成一套一次性钥匙，`package:app --test` 打一个 beta 测试包（空壳，一个插件都不带）；两个回声夹具用同一套钥匙签好、发到
  *   假插件市场（testkit 的那一份，总清单也用这套钥匙签）：装着的测试包只认打它的那套钥匙；
  * - 应用装在临时的「应用程序」目录，数据目录带中文和空格；窗口不显示、不进程序坞，经 CDP 操作页面（发的是页面里的输入事件，
  *   不动真鼠标、不抢焦点）；不卸载、不撤回，不往废纸篓里放东西。
@@ -54,7 +54,7 @@ const QUARTER = 0.25;
 /** 没过时打出页面上前这么多个字。 */
 const SCENE_TEXT_LENGTH = 800;
 
-/** 两个回声夹具 用这把钥匙签好，发到一个用同一把钥匙签总清单的假插件市场。 */
+/** 两个回声夹具用这把钥匙签好，发到一个用同一把钥匙签总清单的假插件市场。 */
 async function publishEchoPlugins(root: string, signingKeyPem: string): Promise<PluginMarket> {
   const market = await startPluginMarket({ signingKeyPem });
   const pack = async (id: string, source: string): Promise<PublishedPackage> => {
@@ -159,7 +159,7 @@ async function installsEchoCard(page: Page, home: string): Promise<void> {
   check(
     existsSync(join(store, ECHO_CARD, PLUGIN_VERSION)) &&
       existsSync(join(store, ECHO_SERVICE, PLUGIN_VERSION)),
-    '两个回声夹具 都装进了数据目录（带中文和空格）里的插件仓',
+    '两个回声夹具都装进了数据目录（带中文和空格）里的插件仓',
   );
   // Esc 收起装完的那张步骤卡（设置还开着），再点齿轮关掉设置回画布
   await page.keyboard.press('Escape');
@@ -219,7 +219,7 @@ async function run(): Promise<void> {
       out: join(root, 'build'),
       seeds: 'without',
     });
-    step('两个回声夹具 用这套钥匙签好，发到假插件市场');
+    step('两个回声夹具用这套钥匙签好，发到假插件市场');
     const market = await publishEchoPlugins(root, readFileSync(keys.indexKeyFile, 'utf8'));
     try {
       const installed = installApp(root, app);
