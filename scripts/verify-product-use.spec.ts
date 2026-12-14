@@ -65,6 +65,19 @@ afterEach(() => {
 })
 
 describe('product package use', () => {
+  it('follows both desktop patches and rejects inactive desktop-only mounts', () => {
+    const root = fixture()
+    pkg(root, candidateDir, candidate)
+    pkg(root, 'apps/desktop-host', '@fixture/desktop-host', {
+      dsh: { bundle: { patch: ['./cordis.patch.yml', './desktop.patch.yml'] } },
+    })
+    write(root, 'apps/desktop-host/cordis.patch.yml', [{ insert: [{ id: 'feature', name: candidate, disabled: true }] }])
+    write(root, 'apps/desktop-host/desktop.patch.yml', [{ id: 'feature', disabled: false }])
+    expect(verifyProductUse(root, {}).defaultPackages).toContain(candidateDir)
+    write(root, 'apps/desktop-host/desktop.patch.yml', [{ id: 'feature', disabled: true }])
+    expect(failures(root)).toContain(`${candidateDir} (${candidate}): no product runtime use`)
+  })
+
   it('accepts a complete effective composition without build outputs', () => {
     expect(verifyProductUse(fixture(), {})).toMatchObject({ failures: [], optionalPackages: [], configCount: 1 })
   })

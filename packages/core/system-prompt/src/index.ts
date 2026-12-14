@@ -516,7 +516,8 @@ export class SystemPrompt extends Service {
     super(ctx, 'systemPrompt')
     this.toolOrder = validateToolOrder(config.toolOrder)
     // Keep harness-owned openers independent of the selected loop plugin.
-    if (config.includeHarnessIdentity ?? true) {
+    const profile = ctx.get('profileContext') as { readonly includeHarnessIdentity?: boolean } | undefined
+    if (profile?.includeHarnessIdentity !== false && (config.includeHarnessIdentity ?? true)) {
       this.section({
         name: 'harness:identity',
         order: this.getSectionOrder('HARNESS_IDENTITY'),

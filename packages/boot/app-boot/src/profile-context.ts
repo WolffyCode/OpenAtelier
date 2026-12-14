@@ -27,6 +27,10 @@ export interface ProfileContext {
   readonly overlayPaths: readonly string[]
   /** Launch-time DSH_TELEMETRY_DISABLED value; any non-empty value opts out. */
   readonly telemetryDisabledEnv: string | undefined
+  /** A launcher can suppress the built-in identity independently of user persona edits. */
+  readonly includeHarnessIdentity?: boolean
+  /** Check the bundle files before composing a candidate, including on reload. */
+  readonly validateBundles?: (profile: Profile, telemetryDisabledEnv: string | undefined) => void
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -62,6 +66,7 @@ export function resolveTelemetryPatch(disabledEnv: string | undefined, hasRow: b
  */
 export function readBundlePatches(binName: string, context: ProfileContext, initialProfile?: Profile): PatchOptions[] {
   const profile = initialProfile ?? loadProfileDirectory(binName, context.dir, context.installAnchor, { userLayer: false })
+  context.validateBundles?.(profile, context.telemetryDisabledEnv)
   return profile.layers.flatMap(layer => layer.patches)
 }
 

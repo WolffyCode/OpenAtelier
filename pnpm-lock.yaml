@@ -1034,6 +1034,9 @@ importers:
       '@deepseek-ai/dsh-workspace':
         specifier: workspace:*
         version: link:../../packages/workspace/workspace
+      '@openatelier/ui-brand':
+        specifier: workspace:*
+        version: link:../../packages/oa/ui-brand
       koffi:
         specifier: 3.1.1
         version: 3.1.1
@@ -19169,6 +19172,30 @@ importers:
         version: link:../../core/tools
 
   packages/oa/identity: {}
+
+  packages/oa/ui-brand:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-client-locale':
+        specifier: workspace:*
+        version: link:../../client/locale
+      '@deepseek-ai/dsh-client-ui-conversation':
+        specifier: workspace:*
+        version: link:../../client/ui-conversation
+      '@deepseek-ai/dsh-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../../client/ui-renderer
+      '@deepseek-ai/dsh-client-ui-sidebar':
+        specifier: workspace:*
+        version: link:../../client/ui-sidebar
+      '@deepseek-ai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../../client/ui-slots
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
 
   packages/plan/plan-mode:
     dependencies:

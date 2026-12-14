@@ -213,6 +213,8 @@ export function verifyProductUse(
   const web = templates.web
   if (isRecord(web)) {
     const webBundles = stringList(web.bundles, `${PROFILE_SOURCE} web`)
+    const desktopHost = directories.get(resolve(root, 'apps/desktop-host'))
+    if (desktopHost) scanEntries(composeEntries(layers([...webBundles, desktopHost.name], defaults)), profilePath, defaults)
     for (const bundle of optionals) scanEntries(composeEntries(layers([...webBundles, bundle], optional)), profilePath, optional)
   }
   for (const path of ['apps/cli/src/bin.ts', 'apps/desktop/src/main.ts']) scanSource(resolve(root, path), defaults)

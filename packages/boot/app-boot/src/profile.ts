@@ -80,6 +80,8 @@ export interface ProfileLayer {
   packageDir: string
   /** Absolute paths of the bundle's patch files, in application order. */
   patchPaths: readonly string[]
+  /** Parsed files in manifest order, before flattening the layer for composition. */
+  patchFiles?: readonly PatchOptions[][]
   /** The parsed patch lists of every file, concatenated in application order. */
   patches: PatchOptions[]
 }
@@ -803,8 +805,8 @@ export function loadProfileDirectory(
       const issue = evaluatePluginCompatibility(bundleManifest, exemptions)
       if (issue !== undefined && !issue.exempted) throw new Error(pluginCompatibilityWarning(issue))
       const patchPaths = bundlePatchPaths(packageDir, bundle)
-      const patches = patchPaths.flatMap(patchPath => loadOverlayPatches(binName, patchPath))
-      layers.push({ packageName, packageDir, patchPaths, patches })
+      const patchFiles = patchPaths.map(patchPath => loadOverlayPatches(binName, patchPath))
+      layers.push({ packageName, packageDir, patchPaths, patchFiles, patches: patchFiles.flat() })
     } catch (error) {
       skippedBundles.push({ packageName, reason: String(error) })
     }

@@ -114,6 +114,11 @@
 | 0307-D7 | `docs/development.md` | 说明本地构建接收的品牌字段 |
 | 0307-D7 | `docs/development.zh.md` | 说明本地构建接收的品牌字段 |
 | 0307-D7 | `docs/development.i18n.yaml` | 同步本地构建说明翻译记录 |
+| 0307-D6 | `apps/cli/src/profile-boot.ts` | 桌面组合和启动身份检查 |
+| 0307-D6 | `packages/boot/app-boot/src/profile-context.ts` | 桌面组合和启动身份检查 |
+| 0307-D6 | `packages/boot/app-boot/src/profile.ts` | 桌面组合和启动身份检查 |
+| 0307-D6 | `packages/boot/app-boot/tests/profile.spec.ts` | 桌面组合和启动身份检查 |
+| 0307-D6 | `packages/core/system-prompt/src/index.ts` | 桌面组合和启动身份检查 |
 
 ## 定制
 
@@ -209,6 +214,26 @@
 | 0307-S1 | `tsdown.config.ts` | 桌面渠道身份、开发隔离与私有包打包 |
 | 0307-S1 | `apps/desktop/scripts/desktop-build-paths.d.mts` | 允许调用者指定打包渠道环境 |
 | 0307-D4 | `apps/desktop/renderer/oa-brand/wordmark.svg` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D6 | `apps/cli/tests/resolved-profile-boot.spec.ts` | 验证真实桌面入口、启动快照转交和默认组合 |
+| 0307-D6 | `apps/desktop-host/tests/desktop-defaults.spec.ts` | 验证真实桌面入口、启动快照转交和默认组合 |
+| 0307-D6 | `packages/README.i18n.yaml` | 从桌面组合识别私有包并检查包文档和依赖 |
+| 0307-D6 | `packages/README.md` | 从桌面组合识别私有包并检查包文档和依赖 |
+| 0307-D6 | `packages/README.zh.md` | 从桌面组合识别私有包并检查包文档和依赖 |
+| 0307-D6 | `scripts/optional-bundles.spec.ts` | 从桌面组合识别私有包并检查包文档和依赖 |
+| 0307-D6 | `scripts/verify-package-readme-model-experience.ts` | 从桌面组合识别私有包并检查包文档和依赖 |
+| 0307-D6 | `scripts/verify-product-use.spec.ts` | 从桌面组合识别私有包并检查包文档和依赖 |
+| 0307-D6 | `scripts/verify-product-use.ts` | 从桌面组合识别私有包并检查包文档和依赖 |
+| 0307-D6 | `tsconfig.base.json` | 从桌面组合识别私有包并检查包文档和依赖 |
+| 0307-D6 | `apps/desktop-host/package.json` | 桌面组合和启动身份检查 |
+| 0307-D6 | `apps/desktop-host/src/desktop-bundles.ts` | 桌面组合和启动身份检查 |
+| 0307-D6 | `apps/desktop-host/src/index.ts` | 桌面组合和启动身份检查 |
+| 0307-D6 | `apps/desktop-host/tests/desktop-bundles.spec.ts` | 桌面组合和启动身份检查 |
+| 0307-D6 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面组合和启动身份检查 |
+| 0307-D6 | `apps/desktop/src/core-package-set.ts` | 桌面组合和启动身份检查 |
+| 0307-D6 | `apps/desktop/tests/prepare-package-set.spec.ts` | 桌面组合和启动身份检查 |
+| 0307-D6 | `scripts/check-workspace-constraints.ts` | 桌面组合和启动身份检查 |
+| 0307-D6 | `tsconfig.client.json` | 桌面组合和启动身份检查 |
+| 0307-D6 | `apps/desktop/scripts/package-target.ts` | 在品牌包存在后打入桌面 Host 的私有插件 |
 
 ## 删除
 
@@ -244,6 +269,8 @@
 | 0307-P2 | `docs/config-catalog.zh.md` | 私有品牌插件的源入口 |
 | 0307-P2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 品牌插件的四个插槽 |
 | 0307-P2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 私有品牌插件清单 |
+| 0307-D6 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 桌面组合检查和身份选项的 Host 服务目录 |
+| 0307-D6 | `pnpm-lock.yaml` | 桌面组合和启动身份检查 |
 
 ## 暂缓（没改）
 

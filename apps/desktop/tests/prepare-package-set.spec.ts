@@ -89,11 +89,13 @@ describe('desktop package-set selection', () => {
       'package/lib/index.js',
       'package/lib/cli.js',
       'package/cordis.patch.yml',
+      'package/openatelier.patch.yml',
     ]
     expect(() => {
       assertDesktopHostPackageFiles(files)
     }).not.toThrow()
     expect(() => { assertDesktopHostPackageFiles(files.slice(0, 2)) }).toThrow(/cordis\.patch\.yml/u)
+    expect(() => { assertDesktopHostPackageFiles(files.slice(0, 3)) }).toThrow(/openatelier\.patch\.yml/u)
     expect(() => {
       assertDesktopHostPackageFiles(files.slice(1))
     }).toThrow(/lib\/index\.js/u)
@@ -105,7 +107,8 @@ const macProvider = '@deepseek-ai/dsh-cua-macos'
 const webBundle = '@deepseek-ai/dsh-web-app'
 const targetManifests = () => new Map<string, PackedDesktopPackage>([
   ['@deepseek-ai/dsh', packed('@deepseek-ai/dsh', { dependencies: { [webBundle]: '1.0.0' } })],
-  ['@deepseek-ai/dsh-desktop-host', packed('@deepseek-ai/dsh-desktop-host')],
+  ['@deepseek-ai/dsh-desktop-host', packed('@deepseek-ai/dsh-desktop-host', { dependencies: { '@openatelier/ui-brand': '1.0.0' } })],
+  ['@openatelier/ui-brand', packed('@openatelier/ui-brand')],
   [webBundle, packed(webBundle, {
     optionalDependencies: { [macProvider]: '1.0.0' }, dependencies: { '@deepseek-ai/dsh-cua': '1.0.0' },
   })],
@@ -139,13 +142,15 @@ it.each([{ os: 'darwin' }, { cpu: [42] }])('rejects malformed platform constrain
   expect(() => selectDesktopPackageClosure(packages, { platform: 'win32', arch: 'x64' })).toThrow(/has invalid/u)
 })
 
-it('copies no macOS tarball into the Windows package set', () => {
+it.each([true, false])('requires the brand dependency and filters platform tarballs (brand=%s)', (includeBrand) => {
   const root = mkdtempSync(join(tmpdir(), 'desktop-platform-packages-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const inputs = join(root, 'inputs')
   mkdirSync(inputs)
-  for (const [name, entry] of targetManifests()) {
-    const stem = name.replace('@deepseek-ai/', '')
+  const packages = targetManifests()
+  if (!includeBrand) packages.set('@deepseek-ai/dsh-desktop-host', packed('@deepseek-ai/dsh-desktop-host'))
+  for (const [name, entry] of packages) {
+    const stem = name.split('/').at(-1)!
     const folder = join(root, stem, 'package')
     mkdirSync(folder, { recursive: true })
     writeFileSync(join(folder, 'package.json'), JSON.stringify(entry.manifest))
@@ -158,6 +163,10 @@ it('copies no macOS tarball into the Windows package set', () => {
     execFileSync('tar', ['-czf', join(inputs, `${stem}.tgz`), '-C', join(folder, '..'), 'package'])
   }
   const output = join(root, 'output')
+  if (!includeBrand) {
+    expect(() => { prepareDesktopPackageSet([inputs], output, { platform: 'darwin', arch: 'arm64' }) }).toThrow('missing @openatelier/ui-brand')
+    return
+  }
   prepareDesktopPackageSet([inputs], output, { platform: 'win32', arch: 'x64' })
   expect(readdirSync(join(output, DESKTOP_PACKAGES_DIR))).not.toContain('dsh-cua-macos.tgz')
   prepareDesktopPackageSet([inputs], output, { platform: 'darwin', arch: 'arm64' })

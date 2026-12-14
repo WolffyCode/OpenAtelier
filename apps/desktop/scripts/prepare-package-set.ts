@@ -152,6 +152,9 @@ export function prepareDesktopPackageSet(
   inputs: readonly string[], output: string, target: ReturnType<typeof desktopTargetPlatform>,
 ): void {
   const selected = selectDesktopPackageClosure(packedPackages(inputs), target)
+  if (!selected.some(packed => packed.manifest.name === '@openatelier/ui-brand')) {
+    throw new Error('desktop package set: missing @openatelier/ui-brand production dependency')
+  }
   const host = selected.find(packed => packed.manifest.name === DESKTOP_HOST_PACKAGE)
   if (host === undefined) throw new Error(`desktop package set: selected closure omits ${DESKTOP_HOST_PACKAGE}`)
   assertDesktopHostPackageFiles(tarballFiles(host.tarball))

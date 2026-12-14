@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto'
 import type { PluginOperationRunId } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
 import { formatFatalDiagnostic } from './fatal-diagnostic.ts'
 import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
-import { runProfile } from '@deepseek-ai/dsh/profile-boot'
+import { runProfile, type RunProfileOptions } from '@deepseek-ai/dsh/profile-boot'
+import { validateDesktopBundles } from './desktop-bundles.ts'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-deepseek-account'
@@ -19,6 +20,36 @@ import { installPlatformSessionPublisher } from './platform-session.ts'
 import { installOperationDiagnostics } from './operation-diagnostics.ts'
 import { DesktopAuthenticationEnd, receiveDesktopSecret } from './authentication.ts'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
+
+/**
+ * Build the application-owned desktop launch options.
+ * @param resolvedProfile - Profile loaded from the desktop installation.
+ * @param pnpm - Bundled package manager entry.
+ * @param nodeBin - Directory of the Node executable for package scripts.
+ * @returns Options passed to the CLI profile runner.
+ */
+export function desktopProfileOptions(resolvedProfile: NonNullable<RunProfileOptions['resolvedProfile']>, pnpm?: string, nodeBin?: string) {
+  return {
+    environment: loadLayeredEnv('dsh'),
+    includeHarnessIdentity: false,
+    validateBundles: validateDesktopBundles,
+    profile: 'desktop',
+    resolvedProfile,
+    patchFiles: [],
+    args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
+    ...(pnpm === undefined ? {} : {
+      packageManager: {
+        command: process.execPath,
+        args: ['--expose-internals', pnpm],
+        env: {
+          ELECTRON_RUN_AS_NODE: '1',
+          DSH_DESKTOP_NODE_EXECUTABLE: process.execPath,
+          PATH: `${nodeBin ?? ''}${delimiter}${process.env.PATH ?? ''}`,
+        },
+      },
+    }),
+  } satisfies RunProfileOptions
+}
 
 async function main(): Promise<void> {
   const runId = randomUUID() as PluginOperationRunId
@@ -54,24 +85,7 @@ async function main(): Promise<void> {
   const installAnchor = join(runtimeDir, 'node_modules', '@deepseek-ai', 'dsh', 'package.json')
   const profile = loadProfileDirectory('dsh', projectDir, installAnchor)
   reportSkippedBundles('dsh', profile)
-  const application = runProfile({
-    environment: loadLayeredEnv('dsh'),
-    profile: 'desktop',
-    resolvedProfile: { profile, installAnchor },
-    patchFiles: [],
-    args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
-    ...(pnpm === undefined ? {} : {
-      packageManager: {
-        command: process.execPath,
-        args: ['--expose-internals', pnpm],
-        env: {
-          ELECTRON_RUN_AS_NODE: '1',
-          DSH_DESKTOP_NODE_EXECUTABLE: process.execPath,
-          PATH: `${nodeBin ?? ''}${delimiter}${process.env.PATH ?? ''}`,
-        },
-      },
-    }),
-  })
+  const application = runProfile(desktopProfileOptions({ profile, installAnchor }, pnpm, nodeBin))
   let stopping: Promise<void> | undefined
   const dragReads = new Map<number, AbortController>()
   const dragTasks = new Set<Promise<void>>()

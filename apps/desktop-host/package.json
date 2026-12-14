@@ -15,9 +15,11 @@
   "files": [
     "lib/index.js",
     "lib/cli.js",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "openatelier.patch.yml"
   ],
   "dependencies": {
+    "@openatelier/ui-brand": "workspace:*",
     "koffi": "3.1.1",
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh": "workspace:*",
@@ -54,7 +56,7 @@
   },
   "dsh": {
     "bundle": {
-      "patch": "./cordis.patch.yml"
+      "patch": ["./cordis.patch.yml", "./openatelier.patch.yml"]
     }
   }
 }

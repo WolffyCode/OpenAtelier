@@ -3917,6 +3917,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Launch-time DSH_TELEMETRY_DISABLED value; any non-empty value opts out.',
         parameters: [],
       },
+      {
+        signature: 'readonly includeHarnessIdentity?: boolean',
+        description: 'A launcher can suppress the built-in identity independently of user persona edits.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly validateBundles?: (profile: Profile, telemetryDisabledEnv: string | undefined) => void',
+        description: 'Check the bundle files before composing a candidate, including on reload.',
+        parameters: [],
+      },
     ],
   },
   {
@@ -11196,6 +11206,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ProductTelemetryRecord = OTelEventRecord;',
   },
   {
+    name: 'Profile',
+    declaration: 'export interface Profile {\n    name: string;\n    dir: string;\n    layers: ProfileLayer[];\n    patchPath: string;\n    patches: PatchOptions[];\n    skippedBundles: SkippedBundle[];\n}',
+  },
+  {
+    name: 'ProfileLayer',
+    declaration: 'export interface ProfileLayer {\n    packageName: string;\n    packageDir: string;\n    patchPaths: readonly string[];\n    patchFiles?: readonly PatchOptions[][];\n    patches: PatchOptions[];\n}',
+  },
+  {
     name: 'ProfilePnpmInvocation',
     declaration: 'export interface ProfilePnpmInvocation {\n    readonly command: string;\n    readonly args: readonly string[];\n    readonly env: Readonly<Record<string, string>>;\n}',
   },
@@ -12834,6 +12852,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillViewOptions',
     declaration: 'export interface SkillViewOptions extends SkillLookupOptions {\n    readonly scope?: ScopeKey | undefined;\n}',
+  },
+  {
+    name: 'SkippedBundle',
+    declaration: 'export interface SkippedBundle {\n    packageName: string;\n    reason: string;\n}',
   },
   {
     name: 'SpeechAutomaticChoice',

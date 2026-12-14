@@ -294,9 +294,12 @@ describe('optional bundles', () => {
 })
 
 describe('Desktop remote configuration delivery', () => {
-  it('enables the private row by default and omits it from the Web profile', () => {
-    expect(composeEntries(profileLayers('desktop')).find(row => row.id === 'remote-config'))
+  it('disables the desktop row in the product overlay and omits it from the Web profile', () => {
+    const original = loadOverlayPatches('test', join(root, 'apps/desktop-host/cordis.patch.yml'))
+    expect(composeEntries([...profileLayers('web'), original]).find(row => row.id === 'remote-config'))
       .toMatchObject({ name: '@deepseek-ai/dsh-remote-config', disabled: false })
+    expect(composeEntries(profileLayers('desktop')).find(row => row.id === 'remote-config'))
+      .toMatchObject({ name: '@deepseek-ai/dsh-remote-config', disabled: true })
     expect(composeEntries(profileLayers('web')).some(row => row.id === 'remote-config')).toBe(false)
   })
   it('allows a profile override to disable retrieval', () => {

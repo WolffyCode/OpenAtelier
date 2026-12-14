@@ -137,9 +137,11 @@ describe('runProfile with an application-owned profile', () => {
       source: 'process', values: { HTTPS_PROXY: 'http://localhost:8080', DSH_TELEMETRY_DISABLED: '1' },
     }])
     const runtime = { profile, installAnchor: join(home, 'runtime/package.json') }
+    const validateBundles = vi.fn()
     try {
       const { shutdown } = await runProfile({
         environment, profile: 'desktop', resolvedProfile: runtime,
+        includeHarnessIdentity: false, validateBundles,
         patchFiles: [relative(process.cwd(), overlay)], args: ['--port', '0', '--no-open'],
       })
       expect(installProxyFromEnvironment).toHaveBeenCalledWith(environment, expect.any(Function))
@@ -167,8 +169,11 @@ describe('runProfile with an application-owned profile', () => {
       expect(rows.find(row => row.id === 'target')?.config).toEqual({ overlay: true, priority: 'overlay' })
       expect(rows.find(row => row.id === 'session-telemetry-otel')?.disabled).toBe(true)
       expect(ctx.profileContext).toMatchObject({
+        includeHarnessIdentity: false, validateBundles, telemetryDisabledEnv: '1',
         dir: home, patchPath: profilePatch, installAnchor: runtime.installAnchor, overlayPaths: [overlay],
       })
+      expect(Object.isFrozen(ctx.profileContext)).toBe(true)
+      expect(validateBundles).toHaveBeenCalledWith(profile, '1')
       await shutdown.shutdown(0)
       expect(dispose).toHaveBeenCalledOnce()
       expect(disposeProxy).toHaveBeenCalledOnce()

@@ -342,10 +342,13 @@ describe('loadProfile', () => {
     const dir = resolveProfileDir('demo', home)
     initProfile(dir, ['multi', 'broken'])
     const profile = loadProfile('t', 'demo', anchor, home)
-    expect(profile.layers.map(layer => ({ ...layer, patches: layer.patches.length }))).toEqual([{
+    expect(profile.layers.map(layer => ({
+      ...layer, patchFiles: layer.patchFiles?.map(file => file.length), patches: layer.patches.length,
+    }))).toEqual([{
       packageName: 'multi',
       packageDir: bundleDir,
       patchPaths: [join(bundleDir, 'first.patch.yml'), join(bundleDir, 'layers', 'second.patch.yml')],
+      patchFiles: [1, 2],
       patches: 3,
     }])
     expect(composeEntries(profile.layers.map(layer => layer.patches))).toEqual([
