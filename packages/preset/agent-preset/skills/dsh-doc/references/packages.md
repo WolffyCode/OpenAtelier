@@ -408,6 +408,12 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-mcp-manager` | yes | MCP server manager: a settings-driven fleet of mcp-client instances with runtime status, restart, and probe |
 | `@deepseek-ai/dsh-mcp-resources` | no | Scoped MCP resource discovery and reading through shared model tools |
 
+## oa
+
+| Package | Config | Description |
+|---|---|---|
+| `@openatelier/ui-brand` | no | OpenAtelier desktop brand slots and localized product copy |
+
 ## plan
 
 | Package | Config | Description |

@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/oa/README.md
+/:
+  en: 7b5342e396af96ff
+  zh: 8dd9a2e72e2fd69a
+/openatelier:
+  en: b6a213a8d1401d60
+  zh: 7dff496eab37389f
+/openatelier/summary:
+  en: 355b3391f94cc401
+  zh: f088b65f2f8c8896
+/openatelier/table-of-contents:
+  en: eb38806c3770e7ae
+  zh: fda80c0b435bb5c3
+/openatelier/packages:
+  en: 47fc5269945436a6
+  zh: cacadf84a9288c8d
+/openatelier/dev-note:
+  en: 00b012211dccecf8
+  zh: 80b3c20e365d15ec

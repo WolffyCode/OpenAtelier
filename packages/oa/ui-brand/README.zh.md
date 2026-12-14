@@ -1,0 +1,49 @@
+---
+description: "显示 OpenAtelier 桌面端名称并替换界面产品文案。"
+kind: "package-reference"
+---
+
+# @openatelier/ui-brand
+
+[English](README.md) | 中文
+
+## 概述
+
+这个私有浏览器插件在桌面侧栏显示产品名，替换空白对话页的图案，并向多语言服务注册桌面文案规则。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="use-this-package"></a>
+## 使用本包
+
+构建时设置 `DSH_CLIENT_PRODUCT_NAME`。桌面组合加载这个插件并停用官方图案。本地构建和官方构建使用相同的插槽。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+Host 入口不加载服务。浏览器填入侧栏标记、侧栏名称、对话标记和原样保留子内容的外框。插件卸载时移除词条规则和四个插槽里的内容。
+
+<a id="model-experience"></a>
+## 模型体验
+
+无。插件只改变界面文案和图案。
+
+#### KV Cache 影响
+
+提示词和缓存键保持不变。
+
+<a id="known-limitations-and-deferred-work"></a>
+## 已知限制与后续工作
+
+- 预览说明提供中文和英文文案。其他语言使用通用的产品名替换规则。
+
+<a id="dev-note"></a>
+### 开发备注
+
+改动插槽后，运行 `pnpm run gen-client-catalog`。

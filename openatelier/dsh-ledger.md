@@ -240,6 +240,10 @@
 | 0307-D1 | `docs/config-catalog.md` | workspace-controller 的 productDirectory 配置 |
 | 0307-D1 | `docs/config-catalog.zh.md` | workspace-controller 的 productDirectory 配置 |
 | 0307-D2 | `pnpm-lock.yaml` | 内置发送路径读取启动快照 |
+| 0307-P2 | `docs/config-catalog.md` | 私有品牌插件的源入口 |
+| 0307-P2 | `docs/config-catalog.zh.md` | 私有品牌插件的源入口 |
+| 0307-P2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 品牌插件的四个插槽 |
+| 0307-P2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 私有品牌插件清单 |
 
 ## 暂缓（没改）
 
