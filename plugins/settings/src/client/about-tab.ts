@@ -2,6 +2,7 @@ import {
   defineComponent,
   formatLocalizedMessage,
   type AppUpdateApi,
+  type HostsApi,
   type PagePluginContext,
 } from '@openatelier/sdk';
 import { updateMessages, webView } from '@openatelier/ui';
@@ -33,7 +34,7 @@ const CONFIRM_TITLES = {
  */
 export function aboutTabOf(
   ctx: Pick<PagePluginContext, 'components' | 'app'>,
-  links: { readonly appUpdate: AppUpdateApi; readonly back: () => void },
+  links: { readonly appUpdate: AppUpdateApi; readonly hosts: HostsApi; readonly back: () => void },
 ): OwnSettingsEntry {
   const { version, pluginApi } = ctx.app;
   const install = createInstallTracker();
@@ -41,6 +42,7 @@ export function aboutTabOf(
     model: createAboutModel({
       app: { version, api: pluginApi.level },
       appUpdate: links.appUpdate,
+      hosts: links.hosts,
       install,
     }),
     views: { web: webView(AboutView) },

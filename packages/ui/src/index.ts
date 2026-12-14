@@ -32,7 +32,6 @@ export {
   KeyCap,
   SegmentedControl,
   SettingsDrillRow,
-  SettingsNextProvider,
   SettingsNotice,
   SettingsPane,
   SettingsRow,
@@ -40,7 +39,6 @@ export {
   SettingsSelect,
   settingsScrollerOf,
   Switch,
-  useIsOpenNext,
   useSettingsReveal,
   type SettingsChange,
   type SettingsOption,
@@ -122,7 +120,6 @@ export {
 export {
   changesSince,
   confirmationLines,
-  downloadPercentOf,
   updateMessages,
   updateStatusLineOf,
   type ConfirmationInput,

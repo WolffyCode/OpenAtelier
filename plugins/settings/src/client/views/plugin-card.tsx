@@ -228,7 +228,6 @@ export function CardFoot(props: {
 /** 一张插件卡：图标、名字、来源、一句话、版本和状态、一个主操作；点空白处（或回车、空格）进详情。 */
 export function PluginCard(props: {
   readonly card: ListedCard;
-  readonly isCurrent: boolean;
   readonly handlers: PluginCardHandlers;
 }): ReactNode {
   const { card, handlers } = props;
@@ -245,7 +244,6 @@ export function PluginCard(props: {
       role={ROLE_BUTTON}
       tabIndex={0}
       aria-label={name}
-      aria-current={props.isCurrent}
       data-plugin-id={card.id}
       data-plate={card.plate}
       className={joinClassNames(styles.card, styles.plated, TONE_CLASSES[card.tone])}

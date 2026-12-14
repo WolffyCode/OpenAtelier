@@ -49,7 +49,6 @@ export interface KeyOverlap {
   readonly other: DisplayText;
 }
 
-const FULL_SCREEN_ID = shortcutIdOf(SHELL_SHORTCUT_OWNER, 'toggleFullScreen');
 // 设置自己的命令（搜索、回上一层）只在设置开着时管用（需求 0292）
 const SETTINGS_ONLY_IDS: ReadonlySet<string> = new Set(
   Object.values(SETTINGS_COMMANDS).map(({ name }) => shortcutIdOf(SHELL_SHORTCUT_OWNER, name)),
@@ -139,11 +138,16 @@ function refusalOf(
   if (CONTROL_KEYS.has(key)) {
     return 'control-key';
   }
-  const fullScreen = findShortcut(groups, FULL_SCREEN_ID)?.shortcut;
-  const isForFullScreen = target.shortcut.id === FULL_SCREEN_ID;
-  const isFullScreenKey =
-    fullScreen !== undefined && keysOf(fullScreen, keyboard).includes(key) && !isForFullScreen;
-  if (isFullScreenKey) {
+  // 窗口先截下的键（全屏）：别的快捷键拿不到
+  const isWindowKey = groups.some((group) =>
+    group.shortcuts.some(
+      (each) =>
+        each.isCaughtByWindow === true &&
+        each.id !== target.shortcut.id &&
+        keysOf(each, keyboard).includes(key),
+    ),
+  );
+  if (isWindowKey) {
     return 'full-screen';
   }
   if (target.group.source !== 'shell') {
@@ -185,7 +189,6 @@ function overlapKindOf(
   if (target.group.owner === other.group.owner) {
     return 'duplicate';
   }
-  const ids = [target.shortcut.id, other.shortcut.id];
   const isShell = target.group.source === 'shell';
   const isOtherShell = other.group.source === 'shell';
   // 设置自己的命令管用时没有别的卡，撞不上组件里的键
@@ -193,7 +196,7 @@ function overlapKindOf(
   if (isShell === isOtherShell || hasSettingsOnly) {
     return undefined;
   }
-  if (ids.includes(FULL_SCREEN_ID)) {
+  if (target.shortcut.isCaughtByWindow === true || other.shortcut.isCaughtByWindow === true) {
     return isShell ? 'blocks-inside' : 'blocked-by-full-screen';
   }
   return isShell ? 'covered-inside' : 'covers-shell';

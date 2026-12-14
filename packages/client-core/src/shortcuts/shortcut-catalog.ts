@@ -39,6 +39,7 @@ const PLATFORMS: readonly KeyboardPlatform[] = ['mac', 'other'];
 // 插件登记的全局快捷键跟外壳的全局键在同一层（需求 0089）
 const GLOBAL_LAYER: ShortcutLayer = 'global';
 const COVERABLE = { isCoverable: true } as const;
+const CAUGHT_BY_WINDOW = { isCaughtByWindow: true } as const;
 // 报错信息里写快捷键的名字用中文
 const ERROR_LOCALE = 'zh-CN';
 
@@ -49,6 +50,7 @@ function catalogedOfCommand({
   layer,
   appMenu,
   isCoverable,
+  isCaughtByWindow,
 }: RegisteredCommand): CatalogedShortcut {
   const shortcut: CatalogedShortcut = {
     id: shortcutIdOf(SHELL_SHORTCUT_OWNER, name),
@@ -56,6 +58,7 @@ function catalogedOfCommand({
     keys,
     layer,
     ...(isCoverable ? COVERABLE : {}),
+    ...(isCaughtByWindow === true ? CAUGHT_BY_WINDOW : {}),
   };
   return appMenu === undefined ? shortcut : { ...shortcut, appMenu };
 }

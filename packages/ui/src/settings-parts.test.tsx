@@ -5,7 +5,6 @@ import { page, userEvent } from 'vitest/browser';
 import {
   SegmentedControl,
   SettingsDrillRow,
-  SettingsNextProvider,
   SettingsNotice,
   SettingsPane,
   SettingsRow,
@@ -13,7 +12,6 @@ import {
   SettingsSelect,
   settingsScrollerOf,
   Switch,
-  useIsOpenNext,
 } from './settings-parts.tsx';
 import { ContentFitContext, type ContentFit } from './content-fit.ts';
 import { renderForTest as render } from './render-testing.tsx';
@@ -35,7 +33,6 @@ const DANGER = '出错了';
 const DANGER_TONE = 'danger';
 const VERSION_VALUE = '开发版';
 const TREE = 'agent对话树';
-const KIND = 'openatelier.test/level';
 const LIVE = '边写边匹配';
 const JUMP = '跳过去';
 const DRILL_ICON_NAME = 'info';
@@ -175,16 +172,6 @@ function ChangedRow(props: {
         </SettingsSection>
       </SettingsPane>
     </div>
-  );
-}
-
-// 拿 useIsOpenNext 标当前项的一个按钮
-function OpenedMark(props: { readonly name: string }): ReactNode {
-  const isOpenNext = useIsOpenNext();
-  return (
-    <button type={PLAIN_BUTTON} aria-current={isOpenNext(KIND, { name: props.name })}>
-      {props.name}
-    </button>
   );
 }
 
@@ -521,29 +508,5 @@ describe('画设置用的零件（需求 0048）', () => {
     );
     await expect.element(page.getByRole('alert').getByText(TROUBLE)).toBeVisible();
     await expect.element(page.getByRole('alert').getByRole('button')).toBeVisible();
-  });
-
-  test('useIsOpenNext 问外壳右边开着的是不是它；不在设置里时一律不是', async () => {
-    const isOpenNext = (kind: string, target: unknown): boolean =>
-      kind === KIND && JSON.stringify(target) === JSON.stringify({ name: TREE });
-    render(
-      <SettingsNextProvider isOpenNext={isOpenNext}>
-        <OpenedMark name={TREE} />
-        <OpenedMark name={VERSION} />
-      </SettingsNextProvider>,
-    );
-    await expect
-      .element(page.getByRole('button', { name: TREE }))
-      .toHaveAttribute('aria-current', 'true');
-    await expect
-      .element(page.getByRole('button', { name: VERSION }))
-      .toHaveAttribute('aria-current', 'false');
-  });
-
-  test('画布上的组件也能用 useIsOpenNext，一律不是', async () => {
-    render(<OpenedMark name={TREE} />);
-    await expect
-      .element(page.getByRole('button', { name: TREE }))
-      .toHaveAttribute('aria-current', 'false');
   });
 });

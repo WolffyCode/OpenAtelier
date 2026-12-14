@@ -10,7 +10,6 @@ import {
   joinClassNames,
   SettingsNotice,
   subtleScrollbar,
-  useIsOpenNext,
   useModelState,
   type ViewProps,
 } from '@openatelier/ui';
@@ -28,7 +27,7 @@ import {
   type PluginFilters,
   type PluginsListView as ListView,
 } from '../models/plugin-pages.ts';
-import { PLUGIN_DETAIL_KIND, type pluginsListModelOf } from '../models/plugins.ts';
+import type { pluginsListModelOf } from '../models/plugins.ts';
 import { MenuButton } from './menu-button.tsx';
 import { CardFoot, iconOf, PluginCard, type PluginCardHandlers } from './plugin-card.tsx';
 import { usePluginText } from './plugin-text.ts';
@@ -308,16 +307,10 @@ function CardGrid(props: {
   readonly model: ListHandle;
 }): ReactNode {
   const { model } = props;
-  const isOpenNext = useIsOpenNext();
   return (
     <div className={styles.grid}>
       {props.cards.map((card) => (
-        <PluginCard
-          key={card.id}
-          card={card}
-          isCurrent={isOpenNext(PLUGIN_DETAIL_KIND, { id: card.id })}
-          handlers={handlersOf(model, card.id)}
-        />
+        <PluginCard key={card.id} card={card} handlers={handlersOf(model, card.id)} />
       ))}
     </div>
   );

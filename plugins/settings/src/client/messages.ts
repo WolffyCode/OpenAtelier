@@ -41,7 +41,6 @@ export const messages = defineMessages({
     licenseDescription: '开源，可以自由使用、修改和分发。',
     appearance: '外观',
     themePanel: '主题',
-    themeDescription: '界面现在只打磨深色，浅色和跟随系统暂时停用',
     themeDescriptionSystem: '系统浅色时用浅色，深色时用深色；现在用的是「{theme}」',
     themeSystem: '跟随系统',
     themeSystemNow: '系统现在是{kind} → {theme}',
@@ -215,8 +214,6 @@ export const messages = defineMessages({
     licenseDescription: 'Open source: free to use, change and share.',
     appearance: 'Appearance',
     themePanel: 'Theme',
-    themeDescription:
-      'Only the dark look is being polished. Light and “Same as system” are paused.',
     themeDescriptionSystem:
       'Light when the system is light, Dark when it’s dark. Now using “{theme}”.',
     themeSystem: 'Same as system',

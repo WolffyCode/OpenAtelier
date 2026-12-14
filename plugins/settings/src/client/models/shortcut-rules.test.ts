@@ -89,6 +89,21 @@ describe('这个键能不能给这条快捷键', () => {
     expect(check(fullScreen, 'Meta+Enter', moved)).toEqual({ kind: 'free' });
   });
 
+  test('按标记认窗口先截的键，不按命令名：全屏改了名照样给不了别人，叫 toggleFullScreen 却没标记的不算（需求 0299）', () => {
+    const { id, title, keys, layer } = S.toggleFullScreen;
+    const plain: CatalogedShortcut = { id, title, keys, layer };
+    const renamed = { ...S.toggleFullScreen, id: 'shell:enterFullScreen' };
+    const withRenamed = [shellGroupOf([S.nextCard, renamed]), tree];
+    const withPlain = [shellGroupOf([S.nextCard, plain]), tree];
+    const target = { group: tree, shortcut: S.treeArchive };
+    expect(checkKey({ key: 'Meta+Enter', target }, { groups: withRenamed, keyboard: MAC })).toEqual(
+      { kind: 'refused', reason: 'full-screen' },
+    );
+    expect(checkKey({ key: 'Meta+Enter', target }, { groups: withPlain, keyboard: MAC })).toEqual({
+      kind: 'free',
+    });
+  });
+
   test('外壳的要带 ⌘、⌃ 或 ⌥，功能键除外；组件的可以是单个字', () => {
     expect(check(nextCard, 'j')).toEqual({ kind: 'refused', reason: 'needs-modifier' });
     expect(check(nextCard, 'Shift+Home')).toEqual({ kind: 'refused', reason: 'needs-modifier' });

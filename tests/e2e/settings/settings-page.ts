@@ -84,7 +84,7 @@ export class SettingsUnderTest {
       .filter({ has: this.page.getByText(title, { exact: true }) });
   }
 
-  /** 露着的那一层，按它的名字找；挂着、暂停的上面几层读屏看不见，找不到。 */
+  /** 露着的那一层，按它的名字找；挂着、藏起来的上面几层读屏看不见（`aria-hidden`），找不到。 */
   layer(title: string): Locator {
     return this.region.getByRole('group', { name: title, exact: true });
   }

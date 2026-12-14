@@ -39,7 +39,7 @@ export class SettingsUi {
   }
 
   /**
-   * 齿轮此刻的框（视口坐标）：面板从这里长出来、缩回去。浮岛经设置入口的 `reportAnchor` 报（需求 0269，过渡：0276 齿轮归设置以后
+   * 齿轮此刻的框（视口坐标）：面板从这里长出来、缩回去。浮岛经设置入口的 `reportAnchor` 报（需求 0269，过渡：0294 齿轮归设置以后
    * 设置自己量）。
    */
   reportAnchor(box: PixelRect | null): void {

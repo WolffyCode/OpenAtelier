@@ -66,15 +66,19 @@ describe('设置页：一页一串层（需求 0270）', () => {
     expect(page.getState().where).toEqual({ kind: 'page', pageId: GENERAL });
   });
 
-  test('往下开一层：只有最后一层露着，上面几层暂停不撤；从上一层换一项，后面的层撤掉', async () => {
+  test('往下开一层：只有最后一层露着，上面几层照常跑着、不撤（需求 0299）；关上设置才都暂停；从上一层换一项，后面的层撤掉', async () => {
     const settings = setUp();
     const { page, journal } = settings;
     await page.open(GENERAL);
     expect(await openFromLayer(settings, 0, level('一'))).toMatchObject({ status: 'opened' });
     await openFromLayer(settings, 1, level('二'));
     expect(shownLayers(page)).toEqual([['list {}'], levelLayer('一'), levelLayer('二')]);
-    expect(journal).toContain('列表 暂停');
+    expect(journal).not.toContain('列表 暂停');
     expect(journal).not.toContain('列表 销毁');
+    page.close();
+    expect(journal.at(-1)).toBe('列表 暂停');
+    page.show();
+    expect(journal.at(-1)).toBe('列表 恢复');
     await openFromLayer(settings, 0, level('三'));
     expect(shownLayers(page)).toEqual([['list {}'], levelLayer('三')]);
     await vi.waitFor(() => expect(journal).toEqual(expect.arrayContaining(['一 销毁', '二 销毁'])));
@@ -96,7 +100,7 @@ describe('设置页：一页一串层（需求 0270）', () => {
     await openFromLayer(settings, 0, level('一'));
     expect(page.back()).toBe(true);
     expect(shownLayers(page)).toEqual([['list {}']]);
-    expect(journal.at(-1)).toBe('列表 恢复');
+    expect(journal).not.toContain('列表 暂停');
     await vi.waitFor(() => expect(journal).toContain('一 销毁'));
     expect(page.back()).toBe(true);
     expect(page.getState()).toMatchObject({ where: { kind: 'overview', group: 'system' } });

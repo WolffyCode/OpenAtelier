@@ -62,15 +62,19 @@ export function useSettingsScopes(actions: SettingsKeyActions): void {
 
 /**
  * Esc 往外退一步。听在 window 的冒泡阶段：菜单、确认框、插件弹层先拿到，它们开着时走不到这里；内容里处理过的
- * （`preventDefault` 过）也不退；输入法正在组字时归输入法。
+ * （`preventDefault` 过）也不退；输入法正在组字时归输入法。按住不连退（设置稿第 3.4 节，需求 0299）：键盘连发的那几下吞掉，
+ * 不然一路退到把设置关上。
  */
 export function useEscapeToStepOut(stepOut: () => void): void {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
       const isUnhandledEscape =
         event.key === ESCAPE && !event.defaultPrevented && !event.isComposing;
-      if (isUnhandledEscape) {
-        event.preventDefault();
+      if (!isUnhandledEscape) {
+        return;
+      }
+      event.preventDefault();
+      if (!event.repeat) {
         stepOut();
       }
     };

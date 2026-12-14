@@ -3,7 +3,6 @@ import { defineMessages } from '@openatelier/sdk';
 /* 「插件」页签的文案（需求 0257）。诊断码一码一句的那张表在 `@openatelier/ui` 的 diagnosticMessages（需求 0283）。参数用 `{名字}` 填。 */
 export const pluginMessages = defineMessages({
   'zh-CN': {
-    pageInstalled: '已安装',
     pageMarket: '插件市场',
     checkUpdates: '检查更新',
     checking: '正在检查…',
@@ -264,7 +263,6 @@ export const pluginMessages = defineMessages({
     breaksTitle: '会用不了的插件：{names}',
     capabilitiesSame: '能力跟在用的一样，不用再确认',
     capabilityNew: '新增',
-    problemsTitle: '装不上的原因',
     'confirm:install': '安装',
     'confirm:update': '更新（{count} 个）',
     'confirm:import': '导入',
@@ -300,7 +298,6 @@ export const pluginMessages = defineMessages({
     stepRetry: '重试',
   },
   en: {
-    pageInstalled: 'Installed',
     pageMarket: 'Marketplace',
     checkUpdates: 'Check for updates',
     checking: 'Checking…',
@@ -568,7 +565,6 @@ export const pluginMessages = defineMessages({
     breaksTitle: 'Plugins that will stop working: {names}',
     capabilitiesSame: 'Same capabilities as the version in use; nothing new to confirm',
     capabilityNew: 'New',
-    problemsTitle: 'Why it can’t be installed',
     'confirm:install': 'Install',
     'confirm:update': 'Update ({count})',
     'confirm:import': 'Import',

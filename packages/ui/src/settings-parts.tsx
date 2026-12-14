@@ -1,4 +1,4 @@
-import { formatMessage, type JsonValue } from '@openatelier/sdk';
+import { formatMessage } from '@openatelier/sdk';
 import {
   createContext,
   useCallback,
@@ -571,24 +571,4 @@ export function Switch(props: {
       onClick={() => props.onChange(!props.isOn)}
     />
   );
-}
-
-type IsOpenNext = (kind: string, target: JsonValue) => boolean;
-
-const NextContext = createContext<IsOpenNext>(() => false);
-
-/** 外壳告诉一张设置卡：它右边开着的是不是某个东西。 */
-export function SettingsNextProvider(props: {
-  readonly isOpenNext: IsOpenNext;
-  readonly children: ReactNode;
-}): ReactNode {
-  return <NextContext value={props.isOpenNext}>{props.children}</NextContext>;
-}
-
-/**
- * 这张卡右边开着的是不是 `kind` 的 `target`（跟打开请求同一套判断）：列表拿它标出当前项，不用自己记选了哪个，
- * 按 Esc 收掉、从搜索跳过来时都跟着变。不在设置里时一律不是。
- */
-export function useIsOpenNext(): IsOpenNext {
-  return useContext(NextContext);
 }
