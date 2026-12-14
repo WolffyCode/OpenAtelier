@@ -19153,6 +19153,8 @@ importers:
         specifier: workspace:*
         version: link:../../core/tools
 
+  packages/oa/identity: {}
+
   packages/plan/plan-mode:
     dependencies:
       '@deepseek-ai/dsh-brand':

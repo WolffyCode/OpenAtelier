@@ -1,0 +1,15 @@
+{
+  "name": "@openatelier/identity",
+  "version": "0.1.0",
+  "description": "OpenAtelier desktop channels and data directories",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "default": "./index.mjs"
+    }
+  },
+  "files": ["index.mjs", "index.d.mts"]
+}

@@ -92,6 +92,9 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 0307-P1 | `pnpm-lock.yaml` | 私有身份包 |
+| 0307-P1 | `docs/config-catalog.md` | 私有身份包的 ESM 源入口 |
+| 0307-P1 | `docs/config-catalog.zh.md` | 私有身份包的 ESM 源入口 |
 
 ## 暂缓（没改）
 

@@ -1,0 +1,44 @@
+---
+description: "Resolve OpenAtelier desktop channels, data directories and Host settings."
+kind: "package-reference"
+---
+
+# @openatelier/identity
+
+English | [中文](README.zh.md)
+
+## Summary
+
+The desktop packager, shell and development launcher use this private ESM library. The default package channel is `alpha`. A `dev` identity requires the absolute desktop directory.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+## Use this package
+
+Call `desktopIdentity` and `desktopPaths` before startup. `initializeDesktopRoot` verifies the channel and format in `oa-root.json` before creating component directories. `configureDesktopEnvironment` sets the Host environment and preserves the shared agent directory setting.
+
+## Understand the implementation
+
+The development bundle ID and inspector ports derive from the same directory hash. Packaged applications read the channel from application metadata. Display names and persistent folder names have separate fields.
+
+## Model Experience
+
+Indirectly, through the model adapter that reads the product version and channel to build the User-Agent header.
+
+#### KV Cache effect
+
+Prompt content and cache keys stay unchanged.
+
+## Known Limitations and Deferred Work
+
+- The library checks the root marker and leaves migration to the storage owner. Debug port availability is checked by the launcher.
+
+### Dev Note
+
+Check channel changes with `node --test packages/oa/identity/tests/identity.test.mjs`.

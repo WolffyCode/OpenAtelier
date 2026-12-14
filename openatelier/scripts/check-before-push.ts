@@ -23,7 +23,7 @@ for (const commit of commits) {
     if (privatePath.test(file) || sensitive.test(file)) throw new Error(`Review path ${commit} ${file}`)
     const patch = git(...diff, '--no-ext-diff', '--no-textconv', '-U0', '--', file)
     if (/^Binary files /m.test(patch)) {
-      if (!/^apps\/desktop\/oa-icons\/(?:alpha|beta|dev|release)\/[\w.-]+\.png$/.test(file)) {
+      if (!/^apps\/desktop\/oa-icons\/(?:alpha|beta|dev|release)\/icon\.(?:png|icns)$/.test(file)) {
         throw new Error(`Review binary source ${commit} ${file}`)
       }
       console.log(`Review application icon ${commit} ${file}`)

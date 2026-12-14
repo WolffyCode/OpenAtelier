@@ -1,6 +1,8 @@
 # OpenAtelier desktop
 
-OpenAtelier uses DeepSeek Harness under the MIT license. The first parent of the initial integration preserves the upstream history. The other parent retains the earlier OpenAtelier snapshot. Keep upstream tags out of this repository.
+OpenAtelier uses DeepSeek Harness under the MIT license and publishes its changes under the same license. The first parent of the initial integration preserves the upstream history. The other parent retains the earlier OpenAtelier snapshot. Keep upstream tags out of this repository.
+
+The [desktop data layout](data-layout.md) describes channel isolation. The [ledger](dsh-ledger.md) records the source of the desktop icons. The packaged channels use PNG copies rendered from their corresponding ICNS files.
 
 ## Changes to the base
 
