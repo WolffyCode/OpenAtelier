@@ -158,16 +158,18 @@ test('市场列出、搜、筛；从市场装回声卡：步骤卡写要一起�
     await click(tab.getByRole('button', { name: '插件市场' }));
     await expect(pluginCard(tab, '回声服务')).toBeVisible();
     await expect(pluginCard(tab, '回声卡')).toBeVisible();
+    // 本机装着的也列着（0304）：设置不在这份总清单里，照样有一张「✓ 已安装」
+    await expect(pluginCard(tab, '设置').getByText('✓ 已安装')).toBeVisible();
     const search = tab.getByRole('searchbox', { name: '找插件' });
     await settings.workbench.fillWithoutScrolling(search, 'test-echo-card');
-    await expect(tab.getByText('1 个（共 2 个）')).toBeVisible();
+    await expect(tab.getByText('1 个（共 3 个）')).toBeVisible();
     await settings.workbench.fillWithoutScrolling(search, '');
     await chooseChip(tab, '状态', '未安装');
-    await expect(tab.getByText('2 个', { exact: true })).toBeVisible();
+    await expect(tab.getByText('2 个（共 3 个）')).toBeVisible();
     await chooseOption(tab.getByRole('combobox', { name: '分类' }), 'cards');
     await expect(pluginCard(tab, '回声服务')).toHaveCount(0);
     await chooseChip(tab, '类别', '官方插件');
-    await expect(tab.getByText('1 个（共 2 个）')).toBeVisible();
+    await expect(tab.getByText('1 个（共 3 个）')).toBeVisible();
     await chooseOption(tab.getByRole('combobox', { name: '分类' }), 'all');
     await chooseChip(tab, '类别', '全部');
 
