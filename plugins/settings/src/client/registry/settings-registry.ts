@@ -87,6 +87,9 @@ export class SettingsRegistry {
   private readonly reported = new Set<string>();
   private revisionCount = 0;
   private readonly badgeWatchers = new Map<string, () => void>();
+  // 有几个在订角标：有人订才去订各页的信号源（需求 0300）。打包时 apply 在替身 ctx 里跑、没人看角标，这时一订就碰到门面
+  // 读不出东西的那几样（配置的 watch）
+  private badgeSubscriberCount = 0;
 
   constructor(parts: {
     readonly owner: { readonly id: string; readonly name: DisplayText };
@@ -128,7 +131,9 @@ export class SettingsRegistry {
       summary: own.summary,
     };
     this.own.set(own.id, entry);
-    this.watchBadge(entry);
+    if (this.badgeSubscriberCount > 0) {
+      this.watchBadge(entry);
+    }
     this.rebuild();
     this.notifyChanged();
     return () => {
@@ -245,7 +250,24 @@ export class SettingsRegistry {
 
   /** 哪一项的角标变了、登记或撤掉了，就调 `listener`；返回取消订阅的函数。 */
   subscribeBadges(listener: () => void): () => void {
-    return this.badgeChanges.subscribe(listener);
+    const stop = this.badgeChanges.subscribe(listener);
+    this.badgeSubscriberCount += 1;
+    if (this.badgeSubscriberCount === 1) {
+      this.own.forEach((entry) => this.watchBadge(entry));
+    }
+    let isStopped = false;
+    return () => {
+      if (isStopped) {
+        return;
+      }
+      isStopped = true;
+      stop();
+      this.badgeSubscriberCount -= 1;
+      if (this.badgeSubscriberCount === 0) {
+        this.badgeWatchers.forEach((unsubscribe) => unsubscribe());
+        this.badgeWatchers.clear();
+      }
+    };
   }
 
   private childrenOf(id: string, kind: 'subpage' | 'section'): readonly SettingsEntry[] {

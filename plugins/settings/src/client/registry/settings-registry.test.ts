@@ -187,6 +187,29 @@ describe('设置的登记表（需求 0270）', () => {
     expect(registry.systemBadge()).toBe('alert');
   });
 
+  test('角标的信号源有人订角标时才订（打包时没人订，不碰门面）；后登记的跟着订，最后一个退订时都退掉（需求 0300）', () => {
+    const { registry } = startTestSettings();
+    const stops: string[] = [];
+    const sourceOf = (id: string) => ({
+      get: () => null,
+      subscribe: vi.fn<(listener: () => void) => () => void>(() => () => void stops.push(id)),
+    });
+    const first = sourceOf('a');
+    const second = sourceOf('b');
+    registry.register(ownPage('openatelier.settings/a', { badge: first }));
+    expect(first.subscribe).not.toHaveBeenCalled();
+    const stopOne = registry.subscribeBadges(() => undefined);
+    const stopTwo = registry.subscribeBadges(() => undefined);
+    expect(first.subscribe).toHaveBeenCalledTimes(1);
+    registry.register(ownPage('openatelier.settings/b', { badge: second }));
+    expect(second.subscribe).toHaveBeenCalledTimes(1);
+    stopOne();
+    stopOne();
+    expect(stops).toEqual([]);
+    stopTwo();
+    expect(stops.toSorted()).toEqual(['a', 'b']);
+  });
+
   test('设置自己的同一个 id 登记两次抛；撤掉后能再登记', () => {
     const { registry } = startTestSettings();
     const unregister = registry.register(ownPage(GENERAL));
