@@ -341,7 +341,12 @@ describe('补上设置稿里漏做的（需求 0300）', () => {
   test('搜候选字体：开到「外观 › 字体 › 界面字体」那一层，那一个亮一下', async () => {
     await openSettings();
     await userEvent.fill(searchBox, '苹方');
-    await expect.element(results.getByRole('button', { name: /^PingFang SC 苹方/ })).toBeVisible();
+    const hit = results.getByRole('button', { name: /^PingFang SC 苹方/ });
+    await expect.element(hit).toBeVisible();
+    // 命中的「苹方」跟前面的「PingFang SC」在同一行（原来拆成两行）
+    const mark = hit.element().querySelector('mark');
+    const before = mark?.previousElementSibling;
+    expect(mark?.getBoundingClientRect().top).toBe(before?.getBoundingClientRect().top);
     await userEvent.keyboard('{Enter}');
     await expect.element(card('界面字体')).toBeVisible();
     const choice = card('界面字体').element().querySelector('[data-font-choice="PingFang SC"]');

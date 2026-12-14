@@ -490,6 +490,9 @@
   flex-direction: column;
   gap: 2px;
 }
+.hitTitle {
+  overflow-wrap: anywhere;
+}
 .hitPlace {
   color: var(--oa-fg-muted);
   font-size: var(--oa-text-sm);
