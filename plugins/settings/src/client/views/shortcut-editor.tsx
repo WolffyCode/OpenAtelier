@@ -109,22 +109,24 @@ function useHeldModifiers(platform: KeyboardPlatform): {
 }
 
 /**
- * 蓝框至少跟它换下的那一格一样宽：换键时是原来的键帽（框里画着它，刚出来时量自己），加键时是「＋」「不用」那一格
- * （`slotWidth`，点的时候量的）。按住修饰键时只剩一两格，框不缩、这一行不动。
+ * 蓝框的宽高定死成它换下的那一格：换键时是原来的键帽（框里画着它，刚出来时量自己），加键时是「＋」「不用」那一格
+ * （`slotWidth`，点的时候量的）；高跟刚出来时一样。按住修饰键多了少了框都不变，从点下到录完这一行一个像素都不动。
  */
-function useKeepWidth(slotWidth: number): RefObject<HTMLSpanElement | null> {
+function useFixedSize(slotWidth: number): RefObject<HTMLSpanElement | null> {
   const boxRef = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const box = boxRef.current;
     if (box !== null) {
-      box.style.minWidth = `${Math.max(slotWidth, box.getBoundingClientRect().width)}px`;
+      const { width, height } = box.getBoundingClientRect();
+      box.style.width = `${Math.max(slotWidth, width)}px`;
+      box.style.height = `${height}px`;
     }
   }, [slotWidth]);
   return boxRef;
 }
 
 /**
- * 正在录的那一格：跟键帽一样大的蓝框，先淡淡地画原来的键（加键时画「…」），按着修饰键时换成按着的；读屏念「按下新的组合键」。
+ * 正在录的那一格：跟键帽一样大的蓝框，先淡淡地画原来的键（加键时画「…」），按着修饰键时换成按着的一串小字；读屏念「按下新的组合键」。
  * 按下的键交给模型（换上、不让用、有人用着由它定）；Esc 不改了，⌫ 去掉这个键（在最后加新键时没有要去掉的，也是不改了）。
  */
 function Recorder(props: {
@@ -137,7 +139,7 @@ function Recorder(props: {
   const text = useText(messages);
   const { platform } = useKeyboardSettings();
   const { held, hold } = useHeldModifiers(platform);
-  const boxRef = useKeepWidth(props.slotWidth);
+  const boxRef = useFixedSize(props.slotWidth);
   const close = useCallback(() => void model.dispatch('closeEdit', {}), [model]);
   const handlePress = useCallback(
     (press: KeyPress) => {
@@ -174,7 +176,8 @@ function Recorder(props: {
           {props.placeholder}
         </span>
       ) : (
-        <KeyCaps caps={held} />
+        // 按着的修饰键写成一串小字、放在定死宽的框里，多了省略，不把框撑开
+        <span className={styles.recorderHeld}>{held.join('')}</span>
       )}
     </span>
   );

@@ -379,9 +379,15 @@ describe('在键帽上原地改（需求 0292）', () => {
     expect(boxOf(recorderOf(FULL_SCREEN))).toEqual(before[0]);
     const others = keys.getByRole('button', { name: /^改「全屏」的 / }).elements();
     expect(others.map(boxOf)).toEqual(before.slice(1));
+    // 按住比原来多的修饰键（⌥⇧⌘ 比 ⌘↩ 多一格）：框不长，别的键不动（0305 一审 M1）
+    await userEvent.keyboard('{Meta>}{Shift>}{Alt>}');
+    await expect.element(shortcutKeys(FULL_SCREEN)).toMatchTextContent(/⌥⇧⌘/);
+    expect(boxOf(recorderOf(FULL_SCREEN))).toEqual(before[0]);
+    expect(others.map(boxOf)).toEqual(before.slice(1));
+    await userEvent.keyboard('{/Alt}{/Shift}{/Meta}');
   });
 
-  test('点「＋」加键：蓝框就在「＋」的位置，这一行原来的键都不动（0305）', async () => {
+  test('点「＋」加键：蓝框就在「＋」那一格，这一行原来的键都不动（0305）', async () => {
     await openSettings();
     await openShortcuts();
     const keys = shortcutKeys(NEXT_CARD);
@@ -389,8 +395,9 @@ describe('在键帽上原地改（需求 0292）', () => {
       .getByRole('button', { name: /^改「下一张卡」的 / })
       .elements()
       .map(boxOf);
+    // 「＋」在最后那一格里居中，蓝框占的是整格
     const add = keys.getByRole('button', { name: '给「下一张卡」再加一个键' }).element();
-    const addBox = add.getBoundingClientRect();
+    const addBox = (add.parentElement ?? add).getBoundingClientRect();
     await editShortcut(NEXT_CARD);
     const recorder = recorderOf(NEXT_CARD).getBoundingClientRect();
     expect(recorder.left).toBeCloseTo(addBox.left, 0);
@@ -400,6 +407,17 @@ describe('在键帽上原地改（需求 0292）', () => {
       .elements()
       .map(boxOf);
     expect(capsAfter).toEqual(capsBefore);
+    // 按住 ⇧⌘：框不长，原来的键不动（0305 一审 M1）
+    await userEvent.keyboard('{Meta>}{Shift>}');
+    await expect.element(shortcutKeys(NEXT_CARD)).toMatchTextContent(/⇧⌘/);
+    expect(recorderOf(NEXT_CARD).getBoundingClientRect().left).toBeCloseTo(addBox.left, 0);
+    expect(
+      keys
+        .getByRole('button', { name: /^改「下一张卡」的 / })
+        .elements()
+        .map(boxOf),
+    ).toEqual(capsBefore);
+    await userEvent.keyboard('{/Shift}{/Meta}');
   });
 
   test('窄了键帽也不换到下一行（0304）：「全屏」两个键跟名字在同一行', async () => {

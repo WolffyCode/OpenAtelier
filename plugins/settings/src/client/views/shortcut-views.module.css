@@ -268,9 +268,11 @@
 .addKey {
   opacity: 0;
 }
-/* 最后那一格：「＋」「不用」、加键时的蓝框都在这里，宽度跟着里面那一样 */
+/* 最后那一格：「＋」「不用」、加键时的蓝框都在这里；至少 40 宽，加键时按住三个修饰键也写得下（0305 一审 M1） */
 .lastSlot {
   display: inline-flex;
+  justify-content: center;
+  min-width: 40px;
 }
 /* 换键时「＋」藏起来但还占着地方，别的键不挪（0305） */
 .addKeyHeld {
@@ -297,6 +299,16 @@
 .recorderPlaceholder {
   display: inline-flex;
   opacity: 0.35;
+}
+/* 按着的修饰键：框里一串小字，框宽定死，放不下省略 */
+.recorderHeld {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--oa-text-xs);
+  font-weight: 500;
+  color: var(--oa-fg);
 }
 /* 给读屏念的「按下新的组合键」：不占地方 */
 .readerOnly {
