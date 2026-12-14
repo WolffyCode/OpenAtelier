@@ -103,6 +103,17 @@
 | 0307-D5 | `packages/client/locale/README.md` | 说明规则注册和查找顺序 |
 | 0307-D5 | `packages/client/locale/README.zh.md` | 说明规则注册和查找顺序 |
 | 0307-D5 | `packages/client/locale/README.i18n.yaml` | 同步词条规则翻译记录 |
+| 0307-D7 | `apps/desktop/tests/pack-local-packages.spec.ts` | 打包夹具按渠道校验产品名与窗口标题 |
+| 0307-D7 | `scripts/client-build-environment.ts` | 本地构建保留可选的标题和产品名 |
+| 0307-D7 | `scripts/no-nested-ternary.baseline.json` | 移除构建环境中已消除的嵌套条件例外 |
+| 0307-D7 | `scripts/client-build-environment.client.spec.ts` | 验证本地默认值、独立覆盖和构建记录一致性 |
+| 0307-D7 | `apps/desktop/scripts/local-client-branding.ts` | 从渠道身份计算客户端标题和产品名 |
+| 0307-D7 | `apps/desktop/scripts/package-target.ts` | 向无签名构建传入渠道标题和产品名 |
+| 0307-D7 | `apps/desktop/scripts/pack-local-packages.ts` | 打包前按渠道复核构建记录 |
+| 0307-D7 | `apps/desktop/tests/package-target-stages.spec.ts` | 验证各渠道构建及打包阶段的公开值 |
+| 0307-D7 | `docs/development.md` | 说明本地构建接收的品牌字段 |
+| 0307-D7 | `docs/development.zh.md` | 说明本地构建接收的品牌字段 |
+| 0307-D7 | `docs/development.i18n.yaml` | 同步本地构建说明翻译记录 |
 
 ## 定制
 

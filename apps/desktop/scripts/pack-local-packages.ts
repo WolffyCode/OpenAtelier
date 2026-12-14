@@ -9,6 +9,7 @@ import {
 } from '../../../scripts/client-build-environment.ts'
 import { releaseFamily } from '../../../scripts/release/families.ts'
 import { packFamilyMembers, parsePackConcurrency } from '../../../scripts/release/pack.ts'
+import { localClientBranding } from './local-client-branding.ts'
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
@@ -18,7 +19,9 @@ async function main(): Promise<void> {
   if (values.out === undefined) throw new Error('desktop local pack: --out must name the package staging directory')
   const concurrency = parsePackConcurrency(values.concurrency)
   const root = process.cwd()
-  const environment = resolveClientBuildEnvironment(repositoryClientBuildEnvironment(root), 'local')
+  const environment = resolveClientBuildEnvironment({
+    ...repositoryClientBuildEnvironment(root), ...localClientBranding(process.env),
+  }, 'local')
   readClientBuildRecord(root, environment)
   const destination = resolve(root, values.out)
   const packed = await packFamilyMembers(root, releaseFamily('dsh'), destination, concurrency)

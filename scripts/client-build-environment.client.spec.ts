@@ -131,11 +131,12 @@ describe('client build environment', () => {
     expect(repositoryCommitHash('/unused', { DSH_CLIENT_COMMIT_HASH: COMMIT_HASH })).toBe(COMMIT_HASH.slice(0, 7))
   })
 
-  it.each([undefined, 'true', 'false'])('isolates local branding while retaining repository metadata (dirty=%s)', (dirty) => {
+  it.each([undefined, 'true', 'false'])('keeps the local title, product name and repository metadata (dirty=%s)', (dirty) => {
     const parent = {
       DSH_BUILD_CLIENT_PROFILE: 'official',
       DSH_CLIENT_BUILD_PROFILE: 'official',
-      DSH_CLIENT_TITLE: 'DeepSeek Harness',
+      DSH_CLIENT_TITLE: 'Example Alpha',
+      DSH_CLIENT_PRODUCT_NAME: 'Example',
       DSH_CLIENT_COMMIT_HASH: COMMIT_HASH.slice(0, 7),
       DSH_CLIENT_VERSION: '1.2.3',
       DSH_CLIENT_GIT_DIRTY: dirty,
@@ -144,6 +145,8 @@ describe('client build environment', () => {
     const local = resolveClientBuildEnvironment(parent, 'local')
     expect(local).toEqual({
       DSH_CLIENT_BUILD_PROFILE: 'local',
+      DSH_CLIENT_TITLE: 'Example Alpha',
+      DSH_CLIENT_PRODUCT_NAME: 'Example',
       DSH_CLIENT_COMMIT_HASH: COMMIT_HASH.slice(0, 7),
       DSH_CLIENT_VERSION: '1.2.3',
       ...(dirty === 'true' ? { DSH_CLIENT_GIT_DIRTY: 'true' } : {}),
@@ -156,6 +159,20 @@ describe('client build environment', () => {
       DSH_CLIENT_TITLE: 'DeepSeek Harness',
       DSH_CLIENT_VERSION: '1.2.3',
     })
+  })
+
+  it('omits unset branding and verifies both local values against the build record', () => {
+    const metadata = { DSH_CLIENT_COMMIT_HASH: COMMIT_HASH.slice(0, 7), DSH_CLIENT_VERSION: '1.2.3' }
+    const defaults = resolveClientBuildEnvironment(metadata, 'local')
+    expect(defaults).toEqual({ ...metadata, DSH_CLIENT_BUILD_PROFILE: 'local' })
+    const branding = { DSH_CLIENT_TITLE: 'Example Alpha', DSH_CLIENT_PRODUCT_NAME: 'Example' }
+    const expected = resolveClientBuildEnvironment({ ...metadata, ...branding }, 'local')
+    const fixture = buildFixture(expected)
+    expect(readClientBuildRecord(fixture, expected).environment).toEqual(expected)
+    for (const [key, value] of Object.entries(branding)) {
+      expect(resolveClientBuildEnvironment({ ...metadata, [key]: value }, 'local')).toEqual({ ...defaults, [key]: value })
+      expect(() => readClientBuildRecord(fixture, { ...expected, [key]: 'Other' })).toThrow(key)
+    }
   })
 
   it('requires source metadata for an explicit local build', () => {

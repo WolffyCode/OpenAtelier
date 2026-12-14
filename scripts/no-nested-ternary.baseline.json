@@ -3039,9 +3039,6 @@
   "scripts/clean.ts": {
     "427f223e2c45196d2e911bea59702758619af9d5ad477ae9d3dd3357279d8b90": 1
   },
-  "scripts/client-build-environment.ts": {
-    "dde9a28f2a9b3d50eacbb73f53cff5c76c5893f5f1d03de58c746c009074edd3": 1
-  },
   "scripts/coverage-partitions.ts": {
     "c4971aa10b6e46198b07a78e8bf30418a12361173f3ceca1722dc2028cd10816": 1
   },

@@ -181,8 +181,8 @@ function clientBuildEnvironment(environment: NodeJS.ProcessEnv): ClientBuildEnvi
 
 /**
  * Resolve the exact public environment selected for a complete client build.
- * Named profiles discard inherited public overrides. Local builds retain the supplied
- * commit, version, and true dirty marker; repositoryClientBuildEnvironment supplies that metadata.
+ * Local builds keep the title and product name alongside repository metadata.
+ * The official profile fixes its own branding. Both discard unrelated public overrides.
  * @param environment - parent process environment.
  * @param profile - explicit profile, or the non-public selector when omitted.
  * @returns the inherited public values when no profile is selected, otherwise the named profile.
@@ -201,13 +201,14 @@ export function resolveClientBuildEnvironment(
     if (version === undefined) {
       throw new Error(`${CLIENT_VERSION_VARIABLE} is required for the ${profile} client build profile`)
     }
+    const metadata = { DSH_CLIENT_COMMIT_HASH: commitHash, DSH_CLIENT_VERSION: version }
+    if (profile === 'official') return { ...metadata, ...OFFICIAL_CLIENT_BUILD_ENVIRONMENT }
     return {
-      DSH_CLIENT_COMMIT_HASH: commitHash,
-      DSH_CLIENT_VERSION: version,
-      ...(profile === 'official' ? OFFICIAL_CLIENT_BUILD_ENVIRONMENT : {
-        DSH_CLIENT_BUILD_PROFILE: 'local',
-        ...(environment.DSH_CLIENT_GIT_DIRTY === 'true' ? { DSH_CLIENT_GIT_DIRTY: 'true' } : {}),
-      }),
+      ...metadata,
+      DSH_CLIENT_BUILD_PROFILE: 'local',
+      ...(environment.DSH_CLIENT_TITLE === undefined ? {} : { DSH_CLIENT_TITLE: environment.DSH_CLIENT_TITLE }),
+      ...(environment.DSH_CLIENT_PRODUCT_NAME === undefined ? {} : { DSH_CLIENT_PRODUCT_NAME: environment.DSH_CLIENT_PRODUCT_NAME }),
+      ...(environment.DSH_CLIENT_GIT_DIRTY === 'true' ? { DSH_CLIENT_GIT_DIRTY: 'true' } : {}),
     }
   }
   throw new Error(`unknown client build profile ${JSON.stringify(profile)}; expected "official" or "local"`)

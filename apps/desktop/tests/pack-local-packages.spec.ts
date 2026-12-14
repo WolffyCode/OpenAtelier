@@ -36,7 +36,9 @@ function fixture(profile: 'local' | 'official' = 'local'): string {
   write(root, 'packages/client/probe/lib/index.js', 'export const probe = true\n')
   write(root, 'packages/client/probe/lib/client.js', 'export const client = true\n')
   write(root, 'apps/web/dist/index.html', '<title>DSH Local Build</title>\n')
-  writeClientBuildRecord(root, resolveClientBuildEnvironment(metadata, profile))
+  writeClientBuildRecord(root, resolveClientBuildEnvironment({
+    ...metadata, DSH_CLIENT_PRODUCT_NAME: 'OpenAtelier', DSH_CLIENT_TITLE: 'OpenAtelier Alpha',
+  }, profile))
   return root
 }
 

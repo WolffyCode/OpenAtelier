@@ -264,6 +264,20 @@ it.each(['--unsigned', '--prepare-only'])('keeps %s hardware-free and creates no
   expect(stages.includes('exec tsx scripts/smoke-packaged-runtime.ts --unsigned')).toBe(mode === '--unsigned')
 })
 
+it.each([[undefined, 'OpenAtelier Alpha'], ['beta', 'OpenAtelier Beta'], ['release', 'OpenAtelier']] as const)(
+  'builds and packs local client artifacts for channel %s', async (channel, title) => {
+    const { run } = supervisor()
+    const invocation = parseDesktopPackageInvocation(['mac-arm64', '--unsigned'], 'darwin', 'arm64')
+    await packageTarget(invocation, {
+      ...environment, OA_DESKTOP_CHANNEL: channel, DSH_CLIENT_TITLE: 'Inherited', DSH_CLIENT_PRODUCT_NAME: 'Other',
+    }, run)
+    for (const command of ['run build --profile local', 'exec tsx apps/desktop/scripts/pack-local-packages.ts']) {
+      const stage = run.run.mock.calls.find(([name]) => name.startsWith(command))
+      expect(stage?.[3].env).toMatchObject({ DSH_CLIENT_TITLE: title, DSH_CLIENT_PRODUCT_NAME: 'OpenAtelier' })
+    }
+  },
+)
+
 it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('selects branding from the signing mode for %s', async (target) => {
   const modes = [[], ['--unsigned'], ['--dir'], ['--unsigned', '--dir'], ['--prepare-only'],
     ...(target === 'win-x64' ? [] : [['--skip-notarization'], ['--skip-notarization', '--dir']])]
