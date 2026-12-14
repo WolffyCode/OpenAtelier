@@ -56,8 +56,8 @@ const REFUSED_ICON = 'x';
 const LINE_ICON_SIZE = 12;
 const ADD_ICON_SIZE = 12;
 const RECORDING_CELL_KEY = 'recording';
-// 加一个键时蓝框里先画的那一格
-const NEW_KEY_PLACEHOLDER: readonly string[] = ['…'];
+// 加一个键时蓝框里先画的：比一格键帽窄，蓝框正好放进「＋」「不用」原来那一格
+const NEW_KEY_PLACEHOLDER = '…';
 const TAKEN_CELL_KEY = 'taken';
 // 点在这些地方不算「点别处」：正在改的那一格、名字下面那一行和它的按钮
 const EDITING_SELECTOR = '[data-shortcut-editing]';
@@ -108,32 +108,38 @@ function useHeldModifiers(platform: KeyboardPlatform): {
   return { held, hold };
 }
 
-/** 蓝框至少跟它换下的键帽一样宽：按住修饰键时只剩一两格，框不缩、这一行不动。 */
-function useKeepWidth(): RefObject<HTMLSpanElement | null> {
+/**
+ * 蓝框的宽高定死成它换下的那一格：换键时是原来的键帽（框里画着它，刚出来时量自己），加键时是「＋」「不用」那一格
+ * （`slotWidth`，点的时候量的）；高跟刚出来时一样。按住修饰键多了少了框都不变，从点下到录完这一行一个像素都不动。
+ */
+function useFixedSize(slotWidth: number): RefObject<HTMLSpanElement | null> {
   const boxRef = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const box = boxRef.current;
     if (box !== null) {
-      box.style.minWidth = `${box.getBoundingClientRect().width}px`;
+      const { width, height } = box.getBoundingClientRect();
+      box.style.width = `${Math.max(slotWidth, width)}px`;
+      box.style.height = `${height}px`;
     }
-  }, []);
+  }, [slotWidth]);
   return boxRef;
 }
 
 /**
- * 正在录的那一格：跟键帽一样大的蓝框，先淡淡地画原来的键（加键时画「…」），按着修饰键时换成按着的；读屏念「按下新的组合键」。
+ * 正在录的那一格：跟键帽一样大的蓝框，先淡淡地画原来的键（加键时画「…」），按着修饰键时换成按着的一串小字；读屏念「按下新的组合键」。
  * 按下的键交给模型（换上、不让用、有人用着由它定）；Esc 不改了，⌫ 去掉这个键（在最后加新键时没有要去掉的，也是不改了）。
  */
 function Recorder(props: {
   readonly model: ShortcutsHandle;
   readonly slot: number | null;
-  readonly placeholder: readonly string[];
+  readonly placeholder: ReactNode;
+  readonly slotWidth: number;
 }): ReactNode {
   const { model, slot } = props;
   const text = useText(messages);
   const { platform } = useKeyboardSettings();
   const { held, hold } = useHeldModifiers(platform);
-  const boxRef = useKeepWidth();
+  const boxRef = useFixedSize(props.slotWidth);
   const close = useCallback(() => void model.dispatch('closeEdit', {}), [model]);
   const handlePress = useCallback(
     (press: KeyPress) => {
@@ -167,10 +173,11 @@ function Recorder(props: {
       <span className={styles.readerOnly}>{text.pressNewKey}</span>
       {held.length === 0 ? (
         <span className={styles.recorderPlaceholder} aria-hidden>
-          <KeyCaps caps={props.placeholder} />
+          {props.placeholder}
         </span>
       ) : (
-        <KeyCaps caps={held} />
+        // 按着的修饰键写成一串小字、放在定死宽的框里，多了省略，不把框撑开
+        <span className={styles.recorderHeld}>{held.join('')}</span>
       )}
     </span>
   );
@@ -191,7 +198,7 @@ function editingCellOf(editing: ShortcutEditState, keys: readonly string[]): Key
   return { kind: 'recording', slot, key: slot === null ? null : (keys[slot] ?? null) };
 }
 
-/** 一行的几格：现在的键，正在换的那一格换成正在改的样子，在最后加的接在后面。 */
+/** 一行的几格：现在的键，正在换的那一格换成正在改的样子；在最后加的不在这里，占的是「＋」那一格（{@link ShortcutKeys}）。 */
 function keyCellsOf(
   keys: readonly string[],
   editing: ShortcutEditState | null,
@@ -200,10 +207,9 @@ function keyCellsOf(
     return keys.map((key, slot) => ({ kind: 'key', key, slot }));
   }
   const editingCell = editingCellOf(editing, keys);
-  const cells = keys.map((key, slot): KeyCell =>
+  return keys.map((key, slot): KeyCell =>
     slot === editing.slot ? editingCell : { kind: 'key', key, slot },
   );
-  return editing.slot === null ? [...cells, editingCell] : cells;
 }
 
 // 一条的键不会重：照着的键按键认，正在改的那一格只有一个
@@ -235,14 +241,27 @@ function KeyCellView(props: {
   readonly cell: KeyCell;
   readonly title: string;
   readonly onEdit: (slot: number) => void;
+  /** 加键时蓝框占的那一格（「＋」或「不用」）多宽；换键时是 0，框按原来的键帽量。 */
+  readonly slotWidth?: number;
 }): ReactNode {
   const { cell } = props;
   const text = useText(messages);
   const { platform } = useKeyboardSettings();
   if (cell.kind === 'recording') {
     const placeholder =
-      cell.key === null ? NEW_KEY_PLACEHOLDER : shortcutCapsOf(cell.key, platform);
-    return <Recorder model={props.model} slot={cell.slot} placeholder={placeholder} />;
+      cell.key === null ? (
+        NEW_KEY_PLACEHOLDER
+      ) : (
+        <KeyCaps caps={shortcutCapsOf(cell.key, platform)} />
+      );
+    return (
+      <Recorder
+        model={props.model}
+        slot={cell.slot}
+        placeholder={placeholder}
+        slotWidth={props.slotWidth ?? 0}
+      />
+    );
   }
   const caps = <KeyCaps caps={shortcutCapsOf(cell.key, platform)} />;
   if (cell.kind === 'taken') {
@@ -269,6 +288,44 @@ function KeyCellView(props: {
   );
 }
 
+/** 没键时写的「不用」：点了设一个。 */
+function UnusedButton(props: { readonly title: string; readonly onClick: () => void }): ReactNode {
+  const text = useText(messages);
+  const label = formatMessage(text.setKeyFor, { title: props.title });
+  return (
+    <button
+      type={PLAIN_BUTTON}
+      className={styles.unusedButton}
+      aria-label={label}
+      title={label}
+      onClick={props.onClick}
+    >
+      {text.unused}
+    </button>
+  );
+}
+
+/** 最后的「＋」再加一个键；`isHeld`（这一条正在换键）时藏起来但还占着地方，读屏和 Tab 都跳过。 */
+function AddKeyButton(props: {
+  readonly title: string;
+  readonly isHeld: boolean;
+  readonly onClick: () => void;
+}): ReactNode {
+  const text = useText(messages);
+  const { isHeld } = props;
+  return (
+    <IconButton
+      icon={ADD_ICON}
+      iconSize={ADD_ICON_SIZE}
+      label={formatMessage(text.addKeyTo, { title: props.title })}
+      className={joinClassNames(styles.addKey, isHeld && styles.addKeyHeld)}
+      aria-hidden={isHeld}
+      tabIndex={isHeld ? -1 : undefined}
+      onClick={props.onClick}
+    />
+  );
+}
+
 /**
  * 一条的键帽（设置稿第 4.3 节）：每个键一个、点着改，几个之间写「或」，没键写「不用」（点了设一个）；悬停这一行在最后出
  * 「＋」再加一个。`editing` 是正在改的这一条，不是这一条给 `null`。
@@ -284,11 +341,19 @@ export function ShortcutKeys(props: {
   const keyboard = useKeyboardSettings();
   const keysRef = useFocusBackAfterEdit(editing !== null);
   const title = display(shortcut.title);
-  const cells = keyCellsOf(keysOf(shortcut, keyboard), editing);
+  const keys = keysOf(shortcut, keyboard);
+  const cells = keyCellsOf(keys, editing);
+  const slotRef = useRef<HTMLSpanElement>(null);
+  const [slotWidth, setSlotWidth] = useState(0);
   const edit = (slot?: number): void => {
     void model.dispatch('edit', { id: shortcut.id, slot });
   };
-  const setKeyLabel = formatMessage(text.setKeyFor, { title });
+  // 加键：蓝框占「＋」（没键时「不用」）那一格，点的时候量下它多宽
+  const add = (): void => {
+    setSlotWidth(slotRef.current?.getBoundingClientRect().width ?? 0);
+    edit();
+  };
+  const isAdding = editing?.slot === null;
   return (
     <span
       ref={keysRef}
@@ -302,26 +367,22 @@ export function ShortcutKeys(props: {
           <KeyCellView model={model} cell={cell} title={title} onEdit={edit} />
         </Fragment>
       ))}
-      {cells.length === 0 ? (
-        <button
-          type={PLAIN_BUTTON}
-          className={styles.unusedButton}
-          aria-label={setKeyLabel}
-          title={setKeyLabel}
-          onClick={() => edit()}
-        >
-          {text.unused}
-        </button>
-      ) : null}
-      {cells.length > 0 && editing === null ? (
-        <IconButton
-          icon={ADD_ICON}
-          iconSize={ADD_ICON_SIZE}
-          label={formatMessage(text.addKeyTo, { title })}
-          className={styles.addKey}
-          onClick={() => edit()}
-        />
-      ) : null}
+      {/* 最后一格一直占着：平时是「＋」（没键时「不用」），加键时是蓝框，换键时「＋」藏起来但不让位，别的键不挪 */}
+      <span ref={slotRef} className={styles.lastSlot}>
+        {editing !== null && isAdding ? (
+          <KeyCellView
+            model={model}
+            cell={editingCellOf(editing, keys)}
+            title={title}
+            onEdit={edit}
+            slotWidth={slotWidth}
+          />
+        ) : null}
+        {!isAdding && keys.length === 0 ? <UnusedButton title={title} onClick={add} /> : null}
+        {!isAdding && keys.length > 0 ? (
+          <AddKeyButton title={title} isHeld={editing !== null} onClick={add} />
+        ) : null}
+      </span>
     </span>
   );
 }
