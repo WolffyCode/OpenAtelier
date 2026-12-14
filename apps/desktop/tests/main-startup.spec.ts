@@ -538,6 +538,57 @@ afterEach(async () => {
 })
 
 describe('desktop main startup', () => {
+  it('uses the deployment name and copyright in the About panel', async () => {
+    vi.stubEnv('DSH_PRODUCT_NAME', 'OpenAtelier Alpha')
+    vi.stubEnv('DSH_PRODUCT_COPYRIGHT', 'WolffyCode')
+    await readyForUpdate()
+    expect(harness.app.setAboutPanelOptions.mock.calls[0]?.[0]).toMatchObject({ applicationName: 'OpenAtelier Alpha', copyright: 'WolffyCode' })
+  })
+
+  it('preserves sign-out detection when the default Host is replaced', async () => {
+    vi.stubEnv('DSH_DESKTOP_ACCOUNT_SIGN_IN', undefined)
+    const watch = vi.spyOn(harness, 'watchAccount')
+    const host = await readyWorkspace()
+    expect(watch).toHaveBeenCalledOnce()
+    harness.publishAccount({ status: 'credential-stored', attempt: null, links: { usageUrl: '', topUpUrl: '' } })
+    harness.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 })
+    const preparing = harness.prepareUpdate()
+    await host.stopping.promise
+    host.exited.resolve()
+    await expect(preparing).resolves.toBe(true)
+    const restarted = harness.nextHostStart()
+    harness.publishUpdate({ phase: 'error', version: '1.0.1', failedOperation: 'install', message: 'Installer failed' })
+    await restarted
+    const replacement = harness.hosts[1]!
+    replacement.ready.resolve()
+    await vi.waitFor(() => { expect(watch).toHaveBeenCalledTimes(2) })
+    await Promise.resolve(invoke(DESKTOP_IPC.boot))
+    replacement.fetch.mockResolvedValueOnce(Response.json({ loggedIn: false, hasApiKey: false }))
+    harness.publishAccount({ status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' } })
+    await vi.waitFor(() => { expect(harness.handlers.has(WELCOME_IPC.skip)).toBe(true) })
+  })
+
+  it('skips account subscriptions independently of analytics across Host replacement', async () => {
+    vi.stubEnv('DSH_DESKTOP_ACCOUNT_SIGN_IN', 'off')
+    const watch = vi.spyOn(harness, 'watchAccount')
+    harness.analyticsEnabled = false
+    const policy = vi.spyOn(harness, 'analyticsEnabled', 'get')
+    const host = await readyForUpdate()
+    harness.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 })
+    const preparing = harness.prepareUpdate()
+    await host.stopping.promise
+    host.exited.resolve()
+    await expect(preparing).resolves.toBe(true)
+    const restarted = harness.nextHostStart()
+    harness.publishUpdate({ phase: 'error', version: '1.0.1', failedOperation: 'install', message: 'Installer failed' })
+    await restarted
+    harness.hosts[1]!.ready.resolve()
+    await vi.waitFor(() => { expect(harness.connectWelcome).toHaveBeenCalledTimes(2) })
+    expect(watch).not.toHaveBeenCalled()
+    expect(policy).toHaveBeenCalledTimes(2)
+    expect(harness.analytics).not.toHaveBeenCalled()
+  })
+
   it('starts the packaged Linux Host with Electron Node mode and the archived dsh directory', async () => {
     vi.stubGlobal('process', { ...process, platform: 'linux' })
     harness.app.isPackaged = true
@@ -1622,7 +1673,7 @@ describe('desktop main startup', () => {
     harness.hosts[0]!.url = `${protocol}//127.0.0.1:3080/`
     harness.hosts[0]!.ready.resolve()
     await Promise.resolve(invoke(DESKTOP_IPC.boot))
-    expect(harness.connectWelcome).toHaveBeenCalledWith(`${protocol}//127.0.0.1:3080/`, 'dsh-desktop-session=test-private')
+    expect(harness.connectWelcome).toHaveBeenCalledWith(`${protocol}//127.0.0.1:3080/`, 'dsh-desktop-session=test-private', fetch, true)
     expect(harness.removeLegacyHostCookies).toHaveBeenCalledWith(harness.hostCookies, `${protocol}//127.0.0.1:3080/`)
     const handler = harness.socketHeaders.mock.calls[0]![1] as (
       details: { url: string; webContentsId: number; requestHeaders: Record<string, string> },

@@ -31,6 +31,7 @@ const state = vi.hoisted(() => ({
   moveTopWorkspace: vi.fn(),
   openDevTools: vi.fn(),
   closeWelcome: vi.fn(),
+  registerClose: vi.fn<(name: string, listener: () => void) => void>(),
   welcomeLocale: undefined as DesktopLocale | undefined,
   preference: 'zh',
   themePreference: 'system',
@@ -78,6 +79,7 @@ vi.mock('electron', () => ({
     static getAllWindows() { return [] }
     once(name: string, callback: () => void) { if (name === 'ready-to-show') this.ready = callback; return this }
     on() { return this }
+    destroy = vi.fn()
     isDestroyed() { return false }
     isMinimized() { return false }
     restore = vi.fn()
@@ -166,7 +168,7 @@ vi.mock('../src/welcome-window.ts', () => ({
     state.welcomeLocale = locale
     state.operations = operations
     await state.beforeWelcome()
-    return { once: vi.fn(), close: state.closeWelcome, isDestroyed: () => false,
+    return { once: state.registerClose, close: state.closeWelcome, isDestroyed: () => false,
       show: vi.fn(), focus: vi.fn(), webContents: { send: vi.fn() } }
   },
 }))
@@ -310,4 +312,19 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   expect(state.showWorkspace).toHaveBeenCalledOnce()
   expect(state.focusWorkspace).toHaveBeenCalledOnce()
 
+})
+
+it('closes onboarding without querying or cancelling a login when disabled', async () => {
+  vi.resetModules()
+  vi.clearAllMocks()
+  vi.stubEnv('DSH_DESKTOP_ACCOUNT_SIGN_IN', 'off')
+  vi.stubEnv('DSH_DESKTOP_PRIMARY_RUNTIME_DIR', '/runtime/primary-runtime')
+  vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3')
+  vi.stubEnv('DSH_DESKTOP_OPEN_DEVTOOLS', '0')
+  state.hasApiKey = false
+  state.operations = undefined
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.operations).toMatchObject({ accountSignIn: false }) })
+  for (const [name, listener] of state.registerClose.mock.calls) if (name === 'closed') listener()
+  expect(state.accountState).not.toHaveBeenCalled()
 })

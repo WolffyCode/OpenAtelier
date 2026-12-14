@@ -4,6 +4,11 @@ import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-acc
 import type { ProductEventMap } from '@deepseek-ai/dsh-client-product-analytics/types'
 import type { DesktopLocale } from './locale.ts'
 
+/** @param environment - Desktop launch environment. @returns Whether the shell provides sign-in. */
+export function desktopAccountSignIn(environment: Readonly<Record<string, string | undefined>>): boolean {
+  return environment.DSH_DESKTOP_ACCOUNT_SIGN_IN !== 'off'
+}
+
 /** Private native welcome channels, installed only while its window exists. */
 export const WELCOME_IPC = {
   saveApiKey: 'dsh-welcome:save-api-key',
@@ -27,6 +32,8 @@ type WelcomeEventName = 'auth_page_view' | 'auth_page_click' | 'api_key_save_cli
 
 /** Host-owned operations used by the welcome window. */
 export interface WelcomeOperations {
+  readonly accountSignIn?: boolean
+  readonly brand?: string
   /** @param eventName - allowed welcome event. @param attributes - approved fields without credentials. */
   analytics?<K extends WelcomeEventName>(eventName: K, attributes: ProductEventMap[K]): Promise<void>
   /** @returns the Host's current effective collection policy. */
@@ -54,9 +61,10 @@ export interface WelcomeOperations {
 }
 
 /** The renderer receives localized copy, login operations, and safe account snapshots. */
-export type WelcomeApi = DesktopLocale & WelcomeOperations & {
+type LoginOperation = 'startSignIn' | 'cancelSignIn' | 'copySignInLink'
+export type WelcomeApi = DesktopLocale & Omit<WelcomeOperations, LoginOperation> & Partial<Pick<WelcomeOperations, LoginOperation>> & {
   /** @param listener - safe account snapshot recipient. @returns subscription disposer. */
-  onAccountState(listener: (state: AccountView) => void): () => void
+  onAccountState?(listener: (state: AccountView) => void): () => void
 }
 
 /** Authentication facts supplied at cold start or after a completed sign-out. */

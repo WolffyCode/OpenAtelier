@@ -125,3 +125,16 @@ describe('desktop welcome Web operations', () => {
     expect(JSON.parse(init!.body as string)).toMatchObject({ payload: { args: { event } } })
   })
 })
+
+it('loads settings and saves keys without constructing or requesting an account', async () => {
+  vi.stubEnv('DSH_DESKTOP_ACCOUNT_SIGN_IN', 'off')
+  try {
+    const host = transport()
+    const backend = connectDesktopWelcome(url, cookie, host.send)
+    expect(backend.account).toBeUndefined()
+    expect(await backend.read()).toMatchObject({ loggedIn: false, hasApiKey: false })
+    expect(await backend.save('test-key')).toMatchObject({ ok: true })
+    expect(await backend.read()).toMatchObject({ loggedIn: false, hasApiKey: true })
+    expect(host.send.mock.calls.some(([path]) => path.includes('/account/'))).toBe(false)
+  } finally { vi.unstubAllEnvs() }
+})

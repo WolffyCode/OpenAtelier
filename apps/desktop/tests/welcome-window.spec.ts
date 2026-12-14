@@ -208,3 +208,21 @@ it('accepts only permitted event fields and reads the current policy over IPC', 
   await report(own, 'api_key_save_click', {})
   expect(analytics).toHaveBeenLastCalledWith('api_key_save_click', {})
 })
+
+it('keeps key and skip actions without registering login handlers', async () => {
+  const window = createWindow()
+  electron.create.mockReturnValue(window)
+  await openWelcomeWindow(resolveDesktopLocale('en'), { ...operations, accountSignIn: false, brand: 'oa-brand/wordmark.svg' })
+  for (const channel of [WELCOME_IPC.start, WELCOME_IPC.cancel, WELCOME_IPC.copyLink]) expect(electron.handlers.has(channel)).toBe(false)
+  for (const channel of [WELCOME_IPC.skip, WELCOME_IPC.saveApiKey]) expect(electron.handlers.has(channel)).toBe(true)
+  const options = electron.create.mock.calls[0]?.[0] as Electron.BrowserWindowConstructorOptions
+  expect(options.webPreferences?.additionalArguments).toContain('--dsh-welcome-no-account')
+  expect(options.webPreferences?.additionalArguments).toContain('--dsh-welcome-brand=oa-brand/wordmark.svg')
+})
+
+it.each(['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt'])('brands the entire %s desktop dictionary', (locale) => {
+  const { messages } = resolveDesktopLocale(locale, 'OpenAtelier Alpha')
+  expect(messages.welcomeBrand).toBe('OpenAtelier Alpha')
+  expect(Object.values(messages).join(' ')).not.toContain('DeepSeek Harness')
+  expect(resolveDesktopLocale(locale).messages.welcomeBrand).toBe('DeepSeek Harness')
+})

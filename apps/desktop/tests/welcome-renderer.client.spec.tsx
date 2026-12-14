@@ -341,3 +341,16 @@ it('reports each return to the welcome entry once, including account cancellatio
   await act(async () => { pending.resolve({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null }) })
   expect(view.api.analytics.mock.calls.map(([action]) => action)).toEqual(['auth_page_click', 'auth_page_view', 'auth_page_click', 'auth_page_view'])
 })
+
+it('opens the key form directly without login or account state', async () => {
+  const fixture = mount('en')
+  fixture.unmount()
+  fixture.api.onAccountState.mockClear()
+  render(<Welcome api={{ ...fixture.api, accountSignIn: false, brand: 'oa-brand/wordmark.svg' }} />)
+  expect(document.querySelector('#sign-in, #back-to-login, #auth-page')).toBeNull()
+  expect(document.querySelector('img')?.getAttribute('src')).toBe('oa-brand/wordmark.svg')
+  expect(document.activeElement).toBe(document.querySelector('#key-input'))
+  expect(fixture.api.onAccountState).not.toHaveBeenCalled()
+  await act(async () => { fireEvent.click(fixture.button('#skip-key')) })
+  expect(fixture.api.skip).toHaveBeenCalledOnce()
+})

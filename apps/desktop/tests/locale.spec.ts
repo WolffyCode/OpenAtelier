@@ -33,6 +33,11 @@ describe('desktop locale dictionaries', () => {
   })
 
   it.each(SHIPPED_LOCALE_IDS)('resolves every shipped language %s without fallback', (id) => {
+    const branded = resolveDesktopLocale(id, 'OpenAtelier').messages
+    expect(branded.welcomeKeyDescription).not.toContain('Harness')
+    expect(branded.startupAddressInUse).not.toContain('DSH')
+    expect(branded.startupAddressInUse).toContain('OpenAtelier')
+    expect(resolveDesktopLocale(id).messages.startupAddressInUse).toContain('DSH')
     expect(resolveDesktopLocale(id).id).toBe(id === 'zh' ? 'zh-CN' : id)
     expect(resolveDesktopStartupLocale(null, [id]).id).toBe(id === 'zh' ? 'zh-CN' : id)
   })

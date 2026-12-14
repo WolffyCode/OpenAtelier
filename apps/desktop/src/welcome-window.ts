@@ -11,9 +11,11 @@ import { WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
  * Resolve the fixed-size welcome window's native material and controls.
  * @param platform - operating system hosting Electron.
  * @param locale - shell-owned localized copy.
- * @returns sandboxed window options with a locale-only preload.
+ * @param capabilities - Public branding and login availability for the sandboxed preload.
+ * @returns sandboxed window options.
  */
-export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopLocale): BrowserWindowConstructorOptions {
+export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopLocale,
+  capabilities: Pick<WelcomeOperations, 'brand' | 'accountSignIn'> = {}): BrowserWindowConstructorOptions {
   return {
     width: 600,
     height: 700,
@@ -38,7 +40,12 @@ export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopL
     } as const : {}),
     webPreferences: {
       preload: fileURLToPath(new URL('./preload-welcome.cjs', import.meta.url)),
-      additionalArguments: [`--dsh-welcome-locale=${locale.id}`],
+      additionalArguments: [
+        `--dsh-welcome-locale=${locale.id}`,
+        ...capabilities.accountSignIn === false ? ['--dsh-welcome-no-account'] : [],
+        ...capabilities.brand ? [`--dsh-welcome-brand=${capabilities.brand}`] : [],
+        ...process.env.DSH_PRODUCT_NAME ? [`--dsh-welcome-product=${process.env.DSH_PRODUCT_NAME}`] : [],
+      ],
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
@@ -57,7 +64,7 @@ let disposeActiveHandlers: (() => void) | undefined
  * @returns the visible window; a failed load destroys it before rejecting.
  */
 export async function openWelcomeWindow(locale: DesktopLocale, operations: WelcomeOperations): Promise<BrowserWindow> {
-  const options = welcomeWindowOptions(process.platform, locale)
+  const options = welcomeWindowOptions(process.platform, locale, operations)
   const window = new BrowserWindow(options)
   disposeActiveHandlers?.()
   let active = true
@@ -102,17 +109,19 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     assertSender(event)
     await operations.skip()
   })
-  ipcMain.handle(WELCOME_IPC.start, async (event) => { assertSender(event); return operations.startSignIn() })
-  ipcMain.handle(WELCOME_IPC.cancel, async (event, id: unknown) => {
-    assertSender(event)
-    if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
-    return operations.cancelSignIn(id as SignInAttemptId)
-  })
-  ipcMain.handle(WELCOME_IPC.copyLink, async (event, id: unknown) => {
-    assertSender(event)
-    if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
-    return operations.copySignInLink(id as SignInAttemptId)
-  })
+  if (operations.accountSignIn !== false) {
+    ipcMain.handle(WELCOME_IPC.start, async (event) => { assertSender(event); return operations.startSignIn() })
+    ipcMain.handle(WELCOME_IPC.cancel, async (event, id: unknown) => {
+      assertSender(event)
+      if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
+      return operations.cancelSignIn(id as SignInAttemptId)
+    })
+    ipcMain.handle(WELCOME_IPC.copyLink, async (event, id: unknown) => {
+      assertSender(event)
+      if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
+      return operations.copySignInLink(id as SignInAttemptId)
+    })
+  }
   window.once('closed', disposeHandlers)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => { event.preventDefault() })

@@ -1562,29 +1562,33 @@ export interface DesktopLocale {
 }
 
 /** Resolve Electron's locale to one shipped Desktop dictionary. */
-export function resolveDesktopLocale(locale: string): DesktopLocale {
+export function resolveDesktopLocale(locale: string, product?: string): DesktopLocale {
   const primary = locale.toLowerCase().split('-')[0]
-  if (primary !== undefined && Object.hasOwn(dictionaries, primary)) {
-    const id = primary as keyof typeof dictionaries
-    return { id: id === 'zh' ? 'zh-CN' : id, messages: dictionaries[id] }
-  }
-  return { id: 'en', messages: en }
+  const id = primary !== undefined && Object.hasOwn(dictionaries, primary) ? primary as keyof typeof dictionaries : 'en'
+  const original = dictionaries[id]
+  const messages = product ? Object.fromEntries(Object.entries(original).map(([key, value]) => {
+    if (key === 'welcomeKeyDescription') return [key, value.replaceAll('Harness', () => product)]
+    if (key === 'startupAddressInUse') return [key, value.replaceAll('DSH', () => product)]
+    return [key, value.replaceAll('DeepSeek Harness', () => product)]
+  })) as DesktopMessages : original
+  return { id: id === 'zh' ? 'zh-CN' : id, messages }
 }
 
 /**
  * Choose a built-in dictionary from the shared preference, then ordered OS languages.
  * @param preference - explicit locale.preference, or null when no language was selected.
  * @param languages - operating-system languages in preference order.
+ * @param product - Desktop product name supplied by the main process.
  * @returns the supported dictionary, falling back to English.
  */
-export function resolveDesktopStartupLocale(preference: string | null, languages: readonly string[]): DesktopLocale {
+export function resolveDesktopStartupLocale(preference: string | null, languages: readonly string[], product?: string): DesktopLocale {
   const selected = preference?.toLowerCase()
-  if (selected !== undefined && Object.hasOwn(dictionaries, selected)) return resolveDesktopLocale(selected)
+  if (selected !== undefined && Object.hasOwn(dictionaries, selected)) return resolveDesktopLocale(selected, product)
   for (const language of languages) {
     const primary = language.toLowerCase().split('-')[0]
-    if (primary !== undefined && Object.hasOwn(dictionaries, primary)) return resolveDesktopLocale(primary)
+    if (primary !== undefined && Object.hasOwn(dictionaries, primary)) return resolveDesktopLocale(primary, product)
   }
-  return resolveDesktopLocale('en')
+  return resolveDesktopLocale('en', product)
 }
 
 /** Replace named placeholders in one locale-owned message. */

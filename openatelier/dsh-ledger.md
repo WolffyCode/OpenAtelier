@@ -70,6 +70,21 @@
 | 0307-D2 | `packages/util/launch-environment/src/index.ts` | 内置发送路径读取启动快照 |
 | 0307-D2 | `packages/util/launch-environment/tests/launch-environment.spec.ts` | 内置发送路径读取启动快照 |
 | 0307-D2 | `apps/cli/tests/resolved-profile-boot.spec.ts` | 启动夹具从快照传入遥测开关 |
+| 0307-D4 | `apps/desktop/src/client/WelcomePage.tsx` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4 | `apps/desktop/src/locale.ts` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4 | `apps/desktop/tests/locale.spec.ts` | 八种语言的欢迎页与启动错误产品名 |
+| 0307-D4 | `apps/desktop/src/main.ts` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4 | `apps/desktop/src/preload-welcome.ts` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4 | `apps/desktop/src/welcome-api.ts` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4 | `apps/desktop/src/welcome-backend.ts` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4 | `apps/desktop/src/welcome-window.ts` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4 | `apps/desktop/tests/main-startup.spec.ts` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4 | `apps/desktop/tests/welcome-flow.e2e.ts` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4 | `apps/desktop/tests/welcome-host.spec.ts` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4 | `apps/desktop/tests/welcome-renderer.client.spec.tsx` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4 | `apps/desktop/tests/welcome-startup.spec.ts` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4 | `apps/desktop/tests/welcome-window.spec.ts` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4 | `packages/mcp/mcp-client/src/oauth.ts` | 产品文案、欢迎页及账号能力开关 |
 
 ## 定制
 
@@ -164,6 +179,7 @@
 | 0307-S1 | `apps/desktop/tests/welcome-startup.spec.ts` | 桌面渠道身份、开发隔离与私有包打包 |
 | 0307-S1 | `tsdown.config.ts` | 桌面渠道身份、开发隔离与私有包打包 |
 | 0307-S1 | `apps/desktop/scripts/desktop-build-paths.d.mts` | 允许调用者指定打包渠道环境 |
+| 0307-D4 | `apps/desktop/renderer/oa-brand/wordmark.svg` | 产品文案、欢迎页及账号能力开关 |
 
 ## 删除
 
@@ -203,3 +219,6 @@
 | 0307-C1 | `apps/desktop-publisher/src/desktop-publish-targets.ts` | 上游发布目标，发布前重写 |
 | 0307-C1 | `scripts/cua-helper/build-inputs.ts` | 上游构建输入，发布前重写 |
 | 0307-C1 | `scripts/cua-helper/select-artifact.ts` | 上游构建产物选择，发布前重写 |
+| 0307-D4 | `apps/desktop/src/command-management.ts` | 保留未使用的 dsh 命令管理器与 cliCommand 词条，第 11 期随 oa 命令重写 |
+| 0307-D4 | `apps/desktop/src/command-manager-entry.ts` | 保留未使用的 dsh 命令管理器与 cliCommand 词条，第 11 期随 oa 命令重写 |
+| 0307-D4 | `apps/desktop/src/locale.ts` | 保留未使用的 dsh 命令管理器与 cliCommand 词条，第 11 期随 oa 命令重写 |
