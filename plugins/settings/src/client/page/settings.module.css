@@ -130,7 +130,33 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
+}
+.hostDot[data-state='online'] {
   background: var(--oa-success);
+}
+.hostDot[data-state='connecting'] {
+  background: var(--oa-info);
+}
+.hostDot[data-state='offline'] {
+  background: var(--oa-danger);
+}
+.hostDot[data-state='rejected'] {
+  background: var(--oa-warning);
+}
+/* 机器名紧跟着「本机」，状态点靠右 */
+.hostName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hostTag {
+  flex: none;
+  font-size: var(--oa-text-xs);
+  color: var(--oa-fg-xmuted);
+}
+.hostLine .hostDot {
+  margin-left: auto;
 }
 .emptyGroup {
   margin: 0;
@@ -384,11 +410,23 @@
   color: var(--oa-warning-soft-fg);
 }
 .emptyOverview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   margin: 0 12px 12px;
   padding: 24px;
   border: 1px dashed var(--oa-wash-2);
   border-radius: 10px;
   text-align: center;
+}
+/* 主机组总览页头上那台主机：状态点和一句状态 */
+.hostState {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--oa-text-sm);
+  color: var(--oa-fg-muted);
 }
 .placeholder {
   flex: 1;

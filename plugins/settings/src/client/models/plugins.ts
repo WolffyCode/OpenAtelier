@@ -1,5 +1,6 @@
 import {
   defineModel,
+  diagnosticsOf,
   type PluginMarketMethod,
   type PluginMarketView,
   revealCommandOf,
@@ -128,6 +129,20 @@ function sendInGesture<Output>(
       ctx.logger('settings').warn(`插件的 ${request.action} 没做成`, error);
       self.setState({ ...self.getState(), failure: failureOf(request.action, error) });
     });
+}
+
+/** 拷进系统剪贴板（日志、插件版本信息）：没有剪贴板、写不进去都记成没做成，页上写原因。 */
+function copyToClipboard(ctx: Context, self: FailureSelf, text: string): Promise<void> {
+  return sendInGesture(ctx, self, {
+    action: 'copy',
+    send: async () => {
+      const clipboard = ctx.get('clipboard');
+      if (clipboard === undefined) {
+        throw new RemoteError({ code: 'UNAVAILABLE', message: '没有剪贴板' });
+      }
+      await clipboard.writeText(text);
+    },
+  });
 }
 
 type Methods = typeof pluginsContract.methods;
@@ -358,6 +373,14 @@ const LIST_COMMANDS = {
     describe: '往下开从本地导入的步骤卡',
     ...OPEN,
   },
+  copyVersions: {
+    input: emptyInput,
+    output: z.void(),
+    describe:
+      '已安装最下面「拷贝插件版本信息」：软件版本、插件接口级别、每个装着的插件的版本和状态，跟「主机 › 概览」拷的诊断信息同一份',
+    ...GESTURE,
+    risk: 'safe',
+  },
 } as const;
 
 type ListSelf = CommandContext<PluginsListState>;
@@ -542,6 +565,8 @@ function listCommandsOf({ ctx, pluginMarket }: MarketAccess) {
       startFlow({ ctx, pluginMarket }, self, { action: 'restore-bundled', ids: [id] }),
     openDetail: ({ id }: { id: string }) => openStep(ctx, pluginDetailStep(id)),
     openImport: () => openImportStep({ ctx, pluginMarket }),
+    copyVersions: (_input: unknown, self: ListSelf) =>
+      copyToClipboard(ctx, self, diagnosticsOf(self.getState().market.list)),
   };
 }
 
@@ -1188,16 +1213,7 @@ export function pluginLogModelOf(pluginMarket: PluginMarketApi) {
           copy: (_input, self) => {
             const lines = self.getState().log?.lines ?? [];
             const text = lines.map((line) => `${line.at} ${line.level} ${line.text}`).join('\n');
-            return sendInGesture(ctx, self, {
-              action: 'copy',
-              send: async () => {
-                const clipboard = ctx.get('clipboard');
-                if (clipboard === undefined) {
-                  throw new RemoteError({ code: 'UNAVAILABLE', message: '没有剪贴板' });
-                }
-                await clipboard.writeText(text);
-              },
-            });
+            return copyToClipboard(ctx, self, text);
           },
         },
         start: (self) => {

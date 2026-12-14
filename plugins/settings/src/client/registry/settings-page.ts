@@ -7,6 +7,7 @@ import {
   type ComponentDefinition,
   type DisplayText,
   type FocusResult,
+  type HostConnectionState,
   type HostId,
   type JsonValue,
   type MountedComponent,
@@ -74,9 +75,13 @@ type Placement =
   { readonly status: 'opened' | 'focused'; readonly content: SettingsContent } | Rejection;
 type FoundContent = { readonly index: number; readonly content: SettingsContent };
 
-/** 本机 host 是哪一台：主机组的页挂内容时带上它的 id；还没连上是 `null`。 */
+/** 本机 host 是哪一台：主机组的页挂内容时带上它的 id；还没连上是 `null`。左栏、目录条写它的名字、画它的状态点（需求 0300）。 */
 export interface SettingsHost {
   current(): HostId | null;
+  /** 握手时报的机器名；还没连上过是 `null`，断线保留。 */
+  name(): string | null;
+  /** 连接此刻怎样；还没连上过是 `undefined`。 */
+  state(): HostConnectionState | undefined;
   subscribe(listener: () => void): () => void;
 }
 
@@ -99,7 +104,8 @@ function normalizedTarget(acceptor: ComponentDefinition, target: JsonValue): Jso
  * 设置页（需求 0048、0269、0270）：开着没有、正看哪一页、这一页开着哪几层。一次只露最后一层；上面几层挂着、照常画（只是藏起来），
  * 回来时滚动位置、填了一半的字、点进去的那一行都在（需求 0299）；退掉的层撤掉。往下一层就是层里的内容发的打开请求
  * （`target: 'next'`）。换页从那一页的第一层开始；关上只是暂停，再开还在原来那一层。内容经组件宿主门面挂在内核里，设置插件停了
- * 由服务中介跟着撤（需求 0269）。
+ * 由服务中介跟着撤（需求 0269）。上面几层的视图一直挂着，只是 `isFocused` 为假：往 window、document 上挂监听（截键之类）的
+ * 视图要自己按 `isFocused` 停，不然藏着时照样截（0299 一审 S2）。
  */
 export class SettingsPage {
   private readonly registry: SettingsRegistry;

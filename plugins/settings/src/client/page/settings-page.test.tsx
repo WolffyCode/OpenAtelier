@@ -58,17 +58,17 @@ function backButton(type: 'mousedown' | 'mouseup'): boolean {
   return event.defaultPrevented;
 }
 
-/** 在焦点上按一下 Esc；`isHeld` 是按住不放时键盘连发的那几下。 */
-function pressEscape({ isHeld }: { readonly isHeld: boolean }): void {
+/** 在焦点上按一下 Esc，回这一下有没有被截下；`isHeld` 是按住不放时键盘连发的那几下。 */
+function pressEscape({ isHeld }: { readonly isHeld: boolean }): boolean {
   const target = document.activeElement ?? document.body;
-  target.dispatchEvent(
-    new KeyboardEvent('keydown', {
-      key: 'Escape',
-      repeat: isHeld,
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
+  const event = new KeyboardEvent('keydown', {
+    key: 'Escape',
+    repeat: isHeld,
+    bubbles: true,
+    cancelable: true,
+  });
+  target.dispatchEvent(event);
+  return event.defaultPrevented;
 }
 
 function crumbTexts(): string[] {
@@ -162,11 +162,12 @@ describe('一次一层、目录条（需求 0270）', () => {
     await expect.element(settingsRegion).not.toBeInTheDocument();
   });
 
-  test('按住 Esc 不连退：键盘连发的那几下不算（需求 0299）', async () => {
+  test('按住 Esc 不连退：键盘连发的那几下截下、不退（需求 0299）', async () => {
     await openLevels('甲');
-    pressEscape({ isHeld: false });
-    pressEscape({ isHeld: true });
-    pressEscape({ isHeld: true });
+    expect(pressEscape({ isHeld: false })).toBe(true);
+    // 连发的那几下不退，也截下，不让别处拿去用
+    expect(pressEscape({ isHeld: true })).toBe(true);
+    expect(pressEscape({ isHeld: true })).toBe(true);
     await expect.poll(shownLayerTitles).toEqual(['层级']);
     expect(crumbTexts()).toEqual(['系统', '层级']);
     await expect.element(settingsRegion).toBeVisible();
@@ -200,13 +201,28 @@ describe('一次一层、目录条（需求 0270）', () => {
 });
 
 describe('左栏（需求 0270）', () => {
-  test('三组；组件组空着写一行；主机组写本机，agent 插件标「以后」；点组名进总览页', async () => {
+  test('三组；组件组空着写一行；主机组写机器名和「本机」、带状态点，agent 插件标「以后」；点组名进总览页（需求 0300）', async () => {
     await openSettings();
     await expect.element(tree.getByText('还没有组件的设置', { exact: false })).toBeVisible();
-    await expect.element(tree.getByText('本机')).toBeVisible();
+    // 测试页面连着的假 host 握手报的机器名
+    const hostLine = tree.getByTitle('「Test Mac」已连接');
+    await expect.element(hostLine).toHaveTextContent('Test Mac本机');
+    expect(hostLine.element().querySelector('[data-state]')?.getAttribute('data-state')).toBe(
+      'online',
+    );
     await expect.element(tree.getByText('以后')).toBeVisible();
     await userEvent.click(tree.getByRole('button', { name: '主机', exact: true }));
-    expect(crumbTexts()).toEqual(['主机 · 本机']);
+    expect(crumbTexts()).toEqual(['主机 · Test Mac']);
+    // 总览页头上是这台主机：名字、在哪跑、状态
+    await expect.element(settingsRegion.getByText('这台设备上，跟客户端一起起停')).toBeVisible();
+    await expect.element(settingsRegion.getByText('已连接', { exact: true })).toBeVisible();
+  });
+
+  test('「回到画布」旁写打开设置现在的键（需求 0300）', async () => {
+    await openSettings();
+    await expect
+      .element(page.getByRole('button', { name: /^回到画布/ }))
+      .toHaveTextContent('回到画布⌘,');
   });
 
   test('登记、撤掉一页跟着变；正看着的被撤掉回到总览页、说一句；一节的视图出错只那一节提示', async () => {

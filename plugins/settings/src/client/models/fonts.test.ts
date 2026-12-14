@@ -128,12 +128,33 @@ describe('「字体」那一行和搜索项（需求 0287）', () => {
     const config = createMemoryConfig();
     config.write('appearance', { codeFont: 'Menlo', uiFontSize: 13 });
     const items = fontsSearchItems(config.get(appearanceConfig));
-    expect(items.map((item) => [item.hints, item.detail])).toEqual([
+    expect(items.slice(0, 5).map((item) => [item.hints, item.detail])).toEqual([
       [{ row: 'uiFont' }, { 'zh-CN': '系统默认', en: 'System default' }],
       [{ row: 'uiFontSize' }, '13px'],
       [{ row: 'contentFontSize' }, '14px'],
       [{ row: 'codeFont' }, 'Menlo'],
       [{ row: 'codeFontSize' }, '12px'],
     ]);
+  });
+
+  test('每个候选字体一项：开到挑那一项字体的那一层、亮那一个，正在用的写出来（需求 0300）', () => {
+    const config = createMemoryConfig();
+    config.write('appearance', { codeFont: 'Menlo' });
+    const candidates = fontsSearchItems(config.get(appearanceConfig)).slice(5);
+    const menlo = candidates.find((item) => item.title === 'Menlo');
+    expect(menlo).toEqual({
+      title: 'Menlo',
+      under: { 'zh-CN': '代码字体', en: 'Code font' },
+      detail: { 'zh-CN': '正在用', en: 'In use' },
+      path: [{ kind: FONT_CHOICE_KIND, target: { item: 'codeFont' } }],
+      hints: { row: 'Menlo' },
+    });
+    const pingFang = candidates.find((item) => item.title === 'PingFang SC 苹方');
+    expect(pingFang).toMatchObject({
+      path: [{ kind: FONT_CHOICE_KIND, target: { item: 'uiFont' } }],
+      hints: { row: 'PingFang SC' },
+      detail: undefined,
+    });
+    expect(candidates).toHaveLength(11);
   });
 });

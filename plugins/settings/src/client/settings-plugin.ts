@@ -34,6 +34,14 @@ function localHostOf(hosts: HostsApi): SettingsHost {
       const hostId = hosts.localId();
       return hostId !== null && hosts.state(hostId) === 'online' ? hostId : null;
     },
+    name: () => {
+      const hostId = hosts.localId();
+      return hostId === null ? null : (hosts.overview(hostId)?.name ?? null);
+    },
+    state: () => {
+      const hostId = hosts.localId();
+      return hostId === null ? undefined : hosts.state(hostId);
+    },
     subscribe: (listener) => hosts.subscribe(listener),
   };
 }

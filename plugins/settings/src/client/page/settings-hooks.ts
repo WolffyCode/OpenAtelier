@@ -1,3 +1,4 @@
+import type { HostConnectionState } from '@openatelier/sdk';
 import { useDisplayText } from '@openatelier/ui';
 import { useCallback, useSyncExternalStore } from 'react';
 import type { SettingsPageState } from '../registry/settings-page.ts';
@@ -8,6 +9,18 @@ export function useSettingsState(): SettingsPageState {
   const { page } = useSettingsRuntime();
   const subscribe = useCallback((listener: () => void) => page.subscribe(listener), [page]);
   return useSyncExternalStore(subscribe, () => page.getState());
+}
+
+/** 本机那台主机在左栏、目录条上怎么写（需求 0300）：握手报的机器名（没连上过是 `null`）、连接状态。 */
+export function useLocalHost(): {
+  readonly name: string | null;
+  readonly state: HostConnectionState | undefined;
+} {
+  const { host } = useSettingsRuntime();
+  const subscribe = useCallback((listener: () => void) => host.subscribe(listener), [host]);
+  const name = useSyncExternalStore(subscribe, () => host.name());
+  const state = useSyncExternalStore(subscribe, () => host.state());
+  return { name, state };
 }
 
 /** 登记表第几版；登记、撤掉了就重画（拿它当重算左栏、搜索的依据）。 */

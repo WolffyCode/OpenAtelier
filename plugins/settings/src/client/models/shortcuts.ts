@@ -2,10 +2,12 @@ import {
   defineModel,
   formatShortcut,
   keybindingsConfig,
+  keyboardSettingsOf,
   revealCommandOf,
   z,
   type CatalogedShortcut,
   type ConfigProblem,
+  type ConfigStore,
   type Context,
   type DisplayText,
   type KeyboardPlatform,
@@ -14,7 +16,8 @@ import {
   type ShortcutGroup,
 } from '@openatelier/sdk';
 import { searchWordsOf, shortcutInQuery } from '../page/settings-search.ts';
-import type { SettingsSearchItem } from '../registry/settings-definitions.ts';
+import type { SettingsBadgeSource, SettingsSearchItem } from '../registry/settings-definitions.ts';
+import { changedBadgeOf } from './changed-badge.ts';
 import {
   NOTHING_REVEALED,
   REVEAL_ROW_DESCRIPTION,
@@ -62,6 +65,28 @@ export function changedIdsOf(
     .flatMap(({ shortcuts }) => shortcuts)
     .filter((shortcut) => isChanged(shortcut, keyboard))
     .map(({ id }) => id);
+}
+
+/** 左栏「快捷键」后面的蓝点（需求 0300）：有改过的键（含改成不用的）就有，总览页那一行写改过几条。 */
+export function shortcutsBadgeSourceOf(
+  shortcuts: Pick<ShortcutCatalog, 'list' | 'subscribe'>,
+  config: ConfigStore,
+  platform: KeyboardPlatform,
+): SettingsBadgeSource {
+  return {
+    get: () => {
+      const changed = changedIdsOf(shortcuts.list(), keyboardSettingsOf(config, platform));
+      return changedBadgeOf(changed.length, 'changedShortcuts');
+    },
+    subscribe: (listener) => {
+      const stopCatalog = shortcuts.subscribe(listener);
+      const stopConfig = config.watch(keybindingsConfig, listener);
+      return () => {
+        stopCatalog();
+        stopConfig();
+      };
+    },
+  };
 }
 
 /**

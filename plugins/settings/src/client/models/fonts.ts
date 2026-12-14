@@ -25,7 +25,12 @@ import {
   type FontNameItem,
 } from './appearance.ts';
 import { configSaver, type SaveFailure } from './saving.ts';
-import { REVEAL_ROW_DESCRIPTION } from './revealed-row.ts';
+import {
+  NOTHING_REVEALED,
+  REVEAL_ROW_DESCRIPTION,
+  revealRow,
+  type RevealedRow,
+} from './revealed-row.ts';
 
 /** 挑字体那一层（需求 0287）：从「外观 › 字体」往下开，`target` 是 `{ item }`，不进左栏的树。 */
 export const FONT_CHOICE_KIND = 'openatelier.settings/font-choice';
@@ -84,6 +89,8 @@ interface FontChoiceState {
   /** 配置里现在的字体；空的是默认。 */
   readonly font: string;
   readonly failure: SaveFailure | null;
+  /** 搜索跳过来要亮的那个候选（`row` 是字体名，需求 0300）。 */
+  readonly revealed: RevealedRow;
 }
 
 /** 挑字体那一层的模型（设置稿第 4.2.2 节）：选了马上存，留在这一层。 */
@@ -104,13 +111,19 @@ export function createFontChoiceModel() {
     },
     create(ctx: Context, { item }) {
       const fontIn = (): string => ctx.config.get(appearanceConfig)[item];
-      const state: FontChoiceState = { item, font: fontIn(), failure: null };
+      const state: FontChoiceState = {
+        item,
+        font: fontIn(),
+        failure: null,
+        revealed: NOTHING_REVEALED,
+      };
       const save = configSaver(ctx, appearanceConfig, FONTS_TAB_NAME);
       return {
         state,
         commands: {
-          // 打开到这一层时没有要露出的行：候选就那么几个，选着的打着勾
-          reveal: () => undefined,
+          // 搜索跳过来：提示里的 row 是那个候选的字体名，滚到它、亮一下
+          reveal: ({ hints }, { getState, setState }) =>
+            setState({ ...getState(), revealed: revealRow(getState().revealed, hints) }),
           setFont: async ({ font }, { getState, setState }) => {
             const failure = await save([appearanceChangeOf(item, cleanFontName(font))]);
             setState({ ...getState(), failure });

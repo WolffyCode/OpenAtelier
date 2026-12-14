@@ -1,5 +1,6 @@
 // 「插件」页签的视图测试（需求 0257）：真插件市场服务连着假本机 host，点界面、看假 host 收到什么
 import {
+  diagnosticsOf,
   fsContract,
   wireName,
   type ConfirmCard,
@@ -563,6 +564,52 @@ describe('日志卡（需求 0257，P10）', () => {
     await userEvent.click(page.getByRole('button', { name: '拷贝日志' }));
     await vi.waitFor(() => expect(clipboard.writes).toHaveLength(1));
     expect(clipboard.writes[0]).toContain('起不来');
+  });
+});
+
+// 「已安装」里露出来的 tester.p* 卡有几张
+function shownTestCards(): number {
+  return document.querySelectorAll('[data-plugin-id^="tester.p"]').length;
+}
+
+describe('页底两行、一组多了先收起（需求 0300）', () => {
+  test('已安装最下面「拷贝插件版本信息」：拷的就是诊断信息（不带机器名）；市场最下面写插件从哪来，「管理来源」灰着', async () => {
+    const connected = await connect(testPluginList({ plugins: [SERVICE, GREETER] }));
+    const clipboard = createRecordingClipboard();
+    const model = await createTestModel(
+      pluginsListModelOf(connected.facade),
+      {},
+      { open: createRecordingOpen().open, hosts: connected.hosts, clipboard: clipboard.clipboard },
+    );
+    mountView(<PluginsListView {...viewProps(model)} />);
+    await userEvent.click(page.getByRole('button', { name: '拷贝插件版本信息' }));
+    await vi.waitFor(() => expect(clipboard.writes).toHaveLength(1));
+    expect(clipboard.writes[0]).toBe(diagnosticsOf(model.getState().market.list));
+    expect(clipboard.writes[0]).toContain(GREETER.id);
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await expect
+      .element(page.getByText('插件从哪来：github.com/WolffyCode/OpenAtelier'))
+      .toBeVisible();
+    await expect.element(page.getByRole('button', { name: '管理来源' })).toBeDisabled();
+  });
+
+  test('一组超过 16 个先露 12 个，「显示其余 n 个」点了全露；16 个以内不收', async () => {
+    const many = Array.from({ length: 17 }, (_, index) =>
+      testMarketPlugin({
+        id: `tester.p${String(index).padStart(2, '0')}`,
+        name: `插件${String(index)}`,
+        kind: 'personal',
+        origin: 'local',
+      }),
+    );
+    await showList(many);
+    await expect.poll(shownTestCards).toBe(12);
+    await userEvent.click(page.getByRole('button', { name: '显示其余 5 个' }));
+    expect(shownTestCards()).toBe(17);
+    document.body.replaceChildren();
+    await showList(many.slice(0, 16));
+    await expect.poll(shownTestCards).toBe(16);
+    expect(page.getByRole('button', { name: /^显示其余/ }).elements()).toHaveLength(0);
   });
 });
 

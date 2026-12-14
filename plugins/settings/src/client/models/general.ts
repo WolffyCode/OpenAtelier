@@ -6,12 +6,14 @@ import {
   z,
   type ConfigChange,
   type ConfigProblem,
+  type ConfigStore,
   type Context,
   type Locale,
   type StartupCanvas,
   revealCommandOf,
 } from '@openatelier/sdk';
-import type { SettingsSearchItem } from '../registry/settings-definitions.ts';
+import type { SettingsBadgeSource, SettingsSearchItem } from '../registry/settings-definitions.ts';
+import { changedBadgeOf } from './changed-badge.ts';
 import { messages } from '../messages.ts';
 import {
   NOTHING_REVEALED,
@@ -71,6 +73,20 @@ export function isChangedGeneralItem(
   const defaults = { language: DEFAULT_LANGUAGE, startup: DEFAULT_STARTUP };
   return values[item] !== defaults[item];
 }
+
+/** 左栏「通用」后面的蓝点（需求 0300）：有跟默认不一样的项就有，总览页那一行写改过几项。 */
+export function generalBadgeSourceOf(config: ConfigStore): SettingsBadgeSource {
+  return {
+    get: () => {
+      const { language, startup } = config.get(generalConfig);
+      const values = { language: language ?? DEFAULT_LANGUAGE, startup };
+      const changed = GENERAL_ITEMS.filter((item) => isChangedGeneralItem(values, item));
+      return changedBadgeOf(changed.length, 'changedItems');
+    },
+    subscribe: (listener) => config.watch(generalConfig, listener),
+  };
+}
+
 const GENERAL_TAB_NAME = '通用';
 
 function configuredIn(ctx: Context): Pick<GeneralState, 'language' | 'startup' | 'problems'> {

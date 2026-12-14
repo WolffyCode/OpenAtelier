@@ -5,10 +5,12 @@ import {
   type SettingsGroup,
 } from '@openatelier/sdk';
 import {
+  Button,
   ContentFitContext,
   joinClassNames,
   SettingsDrillRow,
   SettingsPane,
+  SettingsRow,
   SettingsSection,
   subtleScrollbar,
   useDisplayText,
@@ -16,9 +18,11 @@ import {
   type ContentFit,
 } from '@openatelier/ui';
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
+import { SETTINGS_PAGES } from '../registry/settings-definitions.ts';
 import type { WithdrawnPage } from '../registry/settings-page.ts';
+import { HostDot } from './host-dot.tsx';
 import { messages } from './messages.ts';
-import { useRegistryRevision, useSettingsBadgeSummary } from './settings-hooks.ts';
+import { useLocalHost, useRegistryRevision, useSettingsBadgeSummary } from './settings-hooks.ts';
 import { GROUPS } from './settings-nav.tsx';
 import { useSettingsRuntime } from './settings-runtime.ts';
 import styles from './settings.module.css';
@@ -77,11 +81,42 @@ function RowSummary(props: { readonly pageId: string }): ReactNode {
 
 function EmptyComponents(): ReactNode {
   const text = useText(messages);
+  const { page, facades } = useSettingsRuntime();
   return (
     <div className={styles.emptyOverview}>
       <p className={styles.placeholderTitle}>{text.componentsEmptyTitle}</p>
       <p className={styles.placeholderDetail}>{text.componentsEmptyDetail}</p>
+      <Button
+        onClick={() => {
+          page.open(SETTINGS_PAGES.plugins).catch(facades.notifications.reportFailure);
+        }}
+      >
+        {text.componentsEmptyGo}
+      </Button>
     </div>
+  );
+}
+
+const HOST_STATE_TEXTS = {
+  online: 'hostStateOnline',
+  connecting: 'hostStateConnecting',
+  offline: 'hostStateOffline',
+  rejected: 'hostStateRejected',
+} as const;
+
+/** 主机组总览页上这台主机的头（需求 0300，设置稿第 4.6.2 节）：名字、状态、在哪跑。只有本机时就这一台。 */
+function LocalHostHeader(): ReactNode {
+  const text = useText(messages);
+  const { name, state } = useLocalHost();
+  return (
+    <SettingsSection>
+      <SettingsRow title={name ?? text.localHost} description={text.hostHeaderDetail}>
+        <span className={styles.hostState}>
+          <HostDot state={state} />
+          {text[HOST_STATE_TEXTS[state ?? 'connecting']]}
+        </span>
+      </SettingsRow>
+    </SettingsSection>
   );
 }
 
@@ -112,6 +147,7 @@ export function SettingsOverview(props: {
       {group === 'components' && pages.length === 0 ? <EmptyComponents /> : null}
       <ContentFitContext value={FIT_CONTENT}>
         <SettingsPane>
+          {group === 'host' ? <LocalHostHeader /> : null}
           <SettingsSection>
             {pages.map((entry) => (
               <SettingsDrillRow

@@ -90,7 +90,13 @@ const EXPECTED_RISKS = [
       openAbout: () => Promise.resolve(),
       openPluginDetail: () => Promise.resolve(),
     }),
-    risks: { revealData: 'safe', copyDiagnostics: 'read', openAbout: 'read', openBackend: 'read' },
+    risks: {
+      reveal: 'read',
+      revealData: 'safe',
+      copyDiagnostics: 'read',
+      openAbout: 'read',
+      openBackend: 'read',
+    },
   },
   {
     name: '关于的确认',
@@ -139,6 +145,7 @@ const EXPECTED_RISKS = [
       restoreBundled: 'privileged',
       openDetail: 'read',
       openImport: 'read',
+      copyVersions: 'safe',
     },
   },
   {
