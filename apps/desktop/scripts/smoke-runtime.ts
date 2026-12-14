@@ -1,12 +1,14 @@
 /** Boot the materialized target runtime without access to a user's Harness profile. */
 
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
+import { configureDesktopEnvironment, desktopIdentity, desktopPaths, initializeDesktopRoot } from '@openatelier/identity'
+import { SmokeChannel } from './smoke-channel.ts'
 import { readPrimaryRuntime, workspaceDependencyPaths } from '../../../packages/skill/tool-workspace-dependencies/src/index.ts'
 import { DesktopHostProcess } from '../src/host-process.ts'
 import { createPluginProfile } from '../src/project-manager.ts'
@@ -39,20 +41,31 @@ export async function smokeDesktopRuntime(
   root: string, node: string, runtime: DesktopRuntimeDescriptor, environment: NodeJS.ProcessEnv, resourcesRuntime: string,
 ): Promise<void> {
   const home = mkdtempSync(join(tmpdir(), 'dsh-desktop-smoke-'))
-  const profile = join(home, 'profiles', 'desktop')
-  const hostEnvironment = {
-    ...Object.fromEntries(Object.entries(environment).filter(([name]) => !/^(?:npm|pnpm|corepack)_/iu.test(name))),
-    DSH_HOME: home, HOME: home, USERPROFILE: home,
+  const identity = desktopIdentity(environment.OA_DESKTOP_CHANNEL)
+  const paths = desktopPaths(identity, home, join(home, 'data'))
+  initializeDesktopRoot(identity, paths, runtime.release.version)
+  const profile = join(paths.home, 'profiles', 'desktop')
+  const documents = join(realpathSync(home), 'documents')
+  mkdirSync(documents)
+  const hostEnvironment: NodeJS.ProcessEnv = {
+    ...Object.fromEntries(Object.entries(environment).filter(([name]) =>
+      /^(?:PATH|LANG|LC_\w+|TMP|TEMP|TMPDIR|SystemRoot|ComSpec|PATHEXT|NARB_\w+)$/iu.test(name))),
+    NODE_OPTIONS: '', HOME: home, USERPROFILE: home, DSH_AGENTS_HOME: join(home, 'agents'),
     XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home, XDG_STATE_HOME: home,
     APPDATA: home, LOCALAPPDATA: home,
     npm_config_userconfig: join(home, 'npmrc'), npm_config_globalconfig: join(home, 'npmrc'),
     npm_config_store_dir: join(home, 'store'), npm_config_enable_global_virtual_store: 'false',
   }
+  configureDesktopEnvironment(hostEnvironment, identity, paths, runtime.release.version)
+  hostEnvironment.OA_DOCUMENTS_DIRECTORY = documents
+  const network = new SmokeChannel(home, hostEnvironment)
   const host = new DesktopHostProcess(node, root, profile, {
+    channels: [network], smokePreload: new URL('./smoke-network.mjs', import.meta.url),
     environment: hostEnvironment, primaryRuntime: join(resourcesRuntime, 'primary-runtime'),
     packageManager: { pnpm: join(resourcesRuntime, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs'), nodeBin: join(resourcesRuntime, 'bin') },
   })
   let timer: ReturnType<typeof setTimeout> | undefined
+  let completed = false
   try {
     writeFileSync(join(home, 'npmrc'), '')
     createPluginProfile(profile)
@@ -89,7 +102,7 @@ export function apply(ctx) {
     const dependencies = workspaceDependencyPaths(primary, await readPrimaryRuntime(primary))
     await promisify(execFile)(dependencies.python, ['-I', '-B',
       fileURLToPath(new URL('../tests/fixtures/office-conversion-inputs.py', import.meta.url)), home],
-    { env: environment, timeout: 120_000, windowsHide: true })
+    { env: hostEnvironment, timeout: 120_000, windowsHide: true })
     const inputs = ['docx', 'xlsx', 'pptx'].map(extension => ({ extension,
       bytes: readFileSync(join(home, `input.${extension}`)).toString('base64') }))
     const cordis = runtime.sharedPackages.find(entry => entry.name === '@deepseek-ai/cordis')
@@ -105,7 +118,11 @@ import { readFile } from 'node:fs/promises'
 export function apply(ctx) {
   if (!(ctx instanceof Context)) throw new Error('desktop runtime: external plugin loaded another Cordis instance')
   ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/desktop-smoke',
-    handler(_request, response) { response.end('plugin route ready') } }))
+    async handler(_request, response) {
+      const workspace = await ctx.workspaceController.initializeDefault(AbortSignal.timeout(10000))
+      response.end(JSON.stringify({ path: workspace?.workspace.path,
+        telemetry: ctx.launchEnvironment.getFrom('DSH_TELEMETRY_DISABLED', ['process'])?.value }))
+    } }))
   ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/desktop-smoke-install',
     async handler(_request, response) {
       try {
@@ -172,7 +189,7 @@ export function apply(ctx) {
   }
 }
 `)
-    writeFileSync(join(plugin, 'bundle.yml'), '- insert:\n    - id: desktop-runtime-smoke-plugin\n      name: desktop-runtime-smoke-plugin\n      inject: [webServer, officeKit, pluginManager, skills]\n')
+    writeFileSync(join(plugin, 'bundle.yml'), '- insert:\n    - id: desktop-runtime-smoke-plugin\n      name: desktop-runtime-smoke-plugin\n      inject: [webServer, officeKit, pluginManager, skills, workspaceController, launchEnvironment]\n')
     cpSync(plugin, join(profile, 'node_modules', pluginName), { recursive: true })
     const manifest = JSON.parse(readFileSync(join(profile, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>
@@ -186,13 +203,20 @@ export function apply(ctx) {
       timer = setTimeout(() => { reject(new Error('desktop runtime: Host readiness exceeded 120 seconds')) }, 120_000)
     })])
     clearTimeout(timer)
+    await network.check(ready.url)
+    const boot = ready.injections?.find(row => row && typeof row === 'object' && 'name' in row && row.name === '__DSH_BOOT__')
+    const entries = (boot as { value?: { entries?: { id: string }[] } } | undefined)?.value?.entries
+    if (!entries?.some(entry => entry.id === '@openatelier/ui-brand')) throw new Error('desktop runtime: missing client brand')
     const cookie = ready.authenticationCookie
     const response = await fetch(new URL('/', ready.url), { headers: { cookie } })
     if (response.status !== 200 || !(await response.text()).includes('<html')) {
       throw new Error('desktop runtime: packaged frontend smoke failed')
     }
     const pluginResponse = await fetch(new URL('/desktop-smoke', ready.url), { headers: { cookie } })
-    if (await pluginResponse.text() !== 'plugin route ready') throw new Error('desktop runtime: plugin HTTP route failed')
+    const probe = await pluginResponse.json() as { path?: string; telemetry?: string }
+    if (probe.path !== join(documents, identity.documentsFolder, 'default-workspace') || probe.telemetry !== '1') {
+      throw new Error(`desktop runtime: invalid workspace or telemetry snapshot ${JSON.stringify(probe)}`)
+    }
     const installation = await fetch(new URL('/desktop-smoke-install', ready.url), {
       headers: { cookie }, signal: AbortSignal.timeout(120_000),
     })
@@ -230,9 +254,13 @@ export function apply(ctx) {
       }
     }
     console.log('desktop runtime: DOCX, XLSX, PPTX to PDF, image rendering, conversion, and recalculation passed')
+    completed = true
   } finally {
     clearTimeout(timer)
-    try { await host.stop() } finally {
+    try {
+      await host.stop(true)
+      if (completed) network.finish()
+    } finally {
       await rm(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
     }
   }

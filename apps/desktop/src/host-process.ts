@@ -192,6 +192,8 @@ export class DesktopHostFatalError extends Error {
 
 /** Launch configuration and Main-process listeners for one Desktop Host. */
 export interface DesktopHostProcessOptions {
+  /** Test-owned preload passed directly by the offline runtime smoke runner. */
+  readonly smokePreload?: URL
   /** Loopback inspector port for workspace development. */
   readonly inspectPort?: number | undefined
   /** Environment inherited by the Host and its plugin subprocesses. Defaults to the current process environment. */
@@ -257,6 +259,7 @@ export class DesktopHostProcess {
     const { inspectPort, primaryRuntime, packageManager, frameReceiverPath, environment = process.env, channels = [] } = this.options
     const child = spawn(this.node, [
       '--expose-internals',
+      ...this.options.smokePreload ? ['--import', this.options.smokePreload.href] : [],
       ...(inspectPort === undefined ? [] : [`--inspect=127.0.0.1:${String(inspectPort)}`]),
       entry,
       this.runtimeDir,

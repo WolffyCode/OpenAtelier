@@ -249,6 +249,12 @@
 | 0307-D6 | `scripts/check-workspace-constraints.ts` | 桌面组合和启动身份检查 |
 | 0307-D6 | `tsconfig.client.json` | 桌面组合和启动身份检查 |
 | 0307-D6 | `apps/desktop/scripts/package-target.ts` | 在品牌包存在后打入桌面 Host 的私有插件 |
+| 0307-VI | `apps/desktop/scripts/smoke-channel.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
+| 0307-VI | `apps/desktop/scripts/smoke-network.mjs` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
+| 0307-VI | `apps/desktop/scripts/smoke-runtime.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
+| 0307-VI | `apps/desktop/src/host-process.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
+| 0307-VI | `apps/desktop/tests/smoke-network.spec.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
+| 0307-VI | `apps/desktop/tests/smoke-runtime.spec.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
 
 ## 删除
 

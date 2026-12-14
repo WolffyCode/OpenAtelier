@@ -1,6 +1,6 @@
 /** Packaged runtime HTTP authentication and Office skill probe results. */
 
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
@@ -13,10 +13,11 @@ import { assertOfficeSkillsLoadable, smokeDesktopRuntime } from '../scripts/smok
 import { runtimeFixture } from './runtime-fixture.ts'
 
 const boundary = vi.hoisted(() => ({
-  start: vi.fn<() => Promise<{ url: string; injections: []; authenticationCookie: string }>>(),
+  start: vi.fn<() => Promise<{ url: string; injections: unknown[]; authenticationCookie: string }>>(),
   stop: vi.fn(async () => {}),
   run: vi.fn<(_executable: string, _args: string[], _options: { cwd?: string }) => Promise<{ stdout: string; stderr: string }>>(),
 }))
+vi.mock('../scripts/smoke-channel.ts', () => ({ SmokeChannel: class { async check() {} finish() {} } }))
 vi.mock('../src/host-process.ts', () => ({
   DesktopHostProcess: class {
     start = boundary.start
@@ -71,7 +72,9 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
     handler(request, response) {
       const path = request.url
       if (path === '/') response.end('<html>packaged fixture</html>')
-      else if (path === '/desktop-smoke') response.end('plugin route ready')
+      else if (path === '/desktop-smoke') response.end(JSON.stringify({
+        path: join(realpathSync(smokeHome!), 'documents', 'OpenAtelier Alpha', 'default-workspace'), telemetry: '1',
+      }))
       else if (path === '/desktop-smoke-install') response.end('{}')
       else if (path === '/desktop-smoke-installed') response.end('installed plugin ready')
       else if (path === '/desktop-smoke-skills') response.end(JSON.stringify(loadedSkills))
@@ -82,7 +85,8 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
       else response.writeHead(404).end()
     },
   }))
-  boundary.start.mockResolvedValue({ url: ctx.webServer.getOrigin(), injections: [], authenticationCookie: cookie })
+  boundary.start.mockResolvedValue({ url: ctx.webServer.getOrigin(), authenticationCookie: cookie,
+    injections: [{ name: '__DSH_BOOT__', value: { entries: [{ id: '@openatelier/ui-brand' }] } }] })
   let smokeHome: string | undefined
   // Only package-manager and Office subprocess work is substituted; HTTP admission is real.
   boundary.run.mockImplementation(async (_executable, args, options) => {
@@ -92,7 +96,7 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
     } else {
       const home = options.cwd
       smokeHome = home
-      const installed = join(home, 'profiles', 'desktop', 'node_modules', 'desktop-installed-smoke-plugin')
+      const installed = join(home, 'data', 'dsh', 'profiles', 'desktop', 'node_modules', 'desktop-installed-smoke-plugin')
       if (args.includes('add')) cpSync(join(home, 'desktop-installed-smoke-plugin'), installed, { recursive: true })
       else {
         if (!args.includes('remove') || !isAbsolute(home) || dirname(home) !== resolve(tmpdir())
