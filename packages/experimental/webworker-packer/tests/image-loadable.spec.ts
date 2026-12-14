@@ -314,7 +314,7 @@ const archive = async (): Promise<Uint8Array> =>
       loader: tree,
       // The inventory reads these optional services; this host provides none of them.
       get: (name: string): undefined => {
-        expect(['pluginPackages', 'agentPresets']).toContain(name)
+        expect(['pluginPackages', 'agentPresets', 'launchEnvironment']).toContain(name)
         return undefined
       },
       deepseekLlmApiExtensions: {

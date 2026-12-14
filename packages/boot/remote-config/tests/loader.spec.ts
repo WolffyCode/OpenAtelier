@@ -1,3 +1,4 @@
+import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
@@ -101,4 +102,23 @@ it.each([false, true])('delivers home identity at the fixed endpoint with accoun
   } finally {
     vi.unstubAllEnvs()
   }
+})
+
+it('serves one default snapshot without cache or network after launch opt-out', async () => {
+  const ctx = new Context()
+  contexts.push(ctx)
+  ctx.provide('launchEnvironment', createLaunchEnvironmentSnapshot([{ source: 'process', values: { DSH_TELEMETRY_DISABLED: '1' } }]))
+  const read = vi.fn()
+  ctx.provide('storageDomain', { open: read } as never)
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  await ctx.plugin(RemoteConfig, { endpoint: 'https://example.test/config' })
+  const snapshot = ctx.remoteConfig.get()
+  expect(snapshot.source).toBe('default')
+  const listener = vi.fn()
+  const unsubscribe = ctx.remoteConfig.subscribe(listener)
+  expect(listener.mock.calls[0]?.[0]).toBe(snapshot)
+  unsubscribe()
+  expect(read).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
 })

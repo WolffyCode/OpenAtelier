@@ -1,4 +1,5 @@
 /** Product analytics policy adapter for the shared Cordis OTel service. */
+import { telemetryDisabledAtLaunch } from '@deepseek-ai/dsh-launch-environment'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { validateHeaderValue } from 'node:http'
@@ -61,7 +62,7 @@ export const Config: z<Partial<Config>, Config> = z.object({
 export default class ProductTelemetry extends Service {
   static inject = ['otel']
   static Config = Config
-  private readonly reporter: EventLogReporter
+  private readonly reporter?: EventLogReporter
 
   constructor(ctx: Context, config: Config) {
     let endpoint: URL
@@ -82,6 +83,7 @@ export default class ProductTelemetry extends Service {
       throw new Error('product-telemetry-otel: maxExportBatchSize must not exceed maxQueueSize')
     }
     super(ctx, 'productTelemetry')
+    if (telemetryDisabledAtLaunch(ctx)) return
     const reporter = ctx.otel.createEventReporter({
       exporter: {
         url: config.endpoint, headers: { 'x-channel': config.channel }, timeoutMillis: config.timeoutMillis,
@@ -116,6 +118,6 @@ export default class ProductTelemetry extends Service {
    * @param record - caller-owned event containing only approved analytics fields.
    */
   emit(record: ProductTelemetryRecord): void {
-    this.reporter.emit(record)
+    this.reporter?.emit(record)
   }
 }

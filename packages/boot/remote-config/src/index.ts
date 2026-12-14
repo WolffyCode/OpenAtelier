@@ -1,10 +1,11 @@
 /** Read-only remote configuration service; consumers decide whether and how to use its values. */
+import { telemetryDisabledAtLaunch } from '@deepseek-ai/dsh-launch-environment'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-deepseek-account'
 import { getOrCreateAnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
 import { requestConfiguration } from './request.ts'
 import { DomainCache } from './cache.ts'
-import { ConfigController } from './controller.ts'
+import { ConfigController, DEFAULT_SNAPSHOT } from './controller.ts'
 import { bridgeLogger, type ConfigLogger } from './logger.ts'
 import { Config } from './config.ts'
 import type { RemoteConfigSnapshot } from './protocol.ts'
@@ -24,7 +25,7 @@ declare module '@deepseek-ai/cordis' {
 export class RemoteConfig extends Service {
   static inject = ['storageDomain']
   static Config = Config
-  private controller!: ConfigController
+  private controller: Pick<ConfigController, 'get' | 'subscribe'>
 
   /**
    * @param ctx Host service and lifetime owner.
@@ -34,14 +35,25 @@ export class RemoteConfig extends Service {
    */
   constructor(ctx: Context, config: Config, logger: ConfigLogger = bridgeLogger(ctx.logger)) {
     super(ctx, 'remoteConfig')
-    ctx.effect(() => {
-      this.controller = new ConfigController(config, new DomainCache(ctx.storageDomain), logger,
-        (settings, signal) => requestConfiguration(settings, signal, {
-          anonymousId: getOrCreateAnonymousUserId,
-          userId: async () => (await ctx.get('deepseekAccount')?.getDeviceIdentity())?.userId,
-        }))
-      return () => this.controller.stop()
-    })
+    if (telemetryDisabledAtLaunch(ctx)) {
+      this.controller = {
+        get: () => DEFAULT_SNAPSHOT,
+        subscribe(listener) {
+          const failed = (error: unknown) => { ctx.logger.warn('Remote configuration subscriber failed: %o', error) }
+          try { void Promise.resolve(listener(DEFAULT_SNAPSHOT)).catch(failed) }
+          catch (error) { failed(error) }
+          return () => undefined
+        },
+      }
+      return
+    }
+    const controller = new ConfigController(config, new DomainCache(ctx.storageDomain), logger,
+      (settings, signal) => requestConfiguration(settings, signal, {
+        anonymousId: getOrCreateAnonymousUserId,
+        userId: async () => (await ctx.get('deepseekAccount')?.getDeviceIdentity())?.userId,
+      }))
+    this.controller = controller
+    ctx.effect(() => () => controller.stop())
   }
 
   /**

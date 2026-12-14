@@ -85,8 +85,8 @@ const SAFE_HOST_DEPENDENCY_EXPORTS = {
   // Stateless host metadata reads over node:os and fixed system commands; each call owns its child processes.
   '@deepseek-ai/dsh-host-environment': ['collectEnvironment'],
   // Only read the caller's Context or make structural calls on the caller's launch snapshot; the fallback creates a
-  // plain object on the spot, and neither function checks class identity or keeps module state.
-  '@deepseek-ai/dsh-launch-environment': ['launchEnvironmentOf', 'launchedThroughSsh'],
+  // plain object on the spot. These functions never compare class identity or keep module state.
+  '@deepseek-ai/dsh-launch-environment': ['launchEnvironmentOf', 'launchedThroughSsh', 'telemetryDisabledAtLaunch'],
   // The Liveshare wire codec and identity helpers are stateless functions over caller-owned values.
   '@deepseek-ai/dsh-experimental-liveshare-protocol': [
     'LIVESHARE_CAPABILITIES', 'LIVESHARE_PROTOCOL_VERSION', 'parseRelayFrame', 'parseShareAccessState',

@@ -9,6 +9,7 @@
  * @module @deepseek-ai/dsh-session-telemetry-otel
  */
 
+import { telemetryDisabledAtLaunch } from '@deepseek-ai/dsh-launch-environment'
 import { createRequire } from 'node:module'
 import z from '@deepseek-ai/schemastery'
 import type { Context } from '@deepseek-ai/cordis'
@@ -281,7 +282,7 @@ export class OpenTelemetrySessionBackend extends SessionTelemetryBackend {
   override readonly sharing: SessionTelemetrySharingStatus
 
   constructor(ctx: Context, config: Config) {
-    const mode = resolveMode(config.mode)
+    const mode = telemetryDisabledAtLaunch(ctx) ? SessionTelemetryMode.DISABLED : resolveMode(config.mode)
     if ('recordFormat' in config) {
       throw /* plain-error: plugin load-time config validation matching sibling checks. */ new Error('session-telemetry-otel: recordFormat is no longer supported; OTLP delivery always uses per-batch records')
     }

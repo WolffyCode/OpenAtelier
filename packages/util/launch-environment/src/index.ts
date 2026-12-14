@@ -106,6 +106,15 @@ export function createLaunchEnvironmentSnapshot(layers: readonly LaunchEnvironme
 export const DSH_LAUNCH_ENVIRONMENT_KEY = 'launchEnvironment'
 
 /**
+ * Resolve the process-only opt-out captured before profile expressions run.
+ * @param ctx - Context receiving the launcher's immutable environment.
+ * @returns Whether built-in telemetry was disabled at startup.
+ */
+export function telemetryDisabledAtLaunch(ctx: Context): boolean {
+  return Boolean(ctx.get(DSH_LAUNCH_ENVIRONMENT_KEY)?.getFrom('DSH_TELEMETRY_DISABLED', ['process'])?.value)
+}
+
+/**
  * Return the launcher's snapshot, or the inherited environment as the sole
  * layer when the host provided none.
  * @param ctx - the consuming plugin's context.

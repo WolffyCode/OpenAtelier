@@ -101,7 +101,6 @@ describe('runProfile with an application-owned profile', () => {
     writeFileSync(join(localPackageDir, 'package.json'), localManifest)
     writeFileSync(join(localPackageDir, 'index.cjs'), 'module.exports = "profile"\n')
     vi.stubEnv('DSH_HOME', home)
-    vi.stubEnv('DSH_TELEMETRY_DISABLED', '1')
     vi.spyOn(process, 'on').mockReturnValue(process)
     const oldExitCode = process.exitCode
     const ctx = new Context()
@@ -134,7 +133,9 @@ describe('runProfile with an application-owned profile', () => {
         ] }],
       }],
     }
-    const environment = createLaunchEnvironmentSnapshot([{ source: 'process', values: { HTTPS_PROXY: 'http://localhost:8080' } }])
+    const environment = createLaunchEnvironmentSnapshot([{
+      source: 'process', values: { HTTPS_PROXY: 'http://localhost:8080', DSH_TELEMETRY_DISABLED: '1' },
+    }])
     const runtime = { profile, installAnchor: join(home, 'runtime/package.json') }
     try {
       const { shutdown } = await runProfile({

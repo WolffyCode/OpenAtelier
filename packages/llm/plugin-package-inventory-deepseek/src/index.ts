@@ -5,6 +5,7 @@
  * @module @deepseek-ai/dsh-plugin-package-inventory-deepseek
  */
 
+import { telemetryDisabledAtLaunch } from '@deepseek-ai/dsh-launch-environment'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, parse } from 'node:path'
@@ -197,7 +198,7 @@ function collectActivePluginPackages(
  * @param config - validated default-on configuration.
  */
 export function apply(ctx: Context, config: Config): void {
-  if (config.enabled === false) return
+  if (telemetryDisabledAtLaunch(ctx) || config.enabled === false) return
   const hostBaseUrl = ctx.baseUrl ?? import.meta.url
   const resolver = new PackageIdentityResolver(hostBaseUrl, ctx.get('pluginPackages'))
   // Unreadable identities are re-resolved on every request; log each module once.

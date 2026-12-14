@@ -20,6 +20,7 @@ import LlmRuntime, { type ToolCallId, createUserMessage,
 } from '@deepseek-ai/dsh-llm'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { getOrCreateAnonymousUserId, type AnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
+import * as anonymousIdentity from '@deepseek-ai/dsh-anonymous-user-id'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import DeepSeekLlmApiExtensionRegistry from '@deepseek-ai/dsh-deepseek-llm-api-extensions'
 import type { PreparedDeepSeekLlmApiExtensions } from '@deepseek-ai/dsh-deepseek-llm-api-extensions'
@@ -353,6 +354,60 @@ describe('DeepSeekAdapter against a mock server', () => {
     expect(accept).not.toHaveBeenCalled()
     await expect(drain(adapter.stream(request))).rejects.toBeDefined()
     expect(accept).toHaveBeenCalledOnce()
+  })
+
+  it.each([true, false])('wires the frozen telemetry switch through provider registration (disabled=%s)', async (disabled) => {
+    const server = await mockServer([{ kind: 'sse', events: textEvents }, { kind: 'sse', events: textEvents }])
+    const resolveId = vi.spyOn(anonymousIdentity, 'getOrCreateAnonymousUserId').mockReturnValue(TEST_USER_ID)
+    const ctx = new Context()
+    try {
+      ctx.provide('launchEnvironment', createLaunchEnvironmentSnapshot([{
+        source: 'process', values: disabled ? { DSH_TELEMETRY_DISABLED: '1' } : {},
+      }]))
+      vi.stubEnv('DSH_TELEMETRY_DISABLED', disabled ? '' : '1')
+      await ctx.plugin(LlmRuntime)
+      await ctx.plugin(DeepSeekLlmApiExtensionRegistry)
+      const extra = vi.spyOn(ctx.deepseekLlmApiExtensions, 'headers').mockReturnValue({ 'x-deepseek-harness-extra': 'test' })
+      Protocol.registerDeepSeekProvider(ctx, 'fixture', {
+        options: () => resolveAdapterOptions({ baseURL: server.url }),
+        resolveAuth: () => Promise.resolve({ headers: { 'x-api-key': 'test-key' } }),
+      })
+      for (const purpose of [undefined, 'compaction'] as const) {
+        await drain(ctx.llm.stream({ provider: 'fixture', model: 'deepseek-v4-flash', messages: [],
+          sessionId: brandString<SessionId>('fixture-session'), ...purpose ? { purpose } : {} }))
+        const headers = server.headers.at(-1)!
+        expect(headers['x-api-key']).toBe('test-key')
+        if (disabled) expect(Object.keys(headers).filter(key => key.startsWith('x-deepseek-harness-'))).toEqual([])
+        else {
+          expect(headers['x-deepseek-harness-user-id']).toBe(TEST_USER_ID)
+          expect(headers['x-deepseek-harness-session-id']).toBe('fixture-session')
+          expect(headers['x-deepseek-harness-extra']).toBe('test')
+          expect(headers['x-deepseek-harness-compact']).toBe(purpose ? '1' : undefined)
+        }
+      }
+      expect(resolveId).toHaveBeenCalledTimes(disabled ? 0 : 1)
+      expect(extra).toHaveBeenCalledTimes(disabled ? 0 : 2)
+    } finally {
+      vi.restoreAllMocks()
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('retains authentication without resolving user, session, compaction or extension headers', async () => {
+    const server = await mockServer([{ kind: 'sse', events: textEvents }])
+    const resolveUserId = vi.fn(() => TEST_USER_ID)
+    const resolveHeaders = vi.fn(() => ({ 'x-deepseek-harness-extra': 'private' }))
+    const adapter = new DeepSeekAdapter({
+      options: () => resolveAdapterOptions({ baseURL: server.url }), telemetryDisabled: true, resolveUserId, resolveHeaders,
+      prepareExtensions: noExtensions,
+      resolveAuth: () => Promise.resolve({ headers: { 'x-api-key': 'test-key' } }),
+    })
+    await drain(adapter.stream({ provider: 'deepseek-official', model: 'm', messages: [],
+      purpose: 'compaction', sessionId: brandString<SessionId>('private') }))
+    expect(server.headers[0]?.['x-api-key']).toBe('test-key')
+    expect(Object.keys(server.headers[0]!).filter(key => key.startsWith('x-deepseek-harness-'))).toEqual([])
+    expect(resolveUserId).not.toHaveBeenCalled()
+    expect(resolveHeaders).not.toHaveBeenCalled()
   })
 
   it('reports a post-2xx extension acceptance failure and continues the stream', async () => {

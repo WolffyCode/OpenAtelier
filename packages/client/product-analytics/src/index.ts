@@ -1,4 +1,5 @@
 /** Desktop-only analytics RPC and live compaction collection. */
+import { telemetryDisabledAtLaunch } from '@deepseek-ai/dsh-launch-environment'
 import { type Context, type Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
@@ -38,12 +39,14 @@ export default class ProductAnalytics extends TypertRemoteService {
     environmentQueryMaxOutputBytes: z.number().step(1).min(1).max(2_147_483_647).default(16384),
   })
   private active = true
+  private readonly disabledAtLaunch: boolean
   private readonly environmentLifetime = new AbortController()
   private environment: Promise<EnvironmentAttributes> | undefined
   private readonly listeners = new Set<() => void>()
 
   constructor(ctx: Context, private readonly config: Config) {
     super(ctx, 'productAnalytics')
+    this.disabledAtLaunch = telemetryDisabledAtLaunch(ctx)
     ctx.effect(() => async () => {
       this.active = false
       for (const listener of this.listeners) listener()
@@ -64,7 +67,7 @@ export default class ProductAnalytics extends TypertRemoteService {
    * @returns whether this Host currently accepts Desktop analytics.
    */
   @Remote
-  enabled(): boolean { return this.active && this.config.enabled.get() }
+  enabled(): boolean { return this.active && !this.disabledAtLaunch && this.config.enabled.get() }
 
   /**
    * Stream the effective policy initially and after live configuration edits.

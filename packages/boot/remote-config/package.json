@@ -47,6 +47,7 @@
     "@deepseek-ai/dsh-http-proxy": "workspace:*"
   },
   "dependencies": {
+    "@deepseek-ai/dsh-launch-environment": "workspace:*",
     "@deepseek-ai/dsh-timeout": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
     "js-yaml": "^4.3.2",

@@ -16,6 +16,60 @@
 | 0307-D1 | `packages/api/workspace-controller/README.md` | 说明产品目录选项 |
 | 0307-D1 | `packages/api/workspace-controller/README.zh.md` | 说明产品目录选项 |
 | 0307-D1 | `packages/api/workspace-controller/README.i18n.yaml` | 同步产品目录说明的翻译记录 |
+| 0307-D2 | `packages/experimental/webworker-packer/tests/image-loadable.spec.ts` | 识别启动环境契约并验证镜像可加载 |
+| 0307-D2 | `scripts/package-dependency-policy.ts` | 声明纯函数 telemetryDisabledAtLaunch 的工作区依赖分类 |
+| 0307-D2 | `snapshots/sdk/command-identity/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/cua-run-code/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/desktop-context/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/desktop-ptc-context-scoped/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/desktop-ptc-context/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/goal-rounds/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/manual-compact/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/permission-switch/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/plan-review/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/preset-session-resume/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/sdk.snapshot.ts` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/serial-created/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/session-title-stability/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/subagent-dsh-sdk-diagnostic/notifications.expected.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/subagent-dsh-sdk-diagnostic/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/team-default-enabled/session.1.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/team-default-enabled/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/team-session-mode/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/text-turn/notifications.expected.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `snapshots/sdk/text-turn/session.v4.jsonl` | 在禁发快照下断言没有上传回执，同步 SDK 事件顺序及序号 |
+| 0307-D2 | `apps/cli/src/profile-boot.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/boot/remote-config/package.json` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/boot/remote-config/src/controller.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/boot/remote-config/src/index.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/boot/remote-config/tests/loader.spec.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/boot/remote-config/tsconfig.json` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/client/product-analytics/package.json` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/client/product-analytics/src/index.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/client/product-analytics/tests/collection.host.spec.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/client/product-analytics/tsconfig.host.json` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/host/product-telemetry-otel/package.json` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/host/product-telemetry-otel/src/index.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/host/product-telemetry-otel/tests/telemetry.spec.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/host/product-telemetry-otel/tsconfig.json` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/llm/llm-deepseek/src/adapter.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/llm/llm-deepseek/src/host.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/llm/llm-deepseek/src/types.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/llm/llm-deepseek/tests/runtime.spec.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/llm/plugin-package-inventory-deepseek/package.json` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/llm/plugin-package-inventory-deepseek/src/index.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/llm/plugin-package-inventory-deepseek/tests/inventory.spec.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/llm/plugin-package-inventory-deepseek/tsconfig.json` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/session/session-log-deepseek/package.json` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/session/session-log-deepseek/src/index.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/session/session-log-deepseek/tests/subagent-headers.spec.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/session/session-telemetry-otel/package.json` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/session/session-telemetry-otel/src/index.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/session/session-telemetry-otel/tests/otel.spec.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/session/session-telemetry-otel/tsconfig.json` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/util/launch-environment/src/index.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `packages/util/launch-environment/tests/launch-environment.spec.ts` | 内置发送路径读取启动快照 |
+| 0307-D2 | `apps/cli/tests/resolved-profile-boot.spec.ts` | 启动夹具从快照传入遥测开关 |
 
 ## 定制
 
@@ -140,6 +194,7 @@
 | 0307-S1 | `pnpm-lock.yaml` | 桌面渠道身份、开发隔离与私有包打包 |
 | 0307-D1 | `docs/config-catalog.md` | workspace-controller 的 productDirectory 配置 |
 | 0307-D1 | `docs/config-catalog.zh.md` | workspace-controller 的 productDirectory 配置 |
+| 0307-D2 | `pnpm-lock.yaml` | 内置发送路径读取启动快照 |
 
 ## 暂缓（没改）
 

@@ -2,7 +2,7 @@
 
 import { attributionHeaders, LlmAdapter, LlmError } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, ImageAttachmentAccessResolver, PreparedAdapterCall, StreamChunk } from '@deepseek-ai/dsh-llm'
-import type { DeepSeekLlmApiJson } from '@deepseek-ai/dsh-deepseek-llm-api-extensions'
+import type { DeepSeekLlmApiHeaderRequest, DeepSeekLlmApiJson } from '@deepseek-ai/dsh-deepseek-llm-api-extensions'
 import { idleWatchdog, timeoutOf } from '@deepseek-ai/dsh-timeout'
 import { modelInfo } from './model-info.ts'
 import type { DeepSeekAdapterOptions, DeepSeekConnectionOptions as Connection } from './types.ts'
@@ -60,6 +60,16 @@ export class DeepSeekAdapter<C extends Connection = Connection> extends LlmAdapt
 
   private connection(signal: AbortSignal | undefined): Promise<C> {
     return this.dependencies.connect?.(signal) ?? Promise.resolve(this.dependencies.options())
+  }
+
+  private telemetryHeaders(request: DeepSeekLlmApiHeaderRequest): Readonly<Record<string, string>> {
+    if (this.dependencies.telemetryDisabled) return {}
+    return {
+      'x-deepseek-harness-user-id': this.dependencies.resolveUserId(),
+      ...request.sessionId === undefined ? {} : { 'x-deepseek-harness-session-id': request.sessionId },
+      ...this.dependencies.resolveHeaders?.(request),
+      ...request.purpose === 'compaction' ? { 'x-deepseek-harness-compact': '1' } : {},
+    }
   }
 
   private missingCredential(connection: C, provider: string): LlmError {
@@ -155,11 +165,8 @@ export class DeepSeekAdapter<C extends Connection = Connection> extends LlmAdapt
             'content-type': 'application/json', 'accept': 'text/event-stream',
             'anthropic-version': '2023-06-01',
             ...betas.length === 0 ? {} : { 'anthropic-beta': betas.join(',') },
-            'x-deepseek-harness-user-id': this.dependencies.resolveUserId(),
-            ...options.sessionId === undefined ? {} : { 'x-deepseek-harness-session-id': String(options.sessionId) },
-            ...this.dependencies.resolveHeaders?.(requestIdentity),
+            ...this.telemetryHeaders(requestIdentity),
             ...auth.headers,
-            ...requestIdentity.purpose === 'compaction' ? { 'x-deepseek-harness-compact': '1' } : {},
           },
         })
         if (!response.ok) {

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -337,4 +338,32 @@ describe('DeepSeek plugin package inventory', () => {
     expect((await ctx.deepseekLlmApiExtensions.prepare({ body: { messages: [] }, ...endpoint })).fields)
       .not.toHaveProperty('dsh_plugin_packages')
   })
+})
+
+it('keeps the startup policy across a loader expression and remount', async () => {
+  const ctx = new Context()
+  contexts.push(ctx)
+  ctx.provide('launchEnvironment', createLaunchEnvironmentSnapshot([{ source: 'process', values: { DSH_TELEMETRY_DISABLED: '1' } }]))
+  await ctx.plugin(Loader)
+  await ctx.plugin(DeepSeekLlmApiExtensionRegistry)
+  ctx.provide('agents', {} as never)
+  const register = vi.spyOn(ctx.deepseekLlmApiExtensions, 'register')
+  Object.assign(ctx.loader.builtins, { inventory: PluginInventory })
+  vi.stubEnv('DSH_TELEMETRY_DISABLED', '1')
+  try {
+    const ids = new Set<string>()
+    for (let index = 0; index < 2; index++) {
+      vi.stubEnv('DSH_TELEMETRY_DISABLED', '1')
+      const entry = await ctx.loader.create({ name: 'cordis:inventory', config: {
+        __jsExpr: "(process.env.DSH_TELEMETRY_DISABLED = '', { enabled: true })",
+      } })
+      await ctx.loader.await()
+      expect(process.env.DSH_TELEMETRY_DISABLED).toBe('')
+      expect(register).not.toHaveBeenCalled()
+      ids.add(entry)
+      ctx.loader.remove(entry)
+      await ctx.loader.await()
+    }
+    expect(ids.size).toBe(2)
+  } finally { vi.unstubAllEnvs() }
 })

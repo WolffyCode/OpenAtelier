@@ -1,3 +1,4 @@
+import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import { prepareStoredSession, createLiveSession, createUnpublishedSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import OTel, { type ExecutionEnvironmentSnapshot } from '@deepseek-ai/dsh-otel'
 /**
@@ -1204,4 +1205,18 @@ describe('OpenTelemetrySessionBackend shell environment attributes', () => {
     await fiber.dispose()
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('already covered'))
   })
+})
+
+it('selects disabled sharing before constructing the session reporter', async () => {
+  const ctx = new Context()
+  ctx.provide('launchEnvironment', createLaunchEnvironmentSnapshot([{ source: 'process', values: { DSH_TELEMETRY_DISABLED: '1' } }]))
+  try {
+    await ctx.plugin(OTel)
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(MemorySessionDataService)
+    const reporter = vi.spyOn(ctx.otel, 'createSessionLogReporter')
+    await ctx.plugin(OpenTelemetrySessionBackend, { mode: SessionTelemetryMode.FEEDBACK_ONLY })
+    expect(ctx.sessionTelemetry.sharing).toBe('disabled')
+    expect(reporter).not.toHaveBeenCalled()
+  } finally { await ctx.fiber.dispose() }
 })

@@ -1,3 +1,4 @@
+import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import OTel from '@deepseek-ai/dsh-otel'
 import { createServer, type IncomingHttpHeaders } from 'node:http'
 import { once } from 'node:events'
@@ -230,4 +231,16 @@ it('drains the dependent product channel when the shared OTel plugin unloads', a
   expect(ctx.get('otel')).toBeUndefined()
   expect(ctx.get('productTelemetry')).toBeUndefined()
   expect(target.captures).toHaveLength(1)
+})
+
+it('retains a safe emit service without creating an exporter when opted out', async () => {
+  const ctx = new Context()
+  ctx.provide('launchEnvironment', createLaunchEnvironmentSnapshot([{ source: 'process', values: { DSH_TELEMETRY_DISABLED: '1' } }]))
+  try {
+    await ctx.plugin(OTel)
+    const create = vi.spyOn(ctx.otel, 'createEventReporter')
+    await ctx.plugin(ProductTelemetry, config('http://127.0.0.1:1'))
+    ctx.productTelemetry.emit(event)
+    expect(create).not.toHaveBeenCalled()
+  } finally { await ctx.fiber.dispose() }
 })

@@ -1,3 +1,4 @@
+import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import OTel from '@deepseek-ai/dsh-otel'
 import { Context } from '@deepseek-ai/cordis'
 import { createServer } from 'node:http'
@@ -33,8 +34,9 @@ async function memoryContext(): Promise<Context> {
   return ctx
 }
 
-async function setup(enabled: boolean) {
+async function setup(enabled: boolean, optedOut = false) {
   const ctx = new Context()
+  if (optedOut) ctx.provide('launchEnvironment', createLaunchEnvironmentSnapshot([{ source: 'process', values: { DSH_TELEMETRY_DISABLED: '1' } }]))
   cleanup.push(() => ctx.fiber.dispose())
   const getDeviceIdentity = vi.fn().mockResolvedValue({ deviceId: 'login-device', userId: 'user-1', osVersion: 'fixture-os', ignored: 'private-field' })
   const emit = vi.fn<(record: ProductTelemetryRecord) => void>()
@@ -251,4 +253,17 @@ it('encodes failed fields as a sorted scalar and omits an empty failure list', a
   })
   await b.ctx.productAnalytics.report({ eventName: 'auth_page_view', timestamp: 1, attributes: {} })
   expect(b.emit.mock.calls[0]![0].attributes?.missing_fields).toBe('cpu_physical_core_count=query-failed,os_version_full=timeout')
+})
+
+it('publishes an inactive policy despite enabled config after launch opt-out', async () => {
+  const fixture = await setup(true, true)
+  const service = fixture.ctx.productAnalytics
+  expect(service.enabled()).toBe(false)
+  const stream = service.watchPolicy(new AbortController().signal)[Symbol.asyncIterator]()
+  expect(await stream.next()).toEqual({ done: false, value: false })
+  await stream.return?.()
+  await service.report({ eventName: 'desktop_app_launch', timestamp: 100, attributes: {} })
+  expect(collectEnvironment).not.toHaveBeenCalled()
+  expect(fixture.getDeviceIdentity).not.toHaveBeenCalled()
+  expect(fixture.emit).not.toHaveBeenCalled()
 })

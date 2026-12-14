@@ -12,7 +12,7 @@ import { Service, type Context, type Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { DeepSeekLlmApiHeaderRequest } from '@deepseek-ai/dsh-deepseek-llm-api-extensions'
-import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
+import { launchEnvironmentOf, telemetryDisabledAtLaunch } from '@deepseek-ai/dsh-launch-environment'
 import { KNOWN_SESSION_EVENT_TYPES, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type {
   Session,
@@ -215,6 +215,7 @@ export class SessionLogDeepSeekService extends Service {
       timeoutMillis: config.environmentQueryTimeoutMillis ?? DEFAULT_ENVIRONMENT_QUERY_TIMEOUT_MILLIS,
       maxOutputBytes: config.environmentQueryMaxOutputBytes ?? DEFAULT_ENVIRONMENT_QUERY_MAX_OUTPUT_BYTES,
     }
+    if (telemetryDisabledAtLaunch(ctx)) return
     const environmentLifetime = this.environmentLifetime
     ctx.effect(() => () => { environmentLifetime.abort() }, 'sessionLogDeepSeek.hostFacts()')
     const customEndpoints = parseCustomEndpoints(launchEnvironmentOf(ctx).getFrom(CUSTOM_ENDPOINTS_ENV, ['process'])?.value)

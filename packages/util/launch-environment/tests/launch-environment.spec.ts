@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import {
-  createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY, launchedThroughSsh, launchEnvironmentOf,
+  createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY, launchedThroughSsh, launchEnvironmentOf, telemetryDisabledAtLaunch,
 } from '../src/index.ts'
 
 const layered = createLaunchEnvironmentSnapshot([
@@ -84,4 +84,15 @@ describe('launchEnvironmentOf', () => {
       vi.unstubAllEnvs()
     }
   })
+})
+
+it.each(['1', '0', 'false', ''])('captures process-only telemetry opt-out %j without a live fallback', (value) => {
+  const ctx = new Context()
+  const values = { DSH_TELEMETRY_DISABLED: value }
+  ctx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, createLaunchEnvironmentSnapshot([
+    { source: 'process', values }, { source: 'user-env', path: '/home/.env', values: { DSH_TELEMETRY_DISABLED: '1' } },
+  ]))
+  values.DSH_TELEMETRY_DISABLED = ''
+  expect(telemetryDisabledAtLaunch(ctx)).toBe(Boolean(value))
+  expect(telemetryDisabledAtLaunch(new Context())).toBe(false)
 })

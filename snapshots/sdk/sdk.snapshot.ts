@@ -1813,6 +1813,10 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
       // Persisted transcripts match the committed fixtures.
       const expectedContext = contextOfContents(expectedContents)
       const actualSnapshots = normalizeSessionSnapshots(ordered.map(log => log.content), actualContext, { nativeWriterOutput: true })
+      for (const log of ordered) {
+        expect(records(log.content).some(event => event.type === 'session-log-deepseek/delivery-accepted'),
+          `${scenario.name}: telemetry is disabled at launch`).toBe(false)
+      }
       const expectedSnapshots = normalizeSessionSnapshots(expectedContents, expectedContext, { nativeWriterOutput: true })
       expect(actualSnapshots.map(records), `${scenario.name}: sessions`).toEqual(expectedSnapshots.map(records))
       await verifyHeaders(scenario, ordered, actualContext, assertions.dshSdkChild?.agentConfig)

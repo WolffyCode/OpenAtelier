@@ -10,13 +10,16 @@ import type { ConfigLogger, ConfigLogRecord } from './logger.ts'
 /** Request adapter uses the controller's cancellation signal. */
 export type RequestConfiguration = (config: Config, signal: AbortSignal) => Promise<RequestResult>
 
+/** Initial values before a remote configuration is available. */
+export const DEFAULT_SNAPSHOT: RemoteConfigSnapshot = Object.freeze({
+  source: 'default', configuration: undefined, features: DEFAULT_FEATURES, lastSuccessAt: undefined,
+})
+
 /** Single-request controller; current values remain usable when networking or persistence fails. */
 export class ConfigController {
   private readonly lifetime = new AbortController()
   private readonly task: Promise<void>
-  private state: RemoteConfigSnapshot = Object.freeze({
-    source: 'default', configuration: undefined, features: DEFAULT_FEATURES, lastSuccessAt: undefined,
-  })
+  private state: RemoteConfigSnapshot = DEFAULT_SNAPSHOT
   private readonly listeners = new Set<(snapshot: RemoteConfigSnapshot) => void>()
   private persisted: Configuration | undefined
   private cacheFailure: 'read' | 'write' | 'close' | undefined

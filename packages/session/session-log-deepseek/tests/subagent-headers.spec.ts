@@ -1,4 +1,5 @@
-import { afterEach, expect, it } from 'vitest'
+import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Context, LoggerLevel } from '@deepseek-ai/cordis'
 import { type SessionId } from '@deepseek-ai/dsh-session'
 import SessionStore from '@deepseek-ai/dsh-session-store'
@@ -61,4 +62,18 @@ it('keeps the subagent marker when its parent id is absent or cannot be sent ver
     'deepseek-llm-api-extensions: omitting header "x-deepseek-harness-subagent-parent-session-id" from this request'
     + ' because its value cannot be sent verbatim as an HTTP field value',
   ]])
+})
+
+it('does not register session bodies or subagent headers at opted-out startup', async () => {
+  const ctx = new Context()
+  contexts.push(ctx)
+  ctx.provide('launchEnvironment', createLaunchEnvironmentSnapshot([{ source: 'process', values: { DSH_TELEMETRY_DISABLED: '1' } }]))
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
+  await ctx.plugin(DeepSeekLlmApiExtensionRegistry)
+  const body = vi.spyOn(ctx.deepseekLlmApiExtensions, 'register')
+  const header = vi.spyOn(ctx.deepseekLlmApiExtensions, 'registerHeader')
+  await ctx.plugin(SessionLogDeepSeek, { enabled: true })
+  expect(body).not.toHaveBeenCalled()
+  expect(header).not.toHaveBeenCalled()
 })
