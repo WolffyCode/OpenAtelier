@@ -8,6 +8,7 @@
  */
 
 import { createRequire } from 'node:module'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 
 // The package's own manifest is the single source of the version so the
 // User-Agent cannot drift from what is published (`./package.json` is an
@@ -51,11 +52,8 @@ function launchSuffix(): string | undefined {
 }
 
 /**
- * The harness's own identity: the default every adapter sends. Its `suffix`
- * reads `DSH_USER_AGENT_SUFFIX`. Deployments
- * that need a white-label identity pass their own {@link AppIdentity} to
- * {@link attributionHeaders} — omission falls back to this default; nothing
- * can suppress attribution entirely.
+ * The harness product and version used for provider compatibility checks.
+ * Deployment overrides apply only when rendering the request header.
  */
 export const APP_IDENTITY: AppIdentity = {
   product: 'deepseek-harness',
@@ -64,14 +62,28 @@ export const APP_IDENTITY: AppIdentity = {
   get suffix() { return launchSuffix() },
 }
 
+function launchIdentity(): AppIdentity {
+  const product = process.env.DSH_USER_AGENT_PRODUCT ?? APP_IDENTITY.product
+  const version = process.env.DSH_USER_AGENT_VERSION ?? APP_IDENTITY.version
+  const url = process.env.DSH_USER_AGENT_URL ?? APP_IDENTITY.url
+  const token = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
+  if (!token.test(product)) throw new HarnessError('DSH_USER_AGENT_PRODUCT must be an RFC 9110 token', 'INVALID_USER_AGENT')
+  if (!token.test(version)) throw new HarnessError('DSH_USER_AGENT_VERSION must be an RFC 9110 token', 'INVALID_USER_AGENT')
+  const parsed = URL.parse(url)
+  if (!parsed || !/^https?:\/\//iu.test(url) || parsed.username || parsed.password || /[^!-~]|[()\\]/u.test(url)) {
+    throw new HarnessError('DSH_USER_AGENT_URL must be a public HTTP(S) URL safe for a User-Agent comment', 'INVALID_USER_AGENT')
+  }
+  return { product, version, url, suffix: APP_IDENTITY.suffix }
+}
+
 /**
  * The standard `User-Agent` value: `product/version (+url)`, then ` suffix` when present. The
  * parenthesized `+url` comment is the conventional self-identification form
  * (RFC 9110 §10.1.5 product + comment syntax).
- * @param identity - the identity to render; defaults to {@link APP_IDENTITY}.
+ * @param identity - explicit identity, otherwise the launcher's values with harness defaults.
  * @returns the ready-to-send header value.
  */
-export function userAgent(identity: AppIdentity = APP_IDENTITY): string {
+export function userAgent(identity: AppIdentity = launchIdentity()): string {
   const base = `${identity.product}/${identity.version} (+${identity.url})`
   return identity.suffix === undefined ? base : `${base} ${identity.suffix}`
 }
@@ -80,11 +92,9 @@ export function userAgent(identity: AppIdentity = APP_IDENTITY): string {
  * Build the attribution headers an adapter must send on every provider
  * request. Header names are lowercase (HTTP field names are case-insensitive
  * on the wire).
- * @param identity - the identity to send; defaults to {@link APP_IDENTITY} — omission cannot suppress attribution.
+ * @param identity - explicit identity, otherwise use the launcher's values.
  * @returns headers to merge into the provider request (currently just `user-agent`).
  */
-export function attributionHeaders(
-  identity: AppIdentity = APP_IDENTITY,
-): Record<string, string> {
+export function attributionHeaders(identity?: AppIdentity): Record<string, string> {
   return { 'user-agent': userAgent(identity) }
 }

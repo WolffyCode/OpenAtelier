@@ -195,7 +195,11 @@ describe('profile User-Agent suffix', () => {
     expect(userAgentProfile(name)).toBe(encoded)
   })
 
-  it('names the profile before any plugin loads', async () => {
+  it.each([
+    [undefined, 'dsh-profile/my%20web'],
+    ['channel/alpha', 'channel/alpha'],
+  ])('resolves the launch suffix %j before any plugin loads', async (suffix, expected) => {
+    vi.stubEnv('DSH_USER_AGENT_SUFFIX', suffix)
     const home = mkdtempSync(join(tmpdir(), 'dsh-profile-user-agent-'))
     homes.push(home)
     mkdirSync(join(home, 'runtime'))
@@ -217,6 +221,6 @@ describe('profile User-Agent suffix', () => {
       environment: createLaunchEnvironmentSnapshot([]), profile: 'my web', patchFiles: [], args: [],
       resolvedProfile: { profile, installAnchor: join(home, 'runtime/package.json') },
     })).rejects.toBe(failure)
-    expect(seen).toBe('dsh-profile/my%20web')
+    expect(seen).toBe(expected)
   })
 })

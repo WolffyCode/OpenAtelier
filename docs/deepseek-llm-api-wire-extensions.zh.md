@@ -23,7 +23,7 @@
 
 | 标头 | 出现条件 | 值 |
 |---|---|---|
-| `user-agent` | 每个提供方 HTTP 请求，包括 Files API 操作 | 采用 `product/version (+url)` 形式的应用身份，其后追加命名所启动 profile 的 `dsh-profile/<profile>`，`tchar` 以外的字节及 `%` 做百分号编码（例如 `dsh-profile/desktop`、`dsh-profile/web`、`dsh-profile/sdk`）；默认产品为 `deepseek-harness` |
+| `user-agent` | 每个提供方 HTTP 请求，包括 Files API 操作 | `product/version (+url)` 和可选后缀。默认产品名为 `deepseek-harness`。部署方未指定后缀时，启动器提供 `dsh-profile/<profile>`。覆盖方式见[应用归属](subsystems/llm-streaming.zh.md)。 |
 | `x-deepseek-harness-user-id` | 每个已授权的模型请求 | 已解析 Harness home 的稳定匿名 UUID |
 | `x-deepseek-harness-session-id` | 携带会话 id 的模型请求 | 确切的请求 `sessionId` 字符串 |
 | `x-deepseek-harness-compact` | 用途为 `compaction` 的模型请求 | 字面字符串 `1` |
@@ -137,7 +137,7 @@
 
 | 成员 | 出现条件 | 含义 |
 |---|---|---|
-| `appVersion` | 必需 | 启动应用版本，与请求 `User-Agent` 中的值相同 |
+| `appVersion` | 必需 | Harness 包版本，不受 `DSH_USER_AGENT_VERSION` 影响 |
 | `osName` | 必需 | `macos`、`windows`，或原始 Node 平台名 |
 | `osVersion` | 可选 | 旧的 `<platform> <kernel release>`，或 Windows `major.minor.build.UBR`，与产品分析字段一致 |
 | `osVersionFull` | 可选 | Windows `major.minor.build.UBR` 或 macOS 产品版本；不可用或不受支持时省略 |

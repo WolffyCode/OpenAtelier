@@ -9,6 +9,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { deepFreeze } from '@deepseek-ai/dsh-util-values'
+import { userAgent } from './attribution.ts'
 import type {
   GenerateOptions,
   RequestMessage,
@@ -342,6 +343,7 @@ export class LlmRuntime extends TypertRemoteService {
   >()
 
   constructor(ctx: Context) {
+    userAgent()
     super(ctx, 'llm')
   }
 

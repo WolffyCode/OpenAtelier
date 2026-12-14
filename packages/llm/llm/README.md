@@ -179,7 +179,7 @@ Reasoning-effort materialization preserves the assembled request prefix. Image i
 These limits define where this service stops and other packages or future work begin. They are current package constraints, not a task backlog.
 
 - **No retry execution, caching, or rate limiting ships in this service** — provider registration stores the retry policy, but a stream remains a single provider attempt; `@deepseek-ai/dsh-llm-retry` executes the policy at durable agent-step boundaries.
-- **Only `attributionHeaders()` carries the `DSH_USER_AGENT_SUFFIX` token** — DeepSeek web search and web API plugins send their own fixed `User-Agent`, so the profile suffix does not reach those requests.
+- **Model request identity.** By default, `attributionHeaders()` sends the harness product, package version, repository URL and launch profile to each provider. Deployments can set `DSH_USER_AGENT_PRODUCT`, `DSH_USER_AGENT_VERSION`, `DSH_USER_AGENT_URL` and `DSH_USER_AGENT_SUFFIX` independently. Use only public values. DeepSeek web search and web API plugins keep their own fixed `User-Agent`.
 - **`GenerateOptions` sampling is `temperature`/`maxTokens`/`stop` only** — no `tool_choice`, `top_p`, or penalty fields; the vocabulary grows when a producer lands.
 - **Variants normally require a producer** — `prefill`, per-tool `strict`, block `cache` hints, and the `agent` message-source variant have no producer.
 - **`BlockAssembler` handles core block kinds only** — a plugin-added block type whose stream is never closed by `block-end` makes `blocks()` throw.

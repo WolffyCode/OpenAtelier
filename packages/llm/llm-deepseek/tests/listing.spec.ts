@@ -1,7 +1,7 @@
 /** `/models` decoding and the listing request lifecycle. */
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { APP_IDENTITY } from '@deepseek-ai/dsh-llm'
 import { deadline } from '@deepseek-ai/dsh-timeout'
 import { LISTING_TIMEOUT, MAX_BADGE_TEXT_LENGTH, parseModelListing, requestModelListing } from '../src/listing.ts'
@@ -208,6 +208,21 @@ describe('requestModelListing', () => {
     if (address === null || typeof address === 'string') throw new Error('no port')
     return `http://127.0.0.1:${address.port}/models`
   }
+
+  it('sends the launch identity on the model listing request', async ({ onTestFinished }) => {
+    onTestFinished(() => { vi.unstubAllEnvs() })
+    vi.stubEnv('DSH_USER_AGENT_PRODUCT', 'desktop')
+    vi.stubEnv('DSH_USER_AGENT_VERSION', '1.2.3')
+    vi.stubEnv('DSH_USER_AGENT_URL', 'https://example.org/desktop')
+    vi.stubEnv('DSH_USER_AGENT_SUFFIX', 'channel/alpha')
+    let received: string | undefined
+    const url = await listen((request, response) => {
+      received = request.headers['user-agent']
+      response.end(JSON.stringify(LISTING))
+    })
+    await requestModelListing(url, {}, AbortSignal.timeout(5_000))
+    expect(received).toBe('desktop/1.2.3 (+https://example.org/desktop) channel/alpha')
+  })
 
   it('sends attribution, accept, and the given authentication headers', async () => {
     let headers: IncomingMessage['headers'] = {}

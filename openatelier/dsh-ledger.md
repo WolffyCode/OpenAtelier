@@ -119,6 +119,21 @@
 | 0307-D6 | `packages/boot/app-boot/src/profile.ts` | 桌面组合和启动身份检查 |
 | 0307-D6 | `packages/boot/app-boot/tests/profile.spec.ts` | 桌面组合和启动身份检查 |
 | 0307-D6 | `packages/core/system-prompt/src/index.ts` | 桌面组合和启动身份检查 |
+| 0307-D3 | `packages/llm/llm/src/index.ts` | 在模型运行时挂载时验证请求身份，CLI 不引入插件根入口 |
+| 0307-D3 | `apps/cli/src/profile-boot.ts` | 启动方未指定后缀时才使用 profile |
+| 0307-D3 | `apps/cli/tests/resolved-profile-boot.spec.ts` | 检查插件加载前的模型请求后缀 |
+| 0307-D3 | `packages/llm/llm/src/attribution.ts` | 独立校验并拼接模型请求的公开身份 |
+| 0307-D3 | `packages/llm/llm/tests/attribution.spec.ts` | 验证请求头默认值、覆盖、非法值和兼容版本 |
+| 0307-D3 | `packages/llm/llm-deepseek/tests/listing.spec.ts` | 验证本地模型列表服务收到的请求头 |
+| 0307-D3 | `packages/llm/llm/README.md` | 说明请求头选项和适用范围 |
+| 0307-D3 | `packages/llm/llm/README.zh.md` | 说明请求头选项和适用范围 |
+| 0307-D3 | `packages/llm/llm/README.i18n.yaml` | 同步请求头选项翻译记录 |
+| 0307-D3 | `docs/deepseek-llm-api-wire-extensions.md` | 区分发送的请求头与内部版本 |
+| 0307-D3 | `docs/deepseek-llm-api-wire-extensions.zh.md` | 区分发送的请求头与内部版本 |
+| 0307-D3 | `docs/deepseek-llm-api-wire-extensions.i18n.yaml` | 同步协议说明翻译记录 |
+| 0307-D3 | `docs/subsystems/llm-streaming.md` | 说明部署方身份校验与优先级 |
+| 0307-D3 | `docs/subsystems/llm-streaming.zh.md` | 说明部署方身份校验与优先级 |
+| 0307-D3 | `docs/subsystems/llm-streaming.i18n.yaml` | 同步模型请求说明翻译记录 |
 
 ## 定制
 
