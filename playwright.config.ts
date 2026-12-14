@@ -6,13 +6,23 @@ const BASE_E2E_PORT = 4173;
 const E2E_PORT_SPAN = 1000;
 const HASH_MULTIPLIER = 31;
 
-// 几个 worktree 会同时跑端到端测试：按 worktree 路径算一个固定端口，互不抢占
+// Chromium 拒绝连的端口（net::ERR_UNSAFE_PORT，出处 Chromium net/base/port_util.cc 的 kRestrictedPorts）里落在上面那一段的
+const SIEVE_PORT = 4190;
+const SIP_PORT = 5060;
+const SIP_TLS_PORT = 5061;
+const CHROMIUM_UNSAFE_PORTS: ReadonlySet<number> = new Set([SIEVE_PORT, SIP_PORT, SIP_TLS_PORT]);
+
+// 几个 worktree 会同时跑端到端测试：按 worktree 路径算一个固定端口，互不抢占；算到 Chromium 不让连的就往后挪
 function portForWorktree(worktreePath: string): number {
   let hash = 0;
   for (const char of worktreePath) {
     hash = (hash * HASH_MULTIPLIER + (char.codePointAt(0) ?? 0)) % E2E_PORT_SPAN;
   }
-  return BASE_E2E_PORT + hash;
+  let port = BASE_E2E_PORT + hash;
+  while (CHROMIUM_UNSAFE_PORTS.has(port)) {
+    port += 1;
+  }
+  return port;
 }
 
 const e2ePort = process.env.OPENATELIER_E2E_PORT ?? String(portForWorktree(process.cwd()));
