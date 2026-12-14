@@ -13,11 +13,70 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0307-C1 | `.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.i18n.yaml` | 同步上游 CI 引用翻译记录 |
+| 0307-C1 | `.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `.agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.zh.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.i18n.yaml` | 同步上游 CI 引用翻译记录 |
+| 0307-C1 | `.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.zh.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `.agents/notes/implemented/process/2026-12-02-pr-ci-job-concurrency.i18n.yaml` | 同步上游 CI 引用翻译记录 |
+| 0307-C1 | `.agents/notes/implemented/process/2026-12-02-pr-ci-job-concurrency.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `.agents/notes/implemented/process/2026-12-02-pr-ci-job-concurrency.zh.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `.agents/skills/dsh-pr-description/SKILL.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `apps/desktop-publisher/README.i18n.yaml` | 同步上游 CI 引用翻译记录 |
+| 0307-C1 | `apps/desktop-publisher/README.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `apps/desktop-publisher/README.zh.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `apps/desktop/packaging/README.i18n.yaml` | 同步上游 CI 引用翻译记录 |
+| 0307-C1 | `apps/desktop/packaging/README.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `apps/desktop/packaging/README.zh.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `docs/development.i18n.yaml` | 同步上游 CI 引用翻译记录 |
+| 0307-C1 | `docs/development.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `docs/development.zh.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `docs/i18n/README.i18n.yaml` | 同步上游 CI 引用翻译记录 |
+| 0307-C1 | `docs/i18n/README.md` | 删除过期的评审说明翻译例外 |
+| 0307-C1 | `docs/i18n/README.zh.md` | 删除过期的评审说明翻译例外 |
+| 0307-C1 | `docs/testing.i18n.yaml` | 同步上游 CI 引用翻译记录 |
+| 0307-C1 | `docs/testing.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `docs/testing.zh.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `packages/computer-use/cua-macos/native/README.i18n.yaml` | 同步上游 CI 引用翻译记录 |
+| 0307-C1 | `packages/computer-use/cua-macos/native/README.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `packages/computer-use/cua-macos/native/README.zh.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `packages/ssh/ssh-helper-runtime/README.i18n.yaml` | 同步上游 CI 引用翻译记录 |
+| 0307-C1 | `packages/ssh/ssh-helper-runtime/README.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `packages/ssh/ssh-helper-runtime/README.zh.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `python/development.i18n.yaml` | 同步上游 CI 引用翻译记录 |
+| 0307-C1 | `python/development.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `python/development.zh.md` | 以文字标明上游 CI 配置已移除 |
+| 0307-C1 | `apps/desktop/tests/desktop-publish-local-preflight.spec.ts` | 保留本地发布预检，移除工作流断言 |
+| 0307-C1 | `apps/desktop/tests/desktop-rollout.spec.ts` | 保留灰度发布行为测试，移除工作流断言 |
+| 0307-C1 | `package.json` | 移除三个上游自动化测试命令 |
+| 0307-C1 | `scripts/ci-workflow.spec.ts` | 保留 Wine、Vitest、bubblewrap 和 Git 钩子的独立检查 |
+| 0307-C1 | `scripts/client-build-environment.client.spec.ts` | 移除工作流环境断言 |
+| 0307-C1 | `scripts/cua-helper/payload.spec.ts` | 移除签名工作流断言 |
+| 0307-C1 | `scripts/doc-budgets.manifest.json` | 移除 GitHub 说明的字数预算 |
+| 0307-C1 | `scripts/no-nested-ternary.baseline.json` | 移除已删代码的基线 |
+| 0307-C1 | `scripts/run-gates.spec.ts` | 核对门禁调用的脚本、Node 版本和 Wine 执行范围 |
+| 0307-C1 | `scripts/run-gates.ts` | 从两组门禁移除上游自动化测试 |
+| 0307-C1 | `scripts/translation-pairing.manifest.json` | 移除 GitHub 评审说明的翻译例外 |
 
 ## 删除
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0307-C1 | `.github/` | 上游 GitHub 自动化与仓库配置 |
+| 0307-C1 | `.gitlab-ci.yml` | 上游 GitLab 流水线 |
+| 0307-C1 | `apps/desktop-publisher/tests/workflow.spec.ts` | 上游桌面发布工作流测试 |
+| 0307-C1 | `scripts/ci-compatible-selfhosted.spec.ts` | 上游兼容性工作流测试 |
+| 0307-C1 | `scripts/desktop-archive-workflow-test.ts` | 上游打包工作流共用断言 |
+| 0307-C1 | `scripts/desktop-package-forms.spec.ts` | 上游打包表单测试 |
+| 0307-C1 | `scripts/desktop-package-source.spec.ts` | 上游打包工作流源码选择测试 |
+| 0307-C1 | `scripts/desktop-publish-workflow.spec.ts` | 上游桌面发布工作流测试 |
+| 0307-C1 | `scripts/linux-package-workflow.spec.ts` | 上游 Linux 打包工作流测试 |
+| 0307-C1 | `scripts/macos-package-workflow.spec.ts` | 上游 macOS 打包工作流测试 |
+| 0307-C1 | `scripts/preview-workflow.spec.ts` | 上游预览工作流测试 |
+| 0307-C1 | `scripts/tests/ci-master-platforms.spec.ts` | 上游主分支平台调度测试 |
+| 0307-C1 | `scripts/tests/ci-release-selfhosted.spec.ts` | 上游自托管发布工作流测试 |
+| 0307-C1 | `scripts/windows-package-workflow.spec.ts` | 上游 Windows 打包工作流测试 |
 
 ## 生成物
 

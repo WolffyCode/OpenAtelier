@@ -1,14 +1,4 @@
 {
-  ".github/issue-management/policy.test.mjs": {
-    "f779ef0ca7d42717705a2c8c77877bea3c4b0664bf6597d2d250b58c0b2d2395": 1
-  },
-  ".github/review-ownership/check-approval.test.mjs": {
-    "2305804952a13cff9d19f106bb5945502fe354f41c090e9167bbbdd8f7767c88": 1
-  },
-  ".github/review-ownership/publish-approval.mjs": {
-    "050a7343115f2fc761d9dea965a1464258ed3ded5aeb560426f52da68f8d3ca2": 1,
-    "e11c3095581b5515e68283fca9fbfee46b7100787c59ee844011520262d7480a": 1
-  },
   "apps/cli/tests/github-webhook-real.e2e.ts": {
     "3a3a0deaef172f512ed1315840bdc0126c326c2a13aa87b869aa2e3da7801e66": 1
   },
@@ -3045,12 +3035,6 @@
   "scripts/check-workspace-constraints.ts": {
     "19c82763d1eea76f8185f1f3542c66e069f3f8e244d12afdfef728969847b62f": 1,
     "51036a94ddde270c63758ed2bc5970ef07562f09cf8e408d30d85b41bb3d4863": 1
-  },
-  "scripts/ci-workflow.spec.ts": {
-    "089dcba9c2a4d057adc5fc2d0e1b64729969e516b1fabc9a3db39c06d6e3fc8e": 1,
-    "372f2f7e2a2eac9a41b6eed360011c083ff54d6e973efa1c77bf6fd609b767e3": 1,
-    "4b341f90ae029f9a4eac4e08ded815f163b52e851b8d02f3c6327c7991e24cbc": 1,
-    "7bc92b93925b303e9aa11e9c81be5eddd7a5277980f9c6acba35a97bb21ec467": 1
   },
   "scripts/clean.ts": {
     "427f223e2c45196d2e911bea59702758619af9d5ad477ae9d3dd3357279d8b90": 1

@@ -6,14 +6,14 @@
   en: 677b522817e84e2f
   zh: f8518a7033b0fd54
 /agent-note-ci-failover-runbook-hosted-pools-in-house-pool/problem:
-  en: e52f82a4d4da903e
-  zh: 9f680ef406463652
+  en: d2ecce99ee0a3bc0
+  zh: 6f415b952c270304
 /agent-note-ci-failover-runbook-hosted-pools-in-house-pool/decision:
-  en: cc8ae51e1753ea96
-  zh: a22b11ea47ac4d59
+  en: 925c9e27079694f1
+  zh: 319f807f6887cb50
 /agent-note-ci-failover-runbook-hosted-pools-in-house-pool/decision/release-rehearsals-share-the-linux-switch:
-  en: 01e74068e0a96375
-  zh: aa811861ce30cb47
+  en: 687310a150d5b465
+  zh: ba032b5c9c961891
 /agent-note-ci-failover-runbook-hosted-pools-in-house-pool/decision/what-the-in-house-pool-is:
   en: 00d8934ed30e838c
   zh: bdb5584fbaf27c7d
@@ -21,11 +21,11 @@
   en: f395af725d1deaf1
   zh: 896cedbb36c13758
 /agent-note-ci-failover-runbook-hosted-pools-in-house-pool/decision/switch-any-repository-writer-1-minute-no-merge:
-  en: cbd19c152623720d
-  zh: 8c7a842901c51d74
+  en: 4f6adbf499f32d57
+  zh: 86bf909a14a50595
 /agent-note-ci-failover-runbook-hosted-pools-in-house-pool/capacity-during-failover:
-  en: acd7524d5ead1686
-  zh: e7cfc563a67aadce
+  en: 0260e7787b8dba2c
+  zh: 01b67a977dec9dd0
 /agent-note-ci-failover-runbook-hosted-pools-in-house-pool/capacity-during-failover/switch-back:
   en: 63cf911019db8d2f
   zh: 5eb3903b0ceb30db
@@ -36,5 +36,5 @@
   en: e68b70d7caca52f1
   zh: e6f0be792105a9e6
 /agent-note-ci-failover-runbook-hosted-pools-in-house-pool/consequences:
-  en: d6de79eb73b7a6a2
-  zh: 329d8ed8e3e02f7b
+  en: c5ec7942a80809f6
+  zh: 693d7246962f28e7

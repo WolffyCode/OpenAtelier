@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type MockInstance } from 'vitest'
 import {
+  BUILD_BACKED_NODE_COMPAT_VERSION,
   cliGateOptions,
   ciWorkerEnvironment,
   collectDescendants,
@@ -271,6 +272,12 @@ describe('gate graph validation', () => {
   ] as const)('constructs and executes preflight for a valid non-empty %s graph', async (mode) => {
     const subject = withPnpmEntrypoint(() => gatesForMode(mode))
     const execute = vi.fn(async (item: Gate) => resultFor(item))
+    const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+      scripts: Record<string, string>
+    }
+    for (const gate of subject) {
+      if (gate.args[1] === 'run') expect(scripts, gate.id).toHaveProperty(gate.args[2]!)
+    }
 
     await expect(runGates(subject, subject.length, execute)).resolves.toHaveLength(subject.length)
   })
@@ -573,12 +580,18 @@ describe('gate graph validation', () => {
     },
   )
 
-  it.each(['ci-primary', 'ci-static', 'check-all'] as const)(
-    'keeps weighted approval policy tests in %s',
-    (mode) => {
-      const ids = withPnpmEntrypoint(() => gatesForMode(mode).map(subject => subject.id))
+  it('declares the supported compatibility floor for installed CLI users', () => {
+    for (const manifest of ['package.json', 'apps/cli/package.json']) {
+      const pkg = JSON.parse(readFileSync(new URL(`../${manifest}`, import.meta.url), 'utf8')) as { engines: { node: string } }
+      expect(pkg.engines.node).toBe(`^${BUILD_BACKED_NODE_COMPAT_VERSION} || >=26.13.1`)
+    }
+  })
 
-      expect(ids).toContain('approval-policy')
+  it.each(['ci-linux-primary', 'ci-windows-complete'] as const)(
+    'keeps Wine out of %s',
+    (mode) => {
+      const gates = withPnpmEntrypoint(() => gatesForMode(mode))
+      expect(gates.map(gate => gate.displayCommand).join('\n')).not.toMatch(/wine/i)
     },
   )
 
