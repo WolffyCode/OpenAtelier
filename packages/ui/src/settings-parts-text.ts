@@ -5,7 +5,6 @@ export const settingsPartMessages = defineMessages({
   'zh-CN': {
     resetDefault: '恢复默认',
     resetDefaultTo: '恢复默认：{value}',
-    resetAll: '全部恢复默认',
     copyKey: '拷贝配置项名',
     smaller: '减少',
     larger: '增加',
@@ -13,7 +12,6 @@ export const settingsPartMessages = defineMessages({
   en: {
     resetDefault: 'Restore default',
     resetDefaultTo: 'Restore default: {value}',
-    resetAll: 'Restore all defaults',
     copyKey: 'Copy setting name',
     smaller: 'Decrease',
     larger: 'Increase',

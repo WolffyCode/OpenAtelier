@@ -52,18 +52,6 @@
   color: var(--oa-fg-xmuted);
   line-height: 1.5;
 }
-.linkButton {
-  padding: 2px 6px;
-  border: none;
-  border-radius: 6px;
-  background: none;
-  color: var(--oa-link);
-  font-size: var(--oa-text-sm);
-  cursor: pointer;
-}
-.linkButton:hover {
-  background: var(--oa-wash-2);
-}
 /* 一行设置（设置稿第 3.5 节）：名字 14、说明 12 浅灰最多 46 个字宽，行高至少 54；窄了控件挪到下一行，名字不压扁 */
 .row {
   position: relative;

@@ -20,7 +20,6 @@ import { messages } from '../messages.ts';
 import {
   clampFontSize,
   defaultValueOf,
-  FONT_ITEMS,
   hasProblemAt,
   isChangedItem,
   type FontNameItem,
@@ -133,23 +132,16 @@ function FontSizeRow(props: {
   );
 }
 
-/**
- * 「外观 › 字体」（设置稿第 4.2.1 节）：界面、内容、代码三节；「界面」右边有改过的才出「全部恢复默认」，五项一起恢复。
- */
+/** 「外观 › 字体」（设置稿第 4.2.1 节）：界面、内容、代码三节；改过的每一项自己恢复默认。 */
 export function FontsView(props: ViewProps<FontsHandle>): ReactNode {
   const { model } = props;
-  const { values, problems, failure } = useModelState(model);
+  const { problems, failure } = useModelState(model);
   const text = useText(messages);
-  const changed = FONT_ITEMS.filter(
-    (item) => isChangedItem(values, item) || hasProblemAt(problems, item),
-  );
-  const resetAll =
-    changed.length === 0 ? undefined : () => void model.dispatch('resetItems', { items: changed });
   return (
     <SettingsPane copyText={useCopyConfigKey(model)}>
       <ConfigProblems problems={problems} />
       <SaveFailureNotice failure={failure} />
-      <SettingsSection title={text.fontsUi} onResetAll={resetAll}>
+      <SettingsSection title={text.fontsUi}>
         <FontNameRow model={model} item={UI_FONT} />
         <FontSizeRow model={model} item={UI_SIZE} />
       </SettingsSection>

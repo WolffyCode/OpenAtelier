@@ -159,7 +159,7 @@ function ChangedRow(props: {
         {JUMP}
       </button>
       <SettingsPane copyText={props.copyText}>
-        <SettingsSection title={SECTION} onResetAll={isChanged ? props.onReset : undefined}>
+        <SettingsSection title={SECTION}>
           <SettingsRow
             title={LANGUAGE}
             description={VERSION_DETAIL}
@@ -375,14 +375,11 @@ describe('画设置用的零件（需求 0048）', () => {
     expect(titleBox.height).toBeLessThanOrEqual(lineHeight * 2 + 1);
   });
 
-  test('改过（需求 0287）：左边一道蓝线、「恢复默认」提示写默认值、小节出「全部恢复默认」；没改过都没有', async () => {
+  test('改过（需求 0287）：左边一道蓝线、「恢复默认」提示写默认值；没改过都没有；小节不出「全部恢复默认」（0304）', async () => {
     const onReset = vi.fn<() => void>();
     render(<ChangedRow onReset={onReset} />);
     expect(languageRow()?.getAttribute('data-changed')).toBe('false');
     await expect.element(page.getByRole('button', { name: '恢复默认' })).not.toBeInTheDocument();
-    await expect
-      .element(page.getByRole('button', { name: '全部恢复默认' }))
-      .not.toBeInTheDocument();
 
     await userEvent.click(page.getByRole('button', { name: JUMP }));
     expect(languageRow()?.getAttribute('data-changed')).toBe('true');
@@ -392,8 +389,10 @@ describe('画设置用的零件（需求 0048）', () => {
     const reset = page.getByRole('button', { name: '恢复默认', exact: true });
     await expect.element(reset).toHaveAttribute('title', `恢复默认：${DEFAULT_TEXT}`);
     await userEvent.click(reset);
-    await userEvent.click(page.getByRole('button', { name: '全部恢复默认' }));
-    expect(onReset).toHaveBeenCalledTimes(2);
+    expect(onReset).toHaveBeenCalledTimes(1);
+    await expect
+      .element(page.getByRole('button', { name: '全部恢复默认' }))
+      .not.toBeInTheDocument();
   });
 
   test('配置项名（需求 0287、0304）：平时不写出来，悬停一行也不出「{ }」，只在右键菜单里拷', async () => {

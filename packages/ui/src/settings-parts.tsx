@@ -211,19 +211,16 @@ export function useSettingsReveal(
 }
 
 /**
- * 一小节（设置稿第 3.5 节）：小节标题（12 号粗 600 浅灰，可以不给），下面一组行；`onResetAll` 给了（这一节有改过的）标题右边出
- * 「全部恢复默认」，`aside` 放在它前面；`note` 是这一组底下的一句说明。
+ * 一小节（设置稿第 3.5 节）：小节标题（12 号粗 600 浅灰，可以不给），下面一组行；`aside` 放在标题右边；`note` 是这一组底下的一句说明。
  */
 export function SettingsSection(props: {
   /** 不给就不画标题那一行（比如页的第一层下面子页那几行）。 */
   readonly title?: string | undefined;
   readonly aside?: ReactNode;
-  readonly onResetAll?: (() => void) | undefined;
   readonly note?: ReactNode;
   readonly children: ReactNode;
 }): ReactNode {
   const titleId = useId();
-  const text = useText(settingsPartMessages);
   return (
     <section
       className={styles.section}
@@ -233,11 +230,6 @@ export function SettingsSection(props: {
         <header className={styles.sectionHead}>
           <h3 id={titleId}>{props.title}</h3>
           {props.aside}
-          {props.onResetAll === undefined ? null : (
-            <button type={PLAIN_BUTTON} className={styles.linkButton} onClick={props.onResetAll}>
-              {text.resetAll}
-            </button>
-          )}
         </header>
       )}
       <div className={styles.sectionRows}>{props.children}</div>

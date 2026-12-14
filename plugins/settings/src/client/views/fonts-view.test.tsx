@@ -89,22 +89,21 @@ describe('「外观 › 字体」（需求 0287）', () => {
     ]);
   });
 
-  test('改过的能单独恢复默认，提示写默认值；「界面」右边的全部恢复默认一次五项', async () => {
+  test('改过的单独恢复默认，提示写默认值；没有「全部恢复默认」（0304 维护者试用时定）', async () => {
     const { config } = await showFonts();
-    const resetAll = page.getByRole('button', { name: '全部恢复默认' });
-    await expect.element(resetAll).not.toBeInTheDocument();
     expect(buttonIn('内容字号', '恢复默认')).toBeNull();
     act(() => config.write('appearance', { contentFontSize: 18, codeFont: 'Menlo' }));
     await expect.poll(() => rowOf('内容字号').dataset['changed']).toBe('true');
     expect(rowOf('界面字号').dataset['changed']).toBe('false');
+    await expect
+      .element(page.getByRole('button', { name: '全部恢复默认' }))
+      .not.toBeInTheDocument();
     expect(buttonIn('内容字号', '恢复默认')?.title).toBe('恢复默认：14 px');
     await userEvent.click(buttonIn('内容字号', '恢复默认') ?? document.body);
     await expect.element(page.getByRole('textbox', { name: '内容字号' })).toHaveValue('14');
-    await userEvent.click(resetAll);
     await expect
       .element(page.getByRole('button', { name: /^代码字体/ }))
-      .toMatchTextContent(/默认$/);
-    await expect.element(resetAll).not.toBeInTheDocument();
+      .toMatchTextContent(/Menlo$/);
   });
 
   test('配置项名：右键一行「拷贝配置项名」拷进剪贴板（0304 删了悬停出的「{ }」）', async () => {
