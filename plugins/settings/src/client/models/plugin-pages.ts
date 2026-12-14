@@ -110,12 +110,13 @@ export interface InstalledPage {
   /** 「看全部 n 个」筛哪一种：有有问题的筛「有问题」，不然筛「有新版本」。 */
   readonly attentionFilter: 'problems' | 'updates';
   readonly statusCounts: StatusCounts;
+  /** 有卡的组；一张卡都没有的组不画（0304 维护者定）。 */
   readonly groups: readonly InstalledGroup[];
   /** 筛出几个、共几个（装着的）。 */
   readonly shown: number;
   readonly total: number;
-  /** 除了系统插件一个都没有（需求 0269：系统插件一直装着）：写「还没有装插件」，系统组照样列出来。 */
-  readonly isEmpty: boolean;
+  /** 搜了、筛了以后一组都不剩：写「没有符合的插件」。 */
+  readonly isNoneMatched: boolean;
 }
 
 /** 插件市场这一页。 */
@@ -127,7 +128,7 @@ export interface MarketPage {
   readonly isPersonalNote: boolean;
   /** 从没拉到过总清单：整块写「还没拉到过总更新清单」。 */
   readonly isIndexMissing: boolean;
-  /** 拉到过清单、筛完一个都没有：写「没有符合的插件」。 */
+  /** 筛完一个都没有：写「没有符合的插件」（拉没拉到过清单都一样）。 */
   readonly isNoneMatched: boolean;
   readonly shown: number;
   readonly total: number;
@@ -278,16 +279,21 @@ export function installedPageOf(
     (plugin) =>
       matchesCommon(plugin, filters, displayOf) && INSTALLED_STATUS_TESTS[filters.status](plugin),
   );
-  const groups = KIND_ORDER.map((kind) => {
-    const all = candidates.filter((plugin) => plugin.kind === kind);
+  const groups = KIND_ORDER.flatMap((kind) => {
     const inGroup = shownPlugins.filter((plugin) => plugin.kind === kind);
+    if (inGroup.length === 0) {
+      return [];
+    }
+    const all = candidates.filter((plugin) => plugin.kind === kind);
     const sorted = sortedGroup(inGroup, { kind, sort: filters.sort, displayOf });
-    return {
-      kind,
-      cards: listedCardsOf(sorted, list, shown),
-      installedCount: all.filter(isInstalled).length,
-      totalCount: kind === 'system' ? all.length : null,
-    };
+    return [
+      {
+        kind,
+        cards: listedCardsOf(sorted, list, shown),
+        installedCount: all.filter(isInstalled).length,
+        totalCount: kind === 'system' ? all.length : null,
+      },
+    ];
   });
   const attention = isFiltered(filters) ? [] : attentionOf(candidates);
   const installed = candidates.filter(isInstalled);
@@ -304,17 +310,20 @@ export function installedPageOf(
     groups,
     shown: shownPlugins.filter(isInstalled).length,
     total,
-    // 系统插件一直装着（设置自己就是）：只有它们时还是「还没有装插件」（需求 0269）
-    isEmpty: candidates.every((plugin) => plugin.kind === 'system'),
+    isNoneMatched: groups.length === 0,
   };
 }
 
-// 市场里有的：总清单里的，加上卸载过的个人插件（「以前装过」的卡）
+// 市场里有的：总清单里的、本机装着的（0304 维护者定：已装的也要看得到），加上卸载过的个人插件（「以前装过」的卡）。
+// host 给的列表按插件 id 一个一条，装着的和总清单的条目是同一条，所以不会重复
 function belongsToMarket(plugin: MarketPlugin): boolean {
-  return plugin.latest !== null || plugin.uninstalled !== undefined;
+  return plugin.latest !== null || isInstalled(plugin) || plugin.uninstalled !== undefined;
 }
 
-/** 插件市场这一页：按筛选列，以前装过的个人插件排在后面。 */
+/**
+ * 插件市场这一页：按筛选列。总清单里的照清单顺序在前，装着、清单里没有的（个人插件、没拉到过清单时的全部）按名字接着，以前
+ * 装过的个人插件排最后。
+ */
 export function marketPageOf(
   list: PluginList,
   filters: PluginFilters<MarketStatusFilter>,
@@ -327,17 +336,18 @@ export function marketPageOf(
       matchesCommon(plugin, filters, displayOf) && MARKET_STATUS_TESTS[filters.status](plugin),
   );
   const inIndex = shownPlugins.filter((plugin) => plugin.latest !== null);
-  const formerlyPersonal = shownPlugins.filter((plugin) => plugin.latest === null);
-  const isIndexMissing = list.index.fetchedAt === null;
+  const notInIndex = shownPlugins.filter((plugin) => plugin.latest === null);
+  const installedOnly = notInIndex.filter(isInstalled).toSorted(compareNames(displayOf));
+  const formerlyPersonal = notInIndex.filter((plugin) => !isInstalled(plugin));
   return {
-    cards: listedCardsOf([...inIndex, ...formerlyPersonal], list, {
+    cards: listedCardsOf([...inIndex, ...installedOnly, ...formerlyPersonal], list, {
       cardOf: marketCardOf,
       disablingId,
     }),
     updatesCount: countOf(candidates, MARKET_STATUS_TESTS.updates),
     isPersonalNote: filters.kind === 'personal',
-    isIndexMissing,
-    isNoneMatched: shownPlugins.length === 0 && !isIndexMissing,
+    isIndexMissing: list.index.fetchedAt === null,
+    isNoneMatched: shownPlugins.length === 0,
     shown: shownPlugins.length,
     total: candidates.length,
   };

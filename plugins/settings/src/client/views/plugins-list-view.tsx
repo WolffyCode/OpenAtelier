@@ -526,16 +526,9 @@ function InstalledPageView(props: {
         <CountLine shown={page.shown} total={page.total} info={text.texts.infoInstalled} />
       </ChipRow>
       <AttentionRow page={page} filters={filters} model={model} />
-      {page.isEmpty ? <p className={styles.empty}>{text.texts.noInstalled}</p> : null}
+      {page.isNoneMatched ? <p className={styles.empty}>{text.texts.noneMatched}</p> : null}
       <InstalledGroups groups={page.groups} model={model} />
       <div className={styles.footLinks}>
-        <button
-          type={PLAIN_BUTTON}
-          className={styles.link}
-          onClick={() => void model.dispatch('openImport', {})}
-        >
-          {text.texts.importLocal}
-        </button>
         <span className={styles.spacer} />
         <button
           type={PLAIN_BUTTON}

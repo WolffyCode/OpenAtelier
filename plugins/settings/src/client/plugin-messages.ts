@@ -64,7 +64,6 @@ export const pluginMessages = defineMessages({
       '界面框架在这个窗口里跑（画布、侧边栏、设置）；协议和引擎在主机的后台跑，没有自己的界面。系统插件不能停用、不能卸载',
     'groupInfo:official': 'OpenAtelier 写的界面和功能，建在系统插件上。能停用、能卸载',
     'groupInfo:personal': '别人写的：补充、替代官方插件，或者自带前端和后台。这一版只能从本地导入',
-    noInstalled: '还没有装插件',
     noneMatched: '没有符合的插件',
     indexMissing: '还没拉到过总更新清单：点「检查更新」拉一次',
     personalNote:
@@ -359,7 +358,6 @@ export const pluginMessages = defineMessages({
       'UI and features written by OpenAtelier, built on the system plugins. Can be disabled and uninstalled',
     'groupInfo:personal':
       'Written by others: add to or replace official plugins, or bring their own UI and background part. Import them from a local package for now',
-    noInstalled: 'No plugins installed yet',
     noneMatched: 'No matching plugins',
     indexMissing: 'The update index has never been fetched: click “Check for updates”',
     personalNote:

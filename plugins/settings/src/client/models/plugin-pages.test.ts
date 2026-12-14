@@ -153,32 +153,35 @@ describe('已安装（需求 0257，设置定稿第 4.4.3 节）', () => {
     expect(cards.find((card) => card.id === CARD.id)?.disable).toBeNull();
   });
 
-  test('一个插件都没有：三组都空，共 0 个，写「还没有装插件」', () => {
-    const page = installedPageOf(testPluginList(), DEFAULT_INSTALLED_FILTERS, OPTIONS);
-    expect(page.isEmpty).toBe(true);
-    expect(page.total).toBe(0);
-    expect(page.groups.every((group) => group.cards.length === 0)).toBe(true);
-  });
-
-  test('只装着系统插件（设置自己就是，需求 0269）：还是写「还没有装插件」，系统组照实写装了几个', () => {
-    const list = testPluginList({ plugins: [SERVICE] });
-    const page = installedPageOf(list, DEFAULT_INSTALLED_FILTERS, OPTIONS);
-    expect(page.isEmpty).toBe(true);
-    expect(page.groups.find((group) => group.kind === 'system')).toMatchObject({
-      installedCount: 1,
-      totalCount: 1,
-    });
-    const withCard = installedPageOf(
-      testPluginList({ plugins: [SERVICE, CARD] }),
+  test('一张卡都没有的组不画（0304）：只装着系统插件时只有系统那一组，照实写装了几个', () => {
+    const page = installedPageOf(
+      testPluginList({ plugins: [SERVICE] }),
       DEFAULT_INSTALLED_FILTERS,
       OPTIONS,
     );
-    expect(withCard.isEmpty).toBe(false);
+    expect(page.groups.map((group) => group.kind)).toEqual(['system']);
+    expect(page.groups[0]).toMatchObject({ installedCount: 1, totalCount: 1 });
+    expect(page.isNoneMatched).toBe(false);
+  });
+
+  test('筛完一组都不剩：写「没有符合的插件」；筛掉的组也不画', () => {
+    const personal = installedPageOf(
+      LIST,
+      { ...DEFAULT_INSTALLED_FILTERS, kind: 'personal' },
+      OPTIONS,
+    );
+    expect(personal.groups.map((group) => group.kind)).toEqual(['personal']);
+    const none = installedPageOf(
+      LIST,
+      { ...DEFAULT_INSTALLED_FILTERS, query: '没有这个' },
+      OPTIONS,
+    );
+    expect(none).toMatchObject({ groups: [], isNoneMatched: true });
   });
 });
 
 describe('插件市场（需求 0257，设置定稿第 4.4.5 节）', () => {
-  test('总清单里的加上以前装过的个人插件，个人插件排在后面；装过的官方插件看得出以前装过', () => {
+  test('总清单里的、装着的（0304）、以前装过的个人插件：清单里的在前，装着、清单里没有的接着，以前装过的最后；装过的官方插件看得出以前装过', () => {
     const page = marketPageOf(LIST, DEFAULT_MARKET_FILTERS, OPTIONS);
     expect(idsOf(page.cards)).toEqual([
       SERVICE.id,
@@ -187,8 +190,12 @@ describe('插件市场（需求 0257，设置定稿第 4.4.5 节）', () => {
       NOTES.id,
       FORMER_OFFICIAL.id,
       BROKEN.id,
+      GREETER.id,
       FORMER.id,
     ]);
+    expect(page.cards.find((card) => card.id === GREETER.id)).toMatchObject({
+      action: { kind: 'installed' },
+    });
     const former = page.cards.find((card) => card.id === FORMER_OFFICIAL.id);
     expect(former).toMatchObject({ status: 'formerly-installed', action: { kind: 'install' } });
     expect(page.cards.at(-1)).toMatchObject({ action: { kind: 'import' } });
@@ -203,18 +210,26 @@ describe('插件市场（需求 0257，设置定稿第 4.4.5 节）', () => {
     expect(idsOf(notInstalled.cards)).toEqual([MISSING_SYSTEM.id, FORMER_OFFICIAL.id, FORMER.id]);
     const updates = marketPageOf(LIST, { ...DEFAULT_MARKET_FILTERS, status: 'updates' }, OPTIONS);
     expect(idsOf(updates.cards)).toEqual([CARD.id]);
-    expect(updates).toMatchObject({ shown: 1, total: 7 });
+    expect(updates).toMatchObject({ shown: 1, total: 8 });
+    const installed = marketPageOf(
+      LIST,
+      { ...DEFAULT_MARKET_FILTERS, status: 'installed' },
+      OPTIONS,
+    );
+    expect(idsOf(installed.cards)).toEqual([SERVICE.id, CARD.id, NOTES.id, BROKEN.id, GREETER.id]);
     const personal = marketPageOf(LIST, { ...DEFAULT_MARKET_FILTERS, kind: 'personal' }, OPTIONS);
     expect(personal.isPersonalNote).toBe(true);
-    expect(idsOf(personal.cards)).toEqual([FORMER.id]);
+    expect(idsOf(personal.cards)).toEqual([GREETER.id, FORMER.id]);
   });
 
-  test('从没拉到过总清单：写「还没拉到过」，不再写「没有符合的」；拉到过、筛完没有才写', () => {
-    const list = testPluginList({ index: { fetchedAt: null, sequence: null, isChecking: false } });
-    expect(marketPageOf(list, DEFAULT_MARKET_FILTERS, OPTIONS)).toMatchObject({
-      isIndexMissing: true,
-      isNoneMatched: false,
-    });
+  test('从没拉到过总清单（0304）：写「还没拉到过」，下面照样列着本机装着的；筛完一个都没有就写「没有符合的」，拉没拉到过都一样', () => {
+    const never = { fetchedAt: null, sequence: null, isChecking: false };
+    const list = testPluginList({ plugins: [SERVICE, GREETER], index: never });
+    const page = marketPageOf(list, DEFAULT_MARKET_FILTERS, OPTIONS);
+    expect(page).toMatchObject({ isIndexMissing: true, isNoneMatched: false, shown: 2 });
+    expect(idsOf(page.cards)).toEqual([SERVICE.id, GREETER.id]);
+    const filtered = marketPageOf(list, { ...DEFAULT_MARKET_FILTERS, status: 'updates' }, OPTIONS);
+    expect(filtered).toMatchObject({ isIndexMissing: true, isNoneMatched: true });
     const none = marketPageOf(LIST, { ...DEFAULT_MARKET_FILTERS, query: '没有这个' }, OPTIONS);
     expect(none.isNoneMatched).toBe(true);
   });
