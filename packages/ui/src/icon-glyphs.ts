@@ -271,5 +271,10 @@ export const GLYPHS: Readonly<Record<string, GlyphLayers>> = {
     outline:
       'M3.5 9.5A2.5 2.5 0 0 1 6 7h2.2a2.8 2.8 0 1 1 5.6 0h1.7A2.5 2.5 0 0 1 18 9.5v1.7a2.8 2.8 0 1 1 0 5.6v1.7a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5Z',
   },
+  // 0304：设置左栏的「字体」（原来跟「外观」共用调色盘）；一张卡上一个「A」
+  type: {
+    outline: DEFAULT_GLYPH.outline,
+    detail: 'M8.5 16.5L12 7.5L15.5 16.5M9.8 13.2H14.2',
+  },
   square: DEFAULT_GLYPH,
 };

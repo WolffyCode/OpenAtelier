@@ -75,7 +75,7 @@ const APPEARANCE_SECTION = 'openatelier.settings/appearance-section';
 const GENERAL_ICON = 'sliders';
 const APPEARANCE_ICON = 'palette';
 const SHORTCUTS_ICON = 'keyboard';
-const FONTS_ICON = 'palette';
+const FONTS_ICON = 'type';
 
 /** 「快捷键」页签：只有一层（需求 0292），改键要知道键盘按哪个系统认；搜索列全部命令和键。 */
 function shortcutsTabOf(
