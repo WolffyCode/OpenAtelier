@@ -56,7 +56,7 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve }
 }
 
-async function harness(options: { systemDocuments?: boolean } = {}) {
+async function harness(options: { systemDocuments?: boolean; productDirectory?: string } = {}) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-workspace-controller-')))
   tempDirs.push(root)
   const ctx = new Context()
@@ -77,7 +77,10 @@ async function harness(options: { systemDocuments?: boolean } = {}) {
     resources: { register: vi.fn(() => dispose) },
   } as never)
   new RemoteAccessService(ctx)
-  const controller = new WorkspaceController(ctx, options.systemDocuments === true ? {} : { documentsDirectory: root })
+  const controller = new WorkspaceController(ctx, {
+    ...options.systemDocuments === true ? {} : { documentsDirectory: root },
+    ...options.productDirectory === undefined ? {} : { productDirectory: options.productDirectory },
+  })
   return { controller, ctx, root, storageDomain }
 }
 
@@ -641,6 +644,20 @@ describe('first-use Remote', () => {
     expect(ctx.sessions.list()).toEqual([])
     expect(await controller.initializeDefault(signal)).toEqual(result)
   })
+
+  it('creates the first Workspace under the configured product folder', async () => {
+    const productDirectory = '应用 Alpha'
+    const { controller, root } = await harness({ productDirectory })
+    const result = await controller.initializeDefault(new AbortController().signal)
+    expect(result!.workspace.path).toBe(join(root, productDirectory, DEFAULT_WORKSPACE_DIRECTORY))
+    expect(existsSync(result!.workspace.path)).toBe(true)
+  })
+
+  it.each(['', ' ', '.', '..', '.. ', '../outside', '..\\outside', '/root', 'a/b', 'a\\b', 'C:relative', 'a\0b'])(
+    'rejects an invalid product folder %j at configuration time', (productDirectory) => {
+      expect(() => WorkspaceController.Config({ productDirectory })).toThrow()
+    },
+  )
 
   it('skips ineligible first use and propagates preparation failures', async () => {
     const { controller, ctx, root } = await harness()

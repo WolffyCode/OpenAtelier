@@ -8,6 +8,14 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0307-D1 | `packages/api/workspace-controller/src/index.ts` | 校验产品目录名，默认 deepseek-harness |
+| 0307-D1 | `packages/api/workspace-controller/src/default-directory.ts` | 按产品目录名拼出首个工作区路径 |
+| 0307-D1 | `packages/api/workspace-controller/src/default-workspace.ts` | 说明默认工作区的父目录 |
+| 0307-D1 | `packages/api/workspace-controller/tests/default-directory.host.spec.ts` | 核对各平台文稿目录解析 |
+| 0307-D1 | `packages/api/workspace-controller/tests/workspace-controller.host.spec.ts` | 核对默认目录、自定义目录和非法路径 |
+| 0307-D1 | `packages/api/workspace-controller/README.md` | 说明产品目录选项 |
+| 0307-D1 | `packages/api/workspace-controller/README.zh.md` | 说明产品目录选项 |
+| 0307-D1 | `packages/api/workspace-controller/README.i18n.yaml` | 同步产品目录说明的翻译记录 |
 
 ## 定制
 
@@ -130,6 +138,8 @@
 | 0307-P1 | `docs/config-catalog.md` | 私有身份包的 ESM 源入口 |
 | 0307-P1 | `docs/config-catalog.zh.md` | 私有身份包的 ESM 源入口 |
 | 0307-S1 | `pnpm-lock.yaml` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-D1 | `docs/config-catalog.md` | workspace-controller 的 productDirectory 配置 |
+| 0307-D1 | `docs/config-catalog.zh.md` | workspace-controller 的 productDirectory 配置 |
 
 ## 暂缓（没改）
 

@@ -39,12 +39,14 @@ export { DirectoryPickerController } from './directory-picker.ts'
 export interface Config {
   /** Override the system Documents directory with a fully qualified path. */
   documentsDirectory?: string
+  /** Single folder name under Documents for the first-use Workspace. */
+  productDirectory?: string
   /** Maximum duration of the operating system's Documents lookup. */
   documentsLookupTimeoutMs?: number
 }
 
 /** Directory policy after schema defaults have been applied. */
-type ResolvedConfig = Config & { documentsLookupTimeoutMs: number }
+type ResolvedConfig = Config & { productDirectory: string; documentsLookupTimeoutMs: number }
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -59,6 +61,7 @@ export class WorkspaceController extends TypertRemoteService {
 
   static Config: z<Config, ResolvedConfig> = z.object({
     documentsDirectory: z.string(),
+    productDirectory: z.string().pattern(/^(?![.\s]+$)[^/\\:\0]+$/u).default('deepseek-harness'),
     documentsLookupTimeoutMs: z.natural().min(1).default(10_000),
   })
 
@@ -107,7 +110,7 @@ export class WorkspaceController extends TypertRemoteService {
     const workspace = await this.ctx.workspaceRegistry.initializeDefault(async () => {
       const timeout = AbortSignal.timeout(this.config.documentsLookupTimeoutMs)
       return await defaultWorkspaceDirectory(
-        this.config.documentsDirectory, AbortSignal.any([signal, timeout]),
+        this.config, AbortSignal.any([signal, timeout]),
       )
     })
     return workspace === undefined ? undefined : { workspace: workspaceView(workspace) }

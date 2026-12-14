@@ -29,20 +29,20 @@ export function validateDocumentsDirectory(directory: string, platform: NodeJS.P
 
 /**
  * Resolve the first-use directory on the Host without creating files.
- * @param documentsDirectory - explicit deployment override for the system Documents directory.
+ * @param config - optional Documents override and validated product folder name.
  * @param signal - caller lifetime and lookup deadline.
  * @param internals - platform facts and native command runner.
  * @returns the absolute candidate path.
  */
 export async function defaultWorkspaceDirectory(
-  documentsDirectory: string | undefined,
+  config: { documentsDirectory?: string; productDirectory: string },
   signal: AbortSignal,
   internals: DocumentsDirectoryInternals = {},
 ): Promise<string> {
   const platform = internals.platform ?? process.platform
   const paths = platform === 'win32' ? win32 : posix
   signal.throwIfAborted()
-  let directory = documentsDirectory
+  let directory = config.documentsDirectory
   if (directory === undefined) {
     const run = internals.run ?? runNativeCommand
     let stdout: string
@@ -74,5 +74,5 @@ export async function defaultWorkspaceDirectory(
   }
   directory = validateDocumentsDirectory(directory, platform)
   signal.throwIfAborted()
-  return paths.join(directory, 'deepseek-harness', DEFAULT_WORKSPACE_DIRECTORY)
+  return paths.join(directory, config.productDirectory, DEFAULT_WORKSPACE_DIRECTORY)
 }
