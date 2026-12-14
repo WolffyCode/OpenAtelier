@@ -54,16 +54,8 @@ function StartupAndLanguage(props: { readonly model: GeneralHandle }): ReactNode
     { value: 'last-canvas', label: text.startupLastCanvas },
     { value: 'first-canvas', label: text.startupFirstCanvas },
   ];
-  const changed = Object.values(GENERAL_ROWS).filter((item) => isChangedGeneralItem(state, item));
   return (
-    <SettingsSection
-      title={text.startupAndLanguage}
-      onResetAll={
-        changed.length === 0
-          ? undefined
-          : () => void model.dispatch('resetItems', { items: changed })
-      }
-    >
+    <SettingsSection title={text.startupAndLanguage}>
       <SettingsRow
         title={text.language}
         description={text.languageDescription}
