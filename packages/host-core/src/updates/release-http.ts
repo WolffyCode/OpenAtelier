@@ -18,6 +18,14 @@ export function releaseAssetUrl(baseUrl: string, tag: string, fileName: string):
   return `${baseUrl}/${RELEASE_REPOSITORY}/releases/download/${tag}/${fileName}`;
 }
 
+/**
+ * 插件和软件从哪来，写给人看（需求 0300）：「界面插件」市场最下面「插件从哪来：github.com/WolffyCode/OpenAtelier」。去掉协议，
+ * 留站点和仓库；测试换成本机的假服务时写的是那个地址。
+ */
+export function releaseSourceOf(baseUrl: string): string {
+  return `${new URL(baseUrl).host}/${RELEASE_REPOSITORY}`;
+}
+
 /** 服务器回了不对的状态码：带上状态码，让读的一方分得清「连不上」和「连上了但回的不对」。 */
 export class ReleaseStatusError extends Error {
   readonly status: number;

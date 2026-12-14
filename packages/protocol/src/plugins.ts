@@ -327,6 +327,8 @@ export const pluginListSchema = z.object({
     pluginApi: z.object({ host: pluginApiRangeSchema, page: pluginApiRangeSchema }),
   }),
   index: indexStatusSchema,
+  /** 插件从哪来，写给人看（需求 0300）：「界面插件」市场最下面一行，如 `github.com/WolffyCode/OpenAtelier`。一次启动里不变。 */
+  source: z.string(),
   plugins: z.array(marketPluginSchema),
   /** 现在要显示的提示（需求 0254 出入第 1 条：跟着列表推，只有「界面插件」页签订）。 */
   notices: z.array(pluginNoticeSchema),

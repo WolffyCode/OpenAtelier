@@ -32,6 +32,8 @@ interface HostIdentity {
   readonly hostVersion: string;
   /** 数据目录（需求 0288）：设置的「主机 › 概览」照它显示；在访达里显示哪个由 Mac 主进程定，不按它。 */
   readonly dataDirectory: string;
+  /** 这台电脑叫什么（需求 0300）：设置写「MacBook Pro 本机」；只给界面显示，不写日志。 */
+  readonly hostName: string;
 }
 
 /** 这台 host 上的插件：`welcome` 里给客户端的那一段（需求 0107）。 */

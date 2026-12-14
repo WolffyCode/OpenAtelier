@@ -48,6 +48,7 @@ import { SecretStore } from './secrets/secret-store.ts';
 import { HostStateService } from './state/host-state.ts';
 import { provideStateService } from './state/state-service.ts';
 import { provideHostService } from './remote/host-service.ts';
+import { readComputerName } from './computer-name.ts';
 import { RemoteHub } from './remote/remote-hub.ts';
 import { SYSTEM_TIMERS, type HostTimers } from './timers.ts';
 import { provideAppUpdateService } from './updates/app-update-remote.ts';
@@ -425,7 +426,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
   await mkdir(home, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   const root = new Context();
   const logs = await exportLogsToFile(root, join(home, LOGS_DIRECTORY_NAME));
-  const hostId = await loadHostId(home);
+  const [hostId, hostName] = await Promise.all([loadHostId(home), readComputerName()]);
   const hostEpoch = newHostEpoch();
   const credentials = await issueWindowCredential(options.testCredentialFile);
   if (options.windowCredential !== undefined) {
@@ -457,7 +458,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
   const logger = root.logger('host');
   const server = new HostServer({
     hub,
-    identity: { hostId, hostEpoch, hostVersion: appVersion, dataDirectory: home },
+    identity: { hostId, hostEpoch, hostVersion: appVersion, dataDirectory: home, hostName },
     plugins: pluginReportOf(plugins, options.isSafeMode),
     credentials,
     timers,

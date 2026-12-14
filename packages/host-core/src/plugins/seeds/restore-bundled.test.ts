@@ -172,6 +172,7 @@ function listOver(opened: SeededApp): PluginListSource {
   return new PluginListSource({
     hostId: hostIdSchema.parse('host-1'),
     app: { version: '1.0.0-beta', pluginApi: PLUGIN_API_LEVELS },
+    source: 'github.com/WolffyCode/OpenAtelier',
     store: opened.store,
     catalog: new PluginCatalog({
       feed: undefined,

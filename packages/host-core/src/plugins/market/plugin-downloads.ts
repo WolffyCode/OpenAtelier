@@ -7,6 +7,7 @@ import {
   downloadTo,
   HOST_PLATFORM,
   releaseAssetUrl,
+  releaseSourceOf,
   type ReleaseRequest,
 } from '../../updates/release-http.ts';
 import type { PluginStore } from '../store/plugin-store.ts';
@@ -52,6 +53,11 @@ export class PluginDownloads {
   constructor(options: PluginDownloadsOptions) {
     this.#options = options;
     this.#directory = join(options.store.paths.staging, DOWNLOADS_DIRECTORY);
+  }
+
+  /** 插件包从哪下，写给人看（插件列表的 `source`，需求 0300）。 */
+  source(): string {
+    return releaseSourceOf(this.#options.baseUrl);
   }
 
   /**

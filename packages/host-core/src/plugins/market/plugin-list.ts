@@ -332,6 +332,8 @@ function currentLoadProblemsOf(
 interface PluginListParts {
   readonly hostId: HostId;
   readonly app: PluginList['app'];
+  /** 插件从哪来，写给人看（需求 0300）。 */
+  readonly source: string;
   readonly store: Pick<PluginStore, 'read' | 'manifestOf' | 'ensureStaging' | 'paths'>;
   readonly catalog: PluginCatalog;
   readonly runtime: {
@@ -398,6 +400,7 @@ export class PluginListSource {
       hostId: parts.hostId,
       app: parts.app,
       index: parts.catalog.indexStatus(),
+      source: parts.source,
       plugins,
       notices: parts.notices.current([
         ...derivedNoticesOf(state, parts.catalog),

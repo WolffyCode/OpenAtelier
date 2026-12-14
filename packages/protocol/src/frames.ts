@@ -154,6 +154,8 @@ const welcomeFrameSchema = z.object({
   hostVersion: z.string(),
   /** 这台 host 的数据目录（需求 0288）：给人看的，设置的「主机 › 概览」显示它。 */
   dataDirectory: z.string(),
+  /** 这台电脑叫什么（需求 0300）：Mac 上是用户给电脑起的名字；设置左栏、目录条写它。只给界面显示。 */
+  hostName: z.string(),
   role: z.enum(['window', 'shell']),
   services: serviceStatusesSchema,
   plugins: z.array(registryEntrySchema),

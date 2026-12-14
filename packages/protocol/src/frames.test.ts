@@ -64,6 +64,7 @@ const welcome = {
   hostEpoch: 'run-1',
   hostVersion: '0.0.0',
   dataDirectory: '/tmp/openatelier-test-home',
+  hostName: 'Test Mac',
   role: 'window',
   services: {
     agents: { state: 'starting' },

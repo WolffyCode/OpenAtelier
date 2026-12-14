@@ -69,6 +69,7 @@ export function testPluginList(overrides: Partial<PluginList> = {}): PluginList 
       pluginApi: { host: { level: 2, minLevel: 2 }, page: { level: 3, minLevel: 3 } },
     },
     index: { fetchedAt: '2026-12-11T08:00:00.000Z', sequence: 1, isChecking: false },
+    source: 'github.com/WolffyCode/OpenAtelier',
     plugins: [],
     notices: [],
     ...overrides,

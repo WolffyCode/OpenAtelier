@@ -239,6 +239,7 @@ function createFakeHost(): FakeHost {
         hostEpoch,
         hostVersion: '0.0.0-test',
         dataDirectory: '/tmp/openatelier-test-home',
+        hostName: 'Test Mac',
         role: 'shell',
         services,
         plugins: [],

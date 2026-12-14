@@ -123,6 +123,8 @@ export interface HostOverview {
   readonly isSafeMode: boolean;
   /** 数据目录，给人看的。 */
   readonly dataDirectory: string;
+  /** 这台电脑叫什么（需求 0300）：Mac 上是用户给电脑起的名字。只给界面显示，不写进日志、诊断信息、拷贝出去的文字。 */
+  readonly name: string;
   /** 两侧的插件接口级别。 */
   readonly pluginApi: NonNullable<HostConnectionInfo['pluginApi']>;
 }

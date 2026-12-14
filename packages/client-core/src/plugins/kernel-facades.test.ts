@@ -268,6 +268,7 @@ function connectionOf(state: HostConnectionState): HostConnectionInfo {
     hostEpoch: null,
     hostVersion: null,
     dataDirectory: null,
+    hostName: null,
     services: {},
     plugins: null,
     pluginApi: null,
@@ -316,13 +317,14 @@ describe('主机门面 openatelier.shell/hosts（需求 0270）', () => {
     expect(facade.canRevealDataDirectory(TEST_HOST_ID)).toBe(false);
   });
 
-  test('概览（需求 0288）：握手时报的版本、安全模式、数据目录、接口级别；没握手过是 undefined', () => {
+  test('概览（需求 0288、0300）：握手时报的版本、安全模式、数据目录、机器名、接口级别；没握手过是 undefined', () => {
     const pluginApi = { host: { level: 1, minLevel: 1 }, page: { level: 2, minLevel: 1 } };
     const shaken: HostConnectionInfo = {
       ...connectionOf('offline'),
       hostVersion: '1.0.0-beta',
       safeMode: false,
       dataDirectory: '/tmp/openatelier-test-home',
+      hostName: 'MacBook Pro',
       pluginApi,
     };
     const facade = hostsFacadeOf(() => singleHost(shaken), undefined);
@@ -330,6 +332,7 @@ describe('主机门面 openatelier.shell/hosts（需求 0270）', () => {
       version: '1.0.0-beta',
       isSafeMode: false,
       dataDirectory: '/tmp/openatelier-test-home',
+      name: 'MacBook Pro',
       pluginApi,
     });
     const notYet = hostsFacadeOf(() => singleHost(connectionOf('connecting')), undefined);

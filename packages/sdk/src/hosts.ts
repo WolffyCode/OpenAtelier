@@ -52,6 +52,8 @@ export interface HostConnectionInfo {
   readonly hostVersion: string | null;
   /** host 的数据目录（需求 0288，`welcome` 里报的）；还没连上过为 `null`。断线保留。 */
   readonly dataDirectory: string | null;
+  /** 这台电脑叫什么（需求 0300，`welcome` 里报的）；还没连上过为 `null`。断线保留。只给界面显示。 */
+  readonly hostName: string | null;
   /** 各服务的状态：`welcome` 里一份，之后跟着 `openatelier.shell/host` 的 `status` 话题变。 */
   readonly services: Readonly<Record<string, ServiceStatus>>;
   /** 这台 host 的注册表：握手后跟着 registry 话题变；还没握手过为 null，空表为 []。断线保留。 */
