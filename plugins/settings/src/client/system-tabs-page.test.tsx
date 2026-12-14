@@ -16,15 +16,14 @@ import { isFlashing, openSettings, rowText, shortcutKeys } from './system-tabs-t
 const PAGE_API = PLUGIN_API_LEVELS.page;
 const HOST_API = PLUGIN_API_LEVELS.host;
 // 左栏：三组的组名和各自的页（需求 0270）；「外观」前面那个空的是收起展开子页「字体」的「›」（需求 0287）
+// 组件组没有页，不画；「外观」没写 hasSubpagesInNav，子页「字体」不在左栏、没有「›」（需求 0301）
 const SETTINGS_TREE = [
   '系统',
   '通用',
-  '',
   '外观',
   '快捷键',
   '关于',
-  '组件',
-  '主机',
+  '主机 · Test Mac',
   '概览',
   '界面插件',
 ];
@@ -57,12 +56,12 @@ function dotToneOf(title: string): string | null {
 }
 
 describe('系统的设置页签（需求 0048）', () => {
-  test('左栏三组：系统「通用」「外观」「快捷键」「关于」，组件空着，主机「概览」「界面插件」；「关于」写着版本、接口级别和许可证（需求 0288 从「通用」挪过来）', async () => {
+  test('左栏：系统「通用」「外观」「快捷键」「关于」，组件组空着不画，主机「概览」「界面插件」；「关于」写着版本、接口级别和许可证（需求 0288 从「通用」挪过来）', async () => {
     await openSettings({ appVersion: '1.2.0-release' });
     const nav = page.getByRole('navigation', { name: '设置的目录' });
     const tabs = nav.getByRole('button').elements();
     expect(tabs.map((tab) => tab.textContent)).toEqual(SETTINGS_TREE);
-    await expect.element(nav.getByText('还没有组件的设置', { exact: false })).toBeVisible();
+    expect(nav.getByRole('region', { name: '组件' }).elements()).toHaveLength(0);
     expect(card('通用').getByText('版本', { exact: true }).elements()).toHaveLength(0);
     await userEvent.click(tabButton('关于'));
     await expect.element(card('关于').getByText('版本', { exact: true })).toBeVisible();
@@ -377,8 +376,9 @@ describe('补上设置稿里漏做的（需求 0300）', () => {
   });
 
   test('组件组空着时总览页上「去「主机 › 界面插件」看装了什么」是个按钮，点了开到「界面插件」', async () => {
-    await openSettings();
-    await userEvent.click(page.getByRole('button', { name: '组件', exact: true }));
+    const { settings } = await openSettings();
+    // 组件组空着时左栏不画它（需求 0301）：只有正看着的组件页被撤掉、退回这一组的总览页时才到这里
+    act(() => settings.page.openOverview('components'));
     await userEvent.click(page.getByRole('button', { name: '去「主机 › 界面插件」看装了什么' }));
     await expect.element(card('界面插件')).toBeVisible();
   });

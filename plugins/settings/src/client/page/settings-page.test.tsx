@@ -9,6 +9,7 @@ import {
   breadcrumb,
   currentCrumb,
   FORM_ROW,
+  NAV_ENTRIES,
   NOTE_FIELD,
   renderWithSettings,
   searchBox,
@@ -23,6 +24,38 @@ const tree = page.getByRole('navigation', { name: '设置的目录' });
 const SCROLLED_PX = 40;
 // 用户把「打开设置」改成的键
 const CHANGED_TOGGLE_KEY = 'Meta+Shift+,';
+// 同一行上的东西，竖着的中线最多差这么多
+const SAME_ROW_SLACK_PX = 4;
+// 左栏收成一列图标的窗口（小于 760 × 560）
+const NARROW_WINDOW = { width: 740, height: 540 } as const;
+// 系统组的四页：通用、层级、收着子页、列出子页
+const NARROW_SYSTEM_BUTTONS = 4;
+
+/** 左栏画出来的几组的名字。 */
+function groupNames(): (string | null)[] {
+  return tree
+    .getByRole('region')
+    .elements()
+    .map((group) => group.getAttribute('aria-label'));
+}
+
+/** 左栏这一组里还看得见几个按钮（藏起来的不在读屏树里）。 */
+function buttonsIn(group: string): number {
+  return tree.getByRole('region', { name: group }).getByRole('button').elements().length;
+}
+
+function requireElement(element: Element | null): Element {
+  if (element === null) {
+    throw new Error('要找的元素没画出来');
+  }
+  return element;
+}
+
+// 一个元素竖着的中线
+function middleOf(element: Element): number {
+  const box = element.getBoundingClientRect();
+  return box.top + box.height / 2;
+}
 
 async function openSettings() {
   const rendered = await renderWithSettings();
@@ -205,27 +238,47 @@ describe('一次一层、目录条（需求 0270）', () => {
 });
 
 describe('左栏（需求 0270）', () => {
-  test('三组；组件组空着写一行；主机组写机器名和「本机」、带状态点，agent 插件标「以后」；点组名进总览页（需求 0300）', async () => {
-    await openSettings();
-    await expect.element(tree.getByText('还没有组件的设置', { exact: false })).toBeVisible();
+  test('一页都没有的组整组不画；主机组名写「主机 · 机器名」、状态点在同一行，悬停写连接怎样；没有「以后」的占位；点组名进总览页（需求 0301）', async () => {
+    const { settings } = await openSettings();
+    // 测试的几页只在系统组：组件、主机两组连组名都不画
+    expect(groupNames()).toEqual(['系统']);
+    NAV_ENTRIES.forEach((entry) => settings.registry.register(entry));
+    await expect.poll(groupNames).toEqual(['系统', '主机']);
     // 测试页面连着的假 host 握手报的机器名
-    const hostLine = tree.getByTitle('「Test Mac」已连接');
-    await expect.element(hostLine).toHaveTextContent('Test Mac本机');
-    expect(hostLine.element().querySelector('[data-state]')?.getAttribute('data-state')).toBe(
-      'online',
-    );
-    await expect.element(tree.getByText('以后')).toBeVisible();
-    await userEvent.click(tree.getByRole('button', { name: '主机', exact: true }));
+    const hostTitle = tree.getByRole('button', { name: '主机 · Test Mac', exact: true });
+    await expect.element(hostTitle).toHaveAttribute('title', '「Test Mac」已连接');
+    const dot = requireElement(hostTitle.element().querySelector('[data-state]'));
+    const name = requireElement(hostTitle.element().firstElementChild);
+    expect(dot.getAttribute('data-state')).toBe('online');
+    expect(Math.abs(middleOf(dot) - middleOf(name))).toBeLessThan(SAME_ROW_SLACK_PX);
+    expect(tree.element().textContent).not.toContain('以后');
+    expect(tree.element().textContent).not.toContain('agent 插件');
+    await userEvent.click(hostTitle);
     expect(crumbTexts()).toEqual(['主机 · Test Mac']);
     // 总览页头上是这台主机：名字、在哪跑、状态
     await expect.element(settingsRegion.getByText('这台设备上，跟客户端一起起停')).toBeVisible();
     await expect.element(settingsRegion.getByText('已连接', { exact: true })).toBeVisible();
   });
 
-  test('「回到画布」旁写打开设置现在的键，用户改了键跟着变（需求 0300，一审 M1）', async () => {
+  test('窗口小于 760 × 560：左栏收成一列图标，组名、列出来的子页藏起来（需求 0301）', async () => {
+    const { settings } = await openSettings();
+    NAV_ENTRIES.forEach((entry) => settings.registry.register(entry));
+    await settings.page.open('openatelier.settings/listed-sub');
+    await expect.element(settingsNavItem('列出的子页')).toBeVisible();
+    await page.viewport(NARROW_WINDOW.width, NARROW_WINDOW.height);
+    // 数每组还剩几个按钮：系统组只剩四页（组名、「›」、列出来的子页都藏了），主机组只剩一页
+    await expect.poll(() => buttonsIn('系统')).toBe(NARROW_SYSTEM_BUTTONS);
+    expect(buttonsIn('主机')).toBe(1);
+  });
+
+  test('「回到画布」、搜索框的键不画在行里，写在悬停提示里；用户改了键跟着变（需求 0301）', async () => {
     const { testPage } = await openSettings();
-    const back = page.getByRole('button', { name: /^回到画布/ });
-    await expect.element(back).toHaveTextContent('回到画布⌘,');
+    const back = page.getByRole('button', { name: '回到画布', exact: true });
+    await expect.element(back).toHaveTextContent('回到画布');
+    await expect.element(back).toHaveAttribute('title', '回到画布 ⌘,');
+    await expect.element(searchBox).toHaveAttribute('title', '搜索设置 ⌘F');
+    // 左栏（回到画布、搜索框、树）里没有键帽
+    expect(tree.element().parentElement?.querySelector('kbd')).toBeNull();
     act(() => {
       testPage.config.write('keybindings', {
         overrides: { mac: { 'shell:openSettings': [CHANGED_TOGGLE_KEY] } },
@@ -233,7 +286,24 @@ describe('左栏（需求 0270）', () => {
     });
     await expect
       .element(back)
-      .toHaveTextContent(`回到画布${formatShortcut(CHANGED_TOGGLE_KEY, 'mac')}`);
+      .toHaveAttribute('title', `回到画布 ${formatShortcut(CHANGED_TOGGLE_KEY, 'mac')}`);
+  });
+
+  test('页没写 hasSubpagesInNav：子页不进左栏、没有「›」，从第一层那一行点进去，左栏亮这一页；写了的子页列在左栏、亮子页（需求 0301）', async () => {
+    const { settings } = await openSettings();
+    NAV_ENTRIES.forEach((entry) => settings.registry.register(entry));
+    await expect.element(settingsNavItem('收着子页')).toBeVisible();
+    expect(settingsNavItem('收着的子页').elements()).toHaveLength(0);
+    expect(tree.getByRole('button', { name: '展开「收着子页」' }).elements()).toHaveLength(0);
+    await userEvent.click(settingsNavItem('收着子页'));
+    await userEvent.click(settingsLayer('收着子页').getByRole('button', { name: /^收着的子页/ }));
+    await expect.element(settingsLayer('收着的子页')).toBeVisible();
+    expect(crumbTexts()).toEqual(['系统', '收着子页', '收着的子页']);
+    await expect.element(settingsNavItem('收着子页')).toHaveAttribute('aria-current', 'page');
+
+    await settings.page.open('openatelier.settings/listed-sub');
+    await expect.element(settingsNavItem('列出的子页')).toHaveAttribute('aria-current', 'page');
+    await expect.element(settingsNavItem('列出子页')).toHaveAttribute('data-ancestor', 'true');
   });
 
   test('登记、撤掉一页跟着变；正看着的被撤掉回到总览页、说一句；一节的视图出错只那一节提示', async () => {

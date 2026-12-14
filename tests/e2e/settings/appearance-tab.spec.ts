@@ -174,6 +174,9 @@ test('搜「内容字号」：右边写着现在的值；回车跳到「外观 �
   await expect(results).toContainText('外观 › 字体');
   await expect(results).toContainText('14px');
   await page.keyboard.press('Enter');
-  await expect(settings.navItem('字体')).toHaveAttribute('aria-current', 'page');
+  // 「字体」不在左栏，亮离它最近的「外观」（需求 0301）
+  await expect.poll(() => settings.crumbTexts()).toEqual(['系统', '外观', '字体']);
+  await expect(settings.navItem('字体')).toHaveCount(0);
+  await expect(settings.navItem('外观')).toHaveAttribute('aria-current', 'page');
   await expect(settings.layer('字体').getByRole('textbox', { name: '内容字号' })).toBeInViewport();
 });

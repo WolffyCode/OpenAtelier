@@ -39,6 +39,8 @@ export const settingsContributionSchema = z.object({
   icon: z.string().min(1).optional(),
   /** 只有新开一页能写；不写按组：系统、组件跟设备，主机跟主机。子页、节跟着父页走。 */
   follows: z.enum(SETTINGS_FOLLOWS).optional(),
+  /** 只有新开一页能写：这一页的子页也列在设置左栏里（需求 0301）；不写只列这一页，子页从这一页的第一层点进去。 */
+  hasSubpagesInNav: z.boolean().optional(),
   /** 这一页（这一节）的根组件，自己登记的组件 id。 */
   content: z.string().min(1),
   /** 能被搜到的项，静态写在清单里：搜索时不叫醒插件。 */
@@ -73,6 +75,11 @@ function followsProblem(tab: SettingsContribution): string | undefined {
   }
   const isSystemOnHost = tab.place.group === 'system' && tab.follows === 'host';
   return isSystemOnHost ? '系统组的页都跟设备走，不能写 follows: host' : undefined;
+}
+
+function hasSubpagesInNavProblem(tab: SettingsContribution): string | undefined {
+  const isOnPageOnly = tab.hasSubpagesInNav === undefined || tab.place.kind === 'page';
+  return isOnPageOnly ? undefined : 'hasSubpagesInNav 只有新开一页能写：子页、节不往左栏里放东西';
 }
 
 // 挂到自己名下的：子页的父页、节所在的页要是同一份清单里写了的；树最多三级，子页只挂在页下面
@@ -135,13 +142,14 @@ function tabProblems(
     isOwnName(contributor.id, tab.id) ? undefined : `${tab.id} 不在 ${contributor.id} 名下`,
     isOwnName(contributor.id, tab.content) ? undefined : `内容 ${tab.content} 不是自己的组件`,
     followsProblem(tab),
+    hasSubpagesInNavProblem(tab),
     placeProblem(contributor, tab, context),
   ];
   return problems.filter((problem) => problem !== undefined);
 }
 
 /**
- * 谁能挂在哪（需求 0270）：id、内容在自己名下；`follows` 只有页写；第三方插件只能在「组件」「主机」组开页、只能挂在自己的页下面；
+ * 谁能挂在哪（需求 0270）：id、内容在自己名下；`follows`、`hasSubpagesInNav` 只有页写；第三方插件只能在「组件」「主机」组开页、只能挂在自己的页下面；
  * 系统插件还能开「系统」组的页、挂到别人开放的页（`isOpenPage` 说哪些开放）。打包、装的时候和设置注册时各核一次，都用这一份。
  */
 export function settingsContributionProblems(

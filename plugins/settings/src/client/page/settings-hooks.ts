@@ -72,11 +72,3 @@ export function useExpansion(pageId: string): boolean | undefined {
   const subscribe = useCallback((listener: () => void) => ui.subscribeExpansion(listener), [ui]);
   return useSyncExternalStore(subscribe, () => ui.expansionOf(pageId));
 }
-
-/** 正看着的是哪一项（左栏亮它）：子页的层在就是子页，不然是页；总览页时是 `null`。 */
-export function currentEntryOf(state: SettingsPageState): string | null {
-  if (state.where.kind === 'overview') {
-    return null;
-  }
-  return state.layers[1]?.entryId ?? state.where.pageId;
-}

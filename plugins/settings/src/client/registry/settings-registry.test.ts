@@ -55,6 +55,32 @@ describe('设置的登记表（需求 0270）', () => {
     expect(registry.followsOf('tester.notes/host')).toBe('host');
   });
 
+  test('子页列不列在左栏由页定（需求 0301）：清单、设置自己的页写了 hasSubpagesInNav 才算；子页写了不算', () => {
+    const { registry, source } = setUp();
+    source.set([
+      plugin('tester.notes', 'personal', [
+        contribution(
+          'tester.notes/page',
+          { kind: 'page', group: 'components' },
+          { hasSubpagesInNav: true },
+        ),
+        contribution('tester.notes/plain', { kind: 'page', group: 'components' }),
+      ]),
+    ]);
+    registry.register(ownPage('openatelier.settings/own', { hasSubpagesInNav: true }));
+    registry.register({
+      id: 'openatelier.settings/own-sub',
+      place: { kind: 'subpage', parent: 'openatelier.settings/own' },
+      title: '子页',
+      hasSubpagesInNav: true,
+    });
+    expect(registry.get('tester.notes/page')?.hasSubpagesInNav).toBe(true);
+    expect(registry.get('tester.notes/plain')?.hasSubpagesInNav).toBe(false);
+    expect(registry.get('openatelier.settings/own')?.hasSubpagesInNav).toBe(true);
+    expect(registry.get('openatelier.settings/own-sub')?.hasSubpagesInNav).toBe(false);
+    expect(registry.get(GENERAL)?.hasSubpagesInNav).toBe(false);
+  });
+
   test('注册时再核一次：第三方往系统组插一节、在系统组开页被拒，记一条错误（同一条只记一次）', () => {
     const { registry, source, errors } = setUp();
     const tabs = [

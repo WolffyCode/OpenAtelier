@@ -135,6 +135,7 @@ pnpm install
       "id": "acme.notes/settings",
       "place": { "kind": "page", "group": "components" },
       "follows": "device",
+      "hasSubpagesInNav": true,
       "title": { "zh-CN": "笔记", "en": "Notes" },
       "icon": "file",
       "content": "acme.notes/settings",
@@ -152,6 +153,7 @@ pnpm install
 
 - **三种位置**（`place`）：`page` 在一组里新开一页（`system`、`components`、`host` 三组）；`subpage` 在一页下面挂子页（树最多三级：组 › 页 › 子页）；`section` 往一页或子页的第一层插一节。同一个位置里按 `order` 排，小的在前；没写的在写了的后面，按 `id` 排。
 - **`follows`**：这一页跟谁走，`device` 或 `host`，只有 `page` 能写；不写按组，系统、组件跟设备，主机跟主机。系统组的页不能写 `host`。
+- **`hasSubpagesInNav`**：只有 `page` 能写（需求 0301）。写 `true`，这一页的子页也列在设置左栏里，能收起展开；不写左栏只列这一页，子页从这一页第一层那一行点进去，进去时左栏亮这一页、目录条写到子页。设置自己的页都不写（「外观 › 字体」不在左栏）。一页都没有的组，左栏连组名都不画。
 - **`content`**：自己登记的组件 id。主机组的页，内容的 `params` 是 `{ hostId }`（本机 host 的 id），别的是 `{}`。
 - **按内容长高，`size.height` 不能用**：一页的第一层（页自己的内容、插进来的节、子页那几行）竖着排、各按内容长高，整层一起滚。这时交给视图的 `size.height` 是 0，视图别拿它排版，按内容自己的高排；`size.width` 照常是这一层的宽。往下开的层只有一份内容，照外框画（`size` 是这一层的大小），内容长了它自己滚。组件宿主经 `ContentSituation.fit`（`frame` 照外框画、`content` 按内容长高）把这件事交给视图，视图用 `@openatelier/ui` 的 `useContentFit()` 读；`SettingsPane` 自己认，按内容长高时不撑满、不自己滚。
 - **`search`**：能被搜到的项，静态写在清单里。点搜索结果开到这一页，内容的 `reveal` 收到的 `hints` 是 `{ search: <项的 id> }`。

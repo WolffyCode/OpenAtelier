@@ -3,7 +3,6 @@ import {
   Icon,
   IconButton,
   joinClassNames,
-  KeyCap,
   subtleScrollbar,
   useDisplayText,
   useShellShortcutLabel,
@@ -12,10 +11,10 @@ import {
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import type { SettingsEntry } from '../registry/settings-definitions.ts';
 import type { SettingsPageState } from '../registry/settings-page.ts';
+import type { SettingsRegistry } from '../registry/settings-registry.ts';
 import { messages } from './messages.ts';
 import { SETTINGS_COMMANDS } from './settings-commands.ts';
 import {
-  currentEntryOf,
   useExpansion,
   useLocalHost,
   useRegistryRevision,
@@ -53,6 +52,26 @@ export const GROUPS: readonly {
   { group: 'host', title: 'groupHost', icon: HOST_ICON },
 ];
 
+/** 悬停提示：名字后面跟现在的键（设置稿第 3.2 节，0301 起键不画在行里）；没绑键只写名字。 */
+function useShortcutTip(name: string, key: string | undefined): string {
+  const text = useText(messages);
+  return key === undefined ? name : formatMessage(text.withShortcut, { name, key });
+}
+
+/**
+ * 左栏亮哪一项：子页列在左栏里（它的页写了 `hasSubpagesInNav`）就亮子页，不然亮页——子页不在左栏时亮离它最近的那一项
+ * （设置稿第 3.2 节）；总览页时是 `null`。
+ */
+function highlightedEntryOf(state: SettingsPageState, registry: SettingsRegistry): string | null {
+  if (state.where.kind === 'overview') {
+    return null;
+  }
+  const subpageId = state.layers[1]?.entryId;
+  const isSubpageInNav =
+    subpageId !== undefined && registry.get(state.where.pageId)?.hasSubpagesInNav === true;
+  return isSubpageInNav ? subpageId : state.where.pageId;
+}
+
 function SearchBox(props: {
   readonly search: SettingsSearch;
   readonly inputRef: RefObject<HTMLInputElement | null>;
@@ -61,6 +80,7 @@ function SearchBox(props: {
   const { search, inputRef } = props;
   const text = useText(messages);
   const shortcutLabel = useShellShortcutLabel(SETTINGS_COMMANDS.searchSettings);
+  const tip = useShortcutTip(text.searchSettings, shortcutLabel);
   const clear = (): void => {
     search.setQuery('');
     inputRef.current?.focus();
@@ -73,6 +93,7 @@ function SearchBox(props: {
         type={TEXT_INPUT}
         aria-label={text.searchSettings}
         placeholder={text.searchSettings}
+        title={tip}
         spellCheck={false}
         value={search.query}
         onChange={(event) => search.setQuery(event.target.value)}
@@ -87,7 +108,6 @@ function SearchBox(props: {
           onClick={clear}
         />
       )}
-      {search.query === '' && shortcutLabel !== undefined ? <KeyCap>{shortcutLabel}</KeyCap> : null}
     </label>
   );
 }
@@ -136,7 +156,7 @@ function NavItem(props: {
   const { page, registry, facades } = useSettingsRuntime();
   const display = useDisplayText();
   const text = useText(messages);
-  const current = currentEntryOf(state);
+  const current = highlightedEntryOf(state, registry);
   const isAncestor =
     state.where.kind === 'page' && state.where.pageId === entry.id && current !== entry.id;
   const isProvided = !registry.isOwn(entry);
@@ -168,7 +188,10 @@ function NavItem(props: {
   );
 }
 
-/** 一页和它的子页；当前页的上级自动展开，手动收起展开的记住。 */
+/**
+ * 一页和它的子页：页写了 `hasSubpagesInNav` 才把子页列在左栏里（需求 0301），不写的子页从这一页的第一层点进去。列着的：当前页的上级
+ * 自动展开，手动收起展开的记住。
+ */
 function PageBranch(props: {
   readonly entry: SettingsEntry;
   readonly state: SettingsPageState;
@@ -179,7 +202,7 @@ function PageBranch(props: {
   const display = useDisplayText();
   const text = useText(messages);
   const manual = useExpansion(entry.id);
-  const subpages = registry.subpages(entry.id);
+  const subpages = entry.hasSubpagesInNav ? registry.subpages(entry.id) : [];
   const isOnThisPage = state.where.kind === 'page' && state.where.pageId === entry.id;
   const isExpanded = manual ?? isOnThisPage;
   const expander =
@@ -222,26 +245,42 @@ const HOST_STATE_TIPS = {
 } as const;
 
 /**
- * 主机那组下面一行：只有本机时是不能点的「MacBook Pro 本机」，带状态点（需求 0300，设置稿第 3.2 节）；还没连上过、不知道机器名
- * 时只写「本机」。悬停写连接怎样。
+ * 组名：点了进这一组的总览页。主机那组写「主机 · 机器名」带状态点（需求 0301，跟目录条第一节同一句），悬停写连接怎样；还没连上过、
+ * 不知道机器名时写「主机 · 本机」。
  */
-function LocalHostLine(): ReactNode {
+function GroupTitle(props: {
+  readonly group: (typeof GROUPS)[number];
+  readonly isCurrent: boolean;
+  readonly onClick: () => void;
+}): ReactNode {
+  const { group, isCurrent, onClick } = props;
   const text = useText(messages);
-  const { name, state } = useLocalHost();
-  const tip = formatMessage(text[HOST_STATE_TIPS[state ?? 'connecting']], {
-    host: name ?? text.localHost,
-  });
+  const host = useLocalHost();
+  const isHost = group.group === 'host';
+  const hostName = host.name ?? text.localHost;
+  const tip = isHost
+    ? formatMessage(text[HOST_STATE_TIPS[host.state ?? 'connecting']], { host: hostName })
+    : undefined;
   return (
-    <p className={styles.hostLine} title={tip}>
-      <Icon name={HOST_ICON} size={ITEM_ICON_SIZE} />
-      <span className={styles.hostName}>{name ?? text.localHost}</span>
-      {name === null ? null : <span className={styles.hostTag}>{text.localHost}</span>}
-      <HostDot state={state} />
-    </p>
+    <button
+      type={PLAIN_BUTTON}
+      className={styles.groupTitle}
+      aria-current={isCurrent ? 'page' : undefined}
+      title={tip}
+      onClick={onClick}
+    >
+      <span className={styles.groupName}>
+        {isHost ? formatMessage(text.hostCrumb, { host: hostName }) : text[group.title]}
+      </span>
+      {isHost ? <HostDot state={host.state} /> : null}
+    </button>
   );
 }
 
-/** 一组：组名（点了进总览页）、主机那组的主机一行、这一组的页。 */
+/**
+ * 一组：组名（点了进总览页）、这一组的页。一页都没有的组整组不画（需求 0301：组件组空着时连组名都不出）；还没做的东西不在这里
+ * 占位置，做出来再列。
+ */
 function GroupBlock(props: {
   readonly group: (typeof GROUPS)[number];
   readonly state: SettingsPageState;
@@ -252,32 +291,22 @@ function GroupBlock(props: {
   const text = useText(messages);
   const pages = registry.pages(group.group);
   const isCurrent = state.where.kind === 'overview' && state.where.group === group.group;
+  if (pages.length === 0) {
+    return null;
+  }
   return (
     <section className={styles.navGroup} aria-label={text[group.title]}>
-      <button
-        type={PLAIN_BUTTON}
-        className={styles.groupTitle}
-        aria-current={isCurrent && !search.isSearching ? 'page' : undefined}
+      <GroupTitle
+        group={group}
+        isCurrent={isCurrent && !search.isSearching}
         onClick={() => {
           search.setQuery('');
           page.openOverview(group.group);
         }}
-      >
-        {text[group.title]}
-      </button>
-      {group.group === 'host' ? <LocalHostLine /> : null}
+      />
       {pages.map((entry) => (
         <PageBranch key={entry.id} entry={entry} state={state} search={search} />
       ))}
-      {group.group === 'components' && pages.length === 0 ? (
-        <p className={styles.emptyGroup}>{text.noComponentSettings}</p>
-      ) : null}
-      {group.group === 'host' ? (
-        <p className={styles.laterItem} aria-disabled>
-          <span className={styles.navTitle}>{text.agentPlugins}</span>
-          <span className={styles.laterTag}>{text.later}</span>
-        </p>
-      ) : null}
     </section>
   );
 }
@@ -292,15 +321,19 @@ export function SettingsNav(props: {
   const { state, search } = props;
   const { page } = useSettingsRuntime();
   const text = useText(messages);
-  // 设置稿第 3.2 节：「← 回到画布 ⌘,」，用户改了「打开设置」的键跟着变
-  const toggleKey = useShellShortcutLabel(TOGGLE_SETTINGS_COMMAND);
+  // 键写在悬停提示里，用户改了「打开设置」的键跟着变（需求 0301）
+  const backTip = useShortcutTip(text.backToCanvas, useShellShortcutLabel(TOGGLE_SETTINGS_COMMAND));
   useRegistryRevision();
   return (
     <div className={styles.nav}>
-      <button type={PLAIN_BUTTON} className={styles.backToCanvas} onClick={() => page.close()}>
+      <button
+        type={PLAIN_BUTTON}
+        className={styles.backToCanvas}
+        title={backTip}
+        onClick={() => page.close()}
+      >
         <Icon name={BACK_ICON} size={ITEM_ICON_SIZE} />
         <span className={styles.navTitle}>{text.backToCanvas}</span>
-        {toggleKey === undefined ? null : <KeyCap>{toggleKey}</KeyCap>}
       </button>
       <SearchBox search={search} inputRef={props.inputRef} onKeyDown={props.onSearchKeyDown} />
       <nav className={joinClassNames(styles.tree, subtleScrollbar)} aria-label={text.settingsTree}>

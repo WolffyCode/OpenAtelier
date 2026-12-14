@@ -72,9 +72,10 @@ export class SettingsUnderTest {
     return this.tree.getByRole('region', { name, exact: true });
   }
 
-  /** 左栏的组名，点了进这一组的总览页。 */
+  /** 左栏的组名，点了进这一组的总览页；主机那组写「主机 · 机器名」（需求 0301，机器名每台不一样）。 */
   groupButton(name: SettingsGroupName): Locator {
-    return this.group(name).getByRole('button', { name, exact: true });
+    const title = name === '主机' ? /^主机 · \S/u : name;
+    return this.group(name).getByRole('button', { name: title, exact: true });
   }
 
   /** 左栏的一页或子页，按名字找（名字后面可能跟着角标，按名字那一截认）。 */

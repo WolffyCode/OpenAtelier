@@ -254,6 +254,46 @@ export const BOARD_ENTRIES: readonly OwnSettingsEntry[] = [
   },
 ];
 
+/**
+ * 测左栏的几页（需求 0301）：「收着子页」没写 `hasSubpagesInNav`，子页只从它的第一层点进去；「列出子页」写了，子页也在左栏里；
+ * 「主机的一页」让主机那组有页（一页都没有的组不画）。
+ */
+export const NAV_ENTRIES: readonly OwnSettingsEntry[] = [
+  {
+    id: 'openatelier.settings/folded',
+    place: { kind: 'page', group: 'system' },
+    order: 40,
+    title: '收着子页',
+    content: form.id,
+  },
+  {
+    id: 'openatelier.settings/folded-sub',
+    place: { kind: 'subpage', parent: 'openatelier.settings/folded' },
+    title: '收着的子页',
+    content: form.id,
+  },
+  {
+    id: 'openatelier.settings/listed',
+    place: { kind: 'page', group: 'system' },
+    order: 50,
+    title: '列出子页',
+    hasSubpagesInNav: true,
+    content: form.id,
+  },
+  {
+    id: 'openatelier.settings/listed-sub',
+    place: { kind: 'subpage', parent: 'openatelier.settings/listed' },
+    title: '列出的子页',
+    content: form.id,
+  },
+  {
+    id: 'openatelier.settings/host-page',
+    place: { kind: 'page', group: 'host' },
+    title: '主机的一页',
+    content: form.id,
+  },
+];
+
 // 跟壳子的测试窗口一样大（一屏 32 列 × 30 像素、16 行 × 40 像素，四周各半个缝）：设置面板的位置、卡的宽度都照它量
 const TEST_WINDOW = { width: 972, height: 652 } as const;
 

@@ -80,6 +80,29 @@ describe('谁能挂在哪（需求 0270，设置注册时那一层）', () => {
     ]);
   });
 
+  test('hasSubpagesInNav 只有页能写：子页、节写了拒（需求 0301）', () => {
+    const page = tab({
+      id: 'tester.notes/page',
+      place: { kind: 'page', group: 'components' },
+      hasSubpagesInNav: true,
+    });
+    const subpage = tab({
+      id: 'tester.notes/sub',
+      place: { kind: 'subpage', parent: page.id },
+      hasSubpagesInNav: true,
+    });
+    const section = tab({
+      id: 'tester.notes/section',
+      place: { kind: 'section', page: page.id },
+      hasSubpagesInNav: false,
+    });
+    const message = 'hasSubpagesInNav 只有新开一页能写：子页、节不往左栏里放东西';
+    expect(settingsContributionProblems(thirdParty, [page, subpage, section], isOpenPage)).toEqual([
+      { tabId: subpage.id, message },
+      { tabId: section.id, message },
+    ]);
+  });
+
   test('往一节里挂：拒', () => {
     const page = tab({ id: 'tester.notes/page', place: { kind: 'page', group: 'components' } });
     const section = tab({ id: 'tester.notes/section', place: { kind: 'section', page: page.id } });

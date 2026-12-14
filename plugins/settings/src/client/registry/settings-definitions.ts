@@ -70,6 +70,8 @@ export interface OwnSettingsEntry {
   readonly order?: number | undefined;
   readonly title: DisplayText;
   readonly icon?: string | undefined;
+  /** 只有页能写：子页也列在左栏里（需求 0301）；不写只列这一页。 */
+  readonly hasSubpagesInNav?: boolean | undefined;
   readonly content?: string | undefined;
   /** 能被搜到的东西，每次搜索现取。 */
   readonly search?: (() => readonly SettingsSearchItem[]) | undefined;
@@ -90,6 +92,8 @@ export interface SettingsEntry {
   readonly icon: string | undefined;
   /** 清单里写的跟谁走（只有页写）；没写按组。 */
   readonly follows: 'device' | 'host' | undefined;
+  /** 这一页的子页列不列在左栏里（需求 0301）；子页、节都是 `false`。 */
+  readonly hasSubpagesInNav: boolean;
   readonly content: string | undefined;
   readonly search: () => readonly SettingsSearchItem[];
   readonly badge: SettingsBadgeSource | undefined;

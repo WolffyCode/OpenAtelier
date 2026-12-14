@@ -25,6 +25,7 @@
         "id": "alice.test-settings-page/notes",
         "place": { "kind": "page", "group": "components" },
         "follows": "device",
+        "hasSubpagesInNav": true,
         "title": { "zh-CN": "夹具笔记", "en": "Fixture notes" },
         "icon": "file",
         "content": "alice.test-settings-page/notes",

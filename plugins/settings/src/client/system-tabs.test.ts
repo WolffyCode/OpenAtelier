@@ -21,7 +21,7 @@ describe('设置自己的页（需求 0235、0270）', () => {
     expect(testPage.errors()).toEqual([]);
   });
 
-  test('⌘, 打开，左栏是三组：系统「通用」「外观」「快捷键」「关于」，主机「概览」「界面插件」', async () => {
+  test('⌘, 打开，左栏是系统「通用」「外观」「快捷键」「关于」，主机「概览」「界面插件」', async () => {
     await renderSettingsWith(REAL_SETTINGS);
     await userEvent.keyboard('{Meta>},{/Meta}');
     const nav = page.getByRole('navigation', { name: '设置的目录' });
@@ -31,7 +31,7 @@ describe('设置自己的页（需求 0235、0270）', () => {
         .getByRole('button')
         .elements()
         .map((tab) => tab.textContent),
-      // 「外观」前面那个空的是收起展开子页「字体」的「›」（需求 0287）
-    ).toEqual(['系统', '通用', '', '外观', '快捷键', '关于', '组件', '主机', '概览', '界面插件']);
+      // 组件组没有页、不画；「字体」不在左栏（需求 0301）
+    ).toEqual(['系统', '通用', '外观', '快捷键', '关于', '主机 · Test Mac', '概览', '界面插件']);
   });
 });
