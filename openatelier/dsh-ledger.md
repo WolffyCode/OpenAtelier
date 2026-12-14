@@ -68,6 +68,40 @@
 | 0307-P0 | `scripts/gen-config-catalog.spec.ts` | 仅 packages/oa/ 私有包校验唯一声明的根 .mjs 源入口，其余包仍要求 src/index.js |
 | 0307-P0 | `scripts/gen-config-catalog.ts` | 仅 packages/oa/ 私有包校验唯一声明的根 .mjs 源入口，其余包仍要求 src/index.js |
 | 0307-P0 | `scripts/verify-package-dependencies.ts` | 仅 packages/oa/ 私有包校验唯一声明的根 .mjs 源入口，其余包仍要求 src/index.js |
+| 0307-S1 | `apps/desktop/tests/desktop-channel-version.spec.ts` | 桌面渠道身份、构建产物和隔离启动夹具 |
+| 0307-S1 | `apps/desktop/tests/dev.spec.ts` | 桌面渠道身份、构建产物和隔离启动夹具 |
+| 0307-S1 | `apps/desktop/tests/macos-disk-image-signature.spec.ts` | 桌面渠道身份、构建产物和隔离启动夹具 |
+| 0307-S1 | `apps/desktop/tests/purge-command.spec.ts` | 桌面渠道身份、构建产物和隔离启动夹具 |
+| 0307-S1 | `apps/desktop/tests/shell-file-selection.spec.ts` | 桌面渠道身份、构建产物和隔离启动夹具 |
+| 0307-S1 | `apps/desktop/tests/windows-update-publisher.spec.ts` | 桌面渠道身份、构建产物和隔离启动夹具 |
+| 0307-S1 | `apps/desktop/README.i18n.yaml` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/README.md` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/README.zh.md` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/package.json` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/scripts/desktop-build-paths.mjs` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/scripts/desktop-package-environment.mjs` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/scripts/dev.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/scripts/development-app.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/scripts/development-state.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/scripts/electron-builder-config.mjs` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/scripts/package-macos.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/scripts/package-target.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/scripts/verify-retained-desktop.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/src/login-shell-environment.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/src/main.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/src/oa-identity.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/tests/desktop-package-environment.spec.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/tests/development-state.spec.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/tests/expected/application-menu-en-US.json` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/tests/expected/application-menu-zh-CN.json` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/tests/installer-packaging.spec.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/tests/macos-signature.spec.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/tests/main-startup.spec.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/tests/oa-identity.spec.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/tests/package-macos.spec.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/tests/welcome-startup.spec.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `tsdown.config.ts` | 桌面渠道身份、开发隔离与私有包打包 |
+| 0307-S1 | `apps/desktop/scripts/desktop-build-paths.d.mts` | 允许调用者指定打包渠道环境 |
 
 ## 删除
 
@@ -95,6 +129,7 @@
 | 0307-P1 | `pnpm-lock.yaml` | 私有身份包 |
 | 0307-P1 | `docs/config-catalog.md` | 私有身份包的 ESM 源入口 |
 | 0307-P1 | `docs/config-catalog.zh.md` | 私有身份包的 ESM 源入口 |
+| 0307-S1 | `pnpm-lock.yaml` | 桌面渠道身份、开发隔离与私有包打包 |
 
 ## 暂缓（没改）
 

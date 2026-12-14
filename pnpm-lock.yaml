@@ -926,6 +926,9 @@ importers:
       '@electron/notarize':
         specifier: 2.5.0
         version: 2.5.0(supports-color@9.4.0)
+      '@openatelier/identity':
+        specifier: workspace:*
+        version: link:../../packages/oa/identity
       '@types/js-yaml':
         specifier: ^4.0.9
         version: 4.0.9

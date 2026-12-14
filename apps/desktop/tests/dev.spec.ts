@@ -23,6 +23,8 @@ vi.mock('node:child_process', async (importOriginal) => {
 vi.mock('node:fs', async importOriginal => ({
   ...await importOriginal<typeof import('node:fs')>(),
   existsSync: vi.fn(() => true),
+  mkdirSync: vi.fn(),
+  writeFileSync: vi.fn(),
   readFileSync: vi.fn(() => JSON.stringify({ version: '1.0.0' })),
 }))
 vi.mock('node:module', () => ({ createRequire: () => () => 'fixture-electron' }))

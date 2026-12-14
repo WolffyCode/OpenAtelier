@@ -49,6 +49,7 @@ vi.mock('../src/crash-report.ts', async importOriginal => ({
   writeCrashReport: vi.fn(async () => undefined),
   pruneCrashReports: vi.fn(async () => {}),
 }))
+vi.mock('../src/oa-identity.ts', async () => ({ identity: (await import('@openatelier/identity')).desktopIdentity() }))
 vi.mock('electron', () => ({
   clipboard: { writeText: state.copy },
   app: {
@@ -207,7 +208,7 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   })
   const activate = () => {
     state.appListeners.get('second-instance')!()
-    state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'dsh://open')
+    state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'openatelier-alpha://open')
   }
   await import('../src/main.ts')
   await vi.waitFor(() => { expect(state.beforeRead).toHaveBeenCalledOnce() })
@@ -305,7 +306,7 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   expect(state.focusWorkspace).not.toHaveBeenCalled()
   expect(state.moveTopWorkspace).not.toHaveBeenCalled()
   expect(state.openDevTools).not.toHaveBeenCalled()
-  state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'dsh://open')
+  state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'openatelier-alpha://open')
   expect(state.showWorkspace).toHaveBeenCalledOnce()
   expect(state.focusWorkspace).toHaveBeenCalledOnce()
 

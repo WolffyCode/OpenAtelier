@@ -26,7 +26,7 @@ it.each([['stable', 'arm64'], ['stable', 'x64'], ['develop', 'arm64'], ['develop
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
   const version = `${desktopBuildVersionPrefix(manifest.version)}20261103.1`
   const config = createElectronBuilderConfig({
-    DSH_DESKTOP_APP_ID: 'com.example.channel-test',
+    DSH_DESKTOP_APP_ID: 'com.wolffycode.openatelier.alpha',
     DSH_DESKTOP_AUTO_UPDATE_ENV: 'production',
     DSH_DESKTOP_UPDATE_CHANNEL: channel,
     DSH_DESKTOP_BUILD_VERSION: version,

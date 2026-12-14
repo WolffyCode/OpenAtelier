@@ -63,7 +63,7 @@ it.each([
   }
   await writeFile(join(appDir, 'package.json'), JSON.stringify(manifest))
   const desktopConfig = createElectronBuilderConfig({
-    DSH_DESKTOP_APP_ID: 'com.example.shell-files',
+    DSH_DESKTOP_APP_ID: 'com.wolffycode.openatelier.alpha',
     DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
     DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
     DSH_DESKTOP_UNSIGNED: platform === 'win32' ? '1' : '0',
@@ -124,7 +124,7 @@ it.each([
   expect(names).toEqual(['shared-texture-hop', 'shared-texture-ingress', 'frame-forwarding'])
   const paths = [...names.map(name => `lib/native/${platform}-${arch}/${name}.node`), `lib/native/${platform}-${arch}/frame-forwarding.json`]
   const desktopConfig = createElectronBuilderConfig({
-    DSH_DESKTOP_APP_ID: 'com.example.texture-files', DSH_DESKTOP_UNSIGNED: '1',
+    DSH_DESKTOP_APP_ID: 'com.wolffycode.openatelier.alpha', DSH_DESKTOP_UNSIGNED: '1',
     DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
     DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
   }, platform, arch)

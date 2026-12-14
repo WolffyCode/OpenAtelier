@@ -31,6 +31,8 @@ it('forwards the documented pnpm purge command through both package scripts to t
     await symlink(join(root, 'node_modules', dependency), join(directory, 'node_modules', dependency), 'junction')
   }
   await mkdir(join(directory, 'node_modules/@deepseek-ai'), { recursive: true })
+  await mkdir(join(directory, 'node_modules/@openatelier'))
+  await symlink(join(root, 'packages/oa/identity'), join(directory, 'node_modules/@openatelier/identity'), 'junction')
   const publisher = join(directory, 'node_modules/@deepseek-ai/dsh-desktop-publisher')
   await mkdir(publisher)
   await writeFile(join(publisher, 'package.json'), JSON.stringify({ type: 'module', exports: { './*': './*' } }))

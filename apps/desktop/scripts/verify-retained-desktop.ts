@@ -1,4 +1,5 @@
 /** Recheck distribution signatures on retained installers without signing credentials. */
+import { desktopIdentity } from '@openatelier/identity'
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -12,10 +13,12 @@ import { verifyMacOSDiskImage, verifyMacOSNotarizedApplication } from './verify-
  * @param directory Retained attempt whose file hashes were already checked.
  * @param manifest Validated inventory and packaging mode.
  * @param config Public expected signer configuration.
+ * @param environment Packaging environment.
  * @returns Resolves after platform verification; extracted ZIP contents are removed on all exits.
  */
 export async function verifyRetainedDesktopSignatures(
   directory: string, manifest: DesktopRetainedManifest, config: DesktopPublishConfig,
+  environment: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
   const { source } = manifest
   if (source.target === 'linux-x64') {
@@ -24,7 +27,7 @@ export async function verifyRetainedDesktopSignatures(
     }
     return
   }
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|SECRET|TOKEN|PASSWORD/iu.test(key)))
+  const env = Object.fromEntries(Object.entries(environment).filter(([key]) => !/KEY|SECRET|TOKEN|PASSWORD/iu.test(key)))
   const run = (command: string, args: string[]) => execFileSync(command, args, { env, encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 })
   if (source.target === 'win-x64') {
     if (process.platform !== 'win32' || source.qualification !== 'signed' || !config.windows) throw new Error('desktop publish: signed Windows package and signer configuration required on Windows')
@@ -45,6 +48,6 @@ export async function verifyRetainedDesktopSignatures(
   const extracted = await mkdtemp(join(tmpdir(), 'desktop-publish-verify-'))
   try {
     run('/usr/bin/ditto', ['-x', '-k', zipPath, extracted])
-    verifyMacOSNotarizedApplication(join(extracted, 'DeepSeek Harness.app'), config.macOS)
+    verifyMacOSNotarizedApplication(join(extracted, `${desktopIdentity(environment.OA_DESKTOP_CHANNEL).appName}.app`), config.macOS)
   } finally { await rm(extracted, { recursive: true, force: true }) }
 }

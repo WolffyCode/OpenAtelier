@@ -63,11 +63,7 @@ Press F12 (Fn+F12 on media-key keyboards), Command+Option+I on macOS, or Ctrl+Sh
 
 ## Terminal command
 
-The application menu's **Manage dsh Command…** entry, immediately below **Check for Updates…**, shows the current command and offers Install, Repair, and Remove. The command uses Desktop's installed runtime and the ordinary [dsh CLI](../cli/README.md), including when the Desktop application is closed. Open a new terminal after installation and run `dsh --version`.
-
-On macOS, installation creates `/usr/local/bin/dsh` and requests administrator authentication when the directory requires it. Shell startup files are unchanged. On Windows, the management dialog registers the command in the current user's PATH. A pre-existing command requires confirmation before switching; repairing Desktop's own selected command does not repeat that confirmation. The macOS link preserves and restores the displaced launcher; Windows preserves other PATH entries, including entries that predate registration. A command with higher PATH precedence is reported with its location. After moving the application, use Repair on macOS or Install from the new location on Windows. Remove leaves unrelated installations intact.
-
-Command registration is optional after installing Desktop. Windows manual uninstall removes CLI registration owned by that installation; on macOS, use **Manage dsh Command… → Remove** before uninstalling Desktop. Finish CLI commands before updating or uninstalling Desktop. The CLI runtime version follows the installed Desktop release. See [bundled command runtime](#bundled-command-runtime) for Desktop plugin commands and runtime limitations.
+Desktop provides the graphical application. Developers can run the [dsh CLI](../cli/README.md) from source.
 
 <a id="closing-the-window-and-quitting"></a>
 
@@ -199,7 +195,7 @@ The development application menu offers Reload Page (Cmd+R on macOS, Ctrl+R else
 pnpm run dev:desktop
 ```
 
-Without `DSH_HOME`, development uses the normal Harness home `~/.dsh`, including the installed application's `profiles/desktop` plugin profile. A nonempty local development home, `apps/desktop/.desktop-dev/home`, moves into `~/.dsh` when `~/.dsh` is missing or empty; when both hold data, or `~/.dsh` is a symbolic link, nothing is merged and the launch keeps using the local home. A move to another volume copies next to `~/.dsh` first, so `~/.dsh` appears only complete. The move also stops while a Harness Dev still uses the default `.desktop-dev` browser data or the selected one. Electron browser data defaults to `apps/desktop/.desktop-dev/electron-user-data`; `pnpm run clean` removes `.desktop-build` but keeps `.desktop-dev`. The disposable npm project lives at `apps/desktop/.desktop-build/development/project`. A launch moves each missing `.desktop-dev` directory from `.desktop-build/development`, and stops instead of moving while a running Harness Dev still uses that browser data. Set a separate `DSH_HOME` when running beside the installed application to debug plugin changes, native recovery, or data-format changes. A nonblank `DSH_HOME` resolves as in other modes, including `~` expansion, without moving anything, and `DSH_DESKTOP_USER_DATA_DIR` replaces only the browser data. Renderer DevTools opens automatically; Main, Renderer, and dsh Host debugging listen on ports 9229, 9222, and 9230. `DSH_DESKTOP_MAIN_INSPECT_PORT`, `DSH_DESKTOP_RENDERER_DEBUG_PORT`, and `DSH_DESKTOP_HOST_INSPECT_PORT` replace those ports, while `DSH_DESKTOP_OPEN_DEVTOOLS=0` keeps the detached Renderer tools closed.
+Each checkout keeps Host data, browser data, logs and development documents under `apps/desktop/.desktop-dev/oa/`. The launcher selects three overridable debugging ports from the checkout path and reports occupied ports.
 
 After an explicit build, `start:desktop` reconstructs the disposable project and launches the existing artifacts without building again:
 
