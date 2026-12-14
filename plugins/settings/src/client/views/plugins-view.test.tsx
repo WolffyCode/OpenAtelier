@@ -101,6 +101,28 @@ describe('列表卡：已安装和插件市场（需求 0257）', () => {
     await expect.element(page.getByRole('button', { name: '回声卡' })).not.toBeInTheDocument();
   });
 
+  test('只装着系统插件（0304）：只有「系统插件」一组，不写「还没有装插件」，页底没有「从本地导入…」', async () => {
+    await showList([SERVICE]);
+    await expect.element(page.getByText('1 / 1', { exact: true })).toBeVisible();
+    const titles = page.getByRole('heading', { level: 3 }).elements();
+    expect(titles.map((title) => title.textContent)).toEqual(['系统插件1 / 1']);
+    await expect.element(page.getByText('还没有装插件')).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: '从本地导入…' })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: '拷贝插件版本信息' })).toBeVisible();
+  });
+
+  test('插件市场列出本机装着的（0304）：没拉到过总清单也列着，卡上写已安装', async () => {
+    // 没拉到过总清单，插件身上就没有清单里的条目
+    const unlisted = { ...SERVICE, latest: null, hasUpdate: false };
+    await showList([unlisted], { index: { fetchedAt: null, sequence: null, isChecking: false } });
+    await userEvent.click(page.getByRole('button', { name: '插件市场' }));
+    await expect.element(page.getByText(/还没拉到过总更新清单/u)).toBeVisible();
+    const all = page.getByRole('region', { name: '全部插件' });
+    await expect.element(all.getByRole('button', { name: '回声服务' })).toBeVisible();
+    await expect.element(all.getByText('✓ 已安装')).toBeVisible();
+    await expect.element(page.getByText('没有符合的插件')).not.toBeInTheDocument();
+  });
+
   test('切到插件市场：列出总清单里的；搜 id 筛出一个，写「1 个（共 2 个）」；点「安装」发 install、回来的操作 id 往下开步骤卡', async () => {
     const { peer, requests } = await showList([SERVICE, CARD]);
     await userEvent.click(page.getByRole('button', { name: '插件市场' }));
@@ -719,31 +741,55 @@ describe('卡片画廊的新样子（需求 0271）', () => {
   });
 });
 
-describe('详情里装回软件自带的（需求 0271）', () => {
-  test('在用的不是自带的那一版：「软件自带」一行带「装回软件自带的 x」，点了发 restoreBundled', async () => {
+// 「版本」那一节里的行
+function versionRows(): string[] {
+  const section = page
+    .getByRole('heading', { level: 3, name: '版本' })
+    .element()
+    .closest('section');
+  const rows = section?.querySelectorAll('[data-settings-row]') ?? [];
+  return [...rows].map((row) => row.textContent ?? '');
+}
+
+describe('详情的「版本」只写在用的一版，别的版本只是按钮（需求 0271、0304）', () => {
+  test('在用的不是自带的那一版、留着上一个：一行在用的，右边「回到上一个版本」「装回软件自带的」两个按钮；点了发 restoreBundled', async () => {
     const updated = testMarketPlugin({
       ...SERVICE,
       version: '0.2.0-beta',
+      previousVersion: '0.1.5-beta',
       bundledVersion: '0.1.0-beta',
     });
     const { connected } = await showDetail([updated], updated.id);
-    await expect.element(page.getByText('软件自带 0.1.0-beta')).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: '回到上一个版本 0.1.5-beta' }))
+      .toBeVisible();
+    expect(versionRows()).toEqual([
+      '在用 0.2.0-beta · 从插件市场来回到上一个版本 0.1.5-beta装回软件自带的 0.1.0-beta',
+    ]);
     await userEvent.click(page.getByRole('button', { name: '装回软件自带的 0.1.0-beta' }));
     await vi.waitFor(() =>
       expect(connected.peer.requests(`${METHOD}restoreBundled`)).toHaveLength(1),
     );
   });
 
-  test('在用的就是自带的那一版：只写出来，不给装回', async () => {
+  test('在用的就是自带的那一版、没有上一个：只有在用那一行，一个按钮都没有', async () => {
     const same = testMarketPlugin({
       ...SERVICE,
       version: '0.1.0-beta',
       bundledVersion: '0.1.0-beta',
+      origin: 'bundled',
     });
     await showDetail([same], same.id);
-    await expect.element(page.getByText('在用的就是这一版')).toBeVisible();
+    await expect.element(page.getByText('在用 0.1.0-beta · 从软件自带来')).toBeVisible();
+    expect(versionRows()).toEqual(['在用 0.1.0-beta · 从软件自带来']);
+  });
+
+  test('没装、软件自带它的：一行「没装」带「装回软件自带的」', async () => {
+    const gone = testAvailablePlugin({ ...CARD, bundledVersion: '0.1.0-beta' });
+    await showDetail([gone], gone.id);
     await expect
-      .element(page.getByRole('button', { name: /装回软件自带的/u }))
-      .not.toBeInTheDocument();
+      .element(page.getByRole('button', { name: '装回软件自带的 0.1.0-beta' }))
+      .toBeVisible();
+    expect(versionRows()).toEqual(['没装装回软件自带的 0.1.0-beta']);
   });
 });

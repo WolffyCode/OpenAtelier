@@ -102,7 +102,6 @@ function LanguageRow(props: { readonly onChange: (value: string) => void }): Rea
 
 const LANGUAGE_KEY = 'general.language';
 const DEFAULT_TEXT = '跟随系统';
-const COPY_NAME = `配置项 ${LANGUAGE_KEY}，点一下拷贝`;
 // 右键一行的两个位置（相对那一行的左上角）
 const RIGHT_CLICK_NEAR = { x: 20, y: 10 } as const;
 const RIGHT_CLICK_FAR = { x: 70, y: 40 } as const;
@@ -160,7 +159,7 @@ function ChangedRow(props: {
         {JUMP}
       </button>
       <SettingsPane copyText={props.copyText}>
-        <SettingsSection title={SECTION} onResetAll={isChanged ? props.onReset : undefined}>
+        <SettingsSection title={SECTION}>
           <SettingsRow
             title={LANGUAGE}
             description={VERSION_DETAIL}
@@ -350,14 +349,37 @@ describe('画设置用的零件（需求 0048）', () => {
     );
   });
 
-  test('改过（需求 0287）：左边一道蓝线、「恢复默认」提示写默认值、小节出「全部恢复默认」；没改过都没有', async () => {
+  test('一行设置不换行（需求 0304）：窄了控件也留在这一行，名字最多两行、再长省略，悬停看全名', async () => {
+    const longTitle = '收起侧边栏（变回浮岛），再按一次展开；这一句故意写得很长很长很长很长';
+    render(
+      <div style={{ width: 260 }}>
+        <SettingsRow title={longTitle} isSingleLine>
+          <SegmentedControl
+            label={LANGUAGE}
+            value={STARTUPS[0].value}
+            options={STARTUPS}
+            onChange={() => undefined}
+          />
+        </SettingsRow>
+      </div>,
+    );
+    const title = page.getByText(longTitle, { exact: true });
+    await expect.element(title).toHaveAttribute('title', longTitle);
+    const titleBox = title.element().getBoundingClientRect();
+    const controlBox = page
+      .getByRole('radiogroup', { name: LANGUAGE })
+      .element()
+      .getBoundingClientRect();
+    expect(controlBox.top).toBeLessThan(titleBox.bottom);
+    const lineHeight = Number.parseFloat(getComputedStyle(title.element()).lineHeight);
+    expect(titleBox.height).toBeLessThanOrEqual(lineHeight * 2 + 1);
+  });
+
+  test('改过（需求 0287）：左边一道蓝线、「恢复默认」提示写默认值；没改过都没有；小节不出「全部恢复默认」（0304）', async () => {
     const onReset = vi.fn<() => void>();
     render(<ChangedRow onReset={onReset} />);
     expect(languageRow()?.getAttribute('data-changed')).toBe('false');
     await expect.element(page.getByRole('button', { name: '恢复默认' })).not.toBeInTheDocument();
-    await expect
-      .element(page.getByRole('button', { name: '全部恢复默认' }))
-      .not.toBeInTheDocument();
 
     await userEvent.click(page.getByRole('button', { name: JUMP }));
     expect(languageRow()?.getAttribute('data-changed')).toBe('true');
@@ -367,25 +389,19 @@ describe('画设置用的零件（需求 0048）', () => {
     const reset = page.getByRole('button', { name: '恢复默认', exact: true });
     await expect.element(reset).toHaveAttribute('title', `恢复默认：${DEFAULT_TEXT}`);
     await userEvent.click(reset);
-    await userEvent.click(page.getByRole('button', { name: '全部恢复默认' }));
-    expect(onReset).toHaveBeenCalledTimes(2);
+    expect(onReset).toHaveBeenCalledTimes(1);
+    await expect
+      .element(page.getByRole('button', { name: '全部恢复默认' }))
+      .not.toBeInTheDocument();
   });
 
-  test('配置项名（需求 0287）：页面没给剪贴板就没有，平时也不写出来', async () => {
-    render(<ChangedRow onReset={() => undefined} />);
-    await expect.element(page.getByText(LANGUAGE_KEY)).not.toBeInTheDocument();
-    await expect.element(page.getByRole('button', { name: COPY_NAME })).not.toBeInTheDocument();
-  });
-
-  test('配置项名（需求 0287）：悬停一行出「{ }」，点了拷贝', async () => {
-    const copyText = vi.fn<(text: string) => void>();
-    render(<ChangedRow onReset={() => undefined} copyText={copyText} />);
-    const copy = page.getByRole('button', { name: COPY_NAME });
-    expect(getComputedStyle(copy.element()).opacity).toBe('0');
+  test('配置项名（需求 0287、0304）：平时不写出来，悬停一行也不出「{ }」，只在右键菜单里拷', async () => {
+    render(<ChangedRow onReset={() => undefined} copyText={() => undefined} />);
     await userEvent.hover(page.getByText(LANGUAGE, { exact: true }));
-    await expect.poll(() => getComputedStyle(copy.element()).opacity).toBe('1');
-    await userEvent.click(copy);
-    expect(copyText.mock.calls).toEqual([[LANGUAGE_KEY]]);
+    await expect.element(page.getByText(LANGUAGE_KEY)).not.toBeInTheDocument();
+    const row = page.getByText(LANGUAGE, { exact: true }).element().closest('[data-settings-row]');
+    // 没改过：这一行里一个按钮都没有（没有「恢复默认」，也没有「{ }」）
+    expect(row?.querySelectorAll('button')).toHaveLength(0);
   });
 
   test('右键一行（需求 0287）：菜单里「恢复默认」（没改过灰着）、「拷贝配置项名」，选了照做', async () => {

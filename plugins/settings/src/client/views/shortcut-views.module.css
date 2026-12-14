@@ -211,11 +211,11 @@
   color: var(--oa-fg);
 }
 
-/* 一条的键帽：每个键是一个按钮，悬停描一圈；几个之间写「或」；「＋」悬停这一行才出 */
+/* 一条的键帽：每个键是一个按钮，悬停描一圈；几个之间写「或」；「＋」悬停这一行才出；一条的键不拆到两行（0304） */
 .keys {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
   gap: 6px;
 }
@@ -271,61 +271,74 @@
 [data-settings-row]:focus-within .addKey {
   opacity: 1;
 }
-/* 正在录：那一格变成蓝框，外框轻轻呼吸 */
+/* 正在录：那一格变成跟键帽一样大的蓝框（同样的内边距、边框、圆角），外框轻轻呼吸；原来的键淡淡地画在里面 */
 .recorder {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
+  justify-content: center;
+  padding: 3px;
   border: 1px solid var(--oa-info);
   border-radius: 7px;
   background: color-mix(in srgb, var(--oa-info) 12%, transparent);
-  color: var(--oa-fg);
-  font-size: var(--oa-text-sm);
   outline: none;
   animation: breathe 1.4s ease-in-out infinite;
+}
+.recorderPlaceholder {
+  display: inline-flex;
+  opacity: 0.35;
+}
+/* 给读屏念的「按下新的组合键」：不占地方 */
+.readerOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 /* 撞了：这一行底色微黄 */
 [data-settings-row]:has(.keyTaken) {
   background: color-mix(in srgb, var(--oa-warning) 6%, transparent);
 }
 
-/* 一行下面的那句话 */
-.lines {
-  display: grid;
-  gap: 4px;
-  animation: lineIn 0.24s ease-out;
-}
-.line {
+/* 正在改的那一条名字下面的一行小字：跟名字挤在行原来的高度里，一行写完、放不下省略（0304） */
+.editLine {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: var(--oa-text-sm);
-  line-height: 1.6;
-}
-.lineText {
-  flex: 1 1 200px;
+  gap: 6px;
   min-width: 0;
+  height: 13px;
+  font-size: var(--oa-text-xs);
+  line-height: 13px;
+  white-space: nowrap;
+  color: var(--oa-fg-xmuted);
 }
-.lineTaken {
+.editText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.editTaken {
   color: var(--oa-warning-soft-fg);
 }
-.lineRefused {
+.editRefused {
   color: var(--oa-danger-soft-fg);
 }
-.lineHint {
-  margin: 0;
-  text-align: right;
-  font-size: var(--oa-text-xs);
-  color: var(--oa-fg-xmuted);
+.editAction {
+  flex: none;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--oa-link);
+  font: inherit;
+  cursor: pointer;
 }
-.lineNote {
-  margin: 0;
-  font-size: var(--oa-text-sm);
-  line-height: 1.6;
-  color: var(--oa-fg-xmuted);
+.editAction:hover {
+  text-decoration: underline;
+}
+.editPrimary {
+  font-weight: 600;
 }
 
 /* 手势和滚轮那几格是说明，不是键：宽一点 */
@@ -342,24 +355,9 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--oa-info) 18%, transparent);
   }
 }
-@keyframes lineIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .filterRecording,
   .recorder {
     animation: none;
-  }
-  .lines {
-    animation-duration: 0.12s;
-    animation-name: fadeIn;
-  }
-}
-@keyframes fadeIn {
-  from {
-    opacity: 0;
   }
 }

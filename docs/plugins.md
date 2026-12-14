@@ -121,7 +121,7 @@ pnpm install
 
 不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（目录树里看文件的卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
 
-设置里的内容和画布上的卡是同一种组件：同一个 `defineComponent`、同一张登记表。设置一次只露一层（需求 0270）：页自己的内容和插进来的节是这一页的第一层；组件的 `opens` 写 `{ target: 'next' }` 的，模型调 `ctx.open.request` 就在它后面开一层，整块换成接收它的组件，上面几层挂着、藏起来，模型和视图照常跑（需求 0299：回来时滚动位置、没存的输入、点进去的那一行都在），只是视图拿到的 `isFocused` 为假；往 window、document 上挂监听（截键之类）的视图要自己按 `isFocused` 停，不然藏着时照样截。关上设置时才都暂停。`@openatelier/ui` 的设置零件照设置稿的一行设置画（需求 0287）：`SettingsPane` 是一层的内容区（内容在中间排成一栏，`isWide` 宽一些；`copyText` 给了页面的剪贴板才能拷配置项名），`SettingsSection` 是一小节（标题可以不给，不给就不画标题那一行；`onResetAll` 给了出「全部恢复默认」、`note` 底下一句），`SettingsRow` 是一行设置（`change` 给 `isChanged`、`defaultText`、`onReset`：改过左边一道蓝线、出「恢复默认」、右键菜单能恢复默认；`configKey` 是它在配置文件里的名字，悬停出「{ }」点了拷贝；`detail` 是在它下面展开的一段），`SettingsDrillRow` 是往下一层的一行（右边写现在的值和「›」），控件有 `SettingsSelect`、`SegmentedControl`、`Switch`、`NumberStepper`（「− 值 +」加单位），`KeyCap` 画一个键帽（一个键拆成几格用 sdk 的 `shortcutCapsOf`）。要自己滚到某一块（比如索引点了滚过去）用 `settingsScrollerOf` 找这一层真正在滚的框：页的第一层按内容长高，滚的是外面整层，不是 `SettingsPane`。默认值由页的模型从 `defineConfig` 的声明取，零件不认配置。设置自己的子页在父页第一层的那一行由设置画，说明和现在的值由子页登记时给。
+设置里的内容和画布上的卡是同一种组件：同一个 `defineComponent`、同一张登记表。设置一次只露一层（需求 0270）：页自己的内容和插进来的节是这一页的第一层；组件的 `opens` 写 `{ target: 'next' }` 的，模型调 `ctx.open.request` 就在它后面开一层，整块换成接收它的组件，上面几层挂着、藏起来，模型和视图照常跑（需求 0299：回来时滚动位置、没存的输入、点进去的那一行都在），只是视图拿到的 `isFocused` 为假；往 window、document 上挂监听（截键之类）的视图要自己按 `isFocused` 停，不然藏着时照样截。关上设置时才都暂停。`@openatelier/ui` 的设置零件照设置稿的一行设置画（需求 0287）：`SettingsPane` 是一层的内容区（内容在中间排成一栏，`isWide` 宽一些；`copyText` 给了页面的剪贴板才能拷配置项名），`SettingsSection` 是一小节（标题可以不给，不给就不画标题那一行；`aside` 放在标题右边、`note` 底下一句），`SettingsRow` 是一行设置（`change` 给 `isChanged`、`defaultText`、`onReset`：改过左边一道蓝线、出「恢复默认」、右键菜单能恢复默认；`configKey` 是它在配置文件里的名字，右键菜单里能拷贝；`detail` 是在它下面展开的一段；`isSingleLine` 时控件不换到下一行，挤的是名字，需求 0304），`SettingsDrillRow` 是往下一层的一行（右边写现在的值和「›」），控件有 `SettingsSelect`、`SegmentedControl`、`Switch`、`NumberStepper`（「− 值 +」加单位），`KeyCap` 画一个键帽（一个键拆成几格用 sdk 的 `shortcutCapsOf`）。要自己滚到某一块（比如索引点了滚过去）用 `settingsScrollerOf` 找这一层真正在滚的框：页的第一层按内容长高，滚的是外面整层，不是 `SettingsPane`。默认值由页的模型从 `defineConfig` 的声明取，零件不认配置。设置自己的子页在父页第一层的那一行由设置画，说明和现在的值由子页登记时给。
 
 ## 往设置里挂页
 
@@ -327,7 +327,7 @@ export const config = defineConfig({
 });
 ```
 
-模型从 shared 导入声明，调用 `ctx.config.get(config)`、`ctx.config.update(config, changes)`、`ctx.config.watch(config, listener)`；`host` 范围的分类在页面上经 `ctx.config.forHost(hostId)` 写明哪台再调这几个方法，混用在类型上编不过、运行时也抛。配置值或者问题变化都会通知；观察返回取消函数，模型用 `ctx.effect` 管它。后台部分用自己 ctx 上的 `ctx.config`（这台 host 的配置，主机范围、窗口范围的都收）。设置行用 `SettingsRow.configKey` 写出文件中的项名，悬停那一行点「{ }」拷贝（需求 0287）。真实加载与持久化的验证见 `tests/fixtures/plugins/config-toggle`。
+模型从 shared 导入声明，调用 `ctx.config.get(config)`、`ctx.config.update(config, changes)`、`ctx.config.watch(config, listener)`；`host` 范围的分类在页面上经 `ctx.config.forHost(hostId)` 写明哪台再调这几个方法，混用在类型上编不过、运行时也抛。配置值或者问题变化都会通知；观察返回取消函数，模型用 `ctx.effect` 管它。后台部分用自己 ctx 上的 `ctx.config`（这台 host 的配置，主机范围、窗口范围的都收）。设置行用 `SettingsRow.configKey` 写出文件中的项名，右键那一行「拷贝配置项名」（需求 0287；0304 删了悬停出的「{ }」）。真实加载与持久化的验证见 `tests/fixtures/plugins/config-toggle`。
 
 host 在插件启用、清单兼容且允许运行时加载 shared，登记配置后再起后台半；只有前端半的插件也能用。文件是 `config/plugins/<插件 id>.json`，首次写入带 `version` 和指向 `schemas/<插件 id>.schema.json` 的 `$schema`。手改文件会同步到页面，写错的项用默认值并报告问题。
 

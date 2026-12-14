@@ -103,7 +103,6 @@ export interface PluginDetailView {
     readonly origin: string;
     readonly previous: string | undefined;
     readonly canRollback: boolean;
-    readonly skipped: string | undefined;
   } | null;
   /**
    * 软件自带的那一版（需求 0271，设置稿第 4.4.6 节「版本」）：host 只对核得过的种子报。`canRestore`：在用的不是它（或者是它但文件
@@ -302,7 +301,6 @@ function versionsOf(plugin: MarketPlugin): PluginDetailView['versions'] {
     origin: plugin.origin ?? 'market',
     previous: plugin.previousVersion,
     canRollback: isIdle(plugin) && plugin.previousVersion !== undefined,
-    skipped: plugin.skippedVersion,
   };
 }
 

@@ -34,7 +34,6 @@ const SELECT_ICON_SIZE = 13;
 const ROW_ICON_SIZE = 14;
 // 往下一层那一行左边的图标（设置稿原型的 rowIc）
 const LEAD_ICON_SIZE = 16;
-const CONFIG_KEY_ICON = 'braces';
 const RESET_ICON = 'undo';
 const DRILL_ICON = 'chevron-right';
 const MENU_GAP = 4;
@@ -71,7 +70,7 @@ interface PaneHost {
   readonly toggle: (menu: PaneMenu) => void;
   /** 右键用：一律在这次的位置重开，跟浏览器自己的右键菜单一样（0287 一审 S4）。 */
   readonly open: (menu: PaneMenu) => void;
-  /** 拷贝配置项名用；页没给就不出「{ }」和菜单里那一项。 */
+  /** 拷贝配置项名用；页没给就不出右键菜单里那一项。 */
   readonly copyText: ((text: string) => void) | undefined;
 }
 
@@ -212,19 +211,16 @@ export function useSettingsReveal(
 }
 
 /**
- * 一小节（设置稿第 3.5 节）：小节标题（12 号粗 600 浅灰，可以不给），下面一组行；`onResetAll` 给了（这一节有改过的）标题右边出
- * 「全部恢复默认」，`aside` 放在它前面；`note` 是这一组底下的一句说明。
+ * 一小节（设置稿第 3.5 节）：小节标题（12 号粗 600 浅灰，可以不给），下面一组行；`aside` 放在标题右边；`note` 是这一组底下的一句说明。
  */
 export function SettingsSection(props: {
   /** 不给就不画标题那一行（比如页的第一层下面子页那几行）。 */
   readonly title?: string | undefined;
   readonly aside?: ReactNode;
-  readonly onResetAll?: (() => void) | undefined;
   readonly note?: ReactNode;
   readonly children: ReactNode;
 }): ReactNode {
   const titleId = useId();
-  const text = useText(settingsPartMessages);
   return (
     <section
       className={styles.section}
@@ -234,11 +230,6 @@ export function SettingsSection(props: {
         <header className={styles.sectionHead}>
           <h3 id={titleId}>{props.title}</h3>
           {props.aside}
-          {props.onResetAll === undefined ? null : (
-            <button type={PLAIN_BUTTON} className={styles.linkButton} onClick={props.onResetAll}>
-              {text.resetAll}
-            </button>
-          )}
         </header>
       )}
       <div className={styles.sectionRows}>{props.children}</div>
@@ -259,35 +250,18 @@ function RowText(props: {
   readonly title: ReactNode;
   readonly tags?: ReactNode;
   readonly description?: ReactNode;
+  /** 名字放不下会被省略时，悬停看全名。 */
+  readonly fullTitle?: string | undefined;
 }): ReactNode {
   const hasDescription = props.description !== undefined && props.description !== '';
   return (
     <span className={styles.rowText}>
-      <span className={styles.rowTitle}>
+      <span className={styles.rowTitle} title={props.fullTitle}>
         {props.title}
         {props.tags}
       </span>
       {hasDescription ? <span className={styles.rowDescription}>{props.description}</span> : null}
     </span>
-  );
-}
-
-/** 悬停一行才出的「{ }」：点了拷贝配置项名。页没给剪贴板就不画。 */
-function ConfigKeyButton(props: { readonly configKey: string | undefined }): ReactNode {
-  const copyText = useContext(PaneContext)?.copyText;
-  const text = useText(settingsPartMessages);
-  const { configKey } = props;
-  if (configKey === undefined || copyText === undefined) {
-    return null;
-  }
-  return (
-    <IconButton
-      icon={CONFIG_KEY_ICON}
-      iconSize={ROW_ICON_SIZE}
-      label={formatMessage(text.copyKeyHint, { key: configKey })}
-      className={styles.configKey}
-      onClick={() => copyText(configKey)}
-    />
   );
 }
 
@@ -370,11 +344,13 @@ function RowDetail(props: { readonly children: ReactNode }): ReactNode {
 
 /**
  * 一行设置（设置稿第 3.5 节）：左边名字和说明，右边放控件；窄了控件挪到下一行。`change` 给了就管「改过」：左边一道蓝线、
- * 「恢复默认」按钮、右键菜单；`configKey` 是它在配置文件里的名字，悬停出「{ }」点了拷贝。`revealCount` 变了（不是 0）就滚到
+ * 「恢复默认」按钮、右键菜单；`configKey` 是它在配置文件里的名字，右键菜单里能拷贝。`revealCount` 变了（不是 0）就滚到
  * 这一行、亮一下：搜索跳过来、别处打开到这一行时，模型的 `reveal` 把它加一。`detail` 是在这一行下面展开的一段。
+ * `isSingleLine` 时控件不挪到下一行，挤的是名字：最多两行，再放不下省略（快捷键一页的键帽，需求 0304）。
  */
 export function SettingsRow(props: {
   readonly title: string;
+  readonly isSingleLine?: boolean | undefined;
   /** 名字后面的小标记，比如「文件里写错了」。 */
   readonly tags?: ReactNode;
   readonly description?: ReactNode;
@@ -391,14 +367,18 @@ export function SettingsRow(props: {
   return (
     <div
       ref={rowRef}
-      className={styles.row}
+      className={joinClassNames(styles.row, props.isSingleLine === true && styles.rowSingleLine)}
       data-settings-row
       data-changed={change?.isChanged === true}
       onContextMenu={openMenu}
     >
-      <RowText title={title} tags={props.tags} description={props.description} />
+      <RowText
+        title={title}
+        tags={props.tags}
+        description={props.description}
+        fullTitle={props.isSingleLine === true ? title : undefined}
+      />
       <span className={styles.rowEnd}>
-        <ConfigKeyButton configKey={configKey} />
         <ResetButton change={change} />
         {props.children}
       </span>

@@ -353,7 +353,7 @@ function ShortcutIndex(props: {
   );
 }
 
-/** 一条快捷键一行：名字，右边键帽；改过左边蓝线、键帽前「恢复默认」；正在改时行下面一句话。 */
+/** 一条快捷键一行：名字，右边键帽（不换到下一行）；改过左边蓝线、键帽前「恢复默认」；正在改时名字下面一行小字。 */
 function ShortcutRow(props: {
   readonly model: ShortcutsHandle;
   readonly shortcut: CatalogedShortcut;
@@ -371,15 +371,16 @@ function ShortcutRow(props: {
   return (
     <SettingsRow
       title={display(shortcut.title)}
+      isSingleLine
+      description={
+        editingThis === null ? undefined : <ShortcutEditLine model={model} editing={editingThis} />
+      }
       change={{
         isChanged: isChanged(shortcut, keyboard),
         defaultText,
         onReset: () => void model.dispatch('reset', { id: shortcut.id }),
       }}
       revealCount={revealCountOf(revealed, shortcut.id)}
-      detail={
-        editingThis === null ? undefined : <ShortcutEditLine model={model} editing={editingThis} />
-      }
     >
       <ShortcutKeys model={model} shortcut={shortcut} editing={editingThis} />
     </SettingsRow>
@@ -435,7 +436,7 @@ function GestureBlock(props: { readonly gestures: readonly GestureLine[] }): Rea
       </header>
       <SettingsSection>
         {props.gestures.map((gesture) => (
-          <SettingsRow key={gesture.id} title={gesture.action}>
+          <SettingsRow key={gesture.id} title={gesture.action} isSingleLine>
             <KeyCap>
               <span className={styles.gesture}>{gesture.input}</span>
             </KeyCap>

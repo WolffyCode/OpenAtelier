@@ -37,7 +37,7 @@ const APPEARANCE_ITEMS = [
   'codeFontSize',
 ] as const satisfies readonly AppearanceItem[];
 
-/** 「字体」面板的五项，按页签上的先后；「全部恢复默认」恢复的就是它们，不动主题。 */
+/** 「字体」面板的五项，按页签上的先后；不含主题。 */
 export const FONT_ITEMS = [
   'uiFont',
   'uiFontSize',

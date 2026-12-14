@@ -54,17 +54,15 @@ function buttonIn(title: string, name: string): HTMLButtonElement | null {
 }
 
 describe('「外观 › 字体」（需求 0287）', () => {
-  test('三节加预览：界面字体、界面字号、内容字号、代码字体、代码字号；字体那两行往下开、用它自己的字写', async () => {
+  test('只有三节（0304 删了预览）：界面字体、界面字号、内容字号、代码字体、代码字号；字体那两行往下开、用它自己的字写', async () => {
     const { requests } = await showFonts();
-    for (const title of ['界面', '内容', '代码', '预览']) {
-      await expect.element(page.getByRole('heading', { level: 3, name: title })).toBeVisible();
-    }
+    await expect.element(page.getByRole('heading', { level: 3, name: '代码' })).toBeVisible();
+    const headings = page.getByRole('heading', { level: 3 }).elements();
+    expect(headings.map((heading) => heading.textContent)).toEqual(['界面', '内容', '代码']);
     const codeFont = page.getByRole('button', { name: /^代码字体/ });
     await expect.element(codeFont).toMatchTextContent(/默认$/);
     await userEvent.click(codeFont);
     expect(requests).toEqual([{ kind: FONT_CHOICE_KIND, target: { item: 'codeFont' } }]);
-    await expect.element(page.getByText('卡片标题')).toBeVisible();
-    await expect.element(page.getByText('界面 14 px · 内容 14 px · 代码 12 px')).toBeVisible();
   });
 
   test('界面字号那一行写出现在的小字、正文、标题、列表行高；加一号跟着变、标改过', async () => {
@@ -91,30 +89,27 @@ describe('「外观 › 字体」（需求 0287）', () => {
     ]);
   });
 
-  test('改过的能单独恢复默认，提示写默认值；「界面」右边的全部恢复默认一次五项', async () => {
+  test('改过的单独恢复默认，提示写默认值；没有「全部恢复默认」（0304 维护者试用时定）', async () => {
     const { config } = await showFonts();
-    const resetAll = page.getByRole('button', { name: '全部恢复默认' });
-    await expect.element(resetAll).not.toBeInTheDocument();
     expect(buttonIn('内容字号', '恢复默认')).toBeNull();
     act(() => config.write('appearance', { contentFontSize: 18, codeFont: 'Menlo' }));
     await expect.poll(() => rowOf('内容字号').dataset['changed']).toBe('true');
     expect(rowOf('界面字号').dataset['changed']).toBe('false');
+    await expect
+      .element(page.getByRole('button', { name: '全部恢复默认' }))
+      .not.toBeInTheDocument();
     expect(buttonIn('内容字号', '恢复默认')?.title).toBe('恢复默认：14 px');
     await userEvent.click(buttonIn('内容字号', '恢复默认') ?? document.body);
     await expect.element(page.getByRole('textbox', { name: '内容字号' })).toHaveValue('14');
-    await userEvent.click(resetAll);
     await expect
       .element(page.getByRole('button', { name: /^代码字体/ }))
-      .toMatchTextContent(/默认$/);
-    await expect.element(resetAll).not.toBeInTheDocument();
+      .toMatchTextContent(/Menlo$/);
   });
 
-  test('配置项名：悬停一行点「{ }」拷进剪贴板', async () => {
+  test('配置项名：右键一行「拷贝配置项名」拷进剪贴板（0304 删了悬停出的「{ }」）', async () => {
     const { clipboard } = await showFonts();
-    await userEvent.hover(page.getByText('代码字号', { exact: true }));
-    await userEvent.click(
-      page.getByRole('button', { name: '配置项 appearance.codeFontSize，点一下拷贝' }),
-    );
+    await userEvent.click(page.getByText('代码字号', { exact: true }), { button: 'right' });
+    await userEvent.click(page.getByRole('menuitem', { name: '拷贝配置项名' }));
     await expect.poll(() => clipboard.writes).toEqual(['appearance.codeFontSize']);
   });
 

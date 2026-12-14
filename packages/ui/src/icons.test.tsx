@@ -66,6 +66,8 @@ const ADDED_NAMES = [
   'puzzle',
   // 0287：设置的下拉框右边的上下箭头
   'chevrons-up-down',
+  // 0304：设置左栏的「字体」
+  'type',
 ];
 const DEFAULT_NAME = 'square';
 const PROTOTYPE_NAME = 'toString';
