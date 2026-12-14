@@ -58,6 +58,7 @@
 | 0307-C1 | `scripts/run-gates.spec.ts` | 核对门禁调用的脚本、Node 版本和 Wine 执行范围 |
 | 0307-C1 | `scripts/run-gates.ts` | 从两组门禁移除上游自动化测试 |
 | 0307-C1 | `scripts/translation-pairing.manifest.json` | 移除 GitHub 评审说明的翻译例外 |
+| 0307-L1 | `LICENSE` | 保留 DeepSeek 版权和 MIT 正文，增加 WolffyCode 版权 |
 
 ## 删除
 
