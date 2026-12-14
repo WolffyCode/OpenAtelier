@@ -107,12 +107,10 @@ describe('「外观 › 字体」（需求 0287）', () => {
     await expect.element(resetAll).not.toBeInTheDocument();
   });
 
-  test('配置项名：悬停一行点「{ }」拷进剪贴板', async () => {
+  test('配置项名：右键一行「拷贝配置项名」拷进剪贴板（0304 删了悬停出的「{ }」）', async () => {
     const { clipboard } = await showFonts();
-    await userEvent.hover(page.getByText('代码字号', { exact: true }));
-    await userEvent.click(
-      page.getByRole('button', { name: '配置项 appearance.codeFontSize，点一下拷贝' }),
-    );
+    await userEvent.click(page.getByText('代码字号', { exact: true }), { button: 'right' });
+    await userEvent.click(page.getByRole('menuitem', { name: '拷贝配置项名' }));
     await expect.poll(() => clipboard.writes).toEqual(['appearance.codeFontSize']);
   });
 

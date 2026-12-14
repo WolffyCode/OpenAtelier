@@ -102,7 +102,6 @@ function LanguageRow(props: { readonly onChange: (value: string) => void }): Rea
 
 const LANGUAGE_KEY = 'general.language';
 const DEFAULT_TEXT = '跟随系统';
-const COPY_NAME = `配置项 ${LANGUAGE_KEY}，点一下拷贝`;
 // 右键一行的两个位置（相对那一行的左上角）
 const RIGHT_CLICK_NEAR = { x: 20, y: 10 } as const;
 const RIGHT_CLICK_FAR = { x: 70, y: 40 } as const;
@@ -397,21 +396,13 @@ describe('画设置用的零件（需求 0048）', () => {
     expect(onReset).toHaveBeenCalledTimes(2);
   });
 
-  test('配置项名（需求 0287）：页面没给剪贴板就没有，平时也不写出来', async () => {
-    render(<ChangedRow onReset={() => undefined} />);
-    await expect.element(page.getByText(LANGUAGE_KEY)).not.toBeInTheDocument();
-    await expect.element(page.getByRole('button', { name: COPY_NAME })).not.toBeInTheDocument();
-  });
-
-  test('配置项名（需求 0287）：悬停一行出「{ }」，点了拷贝', async () => {
-    const copyText = vi.fn<(text: string) => void>();
-    render(<ChangedRow onReset={() => undefined} copyText={copyText} />);
-    const copy = page.getByRole('button', { name: COPY_NAME });
-    expect(getComputedStyle(copy.element()).opacity).toBe('0');
+  test('配置项名（需求 0287、0304）：平时不写出来，悬停一行也不出「{ }」，只在右键菜单里拷', async () => {
+    render(<ChangedRow onReset={() => undefined} copyText={() => undefined} />);
     await userEvent.hover(page.getByText(LANGUAGE, { exact: true }));
-    await expect.poll(() => getComputedStyle(copy.element()).opacity).toBe('1');
-    await userEvent.click(copy);
-    expect(copyText.mock.calls).toEqual([[LANGUAGE_KEY]]);
+    await expect.element(page.getByText(LANGUAGE_KEY)).not.toBeInTheDocument();
+    const row = page.getByText(LANGUAGE, { exact: true }).element().closest('[data-settings-row]');
+    // 没改过：这一行里一个按钮都没有（没有「恢复默认」，也没有「{ }」）
+    expect(row?.querySelectorAll('button')).toHaveLength(0);
   });
 
   test('右键一行（需求 0287）：菜单里「恢复默认」（没改过灰着）、「拷贝配置项名」，选了照做', async () => {

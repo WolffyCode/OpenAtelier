@@ -19,7 +19,7 @@ import type { ReleaseChannel } from './version.ts';
  * `plate-*`（「界面插件」页图标的底板）；0297 给 ui 的 `SettingsDrillRow` 加了可选的行首图标
  * `icon` 和 `rowId`；0299 删了 ui 的 `SettingsNextProvider`、`useIsOpenNext`（设置一次一层以后标不出东西）和入口的
  * `downloadPercentOf`，外壳命令的声明和快捷键清单的 `CatalogedShortcut` 加了 `isCaughtByWindow`（窗口先截下的键，全屏）；
- * 0304 给 ui 的 `SettingsRow` 加了可选的 `isSingleLine`（控件不换到下一行）。
+ * 0304 给 ui 的 `SettingsRow` 加了可选的 `isSingleLine`（控件不换到下一行），删了悬停一行出的「{ }」（`configKey` 只剩右键菜单拷贝）。
  */
 export const PLUGIN_API_LEVELS = {
   host: { level: 2, minLevel: 2 },

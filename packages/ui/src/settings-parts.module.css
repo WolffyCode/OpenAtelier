@@ -146,14 +146,6 @@
   margin-left: auto;
   color: var(--oa-fg-muted);
 }
-/* 「{ }」悬停这一行、焦点在这一行里时才露出来；键盘照样走得到 */
-.configKey {
-  opacity: 0;
-}
-.row:hover .configKey,
-.row:focus-within .configKey {
-  opacity: 1;
-}
 .rowDetail {
   flex-basis: 100%;
   padding: 4px 0 6px;

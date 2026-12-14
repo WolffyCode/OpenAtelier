@@ -68,11 +68,11 @@ describe('系统的设置页签（需求 0048）', () => {
     expect(card('关于').getByText('构建', { exact: true }).elements()).toHaveLength(0);
     expect(rowText('关于', '许可证')).toBe('许可证开源，可以自由使用、修改和分发。Apache-2.0');
     await userEvent.click(tabButton('通用'));
-    // 配置项名平时不写出来，悬停那一行出「{ }」点了拷贝（需求 0287）
+    // 配置项名平时不写出来，也没有「{ }」按钮（0304：只在右键菜单里拷）
     expect(rowText('通用', '语言')).not.toContain('general.language');
     await expect
-      .element(card('通用').getByRole('button', { name: '配置项 general.language，点一下拷贝' }))
-      .toBeInTheDocument();
+      .element(card('通用').getByRole('button', { name: /^配置项 / }))
+      .not.toBeInTheDocument();
   });
 
   test('软件更新该提醒时（需求 0288）：左栏「关于」后面蓝点、系统组总览页那一行写有新版本；要看一眼时黄点；不提醒时都没有', async () => {
@@ -310,6 +310,20 @@ describe('「通用」（需求 0052）', () => {
       .element(card('通用').getByRole('button', { name: /^语言/ }))
       .toMatchTextContent('跟随系统');
   });
+});
+
+test('「通用」改过一项：那一行有「恢复默认」，页上没有「全部恢复默认」（0304 维护者试用时定）', async () => {
+  const { testPage } = await openSettings();
+  act(() => {
+    testPage.config.write('general', { startup: 'first-canvas' });
+  });
+  await expect.poll(() => dotToneOf('通用')).toBe('info');
+  await expect
+    .element(card('通用').getByRole('button', { name: '恢复默认', exact: true }))
+    .toBeVisible();
+  await expect
+    .element(card('通用').getByRole('button', { name: '全部恢复默认' }))
+    .not.toBeInTheDocument();
 });
 
 describe('补上设置稿里漏做的（需求 0300）', () => {

@@ -34,7 +34,6 @@ const SELECT_ICON_SIZE = 13;
 const ROW_ICON_SIZE = 14;
 // 往下一层那一行左边的图标（设置稿原型的 rowIc）
 const LEAD_ICON_SIZE = 16;
-const CONFIG_KEY_ICON = 'braces';
 const RESET_ICON = 'undo';
 const DRILL_ICON = 'chevron-right';
 const MENU_GAP = 4;
@@ -71,7 +70,7 @@ interface PaneHost {
   readonly toggle: (menu: PaneMenu) => void;
   /** 右键用：一律在这次的位置重开，跟浏览器自己的右键菜单一样（0287 一审 S4）。 */
   readonly open: (menu: PaneMenu) => void;
-  /** 拷贝配置项名用；页没给就不出「{ }」和菜单里那一项。 */
+  /** 拷贝配置项名用；页没给就不出右键菜单里那一项。 */
   readonly copyText: ((text: string) => void) | undefined;
 }
 
@@ -274,25 +273,6 @@ function RowText(props: {
   );
 }
 
-/** 悬停一行才出的「{ }」：点了拷贝配置项名。页没给剪贴板就不画。 */
-function ConfigKeyButton(props: { readonly configKey: string | undefined }): ReactNode {
-  const copyText = useContext(PaneContext)?.copyText;
-  const text = useText(settingsPartMessages);
-  const { configKey } = props;
-  if (configKey === undefined || copyText === undefined) {
-    return null;
-  }
-  return (
-    <IconButton
-      icon={CONFIG_KEY_ICON}
-      iconSize={ROW_ICON_SIZE}
-      label={formatMessage(text.copyKeyHint, { key: configKey })}
-      className={styles.configKey}
-      onClick={() => copyText(configKey)}
-    />
-  );
-}
-
 /** 改过才出的「恢复默认」，提示里写默认值。 */
 function ResetButton(props: { readonly change: SettingsChange | undefined }): ReactNode {
   const text = useText(settingsPartMessages);
@@ -372,7 +352,7 @@ function RowDetail(props: { readonly children: ReactNode }): ReactNode {
 
 /**
  * 一行设置（设置稿第 3.5 节）：左边名字和说明，右边放控件；窄了控件挪到下一行。`change` 给了就管「改过」：左边一道蓝线、
- * 「恢复默认」按钮、右键菜单；`configKey` 是它在配置文件里的名字，悬停出「{ }」点了拷贝。`revealCount` 变了（不是 0）就滚到
+ * 「恢复默认」按钮、右键菜单；`configKey` 是它在配置文件里的名字，右键菜单里能拷贝。`revealCount` 变了（不是 0）就滚到
  * 这一行、亮一下：搜索跳过来、别处打开到这一行时，模型的 `reveal` 把它加一。`detail` 是在这一行下面展开的一段。
  * `isSingleLine` 时控件不挪到下一行，挤的是名字：最多两行，再放不下省略（快捷键一页的键帽，需求 0304）。
  */
@@ -407,7 +387,6 @@ export function SettingsRow(props: {
         fullTitle={props.isSingleLine === true ? title : undefined}
       />
       <span className={styles.rowEnd}>
-        <ConfigKeyButton configKey={configKey} />
         <ResetButton change={change} />
         {props.children}
       </span>
