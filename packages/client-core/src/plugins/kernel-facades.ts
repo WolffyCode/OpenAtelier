@@ -192,7 +192,7 @@ function overviewOf(info: HostConnectionInfo | undefined): HostOverview | undefi
  * 都没连过。`revealLocalDataDirectory` 是 Mac 客户端交来的「在访达里显示本机 host 的数据目录」，浏览器页面里没有。
  */
 export function hostsFacadeOf(
-  hosts: () => Pick<HostConnections, 'local' | 'get' | 'subscribe'> | undefined,
+  hosts: () => Pick<HostConnections, 'local' | 'get' | 'list' | 'subscribe'> | undefined,
   revealLocalDataDirectory: (() => void) | undefined,
 ): HostsApi {
   const canReveal = (hostId: HostId): boolean => {
@@ -201,6 +201,8 @@ export function hostsFacadeOf(
   };
   return {
     localId: () => hosts()?.local()?.hostId ?? null,
+    hostIds: () =>
+      (hosts()?.list() ?? []).flatMap(({ hostId }) => (hostId === null ? [] : [hostId])),
     state: (hostId) => hosts()?.get(hostId)?.state,
     subscribe: (listener) => hosts()?.subscribe(listener) ?? NOT_SUBSCRIBED,
     overview: (hostId) => overviewOf(hosts()?.get(hostId)),

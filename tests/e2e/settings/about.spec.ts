@@ -48,7 +48,7 @@ test('V17「系统 › 关于」：头上版本、通道、构建、许可证，
   expect(await settings.workbench.errors()).toEqual([]);
 });
 
-test('V41「主机 › 概览」：本机那句、版本、跑着的后台、数据目录是 host 的数据目录，浏览器里没有「在访达中显示」；拷贝诊断信息；「去更新」开到「关于」', async ({
+test('V41「主机 › 概览」：版本（本机那句 0303 删了）、跑着的后台、数据目录是 host 的数据目录，浏览器里没有「在访达中显示」；拷贝诊断信息；「去更新」开到「关于」', async ({
   page,
   testHost,
 }) => {
@@ -61,7 +61,7 @@ test('V41「主机 › 概览」：本机那句、版本、跑着的后台、数
   expect(hostCrumb).toMatch(/^主机 · \S/u);
   const hostName = hostCrumb?.replace('主机 · ', '') ?? '';
   expect(await settings.crumbTexts()).toEqual([hostCrumb, OVERVIEW]);
-  await expect(overview.getByText('本机：后台跟客户端一起起停，不走网络')).toBeVisible();
+  await expect(overview.getByText('本机：后台跟客户端一起起停，不走网络')).toHaveCount(0);
   await expect(overview.getByText(/^版本 /)).toBeVisible();
   // 测试 host 上没有主机侧的系统插件
   await expect(overview.getByText('没有跑着的后台')).toBeVisible();

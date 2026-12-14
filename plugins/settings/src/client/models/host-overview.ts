@@ -51,21 +51,19 @@ interface HostOverviewState {
 
 /** 「概览」里能被搜到、能露出来的几行。 */
 export const HOST_OVERVIEW_ROWS = {
-  connection: 'connection',
   version: 'version',
   dataDirectory: 'dataDirectory',
   diagnostics: 'diagnostics',
 } as const;
 
 /**
- * 「主机 › 概览」能搜到的（需求 0300，设置稿第 5 节「主机：连接和状态」）：连接、版本（右边写现在的）、数据目录、拷贝诊断信息，
+ * 「主机 › 概览」能搜到的（需求 0300，设置稿第 5 节「主机：连接和状态」）：版本（右边写现在的）、数据目录、拷贝诊断信息，
  * 点了滚到那一行、亮一下。版本取本机 host 握手报的，没连上过不写。
  */
 export function hostOverviewSearchItems(hosts: HostsApi): readonly SettingsSearchItem[] {
   const localId = hosts.localId();
   const overview = localId === null ? undefined : hosts.overview(localId);
   const rows = [
-    { title: messages.ref('hostConnection'), row: HOST_OVERVIEW_ROWS.connection },
     { title: messages.ref('version'), row: HOST_OVERVIEW_ROWS.version, detail: overview?.version },
     { title: messages.ref('hostDataDirectory'), row: HOST_OVERVIEW_ROWS.dataDirectory },
     { title: messages.ref('hostCopyDiagnostics'), row: HOST_OVERVIEW_ROWS.diagnostics },

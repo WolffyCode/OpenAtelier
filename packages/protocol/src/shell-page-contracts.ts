@@ -208,6 +208,7 @@ export const shellHostsRules = {
   allow: SYSTEM_ONLY,
   methods: {
     localId: READ,
+    hostIds: READ,
     state: READ,
     subscribe: READ,
     overview: READ,

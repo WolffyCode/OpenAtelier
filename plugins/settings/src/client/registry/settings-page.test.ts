@@ -1,4 +1,4 @@
-import type { PluginSettingsTabs, SettingsContribution } from '@openatelier/sdk';
+import { hostIdSchema, type PluginSettingsTabs, type SettingsContribution } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import {
   LEVEL,
@@ -13,6 +13,8 @@ import {
 } from './testing.ts';
 
 const GENERAL = 'openatelier.settings/general';
+// 下拉里换到的另一台主机（需求 0303）
+const OTHER_HOST = hostIdSchema.parse('host-other');
 const KEYS = 'openatelier.settings/shortcuts';
 const PLUGINS = 'openatelier.settings/plugins';
 // 测试组件都在 openatelier.test 名下：当成一个第三方插件，它的页挂自己的组件
@@ -241,6 +243,22 @@ describe('设置页：主机组的页、撤掉的页（需求 0270）', () => {
     expect(shownLayers(page)).toEqual([
       [HOST_LIST, `plain ${JSON.stringify({ hostId: TEST_HOST })}`],
     ]);
+  });
+
+  test('正看着主机组的页时换了一台：那一页从第一层用新那台的 id 重开，往下开的层收掉；断线不算换台（需求 0303）', async () => {
+    const settings = setUp();
+    const { page, host } = settings;
+    await page.open(PLUGINS, { path: [level('一')] });
+    expect(shownLayers(page)).toEqual([[HOST_LIST], levelLayer('一')]);
+    host.set(null);
+    host.set(TEST_HOST);
+    expect(shownLayers(page)).toEqual([[HOST_LIST], levelLayer('一')]);
+    const mount = vi.spyOn(settings.components.components, 'mount');
+    host.select(OTHER_HOST);
+    expect(page.getState().layers).toHaveLength(1);
+    expect(mount).toHaveBeenLastCalledWith(
+      expect.objectContaining({ params: { hostId: OTHER_HOST } }),
+    );
   });
 
   test('插件的页停用、卸载时撤掉：正看着就回到它那一组的总览页，说一句是哪一页；关着的设置不打开', async () => {

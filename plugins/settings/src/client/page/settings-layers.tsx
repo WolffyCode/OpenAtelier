@@ -32,7 +32,7 @@ import type {
 } from '../registry/settings-page.ts';
 import { useLayerTitle } from './content-title.ts';
 import { messages } from './messages.ts';
-import { useRegistryRevision } from './settings-hooks.ts';
+import { useRegistryRevision, useSelectedHost } from './settings-hooks.ts';
 import { useSettingsRuntime } from './settings-runtime.ts';
 import styles from './settings.module.css';
 
@@ -140,13 +140,14 @@ function SubpageRows(props: { readonly entryId: string }): ReactNode {
   );
 }
 
-/** 主机组的页在本机 host 连不上时：不挂内容、不叫醒插件，画这一块（V41）。 */
+/** 主机组的页在选中那台连不上时：不挂内容、不叫醒插件，画这一块（V41），写那台的名字（需求 0303）。 */
 function HostUnreachable(): ReactNode {
   const text = useText(messages);
+  const { name } = useSelectedHost();
   return (
     <div className={styles.placeholder} role={STATUS_ROLE}>
       <p className={styles.placeholderTitle}>
-        {formatMessage(text.hostUnreachable, { host: text.localHost })}
+        {formatMessage(text.hostUnreachable, { host: name ?? text.localHost })}
       </p>
       <p className={styles.placeholderDetail}>{text.hostUnreachableDetail}</p>
     </div>

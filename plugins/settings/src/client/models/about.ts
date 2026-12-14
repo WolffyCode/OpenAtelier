@@ -35,7 +35,6 @@ export const ABOUT_CONFIRM_KIND = 'openatelier.settings/about-confirm';
 /** 「关于」里能被搜到的行。 */
 export const ABOUT_ROWS = {
   version: 'version',
-  api: 'api',
   build: 'build',
   license: 'license',
   update: 'update',
@@ -47,7 +46,6 @@ export function aboutSearchItems(version: string): readonly SettingsSearchItem[]
   const items = [
     { title: messages.ref('version'), row: ABOUT_ROWS.version },
     { title: messages.ref('softwareUpdate'), row: ABOUT_ROWS.update },
-    { title: messages.ref('pluginApiLevel'), row: ABOUT_ROWS.api },
     ...(hasBuild ? [{ title: messages.ref('build'), row: ABOUT_ROWS.build }] : []),
     { title: messages.ref('license'), row: ABOUT_ROWS.license },
   ];

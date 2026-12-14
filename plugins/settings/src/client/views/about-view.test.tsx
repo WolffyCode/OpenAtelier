@@ -106,19 +106,11 @@ describe('软件更新那一节（需求 0288）', () => {
 });
 
 describe('「关于」', () => {
-  test('软件版本写三段号和通道小标；插件接口写主机、页面两级，各自认第几级起（需求 0300）', async () => {
+  test('软件版本写三段号和通道小标；不再有「插件接口」那一行（需求 0303，级别只在拷出去的版本信息里）', async () => {
     await showAbout(RELEASE_VERSION, { hasHost: true });
     await expect.element(page.getByText('1.2.0', { exact: true })).toBeVisible();
     await expect.element(page.getByText('release', { exact: true })).toBeVisible();
-    // 本机 host 报的两侧级别取 sdk 现在的
-    const { host, page: pageApi } = PLUGIN_API_LEVELS;
-    const levels = `主机第 ${host.level} 级（认第 ${host.minLevel} 级起）· 页面第 ${PLUGIN_API} 级（认第 ${pageApi.minLevel} 级起）`;
-    await expect.element(page.getByText(levels)).toBeVisible();
-  });
-
-  test('本机 host 没报插件接口：只写页面这一侧现在这一级', async () => {
-    await showAbout(RELEASE_VERSION, { hasHost: false });
-    await expect.element(page.getByText(`页面第 ${PLUGIN_API} 级`, { exact: true })).toBeVisible();
+    expect(page.getByText('插件接口', { exact: true }).elements()).toHaveLength(0);
   });
 
   test('构建：只有带提交号的版本才有这一行', async () => {

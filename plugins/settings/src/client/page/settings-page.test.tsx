@@ -245,7 +245,7 @@ describe('一次一层、目录条（需求 0270）', () => {
 });
 
 describe('左栏（需求 0270）', () => {
-  test('一页都没有的组整组不画；主机组名写「主机 · 机器名」、状态点在同一行，悬停写连接怎样；没有「以后」的占位；点组名进总览页（需求 0301）', async () => {
+  test('一页都没有的组整组不画；主机组名写「主机 · 机器名」、状态点在同一行，悬停写连接怎样；没有「以后」的占位；点组名出换主机的下拉，选这台进总览页（需求 0301、0303）', async () => {
     const { settings } = await openSettings();
     // 测试的几页只在系统组：组件、主机两组连组名都不画
     expect(groupNames()).toEqual(['系统']);
@@ -260,8 +260,19 @@ describe('左栏（需求 0270）', () => {
     expect(Math.abs(middleOf(dot) - middleOf(name))).toBeLessThan(SAME_ROW_SLACK_PX);
     expect(tree.element().textContent).not.toContain('以后');
     expect(tree.element().textContent).not.toContain('agent 插件');
+    // 组名是换主机的下拉（需求 0303）：列这台（打勾、写本机和连接）、「新增主机…」灰着；选这台开到主机组的总览页
     await userEvent.click(hostTitle);
+    const menu = page.getByRole('menu', { name: '换主机' });
+    const thisHost = menu.getByRole('menuitemcheckbox', { name: /^Test Mac/ });
+    await expect.element(thisHost).toHaveAttribute('aria-checked', 'true');
+    expect(thisHost.element().textContent).toContain('本机 · 已连接');
+    await expect
+      .element(menu.getByRole('menuitem', { name: /^新增主机…/ }))
+      .toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(thisHost);
+    await expect.element(menu).not.toBeInTheDocument();
     expect(crumbTexts()).toEqual(['主机 · Test Mac']);
+    await expect.element(hostTitle).toHaveAttribute('aria-current', 'page');
     // 总览页头上是这台主机：名字、在哪跑、状态
     await expect.element(settingsRegion.getByText('这台设备上，跟客户端一起起停')).toBeVisible();
     await expect.element(settingsRegion.getByText('已连接', { exact: true })).toBeVisible();
@@ -359,7 +370,7 @@ describe('左栏（需求 0270）', () => {
     expect(breadcrumb.element().textContent).toContain('跟主机走');
   });
 
-  test('主机组的页往下开了一层以后本机断了：露着的那一层也画「本机连不上」，不画内容（一审 M1）', async () => {
+  test('主机组的页往下开了一层以后本机断了：露着的那一层也画「连不上「机器名」」，不画内容（一审 M1、需求 0303）', async () => {
     const { settings } = await openSettings();
     settings.registry.register({
       id: 'openatelier.settings/host-levels',
@@ -377,7 +388,7 @@ describe('左栏（需求 0270）', () => {
     await userEvent.click(settingsLayer('甲').getByRole('button', { name: '乙', exact: true }));
     const shown = settingsLayer('甲乙');
     await expect
-      .element(shown.getByRole('status').getByText('本机连不上', { exact: true }))
+      .element(shown.getByRole('status').getByText('连不上「Test Mac」', { exact: true }))
       .toBeVisible();
     await expect
       .element(shown.getByRole('button', { name: '丙', exact: true }))
