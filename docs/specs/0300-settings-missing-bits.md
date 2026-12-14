@@ -35,7 +35,7 @@
 ### 机器名（E1）
 
 - `welcome` 加必填的 `hostName`，照 0288 加 `dataDirectory` 的做法，原处加、不升协议号：host 和客户端一起发。
-- host-core 新文件 `computer-name.ts`：Mac 上读 `scutil --get ComputerName`，照内部引擎的做法。内核主机名来自 DHCP、反查 DNS，可能是 `UNKNOWN`。别的系统、scutil 失败时用 `os.hostname()`。`createHost` 跟读 `hostId` 一起读，只读一次。
+- host-core 新文件 `computer-name.ts`：Mac 上读 `scutil --get ComputerName`，照内部引擎的做法。内核主机名来自 DHCP、反查 DNS，可能是 `UNKNOWN`。别的系统、scutil 失败、读超过 1 秒、读出空的都用 `os.hostname()`（0300 一审 S1：host 起来要等它，不能让它挡住）。`createHost` 跟读 `hostId` 一起读，只读一次。
 - 客户端连接信息 `hostName`（没连上过是 `null`，断线保留）；主机门面 `HostOverview` 加 `name`。sdk 第 3 级还没发，`PLUGIN_API_LEVELS` 注释里记。
 - 设置的 `SettingsHost` 加 `name()`、`state()`，页面用 `useLocalHost()` 读；状态点是 `page/host-dot.tsx` 的 `HostDot`，按 `data-state` 上色。
 - 不进日志、诊断：host 启动那条日志不带它，`diagnosticsOf` 不收它。端到端核过「拷贝诊断信息」里没有它。
@@ -93,14 +93,14 @@
 
 单测在 `plugins/settings/src/client/` 下，除非另写。
 
-| 验收标准             | 怎么验的                                                                                                                                                                                                                                 |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 握手报机器名         | host-core `computer-name.test.ts`；`apps/host/src/protocol.test.ts` 握手那条核 `hostName` 不空；client-core `kernel-facades.test.ts` 概览带 `name`；端到端 `about.spec.ts` V41 核诊断信息里没有机器名                                    |
-| 左栏、目录条、状态点 | `page/settings-page.test.tsx`「三组；…主机组写机器名和「本机」、带状态点…」；端到端 `settings-registry.spec.ts` V41 断线、重连时点的 `data-state` 跟着变，V15 目录条写机器名                                                             |
-| 主机总览页的头       | 同上那条单测；无头截图看过                                                                                                                                                                                                               |
-| 蓝点                 | `models/changed-badge.test.ts`；`system-tabs-page.test.tsx`「左栏「通用」「快捷键」改过设置时后面一个蓝点…」；`registry/settings-registry.test.ts`「角标的信号源有人订角标时才订…」                                                      |
-| 搜索                 | `models/fonts.test.ts`「每个候选字体一项…」；`models/appearance.test.ts`「「外观」第一层：主题…每一格各一项…」；`system-tabs-page.test.tsx`「搜候选字体…」（同一行的位置断言：撤掉那层包装就挂）、「搜主题的选项、「主机 › 概览」的行…」 |
-| 页底、收起           | `views/plugins-view.test.tsx`「已安装最下面「拷贝插件版本信息」…」「一组超过 16 个先露 12 个…」；host-core `release-source-name.test.ts`                                                                                                 |
-| 第 13 条四样         | `page/settings-page.test.tsx`「「回到画布」旁写打开设置现在的键」；`views/about-view.test.tsx` 两级那两条；`system-tabs-page.test.tsx`「组件组空着时…是个按钮…」                                                                         |
-| S1、S2               | `page/settings-page.test.tsx`「按住 Esc 不连退：键盘连发的那几下截下、不退」；`registry/settings-page.ts` 注释、`docs/plugins.md`                                                                                                        |
-| 截图                 | 无头截图逐张看过，跟设计稿比过：主机总览页、组件空页、「关于」、已安装页底、市场页底、搜索结果、挑字体那一层亮、主机概览亮、收起的一组。截图和临时用例不入库，已进废纸篓                                                                 |
+| 验收标准             | 怎么验的                                                                                                                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 握手报机器名         | host-core `computer-name.test.ts`（读到的去空白；读出空的、出错、一直读不完都退回内核主机名，到点就不等）；`apps/host/src/protocol.test.ts` 握手那条核 `hostName` 不空；client-core `kernel-facades.test.ts` 概览带 `name`；端到端 `about.spec.ts` V41 核诊断信息里没有机器名   |
+| 左栏、目录条、状态点 | `page/settings-page.test.tsx`「三组；…主机组写机器名和「本机」、带状态点…」；端到端 `settings-registry.spec.ts` V41 断线、重连时点的 `data-state` 跟着变，V15 目录条写机器名                                                                                                    |
+| 主机总览页的头       | 同上那条单测；无头截图看过                                                                                                                                                                                                                                                      |
+| 蓝点                 | `models/changed-badge.test.ts`；`system-tabs-page.test.tsx`「左栏「通用」「快捷键」改过设置时后面一个蓝点…」；`registry/settings-registry.test.ts`「角标的信号源有人订角标时才订…」                                                                                             |
+| 搜索                 | `models/fonts.test.ts`「每个候选字体一项…」；`models/appearance.test.ts`「「外观」第一层：主题…每一格各一项…」；`system-tabs-page.test.tsx`「搜候选字体…」（同一行的位置断言：撤掉那层包装就挂）、「搜主题的选项、「主机 › 概览」的行…」（数据目录、版本两行都核亮了，一审 S2） |
+| 页底、收起           | `views/plugins-view.test.tsx`「已安装最下面「拷贝插件版本信息」…」「一组超过 16 个先露 12 个…」；host-core `release-source-name.test.ts`                                                                                                                                        |
+| 第 13 条四样         | `page/settings-page.test.tsx`「「回到画布」旁写打开设置现在的键，用户改了键跟着变」（一审 M1：改成写死 ⌘, 就挂）；`views/about-view.test.tsx` 两级那两条；`system-tabs-page.test.tsx`「组件组空着时…是个按钮…」                                                                 |
+| S1、S2               | `page/settings-page.test.tsx`「按住 Esc 不连退：键盘连发的那几下截下、不退」；`registry/settings-page.ts` 注释、`docs/plugins.md`                                                                                                                                               |
+| 截图                 | 无头截图逐张看过，跟设计稿比过：主机总览页、组件空页、「关于」、已安装页底、市场页底、搜索结果、挑字体那一层亮、主机概览亮、收起的一组。截图和临时用例不入库，已进废纸篓                                                                                                        |

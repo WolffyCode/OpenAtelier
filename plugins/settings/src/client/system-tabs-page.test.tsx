@@ -354,7 +354,7 @@ describe('补上设置稿里漏做的（需求 0300）', () => {
   });
 
   test('搜主题的选项、「主机 › 概览」的行：都搜得到，点了开到那一页、那一行亮一下', async () => {
-    await openSettings();
+    const { settings } = await openSettings();
     await userEvent.fill(searchBox, '浅色');
     await expect.element(results.getByRole('button', { name: /^浅色.*暂时停用/ })).toBeVisible();
     await userEvent.fill(searchBox, '数据目录');
@@ -362,6 +362,17 @@ describe('补上设置稿里漏做的（需求 0300）', () => {
     await userEvent.keyboard('{Enter}');
     await expect
       .poll(() => isFlashing(card('概览').getByText('数据目录', { exact: true }).element()))
+      .toBe(true);
+    // 版本那一行也能露出来（一审 S2）
+    await settings.page.open('openatelier.settings/host-overview', { hints: { row: 'version' } });
+    await expect
+      .poll(() =>
+        isFlashing(
+          card('概览')
+            .getByText(/^版本 /u)
+            .element(),
+        ),
+      )
       .toBe(true);
   });
 

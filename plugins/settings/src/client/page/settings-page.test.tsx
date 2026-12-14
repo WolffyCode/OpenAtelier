@@ -1,4 +1,6 @@
+import { formatShortcut } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
+import { act } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { SettingsBadge } from '../registry/settings-definitions.ts';
@@ -19,6 +21,8 @@ import {
 const tree = page.getByRole('navigation', { name: '设置的目录' });
 // 滚一点：点进去的那一行还露着，点它时不会被滚回来
 const SCROLLED_PX = 40;
+// 用户把「打开设置」改成的键
+const CHANGED_TOGGLE_KEY = 'Meta+Shift+,';
 
 async function openSettings() {
   const rendered = await renderWithSettings();
@@ -218,11 +222,18 @@ describe('左栏（需求 0270）', () => {
     await expect.element(settingsRegion.getByText('已连接', { exact: true })).toBeVisible();
   });
 
-  test('「回到画布」旁写打开设置现在的键（需求 0300）', async () => {
-    await openSettings();
+  test('「回到画布」旁写打开设置现在的键，用户改了键跟着变（需求 0300，一审 M1）', async () => {
+    const { testPage } = await openSettings();
+    const back = page.getByRole('button', { name: /^回到画布/ });
+    await expect.element(back).toHaveTextContent('回到画布⌘,');
+    act(() => {
+      testPage.config.write('keybindings', {
+        overrides: { mac: { 'shell:openSettings': [CHANGED_TOGGLE_KEY] } },
+      });
+    });
     await expect
-      .element(page.getByRole('button', { name: /^回到画布/ }))
-      .toHaveTextContent('回到画布⌘,');
+      .element(back)
+      .toHaveTextContent(`回到画布${formatShortcut(CHANGED_TOGGLE_KEY, 'mac')}`);
   });
 
   test('登记、撤掉一页跟着变；正看着的被撤掉回到总览页、说一句；一节的视图出错只那一节提示', async () => {
