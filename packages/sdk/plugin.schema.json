@@ -553,6 +553,9 @@
                 "type": "string",
                 "enum": ["device", "host"]
               },
+              "hasSubpagesInNav": {
+                "type": "boolean"
+              },
               "content": {
                 "type": "string",
                 "minLength": 1

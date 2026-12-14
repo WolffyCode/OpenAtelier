@@ -60,7 +60,6 @@ test('V15：插件清单里的三种位置都出来，节按 order 排；点开�
   const settings = await openConnectedSettings(page, testHost);
   await expect(settings.group('组件').getByText(NOTES, { exact: true })).toBeVisible();
   await expect(settings.group('主机').getByText(HOST_PAGE, { exact: true })).toBeVisible();
-  await expect(settings.group('组件')).not.toContainText('还没有组件的设置');
   await settings.openOverview('组件');
   await expect(settings.overview.getByRole('button')).toHaveText([NOTES]);
   expect(imports()).toBe(0);
@@ -102,10 +101,11 @@ test('V15：停用、卸载夹具，它的页跟着撤；正看着时退回这�
     await expect(settings.overview.getByRole('status')).toHaveText(
       `「${NOTES}」的设置已经撤掉：提供它的插件停用或卸载了。`,
     );
-    await expect(settings.groupButton('组件')).toHaveAttribute('aria-current', 'page');
+    // 组件组没页了左栏就不画它（需求 0301），目录条写着退回到了这一组
+    await expect.poll(() => settings.crumbTexts()).toEqual(['组件']);
+    await expect(settings.group('组件')).toHaveCount(0);
     await expect(settings.navItem(NOTES)).toHaveCount(0);
     await expect(settings.navItem(HOST_PAGE)).toHaveCount(0);
-    await expect(settings.group('组件')).toContainText('还没有组件的设置');
 
     await control.call('setEnabled', { id: FIXTURE, enabled: true });
     await settings.openPage(HOST_PAGE);
@@ -132,7 +132,7 @@ test('V15：以安全模式起的 host 上，第三方插件的页都不出，�
     const settings = new SettingsUnderTest(page);
     await settings.gearButton.click(WITHOUT_SCROLLING);
     await expect(settings.region).toBeVisible();
-    await expect(settings.group('组件')).toContainText('还没有组件的设置');
+    await expect(settings.group('组件')).toHaveCount(0);
     await expect(settings.navItem(HOST_PAGE)).toHaveCount(0);
     await expect(settings.navItem('界面插件')).toBeVisible();
     await settings.workbench.fillWithoutScrolling(settings.searchBox, '夹具笔记字号');
@@ -249,12 +249,12 @@ test('V41：本机 host 连着以后断了，主机组的页画「本机连不�
   const imports = recordPageFileImports(page, FIXTURE);
   const socket = await routeHostSocket(page);
   const settings = await openConnectedSettings(page, testHost);
-  // 左栏主机那一行的状态点跟着连接变（需求 0300）：连着是绿的，断了不是，机器名断线照写
-  const hostDot = settings.group('主机').locator('[data-state]');
+  // 左栏主机组名后面的状态点跟着连接变（需求 0300、0301）：连着是绿的，断了不是，机器名断线照写
+  const hostDot = settings.groupButton('主机').locator('[data-state]');
   await expect(hostDot).toHaveAttribute('data-state', 'online');
   socket.cut();
   await expect(hostDot).toHaveAttribute('data-state', /^(offline|connecting)$/u);
-  await expect(settings.group('主机')).toContainText('本机');
+  await expect(settings.groupButton('主机')).toHaveText(/^主机 · \S/u);
   await settings.openPage(HOST_PAGE);
   await expect(settings.layer(HOST_PAGE).getByRole('status')).toContainText('本机连不上');
   await settings.openPage('界面插件');

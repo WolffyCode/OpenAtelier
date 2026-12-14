@@ -5,22 +5,6 @@
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
 }
-@media (max-width: 759px), (max-height: 559px) {
-  .settings {
-    grid-template-columns: 52px minmax(0, 1fr);
-  }
-  .navTitle,
-  .groupTitle,
-  .hostLine,
-  .laterItem,
-  .emptyGroup,
-  .search,
-  .chevron,
-  .chevronSpace,
-  .navRow[data-level='subpage'] {
-    display: none;
-  }
-}
 
 /* 左栏：底色比内容暗一档，右边一条线 */
 .nav {
@@ -96,8 +80,11 @@
 .navGroup {
   padding-top: 8px;
 }
+/* 组名：主机那组「主机 · 机器名」后面跟状态点，名字太长省略、点不被挤掉 */
 .groupTitle {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   width: 100%;
   padding: 6px 8px 4px;
   border-radius: 6px;
@@ -107,23 +94,6 @@
 .groupTitle:hover,
 .groupTitle[aria-current='page'] {
   color: var(--oa-fg);
-}
-.hostLine,
-.laterItem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  margin: 0;
-  padding: 0 8px 0 24px;
-  color: var(--oa-fg-muted);
-}
-.laterItem {
-  opacity: 0.55;
-}
-.laterTag {
-  font-size: var(--oa-text-xs);
-  color: var(--oa-fg-xmuted);
 }
 .hostDot {
   flex: none;
@@ -143,26 +113,11 @@
 .hostDot[data-state='rejected'] {
   background: var(--oa-warning);
 }
-/* 机器名紧跟着「本机」，状态点靠右 */
-.hostName {
+.groupName {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.hostTag {
-  flex: none;
-  font-size: var(--oa-text-xs);
-  color: var(--oa-fg-xmuted);
-}
-.hostLine .hostDot {
-  margin-left: auto;
-}
-.emptyGroup {
-  margin: 0;
-  padding: 4px 8px 4px 24px;
-  font-size: var(--oa-text-sm);
-  color: var(--oa-fg-xmuted);
 }
 .navRow {
   display: flex;
@@ -500,5 +455,22 @@
 @media (prefers-reduced-motion: reduce) {
   [data-flash] {
     animation-duration: 0.14s;
+  }
+}
+
+/*
+ * 窗口小于 760 × 560：左栏收成一列图标，组名、子页、「›」藏起来，搜索框收成一个放大镜（设置稿第 3.2 节）。要放在最后：
+ * 写在前面会被上面 .groupTitle、.navRow 写的 display 盖掉
+ */
+@media (max-width: 759px), (max-height: 559px) {
+  .settings {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+  .navTitle,
+  .groupTitle,
+  .chevron,
+  .chevronSpace,
+  .navRow[data-level='subpage'] {
+    display: none;
   }
 }
