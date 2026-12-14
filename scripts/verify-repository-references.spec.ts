@@ -75,6 +75,23 @@ describe('unique object-name prefix search', () => {
 describe('maintained repository reference policy', () => {
   const numericCommit = String(6_344_383)
 
+  it.each(['openatelier/dsh-ledger.md', 'openatelier/scripts/check-dsh-ledger.ts', 'openatelier/scripts/check-before-push.ts'])(
+    'permits history anchors but still checks organization URLs in %s', (file) => {
+      const hash = 'abc'.repeat(10)
+      expect(findRepositoryReferences(file, `${hash}\n${organizationUrl}`, new Set([hash]))).toEqual([
+        { file, line: 2, kind: 'organization-url' },
+      ])
+    },
+  )
+
+  it.each(['docs/testing.md', 'openatelier/about.md', 'openatelier/scripts/other.ts', 'scripts/check-dsh-ledger.ts',
+    'openatelier/dsh-ledger.md.bak', 'nested/openatelier/scripts/check-before-push.ts'])(
+    'rejects commit references outside the exact history files in %s', (file) => {
+      const hash = 'abc'.repeat(10)
+      expect(findRepositoryReferences(file, hash, new Set([hash]))).toEqual([{ file, line: 1, kind: 'commit-hash' }])
+    },
+  )
+
   it.each([
     ['uv.lock', `artifact = { size = ${numericCommit} }`],
     ['python/sdk/uv.lock', `sdist.size = ${numericCommit}`],

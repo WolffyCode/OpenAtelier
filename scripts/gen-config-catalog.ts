@@ -25,7 +25,7 @@ import {
   translationPairSourcePredicate,
 } from './translation-pairing.ts'
 import { githubSlug } from './verify-md-links.ts'
-import { resolveLocal } from './verify-package-dependencies.ts'
+import { hostSourceSpecifier, resolveLocal } from './verify-package-dependencies.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const PATHS = translationPairPaths('docs/config-catalog.md')
@@ -763,10 +763,10 @@ export function collectConfigCatalog(scanRoot: string = root): CatalogEntry[] {
   const world: World = { scanRoot, cache, pkgDirByName, pkgExportsByName }
 
   for (const { dir, pkg } of manifests) {
-    // The entry is the source of the built `lib/index.js`, resolved like a local `./src/index.js` import.
-    const entryPath = resolveLocal(resolve(scanRoot, dir, 'package.json'), './src/index.js')
+    const sourceEntry = hostSourceSpecifier(`${dir}/package.json`, pkgExportsByName.get(pkg))
+    const entryPath = resolveLocal(resolve(scanRoot, dir, 'package.json'), sourceEntry)
     if (entryPath === undefined) {
-      violations.push(`${pkg}: entry ${dir}/src/index.js has no source module.`)
+      violations.push(`${pkg}: entry ${dir}/${sourceEntry.slice(2)} has no source module.`)
       continue
     }
     const entryRel = relative(scanRoot, entryPath).split(sep).join('/')

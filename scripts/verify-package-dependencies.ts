@@ -354,6 +354,20 @@ function nodeExportTargets(value: unknown): string[] {
     .flatMap(([, target]) => nodeExportTargets(target))
 }
 
+/** Resolve the root source for private OA libraries and compiled Host packages.
+ * @param manifestPath - Repository-relative manifest path.
+ * @param exports - Manifest exports map.
+ * @returns The source specifier relative to the manifest.
+ */
+export function hostSourceSpecifier(manifestPath: string, exports: unknown): string {
+  if (/^packages\/oa\/[^/]+\/package\.json$/.test(manifestPath) && exports && typeof exports === 'object' && '.' in exports) {
+    const targets = nodeExportTargets(exports['.'])
+    const entry = targets[0]
+    if (targets.length === 1 && entry && /^\.\/[\w-]+\.mjs$/.test(entry)) return entry
+  }
+  return './src/index.js'
+}
+
 function hasGeneratedHostExport(pkg: WorkspacePackageManifest): boolean {
   const exports = pkg.manifest.exports
   return exports !== null && typeof exports === 'object'
@@ -381,9 +395,10 @@ function generatedHostSources(root: string, packages: readonly WorkspacePackageM
  * package-asset subpaths publish no Host code.
  */
 function hostSourceEntries(root: string, pkg: WorkspacePackageManifest): string[] {
-  const entry = resolveLocal(resolve(root, pkg.manifestPath), './src/index.js')
+  const sourceEntry = hostSourceSpecifier(pkg.manifestPath, pkg.manifest.exports)
+  const entry = resolveLocal(resolve(root, pkg.manifestPath), sourceEntry)
   if (entry === undefined) {
-    throw new Error(`${pkg.manifestPath}: Host runtime entry ./src/index.js has no source module`)
+    throw new Error(`${pkg.manifestPath}: Host runtime entry ${sourceEntry} has no source module`)
   }
   const entries = new Set([entry])
   const exports = pkg.manifest.exports

@@ -59,6 +59,15 @@
 | 0307-C1 | `scripts/run-gates.ts` | 从两组门禁移除上游自动化测试 |
 | 0307-C1 | `scripts/translation-pairing.manifest.json` | 移除 GitHub 评审说明的翻译例外 |
 | 0307-L1 | `LICENSE` | 保留 DeepSeek 版权和 MIT 正文，增加 WolffyCode 版权 |
+| 0307-P0 | `tsconfig.host.json` | 让工作区脚本参加 Host 类型检查 |
+| 0307-P0 | `packages/subprocess/subprocess-local/tests/spawn-runner.spec.ts` | 显式指定 Windows 搜索环境，隔离启动器继承的当前目录查询开关 |
+| 0307-P0 | `scripts/check-workspace-constraints.spec.ts` | 部署包不属上游发布族，强制 private，保留其他包的发布约束 |
+| 0307-P0 | `scripts/verify-repository-references.ts` | 账本与两份历史校验脚本需要提交号作为核验依据，仅豁免这三个文件的提交号检查 |
+| 0307-P0 | `scripts/verify-repository-references.spec.ts` | 验证同名文件、相邻路径与组织地址仍受检查 |
+| 0307-P0 | `scripts/check-workspace-constraints.ts` | 部署包不属上游发布族，强制 private，保留其他包的发布约束 |
+| 0307-P0 | `scripts/gen-config-catalog.spec.ts` | 仅 packages/oa/ 私有包校验唯一声明的根 .mjs 源入口，其余包仍要求 src/index.js |
+| 0307-P0 | `scripts/gen-config-catalog.ts` | 仅 packages/oa/ 私有包校验唯一声明的根 .mjs 源入口，其余包仍要求 src/index.js |
+| 0307-P0 | `scripts/verify-package-dependencies.ts` | 仅 packages/oa/ 私有包校验唯一声明的根 .mjs 源入口，其余包仍要求 src/index.js |
 
 ## 删除
 

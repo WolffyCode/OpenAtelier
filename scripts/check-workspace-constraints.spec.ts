@@ -34,6 +34,14 @@ const experimental = {
   },
 } satisfies WorkspaceManifest
 
+it('keeps deployment packages private outside the published DSH family', () => {
+  const dir = 'packages/oa/identity'
+  const manifest = { name: '@openatelier/identity', private: true, version: '0.1.0', license: 'MIT' }
+  expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
+  expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, private: false } }).join()).toContain('must set "private": true')
+  expect(checkWorkspaceManifest({ dir: 'packages/core/identity', manifest }).join()).toContain('release member must not set')
+})
+
 describe('workspace dependency ranges', () => {
   const dependency = { dir: 'packages/core/runtime', manifest: { name: '@deepseek-ai/dsh-runtime' } }
   const cli = { dir: 'apps/cli', manifest: { name: '@deepseek-ai/dsh' } }

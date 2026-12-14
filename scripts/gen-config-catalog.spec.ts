@@ -98,6 +98,34 @@ export function apply(ctx: unknown, config: Config): void {}
     expect(entry).toMatchObject({ entry: 'packages/test/library/src/index.js', kind: 'no-config' })
   })
 
+  it('requires the conventional Host entry outside the private OA directory', () => {
+    const { root, write } = fixture()
+    write('packages/test/library/package.json', JSON.stringify({
+      name: '@test/library', exports: { '.': { types: './index.d.mts', default: './index.mjs' } },
+    }))
+    write('packages/test/library/index.mjs', 'export const value = 1\n')
+    expect(() => collectConfigCatalog(root)).toThrow('packages/test/library/src/index.js has no source module')
+  })
+
+  it('classifies the exported source of an uncompiled OA library', () => {
+    const { root, write } = fixture()
+    write('packages/oa/library/package.json', JSON.stringify({
+      name: '@test/library', exports: { '.': { types: './index.d.mts', default: './index.mjs' } },
+    }))
+    write('packages/oa/library/index.mjs', 'export const value = 1\n')
+    expect(collectConfigCatalog(root).find(candidate => candidate.pkg === '@test/library'))
+      .toMatchObject({ entry: 'packages/oa/library/index.mjs', kind: 'library' })
+  })
+
+  it('requires the declared ESM entry even when a conventional source exists', () => {
+    const { root, write } = fixture()
+    write('packages/oa/library/package.json', JSON.stringify({
+      name: '@test/library', exports: { '.': { types: './index.d.mts', default: './index.mjs' } },
+    }))
+    write('packages/oa/library/src/index.js', 'export const value = 1\n')
+    expect(() => collectConfigCatalog(root)).toThrow('packages/oa/library/index.mjs has no source module')
+  })
+
   it('rejects a package whose ./src/index.js resolves to no source module', () => {
     const { root, write } = fixture()
     write('packages/test/empty/package.json', JSON.stringify({ name: '@test/empty' }))
