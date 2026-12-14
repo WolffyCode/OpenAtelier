@@ -1,226 +1,241 @@
-# 开发流程
+# Development guide
 
-本文讲一个需求从写下来到合回 `alpha` 的每一步，以及分支、提交、Git 钩子各管什么。整个流程都在本地完成：需求写在仓库的 `docs/specs/` 里，检查和测试在本机跑，合并用本地的 `git merge --no-ff`，合完再推送到远端。修缺陷走更短的流程，见[修缺陷](#修缺陷)。硬规则的总览在 [CLAUDE.md](../CLAUDE.md)，编程规范在 [code-style.md](code-style.md)，测试在 [testing.md](testing.md)。
+English | [中文](development.zh.md)
 
-## 准备环境
+The setup tutorial takes a new contributor from prerequisites to a checked checkout. The contributor reference that follows covers repository layout, daily workflow, and CI organization. Design rationale and implementation details belong to the linked Agent Notes and scripts.
 
-- Node 24.20 或更高版本，版本号写在 `.node-version`；Mac 客户端用的 Electron 自带同一代 Node。
-- pnpm 由 Corepack 提供，版本写在根 `package.json` 的 `packageManager`。第一次先执行 `corepack enable`。
-- `pnpm install` 会顺带做三件事：装好 Git 钩子（lefthook）；把 `alpha`、`beta`、`release` 设成合并时不快进；把 `vendor/cordis` 编译到各包的 `lib/`。
-- 测试用的浏览器单独装：`pnpm exec playwright install chromium`（只支持 Chromium，见 [decisions/0004](decisions/0004-chromium-only.md)）。Electron 的二进制在第一次运行 Mac 客户端时自动下载。
+## Setup tutorial
 
-## 一个需求怎么做
+### Prerequisites
 
-| 步骤          | 做什么                                                                                                                                                               | 留下什么                   |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| 1. 写需求     | 在 `docs/specs/` 里新建需求文档，写清用户场景和验收标准（[格式](specs/README.md)），交维护者确认；确认之后才开工                                                     | 维护者确认过的需求文档     |
-| 2. 设计       | 只有动到公开接口时才需要：设计写进同一份需求文档，跟需求一起确认                                                                                                     | 需求文档里的「设计」一节   |
-| 3. 拉分支     | 从最新的 `alpha` 拉 `<类型>/<简述>`，开一个独立的 worktree                                                                                                           | 分支                       |
-| 4. 编码和单测 | 按 [code-style.md](code-style.md) 写，单测写在源码旁边（[testing.md](testing.md)）                                                                                   | 提交                       |
-| 5. 浏览器验收 | 在真实页面上逐条跑验收标准，能写成端到端测试的都写成测试                                                                                                             | 需求文档末尾的「验收记录」 |
-| 6. 合回 alpha | 在分支上跑 `pnpm check:quick`，把分支交给攒批：`pnpm merge:batch` 把几份一起过合并门槛、合进 `alpha`、推送、跑一次 `pnpm check:after-merge`；合完删掉分支和 worktree | 合并提交                   |
+- Node.js 24.22.3 or a newer 24.x release, or Node.js 26.13.1 or newer. CI covers 24.22.3, the latest 24, and 26.
+- Node.js TypeScript type stripping enabled. The repository build scripts load `tsdown.config.ts` with tsdown's native config loader and start the [compiler entry](#typescript-project-layout) as a TypeScript file, so they fail when `--no-experimental-strip-types` is in `NODE_OPTIONS` or the Node.js build lacks TypeScript support; `pnpm run build` checks this first and names the cause.
+- Corepack-enabled pnpm. The repo pins `pnpm@11.28.5` in `package.json`; run `corepack enable` if `pnpm --version` does not resolve through Corepack.
+- Git 2.26 or newer; hook setup enables Git's worktree-specific configuration extension.
+- Optional: a DeepSeek API key for the Web, headless, and ACP automation demos and real-API e2e tests.
 
-第 6 步的具体命令在 [merge-to-alpha](../.agents/skills/merge-to-alpha/SKILL.md)。
+### Windows and WSL 2
 
-### 需求文档
+On Windows, you can develop with native tools or use WSL 2 for a Linux environment. WSL 2 is useful for verifying Linux behavior and for using Linux toolchains when native dependency compilation or filesystem permissions obstruct Windows development. Each environment needs its own runtime, build tools, and permissions; WSL is optional.
 
-每个新功能一份，放在 `docs/specs/<编号>-<简述>.md`，编号按顺序取下一个四位数，简述跟分支名的简述一致。写法和模板见 [specs/README.md](specs/README.md)。需求文档写完先交维护者确认，确认之后才拉分支开工；它跟代码在同一个分支里提交、一起合进 `alpha`。
+Keep the checkout, installed dependencies, and toolchain in the same operating system environment. For WSL 2, store the checkout in the Linux filesystem; for native Windows tools, use the Windows filesystem. Accessing files across the two filesystems adds overhead to I/O-intensive operations such as Git, dependency installation, and builds. See Microsoft's [file storage and performance guidance](https://learn.microsoft.com/en-us/windows/wsl/filesystems#file-storage-and-performance-across-file-systems).
 
-只改内部实现、不改变行为的小改动（修错字、整理代码）也不用写需求文档，在提交信息里写清楚为什么改。
+Install dependencies separately in each environment because native binaries and links can differ between operating systems. Test results apply to the environment where the tests ran; Windows-specific behavior still needs native Windows validation.
 
-### 修缺陷
+### First-time setup
 
-修缺陷不写需求文档：从 `alpha` 拉 `fix/<简述>` 分支，在提交信息里写清楚现象、原因和怎么修的，并补一个测试，这个测试在修之前会失败、修之后通过。之后照常检查、合回 `alpha`。
+pnpm uses its strict symlinked linker so undeclared dependencies fail instead of relying on hoisting. Keep dependency build scripts explicitly allowlisted in `pnpm-workspace.yaml`.
 
-### 设计
-
-动到公开接口（`protocol`、`sdk`、`config`、`client-core`、`host-core` 的导出）的需求，在需求文档的「设计」一节写清：要解决的问题、接口长什么样、为什么这样定、考虑过但没选的做法、怎么验证。设计跟需求一起交维护者确认，确认后再写代码。
-
-### 拉分支和 worktree
+Install dependencies from the repo root:
 
 ```sh
-git fetch origin
-git worktree add ../OpenAtelier-canvas-scroll -b feat/canvas-scroll origin/alpha
-cd ../OpenAtelier-canvas-scroll && pnpm install
+pnpm install
 ```
 
-一个需求一个 worktree，几个人或几个 agent 可以同时开工、互不干扰。
+The install also configures worktree-local Lefthook hooks through [`scripts/install-lefthook.mjs`](../scripts/install-lefthook.mjs), which enforces the hook-path safety checks.
 
-### 分支命名
+The [DevTools frontend](../packages/experimental/inspector/README.md#use-this-package) is compiled locally from a pinned npm source package and Vite. After dependencies are installed, its build needs no network access or browser installation. Workspace and published-package installation run no DevTools resource-download hook; published Inspector packages contain the built frontend.
 
-写成 `<类型>/<简述>`，简述用小写英文单词加短横线，比如 `feat/canvas-scroll`、`fix/chat-tree-search`。`pnpm check` 在需求分支上会检查分支名。集成分支写成 `next/<简述>`，见[集成分支](#集成分支)。
+If the hooks are missing because dependencies were restored from cache or `postinstall` was skipped, install them manually:
 
-| 类型                                                       | 用在                                                  |
-| ---------------------------------------------------------- | ----------------------------------------------------- |
-| `feat`                                                     | 新功能                                                |
-| `fix`                                                      | 修问题                                                |
-| `docs`、`test`、`refactor`、`perf`、`build`、`ci`、`chore` | 文档、测试、重构、性能、构建、流水线、其他杂项        |
-| `spike`                                                    | 技术验证：只留结论，不合并（见[技术验证](#技术验证)） |
+```sh
+node scripts/install-lefthook.mjs
+```
 
-### 浏览器验收
+If the wrapper rejects existing Git configuration or reports a stale lock, follow its diagnostic rather than editing worktree metadata speculatively. After moving a checkout, rerun the wrapper to regenerate the owned path.
 
-单测全绿不等于做完。合并前要在真实的浏览器页面上，把需求文档里的每条验收标准都跑一遍：
+Run typecheck once after a fresh clone:
 
-- 能写成端到端测试的就写成测试（`tests/e2e/` 或插件自己的 `e2e/`），测试名就是证据；界面长什么样也要守住的，加截图断言。
-- 只能人眼确认的，用 `pnpm test:e2e:headed` 或 `pnpm test:e2e:ui` 亲眼看一遍，在验收记录里写清看了什么、怎么看的。
-- 验收结果写在需求文档末尾的「验收记录」里：每条验收标准写明用哪个测试验证的，或者是怎么验的。验收时截的图不入库；截图断言的基线是测试的一部分，跟测试一起提交。
-- 跑法见 [testing.md](testing.md#跑法)。
+```sh
+pnpm run typecheck
+```
 
-### 合回 alpha
+Setup is complete when `pnpm run typecheck` exits successfully.
 
-几份分支同时等着合时，一份一份合要排队：每份都要在最新的 `alpha` 上过一遍门槛，前面一份合进去，后面的就得重跑。所以平时攒一批一起合，门槛和合并后检查一批各跑一次。
+## Contributor reference
 
-**做需求的一方：**
+### TypeScript project layout
 
-1. 对照[合并前自查](#合并前自查)逐条过一遍，把验收记录填进需求文档末尾、状态改成「已完成」，提交。修缺陷的分支没有需求文档，确认补上的测试在修之前会失败即可。
-2. 先把最新的 `origin/alpha` 合进分支，在分支上跑 `pnpm check:quick`（14 项静态检查 + 单测，不带覆盖率）。全过会记一张快检凭据；之后再改了代码就得重跑。重复代码、引擎名、类型这类问题在这一步就查出来，不用等到合并门槛。
-3. 把分支名报给攒批的一方（几个人、几个 agent 并行时由协调的那一方攒批）。合并提交的标题默认取分支里新加的需求文档（`<分支的类型>: <文档标题>（<编号>）`），没有需求文档的取分支上第一个提交的标题；要别的标题就一起报上。
-4. 合进去以后删掉自己的分支和 worktree；被踢出来的，按给的原因修好、再跑快检，排下一批。
+The repository uses isolated Host and Client aggregates. An ordinary package is registered in exactly one aggregate — Host packages in [`tsconfig.host.json`](../tsconfig.host.json) and Client packages in [`tsconfig.client.json`](../tsconfig.client.json) — while shared leaf packages that both compiler faces type-check directly are referenced by both aggregates. Packages with distinct Host and Client compiler faces split into leaf configs referenced by their matching aggregate (enforced by [`scripts/check-workspace-constraints.ts`](../scripts/check-workspace-constraints.ts)).
 
-**攒批的一方：**在主检出（`alpha`，没有没提交的改动，跟 `origin/alpha` 一致）跑 `pnpm merge:batch <分支>[=<合并标题>] …`，分支按想合的先后排。命令会：
+| File | Role | Forms a program? |
+|---|---|---|
+| `tsconfig.json` | Solution root: `extends` base, `files: []`, and references to the two aggregates. It is the tsserver discovery entry and the entry for explicitly running the complete Project Reference graph; through the inherited `paths`, it is also the resolution config for tsx running `scripts/`. | No |
+| `tsconfig.host.json` | Host aggregate: Host packages, examples, tests, scripts, website, and the Host leaves of split packages. | Yes |
+| `tsconfig.client.json` | Client aggregate: `packages/client/*` packages and their tests, `apps/web`, and the Client leaves of split packages. | Yes |
+| `tsconfig.base.json` | Shared compilerOptions and the source `paths` map. Also the resolution facade the vitest configs point vite-tsconfig-paths at: it has no `include`, so its `paths` apply to every importer. | No |
+| `tsconfig.base.client.json` | Browser compiler settings (`jsx`, DOM libs, `types: []`) extended by the Client aggregate and every `packages/client/*` package. | No |
 
-1. 在主检出旁边的批次 worktree（`OpenAtelier-batch`）里，从最新的 `origin/alpha` 拉一条 `batch/<时刻>` 分支。
-2. 逐个查要合的分支：分支名、每个提交的信息、vendor 修改记录、并发分支的改动范围（跟单合时 pre-merge-commit 钩子查的一样）、有没有快检或合并门槛的凭据、合并标题合不合规范。没过的踢出去、写明原因，不挡其余的。
-3. 按顺序 `--no-ff` 合到批次分支上，每份一个合并提交；冲突的踢出去。
-4. 在批次上跑一遍 `pnpm check:merge`。挂了先在同一棵树上再跑一次：再跑过了算偶发，照合。还挂就按「前 k 份」对半找出第一个让门槛挂的分支（每次挂了的探测也再跑一次确认），踢出去，从它前面那一份接着把后面的重新合上去、再过门槛，直到过了或者没有可合的。
-5. 过了：核对 `alpha` 没在这期间动过，把它快进到批次分支（批次上已经是每份一个合并提交，快进以后第一父链跟一份份单合时一样），推送，放掉批次锁，跑一次 `pnpm check:after-merge`（在它自己的 worktree 里跑，这时下一批已经可以开攒）。`alpha` 动过就在新的 `alpha` 上把这几份重攒一遍。
-6. 最后列出合进去的分支和各自的合并提交、踢出去的分支和原因；门槛的输出存在 `~/.cache/openatelier/merge-batch/<时刻>/`。有踢出的以 1 退出。
+Three interchangeable TypeScript compilers compile and type-check these programs: `typescript6` is the JavaScript compiler of the `typescript` dependency; `typescript7` is the official native compiler, four to five times faster than `typescript6` on a cold `typecheck` or `build`; `tsrs` is [tsrs](https://github.com/oxc-project/tsrs), a Rust port of TypeScript 7 that is faster again and needs about half the memory of `typescript6`. A command that compiles follows the first of three rules that applies:
 
-`pnpm merge:batch --dry-run …` 只走到门槛和找原因，不动 `alpha`、不推送；`--base=<引用>` 只能跟它一起用，从别的引用拉批次（验证攒批命令自己的改动时用）。一台机器同一时间只跑一个批次。改了凭据格式（`scripts/lib/check-receipt.ts` 的 `RECEIPT_VERSION`）的分支不能攒批：主检出里跑的还是 `alpha` 上的旧代码，认不得分支上按新格式记的凭据，会把它当成没跑过快检踢出来；这种分支照下面的办法单合，合并钩子跑的是合并结果里的新代码。
+1. `DSH_TYPESCRIPT_COMPILER` names the compiler, on any machine. A name other than these three fails before any step starts.
+2. `DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER=1`, the experimental switch, selects `typescript7` on a CI machine (`CI=true`) and `tsrs` on any other. Unset or empty leaves the switch off; any other value fails before any step starts, also when the first variable names a compiler.
+3. Without either, every machine compiles with `typescript6`.
 
-**只有一份、或者急修**，照单合的办法：
+The selection applies to every command that compiles, including `typecheck`, `build`, `dev:web`, the pre-push hook, and package scripts. Two gates always compile with `typescript6`: `verify-node-next-types` and `pnpm run check:windows-wine`. The compiler API that gates, Typert, tests, and editors import is the `typescript` dependency, TypeScript 6, whatever is selected. In CI, the repository variable `DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER` is the experimental switch, so all workflows change compilers together. The [compiler Agent Note](../.agents/notes/implemented/process/2026-11-28-typescript-7-native-compiler.md) records the decision, the mechanism, and the measurements.
 
-1. 在分支上跑 `pnpm check:merge`。全过会记下「这棵代码树已经查过」，合并时就不再重跑（见[合并门槛和合并后检查](#合并门槛和合并后检查)）。
-2. 切到 `alpha`，拉取最新的远端提交，`git merge --no-ff <分支>`。合并提交的标题写成 `<类型>: <描述>`。
-3. 合并时，pre-merge-commit 钩子在合并结果上跑 `pnpm check:merge`，并检查合进来的分支。合并结果的代码跟第 1 步查过的一模一样（`alpha` 这期间没动过）就直接放行，输出里会写明「沿用分支上 <时间> 的检查结果」；`alpha` 动过就照常跑一遍。没过就不会生成合并提交：在分支上修好再合，或者 `git merge --abort` 放弃。
-4. 推送之后，在 `alpha` 上跑 `pnpm check:after-merge`（Mac 客户端）：它在主检出旁边的 `OpenAtelier-after-merge` worktree 里检出当前提交去跑，主检出马上空出来，下一份不用等它跑完就能合；挂了马上拉 `fix/` 分支修，别让别人踩着。结果用 `pnpm check:last` 看。
-5. 删掉需求分支和它的 worktree。
+Start a compiler only through the compiler entry, [`scripts/typescript-compiler.ts`](../scripts/typescript-compiler.ts). Command text runs `tsc-compat` with the arguments `tsc` takes: `tsc-compat -b tsconfig.client.json` in a package script, and `pnpm exec tsc-compat -b tsconfig.client.json` in a terminal, workflow, hook, or shell script; a repository script imports the module. The `verify-typescript-compiler` leaf of `pnpm run hygiene` rejects a compiler started any other way, because a bare `tsc` compiles with a different TypeScript major depending on the package whose script runs it.
 
-### 合并前自查
+`pnpm run typecheck:cross-check` type-checks again with the official compiler of the other TypeScript major: `typescript7` where `typescript6` builds, and `typescript6` where `typescript7` or `tsrs` builds. Pull requests run it as the required job `node 24 / typecheck (other TypeScript major)`, so an error that only that major reports fails the pull request.
 
-机器查不了的几条，合并前自己逐条对照：
+`pnpm run verify-compiler-parity <compiler> <compiler>` compares any two of the three in step results, diagnostics, output file names, and output file bytes. Add `--outputs names` for a pair with `typescript6`, whose output text differs from the other two by design. The command removes the build output, so run it alone. Upgrade the `typescript7` and `tsrs` pins in one change, and run `verify-compiler-parity typescript7 tsrs` after it.
 
-- [ ] 需求文档里每条验收标准都写明了用哪个测试或怎么验的；修缺陷的分支补了会复现这个缺陷的测试
-- [ ] 一个函数只做一件事
-- [ ] 封装都换来了一个概念，没有只转调的包装
-- [ ] 注释只写为什么
-- [ ] 没有本机路径、密钥、公司内部信息
-- [ ] 动到公开接口时，文档和 JSDoc 一起更新了
+`typescript6` runs every compilation with an 8 GiB Node old-space limit; the limit is per compiler process, so concurrent build steps need additional memory. Across the process tree, a cold `typecheck` or `build` peaks near 8 to 12 GiB with `typescript6`, near 13 GiB with `typescript7`, and at 4.5 to 7 GiB with `tsrs`. `DSH_GATE_CONCURRENCY=1` runs the steps one at a time and lowers the `typescript7` peak of `typecheck` to about 9 GiB; `pnpm run build:official --serial` prevents build steps from overlapping even with `DSH_GATE_CONCURRENCY` set, and the DSH publication workflow uses this option.
 
-## 分支和发布
+Host and Client stay two aggregate programs because both sides declaration-merge the cordis `Context` interface under the same keys with different services; one program seeing both merges reports a collision. The collision exists only inside a `ts.Program` — module resolution never triggers it — which is why the solution may reference both aggregates and one paths facade may span both sides. Three disciplines follow:
 
-| 分支          | 用途                                                | 代码从哪来                                                  |
-| ------------- | --------------------------------------------------- | ----------------------------------------------------------- |
-| `alpha`       | 开发集成（默认分支）                                | 需求分支用 `--no-ff` 合并进来                               |
-| `beta`        | 打包试用                                            | 只从 `alpha` 合并                                           |
-| `release`     | 正式发布                                            | 只从 `beta` 合并                                            |
-| `next/<简述>` | 集成：一批要整体验收的需求（[集成分支](#集成分支)） | 从它拉的需求分支用 `--no-ff` 合并进来，`alpha` 定期合并进来 |
+- `tsconfig.base.json` never gains `include` or `files`: they would leak into every extending package project and narrow the facade's match-all scope.
+- A script that builds a repo-wide `ts.Program` seeds `tsconfig.host.json` or `tsconfig.client.json` explicitly — never the root solution, because flattening both aggregates into one program collides the `Context` merges.
+- A new package is registered in exactly one aggregate; only split packages carry both leaf configs, and shared leaves are registered in both aggregates when each side must type-check the same source. Having both a Node loader entry and a browser entry is not a reason to split a package; an ordinary Client plugin produces both runtime artifacts during the Client build phase.
 
-不直接在长期分支上提交。需求分支合回 `alpha` 由做需求的人或 agent 自己完成；合到 `beta`、`release` 只在维护者说了之后做：要试用时把 `alpha` 合并到 `beta` 并推送，发布流水线会打包、发布（[releasing.md 的发布流水线](releasing.md#发布流水线)）；试用通过后把 `beta` 合并到 `release`。在 `beta` 上发现的问题，同样从 `alpha` 拉 `fix/` 分支修，合进 `alpha` 之后再带到 `beta`。
+Packages whose Host and Client sources require distinct compiler faces (for example, [`api/remotes`](../packages/api/remotes/README.md) for Host Typert generation versus generated Client `/remote` declarations, [`session-query/session-log-export`](../packages/session-query/session-log-export/README.md) for Node archive production versus its browser controller, and `experimental/liveshare-protocol` for Node wire codecs versus its browser viewer carrier) split into `tsconfig.host.json` and `tsconfig.client.json` leaves. Each split package-root `tsconfig.json` is therefore only a solution, and [`tsconfig.host.json`](../tsconfig.host.json), [`tsconfig.client.json`](../tsconfig.client.json), and direct consumers reference the matching leaf. The workspace `constraints` gate ([`scripts/check-workspace-constraints.ts`](../scripts/check-workspace-constraints.ts)) walks the reachable Project Reference graph and checks each referencing project's compiler face: a single-config target remains valid from either face, while a split target must name the matching leaf rather than its solution root or opposite leaf; it discovers split packages from the presence of both leaf configs, so new splits join the gate automatically.
 
-发版用的钥匙（签名证书、清单私钥）怎么生成、放在哪、丢了会怎样，见 [releasing.md](releasing.md)。
+`pnpm run build:artifacts` emits every artifact, checking and compiling only the package references of each compiler face. Client compilation waits for Host and Desktop bundling to finish: split compiler faces rewrite shared `lib/types` files read by those bundles. Client bundling follows Client compilation. The artifact order is:
 
-### 集成分支
+```sh
+pnpm run build:native-system
+pnpm exec tsx scripts/generate-typert.ts
+tsc -b <tsconfig.host.json references>
+tsdown --env.DSH_BUILD_FACE host
+pnpm --filter @deepseek-ai/dsh-desktop run bundle
+tsc -b <tsconfig.client.json references>
+tsdown --env.DSH_BUILD_FACE client
+pnpm run build:web
+```
 
-一批互相依赖、要整体验收过了才能进 `alpha` 的需求（比如插件机制的骨架），先一份份合进一个集成分支 `next/<简述>`，整体验收过了再一次合回 `alpha`（[specs/0236](specs/0236-gate-next-branches.md)）。集成分支跟 `alpha`、`beta`、`release` 一样是长期分支：合进它时合并钩子在合并结果上跑合并门槛、查合进来的分支。
+On macOS and Windows the artifacts also include the Computer Use animator: `pnpm --dir packages/computer-use/cua-animations run build:native` runs beside these steps when the Swift toolchain or the .NET SDK is installed, and its failure fails the build. On a machine without that toolchain the build prints a warning and skips the animator.
 
-- **开**：从最新的 `alpha` 拉 `next/<简述>`、推到远端，再跑一次 `node scripts/setup-git.ts`，把它也设成合并时不快进（`pnpm install` 时它可能还没有）。换电脑接手、把集成分支检出到本地以后也跑一次，不然往它上面合一份能快进的需求时一个钩子都不跑。
-- **这批的需求**：从集成分支拉 `<类型>/<简述>`，照常写需求文档、跑快检；审过后自己在集成分支上 `git merge --no-ff` 合进去，合并提交标题写 `<类型>: <描述>`。它们不能合进 `alpha`：分支约定会查合进来的需求分支有没有带着本地集成分支上还没进目标分支的提交，带了就挡住，攒批时也一样。
-- **改动跟谁比**：快检、合并门槛按改动挑测试和查分支约定时，在需求分支上默认在 `alpha` 和本地的集成分支里，取跟当前提交的合并基点离得最近的那个，所以从集成分支拉的需求只算自己的改动；已经包含当前提交的集成分支不算（还没提交过的需求分支因此跟 `alpha` 比，多挑一些）。集成分支自己、批次分支、分离的提交一律跟 `alpha` 比。要换就用 `pnpm check:quick --base <分支>`（`check:merge` 一样）。按改动挑着跑的凭据只给跟同一个提交比的那一次沿用，所以同步 `alpha` 时钩子记的那张，合回 `alpha` 时不会被沿用。
-- **跟 `alpha` 同步**：`alpha` 每合进一份，就在集成分支上 `git merge --no-ff alpha` 一次，合并提交标题写 `chore: 集成分支同步 alpha 到 <提交号>`。
-- **合回 `alpha`**：照[单合](#合回-alpha)的办法：先把最新的 `alpha` 同步进来，在单独的 worktree 里跑 `pnpm check:merge`，再在 `alpha` 上 `git merge --no-ff next/<简述>`。合并钩子查集成分支上每个提交的信息和 vendor 记录。合完照常跑合并后检查，删掉集成分支。
+`pnpm run build:check` runs only `tsc -p tsconfig.host.json` and `tsc -p tsconfig.client.json` concurrently. Project mode checks each aggregate's repository-wide test and script program against the package declarations already on disk and never compiles a reference, so `build:check` neither detects nor rebuilds missing or stale `build:artifacts` output; missing output surfaces as compiler errors. `pnpm run build` runs both step sets as one [scheduled](../scripts/run-gates.ts) dependency graph: each aggregate check starts once its own face's package compilation finishes and overlaps the remaining artifact steps. In all three commands `DSH_GATE_CONCURRENCY` bounds concurrent steps (`1` runs them in dependency order) and `DSH_GATE_FAIL_FAST=1` stops the remaining steps at the first failure; otherwise a failure skips only its dependents, so independent errors are all reported. A failed step prints its own output, and any failure exits non-zero without writing the client build record.
 
-插件接口级别在第一次 beta 时定在 1，之后照 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 注释的规矩加一。
+Choose the command by what the change needs:
 
-合到 `beta` 之前，在机器空闲时跑一次 `pnpm check:all`（全部检查，含 Mac 客户端）和 `pnpm test:perf`（画布帧率和文件服务的性能基准，见 [testing.md](testing.md#性能测试)），把量到的数写进这次带进 `beta` 的需求文档的验收记录；没过就先不合。
+| Situation | Command |
+|---|---|
+| Iterating on package sources and needing runnable artifacts | `pnpm run build:artifacts`; `dev:web` and `dev:desktop` run it before launching |
+| Type-checking tests, scripts, benchmarks, or website code | `pnpm run build:check` after the latest `build:artifacts`; rerun `build:artifacts` first when package sources changed |
+| Before declaring TypeScript work complete | `pnpm run build:check` after the latest `build:artifacts`, or `pnpm run build` |
+| Complete verification, as the required CI build lanes run it | `pnpm run build` |
+| Type checks without the Web and Desktop artifacts | `pnpm run typecheck` |
+| Lint or documentation code-block checks | `pnpm run lint` or `pnpm run doc-typecheck`; each prepares `host-contracts` itself |
 
-## 并发开发
+PR artifact builders run `build:artifacts`; required Linux and Windows normal builds and public `typecheck` also check the repository-wide test and script programs. CI benchmark preparation additionally uses `--noCheck` for its disposable library outputs, relying on those required builds for diagnostics; other artifact builders keep package checking.
 
-几个插件同时开发时，每个插件是一个单位：一份需求文档、一个分支、一个 worktree，分支名带上范围：
+Both tsdown passes match `vendor/*`, `vendor/im/*`, `packages/*/*`, and `apps/cli`; the Host pass also matches `apps/desktop-host`. They neither scan build artifacts to discover Client packages nor maintain a Host/Client package filter list. Package-local tsdown configs select entries for the current phase through `DSH_BUILD_FACE`: an ordinary Client plugin produces both its Node loader and browser bundle during the Client phase; split Host/Client packages pass `hostPhase: true` to `clientBundle(...)` to produce their Host entry during the Host phase and only their browser bundle during the Client phase. Tsdown consumes only the JavaScript emitted to `lib/types` by the preceding tsc phase. Tsdown builds the matched workspace members concurrently, so `apps/desktop`, whose main bundle inlines workspace devDependencies from their `lib/` output, bundles in its own step after the Host pass ([Desktop README](../apps/desktop/README.md#bundled-workspace-dependencies)).
 
-| 分支名                | 只能改             |
-| --------------------- | ------------------ |
-| `feat/plugin-<名字>`  | `plugins/<名字>/`  |
-| `feat/package-<名字>` | `packages/<名字>/` |
-| `feat/app-<名字>`     | `apps/<名字>/`     |
+Typert analyzes Host types through `tsconfig.host.json` and generates Host reflection and Host-for-Client Remote declarations before package compilation. The source-only [`generate-typert.ts`](../scripts/generate-typert.ts) pass rejects workspace imports that require built output, including metadata dependencies that return to generated declarations. Host tsdown lowers source decorators without generating metadata again; Client tsdown also consumes the existing metadata. `pnpm run typecheck` generates metadata, compiles Host and Client packages in reference order, and checks each aggregate with `tsc -b` after its package compilation. It skips the native addon, bundles, Web, and the client build record. `lint`, `lint:fix`, and `doc-typecheck` prepare metadata and Host package declarations through `compile-referenced-projects.ts host-contracts`; generation failure stops dependent compilation. These declaration-only commands do not update runtime bundles: run `build:artifacts` before launching or testing built output. Documentation fences use `ts` for Host APIs and `ts client` for Client APIs; the checker compiles each face separately with its aggregate options and package references.
 
-这些分支可以改 `docs/specs/`，但不能改自己的 `package.json`：依赖在搭骨架时已经一次装好，要加依赖就单独写需求。`pnpm check` 在这些分支上会按分支名检查改动的路径，越界就失败；合并时 pre-merge-commit 钩子会再查一遍。
+`pnpm run build` and `build:artifacts` embed the root package version, the seven-character source commit, and a dirty marker when Git reports local changes; they also inherit other caller-supplied `DSH_CLIENT_*` values. `pnpm run build:official` is the cross-platform local equivalent of the CI and release artifact build and omits the local dirty marker. Each successful `build` or `build:artifacts` writes a gitignored record that binds the exact public values to the Vite output and dynamic client bundles; release packing and built Web tests reject a missing record or artifacts changed by a later partial build. `pnpm run dev:web` runs `build:artifacts` first (`--skip-build` reuses an existing artifact tree instead), then samples the current version and Git state once and shares that environment across every watcher stage for the session; it does not validate the complete-build record because the watcher stages rewrite its recorded artifacts.
 
-### 协议变更
+`pnpm run build --profile local` explicitly selects local client branding, preserves repository version, commit and dirty metadata, and discards inherited client title and other public overrides. `build:official` retains its exact official values. [Desktop packaging](../apps/desktop/packaging/README.md#configuration-and-local-builds) selects the profile for each signing mode.
 
-插件的分支不能直接改协议和公共包。需要改时：
+Static analysis and tests resolve workspace imports through the base `paths` map to `src` and must pass on a clean tree; gates that consume built `lib/` output declare that dependency explicitly. Generated Host-for-Client Remote declarations are the deliberate exception: the public `typecheck`, `lint`, and `doc-typecheck` commands generate them first, while internal `*:contracts-ready` scripts assume that an invoking public command or scheduler gate already depends on the Typert contract-generation pass or the complete build.
 
-1. 写一份需求文档：改什么、为什么、影响哪些插件。
-2. 协议负责人在 `feat/contract-<名字>` 分支上改，同一个分支里把受影响的插件一起改完。
-3. 它先合进 `alpha`，各插件的分支再把 `alpha` 合进来。
+Business services declare callable methods on the Host with `@Remote` or `@RemoteScope`; the Host build generates Host-for-Client types and runtime contributions, and the Client's `api-remotes` composition loads those contributions under `ctx.remote` and scoped `agentCtx.remote` namespaces. See [API Gateway](api-gateway.md) for the generated artifacts on both sides, their assembly relationships, the SRC development fallback, and the Web build order.
 
-内部包之间不靠版本号表达兼容，靠的是这个合并顺序。
+If a relevant local check consumes built package output, build once first:
 
-契约（内核服务、插件提供的服务、扩展点）的版本号 `大.小` 是给装在用户机器上的插件看的，所以改不改号看它发没发出去过：
+```sh
+pnpm run build
+```
 
-- **发没发过**：看最近的软件版本标签里有没有这个契约的名字，比如 `git grep -n '<契约名>' $(git -c versionsort.suffix=- tag -l 'app-v*' --sort=-v:refname | head -1) -- packages plugins`。搜不到就是上次发版以后新加的。`versionsort.suffix=-` 让同一个号的正式版排在 `-beta` 前面：同时有 `app-v1.0.0-beta` 和 `app-v1.0.0` 时挑正式版；有更新的 `app-v1.1.0-beta` 时挑它。
-- **没发过的**：下次发版前在原处改、不升号，`requires` 里写的版本也不动；外面还没有插件靠它。
-- **发过的**：只加不改。加方法、加话题把小号加一；删掉、改了已有的要升大号，用它的插件的 `requires` 跟着改。
+`pnpm run hygiene` includes `publint`, which validates package entrypoints against the built `lib/*.js` files, and `verify-node-next-types`, which validates built declarations against a temporary NodeNext consumer. A fresh worktree has no bundled JS or declarations until `pnpm run build` runs; ordinary commits and pushes do not require that build unless their selected checks consume it.
 
-插件接口级别另有规矩，见 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 的注释。
+### Environment variables
 
-## 插件开发
+The real DeepSeek adapter and key-backed agent demos read credentials from the environment or from a gitignored `.env` at the repo root:
 
-插件怎么写见 [plugins.md](plugins.md)。
+```sh
+DEEPSEEK_API_KEY=sk-...
+DEEPSEEK_BASE_URL=https://... # optional
+```
 
-插件用仓库里的两个脚本开发，随插件机制一起实现，不经命令行：
+`DEEPSEEK_BASE_URL` is optional and defaults to the public API. The e2e and Web Vitest configurations, and the snapshot configuration when `DSH_SNAPSHOT=record`, load the root `.env` themselves; `pnpm dsh` and `pnpm run demo:ptc` launched from the repository root read it as a project `.env`, which may not set `DEEPSEEK_BASE_URL`, so export that variable or put it in `$DSH_HOME/.env` for those launches. Never commit real credentials. The real-API e2e suites self-skip when `DEEPSEEK_API_KEY` is not set.
 
-| 脚本                       | 做什么                                                                                                                                               |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm build:plugin <名字>` | 构建 `plugins/<名字>/` 的前端包，生成贡献清单、导出配置的 JSON Schema 和渲染器清单；React、cordis、zod 这些应用和插件必须共用一份的模块设为 external |
-| `pnpm dev:plugin <名字>`   | 开发期持续构建，改了代码就热重载                                                                                                                     |
+### Git integrations
 
-## 技术验证
+`.i18n.yaml` records use Git's default text merge. A record conflicts only when both branches changed language-specific content in the same heading section; resolve the Markdown, then rerun `pnpm run verify-translation-pairing --write <pair>`. If `pre-merge-commit` rejects an otherwise clean merge, Git leaves the complete result staged without a commit; repair the failure and run `git commit`, or run `git merge --abort`.
 
-拿不准的技术方案，先在 `spike/<名字>` 分支上验证 1～2 天。这种分支不合并：结论写进对应的需求文档，正式实现按正式的结构重写，然后删掉 spike 分支。
+lefthook is configured in `lefthook.yml` as a fast local checkpoint:
 
-## 提交信息
+- `pre-commit` verifies staged pairing records against the staged owner blobs, validates staged files with the project-free `.oxlintrc.staged.json` profile and applies Oxlint fixes with one bounded retry, checks the staged diff for whitespace errors, checks pi-ai provider metadata when its inputs or generated file are staged, and runs the vendor manifest guard.
+- `pre-merge-commit` performs the same index-backed pairing check before Git creates an automatic merge commit.
+- `pre-push` runs `pnpm run typecheck`, which generates Typert contracts without bundling before the Client TypeScript check and checks both aggregates.
 
-写成 `<类型>: <中文描述>`，可以加范围：`fix(agents): agent对话树搜索漏掉了归档的对话`。不兼容的改动在类型后面加 `!`。类型是 `feat`、`fix`、`docs`、`test`、`refactor`、`perf`、`build`、`ci`、`chore`、`revert` 之一。commit-msg 钩子检查每一次提交；合并前，分支上的每个提交还会再查一遍。
+The vendor manifest guard checks that changes under `vendor/*/src` are staged with the matching `vendor/README.md` manifest update, and changes under `vendor/im/*/src` with `vendor/im/README.md`. Read the owning README before editing vendored code.
 
-## Git 钩子
+The pi-ai check regenerates expected metadata in memory. It rejects stale data without rewriting or staging files. After a pi-ai dependency or generator change, follow the package's [provider metadata update steps](../packages/llm/llm-pi-ai/README.md#generated-provider-metadata).
 
-钩子由 `pnpm install` 装好，不要用 `--no-verify` 绕过。
+Apart from the scoped pairing and provider metadata checks, the hooks intentionally do not run tests, snapshots, documentation checks, builds, or hygiene. Contributors run the [checks relevant to the changed behavior](../AGENTS.md#run-relevant-checks-locally) once; CI owns exhaustive coverage, built-artifact smokes, and the Node 24.22.3, latest 24, and 26 compatibility matrix. Because a local hook can be skipped or left uninstalled, the static CI lane repeats the whitespace check: `git diff --check` over the pull request's changes since its merge base with the base branch.
 
-| 什么时候       | 查什么                                                                                                                                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 提交前         | 格式化并 lint 暂存的文件，扫描暂存文件里的密钥，检查空白字符，改了 vendor 源码时检查修改记录                                                                                                           |
-| 写提交信息     | 提交信息的格式                                                                                                                                                                                         |
-| 合进长期分支前 | 合进 `alpha`、`beta`、`release` 或集成分支 `next/*` 时，在合并结果上跑 `pnpm check:merge`（代码跟分支上查过的一样就沿用那次结果）；检查合进来的分支：分支名、每个提交的信息、vendor 修改记录、改动范围 |
-| 推送前         | 类型检查                                                                                                                                                                                               |
+Contributors can opt into the comprehensive local gate set with `pnpm run check:all`. The command is independent of the Git hooks and is not an agent instruction.
 
-`pnpm check` 跑的 14 项静态检查（名单在 `scripts/lib/gate-plan.ts`）：格式、lint、类型、依赖边界、没人用的代码和依赖、重复代码、本机路径、引擎名、写死的颜色和字号、CSS 模块类名、shell 脚本、插件合规、密钥、分支约定。
+Outside CI (`CI` other than `true`), default worker counts follow the [local worker budget](../scripts/parallelism.ts): 12 for gate schedulers, `build`, `typecheck`, Oxlint, and publint, and 48 for Vitest forks and local coverage. `doc-sync`, `test:docs`, `hygiene`, and `check:all` run at most 8 gates at once, in CI as well. `os.availableParallelism()` reports host CPUs rather than a container's CPU quota, so uncapped defaults oversubscribe shared hosts. CI keeps the runner's CPU count. `DSH_GATE_CONCURRENCY`, `DSH_OXLINT_THREADS`, `DSH_COVERAGE_MAX_WORKERS`, and Vitest `--maxWorkers` override the defaults.
 
-### 合并门槛和合并后检查
+`run-gates` gives the CLI help generator one child at a time; direct `pnpm run verify-cli-help` uses the standalone worker budget. `DSH_CLI_HELP_CONCURRENCY` overrides that child limit with a positive integer validated before startup. Each invocation retains its private `DSH_HOME` and `DSH_AGENTS_HOME` and 30-second deadline.
 
-合并要快，所以门槛只拦快的、挂了基本都是真问题的那些；慢的放到合并之后在 `alpha` 上跑。
+### CI gates
 
-| 什么时候                                                                        | 命令                                 | 跑什么                                                                                                |
-| ------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| 交给攒批之前（分支上）                                                          | `pnpm check:quick`                   | 14 项静态检查 + 单测（不带覆盖率）；按改动挑着跑                                                      |
-| 攒批时（批次分支上）、单合前、合并时（钩子）                                    | `pnpm check:merge`                   | 14 项静态检查 + 单测和覆盖率 + Chromium 端到端，按改动挑着跑（挑着跑时不算覆盖率，`--full` 强制全量） |
-| 合并推送之后（在 `OpenAtelier-after-merge` 里检出刚合的提交跑；攒批一批跑一次） | `pnpm check:after-merge`             | Mac 客户端；门槛是挑着跑的，再补跑全量的格式、lint、单测和覆盖率、Chromium 端到端                     |
-| 随时                                                                            | `pnpm check:last`                    | 最近一次合并后检查的结果：哪个提交、哪一项挂了、挂的输出                                              |
-| 合到 `beta` 之前                                                                | `pnpm check:all` 和 `pnpm test:perf` | 全部，一项都不能少                                                                                    |
+The keyless [CI workflow](../.github/workflows/ci.yml) groups independent gates into broad lanes and runs a smaller compatibility signal across supported Node versions. Artifact consumers wait for one build within their lane. Coverage partitions reuse file timings scoped to their platform and runner pool to balance work within the configured worker limit. Native Windows lanes run in the separate [CI Windows workflow](../.github/workflows/ci-windows.yml) and Python checks in the separate [CI Python workflow](../.github/workflows/ci-python.yml), each of which can be re-run independently. Required benchmarks run separately on standard GitHub-hosted Linux; the [benchmark runner reference](../benchmarks/AGENTS.md) owns routing and the job timeout. The separate real-API workflow runs `pnpm run test:e2e` with its configured worker bound. See [scripts/run-gates.ts](../scripts/run-gates.ts) and the workflow files for the current gate and job inventory.
 
-门槛怎么按改动挑、可能漏什么、合并后检查怎么补，见 [testing.md 跑法一节](testing.md#跑法)里的「按改动挑测试」。
+For pull requests, require `windows checks passed` in branch protection. Both `windows-coverage` shards must succeed, and `windows-coverage-report` must confirm that every file meets its threshold. Neither the shards nor the report need separate branch protection rules. Failures in Windows observational steps do not block the pull request.
 
-**同一份代码只跑一遍。** `pnpm check:merge`、`pnpm check:quick` 全过时会在本机缓存目录（`~/.cache/openatelier/check-receipts/`，不入库）各记一张凭据，记下当时整棵工作树的指纹（`git write-tree`，含没提交的改动）和挑测试时改动从哪个提交算起；快检也认合并门槛的凭据，攒批只收分支最新代码有凭据的。合并钩子算出合并结果的树指纹，对得上、而且（按改动挑着跑的凭据）改动跟同一个提交比，就直接放行，输出里写明沿用了哪一次；`alpha` 这期间动过、或者工作树里多了没提交的文件，指纹就对不上，照常跑一遍。凭据只认「同一台机器上跑出来的、树完全相同」，挑着跑的还要「跟同一个提交比」（全量的不看这条），挡的是「忘了跑」和「跑的是别的代码」，挡不住本机上刻意伪造——这是本地流程，不是权限控制。
+The credential-free dsh dependency-layout and dsh/vendor pack rehearsals use the existing Linux self-hosted pool only when `DSH_CI_FAILOVER_LINUX=selfhosted` and the event is a trusted master push or same-repository, non-fork, non-Dependabot pull request. All other cases, including manual dispatch, use `ubuntu-24.94`; manual publication stays hosted. See the [release rehearsal runner reference](../.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.md) for persistent-store isolation and fallback limits.
 
-**合并后检查挂了怎么办。** 结果写在 `~/.cache/openatelier/after-merge/`（按提交号一份，外加 `latest.json`），`pnpm check:last` 打印最近一次，挂了以 1 退出。挂了就从 `alpha` 拉 `fix/` 分支优先修，修好照常走合并流程。
+### Daily commands
 
-## 依赖
+The root [contributor instructions](../AGENTS.md#commands) summarize common commands, while [`package.json`](../package.json) and [scripts/run-gates.ts](../scripts/run-gates.ts) own the current script and gate inventories. Select the smallest checks that cover the changed surface. Documentation changes use `pnpm run doc-sync`; package-public behavior changes also update the owning README or JSDoc, and built-artifact checks require `pnpm run build` first.
 
-- 第三方依赖在搭骨架时按预计用途一次装好，锁文件一次生成。还没用上的依赖记在 `knip.jsonc` 的 `ignoreDependencies` 里；用上之后 `pnpm check` 会要求把它从那里删掉。
-- Electron 的版本写死，升级要单独写需求，并跑完对应的测试。其他依赖用 `^` 锁主版本，具体版本由锁文件固定。
-- 需要运行安装脚本的依赖，要在 `pnpm-workspace.yaml` 的 `allowBuilds` 里明确放行；新出现的会让安装失败，审过再放行。
-- 内部包之间的依赖写 `workspace:*`，方向见 [architecture.md](architecture.md#依赖方向)。
+### Profile runs
 
-## vendor 里的 cordis
+Run the repository build separately before using these source-checkout demos:
 
-`vendor/cordis/` 是复制进来的 cordis 源码。上游版本、提交号和我们做过的每一处修改，都记在 [vendor/README.md](../vendor/README.md)。改了其中的源码，就要在同一个提交里更新那份记录，提交前的钩子会检查。
+```sh
+pnpm run build
+```
+
+The one-shot Headless coding agent needs `DEEPSEEK_API_KEY` in the environment or repo-root `.env`:
+
+```sh
+pnpm dsh --profile headless "summarize this workspace"
+```
+
+The PTC mode demo runs the same headless profile with code presentation enabled:
+
+```sh
+pnpm run demo:ptc -- "summarize this workspace"
+```
+
+### Application commands
+
+Web and Desktop share one command pair. `start:*` launches the artifacts of a prior `pnpm run build` or `build:artifacts`; `dev:*` runs `build:artifacts` first and then launches. Web additionally keeps client bundles rebuilt on source edits, because its Host runs from source while the browser loads built bundles:
+
+```sh
+pnpm run start:web       # serve built Web artifacts through the source launcher (the same launch as pnpm dsh web)
+pnpm run dev:web         # build, serve, and rebuild Web client bundles on source edits
+pnpm run start:desktop   # launch built Desktop artifacts
+pnpm run dev:desktop     # build, then launch Desktop
+```
+
+Arguments after a Web command reach `dsh web`, for example `pnpm run dev:web --no-open --port 3081`; `dev:web` also accepts `--skip-build` to reuse the existing artifact tree and `--no-serve` to run only the rebuild watchers beside a server started elsewhere. `--poll[=ms]`, which the `dev:web` script passes, switches the tsdown and vite watchers to polling, and the compiler's watcher only with `typescript6`: on a mount that delivers no file events, a native compiler emits `lib/types` once and not again, so compile with `typescript6`, the default, there. If `typescript7` in watch mode leaves untracked `.js`, `.d.ts`, or map files in a package's `src` directory, delete them. To test [Client package isolation](../packages/client/modules/README.md#script-isolated-packages), pass `--isolate <entry-id>[:mode]` once per Loader entry. A bare entry id selects `script`; use `--isolate=ui-schedule:style` for scoped styles only, or `scriptandstyle` for both. Its temporary overlay is the last `--patch`; a missing entry logs `patch: entry "<id>" not found` and remains unpatched. The Web and Desktop commands use the normal Harness home; the [Desktop README](../apps/desktop/README.md) describes when Desktop keeps a local development home instead. The root `Makefile` names the same commands as `make web`, `make dev-web`, `make desktop`, `make dev-desktop`, and `make build`; `ARGS='--no-open'` forwards options.
+
+`pnpm dsh`, `start:web`, and `dev:web` start the source launcher with `--heapsnapshot-near-heap-limit=1` and `--report-on-fatalerror`. A process that exhausts its V8 heap writes one `Heap.*.heapsnapshot` as the heap approaches its limit and a `report.*.json` diagnostic report when it aborts, both in the repository root, which Git ignores. Writing a snapshot of a multi-gigabyte heap blocks the process for tens of seconds, needs free memory beyond the heap, and occupies about as much disk as the heap; open it in Chrome DevTools under Memory. Both files contain process memory, including credentials such as `DEEPSEEK_API_KEY` and Session content, so keep them on trusted machines and do not attach them to Issues or chats.
+
+### TODO markers
+
+Use one of three comment tags to flag known issues in the code, ordered by urgency:
+
+- `FIXME` — an issue that should block a new release. A release should not ship with an open `FIXME` unless reviewers explicitly agree the change can be merged anyway.
+- `TODO` — an issue that should be fixed soon, once we have the resources.
+- `XXX` — an issue that we may fix someday; lowest priority, no commitment.
+
+Pick the tag that matches the urgency so anyone scanning the code can tell a release blocker from a someday-maybe.
+
+### Documenting types verbatim (`ts type-equiv`)
+
+The [subsystems](subsystems/README.md) pages paste source-equivalent declarations together with their original JSDoc so a reader sees the exact type definition and source contract. To keep a paste from drifting when source changes, fence it as ` ```ts type-equiv ` (instead of ` ```ts `) and register it in `scripts/type-equiv.manifest.json` with the source file and symbol it mirrors:
+
+```json
+{ "doc": "docs/subsystems/session.md", "symbol": "SessionEvent", "source": "packages/core/session/src/types.ts" }
+```
+
+`pnpm run verify-type-equiv` (part of `doc-sync`) then extracts that symbol's declaration and attached JSDoc from source via the TypeScript parser and asserts the block matches both. For a class whose implementation bodies do not belong in the catalog, use ` ```ts public-api ` and set `"projection": "public-api"`; the checked projection retains the public fields, constructor, accessors, methods, and original class/member JSDoc while omitting bodies and private or protected members. Comparison ignores whitespace and non-JSDoc comments but requires every original JSDoc comment, including member documentation, so readers see the source contract beside the exact type definition. The gate enforces a 1:1 correspondence by document, symbol, and projection between primary blocks and manifest entries; a paired `.zh.md` block reuses its unsuffixed sibling's entry only when the whole tracked fence sequence is byte-identical and ordered identically. `doc-typecheck` applies the same derivative rule to compilable fences, while skipping both source-equivalence fence kinds from compilation and its opt-out ratio. Upgrade guides in version directories older than the root package version are frozen; their examples are excluded from current-API compilation. When you change a documented declaration or its JSDoc, the gate fails until you update the paste; when you add or remove a primary block, update the manifest in the same change.

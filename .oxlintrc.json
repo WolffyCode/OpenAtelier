@@ -1,233 +1,424 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  // 每条规则对应 docs/code-style.md 或 docs/testing.md 里的一条规范；改规则时同步改那份文档
-  "plugins": ["typescript", "unicorn", "oxc", "import", "react", "vitest"],
-  "jsPlugins": ["./scripts/lint-rules/plugin.ts", "eslint-plugin-sonarjs"],
+  "plugins": [],
   "categories": {
-    "correctness": "error",
-    "suspicious": "error"
+    "correctness": "off"
   },
   "options": {
-    "typeAware": true,
-    "reportUnusedDisableDirectives": "error"
+    "reportUnusedDisableDirectives": "warn",
+    "typeAware": true
   },
   "env": {
-    "builtin": true,
-    "es2024": true
+    "builtin": true
   },
   "ignorePatterns": [
-    "vendor/**",
-    "**/dist/**",
-    "**/out/**",
-    "coverage/**",
-    "test-results/**",
-    "playwright-report/**",
-    // 卸载了的插件（需求 0253）：代码留作重做时参考，不维护、不查
-    "uninstalled-plugins/**",
+    "**/lib/**",
+    "**/node_modules/**",
+    "**/.sessions/**",
+    ".claude/**", // Harness-local state belongs to other checkouts, not this checkout's sources.
+    "**/.doc-typecheck-*/**",
+    "**/.node-next-types-*/**",
+    "**/.oxlint-contract-*/**", // Scratch files created by the executable lint-contract tests.
+    "**/oxlint-contract-*", // Flat probes use real TypeScript project include paths.
+    "packages/typert/generator/tests/fixtures/type-model/**", // tsgolint rejects this fixture's preserved project shapes before rules run.
+    "scripts/fixtures/client-package-consumer/**", // Resolves the Client packages only in the temporary install of verify-client-package-consumer-types, which type-checks it.
+    "website/.generated/**",
+    "vendor/**", // Vendored source keeps upstream style and idioms.
+    "packages/experimental/claude-code-mods/examples/*/{hooks,tests,types}/**", // Claude Code's published example mods and their tests keep the upstream style; see the headers.
+    "native/**", // The imported landlock-run subtree has its own gates; see native/README.md.
     "**/*.js",
-    "**/*.mjs"
+    "**/*.mjs",
+    "**/*.config.ts", // Tool and app configs are outside the repository TypeScript programs.
+    "packages/client/tsdown.client.ts" // Shared client build preset, also outside a TypeScript program.
   ],
-  "rules": {
-    // 逻辑展开写，不写一行流
-    "no-nested-ternary": "error",
-    "curly": ["error", "all"],
-    "no-else-return": "error",
-    "no-lonely-if": "error",
-    // 提前返回，不堆嵌套；函数一屏内、只做一件事
-    "max-depth": ["error", 3],
-    "complexity": ["error", 10],
-    "max-lines-per-function": [
-      "error",
-      { "max": 60, "skipBlankLines": true, "skipComments": true }
-    ],
-    // 参数多了说明它长在调用方身上；确实要多个就收进一个对象
-    "max-params": ["error", 3],
-    // 禁止魔法值
-    "no-magic-numbers": [
-      "error",
-      {
-        "ignore": [0, 1, -1],
-        "ignoreArrayIndexes": true,
-        "ignoreDefaultValues": true,
-        "ignoreClassFieldInitialValues": true,
-        "ignoreEnums": true,
-        "ignoreNumericLiteralTypes": true,
-        "ignoreReadonlyClassProperties": true,
-        "ignoreTypeIndexes": true
-      }
-    ],
-    // 异常不许吞
-    "no-empty": "error",
-    "openatelier/catch-must-handle": "error",
-    // 命名自解释
-    "openatelier/boolean-naming": "error",
-    // 类型
-    "typescript/no-explicit-any": "error",
-    "typescript/no-non-null-assertion": "error",
-    "typescript/consistent-type-imports": "error",
-    "typescript/no-floating-promises": "error",
-    "typescript/no-misused-promises": "error",
-    "typescript/switch-exhaustiveness-check": "error",
-    "openatelier/no-unknown-cast": "error",
-    "eqeqeq": "error",
-    "no-var": "error",
-    "prefer-const": "error",
-    // 模块：只用具名导出，相对路径写全扩展名，不许循环依赖
-    "import/no-default-export": "error",
-    "import/no-cycle": "error",
-    "import/extensions": ["error", "always", { "ignorePackages": true }],
-    // 复制粘贴
-    "sonarjs/no-identical-functions": "error",
-    // 全局样式表（主题 token）只能靠不赋值的导入引进来；别的副作用导入照样拦
-    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
-    // React
-    "react/rules-of-hooks": "error",
-    // 用的是 React 17 起的 JSX 转换（tsconfig 里 jsx 是 react-jsx），不用在每个文件里引入 React
-    "react/react-in-jsx-scope": "off",
-    "react/exhaustive-deps": "error",
-    // 日志走 logger，不直接打控制台
-    "no-console": "error",
-    // 这条只为 window.postMessage 要 targetOrigin，可它分不出 BroadcastChannel、Worker 的 postMessage（它们没有这个参数）。
-    // 仓库里不用 window.postMessage；页面之间广播存储改动用的是 BroadcastChannel（需求 0004）
-    "unicorn/require-post-message-target-origin": "off"
-  },
   "overrides": [
     {
-      // 纯逻辑：client-core、协议、配置、sdk、插件的共享部分和模型，不碰 Node、React
+      // Shared strict type-aware rules. Source/test differences stay in the short overrides below.
       "files": [
-        "packages/protocol/src/**",
-        "packages/config/src/**",
-        "packages/sdk/src/**",
-        "packages/client-core/src/**",
-        "packages/workbench/src/settings/system-tabs/models/**",
-        "plugins/*/src/shared/**",
-        "plugins/*/src/client/models/**",
-        "tests/fixtures/plugins/*/src/shared/**",
-        "tests/fixtures/plugins/*/src/client/models/**"
+        "packages/*/*/src/**/*.{ts,tsx}",
+        "packages/*/*/tests/**/*.{ts,tsx}",
+        "apps/*/src/**/*.{ts,tsx}",
+        "apps/*/tests/**/*.{ts,tsx}",
+        "examples/**/*.{ts,tsx}",
+        "scripts/**/*.{ts,tsx}",
+        "website/**/*.{ts,tsx}"
       ],
       "rules": {
-        "no-restricted-imports": [
+        "no-var": "error",
+        "prefer-const": "error",
+        "prefer-rest-params": "error",
+        "prefer-spread": "error",
+        "no-array-constructor": "error",
+        "no-unused-expressions": "error",
+        "no-unused-vars": [
           "error",
           {
-            "patterns": [
+            "argsIgnorePattern": "^_",
+            "varsIgnorePattern": "^_",
+            "caughtErrorsIgnorePattern": "^_"
+          }
+        ],
+        "no-useless-constructor": "error",
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "crypto",
+            "property": "randomUUID",
+            "message": "browsers withhold crypto.randomUUID outside secure contexts (plain-HTTP LAN pages); mint through @deepseek-ai/dsh-util-crypto instead"
+          }
+        ],
+        "typescript/await-thenable": "error",
+        "typescript/ban-ts-comment": [
+          "error",
+          {
+            "minimumDescriptionLength": 10
+          }
+        ],
+        "typescript/no-array-delete": "error",
+        "typescript/no-base-to-string": "error",
+        "typescript/no-confusing-void-expression": "error",
+        "typescript/no-deprecated": "error",
+        "typescript/no-duplicate-enum-values": "error",
+        "typescript/no-duplicate-type-constituents": "error",
+        "typescript/no-dynamic-delete": "error",
+        "typescript/no-empty-object-type": "off", // Merge-extensible maps intentionally use empty object types.
+        "typescript/no-explicit-any": "error", // Every intentional any needs a narrow suppression with rationale.
+        "typescript/no-extra-non-null-assertion": "error",
+        "typescript/no-extraneous-class": "error",
+        // Lost promises in the agent loop are the repository's highest-value linted bug class.
+        "typescript/no-floating-promises": "error",
+        "typescript/no-for-in-array": "error",
+        "typescript/no-implied-eval": "error",
+        "typescript/no-invalid-void-type": "off", // Event signatures intentionally use void in source.
+        "typescript/no-meaningless-void-operator": "error",
+        "typescript/no-misused-new": "error",
+        "typescript/no-misused-promises": "error",
+        "typescript/no-misused-spread": "error",
+        "typescript/no-mixed-enums": "error",
+        "typescript/no-namespace": "off", // Cordis Config namespaces are the repository idiom.
+        "typescript/no-non-null-asserted-nullish-coalescing": "error",
+        "typescript/no-non-null-asserted-optional-chain": "error",
+        "typescript/no-redundant-type-constituents": "error",
+        "typescript/no-require-imports": "error",
+        "typescript/no-this-alias": "error",
+        "typescript/no-unnecessary-boolean-literal-compare": "error",
+        "typescript/no-unnecessary-template-expression": "error",
+        "typescript/no-unnecessary-type-arguments": "error",
+        "typescript/no-unnecessary-type-assertion": "error",
+        "typescript/no-unnecessary-type-constraint": "error",
+        "typescript/no-unnecessary-type-conversion": "error",
+        "typescript/no-unnecessary-type-parameters": "error",
+        "typescript/no-unsafe-argument": "error",
+        "typescript/no-unsafe-assignment": "error",
+        "typescript/no-unsafe-call": "error",
+        "typescript/no-unsafe-declaration-merging": "error",
+        "typescript/no-unsafe-enum-comparison": "error",
+        "typescript/no-unsafe-function-type": "error",
+        "typescript/no-unsafe-member-access": "error",
+        "typescript/no-unsafe-return": "error",
+        "typescript/no-unsafe-unary-minus": "error",
+        "typescript/no-useless-default-assignment": "error",
+        "typescript/no-wrapper-object-types": "error",
+        "typescript/prefer-as-const": "error",
+        "typescript/prefer-literal-enum-member": "error",
+        "typescript/prefer-namespace-keyword": "error",
+        "typescript/prefer-promise-reject-errors": "error",
+        "typescript/prefer-reduce-type-parameter": "error",
+        "typescript/prefer-return-this-type": "error",
+        "typescript/related-getter-setter-pairs": "error",
+        "typescript/restrict-plus-operands": [
+          "error",
+          {
+            "allowAny": false,
+            "allowBoolean": false,
+            "allowNullish": false,
+            "allowNumberAndString": false,
+            "allowRegExp": false
+          }
+        ],
+        "typescript/return-await": [
+          "error",
+          "error-handling-correctness-only"
+        ],
+        "typescript/triple-slash-reference": "error",
+        "typescript/unbound-method": "error",
+        "typescript/unified-signatures": "error",
+        "typescript/use-unknown-in-catch-callback-variable": "error",
+        "no-void": "off" // void foo() marks deliberate fire-and-forget arrow listeners.
+      },
+      "plugins": [
+        "typescript"
+      ]
+    },
+    {
+      "files": [
+        "packages/*/*/src/**/*.{ts,tsx}",
+        "apps/*/src/**/*.{ts,tsx}",
+        "examples/**/*.{ts,tsx}",
+        "scripts/**/*.{ts,tsx}",
+        "website/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "typescript/no-non-null-assertion": "error",
+        "typescript/no-unnecessary-condition": [
+          "error",
+          {
+            "allowConstantLoopConditions": true
+          }
+        ],
+        "typescript/only-throw-error": "error",
+        "typescript/require-await": "error",
+        "typescript/restrict-template-expressions": [
+          "error",
+          {
+            "allowNumber": true,
+            "allowBoolean": true
+          }
+        ],
+        "typescript/switch-exhaustiveness-check": [
+          "error",
+          {
+            "considerDefaultExhaustiveForUnions": true
+          }
+        ]
+      },
+      "plugins": [
+        "typescript"
+      ]
+    },
+    {
+      "files": [
+        "examples/**/*.ts"
+      ],
+      "rules": {
+        "typescript/require-await": "off" // Demo callbacks conform to async interfaces without awaiting.
+      },
+      "plugins": [
+        "typescript"
+      ]
+    },
+    {
+      "files": [
+        "packages/*/*/tests/**/*.{ts,tsx}",
+        "apps/*/tests/**/*.{ts,tsx}",
+        "examples/*/tests/**/*.{ts,tsx}",
+        "scripts/**/*.spec.{ts,tsx}"
+      ],
+      "rules": {
+        // Test files may use these history readers; the deprecated API inventory records production source only, and other deprecated APIs remain errors.
+        "typescript/no-deprecated": [
+          "error",
+          {
+            "allow": [
               {
-                "group": ["node:*"],
-                "message": "纯逻辑代码要能同时在浏览器、Node 和以后的手机里跑，不能用 Node 的模块"
+                "from": "file",
+                "name": ["snapshotEvents", "eventAt", "ownEvents"],
+                "path": "packages/core/session/src/session.ts"
               },
               {
-                "group": ["react", "react/*", "react-dom", "react-dom/*"],
-                "message": "模型和核心不依赖 React，界面只在 views 里画"
+                "from": "file",
+                "name": ["snapshotEvents", "eventAt", "ownEvents"],
+                "path": "packages/core/session-store/src/index.ts"
+              },
+              {
+                "from": "file",
+                "name": ["snapshotEvents", "eventAt"],
+                "path": "packages/core/session-data/src/data.ts"
+              },
+              {
+                "from": "file",
+                "name": ["snapshotEvents", "eventAt"],
+                "path": "packages/core/session-data/src/data-array.ts"
+              },
+              {
+                "from": "file",
+                "name": ["events"],
+                "path": "packages/session-query/session-query/src/observation.ts"
               }
             ]
           }
         ],
-        "no-restricted-globals": [
-          "error",
-          "process",
-          "Buffer",
-          "__dirname",
-          "__filename",
-          "require",
-          "global",
-          "setImmediate"
-        ]
-      }
+        "typescript/no-invalid-void-type": "error",
+        "typescript/no-non-null-assertion": "off", // Assertions commonly follow an expect() that proves presence.
+        "typescript/no-unnecessary-condition": "off",
+        "typescript/only-throw-error": "off", // Tests deliberately exercise non-Error throws.
+        "typescript/require-await": "off", // Mock execute() implementations must retain async signatures.
+        "typescript/restrict-template-expressions": "off"
+      },
+      "plugins": [
+        "typescript"
+      ]
     },
     {
-      // 界面代码：不碰 Node
       "files": [
-        "packages/ui/src/**",
-        "packages/workbench/src/**",
-        // testkit 的 Node 半边在 src/node/，只在 Node 里跑，不按界面代码管
-        "packages/testkit/src/*.{ts,tsx}",
-        "packages/testkit/src/dom/**",
-        "apps/web/src/**",
-        "plugins/*/src/client/**",
-        "tests/fixtures/plugins/*/src/client/**"
+        "packages/**/*.{ts,tsx}",
+        "apps/**/*.{ts,tsx}",
+        "examples/**/*.{ts,tsx}",
+        "scripts/**/*.{ts,tsx}",
+        "website/**/*.{ts,tsx}"
       ],
       "rules": {
-        "no-restricted-imports": [
+        "sonarjs/duplicates-in-character-class": "error",
+        "sonarjs/no-all-duplicated-branches": "error",
+        "sonarjs/no-duplicate-in-composite": "error",
+        "sonarjs/no-duplicate-test-title": "error",
+        "sonarjs/no-identical-conditions": "error",
+        "sonarjs/no-identical-expressions": "error",
+        "sonarjs/no-identical-functions": "error",
+        "sonarjs/no-duplicated-branches": "error"
+      },
+      "jsPlugins": [
+        "eslint-plugin-sonarjs"
+      ]
+    },
+    {
+      "files": [
+        "packages/**/*.{ts,tsx}",
+        "apps/**/*.{ts,tsx}",
+        "examples/**/*.{ts,tsx}",
+        "scripts/**/*.{ts,tsx}",
+        "website/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "@stylistic/indent": [
+          "error",
+          2
+        ],
+        "@stylistic/semi": [
+          "error",
+          "never"
+        ],
+        "@stylistic/quotes": [
+          "error",
+          "single",
+          {
+            "avoidEscape": true
+          }
+        ],
+        "@stylistic/comma-dangle": [
+          "error",
+          "always-multiline"
+        ],
+        "@stylistic/eol-last": [
+          "error",
+          "always"
+        ],
+        "@stylistic/no-trailing-spaces": "error",
+        "@stylistic/object-curly-spacing": [
+          "error",
+          "always"
+        ],
+        "@stylistic/arrow-parens": [
+          "error",
+          "as-needed",
+          {
+            "requireForBlockBody": true
+          }
+        ],
+        "@stylistic/member-delimiter-style": [
           "error",
           {
-            "patterns": [
-              {
-                "group": ["node:*"],
-                "message": "界面代码跑在浏览器里，不能用 Node 的模块；要用本机能力走平台能力接口"
-              }
-            ]
+            "multiline": {
+              "delimiter": "none"
+            },
+            "singleline": {
+              "delimiter": "semi",
+              "requireLast": false
+            }
           }
         ],
-        "no-restricted-globals": [
+        // Validation-only: line length has no safe formatter fix.
+        "@stylistic/max-len": [
           "error",
-          "process",
-          "Buffer",
-          "__dirname",
-          "__filename",
-          "require",
-          "global",
-          "setImmediate"
+          {
+            "code": 140,
+            "ignoreUrls": true,
+            "ignoreStrings": true,
+            "ignoreTemplateLiterals": true
+          }
         ]
-      }
+      },
+      "jsPlugins": [
+        "@stylistic/eslint-plugin"
+      ]
     },
     {
-      // 界面文案走字典，不写死在 JSX 里
+      // React rules with existing findings stay off until #9586 clears them.
       "files": [
-        "packages/ui/src/**/*.tsx",
-        "packages/workbench/src/**/*.tsx",
-        "apps/web/src/**/*.tsx",
-        "plugins/*/src/client/**/*.tsx",
-        "tests/fixtures/plugins/*/src/client/**/*.tsx"
+        "packages/**/*.{ts,tsx}",
+        "apps/**/*.{ts,tsx}"
       ],
       "rules": {
-        "react/jsx-no-literals": ["error", { "noStrings": true, "ignoreProps": false }]
-      }
+        "react/error-boundaries": "error",
+        "react/forward-ref-uses-ref": "error",
+        "react/jsx-key": "error",
+        "react/jsx-no-comment-textnodes": "error",
+        "react/jsx-no-script-url": "error",
+        "react/jsx-no-target-blank": "error",
+        "react/jsx-props-no-spread-multi": "error",
+        "react/no-danger-with-children": "error",
+        "react/no-deriving-state-in-effects": "error",
+        "react/no-did-mount-set-state": "error",
+        "react/no-did-update-set-state": "error",
+        "react/no-direct-mutation-state": "error",
+        "react/no-namespace": "error",
+        "react/no-this-in-sfc": "error",
+        "react/no-unsafe": "error",
+        "react/no-will-update-set-state": "error",
+        "react/set-state-in-render": "error",
+        "react/style-prop-object": "error",
+        "react/void-dom-elements-no-children": "error",
+        "react/void-use-memo": "error"
+      },
+      "plugins": [
+        "react"
+      ]
     },
     {
-      // 公开包的导出就是给插件作者的契约，要写 JSDoc
-      "files": ["packages/protocol/src/**", "packages/sdk/src/**", "packages/client-core/src/**"],
-      "rules": {
-        "openatelier/require-export-jsdoc": "error"
-      }
-    },
-    {
-      // 端到端里点、悬停、拖都不让 Playwright 自己滚画布（docs/testing.md「测试纪律」）
+      // The project-free staged profile re-includes this syntax-coverage fixture.
       "files": [
-        "tests/e2e/**",
-        "tests/desktop/**",
-        "plugins/*/e2e/**",
-        "packages/testkit/src/e2e/**"
+        "packages/typert/generator/tests/fixtures/type-model/**/*.{ts,tsx}"
       ],
       "rules": {
-        "openatelier/e2e-no-auto-scroll": "error"
+        "typescript/no-explicit-any": "off"
       }
     },
     {
-      // 测试里的数字就是用例数据；测试函数按场景写，长一些可以接受
-      "files": ["**/*.test.ts", "**/*.test.tsx", "**/e2e/**", "tests/**"],
-      "rules": {
-        "no-magic-numbers": "off",
-        "max-lines-per-function": "off",
-        "openatelier/require-export-jsdoc": "off"
-      }
-    },
-    {
-      // 工具要求默认导出的文件
+      // TypeGraph coverage must retain source-authored syntax that the normal quote rule forbids.
       "files": [
-        "**/*.config.ts",
-        "tests/desktop/playwright.config.ts",
-        "tests/e2e/global-setup.ts",
-        "scripts/lint-rules/plugin.ts"
+        "packages/typert/generator/tests/fixtures/type-model/packages/host/src/models.ts"
       ],
       "rules": {
-        "import/no-default-export": "off"
+        "@stylistic/quotes": "off"
       }
     },
     {
-      // 命令行脚本和入口进程在 logger 建起来之前只能往控制台写
-      "files": ["scripts/**", "apps/*/src/main.{ts,tsx}"],
+      "files": [
+        "packages/experimental/webworker-runtime/src/node/**/*.ts",
+        "packages/experimental/webworker-runtime/src/storage/memory.ts",
+        "packages/experimental/webworker-runtime/src/module-system/module-loader.ts",
+        "packages/experimental/webworker-runtime/src/transport/synthetic-http.ts"
+      ],
       "rules": {
-        "no-console": "off"
-      }
-    }
+        "typescript/require-await": "off", // Async faces Node and Cordis define (fs promises, the module seam) reject rather than throw; the VFS beneath them never awaits.
+        "typescript/no-extraneous-class": "off" // Node constructs these (`new Script()`, `new Worker()`), so a stub that refuses must still be a class.
+      },
+      "plugins": [
+        "typescript"
+      ]
+    },
+    {
+      // React performance rules govern shipped component code; test doubles create their props freely.
+      "files": [
+        "packages/*/*/src/**/*.{ts,tsx}",
+        "apps/*/src/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "react-perf/jsx-no-new-function-as-prop": ["error", { "nativeAllowList": "all" }]
+      },
+      "plugins": [
+        "react-perf"
+      ]
+    },
   ]
 }

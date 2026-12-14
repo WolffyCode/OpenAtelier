@@ -1,7 +1,0 @@
-/* 几页共用的提示里的小东西（需求 0052、0081） */
-.file {
-  font-family: var(--oa-font-code);
-  font-size: var(--oa-text-sm);
-  color: var(--oa-fg-muted);
-  user-select: text;
-}

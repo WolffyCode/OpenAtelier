@@ -1,10 +1,23 @@
 {
-  "files": [],
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "noImplicitAny": false,
+    "noImplicitThis": false,
+    "strictFunctionTypes": false,
+    "noUncheckedIndexedAccess": false,
+    "exactOptionalPropertyTypes": false,
+    "noImplicitOverride": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false
+  },
+  "include": [
+    "src"
+  ],
   "references": [
-    { "path": "./core" },
-    { "path": "./fs" },
-    { "path": "./fs-node" },
-    { "path": "./loader" },
-    { "path": "./hmr" }
+    {
+      "path": "../cosmokit"
+    }
   ]
 }

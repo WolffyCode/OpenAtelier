@@ -1,10 +1,15 @@
 {
-  "pattern": "{apps,packages,plugins,scripts,tests}/**/*.{ts,tsx}",
-  "ignore": ["**/node_modules/**", "**/dist/**", "**/lib/**"],
-  "minLines": 10,
-  "minTokens": 70,
-  "threshold": 0,
+  "minTokens": 60,
+  "minLines": 6,
+  "mode": "mild",
+  "format": ["typescript", "tsx"],
+  "pattern": "**/*.{ts,tsx}",
+  "ignore": ["**/tests/**", "**/tsdown.config.ts"],
+  "ignorePattern": [
+    "(?s)/\\* jscpd:ignore-start \\*/.*?/\\* jscpd:ignore-end \\*/"
+  ],
   "reporters": ["console"],
   "exitCode": 1,
-  "gitignore": true
+  "noColors": true,
+  "noTips": true
 }

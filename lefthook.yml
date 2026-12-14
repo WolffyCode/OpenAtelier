@@ -1,40 +1,50 @@
-# 提交和推送时只做快的检查；合进长期分支（alpha、beta、release 和集成分支 next/*）时在合并结果上跑合并门槛。
+# Git hooks (lefthook). Keep these local checkpoints fast; CI owns the full
+# repository-wide gate matrix.
+# Install: `node scripts/install-lefthook.mjs` (runs automatically via postinstall).
+
 pre-commit:
   jobs:
-    - name: 格式化暂存的文件
-      glob: '*.{ts,tsx,js,mjs,json,md,yml,yaml,css,html}'
-      run: node_modules/.bin/prettier --write --ignore-unknown {staged_files}
-      stage_fixed: true
-    - name: lint 暂存的文件
-      glob: '*.{ts,tsx}'
+    - name: translation pairing (staged records)
+      glob: '*.i18n.yaml'
       exclude:
-        - 'vendor/**'
-        - 'uninstalled-plugins/**'
-      run: node_modules/.bin/oxlint --type-aware --fix {staged_files}
-      stage_fixed: true
-    - name: 密钥
-      run: node_modules/.bin/secretlint --maskSecrets {staged_files}
-    - name: 空白字符
-      run: git diff --cached --check
-    - name: vendor 修改记录
-      run: node scripts/check-vendor-manifest.ts
+        - '.agents/notes/archived/**'
+      run: node_modules/.bin/tsx scripts/verify-translation-pairing.ts --cached {staged_files}
 
-commit-msg:
-  jobs:
-    - name: 提交信息格式
-      run: node scripts/check-commit-messages.ts --message-file {1}
+    - name: archived agent notes
+      glob: '.agents/notes/archived/**'
+      run: node_modules/.bin/tsx scripts/verify-archived-agent-notes.ts
+
+    - name: lint (staged)
+      glob: '*.{ts,tsx,mts,cts,mjs}'
+      exclude:
+        - 'vendor/*/src/**'
+        - 'vendor/im/*/src/**'
+      run: node_modules/.bin/tsx scripts/run-oxlint.ts --config .oxlintrc.staged.json --fix --no-error-on-unmatched-pattern {staged_files}
+      stage_fixed: true
+
+    - name: whitespace (staged)
+      run: git diff --cached --check
+
+    - name: pi-ai provider metadata
+      glob: '{pnpm-lock.yaml,packages/llm/llm-pi-ai/package.json,packages/llm/llm-pi-ai/scripts/gen-provider-data.ts,packages/llm/llm-pi-ai/src/provider-data.generated.ts}'
+      run: node_modules/.bin/tsx packages/llm/llm-pi-ai/scripts/gen-provider-data.ts --check --cached
+
+    - name: vendor manifest guard
+      run: scripts/check-vendor-manifest.sh
 
 pre-merge-commit:
   jobs:
-    # 合并门槛只拦快的那些；Mac 客户端测试合进 alpha 之后再跑（docs/development.md）。
-    # 分支上刚跑过、合并结果的代码一模一样时，check:merge 会沿用那次结果，不重跑。
-    - name: 合进长期分支前跑合并门槛
-      run: |
-        case "$(git branch --show-current)" in
-          alpha | beta | release | next/*) pnpm run check:merge ;;
-        esac
+    - name: translation pairing (staged records)
+      glob: '*.i18n.yaml'
+      exclude:
+        - '.agents/notes/archived/**'
+      run: node_modules/.bin/tsx scripts/verify-translation-pairing.ts --cached {staged_files}
+
+    - name: archived agent notes
+      glob: '.agents/notes/archived/**'
+      run: node_modules/.bin/tsx scripts/verify-archived-agent-notes.ts
 
 pre-push:
   jobs:
-    - name: 类型检查
+    - name: typecheck
       run: pnpm run typecheck
