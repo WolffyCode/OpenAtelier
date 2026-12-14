@@ -31,6 +31,7 @@ function hostOf(isLocal: boolean, safeMode: boolean | null): HostConnectionInfo 
     hostEpoch: null,
     hostVersion: null,
     dataDirectory: null,
+    hostName: null,
     services: {},
     plugins: null,
     pluginApi: null,

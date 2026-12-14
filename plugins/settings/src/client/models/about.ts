@@ -13,6 +13,7 @@ import {
   type DisplayText,
   type HostsApi,
   type InstallRefusal,
+  type PluginApiRange,
   type ReleaseChannel,
   type UpdateTarget,
 } from '@openatelier/sdk';
@@ -93,15 +94,22 @@ export interface AboutLinks {
   readonly install: InstallTracker;
 }
 
+/** 本机 host 握手报的插件接口级别：主机那一侧的范围，页面这一侧它还认的最老一级。 */
+export interface HostApiLevels {
+  readonly host: PluginApiRange;
+  readonly pageMinLevel: number;
+}
+
 /** 「关于」显示什么。 */
 interface AboutState {
   readonly version: string;
   readonly channel: ReleaseChannel;
   /** 本机开发构建的提交号；别的构建是 `null`。 */
   readonly build: string | null;
+  /** 这个客户端页面这一侧的插件接口级别。 */
   readonly api: number;
-  /** 本机 host 报的它还认的最老一级插件接口；host 没报时是 `null`。 */
-  readonly minApi: number | null;
+  /** 本机 host 握手报的：主机那一侧是第几级、认第几级起，页面这一侧认第几级起（需求 0111、0300）；没连上过是 `null`。 */
+  readonly hostApi: HostApiLevels | null;
   readonly license: string;
   readonly update: AppUpdateView;
   /** 这个窗口能不能装（在 Mac 客户端里）。 */
@@ -159,14 +167,22 @@ function versionInfoOf(state: AboutState): string {
     `channel: ${state.channel}`,
     `build: ${state.build ?? '-'}`,
     `plugin-api: ${String(state.api)}`,
+    `plugin-api-host: ${state.hostApi === null ? '-' : String(state.hostApi.host.level)}`,
   ];
   return lines.join('\n');
 }
 
-// 本机 host 握手时报的、页面这一侧还认的最老一级（跟「主机 › 概览」读同一个门面，需求 0299）；没连上过就当没报
-function minApiOf(hosts: HostsApi): number | null {
+// 本机 host 握手时报的插件接口级别（跟「主机 › 概览」读同一个门面，需求 0299）；没连上过就当没报
+function hostApiOf(hosts: HostsApi): HostApiLevels | null {
   const localId = hosts.localId();
-  return localId === null ? null : (hosts.overview(localId)?.pluginApi.page.minLevel ?? null);
+  const pluginApi = localId === null ? undefined : hosts.overview(localId)?.pluginApi;
+  return pluginApi === undefined
+    ? null
+    : { host: pluginApi.host, pageMinLevel: pluginApi.page.minLevel };
+}
+
+function isSameHostApi(first: HostApiLevels | null, second: HostApiLevels | null): boolean {
+  return JSON.stringify(first) === JSON.stringify(second);
 }
 
 // 发给 host、主进程的：没做成把原因写在页上，不往外抛
@@ -263,7 +279,7 @@ export function createAboutModel(links: AboutLinks) {
         channel,
         build,
         api: app.api,
-        minApi: minApiOf(hosts),
+        hostApi: hostApiOf(hosts),
         license: LICENSE,
         update: appUpdate.view(),
         canInstall: appUpdate.canInstall(),
@@ -283,14 +299,14 @@ export function createAboutModel(links: AboutLinks) {
             });
           self.signal.onCancel(appUpdate.subscribe(update));
           self.signal.onCancel(install.subscribe(update));
-          // host 每有一点变化都会通知：它还认的最老一级没变就不重设，免得卡白白重画
-          const updateMinApi = (): void => {
-            const minApi = minApiOf(hosts);
-            if (minApi !== self.getState().minApi) {
-              self.setState({ ...self.getState(), minApi });
+          // host 每有一点变化都会通知：接口级别没变就不重设，免得卡白白重画
+          const updateHostApi = (): void => {
+            const hostApi = hostApiOf(hosts);
+            if (!isSameHostApi(hostApi, self.getState().hostApi)) {
+              self.setState({ ...self.getState(), hostApi });
             }
           };
-          self.signal.onCancel(hosts.subscribe(updateMinApi));
+          self.signal.onCancel(hosts.subscribe(updateHostApi));
         },
       };
     },

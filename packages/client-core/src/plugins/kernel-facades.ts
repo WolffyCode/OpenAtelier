@@ -174,13 +174,17 @@ function overviewOf(info: HostConnectionInfo | undefined): HostOverview | undefi
   if (info === undefined) {
     return undefined;
   }
-  const { hostVersion, safeMode, dataDirectory, pluginApi } = info;
+  const { hostVersion, safeMode, dataDirectory, hostName, pluginApi } = info;
   const hasShakenHands =
-    hostVersion !== null && safeMode !== null && dataDirectory !== null && pluginApi !== null;
+    hostVersion !== null &&
+    safeMode !== null &&
+    dataDirectory !== null &&
+    hostName !== null &&
+    pluginApi !== null;
   if (!hasShakenHands) {
     return undefined;
   }
-  return { version: hostVersion, isSafeMode: safeMode, dataDirectory, pluginApi };
+  return { version: hostVersion, isSafeMode: safeMode, dataDirectory, name: hostName, pluginApi };
 }
 
 /**

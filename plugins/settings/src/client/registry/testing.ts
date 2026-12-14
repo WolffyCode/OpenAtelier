@@ -155,6 +155,8 @@ function createTestHost(initial: HostId | null): SettingsHost & {
   let current = initial;
   return {
     current: () => current,
+    name: () => null,
+    state: () => (current === null ? undefined : 'online'),
     subscribe: (listener) => changes.subscribe(listener),
     set: (hostId) => {
       current = hostId;

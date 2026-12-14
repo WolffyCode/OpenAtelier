@@ -3,7 +3,9 @@ import { Icon, IconButton, prefersReducedMotion, useDisplayText, useText } from 
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { SettingsLayer, SettingsPageState } from '../registry/settings-page.ts';
 import { useLayerTitle } from './content-title.ts';
+import { HostDot } from './host-dot.tsx';
 import { messages } from './messages.ts';
+import { useLocalHost } from './settings-hooks.ts';
 import { GROUPS } from './settings-nav.tsx';
 import { useSettingsRuntime } from './settings-runtime.ts';
 import styles from './settings.module.css';
@@ -32,6 +34,7 @@ interface Crumb {
 function useGroupCrumb(state: SettingsPageState): { readonly name: string; readonly icon: string } {
   const { registry } = useSettingsRuntime();
   const text = useText(messages);
+  const host = useLocalHost();
   const groupId =
     state.where.kind === 'overview'
       ? state.where.group
@@ -42,7 +45,7 @@ function useGroupCrumb(state: SettingsPageState): { readonly name: string; reado
   }
   const name =
     group.group === 'host'
-      ? formatMessage(text.hostCrumb, { host: text.localHost })
+      ? formatMessage(text.hostCrumb, { host: host.name ?? text.localHost })
       : text[group.title];
   return { name, icon: group.icon };
 }
@@ -112,17 +115,18 @@ const EMPTY_LAYER: SettingsLayer = {
 function FollowsTag(props: { readonly pageId: string }): ReactNode {
   const { registry } = useSettingsRuntime();
   const text = useText(messages);
+  const host = useLocalHost();
   const follows = registry.followsOf(props.pageId);
   if (follows === undefined) {
     return null;
   }
   const isHost = follows === 'host';
   const tip = isHost
-    ? formatMessage(text.followsHostTip, { host: text.localHost })
+    ? formatMessage(text.followsHostTip, { host: host.name ?? text.localHost })
     : text.followsDeviceTip;
   return (
     <span className={styles.followsTag} title={tip}>
-      {isHost ? <span className={styles.hostDot} /> : null}
+      {isHost ? <HostDot state={host.state} /> : null}
       {isHost ? text.followsHost : text.followsDevice}
     </span>
   );

@@ -3,7 +3,7 @@ import { openPluginDetail } from './plugins-tab.ts';
 import type { SystemSettingsLinks } from './system-tabs.ts';
 import { webView } from '@openatelier/ui';
 import { messages } from './messages.ts';
-import { createHostOverviewModel } from './models/host-overview.ts';
+import { createHostOverviewModel, hostOverviewSearchItems } from './models/host-overview.ts';
 import { isNeverDirty } from './never-dirty.ts';
 import { SETTINGS_PAGES, type OwnSettingsEntry } from './registry/settings-definitions.ts';
 import { HostOverviewView } from './views/host-overview-view.tsx';
@@ -40,5 +40,6 @@ export function hostOverviewTabOf(
     title: messages.ref('hostOverview'),
     icon: HOST_OVERVIEW_ICON,
     content: overview.id,
+    search: () => hostOverviewSearchItems(links.hosts),
   };
 }

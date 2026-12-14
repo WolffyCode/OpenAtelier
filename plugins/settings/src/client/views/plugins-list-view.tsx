@@ -57,6 +57,9 @@ const FEATURE_ICON_SIZE = 30;
 const OPEN_KEYS: ReadonlySet<string> = new Set(['Enter', ' ']);
 const ADD_IMPORT = 'import';
 const ADD_DEV = 'dev';
+// 一组超过这么多张先收起，只露前面几张（设置稿第 4.4.3 节）
+const FOLD_OVER = 16;
+const FOLDED_SHOWN = 12;
 
 const NOTICE_ACTION_KEYS = {
   details: 'actionDetails',
@@ -344,6 +347,28 @@ function GroupTitle(props: {
   );
 }
 
+/** 一组的卡：超过 16 张先露 12 张，下面「显示其余 n 个」，点了全露（不记住，设置稿第 4.4.3 节）。 */
+function FoldedCardGrid(props: {
+  readonly cards: readonly ListedCard[];
+  readonly model: ListHandle;
+}): ReactNode {
+  const { cards, model } = props;
+  const text = usePluginText();
+  const [isUnfolded, setUnfolded] = useState(false);
+  const isFolded = !isUnfolded && cards.length > FOLD_OVER;
+  if (!isFolded) {
+    return <CardGrid cards={cards} model={model} />;
+  }
+  return (
+    <>
+      <CardGrid cards={cards.slice(0, FOLDED_SHOWN)} model={model} />
+      <button type={PLAIN_BUTTON} className={styles.showRest} onClick={() => setUnfolded(true)}>
+        {formatMessage(text.texts.showRest, { count: cards.length - FOLDED_SHOWN })}
+      </button>
+    </>
+  );
+}
+
 function InstalledGroups(props: {
   readonly groups: InstalledPage['groups'];
   readonly model: ListHandle;
@@ -369,7 +394,7 @@ function InstalledGroups(props: {
             }
             info={text.texts[`groupInfo:${group.kind}`]}
           />
-          <CardGrid cards={group.cards} model={props.model} />
+          <FoldedCardGrid cards={group.cards} model={props.model} />
         </section>
       ))}
     </>
@@ -503,13 +528,21 @@ function InstalledPageView(props: {
       <AttentionRow page={page} filters={filters} model={model} />
       {page.isEmpty ? <p className={styles.empty}>{text.texts.noInstalled}</p> : null}
       <InstalledGroups groups={page.groups} model={model} />
-      <div className={styles.note}>
+      <div className={styles.footLinks}>
         <button
           type={PLAIN_BUTTON}
-          className={styles.button}
+          className={styles.link}
           onClick={() => void model.dispatch('openImport', {})}
         >
           {text.texts.importLocal}
+        </button>
+        <span className={styles.spacer} />
+        <button
+          type={PLAIN_BUTTON}
+          className={styles.link}
+          onClick={() => void model.dispatch('copyVersions', {})}
+        >
+          {text.texts.copyVersions}
         </button>
       </div>
     </>
@@ -519,6 +552,7 @@ function InstalledPageView(props: {
 function MarketPageView(props: {
   readonly page: MarketPage;
   readonly filters: PluginFilters<MarketStatusFilter>;
+  readonly source: string | undefined;
   readonly model: ListHandle;
 }): ReactNode {
   const { page, filters, model } = props;
@@ -551,6 +585,21 @@ function MarketPageView(props: {
         <GroupTitle title={text.texts.marketAll} count={page.shown} />
         <CardGrid cards={page.cards} model={model} />
       </section>
+      <div className={styles.footLinks}>
+        {props.source === undefined ? null : (
+          <span>{formatMessage(text.texts.pluginSource, { source: props.source })}</span>
+        )}
+        <span className={styles.spacer} />
+        {/* 以后能加别人发布的总清单（设置稿第 4.4.5 节），现在灰着 */}
+        <button
+          type={PLAIN_BUTTON}
+          className={styles.link}
+          disabled
+          title={text.texts.manageSourcesLater}
+        >
+          {text.texts.manageSources}
+        </button>
+      </div>
     </>
   );
 }
@@ -686,7 +735,12 @@ export function PluginsListView(props: ViewProps<ListHandle>): ReactNode {
         <InstalledPageView page={view.installed} filters={state.installedFilters} model={model} />
       )}
       {view.market === null ? null : (
-        <MarketPageView page={view.market} filters={state.marketFilters} model={model} />
+        <MarketPageView
+          page={view.market}
+          filters={state.marketFilters}
+          source={list?.source}
+          model={model}
+        />
       )}
     </div>
   );

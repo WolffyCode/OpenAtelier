@@ -209,6 +209,7 @@ describe('握手', () => {
       hostEpoch: 'boot-2',
       hostVersion: '1',
       dataDirectory: '/tmp/openatelier-test-home',
+      hostName: 'Test Mac',
       role: 'shell',
       services: {},
       plugins: [],

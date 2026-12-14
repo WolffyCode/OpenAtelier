@@ -56,7 +56,10 @@ function ResultRows(props: {
             onClick={() => props.onGo(hit)}
           >
             <span className={styles.hitText}>
-              <Highlighted text={hit.title} words={words} />
+              {/* 名字拆成命中、没命中的几段，包一层才排在同一行（需求 0300：原来每段各占一行） */}
+              <span className={styles.hitTitle}>
+                <Highlighted text={hit.title} words={words} />
+              </span>
               <span className={styles.hitPlace}>{hit.place}</span>
             </span>
             {hit.detail === '' ? null : (

@@ -414,6 +414,38 @@
   color: var(--oa-fg-muted);
   font-size: var(--oa-text-sm);
 }
+/* 一页最下面一行：左边、右边各几个链接样子的按钮（设置稿第 4.4.3 节） */
+.footLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 22px 18px 0;
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-text-sm);
+}
+.link:disabled {
+  color: var(--oa-fg-xmuted);
+  cursor: default;
+}
+/* 一组卡收起时最下面「显示其余 n 个」 */
+.showRest {
+  display: block;
+  width: 100%;
+  height: 34px;
+  margin-top: 10px;
+  border: 1px dashed var(--oa-wash-3);
+  border-radius: 10px;
+  background: none;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+  cursor: pointer;
+}
+.showRest:hover {
+  border-color: var(--oa-wash-4);
+  background: var(--oa-wash-1);
+  color: var(--oa-fg);
+}
 .note {
   display: flex;
   flex-wrap: wrap;

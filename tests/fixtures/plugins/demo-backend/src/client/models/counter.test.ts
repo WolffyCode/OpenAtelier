@@ -59,6 +59,7 @@ function testHosts() {
     hostEpoch: 'test-epoch',
     hostVersion: '0.0.0-alpha',
     dataDirectory: null,
+    hostName: null,
     services: {},
     rejection: null,
     plugins: REGISTERED,

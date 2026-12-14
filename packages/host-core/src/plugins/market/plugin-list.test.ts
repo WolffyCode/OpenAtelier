@@ -298,6 +298,7 @@ function listBase(): PluginList {
       pluginApi: { host: { level: 2, minLevel: 2 }, page: { level: 2, minLevel: 2 } },
     },
     index: { fetchedAt: null, sequence: null, isChecking: false },
+    source: 'github.com/WolffyCode/OpenAtelier',
     plugins: [marketPluginOf(viewOf())],
     notices: [],
   };

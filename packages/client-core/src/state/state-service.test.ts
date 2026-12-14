@@ -233,6 +233,7 @@ function acceptAs(peer: Peer, hostId: HostId): void {
     hostEpoch: EPOCH,
     hostVersion: TEST_VERSION,
     dataDirectory: '/tmp/openatelier-test-home',
+    hostName: 'Test Mac',
     role: CLIENT_ROLE,
     services: {},
     plugins: [],

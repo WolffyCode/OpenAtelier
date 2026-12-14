@@ -224,6 +224,7 @@ export {
   subscribeSettingsOpen,
   subscribeSettingsWaiting,
   toggleSettingsOrSafeMode,
+  TOGGLE_SETTINGS_COMMAND,
   withSettingsOrSafeMode,
   type SettingsAnchorReporter,
 } from './settings-entry-access.ts';

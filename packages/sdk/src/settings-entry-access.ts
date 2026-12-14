@@ -4,7 +4,20 @@ import { createChangeNotifier, type ChangeNotifier } from './notifier.ts';
 import type { PageFacade } from './page-contract.ts';
 import type { SafeModeApi } from './shell-facades.ts';
 import type { SettingsEntryApi, SettingsEntryBadge } from './shell-page-services.ts';
+import { defineShellCommands } from './shortcut.ts';
 import type { PixelRect } from './window-geometry.ts';
+
+/**
+ * 打开设置、再按一次回来的那条外壳命令（需求 0025；0300 从内核挪来这里）：⌘, 照 macOS。内核登记它、按它开关设置，设置在左栏
+ * 「回到画布」旁写它现在的键，两边都引这一份，不按命令名认。
+ */
+export const TOGGLE_SETTINGS_COMMAND = defineShellCommands({
+  openSettings: {
+    title: { 'zh-CN': '打开设置，再按一次回来', en: 'Open settings, press again to go back' },
+    layer: 'global',
+    keys: ['Meta+,'],
+  },
+}).openSettings;
 
 const ONLINE = 'online';
 const STARTING = 'starting';

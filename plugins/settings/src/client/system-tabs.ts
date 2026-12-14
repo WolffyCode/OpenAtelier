@@ -22,8 +22,12 @@ import {
   fontsModelOf,
   fontsRowSummaryOf,
 } from './models/fonts.ts';
-import { createGeneralModel, generalSearchItems } from './models/general.ts';
-import { shortcutSearchItems, shortcutsModelOf } from './models/shortcuts.ts';
+import { createGeneralModel, generalBadgeSourceOf, generalSearchItems } from './models/general.ts';
+import {
+  shortcutSearchItems,
+  shortcutsBadgeSourceOf,
+  shortcutsModelOf,
+} from './models/shortcuts.ts';
 import { isNeverDirty } from './never-dirty.ts';
 import { pluginsTabOf } from './plugins-tab.ts';
 import type { SettingsPage } from './registry/settings-page.ts';
@@ -96,6 +100,7 @@ function shortcutsTabOf(
     title: messages.ref('shortcuts'),
     icon: SHORTCUTS_ICON,
     content: shortcutsPage.id,
+    badge: shortcutsBadgeSourceOf(shortcuts, ctx.config, keyboardPlatform),
     search: () =>
       shortcutSearchItems(shortcuts.list(), keyboardSettingsOf(ctx.config, keyboardPlatform)),
   };
@@ -168,6 +173,7 @@ export function systemTabsOf(
       order: GENERAL_ORDER,
       title: messages.ref('general'),
       icon: GENERAL_ICON,
+      badge: generalBadgeSourceOf(ctx.config),
     },
     {
       id: GENERAL_SECTION,

@@ -1,4 +1,4 @@
-import { formatMessage, type SettingsGroup } from '@openatelier/sdk';
+import { formatMessage, TOGGLE_SETTINGS_COMMAND, type SettingsGroup } from '@openatelier/sdk';
 import {
   Icon,
   IconButton,
@@ -17,10 +17,12 @@ import { SETTINGS_COMMANDS } from './settings-commands.ts';
 import {
   currentEntryOf,
   useExpansion,
+  useLocalHost,
   useRegistryRevision,
   useSettingsBadge,
   useSettingsBadgeSummary,
 } from './settings-hooks.ts';
+import { HostDot } from './host-dot.tsx';
 import { useSettingsRuntime } from './settings-runtime.ts';
 import type { SettingsSearch } from './use-settings-search.ts';
 import styles from './settings.module.css';
@@ -212,6 +214,33 @@ function PageBranch(props: {
   );
 }
 
+const HOST_STATE_TIPS = {
+  online: 'hostOnline',
+  connecting: 'hostConnecting',
+  offline: 'hostOffline',
+  rejected: 'hostRejected',
+} as const;
+
+/**
+ * 主机那组下面一行：只有本机时是不能点的「MacBook Pro 本机」，带状态点（需求 0300，设置稿第 3.2 节）；还没连上过、不知道机器名
+ * 时只写「本机」。悬停写连接怎样。
+ */
+function LocalHostLine(): ReactNode {
+  const text = useText(messages);
+  const { name, state } = useLocalHost();
+  const tip = formatMessage(text[HOST_STATE_TIPS[state ?? 'connecting']], {
+    host: name ?? text.localHost,
+  });
+  return (
+    <p className={styles.hostLine} title={tip}>
+      <Icon name={HOST_ICON} size={ITEM_ICON_SIZE} />
+      <span className={styles.hostName}>{name ?? text.localHost}</span>
+      {name === null ? null : <span className={styles.hostTag}>{text.localHost}</span>}
+      <HostDot state={state} />
+    </p>
+  );
+}
+
 /** 一组：组名（点了进总览页）、主机那组的主机一行、这一组的页。 */
 function GroupBlock(props: {
   readonly group: (typeof GROUPS)[number];
@@ -236,13 +265,7 @@ function GroupBlock(props: {
       >
         {text[group.title]}
       </button>
-      {group.group === 'host' ? (
-        <p className={styles.hostLine}>
-          <Icon name={HOST_ICON} size={ITEM_ICON_SIZE} />
-          <span className={styles.navTitle}>{text.localHost}</span>
-          <span className={styles.hostDot} />
-        </p>
-      ) : null}
+      {group.group === 'host' ? <LocalHostLine /> : null}
       {pages.map((entry) => (
         <PageBranch key={entry.id} entry={entry} state={state} search={search} />
       ))}
@@ -269,12 +292,15 @@ export function SettingsNav(props: {
   const { state, search } = props;
   const { page } = useSettingsRuntime();
   const text = useText(messages);
+  // 设置稿第 3.2 节：「← 回到画布 ⌘,」，用户改了「打开设置」的键跟着变
+  const toggleKey = useShellShortcutLabel(TOGGLE_SETTINGS_COMMAND);
   useRegistryRevision();
   return (
     <div className={styles.nav}>
       <button type={PLAIN_BUTTON} className={styles.backToCanvas} onClick={() => page.close()}>
         <Icon name={BACK_ICON} size={ITEM_ICON_SIZE} />
         <span className={styles.navTitle}>{text.backToCanvas}</span>
+        {toggleKey === undefined ? null : <KeyCap>{toggleKey}</KeyCap>}
       </button>
       <SearchBox search={search} inputRef={props.inputRef} onKeyDown={props.onSearchKeyDown} />
       <nav className={joinClassNames(styles.tree, subtleScrollbar)} aria-label={text.settingsTree}>

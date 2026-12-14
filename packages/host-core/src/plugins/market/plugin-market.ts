@@ -55,6 +55,7 @@ export function createPluginMarket(parts: PluginMarketParts): PluginMarket {
   const list = new PluginListSource({
     hostId: parts.hostId,
     app: parts.app,
+    source: parts.downloads.source(),
     store: parts.store.store,
     catalog: parts.catalog,
     runtime: {

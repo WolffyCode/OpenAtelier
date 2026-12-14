@@ -12,8 +12,9 @@ import {
 } from './page/settings-testing.tsx';
 import { isFlashing, openSettings, rowText, shortcutKeys } from './system-tabs-testing.ts';
 
-// 「关于」里写的是页面这一侧的级别
+// 「关于」写主机、页面两侧的级别（需求 0300）
 const PAGE_API = PLUGIN_API_LEVELS.page;
+const HOST_API = PLUGIN_API_LEVELS.host;
 // 左栏：三组的组名和各自的页（需求 0270）；「外观」前面那个空的是收起展开子页「字体」的「›」（需求 0287）
 const SETTINGS_TREE = [
   '系统',
@@ -49,8 +50,9 @@ function aboutOverviewRow(): Element {
   return row;
 }
 
-function aboutDotTone(): string | null {
-  const dot = tabButton('关于').element().querySelector('[data-badge-tone]');
+/** 左栏这一页后面那个点的颜色；没有点是 `null`。 */
+function dotToneOf(title: string): string | null {
+  const dot = tabButton(title).element().querySelector('[data-badge-tone]');
   return dot?.getAttribute('data-badge-tone') ?? null;
 }
 
@@ -66,7 +68,7 @@ describe('系统的设置页签（需求 0048）', () => {
     await expect.element(card('关于').getByText('版本', { exact: true })).toBeVisible();
     expect(rowText('关于', '版本')).toBe('版本现在装着的是哪一版。1.2.0release拷贝版本信息');
     expect(rowText('关于', '插件接口')).toBe(
-      `插件接口软件认第几级的插件接口。第 ${String(PAGE_API.level)} 级，还认第 ${String(PAGE_API.minLevel)} 级起的插件`,
+      `插件接口软件认第几级的插件接口。主机第 ${String(HOST_API.level)} 级（认第 ${String(HOST_API.minLevel)} 级起）· 页面第 ${String(PAGE_API.level)} 级（认第 ${String(PAGE_API.minLevel)} 级起）`,
     );
     expect(card('关于').getByText('构建', { exact: true }).elements()).toHaveLength(0);
     expect(rowText('关于', '许可证')).toBe('许可证开源，可以自由使用、修改和分发。Apache-2.0');
@@ -85,13 +87,13 @@ describe('系统的设置页签（需求 0048）', () => {
     await userEvent.click(nav.getByRole('button', { name: '系统', exact: true }));
     await expect.element(page.getByText('软件本身的设置', { exact: false })).toBeVisible();
     const aboutRow = page.elementLocator(aboutOverviewRow());
-    expect(aboutDotTone()).toBeNull();
+    expect(dotToneOf('关于')).toBeNull();
     expect(aboutRow.element().textContent).toBe('关于');
 
     act(() => {
       fake.show({ phase: 'available', current: '1.2.0-release', release: NEW_RELEASE });
     });
-    expect(aboutDotTone()).toBe('info');
+    expect(dotToneOf('关于')).toBe('info');
     await expect.element(aboutRow).toHaveTextContent('关于有新版本 1.2.1-release');
     // 读屏念得到点（0288 一审 S6）
     await expect
@@ -101,7 +103,7 @@ describe('系统的设置页签（需求 0048）', () => {
     act(() => {
       fake.show({ phase: 'failed', current: '1.2.0-release', problem: '网络断了' });
     });
-    expect(aboutDotTone()).toBe('warning');
+    expect(dotToneOf('关于')).toBe('warning');
     await expect.element(aboutRow).toHaveTextContent('关于要看一眼');
   });
 
@@ -312,5 +314,72 @@ describe('「通用」（需求 0052）', () => {
     await expect
       .element(card('通用').getByRole('button', { name: /^语言/ }))
       .toMatchTextContent('跟随系统');
+  });
+});
+
+describe('补上设置稿里漏做的（需求 0300）', () => {
+  const results = page.getByRole('region', { name: '搜索结果' });
+
+  test('左栏「通用」「快捷键」改过设置时后面一个蓝点，改回默认就没了', async () => {
+    const { testPage } = await openSettings();
+    expect(dotToneOf('通用')).toBeNull();
+    expect(dotToneOf('快捷键')).toBeNull();
+    act(() => {
+      testPage.config.write('general', { startup: 'first-canvas' });
+    });
+    await expect.poll(() => dotToneOf('通用')).toBe('info');
+    act(() => {
+      testPage.config.write('general', {});
+    });
+    act(() => {
+      testPage.config.write('keybindings', { overrides: { mac: { 'shell:openSettings': [] } } });
+    });
+    await expect.poll(() => dotToneOf('快捷键')).toBe('info');
+    expect(dotToneOf('通用')).toBeNull();
+  });
+
+  test('搜候选字体：开到「外观 › 字体 › 界面字体」那一层，那一个亮一下', async () => {
+    await openSettings();
+    await userEvent.fill(searchBox, '苹方');
+    const hit = results.getByRole('button', { name: /^PingFang SC 苹方/ });
+    await expect.element(hit).toBeVisible();
+    // 命中的「苹方」跟前面的「PingFang SC」在同一行（原来拆成两行）
+    const mark = hit.element().querySelector('mark');
+    const before = mark?.previousElementSibling;
+    expect(mark?.getBoundingClientRect().top).toBe(before?.getBoundingClientRect().top);
+    await userEvent.keyboard('{Enter}');
+    await expect.element(card('界面字体')).toBeVisible();
+    const choice = card('界面字体').element().querySelector('[data-font-choice="PingFang SC"]');
+    await expect.poll(() => choice?.getAnimations().length ?? 0).toBeGreaterThan(0);
+  });
+
+  test('搜主题的选项、「主机 › 概览」的行：都搜得到，点了开到那一页、那一行亮一下', async () => {
+    const { settings } = await openSettings();
+    await userEvent.fill(searchBox, '浅色');
+    await expect.element(results.getByRole('button', { name: /^浅色.*暂时停用/ })).toBeVisible();
+    await userEvent.fill(searchBox, '数据目录');
+    await expect.element(results.getByRole('button', { name: /^数据目录/ })).toBeVisible();
+    await userEvent.keyboard('{Enter}');
+    await expect
+      .poll(() => isFlashing(card('概览').getByText('数据目录', { exact: true }).element()))
+      .toBe(true);
+    // 版本那一行也能露出来（一审 S2）
+    await settings.page.open('openatelier.settings/host-overview', { hints: { row: 'version' } });
+    await expect
+      .poll(() =>
+        isFlashing(
+          card('概览')
+            .getByText(/^版本 /u)
+            .element(),
+        ),
+      )
+      .toBe(true);
+  });
+
+  test('组件组空着时总览页上「去「主机 › 界面插件」看装了什么」是个按钮，点了开到「界面插件」', async () => {
+    await openSettings();
+    await userEvent.click(page.getByRole('button', { name: '组件', exact: true }));
+    await userEvent.click(page.getByRole('button', { name: '去「主机 › 界面插件」看装了什么' }));
+    await expect.element(card('界面插件')).toBeVisible();
   });
 });

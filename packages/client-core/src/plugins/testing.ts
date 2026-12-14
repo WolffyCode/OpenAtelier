@@ -252,6 +252,7 @@ export function createTestLocalHost(options: TestLocalHostOptions = {}): TestLoc
         hostId,
         app: { version: TEST_VERSION, pluginApi: PLUGIN_API_LEVELS },
         index: { fetchedAt: null, sequence: null, isChecking: false },
+        source: 'github.com/WolffyCode/OpenAtelier',
         plugins: marketPlugins,
         notices: [],
       };

@@ -38,7 +38,7 @@ test('V17「系统 › 关于」：头上版本、通道、构建、许可证，
   await about.getByRole('button', { name: '拷贝版本信息' }).click(WITHOUT_SCROLLING);
   await expect(page.locator('body')).toHaveAttribute(
     'data-clipboard-written',
-    /^version: .+\nchannel: .+\nbuild: .+\nplugin-api: \d+$/,
+    /^version: .+\nchannel: .+\nbuild: .+\nplugin-api: \d+\nplugin-api-host: \d+$/,
   );
   await expect(page.locator('body')).toHaveAttribute('data-clipboard-trusted-task', 'true');
 
@@ -56,7 +56,11 @@ test('V41「主机 › 概览」：本机那句、版本、跑着的后台、数
   await settings.open();
   await settings.openPage(OVERVIEW);
   const overview = settings.layer(OVERVIEW);
-  expect(await settings.crumbTexts()).toEqual(['主机 · 本机', OVERVIEW]);
+  // 主机那一节写本机 host 握手报的机器名（需求 0300），跑测试的机器各不一样
+  const [hostCrumb] = await settings.crumbTexts();
+  expect(hostCrumb).toMatch(/^主机 · \S/u);
+  const hostName = hostCrumb?.replace('主机 · ', '') ?? '';
+  expect(await settings.crumbTexts()).toEqual([hostCrumb, OVERVIEW]);
   await expect(overview.getByText('本机：后台跟客户端一起起停，不走网络')).toBeVisible();
   await expect(overview.getByText(/^版本 /)).toBeVisible();
   // 测试 host 上没有主机侧的系统插件
@@ -71,6 +75,8 @@ test('V41「主机 › 概览」：本机那句、版本、跑着的后台、数
     /^app: .+\nplugin-api: host .+\nindex: /,
   );
   await expect(page.locator('body')).toHaveAttribute('data-clipboard-trusted-task', 'true');
+  // 机器名只在界面上写，拷出去的诊断信息里没有（需求 0300）
+  expect(await page.locator('body').getAttribute('data-clipboard-written')).not.toContain(hostName);
 
   await overview.getByRole('button', { name: '去更新' }).click(WITHOUT_SCROLLING);
   await expect(settings.layer(ABOUT)).toBeVisible();

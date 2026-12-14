@@ -7,21 +7,18 @@ import {
   SettingsSection,
   TextInput,
   useModelState,
+  useSettingsReveal,
   useText,
   type ViewProps,
 } from '@openatelier/ui';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import type { FontNameItem } from '../models/appearance.ts';
 import type { createFontChoiceModel } from '../models/fonts.ts';
+import { revealCountOf } from '../models/revealed-row.ts';
 import styles from './appearance-view.module.css';
 import { SaveFailureNotice } from './config-notices.tsx';
-import {
-  CODE_FONT_CANDIDATES,
-  UI_FONT_CANDIDATES,
-  type FontCandidate,
-  type FontPlace,
-} from './font-choices.ts';
+import { FONT_CANDIDATES, type FontPlace } from './font-choices.ts';
 import { fontStyleOf } from './fonts-view.tsx';
 
 type ChoiceHandle = ModelHandleOf<ReturnType<typeof createFontChoiceModel>>;
@@ -32,10 +29,6 @@ const CHECK_ICON = 'check';
 const CHECK_ICON_SIZE = 14;
 const DEFAULT_FONT = '';
 const ENTER = 'Enter';
-const CANDIDATES: Readonly<Record<FontNameItem, readonly FontCandidate[]>> = {
-  uiFont: UI_FONT_CANDIDATES,
-  codeFont: CODE_FONT_CANDIDATES,
-};
 
 function usePlaceText(): (place: FontPlace) => string {
   const text = useText(messages);
@@ -56,10 +49,15 @@ function ChoiceRow(props: {
   readonly hint?: string | undefined;
   readonly chosen: string;
   readonly onChoose: (font: string) => void;
+  /** 搜索跳过来要亮它第几次（需求 0300）；不是它时是 0。 */
+  readonly revealCount: number;
 }): ReactNode {
+  const rowRef = useRef<HTMLButtonElement>(null);
+  useSettingsReveal(rowRef, props.revealCount);
   const isChosen = props.font === props.chosen;
   return (
     <button
+      ref={rowRef}
       type={PLAIN_BUTTON}
       role={RADIO_ROLE}
       aria-checked={isChosen}
@@ -115,10 +113,10 @@ function CustomFont(props: {
  */
 export function FontChoiceView(props: ViewProps<ChoiceHandle>): ReactNode {
   const { model } = props;
-  const { item, font, failure } = useModelState(model);
+  const { item, font, failure, revealed } = useModelState(model);
   const text = useText(messages);
   const placeText = usePlaceText();
-  const candidates = CANDIDATES[item];
+  const candidates = FONT_CANDIDATES[item];
   const places = [...new Set(candidates.map(({ place }) => place))];
   const isCustom = font !== DEFAULT_FONT && !candidates.some(({ value }) => value === font);
   const choose = (next: string): void => void model.dispatch('setFont', { font: next });
@@ -136,6 +134,7 @@ export function FontChoiceView(props: ViewProps<ChoiceHandle>): ReactNode {
           {...defaults[item]}
           chosen={font}
           onChoose={choose}
+          revealCount={0}
         />
       </SettingsSection>
       {places.map((place) => (
@@ -150,6 +149,7 @@ export function FontChoiceView(props: ViewProps<ChoiceHandle>): ReactNode {
                 label={candidate.label}
                 chosen={font}
                 onChoose={choose}
+                revealCount={revealCountOf(revealed, candidate.value)}
               />
             ))}
         </SettingsSection>

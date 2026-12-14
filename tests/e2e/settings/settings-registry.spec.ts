@@ -84,7 +84,8 @@ test('V15：插件清单里的三种位置都出来，节按 order 排；点开�
   await settings.openPage(HOST_PAGE);
   await expect(settings.layer(HOST_PAGE).getByLabel('主机编号')).toHaveText(testHost.hostId);
   await expect(settings.breadcrumb).toContainText('跟主机走');
-  expect(await settings.crumbTexts()).toEqual(['主机 · 本机', HOST_PAGE]);
+  // 主机那一节写本机 host 握手报的机器名（需求 0300），跑测试的机器各不一样
+  expect(await settings.crumbTexts()).toEqual([expect.stringMatching(/^主机 · \S/u), HOST_PAGE]);
   expect(imports()).toBe(1);
   expect(await settings.workbench.errors()).toEqual([]);
 });
@@ -248,7 +249,12 @@ test('V41：本机 host 连着以后断了，主机组的页画「本机连不�
   const imports = recordPageFileImports(page, FIXTURE);
   const socket = await routeHostSocket(page);
   const settings = await openConnectedSettings(page, testHost);
+  // 左栏主机那一行的状态点跟着连接变（需求 0300）：连着是绿的，断了不是，机器名断线照写
+  const hostDot = settings.group('主机').locator('[data-state]');
+  await expect(hostDot).toHaveAttribute('data-state', 'online');
   socket.cut();
+  await expect(hostDot).toHaveAttribute('data-state', /^(offline|connecting)$/u);
+  await expect(settings.group('主机')).toContainText('本机');
   await settings.openPage(HOST_PAGE);
   await expect(settings.layer(HOST_PAGE).getByRole('status')).toContainText('本机连不上');
   await settings.openPage('界面插件');
@@ -262,6 +268,7 @@ test('V41：本机 host 连着以后断了，主机组的页画「本机连不�
   socket.restore();
   const hostId = settings.layer(HOST_PAGE).getByLabel('主机编号');
   await expect(hostId).toHaveText(testHost.hostId, RECONNECT_WAIT);
+  await expect(hostDot).toHaveAttribute('data-state', 'online');
   expect(imports()).toBe(1);
   // 挂着内容时又断了：占位盖上，重连后还是那份内容
   socket.cut();

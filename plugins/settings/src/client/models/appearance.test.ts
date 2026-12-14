@@ -142,13 +142,22 @@ describe('「外观」的模型（需求 0104）', () => {
 });
 
 describe('搜索项（需求 0104）', () => {
-  test('「外观」第一层只有主题，右边写现在用的', async () => {
+  test('「外观」第一层：主题，右边写现在用的；主题每一格各一项，写正在用、暂时停用（需求 0300）', async () => {
     const config = createMemoryConfig();
     const { api } = createTestAppearance({ config });
     config.write('appearance', { theme: SYSTEM_THEME });
     const items = appearanceSearchItems(config.get(appearanceConfig), api);
-    expect(items.map((item) => [item.hints, item.detail])).toEqual([
-      [{ row: 'theme' }, { 'zh-CN': '跟随系统', en: 'Same as system' }],
+    const inUse = { 'zh-CN': '正在用', en: 'In use' };
+    const suspended = { 'zh-CN': '暂时停用', en: 'Paused for now' };
+    expect(items.map((item) => [item.title, item.hints, item.detail])).toEqual([
+      [
+        { 'zh-CN': '主题', en: 'Theme' },
+        { row: 'theme' },
+        { 'zh-CN': '跟随系统', en: 'Same as system' },
+      ],
+      [{ 'zh-CN': '浅色', en: 'Light' }, { row: 'theme' }, suspended],
+      [{ 'zh-CN': '深色', en: 'Dark' }, { row: 'theme' }, undefined],
+      [{ 'zh-CN': '跟随系统', en: 'Same as system' }, { row: 'theme' }, inUse],
     ]);
     config.write('appearance', { theme: LIGHT_THEME_ID });
     const [theme] = appearanceSearchItems(config.get(appearanceConfig), api);

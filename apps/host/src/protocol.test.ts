@@ -61,6 +61,7 @@ describe.each(HOSTS)('host 协议（%s）', (_label, startHost) => {
         features: [],
         hostId: host.hostId,
         hostVersion: expect.any(String),
+        hostName: expect.stringMatching(/\S/u),
         role: 'window',
         services: {
           'openatelier.shell/host': { state: 'online', version: '1.0' },
