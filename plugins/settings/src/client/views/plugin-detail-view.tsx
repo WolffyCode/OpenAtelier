@@ -149,80 +149,59 @@ function StatusSection(props: {
   );
 }
 
-// 「软件自带」那一行（需求 0271）：在用的不是它就给「装回软件自带的 x」
-function BundledRow(props: {
-  readonly bundled: NonNullable<Detail['bundled']>;
-  readonly model: DetailHandle;
-}): ReactNode {
-  const { bundled, model } = props;
-  const text = usePluginText();
-  return (
-    <SettingsRow
-      title={formatMessage(text.texts.versionBundled, { version: bundled.version })}
-      description={
-        bundled.canRestore ? text.texts.versionBundledHint : text.texts.versionBundledInUse
-      }
-    >
-      {bundled.canRestore ? (
-        <RowButton
-          label={formatMessage(text.texts.restoreBundled, { version: bundled.version })}
-          onClick={() => void model.dispatch('restoreBundled', {})}
-        />
-      ) : null}
-    </SettingsRow>
-  );
-}
-
-function InstalledVersionRows(props: {
-  readonly versions: NonNullable<Detail['versions']>;
-  readonly model: DetailHandle;
-}): ReactNode {
-  const { versions, model } = props;
-  const text = usePluginText();
-  const origin = text.pick(`origin:${versions.origin}`, versions.origin);
-  const { previous } = versions;
-  return (
-    <>
-      <SettingsRow
-        title={formatMessage(text.texts.versionCurrent, { version: versions.current, origin })}
-      />
-      {previous === undefined ? (
-        <SettingsRow title={text.texts.versionNoPrevious} />
-      ) : (
-        <SettingsRow title={formatMessage(text.texts.versionPrevious, { version: previous })}>
-          {versions.canRollback ? (
-            <RowButton
-              label={formatMessage(text.texts.rollbackTo, { version: previous })}
-              onClick={() => void model.dispatch('rollback', {})}
-            />
-          ) : null}
-        </SettingsRow>
-      )}
-    </>
-  );
-}
-
-/** 版本（设置稿第 4.4.6 节第 4 条）：在用、上一个、软件自带、跳过的；没装、软件自带它的只写「怎么装回来」。 */
-function VersionsSection(props: {
+// 「版本」一节右边的按钮（0304）：有上一个版本、此刻能退回给「回到上一个版本」，在用的不是软件自带那一版给「装回软件自带的」
+function VersionButtons(props: {
   readonly detail: Detail;
   readonly model: DetailHandle;
 }): ReactNode {
   const { versions, bundled } = props.detail;
   const { model } = props;
   const text = usePluginText();
-  if (versions === null && bundled === null) {
+  const rollbackTo = versions?.canRollback === true ? versions.previous : undefined;
+  return (
+    <>
+      {rollbackTo === undefined ? null : (
+        <RowButton
+          label={formatMessage(text.texts.rollbackTo, { version: rollbackTo })}
+          onClick={() => void model.dispatch('rollback', {})}
+        />
+      )}
+      {bundled?.canRestore === true ? (
+        <RowButton
+          label={formatMessage(text.texts.restoreBundled, { version: bundled.version })}
+          onClick={() => void model.dispatch('restoreBundled', {})}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * 版本（设置稿第 4.4.6 节第 4 条，0304 维护者定只写当前的）：一行在用哪一版、从哪来，没装、软件自带它的写「没装」；
+ * 别的版本只以按钮出现。
+ */
+function VersionsSection(props: {
+  readonly detail: Detail;
+  readonly model: DetailHandle;
+}): ReactNode {
+  const { detail, model } = props;
+  const { versions } = detail;
+  const text = usePluginText();
+  if (versions === null && detail.bundled === null) {
     return null;
   }
-  const skipped = versions?.skipped;
+  const title =
+    versions === null
+      ? text.texts.headNotInstalled
+      : formatMessage(text.texts.versionCurrent, {
+          version: versions.current,
+          origin: text.pick(`origin:${versions.origin}`, versions.origin),
+        });
   return (
-    <SettingsSection
-      title={versions === null ? text.texts.howToRestore : text.texts.detailVersions}
-    >
-      {versions === null ? null : <InstalledVersionRows versions={versions} model={model} />}
-      {bundled === null ? null : <BundledRow bundled={bundled} model={model} />}
-      {skipped === undefined ? null : (
-        <SettingsRow title={formatMessage(text.texts.versionSkipped, { version: skipped })} />
-      )}
+    <SettingsSection title={text.texts.detailVersions}>
+      <SettingsRow title={title}>
+        <VersionButtons detail={detail} model={model} />
+      </SettingsRow>
     </SettingsSection>
   );
 }
