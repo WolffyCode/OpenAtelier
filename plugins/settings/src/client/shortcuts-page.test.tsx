@@ -16,6 +16,7 @@ import {
 
 const OPEN_SETTINGS = '打开设置，再按一次回来';
 const NEXT_CARD = '下一张卡';
+const FULL_SCREEN = '全屏';
 const NEW_CARD_RIGHT = '在右边插一张卡';
 const CLOSE_TAB = '关页签';
 const SETTINGS_BACK = '在设置里回上一层';
@@ -56,6 +57,12 @@ function rowBoxes(): string[] {
     const box = row.getBoundingClientRect();
     return [box.top, box.height, box.width].map((value) => value.toFixed(1)).join(',');
   });
+}
+
+/** 一个元素的左、上、宽、高（取整到 0.1 像素）。 */
+function boxOf(element: Element): string {
+  const box = element.getBoundingClientRect();
+  return [box.left, box.top, box.width, box.height].map((value) => value.toFixed(1)).join(',');
 }
 
 /** 一条正在录的蓝框。 */
@@ -360,6 +367,39 @@ describe('在键帽上原地改（需求 0292）', () => {
     await userEvent.keyboard('{Escape}');
     await editShortcut(NEXT_CARD);
     expect(rowBoxes()).toEqual(before);
+  });
+
+  test('点键帽录键：蓝框就在原来那个键帽的位置，横竖都不动，同一行别的键也不动（0305）', async () => {
+    await openSettings();
+    await openShortcuts();
+    const keys = shortcutKeys(FULL_SCREEN);
+    const caps = keys.getByRole('button', { name: /^改「全屏」的 / }).elements();
+    const before = caps.map(boxOf);
+    await editShortcut(FULL_SCREEN, '⌘↩');
+    expect(boxOf(recorderOf(FULL_SCREEN))).toEqual(before[0]);
+    const others = keys.getByRole('button', { name: /^改「全屏」的 / }).elements();
+    expect(others.map(boxOf)).toEqual(before.slice(1));
+  });
+
+  test('点「＋」加键：蓝框就在「＋」的位置，这一行原来的键都不动（0305）', async () => {
+    await openSettings();
+    await openShortcuts();
+    const keys = shortcutKeys(NEXT_CARD);
+    const capsBefore = keys
+      .getByRole('button', { name: /^改「下一张卡」的 / })
+      .elements()
+      .map(boxOf);
+    const add = keys.getByRole('button', { name: '给「下一张卡」再加一个键' }).element();
+    const addBox = add.getBoundingClientRect();
+    await editShortcut(NEXT_CARD);
+    const recorder = recorderOf(NEXT_CARD).getBoundingClientRect();
+    expect(recorder.left).toBeCloseTo(addBox.left, 0);
+    expect(recorder.right).toBeCloseTo(addBox.right, 0);
+    const capsAfter = keys
+      .getByRole('button', { name: /^改「下一张卡」的 / })
+      .elements()
+      .map(boxOf);
+    expect(capsAfter).toEqual(capsBefore);
   });
 
   test('窄了键帽也不换到下一行（0304）：「全屏」两个键跟名字在同一行', async () => {

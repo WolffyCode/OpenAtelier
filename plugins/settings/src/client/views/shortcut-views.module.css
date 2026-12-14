@@ -240,8 +240,9 @@
 .keyButton:focus-visible {
   outline-offset: 1px;
 }
-/* 撞了：被撞的那个键描黄 */
-.keyTaken {
+/* 撞了：被撞的那个键描黄；指针停在上面也不换成悬停的描边 */
+.keyTaken,
+.keyTaken:hover {
   border-color: var(--oa-warning);
   background: color-mix(in srgb, var(--oa-warning) 10%, transparent);
   cursor: default;
@@ -267,6 +268,14 @@
 .addKey {
   opacity: 0;
 }
+/* 最后那一格：「＋」「不用」、加键时的蓝框都在这里，宽度跟着里面那一样 */
+.lastSlot {
+  display: inline-flex;
+}
+/* 换键时「＋」藏起来但还占着地方，别的键不挪（0305） */
+.addKeyHeld {
+  visibility: hidden;
+}
 [data-settings-row]:hover .addKey,
 [data-settings-row]:focus-within .addKey {
   opacity: 1;
@@ -274,6 +283,7 @@
 /* 正在录：那一格变成跟键帽一样大的蓝框（同样的内边距、边框、圆角），外框轻轻呼吸；原来的键淡淡地画在里面 */
 .recorder {
   position: relative;
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
