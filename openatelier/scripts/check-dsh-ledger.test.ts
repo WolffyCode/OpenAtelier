@@ -1,0 +1,84 @@
+/** Exercise the ledger using isolated Git objects and a temporary index. */
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { test } from 'node:test'
+import { git, historyJoin } from './check-dsh-ledger.ts'
+
+test('checks both cumulative changes and transient commits after the snapshot merge', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'oa-ledger-'))
+  const env = { ...process.env, GIT_ALTERNATE_OBJECT_DIRECTORIES: resolve(git('rev-parse', '--git-common-dir'), 'objects'),
+    GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'test@example.org', GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'test@example.org' }
+  const run = (...args: string[]) => execFileSync('git', args, { cwd: folder, env, encoding: 'utf8' }).trim()
+  const verify = () => execFileSync(process.execPath, [resolve('openatelier/scripts/check-dsh-ledger.ts')], { cwd: folder, env, stdio: 'pipe' })
+  const put = (name: string, value: string) => {
+    const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: folder, env, input: value, encoding: 'utf8' }).trim()
+    run('update-index', '--add', '--cacheinfo', `100644,${blob},${name}`)
+  }
+  const commit = (subject: string, incoming?: string) => {
+    const parents = incoming ? ['-p', incoming] : []
+    const next = run('commit-tree', run('write-tree'), '-p', 'HEAD', ...parents, '-m', subject)
+    run('update-ref', 'HEAD', next)
+    return next
+  }
+  const ledger = 'openatelier/dsh-ledger.md'
+  const start = historyJoin('HEAD')
+  const base = git('rev-parse', `${start}^1`)
+  const header = `上次合入的 DSH 提交：\`${base}\`\n`
+  assert.ok(readFileSync(ledger, 'utf8').includes('## 生成物'))
+  run('init', '-q')
+  run('update-ref', 'HEAD', start)
+  run('read-tree', start)
+  put(ledger, header)
+  commit('chore: ledger')
+  assert.throws(verify, /Upstream CI/)
+  for (const path of run('ls-files', '.github', '.gitlab-ci.yml').split('\n')) run('update-index', '--force-remove', path)
+  let text = header + '## 删除\n| 0307-C1 | `.github/` | CI |\n| 0307-C1 | `.gitlab-ci.yml` | CI |\n'
+  put(ledger, text)
+  commit('dsh: CI 0307-C1')
+  verify()
+  put('packages/oa/identity/package.json', '{}')
+  put('pnpm-lock.yaml', 'fixture')
+  text += '## 生成物\n| 0307-P1 | `pnpm-lock.yaml` | identity |\n'
+  put(ledger, text)
+  const good = commit('feat: identity 0307-P1')
+  verify()
+  put('unexpected.ts', 'temporary')
+  commit('feat: temporary')
+  run('update-index', '--force-remove', 'unexpected.ts')
+  commit('feat: undo')
+  assert.throws(verify, /expected dsh:/)
+  run('update-ref', 'HEAD', good)
+  const license = run('show', 'HEAD:LICENSE')
+  run('update-index', '--force-remove', 'LICENSE')
+  put('COPYING', license)
+  text += '## 删除\n| 0307-R1 | `LICENSE` | moved |\n'
+  put(ledger, text)
+  commit('dsh: rename 0307-R1')
+  assert.throws(verify, /missing ledger change for COPYING/)
+  run('update-ref', 'HEAD', good)
+  text += '## 定制\n| 0307-R1 | `COPYING` | moved |\n'
+  put(ledger, text)
+  const renamed = commit('dsh: rename 0307-R1')
+  verify()
+  run('read-tree', base)
+  put('.github/workflows/new.yml', 'name: upstream')
+  const incoming = run('commit-tree', run('write-tree'), '-p', base, '-m', 'upstream')
+  run('read-tree', renamed)
+  text = text.replace(base, incoming)
+  put(ledger, text)
+  put('.github/workflows/new.yml', 'name: upstream')
+  commit('dsh: 合并 DeepSeek Harness upstream', incoming)
+  assert.throws(verify, /Upstream CI/)
+  run('update-ref', 'HEAD', renamed)
+  run('update-index', '--force-remove', '.github/workflows/new.yml')
+  put(ledger, text.slice(0, text.indexOf('## 定制')))
+  commit('dsh: 合并 DeepSeek Harness upstream', incoming)
+  assert.throws(verify, /Unlisted A COPYING/)
+  run('update-ref', 'HEAD', renamed)
+  put(ledger, text)
+  commit('dsh: 合并 DeepSeek Harness upstream', incoming)
+  verify()
+})

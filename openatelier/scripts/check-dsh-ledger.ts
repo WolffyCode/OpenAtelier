@@ -1,0 +1,131 @@
+/** Check cumulative upstream edits and the commits that introduced them. */
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+
+const ledger = 'openatelier/dsh-ledger.md'
+const product = /^(?:openatelier\/|packages\/oa\/|apps\/desktop\/oa-icons\/|apps\/desktop-host\/openatelier\.patch\.yml$)/
+const generated = /^(?:pnpm-lock\.yaml|docs\/(?:config|tool|persistence)-catalog(?:\.zh)?\.md|packages\/extensions\/cordis-client-runner\/src\/client\/slot-catalog\.ts|packages\/extensions\/cordis-host-runner\/src\/api-catalog\.ts|packages\/preset\/agent-preset\/skills\/dsh-doc\/references\/packages\.md)$/
+const sections = new Set(['口子', '定制', '删除', '生成物'])
+type Row = { id: string, path: string, section: string, line: string }
+type Edit = { path: string, status: string }
+
+/** Run a read-only Git query in the current repository.
+ * @param args Git subcommand and arguments.
+ * @returns Standard output without its final newline.
+ */
+export function git(...args: string[]): string {
+  return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).replace(/\n$/, '')
+}
+
+function edits(base: string, tree: string): Edit[] {
+  const parts = git('diff', '--no-renames', '--name-status', '-z', base, tree, '--').split('\0')
+  const result: Edit[] = []
+  for (let index = 0; index < parts.length - 1; index += 2) {
+    const status = parts[index]
+    const path = parts[index + 1]
+    if (!status || !path) throw new Error('Incomplete Git status record')
+    result.push({ status, path })
+  }
+  return result
+}
+
+function readLedger(tree: string) {
+  const text = git('show', `${tree}:${ledger}`)
+  const base = /^上次合入的 DSH 提交：`([a-f0-9]{40})`$/m.exec(text)?.[1]
+  if (!base) throw new Error('Missing upstream commit in ledger')
+  let section = ''
+  const rows: Row[] = []
+  for (const line of text.split('\n')) {
+    if (line.startsWith('## ')) section = line.slice(3)
+    if (!sections.has(section) || !line.startsWith('| ') || line.startsWith('| 变更号 ')) continue
+    const fields = line.split('|').map(field => field.trim().replace(/^`|`$/g, ''))
+    const [, id, path, note] = fields
+    if (!id || !/^\d{4}-[\w-]+$/.test(id) || !path || !note || fields.length !== 5 || product.test(path)) {
+      throw new Error(`Invalid ledger row ${line}`)
+    }
+    rows.push({ id, path, section, line })
+  }
+  return { base, rows }
+}
+
+function matches(row: Row, edit: Edit) {
+  if (row.section === '删除') return edit.status === 'D' && (row.path.endsWith('/') ? edit.path.startsWith(row.path) : edit.path === row.path)
+  return row.path === edit.path && edit.status !== 'D' && (row.section === '生成物') === generated.test(row.path)
+}
+
+function checkCommit(commit: string) {
+  const message = git('show', '-s', '--format=%B', commit)
+  const upstream = message.startsWith('dsh:')
+  const changed = edits(`${commit}^`, commit)
+  const touched = changed.filter(edit => !product.test(edit.path) && !generated.test(edit.path))
+  const { rows } = readLedger(commit)
+  const previous = git('ls-tree', '--name-only', `${commit}^`, ledger) ? readLedger(`${commit}^`).rows : []
+  const added = rows.filter(row => !previous.some(old => row.line === old.line && row.section === old.section))
+  const removed = previous.filter(old => !rows.some(row => row.line === old.line && row.section === old.section))
+  const ids = new Set(message.match(/\b\d{4}-[\w-]+\b/g))
+  const fail = (reason: string) => { throw new Error(`${commit.slice(0, 10)} ${reason}`) }
+  if (!upstream && touched[0]) fail(`expected dsh: for ${touched[0].path}`)
+  if (upstream && changed.some(edit => product.test(edit.path) && edit.path !== ledger)) fail('mixed product and upstream edits')
+  if (upstream && (!touched.length || !changed.some(edit => edit.path === ledger))) fail('upstream edits require a ledger update')
+  for (const row of [...added, ...removed]) {
+    if (!ids.has(row.id) || (!upstream && row.section !== '生成物')) fail(`unexpected ledger change ${row.id} ${row.path}`)
+  }
+  for (const edit of touched) {
+    if (![...added, ...removed].some(row => matches(row, edit) || row.path === edit.path)) fail(`missing ledger change for ${edit.path}`)
+  }
+  for (const edit of changed.filter(edit => generated.test(edit.path))) {
+    if (!rows.some(row => matches(row, edit) && ids.has(row.id))) fail(`unattributed generated file ${edit.path}`)
+  }
+}
+
+/** Locate the merge preserving upstream file history.
+ * @param ref Tip of the integration branch.
+ * @returns The first integration commit.
+ */
+export function historyJoin(ref: string): string {
+  const join = git('log', ref, '--first-parent', '--merges', '--format=%H', '-1', '--grep=^dsh: 接上 DeepSeek Harness 5cbf6b8d 的历史')
+  if (!join) throw new Error('Missing initial upstream merge')
+  return join
+}
+
+/** Check the selected tree and all product commits since the first integration.
+ * @param ref Revision to verify.
+ * @param cached Inspect the index including a pending upstream merge.
+ */
+export function checkLedger(ref = 'HEAD', cached = false): void {
+  const join = historyJoin(ref)
+  let upstream = git('rev-parse', `${join}^1`)
+  const tree = cached ? git('write-tree') : git('rev-parse', `${ref}^{tree}`)
+  const commits = git('rev-list', '--first-parent', '--reverse', `${join}..${ref}`).split('\n').filter(Boolean)
+  for (const commit of commits) {
+    const parents = git('show', '-s', '--format=%P', commit).split(' ')
+    if (parents.length === 1) checkCommit(commit)
+    else {
+      if (parents.length !== 2 || !parents[1] || !git('show', '-s', '--format=%s', commit).startsWith('dsh: 合并 DeepSeek Harness ')) {
+        throw new Error(`Unexpected merge ${commit}`)
+      }
+      git('merge-base', '--is-ancestor', upstream, parents[1])
+      upstream = parents[1]
+    }
+  }
+  if (cached && existsSync(git('rev-parse', '--git-path', 'MERGE_HEAD'))) {
+    const incoming = git('rev-parse', 'MERGE_HEAD')
+    git('merge-base', '--is-ancestor', upstream, incoming)
+    upstream = incoming
+  }
+  const { base, rows } = readLedger(tree)
+  if (base !== upstream) throw new Error(`Expected upstream parent ${upstream}`)
+  if (git('ls-tree', '--name-only', tree, '--', '.github', '.gitlab-ci.yml')) throw new Error('Upstream CI remains in the tree')
+  const changes = edits(base, tree).filter(edit => !product.test(edit.path))
+  for (const change of changes) {
+    if (!rows.some(row => matches(row, change))) throw new Error(`Unlisted ${change.status} ${change.path}`)
+  }
+  for (const row of rows) {
+    if (row.section !== '生成物' && !changes.some(edit => matches(row, edit))) throw new Error(`Stale ledger row ${row.path}`)
+  }
+}
+
+if (import.meta.main) {
+  checkLedger('HEAD', process.argv.includes('--cached'))
+  console.log('DSH ledger checked')
+}
