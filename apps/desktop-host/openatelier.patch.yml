@@ -1,0 +1,27 @@
+- id: session-log-deepseek
+  disabled: true
+- id: ui-settings-session-log
+  disabled: true
+- id: plugin-package-inventory-deepseek
+  disabled: true
+- id: remote-config
+  disabled: true
+- id: deepseek-account
+  disabled: true
+- id: llm-deepseek-account
+  disabled: true
+- id: ui-settings-account
+  disabled: true
+- id: ui-account-notifications
+  disabled: true
+- id: deepseek-chat-import
+  disabled: true
+- id: workspace-controller
+  config:
+    productDirectory: !!js process.env.OA_DOCUMENTS_FOLDER
+    documentsDirectory: !!js process.env.OA_DOCUMENTS_DIRECTORY
+- id: ui-brand-official
+  disabled: true
+- insert:
+    - id: oa-ui-brand
+      name: '@openatelier/ui-brand'
