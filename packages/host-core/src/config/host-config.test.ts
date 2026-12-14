@@ -396,9 +396,9 @@ test('host 配置必须显式提供调用方识别入口', () => {
 
 test('一个插件的配置文件和 schema 在哪由配置服务说；不是插件 id 就拒（需求 0244）', async () => {
   const config = await startConfig();
-  expect(config.filesOf('openatelier.demo-service')).toEqual([
-    join(home, 'config/plugins/openatelier.demo-service.json'),
-    join(home, 'schemas/openatelier.demo-service.schema.json'),
+  expect(config.filesOf('openatelier.test-echo')).toEqual([
+    join(home, 'config/plugins/openatelier.test-echo.json'),
+    join(home, 'schemas/openatelier.test-echo.schema.json'),
   ]);
   expect(() => config.filesOf('../appearance')).toThrow('不是插件 id');
 });

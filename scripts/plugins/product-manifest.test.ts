@@ -7,7 +7,7 @@ import type { SideRecording } from './record-runtime.ts';
 const ENTRIES = { page: '/p/page.ts', host: '/p/host.ts', shared: '/p/shared.ts' };
 const NO_IMPORTS = { page: {}, host: {} };
 const ECHO_CONTRACT: ServiceContractDescription = {
-  name: 'openatelier.demo-service/echo',
+  name: 'openatelier.test-echo/echo',
   version: '1.0',
   allow: ['system', 'official', 'personal'],
   methods: { echo: { risk: 'read' } },
@@ -22,16 +22,16 @@ const GREETERS_ENTRY = { type: 'object', properties: { id: { type: 'string' } } 
 
 const SERVICE_MANIFEST = {
   formatVersion: 2,
-  id: 'openatelier.demo-service',
+  id: 'openatelier.test-echo',
   kind: 'system',
-  name: { 'zh-CN': '演示服务', en: 'Demo service' },
+  name: { 'zh-CN': '回声服务', en: 'Echo service' },
   categories: ['dev'],
   capabilities: [{ text: { 'zh-CN': '回声', en: 'Echo' }, risk: 'low' }],
   'x-note': '自定义字段放过',
   provides: {
     services: [
       {
-        name: 'openatelier.demo-service/echo',
+        name: 'openatelier.test-echo/echo',
         version: '1.0',
         side: 'host',
         title: { 'zh-CN': '回声', en: 'Echo' },
@@ -39,7 +39,7 @@ const SERVICE_MANIFEST = {
     ],
     extensionPoints: [
       {
-        name: 'openatelier.demo-service/greeters',
+        name: 'openatelier.test-echo/greeters',
         version: '1.0',
         side: 'host',
         cardinality: 'multiple',
@@ -51,7 +51,7 @@ const SERVICE_MANIFEST = {
     ],
   },
   contributes: {
-    extensions: { 'openatelier.demo-service/greeters': [{ id: 'plain', title: '直接说' }] },
+    extensions: { 'openatelier.test-echo/greeters': [{ id: 'plain', title: '直接说' }] },
   },
 };
 
@@ -75,12 +75,12 @@ function serviceInputs(
       sides: {
         host: side({
           services: [{ name: ECHO_CONTRACT.name, version: '1.0', contract: ECHO_CONTRACT }],
-          extensions: { 'openatelier.demo-service/greeters': [{ id: 'plain', title: '直接说' }] },
+          extensions: { 'openatelier.test-echo/greeters': [{ id: 'plain', title: '直接说' }] },
           ...overrides.host,
         }),
       },
       extensionPoints: overrides.extensionPoints ?? {
-        'openatelier.demo-service/greeters': { version: '1.0', entry: GREETERS_ENTRY },
+        'openatelier.test-echo/greeters': { version: '1.0', entry: GREETERS_ENTRY },
       },
     },
     imports: NO_IMPORTS,
@@ -111,10 +111,10 @@ describe('合成产物清单（需求 0241）', () => {
       contract: ECHO_CONTRACT,
     });
     expect(manifest.registrations.extensionPoints[0]?.entry).toEqual(GREETERS_ENTRY);
-    expect(manifest.registrations.extensions['openatelier.demo-service/greeters']).toEqual([
+    expect(manifest.registrations.extensions['openatelier.test-echo/greeters']).toEqual([
       { id: 'plain', title: '直接说' },
     ]);
-    expect(manifest.activation).toEqual(['startup', 'extension:openatelier.demo-service/greeters']);
+    expect(manifest.activation).toEqual(['startup', 'extension:openatelier.test-echo/greeters']);
     expect(manifest.hasNative).toBe(false);
     expect(manifest.formats).toEqual({});
   });
@@ -178,7 +178,7 @@ describe('合成产物清单（需求 0241）', () => {
       withProvides({
         services: [
           ...SERVICE_MANIFEST.provides.services,
-          { name: 'openatelier.demo-service/other', version: '1.0', side: 'host', title: '别的' },
+          { name: 'openatelier.test-echo/other', version: '1.0', side: 'host', title: '别的' },
         ],
       }),
       '代码里没有 provide',
@@ -193,7 +193,7 @@ describe('合成产物清单（需求 0241）', () => {
       {
         ...SERVICE_MANIFEST,
         contributes: {
-          extensions: { 'openatelier.demo-service/greeters': [{ id: 'plain', title: '别的说法' }] },
+          extensions: { 'openatelier.test-echo/greeters': [{ id: 'plain', title: '别的说法' }] },
         },
       },
       '源清单里写的跟代码里登记的不一样',
@@ -225,7 +225,7 @@ describe('合成产物清单（需求 0241）', () => {
   test('开的口子的契约没从入口导出、版本对不上', () => {
     expect(problemsOf(serviceInputs({ extensionPoints: {} }))).toContain('要从某个入口导出');
     const older = {
-      'openatelier.demo-service/greeters': { version: '0.9', entry: GREETERS_ENTRY },
+      'openatelier.test-echo/greeters': { version: '0.9', entry: GREETERS_ENTRY },
     };
     expect(problemsOf(serviceInputs({ extensionPoints: older }))).toContain('契约是 0.9');
   });
@@ -248,22 +248,22 @@ describe('合成产物清单（需求 0241）', () => {
   });
 
   test('插进口子的条目：takes 只写在源清单里，不跟代码登记的比，合进产物清单（需求 0243）', () => {
-    const declared = { id: 'plain', title: '直接说', takes: 'openatelier.demo-service' };
+    const declared = { id: 'plain', title: '直接说', takes: 'openatelier.test-echo' };
     const manifest = {
       ...SERVICE_MANIFEST,
-      contributes: { extensions: { 'openatelier.demo-service/greeters': [declared] } },
+      contributes: { extensions: { 'openatelier.test-echo/greeters': [declared] } },
     };
     const result = productCoreOf(serviceInputs({ manifest }));
     if (!result.ok) {
       throw new Error(result.problems.join('\n'));
     }
-    expect(result.manifest.registrations.extensions['openatelier.demo-service/greeters']).toEqual([
+    expect(result.manifest.registrations.extensions['openatelier.test-echo/greeters']).toEqual([
       declared,
     ]);
     const otherTitle = {
       ...manifest,
       contributes: {
-        extensions: { 'openatelier.demo-service/greeters': [{ ...declared, title: '别的说法' }] },
+        extensions: { 'openatelier.test-echo/greeters': [{ ...declared, title: '别的说法' }] },
       },
     };
     expect(problemsOf(serviceInputs({ manifest: otherTitle }))).toContain(

@@ -2,16 +2,18 @@ import { describe, expect, test } from 'vitest';
 import { testRegistrationsOf } from './testing/product-manifest.ts';
 import { pluginsContract, registryChangesSchema, registryEntrySchema } from './plugins.ts';
 
-const demoCard = {
-  id: 'openatelier.demo-card',
+const echoCard = {
+  id: 'openatelier.test-echo-card',
   version: '1.0.0',
   generation: 1,
   kind: 'official',
   origin: 'market',
   page: {
     parts: ['page'],
-    registrations: testRegistrationsOf({ components: [{ type: 'openatelier.demo-card/card' }] }),
-    activation: ['component:openatelier.demo-card/card'],
+    registrations: testRegistrationsOf({
+      components: [{ type: 'openatelier.test-echo-card/card' }],
+    }),
+    activation: ['component:openatelier.test-echo-card/card'],
     inject: [],
     imports: { react: ['useState'] },
   },
@@ -19,14 +21,14 @@ const demoCard = {
 
 describe('注册表（需求 0242）', () => {
   test('一条注册表合 schema；增量分 changed 和 removed', () => {
-    expect(registryEntrySchema.safeParse(demoCard).success).toBe(true);
-    const event = registryChangesSchema.parse({ changed: [demoCard], removed: ['alice.gone'] });
+    expect(registryEntrySchema.safeParse(echoCard).success).toBe(true);
+    const event = registryChangesSchema.parse({ changed: [echoCard], removed: ['alice.gone'] });
     expect(event.removed).toEqual(['alice.gone']);
   });
 
   test('种类只有三种，来源认 repo', () => {
-    expect(registryEntrySchema.safeParse({ ...demoCard, kind: 'builtin' }).success).toBe(false);
-    expect(registryEntrySchema.safeParse({ ...demoCard, origin: 'repo' }).success).toBe(true);
+    expect(registryEntrySchema.safeParse({ ...echoCard, kind: 'builtin' }).success).toBe(false);
+    expect(registryEntrySchema.safeParse({ ...echoCard, origin: 'repo' }).success).toBe(true);
   });
 });
 

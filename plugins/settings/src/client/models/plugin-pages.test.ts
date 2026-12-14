@@ -24,7 +24,7 @@ function named(id: string, name: string, overrides: Partial<MarketPlugin> = {}):
   return testMarketPlugin({ id, name, description: `${name}的简介`, latest: LATEST, ...overrides });
 }
 
-const SERVICE = named('openatelier.demo-service', '演示服务', {
+const SERVICE = named('openatelier.test-echo', '回声服务', {
   kind: 'system',
   categories: ['tools'],
 });
@@ -34,7 +34,7 @@ const MISSING_SYSTEM = testAvailablePlugin({
   kind: 'system',
   latest: LATEST,
 });
-const CARD = named('openatelier.demo-card', '演示卡', { hasUpdate: true });
+const CARD = named('openatelier.test-echo-card', '回声卡', { hasUpdate: true });
 const NOTES = named('openatelier.notes', '便签', {
   isEnabled: false,
   state: 'disabled',
@@ -92,7 +92,7 @@ describe('已安装（需求 0257，设置定稿第 4.4.3 节）', () => {
     const page = installedPageOf(LIST, DEFAULT_INSTALLED_FILTERS, OPTIONS);
     expect(idsOf(page.groups[1]?.cards ?? [])).toEqual([CARD.id, NOTES.id, BROKEN.id]);
     const byName = installedPageOf(LIST, { ...DEFAULT_INSTALLED_FILTERS, sort: 'name' }, OPTIONS);
-    expect(idsOf(byName.groups[1]?.cards ?? [])).toEqual([NOTES.id, BROKEN.id, CARD.id]);
+    expect(idsOf(byName.groups[1]?.cards ?? [])).toEqual([NOTES.id, CARD.id, BROKEN.id]);
   });
 
   test('「要处理」：有问题的在前、有新版本的在后；搜了、筛了不出', () => {
@@ -101,7 +101,7 @@ describe('已安装（需求 0257，设置定稿第 4.4.3 节）', () => {
     expect(page.attentionCount).toBe(2);
     const searched = installedPageOf(
       LIST,
-      { ...DEFAULT_INSTALLED_FILTERS, query: '演示' },
+      { ...DEFAULT_INSTALLED_FILTERS, query: '回声' },
       OPTIONS,
     );
     expect(searched.attention).toEqual([]);
@@ -111,13 +111,13 @@ describe('已安装（需求 0257，设置定稿第 4.4.3 节）', () => {
     const cases = [
       [{ query: '便签' }, [NOTES.id]],
       [{ query: 'MIRA' }, [GREETER.id]],
-      [{ query: 'demo-card' }, [CARD.id]],
+      [{ query: 'test-echo-card' }, [CARD.id]],
       [{ category: 'tools' }, [SERVICE.id]],
       [{ kind: 'personal' }, [GREETER.id]],
       [{ status: 'disabled' }, [NOTES.id]],
       [{ status: 'updates' }, [CARD.id]],
       [{ status: 'problems' }, [BROKEN.id]],
-      [{ kind: 'official', status: 'enabled', query: '演示' }, [CARD.id]],
+      [{ kind: 'official', status: 'enabled', query: '回声' }, [CARD.id]],
     ] as const;
     for (const [filters, expected] of cases) {
       const page = installedPageOf(LIST, { ...DEFAULT_INSTALLED_FILTERS, ...filters }, OPTIONS);
@@ -272,7 +272,7 @@ test('列表卡：顶上「全部更新（n）」数能更新的、0 个不出�
 
 describe('状态小段的个数、「要处理」那一句（需求 0271）', () => {
   test('已停用、有新版本、有问题按装着的数，不看筛选；「看全部」有有问题的筛有问题', () => {
-    const page = installedPageOf(LIST, { ...DEFAULT_INSTALLED_FILTERS, query: '演示' }, OPTIONS);
+    const page = installedPageOf(LIST, { ...DEFAULT_INSTALLED_FILTERS, query: '回声' }, OPTIONS);
     expect(page.statusCounts).toEqual({ disabled: 1, updates: 1, problems: 1 });
     const unfiltered = installedPageOf(LIST, DEFAULT_INSTALLED_FILTERS, OPTIONS);
     expect(unfiltered.attentionFilter).toBe('problems');

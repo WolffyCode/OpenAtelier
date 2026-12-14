@@ -39,7 +39,7 @@ export async function placePluginPackage(
   packageFile: string,
   options: {
     readonly isProven?: boolean;
-    /** 记成从哪来：不给是插件市场（签了名的 demo）；没签名的个人插件夹具记成本地导入。 */
+    /** 记成从哪来：不给是插件市场（签了名的系统、官方插件夹具）；没签名的个人插件夹具记成本地导入。 */
     readonly origin?: Extract<StoreEvent, { type: 'placed' }>['origin'];
   } = {},
 ): Promise<{ readonly id: string; readonly version: string }> {

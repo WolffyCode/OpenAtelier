@@ -6,9 +6,9 @@ import type { WorkspacePackage } from './workspace.ts';
 const PACKAGES: readonly WorkspacePackage[] = [
   { dir: 'packages/sdk', dependencies: [] },
   { dir: 'packages/ui', dependencies: ['packages/sdk'] },
-  { dir: 'plugins/demo-card', dependencies: ['packages/sdk', 'packages/ui'] },
-  { dir: 'plugins/demo-service', dependencies: ['packages/sdk'] },
-  { dir: 'apps/web', dependencies: ['plugins/demo-card', 'packages/ui'] },
+  { dir: 'plugins/test-echo-card', dependencies: ['packages/sdk', 'packages/ui'] },
+  { dir: 'plugins/test-echo', dependencies: ['packages/sdk'] },
+  { dir: 'apps/web', dependencies: ['plugins/test-echo-card', 'packages/ui'] },
   { dir: 'apps/host', dependencies: ['packages/sdk'] },
   { dir: 'apps/desktop', dependencies: ['apps/host', 'apps/web'] },
 ];
@@ -28,7 +28,7 @@ describe('改到大家都依赖的东西：跑全量，写明是哪个文件', (
     'vitest.config.ts',
     'somewhere-new/x.ts',
   ])('%s', (path) => {
-    const selection = selectTests(changed('plugins/demo-card/src/a.ts', path), PACKAGES);
+    const selection = selectTests(changed('plugins/test-echo-card/src/a.ts', path), PACKAGES);
     expect(selection.isFull).toBe(true);
     expect(selection.isFull && selection.reason).toContain(path);
   });
@@ -36,21 +36,21 @@ describe('改到大家都依赖的东西：跑全量，写明是哪个文件', (
 
 describe('只改了插件：挑这个插件和依赖它的包', () => {
   test('单测跑插件和依赖它的应用（照依赖图一路往上）；端到端跑全量；lint 查同样的包', () => {
-    const selection = selectTests(changed('plugins/demo-card/src/client/index.ts'), PACKAGES);
+    const selection = selectTests(changed('plugins/test-echo-card/src/client/index.ts'), PACKAGES);
     expect(selection).toEqual({
       isFull: false,
-      unitDirs: ['apps/desktop', 'apps/web', 'plugins/demo-card'],
+      unitDirs: ['apps/desktop', 'apps/web', 'plugins/test-echo-card'],
       e2eTargets: 'all',
-      lintTargets: ['apps/desktop', 'apps/web', 'plugins/demo-card'],
-      formatFiles: ['plugins/demo-card/src/client/index.ts'],
+      lintTargets: ['apps/desktop', 'apps/web', 'plugins/test-echo-card'],
+      formatFiles: ['plugins/test-echo-card/src/client/index.ts'],
     });
   });
 
   test('没人依赖的插件：单测只跑它自己', () => {
-    const selection = selectTests(changed('plugins/demo-service/src/host/index.ts'), PACKAGES);
+    const selection = selectTests(changed('plugins/test-echo/src/host/index.ts'), PACKAGES);
     expect(selection).toMatchObject({
       isFull: false,
-      unitDirs: ['plugins/demo-service'],
+      unitDirs: ['plugins/test-echo'],
       e2eTargets: 'all',
     });
   });
@@ -58,15 +58,15 @@ describe('只改了插件：挑这个插件和依赖它的包', () => {
   test('删掉的文件：照样算改到这个插件，但格式和 lint 不查它', () => {
     const selection = selectTests(
       [
-        { path: 'plugins/demo-service/src/old.ts', isDeleted: true },
-        { path: 'plugins/demo-service/src/new.ts', isDeleted: false },
+        { path: 'plugins/test-echo/src/old.ts', isDeleted: true },
+        { path: 'plugins/test-echo/src/new.ts', isDeleted: false },
       ],
       PACKAGES,
     );
     expect(selection).toMatchObject({
       isFull: false,
-      unitDirs: ['plugins/demo-service'],
-      formatFiles: ['plugins/demo-service/src/new.ts'],
+      unitDirs: ['plugins/test-echo'],
+      formatFiles: ['plugins/test-echo/src/new.ts'],
     });
   });
 });
@@ -75,7 +75,7 @@ describe('只改了文档或测试', () => {
   test('文档：不跑单测和端到端，lint 不查，格式照查', () => {
     const files = [
       'docs/specs/0098-affected-tests.md',
-      'plugins/demo-card/README.md',
+      'plugins/test-echo-card/README.md',
       '.agents/skills/x/SKILL.md',
       'CLAUDE.md',
       'LICENSE',

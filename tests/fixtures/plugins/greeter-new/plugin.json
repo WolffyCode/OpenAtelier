@@ -21,12 +21,12 @@
   ],
   "requires": {
     "extensionPoints": {
-      "openatelier.demo-service/greeters": "1.0"
+      "openatelier.test-echo/greeters": "1.0"
     }
   },
   "contributes": {
     "extensions": {
-      "openatelier.demo-service/greeters": [
+      "openatelier.test-echo/greeters": [
         {
           "id": "whisper",
           "title": {

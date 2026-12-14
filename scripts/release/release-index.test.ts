@@ -95,18 +95,15 @@ describe('按已发布的 release 重算总清单', () => {
     const index = compose(
       [appEntryFixture('0.1.0-beta')],
       [
-        withdrawal('plugin-openatelier.demo-service-v0.2.0-beta'),
-        withdrawal('plugin-openatelier.demo-service-v0.1.0-beta'),
+        withdrawal('plugin-openatelier.test-echo-v0.2.0-beta'),
+        withdrawal('plugin-openatelier.test-echo-v0.1.0-beta'),
         withdrawal('plugin-alice.x-v2-v1.0.0-beta'),
       ],
     );
     expect(index.withdrawn).toEqual({
       app: [],
       plugins: {
-        'openatelier.demo-service': [
-          withdrawalRecord('0.1.0-beta'),
-          withdrawalRecord('0.2.0-beta'),
-        ],
+        'openatelier.test-echo': [withdrawalRecord('0.1.0-beta'), withdrawalRecord('0.2.0-beta')],
         'alice.x-v2': [withdrawalRecord('1.0.0-beta')],
       },
     });

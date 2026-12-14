@@ -95,7 +95,7 @@ describe('在线装的下载和五关校验（需求 0244，验收 20 的包那�
   }
 
   test('五关都过：解开的目录交出去，带产物清单和按签名算出的种类', async () => {
-    const id = 'openatelier.demo-card';
+    const id = 'openatelier.test-echo-card';
     const entry = await publishPackage({ id, signedBy: OUR_KEY });
     const fetched = await fetchOf(id, entry);
     if (!fetched.ok) {
@@ -111,18 +111,18 @@ describe('在线装的下载和五关校验（需求 0244，验收 20 的包那�
   test.each([
     {
       name: '包被改过（跟条目的 sha256 对不上）',
-      options: { id: 'openatelier.demo-card', signedBy: OUR_KEY },
+      options: { id: 'openatelier.test-echo-card', signedBy: OUR_KEY },
       listedSha256: 'f'.repeat(64),
       code: 'package-mismatch',
     },
     {
       name: '签名不是我们的',
-      options: { id: 'openatelier.demo-card', signedBy: OTHER_KEY },
+      options: { id: 'openatelier.test-echo-card', signedBy: OTHER_KEY },
       code: 'bad-signature',
     },
     {
       name: 'openatelier. 开头却没签名（冒用官方 id）',
-      options: { id: 'openatelier.demo-card' },
+      options: { id: 'openatelier.test-echo-card' },
       code: 'impostor',
     },
     {

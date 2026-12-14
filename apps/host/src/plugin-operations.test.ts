@@ -13,10 +13,10 @@ import {
 } from '@openatelier/protocol';
 import {
   combineOverlays,
-  DEMO_CARD_V2,
-  DEMO_CARD_V3,
-  DEMO_SERVICE_V2,
-  DEMO_SERVICE_V3,
+  ECHO_CARD_V2,
+  ECHO_CARD_V3,
+  ECHO_SERVICE_V2,
+  ECHO_SERVICE_V3,
   PLUGIN_SOURCES,
   type PluginOverlay,
   type ProtocolClient,
@@ -44,10 +44,10 @@ import { trashedNamesOf, trashedPathOf } from './testing/test-trash.ts';
 
 // 包要构建、跑一遍记录子进程，再起真实进程
 const TEST_TIMEOUT_MS = 180_000;
-const ECHO_METHOD = 'openatelier.demo-service/echo.echo';
+const ECHO_METHOD = 'openatelier.test-echo/echo.echo';
 const VERSION = '0.1.0-beta';
-const SERVICE = 'openatelier.demo-service';
-const CARD = 'openatelier.demo-card';
+const SERVICE = 'openatelier.test-echo';
+const CARD = 'openatelier.test-echo-card';
 const V1 = '0.1.0-beta';
 const V2 = '0.2.0-beta';
 const V3 = '0.3.0-beta';
@@ -57,21 +57,21 @@ const REGISTRY_TOPIC = wireName(pluginsContract, 'registry');
 const TRY_INSTALL = '试装';
 const PROBE_ANCHOR = '        const id = greeter ?? PLAIN_GREETER;';
 const SLOW_IMPORT_ANCHOR = "import { createTicks } from './ticker.ts';";
-/** 慢起的演示服务等到数据目录里有这个文件才往下起：测试问完 host.sock 再放它，不靠时间。 */
+/** 慢起的回声服务等到数据目录里有这个文件才往下起：测试问完 host.sock 再放它，不靠时间。 */
 const SLOW_START_RELEASE_FILE = 'slow-start-release';
 const APP_UPDATING_NOTICE = 'app-updating';
 /** 下载发到这里就卡住或断开，测取消和接着下。 */
 const CUT_BYTES = 1000;
 
 /**
- * 演示服务 v2 的一个测试版：后台部分的模块顶层等到数据目录里出现 {@link SLOW_START_RELEASE_FILE} 才往下走（`apply` 只能
+ * 回声服务 v2 的一个测试版：后台部分的模块顶层等到数据目录里出现 {@link SLOW_START_RELEASE_FILE} 才往下走（`apply` 只能
  * 同步，等只能放在 import 里）。系统插件换上要等它起好，换上这一步就一直占着，测试问完 host.sock 再放行（需求 0258：软件换包前
  * 关插件队列回 busy）。打包时记录登记的子进程不带数据目录（只继承几个变量），不等。
  */
-const SLOW_START: PluginOverlay = combineOverlays(DEMO_SERVICE_V2, {
+const SLOW_START: PluginOverlay = combineOverlays(ECHO_SERVICE_V2, {
   'src/host/index.ts': (original) => {
     if (!original.includes(SLOW_IMPORT_ANCHOR)) {
-      throw new Error(`演示服务改了，覆盖的锚点找不到：${SLOW_IMPORT_ANCHOR}`);
+      throw new Error(`回声服务改了，覆盖的锚点找不到：${SLOW_IMPORT_ANCHOR}`);
     }
     return original.replace(SLOW_IMPORT_ANCHOR, () =>
       [
@@ -95,7 +95,7 @@ const SLOW_START: PluginOverlay = combineOverlays(DEMO_SERVICE_V2, {
 });
 
 /**
- * 演示服务的一个测试版：后台部分在 `requires` 里写上内核的插件服务，`echo` 收到「试装」时经自己的门面调 `install`、再调
+ * 回声服务的一个测试版：后台部分在 `requires` 里写上内核的插件服务，`echo` 收到「试装」时经自己的门面调 `install`、再调
  * `reinstall`（需求 0260），把两个结果（成了，或者错误码）用空格连起来当回声还回来。
  */
 const INSTALL_PROBE: PluginOverlay = {
@@ -106,7 +106,7 @@ const INSTALL_PROBE: PluginOverlay = {
   },
   'src/host/index.ts': (original) => {
     if (!original.includes(PROBE_ANCHOR)) {
-      throw new Error(`演示服务改了，覆盖的锚点找不到：${PROBE_ANCHOR}`);
+      throw new Error(`回声服务改了，覆盖的锚点找不到：${PROBE_ANCHOR}`);
     }
     return original.replace(
       PROBE_ANCHOR,
@@ -118,7 +118,7 @@ const INSTALL_PROBE: PluginOverlay = {
               (error: unknown) => String((error as { code?: unknown }).code),
             );
           const installed = await outcomeOf(plugins.call('install', { ids: [] }));
-          const reinstalled = await outcomeOf(plugins.call('reinstall', { id: 'openatelier.demo-service' }));
+          const reinstalled = await outcomeOf(plugins.call('reinstall', { id: 'openatelier.test-echo' }));
           return { text: \`\${installed} \${reinstalled}\`, by: 'probe', version: ctx.self.version, startedAt };
         }
 ${PROBE_ANCHOR}`,
@@ -131,7 +131,7 @@ test(
   async () => {
     const { home, packages } = await scratchPluginHome();
     const probe = await packPlugin(packages, {
-      source: PLUGIN_SOURCES.demoService,
+      source: PLUGIN_SOURCES.echoService,
       version: VERSION,
       overlay: INSTALL_PROBE,
       isSigned: true,
@@ -149,7 +149,7 @@ test(
   TEST_TIMEOUT_MS,
 );
 
-interface DemoPackages {
+interface EchoPackages {
   readonly service: {
     readonly v1: string;
     readonly v2: string;
@@ -166,18 +166,18 @@ interface DemoPackages {
   readonly personal: string;
 }
 
-/** 演示卡 v2 往「回声的说法」里插的 loud 写了 `takes`，指的插件不在：装的时候要拒（A7）。 */
-const BAD_TAKES: PluginOverlay = combineOverlays(DEMO_CARD_V2, {
+/** 回声卡 v2 往「回声的说法」里插的 loud 写了 `takes`，指的插件不在：装的时候要拒（A7）。 */
+const BAD_TAKES: PluginOverlay = combineOverlays(ECHO_CARD_V2, {
   'plugin.json': (original) => {
     const anchor = '"id": "loud"';
     if (!original.includes(anchor)) {
-      throw new Error(`演示卡 v2 改了，覆盖的锚点找不到：${anchor}`);
+      throw new Error(`回声卡 v2 改了，覆盖的锚点找不到：${anchor}`);
     }
     return original.replace(anchor, () => `${anchor}, "takes": "openatelier.nobody"`);
   },
 });
 
-let demos: DemoPackages;
+let echoPackages: EchoPackages;
 let packagesDirectory: string;
 
 beforeAll(async () => {
@@ -186,19 +186,19 @@ beforeAll(async () => {
     name: string,
     build: { readonly source: string; readonly version: string; readonly overlay?: PluginOverlay },
   ) => packPlugin(join(packagesDirectory, name), { ...build, isSigned: true });
-  const service = PLUGIN_SOURCES.demoService;
-  const card = PLUGIN_SOURCES.demoCard;
-  demos = {
+  const service = PLUGIN_SOURCES.echoService;
+  const card = PLUGIN_SOURCES.echoCard;
+  echoPackages = {
     service: {
       v1: await pack('service-1', { source: service, version: V1 }),
-      v2: await pack('service-2', { source: service, version: V2, overlay: DEMO_SERVICE_V2 }),
-      v3: await pack('service-3', { source: service, version: V3, overlay: DEMO_SERVICE_V3 }),
+      v2: await pack('service-2', { source: service, version: V2, overlay: ECHO_SERVICE_V2 }),
+      v3: await pack('service-3', { source: service, version: V3, overlay: ECHO_SERVICE_V3 }),
       slowV2: await pack('service-slow', { source: service, version: V2, overlay: SLOW_START }),
     },
     card: {
       v1: await pack('card-1', { source: card, version: V1 }),
-      v2: await pack('card-2', { source: card, version: V2, overlay: DEMO_CARD_V2 }),
-      v3: await pack('card-3', { source: card, version: V3, overlay: DEMO_CARD_V3 }),
+      v2: await pack('card-2', { source: card, version: V2, overlay: ECHO_CARD_V2 }),
+      v3: await pack('card-3', { source: card, version: V3, overlay: ECHO_CARD_V3 }),
       badTakes: await pack('card-bad', {
         source: card,
         version: BAD_TAKES_VERSION,
@@ -217,7 +217,7 @@ afterAll(async () => {
   await rm(packagesDirectory, { recursive: true, force: true });
 });
 
-// 演示卡存的状态：更新、退回都不动它（只有格式变了才回到默认，两个 demo 的格式没变）
+// 回声卡存的状态：更新、退回都不动它（只有格式变了才回到默认，两个回声夹具的格式没变）
 async function keptStateOf(home: string): Promise<string> {
   const file = join(home, 'state', CARD, 'kept.json');
   await mkdir(dirname(file), { recursive: true });
@@ -227,12 +227,12 @@ async function keptStateOf(home: string): Promise<string> {
 
 describe('从市场装（真实 host 进程，假 GitHub）', () => {
   test(
-    'A1（验收 4）：装演示卡 v1，卡上写要一起装演示服务；确认后不重启：演示服务在跑，演示卡已登记、代码没跑',
+    'A1（验收 4）：装回声卡 v1，卡上写要一起装回声服务；确认后不重启：回声服务在跑，回声卡已登记、代码没跑',
     async () => {
       const market = await startPluginMarket();
       await market.publish([
-        { id: SERVICE, file: demos.service.v1 },
-        { id: CARD, file: demos.card.v1 },
+        { id: SERVICE, file: echoPackages.service.v1 },
+        { id: CARD, file: echoPackages.card.v1 },
       ]);
       const { home } = await scratchPluginHome();
       const host = await startPluginStoreHost(home, market);
@@ -248,7 +248,7 @@ describe('从市场装（真实 host 进程，假 GitHub）', () => {
         [SERVICE, 'required', 'install'],
       ]);
       expect(card.problems).toEqual([]);
-      // 演示卡 v1 带 shared.js：也会在这台电脑上跑代码（设计第 5.6 节）
+      // 回声卡 v1 带 shared.js：也会在这台电脑上跑代码（设计第 5.6 节）
       expect(card.items[0]?.trust).toEqual(['page-code', 'host-code']);
       await callPlugins(client, 'confirm', { cardId: card.id, unchecked: [] });
       await watch.until(() => settled(watch, CARD, V1));
@@ -319,15 +319,15 @@ async function checkAgain(context: MarketHost, version: string): Promise<void> {
 // 两个 v1 从市场装上了，市场上又发了两个 v2、检查过了（更新、退回、「情况变了」都从这里开始）
 async function v1InstalledWithV2Published(): Promise<MarketHost> {
   const context = await marketHost([
-    { id: SERVICE, file: demos.service.v1 },
-    { id: CARD, file: demos.card.v1 },
+    { id: SERVICE, file: echoPackages.service.v1 },
+    { id: CARD, file: echoPackages.card.v1 },
   ]);
   const { client, watch, market } = context;
   await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
   await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
   await market.publish([
-    { id: SERVICE, file: demos.service.v2 },
-    { id: CARD, file: demos.card.v2 },
+    { id: SERVICE, file: echoPackages.service.v2 },
+    { id: CARD, file: echoPackages.card.v2 },
   ]);
   await checkAgain(context, V2);
   return context;
@@ -345,7 +345,7 @@ async function generationOf(client: ProtocolClient, id: string): Promise<number>
 
 describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub）', () => {
   test(
-    'A2、A3（验收 9、11、13）：发了 v2，检查发现新版本；更新演示卡：再确认多出来的能力、有插口子那一行、要一起更新演示服务；loud 叫醒演示卡的后台部分',
+    'A2、A3（验收 9、11、13）：发了 v2，检查发现新版本；更新回声卡：再确认多出来的能力、有插口子那一行、要一起更新回声服务；loud 叫醒回声卡的后台部分',
     async () => {
       const context = await v1InstalledWithV2Published();
       const { client, watch } = context;
@@ -382,11 +382,11 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
   );
 
   test(
-    'A2（验收 12）：另一个空数据目录只装演示卡 v2，卡上写要一起装演示服务 v2',
+    'A2（验收 12）：另一个空数据目录只装回声卡 v2，卡上写要一起装回声服务 v2',
     async () => {
       const context = await marketHost([
-        { id: SERVICE, file: demos.service.v2 },
-        { id: CARD, file: demos.card.v2 },
+        { id: SERVICE, file: echoPackages.service.v2 },
+        { id: CARD, file: echoPackages.card.v2 },
       ]);
       const { client, watch } = context;
       await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
@@ -401,11 +401,11 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
   );
 
   test(
-    'A4（验收 15）：演示服务 v3 起不来自动换回 v2、提示、不再推 v3；演示卡 v3 起不来停用、不自动退，重新加载、回到上一个版本能用；撤回后提示',
+    'A4（验收 15）：回声服务 v3 起不来自动换回 v2、提示、不再推 v3；回声卡 v3 起不来停用、不自动退，重新加载、回到上一个版本能用；撤回后提示',
     async () => {
       const context = await marketHost([
-        { id: SERVICE, file: demos.service.v2 },
-        { id: CARD, file: demos.card.v2 },
+        { id: SERVICE, file: echoPackages.service.v2 },
+        { id: CARD, file: echoPackages.card.v2 },
       ]);
       const { client, watch, market, home } = context;
       await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
@@ -413,12 +413,12 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
       // 两个 v3 是同一个提交改的（流水线按 git 记录写进 changes）
       const changes = [{ version: V3, title: 'fix: 两个一起改', commit: 'c0ffee12' }];
       await market.publish([
-        { id: SERVICE, file: demos.service.v3, entry: (entry) => ({ ...entry, changes }) },
-        { id: CARD, file: demos.card.v3, entry: (entry) => ({ ...entry, changes }) },
+        { id: SERVICE, file: echoPackages.service.v3, entry: (entry) => ({ ...entry, changes }) },
+        { id: CARD, file: echoPackages.card.v3, entry: (entry) => ({ ...entry, changes }) },
       ]);
       await checkAgain(context, V3);
 
-      // 演示卡 v3 作为「一起改过的」列在卡上，勾掉
+      // 回声卡 v3 作为「一起改过的」列在卡上，勾掉
       const serviceCard = await confirmed(
         context,
         callPlugins(client, 'update', { ids: [SERVICE] }),
@@ -493,12 +493,12 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
   );
 
   test(
-    '验收 32：两个 demo 全撤回、重启以后：演示服务从总清单撤下被移除（版本目录删掉、数据进废纸篓、提示已移除），演示卡留着、标已撤回',
+    '验收 32：两个回声夹具全撤回、重启以后：回声服务从总清单撤下被移除（版本目录删掉、数据进废纸篓、提示已移除），回声卡留着、标已撤回',
     async () => {
       const market = await startPluginMarket();
       await market.publish([
-        { id: SERVICE, file: demos.service.v1 },
-        { id: CARD, file: demos.card.v1 },
+        { id: SERVICE, file: echoPackages.service.v1 },
+        { id: CARD, file: echoPackages.card.v1 },
       ]);
       const { home } = await scratchPluginHome();
       const first = await startPluginStoreHost(home, market);
@@ -546,7 +546,7 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
   );
 
   test(
-    'A5（验收 16）：两个都回到 v1；先退演示服务时卡上写演示卡会用不了',
+    'A5（验收 16）：两个都回到 v1；先退回声服务时卡上写回声卡会用不了',
     async () => {
       const context = await v1InstalledWithV2Published();
       const { client, watch } = context;
@@ -579,11 +579,11 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
   );
 
   test(
-    'A6（验收 35）、A11：卸载演示卡先出卡；不勾时配置和状态还在、两个版本目录和密钥进废纸篓；能重新装；勾了配置和状态也进；系统插件不能卸、不能停',
+    'A6（验收 35）、A11：卸载回声卡先出卡；不勾时配置和状态还在、两个版本目录和密钥进废纸篓；能重新装；勾了配置和状态也进；系统插件不能卸、不能停',
     async () => {
       const context = await marketHost([
-        { id: SERVICE, file: demos.service.v1 },
-        { id: CARD, file: demos.card.v1 },
+        { id: SERVICE, file: echoPackages.service.v1 },
+        { id: CARD, file: echoPackages.card.v1 },
       ]);
       const { client, watch, home } = context;
       await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
@@ -637,7 +637,7 @@ describe('更新、坏版本、退回、卸载（真实 host 进程，假 GitHub
     'A6（验收 35）：卸载过的个人插件留一条「以前装过」，「不再显示」就没了',
     async () => {
       const { home } = await scratchPluginHome();
-      await placePluginPackage(home, demos.personal, { origin: 'local' });
+      await placePluginPackage(home, echoPackages.personal, { origin: 'local' });
       const host = await startPluginStoreHost(home);
       const { client } = await openClient(host);
       const watch = await watchPlugins(client);
@@ -661,8 +661,8 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
     'A7：takes 写的插件不在：卡上有 problems、确认被拒、插件仓什么都没变',
     async () => {
       const context = await marketHost([
-        { id: SERVICE, file: demos.service.v2 },
-        { id: CARD, file: demos.card.badTakes },
+        { id: SERVICE, file: echoPackages.service.v2 },
+        { id: CARD, file: echoPackages.card.badTakes },
       ]);
       const { client, watch, home } = context;
       await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
@@ -673,7 +673,7 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
           problem: {
             code: 'extension-rejected',
             params: {
-              point: 'openatelier.demo-service/greeters',
+              point: 'openatelier.test-echo/greeters',
               entry: 'loud',
               reason: 'bad-takes',
             },
@@ -699,7 +699,7 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
       const context = await marketHost([
         {
           id: SERVICE,
-          file: demos.service.v1,
+          file: echoPackages.service.v1,
           entry: (entry) => ({ ...entry, minApp: '9.0.0-beta' }),
         },
       ]);
@@ -716,7 +716,7 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
   test(
     'A10：等确认时取消：卡撤掉、操作结束、下的包删掉、插件仓什么都没变；同一个插件有操作时再点回 CONFLICT',
     async () => {
-      const context = await marketHost([{ id: SERVICE, file: demos.service.v1 }]);
+      const context = await marketHost([{ id: SERVICE, file: echoPackages.service.v1 }]);
       const { client, watch, home } = context;
       await watch.until(() => watch.plugin(SERVICE)?.latest?.isInstallable);
       const card = await cardFor(watch, callPlugins(client, 'install', { ids: [SERVICE] }));
@@ -742,12 +742,12 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
     async () => {
       const market = await startPluginMarket();
       await market.publish([
-        { id: SERVICE, file: demos.service.v1 },
-        { id: CARD, file: demos.card.v1 },
+        { id: SERVICE, file: echoPackages.service.v1 },
+        { id: CARD, file: echoPackages.card.v1 },
       ]);
       const { home } = await scratchPluginHome();
-      // 演示服务先放好：装演示卡只下它这一个包，卡住、断开的就是它
-      await placePluginPackage(home, demos.service.v1, { isProven: true });
+      // 回声服务先放好：装回声卡只下它这一个包，卡住、断开的就是它
+      await placePluginPackage(home, echoPackages.service.v1, { isProven: true });
       const host = await startPluginStoreHost(home, market);
       const { client } = await openClient(host);
       const watch = await watchPlugins(client);
@@ -797,7 +797,7 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
   test(
     '失败路径：包下不下来（release 没了）：不出卡、操作结束、出一条「没做完」带原因，什么都没装',
     async () => {
-      const context = await marketHost([{ id: SERVICE, file: demos.service.v1 }]);
+      const context = await marketHost([{ id: SERVICE, file: echoPackages.service.v1 }]);
       const { client, watch, market } = context;
       await watch.until(() => watch.plugin(SERVICE)?.latest?.isInstallable);
       market.dropPackage(SERVICE);
@@ -818,14 +818,14 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
   );
 
   test(
-    'A9：一起装时演示服务装上了、演示卡没装上（同版本号不同内容）：演示服务留着在跑，出「没装全」',
+    'A9：一起装时回声服务装上了、回声卡没装上（同版本号不同内容）：回声服务留着在跑，出「没装全」',
     async () => {
       const context = await marketHost([
-        { id: SERVICE, file: demos.service.v1 },
-        { id: CARD, file: demos.card.v1 },
+        { id: SERVICE, file: echoPackages.service.v1 },
+        { id: CARD, file: echoPackages.card.v1 },
       ]);
       const { client, watch, home } = context;
-      // 插件仓里先摆一个同版本号、内容不同的演示卡目录
+      // 插件仓里先摆一个同版本号、内容不同的回声卡目录
       const occupied = join(dirname(installedFileOf(home)), 'store', CARD, V1);
       await mkdir(occupied, { recursive: true });
       await writeFile(join(occupied, 'plugin.json'), JSON.stringify({ fingerprint: '别的' }));
@@ -849,7 +849,7 @@ describe('拒装、取消、没装全（真实 host 进程，假 GitHub）', () 
   );
 });
 
-// 演示卡现在是「已登记」；页面报这一代前端起好了以后，列表推来的那一份里它在用（需求 0298）
+// 回声卡现在是「已登记」；页面报这一代前端起好了以后，列表推来的那一份里它在用（需求 0298）
 async function expectActiveOncePageStarted({ client, watch }: MarketHost): Promise<void> {
   await watch.until(() => (watch.plugin(CARD)?.activation === 'registered' ? true : undefined));
   await callPlugins(client, 'reportPageStart', {
@@ -865,8 +865,8 @@ test(
   '只有前端的插件：列表开着时页面报这一代起好了，列表推来的那一份里它从「已登记」变成在用；换一代以后要重新报（需求 0298）',
   async () => {
     const context = await marketHost([
-      { id: SERVICE, file: demos.service.v1 },
-      { id: CARD, file: demos.card.v1 },
+      { id: SERVICE, file: echoPackages.service.v1 },
+      { id: CARD, file: echoPackages.card.v1 },
     ]);
     const { client, watch } = context;
     await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
@@ -923,7 +923,7 @@ async function registeredIds(client: ProtocolClient): Promise<string[]> {
 
 describe('卡挂着、排着队的时候情况变了（一审 M1、M3）', () => {
   test(
-    '卡出来以后提供方被退回了：确认回 CONFLICT「情况变了」、卡撤掉，演示卡没换',
+    '卡出来以后提供方被退回了：确认回 CONFLICT「情况变了」、卡撤掉，回声卡没换',
     async () => {
       const context = await v1InstalledWithV2Published();
       const { client, watch } = context;
@@ -948,20 +948,20 @@ describe('卡挂着、排着队的时候情况变了（一审 M1、M3）', () =>
   test(
     '勾掉被依赖的那个一起改过的：确认回 INVALID_INPUT、卡留着；不勾照常换上',
     async () => {
-      // 演示卡 v2 要回声 1.1；条目里故意不写要演示服务（流水线会写），演示服务 v2 只作为「一起改过的」列在卡上
+      // 回声卡 v2 要回声 1.1；条目里故意不写要回声服务（流水线会写），回声服务 v2 只作为「一起改过的」列在卡上
       const changes = [{ version: V2, title: 'feat: 两个一起改', commit: 'beef1234' }];
       const context = await marketHost([
-        { id: SERVICE, file: demos.service.v1 },
-        { id: CARD, file: demos.card.v1 },
+        { id: SERVICE, file: echoPackages.service.v1 },
+        { id: CARD, file: echoPackages.card.v1 },
       ]);
       const { client, watch, market } = context;
       await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
       await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
       await market.publish([
-        { id: SERVICE, file: demos.service.v2, entry: (entry) => ({ ...entry, changes }) },
+        { id: SERVICE, file: echoPackages.service.v2, entry: (entry) => ({ ...entry, changes }) },
         {
           id: CARD,
-          file: demos.card.v2,
+          file: echoPackages.card.v2,
           entry: (entry) => ({ ...entry, changes, requires: { ...entry.requires, plugins: {} } }),
         },
       ]);
@@ -1043,8 +1043,8 @@ describe('软件换包前关插件队列（需求 0258，经 host.sock）', () =
     '失败路径：有插件正在换时关队列回 busy、不等；换完了再关就关得上',
     async () => {
       const context = await marketHost([
-        { id: SERVICE, file: demos.service.v1 },
-        { id: CARD, file: demos.card.v1 },
+        { id: SERVICE, file: echoPackages.service.v1 },
+        { id: CARD, file: echoPackages.card.v1 },
       ]);
       const { client, watch, market, home } = context;
       const release = join(home, SLOW_START_RELEASE_FILE);
@@ -1052,7 +1052,7 @@ describe('软件换包前关插件队列（需求 0258，经 host.sock）', () =
       onTestFinished(() => writeFile(release, ''));
       await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
       await confirmed(context, callPlugins(client, 'install', { ids: [CARD] }));
-      await market.publish([{ id: SERVICE, file: demos.service.slowV2 }]);
+      await market.publish([{ id: SERVICE, file: echoPackages.service.slowV2 }]);
       await callPlugins(client, 'check', {});
       await watch.until(() => (watch.plugin(SERVICE)?.latest?.version === V2 ? true : undefined));
       const card = await cardFor(watch, callPlugins(client, 'update', { ids: [SERVICE] }));
@@ -1124,11 +1124,11 @@ async function restartedAfterTamper(
 
 describe('加载前核出文件被改过（需求 0260，验收 21，真实 host 进程，假 GitHub）', () => {
   test(
-    'A1、A2、A7：演示卡的 page.js 被改过，重起 host：不登记、列表 damaged 带原因、出 damaged 提示、installed.json 不变；重新装一次：卡上写 reinstall，确认后坏的那份进废纸篓、登记回来、提示没了',
+    'A1、A2、A7：回声卡的 page.js 被改过，重起 host：不登记、列表 damaged 带原因、出 damaged 提示、installed.json 不变；重新装一次：卡上写 reinstall，确认后坏的那份进废纸篓、登记回来、提示没了',
     async () => {
       const installed = await marketHost([
-        { id: SERVICE, file: demos.service.v1 },
-        { id: CARD, file: demos.card.v1 },
+        { id: SERVICE, file: echoPackages.service.v1 },
+        { id: CARD, file: echoPackages.card.v1 },
       ]);
       await installed.watch.until(() => installed.watch.plugin(CARD)?.latest?.isInstallable);
       await confirmed(installed, callPlugins(installed.client, 'install', { ids: [CARD] }));
@@ -1158,7 +1158,7 @@ describe('加载前核出文件被改过（需求 0260，验收 21，真实 host
           expect.objectContaining({ version: V1, cause: 'files-tampered', file: 'page.js' }),
         ],
       ]);
-      // 演示卡那一项不变（演示服务重起后重新试用，trial 的时间会变）
+      // 回声卡那一项不变（回声服务重起后重新试用，trial 的时间会变）
       expect((await installedIn(context.home)).plugins[CARD]).toEqual(recorded.plugins[CARD]);
 
       const card = await confirmed(context, callPlugins(client, 'reinstall', { id: CARD }));
@@ -1179,11 +1179,11 @@ describe('加载前核出文件被改过（需求 0260，验收 21，真实 host
   );
 
   test(
-    'A5：开着的时候演示卡的 page.js 被改了，停用再启用：启用时核不过，跟启动时一样记 damaged、出提示，不登记',
+    'A5：开着的时候回声卡的 page.js 被改了，停用再启用：启用时核不过，跟启动时一样记 damaged、出提示，不登记',
     async () => {
       const context = await marketHost([
-        { id: SERVICE, file: demos.service.v1 },
-        { id: CARD, file: demos.card.v1 },
+        { id: SERVICE, file: echoPackages.service.v1 },
+        { id: CARD, file: echoPackages.card.v1 },
       ]);
       const { client, watch, home } = context;
       await watch.until(() => watch.plugin(CARD)?.latest?.isInstallable);
@@ -1210,7 +1210,7 @@ describe('加载前核出文件被改过（需求 0260，验收 21，真实 host
   );
 
   test(
-    'A4：演示服务 v2 的 host.js 被改过、留着 v1，重起 host：换回 v1 照常回声，记 fallback 不记跳过，坏的 v2 进废纸篓；总清单的 v2 照常能更新回去',
+    'A4：回声服务 v2 的 host.js 被改过、留着 v1，重起 host：换回 v1 照常回声，记 fallback 不记跳过，坏的 v2 进废纸篓；总清单的 v2 照常能更新回去',
     async () => {
       const installed = await v1InstalledWithV2Published();
       await confirmed(installed, callPlugins(installed.client, 'update', { ids: [SERVICE] }));

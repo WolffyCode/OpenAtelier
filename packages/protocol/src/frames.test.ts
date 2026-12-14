@@ -77,7 +77,7 @@ const welcome = {
 
 // welcome 里的插件是这台 host 的注册表（需求 0242）
 const plugin = {
-  id: 'openatelier.demo-service',
+  id: 'openatelier.test-echo',
   version: '0.1.0-beta',
   generation: 1,
   kind: 'system',

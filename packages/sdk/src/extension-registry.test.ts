@@ -13,7 +13,7 @@ import {
 import type { PluginContextBase } from './plugin-context.ts';
 import type { RulePlugin } from './plugin-rules.ts';
 
-const GREETERS = 'openatelier.demo-service/greeters';
+const GREETERS = 'openatelier.test-echo/greeters';
 
 function greet(text: string): string {
   return `悄悄：${text}`;
@@ -32,9 +32,9 @@ function plugin(id: PluginId, kind: RulePlugin['kind'], extensions: Entries = {}
   };
 }
 
-// 演示服务开口子，自己占着 plain
+// 回声服务开口子，自己占着 plain
 const owner: ExtensionPlugin = {
-  id: 'openatelier.demo-service',
+  id: 'openatelier.test-echo',
   kind: 'system',
   registrations: {
     extensionPoints: [
@@ -89,7 +89,7 @@ describe('登记和挑选', () => {
     registry.register(plugin('tester.mine', 'personal', { [GREETERS]: [{ id: 'mine' }] }));
     registry.register(
       plugin('openatelier.better', 'official', {
-        [GREETERS]: [{ id: 'plain', takes: 'openatelier.demo-service' }],
+        [GREETERS]: [{ id: 'plain', takes: 'openatelier.test-echo' }],
       }),
     );
     registry.register(owner);
@@ -102,13 +102,13 @@ describe('登记和挑选', () => {
     const taker = plugin('tester.taker', 'personal', { [GREETERS]: [{ id: 'plain' }] });
     registry.register(taker);
     registry.register(plugin('tester.other', 'personal'));
-    expect(idsAndOwners(registry)).toEqual(['plain@openatelier.demo-service']);
+    expect(idsAndOwners(registry)).toEqual(['plain@openatelier.test-echo']);
     expect(rejections).toEqual([
       {
         plugin: 'tester.taker',
         point: GREETERS,
         entry: 'plain',
-        rejection: { reason: 'taken', by: 'openatelier.demo-service' },
+        rejection: { reason: 'taken', by: 'openatelier.test-echo' },
       },
     ]);
 
@@ -123,7 +123,7 @@ describe('登记和挑选', () => {
     registry.register(owner);
     registry.register(
       plugin('tester.takes', 'personal', {
-        [GREETERS]: [{ id: 'plain', takes: 'openatelier.demo-service' }],
+        [GREETERS]: [{ id: 'plain', takes: 'openatelier.test-echo' }],
       }),
     );
     registry.register(plugin('tester.plain', 'personal', { [GREETERS]: [{ id: 'plain' }] }));
@@ -133,7 +133,7 @@ describe('登记和挑选', () => {
         plugin: 'tester.plain',
         point: GREETERS,
         entry: 'plain',
-        rejection: { reason: 'taken', by: 'openatelier.demo-service' },
+        rejection: { reason: 'taken', by: 'openatelier.test-echo' },
       },
     ]);
   });
@@ -144,7 +144,7 @@ describe('登记和挑选', () => {
     registry.batch(() => {
       registry.register(
         plugin('tester.takes', 'personal', {
-          [GREETERS]: [{ id: 'plain', takes: 'openatelier.demo-service' }],
+          [GREETERS]: [{ id: 'plain', takes: 'openatelier.test-echo' }],
         }),
       );
       registry.register(owner);
@@ -157,7 +157,7 @@ describe('登记和挑选', () => {
 
   test('换登记的顺序结果一样：登记着的条目、还拒着的都一样（不用 batch 一个个登记也是）', () => {
     const takes = plugin('tester.takes', 'personal', {
-      [GREETERS]: [{ id: 'plain', takes: 'openatelier.demo-service' }],
+      [GREETERS]: [{ id: 'plain', takes: 'openatelier.test-echo' }],
     });
     const plain = plugin('tester.plain', 'personal', { [GREETERS]: [{ id: 'plain' }] });
     const orders = [
@@ -184,7 +184,7 @@ describe('登记和挑选', () => {
             plugin: 'tester.plain',
             point: GREETERS,
             entry: 'plain',
-            rejection: { reason: 'taken', by: 'openatelier.demo-service' },
+            rejection: { reason: 'taken', by: 'openatelier.test-echo' },
           },
         ],
       });
@@ -200,7 +200,7 @@ describe('登记和挑选', () => {
         plugin: 'tester.plain',
         point: GREETERS,
         entry: 'plain',
-        rejection: { reason: 'taken', by: 'openatelier.demo-service' },
+        rejection: { reason: 'taken', by: 'openatelier.test-echo' },
       },
     ]);
 
@@ -214,7 +214,7 @@ describe('登记和挑选', () => {
     registry.register(owner);
     registry.register(
       plugin('openatelier.better-plain', 'official', {
-        [GREETERS]: [{ id: 'plain', takes: 'openatelier.demo-service' }],
+        [GREETERS]: [{ id: 'plain', takes: 'openatelier.test-echo' }],
       }),
     );
     registry.register(

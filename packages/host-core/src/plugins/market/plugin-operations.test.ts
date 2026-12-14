@@ -106,7 +106,7 @@ function setUp(recording: Recording = 'ok') {
   };
 }
 
-// 卸载演示卡：等卡、确认、等操作结束。给了 `whileQueued`，确认前先关上队列（软件换包前），确认后在排队时调它，再打开
+// 卸载回声卡：等卡、确认、等操作结束。给了 `whileQueued`，确认前先关上队列（软件换包前），确认后在排队时调它，再打开
 async function uninstallConfirmed(
   context: ReturnType<typeof setUp>,
   whileQueued?: () => void,

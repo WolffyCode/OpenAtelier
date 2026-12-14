@@ -9,8 +9,8 @@ import {
   type StoreEvent,
 } from './installed-record.ts';
 
-const SERVICE = 'openatelier.demo-service';
-const CARD = 'openatelier.demo-card';
+const SERVICE = 'openatelier.test-echo';
+const CARD = 'openatelier.test-echo-card';
 const PERSONAL = 'tester.greeter-new';
 const AT = '2026-12-10T08:00:00.000Z';
 const LATER = '2026-12-10T09:00:00.000Z';

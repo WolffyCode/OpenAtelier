@@ -17,8 +17,8 @@ import { RecordingTimers } from '../testing/recording-timers.ts';
 import { HostActivator, type ActivationTarget } from './host-activator.ts';
 
 const TRIAL_MS = 90_000;
-const SERVICE = 'openatelier.demo-service';
-const CARD = 'openatelier.demo-card';
+const SERVICE = 'openatelier.test-echo';
+const CARD = 'openatelier.test-echo-card';
 const NAME = { 'zh-CN': '演示', en: 'Demo' };
 const BROKEN: PluginDiagnostic = { code: 'apply-failed', params: { message: '坏了' } };
 

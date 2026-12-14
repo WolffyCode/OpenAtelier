@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path';
 import { placePluginPackage } from '@openatelier/host-core/place-package';
 import { pluginsContract, wireName } from '@openatelier/protocol';
 import {
-  DEMO_CARD_V2,
-  DEMO_SERVICE_V2,
+  ECHO_CARD_V2,
+  ECHO_SERVICE_V2,
   PLUGIN_SOURCES,
   type PluginOverlay,
   type ProtocolClient,
@@ -32,9 +32,9 @@ import { call, callOk, openClient } from './testing/protocol-session.ts';
 
 // 包要构建、跑一遍记录子进程，再起真实进程
 const TEST_TIMEOUT_MS = 180_000;
-const ECHO_METHOD = 'openatelier.demo-service/echo.echo';
-const SERVICE = 'openatelier.demo-service';
-const CARD = 'openatelier.demo-card';
+const ECHO_METHOD = 'openatelier.test-echo/echo.echo';
+const SERVICE = 'openatelier.test-echo';
+const CARD = 'openatelier.test-echo-card';
 const V1 = '0.1.0-beta';
 const V2 = '0.2.0-beta';
 const GREETERS_LINE = '往「回声的说法：把字换个说法再还回去」里插了东西';
@@ -44,7 +44,7 @@ interface Packages {
   readonly service: string;
   readonly card: string;
   readonly cardV2: string;
-  /** 演示卡不签名：`openatelier.` 开头没有我们的签名。 */
+  /** 回声卡不签名：`openatelier.` 开头没有我们的签名。 */
   readonly impostor: string;
   readonly greeterNew: string;
   readonly greeterPlain: string;
@@ -65,17 +65,17 @@ beforeAll(async () => {
   packages = {
     directory,
     service: await signed('service', {
-      source: PLUGIN_SOURCES.demoService,
+      source: PLUGIN_SOURCES.echoService,
       version: V2,
-      overlay: DEMO_SERVICE_V2,
+      overlay: ECHO_SERVICE_V2,
     }),
-    card: await signed('card-1', { source: PLUGIN_SOURCES.demoCard, version: V1 }),
+    card: await signed('card-1', { source: PLUGIN_SOURCES.echoCard, version: V1 }),
     cardV2: await signed('card-2', {
-      source: PLUGIN_SOURCES.demoCard,
+      source: PLUGIN_SOURCES.echoCard,
       version: V2,
-      overlay: DEMO_CARD_V2,
+      overlay: ECHO_CARD_V2,
     }),
-    impostor: await unsigned('impostor', PLUGIN_SOURCES.demoCard),
+    impostor: await unsigned('impostor', PLUGIN_SOURCES.echoCard),
     greeterNew: await unsigned('greeter-new', PLUGIN_SOURCES.greeterNew),
     greeterPlain: await unsigned('greeter-plain', PLUGIN_SOURCES.greeterPlain),
     greeterTakes: await unsigned('greeter-takes', PLUGIN_SOURCES.greeterTakes),
@@ -101,8 +101,8 @@ interface ImportHost {
   readonly watch: PluginWatch;
 }
 
-// 插件仓里先放好演示服务 v2（转正了）和演示卡 v1，不经市场；起 host、订列表和卡
-async function hostWithDemos(): Promise<ImportHost> {
+// 插件仓里先放好回声服务 v2（转正了）和回声卡 v1，不经市场；起 host、订列表和卡
+async function hostWithEchoPlugins(): Promise<ImportHost> {
   const { home } = await scratchPluginHome();
   await placePluginPackage(home, packages.service, { isProven: true });
   await placePluginPackage(home, packages.card);
@@ -134,7 +134,7 @@ function zhOf(text: unknown): unknown {
 
 describe('本地导入（真实 host 进程）', () => {
   test(
-    'B1、B6（验收 18、33）：市场装的演示卡 v1，从「下载/我的 插件/」导入 v2：卡上「升级」，换上以后来源是本地，内容和包都在',
+    'B1、B6（验收 18、33）：市场装的回声卡 v1，从「下载/我的 插件/」导入 v2：卡上「升级」，换上以后来源是本地，内容和包都在',
     async () => {
       const market = await startPluginMarket();
       await market.publish([
@@ -153,7 +153,7 @@ describe('本地导入（真实 host 进程）', () => {
       const kept = join(home, 'state', CARD, 'kept.json');
       await mkdir(dirname(kept), { recursive: true });
       await writeFile(kept, '{}');
-      const path = await inDownloads(home, packages.cardV2, '演示卡 v2.oaplugin');
+      const path = await inDownloads(home, packages.cardV2, '回声卡 v2.oaplugin');
 
       const card = await importConfirmed({ home, client, watch }, path, { id: CARD, version: V2 });
 
@@ -175,7 +175,7 @@ describe('本地导入（真实 host 进程）', () => {
       const installed = await installedIn(home);
       expect(installed.plugins[CARD]?.current.version).toBe(V2);
       expect(await stat(kept)).toBeDefined();
-      expect(await readdir(dirname(path))).toEqual(['演示卡 v2.oaplugin']);
+      expect(await readdir(dirname(path))).toEqual(['回声卡 v2.oaplugin']);
       client.close();
     },
     TEST_TIMEOUT_MS,
@@ -184,7 +184,7 @@ describe('本地导入（真实 host 进程）', () => {
   test(
     'B2（验收 22）：导入个人插件「悄悄说」：卡上新装、个人、两句信任说明、插口子那一行；装上以后列表里是个人 · 本地',
     async () => {
-      const context = await hostWithDemos();
+      const context = await hostWithEchoPlugins();
       const path = await inDownloads(context.home, packages.greeterNew, '悄悄说.oaplugin');
 
       const card = await importConfirmed(context, path, { id: 'tester.greeter-new', version: V1 });
@@ -209,7 +209,7 @@ describe('本地导入（真实 host 进程）', () => {
   test(
     'B3（验收 23、24）：tester.badge、tester.greeter-plain 卡上写清哪个口子、撞了谁，确认回 INVALID_INPUT，插件仓没变',
     async () => {
-      const context = await hostWithDemos();
+      const context = await hostWithEchoPlugins();
       const { client, watch, home } = context;
       const badge = await cardFor(
         watch,
@@ -249,16 +249,16 @@ describe('本地导入（真实 host 进程）', () => {
         });
         expect(confirmation.result).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
       }
-      expect(Object.keys((await installedIn(home)).plugins).toSorted()).toEqual([CARD, SERVICE]);
+      expect(Object.keys((await installedIn(home)).plugins).toSorted()).toEqual([SERVICE, CARD]);
       client.close();
     },
     TEST_TIMEOUT_MS,
   );
 
   test(
-    'B3（验收 25）：tester.greeter-takes 卡上单列一行高风险「会顶替内置的 演示服务」，确认以后装上，plain 叫醒的是它',
+    'B3（验收 25）：tester.greeter-takes 卡上单列一行高风险「会顶替内置的 回声服务」，确认以后装上，plain 叫醒的是它',
     async () => {
-      const context = await hostWithDemos();
+      const context = await hostWithEchoPlugins();
       const path = await inDownloads(context.home, packages.greeterTakes, 'takes.oaplugin');
 
       const card = await importConfirmed(context, path, {
@@ -270,7 +270,7 @@ describe('本地导入（真实 host 进程）', () => {
       expect(card.items[0]?.capabilities).toContainEqual(
         expect.objectContaining({
           risk: 'high',
-          text: expect.objectContaining({ 'zh-CN': '会顶替内置的 演示服务' }),
+          text: expect.objectContaining({ 'zh-CN': '会顶替内置的 回声服务' }),
         }),
       );
       expect(
@@ -284,9 +284,9 @@ describe('本地导入（真实 host 进程）', () => {
   test(
     'B5：openatelier. 开头没签名的包：不出卡，列表出 import-rejected（impostor），什么都没变、包还在',
     async () => {
-      const context = await hostWithDemos();
+      const context = await hostWithEchoPlugins();
       const { client, watch, home } = context;
-      const path = await inDownloads(home, packages.impostor, '假的演示卡.oaplugin');
+      const path = await inDownloads(home, packages.impostor, '假的回声卡.oaplugin');
 
       await importOf(client, path);
 
@@ -297,7 +297,7 @@ describe('本地导入（真实 host 进程）', () => {
       expect(notice.problem.params).toMatchObject({ cause: 'impostor' });
       expect(watch.cards()).toEqual([]);
       expect((await installedIn(home)).plugins[CARD]?.current.version).toBe(V1);
-      expect(await readdir(dirname(path))).toEqual(['假的演示卡.oaplugin']);
+      expect(await readdir(dirname(path))).toEqual(['假的回声卡.oaplugin']);
       client.close();
     },
     TEST_TIMEOUT_MS,

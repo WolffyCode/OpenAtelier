@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 撤回哪一版，比如 app-v0.3.1-beta、plugin-openatelier.demo-card-v0.2.0-beta
+        description: 撤回哪一版，比如 app-v0.3.1-beta、plugin-openatelier.settings-v0.2.0-beta
         type: string
         required: true
       reason:

@@ -26,7 +26,7 @@ const PAGE_SOURCE = 'export function apply() {}\n';
 const { privateKeyPem: PRIVATE_KEY_PEM, publicKey: PUBLIC_KEY } = newTestSigningKey();
 const EXPECTATION = { publicKey: PUBLIC_KEY, pluginApi: PLUGIN_API_LEVELS };
 const NO_DATA = { data: [], secrets: () => [] };
-const SYSTEM_ID = 'openatelier.demo-service';
+const SYSTEM_ID = 'openatelier.test-echo';
 
 const homes: string[] = [];
 afterEach(async () => {
@@ -149,7 +149,7 @@ describe('插件仓里的候选（需求 0242）', () => {
   test('启用着的当前版本：种类、来源照 installed.json，代数从 1 起，目录是版本目录', async () => {
     const { store } = await storeWith([
       { id: 'tester.greeter' },
-      { id: 'openatelier.demo-card', kind: 'official', isSigned: true },
+      { id: 'openatelier.test-echo-card', kind: 'official', isSigned: true },
     ]);
     const { candidates, problems } = await readFrom(store);
     expect(problems).toEqual([]);
@@ -161,7 +161,7 @@ describe('插件仓里的候选（需求 0242）', () => {
         generation: 1,
         directory: store.versionDirectory('tester.greeter', VERSION),
       }),
-      expect.objectContaining({ id: 'openatelier.demo-card', kind: 'official' }),
+      expect.objectContaining({ id: 'openatelier.test-echo-card', kind: 'official' }),
     ]);
   });
 
@@ -199,11 +199,16 @@ describe('插件仓里的候选（需求 0242）', () => {
   });
 
   test('openatelier. 开头没有我们的签名（plugin.sig 被删了）：跳过，记 impostor 和版本、时间', async () => {
-    const { store } = await storeWith([{ id: 'openatelier.demo-card', kind: 'official' }]);
+    const { store } = await storeWith([{ id: 'openatelier.test-echo-card', kind: 'official' }]);
     expect(await readFrom(store)).toEqual({
       candidates: [],
       problems: [
-        { id: 'openatelier.demo-card', version: VERSION, problem: { code: 'impostor' }, at: AT },
+        {
+          id: 'openatelier.test-echo-card',
+          version: VERSION,
+          problem: { code: 'impostor' },
+          at: AT,
+        },
       ],
       pendingTrash: 0,
     });

@@ -1,6 +1,6 @@
 /**
  * 打包测试用的插件目录（需求 0241）：在临时目录里现搭，路径带中文和空格；`node_modules/@openatelier/sdk` 链到仓库的 sdk，
- * 构建和记录登记才找得到它（它再按自己的位置找 zod）。不进仓库，不用 demo（K13a 才有）。
+ * 构建和记录登记才找得到它（它再按自己的位置找 zod）。不进仓库，不用仓库里的插件。
  */
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

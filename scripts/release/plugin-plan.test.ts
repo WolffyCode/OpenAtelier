@@ -16,13 +16,13 @@ import { seedPlugin } from './testing/release-fixtures.ts';
 afterEach(removeTemporaryRepositories);
 afterEach(closeFakeGitHubs);
 
-const ID = 'openatelier.demo-service';
-const SOURCE = 'plugins/demo-service/src/host/index.ts';
+const ID = 'openatelier.test-echo';
+const SOURCE = 'plugins/test-echo/src/host/index.ts';
 
-/** alpha 上搭骨架：演示服务（源清单读得出 id）、一个没打起点标签的插件；演示服务打起点标签。返回起点那个提交。 */
+/** alpha 上搭骨架：回声服务（源清单读得出 id）、一个没打起点标签的插件；回声服务打起点标签。返回起点那个提交。 */
 function started(repository: string): string {
   const start = commitContents(repository, 'chore: 搭骨架', {
-    'plugins/demo-service/plugin.json': JSON.stringify({ formatVersion: 2, id: ID }),
+    'plugins/test-echo/plugin.json': JSON.stringify({ formatVersion: 2, id: ID }),
     [SOURCE]: 'export {};\n',
     'plugins/chat/plugin.json': JSON.stringify({ id: 'openatelier.chat' }),
   });
@@ -42,7 +42,7 @@ describe('plan 里每个插件的结论（需求 0247）', () => {
     expect(await planAt(repository, await fakeReleaseStore())).toEqual({
       [ID]: {
         decision: 'build',
-        directory: 'plugins/demo-service',
+        directory: 'plugins/test-echo',
         version: '0.0.0-beta',
         tag: `plugin-${ID}-v0.0.0-beta`,
         previousFingerprint: null,
@@ -54,8 +54,8 @@ describe('plan 里每个插件的结论（需求 0247）', () => {
     const repository = newRepository();
     const start = started(repository);
     commitContents(repository, 'feat: 软件加个功能', { 'apps/host/src/feature.ts': 'x\n' });
-    commitContents(repository, 'fix: 演示服务的测试', {
-      'plugins/demo-service/src/host/index.test.ts': 'x\n',
+    commitContents(repository, 'fix: 回声服务的测试', {
+      'plugins/test-echo/src/host/index.test.ts': 'x\n',
     });
     const store = await fakeReleaseStore();
     seedPlugin(store, { id: ID, version: '0.0.0-beta', targetCommit: start, fingerprint: 'fp-0' });
@@ -100,6 +100,17 @@ describe('plan 里每个插件的结论（需求 0247）', () => {
       files: {},
     });
     expect((await planAt(repository, store))[ID]?.decision).toBe('build');
+  });
+
+  test('插件目录删了，起点标签和发过的 release 都还在：不在 plan 里、不报错（需求 0295）', async () => {
+    const repository = newRepository();
+    const start = started(repository);
+    git(repository, 'rm', '--quiet', '-r', 'plugins/test-echo');
+    git(repository, 'commit', '--quiet', '-m', 'chore: 删掉这个插件');
+    const store = await fakeReleaseStore();
+    seedPlugin(store, { id: ID, version: '0.0.0-beta', targetCommit: start, fingerprint: 'fp-0' });
+    seedPlugin(store, { id: ID, version: '0.0.1-beta', targetCommit: start, fingerprint: 'fp-1' });
+    expect(await planAt(repository, store)).toEqual({});
   });
 
   test('开始发版的插件 id 写法不对：失败（id 要拼进 tag、附件名和路径）', async () => {

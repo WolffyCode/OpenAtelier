@@ -11,7 +11,7 @@ import { preparePluginStore } from './plugin-startup.ts';
 import { nextInstalled } from './store/installed-record.ts';
 import { PluginStore } from './store/plugin-store.ts';
 
-const DELISTED = 'openatelier.demo-service';
+const DELISTED = 'openatelier.test-echo';
 const KEPT = 'openatelier.kept';
 const VERSION = '0.1.0-beta';
 const runCommand = promisify(execFile);

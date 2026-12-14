@@ -4,11 +4,11 @@ import { defineExtensionPoint } from './extensions.ts';
 
 describe('defineExtensionPoint（需求 0238）', () => {
   test('名字跟服务名同一条规则，版本是 大.小', () => {
-    const badges = defineExtensionPoint('openatelier.demo-card/badges', {
+    const badges = defineExtensionPoint('openatelier.test-echo-card/badges', {
       version: '1.0',
       entry: z.object({ id: z.string(), label: z.string() }),
     });
-    expect(badges.name).toBe('openatelier.demo-card/badges');
+    expect(badges.name).toBe('openatelier.test-echo-card/badges');
     expect(badges.version).toBe('1.0');
   });
 

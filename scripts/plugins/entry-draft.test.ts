@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { offeredPluginsOf, pluginEntryDraftOf, requiredPluginsOf } from './entry-draft.ts';
 
 const ATTACHMENT = {
-  name: 'openatelier.demo-card-0.2.0-beta.oaplugin',
+  name: 'openatelier.test-echo-card-0.2.0-beta.oaplugin',
   size: 1234,
   sha256: 'a'.repeat(64),
 };
@@ -14,15 +14,15 @@ const CHANNEL = 'beta';
 function manifestOf(requires: unknown = {}) {
   return productManifestSchema.parse(
     testProductManifestOf({
-      id: 'openatelier.demo-card',
-      name: { 'zh-CN': '演示卡', en: 'Demo card' },
+      id: 'openatelier.test-echo-card',
+      name: { 'zh-CN': '回声卡', en: 'Echo card' },
       icon: 'square',
       requires,
       parts: ['page', 'style'],
       fingerprint: 'fp-card',
       version: '0.2.0-beta',
       build: { commit: '1a2b3c4d', committedAt: '2026-12-11T00:00:00Z' },
-      changes: [{ version: '0.2.0-beta', title: 'feat: 演示卡', commit: '1a2b3c4d' }],
+      changes: [{ version: '0.2.0-beta', title: 'feat: 回声卡', commit: '1a2b3c4d' }],
     }),
   );
 }
@@ -31,11 +31,11 @@ function providerEntry(provides: { services?: unknown[]; extensionPoints?: unkno
   return {
     version: '0.3.0-beta',
     commit: 'cafe0000',
-    tag: 'plugin-openatelier.demo-service-v0.3.0-beta',
+    tag: 'plugin-openatelier.test-echo-v0.3.0-beta',
     publishedAt: PUBLISHED_AT,
     files: { any: { ...ATTACHMENT, fingerprint: 'fp-service' } },
     kind: 'system',
-    name: '演示服务',
+    name: '回声服务',
     categories: ['dev'],
     pluginApi: { host: 2 },
     minApp: '1.0.0-beta',
@@ -54,12 +54,12 @@ function providerEntry(provides: { services?: unknown[]; extensionPoints?: unkno
 
 const INDEX = {
   plugins: {
-    'openatelier.demo-service': {
+    'openatelier.test-echo': {
       beta: providerEntry({
-        services: [{ name: 'openatelier.demo-service/echo', version: '1.1' }],
+        services: [{ name: 'openatelier.test-echo/echo', version: '1.1' }],
         extensionPoints: [
           {
-            name: 'openatelier.demo-service/greeters',
+            name: 'openatelier.test-echo/greeters',
             version: '1.0',
             side: 'host',
             role: 'provider',
@@ -81,24 +81,24 @@ function required(requires: unknown) {
 
 describe('推 requires.plugins（需求 0241，方案第 2.3 节）', () => {
   test('硬依赖推成必需，版本取总清单里提供方当前那一版', () => {
-    expect(required({ services: { 'openatelier.demo-service/echo': '1.0' } })).toEqual({
-      'openatelier.demo-service': { minVersion: '0.3.0-beta', optional: false },
+    expect(required({ services: { 'openatelier.test-echo/echo': '1.0' } })).toEqual({
+      'openatelier.test-echo': { minVersion: '0.3.0-beta', optional: false },
     });
   });
 
   test('可选的服务、插的口子都推成可选；同一个提供方有一条硬的就是必需', () => {
     expect(
       required({
-        services: { 'openatelier.demo-service/echo': { version: '1.0', optional: true } },
-        extensionPoints: { 'openatelier.demo-service/greeters': '1.0' },
+        services: { 'openatelier.test-echo/echo': { version: '1.0', optional: true } },
+        extensionPoints: { 'openatelier.test-echo/greeters': '1.0' },
       }),
-    ).toEqual({ 'openatelier.demo-service': { minVersion: '0.3.0-beta', optional: true } });
+    ).toEqual({ 'openatelier.test-echo': { minVersion: '0.3.0-beta', optional: true } });
     expect(
       required({
-        services: { 'openatelier.demo-service/echo': '1.1' },
-        extensionPoints: { 'openatelier.demo-service/greeters': '1.0' },
+        services: { 'openatelier.test-echo/echo': '1.1' },
+        extensionPoints: { 'openatelier.test-echo/greeters': '1.0' },
       }),
-    ).toEqual({ 'openatelier.demo-service': { minVersion: '0.3.0-beta', optional: false } });
+    ).toEqual({ 'openatelier.test-echo': { minVersion: '0.3.0-beta', optional: false } });
   });
 
   test('openatelier.shell/… 是内核，跳过', () => {
@@ -107,10 +107,10 @@ describe('推 requires.plugins（需求 0241，方案第 2.3 节）', () => {
 
   test('硬依赖：总清单里没有提供方、提供的版本不够（小版本低、大版本不同），失败', () => {
     expect(() => required({ services: { 'openatelier.missing/x': '1.0' } })).toThrow('没有提供它');
-    expect(() => required({ services: { 'openatelier.demo-service/echo': '1.2' } })).toThrow(
+    expect(() => required({ services: { 'openatelier.test-echo/echo': '1.2' } })).toThrow(
       '没有提供它',
     );
-    expect(() => required({ services: { 'openatelier.demo-service/echo': '2.0' } })).toThrow(
+    expect(() => required({ services: { 'openatelier.test-echo/echo': '2.0' } })).toThrow(
       '没有提供它',
     );
     expect(() => required({ services: { 'openatelier.broken/x': '1.0' } })).toThrow('没有提供它');
@@ -135,7 +135,7 @@ describe('生成条目（需求 0241，设计第 9.1 节）', () => {
     expect(draft).toMatchObject({
       version: '0.2.0-beta',
       commit: '1a2b3c4d',
-      tag: 'plugin-openatelier.demo-card-v0.2.0-beta',
+      tag: 'plugin-openatelier.test-echo-card-v0.2.0-beta',
       files: { any: { ...ATTACHMENT, fingerprint: 'fp-card' } },
       kind: 'official',
       icon: 'square',

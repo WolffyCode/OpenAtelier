@@ -2,13 +2,13 @@
  * `pnpm test:plugin-package`：插件在打好的包里的无窗口端到端（需求 0259，设计验收 1、33 的〔打包〕那半）。慢（要打一个测试包），
  * 不进门禁；合回 alpha 前的整体验收里跑，改到打包、同源取前端部分、插件仓、插件签名时手动跑。
  *
- * - 现生成一套一次性钥匙，`package:app --test` 打一个 beta 测试包（空壳，一个插件都不带）；两个 demo 用同一套钥匙签好、发到
+ * - 现生成一套一次性钥匙，`package:app --test` 打一个 beta 测试包（空壳，一个插件都不带）；两个回声夹具用同一套钥匙签好、发到
  *   假插件市场（testkit 的那一份，总清单也用这套钥匙签）：装着的测试包只认打它的那套钥匙；
  * - 应用装在临时的「应用程序」目录，数据目录带中文和空格；窗口不显示、不进程序坞，经 CDP 操作页面（发的是页面里的输入事件，
  *   不动真鼠标、不抢焦点）；不卸载、不撤回，不往废纸篓里放东西。
  *
- * 走一遍：0 个插件时页面起来、浮岛和画布在，空画布正中写「还没有装插件」，空白卡写「还没有插件提供卡片」，「去装插件」打开设置的「插件」页签；在页签的市场里
- * 装演示卡（顺带装演示服务），装进带中文和空格的插件仓；回到画布选演示卡，前端部分经 `openatelier://app/plugins/…` 取到，
+ * 走一遍：0 个插件时页面起来、浮岛和画布在，空画布正中写「还没有装插件」，空白卡写「还没有插件提供卡片」，「去装插件」打开设置的「界面插件」页；在这一页的市场里
+ * 装回声卡（顺带装回声服务），装进带中文和空格的插件仓；回到画布选回声卡，前端部分经 `openatelier://app/plugins/…` 取到，
  * 发一句回声回来；整趟页面没有报错。
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -42,34 +42,34 @@ import { packageTestApp, writeTestKeys } from './test-packages.ts';
 const REPOSITORY = resolve(import.meta.dirname, '..', '..');
 /** beta 通道：装着的应用才去假 GitHub 拉总清单。 */
 const APP_VERSION = '0.0.2-beta';
-const DEMO_VERSION = '0.1.0-beta';
-const DEMO_SERVICE = 'openatelier.demo-service';
-const DEMO_CARD = 'openatelier.demo-card';
+const PLUGIN_VERSION = '0.1.0-beta';
+const ECHO_SERVICE = 'openatelier.test-echo';
+const ECHO_CARD = 'openatelier.test-echo-card';
 /** 页面上每一步最多等这么久（经 CDP 接上的页面默认不限时，卡住就一直等）；装插件要下载、核、换上，机器忙时慢。 */
 const STEP_TIMEOUT_MS = 120_000;
-const DEMO_CARD_FILES = `openatelier://app/plugins/${DEMO_CARD}/`;
+const ECHO_CARD_FILES = `openatelier://app/plugins/${ECHO_CARD}/`;
 const ECHO_TEXT = '打包里的回声';
 const ERROR_MESSAGE = 'error';
 const QUARTER = 0.25;
 /** 没过时打出页面上前这么多个字。 */
 const SCENE_TEXT_LENGTH = 800;
 
-/** 两个 demo 用这把钥匙签好，发到一个用同一把钥匙签总清单的假插件市场。 */
-async function publishDemos(root: string, signingKeyPem: string): Promise<PluginMarket> {
+/** 两个回声夹具用这把钥匙签好，发到一个用同一把钥匙签总清单的假插件市场。 */
+async function publishEchoPlugins(root: string, signingKeyPem: string): Promise<PluginMarket> {
   const market = await startPluginMarket({ signingKeyPem });
   const pack = async (id: string, source: string): Promise<PublishedPackage> => {
-    const outDirectory = join(root, 'demos', id);
+    const outDirectory = join(root, 'plugins', id);
     const packed = await packPluginFixture({
       source,
-      version: DEMO_VERSION,
+      version: PLUGIN_VERSION,
       outDirectory,
       signingKeyPem,
     });
     return { id, file: packed.file };
   };
   await market.publish([
-    await pack(DEMO_SERVICE, PLUGIN_SOURCES.demoService),
-    await pack(DEMO_CARD, PLUGIN_SOURCES.demoCard),
+    await pack(ECHO_SERVICE, PLUGIN_SOURCES.echoService),
+    await pack(ECHO_CARD, PLUGIN_SOURCES.echoCard),
   ]);
   return market;
 }
@@ -113,11 +113,11 @@ function settingsGearOf(page: Page): Locator {
 
 /**
  * 0 个插件：空画布正中写「还没有装插件」；在画布左上那一块右键新增一张空白卡（正中是那句话和它的按钮），核它写「还没有插件
- * 提供卡片」；点卡上的「去装插件」打开设置的「插件」页签。回那张卡。
+ * 提供卡片」；点卡上的「去装插件」打开设置的「界面插件」页。回那张卡。
  */
 async function opensWithoutPlugins(page: Page): Promise<Locator> {
   step(
-    '0 个插件：浮岛和画布在，空画布正中写「还没有装插件」；空白卡写「还没有插件提供卡片」，「去装插件」打开设置的「插件」页签',
+    '0 个插件：浮岛和画布在，空画布正中写「还没有装插件」；空白卡写「还没有插件提供卡片」，「去装插件」打开设置的「界面插件」页',
   );
   await settingsGearOf(page).waitFor({ timeout: STARTUP_TIMEOUT_MS });
   const canvasArea = page.locator('[data-canvas-area]');
@@ -134,32 +134,33 @@ async function opensWithoutPlugins(page: Page): Promise<Locator> {
   await card.getByText('还没有插件提供卡片').waitFor();
   check(true, '空白卡写「还没有插件提供卡片」');
   await card.getByRole('button', { name: '去装插件' }).click();
-  const pluginsTab = page
-    .getByRole('navigation', { name: '设置页签' })
-    .getByRole('button', { name: '插件' });
-  await pluginsTab.waitFor();
+  const pluginsPage = page
+    .getByRole('navigation', { name: '设置的目录' })
+    .getByRole('button')
+    .filter({ has: page.getByText('界面插件', { exact: true }) });
+  await pluginsPage.waitFor();
   check(
-    (await pluginsTab.getAttribute('aria-current')) === 'true',
-    '「去装插件」打开的是设置的「插件」页签',
+    (await pluginsPage.getAttribute('aria-current')) === 'page',
+    '「去装插件」打开的是设置的「界面插件」页',
   );
   return card;
 }
 
-/** 在「插件」页签的市场里装演示卡：确认那一步写要一起装演示服务；装上不重启。关掉设置回画布。 */
-async function installsDemoCard(page: Page, home: string): Promise<void> {
-  step('在「插件」页签的市场里装演示卡：要一起装演示服务，装上不重启，装进带中文和空格的插件仓');
+/** 在「界面插件」页的市场里装回声卡：确认那一步写要一起装回声服务；装上不重启。关掉设置回画布。 */
+async function installsEchoCard(page: Page, home: string): Promise<void> {
+  step('在「界面插件」页的市场里装回声卡：要一起装回声服务，装上不重启，装进带中文和空格的插件仓');
   const settings = page.getByRole('region', { name: '设置' });
   await settings.getByRole('button', { name: '插件市场' }).click();
-  const demoCard = settings.getByRole('button', { name: '演示卡', exact: true });
-  await demoCard.getByRole('button', { name: '安装' }).click();
+  const echoCard = settings.getByRole('button', { name: '回声卡', exact: true });
+  await echoCard.getByRole('button', { name: '安装' }).click();
   await settings.getByText('要一起装').waitFor();
   await settings.getByRole('button', { name: '安装', exact: true }).last().click();
   await settings.getByText('已经生效 · 没有重启软件').waitFor();
   const store = join(home, 'plugins', 'store');
   check(
-    existsSync(join(store, DEMO_CARD, DEMO_VERSION)) &&
-      existsSync(join(store, DEMO_SERVICE, DEMO_VERSION)),
-    '两个 demo 都装进了数据目录（带中文和空格）里的插件仓',
+    existsSync(join(store, ECHO_CARD, PLUGIN_VERSION)) &&
+      existsSync(join(store, ECHO_SERVICE, PLUGIN_VERSION)),
+    '两个回声夹具都装进了数据目录（带中文和空格）里的插件仓',
   );
   // Esc 收起装完的那张步骤卡（设置还开着），再点齿轮关掉设置回画布
   await page.keyboard.press('Escape');
@@ -167,30 +168,30 @@ async function installsDemoCard(page: Page, home: string): Promise<void> {
   await settings.waitFor({ state: 'hidden' });
 }
 
-/** 刚才那张空白卡上选演示卡：前端部分经 `openatelier://app/plugins/…` 取到；发一句，回声回来。 */
-async function usesDemoCard(card: Locator, requested: () => readonly string[]): Promise<void> {
-  step('回到画布，空白卡上选演示卡：前端部分经 openatelier://app/plugins/ 取到，发一句回声回来');
+/** 刚才那张空白卡上选回声卡：前端部分经 `openatelier://app/plugins/…` 取到；发一句，回声回来。 */
+async function usesEchoCard(card: Locator, requested: () => readonly string[]): Promise<void> {
+  step('回到画布，空白卡上选回声卡：前端部分经 openatelier://app/plugins/ 取到，发一句回声回来');
   await card
     .getByRole('group', { name: '选一种卡片' })
-    .getByRole('button', { name: '演示卡', exact: true })
+    .getByRole('button', { name: '回声卡', exact: true })
     .click();
   const input = card.getByRole('textbox', { name: '要发的字' });
   await input.fill(ECHO_TEXT);
   await card.getByRole('button', { name: '发送' }).click();
   await card.getByText(`回来的：${ECHO_TEXT}`).waitFor();
   check(true, '回声回来了');
-  const pluginFiles = requested().filter((url) => url.startsWith(DEMO_CARD_FILES));
+  const pluginFiles = requested().filter((url) => url.startsWith(ECHO_CARD_FILES));
   check(
     pluginFiles.length > 0,
-    `演示卡的前端部分从 ${DEMO_CARD_FILES} 取的（${JSON.stringify(pluginFiles)}）`,
+    `回声卡的前端部分从 ${ECHO_CARD_FILES} 取的（${JSON.stringify(pluginFiles)}）`,
   );
 }
 
 async function walkThrough(page: Page, home: string): Promise<void> {
   const requested = recordRequests(page);
   const card = await opensWithoutPlugins(page);
-  await installsDemoCard(page, home);
-  await usesDemoCard(card, requested);
+  await installsEchoCard(page, home);
+  await usesEchoCard(card, requested);
 }
 
 /** 没过：页面截一张图放本机缓存目录（不入库），打出页面上的字和 host 日志的末尾，好看清卡在哪。 */
@@ -219,8 +220,8 @@ async function run(): Promise<void> {
       out: join(root, 'build'),
       seeds: 'without',
     });
-    step('两个 demo 用这套钥匙签好，发到假插件市场');
-    const market = await publishDemos(root, readFileSync(keys.indexKeyFile, 'utf8'));
+    step('两个回声夹具用这套钥匙签好，发到假插件市场');
+    const market = await publishEchoPlugins(root, readFileSync(keys.indexKeyFile, 'utf8'));
     try {
       const installed = installApp(root, app);
       launchTestApp(installed, { [TEST_HOOK_VARIABLES.updateBaseUrl]: market.baseUrl });

@@ -2,8 +2,8 @@ import { describe, expect, test, vi } from 'vitest';
 import { manualTimers } from '../../fs/fs-testing.ts';
 import { HOLD_LIMIT_MS, OperationQueue } from './operation-queue.ts';
 
-const CARD = 'openatelier.demo-card';
-const SERVICE = 'openatelier.demo-service';
+const CARD = 'openatelier.test-echo-card';
+const SERVICE = 'openatelier.test-echo';
 const VERIFYING = { kind: 'verifying' } as const;
 
 // 让已经能往下走的 promise 都走完

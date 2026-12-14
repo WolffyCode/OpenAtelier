@@ -22,9 +22,9 @@ const CANVAS = testMarketPlugin({
   role: 'canvas',
   bundledVersion: '0.1.0-beta',
 });
-const SERVICE = testMarketPlugin({ id: 'openatelier.demo-service', kind: 'system' });
+const SERVICE = testMarketPlugin({ id: 'openatelier.test-echo', kind: 'system' });
 const CARD = testMarketPlugin({
-  id: 'openatelier.demo-card',
+  id: 'openatelier.test-echo-card',
   previousVersion: '0.1.0-beta',
   state: 'safe-mode',
 });
@@ -40,8 +40,8 @@ describe('安全模式页的插件表（需求 0267）', () => {
       [...table.entries()].map(([section, plugins]) => [section, plugins.map(({ id }) => id)]),
     ).toEqual([
       ['ui-system', ['openatelier.canvas']],
-      ['core-system', ['openatelier.demo-service']],
-      ['official', ['openatelier.demo-card']],
+      ['core-system', ['openatelier.test-echo']],
+      ['official', ['openatelier.test-echo-card']],
       ['personal', ['tester.greeter']],
     ]);
     expect(sectionOf(MISSING)).toBeUndefined();

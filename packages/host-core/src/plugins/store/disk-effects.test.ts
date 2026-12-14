@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { applyDiskEffects } from './disk-effects.ts';
 import { PluginStore } from './plugin-store.ts';
 
-const ID = 'openatelier.demo-service';
+const ID = 'openatelier.test-echo';
 
 async function refuseTrash(): Promise<void> {
   throw new RemoteError({ code: 'UNAVAILABLE', message: '这台电脑暂时不能移到废纸篓' });

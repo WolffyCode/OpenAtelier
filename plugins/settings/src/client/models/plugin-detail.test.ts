@@ -13,30 +13,30 @@ const AT = '2026-12-11T08:00:00.000Z';
 const INSTALLED_VERSION = '0.1.0-beta';
 const LATEST = testLatestPlugin({
   requires: {
-    plugins: { 'openatelier.demo-service': { minVersion: '0.2.0-beta', optional: false } },
+    plugins: { 'openatelier.test-echo': { minVersion: '0.2.0-beta', optional: false } },
   },
 });
 const SERVICE = testMarketPlugin({
-  id: 'openatelier.demo-service',
+  id: 'openatelier.test-echo',
   kind: 'system',
   version: '0.1.0-beta',
   hasHost: true,
   contributes: {
     cardTypes: [],
     commands: 0,
-    services: ['openatelier.demo/echo'],
-    extensionPoints: ['openatelier.demo/greeters'],
+    services: ['openatelier.test-echo/echo'],
+    extensionPoints: ['openatelier.test-echo/greeters'],
     extensions: {},
   },
 });
-// 装着的 0.1.0-beta 自己只要服务；新版 0.2.0-beta 要演示服务 0.2.0-beta（在 latest.requires 里）
+// 装着的 0.1.0-beta 自己只要服务；新版 0.2.0-beta 要回声服务 0.2.0-beta（在 latest.requires 里）
 const CARD = testMarketPlugin({
-  id: 'openatelier.demo-card',
+  id: 'openatelier.test-echo-card',
   previousVersion: '0.0.9-beta',
   hasUpdate: true,
   latest: LATEST,
   contributes: {
-    cardTypes: ['demo'],
+    cardTypes: ['openatelier.test-echo-card/card'],
     commands: 2,
     services: [],
     extensionPoints: [],
@@ -44,7 +44,7 @@ const CARD = testMarketPlugin({
   },
   requires: {
     services: {
-      'openatelier.demo/echo': { version: '1.0', optional: false },
+      'openatelier.test-echo/echo': { version: '1.0', optional: false },
       'x.missing/y': { version: '1.0', optional: true },
       'openatelier.shell/config': { version: '1.0', optional: false },
     },
@@ -61,7 +61,11 @@ const GREETER = testMarketPlugin({
   id: 'tester.greeter-new',
   kind: 'personal',
   hasHost: true,
-  requires: { services: {}, extensionPoints: { 'openatelier.demo/greeters': '1.0' }, plugins: {} },
+  requires: {
+    services: {},
+    extensionPoints: { 'openatelier.test-echo/greeters': '1.0' },
+    plugins: {},
+  },
 });
 const LIST = testPluginList({ plugins: [SERVICE, CARD, GREETER] });
 const CLOSED: DetailUninstallState = {
@@ -81,7 +85,7 @@ describe('一个插件的详情（需求 0257，设置定稿第 4.4.6 节）', (
     expect(detail?.requirements.lines).toEqual([
       {
         kind: 'service',
-        name: 'openatelier.demo/echo',
+        name: 'openatelier.test-echo/echo',
         wanted: '1.0',
         isOptional: false,
         isMet: true,

@@ -20,7 +20,7 @@ const V2 = '0.2.0-beta';
 const TEST_TIMEOUT_MS = 120_000;
 const GREETER_V1: PlacedPluginRequest = { source: PLUGIN_SOURCES.greeterNew, version: V1 };
 const GREETER = '悄悄说';
-// greeter 往演示服务的口子里插：这台 host 上没有那个口子，安全模式下照实写起不来（一审 S3）
+// greeter 往回声服务的口子里插：这台 host 上没有那个口子，安全模式下照实写起不来（一审 S3）
 // 回到上一个版本用它：不依赖别的插件的口子，host 的确认卡上没有「装不上」
 const TOGGLE = '配置开关夹具';
 const TOGGLE_V1: PlacedPluginRequest = { source: PLUGIN_SOURCES.configToggle, version: V1 };

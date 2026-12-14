@@ -445,9 +445,9 @@ describe('注册表', () => {
   test('安全模式只起系统插件：官方插件、个人插件都不起（需求 0267）', async () => {
     const directory = await scratch();
     const system = await candidateOf(directory, {
-      id: 'openatelier.demo-service',
+      id: 'openatelier.test-echo',
       kind: 'system',
-      ...providing('openatelier.demo-service/echo'),
+      ...providing('openatelier.test-echo/echo'),
     });
     const official = await candidateOf(directory, {
       id: 'openatelier.demo-official',
@@ -461,8 +461,8 @@ describe('注册表', () => {
     const { plugins, hub } = await startPlugins([system, official, personal], {
       isSafeMode: true,
     });
-    expect(plugins.registry().map(({ id }) => id)).toEqual(['openatelier.demo-service']);
-    expect(hub.isAvailable('openatelier.demo-service/echo')).toBe(true);
+    expect(plugins.registry().map(({ id }) => id)).toEqual(['openatelier.test-echo']);
+    expect(hub.isAvailable('openatelier.test-echo/echo')).toBe(true);
     await plugins.activate('openatelier.demo-official');
     await plugins.activate('tester.greeter');
     expect(hub.isAvailable('openatelier.demo-official/echo')).toBe(false);
