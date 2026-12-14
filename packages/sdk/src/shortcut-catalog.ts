@@ -14,6 +14,8 @@ export interface CatalogedShortcut {
   readonly appMenu?: AppMenuItem;
   /** 整窗面板（设置）盖着时不做事（画布的命令，登记时标的 `isCoverable`）；不写是照样做（需求 0292，查冲突用）。 */
   readonly isCoverable?: true;
+  /** 窗口在页面之前截下它的键（外壳命令声明里的 `isCaughtByWindow`，需求 0299）；不写是不截。 */
+  readonly isCaughtByWindow?: true;
 }
 
 /**

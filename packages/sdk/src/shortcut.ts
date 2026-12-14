@@ -35,6 +35,11 @@ export interface ShellCommandSpec {
   readonly layer: CommandLayer;
   readonly keys: readonly string[];
   readonly appMenu?: AppMenuItem;
+  /**
+   * 窗口在页面之前截下它的键（全屏：Mac 客户端主进程、浏览器页面的入口先处理，需求 0299）：哪里按都归它，页面里别的快捷键
+   * 用这个键也按不出来。设置查撞键时按它认，不认命令名。
+   */
+  readonly isCaughtByWindow?: true;
 }
 
 /** 一条外壳命令：名字加声明，完整 id 是 `shell:<名字>`（需求 0264：按主人登记进内核的命令登记表）。 */

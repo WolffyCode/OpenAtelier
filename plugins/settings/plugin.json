@@ -5,8 +5,8 @@
   "uiRole": "settings",
   "name": { "zh-CN": "设置", "en": "Settings" },
   "description": {
-    "zh-CN": "软件的设置：通用、外观、快捷键、界面插件，从浮岛的齿轮打开",
-    "en": "The app's settings: general, appearance, shortcuts and UI plugins, opened from the gear on the island"
+    "zh-CN": "软件的设置：通用、外观、快捷键、关于，和主机的概览、界面插件",
+    "en": "The app's settings: general, appearance, shortcuts, about, and the host's overview and UI plugins"
   },
   "icon": "gear",
   "categories": ["tools"],

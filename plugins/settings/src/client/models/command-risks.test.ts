@@ -63,6 +63,7 @@ const EXPECTED_RISKS = [
     model: createAboutModel({
       app: APP,
       appUpdate: LINKS.appUpdate,
+      hosts: LINKS.hosts,
       install: createInstallTracker(),
     }),
     risks: {

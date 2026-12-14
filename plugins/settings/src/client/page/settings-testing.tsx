@@ -38,6 +38,8 @@ const NOWHERE_KIND = 'openatelier.test/nowhere';
 const LEVEL_ITEMS = ['甲', '乙', '丙'] as const;
 /** 点了没有组件能接的那一项。 */
 const NOWHERE_ITEM = '打不开的';
+/** 「层级」每一层最后一个输入框：视图自己记着的字，不存进模型（需求 0299 测退回来还在）。 */
+export const NOTE_FIELD = '备注';
 const FORM_TITLE = '通用';
 const FORM_FIELD = '名字';
 export const FORM_ROW = '最后一行';
@@ -162,6 +164,7 @@ function LevelView(props: ViewProps<ModelHandleOf<typeof levelModel>>): ReactNod
           title={NOWHERE_ITEM}
           onOpen={() => void props.model.dispatch('openNowhere', {})}
         />
+        <TextInput aria-label={NOTE_FIELD} />
       </SettingsSection>
     </SettingsPane>
   );

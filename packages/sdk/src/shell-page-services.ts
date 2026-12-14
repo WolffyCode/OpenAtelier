@@ -102,7 +102,7 @@ export interface SettingsEntryApi {
   open(destination: SettingsEntryDestination): Promise<void>;
   /**
    * 齿轮此刻在哪（视口坐标；浮岛收成圆点时是圆点；没有浮岛是 `null`）：面板从它长出来、缩回它里面（需求 0269）。浮岛在提供方
-   * 在线时报，提供方来了再报一次。过渡用：0276 齿轮变成设置自己的按钮以后删。
+   * 在线时报，提供方来了再报一次。过渡用：0294 齿轮变成设置自己的按钮以后删。
    */
   reportAnchor(box: PixelRect | null): void;
 }

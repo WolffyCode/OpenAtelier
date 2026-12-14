@@ -7,6 +7,7 @@ import {
   breadcrumb,
   currentCrumb,
   FORM_ROW,
+  NOTE_FIELD,
   renderWithSettings,
   searchBox,
   settingsButton,
@@ -16,6 +17,8 @@ import {
 } from './settings-testing.tsx';
 
 const tree = page.getByRole('navigation', { name: '设置的目录' });
+// 滚一点：点进去的那一行还露着，点它时不会被滚回来
+const SCROLLED_PX = 40;
 
 async function openSettings() {
   const rendered = await renderWithSettings();
@@ -55,6 +58,19 @@ function backButton(type: 'mousedown' | 'mouseup'): boolean {
   return event.defaultPrevented;
 }
 
+/** 在焦点上按一下 Esc；`isHeld` 是按住不放时键盘连发的那几下。 */
+function pressEscape({ isHeld }: { readonly isHeld: boolean }): void {
+  const target = document.activeElement ?? document.body;
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: 'Escape',
+      repeat: isHeld,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+}
+
 function crumbTexts(): string[] {
   return [...breadcrumb.element().querySelectorAll('li')].map((item) => item.textContent ?? '');
 }
@@ -81,6 +97,32 @@ describe('一次一层、目录条（需求 0270）', () => {
     const row = settingsLayer('层级').getByRole('button', { name: '甲', exact: true });
     await expect.poll(() => document.activeElement).toBe(row.element());
     expect(document.querySelectorAll('[data-settings-layer]')).toHaveLength(1);
+  });
+
+  test('从第二行点进去再退回来：上一层原样露出来，焦点在那一行，滚动和没存的字都在（需求 0299）', async () => {
+    await openSettings();
+    await userEvent.click(settingsNavItem('层级'));
+    const levels = settingsLayer('层级');
+    await userEvent.fill(levels.getByRole('textbox', { name: NOTE_FIELD }), '写了一半');
+    const levelsElement = levels.element();
+    if (!(levelsElement instanceof HTMLElement)) {
+      throw new TypeError('「层级」那一层不是 HTML 元素');
+    }
+    // 撑高这一层，让它滚得动
+    levelsElement.style.paddingBottom = '2000px';
+    levelsElement.scrollTop = SCROLLED_PX;
+    await userEvent.click(levels.getByRole('button', { name: '乙', exact: true }));
+    await expect.element(settingsLayer('乙')).toBeVisible();
+    const scrolled = levelsElement.scrollTop;
+    expect(scrolled).toBeGreaterThan(0);
+    // 藏着的那一层内容照常画着
+    expect(levelsElement.querySelectorAll('button').length).toBeGreaterThan(0);
+    await userEvent.keyboard('{Meta>}[[{/Meta}');
+    await expect.poll(shownLayerTitles).toEqual(['层级']);
+    const row = levels.getByRole('button', { name: '乙', exact: true });
+    await expect.poll(() => document.activeElement).toBe(row.element());
+    expect(levelsElement.scrollTop).toBe(scrolled);
+    await expect.element(levels.getByRole('textbox', { name: NOTE_FIELD })).toHaveValue('写了一半');
   });
 
   test('目录条太长时中间收成「…」，点它列出来；再往下开一层又收起来（一审 S4）', async () => {
@@ -118,6 +160,16 @@ describe('一次一层、目录条（需求 0270）', () => {
     await expect.poll(crumbTexts).toEqual(['系统']);
     await userEvent.keyboard('{Escape}');
     await expect.element(settingsRegion).not.toBeInTheDocument();
+  });
+
+  test('按住 Esc 不连退：键盘连发的那几下不算（需求 0299）', async () => {
+    await openLevels('甲');
+    pressEscape({ isHeld: false });
+    pressEscape({ isHeld: true });
+    pressEscape({ isHeld: true });
+    await expect.poll(shownLayerTitles).toEqual(['层级']);
+    expect(crumbTexts()).toEqual(['系统', '层级']);
+    await expect.element(settingsRegion).toBeVisible();
   });
 
   test('鼠标「后退」侧键回上一层，挡掉浏览器的后退；在总览页不关设置', async () => {

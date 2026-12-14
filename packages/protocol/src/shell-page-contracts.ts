@@ -82,7 +82,7 @@ export const shellSettingsEntryRules = {
     subscribeBadge: READ,
     // 带 install 时只是发「装」再开到确认那一步，真装要在设置的确认卡上亲手点
     open: SAFE,
-    // 齿轮此刻在哪，面板从它长出来（过渡：0276 齿轮归设置以后删）
+    // 齿轮此刻在哪，面板从它长出来（过渡：0294 齿轮归设置以后删）
     reportAnchor: READ,
   },
   topics: NO_TOPICS,

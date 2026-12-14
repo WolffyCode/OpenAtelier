@@ -286,6 +286,27 @@ describe('命令按主人登记（需求 0264）', () => {
     );
   });
 
+  test('声明里写了 isCaughtByWindow 的（全屏）列出来带着它，别的不带：快捷键页按它认窗口先截的键（需求 0299）', () => {
+    const { catalog } = setUp();
+    const window = defineShellCommands({
+      toggleFullScreen: {
+        title: { 'zh-CN': '全屏', en: 'Full screen' },
+        layer: 'global',
+        keys: ['Meta+Enter'],
+        isCaughtByWindow: true,
+      },
+    });
+    catalog.registerCommands(Object.values(window));
+    const shortcuts = catalog.list()[0]?.shortcuts ?? [];
+    const caughtIds = shortcuts
+      .filter(({ isCaughtByWindow }) => isCaughtByWindow)
+      .map(({ id }) => id);
+    expect(caughtIds).toEqual(['shell:toggleFullScreen']);
+    expect(shortcuts.find(({ id }) => id === 'shell:openSettings')).not.toHaveProperty(
+      'isCaughtByWindow',
+    );
+  });
+
   test('名字跟已经登记的撞了登记不上', () => {
     const { catalog } = setUp();
     expect(() => catalog.registerCommands(Object.values(CANVAS_LIKE))).toThrow(/newCardRight/u);

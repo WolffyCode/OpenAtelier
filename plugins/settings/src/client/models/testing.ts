@@ -1,10 +1,12 @@
 import {
   APP_UPDATE_NOT_CONNECTED,
+  hostIdSchema,
   PLUGIN_MARKET_NOT_CONNECTED,
   RemoteError,
   type AppUpdateApi,
   type AppUpdateState,
   type AppUpdateView,
+  type HostOverview,
   type HostsApi,
   type CatalogedShortcut,
   type PluginMarketApi,
@@ -59,6 +61,7 @@ export const SAMPLE_SHORTCUTS = {
     title: '全屏',
     keys: ['Meta+Enter', 'Meta+Ctrl+F'],
     layer: 'global',
+    isCaughtByWindow: true,
   },
   treeSearch: {
     id: 'openatelier.agent-tree/tree:search',
@@ -126,6 +129,18 @@ const NO_HOSTS: HostsApi = {
     throw new RemoteError({ code: 'UNAVAILABLE', message: '没有主机' });
   },
 };
+
+const TEST_LOCAL_HOST_ID = hostIdSchema.parse('host-local');
+
+/** 连着一台本机主机的主机门面：握手报的概览照给的写（需求 0299：「关于」读本机还认的最老一级）。 */
+export function connectedHosts(overview: HostOverview): HostsApi {
+  return {
+    ...NO_HOSTS,
+    localId: () => TEST_LOCAL_HOST_ID,
+    state: (hostId) => (hostId === TEST_LOCAL_HOST_ID ? 'online' : undefined),
+    overview: (hostId) => (hostId === TEST_LOCAL_HOST_ID ? overview : undefined),
+  };
+}
 
 /**
  * 只看模型定义（命令的风险、params 怎么核）、不建实例的测试用的门面（需求 0283）：没连上的插件表、空的命令清单、默认配置下的外观。

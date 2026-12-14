@@ -20,13 +20,9 @@ const TEST_HOOK_MARKER = 'openatelierTest';
 // 构建也给了插件 ctx.testing
 const PLUGIN_TESTING_MARKER = '已经交着测试接口了';
 // 版本号是按 Git 历史算的三段加通道，alpha 还带 8 位提交号（字符串压缩后可能换成模板字面量）
-// 设置的四个系统页签的组件 id：设置搬成界面系统插件后（需求 0269）随插件包走，内核产物里不该有
-const SYSTEM_SETTINGS_MARKERS = [
-  'openatelier.settings/general-tab',
-  'openatelier.settings/appearance-tab',
-  'openatelier.settings/shortcuts-tab',
-  'openatelier.settings/plugins-tab',
-];
+// 设置插件的组件 id、页 id 都以它开头：设置搬成界面系统插件后（需求 0269）随插件包走，内核产物里不该有（需求 0299 改查前缀：
+// 原来列的几个 id 在 0270 改了名，查不出东西）
+const SETTINGS_ID_PREFIX = 'openatelier.settings/';
 const FULL_VERSION_PATTERN = /["'`]\d+\.\d+\.\d+-(alpha|beta|release)(\+[0-9a-f]{8})?["'`]/;
 // 测试用的 ctx.app 不该打进正式构建
 const TEST_APP_MARKER = '0.0.0-alpha+test';
@@ -96,9 +92,7 @@ afterAll(async () => {
 describe('浏览器端页面的构建', () => {
   test('正式构建的产物里一个插件都不编进来，没有设置、卡片夹具、测试钩子和插件测试接口表的代码（需求 0242、0269、0284）', async () => {
     const { bundle, html } = await buildPage('production');
-    for (const marker of SYSTEM_SETTINGS_MARKERS) {
-      expect(bundle).not.toContain(marker);
-    }
+    expect(bundle).not.toContain(SETTINGS_ID_PREFIX);
     expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
     expect(bundle).not.toContain(TEST_HOOK_MARKER);
     expect(bundle).not.toContain(PLUGIN_TESTING_MARKER);

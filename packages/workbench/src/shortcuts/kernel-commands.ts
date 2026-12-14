@@ -14,5 +14,6 @@ export const KERNEL_COMMANDS = defineShellCommands({
     title: { 'zh-CN': '全屏', en: 'Full screen' },
     layer: 'global',
     keys: ['Meta+Enter', 'Meta+Ctrl+F'],
+    isCaughtByWindow: true,
   },
 });

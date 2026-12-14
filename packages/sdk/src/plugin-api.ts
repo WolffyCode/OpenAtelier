@@ -17,7 +17,8 @@ import type { ReleaseChannel } from './version.ts';
  * 一个键），快捷键清单的 `CatalogedShortcut` 带上 `isCoverable`（查两条键撞不撞）；0271 加了停用原因
  * `PLUGIN_DISABLED_REASONS`、诊断码 `fallback-bundled`、`fallback-none`（换回了软件自带的、没得换），可以不给的颜色令牌
  * `plate-*`（「界面插件」页图标的底板）；0297 给 ui 的 `SettingsDrillRow` 加了可选的行首图标
- * `icon` 和 `rowId`。
+ * `icon` 和 `rowId`；0299 删了 ui 的 `SettingsNextProvider`、`useIsOpenNext`（设置一次一层以后标不出东西）和入口的
+ * `downloadPercentOf`，外壳命令的声明和快捷键清单的 `CatalogedShortcut` 加了 `isCaughtByWindow`（窗口先截下的键，全屏）。
  */
 export const PLUGIN_API_LEVELS = {
   host: { level: 2, minLevel: 2 },

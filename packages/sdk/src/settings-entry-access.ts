@@ -176,7 +176,7 @@ export function subscribeSettingsBadge(
   return subscribeWhileOnline(entry, (changed) => entry.subscribeBadge(changed), listener);
 }
 
-/** 把齿轮的框报给设置入口的那一方：报过的记着，提供方不在时不调，来了再报一次（需求 0269，过渡：0276 删）。 */
+/** 把齿轮的框报给设置入口的那一方：报过的记着，提供方不在时不调，来了再报一次（需求 0269，过渡：0294 齿轮归设置以后删）。 */
 export interface SettingsAnchorReporter {
   report(box: PixelRect | null): void;
   /** 不再跟着提供方来去。 */

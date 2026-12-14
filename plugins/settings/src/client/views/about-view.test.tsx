@@ -1,34 +1,38 @@
 // 「系统 › 关于」的组件测试（需求 0111、0288）：版本那几行原来在「通用」里，0288 挪过来；加上软件更新那一节
 import { PLUGIN_API_LEVELS } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
-import { createTestLocalHost } from '@openatelier/testkit';
 import { createMemoryConfig, createRecordingOpen, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { createAboutModel, createInstallTracker } from '../models/about.ts';
-import { fakeAppUpdate } from '../models/testing.ts';
+import { connectedHosts, fakeAppUpdate, stubLinks } from '../models/testing.ts';
 import { AboutView } from './about-view.tsx';
 import { mountView, viewProps } from './view-testing.tsx';
 
 const RELEASE_VERSION = '1.2.0-release';
 const LOCAL_VERSION = '0.5.0-beta+1a2b3c4d';
 const PLUGIN_API = 3;
+// 本机 host 握手报的：页面这一侧还认的最老一级取 sdk 现在的那一级
+const LOCAL_OVERVIEW = {
+  version: RELEASE_VERSION,
+  isSafeMode: false,
+  dataDirectory: '~/.openatelier',
+  pluginApi: { host: PLUGIN_API_LEVELS.host, page: PLUGIN_API_LEVELS.page },
+};
 
 async function showAbout(
   version: string,
   options: { readonly hasHost: boolean; readonly update?: ReturnType<typeof fakeAppUpdate> },
 ) {
   const opening = createRecordingOpen();
-  const services = {
-    config: createMemoryConfig(),
-    open: opening.open,
-    ...(options.hasHost ? { hosts: createTestLocalHost().hosts } : {}),
-  };
+  const services = { config: createMemoryConfig(), open: opening.open };
+  const hosts = options.hasHost ? connectedHosts(LOCAL_OVERVIEW) : stubLinks().hosts;
   const update = options.update ?? fakeAppUpdate();
   const model = await createTestModel(
     createAboutModel({
       app: { version, api: PLUGIN_API },
       appUpdate: update.api,
+      hosts,
       install: createInstallTracker(),
     }),
     {},

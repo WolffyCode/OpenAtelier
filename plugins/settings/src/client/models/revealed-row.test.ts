@@ -40,6 +40,7 @@ const REVEALABLE = [
     model: createAboutModel({
       app: APP,
       appUpdate: LINKS.appUpdate,
+      hosts: LINKS.hosts,
       install: createInstallTracker(),
     }),
     target: {},

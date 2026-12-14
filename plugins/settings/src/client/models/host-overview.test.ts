@@ -1,4 +1,4 @@
-import { testMarketPlugin, testPluginList } from '@openatelier/protocol/testing';
+import { testMarketPlugin, testPluginList } from '@openatelier/testkit';
 import { expect, test } from 'vitest';
 import { backendsOf } from './host-overview.ts';
 

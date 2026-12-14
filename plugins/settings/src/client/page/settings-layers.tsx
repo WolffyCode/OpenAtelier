@@ -1,4 +1,4 @@
-import { formatMessage, type DisplayText, type JsonValue } from '@openatelier/sdk';
+import { formatMessage, type DisplayText } from '@openatelier/sdk';
 import {
   CardBox,
   type ContentFit,
@@ -6,7 +6,6 @@ import {
   prefersReducedMotion,
   ContentFitContext,
   SettingsDrillRow,
-  SettingsNextProvider,
   SettingsPane,
   SettingsSection,
   subtleScrollbar,
@@ -51,34 +50,28 @@ const FLASH_MS = 1400;
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/** 一份内容：经组件宿主画，宽高由外框量；列表经 `isOpenNext` 标出下一层是从哪一项进去的。 */
+/** 一份内容：经组件宿主画，宽高由外框量。 */
 function ContentView(props: {
   readonly content: SettingsContent;
   readonly isShown: boolean;
   readonly fit: ContentFit;
 }): ReactNode {
   const { content, isShown, fit } = props;
-  const { page, facades } = useSettingsRuntime();
-  const isOpenNext = useCallback(
-    (kind: string, target: JsonValue) => page.isOpenNext(content.contentId, { kind, target }),
-    [page, content.contentId],
-  );
+  const { facades } = useSettingsRuntime();
   return (
     <div className={styles.content} data-content-id={content.contentId}>
-      <SettingsNextProvider isOpenNext={isOpenNext}>
-        <CardBox
-          cells={OFF_GRID}
-          fit={fit}
-          renderContent={(size) =>
-            facades.components.render(content.contentId, {
-              size,
-              isFocused: isShown,
-              isReadOnly: false,
-              fit,
-            })
-          }
-        />
-      </SettingsNextProvider>
+      <CardBox
+        cells={OFF_GRID}
+        fit={fit}
+        renderContent={(size) =>
+          facades.components.render(content.contentId, {
+            size,
+            isFocused: isShown,
+            isReadOnly: false,
+            fit,
+          })
+        }
+      />
     </div>
   );
 }
@@ -225,10 +218,6 @@ export function returnFocusTo(element: HTMLElement): void {
   window.setTimeout(() => element.removeAttribute('data-flash'), FLASH_MS);
 }
 
-/**
- * 层进退时的动效和焦点（需求 0270）：进一层从右边滑进来、焦点落在新一层第一个能操作的东西上；退一层从左边滑回来、焦点回到那一层
- * 最后有焦点的那一行并亮一下。上面几层一直挂着，滚动位置自己留着。
- */
 function shownLayerElement(
   area: HTMLDivElement | null,
   layer: SettingsLayer | undefined,
@@ -249,6 +238,10 @@ function returnTo(element: HTMLElement, row: HTMLElement | undefined): void {
   }
 }
 
+/**
+ * 层进退时的动效和焦点（需求 0270）：进一层从右边滑进来、焦点落在新一层第一个能操作的东西上；退一层从左边滑回来、焦点回到那一层
+ * 最后有焦点的那一行并亮一下。上面几层的内容一直画着（需求 0299，`SettingsPage` 不暂停它们），滚动位置和那一行都还在。
+ */
 function useLayerMotion(
   areaRef: RefObject<HTMLDivElement | null>,
   layers: readonly SettingsLayer[],

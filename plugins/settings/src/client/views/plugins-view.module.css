@@ -321,9 +321,6 @@
   border-color: var(--oa-wash-4);
   box-shadow: var(--oa-shadow-float);
 }
-.card[aria-current='true'] {
-  border-color: var(--oa-ring);
-}
 .cardUpdate {
   border-color: color-mix(in srgb, var(--oa-info) 45%, transparent);
 }

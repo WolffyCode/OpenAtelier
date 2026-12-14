@@ -291,7 +291,7 @@ function startIslandDrag(event: PointerEvent, context: IslandDragContext): void 
 }
 
 /**
- * 把齿轮的框报给设置入口（需求 0269）：设置是插件，提供方可能还没来，来了再报一次；面板从齿轮长出来。过渡用：0276 齿轮变成
+ * 把齿轮的框报给设置入口（需求 0269）：设置是插件，提供方可能还没来，来了再报一次；面板从齿轮长出来。过渡用：0294 齿轮变成
  * 设置自己的按钮以后删。回「报这个框」。
  */
 function useSettingsAnchor(): (box: PixelRect | null) => void {

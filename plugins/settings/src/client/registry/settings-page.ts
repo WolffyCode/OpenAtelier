@@ -96,9 +96,10 @@ function normalizedTarget(acceptor: ComponentDefinition, target: JsonValue): Jso
 }
 
 /**
- * 设置页（需求 0048、0269、0270）：开着没有、正看哪一页、这一页开着哪几层。一次只露最后一层，上面几层挂着、暂停（`setActive`），
- * 退掉的层撤掉。往下一层就是层里的内容发的打开请求（`target: 'next'`）。换页从那一页的第一层开始；关上只是暂停，再开还在原来
- * 那一层。内容经组件宿主门面挂在内核里，设置插件停了由服务中介跟着撤（需求 0269）。
+ * 设置页（需求 0048、0269、0270）：开着没有、正看哪一页、这一页开着哪几层。一次只露最后一层；上面几层挂着、照常画（只是藏起来），
+ * 回来时滚动位置、填了一半的字、点进去的那一行都在（需求 0299）；退掉的层撤掉。往下一层就是层里的内容发的打开请求
+ * （`target: 'next'`）。换页从那一页的第一层开始；关上只是暂停，再开还在原来那一层。内容经组件宿主门面挂在内核里，设置插件停了
+ * 由服务中介跟着撤（需求 0269）。
  */
 export class SettingsPage {
   private readonly registry: SettingsRegistry;
@@ -266,16 +267,6 @@ export class SettingsPage {
     await this.components.whenReady(content.contentId);
     void this.reveal(content, request.hints ?? null);
     return { status: placement.status, cardId: createCardId(), tabId: content.contentId };
-  }
-
-  /** 这份内容后面那一层开着的是不是这个东西：列表拿它标出是从哪一项进去的。 */
-  isOpenNext(sourceId: TabId, step: SettingsStep): boolean {
-    const found = this.findContent(sourceId);
-    const next = found === undefined ? undefined : this.state.layers[found.index + 1];
-    if (next === undefined || next.entryId !== undefined) {
-      return false;
-    }
-    return next.contents.some((content) => this.isContentShowing(content, step));
   }
 
   /** `ctx.open.locate`：开着的层里已经显示着这个东西的内容。 */
@@ -562,9 +553,9 @@ export class SettingsPage {
 
   private publish(next: SettingsPageState): void {
     this.state = next;
-    const last = next.isOpen ? next.layers.at(-1) : undefined;
-    const visible = new Set(last?.contents.map(({ contentId }) => contentId) ?? []);
-    this.mounted.forEach((mounted, contentId) => mounted.setActive(visible.has(contentId)));
+    // 开着时每一层都照常画：内核的组件宿主不画暂停的内容，藏着的层一暂停，回来就只剩空壳、滚动和输入都丢了（需求 0299）。
+    // 关上设置才都暂停
+    this.mounted.forEach((mounted) => mounted.setActive(next.isOpen));
     this.changes.notify();
   }
 }

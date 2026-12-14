@@ -11,6 +11,7 @@ import {
   type CancelSignal,
   type Context,
   type DisplayText,
+  type HostsApi,
   type InstallRefusal,
   type ReleaseChannel,
   type UpdateTarget,
@@ -84,10 +85,11 @@ export function createInstallTracker(): InstallTracker {
   };
 }
 
-/** 「关于」要的：软件的版本和接口级别（`ctx.app`）、软件更新门面、装的进度。 */
+/** 「关于」要的：软件的版本和接口级别（`ctx.app`）、软件更新门面、主机门面（本机 host 还认的最老一级）、装的进度。 */
 export interface AboutLinks {
   readonly app: { readonly version: string; readonly api: number };
   readonly appUpdate: AppUpdateApi;
+  readonly hosts: HostsApi;
   readonly install: InstallTracker;
 }
 
@@ -161,9 +163,10 @@ function versionInfoOf(state: AboutState): string {
   return lines.join('\n');
 }
 
-// 有的上下文里没有到 host 的连接（只测页面的），那就当 host 没报
-function minApiOf(ctx: Context): number | null {
-  return ctx.get('hosts')?.local()?.pluginApi?.page.minLevel ?? null;
+// 本机 host 握手时报的、页面这一侧还认的最老一级（跟「主机 › 概览」读同一个门面，需求 0299）；没连上过就当没报
+function minApiOf(hosts: HostsApi): number | null {
+  const localId = hosts.localId();
+  return localId === null ? null : (hosts.overview(localId)?.pluginApi.page.minLevel ?? null);
 }
 
 // 发给 host、主进程的：没做成把原因写在页上，不往外抛
@@ -248,7 +251,7 @@ function aboutCommandsOf(ctx: Context, links: AboutLinks, state: AboutState) {
 
 /** 「关于」的模型。 */
 export function createAboutModel(links: AboutLinks) {
-  const { app, appUpdate, install } = links;
+  const { app, appUpdate, hosts, install } = links;
   return defineModel({
     type: 'openatelier.settings/about',
     params: aboutParams,
@@ -260,7 +263,7 @@ export function createAboutModel(links: AboutLinks) {
         channel,
         build,
         api: app.api,
-        minApi: minApiOf(ctx),
+        minApi: minApiOf(hosts),
         license: LICENSE,
         update: appUpdate.view(),
         canInstall: appUpdate.canInstall(),
@@ -282,15 +285,12 @@ export function createAboutModel(links: AboutLinks) {
           self.signal.onCancel(install.subscribe(update));
           // host 每有一点变化都会通知：它还认的最老一级没变就不重设，免得卡白白重画
           const updateMinApi = (): void => {
-            const minApi = minApiOf(ctx);
+            const minApi = minApiOf(hosts);
             if (minApi !== self.getState().minApi) {
               self.setState({ ...self.getState(), minApi });
             }
           };
-          const stopHosts = ctx.get('hosts')?.subscribe(updateMinApi);
-          if (stopHosts !== undefined) {
-            self.signal.onCancel(stopHosts);
-          }
+          self.signal.onCancel(hosts.subscribe(updateMinApi));
         },
       };
     },
