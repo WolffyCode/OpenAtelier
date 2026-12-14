@@ -85,7 +85,7 @@
 - **改了被改名的文件**：`packages/testkit/src/node/demo-versions.ts`（卡 v2 覆盖改读画布口子里的卡片种类）要改到 `echo-versions.ts` 的 `ECHO_CARD_V2`。
 - **新加的引用**：那一批新写的测试、文档里提到演示插件的（`scripts/plugins/product-manifest.test.ts`、`packages/protocol/src/plugins.test.ts`、`frames.test.ts`、`apps/host/src/local-import.test.ts`、`plugin-operations.test.ts`、`scripts/release/plugin-package-e2e.ts`、`docs/plugins.md`、`docs/testing.md`），照这一份的对照换成新夹具的名字；`PLUGIN_SOURCES` 里它新加的 `canvas`、`settings`、`sidebar`、`sidebarButtons` 跟这一份的 `echoService`、`echoCard` 并在一起。
 - 两边都改了的文件还有 testkit 的 `index.ts`、`plugin-fixtures.ts`、设置插件的三个插件页单测、`tests/e2e/settings/plugins-tab.spec.ts`、`tests/e2e/safe-mode/safe-mode.spec.ts`、`pnpm-lock.yaml`，冲突按两边都要的合。
-- **合进来以后必须重跑 `pnpm test:plugin-package`**：这一份跑它时挂在用到夹具之前（见验收记录），「打包应用里从市场装回声卡、前端部分经 `openatelier://app/plugins/…` 取到、回声回来」那一段没验到。0289 的 f95ba8ae 让这份脚本带上画布、侧边栏、设置三个种子，那一批合进来以后重跑一次，把这一段补验上；脚本里的名字合的时候照上一条换成回声夹具。脚本还按旧名字找设置（导航「设置页签」、按钮「插件」），0271 以后页签叫「界面插件」，重跑前核一下 f95ba8ae 有没有一起改。
+- **合进来以后必须重跑 `pnpm test:plugin-package`**：这一份跑它时挂在用到夹具之前（见验收记录），「打包应用里从市场装回声卡、前端部分经 `openatelier://app/plugins/…` 取到、回声回来」那一段没验到。0289 的 f95ba8ae 让这份脚本带上画布、侧边栏、设置三个种子，那一批合进来以后重跑一次，把这一段补验上；脚本里的名字合的时候照上一条换成回声夹具。这一份已把脚本里找设置页的那一处改成 0271 以后的名字（左栏「设置的目录」里的「界面插件」），f95ba8ae 那边要是也改了这一处，合的时候留这一份的写法；后面几步（市场那一页、装、回画布）的按钮名这一趟没跑到，重跑时一起核。
 - 开发 host 的数据目录（`~/.openatelier-dev`）里以前构建的 `plugins/repo-builds/openatelier.demo-*` 不会自己清掉，留着不影响什么（仓库里没有这两个目录，开发 host 不再登记它们）。
 
 ## 留给后面的

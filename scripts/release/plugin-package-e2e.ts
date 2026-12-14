@@ -7,7 +7,7 @@
  * - 应用装在临时的「应用程序」目录，数据目录带中文和空格；窗口不显示、不进程序坞，经 CDP 操作页面（发的是页面里的输入事件，
  *   不动真鼠标、不抢焦点）；不卸载、不撤回，不往废纸篓里放东西。
  *
- * 走一遍：0 个插件时页面起来、浮岛和画布在，空画布正中写「还没有装插件」，空白卡写「还没有插件提供卡片」，「去装插件」打开设置的「插件」页签；在页签的市场里
+ * 走一遍：0 个插件时页面起来、浮岛和画布在，空画布正中写「还没有装插件」，空白卡写「还没有插件提供卡片」，「去装插件」打开设置的「界面插件」页；在这一页的市场里
  * 装回声卡（顺带装回声服务），装进带中文和空格的插件仓；回到画布选回声卡，前端部分经 `openatelier://app/plugins/…` 取到，
  * 发一句回声回来；整趟页面没有报错。
  */
@@ -113,11 +113,11 @@ function settingsGearOf(page: Page): Locator {
 
 /**
  * 0 个插件：空画布正中写「还没有装插件」；在画布左上那一块右键新增一张空白卡（正中是那句话和它的按钮），核它写「还没有插件
- * 提供卡片」；点卡上的「去装插件」打开设置的「插件」页签。回那张卡。
+ * 提供卡片」；点卡上的「去装插件」打开设置的「界面插件」页。回那张卡。
  */
 async function opensWithoutPlugins(page: Page): Promise<Locator> {
   step(
-    '0 个插件：浮岛和画布在，空画布正中写「还没有装插件」；空白卡写「还没有插件提供卡片」，「去装插件」打开设置的「插件」页签',
+    '0 个插件：浮岛和画布在，空画布正中写「还没有装插件」；空白卡写「还没有插件提供卡片」，「去装插件」打开设置的「界面插件」页',
   );
   await settingsGearOf(page).waitFor({ timeout: STARTUP_TIMEOUT_MS });
   const canvasArea = page.locator('[data-canvas-area]');
@@ -134,20 +134,21 @@ async function opensWithoutPlugins(page: Page): Promise<Locator> {
   await card.getByText('还没有插件提供卡片').waitFor();
   check(true, '空白卡写「还没有插件提供卡片」');
   await card.getByRole('button', { name: '去装插件' }).click();
-  const pluginsTab = page
-    .getByRole('navigation', { name: '设置页签' })
-    .getByRole('button', { name: '插件' });
-  await pluginsTab.waitFor();
+  const pluginsPage = page
+    .getByRole('navigation', { name: '设置的目录' })
+    .getByRole('button')
+    .filter({ has: page.getByText('界面插件', { exact: true }) });
+  await pluginsPage.waitFor();
   check(
-    (await pluginsTab.getAttribute('aria-current')) === 'true',
-    '「去装插件」打开的是设置的「插件」页签',
+    (await pluginsPage.getAttribute('aria-current')) === 'page',
+    '「去装插件」打开的是设置的「界面插件」页',
   );
   return card;
 }
 
-/** 在「插件」页签的市场里装回声卡：确认那一步写要一起装回声服务；装上不重启。关掉设置回画布。 */
+/** 在「界面插件」页的市场里装回声卡：确认那一步写要一起装回声服务；装上不重启。关掉设置回画布。 */
 async function installsEchoCard(page: Page, home: string): Promise<void> {
-  step('在「插件」页签的市场里装回声卡：要一起装回声服务，装上不重启，装进带中文和空格的插件仓');
+  step('在「界面插件」页的市场里装回声卡：要一起装回声服务，装上不重启，装进带中文和空格的插件仓');
   const settings = page.getByRole('region', { name: '设置' });
   await settings.getByRole('button', { name: '插件市场' }).click();
   const echoCard = settings.getByRole('button', { name: '回声卡', exact: true });
