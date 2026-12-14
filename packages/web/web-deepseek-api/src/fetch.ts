@@ -27,6 +27,17 @@ export interface DeepSeekFetchApiOptions {
  */
 export class DeepSeekFetchApiProvider implements WebFetchProvider {
   readonly id = DEEPSEEK_FETCH_API_PROVIDER_ID
+  /** Billing information when no account service is available. */
+  readonly keyDescription = {
+    en: 'Can\'t reach intranet or local addresses. Incurs charges billed to the API key.',
+    zh: '无法访问内网和本机。会产生费用，由 API Key 支付。',
+    ja: 'イントラネットやローカルのアドレスにはアクセスできません。API キーに料金が請求されます。',
+    es: 'No puede acceder a direcciones de la intranet ni locales. Genera cargos en la clave API.',
+    fr: 'N’accède pas aux adresses intranet ou locales. Frais facturés à la clé API.',
+    de: 'Erreicht keine Intranet- oder lokalen Adressen. Kosten werden dem API-Schlüssel berechnet.',
+    ru: 'Адреса интрасети и локальные адреса недоступны. Платная услуга с оплатой по ключу API.',
+    pt: 'Não acessa endereços da intranet nem locais. Gera cobranças na chave API.',
+  }
   /** Picker description: what this provider suits and what it costs or cannot do. */
   readonly description: NonNullable<WebFetchProvider['description']> = {
     en: "Can't reach intranet or local addresses. Incurs charges, paid by the account or API key chosen under Billing.",

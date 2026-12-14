@@ -316,8 +316,8 @@ describe.each(OPERATIONS)('%s in any other conversation', (operation) => {
 
   it('is not ready and names both recoveries without a key and a sign-in', async () => {
     const subject = operation === 'search' ? 'Search' : 'Fetch'
-    for (const account of [signedOut(), undefined]) {
-      const { ctx, sent } = await mount({ routes: bothRoutes, ...account === undefined ? {} : { account } })
+    {
+      const { ctx, sent } = await mount({ routes: bothRoutes, account: signedOut() })
       expect(await ready(ctx, operation, 'moonshotai')).toBe(false)
       await expect(operate(ctx, operation, 'moonshotai')).rejects.toMatchObject({
         code: 'WEB_PROVIDER_CREDENTIAL_MISSING',
@@ -493,7 +493,9 @@ describe.each(OPERATIONS)('%s billed to the signed-in DeepSeek account', (operat
       expect(await ready(ctx, operation, route)).toBe(false)
       await expect(operate(ctx, operation, route)).rejects.toMatchObject({
         code: 'WEB_PROVIDER_CREDENTIAL_MISSING',
-        message: `DeepSeek ${subject} API bills only the signed-in DeepSeek account, and no signed-in DeepSeek account is`
+        message: account === undefined
+          ? `DeepSeek ${subject} API billing is unavailable. Choose another billing method on the Web search and fetch settings page.`
+          : `DeepSeek ${subject} API bills only the signed-in DeepSeek account, and no signed-in DeepSeek account is`
           + ` available. ${subject} did not send the request. Guide the user to sign in to DeepSeek, or to set`
           + ` web-deepseek-api.${operation}Billing to "api-key" or "auto" on the Web search and fetch settings page.`,
       })
@@ -754,8 +756,21 @@ describe('stored settings', () => {
 })
 
 describe('provider registration', () => {
-  it('lists both APIs with their descriptions for the provider menus', async () => {
+  it('refreshes both descriptions as the account service mounts and leaves', async () => {
     const { ctx } = await mount({})
+    const original = ctx.web.listProviders()
+    const changed = vi.fn(() => ctx.web.listProviders())
+    ctx.on('web/providers-changed', changed)
+    const dispose = ctx.provide('deepseekAccount', signedOut())
+    expect(changed).toHaveLastReturnedWith(ctx.web.listProviders())
+    expect(ctx.web.listProviders().search).not.toEqual(original.search)
+    expect(ctx.web.listProviders().fetch).not.toEqual(original.fetch)
+    dispose()
+    expect(changed).toHaveLastReturnedWith(original)
+  })
+
+  it('lists both APIs with their descriptions for the provider menus', async () => {
+    const { ctx } = await mount({ account: signedOut() })
     const { search, fetch } = ctx.web.listProviders()
     expect(search.map(({ id }) => id)).toEqual(['deepseek-search-api'])
     expect(fetch.map(({ id }) => id)).toEqual(['deepseek-fetch-api'])
@@ -767,5 +782,23 @@ describe('provider registration', () => {
       en: "Can't reach intranet or local addresses. Incurs charges, paid by the account or API key chosen under Billing.",
       zh: '无法访问内网和本机。会产生费用，由「计费方式」选定的账号或 API Key 支付。',
     })
+  })
+})
+
+describe.each(OPERATIONS)('%s without account support', (operation) => {
+  it.each(['auto', 'api-key'])('uses only a configured key for %s and never suggests login', async (billing) => {
+    const config = { [`${operation}Billing`]: billing }
+    const missing = await mount({ config })
+    await expect(operate(missing.ctx, operation)).rejects.toThrow(/requires an API key.*Models page/)
+    expect(missing.sent()).toEqual([])
+    const keyed = await mount({ config, environment: { DEEPSEEK_API_KEY: 'fixture' } })
+    await operate(keyed.ctx, operation)
+    expect(keyed.sent()).toMatchObject([{ authorization: 'Bearer fixture', token: null }])
+  })
+
+  it('does not charge a key when account billing is explicitly selected', async () => {
+    const { ctx, sent } = await mount({ config: { [`${operation}Billing`]: 'account' }, environment: { DEEPSEEK_API_KEY: 'fixture' } })
+    await expect(operate(ctx, operation)).rejects.toThrow('Choose another billing method')
+    expect(sent()).toEqual([])
   })
 })

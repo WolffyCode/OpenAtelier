@@ -175,16 +175,19 @@ export function apply(ctx: Context, config: Config): void {
     } : {},
   }))
   const fetchApi = new DeepSeekFetchApiProvider(() => current('fetch'))
+  ctx.on('internal/service', (service: string) => {
+    if (service === 'deepseekAccount') ctx.emit('web/providers-changed')
+  })
   ctx.web.registerSearchProvider({
     id: searchApi.id,
-    description: searchApi.description,
+    get description() { return ctx.get('deepseekAccount') ? searchApi.description : searchApi.keyDescription },
     available: () => searchApi.available(),
     ready: ready('search'),
     search: (request, signal) => searchApi.search(request, signal),
   })
   ctx.web.registerFetchProvider({
     id: fetchApi.id,
-    description: fetchApi.description,
+    get description() { return ctx.get('deepseekAccount') ? fetchApi.description : fetchApi.keyDescription },
     available: () => fetchApi.available(),
     ready: ready('fetch'),
     fetch: (request, signal) => fetchApi.fetch(request, signal),
@@ -226,15 +229,23 @@ function resolveTarget(
         + ` ${name}.${prefix}ApiKeyEnv.`,
     } }
   }
+  const accountAvailable = ctx.get('deepseekAccount') !== undefined
   const candidates = ctx.deepseekAuth.candidates({
     consumer: name, accepts: ['account', 'api-key'], billing: own.billing, route: llmProvider,
     destination: { path: `${TOOLS_PATH}${path}` },
   })
   const rule: Rule = own.billing !== 'auto' ? own.billing : CONVERSATION_RULE[ctx.deepseekAuth.routeKind(llmProvider) ?? 'other']
   const ref: string = candidates.filter(isCandidate).find(candidate => candidate.reference !== undefined)?.reference ?? DEEPSEEK_API_KEY
+  let missingCredentialMessage = missingMessage(capability, rule, ref)
+  if (!accountAvailable) {
+    missingCredentialMessage = own.billing === 'account'
+      ? `DeepSeek ${subject} API billing is unavailable. Choose another billing method on the Web search and fetch settings page.`
+      : `DeepSeek ${subject} API requires an API key. Guide the user to add the key on the Models page`
+        + ` or export ${JSON.stringify(ref)} in the launching environment.`
+  }
   return { guidance: guidance(false), auth: {
     sources: candidates.map(candidate => isCandidate(candidate) ? candidate : unresolved(capability, candidate)),
-    missingCredentialMessage: missingMessage(capability, rule, ref),
+    missingCredentialMessage,
   } }
 }
 

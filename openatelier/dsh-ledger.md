@@ -85,6 +85,19 @@
 | 0307-D4 | `apps/desktop/tests/welcome-startup.spec.ts` | 产品文案、欢迎页及账号能力开关 |
 | 0307-D4 | `apps/desktop/tests/welcome-window.spec.ts` | 产品文案、欢迎页及账号能力开关 |
 | 0307-D4 | `packages/mcp/mcp-client/src/oauth.ts` | 产品文案、欢迎页及账号能力开关 |
+| 0307-D4W | `packages/client/ui-settings-web-search/src/client/WebSearchCard.tsx` | 网页计费菜单和缺凭据提示跟随账号能力 |
+| 0307-D4W | `packages/client/ui-settings-web-search/src/client/index.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
+| 0307-D4W | `packages/client/ui-settings-web-search/src/client/locales.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
+| 0307-D4W | `packages/client/ui-settings-web-search/src/client/web-search-card-controller.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
+| 0307-D4W | `packages/client/ui-settings-web-search/tests/card.client.spec.tsx` | 网页计费菜单和缺凭据提示跟随账号能力 |
+| 0307-D4W | `packages/client/ui-settings-web-search/tests/controller.client.spec.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
+| 0307-D4W | `packages/web/web-deepseek-api/src/fetch.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
+| 0307-D4W | `packages/web/web-deepseek-api/src/index.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
+| 0307-D4W | `packages/web/web-deepseek-api/src/search.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
+| 0307-D4W | `packages/web/web-deepseek-api/tests/credential-resolution.spec.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
+| 0307-D4W | `packages/web/web-search-deepseek/src/index.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
+| 0307-D4W | `packages/web/web-search-deepseek/src/provider.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
+| 0307-D4W | `packages/web/web-search-deepseek/tests/settings.spec.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
 
 ## 定制
 

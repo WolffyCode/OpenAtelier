@@ -172,6 +172,7 @@ export interface WebProviderSectionState<K extends string> {
 
 /** What the web search and fetch page renders. */
 export interface WebSearchCardState extends SettingsFormShell {
+  accountSignIn: boolean
   /** Invalid edits or failed saves that changing providers must keep visible. */
   selectionBlocked: boolean
   /**
@@ -254,6 +255,17 @@ type CredentialViews = Readonly<Record<string, { configured: boolean; writable: 
 
 /** Bridges the settings scopes, the provider lists, and the credentials domain onto the page. */
 export class WebSearchCardController {
+  private accountSignIn = false
+
+  /**
+   * Republish billing choices when the optional account service mounts or leaves.
+   * @param enabled - Whether users can sign in from this client.
+   */
+  setAccountSignIn(enabled: boolean): void {
+    this.accountSignIn = enabled
+    this.publish()
+  }
+
   private readonly selection: SettingsFormModel<WebProviderSelection>
   private readonly api: SettingsFormModel<WebApiSettings>
   private readonly legacy: SettingsFormModel<WebLegacySettings>
@@ -446,6 +458,7 @@ export class WebSearchCardController {
     const base = this.scopes.web.getSnapshot().base as WebProviderSelection | undefined
     return {
       ...shell,
+      accountSignIn: this.accountSignIn,
       selectionBlocked: shell.invalid || shell.failed,
       providersFailed: this.providersFailed,
       search: {
@@ -618,6 +631,7 @@ export class WebSearchCardController {
    * @param billing - the billing to stage.
    */
   private selectBilling(capability: WebBillingCapability, billing: WebBilling): void {
+    if (!this.accountSignIn && billing === 'account') return
     const field = `${capability}Billing` as const
     const composed = (this.scopes.api.getSnapshot().base as WebApiSettings | undefined)?.[field] ?? 'auto'
     if (composed === billing) this.api.actions().resetField(field)

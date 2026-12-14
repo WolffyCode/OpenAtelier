@@ -52,6 +52,10 @@ export function apply(ctx: ClientContext): void {
   const card = new WebSearchCardController({
     web: ctx.configForms.get(WEB_NS), api: ctx.configForms.get(WEB_API_NS), legacy: ctx.configForms.get(WEB_SEARCH_NS),
   }, ctx)
+  ctx.inject(['accountSignIn'], child => child.effect(() => {
+    card.setAccountSignIn(true)
+    return () => { card.setAccountSignIn(false) }
+  }))
   ctx.effect(() => () => { card.dispose() }, 'ui-settings-web-search: form subscription')
   // The credentials the page reports are not part of any settings section, so
   // no scope publishes when one is written. This is the only signal

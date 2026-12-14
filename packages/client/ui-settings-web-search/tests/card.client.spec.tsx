@@ -49,6 +49,7 @@ const resolveText = vi.fn((text: string | { en: string; [locale: string]: string
 function shipped(): WebSearchCardState {
   return {
     ...settled,
+    accountSignIn: true,
     selectionBlocked: false,
     providersFailed: false,
     search: { selected: 'deepseek-search-api', options: SEARCH_OPTIONS, kind: 'deepseek', auto: false },
@@ -483,4 +484,16 @@ describe('WebSearchCard', () => {
     expect(screen.getByLabelText(en.count).getAttribute('aria-invalid')).toBe('true')
     expect(screen.getByRole('button', { name: en.save })).toHaveProperty('disabled', true)
   })
+})
+
+it('offers key billing without login and preserves an unavailable account selection', () => {
+  const { actions } = renderPage({ ...apis(), accountSignIn: false })
+  expect(billingMenu(en.fetchSection).textContent).toBe(en.billingUnavailable)
+  expect(actions.selectBilling).not.toHaveBeenCalled()
+  for (const section of [en.fetchSection, en.searchSection]) {
+    fireEvent.click(billingMenu(section))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([en.billingAuto, en.billingApiKey])
+    fireEvent.click(screen.getByRole('menuitem', { name: en.billingApiKey }))
+  }
+  expect(actions.selectBilling.mock.calls).toEqual([['fetch', 'api-key'], ['search', 'api-key']])
 })

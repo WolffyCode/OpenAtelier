@@ -199,6 +199,17 @@ type SearchAuth = Pick<DeepSeekAuthorization, 'kind' | 'headers' | 'reject' | 'r
  */
 export class DeepSeekSearchProvider implements WebSearchProvider {
   readonly id = DEEPSEEK_PROVIDER_ID
+  /** Billing information when no account service is available. */
+  readonly keyDescription = {
+    en: 'No per-search charge. Each search uses extra model tokens and requires an API key.',
+    zh: '搜索不按次收费，每次搜索额外消耗模型 token，需要 API Key。',
+    ja: '検索ごとの料金はかかりません。追加のモデルトークンを消費し、API キーが必要です。',
+    es: 'Sin cargo por búsqueda. Consume tokens adicionales y requiere una clave API.',
+    fr: 'Sans frais par recherche. Consomme des jetons supplémentaires et nécessite une clé API.',
+    de: 'Keine Gebühr pro Suche. Verbraucht zusätzliche Modell-Tokens und erfordert einen API-Schlüssel.',
+    ru: 'Без платы за поиск. Расходуются дополнительные токены модели, требуется ключ API.',
+    pt: 'Sem cobrança por pesquisa. Usa tokens extras e requer chave API.',
+  }
   /** Picker description: what this provider suits and what it costs or cannot do. */
   readonly description: NonNullable<WebSearchProvider['description']> = {
     en: 'No per-search charge, but every search uses extra model tokens. Requires a DeepSeek account or API key.',

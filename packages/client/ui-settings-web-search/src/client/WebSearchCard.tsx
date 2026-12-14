@@ -92,7 +92,7 @@ export function WebSearchCard(props: WebSearchCardProps) {
               {...state.count}
               onEdit={editCount} onReset={resetCount} />
             {state.searchBilling !== undefined && (
-              <BillingField capability="search" t={t} billing={state.searchBilling} disabled={disabled}
+              <BillingField accountSignIn={state.accountSignIn} capability="search" t={t} billing={state.searchBilling} disabled={disabled}
                 onSelect={props.selectBilling} resolveText={props.resolveText} />
             )}
           </div>
@@ -100,7 +100,7 @@ export function WebSearchCard(props: WebSearchCardProps) {
         {search.kind === 'legacy' && state.legacyKey !== undefined && (
           <div className={styles.panel}>
             <SettingsSecretField id="plugin-config-web-search-key" label={t('credential')}
-              hint={t('legacyKeyHint', { ref: state.legacyKey.ref })}
+              hint={t(state.accountSignIn ? 'legacyKeyHint' : 'legacyKeyOnly', { ref: state.legacyKey.ref })}
               // The credentials domain accepts a key even when the settings document
               // itself is read-only; they are separate stores with separate refusals,
               // so the settings document's writability does not disable this control.
@@ -130,7 +130,7 @@ export function WebSearchCard(props: WebSearchCardProps) {
           description={describe(fetch)} hint={fetch.kind === 'plugin' ? t('pluginProviderHint') : undefined} />
         {state.fetchBilling !== undefined && (
           <div className={styles.panel}>
-            <BillingField capability="fetch" t={t} billing={state.fetchBilling} disabled={disabled}
+            <BillingField accountSignIn={state.accountSignIn} capability="fetch" t={t} billing={state.fetchBilling} disabled={disabled}
               onSelect={props.selectBilling} resolveText={props.resolveText} />
           </div>
         )}
@@ -206,6 +206,7 @@ const BILLING_COPY = {
 
 /** Billing entries in menu order. */
 const BILLINGS: readonly WebBilling[] = ['auto', 'account', 'api-key']
+const KEY_BILLINGS: readonly WebBilling[] = ['auto', 'api-key']
 
 /** Separator between the field names of the advanced-override tag, by language. */
 const FIELD_SEPARATOR = { en: ', ', zh: '、', ja: '、', es: ', ', fr: ', ', de: ', ', ru: ', ', pt: ', ' }
@@ -218,6 +219,7 @@ const FIELD_SEPARATOR = { en: ', ', zh: '、', ja: '、', es: ', ', fr: ', ', de
  * @returns the labelled billing menu.
  */
 function BillingField(props: {
+  accountSignIn: boolean
   capability: 'search' | 'fetch'
   t: T
   billing: WebBillingState
@@ -229,10 +231,13 @@ function BillingField(props: {
   const { t, billing, capability, onSelect } = props
   const id = `plugin-config-web-${capability}-billing`
   const labelId = `${id}-label`
+  const choices = props.accountSignIn ? BILLINGS : KEY_BILLINGS
+  const unavailable = !props.accountSignIn && billing.value === 'account' && !billing.advancedOverride.length
+  const hint = props.accountSignIn ? BILLING_COPY[billing.value].hintKey : 'billingApiKeyHint'
   const selectBilling = useCallback((mode: string) => {
-    /* v8 ignore next */
-    onSelect(capability, BILLINGS.find(entry => entry === mode) ?? billing.value)
-  }, [billing.value, capability, onSelect])
+    const choice = choices.find(entry => entry === mode)
+    if (choice) onSelect(capability, choice)
+  }, [choices, capability, onSelect])
   return (
     <div className={styles.panelField}>
       <div className={styles.panelHead}>
@@ -243,12 +248,11 @@ function BillingField(props: {
           </Tag>
         )}
       </div>
-      <Dropdown id={id} labelledBy={labelId} items={BILLINGS.map(mode => ({ id: mode, label: t(BILLING_COPY[mode].nameKey) }))}
-        selectedId={billing.value} valueLabel={t(BILLING_COPY[billing.value].nameKey)}
+      <Dropdown id={id} labelledBy={labelId} items={choices.map(mode => ({ id: mode, label: t(BILLING_COPY[mode].nameKey) }))}
+        selectedId={billing.value} valueLabel={t(props.accountSignIn || billing.value !== 'account' ? BILLING_COPY[billing.value].nameKey : 'billingUnavailable')}
         disabled={props.disabled || billing.advancedOverride.length > 0}
-        // The menu offers only BILLINGS entries, so the fallback never applies.
         onSelect={selectBilling} />
-      <p className={styles.hint}>{t(BILLING_COPY[billing.value].hintKey)}</p>
+      <p className={styles.hint}>{t(unavailable ? 'billingUnavailable' : hint)}</p>
     </div>
   )
 }

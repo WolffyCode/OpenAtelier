@@ -71,6 +71,17 @@ export class DeepSeekSearchApiProvider implements WebSearchProvider {
   readonly id = DEEPSEEK_SEARCH_API_PROVIDER_ID
   /** Monotonic start times (ms) of requests inside the current window, oldest first. */
   private readonly starts: number[] = []
+  /** Billing information when no account service is available. */
+  readonly keyDescription = {
+    en: 'Incurs charges billed to the API key.',
+    zh: '会产生费用，由 API Key 支付。',
+    ja: 'API キーに料金が請求されます。',
+    es: 'Genera cargos en la clave API.',
+    fr: 'Frais facturés à la clé API.',
+    de: 'Kosten werden dem API-Schlüssel berechnet.',
+    ru: 'Платная услуга с оплатой по ключу API.',
+    pt: 'Gera cobranças na chave API.',
+  }
   /** Picker description: what this provider suits and what it costs or cannot do. */
   readonly description: NonNullable<WebSearchProvider['description']> = {
     en: 'Incurs charges, paid by the account or API key chosen under Billing.',

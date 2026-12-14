@@ -191,9 +191,12 @@ export function apply(ctx: Context, config: Config): void {
     apiVersion: config.apiVersion.get(), maxTokens: config.maxTokens.get(), maxUses: config.maxUses.get(),
   })
   const provider = new DeepSeekSearchProvider(options)
+  ctx.on('internal/service', (service: string) => {
+    if (service === 'deepseekAccount') ctx.emit('web/providers-changed')
+  })
   ctx.web.registerSearchProvider({
     id: provider.id,
-    description: provider.description,
+    get description() { return ctx.get('deepseekAccount') ? provider.description : provider.keyDescription },
     available: () => provider.available(),
     ready: llmProvider => searchConfigured(ctx, options(), llmProvider),
     search: (request, signal) => provider.search(request, signal),

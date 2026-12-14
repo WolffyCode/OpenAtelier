@@ -15,7 +15,7 @@ export type WebSearchSettingsLocaleKey =
   | 'overridden' | 'reset' | 'readOnly' | 'unavailable'
   | 'save' | 'saving' | 'saveFailed' | 'invalidNumber' | 'invalidCount'
   | 'billing' | 'billingAuto' | 'billingAutoHint' | 'billingAccount' | 'billingAccountHint' | 'billingApiKey' | 'billingApiKeyHint'
-  | 'billingAdvancedOverride'
+  | 'billingAdvancedOverride' | 'billingUnavailable' | 'legacyKeyOnly'
 
 /** English copy. */
 export const en: Record<WebSearchSettingsLocaleKey, string> = {
@@ -62,6 +62,8 @@ export const en: Record<WebSearchSettingsLocaleKey, string> = {
   billingAccountHint: 'Requires signing in to DeepSeek.',
   billingApiKey: 'DeepSeek API key',
   billingApiKeyHint: 'Uses the API key from the Models page; set one first.',
+  billingUnavailable: 'Current billing method unavailable. Choose another.',
+  legacyKeyOnly: 'Uses this API key ({ref}), shared with Models by default.',
   billingAdvancedOverride: 'Overridden by {fields}',
 }
 
@@ -110,6 +112,8 @@ export const zh: Record<WebSearchSettingsLocaleKey, string> = {
   billingAccountHint: '需要先登录 DeepSeek 账号。',
   billingApiKey: 'DeepSeek API Key',
   billingApiKeyHint: '使用「模型」页配置的 API Key，需要先配置。',
+  billingUnavailable: '当前计费方式不可用，请重新选择',
+  legacyKeyOnly: '使用此 API Key（{ref}），默认与「模型」页共用。',
   billingAdvancedOverride: '已被 {fields} 覆盖',
 }
 
@@ -167,6 +171,8 @@ export const ja = {
   'billingAccountHint': 'DeepSeek へのログインが必要です。',
   'billingApiKey': 'DeepSeek API キー',
   'billingApiKeyHint': 'モデルページの API キーを使います。先に設定してください。',
+  billingUnavailable: '現在の課金方法は利用できません。選び直してください。',
+  legacyKeyOnly: 'この API キー（{ref}）を使用します。既定ではモデル設定と共有します。',
   'billingAdvancedOverride': '{fields} により上書き済み',
 } satisfies Record<keyof typeof en, string>
 
@@ -215,6 +221,8 @@ export const es = {
   billingAccountHint: 'Requiere iniciar sesión en DeepSeek.',
   billingApiKey: 'Clave de API de DeepSeek',
   billingApiKeyHint: 'Usa la clave de API de la página Modelos; configúrela primero.',
+  billingUnavailable: 'Método de facturación no disponible. Elige otro.',
+  legacyKeyOnly: 'Usa esta clave API ({ref}), compartida con Modelos por defecto.',
   billingAdvancedOverride: 'Anulado por {fields}',
 } satisfies Record<keyof typeof en, string>
 
@@ -263,6 +271,8 @@ export const fr = {
   billingAccountHint: 'Nécessite une connexion à DeepSeek.',
   billingApiKey: 'Clé API DeepSeek',
   billingApiKeyHint: "Utilise la clé API de la page Modèles ; définissez-en une d'abord.",
+  billingUnavailable: 'Mode de facturation indisponible. Choisissez-en un autre.',
+  legacyKeyOnly: 'Utilise cette clé API ({ref}), partagée avec Modèles par défaut.',
   billingAdvancedOverride: 'Remplacé par {fields}',
 } satisfies Record<keyof typeof en, string>
 
@@ -311,6 +321,8 @@ export const de = {
   billingAccountHint: 'Erfordert eine Anmeldung bei DeepSeek.',
   billingApiKey: 'DeepSeek-API-Schlüssel',
   billingApiKeyHint: 'Verwendet den API-Schlüssel der Seite Modelle; legen Sie zuerst einen fest.',
+  billingUnavailable: 'Abrechnung nicht verfügbar. Bitte neu wählen.',
+  legacyKeyOnly: 'Verwendet diesen API-Schlüssel ({ref}), standardmäßig mit Modelle geteilt.',
   billingAdvancedOverride: 'Überschrieben durch {fields}',
 } satisfies Record<keyof typeof en, string>
 
@@ -359,6 +371,8 @@ export const ru = {
   billingAccountHint: 'Требуется вход в DeepSeek.',
   billingApiKey: 'Ключ API DeepSeek',
   billingApiKeyHint: 'Использует ключ API со страницы моделей; сначала задайте его.',
+  billingUnavailable: 'Способ оплаты недоступен. Выберите другой.',
+  legacyKeyOnly: 'Используется этот ключ API ({ref}), общий с настройками моделей.',
   billingAdvancedOverride: 'Переопределено: {fields}',
 } satisfies Record<keyof typeof en, string>
 
@@ -407,5 +421,7 @@ export const pt = {
   billingAccountHint: 'Requer login na DeepSeek.',
   billingApiKey: 'Chave de API da DeepSeek',
   billingApiKeyHint: 'Usa a chave de API da página Modelos; defina uma primeiro.',
+  billingUnavailable: 'Método de cobrança indisponível. Escolha outro.',
+  legacyKeyOnly: 'Usa esta chave API ({ref}), compartilhada com Modelos por padrão.',
   billingAdvancedOverride: 'Substituído por {fields}',
 } satisfies Record<keyof typeof en, string>

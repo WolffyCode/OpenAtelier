@@ -542,6 +542,20 @@ describe('WebSearchCardController deployment defaults', () => {
   })
 })
 
+it('withdraws account billing without changing the chosen value', async () => {
+  const fixture = bench()
+  try {
+    serve(fixture, { value: API_SELECTION, base: API_SELECTION })
+    await vi.waitFor(() => { expect(fixture.state().search.kind).toBe('deepseek') })
+    fixture.face.selectBilling('search', 'account')
+    expect(fixture.state().searchBilling?.value).toBe('auto')
+    fixture.controller.setAccountSignIn(true)
+    fixture.face.selectBilling('search', 'account')
+    fixture.controller.setAccountSignIn(false)
+    expect(fixture.state()).toMatchObject({ accountSignIn: false, searchBilling: { value: 'account' } })
+  } finally { fixture.controller.dispose() }
+})
+
 describe('WebSearchCardController sections', () => {
   it('stages and resets the legacy endpoint and search limit apart from the result count, clearing a blank limit', async () => {
     const b = bench({ accept: true })
