@@ -3,9 +3,9 @@ import { pluginOfTag, pluginTagOf } from './release-tags.ts';
 
 describe('插件的 tag（需求 0247）', () => {
   test('写成 plugin-<id>-v<完整版本号>，拆得回来', () => {
-    const tag = pluginTagOf('openatelier.demo-card', '0.2.0-beta');
-    expect(tag).toBe('plugin-openatelier.demo-card-v0.2.0-beta');
-    expect(pluginOfTag(tag)).toEqual({ id: 'openatelier.demo-card', version: '0.2.0-beta' });
+    const tag = pluginTagOf('openatelier.test-echo-card', '0.2.0-beta');
+    expect(tag).toBe('plugin-openatelier.test-echo-card-v0.2.0-beta');
+    expect(pluginOfTag(tag)).toEqual({ id: 'openatelier.test-echo-card', version: '0.2.0-beta' });
   });
 
   test('id 里带 -v：按最后一个「-v 加数字」切', () => {

@@ -3,7 +3,7 @@ import { brokenPlugins, installProblems, worldPluginOf } from './install-checks.
 import {
   CARD,
   contributor,
-  demoService,
+  echoService,
   ECHO,
   GREETERS,
   manifestOf,
@@ -13,8 +13,8 @@ import {
 } from './world-testing.ts';
 
 describe('装的时候整包核（需求 0254 A7）', () => {
-  test('演示卡 v2 跟演示服务 v2 一起：没有问题', () => {
-    const world = [demoService(), contributor(CARD, 'official')];
+  test('回声卡 v2 跟回声服务 v2 一起：没有问题', () => {
+    const world = [echoService(), contributor(CARD, 'official')];
     expect(installProblems([SERVICE, CARD], world)).toEqual([]);
   });
 
@@ -22,7 +22,7 @@ describe('装的时候整包核（需求 0254 A7）', () => {
     const card = contributor(CARD, 'official', {
       entry: { id: 'loud', title: '大声说', takes: 'openatelier.other' },
     });
-    expect(installProblems([CARD], [demoService(), card])).toEqual([
+    expect(installProblems([CARD], [echoService(), card])).toEqual([
       {
         id: CARD,
         problem: {
@@ -37,7 +37,7 @@ describe('装的时候整包核（需求 0254 A7）', () => {
     const card = contributor(CARD, 'official', {
       entry: { id: 'plain', title: '直接说', takes: 'openatelier.other' },
     });
-    expect(installProblems([CARD], [demoService(), card])[0]?.problem).toEqual({
+    expect(installProblems([CARD], [echoService(), card])[0]?.problem).toEqual({
       code: 'extension-rejected',
       params: { point: GREETERS, entry: 'plain', reason: 'bad-takes', by: SERVICE },
     });
@@ -49,16 +49,16 @@ describe('装的时候整包核（需求 0254 A7）', () => {
     const taking = contributor('tester.greeter', 'personal', {
       entry: { ...plain, takes: SERVICE },
     });
-    expect(installProblems(['tester.greeter'], [demoService(), without])[0]?.problem).toMatchObject(
+    expect(installProblems(['tester.greeter'], [echoService(), without])[0]?.problem).toMatchObject(
       {
         params: { reason: 'taken', by: SERVICE },
       },
     );
-    expect(installProblems(['tester.greeter'], [demoService(), taking])).toEqual([]);
+    expect(installProblems(['tester.greeter'], [echoService(), taking])).toEqual([]);
   });
 
   test('插了不收它这种插件的口子：拒，写清是哪个口子', () => {
-    const service = demoService({ allow: ['system', 'official'] });
+    const service = echoService({ allow: ['system', 'official'] });
     const badge = contributor('tester.badge', 'personal');
     expect(installProblems(['tester.badge'], [service, badge])[0]?.problem).toEqual({
       code: 'extension-rejected',
@@ -77,7 +77,7 @@ describe('装的时候整包核（需求 0254 A7）', () => {
     const card = contributor(CARD, 'official', {
       services: { [ECHO]: '1.1', 'openatelier.other/tool': '1.0' },
     });
-    expect(installProblems([CARD], [demoService(), other, card])).toContainEqual({
+    expect(installProblems([CARD], [echoService(), other, card])).toContainEqual({
       id: CARD,
       problem: {
         code: 'dependency-upward',
@@ -94,7 +94,7 @@ describe('装的时候整包核（需求 0254 A7）', () => {
         'openatelier.shell/plugins': '1.0',
       },
     });
-    const problems = installProblems([CARD], [demoService(), card]).map(({ problem }) => problem);
+    const problems = installProblems([CARD], [echoService(), card]).map(({ problem }) => problem);
     expect(problems).toEqual([
       { code: 'service-not-allowed', params: { service: SECRET, kind: 'official' } },
       {
@@ -108,7 +108,7 @@ describe('装的时候整包核（需求 0254 A7）', () => {
     const card = contributor(CARD, 'official', {
       services: { [ECHO]: '1.1', 'openatelier.gone/tool': { version: '1.0', optional: true } },
     });
-    expect(installProblems([CARD], [demoService({ echo: '1.0' }), card])).toEqual([
+    expect(installProblems([CARD], [echoService({ echo: '1.0' }), card])).toEqual([
       {
         id: CARD,
         problem: {
@@ -139,13 +139,13 @@ describe('装的时候整包核（需求 0254 A7）', () => {
 
   test('只核这一批：装着的别的插件有问题不算在这张卡上', () => {
     const broken = contributor('openatelier.old', 'official');
-    expect(installProblems([SERVICE], [demoService(), broken])).toEqual([]);
+    expect(installProblems([SERVICE], [echoService(), broken])).toEqual([]);
   });
 });
 
 describe('换上以后会用不了的（确认卡的 breaks）', () => {
-  test('演示服务退回到回声 1.0：要 1.1 的演示卡会用不了；退回的那个自己不算', () => {
-    const world = [demoService({ echo: '1.0' }), contributor(CARD, 'official')];
+  test('回声服务退回到回声 1.0：要 1.1 的回声卡会用不了；退回的那个自己不算', () => {
+    const world = [echoService({ echo: '1.0' }), contributor(CARD, 'official')];
     expect(brokenPlugins([SERVICE], world).map(({ id }) => id)).toEqual([CARD]);
   });
 

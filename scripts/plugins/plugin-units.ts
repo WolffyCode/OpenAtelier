@@ -64,7 +64,7 @@ export function isPackagedSource(relativePath: string): boolean {
 }
 
 /**
- * 一个插件的发布单元。`root` 是插件目录相对仓库根的路径（用 `/`），比如 `plugins/demo-card`。
+ * 一个插件的发布单元。`root` 是插件目录相对仓库根的路径（用 `/`），比如 `plugins/settings`。
  */
 export function pluginReleaseUnitOf(plugin: {
   readonly root: string;

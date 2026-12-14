@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import {
-  DEMO_CARD_V2,
-  DEMO_CARD_V3,
-  DEMO_SERVICE_V2,
-  DEMO_SERVICE_V3,
+  ECHO_CARD_V2,
+  ECHO_CARD_V3,
+  ECHO_SERVICE_V2,
+  ECHO_SERVICE_V3,
   overlaidPluginCopy,
   PLUGIN_SOURCES,
   RECORDING_VERSION,
@@ -55,13 +55,13 @@ async function typecheckErrors(copy: string, part: TypecheckPart): Promise<strin
   }
 }
 
-describe('demo 的 v2 和坏的 v3（需求 0246）', () => {
+describe('回声夹具的 v2 和坏的 v3（需求 0246）', () => {
   let root: string;
   let checkDirectory: string;
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), '插件 版本 夹具-'));
     await mkdir(CHECK_ROOT, { recursive: true });
-    checkDirectory = await mkdtemp(join(CHECK_ROOT, 'demo-versions-'));
+    checkDirectory = await mkdtemp(join(CHECK_ROOT, 'echo-versions-'));
   });
   afterAll(async () => {
     await rm(root, { recursive: true, force: true });
@@ -72,17 +72,17 @@ describe('demo 的 v2 和坏的 v3（需求 0246）', () => {
     '盖好的 v3（含 v2 的全部改动）过类型检查（A5）',
     async () => {
       const service = await overlaidPluginCopy(
-        PLUGIN_SOURCES.demoService,
-        DEMO_SERVICE_V3,
+        PLUGIN_SOURCES.echoService,
+        ECHO_SERVICE_V3,
         join(checkDirectory, 'service'),
       );
       const card = await overlaidPluginCopy(
-        PLUGIN_SOURCES.demoCard,
-        DEMO_CARD_V3,
+        PLUGIN_SOURCES.echoCard,
+        ECHO_CARD_V3,
         join(checkDirectory, 'card'),
       );
-      // 演示卡 v2 要的是演示服务 v2 的契约（回声 1.1 有 reverse）：拷贝里指到演示服务的链接换成盖好的那份
-      const serviceLink = join(card, 'node_modules/@openatelier/plugin-demo-service');
+      // 回声卡 v2 要的是回声服务 v2 的契约（回声 1.1 有 reverse）：拷贝里指到回声服务的链接换成盖好的那份
+      const serviceLink = join(card, 'node_modules/@openatelier/plugin-test-echo');
       await rm(serviceLink);
       await symlink(service, serviceLink);
       const parts: [string, TypecheckPart][] = [
@@ -122,52 +122,52 @@ describe('demo 的 v2 和坏的 v3（需求 0246）', () => {
   }
 
   test(
-    'v2 签得上、过五关；回声 1.1，演示卡要 1.1、插口子 greeters、有能力和后台部分、多了星（A1、A2、A5）',
+    'v2 签得上、过五关；回声 1.1，回声卡要 1.1、插口子 greeters、有能力和后台部分、多了星（A1、A2、A5）',
     async () => {
       const service = await verifiedManifest(
-        PLUGIN_SOURCES.demoService,
+        PLUGIN_SOURCES.echoService,
         '0.2.0-beta',
-        DEMO_SERVICE_V2,
+        ECHO_SERVICE_V2,
       );
       expect(service.manifest.registrations.services).toEqual([
-        expect.objectContaining({ name: 'openatelier.demo-service/echo', version: '1.1' }),
+        expect.objectContaining({ name: 'openatelier.test-echo/echo', version: '1.1' }),
       ]);
       const { manifest } = await verifiedManifest(
-        PLUGIN_SOURCES.demoCard,
+        PLUGIN_SOURCES.echoCard,
         '0.2.0-beta',
-        DEMO_CARD_V2,
+        ECHO_CARD_V2,
       );
-      expect(manifest.name).toEqual({ 'zh-CN': '演示卡 v2', en: 'Demo card v2' });
+      expect(manifest.name).toEqual({ 'zh-CN': '回声卡 v2', en: 'Echo card v2' });
       expect(manifest.parts).toEqual(expect.arrayContaining(['page', 'host']));
       expect(manifest.requires).toMatchObject({
-        services: { 'openatelier.demo-service/echo': '1.1' },
-        extensionPoints: { 'openatelier.demo-service/greeters': '1.0' },
+        services: { 'openatelier.test-echo/echo': '1.1' },
+        extensionPoints: { 'openatelier.test-echo/greeters': '1.0' },
       });
       expect(manifest.capabilities).toHaveLength(1);
       expect(manifest.activation).toEqual(
-        expect.arrayContaining(['extension:openatelier.demo-service/greeters']),
+        expect.arrayContaining(['extension:openatelier.test-echo/greeters']),
       );
       expect(manifest.registrations.extensions).toMatchObject({
-        'openatelier.demo-card/badges': [
+        'openatelier.test-echo-card/badges': [
           { id: 'dot', label: '点' },
           { id: 'star', label: '星' },
         ],
-        'openatelier.demo-service/greeters': [{ id: 'loud' }],
+        'openatelier.test-echo/greeters': [{ id: 'loud' }],
       });
     },
     PACKING_TIMEOUT_MS,
   );
 
   test(
-    '仓库源码打的 v1 包里没有 v2 的任何东西：没有 testing/、演示卡没有后台部分（A4）',
+    '仓库源码打的 v1 包里没有 v2 的任何东西：没有 testing/、回声卡没有后台部分（A4）',
     async () => {
-      const { directory, manifest } = await verifiedManifest(PLUGIN_SOURCES.demoCard, '0.1.0-beta');
+      const { directory, manifest } = await verifiedManifest(PLUGIN_SOURCES.echoCard, '0.1.0-beta');
       const packaged = await readdir(directory, { recursive: true });
       expect(packaged.filter((path) => path.includes('testing'))).toEqual([]);
       expect(packaged).not.toContain('host.js');
       expect(Object.keys(manifest.files).filter((path) => path.includes('testing'))).toEqual([]);
       expect(manifest.parts).not.toContain('host');
-      expect(manifest.registrations.extensions['openatelier.demo-card/badges']).toEqual([
+      expect(manifest.registrations.extensions['openatelier.test-echo-card/badges']).toEqual([
         { id: 'dot', label: '点' },
       ]);
     },
@@ -178,8 +178,8 @@ describe('demo 的 v2 和坏的 v3（需求 0246）', () => {
     '坏的 v3 打得出（记录器跑 apply 不抛）、签得上、过五关，起来的那一侧代码里带着「不是记录器就抛」（A3）',
     async () => {
       const cases = [
-        { source: PLUGIN_SOURCES.demoService, overlay: DEMO_SERVICE_V3, entry: 'host.js' },
-        { source: PLUGIN_SOURCES.demoCard, overlay: DEMO_CARD_V3, entry: 'page.js' },
+        { source: PLUGIN_SOURCES.echoService, overlay: ECHO_SERVICE_V3, entry: 'host.js' },
+        { source: PLUGIN_SOURCES.echoCard, overlay: ECHO_CARD_V3, entry: 'page.js' },
       ];
       for (const { source, overlay, entry } of cases) {
         const { directory, manifest } = await verifiedManifest(source, '0.2.1-beta', overlay);
@@ -191,12 +191,12 @@ describe('demo 的 v2 和坏的 v3（需求 0246）', () => {
   );
 
   test(
-    '坏的演示服务 v3 真跑起来（版本号不是记录器的）就抛（A3；演示卡那侧要 import map，留给 K9）',
+    '坏的回声服务 v3 真跑起来（版本号不是记录器的）就抛（A3；回声卡那侧要 import map，留给 K9）',
     async () => {
       const { directory } = await verifiedManifest(
-        PLUGIN_SOURCES.demoService,
+        PLUGIN_SOURCES.echoService,
         '0.2.1-beta',
-        DEMO_SERVICE_V3,
+        ECHO_SERVICE_V3,
       );
       // 拷进仓库的 out/ 下，host.js 里的 @openatelier/sdk 才找得到（真 host 由共享模块的钩子指过去）
       const loadable = join(checkDirectory, 'service-v3');
@@ -207,7 +207,7 @@ describe('demo 的 v2 和坏的 v3（需求 0246）', () => {
         throw new Error('host.js 没有导出 apply');
       }
       expect(() => Reflect.apply(apply, undefined, [{ self: { version: '0.2.1-beta' } }])).toThrow(
-        '演示服务 v3 故意起不来',
+        '回声服务 v3 故意起不来',
       );
     },
     PACKING_TIMEOUT_MS,

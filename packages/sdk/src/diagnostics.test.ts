@@ -7,7 +7,7 @@ import {
 import { expect, test } from 'vitest';
 import { diagnosticsOf } from './diagnostics.ts';
 
-const CARD = testMarketPlugin({ id: 'openatelier.demo-card', state: 'safe-mode' });
+const CARD = testMarketPlugin({ id: 'openatelier.test-echo-card', state: 'safe-mode' });
 const GREETER = testMarketPlugin({ id: 'tester.greeter', kind: 'personal', origin: 'local' });
 const MISSING = testAvailablePlugin({
   id: 'openatelier.sidebar',
@@ -23,7 +23,7 @@ test('诊断信息（需求 0267、0288）：最前面几行、软件版本、�
   expect(text.split('\n')[0]).toBe('safe-mode: safe-start');
   expect(text).toContain(`app: ${list.app.version}`);
   expect(text).toContain('plugin-api: host');
-  expect(text).toContain(`openatelier.demo-card ${CARD.version ?? ''} official safe-mode`);
+  expect(text).toContain(`openatelier.test-echo-card ${CARD.version ?? ''} official safe-mode`);
   expect(text).toContain('(files-tampered)');
   expect(text).not.toContain('openatelier.sidebar');
   expect(diagnosticsOf(list).split('\n')[0]).toBe(`app: ${list.app.version}`);

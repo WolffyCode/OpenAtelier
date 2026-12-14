@@ -1,5 +1,5 @@
 /**
- * 〔流水线〕发插件（需求 0247、0249，设计第 20.2 节验收 29、30）：仓库里两个 demo 的 v1 源码拷进一个临时仓库，
+ * 〔流水线〕发插件（需求 0247、0249，设计第 20.2 节验收 29、30）：两个回声夹具的 v1 源码拷进一个临时仓库的 `plugins/`，
  * 照流水线的顺序走 plan → 每个插件构建 → 核包、用测试钥匙签名 → 用公钥再核、发预发布 release → 重算总清单 → 撤回，
  * 都对着假 GitHub。
  */
@@ -64,13 +64,15 @@ afterEach(() => {
 });
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '..', '..');
-const DEMOS = { 'openatelier.demo-service': 'demo-service', 'openatelier.demo-card': 'demo-card' };
-const DEMO_IDS = Object.keys(DEMOS);
-const SERVICE = 'openatelier.demo-service';
-const CARD = 'openatelier.demo-card';
-const SERVICE_SOURCE = 'plugins/demo-service/src/host/index.ts';
+const SERVICE = 'openatelier.test-echo';
+const CARD = 'openatelier.test-echo-card';
+// 夹具在 tests/fixtures/plugins/ 下，流水线只认 plugins/，拷进临时仓库时放到 plugins/<目录名> 下
+const FIXTURES_ROOT = join(REPOSITORY_ROOT, 'tests', 'fixtures', 'plugins');
+const ECHO_DIRECTORIES = { [SERVICE]: 'test-echo', [CARD]: 'test-echo-card' };
+const ECHO_IDS = Object.keys(ECHO_DIRECTORIES);
+const SERVICE_SOURCE = 'plugins/test-echo/src/host/index.ts';
 /**
- * 认这一版接口级别的软件：两个 demo 照现在的级别打包，minApp 就是它（没有 hostPluginApi 的旧版本装不了，见
+ * 认这一版接口级别的软件：两个回声夹具照现在的级别打包，minApp 就是它（没有 hostPluginApi 的旧版本装不了，见
  * plugin-entries.test.ts）。
  */
 const CURRENT_LEVEL_APP = appEntryFixture('0.0.0-beta', {
@@ -84,26 +86,26 @@ const PIPELINE_TIMEOUT_MS = 120_000;
 const key = newTestSigningKey();
 
 /**
- * 临时仓库：两个 demo 的源码（node_modules 的链接拷成绝对路径，在仓库外照样找得到依赖，不入库），打两个 demo 的起点标签，
- * 合进 beta。`serviceRole` 给了就让演示服务（系统插件）担这个界面角色，它就要进安装包（需求 0268）。
+ * 临时仓库：两个回声夹具的源码（node_modules 的链接拷成绝对路径，在仓库外照样找得到依赖，不入库），打两个起点标签，
+ * 合进 beta。`serviceRole` 给了就让回声服务（系统插件）担这个界面角色，它就要进安装包（需求 0268）。
  */
-function repositoryWithDemos(serviceRole?: string): string {
+function repositoryWithEchoPlugins(serviceRole?: string): string {
   const repository = newRepository();
-  for (const directory of Object.values(DEMOS)) {
-    cpSync(join(REPOSITORY_ROOT, 'plugins', directory), join(repository, 'plugins', directory), {
+  for (const directory of Object.values(ECHO_DIRECTORIES)) {
+    cpSync(join(FIXTURES_ROOT, directory), join(repository, 'plugins', directory), {
       recursive: true,
       verbatimSymlinks: false,
     });
   }
   if (serviceRole !== undefined) {
-    const manifestFile = join(repository, 'plugins', DEMOS[SERVICE], 'plugin.json');
+    const manifestFile = join(repository, 'plugins', ECHO_DIRECTORIES[SERVICE], 'plugin.json');
     const manifest: unknown = JSON.parse(readFileSync(manifestFile, 'utf8'));
     writeFileSync(manifestFile, JSON.stringify({ ...Object(manifest), uiRole: serviceRole }));
   }
   writeFileSync(join(repository, '.gitignore'), 'node_modules\n');
   git(repository, 'add', '--all');
   git(repository, 'commit', '--quiet', '-m', 'chore: 搭骨架');
-  for (const id of DEMO_IDS) {
+  for (const id of ECHO_IDS) {
     git(repository, 'tag', `major/${id}@0`);
   }
   git(repository, 'branch', 'beta');
@@ -120,11 +122,11 @@ function changeOnAlpha(repository: string, title: string, change: () => void): v
   mergeInto(repository, 'beta', 'alpha');
 }
 
-/** plan 里演示服务那一条；没有就是测试搭错了。 */
+/** plan 里回声服务那一条；没有就是测试搭错了。 */
 function serviceIn(plan: ReleasePlan): PluginPlan {
   const plugin = plan.plugins[SERVICE];
   if (plugin === undefined) {
-    throw new Error('plan 里没有演示服务');
+    throw new Error('plan 里没有回声服务');
   }
   return plugin;
 }
@@ -215,16 +217,16 @@ function sha256Of(bytes: Buffer): string {
 
 describe('〔流水线〕发插件', () => {
   test(
-    '两个 demo 的 v1：各自构建、签名，发成预发布 release，传包和产物清单，不设 latest；再跑一次什么都不用做',
+    '两个回声夹具的 v1：各自构建、签名，发成预发布 release，传包和产物清单，不设 latest；再跑一次什么都不用做',
     async () => {
-      const repository = repositoryWithDemos();
+      const repository = repositoryWithEchoPlugins();
       const store = await fakeReleaseStore();
       const plan = await planOf(repository, store);
-      expect(Object.keys(plan.plugins).toSorted()).toEqual(DEMO_IDS.toSorted());
+      expect(Object.keys(plan.plugins).toSorted()).toEqual(ECHO_IDS.toSorted());
       const directoryOf = await buildAndSign(repository, plan);
       const tags = await publishAll(store, plan, directoryOf);
       expect(tags.toSorted()).toEqual(
-        DEMO_IDS.map((id) => pluginTagOf(id, '0.0.0-beta')).toSorted(),
+        ECHO_IDS.map((id) => pluginTagOf(id, '0.0.0-beta')).toSorted(),
       );
 
       const tag = pluginTagOf(SERVICE, '0.0.0-beta');
@@ -265,7 +267,7 @@ describe('〔流水线〕发插件', () => {
   test(
     '只改了注释：版本号涨了、构建出来指纹一样，报「不用发」，不出包、不建 release（验收 29）',
     async () => {
-      const repository = repositoryWithDemos();
+      const repository = repositoryWithEchoPlugins();
       const store = await fakeReleaseStore();
       const first = await planOf(repository, store);
       await publishAll(store, first, await buildAndSign(repository, first));
@@ -293,7 +295,7 @@ describe('〔流水线〕发插件', () => {
   test(
     '签名、发布前核包：不是 plan 那个版本、构建结果换了插件、发布时没签名或签错了钥匙，都拒',
     async () => {
-      const repository = repositoryWithDemos();
+      const repository = repositoryWithEchoPlugins();
       const store = await fakeReleaseStore();
       const plan = await planOf(repository, store);
       const artifacts = newDirectory();
@@ -323,7 +325,7 @@ describe('〔流水线〕发插件', () => {
       await expect(
         checkPluginBuild({
           plan,
-          id: 'openatelier.demo-card',
+          id: 'openatelier.test-echo-card',
           directory: otherResult,
           publicKey: null,
         }),
@@ -371,7 +373,7 @@ describe('〔流水线〕发插件', () => {
   test(
     '包里的构建提交不是合进来的 alpha 提交（空串、别的提交）：拒，不按前缀放过',
     async () => {
-      const repository = repositoryWithDemos();
+      const repository = repositoryWithEchoPlugins();
       const plan = await planOf(repository, await fakeReleaseStore());
       const service = serviceIn(plan);
       for (const commit of ['', '0123abcd']) {
@@ -405,13 +407,13 @@ describe('〔流水线〕发插件', () => {
   test(
     '撤回插件的 tag：打记号、标题加「（已撤回）」；重算的总清单顶层 withdrawn.plugins 有这一版',
     async () => {
-      const repository = repositoryWithDemos();
+      const repository = repositoryWithEchoPlugins();
       const store = await fakeReleaseStore({ tagRepository: repository });
       const plan = await planOf(repository, store);
       await publishAll(store, plan, await buildAndSign(repository, plan));
       const tag = pluginTagOf(SERVICE, '0.0.0-beta');
       const now = new Date('2026-12-12T09:00:00.000Z');
-      await withdrawRelease({ store, repository, tag, reason: '演示完了', now });
+      await withdrawRelease({ store, repository, tag, reason: '测完了', now });
       expect(store.calls).toContain(`create-tag withdrawn/${tag}`);
       expect(store.github.releases().find((release) => release.tag === tag)?.title).toBe(
         `（已撤回）${SERVICE} 0.0.0-beta`,
@@ -424,22 +426,22 @@ describe('〔流水线〕发插件', () => {
         now,
       });
       expect(index.withdrawn.plugins).toEqual({
-        [SERVICE]: [{ version: '0.0.0-beta', reason: '演示完了', at: expect.any(String) }],
+        [SERVICE]: [{ version: '0.0.0-beta', reason: '测完了', at: expect.any(String) }],
       });
     },
     PIPELINE_TIMEOUT_MS,
   );
   test(
-    '验收 30：两个 demo 发出去，重算的总清单有它们的条目；改了再发换新版；撤回一版回到前一版，全撤回连带硬依赖它的演示卡都不进（需求 0249）',
+    '验收 30：两个回声夹具发出去，重算的总清单有它们的条目；改了再发换新版；撤回一版回到前一版，全撤回连带硬依赖它的回声卡都不进（需求 0249）',
     async () => {
-      const repository = repositoryWithDemos();
+      const repository = repositoryWithEchoPlugins();
       const store = await fakeReleaseStore({ tagRepository: repository });
       seedAppAtAlpha(store, repository);
       const first = await planOf(repository, store);
       await publishAll(store, first, await buildAndSign(repository, first));
 
       const v0 = await indexOf(store, repository);
-      expect(Object.keys(v0.plugins).toSorted()).toEqual(DEMO_IDS.toSorted());
+      expect(Object.keys(v0.plugins).toSorted()).toEqual(ECHO_IDS.toSorted());
       const serviceTag = pluginTagOf(SERVICE, '0.0.0-beta');
       const packageBytes = await store.downloadAsset(
         serviceTag,
@@ -465,7 +467,7 @@ describe('〔流水线〕发插件', () => {
         requires: { plugins: { [SERVICE]: { minVersion: '0.0.0-beta', optional: false } } },
       });
 
-      changeOnAlpha(repository, 'fix: 演示服务改一句说明', () => {
+      changeOnAlpha(repository, 'fix: 回声服务改一句说明', () => {
         const file = join(repository, SERVICE_SOURCE);
         const source = readFileSync(file, 'utf8');
         writeFileSync(file, source.replace('假装这台主机没有回声', '假装这台主机上没有回声'));
@@ -479,7 +481,7 @@ describe('〔流水线〕发插件', () => {
         [SERVICE]: { minVersion: '0.0.1-beta', optional: false },
       });
 
-      const reason = '演示完了';
+      const reason = '测完了';
       const newest = pluginTagOf(SERVICE, '0.0.1-beta');
       await withdrawRelease({ store, repository, tag: newest, reason, now: INDEX_TIME });
       const rolledBack = await indexOf(store, repository);
@@ -501,7 +503,7 @@ describe('〔流水线〕发插件', () => {
   test(
     'dry-run：签好还没发布的插件当作已发布的一起算，附件信息从包本身算，什么都不发；核不过就一个都不算、不失败（需求 0249）',
     async () => {
-      const repository = repositoryWithDemos();
+      const repository = repositoryWithEchoPlugins();
       const store = await fakeReleaseStore();
       seedAppAtAlpha(store, repository);
       const plan: ReleasePlan = { ...(await planOf(repository, store)), isPublishing: false };
@@ -509,7 +511,7 @@ describe('〔流水线〕发插件', () => {
       const directoryOf = await buildAndSign(repository, plan);
       // 照 index job 下产物的样子：每个签名 job 的产物在以产物名命名的子目录里
       const signed = join(newDirectory(), '签好的 插件');
-      for (const id of DEMO_IDS) {
+      for (const id of ECHO_IDS) {
         cpSync(directoryOf(id), join(signed, pluginArtifactNameOf(id)), { recursive: true });
       }
       const planFile = join(newDirectory(), 'plan.json');
@@ -525,7 +527,7 @@ describe('〔流水线〕发插件', () => {
       const callsBefore = store.calls.length;
 
       const index = await indexOf(store, repository, pending);
-      expect(Object.keys(index.plugins).toSorted()).toEqual(DEMO_IDS.toSorted());
+      expect(Object.keys(index.plugins).toSorted()).toEqual(ECHO_IDS.toSorted());
       const file = join(directoryOf(SERVICE), pluginPackageNameOf(SERVICE, '0.0.0-beta'));
       const bytes = readFileSync(file);
       expect(betaOf(index, SERVICE)).toMatchObject({
@@ -537,7 +539,7 @@ describe('〔流水线〕发插件', () => {
         store.github.releases().filter((release) => release.tag.startsWith('plugin-')),
       ).toEqual([]);
 
-      // 演示卡的签名 job 没交出东西：真发布时 publish-plugins 整个失败、一个都不发，这里也一个都不算
+      // 回声卡的签名 job 没交出东西：真发布时 publish-plugins 整个失败、一个都不发，这里也一个都不算
       rmSync(join(signed, pluginArtifactNameOf(CARD)), { recursive: true });
       const broken = await readPendingRelease({ files, publicKey: key.publicKey, now: INDEX_TIME });
       expect(broken.plugins).toEqual([]);
@@ -577,7 +579,7 @@ describe('〔流水线〕安装包带的插件包（需求 0268）', () => {
   test(
     '这次签了的带这次的；构建以后「不用发」的带总清单里的那一版（包跟附件一字节不差）；签名 job 没交产物就失败',
     async () => {
-      const repository = repositoryWithDemos('canvas');
+      const repository = repositoryWithEchoPlugins('canvas');
       const store = await fakeReleaseStore();
       const first = await planOf(repository, store);
       expect(first.seeds).toEqual([SERVICE]);

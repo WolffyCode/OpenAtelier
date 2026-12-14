@@ -21,7 +21,7 @@ interface Entry {
   text: string;
 }
 
-/** `text` 里有没有按边界出现 `id`：`openatelier.demo-card-x`、`x.openatelier.demo-card` 都不算提到 `openatelier.demo-card`，`openatelier.demo-card/view` 算。 */
+/** `text` 里有没有按边界出现 `id`：`openatelier.test-echo-card-x`、`x.openatelier.test-echo-card` 都不算提到 `openatelier.test-echo-card`，`openatelier.test-echo-card/view` 算。 */
 function mentionsPlugin(text: string, id: PluginId): boolean {
   let from = text.indexOf(id);
   while (from !== -1) {

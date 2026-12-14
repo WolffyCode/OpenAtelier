@@ -416,9 +416,9 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/sdk
     devDependencies:
-      '@openatelier/plugin-demo-card':
+      '@openatelier/plugin-test-echo-card':
         specifier: workspace:*
-        version: link:../../../../plugins/demo-card
+        version: link:../test-echo-card
 
   tests/fixtures/plugins/config-toggle:
     dependencies:
@@ -461,9 +461,9 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/sdk
     devDependencies:
-      '@openatelier/plugin-demo-service':
+      '@openatelier/plugin-test-echo':
         specifier: workspace:*
-        version: link:../../../../plugins/demo-service
+        version: link:../test-echo
 
   tests/fixtures/plugins/greeter-plain:
     dependencies:
@@ -471,9 +471,9 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/sdk
     devDependencies:
-      '@openatelier/plugin-demo-service':
+      '@openatelier/plugin-test-echo':
         specifier: workspace:*
-        version: link:../../../../plugins/demo-service
+        version: link:../test-echo
 
   tests/fixtures/plugins/greeter-takes:
     dependencies:
@@ -481,9 +481,9 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/sdk
     devDependencies:
-      '@openatelier/plugin-demo-service':
+      '@openatelier/plugin-test-echo':
         specifier: workspace:*
-        version: link:../../../../plugins/demo-service
+        version: link:../test-echo
 
   tests/fixtures/plugins/secret-keeper:
     dependencies:
@@ -522,6 +522,31 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1
     devDependencies:
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
+
+  tests/fixtures/plugins/test-echo:
+    dependencies:
+      '@openatelier/sdk':
+        specifier: workspace:*
+        version: link:../../../../packages/sdk
+
+  tests/fixtures/plugins/test-echo-card:
+    dependencies:
+      '@openatelier/sdk':
+        specifier: workspace:*
+        version: link:../../../../packages/sdk
+      '@openatelier/ui':
+        specifier: workspace:*
+        version: link:../../../../packages/ui
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+    devDependencies:
+      '@openatelier/plugin-test-echo':
+        specifier: workspace:*
+        version: link:../test-echo
       '@types/react':
         specifier: ^19.3.3
         version: 19.3.3

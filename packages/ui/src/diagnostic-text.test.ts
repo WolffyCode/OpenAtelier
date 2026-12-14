@@ -15,9 +15,9 @@ test('写成一句话：按文案填参数，原因码再查一次；没给的�
   expect(
     diagnosticTextOf(texts, {
       code: 'disabled-by-problem',
-      params: { name: '演示卡', version: '0.1.0-beta', cause: 'apply-failed' },
+      params: { name: '回声卡', version: '0.1.0-beta', cause: 'apply-failed' },
     }),
-  ).toBe('演示卡 0.1.0-beta 有问题，已停用：启动时出错');
+  ).toBe('回声卡 0.1.0-beta 有问题，已停用：启动时出错');
   expect(
     diagnosticTextOf(texts, {
       code: 'fallback-bundled',

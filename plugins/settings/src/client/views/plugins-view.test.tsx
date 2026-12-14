@@ -55,15 +55,15 @@ function connect(list: PluginList, cards: readonly ConfirmCard[] = []) {
 }
 
 const SERVICE = testMarketPlugin({
-  id: 'openatelier.demo-service',
-  name: '演示服务',
+  id: 'openatelier.test-echo',
+  name: '回声服务',
   kind: 'system',
   hasHost: true,
   latest: LATEST,
 });
 const CARD = testAvailablePlugin({
-  id: 'openatelier.demo-card',
-  name: '演示卡',
+  id: 'openatelier.test-echo-card',
+  name: '回声卡',
   categories: ['cards'],
   latest: LATEST,
 });
@@ -97,14 +97,14 @@ describe('列表卡：已安装和插件市场（需求 0257）', () => {
     await expect.element(page.getByText('mira · 个人插件')).toBeVisible();
     await expect.element(page.getByText('🔒 一直开着')).toBeVisible();
     await expect.element(page.getByRole('switch', { name: '启用「新的打招呼」' })).toBeVisible();
-    // 没装的演示卡不在已安装里
-    await expect.element(page.getByRole('button', { name: '演示卡' })).not.toBeInTheDocument();
+    // 没装的回声卡不在已安装里
+    await expect.element(page.getByRole('button', { name: '回声卡' })).not.toBeInTheDocument();
   });
 
   test('切到插件市场：列出总清单里的；搜 id 筛出一个，写「1 个（共 2 个）」；点「安装」发 install、回来的操作 id 往下开步骤卡', async () => {
     const { peer, requests } = await showList([SERVICE, CARD]);
     await userEvent.click(page.getByRole('button', { name: '插件市场' }));
-    await userEvent.fill(page.getByRole('searchbox', { name: '找插件' }), 'demo-card');
+    await userEvent.fill(page.getByRole('searchbox', { name: '找插件' }), 'test-echo-card');
     await expect.element(page.getByText('1 个（共 2 个）')).toBeVisible();
     await userEvent.click(page.getByRole('button', { name: '安装' }));
     await vi.waitFor(() => expect(peer.requests(`${METHOD}install`)).toHaveLength(1));
@@ -183,7 +183,7 @@ describe('列表卡：已安装和插件市场（需求 0257）', () => {
     await expect
       .element(
         page.getByText(
-          '演示服务 0.2.0-beta 起不来，已经换回上一个版本：版本目录里的文件被改过（file-hash host.js），没加载',
+          '回声服务 0.2.0-beta 起不来，已经换回上一个版本：版本目录里的文件被改过（file-hash host.js），没加载',
         ),
       )
       .toBeVisible();
@@ -364,12 +364,12 @@ describe('步骤卡：确认那一步（需求 0257，设计第 14.5 节）', ()
     }
     const card = testConfirmCard({
       items: [
-        { ...BASE_ITEM, trust: ['page-code'], plugin: { ...BASE_ITEM.plugin, name: '演示卡' } },
+        { ...BASE_ITEM, trust: ['page-code'], plugin: { ...BASE_ITEM.plugin, name: '回声卡' } },
         {
           ...BASE_ITEM,
           reason: 'required',
           trust: ['host-code'],
-          plugin: { ...BASE_ITEM.plugin, id: SERVICE.id, name: '演示服务', kind: 'system' },
+          plugin: { ...BASE_ITEM.plugin, id: SERVICE.id, name: '回声服务', kind: 'system' },
         },
       ],
     });
@@ -621,8 +621,8 @@ describe('卡片画廊的新样子（需求 0271）', () => {
     role: 'canvas',
   });
   const FORMER_CARD = testAvailablePlugin({
-    id: 'openatelier.demo-card',
-    name: '演示卡',
+    id: 'openatelier.test-echo-card',
+    name: '回声卡',
     latest: LATEST,
     bundledVersion: '0.1.0-beta',
     uninstalled: { lastVersion: '0.1.0-beta', at: AT },
@@ -645,7 +645,7 @@ describe('卡片画廊的新样子（需求 0271）', () => {
     await expect
       .element(
         page
-          .getByRole('button', { name: '演示服务' })
+          .getByRole('button', { name: '回声服务' })
           .getByText('OpenAtelier · 系统插件 · 协议和引擎'),
       )
       .toBeVisible();
@@ -657,7 +657,7 @@ describe('卡片画廊的新样子（需求 0271）', () => {
   test('市场里卸载过、软件自带它的：「安装 ▾」里选「装回软件自带的」，发 restoreBundled、往下开装回的步骤卡', async () => {
     const { peer, requests } = await showList([SERVICE, FORMER_CARD]);
     await userEvent.click(page.getByRole('button', { name: '插件市场' }));
-    await userEvent.click(page.getByRole('button', { name: '怎么装「演示卡」' }));
+    await userEvent.click(page.getByRole('button', { name: '怎么装「回声卡」' }));
     await expect
       .element(page.getByRole('menuitem', { name: /装最新的 0\.2\.0-beta/u }))
       .toBeVisible();
@@ -685,7 +685,7 @@ describe('卡片画廊的新样子（需求 0271）', () => {
       index: { fetchedAt: AT, sequence: 1, isChecking: false, error: { kind: 'network' } },
     });
     await userEvent.click(page.getByRole('button', { name: '插件市场' }));
-    await userEvent.click(page.getByRole('button', { name: '怎么装「演示卡」' }));
+    await userEvent.click(page.getByRole('button', { name: '怎么装「回声卡」' }));
     await expect
       .element(page.getByRole('menuitem', { name: /装最新的/u }))
       .toHaveAttribute('aria-disabled', 'true');

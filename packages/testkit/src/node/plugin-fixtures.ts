@@ -35,12 +35,12 @@ const REMOVE_RETRIES = 5;
 const REMOVE_RETRY_DELAY_MS = 500;
 
 /**
- * 仓库里能现打的插件源码（需求 0243、0248、0252）：两个 demo 的 v1，demo-backend、config-toggle 两个要放进 host 的个人插件夹具，
+ * 仓库里能现打的插件源码（需求 0243、0248、0252）：两个回声夹具（系统插件、官方插件，需求 0295），demo-backend、config-toggle 两个要放进 host 的个人插件夹具，
  * 六个个人插件夹具（四个插口子的、两个存取密钥的），界面插件夹具，往设置里挂页的个人插件夹具（需求 0270）。路径相对仓库根。
  */
 export const PLUGIN_SOURCES = {
-  demoService: 'plugins/demo-service',
-  demoCard: 'plugins/demo-card',
+  echoService: 'tests/fixtures/plugins/test-echo',
+  echoCard: 'tests/fixtures/plugins/test-echo-card',
   demoBackend: 'tests/fixtures/plugins/demo-backend',
   configToggle: 'tests/fixtures/plugins/config-toggle',
   greeterNew: 'tests/fixtures/plugins/greeter-new',
@@ -60,7 +60,7 @@ export type OverlayStep = string | ((original: string) => string) | { readonly c
 
 /**
  * 盖在源码的临时副本上的文件：路径相对插件目录；一个文件可以按顺序盖几步（{@link combineOverlays} 拼出来的）。
- * K13b 的 demo v2、坏的 v3 也用它。
+ * 回声夹具的 v2、坏的 v3 也用它。
  */
 export type PluginOverlay = Readonly<Record<string, OverlayStep | readonly OverlayStep[]>>;
 
@@ -87,7 +87,7 @@ export function combineOverlays(...overlays: readonly PluginOverlay[]): PluginOv
 }
 
 /**
- * 「import 时就让 host 退出」那一版演示服务（设计第 13.3 节，验第 10.6 节第 8 条「host 启动时看到上次留下的 trial」）：
+ * 「import 时就让 host 退出」那一版回声服务（设计第 13.3 节，验第 10.6 节第 8 条「host 启动时看到上次留下的 trial」）：
  * 后台入口的模块顶层就退出。只在带 `OPENATELIER_HOME` 的进程里退（testkit 起的 host 都带），打包的记录子进程不带它，
  * 所以打得出包；别的照 v1 原样，服务、口子都对得上源清单。
  *

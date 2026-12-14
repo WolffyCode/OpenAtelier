@@ -10,7 +10,7 @@ import { pluginEntryOf } from './market-testing.ts';
 import { PluginDownloads } from './plugin-downloads.ts';
 import { forbiddenTrash } from '../store/testing/forbidden-trash.ts';
 
-const CARD = 'openatelier.demo-card';
+const CARD = 'openatelier.test-echo-card';
 const PACKAGE_BYTES = 64 * 1024;
 const BROKEN_AT = 1000;
 const READ_ONLY_DIRECTORY = 0o555;
@@ -145,7 +145,7 @@ describe('下载插件包（PluginDownloads，需求 0244）', () => {
       signal: new AbortController().signal,
       onProgress: noProgress,
     });
-    await writeFile(join(directory, 'openatelier.demo-card-0.0.9-beta.oaplugin.part'), 'old');
+    await writeFile(join(directory, 'openatelier.test-echo-card-0.0.9-beta.oaplugin.part'), 'old');
     await writeFile(join(directory, 'openatelier.gone-0.1.0-beta.oaplugin'), 'gone');
     expect(await downloads.sweep([entry])).toBe(2);
     expect(await readdir(directory)).toEqual([fileName]);

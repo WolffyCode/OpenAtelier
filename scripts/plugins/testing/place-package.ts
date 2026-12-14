@@ -13,7 +13,7 @@ import { runStep } from '../../release/pipeline-environment.ts';
 const USAGE =
   '用法：node scripts/plugins/testing/place-package.ts <插件包> --home <数据目录> [--origin local|market]';
 
-// 测试放进插件仓的包只有这两种来源：签了名的 demo 算市场来的，没签名的夹具算本地导入
+// 测试放进插件仓的包只有这两种来源：签了名的系统、官方插件夹具算市场来的，没签名的夹具算本地导入
 const PLACED_ORIGIN = z.enum(['local', 'market']);
 
 await runStep('把测试插件包放进插件仓', async () => {

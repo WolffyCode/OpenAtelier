@@ -7,7 +7,7 @@ import {
   type RulePoint,
 } from './plugin-rules.ts';
 
-const GREETERS = 'openatelier.demo-service/greeters';
+const GREETERS = 'openatelier.test-echo/greeters';
 
 function plugin(
   id: string,
@@ -17,11 +17,11 @@ function plugin(
   return { id: id, kind, requires };
 }
 
-const demoService = plugin('openatelier.demo-service', 'system');
+const echoService = plugin('openatelier.test-echo', 'system');
 
 function point(overrides: Partial<RulePoint['spec']> = {}): RulePoint {
   return {
-    owner: demoService,
+    owner: echoService,
     spec: {
       name: GREETERS,
       version: '1.2',
@@ -57,7 +57,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
       checkExtensionEntry({
         strictness: 'register',
         point: point(),
-        contributor: demoService,
+        contributor: echoService,
         entry: { id: 'plain', title: '直接说' },
         occupant: undefined,
       }),
@@ -110,9 +110,9 @@ describe('条目能不能登记（需求 0252 A10）', () => {
         point: point(),
         contributor: personal,
         entry: { id: 'plain', title: '直接说' },
-        occupant: { owner: demoService },
+        occupant: { owner: echoService },
       }),
-    ).toEqual({ reason: 'taken', by: 'openatelier.demo-service' });
+    ).toEqual({ reason: 'taken', by: 'openatelier.test-echo' });
   });
 
   test('declared 的口子里写了 takes 顶替内置的：能登记（验收 25）', () => {
@@ -121,8 +121,8 @@ describe('条目能不能登记（需求 0252 A10）', () => {
         strictness: 'register',
         point: point(),
         contributor: personal,
-        entry: { id: 'plain', title: '直接说', takes: 'openatelier.demo-service' },
-        occupant: { owner: demoService },
+        entry: { id: 'plain', title: '直接说', takes: 'openatelier.test-echo' },
+        occupant: { owner: echoService },
       }),
     ).toBeUndefined();
   });
@@ -133,17 +133,17 @@ describe('条目能不能登记（需求 0252 A10）', () => {
         strictness: 'register',
         point: point(),
         contributor: personal,
-        entry: { id: 'plain', title: '直接说', takes: 'openatelier.demo-card' },
-        occupant: { owner: demoService },
+        entry: { id: 'plain', title: '直接说', takes: 'openatelier.test-echo-card' },
+        occupant: { owner: echoService },
       }),
-    ).toEqual({ reason: 'bad-takes', by: 'openatelier.demo-service' });
+    ).toEqual({ reason: 'bad-takes', by: 'openatelier.test-echo' });
   });
 
   test('takes 写的插件不在、这一位置没人占：注册时接受，装的时候拒（需求 0254 A7）', () => {
     const orphanTakes = {
       point: point(),
       contributor: personal,
-      entry: { id: 'loud', title: '大声说', takes: 'openatelier.demo-card' },
+      entry: { id: 'loud', title: '大声说', takes: 'openatelier.test-echo-card' },
       occupant: undefined,
     };
     expect(checkExtensionEntry({ ...orphanTakes, strictness: 'register' })).toBeUndefined();
@@ -153,22 +153,22 @@ describe('条目能不能登记（需求 0252 A10）', () => {
   });
 
   test('装的时候：takes 写的不是占着的照样拒，写对了照样能装', () => {
-    const takingDemoService = {
+    const takingEchoService = {
       point: point(),
       contributor: personal,
-      occupant: { owner: demoService },
+      occupant: { owner: echoService },
       strictness: 'install',
     } as const;
     expect(
       checkExtensionEntry({
-        ...takingDemoService,
-        entry: { id: 'plain', title: '直接说', takes: 'openatelier.demo-card' },
+        ...takingEchoService,
+        entry: { id: 'plain', title: '直接说', takes: 'openatelier.test-echo-card' },
       }),
-    ).toEqual({ reason: 'bad-takes', by: 'openatelier.demo-service' });
+    ).toEqual({ reason: 'bad-takes', by: 'openatelier.test-echo' });
     expect(
       checkExtensionEntry({
-        ...takingDemoService,
-        entry: { id: 'plain', title: '直接说', takes: 'openatelier.demo-service' },
+        ...takingEchoService,
+        entry: { id: 'plain', title: '直接说', takes: 'openatelier.test-echo' },
       }),
     ).toBeUndefined();
   });
@@ -216,7 +216,7 @@ describe('条目能不能登记（需求 0252 A10）', () => {
         point: point({ takeover: 'open' }),
         contributor: personal,
         entry: { id: 'plain', title: '直接说' },
-        occupant: { owner: demoService },
+        occupant: { owner: echoService },
       }),
     ).toBeUndefined();
   });
@@ -235,15 +235,15 @@ describe('条目能不能登记（需求 0252 A10）', () => {
 
 describe('硬依赖的方向（需求 0252 A10，设计第 2.2 节）', () => {
   const kinds: Readonly<Record<string, RulePlugin['kind']>> = {
-    'openatelier.demo-service/echo': 'system',
+    'openatelier.test-echo/echo': 'system',
     'openatelier.git/forges': 'system',
-    'openatelier.demo-card/badges': 'official',
+    'openatelier.test-echo-card/badges': 'official',
   };
   const kindOf = (service: string) => kinds[service];
 
   test('自定义插件硬依赖系统插件、内核的服务：通过', () => {
-    const card = plugin('openatelier.demo-card', 'official', {
-      services: { 'openatelier.demo-service/echo': '1.0', 'openatelier.shell/config': '1.0' },
+    const card = plugin('openatelier.test-echo-card', 'official', {
+      services: { 'openatelier.test-echo/echo': '1.0', 'openatelier.shell/config': '1.0' },
     });
     expect(dependencyViolations(card, kindOf)).toEqual([]);
   });
@@ -263,10 +263,10 @@ describe('硬依赖的方向（需求 0252 A10，设计第 2.2 节）', () => {
 
   test('个人插件硬依赖官方插件的服务：违反', () => {
     const tester = plugin('tester.badge', 'personal', {
-      services: { 'openatelier.demo-card/badges': '1.0' },
+      services: { 'openatelier.test-echo-card/badges': '1.0' },
     });
     expect(dependencyViolations(tester, kindOf)).toEqual([
-      { service: 'openatelier.demo-card/badges', providerKind: 'official' },
+      { service: 'openatelier.test-echo-card/badges', providerKind: 'official' },
     ]);
   });
 

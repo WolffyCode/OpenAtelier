@@ -5,7 +5,7 @@ import {
   confirmCardOf,
   type CardItemInput,
 } from './confirm-cards.ts';
-import { CARD, contributor, demoService, ECHO, GREETERS, SERVICE } from './world-testing.ts';
+import { CARD, contributor, echoService, ECHO, GREETERS, SERVICE } from './world-testing.ts';
 
 const CARD_V1 = contributor(CARD, 'official', {
   services: { [ECHO]: '1.0' },
@@ -20,7 +20,7 @@ const CARD_V2 = contributor(CARD, 'official', {
   },
 });
 
-function cardWith(items: readonly CardItemInput[], world = [demoService(), CARD_V2]) {
+function cardWith(items: readonly CardItemInput[], world = [echoService(), CARD_V2]) {
   return confirmCardOf({
     id: 'card-1',
     operationId: 'op-1',
@@ -34,7 +34,7 @@ function cardWith(items: readonly CardItemInput[], world = [demoService(), CARD_
 
 describe('能力行（设计第 5.6 节，需求 0254 出入第 3 条）', () => {
   test('要用的服务取提供方的标题、方法里最高的风险，带「服务 版本」；插了风险中的口子写一行；按风险从高到低', () => {
-    expect(capabilityLinesOf(CARD_V2.manifest, [demoService(), CARD_V2])).toEqual([
+    expect(capabilityLinesOf(CARD_V2.manifest, [echoService(), CARD_V2])).toEqual([
       {
         text: { 'zh-CN': '往「回声的说法」里插了东西', en: 'Adds to "Echo greeters"' },
         risk: 'mid',
@@ -48,9 +48,9 @@ describe('能力行（设计第 5.6 节，需求 0254 出入第 3 条）', () =>
       entry: { id: 'plain', title: '顶替', takes: SERVICE },
       overrides: { activation: ['startupFinished', 'schedule:60'] },
     });
-    const lines = capabilityLinesOf(greeter.manifest, [demoService(), greeter]);
+    const lines = capabilityLinesOf(greeter.manifest, [echoService(), greeter]);
     expect(lines.map(({ text, risk }) => [text, risk])).toEqual([
-      [{ 'zh-CN': '会顶替内置的 演示服务', en: 'Replaces built-in Demo service' }, 'high'],
+      [{ 'zh-CN': '会顶替内置的 回声服务', en: 'Replaces built-in Echo service' }, 'high'],
       [{ 'zh-CN': '往「回声的说法」里插了东西', en: 'Adds to "Echo greeters"' }, 'mid'],
       [
         { 'zh-CN': '软件一开就在后台跑', en: 'Runs in the background as soon as the app opens' },
@@ -77,7 +77,7 @@ describe('能力行（设计第 5.6 节，需求 0254 出入第 3 条）', () =>
 
 describe('确认卡（需求 0254 A12，设计第 14.5 节）', () => {
   test('更新：只有多出来的能力标 isNew（现在那一版确认过）；信任说明按包里有没有代码写；格式变了的回到默认', () => {
-    const world = [demoService(), CARD_V2];
+    const world = [echoService(), CARD_V2];
     const confirmed = capabilityFingerprintOf(CARD_V1.manifest, world);
     const card = cardWith([
       {
@@ -105,7 +105,7 @@ describe('确认卡（需求 0254 A12，设计第 14.5 节）', () => {
   });
 
   test('提供方改了服务的方法风险：用它的插件更新时这一行不算新的（指纹只算插件自己决定的部分，需求 0262）', () => {
-    const confirmed = capabilityFingerprintOf(CARD_V1.manifest, [demoService(), CARD_V1]);
+    const confirmed = capabilityFingerprintOf(CARD_V1.manifest, [echoService(), CARD_V1]);
     const patched = contributor(CARD, 'official', {
       services: { [ECHO]: '1.0' },
       overrides: {
@@ -115,7 +115,7 @@ describe('确认卡（需求 0254 A12，设计第 14.5 节）', () => {
       },
       entry: { id: 'loud', title: '大声说' },
     });
-    const world = [demoService({ echoRisk: 'destructive' }), patched];
+    const world = [echoService({ echoRisk: 'destructive' }), patched];
     const card = cardWith(
       [
         {
@@ -156,7 +156,7 @@ describe('确认卡（需求 0254 A12，设计第 14.5 节）', () => {
       id: 'card-2',
       operationId: 'op-2',
       items: [{ reason: 'asked', change: 'uninstall', plugin: CARD_V2, changes: [] }],
-      world: [demoService()],
+      world: [echoService()],
       breaks: [],
       problems: [],
       canTrashData: true,
@@ -171,8 +171,8 @@ describe('确认卡（需求 0254 A12，设计第 14.5 节）', () => {
     const card = confirmCardOf({
       id: 'card-3',
       operationId: 'op-3',
-      items: [{ reason: 'asked', change: 'rollback', plugin: demoService(), changes: [] }],
-      world: [demoService(), CARD_V2],
+      items: [{ reason: 'asked', change: 'rollback', plugin: echoService(), changes: [] }],
+      world: [echoService(), CARD_V2],
       breaks: [CARD_V2],
       problems: [
         { id: SERVICE, problem: { code: 'service-missing', params: { service: GREETERS } } },

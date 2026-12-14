@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { onTestFinished, test, expect } from 'vitest';
 import { pluginLogOf } from './plugin-log.ts';
 
-const CARD = 'openatelier.demo-card';
+const CARD = 'openatelier.test-echo-card';
 const AT = '2026-12-11T08:00:00.000Z';
 
 // 路径带中文和空格：日志在数据目录里，数据目录可能在这样的地方

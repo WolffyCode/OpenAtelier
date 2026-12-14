@@ -11,9 +11,12 @@ import { computeVersion } from './versions.ts';
 
 afterEach(removeTemporaryRepositories);
 
-const UNIT = pluginReleaseUnitOf({ root: 'plugins/demo-card', id: 'openatelier.demo-card' });
+const UNIT = pluginReleaseUnitOf({
+  root: 'plugins/test-echo-card',
+  id: 'openatelier.test-echo-card',
+});
 
-/** 锁文件里会变的几处：演示卡的直接依赖、它的间接依赖、别的插件的依赖、根上的 vite 和别的工具。 */
+/** 锁文件里会变的几处：回声卡的直接依赖、它的间接依赖、别的插件的依赖、根上的 vite 和别的工具。 */
 interface LockVersions {
   readonly leftPad: string;
   readonly padCore: string;
@@ -45,7 +48,7 @@ function lockfileOf(versions: LockVersions): string {
           oxlint: { specifier: '^1.96.0', version: versions.oxlint },
         },
       },
-      'plugins/demo-card': {
+      'plugins/test-echo-card': {
         dependencies: {
           '@openatelier/sdk': { specifier: 'workspace:*', version: 'link:../../packages/sdk' },
           'left-pad': { specifier: '^1.0.0', version: versions.leftPad },
@@ -73,10 +76,10 @@ function lockfileOf(versions: LockVersions): string {
 function startedRepository(): string {
   const repository = newRepository();
   commitContents(repository, 'chore: 搭骨架', {
-    'plugins/demo-card/plugin.json': '{}',
+    'plugins/test-echo-card/plugin.json': '{}',
     'pnpm-lock.yaml': lockfileOf(BASE),
   });
-  git(repository, 'tag', 'major/openatelier.demo-card@0');
+  git(repository, 'tag', 'major/openatelier.test-echo-card@0');
   return repository;
 }
 
@@ -116,8 +119,8 @@ describe('只改锁文件时插件的版本号（需求 0247，设计第 8.5 节
 
   test('第一次加进锁文件也算改到', () => {
     const repository = newRepository();
-    commitContents(repository, 'chore: 搭骨架', { 'plugins/demo-card/plugin.json': '{}' });
-    git(repository, 'tag', 'major/openatelier.demo-card@0');
+    commitContents(repository, 'chore: 搭骨架', { 'plugins/test-echo-card/plugin.json': '{}' });
+    git(repository, 'tag', 'major/openatelier.test-echo-card@0');
     const head = commitContents(repository, 'feat: 用 left-pad', {
       'pnpm-lock.yaml': lockfileOf(BASE),
     });

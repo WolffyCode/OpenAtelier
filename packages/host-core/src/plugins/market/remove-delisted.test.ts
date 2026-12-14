@@ -10,9 +10,9 @@ import { installedWith, pluginEntryOf, TEST_HOST } from './market-testing.ts';
 import { PluginCatalog } from './plugin-catalog.ts';
 import { removeDelistedSystemPlugins } from './remove-delisted.ts';
 
-const SERVICE = 'openatelier.demo-service';
+const SERVICE = 'openatelier.test-echo';
 const KEPT = 'openatelier.kept';
-const CARD = 'openatelier.demo-card';
+const CARD = 'openatelier.test-echo-card';
 const VERSION = '0.1.0-beta';
 const runCommand = promisify(execFile);
 
@@ -36,7 +36,7 @@ describe('启动时移除总清单里没有的系统插件（需求 0244，验�
     });
     dataOf = (id) => join(fixture.home, 'state', id);
     await store.ensureStaging();
-    // 两个系统插件（演示服务、留着的那个）和一个官方插件，各放好一个版本目录、记进 installed.json，各有数据
+    // 两个系统插件（回声服务、留着的那个）和一个官方插件，各放好一个版本目录、记进 installed.json，各有数据
     let state = installedWith({ [SERVICE]: VERSION, [KEPT]: VERSION });
     state = nextInstalled(state, {
       type: 'placed',
@@ -45,7 +45,7 @@ describe('启动时移除总清单里没有的系统插件（需求 0244，验�
       fingerprint: 'f',
       kind: 'official',
       origin: 'market',
-      name: { 'zh-CN': '演示卡', en: 'Demo card' },
+      name: { 'zh-CN': '回声卡', en: 'Echo card' },
       confirmedCapabilities: 'c',
     }).state;
     for (const id of [SERVICE, KEPT, CARD]) {

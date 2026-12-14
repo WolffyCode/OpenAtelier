@@ -1,4 +1,4 @@
-// 服务中介和扩展点（需求 0252，〔服务〕层，设计第 5、6 节）：演示服务和个人插件夹具现打成包放进插件仓，起真实的 host 进程，
+// 服务中介和扩展点（需求 0252，〔服务〕层，设计第 5、6 节）：回声服务和个人插件夹具现打成包放进插件仓，起真实的 host 进程，
 // 经协议看口子的登记和拒（A10）、没声明就用的当场被拒（A4）、「这台主机没这项能力」（A8）；换代接得上（A7 的 P3 自动化）用进程内
 // 的 host，测试像开发入口那样亲手报「仓库插件又构建好一代」。
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -29,8 +29,8 @@ import {
 
 // 每个包都要构建、跑一遍记录子进程，再起真实进程
 const TEST_TIMEOUT_MS = 180_000;
-const SERVICE = 'openatelier.demo-service';
-const ECHO = 'openatelier.demo-service/echo';
+const SERVICE = 'openatelier.test-echo';
+const ECHO = 'openatelier.test-echo/echo';
 const ECHO_METHOD = `${ECHO}.echo`;
 const TICKS_TOPIC = `${ECHO}.ticks`;
 const STATUS_TOPIC = 'openatelier.shell/host.status';
@@ -42,7 +42,7 @@ const TICKS_AFTER_SWAP = 3;
 
 interface Packages {
   readonly directory: string;
-  readonly demoService: string;
+  readonly echoService: string;
   readonly greeterNew: string;
   readonly greeterPlain: string;
   readonly greeterTakes: string;
@@ -56,8 +56,8 @@ beforeAll(async () => {
     packPlugin(join(directory, name), { source, version: PREVIOUS, isSigned: false });
   packages = {
     directory,
-    demoService: await packPlugin(directory, {
-      source: PLUGIN_SOURCES.demoService,
+    echoService: await packPlugin(directory, {
+      source: PLUGIN_SOURCES.echoService,
       version: PREVIOUS,
       isSigned: true,
     }),
@@ -71,10 +71,10 @@ afterAll(async () => {
   await rm(packages.directory, { recursive: true, force: true });
 });
 
-// 演示服务签了名、转正了（不在试用中）；个人插件夹具不签名，跟本地导入的一样
+// 回声服务签了名、转正了（不在试用中）；个人插件夹具不签名，跟本地导入的一样
 async function homeWith(personal: readonly string[]): Promise<string> {
   const { home } = await scratchPluginHome();
-  await placePluginPackage(home, packages.demoService, { isProven: true });
+  await placePluginPackage(home, packages.echoService, { isProven: true });
   for (const file of personal) {
     await placePluginPackage(home, file, { origin: 'local' });
   }
@@ -146,7 +146,7 @@ async function rejectionsIn(logFile: string): Promise<unknown[]> {
 
 describe('服务中介和扩展点（需求 0252）', () => {
   test(
-    'A10：个人插件在演示服务占着的 plain 上不写 takes 被拒、日志写清撞了谁；写了 takes 的照常登记，echo plain 叫醒的是它',
+    'A10：个人插件在回声服务占着的 plain 上不写 takes 被拒、日志写清撞了谁；写了 takes 的照常登记，echo plain 叫醒的是它',
     async () => {
       const home = await homeWith([packages.greeterPlain, packages.greeterTakes]);
       const host = await startPluginStoreHost(home);
@@ -166,7 +166,7 @@ describe('服务中介和扩展点（需求 0252）', () => {
       expect(rejections).toEqual([
         {
           plugin: 'tester.greeter-plain',
-          point: 'openatelier.demo-service/greeters',
+          point: 'openatelier.test-echo/greeters',
           entry: 'plain',
           rejection: { reason: 'taken', by: SERVICE },
         },
@@ -207,7 +207,7 @@ describe('服务中介和扩展点（需求 0252）', () => {
 
       const unavailable = await echoReaching(client, statusId, 'unavailable');
       expect(unavailable).toMatchObject({
-        reason: { 'zh-CN': '演示服务的配置里开了「假装这台主机没有回声」' },
+        reason: { 'zh-CN': '回声服务的配置里开了「假装这台主机没有回声」' },
       });
       expect(await echo(client, { text: '在吗' })).toMatchObject({
         ok: false,
@@ -232,7 +232,7 @@ describe('服务中介和扩展点（需求 0252）', () => {
   );
 
   test(
-    'A7（P3 自动化）：演示服务换成重打的一代，ticks 先照「不可用」关掉，状态 updating → online，回 online 后带旧游标重订：整份接上、原因 epoch-changed，之后不重号不跳号',
+    'A7（P3 自动化）：回声服务换成重打的一代，ticks 先照「不可用」关掉，状态 updating → online，回 online 后带旧游标重订：整份接上、原因 epoch-changed，之后不重号不跳号',
     async () => {
       const unpackRoot = await mkdtemp(join(tmpdir(), 'oa-services-repo-'));
       onTestFinished(() => rm(unpackRoot, { recursive: true, force: true }));
@@ -244,14 +244,14 @@ describe('服务中介和扩展点（需求 0252）', () => {
         return readRepoCandidate(unpacked.directory, generation);
       };
       const rebuilt = await packPlugin(join(packages.directory, 'rebuilt'), {
-        source: PLUGIN_SOURCES.demoService,
+        source: PLUGIN_SOURCES.echoService,
         version: CURRENT,
         isSigned: false,
       });
       const reportBuilt: ((candidate: PluginCandidate) => void)[] = [];
       const host = await startExampleHostInProcess({
         repoPlugins: {
-          candidates: [await generationOf(packages.demoService, 1)],
+          candidates: [await generationOf(packages.echoService, 1)],
           failures: [],
           watch: (onBuilt) => {
             reportBuilt.push(onBuilt);

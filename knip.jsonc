@@ -53,8 +53,8 @@
       // 规则里）。knip 从 import 里看不出来
       "entry": ["src/testing/example-host.ts", "src/packaged-main.ts", "src/**/*.perf.ts"],
     },
-    // 演示卡 v2 的后台部分只由 testkit 的 DEMO_CARD_V2 覆盖按路径拷进测试现打的包（需求 0246），没人 import 它
-    "plugins/demo-card": {
+    // 回声卡 v2 的后台部分只由 testkit 的 ECHO_CARD_V2 覆盖按路径拷进测试现打的包（需求 0246），没人 import 它
+    "plugins/test-echo-card": {
       "entry": ["testing/v2/src/host/index.ts"],
     },
   },

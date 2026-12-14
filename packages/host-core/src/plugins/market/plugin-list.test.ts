@@ -10,7 +10,7 @@ import {
   PluginNotices,
   startupNoticesOf,
 } from './plugin-notices.ts';
-import { CARD, contributor, demoService, ECHO, SERVICE } from './world-testing.ts';
+import { CARD, contributor, echoService, ECHO, SERVICE } from './world-testing.ts';
 
 type InstalledPlugin = InstalledState['plugins'][string];
 
@@ -50,7 +50,7 @@ function viewOf(changes: Partial<PluginView> = {}): PluginView {
     isShadowedByRepo: false,
     isHeldBySafeMode: false,
     activation: 'active',
-    world: [demoService(), CARD_V2],
+    world: [echoService(), CARD_V2],
     ...changes,
   };
 }
@@ -128,7 +128,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
     expect(
       marketPluginOf(viewOf({ manifest: onlyService.manifest, world: [onlyService] })).state,
     ).toBe('waiting');
-    expect(marketPluginOf(viewOf({ world: [demoService({ echo: '1.0' }), CARD_V2] })).state).toBe(
+    expect(marketPluginOf(viewOf({ world: [echoService({ echo: '1.0' }), CARD_V2] })).state).toBe(
       'incompatible',
     );
   });
@@ -155,7 +155,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
   test('运行中的问题（需求 0262：shared.js 登记不上、口子条目被拒）：状态照旧，problem 写它；installed.json、加载前没核过的问题在前', () => {
     const rejected = {
       code: 'extension-rejected',
-      params: { point: 'openatelier.demo-service/greeters', entry: 'hi', reason: 'not-required' },
+      params: { point: 'openatelier.test-echo/greeters', entry: 'hi', reason: 'not-required' },
       at: AT,
     };
     const plugin = marketPluginOf(viewOf({ runningProblem: rejected }));
@@ -289,7 +289,7 @@ describe('插件列表的一条（需求 0254 A13）', () => {
   });
 });
 
-// 一份只有演示卡的插件列表：比增量、订列表都从它起
+// 一份只有回声卡的插件列表：比增量、订列表都从它起
 function listBase(): PluginList {
   return {
     hostId: hostIdSchema.parse('host-1'),
@@ -521,12 +521,12 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
     expect(
       startupNoticesOf({
         isStoreReset: false,
-        removed: [{ id: SERVICE, name: { 'zh-CN': '演示服务', en: 'Demo service' } }],
+        removed: [{ id: SERVICE, name: { 'zh-CN': '回声服务', en: 'Echo service' } }],
         applied: [],
         pendingTrash: 1,
       }),
     ).toEqual([
-      { pluginId: SERVICE, problem: { code: NOTICE_CODES.removed, params: { name: '演示服务' } } },
+      { pluginId: SERVICE, problem: { code: NOTICE_CODES.removed, params: { name: '回声服务' } } },
       { problem: { code: NOTICE_CODES.pendingTrash, params: { count: 1 } } },
     ]);
     expect(
@@ -542,7 +542,7 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
         applied: [
           {
             id: SERVICE,
-            name: { 'zh-CN': '演示服务', en: 'Demo service' },
+            name: { 'zh-CN': '回声服务', en: 'Echo service' },
             version: '0.2.0-beta',
             reason: 'newer',
           },
@@ -563,7 +563,7 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
         applied: [
           {
             id: SERVICE,
-            name: { 'zh-CN': '演示服务', en: 'Demo service' },
+            name: { 'zh-CN': '回声服务', en: 'Echo service' },
             version: '0.2.0-beta',
             reason: 'incompatible',
           },
@@ -575,7 +575,7 @@ describe('插件提示（需求 0254 出入第 1 条）', () => {
         pluginId: SERVICE,
         problem: {
           code: NOTICE_CODES.bundledApplied,
-          params: { name: '演示服务', version: '0.2.0-beta', reason: 'incompatible' },
+          params: { name: '回声服务', version: '0.2.0-beta', reason: 'incompatible' },
         },
       },
     ]);

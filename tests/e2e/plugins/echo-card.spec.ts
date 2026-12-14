@@ -1,5 +1,5 @@
-// 画布上的生效（需求 0255，设计验收 6、7、8，23 的页面那半，27 的界面那半）：签了名的演示服务、演示卡现打成包放进真实 host 的
-// 插件仓（不走「装」），页面连上它；演示卡的前端部分从 host 同源取，后台部分只请页签对着的那台主机带起来
+// 画布上的生效（需求 0255，设计验收 6、7、8，23 的页面那半，27 的界面那半）：签了名的回声服务、回声卡现打成包放进真实 host 的
+// 插件仓（不走「装」），页面连上它；回声卡的前端部分从 host 同源取，后台部分只请页签对着的那台主机带起来
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,8 +7,8 @@ import { connectHost } from '@openatelier/testkit/e2e';
 import {
   combineOverlays,
   connectProtocolClient,
-  DEMO_CARD_V2,
-  DEMO_SERVICE_V2,
+  ECHO_CARD_V2,
+  ECHO_SERVICE_V2,
   frameOf,
   PLUGIN_SOURCES,
   removePluginHome,
@@ -21,27 +21,27 @@ import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 import {
   AT,
   CARD_V1,
-  createDemoCard,
-  DEMO_CARD,
+  createEchoCard,
+  ECHO_CARD,
   sendEcho,
   SERVICE_V1,
   TEST_TIMEOUT_MS,
   V1,
   V2,
-  withDemoHost,
-} from './demo-card-page.ts';
+  withEchoHost,
+} from './echo-card-page.ts';
 import { recordPageFileImports } from './page-file-imports.ts';
 
 const SECOND_WINDOW_TIMEOUT_MS = 30_000;
 const EXTENSION_REJECTED = '往口子里插的一条没登记上';
-const HOST_APPLIED = 'DEMO_CARD_HOST_PART_APPLIED';
+const HOST_APPLIED = 'ECHO_CARD_HOST_PART_APPLIED';
 const APPLY_SIGNATURE = 'export function apply(ctx: HostPluginContext): void {';
 
-// 演示卡 v2 的后台部分每起一次往 host 的输出里打一行，数它就知道 host 上起了几份
+// 回声卡 v2 的后台部分每起一次往 host 的输出里打一行，数它就知道 host 上起了几份
 const COUNT_HOST_APPLIES: PluginOverlay = {
   'src/host/index.ts': (original) => {
     if (!original.includes(APPLY_SIGNATURE)) {
-      throw new Error(`演示卡 v2 的后台入口里没有 ${APPLY_SIGNATURE}`);
+      throw new Error(`回声卡 v2 的后台入口里没有 ${APPLY_SIGNATURE}`);
     }
     return original.replace(
       APPLY_SIGNATURE,
@@ -54,7 +54,7 @@ test.describe.configure({ timeout: TEST_TIMEOUT_MS });
 // 断言按中文文案找：浏览器语言定成中文
 test.use({ locale: 'zh-CN' });
 
-// 演示服务的「假装这台主机没有回声」：像设置界面那样经 host 的配置服务改
+// 回声服务的「假装这台主机没有回声」：像设置界面那样经 host 的配置服务改
 async function setPretendNoEcho(host: HostProcess, isPretending: boolean): Promise<void> {
   const client = await connectProtocolClient(host.url);
   try {
@@ -64,7 +64,7 @@ async function setPretendNoEcho(host: HostProcess, isPretending: boolean): Promi
       id: 'req-pretend',
       method: 'openatelier.shell/config.update',
       input: {
-        category: 'openatelier.demo-service',
+        category: 'openatelier.test-echo',
         changes: [{ op: 'set', path: ['pretendNoEcho'], value: isPretending }],
       },
     });
@@ -75,19 +75,19 @@ async function setPretendNoEcho(host: HostProcess, isPretending: boolean): Promi
   }
 }
 
-test('从宫格建演示卡：建之前代码没跑；发送回声回来、徽章「点」、ticks 在跳（验收 6）', async ({
+test('从宫格建回声卡：建之前代码没跑；发送回声回来、徽章「点」、ticks 在跳（验收 6）', async ({
   page,
 }) => {
-  await withDemoHost([SERVICE_V1, CARD_V1], async (host) => {
-    const pageFiles = recordPageFileImports(page, DEMO_CARD);
+  await withEchoHost([SERVICE_V1, CARD_V1], async (host) => {
+    const pageFiles = recordPageFileImports(page, ECHO_CARD);
     await connectHost(page, host);
     const workbench = new WorkbenchPage(page);
     const cardId = await workbench.createBlankCardByRightClick(AT);
     await expect(
-      workbench.cardTypeGrid(cardId).getByRole('button', { name: '演示卡', exact: true }),
+      workbench.cardTypeGrid(cardId).getByRole('button', { name: '回声卡', exact: true }),
     ).toBeVisible();
     expect(pageFiles()).toBe(0);
-    await workbench.chooseCardType(cardId, '演示卡');
+    await workbench.chooseCardType(cardId, '回声卡');
     expect((await workbench.cardState(cardId)).tabs[0]).toMatchObject({ hostId: host.hostId });
     await sendEcho(page, cardId, '你好');
     const card = workbench.card(cardId);
@@ -99,18 +99,18 @@ test('从宫格建演示卡：建之前代码没跑；发送回声回来、徽�
   });
 });
 
-test('关掉软件再打开（页面和 host 都重起，同一个数据目录）：演示卡一画就触发，按存着的内容画回来（验收 7）', async ({
+test('关掉软件再打开（页面和 host 都重起，同一个数据目录）：回声卡一画就触发，按存着的内容画回来（验收 7）', async ({
   page,
 }) => {
-  const home = await mkdtemp(join(tmpdir(), 'oa-demo-reopen-'));
+  const home = await mkdtemp(join(tmpdir(), 'oa-echo-reopen-'));
   try {
     let cardId = '';
     let hostId = '';
-    await withDemoHost(
+    await withEchoHost(
       [SERVICE_V1, CARD_V1],
       async (host) => {
         hostId = await connectHost(page, host);
-        cardId = await createDemoCard(page);
+        cardId = await createEchoCard(page);
         const workbench = new WorkbenchPage(page);
         const input = workbench.card(cardId).getByRole('textbox', { name: '要发的字' });
         await workbench.fillWithoutScrolling(input, '存着的字');
@@ -119,10 +119,10 @@ test('关掉软件再打开（页面和 host 都重起，同一个数据目录�
       { home },
     );
     // 插件仓里已经装着，第二次起不再放
-    await withDemoHost(
+    await withEchoHost(
       [],
       async (host) => {
-        const pageFiles = recordPageFileImports(page, DEMO_CARD);
+        const pageFiles = recordPageFileImports(page, ECHO_CARD);
         expect(await connectHost(page, host)).toBe(hostId);
         const input = new WorkbenchPage(page)
           .card(cardId)
@@ -138,24 +138,24 @@ test('关掉软件再打开（页面和 host 都重起，同一个数据目录�
   }
 });
 
-test('两个窗口：前端部分各起一次，演示卡 v2 的后台部分在 host 上只有一份（验收 8）', async ({
+test('两个窗口：前端部分各起一次，回声卡 v2 的后台部分在 host 上只有一份（验收 8）', async ({
   page,
 }) => {
-  const service: PlacedPluginRequest = { ...SERVICE_V1, version: V2, overlay: DEMO_SERVICE_V2 };
+  const service: PlacedPluginRequest = { ...SERVICE_V1, version: V2, overlay: ECHO_SERVICE_V2 };
   const card: PlacedPluginRequest = {
     ...CARD_V1,
     version: V2,
-    overlay: combineOverlays(DEMO_CARD_V2, COUNT_HOST_APPLIES),
+    overlay: combineOverlays(ECHO_CARD_V2, COUNT_HOST_APPLIES),
   };
-  await withDemoHost([service, card], async (host) => {
-    const firstFiles = recordPageFileImports(page, DEMO_CARD);
+  await withEchoHost([service, card], async (host) => {
+    const firstFiles = recordPageFileImports(page, ECHO_CARD);
     await connectHost(page, host);
-    const cardId = await createDemoCard(page, '演示卡 v2');
+    const cardId = await createEchoCard(page, '回声卡 v2');
     await sendEcho(page, cardId, '一号窗口');
     // 第二个窗口从存储读画布：先把刚建的卡写下去
     await page.evaluate(() => globalThis.openatelierTest?.storage.flush());
     const second = await page.context().newPage();
-    const secondFiles = recordPageFileImports(second, DEMO_CARD);
+    const secondFiles = recordPageFileImports(second, ECHO_CARD);
     await connectHost(second, host);
     // 第二个窗口要从头读画布、取前端部分，机器忙时比默认的 5 秒久
     await expect(new WorkbenchPage(second).card(cardId).getByLabel('徽章')).toHaveText('点星', {
@@ -168,12 +168,12 @@ test('两个窗口：前端部分各起一次，演示卡 v2 的后台部分在 
   });
 });
 
-test('tester.badge 插只收系统和官方的徽章口子：在页面那侧被拒，演示卡上没有它的徽章（验收 23 的页面那半）', async ({
+test('tester.badge 插只收系统和官方的徽章口子：在页面那侧被拒，回声卡上没有它的徽章（验收 23 的页面那半）', async ({
   page,
 }) => {
-  await withDemoHost([SERVICE_V1, CARD_V1, { source: PLUGIN_SOURCES.badge }], async (host) => {
+  await withEchoHost([SERVICE_V1, CARD_V1, { source: PLUGIN_SOURCES.badge }], async (host) => {
     await connectHost(page, host);
-    const cardId = await createDemoCard(page);
+    const cardId = await createEchoCard(page);
     const badges = new WorkbenchPage(page).card(cardId).getByLabel('徽章');
     await expect(badges).toHaveText('点');
     await expect
@@ -183,12 +183,12 @@ test('tester.badge 插只收系统和官方的徽章口子：在页面那侧被�
   });
 });
 
-test('「假装没有回声」打开：演示卡写「这台主机没这项能力」、插件不算起不来；关掉恢复（验收 27 的界面那半）', async ({
+test('「假装没有回声」打开：回声卡写「这台主机没这项能力」、插件不算起不来；关掉恢复（验收 27 的界面那半）', async ({
   page,
 }) => {
-  await withDemoHost([SERVICE_V1, CARD_V1], async (host) => {
+  await withEchoHost([SERVICE_V1, CARD_V1], async (host) => {
     await connectHost(page, host);
-    const cardId = await createDemoCard(page);
+    const cardId = await createEchoCard(page);
     const card = new WorkbenchPage(page).card(cardId);
     await setPretendNoEcho(host, true);
     await expect(card.getByText('这台主机没这项能力')).toBeVisible();
@@ -199,6 +199,6 @@ test('「假装没有回声」打开：演示卡写「这台主机没这项能�
     await expect(card.getByText('这台主机没这项能力')).toHaveCount(0);
     await sendEcho(page, cardId, '又有了');
     // 也没触发换回：回声还是放进去的那一版说的
-    await expect(card.getByText(`演示服务 ${V1}`)).toBeVisible();
+    await expect(card.getByText(`回声服务 ${V1}`)).toBeVisible();
   });
 });

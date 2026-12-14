@@ -5,7 +5,7 @@ import { CRASH_ON_IMPORT, PLUGIN_SOURCES, TEST_SIGNING_KEY_PEM } from '@openatel
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { PACKING_TIMEOUT_MS, packAndVerify } from './package-testing.ts';
 
-describe('demo 和个人插件夹具现打成包（需求 0243）', () => {
+describe('回声夹具和个人插件夹具现打成包（需求 0243）', () => {
   let root: string;
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), '插件 夹具 包-'));
@@ -15,23 +15,23 @@ describe('demo 和个人插件夹具现打成包（需求 0243）', () => {
   });
 
   test(
-    '两个 demo 用测试钥匙签得上、过五关；种类按签名算；同一份源码按别的版本号重打，指纹不变（A3、A4）',
+    '两个回声夹具用测试钥匙签得上、过五关；种类按签名算；同一份源码按别的版本号重打，指纹不变（A3、A4）',
     async () => {
       const service = await packAndVerify(root, {
-        source: PLUGIN_SOURCES.demoService,
+        source: PLUGIN_SOURCES.echoService,
         version: '0.1.0-beta',
         signingKeyPem: TEST_SIGNING_KEY_PEM,
       });
       expect(service.packed.isSigned).toBe(true);
       expect(service.verified).toMatchObject({ ok: true, kind: 'system' });
       const card = await packAndVerify(root, {
-        source: PLUGIN_SOURCES.demoCard,
+        source: PLUGIN_SOURCES.echoCard,
         version: '0.1.0-beta',
         signingKeyPem: TEST_SIGNING_KEY_PEM,
       });
       expect(card.verified).toMatchObject({ ok: true, kind: 'official' });
       const repacked = await packAndVerify(root, {
-        source: PLUGIN_SOURCES.demoService,
+        source: PLUGIN_SOURCES.echoService,
         version: '0.2.0-beta',
         signingKeyPem: TEST_SIGNING_KEY_PEM,
       });
@@ -48,7 +48,7 @@ describe('demo 和个人插件夹具现打成包（需求 0243）', () => {
     '「import 时就让 host 退出」那一版打得出、签得上，后台入口顶上就是退出（A5）',
     async () => {
       const crash = await packAndVerify(root, {
-        source: PLUGIN_SOURCES.demoService,
+        source: PLUGIN_SOURCES.echoService,
         version: '0.3.0-beta',
         overlay: CRASH_ON_IMPORT,
         signingKeyPem: TEST_SIGNING_KEY_PEM,

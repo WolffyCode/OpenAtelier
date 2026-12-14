@@ -220,7 +220,7 @@ describe('撤软件的一版之前核（需求 0268）', () => {
     );
     // 后台要第 2 级：只有带 hostPluginApi 的 0.2.0-beta 够
     seedPlugin(store, {
-      id: 'openatelier.demo-service',
+      id: 'openatelier.test-echo',
       version: '0.1.0-beta',
       targetCommit: target,
       fingerprint: 'fp',
@@ -228,7 +228,7 @@ describe('撤软件的一版之前核（需求 0268）', () => {
     });
     await expect(
       withdrawRelease({ store, repository, tag: 'app-v0.2.0-beta', reason: REASON, now: NOW }),
-    ).rejects.toThrow('openatelier.demo-service 0.1.0-beta');
+    ).rejects.toThrow('openatelier.test-echo 0.1.0-beta');
     expect(store.calls).toEqual([]);
   });
 });
@@ -257,7 +257,7 @@ describe('撤回的撤回', () => {
 
   test('插件的 release 已经被「只留 10 条」删掉、记号还在：只删记号（需求 0247）', async () => {
     const { store, repository, target } = await released();
-    const tag = 'plugin-openatelier.demo-card-v0.1.0-beta';
+    const tag = 'plugin-openatelier.test-echo-card-v0.1.0-beta';
     store.seed({ tag, targetCommit: target, isPrerelease: true, files: {} });
     await withdrawRelease({ store, repository, tag, reason: REASON, now: NOW });
     await store.removePublished(tag);

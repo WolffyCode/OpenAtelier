@@ -10,6 +10,6 @@
     "@openatelier/sdk": "workspace:*"
   },
   "devDependencies": {
-    "@openatelier/plugin-demo-service": "workspace:*"
+    "@openatelier/plugin-test-echo": "workspace:*"
   }
 }

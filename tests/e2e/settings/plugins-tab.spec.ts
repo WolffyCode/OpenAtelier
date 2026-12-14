@@ -1,11 +1,11 @@
-// 设置的「界面插件」页（需求 0257、0270，设计验收 1、3、9、22、35 的界面那半）：签了名的演示服务、演示卡现打成包，放进插件仓或发到假插件
+// 设置的「界面插件」页（需求 0257、0270，设计验收 1、3、9、22、35 的界面那半）：签了名的回声服务、回声卡现打成包，放进插件仓或发到假插件
 // 市场，真 host 连上，在页上点装、卸载、导入、看日志，从页上和画布上看结果
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connectHost } from '@openatelier/testkit/e2e';
 import {
-  DEMO_CARD_PAGE_CRASH,
+  ECHO_CARD_PAGE_CRASH,
   packPluginFixture,
   PLUGIN_SOURCES,
   removePluginHome,
@@ -18,20 +18,20 @@ import {
   AT,
   CARD_V1,
   CARD_V2,
-  DEMO_CARD,
-  DEMO_SERVICE,
+  ECHO_CARD,
+  ECHO_SERVICE,
   SERVICE_V1,
   SERVICE_V2,
   TEST_TIMEOUT_MS,
-  withDemoHost,
-  withDemoMarket,
-} from '../plugins/demo-card-page.ts';
+  withEchoHost,
+  withEchoMarket,
+} from '../plugins/echo-card-page.ts';
 import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
 
 const GREETER: PlacedPluginRequest = { source: PLUGIN_SOURCES.greeterNew, version: '0.1.0-beta' };
 const GREETER_NAME = '悄悄说';
-// 演示卡的前端部分一起就抛错：页面报起不来，host 把它停用
-const CARD_CRASHES: PlacedPluginRequest = { ...CARD_V1, overlay: DEMO_CARD_PAGE_CRASH };
+// 回声卡的前端部分一起就抛错：页面报起不来，host 把它停用
+const CARD_CRASHES: PlacedPluginRequest = { ...CARD_V1, overlay: ECHO_CARD_PAGE_CRASH };
 
 test.describe.configure({ timeout: TEST_TIMEOUT_MS });
 
@@ -115,7 +115,7 @@ async function click(locator: Locator): Promise<void> {
 test('0 个插件：「界面插件」页打得开，写还没有装插件，系统插件只有设置自己（需求 0269）；市场写还没拉到过总清单（验收 1 的界面那半）', async ({
   page,
 }) => {
-  await withDemoHost([], async (host) => {
+  await withEchoHost([], async (host) => {
     const { tab } = await openPluginsPage(page, host);
     await expect(tab.getByText('还没有装插件')).toBeVisible();
     await expect(systemCount(tab)).toHaveText('1 / 1');
@@ -131,7 +131,7 @@ test('0 个插件：「界面插件」页打得开，写还没有装插件，系
 test('0 个插件（系统插件不算，需求 0269）：空画布正中写「还没有装插件」，点「去装插件」打开设置的「界面插件」页（验收 1 的界面那半，需求 0260）', async ({
   page,
 }) => {
-  await withDemoHost([], async (host) => {
+  await withEchoHost([], async (host) => {
     // 测试构建默认把夹具插件编进页面，这里不要：插件只有这台 host 上装着的（一个都没有）
     await connectHost(page, host, { hasFixtures: false });
     const canvas = page.getByRole('region', { name: '画布' });
@@ -143,77 +143,77 @@ test('0 个插件（系统插件不算，需求 0269）：空画布正中写「�
   });
 });
 
-test('市场列出、搜、筛；从市场装演示卡：步骤卡写要一起装演示服务，装上不重启、写已登记；发了新版本：顶上蓝条、左栏写 2、齿轮有小点（验收 3、4、9 的界面那半）', async ({
+test('市场列出、搜、筛；从市场装回声卡：步骤卡写要一起装回声服务，装上不重启、写已登记；发了新版本：顶上蓝条、左栏写 2、齿轮有小点（验收 3、4、9 的界面那半）', async ({
   page,
 }) => {
   const published = [
-    { ...SERVICE_V1, id: DEMO_SERVICE },
-    { ...CARD_V1, id: DEMO_CARD },
+    { ...SERVICE_V1, id: ECHO_SERVICE },
+    { ...CARD_V1, id: ECHO_CARD },
   ];
-  await withDemoMarket({ placed: [], published }, async ({ host, publish }) => {
+  await withEchoMarket({ placed: [], published }, async ({ host, publish }) => {
     // 从没拉到过总清单：打开这一页自己查一次
     const { settings, tab } = await openPluginsPage(page, host);
     await click(tab.getByRole('button', { name: '插件市场' }));
-    await expect(pluginCard(tab, '演示服务')).toBeVisible();
-    await expect(pluginCard(tab, '演示卡')).toBeVisible();
+    await expect(pluginCard(tab, '回声服务')).toBeVisible();
+    await expect(pluginCard(tab, '回声卡')).toBeVisible();
     const search = tab.getByRole('searchbox', { name: '找插件' });
-    await settings.workbench.fillWithoutScrolling(search, 'demo-card');
+    await settings.workbench.fillWithoutScrolling(search, 'test-echo-card');
     await expect(tab.getByText('1 个（共 2 个）')).toBeVisible();
     await settings.workbench.fillWithoutScrolling(search, '');
     await chooseChip(tab, '状态', '未安装');
     await expect(tab.getByText('2 个', { exact: true })).toBeVisible();
     await chooseOption(tab.getByRole('combobox', { name: '分类' }), 'cards');
-    await expect(pluginCard(tab, '演示服务')).toHaveCount(0);
+    await expect(pluginCard(tab, '回声服务')).toHaveCount(0);
     await chooseChip(tab, '类别', '官方插件');
     await expect(tab.getByText('1 个（共 2 个）')).toBeVisible();
     await chooseOption(tab.getByRole('combobox', { name: '分类' }), 'all');
     await chooseChip(tab, '类别', '全部');
 
-    await click(pluginCard(tab, '演示卡').getByRole('button', { name: '安装' }));
+    await click(pluginCard(tab, '回声卡').getByRole('button', { name: '安装' }));
     await expect(tab.getByText('要一起装')).toBeVisible();
     await click(tab.getByRole('button', { name: '安装', exact: true }).last());
     await expect(tab.getByText('已经生效 · 没有重启软件')).toBeVisible();
     await page.keyboard.press('Escape');
     await click(tab.getByRole('button', { name: /^已安装/u }));
-    await expect(pluginCard(tab, '演示卡').getByText('已登记（还没用到）')).toBeVisible();
+    await expect(pluginCard(tab, '回声卡').getByText('已登记（还没用到）')).toBeVisible();
 
     await publish([
-      { ...SERVICE_V2, id: DEMO_SERVICE },
-      { ...CARD_V2, id: DEMO_CARD },
+      { ...SERVICE_V2, id: ECHO_SERVICE },
+      { ...CARD_V2, id: ECHO_CARD },
     ]);
     await click(tab.getByRole('button', { name: '检查更新' }));
     await expect(tab.getByText('打开这一页时查过了：2 个插件有新版本')).toBeVisible();
     await expect(settings.navItem('界面插件')).toContainText('2');
     await expect(settings.gearButton.locator('[data-settings-badge]')).toBeAttached();
-    // 不自动更新：演示卡还是 0.1.0-beta → 0.2.0-beta
+    // 不自动更新：回声卡还是 0.1.0-beta → 0.2.0-beta
     await expect(
-      pluginCard(tab.getByRole('region', { name: '官方插件' }), '演示卡').getByText('→ 0.2.0-beta'),
+      pluginCard(tab.getByRole('region', { name: '官方插件' }), '回声卡').getByText('→ 0.2.0-beta'),
     ).toBeVisible();
   });
 });
 
-test('卸载演示卡：先展开写清后果，设置和数据默认不勾；卸载后已安装里没有它，市场里看得出以前装过；个人插件留「以前装过」，点「不再显示」就没了；系统插件没有卸载（验收 35 的界面那半）', async ({
+test('卸载回声卡：先展开写清后果，设置和数据默认不勾；卸载后已安装里没有它，市场里看得出以前装过；个人插件留「以前装过」，点「不再显示」就没了；系统插件没有卸载（验收 35 的界面那半）', async ({
   page,
 }) => {
   const published = [
-    { ...SERVICE_V1, id: DEMO_SERVICE },
-    { ...CARD_V1, id: DEMO_CARD },
+    { ...SERVICE_V1, id: ECHO_SERVICE },
+    { ...CARD_V1, id: ECHO_CARD },
   ];
   const setup = { placed: [SERVICE_V1, CARD_V1, GREETER], published };
-  await withDemoMarket(setup, async ({ host, goOffline }) => {
+  await withEchoMarket(setup, async ({ host, goOffline }) => {
     const { settings } = await openPluginsPage(page, host);
     const list = settings.layer('界面插件');
-    // 停用前先在卡下面说影响（演示卡有卡片种类），点「停用」才停；再打开就启用回来
-    const demoSwitch = list.getByRole('switch', { name: '启用「演示卡」' });
-    await click(await reveal(demoSwitch));
+    // 停用前先在卡下面说影响（回声卡有卡片种类），点「停用」才停；再打开就启用回来
+    const cardSwitch = list.getByRole('switch', { name: '启用「回声卡」' });
+    await click(await reveal(cardSwitch));
     await expect(list.getByText(/画布上它的卡变成「需要插件（已停用）」/u)).toBeVisible();
     await click(await reveal(list.getByRole('button', { name: '停用', exact: true })));
-    await expect(pluginCard(list, '演示卡').getByText('已停用', { exact: true })).toBeVisible();
-    await click(await reveal(demoSwitch));
-    await expect(pluginCard(list, '演示卡').getByText('已停用', { exact: true })).toHaveCount(0);
+    await expect(pluginCard(list, '回声卡').getByText('已停用', { exact: true })).toBeVisible();
+    await click(await reveal(cardSwitch));
+    await expect(pluginCard(list, '回声卡').getByText('已停用', { exact: true })).toHaveCount(0);
 
-    await click(await reveal(pluginCard(list, '演示服务')));
-    const service = settings.layer('演示服务');
+    await click(await reveal(pluginCard(list, '回声服务')));
+    const service = settings.layer('回声服务');
     await expect(await reveal(service.getByText(/系统插件不能停用、不能卸载/u))).toBeVisible();
     await expect(service.getByRole('button', { name: '卸载…' })).toHaveCount(0);
     // 点插件往下开详情（target 是 { id }）：没记下一条错误，reveal 一次都没被拒
@@ -221,12 +221,12 @@ test('卸载演示卡：先展开写清后果，设置和数据默认不勾；�
     await page.keyboard.press('Escape');
 
     // 一次只露一层：详情那层退掉，才看得见列表上说的那一句
-    await uninstallFrom(settings, '演示卡');
+    await uninstallFrom(settings, '回声卡');
     await page.keyboard.press('Escape');
-    await expect(list.getByText(/卸载了「演示卡」/u)).toBeVisible();
-    await expect(pluginCard(list, '演示卡')).toHaveCount(0);
+    await expect(list.getByText(/卸载了「回声卡」/u)).toBeVisible();
+    await expect(pluginCard(list, '回声卡')).toHaveCount(0);
     await click(list.getByRole('button', { name: '插件市场' }));
-    const former = pluginCard(list, '演示卡');
+    const former = pluginCard(list, '回声卡');
     await expect(former.getByText('以前装过')).toBeVisible();
     await expect(former.getByRole('button', { name: '安装' })).toBeVisible();
 
@@ -266,7 +266,7 @@ test('从本地导入个人插件（包的路径带中文和空格）：第一�
   // 数据目录也带中文和空格（验收 22：路径都要经得起）
   const home = join(packages, '数据 目录');
   await mkdir(home);
-  await withDemoHost(
+  await withEchoHost(
     [SERVICE_V2, CARD_V1],
     async (host) => {
       const { settings, tab } = await openPluginsPage(page, host);
@@ -304,20 +304,20 @@ test('从本地导入个人插件（包的路径带中文和空格）：第一�
   );
 });
 
-test('演示卡起不来：页顶上红条写有问题已停用，左栏换成红点；看详情、看日志里有停用那一行', async ({
+test('回声卡起不来：页顶上红条写有问题已停用，左栏换成红点；看详情、看日志里有停用那一行', async ({
   page,
 }) => {
-  await withDemoHost([SERVICE_V1, CARD_CRASHES], async (host) => {
+  await withEchoHost([SERVICE_V1, CARD_CRASHES], async (host) => {
     await connectHost(page, host);
-    // 从宫格建一张演示卡：前端部分一起就抛错，页面报起不来
+    // 从宫格建一张回声卡：前端部分一起就抛错，页面报起不来
     const workbench = new WorkbenchPage(page);
     const cardId = await workbench.createBlankCardByRightClick(AT);
-    await workbench.chooseCardType(cardId, '演示卡');
+    await workbench.chooseCardType(cardId, '回声卡');
     const settings = new SettingsUnderTest(page);
     await click(settings.gearButton);
     await settings.openPage('界面插件');
     const tab = settings.region;
-    await expect(tab.getByText(/演示卡 0\.1\.0-beta 有问题，已停用/u)).toBeVisible();
+    await expect(tab.getByText(/回声卡 0\.1\.0-beta 有问题，已停用/u)).toBeVisible();
     await expect(
       settings.navItem('界面插件').getByRole('img', { name: '有问题要看' }),
     ).toBeVisible();

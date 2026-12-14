@@ -6,19 +6,19 @@
     "en": "Personal badge"
   },
   "description": {
-    "zh-CN": "个人插件夹具：往只收系统插件和官方插件的「演示卡上的徽章」里插一个（需求 0243，只在测试里打包）",
-    "en": "Personal plugin fixture: adds a badge to the demo card, which only accepts system and official plugins (spec 0243, packed only in tests)"
+    "zh-CN": "个人插件夹具：往只收系统插件和官方插件的「回声卡上的徽章」里插一个（需求 0243，只在测试里打包）",
+    "en": "Personal plugin fixture: adds a badge to the echo card, which only accepts system and official plugins (spec 0243, packed only in tests)"
   },
   "categories": ["dev"],
   "clients": ["canvas"],
   "requires": {
     "extensionPoints": {
-      "openatelier.demo-card/badges": "1.0"
+      "openatelier.test-echo-card/badges": "1.0"
     }
   },
   "contributes": {
     "extensions": {
-      "openatelier.demo-card/badges": [
+      "openatelier.test-echo-card/badges": [
         {
           "id": "tester",
           "label": "测"

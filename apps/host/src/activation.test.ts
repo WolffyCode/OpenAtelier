@@ -1,4 +1,4 @@
-// 注册和触发跨重启（需求 0250，〔服务〕层，设计第 10.6 节）：demo 现打成签好名的包、直接放进插件仓（不走「装」），起真实的
+// 注册和触发跨重启（需求 0250，〔服务〕层，设计第 10.6 节）：回声夹具现打成签好名的包、直接放进插件仓（不走「装」），起真实的
 // host 进程（入口 testing/example-host.ts），看 installed.json 和 host 的退出码。验收 5：放进去不触发、重启还是「已登记」；
 // 验收 17：「import 时就让 host 退出」那一版崩在试用中，下次启动换回上一版（真的 v1，回声调得通，0252 A12），插件列表里
 // 提示上次没起好（0259 G9）；正常退出先删 trial
@@ -17,21 +17,21 @@ import { activatePlugins, call, openClient } from './testing/protocol-session.ts
 // 每个包都要构建、跑一遍记录子进程，再起两三次真实进程
 const TEST_TIMEOUT_MS = 180_000;
 const EXIT_FAILURE = 1;
-const SERVICE = 'openatelier.demo-service';
-const CARD = 'openatelier.demo-card';
-const ECHO_METHOD = 'openatelier.demo-service/echo.echo';
+const SERVICE = 'openatelier.test-echo';
+const CARD = 'openatelier.test-echo-card';
+const ECHO_METHOD = 'openatelier.test-echo/echo.echo';
 const PREVIOUS = '0.1.0-beta';
 const CURRENT = '0.1.1-beta';
 
 describe('跨重启（需求 0250）', () => {
   test(
-    '验收 5：演示卡 v1 放进插件仓、不触发，正常退出再起、被强杀再起，都还是已登记',
+    '验收 5：回声卡 v1 放进插件仓、不触发，正常退出再起、被强杀再起，都还是已登记',
     async () => {
       const { home, packages } = await scratchPluginHome();
       await placePluginPackage(
         home,
         await packPlugin(packages, {
-          source: PLUGIN_SOURCES.demoCard,
+          source: PLUGIN_SOURCES.echoCard,
           version: PREVIOUS,
           isSigned: true,
         }),
@@ -64,7 +64,7 @@ describe('跨重启（需求 0250）', () => {
     '验收 17：import 时就退出的那一版崩在试用中（先记 trial、退出码 1），下次启动换回上一版、起得来，列表里提示上次没起好',
     async () => {
       const { home, packages } = await scratchPluginHome();
-      const source = PLUGIN_SOURCES.demoService;
+      const source = PLUGIN_SOURCES.echoService;
       await placePluginPackage(
         home,
         await packPlugin(packages, { source, version: PREVIOUS, isSigned: true }),
@@ -99,7 +99,7 @@ describe('跨重启（需求 0250）', () => {
         ok: true,
         output: { text: '还在', version: PREVIOUS },
       });
-      // 「上次没起好」：插件列表里有一条演示服务的换回提示，原因是试用中崩了
+      // 「上次没起好」：插件列表里有一条回声服务的换回提示，原因是试用中崩了
       const watch = await watchPlugins(client);
       expect(watch.list().notices).toContainEqual(
         expect.objectContaining({
@@ -127,7 +127,7 @@ describe('跨重启（需求 0250）', () => {
       await placePluginPackage(
         home,
         await packPlugin(packages, {
-          source: PLUGIN_SOURCES.demoService,
+          source: PLUGIN_SOURCES.echoService,
           version: PREVIOUS,
           isSigned: true,
         }),

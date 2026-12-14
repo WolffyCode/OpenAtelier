@@ -19,8 +19,8 @@ import { appEntryFixture } from './testing/release-fixtures.ts';
 
 afterEach(closeFakeGitHubs);
 
-const SERVICE = 'openatelier.demo-service';
-const CARD = 'openatelier.demo-card';
+const SERVICE = 'openatelier.test-echo';
+const CARD = 'openatelier.test-echo-card';
 const PUBLISHED_AT = '2026-12-12T08:00:00Z';
 const PACKAGE_BYTES = Buffer.from('包的字节');
 
@@ -92,7 +92,7 @@ describe('总清单的插件条目（需求 0249）', () => {
       [candidateOf(SERVICE_MANIFEST), candidateOf(CARD_MANIFEST)],
       [BEFORE_HOST_LEVELS, LEVEL_TWO],
     );
-    expect(Object.keys(plugins).toSorted()).toEqual([CARD, SERVICE]);
+    expect(Object.keys(plugins).toSorted()).toEqual([SERVICE, CARD]);
     for (const channels of Object.values(plugins)) {
       expect(pluginEntrySchema.parse(channels.beta)).toEqual(channels.beta);
       expect(channels.release).toBeNull();

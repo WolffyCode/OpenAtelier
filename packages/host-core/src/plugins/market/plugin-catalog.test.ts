@@ -5,8 +5,8 @@ import { emptyInstalled } from '../store/installed-record.ts';
 import { installedWith, pluginEntryOf, TEST_HOST } from './market-testing.ts';
 import { latestPluginOf, PluginCatalog } from './plugin-catalog.ts';
 
-const SERVICE = 'openatelier.demo-service';
-const CARD = 'openatelier.demo-card';
+const SERVICE = 'openatelier.test-echo';
+const CARD = 'openatelier.test-echo-card';
 
 function channels(beta: unknown, release: unknown = null): { beta: unknown; release: unknown } {
   return { beta, release };

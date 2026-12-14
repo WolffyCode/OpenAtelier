@@ -9,23 +9,23 @@ import {
   unknownManifestFields,
 } from './plugin-manifest.ts';
 
-// 设计第 13 节演示卡的源清单，按第 2 版写
-const demoCardSource = {
+// 设计第 13 节回声卡的源清单，按第 2 版写
+const echoCardSource = {
   formatVersion: 2,
-  id: 'openatelier.demo-card',
-  name: { 'zh-CN': '演示卡', en: 'Demo card' },
+  id: 'openatelier.test-echo-card',
+  name: { 'zh-CN': '回声卡', en: 'Echo card' },
   categories: ['cards'],
   requires: {
     services: {
-      'openatelier.demo-service/echo': '1.0',
+      'openatelier.test-echo/echo': '1.0',
       'openatelier.shell/app-update': { version: '1.0', optional: true },
     },
-    extensionPoints: { 'openatelier.demo-service/greeters': '1.0' },
+    extensionPoints: { 'openatelier.test-echo/greeters': '1.0' },
   },
   provides: {
     extensionPoints: [
       {
-        name: 'openatelier.demo-card/badges',
+        name: 'openatelier.test-echo-card/badges',
         version: '1.0',
         side: 'page',
         cardinality: 'multiple',
@@ -33,26 +33,26 @@ const demoCardSource = {
     ],
   },
   contributes: {
-    components: [{ type: 'openatelier.demo-card/card' }],
+    components: [{ type: 'openatelier.test-echo-card/card' }],
     cardTypes: [
       {
-        id: 'demo',
-        title: '演示',
+        id: 'openatelier.test-echo-card/card',
+        title: '回声卡',
         icon: 'timer',
         color: 'blue',
         defaultSize: { w: 6, h: 4 },
-        component: 'openatelier.demo-card/card',
+        component: 'openatelier.test-echo-card/card',
       },
     ],
-    extensions: { 'openatelier.demo-service/greeters': [{ id: 'star', label: '星' }] },
+    extensions: { 'openatelier.test-echo/greeters': [{ id: 'star', label: '星' }] },
   },
 };
 
 describe('源清单第 2 版（需求 0238）', () => {
-  test('演示卡的源清单读得通；口子的角色不写就是 contribution；条目的静态字段原样留着', () => {
-    const manifest = sourceManifestSchema.parse(demoCardSource);
+  test('回声卡的源清单读得通；口子的角色不写就是 contribution；条目的静态字段原样留着', () => {
+    const manifest = sourceManifestSchema.parse(echoCardSource);
     expect(manifest.provides?.extensionPoints?.[0]?.role).toBe('contribution');
-    expect(manifest.contributes?.extensions?.['openatelier.demo-service/greeters']?.[0]).toEqual({
+    expect(manifest.contributes?.extensions?.['openatelier.test-echo/greeters']?.[0]).toEqual({
       id: 'star',
       label: '星',
     });
@@ -64,9 +64,9 @@ describe('源清单第 2 版（需求 0238）', () => {
     ['分类超过两个', { categories: ['cards', 'chat', 'dev'] }],
     [
       '要的服务名是小驼峰',
-      { requires: { services: { 'openatelier.demo-service/echoService': '1.0' } } },
+      { requires: { services: { 'openatelier.test-echo/echoService': '1.0' } } },
     ],
-    ['版本不是 大.小', { requires: { services: { 'openatelier.demo-service/echo': '1' } } }],
+    ['版本不是 大.小', { requires: { services: { 'openatelier.test-echo/echo': '1' } } }],
     ['kind 写了 official', { kind: 'official' }],
     ['用保留的 id', { id: 'openatelier.shell' }],
     ['系统插件的 id 不是我们的前缀', { id: 'alice.x', kind: 'system' }],
@@ -101,13 +101,13 @@ describe('源清单第 2 版（需求 0238）', () => {
       '第三方插件往设置的系统组开页（需求 0270）',
       {
         contributes: {
-          components: [{ type: 'openatelier.demo-card/settings' }],
+          components: [{ type: 'openatelier.test-echo-card/settings' }],
           settingsTabs: [
             {
-              id: 'openatelier.demo-card/settings',
+              id: 'openatelier.test-echo-card/settings',
               place: { kind: 'page', group: 'system' },
-              title: '演示',
-              content: 'openatelier.demo-card/settings',
+              title: '回声',
+              content: 'openatelier.test-echo-card/settings',
             },
           ],
         },
@@ -119,10 +119,10 @@ describe('源清单第 2 版（需求 0238）', () => {
         contributes: {
           settingsTabs: [
             {
-              id: 'openatelier.demo-card/section',
+              id: 'openatelier.test-echo-card/section',
               place: { kind: 'section', page: 'openatelier.settings/general' },
-              title: '演示',
-              content: 'openatelier.demo-card/section',
+              title: '回声',
+              content: 'openatelier.test-echo-card/section',
             },
           ],
         },
@@ -132,7 +132,7 @@ describe('源清单第 2 版（需求 0238）', () => {
       '条目的 takes 不是插件 id',
       {
         contributes: {
-          extensions: { 'openatelier.demo-service/greeters': [{ id: 'a', takes: 42 }] },
+          extensions: { 'openatelier.test-echo/greeters': [{ id: 'a', takes: 42 }] },
         },
       },
     ],
@@ -146,7 +146,7 @@ describe('源清单第 2 版（需求 0238）', () => {
       {
         provides: {
           services: [
-            { name: 'openatelier.demo-card/clock', version: '1.0', side: 'page', title: '钟' },
+            { name: 'openatelier.test-echo-card/clock', version: '1.0', side: 'page', title: '钟' },
           ],
         },
       },
@@ -158,25 +158,30 @@ describe('源清单第 2 版（需求 0238）', () => {
         kind: 'system',
         provides: {
           services: [
-            { name: 'openatelier.demo-card/clock', version: '1.0', side: 'page', title: '钟' },
-            { name: 'openatelier.demo-card/clock', version: '1.0', side: 'host', title: '钟' },
+            { name: 'openatelier.test-echo-card/clock', version: '1.0', side: 'page', title: '钟' },
+            { name: 'openatelier.test-echo-card/clock', version: '1.0', side: 'host', title: '钟' },
           ],
         },
       },
     ],
   ])('%s：不收', (_name, patch) => {
-    expect(sourceManifestSchema.safeParse({ ...demoCardSource, ...patch }).success).toBe(false);
+    expect(sourceManifestSchema.safeParse({ ...echoCardSource, ...patch }).success).toBe(false);
   });
 });
 
 test('系统插件能担界面角色、提供页面侧的服务（需求 0265）', () => {
   const system = {
-    ...demoCardSource,
+    ...echoCardSource,
     kind: 'system',
     uiRole: 'canvas',
     provides: {
       services: [
-        { name: 'openatelier.demo-card/canvases', version: '1.0', side: 'page', title: '画布' },
+        {
+          name: 'openatelier.test-echo-card/canvases',
+          version: '1.0',
+          side: 'page',
+          title: '画布',
+        },
       ],
     },
   };
@@ -184,13 +189,13 @@ test('系统插件能担界面角色、提供页面侧的服务（需求 0265）
 });
 
 test('产物清单在源清单上加打包时算的字段，文件指纹是 sha256', () => {
-  const demoRegistrations = testRegistrationsOf({
-    components: [{ type: 'openatelier.demo-card/card' }],
+  const echoRegistrations = testRegistrationsOf({
+    components: [{ type: 'openatelier.test-echo-card/card' }],
   });
   const product = testProductManifestOf({
-    ...demoCardSource,
-    registrations: demoRegistrations,
-    activation: ['component:openatelier.demo-card/card'],
+    ...echoCardSource,
+    registrations: echoRegistrations,
+    activation: ['component:openatelier.test-echo-card/card'],
     imports: { page: { react: ['useState'] }, host: {} },
     files: { 'page.js': 'a'.repeat(64) },
     fingerprint: 'f1',
@@ -212,7 +217,7 @@ test('产物清单在源清单上加打包时算的字段，文件指纹是 sha2
     title: 'x',
     contract: { name: 'openatelier.engine/agents', version: '1.0', methods: {}, topics: {} },
   };
-  const registrations = { ...demoRegistrations, services: [othersService] };
+  const registrations = { ...echoRegistrations, services: [othersService] };
   expect(productManifestSchema.safeParse({ ...product, registrations }).success).toBe(false);
   const othersProvides = {
     services: [{ name: 'openatelier.engine/agents', version: '1.0', side: 'host', title: 'x' }],
@@ -230,17 +235,17 @@ test('总清单的插件条目逐条解析：不认识的 kind 只让这一条�
   const entry = {
     version: '0.1.0',
     commit: 'abc',
-    tag: 'plugin-openatelier.demo-card-v0.1.0',
+    tag: 'plugin-openatelier.test-echo-card-v0.1.0',
     publishedAt: '2026-12-10T00:00:00Z',
     files: { any: { name: 'demo.oaplugin', size: 1, sha256: 'a'.repeat(64), fingerprint: 'f1' } },
     kind: 'official',
-    name: '演示卡',
+    name: '回声卡',
     categories: ['cards'],
     pluginApi: { page: 2 },
     minApp: '1.0.0-beta',
     requires: {
       services: {},
-      plugins: { 'openatelier.demo-service': { minVersion: '0.1.0', optional: false } },
+      plugins: { 'openatelier.test-echo': { minVersion: '0.1.0', optional: false } },
     },
     provides: { services: [], extensionPoints: [] },
     hasNative: false,
@@ -279,7 +284,7 @@ describe('包里的文件路径（需求 0238）', () => {
 });
 
 test('x- 开头的自定义字段不算不认识的；别的多出来的字段打包报、装的时候不管，用同一个判断', () => {
-  const manifest = sourceManifestSchema.parse({ ...demoCardSource, 'x-note': 1, extra: 2 });
+  const manifest = sourceManifestSchema.parse({ ...echoCardSource, 'x-note': 1, extra: 2 });
   expect(unknownManifestFields(manifest, productManifestSchema)).toEqual(['extra']);
 });
 

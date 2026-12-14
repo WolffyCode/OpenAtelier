@@ -24,7 +24,7 @@ git push origin major/app@0
 
 每个插件自己一个版本号，跟软件同一套算法（需求 0247），只是规则换成插件自己的（`scripts/plugins/plugin-units.ts`）：
 
-- **起点**是 `major/<插件 id>@<n>`，比如 `major/openatelier.demo-card@0`。**没打起点标签的插件流水线不发**，打标签就是让它开始发版的开关。
+- **起点**是 `major/<插件 id>@<n>`，比如 `major/openatelier.settings@0`。**没打起点标签的插件流水线不发**，打标签就是让它开始发版的开关。
 - **什么算改到这个插件**：它目录里会进包的文件（`plugin.json`、`package.json`、`src/`、`i18n/`、`assets/`、`LICENSE`、`THIRD_PARTY_NOTICES.md`，不算测试、测试帮手和 `README.md`）；插件的打包脚本 `scripts/plugins/`；sdk 的源码 `packages/sdk/src/`（接口级别、记录登记用的都是构建时的 sdk，不算的话升接口级别时插件发不出去）；`pnpm-lock.yaml` 里这个插件的依赖变了（它在 `importers` 里那一段，或者从它的依赖走得到的包的解析）、或者构建工具 Vite 的解析变了。锁文件里别人的依赖变了不算。
 - 版本号涨了不等于要发：流水线构建出来跟上一次发布的指纹比，一样（比如只改了注释）就「不用发」，这个号跳过。
 

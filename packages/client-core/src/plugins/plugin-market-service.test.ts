@@ -6,8 +6,8 @@ import { PluginMarketService } from './plugin-market-service.ts';
 const LIST = 'openatelier.shell/plugins.list';
 const CARDS = 'openatelier.shell/plugins.confirmCards';
 const LOCAL_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test/ws', isLocal: true };
-const SERVICE = testMarketPlugin({ id: 'openatelier.demo-service', kind: 'system' });
-const CARD = testMarketPlugin({ id: 'openatelier.demo-card' });
+const SERVICE = testMarketPlugin({ id: 'openatelier.test-echo', kind: 'system' });
+const CARD = testMarketPlugin({ id: 'openatelier.test-echo-card' });
 
 function setup(gesture = { isUserGesture: () => true }) {
   const testHosts = createTestHosts({ endpoint: LOCAL_ENDPOINT });
@@ -101,7 +101,7 @@ describe('设置里确认换界面系统插件（需求 0269）', () => {
   const SETTINGS_ID = 'openatelier.settings';
   const CONFIRM = 'openatelier.shell/plugins.confirm';
 
-  // 一张卡：换设置（界面系统插件）和一个演示卡
+  // 一张卡：换设置（界面系统插件）和一个回声卡
   async function withCard() {
     const context = await connected();
     const [plain] = testConfirmCard().items;

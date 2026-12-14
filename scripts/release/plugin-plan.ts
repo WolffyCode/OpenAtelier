@@ -27,7 +27,7 @@ import { computeVersion } from './versions.ts';
  */
 export const pluginPlanSchema = z.object({
   decision: z.enum(['build', 'nothing']),
-  /** 插件目录，相对仓库根，比如 `plugins/demo-service`。 */
+  /** 插件目录，相对仓库根，比如 `plugins/settings`。 */
   directory: z.string(),
   version: z.string(),
   tag: z.string(),

@@ -1,4 +1,4 @@
-// 核对、确认卡的单测共用（需求 0254）：照两个 demo 的样子拼「换上以后的样子」里的插件，产物清单都过 schema
+// 核对、确认卡的单测共用（需求 0254）：照两个回声夹具的样子拼「换上以后的样子」里的插件，产物清单都过 schema
 import {
   productManifestSchema,
   type PluginKind,
@@ -8,8 +8,8 @@ import { testProductManifestOf } from '@openatelier/protocol/testing';
 import { z } from 'zod';
 import { worldPluginOf, type WorldPlugin } from './install-checks.ts';
 
-export const SERVICE = 'openatelier.demo-service';
-export const CARD = 'openatelier.demo-card';
+export const SERVICE = 'openatelier.test-echo';
+export const CARD = 'openatelier.test-echo-card';
 export const ECHO = `${SERVICE}/echo`;
 export const SECRET = `${SERVICE}/secret`;
 export const GREETERS = `${SERVICE}/greeters`;
@@ -52,9 +52,9 @@ export function manifestOf(
 }
 
 /**
- * 演示服务：提供回声（这个版本）和只给系统插件的「密钥」、开「回声的说法」口子（风险中）、自己插 plain。
+ * 回声服务：提供回声（这个版本）和只给系统插件的「密钥」、开「回声的说法」口子（风险中）、自己插 plain。
  */
-export function demoService(
+export function echoService(
   options: {
     readonly echo?: string;
     readonly allow?: readonly PluginKind[];
@@ -66,7 +66,7 @@ export function demoService(
     manifestOf({
       id: SERVICE,
       kind: 'system',
-      name: { 'zh-CN': '演示服务', en: 'Demo service' },
+      name: { 'zh-CN': '回声服务', en: 'Echo service' },
       registrations: {
         services: [
           providedService(ECHO, options.echo ?? '1.1', {
