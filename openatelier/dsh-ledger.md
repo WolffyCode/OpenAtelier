@@ -98,6 +98,11 @@
 | 0307-D4W | `packages/web/web-search-deepseek/src/index.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
 | 0307-D4W | `packages/web/web-search-deepseek/src/provider.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
 | 0307-D4W | `packages/web/web-search-deepseek/tests/settings.spec.ts` | 网页计费菜单和缺凭据提示跟随账号能力 |
+| 0307-D5 | `packages/client/locale/src/client/index.ts` | 为词条提供单个部署方的替换和整句规则 |
+| 0307-D5 | `packages/client/locale/tests/locale.client.spec.ts` | 核对回退、参数插值、重复注册和卸载 |
+| 0307-D5 | `packages/client/locale/README.md` | 说明规则注册和查找顺序 |
+| 0307-D5 | `packages/client/locale/README.zh.md` | 说明规则注册和查找顺序 |
+| 0307-D5 | `packages/client/locale/README.i18n.yaml` | 同步词条规则翻译记录 |
 
 ## 定制
 

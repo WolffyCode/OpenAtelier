@@ -51,6 +51,21 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 /** Locale dictionary: flat key to template string ({name} placeholders). */
 export type LocaleDict = Record<string, string>
 
+type DeploymentEntry = { from: string; to: string } | ReadonlyMap<LocaleId, string>
+
+/** Template substitution across dictionaries, with optional exceptions for individual keys. */
+export interface DeploymentLocaleRules {
+  /** Nonempty source phrase. */
+  readonly from: string
+  /** Default replacement for every occurrence. */
+  readonly to: string
+  /** A string replaces the phrase for one key. A locale map replaces the entire template for listed languages. */
+  readonly overrides?: readonly ({ readonly namespace: string; readonly key: string } & (
+    | { readonly value: string; readonly from?: string }
+    | { readonly value: Readonly<Record<LocaleId, string>>; readonly from?: never }
+  ))[]
+}
+
 /** Input accepted when a language-pack plugin adds a selectable language. */
 export interface LanguageRegistration {
   /** Stable BCP 47-style id stored as the locale preference. */
@@ -165,6 +180,11 @@ function syncDocumentLanguage(snapshot: LocaleSnapshot): void {
  */
 export class LocaleRuntime {
   private dicts = new Map<string, Map<string, LocaleDict>>()
+  private deployment?: {
+    from: DeploymentLocaleRules['from']
+    to: string
+    overrides: Map<string, Map<string, DeploymentEntry>>
+  }
   private bound = new Map<string, Translate>()
   private catalog = new Map<string, LocaleDefinition>()
   private fallbackChains = new Map<string, readonly LocaleId[]>()
@@ -441,6 +461,34 @@ export class LocaleRuntime {
   }
 
   /**
+   * Install one deployment's rules for existing and future dictionaries, before interpolation.
+   * @param rules - substitutions and full templates keyed by the dictionary that supplies the text.
+   * @returns an idempotent disposer that restores the original templates.
+   */
+  registerDeploymentRules(rules: DeploymentLocaleRules): () => void {
+    if (this.deployment) throw new DOMException('locale deployment rules are already registered', 'InvalidStateError')
+    if (!rules.from) throw new DOMException('locale deployment source phrase must not be empty', 'SyntaxError')
+    const overrides = new Map<string, Map<string, DeploymentEntry>>()
+    for (const { namespace, key, value, from } of rules.overrides ?? []) {
+      if (from === '') throw new DOMException('locale deployment source phrase must not be empty', 'SyntaxError')
+      const entries = overrides.get(namespace) ?? new Map<string, DeploymentEntry>()
+      if (entries.has(key)) throw new DOMException(`duplicate locale deployment rule for ${namespace}:${key}`, 'SyntaxError')
+      entries.set(key, typeof value === 'string' ? { from: from ?? rules.from, to: value } : new Map(
+        Object.entries(value).map(([locale, template]) => [localeKey(locale), template]),
+      ))
+      overrides.set(namespace, entries)
+    }
+    const deployment = { from: rules.from, to: rules.to, overrides }
+    this.deployment = deployment
+    this.publish(this.snapshot.active, false)
+    return () => {
+      if (this.deployment !== deployment) return
+      delete this.deployment
+      this.publish(this.snapshot.active, false)
+    }
+  }
+
+  /**
    * Bind a declared namespace to a translate function typed to its
    * dictionary key union (plus the shared common vocabulary) — the same key
    * domain the framework-injected `t` seat carries. The returned reference
@@ -480,8 +528,14 @@ export class LocaleRuntime {
   private lookup(ns: string, key: string, chain: readonly LocaleId[]): string | undefined {
     const locales = this.dicts.get(ns)
     for (const locale of chain) {
-      const value = locales?.get(localeKey(locale))?.[key]
-      if (value !== undefined) return value
+      const language = localeKey(locale)
+      const value = locales?.get(language)?.[key]
+      if (value === undefined) continue
+      const rules = this.deployment
+      if (!rules) return value
+      const override = rules.overrides.get(ns)?.get(key)
+      if (override && 'from' in override) return value.replaceAll(override.from, () => override.to)
+      return override?.get(language) ?? value.replaceAll(rules.from, () => rules.to)
     }
     return undefined
   }

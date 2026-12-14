@@ -91,6 +91,8 @@ export function apply(ctx) {
 
 ### 字典查找
 
+一个插件可通过 `ctx.effect` 调用 `ctx.locale.registerDeploymentRules({ from, to, overrides })`。`from` 是固定短语。可选的覆盖项用 `namespace` 和 `key` 指定词条。字符串 `value` 为该词条指定替换词，可用该条的 `from` 指定要替换的短语，语言映射则为列出的语言提供完整模板，其余语言仍按默认规则替换。规则作用于实际命中的字典模板，在参数插值前生效。注册或移除规则会刷新已挂载的界面，原字典保持不变。
+
 文档语言同步只在值变化时写入 `<html lang>`；仅更新字典的 revision 不改动该属性。
 
 带类型的对象形式要求两个基础 locale 都有完整字典；逐 locale 形式允许语言包独立注册每个命名空间。逐键查找会先在请求命名空间中沿生效语言声明的 fallback 链查找，再在 `common` 中重复该链，最后显示键本身。绑定的翻译函数按命名空间保持稳定身份，因此可通过 inject 机制传递，且不会破坏 memoization。

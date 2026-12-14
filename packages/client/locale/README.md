@@ -91,6 +91,8 @@ The provisional locale comes from the browser (`navigator.languages` matched by 
 
 ### Dictionary lookup
 
+One plugin can install `ctx.locale.registerDeploymentRules({ from, to, overrides })` through `ctx.effect`. `from` is a literal phrase. Each optional override names a `namespace` and `key`. A string `value` replaces the default phrase or the override’s own `from` phrase for that key. A language map supplies complete templates for listed languages. Other languages use the default substitution. Rules apply to the dictionary that supplied the template, before parameter interpolation. Registering or disposing rules refreshes mounted readers without modifying the dictionaries.
+
 Document language synchronization writes `<html lang>` only when its value changes; dictionary-only revisions leave the attribute untouched.
 
 The typed object form requires complete dictionaries for both baseline locales. The per-locale form lets language packs register each namespace independently. For each key, lookup walks the active language's declared fallback chain in the requested namespace, repeats that chain in `common`, then displays the key itself. Bound translate functions retain stable identity per namespace so they can ride inject surfaces without breaking memoization.

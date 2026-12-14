@@ -97,6 +97,61 @@ describe('LocaleRuntime', () => {
     expect(t('partial', { known: 'A' })).toBe('A 与 {unknown}')
   })
 
+  it('applies deployment rules to resolved dictionary templates before interpolation', () => {
+    const { svc } = make()
+    const translate = svc.bind('feature')
+    const original = { title: 'Base / Base {name}', info: 'Base 信息', welcome: 'Base 欢迎', label: 'Alt 文本 {name}' }
+    svc.register('feature', 'zh', original)
+    expect(translate('title', { name: 'Base' })).toBe('Base / Base Base')
+    const dispose = svc.registerDeploymentRules({
+      from: 'Base', to: 'App $&', overrides: [
+        { namespace: 'feature', key: 'info', value: 'Editor' },
+        { namespace: 'feature', key: 'label', from: 'Alt', value: 'Editor' },
+        { namespace: 'feature', key: 'welcome', value: { zh: '欢迎 {name}', en: 'Welcome {name}' } },
+        { namespace: 'common', key: 'shared', value: { en: 'Shared' } },
+      ],
+    })
+    expect(translate('title', { name: 'Base' })).toBe('App $& / App $& Base')
+    expect(translate('info')).toBe('Editor 信息')
+    expect(translate('label', { name: 'Alt' })).toBe('Editor 文本 Alt')
+    expect(translate('welcome', { name: 'Base' })).toBe('欢迎 Base')
+    expect(translate('Base')).toBe('Base')
+    svc.register('common', 'en', { shared: 'Base common', info: 'Base common' })
+    expect(translate('shared')).toBe('Shared')
+    expect(svc.bind('other')('info')).toBe('App $& common')
+    svc.addLanguage({ id: 'ja', label: '日本語', fallback: 'en' })
+    svc.register('feature', 'ja', { welcome: 'Base へ', info: 'Base 情報' })
+    svc.setLocale('ja')
+    expect(translate('welcome')).toBe('App $& へ')
+    expect(translate('info')).toBe('Editor 情報')
+    dispose()
+    expect(translate('welcome')).toBe('Base へ')
+    expect(original.info).toBe('Base 信息')
+  })
+
+  it('allows one rule owner and refreshes mounted readers on installation and disposal', () => {
+    const { svc, events } = make()
+    svc.register('feature', 'zh', { title: 'Base' })
+    const translate = svc.bind('feature')
+    const seen: string[] = []
+    const unsubscribe = svc.subscribe(() => { seen.push(translate('title')) })
+    const rules = { from: 'Base', to: 'App' }
+    expect(() => svc.registerDeploymentRules({ ...rules, from: '' })).toThrow('empty')
+    expect(() => svc.registerDeploymentRules({ ...rules, overrides: [{ namespace: 'feature', key: 'label', from: '', value: 'App' }] })).toThrow('empty')
+    const entry = { namespace: 'feature', key: 'title', value: 'App' }
+    expect(() => svc.registerDeploymentRules({ ...rules, overrides: [entry, entry] })).toThrow('duplicate')
+    const dispose = svc.registerDeploymentRules(rules)
+    expect(() => svc.registerDeploymentRules(rules)).toThrow('already registered')
+    dispose()
+    const removeNext = svc.registerDeploymentRules(rules)
+    dispose()
+    expect(translate('title')).toBe('App')
+    removeNext()
+    unsubscribe()
+    expect(seen).toEqual(['App', 'Base', 'App', 'Base'])
+    expect(events).toEqual([])
+  })
+
   it('bind returns a stable per-namespace function identity', () => {
     const { svc } = make()
     expect(svc.bind('a')).toBe(svc.bind('a'))
