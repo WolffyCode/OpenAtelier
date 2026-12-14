@@ -1,7 +1,7 @@
 import type { HostConnectionState } from '@openatelier/sdk';
 import { useDisplayText } from '@openatelier/ui';
 import { useCallback, useSyncExternalStore } from 'react';
-import type { SettingsPageState } from '../registry/settings-page.ts';
+import type { SettingsHostChoice, SettingsPageState } from '../registry/settings-page.ts';
 import { useSettingsRuntime } from './settings-runtime.ts';
 
 /** 设置页现在的样子（开着没有、正看哪、开着哪几层）；变了就重画。 */
@@ -11,16 +11,22 @@ export function useSettingsState(): SettingsPageState {
   return useSyncExternalStore(subscribe, () => page.getState());
 }
 
-/** 本机那台主机在左栏、目录条上怎么写（需求 0300）：握手报的机器名（没连上过是 `null`）、连接状态。 */
-export function useLocalHost(): {
+/**
+ * 主机组对着的那台在左栏、目录条上怎么写（需求 0300、0303）：握手报的机器名（没连上过是 `null`）、连接状态；下拉里列的几台变了
+ * 也重画。
+ */
+export function useSelectedHost(): {
   readonly name: string | null;
   readonly state: HostConnectionState | undefined;
+  readonly choices: readonly SettingsHostChoice[];
 } {
   const { host } = useSettingsRuntime();
   const subscribe = useCallback((listener: () => void) => host.subscribe(listener), [host]);
   const name = useSyncExternalStore(subscribe, () => host.name());
   const state = useSyncExternalStore(subscribe, () => host.state());
-  return { name, state };
+  // 下拉里的几台：拼成一串字比，内容没变就不重画（门面每次给新数组）
+  useSyncExternalStore(subscribe, () => JSON.stringify([host.selected(), host.choices()]));
+  return { name, state, choices: host.choices() };
 }
 
 /** 登记表第几版；登记、撤掉了就重画（拿它当重算左栏、搜索的依据）。 */

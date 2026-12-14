@@ -22,7 +22,7 @@ import { SETTINGS_PAGES } from '../registry/settings-definitions.ts';
 import type { WithdrawnPage } from '../registry/settings-page.ts';
 import { HostDot } from './host-dot.tsx';
 import { messages } from './messages.ts';
-import { useLocalHost, useRegistryRevision, useSettingsBadgeSummary } from './settings-hooks.ts';
+import { useSelectedHost, useRegistryRevision, useSettingsBadgeSummary } from './settings-hooks.ts';
 import { GROUPS } from './settings-nav.tsx';
 import { useSettingsRuntime } from './settings-runtime.ts';
 import styles from './settings.module.css';
@@ -107,7 +107,7 @@ const HOST_STATE_TEXTS = {
 /** 主机组总览页上这台主机的头（需求 0300，设置稿第 4.6.2 节）：名字、状态、在哪跑。只有本机时就这一台。 */
 function LocalHostHeader(): ReactNode {
   const text = useText(messages);
-  const { name, state } = useLocalHost();
+  const { name, state } = useSelectedHost();
   return (
     <SettingsSection>
       <SettingsRow title={name ?? text.localHost} description={text.hostHeaderDetail}>

@@ -75,13 +75,32 @@ type Placement =
   { readonly status: 'opened' | 'focused'; readonly content: SettingsContent } | Rejection;
 type FoundContent = { readonly index: number; readonly content: SettingsContent };
 
-/** 本机 host 是哪一台：主机组的页挂内容时带上它的 id；还没连上是 `null`。左栏、目录条写它的名字、画它的状态点（需求 0300）。 */
+/** 主机下拉里的一台（需求 0303）。 */
+export interface SettingsHostChoice {
+  readonly hostId: HostId;
+  /** 握手时报的机器名；没报过是 `null`。 */
+  readonly name: string | null;
+  readonly state: HostConnectionState | undefined;
+  readonly isLocal: boolean;
+}
+
+/**
+ * 主机组对着哪台（需求 0300、0303）：左栏主机下拉选的那台，没选是本机；不写死本机，留着连几台。主机组的页挂内容时带上它的 id，
+ * 左栏组名、目录条、「连不上」的占位写它的名字、画它的状态点。
+ */
 export interface SettingsHost {
+  /** 选中的那台；本机也还没连上过时是 `null`。断线保留。 */
+  selected(): HostId | null;
+  /** 选中的那台连着时是它的 id；断着、没连上过是 `null`（主机组的页先不挂内容）。 */
   current(): HostId | null;
-  /** 握手时报的机器名；还没连上过是 `null`，断线保留。 */
+  /** 选中那台握手时报的机器名；还没连上过是 `null`，断线保留。 */
   name(): string | null;
-  /** 连接此刻怎样；还没连上过是 `undefined`。 */
+  /** 选中那台的连接此刻怎样；还没连上过是 `undefined`。 */
   state(): HostConnectionState | undefined;
+  /** 下拉里列的：登记过、连上过的主机，按登记的先后。 */
+  choices(): readonly SettingsHostChoice[];
+  /** 换成这一台；不在下拉里的不理。 */
+  select(hostId: HostId): void;
   subscribe(listener: () => void): () => void;
 }
 
@@ -484,8 +503,25 @@ export class SettingsPage {
     this.publish({ ...this.state, layers });
   }
 
-  // 本机 host 连上了：等着它的主机组的层挂上内容；开的时候记下的路接着往下走
+  // 主机变了：换了台就重开正看着的主机组的页，不然看等着它的层能不能挂上
   private handleHostChange(): void {
+    if (this.isShowingOtherHost()) {
+      this.reopenForSelectedHost();
+      return;
+    }
+    this.resumeWaitingLayers();
+  }
+
+  // 换了主机：正看着的主机组的页从第一层用新那台的 id 重开，往下开的层收掉（需求 0303 D4）
+  private reopenForSelectedHost(): void {
+    const page = this.registry.get(this.state.layers[0]?.entryId ?? '');
+    const layers = page === undefined ? [] : [this.createEntryLayer(page)];
+    this.replaceLayers(layers);
+    this.publish({ ...this.state, layers, withdrawn: null });
+  }
+
+  // 选中那台连上了：等着它的主机组的层挂上内容；开的时候记下的路接着往下走
+  private resumeWaitingLayers(): void {
     if (!this.state.layers.some((layer) => layer.isWaitingForHost)) {
       return;
     }
@@ -506,6 +542,22 @@ export class SettingsPage {
         this.logError('设置连上主机以后没开到原来要去的地方', error),
       );
     }
+  }
+
+  // 主机组的页第一层挂着的内容对着的不是选中的那台（断着时不算：断线不换台，内容留着）
+  private isShowingOtherHost(): boolean {
+    const { where, layers } = this.state;
+    const selected = this.host.selected();
+    if (
+      where.kind !== 'page' ||
+      selected === null ||
+      this.registry.groupOf(where.pageId) !== 'host'
+    ) {
+      return false;
+    }
+    // 挂着内容时参数就是 paramsOf 给的 { hostId }
+    const shown = layers[0]?.contents[0]?.params;
+    return shown !== undefined && JSON.stringify(shown) !== JSON.stringify({ hostId: selected });
   }
 
   private syncedLayers(): SettingsLayer[] {

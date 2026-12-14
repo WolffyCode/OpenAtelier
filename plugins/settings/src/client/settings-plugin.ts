@@ -8,6 +8,8 @@ import {
   pluginMarketContract,
   settingsEntryContract,
   windowContract,
+  createChangeNotifier,
+  type HostId,
   type HostsApi,
   type PagePluginContext,
 } from '@openatelier/sdk';
@@ -25,24 +27,51 @@ import type { SystemSettingsLinks, SystemTabsContext } from './system-tabs.ts';
 const PANEL_LAYER = 'panel';
 
 /**
- * 主机组的页对着的本机 host（需求 0270）：连着时是它的 id，没连过、断了都是 `null`。插件表门面的 hostId 断了以后还在，判不出
- * 断线，所以问主机门面。
+ * 主机组对着哪台（需求 0270、0303）：左栏下拉选的那台，没选、选的那台撤掉了是本机。连着时 `current` 是它的 id，没连过、断了都是
+ * `null`。插件表门面的 hostId 断了以后还在，判不出断线，所以问主机门面。选了哪台只在这个窗口里记着（D3：只有一台，不存盘）。
  */
-function localHostOf(hosts: HostsApi): SettingsHost {
+function hostSelectionOf(hosts: HostsApi): SettingsHost {
+  const changes = createChangeNotifier();
+  let chosen: HostId | null = null;
+  const selected = (): HostId | null =>
+    chosen !== null && hosts.hostIds().includes(chosen) ? chosen : hosts.localId();
   return {
+    selected,
     current: () => {
-      const hostId = hosts.localId();
+      const hostId = selected();
       return hostId !== null && hosts.state(hostId) === 'online' ? hostId : null;
     },
     name: () => {
-      const hostId = hosts.localId();
+      const hostId = selected();
       return hostId === null ? null : (hosts.overview(hostId)?.name ?? null);
     },
     state: () => {
-      const hostId = hosts.localId();
+      const hostId = selected();
       return hostId === null ? undefined : hosts.state(hostId);
     },
-    subscribe: (listener) => hosts.subscribe(listener),
+    choices: () =>
+      hosts.hostIds().map((hostId) => ({
+        hostId,
+        name: hosts.overview(hostId)?.name ?? null,
+        state: hosts.state(hostId),
+        isLocal: hostId === hosts.localId(),
+      })),
+    select: (hostId) => {
+      if (!hosts.hostIds().includes(hostId) || hostId === selected()) {
+        return;
+      }
+      chosen = hostId;
+      changes.notify();
+    },
+    // 有人订才订主机门面：打包时 apply 在替身 ctx 里跑，那时不能订（需求 0300 的坑）
+    subscribe: (listener) => {
+      const stopHosts = hosts.subscribe(listener);
+      const stopOwn = changes.subscribe(listener);
+      return () => {
+        stopHosts();
+        stopOwn();
+      };
+    },
   };
 }
 
@@ -91,7 +120,7 @@ export function startSettings(
     source: pluginMarket,
     logError,
   });
-  const host = localHostOf(links.hosts);
+  const host = hostSelectionOf(links.hosts);
   const page = new SettingsPage({ registry, components: facades.components, host, logError });
   const runtime: SettingsRuntime = { page, registry, host, ui: new SettingsUi(), facades };
   for (const entry of systemTabs({ components: ctx.components, app: ctx.app, config }, links)) {

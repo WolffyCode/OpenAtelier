@@ -5,7 +5,7 @@ import type { SettingsLayer, SettingsPageState } from '../registry/settings-page
 import { useLayerTitle } from './content-title.ts';
 import { HostDot } from './host-dot.tsx';
 import { messages } from './messages.ts';
-import { useLocalHost } from './settings-hooks.ts';
+import { useSelectedHost } from './settings-hooks.ts';
 import { GROUPS } from './settings-nav.tsx';
 import { useSettingsRuntime } from './settings-runtime.ts';
 import styles from './settings.module.css';
@@ -34,7 +34,7 @@ interface Crumb {
 function useGroupCrumb(state: SettingsPageState): { readonly name: string; readonly icon: string } {
   const { registry } = useSettingsRuntime();
   const text = useText(messages);
-  const host = useLocalHost();
+  const host = useSelectedHost();
   const groupId =
     state.where.kind === 'overview'
       ? state.where.group
@@ -115,7 +115,7 @@ const EMPTY_LAYER: SettingsLayer = {
 function FollowsTag(props: { readonly pageId: string }): ReactNode {
   const { registry } = useSettingsRuntime();
   const text = useText(messages);
-  const host = useLocalHost();
+  const host = useSelectedHost();
   const follows = registry.followsOf(props.pageId);
   if (follows === undefined) {
     return null;

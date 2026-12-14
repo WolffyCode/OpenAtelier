@@ -242,7 +242,7 @@ test('V12：设置开着时 ⌘[ 回上一层；关着时 ⌘[ 不归设置，�
   await expect(settings.layer(SYNC)).toBeVisible();
 });
 
-test('V41：本机 host 连着以后断了，主机组的页画「本机连不上」、不叫醒插件，系统组照常；重连后内容自己回来', async ({
+test('V41：本机 host 连着以后断了，主机组的页画「连不上「机器名」」、不叫醒插件，系统组照常；重连后内容自己回来', async ({
   page,
   testHost,
 }) => {
@@ -256,9 +256,9 @@ test('V41：本机 host 连着以后断了，主机组的页画「本机连不�
   await expect(hostDot).toHaveAttribute('data-state', /^(offline|connecting)$/u);
   await expect(settings.groupButton('主机')).toHaveText(/^主机 · \S/u);
   await settings.openPage(HOST_PAGE);
-  await expect(settings.layer(HOST_PAGE).getByRole('status')).toContainText('本机连不上');
+  await expect(settings.layer(HOST_PAGE).getByRole('status')).toContainText(/^连不上「\S/u);
   await settings.openPage('界面插件');
-  await expect(settings.layer('界面插件').getByRole('status')).toContainText('本机连不上');
+  await expect(settings.layer('界面插件').getByRole('status')).toContainText(/^连不上「\S/u);
   await settings.openPage('快捷键');
   await expect(settings.layer('快捷键').getByRole('region', { name: '外壳' })).toBeVisible();
   expect(imports()).toBe(0);
@@ -272,7 +272,7 @@ test('V41：本机 host 连着以后断了，主机组的页画「本机连不�
   expect(imports()).toBe(1);
   // 挂着内容时又断了：占位盖上，重连后还是那份内容
   socket.cut();
-  await expect(settings.layer(HOST_PAGE).getByRole('status')).toContainText('本机连不上');
+  await expect(settings.layer(HOST_PAGE).getByRole('status')).toContainText(/^连不上「\S/u);
   socket.restore();
   await expect(hostId).toHaveText(testHost.hostId, RECONNECT_WAIT);
 });
