@@ -189,6 +189,8 @@ export function systemTabsOf(
       order: APPEARANCE_ORDER,
       title: messages.ref('appearance'),
       icon: APPEARANCE_ICON,
+      // 主人 2026-12-14 要「字体」也在左栏，列在「外观」下面（需求 0303）
+      hasSubpagesInNav: true,
     },
     {
       id: APPEARANCE_SECTION,

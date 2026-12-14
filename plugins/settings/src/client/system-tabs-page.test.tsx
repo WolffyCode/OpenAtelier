@@ -1,6 +1,6 @@
 // 系统的设置页签（需求 0048、0052、0117、0235；0269 从 apps/web 搬来）：测试页面上的真工作台，装正式的设置插件。「插件」页签的由
 // K11 重写（需求 0251）
-import { PLUGIN_API_LEVELS, RemoteError } from '@openatelier/sdk';
+import { RemoteError } from '@openatelier/sdk';
 import { asUserGesture, createFakeAppUpdate } from '@openatelier/testkit/page';
 import { act } from 'react';
 import { describe, expect, test } from 'vitest';
@@ -12,14 +12,11 @@ import {
 } from './page/settings-testing.tsx';
 import { isFlashing, openSettings, rowText, shortcutKeys } from './system-tabs-testing.ts';
 
-// 「关于」写主机、页面两侧的级别（需求 0300）
-const PAGE_API = PLUGIN_API_LEVELS.page;
-const HOST_API = PLUGIN_API_LEVELS.host;
-// 左栏：三组的组名和各自的页（需求 0270）；「外观」前面那个空的是收起展开子页「字体」的「›」（需求 0287）
-// 组件组没有页，不画；「外观」没写 hasSubpagesInNav，子页「字体」不在左栏、没有「›」（需求 0301）
+// 左栏：组件组没有页不画；「外观」写了 hasSubpagesInNav，前面那个空的是收起展开子页「字体」的「›」（需求 0303）
 const SETTINGS_TREE = [
   '系统',
   '通用',
+  '',
   '外观',
   '快捷键',
   '关于',
@@ -66,9 +63,8 @@ describe('系统的设置页签（需求 0048）', () => {
     await userEvent.click(tabButton('关于'));
     await expect.element(card('关于').getByText('版本', { exact: true })).toBeVisible();
     expect(rowText('关于', '版本')).toBe('版本现在装着的是哪一版。1.2.0release拷贝版本信息');
-    expect(rowText('关于', '插件接口')).toBe(
-      `插件接口软件认第几级的插件接口。主机第 ${String(HOST_API.level)} 级（认第 ${String(HOST_API.minLevel)} 级起）· 页面第 ${String(PAGE_API.level)} 级（认第 ${String(PAGE_API.minLevel)} 级起）`,
-    );
+    // 「插件接口」那一行删了（需求 0303），级别只在拷出去的版本信息里
+    expect(card('关于').getByText('插件接口', { exact: true }).elements()).toHaveLength(0);
     expect(card('关于').getByText('构建', { exact: true }).elements()).toHaveLength(0);
     expect(rowText('关于', '许可证')).toBe('许可证开源，可以自由使用、修改和分发。Apache-2.0');
     await userEvent.click(tabButton('通用'));

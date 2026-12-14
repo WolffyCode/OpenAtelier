@@ -1,22 +1,29 @@
-import { formatMessage, TOGGLE_SETTINGS_COMMAND, type SettingsGroup } from '@openatelier/sdk';
+import {
+  formatMessage,
+  TOGGLE_SETTINGS_COMMAND,
+  type HostId,
+  type SettingsGroup,
+} from '@openatelier/sdk';
 import {
   Icon,
   IconButton,
   joinClassNames,
   subtleScrollbar,
+  type PopupMenuEntry,
   useDisplayText,
   useShellShortcutLabel,
   useText,
 } from '@openatelier/ui';
 import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from 'react';
 import type { SettingsEntry } from '../registry/settings-definitions.ts';
-import type { SettingsPageState } from '../registry/settings-page.ts';
+import type { SettingsHostChoice, SettingsPageState } from '../registry/settings-page.ts';
+import { MenuButton } from '../views/menu-button.tsx';
 import type { SettingsRegistry } from '../registry/settings-registry.ts';
 import { messages } from './messages.ts';
 import { SETTINGS_COMMANDS } from './settings-commands.ts';
 import {
   useExpansion,
-  useLocalHost,
+  useSelectedHost,
   useRegistryRevision,
   useSettingsBadge,
   useSettingsBadgeSummary,
@@ -250,10 +257,81 @@ const HOST_STATE_TIPS = {
   rejected: 'hostRejected',
 } as const;
 
+const HOST_STATE_WORDS = {
+  online: 'hostStateOnline',
+  connecting: 'hostStateConnecting',
+  offline: 'hostStateOffline',
+  rejected: 'hostStateRejected',
+} as const;
+
+// 下拉最下面「新增主机…」的 id：主机的 id 不会长这样
+const ADD_HOST = 'add-host';
+
+/** 主机下拉的几项（需求 0303，设置稿第 4.6.3 节）：每台一行，选中的打勾；最下面「新增主机…」，现在灰着。 */
+function hostMenuEntries(
+  text: ReturnType<typeof messages.pick>,
+  choices: readonly SettingsHostChoice[],
+  selected: HostId | null,
+): PopupMenuEntry[] {
+  const hosts = choices.map((choice): PopupMenuEntry => {
+    const state = text[HOST_STATE_WORDS[choice.state ?? 'connecting']];
+    return {
+      kind: 'item',
+      id: choice.hostId,
+      label: choice.name ?? text.localHost,
+      icon: HOST_ICON,
+      hint: choice.isLocal ? formatMessage(text.hostChoiceLocal, { state }) : state,
+      isChecked: choice.hostId === selected,
+    };
+  });
+  const addHost: PopupMenuEntry = {
+    kind: 'item',
+    id: ADD_HOST,
+    label: text.addHost,
+    hint: text.addHostLater,
+    isDisabled: true,
+  };
+  return [...hosts, { kind: 'separator' }, addHost];
+}
+
 /**
- * 组名：点了进这一组的总览页。主机那组写「主机 · 机器名」带状态点（需求 0301，跟目录条第一节同一句），悬停写连接怎样；还没连上过、
- * 不知道机器名时写「主机 · 本机」。
+ * 主机那组的组名「主机 · 机器名 ●」（需求 0301）：点了出下拉换主机（需求 0303），选一台就换成它、开到主机组的总览页；悬停写选中那台
+ * 连接怎样。还没连上过、不知道机器名时写「主机 · 本机」。
  */
+function HostSwitcher(props: {
+  readonly isCurrent: boolean;
+  readonly onOpenOverview: () => void;
+}): ReactNode {
+  const { host } = useSettingsRuntime();
+  const text = useText(messages);
+  const { name, state, choices } = useSelectedHost();
+  const hostName = name ?? text.localHost;
+  const title = formatMessage(text.hostCrumb, { host: hostName });
+  const choose = (id: string): void => {
+    const choice = choices.find(({ hostId }) => hostId === id);
+    if (choice === undefined) {
+      return;
+    }
+    host.select(choice.hostId);
+    props.onOpenOverview();
+  };
+  return (
+    <MenuButton
+      label={title}
+      menuLabel={text.hostMenu}
+      className={styles.groupTitle}
+      title={formatMessage(text[HOST_STATE_TIPS[state ?? 'connecting']], { host: hostName })}
+      entries={hostMenuEntries(text, choices, host.selected())}
+      onChoose={choose}
+      isCurrent={props.isCurrent}
+    >
+      <span className={styles.groupName}>{title}</span>
+      <HostDot state={state} />
+    </MenuButton>
+  );
+}
+
+/** 组名：点了进这一组的总览页；主机那组是换主机的下拉。 */
 function GroupTitle(props: {
   readonly group: (typeof GROUPS)[number];
   readonly isCurrent: boolean;
@@ -261,24 +339,17 @@ function GroupTitle(props: {
 }): ReactNode {
   const { group, isCurrent, onClick } = props;
   const text = useText(messages);
-  const host = useLocalHost();
-  const isHost = group.group === 'host';
-  const hostName = host.name ?? text.localHost;
-  const tip = isHost
-    ? formatMessage(text[HOST_STATE_TIPS[host.state ?? 'connecting']], { host: hostName })
-    : undefined;
+  if (group.group === 'host') {
+    return <HostSwitcher isCurrent={isCurrent} onOpenOverview={onClick} />;
+  }
   return (
     <button
       type={PLAIN_BUTTON}
       className={styles.groupTitle}
       aria-current={isCurrent ? 'page' : undefined}
-      title={tip}
       onClick={onClick}
     >
-      <span className={styles.groupName}>
-        {isHost ? formatMessage(text.hostCrumb, { host: hostName }) : text[group.title]}
-      </span>
-      {isHost ? <HostDot state={host.state} /> : null}
+      <span className={styles.groupName}>{text[group.title]}</span>
     </button>
   );
 }

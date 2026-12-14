@@ -121,6 +121,7 @@ function notConnectedMarket(): PluginMarketApi {
 /** 一台主机都没连过的主机门面。 */
 const NO_HOSTS: HostsApi = {
   localId: () => null,
+  hostIds: () => [],
   state: () => undefined,
   subscribe: () => () => undefined,
   overview: () => undefined,
@@ -137,6 +138,7 @@ export function connectedHosts(overview: HostOverview): HostsApi {
   return {
     ...NO_HOSTS,
     localId: () => TEST_LOCAL_HOST_ID,
+    hostIds: () => [TEST_LOCAL_HOST_ID],
     state: (hostId) => (hostId === TEST_LOCAL_HOST_ID ? 'online' : undefined),
     overview: (hostId) => (hostId === TEST_LOCAL_HOST_ID ? overview : undefined),
   };

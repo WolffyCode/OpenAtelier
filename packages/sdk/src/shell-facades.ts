@@ -136,6 +136,8 @@ export interface HostOverview {
 export interface HostsApi {
   /** 本机 host 的 id；还没连上过本机 host 时是 `null`。 */
   localId(): HostId | null;
+  /** 登记过、连上过（报了 hostId）的主机，按登记的先后（需求 0303：设置的主机下拉列它们）；还没连上过的没有 id，不在里面。 */
+  hostIds(): readonly HostId[];
   /** 这台主机的连接此刻怎样；没连上过报这个 id 的主机是 `undefined`。 */
   state(hostId: HostId): HostConnectionState | undefined;
   /** 哪台主机的连接变了、登记或撤掉了主机，就调 `listener`；返回取消订阅的函数。 */

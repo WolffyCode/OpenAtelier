@@ -286,6 +286,7 @@ describe('主机门面 openatelier.shell/hosts（需求 0270）', () => {
       () => ({
         local: () => local,
         get: (hostId) => (hostId === local.hostId ? local : undefined),
+        list: () => [local],
         subscribe: (listener) => {
           listeners.add(listener);
           return () => listeners.delete(listener);
@@ -296,6 +297,7 @@ describe('主机门面 openatelier.shell/hosts（需求 0270）', () => {
     const listener = vi.fn<() => void>();
     const stop = facade.subscribe(listener);
     expect(facade.localId()).toBe(TEST_HOST_ID);
+    expect(facade.hostIds()).toEqual([TEST_HOST_ID]);
     expect(facade.state(TEST_HOST_ID)).toBe('online');
     expect(facade.state(hostIdSchema.parse('h_其它'))).toBeUndefined();
 
@@ -308,9 +310,23 @@ describe('主机门面 openatelier.shell/hosts（需求 0270）', () => {
     expect(listeners.size).toBe(0);
   });
 
+  test('列出主机（需求 0303）：登记过、连上过的按登记的先后；还没连上过（没有 hostId）的不列', () => {
+    const other = { ...connectionOf('offline'), hostId: hostIdSchema.parse('h_其它') };
+    const notYet = { ...connectionOf('connecting'), hostId: null };
+    const facade = hostsFacadeOf(
+      () => ({
+        ...singleHost(connectionOf('online')),
+        list: () => [connectionOf('online'), notYet, other],
+      }),
+      undefined,
+    );
+    expect(facade.hostIds()).toEqual([TEST_HOST_ID, other.hostId]);
+  });
+
   test('没有主机连接服务（只测外壳）：当一台都没连过，订阅不报错', () => {
     const facade = hostsFacadeOf(() => undefined, undefined);
     expect(facade.localId()).toBeNull();
+    expect(facade.hostIds()).toEqual([]);
     expect(facade.state(TEST_HOST_ID)).toBeUndefined();
     expect(() => facade.subscribe(() => undefined)()).not.toThrow();
     expect(facade.overview(TEST_HOST_ID)).toBeUndefined();
@@ -365,6 +381,7 @@ function singleHost(info: HostConnectionInfo) {
   return {
     local: () => info,
     get: (hostId: HostId) => (hostId === info.hostId ? info : undefined),
+    list: () => [info],
     subscribe: () => () => undefined,
   };
 }

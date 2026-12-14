@@ -120,9 +120,15 @@ export class SettingsUnderTest {
     await this.settled();
   }
 
-  /** 点左栏的组名，等总览页出来。 */
+  /** 点左栏的组名，等总览页出来；主机那组的组名是换主机的下拉（需求 0303），选正在看的那台。 */
   async openOverview(name: SettingsGroupName): Promise<void> {
     await this.groupButton(name).click(WITHOUT_SCROLLING);
+    if (name === '主机') {
+      await this.page
+        .getByRole('menu', { name: '换主机' })
+        .getByRole('menuitemcheckbox', { checked: true })
+        .click(WITHOUT_SCROLLING);
+    }
     await expect(this.groupButton(name)).toHaveAttribute('aria-current', 'page');
     await expect(this.overview).toBeVisible();
     await this.settled();

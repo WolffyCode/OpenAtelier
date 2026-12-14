@@ -20,6 +20,10 @@ export function MenuButton(props: {
   /** 菜单的读屏名。 */
   readonly menuLabel: string;
   readonly className: string | undefined;
+  /** 悬停提示；不给就没有。 */
+  readonly title?: string | undefined;
+  /** 它对着的那一页正开着（设置左栏主机那组的组名，需求 0303）。 */
+  readonly isCurrent?: boolean | undefined;
   readonly entries: readonly PopupMenuEntry[];
   readonly onChoose: (id: string) => void;
   readonly children: ReactNode;
@@ -44,6 +48,8 @@ export function MenuButton(props: {
         type={PLAIN_BUTTON}
         className={props.className}
         aria-label={props.label}
+        title={props.title}
+        aria-current={props.isCurrent === true ? 'page' : undefined}
         aria-haspopup
         aria-expanded={open !== null}
         onClick={toggle}

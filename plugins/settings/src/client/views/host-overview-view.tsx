@@ -20,16 +20,12 @@ type OverviewHandle = ModelHandleOf<ReturnType<typeof createHostOverviewModel>>;
 
 const WARNING = 'warning';
 
-/** 连接和版本：本机那句、版本（跟软件不一样时带「去更新」）、以安全模式起的。 */
+/** 连接和版本：版本（跟软件不一样时带「去更新」）、以安全模式起的。 */
 function ConnectionAndVersion(props: { readonly model: OverviewHandle }): ReactNode {
   const { overview, isSameVersion, revealed } = useModelState(props.model);
   const text = useText(messages);
   return (
     <SettingsSection title={text.hostConnection}>
-      <SettingsRow
-        title={text.hostLocalConnection}
-        revealCount={revealCountOf(revealed, HOST_OVERVIEW_ROWS.connection)}
-      />
       {overview === undefined ? null : (
         <SettingsRow
           title={formatMessage(text.hostVersion, { version: overview.version })}

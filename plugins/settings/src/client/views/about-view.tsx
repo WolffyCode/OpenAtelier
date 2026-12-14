@@ -25,7 +25,6 @@ import {
   ABOUT_ROWS,
   type createAboutConfirmModel,
   type createAboutModel,
-  type HostApiLevels,
 } from '../models/about.ts';
 import { revealCountOf } from '../models/revealed-row.ts';
 import styles from './about-view.module.css';
@@ -159,24 +158,7 @@ function SoftwareUpdate(props: { readonly model: AboutHandle }): ReactNode {
   );
 }
 
-// 主机、页面两级（设置稿第 4.4.6 节，需求 0300）：本机 host 报了才写主机那一级和各自认第几级起，没报只写页面现在这一级（需求 0111）
-function apiLevelText(
-  text: ReturnType<typeof messages.pick>,
-  state: { readonly api: number; readonly hostApi: HostApiLevels | null },
-): string {
-  const { api, hostApi } = state;
-  if (hostApi === null) {
-    return formatMessage(text.apiLevelNow, { level: api });
-  }
-  return formatMessage(text.apiLevels, {
-    host: hostApi.host.level,
-    hostMin: hostApi.host.minLevel,
-    page: api,
-    pageMin: hostApi.pageMinLevel,
-  });
-}
-
-/** 头：版本和通道、插件接口级别、构建（本机开发构建才有）、许可证，「拷贝版本信息」。 */
+/** 头：版本和通道、构建（本机开发构建才有）、许可证，「拷贝版本信息」（拷的照旧带插件接口级别）。 */
 function AboutHeader(props: { readonly model: AboutHandle }): ReactNode {
   const state = useModelState(props.model);
   const text = useText(messages);
@@ -192,13 +174,6 @@ function AboutHeader(props: { readonly model: AboutHandle }): ReactNode {
         <Button onClick={() => void props.model.dispatch('copyVersion', {})}>
           {text.copyVersionInfo}
         </Button>
-      </SettingsRow>
-      <SettingsRow
-        title={text.pluginApiLevel}
-        description={text.pluginApiLevelDescription}
-        revealCount={revealCountOf(revealed, ABOUT_ROWS.api)}
-      >
-        {apiLevelText(text, state)}
       </SettingsRow>
       {build === null ? null : (
         <SettingsRow

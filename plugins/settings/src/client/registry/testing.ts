@@ -147,19 +147,29 @@ function createTestSource() {
   };
 }
 
-/** 假的本机 host：连没连上由测试换。 */
+/** 假的主机：连没连上（`set`，`null` 是断着，选中的那台不变）、选哪台（`select`）由测试换。 */
 function createTestHost(initial: HostId | null): SettingsHost & {
   set(hostId: HostId | null): void;
 } {
   const changes = createChangeNotifier();
   let current = initial;
+  let selected = initial;
   return {
+    selected: () => selected,
     current: () => current,
     name: () => null,
     state: () => (current === null ? undefined : 'online'),
+    choices: () =>
+      selected === null ? [] : [{ hostId: selected, name: null, state: 'online', isLocal: true }],
+    select: (hostId) => {
+      selected = hostId;
+      current = hostId;
+      changes.notify();
+    },
     subscribe: (listener) => changes.subscribe(listener),
     set: (hostId) => {
       current = hostId;
+      selected = hostId ?? selected;
       changes.notify();
     },
   };

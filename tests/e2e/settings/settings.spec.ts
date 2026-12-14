@@ -69,7 +69,7 @@ test.describe('设置（需求 0048）', () => {
     await expect(settings.workbench.canvasArea).toBeVisible();
   });
 
-  test('左栏（需求 0270、0288、0301）：第一次打开落在系统组的总览页；系统组是通用、外观、快捷键、关于（字体不在左栏），主机组名带机器名、下面是概览、界面插件，组件组没有页不画；快捷键从声明列出来，按键能搜到', async ({
+  test('左栏（需求 0270、0288、0301、0303）：第一次打开落在系统组的总览页；系统组是通用、外观（下面收着字体）、快捷键、关于，主机组名带机器名、下面是概览、界面插件，组件组没有页不画；快捷键从声明列出来，按键能搜到', async ({
     page,
   }) => {
     const settings = new SettingsUnderTest(page);
@@ -82,10 +82,11 @@ test.describe('设置（需求 0048）', () => {
       '快捷键',
       '关于',
     ]);
-    // 「外观」没写 hasSubpagesInNav：「字体」不在左栏、没有「›」；组件组没有页不画；主机组名带机器名（需求 0301）
+    // 「外观」写了 hasSubpagesInNav：前面那个空的是收起展开子页「字体」的「›」（需求 0303）；组件组没有页不画；主机组名带机器名
     await expect(settings.group('系统').getByRole('button')).toHaveText([
       '系统',
       '通用',
+      '',
       '外观',
       '快捷键',
       '关于',
