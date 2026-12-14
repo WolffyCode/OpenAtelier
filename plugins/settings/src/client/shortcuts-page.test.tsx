@@ -21,6 +21,8 @@ const CLOSE_TAB = '关页签';
 const SETTINGS_BACK = '在设置里回上一层';
 const RECORDING = '按下新的组合键';
 const SETTINGS_ROW = '[data-settings-row]';
+// 设置面板窄到原来会把「全屏」的键帽挤到第二行
+const NARROW_WINDOW = { width: 760, height: 652 } as const;
 
 function index() {
   return shortcutsLayer().getByRole('navigation', { name: '快捷键分组' });
@@ -45,6 +47,24 @@ function isRowChanged(title: string): boolean {
   return (
     shortcutKeys(title).element().closest(SETTINGS_ROW)?.getAttribute('data-changed') === 'true'
   );
+}
+
+/** 快捷键页前 10 行的位置和大小（取整到 0.1 像素）。 */
+function rowBoxes(): string[] {
+  const rows = [...shortcutsLayer().element().querySelectorAll(SETTINGS_ROW)].slice(0, 10);
+  return rows.map((row) => {
+    const box = row.getBoundingClientRect();
+    return [box.top, box.height, box.width].map((value) => value.toFixed(1)).join(',');
+  });
+}
+
+/** 一条正在录的蓝框。 */
+function recorderOf(title: string): Element {
+  const box = shortcutKeys(title).element().querySelector('[data-shortcut-editing]');
+  if (box === null) {
+    throw new Error(`「${title}」没有在录`);
+  }
+  return box;
 }
 
 describe('「快捷键」只有一层（需求 0292）', () => {
@@ -190,7 +210,7 @@ describe('在键帽上原地改（需求 0292）', () => {
       .toBeVisible();
     // 按着修饰键时先显示按着的
     await userEvent.keyboard('{Meta>}{Shift>}');
-    await expect.element(shortcutKeys(OPEN_SETTINGS)).toHaveTextContent('⇧⌘');
+    await expect.element(shortcutKeys(OPEN_SETTINGS)).toMatchTextContent(/⇧⌘$/);
     await userEvent.keyboard('{/Shift}j{/Meta}');
     await expect.element(shortcutKeys(OPEN_SETTINGS)).toHaveTextContent('⌘J');
     await expectSettingsTip('设置 ⌘J');
@@ -254,19 +274,16 @@ describe('在键帽上原地改（需求 0292）', () => {
     await expect.element(shortcutsLayer().getByText(/重了/)).not.toBeInTheDocument();
   });
 
-  test('撞了：这一行问三选一，说拿过来的后果；「换一个键」回到蓝框、不动别人，「取消」收起，「拿过来」两条一起改', async () => {
+  test('撞了：名字下面一行问三选一，「拿过来」的悬停提示说后果；「换一个键」回到蓝框、不动别人，「取消」收起，「拿过来」两条一起改', async () => {
     await openSettings();
     await openShortcuts();
     await record(NEXT_CARD, '{Meta>}d{/Meta}', '⌘]');
     const question = shortcutsLayer().getByRole('alert');
     await expect.element(question).toMatchTextContent('⌘D 已经是「在右边插一张卡」的键');
+    // 拿过来的后果写在「拿过来」的悬停提示里（0304：不另占一行）
     await expect
-      .element(
-        shortcutsLayer().getByText(
-          '拿过来以后「在右边插一张卡」就没有 ⌘D 了，它会变成不用快捷键。',
-        ),
-      )
-      .toBeVisible();
+      .element(question.getByRole('button', { name: '拿过来' }))
+      .toHaveAttribute('title', '拿过来以后「在右边插一张卡」就没有 ⌘D 了，它会变成不用快捷键。');
 
     await userEvent.click(question.getByRole('button', { name: '换一个键' }));
     await expect.element(question).not.toBeInTheDocument();
@@ -296,10 +313,8 @@ describe('在键帽上原地改（需求 0292）', () => {
       .element(shortcutsLayer().getByRole('alert'))
       .toMatchTextContent('⌘= 已经是「画布放大一档」的键');
     await expect
-      .element(
-        shortcutsLayer().getByText('拿过来以后「画布放大一档」就没有 ⌘= 了。', { exact: true }),
-      )
-      .toBeVisible();
+      .element(shortcutsLayer().getByRole('button', { name: '拿过来' }))
+      .toHaveAttribute('title', '拿过来以后「画布放大一档」就没有 ⌘= 了。');
   });
 
   test('不让用的红字说为什么，蓝框不收、接着录', async () => {
@@ -319,6 +334,44 @@ describe('在键帽上原地改（需求 0292）', () => {
     await userEvent.keyboard('{Escape}');
     await expect.element(shortcutsLayer().getByRole('alert')).not.toBeInTheDocument();
     expect(testPage.config.updates).toEqual([]);
+  });
+
+  test('改键时这一行不变宽、不变高，别的行不动（0304）：换键、加键、按着修饰键、不让用、撞了都一样；蓝框跟键帽一样高、不比它窄', async () => {
+    await openSettings();
+    await openShortcuts();
+    const before = rowBoxes();
+    expect(before).toHaveLength(10);
+    const keyCap = shortcutKeys(NEXT_CARD).getByRole('button', { name: '改「下一张卡」的 ⌘]' });
+    const capBox = keyCap.element().getBoundingClientRect();
+    await editShortcut(NEXT_CARD, '⌘]');
+    const recorderBox = recorderOf(NEXT_CARD).getBoundingClientRect();
+    expect(recorderBox.height).toBeCloseTo(capBox.height, 0);
+    expect(recorderBox.width).toBeGreaterThanOrEqual(capBox.width - 0.5);
+    expect(rowBoxes()).toEqual(before);
+    await userEvent.keyboard('{Meta>}');
+    await expect.element(shortcutKeys(NEXT_CARD)).toMatchTextContent(/⌘$/);
+    expect(recorderOf(NEXT_CARD).getBoundingClientRect().width).toBeCloseTo(recorderBox.width, 0);
+    await userEvent.keyboard('{/Meta}j');
+    await expect.element(shortcutsLayer().getByRole('alert')).toBeVisible();
+    expect(rowBoxes()).toEqual(before);
+    await userEvent.keyboard('{Meta>}d{/Meta}');
+    await expect.element(shortcutsLayer().getByRole('button', { name: '拿过来' })).toBeVisible();
+    expect(rowBoxes()).toEqual(before);
+    await userEvent.keyboard('{Escape}');
+    await editShortcut(NEXT_CARD);
+    expect(rowBoxes()).toEqual(before);
+  });
+
+  test('窄了键帽也不换到下一行（0304）：「全屏」两个键跟名字在同一行', async () => {
+    await openSettings();
+    await page.viewport(NARROW_WINDOW.width, NARROW_WINDOW.height);
+    await openShortcuts();
+    const keys = shortcutKeys('全屏').element().getBoundingClientRect();
+    const title = shortcutsLayer()
+      .getByText('全屏', { exact: true })
+      .element()
+      .getBoundingClientRect();
+    expect(keys.top).toBeLessThan(title.bottom);
   });
 
   test('「全部恢复默认」把改过的几条一起恢复，「改过 n 条」跟着没了', async () => {

@@ -130,6 +130,7 @@ export const messages = defineMessages({
     pressNewKey: '按下新的组合键',
     hintReplaceKey: '按下新的组合键换掉它 · Esc 取消 · ⌫ 去掉这个键',
     hintAddKey: '按下要加的组合键 · Esc 取消',
+    lineJoin: ' · ',
     refusedControlKey: '{key} 是列表和输入框自己要用的，不能单独当快捷键。',
     refusedFullScreen: '{key} 是全屏键，别的快捷键盖不住它。',
     refusedNeedsModifier: '外壳的快捷键要带 ⌘、⌃ 或 ⌥，不然打字时会碰到。',
@@ -307,6 +308,7 @@ export const messages = defineMessages({
     pressNewKey: 'Press new keys',
     hintReplaceKey: 'Press new keys to replace it · Esc to cancel · ⌫ to remove this key',
     hintAddKey: 'Press the keys to add · Esc to cancel',
+    lineJoin: ' · ',
     refusedControlKey:
       '{key} is used by lists and text fields, so it can’t be a shortcut on its own.',
     refusedFullScreen: '{key} is the full screen key. No other shortcut can override it.',

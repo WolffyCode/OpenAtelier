@@ -259,11 +259,13 @@ function RowText(props: {
   readonly title: ReactNode;
   readonly tags?: ReactNode;
   readonly description?: ReactNode;
+  /** 名字放不下会被省略时，悬停看全名。 */
+  readonly fullTitle?: string | undefined;
 }): ReactNode {
   const hasDescription = props.description !== undefined && props.description !== '';
   return (
     <span className={styles.rowText}>
-      <span className={styles.rowTitle}>
+      <span className={styles.rowTitle} title={props.fullTitle}>
         {props.title}
         {props.tags}
       </span>
@@ -372,9 +374,11 @@ function RowDetail(props: { readonly children: ReactNode }): ReactNode {
  * 一行设置（设置稿第 3.5 节）：左边名字和说明，右边放控件；窄了控件挪到下一行。`change` 给了就管「改过」：左边一道蓝线、
  * 「恢复默认」按钮、右键菜单；`configKey` 是它在配置文件里的名字，悬停出「{ }」点了拷贝。`revealCount` 变了（不是 0）就滚到
  * 这一行、亮一下：搜索跳过来、别处打开到这一行时，模型的 `reveal` 把它加一。`detail` 是在这一行下面展开的一段。
+ * `isSingleLine` 时控件不挪到下一行，挤的是名字：最多两行，再放不下省略（快捷键一页的键帽，需求 0304）。
  */
 export function SettingsRow(props: {
   readonly title: string;
+  readonly isSingleLine?: boolean | undefined;
   /** 名字后面的小标记，比如「文件里写错了」。 */
   readonly tags?: ReactNode;
   readonly description?: ReactNode;
@@ -391,12 +395,17 @@ export function SettingsRow(props: {
   return (
     <div
       ref={rowRef}
-      className={styles.row}
+      className={joinClassNames(styles.row, props.isSingleLine === true && styles.rowSingleLine)}
       data-settings-row
       data-changed={change?.isChanged === true}
       onContextMenu={openMenu}
     >
-      <RowText title={title} tags={props.tags} description={props.description} />
+      <RowText
+        title={title}
+        tags={props.tags}
+        description={props.description}
+        fullTitle={props.isSingleLine === true ? title : undefined}
+      />
       <span className={styles.rowEnd}>
         <ConfigKeyButton configKey={configKey} />
         <ResetButton change={change} />

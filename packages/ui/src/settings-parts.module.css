@@ -124,6 +124,19 @@
   font-size: var(--oa-text-sm);
   line-height: 1.5;
 }
+/* 控件不挪到下一行（快捷键一页，需求 0304）：挤的是名字，最多两行，再放不下省略 */
+.rowSingleLine {
+  flex-wrap: nowrap;
+}
+.rowSingleLine .rowText {
+  flex: 1 1 0;
+}
+.rowSingleLine .rowTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .rowEnd {
   display: flex;
   align-items: center;

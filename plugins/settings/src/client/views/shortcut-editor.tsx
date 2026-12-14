@@ -10,7 +10,6 @@ import {
   type ModelHandleOf,
 } from '@openatelier/sdk';
 import {
-  Button,
   Icon,
   IconButton,
   joinClassNames,
@@ -24,6 +23,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -35,7 +35,8 @@ import { keysOf } from '../models/shortcut-rules.ts';
 import type { shortcutsModelOf } from '../models/shortcuts.ts';
 import styles from './shortcut-views.module.css';
 
-// 在键帽上原地改（需求 0292，设置稿第 4.3 节）：点一个键帽，那里变成蓝框等用户按；行下面只多一句话
+// 在键帽上原地改（需求 0292，设置稿第 4.3 节）：点一个键帽，那里变成一样大的蓝框等用户按；名字下面一行小字说怎么按、为什么
+// 不让用、撞了谁（0304：不再插在行下面把行撑高）
 
 /** 「快捷键」一页的模型。 */
 export type ShortcutsHandle = ModelHandleOf<ReturnType<typeof shortcutsModelOf>>;
@@ -47,17 +48,18 @@ const PLAIN_BUTTON = 'button';
 const GROUP_ROLE = 'group';
 const ALERT_ROLE = 'alert';
 const POLITE = 'polite';
-const PRIMARY = 'primary';
 const ESCAPE = 'Escape';
 const BACKSPACE = 'Backspace';
 const ADD_ICON = 'plus';
 const TAKEN_ICON = 'alert';
 const REFUSED_ICON = 'x';
-const LINE_ICON_SIZE = 13;
+const LINE_ICON_SIZE = 12;
 const ADD_ICON_SIZE = 12;
 const RECORDING_CELL_KEY = 'recording';
+// 加一个键时蓝框里先画的那一格
+const NEW_KEY_PLACEHOLDER: readonly string[] = ['…'];
 const TAKEN_CELL_KEY = 'taken';
-// 点在这些地方不算「点别处」：正在改的那一格、这一行下面的那句话和按钮
+// 点在这些地方不算「点别处」：正在改的那一格、名字下面那一行和它的按钮
 const EDITING_SELECTOR = '[data-shortcut-editing]';
 
 /** 一个键的一格格键帽：⇧ ⌘ D 分开画；一个键里不会有两格一样的字。 */
@@ -106,19 +108,32 @@ function useHeldModifiers(platform: KeyboardPlatform): {
   return { held, hold };
 }
 
+/** 蓝框至少跟它换下的键帽一样宽：按住修饰键时只剩一两格，框不缩、这一行不动。 */
+function useKeepWidth(): RefObject<HTMLSpanElement | null> {
+  const boxRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (box !== null) {
+      box.style.minWidth = `${box.getBoundingClientRect().width}px`;
+    }
+  }, []);
+  return boxRef;
+}
+
 /**
- * 正在录的那一格：蓝框「按下新的组合键」。按下的键交给模型（换上、不让用、有人用着由它定）；Esc 不改了，⌫ 去掉这个键
- * （在最后加新键时没有要去掉的，也是不改了）。
+ * 正在录的那一格：跟键帽一样大的蓝框，先淡淡地画原来的键（加键时画「…」），按着修饰键时换成按着的；读屏念「按下新的组合键」。
+ * 按下的键交给模型（换上、不让用、有人用着由它定）；Esc 不改了，⌫ 去掉这个键（在最后加新键时没有要去掉的，也是不改了）。
  */
 function Recorder(props: {
   readonly model: ShortcutsHandle;
   readonly slot: number | null;
+  readonly placeholder: readonly string[];
 }): ReactNode {
   const { model, slot } = props;
   const text = useText(messages);
   const { platform } = useKeyboardSettings();
   const { held, hold } = useHeldModifiers(platform);
-  const boxRef = useRef<HTMLSpanElement>(null);
+  const boxRef = useKeepWidth();
   const close = useCallback(() => void model.dispatch('closeEdit', {}), [model]);
   const handlePress = useCallback(
     (press: KeyPress) => {
@@ -140,7 +155,7 @@ function Recorder(props: {
   useShortcutRecorder(handlePress);
   useCloseWhenLeaving(close);
   // 焦点跟到蓝框上：原来的键帽按钮换成了它，焦点不能丢到页面上
-  useEffect(() => boxRef.current?.focus({ preventScroll: true }), []);
+  useEffect(() => boxRef.current?.focus({ preventScroll: true }), [boxRef]);
   return (
     <span
       ref={boxRef}
@@ -149,7 +164,14 @@ function Recorder(props: {
       aria-live={POLITE}
       data-shortcut-editing
     >
-      {held.length === 0 ? text.pressNewKey : <KeyCaps caps={held} />}
+      <span className={styles.readerOnly}>{text.pressNewKey}</span>
+      {held.length === 0 ? (
+        <span className={styles.recorderPlaceholder} aria-hidden>
+          <KeyCaps caps={props.placeholder} />
+        </span>
+      ) : (
+        <KeyCaps caps={held} />
+      )}
     </span>
   );
 }
@@ -157,16 +179,16 @@ function Recorder(props: {
 /** 一行里的一格：照着的键（按钮）、正在录的蓝框、撞了描黄的新键。 */
 type KeyCell =
   | { readonly kind: 'key'; readonly key: string; readonly slot: number }
-  | { readonly kind: 'recording'; readonly slot: number | null }
+  | { readonly kind: 'recording'; readonly slot: number | null; readonly key: string | null }
   | { readonly kind: 'taken'; readonly key: string };
 
-/** 正在改的那一格：在问用户（有人用着）时是描黄的新键，别的时候是蓝框。 */
-function editingCellOf(editing: ShortcutEditState): KeyCell {
+/** 正在改的那一格：在问用户（有人用着）时是描黄的新键，别的时候是蓝框（换的是哪个键记上，框里淡淡地画它）。 */
+function editingCellOf(editing: ShortcutEditState, keys: readonly string[]): KeyCell {
   const { attempt, slot } = editing;
   if (attempt.kind === 'taken') {
     return { kind: 'taken', key: attempt.key };
   }
-  return { kind: 'recording', slot };
+  return { kind: 'recording', slot, key: slot === null ? null : (keys[slot] ?? null) };
 }
 
 /** 一行的几格：现在的键，正在换的那一格换成正在改的样子，在最后加的接在后面。 */
@@ -177,7 +199,7 @@ function keyCellsOf(
   if (editing === null) {
     return keys.map((key, slot) => ({ kind: 'key', key, slot }));
   }
-  const editingCell = editingCellOf(editing);
+  const editingCell = editingCellOf(editing, keys);
   const cells = keys.map((key, slot): KeyCell =>
     slot === editing.slot ? editingCell : { kind: 'key', key, slot },
   );
@@ -218,7 +240,9 @@ function KeyCellView(props: {
   const text = useText(messages);
   const { platform } = useKeyboardSettings();
   if (cell.kind === 'recording') {
-    return <Recorder model={props.model} slot={cell.slot} />;
+    const placeholder =
+      cell.key === null ? NEW_KEY_PLACEHOLDER : shortcutCapsOf(cell.key, platform);
+    return <Recorder model={props.model} slot={cell.slot} placeholder={placeholder} />;
   }
   const caps = <KeyCaps caps={shortcutCapsOf(cell.key, platform)} />;
   if (cell.kind === 'taken') {
@@ -316,7 +340,7 @@ function useEscapeToCancel(cancel: () => void): void {
   }, [cancel]);
 }
 
-/** 撞了：一句谁在用、三个按钮，再一句拿过来以后那一条怎么样。 */
+/** 撞了：一句谁在用，后面三个文字按钮；拿过来以后那一条怎么样写在「拿过来」的悬停提示里。 */
 function TakenLine(props: {
   readonly model: ShortcutsHandle;
   readonly attempt: TakenAttempt;
@@ -332,21 +356,36 @@ function TakenLine(props: {
   // 那一条只有这一个键时，拿过来以后它就没有快捷键了
   const isHolderLeftUnused = keysOf(attempt.holder, keyboard).length <= 1;
   const effect = isHolderLeftUnused ? text.takeOverEffectUnused : text.takeOverEffect;
+  const sentence = formatMessage(text.keyTaken, { key, title: holder });
   return (
-    <div className={styles.lines} data-shortcut-editing>
-      <div role={ALERT_ROLE} className={joinClassNames(styles.line, styles.lineTaken)}>
-        <Icon name={TAKEN_ICON} size={LINE_ICON_SIZE} />
-        <span className={styles.lineText}>
-          {formatMessage(text.keyTaken, { key, title: holder })}
-        </span>
-        <Button onClick={cancel}>{text.cancelKey}</Button>
-        <Button onClick={() => void model.dispatch('listen', {})}>{text.pickAnotherKey}</Button>
-        <Button variant={PRIMARY} onClick={() => void model.dispatch('takeOver', {})}>
-          {text.takeOver}
-        </Button>
-      </div>
-      <p className={styles.lineNote}>{formatMessage(effect, { key, title: holder })}</p>
-    </div>
+    <span
+      role={ALERT_ROLE}
+      className={joinClassNames(styles.editLine, styles.editTaken)}
+      data-shortcut-editing
+    >
+      <Icon name={TAKEN_ICON} size={LINE_ICON_SIZE} />
+      <span className={styles.editText} title={sentence}>
+        {sentence}
+      </span>
+      <button type={PLAIN_BUTTON} className={styles.editAction} onClick={cancel}>
+        {text.cancelKey}
+      </button>
+      <button
+        type={PLAIN_BUTTON}
+        className={styles.editAction}
+        onClick={() => void model.dispatch('listen', {})}
+      >
+        {text.pickAnotherKey}
+      </button>
+      <button
+        type={PLAIN_BUTTON}
+        className={joinClassNames(styles.editAction, styles.editPrimary)}
+        title={formatMessage(effect, { key, title: holder })}
+        onClick={() => void model.dispatch('takeOver', {})}
+      >
+        {text.takeOver}
+      </button>
+    </span>
   );
 }
 
@@ -365,15 +404,21 @@ function RefusedLine(props: { readonly attempt: RefusedAttempt }): ReactNode {
     key: formatShortcut(attempt.key, platform),
   });
   return (
-    <div role={ALERT_ROLE} className={joinClassNames(styles.line, styles.lineRefused)}>
+    <span
+      role={ALERT_ROLE}
+      className={joinClassNames(styles.editLine, styles.editRefused)}
+      data-shortcut-editing
+    >
       <Icon name={REFUSED_ICON} size={LINE_ICON_SIZE} />
-      <span className={styles.lineText}>{sentence}</span>
-    </div>
+      <span className={styles.editText} title={sentence}>
+        {sentence}
+      </span>
+    </span>
   );
 }
 
 /** 跟别处撞上的键，一句一条：在哪里按归谁。 */
-function OverlapLines(props: { readonly editing: ShortcutEditState }): ReactNode {
+function useOverlapSentences(editing: ShortcutEditState): readonly string[] {
   const text = useText(messages);
   const display = useDisplayText();
   const { platform } = useKeyboardSettings();
@@ -384,37 +429,46 @@ function OverlapLines(props: { readonly editing: ShortcutEditState }): ReactNode
     'blocked-by-full-screen': text.blockedByFullScreen,
     duplicate: text.duplicateKey,
   };
-  return props.editing.overlaps.map(({ kind, key, place, other }) => {
-    const line = formatMessage(sentences[kind], {
+  return editing.overlaps.map(({ kind, key, place, other }) =>
+    formatMessage(sentences[kind], {
       key: formatShortcut(key, platform),
       place: display(place),
       title: display(other),
-    });
-    return (
-      <p key={line} className={styles.lineNote}>
-        {line}
-      </p>
-    );
-  });
+    }),
+  );
 }
 
-/** 正在改的那一条下面只多一句话：录键时的提示、不让用的原因、撞了谁和怎么选。 */
+/**
+ * 正在改的那一条名字下面的一行小字（0304）：录键时说怎么按，跟别处撞上的接在后面；不让用写红字原因；撞了写谁在用和三个选择。
+ * 一行写完，放不下省略、悬停看全；这一行的高度跟没在改时一样。
+ */
 export function ShortcutEditLine(props: {
   readonly model: ShortcutsHandle;
   readonly editing: ShortcutEditState;
 }): ReactNode {
   const { model, editing } = props;
   const text = useText(messages);
+  const overlaps = useOverlapSentences(editing);
   const { attempt } = editing;
   if (attempt.kind === 'taken') {
     return <TakenLine model={model} attempt={attempt} />;
   }
+  if (attempt.kind === 'refused') {
+    return <RefusedLine attempt={attempt} />;
+  }
   const hint = editing.slot === null ? text.hintAddKey : text.hintReplaceKey;
+  const full = [hint, ...overlaps].join(text.lineJoin);
   return (
-    <div className={styles.lines} data-shortcut-editing>
-      {attempt.kind === 'refused' ? <RefusedLine attempt={attempt} /> : null}
-      <p className={styles.lineHint}>{hint}</p>
-      <OverlapLines editing={editing} />
-    </div>
+    <span className={styles.editLine} data-shortcut-editing>
+      <span className={styles.editText} title={full}>
+        <span>{hint}</span>
+        {overlaps.map((sentence) => (
+          <span key={sentence}>
+            {text.lineJoin}
+            {sentence}
+          </span>
+        ))}
+      </span>
+    </span>
   );
 }

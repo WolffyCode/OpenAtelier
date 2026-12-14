@@ -350,6 +350,32 @@ describe('画设置用的零件（需求 0048）', () => {
     );
   });
 
+  test('一行设置不换行（需求 0304）：窄了控件也留在这一行，名字最多两行、再长省略，悬停看全名', async () => {
+    const longTitle = '收起侧边栏（变回浮岛），再按一次展开；这一句故意写得很长很长很长很长';
+    render(
+      <div style={{ width: 260 }}>
+        <SettingsRow title={longTitle} isSingleLine>
+          <SegmentedControl
+            label={LANGUAGE}
+            value={STARTUPS[0].value}
+            options={STARTUPS}
+            onChange={() => undefined}
+          />
+        </SettingsRow>
+      </div>,
+    );
+    const title = page.getByText(longTitle, { exact: true });
+    await expect.element(title).toHaveAttribute('title', longTitle);
+    const titleBox = title.element().getBoundingClientRect();
+    const controlBox = page
+      .getByRole('radiogroup', { name: LANGUAGE })
+      .element()
+      .getBoundingClientRect();
+    expect(controlBox.top).toBeLessThan(titleBox.bottom);
+    const lineHeight = Number.parseFloat(getComputedStyle(title.element()).lineHeight);
+    expect(titleBox.height).toBeLessThanOrEqual(lineHeight * 2 + 1);
+  });
+
   test('改过（需求 0287）：左边一道蓝线、「恢复默认」提示写默认值、小节出「全部恢复默认」；没改过都没有', async () => {
     const onReset = vi.fn<() => void>();
     render(<ChangedRow onReset={onReset} />);
