@@ -8,7 +8,7 @@ const MAC_PLATFORM = 'darwin';
 
 /**
  * 这台电脑叫什么（需求 0300）：`welcome` 里报给页面，设置左栏写「MacBook Pro 本机」。Mac 上用用户在系统设置里给电脑起的名字
- * （`scutil --get ComputerName`，照 Paseo 的 `host-name.ts`）：内核主机名来自 DHCP、反查 DNS，可能是 `UNKNOWN` 或一串地址；
+ * （`scutil --get ComputerName`，照内部引擎的做法）：内核主机名来自 DHCP、反查 DNS，可能是 `UNKNOWN` 或一串地址；
  * 别的系统用内核主机名。只给界面显示，不写日志、不进诊断信息。
  */
 export async function readComputerName(): Promise<string> {

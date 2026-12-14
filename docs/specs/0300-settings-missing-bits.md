@@ -35,7 +35,7 @@
 ### 机器名（E1）
 
 - `welcome` 加必填的 `hostName`，照 0288 加 `dataDirectory` 的做法，原处加、不升协议号：host 和客户端一起发。
-- host-core 新文件 `computer-name.ts`：Mac 上读 `scutil --get ComputerName`，照 Paseo（`paseo@32496c48:packages/server/src/server/host-name.ts:9`）。内核主机名来自 DHCP、反查 DNS，可能是 `UNKNOWN`。别的系统、scutil 失败时用 `os.hostname()`。`createHost` 跟读 `hostId` 一起读，只读一次。
+- host-core 新文件 `computer-name.ts`：Mac 上读 `scutil --get ComputerName`，照内部引擎的做法。内核主机名来自 DHCP、反查 DNS，可能是 `UNKNOWN`。别的系统、scutil 失败时用 `os.hostname()`。`createHost` 跟读 `hostId` 一起读，只读一次。
 - 客户端连接信息 `hostName`（没连上过是 `null`，断线保留）；主机门面 `HostOverview` 加 `name`。sdk 第 3 级还没发，`PLUGIN_API_LEVELS` 注释里记。
 - 设置的 `SettingsHost` 加 `name()`、`state()`，页面用 `useLocalHost()` 读；状态点是 `page/host-dot.tsx` 的 `HostDot`，按 `data-state` 上色。
 - 不进日志、诊断：host 启动那条日志不带它，`diagnosticsOf` 不收它。端到端核过「拷贝诊断信息」里没有它。
