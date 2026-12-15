@@ -1,0 +1,4 @@
+- id: agent-default-model
+  config:
+    provider: canvas-script
+    model: scenario

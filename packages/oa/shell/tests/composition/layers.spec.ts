@@ -4,19 +4,7 @@ import { composeEntries, loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import { disabledDesktopRows } from '../../../../../apps/desktop-host/src/desktop-bundles.ts'
 import { expect, it } from 'vitest'
 
-const disabled = [
-  'ui-layout', 'ui-sidebar', 'ui-session-panel', 'ui-jobs', 'ui-sidebar-files',
-  'ui-sidebar-documentpreview', 'ui-sidebar-terminal', 'ui-sidebar-browser', 'ui-plugin-manager',
-  'ui-schedule', 'client-ui-plugin-recommendations', 'entry-customization',
-]
-const additions = [
-  'hosts', 'shell', 'canvas', 'settings', 'component-chat', 'chat-content-embedded', 'dsh-open-bridge',
-].map(name => ({ id: 'oa-' + name, name: '@openatelier/' + name }))
-const required = [
-  ...['client-modules', 'api-session-controller', 'client-ui-renderer', 'client-ui-session',
-    'client-ui-session-status', 'client-ui-chat'].map(name => '@deepseek-ai/dsh-' + name),
-  ...additions.map(row => row.name),
-]
+import { additions, disabled, required } from './roster.ts'
 
 it.each(['desktop', 'web'])('composes the %s canvas roster without activating packages', (profile) => {
   const read = (file: string) => loadOverlayPatches(profile, resolve(file))

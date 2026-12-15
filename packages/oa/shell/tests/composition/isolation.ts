@@ -123,7 +123,10 @@ export async function startKeyedModel(sandbox: Sandbox) {
  * @returns Login URL and a teardown that validates the complete network record.
  */
 export async function startCanvasWeb(sandbox: Sandbox, options: {
+  /** Reuse the first ephemeral port across restarts to preserve the browser storage origin. */
+  port?: string
   probe?: string
+  scripted?: boolean
   model?: Awaited<ReturnType<typeof startKeyedModel>>
 }) {
   const { model, probe } = options
@@ -134,10 +137,11 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
     assert.equal(endpoint.pathname, '/v1')
     env.OA_TEST_MESSAGES_URL = model.baseURL
   }
+  const fixture = options.scripted ? 'scripted-model.patch.yml' : 'fixed-model.patch.yml'
   const patches = [
     'apps/desktop-host/openatelier.patch.yml',
     ...(probe ? [probe] : []),
-    join(fixtureRoot, model ? 'keyed-model.patch.yml' : 'fixed-model.patch.yml'),
+    join(fixtureRoot, model ? 'keyed-model.patch.yml' : fixture),
     'apps/web/tests/pin-browse-picker.overlay.yml',
   ]
   const network = new SmokeChannel(sandbox.home, env)
@@ -145,7 +149,7 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
     '--import', 'tsx/esm', '--import', resolve('apps/desktop/scripts/smoke-network.mjs'),
     'apps/cli/src/bin.ts', '--profile', 'web',
     ...patches.flatMap(path => ['--patch', resolve(path)]),
-    '--host', loopback, '--port', '0', '--no-open',
+    '--host', loopback, '--port', options.port ?? '0', '--no-open',
   ], line => line.startsWith(webAnnouncement) ? line.slice(webAnnouncement.length) : undefined)
   host.child.on('message', network.attach(host.child))
   const url = await host.url

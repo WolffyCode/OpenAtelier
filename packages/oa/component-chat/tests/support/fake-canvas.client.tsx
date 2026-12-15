@@ -32,8 +32,8 @@ export class FakeCanvas implements CanvasService {
     for (const commit of this.publications.splice(0)) commit()
   }
 
-  async declare() {
-    this.runtime.ctx.provide('canvas', this)
+  async declare(service: CanvasService = this) {
+    this.runtime.ctx.provide('canvas', service)
     await this.runtime.declare({
       'canvas.component.body': { kind: 'keyed', scope: 'root', inject: { hooks: {
         componentInfo: (_standard, source) => function useInfo() {

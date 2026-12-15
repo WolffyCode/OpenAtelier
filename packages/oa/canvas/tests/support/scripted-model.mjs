@@ -1,0 +1,49 @@
+/** Test-only model. The trigger is a message sent through the real composer. */
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const { LlmAdapter } = await import(pathToFileURL(join(process.cwd(), 'packages/llm/llm/lib/index.js')).href)
+const scripts = {
+  question: ['ask_user_question', { questions: [{
+    id: 'choice', question: 'Pick a color', options: [{ label: 'Blue' }, { label: 'Green' }],
+  }] }],
+  approval: ['bash', {
+    command: 'echo canvas > canvas-note.txt', description: 'Write one fixture note',
+    sandbox_permissions: 'workspace-write', justification: 'Write the note in this temporary test workspace',
+  }],
+}
+
+class CanvasModelScript extends LlmAdapter {
+  providerInfo(provider) { return { id: provider, name: 'Canvas script' } }
+  async listModels(provider) { return [{ provider, id: 'scenario', name: 'Scenario', inputModalities: ['text'] }] }
+
+  async *stream({ messages, purpose, signal }) {
+    const last = messages.findLastIndex(message => JSON.stringify(message).includes('scenario-'))
+    const completed = messages.slice(last + 1).some(message => JSON.stringify(message).includes('fixture-'))
+    const text = purpose || completed || last < 0 ? '' : JSON.stringify(messages[last])
+    const script = Object.keys(scripts).find(name => text.includes('scenario-' + name))
+    if (script) {
+      const [name, input] = scripts[script]
+      const args = JSON.stringify(input)
+      const id = 'fixture-' + script
+      yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+      yield { type: 'tool-call-delta', index: 0, id, name, argumentsDelta: args }
+      yield { type: 'block-end', index: 0, block: { type: 'tool-call', id, name, arguments: args } }
+      yield { type: 'finish', reason: { kind: 'tool-calls' } }
+      return
+    }
+    const hold = text.includes('scenario-hold')
+    const answer = hold ? 'waiting on the card' : 'script completed'
+    yield { type: 'block-start', index: 0, blockType: 'text' }
+    yield { type: 'text-delta', index: 0, text: answer }
+    if (hold) await delay(30000, undefined, { signal })
+    yield { type: 'block-end', index: 0, block: { type: 'text', text: answer } }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  }
+}
+
+export const inject = ['llm']
+export function apply(ctx) {
+  ctx.llm.registerAdapter(['canvas-script'], new CanvasModelScript())
+}

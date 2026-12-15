@@ -18,12 +18,15 @@ import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { apply, inject } from '../src/client/index.ts'
 import { CHAT_KIND } from '../src/contract.ts'
 import { FakeCanvas } from './support/fake-canvas.client.tsx'
+import { canvasHarness, LOCAL_HOST, settle } from '../../canvas/tests/support/canvas-harness.client.ts'
+import { createOccurrence } from '../../canvas/src/client/occurrences.ts'
+import { componentContractProblems, cancelLeavesNothing } from '../../canvas/tests/support/component-contract.client.ts'
 
 const sid = (id: string) => brandString<SessionId>(id)
 const workspaceId = brandString<WorkspaceId>('中文 目录')
 const state = (id: string) => ({ target: { type: 'session' as const, session: toOaSessionId(sid(id)) } })
 
-async function bench(timeout = 3000) {
+async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>) {
   const runtime = await SlotTestRuntime.create()
   onTestFinished(() => runtime.dispose())
   const { ctx } = runtime
@@ -32,7 +35,7 @@ async function bench(timeout = 3000) {
   ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
   const canvas = new FakeCanvas(runtime)
-  await canvas.declare()
+  await canvas.declare(real?.model)
   let owner!: WorkspaceNavigationOwner
   const connect = vi.fn(async () => sid('a'))
   const unarchive = vi.fn(async () => {})
@@ -44,7 +47,7 @@ async function bench(timeout = 3000) {
     defaultWorkspace: () => workspaceId, connectWorkspace: connect, unarchiveSession: unarchive,
   } as never)
   ctx.provide('contextMenus', { register: () => () => {} } as never)
-  ctx.provide('hosts', { local: brandString<HostId>('local') } as never)
+  ctx.provide('hosts', { local: real ? LOCAL_HOST : brandString<HostId>('local') } as never)
   for (const id of ['a', 'b', 'child']) await runtime.sessions.add({ id, summary: { displayTitle: 'Chat ' + id } })
   const plugin = await runtime.mount({ apply, inject }, syncedConfig({ contentResolveTimeoutMs: timeout }))
   const first = async () => {
@@ -307,8 +310,8 @@ it('mounts the shared conversation factory and gives keyboard focus to the embed
 })
 
 describe('recent conversations', () => {
-  async function recentBench() {
-    const b = await bench()
+  async function recentBench(real?: ReturnType<typeof canvasHarness>) {
+    const b = await bench(3000, real)
     const { runtime, canvas } = b
     await runtime.sessions.updateSummary('a', { displayTitle: '同名会话', updatedAt: 42 })
     await runtime.sessions.updateSummary('b', { displayTitle: '同名会话', updatedAt: 20 })
@@ -326,6 +329,61 @@ describe('recent conversations', () => {
     }
     return { ...b, choose }
   }
+
+  it.each(['new', 'recent'] as const)('hands a %s picker reservation to CanvasModel without rebuilding the binding', async (path) => {
+    const real = canvasHarness({ createViews: ['@openatelier/component-chat#chat'] })
+    const { runtime, count } = await recentBench(real)
+    const id = path === 'new' ? 'a' : 'b'
+    const counts: number[] = []
+    onTestFinished(runtime.sessions.retainInfo(sid(id)).subscribe(() => counts.push(count(id))))
+    const opening = real.model.createCard({ userInitiated: true, first: { kind: CHAT_KIND, mode: 'create' } })
+    await settle()
+    const tab = real.model.drawn.getSnapshot().flatMap(card => card.tabs).find(item => item.kind === 'placeholder')
+    if (tab?.kind !== 'placeholder') throw new Error('Missing create view')
+    const info = createOccurrence(tab.placeholder, real.model)
+    const atAbort = vi.fn(() => runtime.sessions.binding(id))
+    info.getSnapshot().context.signal.addEventListener('abort', atAbort, { once: true })
+    runtime.renderSlot('canvas.component.create', {}, {
+      entryKey: '@openatelier/component-chat#chat', hookContext: info,
+    })
+    if (path === 'recent') {
+      fireEvent.click(screen.getByRole('button', { name: 'Recent sessions' }))
+      fireEvent.click(screen.getByText('南区 工作室'))
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    }
+    const result = await opening
+    if (result.status !== 'opened') throw new Error('Missing component')
+    expect(atAbort).toHaveBeenCalledOnce()
+    expect(atAbort.mock.results[0]?.value).toBe(runtime.sessions.binding(id))
+    expect(counts).toEqual([1])
+    await real.model.close(result.cardId)
+    expect(counts).toEqual([1, 0])
+  })
+
+  it('keeps the registered chat identity through a canvas write and rejects orphaned reservations', async () => {
+    const real = canvasHarness()
+    const register = vi.spyOn(real.model, 'registerType')
+    const { owner, count } = await bench(3000, real)
+    const type = register.mock.calls[0]![0]
+    const create = vi.fn(async () => sid('a'))
+    real.failures.push(new Error('first write'))
+    await expect(owner.create({ cause: 'new', create })).rejects.toThrow('first write')
+    expect(create).not.toHaveBeenCalled()
+    const prepare = vi.fn(() => { expect(count('a')).toBe(1) })
+    await expect(owner.create({ cause: 'new', create, prepare })).resolves.toBe('a')
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(count('a')).toBe(1)
+    const persisted = [...real.records.getSnapshot().components.values()].map(row => row.state)
+    expect(persisted).toEqual([state('a')])
+    const child = { target: { ...state('child').target, parent: toOaSessionId(sid('a')) } }
+    expect(componentContractProblems(type, {
+      states: [state('a'), child], persisted,
+      accepted: [{ scene: 'openatelier.core/conversation', target: child }],
+      declined: [{ scene: 'openatelier.core/conversation', target: { target: { type: 'not-installed' } } } as never],
+    })).toEqual([])
+    await expect(cancelLeavesNothing(type)).resolves.toBe(true)
+  })
 
   it.each(['new', 'recent'] as const)('holds a %s selection continuously when the placeholder ends before publication', async (path) => {
     const { canvas, runtime, count } = await recentBench()

@@ -1,0 +1,13 @@
+export const disabled = [
+  'ui-layout', 'ui-sidebar', 'ui-session-panel', 'ui-jobs', 'ui-sidebar-files',
+  'ui-sidebar-documentpreview', 'ui-sidebar-terminal', 'ui-sidebar-browser', 'ui-plugin-manager',
+  'ui-schedule', 'client-ui-plugin-recommendations', 'entry-customization',
+]
+export const additions = [
+  'hosts', 'shell', 'canvas', 'settings', 'component-chat', 'chat-content-embedded', 'dsh-open-bridge',
+].map(name => ({ id: 'oa-' + name, name: '@openatelier/' + name }))
+export const required = [
+  ...['client-modules', 'api-session-controller', 'client-ui-renderer', 'client-ui-session',
+    'client-ui-session-status', 'client-ui-chat'].map(name => '@deepseek-ai/dsh-' + name),
+  ...additions.map(row => row.name),
+]
