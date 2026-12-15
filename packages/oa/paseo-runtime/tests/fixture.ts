@@ -4,16 +4,47 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { existsSync, renameSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { vi, type TestContext } from 'vitest'
+import { vi, type Mock, type TestContext } from 'vitest'
 import type { DaemonInstance } from '@getpaseo/server/daemon-control'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { PaseoRuntime } from '../src/index.ts'
 import type { Connection, Deployment } from '../src/instance.ts'
 
+interface RuntimeFixture {
+  runtime: PaseoRuntime<Connection>
+  config: Deployment<Connection>
+  starts: Parameters<Deployment<Connection>['control']['startDaemonInstance']>[0][]
+  stops: number[]
+  state: {
+    lock: DaemonInstance | null
+    token: string | null
+    serverId: string
+    fail: number
+    release: boolean
+    connected: Promise<void>
+    existing: boolean
+  }
+  env: ReturnType<typeof isolation>['env']
+  listeners: Parameters<Connection['subscribeConnectionStatus']>[0][]
+  close: Mock<() => Promise<void>>
+  tokens: string[]
+  report: Mock
+  unsubscribe: Mock
+  configFile: string
+  record: string
+  lock: DaemonInstance
+  lockFile: string
+  socket: string
+  terminal: string
+  cleanups: number[]
+  leftovers: { socket: boolean; terminal: boolean; lock: boolean }
+  retire(path: string): void
+}
+
 /** @param context Owns a fresh synthetic desktop installation.
  * @returns Controllable public API doubles and event history.
  */
-export function fixture(context: TestContext) {
+export function fixture(context: TestContext): RuntimeFixture {
   const { env, root } = isolation(context)
   const channel = 'alpha'
   const version = '0.21.4'
