@@ -581,7 +581,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote async write(changes: readonly CanvasChange[]): Promise<CanvasRevision>',
-        description: 'Apply changes durably, in order. A card patch is applied to the stored card; each record is checked against its table\'s schema first, and a refused patch (a closed or missing card) refuses the whole write before anything lands.',
+        description: 'Apply changes durably, in order. Each (a new record, a card\'s changed fields, a new state, closing a tab or a card) is settled against what is stored when the write\'s turn comes, and each record is checked against its table\'s schema; a change that no longer fits refuses the whole write before anything lands.',
         parameters: [{ name: 'changes', description: 'the ordered changes of one step.' }],
         returns: 'the revision of the write\'s last commit.',
       },
@@ -7965,7 +7965,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CanvasChange',
-    declaration: 'export type CanvasChange = {\n    readonly type: \'canvas\';\n    readonly value: CanvasRecord;\n} | {\n    readonly type: \'card\';\n    readonly value: CardRecord;\n} | {\n    readonly type: \'card-patch\';\n    readonly id: CardId;\n    readonly fields: CardPatchFields;\n} | {\n    readonly type: \'component\';\n    readonly value: ComponentRecord;\n} | {\n    readonly type: \'delete\';\n    readonly table: CanvasTable;\n    readonly id: string;\n};',
+    declaration: 'export type CanvasChange = {\n    readonly type: \'card\';\n    readonly value: CardRecord;\n} | {\n    readonly type: \'card-patch\';\n    readonly id: CardId;\n    readonly fields: CardPatchFields;\n} | {\n    readonly type: \'component\';\n    readonly value: ComponentRecord;\n} | {\n    readonly type: \'component-state\';\n    readonly id: ComponentId;\n    readonly state: JsonValue;\n} | {\n    readonly type: \'close-tab\';\n    readonly id: ComponentId;\n    readonly keepsCard: boolean;\n} | {\n    readonly type: \'close-card\';\n    readonly id: CardId;\n};',
   },
   {
     name: 'CanvasFollowFrame',
@@ -13077,7 +13077,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'StoredChange',
-    declaration: 'export type StoredChange = Exclude<CanvasChange, {\n    readonly type: \'card-patch\';\n}>;',
+    declaration: 'export type StoredChange = {\n    readonly type: \'canvas\';\n    readonly value: CanvasRecord;\n} | {\n    readonly type: \'card\';\n    readonly value: CardRecord;\n} | {\n    readonly type: \'component\';\n    readonly value: ComponentRecord;\n} | {\n    readonly type: \'delete\';\n    readonly table: CanvasTable;\n    readonly id: string;\n};',
   },
   {
     name: 'StoredEvent',

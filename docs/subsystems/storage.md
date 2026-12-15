@@ -192,8 +192,9 @@ Serve the canvas records: one domain, repaired once at open, followed by every w
 @Remote({ mode: 'stream' }) async *follow(signal: AbortSignal): AsyncIterable<CanvasFollowFrame>
 
 /**
- * Apply changes durably, in order. A card patch is applied to the stored card; each record is checked against its
- * table's schema first, and a refused patch (a closed or missing card) refuses the whole write before anything lands.
+ * Apply changes durably, in order. Each (a new record, a card's changed fields, a new state, closing a tab or a
+ * card) is settled against what is stored when the write's turn comes, and each record is checked against its
+ * table's schema; a change that no longer fits refuses the whole write before anything lands.
  * @param changes - the ordered changes of one step.
  * @returns the revision of the write's last commit.
  */
