@@ -43,7 +43,8 @@ export async function smokeDesktopRuntime(
   const home = mkdtempSync(join(tmpdir(), 'dsh-desktop-smoke-'))
   const identity = desktopIdentity(environment.OA_DESKTOP_CHANNEL)
   const paths = desktopPaths(identity, home, join(home, 'data'))
-  initializeDesktopRoot(identity, paths, runtime.release.version)
+  const applicationVersion = environment.DSH_DESKTOP_BUILD_VERSION ?? identity.productVersion
+  initializeDesktopRoot(identity, paths, applicationVersion)
   const profile = join(paths.home, 'profiles', 'desktop')
   const documents = join(realpathSync(home), 'documents')
   mkdirSync(documents)
@@ -56,7 +57,7 @@ export async function smokeDesktopRuntime(
     npm_config_userconfig: join(home, 'npmrc'), npm_config_globalconfig: join(home, 'npmrc'),
     npm_config_store_dir: join(home, 'store'), npm_config_enable_global_virtual_store: 'false',
   }
-  configureDesktopEnvironment(hostEnvironment, identity, paths, runtime.release.version)
+  configureDesktopEnvironment(hostEnvironment, identity, paths, applicationVersion)
   hostEnvironment.OA_DOCUMENTS_DIRECTORY = documents
   const network = new SmokeChannel(home, hostEnvironment)
   const host = new DesktopHostProcess(node, root, profile, {
@@ -109,6 +110,7 @@ export function apply(ctx) {
     if (cordis === undefined) throw new Error('desktop runtime: missing shared Cordis package')
     writeFileSync(join(plugin, 'package.json'), JSON.stringify({
       name: pluginName, version: '1.0.0', type: 'module', exports: './index.js',
+      engines: { dsh: runtime.release.version },
       peerDependencies: { '@deepseek-ai/cordis': cordis.version }, dsh: { bundle: { patch: './bundle.yml' } },
     }))
     writeFileSync(join(plugin, 'index.js'), `
@@ -121,6 +123,7 @@ export function apply(ctx) {
     async handler(_request, response) {
       const workspace = await ctx.workspaceController.initializeDefault(AbortSignal.timeout(10000))
       response.end(JSON.stringify({ path: workspace?.workspace.path,
+        productVersion: ctx.launchEnvironment.getFrom('DSH_USER_AGENT_VERSION', ['process'])?.value,
         telemetry: ctx.launchEnvironment.getFrom('DSH_TELEMETRY_DISABLED', ['process'])?.value }))
     } }))
   ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/desktop-smoke-install',
@@ -213,7 +216,8 @@ export function apply(ctx) {
       throw new Error('desktop runtime: packaged frontend smoke failed')
     }
     const pluginResponse = await fetch(new URL('/desktop-smoke', ready.url), { headers: { cookie } })
-    const probe = await pluginResponse.json() as { path?: string; telemetry?: string }
+    const probe = await pluginResponse.json() as { path?: string; telemetry?: string; productVersion?: string }
+    if (probe.productVersion !== applicationVersion) throw new Error(`desktop runtime: expected Host product version ${applicationVersion}, got ${String(probe.productVersion)}`)
     if (probe.path !== join(documents, identity.documentsFolder, 'default-workspace') || probe.telemetry !== '1') {
       throw new Error(`desktop runtime: invalid workspace or telemetry snapshot ${JSON.stringify(probe)}`)
     }

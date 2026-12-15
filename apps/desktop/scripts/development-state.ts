@@ -5,15 +5,15 @@ import { configureDesktopEnvironment, desktopIdentity, desktopPaths, initializeD
 /**
  * Reserve a development root per checkout before invoking any subprocess.
  * @param appRoot - Absolute desktop checkout directory.
- * @param version - Desktop manifest version.
  * @param environment - Environment inherited by the launcher and its children.
  * @returns Development paths and the first inspector port.
  */
-export function prepareDevelopmentState(appRoot: string, version: string, environment = process.env) {
+export function prepareDevelopmentState(appRoot: string, environment = process.env) {
   const identity = desktopIdentity('dev', appRoot)
   const paths = desktopPaths(identity, appRoot)
-  initializeDesktopRoot(identity, paths, version)
-  configureDesktopEnvironment(environment, identity, paths, version)
+  initializeDesktopRoot(identity, paths, identity.productVersion)
+  configureDesktopEnvironment(environment, identity, paths, identity.productVersion)
+  environment.DSH_CLIENT_PRODUCT_VERSION = identity.productVersion
   return { ...paths, portBase: identity.portBase! }
 }
 

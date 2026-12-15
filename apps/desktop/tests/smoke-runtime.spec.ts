@@ -73,7 +73,7 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
       const path = request.url
       if (path === '/') response.end('<html>packaged fixture</html>')
       else if (path === '/desktop-smoke') response.end(JSON.stringify({
-        path: join(realpathSync(smokeHome!), 'documents', 'OpenAtelier Alpha', 'default-workspace'), telemetry: '1',
+        path: join(realpathSync(smokeHome!), 'documents', 'OpenAtelier Alpha', 'default-workspace'), telemetry: '1', productVersion: '4.5.6',
       }))
       else if (path === '/desktop-smoke-install') response.end('{}')
       else if (path === '/desktop-smoke-installed') response.end('installed plugin ready')
@@ -108,7 +108,7 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
     return { stdout: '', stderr: '' }
   })
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  await smokeDesktopRuntime(join(root, 'payload'), process.execPath, runtime, {}, resources)
+  await smokeDesktopRuntime(join(root, 'payload'), process.execPath, runtime, { DSH_DESKTOP_BUILD_VERSION: '4.5.6' }, resources)
   expect(requests.map(request => request.path)).toEqual([
     '/', '/desktop-smoke', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills',
     '/desktop-smoke-office/docx', '/desktop-smoke-office/xlsx', '/desktop-smoke-office/pptx',

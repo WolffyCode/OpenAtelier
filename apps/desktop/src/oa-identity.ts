@@ -16,8 +16,9 @@ function channel(): string {
 /** Application identity selected by the installed manifest or the development checkout. */
 export const identity = desktopIdentity(channel(), app.getAppPath())
 const paths = desktopPaths(identity, homedir(), process.env.OA_DATA_ROOT)
-initializeDesktopRoot(identity, paths, app.getVersion())
-configureDesktopEnvironment(process.env, identity, paths, app.getVersion())
+export const applicationVersion = app.isPackaged ? app.getVersion() : identity.productVersion
+initializeDesktopRoot(identity, paths, applicationVersion)
+configureDesktopEnvironment(process.env, identity, paths, applicationVersion)
 app.setName(identity.appName)
 app.setPath('userData', paths.userData)
 app.setAppLogsPath(paths.logs)

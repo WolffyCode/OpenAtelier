@@ -93,7 +93,7 @@ async function launchElectron({ home, userData, portBase }: ReturnType<typeof pr
 
 async function main(): Promise<void> {
   const version = packageVersion(join(APP_ROOT, 'package.json'), 'desktop package')
-  const state = prepareDevelopmentState(APP_ROOT, version)
+  const state = prepareDevelopmentState(APP_ROOT)
   const { values } = parseArgs({ options: { 'skip-build': { type: 'boolean', default: false } } })
   if (!values['skip-build']) {
     await runPackageScript('build:artifacts', REPOSITORY_ROOT)

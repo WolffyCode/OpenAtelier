@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
 import { resolveClientBuildEnvironment, writeClientBuildRecord } from '../../../scripts/client-build-environment.ts'
+import { desktopIdentity } from '@openatelier/identity'
 import { runGate } from '../../../scripts/run-gates.ts'
 import { COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from '../../../scripts/coverage-partitions.ts'
 import { removeFixtureSafely } from '../../../scripts/test-fixture-cleanup.ts'
@@ -38,6 +39,7 @@ function fixture(profile: 'local' | 'official' = 'local'): string {
   write(root, 'apps/web/dist/index.html', '<title>DSH Local Build</title>\n')
   writeClientBuildRecord(root, resolveClientBuildEnvironment({
     ...metadata, DSH_CLIENT_PRODUCT_NAME: 'OpenAtelier', DSH_CLIENT_TITLE: 'OpenAtelier Alpha',
+    DSH_CLIENT_PRODUCT_VERSION: desktopIdentity().productVersion,
   }, profile))
   return root
 }

@@ -133,6 +133,12 @@ export function repositoryClientBuildEnvironment(
   }
 }
 
+function officialClientBranding(environment: NodeJS.ProcessEnv) {
+  const version = environment.DSH_DESKTOP_BUILD_VERSION
+  if (version === undefined) return OFFICIAL_CLIENT_BUILD_ENVIRONMENT
+  return { ...OFFICIAL_CLIENT_BUILD_ENVIRONMENT, DSH_CLIENT_PRODUCT_VERSION: version }
+}
+
 /**
  * Resolve the exact public values required by an official build at one commit.
  * @param root - repository root whose HEAD must match the built source.
@@ -146,7 +152,7 @@ export function officialClientBuildEnvironment(
   return {
     DSH_CLIENT_COMMIT_HASH: repositoryCommitHash(root, environment),
     DSH_CLIENT_VERSION: repositoryVersion(root),
-    ...OFFICIAL_CLIENT_BUILD_ENVIRONMENT,
+    ...officialClientBranding(environment),
   }
 }
 
@@ -202,12 +208,14 @@ export function resolveClientBuildEnvironment(
       throw new Error(`${CLIENT_VERSION_VARIABLE} is required for the ${profile} client build profile`)
     }
     const metadata = { DSH_CLIENT_COMMIT_HASH: commitHash, DSH_CLIENT_VERSION: version }
-    if (profile === 'official') return { ...metadata, ...OFFICIAL_CLIENT_BUILD_ENVIRONMENT }
+    if (profile === 'official') return { ...metadata, ...officialClientBranding(environment) }
     return {
       ...metadata,
       DSH_CLIENT_BUILD_PROFILE: 'local',
       ...(environment.DSH_CLIENT_TITLE === undefined ? {} : { DSH_CLIENT_TITLE: environment.DSH_CLIENT_TITLE }),
       ...(environment.DSH_CLIENT_PRODUCT_NAME === undefined ? {} : { DSH_CLIENT_PRODUCT_NAME: environment.DSH_CLIENT_PRODUCT_NAME }),
+      ...(environment.DSH_CLIENT_PRODUCT_VERSION === undefined
+        ? {} : { DSH_CLIENT_PRODUCT_VERSION: environment.DSH_CLIENT_PRODUCT_VERSION }),
       ...(environment.DSH_CLIENT_GIT_DIRTY === 'true' ? { DSH_CLIENT_GIT_DIRTY: 'true' } : {}),
     }
   }

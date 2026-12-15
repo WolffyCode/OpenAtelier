@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
+import { desktopIdentity } from '@openatelier/identity'
+import { desktopBuildVersionPrefix } from '../scripts/desktop-build-version.mjs'
+import { localClientBranding } from '../scripts/local-client-branding.ts'
 
 const { verifyDesktopRuntime } = vi.hoisted(() => ({
   verifyDesktopRuntime: vi.fn<(root: string, expected: string) => Promise<void>>(async () => undefined),
@@ -31,28 +34,32 @@ async function requiredRuntimeVersion(): Promise<unknown> {
   verifyDesktopRuntime.mockClear()
   const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
   const config = createElectronBuilderConfig(ENVIRONMENT, 'win32', 'x64')
+  expect(config.extraMetadata).toMatchObject({ version: desktopIdentity().productVersion })
+  expect(localClientBranding(ENVIRONMENT).DSH_CLIENT_PRODUCT_VERSION).toBe(desktopIdentity().productVersion)
   await config.afterPack(CONTEXT as never)
   return verifyDesktopRuntime.mock.calls[0]?.[1]
 }
 
 describe('packaged runtime verification', () => {
-  it('requires the product version when the target tree supplies the runtime', async () => {
-    const productVersion = (JSON.parse(
+  it('ships the desktop product version but verifies the DSH runtime against its own manifest', async () => {
+    const dshVersion = (JSON.parse(
       await import('node:fs/promises').then(async fs => fs.readFile(new URL('../package.json', import.meta.url), 'utf8')),
     ) as { version: string }).version
-    expect(await requiredRuntimeVersion()).toBe(productVersion)
+    expect(await requiredRuntimeVersion()).toBe(dshVersion)
   })
 
   it('does not let a build version change what the bundled runtime must declare', async () => {
-    const productVersion = (JSON.parse(
+    const dshVersion = (JSON.parse(
       await import('node:fs/promises').then(async fs => fs.readFile(new URL('../package.json', import.meta.url), 'utf8')),
     ) as { version: string }).version
     const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
     verifyDesktopRuntime.mockClear()
-    const config = createElectronBuilderConfig(
-      { ...ENVIRONMENT, DSH_DESKTOP_BUILD_VERSION: `${productVersion}.20260921.1` }, 'win32', 'x64')
-    expect(config.extraMetadata).toMatchObject({ version: `${productVersion}.20260921.1` })
+    const version = `${desktopBuildVersionPrefix(desktopIdentity().productVersion)}20260921.1`
+    const env = { ...ENVIRONMENT, DSH_DESKTOP_BUILD_VERSION: version }
+    const config = createElectronBuilderConfig(env, 'win32', 'x64')
+    expect(config.extraMetadata).toMatchObject({ version })
+    expect(localClientBranding(env).DSH_CLIENT_PRODUCT_VERSION).toBe(version)
     await config.afterPack(CONTEXT as never)
-    expect(verifyDesktopRuntime.mock.calls[0]?.[1]).toBe(productVersion)
+    expect(verifyDesktopRuntime.mock.calls[0]?.[1]).toBe(dshVersion)
   })
 })

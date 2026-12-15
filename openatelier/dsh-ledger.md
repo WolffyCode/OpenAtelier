@@ -136,6 +136,13 @@
 | 0307-D3 | `docs/subsystems/llm-streaming.i18n.yaml` | 同步模型请求说明翻译记录 |
 | 0308-D8 | `apps/desktop/src/main.ts` | 允许部署方通过 DSH_DESKTOP_STARTUP_WELCOME 关闭启动欢迎窗，保留 Host 就绪和偏好初始化 |
 | 0308-D8 | `apps/desktop/tests/main-startup.spec.ts` | 验证无钥匙直达工作区、取消退出、主题语言和设置入口，保留默认欢迎流程对照 |
+| 0309-D9 | `scripts/client-build-environment.ts` | 允许客户端单独指定展示用的 DSH_CLIENT_PRODUCT_VERSION，保留内核版本 |
+| 0309-D9 | `scripts/build.ts` | 把桌面构建号传给客户端构建配置 |
+| 0309-D9 | `scripts/client-build-environment.client.spec.ts` | 验证本地和正式构建的版本来源与产物记录 |
+| 0309-D9 | `packages/client/ui-settings-general/src/client/CurrentVersionRow.tsx` | 设置优先显示产品版本，未指定时沿用客户端版本 |
+| 0309-D9 | `packages/client/ui-settings-general/tests/components.client.spec.tsx` | 验证设置的产品版本与内核版本可以不同 |
+| 0309-D9 | `packages/client/ui-sidebar/src/client/SidebarRoot.tsx` | 本地构建徽标使用产品版本并保留提交后缀 |
+| 0309-D9 | `packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx` | 验证徽标的版本选择和提交后缀 |
 
 ## 定制
 
@@ -260,6 +267,25 @@
 | 0308-C1 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 无凭据发送时按错误码显示行内提示，保留错误码 |
 | 0308-C1 | `packages/client/ui-chat/src/client/locale.ts` | 八种语言说明如何在设置中配置提供商或选择已有模型 |
 | 0308-C1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 验证缺凭据提示、错误码及无弹窗 |
+| 0309-C1 | `apps/desktop/scripts/package-target.ts` | 用身份包的产品版本生成构建号、产物名和完成记录，仍检查 DSH 清单一致性 |
+| 0309-C1 | `apps/desktop/scripts/desktop-build-version.mjs` | 说明产品版本和运行时版本的来源 |
+| 0309-C1 | `apps/desktop/scripts/electron-builder-config.mjs` | ASAR 和 macOS 应用使用产品构建号，运行时校验仍用 DSH 版本 |
+| 0309-C1 | `apps/desktop/electron-builder.config.d.mts` | 声明 ASAR 和 macOS 版本字段 |
+| 0309-C1 | `apps/desktop/scripts/local-client-branding.ts` | 从产品身份和构建号生成本地客户端展示版本 |
+| 0309-C1 | `apps/desktop/scripts/development-app.ts` | 开发包两处版本使用产品版本，升版后重建开发壳 |
+| 0309-C1 | `apps/desktop/scripts/development-state.ts` | 开发启动用产品版本写目录标记、请求头和客户端环境 |
+| 0309-C1 | `apps/desktop/scripts/dev.ts` | 桌面包清单版本只用于开发运行时 |
+| 0309-C1 | `apps/desktop/src/oa-identity.ts` | 统一选择成品和开发时的应用版本 |
+| 0309-C1 | `apps/desktop/src/main.ts` | 关于、崩溃报告和更新日志共用应用版本 |
+| 0309-C1 | `apps/desktop/scripts/smoke-runtime.ts` | 核 Host 请求头版本，冒烟插件要求精确的 DSH 运行时版本 |
+| 0309-C1 | `apps/desktop/tests/desktop-channel-version.spec.ts` | 验证不同渠道的产品构建号和 macOS 版本 |
+| 0309-C1 | `apps/desktop/tests/development-state.spec.ts` | 验证开发目录标记、客户端和请求头的产品号 |
+| 0309-C1 | `apps/desktop/tests/main-startup.spec.ts` | 主窗口测试注入应用版本 |
+| 0309-C1 | `apps/desktop/tests/oa-identity.spec.ts` | 验证成品和开发启动对应用版本的选择 |
+| 0309-C1 | `apps/desktop/tests/pack-local-packages.spec.ts` | 本地构建记录夹具包含产品版本 |
+| 0309-C1 | `apps/desktop/tests/packaged-runtime-verification.spec.ts` | 对照验证产品号、测试构建号和内核运行时版本 |
+| 0309-C1 | `apps/desktop/tests/smoke-runtime.spec.ts` | 验证冒烟对 Host 产品版本的检查 |
+| 0309-C1 | `apps/desktop/tests/welcome-startup.spec.ts` | 欢迎窗口测试注入应用版本 |
 
 ## 删除
 

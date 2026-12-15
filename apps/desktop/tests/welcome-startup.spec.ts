@@ -50,7 +50,7 @@ vi.mock('../src/crash-report.ts', async importOriginal => ({
   writeCrashReport: vi.fn(async () => undefined),
   pruneCrashReports: vi.fn(async () => {}),
 }))
-vi.mock('../src/oa-identity.ts', async () => ({ identity: (await import('@openatelier/identity')).desktopIdentity() }))
+vi.mock('../src/oa-identity.ts', async () => ({ identity: (await import('@openatelier/identity')).desktopIdentity(), applicationVersion: '1.0.0' }))
 vi.mock('electron', () => ({
   clipboard: { writeText: state.copy },
   app: {

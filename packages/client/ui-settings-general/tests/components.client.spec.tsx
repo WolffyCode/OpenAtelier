@@ -326,6 +326,13 @@ describe('current version', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
+  it('shows the deployed product version while retaining the client package version', () => {
+    vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3-rc.4')
+    vi.stubEnv('DSH_CLIENT_PRODUCT_VERSION', '4.5.6')
+    render(<CurrentVersionRow {...kit} t={(_key, params) => String(params?.version)} useChannel={inactiveUseChannel} />)
+    expect(screen.getByText('4.5.6')).toBeTruthy()
+  })
+
   it('omits the row when a partial build has no version metadata', () => {
     vi.stubEnv('DSH_CLIENT_VERSION', undefined)
     const view = render(<CurrentVersionRow {...kit} t={t} useChannel={inactiveUseChannel} />)

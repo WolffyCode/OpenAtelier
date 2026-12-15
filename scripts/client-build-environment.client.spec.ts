@@ -161,11 +161,18 @@ describe('client build environment', () => {
     })
   })
 
-  it('omits unset branding and verifies both local values against the build record', () => {
+  it('uses only the selected desktop build for an official product version', () => {
+    const metadata = { DSH_CLIENT_COMMIT_HASH: COMMIT_HASH.slice(0, 7), DSH_CLIENT_VERSION: '1.2.3', DSH_CLIENT_PRODUCT_VERSION: 'stale' }
+    expect(resolveClientBuildEnvironment(metadata, 'official')).not.toHaveProperty('DSH_CLIENT_PRODUCT_VERSION')
+    expect(resolveClientBuildEnvironment({ ...metadata, DSH_DESKTOP_BUILD_VERSION: '4.5.6' }, 'official'))
+      .toMatchObject({ DSH_CLIENT_VERSION: '1.2.3', DSH_CLIENT_PRODUCT_VERSION: '4.5.6' })
+  })
+
+  it('omits unset branding and verifies local values against the build record', () => {
     const metadata = { DSH_CLIENT_COMMIT_HASH: COMMIT_HASH.slice(0, 7), DSH_CLIENT_VERSION: '1.2.3' }
     const defaults = resolveClientBuildEnvironment(metadata, 'local')
     expect(defaults).toEqual({ ...metadata, DSH_CLIENT_BUILD_PROFILE: 'local' })
-    const branding = { DSH_CLIENT_TITLE: 'Example Alpha', DSH_CLIENT_PRODUCT_NAME: 'Example' }
+    const branding = { DSH_CLIENT_TITLE: 'Example Alpha', DSH_CLIENT_PRODUCT_NAME: 'Example', DSH_CLIENT_PRODUCT_VERSION: '4.5.6' }
     const expected = resolveClientBuildEnvironment({ ...metadata, ...branding }, 'local')
     const fixture = buildFixture(expected)
     expect(readClientBuildRecord(fixture, expected).environment).toEqual(expected)

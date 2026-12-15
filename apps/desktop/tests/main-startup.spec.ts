@@ -330,7 +330,7 @@ vi.mock('../src/policy-test-auth.ts', () => ({ DesktopPolicyTestAuth: class {
   readonly request: typeof fetch = (input, init) => fetch(input, init)
 } }))
 
-vi.mock('../src/oa-identity.ts', async () => ({ identity: (await import('@openatelier/identity')).desktopIdentity() }))
+vi.mock('../src/oa-identity.ts', async () => ({ identity: (await import('@openatelier/identity')).desktopIdentity(), applicationVersion: harness.app.getVersion() }))
 vi.mock('electron', () => ({
   app: harness.app,
   BrowserWindow: harness.FakeWindow,
