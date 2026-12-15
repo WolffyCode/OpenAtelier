@@ -1,0 +1,892 @@
+/**
+ * The canvas service (`ctx.canvas`, 0310 §2.1 and §6.2) without any rendering.
+ *
+ * Opening goes through one queue per canvas, and the queue only holds synchronous steps (review item 10):
+ * ① decide and hold a place (a `pending` card written for it, a placeholder tab in memory); ② compare identities and
+ * commit, or withdraw. Waiting for the user (a create view) and for `init` (creating a session) happens outside the
+ * queue, so other opens, new cards and closes keep running; when the result comes back a step ② is queued and
+ * compares identities again. A late result whose placeholder is gone is dropped.
+ *
+ * Of the nine steps of scheme §3.4, 1a has: 1 find the kind, 2 compare identities, 3 an explicit card, 6 the default
+ * placement, 7 the placement check (the infinite canvas lets everything through), 8 commit, 9 camera and focus.
+ * Step 4 (same-card opens) and step 5 (links) come with later phases.
+ * @module
+ */
+import { z } from 'zod'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+import type { HostId } from '@openatelier/hosts/client/contract'
+import type {
+  CanvasComponentType, CanvasService, CardOpenResult, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
+  CreateCardOptions, FocusRequest, NewComponent, OpenOptions, OpenResult, RevealOptions, SceneRequest,
+} from '../contract.ts'
+import { newComponentRecord } from '../records.ts'
+import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord } from '../types.ts'
+import { cameraRevealing } from '../layout/camera.ts'
+import { isClearSpot, placeBeside, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
+import { viewportOf, type AreaSize, type Camera, type Extent, type WorldRect } from '../layout/world.ts'
+import { derived, sameItems, ValueSource } from './observable.ts'
+import type { CanvasRecords, CanvasRecordsView } from './records.ts'
+import type { ErasedComponentType, TypeRegistry } from './registry.ts'
+
+/** Size of a card created without a component; it shows the new-component grid. */
+export const EMPTY_CARD_SIZE: Extent = { w: 420, h: 300 }
+/** The host part of an identity key for a component that has no host. */
+const CLIENT_HOST = 'client'
+
+/** Where the canvas is looking, owned by the view. */
+export interface Viewport {
+  readonly camera: ValueSource<Camera>
+  readonly area: HostObservable<AreaSize>
+}
+
+/** What the model needs from its plugin. */
+export interface CanvasModelOptions {
+  readonly records: CanvasRecords
+  readonly canvasId: CanvasId
+  readonly registry: TypeRegistry
+  readonly localHost: HostId
+  readonly viewport: Viewport
+  /** Whether an implementation registered a create view in `canvas.component.create`. */
+  readonly hasCreateView: (implementation: string) => boolean
+  /** Say on the canvas that this kind of content cannot be shown yet. */
+  readonly notifyUnsupported: () => void
+  readonly newId: () => string
+  readonly now: () => number
+}
+
+/** The focused component. */
+export interface FocusTarget {
+  readonly cardId: CardId
+  readonly componentId: ComponentId
+}
+
+/** A tab still waiting for its state: a create view or a running `init`. Memory only. */
+export interface Placeholder {
+  readonly id: ComponentId
+  readonly cardId: CardId
+  readonly type: ErasedComponentType
+  readonly hostId: HostId | undefined
+  readonly mode: 'init' | 'create'
+  /** The card was written for this placeholder and goes with it when it is withdrawn empty. */
+  readonly isNewCard: boolean
+  readonly near: ComponentId | undefined
+  readonly userInitiated: boolean
+  readonly controller: AbortController
+  /** Hands the create view's choice over; undefined is a cancel. */
+  readonly settle: (state: unknown) => void
+}
+
+/** One tab of a drawn card. */
+export type DrawnTab =
+  | { readonly kind: 'component'; readonly record: ComponentRecord }
+  | { readonly kind: 'placeholder'; readonly placeholder: Placeholder }
+
+/** A card the canvas draws: its record, its tabs in strip order, and the tab showing. */
+export interface DrawnCard {
+  readonly record: CardRecord
+  readonly tabs: readonly DrawnTab[]
+  readonly selected: ComponentId | undefined
+}
+
+/** What the open steps return: the result, and the write that makes it durable. */
+interface StepOutcome<T> {
+  readonly result: T
+  readonly written: Promise<void>
+}
+
+type StateOutcome = { readonly ok: true; readonly state: unknown } | { readonly ok: false; readonly error: unknown }
+
+/** Where a new card goes. */
+interface Placement {
+  readonly at?: { readonly x: number; readonly y: number } | undefined
+  readonly nearCard?: CardId | undefined
+}
+
+/** Where a new component goes, as asked: a new card placed somewhere, or an existing card. */
+type Destination = { readonly placement: Placement } | { readonly cardId: CardId }
+
+/** A destination checked against the records: a new card (with an id already minted, or not), or an open card. */
+type ResolvedDestination = { readonly placement: Placement; readonly newCardId?: CardId } | { readonly card: CardRecord }
+
+const NOTHING_WRITTEN: Promise<void> = Promise.resolve()
+
+function sameFocus(left: FocusTarget | undefined, right: FocusTarget | undefined): boolean {
+  return left?.cardId === right?.cardId && left?.componentId === right?.componentId
+}
+
+function rectOf(card: CardRecord): WorldRect {
+  return { x: card.x, y: card.y, w: card.w, h: card.h }
+}
+
+/** The canvas service and the state its view draws. */
+export class CanvasModel implements CanvasService {
+  private readonly placeholders = new Map<string, Placeholder>()
+  /** A placeholder tab the user is looking at, per card; committed tabs are selected in the card record. */
+  private readonly placeholderSelection = new Map<CardId, ComponentId>()
+  private readonly focusRequests = new Map<ComponentId, ValueSource<FocusRequest>>()
+  /** Targets whose close is queued but not done yet. */
+  private readonly closing = new Set<string>()
+  /** Bumps whenever memory-only state that the drawn cards read changes. */
+  private readonly local = new ValueSource(0)
+  private queue: Promise<unknown> = Promise.resolve()
+
+  readonly focused = new ValueSource<FocusTarget | undefined>(undefined, sameFocus)
+  readonly currentCanvas: HostObservable<CanvasId>
+  /** The cards to draw, lowest first. */
+  readonly drawn: HostObservable<readonly DrawnCard[]>
+  readonly cards: HostObservable<readonly CardSummary[]>
+  readonly components: HostObservable<readonly ComponentSummary[]>
+
+  /** @param options - records, registry, viewport and the plugin's helpers. */
+  constructor(private readonly options: CanvasModelOptions) {
+    const { records, registry, canvasId } = options
+    this.currentCanvas = { getSnapshot: () => canvasId, subscribe: () => () => {} }
+    const sources = [records, this.local, registry.revision]
+    this.drawn = derived(sources, () => this.computeDrawn(), sameItemsBy(sameDrawnCard))
+    this.cards = derived([records], () => this.computeCards(), sameItemsBy(sameCardSummary))
+    this.components = derived(sources, () => this.computeComponents(), sameItemsBy(sameComponentSummary))
+  }
+
+  registerType<K extends ComponentKind>(type: CanvasComponentType<K>): () => void {
+    return this.options.registry.register(type)
+  }
+
+  open(request: SceneRequest, options: OpenOptions): Promise<OpenResult> {
+    return this.settle(this.enqueue(() => this.openStep(request, options)))
+  }
+
+  canOpen(request: SceneRequest): HostObservable<boolean> {
+    return derived([this.options.registry.revision], () => this.acceptorOf(request).ok)
+  }
+
+  createCard(options: CreateCardOptions): Promise<CardOpenResult> {
+    const first = eraseFirst(options.first)
+    const placement: Placement = { at: options.at, nearCard: options.near }
+    if (first === undefined) {
+      return this.settle(this.enqueue(() => this.emptyCardStep(placement, options.userInitiated)))
+    }
+    return this.addNew({ placement }, first, options.userInitiated)
+  }
+
+  addComponent(cardId: CardId, component: NewComponent, options: { readonly userInitiated: boolean }): Promise<OpenResult> {
+    return this.addNew({ cardId }, eraseNew(component), options.userInitiated)
+  }
+
+  reveal(target: CardId | ComponentId, options: RevealOptions): Promise<CardOpenResult> {
+    return this.settle(this.enqueue(() => this.revealStep(target, options)))
+  }
+
+  close(target: CardId | ComponentId): Promise<boolean> {
+    this.closing.add(target)
+    return this.settle(this.enqueue(() => {
+      this.closing.delete(target)
+      return this.closeStep(target)
+    }))
+  }
+
+  /**
+   * Whether a close of this component or its card is queued and not done yet.
+   * @param focus - the focused component.
+   * @returns true while it is closing.
+   */
+  isClosing(focus: FocusTarget): boolean {
+    return this.closing.has(focus.componentId) || this.closing.has(focus.cardId)
+  }
+
+  /**
+   * A committed component.
+   * @param componentId - the component.
+   * @returns its record, or undefined when there is none.
+   */
+  component(componentId: ComponentId): ComponentRecord | undefined {
+    return this.view.components.get(componentId)
+  }
+
+  /**
+   * The keyboard focus requests of a component; created on first use.
+   * @param componentId - the component.
+   * @returns its request counter.
+   */
+  focusRequestOf(componentId: ComponentId): ValueSource<FocusRequest> {
+    const existing = this.focusRequests.get(componentId)
+    if (existing !== undefined) return existing
+    const sameRequest = (left: FocusRequest, right: FocusRequest): boolean => left.seq === right.seq && left.taken === right.taken
+    const created = new ValueSource<FocusRequest>({ seq: 0, taken: 0 }, sameRequest)
+    this.focusRequests.set(componentId, created)
+    return created
+  }
+
+  /**
+   * Make a component the focused one (a click on a card's header or tab, a pointer or focus inside its body, or the
+   * body's own claim). Only an explicit user gesture on the header or a tab asks its body to take the keyboard.
+   * @param target - the component, or undefined for the empty canvas.
+   * @param requestKeyboard - whether this is a header or tab click.
+   */
+  focus(target: FocusTarget | undefined, requestKeyboard: boolean): void {
+    this.focused.set(target)
+    if (target === undefined) return
+    this.raise(target.cardId)
+    if (requestKeyboard) this.requestKeyboard(target.componentId)
+  }
+
+  /**
+   * Record that a body put the keyboard focus into itself.
+   * @param componentId - the component.
+   * @param seq - the request it answered.
+   */
+  focusTaken(componentId: ComponentId, seq: number): void {
+    const source = this.focusRequestOf(componentId)
+    const current = source.getSnapshot()
+    if (seq <= current.taken) return
+    source.set({ seq: current.seq, taken: Math.min(seq, current.seq) })
+  }
+
+  /**
+   * Show a tab of a card: a committed one is written as the card's `selected`, a placeholder is shown from memory.
+   * @param cardId - the card.
+   * @param tabId - the tab.
+   * @returns the write.
+   */
+  selectTab(cardId: CardId, tabId: ComponentId): Promise<void> {
+    if (this.placeholders.get(tabId)?.cardId === cardId) {
+      this.placeholderSelection.set(cardId, tabId)
+      this.bumpLocal()
+      return NOTHING_WRITTEN
+    }
+    const card = this.cardRecord(cardId)
+    const isTab = this.componentsOf(cardId).some(component => component.id === tabId)
+    if (card === undefined || !isTab) return NOTHING_WRITTEN
+    this.dropPlaceholderSelection(cardId)
+    if (card.selected === tabId) return NOTHING_WRITTEN
+    return this.write([{ type: 'card', value: { ...card, selected: tabId } }])
+  }
+
+  /**
+   * Move or resize a card.
+   * @param cardId - the card.
+   * @param rect - its new world rectangle.
+   * @returns the write.
+   */
+  moveCard(cardId: CardId, rect: WorldRect): Promise<void> {
+    const card = this.cardRecord(cardId)
+    if (card === undefined) return NOTHING_WRITTEN
+    return this.write([{ type: 'card', value: { ...card, ...rect } }])
+  }
+
+  /**
+   * Replace a component's state after its kind's schema accepts it.
+   * @param componentId - the component.
+   * @param state - the new state.
+   * @returns the write.
+   * @throws when the state does not fit the kind.
+   */
+  setState(componentId: ComponentId, state: unknown): Promise<void> {
+    const component = this.options.records.getSnapshot().components.get(componentId)
+    if (component === undefined) return NOTHING_WRITTEN
+    const parsed = this.options.registry.effective(component.kind)?.parse(state)
+    if (parsed?.ok !== true) throw new Error(`canvas: state does not fit kind "${component.kind}"`)
+    return this.write([{ type: 'component', value: { ...component, state: jsonOf(parsed.state) } }])
+  }
+
+  /**
+   * The placeholder of a create view.
+   * @param id - the placeholder id.
+   * @returns the placeholder, or undefined once it is gone.
+   */
+  placeholder(id: ComponentId): Placeholder | undefined {
+    return this.placeholders.get(id)
+  }
+
+  /**
+   * The context a create view gets.
+   * @param placeholder - its placeholder.
+   * @returns the create context.
+   */
+  createContextOf(placeholder: Placeholder): ComponentCreateContext {
+    return {
+      canvasId: this.options.canvasId,
+      cardId: placeholder.cardId,
+      host: placeholder.hostId,
+      near: placeholder.near,
+      signal: placeholder.controller.signal,
+    }
+  }
+
+  // ---- queue -------------------------------------------------------------------------------------------------------
+
+  private enqueue<T>(step: () => StepOutcome<T>): Promise<StepOutcome<T>> {
+    const result = this.queue.then(step)
+    this.queue = result.catch(() => undefined)
+    return result
+  }
+
+  private async settle<T>(pending: Promise<StepOutcome<T>>): Promise<T> {
+    const { result, written } = await pending
+    await written
+    return result
+  }
+
+  // ---- open --------------------------------------------------------------------------------------------------------
+
+  private acceptorOf(request: SceneRequest): { readonly ok: true; readonly type: ErasedComponentType; readonly state: unknown }
+    | { readonly ok: false; readonly reason: 'no-acceptor' | 'unsupported' } {
+    const host = request.host ?? this.options.localHost
+    let hasAcceptor = false
+    for (const type of this.options.registry.inForce()) {
+      const accepted = type.accept(request.scene, request.target, host)
+      if (accepted === undefined) {
+        hasAcceptor ||= type.acceptsScene(request.scene)
+        continue
+      }
+      return { ok: true, type, state: accepted }
+    }
+    return { ok: false, reason: hasAcceptor ? 'unsupported' : 'no-acceptor' }
+  }
+
+  private openStep(request: SceneRequest, options: OpenOptions): StepOutcome<OpenResult> {
+    const acceptor = this.acceptorOf(request)
+    if (!acceptor.ok) {
+      this.options.notifyUnsupported()
+      return { result: { status: 'rejected', reason: acceptor.reason }, written: NOTHING_WRITTEN }
+    }
+    const parsed = acceptor.type.parse(acceptor.state)
+    if (!parsed.ok) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
+    const hostId = this.hostFor(acceptor.type, request.host)
+    const explicit = options.card === undefined ? undefined : this.openCard(options.card)
+    const fromCard = options.from === undefined ? undefined : this.cardOfComponent(options.from)
+    const target: ResolvedDestination = explicit === undefined ? { placement: { nearCard: fromCard?.id } } : { card: explicit }
+    return this.placeState(acceptor.type, parsed.state, hostId, target, options.userInitiated)
+  }
+
+  private addNew(target: Destination, erased: ErasedNewComponent, userInitiated: boolean): Promise<OpenResult> {
+    if (erased.mode === 'state') {
+      return this.settle(this.enqueue(() => this.stateStep(erased.kind, erased.state, erased.host, target, userInitiated)))
+    }
+    const outcome = Promise.withResolvers<StateOutcome>()
+    const held = this.enqueue(() => this.holdStep(erased, target, userInitiated, outcome))
+    return this.settle(held.then(async ({ result, written }) => {
+      if (result.status !== 'held') return { result: result.result, written }
+      const placeholder = result.placeholder
+      if (erased.mode === 'init') {
+        erased.init(placeholder.controller.signal).then(
+          (state) => { outcome.resolve({ ok: true, state }) },
+          (error: unknown) => { outcome.resolve({ ok: false, error }) },
+        )
+      }
+      await written
+      const settled = await outcome.promise
+      return this.enqueue(() => this.commitStep(placeholder, settled))
+    }))
+  }
+
+  private stateStep(
+    kind: string, state: unknown, host: HostId | undefined,
+    target: Destination, userInitiated: boolean,
+  ): StepOutcome<OpenResult> {
+    const type = this.options.registry.effective(kind)
+    if (type === undefined) return { result: { status: 'rejected', reason: 'unsupported' }, written: NOTHING_WRITTEN }
+    const parsed = type.parse(state)
+    if (!parsed.ok) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
+    const cardTarget = this.resolveCardTarget(target)
+    if (cardTarget === undefined) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
+    return this.placeState(type, parsed.state, this.hostFor(type, host), cardTarget, userInitiated)
+  }
+
+  /** Step ① of an `init` or create-view component: decide, and hold the place with a placeholder. */
+  private holdStep(
+    component: ErasedNewComponent & { readonly mode: 'init' | 'create' },
+    target: Destination,
+    userInitiated: boolean,
+    outcome: PromiseWithResolvers<StateOutcome>,
+  ): StepOutcome<{ readonly status: 'held'; readonly placeholder: Placeholder } | { readonly status: 'done'; readonly result: OpenResult }> {
+    const done = (result: OpenResult): StepOutcome<{ readonly status: 'done'; readonly result: OpenResult }> =>
+      ({ result: { status: 'done', result }, written: NOTHING_WRITTEN })
+    const type = this.options.registry.effective(component.kind)
+    if (type === undefined) return done({ status: 'rejected', reason: 'unsupported' })
+    const hostId = this.hostFor(type, component.host)
+    if (component.mode === 'create' && !this.options.hasCreateView(type.implementation)) {
+      if (!type.hasInitial) return done({ status: 'rejected', reason: 'unsupported' })
+      return this.initialStep(type, hostId, target, userInitiated)
+    }
+    const cardTarget = this.resolveCardTarget(target)
+    if (cardTarget === undefined) return done({ status: 'rejected', reason: 'invalid-target' })
+    const changes: CanvasChange[] = []
+    const isNewCard = 'placement' in cardTarget
+    const card = isNewCard ? this.newCardRecord(type.defaultSize, cardTarget.placement, 'pending') : cardTarget.card
+    if (isNewCard) changes.push({ type: 'card', value: card })
+    const focusedHere = this.focused.getSnapshot()
+    const placeholder: Placeholder = {
+      id: this.newComponentId(),
+      cardId: card.id,
+      type,
+      hostId,
+      mode: component.mode,
+      isNewCard,
+      near: focusedHere?.componentId,
+      userInitiated,
+      controller: new AbortController(),
+      settle: (state) => { outcome.resolve({ ok: true, state }) },
+    }
+    // A withdrawn create view will never answer; a running init is waited for, so its caller hears back only after it
+    // finished and can release what it made.
+    if (component.mode === 'create') {
+      placeholder.controller.signal.addEventListener('abort', () => { outcome.resolve({ ok: true, state: undefined }) }, { once: true })
+    }
+    this.placeholders.set(placeholder.id, placeholder)
+    this.placeholderSelection.set(card.id, placeholder.id)
+    this.bumpLocal()
+    const written = this.write(changes)
+    if (userInitiated) {
+      this.focused.set({ cardId: card.id, componentId: placeholder.id })
+      this.bringIntoView(card)
+    }
+    return { result: { status: 'held', placeholder }, written }
+  }
+
+  /** A create-view component whose kind has no create view: its `create.initial` is the state. */
+  private initialStep(
+    type: ErasedComponentType, hostId: HostId | undefined,
+    target: Destination, userInitiated: boolean,
+  ): StepOutcome<{ readonly status: 'done'; readonly result: OpenResult }> {
+    const cardTarget = this.resolveCardTarget(target)
+    const done = (outcome: StepOutcome<OpenResult>): StepOutcome<{ readonly status: 'done'; readonly result: OpenResult }> =>
+      ({ result: { status: 'done', result: outcome.result }, written: outcome.written })
+    if (cardTarget === undefined) return done({ result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN })
+    const cardId = 'card' in cardTarget ? cardTarget.card.id : this.newComponentCardId()
+    const signal = new AbortController().signal
+    const near = this.focused.getSnapshot()?.componentId
+    const state = type.initial({ canvasId: this.options.canvasId, cardId, host: hostId, near, signal })
+    const parsed = type.parse(state)
+    if (!parsed.ok) return done({ result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN })
+    const placed = 'card' in cardTarget ? cardTarget : { placement: cardTarget.placement, newCardId: cardId }
+    return done(this.placeState(type, parsed.state, hostId, placed, userInitiated))
+  }
+
+  /** Step ② of a held placeholder: commit its state, reveal the same content already there, or withdraw. */
+  private commitStep(placeholder: Placeholder, outcome: StateOutcome): StepOutcome<OpenResult> {
+    // A late result, success or failure, of a placeholder the user already closed changes nothing.
+    const isGone = this.placeholders.get(placeholder.id) !== placeholder
+    if (isGone) return { result: { status: 'cancelled' }, written: NOTHING_WRITTEN }
+    if (!outcome.ok) {
+      const written = this.withdraw(placeholder)
+      return { result: { status: 'cancelled' }, written: written.then(() => { throw outcome.error }) }
+    }
+    if (outcome.state === undefined) return { result: { status: 'cancelled' }, written: this.withdraw(placeholder) }
+    const parsed = placeholder.type.parse(outcome.state)
+    if (!parsed.ok) return { result: { status: 'rejected', reason: 'invalid-target' }, written: this.withdraw(placeholder) }
+    const existing = this.findSame(placeholder.type, placeholder.hostId, parsed.state)
+    if (existing !== undefined) {
+      const withdrawn = this.withdraw(placeholder)
+      const revealed = this.revealComponent(existing, placeholder.userInitiated, placeholder.userInitiated)
+      return { result: revealed.result, written: Promise.all([withdrawn, revealed.written]).then(() => undefined) }
+    }
+    this.dropPlaceholder(placeholder)
+    const card = this.cardRecord(placeholder.cardId)
+    if (card === undefined) return { result: { status: 'cancelled' }, written: NOTHING_WRITTEN }
+    return this.commitInto(card, placeholder.type, placeholder.hostId, parsed.state, placeholder.userInitiated, placeholder.id)
+  }
+
+  /** Steps 2–9 for a checked state: reveal the same content, or commit it into a card. */
+  private placeState(
+    type: ErasedComponentType, state: unknown, hostId: HostId | undefined,
+    target: ResolvedDestination, userInitiated: boolean,
+  ): StepOutcome<OpenResult> {
+    const existing = this.findSame(type, hostId, state)
+    if (existing !== undefined) return this.revealComponent(existing, userInitiated, userInitiated)
+    if ('card' in target) return this.commitInto(target.card, type, hostId, state, userInitiated)
+    const card = this.newCardRecord(type.defaultSize, target.placement, 'pending', target.newCardId)
+    return this.commitInto(card, type, hostId, state, userInitiated, undefined, true)
+  }
+
+  /** Step 8 and 9: write the component, open and select it in its card, then bring it to the user if they asked. */
+  private commitInto(
+    card: CardRecord, type: ErasedComponentType, hostId: HostId | undefined, state: unknown, userInitiated: boolean,
+    replacing?: ComponentId, isNewCard = false,
+  ): StepOutcome<OpenResult> {
+    const siblings = this.componentsOf(card.id)
+    const order = Math.max(-1, ...siblings.map(sibling => sibling.order)) + 1
+    const component = newComponentRecord({
+      id: this.newComponentId(), cardId: card.id, order, kind: type.kind, state: jsonOf(state),
+      ...hostId === undefined ? {} : { hostId },
+    })
+    const isEmptyCard = siblings.length === 0 && !this.hasPlaceholders(card.id)
+    const sized = isEmptyCard && !isNewCard && card.status === 'open' ? { ...card, ...type.defaultSize } : card
+    const opened: CardRecord = { ...sized, status: 'open', selected: component.id }
+    const changes: CanvasChange[] = isNewCard ? [{ type: 'card', value: card }] : []
+    changes.push({ type: 'component', value: component }, { type: 'card', value: opened })
+    this.dropPlaceholderSelection(card.id)
+    const written = this.write(changes)
+    const wasFocused = replacing !== undefined && this.focused.getSnapshot()?.componentId === replacing
+    if (userInitiated || wasFocused) this.focused.set({ cardId: card.id, componentId: component.id })
+    if (userInitiated) {
+      this.requestKeyboard(component.id)
+      this.bringIntoView(opened)
+    }
+    return { result: { status: 'opened', cardId: card.id, componentId: component.id }, written }
+  }
+
+  // ---- empty cards, reveal, close ----------------------------------------------------------------------------------
+
+  private emptyCardStep(placement: Placement, userInitiated: boolean): StepOutcome<CardOpenResult> {
+    const card = this.newCardRecord(EMPTY_CARD_SIZE, placement, 'open')
+    const written = this.write([{ type: 'card', value: card }])
+    if (userInitiated) {
+      this.focused.set(undefined)
+      this.bringIntoView(card)
+    }
+    return { result: { status: 'empty-card', cardId: card.id }, written }
+  }
+
+  private revealStep(target: CardId | ComponentId, options: RevealOptions): StepOutcome<CardOpenResult> {
+    const component = this.options.records.getSnapshot().components.get(target)
+    if (component !== undefined) return this.revealComponent(component, options.userInitiated, options.focus)
+    const card = this.cardRecord(target)
+    if (card === undefined || card.status === 'pending') {
+      return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
+    }
+    const selected = this.selectedOf(card)
+    const shown = selected === undefined ? undefined : this.options.records.getSnapshot().components.get(selected)
+    if (shown !== undefined) return this.revealComponent(shown, options.userInitiated, options.focus)
+    const reopened = this.reopened(card)
+    const written = reopened === card ? NOTHING_WRITTEN : this.write([{ type: 'card', value: reopened }])
+    if (options.userInitiated) this.bringIntoView(reopened)
+    return { result: { status: 'empty-card', cardId: card.id }, written }
+  }
+
+  /** Reveal a committed component: reopen its card when closed, select it, and bring it to the user if asked. */
+  private revealComponent(component: ComponentRecord, userInitiated: boolean, focus: boolean): StepOutcome<OpenResult> {
+    const card = this.cardRecord(component.cardId)
+    if (card === undefined) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
+    const reopened = this.reopened(card)
+    const selected: CardRecord = { ...reopened, selected: component.id }
+    const isUnchanged = reopened === card && card.selected === component.id
+    this.dropPlaceholderSelection(card.id)
+    const written = isUnchanged ? NOTHING_WRITTEN : this.write([{ type: 'card', value: selected }])
+    if (userInitiated) {
+      this.focused.set({ cardId: card.id, componentId: component.id })
+      this.bringIntoView(selected)
+    }
+    if (focus) this.requestKeyboard(component.id)
+    return { result: { status: 'revealed', cardId: card.id, componentId: component.id }, written }
+  }
+
+  private closeStep(target: CardId | ComponentId): StepOutcome<boolean> {
+    const placeholder = this.placeholders.get(target)
+    if (placeholder !== undefined) return { result: true, written: this.withdraw(placeholder) }
+    const component = this.options.records.getSnapshot().components.get(target)
+    if (component !== undefined) return this.closeComponent(component)
+    const card = this.cardRecord(target)
+    if (card?.status !== 'open') return { result: false, written: NOTHING_WRITTEN }
+    return { result: true, written: this.closeCard(card) }
+  }
+
+  private closeComponent(component: ComponentRecord): StepOutcome<boolean> {
+    const card = this.cardRecord(component.cardId)
+    const remaining = this.componentsOf(component.cardId).filter(sibling => sibling.id !== component.id)
+    const changes: CanvasChange[] = [{ type: 'delete', table: 'components', id: component.id }]
+    const isLastTab = remaining.length === 0 && !this.hasPlaceholders(component.cardId)
+    const next = nextSelection(this.componentsOf(component.cardId), component.id)
+    if (card !== undefined && isLastTab) changes.push({ type: 'card', value: this.closedCard(card) })
+    else if (card !== undefined && card.selected === component.id && next !== undefined) {
+      changes.push({ type: 'card', value: { ...card, selected: next } })
+    }
+    const focus = this.focused.getSnapshot()
+    if (focus?.componentId === component.id) {
+      this.focused.set(next === undefined || isLastTab ? undefined : { cardId: component.cardId, componentId: next })
+    }
+    this.focusRequests.delete(component.id)
+    return { result: true, written: this.write(changes) }
+  }
+
+  private closeCard(card: CardRecord): Promise<void> {
+    for (const placeholder of [...this.placeholders.values()]) {
+      if (placeholder.cardId === card.id) this.dropPlaceholder(placeholder)
+    }
+    if (this.focused.getSnapshot()?.cardId === card.id) this.focused.set(undefined)
+    return this.write([{ type: 'card', value: this.closedCard(card) }])
+  }
+
+  private closedCard(card: CardRecord): CardRecord {
+    return { ...card, status: 'closed', closedAt: this.options.now() }
+  }
+
+  /** Withdraw a placeholder: its card goes too when it was written for it and holds nothing else. */
+  private withdraw(placeholder: Placeholder): Promise<void> {
+    this.dropPlaceholder(placeholder)
+    const isEmptyNewCard = placeholder.isNewCard
+      && this.componentsOf(placeholder.cardId).length === 0
+      && !this.hasPlaceholders(placeholder.cardId)
+    if (this.focused.getSnapshot()?.componentId === placeholder.id) this.focused.set(undefined)
+    if (!isEmptyNewCard) return NOTHING_WRITTEN
+    return this.write([{ type: 'delete', table: 'cards', id: placeholder.cardId }])
+  }
+
+  private dropPlaceholder(placeholder: Placeholder): void {
+    this.placeholders.delete(placeholder.id)
+    if (this.placeholderSelection.get(placeholder.cardId) === placeholder.id) this.placeholderSelection.delete(placeholder.cardId)
+    placeholder.controller.abort()
+    this.bumpLocal()
+  }
+
+  private dropPlaceholderSelection(cardId: CardId): void {
+    if (this.placeholderSelection.delete(cardId)) this.bumpLocal()
+  }
+
+  // ---- reading records ---------------------------------------------------------------------------------------------
+
+  private get view(): CanvasRecordsView {
+    return this.options.records.getSnapshot()
+  }
+
+  private cardRecord(cardId: string): CardRecord | undefined {
+    const card = this.view.cards.get(cardId)
+    return card?.canvasId === this.options.canvasId ? card : undefined
+  }
+
+  private openCard(cardId: CardId): CardRecord | undefined {
+    const card = this.cardRecord(cardId)
+    return card?.status === 'open' ? card : undefined
+  }
+
+  private cardOfComponent(componentId: ComponentId): CardRecord | undefined {
+    const component = this.view.components.get(componentId)
+    return component === undefined ? undefined : this.openCard(component.cardId)
+  }
+
+  private componentsOf(cardId: CardId): ComponentRecord[] {
+    return [...this.view.components.values()]
+      .filter(component => component.cardId === cardId)
+      .toSorted((left, right) => left.order - right.order)
+  }
+
+  private canvasCards(): CardRecord[] {
+    return [...this.view.cards.values()].filter(card => card.canvasId === this.options.canvasId)
+  }
+
+  private hasPlaceholders(cardId: CardId): boolean {
+    return [...this.placeholders.values()].some(placeholder => placeholder.cardId === cardId)
+  }
+
+  /** The committed tab a card shows: its `selected` when that is one of its components, else the first. */
+  private selectedOf(card: CardRecord): ComponentId | undefined {
+    const components = this.componentsOf(card.id)
+    return components.find(component => component.id === card.selected)?.id ?? components[0]?.id
+  }
+
+  /** The same content on this canvas: same host, kind and identity, in an open or closed card. */
+  private findSame(type: ErasedComponentType, hostId: HostId | undefined, state: unknown): ComponentRecord | undefined {
+    const identity = type.identityOf(state)
+    if (identity === undefined) return undefined
+    const hostKey = hostId ?? CLIENT_HOST
+    const cardIds = new Set(this.canvasCards().filter(card => card.status !== 'pending').map(card => card.id))
+    return [...this.view.components.values()].find(component => cardIds.has(component.cardId)
+      && component.kind === type.kind
+      && (component.hostId ?? CLIENT_HOST) === hostKey
+      && type.identityOf(component.state) === identity)
+  }
+
+  private hostFor(type: ErasedComponentType, requested: HostId | undefined): HostId | undefined {
+    return type.host === 'client' ? undefined : requested ?? this.options.localHost
+  }
+
+  private resolveCardTarget(target: Destination): ResolvedDestination | undefined {
+    if ('placement' in target) return target
+    const card = this.openCard(target.cardId)
+    return card === undefined ? undefined : { card }
+  }
+
+  // ---- writing records ---------------------------------------------------------------------------------------------
+
+  private write(changes: readonly CanvasChange[]): Promise<void> {
+    if (changes.length === 0) return NOTHING_WRITTEN
+    return this.options.records.write(changes)
+  }
+
+  private newComponentId(): ComponentId {
+    return brandString<ComponentId>(this.options.newId())
+  }
+
+  private newComponentCardId(): CardId {
+    return brandString<CardId>(this.options.newId())
+  }
+
+  /** A card record placed by step 6: at a point, beside a card, or in a free spot in view. */
+  private newCardRecord(size: Extent, placement: Placement, status: CardRecord['status'], id?: CardId): CardRecord {
+    const others = this.canvasCards().filter(card => card.status !== 'closed').map(rectOf)
+    const near = placement.nearCard === undefined ? undefined : this.openCard(placement.nearCard)
+    const rect = this.placeRect(size, placement, near, others)
+    return {
+      id: id ?? this.newComponentCardId(),
+      canvasId: this.options.canvasId,
+      ...rect,
+      z: this.topZ() + 1,
+      status,
+    }
+  }
+
+  private placeRect(size: Extent, placement: Placement, near: CardRecord | undefined, others: readonly WorldRect[]): WorldRect {
+    if (placement.at !== undefined) return placeNear(size, placement.at, others)
+    if (near !== undefined) return placeBeside(size, rectOf(near), others)
+    const { camera, area } = this.options.viewport
+    return placeInView(size, viewportOf(camera.getSnapshot(), area.getSnapshot()), others)
+  }
+
+  /** A closed card opened again: back at its spot, or further right when that is taken. */
+  private reopened(card: CardRecord): CardRecord {
+    if (card.status !== 'closed') return card
+    const others = this.canvasCards().filter(other => other.id !== card.id && other.status === 'open').map(rectOf)
+    const spot = isClearSpot(rectOf(card), others) ? rectOf(card) : slideRightToClear(rectOf(card), others)
+    const { closedAt: _closedAt, ...rest } = card
+    return { ...rest, ...spot, status: 'open', z: this.topZ() + 1 }
+  }
+
+  private topZ(): number {
+    return Math.max(0, ...this.canvasCards().map(card => card.z))
+  }
+
+  /**
+   * Put a card above the others.
+   * @param cardId - the card.
+   */
+  raise(cardId: CardId): void {
+    const card = this.cardRecord(cardId)
+    if (card === undefined) return
+    const isOnTop = this.canvasCards().every(other => other.id === cardId || other.z < card.z)
+    if (isOnTop) return
+    void this.write([{ type: 'card', value: { ...card, z: this.topZ() + 1 } }]).catch(reportWriteFailure)
+  }
+
+  private requestKeyboard(componentId: ComponentId): void {
+    const source = this.focusRequestOf(componentId)
+    const current = source.getSnapshot()
+    source.set({ seq: current.seq + 1, taken: current.taken })
+  }
+
+  private bringIntoView(card: CardRecord): void {
+    const { camera, area } = this.options.viewport
+    camera.set(cameraRevealing(camera.getSnapshot(), rectOf(card), area.getSnapshot()))
+  }
+
+  private bumpLocal(): void {
+    this.local.set(this.local.getSnapshot() + 1)
+  }
+
+  // ---- published views ---------------------------------------------------------------------------------------------
+
+  private computeDrawn(): DrawnCard[] {
+    const placeholders = [...this.placeholders.values()]
+    const drawn: DrawnCard[] = []
+    for (const card of this.canvasCards().toSorted((left, right) => left.z - right.z)) {
+      const own = placeholders.filter(placeholder => placeholder.cardId === card.id)
+      const isShown = card.status === 'open' || (card.status === 'pending' && own.length > 0)
+      if (!isShown) continue
+      const tabs: DrawnTab[] = [
+        ...this.componentsOf(card.id).map(record => ({ kind: 'component' as const, record })),
+        ...own.map(placeholder => ({ kind: 'placeholder' as const, placeholder })),
+      ]
+      const local = this.placeholderSelection.get(card.id)
+      const selected = local !== undefined && own.some(placeholder => placeholder.id === local) ? local : this.selectedOf(card)
+      drawn.push({ record: card, tabs, selected: selected ?? own[0]?.id })
+    }
+    return drawn
+  }
+
+  private computeCards(): CardSummary[] {
+    return this.canvasCards()
+      .filter(card => card.status !== 'pending')
+      .map(card => ({
+        id: card.id,
+        canvasId: card.canvasId,
+        status: card.status === 'closed' ? 'closed' : 'open',
+        rect: rectOf(card),
+        componentIds: this.componentsOf(card.id).map(component => component.id),
+        selected: this.selectedOf(card),
+        placed: true,
+      }))
+  }
+
+  private computeComponents(): ComponentSummary[] {
+    const summaries: ComponentSummary[] = []
+    for (const card of this.canvasCards()) {
+      if (card.status === 'pending') continue
+      for (const component of this.componentsOf(card.id)) {
+        const type = this.options.registry.effective(component.kind)
+        summaries.push({
+          id: component.id,
+          cardId: card.id,
+          kind: component.kind,
+          hostId: component.hostId,
+          state: component.state,
+          title: type?.label() ?? component.kind,
+          status: card.status === 'closed' ? 'closed' : 'open',
+        })
+      }
+    }
+    return summaries
+  }
+}
+
+/** A new component after type erasure, as the model reads it (0310 §2.1). */
+type ErasedNewComponent = { readonly kind: string; readonly host?: HostId | undefined } & (
+  | { readonly mode: 'state'; readonly state: unknown }
+  | { readonly mode: 'init'; readonly init: (signal: AbortSignal) => Promise<unknown> }
+  | { readonly mode: 'create' }
+)
+
+function eraseNew(component: NewComponent): ErasedNewComponent {
+  return component
+}
+
+/**
+ * The first component of a new card as the model reads it. Without merged kinds `NewComponent` is `never`, so the
+ * model's own program types `first` as always absent; the erased type keeps both cases.
+ */
+function eraseFirst(first: CreateCardOptions['first']): ErasedNewComponent | undefined {
+  return first
+}
+
+const jsonSchema = z.json()
+
+/** A checked state as stored JSON; a kind whose schema lets non-JSON values through fails here, not on the Host. */
+function jsonOf(state: unknown): JsonValue {
+  return jsonSchema.parse(state)
+}
+
+/** The tab shown after closing one: the next in the strip, else the one before. */
+function nextSelection(components: readonly ComponentRecord[], closing: ComponentId): ComponentId | undefined {
+  const index = components.findIndex(component => component.id === closing)
+  return (components[index + 1] ?? components[index - 1])?.id
+}
+
+function sameItemsBy<T>(equals: (left: T, right: T) => boolean): (left: readonly T[], right: readonly T[]) => boolean {
+  return (left, right) => left.length === right.length && left.every((item, index) => {
+    const other = right[index]
+    return other !== undefined && equals(item, other)
+  })
+}
+
+function sameTab(left: DrawnTab, right: DrawnTab): boolean {
+  if (left.kind === 'component') return right.kind === 'component' && left.record === right.record
+  return right.kind === 'placeholder' && left.placeholder === right.placeholder
+}
+
+function sameDrawnCard(left: DrawnCard, right: DrawnCard): boolean {
+  return left.record === right.record && left.selected === right.selected && sameItemsBy(sameTab)(left.tabs, right.tabs)
+}
+
+function sameCardSummary(left: CardSummary, right: CardSummary): boolean {
+  return left.id === right.id && left.status === right.status && left.selected === right.selected
+    && left.rect.x === right.rect.x && left.rect.y === right.rect.y && left.rect.w === right.rect.w && left.rect.h === right.rect.h
+    && sameItems(left.componentIds, right.componentIds)
+}
+
+function sameComponentSummary(left: ComponentSummary, right: ComponentSummary): boolean {
+  return left.id === right.id && left.cardId === right.cardId && left.state === right.state
+    && left.title === right.title && left.status === right.status
+}
+
+function reportWriteFailure(error: unknown): void {
+  console.error('canvas: a card write failed', error)
+}
