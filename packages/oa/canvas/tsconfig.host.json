@@ -1,4 +1,29 @@
-{ "extends": "../../../tsconfig.base.json",
-  "compilerOptions": { "rootDir": "src", "outDir": "lib/types", "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo" },
-  "files": ["src/types.ts", "src/index.ts"],
-  "references": [{ "path": "../../util/brand" }, { "path": "../hosts/tsconfig.host.json" }, { "path": "../agent-contracts" }] }
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "files": [
+    "src/types.ts",
+    "src/records.ts",
+    "src/index.ts",
+    "src/host/domain.ts",
+    "src/host/follower.ts",
+    "src/host/repair.ts",
+    "src/layout/world.ts",
+    "src/layout/camera.ts",
+    "src/layout/placement.ts"
+  ],
+  "references": [
+    { "path": "../../util/brand" },
+    { "path": "../../util/deque" },
+    { "path": "../../util/values" },
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../storage/storage-domain" },
+    { "path": "../../typert/protocol" },
+    { "path": "../hosts/tsconfig.host.json" },
+    { "path": "../agent-contracts" }
+  ]
+}

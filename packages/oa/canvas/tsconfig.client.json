@@ -1,5 +1,24 @@
-{ "extends": "../../../tsconfig.base.client.json",
-  "compilerOptions": { "rootDir": "src", "outDir": "lib/types", "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo" },
-  "include": ["src"], "exclude": ["src/index.ts"],
-  "references": [{ "path": "../../../vendor/cordis" }, { "path": "../../util/brand" }, { "path": "../../client/ui-slots" },
-    { "path": "../agent-contracts" }, { "path": "../../client/ui-context-menu" }, { "path": "../hosts/tsconfig.client.json" }] }
+{
+  "extends": "../../../tsconfig.base.client.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo"
+  },
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/index.ts",
+    "src/host"
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/values" },
+    { "path": "../../client/ui-slots" },
+    { "path": "../agent-contracts" },
+    { "path": "../../client/ui-context-menu" },
+    { "path": "../hosts/tsconfig.client.json" }
+  ]
+}

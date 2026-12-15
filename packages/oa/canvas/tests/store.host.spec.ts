@@ -1,0 +1,207 @@
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import Storage from '@deepseek-ai/dsh-storage'
+import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
+import * as StorageJson from '@deepseek-ai/dsh-storage-json'
+import CanvasStore from '../src/index.ts'
+import { newComponentRecord } from '../src/records.ts'
+import type { CanvasChange, CanvasFollowFrame, CanvasId, CardId, CardRecord, ComponentId } from '../src/types.ts'
+
+const contexts: Context[] = []
+
+afterEach(async () => {
+  await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
+})
+
+/** A Host with the real JSON backend under `root`, so writes are encoded to disk and read back on restart. */
+async function startHost(root: string): Promise<{ ctx: Context; store: CanvasStore }> {
+  const ctx = new Context()
+  contexts.push(ctx)
+  await ctx.plugin(Storage)
+  await ctx.plugin(StorageJson, { root })
+  await ctx.plugin(StorageDomain, { backend: 'json' })
+  const dispose = (): void => {}
+  ctx.provide('typert', {
+    lookups: { configure: () => dispose },
+    contexts: { configureHost: () => dispose },
+    resources: { register: vi.fn(() => dispose) },
+  } as never)
+  await ctx.plugin(CanvasStore)
+  const store = await new Promise<CanvasStore>((resolve) => { ctx.inject(['canvasStore'], (scope) => { resolve(scope.canvasStore) }) })
+  return { ctx, store }
+}
+
+async function restart(ctx: Context, root: string): Promise<CanvasStore> {
+  contexts.splice(contexts.indexOf(ctx), 1)
+  await ctx.fiber.dispose()
+  return (await startHost(root)).store
+}
+
+async function baselineOf(store: CanvasStore) {
+  const controller = new AbortController()
+  for await (const frame of store.follow(controller.signal)) {
+    controller.abort()
+    if (frame.type === 'baseline') return frame.value
+  }
+  throw new Error('no baseline')
+}
+
+const cardId = brandString<CardId>('card-1')
+const componentId = brandString<ComponentId>('component-1')
+
+function cardOf(canvasId: CanvasId, fields: Partial<CardRecord> = {}): CardRecord {
+  return { id: cardId, canvasId, x: 10, y: 20, w: 300, h: 200, z: 1, status: 'open', ...fields }
+}
+
+describe('canvas store', () => {
+  it('creates one first canvas however many windows ask at once', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { store } = await startHost(root)
+    const [first, second] = await Promise.all([store.ensureCanvas('Canvas 1', 'blue'), store.ensureCanvas('Other', 'red')])
+    expect(second).toBe(first)
+    const baseline = await baselineOf(store)
+    expect(baseline.canvases).toEqual([{ id: first, name: 'Canvas 1', color: 'blue', order: 0, status: 'open' }])
+  })
+
+  it('writes in order, follows each change and reads it back after a restart', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { ctx, store } = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const controller = new AbortController()
+    const frames: CanvasFollowFrame[] = []
+    const reading = (async () => {
+      for await (const frame of store.follow(controller.signal)) {
+        frames.push(frame)
+        if (frames.length === 4) controller.abort()
+      }
+    })()
+    const component = newComponentRecord({ id: componentId, cardId, order: 0, kind: 'test.note', state: { text: 'a' } })
+    const changes: CanvasChange[] = [
+      { type: 'card', value: cardOf(canvasId, { status: 'pending' }) },
+      { type: 'component', value: component },
+      { type: 'card', value: cardOf(canvasId, { selected: componentId }) },
+    ]
+    await store.write(changes)
+    await reading
+    expect(frames[0]?.type).toBe('baseline')
+    expect(frames.slice(1)).toEqual(changes)
+    expect(component.release).toBe('none')
+    const reopened = await restart(ctx, root)
+    const baseline = await baselineOf(reopened)
+    expect(baseline.cards).toEqual([cardOf(canvasId, { selected: componentId })])
+    expect(baseline.components).toEqual([component])
+  })
+
+  it('deletes records and rejects a record that breaks its schema without writing it', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { store } = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    await store.write([{ type: 'card', value: cardOf(canvasId) }])
+    await expect(store.write([{ type: 'card', value: cardOf(canvasId, { w: -1 }) }])).rejects.toThrow()
+    expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId)])
+    await store.write([{ type: 'delete', table: 'cards', id: cardId }])
+    expect((await baselineOf(store)).cards).toEqual([])
+  })
+
+  it('repairs what an interrupted write order left when it opens', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { ctx, store } = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const component = newComponentRecord({ id: componentId, cardId, order: 0, kind: 'test.note', state: null })
+    // Stopped after the component: the card is still pending.
+    await store.write([{ type: 'card', value: cardOf(canvasId, { status: 'pending' }) }, { type: 'component', value: component }])
+    // Stopped after the card only.
+    const lonely = brandString<CardId>('card-2')
+    await store.write([{ type: 'card', value: cardOf(canvasId, { id: lonely, x: 900, status: 'pending' }) }])
+    const reopened = await restart(ctx, root)
+    const baseline = await baselineOf(reopened)
+    expect(baseline.cards).toEqual([cardOf(canvasId, { selected: componentId })])
+    expect(baseline.components).toEqual([component])
+  })
+
+  it('sets aside one bad component without losing its card or siblings', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { ctx, store } = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const good = newComponentRecord({ id: componentId, cardId, order: 0, kind: 'test.note', state: 1 })
+    const badId = brandString<ComponentId>('component-bad')
+    await store.write([
+      { type: 'card', value: cardOf(canvasId, { selected: badId }) },
+      { type: 'component', value: good },
+      { type: 'component', value: newComponentRecord({ id: badId, cardId, order: 1, kind: 'test.note', state: 2 }) },
+    ])
+    await ctx.fiber.dispose()
+    contexts.splice(contexts.indexOf(ctx), 1)
+    const file = findRecordFile(root, badId)
+    const stored = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+    writeFileSync(file, JSON.stringify(dropRelease(stored)))
+    const { store: reopened } = await startHost(root)
+    const baseline = await baselineOf(reopened)
+    expect(baseline.components).toEqual([good])
+    expect(baseline.cards).toEqual([cardOf(canvasId, { selected: componentId })])
+  })
+
+  it('picks the lowest-order open canvas and writes canvases', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { store } = await startHost(root)
+    const later = { id: brandString<CanvasId>('later'), name: 'b', color: 'red', order: 2, status: 'open' as const }
+    const first = { id: brandString<CanvasId>('first'), name: 'a', color: 'red', order: 1, status: 'open' as const }
+    const leaving = { id: brandString<CanvasId>('leaving'), name: 'c', color: 'red', order: 0, status: 'deleting' as const, deletingSince: 1 }
+    await store.write([{ type: 'canvas', value: later }, { type: 'canvas', value: first }, { type: 'canvas', value: leaving }])
+    expect(await store.ensureCanvas('x', 'blue')).toBe('first')
+  })
+
+  it('ignores other domains and ends every follow when the store stops', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { ctx, store } = await startHost(root)
+    const frames: string[] = []
+    const reading = (async () => {
+      for await (const frame of store.follow(new AbortController().signal)) frames.push(frame.type)
+    })()
+    await vi.waitFor(() => { expect(frames).toEqual(['baseline']) })
+    ctx.emit('domain/changed', { domain: 'other', table: 'cards', key: 'k', operation: 'deleted' })
+    contexts.splice(contexts.indexOf(ctx), 1)
+    await ctx.fiber.dispose()
+    await reading
+    expect(frames).toEqual(['baseline'])
+  })
+
+  it('refuses calls before the domain is open', async () => {
+    const ctx = new Context()
+    contexts.push(ctx)
+    ctx.provide('typert', { lookups: { configure: () => () => {} }, contexts: { configureHost: () => () => {} }, resources: { register: () => () => {} } } as never)
+    const store = new CanvasStore(ctx)
+    await expect(store.write([])).rejects.toThrow('canvas: the store is not open')
+  })
+})
+
+/** Whether a stored document holds the component record with this id, at whatever level the backend wraps it. */
+function holdsComponent(value: unknown, id: string): boolean {
+  if (value === null || typeof value !== 'object') return false
+  if ('id' in value && value.id === id && 'kind' in value) return true
+  return Object.values(value).some(inner => holdsComponent(inner, id))
+}
+
+function findRecordFile(root: string, id: string): string {
+  const file = readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.json'))
+    .map(entry => join(entry.parentPath, entry.name))
+    .find(path => holdsComponent(JSON.parse(readFileSync(path, 'utf8')), id))
+  if (file === undefined) throw new Error(`no stored file for ${id}`)
+  return file
+}
+
+/** The stored document wraps the record; take `release` off whichever level holds it. */
+function dropRelease(document: Record<string, unknown>): Record<string, unknown> {
+  if ('release' in document) {
+    const { release: _release, ...rest } = document
+    return rest
+  }
+  return Object.fromEntries(Object.entries(document).map(([key, value]) => [
+    key, value !== null && typeof value === 'object' && !Array.isArray(value) ? dropRelease(value as Record<string, unknown>) : value,
+  ]))
+}
