@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { chromium, type Page } from 'playwright'
+import { chromium, type Locator, type Page } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { isolatedEnvironment, startCanvasWeb, startKeyedModel } from '../../shell/tests/composition/isolation.ts'
 import { additions, disabled, required } from '../../shell/tests/composition/roster.ts'
@@ -136,6 +136,17 @@ async function newChat(page: Page) {
   await page.locator(focus).waitFor()
 }
 
+// The stage orders DOM nodes by UUID. Preserve the identity of A before creating B.
+async function addSecondCard(page: Page) {
+  const id = await page.locator(cards).getAttribute('data-oa-card')
+  if (!id) throw new Error('No source card')
+  const first = page.locator('[data-oa-card="' + id + '"]')
+  const second = page.locator('[data-oa-card]:not([data-oa-card="' + id + '"])')
+  await page.keyboard.press('Meta+Alt+KeyN')
+  await second.locator(focus).waitFor()
+  return { first, second }
+}
+
 async function say(page: Page, text: string) {
   await page.locator(focus).waitFor()
   await page.keyboard.insertText(text)
@@ -148,10 +159,8 @@ it('boots the complete graph, sends on the focused card and restores it after re
   await newChat(page)
   await say(page, '你好')
   await page.locator('p').filter({ hasText: reply }).waitFor()
-  await page.keyboard.press('Meta+Alt+KeyN')
-  const second = page.locator(cards).filter({ hasText: 'Default workspace' })
-  const first = page.locator(cards).filter({ has: page.locator('p').filter({ hasText: reply }) })
-  await second.locator(focus).waitFor()
+  const { first, second } = await addSecondCard(page)
+  await second.getByText('Default workspace', { exact: true }).waitFor()
   await page.keyboard.insertText('草稿二')
   await expect.poll(() => second.locator(editor).textContent()).toContain('草稿二')
   await first.locator('[data-oa-card-head]').click({ position: { x: 40, y: 18 } })
@@ -279,22 +288,23 @@ it('keeps an empty card through restart and accepts new chats beside it', async 
   expect(await page.locator(cards).count()).toBe(2)
 })
 
-it('drops an attachment only on its receiving card and keeps it through a tab switch', async () => {
-  const { page } = await openCanvas()
-  await newChat(page)
-  await page.keyboard.press('Meta+Alt+KeyN')
-  const first = page.locator(cards).first()
-  const second = page.locator(cards).nth(1)
-  await second.locator(focus).waitFor()
+async function dropNote(page: Page, target: Locator) {
   const transfer = await page.evaluateHandle(() => {
     const files = new DataTransfer()
     files.items.add(new File(['one'], '中文 附件.txt', { type: 'text/plain' }))
     return files
   })
   for (const event of ['dragenter', 'dragover', 'drop']) {
-    await first.locator(editor).dispatchEvent(event, { dataTransfer: transfer })
+    await target.locator(editor).dispatchEvent(event, { dataTransfer: transfer })
   }
   await transfer.dispose()
+}
+
+it('drops an attachment only on its receiving card and keeps it through a tab switch', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  await dropNote(page, first)
   const rail = '[aria-label="Pending attachments"]'
   await first.locator(rail).waitFor()
   expect(await second.locator(rail).count()).toBe(0)
@@ -333,8 +343,7 @@ it('records only the initiating component when a different card has focus', asyn
   const { page } = await openCanvas()
   await newChat(page)
   const [[componentId, session]] = await page.evaluate<[[string, string]]>('window.__OA_PROBE__.sessions()')
-  await page.keyboard.press('Meta+Alt+KeyN')
-  await page.locator(cards).nth(1).locator(focus).waitFor()
+  await addSecondCard(page)
   const events: Promise<unknown>[] = []
   page.on('console', (line) => {
     if (line.type() === 'debug' && line.text().startsWith('Canvas open')) events.push(line.args()[1]!.jsonValue())
@@ -353,8 +362,7 @@ it('keeps focus and selection separate and closes just one page per key press', 
   await say(page, 'selection')
   const paragraph = page.locator('p').filter({ hasText: reply })
   await paragraph.waitFor()
-  await page.keyboard.press('Meta+Alt+KeyN')
-  await page.locator(cards).nth(1).locator(focus).waitFor()
+  await addSecondCard(page)
   await paragraph.hover({ position: { x: 5, y: 10 } })
   const box = await paragraph.evaluate((node) => {
     const range = document.createRange()
@@ -409,6 +417,9 @@ it('keeps the original card and draft when selecting a workspace with a non-ASCI
   await newChat(page)
   const original = await page.locator(cards).getAttribute('data-oa-card')
   await page.keyboard.insertText('工作区草稿')
+  await dropNote(page, page.locator(cards))
+  const attachment = page.getByText('中文 附件.txt', { exact: true })
+  await attachment.waitFor()
   await page.getByText('Default workspace', { exact: true }).click()
   await page.getByText(/Open folder|Add workspace|Open workspace|Choose folder/i).first().click()
   await page.getByRole('button', { name: 'Edit path' }).click()
@@ -417,6 +428,7 @@ it('keeps the original card and draft when selecting a workspace with a non-ASCI
   await page.getByRole('button', { name: 'Open', exact: true }).click()
   await page.getByText('中文 目录', { exact: true }).first().waitFor()
   expect(await page.locator(cards).getAttribute('data-oa-card')).toBe(original)
+  await attachment.waitFor()
   expect(await page.locator(editor).textContent()).toContain('工作区草稿')
 })
 
@@ -452,20 +464,23 @@ it('queues on a busy conversation', async () => {
 })
 
 it('interrupts only the focused run on double Escape', async () => {
-  const { page } = await openCanvas('script')
+  const { page, sandbox } = await openCanvas('script')
+  const record = join(sandbox.home, 'stopped-runs')
   await newChat(page)
-  const panes = page.locator(cards)
-  for (const index of [0, 1]) {
-    if (index) await page.keyboard.press('Meta+Alt+KeyN')
-    await panes.nth(index).locator(focus).waitFor()
-    await say(page, 'scenario-hold ' + String(index))
-    await panes.nth(index).locator('p').filter({ hasText: 'waiting on the card' }).waitFor()
-  }
-  await panes.first().locator(editor).click()
+  await say(page, 'scenario-hold 0')
+  const waiting = page.locator('p').filter({ hasText: 'waiting on the card' })
+  await waiting.waitFor()
+  const { first, second } = await addSecondCard(page)
+  await say(page, 'scenario-hold 1')
+  await second.locator(waiting).waitFor()
+  await first.locator(editor).click()
+  await first.locator(focus).waitFor()
+  await first.and(page.locator('[data-focused]')).waitFor()
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
-  await panes.first().getByText(/Interrupted|Stopped/).first().waitFor()
-  await panes.nth(1).getByRole('button', { name: /Stop/ }).first().waitFor()
+  await expect.poll(() => existsSync(record) ? readFileSync(record, 'utf8') : '').toBe('0')
+  await first.getByText('Stopped', { exact: true }).first().waitFor()
+  await second.getByRole('button', { name: 'Stop generating', exact: true }).first().waitFor()
 })
 
 it('restores moved and resized cards and the pointer-anchored camera after restart', async () => {
@@ -529,4 +544,28 @@ it('opens two blank sessions in succession and does not reuse a closed blank', a
   await page.keyboard.press('Meta+Alt+KeyN')
   await expect.poll(async () => new Set((await sessions()).map(([, id]) => id)).size).toBe(3)
   expect(await page.locator(cards).count()).toBe(2)
+})
+
+it('opens a file link from the actual assistant message without a sidebar', async () => {
+  const { page } = await openCanvas('script')
+  await newChat(page)
+  await say(page, 'scenario-link')
+  await page.getByRole('button', { name: 'Read the note' }).click()
+  await page.getByText('This version cannot display this content on the canvas yet.').waitFor()
+  expect(await page.locator(cards).count()).toBe(1)
+})
+
+it('forks the focused conversation from the web shortcut while another picker waits', async () => {
+  const { page } = await openCanvas()
+  await page.mouse.click(1400, 200, { button: 'right' })
+  await page.getByText('New card', { exact: true }).click()
+  await page.getByText('Chat', { exact: true }).click()
+  await page.getByRole('button', { name: 'Recent sessions' }).waitFor()
+  await page.keyboard.press('Meta+Alt+KeyN')
+  await say(page, 'fork me')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  await page.locator(editor).click()
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await expect.poll(() => page.locator(editor).count()).toBe(2)
+  await page.getByRole('button', { name: 'Recent sessions' }).waitFor()
 })

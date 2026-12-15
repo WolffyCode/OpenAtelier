@@ -1,4 +1,5 @@
 /** Test-only model. The trigger is a message sent through the real composer. */
+import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -34,10 +35,18 @@ class CanvasModelScript extends LlmAdapter {
       return
     }
     const hold = text.includes('scenario-hold')
-    const answer = hold ? 'waiting on the card' : 'script completed'
+    let answer = 'script completed'
+    if (hold) answer = 'waiting on the card'
+    if (text.includes('scenario-link')) answer = '[Read the note](./canvas-note.txt)'
     yield { type: 'block-start', index: 0, blockType: 'text' }
     yield { type: 'text-delta', index: 0, text: answer }
-    if (hold) await delay(30000, undefined, { signal })
+    if (hold) {
+      const run = /scenario-hold ([01])/u.exec(text)?.[1]
+      if (run) signal.addEventListener('abort', () => {
+        appendFileSync(join(process.env.HOME, 'stopped-runs'), run)
+      }, { once: true })
+      await delay(30000, undefined, { signal })
+    }
     yield { type: 'block-end', index: 0, block: { type: 'text', text: answer } }
     yield { type: 'finish', reason: { kind: 'stop' } }
   }
