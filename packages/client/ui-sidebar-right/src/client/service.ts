@@ -39,6 +39,7 @@ import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from
 import type { FloatRect, LayoutState, PaneId, TabId, TabRecord } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import { activeDockPaneId, canSplit, findContentTab, findPaneContentTab, dockPaneIds, findTabPane, getPane } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ShortcutCommand, ShortcutContext } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SidebarRightNavigationParams, SidebarRightResourceParams, SidebarRightTabParamsFor, SidebarRightTabParamsMap } from './contract/params.ts'
 import { contentPrefix, pageAddress } from './contract/seed.ts'
@@ -220,8 +221,23 @@ export interface SidebarRightFlash {
 /** Synchronous close/replacement hook; resource owners retain any background cleanup. */
 export type SidebarRightCloseHandler = (sessionId: SessionId, tab: TabRecord) => void
 
+/** A page owner resolves commands without acting until the registry runs the captured action. */
+export interface PageCommandHandler {
+  /** Capture the target now and recheck its focus and lifetime in run.
+   * @param command - Requested page operation.
+   * @param context - Current input and modal owner.
+   * @returns A deferred action, a consumed command, or a pass to the sidebar.
+   */
+  resolve(command: 'close' | 'refresh', context: ShortcutContext): ReturnType<ShortcutCommand['resolve']>
+}
+
 /** The outward right-Sidebar face (`ctx.sidebarRight`). */
 export interface ISidebarRight {
+  /** Register the exclusive page command owner.
+   * @param handler - Active owner. A second registration throws.
+   * @returns Release only this registration.
+   */
+  registerPageCommandHandler(handler: PageCommandHandler): () => void
   /**
    * The Session on screen, or `undefined` while none is (a global panel fills
    * the main column, or no Session is selected). It changes before React
@@ -325,6 +341,26 @@ export interface ISidebarRight {
 
 /** Cross-plugin right-Sidebar face (ctx.sidebarRight). */
 export class SidebarRightController implements ISidebarRight {
+  private pageOwner?: { handler: PageCommandHandler }
+
+  registerPageCommandHandler(handler: PageCommandHandler): () => void {
+    if (this.pageOwner) throw new Error('sidebarRight: page command handler already registered')
+    const owner = { handler }
+    this.pageOwner = owner
+    return () => {
+      if (this.pageOwner === owner) delete this.pageOwner
+    }
+  }
+
+  /** Resolve against the current owner before checking the sidebar's own targets.
+   * @param command - Requested operation.
+   * @param context - Captured shortcut context.
+   * @returns The owner's decision or a pass when no owner is mounted.
+   */
+  resolvePageCommand(command: 'close' | 'refresh', context: ShortcutContext): ReturnType<ShortcutCommand['resolve']> {
+    return this.pageOwner?.handler.resolve(command, context) ?? { status: 'pass' }
+  }
+
   /** Open tab metadata across saved and adopted Sessions, independent of visible seats. */
   readonly openTabs: SidebarTabInventory['source']
   /** The on-screen Session; see {@link ISidebarRight.mounted}. */

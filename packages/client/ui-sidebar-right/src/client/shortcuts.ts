@@ -12,10 +12,12 @@ import type {} from './locales.ts'
  * @param sidebar - current Session and page owner.
  * @param t - current localized command and unavailable labels.
  * @param closeWindow - private native close operation using the current configuration revision.
+ * @param hostPageCommands - Live policy. Only an explicit false permits native close.
  * @returns release callback for the commands.
  */
 export function registerSidebarShortcuts(shortcuts: Pick<Shortcuts, 'register' | 'runtime'>, sidebar: SidebarRightController,
-  t: TranslateNS<'sidebarRight'>, closeWindow: () => void): () => void {
+  t: TranslateNS<'sidebarRight'>, closeWindow: () => void,
+  hostPageCommands: { get(): boolean | undefined }): () => void {
   const reason = (kind: 'split' | 'fullscreen', target: SidebarRightTarget): string | null => {
     if (kind === 'split') {
       const block = sidebar.splitBlock(target)
@@ -70,11 +72,14 @@ export function registerSidebarShortcuts(shortcuts: Pick<Shortcuts, 'register' |
       defaults: { 'desktop:macos': desktop, 'desktop:windows': desktop, 'desktop:linux': desktop,
         'web:windows': web, ...(kind === 'close' ? { 'web:macos': web } : {}) },
       regions: ['page', 'editable', 'terminal'], modals: kind === 'close' ? ['settings', 'shortcuts', 'platform', 'other'] : [],
-      resolve: ({ target: element, source, modal }) => {
+      resolve: (context) => {
+        const { target: element, source, modal } = context
         // The Platform page layer registers no close action, so Close page acts as on a page and Desktop closes the window.
         if (kind === 'close' && modal !== null && modal !== 'platform') {
           return { status: 'handled', run: () => { closeTopModal(document) } }
         }
+        const decision = sidebar.resolvePageCommand(kind, context)
+        if (decision.status !== 'pass') return decision
         const target = sidebar.focusedTarget(element)
         if (target === undefined && (source === 'iframe' || element?.closest('[data-sidebar-right-session]'))) {
           return { status: 'blocked', reason: t('command.stale') }
@@ -89,8 +94,11 @@ export function registerSidebarShortcuts(shortcuts: Pick<Shortcuts, 'register' |
         if (target !== undefined && sidebar.canCloseTarget(target)) {
           return { status: 'handled', run: () => { sidebar.closeTarget(target) } }
         }
-        if (shortcuts.runtime !== 'desktop') return { status: 'blocked', reason: t('command.noFocus') }
+        if (shortcuts.runtime !== 'desktop' || hostPageCommands.get() !== false) {
+          return { status: 'blocked', reason: t('command.noFocus') }
+        }
         return { status: 'handled', run: () => {
+          if (hostPageCommands.get() !== false) return
           if (target === undefined || sidebar.isTargetCurrent(target)) closeWindow()
         } }
       },

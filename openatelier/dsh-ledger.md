@@ -236,6 +236,19 @@
 | 0310-D5 | `packages/client/web/src/boot-client.ts` | 浏览器必需条目配置和启动审计 |
 | 0310-D5 | `packages/client/web/tests/boot-client.client.spec.ts` | 验证部署清单、缺项和激活失败 |
 | 0310-D5 | `packages/test-support/client-runtime/src/assembly/test-client.ts` | 测试运行时使用同一份激活清单 |
+| 0310-D4 | `packages/client/ui-sidebar-right/README.i18n.yaml` | 同步页面命令的中英文说明 |
+| 0310-D4 | `packages/client/ui-sidebar-right/README.md` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/README.zh.md` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/package.json` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/src/client/index.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/src/client/service.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/src/client/shortcuts.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/src/index.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/src/types.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/tests/apply.client.spec.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/tests/focus.client.spec.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/tests/seat.client.spec.tsx` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/tsconfig.json` | 页面命令优先交给宿主并保护桌面窗口 |
 
 ## 定制
 
@@ -432,6 +445,10 @@
 | 0310-D5 | `docs/config-catalog.zh.md` | 浏览器必需条目配置和启动审计 |
 | 0310-D5 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 浏览器必需条目配置和启动审计 |
 | 0310-D5 | `pnpm-lock.yaml` | 浏览器必需条目配置和启动审计 |
+| 0310-D4 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 标明右栏支持宿主页面命令配置 |
+| 0310-D4 | `docs/config-catalog.md` | 页面命令宿主配置 |
+| 0310-D4 | `docs/config-catalog.zh.md` | 页面命令宿主配置 |
+| 0310-D4 | `pnpm-lock.yaml` | 页面命令宿主配置依赖 |
 
 ## 暂缓（没改）
 

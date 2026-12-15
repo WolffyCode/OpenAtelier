@@ -1,4 +1,6 @@
 import { IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
+import type { SidebarRightConfig } from '../types.ts'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { TabMenuContent } from './shell/TabMenuContent.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -59,7 +61,7 @@ export type { GuideBodyProps, GuideInjected } from './tabs/guide/GuideBody.tsx'
 export type { ExpandButtonProps } from './shell/ExpandButton.tsx'
 export type { SidebarRightState, SurfaceState } from './stores.ts'
 export type {
-  ISidebarRight, SidebarRightOpenContentOptions, SidebarRightOpenResourceOptions, SidebarRightOpenTabOptions,
+  ISidebarRight, PageCommandHandler, SidebarRightOpenContentOptions, SidebarRightOpenResourceOptions, SidebarRightOpenTabOptions,
   SidebarRightPlacement, SidebarRightCloseHandler, SurfaceActions,
 } from './service.ts'
 export type {
@@ -106,8 +108,9 @@ declare module '@deepseek-ai/cordis' {
  * register the guide type through the same public two-stage path any other type
  * uses.
  * @param ctx - client root context carrying the slot registry, the frame's face, and copy.
+ * @param config - Host-synced ownership of page commands.
  */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: ClientContext, config: SyncedConfig<SidebarRightConfig>): void {
   // The registry and the face it backs are built here, at apply's top level,
   // and never inside an effect. A registry other packages register into cannot
   // have an effect-internal scope as its host: `register()` adds an effect to
@@ -197,7 +200,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-sidebar-right: dictionaries')
   ctx.effect(() => registerSidebarShortcuts(ctx.shortcuts, controller, t, () => {
     void ctx.shortcuts.closeWindow().catch((error: unknown) => { console.error('Window close failed', error) })
-  }), 'ui-sidebar-right: shortcuts')
+  }, config.hostPageCommands), 'ui-sidebar-right: shortcuts')
   if (typeof document !== 'undefined') ctx.effect(() => observeSidebarFocus(document), 'ui-sidebar-right: focus')
 
   ctx.effect(() => {

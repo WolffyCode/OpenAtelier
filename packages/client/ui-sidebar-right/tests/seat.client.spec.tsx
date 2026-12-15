@@ -97,7 +97,7 @@ async function mountSeat(viewportWidth = 1440, canShow = true, entryCount = 0, o
   })
   await runtime.sessions.add({ id: SESSION })
   let reference = runtime.sessions.retainFor(runtime.ctx, SESSION, { source: 'mainView', facets: { conversation: true } })
-  const feature = await runtime.mount({ inject: [...inject], apply })
+  const feature = await runtime.mount({ inject: [...inject], apply }, syncedConfig({ hostPageCommands: false }))
   // The frame mounts the Conversation column before the right column, so a
   // Conversation component's mount effect runs before the seat's. The opener
   // stands in for one that opens a resource as soon as a seat is mounted — it
@@ -408,7 +408,7 @@ describe('RightbarSeat presentation', () => {
     const registry = new ShortcutRegistry('desktop', platform)
     const closeWindow = vi.fn()
     h.runtime.ctx.effect(() => registerSidebarShortcuts({ register: command => registry.register(command),
-      runtime: 'desktop' }, h.controller, h.runtime.ctx.locale.bind('sidebarRight'), closeWindow))
+      runtime: 'desktop' }, h.controller, h.runtime.ctx.locale.bind('sidebarRight'), closeWindow, { get: () => false }))
     const focusedPane = () => document.activeElement?.getAttribute('data-dockkit-pane')
       ?? document.activeElement?.getAttribute('data-dockkit-float')
     const close = (): void => {
