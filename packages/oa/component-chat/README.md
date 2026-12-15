@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private browser plugin will register the `openatelier.chat` component kind. `./client/contract` declares its state, the conversation target registry and the content provider registry.
+The browser plugin registers conversation cards and owns Workspace navigation when `hostNavigation` is enabled.
 
 ## Table of Contents
 
@@ -21,11 +21,13 @@ This private browser plugin will register the `openatelier.chat` component kind.
 
 ## Use this package
 
+This package owns the browser service `ctx.chatComponent` for conversation target registration, content providers and the set of Sessions on the canvas. Its public types live in `./client/contract`.
+
 A package that adds a conversation target kind merges it into `ConversationTargetMap` and registers it through `ctx.chatComponent.registerTargetType`. A content provider registers through `registerContentProvider` and renders `oa.chat.content` under its id.
 
 ## Understand the implementation
 
-The plugin is an empty skeleton. The tests hold a sample plugin written against the contracts and the uses the contracts must reject.
+Each open conversation holds its local Session state across tab changes. Creating a Session excludes blanks already on the canvas, including closed cards. Content appears only after all registered providers respond and exactly one claims the target. Set `contentResolveTimeoutMs` to change the three-second deadline.
 
 ## Model Experience
 
@@ -37,7 +39,7 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- The plugin registers nothing yet; its behavior arrives with the canvas work.
+- A missing target plugin leaves the saved target intact. Reinstall its provider to use the conversation.
 
 ### Dev Note
 

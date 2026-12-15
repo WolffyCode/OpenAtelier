@@ -22,6 +22,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+本包负责浏览器服务 `ctx.hosts`，提供本机标识和可连接的主机列表。公开类型由 `./client/contract` 声明。
+
 Host 代码从 `@openatelier/hosts/types` 引 `HostId`，浏览器代码从 `./client/contract` 引。注入 `hosts` 后读 `ctx.hosts.local` 和 `ctx.hosts.list`。
 
 <a id="understand-the-implementation"></a>

@@ -21,6 +21,8 @@ This private plugin will draw the canvas and its cards. `./client/contract` is t
 
 ## Use this package
 
+This package owns the browser service `ctx.canvas` for card placement, component registration and focus requests. Its public types live in `./client/contract`.
+
 A component plugin merges its kind into `CanvasComponentStateMap`, registers a `CanvasComponentType` through `ctx.canvas.registerType`, and renders its body in `canvas.component.body` under its implementation key. Import the contract with `import type`; inject `canvas` for the service.
 
 ## Understand the implementation

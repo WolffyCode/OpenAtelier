@@ -22,6 +22,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+本包负责浏览器服务 `ctx.canvas`，提供卡片放置、组件登记和焦点请求。公开类型由 `./client/contract` 声明。
+
 组件插件把自己的种类合并进 `CanvasComponentStateMap`，经 `ctx.canvas.registerType` 登记 `CanvasComponentType`，正文画在 `canvas.component.body` 里、键是它的实现名。契约用 `import type` 引，服务注入 `canvas`。
 
 <a id="understand-the-implementation"></a>

@@ -21,6 +21,8 @@ This private plugin publishes the connected host. `./types` holds the host id ty
 
 ## Use this package
 
+This package owns the browser service `ctx.hosts` for the local host identity and the list of reachable hosts. Its public types live in `./client/contract`.
+
 Import `HostId` from `@openatelier/hosts/types` in Host code and from `./client/contract` in browser code. Inject `hosts` to read `ctx.hosts.local` and `ctx.hosts.list`.
 
 ## Understand the implementation
