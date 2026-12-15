@@ -1,30 +1,89 @@
-/** Synthetic Host, supervisor, worker, terminal and CLI. Test inputs have no ambient defaults. */
+/** Ordinary Node launches. Only the first Host is started by the test runner. */
 import assert from 'node:assert/strict'
+import { exec, execFile, execFileSync, fork, spawn, spawnSync } from 'node:child_process'
+import dgram from 'node:dgram'
+import dns from 'node:dns'
+import { once } from 'node:events'
 import http from 'node:http'
-import { runChild } from './process-tree.mjs'
 
-const settings = JSON.parse(process.env.OA_TEST_NETWORK)
-const { role, generation, scenario, bait } = settings
+const { scenario, fixture, bait, outside, udp } = JSON.parse(process.env.OA_TEST_NETWORK)
+const [, , role, epoch] = process.argv
+const generation = Number(epoch)
+const node = process.execPath
+const loopback = '127.0.0.1'
+const restarted = 2
+
+async function wait(child) {
+  const [code, signal] = await once(child, 'close')
+  assert.equal(signal, null)
+  assert.equal(code, 0)
+}
+
+function attemptHttp(port) {
+  return new Promise(resolve => {
+    const req = http.get({ host: loopback, port }, response => {
+      response.resume()
+      response.on('end', resolve)
+    })
+    req.on('error', resolve)
+  })
+}
+
+async function exerciseCli() {
+  switch (scenario) {
+    case 'grandchild': {
+      const source = 'try { require("node:http").get("http://127.0.0.1:' + outside + '/") } '
+        + 'catch (error) { if (error.message !== "OA_NETWORK_BLOCKED") throw error }'
+      const result = spawnSync(node, ['-e', source], { env: {}, stdio: 'inherit' })
+      assert.equal(result.status, 0)
+      break
+    }
+    case 'udp': {
+      const socket = dgram.createSocket('udp4')
+      try {
+        await new Promise(resolve => socket.send('fixture', udp, loopback, resolve))
+      } finally {
+        socket.close()
+      }
+      break
+    }
+    case 'outbound':
+      await attemptHttp(bait)
+      break
+    case 'resolver':
+      await new dns.promises.Resolver().resolve4('fixture.invalid')
+      break
+    case 'shell':
+      exec('exit 0')
+      break
+    case 'sync':
+      execFileSync(node, ['-e', 'process.exitCode = 0'], { env: {} })
+      break
+  }
+}
 
 switch (role) {
   case 'host':
-    await runChild(settings, 'supervisor', generation)
+    await wait(spawn(node, [fixture, 'supervisor', epoch], { stdio: 'inherit' }))
     break
   case 'supervisor':
-    await runChild(settings, 'worker', generation)
-    await runChild(settings, 'worker', generation + 1)
+    for (const index of [generation, generation + 1]) {
+      await wait(fork(fixture, ['worker', String(index)], { execArgv: [] }))
+    }
     break
   case 'worker':
-    await runChild(settings, 'terminal', generation)
-    await runChild(settings, 'claude', generation)
+    await wait(execFile(node, [fixture, 'terminal', epoch]))
+    await wait(spawn(node, [fixture, 'claude', epoch], { stdio: 'inherit' }))
     break
   case 'terminal':
     break
   case 'claude':
-    if (scenario === 'outbound' && generation === 2) {
-      await assert.rejects(new Promise((resolve, reject) => {
-        http.get({ host: '127.0.0.1', port: bait }, resolve).on('error', reject)
-      }), { message: 'OA_NETWORK_BLOCKED' })
+    if (generation === restarted) {
+      try {
+        await exerciseCli()
+      } catch (error) {
+        assert.match(error.message, /^(OA_NETWORK_BLOCKED|Unmonitored process launch)$/)
+      }
     }
     break
   default:

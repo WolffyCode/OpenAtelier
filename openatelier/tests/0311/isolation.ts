@@ -4,15 +4,19 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import type { TestContext } from 'vitest'
+
 const privateMode = 0o700
 
-/** @param context Node test context owning cleanup.
+/** @param context Vitest context owning cleanup.
  * @returns Isolated Host settings and private fixture locations.
  */
-export function isolation(context) {
+export function isolation(context: TestContext) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'oa-fixture-'))
-  context.after(() => execFileSync('/usr/bin/trash', [root], { env: {} }))
-  function directory(name) {
+  context.onTestFinished(() => {
+    execFileSync('/usr/bin/trash', [root], { env: {} })
+  })
+  function directory(name: string) {
     const path = join(root, name)
     mkdirSync(path, { recursive: true, mode: privateMode })
     return path

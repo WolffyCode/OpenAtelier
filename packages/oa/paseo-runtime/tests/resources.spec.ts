@@ -2,16 +2,16 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import test from 'node:test'
+import { test, type TestContext } from 'vitest'
 import { pathToFileURL } from 'node:url'
-import { isolation } from '../../../../openatelier/tests/0311/isolation.mjs'
+import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { serverResources } from '../src/resources.ts'
 
 const control = 'dist/server/server/daemon-instance.js'
 const supervisor = 'dist/scripts/supervisor-entrypoint.js'
 const terminal = 'dist/server/terminal-worker/terminal-worker.mjs'
 
-function artifact(context) {
+function artifact(context: TestContext) {
   const { root, decoy } = isolation(context)
   const server = join(root, 'deployment', 'node_modules', '@getpaseo', 'server')
   const files = [
@@ -30,15 +30,16 @@ function artifact(context) {
   return { deployment: join(root, 'deployment'), server, entry, decoy, manifest }
 }
 
-test('requires the pinned release and confines resolution to the installation', context => {
+test('requires the pinned release and confines resolution to the installation', (context) => {
   const { deployment, server, entry, decoy, manifest } = artifact(context)
   assert.deepEqual(serverResources(deployment, entry), { supervisor: join(server, supervisor), version: '0.21.4' })
+  assert.throws(() => serverResources('relative', entry), /absolute installation root/)
   assert.throws(() => serverResources(decoy, entry), /location/)
   writeFileSync(manifest, JSON.stringify({ name: '@getpaseo/server', version: '0.21.3' }))
   assert.throws(() => serverResources(deployment, entry), /release/)
 })
 
-test('rejects missing or redirected terminal worker code', context => {
+test('rejects missing or redirected terminal worker code', (context) => {
   const { deployment, server, entry, decoy } = artifact(context)
   const file = join(server, terminal)
   const outside = join(decoy, 'worker.mjs')

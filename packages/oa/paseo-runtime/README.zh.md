@@ -47,4 +47,4 @@ kind: "package-reference"
 <a id="dev-note"></a>
 ### 开发备注
 
-在 macOS 上运行 `node --test packages/oa/paseo-runtime/tests/*.test.mjs`。
+在 macOS 上运行 `pnpm exec vitest run packages/oa/paseo-runtime/tests`。

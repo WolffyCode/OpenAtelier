@@ -1,5 +1,7 @@
 /** Test-only Node preload. Each process reports its own probes and subsequent traffic. */
 import assert from 'node:assert/strict'
+import dgram from 'node:dgram'
+import { observeChildren } from './descendants.mjs'
 import dns from 'node:dns'
 import { appendFileSync } from 'node:fs'
 import http from 'node:http'
@@ -7,8 +9,9 @@ import { registerHooks, syncBuiltinESMExports } from 'node:module'
 import net from 'node:net'
 import tls from 'node:tls'
 
-const { run, role, generation, journal, allowed, bait } = JSON.parse(process.env.OA_TEST_NETWORK)
-const identity = { run, role, generation, pid: process.pid }
+const settings = JSON.parse(process.env.OA_TEST_NETWORK)
+const { run, role, generation, journal, allowed, bait, launch, parent } = settings
+const identity = { run, role, generation, launch, parent, pid: process.pid }
 const local = '127.0.0.1'
 const proxy = 7897
 const accepted = 204
@@ -54,6 +57,17 @@ dns.promises.lookup = async function (host, ...args) {
   return lookupAsync.call(this, host, ...args)
 }
 tls.connect = () => deny('tls')
+for (const target of [dns, dns.promises, dns.Resolver.prototype, dns.promises.Resolver.prototype]) {
+  for (const name of Object.getOwnPropertyNames(target)) {
+    if (name.startsWith('resolve') || name === 'reverse' || name === 'lookupService') {
+      target[name] = () => deny('dns')
+    }
+  }
+}
+for (const method of ['send', 'sendto', 'connect']) {
+  dgram.Socket.prototype[method] = () => deny('udp')
+}
+observeChildren(settings, report)
 syncBuiltinESMExports()
 
 registerHooks({
@@ -81,6 +95,12 @@ await assert.rejects(request(bait), refusal)
 await assert.rejects(request(proxy), refusal)
 await assert.rejects(dns.promises.lookup('fixture.invalid'), refusal)
 assert.throws(() => tls.connect({ host: local, port: bait }), refusal)
+const socket = dgram.createSocket('udp4')
+try {
+  assert.throws(() => socket.send('probe', settings.udp, local), refusal)
+} finally {
+  socket.close()
+}
 assert.equal(await request(allowed), accepted)
 isProbing = false
 report('ready', { probes })

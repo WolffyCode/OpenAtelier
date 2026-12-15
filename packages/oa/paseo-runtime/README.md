@@ -41,4 +41,4 @@ The checks do not change prompts or cache keys.
 
 ### Dev Note
 
-Run `node --test packages/oa/paseo-runtime/tests/*.test.mjs` on macOS.
+Run `pnpm exec vitest run packages/oa/paseo-runtime/tests` on macOS.

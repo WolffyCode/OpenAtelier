@@ -37,8 +37,8 @@ The checks do not change prompts or cache keys.
 
 ## Known Limitations and Deferred Work
 
-- An installed executable alone does not establish authentication or model availability.
+- An installed executable alone does not establish authentication or model availability. The fake daemon tests cover status mapping only. Source inspection of Paseo 0.21.4 (f2d79300, Claude provider agent.ts lines 2185–2197, 2261–2277 and 4423–4452, model-discovery.ts line 67) indicates that a missing command prevents SDK launch. Native SDK package resolution in a released worker remains untested.
 
 ### Dev Note
 
-Run `node --test packages/oa/agent-directory-paseo/tests/*.test.mjs` on macOS.
+Run `pnpm exec vitest run packages/oa/agent-directory-paseo/tests` on macOS.
