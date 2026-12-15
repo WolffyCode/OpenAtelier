@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个私有插件以后画画布和卡片。`./client/contract` 是组件插件照着写的组件契约，`./types` 放和 Host 存储共用的记录 id。
+这个私有插件在外框的舞台里画画布和卡片，并提供 `ctx.canvas`。`./client/contract` 是组件插件照着写的组件契约，`./types` 放和 Host 存储共用的记录。
 
 ## 目录
 
@@ -24,12 +24,41 @@ kind: "package-reference"
 
 本包负责浏览器服务 `ctx.canvas`，提供卡片放置、组件登记和焦点请求。公开类型由 `./client/contract` 声明。
 
-组件插件把自己的种类合并进 `CanvasComponentStateMap`，经 `ctx.canvas.registerType` 登记 `CanvasComponentType`，正文画在 `canvas.component.body` 里、键是它的实现名。契约用 `import type` 引，服务注入 `canvas`。
+组件插件把自己的种类合并进 `CanvasComponentStateMap`，经 `ctx.canvas.registerType` 登记 `CanvasComponentType`，正文画在 `canvas.component.body` 里、键是它的实现名；可选的创建界面登记在 `canvas.component.create`，图标登记在 `canvas.component.icon`。契约用 `import type` 引，服务注入 `canvas`。
+
+<a id="run-the-component-contract-test"></a>
+### 跑组件契约测试
+
+每个组件插件都要在自己包里的 `*.client.spec.ts` 中，对自己的种类跑 [`tests/support/component-contract.client.ts`](tests/support/component-contract.client.ts) 里的 `describeComponentContract(type, fixtures)`。它检查状态存取一次以后不变、`identity` 存取前后一致、`accepts` 该接的接、该拒的拒、取消创建界面以后不留组件也不留卡、持久化样本里没有 `dsh-resource://` 地址和 `blob:` 地址。从 `packages/oa/<包>/tests/` 里的测试按这个相对路径引：
+
+```ts ignore-check
+import { describeComponentContract } from '../../canvas/tests/support/component-contract.client.ts'
+
+describeComponentContract(chatType, {
+  states: [{ session }, { session, parent }],
+  accepted: [{ scene: 'openatelier.core/conversation', target: { target: { type: 'session', session } } }],
+  declined: [{ scene: 'openatelier.core/conversation', target: { target: { type: 'other-kind', id } } }],
+  persisted: statesReadBackFromStorage,
+})
+```
+
+不要把它加进包的 `exports`：Typert 把 `./client`、`./client/*`、`./remote` 以外的导出都当成 Host 面，而且它引了 Vitest，不能进构建产物。
+
+`fixtures` 要给什么：
+
+- `states`：这个种类会写出的每种状态形状各一份，可选字段有和没有都要有。
+- `accepted`：类型的 `accepts` 里每个场景至少一个请求。
+- `declined`：这个种类必须拒的请求，比如它不打开的目标种类；`accepts` 有筛选时至少给一个。
+- `persisted`：从真实存储读回来的组件 `state` 字段（真跑一遍以后 `openatelier_canvas` 的 `components` 表），不要手写；要包括引用过文件或附件的状态。
+
+工具把类型登记到一张新的测试画布上，没有插件上下文，所以类型的回调要建在假服务上。类型带 `create` 时，工具按实现名打开它的创建界面，经 `ComponentCreateInfo.cancel()` 取消；组件自己在取消时要放掉的东西（比如会话持有）归组件自己的测试。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-插件现在是空骨架。`tests/isolated/` 里有四个单独编译的程序：契约单独编、一个包两个种类、从外面加一种对话目标、两个互不认识的组件放在一起。
+Host 那一半把画布、卡片和组件存在 `openatelier_canvas` 领域里，经 `canvasStore` 远程服务（`ctx.canvasStore`）提供，只有本插件的浏览器那一半调它：`follow` 推 `CanvasFollowFrame`，`write` 收按顺序的 `CanvasChange`，`ensureCanvas` 回 `CanvasId`，都从 `./types` 导出。读的时候修补记录，一个组件坏了不会连带它的卡和别的组件。浏览器那一半镜像整个存储，`CanvasModel` 让每张画布的打开、添加和关闭走同一条队列，创建界面或 `init` 还在等时先挂占位。镜头留在这台设备的 `localStorage` 里。
+
+插件持有会话焦点：命令对象跟着焦点组件走。右栏的 ⌘W、⌘R 也先问它：⌘W 关焦点页签，从不落到关窗口。`tests/isolated/` 里有四个单独编译的程序：契约单独编、一个包两个种类、从外面加一种对话目标、两个互不认识的组件放在一起。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -43,7 +72,10 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 插件现在什么都不登记，行为随画布的工作加进来。
+- 打开时跳过组件之间的联动，还没有固定一屏放满。
+- 只挂当前页签的正文，别的页签切过去时再挂。
+- ⌘ 拖只在空白处平移，拖卡身平移以后再做。
+- 画布页签都没绑刷新，⌘R 吃掉、不做事。
 
 <a id="dev-note"></a>
 ### 开发备注

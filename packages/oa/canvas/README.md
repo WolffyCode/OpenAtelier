@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private plugin will draw the canvas and its cards. `./client/contract` is the component contract that component plugins write against, and `./types` holds the record ids shared with Host storage.
+This private plugin draws the canvas and its cards in the shell's stage and provides `ctx.canvas`. `./client/contract` is the component contract that component plugins write against, and `./types` holds the records shared with Host storage.
 
 ## Table of Contents
 
@@ -23,11 +23,39 @@ This private plugin will draw the canvas and its cards. `./client/contract` is t
 
 This package owns the browser service `ctx.canvas` for card placement, component registration and focus requests. Its public types live in `./client/contract`.
 
-A component plugin merges its kind into `CanvasComponentStateMap`, registers a `CanvasComponentType` through `ctx.canvas.registerType`, and renders its body in `canvas.component.body` under its implementation key. Import the contract with `import type`; inject `canvas` for the service.
+A component plugin merges its kind into `CanvasComponentStateMap`, registers a `CanvasComponentType` through `ctx.canvas.registerType`, and renders its body in `canvas.component.body` under its implementation key; an optional create view goes in `canvas.component.create` and an icon in `canvas.component.icon`. Import the contract with `import type`; inject `canvas` for the service.
+
+### Run the component contract test
+
+Every component plugin runs `describeComponentContract(type, fixtures)` from [`tests/support/component-contract.client.ts`](tests/support/component-contract.client.ts) against its type, in a `*.client.spec.ts` file of its own package. It checks that states survive a storage round trip unchanged, that `identity` is stable across it, what `accepts` takes and declines, that cancelling the create view leaves no component and no card behind, and that persisted samples hold no `dsh-resource://` address or `blob:` URL. Import it by this relative path, from a test in `packages/oa/<package>/tests/`:
+
+```ts ignore-check
+import { describeComponentContract } from '../../canvas/tests/support/component-contract.client.ts'
+
+describeComponentContract(chatType, {
+  states: [{ session }, { session, parent }],
+  accepted: [{ scene: 'openatelier.core/conversation', target: { target: { type: 'session', session } } }],
+  declined: [{ scene: 'openatelier.core/conversation', target: { target: { type: 'other-kind', id } } }],
+  persisted: statesReadBackFromStorage,
+})
+```
+
+Do not add the helper to the package's `exports`: Typert treats every export outside `./client`, `./client/*` and `./remote` as Host surface, and the helper imports Vitest, which must stay out of the build.
+
+What to give in `fixtures`:
+
+- `states`: one sample for every shape of state the kind writes, with each optional field both present and absent.
+- `accepted`: at least one request for every scene in the type's `accepts`.
+- `declined`: requests the kind must refuse, such as target kinds it does not open; give at least one whenever `accepts` filters.
+- `persisted`: component `state` fields read back from real storage (the `components` table of `openatelier_canvas` after a real run), not written by hand; include states that referred to files or attachments.
+
+The helper registers the type on a fresh test canvas with no plugin context, so build the type's callbacks over fakes. When the type has `create`, the helper opens its create view under the implementation key and cancels through `ComponentCreateInfo.cancel()`; what the component itself releases on a cancel, such as a Session hold, is for the component's own tests.
 
 ## Understand the implementation
 
-The plugin is an empty skeleton. `tests/isolated/` holds four programs that compile the contract on its own, with two kinds in one package, with a target kind added from outside, and with two unrelated components together.
+The Host half keeps canvases, cards and components in the `openatelier_canvas` domain and serves them through the `canvasStore` Remote (`ctx.canvasStore`), which only this plugin's browser half calls: `follow` streams `CanvasFollowFrame` values, `write` takes ordered `CanvasChange` values and `ensureCanvas` returns a `CanvasId`, all exported from `./types`. Records are repaired on read, so one broken component does not hide its card or the others. The browser half mirrors the whole store, and `CanvasModel` runs every open, add and close through one queue per canvas, holding placeholders while a create view or an `init` is pending. The camera stays on this device in `localStorage`.
+
+The plugin holds the Session focus: the command target follows the focused component. It also answers the right Sidebar's ⌘W and ⌘R first: ⌘W closes the focused tab and never falls through to closing the window. `tests/isolated/` holds four programs that compile the contract on its own, with two kinds in one package, with a target kind added from outside, and with two unrelated components together.
 
 ## Model Experience
 
@@ -39,7 +67,10 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- The plugin registers nothing yet; its behavior arrives with the canvas work.
+- Opening skips linkage between components, and a fixed full screen is not offered yet.
+- Only the selected tab's body is mounted; other tabs mount when they are selected.
+- ⌘ drag pans from empty canvas only; dragging a card body to pan comes later.
+- No canvas tab binds refresh, so ⌘R is consumed without effect.
 
 ### Dev Note
 
