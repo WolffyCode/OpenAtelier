@@ -412,6 +412,13 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@openatelier/canvas` | no | OpenAtelier infinite canvas, cards and the component contract |
+| `@openatelier/chat-content-embedded` | no | Embedded DSH conversation content for the OpenAtelier conversation component |
+| `@openatelier/component-chat` | no | OpenAtelier conversation component for canvas cards |
+| `@openatelier/dsh-open-bridge` | no | OpenAtelier handler of DSH right-sidebar open requests |
+| `@openatelier/hosts` | no | OpenAtelier host list and host identity |
+| `@openatelier/settings` | no | OpenAtelier settings panel over the canvas |
+| `@openatelier/shell` | no | OpenAtelier window shell around the canvas |
 | `@openatelier/ui-brand` | no | OpenAtelier desktop brand slots and localized product copy |
 
 ## plan

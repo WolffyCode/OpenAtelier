@@ -1,0 +1,299 @@
+/**
+ * Component contract of the canvas (browser side): types and constants only. Component plugins `import type` it and
+ * reach the service through `inject: ['canvas']`. The canvas implementation itself works with `string` kinds and
+ * `unknown` state; the declaration-merged maps appear only in the generic signatures component plugins use.
+ * @module @openatelier/canvas/client/contract
+ */
+import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { z } from 'zod'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type { HostId } from '@openatelier/hosts/client/contract'
+import type { CanvasId, CardId, ComponentId } from './types.ts'
+
+export type { CanvasId, CardId, ComponentId } from './types.ts'
+
+/**
+ * Conversation target kinds; open to declaration merging. 1a has `session` only. Other kinds are merged in by the
+ * package that provides them and registered through the chat component.
+ */
+export interface ConversationTargetMap {
+  session: { readonly session: OaSessionId; readonly parent?: OaSessionId }
+}
+/** A merged conversation target kind. */
+export type ConversationTargetKind = Extract<keyof ConversationTargetMap, string>
+/** A conversation target: its `type` tag plus that kind's fields. */
+export type ConversationTarget = {
+  [T in ConversationTargetKind]: { readonly type: T } & ConversationTargetMap[T]
+}[ConversationTargetKind]
+
+/** Component kind to persisted state. Each component plugin merges in its own entry. */
+export interface CanvasComponentStateMap {}
+/** A merged component kind. */
+export type ComponentKind = Extract<keyof CanvasComponentStateMap, string>
+/** The state of kind `K`; `unknown` when `K` is not a merged kind (the canvas implementation passes `string`). */
+export type ComponentStateOf<K extends string> = K extends ComponentKind ? CanvasComponentStateMap[K] : unknown
+
+/** Scene to target. Cross-plugin scenes are defined by the canvas under `openatelier.core/`; 1a has `conversation`. */
+export interface CanvasSceneMap {
+  'openatelier.core/conversation': { readonly target: ConversationTarget }
+}
+/** A merged scene kind. */
+export type SceneKind = Extract<keyof CanvasSceneMap, string>
+
+/** A size in world units. */
+export type Size = { readonly w: number; readonly h: number }
+/** A point in world coordinates. */
+export type WorldPoint = { readonly x: number; readonly y: number }
+
+/** A component as the canvas hands it to its type's callbacks. */
+export interface ComponentRef<K extends string = string> {
+  readonly id: ComponentId
+  readonly cardId: CardId
+  readonly hostId: HostId | undefined
+  readonly state: ComponentStateOf<K>
+}
+
+/** Where a new component is being created. */
+export interface ComponentCreateContext {
+  readonly canvasId: CanvasId
+  readonly cardId: CardId
+  readonly host: HostId | undefined
+  readonly near: ComponentId | undefined
+  readonly signal: AbortSignal
+}
+
+/** Whether a component's content can be shown, and what to show instead. */
+export type Availability =
+  | { readonly kind: 'ok' }
+  | { readonly kind: 'archived'; readonly restore: () => Promise<void> }
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'not-supported-yet'; readonly label: () => string }
+  /** The kind the state refers to has no registered implementation (its plugin was removed); not corrupt state. */
+  | { readonly kind: 'needs-plugin'; readonly label: () => string }
+
+/** One component kind's implementation, registered with {@link CanvasService.registerType}. */
+export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
+  /** `<package>#<name>`, unique; the keyed slots dispatch on it. */
+  readonly implementation: string
+  readonly kind: K
+  /** Defaults to `'builtin'`. A second registration of one kind at the same priority throws. */
+  readonly priority?: 'extension' | 'builtin'
+  readonly label: () => string
+  readonly icon: string
+  readonly color: 'chat' | 'tools' | 'list'
+  readonly defaultSize: Size
+  readonly minSize?: Size
+  readonly host: 'per-host' | 'client'
+  readonly multiple: boolean
+  readonly state: z.ZodType<CanvasComponentStateMap[K]>
+  readonly identity?: (state: CanvasComponentStateMap[K]) => string
+  readonly title?: (ref: ComponentRef<K>) => HostObservable<string>
+  readonly create?: {
+    readonly order: number
+    readonly description?: () => string
+    readonly initial?: (context: ComponentCreateContext) => CanvasComponentStateMap[K]
+  }
+  readonly accepts?: {
+    readonly [S in SceneKind]?: (target: CanvasSceneMap[S], host: HostId | undefined) => CanvasComponentStateMap[K] | undefined
+  }
+  readonly availability?: (ref: ComponentRef<K>) => HostObservable<Availability>
+}
+
+/** A request to open a scene; omitting `host` means the local host. */
+export type SceneRequest = {
+  [S in SceneKind]: { readonly scene: S; readonly target: CanvasSceneMap[S]; readonly host?: HostId }
+}[SceneKind]
+
+/** Options of {@link CanvasService.open}. */
+export interface OpenOptions {
+  readonly from?: ComponentId
+  readonly card?: CardId
+  readonly userInitiated: boolean
+}
+
+/** The outcome of opening or adding a component. */
+export type OpenResult =
+  | { readonly status: 'opened' | 'revealed'; readonly cardId: CardId; readonly componentId: ComponentId }
+  | { readonly status: 'cancelled' }
+  | { readonly status: 'rejected'; readonly reason: 'no-acceptor' | 'unsupported' | 'invalid-target' }
+
+/** The outcome of `createCard` and `reveal`: `empty-card` when the card holds no component. */
+export type CardOpenResult = OpenResult | { readonly status: 'empty-card'; readonly cardId: CardId }
+
+/**
+ * A component to add. `mode` picks one of three: a given state; a placeholder first, then `init`; or the creation
+ * view (or `create.initial`).
+ */
+export type NewComponent = {
+  [K in ComponentKind]: { readonly kind: K; readonly host?: HostId } & (
+    | { readonly mode: 'state'; readonly state: CanvasComponentStateMap[K] }
+    | { readonly mode: 'init'; readonly init: (signal: AbortSignal) => Promise<CanvasComponentStateMap[K] | undefined> }
+    | { readonly mode: 'create' }
+  )
+}[ComponentKind]
+
+/** Options of {@link CanvasService.createCard}. */
+export interface CreateCardOptions {
+  readonly at?: WorldPoint
+  readonly near?: CardId
+  readonly first?: NewComponent
+  readonly userInitiated: boolean
+}
+
+/** Options of {@link CanvasService.reveal}. */
+export interface RevealOptions {
+  readonly userInitiated: boolean
+  /** Whether the revealed component receives one focus request once it settles. */
+  readonly focus: boolean
+}
+
+/** A card as the canvas publishes it. */
+export interface CardSummary {
+  readonly id: CardId
+  readonly canvasId: CanvasId
+  readonly status: 'open' | 'closed'
+  readonly rect: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+  readonly componentIds: readonly ComponentId[]
+  readonly selected: ComponentId | undefined
+  readonly placed: boolean
+}
+
+/** A component as the canvas publishes it. */
+export interface ComponentSummary {
+  readonly id: ComponentId
+  readonly cardId: CardId
+  readonly kind: string
+  readonly hostId: HostId | undefined
+  /** A read-only copy of the opaque state. */
+  readonly state: unknown
+  readonly title: string
+  readonly status: 'open' | 'closed'
+}
+
+/** `ctx.canvas`. */
+export interface CanvasService {
+  registerType<K extends ComponentKind>(type: CanvasComponentType<K>): () => void
+  open(request: SceneRequest, options: OpenOptions): Promise<OpenResult>
+  canOpen(request: SceneRequest): HostObservable<boolean>
+  createCard(options: CreateCardOptions): Promise<CardOpenResult>
+  addComponent(cardId: CardId, component: NewComponent, options: { readonly userInitiated: boolean }): Promise<OpenResult>
+  reveal(target: CardId | ComponentId, options: RevealOptions): Promise<CardOpenResult>
+  /** 1a: closing a card marks it closed and keeps its record; closing a tab deletes the component. */
+  close(target: CardId | ComponentId): Promise<boolean>
+  readonly cards: HostObservable<readonly CardSummary[]>
+  readonly components: HostObservable<readonly ComponentSummary[]>
+  readonly focused: HostObservable<{ readonly cardId: CardId; readonly componentId: ComponentId } | undefined>
+  readonly currentCanvas: HostObservable<CanvasId>
+}
+
+/** A request for the body to take keyboard focus: `seq` only grows; `taken` is the largest `seq` the body took. */
+export interface FocusRequest { readonly seq: number; readonly taken: number }
+
+/** What a component body receives. `K` defaults to `string` for the canvas; component plugins name their kind. */
+export interface CanvasComponentInfo<K extends string = string> {
+  readonly component: {
+    readonly id: ComponentId
+    readonly cardId: CardId
+    readonly kind: K
+    readonly hostId: HostId | undefined
+    readonly state: ComponentStateOf<K>
+    /** It is its card's current tab. */
+    readonly selected: HostObservable<boolean>
+    /** Really in the viewport, the window in front, and not covered by a maximized card. */
+    readonly visible: HostObservable<boolean>
+    /** Selected, at least 30% exposed, zoom at least 50%, window in front. For reading state only. */
+    readonly viewed: HostObservable<boolean>
+    /** It is the canvas's focused component (commands follow it). */
+    readonly focused: HostObservable<boolean>
+    readonly focusRequest: HostObservable<FocusRequest>
+    /** Aborted when the body unmounts. */
+    readonly signal: AbortSignal
+  }
+  readonly actions: {
+    setState(next: ComponentStateOf<K>): void
+    close(): Promise<boolean>
+    /** The body focused itself programmatically: make it the focused component. Raises no focus request. */
+    claimFocus(): void
+    /** The body took keyboard focus for the `focusRequest.seq` it saw. */
+    focusTaken(seq: number): void
+  }
+}
+/** The `useComponentInfo` hook a component body receives. */
+export type UseCanvasComponentInfo = <K extends string = string>() => CanvasComponentInfo<K>
+
+/** What a creation view receives. */
+export interface ComponentCreateInfo<K extends string = string> {
+  readonly context: ComponentCreateContext
+  /** Hand over the initial state; the canvas then compares identities and reveals an existing one instead. */
+  resolve(state: ComponentStateOf<K>): void
+  cancel(): void
+}
+/** The `useComponentCreate` hook a creation view receives. */
+export type UseComponentCreate = <K extends string = string>() => ComponentCreateInfo<K>
+
+/** Context menu target value of the canvas background. */
+export interface CanvasMenuTarget { readonly canvasId: CanvasId; readonly at: WorldPoint }
+/** Context menu target value of a card. */
+export interface CanvasCardMenuTarget { readonly canvasId: CanvasId; readonly cardId: CardId }
+
+/** Service name of {@link CanvasService}. */
+export const CANVAS_SERVICE = 'canvas'
+/** Keyed slot of component bodies; keys are implementations. */
+export const COMPONENT_BODY_SLOT = 'canvas.component.body'
+/** Keyed slot of component icons; keys are implementations. */
+export const COMPONENT_ICON_SLOT = 'canvas.component.icon'
+/** Keyed slot of creation views; keys are implementations. */
+export const COMPONENT_CREATE_SLOT = 'canvas.component.create'
+/** Context menu target of the canvas background. */
+export const CANVAS_MENU_TARGET = 'canvas'
+/** Context menu target of a card. */
+export const CANVAS_CARD_MENU_TARGET = 'canvas-card'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** The canvas service, provided by `@openatelier/canvas`. */
+    canvas: CanvasService
+  }
+}
+
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface SlotMap {
+    /**
+     * The body of one component kind. Register under the kind's `implementation`; the component receives
+     * `useComponentInfo` for the component the canvas mounts. Without a registration the tab shows no body.
+     */
+    'canvas.component.body': {
+      kind: 'keyed'
+      scope: 'root'
+      hookContext: HostObservable<CanvasComponentInfo>
+      inject: { hooks: { componentInfo: SlotHookFactory<'canvas.component.body', UseCanvasComponentInfo> } }
+    }
+    /**
+     * The creation view of one component kind. Register under the kind's `implementation`; the component receives
+     * `useComponentCreate` and resolves or cancels it. Without a registration the canvas uses `create.initial`.
+     */
+    'canvas.component.create': {
+      kind: 'keyed'
+      scope: 'root'
+      hookContext: HostObservable<ComponentCreateInfo>
+      inject: { hooks: { componentCreate: SlotHookFactory<'canvas.component.create', UseComponentCreate> } }
+    }
+    /**
+     * The icon of one component kind. Register under the kind's `implementation`; the component receives the pixel
+     * `size` to draw. Without a registration the canvas draws the kind's `icon` name.
+     */
+    'canvas.component.icon': {
+      kind: 'keyed'
+      scope: 'root'
+      owner: { readonly size: number }
+    }
+  }
+}
+
+declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
+  interface ContextMenuTargetMap {
+    canvas: CanvasMenuTarget
+    'canvas-card': CanvasCardMenuTarget
+  }
+}

@@ -1,0 +1,24 @@
+/**
+ * Browser contract of the shell: the slots it declares after it occupies `root`, and the island item order.
+ * @module @openatelier/shell/client/contract
+ */
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
+
+/** The stage the shell declares; the canvas registers its single occupant. */
+export const SHELL_STAGE_SLOT = 'oa.shell.stage'
+/** The island item list slot, ordered by `order`. */
+export const ISLAND_ITEM_SLOT = 'oa.shell.island.item'
+/** The `order` of the four island items: canvas name, Sessions, new Session, settings. */
+export const ISLAND_ORDER = { canvasName: 10, sessions: 20, newSession: 30, settings: 90 } as const
+
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface SlotMap {
+    /** The window content under the island. The canvas registers the single occupant; without one the window is empty. */
+    'oa.shell.stage': { kind: 'single'; scope: 'root' }
+    /**
+     * One island item, ordered by `order` from `ISLAND_ORDER`. Each plugin registers its own items with an `id`;
+     * without registrations the island is empty.
+     */
+    'oa.shell.island.item': { kind: 'list'; scope: 'root' }
+  }
+}

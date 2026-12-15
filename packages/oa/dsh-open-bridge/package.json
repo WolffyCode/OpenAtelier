@@ -1,0 +1,43 @@
+{
+  "name": "@openatelier/dsh-open-bridge",
+  "description": "OpenAtelier handler of DSH right-sidebar open requests",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-session": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
+    "@openatelier/agent-contracts": "workspace:*",
+    "@openatelier/hosts": "workspace:*",
+    "@openatelier/canvas": "workspace:*",
+    "@openatelier/component-chat": "workspace:*",
+    "@openatelier/chat-content-embedded": "workspace:*"
+  }
+}

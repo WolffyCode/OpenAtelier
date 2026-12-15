@@ -24,8 +24,15 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 | [`agent-contracts`](agent-contracts/README.zh.md) | 声明 agent 协议的标识类型。 |
 | [`identity`](identity/README.zh.md) | 解析渠道名称、数据根目录和 Host 环境变量。 |
 | [`ui-brand`](ui-brand/README.zh.md) | 提供侧栏和空白对话页的图案与产品文案。 |
+| [`hosts`](hosts/README.zh.md) | 发布主机列表和主机身份类型。 |
+| [`shell`](shell/README.zh.md) | 占用窗口，声明舞台和浮岛插槽。 |
+| [`canvas`](canvas/README.zh.md) | 画画布和卡片，持有组件契约。 |
+| [`settings`](settings/README.zh.md) | 在画布上方显示设置面板。 |
+| [`component-chat`](component-chat/README.zh.md) | 登记对话组件种类。 |
+| [`chat-content-embedded`](chat-content-embedded/README.zh.md) | 画 DSH 对话正文，转换会话 id。 |
+| [`dsh-open-bridge`](dsh-open-bridge/README.zh.md) | 接住 DSH 右栏的打开请求。 |
 
 <a id="dev-note"></a>
 ## 开发备注
 
-这些包都保持私有。`identity` 和 `ui-brand` 随桌面应用分发；`agent-contracts` 只有类型，不分发任何内容。
+这些包都保持私有。`identity` 和 `ui-brand` 随桌面应用分发；画布的七个包等有了行为再一起接进桌面打包；`agent-contracts` 只有类型，不分发任何内容。

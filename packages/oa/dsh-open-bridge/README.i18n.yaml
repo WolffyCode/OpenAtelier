@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/oa/dsh-open-bridge/README.md
+/:
+  en: e87b0b59a1b48d91
+  zh: db22cdafeb7b9d07
+/openatelier-dsh-open-bridge:
+  en: ac8478193cd799f5
+  zh: 121731c11f6c47dc
+/openatelier-dsh-open-bridge/summary:
+  en: 5e8c233b519fffec
+  zh: 083747b18312d5f3
+/openatelier-dsh-open-bridge/table-of-contents:
+  en: cbfb676bb9a7a2de
+  zh: f366d2759fbb78b1
+/openatelier-dsh-open-bridge/use-this-package:
+  en: dc3a3c95cf6d0d36
+  zh: ff3283a67346d4b5
+/openatelier-dsh-open-bridge/understand-the-implementation:
+  en: aef7c0cc0a1c1c2f
+  zh: ab97566c1442d1db
+/openatelier-dsh-open-bridge/model-experience:
+  en: 65893b3684365aa8
+  zh: d9982d5244bcae0e
+/openatelier-dsh-open-bridge/model-experience/kv-cache-effect:
+  en: 45904fd068993021
+  zh: 9e33cad62fd03ce3
+/openatelier-dsh-open-bridge/known-limitations-and-deferred-work:
+  en: 15d09ffd337bbea0
+  zh: e49c895187018c5c
+/openatelier-dsh-open-bridge/known-limitations-and-deferred-work/dev-note:
+  en: e5eaa9d108498db9
+  zh: df5dec02fc4b0ddf

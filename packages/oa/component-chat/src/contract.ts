@@ -1,0 +1,92 @@
+/**
+ * Contract of the chat component (browser side): types and constants. Conversation target types belong to the canvas
+ * contract; this module holds only what the chat component itself owns.
+ * @module @openatelier/component-chat/client/contract
+ */
+import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { z } from 'zod'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type { HostId } from '@openatelier/hosts/client/contract'
+import type {
+  CanvasComponentInfo, ConversationTarget, ConversationTargetKind,
+} from '@openatelier/canvas/client/contract'
+
+/** The chat component kind. */
+export const CHAT_KIND = 'openatelier.chat'
+/** The literal type of {@link CHAT_KIND}. */
+export type ChatKind = typeof CHAT_KIND
+
+/** Persisted state of the `openatelier.chat` kind. */
+export interface ChatState { readonly target: ConversationTarget }
+
+declare module '@openatelier/canvas/client/contract' {
+  interface CanvasComponentStateMap {
+    'openatelier.chat': ChatState
+  }
+}
+
+/** The conversation target of one kind. */
+export type ConversationTargetOf<T extends ConversationTargetKind> = Extract<ConversationTarget, { readonly type: T }>
+
+/** Registration of one conversation target kind: its schema and identity rule. */
+export interface ConversationTargetDefinition<T extends ConversationTargetKind = ConversationTargetKind> {
+  readonly type: T
+  readonly schema: z.ZodType<ConversationTargetOf<T>>
+  readonly identity: (target: ConversationTargetOf<T>) => string
+  /** The plugin name a tab shows ("needs plugin X") while nobody registers this kind. */
+  readonly pluginLabel: () => string
+}
+
+/** A content provider. A body mounts only after every provider answered and exactly one answered `mine`. */
+export interface ChatContentProvider {
+  /** Also the key in the keyed slot `oa.chat.content`. */
+  readonly id: string
+  resolve(target: ConversationTarget, host: HostId | undefined, signal: AbortSignal): Promise<'mine' | 'not-mine'>
+}
+
+/** `ctx.chatComponent`. */
+export interface ChatComponentService {
+  registerTargetType<T extends ConversationTargetKind>(definition: ConversationTargetDefinition<T>): () => void
+  registerContentProvider(provider: ChatContentProvider): () => void
+  /** Sessions held by chat components on the canvas, closed cards included. */
+  readonly sessionsOnCanvas: HostObservable<ReadonlySet<OaSessionId>>
+}
+
+/** What an `oa.chat.content` body receives. */
+export interface ChatContentInfo {
+  readonly target: ConversationTarget
+  readonly host: HostId | undefined
+  readonly component: CanvasComponentInfo<ChatKind>['component']
+  readonly focus: Pick<CanvasComponentInfo<ChatKind>['actions'], 'claimFocus' | 'focusTaken'>
+  /** The body switched Sessions (a Workspace picked on the first screen): the component updates its state. */
+  replaceTarget(next: ConversationTarget): void
+}
+/** The `useChatContentInfo` hook a content body receives. */
+export type UseChatContentInfo = () => ChatContentInfo
+
+/** Service name of {@link ChatComponentService}. */
+export const CHAT_COMPONENT_SERVICE = 'chatComponent'
+/** Keyed slot of conversation content bodies; keys are provider ids. */
+export const CHAT_CONTENT_SLOT = 'oa.chat.content'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** The chat component service, provided by `@openatelier/component-chat`. */
+    chatComponent: ChatComponentService
+  }
+}
+
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface SlotMap {
+    /**
+     * The conversation content of one content provider. Register under the provider's `id`; the component receives
+     * `useChatContentInfo` for the target that provider claimed. Without a registration the tab shows no content.
+     */
+    'oa.chat.content': {
+      kind: 'keyed'
+      scope: 'root'
+      hookContext: HostObservable<ChatContentInfo>
+      inject: { hooks: { chatContentInfo: SlotHookFactory<'oa.chat.content', UseChatContentInfo> } }
+    }
+  }
+}

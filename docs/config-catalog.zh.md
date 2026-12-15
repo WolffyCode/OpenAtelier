@@ -6752,6 +6752,13 @@ export interface Config {
 | `@deepseek-ai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
 | `@deepseek-ai/dsh-webhook` | `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` | [`packages/experimental/webhook/src/index.ts`](../packages/experimental/webhook/src/index.ts) |
 | `@deepseek-ai/dsh-working-directory-context` | `systemPrompt` · `workingDirectory` | [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts) |
+| `@openatelier/canvas` | — | [`packages/oa/canvas/src/index.ts`](../packages/oa/canvas/src/index.ts) |
+| `@openatelier/chat-content-embedded` | — | [`packages/oa/chat-content-embedded/src/index.ts`](../packages/oa/chat-content-embedded/src/index.ts) |
+| `@openatelier/component-chat` | — | [`packages/oa/component-chat/src/index.ts`](../packages/oa/component-chat/src/index.ts) |
+| `@openatelier/dsh-open-bridge` | — | [`packages/oa/dsh-open-bridge/src/index.ts`](../packages/oa/dsh-open-bridge/src/index.ts) |
+| `@openatelier/hosts` | — | [`packages/oa/hosts/src/index.ts`](../packages/oa/hosts/src/index.ts) |
+| `@openatelier/settings` | — | [`packages/oa/settings/src/index.ts`](../packages/oa/settings/src/index.ts) |
+| `@openatelier/shell` | — | [`packages/oa/shell/src/index.ts`](../packages/oa/shell/src/index.ts) |
 | `@openatelier/ui-brand` | — | [`packages/oa/ui-brand/src/index.ts`](../packages/oa/ui-brand/src/index.ts) |
 <!-- END GENERATED config-catalog:no-config -->
 

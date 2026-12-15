@@ -326,9 +326,11 @@
 | 0307-P2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 私有品牌插件清单 |
 | 0307-D6 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 桌面组合检查和身份选项的 Host 服务目录 |
 | 0307-D6 | `pnpm-lock.yaml` | 桌面组合和启动身份检查 |
-| 0310-P1 | `pnpm-lock.yaml` | agent 协议标识私有包 |
-| 0310-P1 | `docs/config-catalog.md` | agent 协议标识私有包的源入口 |
-| 0310-P1 | `docs/config-catalog.zh.md` | agent 协议标识私有包的源入口 |
+| 0310-P1 | `pnpm-lock.yaml` | agent 协议标识和画布七个私有包 |
+| 0310-P1 | `docs/config-catalog.md` | agent 协议标识和画布七个私有包的源入口 |
+| 0310-P1 | `docs/config-catalog.zh.md` | agent 协议标识和画布七个私有包的源入口 |
+| 0310-P1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 画布七个私有包清单 |
+| 0310-P1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 画布、外框、对话组件契约声明的插槽 |
 
 ## 暂缓（没改）
 

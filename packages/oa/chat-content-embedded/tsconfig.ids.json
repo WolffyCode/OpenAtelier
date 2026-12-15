@@ -1,0 +1,4 @@
+{ "extends": "../../../tsconfig.base.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "lib/types", "tsBuildInfoFile": "lib/tsconfig.ids.tsbuildinfo", "types": [] },
+  "files": ["src/session-ids.ts"],
+  "references": [{ "path": "../../util/brand" }, { "path": "../../core/session" }, { "path": "../agent-contracts" }] }

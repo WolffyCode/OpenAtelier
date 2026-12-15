@@ -1,0 +1,4 @@
+{ "extends": "../../../../../../tsconfig.base.client.json",
+  "compilerOptions": { "rootDir": "..", "noEmit": true, "composite": false, "incremental": false },
+  "include": ["src", "../test-note/src"],
+  "references": [{ "path": "../../../../../../vendor/cordis" }, { "path": "../../../tsconfig.client.json" }, { "path": "../../../../component-chat" }] }
