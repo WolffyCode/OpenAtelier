@@ -458,6 +458,10 @@
 | 0310-D7 | `docs/subsystems/storage.md` | 生成画布存储服务的说明，写入按 Host 当时的记录结算、回执带提交版本 |
 | 0310-D7 | `docs/subsystems/storage.zh.md` | 生成画布存储服务的中文页目录，写入按 Host 当时的记录结算、回执带提交版本 |
 | 0310-D6 | `.jscpd.json` | 忽略已拷入外框的主题投放原文件 |
+| 0310-D7 | `apps/desktop-host/package.json` | 桌面宿主依赖七个画布插件 |
+| 0310-D7 | `apps/desktop/scripts/package-target.ts` | 按同一清单逐个准备品牌和七个画布插件 |
+| 0310-D7 | `apps/desktop/scripts/prepare-package-set.ts` | 核对桌面生产依赖闭包包含全部私有插件 |
+| 0310-D7 | `apps/desktop/tests/prepare-package-set.spec.ts` | 扩充原品牌夹具，逐个漏掉私有包时拒绝选择，原断言保留 |
 
 ## 删除
 
@@ -531,6 +535,7 @@
 | 0310-P3 | `pnpm-lock.yaml` | 画布的存储领域、远程服务、右栏页面命令和测试依赖 |
 | 0310-P3 | `docs/config-catalog.md` | 画布注入存储领域 |
 | 0310-P3 | `docs/config-catalog.zh.md` | 画布注入存储领域 |
+| 0310-D7 | `pnpm-lock.yaml` | desktop-host 增加七个画布插件依赖 |
 
 ## 迁走
 

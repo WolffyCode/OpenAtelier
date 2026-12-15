@@ -1034,6 +1034,27 @@ importers:
       '@deepseek-ai/dsh-workspace':
         specifier: workspace:*
         version: link:../../packages/workspace/workspace
+      '@openatelier/canvas':
+        specifier: workspace:*
+        version: link:../../packages/oa/canvas
+      '@openatelier/chat-content-embedded':
+        specifier: workspace:*
+        version: link:../../packages/oa/chat-content-embedded
+      '@openatelier/component-chat':
+        specifier: workspace:*
+        version: link:../../packages/oa/component-chat
+      '@openatelier/dsh-open-bridge':
+        specifier: workspace:*
+        version: link:../../packages/oa/dsh-open-bridge
+      '@openatelier/hosts':
+        specifier: workspace:*
+        version: link:../../packages/oa/hosts
+      '@openatelier/settings':
+        specifier: workspace:*
+        version: link:../../packages/oa/settings
+      '@openatelier/shell':
+        specifier: workspace:*
+        version: link:../../packages/oa/shell
       '@openatelier/ui-brand':
         specifier: workspace:*
         version: link:../../packages/oa/ui-brand

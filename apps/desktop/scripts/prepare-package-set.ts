@@ -27,6 +27,9 @@ import { capture } from '../../../scripts/release/process.ts'
 import { tarballFiles } from '../../../scripts/release/tarball.ts'
 import { desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 
+/** Private plugins shipped outside the public DSH release family. */
+export const desktopPlugins = ['ui-brand', 'hosts', 'shell', 'canvas', 'settings', 'component-chat', 'chat-content-embedded', 'dsh-open-bridge']
+
 const DSH_PACKAGE = '@deepseek-ai/dsh'
 const ROOT_PACKAGES = [DSH_PACKAGE, DESKTOP_HOST_PACKAGE] as const
 const APP_ROOT = resolve(import.meta.dirname, '..')
@@ -152,8 +155,11 @@ export function prepareDesktopPackageSet(
   inputs: readonly string[], output: string, target: ReturnType<typeof desktopTargetPlatform>,
 ): void {
   const selected = selectDesktopPackageClosure(packedPackages(inputs), target)
-  if (!selected.some(packed => packed.manifest.name === '@openatelier/ui-brand')) {
-    throw new Error('desktop package set: missing @openatelier/ui-brand production dependency')
+  for (const plugin of desktopPlugins) {
+    const name = '@openatelier/' + plugin
+    if (!selected.some(packed => packed.manifest.name === name)) {
+      throw new Error('desktop package set: missing ' + name + ' production dependency')
+    }
   }
   const host = selected.find(packed => packed.manifest.name === DESKTOP_HOST_PACKAGE)
   if (host === undefined) throw new Error(`desktop package set: selected closure omits ${DESKTOP_HOST_PACKAGE}`)
