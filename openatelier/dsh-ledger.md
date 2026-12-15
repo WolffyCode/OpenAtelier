@@ -342,6 +342,9 @@
 | 0310-P1 | `pnpm-lock.yaml` | agent 协议标识私有包 |
 | 0310-P1 | `docs/config-catalog.md` | agent 协议标识私有包的源入口 |
 | 0310-P1 | `docs/config-catalog.zh.md` | agent 协议标识私有包的源入口 |
+| 0311-P1 | `pnpm-lock.yaml` | 五个私有包的依赖、ACP 类型和 Paseo 发布包 |
+| 0311-P1 | `docs/config-catalog.md` | 目录、两家提供方和私有运行时的源入口 |
+| 0311-P1 | `docs/config-catalog.zh.md` | 目录、两家提供方和私有运行时的源入口 |
 
 ## 暂缓（没改）
 

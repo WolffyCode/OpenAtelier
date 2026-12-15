@@ -1,5 +1,5 @@
 ---
-description: "Identifier types of the OpenAtelier agent protocol."
+description: "OpenAtelier agent protocol types."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private package holds the identifier types of the OpenAtelier agent protocol. It has types only, so Host and browser programs both import it. The `./ids` entry defines `OaSessionId`.
+Agent catalog, Session index, conversation and provider types.
 
 ## Table of Contents
 
@@ -21,11 +21,11 @@ This private package holds the identifier types of the OpenAtelier agent protoco
 
 ## Use this package
 
-Import `OaSessionId` from `@openatelier/agent-contracts/ids` with `import type`. Other packages reference it and never define their own copy. A DSH `SessionId` and an `OaSessionId` carry different brands, so assigning one to the other fails to compile. Code that crosses between them calls the conversion functions of the package that owns the crossing.
+Import the three services from `@openatelier/agent-contracts/public` with `import type`. The browser addresses Sessions by Host and OpenAtelier id. Host plugins use `@openatelier/agent-contracts/host` for provider registration and native references. Import `OaSessionId` from `@openatelier/agent-contracts/ids`. Its brand differs from the DSH Session id.
 
 ## Understand the implementation
 
-`OaSessionId` is a branded string from `@deepseek-ai/dsh-brand`. The package compiles as one project with no DOM types and no browser package references. The package root re-exports the same type because every workspace package has an entry module; consumers import `./ids`.
+The public entry projects selected ACP fields. The Host entry re-exports activity types from the workspace service.
 
 ## Model Experience
 
@@ -37,8 +37,8 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- Only `./ids` exists. Protocol message types arrive in later entries of this package.
+- HostId and HostEntry are local declarations until the hosts package supplies both types.
 
 ### Dev Note
 
-The package has no runtime code, so it is not a dependency of the desktop Host and is not packed.
+Review the public declaration snapshot whenever a service or the ACP baseline changes.

@@ -6870,5 +6870,9 @@ export interface Config {
 | `@deepseek-ai/dsh-util-workspace-path` | — | [`packages/util/workspace-path/src/index.ts`](../packages/util/workspace-path/src/index.ts) |
 | `@deepseek-ai/dsh-win32-process` | — | [`packages/subprocess/win32-process/src/index.ts`](../packages/subprocess/win32-process/src/index.ts) |
 | `@openatelier/agent-contracts` | — | [`packages/oa/agent-contracts/src/index.ts`](../packages/oa/agent-contracts/src/index.ts) |
+| `@openatelier/agent-directory` | — | [`packages/oa/agent-directory/src/index.ts`](../packages/oa/agent-directory/src/index.ts) |
+| `@openatelier/agent-directory-builtin` | — | [`packages/oa/agent-directory-builtin/src/index.ts`](../packages/oa/agent-directory-builtin/src/index.ts) |
+| `@openatelier/agent-directory-paseo` | — | [`packages/oa/agent-directory-paseo/src/index.ts`](../packages/oa/agent-directory-paseo/src/index.ts) |
 | `@openatelier/identity` | — | [`packages/oa/identity/index.mjs`](../packages/oa/identity/index.mjs) |
+| `@openatelier/paseo-runtime` | — | [`packages/oa/paseo-runtime/src/index.ts`](../packages/oa/paseo-runtime/src/index.ts) |
 <!-- END GENERATED config-catalog:library -->

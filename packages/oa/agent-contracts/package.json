@@ -1,6 +1,6 @@
 {
   "name": "@openatelier/agent-contracts",
-  "description": "OpenAtelier agent protocol identifiers shared by the Host and the browser",
+  "description": "OpenAtelier agent protocol and Host provider types",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
@@ -10,9 +10,14 @@
   "exports": {
     ".": { "types": "./lib/types/index.d.ts", "default": "./lib/types/index.js" },
     "./ids": { "types": "./lib/types/ids.d.ts", "default": "./lib/types/ids.js" },
+    "./public": { "types": "./lib/types/public.d.ts", "default": "./lib/types/public.js" },
+    "./host": { "types": "./lib/types/host.d.ts", "default": "./lib/types/host.js" },
     "./package.json": "./package.json"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-brand": "workspace:*"
+    "@agentclientprotocol/sdk": "2.15.0",
+    "@deepseek-ai/dsh-brand": "workspace:*",
+    "@deepseek-ai/dsh-session": "workspace:*",
+    "@deepseek-ai/dsh-workspace": "workspace:*"
   }
 }

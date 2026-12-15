@@ -1,0 +1,329 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`preserves the host declaration snapshot 1`] = `
+"import type { Branded } from '@deepseek-ai/dsh-brand';
+import type * as OA from './public.ts';
+import type { OaSessionId } from './ids.ts';
+export type ProviderKey = Branded<'openatelier.providerKey'>;
+export type NativeId = Branded<'openatelier.nativeId'>;
+export type InstanceId = Branded<'openatelier.instanceId'>;
+export interface HostSource {
+    local(): OA.HostEntry;
+}
+export interface NativeRef {
+    readonly provider: ProviderKey;
+    readonly instance: InstanceId;
+    readonly id: NativeId;
+}
+export type NativeSession = Omit<OA.SessionEntry, 'ref'> & {
+    readonly native: NativeRef;
+    readonly claimedId?: OaSessionId;
+};
+export type NativeFrame = OA.Change<NativeSession, NativeRef>;
+export interface Reservation {
+    readonly input: OA.CreateInput;
+    readonly proposedId: OaSessionId;
+}
+export interface SessionChannel {
+    follow(native: NativeRef, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>;
+    send(native: NativeRef, input: OA.SendInput, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>;
+    respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<void>;
+    cancel(native: NativeRef, signal: AbortSignal): Promise<void>;
+}
+export type Mutation = {
+    kind: 'rename';
+    title: string;
+} | {
+    kind: 'archive' | 'unarchive' | 'mark-read';
+};
+export interface AgentProvider {
+    readonly key: ProviderKey;
+    readonly instance: InstanceId;
+    readonly agentIds: readonly OA.AgentId[];
+    readonly presentation: 'embedded' | 'public';
+    readonly channel?: SessionChannel;
+    catalog(query: OA.CatalogQuery, signal: AbortSignal): AsyncIterable<OA.CatalogFrame>;
+    refresh(query: OA.CatalogQuery, signal: AbortSignal): Promise<void>;
+    sessions(signal: AbortSignal): AsyncIterable<NativeFrame>;
+    create(request: Reservation, signal: AbortSignal): Promise<NativeSession>;
+    mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>;
+}
+export interface ProviderRegistry {
+    register(provider: AgentProvider): () => void;
+}
+export interface EmbeddedClaim {
+    resolve(ref: OA.SessionRef, signal: AbortSignal): Promise<'mine' | 'not-mine'>;
+}
+export interface Directory {
+    readonly catalog: OA.AgentCatalog;
+    readonly index: OA.SessionIndex;
+    readonly conversation: OA.Conversation;
+    readonly registry: ProviderRegistry;
+    readonly claim: EmbeddedClaim;
+}
+export type { Activity, ActivityRegistry, ActivitySource, ShutdownReason, StopResult } from '@deepseek-ai/dsh-workspace';
+export type Health = {
+    state: 'idle' | 'starting' | 'stopping';
+} | {
+    state: 'online';
+    generation: number;
+} | {
+    state: 'offline' | 'pending-cleanup';
+    reason: string;
+};
+"
+`;
+
+exports[`preserves the ids declaration snapshot 1`] = `
+"import type { Branded } from '@deepseek-ai/dsh-brand';
+export type OaSessionId = Branded<'openatelier.sessionId'>;
+"
+`;
+
+exports[`preserves the public declaration snapshot 1`] = `
+"import type { Branded } from '@deepseek-ai/dsh-brand';
+import type * as ACP from '@agentclientprotocol/sdk';
+import type { OaSessionId } from './ids.ts';
+export type HostId = Branded<'openatelier.hostId'>;
+export type AgentId = Branded<'openatelier.agentId'>;
+export type OperationId = Branded<'openatelier.operationId'>;
+export type Cursor = Branded<'openatelier.cursor'>;
+export type ItemId = Branded<'openatelier.itemId'>;
+export type MessageId = Branded<'openatelier.messageId'>;
+export type RequestId = Branded<'openatelier.requestId'>;
+export type TurnId = Branded<'openatelier.turnId'>;
+export interface SessionRef {
+    readonly hostId: HostId;
+    readonly id: OaSessionId;
+}
+export interface HostEntry {
+    readonly id: HostId;
+    readonly name: string;
+    readonly isLocal: boolean;
+    readonly online: boolean;
+}
+export interface Choice {
+    readonly id: string;
+    readonly label: string;
+    readonly description: string;
+}
+export type Availability = 'loading' | 'ready' | 'not-installed' | 'disabled' | 'unreachable' | 'error';
+export type Login = 'checking' | 'authenticated' | 'required' | 'unknown' | 'not-applicable';
+export interface AgentEntry {
+    readonly hostId: HostId;
+    readonly id: AgentId;
+    readonly label: string;
+    readonly icon?: string;
+    readonly availability: Availability;
+    readonly version?: string;
+    readonly login: Login;
+    readonly detail?: string;
+    readonly models: readonly Choice[];
+    readonly modes: readonly Choice[];
+    readonly defaults: {
+        readonly modelId?: string;
+        readonly modeId?: string;
+    };
+    readonly capabilities: readonly Capability[];
+}
+export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond' | 'rename' | 'archive' | 'unarchive' | 'mark-read';
+export interface SessionEntry {
+    readonly ref: SessionRef;
+    readonly agentId: AgentId;
+    readonly title: string;
+    readonly cwd: string;
+    readonly updatedAt: number;
+    readonly archived: boolean;
+    readonly unread: boolean;
+    readonly reachable: boolean;
+    readonly status: 'idle' | 'running' | 'needs-input' | 'error' | 'closed';
+    readonly modelId?: string;
+    readonly modeId?: string;
+    readonly recovery: 'ready' | 'requires-resume' | 'history-only' | 'unknown';
+    readonly actions: readonly Capability[];
+    readonly detail?: string;
+}
+export type Change<T, K> = {
+    readonly kind: 'baseline';
+    readonly entries: readonly T[];
+} | {
+    readonly kind: 'upsert';
+    readonly entry: T;
+} | {
+    readonly kind: 'remove';
+    readonly key: K;
+};
+export interface CatalogQuery {
+    readonly hostId: HostId;
+    readonly cwd?: string;
+}
+export interface IndexQuery {
+    readonly hostId: HostId;
+    readonly cwd?: string;
+    readonly agentId?: AgentId;
+    readonly query?: string;
+    readonly archived?: boolean;
+}
+export type CatalogFrame = Change<AgentEntry, AgentId>;
+export type IndexFrame = Change<SessionEntry, SessionRef>;
+export interface AgentCatalog {
+    list(query: CatalogQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>;
+    follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>;
+    refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>;
+}
+export interface SessionIndex {
+    list(query: IndexQuery, signal: AbortSignal): Promise<readonly SessionEntry[]>;
+    follow(query: IndexQuery, signal: AbortSignal): AsyncIterable<IndexFrame>;
+    rename(ref: SessionRef, title: string, signal: AbortSignal): Promise<void>;
+    archive(ref: SessionRef, signal: AbortSignal): Promise<void>;
+    unarchive(ref: SessionRef, signal: AbortSignal): Promise<void>;
+    markRead(ref: SessionRef, signal: AbortSignal): Promise<void>;
+}
+export interface CreateInput {
+    readonly operationId: OperationId;
+    readonly hostId: HostId;
+    readonly agentId: AgentId;
+    readonly cwd: string;
+    readonly modelId?: string;
+    readonly modeId?: string;
+}
+export type TextBlock = Pick<Extract<ACP.ContentBlock, {
+    type: 'text';
+}>, 'type' | 'text'>;
+export interface SendInput {
+    readonly operationId: OperationId;
+    readonly prompt: readonly TextBlock[];
+}
+export interface SendReceipt {
+    readonly operationId: OperationId;
+    readonly messageId: MessageId;
+    readonly status: 'accepted' | 'unknown';
+}
+export type Detail = {
+    kind: 'exec';
+    command: string;
+    cwd: string;
+} | {
+    kind: 'write';
+    path: string;
+    before: string | null;
+    after: string;
+} | {
+    kind: 'plan';
+    markdown: string;
+} | {
+    kind: 'other';
+    description: string;
+} | {
+    kind: 'incomplete';
+    reason: string;
+};
+export type OnceOption = Pick<ACP.PermissionOption, 'optionId' | 'name'> & {
+    readonly kind: Extract<ACP.PermissionOptionKind, 'allow_once' | 'reject_once'>;
+};
+export interface Question {
+    readonly id: string;
+    readonly text: string;
+    readonly choices: readonly Choice[];
+    readonly multiple: boolean;
+    readonly allowText: boolean;
+    readonly required: boolean;
+}
+export type Pending = {
+    kind: 'permission';
+    requestId: RequestId;
+    toolCallId: string;
+    detail: Detail;
+    options: readonly OnceOption[];
+} | {
+    kind: 'question';
+    requestId: RequestId;
+    questions: readonly Question[];
+};
+export type Answer = {
+    kind: 'permission';
+    optionId: string;
+} | {
+    kind: 'question';
+    answers: readonly {
+        questionId: string;
+        choiceIds: readonly string[];
+        text?: string;
+    }[];
+};
+export type PublicUpdate = {
+    sessionUpdate: 'user_message_chunk' | 'agent_message_chunk' | 'agent_thought_chunk';
+    content: TextBlock;
+    messageId: MessageId;
+} | {
+    sessionUpdate: 'tool_call' | 'tool_call_update';
+    toolCallId: string;
+    title: string;
+    kind: ACP.ToolKind;
+    status: ACP.ToolCallStatus;
+    detail: Detail;
+    outputTail?: string;
+    outcome?: 'denied' | 'cancelled';
+} | {
+    sessionUpdate: 'plan';
+    entries: readonly Pick<ACP.PlanEntry, 'content' | 'priority' | 'status'>[];
+};
+export type ConversationItem = Pending | {
+    kind: 'update';
+    update: PublicUpdate;
+} | {
+    kind: 'turn-end';
+    reason: ACP.StopReason;
+} | {
+    kind: 'error';
+    code: FailureCode;
+    message: string;
+};
+export interface Row {
+    readonly id: ItemId;
+    readonly turn: TurnId;
+    readonly item: ConversationItem;
+}
+export interface Page {
+    readonly rows: readonly Row[];
+    readonly pending: readonly Pending[];
+    readonly hasEarlier: boolean;
+}
+export type ConversationFrame = {
+    readonly cursor: Cursor;
+} & ({
+    kind: 'baseline';
+    page: Page;
+} | {
+    kind: 'upsert';
+    row: Row;
+} | {
+    kind: 'retire';
+    id: ItemId;
+} | {
+    kind: 'pending';
+    requests: readonly Pending[];
+});
+export interface Conversation {
+    create(input: CreateInput, signal: AbortSignal): Promise<SessionRef>;
+    follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>;
+    send(ref: SessionRef, input: SendInput, signal: AbortSignal): Promise<SendReceipt>;
+    respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void>;
+    cancel(ref: SessionRef, signal: AbortSignal): Promise<void>;
+}
+export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled';
+export interface Failure {
+    readonly code: FailureCode;
+    readonly message: string;
+    readonly retryable: boolean;
+}
+"
+`;
+
+exports[`uses the installed ACP version reviewed for this projection 1`] = `
+{
+  "acp": "v1 schema-v1.38.0 (2326d480)",
+  "projection": "0.2.0",
+  "sdk": "2.15.0",
+}
+`;

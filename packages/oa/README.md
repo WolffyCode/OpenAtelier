@@ -20,8 +20,12 @@ The OpenAtelier desktop build uses private packages for application identity, br
 
 | Package | Role |
 |---|---|
-| [`agent-contracts`](agent-contracts/README.md) | Declares the identifier types of the agent protocol. |
+| [`agent-contracts`](agent-contracts/README.md) | Declares public agent services and Host registration types. |
+| [`agent-directory`](agent-directory/README.md) | Routes Session operations through registered providers. |
+| [`agent-directory-builtin`](agent-directory-builtin/README.md) | Adapts built-in Sessions to the directory. |
+| `agent-directory-paseo` | Adapts Paseo agents to the directory. |
 | [`identity`](identity/README.md) | Resolves channel names, data roots and the Host environment. |
+| `paseo-runtime` | Manages private Paseo process resources. |
 | [`ui-brand`](ui-brand/README.md) | Supplies the sidebar and blank conversation artwork and product copy. |
 
 ## Dev Note

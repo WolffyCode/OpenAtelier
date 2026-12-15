@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/oa/agent-contracts/README.md
 /:
-  en: d1314cb593061782
-  zh: 16e6b155596088db
+  en: 3bec5ca05da32ffa
+  zh: 01270014a8177e43
 /openatelier-agent-contracts:
   en: 6e8b934f861db01d
   zh: 9a22a75415e8a8ad
 /openatelier-agent-contracts/summary:
-  en: 4665c669d726f528
-  zh: 6965e194b0840823
+  en: 7c4c94726ff3a005
+  zh: d1525fafa045bf43
 /openatelier-agent-contracts/table-of-contents:
   en: cbfb676bb9a7a2de
   zh: f366d2759fbb78b1
 /openatelier-agent-contracts/use-this-package:
-  en: faea25888728c754
-  zh: d8a839c37e05ffd6
+  en: fc07c506ac5fb02a
+  zh: 687d4ed50d8072a8
 /openatelier-agent-contracts/understand-the-implementation:
-  en: 8307852e230b624f
-  zh: c806fb89e8a1e2da
+  en: dde4b5ff49828023
+  zh: ccca0a13bc3440a9
 /openatelier-agent-contracts/model-experience:
   en: 895bc50dd99c9579
   zh: 72549354bfdd8086
@@ -27,8 +27,8 @@
   en: 45904fd068993021
   zh: 9e33cad62fd03ce3
 /openatelier-agent-contracts/known-limitations-and-deferred-work:
-  en: c4b226efa19771d9
-  zh: 9d75406f575a1817
+  en: 8fae045a1d013f60
+  zh: a4e2714039834a2b
 /openatelier-agent-contracts/known-limitations-and-deferred-work/dev-note:
-  en: bb9dd1be078f0bd1
-  zh: 52757ef50ca96966
+  en: a3a954370f372c2a
+  zh: d3319fb0dbe543b8

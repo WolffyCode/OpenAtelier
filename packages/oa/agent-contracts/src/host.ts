@@ -1,0 +1,96 @@
+/**
+ * Host registration, native Session routing and lifecycle types.
+ * @module @openatelier/agent-contracts/host
+ */
+import type { Branded } from '@deepseek-ai/dsh-brand'
+import type * as OA from './public.ts'
+import type { OaSessionId } from './ids.ts'
+
+/** Logical provider identity independent of registration lifetime. */
+export type ProviderKey = Branded<'openatelier.providerKey'>
+
+/** Provider-local Session identifier. */
+export type NativeId = Branded<'openatelier.nativeId'>
+
+/** Identifies the provider instance that owns a native Session. */
+export type InstanceId = Branded<'openatelier.instanceId'>
+
+/** Supplies the local identity without exposing the browser Host list. */
+export interface HostSource { local(): OA.HostEntry }
+
+/** Native ids are scoped to one provider instance. */
+export interface NativeRef {
+  readonly provider: ProviderKey
+  readonly instance: InstanceId
+  readonly id: NativeId
+}
+
+/** A provider may claim an existing OpenAtelier id for a known Session. */
+export type NativeSession = Omit<OA.SessionEntry, 'ref'> & {
+  readonly native: NativeRef
+  readonly claimedId?: OaSessionId
+}
+
+/** Provider changes before directory id resolution. */
+export type NativeFrame = OA.Change<NativeSession, NativeRef>
+
+/** Proposed binding persisted before calling the provider. */
+export interface Reservation {
+  readonly input: OA.CreateInput
+  readonly proposedId: OaSessionId
+}
+
+/** Optional public conversation transport for one provider. */
+export interface SessionChannel {
+  follow(native: NativeRef, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>
+  send(native: NativeRef, input: OA.SendInput, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>
+  respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<void>
+  cancel(native: NativeRef, signal: AbortSignal): Promise<void>
+}
+
+/** Directory actions forwarded after resolving Session ownership. */
+export type Mutation =
+  | { kind: 'rename'; title: string }
+  | { kind: 'archive' | 'unarchive' | 'mark-read' }
+
+/** One registration supplies discovery, Session updates and optional messaging. */
+export interface AgentProvider {
+  readonly key: ProviderKey
+  readonly instance: InstanceId
+  readonly agentIds: readonly OA.AgentId[]
+  readonly presentation: 'embedded' | 'public'
+  readonly channel?: SessionChannel
+  catalog(query: OA.CatalogQuery, signal: AbortSignal): AsyncIterable<OA.CatalogFrame>
+  refresh(query: OA.CatalogQuery, signal: AbortSignal): Promise<void>
+  sessions(signal: AbortSignal): AsyncIterable<NativeFrame>
+  create(request: Reservation, signal: AbortSignal): Promise<NativeSession>
+  mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>
+}
+
+/** Registration returns a disposer scoped to that registration. */
+export interface ProviderRegistry {
+  register(provider: AgentProvider): () => void
+}
+
+/** Resolves ownership without revealing a native Session id to the browser. */
+export interface EmbeddedClaim {
+  resolve(ref: OA.SessionRef, signal: AbortSignal): Promise<'mine' | 'not-mine'>
+}
+
+/** Host services shared with providers and the embedded conversation owner. */
+export interface Directory {
+  readonly catalog: OA.AgentCatalog
+  readonly index: OA.SessionIndex
+  readonly conversation: OA.Conversation
+  readonly registry: ProviderRegistry
+  readonly claim: EmbeddedClaim
+}
+
+/** The workspace owns activity inspection and shutdown across all providers. */
+export type { Activity, ActivityRegistry, ActivitySource, ShutdownReason, StopResult } from '@deepseek-ai/dsh-workspace'
+
+/** Runtime state with a generation only while connected. */
+export type Health =
+  | { state: 'idle' | 'starting' | 'stopping' }
+  | { state: 'online'; generation: number }
+  | { state: 'offline' | 'pending-cleanup'; reason: string }

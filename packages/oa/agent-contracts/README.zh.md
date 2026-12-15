@@ -1,5 +1,5 @@
 ---
-description: "OpenAtelier agent 协议的标识类型。"
+description: "OpenAtelier agent 协议类型。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个私有包存放 OpenAtelier agent 协议的标识类型。包里只有类型，Host 和浏览器两边的程序都能引用。`./ids` 入口定义 `OaSessionId`。
+本包声明 agent 目录、会话索引、对话和提供方的类型。
 
 ## 目录
 
@@ -22,12 +22,12 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-用 `import type` 从 `@openatelier/agent-contracts/ids` 引入 `OaSessionId`。别的包都引用这一份，不另外定义。DSH 的 `SessionId` 和 `OaSessionId` 品牌不同，互相直接赋值编译不过；在两者之间转换的代码调用负责这处转换的包里的转换函数。
+用 `import type` 从 `@openatelier/agent-contracts/public` 引入三个服务。浏览器通过主机和 OA 会话标识定位会话。Host 插件从 `@openatelier/agent-contracts/host` 引入提供方登记和原生引用类型。从 `@openatelier/agent-contracts/ids` 引入 `OaSessionId`，其品牌与 DSH 会话标识不同。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`OaSessionId` 是 `@deepseek-ai/dsh-brand` 的品牌字符串。本包单独编成一个项目，不带 DOM 类型，也不引用浏览器包。每个工作区包都要有入口模块，所以包根也转出同一个类型；使用方引 `./ids`。
+公共入口只投影选定的 ACP 字段。Host 入口从工作区服务转出活动类型。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -41,9 +41,9 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 现在只有 `./ids`。协议消息类型以后加进本包的其他入口。
+- HostId 和 HostEntry 暂由本包声明，待 hosts 提供这两个类型后移交。
 
 <a id="dev-note"></a>
 ### 开发备注
 
-本包没有运行时代码，所以不是桌面 Host 的依赖，也不打包。
+服务签名或 ACP 基线变动时要复核公共声明快照。
