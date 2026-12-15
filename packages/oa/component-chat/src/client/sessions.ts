@@ -107,13 +107,15 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   async openRecent(id: SessionId, creation?: ComponentCreateInfo<ChatKind>): Promise<boolean> {
     if (creation?.context.signal.aborted || this.lifetime.signal.aborted) return false
     const existing = this.locations.getSnapshot().get(toOaSessionId(id))
-    if (existing !== undefined) {
-      const result = await this.ctx.canvas.reveal(existing, { userInitiated: true, focus: true })
-      if (result.status !== 'revealed') return false
-      creation?.cancel()
-      return true
-    }
     const target = address(this.ctx.sessions.subagentAddress(id) ?? id)
+    if (existing !== undefined) {
+      if (creation) {
+        creation.resolve({ target })
+        return true
+      }
+      const result = await this.ctx.canvas.reveal(existing, { userInitiated: true, focus: true })
+      return result.status === 'revealed'
+    }
     if (!creation) {
       const result = await this.ctx.canvas.open({
         scene: 'openatelier.core/conversation', target: { target },

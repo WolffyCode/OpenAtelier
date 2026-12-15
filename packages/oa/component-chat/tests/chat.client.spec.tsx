@@ -408,7 +408,8 @@ describe('recent conversations', () => {
     expect(count('a')).toBe(1)
     await act(async () => { canvas.publish() })
     fireEvent.click(screen.getByText('北区 工作室'))
-    await expect(result).resolves.toEqual({ status: 'cancelled' })
+    const existing = canvas.components.getSnapshot()[0]!
+    await expect(result).resolves.toEqual({ status: 'revealed', cardId: existing.cardId, componentId: existing.id })
     expect(count('a')).toBe(1)
     expect(canvas.cards.getSnapshot()).toHaveLength(1)
   })
@@ -465,7 +466,7 @@ describe('recent conversations', () => {
     const result = choose()
     expect(screen.getByLabelText('Locate on canvas')).toBeDefined()
     fireEvent.click(screen.getByText('北区 工作室'))
-    await expect(result).resolves.toEqual({ status: 'cancelled' })
+    await expect(result).resolves.toEqual({ status: 'revealed', cardId: original.cardId, componentId: original.componentId })
     expect(reveal).toHaveBeenCalledExactlyOnceWith(original.componentId, { userInitiated: true, focus: true })
     expect(canvas.cards.getSnapshot()).toHaveLength(1)
     expect(canvas.cards.getSnapshot()[0]?.status).toBe('open')

@@ -306,6 +306,28 @@ describe('new cards and components', () => {
     expect(model.placeholder(next.placeholder.id)).toBeUndefined()
   })
 
+  it.each(['success', 'failure', 'other tab'])('settles the source grid after a picker reveal: %s', async (scenario) => {
+    const harness = noteHarness({ createViews: [NOTE_IMPLEMENTATION] })
+    const { model } = harness
+    const existing = await model.open(openRequest('picked'), { userInitiated: true })
+    if (existing.status !== 'opened') throw new Error('no target')
+    const empty = await model.createCard({ userInitiated: true })
+    if (empty.status !== 'empty-card') throw new Error('no source')
+    if (scenario === 'failure') await model.close(existing.cardId)
+    if (scenario === 'other tab') {
+      await model.addComponent(empty.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'other' } }, { userInitiated: true })
+    }
+    const adding = model.addCreated(empty.cardId, TEST_NOTE_KIND)
+    await settle()
+    const tab = model.drawn.getSnapshot().flatMap(card => card.tabs).find(item => item.kind === 'placeholder')
+    if (tab?.kind !== 'placeholder') throw new Error('no create view')
+    if (scenario === 'failure') harness.failures.push(new Error('reveal refused'))
+    tab.placeholder.settle({ note: 'picked' })
+    if (scenario === 'failure') await expect(adding).rejects.toThrow('reveal refused')
+    else await expect(adding).resolves.toMatchObject({ status: 'revealed', cardId: existing.cardId })
+    expect(cardOf(harness, empty.cardId)?.status).toBe(scenario === 'success' ? 'closed' : 'open')
+  })
+
   it('reveals content already on the canvas when the create view picks it, and drops the card made for it', async () => {
     const harness = noteHarness({ createViews: [NOTE_IMPLEMENTATION] })
     const { model } = harness

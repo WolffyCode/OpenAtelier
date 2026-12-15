@@ -525,7 +525,15 @@ export class CanvasModel implements CanvasService {
     if (existing !== undefined) {
       const withdrawn = this.withdraw(placeholder)
       const revealed = this.revealComponent(existing, placeholder.userInitiated, placeholder.userInitiated)
-      return { result: revealed.result, written: Promise.all([withdrawn, revealed.written]).then(() => undefined) }
+      const written = Promise.all([withdrawn, revealed.written]).then(() => {
+        if (revealed.result.status !== 'revealed' || placeholder.isNewCard || placeholder.mode !== 'create') return
+        // A successful pick elsewhere consumes an empty grid. Another tab may have arrived during the reveal.
+        const source = this.cardRecord(placeholder.cardId)
+        if (source?.status === 'open' && !this.hasPlaceholders(source.id) && this.componentsOf(source.id).length === 0) {
+          return this.closeCard(source)
+        }
+      })
+      return { result: revealed.result, written }
     }
     this.dropPlaceholder(placeholder)
     const card = this.cardRecord(placeholder.cardId)

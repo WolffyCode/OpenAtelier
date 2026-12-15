@@ -115,7 +115,7 @@ export class FakeCanvas implements CanvasService {
       const parsed = this.type.state.parse(state)
       const same = this.components.getSnapshot().find(item => item.hostId === first.host &&
         this.type.identity!(this.type.state.parse(item.state)) === this.type.identity!(parsed))
-      if (same) return this.reveal(same.id, { ...options, focus: true })
+      if (same) return this.reveal(same.id, { userInitiated: options.userInitiated, focus: options.userInitiated })
       const id = brandString<ComponentId>('tab-' + ++this.sequence)
       const publish = () => this.components.set([...this.components.getSnapshot(), {
         cardId, id, state: parsed, status: 'open', title: '', hostId: first.host, kind: CHAT_KIND,
