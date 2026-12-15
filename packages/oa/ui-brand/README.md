@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private browser plugin displays the product name in the desktop sidebar and replaces the blank conversation artwork. It registers the desktop copy rules with the locale service.
+This private browser plugin replaces the blank conversation artwork. It registers the desktop copy rules with the locale service.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ Set `DSH_CLIENT_PRODUCT_NAME` at build time. The desktop profile loads this plug
 
 ## Understand the implementation
 
-The Host entry loads no services. The browser fills the sidebar mark and name, the conversation mark and a frame that passes through its children. Disposing the plugin removes the rules and all four occupants.
+The Host entry loads no services. The browser fills the conversation mark and a frame that passes through its children. Disposing the plugin removes the rules and both occupants.
 
 ## Model Experience
 

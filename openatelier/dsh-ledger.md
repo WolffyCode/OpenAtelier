@@ -536,6 +536,8 @@
 | 0310-P3 | `docs/config-catalog.md` | 画布注入存储领域 |
 | 0310-P3 | `docs/config-catalog.zh.md` | 画布注入存储领域 |
 | 0310-D7 | `pnpm-lock.yaml` | desktop-host 增加七个画布插件依赖 |
+| 0310-P9 | `pnpm-lock.yaml` | 品牌插件移除旧侧栏开发依赖 |
+| 0310-P9 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 移除品牌插件在旧侧栏的标记和标题登记 |
 
 ## 迁走
 

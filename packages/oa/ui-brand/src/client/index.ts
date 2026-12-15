@@ -1,9 +1,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { BrandMark, BrandName, HeroFrame } from './Brand.tsx'
+import { BrandMark, HeroFrame } from './Brand.tsx'
 
 /** Browser services used by the desktop composition. */
 export const inject = ['slots', 'locale']
@@ -41,8 +40,6 @@ export function apply(ctx: Context): void {
       } },
     ],
   }), 'desktop brand copy')
-  ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({ name: 'sidebar.brand.mark' }, BrandMark))
-  ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name' }, BrandName))
   ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({ name: 'conversation.hero.brand.mark' }, BrandMark))
   ctx.slots.inject('conversation.hero.frame', () => ctx.slots.register({ name: 'conversation.hero.frame', id: 'oa-frame' }, HeroFrame))
 }
