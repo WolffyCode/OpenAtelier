@@ -187,6 +187,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/client/ui-sidebar': { kind: 'none', reason: 'Browser-side UI plugin layer; registers nothing model-facing.' },
   'packages/client/ui-brand-official': { kind: 'none', reason: 'Browser-side presentation occupants; registers nothing model-facing.' },
   'packages/oa/identity': { kind: 'indirect', reason: 'The launcher supplies channel metadata consumed by the model request adapter.' },
+  'packages/oa/agent-contracts': { kind: 'none', reason: 'Type-only protocol identifiers. No runtime code, model input or Session events.' },
   'packages/oa/ui-brand': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/client/ui-approval': { kind: 'none', reason: 'Browser-side approval presentation; registers nothing model-facing.' },
   'packages/client/ui-chat': { kind: 'none', reason: 'Browser-side Chat presentation; registers nothing model-facing.' },

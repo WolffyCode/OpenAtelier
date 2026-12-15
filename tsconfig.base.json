@@ -30,6 +30,8 @@
     "paths": {
       "@openatelier/ui-brand": ["./packages/oa/ui-brand/src"],
       "@openatelier/ui-brand/client": ["./packages/oa/ui-brand/src/client"],
+      "@openatelier/agent-contracts": ["./packages/oa/agent-contracts/src/index.ts"],
+      "@openatelier/agent-contracts/ids": ["./packages/oa/agent-contracts/src/ids.ts"],
       "@deepseek-ai/dsh-desktop-publisher/*": ["./apps/desktop-publisher/src/*"],
       "@deepseek-ai/dsh-client-script-realm": ["./packages/client/script-realm/src/index.ts"],
       "@deepseek-ai/dsh-client-script-realm/client": ["./packages/client/script-realm/src/client/index.ts"],
