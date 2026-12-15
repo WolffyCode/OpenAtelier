@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private browser plugin will occupy `root` and declare the stage and island slots. `./client/contract` holds the slot names and the island item order.
+This private browser plugin occupies `root` and declares the stage and island slots. `./client/contract` holds the slot names and the island item order.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ Register the canvas in `oa.shell.stage` and island items in `oa.shell.island.ite
 
 ## Understand the implementation
 
-The plugin is an empty skeleton. Only the contract module has content.
+The frame projects the theme and the focused Session title. It provides the layout service, overlay and bottom slots without registering the original sidebars.
 
 ## Model Experience
 
@@ -37,7 +37,7 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- The plugin registers nothing yet; its behavior arrives with the canvas work.
+- The canvas and island entries are supplied by separate plugins.
 
 ### Dev Note
 

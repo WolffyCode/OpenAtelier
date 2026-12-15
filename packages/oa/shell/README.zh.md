@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个私有浏览器插件以后占用 `root`，声明舞台和浮岛插槽。`./client/contract` 放插槽名和浮岛条目的顺序。
+这个私有浏览器插件占用 `root`，声明舞台和浮岛插槽。`./client/contract` 放插槽名和浮岛条目的顺序。
 
 ## 目录
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-插件现在是空骨架，只有契约模块有内容。
+外框投放主题并显示焦点会话的标题。它提供布局服务、浮层和底部插槽，不登记原来的侧栏。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -41,7 +41,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 插件现在什么都不登记，行为随画布的工作加进来。
+- 画布和浮岛中的条目由各自的插件提供。
 
 <a id="dev-note"></a>
 ### 开发备注
