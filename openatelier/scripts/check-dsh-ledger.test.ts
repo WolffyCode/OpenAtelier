@@ -45,6 +45,25 @@ test('checks both cumulative changes and transient commits after the snapshot me
   put(ledger, text)
   const good = commit('feat: identity 0307-P1')
   verify()
+  const source = 'packages/client/ui-layout/src/client/theme-presenter.ts'
+  const config = JSON.parse(run('show', 'HEAD:.jscpd.json')) as { ignore: string[] }
+  const customization = text + '## 定制\n| 0310-D6 | `.jscpd.json` | theme |\n'
+  const migration = `## 迁走\n| ${source} | 重写接手 | @openatelier/shell | ${base.slice(0, 8)} | ${source} | 0310-D6 |\n`
+  const checkMigration = (rows: string, extra: string[]) => {
+    run('update-ref', 'HEAD', good)
+    put('.jscpd.json', JSON.stringify({ ...config, ignore: [...config.ignore, ...extra] }))
+    put(ledger, customization + rows)
+    commit('dsh: theme 0310-D6')
+    verify()
+  }
+  checkMigration(migration, [source])
+  assert.throws(() => checkMigration('', [source]), /Unrecorded ignore/)
+  assert.throws(() => checkMigration(migration, []), /Missing or repeated ignore/)
+  assert.throws(() => checkMigration(migration, [source, 'packages/**']), /Unrecorded ignore/)
+  assert.throws(() => checkMigration(migration.replace('重写接手', 'unknown'), [source]), /Invalid migration row/)
+  assert.throws(() => checkMigration(migration.replaceAll(source, 'missing.ts'), ['missing.ts']), /Unknown copied source/)
+  run('update-ref', 'HEAD', good)
+  run('read-tree', good)
   put('unexpected.ts', 'temporary')
   commit('feat: temporary')
   run('update-index', '--force-remove', 'unexpected.ts')

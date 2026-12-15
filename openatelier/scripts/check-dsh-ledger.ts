@@ -5,8 +5,12 @@ import { existsSync } from 'node:fs'
 const ledger = 'openatelier/dsh-ledger.md'
 const product = /^(?:openatelier\/|packages\/oa\/|apps\/desktop\/oa-icons\/|apps\/desktop-host\/openatelier\.patch\.yml$)/
 const generated = /^(?:pnpm-lock\.yaml|docs\/(?:config|tool|persistence)-catalog(?:\.zh)?\.md|packages\/extensions\/cordis-client-runner\/src\/client\/slot-catalog\.ts|packages\/extensions\/cordis-host-runner\/src\/api-catalog\.ts|packages\/preset\/agent-preset\/skills\/dsh-doc\/references\/packages\.md)$/
-const sections = new Set(['口子', '定制', '删除', '生成物'])
-type Row = { id: string, path: string, section: string, line: string }
+const moved = '迁走'
+const duplicateConfig = '.jscpd.json'
+const migrationMethods = new Set(['整包替换', '局部迁出', '重写接手'])
+const changeId = /^\d{4}-[\w-]+$/
+const sections = new Set(['口子', '定制', '删除', '生成物', moved])
+type Row = { id: string, path: string, section: string, line: string, copies?: string[] }
 type Edit = { path: string, status: string }
 
 /** Run a read-only Git query in the current repository.
@@ -39,8 +43,20 @@ function readLedger(tree: string) {
     if (line.startsWith('## ')) section = line.slice(3)
     if (!sections.has(section) || !line.startsWith('| ') || line.startsWith('| 变更号 ')) continue
     const fields = line.split('|').map(field => field.trim().replace(/^`|`$/g, ''))
+    if (section === moved) {
+      if (line.startsWith('| 来源路径 |')) continue
+      const [, path, method, destination, revision, files, id] = fields
+      const copies = files === '无' ? [] : files?.split(', ').map(file => file.replace(/^`|`$/g, ''))
+      if (fields.length !== 8 || !path || product.test(path) || !method || !migrationMethods.has(method)
+        || !destination?.startsWith('@openatelier/') || !revision || !/^[a-f0-9]{8,40}$/.test(revision)
+        || !copies || copies.some(file => !file || product.test(file)) || !id || !changeId.test(id)) {
+        throw new Error(`Invalid migration row ${line}`)
+      }
+      rows.push({ id, path, section, line, copies })
+      continue
+    }
     const [, id, path, note] = fields
-    if (!id || !/^\d{4}-[\w-]+$/.test(id) || !path || !note || fields.length !== 5 || product.test(path)) {
+    if (!id || !changeId.test(id) || !path || !note || fields.length !== 5 || product.test(path)) {
       throw new Error(`Invalid ledger row ${line}`)
     }
     rows.push({ id, path, section, line })
@@ -48,7 +64,33 @@ function readLedger(tree: string) {
   return { base, rows }
 }
 
+function ignoredPaths(tree: string): string[] {
+  const config = JSON.parse(git('show', `${tree}:${duplicateConfig}`)) as { ignore?: unknown }
+  const paths = config.ignore
+  if (!Array.isArray(paths) || paths.some(path => typeof path !== 'string') || new Set(paths).size !== paths.length) {
+    throw new Error(`Invalid ignore list in ${duplicateConfig}`)
+  }
+  return paths as string[]
+}
+
+function checkCopies(tree: string, base: string, rows: Row[]) {
+  const original = new Set(ignoredPaths(base))
+  const additions = new Set(ignoredPaths(tree).filter(path => !original.has(path)))
+  for (const row of rows) {
+    if (!row.copies) continue
+    for (const file of row.copies) {
+      if (!additions.delete(file)) throw new Error(`Missing or repeated ignore for ${file}`)
+      if (!git('ls-tree', '--name-only', tree, '--', `:(literal)${file}`)) throw new Error(`Unknown copied source ${file}`)
+      if (!rows.some(entry => entry.section === '定制' && entry.path === duplicateConfig && entry.id === row.id)) {
+        throw new Error(`Missing ${duplicateConfig} customization for ${row.id}`)
+      }
+    }
+  }
+  if (additions.size) throw new Error(`Unrecorded ignore: ${[...additions].join(', ')}`)
+}
+
 function matches(row: Row, edit: Edit) {
+  if (row.section === moved) return false
   if (row.section === '删除') return edit.status === 'D' && (row.path.endsWith('/') ? edit.path.startsWith(row.path) : edit.path === row.path)
   return row.path === edit.path && edit.status !== 'D' && (row.section === '生成物') === generated.test(row.path)
 }
@@ -71,7 +113,7 @@ function checkCommit(commit: string) {
     if (!ids.has(row.id) || (!upstream && row.section !== '生成物')) fail(`unexpected ledger change ${row.id} ${row.path}`)
   }
   for (const edit of touched) {
-    if (![...added, ...removed].some(row => matches(row, edit) || row.path === edit.path)) fail(`missing ledger change for ${edit.path}`)
+    if (![...added, ...removed].some(row => matches(row, edit) || (row.section !== moved && row.path === edit.path))) fail(`missing ledger change for ${edit.path}`)
   }
   for (const edit of changed.filter(edit => generated.test(edit.path))) {
     if (!rows.some(row => matches(row, edit) && ids.has(row.id))) fail(`unattributed generated file ${edit.path}`)
@@ -116,12 +158,13 @@ export function checkLedger(ref = 'HEAD', cached = false): void {
   const { base, rows } = readLedger(tree)
   if (base !== upstream) throw new Error(`Expected upstream parent ${upstream}`)
   if (git('ls-tree', '--name-only', tree, '--', '.github', '.gitlab-ci.yml')) throw new Error('Upstream CI remains in the tree')
+  checkCopies(tree, base, rows)
   const changes = edits(base, tree).filter(edit => !product.test(edit.path))
   for (const change of changes) {
     if (!rows.some(row => matches(row, change))) throw new Error(`Unlisted ${change.status} ${change.path}`)
   }
   for (const row of rows) {
-    if (row.section !== '生成物' && !changes.some(edit => matches(row, edit))) throw new Error(`Stale ledger row ${row.path}`)
+    if (row.section !== moved && row.section !== '生成物' && !changes.some(edit => matches(row, edit))) throw new Error(`Stale ledger row ${row.path}`)
   }
 }
 
