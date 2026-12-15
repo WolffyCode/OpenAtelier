@@ -1862,7 +1862,7 @@ describe('host navigation', () => {
       b.sessions.list.set(sessionState([summary('current')]))
     }
     expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('current-home') })
-    await vi.waitFor(() => expect(b.sessions.retain).toHaveBeenCalledTimes(hosted ? 0 : 1))
+    await vi.waitFor(() => { expect(b.sessions.retain).toHaveBeenCalledTimes(hosted ? 0 : 1) })
   })
 
   it.each([true, false])('waits for a late navigation mode before restoring (%s)', (hosted) => {
@@ -1924,9 +1924,9 @@ describe('host navigation', () => {
     expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('中文 目录'), agentPreset: 'writer' })
     await expect(fork).resolves.toBe(sid('forked'))
     expect(b.sessions.fork).toHaveBeenCalledWith(expect.objectContaining({ atSeq: 5 }))
-    await vi.waitFor(() => expect(b.requestDraftInitialization).toHaveBeenCalledWith(
+    await vi.waitFor(() => { expect(b.requestDraftInitialization).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: sid('created-中文 目录') }), { prompt: '中文 草稿', whenDraftExists: 'replace' },
-    ))
+    ) })
   })
 
   it('keeps exclusion requests independent even with identical presets and a pending normal connection', async () => {

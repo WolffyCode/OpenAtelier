@@ -203,7 +203,7 @@
 | 0310-D2 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 整页命令对象替身，配置夹具并验证启动时直接接手 |
 | 0310-D1 | `packages/client/ui-workspace/tests/session-status.client.ts` | 整页命令对象替身 |
 | 0310-D2 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 命令对象替身；全局页时的原因断言改成 noSession；新增焦点在 B 只作用于 B，两处来源断言改验 requestFork(a, { openWhenUnhosted: false })，重试次数改验 requestFork 三次 |
-| 0310-D2 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 整页命令对象替身，配置夹具，验证导航生命周期、排队、分叉、排除、草稿 |
+| 0310-D2 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 整页命令对象替身，配置夹具，验证导航生命周期、排队、分叉、排除、草稿，显式丢弃测试回调返回值，断言不变 |
 | 0310-D1 | `packages/extensions/ui-cordis/src/client/CordisPanel.tsx` | 面板的当前会话改读命令对象 |
 | 0310-D1 | `packages/extensions/ui-cordis/src/client/index.ts` | 注入 uiSession，给面板命令对象 |
 | 0310-D1 | `packages/extensions/ui-cordis/src/client/slots.ts` | 面板注入加 commandTarget |
@@ -287,7 +287,7 @@
 | 0310-D3 | `packages/client/ui-sidebar-right/README.zh.md` | 说明右栏接手者的登记、撤销和来源规则 |
 | 0310-D3 | `packages/client/ui-sidebar-right/src/client/index.ts` | 右栏打开接手者、五个入口和可用性订阅 |
 | 0310-D3 | `packages/client/ui-sidebar-right/src/client/service.ts` | 右栏打开接手者、五个入口和可用性订阅 |
-| 0310-D3 | `packages/client/ui-sidebar-right/tests/open-handler.client.spec.ts` | 验证右栏打开接手者、五个入口和可用性订阅 |
+| 0310-D3 | `packages/client/ui-sidebar-right/tests/open-handler.client.spec.ts` | 验证右栏打开接手者、五个入口和可用性订阅，显式丢弃测试回调返回值，断言不变 |
 | 0310-D3 | `packages/client/ui-skill/src/client/index.ts` | 技能文档携带来源会话 |
 | 0310-D3 | `packages/client/ui-skill/tests/browser-plugin.client.spec.ts` | 验证技能文档携带来源会话 |
 | 0310-D3 | `packages/client/ui-subagent/src/client/index.ts` | 子会话侧开以父会话为发起者 |
