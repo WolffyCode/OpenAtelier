@@ -35,6 +35,7 @@
       "@openatelier/agent-contracts/public": ["./packages/oa/agent-contracts/src/public.ts"],
       "@openatelier/agent-contracts/host": ["./packages/oa/agent-contracts/src/host.ts"],
       "@openatelier/agent-directory": ["./packages/oa/agent-directory/src/index.ts"],
+      "@openatelier/agent-directory/types": ["./packages/oa/agent-directory/src/types.ts"],
       "@openatelier/agent-directory-builtin": ["./packages/oa/agent-directory-builtin/src/index.ts"],
       "@openatelier/agent-directory-paseo": ["./packages/oa/agent-directory-paseo/src/index.ts"],
       "@openatelier/paseo-runtime": ["./packages/oa/paseo-runtime/src/index.ts"],

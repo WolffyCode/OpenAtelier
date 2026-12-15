@@ -206,6 +206,13 @@ export const SERVICE_PAGE: Record<string, string> = {
  * subsystems page nor the model-visible runtime catalog publishes it.
  */
 export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
+  oaHostSource: 'Local Host identity input for the private desktop profile — packages/oa/agent-directory/README.md',
+  oaAgentDirectory: 'Agent directory composition for the private desktop profile — packages/oa/agent-directory/README.md',
+  oaProviderRegistry: 'Host provider registration for the private desktop profile — packages/oa/agent-directory/README.md',
+  oaEmbeddedClaim: 'Embedded Session ownership for the private desktop profile — packages/oa/agent-directory/README.md',
+  oaAgentCatalog: 'Agent discovery remote service for the private desktop profile — packages/oa/agent-directory/README.md',
+  oaSessionIndex: 'Session index remote service for the private desktop profile — packages/oa/agent-directory/README.md',
+  oaConversation: 'Conversation remote service for the private desktop profile — packages/oa/agent-directory/README.md',
   cuaEnabled: 'profile activation for native providers and preview services — packages/computer-use/cua/README.md',
   cuaInputPreference: 'profile setting for native Computer Use — packages/computer-use/cua/README.md owns its storage and precedence',
   cuaPreviewPreference: 'profile setting for native Computer Use — packages/computer-use/cua/README.md owns its storage and the plugins it stops',

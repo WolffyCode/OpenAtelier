@@ -6,13 +6,13 @@
  * itself must reach nested (`src/**`) and Events-only merge files.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import ts from 'typescript'
 import { contextKeyMap, contextMergeFiles, eventNameList } from './cordis-walk.ts'
-import { walkPartitionProblems } from './gen-cordis-catalog.ts'
+import { SERVICE_WALK_EXEMPTIONS, walkPartitionProblems } from './gen-cordis-catalog.ts'
 import type { WalkPartitionInput, WalkPartitionMaps } from './gen-cordis-catalog.ts'
 
 const roots: string[] = []
@@ -46,6 +46,25 @@ function baseline(): { input: WalkPartitionInput; maps: WalkPartitionMaps } {
 }
 
 describe('walkPartitionProblems', () => {
+  it.each([
+    ['oaHostSource', 'index'], ['oaAgentDirectory', 'index'], ['oaProviderRegistry', 'index'],
+    ['oaEmbeddedClaim', 'index'], ['oaAgentCatalog', 'remote'], ['oaSessionIndex', 'remote'],
+    ['oaConversation', 'remote'],
+  ])('requires a documented owner for the private service ctx.%s', (key, file) => {
+    const { input, maps } = baseline()
+    const source = `packages/oa/agent-directory/src/${file}.ts`
+    const readme = 'packages/oa/agent-directory/README.md'
+    const reason = SERVICE_WALK_EXEMPTIONS[key]!
+    expect(reason).toContain(readme)
+    expect(readFileSync(join(import.meta.dirname, '..', readme), 'utf8')).toContain('`ctx.' + key + '`')
+    const declaredKeys = new Map(input.declaredKeys).set(key, source)
+    const serviceWalkExemptions = { ...maps.serviceWalkExemptions, [key]: reason }
+    expect(walkPartitionProblems({ ...input, declaredKeys }, { ...maps, serviceWalkExemptions })).toEqual([])
+    expect(walkPartitionProblems({ ...input, declaredKeys }, maps)).toEqual([
+      expect.stringContaining(`ctx.${key} (${source}) is declared in a Context merge but invisible`),
+    ])
+  })
+
   it('accepts a partition where every declared key and event is rendered or exempted', () => {
     const { input, maps } = baseline()
     expect(walkPartitionProblems(input, maps)).toEqual([])
