@@ -150,6 +150,8 @@ export interface WebBootRelease {
 
 /** The composed client entry graph the host injects as `window.__DSH_BOOT__`. */
 export interface WebBootGraph {
+  /** Deployment-required package names. Omission keeps the built-in activation policy. */
+  required?: string[]
   /** Consistency anchor over the current entry and batch descriptors. */
   rev: string
   /** Host release identity; absent from a Host that publishes none. */
@@ -199,6 +201,8 @@ export interface BootPluginRow {
 
 /** The parsed boot manifest: one wire, two consumer views. */
 export interface BootManifest {
+  /** Deployment-required package names. Omission keeps the built-in activation policy. */
+  required?: readonly string[]
   /** Consistency anchor over the whole graph. */
   rev: string
   /** Host release identity carried by the graph; absent when the Host publishes none. */
@@ -397,7 +401,13 @@ export function parseBootManifest(wire: unknown): BootManifest {
     }
     return { ...row, initialUrl }
   })
-  return { rev: graph.rev, ...(release === undefined ? {} : { release }), modules, plugins }
+  const required = optionalStringArray('boot manifest', 'required', graph.required)
+  return {
+    rev: graph.rev,
+    ...(release === undefined ? {} : { release }),
+    ...(required === undefined ? {} : { required }),
+    modules, plugins,
+  }
 }
 
 /**

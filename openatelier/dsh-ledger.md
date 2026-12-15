@@ -221,6 +221,17 @@
 | 0310-D1 | `packages/experimental/client-ui-forge/src/client/review-page/ReviewDetailPane.tsx` | 把宿主可见性传给评审对话 |
 | 0310-D1 | `packages/experimental/client-ui-forge/src/client/slots.ts` | forge.review.conversation 加 onScreen |
 | 0310-D1 | `packages/experimental/client-ui-forge/tests/review-chat.client.spec.tsx` | 核宿主可见性交给会话界面 |
+| 0310-D5 | `packages/client/modules/README.md` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/client/modules/README.zh.md` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/client/modules/package.json` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/client/modules/src/client/manifest.ts` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/client/modules/src/index.ts` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/client/modules/tests/node-half.client.spec.ts` | 验证部署清单、缺项和激活失败 |
+| 0310-D5 | `packages/client/web/README.md` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/client/web/README.zh.md` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/client/web/src/boot-client.ts` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/client/web/tests/boot-client.client.spec.ts` | 验证部署清单、缺项和激活失败 |
+| 0310-D5 | `packages/test-support/client-runtime/src/assembly/test-client.ts` | 测试运行时使用同一份激活清单 |
 
 ## 定制
 
@@ -412,6 +423,10 @@
 | 0310-P1 | `docs/config-catalog.zh.md` | agent 协议标识和画布七个私有包的源入口 |
 | 0310-P1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 画布七个私有包清单 |
 | 0310-P1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 画布、外框、对话组件契约声明的插槽 |
+| 0310-D5 | `docs/config-catalog.md` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `docs/config-catalog.zh.md` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `pnpm-lock.yaml` | 浏览器必需条目配置和启动审计 |
 
 ## 暂缓（没改）
 

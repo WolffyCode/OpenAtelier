@@ -23,7 +23,7 @@ export type EntryStateLabel = (typeof STATE_LABELS)[keyof typeof STATE_LABELS] |
  * the minimum fatal set: an entry that a listed entry waits on leaves it
  * inactive, so that entry's failure also rejects startup.
  */
-const requiredClientEntryNames = new Set<string>([
+const requiredClientEntryNames: readonly string[] = [
   '@deepseek-ai/dsh-client-modules',
   '@deepseek-ai/dsh-api-session-controller',
   '@deepseek-ai/dsh-client-ui-renderer',
@@ -32,7 +32,7 @@ const requiredClientEntryNames = new Set<string>([
   '@deepseek-ai/dsh-client-ui-session-status',
   '@deepseek-ai/dsh-client-ui-chat',
   '@deepseek-ai/dsh-client-ui-sidebar',
-])
+]
 
 /** Inputs of {@link bootClient}. */
 export interface ClientBootOptions {
@@ -76,7 +76,7 @@ export async function bootClient(options: ClientBootOptions): Promise<void> {
   }
 
   await loader.await()
-  await assertEntriesActive(ctx, options.modules)
+  await assertEntriesActive(ctx, options.modules, manifest)
 }
 
 /**
@@ -90,6 +90,7 @@ export async function bootClient(options: ClientBootOptions): Promise<void> {
  *   has no fiber; a row with no record points at the console. An entry without a fiber
  *   failed to import or was rejected at creation (its module exports no plugin); like the
  *   Host audit's `failed to import`, both are reported as an import failure.
+ * @param manifest - Only explicit deployment requirements demand presence in addition to activation.
  * @param warn - sink for the optional-entry warning.
  * @returns resolves after any optional-entry warning.
  * @throws {Error} rejects when a required entry is inactive, listing every non-active entry with its
@@ -98,9 +99,17 @@ export async function bootClient(options: ClientBootOptions): Promise<void> {
 export async function assertEntriesActive(
   ctx: Context,
   modules: Pick<ClientModuleLoader, 'importError'>,
+  manifest: Pick<BootManifest, 'plugins' | 'required'>,
   warn: (message: string) => void = (message) => { console.warn(message) },
 ): Promise<void> {
   const failures: { name: string; reason: string }[] = []
+  const requiredNames = new Set(manifest.required ?? requiredClientEntryNames)
+  if (manifest.required !== undefined) {
+    const present = new Set(manifest.plugins.map(row => row.id))
+    for (const name of requiredNames) {
+      if (!present.has(name)) failures.push({ name, reason: 'missing from the boot graph' })
+    }
+  }
   for (const entry of ctx.loader.entries()) {
     const name = entry.options.name
     if (entry.fiber === undefined) {
@@ -125,7 +134,7 @@ export async function assertEntriesActive(
     }
   }
   if (failures.length === 0) return
-  const isRequired = (name: string): boolean => requiredClientEntryNames.has(name)
+  const isRequired = (name: string): boolean => requiredNames.has(name)
   const required = failures.filter(({ name }) => isRequired(name)).length
   if (required > 0) {
     const lines = failures.map(({ name, reason }) => `${name}${isRequired(name) ? ' (required)' : ''}: ${reason}`)

@@ -29,6 +29,8 @@ kind: "package-reference"
 
 组合或构建浏览器客户端插件时使用它：本包把包的 `dsh.client` 声明变成可加载的浏览器 bundle，无需任何逐插件接线。它随 web 组合激活；外壳在任何插件运行前启动它。
 
+设置 Host 端 modules 条目的 `requiredClientEntries`，即可通过 `WebBootGraph.required` 发布浏览器必需的完整包名清单。加载器就绪后，Host 在缺项集合变化时报告缺失的名称，继续提供当前图。
+
 ### 声明客户端插件
 
 浏览器插件包在其 `package.json` 中以 `platform: 'web'` 声明 `dsh.client`，导出 `./client` bundle，并在 `dsh.client.external` 下列出任何基座之外的模块请求。宿主半侧把每份声明变成 `/plugins` 下提供的 bundle，并让动态提供方先于其消费方加载。

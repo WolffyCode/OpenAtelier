@@ -262,7 +262,7 @@ export class TestClient {
       }
       await bootClient({ ctx, modules: system, manifest: system.manifest })
       if (options.allowInactiveEntries !== true) {
-        await assertEntriesActive(ctx, system, (report) => {
+        await assertEntriesActive(ctx, system, system.manifest, (report) => {
           throw new Error(`client-test-runtime: every roster entry must activate; pass allowInactiveEntries to tolerate it\n${report}`)
         })
       }
