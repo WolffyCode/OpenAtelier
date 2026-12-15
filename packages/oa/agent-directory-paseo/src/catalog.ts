@@ -8,6 +8,7 @@ import type {
 import type { PaseoClient as Client, Snapshot } from './client.ts'
 import { claude, inspectClaude, readLogin } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
+import { leases } from './leases.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 type Installation = Awaited<ReturnType<typeof inspectClaude>>
@@ -28,6 +29,20 @@ const states: Record<Snapshot['status'], Availability> = {
  */
 function snapshotKey(cwd: string | undefined): string {
   return 'snapshot:' + createHash('sha256').update(cwd ?? '').digest('hex').slice(0, 16)
+}
+
+/** @param snapshot Claude's daemon entry.
+ * @returns Models a user may select, with the daemon's default among them.
+ */
+export function selectableModels(snapshot: Snapshot) {
+  return (snapshot.models ?? []).filter(model => model.isSelectable !== false)
+}
+
+/** @param snapshot Claude's daemon entry.
+ * @returns Modes offered to the user, never plan mode.
+ */
+export function offeredModes(snapshot: Snapshot) {
+  return (snapshot.modes ?? []).filter(mode => !excludedModes.has(mode.id))
 }
 
 function choice(id: string, name: string, description: string | undefined): Choice {
@@ -61,8 +76,8 @@ export function claudeEntry(
     return { ...entry, availability: installation.availability }
   }
   const availability = states[snapshot.status]
-  const models = (snapshot.models ?? []).filter(model => model.isSelectable !== false)
-  const modes = (snapshot.modes ?? []).filter(mode => !excludedModes.has(mode.id))
+  const models = selectableModels(snapshot)
+  const modes = offeredModes(snapshot)
   const defaultModel = models.find(model => model.isDefault)
   const defaultMode = modes.find(mode => mode.id === snapshot.defaultModeId)
   const isUsable = availability === 'ready' && login !== 'required'
@@ -97,25 +112,15 @@ export class ClaudeCatalog {
    * @yields A baseline, then upserts. A lost connection reports the agent unreachable until a lease is regained.
    */
   async *follow(query: CatalogQuery, signal: AbortSignal): AsyncGenerator<CatalogFrame> {
-    // Awaits below can cancel the stream, so read the flag afresh instead of relying on the loop condition.
-    const ended = () => signal.aborted
     let first = true
     const frame = (entry: AgentEntry): CatalogFrame => {
       const kind = first ? 'baseline' : 'upsert'
       first = false
       return kind === 'baseline' ? { kind, entries: [entry] } : { kind, entry }
     }
-    while (!signal.aborted) {
-      let lease: Lease<Client>
-      try {
-        lease = await this.runtime.acquire(signal)
-      } catch (error) {
-        if (ended()) {
-          return
-        }
+    for await (const lease of leases(this.runtime, signal)) {
+      if (!lease) {
         yield frame(unreachable(query))
-        // Retrying here would relaunch a failing daemon forever. Another caller's lease, such as an explicit refresh, reconnects it.
-        await this.online(signal, error)
         continue
       }
       try {
@@ -125,7 +130,7 @@ export class ClaudeCatalog {
       } finally {
         lease.release()
       }
-      if (!ended()) {
+      if (lease.lost.aborted) {
         yield frame(unreachable(query))
       }
     }
@@ -199,20 +204,6 @@ export class ClaudeCatalog {
     } finally {
       unsubscribe()
       await interest.release()
-    }
-  }
-
-  private async online(signal: AbortSignal, cause: unknown): Promise<void> {
-    try {
-      for await (const health of this.runtime.observe(signal)) {
-        if (health.state === 'online') {
-          return
-        }
-      }
-    } catch (error) {
-      if (!signal.aborted) {
-        throw new ProviderFailure('offline', 'Paseo runtime stopped reporting health', { cause: [cause, error] })
-      }
     }
   }
 }

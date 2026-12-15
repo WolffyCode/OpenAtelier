@@ -80,7 +80,7 @@ test('available fixture resolves only its synthetic version', async (context) =>
   assert.deepEqual(events.map(entry => entry.event), ['ready', 'version', 'exit'])
 })
 
-const reply: Reply = { provider: 'claude', requestId: 'fixture', error: null, installation: null }
+const reply: Reply = { provider: 'claude', error: null, installation: null }
 
 test('an installed wrapper need not report a version', async () => {
   const installation = { inspection: { status: 'installed' } } as const

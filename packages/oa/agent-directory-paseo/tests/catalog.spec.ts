@@ -110,7 +110,7 @@ test('snapshot loading reports one start, its end reports a finish, and other di
   await next(stream)
   await next(stream)
   const generation = leases[0]!.generation
-  const [[key]] = probes as [[string]]
+  const key = String(probes[0]?.[0])
   assert.match(key, /^snapshot:[0-9a-f]{16}$/)
   assert.ok(!key.includes('work'))
   assert.deepEqual(probes, [[key, generation, 'finish']])

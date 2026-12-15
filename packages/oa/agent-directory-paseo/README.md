@@ -21,11 +21,13 @@ The Host describes Claude Code for each Host and working directory from the priv
 
 ## Use this package
 
-Follow the catalog with a Host and an optional working directory. The stream starts with a baseline and continues with upserts. Request an explicit refresh through the same catalog.
+Follow the catalog with a Host and an optional working directory. The stream starts with a baseline and continues with upserts. Request an explicit refresh through the same catalog. Follow the Session view per installation. Create a Session with the directory's reservation, then send its first message separately.
 
 ## Understand the implementation
 
 The daemon resolves the executable. The catalog reads the snapshot, then checks the installation, then reads the account status. It checks the installation only for an enabled source and reads the account only for an installed command. Plan mode is removed from the offered modes and defaults. Each snapshot that starts or ends loading is reported to the runtime's exit protection. A refresh is protected from its request until the daemon answers. A lost connection reports the agent unreachable until another lease brings the daemon back. The entry never includes diagnostic text or executable paths.
+
+The Session view lists every page of Claude agents, archived ones included, and then applies the daemon's upserts and removals. Each agent maps to a native reference under this installation. The `oa.sessionId` agent metadata carries the Session id the directory reserved. Creation first checks the selected model and mode against the current snapshot for the directory. Plan mode is refused, and creation fails when no allowed default mode exists. It then opens the directory and creates an agent with no prompt and no title, under an idempotency key derived from the reservation. Delivery reuses the directory's message id, so the daemon's receipt for that id prevents a second delivery. A busy agent is refused instead of interrupted or queued, unless its newest turn holds this message. Such a retry goes to the daemon, which answers it from the receipt.
 
 ## Model Experience
 
