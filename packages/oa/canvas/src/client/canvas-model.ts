@@ -527,7 +527,14 @@ export class CanvasModel implements CanvasService {
     const card = this.cardRecord(placeholder.cardId)
     /* v8 ignore next -- reconcile withdraws a placeholder as soon as its card is gone, so it is never committed */
     if (card === undefined) return { result: { status: 'cancelled' }, written: NOTHING_WRITTEN }
-    return this.commitInto(card, placeholder.type, placeholder.hostId, parsed.state, placeholder.userInitiated, placeholder.id)
+    const committed = this.commitInto(card, placeholder.type, placeholder.hostId, parsed.state, placeholder.userInitiated, placeholder.id)
+    if (!placeholder.isNewCard) return committed
+    // The pending card was written for this tab alone: when the tab cannot land, the card goes as well (review R5).
+    const written = committed.written.catch((error: unknown) => {
+      this.releaseNewCard(placeholder.cardId).catch(reportWriteFailure)
+      throw error
+    })
+    return { result: committed.result, written }
   }
 
   /** Steps 2–9 for a checked state: reveal the same content, or commit it into a card. */
@@ -696,13 +703,15 @@ export class CanvasModel implements CanvasService {
   /** Withdraw a placeholder: its card goes too when it was written for it and holds nothing else. */
   private withdraw(placeholder: Placeholder): Promise<void> {
     this.dropPlaceholder(placeholder)
-    const isEmptyNewCard = placeholder.isNewCard
-      && this.componentsOf(placeholder.cardId).length === 0
-      && !this.hasPlaceholders(placeholder.cardId)
     if (this.focused.getSnapshot()?.componentId === placeholder.id) this.focused.set(undefined)
-    if (!isEmptyNewCard) return NOTHING_WRITTEN
-    // The Host deletes a pending card that holds no tab.
-    return this.write([{ type: 'close-card', id: placeholder.cardId }])
+    return placeholder.isNewCard ? this.releaseNewCard(placeholder.cardId) : NOTHING_WRITTEN
+  }
+
+  /** Take back a card written for a placeholder; the Host deletes a pending card with no tab. */
+  private releaseNewCard(cardId: CardId): Promise<void> {
+    // A pending card only ever holds its own placeholder, and gains its tab in the write that opens it.
+    if (this.cardRecord(cardId) === undefined) return NOTHING_WRITTEN
+    return this.write([{ type: 'close-card', id: cardId }])
   }
 
   private dropPlaceholder(placeholder: Placeholder): void {

@@ -54,12 +54,12 @@ async function moduleOf(specifier: string): Promise<Plugin> {
   return (await import(specifier)) as Plugin
 }
 
-/** A Host with the real JSON backend, so every write is encoded, stored and read back. */
-async function startHost(): Promise<HostCanvasStore> {
+/** A Host with the real JSON backend under `root`, so every write is encoded, stored and read back after a restart. */
+async function startHost(root = mkdtempSync(join(tmpdir(), 'oa-canvas-windows-'))): Promise<HostCanvasStore> {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(await defaultOf(HOST_MODULES.storage))
-  await ctx.plugin(await moduleOf(HOST_MODULES.json), { root: mkdtempSync(join(tmpdir(), 'oa-canvas-windows-')) })
+  await ctx.plugin(await moduleOf(HOST_MODULES.json), { root })
   await ctx.plugin(await moduleOf(HOST_MODULES.domain), { backend: 'json' })
   const dispose = (): void => {}
   ctx.provide('typert', {
@@ -88,11 +88,18 @@ interface CanvasWindow {
   readonly model: CanvasModel
   /** Hand the window everything the Host sent it so far. */
   deliver(): Promise<void>
+  /** Errors the next writes of this window fail with instead of reaching the Host, one per write. */
+  readonly refusals: Error[]
 }
 
 async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: string): Promise<CanvasWindow> {
   const inbox: CanvasFollowFrame[] = []
-  const records = new CanvasRecords(changes => store.write(changes), () => Date.now())
+  const refusals: Error[] = []
+  const records = new CanvasRecords(async (changes) => {
+    const refusal = refusals.shift()
+    if (refusal !== undefined) throw refusal
+    return store.write(changes)
+  }, () => Date.now())
   const follow = new AbortController()
   follows.push(follow)
   void (async () => {
@@ -122,7 +129,7 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
     newId: () => `${name}-${String(++next)}`,
   })
   model.registerType(testNoteType())
-  return { model, deliver }
+  return { model, deliver, refusals }
 }
 
 /** Two windows that both show a card with these tabs; the last tab is the one the card shows. */
@@ -259,5 +266,38 @@ describe('two windows on one real Host', () => {
     const stored = await storedOf(store)
     expect(stored.components.map(component => component.id)).toEqual([x])
     expect(stored.cards).toMatchObject([{ status: 'closed', x: before?.x }])
+  })
+
+  it('R5: takes back the pending card when its first tab cannot land, and nothing comes back after a restart', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-windows-'))
+    const store = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const a = await openWindow(store, canvasId, 'a')
+    const init = Promise.withResolvers<{ readonly note: string }>()
+    let signal: AbortSignal | undefined
+    const spot = { x: 313, y: 12 }
+    const opening = a.model.createCard({
+      at: spot,
+      first: { kind: TEST_NOTE_KIND, mode: 'init', init: (given) => { signal = given; return init.promise } },
+      userInitiated: false,
+    })
+    await vi.waitFor(() => { expect(signal).toBeDefined() })
+    const [pending] = (await storedOf(store)).cards
+    expect(pending).toMatchObject({ status: 'pending' })
+    a.refusals.push(new Error('refused by the Host'))
+    init.resolve({ note: 'x' })
+    await expect(opening).rejects.toThrow('refused by the Host')
+    expect(signal?.aborted).toBe(true)
+    await vi.waitFor(async () => { expect((await storedOf(store)).cards).toEqual([]) })
+    expect((await storedOf(store)).components).toEqual([])
+    await a.deliver()
+    expect(a.model.drawn.getSnapshot()).toEqual([])
+    expect(a.model.cards.getSnapshot()).toEqual([])
+    // Nothing left takes the spot: a card made there now lands where the failed one stood.
+    const again = await a.model.createCard({ at: spot, userInitiated: false })
+    if (again.status !== 'empty-card') throw new Error('no empty card')
+    expect((await storedOf(store)).cards).toMatchObject([{ id: again.cardId, x: pending?.x, y: pending?.y, status: 'open' }])
+    const restarted = await startHost(root)
+    expect((await storedOf(restarted)).cards).toMatchObject([{ id: again.cardId }])
   })
 })
