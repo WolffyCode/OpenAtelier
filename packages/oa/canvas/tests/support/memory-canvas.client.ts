@@ -4,7 +4,7 @@
  */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import { CanvasModel, type Viewport } from '../../src/client/canvas-model.ts'
+import { CanvasModel, type CanvasModelOptions, type Viewport } from '../../src/client/canvas-model.ts'
 import { ValueSource } from '../../src/client/observable.ts'
 import { CanvasRecords } from '../../src/client/records.ts'
 import { TypeRegistry } from '../../src/client/registry.ts'
@@ -25,6 +25,7 @@ export interface MemoryCanvasOptions {
   readonly createViews?: readonly string[]
   readonly area?: AreaSize
   readonly notifyUnsupported: () => void
+  readonly decidePlacement?: CanvasModelOptions['decidePlacement']
 }
 
 /**
@@ -69,6 +70,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     notifyUnsupported: options.notifyUnsupported,
     newId: () => `id-${String(++next)}`,
     now: () => 1000,
+    ...options.decidePlacement === undefined ? {} : { decidePlacement: options.decidePlacement },
   })
   return { model, records, registry, camera, area, sent, failures, external: commit }
 }

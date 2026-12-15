@@ -2,7 +2,7 @@
 import { vi, type Mock } from 'vitest'
 import type { AreaSize } from '../../src/layout/world.ts'
 import type { CanvasSnapshot } from '../../src/types.ts'
-import { memoryCanvas } from './memory-canvas.client.ts'
+import { memoryCanvas, type MemoryCanvasOptions } from './memory-canvas.client.ts'
 
 export { CANVAS_ID, LOCAL_HOST } from './memory-canvas.client.ts'
 
@@ -11,6 +11,7 @@ export interface HarnessOptions {
   readonly snapshot?: CanvasSnapshot
   readonly createViews?: readonly string[]
   readonly area?: AreaSize
+  readonly decidePlacement?: MemoryCanvasOptions['decidePlacement']
 }
 
 /**

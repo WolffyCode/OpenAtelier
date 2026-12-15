@@ -42,6 +42,27 @@ export interface Viewport {
 }
 
 /** What the model needs from its plugin. */
+/**
+ * Step 7 of opening (plan §3.4): where an open would land, worked out before anything changes. Every placement of the
+ * canvas goes through one decision — a new card, a tab added to a card, a card revealed or reopened.
+ */
+export type PlacementCandidate =
+  | { readonly kind: 'new-card'; readonly userInitiated: boolean }
+  | { readonly kind: 'into-card' | 'reveal' | 'reopen'; readonly cardId: CardId; readonly userInitiated: boolean }
+
+/** Step 7's answer. 1a has the infinite canvas only, which allows every placement; the fixed screen (phase 6) adds refusals. */
+export interface PlacementDecision {
+  readonly kind: 'allow'
+}
+
+/**
+ * The infinite canvas: every placement goes ahead.
+ * @returns allow.
+ */
+export function allowEveryPlacement(): PlacementDecision {
+  return { kind: 'allow' }
+}
+
 export interface CanvasModelOptions {
   readonly records: CanvasRecords
   readonly canvasId: CanvasId
@@ -54,6 +75,8 @@ export interface CanvasModelOptions {
   readonly notifyUnsupported: () => void
   readonly newId: () => string
   readonly now: () => number
+  /** Step 7's decision; the infinite canvas ({@link allowEveryPlacement}) when not given. */
+  readonly decidePlacement?: (candidate: PlacementCandidate) => PlacementDecision
 }
 
 /** The focused component. */
@@ -430,6 +453,7 @@ export class CanvasModel implements CanvasService {
     if (cardTarget === undefined) return done({ status: 'rejected', reason: 'invalid-target' })
     const changes: StoredChange[] = []
     const isNewCard = 'placement' in cardTarget
+    this.decidePlacement(isNewCard ? { kind: 'new-card', userInitiated } : { kind: 'into-card', cardId: cardTarget.card.id, userInitiated })
     const card = isNewCard ? this.newCardRecord(type.defaultSize, cardTarget.placement, 'pending') : cardTarget.card
     if (isNewCard) changes.push({ type: 'card', value: card })
     const focusedHere = this.focused.getSnapshot()
@@ -512,7 +536,11 @@ export class CanvasModel implements CanvasService {
   ): StepOutcome<OpenResult> {
     const existing = this.findSame(type, hostId, state)
     if (existing !== undefined) return this.revealComponent(existing, userInitiated, userInitiated)
-    if ('card' in target) return this.commitInto(target.card, type, hostId, state, userInitiated)
+    if ('card' in target) {
+      this.decidePlacement({ kind: 'into-card', cardId: target.card.id, userInitiated })
+      return this.commitInto(target.card, type, hostId, state, userInitiated)
+    }
+    this.decidePlacement({ kind: 'new-card', userInitiated })
     const card = this.newCardRecord(type.defaultSize, target.placement, 'pending', target.newCardId)
     return this.commitInto(card, type, hostId, state, userInitiated, undefined, true)
   }
@@ -547,6 +575,7 @@ export class CanvasModel implements CanvasService {
   // ---- empty cards, reveal, close ----------------------------------------------------------------------------------
 
   private emptyCardStep(placement: Placement, userInitiated: boolean): StepOutcome<CardOpenResult> {
+    this.decidePlacement({ kind: 'new-card', userInitiated })
     const card = this.newCardRecord(EMPTY_CARD_SIZE, placement, 'open')
     const written = this.write([{ type: 'card', value: card }])
     if (userInitiated) {
@@ -566,6 +595,7 @@ export class CanvasModel implements CanvasService {
     const selected = this.selectedOf(card)
     const shown = selected === undefined ? undefined : this.options.records.getSnapshot().components.get(selected)
     if (shown !== undefined) return this.revealComponent(shown, options.userInitiated, options.focus)
+    this.decidePlacement({ kind: card.status === 'closed' ? 'reopen' : 'reveal', cardId: card.id, userInitiated: options.userInitiated })
     const reopened = this.reopened(card)
     const written = reopened === card ? NOTHING_WRITTEN : this.write([{ type: 'card', value: reopened }])
     if (options.userInitiated) this.bringIntoView(reopened)
@@ -576,6 +606,7 @@ export class CanvasModel implements CanvasService {
   private revealComponent(component: ComponentRecord, userInitiated: boolean, focus: boolean): StepOutcome<OpenResult> {
     const card = this.cardRecord(component.cardId)
     if (card === undefined) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
+    this.decidePlacement({ kind: card.status === 'closed' ? 'reopen' : 'reveal', cardId: card.id, userInitiated })
     const reopened = this.reopened(card)
     const selected: CardRecord = { ...reopened, selected: component.id }
     const isUnchanged = reopened === card && card.selected === component.id
@@ -632,6 +663,15 @@ export class CanvasModel implements CanvasService {
 
   private closedCard(card: CardRecord): CardRecord {
     return { ...card, status: 'closed', closedAt: this.options.now() }
+  }
+
+  /**
+   * Step 7, the one placement decision every open passes before it changes anything. 1a's infinite canvas allows
+   * every candidate, so the answer needs no branch yet; the fixed screen (phase 6) cancels or shelves here.
+   */
+  private decidePlacement(candidate: PlacementCandidate): void {
+    const decide = this.options.decidePlacement ?? allowEveryPlacement
+    decide(candidate)
   }
 
   /** Whether a placeholder's card can still take it: open, or the pending card written for it. */
