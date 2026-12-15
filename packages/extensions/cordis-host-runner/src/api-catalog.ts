@@ -3314,6 +3314,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'localHostIdentity',
+    summary: 'Publish the local identity only after the file has been read or durably created.',
+    description: 'Publish the local identity only after the file has been read or durably created.',
+    methods: [
+      {
+        signature: '@Remote async describe(): Promise<{ id: string; name: string }>',
+        description: 'Read the identity shared by windows using this application data directory.',
+        parameters: [],
+        returns: 'The persisted UUID and host name.',
+      },
+    ],
+  },
+  {
     key: 'lsp',
     summary: 'The LSP capability seam (`ctx.lsp`).',
     description: 'The LSP capability seam (`ctx.lsp`). Owns provider registration/selection and normalized query execution; exposes exactly the four operations and no protocol escape hatch.',

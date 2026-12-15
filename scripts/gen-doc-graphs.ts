@@ -102,6 +102,14 @@ const GROUP_ORDER = [
 
 const SERVICE_ROLES: ServiceRole[] = [
   {
+    key: 'localHostIdentity',
+    pkg: '@openatelier/hosts',
+    title: 'Local Host identity',
+    mode: 'service',
+    consumers: ['@openatelier/hosts'],
+    note: 'Persists a UUID and host name per application data directory for the connected browser’s host list.',
+  },
+  {
     key: 'deviceHub',
     pkg: 'device-hub',
     title: 'Device directory',

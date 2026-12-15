@@ -396,6 +396,14 @@
 | 0310-D7 | `tsconfig.host.json` | agent-contracts、hosts / canvas 的 Host 项目、会话 id 转换子项目进根 Host 项目；隔离样例不进 Host 汇总 |
 | 0310-D7 | `tsconfig.client.json` | 画布七个包的 Client 项目进根 Client 项目 |
 | 0310-D7 | `scripts/verify-package-readme-model-experience.ts` | 登记 agent-contracts 和画布七个包说明的模型体验 |
+| 0310-D7 | `scripts/gen-cordis-catalog.ts` | 记录本机身份服务的页面和设置面板的浏览器文档归属 |
+| 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉本机身份映射或设置面板归属会报错 |
+| 0310-D7 | `scripts/gen-doc-graphs.ts` | 登记本机身份服务的提供方和消费方 |
+| 0310-D7 | `docs/capability-seams.md` | 生成本机身份服务关系图 |
+| 0310-D7 | `docs/capability-seams.zh.md` | 在中文关系图中说明本机身份服务的提供方和消费方 |
+| 0310-D7 | `docs/capability-seams.i18n.yaml` | 同步本机身份服务关系图的双语记录 |
+| 0310-D7 | `docs/subsystems/web-server.md` | 生成本机身份服务的说明 |
+| 0310-D7 | `docs/subsystems/web-server.zh.md` | 生成本机身份服务的中文页目录 |
 | 0310-D6 | `.jscpd.json` | 忽略已拷入外框的主题投放原文件 |
 
 ## 删除
@@ -455,6 +463,7 @@
 | 0310-P4 | `pnpm-lock.yaml` | 主机身份文件和远程服务依赖 |
 | 0310-P5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 登记设置外壳的浮层 |
 | 0310-P5 | `pnpm-lock.yaml` | 设置外壳的插槽、权限、命令和会话依赖 |
+| 0310-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成本机身份服务的模型目录 |
 
 ## 迁走
 
