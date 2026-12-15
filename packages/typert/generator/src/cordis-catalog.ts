@@ -950,7 +950,7 @@ function renderRuntimeApi(
     '      frontier.push(type.declaration)',
     '    }',
     '  }',
-    '  const referencedTypes = TYPE_API.filter(entry => included.has(entry)).map(entry => {',
+    '  const referencedTypes = TYPE_API.filter(entry => included.has(entry)).map((entry) => {',
     '    const source = Object.hasOwn(sources, entry.name) ? sources[entry.name] : undefined',
     '    return source ? { ...entry, source } : entry',
     '  })',

@@ -157,7 +157,7 @@
 | 0311-D1 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 验证退出检查计入忙和未知的活动，限制无应答请求的生命周期 |
 | 0311-D1 | `apps/desktop/tests/host-update-tasks.spec.ts` | 验证认证与关停监听顺序、更新锁代次、解冻重试和确认规则 |
 | 0311-D1 | `apps/desktop/tests/fixtures/host-update-qualification.mjs` | 适配更新准入的新接口 |
-| 0311-D4 | `packages/typert/generator/src/cordis-catalog.ts` | 目录按每个服务和事件的声明来源选取类型，区分跨编译面引用、命名空间与泛型形参，歧义标记未解析 |
+| 0311-D4 | `packages/typert/generator/src/cordis-catalog.ts` | 目录按每个服务和事件的声明来源选取类型，区分跨编译面引用、命名空间与泛型形参，歧义标记未解析，输出遵守箭头函数的参数括号规则 |
 | 0311-D4 | `packages/typert/generator/tests/cordis-catalog-runtime-types.spec.ts` | 覆盖同名来源、歧义、泛型形参和命名空间成员 |
 | 0311-D4 | `packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts` | 实查 sessions 与 uiWorkspace 的队列消息类型来自 DSH LLM |
 | 0311-D4 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 客户端目录生成物，@deepseek-ai/dsh-llm / MessageId → sessions、uiWorkspace。@deepseek-ai/dsh-llm / TextBlock → sessions、uiWorkspace |
