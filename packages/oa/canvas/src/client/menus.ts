@@ -1,0 +1,72 @@
+/**
+ * The canvas's own menu items (0310 §6.2, spec 2-14): on the empty canvas "New card", "Fit all cards" and "Zoom to
+ * 100%"; on a card header "Close this card"; and the zoom chip's menu. Component plugins add their own items to the
+ * same targets (the chat component adds "New conversation" to `canvas`).
+ * @module
+ */
+import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { CANVAS_CARD_MENU_TARGET, CANVAS_MENU_TARGET } from '../contract.ts'
+import type { CanvasId } from '../types.ts'
+import type { CanvasLocaleKey } from './locales.ts'
+import type { StageController } from './stage.ts'
+
+/** The zoom chip's menu target; private to the canvas. */
+export const CANVAS_ZOOM_MENU_TARGET = 'canvas-zoom'
+
+declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
+  interface ContextMenuTargetMap {
+    'canvas-zoom': { readonly canvasId: CanvasId }
+  }
+}
+
+const NEW_CARD_ORDER = 10
+const VIEW_ORDER = 80
+const CLOSE_ORDER = 90
+
+/**
+ * Register the canvas's menu items.
+ * @param menus - the context menu service.
+ * @param stage - the canvas view controller.
+ * @param t - the canvas's copy.
+ * @returns the disposer.
+ */
+export function registerCanvasMenus(menus: ContextMenus, stage: StageController, t: Translate<CanvasLocaleKey>): () => void {
+  const fitAll = { id: 'fit-all', label: t('menu.fitAll'), run: () => { stage.fitAll() } }
+  const actualSize = { id: 'actual-size', label: t('menu.actualSize'), run: () => { stage.actualSize() } }
+  const releases = [
+    menus.register({
+      id: 'openatelier.canvas.new-card',
+      target: CANVAS_MENU_TARGET,
+      order: NEW_CARD_ORDER,
+      resolve: target => [{ id: 'new-card', label: t('menu.newCard'), run: () => { stage.newCardAt(target.at) } }],
+    }),
+    menus.register({
+      id: 'openatelier.canvas.view',
+      target: CANVAS_MENU_TARGET,
+      order: VIEW_ORDER,
+      resolve: () => [{ ...fitAll, separatorBefore: true }, actualSize],
+    }),
+    menus.register({
+      id: 'openatelier.canvas.close-card',
+      target: CANVAS_CARD_MENU_TARGET,
+      order: CLOSE_ORDER,
+      resolve: target => [{ id: 'close-card', label: t('menu.closeCard'), run: () => { stage.closeCard(target.cardId) } }],
+    }),
+    menus.register({
+      id: 'openatelier.canvas.zoom',
+      target: CANVAS_ZOOM_MENU_TARGET,
+      order: VIEW_ORDER,
+      // Spec order of the zoom menu (整窗画布.html openZoomMenu): fit all, zoom in, zoom out, 100%.
+      resolve: () => [
+        fitAll,
+        { id: 'zoom-in', label: t('menu.zoomIn'), run: () => { stage.zoomStep(1) } },
+        { id: 'zoom-out', label: t('menu.zoomOut'), run: () => { stage.zoomStep(-1) } },
+        actualSize,
+      ],
+    }),
+  ]
+  return () => {
+    for (const release of releases) release()
+  }
+}

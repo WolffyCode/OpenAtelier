@@ -1,5 +1,5 @@
 /** A canvas model over an in-memory Host that echoes every write like the follow stream does. */
-import { vi } from 'vitest'
+import { vi, type Mock } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { CanvasModel, type Viewport } from '../../src/client/canvas-model.ts'
@@ -42,7 +42,7 @@ export function canvasHarness(options: HarnessOptions = {}) {
   const area = new ValueSource<AreaSize>(options.area ?? { width: 1000, height: 800 })
   const viewport: Viewport = { camera, area }
   const createViews = new Set(options.createViews ?? [])
-  const notifyUnsupported = vi.fn()
+  const notifyUnsupported: Mock<() => void> = vi.fn()
   let next = 0
   const model = new CanvasModel({
     records,

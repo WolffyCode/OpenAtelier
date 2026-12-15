@@ -1,0 +1,247 @@
+/**
+ * What the canvas view does with gestures, kept out of React so each rule reads and tests on its own
+ * (0310 §6.2, frozen spec「交互规则 · 手势」):
+ * - ⌘ + left drag on the empty canvas pans, from 4 pixels on, until the button or ⌘ is released (1a: empty canvas only);
+ * - ⌘ + wheel and pinch zoom around the pointer; a plain wheel on the empty canvas does nothing;
+ * - a click on the empty canvas clears the focus; a pointer or focus inside a card makes its shown tab the focused
+ *   component, and only a click on its header or a tab asks the body for the keyboard;
+ * - dragging a header moves the card, dragging an edge or a corner resizes it, never below its kinds' minimum size.
+ * @module
+ */
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import { CANVAS_MENU_TARGET } from '../contract.ts'
+import { CANVAS_ZOOM_MENU_TARGET } from './menus.ts'
+import { cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter, type WheelDelta } from '../layout/camera.ts'
+import { ACTUAL_SIZE, pannedCamera, worldPointAt, type AreaSize, type Extent, type Point, type WorldRect } from '../layout/world.ts'
+import type { CanvasId, CardId, ComponentId } from '../types.ts'
+import type { CanvasModel, DrawnCard, Viewport } from './canvas-model.ts'
+import type { TypeRegistry } from './registry.ts'
+
+/** A pointer has to move this far before a press becomes a drag (spec「平移」). */
+export const DRAG_THRESHOLD_PX = 4
+/** Minimum card size when none of its kinds names one. */
+export const DEFAULT_MIN_SIZE: Extent = { w: 160, h: 100 }
+
+/** An edge or corner being dragged. */
+export type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+
+/** How much one side grows: by the delta on the far side, by its opposite on the near side. */
+function growthOf(movesFar: boolean, movesNear: boolean, delta: number): number {
+  if (movesFar) return delta
+  if (movesNear) return -delta
+  return 0
+}
+
+/**
+ * The rectangle a resize produces: never below the minimum size, the opposite edges staying where they are.
+ * @param start - the card when the drag began.
+ * @param edge - the edge or corner dragged.
+ * @param delta - how far it moved, in world pixels.
+ * @param min - the card's minimum size.
+ * @returns the new rectangle.
+ */
+export function resizedRect(start: WorldRect, edge: ResizeEdge, delta: Point, min: Extent): WorldRect {
+  const movesWest = edge.includes('w')
+  const movesNorth = edge.includes('n')
+  const w = Math.max(min.w, start.w + growthOf(edge.includes('e'), movesWest, delta.x))
+  const h = Math.max(min.h, start.h + growthOf(edge.includes('s'), movesNorth, delta.y))
+  return {
+    x: movesWest ? start.x + start.w - w : start.x,
+    y: movesNorth ? start.y + start.h - h : start.y,
+    w,
+    h,
+  }
+}
+
+/** The view's handle on the canvas: the model plus the gestures that change it. */
+export class StageController {
+  /**
+   * @param model - the canvas.
+   * @param registry - the registered types.
+   * @param viewport - camera and canvas area.
+   * @param canvasId - the canvas shown.
+   * @param foreground - whether the window is in front.
+   * @param openMenu - opens the shared context menu for a target at a viewport point.
+   */
+  constructor(
+    readonly model: CanvasModel,
+    readonly registry: TypeRegistry,
+    readonly viewport: Viewport & { readonly area: HostObservable<AreaSize> & { set(area: AreaSize): void } },
+    readonly canvasId: CanvasId,
+    readonly foreground: HostObservable<boolean>,
+    private readonly openMenu: (target: ContextMenuTarget, point: Point) => void,
+  ) {}
+
+  /**
+   * Read a card id off the DOM.
+   * @param raw - the `data-oa-card` value.
+   * @returns the card id.
+   */
+  cardIdOf(raw: string): CardId {
+    return brandString<CardId>(raw)
+  }
+
+  /**
+   * Open the zoom chip's menu.
+   * @param point - where, in viewport pixels.
+   */
+  openZoomMenu(point: Point): void {
+    this.openMenu({ kind: CANVAS_ZOOM_MENU_TARGET, value: { canvasId: this.canvasId } }, point)
+  }
+
+  /**
+   * Open the empty canvas's menu.
+   * @param screen - the pointer relative to the canvas area, for the world point new cards go to.
+   * @param point - the pointer in viewport pixels, where the menu opens.
+   */
+  openCanvasMenu(screen: Point, point: Point): void {
+    this.openMenu({ kind: CANVAS_MENU_TARGET, value: { canvasId: this.canvasId, at: this.worldAt(screen) } }, point)
+  }
+
+  /**
+   * A new empty card where the user right-clicked.
+   * @param at - the world point.
+   */
+  newCardAt(at: Point): void {
+    this.model.createCard({ at, userInitiated: true }).catch(reportFailure)
+  }
+
+  /**
+   * The world point under a screen point of the canvas area.
+   * @param screen - pixels relative to the canvas area's top-left corner.
+   * @returns the world point.
+   */
+  worldAt(screen: Point): Point {
+    return worldPointAt(this.viewport.camera.getSnapshot(), screen)
+  }
+
+  /**
+   * Pan by a pointer movement.
+   * @param delta - screen pixels moved since the last call.
+   */
+  panBy(delta: Point): void {
+    const { camera } = this.viewport
+    camera.set(pannedCamera(camera.getSnapshot(), delta))
+  }
+
+  /**
+   * Zoom by one ⌘ + wheel or pinch event.
+   * @param wheel - the event's delta.
+   * @param anchor - the pointer relative to the canvas area.
+   */
+  wheelZoom(wheel: WheelDelta, anchor: Point): void {
+    const { camera } = this.viewport
+    camera.set(wheelZoomedCamera(camera.getSnapshot(), wheel, anchor))
+  }
+
+  /**
+   * Zoom one 10% step around the middle of the canvas area.
+   * @param direction - 1 in, -1 out.
+   */
+  zoomStep(direction: 1 | -1): void {
+    const { camera, area } = this.viewport
+    const current = camera.getSnapshot()
+    camera.set(zoomAroundCenter(current, area.getSnapshot(), nextZoomStep(current.zoom, direction)))
+  }
+
+  /** Back to 100% around the middle of the canvas area. */
+  actualSize(): void {
+    const { camera, area } = this.viewport
+    camera.set(zoomAroundCenter(camera.getSnapshot(), area.getSnapshot(), ACTUAL_SIZE))
+  }
+
+  /** Frame every open card; with none, nothing moves. */
+  fitAll(): void {
+    const { camera, area } = this.viewport
+    const fitted = cameraFitting(this.model.drawn.getSnapshot().map(card => card.record), area.getSnapshot())
+    if (fitted !== undefined) camera.set(fitted)
+  }
+
+  /**
+   * Make a card's shown tab the focused component; an empty card only comes to the front.
+   * @param cardId - the card.
+   * @param requestKeyboard - a click on the header or a tab.
+   */
+  focusCard(cardId: CardId, requestKeyboard: boolean): void {
+    const selected = this.drawnCard(cardId)?.selected
+    if (selected === undefined) {
+      this.model.focus(undefined, false)
+      this.model.raise(cardId)
+      return
+    }
+    this.model.focus({ cardId, componentId: selected }, requestKeyboard)
+  }
+
+  /**
+   * Show a tab and ask its body for the keyboard: a click on a tab.
+   * @param cardId - the card.
+   * @param tabId - the tab.
+   */
+  clickTab(cardId: CardId, tabId: ComponentId): void {
+    this.model.selectTab(cardId, tabId).catch(reportFailure)
+    this.model.focus({ cardId, componentId: tabId }, true)
+  }
+
+  /**
+   * Add a component of a kind to a card, from the grid or the header's "+".
+   * @param cardId - the card.
+   * @param kind - the kind.
+   */
+  addTab(cardId: CardId, kind: string): void {
+    this.model.addCreated(cardId, kind).catch(reportFailure)
+  }
+
+  /**
+   * Close one tab: the tab's × button.
+   * @param tabId - the tab.
+   */
+  closeTab(tabId: ComponentId): void {
+    this.model.close(tabId).catch(reportFailure)
+  }
+
+  /**
+   * Close a card, keeping its record to reopen: the header's × button and the card menu.
+   * @param cardId - the card.
+   */
+  closeCard(cardId: CardId): void {
+    this.model.close(cardId).catch(reportFailure)
+  }
+
+  /** Clear the focus: a click on the empty canvas. */
+  clearFocus(): void {
+    this.model.focus(undefined, false)
+  }
+
+  /**
+   * The smallest size a card may have: the largest minimum of its tabs' kinds; a kind without one counts as the default.
+   * @param card - the card.
+   * @returns its minimum size.
+   */
+  minSizeOf(card: DrawnCard): Extent {
+    if (card.tabs.length === 0) return DEFAULT_MIN_SIZE
+    const sizes = card.tabs.map((tab) => {
+      const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
+      return this.registry.effective(kind)?.minSize ?? DEFAULT_MIN_SIZE
+    })
+    return { w: Math.max(...sizes.map(size => size.w)), h: Math.max(...sizes.map(size => size.h)) }
+  }
+
+  /**
+   * Store a card's new rectangle after a drag or a resize.
+   * @param cardId - the card.
+   * @param rect - where it ended.
+   */
+  placeCard(cardId: CardId, rect: WorldRect): void {
+    this.model.moveCard(cardId, rect).catch(reportFailure)
+  }
+
+  private drawnCard(cardId: CardId): DrawnCard | undefined {
+    return this.model.drawn.getSnapshot().find(card => card.record.id === cardId)
+  }
+}
+
+function reportFailure(error: unknown): void {
+  console.error('canvas: a card change failed', error)
+}

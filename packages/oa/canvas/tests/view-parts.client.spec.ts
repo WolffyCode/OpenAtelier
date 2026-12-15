@@ -1,0 +1,189 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { CameraStore } from '../src/client/camera-store.ts'
+import { streamEndError } from '../src/client/connection.ts'
+import { ValueSource } from '../src/client/observable.ts'
+import { DEFAULT_MIN_SIZE, resizedRect, StageController } from '../src/client/stage.ts'
+import { componentSignals, VIEWED_SHARE, windowForeground } from '../src/client/view-signals.ts'
+import type { AreaSize } from '../src/layout/world.ts'
+import type { CanvasId, ComponentId } from '../src/types.ts'
+import { canvasHarness, settle } from './support/canvas-harness.client.ts'
+import { memoryStorage } from './support/canvas-ui.client.tsx'
+import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
+
+const START = { x: 100, y: 100, w: 300, h: 200 }
+const MIN = { w: 120, h: 80 }
+
+describe('resizing', () => {
+  it.each([
+    ['e', { x: 20, y: 0 }, { x: 100, y: 100, w: 320, h: 200 }],
+    ['w', { x: 20, y: 0 }, { x: 120, y: 100, w: 280, h: 200 }],
+    ['s', { x: 0, y: 30 }, { x: 100, y: 100, w: 300, h: 230 }],
+    ['n', { x: 0, y: 30 }, { x: 100, y: 130, w: 300, h: 170 }],
+    ['se', { x: 10, y: 10 }, { x: 100, y: 100, w: 310, h: 210 }],
+    ['nw', { x: 10, y: 10 }, { x: 110, y: 110, w: 290, h: 190 }],
+    ['ne', { x: 10, y: 10 }, { x: 100, y: 110, w: 310, h: 190 }],
+    ['sw', { x: 10, y: 10 }, { x: 110, y: 100, w: 290, h: 210 }],
+  ] as const)('drags the %s edge', (edge, delta, expected) => {
+    expect(resizedRect(START, edge, delta, MIN)).toEqual(expected)
+  })
+
+  it('stops at the minimum size with the opposite edges fixed', () => {
+    expect(resizedRect(START, 'nw', { x: 1000, y: 1000 }, MIN)).toEqual({ x: 280, y: 220, w: 120, h: 80 })
+  })
+})
+
+function stageOf(harness: ReturnType<typeof canvasHarness>) {
+  const area = new ValueSource<AreaSize>({ width: 1000, height: 800 })
+  const opened: unknown[] = []
+  const stage = new StageController(harness.model, harness.registry, { camera: harness.camera, area }, brandString<CanvasId>('canvas-1'),
+    new ValueSource(true), (target) => { opened.push(target) })
+  return { stage, area, opened }
+}
+
+describe('stage controller', () => {
+  it('leaves the camera alone when there is nothing to fit, and uses the default minimum for an empty card', async () => {
+    const harness = canvasHarness()
+    const { minSize: _minSize, ...withoutMinimum } = testNoteType()
+    harness.model.registerType(withoutMinimum)
+    const { stage } = stageOf(harness)
+    stage.fitAll()
+    expect(harness.camera.getSnapshot()).toEqual({ x: 0, y: 0, zoom: 1 })
+    const empty = await harness.model.createCard({ userInitiated: false })
+    const [card] = harness.model.drawn.getSnapshot()
+    if (card === undefined || empty.status !== 'empty-card') throw new Error('no card')
+    expect(stage.minSizeOf(card)).toEqual(DEFAULT_MIN_SIZE)
+    await harness.model.addComponent(empty.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, { userInitiated: false })
+    const [withNote] = harness.model.drawn.getSnapshot()
+    if (withNote === undefined) throw new Error('no card')
+    expect(stage.minSizeOf(withNote)).toEqual(DEFAULT_MIN_SIZE)
+  })
+
+  it('focuses an empty card by raising it, opens menus and reports failed card changes', async () => {
+    const harness = canvasHarness()
+    harness.model.registerType(testNoteType())
+    const { stage, opened } = stageOf(harness)
+    const first = await harness.model.createCard({ userInitiated: false })
+    await harness.model.createCard({ userInitiated: false })
+    if (first.status !== 'empty-card') throw new Error('no card')
+    stage.focusCard(first.cardId, true)
+    await settle()
+    expect(harness.model.focused.getSnapshot()).toBeUndefined()
+    expect(harness.records.getSnapshot().cards.get(first.cardId)?.z).toBe(3)
+    stage.openCanvasMenu({ x: 10, y: 20 }, { x: 15, y: 25 })
+    stage.openZoomMenu({ x: 1, y: 1 })
+    expect(opened).toEqual([
+      { kind: 'canvas', value: { canvasId: 'canvas-1', at: { x: 10, y: 20 } } },
+      { kind: 'canvas-zoom', value: { canvasId: 'canvas-1' } },
+    ])
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (let index = 0; index < 5; index++) harness.failures.push(new Error('refused'))
+    stage.placeCard(first.cardId, { x: 1, y: 1, w: 300, h: 300 })
+    stage.closeCard(first.cardId)
+    stage.newCardAt({ x: 1, y: 1 })
+    stage.addTab(first.cardId, TEST_NOTE_KIND)
+    stage.clickTab(first.cardId, brandString<ComponentId>('missing'))
+    await settle()
+    expect(error).toHaveBeenCalledWith('canvas: a card change failed', expect.any(Error))
+    error.mockRestore()
+    expect(stage.cardIdOf('raw')).toBe('raw')
+  })
+})
+
+describe('component signals', () => {
+  it('is visible while some of the card shows and viewed from 30% at readable zoom, both only in front', async () => {
+    const harness = canvasHarness()
+    harness.model.registerType(testNoteType())
+    const opened = await harness.model.createCard({ at: { x: 0, y: 0 }, first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: false })
+    if (opened.status !== 'opened') throw new Error('not opened')
+    const foreground = new ValueSource(true)
+    const signals = componentSignals(opened.componentId, harness.model, { camera: harness.camera, area: harness.area }, foreground)
+    const all = [signals.selected, signals.visible, signals.viewed, signals.focused]
+    expect(all.map(signal => signal.getSnapshot())).toEqual([true, true, true, false])
+    harness.camera.set({ x: 300 * (1 - VIEWED_SHARE) + 1, y: 0, zoom: 1 })
+    expect([signals.visible.getSnapshot(), signals.viewed.getSnapshot()]).toEqual([true, false])
+    harness.camera.set({ x: 0, y: 0, zoom: 0.4 })
+    expect(signals.viewed.getSnapshot()).toBe(false)
+    harness.camera.set({ x: 5000, y: 0, zoom: 1 })
+    expect(signals.visible.getSnapshot()).toBe(false)
+    harness.camera.set({ x: 0, y: 0, zoom: 1 })
+    foreground.set(false)
+    expect([signals.visible.getSnapshot(), signals.viewed.getSnapshot()]).toEqual([false, false])
+    await harness.model.addComponent(opened.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, { userInitiated: true })
+    foreground.set(true)
+    expect([signals.selected.getSnapshot(), signals.visible.getSnapshot()]).toEqual([false, false])
+    harness.model.focus({ cardId: opened.cardId, componentId: opened.componentId }, false)
+    expect(signals.focused.getSnapshot()).toBe(true)
+  })
+
+  it('follows the window coming to the front and going away', () => {
+    const { source, dispose } = windowForeground(window)
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    window.dispatchEvent(new Event('blur'))
+    expect(source.getSnapshot()).toBe(false)
+    hasFocus.mockReturnValue(true)
+    window.dispatchEvent(new Event('focus'))
+    expect(source.getSnapshot()).toBe(true)
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(source.getSnapshot()).toBe(false)
+    dispose()
+    hidden.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(source.getSnapshot()).toBe(false)
+    hasFocus.mockRestore()
+    hidden.mockRestore()
+  })
+})
+
+describe('camera storage', () => {
+  const canvasId = brandString<CanvasId>('c')
+  const key = 'openatelier.canvas.camera.c'
+
+  it('starts at home for a missing, unreadable or malformed camera and clamps a stored zoom', () => {
+    const storage = memoryStorage()
+    expect(new CameraStore(canvasId, storage).getSnapshot()).toEqual({ x: 0, y: 0, zoom: 1 })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    storage.setItem(key, '{broken')
+    expect(new CameraStore(canvasId, storage).getSnapshot()).toEqual({ x: 0, y: 0, zoom: 1 })
+    expect(warn).toHaveBeenCalledOnce()
+    warn.mockRestore()
+    storage.setItem(key, JSON.stringify({ x: 'a' }))
+    expect(new CameraStore(canvasId, storage).getSnapshot()).toEqual({ x: 0, y: 0, zoom: 1 })
+    storage.setItem(key, JSON.stringify({ x: 1, y: 2, zoom: 9 }))
+    expect(new CameraStore(canvasId, storage).getSnapshot()).toEqual({ x: 1, y: 2, zoom: 2 })
+  })
+
+  it('writes after the camera rests, flushes on dispose, and survives a full storage', () => {
+    vi.useFakeTimers()
+    const storage = memoryStorage()
+    const store = new CameraStore(canvasId, storage)
+    store.set({ x: 1, y: 1, zoom: 1 })
+    store.set({ x: 2, y: 2, zoom: 1 })
+    vi.advanceTimersByTime(100)
+    expect(storage.getItem(key)).toBeNull()
+    vi.advanceTimersByTime(200)
+    expect(storage.getItem(key)).toBe(JSON.stringify({ x: 2, y: 2, zoom: 1 }))
+    store.set({ x: 3, y: 3, zoom: 1 })
+    store.dispose()
+    expect(storage.getItem(key)).toBe(JSON.stringify({ x: 3, y: 3, zoom: 1 }))
+    store.dispose()
+    const full = memoryStorage()
+    full.setItem = () => { throw new Error('full') }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failing = new CameraStore(canvasId, full)
+    failing.set({ x: 9, y: 9, zoom: 1 })
+    vi.advanceTimersByTime(300)
+    expect(warn).toHaveBeenCalledWith('canvas: the camera could not be saved', expect.any(Error))
+    warn.mockRestore()
+    vi.useRealTimers()
+  })
+})
+
+describe('the follow stream ending', () => {
+  it('reconnects after its baseline and fails before it', () => {
+    expect(streamEndError(true).name).toBe('RemoteStreamCarrierError')
+    expect(streamEndError(false).message).toBe('Canvas state stream ended before its opening snapshot')
+  })
+})

@@ -20,6 +20,14 @@
     { "path": "../agent-contracts" },
     { "path": "../../client/ui-context-menu" },
     { "path": "../hosts/tsconfig.client.json" },
-    { "path": "../../client/shortcuts/tsconfig.client.json" }
+    { "path": "../../client/shortcuts/tsconfig.client.json" },
+    { "path": "../../api/gateway/tsconfig.client.json" },
+    { "path": "../../api/remotes/tsconfig.client.json" },
+    { "path": "../../client/ui-session" },
+    { "path": "../../client/locale/tsconfig.client.json" },
+    { "path": "../shell" },
+    { "path": "../../client/ui-renderer" },
+    { "path": "../../typert/protocol" },
+    { "path": "../../util/crypto" }
   ]
 }

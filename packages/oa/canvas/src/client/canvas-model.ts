@@ -174,6 +174,17 @@ export class CanvasModel implements CanvasService {
     return this.addNew({ cardId }, eraseNew(component), options.userInitiated)
   }
 
+  /**
+   * Add a component of a kind through its create view (or its `create.initial`): the grid of an empty card and the
+   * header's "+" do this for the user.
+   * @param cardId - the card.
+   * @param kind - the kind, as the canvas knows it.
+   * @returns the open result.
+   */
+  addCreated(cardId: CardId, kind: string): Promise<OpenResult> {
+    return this.addNew({ cardId }, { kind, mode: 'create' }, true)
+  }
+
   reveal(target: CardId | ComponentId, options: RevealOptions): Promise<CardOpenResult> {
     return this.settle(this.enqueue(() => this.revealStep(target, options)))
   }

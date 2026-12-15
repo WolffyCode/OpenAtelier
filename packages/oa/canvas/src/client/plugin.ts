@@ -1,0 +1,133 @@
+/**
+ * The canvas plugin's browser half once its Remote is mounted: connect to `canvasStore`, provide `ctx.canvas`, draw
+ * the canvas in the shell's stage and the canvas name in the island, register the menus, and hold the focus for the
+ * Session surfaces (G1: the command target follows the focused component).
+ * @module
+ */
+import type { Context } from '@deepseek-ai/cordis'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import { ISLAND_ITEM_SLOT, ISLAND_ORDER, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
+import {
+  CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_CREATE_SLOT, COMPONENT_ICON_SLOT, type CanvasService,
+} from '../contract.ts'
+import type { AreaSize } from '../layout/world.ts'
+import { CameraStore, type CameraStorage } from './camera-store.ts'
+import { CanvasModel } from './canvas-model.ts'
+import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
+import { dictionaries, type CanvasLocaleKey } from './locales.ts'
+import { registerCanvasMenus } from './menus.ts'
+import { derived, ValueSource } from './observable.ts'
+import { componentCreateFactory, componentInfoFactory } from './occurrences.ts'
+import { TypeRegistry } from './registry.ts'
+import { StageController } from './stage.ts'
+import { CanvasName } from './ui/CanvasName.tsx'
+import { CanvasStage } from './ui/CanvasStage.tsx'
+import { windowForeground } from './view-signals.ts'
+
+/** The canvas's copy namespace. */
+export const CANVAS_LOCALE = 'oaCanvas'
+const CANVAS_NAME_ITEM = 'openatelier.canvas.name'
+
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface LocaleNamespaceMap {
+    /** The canvas, its cards and its menus. */
+    oaCanvas: CanvasLocaleKey
+  }
+}
+
+/** What the browser gives the canvas: the window, where the camera is kept, ids and time. */
+export interface CanvasEnvironment {
+  readonly window: Window
+  readonly storage: CameraStorage
+  readonly newId: () => string
+  readonly now: () => number
+}
+
+/** `ctx.canvas` exposes the service contract only, not the model's view-facing members. */
+function serviceOf(model: CanvasModel): CanvasService {
+  return {
+    registerType: type => model.registerType(type),
+    open: (request, options) => model.open(request, options),
+    canOpen: request => model.canOpen(request),
+    createCard: options => model.createCard(options),
+    addComponent: (cardId, component, options) => model.addComponent(cardId, component, options),
+    reveal: (target, options) => model.reveal(target, options),
+    close: target => model.close(target),
+    cards: model.cards,
+    components: model.components,
+    focused: model.focused,
+    currentCanvas: model.currentCanvas,
+  }
+}
+
+/**
+ * Install the canvas.
+ * @param ctx - the plugin context, with `slots`, `contextMenus`, `hosts`, `uiSession`, `locale` and `remote`.
+ * @param store - the mounted `canvasStore` Remote.
+ * @param environment - the window and its storage.
+ * @returns the disposer.
+ */
+export async function installCanvas(ctx: Context, store: CanvasStoreRemote, environment: CanvasEnvironment): Promise<() => Promise<void>> {
+  const releaseLocale = ctx.locale.register(CANVAS_LOCALE, dictionaries)
+  const t: Translate<CanvasLocaleKey> = ctx.locale.bind(CANVAS_LOCALE)
+  const connection = await connectCanvasStore(ctx.remote, store, t('canvas.defaultName')).catch((error: unknown) => {
+    releaseLocale()
+    throw error
+  })
+  const { records, canvasId } = connection
+  const camera = new CameraStore(canvasId, environment.storage)
+  const area = new ValueSource<AreaSize>({ width: environment.window.innerWidth, height: environment.window.innerHeight })
+  const foreground = windowForeground(environment.window)
+  const registry = new TypeRegistry()
+  const model = new CanvasModel({
+    records,
+    canvasId,
+    registry,
+    localHost: ctx.hosts.local,
+    viewport: { camera, area },
+    hasCreateView: implementation => ctx.slots.entriesOfSlot(COMPONENT_CREATE_SLOT).some(entry => entry.options.key === implementation),
+    notifyUnsupported: () => { ctx.contextMenus.notify(t('canvas.unsupported'), false) },
+    newId: environment.newId,
+    now: environment.now,
+  })
+  const stage = new StageController(model, registry, { camera, area }, canvasId, foreground.source, (target, point) => {
+    ctx.contextMenus.open(target, point)
+  })
+  const canvasLabel = derived([records], () => {
+    const canvas = records.getSnapshot().canvases.get(canvasId)
+    return canvas === undefined ? undefined : { name: canvas.name, color: canvas.color }
+  }, (left, right) => left?.name === right?.name && left?.color === right?.color)
+  const releases = [
+    ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
+    registerCanvasMenus(ctx.contextMenus, stage, t),
+    ctx.uiSession.surfaces.registerFocusOwner({
+      commandInstance: derived([model.focused], () => model.focused.getSnapshot()?.componentId),
+    }),
+    ctx.slots.inject(SHELL_STAGE_SLOT, () => ctx.slots.register({
+      name: SHELL_STAGE_SLOT,
+      locale: CANVAS_LOCALE,
+      children: {
+        [COMPONENT_BODY_SLOT]: { kind: 'keyed', scope: 'root', inject: { hooks: { componentInfo: componentInfoFactory } } },
+        [COMPONENT_CREATE_SLOT]: { kind: 'keyed', scope: 'root', inject: { hooks: { componentCreate: componentCreateFactory } } },
+        [COMPONENT_ICON_SLOT]: { kind: 'keyed', scope: 'root' },
+      },
+      inject: () => ({ hooks: { drawn: model.drawn, focused: model.focused, camera }, stage }),
+    }, CanvasStage)),
+    ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
+      name: ISLAND_ITEM_SLOT,
+      id: CANVAS_NAME_ITEM,
+      order: ISLAND_ORDER.canvasName,
+      inject: () => ({ hooks: { canvasLabel } }),
+    }, CanvasName)),
+  ]
+  return async () => {
+    for (const release of releases.toReversed()) release()
+    camera.dispose()
+    foreground.dispose()
+    await connection.dispose()
+    releaseLocale()
+  }
+}

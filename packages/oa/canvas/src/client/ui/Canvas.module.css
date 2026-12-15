@@ -1,0 +1,353 @@
+/*
+ * Canvas, cards and the zoom chip. Colors stay DSH's dark theme in 1a (0310 §0, the palette changes in 1b); shapes
+ * follow the frozen spec (画布UI设计/README.md「令牌」, 整窗画布.html .card / .card-head / .tab / .zoomchip):
+ * card radius 10, header 36 high, tabs 26 high, zoom chip 32 high 12 pixels from the bottom-right corner, and the
+ * card shadows of cards and the zoom chip.
+ */
+
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base);
+  user-select: none;
+  /* The frozen spec's card shadows (整窗画布.html :27–:28); the rings around them stay DSH theme aliases. */
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 10px 28px -10px rgba(0, 0, 0, .7);
+  --card-shadow-focus: 0 1px 2px rgba(0, 0, 0, .5), 0 18px 44px -14px rgba(0, 0, 0, .85);
+}
+
+.stage[data-panning] {
+  cursor: grabbing;
+}
+
+.world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--card-shadow);
+  overflow: hidden;
+  user-select: text;
+}
+
+.card[data-focused] {
+  box-shadow: 0 0 0 1px var(--dsw-alias-brand-primary), var(--card-shadow-focus);
+}
+
+.head {
+  position: relative;
+  flex: none;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 12px;
+  cursor: default;
+  user-select: none;
+  touch-action: none;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.card[data-focused] .title {
+  color: var(--dsw-alias-label-primary);
+}
+
+.icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tabs {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.tab {
+  height: 26px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.tab:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.tab[aria-selected='true'] {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-active);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);
+}
+
+.card[data-focused] .tab[aria-selected='true'] {
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-selected);
+}
+
+.tabClose {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  opacity: 0;
+}
+
+.tab:hover .tabClose,
+.tab[aria-selected='true'] .tabClose {
+  opacity: 1;
+}
+
+.grow {
+  flex: 1;
+  min-width: 4px;
+}
+
+.headButton {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 80ms ease;
+}
+
+.card:hover .headButton,
+.card[data-focused] .headButton {
+  opacity: 1;
+}
+
+.headButton:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* Scrollbars appear only inside a tab's content: thin, and only while the content is pointed at (spec「滚动条」). */
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.body *::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.body *::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+  background: transparent;
+}
+
+.body:hover *::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, .18);
+}
+
+.body *::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, .34);
+}
+
+.body[data-availability='archived'] > .content {
+  opacity: .55;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.message {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  color: var(--dsw-alias-label-secondary);
+  text-align: center;
+}
+
+.button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+
+.grid {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 16px;
+  overflow: auto;
+}
+
+.gridTitle {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.gridItems {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.gridItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-align: left;
+}
+
+.gridItem:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.gridDescription {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.resize {
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+}
+
+.resize[data-edge='n'], .resize[data-edge='s'] { left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
+.resize[data-edge='e'], .resize[data-edge='w'] { top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
+.resize[data-edge='n'] { top: -3px; }
+.resize[data-edge='s'] { bottom: -3px; }
+.resize[data-edge='e'] { right: -3px; }
+.resize[data-edge='w'] { left: -3px; }
+.resize[data-edge='ne'], .resize[data-edge='nw'], .resize[data-edge='se'], .resize[data-edge='sw'] { width: 12px; height: 12px; }
+.resize[data-edge='ne'] { top: -4px; right: -4px; cursor: nesw-resize; }
+.resize[data-edge='sw'] { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.resize[data-edge='nw'] { top: -4px; left: -4px; cursor: nwse-resize; }
+.resize[data-edge='se'] { bottom: -4px; right: -4px; cursor: nwse-resize; }
+
+.zoomChip {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--card-shadow);
+  z-index: 2;
+}
+
+.zoomButton {
+  height: 24px;
+  min-width: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoomButton:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* The island draws the pill; the canvas name is one item in it (spec .isle .canvas-btn, .pbadge.l). */
+.canvasName {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 6px 0 4px;
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 5px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--oa-canvas-color) 85%, #fff), var(--oa-canvas-color));
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .2);
+}

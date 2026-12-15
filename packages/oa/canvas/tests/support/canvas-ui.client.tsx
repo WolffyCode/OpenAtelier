@@ -1,0 +1,212 @@
+/**
+ * Mount the real canvas plugin on the client test runtime: a stand-in shell (the stage and island slots), an
+ * in-memory `canvasStore` that echoes writes like the Host, a recording context-menu service and a local host.
+ */
+import { act } from '@testing-library/react'
+import { onTestFinished, vi } from 'vitest'
+import { SlotTestRuntime, contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
+import type { ContextMenuTarget, MenuAction, MenuContribution, MenuPoint } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { HostId } from '@openatelier/hosts/client/contract'
+import { ISLAND_ITEM_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
+import type { CanvasService } from '../../src/contract.ts'
+import type { CanvasStoreRemote } from '../../src/client/connection.ts'
+import { installCanvas } from '../../src/client/plugin.ts'
+import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasSnapshot } from '../../src/types.ts'
+
+/** The local Host of the stand-in host list. */
+export const UI_HOST = brandString<HostId>('host-ui')
+
+/** An in-memory Host store: follow gives the baseline, then every written change. */
+export class MemoryCanvasStore implements CanvasStoreRemote {
+  readonly snapshot: { canvases: CanvasRecord[]; cards: CanvasSnapshot['cards'][number][]; components: CanvasSnapshot['components'][number][] }
+  private readonly listeners = new Set<(change: CanvasChange) => void>()
+  readonly writes: (readonly CanvasChange[])[] = []
+
+  constructor(initial: CanvasSnapshot = { canvases: [], cards: [], components: [] }) {
+    this.snapshot = { canvases: [...initial.canvases], cards: [...initial.cards], components: [...initial.components] }
+  }
+
+  async *follow(signal: AbortSignal): AsyncIterable<CanvasFollowFrame> {
+    const queue: CanvasChange[] = []
+    let wake: (() => void) | undefined
+    const listener = (change: CanvasChange): void => {
+      queue.push(change)
+      wake?.()
+    }
+    this.listeners.add(listener)
+    try {
+      yield { type: 'baseline', value: structuredClone(this.snapshot) }
+      while (!signal.aborted) {
+        const next = queue.shift()
+        if (next !== undefined) {
+          yield next
+          continue
+        }
+        await new Promise<void>((resolve) => {
+          wake = resolve
+          signal.addEventListener('abort', () => { resolve() }, { once: true })
+        })
+      }
+    } finally {
+      this.listeners.delete(listener)
+    }
+  }
+
+  async write(changes: readonly CanvasChange[]): Promise<{ readonly ok: true; readonly value: undefined }> {
+    await Promise.resolve()
+    this.writes.push(changes)
+    for (const change of changes) {
+      this.apply(change)
+      for (const listener of this.listeners) listener(change)
+    }
+    return { ok: true, value: undefined }
+  }
+
+  async ensureCanvas(name: string, color: string): Promise<{ readonly ok: true; readonly value: CanvasId }> {
+    await Promise.resolve()
+    const existing = this.snapshot.canvases[0]
+    if (existing !== undefined) return { ok: true, value: existing.id }
+    const canvas: CanvasRecord = { id: brandString<CanvasId>('canvas-ui'), name, color, order: 0, status: 'open' }
+    this.snapshot.canvases.push(canvas)
+    for (const listener of this.listeners) listener({ type: 'canvas', value: canvas })
+    return { ok: true, value: canvas.id }
+  }
+
+  private apply(change: CanvasChange): void {
+    const replace = <T extends { readonly id: string }>(list: T[], value: T): void => {
+      const index = list.findIndex(item => item.id === value.id)
+      if (index >= 0) list[index] = value
+      else list.push(value)
+    }
+    switch (change.type) {
+      case 'canvas': replace(this.snapshot.canvases, change.value); return
+      case 'card': replace(this.snapshot.cards, change.value); return
+      case 'component': replace(this.snapshot.components, change.value); return
+      case 'delete': {
+        const list: { readonly id: string }[] = this.snapshot[change.table]
+        const index = list.findIndex(item => item.id === change.id)
+        if (index >= 0) list.splice(index, 1)
+      }
+    }
+  }
+}
+
+/** A registered contribution as the recorder keeps it. */
+interface StoredContribution {
+  readonly target: string
+  readonly order: number
+  resolve(target: never, signal: AbortSignal): readonly MenuAction[] | Promise<readonly MenuAction[]>
+}
+
+/** A context-menu service that records registrations, openings and notices. */
+export class RecordingMenus {
+  readonly contributions: StoredContribution[] = []
+  readonly opened: { readonly target: ContextMenuTarget; readonly point: MenuPoint }[] = []
+  readonly notices: string[] = []
+  readonly active = { getSnapshot: () => null, subscribe: () => () => {} }
+  readonly opener = { getSnapshot: () => null, subscribe: () => () => {} }
+  readonly registeredKinds = { getSnapshot: () => [], subscribe: () => () => {} }
+
+  register<K extends ContextMenuTarget['kind']>(contribution: MenuContribution<K>): () => void {
+    const stored: StoredContribution = contribution
+    this.contributions.push(stored)
+    return () => { this.contributions.splice(this.contributions.indexOf(stored), 1) }
+  }
+
+  open(target: ContextMenuTarget, point: MenuPoint): void {
+    this.opened.push({ target, point })
+  }
+
+  notify(text: string): void {
+    this.notices.push(text)
+  }
+
+  resolve(): never { throw new Error('not used') }
+  close(): void {}
+
+  /** The actions every contribution on a target kind gives, in order. */
+  async actions(target: ContextMenuTarget): Promise<MenuAction[]> {
+    const own = this.contributions.filter(contribution => contribution.target === target.kind)
+      .toSorted((left, right) => left.order - right.order)
+    const signal = new AbortController().signal
+    const lists = await Promise.all(own.map(contribution => Promise.resolve(contribution.resolve(target.value as never, signal))))
+    return lists.flat()
+  }
+}
+
+/** A storage stand-in for the camera. */
+export function memoryStorage(): Storage {
+  const items = new Map<string, string>()
+  return {
+    getItem: key => items.get(key) ?? null,
+    setItem: (key, value) => { items.set(key, value) },
+    removeItem: (key) => { items.delete(key) },
+    clear: () => { items.clear() },
+    key: () => null,
+    get length() { return items.size },
+  }
+}
+
+/** Resize observers in jsdom: report the element's client size once observed. */
+class ImmediateResizeObserver implements ResizeObserver {
+  constructor(private readonly callback: ResizeObserverCallback) {}
+  observe(): void { this.callback([], this) }
+  unobserve(): void {}
+  disconnect(): void {}
+}
+
+/** Options of a mounted canvas. */
+export interface CanvasUiOptions {
+  readonly store?: MemoryCanvasStore
+  readonly storage?: Storage
+}
+
+/**
+ * A client runtime ready for the canvas: a stand-in shell, locale, menus, host list, store and storage.
+ * @param options - the store and storage to use.
+ * @returns the runtime and the stand-ins.
+ */
+export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
+  vi.stubGlobal('ResizeObserver', ImmediateResizeObserver)
+  if (!Reflect.has(Element.prototype, 'setPointerCapture')) Reflect.set(Element.prototype, 'setPointerCapture', () => {})
+  const runtime = await SlotTestRuntime.create()
+  onTestFinished(() => runtime.dispose())
+  const { ctx } = runtime
+  const locale = new LocaleRuntime(ctx)
+  ctx.provide('locale', locale)
+  runtime.slots.installLocale(locale)
+  const menus = new RecordingMenus()
+  ctx.provide('contextMenus', menus as never)
+  const useContextMenu = contextMenuHook((target: ContextMenuTarget, point: MenuPoint) => { menus.open(target, point) })
+  runtime.slots.provideRoot({ props: { useContextMenu } })
+  ctx.provide('hosts', { local: UI_HOST, list: { getSnapshot: () => [], subscribe: () => () => {} } })
+  const store = options.store ?? new MemoryCanvasStore()
+  const storage = options.storage ?? memoryStorage()
+  await runtime.declare({ [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [ISLAND_ITEM_SLOT]: { kind: 'list', scope: 'root' } })
+  return { runtime, menus, store, storage }
+}
+
+/**
+ * Mount the canvas the way the shell would host it.
+ * @param options - the store and storage to use.
+ * @returns the runtime, the canvas service and the stand-ins.
+ */
+export async function mountCanvasUi(options: CanvasUiOptions = {}) {
+  const prepared = await prepareCanvasRuntime(options)
+  const { runtime, store, storage } = prepared
+  const { ctx } = runtime
+  let next = 0
+  let release: (() => Promise<void>) | undefined
+  await act(async () => {
+    release = await installCanvas(ctx, store, { window, storage, newId: () => `ui-${String(++next)}`, now: () => 5000 })
+  })
+  const canvas = ctx.get('canvas') as CanvasService
+  const stage = runtime.renderSlot(SHELL_STAGE_SLOT, {})
+  const island = runtime.renderSlot(ISLAND_ITEM_SLOT, {})
+  const dispose = async (): Promise<void> => {
+    await act(async () => { await release?.() })
+  }
+  return { ...prepared, canvas, stage, island, dispose }
+}

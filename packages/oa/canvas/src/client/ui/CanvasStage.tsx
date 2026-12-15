@@ -1,0 +1,177 @@
+/**
+ * The canvas in the shell's stage: the world of cards under the camera, and the zoom chip. The camera moves the
+ * world through its `transform` without re-rendering React.
+ * @module
+ */
+import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { Camera } from '../../layout/world.ts'
+import type { DrawnCard, FocusTarget } from '../canvas-model.ts'
+import { DRAG_THRESHOLD_PX, type StageController } from '../stage.ts'
+import type { CardSlots } from './CardContent.tsx'
+import { CardFrame } from './CardFrame.tsx'
+import css from './Canvas.module.css'
+
+/** What the canvas registration injects. */
+export type StageInjected = {
+  readonly hooks: {
+    readonly drawn: HostObservable<readonly DrawnCard[]>
+    readonly focused: HostObservable<FocusTarget | undefined>
+    readonly camera: HostObservable<Camera>
+  }
+  readonly stage: StageController
+}
+
+type StageProps = CardSlots & PropsLocale<'oaCanvas'> & InjectFace<StageInjected> & Pick<PropsRuntime<'oa.shell.stage'>, 'useContextMenu'>
+
+const PERCENT = 100
+
+function worldTransformOf(camera: Camera): string {
+  return `translate(${String(-camera.x * camera.zoom)}px, ${String(-camera.y * camera.zoom)}px) scale(${String(camera.zoom)})`
+}
+
+function elementOf(target: EventTarget | null): Element {
+  /* v8 ignore next -- pointer and focus events inside the stage always come from an element */
+  if (!(target instanceof Element)) throw new Error('canvas: an event came from outside an element')
+  return target
+}
+
+function cardIdAt(element: Element): string | undefined {
+  return element.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard
+}
+
+function isOnEmptyCanvas(target: EventTarget | null, root: HTMLElement): boolean {
+  if (target === root) return true
+  return target instanceof Element && target.hasAttribute('data-oa-world')
+}
+
+/**
+ * The canvas.
+ * @param props - card slots, copy, the stage controller and its observables, and the context-menu hook.
+ * @returns the stage.
+ */
+export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCamera, useContextMenu }: StageProps) {
+  const root = useRef<HTMLDivElement>(null)
+  const world = useRef<HTMLDivElement>(null)
+  const menus = useContextMenu()
+  const cards = useDrawn(drawn => drawn)
+  const focusedCard = useFocused(focus => focus?.cardId)
+  const percent = useCamera(camera => Math.round(camera.zoom * PERCENT))
+
+  useEffect(() => {
+    const element = root.current
+    const layer = world.current
+    /* v8 ignore next -- the effect runs after both elements mounted */
+    if (element === null || layer === null) return undefined
+    const { camera, area } = stage.viewport
+    const place = (): void => { layer.style.transform = worldTransformOf(camera.getSnapshot()) }
+    place()
+    const releaseCamera = camera.subscribe(place)
+    const observer = new ResizeObserver(() => { area.set({ width: element.clientWidth, height: element.clientHeight }) })
+    observer.observe(element)
+    // Wheel listeners must not be passive to keep ⌘ + wheel and pinch from zooming the page.
+    const onWheel = (event: WheelEvent): void => {
+      const isZoom = event.metaKey || event.ctrlKey
+      if (!isZoom) return
+      event.preventDefault()
+      const bounds = element.getBoundingClientRect()
+      stage.wheelZoom(event, { x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+    }
+    element.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      releaseCamera()
+      observer.disconnect()
+      element.removeEventListener('wheel', onWheel)
+    }
+  }, [stage])
+
+
+  // Focus follows the pointer and the keyboard into cards; the header's own click asks for the keyboard.
+  const onPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const target = elementOf(event.target)
+    if (target.closest('[data-oa-canvas-control]') !== null) return
+    const cardId = cardIdAt(target)
+    if (cardId === undefined) {
+      stage.clearFocus()
+      return
+    }
+    if (target.closest('[data-oa-card-head]') === null) stage.focusCard(stage.cardIdOf(cardId), false)
+  }
+  const onFocusCapture = (event: { readonly target: EventTarget }): void => {
+    const cardId = cardIdAt(elementOf(event.target))
+    if (cardId !== undefined) stage.focusCard(stage.cardIdOf(cardId), false)
+  }
+  // ⌘ + left drag on the empty canvas pans; releasing the button or ⌘ stops it (spec「平移」, 1a: empty canvas only).
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const element = root.current
+    const isPanStart = event.button === 0 && event.metaKey && element !== null && isOnEmptyCanvas(event.target, element)
+    if (!isPanStart) return
+    event.preventDefault()
+    element.setPointerCapture(event.pointerId)
+    let last = { x: event.clientX, y: event.clientY }
+    let isPanning = false
+    const stop = (): void => {
+      delete element.dataset.panning
+      element.removeEventListener('pointermove', onMove)
+      element.removeEventListener('pointerup', stop)
+      element.removeEventListener('pointercancel', stop)
+    }
+    const onMove = (next: PointerEvent): void => {
+      if (!next.metaKey) {
+        stop()
+        return
+      }
+      isPanning ||= Math.hypot(next.clientX - event.clientX, next.clientY - event.clientY) >= DRAG_THRESHOLD_PX
+      if (!isPanning) return
+      element.dataset.panning = ''
+      stage.panBy({ x: next.clientX - last.x, y: next.clientY - last.y })
+      last = { x: next.clientX, y: next.clientY }
+    }
+    element.addEventListener('pointermove', onMove)
+    element.addEventListener('pointerup', stop)
+    element.addEventListener('pointercancel', stop)
+  }
+  const onContextMenu = (event: ReactMouseEvent<HTMLDivElement>): void => {
+    const element = root.current
+    if (element === null || !isOnEmptyCanvas(event.target, element)) return
+    event.preventDefault()
+    const bounds = element.getBoundingClientRect()
+    stage.openCanvasMenu({ x: event.clientX - bounds.left, y: event.clientY - bounds.top }, { x: event.clientX, y: event.clientY })
+  }
+  const context = { stage, t, renderSlot }
+
+  return <div
+    ref={root}
+    className={css.stage}
+    data-oa-canvas={stage.canvasId}
+    onPointerDownCapture={onPointerDownCapture}
+    onFocusCapture={onFocusCapture}
+    onPointerDown={onPointerDown}
+    onContextMenu={onContextMenu}
+  >
+    <div ref={world} className={css.world} data-oa-world=''>
+      {cards.map(card => <CardFrame
+        key={card.record.id}
+        card={card}
+        isFocused={card.record.id === focusedCard}
+        menus={menus}
+        context={context}
+      />)}
+    </div>
+    <div className={css.zoomChip} data-oa-canvas-control=''>
+      <button
+        type='button'
+        className={css.zoomButton}
+        aria-haspopup='menu'
+        title={t('zoom.label', { percent })}
+        onClick={(event) => {
+          const bounds = event.currentTarget.getBoundingClientRect()
+          stage.openZoomMenu({ x: bounds.right, y: bounds.top })
+        }}
+      >
+        <span>{percent}%</span>
+        <span aria-hidden='true'>⌄</span>
+      </button>
+    </div>
+  </div>
+}
