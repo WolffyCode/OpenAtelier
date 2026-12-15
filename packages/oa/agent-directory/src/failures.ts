@@ -1,5 +1,6 @@
 /** Public failures for directory calls. */
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
+import type { ProviderKey } from '@openatelier/agent-contracts/host'
 import type { Failure, FailureCode } from '@openatelier/agent-contracts/public'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
@@ -29,14 +30,29 @@ export function failure(code: FailureCode, cause?: unknown) {
   return new RemoteError(`oa/${code}`, message, { code, message, retryable: transient.has(code) }, { cause })
 }
 
-/** Recognize a provider's declared failure without forwarding its private diagnostic. */
-export function providerFailure(error: unknown) {
+export type Report = (diagnostic: { provider: ProviderKey; operation: string; category: string }) => void
+
+/** A missing acknowledgement cannot be treated as a confirmed rejection. */
+export function uncertain(code: FailureCode) {
+  return code === 'offline' || code === 'timeout' || code === 'busy' || code === 'unknown-result'
+}
+
+/** Keep the cause on the Host error and pass only safe fields to the logger. */
+export function providerFailure(error: unknown, provider: ProviderKey, operation: string, report: Report) {
   const remote = remoteErrorOf(error)
   const detail = remote?.details ?? error
-  for (const code of Object.keys(messages)) {
-    if (typeof detail === 'object' && detail !== null && 'code' in detail && detail.code === code) {
-      return failure(code as FailureCode, error)
-    }
+  if (typeof detail === 'object' && detail !== null && 'code' in detail
+    && typeof detail.code === 'string' && Object.hasOwn(messages, detail.code)) {
+    if (remote && detail.code === 'conflict') report({ provider, operation, category: detail.code })
+    return failure(detail.code as FailureCode, error)
   }
+  const category = error instanceof Error ? error.constructor.name : typeof error
+  report({ provider, operation, category })
   return failure('offline', error)
+}
+
+/** Normalize both a synchronous throw and a rejected provider call. */
+export async function callProvider(provider: ProviderKey, operation: string, report: Report, call: () => Promise<void>) {
+  try { await call() }
+  catch (error) { throw providerFailure(error, provider, operation, report) }
 }

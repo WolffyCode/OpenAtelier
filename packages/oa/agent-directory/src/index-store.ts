@@ -35,16 +35,18 @@ const binding = z.strictObject({
   recovery: z.enum(['ready', 'requires-resume', 'history-only', 'unknown']),
   actions: z.array(z.enum(['create', 'send', 'follow', 'cancel', 'respond', 'rename', 'archive', 'unarchive', 'mark-read'])),
 })
+const rejection = z.enum(['invalid', 'unsupported', 'not-found', 'conflict', 'stale', 'login-required', 'storage', 'cancelled'])
 const snapshot = z.strictObject({
   formatVersion: z.literal(formatVersion), hostId,
   bindings: z.array(binding),
   creates: z.array(z.strictObject({
     ...operation, ...route, agentId, cwd, proposedId: sessionId,
-    phase: z.enum(['reserved', 'bound', 'ready', 'unknown']),
+    phase: z.enum(['reserved', 'bound', 'ready', 'unknown', 'failed']), failure: rejection.optional(),
   })),
-  sends: z.array(z.strictObject({
-    ...operation, id: sessionId, messageId: identifier<MessageId>(), status: z.enum(['accepted', 'unknown']),
-  })),
+  sends: z.array(z.discriminatedUnion('status', [
+    z.strictObject({ ...operation, id: sessionId, messageId: identifier<MessageId>(), status: z.enum(['accepted', 'unknown']) }),
+    z.strictObject({ ...operation, id: sessionId, messageId: identifier<MessageId>(), status: z.literal('failed'), failure: rejection }),
+  ])),
 })
 
 /** Session metadata persisted without conversation content. */
@@ -75,6 +77,7 @@ function validate(value: unknown, owner: HostId): Snapshot {
   const byId = new Map(state.bindings.map(row => [row.id, row]))
   for (const creation of state.creates) {
     const match = byId.get(creation.proposedId)
+    if ((creation.phase === 'failed') !== !!creation.failure || (creation.failure && match)) throw failure('conflict')
     if (match) {
       if (match.agentId !== creation.agentId || match.cwd !== creation.cwd
         || match.native.provider !== creation.provider || match.native.instance !== creation.instance) throw failure('conflict')
@@ -126,7 +129,7 @@ export class IndexStore {
     store.writer = withFileLock(path, async () => {
       acquired.resolve(undefined)
       await store.release.promise
-    }, { waitMs: 0 })
+    })
     await Promise.race([store.writer, acquired.promise])
     try {
       const stat = lstatSync(path, { throwIfNoEntry: false })

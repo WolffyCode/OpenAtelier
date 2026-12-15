@@ -72,14 +72,16 @@ export function applyFrame(state: Snapshot, provider: AgentProvider, frame: Nati
     return
   }
   if (frame.kind === 'upsert') {
-    bind(state, provider, frame.entry)
+    if (frame.entry.claimedId !== undefined) bind(state, provider, frame.entry)
     return
   }
+  const unclaimed = new Set(frame.entries.filter(entry => entry.claimedId === undefined).map(entry => nativeKey(entry.native)))
   for (const row of state.bindings) {
-    if (owns(provider, row.native)) row.removed = true
+    if (owns(provider, row.native) && !unclaimed.has(nativeKey(row.native))) row.removed = true
   }
   const ids = new Set<OaSessionId>()
   for (const entry of frame.entries) {
+    if (entry.claimedId === undefined) continue
     const id = bind(state, provider, entry)
     if (ids.has(id)) throw failure('conflict')
     ids.add(id)

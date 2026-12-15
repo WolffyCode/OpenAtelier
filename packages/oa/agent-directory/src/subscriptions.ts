@@ -69,7 +69,8 @@ export class SharedFeed<T> {
   private readers = 0
   readonly changes = new Changes()
 
-  constructor(private readonly start: (source: T, signal: AbortSignal) => Promise<void>,
+  constructor(private readonly timeoutMs: number, private readonly timeout: (source: T) => void,
+    private readonly start: (source: T, signal: AbortSignal, ready: () => void) => Promise<void>,
     private readonly end: (source: T, error?: unknown) => void) {}
 
   get active(): boolean { return this.readers > 0 }
@@ -78,12 +79,23 @@ export class SharedFeed<T> {
     if (!this.readers || this.streams.has(source)) return
     const lifetime = new AbortController()
     this.streams.set(source, lifetime)
+    const timer = setTimeout(() => { this.timeout(source) }, this.timeoutMs)
+    const ready = (): void => { clearTimeout(timer) }
+    lifetime.signal.addEventListener('abort', ready, { once: true })
     const finish = (error?: unknown): void => {
+      ready()
       if (this.streams.get(source) !== lifetime) return
       this.streams.delete(source)
       this.end(source, error)
     }
-    void this.start(source, lifetime.signal).then(() => { finish() }, finish)
+    void this.start(source, lifetime.signal, ready).then(() => { finish() }, finish)
+  }
+
+  /** Request a fresh baseline without notifying active readers of a disconnection. */
+  restart(source: T): void {
+    this.streams.get(source)?.abort()
+    this.streams.delete(source)
+    this.attach(source)
   }
 
   detach(source: T): void {

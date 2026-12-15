@@ -5,8 +5,8 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { ActivitySource, AgentProvider, Reservation, SessionChannel } from '@openatelier/agent-contracts/host'
 import type { CreateInput, MessageId, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
 import { bind } from './bindings.ts'
-import type { Binding, IndexStore } from './index-store.ts'
-import { failure, providerFailure } from './failures.ts'
+import type { Binding, IndexStore, Snapshot } from './index-store.ts'
+import { failure, providerFailure, uncertain, type Report } from './failures.ts'
 import { waitFor } from './subscriptions.ts'
 
 function digest(parts: readonly unknown[]): string {
@@ -36,7 +36,8 @@ export class Operations implements ActivitySource {
   private readonly sendTails = new Map<OaSessionId, Promise<undefined>>()
   private frozen = false
 
-  constructor(private readonly store: IndexStore, private readonly publish: () => void) {}
+  constructor(private readonly store: IndexStore, private readonly publish: () => void,
+    private readonly report: Report, private readonly reconcile: (row: Snapshot['creates'][number]) => Promise<void>) {}
 
   inspect(): Promise<'active' | 'idle'> { return Promise.resolve(this.writes.size ? 'active' : 'idle') }
 
@@ -70,7 +71,13 @@ export class Operations implements ActivitySource {
       const prior = this.store.state.creates.find(entry => entry.operationId === operationId)
       if (prior) {
         if (prior.digest !== hash) throw failure('conflict')
-        if (prior.phase === 'reserved' || prior.phase === 'unknown') throw failure('unknown-result')
+        if (prior.failure) throw failure(prior.failure)
+        if (prior.phase === 'reserved' || prior.phase === 'unknown') {
+          await this.reconcile(prior)
+          const bound = this.store.state.creates.find(row => row.operationId === operationId && row.phase === 'bound')
+          if (!bound) throw failure('unknown-result')
+          return { hostId, id: bound.proposedId }
+        }
         return { hostId, id: prior.proposedId }
       }
       const { provider, signal } = await select()
@@ -89,17 +96,22 @@ export class Operations implements ActivitySource {
         created = await provider.create(reservation, signal)
         signal.throwIfAborted()
       } catch (error) {
+        const problem = providerFailure(error, provider.key, 'create', this.report)
+        const code = problem.details.code
         const recovered = await this.store.update((state) => {
           const entry = state.creates.find(row => row.operationId === operationId)
           if (!entry) throw failure('storage')
           if (entry.phase === 'bound') return entry.proposedId
-          entry.phase = 'unknown'
+          if (uncertain(code)) entry.phase = 'unknown'
+          else {
+            entry.phase = 'failed'
+            entry.failure = code
+          }
           return undefined
         })
         this.publish()
         if (recovered) return { hostId, id: recovered }
-        const problem = providerFailure(error)
-        if (problem.code === 'oa/offline' || problem.code === 'oa/timeout') throw failure('unknown-result', error)
+        if (code === 'offline' || code === 'timeout') throw failure('unknown-result', error)
         throw problem
       }
       const id = await this.store.update((state) => {
@@ -136,6 +148,7 @@ export class Operations implements ActivitySource {
       const previous = this.store.state.sends.find(row => row.id === id && row.operationId === operationId)
       if (previous) {
         if (previous.digest !== hash) throw failure('conflict')
+        if (previous.status === 'failed') throw failure(previous.failure)
         return { operationId, messageId: previous.messageId, status: previous.status }
       }
       const { channel, signal, binding } = select()
@@ -149,11 +162,20 @@ export class Operations implements ActivitySource {
         receipt = await channel.send(binding.native, input, messageId, signal)
         signal.throwIfAborted()
       } catch (error) {
-        const problem = providerFailure(error)
-        if (problem.code === 'oa/offline' || problem.code === 'oa/unknown-result'
-          || problem.code === 'oa/timeout' || problem.code === 'oa/busy') {
-          receipt = { operationId, messageId, status: 'unknown' }
-        } else throw problem
+        const problem = providerFailure(error, binding.native.provider, 'send', this.report)
+        const code = problem.details.code
+        if (!uncertain(code)) {
+          const accepted = await this.store.update((state) => {
+            const index = state.sends.findIndex(entry => entry.messageId === messageId)
+            const row = state.sends[index]
+            if (!row) throw failure('storage')
+            if (row.status === 'accepted') return true
+            state.sends[index] = { ...row, status: 'failed', failure: code }
+            return false
+          })
+          if (!accepted) throw problem
+        }
+        receipt = { operationId, messageId, status: 'unknown' }
       }
       if (receipt.operationId !== operationId || receipt.messageId !== messageId) throw failure('conflict')
       const status = await this.confirm(id, messageId, receipt.status)
@@ -162,10 +184,13 @@ export class Operations implements ActivitySource {
   }
 
   async confirm(id: OaSessionId, message: MessageId, status: SendReceipt['status']): Promise<SendReceipt['status']> {
-    return this.store.update((state) => {
+    const receipt = this.store.state.sends.find(send => send.id === id && send.messageId === message)
+    if (!receipt || receipt.status === 'failed') return status
+    if (receipt.status === 'accepted' || status === 'unknown') return receipt.status
+    await this.store.update((state) => {
       const row = state.sends.find(send => send.id === id && send.messageId === message)
-      if (row && row.status !== 'accepted') row.status = status
-      return row?.status ?? status
+      if (row?.status === 'unknown') row.status = status
     })
+    return status
   }
 }

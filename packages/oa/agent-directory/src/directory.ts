@@ -6,12 +6,13 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { AgentProvider, EmbeddedClaim, Mutation, ProviderKey, ProviderRegistry } from '@openatelier/agent-contracts/host'
 import { applyFrame, type Registration, present } from './bindings.ts'
-import { type Binding, type IndexStore } from './index-store.ts'
-import { failure, providerFailure } from './failures.ts'
+import { type Binding, type IndexStore, type Snapshot } from './index-store.ts'
+import { callProvider, failure, providerFailure, type Report } from './failures.ts'
 import { Operations } from './operations.ts'
 import { SharedFeed } from './subscriptions.ts'
 
-function valid(value: string): boolean { return !!value.trim() && value.trim() === value && !value.includes('\0') }
+function validText(value: string): boolean { return !!value.trim() && !value.includes('\0') }
+function valid(value: string): boolean { return validText(value) && value.trim() === value }
 
 function check(signal: AbortSignal): void {
   if (signal.aborted) throw failure('cancelled')
@@ -22,11 +23,21 @@ class AgentView {
   readonly ready = new Set<Registration>()
   readonly feed: SharedFeed<Registration>
 
-  constructor(query: CatalogQuery, report: (error: unknown) => void) {
-    this.feed = new SharedFeed(async (registration, signal) => {
+  constructor(query: CatalogQuery, timeoutMs: number, report: Report) {
+    this.feed = new SharedFeed(timeoutMs, (registration) => {
+      for (const id of registration.provider.agentIds) {
+        this.entries.set(id, {
+          hostId: query.hostId, id, label: id, availability: 'loading', login: 'checking',
+          models: [], modes: [], defaults: {}, capabilities: [],
+        })
+      }
+      this.ready.add(registration)
+      this.feed.changes.publish()
+    }, async (registration, signal, ready) => {
       const { provider } = registration
       for await (const frame of provider.catalog(query, signal)) {
         if (signal.aborted) break
+        ready()
         if (frame.kind === 'remove') {
           if (!provider.agentIds.includes(frame.key)) throw failure('conflict')
           this.entries.delete(frame.key)
@@ -46,7 +57,7 @@ class AgentView {
         this.feed.changes.publish()
       }
     }, (registration, error) => {
-      if (error) report(error)
+      if (error) providerFailure(error, registration.provider.key, 'catalog', report)
       for (const id of registration.provider.agentIds) {
         const agent = this.entries.get(id)
         if (agent) this.entries.set(id, { ...agent, availability: 'unreachable', capabilities: [] })
@@ -70,8 +81,16 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   readonly operations: Operations
 
   constructor(private readonly store: IndexStore, private readonly timeoutMs: number,
-    private readonly report: (error: unknown) => void) {
-    this.sessions = new SharedFeed(async (registration, signal) => {
+    private readonly report: Report) {
+    const unavailable = (registration: Registration, error?: unknown): void => {
+      if (error) providerFailure(error, registration.provider.key, 'sessions', this.report)
+      if (this.registrations.get(registration.provider.key) === registration) {
+        this.offline.add(registration)
+        this.loaded.add(registration)
+      }
+      this.sessions.changes.publish()
+    }
+    this.sessions = new SharedFeed(timeoutMs, unavailable, async (registration, signal, ready) => {
       const { provider } = registration
       this.loaded.delete(registration)
       for await (const frame of provider.sessions(signal)) {
@@ -80,16 +99,23 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
           if (!signal.aborted) applyFrame(state, provider, frame)
         })
         if (this.registrations.get(provider.key) !== registration) break
+        ready()
         this.loaded.add(registration)
         this.offline.delete(registration)
         this.sessions.changes.publish()
       }
-    }, (registration, error) => {
-      if (error) this.report(error)
-      if (this.registrations.get(registration.provider.key) === registration) this.offline.add(registration)
-      this.sessions.changes.publish()
-    })
-    this.operations = new Operations(store, () => { this.sessions.changes.publish() })
+    }, unavailable)
+    this.operations = new Operations(store, () => { this.sessions.changes.publish() }, report, row => this.reconcile(row))
+  }
+
+  private async reconcile(row: Snapshot['creates'][number]): Promise<void> {
+    const source = this.registrations.get(row.provider)
+    if (!source || source.provider.instance !== row.instance) return
+    const release = this.sessions.retain([source], source.lifetime.signal)
+    try {
+      if (this.loaded.has(source)) this.sessions.restart(source)
+      await this.sessions.changes.until(() => this.loaded.has(source), source.lifetime.signal)
+    } finally { release() }
   }
 
   register(provider: AgentProvider): () => void {
@@ -132,7 +158,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     this.checkQuery(query)
     check(signal)
     const key = query.cwd ?? ''
-    const view = this.catalogs.get(key) ?? new AgentView(query, this.report)
+    const view = this.catalogs.get(key) ?? new AgentView(query, this.timeoutMs, this.report)
     this.catalogs.set(key, view)
     const release = view.feed.retain(this.registrations.values(), signal)
     const read = () => [...view.entries.values()].sort((a, b) => a.id.localeCompare(b.id))
@@ -145,12 +171,19 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     return { view, read, close }
   }
 
-  async listAgents(query: CatalogQuery, signal: AbortSignal, wait?: Registration): Promise<readonly AgentEntry[]> {
-    const scope = this.scope(signal)
+  async listAgents(query: CatalogQuery, signal: AbortSignal, target?: AgentId): Promise<readonly AgentEntry[]> {
+    const scope = AbortSignal.any([signal, this.lifetime.signal])
     const { view, read, close } = this.retainCatalog(query, scope)
     try {
-      await view.feed.changes.until(() => wait ? view.ready.has(wait)
-        : [...this.registrations.values()].every(source => view.ready.has(source)), scope)
+      if (target) {
+        await view.feed.changes.until(() => {
+          const source = this.agents.get(target)
+          const entry = view.entries.get(target)
+          return !!source && view.ready.has(source) && entry?.availability !== 'loading' && entry?.login !== 'checking'
+        }, this.scope(scope))
+      } else {
+        await view.feed.changes.until(() => [...this.registrations.values()].every(source => view.ready.has(source)), scope)
+      }
       check(scope)
       return read()
     } finally { close() }
@@ -160,7 +193,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     const scope = AbortSignal.any([signal, this.lifetime.signal])
     const { view, read, close } = this.retainCatalog(query, scope)
     try {
-      await view.feed.changes.until(() => !this.registrations.size || !!view.ready.size, this.scope(scope))
+      await view.feed.changes.until(() => !this.registrations.size || !!view.ready.size, scope)
       yield* view.feed.changes.follow(read, agent => agent.id, scope)
     } finally { close() }
   }
@@ -168,9 +201,9 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   async refresh(query: CatalogQuery, signal: AbortSignal): Promise<void> {
     check(signal)
     const results = await Promise.allSettled([...this.registrations.values()].map(({ provider, lifetime }) =>
-      provider.refresh(query, AbortSignal.any([signal, lifetime.signal]))))
+      callProvider(provider.key, 'refresh', this.report, () => provider.refresh(query, AbortSignal.any([signal, lifetime.signal])))))
     for (const result of results) {
-      if (result.status === 'rejected') throw providerFailure(result.reason)
+      if (result.status === 'rejected') throw result.reason
     }
   }
 
@@ -195,11 +228,11 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   async listSessions(query: IndexQuery, signal: AbortSignal): Promise<readonly SessionEntry[]> {
     this.checkQuery(query)
     check(signal)
-    const scope = this.scope(signal)
+    const scope = AbortSignal.any([signal, this.lifetime.signal])
     const release = this.sessions.retain(this.registrations.values(), scope)
     try {
       await this.sessions.changes.until(() => [...this.registrations.values()].every(source =>
-        this.loaded.has(source) || this.offline.has(source)), scope)
+        this.loaded.has(source)), scope)
       return this.visible(query)
     } finally { release() }
   }
@@ -242,10 +275,11 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   }
 
   async mutate(ref: SessionRef, command: Mutation, signal: AbortSignal): Promise<void> {
-    if (command.kind === 'rename' && !valid(command.title)) throw failure('invalid')
+    if (command.kind === 'rename' && !validText(command.title)) throw failure('invalid')
     await this.operations.admit(signal, async () => {
       const route = this.route(ref, command.kind)
-      await route.provider.mutate(route.binding.native, command, route.signal).catch((error: unknown) => { throw providerFailure(error) })
+      await callProvider(route.provider.key, command.kind, this.report, () =>
+        route.provider.mutate(route.binding.native, command, route.signal))
     })
   }
 
@@ -256,7 +290,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       const registration = this.agents.get(input.agentId)
       if (!registration) throw failure('not-found')
       const query = { hostId: input.hostId, cwd: input.cwd }
-      const entries = await this.listAgents(query, registration.lifetime.signal, registration)
+      const entries = await this.listAgents(query, registration.lifetime.signal, input.agentId)
       const agent = entries.find(entry => entry.id === input.agentId)
       if (!agent || agent.availability !== 'ready') throw failure('offline')
       if (agent.login === 'required') throw failure('login-required')
@@ -269,7 +303,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
 
   async send(ref: SessionRef, input: SendInput, signal: AbortSignal) {
     this.checkQuery(ref)
-    if (!valid(input.operationId) || !input.prompt.length || input.prompt.some(block => !valid(block.text))) throw failure('invalid')
+    if (!valid(input.operationId) || !input.prompt.length || input.prompt.some(block => !validText(block.text))) throw failure('invalid')
     return this.operations.admit(signal, () => this.operations.send(ref, input, () => this.channel(ref, 'send')))
   }
 
@@ -279,15 +313,16 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     const scope = AbortSignal.any([signal, route.signal])
     try {
       for await (const frame of route.channel.follow(route.binding.native, from, scope)) {
-        if (scope.aborted) return
+        if (scope.aborted) break
         const rows = frame.kind === 'baseline' ? frame.page.rows : []
         if (frame.kind === 'upsert') await this.confirm(ref, frame.row)
         for (const row of rows) await this.confirm(ref, row)
         yield frame
       }
     } catch (error) {
-      if (!scope.aborted) throw providerFailure(error)
+      if (!scope.aborted) throw providerFailure(error, route.provider.key, 'follow', this.report)
     }
+    if (route.signal.aborted && !signal.aborted) throw failure('offline')
   }
 
   private async confirm(ref: SessionRef, row: import('@openatelier/agent-contracts/public').Row) {
@@ -301,15 +336,15 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     if (!valid(requestId)) throw failure('invalid')
     await this.operations.admit(signal, async () => {
       const route = this.channel(ref, 'respond')
-      await route.channel.respond(route.binding.native, requestId, answer, route.signal)
-        .catch((error: unknown) => { throw providerFailure(error) })
+      await callProvider(route.provider.key, 'respond', this.report, () =>
+        route.channel.respond(route.binding.native, requestId, answer, route.signal))
     })
   }
 
   async cancel(ref: SessionRef, signal: AbortSignal): Promise<void> {
     await this.operations.admit(signal, async () => {
       const route = this.channel(ref, 'cancel')
-      await route.channel.cancel(route.binding.native, route.signal).catch((error: unknown) => { throw providerFailure(error) })
+      await callProvider(route.provider.key, 'cancel', this.report, () => route.channel.cancel(route.binding.native, route.signal))
     })
   }
 

@@ -69,7 +69,11 @@ export function provider(name = 'remote', presentation: AgentProvider['presentat
   const adapter = {
     key, instance, presentation, agentIds: [agentId], channel,
     refresh: vi.fn<AgentProvider['refresh']>().mockResolvedValue(undefined),
-    catalog: vi.fn<AgentProvider['catalog']>((_query, signal) => catalog.read(signal, { kind: 'baseline', entries: [entry] })),
+    catalog: vi.fn<AgentProvider['catalog']>(async function* (_query, signal) {
+      yield { kind: 'baseline', entries: [{ ...entry, availability: 'loading', login: 'checking', capabilities: [] }] }
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+      yield* catalog.read(signal, { kind: 'upsert', entry })
+    }),
     sessions: vi.fn<AgentProvider['sessions']>(signal => sessions.read(signal, { kind: 'baseline', entries: [...created] })),
     create: vi.fn<AgentProvider['create']>((request) => {
       const row = session(request.proposedId)

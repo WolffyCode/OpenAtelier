@@ -6,7 +6,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-workspace'
 import type { Directory, HostSource, EmbeddedClaim, ProviderRegistry } from '@openatelier/agent-contracts/host'
-import { desktopIdentity, desktopPaths } from '@openatelier/identity'
+import { isAbsolute } from 'node:path'
 import { Catalog, Conversations, Index } from './remote.ts'
 import { DirectoryHost } from './directory.ts'
 import { IndexStore } from './index-store.ts'
@@ -42,10 +42,9 @@ export const Config: z<Config> = z.object({ timeoutMs: z.natural().min(1).defaul
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const owner = ctx.oaHostSource.local()
   const root = process.env.OA_DATA_ROOT
-  if (!owner.isLocal || !root) throw new Error('Local Host identity and OA_DATA_ROOT are required')
-  const paths = desktopPaths(desktopIdentity(), root, root)
-  const store = await IndexStore.open(paths.root, owner.id)
-  const host = new DirectoryHost(store, config.timeoutMs, (error) => { ctx.logger.warn('Session subscription failed', error) })
+  if (!owner.isLocal || !root || !isAbsolute(root)) throw new Error('Local Host identity and OA_DATA_ROOT are required')
+  const store = await IndexStore.open(root, owner.id)
+  const host = new DirectoryHost(store, config.timeoutMs, (error) => { ctx.logger.warn('Agent provider operation failed', error) })
   ctx.effect(() => () => host.close())
   ctx.effect(() => ctx.workspaceRegistry.activities.register(host.operations))
   const catalog = new Catalog(ctx, host)
