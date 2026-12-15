@@ -121,6 +121,20 @@ describe('browser canvas records', () => {
     expect(xOf(records)).toBe(4)
   })
 
+  it('keeps a write a restarted Host acknowledged before its first baseline arrives, then follows that run', async () => {
+    const { records, sends } = controlled()
+    records.replace({ ...EMPTY, cards: [card(1)] }, at(4))
+    const written = records.write([{ type: 'card', value: card(53) }])
+    await Promise.resolve()
+    sends[0]?.answer.resolve(at(1, 'run-2'))
+    await written
+    expect(xOf(records)).toBe(53)
+    records.replace({ ...EMPTY, cards: [card(53)] }, at(1, 'run-2'))
+    expect(xOf(records)).toBe(53)
+    records.confirm({ type: 'card', value: card(60) }, at(2, 'run-2'))
+    expect(xOf(records)).toBe(60)
+  })
+
   it('keeps a write acknowledged before any baseline until a baseline holding it arrives', async () => {
     const { records, sends } = controlled()
     const written = records.write([{ type: 'card', value: card(1) }])

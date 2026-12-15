@@ -62,8 +62,8 @@ class TableMirror<T extends { readonly id: string }> {
   }
 
   /** Drop the writes the Host's newest baseline or commit already holds. */
-  dropCovered(seen: CanvasRevision): void {
-    this.keepWrites(write => write.revision === undefined || !isCoveredBy(write.revision, seen))
+  dropCovered(seen: CanvasRevision, isEndedRun: (epoch: string) => boolean): void {
+    this.keepWrites(write => write.revision === undefined || !isCoveredBy(write.revision, seen, isEndedRun))
   }
 
   revert(batch: number): void {
@@ -103,6 +103,9 @@ export class CanvasRecords {
   private snapshot: CanvasRecordsView = { canvases: new Map(), cards: new Map(), components: new Map() }
   private nextBatch = 0
   private seen: CanvasRevision | undefined
+  /** Host runs a baseline of a later run replaced; their acknowledged writes are durable and read back. */
+  private readonly endedRuns = new Set<string>()
+  private readonly isEndedRun = (epoch: string): boolean => this.endedRuns.has(epoch)
   // Writes leave one at a time, so the Host applies them in the order this window made them.
   private sending: Promise<void> = Promise.resolve()
 
@@ -183,7 +186,7 @@ export class CanvasRecords {
         // An acknowledgement that arrives after the baseline or commit holding the write lets it go now.
         const seen = this.seen
         if (seen === undefined) return
-        this.forEachTable((table) => { table.dropCovered(seen) })
+        this.forEachTable((table) => { table.dropCovered(seen, this.isEndedRun) })
         this.publish()
       },
       (error: unknown) => {
@@ -211,8 +214,9 @@ export class CanvasRecords {
   }
 
   private see(revision: CanvasRevision): void {
+    if (this.seen !== undefined && this.seen.epoch !== revision.epoch) this.endedRuns.add(this.seen.epoch)
     this.seen = revision
-    this.forEachTable((table) => { table.dropCovered(revision) })
+    this.forEachTable((table) => { table.dropCovered(revision, this.isEndedRun) })
   }
 
   private apply(

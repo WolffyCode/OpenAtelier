@@ -237,11 +237,14 @@ function settledCardClose(id: CardId, records: SettlingRecords, now: number): St
 
 /**
  * Whether a baseline or a commit already holds a write the Host acknowledged: it came later in the same Host run, or
- * from a later run, which read every durable write back.
+ * the write's run is one this window already saw a later run replace, and a later run read every durable write back.
+ * A write acknowledged by a run whose baseline has not reached this window yet is newer than anything it shows.
  * @param write - the revision the Host acknowledged the write with.
  * @param seen - the revision of the newest baseline or commit this window applied.
+ * @param isEndedRun - whether this window saw a baseline of a later run after one of this epoch.
  * @returns true when the write needs no more showing on top of what the Host sent.
  */
-export function isCoveredBy(write: CanvasRevision, seen: CanvasRevision): boolean {
-  return write.epoch !== seen.epoch || write.seq <= seen.seq
+export function isCoveredBy(write: CanvasRevision, seen: CanvasRevision, isEndedRun: (epoch: string) => boolean): boolean {
+  if (write.epoch === seen.epoch) return write.seq <= seen.seq
+  return isEndedRun(write.epoch)
 }
