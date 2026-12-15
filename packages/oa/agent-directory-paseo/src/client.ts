@@ -51,7 +51,7 @@ export interface LatestTurn {
 
 /** Calls this provider makes. The official client satisfies it structurally. */
 export interface PaseoClient {
-  getProvidersSnapshot(options: { cwd?: string }): Promise<{ readonly entries: readonly Snapshot[] }>
+  getProvidersSnapshot(options: { cwd?: string }): Promise<{ readonly entries: readonly Snapshot[]; readonly generatedAt: string }>
   refreshProvidersSnapshot(options: { cwd?: string; providers: ['claude'] }): Promise<{ readonly acknowledged: boolean }>
   inspectProviderInstallation(provider: 'claude', options: { refresh: true }): Promise<
     Pick<Result<'inspectProviderInstallation'>, 'provider' | 'installation' | 'error'>

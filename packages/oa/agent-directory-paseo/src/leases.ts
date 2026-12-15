@@ -21,7 +21,9 @@ async function online<C>(runtime: Runtime<C>, signal: AbortSignal, cause: unknow
   }
 }
 
-/** The consumer releases each lease and finishes with it when its `lost` signal fires.
+/** Each lease is released when the consumer asks for the next one, when the sequence ends, or as soon as `signal`
+ * aborts or the lease is lost, even while the consumer is still holding it. The consumer finishes with a lease when
+ * its `lost` signal fires.
  * @param runtime Shared private daemon.
  * @param signal Ends the sequence.
  * @yields A lease, or undefined while the daemon is unavailable.
@@ -41,6 +43,21 @@ export async function* leases<C>(runtime: Runtime<C>, signal: AbortSignal): Asyn
       await online(runtime, signal, error)
       continue
     }
-    yield lease
+    let isReleased = false
+    const release = () => {
+      if (!isReleased) {
+        isReleased = true
+        lease.release()
+      }
+    }
+    signal.addEventListener('abort', release, { once: true })
+    lease.lost.addEventListener('abort', release, { once: true })
+    try {
+      yield lease
+    } finally {
+      signal.removeEventListener('abort', release)
+      lease.lost.removeEventListener('abort', release)
+      release()
+    }
   }
 }

@@ -102,11 +102,7 @@ export class ClaudeSessions {
       if (!lease) {
         continue
       }
-      try {
-        yield* this.observe(lease, AbortSignal.any([signal, lease.lost]))
-      } finally {
-        lease.release()
-      }
+      yield* this.observe(lease, AbortSignal.any([signal, lease.lost]))
     }
   }
 
@@ -185,17 +181,8 @@ export class ClaudeSessions {
   private async *observe(lease: Lease<Client>, scope: AbortSignal): AsyncGenerator<NativeFrame> {
     const { client } = lease
     const updates = new UpdateBuffer<AgentUpdate>()
-    const subscription = client.observeAgents({ ...query, signal: scope })
-    const stop = subscription.subscribe({
-      // The runtime turns off client reconnection and ends the lease on any disconnect, so one subscription
-      // never takes a second snapshot here.
-      snapshot: () => {},
-      update: (message) => {
-        if (message.type === 'agent_update') {
-          updates.push(message.payload)
-        }
-      },
-    })
+    let subscription: ReturnType<Client['observeAgents']> | undefined
+    let stop = () => {}
     const ref = (id: string): NativeRef => ({ provider: paseoProvider, instance: this.instance, id: brandString<NativeId>(id) })
     // Later pages and buffered updates interleave, so an older copy of an agent must not replace a newer one.
     const latest = new Map<string, number>()
@@ -208,6 +195,17 @@ export class ClaudeSessions {
       return true
     }
     try {
+      subscription = client.observeAgents({ ...query, signal: scope })
+      stop = subscription.subscribe({
+        // The runtime turns off client reconnection and ends the lease on any disconnect, so one subscription
+        // never takes a second snapshot here.
+        snapshot: () => {},
+        update: (message) => {
+          if (message.type === 'agent_update') {
+            updates.push(message.payload)
+          }
+        },
+      })
       let page = await subscription.ready
       const agents = new Map<string, AgentSnapshot>()
       for (;;) {
@@ -241,7 +239,7 @@ export class ClaudeSessions {
       }
     } finally {
       stop()
-      await subscription.release()
+      await subscription?.release()
     }
   }
 }

@@ -48,6 +48,19 @@ export function agentSnapshot(patch: Partial<AgentSnapshot> = {}): AgentSnapshot
   }
 }
 
+/** @param auth What `claude auth status` printed, or undefined when the command is missing.
+ * @returns The daemon's diagnostic in its released shape: Claude's rows, then the two rows the daemon appends.
+ */
+export function diagnosticOf(auth: string | undefined): string {
+  // Command resolution rows may run over several unindented lines, as in the released daemon.
+  const rows = [
+    'Claude Code', '  Command source: default', '  which -a claude: Command failed: /usr/bin/which -a claude\nexit code: 1',
+    '  Resolved path: /private/bin/claude', '  Version: 2.1.326 (Claude Code)',
+  ]
+  if (auth !== undefined) rows.push(`  Auth: ${auth}`)
+  return [...rows, '  Models: 2', '  Status: Ready'].join('\n')
+}
+
 type AgentObserver = Parameters<ReturnType<PaseoClient['observeAgents']>['subscribe']>[0]
 
 /** A daemon whose answers each test can change, with a record of every call. */
@@ -56,7 +69,7 @@ export function fakePaseo() {
     entries: [claudeSnapshot()] as Snapshot[],
     installation: { inspection: { status: 'installed', version: '2.1.326' } } as Installation,
     inspectionError: null as string | null,
-    diagnostic: 'Claude Code\n  Binary: claude\n  Auth: {"loggedIn": true, "authMethod": "claude.ai"}',
+    diagnostic: diagnosticOf('{\n  "loggedIn": true,\n  "authMethod": "claude.ai"\n}'),
     acknowledged: true,
     snapshotFailure: undefined as Error | undefined,
     agents: [] as AgentSnapshot[],
@@ -83,17 +96,26 @@ export function fakePaseo() {
   }
   const listeners = new Set<Listener>()
   const released = vi.fn(async () => {})
+  // The daemon stamps every read and push. Tests that reorder them pass their own stamps.
+  let tick = 0
+  const now = () => new Date(Date.UTC(2026, 11, 15) + ++tick).toISOString()
   const calls = {
     getProvidersSnapshot: vi.fn(async (_options: { cwd?: string }) => {
       if (state.snapshotFailure) throw state.snapshotFailure
-      return { entries: state.entries }
+      return { entries: state.entries, generatedAt: now() }
     }),
     refreshProvidersSnapshot: vi.fn(async (_options: { cwd?: string; providers: ['claude'] }) => ({ acknowledged: state.acknowledged })),
     inspectProviderInstallation: vi.fn(async () => ({
       provider: 'claude', installation: state.installation, error: state.inspectionError,
     })),
     getProviderDiagnostic: vi.fn(async () => ({ diagnostic: state.diagnostic })),
-    observeEvents: vi.fn(() => ({ ready: Promise.resolve(), release: released })),
+    // Like the official client: the signal releases the interest, and releasing twice releases once.
+    observeEvents: vi.fn((_events: ['providers_snapshot_update'], options: { signal: AbortSignal }) => {
+      let releasing: Promise<void> | undefined
+      const release = () => (releasing ??= released())
+      options.signal.addEventListener('abort', () => { void release() }, { once: true })
+      return { ready: Promise.resolve(), release }
+    }),
     subscribe: vi.fn((listener: Listener) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
@@ -153,17 +175,19 @@ export function fakePaseo() {
     }),
   }
   const client: PaseoClient = { ...calls, ...sessionCalls }
-  /** @param entries Snapshot pushed for a directory. */
-  const push = (entries: Snapshot[], cwd?: string) => {
+  /** @param entries Snapshot pushed for a directory, or the global one.
+   * @param generatedAt When the daemon produced it, defaulting to now.
+   */
+  const push = (entries: Snapshot[], cwd?: string, generatedAt = now()) => {
     for (const listener of listeners) {
-      listener({ type: 'providers_snapshot_update', payload: { entries, generatedAt: 'now', ...(cwd === undefined ? {} : { cwd }) } })
+      listener({ type: 'providers_snapshot_update', payload: { entries, generatedAt, ...(cwd === undefined ? {} : { cwd }) } })
     }
   }
   /** @param payload Directory change delivered to every agent subscription. */
   const publish = (payload: Extract<Parameters<AgentObserver['update']>[0], { type: 'agent_update' }>['payload']) => {
     for (const observer of observers) observer.update({ type: 'agent_update', payload })
   }
-  return { client, calls: { ...calls, ...sessionCalls }, state, push, listeners, released, observers, releasedAgents, publish }
+  return { client, calls: { ...calls, ...sessionCalls }, state, push, listeners, released, observers, releasedAgents, publish, now }
 }
 
 /** A runtime that hands out leases on demand and records every probe report. */
@@ -172,12 +196,17 @@ export function fakeRuntime(client: PaseoClient) {
   const leases: { lost: AbortController; released: number; generation: number }[] = []
   const health = new UpdateBuffer<Health>()
   const failures: unknown[] = []
-  let generation = 0
+  // Leases share one connection, and its generation, until a test aborts its `lost`.
+  let connection = { generation: 0, lost: new AbortController() }
+  connection.lost.abort()
   const acquire = vi.fn(async (signal: AbortSignal): Promise<Lease<PaseoClient>> => {
     signal.throwIfAborted()
     const failure = failures.shift()
     if (failure) throw failure
-    const record = { lost: new AbortController(), released: 0, generation: ++generation }
+    if (connection.lost.signal.aborted) {
+      connection = { generation: connection.generation + 1, lost: new AbortController() }
+    }
+    const record = { lost: connection.lost, released: 0, generation: connection.generation }
     leases.push(record)
     return { generation: record.generation, client, lost: record.lost.signal, release: () => { record.released++ } }
   })

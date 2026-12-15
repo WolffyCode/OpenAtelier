@@ -14,8 +14,12 @@ const missing = 'not_installed'
 const installed = 'installed'
 const unavailable = 'not-installed'
 const failed = 'error'
-// Paseo appends `claude auth status` output as the last diagnostic row (claude/agent.ts getDiagnostic).
+// The diagnostic is the provider's rows, ending with Auth (the raw `claude auth status` output, possibly several
+// lines), then the two rows the daemon appends (paseo@f2d79300 claude/agent.ts getDiagnostic,
+// provider-snapshot-manager.ts getProviderDiagnostic).
+const header = 'Claude Code\n'
 const authRow = '\n  Auth: '
+const modelsRow = '\n  Models: '
 
 /** Inspect before requesting authentication or models. A missing command is terminal for this refresh.
  * @param client Current daemon lease client.
@@ -39,21 +43,22 @@ export async function inspectClaude(client: Inspector): Promise<Installation> {
   return { availability: installed, version: inspection.version }
 }
 
-/** Only an explicit `loggedIn` answer from the resolved command counts. Unparsed output is unknown, not signed out.
- * @param client Current daemon lease client.
- * @returns Account state without keeping the command output.
+/** Only one explicit `loggedIn` answer from the resolved command counts. Anything else is unknown, not signed out.
+ * @param diagnostic The daemon's Claude diagnostic.
+ * @returns Account state.
  */
-export async function readLogin(client: Diagnostics): Promise<Extract<Login, 'authenticated' | 'required' | 'unknown'>> {
-  const { diagnostic } = await client.getProviderDiagnostic(claude)
-  const start = diagnostic.lastIndexOf(authRow)
-  if (start < 0) {
+export function loginFromDiagnostic(diagnostic: string): Extract<Login, 'authenticated' | 'required' | 'unknown'> {
+  const start = diagnostic.indexOf(authRow)
+  const end = diagnostic.indexOf(modelsRow, start)
+  const isOneAuthRow = start >= 0 && diagnostic.indexOf(authRow, start + authRow.length) < 0
+  if (!diagnostic.startsWith(header) || !isOneAuthRow || end < 0) {
     return 'unknown'
   }
   let status: unknown
   try {
-    status = JSON.parse(diagnostic.slice(start + authRow.length))
+    status = JSON.parse(diagnostic.slice(start + authRow.length, end))
   } catch {
-    // A wrapper or an older Claude Code may print text. Neither establishes the account state.
+    // Text, or JSON mixed with other output, does not establish the account state.
     return 'unknown'
   }
   const loggedIn = typeof status === 'object' && status !== null && 'loggedIn' in status ? status.loggedIn : undefined
@@ -61,4 +66,13 @@ export async function readLogin(client: Diagnostics): Promise<Extract<Login, 'au
     return 'unknown'
   }
   return loggedIn ? 'authenticated' : 'required'
+}
+
+/** The daemon refreshes its global snapshot while it builds the diagnostic, so the caller protects this call as a probe.
+ * @param client Current daemon lease client.
+ * @returns Account state without keeping the command output.
+ */
+export async function readLogin(client: Diagnostics): Promise<Extract<Login, 'authenticated' | 'required' | 'unknown'>> {
+  const { diagnostic } = await client.getProviderDiagnostic(claude)
+  return loginFromDiagnostic(diagnostic)
 }

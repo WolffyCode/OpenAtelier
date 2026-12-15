@@ -154,6 +154,14 @@ test('a lost connection resubscribes and replaces the view; an unavailable daemo
   assert.equal(observers.size, 0)
 })
 
+test('a subscription that cannot start ends the view with that error and releases the lease', async () => {
+  const { sessions, calls, leases } = setup()
+  const failure = new Error('client closed')
+  calls.observeAgents.mockImplementationOnce(() => { throw failure })
+  await assert.rejects(sessions.follow(signal).next(), failure)
+  assert.equal(leases[0]!.released, 1)
+})
+
 test('a directory failure on a live connection ends the view with that error', async () => {
   const { sessions, calls, state } = setup()
   state.pageLimit = 1
