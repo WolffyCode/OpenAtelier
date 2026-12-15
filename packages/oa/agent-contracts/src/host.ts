@@ -64,6 +64,8 @@ export interface AgentProvider {
   refresh(query: OA.CatalogQuery, signal: AbortSignal): Promise<void>
   sessions(signal: AbortSignal): AsyncIterable<NativeFrame>
   create(request: Reservation, signal: AbortSignal): Promise<NativeSession>
+  /** After binding, read the actual selections, apply only missing choices and return the confirmed Session. */
+  configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>
   mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>
 }
 

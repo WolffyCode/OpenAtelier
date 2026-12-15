@@ -39,3 +39,13 @@ export const answer = directory.conversation.respond(ref, operationId, { kind: '
 export const turnFailure: OA.ConversationItem = { kind: 'error', code: 'turn-failed', message: 'Model stopped' }
 // @ts-expect-error A provider diagnostic cannot replace the public failure code.
 export const rawTurnError: OA.ConversationItem = { kind: 'error', code: 'provider/internal', message: 'Model stopped' }
+
+declare const native: Host.NativeRef
+declare const input: OA.CreateInput
+declare const atomic: Omit<Host.AgentProvider, 'configure'>
+export const singleStep: Host.AgentProvider = atomic
+export const configured: Promise<Host.NativeSession> | undefined = provider.configure?.(native, input, signal)
+// @ts-expect-error A public Session reference cannot select a native target.
+export const invalidTarget = provider.configure?.(ref, input, signal)
+// @ts-expect-error A provider must return the actual Session after applying the requested choices.
+export const invalidConfigure: Host.AgentProvider['configure'] = async () => ref

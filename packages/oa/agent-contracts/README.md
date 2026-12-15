@@ -29,6 +29,8 @@ The public entry projects selected ACP fields. The Host entry re-exports activit
 
 A conversation error item carries `turn-failed` when the model or provider ends a turn with an error. An individual operation reports its own failure code.
 
+Providers that apply model or permission choices after creation implement the optional Host method `AgentProvider.configure`. The directory persists the actual binding first. Each attempt reads current choices, applies only missing changes and returns the confirmed Session. A failed attempt leaves the operation bound for another attempt with the same id. Providers that create with all choices in one call omit the method.
+
 ## Model Experience
 
 None, as the package only declares types.
