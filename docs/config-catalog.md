@@ -6602,6 +6602,48 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-workspace-changes -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/paseo-runtime -->
+<a id="openatelierpaseo-runtime"></a>
+
+## `@openatelier/paseo-runtime`
+
+- `inject`: `workspaceRegistry`
+- `source`: [`packages/oa/paseo-runtime/src/index.ts`](../packages/oa/paseo-runtime/src/index.ts)
+
+```ts config-catalog
+/** The desktop identity and deployment root are supplied by the installation. */
+export interface Config extends Installation {
+  /**
+   * Absolute directory of the running installation. The pinned `@getpaseo/server` package must resolve inside it,
+   * so a workspace or machine-wide Paseo is never launched.
+   */
+  deploymentRoot: string
+  /** Milliseconds allowed for each launch, credential read and handshake attempt. Defaults to 15000. */
+  timeoutMs?: number
+  /** Further connection attempts after a failure. Identity conflicts are never retried. Defaults to 2. */
+  retries?: number
+  /** Milliseconds to wait between connection attempts. Defaults to 250. */
+  retryDelayMs?: number
+}
+
+/** The shell supplies a stable identity across upgrades. */
+export interface Installation {
+  /**
+   * Canonical channel data root from the desktop identity. It holds the `oa-root.json` marker,
+   * the private `paseo/` home and the `oa/contract/` ownership journal.
+   */
+  root: string
+  /** Desktop channel recorded in the root marker. A different channel refuses to start. */
+  channel: string
+  /**
+   * Installation identifier that stays the same across upgrades.
+   * A journal written under another identifier is never adopted or stopped.
+   */
+  installationId: string
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/paseo-runtime -->
+
 ## Loadable plugins with no config
 
 These load from a `cordis.yml` entry with no `config:` block; they declare no configuration API.
@@ -6872,5 +6914,4 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@openatelier/agent-directory-builtin` | — | [`packages/oa/agent-directory-builtin/src/index.ts`](../packages/oa/agent-directory-builtin/src/index.ts) |
 | `@openatelier/agent-directory-paseo` | — | [`packages/oa/agent-directory-paseo/src/index.ts`](../packages/oa/agent-directory-paseo/src/index.ts) |
 | `@openatelier/identity` | — | [`packages/oa/identity/index.mjs`](../packages/oa/identity/index.mjs) |
-| `@openatelier/paseo-runtime` | — | [`packages/oa/paseo-runtime/src/index.ts`](../packages/oa/paseo-runtime/src/index.ts) |
 <!-- END GENERATED config-catalog:library -->

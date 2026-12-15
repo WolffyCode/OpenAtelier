@@ -25,9 +25,16 @@ type OfficialClient = ReturnType<typeof createHostClient>
 
 /** The desktop identity and deployment root are supplied by the installation. */
 export interface Config extends Installation {
+  /**
+   * Absolute directory of the running installation. The pinned `@getpaseo/server` package must resolve inside it,
+   * so a workspace or machine-wide Paseo is never launched.
+   */
   deploymentRoot: string
+  /** Milliseconds allowed for each launch, credential read and handshake attempt. Defaults to 15000. */
   timeoutMs?: number
+  /** Further connection attempts after a failure. Identity conflicts are never retried. Defaults to 2. */
   retries?: number
+  /** Milliseconds to wait between connection attempts. Defaults to 250. */
   retryDelayMs?: number
 }
 

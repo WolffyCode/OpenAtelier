@@ -16,8 +16,17 @@ const directoryMode = 0o700
 
 /** The shell supplies a stable identity across upgrades. */
 export interface Installation {
+  /**
+   * Canonical channel data root from the desktop identity. It holds the `oa-root.json` marker,
+   * the private `paseo/` home and the `oa/contract/` ownership journal.
+   */
   root: string
+  /** Desktop channel recorded in the root marker. A different channel refuses to start. */
   channel: string
+  /**
+   * Installation identifier that stays the same across upgrades.
+   * A journal written under another identifier is never adopted or stopped.
+   */
   installationId: string
 }
 

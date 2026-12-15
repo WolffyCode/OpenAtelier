@@ -412,6 +412,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@openatelier/paseo-runtime` | yes | Private Paseo process and client lifecycle for OpenAtelier |
 | `@openatelier/ui-brand` | no | OpenAtelier desktop brand slots and localized product copy |
 
 ## plan

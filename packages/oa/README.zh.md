@@ -24,9 +24,9 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 | [`agent-contracts`](agent-contracts/README.zh.md) | 声明公共 agent 服务和 Host 登记类型。 |
 | [`agent-directory`](agent-directory/README.zh.md) | 按已登记的提供方分派会话操作。 |
 | [`agent-directory-builtin`](agent-directory-builtin/README.zh.md) | 将内置会话接入目录。 |
-| `agent-directory-paseo` | 将 Paseo agent 接入目录。 |
+| [`agent-directory-paseo`](agent-directory-paseo/README.zh.md) | 将 Paseo agent 接入目录。 |
 | [`identity`](identity/README.zh.md) | 解析渠道名称、数据根目录和 Host 环境变量。 |
-| `paseo-runtime` | 管理私有 Paseo 进程资源。 |
+| [`paseo-runtime`](paseo-runtime/README.zh.md) | 管理私有 Paseo 进程资源。 |
 | [`ui-brand`](ui-brand/README.zh.md) | 提供侧栏和空白对话页的图案与产品文案。 |
 
 <a id="dev-note"></a>

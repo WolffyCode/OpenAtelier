@@ -348,9 +348,10 @@
 | 0310-P1 | `docs/config-catalog.md` | agent 协议标识私有包的源入口 |
 | 0310-P1 | `docs/config-catalog.zh.md` | agent 协议标识私有包的源入口 |
 | 0311-P1 | `pnpm-lock.yaml` | 五个私有包的依赖、ACP 类型和 Paseo 发布包 |
-| 0311-P1 | `docs/config-catalog.md` | 目录、两家提供方和私有运行时的源入口 |
-| 0311-P1 | `docs/config-catalog.zh.md` | 目录、两家提供方和私有运行时的源入口 |
+| 0311-P1 | `docs/config-catalog.md` | 目录、两家提供方和私有运行时的源入口，私有运行时的部署配置 |
+| 0311-P1 | `docs/config-catalog.zh.md` | 目录、两家提供方和私有运行时的源入口，私有运行时的部署配置 |
 | 0311-D3 | `pnpm-lock.yaml` | 排除 Claude SDK 0.3.326 平台包，恢复模型适配和 OAR 的 MCP SDK 1.31.0、ws 8.21.3，测试的 yaml 2.9.0 及文档站不加载 qrcode 的解析 |
+| 0311-P1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 私有 Paseo 运行时列入可加载插件 |
 
 ## 暂缓（没改）
 
