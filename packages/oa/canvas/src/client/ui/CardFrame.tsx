@@ -4,47 +4,22 @@
  * once when the pointer is released.
  * @module
  */
-import { useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { CardId, ComponentId } from '../../types.ts'
 import type { WorldRect } from '../../layout/world.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
-import { DRAG_THRESHOLD_PX, resizedRect, type ResizeEdge } from '../stage.ts'
+import { resizedRect, type ResizeEdge } from '../stage.ts'
 import { CANVAS_CARD_MENU_TARGET } from '../../contract.ts'
 import { ComponentContent, NewComponentGrid, PlaceholderContent, type CardContext } from './CardContent.tsx'
 import css from './Canvas.module.css'
+import { followDrag } from './pointer-drag.ts'
+import { revealedScrollLeft } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
 
 const EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 const NO_TITLE: HostObservable<string | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
-
-/** Follow one pointer from a press: `move` gets the screen distance from the press, `end` whether it moved at all. */
-function trackPointer(
-  event: ReactPointerEvent<HTMLElement>,
-  move: (dx: number, dy: number) => void,
-  end: (hasMoved: boolean, dx: number, dy: number) => void,
-): void {
-  const element = event.currentTarget
-  const { pointerId, clientX: startX, clientY: startY } = event
-  element.setPointerCapture(pointerId)
-  let hasMoved = false
-  let last = { dx: 0, dy: 0 }
-  const onMove = (next: PointerEvent): void => {
-    last = { dx: next.clientX - startX, dy: next.clientY - startY }
-    hasMoved ||= Math.hypot(last.dx, last.dy) >= DRAG_THRESHOLD_PX
-    if (hasMoved) move(last.dx, last.dy)
-  }
-  const onUp = (): void => {
-    element.removeEventListener('pointermove', onMove)
-    element.removeEventListener('pointerup', onUp)
-    element.removeEventListener('pointercancel', onUp)
-    end(hasMoved, last.dx, last.dy)
-  }
-  element.addEventListener('pointermove', onMove)
-  element.addEventListener('pointerup', onUp)
-  element.addEventListener('pointercancel', onUp)
-}
 
 function tabIdOf(tab: DrawnTab): ComponentId {
   return tab.kind === 'component' ? tab.record.id : tab.placeholder.id
@@ -82,12 +57,21 @@ export function CardFrame({ card, isFocused, menus, context }: {
   const { stage, t } = context
   const frame = useRef<HTMLDivElement>(null)
   const suppressClick = useRef(false)
+  const strip = useRef<HTMLDivElement>(null)
   const { record, tabs, selected } = card
   const cardId: CardId = record.id
   const rect: WorldRect = { x: record.x, y: record.y, w: record.w, h: record.h }
   const shown = tabs.find(tab => tabIdOf(tab) === selected)
   const addKind = shown?.kind === 'component' ? shown.record.kind : shown?.placeholder.type.kind
   const canAdd = addKind !== undefined && stage.registry.effective(addKind)?.create !== undefined
+
+  useEffect(() => {
+    const tab = strip.current?.querySelector<HTMLElement>(`[data-tab="${String(selected)}"]`)
+    if (strip.current === null || tab === null || tab === undefined) return
+    strip.current.scrollLeft = revealedScrollLeft({
+      scrollLeft: strip.current.scrollLeft, width: strip.current.clientWidth, tabLeft: tab.offsetLeft, tabWidth: tab.offsetWidth,
+    })
+  }, [selected, tabs.length])
 
   const applyRect = (next: WorldRect): void => {
     const style = frame.current?.style
@@ -104,11 +88,14 @@ export function CardFrame({ card, isFocused, menus, context }: {
     const isPlainPress = event.button === 0 && !event.metaKey
     const isOnControl = event.target instanceof Element && event.target.closest('button[data-control]') !== null
     if (!isPlainPress || isOnControl) return
-    trackPointer(event, (dx, dy) => {
-      applyRect({ ...rect, x: rect.x + dx / zoom(), y: rect.y + dy / zoom() })
-    }, (hasMoved, dx, dy) => {
-      suppressClick.current = hasMoved
-      if (hasMoved) stage.placeCard(cardId, { ...rect, x: rect.x + dx / zoom(), y: rect.y + dy / zoom() })
+    // A drag swallows the click that follows it; a fresh press starts clean even if that click never came.
+    suppressClick.current = false
+    followDrag(event, {
+      move: (dx, dy) => { applyRect({ ...rect, x: rect.x + dx / zoom(), y: rect.y + dy / zoom() }) },
+      end: (hasMoved, dx, dy) => {
+        suppressClick.current = hasMoved
+        if (hasMoved) stage.placeCard(cardId, { ...rect, x: rect.x + dx / zoom(), y: rect.y + dy / zoom() })
+      },
     })
   }
   const onResizePointerDown = (edge: ResizeEdge) => (event: ReactPointerEvent<HTMLElement>): void => {
@@ -116,8 +103,11 @@ export function CardFrame({ card, isFocused, menus, context }: {
     event.stopPropagation()
     const min = stage.minSizeOf(card)
     const resized = (dx: number, dy: number): WorldRect => resizedRect(rect, edge, { x: dx / zoom(), y: dy / zoom() }, min)
-    trackPointer(event, (dx, dy) => { applyRect(resized(dx, dy)) }, (hasMoved, dx, dy) => {
-      if (hasMoved) stage.placeCard(cardId, resized(dx, dy))
+    followDrag(event, {
+      move: (dx, dy) => { applyRect(resized(dx, dy)) },
+      end: (hasMoved, dx, dy) => {
+        if (hasMoved) stage.placeCard(cardId, resized(dx, dy))
+      },
     })
   }
   const onHeadClick = (): void => {
@@ -138,7 +128,7 @@ export function CardFrame({ card, isFocused, menus, context }: {
   >
     <div className={css.head} data-oa-card-head='' onPointerDown={onHeadPointerDown} onClick={onHeadClick} {...headMenu}>
       {tabs.length > 1
-        ? <div className={css.tabs} role='tablist'>
+        ? <div ref={strip} className={css.tabs} role='tablist'>
           {tabs.map(tab => <div
             key={tabIdOf(tab)}
             className={css.tab}

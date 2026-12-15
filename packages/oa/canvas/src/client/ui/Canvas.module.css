@@ -79,13 +79,19 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  overflow: hidden;
+  /* Tabs that no longer fit scroll sideways (wheel or trackpad), with no visible scrollbar, so every tab stays reachable. */
+  overflow-x: auto;
+  scrollbar-width: none;
+  position: relative;
 }
 
 .tab {
   height: 26px;
   display: inline-flex;
-  flex: none;
+  /* A long title shrinks its tab down to a readable minimum and ends in an ellipsis rather than pushing the others out. */
+  flex: 0 1 auto;
+  min-width: 64px;
+  max-width: 200px;
   align-items: center;
   gap: 5px;
   padding: 0 6px 0 8px;
@@ -96,6 +102,11 @@
   font: inherit;
   white-space: nowrap;
   cursor: default;
+}
+
+.tab .title {
+  /* The title takes the room a shrunk or widened tab has, so its × always sits at the tab's end. */
+  flex: 1 1 auto;
 }
 
 .tab:hover {
@@ -113,6 +124,7 @@
 }
 
 .tabClose {
+  flex: none;
   width: 16px;
   height: 16px;
   display: grid;

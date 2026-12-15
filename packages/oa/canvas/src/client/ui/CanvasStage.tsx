@@ -7,10 +7,11 @@ import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEven
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Camera } from '../../layout/world.ts'
 import type { DrawnCard, FocusTarget } from '../canvas-model.ts'
-import { DRAG_THRESHOLD_PX, type StageController } from '../stage.ts'
+import type { StageController } from '../stage.ts'
 import type { CardSlots } from './CardContent.tsx'
 import { CardFrame } from './CardFrame.tsx'
 import css from './Canvas.module.css'
+import { followDrag } from './pointer-drag.ts'
 
 /** What the canvas registration injects. */
 export type StageInjected = {
@@ -54,7 +55,9 @@ export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCam
   const root = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
   const menus = useContextMenu()
-  const cards = useDrawn(drawn => drawn)
+  // Cards stack by their z-index; the DOM keeps one stable order, because moving a card's node when it is raised on
+  // pointerdown or focus makes the browser drop that press's click (a first click on a lower card's × or + was lost).
+  const cards = useDrawn(drawn => drawn).toSorted((left, right) => left.record.id.localeCompare(right.record.id))
   const focusedCard = useFocused(focus => focus?.cardId)
   const percent = useCamera(camera => Math.round(camera.zoom * PERCENT))
 
@@ -107,29 +110,19 @@ export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCam
     const isPanStart = event.button === 0 && event.metaKey && element !== null && isOnEmptyCanvas(event.target, element)
     if (!isPanStart) return
     event.preventDefault()
-    element.setPointerCapture(event.pointerId)
-    let last = { x: event.clientX, y: event.clientY }
-    let isPanning = false
-    const stop = (): void => {
-      delete element.dataset.panning
-      element.removeEventListener('pointermove', onMove)
-      element.removeEventListener('pointerup', stop)
-      element.removeEventListener('pointercancel', stop)
-    }
-    const onMove = (next: PointerEvent): void => {
-      if (!next.metaKey) {
-        stop()
-        return
-      }
-      isPanning ||= Math.hypot(next.clientX - event.clientX, next.clientY - event.clientY) >= DRAG_THRESHOLD_PX
-      if (!isPanning) return
-      element.dataset.panning = ''
-      stage.panBy({ x: next.clientX - last.x, y: next.clientY - last.y })
-      last = { x: next.clientX, y: next.clientY }
-    }
-    element.addEventListener('pointermove', onMove)
-    element.addEventListener('pointerup', stop)
-    element.addEventListener('pointercancel', stop)
+    let last = { dx: 0, dy: 0 }
+    const stop = followDrag(event, {
+      move: (dx, dy, next) => {
+        if (!next.metaKey) {
+          stop()
+          return
+        }
+        element.dataset.panning = ''
+        stage.panBy({ x: dx - last.dx, y: dy - last.dy })
+        last = { dx, dy }
+      },
+      end: () => { delete element.dataset.panning },
+    })
   }
   const onContextMenu = (event: ReactMouseEvent<HTMLDivElement>): void => {
     const element = root.current

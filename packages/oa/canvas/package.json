@@ -85,7 +85,11 @@
     "@deepseek-ai/dsh-util-crypto": "workspace:*",
     "@deepseek-ai/dsh-client-ui-sidebar-right": "workspace:*",
     "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
-    "@testing-library/react": "^16.3.3"
+    "@testing-library/react": "^16.3.3",
+    "playwright": "^1.49.0",
+    "react-dom": "^19.3.1",
+    "vite": "8.2.2",
+    "vite-tsconfig-paths": "^6.1.1"
   },
   "files": [
     "lib/index.js",

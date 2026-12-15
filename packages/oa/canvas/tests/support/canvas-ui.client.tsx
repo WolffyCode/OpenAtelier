@@ -150,6 +150,23 @@ export class RecordingSidebar {
   }
 }
 
+/** Pointer ids each element holds captured; jsdom has no pointer capture of its own. */
+export const capturedPointers = new WeakMap<Element, Set<number>>()
+
+/** Give jsdom elements pointer capture that tests can read through {@link capturedPointers}. */
+function stubPointerCapture(): void {
+  const held = (element: Element): Set<number> => {
+    const existing = capturedPointers.get(element)
+    if (existing !== undefined) return existing
+    const created = new Set<number>()
+    capturedPointers.set(element, created)
+    return created
+  }
+  Reflect.set(Element.prototype, 'setPointerCapture', function (this: Element, pointerId: number) { held(this).add(pointerId) })
+  Reflect.set(Element.prototype, 'hasPointerCapture', function (this: Element, pointerId: number) { return held(this).has(pointerId) })
+  Reflect.set(Element.prototype, 'releasePointerCapture', function (this: Element, pointerId: number) { held(this).delete(pointerId) })
+}
+
 /** A storage stand-in for the camera. */
 export function memoryStorage(): Storage {
   const items = new Map<string, string>()
@@ -186,7 +203,7 @@ export interface CanvasUiOptions {
  */
 export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
   vi.stubGlobal('ResizeObserver', ImmediateResizeObserver)
-  if (!Reflect.has(Element.prototype, 'setPointerCapture')) Reflect.set(Element.prototype, 'setPointerCapture', () => {})
+  stubPointerCapture()
   const runtime = await SlotTestRuntime.create()
   onTestFinished(() => runtime.dispose())
   const { ctx } = runtime

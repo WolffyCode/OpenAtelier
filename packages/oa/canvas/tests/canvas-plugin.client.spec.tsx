@@ -9,7 +9,7 @@ import * as canvasPlugin from '../src/client/index.ts'
 import type { CanvasService, SceneRequest } from '../src/contract.ts'
 import { newComponentRecord } from '../src/records.ts'
 import type { CanvasId, CardId, ComponentId } from '../src/types.ts'
-import { mountCanvasUi, MemoryCanvasStore, prepareCanvasRuntime } from './support/canvas-ui.client.tsx'
+import { capturedPointers, mountCanvasUi, MemoryCanvasStore, prepareCanvasRuntime } from './support/canvas-ui.client.tsx'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 
 const NOTE = testNoteType().implementation
@@ -411,6 +411,62 @@ describe('header gestures that do nothing', () => {
     expect(island.container.textContent).toBe('')
     act(() => { canvas.registerType(testNoteType()) })
     await settled(() => runtime.flush())
+  })
+})
+
+describe('pointer capture', () => {
+  async function oneCard() {
+    const mounted = await mountCanvasUi()
+    act(() => { mounted.canvas.registerType(testNoteType()) })
+    await settled(() => mounted.canvas.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: false }))
+    const head = mounted.stage.container.querySelector('[data-oa-card-head]')
+    if (!(head instanceof HTMLElement)) throw new Error('no header')
+    return { ...mounted, head, root: stageRoot(mounted.stage.container) }
+  }
+  const held = (element: Element): number[] => [...capturedPointers.get(element) ?? []]
+
+  it('leaves a click uncaptured, captures only once the press becomes a drag, and lets go when it ends', async () => {
+    const { head, store, runtime } = await oneCard()
+    const writes = store.writes.length
+    fireEvent.pointerDown(head, { button: 0, pointerId: 7, clientX: 0, clientY: 0 })
+    fireEvent.pointerMove(head, { pointerId: 7, clientX: 3, clientY: 0 })
+    expect(held(head)).toEqual([])
+    fireEvent.pointerUp(head, { pointerId: 7, clientX: 3, clientY: 0 })
+    expect(held(head)).toEqual([])
+    fireEvent.pointerDown(head, { button: 0, pointerId: 7, clientX: 0, clientY: 0 })
+    fireEvent.pointerMove(head, { pointerId: 8, clientX: 40, clientY: 0 })
+    expect(held(head)).toEqual([])
+    fireEvent.pointerMove(head, { pointerId: 7, clientX: 40, clientY: 0 })
+    expect(held(head)).toEqual([7])
+    fireEvent.pointerUp(head, { pointerId: 8, clientX: 40, clientY: 0 })
+    expect(held(head)).toEqual([7])
+    fireEvent.pointerUp(head, { pointerId: 7, clientX: 40, clientY: 0 })
+    expect(held(head)).toEqual([])
+    await settled(() => runtime.flush())
+    expect(store.writes.length).toBeGreaterThan(writes)
+  })
+
+  it('ends a drag whose capture is lost or cancelled, and an ⌘ pan the same way', async () => {
+    const { head, root, store, runtime, stage } = await oneCard()
+    const writes = store.writes.length
+    fireEvent.pointerDown(head, { button: 0, pointerId: 3, clientX: 0, clientY: 0 })
+    fireEvent.pointerMove(head, { pointerId: 3, clientX: 30, clientY: 0 })
+    fireEvent(head, new Event('lostpointercapture'))
+    expect(held(head)).toEqual([3])
+    fireEvent(head, Object.assign(new Event('lostpointercapture'), { pointerId: 3 }))
+    expect(held(head)).toEqual([])
+    fireEvent.pointerMove(head, { pointerId: 3, clientX: 90, clientY: 0 })
+    await settled(() => runtime.flush())
+    expect(store.writes).toHaveLength(writes + 1)
+    fireEvent.pointerDown(root, { button: 0, metaKey: true, pointerId: 4, clientX: 0, clientY: 0 })
+    expect(held(root)).toEqual([])
+    fireEvent.pointerMove(root, { metaKey: true, pointerId: 4, clientX: 20, clientY: 0 })
+    expect(held(root)).toEqual([4])
+    expect(root.dataset.panning).toBe('')
+    fireEvent.pointerCancel(root, { pointerId: 4 })
+    expect(held(root)).toEqual([])
+    expect(root.dataset.panning).toBeUndefined()
+    expect(stage.container.querySelector('[data-oa-card]')).not.toBeNull()
   })
 })
 
