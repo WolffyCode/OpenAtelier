@@ -32,7 +32,7 @@ Host 通过守护进程的安装检查接口区分命令缺失和检查失败。
 <a id="model-experience"></a>
 ## 模型体验
 
-这些 Host 检查不会请求模型。
+无。安装检查不会请求模型。
 
 <a id="kv-cache-effect"></a>
 #### KV Cache 影响

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The desktop Host prepares a private daemon directory and a restricted process environment.
+The desktop Host shares one managed supervisor and leases the connected client to providers.
 
 ## Table of Contents
 
@@ -21,15 +21,15 @@ The desktop Host prepares a private daemon directory and a restricted process en
 
 ## Use this package
 
-Supply the canonical desktop root and channel from desktop identity. The supervisor needs a resolved server entry inside the installation.
+Supply the canonical desktop root, channel, stable installation ID and deployment root. Register the runtime before its provider. Release each lease when its subscriber leaves and discard it when its loss signal fires.
 
 ## Understand the implementation
 
-The runtime checks storage ownership, marker permissions and the server entry files before use. It forwards the command path, locale, temporary directory, home and proxy settings. Host credentials and preload options stay in the Host.
+The runtime checks storage ownership, marker permissions and the server entry files before use. It forwards the command path, locale, temporary directory, home and proxy settings. Host credentials and preload options stay in the Host. The channel stores the policy under `paseo/` and the ownership journal in `oa/contract/paseo-instance.json`. The journal records the last supervisor identity and shutdown phase across restarts.
 
 ## Model Experience
 
-These Host checks make no model requests.
+None, as the runtime manages local processes without submitting prompts.
 
 #### KV Cache effect
 
@@ -37,7 +37,7 @@ The checks do not change prompts or cache keys.
 
 ## Known Limitations and Deferred Work
 
-- This module prepares launch inputs. It does not activate a daemon.
+- The first acquisition starts or reattaches to the private daemon. The runtime protects known discovery operations for 65 seconds after completion. A provider must report its first stable baseline after reattachment. Background refreshes without observable events cannot extend the window. A pending shutdown blocks replacement.
 
 ### Dev Note
 

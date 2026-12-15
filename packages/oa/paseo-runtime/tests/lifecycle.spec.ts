@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, test, vi } from 'vitest'
+import { PaseoRuntime } from '../src/index.ts'
+import { fixture } from './fixture.ts'
+
+const signal = new AbortController().signal
+const deadline = () => performance.now() + 8000
+const stopped = { kind: 'stopped' }
+const pending = (reason: string) => ({ kind: 'pending', reason })
+afterEach(() => { vi.useRealTimers() })
+
+test('shared launch survives one cancelled waiter and publishes managed local settings', async (context) => {
+  const { runtime, starts, stops, configFile, env, record } = fixture(context)
+  assert.equal(await runtime.inspect(signal), 'idle')
+  assert.deepEqual(await runtime.stop('dispose', deadline(), signal), stopped)
+  const changes = runtime.observe(signal)[Symbol.asyncIterator]()
+  assert.deepEqual((await changes.next()).value, { state: 'idle' })
+  const cancelled = new AbortController()
+  const first = runtime.acquire(cancelled.signal)
+  const second = runtime.acquire(signal)
+  cancelled.abort()
+  await assert.rejects(first, /aborted/)
+  const lease = await second
+  assert.deepEqual((await changes.next()).value, { state: 'starting' })
+  assert.deepEqual((await changes.next()).value, { state: 'online', generation: 1 })
+  await changes.return!()
+  assert.equal(starts.length, 1)
+  const [start] = starts
+  assert.equal(start!.home, env.PASEO_HOME)
+  assert.equal(start!.env.PASEO_HOME, env.PASEO_HOME)
+  assert.equal(start!.env.DSH_HOME, undefined)
+  assert.equal(start!.desktopManaged, undefined)
+  assert.equal(start!.mode, 'managed')
+  const config = JSON.parse(readFileSync(configFile, 'utf8'))
+  const disabled = { enabled: false }
+  assert.deepEqual(config.daemon, {
+    listen: join(env.PASEO_HOME, 'daemon.sock'), tools: disabled, usage: disabled, relay: disabled,
+    enableTerminalAgentHooks: false, cors: { allowedOrigins: [] },
+  })
+  assert.deepEqual(config.features, { webUi: disabled, dictation: disabled, voiceMode: disabled })
+  assert.equal(config.pluginsEnabled, false)
+  assert.deepEqual(config.agents.skills.selection, { mode: 'custom', skills: [] })
+  assert.equal(config.agents.resumeOnStartup, false)
+  assert.deepEqual(Object.keys(config.agents.providers).filter(id => config.agents.providers[id].enabled), ['claude'])
+  for (const file of [configFile, record]) {
+    assert.equal(statSync(file).mode & 0o777, 0o600)
+  }
+  assert.equal(lease.client, (await runtime.acquire(signal)).client)
+  lease.release()
+  lease.release()
+  assert.equal(stops.length, 0)
+  await runtime.freeze(signal)
+  await assert.rejects(runtime.acquire(signal), /frozen/)
+  runtime.thaw()
+  assert.equal(await runtime.inspect(signal), 'idle')
+  assert.deepEqual(await runtime.stop('update', deadline(), signal), stopped)
+  assert.equal(lease.lost.aborted, true)
+  assert.ok(stops[0]! <= 6000)
+})
+
+test('twenty sequential launches leave no live lock', async (context) => {
+  const { runtime, state, starts } = fixture(context)
+  for (let index = 0; index < 20; index++) {
+    const lease = await runtime.acquire(signal)
+    assert.equal(lease.generation, index + 1)
+    assert.deepEqual(await runtime.stop('quit', deadline(), signal), stopped)
+    assert.equal(state.lock, null)
+  }
+  assert.equal(starts.length, 20)
+})
+
+test('retry launch once after a bind race', async (context) => {
+  const { runtime, state, starts } = fixture(context)
+  state.fail = 1
+  await runtime.acquire(signal)
+  assert.equal(starts.length, 2)
+})
+
+test('disconnect aborts old leases and refreshes credentials without a second supervisor', async (context) => {
+  const { runtime, listeners, state, starts, tokens, unsubscribe } = fixture(context)
+  const first = await runtime.acquire(signal)
+  state.token = 'second'
+  listeners[0]!({ status: 'disconnected' })
+  assert.ok(first.lost.aborted)
+  assert.equal(unsubscribe.mock.calls.length, 1)
+  const next = await runtime.acquire(signal)
+  assert.deepEqual(tokens, ['first', 'second'])
+  assert.equal(starts.length, 1)
+  listeners[0]!({ status: 'disposed' })
+  runtime.recordProbe('stale', first.generation, 'finish')
+  assert.equal(next.lost.aborted, false)
+  assert.equal(await runtime.inspect(signal), 'active')
+  assert.deepEqual(await runtime.stop('quit', deadline(), signal), pending('refresh'))
+})
+
+for (const elapsed of [60_000, 64_000, 65_000]) {
+  test('overlaps protect the last completion until ' + elapsed, async (context) => {
+    vi.useFakeTimers()
+    const { runtime, stops, record } = fixture(context)
+    const lease = await runtime.acquire(signal)
+    runtime.recordProbe('A', lease.generation, 'start')
+    runtime.recordProbe('B', lease.generation, 'start')
+    runtime.recordProbe('A', lease.generation, 'finish')
+    vi.advanceTimersByTime(70_000)
+    assert.equal(await runtime.inspect(signal), 'active')
+    runtime.recordProbe('B', lease.generation, 'finish')
+    vi.advanceTimersByTime(elapsed)
+    runtime.recordProbe('B', lease.generation, 'finish')
+    const result = await runtime.stop('replace', deadline(), signal)
+    if (elapsed < 65_000) {
+      assert.deepEqual(result, pending('refresh'))
+      assert.deepEqual(stops, [])
+      assert.equal(JSON.parse(readFileSync(record, 'utf8')).owner.stage, 'pending')
+    } else {
+      assert.deepEqual(result, stopped)
+      assert.deepEqual(stops, [6000])
+    }
+  })
+}
+
+test('pending owner reconnects, waits for a baseline and does not stop an active lease', async (context) => {
+  vi.useFakeTimers()
+  const { runtime, config, stops } = fixture(context)
+  await runtime.acquire(signal)
+  runtime.recordProbe('probe', 1, 'start')
+  await runtime.stop('quit', deadline(), signal)
+  const reopened = new PaseoRuntime(config)
+  const lease = await reopened.acquire(signal)
+  reopened.recordProbe('baseline', lease.generation, 'finish')
+  lease.release()
+  const user = await reopened.acquire(signal)
+  await vi.advanceTimersByTimeAsync(66_000)
+  assert.deepEqual(stops, [])
+  user.release()
+  await vi.advanceTimersByTimeAsync(1)
+  assert.deepEqual(stops, [6000])
+})
+
+test('an expired cutoff never signals the supervisor', async (context) => {
+  const { runtime, stops } = fixture(context)
+  await runtime.acquire(signal)
+  assert.deepEqual(await runtime.stop('update', performance.now(), signal), pending('timeout'))
+  assert.deepEqual(stops, [])
+  assert.equal(await runtime.inspect(signal), 'unknown')
+  assert.deepEqual(await runtime.stop('update', deadline(), signal), pending('unconfirmed'))
+})
+
+test('an unconfirmed stop forbids replacement and uses only the remaining budget', async (context) => {
+  const { runtime, state, stops } = fixture(context)
+  await runtime.acquire(signal)
+  state.release = false
+  assert.deepEqual(await runtime.stop('replace', performance.now() + 900, signal), pending('unconfirmed'))
+  assert.ok(stops[0]! > 0 && stops[0]! <= 900)
+})
+
+test('a reused PID is never stopped or reattached', async (context) => {
+  const { runtime, state, stops, tokens } = fixture(context)
+  await runtime.acquire(signal)
+  state.lock!.startedAt = 'different'
+  assert.deepEqual(await runtime.stop('update', deadline(), signal), pending('identity'))
+  await assert.rejects(runtime.acquire(signal), /ownership/)
+  assert.deepEqual(stops, [])
+  assert.deepEqual(tokens, ['first'])
+})
+
+test('leftover terminal markers block replacement', async (context) => {
+  const { runtime, env } = fixture(context)
+  await runtime.acquire(signal)
+  const path = join(env.PASEO_HOME, 'terminal-worker')
+  mkdirSync(path, { mode: 0o700 })
+  writeFileSync(join(path, '123.json'), '{}')
+  assert.deepEqual(await runtime.stop('replace', deadline(), signal), pending('unconfirmed'))
+  await assert.rejects(runtime.acquire(signal), /not released/)
+})

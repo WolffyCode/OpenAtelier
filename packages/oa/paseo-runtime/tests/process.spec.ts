@@ -46,15 +46,18 @@ test('a worker missing its preload fails acceptance', async (context) => {
   assert.throws(() => verifyTraffic(evidence, host), /missing or duplicate self-check: worker\/2/)
 })
 
-test('a shell outside the monitored tree fails acceptance', async (context) => {
-  const { host, evidence } = await exercise(context, 'shell')
-  assert.throws(() => verifyTraffic(evidence, host), /unmonitored process/)
-})
+for (const scenario of ['shell', 'shared', 'eval']) {
+  test(scenario + ' outside the monitored tree fails acceptance', async (context) => {
+    const { host, evidence } = await exercise(context, scenario)
+    assert.throws(() => verifyTraffic(evidence, host), /unmonitored process/)
+  })
+}
 
 for (const [scenario, role, layer] of [
   ['outbound', 'claude', 'socket'],
   ['grandchild', 'node', 'socket'],
   ['udp', 'claude', 'udp'],
+  ['thread', 'thread', 'socket'],
   ['resolver', 'claude', 'dns'],
 ] as const) {
   test(scenario + ' is blocked, attributed and rejected', async (context) => {

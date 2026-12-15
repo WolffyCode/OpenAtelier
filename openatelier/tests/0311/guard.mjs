@@ -7,11 +7,12 @@ import { appendFileSync } from 'node:fs'
 import http from 'node:http'
 import { registerHooks, syncBuiltinESMExports } from 'node:module'
 import net from 'node:net'
+import { threadId } from 'node:worker_threads'
 import tls from 'node:tls'
 
 const settings = JSON.parse(process.env.OA_TEST_NETWORK)
 const { run, role, generation, journal, allowed, bait, launch, parent } = settings
-const identity = { run, role, generation, launch, parent, pid: process.pid }
+const identity = { run, role, generation, launch, parent, thread: threadId, pid: process.pid }
 const local = '127.0.0.1'
 const proxy = 7897
 const accepted = 204
@@ -93,7 +94,9 @@ function request(port) {
 const refusal = { message: blocked }
 await assert.rejects(request(bait), refusal)
 await assert.rejects(request(proxy), refusal)
-await assert.rejects(dns.promises.lookup('fixture.invalid'), refusal)
+const resolver = new dns.promises.Resolver({ tries: 1, timeout: 250 })
+resolver.setServers([local + ':' + settings.udp])
+await assert.rejects(async () => resolver.resolve4('fixture.invalid'), refusal)
 assert.throws(() => tls.connect({ host: local, port: bait }), refusal)
 const socket = dgram.createSocket('udp4')
 try {

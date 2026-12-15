@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict'
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test, vi } from 'vitest'
+import { PaseoRuntime } from '../src/index.ts'
+import { endpoint, isLocal } from '../src/policy.ts'
+import { fixture } from './fixture.ts'
+
+const signal = new AbortController().signal
+const deadline = () => performance.now() + 5000
+
+test('long multibyte socket names use an ephemeral loopback port', async (context) => {
+  const { env } = fixture(context)
+  const home = join(env.PASEO_HOME, '根'.repeat(34))
+  const listen = await endpoint(home)
+  assert.match(listen, /^127\.0\.0\.1:\d+$/)
+  assert.ok(isLocal(home, listen))
+  for (const invalid of ['127.0.0.1:6767', '127.0.0.1:7897', '127.0.0.1:65536', 'remote:1000']) {
+    assert.ok(!isLocal(home, invalid))
+  }
+})
+
+test('rejects stale credentials, a replaced client and a failed handshake', async (context) => {
+  const { state, config, runtime, close } = fixture(context)
+  state.token = null
+  await assert.rejects(runtime.acquire(signal), /credential/)
+  state.token = 'restored'
+  state.serverId = 'changed'
+  await assert.rejects(runtime.acquire(signal), /handshake/)
+  assert.equal(close.mock.calls.length, 1)
+  state.serverId = 'fixture'
+  config.control.readLocalCredentialForTarget = () => { throw new Error('should not read') }
+  state.lock!.listen = '127.0.0.1:6767'
+  await assert.rejects(runtime.acquire(signal), /endpoint/)
+})
+
+test('a competing launch cannot be adopted as this launch', async (context) => {
+  const { state, runtime } = fixture(context)
+  state.existing = true
+  await assert.rejects(runtime.acquire(signal), /Another supervisor/)
+})
+
+test('unowned directory, journal changes and policy drift prevent adoption', async (context) => {
+  const { env, config, runtime, configFile, record, tokens } = fixture(context)
+  await runtime.acquire(signal)
+  const wrong = new PaseoRuntime({ ...config, installationId: 'other' })
+  await assert.rejects(wrong.acquire(signal), /installation/)
+  writeFileSync(configFile, '{}')
+  const same = new PaseoRuntime(config)
+  await assert.rejects(same.acquire(signal), /policy/)
+  const journal = JSON.parse(readFileSync(record, 'utf8'))
+  journal.owner.pid = -1
+  writeFileSync(record, JSON.stringify(journal))
+  await assert.rejects(same.acquire(signal), /record/)
+  chmodSync(record, 0o644)
+  await assert.rejects(same.acquire(signal), /metadata/)
+  assert.deepEqual(tokens, ['first'])
+  assert.throws(() => new PaseoRuntime({ ...config, installationId: ' ' }), /identity/)
+  chmodSync(join(env.OA_DATA_ROOT, 'oa'), 0o755)
+  assert.throws(() => new PaseoRuntime(config), /ownership directory/)
+})
+
+test('foreign home contents are preserved before any lock acquisition', async (context) => {
+  const { runtime, configFile, starts } = fixture(context)
+  writeFileSync(configFile, 'foreign')
+  await assert.rejects(runtime.acquire(signal), /Unclaimed/)
+  assert.equal(starts.length, 0)
+  assert.equal(readFileSync(configFile, 'utf8'), 'foreign')
+})
+
+test('an already vanished instance completes cleanup even on a cold stop', async (context) => {
+  const { runtime, config, state, env, stops } = fixture(context)
+  await runtime.acquire(signal)
+  mkdirSync(join(env.PASEO_HOME, 'terminal-worker'), { mode: 0o700 })
+  state.lock = null
+  assert.deepEqual(await runtime.stop('quit', deadline(), signal), { kind: 'stopped' })
+  assert.equal(stops.length, 0)
+  const reopened = new PaseoRuntime(config)
+  assert.deepEqual(await reopened.stop('replace', deadline(), signal), { kind: 'stopped' })
+})
+
+test('startup freezes block an admitted waiter before publishing the lease', async (context) => {
+  const { runtime } = fixture(context)
+  const waiting = runtime.acquire(signal)
+  const frozen = runtime.freeze(signal)
+  await assert.rejects(waiting, /Generation/)
+  await frozen
+  runtime.thaw()
+  const lease = await runtime.acquire(signal)
+  await runtime.freeze(signal)
+  runtime.recordProbe('new', lease.generation, 'start')
+  assert.equal(await runtime.inspect(signal), 'idle')
+})
+
+test('signal cancellation during ownership check cannot initiate a late stop', async (context) => {
+  const { runtime, config, stops } = fixture(context)
+  await runtime.acquire(signal)
+  const abort = new AbortController()
+  const read = config.control.readDaemonInstance
+  config.control.readDaemonInstance = async (home) => {
+    await Promise.resolve()
+    abort.abort()
+    return read(home)
+  }
+  const result = await runtime.stop('update', deadline(), abort.signal)
+  assert.deepEqual(result, { kind: 'pending', reason: 'timeout' })
+  assert.deepEqual(stops, [])
+})
+
+test('a late read cannot exceed the remaining deadline', async (context) => {
+  const { runtime, config, state, stops } = fixture(context)
+  await runtime.acquire(signal)
+  const now = performance.now()
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(now)
+  context.onTestFinished(() => { clock.mockRestore() })
+  config.control.readDaemonInstance = async () => {
+    clock.mockReturnValue(now + 5000)
+    return state.lock
+  }
+  const result = await runtime.stop('quit', now + 3000, signal)
+  assert.deepEqual(result, { kind: 'pending', reason: 'unconfirmed' })
+  assert.deepEqual(stops, [])
+})
+
+test('a forced or failed result is never sufficient for replacement', async (context) => {
+  const { runtime, config } = fixture(context)
+  await runtime.acquire(signal)
+  config.control.stopDaemonInstance = async () => ({ action: 'stopped', pid: null, forced: true, usedLifecycleRpc: false })
+  assert.deepEqual(await runtime.stop('update', deadline(), signal), { kind: 'pending', reason: 'unconfirmed' })
+})
+
+test('close and reconnect failures reach the Host reporter', async (context) => {
+  const { runtime, listeners, close, report, state } = fixture(context)
+  await runtime.acquire(signal)
+  close.mockRejectedValue(new Error('close failed'))
+  state.lock!.startedAt = 'other'
+  listeners[0]!({ status: 'disconnected' })
+  await vi.waitFor(() => assert.equal(report.mock.calls.length, 2))
+})
+
+test('a normal status change is ignored and a frozen disconnect does not reconnect', async (context) => {
+  const { runtime, listeners, tokens } = fixture(context)
+  runtime.thaw()
+  const lease = await runtime.acquire(signal)
+  listeners[0]!({ status: 'connected' })
+  assert.equal(lease.lost.aborted, false)
+  await runtime.freeze(signal)
+  listeners[0]!({ status: 'disconnected' })
+  assert.ok(lease.lost.aborted)
+  assert.equal(tokens.length, 1)
+})
+
+test('stop during launch cannot authorize replacement', async (context) => {
+  const { runtime } = fixture(context)
+  const waiting = runtime.acquire(signal)
+  assert.deepEqual(await runtime.stop('replace', deadline(), signal), { kind: 'pending', reason: 'unconfirmed' })
+  await waiting
+})
+
+test('failed journal write during scheduled cleanup reaches the Host reporter', async (context) => {
+  vi.useFakeTimers()
+  context.onTestFinished(() => { vi.useRealTimers() })
+  const { runtime, config, report, stops } = fixture(context)
+  await runtime.acquire(signal)
+  runtime.recordProbe('probe', 1, 'start')
+  await runtime.stop('quit', deadline(), signal)
+  const reopened = new PaseoRuntime(config)
+  const lease = await reopened.acquire(signal)
+  lease.release()
+  reopened.recordProbe('baseline', 1, 'finish')
+  const storage = await import('../src/storage.ts')
+  const spy = vi.spyOn(storage.Storage.prototype, 'save').mockImplementation(() => { throw new Error('synthetic failure') })
+  context.onTestFinished(() => { spy.mockRestore() })
+  await vi.advanceTimersByTimeAsync(65_000)
+  assert.equal(report.mock.calls.length, 1)
+  assert.equal(stops.length, 0)
+})
+
+test('refuse a reserved loopback target even when selected by the OS', async (context) => {
+  const { runtime, starts } = fixture(context)
+  const policy = await import('../src/policy.ts')
+  const spy = vi.spyOn(policy, 'endpoint').mockResolvedValue('127.0.0.1:6767')
+  context.onTestFinished(() => { spy.mockRestore() })
+  await assert.rejects(runtime.acquire(signal), /port unavailable/)
+  assert.equal(starts.length, 0)
+})
+
+test('a newer ownership file is preserved at shutdown', async (context) => {
+  const { runtime, stops, record } = fixture(context)
+  await runtime.acquire(signal)
+  const next = JSON.parse(readFileSync(record, 'utf8'))
+  next.owner.pid++
+  writeFileSync(record, JSON.stringify(next))
+  assert.deepEqual(await runtime.stop('replace', deadline(), signal), { kind: 'pending', reason: 'identity' })
+  assert.deepEqual(JSON.parse(readFileSync(record, 'utf8')), next)
+  assert.equal(stops.length, 0)
+})

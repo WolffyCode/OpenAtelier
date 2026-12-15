@@ -1,5 +1,6 @@
 /** Track the actual Node launch, including callers that replace env or execArgv. */
 import childProcess from 'node:child_process'
+import threads from 'node:worker_threads'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, realpathSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
@@ -27,10 +28,28 @@ export function observeChildren(settings, report) {
     return { child, argv }
   }
 
-  function record(child, pid, event) {
+  function record(child, pid, event, thread = 0) {
     const { launch, role, generation, run, parent, journal } = child
-    const entry = { event, launch, role, generation, run, pid, parent, time: Date.now() }
+    const entry = { event, launch, role, generation, run, pid, parent, thread, time: Date.now() }
     appendFileSync(journal, JSON.stringify(entry) + '\n', { mode: 0o600 })
+  }
+
+  threads.Worker = class MonitoredWorker extends threads.Worker {
+    constructor(filename, options = {}) {
+      if (options.eval || options.env === threads.SHARE_ENV) {
+        report('uncovered')
+        throw new Error('Unmonitored worker')
+      }
+      const launch = randomUUID()
+      const child = { ...settings, role: 'thread', parent: process.pid, launch }
+      const env = { ...(options.env ?? process.env), [key]: JSON.stringify(child) }
+      const args = options.execArgv ?? process.execArgv
+      report('launch', { child: launch })
+      super(filename, { ...options, env, execArgv: ['--import', guard, ...args] })
+      const thread = this.threadId
+      record(child, process.pid, 'spawn', thread)
+      this.once('exit', () => record(child, process.pid, 'close', thread))
+    }
   }
 
   // spawn, fork, execFile and exec converge here after Node normalizes their arguments.

@@ -21,6 +21,7 @@ interface Observation {
   run: string
   role: string
   generation: number
+  thread: number
   pid: number
   parent: number
   child?: string
@@ -89,7 +90,7 @@ export async function runHost(settings: Capture['settings'], environment: NodeJS
   assert.equal(signal, null)
   assert.equal(code, 0)
   assert.ok(host.pid)
-  return { ...config, pid: host.pid }
+  return { ...config, thread: 0, pid: host.pid }
 }
 
 /** @param evidence Parent observations and guarded child reports.
@@ -105,7 +106,7 @@ export function verifyTraffic(evidence: ReturnType<Capture['read']>, host: Await
   const expected = [host, ...starts]
   assert.equal(new Set(expected.map(entry => entry.launch)).size, expected.length)
   for (const start of expected) {
-    const reports = events.filter(entry => entry.launch === start.launch && entry.pid === start.pid
+    const reports = events.filter(entry => entry.launch === start.launch && entry.pid === start.pid && entry.thread === start.thread
       && entry.generation === start.generation && entry.role === start.role && entry.parent === start.parent)
     const ready = reports.filter(entry => entry.event === 'ready')
     assert.equal(ready.length, 1, 'missing or duplicate self-check: ' + start.role + '/' + start.generation)

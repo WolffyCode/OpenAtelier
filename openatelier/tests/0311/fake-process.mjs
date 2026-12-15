@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { exec, execFile, execFileSync, fork, spawn, spawnSync } from 'node:child_process'
 import dgram from 'node:dgram'
+import { Worker, SHARE_ENV } from 'node:worker_threads'
 import dns from 'node:dns'
 import { once } from 'node:events'
 import http from 'node:http'
@@ -50,9 +51,23 @@ async function exerciseCli() {
     case 'outbound':
       await attemptHttp(bait)
       break
-    case 'resolver':
-      await new dns.promises.Resolver().resolve4('fixture.invalid')
+    case 'resolver': {
+      const resolver = new dns.promises.Resolver({ tries: 1, timeout: 250 })
+      resolver.setServers([loopback + ':' + udp])
+      await resolver.resolve4('fixture.invalid')
       break
+    }
+    case 'thread':
+    case 'eval':
+    case 'shared': {
+      const env = scenario === 'shared' ? SHARE_ENV : {}
+      const evaluate = scenario === 'eval'
+      const entry = evaluate ? 'process.exitCode = 0' : fixture
+      const thread = new Worker(entry, { eval: evaluate, argv: ['thread', epoch], execArgv: [], env })
+      const [status] = await once(thread, 'exit')
+      assert.equal(status, 0)
+      break
+    }
     case 'shell':
       exec('exit 0')
       break
@@ -75,6 +90,9 @@ switch (role) {
     await wait(execFile(node, [fixture, 'terminal', epoch]))
     await wait(spawn(node, [fixture, 'claude', epoch], { stdio: 'inherit' }))
     break
+  case 'thread':
+    await attemptHttp(outside).catch(error => assert.equal(error.message, 'OA_NETWORK_BLOCKED'))
+    break
   case 'terminal':
     break
   case 'claude':
@@ -82,7 +100,7 @@ switch (role) {
       try {
         await exerciseCli()
       } catch (error) {
-        assert.match(error.message, /^(OA_NETWORK_BLOCKED|Unmonitored process launch)$/)
+        assert.match(error.message, /^(OA_NETWORK_BLOCKED|Unmonitored process launch|Unmonitored worker)$/)
       }
     }
     break

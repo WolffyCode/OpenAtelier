@@ -29,7 +29,7 @@ The daemon resolves the executable. The adapter returns the installation state a
 
 ## Model Experience
 
-These Host checks make no model requests.
+None, as these Host checks make no model requests.
 
 #### KV Cache effect
 
