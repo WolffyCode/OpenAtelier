@@ -1,0 +1,86 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  color: var(--dsw-alias-label-primary);
+}
+
+.mask {
+  position: absolute;
+  inset: 0;
+  background: var(--dsw-alias-bg-mask-1);
+  backdrop-filter: var(--dsw-mask-blur);
+}
+
+.panel {
+  position: relative;
+  display: grid;
+  width: min(960px, calc(100vw - 32px));
+  height: min(640px, calc(100vh - 32px));
+  grid-template-columns: min(208px, 30%) minmax(0, 1fr);
+  grid-template-rows: 54px minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: var(--dsw-radius-panel);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-elevation-prominent);
+  outline: none;
+}
+
+.panel h2 {
+  align-self: center;
+  padding-inline: 20px;
+  margin: 0;
+  font-weight: 500;
+  font-size: 16px;
+}
+
+.panel nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  padding: 0 10px 16px;
+}
+
+.panel nav button,
+.close,
+.gear {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  border-radius: var(--dsw-radius-md);
+  color: inherit;
+  font: inherit;
+  padding: 8px;
+  cursor: pointer;
+}
+
+.panel nav button {
+  padding-inline: 12px;
+  text-align: start;
+}
+
+.close {
+  justify-self: end;
+  align-self: center;
+  margin-inline-end: 12px;
+}
+
+.panel nav button[aria-current] {
+  background: var(--dsw-specific-sidebar-nav-item-active);
+}
+
+.close:hover,
+.panel nav button:hover,
+.gear:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.content {
+  min-height: 0;
+  overflow: auto;
+  padding: 0 20px 20px;
+}

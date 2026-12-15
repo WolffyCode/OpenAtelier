@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private browser plugin will show the DSH settings sections in a panel over the canvas.
+This private browser plugin shows registered settings sections in a dialog over the canvas.
 
 ## Table of Contents
 
@@ -21,11 +21,13 @@ This private browser plugin will show the DSH settings sections in a panel over 
 
 ## Use this package
 
-The desktop composition loads it; nothing imports it.
+This package owns the browser service `ctx.settingsPanel`. Inject `settingsPanel` and call `open('models')` to configure a model. The island gear and the `settings.open` command resume the last section in this window, starting with General. The service, command and gear require `settings/describe` access.
 
 ## Understand the implementation
 
-The plugin is an empty skeleton.
+The dialog sorts `settings.section` registrations by order and delegates the selected editor to `settings.section.view`. Each plugin owns its editor and saves its own changes. The settings dialog closes before the underlying page receives a close command.
+
+Once the session list is ready, the shell presents `settings.onboarding` steps in order when the command target is absent or blank. Steps control their own visibility and completion.
 
 ## Model Experience
 
@@ -37,7 +39,7 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- The plugin registers nothing yet; its behavior arrives with the canvas work.
+- The selected section lasts only for the current access grant and plugin lifetime.
 
 ### Dev Note
 

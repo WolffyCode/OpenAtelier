@@ -453,6 +453,8 @@
 | 0310-P2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 标明外框提供的舞台和浮岛插槽 |
 | 0310-P2 | `pnpm-lock.yaml` | 外框的布局、主题、会话和浏览器测试依赖 |
 | 0310-P4 | `pnpm-lock.yaml` | 主机身份文件和远程服务依赖 |
+| 0310-P5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 登记设置外壳的浮层 |
+| 0310-P5 | `pnpm-lock.yaml` | 设置外壳的插槽、权限、命令和会话依赖 |
 
 ## 迁走
 
