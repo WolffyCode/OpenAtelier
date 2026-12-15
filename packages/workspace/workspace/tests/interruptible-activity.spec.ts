@@ -113,9 +113,8 @@ describe('InterruptibleActivityRegistry', () => {
     const log: string[] = []
     registry.register(source('first', log, { thaw: () => { throw new Error('already closed') } }))
     registry.register(source('second', log))
-    const frozen = registry.freeze(live())
-    registry.thaw()
-    await expect(frozen).rejects.toThrow('2 source(s) did not freeze')
+    await registry.freeze(live())
+    expect(() =>{  registry.thaw() }).toThrow('thaw')
     expect(log).toEqual(['first:freeze', 'second:freeze', 'first:thaw', 'second:thaw'])
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('already closed'))
   })
@@ -174,4 +173,113 @@ describe('InterruptibleActivityRegistry', () => {
     registry.register(source('slow', [], { stop: never }))
     expect(await registry.stop('dispose', performance.now() - 1, live())).toEqual({ kind: 'pending', reason: 'timeout' })
   })
+})
+
+it('rejects a new registration during stop', async () => {
+  const registry = new InterruptibleActivityRegistry({ warn: vi.fn() })
+  registry.register(source('registering', [], {
+    stop: () => {
+      registry.register(source('late', []))
+      return Promise.resolve({ kind: 'stopped' })
+    },
+  }))
+  expect(await registry.stop('update', performance.now() + 1_000, live())).toMatchObject({ kind: 'pending' })
+})
+
+it('recovers a removed source even if its freeze completes after unlock', async () => {
+  const registry = new InterruptibleActivityRegistry({ warn: vi.fn() })
+  const release = Promise.withResolvers<undefined>()
+  let frozen = false
+  const remove = registry.register(source('removed', [], {
+    async freeze() { frozen = true; await release.promise; frozen = true },
+    thaw() { frozen = false },
+  }))
+  const freezing = registry.freeze(live())
+  remove()
+  registry.thaw()
+  expect(frozen).toBe(false)
+  release.resolve(undefined)
+  await expect(freezing).rejects.toThrow()
+  expect(frozen).toBe(false)
+})
+
+it('observes synchronous cancellation inside a source', async () => {
+  const registry = new InterruptibleActivityRegistry({ warn: vi.fn() })
+  const controller = new AbortController()
+  registry.register(source('cancel', [], { inspect: () => { controller.abort(); return never() } }))
+  expect(await registry.inspect(controller.signal)).toBe('unknown')
+})
+
+it.each(['expired', 'freeze', 'stop'] as const)('refuses late confirmation after %s', async (phase) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const registry = new InterruptibleActivityRegistry({ warn: vi.fn() })
+  const observed: AbortSignal[] = []
+  registry.register({
+    ...source('blocking', []),
+    async freeze(signal) {
+      observed.push(signal)
+      if (phase === 'freeze') vi.advanceTimersByTime(100)
+    },
+    async stop(_reason, _deadline, signal) {
+      observed.push(signal)
+      if (phase === 'stop') vi.advanceTimersByTime(100)
+      return { kind: 'stopped' }
+    },
+  })
+  const deadline = performance.now() + (phase === 'expired' ? -1 : 50)
+  expect(await registry.stop('update', deadline, live())).toEqual({ kind: 'pending', reason: 'timeout' })
+  expect(observed.every(signal => signal.aborted)).toBe(true)
+})
+
+it('refuses an outdated freeze when another source registers', async () => {
+  const registry = new InterruptibleActivityRegistry({ warn: vi.fn() })
+  registry.register(source('first', []))
+  const freezing = registry.freeze(live())
+  registry.register(source('late', []))
+  await expect(freezing).rejects.toThrow('superseded')
+  registry.thaw()
+})
+
+it('does not admit work while a failed thaw needs recovery', async () => {
+  const registry = new InterruptibleActivityRegistry({ warn: vi.fn() })
+  const thaw = vi.fn().mockImplementationOnce(() => { throw new Error('retry') })
+  registry.register(source('retry', [], { thaw }))
+  await registry.freeze(live())
+  expect(() => { registry.thaw() }).toThrow('thaw')
+  expect(await registry.inspect(live())).toBe('unknown')
+  await expect(registry.freeze(live())).rejects.toThrow('retry thaw')
+  registry.thaw()
+  registry.thaw()
+  expect(thaw).toHaveBeenCalledTimes(2)
+})
+
+it('keeps a newer freeze when an old source finishes late', async () => {
+  const registry = new InterruptibleActivityRegistry({ warn: vi.fn() })
+  const release = Promise.withResolvers<undefined>()
+  const thaw = vi.fn()
+  const shared = source('shared', [], { freeze: () => release.promise, thaw })
+  const remove = registry.register(shared)
+  const previous = registry.freeze(live())
+  remove()
+  registry.thaw()
+  registry.register(shared)
+  const current = registry.freeze(live())
+  release.resolve(undefined)
+  await expect(previous).rejects.toThrow('did not freeze')
+  await current
+  expect(thaw).toHaveBeenCalledOnce()
+  registry.thaw()
+  expect(thaw).toHaveBeenCalledTimes(2)
+})
+
+it('does not accept a late success before the timer can fire', async () => {
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0)
+  try {
+    const registry = new InterruptibleActivityRegistry({ warn: vi.fn() })
+    registry.register(source('busy', [], { stop: async () => {
+      now.mockReturnValue(101)
+      return { kind: 'stopped' }
+    } }))
+    expect(await registry.stop('update', 100, live())).toEqual({ kind: 'pending', reason: 'timeout' })
+  } finally { now.mockRestore() }
 })

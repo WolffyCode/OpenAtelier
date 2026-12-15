@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { JobStatus, JobView } from '@deepseek-ai/dsh-jobs'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { InterruptibleActivityRegistry, type SessionActivity } from '@deepseek-ai/dsh-workspace'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installDesktopQuitInspection } from '../src/quit-inspection.ts'
 
 type AgentState = { id: SessionId; status: 'idle' | 'running'; inbox: { nextTurn: object[]; nextStep: object[] } }
@@ -115,4 +115,29 @@ describe('Desktop Host quit inspection', () => {
     await ctx.fiber.dispose()
     await expect(inspect()).rejects.toThrow('Host is stopping')
   })
+})
+
+it('abandons each unanswered quit inspection before the shell deadline', async () => {
+  vi.useFakeTimers()
+  try {
+    const signals: AbortSignal[] = []
+    activities.register({
+      inspect(signal) { signals.push(signal); return new Promise(() => {}) },
+      freeze: async () => {},
+      thaw() {},
+      stop: async () => ({ kind: 'stopped' }),
+    })
+    for (let round = 0; round < 2; round++) {
+      const answer = expect(inspect()).rejects.toThrow('timed out')
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(signals[round]?.aborted).toBe(true)
+      await answer
+    }
+  } finally { vi.useRealTimers() }
+})
+
+it('reports reminder failures as an unavailable inspection', async () => {
+  agents.push(agent('armed'))
+  ctx.on('workspace/session-activity', () => Promise.reject(new Error('offline')))
+  await expect(inspect()).rejects.toThrow('offline')
 })

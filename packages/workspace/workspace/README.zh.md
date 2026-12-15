@@ -107,7 +107,7 @@ Workspace 注册不意味着拥有其目录。未来的破坏性文件系统操�
 
 `workspace/session-archived` 在归档持久化并发出停止请求后，接纳可选的后续工作。它在注册表的写队列内派发，因此监听器只登记工作并返回；工作本身及其所需的无界 I/O 在之后执行。提供方负责取消、失败报告和释放；准入失败会记录日志，但不撤销归档。`workspace/session-unarchiving` 让提供方在移除归档标记前取消或结束后续工作。注册表不包含 Git 清理策略。
 
-`workspaceRegistry.activities` 通过 `ActivitySource` 贡献登记会话之外的可打断工作，例如受监管的子进程；`register` 返回交给 `ctx.effect` 的 disposer。桌面 Host 在退出检查和更新准入时，把报告 `active`、`unknown` 或没有回答的来源算作在跑的工作；更新锁冻结所有来源，解锁时恢复。关停时注册表先冻结所有来源，再按登记的逆序在同一个 `performance.now()` 截止时间内逐个停止，返回第一个 pending 结果。没有登记的组合立即报告空闲和已停止。
+用 `workspaceRegistry.activities.register(source)` 登记会话之外的工作，把返回的清理函数交给 `ctx.effect`。退出检查把活动中或没有回答的来源算作忙。更新准入先冻结来源，复查时拒绝忙、未知或已过期的结果。解锁会恢复所有接触过的来源，包括已经移除的。恢复失败时可再次解锁，只重试未恢复的来源。关停时关闭登记，按登记的逆序停止所有来源，共用一个 `performance.now()` 截止时刻。迟到的确认不能放行换包。没有来源时立即报告空闲和已停止。
 
 ### 源码地图
 

@@ -21,7 +21,7 @@ import type { ShutdownReason } from '@deepseek-ai/dsh-workspace'
 import { installDesktopQuitInspection } from './quit-inspection.ts'
 import { installPlatformSessionPublisher } from './platform-session.ts'
 import { installOperationDiagnostics } from './operation-diagnostics.ts'
-import { DesktopAuthenticationEnd, receiveDesktopSecret } from './authentication.ts'
+import { DesktopAuthenticationEnd, installDesktopShutdown, receiveDesktopSecret } from './authentication.ts'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 
 /**
@@ -122,11 +122,6 @@ async function main(): Promise<void> {
   })()
   process.on('message', (message: unknown) => {
     if (typeof message !== 'object' || message === null || !('type' in message)) return
-    if (message.type === 'shutdown') {
-      // The shell sends one shutdown message for quit and update; an update holds the admission lock first.
-      void stop(control.updateTasks?.locked === true ? 'update' : 'quit')
-      return
-    }
     if (message.type === 'file-drag-cancel') {
       if ('requestId' in message && typeof message.requestId === 'number') dragReads.get(message.requestId)?.abort()
       return
@@ -169,11 +164,13 @@ async function main(): Promise<void> {
       return
     }
     if (message.type !== 'update-tasks' || !('requestId' in message) || !Number.isSafeInteger(message.requestId)
-      || !('action' in message) || !['inspect', 'lock', 'unlock'].includes(String(message.action))) return
+      || !('action' in message)) return
+    const { action } = message
+    if (action !== 'inspect' && action !== 'lock' && action !== 'unlock') return
     void (async () => {
       try {
         if (stopping !== undefined || control.updateTasks === undefined) throw new Error('desktop update: Host is unavailable')
-        const active = await control.updateTasks.request(message.action as 'inspect' | 'lock' | 'unlock')
+        const active = await control.updateTasks.request(action)
         await send({ type: 'update-tasks', requestId: message.requestId, active })
       } catch (error) {
         await send({ type: 'update-tasks', requestId: message.requestId, active: true,
@@ -181,15 +178,15 @@ async function main(): Promise<void> {
       }
     })().catch((error: unknown) => { console.error(error) })
   })
-  const onAuthenticationEnd = (): void => { void stop('dispose') }
-  authentication.signal.addEventListener('abort', onAuthenticationEnd, { once: true })
-  if (authentication.signal.aborted) onAuthenticationEnd()
-  process.once('disconnect', () => { void stop('dispose') })
+  const detachShutdown = installDesktopShutdown(process, authentication.signal, {
+    get locked() { return control.updateTasks?.locked === true },
+    stop(reason) { void stop(reason) },
+  })
   const { ctx } = await application
   const canPublish = (): boolean => stopping === undefined && process.connected && !authentication.signal.aborted
   if (!canPublish()) return
   ctx.effect(() => () => {
-    authentication.signal.removeEventListener('abort', onAuthenticationEnd)
+    detachShutdown()
     authentication.dispose()
   }, 'desktop-host: authentication channel')
   installOperationDiagnostics(ctx, record => send({ type: 'plugin-operation', record }), 32, runId)

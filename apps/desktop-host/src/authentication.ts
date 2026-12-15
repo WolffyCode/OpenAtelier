@@ -68,3 +68,36 @@ export function receiveDesktopSecret(channel: AuthenticationChannel): DesktopSec
     dispose() { end(new Error('Desktop authentication receiver disposed')) },
   }
 }
+
+/**
+ * Route shutdown on an authenticated IPC channel. Only a shell request can
+ * consume the update lock. Losing the credential channel disposes the Host.
+ * @param channel - parent channel already listening for credentials.
+ * @param lifetime - authentication receiver signal.
+ * @param host - live admission state and shutdown owner.
+ * @returns listener cleanup for Host disposal.
+ */
+export function installDesktopShutdown(channel: AuthenticationChannel, lifetime: AbortSignal, host: {
+  readonly locked: boolean
+  stop(reason: 'quit' | 'update' | 'dispose'): void
+}): () => void {
+  const detach = (): void => {
+    channel.off('message', onMessage)
+    lifetime.removeEventListener('abort', onAuthenticationEnd)
+  }
+  const onMessage = (message: unknown): void => {
+    if (typeof message !== 'object' || message === null || !('type' in message) || message.type !== 'shutdown') return
+    detach()
+    host.stop(host.locked ? 'update' : 'quit')
+  }
+  const onAuthenticationEnd = (): void => {
+    // The credential receiver observes shutdown before the Host message listener.
+    if (lifetime.reason instanceof DesktopAuthenticationEnd && lifetime.reason.kind === 'shutdown') return
+    detach()
+    host.stop('dispose')
+  }
+  channel.on('message', onMessage)
+  lifetime.addEventListener('abort', onAuthenticationEnd, { once: true })
+  if (lifetime.aborted) onAuthenticationEnd()
+  return detach
+}

@@ -144,17 +144,18 @@
 | 0309-D9 | `packages/client/ui-sidebar/src/client/SidebarRoot.tsx` | 本地构建徽标使用产品版本并保留提交后缀 |
 | 0309-D9 | `packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx` | 验证徽标的版本选择和提交后缀 |
 | 0311-D1 | `packages/workspace/workspace/src/types.ts` | 声明可打断活动来源、登记口和停止结果 |
-| 0311-D1 | `packages/workspace/workspace/src/interruptible-activity.ts` | 可打断活动登记表：合并检查、冻结、逆序停止和共用截止时间 |
+| 0311-D1 | `packages/workspace/workspace/src/interruptible-activity.ts` | 可打断活动登记表按版本检查，保留解冻责任，逆序停止且拒绝逾期确认 |
 | 0311-D1 | `packages/workspace/workspace/src/index.ts` | 工作区注册表提供活动登记表并导出类型 |
-| 0311-D1 | `packages/workspace/workspace/tests/interruptible-activity.spec.ts` | 验证无登记时不变、合并规则、冻结恢复、停止顺序和超时 |
-| 0311-D1 | `packages/workspace/workspace/README.md` | 说明可打断活动登记表 |
-| 0311-D1 | `packages/workspace/workspace/README.zh.md` | 说明可打断活动登记表 |
-| 0311-D1 | `packages/workspace/workspace/README.i18n.yaml` | 同步活动登记表说明的翻译记录 |
-| 0311-D1 | `apps/desktop-host/src/update-tasks.ts` | 更新锁冻结和复查可打断活动，解锁恢复，提供关停和确认规则 |
-| 0311-D1 | `apps/desktop-host/src/quit-inspection.ts` | 退出检查计入可打断活动 |
-| 0311-D1 | `apps/desktop-host/src/index.ts` | 关停前按退出或更新停止可打断活动，更新未停净时不回确认 |
-| 0311-D1 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 验证退出检查计入忙和未知的活动 |
-| 0311-D1 | `apps/desktop/tests/host-update-tasks.spec.ts` | 验证更新锁冻结、解锁恢复、冻结失败拒绝和关停确认规则 |
+| 0311-D1 | `packages/workspace/workspace/tests/interruptible-activity.spec.ts` | 验证登记变化、撤销和解冻重试、逆序停止、同步中止和截止边界 |
+| 0311-D1 | `packages/workspace/workspace/README.md` | 说明活动登记、复查、解冻重试和关停截止 |
+| 0311-D1 | `packages/workspace/workspace/README.zh.md` | 说明活动登记、复查、解冻重试和关停截止 |
+| 0311-D1 | `packages/workspace/workspace/README.i18n.yaml` | 同步登记与关停恢复规则的双语记录 |
+| 0311-D1 | `apps/desktop-host/src/update-tasks.ts` | 按请求时限冻结复查，拒绝忙、未知或失效的锁，解冻失败可重试 |
+| 0311-D1 | `apps/desktop-host/src/quit-inspection.ts` | 限时检查可打断活动，同一份会话清单核对提醒 |
+| 0311-D1 | `apps/desktop-host/src/authentication.ts` | 显式关停按锁状态决定更新或退出，只有认证终止或断连才触发销毁 |
+| 0311-D1 | `apps/desktop-host/src/index.ts` | 经认证通道统一分派关停原因，校验更新动作并拒绝未停净更新的确认 |
+| 0311-D1 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 验证退出检查计入忙和未知的活动，限制无应答请求的生命周期 |
+| 0311-D1 | `apps/desktop/tests/host-update-tasks.spec.ts` | 验证认证与关停监听顺序、更新锁代次、解冻重试和确认规则 |
 | 0311-D1 | `apps/desktop/tests/fixtures/host-update-qualification.mjs` | 适配更新准入的新接口 |
 
 ## 定制

@@ -21,21 +21,51 @@ export function hasDesktopActiveTasks(liveAgents: ReturnType<Context['agents']['
       .some(job => job.status === 'running' || job.status === 'stopping'))
 }
 
+// Leave time for IPC before the shell's two and ten second control deadlines.
+const UPDATE_CHECK_MS = 9_000
+
 /**
- * Whether stopping the Host now would interrupt Session work or registered
- * interruptible work. A source that is active or cannot confirm idleness counts.
- * @param ctx - Booted Desktop profile context.
- * @param signal - abandons the interruptible-work inspection; unanswered sources count as active.
- * @returns true when {@link hasDesktopActiveTasks} holds or the workspace activity registry is not idle.
- * @throws Error when the task services or the workspace registry are unavailable.
+ * Bound one control request, including admitted writes or reminder listeners
+ * that do not themselves take a signal.
+ * @param lifetime - Host or lock lifetime.
+ * @param budgetMs - Host portion of the shell request deadline.
+ * @param check - work owned by this request.
+ * @returns the result before disposal, supersession or timeout.
  */
-export async function inspectDesktopTasks(ctx: Context, signal: AbortSignal): Promise<boolean> {
+export async function runTaskCheck<T>(lifetime: AbortSignal, budgetMs: number, check: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  lifetime.throwIfAborted()
+  const deadline = new AbortController()
+  const signal = AbortSignal.any([lifetime, deadline.signal])
+  const timer = setTimeout(() => { deadline.abort(new Error('task inspection timed out')) }, budgetMs)
+  const aborted = Promise.withResolvers<never>()
+  const cancel = (): void => { aborted.reject(signal.reason) }
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    const result = await Promise.race([check(signal), aborted.promise])
+    signal.throwIfAborted()
+    return result
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', cancel)
+  }
+}
+
+/**
+ * Read one roster for activity and reminders. Keep registered activity
+ * separate because an update may only override ordinary agent and job work.
+ * @param ctx - booted Desktop profile.
+ * @param signal - current control request.
+ * @returns roster, native busy state and merged registered activity.
+ */
+export async function inspectDesktopTasks(ctx: Context, signal: AbortSignal) {
   const agents = ctx.get('agents')
   const jobs = ctx.get('jobs')
   const workspaces = ctx.get('workspaceRegistry')
   if (agents === undefined || jobs === undefined || workspaces === undefined) throw new Error('task services are unavailable')
-  if (hasDesktopActiveTasks(agents.list(), jobs)) return true
-  return await workspaces.activities.inspect(signal) !== 'idle'
+  const roster = agents.list()
+  const busy = hasDesktopActiveTasks(roster, jobs)
+  const activity = await workspaces.activities.inspect(signal)
+  return { roster, busy, activity }
 }
 
 /**
@@ -83,14 +113,12 @@ export interface DesktopUpdateTaskControl {
  * @returns Task control whose lock refuses new API requests, drains admitted requests, freezes interruptible work, and rechecks work.
  */
 export function installDesktopUpdateTaskControl(ctx: Context): DesktopUpdateTaskControl {
-  let locked = false
-  let lockGeneration = 0
-  let stopped = false
+  let lock: AbortController | undefined
   const hostLifetime = new AbortController()
-  ctx.effect(() => () => { stopped = true; hostLifetime.abort() })
+  ctx.effect(() => () => { hostLifetime.abort(new Error('desktop update: Host is stopping')) })
   const pendingRequests = new Set<Promise<void>>()
   ctx.on('connection/request', async (_request, response, next) => {
-    if (locked) {
+    if (lock !== undefined) {
       response.writeHead(503)
       response.end()
       return
@@ -101,30 +129,42 @@ export function installDesktopUpdateTaskControl(ctx: Context): DesktopUpdateTask
     finally { pendingRequests.delete(finished.promise); finished.resolve() }
   })
   const request = async (action: 'inspect' | 'lock' | 'unlock'): Promise<boolean> => {
-    if (stopped) throw new Error('desktop update: Host is stopping')
+    hostLifetime.signal.throwIfAborted()
+    const activities = ctx.get('workspaceRegistry')?.activities
     if (action === 'unlock') {
-      locked = false
-      lockGeneration++
-      ctx.get('workspaceRegistry')?.activities.thaw()
+      lock?.abort(new Error('desktop update: admission lock was superseded'))
+      activities?.thaw()
+      lock = undefined
+      return hasDesktopActiveTasks(ctx.agents.list(), ctx.jobs)
     }
-    if (action === 'lock') {
-      locked = true
-      const generation = ++lockGeneration
-      // Read requests are not tasks; admitted writes must finish before the final work check.
+    if (action === 'inspect') {
+      return runTaskCheck(hostLifetime.signal, UPDATE_CHECK_MS, async (signal) => {
+        const { busy, activity } = await inspectDesktopTasks(ctx, signal)
+        return busy || activity !== 'idle'
+      })
+    }
+    if (!activities) throw new Error('desktop update: task services are unavailable')
+    if (lock !== undefined) throw new Error('desktop update: admission already locked')
+    lock = new AbortController()
+    const lifetime = AbortSignal.any([hostLifetime.signal, lock.signal])
+    const version = activities.version
+    const busy = await runTaskCheck(lifetime, UPDATE_CHECK_MS, async (signal) => {
       await Promise.all(pendingRequests)
-      if (stopped) throw new Error('desktop update: Host is stopping')
-      if (generation !== lockGeneration) throw new Error('desktop update: admission lock was superseded')
-      // A source that cannot freeze rejects the lock; the shell's unlock then thaws every source.
-      await ctx.get('workspaceRegistry')?.activities.freeze(hostLifetime.signal)
+      signal.throwIfAborted()
+      await activities.freeze(signal)
+      signal.throwIfAborted()
+      const snapshot = await inspectDesktopTasks(ctx, signal)
+      if (snapshot.activity !== 'idle') throw new Error(`desktop update: registered work is ${snapshot.activity}`)
+      return snapshot.busy
+    })
+    lifetime.throwIfAborted()
+    if (version !== activities.version || activities !== ctx.get('workspaceRegistry')?.activities) {
+      throw new Error('desktop update: activity registrations changed')
     }
-    try {
-      return await inspectDesktopTasks(ctx, hostLifetime.signal)
-    } catch (error) {
-      throw new Error(`desktop update: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
-    }
+    return busy
   }
   return {
     request,
-    get locked() { return locked },
+    get locked() { return lock !== undefined },
   }
 }

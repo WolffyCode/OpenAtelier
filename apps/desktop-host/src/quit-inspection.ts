@@ -3,7 +3,9 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-schedule'
-import { inspectDesktopTasks } from './update-tasks.ts'
+import { inspectDesktopTasks, runTaskCheck } from './update-tasks.ts'
+
+const QUIT_CHECK_MS = 1_800
 
 /** What quitting the Host now would affect. */
 export interface DesktopQuitInspection {
@@ -24,22 +26,22 @@ export interface DesktopQuitInspection {
  *   loaded during this run cannot fire and are not counted.
  */
 export function installDesktopQuitInspection(ctx: Context): () => Promise<DesktopQuitInspection> {
-  let stopped = false
-  const hostLifetime = new AbortController()
-  ctx.effect(() => () => { stopped = true; hostLifetime.abort() })
+  const lifetime = new AbortController()
+  ctx.effect(() => () => { lifetime.abort(new Error('desktop quit: Host is stopping')) })
   return async () => {
-    if (stopped) throw new Error('desktop quit: Host is stopping')
-    let activeTasks: boolean
     try {
-      activeTasks = await inspectDesktopTasks(ctx, hostLifetime.signal)
+      return await runTaskCheck(lifetime.signal, QUIT_CHECK_MS, async (signal) => {
+        const { roster, busy, activity } = await inspectDesktopTasks(ctx, signal)
+        const activeTasks = busy || activity !== 'idle'
+        for (const agent of roster) {
+          signal.throwIfAborted()
+          const reminders = await ctx.waterfall('workspace/session-activity', { sessionId: agent.id }, () => Promise.resolve([]))
+          if (reminders.some(entry => entry.kind === 'schedule')) return { activeTasks, scheduledTasks: true }
+        }
+        return { activeTasks, scheduledTasks: false }
+      })
     } catch (error) {
-      throw new Error(`desktop quit: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
+      throw new Error(`desktop quit: ${String(error)}`, { cause: error })
     }
-    let scheduledTasks = false
-    for (const agent of ctx.agents.list()) {
-      const activity = await ctx.waterfall('workspace/session-activity', { sessionId: agent.id }, () => Promise.resolve([]))
-      if (activity.some(entry => entry.kind === 'schedule')) { scheduledTasks = true; break }
-    }
-    return { activeTasks, scheduledTasks }
   }
 }

@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events'
+import { installDesktopShutdown, receiveDesktopSecret } from '../../desktop-host/src/authentication.ts'
 import { Context } from '@deepseek-ai/cordis'
 import { type JobId, JobRegistry } from '@deepseek-ai/dsh-jobs'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -58,7 +60,7 @@ beforeEach(() => {
   inspect = action => control.request(action)
 })
 
-afterEach(async () => { await ctx.fiber.dispose() })
+afterEach(async () => { vi.useRealTimers(); await ctx.fiber.dispose() })
 
 function idleAgent(): AgentState { return { id: brandString<SessionId>('update-task-owner'), status: 'idle', inbox: { nextTurn: [], nextStep: [] } } }
 
@@ -208,7 +210,7 @@ describe('Desktop update admission with interruptible work', () => {
     expect(calls).toEqual(['freeze', 'inspect'])
     expect(await inspect('unlock')).toBe(false)
     expect(control.locked).toBe(false)
-    expect(calls).toEqual(['freeze', 'inspect', 'thaw', 'inspect'])
+    expect(calls).toEqual(['freeze', 'inspect', 'thaw'])
   })
 
   it('rejects the lock when registered work cannot freeze', async () => {
@@ -239,4 +241,156 @@ describe('Desktop update admission with interruptible work', () => {
   ] as const)('acknowledges a %s shutdown with %j: %s', (reason, result, expected) => {
     expect(acknowledgesShutdown(reason, result)).toBe(expected)
   })
+})
+
+describe('Desktop admission across parent IPC and activity changes', () => {
+  it.each([
+    ['lock', 'pending', 'update', false],
+    ['lock', 'timeout', 'update', false],
+    ['lock', 'clean', 'update', true],
+    ['lock', 'none', 'update', true],
+    ['inspect', 'pending', 'quit', true],
+    ['unlock', 'pending', 'quit', true],
+    ['disconnect', 'pending', 'dispose', true],
+  ] as const)('routes %s with %s work through the credential listener first', async (action, outcome, expected, ack) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const channel = Object.assign(new EventEmitter(), { connected: true })
+    const authentication = receiveDesktopSecret(channel)
+    channel.emit('message', { type: 'desktop-auth', secret: Buffer.alloc(32).toString('base64url') })
+    await authentication.secret
+    const calls: string[] = []
+    const completions: string[] = []
+    const stopped = Promise.withResolvers<undefined>()
+    installDesktopShutdown(channel, authentication.signal, {
+      get locked() { return control.locked },
+      stop(reason) {
+        calls.push(reason)
+        void stopDesktopInterruptibleWork(ctx, reason, performance.now() + 8_000).then((result) => {
+          if (acknowledgesShutdown(reason, result)) completions.push('shutdown-complete')
+          stopped.resolve(undefined)
+        }, stopped.reject)
+      },
+    })
+    if (outcome !== 'none') {
+      activities.register({
+        ...activitySource([]),
+        stop(reason) {
+          calls.push(reason)
+          if (outcome === 'timeout') return new Promise(() => {})
+          if (outcome === 'clean') return Promise.resolve({ kind: 'stopped' })
+          return Promise.resolve({ kind: 'pending', reason: 'unconfirmed' })
+        },
+      })
+    }
+    for (const other of [null, {}, 'unrelated', { type: 'update-tasks' }]) channel.emit('message', other)
+    expect(await inspect('inspect')).toBe(false)
+    if (action === 'lock' || action === 'unlock') await inspect('lock')
+    if (action === 'unlock') await inspect('unlock')
+    if (action === 'disconnect') channel.emit('disconnect')
+    else channel.emit('message', { type: 'shutdown' })
+    await vi.advanceTimersByTimeAsync(8_000)
+    await stopped.promise
+    expect(calls).toEqual(outcome === 'none' ? [expected] : [expected, expected])
+    expect(completions).toEqual(ack ? ['shutdown-complete'] : [])
+  })
+
+  it.each(['active', 'unknown'] as const)('vetoes %s work even after a busy initial inspection', async (activity) => {
+    const calls: string[] = []
+    activities.register(activitySource(calls, { activity }))
+    expect(await inspect('inspect')).toBe(true)
+    expect(calls).toEqual(['inspect'])
+    jobs.set(undefined, ['running'])
+    await expect(inspect('lock')).rejects.toThrow(activity)
+    await inspect('unlock')
+    expect(calls).toEqual(['inspect', 'freeze', 'inspect', 'thaw'])
+  })
+
+  it.each(['register', 'unlock', 'dispose'] as const)('invalidates an idle recheck on %s', async (action) => {
+    const entered = Promise.withResolvers<AbortSignal>()
+    const reply = Promise.withResolvers<'idle'>()
+    activities.register({
+      ...activitySource([]),
+      inspect(signal) { entered.resolve(signal); return reply.promise },
+    })
+    const locking = inspect('lock')
+    const inspection = await entered.promise
+    const rejected = expect(locking).rejects.toThrow()
+    if (action === 'register') activities.register(activitySource([], { activity: 'active' }))
+    if (action === 'unlock') {
+      const unlocking = inspect('unlock')
+      expect(inspection.aborted).toBe(true)
+      reply.resolve('idle')
+      await unlocking
+      await inspect('lock')
+    }
+    if (action === 'dispose') await ctx.fiber.dispose()
+    reply.resolve('idle')
+    await rejected
+    if (action === 'unlock') expect(control.locked).toBe(true)
+  })
+
+  it('retries a failed thaw without losing the admission lock', async () => {
+    const thaw = vi.fn().mockImplementationOnce(() => { throw new Error('not ready') })
+    activities.register({ ...activitySource([]), thaw })
+    await inspect('lock')
+    await expect(inspect('unlock')).rejects.toThrow('thaw')
+    expect(control.locked).toBe(true)
+    await inspect('unlock')
+    expect(control.locked).toBe(false)
+    expect(thaw).toHaveBeenCalledTimes(2)
+  })
+
+  it('bounds a silent freeze and allows the next lock after recovery', async () => {
+    vi.useFakeTimers()
+    const signals: AbortSignal[] = []
+    const remove = activities.register({
+      ...activitySource([]),
+      freeze(signal) { signals.push(signal); return new Promise(() => {}) },
+    })
+    const failed = expect(inspect('lock')).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(signals[0]?.aborted).toBe(true)
+    await failed
+    await inspect('unlock')
+    remove()
+    expect(await inspect('lock')).toBe(false)
+  })
+})
+
+it('disposes a Host whose credential channel was already lost', () => {
+  const stop = vi.fn()
+  const channel = Object.assign(new EventEmitter(), { connected: true })
+  installDesktopShutdown(channel, AbortSignal.abort(), { locked: true, stop })
+  expect(stop).toHaveBeenCalledWith('dispose')
+  expect(channel.listenerCount('message')).toBe(0)
+})
+
+it('refuses a second owner of the admission lock', async () => {
+  await inspect('lock')
+  await expect(inspect('lock')).rejects.toThrow('already locked')
+  await inspect('unlock')
+})
+
+it('rejects a changed set even if a new idle source arrives during drain', async () => {
+  const locking = inspect('lock')
+  activities.register(activitySource([]))
+  await expect(locking).rejects.toThrow('registrations changed')
+  await inspect('unlock')
+})
+
+it('bounds each silent update inspection without freezing or stopping work', async () => {
+  vi.useFakeTimers()
+  const calls: string[] = []
+  const signals: AbortSignal[] = []
+  activities.register({
+    ...activitySource(calls),
+    inspect(signal) { signals.push(signal); return new Promise(() => {}) },
+  })
+  for (let round = 0; round < 2; round++) {
+    const rejection = expect(inspect('inspect')).rejects.toThrow('timed out')
+    await vi.advanceTimersByTimeAsync(10_000)
+    await rejection
+    expect(signals[round]?.aborted).toBe(true)
+  }
+  expect(calls).toEqual([])
 })

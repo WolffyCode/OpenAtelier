@@ -25,46 +25,36 @@ type Settled<T> =
   | { readonly kind: 'failed'; readonly error: unknown }
   | { readonly kind: 'abandoned' }
 
-/**
- * Wait for one source call until it settles, `signal` aborts, or `deadlineMs` passes.
- * A call that is abandoned keeps running; its later failure is reported to `onLateFailure`.
- */
+interface Freeze {
+  readonly controller: AbortController
+  readonly outcome: Promise<boolean>
+}
+
+/** Wait for the source or cancellation. A detached failure still has an owner. */
 async function settleWithin<T>(
   call: () => Promise<T>,
   signal: AbortSignal,
-  deadlineMs: number,
   onLateFailure: (error: unknown) => void,
 ): Promise<Settled<T>> {
   if (signal.aborted) return { kind: 'abandoned' }
-  let started: Promise<T>
-  try {
-    started = call()
-  } catch (error) {
-    return { kind: 'failed', error }
-  }
   const abandoned = Promise.withResolvers<Settled<T>>()
   const abandon = (): void => { abandoned.resolve({ kind: 'abandoned' }) }
-  const remaining = deadlineMs - performance.now()
-  const timer = Number.isFinite(remaining) ? setTimeout(abandon, Math.max(0, remaining)) : undefined
   signal.addEventListener('abort', abandon, { once: true })
-  const outcome = started.then(
-    (value): Settled<T> => ({ kind: 'value', value }),
-    (error: unknown): Settled<T> => ({ kind: 'failed', error }),
-  )
   try {
-    const winner = await Promise.race([outcome, abandoned.promise])
-    if (winner.kind === 'abandoned') {
-      void outcome.then((late) => { if (late.kind === 'failed') onLateFailure(late.error) })
-    }
-    return winner
+    const outcome = call().then(
+      (value): Settled<T> => ({ kind: 'value', value }),
+      (error: unknown): Settled<T> => {
+        if (signal.aborted) onLateFailure(error)
+        return { kind: 'failed', error }
+      },
+    )
+    return await Promise.race([abandoned.promise, outcome])
+  } catch (error) {
+    return { kind: 'failed', error }
   } finally {
-    clearTimeout(timer)
     signal.removeEventListener('abort', abandon)
   }
 }
-
-/** Late failures of waits that cannot fail, such as waiting for a recorded freeze outcome. */
-function ignoreLateFailure(): void {}
 
 /**
  * Ordered set of {@link ActivitySource} registrations. Sources stop in reverse
@@ -73,10 +63,14 @@ function ignoreLateFailure(): void {}
  */
 export class InterruptibleActivityRegistry implements ActivityRegistry {
   private readonly registrations = new Set<Registration>()
-  /** Freeze outcome per registration for the current frozen period; `false` failed. */
-  private readonly freezes = new Map<Registration, Promise<boolean>>()
-  /** Aborted by {@link thaw}; bounds the freezes of the current frozen period. */
-  private frozenPeriod: AbortController | undefined
+  private readonly freezes = new Map<Registration, Freeze>()
+  private readonly unrestored = new Set<ActivitySource>()
+  private frozen = false
+  private stopping = false
+  private revision = 0
+
+  /** Invalidates checks across registrations, removals and recovery. */
+  get version(): number { return this.revision }
 
   /** @param logger - receives source failures, which otherwise only change a reported result. */
   constructor(private readonly logger: InterruptibleActivityLogger) {}
@@ -87,12 +81,16 @@ export class InterruptibleActivityRegistry implements ActivityRegistry {
    * @returns disposer removing exactly this registration.
    */
   register(source: ActivitySource): () => void {
+    if (this.stopping) throw new Error('interruptible activity: Host is stopping')
     const registration: Registration = { source }
     this.registrations.add(registration)
-    if (this.frozenPeriod !== undefined) this.freezes.set(registration, this.freezeOne(registration, this.frozenPeriod.signal))
+    this.revision++
+    if (this.frozen) this.beginFreeze(registration)
     return () => {
-      this.registrations.delete(registration)
-      this.freezes.delete(registration)
+      if (!this.registrations.delete(registration)) return
+      this.revision++
+      // Keep the release obligation until unlock, even after unregistration.
+      this.freezes.get(registration)?.controller.abort()
     }
   }
 
@@ -103,8 +101,10 @@ export class InterruptibleActivityRegistry implements ActivityRegistry {
    *   source failed, did not answer, or could not be frozen, otherwise `idle`.
    */
   async inspect(signal: AbortSignal): Promise<Activity> {
+    const revision = this.revision
     const activities = await Promise.all([...this.registrations].map(registration => this.inspectOne(registration, signal)))
     if (activities.includes('active')) return 'active'
+    if (revision !== this.revision || this.unrestored.size > 0) return 'unknown'
     if (activities.includes('unknown')) return 'unknown'
     return 'idle'
   }
@@ -117,79 +117,132 @@ export class InterruptibleActivityRegistry implements ActivityRegistry {
    * @throws Error naming how many sources failed or did not answer; the registry stays frozen.
    */
   async freeze(signal: AbortSignal): Promise<void> {
-    this.frozenPeriod ??= new AbortController()
-    const period = this.frozenPeriod.signal
+    if (this.unrestored.size > 0) throw new Error('interruptible activity: retry thaw first')
+    this.frozen = true
+    const revision = this.revision
     for (const registration of this.registrations) {
-      if (!this.freezes.has(registration)) this.freezes.set(registration, this.freezeOne(registration, period))
+      if (!this.freezes.has(registration)) this.beginFreeze(registration)
     }
-    const outcomes = await Promise.all([...this.freezes.values()].map(async (frozen) => {
-      const settled = await settleWithin(() => frozen, signal, Infinity, ignoreLateFailure)
-      return settled.kind === 'value' && settled.value
-    }))
+    const outcomes = await Promise.all([...this.freezes.values()].map(freeze => this.isFrozen(freeze, signal)))
     const failures = outcomes.filter(frozen => !frozen).length
     if (failures > 0) throw new Error(`interruptible activity: ${String(failures)} source(s) did not freeze`)
+    if (revision !== this.revision) throw new Error('interruptible activity: freeze superseded')
   }
 
-  /** Admit new work in every source again. A source whose thaw throws is logged and stays registered. */
+  /** Release every touched source. A failed release stays outstanding for the next thaw. */
   thaw(): void {
-    if (this.frozenPeriod === undefined) return
-    this.frozenPeriod.abort()
-    this.frozenPeriod = undefined
+    this.revision++
+    this.frozen = false
+    for (const [registration, freeze] of this.freezes) {
+      this.unrestored.add(registration.source)
+      freeze.controller.abort()
+    }
     this.freezes.clear()
-    for (const { source } of this.registrations) {
+    for (const source of this.unrestored) this.release(source)
+    if (this.unrestored.size > 0) throw new Error(`interruptible activity: ${String(this.unrestored.size)} source(s) did not thaw`)
+  }
+
+  private release(source: ActivitySource): void {
+    try {
+      source.thaw()
+      this.unrestored.delete(source)
+    } catch (error) {
+      this.unrestored.add(source)
+      this.logger.warn(`interruptible activity: thaw failed: ${String(error)}`)
+    }
+  }
+
+  private beginFreeze(registration: Registration): void {
+    const controller = new AbortController()
+    const ready = Promise.withResolvers<boolean>()
+    this.freezes.set(registration, { controller, outcome: ready.promise })
+    const { source } = registration
+    const freeze = async (): Promise<void> => {
       try {
-        source.thaw()
+        await source.freeze(controller.signal)
+        ready.resolve(!controller.signal.aborted)
       } catch (error) {
-        this.logger.warn(`interruptible activity: thaw failed: ${String(error)}`)
+        this.logger.warn(`interruptible activity: freeze failed: ${String(error)}`)
+        ready.resolve(false)
+      } finally {
+        // An old completion must never thaw a newer freeze of the same source.
+        if (controller.signal.aborted && !this.stopping && !this.freezes.has(registration)) {
+          const refrozen = [...this.freezes.keys()].some(entry => entry.source === source)
+          if (!refrozen) this.release(source)
+        }
       }
     }
+    void freeze()
+  }
+
+  private async isFrozen(freeze: Freeze, signal: AbortSignal): Promise<boolean> {
+    const scope = AbortSignal.any([signal, freeze.controller.signal])
+    const result = await settleWithin(() => freeze.outcome, scope, this.lateFailure('freeze'))
+    if (signal.aborted) freeze.controller.abort()
+    return result.kind === 'value' && result.value
   }
 
   /**
-   * Freeze every source, then stop them in reverse registration order under
-   * one shared deadline. The registry stays frozen afterwards. A source that
-   * fails to freeze is logged and still asked to stop.
+   * Close registration and stop sources in reverse order under one deadline.
    * @param reason - why the Host stops.
-   * @param deadlineMs - absolute `performance.now()` value shared by the freeze and every stop.
+   * @param deadlineMs - absolute performance.now() value shared by freeze and stop.
    * @param signal - abandons the remaining work.
-   * @returns `stopped` when every source stopped, otherwise the first pending result in stop order.
+   * @returns the first pending result, or stopped after timely confirmation.
    */
   async stop(reason: ShutdownReason, deadlineMs: number, signal: AbortSignal): Promise<StopResult> {
-    const freezeSignal = AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, Math.ceil(deadlineMs - performance.now())))])
-    try {
-      await this.freeze(freezeSignal)
-    } catch (error) {
-      this.logger.warn(`interruptible activity: stopping without a complete freeze: ${String(error)}`)
+    this.stopping = true
+    if (this.registrations.size === 0) return STOPPED
+    const budget = new AbortController()
+    const scope = AbortSignal.any([signal, budget.signal])
+    const expire = (): void => {
+      budget.abort()
+      for (const freeze of this.freezes.values()) freeze.controller.abort()
     }
+    const expired = (): boolean => {
+      if (scope.aborted || performance.now() >= deadlineMs) {
+        expire()
+        return true
+      }
+      return false
+    }
+    const timeout: StopResult = { kind: 'pending', reason: 'timeout' }
+    if (expired()) return timeout
+    const timer = setTimeout(expire, Math.ceil(deadlineMs - performance.now()))
     let result = STOPPED
-    for (const { source } of [...this.registrations].reverse()) {
-      const stopped = await this.stopOne(source, reason, deadlineMs, signal)
-      if (result.kind === 'stopped') result = stopped
+    try {
+      try {
+        await this.freeze(scope)
+      } catch (error) {
+        this.logger.warn(`interruptible activity: stopping without a complete freeze: ${String(error)}`)
+        result = { kind: 'pending', reason: 'unconfirmed' }
+      }
+      for (const { source } of [...this.registrations].reverse()) {
+        if (expired()) {
+          // Dependencies still need the shutdown notice for recovery bookkeeping.
+          // The aborted signal rules out waiting or accepting their confirmation.
+          void Promise.resolve().then(() => source.stop(reason, deadlineMs, scope)).catch(this.lateFailure('stop'))
+          continue
+        }
+        const stopped = await this.stopOne(source, reason, deadlineMs, scope)
+        if (result.kind === 'stopped') result = stopped
+      }
+      return expired() ? timeout : result
+    } finally {
+      clearTimeout(timer)
     }
-    return result
   }
 
   private async inspectOne(registration: Registration, signal: AbortSignal): Promise<Activity> {
-    const frozen = this.freezes.get(registration)
-    if (frozen !== undefined) {
-      const freezeOutcome = await settleWithin(() => frozen, signal, Infinity, ignoreLateFailure)
-      const isFrozen = freezeOutcome.kind === 'value' && freezeOutcome.value
-      if (!isFrozen) return 'unknown'
-    }
-    const settled = await settleWithin(() => registration.source.inspect(signal), signal, Infinity, this.lateFailure('inspect'))
+    const freeze = this.freezes.get(registration)
+    if (freeze && !await this.isFrozen(freeze, signal)) return 'unknown'
+    const settled = await settleWithin(() => registration.source.inspect(signal), signal, this.lateFailure('inspect'))
     if (settled.kind === 'value') return settled.value
     if (settled.kind === 'failed') this.logger.warn(`interruptible activity: inspect failed: ${String(settled.error)}`)
     return 'unknown'
   }
 
-  private async freezeOne(registration: Registration, signal: AbortSignal): Promise<boolean> {
-    const settled = await settleWithin(() => registration.source.freeze(signal), signal, Infinity, this.lateFailure('freeze'))
-    if (settled.kind === 'failed') this.logger.warn(`interruptible activity: freeze failed: ${String(settled.error)}`)
-    return settled.kind === 'value'
-  }
-
   private async stopOne(source: ActivitySource, reason: ShutdownReason, deadlineMs: number, signal: AbortSignal): Promise<StopResult> {
-    const settled = await settleWithin(() => source.stop(reason, deadlineMs, signal), signal, deadlineMs, this.lateFailure('stop'))
+    const settled = await settleWithin(() => source.stop(reason, deadlineMs, signal), signal, this.lateFailure('stop'))
     if (settled.kind === 'value') return settled.value
     if (settled.kind === 'failed') {
       this.logger.warn(`interruptible activity: stop failed: ${String(settled.error)}`)
