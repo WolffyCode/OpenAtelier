@@ -79,12 +79,14 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       'openatelier.core/conversation': ({ target }) => targets.has(target.type) ? { target } : undefined,
     },
     title: ({ state: { target } }) => observe([ctx.sessions.list], () => {
+      // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
       if (target.type !== 'session') return t('chat')
       return ctx.sessions.list.getSnapshot().byId[toDshSessionId(target.session)]?.displayTitle ?? t('newSession')
     }),
     availability: ({ state: { target } }) => observe<Availability>(
       [ctx.sessions.list, ctx.workspaces.list, targets.revision], () => {
         if (!targets.has(target.type)) return { kind: 'needs-plugin', label: () => target.type }
+        // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
         if (target.type !== 'session') return { kind: 'ok' }
         const id = toDshSessionId(target.session)
         if (ctx.workspaces.list.getSnapshot().archivedSessionIds.includes(id)) {

@@ -38,8 +38,8 @@ it.each(['desktop', 'web'])('composes the %s canvas roster without activating pa
   }
   expect(byId.get('ui-workspace')?.config).toMatchObject({ hostNavigation: true })
   expect(byId.get('ui-sidebar-right')?.config).toMatchObject({ hostPageCommands: true })
-  const config = byId.get('modules')?.config
-  expect(config).toMatchObject({ requiredClientEntries: expect.arrayContaining(required) })
+  const config: unknown = byId.get('modules')?.config
+  expect(config).toMatchObject({ requiredClientEntries: expect.arrayContaining(required) as unknown })
   expect(config).toHaveProperty('requiredClientEntries.length', required.length)
   for (const name of required) {
     expect(rows.filter(row => row.name === name && !row.disabled), name).toHaveLength(1)

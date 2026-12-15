@@ -141,5 +141,5 @@ it('passes the actual instance and visibility to the factory and keeps the hero 
   expect(renderFactorySlot).toHaveBeenCalledWith('conversation.content', {
     variant: 'embedded', hero: true, phase: 'hero', onWorkspaceSelected: select,
     surface: { instance: 'tab', onScreen: info.component.visible, viewed: info.component.viewed },
-  }, { slots: { views: expect.any(Function) } })
+  }, { slots: { views: expect.any(Function) as unknown } })
 })

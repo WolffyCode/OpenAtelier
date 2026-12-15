@@ -12,6 +12,7 @@ type Copy = PropsLocale<'oaChat'>
 
 export const contentHook: SlotHookFactory<'oa.chat.content', UseChatContentInfo> = (_standard, source) => {
   return function useChatContentInfo() {
+    // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
     return useSyncExternalStore(source.subscribe, source.getSnapshot)
   }
 }
@@ -36,6 +37,7 @@ export function ChatBody({ useComponentInfo, renderSlot, providers, timeout, t }
     target, host, component, focus: actions,
     replaceTarget: (next) => { actions.setState({ target: next }) },
   })
+  // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
   const registered = useSyncExternalStore(providers.subscribe, providers.getSnapshot)
   const [retry, setRetry] = useState(0)
   const restart = useCallback(() => { setRetry(value => value + 1) }, [])
@@ -114,11 +116,13 @@ export function CreateChat({ useComponentCreate, choose, recent, t }: PropsRunti
       setBusy(false)
     }
   }, [choose, info])
+  const start = useCallback(() => { void create() }, [create])
+  const cancel = useCallback(() => { info.cancel() }, [info])
   if (browsing) return <RecentSessions recent={recent} creation={info} close={back} t={t} />
   return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8, height: '100%' }}>
-    <Button variant="primary" disabled={busy} onClick={create}>{t('newSession')}</Button>
+    <Button variant="primary" disabled={busy} onClick={start}>{t('newSession')}</Button>
     <Button variant="outline" disabled={busy} onClick={browse}>{t('recent')}</Button>
-    <Button onClick={info.cancel}>{t('cancel')}</Button>
+    <Button onClick={cancel}>{t('cancel')}</Button>
     {failure && <div role="alert">{failure}</div>}
   </div>
 }

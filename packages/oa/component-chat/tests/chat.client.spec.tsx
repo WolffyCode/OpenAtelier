@@ -237,7 +237,7 @@ describe('content ownership', () => {
     const { componentId } = await first()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     onTestFinished(() => { error.mockRestore() })
-    claims.forEach((answer, index) => service.registerContentProvider({ id: 'p' + index, resolve: async () => answer }))
+    claims.forEach((answer, index) => service.registerContentProvider({ id: 'p' + String(index), resolve: async () => answer }))
     canvas.mountBody(componentId)
     await screen.findByText(claims.length === 2 ? /Two providers/ : /cannot be displayed/)
     if (claims.length === 2) expect(error).toHaveBeenCalledWith(expect.any(String), ['p0', 'p1'])

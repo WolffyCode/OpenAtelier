@@ -69,6 +69,7 @@ interface RecentProps extends PropsLocale<'oaChat'> {
 }
 
 export function RecentSessions({ t, recent, creation, close }: RecentProps) {
+  // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
   const rows = useSyncExternalStore(recent.rows.subscribe, recent.rows.getSnapshot)
   const [text, setText] = useState('')
   const [showArchived, setShowArchived] = useState(false)

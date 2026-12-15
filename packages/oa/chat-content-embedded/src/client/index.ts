@@ -14,9 +14,10 @@ export function apply(ctx: Context): void {
   const sessions = new EmbeddedSessions(ctx)
   const provider: ChatContentProvider = {
     id: 'dsh-session',
-    async resolve(target, host) {
+    resolve(target, host) {
       const local = host === undefined || host === ctx.hosts.local
-      return local && target.type === 'session' ? 'mine' : 'not-mine'
+      // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
+      return Promise.resolve(local && target.type === 'session' ? 'mine' : 'not-mine')
     },
   }
   ctx.effect(() => () => { sessions.dispose() }, 'embedded: pending references')

@@ -47,6 +47,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     for (const item of this.ctx.canvas.components.getSnapshot()) {
       if (item.kind !== CHAT_KIND || (item.hostId !== undefined && item.hostId !== this.ctx.hosts.local)) continue
       const state = this.targets.state.safeParse(item.state)
+      // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
       if (!state.success || state.data.target.type !== 'session') continue
       yield { item, target: state.data.target }
     }
@@ -142,6 +143,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     const exclude = new Set([...this.sessionsOnCanvas.getSnapshot()].map(toDshSessionId))
     for (const id of this.pending.keys()) exclude.add(id)
     const id = await request.create([...exclude])
+    // eslint-disable-next-line typescript/no-unnecessary-condition -- Abort may occur during await.
     if (active.aborted) return undefined
     const cancel = this.reserve(id, origin === 'picker' ? active : undefined)
     try {

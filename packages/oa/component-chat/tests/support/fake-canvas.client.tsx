@@ -37,6 +37,7 @@ export class FakeCanvas implements CanvasService {
     await this.runtime.declare({
       'canvas.component.body': { kind: 'keyed', scope: 'root', inject: { hooks: {
         componentInfo: (_standard, source) => function useInfo() {
+          // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
           return useSyncExternalStore(source.subscribe, source.getSnapshot)
         } as UseCanvasComponentInfo,
       } } },
@@ -68,7 +69,7 @@ export class FakeCanvas implements CanvasService {
 
   async createCard(options: CreateCardOptions): Promise<CardOpenResult> {
     this.requests.push(options)
-    const id = brandString<CardId>('card-' + ++this.sequence)
+    const id = brandString<CardId>('card-' + String(++this.sequence))
     this.cards.set([...this.cards.getSnapshot(), {
       id, canvasId: this.currentCanvas.getSnapshot(), status: 'open', placed: true,
       rect: { x: 0, y: 0, ...this.type.defaultSize }, componentIds: [], selected: undefined,
@@ -115,8 +116,8 @@ export class FakeCanvas implements CanvasService {
       const parsed = this.type.state.parse(state)
       const same = this.components.getSnapshot().find(item => item.hostId === first.host &&
         this.type.identity!(this.type.state.parse(item.state)) === this.type.identity!(parsed))
-      if (same) return this.reveal(same.id, { userInitiated: options.userInitiated, focus: options.userInitiated })
-      const id = brandString<ComponentId>('tab-' + ++this.sequence)
+      if (same) return await this.reveal(same.id, { userInitiated: options.userInitiated, focus: options.userInitiated })
+      const id = brandString<ComponentId>('tab-' + String(++this.sequence))
       const publish = () => { this.components.set([...this.components.getSnapshot(), {
         cardId, id, state: parsed, status: 'open', title: '', hostId: first.host, kind: CHAT_KIND,
       }]) }

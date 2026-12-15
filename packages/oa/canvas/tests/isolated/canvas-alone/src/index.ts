@@ -84,6 +84,7 @@ export class SampleCanvas implements Pick<CanvasService, 'registerType' | 'creat
 /** Hook factory of `canvas.component.body`: turns the occurrence context into `useComponentInfo`. */
 export const componentInfoFactory: SlotHookFactory<'canvas.component.body', UseCanvasComponentInfo> = (_standard, source) =>
   function useComponentInfo<K extends string = string>(): CanvasComponentInfo<K> {
+    // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
     const info = useSyncExternalStore(source.subscribe, source.getSnapshot)
     // The canvas dispatches by the recorded kind, so a body only ever sees the kind it registered.
     return info as CanvasComponentInfo<K>

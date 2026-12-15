@@ -59,6 +59,7 @@ export class EmbeddedSessions {
 
   acquire(info: ChatContentInfo): SessionReference {
     const { target, component } = info
+    // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
     if (target.type !== 'session') throw new Error('Expected a Session target')
     const id = toDshSessionId(target.session)
     const pending = this.transfers.get(component.signal)
@@ -81,6 +82,7 @@ export class EmbeddedSessions {
       let candidate: SessionReference | undefined
       try {
         const id = await this.ctx.uiWorkspace.connectWorkspace(workspace, { exclude })
+        // eslint-disable-next-line typescript/no-unnecessary-condition -- Abort may occur during await.
         if (signal.aborted) return
         candidate = this.retain(id)
         moveDraft(id)
@@ -99,6 +101,7 @@ export class EmbeddedSessions {
           if (this.transfers.get(info.component.signal) === candidate) this.transfers.delete(info.component.signal)
           candidate.release()
         }
+        // eslint-disable-next-line typescript/no-unnecessary-condition -- Abort may occur during await.
         if (!signal.aborted) throw error
       }
     }
