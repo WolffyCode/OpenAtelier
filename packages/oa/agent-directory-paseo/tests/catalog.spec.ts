@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentEntry, CatalogFrame, CatalogQuery, HostId } from '@openatelier/agent-contracts/public'
+import { ClaudeAccount } from '../src/account.ts'
 import { ClaudeCatalog, claudeCodeId } from '../src/catalog.ts'
 import { loginFromDiagnostic } from '../src/discovery.ts'
 import { ProviderFailure } from '../src/failure.ts'
@@ -43,7 +44,8 @@ function setup(prepare: (paseo: ReturnType<typeof fakePaseo>) => void = () => {}
   prepare(paseo)
   const doubles = fakeRuntime(paseo.client)
   const report = vi.fn()
-  return { ...paseo, ...doubles, report, catalog: new ClaudeCatalog(doubles.runtime, report) }
+  const account = new ClaudeAccount(doubles.runtime, report)
+  return { ...paseo, ...doubles, report, account, catalog: new ClaudeCatalog(doubles.runtime, account, report) }
 }
 
 /** @returns The stream, its first frame and the doubles behind it. */
@@ -502,7 +504,7 @@ test('a snapshot without models, modes or a default offers none', async () => {
     state.entries = [claudeSnapshot({ models: undefined, modes: undefined, defaultModeId: null })]
   })
   const entry = await until(stream, candidate => candidate.login === 'authenticated')
-  assert.deepEqual([entry.models, entry.modes, entry.defaults], [[], [], {}])
+  assert.deepEqual([entry.models, entry.modes, entry.defaults, entry.capabilities], [[], [], {}, ['send']])
 })
 
 test('a listener that cannot be added releases the lease and leaves nothing behind', async () => {
@@ -515,13 +517,13 @@ test('a listener that cannot be added releases the lease and leaves nothing behi
 })
 
 test('an explicit refresh is protected from its start until the daemon answers, under a key no catalog reuses', async () => {
-  const { catalog, calls, probes, leases, runtime, report } = setup()
+  const { catalog, calls, probes, leases, runtime, report, account } = setup()
   calls.refreshProvidersSnapshot.mockImplementationOnce(async () => {
     assert.deepEqual(phases(probes), [['refresh', 'start']])
     return { acknowledged: true }
   })
   await catalog.refresh(query, new AbortController().signal)
-  await new ClaudeCatalog(runtime, report).refresh({ hostId }, new AbortController().signal)
+  await new ClaudeCatalog(runtime, account, report).refresh({ hostId }, new AbortController().signal)
   assert.deepEqual(calls.refreshProvidersSnapshot.mock.calls, [[{ providers: ['claude'], cwd }], [{ providers: ['claude'] }]])
   assert.deepEqual(phases(probes), [['refresh', 'start'], ['refresh', 'finish'], ['refresh', 'start'], ['refresh', 'finish']])
   assert.equal(probes[0]![0], probes[1]![0])
@@ -589,7 +591,8 @@ test('a refresh for another Host, or begun on an earlier connection, leaves the 
   await until(stream, entry => entry.availability === 'unreachable')
   await until(stream, entry => entry.login === 'authenticated')
   answered.resolve({ acknowledged: true })
-  await earlier
+  // The connection it began on is gone, so it asks no view on the new one to check again.
+  await assert.rejects(earlier, (error: unknown) => error instanceof ProviderFailure && error.code === 'offline')
   push([claudeSnapshot({ status: 'error' })], cwd)
   assert.equal(entryOf(await next(stream)).availability, 'error')
   assert.equal(calls.inspectProviderInstallation.mock.calls.length, 2)
@@ -637,4 +640,67 @@ test('a check overtaken by a refresh or a disabled source is never published', a
   push([claudeSnapshot({ enabled: false })], cwd)
   second.resolve({ diagnostic: diagnosticOf('{"loggedIn": true}') })
   assert.deepEqual(entryOf(await reading).availability, 'disabled')
+})
+
+test('a refresh whose connection is lost before it starts never asks for it', async () => {
+  const { catalog, calls, leases, probes } = setup()
+  const answer = Promise.withResolvers<undefined>()
+  const read = calls.getProvidersSnapshot.getMockImplementation()!
+  calls.getProvidersSnapshot.mockImplementationOnce(async (options) => {
+    await answer.promise
+    return read(options)
+  })
+  const refreshing = catalog.refresh(query, new AbortController().signal)
+  await settle()
+  leases[0]!.lost.abort()
+  answer.resolve(undefined)
+  await assert.rejects(refreshing, (error: unknown) => error instanceof ProviderFailure && error.code === 'offline')
+  assert.equal(calls.refreshProvidersSnapshot.mock.calls.length, 0)
+  assert.deepEqual(probes, [])
+  assert.equal(leases[0]!.released, 1)
+})
+
+test('a lease already lost when it is handed out is released at once and reported unreachable', async () => {
+  const { catalog, acquire, leases, calls } = setup()
+  const handOut = acquire.getMockImplementation()!
+  acquire.mockImplementationOnce(async (signal: AbortSignal) => {
+    const lease = await handOut(signal)
+    leases[0]!.lost.abort()
+    return lease
+  })
+  const stream = catalog.follow(query, new AbortController().signal)
+  assert.equal(entryOf(await next(stream)).availability, 'unreachable')
+  assert.equal(leases[0]!.released, 1)
+  assert.equal(calls.subscribe.mock.calls.length, 0)
+})
+
+test('a reader that leaves while parked on a frame leaves the live views at once', async () => {
+  const { stream, controller, catalog } = await follow()
+  const views = (catalog as unknown as { views: Set<unknown> }).views
+  assert.equal(views.size, 1)
+  controller.abort()
+  assert.equal(views.size, 0)
+  assert.equal((await stream.next()).done, true)
+})
+
+test('a source disabled between the steps of a check starts no further command', async () => {
+  const early = await follow()
+  early.push([claudeSnapshot({ enabled: false })], cwd)
+  assert.equal(entryOf(await next(early.stream)).availability, 'disabled')
+  assert.equal(early.calls.inspectProviderInstallation.mock.calls.length, 0)
+  const late = await follow()
+  assert.equal(entryOf(await next(late.stream)).login, 'checking')
+  late.push([claudeSnapshot({ enabled: false })], cwd)
+  assert.equal(entryOf(await next(late.stream)).availability, 'disabled')
+  assert.equal(late.calls.getProviderDiagnostic.mock.calls.length, 0)
+})
+
+test('an inspection that fails because its connection was lost is not reported', async () => {
+  const { stream, calls, leases, report } = await follow()
+  calls.inspectProviderInstallation.mockImplementationOnce(async () => {
+    leases[0]!.lost.abort()
+    throw new Error('connection closed')
+  })
+  assert.equal(entryOf(await next(stream)).availability, 'unreachable')
+  assert.equal(report.mock.calls.length, 0)
 })

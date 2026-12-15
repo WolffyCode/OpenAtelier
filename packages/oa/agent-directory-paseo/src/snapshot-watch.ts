@@ -53,6 +53,7 @@ export class SnapshotWatch {
   private unsubscribe: () => void = () => {}
   private interest: { release(): Promise<void> } | undefined
   private rechecks = 1
+  private enables = 0
   private readonly lost = () => { this.dispose() }
   private readonly left = () => { this.close() }
   private scope: AbortSignal | undefined
@@ -73,6 +74,11 @@ export class SnapshotWatch {
    */
   get checks(): number {
     return this.rechecks
+  }
+
+  /** Counts the times the directory's source was enabled again after this watch first saw it. */
+  get enablements(): number {
+    return this.enables
   }
 
   /** Subscribes, then reads both scopes, so no change between the read and the first update is lost. The owner
@@ -146,6 +152,7 @@ export class SnapshotWatch {
     const isEnabled = snapshot?.enabled === true
     const wasEnabled = observed.snapshot?.enabled === true
     if (payload.cwd === this.options.cwd && observed.seen && isEnabled && !wasEnabled) {
+      this.enables++
       this.rechecks++
     }
     Object.assign(observed, { snapshot, at, loading: isLoading, seen: true })

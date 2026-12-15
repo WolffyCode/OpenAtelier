@@ -29,7 +29,7 @@ export interface CreateRequest {
   provider: 'claude'
   cwd: string
   workspaceId: string
-  model?: string
+  model: string
   modeId: string
   idempotencyKey: string
   metadata: Record<string, string>

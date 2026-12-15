@@ -151,7 +151,7 @@ export function fakePaseo() {
         return prior.agent
       }
       const agent = agentSnapshot({
-        id: `agent-${String(state.creations.size + 1)}`, cwd: request.cwd, model: request.model ?? null,
+        id: `agent-${String(state.creations.size + 1)}`, cwd: request.cwd, model: request.model,
         currentModeId: request.modeId, metadata: request.metadata,
       })
       state.creations.set(idempotencyKey, { request: fingerprint, agent })
