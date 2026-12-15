@@ -1,5 +1,5 @@
 ---
-description: "Inspect the external Claude Code installation."
+description: "Describe Claude Code from the private Paseo daemon."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Host uses the daemon's installation API to distinguish a missing executable from a failed inspection.
+The Host describes Claude Code for each Host and working directory from the private daemon's snapshots, installation check and account status.
 
 ## Table of Contents
 
@@ -21,11 +21,11 @@ The Host uses the daemon's installation API to distinguish a missing executable 
 
 ## Use this package
 
-Supply the current client to the installation check before requesting authentication or model information.
+Follow the catalog with a Host and an optional working directory. The stream starts with a baseline and continues with upserts. Request an explicit refresh through the same catalog.
 
 ## Understand the implementation
 
-The daemon resolves the executable. The adapter returns the installation state and optional version, excluding diagnostic text and executable paths.
+The daemon resolves the executable. The catalog reads the snapshot, then checks the installation, then reads the account status. It checks the installation only for an enabled source and reads the account only for an installed command. Plan mode is removed from the offered modes and defaults. Each snapshot that starts or ends loading is reported to the runtime's exit protection. A refresh is protected from its request until the daemon answers. A lost connection reports the agent unreachable until another lease brings the daemon back. The entry never includes diagnostic text or executable paths.
 
 ## Model Experience
 
@@ -37,7 +37,7 @@ The checks do not change prompts or cache keys.
 
 ## Known Limitations and Deferred Work
 
-- An installed executable alone does not establish authentication or model availability. The fake daemon tests cover status mapping only. Source inspection of Paseo 0.21.4 (f2d79300, Claude provider agent.ts lines 2185–2197, 2261–2277 and 4423–4452, model-discovery.ts line 67) indicates that a missing command prevents SDK launch. Native SDK package resolution in a released worker remains untested.
+- The account status comes from the JSON `loggedIn` field of `claude auth status`, which Paseo appends to its diagnostic. Any other output reads as unknown. The tests use synthetic output and never run a real account command. The fake daemon tests cover mapping and ordering only. Source inspection of Paseo 0.21.4 (f2d79300, Claude provider agent.ts lines 2185–2197, 2261–2277 and 4423–4452, model-discovery.ts line 67) indicates that a missing command prevents SDK launch. Native SDK package resolution in a released worker remains untested.
 
 ### Dev Note
 

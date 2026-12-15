@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { createHostClient } from '@getpaseo/client/node'
 import type { ActivityRegistry, ActivitySource, Activity, ShutdownReason, StopResult } from '@deepseek-ai/dsh-workspace'
 import type { Health } from '@openatelier/agent-contracts/host'
-import { ProbeWindow } from './activity.ts'
+import { ProbeWindow, protectionMs } from './activity.ts'
 import { Instance, type Connection, type Deployment } from './instance.ts'
 import { serverResources } from './resources.ts'
 import { IdentityConflict, type Installation, type Owner } from './storage.ts'
@@ -84,6 +84,8 @@ export interface Runtime<Client> extends ActivitySource {
   acquire(signal: AbortSignal): Promise<Lease<Client>>
   observe(signal: AbortSignal): AsyncIterable<Health>
   recordProbe(key: string, generation: number, phase: 'start' | 'finish'): void
+  /** Stable identity of this installation's daemon, unchanged across restarts and generations. */
+  readonly installationId: string
 }
 
 interface Session<C> {
@@ -92,6 +94,7 @@ interface Session<C> {
   owner: Owner
   lost: AbortController
   probes: ProbeWindow
+  stalls: Map<string, NodeJS.Timeout>
   unsubscribe: () => void
   leases: number
   recovering: boolean
@@ -126,9 +129,11 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
   private frozen = false
   private timer: NodeJS.Timeout | undefined
   private readonly config: Deployment<C>
+  readonly installationId: string
 
   constructor(config: Deployment<C>) {
     this.config = config
+    this.installationId = config.installationId
     this.instance = new Instance(config)
   }
 
@@ -192,7 +197,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
         const opened = await this.instance.open(AbortSignal.timeout(timeoutMs))
         const session: Session<C> = {
           ...opened, generation: ++this.generation, lost: new AbortController(),
-          probes: new ProbeWindow(opened.attached), leases: 0,
+          probes: new ProbeWindow(opened.attached), stalls: new Map(), leases: 0,
           unsubscribe: opened.client.subscribeConnectionStatus(({ status }) => {
             if (status === 'disconnected' || status === 'disposed') {
               this.disconnected(opened.client)
@@ -230,6 +235,9 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
 
   private detach(session: Session<C>) {
     clearTimeout(this.timer)
+    for (const alarm of session.stalls.values()) {
+      clearTimeout(alarm)
+    }
     this.current = undefined
     session.unsubscribe()
     session.lost.abort()
@@ -244,7 +252,23 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
       return
     }
     session.probes.record(key, phase)
+    this.watchStall(session, key, phase)
     this.schedule(session)
+  }
+
+  // A start whose finish never arrives keeps every exit pending until the connection is replaced.
+  private watchStall(session: Session<C>, key: string, phase: 'start' | 'finish') {
+    clearTimeout(session.stalls.get(key))
+    session.stalls.delete(key)
+    if (phase === 'finish') {
+      return
+    }
+    const alarm = setTimeout(() => {
+      session.stalls.delete(key)
+      this.config.report(new Error(`Discovery probe ${key} has not finished after ${String(protectionMs)} ms`))
+    }, protectionMs)
+    alarm.unref()
+    session.stalls.set(key, alarm)
   }
 
   private schedule(session: Session<C>) {

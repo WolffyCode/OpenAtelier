@@ -1,7 +1,8 @@
 /** A generation owns only the probes that its provider can observe. */
 const discoveryGraceMs = 60_000
 const exitMarginMs = 5_000
-const protectionMs = discoveryGraceMs + exitMarginMs
+/** Upstream discovery grace plus a margin for the probe to exit. */
+export const protectionMs = discoveryGraceMs + exitMarginMs
 
 /** Monotonic exit protection for overlapping discovery operations. */
 export class ProbeWindow {
