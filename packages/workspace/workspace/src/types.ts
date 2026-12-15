@@ -60,6 +60,69 @@ export interface SessionActivity {
 }
 
 /**
+ * Why the Host stops interruptible work: the user quit, an installer replaces
+ * the application, another instance takes over, or the Host is disposed
+ * without a shell request.
+ */
+export type ShutdownReason = 'quit' | 'update' | 'replace' | 'dispose'
+
+/**
+ * What one interruptible-work source reports. `unknown` means the source
+ * cannot confirm it is idle; callers treat it like `active`, never as idle.
+ */
+export type Activity = 'idle' | 'active' | 'unknown'
+
+/**
+ * Outcome of stopping one source. `pending` leaves work the source could not
+ * confirm as stopped: a refresh window still open, the deadline passing, an
+ * unconfirmed stop, or an identity the source does not own.
+ */
+export type StopResult =
+  | { readonly kind: 'stopped' }
+  | { readonly kind: 'pending'; readonly reason: 'refresh' | 'timeout' | 'unconfirmed' | 'identity' }
+
+/**
+ * Work outside Sessions that quitting or updating the Host would interrupt,
+ * such as a supervised child process. A source owns its own work; the
+ * registry only orders and bounds the calls.
+ */
+export interface ActivitySource {
+  /**
+   * Report whether stopping now would interrupt work. Must not change state.
+   * @param signal - abandons the inspection; the caller then counts the source as `unknown`.
+   * @returns the source's current activity.
+   */
+  inspect(signal: AbortSignal): Promise<Activity>
+  /**
+   * Refuse new work until {@link thaw} and let admitted writes finish.
+   * @param signal - abandons waiting for admitted writes; the frozen period ends with it.
+   * @returns resolution once no new work is admitted and admitted writes have settled.
+   */
+  freeze(signal: AbortSignal): Promise<void>
+  /** Admit new work again after {@link freeze}. */
+  thaw(): void
+  /**
+   * Stop the source's work before the Host exits. The registry freezes every source first.
+   * @param reason - why the Host stops.
+   * @param deadlineMs - absolute `performance.now()` value by which the source must settle.
+   * @param signal - abandons the stop; work already requested may continue.
+   * @returns whether the work stopped or what remains pending.
+   */
+  stop(reason: ShutdownReason, deadlineMs: number, signal: AbortSignal): Promise<StopResult>
+}
+
+/** Registration point for {@link ActivitySource} contributions. */
+export interface ActivityRegistry {
+  /**
+   * Add one source until the returned disposer runs. A source registered
+   * while the registry is frozen is frozen immediately.
+   * @param source - the contributed source; registering the same object twice adds two entries.
+   * @returns disposer removing exactly this registration.
+   */
+  register(source: ActivitySource): () => void
+}
+
+/**
  * One workspace: a stable id over an existing directory, a display title, and
  * an ordered candidate account of sessions. Membership validates header cwd
  * against the workspace path, but preserves an existing account when its

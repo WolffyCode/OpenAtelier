@@ -143,6 +143,19 @@
 | 0309-D9 | `packages/client/ui-settings-general/tests/components.client.spec.tsx` | 验证设置的产品版本与内核版本可以不同 |
 | 0309-D9 | `packages/client/ui-sidebar/src/client/SidebarRoot.tsx` | 本地构建徽标使用产品版本并保留提交后缀 |
 | 0309-D9 | `packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx` | 验证徽标的版本选择和提交后缀 |
+| 0311-D1 | `packages/workspace/workspace/src/types.ts` | 声明可打断活动来源、登记口和停止结果 |
+| 0311-D1 | `packages/workspace/workspace/src/interruptible-activity.ts` | 可打断活动登记表：合并检查、冻结、逆序停止和共用截止时间 |
+| 0311-D1 | `packages/workspace/workspace/src/index.ts` | 工作区注册表提供活动登记表并导出类型 |
+| 0311-D1 | `packages/workspace/workspace/tests/interruptible-activity.spec.ts` | 验证无登记时不变、合并规则、冻结恢复、停止顺序和超时 |
+| 0311-D1 | `packages/workspace/workspace/README.md` | 说明可打断活动登记表 |
+| 0311-D1 | `packages/workspace/workspace/README.zh.md` | 说明可打断活动登记表 |
+| 0311-D1 | `packages/workspace/workspace/README.i18n.yaml` | 同步活动登记表说明的翻译记录 |
+| 0311-D1 | `apps/desktop-host/src/update-tasks.ts` | 更新锁冻结和复查可打断活动，解锁恢复，提供关停和确认规则 |
+| 0311-D1 | `apps/desktop-host/src/quit-inspection.ts` | 退出检查计入可打断活动 |
+| 0311-D1 | `apps/desktop-host/src/index.ts` | 关停前按退出或更新停止可打断活动，更新未停净时不回确认 |
+| 0311-D1 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 验证退出检查计入忙和未知的活动 |
+| 0311-D1 | `apps/desktop/tests/host-update-tasks.spec.ts` | 验证更新锁冻结、解锁恢复、冻结失败拒绝和关停确认规则 |
+| 0311-D1 | `apps/desktop/tests/fixtures/host-update-qualification.mjs` | 适配更新准入的新接口 |
 
 ## 定制
 

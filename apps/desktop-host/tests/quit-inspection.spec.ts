@@ -3,7 +3,7 @@ import { type JobId, JobRegistry } from '@deepseek-ai/dsh-jobs'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { JobStatus, JobView } from '@deepseek-ai/dsh-jobs'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { SessionActivity } from '@deepseek-ai/dsh-workspace'
+import { InterruptibleActivityRegistry, type SessionActivity } from '@deepseek-ai/dsh-workspace'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installDesktopQuitInspection } from '../src/quit-inspection.ts'
 
@@ -11,6 +11,7 @@ type AgentState = { id: SessionId; status: 'idle' | 'running'; inbox: { nextTurn
 
 let ctx: Context
 let inspect: ReturnType<typeof installDesktopQuitInspection>
+let activities: InterruptibleActivityRegistry
 const agents: AgentState[] = []
 const jobs = new Map<SessionId | undefined, JobStatus[]>()
 /** Activity each provider family reports per session; the inspector must count only `schedule`. */
@@ -52,6 +53,8 @@ beforeEach(() => {
   // Narrow service doubles exercise the inspector against a real Cordis event lifecycle.
   ctx.provide('agents', { list: () => agents } as never)
   new RosterOnlyJobRegistry(ctx)
+  activities = new InterruptibleActivityRegistry({ warn: () => {} })
+  ctx.provide('workspaceRegistry', { activities } as never)
   ctx.on('workspace/session-activity', async ({ sessionId }, next) => [...activity.get(sessionId) ?? [], ...await next()])
   inspect = installDesktopQuitInspection(ctx)
 })
@@ -87,6 +90,17 @@ describe('Desktop Host quit inspection', () => {
     agents.push(agent('both', 'running'))
     activity.set(brandString<SessionId>('both'), [{ kind: 'job', items: [{ id: 'bash-1' }] }, { kind: 'schedule', items: [{ id: 'reminder-2' }] }])
     expect(await inspect()).toEqual({ activeTasks: true, scheduledTasks: true })
+  })
+
+  it.each(['active', 'unknown'] as const)('counts registered interruptible work reporting %s', async (answer) => {
+    agents.push(agent('quiet'))
+    activities.register({
+      inspect: () => Promise.resolve(answer),
+      freeze: () => Promise.resolve(),
+      thaw: () => {},
+      stop: () => Promise.resolve({ kind: 'stopped' }),
+    })
+    expect(await inspect()).toEqual({ activeTasks: true, scheduledTasks: false })
   })
 
   it('does not classify unavailable task services as idle', async () => {

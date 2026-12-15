@@ -106,6 +106,8 @@ Archive admission is a capability seam over two Host events this package declare
 
 `workspace/session-archived` admits optional follow-up work after the durable archive and stop requests. It dispatches inside the registry's write queue, so a listener registers its work and returns; the work itself, and any unbounded I/O it needs, runs afterwards. Providers own cancellation, failure reporting, and disposal of that work; an admission failure is logged without undoing archival. `workspace/session-unarchiving` lets those providers cancel or settle follow-up work before the archive flag is removed. The registry carries no Git cleanup policy.
 
+`workspaceRegistry.activities` registers interruptible work outside Sessions, such as a supervised child process, through `ActivitySource` contributions; `register` returns the disposer for `ctx.effect`. The Desktop Host counts a source that reports `active` or `unknown`, or does not answer, as running work for quit inspection and update admission; the update lock freezes every source and unlock thaws them. At shutdown the registry freezes every source, then stops them in reverse registration order under one `performance.now()` deadline, and returns the first pending result. A composition without registrations reports idle and stopped at once.
+
 ### Source map
 
 | File | Role |
@@ -114,6 +116,7 @@ Archive admission is a capability seam over two Host events this package declare
 | [`src/entity.ts`](src/entity.ts) | Package-private `Workspace` implementation and its single `mutate` write path |
 | [`src/spec.ts`](src/spec.ts) | Domain declaration: record schema, registry state, `defineDomain` spec |
 | [`src/types.ts`](src/types.ts) | Public `Workspace` interface and `WorkspaceId` brand |
+| [`src/interruptible-activity.ts`](src/interruptible-activity.ts) | `InterruptibleActivityRegistry`: registration, merged inspection, freeze, and ordered stop of `ActivitySource` contributions |
 | [`src/paths.ts`](src/paths.ts) | The `realpath` uniqueness canon |
 
 ### Durable shape

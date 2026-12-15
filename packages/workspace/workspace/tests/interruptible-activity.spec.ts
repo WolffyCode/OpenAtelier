@@ -1,0 +1,177 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { InterruptibleActivityRegistry } from '../src/interruptible-activity.ts'
+import type { Activity, ActivitySource, ShutdownReason, StopResult } from '../src/types.ts'
+
+interface SourceDouble extends ActivitySource {
+  readonly calls: string[]
+}
+
+/** A source whose answers the test chooses; every call is recorded in order on `calls` and the shared `log`. */
+function source(name: string, log: string[], answers: {
+  inspect?: () => Promise<Activity>
+  freeze?: (signal: AbortSignal) => Promise<void>
+  thaw?: () => void
+  stop?: (reason: ShutdownReason, deadlineMs: number) => Promise<StopResult>
+} = {}): SourceDouble {
+  const calls: string[] = []
+  const record = (call: string): void => { calls.push(call); log.push(`${name}:${call}`) }
+  return {
+    calls,
+    inspect: () => { record('inspect'); return answers.inspect?.() ?? Promise.resolve('idle') },
+    freeze: (signal) => { record('freeze'); return answers.freeze?.(signal) ?? Promise.resolve() },
+    thaw: () => { record('thaw'); answers.thaw?.() },
+    stop: (reason, deadlineMs) => { record(`stop:${reason}`); return answers.stop?.(reason, deadlineMs) ?? Promise.resolve({ kind: 'stopped' }) },
+  }
+}
+
+const never = <T>(): Promise<T> => new Promise<T>(() => {})
+const live = (): AbortSignal => new AbortController().signal
+
+afterEach(() => { vi.useRealTimers() })
+
+describe('InterruptibleActivityRegistry', () => {
+  it('reports idle and stopped without registrations', async () => {
+    const registry = new InterruptibleActivityRegistry({ warn: () => {} })
+    expect(await registry.inspect(live())).toBe('idle')
+    await registry.freeze(live())
+    registry.thaw()
+    expect(await registry.stop('quit', performance.now() + 1_000, live())).toEqual({ kind: 'stopped' })
+  })
+
+  it.each([
+    [['idle', 'idle'], 'idle'],
+    [['idle', 'active'], 'active'],
+    [['idle', 'unknown'], 'unknown'],
+    [['unknown', 'active'], 'active'],
+  ] as const)('merges %j as %s', async (answers, expected) => {
+    const registry = new InterruptibleActivityRegistry({ warn: () => {} })
+    for (const answer of answers) registry.register(source(answer, [], { inspect: () => Promise.resolve(answer) }))
+    expect(await registry.inspect(live())).toBe(expected)
+  })
+
+  it('counts a failing inspection as unknown and logs it', async () => {
+    const warn = vi.fn()
+    const registry = new InterruptibleActivityRegistry({ warn })
+    registry.register(source('broken', [], { inspect: () => Promise.reject(new Error('socket closed')) }))
+    expect(await registry.inspect(live())).toBe('unknown')
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('socket closed'))
+  })
+
+  it('counts an inspection that does not answer before the signal aborts as unknown', async () => {
+    const registry = new InterruptibleActivityRegistry({ warn: () => {} })
+    registry.register(source('silent', [], { inspect: never }))
+    const abort = new AbortController()
+    const inspected = registry.inspect(abort.signal)
+    abort.abort()
+    expect(await inspected).toBe('unknown')
+  })
+
+  it('removes exactly the disposed registration', async () => {
+    const registry = new InterruptibleActivityRegistry({ warn: () => {} })
+    const shared = source('shared', [], { inspect: () => Promise.resolve('active') })
+    const first = registry.register(shared)
+    registry.register(shared)
+    first()
+    first()
+    expect(await registry.inspect(live())).toBe('active')
+    expect(shared.calls).toEqual(['inspect'])
+  })
+
+  it('freezes every source, reports a failed freeze, and thaws them all', async () => {
+    const warn = vi.fn()
+    const registry = new InterruptibleActivityRegistry({ warn })
+    const log: string[] = []
+    const healthy = source('healthy', log)
+    registry.register(healthy)
+    registry.register(source('stuck', log, { freeze: () => Promise.reject(new Error('writes still running')) }))
+    await expect(registry.freeze(live())).rejects.toThrow('1 source(s) did not freeze')
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('writes still running'))
+    expect(await registry.inspect(live())).toBe('unknown')
+    registry.thaw()
+    expect(log).toEqual(['healthy:freeze', 'stuck:freeze', 'healthy:inspect', 'healthy:thaw', 'stuck:thaw'])
+    expect(await registry.inspect(live())).toBe('idle')
+  })
+
+  it('freezes a source registered during a frozen period and ends that period on thaw', async () => {
+    const registry = new InterruptibleActivityRegistry({ warn: () => {} })
+    await registry.freeze(live())
+    let periodSignal: AbortSignal | undefined
+    const late = source('late', [], { freeze: (signal) => { periodSignal = signal; return Promise.resolve() } })
+    registry.register(late)
+    expect(late.calls).toEqual(['freeze'])
+    expect(periodSignal?.aborted).toBe(false)
+    registry.thaw()
+    expect(periodSignal?.aborted).toBe(true)
+    expect(late.calls).toEqual(['freeze', 'thaw'])
+    registry.thaw()
+    expect(late.calls).toEqual(['freeze', 'thaw'])
+  })
+
+  it('logs a failing thaw and still thaws the other sources', async () => {
+    const warn = vi.fn()
+    const registry = new InterruptibleActivityRegistry({ warn })
+    const log: string[] = []
+    registry.register(source('first', log, { thaw: () => { throw new Error('already closed') } }))
+    registry.register(source('second', log))
+    const frozen = registry.freeze(live())
+    registry.thaw()
+    await expect(frozen).rejects.toThrow('2 source(s) did not freeze')
+    expect(log).toEqual(['first:freeze', 'second:freeze', 'first:thaw', 'second:thaw'])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('already closed'))
+  })
+
+  it('freezes, then stops consumers before their dependencies with one shared deadline', async () => {
+    const registry = new InterruptibleActivityRegistry({ warn: () => {} })
+    const log: string[] = []
+    const deadlines: number[] = []
+    const stop = (_reason: ShutdownReason, deadlineMs: number): Promise<StopResult> => { deadlines.push(deadlineMs); return Promise.resolve({ kind: 'stopped' }) }
+    registry.register(source('runtime', log, { stop }))
+    registry.register(source('provider', log, { stop }))
+    const deadline = performance.now() + 5_000
+    expect(await registry.stop('update', deadline, live())).toEqual({ kind: 'stopped' })
+    expect(log).toEqual(['runtime:freeze', 'provider:freeze', 'provider:stop:update', 'runtime:stop:update'])
+    expect(deadlines).toEqual([deadline, deadline])
+  })
+
+  it('returns the first pending result in stop order and still stops the remaining sources', async () => {
+    const registry = new InterruptibleActivityRegistry({ warn: () => {} })
+    const log: string[] = []
+    registry.register(source('runtime', log, { stop: () => Promise.resolve({ kind: 'pending', reason: 'refresh' }) }))
+    registry.register(source('provider', log, { stop: () => Promise.resolve({ kind: 'pending', reason: 'identity' }) }))
+    expect(await registry.stop('quit', performance.now() + 1_000, live())).toEqual({ kind: 'pending', reason: 'identity' })
+    expect(log.filter(call => call.includes(':stop:'))).toEqual(['provider:stop:quit', 'runtime:stop:quit'])
+  })
+
+  it('reports a failing stop as unconfirmed', async () => {
+    const warn = vi.fn()
+    const registry = new InterruptibleActivityRegistry({ warn })
+    registry.register(source('broken', [], { stop: () => Promise.reject(new Error('daemon refused')) }))
+    expect(await registry.stop('quit', performance.now() + 1_000, live())).toEqual({ kind: 'pending', reason: 'unconfirmed' })
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('daemon refused'))
+  })
+
+  it('abandons a stop at the deadline, moves on, and logs its late failure', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const warn = vi.fn()
+    const registry = new InterruptibleActivityRegistry({ warn })
+    const log: string[] = []
+    registry.register(source('runtime', log))
+    const late = Promise.withResolvers<StopResult>()
+    registry.register(source('provider', log, { stop: () => late.promise }))
+    const stopped = registry.stop('quit', performance.now() + 6_000, live())
+    await vi.advanceTimersByTimeAsync(5_999)
+    expect(log).not.toContain('runtime:stop:quit')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await stopped).toEqual({ kind: 'pending', reason: 'timeout' })
+    expect(log).toContain('runtime:stop:quit')
+    late.reject(new Error('worker kept running'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('stop failed after it was abandoned: Error: worker kept running'))
+  })
+
+  it('gives a source past the deadline no wait at all', async () => {
+    const registry = new InterruptibleActivityRegistry({ warn: () => {} })
+    registry.register(source('slow', [], { stop: never }))
+    expect(await registry.stop('dispose', performance.now() - 1, live())).toEqual({ kind: 'pending', reason: 'timeout' })
+  })
+})
