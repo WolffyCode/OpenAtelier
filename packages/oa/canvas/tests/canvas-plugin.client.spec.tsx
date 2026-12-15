@@ -75,6 +75,29 @@ describe('ctx.canvas', () => {
     release()
   })
 
+  it('owns ⌘W and ⌘R for the right Sidebar while installed', async () => {
+    const { canvas, sidebar, dispose } = await mountCanvasUi()
+    act(() => { canvas.registerType(testNoteType()) })
+    await settled(() => canvas.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: true }))
+    const context = { target: null, region: 'page', modal: null } as const
+    const focused = canvas.focused.getSnapshot()
+    if (focused === undefined) throw new Error('no focus')
+    await settled(async () => {
+      const closing = canvas.close(focused.cardId)
+      expect(sidebar.handler?.resolve('close', context)).toEqual({ status: 'blocked', reason: 'This tab is closing' })
+      await closing
+      await canvas.reveal(focused.componentId, { userInitiated: true, focus: false })
+    })
+    const resolution = sidebar.handler?.resolve('close', context)
+    if (resolution?.status !== 'handled') throw new Error('not handled')
+    await settled(async () => { resolution.run() })
+    expect(canvas.cards.getSnapshot()[0]?.status).toBe('closed')
+    expect(sidebar.handler?.resolve('refresh', context)).toEqual({ status: 'blocked', reason: 'Canvas tabs cannot be refreshed in this version yet' })
+    expect(sidebar.handler?.resolve('close', context)).toEqual({ status: 'blocked', reason: 'Select a tab first' })
+    await dispose()
+    expect(sidebar.handler).toBeUndefined()
+  })
+
   it('holds the Session focus while installed, and lets it go on dispose', async () => {
     const { runtime, dispose, stage } = await mountCanvasUi()
     const commandInstance = { getSnapshot: () => undefined, subscribe: () => () => {} }

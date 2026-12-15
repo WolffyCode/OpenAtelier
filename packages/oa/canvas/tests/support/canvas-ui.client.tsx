@@ -9,6 +9,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { ContextMenuTarget, MenuAction, MenuContribution, MenuPoint } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
+import type { PageCommandHandler } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { ISLAND_ITEM_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
 import type { CanvasService } from '../../src/contract.ts'
 import type { CanvasStoreRemote } from '../../src/client/connection.ts'
@@ -136,6 +137,19 @@ export class RecordingMenus {
   }
 }
 
+/** The right Sidebar's page-command owner seat, as `ctx.sidebarRight` keeps it: one owner at a time. */
+export class RecordingSidebar {
+  handler: PageCommandHandler | undefined
+
+  registerPageCommandHandler(handler: PageCommandHandler): () => void {
+    if (this.handler !== undefined) throw new Error('sidebarRight: page command handler already registered')
+    this.handler = handler
+    return () => {
+      if (this.handler === handler) this.handler = undefined
+    }
+  }
+}
+
 /** A storage stand-in for the camera. */
 export function memoryStorage(): Storage {
   const items = new Map<string, string>()
@@ -161,6 +175,8 @@ class ImmediateResizeObserver implements ResizeObserver {
 export interface CanvasUiOptions {
   readonly store?: MemoryCanvasStore
   readonly storage?: Storage
+  /** Declare the shell's stage and island slots here; false when the real shell plugin declares them. */
+  readonly standInShell?: boolean
 }
 
 /**
@@ -182,10 +198,14 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
   const useContextMenu = contextMenuHook((target: ContextMenuTarget, point: MenuPoint) => { menus.open(target, point) })
   runtime.slots.provideRoot({ props: { useContextMenu } })
   ctx.provide('hosts', { local: UI_HOST, list: { getSnapshot: () => [], subscribe: () => () => {} } })
+  const sidebar = new RecordingSidebar()
+  ctx.provide('sidebarRight', sidebar as never)
   const store = options.store ?? new MemoryCanvasStore()
   const storage = options.storage ?? memoryStorage()
-  await runtime.declare({ [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [ISLAND_ITEM_SLOT]: { kind: 'list', scope: 'root' } })
-  return { runtime, menus, store, storage }
+  if (options.standInShell !== false) {
+    await runtime.declare({ [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [ISLAND_ITEM_SLOT]: { kind: 'list', scope: 'root' } })
+  }
+  return { runtime, menus, store, storage, sidebar }
 }
 
 /**

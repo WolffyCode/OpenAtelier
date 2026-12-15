@@ -1,7 +1,8 @@
 /**
  * The canvas plugin's browser half once its Remote is mounted: connect to `canvasStore`, provide `ctx.canvas`, draw
  * the canvas in the shell's stage and the canvas name in the island, register the menus, and hold the focus for the
- * Session surfaces (G1: the command target follows the focused component).
+ * Session surfaces (G1: the command target follows the focused component). ⌘W and ⌘R ask the canvas first (G6): they
+ * close the focused tab and never fall through to closing the window.
  * @module
  */
 import type { Context } from '@deepseek-ai/cordis'
@@ -9,6 +10,7 @@ import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { ISLAND_ITEM_SLOT, ISLAND_ORDER, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_CREATE_SLOT, COMPONENT_ICON_SLOT, type CanvasService,
@@ -20,6 +22,7 @@ import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
 import { dictionaries, type CanvasLocaleKey } from './locales.ts'
 import { registerCanvasMenus } from './menus.ts'
 import { derived, ValueSource } from './observable.ts'
+import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
 import { componentCreateFactory, componentInfoFactory } from './occurrences.ts'
 import { TypeRegistry } from './registry.ts'
 import { StageController } from './stage.ts'
@@ -65,7 +68,8 @@ function serviceOf(model: CanvasModel): CanvasService {
 
 /**
  * Install the canvas.
- * @param ctx - the plugin context, with `slots`, `contextMenus`, `hosts`, `uiSession`, `locale` and `remote`.
+ * @param ctx - the plugin context, with `slots`, `contextMenus`, `hosts`, `uiSession`, `sidebarRight`, `locale` and
+ *   `remote`.
  * @param store - the mounted `canvasStore` Remote.
  * @param environment - the window and its storage.
  * @returns the disposer.
@@ -100,8 +104,14 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     const canvas = records.getSnapshot().canvases.get(canvasId)
     return canvas === undefined ? undefined : { name: canvas.name, color: canvas.color }
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
+  const reasons: PageCommandReasons = {
+    noFocus: () => t('command.noFocus'),
+    closing: () => t('command.closing'),
+    noRefresh: () => t('command.noRefresh'),
+  }
   const releases = [
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
+    ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, model, reasons) }),
     registerCanvasMenus(ctx.contextMenus, stage, t),
     ctx.uiSession.surfaces.registerFocusOwner({
       commandInstance: derived([model.focused], () => model.focused.getSnapshot()?.componentId),

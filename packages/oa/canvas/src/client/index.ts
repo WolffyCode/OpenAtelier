@@ -11,7 +11,7 @@ import type {} from '../contract.ts'
 import { installCanvas } from './plugin.ts'
 
 /** Browser services the canvas uses. */
-export const inject = ['remote', 'slots', 'contextMenus', 'hosts', 'uiSession', 'locale']
+export const inject = ['remote', 'slots', 'contextMenus', 'hosts', 'uiSession', 'sidebarRight', 'locale']
 
 /**
  * Mount the Remote and the canvas.
