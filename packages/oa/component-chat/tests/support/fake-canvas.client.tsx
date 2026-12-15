@@ -82,6 +82,8 @@ export class FakeCanvas implements CanvasService {
   }
 
   async addComponent(cardId: CardId, first: NewComponent, options: { userInitiated: boolean }): Promise<OpenResult> {
+    // Other kinds merged into the same program (0310 §2.6 `both`) never reach this chat-only fake.
+    if (first.kind !== CHAT_KIND) throw new Error('fake canvas: only the chat kind')
     const controller = new AbortController()
     const { signal } = controller
     this.pending.set(cardId, controller)
