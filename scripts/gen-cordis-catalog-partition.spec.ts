@@ -183,7 +183,7 @@ describe('walkPartitionProblems', () => {
     ])
     const readme = 'packages/oa/canvas/README.md'
     const readmeText = readFileSync(join(import.meta.dirname, '..', readme), 'utf8')
-    for (const type of ['CanvasChange', 'CanvasFollowFrame', 'CanvasId']) {
+    for (const type of ['CanvasChange', 'CanvasFollowFrame', 'CanvasId', 'CanvasRevision']) {
       expect(TYPE_LINK_EXEMPTIONS[type]).toContain(readme)
       expect(readmeText).toContain(`\`${type}\``)
     }

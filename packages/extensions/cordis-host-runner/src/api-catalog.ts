@@ -580,9 +580,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the frames.',
       },
       {
-        signature: '@Remote async write(changes: readonly CanvasChange[]): Promise<void>',
-        description: 'Apply changes durably, in order; each record is checked against its table\'s schema first.',
+        signature: '@Remote async write(changes: readonly CanvasChange[]): Promise<CanvasRevision>',
+        description: 'Apply changes durably, in order. A card patch is applied to the stored card; each record is checked against its table\'s schema first, and a refused patch (a closed or missing card) refuses the whole write before anything lands.',
         parameters: [{ name: 'changes', description: 'the ordered changes of one step.' }],
+        returns: 'the revision of the write\'s last commit.',
       },
       {
         signature: '@Remote async ensureCanvas(name: string, color: string): Promise<CanvasId>',
@@ -7964,11 +7965,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CanvasChange',
-    declaration: 'export type CanvasChange = {\n    readonly type: \'canvas\';\n    readonly value: CanvasRecord;\n} | {\n    readonly type: \'card\';\n    readonly value: CardRecord;\n} | {\n    readonly type: \'component\';\n    readonly value: ComponentRecord;\n} | {\n    readonly type: \'delete\';\n    readonly table: CanvasTable;\n    readonly id: string;\n};',
+    declaration: 'export type CanvasChange = {\n    readonly type: \'canvas\';\n    readonly value: CanvasRecord;\n} | {\n    readonly type: \'card\';\n    readonly value: CardRecord;\n} | {\n    readonly type: \'card-patch\';\n    readonly id: CardId;\n    readonly fields: CardPatchFields;\n} | {\n    readonly type: \'component\';\n    readonly value: ComponentRecord;\n} | {\n    readonly type: \'delete\';\n    readonly table: CanvasTable;\n    readonly id: string;\n};',
   },
   {
     name: 'CanvasFollowFrame',
-    declaration: 'export type CanvasFollowFrame = {\n    readonly type: \'baseline\';\n    readonly value: CanvasSnapshot;\n} | CanvasChange;',
+    declaration: 'export type CanvasFollowFrame = {\n    readonly type: \'baseline\';\n    readonly value: CanvasSnapshot;\n    readonly revision: CanvasRevision;\n} | {\n    readonly type: \'commit\';\n    readonly change: StoredChange;\n    readonly revision: CanvasRevision;\n};',
   },
   {
     name: 'CanvasId',
@@ -7977,6 +7978,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CanvasRecord',
     declaration: 'export interface CanvasRecord {\n    readonly id: CanvasId;\n    readonly name: string;\n    readonly color: string;\n    readonly order: number;\n    readonly status: \'open\' | \'deleting\';\n    readonly deletingSince?: number;\n}',
+  },
+  {
+    name: 'CanvasRevision',
+    declaration: 'export interface CanvasRevision {\n    readonly epoch: string;\n    readonly seq: number;\n}',
   },
   {
     name: 'CanvasSnapshot',
@@ -7989,6 +7994,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CardId',
     declaration: 'export type CardId = Branded<\'openatelier.cardId\'>;',
+  },
+  {
+    name: 'CardPatchFields',
+    declaration: 'export interface CardPatchFields {\n    readonly x?: number;\n    readonly y?: number;\n    readonly w?: number;\n    readonly h?: number;\n    readonly z?: number;\n    readonly selected?: ComponentId | null;\n    readonly status?: CardRecord[\'status\'];\n    readonly closedAt?: number | null;\n}',
   },
   {
     name: 'CardRecord',
@@ -13065,6 +13074,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'StorageForms',
     declaration: 'export interface StorageForms {\n}',
+  },
+  {
+    name: 'StoredChange',
+    declaration: 'export type StoredChange = Exclude<CanvasChange, {\n    readonly type: \'card-patch\';\n}>;',
   },
   {
     name: 'StoredEvent',

@@ -447,16 +447,16 @@
 | 0310-D7 | `docs/capability-seams.md` | 生成本机身份服务关系图 |
 | 0310-D7 | `docs/capability-seams.zh.md` | 在中文关系图中说明本机身份服务的提供方和消费方 |
 | 0310-D7 | `docs/capability-seams.i18n.yaml` | 同步本机身份服务关系图的双语记录 |
-| 0310-D7 | `scripts/gen-cordis-catalog.ts` | 画布存储服务归存储页，它的三个记录类型由画布说明承担文档 |
-| 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉画布存储服务的页面映射或记录类型归属会报错 |
+| 0310-D7 | `scripts/gen-cordis-catalog.ts` | 画布存储服务归存储页，它的记录类型和提交版本由画布说明承担文档 |
+| 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉画布存储服务的页面映射、记录类型或提交版本的归属会报错 |
 | 0310-D7 | `scripts/gen-doc-graphs.ts` | 登记画布存储服务的提供方和消费方 |
 | 0310-D7 | `docs/capability-seams.md` | 生成画布存储服务关系图 |
 | 0310-D7 | `docs/capability-seams.zh.md` | 在中文关系图中说明画布存储服务的提供方和消费方 |
 | 0310-D7 | `docs/capability-seams.i18n.yaml` | 同步画布存储服务关系图的双语记录 |
 | 0310-D7 | `docs/subsystems/web-server.md` | 生成本机身份服务的说明 |
 | 0310-D7 | `docs/subsystems/web-server.zh.md` | 生成本机身份服务的中文页目录 |
-| 0310-D7 | `docs/subsystems/storage.md` | 生成画布存储服务的说明 |
-| 0310-D7 | `docs/subsystems/storage.zh.md` | 生成画布存储服务的中文页目录 |
+| 0310-D7 | `docs/subsystems/storage.md` | 生成画布存储服务的说明，写入回执带提交版本 |
+| 0310-D7 | `docs/subsystems/storage.zh.md` | 生成画布存储服务的中文页目录，写入回执带提交版本 |
 | 0310-D6 | `.jscpd.json` | 忽略已拷入外框的主题投放原文件 |
 
 ## 删除
@@ -527,7 +527,7 @@
 | 0310-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成本机身份服务的模型目录 |
 | 0310-D3 | `pnpm-lock.yaml` | 计划点击的无头浏览器测试依赖 |
 | 0310-P8 | `pnpm-lock.yaml` | 地址桥接入右栏、上下文菜单和语言服务 |
-| 0310-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成画布存储服务的模型目录 |
+| 0310-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成画布存储服务的模型目录，写入回执带提交版本 |
 | 0310-P3 | `pnpm-lock.yaml` | 画布的存储领域、远程服务、右栏页面命令和测试依赖 |
 | 0310-P3 | `docs/config-catalog.md` | 画布注入存储领域 |
 | 0310-P3 | `docs/config-catalog.zh.md` | 画布注入存储领域 |
