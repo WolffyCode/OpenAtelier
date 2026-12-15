@@ -8,6 +8,7 @@ import { newComponentRecord } from '../src/records.ts'
 import type { CardId, CardRecord, ComponentId } from '../src/types.ts'
 import { CANVAS_ID, canvasHarness, LOCAL_HOST, settle } from './support/canvas-harness.client.ts'
 import { DECLINED_SESSION, TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
+import { resolvePageCommand } from '../src/client/page-commands.ts'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 
 const NOTE_IMPLEMENTATION = testNoteType().implementation
@@ -189,11 +190,12 @@ describe('new cards and components', () => {
     await settle()
     const [card] = model.drawn.getSnapshot()
     if (card === undefined) throw new Error('no card')
-    expect(await model.close(card.record.id)).toBe(false)
-    const [tab] = card.tabs
-    if (tab?.kind !== 'placeholder') throw new Error('no placeholder')
-    expect(await model.close(tab.placeholder.id)).toBe(true)
+    // The header's × closes the card the user sees, even while its first tab is still waiting.
+    expect(await model.close(card.record.id)).toBe(true)
     expect(signal?.aborted).toBe(true)
+    expect(model.drawn.getSnapshot()).toEqual([])
+    expect(model.focused.getSnapshot()).toBeUndefined()
+    expect(await model.close(card.record.id)).toBe(false)
     let isAnswered = false
     void pending.then(() => { isAnswered = true })
     await settle()
@@ -201,6 +203,39 @@ describe('new cards and components', () => {
     init.resolve({ note: 'late' })
     expect(await pending).toEqual({ status: 'cancelled' })
     expect(harness.records.getSnapshot().components.size).toBe(0)
+    expect(harness.records.getSnapshot().cards.size).toBe(0)
+  })
+
+  it('withdraws a waiting tab closed by its placeholder id, and answers once its init finished', async () => {
+    const harness = noteHarness()
+    const { model } = harness
+    const init = Promise.withResolvers<{ note: string }>()
+    let signal: AbortSignal | undefined
+    const pending = model.createCard({
+      first: { kind: TEST_NOTE_KIND, mode: 'init', init: (given) => { signal = given; return init.promise } }, userInitiated: true,
+    })
+    await settle()
+    const [tab] = model.drawn.getSnapshot()[0]?.tabs ?? []
+    if (tab?.kind !== 'placeholder') throw new Error('no placeholder')
+    expect(await model.close(tab.placeholder.id)).toBe(true)
+    expect(signal?.aborted).toBe(true)
+    init.resolve({ note: 'late' })
+    expect(await pending).toEqual({ status: 'cancelled' })
+    expect(harness.records.getSnapshot().cards.size).toBe(0)
+  })
+
+  it('keeps a closed waiting card gone when its init fails late', async () => {
+    const harness = noteHarness()
+    const { model } = harness
+    const init = Promise.withResolvers<{ note: string }>()
+    const pending = model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'init', init: () => init.promise }, userInitiated: true })
+    await settle()
+    const [card] = model.drawn.getSnapshot()
+    if (card === undefined) throw new Error('no card')
+    expect(await model.close(card.record.id)).toBe(true)
+    init.reject(new Error('late failure'))
+    expect(await pending).toEqual({ status: 'cancelled' })
+    expect(model.drawn.getSnapshot()).toEqual([])
     expect(harness.records.getSnapshot().cards.size).toBe(0)
   })
 
@@ -652,5 +687,129 @@ describe('drawn cards and failures', () => {
     expect(error).toHaveBeenCalledWith('canvas: a card write failed', expect.any(Error))
     expect(harness.model.focused.getSnapshot()?.componentId).toBe(first.componentId)
     error.mockRestore()
+  })
+})
+
+/** Session holds as the chat component keeps them: an init takes one, the caller lets it go on a cancel or failure. */
+function sessionHolds() {
+  const counts: number[] = []
+  let held = 0
+  return {
+    take: () => { counts.push(++held) },
+    release: () => { counts.push(--held) },
+    get held() { return held },
+    counts,
+  }
+}
+
+describe('another window and failed writes', () => {
+  it('keeps a card another window closed closed when a late add arrives, with its component kept', async () => {
+    const harness = noteHarness()
+    const { model, records } = harness
+    const first = await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: true })
+    if (first.status !== 'opened') throw new Error('not opened')
+    const init = Promise.withResolvers<{ note: string }>()
+    let signal: AbortSignal | undefined
+    const adding = model.addComponent(first.cardId, {
+      kind: TEST_NOTE_KIND, mode: 'init', init: (given) => { signal = given; return init.promise },
+    }, { userInitiated: true })
+    await settle()
+    const card = records.getSnapshot().cards.get(first.cardId)
+    if (card === undefined) throw new Error('no card')
+    records.confirm({ type: 'card', value: { ...card, status: 'closed', closedAt: 5 } })
+    expect(signal?.aborted).toBe(true)
+    expect(model.focused.getSnapshot()).toBeUndefined()
+    init.resolve({ note: 'late' })
+    expect(await adding).toEqual({ status: 'cancelled' })
+    expect(records.getSnapshot().cards.get(first.cardId)?.status).toBe('closed')
+    expect([...records.getSnapshot().components.keys()]).toEqual([first.componentId])
+  })
+
+  it('lets the focus go when another window closes the focused card or tab, so ⌘W has nothing to act on', async () => {
+    const { model, records } = noteHarness()
+    const first = await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: true })
+    const second = await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, userInitiated: true })
+    if (first.status !== 'opened' || second.status !== 'opened') throw new Error('not opened')
+    records.confirm({ type: 'delete', table: 'components', id: second.componentId })
+    expect(model.focused.getSnapshot()).toBeUndefined()
+    model.focus({ cardId: first.cardId, componentId: first.componentId }, false)
+    await settle()
+    const card = records.getSnapshot().cards.get(first.cardId)
+    if (card === undefined) throw new Error('no card')
+    records.confirm({ type: 'card', value: { ...card, status: 'closed', closedAt: 5 } })
+    expect(model.focused.getSnapshot()).toBeUndefined()
+    expect(resolvePageCommand('close', model, { noFocus: () => 'no focus', closing: () => 'closing', noRefresh: () => 'no refresh' }))
+      .toEqual({ status: 'blocked', reason: 'no focus' })
+  })
+
+  it('keeps the components of a card another window closed when one of them is closed here', async () => {
+    const { model, records } = noteHarness()
+    const first = await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: true })
+    if (first.status !== 'opened') throw new Error('not opened')
+    const card = records.getSnapshot().cards.get(first.cardId)
+    if (card === undefined) throw new Error('no card')
+    records.confirm({ type: 'card', value: { ...card, status: 'closed', closedAt: 5 } })
+    expect(await model.close(first.componentId)).toBe(false)
+    expect(records.getSnapshot().components.has(first.componentId)).toBe(true)
+  })
+
+  it('cleans up after an init that throws before returning', async () => {
+    const { model, records } = noteHarness()
+    let signal: AbortSignal | undefined
+    const failure = new Error('no session')
+    const creating = model.createCard({
+      first: { kind: TEST_NOTE_KIND, mode: 'init', init: (given) => { signal = given; throw failure } }, userInitiated: true,
+    })
+    await expect(creating).rejects.toBe(failure)
+    expect(signal?.aborted).toBe(true)
+    expect(model.drawn.getSnapshot()).toEqual([])
+    expect(records.getSnapshot().cards.size).toBe(0)
+    expect(model.focused.getSnapshot()).toBeUndefined()
+  })
+
+  it('cleans up after an init that rejects, once its holds are released', async () => {
+    const { model, records } = noteHarness()
+    const holds = sessionHolds()
+    let signal: AbortSignal | undefined
+    const failure = new Error('no session')
+    const creating = model.createCard({
+      first: { kind: TEST_NOTE_KIND, mode: 'init', init: async (given) => { signal = given; holds.take(); await Promise.resolve(); throw failure } },
+      userInitiated: true,
+    }).catch((error: unknown) => { holds.release(); throw error })
+    await expect(creating).rejects.toBe(failure)
+    expect(signal?.aborted).toBe(true)
+    expect(model.drawn.getSnapshot()).toEqual([])
+    expect(records.getSnapshot().cards.size).toBe(0)
+    expect(model.focused.getSnapshot()).toBeUndefined()
+    expect(holds.counts).toEqual([1, 0])
+  })
+
+  it('never starts the init when its placeholder cannot be written', async () => {
+    const harness = noteHarness()
+    const { model, records } = harness
+    const refused = new Error('refused')
+    harness.failures.push(refused)
+    const init = vi.fn(async () => ({ note: 'made' }))
+    const creating = model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'init', init }, userInitiated: true })
+    await expect(creating).rejects.toBe(refused)
+    expect(init).not.toHaveBeenCalled()
+    expect(model.drawn.getSnapshot()).toEqual([])
+    expect(model.focused.getSnapshot()).toBeUndefined()
+    expect(records.getSnapshot().cards.size).toBe(0)
+  })
+
+  it('cancels a create view that is waiting when its card is closed', async () => {
+    const { model, records } = noteHarness({ createViews: [NOTE_IMPLEMENTATION] })
+    const creating = model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'create' }, userInitiated: true })
+    await settle()
+    const [drawn] = model.drawn.getSnapshot()
+    const [tab] = drawn?.tabs ?? []
+    if (drawn === undefined || tab?.kind !== 'placeholder') throw new Error('no placeholder')
+    expect(await model.close(drawn.record.id)).toBe(true)
+    expect(tab.placeholder.controller.signal.aborted).toBe(true)
+    expect(await creating).toEqual({ status: 'cancelled' })
+    expect(model.drawn.getSnapshot()).toEqual([])
+    expect(records.getSnapshot().cards.size).toBe(0)
+    expect(model.focused.getSnapshot()).toBeUndefined()
   })
 })

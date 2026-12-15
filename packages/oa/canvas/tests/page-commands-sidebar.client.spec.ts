@@ -28,7 +28,7 @@ const reasons = {
 }
 
 /** A desktop macOS shortcut registry with the right Sidebar's commands and the canvas as page command owner. */
-async function desktopWithCanvas(hostPageCommands: boolean | undefined = true) {
+async function desktopWithCanvas(hostPageCommands: boolean | undefined) {
   const harness = canvasHarness()
   harness.model.registerType(testNoteType())
   const tabs = new SidebarRightTabRegistry(new Context())
@@ -54,7 +54,7 @@ async function desktopWithCanvas(hostPageCommands: boolean | undefined = true) {
 
 describe('⌘W and ⌘R on the canvas', () => {
   it('closes the focused tab, then the card with its last tab, and never the window', async () => {
-    const { harness, closeWindow, own, press, cardId, first } = await desktopWithCanvas()
+    const { harness, closeWindow, own, press, cardId, first } = await desktopWithCanvas(true)
     releases.push(own())
     expect(press(CLOSE).status).toBe('handled')
     await settle()
@@ -69,7 +69,7 @@ describe('⌘W and ⌘R on the canvas', () => {
   })
 
   it('closes one tab while the key is held down', async () => {
-    const { harness, own, press } = await desktopWithCanvas()
+    const { harness, own, press } = await desktopWithCanvas(true)
     releases.push(own())
     press(CLOSE)
     press({ ...CLOSE, repeat: true })
@@ -79,7 +79,7 @@ describe('⌘W and ⌘R on the canvas', () => {
   })
 
   it('keeps the window while the canvas is between owners, and while the configuration has not arrived', async () => {
-    const { harness, closeWindow, own, press } = await desktopWithCanvas()
+    const { harness, closeWindow, own, press } = await desktopWithCanvas(true)
     const release = own()
     release()
     expect(press(CLOSE)).toMatchObject({ status: 'blocked' })
@@ -94,7 +94,7 @@ describe('⌘W and ⌘R on the canvas', () => {
   })
 
   it('runs a native menu Close once', async () => {
-    const { harness, registry, closeWindow, own, first } = await desktopWithCanvas()
+    const { harness, registry, closeWindow, own, first } = await desktopWithCanvas(true)
     releases.push(own())
     registry.invoke('page.close' as never, PAGE)
     await settle()

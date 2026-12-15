@@ -147,6 +147,8 @@ export class CanvasModel implements CanvasService {
     this.drawn = derived(sources, () => this.computeDrawn(), sameItemsBy(sameDrawnCard))
     this.cards = derived([records], () => this.computeCards(), sameItemsBy(sameCardSummary))
     this.components = derived(sources, () => this.computeComponents(), sameItemsBy(sameComponentSummary))
+    // The records and the model are made together for one connection and dropped together, so this needs no release.
+    records.subscribe(() => { this.reconcile() })
   }
 
   registerType<K extends ComponentKind>(type: CanvasComponentType<K>): () => void {
@@ -380,13 +382,16 @@ export class CanvasModel implements CanvasService {
     return this.settle(held.then(async ({ result, written }) => {
       if (result.status !== 'held') return { result: result.result, written }
       const placeholder = result.placeholder
+      // The init starts only once its placeholder is durable: when that write is refused, reconcile has already
+      // withdrawn the placeholder and nothing was made that would need releasing.
+      await written
       if (erased.mode === 'init') {
-        erased.init(placeholder.controller.signal).then(
+        // An init that throws before returning its promise fails like one that rejects.
+        new Promise<unknown>((resolve) => { resolve(erased.init(placeholder.controller.signal)) }).then(
           (state) => { outcome.resolve({ ok: true, state }) },
           (error: unknown) => { outcome.resolve({ ok: false, error }) },
         )
       }
-      await written
       const settled = await outcome.promise
       return this.enqueue(() => this.commitStep(placeholder, settled))
     }))
@@ -495,6 +500,7 @@ export class CanvasModel implements CanvasService {
     }
     this.dropPlaceholder(placeholder)
     const card = this.cardRecord(placeholder.cardId)
+    /* v8 ignore next -- reconcile withdraws a placeholder as soon as its card is gone, so it is never committed */
     if (card === undefined) return { result: { status: 'cancelled' }, written: NOTHING_WRITTEN }
     return this.commitInto(card, placeholder.type, placeholder.hostId, parsed.state, placeholder.userInitiated, placeholder.id)
   }
@@ -587,9 +593,11 @@ export class CanvasModel implements CanvasService {
     const placeholder = this.placeholders.get(target)
     if (placeholder !== undefined) return { result: true, written: this.withdraw(placeholder) }
     const component = this.options.records.getSnapshot().components.get(target)
+    // A closed card keeps its components for identity matching (0310 §6.2); only an open card's tab closes.
+    if (component !== undefined && this.openCard(component.cardId) === undefined) return { result: false, written: NOTHING_WRITTEN }
     if (component !== undefined) return this.closeComponent(component)
     const card = this.cardRecord(target)
-    if (card?.status !== 'open') return { result: false, written: NOTHING_WRITTEN }
+    if (card === undefined || card.status === 'closed') return { result: false, written: NOTHING_WRITTEN }
     return { result: true, written: this.closeCard(card) }
   }
 
@@ -616,11 +624,40 @@ export class CanvasModel implements CanvasService {
       if (placeholder.cardId === card.id) this.dropPlaceholder(placeholder)
     }
     if (this.focused.getSnapshot()?.cardId === card.id) this.focused.set(undefined)
+    // A card still waiting for its first component was never open: it goes rather than being kept closed.
+    const isUnopened = card.status === 'pending' && this.componentsOf(card.id).length === 0
+    if (isUnopened) return this.write([{ type: 'delete', table: 'cards', id: card.id }])
     return this.write([{ type: 'card', value: this.closedCard(card) }])
   }
 
   private closedCard(card: CardRecord): CardRecord {
     return { ...card, status: 'closed', closedAt: this.options.now() }
+  }
+
+  /** Whether a placeholder's card can still take it: open, or the pending card written for it. */
+  private isPlaceholderHome(placeholder: Placeholder): boolean {
+    const status = this.cardRecord(placeholder.cardId)?.status
+    return status === 'open' || (status === 'pending' && placeholder.isNewCard)
+  }
+
+  /**
+   * Follow records changed from outside this step: another window closing a card or a tab, or a write of this window
+   * that the Host refused. Placeholders in a card that can no longer take them are withdrawn, and the focus leaves a
+   * tab that is gone, so a page command never acts on it.
+   */
+  private reconcile(): void {
+    for (const placeholder of [...this.placeholders.values()]) {
+      if (!this.isPlaceholderHome(placeholder)) this.dropPlaceholder(placeholder)
+    }
+    const focus = this.focused.getSnapshot()
+    if (focus !== undefined && !this.isFocusable(focus)) this.focused.set(undefined)
+  }
+
+  private isFocusable(focus: FocusTarget): boolean {
+    const placeholder = this.placeholders.get(focus.componentId)
+    if (placeholder !== undefined) return placeholder.cardId === focus.cardId
+    const component = this.view.components.get(focus.componentId)
+    return component?.cardId === focus.cardId && this.openCard(focus.cardId) !== undefined
   }
 
   /** Withdraw a placeholder: its card goes too when it was written for it and holds nothing else. */

@@ -213,6 +213,29 @@ describe('cards on screen', () => {
     expect(canvas.cards.getSnapshot()[0]?.status).toBe('closed')
   })
 
+  it('closes a card whose first tab is still waiting from its header menu', async () => {
+    const { canvas, stage, menus, runtime, store } = await mountCanvasUi()
+    act(() => { canvas.registerType(testNoteType()) })
+    const init = Promise.withResolvers<{ note: string }>()
+    let opening: Promise<unknown> | undefined
+    await settled(async () => {
+      opening = canvas.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'init', init: () => init.promise }, userInitiated: true })
+      await Promise.resolve()
+    })
+    const head = stage.container.querySelector('[data-oa-card-head]')
+    if (!(head instanceof HTMLElement)) throw new Error('no header')
+    fireEvent.contextMenu(head, { clientX: 5, clientY: 5 })
+    const [cardMenu] = menus.opened
+    if (cardMenu === undefined) throw new Error('no menu')
+    const items = await menus.actions(cardMenu.target)
+    await settled(async () => { await items.find(item => item.id === 'close-card')?.run?.() })
+    init.resolve({ note: 'late' })
+    await settled(async () => { await opening })
+    await settled(() => runtime.flush())
+    expect(stage.container.querySelector('[data-oa-card]')).toBeNull()
+    expect(store.snapshot.cards).toEqual([])
+  })
+
   it('runs the zoom chip menu: fit all, zoom in, zoom out, 100%', async () => {
     const { canvas, stage, menus } = await withNotes()
     await settled(() => canvas.createCard({ at: { x: 2000, y: 2000 }, first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'far' } }, userInitiated: false }))
