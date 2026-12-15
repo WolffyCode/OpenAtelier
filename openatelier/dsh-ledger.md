@@ -302,6 +302,10 @@
 | 0310-D7 | `tsconfig.base.json` | 我们的新包按导出子路径加编译路径 |
 | 0310-D7 | `tsconfig.host.json` | 两面共用的 agent-contracts 进根 Host 项目 |
 | 0310-D7 | `scripts/verify-package-readme-model-experience.ts` | 登记 agent-contracts 包说明的模型体验 |
+| 0311-D3 | `pnpm-workspace.yaml` | 放行同版 Paseo 六包，仅排除 0.3.326 的 Claude SDK 平台依赖 |
+| 0311-D3 | `tsconfig.base.json` | 登记协议的公共、Host 子路径和四个 Host 包的源码入口 |
+| 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方和私有运行时纳入 Host 编译 |
+| 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 
 ## 删除
 
@@ -345,6 +349,7 @@
 | 0311-P1 | `pnpm-lock.yaml` | 五个私有包的依赖、ACP 类型和 Paseo 发布包 |
 | 0311-P1 | `docs/config-catalog.md` | 目录、两家提供方和私有运行时的源入口 |
 | 0311-P1 | `docs/config-catalog.zh.md` | 目录、两家提供方和私有运行时的源入口 |
+| 0311-D3 | `pnpm-lock.yaml` | Claude SDK 0.3.326 的定向依赖排除 |
 
 ## 暂缓（没改）
 

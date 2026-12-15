@@ -16,6 +16,15 @@ packages:
   - python/sdk-runtime
 
 overrides:
+  # The private server uses the JS SDK with an external CLI. Keep the native DSH test SDK intact.
+  '@anthropic-ai/claude-agent-sdk@0.3.326>@anthropic-ai/claude-agent-sdk-darwin-arm64': '-'
+  '@anthropic-ai/claude-agent-sdk@0.3.326>@anthropic-ai/claude-agent-sdk-darwin-x64': '-'
+  '@anthropic-ai/claude-agent-sdk@0.3.326>@anthropic-ai/claude-agent-sdk-linux-arm64-musl': '-'
+  '@anthropic-ai/claude-agent-sdk@0.3.326>@anthropic-ai/claude-agent-sdk-linux-arm64': '-'
+  '@anthropic-ai/claude-agent-sdk@0.3.326>@anthropic-ai/claude-agent-sdk-linux-x64-musl': '-'
+  '@anthropic-ai/claude-agent-sdk@0.3.326>@anthropic-ai/claude-agent-sdk-linux-x64': '-'
+  '@anthropic-ai/claude-agent-sdk@0.3.326>@anthropic-ai/claude-agent-sdk-win32-arm64': '-'
+  '@anthropic-ai/claude-agent-sdk@0.3.326>@anthropic-ai/claude-agent-sdk-win32-x64': '-'
   'extract-zip>yauzl': '3.4.0'
   # Keep every installed undici major on its newest security release: 8.12.4 and 7.30.2 match
   # the undici bundled in Node 26.13.1 and 24.22.3; 6.29.1 is the newest 6.x release.
@@ -130,6 +139,18 @@ minimumReleaseAgeExclude:
   - electron@44.11.5
   # Stagehand 4.4.0 carries the reviewed zod 4.6.6 pin; install it without the release-age wait.
   - '@browserbasehq/stagehand@4.4.0'
+  # Pin the client package from the same reviewed Paseo server release.
+  - '@getpaseo/client@0.21.4'
+  # Pin the highlight package from the same reviewed Paseo server release.
+  - '@getpaseo/highlight@0.21.4'
+  # Pin the plugin package from the same reviewed Paseo server release.
+  - '@getpaseo/plugin@0.21.4'
+  # Pin the protocol package from the same reviewed Paseo server release.
+  - '@getpaseo/protocol@0.21.4'
+  # Pin the relay package from the same reviewed Paseo server release.
+  - '@getpaseo/relay@0.21.4'
+  # Pin the server package from the same reviewed Paseo server release.
+  - '@getpaseo/server@0.21.4'
 patchedDependencies:
   '@botiverse/oar@0.67.0': patches/@botiverse__oar@0.67.0.patch
   '@earendil-works/pi-ai@1.10.0': patches/@earendil-works__pi-ai@1.10.0.patch
