@@ -1,0 +1,68 @@
+.picker {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  max-height: 100%;
+  padding: 12px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.list {
+  min-height: 0;
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pick, .restore {
+  border: 0;
+  background: transparent;
+  border-radius: var(--dsw-radius-sm);
+  font: inherit;
+  color: inherit;
+  padding: 8px;
+  cursor: pointer;
+}
+
+.pick:hover, .restore:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.pick {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 8px;
+  text-align: start;
+  min-width: 0;
+}
+
+.pick[data-archived="true"], .workspace {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.name, .workspace {
+  grid-column: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.workspace {
+  font-size: 0.875em;
+}
+
+.pick > svg {
+  grid-column: 3;
+  grid-row: 1 / 3;
+}

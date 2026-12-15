@@ -6,6 +6,8 @@ import {
   CHAT_CONTENT_SLOT, type ChatContentInfo, type ChatContentProvider, type ChatKind, type UseChatContentInfo,
 } from '../contract.ts'
 
+import { RecentSessions, type recentSessions } from './recent.tsx'
+
 type Copy = PropsLocale<'oaChat'>
 
 export const contentHook: SlotHookFactory<'oa.chat.content', UseChatContentInfo> = (_standard, source) => {
@@ -90,11 +92,15 @@ export function ChatBody({ useComponentInfo, renderSlot, providers, timeout, t }
 }
 
 interface CreationProps extends Copy {
+  recent: ReturnType<typeof recentSessions>
   choose: (info: ComponentCreateInfo<ChatKind>) => Promise<void>
 }
 
-export function CreateChat({ useComponentCreate, choose, t }: PropsRuntime<'canvas.component.create'> & CreationProps) {
+export function CreateChat({ useComponentCreate, choose, recent, t }: PropsRuntime<'canvas.component.create'> & CreationProps) {
   const info = useComponentCreate<ChatKind>()
+  const [browsing, setBrowsing] = useState(false)
+  const browse = useCallback(() => setBrowsing(true), [])
+  const back = useCallback(() => setBrowsing(false), [])
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string>()
   const create = useCallback(async () => {
@@ -108,8 +114,10 @@ export function CreateChat({ useComponentCreate, choose, t }: PropsRuntime<'canv
       setBusy(false)
     }
   }, [choose, info])
+  if (browsing) return <RecentSessions recent={recent} creation={info} close={back} t={t} />
   return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8, height: '100%' }}>
     <Button variant="primary" disabled={busy} onClick={create}>{t('newSession')}</Button>
+    <Button variant="outline" disabled={busy} onClick={browse}>{t('recent')}</Button>
     <Button onClick={info.cancel}>{t('cancel')}</Button>
     {failure && <div role="alert">{failure}</div>}
   </div>

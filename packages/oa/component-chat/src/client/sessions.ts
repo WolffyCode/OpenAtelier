@@ -32,13 +32,15 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   private readonly queues = new Map<WorkspaceId, Promise<void>>()
   private readonly lifetime = new AbortController()
   readonly sessionsOnCanvas
+  readonly locations
 
   constructor(private readonly ctx: Context, private readonly targets: Targets) {
-    this.sessionsOnCanvas = observe([ctx.canvas.components], () => {
-      const ids = new Set<OaSessionId>()
-      for (const { target } of this.entries()) ids.add(target.session)
-      return ids
+    this.locations = observe([ctx.canvas.components], () => {
+      const locations = new Map<OaSessionId, ComponentId>()
+      for (const { item, target } of this.entries()) locations.set(target.session, item.id)
+      return locations
     })
+    this.sessionsOnCanvas = observe([this.locations], () => new Set(this.locations.getSnapshot().keys()))
   }
 
   private *entries() {
@@ -102,6 +104,32 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     }, { userInitiated: true }).catch((error: unknown) => { console.error('Cannot open conversation', error) })
   }
 
+  async openRecent(id: SessionId, creation?: ComponentCreateInfo<ChatKind>): Promise<boolean> {
+    if (creation?.context.signal.aborted || this.lifetime.signal.aborted) return false
+    const existing = this.locations.getSnapshot().get(toOaSessionId(id))
+    if (existing !== undefined) {
+      const result = await this.ctx.canvas.reveal(existing, { userInitiated: true, focus: true })
+      if (result.status !== 'revealed') return false
+      creation?.cancel()
+      return true
+    }
+    const target = address(this.ctx.sessions.subagentAddress(id) ?? id)
+    if (!creation) {
+      const result = await this.ctx.canvas.open({
+        scene: 'openatelier.core/conversation', target: { target },
+      }, { userInitiated: true })
+      return result.status === 'opened' || result.status === 'revealed'
+    }
+    const release = this.reserve(id, creation.context.signal)
+    try {
+      creation.resolve({ target })
+      return true
+    } catch (error) {
+      release()
+      throw error
+    }
+  }
+
   private async initialize(
     request: WorkspaceCreateRequest,
     signal: AbortSignal,
@@ -113,15 +141,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     for (const id of this.pending.keys()) exclude.add(id)
     const id = await request.create([...exclude])
     if (active.aborted) return undefined
-    const reference = this.retain(id)
-    const cancel = () => {
-      if (this.pending.get(id)?.reference !== reference) return
-      this.pending.delete(id)
-      reference.release()
-    }
-    this.pending.set(id, { reference, cancel })
-    // init's signal can end when the canvas accepts a result, before it publishes the component.
-    if (origin === 'picker') active.addEventListener('abort', cancel, { once: true })
+    const cancel = this.reserve(id, origin === 'picker' ? active : undefined)
     try {
       request.prepare?.(id)
       return { target: address(id) }
@@ -129,6 +149,21 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
       cancel()
       throw error
     }
+  }
+
+  private reserve(id: SessionId, signal?: AbortSignal): () => void {
+    if (this.pending.has(id)) throw new Error(this.ctx.locale.bind('oaChat')('opening'))
+    const reference = this.retain(this.ctx.sessions.subagentAddress(id) ?? id)
+    const cancel = () => {
+      if (this.pending.get(id)?.reference !== reference) return
+      this.pending.delete(id)
+      reference.release()
+    }
+    this.pending.set(id, { reference, cancel })
+    // The canvas ends the picker before publishing its component in the same step.
+    // Let watch take ownership first. A withdrawn picker leaves this reservation pending.
+    signal?.addEventListener('abort', () => queueMicrotask(cancel), { once: true })
+    return cancel
   }
 
   private async serialized<T>(workspace: WorkspaceId | undefined, run: () => Promise<T>): Promise<T> {

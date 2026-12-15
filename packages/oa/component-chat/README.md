@@ -25,6 +25,8 @@ This package owns the browser service `ctx.chatComponent` for conversation targe
 
 A package that adds a conversation target kind merges it into `ConversationTargetMap` and registers it through `ctx.chatComponent.registerTargetType`. A content provider registers through `registerContentProvider` and renders `oa.chat.content` under its id.
 
+Open Recent sessions from the island or a new card. Both lists match Session titles and Workspace names locally. Message search adds other matches after the local results when enabled. Turn on Show archived to see archived Sessions and restore them with Unarchive. Choosing a Session already on the canvas reveals its original card, including a closed card.
+
 ## Understand the implementation
 
 Each open conversation holds its local Session state across tab changes. Creating a Session excludes blanks already on the canvas, including closed cards. Content appears only after all registered providers respond and exactly one claims the target. Set `contentResolveTimeoutMs` to change the three-second deadline.

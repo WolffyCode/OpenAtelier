@@ -26,6 +26,8 @@ kind: "package-reference"
 
 要加一种对话目标的包，把它合并进 `ConversationTargetMap`，再经 `ctx.chatComponent.registerTargetType` 登记。正文提供者经 `registerContentProvider` 登记，正文画在 `oa.chat.content` 里、键是它的 id。
 
+从浮岛「会话」或新卡的「最近的会话」打开同一份列表。列表在本地按会话标题和工作区名称过滤，启用正文搜索时再追加其他命中。勾选「显示已归档」后，可以查看已归档会话并取消归档。选择画布上已有的会话会定位到原卡片，已关闭的卡片也会重新打开。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

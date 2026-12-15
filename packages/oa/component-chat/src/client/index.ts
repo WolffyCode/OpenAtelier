@@ -10,17 +10,24 @@ import { ISLAND_ITEM_SLOT, ISLAND_ORDER } from '@openatelier/shell/client/contra
 import { CHAT_KIND, type ChatComponentService, type ChatContentProvider, type ChatKind } from '../contract.ts'
 import type { Config } from '../index.ts'
 import { ChatBody, ChatIcon, CreateChat, NewSession, contentHook } from './content.tsx'
+import { IslandSessions, recentSessions } from './recent.tsx'
 import { CanvasSessions } from './sessions.ts'
 import { observe, sessionTarget, Targets } from './targets.ts'
 
 const implementation = '@openatelier/component-chat#chat'
 const locale = 'oaChat'
 const en = {
+  sessions: 'Sessions', recent: 'Recent sessions', filter: 'Search by title or workspace', opening: 'This session is opening.',
+  showArchived: 'Show archived', archived: 'Archived', restore: 'Unarchive', locate: 'Locate on canvas',
+  back: 'Back', close: 'Close', noResults: 'No sessions found', searchFailed: 'Content search failed. Showing local results.',
   chat: 'Chat', newSession: 'New session', newChat: 'New chat', cancel: 'Cancel',
   unsupported: 'This conversation cannot be displayed yet.', conflict: 'Two providers claimed this conversation.',
   loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.',
 }
 const zh = {
+  sessions: '会话', recent: '最近的会话', filter: '按标题或工作区搜索', opening: '这个会话正在打开。',
+  showArchived: '显示已归档', archived: '已归档', restore: '取消归档', locate: '在画布上定位',
+  back: '返回', close: '关闭', noResults: '没有找到会话', searchFailed: '正文搜索失败，已显示本地结果。',
   chat: '对话', newSession: '新会话', newChat: '新建对话', cancel: '取消',
   unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
   loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区',
@@ -42,6 +49,7 @@ export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 
 export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const targets = new Targets()
   const sessions = new CanvasSessions(ctx, targets)
+  const recent = recentSessions(ctx, sessions)
   const providers = createSnapshotStore<readonly ChatContentProvider[]>([])
   const service: ChatComponentService = {
     sessionsOnCanvas: sessions.sessionsOnCanvas,
@@ -102,11 +110,15 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   }, ChatBody)), 'component-chat: content')
   ctx.effect(() => ctx.slots.inject('canvas.component.create', () => ctx.slots.register({
     name: 'canvas.component.create', key: implementation, locale,
-    inject: () => ({ choose: sessions.choose.bind(sessions) }),
+    inject: () => ({ choose: sessions.choose.bind(sessions), recent }),
   }, CreateChat)), 'component-chat: creation')
   ctx.effect(() => ctx.slots.inject('canvas.component.icon', () => ctx.slots.register({
     name: 'canvas.component.icon', key: implementation,
   }, ChatIcon)), 'component-chat: icon')
+  ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
+    name: ISLAND_ITEM_SLOT, id: 'component-chat.sessions', order: ISLAND_ORDER.sessions, locale,
+    inject: () => ({ recent }),
+  }, IslandSessions)), 'component-chat: recent sessions')
   ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
     name: ISLAND_ITEM_SLOT, id: 'component-chat.new', order: ISLAND_ORDER.newSession, locale,
     inject: () => ({ start: () => ctx.uiWorkspace.startSession() }),

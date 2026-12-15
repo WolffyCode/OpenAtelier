@@ -7,7 +7,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { apply as conversation, inject as conversationInject } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { apply as embedded, inject as embeddedInject } from '@openatelier/chat-content-embedded/client'
-import { SlotTestRuntime, syncedConfig, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
+import { RemoteError, SlotTestRuntime, syncedConfig, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import type { WorkspaceNavigationOwner } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -304,4 +304,192 @@ it('mounts the shared conversation factory and gives keyboard focus to the embed
   expect(ctx.uiSession.surfaces.viewing.getSnapshot().has(sid('a'))).toBe(false)
   canvas.unmountBody()
   expect(count('a')).toBe(1)
+})
+
+describe('recent conversations', () => {
+  async function recentBench() {
+    const b = await bench()
+    const { runtime, canvas } = b
+    await runtime.sessions.updateSummary('a', { displayTitle: '同名会话', updatedAt: 42 })
+    await runtime.sessions.updateSummary('b', { displayTitle: '同名会话', updatedAt: 20 })
+    await runtime.workspaces.update((draft) => {
+      draft.items = ['北区 工作室', '南区 工作室'].map((title, index) => ({
+        title, path: '/中文 目录/' + title, workspaceId: brandString<WorkspaceId>(title),
+        sessionIds: [sid(index === 0 ? 'a' : 'b')], createdAt: '', updatedAt: '',
+      }))
+      draft.archivedSessionIds = [sid('child')]
+    })
+    const choose = () => {
+      const result = canvas.createCard({ userInitiated: true, first: { kind: CHAT_KIND, mode: 'create' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Recent sessions' }))
+      return result
+    }
+    return { ...b, choose }
+  }
+
+  it.each(['new', 'recent'] as const)('holds a %s selection continuously when the placeholder ends before publication', async (path) => {
+    const { canvas, runtime, count } = await recentBench()
+    const id = path === 'new' ? 'a' : 'b'
+    const counts: number[] = []
+    const stop = runtime.sessions.retainInfo(sid(id)).subscribe(() => counts.push(count(id)))
+    onTestFinished(stop)
+    const creation = canvas.createCard({ userInitiated: true, first: { kind: CHAT_KIND, mode: 'create' } })
+    const placeholder = [...canvas.pending.values()][0]!
+    const atAbort = vi.fn(() => runtime.sessions.binding(id))
+    placeholder.signal.addEventListener('abort', atAbort, { once: true })
+    if (path === 'recent') {
+      fireEvent.click(screen.getByRole('button', { name: 'Recent sessions' }))
+      fireEvent.click(screen.getByText('南区 工作室'))
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    }
+    await expect(creation).resolves.toMatchObject({ status: 'opened' })
+    expect(counts).toEqual([1])
+    expect(atAbort.mock.results[0]?.value).toBe(runtime.sessions.binding(id))
+    expect(count(id)).toBe(1)
+  })
+
+  it.each(['new', 'recent'] as const)('releases a %s selection when the placeholder is withdrawn without publication', async (path) => {
+    const { canvas, choose, runtime, count } = await recentBench()
+    canvas.withdrawSelection = true
+    const id = path === 'new' ? 'a' : 'b'
+    const counts: number[] = []
+    onTestFinished(runtime.sessions.retainInfo(sid(id)).subscribe(() => counts.push(count(id))))
+    const creation = path === 'recent'
+      ? choose()
+      : canvas.createCard({ userInitiated: true, first: { kind: CHAT_KIND, mode: 'create' } })
+    if (path === 'recent') {
+      fireEvent.click(screen.getByText('南区 工作室'))
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    }
+    await expect(creation).resolves.toEqual({ status: 'cancelled' })
+    expect(counts).toEqual([1, 0])
+    expect(canvas.components.getSnapshot()).toHaveLength(0)
+    expect(runtime.sessions.binding(id)).toBeUndefined()
+  })
+
+  it('orders non-blank conversations by activity and omits unused blanks', async () => {
+    const { runtime, choose } = await recentBench()
+    await runtime.sessions.add({ id: 'unused', summary: { blank: true, displayTitle: 'Unused blank', updatedAt: 100 } })
+    await runtime.sessions.updateSummary('b', { updatedAt: 53 })
+    void choose()
+    const titles = () => screen.getAllByText(/区 工作室/).map(item => item.textContent)
+    expect(titles()).toEqual(['南区 工作室', '北区 工作室'])
+    expect(screen.queryByText('Unused blank')).toBeNull()
+    await runtime.sessions.updateSummary('a', { updatedAt: 55 })
+    expect(titles()).toEqual(['北区 工作室', '南区 工作室'])
+  })
+
+  it.each([
+    'session search is unavailable: this deployment does not mount @deepseek-ai/dsh-session-query',
+    'session search failed: SessionQueryError: session search is disabled: openAt never',
+  ])('keeps local matches without an alert for %s', async (message) => {
+    const { choose, runtime } = await recentBench()
+    const search = vi.spyOn(runtime.sessions, 'search').mockResolvedValue({
+      ok: false, error: new RemoteError('gateway/internal', message, {}),
+    })
+    void choose()
+    await act(async () => {
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: '北区' } })
+    })
+    expect(search).toHaveBeenCalledOnce()
+    expect(screen.getByText('北区 工作室')).toBeDefined()
+    expect(screen.queryByText(/Content search failed/)).toBeNull()
+  })
+
+  it('prevents another picker from taking a session whose card is still being published', async () => {
+    const { choose, canvas, owner, count } = await recentBench()
+    canvas.publishAfterReturn = true
+    await owner.create({ cause: 'new', workspaceId, create: async () => sid('a') })
+    const result = choose()
+    fireEvent.click(screen.getByText('北区 工作室'))
+    expect((await screen.findByRole('alert')).textContent).toBe('This session is opening.')
+    expect(count('a')).toBe(1)
+    await act(async () => { canvas.publish() })
+    fireEvent.click(screen.getByText('北区 工作室'))
+    await expect(result).resolves.toEqual({ status: 'cancelled' })
+    expect(count('a')).toBe(1)
+    expect(canvas.cards.getSnapshot()).toHaveLength(1)
+  })
+
+  it('filters identical titles by workspace and retains the chosen id instead of opening a blank', async () => {
+    const { choose, count, connect } = await recentBench()
+    const result = choose()
+    expect(screen.getAllByText('同名会话')).toHaveLength(2)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '南区' } })
+    expect(screen.queryByText('北区 工作室')).toBeNull()
+    fireEvent.click(screen.getByText('南区 工作室'))
+    await expect(result).resolves.toMatchObject({ status: 'opened' })
+    expect(count('b')).toBe(1)
+    expect(count('a')).toBe(0)
+    expect(connect).not.toHaveBeenCalled()
+  })
+
+  it('appends content hits once after local matches and hides archived results by default', async () => {
+    const { choose, runtime } = await recentBench()
+    runtime.sessions.stubSearch(() => ({
+      items: ['child', 'a', 'b', 'a'].map(id => ({ sessionId: sid(id), snippet: '南区' })), hasMore: false,
+    }))
+    void choose()
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '南区' } })
+    await screen.findByText('北区 工作室')
+    const titles = screen.getAllByText(/区 工作室/)
+    expect(titles.map(item => item.textContent)).toEqual(['南区 工作室', '北区 工作室'])
+    expect(screen.queryByText('Chat child')).toBeNull()
+  })
+
+  it('aborts stale content reads and never shows a late result for another query', async () => {
+    const { choose, runtime } = await recentBench()
+    const first = Promise.withResolvers<Awaited<ReturnType<typeof runtime.sessions.search>>>()
+    const search = vi.spyOn(runtime.sessions, 'search').mockReturnValueOnce(first.promise)
+    void choose()
+    const input = screen.getByRole('searchbox')
+    fireEvent.change(input, { target: { value: '北区' } })
+    await act(async () => {
+      fireEvent.change(input, { target: { value: '南区' } })
+    })
+    expect(search.mock.calls[0]?.[1].aborted).toBe(true)
+    await act(async () => {
+      first.resolve({ ok: true, value: { items: [{ sessionId: sid('a'), snippet: '北区' }], hasMore: false } })
+    })
+    expect(screen.queryByText('北区 工作室')).toBeNull()
+    expect(screen.getByText('南区 工作室')).toBeDefined()
+  })
+
+  it('reveals a closed card, transfers focus and removes the new placeholder', async () => {
+    const { first, canvas, choose } = await recentBench()
+    const original = await first()
+    await canvas.close(original.cardId)
+    const reveal = vi.spyOn(canvas, 'reveal')
+    const result = choose()
+    expect(screen.getByLabelText('Locate on canvas')).toBeDefined()
+    fireEvent.click(screen.getByText('北区 工作室'))
+    await expect(result).resolves.toEqual({ status: 'cancelled' })
+    expect(reveal).toHaveBeenCalledExactlyOnceWith(original.componentId, { userInitiated: true, focus: true })
+    expect(canvas.cards.getSnapshot()).toHaveLength(1)
+    expect(canvas.cards.getSnapshot()[0]?.status).toBe('open')
+  })
+
+  it('restores an archived session from the island and keeps the list usable after a refusal', async () => {
+    const { runtime, unarchive, canvas } = await recentBench()
+    runtime.renderSlot('oa.shell.island.item', {})
+    fireEvent.click(screen.getByRole('button', { name: 'Sessions' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived' }))
+    expect(screen.getByText('Archived')).toBeDefined()
+    unarchive.mockRejectedValueOnce(new Error('denied'))
+    fireEvent.click(screen.getByRole('button', { name: 'Unarchive' }))
+    await screen.findByText('denied')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Unarchive' }))
+    })
+    expect(unarchive).toHaveBeenCalledTimes(2)
+    await runtime.workspaces.update((draft) => { draft.archivedSessionIds = [] })
+    expect(screen.queryByText('Archived')).toBeNull()
+    expect(unarchive).toHaveBeenLastCalledWith(sid('child'))
+    expect(canvas.cards.getSnapshot()).toHaveLength(0)
+    fireEvent.click(screen.getByText('Chat child'))
+    await waitFor(() => expect(canvas.components.getSnapshot()[0]?.state).toEqual(state('child')))
+    await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull())
+  })
 })

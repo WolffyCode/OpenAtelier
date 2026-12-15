@@ -20,6 +20,7 @@ export class FakeCanvas implements CanvasService {
   readonly focus = createSnapshotStore({ seq: 0, taken: 0 })
   readonly pending = new Map<CardId, AbortController>()
   publishAfterReturn = false
+  withdrawSelection = false
   private readonly publications: Array<() => void> = []
   private sequence = 0
   private body: AbortController | undefined
@@ -104,6 +105,11 @@ export class FakeCanvas implements CanvasService {
         state = await choice.promise
       }
       if (!state || signal.aborted) return { status: 'cancelled' }
+      // CanvasModel drops the picker placeholder before publishing the component in the same commit step.
+      if (first.mode === 'create') {
+        controller.abort()
+        if (this.withdrawSelection) return { status: 'cancelled' }
+      }
       const parsed = this.type.state.parse(state)
       const same = this.components.getSnapshot().find(item => item.hostId === first.host &&
         this.type.identity!(this.type.state.parse(item.state)) === this.type.identity!(parsed))
