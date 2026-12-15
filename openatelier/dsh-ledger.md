@@ -396,6 +396,7 @@
 | 0310-D7 | `tsconfig.host.json` | agent-contracts、hosts / canvas 的 Host 项目、会话 id 转换子项目进根 Host 项目；隔离样例不进 Host 汇总 |
 | 0310-D7 | `tsconfig.client.json` | 画布七个包的 Client 项目进根 Client 项目 |
 | 0310-D7 | `scripts/verify-package-readme-model-experience.ts` | 登记 agent-contracts 和画布七个包说明的模型体验 |
+| 0310-D6 | `.jscpd.json` | 忽略已拷入外框的主题投放原文件 |
 
 ## 删除
 
@@ -451,6 +452,12 @@
 | 0310-D4 | `pnpm-lock.yaml` | 页面命令宿主配置依赖 |
 | 0310-P2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 标明外框提供的舞台和浮岛插槽 |
 | 0310-P2 | `pnpm-lock.yaml` | 外框的布局、主题、会话和浏览器测试依赖 |
+
+## 迁走
+
+| 来源路径 | 迁法 | 去向 | 基线 | 拷了哪些文件 | 变更号 |
+|---|---|---|---|---|---|
+| `packages/client/ui-layout/src/client/theme-presenter.ts` | 重写接手 | `@openatelier/shell` | `05d72686` | `packages/client/ui-layout/src/client/theme-presenter.ts` | 0310-D6 |
 
 ## 暂缓（没改）
 
