@@ -134,6 +134,8 @@
 | 0307-D3 | `docs/subsystems/llm-streaming.md` | 说明部署方身份校验与优先级 |
 | 0307-D3 | `docs/subsystems/llm-streaming.zh.md` | 说明部署方身份校验与优先级 |
 | 0307-D3 | `docs/subsystems/llm-streaming.i18n.yaml` | 同步模型请求说明翻译记录 |
+| 0308-D8 | `apps/desktop/src/main.ts` | 允许部署方通过 DSH_DESKTOP_STARTUP_WELCOME 关闭启动欢迎窗，保留 Host 就绪和偏好初始化 |
+| 0308-D8 | `apps/desktop/tests/main-startup.spec.ts` | 验证无钥匙直达工作区、取消退出、主题语言和设置入口，保留默认欢迎流程对照 |
 
 ## 定制
 

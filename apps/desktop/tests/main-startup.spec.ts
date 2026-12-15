@@ -516,6 +516,7 @@ beforeEach(() => {
   vi.stubGlobal('process', { ...process, platform: 'win32', arch: 'x64', resourcesPath: 'desktop-test-resources' })
   vi.stubEnv('DSH_DESKTOP_HOST_INSPECT_PORT', undefined)
   vi.stubEnv('DSH_DESKTOP_DEV_PROJECT_DIR', undefined)
+  vi.stubEnv('DSH_DESKTOP_STARTUP_WELCOME', undefined)
   vi.stubEnv('DSH_DESKTOP_MANDATORY_UPDATE_CONFIG', undefined)
   vi.stubEnv('DSH_DESKTOP_UPDATE_JOURNAL_DIR', undefined)
   vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3')
@@ -538,6 +539,57 @@ afterEach(async () => {
 })
 
 describe('desktop main startup', () => {
+  it.each([false, true])('enters the workspace without a key when startup welcome is off (cancel quit: %s)', async (cancelQuit) => {
+    vi.stubEnv('DSH_DESKTOP_STARTUP_WELCOME', 'off')
+    vi.stubEnv('DSH_DESKTOP_ACCOUNT_SIGN_IN', 'off')
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    const window = harness.windows[0]!
+    const host = harness.hosts[0]!
+    const preferences = Promise.withResolvers<Response>()
+    host.fetch.mockReturnValueOnce(preferences.promise)
+    expect(window.show).not.toHaveBeenCalled()
+    host.ready.resolve()
+    await vi.waitFor(() => { expect(host.fetch).toHaveBeenCalledOnce() })
+    if (cancelQuit) {
+      host.inspectQuit.mockResolvedValueOnce({ activeTasks: true, scheduledTasks: false })
+      harness.dialog.showMessageBox.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+      harness.app.quit()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(harness.dialog.showMessageBox).toHaveBeenCalledOnce()
+    }
+    expect(harness.windows).toHaveLength(1)
+    expect(window.show).not.toHaveBeenCalled()
+    preferences.resolve(Response.json({ loggedIn: false, hasApiKey: false, writable: true, localePreference: 'zh', themePreference: 'dark' }))
+    await Promise.resolve(invoke(DESKTOP_IPC.boot))
+    expect(harness.windows).toHaveLength(1)
+    expect(harness.handlers.has(WELCOME_IPC.skip)).toBe(false)
+    expect(window.show).toHaveBeenCalledOnce()
+    expect(harness.nativeTheme.themeSource).toBe('dark')
+    await Promise.resolve(invoke(DESKTOP_IPC.shortcutsGet, 'app', [
+      { id: 'settings.open', defaults: { 'desktop:macos': { code: 'Comma', modifiers: ['primary'] } } },
+    ]))
+    expect(applicationMenuItems().find(item => item.id === 'dsh-settings-open')).toMatchObject({ enabled: true, label: zh.settingsMenu })
+  })
+
+  it('can restore a sign-out welcome after a cancelled quit even when startup welcome is off', async () => {
+    vi.stubEnv('DSH_DESKTOP_STARTUP_WELCOME', 'off')
+    vi.stubEnv('DSH_DESKTOP_ACCOUNT_SIGN_IN', undefined)
+    const host = await readyWorkspace()
+    host.fetch.mockResolvedValueOnce(Response.json({ loggedIn: false, hasApiKey: false }))
+    harness.publishAccount({ status: 'credential-stored', attempt: null, links: { usageUrl: '', topUpUrl: '' } })
+    harness.publishAccount({ status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' } })
+    await vi.waitFor(() => { expect(harness.windows).toHaveLength(2) })
+    host.inspectQuit.mockResolvedValueOnce({ activeTasks: true, scheduledTasks: false })
+    harness.dialog.showMessageBox.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    harness.windows[1]!.close()
+    await vi.waitFor(() => { expect(harness.windows).toHaveLength(3) })
+    expect(harness.handlers.has(WELCOME_IPC.skip)).toBe(true)
+  })
+
   it('uses the deployment name and copyright in the About panel', async () => {
     vi.stubEnv('DSH_PRODUCT_NAME', 'OpenAtelier Alpha')
     vi.stubEnv('DSH_PRODUCT_COPYRIGHT', 'WolffyCode')
