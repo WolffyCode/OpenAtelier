@@ -7,6 +7,7 @@
  * remote-access snapshot owner itself and renders the real slot tree, so the Workspace access Hooks
  * are the renderer's bindings over one non-owner snapshot.
  */
+import { navigationConfig } from './navigation-config.client.ts'
 import { syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, screen } from '@testing-library/react'
@@ -81,7 +82,7 @@ async function bench(access: ClientAccessState, options: { ungroupedSession?: Se
     SidebarFrame as never,
   )
   await runtime.mount({ inject: [...injectMenus], apply: applyMenus }, syncedConfig({ resolutionTimeoutMs: 1000 }))
-  await runtime.mount({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
+  await runtime.mount({ inject: [...inject], apply }, navigationConfig())
   return runtime
 }
 

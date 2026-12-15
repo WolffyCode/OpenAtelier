@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { navigationConfig } from './navigation-config.client.ts'
 import { syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as applyMenus, inject as injectMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -98,7 +99,7 @@ describe('session rename through the assembled browser', () => {
     await runtime.sessions.retainFor(runtime.ctx, SID, { source: 'mainView', facets: { conversation: true } }).ready
     await seedWorkspace(runtime)
     await declareFrame(runtime)
-    await runtime.mount({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
+    await runtime.mount({ inject: [...inject], apply }, navigationConfig())
     const registerAction = (id: string, order: number, priority: number, label: string) => {
       runtime.slots.register(
         { name: 'sidebar.workspaces.session.menu.item', id, order, priority },
@@ -172,7 +173,7 @@ describe('session rename through the assembled browser', () => {
     await runtime.sessions.retainFor(runtime.ctx, SID, { source: 'mainView', facets: { conversation: true } }).ready
     await seedWorkspace(runtime)
     await declareFrame(runtime)
-    await runtime.mount({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
+    await runtime.mount({ inject: [...inject], apply }, navigationConfig())
     const view = runtime.renderRoot()
 
     // The current session's group auto-expands; open the row's action menu.
@@ -214,7 +215,7 @@ describe('session rename through the assembled browser', () => {
     await runtime.sessions.retainFor(runtime.ctx, SID, { source: 'mainView', facets: { conversation: true } }).ready
     await seedWorkspace(runtime)
     await declareFrame(runtime)
-    await runtime.mount({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
+    await runtime.mount({ inject: [...inject], apply }, navigationConfig())
     const view = runtime.renderRoot()
     await runtime.flush()
 

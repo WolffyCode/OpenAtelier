@@ -58,7 +58,7 @@ export function createWorkspaceShortcutControls(): WorkspaceShortcutControls {
  */
 export function installWorkspaceShortcuts(
   ctx: Context,
-  navigation: Pick<UiWorkspace, 'startSession' | 'forkSession'>,
+  navigation: Pick<UiWorkspace, 'startSession' | 'requestFork'>,
   controls: ReturnType<typeof createWorkspaceShortcutControls>,
   archiveSession: (sessionId: SessionId) => void,
   reportForkFailure: (reason: 'unavailable' | 'failed') => void,
@@ -105,7 +105,7 @@ export function installWorkspaceShortcuts(
     if (target.blank) return { status: 'blocked', reason: t('shortcut.noCompletedTurn') }
     return { status: 'handled', run: () => {
       // The main view owns history opening for this target.
-      void navigation.forkSession(target.id).catch((error: unknown) => {
+      void navigation.requestFork(target.id, { openWhenUnhosted: false }).catch((error: unknown) => {
         // Client plugin bundles do not share error-class identity.
         const unavailable = error instanceof Error && error.name === 'SessionForkError'
           && (error as SessionForkError).rpcError.code === 'session/fork-unavailable'

@@ -9,6 +9,7 @@
  * listed Workspaces, the occupancy-gated add entry, and the creation hop
  * before `onPick`.
  */
+import { navigationConfig } from './navigation-config.client.ts'
 import { syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
@@ -97,7 +98,7 @@ async function bench(): Promise<SlotTestRuntime> {
     }] as never
   })
   await runtime.mount({ inject: [...injectMenus], apply: applyMenus }, syncedConfig({ resolutionTimeoutMs: 1000 }))
-  await runtime.mount({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
+  await runtime.mount({ inject: [...inject], apply }, navigationConfig())
   await runtime.root.declare({} as never, ImportDialog as never)
   runtime.renderRoot()
   return runtime

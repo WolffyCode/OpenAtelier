@@ -7,6 +7,7 @@
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
   'defaultWorkspace.failed': '无法创建默认工作区，请通过“选择工作区”选择文件夹',
+  'navigation.ownerMissing': '未能连接会话导航，请重试。',
   'draft.workspaceRequired': '请先选择工作区',
   'draft.initializationFailed': '暂时无法填入草稿，请稍后重试',
   'group.ungrouped': '未分组',
@@ -150,6 +151,7 @@ export type WorkspaceKey = keyof typeof zh
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
   'defaultWorkspace.failed': 'Unable to create default workspace. Use Choose workspace to select a folder.',
+  'navigation.ownerMissing': 'Session navigation is unavailable. Try again.',
   'draft.workspaceRequired': 'Choose a workspace first.',
   'draft.initializationFailed': 'Could not fill the draft. Please try again shortly.',
   'group.ungrouped': 'Ungrouped',
@@ -290,6 +292,7 @@ export const en = {
 /** Japanese copy, checked against the English keys. */
 export const ja = {
   'defaultWorkspace.failed': 'デフォルトのワークスペースを作成できません。ワークスペースを選択してフォルダーを選んでください。',
+  'navigation.ownerMissing': 'セッションを開けません。再試行してください。',
   'draft.workspaceRequired': '先にワークスペースを選択してください。',
   'draft.initializationFailed': '下書きを埋め込めませんでした。しばらくしてからもう一度お試しください。',
   'group.ungrouped': 'グループなし',
@@ -430,6 +433,7 @@ export const ja = {
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
   'defaultWorkspace.failed': 'No se puede crear el espacio de trabajo predeterminado. Utilice Elegir espacio de trabajo para seleccionar una carpeta.',
+  'navigation.ownerMissing': 'No se puede abrir la sesión. Inténtelo de nuevo.',
   'draft.workspaceRequired': 'Elija un espacio de trabajo primero.',
   'draft.initializationFailed': 'No se pudo completar el borrador. Inténtelo de nuevo en breve.',
   'group.ungrouped': 'Desagrupados',
@@ -570,6 +574,7 @@ export const es = {
 /** French dictionary, checked against the English keys. */
 export const fr = {
   'defaultWorkspace.failed': 'Impossible de créer un espace de travail par défaut. Utilisez Choisir un espace de travail pour sélectionner un dossier.',
+  'navigation.ownerMissing': 'Navigation indisponible. Réessayez.',
   'draft.workspaceRequired': "Choisissez d'abord un espace de travail.",
   'draft.initializationFailed': 'Impossible de remplir le projet. Veuillez réessayer sous peu.',
   'group.ungrouped': 'Non groupé',
@@ -710,6 +715,7 @@ export const fr = {
 /** German dictionary, checked against the English keys. */
 export const de = {
   'defaultWorkspace.failed': 'Der Standardarbeitsbereich kann nicht erstellt werden. Verwenden Sie „Arbeitsbereich auswählen“, um einen Ordner auszuwählen.',
+  'navigation.ownerMissing': 'Sitzungsnavigation nicht verfügbar. Versuchen Sie es erneut.',
   'draft.workspaceRequired': 'Wählen Sie zunächst einen Arbeitsbereich.',
   'draft.initializationFailed': 'Der Entwurf konnte nicht ausgefüllt werden. Bitte versuchen Sie es in Kürze noch einmal.',
   'group.ungrouped': 'Nicht gruppiert',
@@ -850,6 +856,7 @@ export const de = {
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   'defaultWorkspace.failed': 'Невозможно создать рабочую область по умолчанию. Используйте «Выбрать рабочее пространство», чтобы выбрать папку.',
+  'navigation.ownerMissing': 'Навигация по сеансам недоступна. Повторите попытку.',
   'draft.workspaceRequired': 'Сначала выберите рабочее место.',
   'draft.initializationFailed': 'Не удалось заполнить черновик. Пожалуйста, повторите попытку в ближайшее время.',
   'group.ungrouped': 'Разгруппировано',
@@ -990,6 +997,7 @@ export const ru = {
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
   'defaultWorkspace.failed': 'Não foi possível criar o espaço de trabalho padrão. Use Escolher espaço de trabalho para selecionar uma pasta.',
+  'navigation.ownerMissing': 'Navegação de sessões indisponível. Tente novamente.',
   'draft.workspaceRequired': 'Escolha um espaço de trabalho primeiro.',
   'draft.initializationFailed': 'Não foi possível preencher o rascunho. Por favor, tente novamente em breve.',
   'group.ungrouped': 'Desagrupado',

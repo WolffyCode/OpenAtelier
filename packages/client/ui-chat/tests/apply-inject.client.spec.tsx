@@ -103,8 +103,15 @@ async function bench(initialSettings?: ChatSettings, withBrowserRegistry = true,
       openSession(ROOT)
     }),
     openSession,
-    forkSession: (sessionId: SessionId, onCreated: (childId: SessionId) => void, options: { atSeq: number }) =>
-      runtime.sessions.fork({ sessionId, atSeq: options.atSeq, increaseTitle: true, onCreated }),
+    requestFork: async (sessionId: SessionId, options: {
+      atSeq: number
+      onCreated: (child: SessionId) => void
+      openWhenUnhosted: boolean
+    }) => {
+      const child = await runtime.sessions.fork({ sessionId, atSeq: options.atSeq, increaseTitle: true, onCreated: options.onCreated })
+      if (options.openWhenUnhosted) openSession(child)
+      return child
+    },
   } as never)
   const session = sessionFakeFor()
   await runtime.sessions.add({

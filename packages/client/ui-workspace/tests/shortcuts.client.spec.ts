@@ -64,7 +64,7 @@ async function bench(
   locale.setLocale('en')
   ctx.provide('locale', locale)
   const navigation = {
-    startSession: vi.fn(), forkSession: vi.fn(async () => 'fork-child' as SessionId), archiveSession: vi.fn(async (_sessionId: SessionId) => {}),
+    startSession: vi.fn(), requestFork: vi.fn(async () => 'fork-child' as SessionId), archiveSession: vi.fn(async (_sessionId: SessionId) => {}),
   }
   const controls = createWorkspaceShortcutControls()
   const reportForkFailure = vi.fn()
@@ -210,7 +210,7 @@ describe('workspace shortcut ownership', () => {
     expect(b.registry.dispatch(key('KeyF', { alt: true }), context, vi.fn()).status).toBe('handled')
     await Promise.resolve()
     expect(b.loadOlder).not.toHaveBeenCalled()
-    expect(b.navigation.forkSession).toHaveBeenCalledWith('a')
+    expect(b.navigation.requestFork).toHaveBeenCalledWith('a', { openWhenUnhosted: false })
   })
 
   it('captures the source Session and lets the Host choose its last completed turn', async () => {
@@ -219,26 +219,26 @@ describe('workspace shortcut ownership', () => {
     b.select('b')
     if (resolution.status !== 'handled') throw new Error('nonblank Session was unavailable')
     resolution.run()
-    expect(b.navigation.forkSession).toHaveBeenCalledWith('a')
+    expect(b.navigation.requestFork).toHaveBeenCalledWith('a', { openWhenUnhosted: false })
   })
 
   it('blocks absent or blank Sessions and permits retry while running after the Host refuses a fork', async () => {
     const b = await bench()
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    b.navigation.forkSession.mockRejectedValueOnce(new SessionForkError(
+    b.navigation.requestFork.mockRejectedValueOnce(new SessionForkError(
       new RemoteError('session/fork-unavailable', 'no completed turn', { sessionId: sid('a') }), sid('a'),
     ))
     const invoke = () => b.registry.dispatch(key('KeyF', { alt: true }), context, vi.fn())
     expect(invoke().status).toBe('handled')
     await vi.waitFor(() => { expect(b.reportForkFailure).toHaveBeenCalledExactlyOnceWith('unavailable') })
     expect(warning).not.toHaveBeenCalled()
-    b.navigation.forkSession.mockRejectedValueOnce(new Error('connection closed'))
+    b.navigation.requestFork.mockRejectedValueOnce(new Error('connection closed'))
     expect(invoke().status).toBe('handled')
     await vi.waitFor(() => { expect(b.reportForkFailure).toHaveBeenNthCalledWith(2, 'failed') })
     expect(warning).toHaveBeenCalledOnce()
     b.list.set({ ...b.list.getSnapshot(), byId: { [sid('a')]: { ...row('a', true), running: true } } })
     expect(invoke().status).toBe('handled')
-    expect(b.navigation.forkSession).toHaveBeenCalledTimes(3)
+    expect(b.navigation.requestFork).toHaveBeenCalledTimes(3)
     b.list.set({ ...b.list.getSnapshot(), byId: { [sid('a')]: { ...row('a', true), blank: true } } })
     expect(invoke()).toMatchObject({ status: 'blocked', reason: en['shortcut.noCompletedTurn'] })
     b.list.set({ ...b.list.getSnapshot(), byId: {} })

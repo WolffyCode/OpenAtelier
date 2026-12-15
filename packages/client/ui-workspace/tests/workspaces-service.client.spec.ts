@@ -1,3 +1,4 @@
+import { navigationConfig } from './navigation-config.client.ts'
 import { setImmediate } from 'node:timers/promises'
 import { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -21,6 +22,7 @@ import type { DraftInitializationOptions, SessionInputResolver } from '@deepseek
 import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RowToast } from '../src/client/contract/slots.ts'
+import type { WorkspaceNavigationOwner } from '../src/client/navigation.ts'
 import { DirectoryBrowseError, UiWorkspaceService } from '../src/client/navigation.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { createWorkspaceViewStore, FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
@@ -284,6 +286,9 @@ class FakeDirectoryPicker {
 }
 
 interface BenchOptions {
+  readonly mode?: MutableSource<boolean | undefined>
+  readonly current?: SessionId
+  readonly hosted?: boolean
   readonly conversation?: boolean
   readonly configureWorkspaces?: (workspaces: FakeWorkspaces) => void
   readonly workspaces?: WorkspaceSnapshot
@@ -316,7 +321,9 @@ function bench(options: BenchOptions = {}) {
   const view = createWorkspaceViewStore().create()
   const notify = vi.fn<(toast: RowToast) => void>()
   const status = new MutableSource<SessionStatusSnapshot>(new Map())
-  ctx.provide('uiSession', { sessionStatus: status, surfaces: { commandTarget: sessions.fullPageCommandTarget } } as never)
+  ctx.provide('uiSession', { sessionStatus: status, surfaces: { commandTarget: options.current ? createSnapshotStore(options.current) : sessions.fullPageCommandTarget } } as never)
+  const config = navigationConfig(options.hosted)
+  const mode = options.mode
   const uiWorkspace = new UiWorkspaceService(
     ctx,
     directoryPicker.remote,
@@ -324,7 +331,15 @@ function bench(options: BenchOptions = {}) {
     sessions,
     view.actions,
     notify,
-    createSnapshotStore<number | undefined>(10),
+    mode ? {
+      recentViewLimit: config.recentViewLimit,
+      hostNavigationTimeoutMs: config.hostNavigationTimeoutMs,
+      hostNavigation: {
+        get: () => mode.getSnapshot(),
+        getSnapshot: () => mode.getSnapshot(),
+        subscribe: listener => mode.subscribe(listener),
+      },
+    } : config,
   )
   return { ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization, status }
 }
@@ -502,7 +517,7 @@ describe('UiWorkspaceService', () => {
     owner.provide('uiSession', { sessionStatus: b.status } as never)
     const uiWorkspace = new UiWorkspaceService(
       owner, b.directoryPicker.remote, b.workspaces, sessions, b.view.actions, b.notify,
-      createSnapshotStore<number | undefined>(10),
+      navigationConfig(),
     )
     uiWorkspace.openSession(sid('a'))
     const binding = sessions.binding('a')
@@ -1821,5 +1836,145 @@ describe('UiWorkspaceService', () => {
     await expect(b.uiWorkspace.createDirectory('/home/u', 'new')).rejects.toMatchObject({
       rpcError: { code: 'directory-picker/exists' },
     })
+  })
+})
+
+describe('host navigation', () => {
+  const owner = () => ({
+    open: vi.fn<WorkspaceNavigationOwner['open']>(),
+    create: vi.fn<WorkspaceNavigationOwner['create']>(async request => request.create([])),
+  })
+
+  it.each([false, true])('resolves the current home while loading and queues only hosted creation (%s)', async (hosted) => {
+    const current = sid('current')
+    const b = bench({
+      hosted, current, sessions: sessionState([], 'pending'),
+      workspaces: workspaceState([workspace('recent'), workspace('current-home', [current])]),
+    })
+    const host = owner()
+    if (hosted) b.uiWorkspace.registerNavigationOwner(host)
+    expect(b.uiWorkspace.defaultWorkspace()).toBe(wid('current-home'))
+    b.uiWorkspace.startSession()
+    expect(b.selectPanel).not.toHaveBeenCalled()
+    if (hosted) {
+      expect(host.create).not.toHaveBeenCalled()
+      expect(b.sessions.create).not.toHaveBeenCalled()
+      b.sessions.list.set(sessionState([summary('current')]))
+    }
+    expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('current-home') })
+    await vi.waitFor(() => expect(b.sessions.retain).toHaveBeenCalledTimes(hosted ? 0 : 1))
+  })
+
+  it.each([true, false])('waits for a late navigation mode before restoring (%s)', (hosted) => {
+    const mode = new MutableSource<boolean | undefined>(undefined)
+    persistSelection({ sessionId: sid('saved') })
+    const b = bench({ mode, workspaces: workspaceState(), sessions: sessionState([summary('saved')]) })
+    expect(b.sessions.retain).not.toHaveBeenCalled()
+    mode.set(hosted)
+    expect(b.sessions.retain).toHaveBeenCalledTimes(hosted ? 0 : 1)
+  })
+
+  it('skips selection restoration and delivers the complete address once to a late owner', () => {
+    persistSelection({ sessionId: sid('saved') })
+    const b = bench({ hosted: true, sessions: sessionState([summary('saved')]), workspaces: workspaceState() })
+    const address: SubagentAddress = { parentSessionId: sid('saved'), childSessionId: sid('child'), mode: 'continuable' }
+    b.uiWorkspace.openSession(address)
+    const first = owner()
+    const stop = b.uiWorkspace.registerNavigationOwner(first)
+    expect(first.open).toHaveBeenCalledExactlyOnceWith(address)
+    expect(() => b.uiWorkspace.registerNavigationOwner(owner())).toThrow()
+    stop()
+    expect(b.sessions.retain).not.toHaveBeenCalled()
+    expect(b.sessions.create).not.toHaveBeenCalled()
+    expect(() => bench().uiWorkspace.registerNavigationOwner(owner())).toThrow()
+  })
+
+  it('initializes only the default Workspace on an empty host', async () => {
+    const b = bench({ hosted: true, sessions: sessionState(), workspaces: workspaceState() })
+    expect(b.workspaces.initializeDefault).toHaveBeenCalledOnce()
+    b.uiWorkspace.registerNavigationOwner(owner())
+    b.uiWorkspace.startSession()
+    await Promise.resolve()
+    expect(b.notify).toHaveBeenCalledWith({ kind: 'createFailed', message: en['draft.workspaceRequired'] })
+    expect(b.sessions.create).not.toHaveBeenCalled()
+    expect(b.selectPanel).not.toHaveBeenCalled()
+  })
+
+  it('holds the FIFO across owner replacement and both pending catalogs, then prepares a retained draft', async () => {
+    const b = bench({ hosted: true })
+    b.uiWorkspace.registerNavigationOwner(owner())()
+    const next = owner()
+    next.create.mockImplementation(async (request) => {
+      const id = await request.create([sid('occupied')])
+      b.sessions.retain(id, { source: 'mainView' })
+      request.prepare?.(id)
+      return id
+    })
+    b.uiWorkspace.startSession(undefined, { agentPreset: 'writer', prompt: '中文 草稿', whenDraftExists: 'replace' })
+    const fork = b.uiWorkspace.requestFork(sid('source'), { openWhenUnhosted: true, atSeq: 5 })
+    b.uiWorkspace.openSession(sid('last'))
+    b.uiWorkspace.registerNavigationOwner(next)
+    b.workspaces.list.set(workspaceState([workspace('中文 目录', [sid('occupied')])]))
+    expect(next.create).not.toHaveBeenCalled()
+    expect(next.open).not.toHaveBeenCalled()
+    b.sessions.list.set(sessionState([summary('occupied', { blank: true, cwd: '/w/中文 目录' })]))
+    expect(next.create.mock.calls.map(([request]) => request.cause)).toEqual(['new', 'fork'])
+    expect(next.create.mock.invocationCallOrder[1]).toBeLessThan(next.open.mock.invocationCallOrder[0]!)
+    expect(next.open).toHaveBeenCalledExactlyOnceWith(sid('last'))
+    expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('中文 目录'), agentPreset: 'writer' })
+    await expect(fork).resolves.toBe(sid('forked'))
+    expect(b.sessions.fork).toHaveBeenCalledWith(expect.objectContaining({ atSeq: 5 }))
+    await vi.waitFor(() => expect(b.requestDraftInitialization).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: sid('created-中文 目录') }), { prompt: '中文 草稿', whenDraftExists: 'replace' },
+    ))
+  })
+
+  it('keeps exclusion requests independent even with identical presets and a pending normal connection', async () => {
+    const b = bench({ hosted: true, workspaces: workspaceState([workspace('a', [sid('one'), sid('two')])]),
+      sessions: sessionState(['one', 'two'].map(id => summary(id, { blank: true, cwd: '/w/a' }))) })
+    const connect = (exclude?: SessionId[]) => b.uiWorkspace.connectWorkspace(wid('a'), exclude ? { exclude } : {})
+    await expect(Promise.all([connect(), connect([]), connect([sid('one')]), connect()]))
+      .resolves.toEqual(['one', 'one', 'two', 'one'])
+    expect(b.sessions.create).toHaveBeenCalledTimes(3)
+  })
+
+  it('returns cancellation without creating and propagates fork failures unchanged', async () => {
+    const b = bench({ hosted: true })
+    const host = owner()
+    host.create.mockResolvedValueOnce(undefined)
+    b.uiWorkspace.registerNavigationOwner(host)
+    const fork = () => b.uiWorkspace.requestFork(sid('source'), { openWhenUnhosted: false })
+    await expect(fork()).resolves.toBeUndefined()
+    expect(b.sessions.fork).not.toHaveBeenCalled()
+    const error = new Error('refused')
+    b.sessions.fork.mockRejectedValueOnce(error)
+    await expect(fork()).rejects.toBe(error)
+    expect(host.open).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('opens an unhosted fork only by request (%s)', async (openWhenUnhosted) => {
+    const b = bench()
+    await b.uiWorkspace.requestFork(sid('source'), { openWhenUnhosted })
+    expect(b.sessions.retain).toHaveBeenCalledTimes(openWhenUnhosted ? 1 : 0)
+  })
+
+  it('expires each request separately and cancels silently on disposal', async () => {
+    vi.useFakeTimers()
+    try {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const b = bench({ hosted: true })
+      const first = b.uiWorkspace.requestFork(sid('source'), { openWhenUnhosted: false })
+      vi.advanceTimersByTime(5000)
+      const second = b.uiWorkspace.openWorkspace(wid('a'))
+      vi.advanceTimersByTime(5000)
+      await expect(first).resolves.toBeUndefined()
+      expect(error).toHaveBeenCalledWith('hostNavigation is configured but no navigation owner registered')
+      await b.ctx.fiber.dispose()
+      await expect(second).resolves.toBeUndefined()
+      vi.advanceTimersByTime(10000)
+      expect(b.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'createFailed', message: en['navigation.ownerMissing'] })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

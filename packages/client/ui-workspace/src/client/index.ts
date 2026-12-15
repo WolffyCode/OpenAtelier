@@ -64,7 +64,9 @@ import { registerToasts } from './toast/register.ts'
 import { WorkspacePicker, WorkspacePickerFactory } from './WorkspacePicker.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type WorkspaceKey } from './locales.ts'
 
-export type { StartSessionOptions, UiWorkspace } from './navigation.ts'
+export type {
+  ForkRequestOptions, StartSessionOptions, UiWorkspace, WorkspaceCreateRequest, WorkspaceNavigationOwner,
+} from './navigation.ts'
 export type {
   DirectoryFlowOwnerProps, DirectoryFlowSlotName, DirectoryPickingHooks, DirectoryPickingInjected,
   MenuOpenState, RowToast, SessionDragType, SessionRenameTarget, SessionRowOwnerProps, UseMenuOpenState, WorkspaceBrowserInjected,
@@ -173,7 +175,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   let toastSeq = 0
   const notify = (toast: RowToast): void => { rowToast.set({ ...toast, seq: ++toastSeq }) }
   const uiWorkspace = new UiWorkspaceService(
-    ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify, config.recentViewLimit,
+    ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify, config,
   )
   ctx.slots.provideRoot({
     hooks: { workspaces: workspaces.list },
@@ -291,9 +293,13 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   })
   const forkInjected = (): ForkSessionInjected => ({
     forkSession: (sessionId) => {
-      uiWorkspace.forkSession(sessionId, (childId) => {
-        ctx.get('productAnalytics')?.track('branch_session_click', { session_id: childId, parent_session_id: sessionId, click_position: 'sidebar' })
-      }, { allowMigration: false }).catch((error: unknown) => {
+      uiWorkspace.requestFork(sessionId, {
+        allowMigration: false,
+        openWhenUnhosted: false,
+        onCreated: (childId) => {
+          ctx.get('productAnalytics')?.track('branch_session_click', { session_id: childId, parent_session_id: sessionId, click_position: 'sidebar' })
+        },
+      }).catch((error: unknown) => {
         if (error instanceof Error && error.name === 'SessionForkError'
           && (error as SessionForkError).rpcError.code === 'session/migration-required') {
           notify({ kind: 'forkRequiresOpen', sessionId })

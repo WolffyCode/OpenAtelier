@@ -13,7 +13,9 @@ import type {
 } from '@deepseek-ai/dsh-api-session-controller/client'
 // Type-only: pulls the `agentPreset` Session projection value into this program.
 import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
-import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
+import type { WorkspaceNavigationConfig } from '../types.ts'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type {
@@ -38,8 +40,66 @@ export interface StartSessionOptions extends DraftInitializationOptions {
   readonly agentPreset?: string
 }
 
+interface ConnectionOptions {
+  readonly agentPreset?: string
+  readonly exclude?: readonly SessionId[]
+}
+
+/** The owner decides placement before invoking creation. */
+export interface WorkspaceCreateRequest {
+  readonly cause: 'new' | 'fork'
+  readonly workspaceId?: WorkspaceId
+  /** Creates without navigating. Forks ignore the exclusion list. */
+  readonly create: (exclude: readonly SessionId[]) => Promise<SessionId>
+  /** Invoke only after retaining the result, before presenting it. */
+  readonly prepare?: (sessionId: SessionId) => void
+}
+
+/** One host receives all navigation requests in submission order. */
+export interface WorkspaceNavigationOwner {
+  /** @param target - Session or direct-parent address to reveal. */
+  open(target: SessionTarget): void
+  /**
+   * @param request - deferred creation and draft preparation.
+   * @returns the created id or undefined on cancellation. Creation errors propagate.
+   */
+  create(request: WorkspaceCreateRequest): Promise<SessionId | undefined>
+}
+
+/** Choices recorded at the user action, before placement. */
+export interface ForkRequestOptions {
+  readonly onCreated?: (childId: SessionId) => void
+  readonly atSeq?: number
+  readonly allowMigration?: boolean
+  readonly openWhenUnhosted: boolean
+}
+
+interface PendingNavigation {
+  readonly needsCatalogs: boolean
+  readonly dispatch: (owner: WorkspaceNavigationOwner) => void
+  readonly cancel: () => void
+}
+
 /** Workspace archive and directory operations consumed by Client UI domains. */
 export interface UiWorkspace {
+  /**
+   * A host registers when it can place conversations. Waiting requests are delivered in order.
+   * @param owner - sole navigation owner when host navigation is enabled.
+   * @returns unregister function. Duplicate registrations and unhosted use throw.
+   */
+  registerNavigationOwner(owner: WorkspaceNavigationOwner): () => void
+  /**
+   * Resolve a destination for a new conversation without starting navigation.
+   * @returns the command target's Workspace, or the most recent Workspace once both catalogs are ready.
+   */
+  defaultWorkspace(): WorkspaceId | undefined
+  /**
+   * Use from a fork action so a host can cancel placement before a child is created.
+   * @param sessionId - source Session.
+   * @param options - cut, migration, analytics and unhosted opening policy.
+   * @returns child id, or undefined on cancellation. Fork errors propagate.
+   */
+  requestFork(sessionId: SessionId, options: ForkRequestOptions): Promise<SessionId | undefined>
   /**
    * Select a Session and show its Conversation as one UI navigation action.
    * @param target - known Session identity or durable direct-parent subagent address to display.
@@ -76,12 +136,13 @@ export interface UiWorkspace {
    * Resolve the Session for a new conversation in a Workspace: navigation names the first reusable
    * blank member — listed in the Workspace, not archived, and listing no preset or the requested one —
    * and the Host reuses it under the requested preset or its default, creating another Session when it
-   * reuses none. Concurrent calls for the same Workspace and preset share one attempt.
+   * reuses none. Concurrent calls for the same Workspace and preset share one attempt
+   * unless exclude is supplied, which skips listed blanks and always starts a separate attempt.
    * @param workspaceId - target Workspace.
    * @param options - choices for the created or reused Session.
    * @returns a Session already addressable through the Session Controller.
    */
-  connectWorkspace(workspaceId: WorkspaceId, options?: Pick<StartSessionOptions, 'agentPreset'>): Promise<SessionId>
+  connectWorkspace(workspaceId: WorkspaceId, options?: ConnectionOptions): Promise<SessionId>
   /**
    * Open the Workspace blank `connectWorkspace` resolves, so New Session returns to that blank's
    * unsent draft. A creation the Host refuses is shown through the Workspace notice and leaves the
@@ -178,6 +239,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     readonly agentPreset: string | undefined
     readonly attempt: Promise<SessionId>
   }>()
+  private owner: WorkspaceNavigationOwner | undefined
+  private readonly pending = new Set<PendingNavigation>()
   private readonly lifetime = new AbortController()
   private readonly selection = createSnapshotStore<MainSelection>(
     {}, { persist: { name: 'dsh.sessions.current' } },
@@ -193,8 +256,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
    * @param sessions - pure Session Controller.
    * @param view - the browser's viewing-store write set (one instance shared with its registration).
    * @param notify - show one notice through the Workspace notice channel.
-   * @param recentViewLimit - Host-synced count of recently viewed Sessions needing no attention kept
-   * besides the main-view Session; absent until a value arrives, and followed while it changes.
+   * @param config - live navigation mode, time limit and recent view count.
    */
   constructor(
     ctx: Context,
@@ -203,10 +265,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     private readonly sessions: ISessions,
     private readonly view: Pick<WorkspaceViewStoreActions, 'pinSessionOrder' | 'placeForkOrder'>,
     private readonly notify: (toast: RowToast) => void,
-    recentViewLimit: ObservableSnapshot<number | undefined>,
+    private readonly config: SyncedConfig<WorkspaceNavigationConfig>,
   ) {
     super(ctx, 'uiWorkspace')
-    this.recentViews = new RecentSessionViews(sessions, workspaces, ctx.uiSession.sessionStatus, recentViewLimit)
+    this.recentViews = new RecentSessionViews(sessions, workspaces, ctx.uiSession.sessionStatus, config.recentViewLimit)
     ctx.effect(() => {
       const stop = this.watchNavigation()
       const stopRecentViews = this.recentViews.start()
@@ -221,7 +283,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     }, 'ui-workspace: Workspace navigation policy')
   }
 
-  connectWorkspace(workspaceId: WorkspaceId, options: Pick<StartSessionOptions, 'agentPreset'> = {}): Promise<SessionId> {
+  connectWorkspace(workspaceId: WorkspaceId, options: ConnectionOptions = {}): Promise<SessionId> {
     return this.connectBlank(workspaceId, options)
   }
 
@@ -230,12 +292,15 @@ class UiWorkspaceService extends Service implements UiWorkspace {
    */
   private async connectBlank(
     workspaceId: WorkspaceId,
-    reuse: Pick<StartSessionOptions, 'agentPreset'>,
+    reuse: ConnectionOptions,
   ): Promise<SessionId> {
     const workspace = this.workspaces.list.getSnapshot().items
       .find(item => item.workspaceId === workspaceId)
     if (workspace === undefined) {
       throw new Error(`uiWorkspace.connectWorkspace: unknown workspace ${workspaceId}`)
+    }
+    if (reuse.exclude !== undefined) {
+      return this.createInWorkspace(workspace, reuse)
     }
     const inflight = this.connecting.get(workspaceId)
     if (inflight !== undefined && inflight.agentPreset === reuse.agentPreset) return inflight.attempt
@@ -248,14 +313,14 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   /** Name the first reusable member blank; a requested preset also skips blanks listing another preset. */
-  private createInWorkspace(workspace: WorkspaceView, options: Pick<StartSessionOptions, 'agentPreset'>): Promise<SessionId> {
+  private createInWorkspace(workspace: WorkspaceView, options: ConnectionOptions): Promise<SessionId> {
     const archived = this.workspaces.list.getSnapshot().archivedSessionIds
     const sessions = this.sessions.list.getSnapshot()
     const blank = sessions.ids.find((id) => {
       const summary = sessions.byId[id]
       const listed = summary?.projectionValues?.agentPreset
       return summary !== undefined && summary.blank && summary.cwd === workspace.path
-        && workspace.sessionIds.includes(id) && !archived.includes(id)
+        && workspace.sessionIds.includes(id) && !archived.includes(id) && !options.exclude?.includes(id)
         && (options.agentPreset === undefined || typeof listed !== 'string' || listed === options.agentPreset)
     })
     return this.createNamed({
@@ -306,7 +371,74 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     }
   }
 
+  registerNavigationOwner(owner: WorkspaceNavigationOwner): () => void {
+    if (!this.config.hostNavigation.get() || this.owner || this.lifetime.signal.aborted) {
+      throw new Error('Workspace navigation requires hostNavigation and a single live owner')
+    }
+    this.owner = owner
+    this.flushNavigation()
+    let active = true
+    return () => {
+      if (active) this.owner = undefined
+      active = false
+    }
+  }
+
+  private flushNavigation(): void {
+    for (const request of this.pending) {
+      if (!this.owner || this.lifetime.signal.aborted) return
+      if (request.needsCatalogs && !this.catalogsReady()) return
+      this.pending.delete(request)
+      request.dispatch(this.owner)
+    }
+  }
+
+  private catalogsReady(): boolean {
+    return this.workspaces.list.getSnapshot().phase === 'ready'
+      && this.sessions.list.getSnapshot().phase === 'ready'
+  }
+
+  private enqueueNavigation(
+    needsCatalogs: boolean,
+    deliver: (owner: WorkspaceNavigationOwner) => Promise<SessionId | undefined>,
+  ): Promise<SessionId | undefined> {
+    if (this.lifetime.signal.aborted) return Promise.resolve(undefined)
+    return new Promise((resolve, reject) => {
+      const request: PendingNavigation = {
+        needsCatalogs,
+        dispatch: (owner) => {
+          clearTimeout(timer)
+          try {
+            resolve(deliver(owner))
+          } catch (error) {
+            reject(error)
+          }
+        },
+        cancel: () => {
+          clearTimeout(timer)
+          resolve(undefined)
+        },
+      }
+      const timer = setTimeout(() => {
+        this.pending.delete(request)
+        request.cancel()
+        console.error('hostNavigation is configured but no navigation owner registered')
+        this.notify({ kind: 'createFailed', message: this.ctx.locale.bind('workspace')('navigation.ownerMissing') })
+        this.flushNavigation()
+      }, this.config.hostNavigationTimeoutMs.get())
+      this.pending.add(request)
+      this.flushNavigation()
+    })
+  }
+
   openSession(target: SessionTarget): void {
+    if (this.config.hostNavigation.get()) {
+      void this.enqueueNavigation(false, async (owner) => {
+        owner.open(target)
+        return undefined
+      }).catch((error: unknown) => { console.warn('opening Session failed:', error) })
+      return
+    }
     this.replaceMain(target, this.lifetime.signal, 'reveal')
   }
 
@@ -315,13 +447,43 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     beforeOpen?: (sessionId: SessionId) => void,
     options: Pick<StartSessionOptions, 'agentPreset'> = {},
   ): Promise<void> {
+    if (this.config.hostNavigation.get()) {
+      return this.createHosted(workspaceId, beforeOpen, options)
+    }
     return this.openWorkspaceSession(workspaceId, beforeOpen, options)
+  }
+
+  private async createHosted(
+    workspaceId: WorkspaceId | undefined,
+    prepare: ((sessionId: SessionId) => void) | undefined,
+    options: Pick<StartSessionOptions, 'agentPreset'>,
+  ): Promise<void> {
+    await this.enqueueNavigation(true, async (owner) => {
+      const target = workspaceId ?? this.defaultWorkspace()
+      if (target === undefined) {
+        this.notify({ kind: 'createFailed', message: this.ctx.locale.bind('workspace')('draft.workspaceRequired') })
+        return undefined
+      }
+      return owner.create({
+        cause: 'new',
+        workspaceId: target,
+        create: async (exclude) => {
+          try {
+            return await this.connectWorkspace(target, { ...options, exclude })
+          } catch (error) {
+            if (!this.lifetime.signal.aborted) this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
+            throw error
+          }
+        },
+        ...prepare === undefined ? {} : { prepare },
+      })
+    })
   }
 
   private async openWorkspaceSession(
     workspaceId: WorkspaceId,
     beforeOpen: ((sessionId: SessionId) => void) | undefined,
-    reuse: Pick<StartSessionOptions, 'agentPreset'>,
+    reuse: ConnectionOptions,
   ): Promise<void> {
     const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
     let sessionId: SessionId
@@ -335,6 +497,16 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     }
     if (navigation.aborted) return
     this.replaceMain(sessionId, navigation, 'reveal', beforeOpen)
+  }
+
+  async requestFork(sessionId: SessionId, options: ForkRequestOptions): Promise<SessionId | undefined> {
+    const create = () => this.forkSession(sessionId, options.onCreated, options)
+    if (this.config.hostNavigation.get()) {
+      return this.enqueueNavigation(false, owner => owner.create({ cause: 'fork', create }))
+    }
+    const child = await create()
+    if (options.openWhenUnhosted) this.openSession(child)
+    return child
   }
 
   async forkSession(
@@ -370,11 +542,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     )
   }
 
-  startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void {
-    const { agentPreset, ...draft } = options ?? {}
-    const draftOptions = options === undefined ? undefined : draft
-    const initializeDraft = draftOptions !== undefined && (draftOptions.prompt !== undefined
-      || (draftOptions.whenDraftExists ?? (draftOptions.clearPreviousDraft === true ? 'replace' : 'keep')) === 'replace')
+  defaultWorkspace(): WorkspaceId | undefined {
     const workspace = this.workspaces.list.getSnapshot()
     const sessions = this.sessions.list.getSnapshot()
     // "The current Session" is the command target: the Conversation the user is working in, full page or embedded.
@@ -382,10 +550,27 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const currentWorkspaceId = current === undefined
       ? undefined
       : workspace.items.find(item => item.sessionIds.includes(current))?.workspaceId
-    const recent = workspace.phase === 'ready' && sessions.phase === 'ready'
-      ? recentWorkspace(workspace.items, sessions.byId)
-      : undefined
-    const target = workspaceId ?? currentWorkspaceId ?? recent
+    if (currentWorkspaceId !== undefined) return currentWorkspaceId
+    if (workspace.phase !== 'ready' || sessions.phase !== 'ready') return undefined
+    return recentWorkspace(workspace.items, sessions.byId)
+  }
+
+  startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void {
+    const { agentPreset, ...draft } = options ?? {}
+    const draftOptions = options === undefined ? undefined : draft
+    const initializeDraft = draftOptions !== undefined && (draftOptions.prompt !== undefined
+      || (draftOptions.whenDraftExists ?? (draftOptions.clearPreviousDraft === true ? 'replace' : 'keep')) === 'replace')
+    const prepare = initializeDraft ? (id: SessionId) => {
+      const binding = this.sessions.binding(id)
+      if (binding === undefined) this.draftPreparationFailed()
+      this.prepareDraft(binding, draftOptions)
+    } : undefined
+    const reuse = agentPreset === undefined ? {} : { agentPreset }
+    if (this.config.hostNavigation.get()) {
+      void this.createHosted(workspaceId, prepare, reuse).catch((error: unknown) => { console.warn('new session failed:', error) })
+      return
+    }
+    const target = workspaceId ?? this.defaultWorkspace()
     if (target === undefined) {
       if (initializeDraft) {
         this.notify({ kind: 'createFailed', message: this.ctx.locale.bind('workspace')('draft.workspaceRequired') })
@@ -394,11 +579,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       this.clearMain()
       return
     }
-    const opening = this.openWorkspace(target, initializeDraft ? (id) => {
-      const binding = this.sessions.binding(id)
-      if (binding === undefined) this.draftPreparationFailed()
-      this.prepareDraft(binding, draftOptions)
-    } : undefined, agentPreset === undefined ? {} : { agentPreset })
+    const opening = this.openWorkspace(target, prepare, reuse)
     void opening.catch(
       (reason: unknown) => { console.warn('new session failed:', reason) },
     )
@@ -476,6 +657,9 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     let initial: 'waiting' | 'connecting' | 'done' = 'waiting'
     const reconcile = (): void => {
       if (this.lifetime.signal.aborted) return
+      const hosted = this.config.hostNavigation.get()
+      if (hosted === undefined) return
+      if (hosted) this.flushNavigation()
       if (this.clearArchivedCurrent()) return
       if (initial !== 'waiting' || this.restorationNavigation?.aborted === true) return
       const workspace = this.workspaces.list.getSnapshot()
@@ -496,17 +680,27 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       )
     }
 
+    const disposeMode = this.config.hostNavigation.subscribe(reconcile)
     const disposeWorkspaces = this.workspaces.list.subscribe(reconcile)
     const disposeSessions = this.sessions.list.subscribe(reconcile)
     reconcile()
     return () => {
       this.lifetime.abort()
+      disposeMode()
+      for (const request of this.pending) request.cancel()
+      this.pending.clear()
       disposeSessions()
       disposeWorkspaces()
     }
   }
 
   private async restoreSelection(workspaces: WorkspaceSnapshot, sessions: SessionListState): Promise<void> {
+    if (this.config.hostNavigation.get()) {
+      if (workspaces.items.length === 0 && sessions.ids.length === 0) {
+        await this.initializeDefaultWorkspace(this.lifetime.signal)
+      }
+      return
+    }
     const saved = this.selection.getSnapshot()
     if (saved.subagentAddress !== undefined) {
       this.replaceMain(saved.subagentAddress, this.lifetime.signal, 'preserve')

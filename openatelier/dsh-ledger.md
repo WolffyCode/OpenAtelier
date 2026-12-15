@@ -193,16 +193,17 @@
 | 0310-D1 | `packages/client/ui-session/src/client/index.ts` | 提供 uiSession.surfaces，在 document 上跟焦点和按下 |
 | 0310-D1 | `packages/client/ui-session/src/client/surfaces.ts` | 会话界面登记：正在看、有界面、命令对象、焦点持有者、拖放归属 |
 | 0310-D1 | `packages/client/ui-session/tests/surfaces.client.spec.ts` | 会话界面登记的单测，含焦点持有者和拖放归属 |
-| 0310-D1 | `packages/client/ui-workspace/README.i18n.yaml` | 说明会话界面登记带来的行为 |
-| 0310-D1 | `packages/client/ui-workspace/README.md` | 说明会话界面登记带来的行为 |
-| 0310-D1 | `packages/client/ui-workspace/README.zh.md` | 说明会话界面登记带来的行为 |
-| 0310-D1 | `packages/client/ui-workspace/src/client/locales.ts` | 删掉随全局页判断一起没用的 shortcut.closePanel 词条 |
-| 0310-D1 | `packages/client/ui-workspace/src/client/navigation.ts` | startSession 的当前会话改读命令对象 |
-| 0310-D1 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 会话快捷键改读命令对象；删掉到不了的全局页判断 |
-| 0310-D1 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 整页命令对象替身 |
+| 0310-D2 | `packages/client/ui-workspace/README.i18n.yaml` | 说明会话界面登记带来的行为，说明两种导航模式和排除规则 |
+| 0310-D2 | `packages/client/ui-workspace/README.md` | 说明会话界面登记带来的行为，说明两种导航模式和排除规则 |
+| 0310-D2 | `packages/client/ui-workspace/README.zh.md` | 说明会话界面登记带来的行为，说明两种导航模式和排除规则 |
+| 0310-D2 | `packages/client/ui-workspace/src/client/locales.ts` | 删掉随全局页判断一起没用的 shortcut.closePanel 词条，补导航超时提示 |
+| 0310-D2 | `packages/client/ui-workspace/src/client/navigation.ts` | startSession 的当前会话改读命令对象，宿主导航排队、超时和卸载清理，统一工作区解析、排除空白会话和用户分叉 |
+| 0310-D2 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成，G2 三个公开方法的说明正文进了它 |
+| 0310-D2 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 会话快捷键改读命令对象；删掉到不了的全局页判断，快捷键分叉由 requestFork 处理，整页不自动打开 |
+| 0310-D2 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 整页命令对象替身，配置夹具并验证启动时直接接手 |
 | 0310-D1 | `packages/client/ui-workspace/tests/session-status.client.ts` | 整页命令对象替身 |
-| 0310-D1 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 命令对象替身；全局页时的原因断言改成 noSession；新增焦点在 B 只作用于 B |
-| 0310-D1 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 整页命令对象替身 |
+| 0310-D2 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 命令对象替身；全局页时的原因断言改成 noSession；新增焦点在 B 只作用于 B，两处来源断言改验 requestFork(a, { openWhenUnhosted: false })，重试次数改验 requestFork 三次 |
+| 0310-D2 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 整页命令对象替身，配置夹具，验证导航生命周期、排队、分叉、排除、草稿 |
 | 0310-D1 | `packages/extensions/ui-cordis/src/client/CordisPanel.tsx` | 面板的当前会话改读命令对象 |
 | 0310-D1 | `packages/extensions/ui-cordis/src/client/index.ts` | 注入 uiSession，给面板命令对象 |
 | 0310-D1 | `packages/extensions/ui-cordis/src/client/slots.ts` | 面板注入加 commandTarget |
@@ -236,6 +237,17 @@
 | 0310-D5 | `packages/client/web/src/boot-client.ts` | 浏览器必需条目配置和启动审计 |
 | 0310-D5 | `packages/client/web/tests/boot-client.client.spec.ts` | 验证部署清单、缺项和激活失败 |
 | 0310-D5 | `packages/test-support/client-runtime/src/assembly/test-client.ts` | 测试运行时使用同一份激活清单 |
+| 0310-D2 | `packages/client/ui-workspace/tests/navigation-config.client.ts` | 使用带宿主模式和超时的工作区配置夹具 |
+| 0310-D2 | `packages/client/ui-chat/src/client/apply.ts` | 从这里分叉交 requestFork，保留截止序号和统计，由服务按模式打开一次 |
+| 0310-D2 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 夹具实现 requestFork，按 openWhenUnhosted 打开 |
+| 0310-D2 | `packages/client/ui-workspace/src/client/index.ts` | 传递导航配置，菜单经 requestFork 且不自动打开整页 |
+| 0310-D2 | `packages/client/ui-workspace/src/index.ts` | 工作区导航配置 |
+| 0310-D2 | `packages/client/ui-workspace/src/types.ts` | 宿主导航开关和超时的共享类型 |
+| 0310-D2 | `packages/client/ui-workspace/tests/access-assembly.client.spec.tsx` | 使用带宿主模式和超时的工作区配置夹具 |
+| 0310-D2 | `packages/client/ui-workspace/tests/config.host.spec.ts` | 验证宿主导航默认值和超时限制 |
+| 0310-D2 | `packages/client/ui-workspace/tests/host-home-staleness.client.spec.tsx` | 使用带宿主模式和超时的工作区配置夹具 |
+| 0310-D2 | `packages/client/ui-workspace/tests/rename-assembly.client.spec.tsx` | 使用带宿主模式和超时的工作区配置夹具 |
+| 0310-D2 | `packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx` | 使用带宿主模式和超时的工作区配置夹具 |
 | 0310-D4 | `packages/client/ui-sidebar-right/README.i18n.yaml` | 同步页面命令的中英文说明 |
 | 0310-D4 | `packages/client/ui-sidebar-right/README.md` | 页面命令优先交给宿主并保护桌面窗口 |
 | 0310-D4 | `packages/client/ui-sidebar-right/README.zh.md` | 页面命令优先交给宿主并保护桌面窗口 |
@@ -454,6 +466,8 @@
 | 0310-D5 | `docs/config-catalog.zh.md` | 浏览器必需条目配置和启动审计 |
 | 0310-D5 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 浏览器必需条目配置和启动审计 |
 | 0310-D5 | `pnpm-lock.yaml` | 浏览器必需条目配置和启动审计 |
+| 0310-D2 | `docs/config-catalog.md` | 工作区的宿主导航、等待时限和最近视图配置 |
+| 0310-D2 | `docs/config-catalog.zh.md` | 工作区的宿主导航、等待时限和最近视图配置 |
 | 0310-D4 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 标明右栏支持宿主页面命令配置 |
 | 0310-D4 | `docs/config-catalog.md` | 页面命令宿主配置 |
 | 0310-D4 | `docs/config-catalog.zh.md` | 页面命令宿主配置 |
