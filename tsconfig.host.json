@@ -37,6 +37,7 @@
     "packages/llm/llm-pi-ai/scripts/**/*.ts",
     "scripts/**/*.ts",
     "openatelier/scripts/**/*.ts",
+    "openatelier/tests/0311/**/*.ts",
     "website/**/*.ts",
     "website/.vitepress/**/*.ts"
   ],
