@@ -23,6 +23,8 @@ interface ComposerRailItem extends AttachmentRailItem {
 /** File transfer lookup injected by this attachment implementation. */
 export interface ComposerAttachmentsInjected {
   readonly readFileDrag: (transfer: DataTransfer) => File | undefined
+  /** Whether a drop at `target` belongs to the composer whose drop receiver is `receiver` (`uiSession.surfaces`). */
+  readonly claimsDrop: (target: EventTarget | null, receiver: Element) => boolean
 }
 
 /** The owner share and locale seat the attachment rail reads from its slot props. */
@@ -132,20 +134,24 @@ function ComposerRailCard({ attachment, uploads, t, uploadFailureText, onRemove,
 /** Draft image previews, pending-file cards, drop target, and original-image preview. */
 export function ComposerAttachments({
   attachments, canAcceptDrop, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits, t, readFileDrag,
-  useDocumentPortal,
+  claimsDrop, useDocumentPortal,
 }: ComposerAttachmentsInput & InjectFace<ComposerAttachmentsInjected>) {
   const Portal = useDocumentPortal()
   const [preview, setPreview] = useState<ComposerImageAttachment | null>(null)
   const [dragActive, setDragActive] = useState(false)
   const dragDepth = useRef(0)
+  // The rail renders only with attachments, so this always-present anchor names the composer to `claimsDrop`.
+  const dropReceiver = useRef<HTMLSpanElement>(null)
   const closePreview = useCallback(() => { setPreview(null) }, [])
   useEffect(() => {
     if (preview !== null && !attachments.some(attachment => attachment.id === preview.id)) setPreview(null)
   }, [attachments, preview])
 
   useEffect(() => {
-    return installDocumentDropEvents(canAcceptDrop, onAddFiles, dragDepth, setDragActive, readFileDrag)
-  }, [canAcceptDrop, onAddFiles, readFileDrag])
+    const ownsDrop = (target: EventTarget | null): boolean =>
+      dropReceiver.current !== null && claimsDrop(target, dropReceiver.current)
+    return installDocumentDropEvents(canAcceptDrop, onAddFiles, dragDepth, setDragActive, readFileDrag, ownsDrop)
+  }, [canAcceptDrop, onAddFiles, readFileDrag, claimsDrop])
 
   const railItems = useMemo<ComposerRailItem[]>(() => attachments.map(attachment => ({
     id: attachment.id,
@@ -165,6 +171,7 @@ export function ComposerAttachments({
 
   return (
     <>
+      <span ref={dropReceiver} hidden data-attachment-drop-receiver="" />
       {dragActive && (
         <DropOverlay
           Portal={Portal}

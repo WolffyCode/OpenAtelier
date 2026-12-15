@@ -16,6 +16,7 @@ kind: "package-reference"
 
 - [访问 Hook](#access-hooks)
 - [子服务](#sub-services)
+- [会话界面](#session-surfaces)
 - [模型体验](#model-experience)
 - [已知限制与暂缓事项](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
@@ -31,6 +32,11 @@ kind: "package-reference"
 ## 子服务
 
 `ctx.uiSession` 的类型是 `UiSessionService`。以 Cordis 服务 `uiSession.x` 提供子服务 `x`、并以 `ctx.uiSession.x` 读取的包，把成员 `x` 声明合并进该接口；[`dsh-client-ui-session-status`](../ui-session-status/README.zh.md) 就以这种方式提供 `ctx.uiSession.sessionStatus`。
+
+<a id="session-surfaces"></a>
+## 会话界面
+
+`ctx.uiSession.surfaces` 登记每一处已挂载的对话：`conversation.content` Factory 登记它的根，整页是 `main`，其余是 `embedded`，并带上宿主给的实例身份、是否在屏幕上和是否正在看。它回答四个问题。`viewing` 是正在读的会话，给阅读状态用。`shown` 是有任何界面的会话。`commandTarget` 是窗口级命令作用的会话：默认是拿着键盘焦点的那处界面，没有就是最后操作过、还在屏幕上的那处，再没有就是在屏幕上的整页；自己管焦点的宿主登记一个焦点持有者，由它的 `commandInstance` 指定命令对象，不再兜底。`claimsDrop(target, receiver)` 把外部拖放交给落点下面最里层那处界面里的接收者；落在所有界面外面时，只有在屏幕上的整页接收，登记了焦点持有者时谁都不接收。`mainView` 持有只剩本义：整页主栏显示哪个会话。
 
 <a id="model-experience"></a>
 ## 模型体验

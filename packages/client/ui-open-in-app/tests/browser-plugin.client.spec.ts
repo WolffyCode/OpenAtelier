@@ -19,6 +19,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { LayoutController, type MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { createLayoutStore } from '@deepseek-ai/dsh-client-ui-layout/src/client/stores.ts'
+import { SessionSurfaceRegistry, type SessionSurfaces } from '@deepseek-ai/dsh-client-ui-session/src/client/surfaces.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { apply, inject, type OpenInAppActionInjected, type OpenPathInjected } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
@@ -89,6 +90,9 @@ async function bench() {
   ctx.provide('contextMenus', { register: menus.register.bind(menus), resolve: menus.resolve.bind(menus), open: vi.fn(), notify } as never)
   ctx.provide('layout', layout)
   ctx.provide('sessions', { list })
+  // The full page is the only surface this bench can show; a test registers it for the Session it displays there.
+  const surfaces = new SessionSurfaceRegistry()
+  ctx.provide('uiSession', { surfaces } as never)
   ctx.provide('shortcuts', { register: (command: ShortcutCommand) => { commands.set(command.id, command); return () => { commands.delete(command.id) } }, catalog: createSnapshotStore([]) })
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('remote', remote as never)
@@ -99,7 +103,12 @@ async function bench() {
   ctx.provide('remote.desktopFiles', remote.desktopFiles as never)
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
-  return { ctx, fiber, list, commands, layout, notify }
+  return { ctx, fiber, list, commands, layout, notify, surfaces }
+}
+
+/** Register the full page showing `sessionId`; its DOM root stands in for the mounted Conversation content. */
+function showFullPage(surfaces: SessionSurfaces, sessionId: SessionId): void {
+  surfaces.register({ sessionId, element: document.createElement('main'), kind: 'main' })
 }
 
 function headerEntryIds(ctx: Context): (string | undefined)[] {
@@ -169,7 +178,7 @@ describe('open-in-app browser half', () => {
   it('refuses absent workspaces and reports failed keyboard launches to the app-wide toast', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => String(input) === 'open-in-app/apps'
       ? new Response(JSON.stringify({ apps: ['finder'] })) : new Response('failed', { status: 500 })))
-    const { ctx, fiber, list, commands } = await bench()
+    const { ctx, fiber, list, commands, surfaces } = await bench()
     try {
       const command = commands.get('workspace.openLocal')!
       expect(command.label()).toBe(en['open.tooltip'])
@@ -179,7 +188,7 @@ describe('open-in-app browser half', () => {
       const row = { id, displayTitle: 'Main', cwd: '/workspace', running: false, blank: false, updatedAt: 0, retainedBy: {} }
       list.set({ ...list.getSnapshot(), ids: [id], byId: { [id]: row } })
       expect(command.resolve(context).status).toBe('blocked')
-      list.set({ ...list.getSnapshot(), byId: { [id]: { ...row, retainedBy: { mainView: 1 } } } })
+      showFullPage(surfaces, id)
       await vi.waitFor(() => { expect(command.resolve(context).status).toBe('handled') })
       const result = command.resolve(context)
       if (result.status !== 'handled') throw new Error('Expected an available workspace')
@@ -198,10 +207,11 @@ describe('open-in-app browser half', () => {
       ? Promise.resolve(new Response(JSON.stringify({ apps: ['finder', 'cursor'] })))
       : new Promise<Response>((resolve) => { finish = resolve }))
     vi.stubGlobal('fetch', fetcher)
-    const { ctx, fiber, list, commands } = await bench()
+    const { ctx, fiber, list, commands, surfaces } = await bench()
     const id = 'main' as SessionId
+    showFullPage(surfaces, id)
     const select = (cwd: string) => { list.set({ ...list.getSnapshot(), ids: [id], byId: {
-      [id]: { id, displayTitle: 'Main', cwd, running: false, blank: false, updatedAt: 0, retainedBy: { mainView: 1 } },
+      [id]: { id, displayTitle: 'Main', cwd, running: false, blank: false, updatedAt: 0, retainedBy: {} },
     } }) }
     const entry = ctx.slots.entries('sidebar.right.tab.files.actions')[0]
     const face = (entry?.inject as unknown as () => OpenInAppActionInjected)()
@@ -274,7 +284,7 @@ describe('open-in-app browser half', () => {
   })
 
   it('declares the services it binds', () => {
-    expect(inject).toEqual(['contextMenus', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'slots', 'locale', 'remote', 'remote.desktopFiles', 'remote.workspaceFiles', 'shortcuts', 'layout'])
+    expect(inject).toEqual(['contextMenus', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'uiSession', 'slots', 'locale', 'remote', 'remote.desktopFiles', 'remote.workspaceFiles', 'shortcuts', 'layout'])
   })
 
   it('does not open a retained workspace while a global panel hides the Session header', async () => {
@@ -282,12 +292,13 @@ describe('open-in-app browser half', () => {
       String(input) === 'open-in-app/apps' ? JSON.stringify({ apps: ['finder'] }) : '{}',
     ))
     vi.stubGlobal('fetch', fetcher)
-    const { ctx, fiber, list, commands, layout } = await bench()
+    const { ctx, fiber, list, commands, layout, surfaces } = await bench()
     try {
       const id = 'main' as SessionId
       list.set({ ...list.getSnapshot(), ids: [id], byId: {
         [id]: { id, displayTitle: 'Main', cwd: '/workspace', running: false, blank: false, updatedAt: 0, retainedBy: { mainView: 1 } },
       } })
+      showFullPage(surfaces, id)
       const entry = ctx.slots.entries('sidebar.right.tab.files.actions')[0]
       const face = (entry?.inject as unknown as () => OpenInAppActionInjected)()
       await vi.waitFor(() => { expect(face.hooks.openInAppApps.getSnapshot()).toEqual(['finder']) })

@@ -58,7 +58,7 @@ export class SessionReadModel {
    * Acknowledge content received by the visible Session view.
    * @param sessionId - Known Session identity.
    * @param throughTurn - Latest completed turn received in the Session body.
-   * @param clearManual - Clear the manual reminder of a Session the main view switched to.
+   * @param clearManual - Clear the manual reminder of a Session that came into view.
    */
   async acknowledge(sessionId: SessionId, throughTurn: number, clearManual: boolean): Promise<void> {
     await this.send(sessionId, { type: clearManual ? 'read' : 'acknowledge', throughTurn })

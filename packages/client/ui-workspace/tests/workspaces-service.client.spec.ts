@@ -19,6 +19,7 @@ import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { DraftInitializationOptions, SessionInputResolver } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RowToast } from '../src/client/contract/slots.ts'
 import { DirectoryBrowseError, UiWorkspaceService } from '../src/client/navigation.ts'
 import { en, zh } from '../src/client/locales.ts'
@@ -135,6 +136,7 @@ class MutableSource<T> {
 interface RetainedSession {
   readonly reference: SessionReference
   readonly release: ReturnType<typeof vi.fn<() => void>>
+  readonly mainView: boolean
 }
 
 class FakeSessions implements ISessions {
@@ -143,7 +145,7 @@ class FakeSessions implements ISessions {
   readonly fork = vi.fn<ISessions['fork']>(async () => sid('forked'))
   readonly retained: RetainedSession[] = []
   readonly refreshProjections = vi.fn<ISessions['refreshProjections']>(() => Promise.resolve())
-  readonly retain = vi.fn<ISessions['retain']>((target) => {
+  readonly retain = vi.fn<ISessions['retain']>((target, options) => {
     const release = vi.fn<() => void>()
     const sessionId = typeof target === 'string' ? target : target.childSessionId
     const binding = { sessionId } as SessionReference['binding']
@@ -154,9 +156,17 @@ class FakeSessions implements ISessions {
       release,
       [Symbol.dispose]: release,
     }
-    this.retained.push({ reference, release })
+    this.retained.push({ reference, release, mainView: typeof options === 'object' && options.source === 'mainView' })
     return reference
   })
+  /**
+   * The command target while the full page is the only surface: the Session the main view still retains.
+   * Commands read it on demand, so it never notifies.
+   */
+  readonly fullPageCommandTarget: HostObservable<SessionId | undefined> = {
+    getSnapshot: () => this.retained.findLast(item => item.mainView && item.release.mock.calls.length === 0)?.reference.sessionId,
+    subscribe: () => () => {},
+  }
   readonly subagentAddress = vi.fn<ISessions['subagentAddress']>()
   readonly binding = vi.fn<ISessions['binding']>(sessionId =>
     this.retained.findLast(item => item.reference.sessionId === sessionId
@@ -306,7 +316,7 @@ function bench(options: BenchOptions = {}) {
   const view = createWorkspaceViewStore().create()
   const notify = vi.fn<(toast: RowToast) => void>()
   const status = new MutableSource<SessionStatusSnapshot>(new Map())
-  ctx.provide('uiSession', { sessionStatus: status } as never)
+  ctx.provide('uiSession', { sessionStatus: status, surfaces: { commandTarget: sessions.fullPageCommandTarget } } as never)
   const uiWorkspace = new UiWorkspaceService(
     ctx,
     directoryPicker.remote,

@@ -1,87 +1,123 @@
-/** Visible main-view acknowledgements over Host reading state. */
+/** Visible viewing acknowledgements over Host reading state. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
-// Type-only: declares the `mainView` reference source.
-import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionReadModel } from './model.ts'
 
+/** Reading follow-up of one viewed Session. */
+interface ShownSession {
+  readonly sessionId: SessionId
+  binding: SessionBinding | undefined
+  releaseBinding: () => void
+  /** The Session just came into view: the next acknowledgement clears its manual reminder. */
+  entered: boolean
+  attemptedTurn: number | undefined
+}
+
 /**
- * Acknowledge loaded content after a rendering frame in the visible, focused main view.
- * Switching the main view to a Session, including the first selection after a page load, clears that Session's
- * manual reminder once its body arrives; window focus and a replaced binding for the same Session preserve it.
+ * Acknowledge loaded content after a rendering frame for every Session the user is viewing in the visible, focused
+ * window. Viewing comes from `ctx.uiSession.surfaces.viewing`, so the full page and every embedded Conversation count.
+ * A Session coming into view, including the first one after a page load, clears its manual reminder once its body
+ * arrives; window focus and a replaced binding for the same Session preserve it.
  * Without a document there is no view to acknowledge, so nothing is installed.
  * @param ctx - owning Client plugin Context.
  * @param sessions - Session catalog and binding owner.
  * @param reading - shared Host-confirmed reading state.
+ * @param viewing - Sessions the user is viewing.
  */
-export function installReadingAcknowledgements(ctx: Context, sessions: Pick<ISessions, 'list' | 'binding'>, reading: Pick<SessionReadModel, 'state' | 'acknowledge'>): void {
+export function installReadingAcknowledgements(
+  ctx: Context,
+  sessions: Pick<ISessions, 'list' | 'binding'>,
+  reading: Pick<SessionReadModel, 'state' | 'acknowledge'>,
+  viewing: HostObservable<ReadonlySet<SessionId>>,
+): void {
   if (typeof document === 'undefined') return
-  let selected: SessionId | undefined
-  let binding: SessionBinding | undefined
-  let releaseBinding = (): void => {}
-  // The entered Session whose manual reminder the next acknowledgement clears; settled against a ready baseline.
-  let entered: SessionId | undefined
-  let attemptedTurn: number | undefined
+  const shown = new Map<SessionId, ShownSession>()
+  // A write in flight belongs to the Session, not to its time on screen: leaving and returning must not send another.
+  const pending = new Map<SessionId, Promise<void>>()
   let frame: number | undefined
   let active = true
-  let pending: Promise<void> | undefined
   const visible = (): boolean => document.visibilityState === 'visible' && document.hasFocus()
   const schedule = (): void => {
     if (!active || frame !== undefined || !visible()) return
     frame = requestAnimationFrame(() => {
       frame = undefined
-      acknowledge()
+      for (const item of shown.values()) acknowledge(item)
     })
   }
-  const acknowledge = (): void => {
+  const acknowledge = (item: ShownSession): void => {
     const snapshot = reading.state.getSnapshot()
-    const record = selected === undefined ? undefined : snapshot.items[selected]
+    const record = snapshot.items[item.sessionId]
+    const binding = item.binding
     if (!visible() || !snapshot.ready || binding?.session.getSnapshot().openState !== 'open') return
-    if (record === undefined || pending !== undefined || attemptedTurn === record.completedTurn) return
-    const clearing = entered === record.sessionId
+    if (record === undefined || pending.has(item.sessionId) || item.attemptedTurn === record.completedTurn) return
+    const clearing = item.entered
     if (!clearing && record.completedTurn <= record.readTurn) return
     const received = record.completedTurn === 0 || binding.eventSource.getSnapshot().entries.some(({ event }) =>
       (event.type === 'turn/end' && event.data.turn >= record.completedTurn)
       || (event.type === 'turn/start' && event.data.turn > record.completedTurn))
     if (!received) return
-    attemptedTurn = record.completedTurn
-    entered = undefined
-    pending = reading.acknowledge(record.sessionId, record.completedTurn, clearing).catch((error: unknown) => {
+    item.attemptedTurn = record.completedTurn
+    item.entered = false
+    const write = reading.acknowledge(record.sessionId, record.completedTurn, clearing).catch((error: unknown) => {
       console.error('[session-status] Reading acknowledgement could not be confirmed. Reopen the Session to refresh its state:', error)
-    }).finally(() => { pending = undefined; schedule() })
+    }).finally(() => {
+      pending.delete(record.sessionId)
+      schedule()
+    })
+    pending.set(record.sessionId, write)
   }
-  const settleEntry = (): void => {
+  const settleEntries = (): void => {
     const snapshot = reading.state.getSnapshot()
-    if (snapshot.ready && entered !== undefined && !snapshot.items[entered]?.manualUnread) entered = undefined
+    if (!snapshot.ready) return
+    for (const item of shown.values()) {
+      if (item.entered && !snapshot.items[item.sessionId]?.manualUnread) item.entered = false
+    }
+  }
+  const follow = (item: ShownSession): void => {
+    const next = sessions.binding(item.sessionId)
+    if (next === item.binding) return
+    item.releaseBinding()
+    item.binding = next
+    item.attemptedTurn = undefined
+    const releaseSession = next?.session.subscribe(schedule)
+    const releaseEvents = next?.eventSource.subscribe(schedule)
+    item.releaseBinding = () => {
+      releaseSession?.()
+      releaseEvents?.()
+    }
   }
   const update = (): void => {
-    const list = sessions.list.getSnapshot()
-    const id = Object.values(list.byId).find(row => (row.retainedBy.mainView ?? 0) > 0)?.id
-    const next = id === undefined ? undefined : sessions.binding(id)
-    if (id !== selected || next !== binding) {
-      releaseBinding()
-      if (id !== selected) {
-        entered = id
-        settleEntry()
-      }
-      selected = id
-      binding = next
-      attemptedTurn = undefined
-      const releaseSession = next?.session.subscribe(schedule)
-      const releaseEvents = next?.eventSource.subscribe(schedule)
-      releaseBinding = () => { releaseSession?.(); releaseEvents?.() }
+    const viewingIds = viewing.getSnapshot()
+    for (const [id, item] of shown) {
+      if (viewingIds.has(id)) continue
+      item.releaseBinding()
+      shown.delete(id)
     }
+    for (const id of viewingIds) {
+      if (shown.has(id)) continue
+      shown.set(id, {
+        sessionId: id,
+        binding: undefined,
+        releaseBinding: () => {},
+        entered: true,
+        attemptedTurn: undefined,
+      })
+    }
+    settleEntries()
+    for (const item of shown.values()) follow(item)
     schedule()
   }
   const focus = (): void => {
-    attemptedTurn = undefined
+    for (const item of shown.values()) item.attemptedTurn = undefined
     schedule()
   }
   ctx.effect(() => {
     const releaseList = sessions.list.subscribe(update)
+    const releaseViewing = viewing.subscribe(update)
     const releaseReading = reading.state.subscribe(() => {
-      settleEntry()
+      settleEntries()
       schedule()
     })
     document.addEventListener('visibilitychange', focus)
@@ -91,13 +127,14 @@ export function installReadingAcknowledgements(ctx: Context, sessions: Pick<ISes
     return async () => {
       active = false
       releaseList()
+      releaseViewing()
       releaseReading()
-      releaseBinding()
+      for (const item of shown.values()) item.releaseBinding()
       document.removeEventListener('visibilitychange', focus)
       window.removeEventListener('focus', focus)
       window.removeEventListener('blur', focus)
       if (frame !== undefined) cancelAnimationFrame(frame)
-      await pending
+      await Promise.all(pending.values())
     }
   }, 'session-status: visible reading acknowledgement')
 }

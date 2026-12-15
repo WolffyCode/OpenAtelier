@@ -5,7 +5,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { TestSessions } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as applyHost } from '../src/index.ts'
 import { apply, inject } from '../src/client/index.ts'
-import { ComposerAttachments } from '../src/client/ComposerAttachments.tsx'
+import { ComposerAttachments, type ComposerAttachmentsInjected } from '../src/client/ComposerAttachments.tsx'
 import { MessageImages, MessageImagesContent } from '../src/client/MessageImages.tsx'
 
 const IMAGE_SLOTS = [
@@ -36,11 +36,13 @@ async function bench() {
   } as never, () => null)
   const readFileDrag = vi.fn(() => undefined)
   ctx.provide('fileDrag', { actions: fileDrag, read: readFileDrag })
+  const claimsDrop = vi.fn((_target: EventTarget | null, _receiver: Element) => true)
+  ctx.provide('uiSession', { surfaces: { claimsDrop } } as never)
   const register = vi.spyOn(ctx.slots, 'register')
   const registerFactory = vi.spyOn(ctx.slots, 'registerFactory')
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
-  return { ctx, fiber, register, registerFactory, readFileDrag }
+  return { ctx, fiber, register, registerFactory, readFileDrag, claimsDrop }
 }
 
 describe('attachment plugin', () => {
@@ -49,8 +51,8 @@ describe('attachment plugin', () => {
   })
 
   it('registers all entries and removes them with the plugin fiber', async () => {
-    const { ctx, fiber, register, registerFactory, readFileDrag } = await bench()
-    expect(inject).toEqual(['slots', 'fileDrag'])
+    const { ctx, fiber, register, registerFactory, readFileDrag, claimsDrop } = await bench()
+    expect(inject).toEqual(['slots', 'fileDrag', 'uiSession'])
     expect(registerFactory.mock.calls[0]?.[0]).toMatchObject({
       name: 'conversation.images.content', scope: 'root', locale: 'conversation',
     })
@@ -61,9 +63,14 @@ describe('attachment plugin', () => {
       locale: 'conversation', component: ComposerAttachments,
     }])
     const composer = register.mock.calls.find(([options]) => options.name === 'conversation.input.attachments')!
-    const injectComposer = composer[0].inject as () => { readFileDrag: () => undefined }
-    injectComposer().readFileDrag()
+    const injectComposer = composer[0].inject as () => ComposerAttachmentsInjected
+    const injected = injectComposer()
+    const transfer = {} as DataTransfer
+    injected.readFileDrag(transfer)
     expect(readFileDrag).toHaveBeenCalledOnce()
+    const receiver = {} as Element
+    expect(injected.claimsDrop(null, receiver)).toBe(true)
+    expect(claimsDrop).toHaveBeenCalledExactlyOnceWith(null, receiver)
     for (const name of IMAGE_SLOTS) {
       expect(ctx.slots.entries(name)).toMatchObject([{ component: MessageImages, options: { priority: 100 } }])
     }

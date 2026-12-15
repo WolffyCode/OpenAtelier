@@ -30,7 +30,7 @@ import { WorkspacePicker } from '../src/client/WorkspacePicker.tsx'
 import { FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
 import { SECTION_HOOK_CONTEXT, SECTION_INJECT } from './section-scroller.client.ts'
-import { provideSessionStatus } from './session-status.client.ts'
+import { fullPageCommandTarget, provideSessionStatus } from './session-status.client.ts'
 
 const sid = (id: string) => id as SessionId
 const summary = (id: string, updatedAt: number): SessionSummary => ({
@@ -70,7 +70,7 @@ async function bench(access: 'fake' | 'static' = 'fake') {
   onTestFinished(() => { menuRegistry.dispose() })
   ctx.provide('contextMenus', { register: menuRegistry.register.bind(menuRegistry), resolve: menuRegistry.resolve.bind(menuRegistry), active: createSnapshotStore(null), open: vi.fn(), close: vi.fn() } as never)
   ctx.provide('uiConversation', {})
-  const status = provideSessionStatus(ctx)
+  const status = provideSessionStatus(ctx, { commandTarget: fullPageCommandTarget(() => sessionSnapshot) })
   await ctx.plugin(SlotRegistry).await()
   const accessSource = vi.fn((_kind: string, _id: string, _action: string): HostObservable<boolean> => ALLOWED)
   const stopGuard = vi.fn()

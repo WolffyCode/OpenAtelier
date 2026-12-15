@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
-import { allowAllAccess, contextMenuHook, makeTranslate, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
+import { allowAllAccess, bindSnapshotSelector, contextMenuHook, makeTranslate, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import { act, cleanup, createEvent, fireEvent, render, within } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { GlobalStandardProps, PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspacePickerInput } from '@deepseek-ai/dsh-client-ui-workspace/client'
+import { SessionSurfaceRegistry } from '@deepseek-ai/dsh-client-ui-session/src/client/surfaces.ts'
 import { ImportToast, type ImportFailureNotice } from '../src/client/ImportToast.tsx'
 import { ImportSessionsRow } from '../src/client/ImportSessions.tsx'
 import type {
@@ -34,13 +34,6 @@ const view = (id: string, title: string, sessionIds: SessionId[]) => ({
 const workspaces: WorkspaceSnapshot = {
   items: [view('w1', 'project-one', [sid('s-current')]), view('w2', 'project-two', []), view('w3', 'default-workspace', [sid('s-default')])],
   archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null,
-}
-
-function sessions(current: string): SessionListState {
-  const summary = (id: string, mainView: boolean): SessionSummary => ({
-    id: sid(id), displayTitle: id, running: false, blank: false, updatedAt: 1, retainedBy: mainView ? { mainView: 1 } : {},
-  })
-  return { ids: [sid('other'), sid(current)], byId: { [sid('other')]: summary('other', false), [sid(current)]: summary(current, true) }, phase: 'ready', projectionsBySession: {} }
 }
 
 const RESULT: DeepseekChatImportResult = {
@@ -90,9 +83,11 @@ function bench(options: BenchOptions = {}) {
     return occurrence.open ? <div role="menu" aria-label="workspace menu" /> : null
   }
   const useRemoteAccess = vi.fn((_action: string) => options.allowed ?? true)
+  // The full page showing the current Session is the only surface; it makes that Session the command target.
+  const surfaces = new SessionSurfaceRegistry()
+  surfaces.register({ sessionId: sid(options.current ?? 's-current'), element: document.createElement('main'), kind: 'main' })
   const standard: GlobalStandardProps = {
-    useSessions: hook(sessions(options.current ?? 's-current')),
-    useSessionStatus: unused, useSessionRetainInfo: unused, usePanelInfo: unused, useResource: unused,
+    useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused, usePanelInfo: unused, useResource: unused,
     useContextMenu: contextMenuHook(), ...responsiveHooks(), ...themeHooks(), useWorkspaces: hook(workspaces),
     ...allowAllAccess, useRemoteAccess,
   }
@@ -111,7 +106,8 @@ function bench(options: BenchOptions = {}) {
   const reportError = (text: string) => { failure.set({ text, sequence: ++sequence }) }
   const props: ImportSessionsRowProps = {
     ...standard, importArchive, importAccount, loadAccount, signIn, reportError, readHostLimits, renderFactorySlot, t,
-    useAccountSource: accountSource.use, formatTime: time => `time ${time}`,
+    useAccountSource: accountSource.use, useCommandTarget: bindSnapshotSelector(surfaces.commandTarget),
+    formatTime: time => `time ${time}`,
   }
   const rendered = render(<>
     <ImportSessionsRow {...props} />

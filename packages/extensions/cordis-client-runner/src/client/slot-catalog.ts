@@ -4026,7 +4026,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'forge.change-request.card.actions\', () => ctx.slots.register(\n      { name: \'forge.change-request.card.actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/experimental/client-ui-forge/src/client/slots.ts:92',
+    source: 'packages/experimental/client-ui-forge/src/client/slots.ts:95',
   },
   {
     key: 'forge.changes.file.menu',
@@ -4094,7 +4094,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'forge.changes.file.menu\', () => ctx.slots.register(\n      { name: \'forge.changes.file.menu\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/experimental/client-ui-forge/src/client/slots.ts:86',
+    source: 'packages/experimental/client-ui-forge/src/client/slots.ts:89',
   },
   {
     key: 'forge.changes.toolbar',
@@ -4161,7 +4161,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'forge.changes.toolbar\', () => ctx.slots.register(\n      { name: \'forge.changes.toolbar\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/experimental/client-ui-forge/src/client/slots.ts:84',
+    source: 'packages/experimental/client-ui-forge/src/client/slots.ts:87',
   },
   {
     key: 'forge.diff.comment.actions',
@@ -4228,7 +4228,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'forge.diff.comment.actions\', () => ctx.slots.register(\n      { name: \'forge.diff.comment.actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/experimental/client-ui-forge/src/client/slots.ts:90',
+    source: 'packages/experimental/client-ui-forge/src/client/slots.ts:93',
   },
   {
     key: 'forge.diff.line.annotation',
@@ -4284,7 +4284,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'forge.diff.line.annotation\', () => ctx.slots.register(\n      { name: \'forge.diff.line.annotation\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/experimental/client-ui-forge/src/client/slots.ts:88',
+    source: 'packages/experimental/client-ui-forge/src/client/slots.ts:91',
   },
   {
     key: 'forge.review.conversation',
@@ -4294,9 +4294,10 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     doc: 'The review detail\'s conversation about one change request, in the Session its chat tab shows.',
     registerOptions: [],
     ownerProps: [
-      '/** Owner props of `forge.review.conversation`. */\nexport interface ForgeReviewConversationProps {\n  /** Headline of the blank conversation, naming the change request. */\n  readonly headline: string\n  /** Shows the blank Session of a Workspace the reader picked in the conversation as the page\'s conversation. */\n  readonly onWorkspaceSelected: WorkspaceSelectedHandler\n}',
+      '/** Owner props of `forge.review.conversation`. */\nexport interface ForgeReviewConversationProps {\n  /** Headline of the blank conversation, naming the change request. */\n  readonly headline: string\n  /** Shows the blank Session of a Workspace the reader picked in the conversation as the page\'s conversation. */\n  readonly onWorkspaceSelected: WorkspaceSelectedHandler\n  /** Whether the hosting page or right-Sidebar tab is visible; passed to the conversation\'s Session surface. */\n  readonly onScreen: ObservableSnapshot<boolean>\n}',
     ],
     ownerPropsReferences: [
+      'ObservableSnapshot',
       'WorkspaceSelectedHandler',
     ],
     standardProps: [
@@ -4334,7 +4335,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'forge.review.conversation\', () => ctx.slots.register(\n      { name: \'forge.review.conversation\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/experimental/client-ui-forge/src/client/slots.ts:82',
+    source: 'packages/experimental/client-ui-forge/src/client/slots.ts:85',
   },
   {
     key: 'main',
@@ -6705,8 +6706,12 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     summary: 'Session-scoped Conversation occurrence hosted by one Sidebar chat tab.',
     doc: 'Session-scoped Conversation occurrence hosted by one Sidebar chat tab.',
     registerOptions: [],
-    ownerProps: [],
-    ownerPropsReferences: [],
+    ownerProps: [
+      '/** What the Sidebar chat tab tells its Conversation occurrence. */\nexport interface SidebarChatConversationOwnerProps {\n  /**\n   * Whether the tab is visible. A collapsed right Sidebar keeps a visited tab mounted but hidden, so the occurrence\n   * passes this to its Session surface instead of counting as read and as a command target while hidden.\n   */\n  readonly onScreen: ObservableSnapshot<boolean>\n}',
+    ],
+    ownerPropsReferences: [
+      'ObservableSnapshot',
+    ],
     standardProps: [
       'useRemoteAccess: (action: RemoteEndpoint) => boolean',
       'useResource: UseResource',
@@ -6742,7 +6747,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'sidebar.chat.conversation\', () => ctx.slots.register(\n      { name: \'sidebar.chat.conversation\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-subagent/src/client/sidebar-chat/index.tsx:45',
+    source: 'packages/client/ui-subagent/src/client/sidebar-chat/index.tsx:47',
   },
   {
     key: 'sidebar.footer.action',
@@ -8394,11 +8399,15 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     key: 'sidechat.conversation',
     kind: 'single',
     scope: 'session',
-    summary: 'Replace the embedded child Conversation; receives its Session scope and no owner data.',
-    doc: 'Replace the embedded child Conversation; receives its Session scope and no owner data. Absence leaves the tab body empty.',
+    summary: 'Replace the embedded child Conversation; receives its Session scope and whether the tab is visible.',
+    doc: 'Replace the embedded child Conversation; receives its Session scope and whether the tab is visible. Absence leaves\nthe tab body empty.',
     registerOptions: [],
-    ownerProps: [],
-    ownerPropsReferences: [],
+    ownerProps: [
+      '/** What the side conversation tab tells its Conversation occurrence. */\nexport interface SidechatConversationOwnerProps {\n  /** Whether the tab is visible; a collapsed right Sidebar keeps the tab mounted but hidden. */\n  readonly onScreen: ObservableSnapshot<boolean>\n}',
+    ],
+    ownerPropsReferences: [
+      'ObservableSnapshot',
+    ],
     standardProps: [
       'useRemoteAccess: (action: RemoteEndpoint) => boolean',
       'useResource: UseResource',
@@ -8434,7 +8443,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'sidechat.conversation\', () => ctx.slots.register(\n      { name: \'sidechat.conversation\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/experimental/client-ui-sidechat/src/client/views.tsx:30',
+    source: 'packages/experimental/client-ui-sidechat/src/client/views.tsx:39',
   },
   {
     key: 'tool.call.images',

@@ -46,7 +46,7 @@ export type { OpenPathActionProps, OpenPathInjected } from './OpenPathAction.tsx
 export type { OpenPathEmptyActionProps } from './OpenPathEmptyAction.tsx'
 
 /** Required services: sessions, layout selection, the slot registry, copy, Remote calls, and shortcuts. */
-export const inject = ['contextMenus', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'slots', 'locale', 'remote', 'remote.desktopFiles', 'remote.workspaceFiles', 'shortcuts', 'layout']
+export const inject = ['contextMenus', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'uiSession', 'slots', 'locale', 'remote', 'remote.desktopFiles', 'remote.workspaceFiles', 'shortcuts', 'layout']
 
 /**
  * Client plugin body: register dictionaries, workspace directory controls, and
@@ -77,9 +77,8 @@ export function apply(ctx: ClientContext): void {
   }, OpenInAppToast))
   const target = () => {
     if (ctx.layout.panelInfo.getSnapshot().activePanelId !== null) return undefined
-    const list = ctx.sessions.list.getSnapshot()
-    const session = Object.values(list.byId).find(row => (row.retainedBy.mainView ?? 0) > 0)
-    const root = session === undefined ? undefined : selectSessionDirectory(list, session.id)
+    const sessionId = ctx.uiSession.surfaces.commandTarget.getSnapshot()
+    const root = sessionId === undefined ? undefined : selectSessionDirectory(ctx.sessions.list.getSnapshot(), sessionId)
     const appId = controller.currentApp()
     return root && appId !== undefined ? { appId, path: root } : undefined
   }

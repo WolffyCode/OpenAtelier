@@ -23,12 +23,28 @@ export function ConversationContent(props: ConversationContentProps) {
   const {
     sessionId, phase, hero, useSession, useSessions, useSessionStatus,
     useWorkspaces, useInput, useComposerBlock, renderSlot, renderSlotChain,
-    moveDraft, t, useFactorySlot,
+    moveDraft, registerSurface, t, useFactorySlot,
   } = props
   const session = useSession(snapshot => snapshot)
   const Views = useFactorySlot('views', ConversationSessionView)
   const WidthControls = useFactorySlot('widthControls', NoConversationWidthControls)
   const [body, setBody] = useState<HTMLDivElement | null>(null)
+  const variant = props.variant
+  const surfaceInstance = props.surface?.instance
+  const surfaceOnScreen = props.surface?.onScreen
+  const surfaceViewed = props.surface?.viewed
+  // Every occurrence, full page or embedded, is one Session surface; this is the only place that registers it.
+  useEffect(() => {
+    if (body === null || sessionId === undefined) return undefined
+    return registerSurface({
+      sessionId,
+      element: body,
+      kind: variant === 'main' ? 'main' : 'embedded',
+      ...(surfaceInstance === undefined ? {} : { instance: surfaceInstance }),
+      ...(surfaceOnScreen === undefined ? {} : { onScreen: surfaceOnScreen }),
+      ...(surfaceViewed === undefined ? {} : { viewed: surfaceViewed }),
+    })
+  }, [body, sessionId, variant, surfaceInstance, surfaceOnScreen, surfaceViewed, registerSurface])
   const pendingInteraction = useSessionStatus(snapshot =>
     sessionId === undefined ? undefined : snapshot.get(sessionId)?.pendingInteraction)
   const inputState = useInput(s => s)

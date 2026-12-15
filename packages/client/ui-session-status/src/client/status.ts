@@ -1,6 +1,6 @@
 /** Client Session status table: running state, the effective pending interaction, and shared reading reminders. */
 import { Service, type Context } from '@deepseek-ai/cordis'
-import type { ISessions, SessionBinding, SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ISessions, SessionBinding, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -19,8 +19,8 @@ export interface SessionStatus {
   /** Highest-precedence domain request currently awaiting user interaction. */
   readonly pendingInteraction: SessionPendingInteraction | undefined
   /**
-   * Host-confirmed unread completion or explicit unread mark; an unacknowledged completion of the open Session the
-   * visible, focused main view retains is not shown until the view leaves it.
+   * Host-confirmed unread completion or explicit unread mark; an unacknowledged completion of an open Session
+   * being viewed (any registered surface) in the visible, focused window is not shown until it leaves view.
    */
   readonly completionUnread: boolean
   /** Latest unread completion ended with an execution error this Host observed. */
@@ -53,9 +53,8 @@ declare module '@deepseek-ai/dsh-client-ui-session/client' {
 export class UiSessionStatus extends Service implements HostObservable<SessionStatusSnapshot> {
   private readonly running = new Map<SessionId, boolean>()
   private statusSnapshot: SessionStatusSnapshot = new Map()
-  private viewedBinding: SessionBinding | undefined
-  private viewedOpenState: string | undefined
-  private releaseViewed = (): void => {}
+  /** Each viewed Session's binding and open state. */
+  private readonly viewed = new Map<SessionId, ViewedSession>()
   private readonly statusListeners = new Set<() => void>()
   /**
    * Package-internal Client copy of the Host reading records, which the reading installer follows into.
@@ -69,11 +68,13 @@ export class UiSessionStatus extends Service implements HostObservable<SessionSt
    * @param ctx - Client root context; its generated `sessionStatus` Remote namespace sends reading marks.
    * @param sessions - Controller-owned Session catalog and bindings.
    * @param pendingInteractions - effective pending request by Session, published by ui-session.
+   * @param viewing - Sessions the user is viewing, published by `uiSession.surfaces`.
    */
   constructor(
     ctx: Context,
     private readonly sessions: Pick<ISessions, 'list' | 'binding'>,
     private readonly pendingInteractions: HostObservable<ReadonlyMap<SessionId, SessionPendingInteraction>>,
+    private readonly viewing: HostObservable<ReadonlySet<SessionId>>,
   ) {
     super(ctx, 'uiSession.sessionStatus')
     const reading = new SessionReadModel(ctx.remote.sessionStatus)
@@ -90,6 +91,10 @@ export class UiSessionStatus extends Service implements HostObservable<SessionSt
       const disposePending = pendingInteractions.subscribe(() => { this.publishStatus() })
       const disposeReading = reading.state.subscribe(() => { this.publishStatus() })
       const disposeView = watchViewVisibility(() => { this.publishStatus() })
+      const disposeViewing = viewing.subscribe(() => {
+        this.followViewing()
+        this.publishStatus()
+      })
       this.reconcileStatus()
       return () => {
         disposeStatus()
@@ -97,7 +102,9 @@ export class UiSessionStatus extends Service implements HostObservable<SessionSt
         disposePending()
         disposeReading()
         disposeView()
-        this.releaseViewed()
+        disposeViewing()
+        for (const viewed of this.viewed.values()) viewed.release()
+        this.viewed.clear()
       }
     }, 'session-status: Session status table')
   }
@@ -149,33 +156,52 @@ export class UiSessionStatus extends Service implements HostObservable<SessionSt
         this.running.delete(id)
       }
     }
-    this.followMainView(list)
+    this.followViewing()
     this.publishStatus()
   }
 
-  /** Follow the main-view Session's binding, whose open state decides whether its natural reminder is hidden. */
-  private followMainView(list: SessionListState): void {
-    const id = Object.values(list.byId).find(row => (row.retainedBy.mainView ?? 0) > 0)?.id
-    const binding = id === undefined ? undefined : this.sessions.binding(id)
-    if (binding === this.viewedBinding) return
-    this.releaseViewed()
-    this.viewedBinding = binding
-    this.viewedOpenState = binding?.session.getSnapshot().openState
+  /** Follow each viewed Session's binding, whose open state decides whether its natural reminder is hidden. */
+  private followViewing(): void {
+    const viewingIds = this.viewing.getSnapshot()
+    for (const [id, viewed] of this.viewed) {
+      if (viewingIds.has(id) && this.sessions.binding(id) === viewed.binding) continue
+      viewed.release()
+      this.viewed.delete(id)
+    }
+    for (const id of viewingIds) {
+      if (this.viewed.has(id)) continue
+      const binding = this.sessions.binding(id)
+      if (binding === undefined) continue
+      this.viewed.set(id, this.watchOpenState(binding))
+    }
+  }
+
+  private watchOpenState(binding: SessionBinding): ViewedSession {
+    const viewed: ViewedSession = {
+      binding,
+      openState: binding.session.getSnapshot().openState,
+      release: () => {},
+    }
     // Only the open state affects the table.
-    this.releaseViewed = binding?.session.subscribe(() => {
+    viewed.release = binding.session.subscribe(() => {
       const openState = binding.session.getSnapshot().openState
-      if (openState === this.viewedOpenState) return
-      this.viewedOpenState = openState
+      if (openState === viewed.openState) return
+      viewed.openState = openState
       this.publishStatus()
-    }) ?? (() => {})
+    })
+    return viewed
   }
 
   private publishStatus(): void {
     const pending = this.pendingInteractions.getSnapshot()
     const reading = this.reading.state.getSnapshot().items
     const list = this.sessions.list.getSnapshot()
-    // The visible, focused main view acknowledges its open Session's completions; hiding them meanwhile avoids a flash.
-    const viewing = viewVisible() && this.viewedOpenState === 'open' ? this.viewedBinding?.sessionId : undefined
+    // A visible, focused window acknowledges its viewed open Sessions' completions; hiding them meanwhile avoids a flash.
+    const isWindowViewed = viewVisible()
+    const viewing = new Set<SessionId>()
+    for (const [id, viewed] of this.viewed) {
+      if (isWindowViewed && viewed.openState === 'open') viewing.add(id)
+    }
     const ids = new Set<SessionId>([
       ...(Object.keys(list.byId) as SessionId[]),
       ...this.running.keys(),
@@ -186,7 +212,7 @@ export class UiSessionStatus extends Service implements HostObservable<SessionSt
     for (const id of ids) {
       const record = reading[id]
       const unread = record !== undefined
-        && (record.manualUnread || (id !== viewing && record.completedTurn > record.readTurn))
+        && (record.manualUnread || (!viewing.has(id) && record.completedTurn > record.readTurn))
       next.set(id, {
         running: this.running.get(id),
         pendingInteraction: pending.get(id),
@@ -198,6 +224,12 @@ export class UiSessionStatus extends Service implements HostObservable<SessionSt
     this.statusSnapshot = next
     notifySubscribers(this.statusListeners, '[session-status] Session status')
   }
+}
+
+interface ViewedSession {
+  readonly binding: SessionBinding
+  openState: string | undefined
+  release: () => void
 }
 
 /** Whether the page is visible and focused; without a document there is no view. */

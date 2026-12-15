@@ -65,8 +65,12 @@ export function installWorkspaceShortcuts(
   markSession: (sessionId: SessionId, unread: boolean) => void,
 ): void {
   const t = ctx.locale.bind('workspace')
-  const current = () => Object.values(ctx.sessions.list.getSnapshot().byId)
-    .find(row => (row.retainedBy.mainView ?? 0) > 0)
+  // Session commands act on the command target (the Conversation the user is working in), not on the main-view
+  // retention, which stays on the full-page Session while another view has the user's attention.
+  const current = () => {
+    const sessionId = ctx.uiSession.surfaces.commandTarget.getSnapshot()
+    return sessionId === undefined ? undefined : ctx.sessions.list.getSnapshot().byId[sessionId]
+  }
   const addReason = () => ctx.slots.entries('sidebar.workspaces.directoryFlow').length === 0
     ? t('shortcut.noPicker')
     : controls.state.getSnapshot().directoryBusy ? t('shortcut.directoryBusy') : null
@@ -91,7 +95,7 @@ export function installWorkspaceShortcuts(
     })
   register('session.rename', () => t('rename.session.title'), ['rename session'], 'KeyG', ['primary', 'alt'], ['primary', 'alt'], (context) => {
     const target = current()
-    return target === undefined || target.blank || (context.modal !== null && context.modal !== 'sidebar') || ctx.layout.panelInfo.getSnapshot().activePanelId !== null
+    return target === undefined || target.blank || (context.modal !== null && context.modal !== 'sidebar')
       ? { status: 'blocked', reason: t('shortcut.noSession') }
       : { status: 'handled', run: () => { controls.rename(target.id, target.title?.trim() ?? '') } }
   })
@@ -133,7 +137,6 @@ export function installWorkspaceShortcuts(
       // Like the row menu, a Peer that may not mark reading has no reading command.
       if (!ctx.remoteAccess.source('session', target.id, 'sessionStatus/mark').getSnapshot()) return { status: 'pass' }
       if (context.modal !== null) return { status: 'blocked', reason: t('shortcut.closeDialog') }
-      if (ctx.layout.panelInfo.getSnapshot().activePanelId !== null) return { status: 'blocked', reason: t('shortcut.closePanel') }
       if (ctx.workspaces.list.getSnapshot().archivedSessionIds.includes(target.id)) {
         return { status: 'blocked', reason: t('shortcut.archivedReading') }
       }

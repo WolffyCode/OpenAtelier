@@ -116,6 +116,25 @@ describe('target-neutral Conversation apply wiring', () => {
     await b.runtime.dispose()
   })
 
+  it('registers the Conversation content and its Session body without the full page', async () => {
+    const b = await bench({ declareConversation: false })
+    // A root layout that declares no `main`, as an embedding host's shell does.
+    await b.runtime.root.declare({
+      'settings.general.group.interaction.item': { kind: 'list', scope: 'root' },
+    }, (_props: { renderSlot?: unknown }) => null)
+    b.runtime.renderRoot()
+    expect(b.runtime.slots.spec('main')).toBeUndefined()
+    expect(b.runtime.slots.entries('main.conversation')).toHaveLength(0)
+    expect(b.runtime.factoryOf('conversation.content').scope).toBe('session-maybe')
+    expect(b.runtime.slots.entries('conversation.session')).toHaveLength(1)
+    expect(b.runtime.slots.entries('conversation.composer.bar')).toHaveLength(1)
+    expect(b.runtime.slots.entries('conversation.session.header')).toHaveLength(0)
+    await b.feature.dispose()
+    expect(() => b.runtime.factoryOf('conversation.content')).toThrow('no definition')
+    expect(b.runtime.slots.entries('conversation.session')).toHaveLength(0)
+    await b.runtime.dispose()
+  })
+
   it('provides both action and assembly services without installing Chat', async () => {
     const b = await bench()
     expect(b.runtime.ctx.get('conversation')).toBeDefined()

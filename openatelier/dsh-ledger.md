@@ -143,6 +143,84 @@
 | 0309-D9 | `packages/client/ui-settings-general/tests/components.client.spec.tsx` | 验证设置的产品版本与内核版本可以不同 |
 | 0309-D9 | `packages/client/ui-sidebar/src/client/SidebarRoot.tsx` | 本地构建徽标使用产品版本并保留提交后缀 |
 | 0309-D9 | `packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx` | 验证徽标的版本选择和提交后缀 |
+| 0310-D1 | `packages/account/deepseek-chat-import/package.json` | 依赖 ui-session（会话界面登记） |
+| 0310-D1 | `packages/account/deepseek-chat-import/src/client/ImportSessions.tsx` | 默认工作区改读命令对象 |
+| 0310-D1 | `packages/account/deepseek-chat-import/src/client/mount.ts` | 注入 uiSession，给导入对话框命令对象 |
+| 0310-D1 | `packages/account/deepseek-chat-import/tests/import-sessions.client.spec.tsx` | 夹具改用会话界面登记 |
+| 0310-D1 | `packages/account/deepseek-chat-import/tests/mount.client.spec.ts` | 夹具提供 uiSession |
+| 0310-D1 | `packages/account/deepseek-chat-import/tsconfig.client.json` | 依赖 ui-session（会话界面登记） |
+| 0310-D1 | `packages/client/ui-agent-preset/src/client/AgentPresetComposerSeat.tsx` | 输入框预设按 shown 判断 |
+| 0310-D1 | `packages/client/ui-agent-preset/src/client/AgentPresetSeat.tsx` | 新会话预设按 shown 判断 |
+| 0310-D1 | `packages/client/ui-agent-preset/src/client/index.ts` | 座位按 shown 判断；设置里的动作改读命令对象 |
+| 0310-D1 | `packages/client/ui-agent-preset/tests/apply.client.spec.ts` | 整页界面替身；inject 断言加 uiSession |
+| 0310-D1 | `packages/client/ui-agent-preset/tests/components.client.spec.tsx` | 夹具从 mainView 换成 shown |
+| 0310-D1 | `packages/client/ui-attachment/README.i18n.yaml` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-attachment/README.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-attachment/README.zh.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-attachment/package.json` | 依赖 ui-session（会话界面登记） |
+| 0310-D1 | `packages/client/ui-attachment/src/client/ComposerAttachments.tsx` | 附件区接收元素交给拖放归属判断 |
+| 0310-D1 | `packages/client/ui-attachment/src/client/drop-events.ts` | 外部文件只进落点那一处；不归自己的照样挡住浏览器打开 |
+| 0310-D1 | `packages/client/ui-attachment/src/client/index.ts` | 注入 uiSession，给附件区 claimsDrop |
+| 0310-D1 | `packages/client/ui-attachment/tests/composer-attachments.client.spec.tsx` | 新增多个输入框的拖放归属测试 |
+| 0310-D1 | `packages/client/ui-attachment/tests/plugin.client.spec.ts` | inject 断言加 uiSession；核 claimsDrop 转到 surfaces |
+| 0310-D1 | `packages/client/ui-attachment/tsconfig.json` | 依赖 ui-session（会话界面登记） |
+| 0310-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-conversation/README.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-conversation/README.zh.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-conversation/src/client/apply.ts` | 对话正文工厂和两个子插座脱离 main 登记 |
+| 0310-D1 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 工厂输入加 surface，注入加 registerSurface |
+| 0310-D1 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 工厂根元素登记会话界面 |
+| 0310-D1 | `packages/client/ui-conversation/tests/apply-wiring.client.spec.tsx` | 新增没有 main 时正文工厂照样在 |
+| 0310-D1 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 注入 registerSurface；新增整页和嵌入的登记测试 |
+| 0310-D1 | `packages/client/ui-open-in-app/src/client/index.ts` | ⌥⌘O 改读命令对象 |
+| 0310-D1 | `packages/client/ui-open-in-app/tests/browser-plugin.client.spec.ts` | 夹具改用会话界面；inject 断言加 uiSession |
+| 0310-D1 | `packages/client/ui-session-status/README.i18n.yaml` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-session-status/README.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-session-status/README.zh.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-session-status/src/client/acknowledge.ts` | 正在看改读 uiSession.surfaces.viewing |
+| 0310-D1 | `packages/client/ui-session-status/src/client/index.ts` | 正在看改读 uiSession.surfaces.viewing |
+| 0310-D1 | `packages/client/ui-session-status/src/client/model.ts` | 正在看改读 uiSession.surfaces.viewing |
+| 0310-D1 | `packages/client/ui-session-status/src/client/read.ts` | 正在看改读 uiSession.surfaces.viewing |
+| 0310-D1 | `packages/client/ui-session-status/src/client/status.ts` | 正在看改读 uiSession.surfaces.viewing |
+| 0310-D1 | `packages/client/ui-session-status/tests/access.client.spec.ts` | 正在看替身改成 viewing |
+| 0310-D1 | `packages/client/ui-session-status/tests/acknowledge.client.spec.ts` | 正在看替身改成 viewing；新增宿主报告隐藏时不确认已读、显示后才确认 |
+| 0310-D1 | `packages/client/ui-session-status/tests/status-view.client.spec.ts` | 未读改读 viewing；新增两处同时在看的测试 |
+| 0310-D1 | `packages/client/ui-session-status/tests/status.client.spec.ts` | 正在看替身改成 viewing |
+| 0310-D1 | `packages/client/ui-session-status/tests/viewing-from-main-view.client.ts` | 测试替身：单个整页时的正在看 |
+| 0310-D1 | `packages/client/ui-session/README.i18n.yaml` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-session/README.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-session/README.zh.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-session/src/client/index.ts` | 提供 uiSession.surfaces，在 document 上跟焦点和按下 |
+| 0310-D1 | `packages/client/ui-session/src/client/surfaces.ts` | 会话界面登记：正在看、有界面、命令对象、焦点持有者、拖放归属 |
+| 0310-D1 | `packages/client/ui-session/tests/surfaces.client.spec.ts` | 会话界面登记的单测，含焦点持有者和拖放归属 |
+| 0310-D1 | `packages/client/ui-workspace/README.i18n.yaml` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-workspace/README.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-workspace/README.zh.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-workspace/src/client/locales.ts` | 删掉随全局页判断一起没用的 shortcut.closePanel 词条 |
+| 0310-D1 | `packages/client/ui-workspace/src/client/navigation.ts` | startSession 的当前会话改读命令对象 |
+| 0310-D1 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 会话快捷键改读命令对象；删掉到不了的全局页判断 |
+| 0310-D1 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 整页命令对象替身 |
+| 0310-D1 | `packages/client/ui-workspace/tests/session-status.client.ts` | 整页命令对象替身 |
+| 0310-D1 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 命令对象替身；全局页时的原因断言改成 noSession；新增焦点在 B 只作用于 B |
+| 0310-D1 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 整页命令对象替身 |
+| 0310-D1 | `packages/extensions/ui-cordis/src/client/CordisPanel.tsx` | 面板的当前会话改读命令对象 |
+| 0310-D1 | `packages/extensions/ui-cordis/src/client/index.ts` | 注入 uiSession，给面板命令对象 |
+| 0310-D1 | `packages/extensions/ui-cordis/src/client/slots.ts` | 面板注入加 commandTarget |
+| 0310-D1 | `packages/extensions/ui-cordis/tests/panel-placement.client.spec.tsx` | 夹具改用命令对象钩子 |
+| 0310-D1 | `packages/client/ui-primitives/src/client/use-value-source.ts` | useValueSource：把渲染时的值发布成身份不变的可观察来源（右栏可见性交给会话界面） |
+| 0310-D1 | `packages/client/ui-primitives/src/client/index.ts` | 导出 useValueSource |
+| 0310-D1 | `packages/client/ui-primitives/tests/use-value-source.client.spec.tsx` | useValueSource 的单测 |
+| 0310-D1 | `packages/client/ui-primitives/README.md` | 说明 useValueSource |
+| 0310-D1 | `packages/client/ui-primitives/README.zh.md` | 说明 useValueSource |
+| 0310-D1 | `packages/client/ui-primitives/README.i18n.yaml` | 说明 useValueSource 的翻译记录 |
+| 0310-D1 | `packages/client/ui-subagent/src/client/sidebar-chat/index.tsx` | 右栏子 agent 对话把页签可见性交给会话界面（surface.onScreen） |
+| 0310-D1 | `packages/client/ui-subagent/tests/sidebar-chat.client.spec.tsx` | 新增右栏收起后不算正在看、不当命令对象、展开后恢复的串联回归 |
+| 0310-D1 | `packages/experimental/client-ui-sidechat/src/client/views.tsx` | 右栏侧边对话把页签可见性交给会话界面 |
+| 0310-D1 | `packages/experimental/client-ui-sidechat/tests/views.client.spec.tsx` | 核页签可见性交给会话界面 |
+| 0310-D1 | `packages/experimental/client-ui-forge/src/client/review-page/ReviewChat.tsx` | 评审对话把宿主可见性交给会话界面 |
+| 0310-D1 | `packages/experimental/client-ui-forge/src/client/review-page/ReviewDetailPane.tsx` | 把宿主可见性传给评审对话 |
+| 0310-D1 | `packages/experimental/client-ui-forge/src/client/slots.ts` | forge.review.conversation 加 onScreen |
+| 0310-D1 | `packages/experimental/client-ui-forge/tests/review-chat.client.spec.tsx` | 核宿主可见性交给会话界面 |
 
 ## 定制
 
@@ -328,6 +406,8 @@
 | 0307-D6 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 桌面组合检查和身份选项的 Host 服务目录 |
 | 0307-D6 | `pnpm-lock.yaml` | 桌面组合和启动身份检查 |
 | 0310-P1 | `pnpm-lock.yaml` | agent 协议标识和画布七个私有包 |
+| 0310-D1 | `pnpm-lock.yaml` | 三个包依赖 ui-session |
+| 0310-D1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 右栏三处对话插槽加 onScreen |
 | 0310-P1 | `docs/config-catalog.md` | agent 协议标识和画布七个私有包的源入口 |
 | 0310-P1 | `docs/config-catalog.zh.md` | agent 协议标识和画布七个私有包的源入口 |
 | 0310-P1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 画布七个私有包清单 |

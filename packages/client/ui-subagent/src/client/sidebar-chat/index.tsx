@@ -5,6 +5,8 @@ import type {
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ResourceProvider } from '@deepseek-ai/dsh-client-resources/client'
 import type { ConversationViewsProps, WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { useValueSource } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { PaneId, SidebarRightTabDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {
   HostObservable, PropsRenderFactories, PropsRenderSlots, PropsRuntime, TranslateNS,
@@ -42,7 +44,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
   interface SlotMap {
     /** Session-scoped Conversation occurrence hosted by one Sidebar chat tab. */
-    'sidebar.chat.conversation': { kind: 'single'; scope: 'session'; inject: SidebarChatInjected }
+    'sidebar.chat.conversation': { kind: 'single'; scope: 'session'; inject: SidebarChatInjected; owner: SidebarChatConversationOwnerProps }
   }
 }
 
@@ -228,6 +230,15 @@ export interface SidebarChatInjected {
   readonly openWorkspace: WorkspaceSelectedHandler
 }
 
+/** What the Sidebar chat tab tells its Conversation occurrence. */
+export interface SidebarChatConversationOwnerProps {
+  /**
+   * Whether the tab is visible. A collapsed right Sidebar keeps a visited tab mounted but hidden, so the occurrence
+   * passes this to its Session surface instead of counting as read and as a command target while hidden.
+   */
+  readonly onScreen: ObservableSnapshot<boolean>
+}
+
 /** Fixed Chat selection used by an embedded Conversation occurrence. */
 export function FixedChatConversationView(props: ConversationViewsProps) {
   return <>{props.renderSlot('conversation.session', { view: 'chat' })}</>
@@ -238,7 +249,7 @@ export type ConversationSlotPanelProps = PropsRuntime<'sidebar.chat.conversation
 
 /** Render the shared Conversation content for one explicitly provided child Session. */
 export function ConversationSlotPanel({
-  sessionId, useSession, useConversation, useSessions, renderFactorySlot, openWorkspace,
+  sessionId, useSession, useConversation, useSessions, renderFactorySlot, openWorkspace, onScreen,
 }: ConversationSlotPanelProps) {
   const session = useSession(value => value)
   const conversation = useConversation(value => value)
@@ -250,7 +261,9 @@ export function ConversationSlotPanel({
   const settling = (shellPhase === 'blank' && session.openState === 'loading' && summaryBlank !== true)
   const hero = shellPhase === 'blank' && (session.openState === 'open' || summaryBlank === true)
   const phase = settling ? 'settling' : hero ? 'hero' : 'active'
-  return renderFactorySlot('conversation.content', { variant: 'embedded', phase, hero, onWorkspaceSelected: openWorkspace }, {
+  return renderFactorySlot('conversation.content', {
+    variant: 'embedded', phase, hero, onWorkspaceSelected: openWorkspace, surface: { onScreen },
+  }, {
     slots: { views: FixedChatConversationView },
   })
 }
@@ -263,13 +276,14 @@ export type SidebarChatTabProps =
 export function SidebarChatTab({ useResource, useTabInfo, SessionProvider, renderSlot }: SidebarChatTabProps) {
   const { tab } = useTabInfo()
   const resource = useResource<'subagentchat'>(tab.contentId)
+  const onScreen = useValueSource(tab.visible)
   return (
     <div className={css.root} data-sidebar-chat="">
       {resource.value === undefined
         ? null
         : (
           <SessionProvider session={resource.value.reference}>
-            {renderSlot('sidebar.chat.conversation', {})}
+            {renderSlot('sidebar.chat.conversation', { onScreen })}
           </SessionProvider>
         )}
     </div>

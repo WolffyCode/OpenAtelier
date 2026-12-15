@@ -14,6 +14,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import type { DeepseekChatImportFailureReason, DeepseekChatImportResult } from '../types.ts'
 import type { ImportProgress } from './upload.ts'
@@ -63,7 +64,11 @@ export interface DeepseekChatImportAccount {
 /** Callbacks injected by the plugin apply closure. */
 export interface DeepseekChatImportInjected {
   /** Account import availability and sign-in state, observed through a framework hook. */
-  readonly hooks: { accountSource: HostObservable<DeepseekChatImportAccountSource> }
+  readonly hooks: {
+    accountSource: HostObservable<DeepseekChatImportAccountSource>
+    /** The Session window-level commands act on; its Workspace is the default destination. */
+    commandTarget: HostObservable<SessionId | undefined>
+  }
   /**
    * Ask the Host what it can import.
    * @returns the most Sessions one import writes, once `accountSource` reflects the answer, or null when the question
@@ -170,13 +175,12 @@ function isZip(file: File): boolean {
 }
 
 function ImportDialog({
-  importArchive, importAccount, loadAccount, signIn, formatTime, useAccountSource, renderFactorySlot, useSessions, useWorkspaces,
+  importArchive, importAccount, loadAccount, signIn, formatTime, useAccountSource, useCommandTarget, renderFactorySlot, useWorkspaces,
   maxSessions, onClose, reportError, t,
 }: ImportSessionsRowProps & { maxSessions: number | null; onClose: () => void }) {
   const account = useAccountSource(state => state)
   const workspaces = useWorkspaces(state => state.items)
-  const currentSessionId = useSessions(state => Object.values(state.byId)
-    .find(session => (session.retainedBy.mainView ?? 0) > 0)?.id)
+  const currentSessionId = useCommandTarget(target => target)
   const [file, setFile] = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
   const [workspaceId, setWorkspaceId] = useState<WorkspaceId | undefined>(

@@ -45,7 +45,7 @@ Internal Web image drags do not show the full-page overlay. A foreign or expired
 
 ### Drop overlay
 
-While an external file drag is over the page, the full-viewport overlay announces the drop: illustration, title, and a limits line when drops are accepted. An open `aria-modal` dialog suppresses the overlay and background composer intake, clears any active file drag, and leaves claimed drops to local handlers; unclaimed drags are rejected and file drops cannot open in the browser. The overlay only shows state — the owner's document-level listeners decide accept or reject, and the drop handler reports which dropped members are directories through the entry API so the owner can cite or refuse them.
+While an external file drag is over the page, the full-viewport overlay announces the drop: illustration, title, and a limits line when drops are accepted. An open `aria-modal` dialog suppresses the overlay and background composer intake, clears any active file drag, and leaves claimed drops to local handlers; unclaimed drags are rejected and file drops cannot open in the browser. With several composers mounted, only the one whose Session surface lies under the drop takes it (`ctx.uiSession.surfaces.claimsDrop`); the others still keep the browser from opening the file. Leaving the window ends the drag for every composer. The overlay only shows state — the owner's document-level listeners decide accept or reject, and the drop handler reports which dropped members are directories through the entry API so the owner can cite or refuse them.
 
 -----
 

@@ -27,6 +27,9 @@ import type {
 // Type-only service merge for ctx.slots.
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { renderSessionArea } from './session-provider.tsx'
+import { SessionSurfaceRegistry, type SessionSurfaces } from './surfaces.ts'
+
+export type { SessionFocusOwner, SessionSurfaceRegistration, SessionSurfaces } from './surfaces.ts'
 
 /** Selector hook over the Session Controller list and current selection. */
 export type UseSessions = SnapshotSelectorHook<SessionListState>
@@ -294,6 +297,9 @@ export class UiSession extends Service {
   }
   /** Renderer-facing adapter for `session` and `session-maybe` scopes. */
   readonly adapter: SlotScopeAdapter
+  private readonly surfaceRegistry = new SessionSurfaceRegistry()
+  /** Mounted Conversations: reading, command target, shown Sessions and drop ownership. */
+  readonly surfaces: SessionSurfaces = this.surfaceRegistry
 
   /**
    * @param ctx - Client root context.
@@ -314,10 +320,12 @@ export class UiSession extends Service {
 
     ctx.effect(() => {
       const disposeList = sessions.list.subscribe(() => { this.publishMain() })
+      const disposeSurfaceListeners = typeof document === 'undefined' ? undefined : this.surfaceRegistry.install(document)
       this.publishMain()
       return () => {
         this.active = false
         disposeList()
+        disposeSurfaceListeners?.()
         this.disposeMainRetain()
         const records = [...this.bindings.values]
         this.bindings.clear()

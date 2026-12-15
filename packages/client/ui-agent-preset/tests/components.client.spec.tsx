@@ -11,7 +11,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bindSnapshotSelector, responsiveHooks, type ResponsiveHookOptions } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { SessionRetainInfo } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { AgentPresetComposerSeat } from '../src/client/AgentPresetComposerSeat.tsx'
 import type { AgentPresetComposerSeatProps } from '../src/client/AgentPresetComposerSeat.tsx'
@@ -43,8 +42,6 @@ const SEAT_READY: AgentPresetSeatState = {
   introduce: false,
 }
 
-const useSessionRetainInfo = <Selected,>(selector: (value: undefined) => Selected): Selected => selector(undefined)
-
 /** The runtime's own `{name}` substitution, so a test reads the shown text. */
 function translate(key: keyof typeof en, params?: Record<string, unknown>): string {
   const template = en[key]
@@ -56,7 +53,7 @@ function translate(key: keyof typeof en, params?: Record<string, unknown>): stri
 function renderSeat(
   state: Partial<AgentPresetSeatState> = {},
   select: () => Promise<string | undefined> = () => Promise.resolve(undefined),
-  session?: { id: string; retainInfo: SessionRetainInfo | undefined },
+  session?: { id: string; shown: boolean },
   enabled = true,
   responsive: ResponsiveHookOptions = {},
 ) {
@@ -76,9 +73,8 @@ function renderSeat(
     sessionId: session === undefined ? undefined : brandString<SessionId>(session.id),
     useDeveloperTools: bindSnapshotSelector(developerTools),
     useAgentPresetSeat: bindSnapshotSelector(store),
-    useSessionRetainInfo: session === undefined
-      ? useSessionRetainInfo
-      : <Selected,>(selector: (value: SessionRetainInfo | undefined) => Selected) => selector(session.retainInfo),
+    useSurfaceShown: bindSnapshotSelector(createSnapshotStore<ReadonlySet<SessionId>>(
+      new Set(session?.shown === true ? [brandString<SessionId>(session.id)] : []))),
     t: translate,
   } as AgentPresetSeatProps
   render(<AgentPresetSeat {...props} />)
@@ -99,7 +95,7 @@ interface SummaryView {
 const STARTED = { blank: false, lastPromptAt: 1 }
 const UNSTARTED = { blank: true, lastPromptAt: null }
 
-/** A started Session whose log records no preset, in the main view. */
+/** A started Session whose log records no preset, with a mounted Conversation. */
 const IMPORTED: SummaryView = {
   blank: false,
   projectionValues: { agentPreset: null, agentPresetSelectable: true, sessionListMetadata: STARTED },
@@ -111,7 +107,7 @@ type ComposerAround = 'card-and-editor' | 'card' | 'none'
 function renderComposerSeat(
   summary: SummaryView | undefined,
   state: Partial<AgentPresetSeatState> = {},
-  mainView = 1,
+  shown = true,
   noticeDismissed = false,
   around: ComposerAround = 'none',
 ) {
@@ -125,7 +121,8 @@ function renderComposerSeat(
     load: vi.fn(() => Promise.resolve()), select: vi.fn(() => Promise.resolve(undefined)), introduced: vi.fn(), dismissRefusal: vi.fn(),
     dismissComposerNotice: vi.fn(() => { dismissed.set(true) }),
   }
-  const retainInfo: SessionRetainInfo = { referenceCount: mainView, retainedBy: mainView === 0 ? {} : { mainView } }
+  const surfaceShown = createSnapshotStore<ReadonlySet<SessionId>>(
+    new Set(shown ? [brandString<SessionId>('s1'), brandString<SessionId>('s2')] : []))
   const seat = (sessionId: string) => {
     const chip = (
       <AgentPresetComposerSeat {...({
@@ -137,7 +134,7 @@ function renderComposerSeat(
         useDeveloperTools: bindSnapshotSelector(createSnapshotStore(true)),
         useAgentPresetSeat: bindSnapshotSelector(store),
         useComposerNoticeDismissed: bindSnapshotSelector(dismissed),
-        useSessionRetainInfo: <Selected,>(selector: (value: SessionRetainInfo | undefined) => Selected) => selector(retainInfo),
+        useSurfaceShown: bindSnapshotSelector(surfaceShown),
         t: translate,
       } as AgentPresetComposerSeatProps)} />
     )
@@ -224,14 +221,12 @@ describe('the new-session chip', () => {
     expect(actions.select).not.toHaveBeenCalled()
   })
 
-  it('renders only for a Session retained by the main view', () => {
-    renderSeat({}, undefined, {
-      id: 's1', retainInfo: { referenceCount: 1, retainedBy: { mainView: 1 } },
-    })
+  it('renders only for a Session whose Conversation is mounted', () => {
+    renderSeat({}, undefined, { id: 's1', shown: true })
     expect(screen.getByRole('button')).toBeTruthy()
     cleanup()
 
-    renderSeat({}, undefined, { id: 's1', retainInfo: undefined })
+    renderSeat({}, undefined, { id: 's1', shown: false })
     expect(screen.queryByRole('button')).toBeNull()
   })
 
@@ -483,8 +478,8 @@ describe('the composer chip', () => {
     expect(actions.load).not.toHaveBeenCalled()
   })
 
-  it('renders only in the main view', () => {
-    const actions = renderComposerSeat(IMPORTED, {}, 0)
+  it('renders only where its Session has a mounted Conversation', () => {
+    const actions = renderComposerSeat(IMPORTED, {}, false)
 
     expect(actions.view.container.firstChild).toBeNull()
     expect(actions.load).not.toHaveBeenCalled()
@@ -520,7 +515,7 @@ describe('the composer chip notice', () => {
   const WITH_CHAT: Partial<AgentPresetSeatState> = { options: [{ id: 'standard' }, { id: 'chat' }, { id: 'mine' }] }
 
   it('says above the chip that the preset can be chosen, and dismisses on its close button', () => {
-    const actions = renderComposerSeat(IMPORTED, WITH_CHAT, 1, false, 'card-and-editor')
+    const actions = renderComposerSeat(IMPORTED, WITH_CHAT, true, false, 'card-and-editor')
 
     const notice = screen.getByRole('note', { name: en.composerNoticeTitle })
     expect(notice.textContent).toContain(en.composerNoticeBody)
@@ -540,7 +535,7 @@ describe('the composer chip notice', () => {
   })
 
   it('goes to the editor it covers on a click, and steps aside for that Session only', () => {
-    const actions = renderComposerSeat(IMPORTED, WITH_CHAT, 1, false, 'card-and-editor')
+    const actions = renderComposerSeat(IMPORTED, WITH_CHAT, true, false, 'card-and-editor')
 
     fireEvent.click(screen.getByText(en.composerNoticeBody))
 
@@ -556,7 +551,7 @@ describe('the composer chip notice', () => {
 
   // The editor cancels `beforeinput` and applies the text itself, so ordinary typing fires no `input` event.
   it.each(['beforeinput', 'input'])('steps aside at the first %s in the editor, and stays for one elsewhere in the composer', (type) => {
-    const actions = renderComposerSeat(IMPORTED, WITH_CHAT, 1, false, 'card-and-editor')
+    const actions = renderComposerSeat(IMPORTED, WITH_CHAT, true, false, 'card-and-editor')
 
     fireEvent(screen.getByRole('checkbox', { name: 'another control of the card' }), new Event(type, { bubbles: true }))
     expect(screen.getByRole('note')).toBeTruthy()
@@ -570,7 +565,7 @@ describe('the composer chip notice', () => {
     { name: 'a composer card without an editor', around: 'card' as const },
     { name: 'no composer card around the chip', around: 'none' as const },
   ])('steps aside on a click with $name to focus', ({ around }) => {
-    const actions = renderComposerSeat(IMPORTED, WITH_CHAT, 1, false, around)
+    const actions = renderComposerSeat(IMPORTED, WITH_CHAT, true, false, around)
 
     fireEvent.click(screen.getByText(en.composerNoticeTitle))
 
@@ -579,7 +574,7 @@ describe('the composer chip notice', () => {
   })
 
   it('stays away once dismissed in this browser', () => {
-    renderComposerSeat(IMPORTED, WITH_CHAT, 1, true)
+    renderComposerSeat(IMPORTED, WITH_CHAT, true, true)
 
     expect(screen.getByRole('button', { name: 'Agent preset: Standard mode' })).toBeTruthy()
     expect(screen.queryByRole('note')).toBeNull()

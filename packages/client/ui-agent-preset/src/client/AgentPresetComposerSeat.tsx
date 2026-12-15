@@ -52,25 +52,25 @@ export type AgentPresetComposerSeatProps =
  * Render the composer agent-preset chip.
  * @param props - composed slot props.
  * @returns the chip, its notice until dismissed, and any pending selection refusal, or null for a Session whose log
- * has no started turn, a Session whose preset is fixed, or a view other than the main one.
+ * has no started turn, a Session whose preset is fixed, or a Session whose Conversation is not mounted.
  */
 export function AgentPresetComposerSeat({
-  sessionId, useSessions, useSessionRetainInfo, load, select, dismissRefusal, dismissComposerNotice, yieldComposerNotice,
+  sessionId, useSessions, useSurfaceShown, load, select, dismissRefusal, dismissComposerNotice, yieldComposerNotice,
   useAgentPresetSeat, useDeveloperTools, useComposerNoticeDismissed, useComposerNoticeYielded, t,
 }: AgentPresetComposerSeatProps) {
   const developerTools = useDeveloperTools(value => value)
   const noticeDismissed = useComposerNoticeDismissed(value => value)
   const noticeYielded = useComposerNoticeYielded(sessions => sessions.includes(sessionId))
   const state = useAgentPresetSeat(snapshot => snapshot)
-  // The chip controller follows the main view's Session, as the new-session chip does.
-  const main = useSessionRetainInfo(info => (info?.retainedBy.mainView ?? 0) > 0)
+  // The chip is offered only where this Session's Conversation is mounted, as the new-session chip is.
+  const isShown = useSurfaceShown(shown => shown.has(sessionId))
   const offered = useSessions((sessions) => {
     const values = sessions.byId[sessionId]?.projectionValues
     // `sessionListMetadata.blank`, not the summary's `blank`: it changes with `agentPresetSelectable`, in the frame
     // of the Session's first `turn/start`. The summary's `blank` clears earlier, when this page's first prompt is
     // accepted, and a new Session would show the chip until that frame arrives.
     return values?.sessionListMetadata?.blank === false && values.agentPresetSelectable === true
-  }) && main
+  }) && isShown
 
   useEffect(() => {
     if (offered) void load()

@@ -16,7 +16,7 @@ const onRefresh = vi.fn()
 function panelProps(viewport: { width: number; height: number }): CordisPanelProps {
   return {
     wide: true, t, onRefresh,
-    useSessions: useValue({ byId: {} }),
+    useCommandTarget: useValue(undefined),
     useDocumentViewport: () => viewport,
     useInventory: useValue({
       rows: [{ pluginId: 'plugin-1' as CordisDynamicPluginId, agentId: 'session-1' as SessionId, packages: [{

@@ -62,6 +62,8 @@ export interface CordisPanelFace {
     runErrors: HostObservable<ReadonlyMap<CordisDynamicPluginId, CordisRunFailure>>
     renderFailures: HostObservable<ReadonlyMap<CordisDynamicPluginId, DynamicCordisRenderFailure>>
     loaded: HostObservable<readonly DynamicCordisLivePackage[]>
+    /** The Session window-level commands act on (`uiSession.surfaces.commandTarget`). */
+    commandTarget: HostObservable<SessionId | undefined>
   }
   onApprove(requestId: ApprovalRequestId, approveFutureVersions: boolean): Promise<void>
   onDecline(requestId: ApprovalRequestId): Promise<void>

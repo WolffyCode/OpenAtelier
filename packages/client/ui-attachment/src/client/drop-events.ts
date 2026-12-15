@@ -28,6 +28,8 @@ function droppedDirectories(dataTransfer: DataTransfer, files: readonly File[]):
  * @param dragDepth - the view's retained nested-drag counter.
  * @param setDragActive - publish whether a file drag is active.
  * @param readFileDrag - resolve an original image retained by this application during a browser drag.
+ * @param ownsDrop - whether a drag at this event target belongs to this view; several composers share one document,
+ *   and only the one under the drop takes it. A drag no view owns still cannot open in the browser.
  * @returns cleanup for exactly these listeners.
  */
 export function installDocumentDropEvents(
@@ -36,6 +38,7 @@ export function installDocumentDropEvents(
   dragDepth: { current: number },
   setDragActive: (active: boolean) => void,
   readFileDrag: (transfer: DataTransfer) => File | undefined,
+  ownsDrop: (target: EventTarget | null) => boolean,
 ): () => void {
   const fileTransfer = (event: globalThis.DragEvent): DataTransfer | null => {
     const dataTransfer = event.dataTransfer
@@ -48,38 +51,56 @@ export function installDocumentDropEvents(
     dragDepth.current = 0
     setDragActive(false)
   }
+  const refuse = (event: globalThis.DragEvent, dataTransfer: DataTransfer): void => {
+    if (event.type === 'dragover' && !event.defaultPrevented) dataTransfer.dropEffect = 'none'
+    event.preventDefault()
+  }
   const guardModal = (event: globalThis.DragEvent, dataTransfer: DataTransfer): boolean => {
     if (document.querySelector('[role="dialog"][aria-modal="true"]') === null) return false
     reset()
-    if (event.type === 'dragover' && !event.defaultPrevented) dataTransfer.dropEffect = 'none'
-    event.preventDefault()
+    refuse(event, dataTransfer)
+    return true
+  }
+  // A drag over another view's surface is that view's; this one only keeps the browser from opening the file.
+  const guardForeign = (event: globalThis.DragEvent, dataTransfer: DataTransfer): boolean => {
+    if (ownsDrop(event.target)) return false
+    refuse(event, dataTransfer)
     return true
   }
   const onDragEnter = (event: globalThis.DragEvent): void => {
     const dataTransfer = fileTransfer(event)
-    if (dataTransfer === null || guardModal(event, dataTransfer)) return
+    if (dataTransfer === null || guardModal(event, dataTransfer) || guardForeign(event, dataTransfer)) return
     event.preventDefault()
     dragDepth.current += 1
     if (!dataTransfer.types.includes(FILE_DRAG_TOKEN_TYPE)) setDragActive(true)
   }
   const onDragOver = (event: globalThis.DragEvent): void => {
     const dataTransfer = fileTransfer(event)
-    if (dataTransfer === null || guardModal(event, dataTransfer)) return
+    if (dataTransfer === null || guardModal(event, dataTransfer) || guardForeign(event, dataTransfer)) return
     event.preventDefault()
     dataTransfer.dropEffect = canAcceptDrop ? 'copy' : 'none'
   }
   const onDragLeave = (event: globalThis.DragEvent): void => {
     const dataTransfer = fileTransfer(event)
     if (dataTransfer === null || guardModal(event, dataTransfer)) return
-    dragDepth.current = Math.max(0, dragDepth.current - 1)
-    if (dragDepth.current === 0) setDragActive(false)
     const leftViewport = event.clientX <= 0 || event.clientY <= 0
       || event.clientX >= window.innerWidth || event.clientY >= window.innerHeight
-    if ((event.target === document.documentElement || event.target === document.body) && leftViewport) reset()
+    // Leaving the window ends every view's drag, whichever surface the drag was over.
+    if ((event.target === document.documentElement || event.target === document.body) && leftViewport) {
+      reset()
+      return
+    }
+    if (!ownsDrop(event.target)) return
+    dragDepth.current = Math.max(0, dragDepth.current - 1)
+    if (dragDepth.current === 0) setDragActive(false)
   }
   const onDrop = (event: globalThis.DragEvent): void => {
     const dataTransfer = fileTransfer(event)
     if (dataTransfer === null || guardModal(event, dataTransfer)) return
+    if (guardForeign(event, dataTransfer)) {
+      reset()
+      return
+    }
     event.preventDefault()
     reset()
     if (canAcceptDrop) {

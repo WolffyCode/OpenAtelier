@@ -1,5 +1,6 @@
 /** The forge panel's extension slots and the props their owners pass. */
 
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChangeRequestRef, ChangeRequestState } from '@deepseek-ai/dsh-experimental-forge/types'
 import type { ForgeLensFile } from '../types.ts'
@@ -74,6 +75,8 @@ export interface ForgeReviewConversationProps {
   readonly headline: string
   /** Shows the blank Session of a Workspace the reader picked in the conversation as the page's conversation. */
   readonly onWorkspaceSelected: WorkspaceSelectedHandler
+  /** Whether the hosting page or right-Sidebar tab is visible; passed to the conversation's Session surface. */
+  readonly onScreen: ObservableSnapshot<boolean>
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {

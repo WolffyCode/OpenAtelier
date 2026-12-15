@@ -22,6 +22,8 @@
     { "path": "../../client/ui-layout" },
     { "path": "../../client/ui-primitives" },
     { "path": "../../client/ui-renderer" },
+    { "path": "../../client/ui-session" },
+    { "path": "../../core/session" },
     { "path": "../../client/ui-settings/tsconfig.client.json" },
     { "path": "../../client/ui-settings-account" },
     { "path": "../../client/ui-workspace/tsconfig.client.json" },

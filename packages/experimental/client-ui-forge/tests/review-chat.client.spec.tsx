@@ -103,7 +103,7 @@ function renderChat(overrides: Partial<ChatTabProps> = {}, connect?: ReviewChatF
     return <>{children}</>
   }
   const props: ChatTabProps = {
-    frame: reviewed(7), sessionId: undefined, onConversation, chat, renderSlot, SessionProvider, t, ...overrides,
+    frame: reviewed(7), sessionId: undefined, onConversation, chat, visible: true, renderSlot, SessionProvider, t, ...overrides,
   }
   const view = render(<ChatTab {...props} />)
   const rerender = (next: Partial<ChatTabProps>): void => { view.rerender(<ChatTab {...props} {...next} />) }
@@ -114,6 +114,20 @@ function renderChat(overrides: Partial<ChatTabProps> = {}, connect?: ReviewChatF
   }
   return { view, props, chat, retained, slots, slot, provided, rerender, onConversation }
 }
+
+describe('ReviewChat visibility', () => {
+  it('hands the conversation whether its host is visible, following a collapsed and reopened Sidebar', async () => {
+    const b = renderChat({ sessionId: S1 })
+    await settle()
+    const onScreen = b.slot().onScreen
+    expect(onScreen.getSnapshot()).toBe(true)
+    b.rerender({ sessionId: S1, visible: false })
+    expect(b.slot().onScreen).toBe(onScreen)
+    expect(onScreen.getSnapshot()).toBe(false)
+    b.rerender({ sessionId: S1, visible: true })
+    expect(onScreen.getSnapshot()).toBe(true)
+  })
+})
 
 describe('ReviewChat start', () => {
   it('starts a conversation about the change request once, retains it, binds the change request, and quotes it in the draft', async () => {
@@ -409,12 +423,13 @@ describe('ReviewConversation', () => {
       return null
     }
     const onWorkspaceSelected = vi.fn<WorkspaceSelectedHandler>()
+    const onScreen = createSnapshotStore(true)
     const props = {
       sessionId: S1, useSession: bindSnapshotSelector(session), useConversation: bindSnapshotSelector(conversation),
-      useSessions: bindSnapshotSelector(sessions), renderFactorySlot, headline: 'Review demo #7', onWorkspaceSelected,
+      useSessions: bindSnapshotSelector(sessions), renderFactorySlot, headline: 'Review demo #7', onWorkspaceSelected, onScreen,
     }
     const view = render(<ReviewConversation {...props as ReviewConversationProps} />)
-    return { view, factory, onWorkspaceSelected }
+    return { view, factory, onWorkspaceSelected, onScreen }
   }
 
   it.each([
@@ -431,6 +446,7 @@ describe('ReviewConversation', () => {
     expect(b.view.container.querySelector(`[data-forge-review-conversation="${S1}"]`)).not.toBeNull()
     expect(b.factory).toEqual([['conversation.content', {
       variant: 'embedded', phase, hero, headline: 'Review demo #7', onWorkspaceSelected: b.onWorkspaceSelected,
+      surface: { onScreen: b.onScreen },
     }, { slots: { views: ReviewChatView } }]])
   })
 

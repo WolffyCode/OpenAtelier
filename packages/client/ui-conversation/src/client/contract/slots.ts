@@ -12,7 +12,7 @@ import type {
   ChildrenDecl, FactoryComponentPropsOf, FactoryLocalComponentPropsOf,
   InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { SessionPendingInteraction, SessionSurfaceRegistration } from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
@@ -511,6 +511,11 @@ export interface ConversationShellInjected {
 /** Business callbacks injected into the shared Conversation content. */
 export interface ConversationInjected {
   /**
+   * Register this occurrence as a Session surface (`ctx.uiSession.surfaces`) while it shows a Session.
+   * @returns idempotent disposer.
+   */
+  registerSurface: (registration: SessionSurfaceRegistration) => () => void
+  /**
    * Move this occurrence's draft text and attachments to another Session. Both Sessions must be retained; a draft
    * with a submission in flight stays where it is.
    */
@@ -750,6 +755,11 @@ export interface ConversationContentInputProps {
   onWorkspaceSelected: WorkspaceSelectedHandler
   /** Text the blank-session Hero shows instead of its default headline and preview badge. */
   headline?: string | undefined
+  /**
+   * The host's facts about this occurrence for its Session surface registration: its instance identity and whether it
+   * is on screen and viewed. Omitted fields keep the registry defaults (on screen and viewed while mounted).
+   */
+  surface?: Pick<SessionSurfaceRegistration, 'instance' | 'onScreen' | 'viewed'> | undefined
 }
 
 /** Values passed from shared content to its occurrence-selected width controls. */
