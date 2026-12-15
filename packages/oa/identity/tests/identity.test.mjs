@@ -5,6 +5,14 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { configureDesktopEnvironment, desktopIdentity, desktopPaths, initializeDesktopRoot } from '../index.mjs'
 
+test('all channels share a product release independent of the package manager', () => {
+  const { productVersion } = desktopIdentity()
+  assert.match(productVersion, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u)
+  for (const channel of ['dev', 'alpha', 'beta', 'release']) {
+    assert.equal(desktopIdentity(channel, tmpdir()).productVersion, productVersion)
+  }
+})
+
 test('packaged channels isolate data and override inherited Host settings', () => {
   const home = mkdtempSync(join(tmpdir(), 'oa-channels-'))
   assert.equal(desktopIdentity().channel, 'alpha')
@@ -29,6 +37,7 @@ test('packaged channels isolate data and override inherited Host settings', () =
     assert.equal(environment.DSH_TELEMETRY_DISABLED, '1')
     assert.equal(environment.DSH_DESKTOP_ACCOUNT_SIGN_IN, 'off')
     assert.equal(environment.DSH_DESKTOP_STARTUP_WELCOME, 'off')
+    assert.equal(environment.DSH_USER_AGENT_VERSION, '2')
     assert.equal(environment.OA_DOCUMENTS_DIRECTORY, undefined)
   }
 })

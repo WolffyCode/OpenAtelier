@@ -5,6 +5,7 @@ export interface DesktopIdentity {
   readonly appName: string
   readonly documentsFolder: string
   readonly productName: string
+  readonly productVersion: string
   readonly appId: string
   readonly protocol: string
   readonly copyright: string

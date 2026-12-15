@@ -29,7 +29,7 @@ export function desktopIdentity(channel = 'alpha', appRoot) {
     portBase = firstPort + portsPerCheckout * (Number.parseInt(hash, 16) % checkoutSlots)
   }
   return {
-    ...channels[channel], channel, productName: 'OpenAtelier', appId: `com.wolffycode.openatelier${suffix}`,
+    ...channels[channel], channel, productName: 'OpenAtelier', productVersion: '0.0.0', appId: `com.wolffycode.openatelier${suffix}`,
     protocol: channel === 'release' ? 'openatelier' : `openatelier-${channel}`,
     copyright: 'Copyright © 2026 WolffyCode. Based on DeepSeek Harness (MIT).',
     welcomeBrand: 'oa-brand/wordmark.svg', icon: `oa-icons/${channel}/icon.png`, macIcon: `oa-icons/${channel}/icon.icns`, portBase,

@@ -25,7 +25,7 @@ Call `desktopIdentity` and `desktopPaths` before startup. `initializeDesktopRoot
 
 ## Understand the implementation
 
-The development bundle ID and inspector ports derive from the same directory hash. Packaged applications read the channel from application metadata. Display names and persistent folder names have separate fields.
+The development bundle ID and inspector ports derive from the same directory hash. Packaged applications read the channel from application metadata. Display names and persistent folder names have separate fields. All channels share `desktopIdentity().productVersion` in `index.mjs`. Change this field for an OpenAtelier release. The bundled DSH packages keep their own versions for compatibility checks.
 
 ## Model Experience
 

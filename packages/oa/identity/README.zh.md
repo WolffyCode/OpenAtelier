@@ -27,7 +27,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-开发版的应用标识和调试端口从同一个目录哈希算出。打包应用从应用元数据读取渠道。显示名和落盘文件夹名分别保存。
+开发版的应用标识和调试端口从同一个目录哈希算出。打包应用从应用元数据读取渠道。显示名和落盘文件夹名分别保存。所有渠道共用 `index.mjs` 中的 `desktopIdentity().productVersion`。OpenAtelier 升版时只改这个字段。随包的 DSH 各包保留自己的版本，供兼容性检查使用。
 
 <a id="model-experience"></a>
 ## 模型体验
