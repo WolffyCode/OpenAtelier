@@ -21,7 +21,7 @@ The desktop packager, shell and development launcher use this private ESM librar
 
 ## Use this package
 
-Call `desktopIdentity` and `desktopPaths` before startup. `initializeDesktopRoot` verifies the channel and format in `oa-root.json` before creating component directories. `configureDesktopEnvironment` sets the Host environment and preserves the shared agent directory setting.
+Call `desktopIdentity` and `desktopPaths` before startup. `initializeDesktopRoot` verifies the channel and format in `oa-root.json` before creating component directories. `configureDesktopEnvironment` sets the shell and Host environment and preserves the shared agent directory setting. It sets `DSH_DESKTOP_STARTUP_WELCOME=off` so the workspace opens even without an API key. Users can configure providers in Settings → Models.
 
 ## Understand the implementation
 

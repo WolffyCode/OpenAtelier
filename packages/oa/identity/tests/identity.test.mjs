@@ -20,11 +20,15 @@ test('packaged channels isolate data and override inherited Host settings', () =
     initializeDesktopRoot(identity, paths, '1')
     initializeDesktopRoot(identity, paths, '2')
     assert.equal(JSON.parse(readFileSync(join(paths.root, 'oa-root.json'))).createdBy, '1')
-    const environment = { DSH_HOME: home, DSH_TELEMETRY_DISABLED: '', DSH_DESKTOP_ACCOUNT_SIGN_IN: 'on', OA_DOCUMENTS_DIRECTORY: home }
+    const environment = {
+      DSH_HOME: home, DSH_TELEMETRY_DISABLED: '', DSH_DESKTOP_ACCOUNT_SIGN_IN: 'on',
+      DSH_DESKTOP_STARTUP_WELCOME: 'on', OA_DOCUMENTS_DIRECTORY: home,
+    }
     configureDesktopEnvironment(environment, identity, paths, '2')
     assert.equal(environment.DSH_HOME, join(paths.root, 'dsh'))
     assert.equal(environment.DSH_TELEMETRY_DISABLED, '1')
     assert.equal(environment.DSH_DESKTOP_ACCOUNT_SIGN_IN, 'off')
+    assert.equal(environment.DSH_DESKTOP_STARTUP_WELCOME, 'off')
     assert.equal(environment.OA_DOCUMENTS_DIRECTORY, undefined)
   }
 })

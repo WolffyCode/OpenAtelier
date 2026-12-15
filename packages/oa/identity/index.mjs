@@ -75,7 +75,7 @@ export function initializeDesktopRoot(identity, paths, version) {
   }
 }
 
-/** Set the environment inherited by every desktop Host, including replacements.
+/** Set the shell startup policy and the environment inherited by every desktop Host, including replacements.
  * @param environment Destination environment.
  * @param identity Resolved channel.
  * @param paths Validated data locations.
@@ -85,6 +85,7 @@ export function configureDesktopEnvironment(environment, identity, paths, versio
   Object.assign(environment, {
     OA_CHANNEL: identity.channel, OA_DATA_ROOT: paths.root, OA_DOCUMENTS_FOLDER: identity.documentsFolder,
     DSH_HOME: paths.home, DSH_TELEMETRY_DISABLED: '1', DSH_DESKTOP_ACCOUNT_SIGN_IN: 'off',
+    DSH_DESKTOP_STARTUP_WELCOME: 'off',
     DSH_PRODUCT_NAME: identity.appName, DSH_PRODUCT_COPYRIGHT: identity.copyright,
     DSH_USER_AGENT_PRODUCT: 'openatelier', DSH_USER_AGENT_VERSION: version,
     DSH_USER_AGENT_URL: 'https://github.com/WolffyCode/OpenAtelier', DSH_USER_AGENT_SUFFIX: `oa-channel/${identity.channel}`,

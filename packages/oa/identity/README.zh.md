@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用这个包
 
-启动前先调 `desktopIdentity` 和 `desktopPaths`。`initializeDesktopRoot` 先核对 `oa-root.json` 里的渠道和格式，再创建组件目录。`configureDesktopEnvironment` 设置 Host 的环境变量，保留共享的 agent 目录设置。
+启动前先调 `desktopIdentity` 和 `desktopPaths`。`initializeDesktopRoot` 先核对 `oa-root.json` 里的渠道和格式，再创建组件目录。`configureDesktopEnvironment` 设置壳子和 Host 的环境变量，保留共享的 agent 目录设置。它将 `DSH_DESKTOP_STARTUP_WELCOME` 设为 `off`，用户无需 API 钥匙就能进入工作区，随后可以在「设置 → 模型」里配置提供商。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
