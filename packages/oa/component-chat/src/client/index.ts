@@ -7,7 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { Availability, CanvasComponentType } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { ISLAND_ITEM_SLOT, ISLAND_ORDER } from '@openatelier/shell/client/contract'
-import { CHAT_KIND, type ChatComponentService, type ChatContentProvider, type ChatKind } from '../contract.ts'
+import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
 import type { Config } from '../index.ts'
 import { ChatBody, ChatIcon, CreateChat, NewSession, contentHook } from './content.tsx'
 import { IslandSessions, recentSessions } from './recent.tsx'
@@ -69,7 +69,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   ctx.effect(() => ctx.locale.register(locale, { en, zh }), 'component-chat: locale')
   const t = ctx.locale.bind(locale)
   ctx.effect(() => targets.register(sessionTarget), 'component-chat: sessions')
-  const type: CanvasComponentType<ChatKind> = {
+  const type: CanvasComponentType = {
     kind: CHAT_KIND, implementation, label: () => t('chat'), icon: 'chat', color: 'chat',
     defaultSize: { w: 560, h: 720 }, minSize: { w: 260, h: 180 },
     host: 'per-host', multiple: true, create: { order: 10 },
@@ -121,7 +121,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   }, IslandSessions)), 'component-chat: recent sessions')
   ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
     name: ISLAND_ITEM_SLOT, id: 'component-chat.new', order: ISLAND_ORDER.newSession, locale,
-    inject: () => ({ start: () => ctx.uiWorkspace.startSession() }),
+    inject: () => ({ start: () => { ctx.uiWorkspace.startSession() } }),
   }, NewSession)), 'component-chat: new session')
   ctx.effect(() => ctx.contextMenus.register({
     id: 'component-chat.new', target: 'canvas', order: 20,

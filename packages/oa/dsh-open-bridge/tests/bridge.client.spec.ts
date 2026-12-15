@@ -19,7 +19,7 @@ it('captures the initiating chat before notification and hands navigation back o
     openWithFocus: (_id, run) => { run() },
     closeWithFocus: (_id, _pane, run) => { run() },
   })
-  onTestFinished(() => controller.tabDomain.dispose())
+  onTestFinished(() => { controller.tabDomain.dispose() })
   const available = controller.canOpen('browser')
   expect(available.getSnapshot()).toBe(true)
   const parent = brandString<SessionId>('parent')
@@ -58,5 +58,5 @@ it('captures the initiating chat before notification and hands navigation back o
   expect(controller.tabsIn(parent)).toEqual([])
   await owner.dispose()
   expect(available.getSnapshot()).toBe(true)
-  expect(() => controller.openTab('browser')).toThrow('no session surface')
+  expect(() => { controller.openTab('browser') }).toThrow('no session surface')
 })

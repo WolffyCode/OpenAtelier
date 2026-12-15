@@ -71,8 +71,8 @@ const generalSection = 'general'
 export function apply(ctx: Context): void {
   ctx.remoteAccess.whenAccess('settings/describe', () => ctx.slots.inject(sectionSlot, function* () {
     const panel = createSnapshotStore<PanelState>({ open: false, section: generalSection })
-    const open = (section = panel.getSnapshot().section) => panel.set({ open: true, section })
-    const close = () => panel.set({ ...panel.getSnapshot(), open: false })
+    const open = (section = panel.getSnapshot().section) => { panel.set({ open: true, section }) }
+    const close = () => { panel.set({ ...panel.getSnapshot(), open: false }) }
     const translate = ctx.locale.bind(modalName)
     const sections = orderedRows(ctx, sectionSlot)
     const steps = orderedRows(ctx, 'settings.onboarding')

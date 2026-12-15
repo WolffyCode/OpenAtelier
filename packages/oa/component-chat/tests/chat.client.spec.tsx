@@ -168,7 +168,7 @@ describe('conversation card', () => {
   it('round-trips a child, excludes routing from identity and preserves absent target data', async () => {
     const { canvas, owner } = await bench()
     owner.open({ parentSessionId: sid('a'), childSessionId: sid('child'), mode: 'continuable' })
-    await waitFor(() => expect(canvas.components.getSnapshot()).toHaveLength(1))
+    await waitFor(() => { expect(canvas.components.getSnapshot()).toHaveLength(1) })
     const { type } = canvas
     const saved = JSON.stringify(canvas.components.getSnapshot()[0]!.state)
     expect(saved).not.toMatch(/dsh-resource:|handle/)
@@ -211,7 +211,7 @@ describe('conversation card', () => {
 
 function Probe({ useChatContentInfo }: PropsRuntime<'oa.chat.content'>) {
   const info = useChatContentInfo()
-  return <button onClick={() => info.replaceTarget(state('b').target)}>{JSON.stringify(info.target)}</button>
+  return <button onClick={() => { info.replaceTarget(state('b').target) }}>{JSON.stringify(info.target)}</button>
 }
 
 describe('content ownership', () => {
@@ -226,7 +226,7 @@ describe('content ownership', () => {
     expect(count('a')).toBe(1)
     canvas.mountBody(componentId)
     fireEvent.click(await screen.findByRole('button'))
-    await waitFor(() => expect(count('b')).toBe(1))
+    await waitFor(() => { expect(count('b')).toBe(1) })
     expect(count('a')).toBe(0)
     await canvas.close(componentId)
     expect(count('b')).toBe(0)
@@ -490,7 +490,7 @@ describe('recent conversations', () => {
     expect(unarchive).toHaveBeenLastCalledWith(sid('child'))
     expect(canvas.cards.getSnapshot()).toHaveLength(0)
     fireEvent.click(screen.getByText('Chat child'))
-    await waitFor(() => expect(canvas.components.getSnapshot()[0]?.state).toEqual(state('child')))
-    await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull())
+    await waitFor(() => { expect(canvas.components.getSnapshot()[0]?.state).toEqual(state('child')) })
+    await waitFor(() => { expect(screen.queryByRole('searchbox')).toBeNull() })
   })
 })

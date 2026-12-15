@@ -19,7 +19,7 @@ export function apply(ctx: Context): void {
       return local && target.type === 'session' ? 'mine' : 'not-mine'
     },
   }
-  ctx.effect(() => () => sessions.dispose(), 'embedded: pending references')
+  ctx.effect(() => () => { sessions.dispose() }, 'embedded: pending references')
   const input = {
     acquire: sessions.acquire.bind(sessions),
     picker: sessions.picker.bind(sessions),

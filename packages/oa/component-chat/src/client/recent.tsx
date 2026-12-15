@@ -76,7 +76,7 @@ export function RecentSessions({ t, recent, creation, close }: RecentProps) {
   const [failure, setFailure] = useState<string>()
   const [content, setContent] = useState<{ query: string; ids: SessionId[]; failed?: boolean }>()
   const query = text.trim()
-  const change = useCallback((event: ChangeEvent<HTMLInputElement>) => setText(event.currentTarget.value), [])
+  const change = useCallback((event: ChangeEvent<HTMLInputElement>) => { setText(event.currentTarget.value) }, [])
   const index = useMemo(() => new TextSearchIndex(rows, row => ({
     fuzzy: [row.title, row.workspace], substring: [row.id],
   })), [rows])
@@ -91,7 +91,7 @@ export function RecentSessions({ t, recent, creation, close }: RecentProps) {
       console.warn('Session content search failed', error)
       setContent({ query, ids: [], failed: true })
     })
-    return () => controller.abort()
+    return () => { controller.abort() }
   }, [query, recent])
   const matches = useMemo(() => {
     const local = query ? index.search(query) : rows
@@ -149,8 +149,8 @@ export function RecentSessions({ t, recent, creation, close }: RecentProps) {
 
 export function IslandSessions({ t, recent }: Omit<RecentProps, 'creation' | 'close'>) {
   const [open, setOpen] = useState(false)
-  const show = useCallback(() => setOpen(true), [])
-  const close = useCallback(() => setOpen(false), [])
+  const show = useCallback(() => { setOpen(true) }, [])
+  const close = useCallback(() => { setOpen(false) }, [])
   return <>
     <Button variant="toolbar" size="sm" onClick={show}>{t('sessions')}</Button>
     <Modal open={open} title={t('recent')} closeLabel={t('close')} onClose={close}>

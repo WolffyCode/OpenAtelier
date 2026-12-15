@@ -19,7 +19,7 @@ const sessionTargetSchema: z.ZodType<Extract<ConversationTarget, { readonly type
   parent: z.string().transform(value => brandString<OaSessionId>(value)).optional(),
 }).transform(({ type, session, parent }) => parent === undefined ? { type, session } : { type, session, parent })
 
-export const sessionTarget: ConversationTargetDefinition<'session'> = {
+export const sessionTarget: ConversationTargetDefinition = {
   type: 'session',
   schema: sessionTargetSchema,
   identity: target => target.session,

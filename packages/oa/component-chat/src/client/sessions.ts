@@ -164,7 +164,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     this.pending.set(id, { reference, cancel })
     // The canvas ends the picker before publishing its component in the same step.
     // Let watch take ownership first. A withdrawn picker leaves this reservation pending.
-    signal?.addEventListener('abort', () => queueMicrotask(cancel), { once: true })
+    signal?.addEventListener('abort', () => { queueMicrotask(cancel) }, { once: true })
     return cancel
   }
 

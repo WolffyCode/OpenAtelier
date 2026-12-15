@@ -10,7 +10,7 @@ const id = z.string().min(1).transform(value => brandString<OaSessionId>(value))
 const envelope = z.object({ target: z.looseObject({ type: z.string().min(1) }) })
 
 /** The parent is routing information, never part of Session identity. */
-export const sessionTarget: ConversationTargetDefinition<'session'> = {
+export const sessionTarget: ConversationTargetDefinition = {
   type: 'session',
   schema: z.object({ type: z.literal('session'), session: id, parent: id.optional() })
     .transform(({ type, session, parent }) => parent === undefined ? { type, session } : { type, session, parent }),

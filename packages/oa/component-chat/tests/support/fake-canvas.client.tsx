@@ -5,7 +5,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
   CanvasComponentInfo, CanvasComponentType, CanvasId, CanvasService, CardId, CardOpenResult, CardSummary,
   ComponentCreateInfo, ComponentId, ComponentKind, ComponentSummary, CreateCardOptions, NewComponent, OpenOptions,
-  OpenResult, RevealOptions, SceneRequest, UseCanvasComponentInfo, UseComponentCreate,
+  OpenResult, RevealOptions, SceneRequest, UseCanvasComponentInfo,
 } from '@openatelier/canvas/client/contract'
 import { CHAT_KIND, type ChatKind, type ChatState } from '../../src/contract.ts'
 
@@ -41,7 +41,7 @@ export class FakeCanvas implements CanvasService {
         } as UseCanvasComponentInfo,
       } } },
       'canvas.component.create': { kind: 'keyed', scope: 'root', inject: { hooks: {
-        componentCreate: (_standard, source) => (() => source.getSnapshot()) as UseComponentCreate,
+        componentCreate: (_standard, source) => (() => source.getSnapshot()),
       } } },
       'canvas.component.icon': { kind: 'keyed', scope: 'root' },
       'oa.shell.island.item': { kind: 'list', scope: 'root' },
@@ -98,9 +98,9 @@ export class FakeCanvas implements CanvasService {
             signal, canvasId: this.currentCanvas.getSnapshot(), cardId, host: first.host,
             near: this.focused.getSnapshot()?.componentId,
           },
-          resolve: choice.resolve, cancel: () => controller.abort(),
+          resolve: choice.resolve, cancel: () => { controller.abort() },
         }
-        signal.addEventListener('abort', () => choice.resolve(undefined), { once: true })
+        signal.addEventListener('abort', () => { choice.resolve(undefined) }, { once: true })
         this.runtime.renderSlot('canvas.component.create', {}, {
           entryKey: this.type.implementation, hookContext: createSnapshotStore(info),
         })
@@ -117,9 +117,9 @@ export class FakeCanvas implements CanvasService {
         this.type.identity!(this.type.state.parse(item.state)) === this.type.identity!(parsed))
       if (same) return this.reveal(same.id, { userInitiated: options.userInitiated, focus: options.userInitiated })
       const id = brandString<ComponentId>('tab-' + ++this.sequence)
-      const publish = () => this.components.set([...this.components.getSnapshot(), {
+      const publish = () => { this.components.set([...this.components.getSnapshot(), {
         cardId, id, state: parsed, status: 'open', title: '', hostId: first.host, kind: CHAT_KIND,
-      }])
+      }]) }
       if (this.publishAfterReturn) this.publications.push(publish)
       else publish()
       this.cards.set(this.cards.getSnapshot().map(card => card.id === cardId
@@ -171,9 +171,9 @@ export class FakeCanvas implements CanvasService {
         focusRequest: this.focus, signal: this.body.signal,
       },
       actions: {
-        claimFocus: () => this.focused.set({ componentId: id, cardId: item.cardId }),
+        claimFocus: () => { this.focused.set({ componentId: id, cardId: item.cardId }) },
         close: () => this.close(id),
-        focusTaken: seq => this.focus.set({ seq, taken: seq }),
+        focusTaken: (seq) => { this.focus.set({ seq, taken: seq }) },
         setState: (state) => {
           const next = this.type.state.parse(state)
           this.components.set(this.components.getSnapshot().map(entry => entry.id === id ? { ...entry, state: next } : entry))

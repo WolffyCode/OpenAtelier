@@ -38,7 +38,7 @@ type OverlayProps = PropsRuntime<'shell.overlay'> & PropsRenderFactories & Props
  */
 export function Gear({ open, t }: PropsLocale<'settings'> & { open: () => void }) {
   return <button type="button" className={css.gear} aria-label={t('title')} title={t('shortcut.open')}
-    onClick={() => open()}><IconSettingsOutlineMedium size={18} /></button>
+    onClick={() => { open() }}><IconSettingsOutlineMedium size={18} /></button>
 }
 
 type DialogProps = Pick<OverlayProps, 'renderFactorySlot' | 't' | 'open' | 'close' | 'useSections'>
@@ -59,7 +59,7 @@ function SettingsDialog({ renderFactorySlot, t, open, close, useSections, sectio
       </button>
       <nav aria-labelledby={titleId}>
         {rows.map(row => <button key={row.id} type="button" aria-current={selected?.id === row.id ? 'page' : undefined}
-          onClick={() => open(row.id)}>{row.label}</button>)}
+          onClick={() => { open(row.id) }}>{row.label}</button>)}
       </nav>
       <div className={css.content}>
         {selected && renderFactorySlot('settings.section.view', { id: selected.id, close })}
@@ -102,7 +102,7 @@ export function SettingsOverlay(props: OverlayProps) {
     {panel.open && <Portal><SettingsDialog {...props} section={panel.section} /></Portal>}
     {step && renderSlot('settings.onboarding', {
       stepId: step.id, explicit: false, openSection: open,
-      complete: () => setCompleted(previous => new Set(previous).add(step.id)),
+      complete: () => { setCompleted(previous => new Set(previous).add(step.id)) },
     }, { only: step.id })}
   </>
 }

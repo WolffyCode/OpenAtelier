@@ -34,11 +34,11 @@ export function ChatBody({ useComponentInfo, renderSlot, providers, timeout, t }
   const host = component.hostId
   const source = useValueSource<ChatContentInfo>({
     target, host, component, focus: actions,
-    replaceTarget: next => actions.setState({ target: next }),
+    replaceTarget: (next) => { actions.setState({ target: next }) },
   })
   const registered = useSyncExternalStore(providers.subscribe, providers.getSnapshot)
   const [retry, setRetry] = useState(0)
-  const restart = useCallback(() => setRetry(value => value + 1), [])
+  const restart = useCallback(() => { setRetry(value => value + 1) }, [])
   const round = useMemo(() => ({ registered, target, host, signal: component.signal, retry }),
     [registered, target, host, component.signal, retry])
   const [result, setResult] = useState<{ round: typeof round; verdict: Verdict }>()
@@ -99,8 +99,8 @@ interface CreationProps extends Copy {
 export function CreateChat({ useComponentCreate, choose, recent, t }: PropsRuntime<'canvas.component.create'> & CreationProps) {
   const info = useComponentCreate<ChatKind>()
   const [browsing, setBrowsing] = useState(false)
-  const browse = useCallback(() => setBrowsing(true), [])
-  const back = useCallback(() => setBrowsing(false), [])
+  const browse = useCallback(() => { setBrowsing(true) }, [])
+  const back = useCallback(() => { setBrowsing(false) }, [])
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string>()
   const create = useCallback(async () => {

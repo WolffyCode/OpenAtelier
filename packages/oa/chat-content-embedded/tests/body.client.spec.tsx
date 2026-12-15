@@ -28,12 +28,12 @@ async function setup() {
   runtime.ctx.provide('conversation', { input: { for: () => ({ focus }) } } as never)
   const lifetime = new AbortController()
   const sessions = new EmbeddedSessions(runtime.ctx)
-  onTestFinished(() => sessions.dispose())
+  onTestFinished(() => { sessions.dispose() })
   const focusRequest = createSnapshotStore({ seq: 1, taken: 0 })
   const replace = vi.fn<ChatContentInfo['replaceTarget']>()
   const info: ChatContentInfo = {
     target: target('old'), host: undefined, replaceTarget: replace,
-    focus: { claimFocus: vi.fn(), focusTaken: seq => focusRequest.set({ seq, taken: seq }) },
+    focus: { claimFocus: vi.fn(), focusTaken: (seq) => { focusRequest.set({ seq, taken: seq }) } },
     component: {
       id: brandString<ComponentId>('tab'), cardId: brandString<CardId>('card'), hostId: undefined,
       state: { target: target('old') }, kind: CHAT_KIND, selected: createSnapshotStore(true), visible: createSnapshotStore(true),
@@ -115,7 +115,7 @@ it('takes a pending keyboard request once across remounts and ignores focus alon
   }
   const mount = () => render(<EmbeddedBody {...props as Parameters<typeof EmbeddedBody>[0]} />)
   const first = mount()
-  await waitFor(() => expect(focus).toHaveBeenCalledOnce())
+  await waitFor(() => { expect(focus).toHaveBeenCalledOnce() })
   expect(focusRequest.getSnapshot().taken).toBe(1)
   first.unmount()
   expect(count('old')).toBe(0)

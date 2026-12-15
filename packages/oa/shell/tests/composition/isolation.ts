@@ -47,7 +47,7 @@ function launch(sandbox: Sandbox, args: string[], readyUrl: (line: string) => st
   const child = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })
   const ready = Promise.withResolvers<string>()
   const diagnostics: string[] = []
-  const timer = setTimeout(() => ready.reject(new Error('Fixture startup timed out')), startupTimeoutMs)
+  const timer = setTimeout(() => { ready.reject(new Error('Fixture startup timed out')) }, startupTimeoutMs)
   child.once('error', ready.reject)
   const closed = new Promise<void>((resolveClose) => {
     child.once('close', (code) => {
@@ -86,7 +86,7 @@ function launch(sandbox: Sandbox, args: string[], readyUrl: (line: string) => st
   }
   return {
     child, diagnostics, stop,
-    url: ready.promise.finally(() => clearTimeout(timer)).catch(async (error: unknown) => {
+    url: ready.promise.finally(() => { clearTimeout(timer) }).catch(async (error: unknown) => {
       await stop()
       throw error
     }),
