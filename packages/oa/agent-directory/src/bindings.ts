@@ -1,0 +1,87 @@
+/** Provider generations never own identifiers already bound to another installation. */
+import type { AgentProvider, NativeFrame, NativeRef, NativeSession, Reservation } from '@openatelier/agent-contracts/host'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type { HostId, SessionEntry } from '@openatelier/agent-contracts/public'
+import { failure } from './failures.ts'
+import { nativeKey, type Binding, type Snapshot } from './index-store.ts'
+
+/** A registration has its own cancellation signal even when a provider object is reused. */
+export interface Registration {
+  readonly provider: AgentProvider
+  readonly lifetime: AbortController
+}
+
+function owns(provider: AgentProvider, native: NativeRef): boolean {
+  return provider.key === native.provider && provider.instance === native.instance
+}
+
+/** Project explicitly so future provider metadata cannot escape through object spread. */
+export function present(row: Binding, hostId: HostId, online: boolean): SessionEntry {
+  return {
+    ref: { hostId, id: row.id }, agentId: row.agentId, cwd: row.cwd, title: row.title, updatedAt: row.updatedAt,
+    archived: row.archived, unread: row.unread, reachable: online && row.reachable, status: row.status,
+    recovery: row.recovery, actions: row.actions.slice(),
+    ...row.modelId === undefined ? {} : { modelId: row.modelId },
+    ...row.modeId === undefined ? {} : { modeId: row.modeId },
+  }
+}
+
+/** Match a receipt or provider observation against both sides of the same binding. */
+export function bind(state: Snapshot, provider: AgentProvider, session: NativeSession, reservation?: Reservation): OaSessionId {
+  const { native, claimedId, agentId, cwd } = session
+  if (!owns(provider, native) || !provider.agentIds.includes(agentId)) throw failure('conflict')
+  const existing = state.bindings.find(row => nativeKey(row.native) === nativeKey(native))
+  const id = claimedId ?? existing?.id ?? reservation?.proposedId
+  if (!id) throw failure('conflict')
+  if (existing && (existing.id !== id || existing.agentId !== agentId || existing.cwd !== cwd)) throw failure('conflict')
+  if (reservation) {
+    const { input, proposedId } = reservation
+    if (agentId !== input.agentId || cwd !== input.cwd || (id !== proposedId && provider.presentation !== 'embedded')) {
+      throw failure('conflict')
+    }
+    const creation = state.creates.find(row => row.operationId === input.operationId)
+    if (!creation) throw failure('storage')
+    if (creation.phase === 'bound' && creation.proposedId !== id) throw failure('conflict')
+    creation.proposedId = id
+    creation.phase = 'ready'
+  } else {
+    const pending = state.creates.find(row => row.proposedId === id)
+    if (pending && pending.phase !== 'ready') pending.phase = 'bound'
+  }
+  if (existing && existing.updatedAt > session.updatedAt) {
+    existing.removed = false
+    return id
+  }
+  const binding: Binding = {
+    id, native, agentId, cwd, title: session.title, updatedAt: session.updatedAt,
+    archived: session.archived, unread: session.unread, reachable: session.reachable, removed: false,
+    status: session.status, recovery: session.recovery, actions: [...session.actions],
+    modelId: session.modelId, modeId: session.modeId,
+  }
+  if (existing) Object.assign(existing, binding)
+  else state.bindings.push(binding)
+  return id
+}
+
+/** Replace just one installation's visible set, retaining hidden bindings for reconciliation. */
+export function applyFrame(state: Snapshot, provider: AgentProvider, frame: NativeFrame): void {
+  if (frame.kind === 'remove') {
+    if (!owns(provider, frame.key)) throw failure('conflict')
+    const removed = state.bindings.find(row => nativeKey(row.native) === nativeKey(frame.key))
+    if (removed) removed.removed = true
+    return
+  }
+  if (frame.kind === 'upsert') {
+    bind(state, provider, frame.entry)
+    return
+  }
+  for (const row of state.bindings) {
+    if (owns(provider, row.native)) row.removed = true
+  }
+  const ids = new Set<OaSessionId>()
+  for (const entry of frame.entries) {
+    const id = bind(state, provider, entry)
+    if (ids.has(id)) throw failure('conflict')
+    ids.add(id)
+  }
+}

@@ -22,6 +22,15 @@
     },
     {
       "path": "../agent-contracts"
+    },
+    {
+      "path": "../../../vendor/schemastery"
+    },
+    {
+      "path": "../../workspace/workspace"
+    },
+    {
+      "path": "../../util/atomic-write"
     }
   ]
 }

@@ -1,0 +1,176 @@
+/** A single Host owns the bidirectional Session index and both operation journals. */
+import { randomUUID } from 'node:crypto'
+import { lstatSync } from 'node:fs'
+import { mkdir, lstat, readFile, open, rename, unlink } from 'node:fs/promises'
+import { isAbsolute, join, normalize } from 'node:path'
+import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
+import { brandString, type Branded } from '@deepseek-ai/dsh-brand'
+import type { HostId, AgentId, OperationId, MessageId } from '@openatelier/agent-contracts/public'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type { NativeRef, ProviderKey, InstanceId, NativeId } from '@openatelier/agent-contracts/host'
+import { z } from 'zod'
+import { failure } from './failures.ts'
+
+const directoryMode = 0o700
+const fileMode = 0o600
+const formatVersion = 1
+
+function identifier<T extends Branded<string>>() {
+  return z.string().min(1).refine(id => id.trim() === id && !id.includes('\0')).transform(value => brandString<T>(value))
+}
+
+const route = {
+  provider: identifier<ProviderKey>(), instance: identifier<InstanceId>(),
+}
+const hostId = identifier<HostId>()
+const sessionId = identifier<OaSessionId>()
+const agentId = identifier<AgentId>()
+const cwd = z.string().refine(path => isAbsolute(path) && normalize(path) === path && !path.includes('\0'))
+const operation = { operationId: identifier<OperationId>(), digest: z.string().regex(/^[a-f0-9]{64}$/u) }
+const binding = z.strictObject({
+  id: sessionId, native: z.strictObject({ ...route, id: identifier<NativeId>() }),
+  agentId, cwd, title: z.string(), updatedAt: z.number(), archived: z.boolean(), unread: z.boolean(),
+  reachable: z.boolean(), removed: z.boolean(), modelId: z.string().optional(), modeId: z.string().optional(),
+  status: z.enum(['idle', 'running', 'needs-input', 'error', 'closed']),
+  recovery: z.enum(['ready', 'requires-resume', 'history-only', 'unknown']),
+  actions: z.array(z.enum(['create', 'send', 'follow', 'cancel', 'respond', 'rename', 'archive', 'unarchive', 'mark-read'])),
+})
+const snapshot = z.strictObject({
+  formatVersion: z.literal(formatVersion), hostId,
+  bindings: z.array(binding),
+  creates: z.array(z.strictObject({
+    ...operation, ...route, agentId, cwd, proposedId: sessionId,
+    phase: z.enum(['reserved', 'bound', 'ready', 'unknown']),
+  })),
+  sends: z.array(z.strictObject({
+    ...operation, id: sessionId, messageId: identifier<MessageId>(), status: z.enum(['accepted', 'unknown']),
+  })),
+})
+
+/** Session metadata persisted without conversation content. */
+export type Binding = z.output<typeof binding>
+/** One durable generation, scoped to a single local Host. */
+export type Snapshot = z.output<typeof snapshot>
+
+/** Native keys cannot collide across installations or contain ambiguous separators. */
+export function nativeKey(ref: NativeRef): string {
+  return JSON.stringify([ref.provider, ref.instance, ref.id])
+}
+
+function unique(keys: readonly string[]): void {
+  if (new Set(keys).size !== keys.length) throw failure('conflict')
+}
+
+function validate(value: unknown, owner: HostId): Snapshot {
+  const parsed = snapshot.safeParse(value)
+  if (!parsed.success) throw failure('storage', parsed.error)
+  const state = parsed.data
+  if (owner !== state.hostId) throw failure('conflict')
+  unique(state.bindings.map(row => row.id))
+  unique(state.bindings.map(row => nativeKey(row.native)))
+  unique(state.creates.map(row => row.operationId))
+  unique(state.creates.map(row => row.proposedId))
+  unique(state.sends.map(row => JSON.stringify([row.id, row.operationId])))
+  unique(state.sends.map(row => row.messageId))
+  const byId = new Map(state.bindings.map(row => [row.id, row]))
+  for (const creation of state.creates) {
+    const match = byId.get(creation.proposedId)
+    if (match) {
+      if (match.agentId !== creation.agentId || match.cwd !== creation.cwd
+        || match.native.provider !== creation.provider || match.native.instance !== creation.instance) throw failure('conflict')
+    } else if (creation.phase === 'bound' || creation.phase === 'ready') throw failure('conflict')
+  }
+  if (state.sends.some(send => !byId.has(send.id))) throw failure('conflict')
+  return state
+}
+
+async function privateDirectory(path: string): Promise<void> {
+  await mkdir(path, { recursive: true, mode: directoryMode })
+  const stat = await lstat(path)
+  if (!stat.isDirectory() || (stat.mode & 0o077) !== 0) throw failure('storage')
+}
+
+async function replace(path: string, content: string): Promise<void> {
+  const temporary = path + '.' + randomUUID()
+  const file = await open(temporary, 'wx', fileMode)
+  try {
+    try {
+      await file.writeFile(content)
+      if (await readFile(temporary, 'utf8') !== content) throw failure('storage')
+      await file.sync()
+    } finally { await file.close() }
+    await rename(temporary, path)
+  } catch (error) {
+    await unlink(temporary)
+    throw error
+  }
+}
+
+/** Transactions publish only after the validated snapshot has replaced its predecessor. */
+export class IndexStore {
+  private tail = Promise.resolve()
+  private readonly release = Promise.withResolvers<undefined>()
+  private writer!: Promise<void>
+  private closed = false
+
+  private constructor(private readonly path: string, private committed: Snapshot) {}
+
+  /** Open under the deployment root. A damaged or foreign snapshot is never overwritten. */
+  static async open(root: string, owner: HostId): Promise<IndexStore> {
+    const directory = join(root, 'oa', 'contract')
+    await privateDirectory(join(root, 'oa'))
+    await privateDirectory(directory)
+    const path = join(directory, 'index.json')
+    const store = new IndexStore(path, { formatVersion, hostId: owner, bindings: [], creates: [], sends: [] })
+    const acquired = Promise.withResolvers<undefined>()
+    store.writer = withFileLock(path, async () => {
+      acquired.resolve(undefined)
+      await store.release.promise
+    }, { waitMs: 0 })
+    await Promise.race([store.writer, acquired.promise])
+    try {
+      const stat = lstatSync(path, { throwIfNoEntry: false })
+      if (stat) {
+        if (!stat.isFile() || (stat.mode & 0o077) !== 0) throw failure('storage')
+        store.committed = validate(JSON.parse(await readFile(path, 'utf8')), owner)
+      }
+      return store
+    } catch (error) {
+      await store.close()
+      throw failure('storage', error)
+    }
+  }
+
+  get state(): Snapshot { return this.committed }
+
+  /** Serialize writes without retaining a rejected operation as the next transaction's input. */
+  update<T>(edit: (draft: Snapshot) => T): Promise<T> {
+    if (this.closed) throw failure('storage')
+    const operation = this.tail.then(async () => {
+      const draft = structuredClone(this.committed)
+      const result = edit(draft)
+      const next = validate(draft, this.committed.hostId)
+      const previous = JSON.stringify(this.committed)
+      const content = JSON.stringify(next)
+      if (content !== previous) {
+        try {
+          await replace(this.path + '.previous', previous)
+          await replace(this.path, content)
+        } catch (error) {
+          throw failure('storage', error)
+        }
+        this.committed = next
+      }
+      return result
+    })
+    this.tail = operation.then(() => {}, () => { /* The caller receives the original rejection. */ })
+    return operation
+  }
+
+  async close(): Promise<void> {
+    this.closed = true
+    await this.tail
+    this.release.resolve(undefined)
+    await this.writer
+  }
+}

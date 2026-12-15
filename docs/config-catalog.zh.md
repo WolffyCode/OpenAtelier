@@ -6604,6 +6604,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-workspace-changes -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory -->
+<a id="openatelieragent-directory"></a>
+
+## `@openatelier/agent-directory`
+
+- `inject`: `oaHostSource` · `workspaceRegistry` · `typert`
+- `source`: [`packages/oa/agent-directory/src/index.ts`](../packages/oa/agent-directory/src/index.ts)
+
+```ts config-catalog
+/** Maximum wait for the first provider snapshot or an outstanding creation. */
+export interface Config {
+  /** Time to wait for a provider snapshot or Session identity, in milliseconds. */
+  timeoutMs: number
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/agent-directory -->
+
 <!-- BEGIN GENERATED config-catalog:@openatelier/paseo-runtime -->
 <a id="openatelierpaseo-runtime"></a>
 
@@ -6912,7 +6929,6 @@ export interface Installation {
 | `@deepseek-ai/dsh-util-workspace-path` | — | [`packages/util/workspace-path/src/index.ts`](../packages/util/workspace-path/src/index.ts) |
 | `@deepseek-ai/dsh-win32-process` | — | [`packages/subprocess/win32-process/src/index.ts`](../packages/subprocess/win32-process/src/index.ts) |
 | `@openatelier/agent-contracts` | — | [`packages/oa/agent-contracts/src/index.ts`](../packages/oa/agent-contracts/src/index.ts) |
-| `@openatelier/agent-directory` | — | [`packages/oa/agent-directory/src/index.ts`](../packages/oa/agent-directory/src/index.ts) |
 | `@openatelier/agent-directory-builtin` | — | [`packages/oa/agent-directory-builtin/src/index.ts`](../packages/oa/agent-directory-builtin/src/index.ts) |
 | `@openatelier/agent-directory-paseo` | — | [`packages/oa/agent-directory-paseo/src/index.ts`](../packages/oa/agent-directory-paseo/src/index.ts) |
 | `@openatelier/identity` | — | [`packages/oa/identity/index.mjs`](../packages/oa/identity/index.mjs) |
