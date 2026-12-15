@@ -177,6 +177,37 @@ type DomainChanged = DomainChangedPut | DomainChangedDeleted
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxcanvasstore--canvasstore"></a>
+
+### `ctx.canvasStore` — `CanvasStore`
+
+Serve the canvas records: one domain, repaired once at open, followed by every window.
+
+```ts cordis-catalog
+/**
+ * Follow the store: the whole snapshot, then each committed change in write order.
+ * @param signal - ends this follow.
+ * @returns the frames.
+ */
+@Remote({ mode: 'stream' }) async *follow(signal: AbortSignal): AsyncIterable<CanvasFollowFrame>
+
+/**
+ * Apply changes durably, in order; each record is checked against its table's schema first.
+ * @param changes - the ordered changes of one step.
+ */
+@Remote async write(changes: readonly CanvasChange[]): Promise<void>
+
+/**
+ * The first open canvas, created with the given name and color when there is none.
+ * @param name - name of a canvas created now.
+ * @param color - color of a canvas created now.
+ * @returns the canvas id.
+ */
+@Remote async ensureCanvas(name: string, color: string): Promise<CanvasId>
+```
+
+Source: [`packages/oa/canvas/src/index.ts`](../../packages/oa/canvas/src/index.ts)
+
 <a id="ctxstorage--storage"></a>
 
 ### `ctx.storage` — `Storage`

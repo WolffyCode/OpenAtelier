@@ -569,6 +569,30 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'canvasStore',
+    summary: 'Serve the canvas records: one domain, repaired once at open, followed by every window.',
+    description: 'Serve the canvas records: one domain, repaired once at open, followed by every window.',
+    methods: [
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *follow(signal: AbortSignal): AsyncIterable<CanvasFollowFrame>',
+        description: 'Follow the store: the whole snapshot, then each committed change in write order.',
+        parameters: [{ name: 'signal', description: 'ends this follow.' }],
+        returns: 'the frames.',
+      },
+      {
+        signature: '@Remote async write(changes: readonly CanvasChange[]): Promise<void>',
+        description: 'Apply changes durably, in order; each record is checked against its table\'s schema first.',
+        parameters: [{ name: 'changes', description: 'the ordered changes of one step.' }],
+      },
+      {
+        signature: '@Remote async ensureCanvas(name: string, color: string): Promise<CanvasId>',
+        description: 'The first open canvas, created with the given name and color when there is none.',
+        parameters: [{ name: 'name', description: 'name of a canvas created now.' }, { name: 'color', description: 'color of a canvas created now.' }],
+        returns: 'the canvas id.',
+      },
+    ],
+  },
+  {
     key: 'claudeCodeMods',
     summary: 'The bridge service: loaded mods, their hooks, and the harness listeners that raise their events.',
     description: 'The bridge service: loaded mods, their hooks, and the harness listeners that raise their events. Mods join through ClaudeCodeMods.add, which defineMod calls when a mod plugin mounts. The Remote methods let a Client draw each session\'s band above the prompt and press its buttons.',
@@ -7939,6 +7963,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CachedSnapshotOptions {\n    readonly acceptLowerFormatVersion?: boolean;\n}',
   },
   {
+    name: 'CanvasChange',
+    declaration: 'export type CanvasChange = {\n    readonly type: \'canvas\';\n    readonly value: CanvasRecord;\n} | {\n    readonly type: \'card\';\n    readonly value: CardRecord;\n} | {\n    readonly type: \'component\';\n    readonly value: ComponentRecord;\n} | {\n    readonly type: \'delete\';\n    readonly table: CanvasTable;\n    readonly id: string;\n};',
+  },
+  {
+    name: 'CanvasFollowFrame',
+    declaration: 'export type CanvasFollowFrame = {\n    readonly type: \'baseline\';\n    readonly value: CanvasSnapshot;\n} | CanvasChange;',
+  },
+  {
+    name: 'CanvasId',
+    declaration: 'export type CanvasId = Branded<\'openatelier.canvasId\'>;',
+  },
+  {
+    name: 'CanvasRecord',
+    declaration: 'export interface CanvasRecord {\n    readonly id: CanvasId;\n    readonly name: string;\n    readonly color: string;\n    readonly order: number;\n    readonly status: \'open\' | \'deleting\';\n    readonly deletingSince?: number;\n}',
+  },
+  {
+    name: 'CanvasSnapshot',
+    declaration: 'export interface CanvasSnapshot {\n    readonly canvases: readonly CanvasRecord[];\n    readonly cards: readonly CardRecord[];\n    readonly components: readonly ComponentRecord[];\n}',
+  },
+  {
+    name: 'CanvasTable',
+    declaration: 'export type CanvasTable = \'canvases\' | \'cards\' | \'components\';',
+  },
+  {
+    name: 'CardId',
+    declaration: 'export type CardId = Branded<\'openatelier.cardId\'>;',
+  },
+  {
+    name: 'CardRecord',
+    declaration: 'export interface CardRecord {\n    readonly id: CardId;\n    readonly canvasId: CanvasId;\n    readonly x: number;\n    readonly y: number;\n    readonly w: number;\n    readonly h: number;\n    readonly z: number;\n    readonly selected?: ComponentId;\n    readonly status: \'pending\' | \'open\' | \'closed\';\n    readonly closedAt?: number;\n}',
+  },
+  {
     name: 'ChangeRequestActivity',
     declaration: 'export interface ChangeRequestActivity {\n    readonly items: readonly ChangeRequestActivityItem[];\n    readonly truncated: boolean;\n    readonly viewerCanComment: boolean;\n}',
   },
@@ -8189,6 +8245,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CompactionTrigger',
     declaration: 'export type CompactionTrigger = \'pressure\' | \'context-overflow\';',
+  },
+  {
+    name: 'ComponentId',
+    declaration: 'export type ComponentId = Branded<\'openatelier.componentId\'>;',
+  },
+  {
+    name: 'ComponentRecord',
+    declaration: 'export interface ComponentRecord {\n    readonly id: ComponentId;\n    readonly cardId: CardId;\n    readonly order: number;\n    readonly kind: string;\n    readonly hostId?: HostId;\n    readonly state: JsonValue;\n    readonly alias?: string;\n    readonly release: \'none\' | \'releasing\' | \'released\';\n    readonly releaseIdentity?: string;\n}',
   },
   {
     name: 'CompositionRowEnablement',
@@ -9645,6 +9709,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'HostConnectionRpc',
     declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n}',
+  },
+  {
+    name: 'HostId',
+    declaration: 'export type HostId = Branded<\'openatelier.hostId\'>;',
   },
   {
     name: 'HostResolver',

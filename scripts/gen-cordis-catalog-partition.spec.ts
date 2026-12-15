@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import ts from 'typescript'
 import { contextKeyMap, contextMergeFiles, eventNameList } from './cordis-walk.ts'
-import { SERVICE_PAGE, SERVICE_WALK_EXEMPTIONS, walkPartitionProblems } from './gen-cordis-catalog.ts'
+import { SERVICE_PAGE, SERVICE_WALK_EXEMPTIONS, TYPE_LINK_EXEMPTIONS, walkPartitionProblems } from './gen-cordis-catalog.ts'
 import type { WalkPartitionInput, WalkPartitionMaps } from './gen-cordis-catalog.ts'
 
 const roots: string[] = []
@@ -165,6 +165,28 @@ describe('walkPartitionProblems', () => {
       expect.stringContaining("EVENT_SCOPE_PAGE maps 'specter/*' but the projection discovers no such scope"),
     ]))
     expect(problems).toHaveLength(4)
+  })
+
+  it('requires the canvas store on the storage page, with its record types owned by the canvas README', () => {
+    const { input, maps } = baseline()
+    const key = 'canvasStore'
+    const source = 'packages/oa/canvas/src/index.ts'
+    const surface = {
+      ...input,
+      declaredKeys: new Map(input.declaredKeys).set(key, source),
+      renderedKeys: new Map(input.renderedKeys).set(key, source),
+    }
+    expect(SERVICE_PAGE[key]).toBe('storage.md')
+    expect(walkPartitionProblems(surface, { ...maps, servicePage: { ...maps.servicePage, [key]: SERVICE_PAGE[key]! } })).toEqual([])
+    expect(walkPartitionProblems(surface, maps)).toEqual([
+      expect.stringContaining('service ctx.canvasStore (packages/oa/canvas/src/index.ts) has no SERVICE_PAGE entry'),
+    ])
+    const readme = 'packages/oa/canvas/README.md'
+    const readmeText = readFileSync(join(import.meta.dirname, '..', readme), 'utf8')
+    for (const type of ['CanvasChange', 'CanvasFollowFrame', 'CanvasId']) {
+      expect(TYPE_LINK_EXEMPTIONS[type]).toContain(readme)
+      expect(readmeText).toContain(`\`${type}\``)
+    }
   })
 })
 
