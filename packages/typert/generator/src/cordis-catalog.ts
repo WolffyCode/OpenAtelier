@@ -16,12 +16,22 @@ import type {
   SignatureModel,
   SourceDeclarationModel,
   SourceLocation,
-  SymbolId,
   TypertFace,
   TypeNodeId,
   TypeNodeModel,
   TypeTargetModel,
 } from './model.ts'
+
+interface RuntimeType {
+  readonly name: string
+  readonly declaration: string
+  readonly source?: string
+}
+
+interface RuntimeCatalog {
+  readonly types: readonly RuntimeType[]
+  readonly bindings: ReadonlyMap<string, ReadonlyMap<string, string>>
+}
 
 type Mode = 'emit' | 'bail' | 'waterfall' | 'parallel' | 'serial'
 
@@ -75,8 +85,7 @@ export interface EventEntry {
   source: string
   /**
    * Typert graph node of the listener type. Entries built without a Typert face
-   * omit it, and the runtime catalog then omits each type name that several
-   * indexed declarations share and that the signature mentions.
+   * omit it. A shared name without a graph target is reported as ambiguous.
    */
   signatureType?: TypeNodeId
 }
@@ -87,8 +96,7 @@ export interface ServiceMethodEntry {
   kind?: 'method' | 'property'
   /**
    * Typert graph member id of the method or property. Policy-supplied methods
-   * omit it, and the runtime catalog then omits each type name that several
-   * indexed declarations share and that the signature mentions.
+   * omit it. A shared name without a graph target is reported as ambiguous.
    */
   member?: string
   /** Public method signature (body stripped). */
@@ -345,113 +353,114 @@ export class CordisCatalogProjector {
     return entries.sort((left, right) => left.key.localeCompare(right.key))
   }
 
-  /**
-   * Resolve the word-bounded transitive closure of the indexed declarations
-   * that the runtime signatures mention. A name that several indexed
-   * declarations share shows the one `sharedTypeSource` selects from the
-   * graph references, and is omitted when it selects none.
-   */
-  private runtimeTypes(
-    services: readonly ServiceEntry[],
-    events: readonly EventEntry[],
-  ): { name: string; declaration: string }[] {
-    const methods = services.flatMap(service => service.methods)
+  /** Resolve shared names separately for each queryable Service and Event. */
+  private runtimeTypes(services: readonly ServiceEntry[], events: readonly EventEntry[]): RuntimeCatalog {
     const candidates = Map.groupBy(
-      this.sourceDeclarations.filter(declaration => declaration.face === this.face.face
-        && (/^packages\/[^/]+\/[^/]+\/src\/.+\.tsx?$/.test(declaration.location.file)
-          || (declaration.kind === 'enum' && /^vendor\/(?:im\/)?[^/]+\/src\/.+\.ts$/.test(declaration.location.file)))),
+      this.sourceDeclarations.filter(declaration =>
+        /^packages\/[^/]+\/[^/]+\/src\/.+\.tsx?$/.test(declaration.location.file)
+          || (declaration.kind === 'enum' && /^vendor\/(?:im\/)?[^/]+\/src\/.+\.ts$/.test(declaration.location.file))),
       declaration => declaration.name,
     )
-    const targets = this.referenceTargets(methods, events, candidates)
-    const maxDeclarationChars = this.policy.runtimeDeclarationMaxChars ?? DEFAULT_MAX_DECL_CHARS
-    const declarations = new Map<string, string>()
-    for (const [name, sources] of candidates) {
-      const source = sources.length === 1 ? sources[0] : this.sharedTypeSource(sources, targets.get(name))
-      if (source === undefined) continue
-      declarations.set(
-        name,
-        source.text.length > maxDeclarationChars
-          ? `${source.text.slice(0, maxDeclarationChars)} /* …truncated — full shape in source */`
-          : source.text,
+    const types = new Map<string, RuntimeType>()
+    const bindings = new Map<string, Map<string, string>>()
+    const local = new Map<string, SourceDeclarationModel>()
+    const shared = new Set<string>()
+    for (const [name, entries] of candidates) {
+      const active = entries.filter(entry => entry.face === this.face.face)
+      if (active[0] && active.length === 1) local.set(name, active[0])
+      if (new Set(entries.map(entry => pointer(entry.location))).size > 1) shared.add(name)
+    }
+
+    const groups = [
+      ...services.map(service => ({ key: 'service/' + service.key, methods: service.methods, events: [] })),
+      ...events.map(event => ({ key: 'event/' + event.name, methods: [], events: [event] })),
+    ]
+    for (const group of groups) {
+      const roots = [...group.methods, ...group.events]
+      const targets = new Map<string, Set<SourceDeclarationModel | undefined>>()
+      const shadowed = new Set<string>()
+      const reached = this.renderer.visitDeclarationClosure(
+        group.methods.flatMap(method => method.member ?? []),
+        group.events.flatMap(event => event.signatureType ?? []),
+        (node) => {
+          if (node.kind === 'reference' && node.target.kind === 'type-parameter') {
+            shadowed.add(node.name)
+            return
+          }
+          const reference = writtenReference(node)
+          if (!reference) return
+          const name = reference.name.slice(reference.name.lastIndexOf('.') + 1)
+          const sources = candidates.get(name)
+          if (!sources) return
+          const matches = this.sourceMatches(sources, reference.target)
+          if (reference.name.includes('.') && !matches?.length) shadowed.add(name)
+          if (!matches) return
+          if (!shared.has(name) && !reference.name.includes('.')) return
+          const selected = matches.length === 1 ? matches[0] : undefined
+          targets.set(name, (targets.get(name) ?? new Set()).add(selected))
+        },
       )
-    }
-    return referencedTypes([
-      ...methods.map(method => method.signature),
-      ...events.map(event => event.signature),
-    ], declarations)
-  }
-
-  /**
-   * Map each type name written at a Typert graph reference that the runtime
-   * signatures reach, directly or through reached declarations, to what its
-   * references resolve to. A reference to a graph declaration counts as that
-   * declaration. A reference that may denote an indexed declaration without
-   * the graph resolving it counts as `undefined`: a type query, an external
-   * reference into a package that owns a same-named indexed declaration, and a
-   * mention of a shared name in a signature without a graph root. References
-   * to declarations the catalog never indexes (other external packages, the
-   * standard library, the other face) do not count.
-   * @param methods - runtime service methods; policy-supplied methods have no graph member.
-   * @param events - runtime events; events built without a Typert face have no graph signature type.
-   * @param candidates - indexed declarations the catalog can show, by name.
-   * @returns per written name, the counted resolutions of its references.
-   */
-  private referenceTargets(
-    methods: readonly ServiceMethodEntry[],
-    events: readonly EventEntry[],
-    candidates: ReadonlyMap<string, readonly SourceDeclarationModel[]>,
-  ): Map<string, Set<SymbolId | undefined>> {
-    const targets = new Map<string, Set<SymbolId | undefined>>()
-    const count = (name: string, symbol: SymbolId | undefined): void => {
-      targets.set(name, (targets.get(name) ?? new Set()).add(symbol))
-    }
-    this.renderer.visitDeclarationClosure(
-      methods.flatMap(method => method.member ?? []),
-      events.flatMap(event => event.signatureType ?? []),
-      (node) => {
-        const reference = writtenReference(node)
-        if (reference === undefined) return
-        const name = reference.name.slice(reference.name.lastIndexOf('.') + 1)
-        const { target } = reference
-        if (target?.kind === 'declaration') count(name, target.symbol)
-        else if (target === undefined
-          || (target.kind === 'external' && candidates.get(name)?.some(source => source.package === target.module))) {
-          count(name, undefined)
-        }
-      },
-    )
-    for (const entry of [
-      ...methods.filter(method => method.member === undefined),
-      ...events.filter(event => event.signatureType === undefined),
-    ]) {
-      for (const [name, sources] of candidates) {
-        if (sources.length > 1 && wordPattern(name).test(entry.signature)) count(name, undefined)
+      for (const declaration of reached) {
+        for (const parameter of declaration.typeParameters) shadowed.add(parameter.name)
       }
+      const manual = [
+        ...group.methods.filter(method => method.member === undefined),
+        ...group.events.filter(event => event.signatureType === undefined),
+      ]
+      const resolved = new Map<string, string>()
+      const frontier = roots.map(root => root.signature)
+      const visited = new Set<string>()
+      for (const text of frontier) {
+        for (const name of text.match(/\b[\w$]+\b/gu) ?? []) {
+          if (visited.has(name)) continue
+          visited.add(name)
+          const sources = targets.get(name)
+          if (!sources && shadowed.has(name)) {
+            if (local.has(name)) resolved.set(name, '')
+            continue
+          }
+          const untyped = shared.has(name) && manual.some(entry => wordPattern(name).test(entry.signature))
+          const [source, ...others] = sources ?? [local.get(name)]
+          if (!source && !sources && !untyped) continue
+          if (!source || others.length || untyped) {
+            resolved.set(name, 'ambiguous:' + name)
+            continue
+          }
+          const origin = source.location.file
+          const declaration = this.displayText(source)
+          if (sources) resolved.set(name, origin)
+          types.set(origin + '#' + name, { name, declaration, source: origin })
+          frontier.push(declaration)
+        }
+      }
+      if (resolved.size) bindings.set(group.key, resolved)
     }
-    return targets
+    return {
+      types: [...types.values()].sort((a, b) => a.name.localeCompare(b.name)
+        || (a.source ?? '').localeCompare(b.source ?? '')),
+      bindings,
+    }
   }
 
-  /**
-   * Select the indexed declaration that a type name shared by several indexed
-   * declarations stands for: the single declaration that every counted
-   * reference written with that name resolves to. Nothing is selected when no
-   * reference counts, when the counted references resolve to two or more
-   * declarations or include one the graph does not resolve, or when no single
-   * indexed declaration sits at the resolved declaration or its merged parts.
-   * @param sources - the indexed declarations with that name.
-   * @param targets - the counted resolutions of the references written with that name.
-   * @returns the selected indexed declaration, or `undefined` when nothing is selected.
-   */
-  private sharedTypeSource(
-    sources: readonly SourceDeclarationModel[],
-    targets: ReadonlySet<SymbolId | undefined> | undefined,
-  ): SourceDeclarationModel | undefined {
-    const [symbol, ...others] = targets ?? []
-    if (symbol === undefined || others.length > 0) return undefined
-    const declaration = this.renderer.declaration(symbol)
-    const locations = new Set([declaration, ...(declaration.parts ?? [])].map(part => pointer(part.location)))
-    const matches = sources.filter(source => locations.has(pointer(source.location)))
-    return matches.length === 1 ? matches[0] : undefined
+  private displayText(source: SourceDeclarationModel): string {
+    const limit = this.policy.runtimeDeclarationMaxChars ?? DEFAULT_MAX_DECL_CHARS
+    return source.text.length > limit
+      ? source.text.slice(0, limit) + ' /* …truncated — full shape in source */'
+      : source.text
+  }
+
+  /** A declaration target identifies a source site. Cross-face imports retain the owner package. */
+  private sourceMatches(sources: readonly SourceDeclarationModel[], target: TypeTargetModel | undefined) {
+    if (target?.kind === 'declaration') {
+      const declaration = this.renderer.declaration(target.symbol)
+      const locations = new Set([declaration, ...(declaration.parts ?? [])].map(part => pointer(part.location)))
+      return sources.filter(source => source.face === this.face.face && locations.has(pointer(source.location)))
+    }
+    if (target?.kind === 'cross-face') {
+      return sources.filter(source => source.face === target.face && source.package === target.package && source.name === target.name)
+    }
+    if (target === undefined || (target.kind === 'external' && sources.some(source => source.package === target.module))) return []
+    return undefined
   }
 }
 
@@ -486,7 +495,6 @@ export function projectCordisCatalog(scanRoot: string, policy: CordisCatalogPoli
   if (face === undefined) throw new Error(`gen-cordis-catalog: Typert produced no ${targetFace} face`)
   const sourceDeclarations = new WorkspaceAnalyzer({
     root: scanRoot,
-    faces: [targetFace],
     checkDiagnostics: false,
     caches,
   }).indexSourceDeclarations()
@@ -752,30 +760,6 @@ function wordPattern(name: string): RegExp {
   return new RegExp(`\\b${name}\\b`)
 }
 
-/** Resolve and sort the word-bounded transitive type closure referenced by seed text. */
-function referencedTypes(
-  seeds: readonly string[],
-  declarations: ReadonlyMap<string, string>,
-): { name: string; declaration: string }[] {
-  const included = new Map<string, string>()
-  let frontier = [...seeds]
-  while (frontier.length > 0) {
-    const next: string[] = []
-    for (const [name, declaration] of declarations) {
-      if (included.has(name)) continue
-      const pattern = wordPattern(name)
-      if (frontier.some(text => pattern.test(text))) {
-        included.set(name, declaration)
-        next.push(declaration)
-      }
-    }
-    frontier = next
-  }
-  return [...included]
-    .map(([name, declaration]) => ({ name, declaration }))
-    .sort((left, right) => left.name.localeCompare(right.name))
-}
-
 function firstSentence(doc: string): string {
   const line = doc.split('\n', 1)[0] ?? ''
   const match = /^(.*?[.!?])(?:\s|$)/.exec(line)
@@ -786,7 +770,7 @@ function firstSentence(doc: string): string {
 function renderRuntimeApi(
   services: readonly ServiceEntry[],
   events: readonly EventEntry[],
-  types: readonly { name: string; declaration: string }[],
+  catalog: RuntimeCatalog,
   inheritedServices: readonly InheritedEntry[],
 ): string {
   const lines: string[] = [
@@ -869,6 +853,8 @@ function renderRuntimeApi(
     '  name: string',
     '  /** The full declaration text, comments stripped. */',
     '  declaration: string',
+    '  /** Declaring file when this name is shared by multiple sources. */',
+    '  source?: string',
     '}',
     '',
     '/** Every harness `ctx.<key>` service, sorted by key. */',
@@ -920,10 +906,12 @@ function renderRuntimeApi(
     '/** Shapes of every exported type the Service and Event signatures reference (transitively), sorted by name. */',
     'export const TYPE_API: readonly TypeApiEntry[] = [',
   )
-  for (const type of types) {
+  const duplicated = new Set(catalog.types.filter((entry, i) => entry.name === catalog.types[i + 1]?.name).map(entry => entry.name))
+  for (const type of catalog.types) {
     lines.push('  {')
     lines.push(`    name: ${quote(type.name)},`)
     lines.push(`    declaration: ${quote(type.declaration)},`)
+    if (type.source && duplicated.has(type.name)) lines.push(`    source: ${quote(type.source)},`)
     lines.push('  },')
   }
   lines.push(
@@ -938,21 +926,35 @@ function renderRuntimeApi(
   lines.push(
     ']',
     '',
-    'function referencedTypeClosure(seeds: readonly string[]): TypeApiEntry[] {',
-    '  const included = new Set<string>()',
-    '  let frontier = [...seeds]',
-    '  while (frontier.length > 0) {',
-    '    const next: string[] = []',
-    '    for (const entry of TYPE_API) {',
-    '      if (included.has(entry.name)) continue',
-    '      const pattern = new RegExp(`\\\\b${entry.name}\\\\b`)',
-    '      if (!frontier.some(text => pattern.test(text))) continue',
-    '      included.add(entry.name)',
-    '      next.push(entry.declaration)',
+    'const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> = {',
+  )
+  for (const [owner, bindings] of catalog.bindings) {
+    const properties = [...bindings].map(([key, source]) => `${quote(key)}: ${quote(source)}`)
+    lines.push(`  ${quote(owner)}: { ${properties.join(', ')} },`)
+  }
+  lines.push(
+    '}',
+    '',
+    'function referencedTypeClosure(owner: string, seeds: readonly string[]) {',
+    '  const sources = TYPE_SOURCES[owner] ?? {}',
+    '  const included = new Set<TypeApiEntry>()',
+    "  const unresolved = Object.values(sources).filter(source => source.startsWith('ambiguous:'))",
+    '  const frontier = [...seeds]',
+    '  for (const text of frontier) {',
+    '    for (const name of text.match(/\\b[\\w$]+\\b/gu) ?? []) {',
+    '      const source = Object.hasOwn(sources, name) ? sources[name] : undefined',
+    "      if (source === '' || source?.startsWith('ambiguous:')) continue",
+    '      const type = TYPE_API.find(entry => entry.name === name && (!entry.source || entry.source === source))',
+    '      if (!type || included.has(type)) continue',
+    '      included.add(type)',
+    '      frontier.push(type.declaration)',
     '    }',
-    '    frontier = next',
     '  }',
-    '  return TYPE_API.filter(entry => included.has(entry.name))',
+    '  const referencedTypes = TYPE_API.filter(entry => included.has(entry)).map(entry => {',
+    '    const source = Object.hasOwn(sources, entry.name) ? sources[entry.name] : undefined',
+    '    return source ? { ...entry, source } : entry',
+    '  })',
+    '  return unresolved.length ? { referencedTypes, unresolved } : { referencedTypes }',
     '}',
     '',
     'function contextProperty(key: string): string {',
@@ -989,7 +991,7 @@ function renderRuntimeApi(
     '      },',
     '      methods: service.methods,',
     '    },',
-    '    referencedTypes: referencedTypeClosure(service.methods.map(method => method.signature)),',
+    "    ...referencedTypeClosure('service/' + key, service.methods.map(method => method.signature)),",
     '  }',
     '}',
     '',
@@ -1022,7 +1024,7 @@ function renderRuntimeApi(
     '      signature: event.signature,',
     '      parameters: event.parameters,',
     '    },',
-    '    referencedTypes: referencedTypeClosure([event.signature]),',
+    "    ...referencedTypeClosure('event/' + name, [event.signature]),",
     '  }',
     '}',
     '/* jscpd:ignore-end */',

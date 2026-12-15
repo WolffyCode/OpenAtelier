@@ -77,6 +77,8 @@ export interface TypeApiEntry {
   name: string
   /** The full declaration text, comments stripped. */
   declaration: string
+  /** Declaring file when this name is shared by multiple sources. */
+  source?: string
 }
 
 /** Every harness `ctx.<key>` service, sorted by key. */
@@ -6431,6 +6433,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Durable workspace registry. Startup waits for `sessionPersistence`, builds one canonical-cwd header index, and completes the one-time history bootstrap before the service becomes active. The persistence dependency is mandatory so an unavailable peer can never be mistaken for an empty history and commit the initialized marker.',
     methods: [
       {
+        signature: 'readonly activities: InterruptibleActivityRegistry = new InterruptibleActivityRegistry({ warn: (message) => { this.ctx.logger.warn(message) }, })',
+        description: 'Interruptible work outside Sessions. Contributors register an `ActivitySource` through `ctx.effect`; the Desktop Host consults the registry for quit inspection, update admission, and shutdown.',
+        parameters: [],
+      },
+      {
         signature: 'async create(path: string, title?: string): Promise<Workspace>',
         description: 'Create or reuse a workspace for an existing directory. The fully qualified path is canonicalized through `fs.realpath`; a relative, nonexistent, or non-directory path rejects. Repeated calls for the same canonical path return the existing entity without changing its title. A newly created workspace is prepended to the durable registry order. Different canonical paths may share a display title.',
         parameters: [{ name: 'path', description: 'Existing directory to own, in a fully qualified path spelling.' }, { name: 'title', description: 'Display title used only when a new record is created.' }],
@@ -7550,6 +7557,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ActionCardView {\n    readonly proposals: Readonly<Record<string, ActionCardProposal>>;\n    readonly decisions: Readonly<Record<string, ActionCardDecision>>;\n}',
   },
   {
+    name: 'Activity',
+    declaration: 'export type Activity = \'idle\' | \'active\' | \'unknown\';',
+  },
+  {
+    name: 'ActivityRegistry',
+    declaration: 'export interface ActivityRegistry {\n    register(source: ActivitySource): () => void;\n}',
+  },
+  {
+    name: 'ActivitySource',
+    declaration: 'export interface ActivitySource {\n    inspect(signal: AbortSignal): Promise<Activity>;\n    freeze(signal: AbortSignal): Promise<void>;\n    thaw(): void;\n    stop(reason: ShutdownReason, deadlineMs: number, signal: AbortSignal): Promise<StopResult>;\n}',
+  },
+  {
     name: 'AdapterRegistrationHandle',
     declaration: 'export interface AdapterRegistrationHandle {\n    (): void;\n    replace(providers: string[]): void;\n}',
   },
@@ -7692,6 +7711,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ApprovalRequestEvent',
     declaration: 'export interface ApprovalRequestEvent {\n    readonly agent: Agent;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'ApprovalRequestId',
+    declaration: 'export type ApprovalRequestId = Branded<\'ApprovalRequestId\'>;',
   },
   {
     name: 'ArchiveSessionOptions',
@@ -8184,6 +8207,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ComputerUseProviderName',
     declaration: 'export type ComputerUseProviderName = Branded<\'ComputerUseProviderName\'>;',
+  },
+  {
+    name: 'Config',
+    declaration: 'export interface Config {\n    maxParallelToolCalls: Volatile<number>;\n    agents?: unknown;\n}',
+    source: 'packages/core/agent-loop/src/index.ts',
+  },
+  {
+    name: 'Config',
+    declaration: 'export type Config = StdioConfig | StreamableHttpConfig;',
+    source: 'packages/mcp/mcp-client/src/index.ts',
   },
   {
     name: 'ConfigInput',
@@ -9714,6 +9747,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ImBotDispatchView {\n    agentPreset: string;\n    provider: string;\n    model: string;\n    cwd: string;\n}',
   },
   {
+    name: 'ImBotId',
+    declaration: 'export type ImBotId = Branded<\'ImBotId\'>;',
+    source: 'packages/experimental/client-ui-im-connector/src/types.ts',
+  },
+  {
+    name: 'ImBotId',
+    declaration: 'export type ImBotId = Branded<\'ImBotId\'>;',
+    source: 'packages/experimental/im-connector/src/types.ts',
+  },
+  {
     name: 'ImBotInput',
     declaration: 'export interface ImBotInput {\n    platform: string;\n    label: string;\n    appId: string;\n    secret: string;\n    options?: Record<string, unknown> | undefined;\n    owner?: string | undefined;\n    enabled?: boolean | undefined;\n    access: ImBotAccess;\n}',
   },
@@ -10084,6 +10127,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InstallSpecKind',
     declaration: 'export type InstallSpecKind = \'registry\' | \'path\' | \'git\' | \'tarball\';',
+  },
+  {
+    name: 'InterruptibleActivityLogger',
+    declaration: 'export interface InterruptibleActivityLogger {\n    warn(message: string): void;\n}',
+  },
+  {
+    name: 'InterruptibleActivityRegistry',
+    declaration: 'export class InterruptibleActivityRegistry implements ActivityRegistry {\n    get version(): number;\n    constructor(private readonly logger: InterruptibleActivityLogger);\n    register(source: ActivitySource): () => void;\n    async inspect(signal: AbortSignal): Promise<Activity>;\n    async freeze(signal: AbortSignal): Promise<void>;\n    thaw(): void;\n    async stop(reason: ShutdownReason, deadlineMs: number, signal: AbortSignal): Promise<StopResult>;\n}',
   },
   {
     name: 'InvocationDescriptor',
@@ -10730,6 +10781,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ModelReasoningEffort {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n}',
   },
   {
+    name: 'ModelSelection',
+    declaration: 'export interface ModelSelection {\n    provider: string;\n    model: string;\n    reasoningEffort?: ReasoningEffortId;\n}',
+  },
+  {
     name: 'ModEvents',
     declaration: 'export interface ModEvents {\n    \'session.start\': {\n        input: SessionStartInput;\n        result: SessionStartResult;\n    };\n    \'session.end\': {\n        input: SessionEndInput;\n        result: SessionEndResult;\n    };\n    \'prompt.submit\': {\n        input: PromptSubmitInput;\n        result: PromptSubmitResult;\n    };\n    \'turn.start\': {\n        input: TurnStartInput;\n        result: TurnStartResult;\n    };\n    \'turn.complete\': {\n        input: TurnCompleteInput;\n        result: TurnCompleteResult;\n    };\n    \'tool.call\': {\n        input: ToolCallInput;\n        result: ToolCallResult;\n    };\n    \'command.run\': {\n        input: CommandRunInput;\n        result: CommandRunResult;\n    };\n    \'ui.render\': {\n        input: UiRenderInput;\n        result: UiRenderResult;\n    };\n}',
   },
@@ -11252,6 +11307,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PromptAssembly',
     declaration: 'export interface PromptAssembly extends PromptPresentation {\n    systemUpdates: (retry: boolean) => readonly SystemUpdate[];\n    tools: ToolSchema[];\n}',
+  },
+  {
+    name: 'PromptContentPart',
+    declaration: 'export type PromptContentPart = {\n    readonly type: \'text\';\n    readonly text: string;\n} | {\n    readonly type: \'image\';\n    readonly mediaType: ImageMediaType;\n    readonly data: string;\n    readonly name?: string;\n} | {\n    readonly type: \'file\';\n    readonly receiptId: Branded<\'file-upload-receipt-id\'>;\n};',
+    source: 'packages/api/session-controller/src/types.ts',
+  },
+  {
+    name: 'PromptContentPart',
+    declaration: 'export type PromptContentPart = {\n    readonly type: \'text\';\n    readonly text: string;\n} | {\n    readonly type: \'image\';\n    readonly mediaType: ImageMediaType;\n    readonly data: string;\n    readonly name?: string;\n};',
+    source: 'packages/attachment/attachment/src/types.ts',
   },
   {
     name: 'PromptContext',
@@ -12438,6 +12503,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SessionSearchPage<T> {\n    items: readonly T[];\n    nextCursor?: SessionSearchCursor;\n}',
   },
   {
+    name: 'SessionSearchRequest',
+    declaration: 'export interface SessionSearchRequest {\n    readonly query: string;\n}',
+    source: 'packages/api/session-controller/src/types.ts',
+  },
+  {
+    name: 'SessionSearchRequest',
+    declaration: 'export interface SessionSearchRequest {\n    query: string;\n    sessionFilters?: readonly SessionResultFilter[];\n    eventFilters?: readonly SessionEventMetadataFilter[];\n    limit?: number;\n    cursor?: SessionSearchCursor;\n}',
+    source: 'packages/session-query/session-query/src/types.ts',
+  },
+  {
     name: 'SessionSearchValue',
     declaration: 'export interface SessionSearchValue {\n    readonly items: readonly SessionSearchItem[];\n    readonly hasMore: boolean;\n}',
   },
@@ -12564,6 +12639,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionTitleProvider',
     declaration: 'export interface SessionTitleProvider {\n    readonly id: SessionTitleProviderId;\n    readonly automatic: SessionTitleAutomaticMode;\n    generate(request: SessionTitleProviderRequest): Promise<SessionTitleProviderResult>;\n}',
+  },
+  {
+    name: 'SessionTitleProviderId',
+    declaration: 'export type SessionTitleProviderId = Branded<\'SessionTitleProviderId\'>;',
   },
   {
     name: 'SessionTitleProviderRequest',
@@ -12760,6 +12839,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ShellSandboxInfo',
     declaration: 'export interface ShellSandboxInfo {\n    mode: SandboxMode;\n    denied: boolean;\n    enforcement?: SandboxEnforcement;\n    runnerFailed?: boolean;\n}',
+  },
+  {
+    name: 'ShutdownReason',
+    declaration: 'export type ShutdownReason = \'quit\' | \'update\' | \'replace\' | \'dispose\';',
   },
   {
     name: 'SidechatArchiveUnusedRequest',
@@ -12968,6 +13051,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'StallProfileSummary',
     declaration: 'export interface StallProfileSummary {\n    readonly id: InspectorId<\'StallProfileId\'>;\n    readonly capturedAt: number;\n    readonly durationMs: number;\n}',
+  },
+  {
+    name: 'StdioConfig',
+    declaration: 'export interface StdioConfig {\n    transport: \'stdio\';\n    serverName: string;\n    command: string;\n    args: string[];\n    env: Record<string, string>;\n    cwd: string;\n    toolCallTimeoutMs: number;\n    startupTimeoutMs?: number;\n    closeTimeoutMs: number;\n    expandTemplates: boolean;\n    failOnStartupError: boolean;\n    maxInstructionBytes?: number;\n    reconnect?: ReconnectConfig;\n    toolLoading: \'eager\' | \'on-demand\';\n    catalogDescriptionMaxLength: number;\n}',
+  },
+  {
+    name: 'StopResult',
+    declaration: 'export type StopResult = {\n    readonly kind: \'stopped\';\n} | {\n    readonly kind: \'pending\';\n    readonly reason: \'refresh\' | \'timeout\' | \'unconfirmed\' | \'identity\';\n};',
   },
   {
     name: 'StopShareRequest',
@@ -13516,6 +13607,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ToolCallParent',
     declaration: 'export interface ToolCallParent {\n    readonly token: ToolExecutionToken;\n    readonly host: ToolHostTarget | undefined;\n}',
+  },
+  {
+    name: 'ToolCallResult',
+    declaration: 'export interface ToolCallResult {\n    readonly callId: ToolCallId;\n    readonly result: ToolExecutionResult;\n}',
+    source: 'packages/core/tools/src/registry.ts',
+  },
+  {
+    name: 'ToolCallResult',
+    declaration: 'export type ToolCallResult = {\n    deny: string;\n    result?: undefined;\n    isError?: undefined;\n} | {\n    result: unknown;\n    isError?: true;\n    deny?: undefined;\n};',
+    source: 'packages/experimental/claude-code-mods/src/types.ts',
   },
   {
     name: 'ToolCallView',
@@ -14270,6 +14371,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type WorkspaceFollowIncrement = {\n    readonly type: \'replace\';\n    readonly value: WorkspaceBaseline;\n} | {\n    readonly type: \'upsert\';\n    readonly workspace: WorkspaceView;\n} | {\n    readonly type: \'remove\';\n    readonly workspaceId: WorkspaceId;\n} | {\n    readonly type: \'order\';\n    readonly workspaceIds: readonly WorkspaceId[];\n} | {\n    readonly type: \'archived\';\n    readonly archivedSessionIds: readonly SessionId[];\n} | {\n    readonly type: \'pinned\';\n    readonly pinnedSessionIds: readonly SessionId[];\n};',
   },
   {
+    name: 'WorkspaceId',
+    declaration: 'export type WorkspaceId = Branded<\'WorkspaceId\'>;',
+  },
+  {
     name: 'WorkspaceInsertBeforeRequest',
     declaration: 'export interface WorkspaceInsertBeforeRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly beforeWorkspaceId?: WorkspaceId;\n}',
   },
@@ -14328,21 +14433,108 @@ export const INHERITED_CTX_API: readonly InheritedApiEntry[] = [
   { name: 'ctx.loader', summary: 'The config Loader that booted the app (present under the loader).' },
 ]
 
-function referencedTypeClosure(seeds: readonly string[]): TypeApiEntry[] {
-  const included = new Set<string>()
-  let frontier = [...seeds]
-  while (frontier.length > 0) {
-    const next: string[] = []
-    for (const entry of TYPE_API) {
-      if (included.has(entry.name)) continue
-      const pattern = new RegExp(`\\b${entry.name}\\b`)
-      if (!frontier.some(text => pattern.test(text))) continue
-      included.add(entry.name)
-      next.push(entry.declaration)
+const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  'service/actionCards': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/agentDefaultModel': { 'ModelSelection': 'packages/core/agent/src/types.ts' },
+  'service/agentLoop': { 'Config': 'packages/core/agent-loop/src/index.ts' },
+  'service/agentPresets': { 'Session': 'packages/core/session/src/session.ts', 'AgentPreset': 'packages/preset/agent-preset-registry/src/preset.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/agents': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/approval': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/attachments': { 'PromptContentPart': 'packages/attachment/attachment/src/types.ts' },
+  'service/claudeCodeMods': { 'ToolCallResult': 'packages/experimental/claude-code-mods/src/types.ts' },
+  'service/cliAccounts': { 'Failure': '' },
+  'service/compaction': { 'Session': 'packages/core/session/src/session.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/connectorAccounts': { 'Failure': '' },
+  'service/deepseekChatImport': { 'DeepseekChatImportLimits': 'packages/account/deepseek-chat-import/src/types.ts' },
+  'service/execHostOption': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/forgePanel': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/forgeSession': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/im': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/imConnector': { 'ImBotId': 'packages/experimental/im-connector/src/types.ts' },
+  'service/imConnectorController': { 'ImBotId': 'packages/experimental/client-ui-im-connector/src/types.ts' },
+  'service/jobs': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/liveshareShares': { 'SharePermissions': 'packages/experimental/liveshare/src/share-api-types.ts', 'OwnerIdentityStatus': 'packages/experimental/liveshare/src/share-api-types.ts', 'OwnerIdentityState': 'packages/experimental/liveshare/src/share-api-types.ts' },
+  'service/llm': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/mcpClientHost': { 'Config': 'packages/mcp/mcp-client/src/index.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/mcpResources': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/messageFeedback': { 'MessageId': 'packages/llm/llm/src/brand.ts' },
+  'service/otel': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/permissionPresets': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/readAloud': { 'MessageId': 'packages/llm/llm/src/brand.ts' },
+  'service/sandboxPolicy': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/schedule': { 'MessageId': 'packages/llm/llm/src/brand.ts' },
+  'service/sessionController': { 'SessionSearchRequest': 'packages/api/session-controller/src/types.ts', 'SessionSummary': 'packages/api/session-controller/src/types.ts', 'WorkspaceId': 'packages/workspace/workspace/src/types.ts', 'ModelSelection': 'ambiguous:ModelSelection', 'PromptContentPart': 'packages/api/session-controller/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts' },
+  'service/sessionData': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/sessionPersistence': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/sessionProjectionCache': { 'CheckpointRows': 'packages/session/session-projection-cache/src/index.ts', 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/sessionProjections': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/sessionQuery': { 'Session': 'packages/core/session/src/session.ts', 'SessionSearchRequest': 'packages/session-query/session-query/src/types.ts', 'SessionEventWindow': 'packages/session-query/session-query/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'SessionTitleProviderId': 'packages/session/session-title/src/types.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/sessionReferenceResolver': { 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts' },
+  'service/sessions': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/sessionTelemetry': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/sessionTitle': { 'Session': 'packages/core/session/src/session.ts', 'SessionTitleProviderId': 'ambiguous:SessionTitleProviderId', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/shellEnv': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/spillStore': { 'ToolCallId': 'packages/llm/llm/src/brand.ts' },
+  'service/subagents': { 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ModelSelection': 'packages/core/agent/src/types.ts', 'PromptContentPart': 'packages/attachment/attachment/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts' },
+  'service/systemPrompt': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/terminalController': { 'RemoteStream': 'packages/typert/protocol/src/types.ts' },
+  'service/tokenMeter': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/toolExecHosts': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/toolResultPruner': { 'ResolvedConfig': 'packages/compaction/compaction-tool-result-pruner/src/types.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'Session': 'packages/core/session/src/session.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts' },
+  'service/tools': { 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts', 'ToolCallResult': 'packages/core/tools/src/registry.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts' },
+  'service/typert': { 'TypertFace': 'packages/typert/registry/src/types.ts' },
+  'service/userQuestions': { 'ToolCallId': 'packages/llm/llm/src/brand.ts' },
+  'service/workingDirectory': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/workspaceController': { 'WorkspaceId': 'packages/workspace/workspace/src/types.ts' },
+  'service/workspaceRegistry': { 'WorkspaceId': 'ambiguous:WorkspaceId', 'Activity': 'packages/workspace/workspace/src/types.ts' },
+  'event/agent/assistant-stream': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'event/agent/pre-step': { 'ModelSelection': 'packages/core/agent/src/types.ts' },
+  'event/api-session/added': { 'SessionSummary': 'packages/api/session-controller/src/types.ts' },
+  'event/compaction/summary-error': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'event/cordis/request-run': { 'ApprovalRequestId': 'packages/extensions/cordis-host-runner/src/types.ts' },
+  'event/cordis/request-run-resolved': { 'ApprovalRequestId': 'packages/extensions/cordis-host-runner/src/types.ts' },
+  'event/hmr/reload': { 'Runtime': '' },
+  'event/llm/stream': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'event/llm-pi-ai/request-headers': { 'MessageId': 'packages/llm/llm/src/brand.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts' },
+  'event/session/created': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'event/session/disposed': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'event/session/event': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'event/session/flush': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'event/session-telemetry/record': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'event/subagent/end': { 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ModelSelection': 'packages/core/agent/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts' },
+  'event/subagent/provider-added': { 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts' },
+  'event/subagent/start': { 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ModelSelection': 'packages/core/agent/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts' },
+  'event/system-prompt/assemble': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'event/timeline/priority': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'event/tools/ptc-dispatch-log': { 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts', 'ToolCallResult': 'packages/core/tools/src/registry.ts', 'TextBlock': 'packages/llm/llm/src/types.ts' },
+  'event/tools/execute': { 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts', 'ToolCallResult': 'packages/core/tools/src/registry.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts' },
+  'event/tools/post-execute': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts', 'ToolCallResult': 'packages/core/tools/src/registry.ts', 'TextBlock': 'packages/llm/llm/src/types.ts' },
+  'event/tools/pre-execute': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts', 'ToolCallResult': 'packages/core/tools/src/registry.ts', 'TextBlock': 'packages/llm/llm/src/types.ts' },
+  'event/tools/result': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts', 'ToolCallResult': 'packages/core/tools/src/registry.ts', 'TextBlock': 'packages/llm/llm/src/types.ts' },
+  'event/approval/request': { 'ToolCallId': 'packages/llm/llm/src/brand.ts' },
+  'event/user-questions/request': { 'ToolCallId': 'packages/llm/llm/src/brand.ts' },
+}
+
+function referencedTypeClosure(owner: string, seeds: readonly string[]) {
+  const sources = TYPE_SOURCES[owner] ?? {}
+  const included = new Set<TypeApiEntry>()
+  const unresolved = Object.values(sources).filter(source => source.startsWith('ambiguous:'))
+  const frontier = [...seeds]
+  for (const text of frontier) {
+    for (const name of text.match(/\b[\w$]+\b/gu) ?? []) {
+      const source = Object.hasOwn(sources, name) ? sources[name] : undefined
+      if (source === '' || source?.startsWith('ambiguous:')) continue
+      const type = TYPE_API.find(entry => entry.name === name && (!entry.source || entry.source === source))
+      if (!type || included.has(type)) continue
+      included.add(type)
+      frontier.push(type.declaration)
     }
-    frontier = next
   }
-  return TYPE_API.filter(entry => included.has(entry.name))
+  const referencedTypes = TYPE_API.filter(entry => included.has(entry)).map((entry) => {
+    const source = Object.hasOwn(sources, entry.name) ? sources[entry.name] : undefined
+    return source ? { ...entry, source } : entry
+  })
+  return unresolved.length ? { referencedTypes, unresolved } : { referencedTypes }
 }
 
 function contextProperty(key: string): string {
@@ -14379,7 +14571,7 @@ export function queryServiceApi(key?: string, services: readonly ServiceApiEntry
       },
       methods: service.methods,
     },
-    referencedTypes: referencedTypeClosure(service.methods.map(method => method.signature)),
+    ...referencedTypeClosure('service/' + key, service.methods.map(method => method.signature)),
   }
 }
 
@@ -14412,7 +14604,7 @@ export function queryEventApi(name?: string, events: readonly EventApiEntry[] = 
       signature: event.signature,
       parameters: event.parameters,
     },
-    referencedTypes: referencedTypeClosure([event.signature]),
+    ...referencedTypeClosure('event/' + name, [event.signature]),
   }
 }
 /* jscpd:ignore-end */

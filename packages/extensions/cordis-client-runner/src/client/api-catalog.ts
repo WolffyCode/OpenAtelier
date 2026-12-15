@@ -77,6 +77,8 @@ export interface TypeApiEntry {
   name: string
   /** The full declaration text, comments stripped. */
   declaration: string
+  /** Declaring file when this name is shared by multiple sources. */
+  source?: string
 }
 
 /** Every harness `ctx.<key>` service, sorted by key. */
@@ -756,6 +758,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type MatchedShare<E extends SlotEntryDef, M> = E[\'kind\'] extends \'chain\' ? {\n    matched: M;\n} : object;',
   },
   {
+    name: 'MessageId',
+    declaration: 'export type MessageId = Branded<\'MessageId\'>;',
+  },
+  {
     name: 'ObservableSnapshot',
     declaration: 'export interface ObservableSnapshot<T> {\n    getSnapshot(): T;\n    subscribe(fn: () => void): () => void;\n}',
   },
@@ -1108,6 +1114,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SubmissionHandle {\n    readonly requestId: SessionRequestId;\n    abandon(): void;\n}',
   },
   {
+    name: 'TextBlock',
+    declaration: 'export interface TextBlock {\n    type: \'text\';\n    text: string;\n}',
+  },
+  {
     name: 'ThemeDefinition',
     declaration: 'export interface ThemeDefinition {\n    id: string;\n    colorScheme: \'light\' | \'dark\';\n    tokens: ThemeTokens;\n    icons?: IconReplacements | undefined;\n}',
   },
@@ -1162,21 +1172,34 @@ export const INHERITED_CTX_API: readonly InheritedApiEntry[] = [
   { name: 'ctx.loader', summary: 'The config Loader that booted the app (present under the loader).' },
 ]
 
-function referencedTypeClosure(seeds: readonly string[]): TypeApiEntry[] {
-  const included = new Set<string>()
-  let frontier = [...seeds]
-  while (frontier.length > 0) {
-    const next: string[] = []
-    for (const entry of TYPE_API) {
-      if (included.has(entry.name)) continue
-      const pattern = new RegExp(`\\b${entry.name}\\b`)
-      if (!frontier.some(text => pattern.test(text))) continue
-      included.add(entry.name)
-      next.push(entry.declaration)
+const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  'service/locale': { 'Translate': 'packages/client/ui-slots/src/client/index.ts' },
+  'service/sessions': { 'SessionReferenceSource': 'packages/api/session-controller/src/client/index.ts', 'PromptContentPart': 'packages/api/session-controller/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'RemoteStream': 'packages/api/gateway/src/client/remote-stream.ts', 'SessionEventWindow': 'packages/api/session-controller/src/client/contract/events.ts' },
+  'service/slots': { 'Translate': 'packages/client/ui-slots/src/client/index.ts' },
+  'service/uiWorkspace': { 'WorkspaceId': 'ambiguous:WorkspaceId', 'SessionSummary': 'ambiguous:SessionSummary', 'SessionReferenceSource': 'packages/api/session-controller/src/client/index.ts', 'RemoteStream': 'packages/api/gateway/src/client/remote-stream.ts', 'PromptContentPart': 'packages/api/session-controller/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'SessionEventWindow': 'packages/api/session-controller/src/client/contract/events.ts', 'TextBlock': 'packages/llm/llm/src/types.ts' },
+  'service/workspaces': { 'WorkspaceId': 'ambiguous:WorkspaceId' },
+}
+
+function referencedTypeClosure(owner: string, seeds: readonly string[]) {
+  const sources = TYPE_SOURCES[owner] ?? {}
+  const included = new Set<TypeApiEntry>()
+  const unresolved = Object.values(sources).filter(source => source.startsWith('ambiguous:'))
+  const frontier = [...seeds]
+  for (const text of frontier) {
+    for (const name of text.match(/\b[\w$]+\b/gu) ?? []) {
+      const source = Object.hasOwn(sources, name) ? sources[name] : undefined
+      if (source === '' || source?.startsWith('ambiguous:')) continue
+      const type = TYPE_API.find(entry => entry.name === name && (!entry.source || entry.source === source))
+      if (!type || included.has(type)) continue
+      included.add(type)
+      frontier.push(type.declaration)
     }
-    frontier = next
   }
-  return TYPE_API.filter(entry => included.has(entry.name))
+  const referencedTypes = TYPE_API.filter(entry => included.has(entry)).map((entry) => {
+    const source = Object.hasOwn(sources, entry.name) ? sources[entry.name] : undefined
+    return source ? { ...entry, source } : entry
+  })
+  return unresolved.length ? { referencedTypes, unresolved } : { referencedTypes }
 }
 
 function contextProperty(key: string): string {
@@ -1213,7 +1236,7 @@ export function queryServiceApi(key?: string, services: readonly ServiceApiEntry
       },
       methods: service.methods,
     },
-    referencedTypes: referencedTypeClosure(service.methods.map(method => method.signature)),
+    ...referencedTypeClosure('service/' + key, service.methods.map(method => method.signature)),
   }
 }
 
@@ -1246,7 +1269,7 @@ export function queryEventApi(name?: string, events: readonly EventApiEntry[] = 
       signature: event.signature,
       parameters: event.parameters,
     },
-    referencedTypes: referencedTypeClosure([event.signature]),
+    ...referencedTypeClosure('event/' + name, [event.signature]),
   }
 }
 /* jscpd:ignore-end */

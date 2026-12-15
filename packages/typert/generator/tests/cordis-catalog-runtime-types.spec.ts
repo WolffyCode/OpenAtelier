@@ -6,6 +6,8 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { stripTypeScriptTypes } from 'node:module'
+import { runInNewContext } from 'node:vm'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { CordisCatalogProjector, projectCordisCatalog } from '../src/cordis-catalog.ts'
 import type { CordisCatalogModel, CordisCatalogPolicy, EventEntry, ServiceMethodEntry } from '../src/cordis-catalog.ts'
@@ -248,10 +250,10 @@ describe('Cordis runtime types that several indexed declarations share', { timeo
     expect(render({ alpha: ['idle'] }).has('Idle')).toBe(false)
   })
 
-  it('omits a name whose references reach two distinct declarations', () => {
+  it('retains distinct declarations reached by separate services and events', () => {
     expect(render({ alpha: ['pair'] }).get('Pair')).toBe('export interface Pair {\n    readonly left: string;\n}')
     expect(render({}, ['beta/paired']).get('Pair')).toBe('export interface Pair {\n    readonly right: number;\n}')
-    expect(render({ alpha: ['pair'] }, ['beta/paired']).has('Pair')).toBe(false)
+    expect(render({ alpha: ['pair'] }, ['beta/paired']).has('Pair')).toBe(true)
   })
 
   it('resolves a name that only an included declaration references, and a documented property', () => {
@@ -265,7 +267,7 @@ describe('Cordis runtime types that several indexed declarations share', { timeo
   it('resolves qualified names and import types to the declaration they name', () => {
     expect(render({ gamma: ['qualified'] }).get('Shared')).toBe('export interface Shared {\n    readonly beta: number;\n}')
     expect(render({ gamma: ['imported', 'module'] }).get('Shared')).toBe(ALPHA.Shared)
-    expect(render({ alpha: ['shared'], gamma: ['qualified'] }).has('Shared')).toBe(false)
+    expect(render({ alpha: ['shared'], gamma: ['qualified'] }).has('Shared')).toBe(true)
   })
 
   it('shows the indexed part of a merged interface, and omits a name whose resolved declaration has no single indexed text', () => {
@@ -282,15 +284,15 @@ describe('Cordis runtime types that several indexed declarations share', { timeo
       .toBe('export interface Error {\n    readonly code: string;\n}')
   })
 
-  it('omits a name that a reference may denote without the graph resolving it', () => {
+  it('confines an unresolved name to the service that references it', () => {
     expect(render({ alpha: ['phase'] }).get('Phase')).toBe("export type Phase = 'draft' | 'final';")
-    expect(render({ alpha: ['phase'], gamma: ['phase'] }).has('Phase')).toBe(false)
+    expect(render({ alpha: ['phase'], gamma: ['phase'] }).has('Phase')).toBe(true)
     expect(render({ alpha: ['settings'] }).get('Settings')).toBe('export interface Settings {\n    readonly retries: number;\n}')
-    expect(render({ alpha: ['settings'], gamma: ['settings'] }).has('Settings')).toBe(false)
+    expect(render({ alpha: ['settings'], gamma: ['settings'] }).has('Settings')).toBe(true)
     expect(render({ gamma: ['settings'] }).has('Settings')).toBe(false)
   })
 
-  it('omits a shared name that a signature without a graph root mentions', () => {
+  it('confines a missing graph root to its service or event', () => {
     const peek: ServiceMethodEntry = { signature: 'peek(): Shared | Holder', jsDoc: '/** Peek. */' }
     const manual: EventEntry = {
       name: 'manual/shared',
@@ -303,7 +305,7 @@ describe('Cordis runtime types that several indexed declarations share', { timeo
     }
 
     expect(render({ alpha: ['shared'] }, [], { methods: [peek] }).has('Shared')).toBe(false)
-    expect(render({ alpha: ['shared'] }, [], { events: [manual] }).has('Shared')).toBe(false)
+    expect(render({ alpha: ['shared'] }, [], { events: [manual] }).has('Shared')).toBe(true)
     expect(render({ alpha: [] }, [], { methods: [peek] }).has('Holder')).toBe(true)
   })
 })
@@ -368,5 +370,86 @@ describe('Cordis runtime type candidates', () => {
       ['VendorState', 'export enum VendorState {}'],
       ['Wide', 'export interface Wide { re /* …truncated — full shape in source */'],
     ])
+  })
+})
+
+interface QueryResult {
+  referencedTypes: { name: string; declaration: string; source?: string }[]
+  unresolved?: string[]
+}
+
+function queries(rendered: string) {
+  const code = stripTypeScriptTypes(rendered, { mode: 'strip' }).replace(/^export /gmu, '')
+  return runInNewContext(code + '\n;({ queryServiceApi, queryEventApi })') as {
+    queryServiceApi: (key: string) => QueryResult
+    queryEventApi: (key: string) => QueryResult
+  }
+}
+
+describe('source-aware Service lookups', { timeout: 60_000 }, () => {
+  const left = 'packages/core/alpha/src/index.ts'
+  const right = 'packages/core/gamma/src/index.ts'
+  const definitions = (brand: string) => `
+export type MessageId = string & { readonly brand: '${brand}' }
+export interface TextBlock { readonly ${brand}: string }
+export interface Payload { readonly id: MessageId; readonly body: TextBlock }
+`
+  const api = (path: string, brand: string) => definitions(brand)
+    + (SOURCES[path] ?? '').replace('extends Service {', 'extends Service {\n' + method('message(): Payload'))
+
+  it('binds nested MessageId and TextBlock to each declaring package', () => {
+    const root = sameNameWorkspace({ [left]: api(left, 'native'), [right]: api(right, 'publicText') })
+    const { projector, model } = projectCordisCatalog(root, {
+      ...POLICY, foundationTypeNames: new Set([...POLICY.foundationTypeNames, 'Payload']),
+    })
+    const { queryServiceApi, queryEventApi } = queries(projector.renderRuntimeApi(model))
+    for (const [service, file, brand] of [['alpha', left, 'native'], ['gamma', right, 'publicText']] as const) {
+      const result = queryServiceApi(service)
+      for (const name of ['MessageId', 'TextBlock']) {
+        const entries = result.referencedTypes.filter(type => type.name === name)
+        expect(entries).toHaveLength(1)
+        expect(entries[0]?.source).toBe(file)
+        expect(entries[0]?.declaration).toContain(brand)
+      }
+    }
+    expect(queryServiceApi('alpha').referencedTypes.find(type => type.name === 'Pair')?.declaration).toContain('left')
+    expect(queryEventApi('beta/paired').referencedTypes.find(type => type.name === 'Pair')?.declaration).toContain('right')
+  })
+
+  it('ignores generic Failure even when another package exports that name', () => {
+    const root = sameNameWorkspace({
+      [left]: (SOURCES[left] ?? '').replace('extends Service {', 'extends Service {\n' + method('generic<Failure>(): Failure')),
+      [right]: 'export interface Failure { readonly unrelated: true }\n' + (SOURCES[right] ?? ''),
+    })
+    const { projector, model } = projectCordisCatalog(root, {
+      ...POLICY, foundationTypeNames: new Set([...POLICY.foundationTypeNames, 'Failure']),
+    })
+    const result = queries(projector.renderRuntimeApi(model)).queryServiceApi('alpha')
+    expect(result.referencedTypes.map(type => type.name)).not.toContain('Failure')
+    expect(result.unresolved ?? []).not.toContain('ambiguous:Failure')
+  })
+
+  it('resolves Plugin.Runtime to its namespace and never borrows a runtime from a different package', () => {
+    const root = sameNameWorkspace({
+      [left]: 'export interface Runtime { readonly unrelated: true }\n' + (SOURCES[left] ?? ''),
+      'packages/core/beta/src/index.ts': 'export interface Runtime { readonly actual: true }\n' + (SOURCES['packages/core/beta/src/index.ts'] ?? ''),
+      [right]: "import type * as Plugin from '@fixture/beta'\n"
+        + (SOURCES[right] ?? '').replace('extends Service {', 'extends Service {\n' + method('plugin(): Plugin.Runtime')),
+    })
+    const { projector, model } = projectCordisCatalog(root, {
+      ...POLICY, foundationTypeNames: new Set([...POLICY.foundationTypeNames, 'Plugin.Runtime']),
+    })
+    const result = queries(projector.renderRuntimeApi(model)).queryServiceApi('gamma')
+    const types = result.referencedTypes.filter(type => type.name === 'Runtime')
+    expect(types).toHaveLength(1)
+    expect(types[0]?.source).toBe('packages/core/beta/src/index.ts')
+    expect(types[0]?.declaration).toContain('actual')
+  })
+
+  it('marks a shared name without a unique declaration instead of selecting the first source', () => {
+    const { projector, model } = projectCordisCatalog(sameNameWorkspace(), POLICY)
+    const result = queries(projector.renderRuntimeApi(model)).queryServiceApi('alpha')
+    expect(result.unresolved).toContain('ambiguous:Twice')
+    expect(result.referencedTypes.some(type => type.name === 'Twice')).toBe(false)
   })
 })
