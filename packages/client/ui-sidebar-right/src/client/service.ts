@@ -38,7 +38,7 @@ import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { FloatRect, LayoutState, PaneId, TabId, TabRecord } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import { activeDockPaneId, canSplit, findContentTab, findPaneContentTab, dockPaneIds, findTabPane, getPane } from '@deepseek-ai/dsh-client-ui-dockkit/client'
-import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { BoundActions, HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommand, ShortcutContext } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SidebarRightNavigationParams, SidebarRightResourceParams, SidebarRightTabParamsFor, SidebarRightTabParamsMap } from './contract/params.ts'
@@ -176,8 +176,42 @@ export interface SidebarRightPlacement {
   readonly revealIfOpened?: boolean
 }
 
+/** Whether the user requested an open or a feature started it automatically. */
+export type SidebarOpenTrigger = 'user' | 'auto'
+
+/** The initiating Session and action, independent of the destination address. */
+export interface SidebarRightOpenOrigin {
+  readonly origin?: SessionId
+  /** Defaults to a user action. */
+  readonly trigger?: SidebarOpenTrigger
+}
+
+type SidebarOpenDestination =
+  | { readonly entry: 'resource'; readonly address: string; readonly options: SidebarRightOpenResourceOptions }
+  | { readonly entry: 'content'; readonly kind: string; readonly content: unknown; readonly options: SidebarRightOpenContentOptions }
+  | { readonly entry: 'tab'; readonly kind: string; readonly options: SidebarRightOpenTabOptions<Extract<keyof SidebarRightTabParamsMap, string>> }
+
+/** One open captured before the sidebar looks up its mounted surface or adopted stores. */
+export type SidebarRightOpenRequest = {
+  readonly origin: SessionId | undefined
+  readonly trigger: SidebarOpenTrigger
+} & SidebarOpenDestination
+
+/** Exclusive destination for sidebar navigation while another surface owns opens. */
+export interface SidebarRightOpenHandler {
+  /** Observe availability on the receiving surface.
+   * @param kind - Requested tab kind.
+   * @returns The live availability of the kind.
+   */
+  readonly canOpen: (kind: string) => HostObservable<boolean>
+  /** Take over the request synchronously.
+   * @param request - Captured source, destination and options.
+   */
+  open(request: SidebarRightOpenRequest): void
+}
+
 /** How a caller wants a resource opened. */
-export interface SidebarRightOpenResourceOptions extends SidebarRightPlacement {
+export interface SidebarRightOpenResourceOptions extends SidebarRightPlacement, SidebarRightOpenOrigin {
   /** Name the opening type instead of letting the registry rank claims; its `canOpen` still applies. */
   readonly kind?: string
   /** The resource's navigation parameters, typed by resource type; delivered as `navigation.params`. */
@@ -196,7 +230,7 @@ export interface SidebarRightOpenResourceOptions extends SidebarRightPlacement {
 }
 
 /** Placement and optional reuse of transient tab content. */
-export interface SidebarRightOpenContentOptions {
+export interface SidebarRightOpenContentOptions extends SidebarRightOpenOrigin {
   /** Reuse this content within its Session and tab kind. Omit to open a new instance. */
   readonly key?: string
   /** Host for this open. Defaults to the docked sidebar. */
@@ -204,7 +238,7 @@ export interface SidebarRightOpenContentOptions {
 }
 
 /** How a caller wants a page type opened. */
-export interface SidebarRightOpenTabOptions<K extends string = string> extends SidebarRightPlacement {
+export interface SidebarRightOpenTabOptions<K extends string = string> extends SidebarRightPlacement, SidebarRightOpenOrigin {
   /** That kind's navigation parameters, typed by kind; delivered as `navigation.params`. */
   readonly params?: SidebarRightTabParamsFor<K>
 }
@@ -233,6 +267,16 @@ export interface PageCommandHandler {
 
 /** The outward right-Sidebar face (`ctx.sidebarRight`). */
 export interface ISidebarRight {
+  /** Direct all five open operations to one owner without touching sidebar state.
+   * @param handler - The only owner. Concurrent registration throws.
+   * @returns A disposer specific to this registration.
+   */
+  registerOpenHandler(handler: SidebarRightOpenHandler): () => void
+  /** Follow tab availability across owner registration and removal.
+   * @param kind - Tab kind to query.
+   * @returns The owner's availability, or whether a local tab type is registered.
+   */
+  canOpen(kind: string): HostObservable<boolean>
   /** Register the exclusive page command owner.
    * @param handler - Active owner. A second registration throws.
    * @returns Release only this registration.
@@ -341,6 +385,51 @@ export interface ISidebarRight {
 
 /** Cross-plugin right-Sidebar face (ctx.sidebarRight). */
 export class SidebarRightController implements ISidebarRight {
+  private readonly openOwner = createSnapshotStore<{ handler: SidebarRightOpenHandler } | undefined>(undefined)
+
+  registerOpenHandler(handler: SidebarRightOpenHandler): () => void {
+    if (this.openOwner.getSnapshot() !== undefined) {
+      throw new Error('sidebarRight: open handler already registered')
+    }
+    const owner = { handler }
+    this.openOwner.set(owner)
+    return () => {
+      if (this.openOwner.getSnapshot() === owner) {
+        this.openOwner.set(undefined)
+      }
+    }
+  }
+
+  canOpen(kind: string): HostObservable<boolean> {
+    const local = {
+      getSnapshot: () => this.tabs.get(kind) !== undefined,
+      subscribe: (listener: () => void) => this.tabs.subscribe(listener),
+    }
+    const source = () => this.openOwner.getSnapshot()?.handler.canOpen(kind) ?? local
+    return {
+      getSnapshot: () => source().getSnapshot(),
+      subscribe: (listener) => {
+        let release = source().subscribe(listener)
+        const stop = this.openOwner.subscribe(() => {
+          release()
+          release = source().subscribe(listener)
+          listener()
+        })
+        return () => {
+          stop()
+          release()
+        }
+      },
+    }
+  }
+
+  private delegateOpen(destination: SidebarOpenDestination, origin = destination.options.origin): boolean {
+    const owner = this.openOwner.getSnapshot()
+    if (owner === undefined) return false
+    owner.handler.open({ ...destination, origin, trigger: destination.options.trigger ?? 'user' })
+    return true
+  }
+
   private pageOwner?: { handler: PageCommandHandler }
 
   registerPageCommandHandler(handler: PageCommandHandler): () => void {
@@ -440,6 +529,9 @@ export class SidebarRightController implements ISidebarRight {
    * @param options - placement, the opening type, and navigation parameters.
    */
   openResource(address: string, options: SidebarRightOpenResourceOptions = {}): void {
+    if (this.delegateOpen({ entry: 'resource', address, options })) {
+      return
+    }
     const { sessionId, actions } = this.require()
     this.placeResource(sessionId, actions, address, options)
   }
@@ -447,6 +539,9 @@ export class SidebarRightController implements ISidebarRight {
   openContent<K extends Extract<keyof SidebarRightTabParamsMap, string>>(
     kind: K, content: SidebarRightTabParamsMap[K], options: SidebarRightOpenContentOptions = {},
   ): void {
+    if (this.delegateOpen({ entry: 'content', kind, content, options })) {
+      return
+    }
     const { sessionId, actions } = this.require()
     const address = `${contentPrefix(kind)}${encodeURIComponent(options.key ?? randomUUID())}`
     this.placeIn(sessionId, actions, this.tabs.claim(address, kind), address, options.destination ?? 'sidebar', content)
@@ -458,6 +553,9 @@ export class SidebarRightController implements ISidebarRight {
    * @param options - placement and that kind's navigation parameters.
    */
   openTab<K extends string>(kind: K, options: SidebarRightOpenTabOptions<K> = {}): void {
+    if (this.delegateOpen({ entry: 'tab', kind, options })) {
+      return
+    }
     const { sessionId, actions } = this.require()
     this.placeTab(sessionId, actions, kind, options)
   }
@@ -471,6 +569,9 @@ export class SidebarRightController implements ISidebarRight {
    * @param options - placement, the opening type, and navigation parameters.
    */
   openResourceIn(sessionId: SessionId, address: string, options: SidebarRightOpenResourceOptions = {}): void {
+    if (this.delegateOpen({ entry: 'resource', address, options }, sessionId)) {
+      return
+    }
     const actions = this.actionsFor(sessionId)
     if (actions !== undefined) this.placeResource(sessionId, actions, address, options)
   }
@@ -484,6 +585,9 @@ export class SidebarRightController implements ISidebarRight {
    * @param options - placement and that kind's navigation parameters.
    */
   openTabIn<K extends string>(sessionId: SessionId, kind: K, options: SidebarRightOpenTabOptions<K> = {}): void {
+    if (this.delegateOpen({ entry: 'tab', kind, options }, sessionId)) {
+      return
+    }
     const actions = this.actionsFor(sessionId)
     if (actions !== undefined) this.placeTab(sessionId, actions, kind, options)
   }

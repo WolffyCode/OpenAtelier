@@ -184,10 +184,12 @@ export function registerContextMenus(
       })()
     },
   }), 'open-in-app: file context menu')
+  const browserAvailable = ctx.sidebarRight.canOpen('browser')
   ctx.effect(() => ctx.contextMenus.register({
     id: 'open-in-app.url', target: 'url', order: 100,
+    observe: () => [browserAvailable],
     resolve: ({ sessionId, url }) => [
-      { id: 'sidebar', icon: { key: 'open-in-app.sidebar' }, label: t('menu.openInSidebar'), disabled: ctx.sidebarRightTabs.get('browser') === undefined,
+      { id: 'sidebar', icon: { key: 'open-in-app.sidebar' }, label: t('menu.openInSidebar'), disabled: !browserAvailable.getSnapshot(),
         run: () => { ctx.sidebarRight.openTabIn(sessionId, 'browser', { params: { url } }) } },
       { id: 'external', label: t('menu.external'),
         run: () => { window.open(url, '_blank', 'noopener,noreferrer') } },

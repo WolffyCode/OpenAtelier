@@ -239,16 +239,17 @@ describe('plan entry points and document', () => {
     const review = { plan: markdown, ...(logged ? { callId: plan.callId } : {}) }
     const props = { ...reviewProps(review, openReview, store), useSidebarMounted: seatHook(() => target.session.sessionId) }
     const first = render(<PlanReviewOpen {...props} />)
-    expect(openReview).toHaveBeenCalledExactlyOnceWith(review, 'question:1')
+    expect(openReview).toHaveBeenCalledExactlyOnceWith(review, 'question:1', 'auto')
     first.rerender(<PlanReviewOpen {...props} />)
     first.unmount()
     const second = render(<PlanReviewOpen {...props} />)
     expect(openReview).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Open plan in sidebar' }))
     expect(openReview).toHaveBeenCalledTimes(2)
+    expect(openReview).toHaveBeenLastCalledWith(review, 'question:1', 'user')
     const revised = { plan: '# Revised', ...(logged ? { callId: 'call:2' } : {}) }
     second.rerender(<PlanReviewOpen {...{ ...props, review: revised, requestKey: 'question:2' } as Parameters<typeof PlanReviewOpen>[0]} />)
-    expect(openReview).toHaveBeenLastCalledWith(revised, 'question:2')
+    expect(openReview).toHaveBeenLastCalledWith(revised, 'question:2', 'auto')
     expect(openReview).toHaveBeenCalledTimes(3)
     second.unmount()
     const other = createPlanReviewStore().create()

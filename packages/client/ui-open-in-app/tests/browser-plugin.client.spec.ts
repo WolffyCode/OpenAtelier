@@ -97,8 +97,7 @@ async function bench() {
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('remote', remote as never)
   ctx.provide('fileActions', {} as never)
-  ctx.provide('sidebarRight', {} as never)
-  ctx.provide('sidebarRightTabs', {} as never)
+  ctx.provide('sidebarRight', { canOpen: () => createSnapshotStore(true) } as never)
   ctx.provide('remote.workspaceFiles', {} as never)
   ctx.provide('remote.desktopFiles', remote.desktopFiles as never)
   const fiber = ctx.plugin({ inject: [...inject], apply })
@@ -284,7 +283,7 @@ describe('open-in-app browser half', () => {
   })
 
   it('declares the services it binds', () => {
-    expect(inject).toEqual(['contextMenus', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'uiSession', 'slots', 'locale', 'remote', 'remote.desktopFiles', 'remote.workspaceFiles', 'shortcuts', 'layout'])
+    expect(inject).toEqual(['contextMenus', 'sidebarRight', 'sessions', 'uiSession', 'slots', 'locale', 'remote', 'remote.desktopFiles', 'remote.workspaceFiles', 'shortcuts', 'layout'])
   })
 
   it('does not open a retained workspace while a global panel hides the Session header', async () => {

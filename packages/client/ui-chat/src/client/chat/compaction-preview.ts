@@ -48,6 +48,7 @@ export function compactionRows(ctx: Context): (sessionId: SessionId) => Compacti
       if (text === undefined) return t('message.compaction.notFound')
       const identity = address.kind === 'session' ? [address.sessionId] : [address.parentSessionId, address.childSessionId, address.mode]
       ctx.sidebarRight.openContent('compaction-summary', { summaryMarkdown: text }, {
+        origin: sessionId,
         key: JSON.stringify([...identity, summarySeq]),
       })
       return null

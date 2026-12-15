@@ -207,7 +207,7 @@ export function apply(ctx: ClientContext): void {
       const open = (catalog: readonly SkillEntry[]): boolean => {
         const path = catalog.find(skill => `/${skill.name}` === ref)?.path
         if (path === undefined) return false
-        ctx.sidebarRight.openResource(fileAddressFor(session.sessionId, cwd, path))
+        ctx.sidebarRight.openResource(fileAddressFor(session.sessionId, cwd, path), { origin: session.sessionId })
         return true
       }
       const settled = fetches.get(session.sessionId)?.settled

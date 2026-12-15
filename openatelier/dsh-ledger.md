@@ -261,6 +261,37 @@
 | 0310-D4 | `packages/client/ui-sidebar-right/tests/focus.client.spec.ts` | 页面命令优先交给宿主并保护桌面窗口 |
 | 0310-D4 | `packages/client/ui-sidebar-right/tests/seat.client.spec.tsx` | 页面命令优先交给宿主并保护桌面窗口 |
 | 0310-D4 | `packages/client/ui-sidebar-right/tsconfig.json` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D3 | `packages/client/ui-chat/src/client/apply.ts` | 文件链接、网址和压缩摘要锁定发起会话并跟随打开能力 |
+| 0310-D3 | `packages/client/ui-chat/src/client/chat/compaction-preview.ts` | 文件链接、网址和压缩摘要锁定发起会话并跟随打开能力 |
+| 0310-D3 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 验证文件链接、网址和压缩摘要锁定发起会话并跟随打开能力 |
+| 0310-D3 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 右栏测试夹具按服务提供浏览器可用性 |
+| 0310-D3 | `packages/client/ui-chat/tests/fence-slot.client.spec.tsx` | 右栏测试夹具按服务提供浏览器可用性 |
+| 0310-D3 | `packages/client/ui-chat/tests/quota-notice.client.spec.tsx` | 右栏测试夹具按服务提供浏览器可用性 |
+| 0310-D3 | `packages/client/ui-deliverables/src/client/index.ts` | 改动卡打开文件时携带来源会话 |
+| 0310-D3 | `packages/client/ui-deliverables/tests/deliverables.client.spec.tsx` | 验证改动卡打开文件时携带来源会话 |
+| 0310-D3 | `packages/client/ui-open-in-app/src/client/context-menus.tsx` | 网址菜单跟随接手者的浏览器可用性 |
+| 0310-D3 | `packages/client/ui-open-in-app/src/client/index.ts` | 网址菜单跟随接手者的浏览器可用性 |
+| 0310-D3 | `packages/client/ui-open-in-app/tests/browser-plugin.client.spec.ts` | 验证网址菜单跟随接手者的浏览器可用性 |
+| 0310-D3 | `packages/client/ui-open-in-app/tests/context-menus.client.spec.ts` | 文件操作菜单夹具提供浏览器可用性 |
+| 0310-D3 | `packages/client/ui-open-in-app/tests/context-menu-actions.client.spec.ts` | 验证网址菜单跟随接手者的浏览器可用性 |
+| 0310-D3 | `packages/client/ui-plan/package.json` | 计划点击的无头浏览器测试依赖 |
+| 0310-D3 | `packages/client/ui-plan/src/client/PlanCard.tsx` | 区分计划自动预览与手动打开并携带来源会话 |
+| 0310-D3 | `packages/client/ui-plan/src/client/index.ts` | 区分计划自动预览与手动打开并携带来源会话 |
+| 0310-D3 | `packages/client/ui-plan/tests/browser-plugin.client.spec.ts` | 验证区分计划自动预览与手动打开并携带来源会话 |
+| 0310-D3 | `packages/client/ui-plan/tests/plan-open.e2e.ts` | 无头浏览器验证计划自动预览与切换会话后点击的触发方式和来源 |
+| 0310-D3 | `packages/client/ui-plan/tests/plan-preview.client.spec.tsx` | 验证区分计划自动预览与手动打开并携带来源会话 |
+| 0310-D3 | `packages/client/ui-reference/src/client/index.ts` | 文件引用携带来源会话 |
+| 0310-D3 | `packages/client/ui-reference/tests/browser-plugin.client.spec.ts` | 验证文件引用携带来源会话 |
+| 0310-D3 | `packages/client/ui-sidebar-right/README.i18n.yaml` | 说明右栏接手者的登记、撤销和来源规则 |
+| 0310-D3 | `packages/client/ui-sidebar-right/README.md` | 说明右栏接手者的登记、撤销和来源规则 |
+| 0310-D3 | `packages/client/ui-sidebar-right/README.zh.md` | 说明右栏接手者的登记、撤销和来源规则 |
+| 0310-D3 | `packages/client/ui-sidebar-right/src/client/index.ts` | 右栏打开接手者、五个入口和可用性订阅 |
+| 0310-D3 | `packages/client/ui-sidebar-right/src/client/service.ts` | 右栏打开接手者、五个入口和可用性订阅 |
+| 0310-D3 | `packages/client/ui-sidebar-right/tests/open-handler.client.spec.ts` | 验证右栏打开接手者、五个入口和可用性订阅 |
+| 0310-D3 | `packages/client/ui-skill/src/client/index.ts` | 技能文档携带来源会话 |
+| 0310-D3 | `packages/client/ui-skill/tests/browser-plugin.client.spec.ts` | 验证技能文档携带来源会话 |
+| 0310-D3 | `packages/client/ui-subagent/src/client/index.ts` | 子会话侧开以父会话为发起者 |
+| 0310-D3 | `packages/client/ui-subagent/tests/browser-plugin.client.spec.ts` | 验证子会话侧开以父会话为发起者 |
 
 ## 定制
 
@@ -486,6 +517,7 @@
 | 0310-P5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 登记设置外壳的浮层 |
 | 0310-P5 | `pnpm-lock.yaml` | 设置外壳的插槽、权限、命令和会话依赖 |
 | 0310-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成本机身份服务的模型目录 |
+| 0310-D3 | `pnpm-lock.yaml` | 计划点击的无头浏览器测试依赖 |
 
 ## 迁走
 

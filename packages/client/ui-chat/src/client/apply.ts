@@ -166,12 +166,8 @@ export function apply(ctx: Context): void {
     const accepted = chatSettings.getSnapshot().value?.linkOpening
     if (accepted !== undefined) linkOpening.set(accepted)
   }))
+  const browserAvailable = ctx.sidebarRight.canOpen('browser')
   ctx.inject(['sidebarRightTabs'], (scope) => {
-    const tabs = scope.sidebarRightTabs
-    const browserAvailable: ObservableSnapshot<boolean> = {
-      getSnapshot: () => tabs.get('browser') !== undefined,
-      subscribe: listener => tabs.subscribe(listener),
-    }
     scope.slots.inject('settings.general.group.interaction.item', () => scope.slots.register({
       name: 'settings.general.group.interaction.item',
       id: 'link-opening',
@@ -293,14 +289,16 @@ export function apply(ctx: Context): void {
           openFile: async (path, options) => {
             const directory = sessionDirectory(ctx.sessions, sessionId)
             const url = fileAddressFor(sessionId, directory, path)
-            if (options?.line === undefined) ctx.sidebarRight.openResource(url)
-            else ctx.sidebarRight.openResource(url, { params: { line: options.line } })
+            ctx.sidebarRight.openResource(url, {
+              origin: sessionId,
+              ...(options?.line === undefined ? {} : { params: { line: options.line } }),
+            })
             await Promise.resolve()
           },
           resolveFilePath: sessionFilePath(ctx, sessionId),
           openExternalLink: (url) => {
-            if (linkOpening.getSnapshot() === 'sidebar' && ctx.get('sidebarRightTabs')?.get('browser') !== undefined) {
-              ctx.sidebarRight.openTab('browser', { params: { url } })
+            if (linkOpening.getSnapshot() === 'sidebar' && browserAvailable.getSnapshot()) {
+              ctx.sidebarRight.openTab('browser', { origin: sessionId, params: { url } })
             } else {
               window.open(url, '_blank', 'noopener,noreferrer')
             }

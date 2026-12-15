@@ -132,7 +132,7 @@ describe('ui-plan browser apply', () => {
       expect(store.getSnapshot().bySession[child]).toBeUndefined()
       const review = b.slots.entries('conversation.plan-review.actions')[0]!
       const reviewOpener = (review.inject as unknown as (sessionId: SessionId) => PlanReviewOpenInjected)(child)
-      reviewOpener.openReview({ id: 'pending', question: 'Approve?', plan: '# Temporary child plan', approve: { label: 'Approve' } }, 'child-question')
+      reviewOpener.openReview({ id: 'pending', question: 'Approve?', plan: '# Temporary child plan', approve: { label: 'Approve' } }, 'child-question', 'user')
       expect(resources().some(address => address.startsWith('dsh-resource://plan-review/embedded-child/'))).toBe(true)
       expect(store.getSnapshot().bySession[child]).toBeUndefined()
     } finally {
@@ -216,30 +216,30 @@ describe('ui-plan browser apply', () => {
       expect(card.component).toBe(PlanCards)
       const injected = (card.inject as unknown as (sessionId: SessionId) => PlanOpenInjected)(SID)
       injected.openPlan(plan.callId)
-      expect(b.openResource).toHaveBeenLastCalledWith(address)
+      expect(b.openResource).toHaveBeenLastCalledWith(address, { origin: SID, trigger: 'user' })
       const review = b.slots.entries('conversation.plan-review.actions')[0]!
       expect(review.component).toBe(PlanReviewOpen)
       const reviewInjected = (review.inject as unknown as (sessionId: SessionId) => PlanReviewOpenInjected)(SID)
       // The automatic open reads the service's on-screen Session source, not a copy.
       expect(reviewInjected.hooks.sidebarMounted).toBe(b.mounted)
       const pending = { id: 'review', question: 'Approve?', plan: plan.markdown, callId: plan.callId, approve: { label: 'Approve' } }
-      reviewInjected.openReview(pending, 'question:1')
-      expect(b.openResource).toHaveBeenLastCalledWith(address)
+      reviewInjected.openReview(pending, 'question:1', 'auto')
+      expect(b.openResource).toHaveBeenLastCalledWith(address, { origin: SID, trigger: 'auto' })
       b.subagentAddress.mockReturnValue({ parentSessionId: 'parent' as SessionId, childSessionId: SID, mode: 'continuable' })
       injected.openPlan(plan.callId)
-      expect(b.openResource).toHaveBeenLastCalledWith('dsh-resource://plan/subagent/parent/s-plan/continuable/call')
-      reviewInjected.openReview(pending, 'question:1')
-      expect(b.openResource).toHaveBeenLastCalledWith('dsh-resource://plan/subagent/parent/s-plan/continuable/call')
+      expect(b.openResource).toHaveBeenLastCalledWith('dsh-resource://plan/subagent/parent/s-plan/continuable/call', { origin: SID, trigger: 'user' })
+      reviewInjected.openReview(pending, 'question:1', 'auto')
+      expect(b.openResource).toHaveBeenLastCalledWith('dsh-resource://plan/subagent/parent/s-plan/continuable/call', { origin: SID, trigger: 'auto' })
       const temporary = { id: 'review', question: 'Approve?', plan: '# Temporary\n\nComplete body', approve: { label: 'Approve' } }
-      reviewInjected.openReview(temporary, 'question:2')
+      reviewInjected.openReview(temporary, 'question:2', 'user')
       const first = b.openResource.mock.calls.at(-1)!
       expect(type.canOpen!(first[0])).toBe(true)
       expect(first).toEqual([expect.stringMatching(/^dsh-resource:\/\/plan-review\/s-plan\//), {
-        params: { planReview: { title: 'Temporary', markdown: temporary.plan } },
+        origin: SID, trigger: 'user', params: { planReview: { title: 'Temporary', markdown: temporary.plan } },
       }])
-      reviewInjected.openReview(temporary, 'question:2')
+      reviewInjected.openReview(temporary, 'question:2', 'user')
       expect(b.openResource).toHaveBeenLastCalledWith(...first)
-      reviewInjected.openReview(temporary, 'question:3')
+      reviewInjected.openReview(temporary, 'question:3', 'user')
       expect(b.openResource.mock.calls.at(-1)![0]).not.toBe(first[0])
       expect(b.slots.entries('sidebar.right.pane.tab')[0]!.component).toBe(PlanPreview)
       expect(b.slots.entries('sidebar.right.pane.tab.title')[0]!.component).toBe(PlanTitle)

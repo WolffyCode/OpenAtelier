@@ -149,7 +149,7 @@ describe('apply', () => {
     injected.openChildAside({ parentSessionId: sid('parent'), childSessionId: sid('c1'), mode: 'one-shot' })
     expect(face.actionCalls).toEqual([{
       method: 'openResource',
-      args: ['dsh-resource://subagentchat/session/c1?parent=parent&mode=one-shot', { kind: 'subagentchat', preferNewPane: true }],
+      args: ['dsh-resource://subagentchat/session/c1?parent=parent&mode=one-shot', { origin: 'parent', kind: 'subagentchat', preferNewPane: true }],
     }])
     await plugin.dispose()
     expect(entries()).toHaveLength(0)
@@ -283,7 +283,7 @@ describe('apply', () => {
         method: 'openResource',
         args: [
           'dsh-resource://subagentchat/session/c1?parent=parent&mode=continuable',
-          { kind: 'subagentchat', preferNewPane: true },
+          { origin: 'parent', kind: 'subagentchat', preferNewPane: true },
         ],
       },
       { method: 'refreshProjections', args: [sid('parent')] },

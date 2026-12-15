@@ -73,13 +73,14 @@ async function bench(initialSettings?: ChatSettings, withBrowserRegistry = true,
   runtime.ctx.provide('connection', { state: createSnapshotStore('connected') } as never)
   runtime.ctx.provide('fileDrag', { actions: fileDrag, read: () => undefined })
   runtime.ctx.provide('layout', layout as never)
+  const browserAvailable = createSnapshotStore(true)
   const sidebarRight = {
+    canOpen: () => browserAvailable,
     openContent: vi.fn<typeof runtime.ctx.sidebarRight.openContent>(),
     openResource: vi.fn<typeof runtime.ctx.sidebarRight.openResource>(),
     openTab: vi.fn<(kind: string, options?: unknown) => void>(),
   }
   runtime.ctx.provide('sidebarRight', sidebarRight as never)
-  const browserAvailable = createSnapshotStore(true)
   const sidebarRightTabs = {
     get: vi.fn<(kind: string) => object | undefined>(() => browserAvailable.getSnapshot() ? {} : undefined),
     subscribe: (listener: () => void) => browserAvailable.subscribe(listener),
@@ -329,20 +330,20 @@ describe('Chat inject API', () => {
     // Files stay in the product: a relative path is handed to the Sidebar as an
     // address under this session's scope, not to a desktop opener. The address
     // carries the path joined to the Session's directory.
-    expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts', { origin: ROOT })
     expect(b.open).not.toHaveBeenCalled()
 
     // The absolute spelling of the same file is the same address, so the Sidebar reuses its tab.
     await injected.openFile('/proj/src/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts', { origin: ROOT })
 
     // A name a URL would otherwise mangle survives the round trip.
     await injected.openFile('src/a b#c.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a%20b%23c.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a%20b%23c.ts', { origin: ROOT })
 
     // A line travels as the `file` type's navigation parameter, not in the address.
     await injected.openFile('src/a.ts', { line: 7 })
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts', { params: { line: 7 } })
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts', { origin: ROOT, params: { line: 7 } })
     await b.runtime.dispose()
   })
 
@@ -353,7 +354,7 @@ describe('Chat inject API', () => {
     await b.runtime.sessions.setProjection(ROOT, 'workingDirectory', '/proj/.agents/worktrees/w')
     // The address carries the path joined to the directory the Session works in at the click.
     await injected.openFile('src/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/.agents/worktrees/w/src/a.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/.agents/worktrees/w/src/a.ts', { origin: ROOT })
     expect(injected.resolveFilePath('src/a.ts')).toBe('/proj/.agents/worktrees/w/src/a.ts')
     await b.runtime.sessions.setProjection(ROOT, 'workingDirectory', null)
     expect(injected.resolveFilePath('file.ts')).toBe('/proj/file.ts')
@@ -361,17 +362,17 @@ describe('Chat inject API', () => {
 
     // A leading `./` names the same file, so the Sidebar reuses its tab.
     await injected.openFile('./src/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/.agents/worktrees/w/src/a.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/.agents/worktrees/w/src/a.ts', { origin: ROOT })
 
     // An absolute path keeps naming its file, inside the Session's directory or outside it.
     await injected.openFile('/proj/src/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts', { origin: ROOT })
     await b.runtime.sessions.setProjection(ROOT, 'workingDirectory', '/elsewhere')
     await injected.openFile('/proj/.agents/worktrees/w/src/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/.agents/worktrees/w/src/a.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/.agents/worktrees/w/src/a.ts', { origin: ROOT })
     // A relative path follows the directory the Session works in at the click.
     await injected.openFile('src/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//elsewhere/src/a.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//elsewhere/src/a.ts', { origin: ROOT })
     await b.runtime.dispose()
   })
 
@@ -381,8 +382,8 @@ describe('Chat inject API', () => {
     injected.openExternalLink('http://example.test/path')
     injected.openExternalLink('https://example.test/path')
     expect(b.sidebarRight.openTab.mock.calls).toEqual([
-      ['browser', { params: { url: 'http://example.test/path' } }],
-      ['browser', { params: { url: 'https://example.test/path' } }],
+      ['browser', { origin: ROOT, params: { url: 'http://example.test/path' } }],
+      ['browser', { origin: ROOT, params: { url: 'https://example.test/path' } }],
     ])
     await b.runtime.dispose()
   })
@@ -391,7 +392,7 @@ describe('Chat inject API', () => {
     const b = await bench()
     const open = vi.spyOn(window, 'open').mockImplementation(() => null)
     try {
-      b.sidebarRightTabs.get.mockReturnValue(undefined)
+      b.browserAvailable.set(false)
       const { injected } = b.chatViewApi(b.rootReference)
       injected.openExternalLink('https://example.test/path')
       expect(b.sidebarRight.openTab).not.toHaveBeenCalled()
@@ -417,7 +418,7 @@ describe('Chat inject API', () => {
       b.chatSettings.publish({ value: { ...settings, linkOpening: 'sidebar' } })
       expect(source.getSnapshot()).toBe('sidebar')
       injected.openExternalLink('http://example.test/live')
-      expect(b.sidebarRight.openTab).toHaveBeenLastCalledWith('browser', { params: { url: 'http://example.test/live' } })
+      expect(b.sidebarRight.openTab).toHaveBeenLastCalledWith('browser', { origin: ROOT, params: { url: 'http://example.test/live' } })
 
       b.linkPreference.setLinkOpening('new-tab')
       expect(b.chatSettings.set).toHaveBeenCalledWith('linkOpening', 'new-tab')
@@ -450,7 +451,7 @@ describe('Chat inject API', () => {
       expect(open).toHaveBeenCalledWith('https://example.test/disabled', '_blank', 'noopener,noreferrer')
       b.browserAvailable.set(true)
       injected.openExternalLink('https://example.test/enabled')
-      expect(b.sidebarRight.openTab).toHaveBeenCalledWith('browser', { params: { url: 'https://example.test/enabled' } })
+      expect(b.sidebarRight.openTab).toHaveBeenCalledWith('browser', { origin: ROOT, params: { url: 'https://example.test/enabled' } })
       expect(b.linkPreference.hooks.linkOpening.getSnapshot()).toBe('sidebar')
     } finally {
       unsubscribe()
@@ -487,10 +488,23 @@ describe('Chat inject API', () => {
       expect(b.events).not.toHaveBeenCalled()
       const viewer = await b.runtime.mount({ apply(ctx) { ctx.provide('documentPreviews', {} as never) } })
       await vi.waitFor(() => { expect(row.hooks.compactionPreview.getSnapshot()).toBe(true) })
-      await row.openCompaction(42, signal)
+      const surfaces = b.runtime.ctx.uiSession.surfaces
+      const commandInstance = createSnapshotStore<string | undefined>('a')
+      const releaseOwner = surfaces.registerFocusOwner({ commandInstance })
+      const other = await b.runtime.sessions.add({ id: 'other' })
+      const releaseA = surfaces.register({ kind: 'embedded', element: document.createElement('div'), instance: 'a', sessionId: ROOT })
+      const releaseB = surfaces.register({ kind: 'embedded', element: document.createElement('div'), instance: 'b', sessionId: other })
+      expect(surfaces.commandTarget.getSnapshot()).toBe(ROOT)
+      const pending = row.openCompaction(42, signal)
+      commandInstance.set('b')
+      expect(surfaces.commandTarget.getSnapshot()).toBe(other)
+      await pending
+      releaseA()
+      releaseB()
+      releaseOwner()
       expect(b.events).toHaveBeenLastCalledWith({ address: { kind: 'session', sessionId: ROOT }, throughSeq: 42, maxMessages: 1 }, expect.any(AbortSignal))
       expect(b.sidebarRight.openContent).toHaveBeenCalledWith('compaction-summary',
-        { summaryMarkdown: '# Summary' }, { key: JSON.stringify([ROOT, 42]) })
+        { summaryMarkdown: '# Summary' }, { origin: ROOT, key: JSON.stringify([ROOT, 42]) })
       const child = { parentSessionId: 'parent/1' as SessionId, childSessionId: ROOT, mode: 'continuable' as const }
       vi.spyOn(b.runtime.ctx.sessions, 'subagentAddress').mockReturnValue(child)
       await row.openCompaction(42, signal)
@@ -556,7 +570,7 @@ describe('Chat inject API', () => {
       b.linkPreference.setLinkOpening('sidebar')
       await Promise.resolve()
       injected.openExternalLink('https://example.test/local-sidebar')
-      expect(b.sidebarRight.openTab).toHaveBeenCalledWith('browser', { params: { url: 'https://example.test/local-sidebar' } })
+      expect(b.sidebarRight.openTab).toHaveBeenCalledWith('browser', { origin: ROOT, params: { url: 'https://example.test/local-sidebar' } })
     } finally {
       open.mockRestore()
       await b.runtime.dispose()
@@ -586,10 +600,10 @@ describe('Chat inject API', () => {
     // The Host resolves the relative path against the root it holds for the
     // Session; the Client need not know it.
     await injected.openFile('src/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/root-2/src/a.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/root-2/src/a.ts', { origin: NO_CWD })
     // An absolute path outside every known root still names its Session.
     await injected.openFile('/abs/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-2//abs/a.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-2//abs/a.ts', { origin: NO_CWD })
     await b.runtime.dispose()
   })
 

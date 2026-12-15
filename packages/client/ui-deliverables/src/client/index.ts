@@ -77,7 +77,7 @@ export function apply(ctx: ClientContext): void {
         openPresented: (sessionId, seq, index, action, application) => opener.open(sessionId, seq, index, action, application),
         openChanged: (sessionId, seq, index, action, application) => opener.openChanged(sessionId, seq, index, action, application),
         openChangesReview: (coordinates, index) => {
-          ctx.sidebarRight.openResource(changesReviewAddress(coordinates), { params: { index } })
+          ctx.sidebarRight.openResource(changesReviewAddress(coordinates), { origin: coordinates.sessionId, params: { index } })
         },
       }),
     }, DeliverablesTail),
