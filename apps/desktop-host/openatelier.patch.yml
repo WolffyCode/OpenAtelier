@@ -25,3 +25,64 @@
 - insert:
     - id: oa-ui-brand
       name: '@openatelier/ui-brand'
+- id: ui-layout
+  disabled: true
+- id: ui-sidebar
+  disabled: true
+- id: ui-session-panel
+  disabled: true
+- id: ui-jobs
+  disabled: true
+- id: ui-sidebar-files
+  disabled: true
+- id: ui-sidebar-documentpreview
+  disabled: true
+- id: ui-sidebar-terminal
+  disabled: true
+- id: ui-sidebar-browser
+  disabled: true
+- id: ui-plugin-manager
+  disabled: true
+- id: ui-schedule
+  disabled: true
+- id: client-ui-plugin-recommendations
+  disabled: true
+- id: entry-customization
+  disabled: true
+- id: ui-workspace
+  config:
+    hostNavigation: true
+- id: ui-sidebar-right
+  config:
+    hostPageCommands: true
+- id: modules
+  config:
+    requiredClientEntries:
+      - '@deepseek-ai/dsh-client-modules'
+      - '@deepseek-ai/dsh-api-session-controller'
+      - '@deepseek-ai/dsh-client-ui-renderer'
+      - '@deepseek-ai/dsh-client-ui-session'
+      - '@deepseek-ai/dsh-client-ui-session-status'
+      - '@deepseek-ai/dsh-client-ui-chat'
+      - '@openatelier/shell'
+      - '@openatelier/canvas'
+      - '@openatelier/hosts'
+      - '@openatelier/settings'
+      - '@openatelier/component-chat'
+      - '@openatelier/chat-content-embedded'
+      - '@openatelier/dsh-open-bridge'
+- insert:
+    - id: oa-hosts
+      name: '@openatelier/hosts'
+    - id: oa-shell
+      name: '@openatelier/shell'
+    - id: oa-canvas
+      name: '@openatelier/canvas'
+    - id: oa-settings
+      name: '@openatelier/settings'
+    - id: oa-component-chat
+      name: '@openatelier/component-chat'
+    - id: oa-chat-content-embedded
+      name: '@openatelier/chat-content-embedded'
+    - id: oa-dsh-open-bridge
+      name: '@openatelier/dsh-open-bridge'
