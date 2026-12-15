@@ -22,11 +22,19 @@
 
 .island {
   position: absolute;
-  top: 12px;
+  top: 8px;
   left: 76px;
   display: flex;
-  gap: 8px;
+  height: 36px;
+  gap: 2px;
   align-items: center;
+  padding: 0 4px 0 2px;
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow:
+    0 0 0 1px var(--dsw-alias-border-l1),
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    0 10px 28px -10px rgba(0, 0, 0, 0.7);
   z-index: 1;
 }
 
