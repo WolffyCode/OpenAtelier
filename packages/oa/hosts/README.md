@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private plugin will publish the hosts a window can reach. `./types` holds the host id types shared by Host and browser programs, and `./client/contract` declares `ctx.hosts`.
+This private plugin publishes the connected host. `./types` holds the host id types shared by Host and browser programs, and `./client/contract` declares `ctx.hosts`.
 
 ## Table of Contents
 
@@ -25,11 +25,13 @@ Import `HostId` from `@openatelier/hosts/types` in Host code and from `./client/
 
 ## Understand the implementation
 
-Both halves are empty skeletons. The Host half will issue the local host id; the browser half will provide the service once that id is known.
+The Host requires an absolute `OA_DATA_ROOT`. On first use it saves a random UUID and the machine name in `<OA_DATA_ROOT>/oa/host.json` under a file lock. It writes atomically and moves invalid files to `host.json.bak-<timestamp>` before replacement. Removing the file while the Host is stopped creates a new identity on the next start.
+
+`ctx.localHostIdentity.describe()` returns this identity to the connected browser over Typert. The browser publishes one online local entry after a successful reply and removes it on disposal. A failed read prevents activation.
 
 ## Model Experience
 
-None, as the package only changes the browser presentation.
+None, as the host identity is not included in model requests.
 
 #### KV Cache effect
 
@@ -37,7 +39,7 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- The plugin registers nothing yet; its behavior arrives with the canvas work.
+- Only the connected host is listed.
 
 ### Dev Note
 

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个私有插件以后发布窗口能连的主机。`./types` 放 Host 和浏览器两边共用的主机 id 类型，`./client/contract` 声明 `ctx.hosts`。
+这个私有插件提供当前连接的主机。`./types` 放 Host 和浏览器两边共用的主机 id 类型，`./client/contract` 声明 `ctx.hosts`。
 
 ## 目录
 
@@ -27,12 +27,14 @@ Host 代码从 `@openatelier/hosts/types` 引 `HostId`，浏览器代码从 `./c
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-两半现在都是空骨架。以后 Host 半边发放本机 id，浏览器半边拿到这个 id 以后才提供服务。
+Host 要求 `OA_DATA_ROOT` 是绝对路径。首次使用时，它在文件锁内把随机 UUID 和主机名原子写入 `<OA_DATA_ROOT>/oa/host.json`。文件损坏时先改名为 `host.json.bak-<时间戳>` 再重建。停机后移走该文件，下次启动会生成新身份。
+
+`ctx.localHostIdentity.describe()` 通过 Typert 把身份返回给已连接的浏览器。浏览器收到成功响应后才发布一条在线的本机记录，卸载时撤销。读取失败会阻止激活。
 
 <a id="model-experience"></a>
 ## 模型体验
 
-无。本包只改变界面呈现。
+无。模型请求不包含主机身份。
 
 #### KV Cache 影响
 
@@ -41,7 +43,7 @@ Host 代码从 `@openatelier/hosts/types` 引 `HostId`，浏览器代码从 `./c
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 插件现在什么都不登记，行为随画布的工作加进来。
+- 目前只列出本机。
 
 <a id="dev-note"></a>
 ### 开发备注
