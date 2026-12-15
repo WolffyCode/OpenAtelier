@@ -213,7 +213,7 @@ function sharedReferences(
     for (const site of sites) {
       if (site !== pointer && visible.has(owner(site.slice(0, site.lastIndexOf(':'))))) return
     }
-    resolved.set(node.typeName.getText(source), pointer)
+    resolved.set(target.name, pointer)
   }
   for (const statement of source.statements) {
     if ((ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement))

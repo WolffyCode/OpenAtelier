@@ -102,8 +102,8 @@ it('binds shared MessageId references to the importing slot owner through re-exp
     ].join('\n'))
     writeFileSync(join(dir, 'src/types.ts'), "export type { MessageId } from './brand.ts'")
     writeFileSync(join(dir, 'src/slots.ts'), [
-      "import type { MessageId } from './types.ts'",
-      `export interface ${name}Props { id: MessageId }`,
+      "import type { MessageId as Mid } from './types.ts'",
+      `export interface ${name}Props { id: Mid }`,
       `export type ${name}Shadow<MessageId> = { value: MessageId }`,
       "declare module '@deepseek-ai/dsh-client-ui-slots' {",
       '  interface SlotMap {',
@@ -122,7 +122,13 @@ it('binds shared MessageId references to the importing slot owner through re-exp
     "import type { MessageId as OtherId } from '../../Second/src/types.ts'",
     'export interface BothProps { id: MessageId; second: OtherId }',
   ].join('\n'))
+  writeFileSync(join(third, 'unindexed.ts'), 'export type MessageId = number')
+  writeFileSync(join(third, 'src/external.ts'), [
+    "import type { MessageId } from '../unindexed.ts'",
+    'export interface ExternalProps { id: MessageId }',
+  ].join('\n'))
   const types = indexExportedTypes(root, patterns)
+  expect(types.get('ExternalProps')?.referencedSources?.().size).toBe(0)
   expect(types.get('BothProps')?.referencedSources?.().size).toBe(0)
   const entries = collectSlotEntries(root)
   for (const name of ['First', 'Second']) {

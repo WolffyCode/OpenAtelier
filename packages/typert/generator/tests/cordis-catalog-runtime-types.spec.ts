@@ -397,6 +397,53 @@ export interface Payload { readonly id: MessageId; readonly body: TextBlock }
   const api = (path: string, brand: string) => definitions(brand)
     + (SOURCES[path] ?? '').replace('extends Service {', 'extends Service {\n' + method('message(): Payload'))
 
+  it('never borrows a shared type mentioned only as text from a different service', () => {
+    const root = sameNameWorkspace({
+      [right]: (SOURCES[right] ?? '').replace('extends Service {', 'extends Service {\n' + method("text(): 'Pair'")),
+    })
+    const { projector, model } = projectCordisCatalog(root, POLICY)
+    const { queryServiceApi } = queries(projector.renderRuntimeApi({ services: model.services, events: [] }))
+    expect(queryServiceApi('alpha').referencedTypes.find(type => type.name === 'Pair')?.source).toBe(left)
+    expect(queryServiceApi('gamma').referencedTypes.map(type => type.name)).not.toContain('Pair')
+  })
+
+  it('keeps a declaration’s own unused generic parameter out of the reference closure', () => {
+    const root = sameNameWorkspace({
+      [left]: 'export interface RecordBox<Failure> { readonly id: string }\n'
+        + (SOURCES[left] ?? '').replace('extends Service {', 'extends Service {\n' + method('box(): RecordBox<string>')),
+      [right]: 'export interface Failure { readonly unrelated: true }\n' + (SOURCES[right] ?? ''),
+    })
+    const { projector, model } = projectCordisCatalog(root, {
+      ...POLICY, foundationTypeNames: new Set([...POLICY.foundationTypeNames, 'RecordBox']),
+    })
+    const names = queries(projector.renderRuntimeApi(model)).queryServiceApi('alpha').referencedTypes.map(type => type.name)
+    expect(names).toContain('RecordBox')
+    expect(names).not.toContain('Failure')
+  })
+
+  it('selects the cross-face declaration and records the unique local source for a textual name', () => {
+    const projector = new CordisCatalogProjector({
+      face: 'host', packages: [], graph: { declarations: [], nodes: [{
+        id: 'remote', kind: 'reference', name: 'Shared', arguments: [],
+        target: { kind: 'cross-face', face: 'client', package: '@fixture/gamma', subpath: '.', name: 'Shared' },
+      }, { id: 'text', kind: 'literal', value: 'Shared', text: "'Shared'" }] },
+    }, [
+      { face: 'host', package: '@fixture/alpha', name: 'Shared', kind: 'interface',
+        location: { file: left, line: 1, column: 1 }, text: 'export interface Shared { local: true }' },
+      { face: 'client', package: '@fixture/gamma', name: 'Shared', kind: 'interface',
+        location: { file: right, line: 1, column: 1 }, text: 'export interface Shared { remote: true }' },
+    ], POLICY)
+    const event = (id: string, parameter: string): EventEntry => ({
+      name: 'fixture/' + id, scope: 'fixture', mode: 'emit', doc: 'Fixture.', jsDoc: '', source: left + ':1',
+      signature: `'fixture/${id}'(value: ${parameter}): void`, signatureType: id,
+    })
+    const { queryEventApi } = queries(projector.renderRuntimeApi({
+      services: [], events: [event('remote', 'Shared'), event('text', "'Shared'")],
+    }))
+    expect(queryEventApi('fixture/remote').referencedTypes).toMatchObject([{ name: 'Shared', source: right }])
+    expect(queryEventApi('fixture/text').referencedTypes).toMatchObject([{ name: 'Shared', source: left }])
+  })
+
   it('binds nested MessageId and TextBlock to each declaring package', () => {
     const root = sameNameWorkspace({ [left]: api(left, 'native'), [right]: api(right, 'publicText') })
     const { projector, model } = projectCordisCatalog(root, {

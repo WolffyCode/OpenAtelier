@@ -416,19 +416,22 @@ export class CordisCatalogProjector {
           visited.add(name)
           const sources = targets.get(name)
           if (!sources && shadowed.has(name)) {
-            if (local.has(name)) resolved.set(name, '')
+            if (local.has(name) || shared.has(name)) resolved.set(name, '')
             continue
           }
           const untyped = shared.has(name) && manual.some(entry => wordPattern(name).test(entry.signature))
           const [source, ...others] = sources ?? [local.get(name)]
-          if (!source && !sources && !untyped) continue
+          if (!source && !sources && !untyped) {
+            if (shared.has(name)) resolved.set(name, '')
+            continue
+          }
           if (!source || others.length || untyped) {
-            resolved.set(name, 'ambiguous:' + name)
+            resolved.set(name, AMBIGUOUS_PREFIX + name)
             continue
           }
           const origin = source.location.file
           const declaration = this.displayText(source)
-          if (sources) resolved.set(name, origin)
+          if (sources || shared.has(name)) resolved.set(name, origin)
           types.set(origin + '#' + name, { name, declaration, source: origin })
           frontier.push(declaration)
         }
@@ -734,6 +737,8 @@ function writtenReference(node: TypeNodeModel): { readonly name: string; readonl
   }
 }
 
+const AMBIGUOUS_PREFIX = 'ambiguous:'
+
 /** Declarations longer than this render as a truncated stub. */
 const DEFAULT_MAX_DECL_CHARS = 1_500
 
@@ -938,12 +943,12 @@ function renderRuntimeApi(
     'function referencedTypeClosure(owner: string, seeds: readonly string[]) {',
     '  const sources = TYPE_SOURCES[owner] ?? {}',
     '  const included = new Set<TypeApiEntry>()',
-    "  const unresolved = Object.values(sources).filter(source => source.startsWith('ambiguous:'))",
+    `  const unresolved = Object.values(sources).filter(source => source.startsWith(${quote(AMBIGUOUS_PREFIX)}))`,
     '  const frontier = [...seeds]',
     '  for (const text of frontier) {',
     '    for (const name of text.match(/\\b[\\w$]+\\b/gu) ?? []) {',
     '      const source = Object.hasOwn(sources, name) ? sources[name] : undefined',
-    "      if (source === '' || source?.startsWith('ambiguous:')) continue",
+    `      if (source === '' || source?.startsWith(${quote(AMBIGUOUS_PREFIX)})) continue`,
     '      const type = TYPE_API.find(entry => entry.name === name && (!entry.source || entry.source === source))',
     '      if (!type || included.has(type)) continue',
     '      included.add(type)',
