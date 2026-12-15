@@ -6631,7 +6631,7 @@ export interface Config {
 
 ```ts config-catalog
 /** The desktop identity and deployment root are supplied by the installation. */
-export interface Config extends Installation {
+export interface Config extends PaseoInstallation {
   /**
    * Absolute directory of the running installation. The pinned `@getpaseo/server` package must resolve inside it,
    * so a workspace or machine-wide Paseo is never launched.
@@ -6646,7 +6646,7 @@ export interface Config extends Installation {
 }
 
 /** The shell supplies a stable identity across upgrades. */
-export interface Installation {
+export interface PaseoInstallation {
   /**
    * Canonical channel data root from the desktop identity. It holds the `oa-root.json` marker,
    * the private `paseo/` home and the `oa/contract/` ownership journal.

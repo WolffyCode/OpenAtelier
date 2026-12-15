@@ -174,7 +174,7 @@ test('failed journal write during scheduled cleanup reaches the Host reporter', 
   lease.release()
   reopened.recordProbe('baseline', 1, 'finish')
   const storage = await import('../src/storage.ts')
-  const spy = vi.spyOn(storage.Storage.prototype, 'save').mockImplementation(() => { throw new Error('synthetic failure') })
+  const spy = vi.spyOn(storage.ChannelFiles.prototype, 'save').mockImplementation(() => { throw new Error('synthetic failure') })
   context.onTestFinished(() => { spy.mockRestore() })
   await vi.advanceTimersByTimeAsync(65_000)
   assert.equal(report.mock.calls.length, 1)

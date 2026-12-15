@@ -7,7 +7,7 @@ import type { Health } from '@openatelier/agent-contracts/host'
 import { ProbeWindow, protectionMs } from './activity.ts'
 import { Instance, type Connection, type Deployment } from './instance.ts'
 import { serverResources } from './resources.ts'
-import { IdentityConflict, type Installation, type Owner } from './storage.ts'
+import { IdentityConflict, type PaseoInstallation, type Owner } from './storage.ts'
 
 const stopBudgetMs = 6_000
 const healthEvent = 'health'
@@ -24,7 +24,7 @@ export const inject = ['workspaceRegistry']
 type OfficialClient = ReturnType<typeof createHostClient>
 
 /** The desktop identity and deployment root are supplied by the installation. */
-export interface Config extends Installation {
+export interface Config extends PaseoInstallation {
   /**
    * Absolute directory of the running installation. The pinned `@getpaseo/server` package must resolve inside it,
    * so a workspace or machine-wide Paseo is never launched.

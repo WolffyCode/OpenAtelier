@@ -1,5 +1,5 @@
 /** Buffers pushed values until a reader takes them, so nothing published between subscribing and reading is lost. */
-export class Inbox<T extends object> {
+export class UpdateBuffer<T extends object> {
   private readonly items: T[] = []
   private waiting: PromiseWithResolvers<void> | undefined
 

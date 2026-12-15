@@ -5,7 +5,7 @@ import type { HostId } from '@openatelier/agent-contracts/public'
 import type { Health } from '@openatelier/agent-contracts/host'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoClient, Snapshot } from '../src/client.ts'
-import { Inbox } from '../src/inbox.ts'
+import { UpdateBuffer } from '../src/update-buffer.ts'
 
 type Listener = Parameters<PaseoClient['subscribe']>[0]
 type Installation = Awaited<ReturnType<PaseoClient['inspectProviderInstallation']>>['installation']
@@ -74,7 +74,7 @@ export function fakePaseo() {
 export function fakeRuntime(client: PaseoClient) {
   const probes: [string, number, 'start' | 'finish'][] = []
   const leases: { lost: AbortController; released: number; generation: number }[] = []
-  const health = new Inbox<Health>()
+  const health = new UpdateBuffer<Health>()
   const failures: unknown[] = []
   let generation = 0
   const acquire = vi.fn(async (signal: AbortSignal): Promise<Lease<PaseoClient>> => {

@@ -5,7 +5,7 @@ import type * as Official from '@getpaseo/server/daemon-control'
 import type { createHostClient } from '@getpaseo/client/node'
 import { supervisorEnvironment } from './environment.ts'
 import { endpoint, isLocal } from './policy.ts'
-import { IdentityConflict, Storage, type Installation, type Owner } from './storage.ts'
+import { IdentityConflict, ChannelFiles, type PaseoInstallation, type Owner } from './storage.ts'
 
 type Control = Pick<typeof Official, 'readDaemonInstance' | 'readLocalCredentialForTarget' | 'startDaemonInstance' | 'stopDaemonInstance'>
 type Client = ReturnType<typeof createHostClient>
@@ -17,7 +17,7 @@ export interface Connection extends Pick<Client, 'connect' | 'close' | 'subscrib
 }
 
 /** Deployment inputs. The shell supplies its verified executable and installation identity. */
-export interface Deployment<C extends Connection> extends Installation {
+export interface Deployment<C extends Connection> extends PaseoInstallation {
   report(error: unknown): void
   control: Control
   client: (...args: Parameters<typeof createHostClient>) => C
@@ -43,12 +43,12 @@ function checkLock(owner: Owner | undefined, lock: Lock, version: string): asser
 
 /** A single desktop runtime serializes access to this channel. */
 export class Instance<C extends Connection> {
-  readonly storage: Storage
+  readonly storage: ChannelFiles
   private readonly config: Deployment<C>
 
   constructor(config: Deployment<C>) {
     this.config = config
-    this.storage = new Storage(config)
+    this.storage = new ChannelFiles(config)
   }
 
   /** @param signal Cancellation for the shared startup, independent of any one lease.

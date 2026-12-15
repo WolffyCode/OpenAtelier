@@ -8,7 +8,7 @@ import type {
 import type { PaseoClient as Client, Snapshot } from './client.ts'
 import { claude, inspectClaude, readLogin } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
-import { Inbox } from './inbox.ts'
+import { UpdateBuffer } from './update-buffer.ts'
 
 type Installation = Awaited<ReturnType<typeof inspectClaude>>
 
@@ -153,7 +153,7 @@ export class ClaudeCatalog {
 
   private async *observe(lease: Lease<Client>, query: CatalogQuery, scope: AbortSignal): AsyncGenerator<AgentEntry> {
     const { client, generation } = lease
-    const updates = new Inbox<readonly Snapshot[]>()
+    const updates = new UpdateBuffer<readonly Snapshot[]>()
     // Subscribe before reading so no change between the read and the first update is lost.
     const unsubscribe = client.subscribe((event) => {
       if (event.type === updateEvent && event.payload.cwd === query.cwd) {

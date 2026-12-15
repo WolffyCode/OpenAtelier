@@ -19,7 +19,7 @@ const stages = ['acquired', 'online', 'pending', 'stopped'] as const
 const shutdownReasons = ['quit', 'update', 'replace', 'dispose'] as const satisfies readonly ShutdownReason[]
 
 /** The shell supplies a stable identity across upgrades. */
-export interface Installation {
+export interface PaseoInstallation {
   /**
    * Canonical channel data root from the desktop identity. It holds the `oa-root.json` marker,
    * the private `paseo/` home and the `oa/contract/` ownership journal.
@@ -106,13 +106,13 @@ function write(path: string, value: object) {
 }
 
 /** Owns channel validation, config publication and recovery journal. */
-export class Storage {
+export class ChannelFiles {
   readonly home: string
   private readonly record: string
   private readonly config: string
   private readonly identity: object
 
-  constructor(installation: Installation) {
+  constructor(installation: PaseoInstallation) {
     const { root, channel, installationId } = installation
     this.home = preparePaseoHome(root, channel)
     const oa = join(root, 'oa')
