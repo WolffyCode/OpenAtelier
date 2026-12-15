@@ -244,8 +244,7 @@ describe('another window changes the card while this one drags it (N3)', () => {
     const before = await cardOf(a)
     const edge = await page.locator(`[data-oa-card="${a}"] [data-edge="e"]`).boundingBox()
     if (before === undefined || edge === null) throw new Error('no card edge')
-    // The handle straddles the card's border and the card clips its outer half: press the half inside.
-    const start = { x: edge.x + 1, y: edge.y + edge.height / 2 }
+    const start = { x: edge.x + edge.width / 2, y: edge.y + edge.height / 2 }
     await page.mouse.move(start.x, start.y)
     await page.mouse.down()
     await page.mouse.move(start.x + 40, start.y, { steps: 6 })
@@ -271,5 +270,49 @@ describe('another window closes the card before this one hears of it (N1)', () =
     await expect.poll(async () => (await cardOf(c))?.status).toBe('closed')
     expect((await cardOf(c))?.components).toBe(2)
     expect(await page.locator(`[data-oa-card="${c}"]`).count()).toBe(0)
+  })
+})
+
+describe('resize handles sit inside the card (frozen spec 整窗画布.html .rz)', () => {
+  /** Press at a point of card A's frame, drag by (dx, dy) and release. */
+  async function dragFrom(point: { x: number; y: number }, dx: number, dy: number): Promise<void> {
+    await page.mouse.move(point.x, point.y)
+    await page.mouse.down()
+    await page.mouse.move(point.x + dx, point.y + dy, { steps: 6 })
+    await page.mouse.up()
+  }
+
+  async function frameOf(id: string) {
+    const box = await page.locator(`[data-oa-card="${id}"]`).boundingBox()
+    if (box === null) throw new Error(`no card ${id}`)
+    return box
+  }
+
+  it('shows the bottom-right grip only while the card is pointed at', async () => {
+    const { a } = await ids()
+    const grip = page.locator(`[data-oa-card="${a}"] [data-edge="se"]`)
+    const opacity = () => grip.evaluate(element => getComputedStyle(element, '::after').opacity)
+    await page.mouse.move(5, 880)
+    await expect.poll(opacity).toBe('0')
+    const box = await frameOf(a)
+    await page.mouse.move(box.x + box.width - 30, box.y + box.height - 30)
+    await expect.poll(opacity).toBe('1')
+  })
+
+  it('resizes from 4px inside the right edge, where only half a straddling handle used to reach', async () => {
+    const { a } = await ids()
+    const before = await cardOf(a)
+    const box = await frameOf(a)
+    await dragFrom({ x: box.x + box.width - 4.5, y: box.y + box.height / 2 }, 50, 0)
+    await expect.poll(async () => (await cardOf(a))?.w).toBe((before?.w ?? 0) + 50)
+  })
+
+  it('resizes from 11px inside the bottom-right corner, where only 8px of a straddling corner used to reach', async () => {
+    const { a } = await ids()
+    const before = await cardOf(a)
+    const box = await frameOf(a)
+    await dragFrom({ x: box.x + box.width - 11, y: box.y + box.height - 11 }, 30, 20)
+    await expect.poll(async () => (await cardOf(a))?.w).toBe((before?.w ?? 0) + 30)
+    expect(await cardOf(a)).toMatchObject({ x: before?.x, y: before?.y, h: (before?.h ?? 0) + 20 })
   })
 })

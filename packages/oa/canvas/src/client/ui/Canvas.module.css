@@ -291,17 +291,39 @@
   touch-action: none;
 }
 
-.resize[data-edge='n'], .resize[data-edge='s'] { left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
-.resize[data-edge='e'], .resize[data-edge='w'] { top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
-.resize[data-edge='n'] { top: -3px; }
-.resize[data-edge='s'] { bottom: -3px; }
-.resize[data-edge='e'] { right: -3px; }
-.resize[data-edge='w'] { left: -3px; }
-.resize[data-edge='ne'], .resize[data-edge='nw'], .resize[data-edge='se'], .resize[data-edge='sw'] { width: 12px; height: 12px; }
-.resize[data-edge='ne'] { top: -4px; right: -4px; cursor: nesw-resize; }
-.resize[data-edge='sw'] { bottom: -4px; left: -4px; cursor: nesw-resize; }
-.resize[data-edge='nw'] { top: -4px; left: -4px; cursor: nwse-resize; }
-.resize[data-edge='se'] { bottom: -4px; right: -4px; cursor: nwse-resize; }
+/* Inside the card, which clips what sticks out: edges 5px (the top 4px) clear of the corners, corners 14 and 12 (frozen
+   spec 整窗画布.html「改大小：四边四角」 .rz). */
+.resize[data-edge='n'], .resize[data-edge='s'] { left: 14px; right: 14px; cursor: ns-resize; }
+.resize[data-edge='e'], .resize[data-edge='w'] { top: 14px; bottom: 14px; width: 5px; cursor: ew-resize; }
+.resize[data-edge='n'] { top: 0; height: 4px; }
+.resize[data-edge='s'] { bottom: 0; height: 5px; }
+.resize[data-edge='e'] { right: 0; }
+.resize[data-edge='w'] { left: 0; }
+.resize[data-edge='se'], .resize[data-edge='sw'] { width: 14px; height: 14px; }
+.resize[data-edge='ne'], .resize[data-edge='nw'] { width: 12px; height: 12px; }
+.resize[data-edge='ne'] { top: 0; right: 0; cursor: nesw-resize; }
+.resize[data-edge='sw'] { bottom: 0; left: 0; cursor: nesw-resize; }
+.resize[data-edge='nw'] { top: 0; left: 0; cursor: nwse-resize; }
+.resize[data-edge='se'] { bottom: 0; right: 0; cursor: nwse-resize; }
+
+/* The bottom-right grip shows only while the card is pointed at (frozen spec .rz.se::after). */
+.resize[data-edge='se']::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--dsw-alias-label-caption);
+  border-bottom: 1.5px solid var(--dsw-alias-label-caption);
+  border-bottom-right-radius: 3px;
+  opacity: 0;
+  transition: opacity 80ms cubic-bezier(.2, 0, 0, 1);
+}
+
+.card:hover .resize[data-edge='se']::after {
+  opacity: 1;
+}
 
 .zoomChip {
   position: absolute;
