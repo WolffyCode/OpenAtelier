@@ -338,9 +338,11 @@ function ownerShapes(
     }
   }
   const declarations = [...own.values()].sort((left, right) => left.name.localeCompare(right.name))
-  const references = referencedTypeNames(declarations.map(declaration => declaration.text), types)
-    .filter(name => !own.has(name))
-  return { declarations, references }
+  const references = new Set(referencedTypeNames(declarations.map(declaration => declaration.text), types))
+  for (const declaration of declarations) {
+    for (const name of declaration.referencedSources?.().keys() ?? []) references.add(name)
+  }
+  return { declarations, references: [...references].filter(name => !own.has(name)).sort() }
 }
 
 /** Top-level composition excludes nested field values and generic arguments. */

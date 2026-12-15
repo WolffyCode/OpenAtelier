@@ -7,7 +7,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { referencedTypeNames, scanSlotFiles, slotDeclarations } from './slot-walk.ts'
+import { collectSlotEntries } from './gen-client-catalog.ts'
+import { indexExportedTypes, referencedTypeNames, scanSlotFiles, slotDeclarations } from './slot-walk.ts'
 import type { TypeDeclaration } from './slot-walk.ts'
 
 const roots: string[] = []
@@ -85,4 +86,49 @@ it.each([
     '}',
   ].join('\n')
   expect(referencedTypeNames([seed], TYPES)).toEqual(['Workspace'])
+})
+
+it('binds shared MessageId references to the importing slot owner through re-exports', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-slot-walk-'))
+  roots.push(root)
+  const patterns = ['packages/*/*/src/**/*.ts']
+  for (const name of ['First', 'Second']) {
+    const dir = join(root, 'packages/client', name)
+    mkdirSync(join(dir, 'src'), { recursive: true })
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: `@fixture/${name}` }))
+    writeFileSync(join(dir, 'src/brand.ts'), [
+      `export type MessageId = { readonly brand: '${name}' }`,
+      'export declare function MessageId(value: string): MessageId',
+    ].join('\n'))
+    writeFileSync(join(dir, 'src/types.ts'), "export type { MessageId } from './brand.ts'")
+    writeFileSync(join(dir, 'src/slots.ts'), [
+      "import type { MessageId } from './types.ts'",
+      `export interface ${name}Props { id: MessageId }`,
+      `export type ${name}Shadow<MessageId> = { value: MessageId }`,
+      "declare module '@deepseek-ai/dsh-client-ui-slots' {",
+      '  interface SlotMap {',
+      '    /** Fixture action. */',
+      `    'fixture.${name}': { kind: 'single'; scope: 'root'; owner: ${name}Props }`,
+      '  }',
+      '}',
+    ].join('\n'))
+  }
+
+  const third = join(root, 'packages/client/Third')
+  mkdirSync(join(third, 'src'), { recursive: true })
+  writeFileSync(join(third, 'package.json'), JSON.stringify({ name: '@fixture/Third' }))
+  writeFileSync(join(third, 'src/slots.ts'), [
+    "import type { MessageId } from '../../First/src/types.ts'",
+    "import type { MessageId as OtherId } from '../../Second/src/types.ts'",
+    'export interface BothProps { id: MessageId; second: OtherId }',
+  ].join('\n'))
+  const types = indexExportedTypes(root, patterns)
+  expect(types.get('BothProps')?.referencedSources?.().size).toBe(0)
+  const entries = collectSlotEntries(root)
+  for (const name of ['First', 'Second']) {
+    expect(types.get(`${name}Props`)?.referencedSources?.().get('MessageId'))
+      .toBe(`packages/client/${name}/src/brand.ts:1`)
+    expect(types.get(`${name}Shadow`)?.referencedSources?.().size).toBe(0)
+    expect(entries.find(entry => entry.key === `fixture.${name}`)?.ownerPropsReferences).toEqual(['MessageId'])
+  }
 })

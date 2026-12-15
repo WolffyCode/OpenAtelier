@@ -5,8 +5,8 @@
  * child tables through local bindings and relative imports.
  */
 
-import { globSync, readFileSync } from 'node:fs'
-import { dirname, join, resolve, sep } from 'node:path'
+import { existsSync, globSync, readFileSync } from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import ts from 'typescript'
 
 /**
@@ -69,6 +69,8 @@ export interface SlotRegistration {
 export interface TypeDeclaration {
   /** Declared name. */
   name: string
+  /** Referenced declarations that require the owner's lexical scope to resolve. */
+  referencedSources?: () => ReadonlyMap<string, string>
   /** Full declaration text INCLUDING its JSDoc (member docs are the teaching text). */
   text: string
   /** Source pointer `packages/…/file.ts:line`. */
@@ -113,16 +115,15 @@ export function scanSlotFiles(scanRoot: string, patterns: readonly string[]): Sc
 
 /**
  * Index every exported type declaration of the scanned packages, keeping JSDoc.
- * The catalog resolves owner-props and inject-face shapes through this index
- * instead of a type-checker program: the declaration text with its member
- * documentation IS the teaching material a registrant needs.
+ * Keep the original text for the model. Only shared field names need the
+ * compiler to follow the importing owner's bindings to their declarations.
  * @param scanRoot - repository root the patterns resolve against.
  * @param patterns - glob(s) selecting the TypeScript/TSX files to index.
- * @returns name → declaration, with names declared more than once dropped as ambiguous.
+ * @returns Unique declaration names. A field using a shared name is resolved from the owner's source.
  */
 export function indexExportedTypes(scanRoot: string, patterns: readonly string[]): Map<string, TypeDeclaration> {
   const index = new Map<string, TypeDeclaration>()
-  const ambiguous = new Set<string>()
+  const ambiguous = new Map<string, Set<string>>()
   const rels = [...new Set(globSync(patterns as string[], { cwd: scanRoot })
     .map(path => path.split(sep).join('/')))].sort()
   for (const rel of rels) {
@@ -132,8 +133,11 @@ export function indexExportedTypes(scanRoot: string, patterns: readonly string[]
       if (!ts.isInterfaceDeclaration(statement) && !ts.isTypeAliasDeclaration(statement)) continue
       if (!statement.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue
       const name = statement.name.text
-      if (index.has(name)) {
-        ambiguous.add(name)
+      const previous = index.get(name)
+      if (previous) {
+        const sites = ambiguous.get(name) ?? new Set([previous.source])
+        sites.add(`${rel}:${String(lineOf(sf, statement))}`)
+        ambiguous.set(name, sites)
         continue
       }
       index.set(name, {
@@ -143,8 +147,79 @@ export function indexExportedTypes(scanRoot: string, patterns: readonly string[]
       })
     }
   }
-  for (const name of ambiguous) index.delete(name)
+  for (const name of ambiguous.keys()) index.delete(name)
+  let program: ts.Program | undefined
+  for (const entry of index.values()) {
+    entry.referencedSources = () => {
+      program ??= slotProgram(scanRoot, rels)
+      return sharedReferences(program, scanRoot, entry, ambiguous)
+    }
+  }
   return index
+}
+
+/** Use the workspace source paths so a package re-export resolves to the indexed file. */
+function slotProgram(scanRoot: string, rels: string[]): ts.Program {
+  const config = join(scanRoot, 'tsconfig.base.json')
+  const options: ts.CompilerOptions = { noLib: true, types: [], module: ts.ModuleKind.Preserve }
+  if (existsSync(config)) {
+    const source = ts.readJsonConfigFile(config, path => ts.sys.readFile(path))
+    const parsed = ts.parseJsonSourceFileConfigFileContent(source, ts.sys, scanRoot, options, config)
+    Object.assign(options, parsed.options)
+  }
+  return ts.createProgram(rels.map(rel => resolve(scanRoot, rel)), options)
+}
+
+/** A shadowed name or an unresolved binding must never select a namesake. */
+function sharedReferences(
+  program: ts.Program,
+  scanRoot: string,
+  entry: TypeDeclaration,
+  ambiguous: ReadonlyMap<string, Set<string>>,
+): ReadonlyMap<string, string> {
+  const resolved = new Map<string, string>()
+  const file = entry.source.slice(0, entry.source.lastIndexOf(':'))
+  const source = program.getSourceFile(resolve(scanRoot, file))
+  if (!source) return resolved
+  const checker = program.getTypeChecker()
+  // The report carries bare names. Keep a collision inside the owner and
+  // its imports ambiguous, but do not let unrelated packages hide a binding.
+  const names = new Map<string, string>()
+  const owner = (path: string) => packageNameOf(scanRoot, path, names)
+  const visible = new Set([owner(file)])
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement)) continue
+    const imported = checker.getSymbolAtLocation(statement.moduleSpecifier)
+    for (const declaration of imported?.declarations ?? []) {
+      visible.add(owner(relative(scanRoot, declaration.getSourceFile().fileName)))
+    }
+  }
+  function visit(node: ts.Node): void {
+    ts.forEachChild(node, visit)
+    if (!ts.isTypeReferenceNode(node)) return
+    const symbol = checker.getSymbolAtLocation(node.typeName)
+    if (!symbol) return
+    const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
+    const sites = ambiguous.get(target.name)
+    if (!sites) return
+    const declarations = target.declarations?.filter(candidate =>
+      ts.isInterfaceDeclaration(candidate) || ts.isTypeAliasDeclaration(candidate))
+    if (declarations?.length !== 1 || !declarations[0]) return
+    const declaration = declarations[0]
+    const origin = declaration.getSourceFile()
+    const rel = relative(scanRoot, origin.fileName).split(sep).join('/')
+    const pointer = `${rel}:${String(lineOf(origin, declaration))}`
+    if (!sites.has(pointer)) return
+    for (const site of sites) {
+      if (site !== pointer && visible.has(owner(site.slice(0, site.lastIndexOf(':'))))) return
+    }
+    resolved.set(node.typeName.getText(source), pointer)
+  }
+  for (const statement of source.statements) {
+    if ((ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement))
+      && statement.name.text === entry.name) visit(statement)
+  }
+  return resolved
 }
 
 /**
