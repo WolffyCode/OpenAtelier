@@ -6,7 +6,7 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { ActivitySource, ProviderKey, AgentProvider, Reservation, SessionChannel } from '@openatelier/agent-contracts/host'
 import type { CreateInput, MessageId, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
 import { bind } from './bindings.ts'
-import type { Binding, IndexStore, Snapshot } from './index-store.ts'
+import { nativeKey, type Binding, type IndexStore, type Snapshot } from './index-store.ts'
 import { failure, providerFailure, uncertain, type Report } from './failures.ts'
 import { waitFor } from './subscriptions.ts'
 
@@ -38,7 +38,8 @@ export class Operations implements ActivitySource {
   private frozen = false
 
   constructor(private readonly store: IndexStore, private readonly publish: () => void,
-    private readonly report: Report, private readonly reconcile: (row: Snapshot['creates'][number]) => Promise<void>) {}
+    private readonly report: Report, private readonly reconcile: (row: Snapshot['creates'][number]) => Promise<void>,
+    private readonly registered: (key: AgentProvider['key']) => import('./bindings.ts').Registration | undefined) {}
 
   inspect(): Promise<'active' | 'idle'> { return Promise.resolve(this.writes.size ? 'active' : 'idle') }
 
@@ -74,7 +75,7 @@ export class Operations implements ActivitySource {
   }
 
   async create(input: CreateInput, select: () => Promise<{ provider: AgentProvider; signal: AbortSignal }>): Promise<SessionRef> {
-    const { hostId, operationId, agentId, cwd } = input
+    const { operationId, agentId, cwd } = input
     const hash = digest([agentId, cwd, input.modelId, input.modeId])
     return this.creates.once(operationId, hash, async () => {
       const prior = this.store.state.creates.find(entry => entry.operationId === operationId)
@@ -83,11 +84,8 @@ export class Operations implements ActivitySource {
         if (prior.failure) throw failure(prior.failure)
         if (prior.phase === 'reserved' || prior.phase === 'unknown') {
           await this.reconcile(prior)
-          const bound = this.store.state.creates.find(row => row.operationId === operationId && row.phase === 'bound')
-          if (!bound) throw failure('unknown-result')
-          return { hostId, id: bound.proposedId }
         }
-        return { hostId, id: prior.proposedId }
+        return this.complete(input)
       }
       const { provider, signal } = await select()
       const proposedId = brandString<OaSessionId>(randomUUID())
@@ -95,7 +93,7 @@ export class Operations implements ActivitySource {
       await this.persist(provider.key, 'create', (state) => {
         state.creates.push({
           operationId, digest: hash, agentId, cwd, proposedId, phase: 'reserved',
-          provider: provider.key, instance: provider.instance,
+          provider: provider.key, instance: provider.instance, ...provider.configure ? { configure: true } : {},
         })
       })
       this.publish()
@@ -121,17 +119,52 @@ export class Operations implements ActivitySource {
           return undefined
         })
         this.publish()
-        if (recovered) return { hostId, id: recovered }
+        if (recovered) return this.complete(input)
         if (uncertain(code) && code !== 'unknown-result') throw failure('unknown-result', error)
         throw problem
       }
-      const id = await this.persist(provider.key, 'create', (state) => {
+      await this.persist(provider.key, 'create', (state) => {
         if (signal.aborted) throw failure('unknown-result')
         return bind(state, provider, created, reservation)
       })
       this.publish()
-      return { hostId, id }
+      return this.complete(input)
     })
+  }
+
+  /** Only the persisted binding can authorize a retry. Provider creation is never replayed here. */
+  private async complete(input: CreateInput): Promise<SessionRef> {
+    const record = this.store.state.creates.find(row => row.operationId === input.operationId)
+    if (!record || (record.phase !== 'bound' && record.phase !== 'ready')) throw failure('unknown-result')
+    const ref = { hostId: input.hostId, id: record.proposedId }
+    if (record.phase === 'ready' || !record.configure) return ref
+    const registration = this.registered(record.provider)
+    const binding = this.store.state.bindings.find(row => row.id === ref.id && !row.removed)
+    if (!binding || !registration?.provider.configure || registration.provider.instance !== record.instance
+      || !registration.provider.agentIds.includes(record.agentId)) throw failure('offline', undefined, 'configure')
+    const { provider, lifetime } = registration
+    try {
+      const actual = await registration.provider.configure(binding.native, input, lifetime.signal)
+      const matches = nativeKey(actual.native) === nativeKey(binding.native)
+        && (input.modelId === undefined || input.modelId === actual.modelId)
+        && (input.modeId === undefined || input.modeId === actual.modeId)
+      if (!matches) throw failure('conflict')
+      await this.store.update((state) => {
+        if (lifetime.signal.aborted) throw failure('offline')
+        bind(state, provider, actual)
+        const current = state.creates.find(row => row.operationId === input.operationId)
+        const result = state.bindings.find(row => row.id === ref.id)
+        if (current?.phase !== 'bound' || result?.modelId !== actual.modelId || result?.modeId !== actual.modeId) {
+          throw failure('conflict')
+        }
+        current.phase = 'ready'
+      })
+    } catch (error) {
+      const problem = providerFailure(error, record.provider, 'configure', this.report, lifetime.signal)
+      throw failure(problem.details.code, error, 'configure')
+    }
+    this.publish()
+    return ref
   }
 
   private async serialize(id: OaSessionId, deliver: () => Promise<SendReceipt>): Promise<SendReceipt> {

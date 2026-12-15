@@ -41,6 +41,8 @@ Host 通过 `ctx.oaAgentDirectory` 汇集服务。提供方在 `ctx.oaProviderRe
 
 未知提供方错误和索引写盘失败的原因保留在 Host，诊断只记录提供方、操作和错误类别。注销时的预期中止不记日志。
 
+提供方实现 `configure` 时，Host 先将实际绑定以 `bound` 阶段落盘，再设置模型和模式。提前到达的基线只能确认身份。Host 核实返回的身份和请求的选择后才发布就绪会话。设置失败保留绑定，错误带有 `stage: 'configure'` 和 `retryable: true`。重启后也可以用同一操作号继续设置，不重复创建。只有确定未创建会话的拒绝结果才写入创建失败缓存。
+
 <a id="model-experience"></a>
 ## 模型体验
 

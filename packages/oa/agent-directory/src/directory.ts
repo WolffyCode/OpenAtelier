@@ -105,7 +105,8 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
         this.sessions.changes.publish()
       }
     }, unavailable)
-    this.operations = new Operations(store, () => { this.sessions.changes.publish() }, report, row => this.reconcile(row))
+    this.operations = new Operations(store, () => { this.sessions.changes.publish() }, report,
+      row => this.reconcile(row), key => this.registrations.get(key))
   }
 
   private async reconcile(row: Snapshot['creates'][number]): Promise<void> {
@@ -218,8 +219,9 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
 
   private visible(query: IndexQuery): SessionEntry[] {
     const text = query.query?.toLowerCase() ?? ''
+    const configuring = new Set(this.store.state.creates.filter(row => row.configure && row.phase !== 'ready').map(row => row.proposedId))
     return this.store.state.bindings
-      .filter(row => !row.removed && (!query.cwd || row.cwd === query.cwd)
+      .filter(row => !configuring.has(row.id) && !row.removed && (!query.cwd || row.cwd === query.cwd)
         && (!query.agentId || row.agentId === query.agentId)
         && (query.archived === undefined || query.archived === row.archived)
         && (row.title.toLowerCase().includes(text) || row.cwd.toLowerCase().includes(text)))
@@ -251,6 +253,9 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
 
   private route(ref: SessionRef, action?: Capability) {
     this.checkQuery(ref)
+    if (this.store.state.creates.some(row => row.proposedId === ref.id && row.configure && row.phase === 'bound')) {
+      throw failure('busy', undefined, 'configure')
+    }
     const binding = this.store.state.bindings.find(row => row.id === ref.id && !row.removed)
     if (!binding) throw failure('not-found')
     const registration = this.registration(binding)

@@ -43,7 +43,7 @@ export function bind(state: Snapshot, provider: AgentProvider, session: NativeSe
     if (!creation) throw failure('storage')
     if (creation.phase === 'bound' && creation.proposedId !== id) throw failure('conflict')
     creation.proposedId = id
-    creation.phase = 'ready'
+    creation.phase = creation.configure ? 'bound' : 'ready'
   } else {
     const pending = state.creates.find(row => row.proposedId === id)
     if (pending && pending.phase !== 'ready') {

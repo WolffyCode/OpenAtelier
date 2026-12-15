@@ -39,6 +39,8 @@ Before retrying an unconfirmed creation, the Host requests a fresh Session basel
 
 Unexpected provider errors and index storage failures retain their cause on the Host. Diagnostics record only the provider, operation and error category. Expected cancellation during disposal is silent.
 
+For a provider with `configure`, the Host persists the actual binding as `bound` before asking for model and mode selection. An early baseline can confirm identity but cannot publish a ready Session. The Host checks both the returned identity and the requested values. On failure the error carries `stage: 'configure'` and `retryable: true`. Retry with the same operation id to resume configuration without another creation, including after restart. Only a confirmed rejection without a created Session enters the failure cache.
+
 ## Model Experience
 
 None, as the directory routes user requests without composing model input.

@@ -42,7 +42,7 @@ const snapshot = z.strictObject({
   formatVersion: z.literal(formatVersion), hostId,
   bindings: z.array(binding),
   creates: z.array(z.strictObject({
-    ...operation, ...route, agentId, cwd, proposedId: sessionId,
+    ...operation, ...route, agentId, cwd, proposedId: sessionId, configure: z.literal(true).optional(),
     phase: z.enum(['reserved', 'bound', 'ready', 'unknown', 'failed']), failure: rejection.optional(),
   })),
   sends: z.array(z.discriminatedUnion('status', [

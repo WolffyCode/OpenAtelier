@@ -1080,3 +1080,82 @@ it('reports failed receipt persistence once with the original Host cause', async
   expect(report.mock.calls).toEqual([[{ provider: fake.adapter.key, operation: 'send', category: 'storage' }]])
   expect(store.state.sends[0]?.status).toBe('unknown')
 })
+
+it.each(['receipt-first', 'baseline-first', 'lost-receipt'])('keeps a %s binding private until configuration succeeds', async (order) => {
+  remove()
+  const { adapter, input, configure } = fake
+  host.register({ ...adapter, configure })
+  const options = { ...input, modelId: 'selected', modeId: 'selected' }
+  const response = Promise.withResolvers<NativeSession>()
+  adapter.create.mockReturnValueOnce(response.promise)
+  const stream = index.follow(query, live)[Symbol.asyncIterator]()
+  await stream.next()
+  await index.list(query, live)
+  configure.mockRejectedValueOnce({ code: 'invalid' })
+  const created = chat.create(options, live)
+  await vi.waitFor(() => { expect(adapter.create).toHaveBeenCalledOnce() })
+  const id = adapter.create.mock.calls[0]![0].proposedId
+  const session = fake.session(id)
+  if (order !== 'receipt-first') {
+    fake.sessions.push({ kind: 'baseline', entries: [session] })
+    await vi.waitFor(() => { expect(store.state.creates[0]?.phase).toBe('bound') })
+    expect(await index.list(query, live)).toEqual([])
+  }
+  if (order === 'lost-receipt') response.reject(new Error('lost'))
+  else response.resolve(session)
+  await expect(created).rejects.toMatchObject({ code: 'oa/invalid', details: { stage: 'configure', retryable: true } })
+  expect(store.state.creates[0]).toMatchObject({ phase: 'bound', proposedId: id })
+  expect(store.state.creates[0]).not.toHaveProperty('failure')
+  await expect(host.resolve({ hostId, id }, live)).rejects.toMatchObject({ code: 'oa/busy' })
+  const ref = await chat.create(options, live)
+  expect(ref.id).toBe(id)
+  expect((await stream.next()).value).toMatchObject({ entry: { ref, modelId: 'selected', modeId: 'selected' } })
+  expect(await chat.create(options, live)).toEqual(ref)
+  expect(adapter.create).toHaveBeenCalledOnce()
+  expect(configure).toHaveBeenCalledTimes(2)
+  expect(store.state.creates[0]?.phase).toBe('ready')
+  await stream.return?.()
+})
+
+it('configures a binding recovered after restart and reuses its native identity', async () => {
+  remove()
+  const { adapter, configure, input } = fake
+  host.register({ ...adapter, configure })
+  adapter.create.mockRejectedValueOnce({ code: 'timeout' })
+  const options = { ...input, modeId: 'selected' }
+  await expect(host.create(options, live)).rejects.toMatchObject({ code: 'oa/unknown-result' })
+  const proposed = adapter.create.mock.calls[0]![0].proposedId
+  await host.close()
+  store = await IndexStore.open(root, hostId)
+  host = new DirectoryHost(store, 500, report)
+  const actual = { ...fake.session('actual'), claimedId: proposed }
+  adapter.sessions.mockImplementationOnce(signal => fake.sessions.read(signal, { kind: 'baseline', entries: [actual] }))
+  configure.mockResolvedValueOnce({ ...actual, modeId: 'selected' })
+  host.register({ ...adapter, configure })
+  expect(await host.create(options, live)).toEqual({ hostId, id: proposed })
+  expect(configure.mock.calls[0]?.[0]).toEqual(actual.native)
+  expect(adapter.create).toHaveBeenCalledOnce()
+  expect(store.state.creates[0]?.phase).toBe('ready')
+})
+
+it.each(['mode', 'model', 'native', 'late', 'outdated'])('rejects an incorrect %s readback and leaves bound retryable', async (bad) => {
+  remove()
+  const { adapter, configure, input } = fake
+  const dispose = host.register({ ...adapter, configure })
+  const options = { ...input, modelId: 'selected', modeId: 'selected' }
+  configure.mockImplementationOnce(async (native) => {
+    expect(store.state.creates[0]?.phase).toBe('bound')
+    if (bad === 'late') dispose()
+    const session = fake.session(native.id)
+    if (bad === 'outdated') await store.update(state => bind(state, adapter, { ...session, updatedAt: session.updatedAt + 1 }))
+    return {
+      ...session, native: bad === 'native' ? fake.session('wrong').native : native,
+      modelId: bad === 'model' ? 'wrong' : 'selected', modeId: bad === 'mode' ? 'wrong' : 'selected',
+    }
+  })
+  await expect(host.create(options, live)).rejects.toMatchObject({ details: { stage: 'configure', retryable: true } })
+  expect(store.state.creates[0]?.phase).toBe('bound')
+  if (bad === 'late') {
+    await expect(host.create(options, live)).rejects.toMatchObject({ code: 'oa/offline', details: { stage: 'configure' } })
+  }
+})

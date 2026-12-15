@@ -7,7 +7,7 @@ import type { Failure, FailureCode } from '@openatelier/agent-contracts/public'
 type OperationFailureCode = Exclude<FailureCode, 'turn-failed'>
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
-  interface RemoteErrorDetailsMap extends Record<`oa/${OperationFailureCode}`, Failure & { code: OperationFailureCode }> {}
+  interface RemoteErrorDetailsMap extends Record<`oa/${OperationFailureCode}`, Failure & { code: OperationFailureCode; stage?: 'configure' }> {}
 }
 
 const messages = {
@@ -28,9 +28,10 @@ const messages = {
 const transient = new Set<FailureCode>(['busy', 'offline', 'timeout', 'cancelled'])
 
 /** Only the stable category and safe message travel to the client. */
-export function failure(code: OperationFailureCode, cause?: unknown) {
+export function failure(code: OperationFailureCode, cause?: unknown, stage?: 'configure') {
   const message = messages[code]
-  return new RemoteError(`oa/${code}`, message, { code, message, retryable: transient.has(code) }, { cause })
+  const details = { code, message, retryable: stage !== undefined || transient.has(code), ...stage ? { stage } : {} }
+  return new RemoteError(`oa/${code}`, message, details, { cause })
 }
 
 export type Report = (diagnostic: { provider: ProviderKey; operation: string; category: string }) => void

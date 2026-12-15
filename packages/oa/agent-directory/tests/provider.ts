@@ -82,5 +82,10 @@ export function provider(name = 'remote', presentation: AgentProvider['presentat
     }),
     mutate: vi.fn<AgentProvider['mutate']>().mockResolvedValue(undefined),
   } satisfies AgentProvider
-  return { input, entry, adapter, catalog, sessions, conversation, channel, session }
+  const configure = vi.fn<NonNullable<AgentProvider['configure']>>((native, request) => Promise.resolve({
+    ...session(native.id), native,
+    ...request.modelId ? { modelId: request.modelId } : {},
+    ...request.modeId ? { modeId: request.modeId } : {},
+  }))
+  return { input, entry, adapter, catalog, sessions, conversation, channel, session, configure }
 }
