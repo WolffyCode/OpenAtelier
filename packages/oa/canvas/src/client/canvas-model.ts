@@ -25,7 +25,7 @@ import { newComponentRecord } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord } from '../types.ts'
 import { cameraRevealing } from '../layout/camera.ts'
 import { isClearSpot, placeBeside, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
-import { viewportOf, type AreaSize, type Camera, type Extent, type WorldRect } from '../layout/world.ts'
+import { CARD_GAP, viewportOf, type AreaSize, type Camera, type Extent, type WorldRect } from '../layout/world.ts'
 import { derived, sameItems, ValueSource } from './observable.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
@@ -34,6 +34,8 @@ import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 export const EMPTY_CARD_SIZE: Extent = { w: 420, h: 300 }
 /** The host part of an identity key for a component that has no host. */
 const CLIENT_HOST = 'client'
+// Reserve the island's 36px height plus 12px clearance on each side in screen coordinates.
+const DEFAULT_CARD_TOP_PX = 60
 
 /** Where the canvas is looking, owned by the view. */
 export interface Viewport {
@@ -835,7 +837,11 @@ export class CanvasModel implements CanvasService {
     if (placement.at !== undefined) return placeNear(size, placement.at, others)
     if (near !== undefined) return placeBeside(size, rectOf(near), others)
     const { camera, area } = this.options.viewport
-    return placeInView(size, viewportOf(camera.getSnapshot(), area.getSnapshot()), others)
+    const view = camera.getSnapshot()
+    const viewport = viewportOf(view, area.getSnapshot())
+    // placeInView already adds one world-space gap around its search area.
+    const inset = Math.max(0, DEFAULT_CARD_TOP_PX / view.zoom - CARD_GAP)
+    return placeInView(size, { ...viewport, y: viewport.y + inset, h: viewport.h - inset }, others)
   }
 
   /** A closed card opened again: back at its spot, or further right when that is taken. */

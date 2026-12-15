@@ -83,7 +83,7 @@ describe('open a scene', () => {
     expect(result).toMatchObject({ status: 'opened' })
     if (result.status !== 'opened') return
     const card = cardOf(harness, result.cardId)
-    expect(card).toMatchObject({ x: 12, y: 12, w: 300, h: 200, status: 'open', selected: result.componentId, canvasId: CANVAS_ID })
+    expect(card).toMatchObject({ x: 12, y: 60, w: 300, h: 200, status: 'open', selected: result.componentId, canvasId: CANVAS_ID })
     expect(sent[0]?.map(sentLabel))
       .toEqual(['card:pending', 'component:', 'card-patch:open'])
     const component = harness.records.getSnapshot().components.get(result.componentId)
@@ -110,7 +110,7 @@ describe('open a scene', () => {
     if (first.status !== 'opened') throw new Error('not opened')
     const beside = await model.open(openRequest('s2'), { userInitiated: false, from: first.componentId })
     if (beside.status !== 'opened') throw new Error('not opened')
-    expect(cardOf(harness, beside.cardId)).toMatchObject({ x: 12 + 300 + 12, y: 12 })
+    expect(cardOf(harness, beside.cardId)).toMatchObject({ x: 12 + 300 + 12, y: 60 })
     const into = await model.open(openRequest('s3'), { userInitiated: false, card: first.cardId })
     expect(into).toMatchObject({ status: 'opened', cardId: first.cardId })
     expect(model.cards.getSnapshot().find(card => card.id === first.cardId)?.componentIds).toHaveLength(2)
@@ -140,12 +140,12 @@ describe('open a scene', () => {
 })
 
 describe('new cards and components', () => {
-  it('writes an empty card open, without pending, where the user clicked', async () => {
+  it.each([{ x: 400, y: 300 }, { x: 313, y: 12 }])('writes an empty card where the user clicked: %j', async (at) => {
     const harness = noteHarness()
-    const result = await harness.model.createCard({ at: { x: 400, y: 300 }, userInitiated: true })
+    const result = await harness.model.createCard({ at, userInitiated: true })
     expect(result.status).toBe('empty-card')
     expect(cardOf(harness, result.status === 'empty-card' ? result.cardId : '')).toMatchObject({
-      x: 400, y: 300, ...EMPTY_CARD_SIZE, status: 'open',
+      ...at, ...EMPTY_CARD_SIZE, status: 'open',
     })
     expect(harness.sent).toHaveLength(1)
   })
@@ -156,7 +156,7 @@ describe('new cards and components', () => {
     if (first.status !== 'empty-card') throw new Error('no card')
     const next = await harness.model.createCard({ near: first.cardId, first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'x' } }, userInitiated: false })
     if (next.status !== 'opened') throw new Error('not opened')
-    expect(cardOf(harness, next.cardId)).toMatchObject({ x: 12 + EMPTY_CARD_SIZE.w + 12, y: 12 })
+    expect(cardOf(harness, next.cardId)).toMatchObject({ x: 12 + EMPTY_CARD_SIZE.w + 12, y: 60 })
   })
 
   it('holds a pending card while init runs, lets other cards through, then commits', async () => {

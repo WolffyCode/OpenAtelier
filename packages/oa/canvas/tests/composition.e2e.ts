@@ -62,6 +62,7 @@ async function verifyBoot(page: Page) {
   await page.waitForFunction('!!window.__OA_PROBE__')
   await page.locator('[data-oa-canvas]').waitFor()
   await page.waitForFunction('window.__OA_PROBE__.ready()')
+  expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true)
   const probe = await page.evaluate<Probe>('window.__OA_PROBE__')
   const inactive = disabled.map(id => '@deepseek-ai/dsh-client-' + id.replace(/^client-/u, '').replace(/^entry-/u, 'ui-entry-'))
   for (const name of inactive) expect(probe.states[name], name).toBeUndefined()
@@ -107,7 +108,7 @@ async function openCanvas(mode: 'fixed' | 'keyed' | 'script' = 'fixed') {
   onTestFinished(() => web.stop())
   const browser = await chromium.launch({ headless: true })
   onTestFinished(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: 'en-US' })
+  const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: 'en-US', colorScheme: 'dark' })
   page.setDefaultTimeout(8000)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -154,13 +155,32 @@ async function say(page: Page, text: string) {
   await page.keyboard.press('Enter')
 }
 
+async function firstCardPosition(card: Locator) {
+  return card.evaluate((element: HTMLElement) => {
+    const name = document.querySelector('[data-oa-canvas-name]')
+    const island = name?.closest('[class*="_island"]')
+    const head = element.querySelector('[data-oa-card-head]')
+    if (!island || !head) throw new Error('Missing canvas island or card header')
+    const a = island.getBoundingClientRect()
+    const b = head.getBoundingClientRect()
+    if (!a.width || !a.height || !b.width || !b.height) throw new Error('Missing layout boxes')
+    const overlaps = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+    return { x: element.offsetLeft, y: element.offsetTop, islandBottom: a.bottom, headTop: b.top, overlaps }
+  })
+}
+
 it('boots the complete graph, sends on the focused card and restores it after restart', async () => {
   const { page, restart } = await openCanvas()
   await newChat(page)
+  const initial = await firstCardPosition(page.locator(cards))
+  expect(initial.overlaps, JSON.stringify(initial)).toBe(false)
+  expect(initial.headTop - initial.islandBottom).toBeGreaterThanOrEqual(12)
   await say(page, '你好')
   await page.locator('p').filter({ hasText: reply }).waitFor()
   const { first, second } = await addSecondCard(page)
   await second.getByText('Default workspace', { exact: true }).waitFor()
+  // Wait for the editable hero, which can replace the settling composer after the initial focus request.
+  await second.locator(focus).hover({ trial: true })
   await page.keyboard.insertText('草稿二')
   await expect.poll(() => second.locator(editor).textContent()).toContain('草稿二')
   await first.locator('[data-oa-card-head]').click({ position: { x: 40, y: 18 } })
@@ -174,6 +194,7 @@ it('boots the complete graph, sends on the focused card and restores it after re
   await restart()
   await page.locator(cards).nth(1).waitFor()
   await page.locator('p').filter({ hasText: reply }).waitFor()
+  expect(await firstCardPosition(first)).toEqual(initial)
 })
 
 it('keeps the active tab when closing settings', async () => {
