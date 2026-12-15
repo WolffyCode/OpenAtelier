@@ -74,6 +74,8 @@ interface WebBootRelease {
 ```ts type-equiv
 /** The composed client entry graph the host injects as `window.__DSH_BOOT__`. */
 interface WebBootGraph {
+  /** Deployment-required package names. Omission keeps the built-in activation policy. */
+  required?: string[]
   /** Consistency anchor over the current entry and batch descriptors. */
   rev: string
   /** Host release identity; absent from a Host that publishes none. */
