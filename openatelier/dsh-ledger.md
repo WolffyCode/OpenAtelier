@@ -197,10 +197,10 @@
 | 0310-D2 | `packages/client/ui-workspace/README.md` | 说明会话界面登记带来的行为，说明两种导航模式和排除规则 |
 | 0310-D2 | `packages/client/ui-workspace/README.zh.md` | 说明会话界面登记带来的行为，说明两种导航模式和排除规则 |
 | 0310-D2 | `packages/client/ui-workspace/src/client/locales.ts` | 删掉随全局页判断一起没用的 shortcut.closePanel 词条，补导航超时提示 |
-| 0310-D2 | `packages/client/ui-workspace/src/client/navigation.ts` | startSession 的当前会话改读命令对象，宿主导航排队、超时和卸载清理，统一工作区解析、排除空白会话和用户分叉 |
+| 0310-D2 | `packages/client/ui-workspace/src/client/navigation.ts` | startSession 的当前会话改读命令对象，宿主导航排队、超时和卸载清理，统一工作区解析、排除空白会话和用户分叉，显式返回导航承诺并保留原异常 |
 | 0310-D2 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成，G2 三个公开方法的说明正文进了它 |
 | 0310-D2 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 会话快捷键改读命令对象；删掉到不了的全局页判断，快捷键分叉由 requestFork 处理，整页不自动打开 |
-| 0310-D2 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 整页命令对象替身，配置夹具并验证启动时直接接手 |
+| 0310-D2 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 整页命令对象替身，配置夹具并验证启动时直接接手，收窄测试匹配器类型或注明模拟方法仅供检查，断言不变 |
 | 0310-D1 | `packages/client/ui-workspace/tests/session-status.client.ts` | 整页命令对象替身 |
 | 0310-D2 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 命令对象替身；全局页时的原因断言改成 noSession；新增焦点在 B 只作用于 B，两处来源断言改验 requestFork(a, { openWhenUnhosted: false })，重试次数改验 requestFork 三次 |
 | 0310-D2 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 整页命令对象替身，配置夹具，验证导航生命周期、排队、分叉、排除、草稿，显式丢弃测试回调返回值，断言不变 |
@@ -215,7 +215,7 @@
 | 0310-D1 | `packages/client/ui-primitives/README.zh.md` | 说明 useValueSource |
 | 0310-D1 | `packages/client/ui-primitives/README.i18n.yaml` | 说明 useValueSource 的翻译记录 |
 | 0310-D1 | `packages/client/ui-subagent/src/client/sidebar-chat/index.tsx` | 右栏子 agent 对话把页签可见性交给会话界面（surface.onScreen） |
-| 0310-D1 | `packages/client/ui-subagent/tests/sidebar-chat.client.spec.tsx` | 新增右栏收起后不算正在看、不当命令对象、展开后恢复的串联回归 |
+| 0310-D1 | `packages/client/ui-subagent/tests/sidebar-chat.client.spec.tsx` | 新增右栏收起后不算正在看、不当命令对象、展开后恢复的串联回归，收窄测试匹配器类型或注明模拟方法仅供检查，断言不变 |
 | 0310-D1 | `packages/experimental/client-ui-sidechat/src/client/views.tsx` | 右栏侧边对话把页签可见性交给会话界面 |
 | 0310-D1 | `packages/experimental/client-ui-sidechat/tests/views.client.spec.tsx` | 核页签可见性交给会话界面 |
 | 0310-D1 | `packages/experimental/client-ui-forge/src/client/review-page/ReviewChat.tsx` | 评审对话把宿主可见性交给会话界面 |

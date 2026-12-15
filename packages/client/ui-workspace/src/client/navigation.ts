@@ -411,6 +411,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
           try {
             resolve(deliver(owner))
           } catch (error) {
+            // eslint-disable-next-line typescript/prefer-promise-reject-errors -- Keep the original rejection from the owner.
             reject(error)
           }
         },
@@ -433,9 +434,9 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   openSession(target: SessionTarget): void {
     if (this.config.hostNavigation.get()) {
-      void this.enqueueNavigation(false, async (owner) => {
+      void this.enqueueNavigation(false, (owner) => {
         owner.open(target)
-        return undefined
+        return Promise.resolve(undefined)
       }).catch((error: unknown) => { console.warn('opening Session failed:', error) })
       return
     }

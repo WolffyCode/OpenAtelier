@@ -251,6 +251,7 @@ describe('ui-workspace apply', () => {
     const stop = b.ctx.uiWorkspace.registerNavigationOwner({ open, create: vi.fn() })
     expect(open).toHaveBeenCalledExactlyOnceWith(sid('source'))
     expect(b.retain).not.toHaveBeenCalled()
+    // eslint-disable-next-line typescript/unbound-method -- Mock inspected, never invoked here.
     expect(b.ctx.sessions.create).not.toHaveBeenCalled()
     stop()
   })

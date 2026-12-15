@@ -229,7 +229,9 @@ describe('Sidebar chat components', () => {
     expect(view.getByText('child conversation')).toBeTruthy()
     // React 18 passes a legacy context object as a second argument; React 19 passes none.
     expect(SessionProvider.mock.lastCall?.[0]).toEqual(expect.objectContaining({ session: reference }))
-    expect(renderSlot).toHaveBeenCalledWith('sidebar.chat.conversation', { onScreen: expect.objectContaining({ getSnapshot: expect.any(Function) }) })
+    expect(renderSlot).toHaveBeenCalledWith('sidebar.chat.conversation', {
+      onScreen: expect.objectContaining({ getSnapshot: expect.any(Function) as unknown }) as unknown,
+    })
   })
 
   it.each([
