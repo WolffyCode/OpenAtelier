@@ -85,13 +85,17 @@ describe('canvas store', () => {
       { type: 'component', value: component },
       { type: 'card', value: cardOf(canvasId, { selected: componentId }) },
     ]
-    await store.write(changes)
+    const written = await store.write(changes)
     await reading
-    expect(frames[0]?.type).toBe('baseline')
-    expect(frames.slice(1)).toEqual(changes)
+    const [first, ...commits] = frames
+    if (first?.type !== 'baseline') throw new Error('no baseline')
+    expect(commits.map(frame => frame.type === 'commit' ? frame.change : undefined)).toEqual(changes)
+    expect(commits.map(frame => frame.revision)).toEqual([1, 2, 3].map(step => ({ ...first.revision, seq: first.revision.seq + step })))
+    expect(written).toEqual(commits.at(-1)?.revision)
     expect(component.release).toBe('none')
     const reopened = await restart(ctx, root)
     const baseline = await baselineOf(reopened)
+    expect((await reopened.write([])).epoch).not.toBe(written.epoch)
     expect(baseline.cards).toEqual([cardOf(canvasId, { selected: componentId })])
     expect(baseline.components).toEqual([component])
   })
@@ -105,6 +109,29 @@ describe('canvas store', () => {
     expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId)])
     await store.write([{ type: 'delete', table: 'cards', id: cardId }])
     expect((await baselineOf(store)).cards).toEqual([])
+  })
+
+  it('applies a card patch to the stored card and keeps the fields it does not carry', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { store } = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    await store.write([{ type: 'card', value: cardOf(canvasId, { status: 'closed', closedAt: 4 }) }])
+    await store.write([{ type: 'card-patch', id: cardId, fields: { status: 'open', closedAt: null, z: 3 } }])
+    await store.write([{ type: 'card-patch', id: cardId, fields: { x: 50 } }])
+    expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId, { status: 'open', z: 3, x: 50 })])
+  })
+
+  it('refuses moving, raising or reselecting a closed or missing card, and stores nothing of that write', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { store } = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const closed = cardOf(canvasId, { status: 'closed', closedAt: 4 })
+    await store.write([{ type: 'card', value: closed }])
+    const other = cardOf(canvasId, { id: brandString<CardId>('other') })
+    await expect(store.write([{ type: 'card', value: other }, { type: 'card-patch', id: cardId, fields: { x: 9, z: 7 } }]))
+      .rejects.toThrow('is closed')
+    await expect(store.write([{ type: 'card-patch', id: brandString<CardId>('gone'), fields: { x: 1 } }])).rejects.toThrow('is gone')
+    expect((await baselineOf(store)).cards).toEqual([closed])
   })
 
   it('repairs what an interrupted write order left when it opens', async () => {

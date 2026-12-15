@@ -22,7 +22,7 @@ import type {
   CreateCardOptions, FocusRequest, NewComponent, OpenOptions, OpenResult, RevealOptions, SceneRequest,
 } from '../contract.ts'
 import { newComponentRecord } from '../records.ts'
-import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord } from '../types.ts'
+import type { CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, StoredChange } from '../types.ts'
 import { cameraRevealing } from '../layout/camera.ts'
 import { isClearSpot, placeBeside, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
 import { viewportOf, type AreaSize, type Camera, type Extent, type WorldRect } from '../layout/world.ts'
@@ -428,7 +428,7 @@ export class CanvasModel implements CanvasService {
     }
     const cardTarget = this.resolveCardTarget(target)
     if (cardTarget === undefined) return done({ status: 'rejected', reason: 'invalid-target' })
-    const changes: CanvasChange[] = []
+    const changes: StoredChange[] = []
     const isNewCard = 'placement' in cardTarget
     const card = isNewCard ? this.newCardRecord(type.defaultSize, cardTarget.placement, 'pending') : cardTarget.card
     if (isNewCard) changes.push({ type: 'card', value: card })
@@ -531,7 +531,7 @@ export class CanvasModel implements CanvasService {
     const isEmptyCard = siblings.length === 0 && !this.hasPlaceholders(card.id)
     const sized = isEmptyCard && !isNewCard && card.status === 'open' ? { ...card, ...type.defaultSize } : card
     const opened: CardRecord = { ...sized, status: 'open', selected: component.id }
-    const changes: CanvasChange[] = isNewCard ? [{ type: 'card', value: card }] : []
+    const changes: StoredChange[] = isNewCard ? [{ type: 'card', value: card }] : []
     changes.push({ type: 'component', value: component }, { type: 'card', value: opened })
     this.dropPlaceholderSelection(card.id)
     const written = this.write(changes)
@@ -604,7 +604,7 @@ export class CanvasModel implements CanvasService {
   private closeComponent(component: ComponentRecord): StepOutcome<boolean> {
     const card = this.cardRecord(component.cardId)
     const remaining = this.componentsOf(component.cardId).filter(sibling => sibling.id !== component.id)
-    const changes: CanvasChange[] = [{ type: 'delete', table: 'components', id: component.id }]
+    const changes: StoredChange[] = [{ type: 'delete', table: 'components', id: component.id }]
     const isLastTab = remaining.length === 0 && !this.hasPlaceholders(component.cardId)
     const next = nextSelection(this.componentsOf(component.cardId), component.id)
     if (card !== undefined && isLastTab) changes.push({ type: 'card', value: this.closedCard(card) })
@@ -747,7 +747,7 @@ export class CanvasModel implements CanvasService {
 
   // ---- writing records ---------------------------------------------------------------------------------------------
 
-  private write(changes: readonly CanvasChange[]): Promise<void> {
+  private write(changes: readonly StoredChange[]): Promise<void> {
     if (changes.length === 0) return NOTHING_WRITTEN
     return this.options.records.write(changes)
   }

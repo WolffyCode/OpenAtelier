@@ -1,11 +1,15 @@
 /**
  * The browser's copy of the canvas records. It shows a window's own writes at once, before the Host confirms them,
- * so the open queue (0310 §6.2) decides synchronously on what this window has already done. A write stays pending on
- * its record until the follow stream echoes it; a foreign change in between is kept as the confirmed value and shows
- * once the pending writes are echoed or fail.
+ * so the open queue (0310 §6.2) decides synchronously on what this window has already done. A write stays shown on
+ * its record until a baseline or commit of the Host covers it: the Host acknowledges each write with its revision, and
+ * every frame of the follow stream carries one, so the order of acknowledgements, baselines and commits cannot leave a
+ * stale write hiding newer values from other windows.
  * @module
  */
-import type { CanvasChange, CanvasRecord, CanvasSnapshot, CanvasTable, CardRecord, ComponentRecord } from '../types.ts'
+import { cardPatchOf, isCoveredBy } from '../records.ts'
+import type {
+  CanvasChange, CanvasRecord, CanvasRevision, CanvasSnapshot, CanvasTable, CardRecord, ComponentRecord, StoredChange,
+} from '../types.ts'
 
 /** What one record key holds: a record, or nothing after a delete. */
 type Slot<T> = T | undefined
@@ -14,8 +18,8 @@ type Slot<T> = T | undefined
 interface PendingWrite<T> {
   readonly value: Slot<T>
   readonly batch: number
-  /** The Host applied it; only its echo is still on the way. */
-  settled: boolean
+  /** The revision the Host acknowledged the write with; unset until then. */
+  revision?: CanvasRevision
 }
 
 /** The records a window shows, by id. */
@@ -25,17 +29,6 @@ export interface CanvasRecordsView {
   readonly components: ReadonlyMap<string, ComponentRecord>
 }
 
-/** Sends one ordered write to the Host; rejects when it was not applied. */
-export type SendChanges = (changes: readonly CanvasChange[]) => Promise<void>
-
-function canonical(value: unknown): string {
-  return JSON.stringify(value, (_key, inner: unknown) => {
-    if (inner === null || typeof inner !== 'object' || Array.isArray(inner)) return inner
-    return Object.fromEntries(Object.entries(inner).toSorted(([left], [right]) => left.localeCompare(right)))
-  })
-}
-
-/** One table: confirmed records plus this window's pending writes. */
 class TableMirror<T extends { readonly id: string }> {
   private readonly confirmed = new Map<string, T>()
   private readonly pending = new Map<string, PendingWrite<T>[]>()
@@ -44,45 +37,37 @@ class TableMirror<T extends { readonly id: string }> {
   replace(records: readonly T[]): void {
     this.confirmed.clear()
     for (const record of records) this.confirmed.set(record.id, record)
-    // The baseline already holds every write that had settled before it was read.
-    for (const [key, writes] of this.pending) {
-      const unsettled = writes.filter(write => !write.settled)
-      if (unsettled.length === 0) this.pending.delete(key)
-      else this.pending.set(key, unsettled)
-    }
     this.view = undefined
   }
 
   confirm(key: string, value: Slot<T>): void {
     if (value === undefined) this.confirmed.delete(key)
     else this.confirmed.set(key, value)
-    const writes = this.pending.get(key)
-    if (writes !== undefined) {
-      const text = canonical(value)
-      const echoed = writes.findIndex(write => canonical(write.value) === text)
-      if (echoed >= 0) this.dropWrites(key, writes.slice(echoed + 1))
-    }
     this.view = undefined
   }
 
   write(key: string, value: Slot<T>, batch: number): void {
     const writes = this.pending.get(key) ?? []
-    writes.push({ value, batch, settled: false })
+    writes.push({ value, batch })
     this.pending.set(key, writes)
     this.view = undefined
   }
 
-  settle(batch: number): void {
+  acknowledge(batch: number, revision: CanvasRevision): void {
     for (const writes of this.pending.values()) {
       for (const write of writes) {
-        if (write.batch === batch) write.settled = true
+        if (write.batch === batch) write.revision = revision
       }
     }
   }
 
+  /** Drop the writes the Host's newest baseline or commit already holds. */
+  dropCovered(seen: CanvasRevision): void {
+    this.keepWrites(write => write.revision === undefined || !isCoveredBy(write.revision, seen))
+  }
+
   revert(batch: number): void {
-    for (const [key, writes] of this.pending) this.dropWrites(key, writes.filter(write => write.batch !== batch))
-    this.view = undefined
+    this.keepWrites(write => write.batch !== batch)
   }
 
   current(): ReadonlyMap<string, T> {
@@ -97,13 +82,19 @@ class TableMirror<T extends { readonly id: string }> {
     return view
   }
 
-  private dropWrites(key: string, remaining: PendingWrite<T>[]): void {
-    if (remaining.length === 0) this.pending.delete(key)
-    else this.pending.set(key, remaining)
+  private keepWrites(keep: (write: PendingWrite<T>) => boolean): void {
+    for (const [key, writes] of [...this.pending]) {
+      const remaining = writes.filter(keep)
+      if (remaining.length === 0) this.pending.delete(key)
+      else this.pending.set(key, remaining)
+    }
+    this.view = undefined
   }
 }
 
-/** The three tables, published as one immutable view per change. */
+/** Sends one ordered write to the Host; resolves with the revision the Host applied it at. */
+export type SendChanges = (changes: readonly CanvasChange[]) => Promise<CanvasRevision>
+
 export class CanvasRecords {
   private readonly canvases = new TableMirror<CanvasRecord>()
   private readonly cards = new TableMirror<CardRecord>()
@@ -111,6 +102,7 @@ export class CanvasRecords {
   private readonly listeners = new Set<() => void>()
   private snapshot: CanvasRecordsView = { canvases: new Map(), cards: new Map(), components: new Map() }
   private nextBatch = 0
+  private seen: CanvasRevision | undefined
   // Writes leave one at a time, so the Host applies them in the order this window made them.
   private sending: Promise<void> = Promise.resolve()
 
@@ -133,36 +125,49 @@ export class CanvasRecords {
   /**
    * Replace the confirmed records with a baseline from the Host.
    * @param snapshot - every record.
+   * @param revision - where in the Host's commit order the baseline was read.
    */
-  replace(snapshot: CanvasSnapshot): void {
+  replace(snapshot: CanvasSnapshot, revision: CanvasRevision): void {
     this.canvases.replace(snapshot.canvases)
     this.cards.replace(snapshot.cards)
     this.components.replace(snapshot.components)
+    this.see(revision)
     this.publish()
   }
 
   /**
    * Apply one change the Host committed.
-   * @param change - the committed change.
+   * @param change - the committed change, a whole record or a delete.
+   * @param revision - the commit's place in the Host's commit order.
    */
-  confirm(change: CanvasChange): void {
+  confirm(change: StoredChange, revision: CanvasRevision): void {
     this.apply(change, (table, key, value) => { table.confirm(key, value) })
+    this.see(revision)
     this.publish()
   }
 
   /**
-   * Show changes at once and send them as one ordered write. A failed write reverts them.
+   * Show changes at once and send them as one ordered write; a card this window already shows goes as the fields it
+   * changed, so another window's changes to its other fields stay. A refused write reverts.
    * @param changes - the changes, in the order they must become durable.
    * @returns settles when the Host applied them; rejects with the Host's error.
    */
-  write(changes: readonly CanvasChange[]): Promise<void> {
+  write(changes: readonly StoredChange[]): Promise<void> {
     const batch = this.nextBatch++
+    const sending = changes.map(change => this.asSent(change))
     for (const change of changes) this.apply(change, (table, key, value) => { table.write(key, value, batch) })
     this.publish()
-    const sent = this.sending.then(() => this.send(changes))
-    this.sending = sent.catch(() => undefined)
+    const sent = this.sending.then(() => this.send(sending))
+    this.sending = sent.then(() => undefined, () => undefined)
     return sent.then(
-      () => { this.forEachTable((table) => { table.settle(batch) }) },
+      (revision) => {
+        this.forEachTable((table) => { table.acknowledge(batch, revision) })
+        // An acknowledgement that arrives after the baseline or commit holding the write lets it go now.
+        const seen = this.seen
+        if (seen === undefined) return
+        this.forEachTable((table) => { table.dropCovered(seen) })
+        this.publish()
+      },
       (error: unknown) => {
         this.forEachTable((table) => { table.revert(batch) })
         this.publish()
@@ -171,8 +176,19 @@ export class CanvasRecords {
     )
   }
 
+  private asSent(change: StoredChange): CanvasChange {
+    if (change.type !== 'card') return change
+    const shown = this.cards.current().get(change.value.id)
+    return shown === undefined ? change : { type: 'card-patch', id: change.value.id, fields: cardPatchOf(shown, change.value) }
+  }
+
+  private see(revision: CanvasRevision): void {
+    this.seen = revision
+    this.forEachTable((table) => { table.dropCovered(revision) })
+  }
+
   private apply(
-    change: CanvasChange,
+    change: StoredChange,
     put: <T extends { readonly id: string }>(table: TableMirror<T>, key: string, value: Slot<T>) => void,
   ): void {
     switch (change.type) {

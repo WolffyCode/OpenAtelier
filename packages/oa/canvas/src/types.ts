@@ -62,14 +62,44 @@ export interface CanvasSnapshot {
 }
 
 /**
- * One change: a whole record put into its table, or a record deleted by id. The browser sends a list of them as one
- * ordered write; the follow stream sends each committed one back.
+ * The card fields a window changes on a card that already exists. Only what this window changed is sent, so two windows
+ * changing different fields of one card never overwrite each other; `null` removes an optional field.
+ */
+export interface CardPatchFields {
+  readonly x?: number
+  readonly y?: number
+  readonly w?: number
+  readonly h?: number
+  readonly z?: number
+  readonly selected?: ComponentId | null
+  readonly status?: CardRecord['status']
+  readonly closedAt?: number | null
+}
+
+/**
+ * One change: a whole record put into its table, the changed fields of an existing card, or a record deleted by id.
+ * The browser sends a list of them as one ordered write; the follow stream sends each committed record back whole.
  */
 export type CanvasChange =
   | { readonly type: 'canvas'; readonly value: CanvasRecord }
   | { readonly type: 'card'; readonly value: CardRecord }
+  | { readonly type: 'card-patch'; readonly id: CardId; readonly fields: CardPatchFields }
   | { readonly type: 'component'; readonly value: ComponentRecord }
   | { readonly type: 'delete'; readonly table: CanvasTable; readonly id: string }
 
-/** Frames of the follow stream: the whole snapshot first, then each committed change. */
-export type CanvasFollowFrame = { readonly type: 'baseline'; readonly value: CanvasSnapshot } | CanvasChange
+/** A change as storage takes it: every card whole, after the Host applied any patch. */
+export type StoredChange = Exclude<CanvasChange, { readonly type: 'card-patch' }>
+
+/**
+ * A place in one Host run's commit order: `epoch` names the run, `seq` counts its commits. It is not stored; a window
+ * uses it to tell which of its own writes a baseline or a later commit already holds.
+ */
+export interface CanvasRevision {
+  readonly epoch: string
+  readonly seq: number
+}
+
+/** Frames of the follow stream: the whole snapshot first, then each committed change, each with its revision. */
+export type CanvasFollowFrame =
+  | { readonly type: 'baseline'; readonly value: CanvasSnapshot; readonly revision: CanvasRevision }
+  | { readonly type: 'commit'; readonly change: StoredChange; readonly revision: CanvasRevision }

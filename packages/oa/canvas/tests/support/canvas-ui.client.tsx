@@ -14,7 +14,10 @@ import { ISLAND_ITEM_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/co
 import type { CanvasService } from '../../src/contract.ts'
 import type { CanvasStoreRemote } from '../../src/client/connection.ts'
 import { installCanvas } from '../../src/client/plugin.ts'
-import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasSnapshot } from '../../src/types.ts'
+import { committedChanges } from '../../src/records.ts'
+import type {
+  CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, StoredChange,
+} from '../../src/types.ts'
 
 /** The local Host of the stand-in host list. */
 export const UI_HOST = brandString<HostId>('host-ui')
@@ -22,23 +25,24 @@ export const UI_HOST = brandString<HostId>('host-ui')
 /** An in-memory Host store: follow gives the baseline, then every written change. */
 export class MemoryCanvasStore implements CanvasStoreRemote {
   readonly snapshot: { canvases: CanvasRecord[]; cards: CanvasSnapshot['cards'][number][]; components: CanvasSnapshot['components'][number][] }
-  private readonly listeners = new Set<(change: CanvasChange) => void>()
+  private readonly listeners = new Set<(frame: CanvasFollowFrame) => void>()
   readonly writes: (readonly CanvasChange[])[] = []
+  private seq = 0
 
-  constructor(initial: CanvasSnapshot = { canvases: [], cards: [], components: [] }) {
+  constructor(initial: CanvasSnapshot = { canvases: [], cards: [], components: [] }, private readonly epoch = 'memory-store') {
     this.snapshot = { canvases: [...initial.canvases], cards: [...initial.cards], components: [...initial.components] }
   }
 
   async *follow(signal: AbortSignal): AsyncIterable<CanvasFollowFrame> {
-    const queue: CanvasChange[] = []
+    const queue: CanvasFollowFrame[] = []
     let wake: (() => void) | undefined
-    const listener = (change: CanvasChange): void => {
-      queue.push(change)
+    const listener = (frame: CanvasFollowFrame): void => {
+      queue.push(frame)
       wake?.()
     }
     this.listeners.add(listener)
     try {
-      yield { type: 'baseline', value: structuredClone(this.snapshot) }
+      yield { type: 'baseline', value: structuredClone(this.snapshot), revision: this.revision() }
       while (!signal.aborted) {
         const next = queue.shift()
         if (next !== undefined) {
@@ -55,14 +59,12 @@ export class MemoryCanvasStore implements CanvasStoreRemote {
     }
   }
 
-  async write(changes: readonly CanvasChange[]): Promise<{ readonly ok: true; readonly value: undefined }> {
+  async write(changes: readonly CanvasChange[]): Promise<{ readonly ok: true; readonly value: CanvasRevision }> {
     await Promise.resolve()
     this.writes.push(changes)
-    for (const change of changes) {
-      this.apply(change)
-      for (const listener of this.listeners) listener(change)
-    }
-    return { ok: true, value: undefined }
+    const committed = committedChanges(changes, id => this.snapshot.cards.find(card => card.id === id))
+    for (const change of committed) this.commit(change)
+    return { ok: true, value: this.revision() }
   }
 
   async ensureCanvas(name: string, color: string): Promise<{ readonly ok: true; readonly value: CanvasId }> {
@@ -70,27 +72,32 @@ export class MemoryCanvasStore implements CanvasStoreRemote {
     const existing = this.snapshot.canvases[0]
     if (existing !== undefined) return { ok: true, value: existing.id }
     const canvas: CanvasRecord = { id: brandString<CanvasId>('canvas-ui'), name, color, order: 0, status: 'open' }
-    this.snapshot.canvases.push(canvas)
-    for (const listener of this.listeners) listener({ type: 'canvas', value: canvas })
+    this.commit({ type: 'canvas', value: canvas })
     return { ok: true, value: canvas.id }
   }
 
-  private apply(change: CanvasChange): void {
+  private revision(): CanvasRevision {
+    return { epoch: this.epoch, seq: this.seq }
+  }
+
+  private commit(change: StoredChange): void {
     const replace = <T extends { readonly id: string }>(list: T[], value: T): void => {
       const index = list.findIndex(item => item.id === value.id)
       if (index >= 0) list[index] = value
       else list.push(value)
     }
     switch (change.type) {
-      case 'canvas': replace(this.snapshot.canvases, change.value); return
-      case 'card': replace(this.snapshot.cards, change.value); return
-      case 'component': replace(this.snapshot.components, change.value); return
+      case 'canvas': replace(this.snapshot.canvases, change.value); break
+      case 'card': replace(this.snapshot.cards, change.value); break
+      case 'component': replace(this.snapshot.components, change.value); break
       case 'delete': {
         const list: { readonly id: string }[] = this.snapshot[change.table]
         const index = list.findIndex(item => item.id === change.id)
         if (index >= 0) list.splice(index, 1)
       }
     }
+    const frame: CanvasFollowFrame = { type: 'commit', change, revision: { epoch: this.epoch, seq: ++this.seq } }
+    for (const listener of this.listeners) listener(frame)
   }
 }
 

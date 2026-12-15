@@ -7,7 +7,7 @@ import {
   RemoteSnapshotStream, RemoteStreamCarrierError, type ClientRemote,
 } from '@deepseek-ai/dsh-api-gateway/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { CanvasChange, CanvasFollowFrame, CanvasId } from '../types.ts'
+import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision } from '../types.ts'
 import { CanvasRecords } from './records.ts'
 
 /** The color of the canvas created on first start. */
@@ -17,7 +17,7 @@ const STREAM_NAME = 'Canvas state stream'
 /** The `canvasStore` methods the browser calls. */
 export interface CanvasStoreRemote {
   follow(signal: AbortSignal): AsyncIterable<CanvasFollowFrame>
-  write(changes: readonly CanvasChange[]): Promise<RemoteResult<void>>
+  write(changes: readonly CanvasChange[]): Promise<RemoteResult<CanvasRevision>>
   ensureCanvas(name: string, color: string): Promise<RemoteResult<CanvasId>>
 }
 
@@ -54,7 +54,7 @@ type BaselineFrame = Extract<CanvasFollowFrame, { readonly type: 'baseline' }>
  * @returns the connection.
  */
 export async function connectCanvasStore(remote: Pick<ClientRemote, '$stream'>, store: CanvasStoreRemote, firstCanvasName: string): Promise<CanvasConnection> {
-  const records = new CanvasRecords(async (changes) => { valueOf(await store.write(changes), 'writing cards') })
+  const records = new CanvasRecords(async changes => valueOf(await store.write(changes), 'writing cards'))
   const first = Promise.withResolvers<undefined>()
   const physical = remote.$stream<CanvasFollowFrame>({
     name: STREAM_NAME,
@@ -65,10 +65,10 @@ export async function connectCanvasStore(remote: Pick<ClientRemote, '$stream'>, 
     name: STREAM_NAME,
     isSnapshot: (frame): frame is BaselineFrame => frame.type === 'baseline',
     replace: (frame) => {
-      records.replace(frame.value)
+      records.replace(frame.value, frame.revision)
       first.resolve(undefined)
     },
-    update: (frame) => { records.confirm(frame) },
+    update: (frame) => { records.confirm(frame.change, frame.revision) },
     failed: (error) => {
       first.reject(error)
       console.error('canvas: the canvas store stream failed', error)

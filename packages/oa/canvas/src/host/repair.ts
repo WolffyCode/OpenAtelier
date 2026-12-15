@@ -10,7 +10,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { randomUUID } from 'node:crypto'
 import { slideRightToClear } from '../layout/placement.ts'
 import { boundsOf, type Extent } from '../layout/world.ts'
-import type { CanvasChange, CanvasRecord, CanvasSnapshot, CardId, CardRecord, ComponentRecord } from '../types.ts'
+import type { StoredChange, CanvasRecord, CanvasSnapshot, CardId, CardRecord, ComponentRecord } from '../types.ts'
 
 /** Size of a card that gathers recovered tabs; their kinds' sizes are unknown to the Host. */
 export const RECOVERED_CARD_SIZE: Extent = { w: 560, h: 480 }
@@ -39,7 +39,7 @@ function openCanvasOf(canvases: readonly CanvasRecord[]): CanvasRecord | undefin
   return canvases.filter(canvas => canvas.status === 'open').toSorted((left, right) => left.order - right.order)[0]
 }
 
-function repairCard(card: CardRecord, components: CardComponents | undefined): CanvasChange | undefined {
+function repairCard(card: CardRecord, components: CardComponents | undefined): StoredChange | undefined {
   if (components === undefined) {
     if (card.status === 'pending') return { type: 'delete', table: 'cards', id: card.id }
     return undefined
@@ -58,9 +58,9 @@ function repairCard(card: CardRecord, components: CardComponents | undefined): C
  * @param newCardId - mints the id of a recovered card.
  * @returns the ordered writes; empty when nothing needs repair.
  */
-export function repairChanges(snapshot: CanvasSnapshot, newCardId: () => CardId = () => brandString<CardId>(randomUUID())): CanvasChange[] {
+export function repairChanges(snapshot: CanvasSnapshot, newCardId: () => CardId = () => brandString<CardId>(randomUUID())): StoredChange[] {
   const grouped = componentsByCard(snapshot.components)
-  const changes: CanvasChange[] = []
+  const changes: StoredChange[] = []
   for (const card of snapshot.cards) {
     const change = repairCard(card, grouped.get(card.id))
     if (change !== undefined) changes.push(change)

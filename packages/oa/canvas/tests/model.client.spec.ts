@@ -4,8 +4,9 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget, SceneRequest } from '../src/contract.ts'
 import { EMPTY_CARD_SIZE } from '../src/client/canvas-model.ts'
-import { newComponentRecord } from '../src/records.ts'
-import type { CardId, CardRecord, ComponentId } from '../src/types.ts'
+import { committedChanges, newComponentRecord } from '../src/records.ts'
+import { CanvasRecords } from '../src/client/records.ts'
+import type { CanvasChange, CardId, CardRecord, ComponentId } from '../src/types.ts'
 import { CANVAS_ID, canvasHarness, LOCAL_HOST, settle } from './support/canvas-harness.client.ts'
 import { DECLINED_SESSION, TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 import { resolvePageCommand } from '../src/client/page-commands.ts'
@@ -19,6 +20,17 @@ function sessionTarget(session: string): ConversationTarget {
 
 function openRequest(session: string, host?: HostId): SceneRequest {
   return { scene: 'openatelier.core/conversation', target: { target: sessionTarget(session) }, ...host === undefined ? {} : { host } }
+}
+
+/** A sent change as `type:status`, so a test can read the write order. */
+function sentLabel(change: CanvasChange): string {
+  switch (change.type) {
+    case 'delete': return 'delete'
+    case 'card-patch': return `card-patch:${change.fields.status ?? ''}`
+    case 'card': return `card:${change.value.status}`
+    case 'canvas':
+    case 'component': return `${change.type}:`
+  }
 }
 
 function noteHarness(options: Parameters<typeof canvasHarness>[0] = {}) {
@@ -69,7 +81,7 @@ describe('open a scene', () => {
     if (result.status !== 'opened') return
     const card = cardOf(harness, result.cardId)
     expect(card).toMatchObject({ x: 12, y: 12, w: 300, h: 200, status: 'open', selected: result.componentId, canvasId: CANVAS_ID })
-    expect(sent[0]?.map(change => change.type === 'delete' ? 'delete' : `${change.type}:${'status' in change.value ? change.value.status : ''}`))
+    expect(sent[0]?.map(sentLabel))
       .toEqual(['card:pending', 'component:', 'card:open'])
     const component = harness.records.getSnapshot().components.get(result.componentId)
     expect(component).toMatchObject({ kind: TEST_NOTE_KIND, hostId: LOCAL_HOST, state: { note: 's1' }, release: 'none', order: 0 })
@@ -567,11 +579,11 @@ describe('edge cases of the open queue', () => {
     await settle()
     const tab = harness.model.drawn.getSnapshot()[0]?.tabs[0]
     if (tab?.kind !== 'placeholder') throw new Error('no placeholder')
-    harness.records.confirm({ type: 'delete', table: 'cards', id: empty.cardId })
+    harness.external({ type: 'delete', table: 'cards', id: empty.cardId })
     tab.placeholder.settle({ note: 'x' })
     expect(await adding).toEqual({ status: 'cancelled' })
     const orphan = newComponentRecord({ id: brandString<ComponentId>('orphan'), cardId: empty.cardId, order: 0, kind: TEST_NOTE_KIND, state: { note: 'o' } })
-    harness.records.confirm({ type: 'component', value: orphan })
+    harness.external({ type: 'component', value: orphan })
     expect(await harness.model.reveal(orphan.id, { userInitiated: true, focus: true })).toEqual({ status: 'rejected', reason: 'invalid-target' })
   })
 
@@ -705,7 +717,7 @@ function sessionHolds() {
 describe('another window and failed writes', () => {
   it('keeps a card another window closed closed when a late add arrives, with its component kept', async () => {
     const harness = noteHarness()
-    const { model, records } = harness
+    const { model, records, external } = harness
     const first = await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: true })
     if (first.status !== 'opened') throw new Error('not opened')
     const init = Promise.withResolvers<{ note: string }>()
@@ -716,7 +728,7 @@ describe('another window and failed writes', () => {
     await settle()
     const card = records.getSnapshot().cards.get(first.cardId)
     if (card === undefined) throw new Error('no card')
-    records.confirm({ type: 'card', value: { ...card, status: 'closed', closedAt: 5 } })
+    external({ type: 'card', value: { ...card, status: 'closed', closedAt: 5 } })
     expect(signal?.aborted).toBe(true)
     expect(model.focused.getSnapshot()).toBeUndefined()
     init.resolve({ note: 'late' })
@@ -726,29 +738,29 @@ describe('another window and failed writes', () => {
   })
 
   it('lets the focus go when another window closes the focused card or tab, so ⌘W has nothing to act on', async () => {
-    const { model, records } = noteHarness()
+    const { model, records, external } = noteHarness()
     const first = await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: true })
     const second = await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, userInitiated: true })
     if (first.status !== 'opened' || second.status !== 'opened') throw new Error('not opened')
-    records.confirm({ type: 'delete', table: 'components', id: second.componentId })
+    external({ type: 'delete', table: 'components', id: second.componentId })
     expect(model.focused.getSnapshot()).toBeUndefined()
     model.focus({ cardId: first.cardId, componentId: first.componentId }, false)
     await settle()
     const card = records.getSnapshot().cards.get(first.cardId)
     if (card === undefined) throw new Error('no card')
-    records.confirm({ type: 'card', value: { ...card, status: 'closed', closedAt: 5 } })
+    external({ type: 'card', value: { ...card, status: 'closed', closedAt: 5 } })
     expect(model.focused.getSnapshot()).toBeUndefined()
     expect(resolvePageCommand('close', model, { noFocus: () => 'no focus', closing: () => 'closing', noRefresh: () => 'no refresh' }))
       .toEqual({ status: 'blocked', reason: 'no focus' })
   })
 
   it('keeps the components of a card another window closed when one of them is closed here', async () => {
-    const { model, records } = noteHarness()
+    const { model, records, external } = noteHarness()
     const first = await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: true })
     if (first.status !== 'opened') throw new Error('not opened')
     const card = records.getSnapshot().cards.get(first.cardId)
     if (card === undefined) throw new Error('no card')
-    records.confirm({ type: 'card', value: { ...card, status: 'closed', closedAt: 5 } })
+    external({ type: 'card', value: { ...card, status: 'closed', closedAt: 5 } })
     expect(await model.close(first.componentId)).toBe(false)
     expect(records.getSnapshot().components.has(first.componentId)).toBe(true)
   })
@@ -813,3 +825,67 @@ describe('another window and failed writes', () => {
     expect(model.focused.getSnapshot()).toBeUndefined()
   })
 })
+
+/** One Host shared by two windows; frames to a window wait in its inbox until the test delivers them. */
+function twoWindows() {
+  const stored = new Map<string, CardRecord>()
+  let seq = 0
+  const inboxes: (() => void)[][] = [[], []]
+  const windows = [0, 1].map((index) => {
+    const records: CanvasRecords = new CanvasRecords(async (changes) => {
+      const committed = committedChanges(changes, id => stored.get(id))
+      for (const change of committed) {
+        if (change.type === 'card') stored.set(change.value.id, change.value)
+        const revision = { epoch: 'shared', seq: ++seq }
+        for (const [other, inbox] of inboxes.entries()) inbox.push(() => { windowRecords[other]?.confirm(change, revision) })
+      }
+      await Promise.resolve()
+      return { epoch: 'shared', seq }
+    })
+    records.replace({ canvases: [], cards: [], components: [] }, { epoch: 'shared', seq: 0 })
+    return { records, deliver: () => { for (const frame of inboxes[index]?.splice(0) ?? []) frame() } }
+  })
+  const windowRecords = windows.map(window => window.records)
+  return { stored, windows }
+}
+
+describe('two windows on one Host', () => {
+  it('keeps a card another window closed closed when this window moves it from a stale view, and falls back', async () => {
+    const { stored, windows: [a, b] } = twoWindows()
+    if (a === undefined || b === undefined) throw new Error('no windows')
+    const opened = cardFixture({ status: 'open' })
+    await b.records.write([{ type: 'card', value: opened }])
+    a.deliver()
+    b.deliver()
+    await b.records.write([{ type: 'card', value: { ...opened, status: 'closed', closedAt: 9 } }])
+    const moving = a.records.write([{ type: 'card', value: { ...opened, x: 400, z: 5 } }])
+    expect(a.records.getSnapshot().cards.get(opened.id)?.x).toBe(400)
+    await expect(moving).rejects.toThrow('is closed')
+    expect(stored.get(opened.id)).toMatchObject({ status: 'closed', x: opened.x })
+    expect(a.records.getSnapshot().cards.get(opened.id)).toMatchObject({ status: 'open', x: opened.x })
+    a.deliver()
+    expect(a.records.getSnapshot().cards.get(opened.id)).toMatchObject({ status: 'closed', x: opened.x })
+  })
+
+  it('lets two windows change different fields of one card without overwriting each other', async () => {
+    const { stored, windows: [a, b] } = twoWindows()
+    if (a === undefined || b === undefined) throw new Error('no windows')
+    const opened = cardFixture({ status: 'open' })
+    await a.records.write([{ type: 'card', value: opened }])
+    a.deliver()
+    b.deliver()
+    await Promise.all([
+      a.records.write([{ type: 'card', value: { ...opened, x: 400 } }]),
+      b.records.write([{ type: 'card', value: { ...opened, z: 8 } }]),
+    ])
+    a.deliver()
+    b.deliver()
+    expect(stored.get(opened.id)).toMatchObject({ x: 400, z: 8 })
+    expect(a.records.getSnapshot().cards.get(opened.id)).toMatchObject({ x: 400, z: 8 })
+    expect(b.records.getSnapshot().cards.get(opened.id)).toMatchObject({ x: 400, z: 8 })
+  })
+})
+
+function cardFixture(fields: Partial<CardRecord>): CardRecord {
+  return { id: brandString<CardId>('shared-card'), canvasId: CANVAS_ID, x: 10, y: 10, w: 300, h: 200, z: 1, status: 'open', ...fields }
+}

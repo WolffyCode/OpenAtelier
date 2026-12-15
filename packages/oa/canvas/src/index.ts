@@ -11,9 +11,10 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { canvasDomain } from './host/domain.ts'
 import { ChangeFollower } from './host/follower.ts'
 import { repairChanges } from './host/repair.ts'
-import { canvasRecordSchema, cardRecordSchema, componentRecordSchema } from './records.ts'
+import { canvasRecordSchema, cardRecordSchema, committedChanges, componentRecordSchema } from './records.ts'
 import type {
-  CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasSnapshot, CanvasTable, CardRecord, ComponentRecord,
+  CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, CanvasTable, CardRecord,
+  ComponentRecord, StoredChange,
 } from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -30,7 +31,7 @@ interface CanvasTables {
   readonly components: KvTable<string, ComponentRecord>
 }
 
-function changeOf(event: DomainChanged): CanvasChange {
+function changeOf(event: DomainChanged): StoredChange {
   const table = event.table as CanvasTable
   if (event.operation === 'deleted') return { type: 'delete', table, id: event.key }
   switch (table) {
@@ -45,7 +46,10 @@ export default class CanvasStore extends TypertRemoteService {
   static inject = ['storageDomain']
 
   private tables: CanvasTables | undefined
-  private readonly followers = new Set<ChangeFollower<CanvasChange>>()
+  private readonly followers = new Set<ChangeFollower<CanvasFollowFrame>>()
+  // One run of this Host: a window that sees another epoch knows every write it had acknowledged is durable and read back.
+  private readonly epoch = randomUUID()
+  private seq = 0
   // Writes and canvas creation run one at a time, so two windows starting together create one first canvas.
   private serial: Promise<unknown> = Promise.resolve()
 
@@ -54,8 +58,8 @@ export default class CanvasStore extends TypertRemoteService {
     super(ctx, 'canvasStore')
     ctx.on('domain/changed', (event) => {
       if (event.domain !== canvasDomain.name) return
-      const change = changeOf(event)
-      for (const follower of this.followers) follower.push(change)
+      const frame: CanvasFollowFrame = { type: 'commit', change: changeOf(event), revision: { epoch: this.epoch, seq: ++this.seq } }
+      for (const follower of this.followers) follower.push(frame)
     })
   }
 
@@ -84,10 +88,10 @@ export default class CanvasStore extends TypertRemoteService {
   async *follow(signal: AbortSignal): AsyncIterable<CanvasFollowFrame> {
     signal.throwIfAborted()
     const tables = this.requireTables()
-    const follower = new ChangeFollower<CanvasChange>()
+    const follower = new ChangeFollower<CanvasFollowFrame>()
     this.followers.add(follower)
     try {
-      yield { type: 'baseline', value: this.snapshotOf(tables) }
+      yield { type: 'baseline', value: this.snapshotOf(tables), revision: this.revision() }
       yield* follower.read(signal)
     } finally {
       this.followers.delete(follower)
@@ -96,13 +100,19 @@ export default class CanvasStore extends TypertRemoteService {
   }
 
   /**
-   * Apply changes durably, in order; each record is checked against its table's schema first.
+   * Apply changes durably, in order. A card patch is applied to the stored card; each record is checked against its
+   * table's schema first, and a refused patch (a closed or missing card) refuses the whole write before anything lands.
    * @param changes - the ordered changes of one step.
+   * @returns the revision of the write's last commit.
    */
   @Remote
-  async write(changes: readonly CanvasChange[]): Promise<void> {
+  async write(changes: readonly CanvasChange[]): Promise<CanvasRevision> {
     const tables = this.requireTables()
-    await this.exclusive(() => this.applyAll(tables, changes.map(checkedChange)))
+    return this.exclusive(async () => {
+      const committed = committedChanges(changes, id => tables.cards.get(id)).map(checkedChange)
+      await this.applyAll(tables, committed)
+      return this.revision()
+    })
   }
 
   /**
@@ -125,6 +135,10 @@ export default class CanvasStore extends TypertRemoteService {
     })
   }
 
+  private revision(): CanvasRevision {
+    return { epoch: this.epoch, seq: this.seq }
+  }
+
   private requireTables(): CanvasTables {
     if (this.tables === undefined) throw new Error('canvas: the store is not open')
     return this.tables
@@ -144,7 +158,7 @@ export default class CanvasStore extends TypertRemoteService {
     }
   }
 
-  private async applyAll(tables: CanvasTables, changes: readonly CanvasChange[]): Promise<void> {
+  private async applyAll(tables: CanvasTables, changes: readonly StoredChange[]): Promise<void> {
     for (const change of changes) {
       switch (change.type) {
         case 'canvas':
@@ -165,7 +179,7 @@ export default class CanvasStore extends TypertRemoteService {
 }
 
 /** Re-check one incoming change: the Remote codec checks shapes, the schemas check finite numbers and sizes. */
-function checkedChange(change: CanvasChange): CanvasChange {
+function checkedChange(change: StoredChange): StoredChange {
   switch (change.type) {
     case 'canvas': return { type: 'canvas', value: canvasRecordSchema.parse(change.value) }
     case 'card': return { type: 'card', value: cardRecordSchema.parse(change.value) }
