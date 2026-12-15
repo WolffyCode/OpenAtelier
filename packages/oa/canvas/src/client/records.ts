@@ -103,6 +103,8 @@ export class CanvasRecords {
   private snapshot: CanvasRecordsView = { canvases: new Map(), cards: new Map(), components: new Map() }
   private nextBatch = 0
   private seen: CanvasRevision | undefined
+  /** Host runs this window heard of, through a baseline, a commit or an acknowledgement. */
+  private readonly knownRuns = new Set<string>()
   /** Host runs a baseline of a later run replaced; their acknowledged writes are durable and read back. */
   private readonly endedRuns = new Set<string>()
   private readonly isEndedRun = (epoch: string): boolean => this.endedRuns.has(epoch)
@@ -182,6 +184,7 @@ export class CanvasRecords {
     this.sending = sent.then(() => undefined, () => undefined)
     return sent.then(
       (revision) => {
+        this.knownRuns.add(revision.epoch)
         this.forEachTable((table) => { table.acknowledge(batch, revision) })
         // An acknowledgement that arrives after the baseline or commit holding the write lets it go now.
         const seen = this.seen
@@ -214,7 +217,12 @@ export class CanvasRecords {
   }
 
   private see(revision: CanvasRevision): void {
-    if (this.seen !== undefined && this.seen.epoch !== revision.epoch) this.endedRuns.add(this.seen.epoch)
+    // A run's first frame is its baseline, read after every run this window heard of before; even a run whose own
+    // baseline never reached this window (it only acknowledged a write) is over once a later one shows up.
+    if (this.seen !== undefined && this.seen.epoch !== revision.epoch) {
+      for (const run of this.knownRuns) if (run !== revision.epoch) this.endedRuns.add(run)
+    }
+    this.knownRuns.add(revision.epoch)
     this.seen = revision
     this.forEachTable((table) => { table.dropCovered(revision, this.isEndedRun) })
   }

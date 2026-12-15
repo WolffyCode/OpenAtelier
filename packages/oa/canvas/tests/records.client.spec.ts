@@ -135,6 +135,18 @@ describe('browser canvas records', () => {
     expect(xOf(records)).toBe(60)
   })
 
+  it('lets a write go that a run acknowledged when a later run shows up without that run\'s baseline ever arriving', async () => {
+    const { records, sends } = controlled()
+    records.replace({ ...EMPTY, cards: [card(1)] }, at(4))
+    const written = records.write([{ type: 'card', value: card(53) }])
+    await Promise.resolve()
+    sends[0]?.answer.resolve(at(1, 'run-2'))
+    await written
+    records.replace({ ...EMPTY, cards: [card(53)] }, at(0, 'run-3'))
+    records.confirm({ type: 'card', value: card(70) }, at(1, 'run-3'))
+    expect(xOf(records)).toBe(70)
+  })
+
   it('keeps a write acknowledged before any baseline until a baseline holding it arrives', async () => {
     const { records, sends } = controlled()
     const written = records.write([{ type: 'card', value: card(1) }])
