@@ -1,0 +1,232 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { dirname } from 'node:path'
+import { afterEach, test, vi } from 'vitest'
+import { PaseoRuntime } from '../src/index.ts'
+import { fixture } from './fixture.ts'
+
+const signal = new AbortController().signal
+const deadline = () => performance.now() + 5000
+const stopped = { kind: 'stopped' }
+const protectedStop = { kind: 'pending', reason: 'refresh' }
+const conflict = { kind: 'pending', reason: 'identity' }
+const unresolved = { kind: 'pending', reason: 'unconfirmed' }
+afterEach(() => { vi.useRealTimers() })
+
+for (const scenario of ['crash', 'prior boot', 'socket only', 'terminal only']) {
+  test(scenario + ' is reclaimed on reopen and allows a subsequent stop', async (context) => {
+    const { runtime, state, config, lockFile, socket, starts, stops, cleanups, retire, terminal } = fixture(context)
+    await runtime.acquire(signal)
+    state.lock = null
+    assert.ok(existsSync(socket))
+    assert.ok(existsSync(lockFile))
+    if (scenario === 'prior boot') {
+      const old = JSON.parse(readFileSync(lockFile, 'utf8'))
+      writeFileSync(lockFile, JSON.stringify({ ...old, bootId: 'previous' }))
+      retire(socket)
+    }
+    if (scenario === 'socket only' || scenario === 'terminal only') {
+      retire(lockFile)
+    }
+    if (scenario === 'terminal only') {
+      retire(socket)
+      mkdirSync(dirname(terminal), { mode: 0o700 })
+      writeFileSync(terminal, '{}')
+    }
+    const reopened = new PaseoRuntime(config)
+    await reopened.acquire(signal)
+    assert.equal(starts.length, 2)
+    assert.equal(cleanups.length, 1)
+    assert.equal(stops.length, 0)
+    assert.equal(existsSync(terminal), false)
+    assert.deepEqual(await reopened.stop('update', deadline(), signal), stopped)
+    assert.equal(existsSync(lockFile), false)
+    assert.equal(existsSync(socket), false)
+  })
+}
+
+test('a pending cold journal is unknown until orphan cleanup is verified', async (context) => {
+  const { runtime, state, config, record, cleanups, lockFile, socket } = fixture(context)
+  await runtime.acquire(signal)
+  runtime.recordProbe('active', 1, 'start')
+  assert.deepEqual(await runtime.stop('quit', deadline(), signal), protectedStop)
+  const reopened = new PaseoRuntime(config)
+  assert.equal(await reopened.inspect(signal), 'unknown')
+  state.lock = null
+  assert.deepEqual(await reopened.stop('replace', deadline(), signal), stopped)
+  assert.equal(cleanups.length, 1)
+  assert.equal(existsSync(lockFile), false)
+  assert.equal(existsSync(socket), false)
+  assert.equal(JSON.parse(readFileSync(record, 'utf8')).owner.stage, 'stopped')
+  assert.equal(await reopened.inspect(signal), 'idle')
+})
+
+test('a mismatched raw lock prevents cleanup, adoption and retries', async (context) => {
+  const { runtime, state, config, lockFile, record, cleanups, starts, socket } = fixture(context)
+  await runtime.acquire(signal)
+  const original = readFileSync(record, 'utf8')
+  const other = JSON.stringify({ ...state.lock, startedAt: 'newer' })
+  state.lock = null
+  writeFileSync(lockFile, other)
+  const read = vi.spyOn(config.control, 'readDaemonInstance')
+  const reopened = new PaseoRuntime(config)
+  await assert.rejects(reopened.acquire(signal), /Abandoned lock/)
+  assert.equal(read.mock.calls.length, 2)
+  assert.deepEqual(await reopened.stop('update', deadline(), signal), conflict)
+  assert.equal(readFileSync(record, 'utf8'), original)
+  assert.equal(readFileSync(lockFile, 'utf8'), other)
+  assert.ok(existsSync(socket))
+  assert.equal(cleanups.length, 0)
+  assert.equal(starts.length, 1)
+})
+
+test('unsafe lock and socket paths are preserved', async (context) => {
+  const { runtime, state, config, lockFile, socket, retire, record } = fixture(context)
+  await runtime.acquire(signal)
+  state.lock = null
+  const reopened = new PaseoRuntime(config)
+  retire(lockFile)
+  symlinkSync(record, lockFile)
+  assert.deepEqual(await reopened.stop('update', deadline(), signal), conflict)
+  retire(lockFile)
+  retire(socket)
+  symlinkSync(record, socket)
+  assert.deepEqual(await reopened.stop('update', deadline(), signal), conflict)
+  assert.ok(existsSync(record))
+})
+
+test('a live socket without a live supervisor lock is never unlinked', async (context) => {
+  const { runtime, state, config, socket, retire } = fixture(context)
+  await runtime.acquire(signal)
+  state.lock = null
+  retire(socket)
+  const server = createServer(connection => connection.end())
+  server.listen(socket)
+  await once(server, 'listening')
+  context.onTestFinished(() => server[Symbol.asyncDispose]())
+  assert.deepEqual(await new PaseoRuntime(config).stop('update', deadline(), signal), conflict)
+  assert.ok(existsSync(socket))
+})
+
+test('socket left after a normal stop blocks swap until cold cleanup', async (context) => {
+  const { runtime, config, socket, leftovers } = fixture(context)
+  await runtime.acquire(signal)
+  leftovers.socket = true
+  assert.deepEqual(await runtime.stop('update', deadline(), signal), unresolved)
+  assert.ok(existsSync(socket))
+  assert.deepEqual(await new PaseoRuntime(config).stop('update', deadline(), signal), stopped)
+  assert.equal(existsSync(socket), false)
+})
+
+test('a new lock between cleanup and socket removal prevents reuse', async (context) => {
+  const { runtime, config, state, leftovers, socket } = fixture(context)
+  await runtime.acquire(signal)
+  state.lock = null
+  leftovers.lock = true
+  assert.deepEqual(await new PaseoRuntime(config).stop('update', deadline(), signal), conflict)
+  assert.ok(existsSync(socket))
+})
+
+test('cleanup must confirm that the old supervisor is absent', async (context) => {
+  const { runtime, state, config } = fixture(context)
+  await runtime.acquire(signal)
+  state.lock = null
+  config.control.stopDaemonInstance = async () => ({ action: 'stopped', pid: 123, forced: false, usedLifecycleRpc: false })
+  assert.deepEqual(await new PaseoRuntime(config).stop('update', deadline(), signal), unresolved)
+})
+
+test('late cold inspection cannot spend a second stop budget', async (context) => {
+  const { runtime, config, state, cleanups } = fixture(context)
+  await runtime.acquire(signal)
+  state.lock = null
+  const now = performance.now()
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(now)
+  context.onTestFinished(() => { clock.mockRestore() })
+  config.control.readDaemonInstance = async () => {
+    clock.mockReturnValue(now + 6000)
+    return null
+  }
+  assert.deepEqual(await new PaseoRuntime(config).stop('update', now + 1000, signal), unresolved)
+  assert.deepEqual(cleanups, [])
+})
+
+for (const frozen of [true, false]) {
+  test('background discovery is protected with frozen=' + frozen, async (context) => {
+    vi.useFakeTimers()
+    const { runtime, stops } = fixture(context)
+    const { generation } = await runtime.acquire(signal)
+    if (frozen) {
+      await runtime.freeze(signal)
+      await assert.rejects(runtime.acquire(signal), /frozen/)
+    }
+    runtime.recordProbe('background', generation, 'start')
+    assert.equal(await runtime.inspect(signal), 'active')
+    runtime.thaw()
+    runtime.recordProbe('background', generation, 'finish')
+    vi.advanceTimersByTime(64_999)
+    assert.equal(await runtime.inspect(signal), 'active')
+    assert.deepEqual(await runtime.stop('update', deadline(), signal), protectedStop)
+    assert.deepEqual(stops, [])
+  })
+}
+
+test('old probe callbacks cannot satisfy a new generation baseline', async (context) => {
+  vi.useFakeTimers()
+  const { runtime, listeners } = fixture(context)
+  const first = await runtime.acquire(signal)
+  listeners[0]!({ status: 'disconnected' })
+  const next = await runtime.acquire(signal)
+  runtime.recordProbe('late', first.generation, 'finish')
+  vi.advanceTimersByTime(65_000)
+  assert.equal(await runtime.inspect(signal), 'active')
+  runtime.recordProbe('baseline', next.generation, 'finish')
+  runtime.recordProbe('late', first.generation, 'start')
+  vi.advanceTimersByTime(65_000)
+  assert.equal(await runtime.inspect(signal), 'idle')
+})
+
+test('the last ordinary lease release never schedules a stop', async (context) => {
+  vi.useFakeTimers()
+  const { runtime, starts, stops } = fixture(context)
+  const lease = await runtime.acquire(signal)
+  lease.release()
+  await vi.advanceTimersByTimeAsync(90_000)
+  assert.deepEqual(stops, [])
+  assert.equal(lease.lost.aborted, false)
+  assert.equal((await runtime.acquire(signal)).client, lease.client)
+  assert.equal(starts.length, 1)
+})
+
+for (const field of ['uid', 'desktopManaged']) {
+  test('reject mismatched ' + field + ' before reading credentials', async (context) => {
+    const { runtime, state, tokens, config } = fixture(context)
+    await runtime.acquire(signal)
+    if (field === 'uid') {
+      state.lock!.uid++
+    } else {
+      state.lock!.desktopManaged = true
+    }
+    await assert.rejects(new PaseoRuntime(config).acquire(signal), /ownership/)
+    assert.equal(tokens.length, 1)
+  })
+}
+
+test('recovery retains pending journal until confirmed stop', async (context) => {
+  vi.useFakeTimers()
+  const { runtime, config, record } = fixture(context)
+  await runtime.acquire(signal)
+  runtime.recordProbe('probe', 1, 'start')
+  await runtime.stop('quit', deadline(), signal)
+  const pending = readFileSync(record, 'utf8')
+  const reopened = new PaseoRuntime(config)
+  const lease = await reopened.acquire(signal)
+  assert.equal(readFileSync(record, 'utf8'), pending)
+  reopened.recordProbe('baseline', lease.generation, 'finish')
+  lease.release()
+  await vi.advanceTimersByTimeAsync(64_999)
+  assert.equal(readFileSync(record, 'utf8'), pending)
+  await vi.advanceTimersByTimeAsync(1)
+  assert.equal(JSON.parse(readFileSync(record, 'utf8')).owner.stage, 'stopped')
+})

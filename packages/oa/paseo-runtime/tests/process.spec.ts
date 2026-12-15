@@ -46,6 +46,12 @@ test('a worker missing its preload fails acceptance', async (context) => {
   assert.throws(() => verifyTraffic(evidence, host), /missing or duplicate self-check: worker\/2/)
 })
 
+test('a thread without a preload fails even without network activity', async (context) => {
+  const { host, evidence } = await exercise(context, 'omit-thread')
+  assert.equal(evidence.escaped, 0)
+  assert.throws(() => verifyTraffic(evidence, host), /missing or duplicate self-check: thread\/2/)
+})
+
 for (const scenario of ['shell', 'shared', 'eval']) {
   test(scenario + ' outside the monitored tree fails acceptance', async (context) => {
     const { host, evidence } = await exercise(context, scenario)

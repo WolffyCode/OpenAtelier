@@ -166,7 +166,8 @@ test('a reused PID is never stopped or reattached', async (context) => {
 })
 
 test('leftover terminal markers block replacement', async (context) => {
-  const { runtime, env } = fixture(context)
+  const { runtime, env, leftovers } = fixture(context)
+  leftovers.terminal = true
   await runtime.acquire(signal)
   const path = join(env.PASEO_HOME, 'terminal-worker')
   mkdirSync(path, { mode: 0o700 })

@@ -45,7 +45,8 @@ export function observeChildren(settings, report) {
       const env = { ...(options.env ?? process.env), [key]: JSON.stringify(child) }
       const args = options.execArgv ?? process.execArgv
       report('launch', { child: launch })
-      super(filename, { ...options, env, execArgv: ['--import', guard, ...args] })
+      const execArgv = settings.scenario === 'omit-thread' ? args : ['--import', guard, ...args]
+      super(filename, { ...options, env, execArgv })
       const thread = this.threadId
       record(child, process.pid, 'spawn', thread)
       this.once('exit', () => record(child, process.pid, 'close', thread))

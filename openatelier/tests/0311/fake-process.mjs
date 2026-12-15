@@ -58,6 +58,7 @@ async function exerciseCli() {
       break
     }
     case 'thread':
+    case 'omit-thread':
     case 'eval':
     case 'shared': {
       const env = scenario === 'shared' ? SHARE_ENV : {}
@@ -91,7 +92,9 @@ switch (role) {
     await wait(spawn(node, [fixture, 'claude', epoch], { stdio: 'inherit' }))
     break
   case 'thread':
-    await attemptHttp(outside).catch(error => assert.equal(error.message, 'OA_NETWORK_BLOCKED'))
+    if (scenario !== 'omit-thread') {
+      await attemptHttp(outside).catch(error => assert.equal(error.message, 'OA_NETWORK_BLOCKED'))
+    }
     break
   case 'terminal':
     break

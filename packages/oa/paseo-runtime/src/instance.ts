@@ -1,5 +1,6 @@
 /** Managed daemon-control calls, with ownership checked before credentials or shutdown. */
 import { randomUUID } from 'node:crypto'
+import { hostname, userInfo } from 'node:os'
 import type * as Official from '@getpaseo/server/daemon-control'
 import type { createHostClient } from '@getpaseo/client/node'
 import { supervisorEnvironment } from './environment.ts'
@@ -60,7 +61,7 @@ export class Instance<C extends Connection> {
     let owner = storage.owner()
     const attached = !!lock
     if (!lock) {
-      if (owner && !storage.released(owner)) {
+      if (owner && !await this.recover(owner, performance.now() + timeoutMs, signal)) {
         throw new IdentityConflict('Previous instance not released')
       }
       lock = await this.launch(signal)
@@ -119,6 +120,41 @@ export class Instance<C extends Connection> {
     return result.instance
   }
 
+  /** A dead supervisor can leave a lock, terminal workers or a Unix socket behind.
+   * @param owner Last known supervisor from the installation journal.
+   * @param deadline Absolute monotonic cutoff.
+   * @param signal Cleanup cancellation.
+   * @returns Whether the channel is safe to reuse without stopping a live supervisor.
+   */
+  async recover(owner: Owner, deadline: number, signal: AbortSignal): Promise<boolean> {
+    const { storage, config: { control } } = this
+    if (await control.readDaemonInstance(storage.home)) {
+      return false
+    }
+    if (storage.released(owner)) {
+      return true
+    }
+    storage.verifyAbandonedLock(owner)
+    const timeoutMs = Math.floor(deadline - performance.now())
+    signal.throwIfAborted()
+    if (timeoutMs <= 0) {
+      return false
+    }
+    // daemon-control compares pid and startedAt again before touching the lock.
+    const expected = {
+      pid: owner.pid, startedAt: owner.startedAt, listen: owner.listen, serverId: owner.serverId,
+      hostname: hostname(), uid: userInfo().uid,
+    }
+    const result = await control.stopDaemonInstance(storage.home, {
+      instance: expected, force: false, keepTerminals: false, timeoutMs,
+    })
+    if (result.action !== 'not_running' || await control.readDaemonInstance(storage.home)) {
+      return false
+    }
+    await storage.retireSocket(owner, signal)
+    return storage.released(owner)
+  }
+
   /** @param owner Previously authenticated supervisor.
    * @param deadline Absolute monotonic cutoff.
    * @param signal Abort before requesting a stop.
@@ -128,20 +164,21 @@ export class Instance<C extends Connection> {
     const { storage, config } = this
     const { control } = config
     const lock = await control.readDaemonInstance(storage.home)
-    if (lock) {
-      checkLock(storage.owner(), lock, config.server.version)
-      checkLock(owner, lock, config.server.version)
-      const timeoutMs = Math.floor(deadline - performance.now())
-      signal.throwIfAborted()
-      if (timeoutMs <= 0) {
-        return false
-      }
-      const result = await control.stopDaemonInstance(storage.home, {
-        instance: lock, force: false, keepTerminals: false, timeoutMs,
-      })
-      if (result.forced || result.pid !== owner.pid) {
-        return false
-      }
+    if (!lock) {
+      return this.recover(owner, deadline, signal)
+    }
+    checkLock(storage.owner(), lock, config.server.version)
+    checkLock(owner, lock, config.server.version)
+    const timeoutMs = Math.floor(deadline - performance.now())
+    signal.throwIfAborted()
+    if (timeoutMs <= 0) {
+      return false
+    }
+    const result = await control.stopDaemonInstance(storage.home, {
+      instance: lock, force: false, keepTerminals: false, timeoutMs,
+    })
+    if (result.forced || result.pid !== owner.pid) {
+      return false
     }
     return !(await control.readDaemonInstance(storage.home)) && storage.released(owner)
   }

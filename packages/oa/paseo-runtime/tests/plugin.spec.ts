@@ -6,7 +6,7 @@ import { fixture } from './fixture.ts'
 vi.mock('../src/resources.ts', () => ({ serverResources: () => ({ supervisor: 'fixture', version: '0.21.4' }) }))
 
 test('the runtime registers before publication and unregisters after disposal', async (context) => {
-  const { config, stops, starts } = fixture(context)
+  const { config, stops, starts, close } = fixture(context)
   vi.doMock('@getpaseo/server/daemon-control', () => config.control)
   vi.doMock('@getpaseo/client/node', () => ({ createHostClient: config.client }))
   const dispose = vi.fn()
@@ -41,10 +41,18 @@ test('the runtime registers before publication and unregisters after disposal', 
     assert.equal(starts[1]!.env.ELECTRON_RUN_AS_NODE, '1')
     const warn = vi.spyOn(process, 'emitWarning').mockImplementation(() => {})
     context.onTestFinished(() => { warn.mockRestore() })
-    config.control.stopDaemonInstance = async () => { throw new Error('unconfirmed') }
+    const failure = new Error('unconfirmed')
+    config.control.stopDaemonInstance = async () => { throw failure }
     const result = await services[1]!.stop('quit', performance.now() + 5000, new AbortController().signal)
     assert.deepEqual(result, { kind: 'pending', reason: 'unconfirmed' })
     assert.equal(warn.mock.calls.length, 1)
+    assert.equal(warn.mock.calls[0]?.[0], failure)
+    await services[1]!.acquire(new AbortController().signal)
+    close.mockRejectedValue('synthetic rejection')
+    await services[1]!.stop('quit', performance.now() + 5000, new AbortController().signal)
+    const warning = warn.mock.calls[1]?.[0]
+    assert.ok(warning instanceof Error)
+    assert.equal(warning.cause, 'synthetic rejection')
   } finally {
     if (original) {
       Object.defineProperty(process.versions, 'electron', original)

@@ -50,7 +50,8 @@ export async function apply(ctx: Host, config: Config): Promise<void> {
     command: process.execPath, executable: process.versions.electron ? 'electron' : 'node',
     environment: process.env, timeoutMs: config.timeoutMs ?? defaultTimeoutMs,
     retries: config.retries ?? defaultRetries, retryDelayMs: config.retryDelayMs ?? defaultDelayMs,
-    report: () => process.emitWarning('Paseo lifecycle failure'),
+    // Background cleanup has no caller to reject. The journal preserves work for the next launch.
+    report: error => process.emitWarning(error instanceof Error ? error : new Error('Paseo lifecycle failure', { cause: error })),
   })
   ctx.effect(() => ctx.workspaceRegistry.activities.register(runtime))
   ctx.effect(() => async () => {
@@ -218,7 +219,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
 
   recordProbe(key: string, generation: number, phase: 'start' | 'finish') {
     const session = this.current
-    if (!session || session.generation !== generation || (this.frozen && phase === 'start')) {
+    if (!session || session.generation !== generation) {
       return
     }
     session.probes.record(key, phase)
@@ -246,7 +247,9 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     if (this.current) {
       return this.current.probes.remaining ? 'active' : 'idle'
     }
-    return this.health.state === 'idle' ? 'idle' : 'unknown'
+    const stage = this.instance.storage.owner()?.stage
+    const idle = this.health.state === 'idle' && (!stage || stage === 'stopped')
+    return idle ? 'idle' : 'unknown'
   }
 
   async freeze(signal: AbortSignal) {
@@ -265,38 +268,32 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
   }
 
   stop(reason: ShutdownReason, deadlineMs: number, signal: AbortSignal): Promise<StopResult> {
+    // D1 serializes shutdown. Concurrent callers share the first request and its journal reason.
     this.stopping ??= this.shutdown(reason, deadlineMs, signal).finally(() => { this.stopping = undefined })
     return this.stopping
   }
 
   private async shutdown(reason: ShutdownReason, deadlineMs: number, signal: AbortSignal): Promise<StopResult> {
     const session = this.current
-    if (!session) {
-      if (this.opening) {
-        return this.pending('unconfirmed')
-      }
-      const owner = this.instance.storage.owner()
-      if (!owner) {
-        return { kind: 'stopped' }
-      }
-      if (this.instance.storage.released(owner) && !await this.config.control.readDaemonInstance(this.instance.storage.home)) {
-        this.instance.storage.save({ ...owner, stage: 'stopped' })
-        this.publish({ state: 'idle' })
-        return { kind: 'stopped' }
-      }
+    if (this.opening) {
       return this.pending('unconfirmed')
     }
     const deadline = Math.min(deadlineMs, performance.now() + stopBudgetMs)
-    const { owner } = session
     const { storage } = this.instance
-    if (!storage.markPending(owner, reason)) {
-      this.detach(session)
-      return this.pending('identity')
+    const owner = session?.owner ?? storage.owner()
+    if (!owner) {
+      return { kind: 'stopped' }
     }
-    this.publish({ state: 'stopping' })
-    this.detach(session)
-    if (session.probes.remaining) {
-      return this.pending('refresh')
+    if (session) {
+      if (!storage.markPending(owner, reason)) {
+        this.detach(session)
+        return this.pending('identity')
+      }
+      this.publish({ state: 'stopping' })
+      this.detach(session)
+      if (session.probes.remaining) {
+        return this.pending('refresh')
+      }
     }
     const remaining = Math.floor(deadline - performance.now())
     if (remaining <= 0 || signal.aborted) {
@@ -304,7 +301,10 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     }
     const cutoff = AbortSignal.any([signal, AbortSignal.timeout(remaining)])
     try {
-      const stopped = await until(this.instance.stop(owner, deadline, cutoff), cutoff)
+      const operation = session
+        ? this.instance.stop(owner, deadline, cutoff)
+        : this.instance.recover(owner, deadline, cutoff)
+      const stopped = await until(operation, cutoff)
       if (!stopped) {
         return this.pending('unconfirmed')
       }

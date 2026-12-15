@@ -1,6 +1,8 @@
 /** Installation-scoped durable ownership. Nothing in the daemon directory proves ownership by itself. */
 import { randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { createConnection } from 'node:net'
+import { lstatSync, unlinkSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { ShutdownReason } from '@deepseek-ai/dsh-workspace'
@@ -140,6 +142,58 @@ export class Storage {
     if (!isDeepStrictEqual(read(this.config), privateConfig(listen))) {
       throw new IdentityConflict('Private daemon policy changed')
     }
+  }
+
+  /** Reject unrelated or redirected locks even when daemon-control reports no live owner.
+   * @param owner Installation journal identity.
+   */
+  verifyAbandonedLock(owner: Owner): void {
+    const path = join(this.home, 'paseo.pid')
+    const stats = lstatSync(path, { throwIfNoEntry: false })
+    if (!stats) {
+      return
+    }
+    // Paseo creates the PID file using the process umask, not its credential file mode.
+    if (!stats.isFile() || stats.nlink !== 1 || stats.uid !== process.getuid?.()) {
+      throw new IdentityConflict('Unsafe daemon lock')
+    }
+    const lock = JSON.parse(readFileSync(path, 'utf8'))
+    const same = lock?.pid === owner.pid && lock.startedAt === owner.startedAt
+    if (!same || lock.uid !== stats.uid || lock.desktopManaged) {
+      throw new IdentityConflict('Abandoned lock does not belong to this installation')
+    }
+  }
+
+  /** The upstream stop path releases an orphaned PID file but leaves the Unix socket.
+   * @param owner Previously verified supervisor identity.
+   * @param signal Cleanup deadline.
+   */
+  async retireSocket(owner: Owner, signal: AbortSignal): Promise<void> {
+    const path = join(this.home, 'daemon.sock')
+    const before = lstatSync(path, { throwIfNoEntry: false })
+    if (!before || owner.listen !== path) {
+      return
+    }
+    if (!before.isSocket() || before.uid !== process.getuid?.()) {
+      throw new IdentityConflict('Unsafe daemon socket')
+    }
+    const probe = createConnection({ path, signal })
+    try {
+      await once(probe, 'connect')
+      throw new IdentityConflict('Private endpoint still listening')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ECONNREFUSED') {
+        throw error
+      }
+    } finally {
+      probe.destroy()
+    }
+    signal.throwIfAborted()
+    const after = lstatSync(path)
+    if (before.ino !== after.ino || before.dev !== after.dev || lstatSync(join(this.home, 'paseo.pid'), { throwIfNoEntry: false })) {
+      throw new IdentityConflict('Endpoint changed during cleanup')
+    }
+    unlinkSync(path)
   }
 
   /** @param owner Previously verified process.
