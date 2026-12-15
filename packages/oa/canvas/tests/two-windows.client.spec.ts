@@ -90,15 +90,25 @@ interface CanvasWindow {
   deliver(): Promise<void>
   /** Errors the next writes of this window fail with instead of reaching the Host, one per write. */
   readonly refusals: Error[]
+  /**
+   * Replies the next writes lose after the Host stored them, one per write, as a failed POST does; `followFirst`
+   * hands the window the Host's frames before it hears of the failure, otherwise they wait for `deliver`.
+   */
+  readonly lostReplies: { readonly error: Error; readonly followFirst: boolean }[]
 }
 
 async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: string): Promise<CanvasWindow> {
   const inbox: CanvasFollowFrame[] = []
   const refusals: Error[] = []
+  const lostReplies: CanvasWindow['lostReplies'][number][] = []
   const records = new CanvasRecords(async (changes) => {
     const refusal = refusals.shift()
     if (refusal !== undefined) throw refusal
-    return store.write(changes)
+    const revision = await store.write(changes)
+    const loss = lostReplies.shift()
+    if (loss === undefined) return revision
+    if (loss.followFirst) await deliver()
+    throw loss.error
   }, () => Date.now())
   const follow = new AbortController()
   follows.push(follow)
@@ -129,7 +139,7 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
     newId: () => `${name}-${String(++next)}`,
   })
   model.registerType(testNoteType())
-  return { model, deliver, refusals }
+  return { model, deliver, refusals, lostReplies }
 }
 
 /** Two windows that both show a card with these tabs; the last tab is the one the card shows. */
@@ -299,5 +309,51 @@ describe('two windows on one real Host', () => {
     expect((await storedOf(store)).cards).toMatchObject([{ id: again.cardId, x: pending?.x, y: pending?.y, status: 'open' }])
     const restarted = await startHost(root)
     expect((await storedOf(restarted)).cards).toMatchObject([{ id: again.cardId }])
+  })
+
+  it.each([true, false])('S3: keeps a card whose tab landed though the reply was lost (frames first: %s)', async (followFirst) => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-windows-'))
+    const store = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const a = await openWindow(store, canvasId, 'a')
+    const init = Promise.withResolvers<{ readonly note: string }>()
+    let started = false
+    const opening = a.model.createCard({
+      first: { kind: TEST_NOTE_KIND, mode: 'init', init: () => { started = true; return init.promise } },
+      userInitiated: false,
+    })
+    await vi.waitFor(() => { expect(started).toBe(true) })
+    a.lostReplies.push({ error: new Error('POST failed'), followFirst })
+    init.resolve({ note: 'landed' })
+    await expect(opening).rejects.toThrow('POST failed')
+    await a.deliver()
+    // Give the take-back a turn to reach the Host before reading what it stores.
+    await vi.waitFor(async () => { expect((await storedOf(store)).cards).toMatchObject([{ status: 'open' }]) })
+    await a.deliver()
+    const stored = await storedOf(store)
+    expect(stored.components.map(component => component.state)).toEqual([{ note: 'landed' }])
+    expect(a.model.cards.getSnapshot()).toMatchObject([{ status: 'open', componentIds: [stored.components[0]?.id] }])
+    const restarted = await startHost(root)
+    expect((await storedOf(restarted)).cards).toMatchObject([{ status: 'open' }])
+  })
+
+  it('S3: takes back the pending card when the reply of its own write was lost', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-windows-'))
+    const store = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const a = await openWindow(store, canvasId, 'a')
+    a.lostReplies.push({ error: new Error('POST failed'), followFirst: false })
+    let started = false
+    const opening = a.model.createCard({
+      first: { kind: TEST_NOTE_KIND, mode: 'init', init: () => { started = true; return Promise.resolve({ note: 'never' }) } },
+      userInitiated: false,
+    })
+    await expect(opening).rejects.toThrow('POST failed')
+    expect(started).toBe(false)
+    await vi.waitFor(async () => { expect((await storedOf(store)).cards).toEqual([]) })
+    await a.deliver()
+    expect(a.model.cards.getSnapshot()).toEqual([])
+    const restarted = await startHost(root)
+    expect((await storedOf(restarted)).cards).toEqual([])
   })
 })

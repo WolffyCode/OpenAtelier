@@ -527,7 +527,7 @@
 | 0310-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成本机身份服务的模型目录 |
 | 0310-D3 | `pnpm-lock.yaml` | 计划点击的无头浏览器测试依赖 |
 | 0310-P8 | `pnpm-lock.yaml` | 地址桥接入右栏、上下文菜单和语言服务 |
-| 0310-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成画布存储服务的模型目录，写入协议带关页签、关卡和新状态，回执带提交版本 |
+| 0310-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成画布存储服务的模型目录，写入协议带关页签、关卡、收回占位卡和新状态，回执带提交版本 |
 | 0310-P3 | `pnpm-lock.yaml` | 画布的存储领域、远程服务、右栏页面命令和测试依赖 |
 | 0310-P3 | `docs/config-catalog.md` | 画布注入存储领域 |
 | 0310-P3 | `docs/config-catalog.zh.md` | 画布注入存储领域 |

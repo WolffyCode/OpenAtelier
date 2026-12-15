@@ -127,3 +127,15 @@ describe('closing a card', () => {
       .toEqual([{ type: 'card', value: { ...card, selected: x.id, status: 'closed', closedAt: NOW } }])
   })
 })
+
+describe('releasing a card written for a placeholder', () => {
+  const release: CanvasChange = { type: 'release-card', id }
+
+  it('deletes it while it is pending with no tab, and leaves an opened, closed or missing card alone', () => {
+    expect(settle([release], stored([{ ...card, status: 'pending' }]))).toEqual([{ type: 'delete', table: 'cards', id }])
+    expect(settle([release], stored([{ ...card, status: 'pending' }], [x]))).toEqual([])
+    expect(settle([release], stored([{ ...card, selected: x.id }], [x]))).toEqual([])
+    expect(settle([release], stored([{ ...card, status: 'closed', closedAt: 1 }]))).toEqual([])
+    expect(settle([release], stored([]))).toEqual([])
+  })
+})

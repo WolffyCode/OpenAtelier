@@ -406,9 +406,13 @@ export class CanvasModel implements CanvasService {
     return this.settle(held.then(async ({ result, written }) => {
       if (result.status !== 'held') return { result: result.result, written }
       const placeholder = result.placeholder
-      // The init starts only once its placeholder is durable: when that write is refused, reconcile has already
-      // withdrawn the placeholder and nothing was made that would need releasing.
-      await written
+      // The init starts only once its placeholder is durable: when that write fails, reconcile has already withdrawn
+      // the placeholder and nothing was made that would need releasing. A lost reply may still have stored the pending
+      // card, so it is taken back; the Host leaves it alone if it is not there.
+      await written.catch((error: unknown) => {
+        if (placeholder.isNewCard) this.releaseNewCard(placeholder.cardId).catch(reportWriteFailure)
+        throw error
+      })
       if (erased.mode === 'init') {
         // An init that throws before returning its promise fails like one that rejects.
         new Promise<unknown>((resolve) => { resolve(erased.init(placeholder.controller.signal)) }).then(
@@ -529,7 +533,8 @@ export class CanvasModel implements CanvasService {
     if (card === undefined) return { result: { status: 'cancelled' }, written: NOTHING_WRITTEN }
     const committed = this.commitInto(card, placeholder.type, placeholder.hostId, parsed.state, placeholder.userInitiated, placeholder.id)
     if (!placeholder.isNewCard) return committed
-    // The pending card was written for this tab alone: when the tab cannot land, the card goes as well (review R5).
+    // The pending card was written for this tab alone: when its write fails the card is taken back (review R5). The
+    // write may have landed even so (a lost reply), and then the Host keeps the opened card (review S3).
     const written = committed.written.catch((error: unknown) => {
       this.releaseNewCard(placeholder.cardId).catch(reportWriteFailure)
       throw error
@@ -707,11 +712,12 @@ export class CanvasModel implements CanvasService {
     return placeholder.isNewCard ? this.releaseNewCard(placeholder.cardId) : NOTHING_WRITTEN
   }
 
-  /** Take back a card written for a placeholder; the Host deletes a pending card with no tab. */
+  /**
+   * Take back a card written for a placeholder. Whether it is still the empty pending card is the Host's call: this
+   * window may not know if its last write landed.
+   */
   private releaseNewCard(cardId: CardId): Promise<void> {
-    // A pending card only ever holds its own placeholder, and gains its tab in the write that opens it.
-    if (this.cardRecord(cardId) === undefined) return NOTHING_WRITTEN
-    return this.write([{ type: 'close-card', id: cardId }])
+    return this.write([{ type: 'release-card', id: cardId }])
   }
 
   private dropPlaceholder(placeholder: Placeholder): void {

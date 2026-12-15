@@ -158,7 +158,8 @@ export function selectionAfterClosing(components: readonly ComponentRecord[], cl
  * - a new state needs its component;
  * - closing a tab needs the tab in an open card; it deletes the tab, closes the card when that was its last tab
  *   (unless the window keeps a placeholder there), and else moves `selected` off it;
- * - closing a card needs it not closed; a pending card with no tab goes, any other is kept closed with its tabs.
+ * - closing a card needs it not closed; a pending card with no tab goes, any other is kept closed with its tabs;
+ * - releasing a card deletes it while it is pending with no tab and leaves it alone otherwise, never refusing.
  * @param changes - the write, in order.
  * @param stored - reads what is stored.
  * @param now - the time a card closes at.
@@ -191,6 +192,8 @@ function settledChange(change: CanvasChange, records: SettlingRecords, now: numb
       return settledTabClose(change.id, change.keepsCard, records, now)
     case 'close-card':
       return settledCardClose(change.id, records, now)
+    case 'release-card':
+      return settledCardRelease(change.id, records)
   }
 }
 
@@ -225,6 +228,12 @@ function settledTabClose(id: ComponentId, keepsCard: boolean, records: SettlingR
   if (card.selected !== id) return [deleted]
   const next = selectionAfterClosing(tabs, id) ?? null
   return [deleted, { type: 'card', value: patchedCard(card, { selected: next }) }]
+}
+
+function settledCardRelease(id: CardId, records: SettlingRecords): StoredChange[] {
+  // Whether the window's last write landed is unknown to it; what is stored decides, so an opened card stays.
+  const isUnopened = records.card(id)?.status === 'pending' && records.componentsOf(id).length === 0
+  return isUnopened ? [{ type: 'delete', table: 'cards', id }] : []
 }
 
 function settledCardClose(id: CardId, records: SettlingRecords, now: number): StoredChange[] {
