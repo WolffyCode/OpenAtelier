@@ -19,6 +19,10 @@ import { revealedScrollLeft } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
 
 const EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
+/** The style property each side of a card's world rectangle is drawn with. */
+const STYLE_OF_FIELD: readonly (readonly [keyof WorldRect, 'left' | 'top' | 'width' | 'height'])[] = [
+  ['x', 'left'], ['y', 'top'], ['w', 'width'], ['h', 'height'],
+]
 const NO_TITLE: HostObservable<string | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
 
 function tabIdOf(tab: DrawnTab): ComponentId {
@@ -73,14 +77,16 @@ export function CardFrame({ card, isFocused, menus, context }: {
     })
   }, [selected, tabs.length])
 
-  const applyRect = (next: WorldRect): void => {
+  // A gesture holds only the sides it moves: the preview writes those, and React keeps the others on the card record,
+  // so a size or place another window sets meanwhile shows at once and stays after the release (review R4).
+  const preview = (moved: Partial<WorldRect>): void => {
     const style = frame.current?.style
     /* v8 ignore next -- a drag only starts on a mounted card */
     if (style === undefined) return
-    style.left = `${String(next.x)}px`
-    style.top = `${String(next.y)}px`
-    style.width = `${String(next.w)}px`
-    style.height = `${String(next.h)}px`
+    for (const [field, property] of STYLE_OF_FIELD) {
+      const value = moved[field]
+      if (value !== undefined) style[property] = `${String(value)}px`
+    }
   }
   const zoom = (): number => stage.viewport.camera.getSnapshot().zoom
 
@@ -90,11 +96,12 @@ export function CardFrame({ card, isFocused, menus, context }: {
     if (!isPlainPress || isOnControl) return
     // A drag swallows the click that follows it; a fresh press starts clean even if that click never came.
     suppressClick.current = false
+    const moved = (dx: number, dy: number): Partial<WorldRect> => ({ x: rect.x + dx / zoom(), y: rect.y + dy / zoom() })
     followDrag(event, {
-      move: (dx, dy) => { applyRect({ ...rect, x: rect.x + dx / zoom(), y: rect.y + dy / zoom() }) },
+      move: (dx, dy) => { preview(moved(dx, dy)) },
       end: (hasMoved, dx, dy) => {
         suppressClick.current = hasMoved
-        if (hasMoved) stage.placeCard(cardId, { x: rect.x + dx / zoom(), y: rect.y + dy / zoom() })
+        if (hasMoved) stage.placeCard(cardId, moved(dx, dy))
       },
     })
   }
@@ -102,11 +109,12 @@ export function CardFrame({ card, isFocused, menus, context }: {
     if (event.button !== 0) return
     event.stopPropagation()
     const min = stage.minSizeOf(card)
-    const resized = (dx: number, dy: number): WorldRect => resizedRect(rect, edge, { x: dx / zoom(), y: dy / zoom() }, min)
+    const moved = (dx: number, dy: number): Partial<WorldRect> =>
+      resizedFields(resizedRect(rect, edge, { x: dx / zoom(), y: dy / zoom() }, min), edge)
     followDrag(event, {
-      move: (dx, dy) => { applyRect(resized(dx, dy)) },
+      move: (dx, dy) => { preview(moved(dx, dy)) },
       end: (hasMoved, dx, dy) => {
-        if (hasMoved) stage.placeCard(cardId, resizedFields(resized(dx, dy), edge))
+        if (hasMoved) stage.placeCard(cardId, moved(dx, dy))
       },
     })
   }

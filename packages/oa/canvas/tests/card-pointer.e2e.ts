@@ -77,6 +77,10 @@ const ids = (): Promise<CanvasFixture['ids']> => fixture(canvas => canvas.ids)
 const focusedCard = (): Promise<string | undefined> => fixture(canvas => canvas.focusedCard())
 const cardOf = async (id: string) => (await fixture(canvas => canvas.cards())).find(card => card.id === id)
 const head = (id: string) => page.locator(`[data-oa-card="${id}"] [data-oa-card-head]`)
+/** Where the page draws a card, in world pixels (the fixture's camera stays at 100%). */
+const drawnRectOf = (id: string) => page.locator(`[data-oa-card="${id}"]`).evaluate((element: HTMLElement) => (
+  { x: element.offsetLeft, y: element.offsetTop, w: element.offsetWidth, h: element.offsetHeight }
+))
 
 /** A point on a card's header away from its tabs and buttons. */
 async function headSpot(id: string): Promise<{ x: number; y: number }> {
@@ -234,9 +238,12 @@ describe('another window changes the card while this one drags it (N3)', () => {
     await fixture((canvas) => { canvas.elsewhere.move(canvas.ids.a, { w: 470 }) })
     expect((await cardOf(a))?.w).toBe(470)
     await page.mouse.move(spot.x + 120, spot.y + 60, { steps: 6 })
+    // What the user sees while still dragging: the new width, at the place the pointer took the card.
+    expect(await drawnRectOf(a)).toEqual({ x: before.x + 120, y: before.y + 60, w: 470, h: before.h })
     await page.mouse.up()
     await expect.poll(async () => (await cardOf(a))?.x).toBe(before.x + 120)
     expect(await cardOf(a)).toMatchObject({ y: before.y + 60, w: 470, h: before.h })
+    expect(await drawnRectOf(a)).toEqual({ x: before.x + 120, y: before.y + 60, w: 470, h: before.h })
   })
 
   it('keeps the place another window set while this window resized the card from its right edge', async () => {
@@ -250,9 +257,12 @@ describe('another window changes the card while this one drags it (N3)', () => {
     await page.mouse.move(start.x + 40, start.y, { steps: 6 })
     await fixture((canvas) => { canvas.elsewhere.move(canvas.ids.a, { x: 60, y: 300 }) })
     await page.mouse.move(start.x + 80, start.y, { steps: 6 })
+    // While still resizing, the card stays where the other window put it and grows by the pointer.
+    expect(await drawnRectOf(a)).toEqual({ x: 60, y: 300, w: before.w + 80, h: before.h })
     await page.mouse.up()
     await expect.poll(async () => (await cardOf(a))?.w).toBe(before.w + 80)
     expect(await cardOf(a)).toMatchObject({ x: 60, y: 300, h: before.h })
+    expect(await drawnRectOf(a)).toEqual({ x: 60, y: 300, w: before.w + 80, h: before.h })
   })
 })
 
