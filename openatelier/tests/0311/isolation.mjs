@@ -1,0 +1,36 @@
+/** Private, credential-free test roots for headless process fixtures on macOS. */
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const privateMode = 0o700
+
+/** @param context Node test context owning cleanup.
+ * @returns Isolated Host settings and private fixture locations.
+ */
+export function isolation(context) {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'oa-fixture-'))
+  context.after(() => execFileSync('/usr/bin/trash', [root], { env: {} }))
+  function directory(name) {
+    const path = join(root, name)
+    mkdirSync(path, { recursive: true, mode: privateMode })
+    return path
+  }
+  const documents = directory('documents')
+  const env = {
+    HOME: directory('home'),
+    PATH: directory('bin'),
+    TMPDIR: directory('tmp'),
+    CLAUDE_CONFIG_DIR: directory('home/.claude'),
+    XDG_CACHE_HOME: directory('home/.cache'),
+    DSH_HOME: directory('desktop/dsh'),
+    DSH_AGENTS_HOME: directory('agents'),
+    OA_DATA_ROOT: directory('desktop'),
+    OA_DOCUMENTS_DIRECTORY: documents,
+    DSH_TELEMETRY_DISABLED: '1',
+    DSH_DESKTOP_ACCOUNT_SIGN_IN: 'off',
+    PASEO_HOME: join(root, 'desktop', 'paseo'),
+  }
+  return { root, env, documentsDirectory: documents, decoy: directory('decoy') }
+}
