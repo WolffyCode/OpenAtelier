@@ -286,9 +286,10 @@
 | 0309-C1 | `apps/desktop/tests/packaged-runtime-verification.spec.ts` | 对照验证产品号、测试构建号和内核运行时版本 |
 | 0309-C1 | `apps/desktop/tests/smoke-runtime.spec.ts` | 验证冒烟对 Host 产品版本的检查 |
 | 0309-C1 | `apps/desktop/tests/welcome-startup.spec.ts` | 欢迎窗口测试注入应用版本 |
-| 0310-D7 | `tsconfig.base.json` | 我们的新包按导出子路径加编译路径 |
-| 0310-D7 | `tsconfig.host.json` | 两面共用的 agent-contracts 进根 Host 项目 |
-| 0310-D7 | `scripts/verify-package-readme-model-experience.ts` | 登记 agent-contracts 包说明的模型体验 |
+| 0310-D7 | `tsconfig.base.json` | agent-contracts 和画布七个包按导出子路径加编译路径 |
+| 0310-D7 | `tsconfig.host.json` | agent-contracts、hosts / canvas 的 Host 项目、会话 id 转换子项目进根 Host 项目；隔离样例不进 Host 汇总 |
+| 0310-D7 | `tsconfig.client.json` | 画布七个包的 Client 项目进根 Client 项目 |
+| 0310-D7 | `scripts/verify-package-readme-model-experience.ts` | 登记 agent-contracts 和画布七个包说明的模型体验 |
 
 ## 删除
 

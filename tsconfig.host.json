@@ -58,6 +58,8 @@
     "scripts/*.client.spec.ts",
     "scripts/client-bundle-css.spec.ts",
     "packages/typert/generator/tests/fixtures/**",
+    // Isolated contract samples are browser programs compiled one by one (packages/oa/canvas/tests/isolated.spec.ts).
+    "packages/oa/canvas/tests/isolated/**",
     // External consumer fixtures compile against built package declarations, never the repository paths.
     "scripts/fixtures/client-package-consumer/**",
     "scripts/client-bundle-purity.spec.ts"
@@ -168,6 +170,9 @@
     { "path": "./vendor/logger-console" },
     { "path": "./packages/util/brand" },
     { "path": "./packages/oa/agent-contracts" },
+    { "path": "./packages/oa/hosts/tsconfig.host.json" },
+    { "path": "./packages/oa/canvas/tsconfig.host.json" },
+    { "path": "./packages/oa/chat-content-embedded/tsconfig.ids.json" },
     { "path": "./packages/util/error" },
     { "path": "./packages/util/package-manifest" },
     { "path": "./packages/util/plugin-detail" },
