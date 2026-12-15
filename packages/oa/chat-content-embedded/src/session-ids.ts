@@ -24,3 +24,22 @@ export function toOaSessionId(id: SessionId): OaSessionId {
 export function toDshSessionId(id: OaSessionId): SessionId {
   return brandString<SessionId>(id)
 }
+
+/**
+ * Restore the direct parent even when the child's catalog has not been loaded.
+ * @param target - persisted built-in Session and optional direct parent.
+ * @param sessions - source of the current child mode, when known.
+ * @returns the DSH id or routed child address accepted by Session retention.
+ */
+export function toDshSessionTarget<Mode extends string>(
+  target: { readonly session: OaSessionId; readonly parent?: OaSessionId },
+  sessions: { subagentAddress(id: SessionId): { readonly mode: Mode } | undefined },
+): SessionId | { childSessionId: SessionId; parentSessionId: SessionId; mode: Mode | 'unknown' } {
+  const childSessionId = toDshSessionId(target.session)
+  if (!target.parent) return childSessionId
+  return {
+    childSessionId,
+    parentSessionId: toDshSessionId(target.parent),
+    mode: sessions.subagentAddress(childSessionId)?.mode ?? 'unknown',
+  }
+}

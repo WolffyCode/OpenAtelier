@@ -1,0 +1,127 @@
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { Button, useValueSource } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, PropsLocale, PropsRenderSlots, PropsRuntime, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ComponentCreateInfo } from '@openatelier/canvas/client/contract'
+import {
+  CHAT_CONTENT_SLOT, type ChatContentInfo, type ChatContentProvider, type ChatKind, type UseChatContentInfo,
+} from '../contract.ts'
+
+type Copy = PropsLocale<'oaChat'>
+
+export const contentHook: SlotHookFactory<'oa.chat.content', UseChatContentInfo> = (_standard, source) => {
+  return function useChatContentInfo() {
+    return useSyncExternalStore(source.subscribe, source.getSnapshot)
+  }
+}
+
+type Verdict =
+  | { kind: 'ready'; id: string }
+  | { kind: 'retry' | 'conflict' | 'unsupported' }
+
+interface ContentProps extends Copy {
+  providers: HostObservable<readonly ChatContentProvider[]>
+  timeout: () => number
+}
+
+type BodyProps = PropsRuntime<'canvas.component.body'> & PropsRenderSlots<'oa.chat.content'> & ContentProps
+
+/** One effect owns one round. A late response cannot publish after timeout, retry or unmount. */
+export function ChatBody({ useComponentInfo, renderSlot, providers, timeout, t }: BodyProps) {
+  const { component, actions } = useComponentInfo<ChatKind>()
+  const target = component.state.target
+  const host = component.hostId
+  const source = useValueSource<ChatContentInfo>({
+    target, host, component, focus: actions,
+    replaceTarget: next => actions.setState({ target: next }),
+  })
+  const registered = useSyncExternalStore(providers.subscribe, providers.getSnapshot)
+  const [retry, setRetry] = useState(0)
+  const restart = useCallback(() => setRetry(value => value + 1), [])
+  const round = useMemo(() => ({ registered, target, host, signal: component.signal, retry }),
+    [registered, target, host, component.signal, retry])
+  const [result, setResult] = useState<{ round: typeof round; verdict: Verdict }>()
+  useEffect(() => {
+    const controller = new AbortController()
+    const signal = AbortSignal.any([round.signal, controller.signal])
+    if (signal.aborted) return
+    const finish = (verdict: Verdict) => {
+      if (signal.aborted) return
+      clearTimeout(timer)
+      setResult({ round, verdict })
+    }
+    const timer = setTimeout(() => {
+      finish({ kind: 'retry' })
+      controller.abort()
+    }, timeout())
+    const answers = round.registered.map(async (provider) => {
+      const claim = await provider.resolve(round.target, round.host, signal)
+      return claim === 'mine' ? provider.id : undefined
+    })
+    void Promise.all(answers).then((ids) => {
+      if (signal.aborted) return
+      const claims = ids.filter(id => id !== undefined)
+      if (claims.length > 1) {
+        console.error('Conflicting conversation providers', claims)
+        finish({ kind: 'conflict' })
+      } else if (claims[0] !== undefined) {
+        finish({ kind: 'ready', id: claims[0] })
+      } else {
+        finish({ kind: 'unsupported' })
+      }
+    }, (error: unknown) => {
+      if (signal.aborted) return
+      console.error('Cannot resolve conversation content', error)
+      finish({ kind: 'retry' })
+      controller.abort()
+    })
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [round, timeout])
+
+  const verdict = result?.round === round ? result.verdict : undefined
+  if (verdict?.kind === 'ready') return renderSlot(CHAT_CONTENT_SLOT, {}, { entryKey: verdict.id, hookContext: source })
+  if (verdict?.kind === 'conflict') return <div role="alert">{t('conflict')}</div>
+  if (verdict?.kind === 'unsupported') return <div>{t('unsupported')}</div>
+  return <div role="status">{t('loading')}
+    {verdict?.kind === 'retry' && <Button variant="outline" onClick={restart}>{t('retry')}</Button>}
+  </div>
+}
+
+interface CreationProps extends Copy {
+  choose: (info: ComponentCreateInfo<ChatKind>) => Promise<void>
+}
+
+export function CreateChat({ useComponentCreate, choose, t }: PropsRuntime<'canvas.component.create'> & CreationProps) {
+  const info = useComponentCreate<ChatKind>()
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<string>()
+  const create = useCallback(async () => {
+    setBusy(true)
+    setFailure(undefined)
+    try {
+      await choose(info)
+    } catch (error) {
+      if (info.context.signal.aborted) return
+      setFailure(error instanceof Error ? error.message : String(error))
+      setBusy(false)
+    }
+  }, [choose, info])
+  return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8, height: '100%' }}>
+    <Button variant="primary" disabled={busy} onClick={create}>{t('newSession')}</Button>
+    <Button onClick={info.cancel}>{t('cancel')}</Button>
+    {failure && <div role="alert">{failure}</div>}
+  </div>
+}
+
+export function NewSession({ start, t }: Copy & { start: () => void }) {
+  return <Button variant="toolbar" size="sm" aria-label={t('newSession')} title={t('newSession')} onClick={start}>+</Button>
+}
+
+export function ChatIcon({ size }: PropsRuntime<'canvas.component.icon'>) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+    <path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7l-6 3v-3a3 3 0 0 1-2-3V7a3 3 0 0 1 3-3Z" />
+    <path d="M7 9h10M7 13h7" />
+  </svg>
+}

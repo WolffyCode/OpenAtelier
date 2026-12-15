@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private browser plugin will render a DSH Session inside a conversation component. `./session-ids` is the single conversion point between DSH Session ids and OA Session ids.
+The browser plugin renders local DSH Sessions inside conversation cards.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ Convert ids only with `toOaSessionId` and `toDshSessionId`; never assert one bra
 
 ## Understand the implementation
 
-`session-ids.ts` compiles as its own project so the chat component can reference it without a reference cycle. The browser half is an empty skeleton plus a type consumer of the content contract.
+The mounted body retains the conversation facet. The first-screen Workspace picker obtains the destination reference before moving the draft. A superseded selection cannot replace the target. Keyboard focus follows explicit canvas requests once the binding is ready.
 
 ## Model Experience
 
@@ -37,7 +37,7 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- The plugin registers nothing yet; its behavior arrives with the canvas work.
+- This provider handles local Sessions only. Remote hosts require a separate provider.
 
 ### Dev Note
 

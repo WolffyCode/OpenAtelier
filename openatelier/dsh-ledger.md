@@ -470,6 +470,12 @@
 | 0310-D5 | `pnpm-lock.yaml` | 浏览器必需条目配置和启动审计 |
 | 0310-D2 | `docs/config-catalog.md` | 工作区的宿主导航、等待时限和最近视图配置 |
 | 0310-D2 | `docs/config-catalog.zh.md` | 工作区的宿主导航、等待时限和最近视图配置 |
+| 0310-P6 | `docs/config-catalog.md` | 正文认领等待时限 |
+| 0310-P6 | `docs/config-catalog.zh.md` | 正文认领等待时限 |
+| 0310-P6 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 对话组件与工作区导航的配置标识 |
+| 0310-P6 | `pnpm-lock.yaml` | 对话组件依赖 |
+| 0310-P7 | `pnpm-lock.yaml` | 嵌入正文依赖 |
+| 0310-P7 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 对话卡嵌入正文的会话级插座 |
 | 0310-D4 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 标明右栏支持宿主页面命令配置 |
 | 0310-D4 | `docs/config-catalog.md` | 页面命令宿主配置 |
 | 0310-D4 | `docs/config-catalog.zh.md` | 页面命令宿主配置 |

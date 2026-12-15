@@ -6665,6 +6665,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-workspace-changes -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/component-chat -->
+<a id="openateliercomponent-chat"></a>
+
+## `@openatelier/component-chat`
+
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/oa/component-chat/src/index.ts`](../packages/oa/component-chat/src/index.ts)
+
+```ts config-catalog
+/** Maximum wait for a conversation renderer to answer. */
+export interface Config {
+  /** Milliseconds to wait for all providers before offering a retry. */
+  contentResolveTimeoutMs: Volatile<number>
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/component-chat -->
+
 ## 无配置的可加载插件
 
 这些插件通过 `cordis.yml` 中不含 `config:` 块的条目加载；它们未声明任何配置接口。
@@ -6812,7 +6829,6 @@ export interface Config {
 | `@deepseek-ai/dsh-working-directory-context` | `systemPrompt` · `workingDirectory` | [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts) |
 | `@openatelier/canvas` | — | [`packages/oa/canvas/src/index.ts`](../packages/oa/canvas/src/index.ts) |
 | `@openatelier/chat-content-embedded` | — | [`packages/oa/chat-content-embedded/src/index.ts`](../packages/oa/chat-content-embedded/src/index.ts) |
-| `@openatelier/component-chat` | — | [`packages/oa/component-chat/src/index.ts`](../packages/oa/component-chat/src/index.ts) |
 | `@openatelier/dsh-open-bridge` | — | [`packages/oa/dsh-open-bridge/src/index.ts`](../packages/oa/dsh-open-bridge/src/index.ts) |
 | `@openatelier/hosts` | — | [`packages/oa/hosts/src/index.ts`](../packages/oa/hosts/src/index.ts) |
 | `@openatelier/settings` | — | [`packages/oa/settings/src/index.ts`](../packages/oa/settings/src/index.ts) |

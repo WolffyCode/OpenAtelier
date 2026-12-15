@@ -1,0 +1,194 @@
+import type { Context } from '@deepseek-ai/cordis'
+import type { SessionReference, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { WorkspaceCreateRequest, WorkspaceNavigationOwner } from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type { ComponentId, ComponentCreateInfo, WorldPoint } from '@openatelier/canvas/client/contract'
+import { toDshSessionId, toDshSessionTarget, toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
+import { CHAT_KIND, type ChatKind, type ChatState, type ConversationTargetOf } from '../contract.ts'
+import { observe, type Targets } from './targets.ts'
+
+declare module '@deepseek-ai/dsh-api-session-controller/client' {
+  interface SessionReferenceSourceMap {
+    oaCanvasComponent: unknown
+  }
+}
+
+interface Hold {
+  readonly reference: SessionReference
+  readonly cancel: () => void
+}
+
+function address(target: SessionTarget): ConversationTargetOf<'session'> {
+  if (typeof target === 'string') return { type: 'session', session: toOaSessionId(target) }
+  return { type: 'session', session: toOaSessionId(target.childSessionId), parent: toOaSessionId(target.parentSessionId) }
+}
+
+/** Open components own local drafts independently of the mounted conversation. */
+export class CanvasSessions implements WorkspaceNavigationOwner {
+  private readonly held = new Map<ComponentId, SessionReference>()
+  private readonly pending = new Map<SessionId, Hold>()
+  private readonly queues = new Map<WorkspaceId, Promise<void>>()
+  private readonly lifetime = new AbortController()
+  readonly sessionsOnCanvas
+
+  constructor(private readonly ctx: Context, private readonly targets: Targets) {
+    this.sessionsOnCanvas = observe([ctx.canvas.components], () => {
+      const ids = new Set<OaSessionId>()
+      for (const { target } of this.entries()) ids.add(target.session)
+      return ids
+    })
+  }
+
+  private *entries() {
+    for (const item of this.ctx.canvas.components.getSnapshot()) {
+      if (item.kind !== CHAT_KIND || (item.hostId !== undefined && item.hostId !== this.ctx.hosts.local)) continue
+      const state = this.targets.state.safeParse(item.state)
+      if (!state.success || state.data.target.type !== 'session') continue
+      yield { item, target: state.data.target }
+    }
+  }
+
+  private retain(id: SessionTarget): SessionReference {
+    return this.ctx.sessions.retain(id, { source: 'oaCanvasComponent', connection: false })
+  }
+
+  watch(): () => void {
+    const reconcile = () => {
+      const open = new Set<ComponentId>()
+      for (const { item, target } of this.entries()) {
+        if (item.status !== 'open') continue
+        const id = toDshSessionId(target.session)
+        if (!target.parent && !this.pending.has(id) && !this.ctx.sessions.list.getSnapshot().byId[id]) continue
+        open.add(item.id)
+        const previous = this.held.get(item.id)
+        if (previous?.sessionId === id) continue
+        const pending = this.pending.get(id)
+        this.held.set(item.id, pending?.reference ?? this.retain(toDshSessionTarget(target, this.ctx.sessions)))
+        this.pending.delete(id)
+        previous?.release()
+      }
+      for (const [id, reference] of this.held) {
+        if (open.has(id)) continue
+        this.held.delete(id)
+        reference.release()
+      }
+    }
+    // Retaining a Session also publishes a catalog snapshot. Reconcile missing identities only on membership changes.
+    const catalog = this.ctx.sessions.list
+    let ids = catalog.getSnapshot().ids
+    const stopCatalog = catalog.subscribe(() => {
+      const next = catalog.getSnapshot().ids
+      if (ids.length === next.length && ids.every((id, index) => id === next[index])) return
+      ids = next
+      reconcile()
+    })
+    const stop = this.ctx.canvas.components.subscribe(reconcile)
+    reconcile()
+    return () => {
+      stop()
+      stopCatalog()
+      this.lifetime.abort()
+      for (const hold of this.pending.values()) hold.cancel()
+      for (const reference of this.held.values()) reference.release()
+      this.held.clear()
+    }
+  }
+
+  open(target: SessionTarget): void {
+    void this.ctx.canvas.open({
+      scene: 'openatelier.core/conversation', target: { target: address(target) },
+    }, { userInitiated: true }).catch((error: unknown) => { console.error('Cannot open conversation', error) })
+  }
+
+  private async initialize(
+    request: WorkspaceCreateRequest,
+    signal: AbortSignal,
+    origin: 'init' | 'picker',
+  ): Promise<ChatState | undefined> {
+    const active = AbortSignal.any([signal, this.lifetime.signal])
+    if (active.aborted) return undefined
+    const exclude = new Set([...this.sessionsOnCanvas.getSnapshot()].map(toDshSessionId))
+    for (const id of this.pending.keys()) exclude.add(id)
+    const id = await request.create([...exclude])
+    if (active.aborted) return undefined
+    const reference = this.retain(id)
+    const cancel = () => {
+      if (this.pending.get(id)?.reference !== reference) return
+      this.pending.delete(id)
+      reference.release()
+    }
+    this.pending.set(id, { reference, cancel })
+    // init's signal can end when the canvas accepts a result, before it publishes the component.
+    if (origin === 'picker') active.addEventListener('abort', cancel, { once: true })
+    try {
+      request.prepare?.(id)
+      return { target: address(id) }
+    } catch (error) {
+      cancel()
+      throw error
+    }
+  }
+
+  private async serialized<T>(workspace: WorkspaceId | undefined, run: () => Promise<T>): Promise<T> {
+    if (workspace === undefined) return run()
+    const previous = this.queues.get(workspace)
+    const turn = Promise.withResolvers<void>()
+    this.queues.set(workspace, turn.promise)
+    try {
+      if (previous) await previous
+      return await run()
+    } finally {
+      turn.resolve()
+      if (this.queues.get(workspace) === turn.promise) this.queues.delete(workspace)
+    }
+  }
+
+  create(request: WorkspaceCreateRequest, at?: WorldPoint): Promise<SessionId | undefined> {
+    const near = this.ctx.canvas.focused.getSnapshot()?.cardId
+    return this.serialized(request.workspaceId, async () => {
+      if (this.lifetime.signal.aborted) return undefined
+      let created: SessionId | undefined
+      let accepted = false
+      try {
+        const result = await this.ctx.canvas.createCard({
+          ...at === undefined ? {} : { at },
+          ...near !== undefined && at === undefined ? { near } : {},
+          userInitiated: true,
+          first: { kind: CHAT_KIND, mode: 'init', init: async (signal) => {
+            const state = await this.initialize(request, signal, 'init')
+            if (state?.target.type === 'session') created = toDshSessionId(state.target.session)
+            return state
+          } },
+        })
+        accepted = result.status === 'opened' || result.status === 'revealed'
+        return accepted ? created : undefined
+      } finally {
+        if (!accepted && created !== undefined) this.pending.get(created)?.cancel()
+      }
+    })
+  }
+
+  private blank(workspaceId: WorkspaceId): WorkspaceCreateRequest {
+    return { cause: 'new', workspaceId, create: exclude => this.ctx.uiWorkspace.connectWorkspace(workspaceId, { exclude }) }
+  }
+
+  async newAt(at: WorldPoint): Promise<void> {
+    const workspace = this.ctx.uiWorkspace.defaultWorkspace()
+    if (!workspace) throw new Error(this.ctx.locale.bind('oaChat')('noWorkspace'))
+    await this.create(this.blank(workspace), at)
+  }
+
+  async choose(info: ComponentCreateInfo<ChatKind>): Promise<void> {
+    const nearby = [...this.entries()].find(({ item }) => item.id === info.context.near)
+    const workspace = nearby && this.ctx.workspaces.list.getSnapshot().items
+      .find(item => item.sessionIds.includes(toDshSessionId(nearby.target.session)))
+    const id = workspace?.workspaceId ?? this.ctx.uiWorkspace.defaultWorkspace()
+    if (!id) throw new Error(this.ctx.locale.bind('oaChat')('noWorkspace'))
+    await this.serialized(id, async () => {
+      const state = await this.initialize(this.blank(id), info.context.signal, 'picker')
+      if (state && !info.context.signal.aborted) info.resolve(state)
+    })
+  }
+}

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个私有浏览器插件以后在对话组件里画 DSH 会话。`./session-ids` 是 DSH 会话 id 和 OA 会话 id 之间唯一的转换处。
+这个浏览器插件在对话卡中显示本机 DSH 会话。
 
 ## 目录
 
@@ -27,7 +27,7 @@ id 只用 `toOaSessionId`、`toDshSessionId` 转换，不把一种品牌断言�
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`session-ids.ts` 单独编成一个项目，这样对话组件引它不会成环。浏览器半边是空骨架，另有一个正文契约的类型消费者。
+挂载的正文持有会话的对话数据。首屏工作区选择器先持有目标会话，再移动草稿。连续选择目录时，过期的选择不会替换目标。绑定就绪后，输入框响应画布发出的焦点请求。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -41,7 +41,7 @@ id 只用 `toOaSessionId`、`toDshSessionId` 转换，不把一种品牌断言�
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 插件现在什么都不登记，行为随画布的工作加进来。
+- 本插件只处理本机会话。远程主机需要其他正文提供者。
 
 <a id="dev-note"></a>
 ### 开发备注
