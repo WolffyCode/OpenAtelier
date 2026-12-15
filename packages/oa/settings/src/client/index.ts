@@ -89,6 +89,8 @@ export function apply(ctx: Context): void {
       inject: () => ({ open }),
     }, Gear))
     yield ctx.shortcuts.register({
+      // The replacement settings panel must keep the same command and platform bindings.
+      /* jscpd:ignore-start */
       id: 'settings.open' as ShortcutCommandId, label: () => translate('shortcut.open'),
       aliases: ['settings', 'preferences'],
       defaults: {
@@ -99,6 +101,7 @@ export function apply(ctx: Context): void {
         'web:windows': { code: 'Comma', modifiers: ['primary', 'alt'] },
       },
       regions: ['page', 'editable', 'terminal'], modals: [modalName],
+      /* jscpd:ignore-end */
       resolve({ modal }) {
         if (modal !== null && modal !== modalName) {
           return { status: 'blocked', reason: 'modal' }

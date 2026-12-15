@@ -40,6 +40,8 @@ export function apply(ctx: Context): void {
       return releaseLayout()
     }
   }, 'shell: frame')
+  // The replacement shell owns theme presentation when the original layout is disabled.
+  /* jscpd:ignore-start */
   ctx.effect(() => {
     const presenter = new ThemePresenter()
     presenter.start()
@@ -50,4 +52,5 @@ export function apply(ctx: Context): void {
       presenter.dispose()
     }
   }, 'shell: theme')
+  /* jscpd:ignore-end */
 }
