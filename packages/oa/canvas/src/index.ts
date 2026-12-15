@@ -11,7 +11,7 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { canvasDomain } from './host/domain.ts'
 import { ChangeFollower } from './host/follower.ts'
 import { repairChanges } from './host/repair.ts'
-import { canvasRecordSchema, cardRecordSchema, committedChanges, componentRecordSchema } from './records.ts'
+import { canvasRecordSchema, cardRecordSchema, committedChanges, componentRecordSchema, type StoredRecords } from './records.ts'
 import type {
   CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, CanvasTable, CardRecord,
   ComponentRecord, StoredChange,
@@ -100,8 +100,9 @@ export default class CanvasStore extends TypertRemoteService {
   }
 
   /**
-   * Apply changes durably, in order. A card patch is applied to the stored card; each record is checked against its
-   * table's schema first, and a refused patch (a closed or missing card) refuses the whole write before anything lands.
+   * Apply changes durably, in order. Each (a new record, a card's changed fields, a new state, closing a tab or a
+   * card) is settled against what is stored when the write's turn comes, and each record is checked against its
+   * table's schema; a change that no longer fits refuses the whole write before anything lands.
    * @param changes - the ordered changes of one step.
    * @returns the revision of the write's last commit.
    */
@@ -109,7 +110,7 @@ export default class CanvasStore extends TypertRemoteService {
   async write(changes: readonly CanvasChange[]): Promise<CanvasRevision> {
     const tables = this.requireTables()
     return this.exclusive(async () => {
-      const committed = committedChanges(changes, id => tables.cards.get(id)).map(checkedChange)
+      const committed = committedChanges(changes, storedRecordsOf(tables), Date.now()).map(checkedChange)
       await this.applyAll(tables, committed)
       return this.revision()
     })
@@ -175,6 +176,16 @@ export default class CanvasStore extends TypertRemoteService {
           break
       }
     }
+  }
+}
+
+function storedRecordsOf(tables: CanvasTables): StoredRecords {
+  return {
+    card: id => tables.cards.get(id),
+    component: id => tables.components.get(id),
+    componentsOf: cardId => [...tables.components.entries()]
+      .map(([, component]) => component)
+      .filter(component => component.cardId === cardId),
   }
 }
 

@@ -55,6 +55,22 @@ export function resizedRect(start: WorldRect, edge: ResizeEdge, delta: Point, mi
   }
 }
 
+/**
+ * The sides a resize from an edge or corner changes. Only these are written: a side another window changed while
+ * this one dragged stays as that window left it.
+ * @param rect - the rectangle the resize produced.
+ * @param edge - the edge or corner dragged.
+ * @returns the changed fields of the rectangle.
+ */
+export function resizedFields(rect: WorldRect, edge: ResizeEdge): Partial<WorldRect> {
+  return {
+    ...edge.includes('w') ? { x: rect.x, w: rect.w } : {},
+    ...edge.includes('e') ? { w: rect.w } : {},
+    ...edge.includes('n') ? { y: rect.y, h: rect.h } : {},
+    ...edge.includes('s') ? { h: rect.h } : {},
+  }
+}
+
 /** The view's handle on the canvas: the model plus the gestures that change it. */
 export class StageController {
   /**
@@ -229,12 +245,12 @@ export class StageController {
   }
 
   /**
-   * Store a card's new rectangle after a drag or a resize.
+   * Store where a card's drag or resize ended.
    * @param cardId - the card.
-   * @param rect - where it ended.
+   * @param moved - the sides the gesture moved: x and y for a drag, {@link resizedFields} for a resize.
    */
-  placeCard(cardId: CardId, rect: WorldRect): void {
-    this.model.moveCard(cardId, rect).catch(reportFailure)
+  placeCard(cardId: CardId, moved: Partial<WorldRect>): void {
+    this.model.moveCard(cardId, moved).catch(reportFailure)
   }
 
   private drawnCard(cardId: CardId): DrawnCard | undefined {

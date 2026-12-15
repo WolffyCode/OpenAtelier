@@ -6,7 +6,7 @@
  * stale write hiding newer values from other windows.
  * @module
  */
-import { cardPatchOf, isCoveredBy } from '../records.ts'
+import { cardPatchOf, committedChanges, isCoveredBy, type StoredRecords } from '../records.ts'
 import type {
   CanvasChange, CanvasRecord, CanvasRevision, CanvasSnapshot, CanvasTable, CardRecord, ComponentRecord, StoredChange,
 } from '../types.ts'
@@ -106,8 +106,11 @@ export class CanvasRecords {
   // Writes leave one at a time, so the Host applies them in the order this window made them.
   private sending: Promise<void> = Promise.resolve()
 
-  /** @param send - delivers one ordered write to the Host. */
-  constructor(private readonly send: SendChanges) {}
+  /**
+   * @param send - delivers one ordered write to the Host.
+   * @param now - the time a card this window closes shows as closed at, until the Host's own time comes back.
+   */
+  constructor(private readonly send: SendChanges, private readonly now: () => number) {}
 
   /** Read the current view; the same object until something changes. */
   readonly getSnapshot = (): CanvasRecordsView => this.snapshot
@@ -147,15 +150,30 @@ export class CanvasRecords {
   }
 
   /**
-   * Show changes at once and send them as one ordered write; a card this window already shows goes as the fields it
-   * changed, so another window's changes to its other fields stay. A refused write reverts.
+   * Show changes at once and send them as one ordered write. A whole card this window already shows goes as the
+   * fields it changed, so another window's changes to its other fields stay. What the window shows is what the Host's
+   * own settlement makes of the write against this window's view; the Host settles it again against what is stored
+   * and its commits replace the guess. A write this window's view already refuses is not sent; a refused write reverts.
    * @param changes - the changes, in the order they must become durable.
-   * @returns settles when the Host applied them; rejects with the Host's error.
+   * @returns settles when the Host applied them; rejects with the refusal.
    */
-  write(changes: readonly StoredChange[]): Promise<void> {
+  write(changes: readonly CanvasChange[]): Promise<void> {
     const batch = this.nextBatch++
-    const sending = changes.map(change => this.asSent(change))
-    for (const change of changes) this.apply(change, (table, key, value) => { table.write(key, value, batch) })
+    const sending: CanvasChange[] = []
+    try {
+      for (const change of changes) {
+        const sent = this.asSent(change)
+        sending.push(sent)
+        // Settled one by one against the view, which already shows the earlier changes of this write.
+        for (const shown of committedChanges([sent], this.shownRecords(), this.now())) {
+          this.apply(shown, (table, key, value) => { table.write(key, value, batch) })
+        }
+      }
+    } catch (error) {
+      this.forEachTable((table) => { table.revert(batch) })
+      this.publish()
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+    }
     this.publish()
     const sent = this.sending.then(() => this.send(sending))
     this.sending = sent.then(() => undefined, () => undefined)
@@ -176,10 +194,20 @@ export class CanvasRecords {
     )
   }
 
-  private asSent(change: StoredChange): CanvasChange {
+  private asSent(change: CanvasChange): CanvasChange {
     if (change.type !== 'card') return change
     const shown = this.cards.current().get(change.value.id)
     return shown === undefined ? change : { type: 'card-patch', id: change.value.id, fields: cardPatchOf(shown, change.value) }
+  }
+
+  private shownRecords(): StoredRecords {
+    const cards = this.cards.current()
+    const components = this.components.current()
+    return {
+      card: id => cards.get(id),
+      component: id => components.get(id),
+      componentsOf: cardId => [...components.values()].filter(component => component.cardId === cardId),
+    }
   }
 
   private see(revision: CanvasRevision): void {

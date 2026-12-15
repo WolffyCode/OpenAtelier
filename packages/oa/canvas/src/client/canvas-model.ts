@@ -22,7 +22,7 @@ import type {
   CreateCardOptions, FocusRequest, NewComponent, OpenOptions, OpenResult, RevealOptions, SceneRequest,
 } from '../contract.ts'
 import { newComponentRecord } from '../records.ts'
-import type { CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, StoredChange } from '../types.ts'
+import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord } from '../types.ts'
 import { cameraRevealing } from '../layout/camera.ts'
 import { isClearSpot, placeBeside, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
 import { viewportOf, type AreaSize, type Camera, type Extent, type WorldRect } from '../layout/world.ts'
@@ -74,7 +74,6 @@ export interface CanvasModelOptions {
   /** Say on the canvas that this kind of content cannot be shown yet. */
   readonly notifyUnsupported: () => void
   readonly newId: () => string
-  readonly now: () => number
   /** Step 7's decision; the infinite canvas ({@link allowEveryPlacement}) when not given. */
   readonly decidePlacement?: (candidate: PlacementCandidate) => PlacementDecision
 }
@@ -261,6 +260,8 @@ export class CanvasModel implements CanvasService {
    * @param requestKeyboard - whether this is a header or tab click.
    */
   focus(target: FocusTarget | undefined, requestKeyboard: boolean): void {
+    // Only the tab a card shows can hold the focus, so ⌘W never closes a tab the user cannot see.
+    if (target !== undefined && !this.isShown(target)) return
     this.focused.set(target)
     if (target === undefined) return
     this.raise(target.cardId)
@@ -302,13 +303,13 @@ export class CanvasModel implements CanvasService {
   /**
    * Move or resize a card.
    * @param cardId - the card.
-   * @param rect - its new world rectangle.
+   * @param moved - only the sides the gesture moved, so a size another window set while this one dragged stays.
    * @returns the write.
    */
-  moveCard(cardId: CardId, rect: WorldRect): Promise<void> {
+  moveCard(cardId: CardId, moved: Partial<WorldRect>): Promise<void> {
     const card = this.cardRecord(cardId)
     if (card === undefined) return NOTHING_WRITTEN
-    return this.write([{ type: 'card', value: { ...card, ...rect } }])
+    return this.write([{ type: 'card', value: { ...card, ...moved } }])
   }
 
   /**
@@ -323,7 +324,7 @@ export class CanvasModel implements CanvasService {
     if (component === undefined) return NOTHING_WRITTEN
     const parsed = this.options.registry.effective(component.kind)?.parse(state)
     if (parsed?.ok !== true) throw new Error(`canvas: state does not fit kind "${component.kind}"`)
-    return this.write([{ type: 'component', value: { ...component, state: jsonOf(parsed.state) } }])
+    return this.write([{ type: 'component-state', id: componentId, state: jsonOf(parsed.state) }])
   }
 
   /**
@@ -451,7 +452,7 @@ export class CanvasModel implements CanvasService {
     }
     const cardTarget = this.resolveCardTarget(target)
     if (cardTarget === undefined) return done({ status: 'rejected', reason: 'invalid-target' })
-    const changes: StoredChange[] = []
+    const changes: CanvasChange[] = []
     const isNewCard = 'placement' in cardTarget
     this.decidePlacement(isNewCard ? { kind: 'new-card', userInitiated } : { kind: 'into-card', cardId: cardTarget.card.id, userInitiated })
     const card = isNewCard ? this.newCardRecord(type.defaultSize, cardTarget.placement, 'pending') : cardTarget.card
@@ -559,7 +560,7 @@ export class CanvasModel implements CanvasService {
     const isEmptyCard = siblings.length === 0 && !this.hasPlaceholders(card.id)
     const sized = isEmptyCard && !isNewCard && card.status === 'open' ? { ...card, ...type.defaultSize } : card
     const opened: CardRecord = { ...sized, status: 'open', selected: component.id }
-    const changes: StoredChange[] = isNewCard ? [{ type: 'card', value: card }] : []
+    const changes: CanvasChange[] = isNewCard ? [{ type: 'card', value: card }] : []
     changes.push({ type: 'component', value: component }, { type: 'card', value: opened })
     this.dropPlaceholderSelection(card.id)
     const written = this.write(changes)
@@ -632,37 +633,25 @@ export class CanvasModel implements CanvasService {
     return { result: true, written: this.closeCard(card) }
   }
 
+  /** Close a tab; the Host settles it against the card as stored then (0310 §3.1), this window shows its own guess. */
   private closeComponent(component: ComponentRecord): StepOutcome<boolean> {
-    const card = this.cardRecord(component.cardId)
-    const remaining = this.componentsOf(component.cardId).filter(sibling => sibling.id !== component.id)
-    const changes: StoredChange[] = [{ type: 'delete', table: 'components', id: component.id }]
-    const isLastTab = remaining.length === 0 && !this.hasPlaceholders(component.cardId)
-    const next = nextSelection(this.componentsOf(component.cardId), component.id)
-    if (card !== undefined && isLastTab) changes.push({ type: 'card', value: this.closedCard(card) })
-    else if (card !== undefined && card.selected === component.id && next !== undefined) {
-      changes.push({ type: 'card', value: { ...card, selected: next } })
-    }
-    const focus = this.focused.getSnapshot()
-    if (focus?.componentId === component.id) {
-      this.focused.set(next === undefined || isLastTab ? undefined : { cardId: component.cardId, componentId: next })
-    }
+    const keepsCard = this.hasPlaceholders(component.cardId)
+    const wasFocused = this.focused.getSnapshot()?.componentId === component.id
+    const written = this.write([{ type: 'close-tab', id: component.id, keepsCard }])
     this.focusRequests.delete(component.id)
-    return { result: true, written: this.write(changes) }
+    // The focus stays in the card, on the tab it shows now; reconcile already let go of the closed one.
+    const card = this.cardRecord(component.cardId)
+    const shown = card === undefined ? undefined : this.shownTabOf(card)
+    if (wasFocused && shown !== undefined) this.focused.set({ cardId: component.cardId, componentId: shown })
+    return { result: true, written }
   }
 
+  /** Close a card: its placeholders go at once, the Host settles the card. */
   private closeCard(card: CardRecord): Promise<void> {
     for (const placeholder of [...this.placeholders.values()]) {
       if (placeholder.cardId === card.id) this.dropPlaceholder(placeholder)
     }
-    if (this.focused.getSnapshot()?.cardId === card.id) this.focused.set(undefined)
-    // A card still waiting for its first component was never open: it goes rather than being kept closed.
-    const isUnopened = card.status === 'pending' && this.componentsOf(card.id).length === 0
-    if (isUnopened) return this.write([{ type: 'delete', table: 'cards', id: card.id }])
-    return this.write([{ type: 'card', value: this.closedCard(card) }])
-  }
-
-  private closedCard(card: CardRecord): CardRecord {
-    return { ...card, status: 'closed', closedAt: this.options.now() }
+    return this.write([{ type: 'close-card', id: card.id }])
   }
 
   /**
@@ -690,14 +679,18 @@ export class CanvasModel implements CanvasService {
       if (!this.isPlaceholderHome(placeholder)) this.dropPlaceholder(placeholder)
     }
     const focus = this.focused.getSnapshot()
-    if (focus !== undefined && !this.isFocusable(focus)) this.focused.set(undefined)
+    if (focus !== undefined && !this.isShown(focus)) this.focused.set(undefined)
   }
 
-  private isFocusable(focus: FocusTarget): boolean {
-    const placeholder = this.placeholders.get(focus.componentId)
-    if (placeholder !== undefined) return placeholder.cardId === focus.cardId
-    const component = this.view.components.get(focus.componentId)
-    return component?.cardId === focus.cardId && this.openCard(focus.cardId) !== undefined
+  /**
+   * Whether a tab is the one its card shows now. The focus may only rest there: a tab another window closed, or one
+   * hidden because another window selected a different tab, cannot be the target of ⌘W.
+   * @param focus - the tab and its card.
+   * @returns true when the card is drawn and shows this tab.
+   */
+  isShown(focus: FocusTarget): boolean {
+    const card = this.cardRecord(focus.cardId)
+    return card !== undefined && this.shownTabOf(card) === focus.componentId
   }
 
   /** Withdraw a placeholder: its card goes too when it was written for it and holds nothing else. */
@@ -708,7 +701,8 @@ export class CanvasModel implements CanvasService {
       && !this.hasPlaceholders(placeholder.cardId)
     if (this.focused.getSnapshot()?.componentId === placeholder.id) this.focused.set(undefined)
     if (!isEmptyNewCard) return NOTHING_WRITTEN
-    return this.write([{ type: 'delete', table: 'cards', id: placeholder.cardId }])
+    // The Host deletes a pending card that holds no tab.
+    return this.write([{ type: 'close-card', id: placeholder.cardId }])
   }
 
   private dropPlaceholder(placeholder: Placeholder): void {
@@ -787,7 +781,7 @@ export class CanvasModel implements CanvasService {
 
   // ---- writing records ---------------------------------------------------------------------------------------------
 
-  private write(changes: readonly StoredChange[]): Promise<void> {
+  private write(changes: readonly CanvasChange[]): Promise<void> {
     if (changes.length === 0) return NOTHING_WRITTEN
     return this.options.records.write(changes)
   }
@@ -863,20 +857,33 @@ export class CanvasModel implements CanvasService {
 
   // ---- published views ---------------------------------------------------------------------------------------------
 
+  private placeholdersOf(cardId: CardId): Placeholder[] {
+    return [...this.placeholders.values()].filter(placeholder => placeholder.cardId === cardId)
+  }
+
+  /** Whether the canvas draws a card: open, or pending with a placeholder of this window. */
+  private isDrawn(card: CardRecord): boolean {
+    return card.status === 'open' || (card.status === 'pending' && this.hasPlaceholders(card.id))
+  }
+
+  /** The tab a drawn card shows: a placeholder this window looks at, else the committed selection, else a placeholder. */
+  private shownTabOf(card: CardRecord): ComponentId | undefined {
+    if (!this.isDrawn(card)) return undefined
+    const own = this.placeholdersOf(card.id)
+    const local = this.placeholderSelection.get(card.id)
+    if (local !== undefined && own.some(placeholder => placeholder.id === local)) return local
+    return this.selectedOf(card) ?? own[0]?.id
+  }
+
   private computeDrawn(): DrawnCard[] {
-    const placeholders = [...this.placeholders.values()]
     const drawn: DrawnCard[] = []
     for (const card of this.canvasCards().toSorted((left, right) => left.z - right.z)) {
-      const own = placeholders.filter(placeholder => placeholder.cardId === card.id)
-      const isShown = card.status === 'open' || (card.status === 'pending' && own.length > 0)
-      if (!isShown) continue
+      if (!this.isDrawn(card)) continue
       const tabs: DrawnTab[] = [
         ...this.componentsOf(card.id).map(record => ({ kind: 'component' as const, record })),
-        ...own.map(placeholder => ({ kind: 'placeholder' as const, placeholder })),
+        ...this.placeholdersOf(card.id).map(placeholder => ({ kind: 'placeholder' as const, placeholder })),
       ]
-      const local = this.placeholderSelection.get(card.id)
-      const selected = local !== undefined && own.some(placeholder => placeholder.id === local) ? local : this.selectedOf(card)
-      drawn.push({ record: card, tabs, selected: selected ?? own[0]?.id })
+      drawn.push({ record: card, tabs, selected: this.shownTabOf(card) })
     }
     return drawn
   }
@@ -940,12 +947,6 @@ const jsonSchema = z.json()
 /** A checked state as stored JSON; a kind whose schema lets non-JSON values through fails here, not on the Host. */
 function jsonOf(state: unknown): JsonValue {
   return jsonSchema.parse(state)
-}
-
-/** The tab shown after closing one: the next in the strip, else the one before. */
-function nextSelection(components: readonly ComponentRecord[], closing: ComponentId): ComponentId | undefined {
-  const index = components.findIndex(component => component.id === closing)
-  return (components[index + 1] ?? components[index - 1])?.id
 }
 
 function sameItemsBy<T>(equals: (left: T, right: T) => boolean): (left: readonly T[], right: readonly T[]) => boolean {

@@ -14,6 +14,7 @@ export type PageCommandResolution = ReturnType<ShortcutCommand['resolve']>
 /** The part of the canvas a page command reads and acts on. */
 export interface PageCommandTarget {
   readonly focused: { getSnapshot(): FocusTarget | undefined }
+  isShown(focus: FocusTarget): boolean
   isClosing(focus: FocusTarget): boolean
   close(target: ComponentId): Promise<boolean>
 }
@@ -36,14 +37,15 @@ export function resolvePageCommand(command: 'close' | 'refresh', canvas: PageCom
   // 1a binds no component to refresh.
   if (command === 'refresh') return { status: 'blocked', reason: reasons.noRefresh() }
   const focus = canvas.focused.getSnapshot()
-  if (focus === undefined) return { status: 'blocked', reason: reasons.noFocus() }
+  // A focus on a tab its card no longer shows (another window selected or closed it) is no focus.
+  if (focus === undefined || !canvas.isShown(focus)) return { status: 'blocked', reason: reasons.noFocus() }
   if (canvas.isClosing(focus)) return { status: 'blocked', reason: reasons.closing() }
   return {
     status: 'handled',
     run: () => {
-      // A tab that is gone by now needs no check here: closing it writes nothing.
+      // By the time the action runs another window may have hidden or closed the tab; the Host refuses a closed one.
       const isStillFocused = canvas.focused.getSnapshot()?.componentId === focus.componentId
-      if (!isStillFocused) return
+      if (!isStillFocused || !canvas.isShown(focus)) return
       canvas.close(focus.componentId).catch((error: unknown) => { console.error('canvas: closing the focused tab failed', error) })
     },
   }

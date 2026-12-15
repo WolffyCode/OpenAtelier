@@ -9,7 +9,8 @@ import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import CanvasStore from '../src/index.ts'
 import { newComponentRecord } from '../src/records.ts'
-import type { CanvasChange, CanvasFollowFrame, CanvasId, CardId, CardRecord, ComponentId } from '../src/types.ts'
+import { canvasDomain } from '../src/host/domain.ts'
+import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CardId, CardRecord, ComponentId } from '../src/types.ts'
 
 const contexts: Context[] = []
 
@@ -33,6 +34,19 @@ async function startHost(root: string): Promise<{ ctx: Context; store: CanvasSto
   await ctx.plugin(CanvasStore)
   const store = await new Promise<CanvasStore>((resolve) => { ctx.inject(['canvasStore'], (scope) => { resolve(scope.canvasStore) }) })
   return { ctx, store }
+}
+
+/** Store canvases straight into the domain under `root`, as a later phase's canvas list would have. */
+async function seedCanvases(root: string, canvases: readonly CanvasRecord[]): Promise<void> {
+  const ctx = new Context()
+  await ctx.plugin(Storage)
+  await ctx.plugin(StorageJson, { root })
+  await ctx.plugin(StorageDomain, { backend: 'json' })
+  const storage = await new Promise<Context['storageDomain']>((resolve) => { ctx.inject(['storageDomain'], (scope) => { resolve(scope.storageDomain) }) })
+  const domain = await storage.open(canvasDomain)
+  for (const canvas of canvases) await domain.table('canvases').put(canvas.id, canvas)
+  await domain.close()
+  await ctx.fiber.dispose()
 }
 
 async function restart(ctx: Context, root: string): Promise<CanvasStore> {
@@ -83,13 +97,17 @@ describe('canvas store', () => {
     const changes: CanvasChange[] = [
       { type: 'card', value: cardOf(canvasId, { status: 'pending' }) },
       { type: 'component', value: component },
-      { type: 'card', value: cardOf(canvasId, { selected: componentId }) },
+      { type: 'card-patch', id: cardId, fields: { status: 'open', selected: componentId } },
     ]
     const written = await store.write(changes)
     await reading
     const [first, ...commits] = frames
     if (first?.type !== 'baseline') throw new Error('no baseline')
-    expect(commits.map(frame => frame.type === 'commit' ? frame.change : undefined)).toEqual(changes)
+    expect(commits.map(frame => frame.type === 'commit' ? frame.change : undefined)).toEqual([
+      { type: 'card', value: cardOf(canvasId, { status: 'pending' }) },
+      { type: 'component', value: component },
+      { type: 'card', value: cardOf(canvasId, { selected: componentId }) },
+    ])
     expect(commits.map(frame => frame.revision)).toEqual([1, 2, 3].map(step => ({ ...first.revision, seq: first.revision.seq + step })))
     expect(written).toEqual(commits.at(-1)?.revision)
     expect(component.release).toBe('none')
@@ -100,14 +118,15 @@ describe('canvas store', () => {
     expect(baseline.components).toEqual([component])
   })
 
-  it('deletes records and rejects a record that breaks its schema without writing it', async () => {
+  it('deletes a pending card closed before its first tab, and rejects a record that breaks its schema without writing it', async () => {
     const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
     const { store } = await startHost(root)
     const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
-    await store.write([{ type: 'card', value: cardOf(canvasId) }])
-    await expect(store.write([{ type: 'card', value: cardOf(canvasId, { w: -1 }) }])).rejects.toThrow()
-    expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId)])
-    await store.write([{ type: 'delete', table: 'cards', id: cardId }])
+    await store.write([{ type: 'card', value: cardOf(canvasId, { status: 'pending' }) }])
+    const broken = cardOf(canvasId, { id: brandString<CardId>('broken'), w: -1 })
+    await expect(store.write([{ type: 'card', value: broken }])).rejects.toThrow()
+    expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId, { status: 'pending' })])
+    await store.write([{ type: 'close-card', id: cardId }])
     expect((await baselineOf(store)).cards).toEqual([])
   })
 
@@ -132,6 +151,30 @@ describe('canvas store', () => {
       .rejects.toThrow('is closed')
     await expect(store.write([{ type: 'card-patch', id: brandString<CardId>('gone'), fields: { x: 1 } }])).rejects.toThrow('is gone')
     expect((await baselineOf(store)).cards).toEqual([closed])
+  })
+
+  it('closes a tab against its own card\'s stored tabs, at the Host\'s time', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { store } = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const otherCard = brandString<CardId>('card-2')
+    const only = newComponentRecord({ id: componentId, cardId, order: 0, kind: 'test.note', state: 'a' })
+    const neighbour = newComponentRecord({ id: brandString<ComponentId>('component-2'), cardId: otherCard, order: 0, kind: 'test.note', state: 'b' })
+    await store.write([
+      { type: 'card', value: cardOf(canvasId, { selected: componentId }) },
+      { type: 'card', value: cardOf(canvasId, { id: otherCard, selected: neighbour.id }) },
+      { type: 'component', value: only },
+      { type: 'component', value: neighbour },
+    ])
+    const before = Date.now()
+    await store.write([{ type: 'close-tab', id: componentId, keepsCard: false }])
+    const stored = await baselineOf(store)
+    const closed = stored.cards.find(card => card.id === cardId)
+    expect(closed).toMatchObject({ status: 'closed' })
+    expect(closed?.selected).toBeUndefined()
+    expect(closed?.closedAt).toBeGreaterThanOrEqual(before)
+    expect(closed?.closedAt).toBeLessThanOrEqual(Date.now())
+    expect(stored.components).toEqual([neighbour])
   })
 
   it('repairs what an interrupted write order left when it opens', async () => {
@@ -172,13 +215,13 @@ describe('canvas store', () => {
     expect(baseline.cards).toEqual([cardOf(canvasId, { selected: componentId })])
   })
 
-  it('picks the lowest-order open canvas and writes canvases', async () => {
+  it('picks the lowest-order open canvas', async () => {
     const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
-    const { store } = await startHost(root)
     const later = { id: brandString<CanvasId>('later'), name: 'b', color: 'red', order: 2, status: 'open' as const }
     const first = { id: brandString<CanvasId>('first'), name: 'a', color: 'red', order: 1, status: 'open' as const }
     const leaving = { id: brandString<CanvasId>('leaving'), name: 'c', color: 'red', order: 0, status: 'deleting' as const, deletingSince: 1 }
-    await store.write([{ type: 'canvas', value: later }, { type: 'canvas', value: first }, { type: 'canvas', value: leaving }])
+    await seedCanvases(root, [later, first, leaving])
+    const { store } = await startHost(root)
     expect(await store.ensureCanvas('x', 'blue')).toBe('first')
   })
 

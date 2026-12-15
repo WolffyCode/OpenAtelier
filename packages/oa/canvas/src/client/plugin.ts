@@ -77,7 +77,7 @@ function serviceOf(model: CanvasModel): CanvasService {
 export async function installCanvas(ctx: Context, store: CanvasStoreRemote, environment: CanvasEnvironment): Promise<() => Promise<void>> {
   const releaseLocale = ctx.locale.register(CANVAS_LOCALE, dictionaries)
   const t: Translate<CanvasLocaleKey> = ctx.locale.bind(CANVAS_LOCALE)
-  const connection = await connectCanvasStore(ctx.remote, store, t('canvas.defaultName')).catch((error: unknown) => {
+  const connection = await connectCanvasStore(ctx.remote, store, { firstCanvasName: t('canvas.defaultName'), now: environment.now }).catch((error: unknown) => {
     releaseLocale()
     throw error
   })
@@ -95,7 +95,6 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     hasCreateView: implementation => ctx.slots.entriesOfSlot(COMPONENT_CREATE_SLOT).some(entry => entry.options.key === implementation),
     notifyUnsupported: () => { ctx.contextMenus.notify(t('canvas.unsupported'), false) },
     newId: environment.newId,
-    now: environment.now,
   })
   const stage = new StageController(model, registry, { camera, area }, canvasId, foreground.source, (target, point) => {
     ctx.contextMenus.open(target, point)

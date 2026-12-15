@@ -15,8 +15,12 @@ export interface FixtureCard {
   readonly id: string
   readonly x: number
   readonly y: number
+  readonly w: number
+  readonly h: number
   readonly status: string
   readonly tabs: number
+  /** Component records of the card, shown or not. */
+  readonly components: number
   readonly selected?: string
 }
 
@@ -27,6 +31,14 @@ export interface CanvasFixture {
   readonly cards: () => readonly FixtureCard[]
   readonly camera: () => { readonly x: number; readonly y: number; readonly zoom: number }
   readonly menus: string[]
+  /** Another window writing to the same Host. */
+  readonly elsewhere: {
+    readonly move: (id: string, fields: { readonly x?: number; readonly y?: number; readonly w?: number; readonly h?: number }) => void
+    readonly closeCard: (id: string) => void
+  }
+  /** Keep the Host's commits from reaching this window until they are released. */
+  readonly holdEchoes: () => void
+  readonly releaseEchoes: () => void
 }
 
 const REPO_ROOT = join(import.meta.dirname, '../../../..')
@@ -207,5 +219,57 @@ describe('drags capture the pointer only while they drag', () => {
     const moved = { dx: Math.round((after.x - before.x) * after.zoom), dy: Math.round((after.y - before.y) * after.zoom) }
     expect(moved).toEqual({ dx: 60, dy: 40 })
     expect(await page.locator('[data-oa-canvas]').evaluate(element => element.hasPointerCapture(1))).toBe(false)
+  })
+})
+
+describe('another window changes the card while this one drags it (N3)', () => {
+  it('keeps the width another window set while this window moved the card by its header', async () => {
+    const { a } = await ids()
+    const before = await cardOf(a)
+    if (before === undefined) throw new Error('no card')
+    const spot = await headSpot(a)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 60, spot.y + 30, { steps: 6 })
+    await fixture((canvas) => { canvas.elsewhere.move(canvas.ids.a, { w: 470 }) })
+    expect((await cardOf(a))?.w).toBe(470)
+    await page.mouse.move(spot.x + 120, spot.y + 60, { steps: 6 })
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(a))?.x).toBe(before.x + 120)
+    expect(await cardOf(a)).toMatchObject({ y: before.y + 60, w: 470, h: before.h })
+  })
+
+  it('keeps the place another window set while this window resized the card from its right edge', async () => {
+    const { a } = await ids()
+    const before = await cardOf(a)
+    const edge = await page.locator(`[data-oa-card="${a}"] [data-edge="e"]`).boundingBox()
+    if (before === undefined || edge === null) throw new Error('no card edge')
+    // The handle straddles the card's border and the card clips its outer half: press the half inside.
+    const start = { x: edge.x + 1, y: edge.y + edge.height / 2 }
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(start.x + 40, start.y, { steps: 6 })
+    await fixture((canvas) => { canvas.elsewhere.move(canvas.ids.a, { x: 60, y: 300 }) })
+    await page.mouse.move(start.x + 80, start.y, { steps: 6 })
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(a))?.w).toBe(before.w + 80)
+    expect(await cardOf(a)).toMatchObject({ x: 60, y: 300, h: before.h })
+  })
+})
+
+describe('another window closes the card before this one hears of it (N1)', () => {
+  it('keeps both tabs when this window closes the tab it does not show', async () => {
+    const { c } = await ids()
+    await fixture((canvas) => {
+      canvas.holdEchoes()
+      canvas.elsewhere.closeCard(canvas.ids.c)
+    })
+    const tabs = page.locator(`[data-oa-card="${c}"] [role="tab"]`)
+    expect(await tabs.count()).toBe(2)
+    await tabs.nth(0).locator('button[aria-label="tab.close"]').click()
+    await fixture((canvas) => { canvas.releaseEchoes() })
+    await expect.poll(async () => (await cardOf(c))?.status).toBe('closed')
+    expect((await cardOf(c))?.components).toBe(2)
+    expect(await page.locator(`[data-oa-card="${c}"]`).count()).toBe(0)
   })
 })

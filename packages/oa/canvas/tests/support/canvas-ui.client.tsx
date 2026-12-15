@@ -19,6 +19,8 @@ import type {
   CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, StoredChange,
 } from '../../src/types.ts'
 
+/** The clock of the UI tests, for the window and the in-memory Host alike. */
+export const UI_NOW = 5000
 /** The local Host of the stand-in host list. */
 export const UI_HOST = brandString<HostId>('host-ui')
 
@@ -62,7 +64,12 @@ export class MemoryCanvasStore implements CanvasStoreRemote {
   async write(changes: readonly CanvasChange[]): Promise<{ readonly ok: true; readonly value: CanvasRevision }> {
     await Promise.resolve()
     this.writes.push(changes)
-    const committed = committedChanges(changes, id => this.snapshot.cards.find(card => card.id === id))
+    const { cards, components } = this.snapshot
+    const committed = committedChanges(changes, {
+      card: id => cards.find(card => card.id === id),
+      component: id => components.find(component => component.id === id),
+      componentsOf: cardId => components.filter(component => component.cardId === cardId),
+    }, UI_NOW)
     for (const change of committed) this.commit(change)
     return { ok: true, value: this.revision() }
   }
@@ -244,7 +251,7 @@ export async function mountCanvasUi(options: CanvasUiOptions = {}) {
   let next = 0
   let release: (() => Promise<void>) | undefined
   await act(async () => {
-    release = await installCanvas(ctx, store, { window, storage, newId: () => `ui-${String(++next)}`, now: () => 5000 })
+    release = await installCanvas(ctx, store, { window, storage, newId: () => `ui-${String(++next)}`, now: () => UI_NOW })
   })
   const canvas = ctx.get('canvas') as CanvasService
   const stage = runtime.renderSlot(SHELL_STAGE_SLOT, {})

@@ -5,6 +5,7 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget, SceneRequest } from '../src/contract.ts'
 import { allowEveryPlacement, EMPTY_CARD_SIZE, type PlacementCandidate } from '../src/client/canvas-model.ts'
 import { committedChanges, newComponentRecord } from '../src/records.ts'
+import { MEMORY_NOW, memoryStoredRecords } from './support/memory-canvas.client.ts'
 import { CanvasRecords } from '../src/client/records.ts'
 import type { CanvasChange, CardId, CardRecord, ComponentId } from '../src/types.ts'
 import { CANVAS_ID, canvasHarness, LOCAL_HOST, settle } from './support/canvas-harness.client.ts'
@@ -25,11 +26,12 @@ function openRequest(session: string, host?: HostId): SceneRequest {
 /** A sent change as `type:status`, so a test can read the write order. */
 function sentLabel(change: CanvasChange): string {
   switch (change.type) {
-    case 'delete': return 'delete'
     case 'card-patch': return `card-patch:${change.fields.status ?? ''}`
     case 'card': return `card:${change.value.status}`
-    case 'canvas':
-    case 'component': return `${change.type}:`
+    case 'component':
+    case 'component-state':
+    case 'close-tab':
+    case 'close-card': return `${change.type}:`
   }
 }
 
@@ -82,7 +84,7 @@ describe('open a scene', () => {
     const card = cardOf(harness, result.cardId)
     expect(card).toMatchObject({ x: 12, y: 12, w: 300, h: 200, status: 'open', selected: result.componentId, canvasId: CANVAS_ID })
     expect(sent[0]?.map(sentLabel))
-      .toEqual(['card:pending', 'component:', 'card:open'])
+      .toEqual(['card:pending', 'component:', 'card-patch:open'])
     const component = harness.records.getSnapshot().components.get(result.componentId)
     expect(component).toMatchObject({ kind: TEST_NOTE_KIND, hostId: LOCAL_HOST, state: { note: 's1' }, release: 'none', order: 0 })
     expect(model.focused.getSnapshot()).toEqual({ cardId: result.cardId, componentId: result.componentId })
@@ -826,22 +828,43 @@ describe('another window and failed writes', () => {
   })
 })
 
+describe('closing the last stored tab', () => {
+  it('keeps the card open while this window still waits for another tab in it, and closes it otherwise', async () => {
+    const harness = noteHarness()
+    const { model } = harness
+    const opened = await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: false })
+    if (opened.status !== 'opened') throw new Error('not opened')
+    const waiting = model.addComponent(opened.cardId, { kind: TEST_NOTE_KIND, mode: 'init', init: () => new Promise(() => {}) }, { userInitiated: false })
+    await settle()
+    expect(await model.close(opened.componentId)).toBe(true)
+    expect(harness.sent.at(-1)).toEqual([{ type: 'close-tab', id: opened.componentId, keepsCard: true }])
+    expect(cardOf(harness, opened.cardId)).toMatchObject({ status: 'open' })
+    expect(model.drawn.getSnapshot()[0]?.tabs.map(tab => tab.kind)).toEqual(['placeholder'])
+    const other = await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, userInitiated: false })
+    if (other.status !== 'opened') throw new Error('not opened')
+    expect(await model.close(other.componentId)).toBe(true)
+    expect(harness.sent.at(-1)).toEqual([{ type: 'close-tab', id: other.componentId, keepsCard: false }])
+    expect(cardOf(harness, other.cardId)).toMatchObject({ status: 'closed' })
+    void waiting
+  })
+})
+
 /** One Host shared by two windows; frames to a window wait in its inbox until the test delivers them. */
 function twoWindows() {
-  const stored = new Map<string, CardRecord>()
+  const stored = memoryStoredRecords({ canvases: [], cards: [], components: [] })
   let seq = 0
   const inboxes: (() => void)[][] = [[], []]
   const windows = [0, 1].map((index) => {
     const records: CanvasRecords = new CanvasRecords(async (changes) => {
-      const committed = committedChanges(changes, id => stored.get(id))
+      const committed = committedChanges(changes, stored, MEMORY_NOW)
       for (const change of committed) {
-        if (change.type === 'card') stored.set(change.value.id, change.value)
+        stored.put(change)
         const revision = { epoch: 'shared', seq: ++seq }
         for (const [other, inbox] of inboxes.entries()) inbox.push(() => { windowRecords[other]?.confirm(change, revision) })
       }
       await Promise.resolve()
       return { epoch: 'shared', seq }
-    })
+    }, () => MEMORY_NOW)
     records.replace({ canvases: [], cards: [], components: [] }, { epoch: 'shared', seq: 0 })
     return { records, deliver: () => { for (const frame of inboxes[index]?.splice(0) ?? []) frame() } }
   })
@@ -857,11 +880,11 @@ describe('two windows on one Host', () => {
     await b.records.write([{ type: 'card', value: opened }])
     a.deliver()
     b.deliver()
-    await b.records.write([{ type: 'card', value: { ...opened, status: 'closed', closedAt: 9 } }])
+    await b.records.write([{ type: 'close-card', id: opened.id }])
     const moving = a.records.write([{ type: 'card', value: { ...opened, x: 400, z: 5 } }])
     expect(a.records.getSnapshot().cards.get(opened.id)?.x).toBe(400)
     await expect(moving).rejects.toThrow('is closed')
-    expect(stored.get(opened.id)).toMatchObject({ status: 'closed', x: opened.x })
+    expect(stored.card(opened.id)).toMatchObject({ status: 'closed', x: opened.x })
     expect(a.records.getSnapshot().cards.get(opened.id)).toMatchObject({ status: 'open', x: opened.x })
     a.deliver()
     expect(a.records.getSnapshot().cards.get(opened.id)).toMatchObject({ status: 'closed', x: opened.x })
@@ -880,7 +903,7 @@ describe('two windows on one Host', () => {
     ])
     a.deliver()
     b.deliver()
-    expect(stored.get(opened.id)).toMatchObject({ x: 400, z: 8 })
+    expect(stored.card(opened.id)).toMatchObject({ x: 400, z: 8 })
     expect(a.records.getSnapshot().cards.get(opened.id)).toMatchObject({ x: 400, z: 8 })
     expect(b.records.getSnapshot().cards.get(opened.id)).toMatchObject({ x: 400, z: 8 })
   })

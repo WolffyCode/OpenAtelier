@@ -44,17 +44,26 @@ export function streamEndError(accepted: boolean): Error {
   return new Error(`${STREAM_NAME} ended before its opening snapshot`)
 }
 
+/** What a connection needs besides the store. */
+export interface CanvasConnectionOptions {
+  readonly firstCanvasName: string
+  readonly now: () => number
+}
+
 type BaselineFrame = Extract<CanvasFollowFrame, { readonly type: 'baseline' }>
 
 /**
  * Follow the store until the first baseline arrives, then find or create the canvas to show.
  * @param remote - the Client Remote face, for its stream factory.
  * @param store - the `canvasStore` namespace.
- * @param firstCanvasName - the localized name of a canvas created now.
+ * @param options - the localized name of a canvas created now, and the clock this window shows its own closes with.
  * @returns the connection.
  */
-export async function connectCanvasStore(remote: Pick<ClientRemote, '$stream'>, store: CanvasStoreRemote, firstCanvasName: string): Promise<CanvasConnection> {
-  const records = new CanvasRecords(async changes => valueOf(await store.write(changes), 'writing cards'))
+export async function connectCanvasStore(
+  remote: Pick<ClientRemote, '$stream'>, store: CanvasStoreRemote, options: CanvasConnectionOptions,
+): Promise<CanvasConnection> {
+  const { firstCanvasName, now } = options
+  const records = new CanvasRecords(async changes => valueOf(await store.write(changes), 'writing cards'), now)
   const first = Promise.withResolvers<undefined>()
   const physical = remote.$stream<CanvasFollowFrame>({
     name: STREAM_NAME,

@@ -2,7 +2,8 @@
  * The page the real-browser pointer tests load (card-pointer.e2e.ts): the real `CanvasStage`, `CardFrame`,
  * `StageController` and `CanvasModel` over an in-memory Host, with four cards. A and B hold one tab each and B is
  * focused; C holds two tabs, the first with a title far wider than the card; P is a card whose first tab still waits
- * for its `init`. The page publishes what the tests read on `window.oaCanvasFixture`.
+ * for its `init`. The page publishes what the tests read on `window.oaCanvasFixture`, and stands in for another window
+ * writing to the same Host.
  */
 import { createElement, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -11,6 +12,7 @@ import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/
 import { ValueSource } from '../../src/client/observable.ts'
 import { StageController } from '../../src/client/stage.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
+import type { CardId, CardPatchFields } from '../../src/types.ts'
 import { CANVAS_ID, memoryCanvas } from './memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './test-note.client.ts'
 
@@ -31,7 +33,7 @@ function renderSlot(name: string): ReactNode {
 
 async function start(): Promise<void> {
   const world = memoryCanvas({ area: { width: window.innerWidth, height: window.innerHeight }, notifyUnsupported: () => {} })
-  const { model, registry, camera, area, records } = world
+  const { model, registry, camera, area, records, echoes, externalWrite } = world
   // Tabs are titled by their note, so one card can carry a title far longer than its header.
   model.registerType(testNoteType({ title: ref => ({ getSnapshot: () => ref.state.note, subscribe: () => () => {} }) }))
   const note = (text: string) => ({ kind: TEST_NOTE_KIND, mode: 'state', state: { note: text } }) as const
@@ -51,9 +53,17 @@ async function start(): Promise<void> {
     ids: { a: a.cardId, b: b.cardId, c: c.cardId, p: pending.record.id },
     focusedCard: () => model.focused.getSnapshot()?.cardId,
     cards: () => [...records.getSnapshot().cards.values()].map(card => ({
-      id: card.id, x: card.x, y: card.y, status: card.status, selected: card.selected,
+      id: card.id, x: card.x, y: card.y, w: card.w, h: card.h, status: card.status, selected: card.selected,
       tabs: model.drawn.getSnapshot().find(drawn => drawn.record.id === card.id)?.tabs.length ?? 0,
+      components: [...records.getSnapshot().components.values()].filter(component => component.cardId === card.id).length,
     })),
+    // Another window: it changes sides of a card or closes it; this window hears of it when the echoes are released.
+    elsewhere: {
+      move: (id: CardId, fields: CardPatchFields) => { externalWrite([{ type: 'card-patch', id, fields }]) },
+      closeCard: (id: CardId) => { externalWrite([{ type: 'close-card', id }]) },
+    },
+    holdEchoes: () => { echoes.hold() },
+    releaseEchoes: () => { echoes.release() },
     camera: () => camera.getSnapshot(),
     menus,
   }

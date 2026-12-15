@@ -56,7 +56,7 @@ describeComponentContract(chatType, {
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-Host 那一半把画布、卡片和组件存在 `openatelier_canvas` 领域里，经 `canvasStore` 远程服务（`ctx.canvasStore`）提供，只有本插件的浏览器那一半调它：`follow` 推 `CanvasFollowFrame`，`write` 收按顺序的 `CanvasChange` 并回 `CanvasRevision`，`ensureCanvas` 回 `CanvasId`，都从 `./types` 导出。每一帧都带它提交时的版本，窗口按先后而不是按内容把自己的写入和全量、别的窗口的提交合在一起；已经显示的卡只发改了的字段，Host 拒绝挪动、抬高或改选已关的卡。读的时候修补记录，一个组件坏了不会连带它的卡和别的组件。浏览器那一半镜像整个存储，`CanvasModel` 让每张画布的打开、添加和关闭走同一条队列，创建界面或 `init` 还在等时先挂占位。镜头留在这台设备的 `localStorage` 里。
+Host 那一半把画布、卡片和组件存在 `openatelier_canvas` 领域里，经 `canvasStore` 远程服务（`ctx.canvasStore`）提供，只有本插件的浏览器那一半调它：`follow` 推 `CanvasFollowFrame`，`write` 收按顺序的 `CanvasChange` 并回 `CanvasRevision`，`ensureCanvas` 回 `CanvasId`，都从 `./types` 导出。每一帧都带它提交时的版本，窗口按先后而不是按内容把自己的写入和全量、别的窗口的提交合在一起；窗口只发自己改了什么、要做什么（已经显示的卡只发改了的字段，拖动只发位置，缩放只发拖到的边；新的状态；关页签或关卡），Host 轮到这次写入时按当时存储的记录结算，用的是窗口先行显示时的同一套规则：拒绝挪动、抬高或改选已关的卡，拒绝关不在打开的卡里的页签，拒绝给已经删掉的页签写状态；关掉卡里最后一个页签，卡也关掉。读的时候修补记录，一个组件坏了不会连带它的卡和别的组件。浏览器那一半镜像整个存储，`CanvasModel` 让每张画布的打开、添加和关闭走同一条队列，创建界面或 `init` 还在等时先挂占位。镜头留在这台设备的 `localStorage` 里。
 
 插件持有会话焦点：命令对象跟着焦点组件走。右栏的 ⌘W、⌘R 也先问它：⌘W 关焦点页签，从不落到关窗口。`tests/isolated/` 里有四个单独编译的程序：契约单独编、一个包两个种类、从外面加一种对话目标、两个互不认识的组件放在一起。
 

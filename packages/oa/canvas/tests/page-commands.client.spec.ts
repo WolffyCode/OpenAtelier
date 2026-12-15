@@ -37,6 +37,7 @@ describe('page commands on the canvas', () => {
   it('blocks while the focused tab is closing and does nothing when focus moved before running', async () => {
     const { harness, cardId, first, second } = await focusedTabs()
     const resolution = resolvePageCommand('close', harness.model, reasons)
+    await harness.model.selectTab(cardId, first)
     harness.model.focus({ cardId, componentId: first }, false)
     if (resolution.status !== 'handled') throw new Error('not handled')
     resolution.run()
@@ -59,6 +60,27 @@ describe('page commands on the canvas', () => {
     const cards = harness.model.cards.getSnapshot()
     expect(cards.find(card => card.id === cardId)?.componentIds).toEqual([first, second])
     expect(cards.find(card => card.id === other.cardId)).toMatchObject({ status: 'open', componentIds: [other.componentId] })
+  })
+
+  it('takes no ⌘W for a focused tab a waiting tab has covered, without any record changing (N2)', async () => {
+    const { harness, cardId, second } = await focusedTabs()
+    const waiting = harness.model.addComponent(cardId, { kind: TEST_NOTE_KIND, mode: 'init', init: () => new Promise(() => {}) }, { userInitiated: false })
+    await settle()
+    expect(harness.model.focused.getSnapshot()).toEqual({ cardId, componentId: second })
+    expect(resolvePageCommand('close', harness.model, reasons)).toEqual({ status: 'blocked', reason: 'no focus' })
+    void waiting
+  })
+
+  it('closes nothing when a waiting tab covers the focused one between deciding ⌘W and running it (N2)', async () => {
+    const { harness, cardId, first, second } = await focusedTabs()
+    const resolution = resolvePageCommand('close', harness.model, reasons)
+    if (resolution.status !== 'handled') throw new Error('not handled')
+    const waiting = harness.model.addComponent(cardId, { kind: TEST_NOTE_KIND, mode: 'init', init: () => new Promise(() => {}) }, { userInitiated: false })
+    await settle()
+    resolution.run()
+    await settle()
+    expect(harness.model.cards.getSnapshot()[0]?.componentIds).toEqual([first, second])
+    void waiting
   })
 
   it('reports a close that fails', async () => {

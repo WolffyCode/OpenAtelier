@@ -63,7 +63,8 @@ export interface CanvasSnapshot {
 
 /**
  * The card fields a window changes on a card that already exists. Only what this window changed is sent, so two windows
- * changing different fields of one card never overwrite each other; `null` removes an optional field.
+ * changing different fields of one card never overwrite each other; `null` removes an optional field. A patch can open a
+ * closed card again (`status: 'open'`); closing goes through `close-card`, which the Host settles.
  */
 export interface CardPatchFields {
   readonly x?: number
@@ -77,18 +78,26 @@ export interface CardPatchFields {
 }
 
 /**
- * One change: a whole record put into its table, the changed fields of an existing card, or a record deleted by id.
- * The browser sends a list of them as one ordered write; the follow stream sends each committed record back whole.
+ * One change of a window's write. A window never sends a whole record over one it already shows: it sends the fields
+ * it changed, a new state, or what the user meant (close this tab, close this card). The Host settles each against
+ * what is stored when the write's turn comes, so a window acting on an old view cannot undo another window's change.
+ * `keepsCard` of `close-tab` says the window still holds a placeholder tab in the card (memory only, 0310 §3.1), so the
+ * card stays open when its last stored tab closes.
  */
 export type CanvasChange =
-  | { readonly type: 'canvas'; readonly value: CanvasRecord }
   | { readonly type: 'card'; readonly value: CardRecord }
   | { readonly type: 'card-patch'; readonly id: CardId; readonly fields: CardPatchFields }
   | { readonly type: 'component'; readonly value: ComponentRecord }
-  | { readonly type: 'delete'; readonly table: CanvasTable; readonly id: string }
+  | { readonly type: 'component-state'; readonly id: ComponentId; readonly state: JsonValue }
+  | { readonly type: 'close-tab'; readonly id: ComponentId; readonly keepsCard: boolean }
+  | { readonly type: 'close-card'; readonly id: CardId }
 
-/** A change as storage takes it: every card whole, after the Host applied any patch. */
-export type StoredChange = Exclude<CanvasChange, { readonly type: 'card-patch' }>
+/** A change as storage takes it and the follow stream sends it back: a whole record put into its table, or a delete. */
+export type StoredChange =
+  | { readonly type: 'canvas'; readonly value: CanvasRecord }
+  | { readonly type: 'card'; readonly value: CardRecord }
+  | { readonly type: 'component'; readonly value: ComponentRecord }
+  | { readonly type: 'delete'; readonly table: CanvasTable; readonly id: string }
 
 /**
  * A place in one Host run's commit order: `epoch` names the run, `seq` counts its commits. It is not stored; a window

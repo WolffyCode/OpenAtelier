@@ -10,7 +10,7 @@ import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-men
 import type { CardId, ComponentId } from '../../types.ts'
 import type { WorldRect } from '../../layout/world.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
-import { resizedRect, type ResizeEdge } from '../stage.ts'
+import { resizedFields, resizedRect, type ResizeEdge } from '../stage.ts'
 import { CANVAS_CARD_MENU_TARGET } from '../../contract.ts'
 import { ComponentContent, NewComponentGrid, PlaceholderContent, type CardContext } from './CardContent.tsx'
 import css from './Canvas.module.css'
@@ -94,7 +94,7 @@ export function CardFrame({ card, isFocused, menus, context }: {
       move: (dx, dy) => { applyRect({ ...rect, x: rect.x + dx / zoom(), y: rect.y + dy / zoom() }) },
       end: (hasMoved, dx, dy) => {
         suppressClick.current = hasMoved
-        if (hasMoved) stage.placeCard(cardId, { ...rect, x: rect.x + dx / zoom(), y: rect.y + dy / zoom() })
+        if (hasMoved) stage.placeCard(cardId, { x: rect.x + dx / zoom(), y: rect.y + dy / zoom() })
       },
     })
   }
@@ -106,7 +106,7 @@ export function CardFrame({ card, isFocused, menus, context }: {
     followDrag(event, {
       move: (dx, dy) => { applyRect(resized(dx, dy)) },
       end: (hasMoved, dx, dy) => {
-        if (hasMoved) stage.placeCard(cardId, resized(dx, dy))
+        if (hasMoved) stage.placeCard(cardId, resizedFields(resized(dx, dy), edge))
       },
     })
   }

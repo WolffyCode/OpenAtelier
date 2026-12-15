@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { CanvasRecords } from '../src/client/records.ts'
 import { newComponentRecord } from '../src/records.ts'
-import type { CanvasChange, CanvasId, CanvasRecord, CanvasRevision, CardId, CardRecord, ComponentId } from '../src/types.ts'
+import type { CanvasChange, CanvasId, CanvasRevision, CardId, CardRecord, ComponentId } from '../src/types.ts'
 
 const canvasId = brandString<CanvasId>('canvas')
 const cardId = brandString<CardId>('card')
@@ -11,6 +11,9 @@ const EMPTY = { canvases: [], cards: [], components: [] }
 function card(x: number, fields: Partial<CardRecord> = {}): CardRecord {
   return { id: cardId, canvasId, x, y: 0, w: 10, h: 10, z: 0, status: 'open', ...fields }
 }
+
+/** The window's clock in these tests. */
+const CLOSED_AT = 7
 
 const at = (seq: number, epoch = 'run-1'): CanvasRevision => ({ epoch, seq })
 
@@ -21,7 +24,7 @@ function controlled() {
     const answer = Promise.withResolvers<CanvasRevision>()
     sends.push({ changes, answer })
     return answer.promise
-  })
+  }, () => CLOSED_AT)
   return { records, sends }
 }
 
@@ -165,28 +168,46 @@ describe('browser canvas records', () => {
     expect(xOf(records)).toBe(0)
   })
 
-  it('writes and deletes every table', async () => {
+  it('shows a closed tab, a closed card and a new state the way the Host settles them, and sends what the user meant', async () => {
     const { records, sends } = controlled()
-    records.replace(EMPTY, at(1))
-    const canvas: CanvasRecord = { id: canvasId, name: 'C', color: '#000', order: 0, status: 'open' }
-    const component = newComponentRecord({ id: brandString<ComponentId>('k'), cardId, order: 0, kind: 'k', state: { a: 1 } })
+    const first = newComponentRecord({ id: brandString<ComponentId>('k1'), cardId, order: 0, kind: 'k', state: { a: 1 } })
+    const second = newComponentRecord({ id: brandString<ComponentId>('k2'), cardId, order: 1, kind: 'k', state: { a: 2 } })
+    records.replace({ ...EMPTY, cards: [card(0, { selected: first.id })], components: [first, second] }, at(1))
     const written = records.write([
-      { type: 'canvas', value: canvas },
-      { type: 'card', value: card(1) },
-      { type: 'component', value: component },
-      { type: 'delete', table: 'cards', id: cardId },
+      { type: 'component-state', id: second.id, state: { a: 3 } },
+      { type: 'close-tab', id: first.id, keepsCard: false },
     ])
-    const shown = records.getSnapshot()
-    expect(shown).toEqual({ canvases: new Map([[canvasId, canvas]]), cards: new Map(), components: new Map([[component.id, component]]) })
+    expect(records.getSnapshot().components).toEqual(new Map([[second.id, { ...second, state: { a: 3 } }]]))
+    expect(records.getSnapshot().cards.get(cardId)).toEqual(card(0, { selected: second.id }))
+    const closing = records.write([{ type: 'close-card', id: cardId }])
+    expect(records.getSnapshot().cards.get(cardId)).toEqual(card(0, { selected: second.id, status: 'closed', closedAt: CLOSED_AT }))
     await Promise.resolve()
-    sends[0]?.answer.resolve(at(5))
+    expect(sends[0]?.changes).toEqual([
+      { type: 'component-state', id: second.id, state: { a: 3 } },
+      { type: 'close-tab', id: first.id, keepsCard: false },
+    ])
+    sends[0]?.answer.resolve(at(4))
     await written
-    records.confirm({ type: 'delete', table: 'components', id: component.id }, at(4))
+    await Promise.resolve()
+    expect(sends[1]?.changes).toEqual([{ type: 'close-card', id: cardId }])
+    sends[1]?.answer.resolve(at(5))
+    await closing
+  })
+
+  it('does not send a write its own view already refuses, and shows nothing of it', async () => {
+    const { records, sends } = controlled()
+    const only = newComponentRecord({ id: brandString<ComponentId>('k1'), cardId, order: 0, kind: 'k', state: null })
+    records.replace({ ...EMPTY, cards: [card(0, { status: 'closed', closedAt: 3 })], components: [only] }, at(1))
+    const listener = vi.fn()
+    records.subscribe(listener)
+    await expect(records.write([
+      { type: 'card', value: { ...card(1), id: brandString<CardId>('fresh') } },
+      { type: 'close-tab', id: only.id, keepsCard: false },
+    ])).rejects.toThrow('is closed')
+    expect(records.getSnapshot().cards.size).toBe(1)
     expect(records.getSnapshot().components.size).toBe(1)
-    records.confirm({ type: 'delete', table: 'components', id: component.id }, at(5))
-    expect(records.getSnapshot().components.size).toBe(0)
-    records.confirm({ type: 'canvas', value: canvas }, at(6))
-    records.confirm({ type: 'delete', table: 'canvases', id: canvasId }, at(7))
-    expect(records.getSnapshot().canvases.size).toBe(0)
+    await Promise.resolve()
+    expect(sends).toEqual([])
+    expect(listener).toHaveBeenCalledTimes(1)
   })
 })

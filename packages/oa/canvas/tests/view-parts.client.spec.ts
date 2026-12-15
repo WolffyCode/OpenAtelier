@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { CameraStore } from '../src/client/camera-store.ts'
 import { streamEndError } from '../src/client/connection.ts'
 import { ValueSource } from '../src/client/observable.ts'
-import { DEFAULT_MIN_SIZE, resizedRect, StageController } from '../src/client/stage.ts'
+import { DEFAULT_MIN_SIZE, resizedFields, resizedRect, StageController } from '../src/client/stage.ts'
 import { componentSignals, VIEWED_SHARE, windowForeground } from '../src/client/view-signals.ts'
 import type { AreaSize } from '../src/layout/world.ts'
 import type { CanvasId, ComponentId } from '../src/types.ts'
@@ -27,6 +27,13 @@ describe('resizing', () => {
     ['sw', { x: 10, y: 10 }, { x: 110, y: 100, w: 290, h: 210 }],
   ] as const)('drags the %s edge', (edge, delta, expected) => {
     expect(resizedRect(START, edge, delta, MIN)).toEqual(expected)
+  })
+
+  it.each([
+    ['e', ['w']], ['w', ['x', 'w']], ['s', ['h']], ['n', ['y', 'h']],
+    ['se', ['w', 'h']], ['nw', ['x', 'w', 'y', 'h']], ['ne', ['w', 'y', 'h']], ['sw', ['x', 'w', 'h']],
+  ] as const)('writes only the sides a drag of the %s edge moves', (edge, fields) => {
+    expect(Object.keys(resizedFields(resizedRect(START, edge, { x: 10, y: 10 }, MIN), edge)).toSorted()).toEqual([...fields].toSorted())
   })
 
   it('stops at the minimum size with the opposite edges fixed', () => {
@@ -113,6 +120,10 @@ describe('component signals', () => {
     await harness.model.addComponent(opened.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, { userInitiated: true })
     foreground.set(true)
     expect([signals.selected.getSnapshot(), signals.visible.getSnapshot()]).toEqual([false, false])
+    // A tab its card does not show cannot hold the focus; once shown it can.
+    harness.model.focus({ cardId: opened.cardId, componentId: opened.componentId }, false)
+    expect(signals.focused.getSnapshot()).toBe(false)
+    await harness.model.selectTab(opened.cardId, opened.componentId)
     harness.model.focus({ cardId: opened.cardId, componentId: opened.componentId }, false)
     expect(signals.focused.getSnapshot()).toBe(true)
   })
