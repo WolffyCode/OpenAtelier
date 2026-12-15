@@ -7,18 +7,14 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import Storage from '@deepseek-ai/dsh-storage'
-import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
-import * as StorageJson from '@deepseek-ai/dsh-storage-json'
-import CanvasStore from '../src/index.ts'
+import { Context, type Plugin } from '@deepseek-ai/cordis'
 import { CanvasModel } from '../src/client/canvas-model.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import { resolvePageCommand } from '../src/client/page-commands.ts'
 import { CanvasRecords } from '../src/client/records.ts'
 import { TypeRegistry } from '../src/client/registry.ts'
 import { HOME_CAMERA, type AreaSize, type Camera } from '../src/layout/world.ts'
-import type { CanvasFollowFrame, CanvasId, CardId, ComponentId } from '../src/types.ts'
+import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision, CardId, ComponentId } from '../src/types.ts'
 import { LOCAL_HOST } from './support/memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 
@@ -32,25 +28,53 @@ afterEach(async () => {
 
 const reasons = { noFocus: () => 'no focus', closing: () => 'closing', noRefresh: () => 'no refresh' }
 
+/** The Host's `canvasStore` as this test drives it, called directly rather than over the Remote. */
+interface HostCanvasStore {
+  write(changes: readonly CanvasChange[]): Promise<CanvasRevision>
+  follow(signal: AbortSignal): AsyncIterable<CanvasFollowFrame>
+  ensureCanvas(name: string, color: string): Promise<CanvasId>
+}
+
+// The Host half and its storage compile in the Host program and the window half in the browser program; this test is
+// the one place both run together, so it loads the Host half at run time and names only what it calls on it.
+const HOST_MODULES = {
+  store: '../src/index.ts',
+  storage: '@deepseek-ai/dsh-storage',
+  json: '@deepseek-ai/dsh-storage-json',
+  domain: '@deepseek-ai/dsh-storage-domain',
+} as const
+
+/** A plugin that is a module's default export, loaded at run time. */
+async function defaultOf(specifier: string): Promise<Plugin> {
+  return ((await import(specifier)) as { readonly default: Plugin }).default
+}
+
+/** A plugin that is a whole module, loaded at run time; the storage backends are plugins as modules. */
+async function moduleOf(specifier: string): Promise<Plugin> {
+  return (await import(specifier)) as Plugin
+}
+
 /** A Host with the real JSON backend, so every write is encoded, stored and read back. */
-async function startHost(): Promise<CanvasStore> {
+async function startHost(): Promise<HostCanvasStore> {
   const ctx = new Context()
   contexts.push(ctx)
-  await ctx.plugin(Storage)
-  await ctx.plugin(StorageJson, { root: mkdtempSync(join(tmpdir(), 'oa-canvas-windows-')) })
-  await ctx.plugin(StorageDomain, { backend: 'json' })
+  await ctx.plugin(await defaultOf(HOST_MODULES.storage))
+  await ctx.plugin(await moduleOf(HOST_MODULES.json), { root: mkdtempSync(join(tmpdir(), 'oa-canvas-windows-')) })
+  await ctx.plugin(await moduleOf(HOST_MODULES.domain), { backend: 'json' })
   const dispose = (): void => {}
   ctx.provide('typert', {
     lookups: { configure: () => dispose },
     contexts: { configureHost: () => dispose },
     resources: { register: vi.fn(() => dispose) },
   } as never)
-  await ctx.plugin(CanvasStore)
-  return new Promise<CanvasStore>((resolve) => { ctx.inject(['canvasStore'], (scope) => { resolve(scope.canvasStore) }) })
+  await ctx.plugin(await defaultOf(HOST_MODULES.store))
+  return new Promise<HostCanvasStore>((resolve) => {
+    ctx.inject(['canvasStore'] as never, (scope: unknown) => { resolve((scope as { readonly canvasStore: HostCanvasStore }).canvasStore) })
+  })
 }
 
 /** What the Host has stored now. */
-async function storedOf(store: CanvasStore) {
+async function storedOf(store: HostCanvasStore) {
   const controller = new AbortController()
   for await (const frame of store.follow(controller.signal)) {
     controller.abort()
@@ -66,7 +90,7 @@ interface CanvasWindow {
   deliver(): Promise<void>
 }
 
-async function openWindow(store: CanvasStore, canvasId: CanvasId, name: string): Promise<CanvasWindow> {
+async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: string): Promise<CanvasWindow> {
   const inbox: CanvasFollowFrame[] = []
   const records = new CanvasRecords(changes => store.write(changes), () => Date.now())
   const follow = new AbortController()

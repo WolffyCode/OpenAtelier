@@ -121,7 +121,7 @@ class SettlingRecords {
 
   /** A card's components in tab strip order. */
   componentsOf(cardId: string): ComponentRecord[] {
-    const byId = new Map(this.stored.componentsOf(cardId).map(component => [component.id, component]))
+    const byId = new Map<string, ComponentRecord>(this.stored.componentsOf(cardId).map(component => [component.id, component]))
     for (const [id, component] of this.components) {
       if (component?.cardId === cardId) byId.set(id, component)
       else byId.delete(id)
