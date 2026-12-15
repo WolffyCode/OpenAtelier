@@ -408,6 +408,8 @@
 | 0310-D7 | `tsconfig.host.json` | agent-contracts、hosts / canvas 的 Host 项目、会话 id 转换子项目进根 Host 项目；隔离样例不进 Host 汇总 |
 | 0310-D7 | `tsconfig.client.json` | 画布七个包的 Client 项目进根 Client 项目 |
 | 0310-D7 | `scripts/verify-package-readme-model-experience.ts` | 登记 agent-contracts 和画布七个包说明的模型体验 |
+| 0310-D7 | `scripts/gen-cordis-catalog.ts` | 画布、对话组件和主机是浏览器服务，逐键登记客户端 README 归属 |
+| 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 逐键核对文档路径及服务名，撤销登记应报分区错误 |
 | 0310-D7 | `scripts/gen-cordis-catalog.ts` | 记录本机身份服务的页面和设置面板的浏览器文档归属 |
 | 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉本机身份映射或设置面板归属会报错 |
 | 0310-D7 | `scripts/gen-doc-graphs.ts` | 登记本机身份服务的提供方和消费方 |

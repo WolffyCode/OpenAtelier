@@ -46,6 +46,23 @@ function baseline(): { input: WalkPartitionInput; maps: WalkPartitionMaps } {
 }
 
 describe('walkPartitionProblems', () => {
+  it.each([
+    ['canvas', 'canvas'], ['chatComponent', 'component-chat'], ['hosts', 'hosts'],
+  ] as const)('requires the browser service ctx.%s to name its documentation owner', (key, pkg) => {
+    const { input, maps } = baseline()
+    const source = `packages/oa/${pkg}/src/contract.ts`
+    const readme = `packages/oa/${pkg}/README.md`
+    const reason = SERVICE_WALK_EXEMPTIONS[key]!
+    expect(reason).toContain(readme)
+    expect(readFileSync(join(import.meta.dirname, '..', readme), 'utf8')).toContain('`ctx.' + key + '`')
+    const declaredKeys = new Map(input.declaredKeys).set(key, source)
+    const serviceWalkExemptions = { ...maps.serviceWalkExemptions, [key]: reason }
+    expect(walkPartitionProblems({ ...input, declaredKeys }, { ...maps, serviceWalkExemptions })).toEqual([])
+    expect(walkPartitionProblems({ ...input, declaredKeys }, maps)).toEqual([
+      expect.stringContaining(`ctx.${key} (${source}) is declared in a Context merge but invisible`),
+    ])
+  })
+
   it('accepts a partition where every declared key and event is rendered or exempted', () => {
     const { input, maps } = baseline()
     expect(walkPartitionProblems(input, maps)).toEqual([])
