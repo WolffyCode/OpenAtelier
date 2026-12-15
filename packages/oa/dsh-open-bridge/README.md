@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private browser plugin will take the open requests DSH sends to its right sidebar, which the canvas does not draw.
+This private browser plugin receives right sidebar navigation requests while the canvas owns the window.
 
 ## Table of Contents
 
@@ -21,11 +21,11 @@ This private browser plugin will take the open requests DSH sends to its right s
 
 ## Use this package
 
-The desktop composition loads it; nothing imports it.
+The plugin registers one open handler with `ctx.sidebarRight`. Disposing it restores the sidebar’s own navigation and availability checks.
 
 ## Understand the implementation
 
-The plugin is an empty skeleton plus a consumer that finds the chat component of a request's source Session.
+The handler captures the current canvas and the chat component matching the initiating Session. It logs those IDs, the entry kind and the trigger to the browser console without logging addresses or content. It shows a localized notice through the shared notification service.
 
 ## Model Experience
 
@@ -37,7 +37,7 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- The plugin registers nothing yet; its behavior arrives with the canvas work.
+- The canvas cannot display these destinations yet. The handler reports all tab kinds as unavailable.
 
 ### Dev Note
 

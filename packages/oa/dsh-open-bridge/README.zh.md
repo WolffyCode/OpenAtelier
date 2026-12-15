@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个私有浏览器插件以后接住 DSH 发给右栏的打开请求；画布不画右栏。
+画布接管窗口时，这个私有浏览器插件接收发给右栏的打开请求。
 
 ## 目录
 
@@ -22,12 +22,12 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-桌面组合加载它，别的包不引它。
+插件向 `ctx.sidebarRight` 登记唯一的打开接手者，卸载时恢复右栏自己的导航和可用性判断。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-插件现在是空骨架，另有一个按请求的来源会话找对话组件的消费者。
+收到请求时，插件立即确定当前画布和发起会话对应的对话组件。浏览器控制台只记录这两个标识、入口类型和触发方式，不记录地址或正文。插件通过共用提示条显示本地化说明。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -41,7 +41,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 插件现在什么都不登记，行为随画布的工作加进来。
+- 画布暂时无法展示这些目标，接手者将所有页签类型标为不可用。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -518,6 +518,7 @@
 | 0310-P5 | `pnpm-lock.yaml` | 设置外壳的插槽、权限、命令和会话依赖 |
 | 0310-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成本机身份服务的模型目录 |
 | 0310-D3 | `pnpm-lock.yaml` | 计划点击的无头浏览器测试依赖 |
+| 0310-P8 | `pnpm-lock.yaml` | 地址桥接入右栏、上下文菜单和语言服务 |
 
 ## 迁走
 

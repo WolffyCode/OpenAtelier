@@ -5,6 +5,11 @@
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../../core/session" },
+    { "path": "../../util/brand" },
+    { "path": "../../client/ui-slots" },
+    { "path": "../../client/ui-sidebar-right" },
+    { "path": "../../client/ui-context-menu" },
+    { "path": "../../client/locale/tsconfig.client.json" },
     { "path": "../agent-contracts" },
     { "path": "../hosts/tsconfig.client.json" },
     { "path": "../canvas/tsconfig.client.json" },

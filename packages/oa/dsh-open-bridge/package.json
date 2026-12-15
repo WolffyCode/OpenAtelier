@@ -20,7 +20,13 @@
   },
   "dsh": {
     "client": {
-      "platform": "web"
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-context-menu",
+        "@deepseek-ai/dsh-client-locale",
+        "@openatelier/canvas"
+      ]
     }
   },
   "scripts": {
@@ -38,6 +44,10 @@
     "@openatelier/hosts": "workspace:*",
     "@openatelier/canvas": "workspace:*",
     "@openatelier/component-chat": "workspace:*",
-    "@openatelier/chat-content-embedded": "workspace:*"
+    "@openatelier/chat-content-embedded": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-sidebar-right": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-context-menu": "workspace:*",
+    "@deepseek-ai/dsh-client-locale": "workspace:*",
+    "@deepseek-ai/dsh-brand": "workspace:*"
   }
 }
