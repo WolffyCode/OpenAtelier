@@ -16,6 +16,14 @@ packages:
   - python/sdk-runtime
 
 overrides:
+  # Keep the DSH model adapters on their original optional peers when Paseo
+  # adds newer SDK and WebSocket versions to the workspace.
+  '@google/genai@3.6.1>@modelcontextprotocol/sdk': '1.31.0'
+  'openai@7.59.0>ws': '8.21.3'
+  # Keep the test runners' YAML parser and the docs site's optional integrations
+  # independent of the private server's YAML and QR code dependencies.
+  'vite@8.2.2>yaml': '2.9.0'
+  '@vueuse/integrations@12.8.2>qrcode': '-'
   # The private server uses the JS SDK with an external CLI. Keep the native DSH test SDK intact.
   '@anthropic-ai/claude-agent-sdk@0.3.326>@anthropic-ai/claude-agent-sdk-darwin-arm64': '-'
   '@anthropic-ai/claude-agent-sdk@0.3.326>@anthropic-ai/claude-agent-sdk-darwin-x64': '-'
