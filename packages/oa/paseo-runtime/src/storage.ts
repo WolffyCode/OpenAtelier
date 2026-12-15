@@ -2,17 +2,21 @@
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createConnection } from 'node:net'
-import { lstatSync, unlinkSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { lstatSync, unlinkSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync, type Stats } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { ShutdownReason } from '@deepseek-ai/dsh-workspace'
 import { preparePaseoHome } from './environment.ts'
+import { isObject, parseObject } from './json.ts'
 import { isLocal, privateConfig } from './policy.ts'
 
 const formatVersion = 1
 const mode = 0o600
 const unsafe = 0o077
 const directoryMode = 0o700
+const lockName = 'paseo.pid'
+const stages = ['acquired', 'online', 'pending', 'stopped'] as const
+const shutdownReasons = ['quit', 'update', 'replace', 'dispose'] as const satisfies readonly ShutdownReason[]
 
 /** The shell supplies a stable identity across upgrades. */
 export interface Installation {
@@ -57,7 +61,7 @@ function privateDirectory(path: string) {
   }
 }
 
-function read(path: string) {
+function read(path: string): unknown {
   const stats = lstatSync(path, { throwIfNoEntry: false })
   if (!stats) {
     return undefined
@@ -66,7 +70,33 @@ function read(path: string) {
   if (!owned || !stats.isFile() || stats.nlink !== 1) {
     throw new IdentityConflict('Unsafe daemon metadata')
   }
-  return JSON.parse(readFileSync(path, 'utf8'))
+  const value: unknown = JSON.parse(readFileSync(path, 'utf8'))
+  return value
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0
+}
+
+/** @param value Journal entry read back from disk.
+ * @returns The owner when every field a later lock comparison reads is well formed.
+ */
+function parseOwner(value: unknown): Owner | undefined {
+  if (!isObject(value)) {
+    return undefined
+  }
+  const { pid, startedAt, serverId, version, listen } = value
+  const stage = stages.find(item => item === value.stage)
+  const reason = shutdownReasons.find(item => item === value.reason)
+  const isProcess = typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 1
+  const beforeHandshake = stage === 'acquired' || stage === 'stopped'
+  const hasServer = isText(serverId) || (serverId === null && beforeHandshake)
+  const hasReason = value.reason === undefined || reason !== undefined
+  if (!stage || !isProcess || !isText(startedAt) || !isText(version) || typeof listen !== 'string' || !hasServer || !hasReason) {
+    return undefined
+  }
+  const owner: Owner = { pid, startedAt, serverId, version, listen, stage }
+  return reason ? { ...owner, reason } : owner
 }
 
 function write(path: string, value: object) {
@@ -106,17 +136,15 @@ export class Storage {
       }
       return undefined
     }
-    if (!isDeepStrictEqual(record?.identity, this.identity) || !isLocal(this.home, record.owner?.listen)) {
+    if (!isObject(record) || !isDeepStrictEqual(record.identity, this.identity)) {
       throw new IdentityConflict('Wrong daemon installation')
     }
-    const owner = record.owner
-    const valid = ['acquired', 'online', 'pending', 'stopped'].includes(owner.stage)
-      && Number.isSafeInteger(owner.pid) && owner.pid > 1
-      && typeof owner.startedAt === 'string' && owner.startedAt.length > 0
-      && typeof owner.version === 'string' && owner.version.length > 0
-      && (owner.stage === 'acquired' || owner.stage === 'stopped' || typeof owner.serverId === 'string' && owner.serverId.length > 0)
-    if (!valid) {
+    const owner = parseOwner(record.owner)
+    if (!owner) {
       throw new IdentityConflict('Invalid ownership record')
+    }
+    if (!isLocal(this.home, owner.listen)) {
+      throw new IdentityConflict('Wrong daemon installation')
     }
     return owner
   }
@@ -157,8 +185,8 @@ export class Storage {
    * @param owner Installation journal identity.
    */
   verifyAbandonedLock(owner: Owner): void {
-    const path = join(this.home, 'paseo.pid')
-    const stats = lstatSync(path, { throwIfNoEntry: false })
+    const path = join(this.home, lockName)
+    const stats = this.lockStats()
     if (!stats) {
       return
     }
@@ -166,11 +194,26 @@ export class Storage {
     if (!stats.isFile() || stats.nlink !== 1 || stats.uid !== process.getuid?.()) {
       throw new IdentityConflict('Unsafe daemon lock')
     }
-    const lock = JSON.parse(readFileSync(path, 'utf8'))
-    const same = lock?.pid === owner.pid && lock.startedAt === owner.startedAt
-    if (!same || lock.uid !== stats.uid || lock.desktopManaged) {
+    let lock: Record<string, unknown> | undefined
+    try {
+      lock = parseObject(readFileSync(path, 'utf8'))
+    } catch (error) {
+      throw new IdentityConflict('Unreadable daemon lock', { cause: error })
+    }
+    const isOwnLock = lock !== undefined && lock.pid === owner.pid && lock.startedAt === owner.startedAt
+      && lock.uid === stats.uid && !lock.desktopManaged
+    if (!isOwnLock) {
       throw new IdentityConflict('Abandoned lock does not belong to this installation')
     }
+  }
+
+  /** Paseo reads an empty lock as abandoned mid-write and deletes it on its next acquisition
+   * (`pid-lock.ts` readPidLock and removeEmptyPidLock), so only a non-empty file names an owner.
+   * @returns The lock entry when it can name an owner.
+   */
+  private lockStats(): Stats | undefined {
+    const stats = lstatSync(join(this.home, lockName), { throwIfNoEntry: false })
+    return stats?.size ? stats : undefined
   }
 
   /** The upstream stop path releases an orphaned PID file but leaves the Unix socket.
@@ -199,7 +242,7 @@ export class Storage {
     }
     signal.throwIfAborted()
     const after = lstatSync(path)
-    if (before.ino !== after.ino || before.dev !== after.dev || lstatSync(join(this.home, 'paseo.pid'), { throwIfNoEntry: false })) {
+    if (before.ino !== after.ino || before.dev !== after.dev || this.lockStats()) {
       throw new IdentityConflict('Endpoint changed during cleanup')
     }
     unlinkSync(path)
@@ -216,9 +259,8 @@ export class Storage {
         return false
       }
     }
-    const lock = join(this.home, 'paseo.pid')
     const socket = join(this.home, 'daemon.sock')
     const hasSocket = owner.listen === socket && lstatSync(socket, { throwIfNoEntry: false })
-    return !hasSocket && !lstatSync(lock, { throwIfNoEntry: false })
+    return !hasSocket && !this.lockStats()
   }
 }

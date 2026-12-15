@@ -1,6 +1,7 @@
 /** Private supervisor launch settings. Only the desktop shell selects the Node executable. */
 import { lstatSync, mkdirSync, readFileSync, realpathSync, type Stats } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
+import { parseObject } from './json.ts'
 
 const directoryMode = 0o700
 const otherPermissions = 0o077
@@ -34,7 +35,7 @@ export function preparePaseoHome(root: string, channel: string): string {
     throw new Error('Invalid desktop marker')
   }
   requirePrivateOwner(stats)
-  const record = JSON.parse(readFileSync(marker, 'utf8'))
+  const record = parseObject(readFileSync(marker, 'utf8'))
   if (!channel || record?.channel !== channel || record.formatVersion !== rootFormat) {
     throw new Error('Desktop identity mismatch')
   }

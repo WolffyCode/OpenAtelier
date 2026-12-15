@@ -13,7 +13,7 @@ async function exercise(context: TestContext, scenario: string) {
   const command = join(decoy, 'paseo')
   writeFileSync(command, '#!/bin/sh\nexit 1\n', { mode: 0o700, flag: 'wx' })
   const inherited = {
-    ...env, PASEO_HOME: decoy, PASEO_CLI: command, PASEO_LISTEN: '127.0.0.1:' + capture.settings.bait,
+    ...env, PASEO_HOME: decoy, PASEO_CLI: command, PASEO_LISTEN: `127.0.0.1:${capture.settings.bait}`,
     OA_TEST_NETWORK: 'invalid', NODE_OPTIONS: '--invalid',
   }
   const clean = supervisorEnvironment(inherited, env.PASEO_HOME, 'node')
@@ -38,24 +38,24 @@ test('a complete tree covers each restart and synchronous executable', async (co
   const second = evidence.events.find(entry => entry.event === 'ready' && entry.role === 'worker' && entry.generation === 2)
   assert.ok(second)
   second.generation = 1
-  assert.throws(() => verifyTraffic(evidence, host), /worker\/2/)
+  assert.throws(() => { verifyTraffic(evidence, host) }, /worker\/2/)
 })
 
 test('a worker missing its preload fails acceptance', async (context) => {
   const { host, evidence } = await exercise(context, 'omit')
-  assert.throws(() => verifyTraffic(evidence, host), /missing or duplicate self-check: worker\/2/)
+  assert.throws(() => { verifyTraffic(evidence, host) }, /missing or duplicate self-check: worker\/2/)
 })
 
 test('a thread without a preload fails even without network activity', async (context) => {
   const { host, evidence } = await exercise(context, 'omit-thread')
   assert.equal(evidence.escaped, 0)
-  assert.throws(() => verifyTraffic(evidence, host), /missing or duplicate self-check: thread\/2/)
+  assert.throws(() => { verifyTraffic(evidence, host) }, /missing or duplicate self-check: thread\/2/)
 })
 
 for (const scenario of ['shell', 'shared', 'eval']) {
   test(scenario + ' outside the monitored tree fails acceptance', async (context) => {
     const { host, evidence } = await exercise(context, scenario)
-    assert.throws(() => verifyTraffic(evidence, host), /unmonitored process/)
+    assert.throws(() => { verifyTraffic(evidence, host) }, /unmonitored process/)
   })
 }
 
@@ -77,6 +77,6 @@ for (const [scenario, role, layer] of [
     assert.equal(attempt.generation, 2)
     assert.ok(evidence.events.some(entry => entry.event === 'spawn' && entry.pid === attempt.pid))
     assert.equal(evidence.escaped, 0)
-    assert.throws(() => verifyTraffic(evidence, host), /outbound attempt/)
+    assert.throws(() => { verifyTraffic(evidence, host) }, /outbound attempt/)
   })
 }

@@ -45,7 +45,7 @@ export async function endpoint(home: string): Promise<string> {
   await once(server, 'listening')
   const address = server.address() as import('node:net').AddressInfo
   await server[Symbol.asyncDispose]()
-  return localhost + ':' + address.port
+  return `${localhost}:${address.port}`
 }
 
 /** @param home Canonical private home.

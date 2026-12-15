@@ -27,6 +27,9 @@ test('creates and reopens a private channel home', (context) => {
 test('rejects a different channel, permissive marker and permissive root before creating a home', (context) => {
   const { root, home } = desktop(context)
   assert.throws(() => preparePaseoHome(root, 'beta'), /identity/)
+  writeFileSync(join(root, marker), 'null')
+  assert.throws(() => preparePaseoHome(root, channel), /identity/)
+  writeFileSync(join(root, marker), record)
   chmodSync(join(root, marker), 0o644)
   assert.throws(() => preparePaseoHome(root, channel), /Private/)
   chmodSync(join(root, marker), 0o600)

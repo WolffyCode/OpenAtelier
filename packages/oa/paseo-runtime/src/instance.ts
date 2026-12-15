@@ -57,7 +57,7 @@ export class Instance<C extends Connection> {
   async open(signal: AbortSignal) {
     const { storage, config } = this
     const { control, server, timeoutMs } = config
-    let lock = await control.readDaemonInstance(storage.home)
+    let lock = await this.liveLock()
     let owner = storage.owner()
     const attached = !!lock
     if (!lock) {
@@ -109,10 +109,12 @@ export class Instance<C extends Connection> {
     const result = await control.startDaemonInstance({
       home, command, args: [server.supervisor], mode: 'managed',
       env: supervisorEnvironment(environment, home, executable), timeoutMs, signal,
-      onAcquired: ({ pid, startedAt }) => storage.save({
-        pid, startedAt, version: server.version, serverId: null, listen, stage: 'acquired',
-      }),
-      onReady: lock => checkLock(storage.owner(), lock, server.version),
+      onAcquired: ({ pid, startedAt }) => {
+        storage.save({ pid, startedAt, version: server.version, serverId: null, listen, stage: 'acquired' })
+      },
+      onReady: (lock) => {
+        checkLock(storage.owner(), lock, server.version)
+      },
     })
     if (!result.spawned) {
       throw new IdentityConflict('Another supervisor acquired the directory')
@@ -128,7 +130,7 @@ export class Instance<C extends Connection> {
    */
   async recover(owner: Owner, deadline: number, signal: AbortSignal): Promise<boolean> {
     const { storage, config: { control } } = this
-    if (await control.readDaemonInstance(storage.home)) {
+    if (await this.liveLock()) {
       return false
     }
     if (storage.released(owner)) {
@@ -148,7 +150,7 @@ export class Instance<C extends Connection> {
     const result = await control.stopDaemonInstance(storage.home, {
       instance: expected, force: false, keepTerminals: false, timeoutMs,
     })
-    if (result.action !== 'not_running' || await control.readDaemonInstance(storage.home)) {
+    if (result.action !== 'not_running' || await this.liveLock()) {
       return false
     }
     await storage.retireSocket(owner, signal)
@@ -163,7 +165,7 @@ export class Instance<C extends Connection> {
   async stop(owner: Owner, deadline: number, signal: AbortSignal) {
     const { storage, config } = this
     const { control } = config
-    const lock = await control.readDaemonInstance(storage.home)
+    const lock = await this.liveLock()
     if (!lock) {
       return this.recover(owner, deadline, signal)
     }
@@ -180,6 +182,17 @@ export class Instance<C extends Connection> {
     if (result.forced || result.pid !== owner.pid) {
       return false
     }
-    return !(await control.readDaemonInstance(storage.home)) && storage.released(owner)
+    return !(await this.liveLock()) && storage.released(owner)
+  }
+
+  /** Paseo refuses to read a lock it cannot parse, so neither adoption nor cleanup can prove ownership.
+   * @returns The running supervisor lock, if any.
+   */
+  private async liveLock(): Promise<Lock | null> {
+    try {
+      return await this.config.control.readDaemonInstance(this.storage.home)
+    } catch (error) {
+      throw new IdentityConflict('Unreadable daemon lock', { cause: error })
+    }
   }
 }

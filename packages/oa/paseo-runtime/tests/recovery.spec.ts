@@ -5,7 +5,11 @@ import { createServer } from 'node:net'
 import { dirname } from 'node:path'
 import { afterEach, test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/index.ts'
-import { fixture } from './fixture.ts'
+import type { DaemonInstance } from '@getpaseo/server/daemon-control'
+import type { Owner } from '../src/storage.ts'
+import { fixture, readJson } from './fixture.ts'
+
+type Journal = { owner: Owner }
 
 const signal = new AbortController().signal
 const deadline = () => performance.now() + 5000
@@ -23,7 +27,7 @@ for (const scenario of ['crash', 'prior boot', 'socket only', 'terminal only']) 
     assert.ok(existsSync(socket))
     assert.ok(existsSync(lockFile))
     if (scenario === 'prior boot') {
-      const old = JSON.parse(readFileSync(lockFile, 'utf8'))
+      const old = readJson(lockFile) as DaemonInstance
       writeFileSync(lockFile, JSON.stringify({ ...old, bootId: 'previous' }))
       retire(socket)
     }
@@ -59,7 +63,7 @@ test('a pending cold journal is unknown until orphan cleanup is verified', async
   assert.equal(cleanups.length, 1)
   assert.equal(existsSync(lockFile), false)
   assert.equal(existsSync(socket), false)
-  assert.equal(JSON.parse(readFileSync(record, 'utf8')).owner.stage, 'stopped')
+  assert.equal((readJson(record) as Journal).owner.stage, 'stopped')
   assert.equal(await reopened.inspect(signal), 'idle')
 })
 
@@ -153,7 +157,7 @@ test('late cold inspection cannot spend a second stop budget', async (context) =
 })
 
 for (const frozen of [true, false]) {
-  test('background discovery is protected with frozen=' + frozen, async (context) => {
+  test(`background discovery is protected with frozen=${String(frozen)}`, async (context) => {
     vi.useFakeTimers()
     const { runtime, stops } = fixture(context)
     const { generation } = await runtime.acquire(signal)
@@ -228,5 +232,5 @@ test('recovery retains pending journal until confirmed stop', async (context) =>
   await vi.advanceTimersByTimeAsync(64_999)
   assert.equal(readFileSync(record, 'utf8'), pending)
   await vi.advanceTimersByTimeAsync(1)
-  assert.equal(JSON.parse(readFileSync(record, 'utf8')).owner.stage, 'stopped')
+  assert.equal((readJson(record) as Journal).owner.stage, 'stopped')
 })

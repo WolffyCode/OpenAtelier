@@ -2,6 +2,7 @@
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseObject } from './json.ts'
 
 const serverPackage = '@getpaseo/server'
 const release = '0.21.4'
@@ -43,7 +44,7 @@ export function serverResources(
   }
   const manifest = join(root, 'package.json')
   checkFile(manifest)
-  const metadata = JSON.parse(readFileSync(manifest, 'utf8'))
+  const metadata = parseObject(readFileSync(manifest, 'utf8'))
   if (metadata?.name !== serverPackage || metadata.version !== release) {
     throw new Error('Unexpected Paseo release')
   }

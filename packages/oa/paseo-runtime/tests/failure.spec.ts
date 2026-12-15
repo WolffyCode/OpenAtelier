@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/index.ts'
 import { endpoint, isLocal } from '../src/policy.ts'
-import { fixture } from './fixture.ts'
+import type { Owner } from '../src/storage.ts'
+import { fixture, readJson } from './fixture.ts'
+
+type Journal = { identity: unknown; owner: Owner }
 
 const signal = new AbortController().signal
 const deadline = () => performance.now() + 5000
@@ -48,7 +51,7 @@ test('unowned directory, journal changes and policy drift prevent adoption', asy
   writeFileSync(configFile, '{}')
   const same = new PaseoRuntime(config)
   await assert.rejects(same.acquire(signal), /policy/)
-  const journal = JSON.parse(readFileSync(record, 'utf8'))
+  const journal = readJson(record) as Journal
   journal.owner.pid = -1
   writeFileSync(record, JSON.stringify(journal))
   await assert.rejects(same.acquire(signal), /record/)
@@ -135,7 +138,9 @@ test('close and reconnect failures reach the Host reporter', async (context) => 
   close.mockRejectedValue(new Error('close failed'))
   state.lock!.startedAt = 'other'
   listeners[0]!({ status: 'disconnected' })
-  await vi.waitFor(() => assert.equal(report.mock.calls.length, 2))
+  await vi.waitFor(() => {
+    assert.equal(report.mock.calls.length, 2)
+  })
 })
 
 test('a normal status change is ignored and a frozen disconnect does not reconnect', async (context) => {
@@ -188,10 +193,47 @@ test('refuse a reserved loopback target even when selected by the OS', async (co
 test('a newer ownership file is preserved at shutdown', async (context) => {
   const { runtime, stops, record } = fixture(context)
   await runtime.acquire(signal)
-  const next = JSON.parse(readFileSync(record, 'utf8'))
+  const next = readJson(record) as Journal
   next.owner.pid++
   writeFileSync(record, JSON.stringify(next))
   assert.deepEqual(await runtime.stop('replace', deadline(), signal), { kind: 'pending', reason: 'identity' })
-  assert.deepEqual(JSON.parse(readFileSync(record, 'utf8')), next)
+  assert.deepEqual(readJson(record), next)
   assert.equal(stops.length, 0)
+})
+
+const malformedJournals: [string, (journal: Journal) => unknown, RegExp][] = [
+  ['a non-object journal', () => [], /installation/],
+  ['a missing owner', journal => ({ ...journal, owner: null }), /record/],
+  ['an unknown stage', journal => ({ ...journal, owner: { ...journal.owner, stage: 'paused' } }), /record/],
+  ['an online owner without a server', journal => ({ ...journal, owner: { ...journal.owner, serverId: null } }), /record/],
+  ['an unknown shutdown reason', journal => ({ ...journal, owner: { ...journal.owner, reason: 'reboot' } }), /record/],
+  ['an empty start time', journal => ({ ...journal, owner: { ...journal.owner, startedAt: '' } }), /record/],
+  ['a numeric version', journal => ({ ...journal, owner: { ...journal.owner, version: 21 } }), /record/],
+  ['a non-text endpoint', journal => ({ ...journal, owner: { ...journal.owner, listen: 6767 } }), /record/],
+  ['a remote endpoint', journal => ({ ...journal, owner: { ...journal.owner, listen: '10.0.0.1:80' } }), /installation/],
+]
+for (const [label, change, expected] of malformedJournals) {
+  test(label + ' is never adopted', async (context) => {
+    const { runtime, config, record, tokens } = fixture(context)
+    await runtime.acquire(signal)
+    writeFileSync(record, JSON.stringify(change(readJson(record) as Journal)))
+    await assert.rejects(new PaseoRuntime(config).acquire(signal), expected)
+    assert.deepEqual(tokens, ['first'])
+  })
+}
+
+test('a non-error abort reason still rejects only the cancelled waiter', async (context) => {
+  const { runtime, state } = fixture(context)
+  const { promise: connected, resolve } = Promise.withResolvers<undefined>()
+  state.connected = connected.then(() => {})
+  const controller = new AbortController()
+  const cancelled = runtime.acquire(controller.signal)
+  const kept = runtime.acquire(signal)
+  controller.abort('closed')
+  const error = await cancelled.catch((caught: unknown) => caught)
+  assert.ok(error instanceof Error)
+  assert.match(error.message, /aborted/)
+  assert.equal(error.cause, 'closed')
+  resolve(undefined)
+  assert.equal((await kept).generation, 1)
 })

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
-import { existsSync, renameSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, renameSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { vi, type Mock, type TestContext } from 'vitest'
 import type { DaemonInstance } from '@getpaseo/server/daemon-control'
@@ -38,7 +38,14 @@ interface RuntimeFixture {
   terminal: string
   cleanups: number[]
   leftovers: { socket: boolean; terminal: boolean; lock: boolean }
-  retire(path: string): void
+  retire: (path: string) => void
+}
+
+/** @param path JSON file written by the runtime or the fixture.
+ * @returns The parsed document. Callers state the shape they expect.
+ */
+export function readJson(path: string): unknown {
+  return JSON.parse(readFileSync(path, 'utf8'))
 }
 
 /** @param context Owns a fresh synthetic desktop installation.
@@ -69,7 +76,8 @@ export function fixture(context: TestContext): RuntimeFixture {
   // Retired files stay under the test root until the owning test trashes it.
   function retire(path: string) {
     if (existsSync(path)) {
-      renameSync(path, join(root, 'retired-' + ++retired))
+      retired++
+      renameSync(path, join(root, `retired-${retired}`))
     }
   }
   const tokens: string[] = []
@@ -92,12 +100,14 @@ export function fixture(context: TestContext): RuntimeFixture {
       },
       async startDaemonInstance(input) {
         starts.push(input)
-        const listen: string = JSON.parse(readFileSync(configFile, 'utf8')).daemon.listen
+        const { listen } = (readJson(configFile) as { daemon: { listen: string } }).daemon
         input.onAcquired?.(lock)
         if (state.fail-- > 0) {
           throw new Error('address already in use')
         }
         const ready = { ...lock, listen }
+        // Paseo's acquirePidLock removes an empty lock before creating its own.
+        if (existsSync(lockFile) && !statSync(lockFile).size) retire(lockFile)
         writeFileSync(lockFile, JSON.stringify(ready), { mode: 0o644, flag: 'wx' })
         if (listen === socket) {
           // Close the fixture listener without unlinking its socket, as after a crash.
@@ -120,13 +130,14 @@ export function fixture(context: TestContext): RuntimeFixture {
         if (!state.lock) {
           assert.equal(options?.instance?.pid, lock.pid)
           assert.equal(options?.instance?.startedAt, lock.startedAt)
-          cleanups.push(options!.timeoutMs!)
-          if (!leftovers.lock) retire(lockFile)
+          cleanups.push(options.timeoutMs!)
+          // Paseo releases only a lock it can read. An empty file names no owner and stays.
+          if (!leftovers.lock && existsSync(lockFile) && statSync(lockFile).size) retire(lockFile)
           if (!leftovers.terminal) retire(terminal)
           return { action: 'not_running', pid: null, forced: false, usedLifecycleRpc: false }
         }
         assert.equal(options?.instance, state.lock)
-        stops.push(options!.timeoutMs!)
+        stops.push(options.timeoutMs!)
         if (state.release) {
           state.lock = null
           retire(lockFile)

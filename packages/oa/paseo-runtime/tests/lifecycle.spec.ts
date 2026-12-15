@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/index.ts'
-import { fixture } from './fixture.ts'
+import type { privateConfig } from '../src/policy.ts'
+import type { Owner } from '../src/storage.ts'
+import { fixture, readJson } from './fixture.ts'
+
+type Journal = { owner: Owner }
+type Settings = ReturnType<typeof privateConfig>
 
 const signal = new AbortController().signal
 const deadline = () => performance.now() + 8000
@@ -33,7 +38,7 @@ test('shared launch survives one cancelled waiter and publishes managed local se
   assert.equal(start!.env.DSH_HOME, undefined)
   assert.equal(start!.desktopManaged, undefined)
   assert.equal(start!.mode, 'managed')
-  const config = JSON.parse(readFileSync(configFile, 'utf8'))
+  const config = readJson(configFile) as Settings
   const disabled = { enabled: false }
   assert.deepEqual(config.daemon, {
     listen: join(env.PASEO_HOME, 'daemon.sock'), tools: disabled, usage: disabled, relay: disabled,
@@ -43,7 +48,7 @@ test('shared launch survives one cancelled waiter and publishes managed local se
   assert.equal(config.pluginsEnabled, false)
   assert.deepEqual(config.agents.skills.selection, { mode: 'custom', skills: [] })
   assert.equal(config.agents.resumeOnStartup, false)
-  assert.deepEqual(Object.keys(config.agents.providers).filter(id => config.agents.providers[id].enabled), ['claude'])
+  assert.deepEqual(Object.entries(config.agents.providers).filter(([, provider]) => provider.enabled).map(([id]) => id), ['claude'])
   for (const file of [configFile, record]) {
     assert.equal(statSync(file).mode & 0o777, 0o600)
   }
@@ -96,7 +101,7 @@ test('disconnect aborts old leases and refreshes credentials without a second su
 })
 
 for (const elapsed of [60_000, 64_000, 65_000]) {
-  test('overlaps protect the last completion until ' + elapsed, async (context) => {
+  test(`overlaps protect the last completion until ${elapsed}`, async (context) => {
     vi.useFakeTimers()
     const { runtime, stops, record } = fixture(context)
     const lease = await runtime.acquire(signal)
@@ -112,7 +117,7 @@ for (const elapsed of [60_000, 64_000, 65_000]) {
     if (elapsed < 65_000) {
       assert.deepEqual(result, pending('refresh'))
       assert.deepEqual(stops, [])
-      assert.equal(JSON.parse(readFileSync(record, 'utf8')).owner.stage, 'pending')
+      assert.equal((readJson(record) as Journal).owner.stage, 'pending')
     } else {
       assert.deepEqual(result, stopped)
       assert.deepEqual(stops, [6000])

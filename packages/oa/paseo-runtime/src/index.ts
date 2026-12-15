@@ -58,7 +58,9 @@ export async function apply(ctx: Host, config: Config): Promise<void> {
     environment: process.env, timeoutMs: config.timeoutMs ?? defaultTimeoutMs,
     retries: config.retries ?? defaultRetries, retryDelayMs: config.retryDelayMs ?? defaultDelayMs,
     // Background cleanup has no caller to reject. The journal preserves work for the next launch.
-    report: error => process.emitWarning(error instanceof Error ? error : new Error('Paseo lifecycle failure', { cause: error })),
+    report: (error) => {
+      process.emitWarning(error instanceof Error ? error : new Error('Paseo lifecycle failure', { cause: error }))
+    },
   })
   ctx.effect(() => ctx.workspaceRegistry.activities.register(runtime))
   ctx.effect(() => async () => {
@@ -99,7 +101,10 @@ async function until<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> 
   signal.throwIfAborted()
   let cancel!: () => void
   const cancelled = new Promise<never>((_, reject) => {
-    cancel = () => reject(signal.reason)
+    cancel = () => {
+      const reason: unknown = signal.reason
+      reject(reason instanceof Error ? reason : new Error('Operation aborted', { cause: reason }))
+    }
     signal.addEventListener('abort', cancel, { once: true })
   })
   try {
@@ -146,9 +151,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
 
   async acquire(signal: AbortSignal): Promise<Lease<C>> {
     signal.throwIfAborted()
-    if (this.frozen || this.stopping) {
-      throw new Error('Runtime frozen')
-    }
+    this.assertAccepting()
     const session = this.current ?? await until(this.ensureOnline(), signal)
     signal.throwIfAborted()
     if (session !== this.current || this.frozen) {
@@ -166,6 +169,13 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
         session.leases--
         this.schedule(session)
       },
+    }
+  }
+
+  // A separate check keeps the compiler from assuming the flag is still false after the launch awaits.
+  private assertAccepting() {
+    if (this.frozen || this.stopping) {
+      throw new Error('Runtime frozen')
     }
   }
 
@@ -212,7 +222,9 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     this.publish({ state: 'offline', reason: 'disconnect' })
     if (!this.frozen) {
       // Connection errors are already published by connect for all observers.
-      void this.ensureOnline().catch(error => this.config.report(error))
+      void this.ensureOnline().catch((error: unknown) => {
+        this.config.report(error)
+      })
     }
   }
 
@@ -221,7 +233,9 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     this.current = undefined
     session.unsubscribe()
     session.lost.abort()
-    void session.client.close().catch(error => this.config.report(error))
+    void session.client.close().catch((error: unknown) => {
+      this.config.report(error)
+    })
   }
 
   recordProbe(key: string, generation: number, phase: 'start' | 'finish') {
@@ -243,20 +257,26 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
       this.timer = setTimeout(() => {
         if (this.current === session && !session.leases && !this.frozen) {
           void this.stop('dispose', performance.now() + stopBudgetMs, new AbortController().signal)
-            .catch(error => this.config.report(error))
+            .catch((error: unknown) => {
+              this.config.report(error)
+            })
         }
       }, remaining)
     }
   }
 
-  async inspect(signal: AbortSignal): Promise<Activity> {
-    signal.throwIfAborted()
-    if (this.current) {
-      return this.current.probes.remaining ? 'active' : 'idle'
-    }
-    const stage = this.instance.storage.owner()?.stage
-    const idle = this.health.state === 'idle' && (!stage || stage === 'stopped')
-    return idle ? 'idle' : 'unknown'
+  inspect(signal: AbortSignal): Promise<Activity> {
+    // The executor turns an abort or an unreadable journal into a rejection.
+    return new Promise((resolve) => {
+      signal.throwIfAborted()
+      if (this.current) {
+        resolve(this.current.probes.remaining ? 'active' : 'idle')
+        return
+      }
+      const stage = this.instance.storage.owner()?.stage
+      const idle = this.health.state === 'idle' && (!stage || stage === 'stopped')
+      resolve(idle ? 'idle' : 'unknown')
+    })
   }
 
   async freeze(signal: AbortSignal) {

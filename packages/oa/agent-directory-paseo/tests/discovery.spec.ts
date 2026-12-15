@@ -32,9 +32,9 @@ function fakePaseo(env: NodeJS.ProcessEnv, claudeBinary?: string): Inspector {
       const child = spawn(claudeBinary ?? 'claude', ['--version'], { env, stdio: ['ignore', 'pipe', 'inherit'] })
       const result = { provider, requestId: 'fixture', error: null }
       let output = ''
-      child.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk })
+      child.stdout.setEncoding('utf8').on('data', (chunk: string) => { output += chunk })
       try {
-        const [code] = await once(child, 'close')
+        const [code] = await once(child, 'close') as [number | null]
         assert.equal(code, 0)
       } catch (error) {
         if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') {
