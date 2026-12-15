@@ -257,6 +257,9 @@
 | 0307-VI | `apps/desktop/src/host-process.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
 | 0307-VI | `apps/desktop/tests/smoke-network.spec.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
 | 0307-VI | `apps/desktop/tests/smoke-runtime.spec.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
+| 0308-C1 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 无凭据发送时按错误码显示行内提示，保留错误码 |
+| 0308-C1 | `packages/client/ui-chat/src/client/locale.ts` | 八种语言说明如何在设置中配置提供商或选择已有模型 |
+| 0308-C1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 验证缺凭据提示、错误码及无弹窗 |
 
 ## 删除
 
