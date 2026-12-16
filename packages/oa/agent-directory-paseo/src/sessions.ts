@@ -7,7 +7,7 @@ import type {
 import type { Capability, CreateInput, MessageId, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { ClaudeAccount } from './account.ts'
-import { claudeCodeId, offeredModes, selectableModels } from './catalog.ts'
+import { askEveryTime, claudeCodeId, offeredModes, selectableModels } from './catalog.ts'
 import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { claude } from './discovery.ts'
 import { delivered, ProviderFailure, translate } from './failure.ts'
@@ -445,7 +445,7 @@ function creationOptions(snapshot: ProviderSnapshot | undefined, input: CreateIn
   const models = selectableModels(snapshot)
   const modes = offeredModes(snapshot)
   const model = input.modelId ?? models.find(candidate => candidate.isDefault)?.id
-  const modeId = input.modeId ?? snapshot.defaultModeId ?? undefined
+  const modeId = input.modeId ?? askEveryTime
   const isOfferedModel = models.some(candidate => candidate.id === model)
   const isOfferedMode = modes.some(mode => mode.id === modeId)
   if (!model || !isOfferedModel || !modeId || !isOfferedMode) {

@@ -83,7 +83,7 @@ test('a ready, signed-in Claude offers selectable models and modes but never pla
     hostId, id: claudeCodeId, label: 'Claude Code', availability: 'ready', version: '2.1.326', login: 'authenticated',
     models: [{ id: 'opus', label: 'Opus', description: '' }, { id: 'sonnet', label: 'Sonnet', description: 'Fast' }],
     modes: [{ id: 'default', label: 'Always Ask', description: 'Ask first' }],
-    defaults: { modelId: 'opus' },
+    defaults: { modelId: 'opus', modeId: 'default' },
     capabilities: ['create', 'send', 'follow', 'cancel', 'respond'],
   })
   assert.deepEqual(calls.getProvidersSnapshot.mock.calls, [[{}], [{ cwd }]])

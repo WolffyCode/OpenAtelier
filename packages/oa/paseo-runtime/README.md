@@ -38,6 +38,7 @@ The checks do not change prompts or cache keys.
 ## Known Limitations and Deferred Work
 
 - The first acquisition starts or reattaches to the private daemon. The runtime protects known discovery operations for 65 seconds after completion. A provider must report its first stable baseline after reattachment. Background refreshes without observable events cannot extend the window. A discovery that has not finished 65 seconds after it started is reported once as a Host warning. A pending shutdown blocks replacement.
+- A stop asked while a discovery is still protected returns pending for the refresh and leaves the daemon to the next launch. Any later stop by the same runtime then reports unconfirmed, because recovery only reclaims a daemon whose lock is gone. A caller that must stop now waits until inspection reports idle first. Quit and restart are to handle this (C package).
 
 ### Dev Note
 

@@ -32,6 +32,11 @@ export const claudeCodeId = brandString<AgentId>('claude-code')
 const label = 'Claude Code'
 // Plan mode stays out of the options and defaults: 0311 offers no plan approval flow.
 const excludedModes = new Set(['plan'])
+/** Claude Code's mode that asks before each tool use. It is the default here whatever the daemon's default is (Paseo
+ * 0.21.4 defaults to auto, where a classifier approves on the user's behalf): every new request is asked anew, and
+ * nothing is approved for the user (design §1.3). The other offered modes stay choosable.
+ */
+export const askEveryTime = 'default'
 const usable: readonly Capability[] = ['create', 'send', 'follow', 'cancel', 'respond']
 const sendOnly: readonly Capability[] = ['send', 'follow', 'cancel', 'respond']
 const states: Record<ProviderSnapshot['status'], Availability> = {
@@ -81,7 +86,7 @@ export function claudeEntry(query: CatalogQuery, snapshot: ProviderSnapshot | un
   const models = selectableModels(snapshot)
   const modes = offeredModes(snapshot)
   const defaultModel = models.find(model => model.isDefault)
-  const defaultMode = modes.find(mode => mode.id === snapshot.defaultModeId)
+  const defaultMode = modes.find(mode => mode.id === askEveryTime)
   // Unknown is a wrapper or an older command that does not report the account; only a confirmed sign-out blocks.
   const isAccountSettled = login === 'authenticated' || login === 'unknown'
   const isUsable = availability === 'ready' && isAccountSettled

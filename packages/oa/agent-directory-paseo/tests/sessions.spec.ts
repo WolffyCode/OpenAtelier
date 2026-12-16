@@ -199,12 +199,13 @@ test('repeating one reservation returns the same agent and creates nothing new',
   await assert.rejects(sessions.create(reservation({ modelId: 'opus', modeId: 'default' }), signal), failsWith('conflict'))
 })
 
-test('the daemon defaults are used when allowed, and creation without an allowed default is refused', async () => {
+test('creation asks before each tool use whatever the daemon defaults to, takes its default model, and needs both offered', async () => {
   const { sessions, state, calls } = setup()
-  state.entries = [claudeSnapshot({ defaultModeId: 'default' })]
+  const modes = [{ id: 'plan', label: 'Plan Mode' }, { id: 'default', label: 'Always Ask' }, { id: 'auto', label: 'Auto mode' }]
+  state.entries = [claudeSnapshot({ defaultModeId: 'auto', modes })]
   await sessions.create(reservation(), signal)
   assert.deepEqual([calls.createAgent.mock.calls[0]![0].model, calls.createAgent.mock.calls[0]![0].modeId], ['opus', 'default'])
-  state.entries = [claudeSnapshot({ defaultModeId: null })]
+  state.entries = [claudeSnapshot({ defaultModeId: 'auto', modes: modes.filter(mode => mode.id !== 'default') })]
   await assert.rejects(sessions.create(reservation(), signal), failsWith('invalid'))
   const hiddenDefault = [{ provider: 'claude', id: 'hidden', label: 'Hidden', isDefault: true, isSelectable: false }]
   const noDefaults = [

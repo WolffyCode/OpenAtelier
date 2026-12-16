@@ -67,6 +67,27 @@ function workspace(entry: RelayEntry) {
   const record = (step: string, facts: unknown) => {
     appendFileSync(join(evidence, 'steps.jsonl'), redact(JSON.stringify({ at: new Date().toISOString(), step, facts })) + '\n')
   }
+  // Connections each daemon generation saw: Paseo's own built-in plugins, and this provider's client, which every
+  // subscription, read and write shares, so it connects once per generation.
+  const connections = () => {
+    const log = join(paths.data, 'paseo', 'daemon.log')
+    const counts = new Map<number, { plugins: number; clients: number; mostActive: number }>()
+    if (!existsSync(log)) return []
+    for (const line of readFileSync(log, 'utf8').split('\n')) {
+      if (!line.startsWith('{')) continue
+      const entry = JSON.parse(line) as { pid?: number; msg?: string; clientId?: unknown; sessions?: { activeConnections?: number } }
+      if (entry.pid === undefined) continue
+      const count = counts.get(entry.pid) ?? { plugins: 0, clients: 0, mostActive: 0 }
+      if (entry.msg === 'Client connected via hello') {
+        const isPlugin = typeof entry.clientId === 'string' && entry.clientId.startsWith('plugin:')
+        if (isPlugin) count.plugins++
+        else count.clients++
+      }
+      count.mostActive = Math.max(count.mostActive, entry.sessions?.activeConnections ?? 0)
+      counts.set(entry.pid, count)
+    }
+    return [...counts.values()].filter(count => count.plugins + count.clients > 0)
+  }
   const keepLogs = () => {
     const home = join(paths.data, 'paseo')
     if (!existsSync(home)) return
@@ -74,7 +95,7 @@ function workspace(entry: RelayEntry) {
       if (file.endsWith('.log')) writeFileSync(join(evidence, file.replaceAll('/', '_')), redact(readFileSync(join(home, file), 'utf8')))
     }
   }
-  return { root, evidence, paths, record, redact, keepLogs }
+  return { root, evidence, paths, record, redact, keepLogs, connections }
 }
 
 type Run = ReturnType<typeof workspace>
@@ -228,13 +249,15 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     const claude = agents.find(agent => agent.id === agentId)
     run.record('catalog', claude)
     assert.ok(claude, 'Claude Code is listed')
+    // OpenAtelier asks before each tool use by default, whatever Paseo's own default (auto) is.
+    assert.equal(claude.defaults.modeId, 'default')
     if (!claude.capabilities.includes('create')) {
       run.record('blocked', { reason: 'creation not offered', login: claude.login, availability: claude.availability })
       assert.fail(`Creation is not offered: availability ${claude.availability}, login ${claude.login}`)
     }
     // 2. An empty Session, claimed under the reserved id.
-    // Always Ask, so a write and a command come to the user rather than to Paseo's own classifier.
-    const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, modeId: 'default' }, signal)
+    // No mode chosen: the default asks, so the write and the command below come to the user.
+    const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work }, signal)
     const listed = await host.listSessions({ hostId }, signal)
     run.record('created', { ref, sessions: listed.length, claimed: listed.some(session => session.ref.id === ref.id) })
     const conversation = follow(host, ref, run)
@@ -314,6 +337,9 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     run.record('second-message', { reply: replies, remembers: replies.includes(marker), userMessagesBefore: userMessages, userMessagesWindow: afterUser })
     await resumed.close()
     run.record('warnings', first.warnings)
+    const seen = run.connections()
+    run.record('connections', seen)
+    assert.ok(seen.length >= 2 && seen.every(count => count.clients === 1), 'one client connection per daemon generation')
   } catch (error) {
     run.record('failure', { message: run.redact(error instanceof Error ? error.stack ?? error.message : String(error)) })
     throw error
