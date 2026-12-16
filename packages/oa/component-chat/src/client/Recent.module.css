@@ -196,7 +196,7 @@
   height: 6px;
   border-radius: 50%;
   corner-shape: round;
-  background: var(--oa-link-line);
+  background: var(--oa-unread);
   box-shadow: 0 0 0 1.5px var(--dsw-alias-bg-layer-2);
 }
 

@@ -6,22 +6,47 @@
  * bottom-right corner, and the card shadows of cards and the zoom chip.
  */
 
+/* A typed color, so a switch to another canvas fades the glow to its color instead of jumping (S13 §3: 220ms). */
+@property --oa-canvas-color {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
 .stage {
+  /* The window glows in the shown canvas's color from its top-left corner (S1, owner 12-17): drawn on the stage, so
+     panning, zooming and moving cards leave it where it is. Put together here, where the canvas color is set. */
+  --oa-canvas-glow: linear-gradient(
+    var(--oa-canvas-glow-angle),
+    color-mix(in srgb, var(--oa-canvas-color) var(--oa-canvas-glow-strength), transparent) 0%,
+    transparent var(--oa-canvas-glow-reach)
+  );
+
   position: absolute;
   inset: 0;
   /* clip, not hidden: a hidden box still scrolls when focus or script lands on a card out of sight, and that would carry
      the cards, the zoom chip and the pinned cards away from the camera. */
   overflow: clip;
   background-color: var(--dsw-alias-bg-base);
-  /* The stage writes the camera's dot spacing and offset (CanvasStage.tsx) so the grid pans and zooms with the cards. */
-  background-size: var(--oa-dot-spacing, 20px) var(--oa-dot-spacing, 20px);
-  background-position: var(--oa-dot-x, 0) var(--oa-dot-y, 0);
+  background-image: var(--oa-canvas-glow);
+  background-size: 100% 100%;
+  transition: --oa-canvas-color 220ms cubic-bezier(0.2, 0, 0, 1);
   user-select: none;
 }
 
-/* The owner wants a plain canvas, with the dots only while a card is moved or resized (演示页 30-卡片.css .canvas.arranging). */
+@media (prefers-reduced-motion: reduce) {
+  .stage {
+    transition: none;
+  }
+}
+
+/* The owner wants a plain canvas, with the dots only while a card is moved or resized (演示页 30-卡片.css .canvas.arranging),
+   over the glow. The stage writes the camera's dot spacing and offset (CanvasStage.tsx) so the grid pans and zooms with
+   the cards. */
 .stage[data-arranging] {
-  background-image: radial-gradient(circle at center, var(--oa-canvas-dot, transparent) 1px, transparent 1.2px);
+  background-image: radial-gradient(circle at center, var(--oa-canvas-dot, transparent) 1px, transparent 1.2px), var(--oa-canvas-glow);
+  background-size: var(--oa-dot-spacing, 20px) var(--oa-dot-spacing, 20px), 100% 100%;
+  background-position: var(--oa-dot-x, 0) var(--oa-dot-y, 0), 0 0;
 }
 
 /* ⌘ held: a drag pans anywhere, so the hand shows over the cards too (演示页 10-页面和画布.css .canvas.meta-held). */
@@ -348,7 +373,7 @@
 /* A maximized card fills the canvas over this shade; a click on the shade does nothing (spec 4-11). */
 .shade {
   position: absolute;
-  background: var(--oa-maximized-shade);
+  background: var(--oa-scrim);
 }
 
 .headButton {

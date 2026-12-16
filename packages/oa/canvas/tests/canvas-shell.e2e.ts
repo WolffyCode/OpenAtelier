@@ -107,6 +107,9 @@ it('makes a canvas with ⇧⌘E, each canvas keeping its cards, camera and focus
 
   await page.keyboard.press('Shift+Meta+KeyE')
   await canvasName.filter({ hasText: 'Canvas 2' }).waitFor()
+  // The window's glow takes the new canvas's color: the next unused one, blue (S1, S13 §4).
+  const glowColor = () => page.locator('[data-oa-canvas]').evaluate(element => element.style.getPropertyValue('--oa-canvas-color'))
+  expect(await glowColor()).toBe('#3574f0')
   expect(await page.locator(cards).count()).toBe(0)
   expect((await cameraOf(page)).transform).toBe('translate(0px, 0px) scale(1)')
   const made = await canvasList(page)
@@ -215,13 +218,16 @@ it('loads bundled canvas fonts and keeps custom fonts ahead of them', async () =
   expect(await head.evaluate(element => getComputedStyle(element).fontSize)).toBe('13px')
 })
 
-it('paints the spec dark palette and shows the camera-bound dot grid only while a card is arranged', async () => {
+it('paints the G1 palette, glows in the canvas color, and shows the camera-bound dot grid only while a card is arranged', async () => {
   const { page } = await openCanvas()
   const stage = page.locator('[data-oa-canvas]')
   const dotSpacing = () => stage.evaluate(element => element.style.getPropertyValue('--oa-dot-spacing'))
-  expect(await stage.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(19, 20, 22)')
-  const dots = () => stage.evaluate(element => getComputedStyle(element).backgroundImage)
-  expect(await dots()).toBe('none')
+  expect(await stage.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(38, 40, 44)')
+  // The window glows from its top-left corner in the first canvas's purple (S1, owner 12-17).
+  expect(await stage.evaluate(element => element.style.getPropertyValue('--oa-canvas-color'))).toBe('#955ae0')
+  const layers = () => stage.evaluate(element => getComputedStyle(element).backgroundImage)
+  expect(await layers()).toContain('linear-gradient(135deg')
+  expect(await layers()).not.toContain('radial-gradient')
   expect(await dotSpacing()).toBe('20px')
   await newChat(page)
   const card = page.locator(cards).first()
@@ -231,11 +237,13 @@ it('paints the spec dark palette and shows the camera-bound dot grid only while 
   await page.mouse.move(head.x + head.width / 2, head.y + 18)
   await page.mouse.down()
   await page.mouse.move(head.x + head.width / 2 + 40, head.y + 38, { steps: 6 })
-  expect(await dots()).toBe('radial-gradient(circle, rgba(255, 255, 255, 0.13) 1px, rgba(0, 0, 0, 0) 1.2px)')
+  // The dots lie over the glow while a card is moved.
+  const dotsOverGlow = /^radial-gradient\(circle, rgba\(255, 255, 255, 0\.09\) 1px, rgba\(0, 0, 0, 0\) 1\.2px\), linear-gradient\(135deg/u
+  expect(await layers()).toMatch(dotsOverGlow)
   await page.mouse.up()
-  expect(await dots()).toBe('none')
-  expect(await card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(30, 31, 34)')
-  expect(await card.evaluate(element => getComputedStyle(element).boxShadow)).toContain('rgba(84, 138, 247, 0.7)')
+  expect(await layers()).not.toContain('radial-gradient')
+  expect(await card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(25, 26, 28)')
+  expect(await card.evaluate(element => getComputedStyle(element).boxShadow)).toContain('rgba(155, 124, 255, 0.88)')
   const box = await stage.boundingBox()
   if (!box) throw new Error('canvas stage has no box')
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)

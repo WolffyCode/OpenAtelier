@@ -15,6 +15,7 @@ import { ValueSource } from '../../src/client/observable.ts'
 import { StageController } from '../../src/client/stage.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
 import type { CardId, CardPatchFields } from '../../src/types.ts'
+import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { memoryCanvas } from './memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './test-note.client.ts'
 
@@ -67,6 +68,8 @@ function memoryStorage(): DeviceStorage {
 }
 
 async function start(): Promise<void> {
+  // The stage sits under the shell's dark tokens, as in the window, so what the canvas draws from them shows here too.
+  for (const [token, modes] of Object.entries(OPENATELIER_THEME_TOKENS)) document.body.style.setProperty(token, modes.dark)
   const world = memoryCanvas({ area: { width: window.innerWidth, height: window.innerHeight }, notifyUnsupported: () => {} })
   const { model, registry, camera, cameraControl, area, records, echoes, externalWrite, failures } = world
   // Tabs are titled by their note, so one card can carry a title far longer than its header.
@@ -115,6 +118,7 @@ async function start(): Promise<void> {
     useArea: selectorHook(area),
     useGuides: selectorHook(stage.guides),
     useCanvas: selectorHook(model.currentCanvas),
+    useCanvasColor: selectorHook(new ValueSource<string | undefined>(undefined)),
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
     // The page is about:blank, which has no storage of its own: the hint counts live in memory for one test.
     hints: new GestureHints(memoryStorage()),

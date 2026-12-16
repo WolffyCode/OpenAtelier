@@ -176,6 +176,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     const canvas = canvases.list.getSnapshot().find(summary => summary.id === shownId)
     return canvas === undefined ? undefined : { name: canvas.name, color: canvas.color }
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
+  // The window glows in the shown canvas's color (S1, owner 12-17); the stage draws it, the color comes from the list.
+  const canvasColor = derived([canvasLabel], () => canvasLabel.getSnapshot()?.color)
   const reasons: PageCommandReasons = {
     noFocus: () => t('command.noFocus'),
     closing: () => t('command.closing'),
@@ -219,6 +221,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
         hooks: {
           drawn: model.drawn, focused: model.focused, camera: cameraSource, maximized: model.maximized, area, guides: stage.guides,
           canvas: model.currentCanvas,
+          canvasColor,
         },
         stage,
         hints,

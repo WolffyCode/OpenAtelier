@@ -4,7 +4,7 @@
  * it are `CardLayer.tsx`'s.
  * @module
  */
-import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SnapGuide } from '../../layout/snap.ts'
 import type { AreaSize, Camera } from '../../layout/world.ts'
@@ -30,6 +30,8 @@ export type StageInjected = {
     readonly area: HostObservable<AreaSize>
     readonly guides: HostObservable<readonly SnapGuide[]>
     readonly canvas: HostObservable<CanvasId>
+    /** The shown canvas's color, for the window's glow; undefined before the list has it. */
+    readonly canvasColor: HostObservable<string | undefined>
   }
   readonly stage: StageController
   readonly hints: GestureHints
@@ -113,13 +115,15 @@ function HintWords({ kind, t }: { readonly kind: GestureHint } & PropsLocale<'oa
  * @returns the stage.
  */
 export function CanvasStage({
-  renderSlot, t, stage, hints, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useCanvas, useContextMenu,
+  renderSlot, t, stage, hints, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useCanvas, useCanvasColor,
+  useContextMenu,
 }: StageProps) {
   const root = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
   const menus = useContextMenu()
   const percent = useCamera(camera => Math.round(camera.zoom * PERCENT))
   const canvasId = useCanvas(id => id)
+  const canvasColor = useCanvasColor(color => color)
   const tier = useObserved(stage.camera.tier)
   const hint = useObserved(hints.shown)
   useEffect(() => {
@@ -315,6 +319,7 @@ export function CanvasStage({
     className={css.stage}
     data-oa-canvas={canvasId}
     data-oa-tier={tier}
+    style={canvasColor === undefined ? undefined : { '--oa-canvas-color': canvasColor } as CSSProperties}
     onPointerDownCapture={onPointerDownCapture}
     onFocusCapture={onFocusCapture}
     onContextMenu={onContextMenu}
