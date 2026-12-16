@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
@@ -778,6 +778,50 @@ it('keeps a card pinned to the screen through a restart, and closes it while pin
   await page.locator('[data-pinned]').getByRole('button', { name: 'Close this card' }).click()
   await expect.poll(() => page.locator(cards).count()).toBe(0)
 })
+
+it('merges a chat card into another by its header on the real Host, and keeps both tabs after restart', async () => {
+  const { page, restart, sandbox } = await openCanvas()
+  const sessions = () => page.evaluate<[string, string][]>('window.__OA_PROBE__.sessions()')
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  const secondId = await second.getAttribute('data-oa-card')
+  const opened = (await sessions()).map(([componentId]) => componentId).toSorted()
+  const headCenter = async (card: Locator) => {
+    const box = await card.locator('[data-oa-card-head]').boundingBox()
+    if (!box) throw new Error('No card header')
+    // Left of the header buttons, on the title.
+    return { x: box.x + box.width * 0.4, y: box.y + box.height / 2 }
+  }
+  const from = await headCenter(first)
+  const onto = await headCenter(second)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(onto.x, onto.y, { steps: 12 })
+  await page.locator('[data-oa-merge-chip]').waitFor()
+  await page.mouse.up()
+  await expect.poll(() => page.locator(cards).count()).toBe(1)
+  const strip = () => page.locator('[data-oa-card="' + String(secondId) + '"] [role="tab"]')
+  const tabIds = () => strip().evaluateAll(tabs => tabs.map(tab => tab.getAttribute('data-tab')))
+  await expect.poll(() => strip().count()).toBe(2)
+  expect((await tabIds()).toSorted()).toEqual(opened)
+  expect(await strip().nth(1).getAttribute('aria-selected')).toBe('true')
+  const moved = await strip().nth(1).getAttribute('data-tab')
+  // Restart only once the Host stored the merge: the browser shows it before the write lands.
+  await expect.poll(() => storedCard(sandbox.home, String(secondId))?.selected).toBe(moved)
+  await restart()
+  await expect.poll(() => page.locator(cards).count()).toBe(1)
+  await expect.poll(() => strip().count()).toBe(2)
+  expect(await strip().nth(1).getAttribute('data-tab')).toBe(moved)
+  expect(await strip().nth(1).getAttribute('aria-selected')).toBe('true')
+})
+
+/** A card record as the Host stored it under a sandbox home, read straight from its document. */
+function storedCard(home: string, cardId: string): { readonly selected?: string } | undefined {
+  const documents = readdirSync(home, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.json') && entry.parentPath.includes('openatelier_canvas'))
+    .map(entry => JSON.parse(readFileSync(join(entry.parentPath, entry.name), 'utf8')) as { record?: { id?: string; selected?: string } })
+  return documents.find(document => document.record?.id === cardId)?.record
+}
 
 it('pans with ⌘ + left drag across a real chat card and from inside it', async () => {
   const { page } = await openCanvas()

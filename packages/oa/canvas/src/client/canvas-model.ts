@@ -352,7 +352,8 @@ export class CanvasModel implements CanvasService {
   /**
    * Merge a card into another as tabs (spec 4-09): its tabs go after the target's last tab in their strip order, the
    * target comes to the front showing the tab the merged card showed, with the focus and the keyboard, and the merged
-   * card goes. One write, so all of it lands or none of it does.
+   * card goes. One write, so all of it lands or none of it does; a refused merge puts the focus back on the dragged
+   * card, which its tab never left.
    * @param sourceId - the card dragged.
    * @param targetId - the card it was dropped on.
    * @returns the write.
@@ -367,7 +368,13 @@ export class CanvasModel implements CanvasService {
       .map(tab => ({ type: 'move-tab', id: tab.id, cardId: targetId, before: null }))
     const written = this.write([...moves, { type: 'card', value: { ...target, selected: shown, z: this.topZ() + 1 } }])
     this.focus({ cardId: targetId, componentId: shown }, true)
-    return written
+    return written.catch((error: unknown) => {
+      // The revert has already dropped the merge's focus, which named a tab the target no longer shows; a focus on
+      // anything else is the user's own since the release, and stays.
+      const isFocusDropped = this.focused.getSnapshot() === undefined
+      if (isFocusDropped) this.focus({ cardId: sourceId, componentId: shown }, true)
+      throw error
+    })
   }
 
   /**

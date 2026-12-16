@@ -198,6 +198,35 @@ describe('stage controller', () => {
     expect(harness.records.getSnapshot().cards.get(b)?.selected).toBe(shownBefore)
   })
 
+  it('puts everything back when the Host refuses a merge, and the focus on the dragged card', async () => {
+    const harness = canvasHarness()
+    harness.model.registerType(testNoteType())
+    const { stage } = stageOf(harness)
+    const opened = async (text: string): Promise<CardId> => {
+      const result = await harness.model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: text } }, userInitiated: false })
+      if (result.status !== 'opened') throw new Error(`no card for ${text}`)
+      return result.cardId
+    }
+    const [a, b] = [await opened('a'), await opened('b')]
+    await settle()
+    const before = harness.records.getSnapshot()
+    const shown = before.cards.get(a)?.selected
+    expect(shown).toBeDefined()
+    harness.failures.push(new Error('refused'))
+    const failure = vi.spyOn(console, 'error').mockImplementation(() => {})
+    stage.mergeCard(a, b)
+    await settle()
+    const after = harness.records.getSnapshot()
+    // The focus coming back raises the dragged card; nothing else of it changed.
+    const draggedBefore = before.cards.get(a)
+    expect({ ...after.cards.get(a), z: draggedBefore?.z }).toEqual(draggedBefore)
+    expect(after.components).toEqual(before.components)
+    expect(after.cards.get(b)?.selected).toBe(before.cards.get(b)?.selected)
+    expect(harness.model.focused.getSnapshot()).toEqual({ cardId: a, componentId: shown })
+    expect(failure).toHaveBeenCalledWith('canvas: a card change failed', expect.any(Error))
+    failure.mockRestore()
+  })
+
   it('scrolls every frame while the pointer stays at an edge, redraws the card, and stops off the edge or at the end', () => {
     const frames = manualFrames()
     const harness = canvasHarness()

@@ -60,7 +60,7 @@ function renderSlot(name: string): ReactNode {
 
 async function start(): Promise<void> {
   const world = memoryCanvas({ area: { width: window.innerWidth, height: window.innerHeight }, notifyUnsupported: () => {} })
-  const { model, registry, camera, area, records, echoes, externalWrite } = world
+  const { model, registry, camera, area, records, echoes, externalWrite, failures } = world
   // Tabs are titled by their note, so one card can carry a title far longer than its header.
   model.registerType(testNoteType({ title: ref => ({ getSnapshot: () => ref.state.note, subscribe: () => () => {} }) }))
   const note = (text: string) => ({ kind: TEST_NOTE_KIND, mode: 'state', state: { note: text } }) as const
@@ -90,6 +90,7 @@ async function start(): Promise<void> {
       closeCard: (id: CardId) => { externalWrite([{ type: 'close-card', id }]) },
     },
     holdEchoes: () => { echoes.hold() },
+    refuseNextWrite: () => { failures.push(new Error('fixture: the Host refused this write')) },
     releaseEchoes: () => { echoes.release() },
     camera: () => camera.getSnapshot(),
     linkClicks: () => linkClicks,

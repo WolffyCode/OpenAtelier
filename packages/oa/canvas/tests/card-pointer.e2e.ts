@@ -42,6 +42,8 @@ export interface CanvasFixture {
   /** Keep the Host's commits from reaching this window until they are released. */
   readonly holdEchoes: () => void
   readonly releaseEchoes: () => void
+  /** The Host refuses the next write this window sends. */
+  readonly refuseNextWrite: () => void
 }
 
 const REPO_ROOT = join(import.meta.dirname, '../../../..')
@@ -689,6 +691,25 @@ describe('a card dropped on another card\'s header merges into it as tabs (spec 
     expect(await page.locator(`[data-oa-card="${b}"] [role="tab"][aria-selected="true"]`).getAttribute('data-tab')).toBe(moved)
     expect(await chip().count()).toBe(0)
     expect(await marked(b, 'merge-target')).toBe(0)
+  })
+
+  it('leaves the dragged card as it was, focused, when the Host refuses the merge', async () => {
+    const { a, b } = await ids()
+    const before = await drawnRectOf(a)
+    const errors: string[] = []
+    page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
+    await dragOntoHeader(a, b)
+    await chip().waitFor()
+    await fixture((canvas) => { canvas.refuseNextWrite() })
+    await page.mouse.up()
+    await expect.poll(() => errors.some(error => error.includes('canvas: a card change failed'))).toBe(true)
+    expect(await cardOf(a)).toMatchObject({ tabs: 1, components: 1 })
+    expect((await cardOf(b))?.tabs).toBe(1)
+    expect(await drawnRectOf(a)).toEqual(before)
+    expect(await focusedCard()).toBe(a)
+    expect(await marked(a, 'merge-source')).toBe(0)
+    expect(await marked(b, 'merge-target')).toBe(0)
+    expect(await chip().count()).toBe(0)
   })
 
   it('does not merge when the pointer leaves the header before the release', async () => {
