@@ -1,6 +1,6 @@
 /**
  * The canvas's own menu items (0310 §6.2, spec 2-14): on the empty canvas "New card", "Fit all cards" and "Zoom to
- * 100%"; on a card header "Close this card"; and the zoom chip's menu. Component plugins add their own items to the
+ * 100%"; on a card header tab creation and closing; and the zoom chip's menu. Component plugins add their own items to the
  * same targets (the chat component adds "New conversation" to `canvas`).
  * @module
  */
@@ -46,6 +46,16 @@ export function registerCanvasMenus(menus: ContextMenus, stage: StageController,
       target: CANVAS_MENU_TARGET,
       order: VIEW_ORDER,
       resolve: () => [{ ...fitAll, separatorBefore: true }, actualSize],
+    }),
+    menus.register({
+      id: 'openatelier.canvas.add-tab',
+      target: CANVAS_CARD_MENU_TARGET,
+      order: NEW_CARD_ORDER,
+      resolve: (target) => {
+        const kind = stage.creatableKind(target.cardId)
+        if (kind === undefined) return []
+        return [{ id: 'add-tab', label: t('card.add'), run: () => { stage.addTab(target.cardId, kind) } }]
+      },
     }),
     menus.register({
       id: 'openatelier.canvas.close-card',

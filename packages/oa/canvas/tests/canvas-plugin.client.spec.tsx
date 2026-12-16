@@ -208,7 +208,8 @@ describe('cards on screen', () => {
     const [cardMenu] = menus.opened
     if (cardMenu === undefined) return
     const items = await menus.actions(cardMenu.target)
-    await settled(async () => { await items[0]?.run?.() })
+    expect(items.map(item => item.id)).toContain('add-tab')
+    await settled(async () => { await items.find(item => item.id === 'close-card')?.run?.() })
     await settled(() => runtime.flush())
     expect(canvas.cards.getSnapshot()[0]?.status).toBe('closed')
   })

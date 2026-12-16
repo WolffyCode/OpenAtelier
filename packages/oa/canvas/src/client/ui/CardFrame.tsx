@@ -29,6 +29,13 @@ function tabIdOf(tab: DrawnTab): ComponentId {
   return tab.kind === 'component' ? tab.record.id : tab.placeholder.id
 }
 
+// IntelliJ Platform expui icons adapted to JSX and currentColor. See packages/oa/NOTICE.
+function CloseIcon({ size }: { readonly size: number }) {
+  return <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+    <path d="M3.5 12.5L12.5 3.5M12.5 12.5L3.5 3.5" stroke="currentColor" strokeLinecap="round" />
+  </svg>
+}
+
 function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly context: CardContext }) {
   const { stage, renderSlot, t } = context
   const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
@@ -42,7 +49,7 @@ function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly context: 
   const isCreating = tab.kind === 'placeholder' && tab.placeholder.mode === 'init'
   const label = title ?? type?.label() ?? kind
   return <>
-    {type !== undefined && <span className={css.icon}>{renderSlot('canvas.component.icon', { size: 14 }, { entryKey: type.implementation })}</span>}
+    {type !== undefined && <span className={css.icon}>{renderSlot('canvas.component.icon', { size: 16 }, { entryKey: type.implementation })}</span>}
     <span className={css.title}>{isCreating ? t('tab.creating') : label}</span>
   </>
 }
@@ -66,8 +73,7 @@ export function CardFrame({ card, isFocused, menus, context }: {
   const cardId: CardId = record.id
   const rect: WorldRect = { x: record.x, y: record.y, w: record.w, h: record.h }
   const shown = tabs.find(tab => tabIdOf(tab) === selected)
-  const addKind = shown?.kind === 'component' ? shown.record.kind : shown?.placeholder.type.kind
-  const canAdd = addKind !== undefined && stage.registry.effective(addKind)?.create !== undefined
+  const addKind = tabs.length > 1 ? stage.creatableKind(cardId) : undefined
 
   useEffect(() => {
     const tab = strip.current?.querySelector<HTMLElement>(`[data-tab="${String(selected)}"]`)
@@ -162,12 +168,11 @@ export function CardFrame({ card, isFocused, menus, context }: {
                 event.stopPropagation()
                 stage.closeTab(tabIdOf(tab))
               }}
-            >×</button>
+            ><CloseIcon size={12} /></button>
           </div>)}
         </div>
         : shown !== undefined && <TabLabel tab={shown} context={context} />}
-      <span className={css.grow} />
-      {canAdd && <button
+      {addKind !== undefined && <button
         type='button'
         className={css.headButton}
         data-control=''
@@ -177,7 +182,31 @@ export function CardFrame({ card, isFocused, menus, context }: {
           event.stopPropagation()
           stage.addTab(cardId, addKind)
         }}
-      >+</button>}
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+          <path d="M7.5 1.5v12m-6-6h12" stroke="currentColor" strokeLinecap="round" />
+        </svg>
+      </button>}
+      <span className={css.grow} />
+      <button
+        type='button'
+        className={css.headButton}
+        data-control=''
+        aria-label={t('card.more')}
+        title={t('card.more')}
+        aria-haspopup='menu'
+        onClick={(event) => {
+          event.stopPropagation()
+          const bounds = event.currentTarget.getBoundingClientRect()
+          stage.openCardMenu(cardId, { x: bounds.left, y: bounds.bottom })
+        }}
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+          <circle cx="8" cy="3" r="1" />
+          <circle cx="8" cy="8" r="1" />
+          <circle cx="8" cy="13" r="1" />
+        </svg>
+      </button>
       <button
         type='button'
         className={css.headButton}
@@ -188,7 +217,7 @@ export function CardFrame({ card, isFocused, menus, context }: {
           event.stopPropagation()
           stage.closeCard(cardId)
         }}
-      >×</button>
+      ><CloseIcon size={16} /></button>
     </div>
     {shown === undefined && <NewComponentGrid cardId={cardId} context={context} />}
     {shown?.kind === 'component' && <ComponentContent key={shown.record.id} record={shown.record} context={context} />}

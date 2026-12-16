@@ -11,7 +11,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import { CANVAS_MENU_TARGET } from '../contract.ts'
+import { CANVAS_CARD_MENU_TARGET, CANVAS_MENU_TARGET } from '../contract.ts'
 import { CANVAS_ZOOM_MENU_TARGET } from './menus.ts'
 import { cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter, type WheelDelta } from '../layout/camera.ts'
 import { ACTUAL_SIZE, pannedCamera, worldPointAt, type AreaSize, type Extent, type Point, type WorldRect } from '../layout/world.ts'
@@ -97,6 +97,32 @@ export class StageController {
    */
   cardIdOf(raw: string): CardId {
     return brandString<CardId>(raw)
+  }
+
+  /**
+   * Open the header menu from the card's More button.
+   * @param cardId - the card that owns the button.
+   * @param point - the button anchor in viewport pixels.
+   */
+  openCardMenu(cardId: CardId, point: Point): void {
+    this.openMenu({ kind: CANVAS_CARD_MENU_TARGET, value: { canvasId: this.canvasId, cardId } }, point)
+  }
+
+  /**
+   * @param cardId - the card receiving a new tab.
+   * @returns The shown kind if it provides a creation view.
+   */
+  creatableKind(cardId: CardId): string | undefined {
+    const card = this.drawnCard(cardId)
+    if (card === undefined) return undefined
+    const shown = card.tabs.find((tab) => {
+      const id = tab.kind === 'component' ? tab.record.id : tab.placeholder.id
+      return id === card.selected
+    })
+    if (shown === undefined) return undefined
+    const kind = shown.kind === 'component' ? shown.record.kind : shown.placeholder.type.kind
+    if (this.registry.effective(kind)?.create === undefined) return undefined
+    return kind
   }
 
   /**
