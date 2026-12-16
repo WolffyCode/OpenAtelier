@@ -24,10 +24,30 @@ function baseline(ref: string): Lock {
   return lockSchema.parse(load(git('show', commit + ':' + lockPath)))
 }
 
+const canvas = 'packages/oa/canvas'
+
+/**
+ * 0310's canvas used vite-tsconfig-paths without declaring typescript, so pnpm filled the peer from whatever the lock
+ * held, and Paseo brings typescript 5.9.3. Canvas now declares the root's typescript; nothing else may change.
+ * @param actual Canvas in the candidate lock.
+ * @param root The workspace root in the candidate lock.
+ * @returns Canvas without that one declaration.
+ */
+function canvasBeforeTypescript(actual: Lock['importers'][string], root: Lock['importers'][string] | undefined) {
+  const added = actual['devDependencies']?.['typescript']
+  assert.deepEqual(added, root?.['devDependencies']?.['typescript'], 'Canvas typescript differs from the root')
+  const devDependencies = Object.fromEntries(Object.entries(actual['devDependencies'] ?? {}).filter(([name]) => name !== 'typescript'))
+  return { ...actual, devDependencies }
+}
+
 function checkImporters(base: Lock, candidate: Lock): void {
   for (const [path, original] of Object.entries(base.importers)) {
     const actual = candidate.importers[path]
     assert(actual, 'Missing importer ' + path)
+    if (path === canvas) {
+      assert.deepEqual(canvasBeforeTypescript(actual, candidate.importers['.']), original, 'Importer drift in ' + path)
+      continue
+    }
     if (path !== 'packages/oa/agent-contracts') {
       assert.deepEqual(actual, original, 'Importer drift in ' + path)
       continue
