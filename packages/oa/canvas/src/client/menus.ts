@@ -61,7 +61,7 @@ export function registerCanvasMenus(menus: ContextMenus, stage: StageController,
       id: 'openatelier.canvas.close-card',
       target: CANVAS_CARD_MENU_TARGET,
       order: CLOSE_ORDER,
-      resolve: target => [{ id: 'close-card', label: t('menu.closeCard'), run: () => { stage.closeCard(target.cardId) } }],
+      resolve: target => [{ id: 'close-card', label: t('menu.closeCard'), separatorBefore: true, run: () => { stage.closeCard(target.cardId) } }],
     }),
     menus.register({
       id: 'openatelier.canvas.zoom',

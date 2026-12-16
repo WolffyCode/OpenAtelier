@@ -69,6 +69,7 @@ export function CardFrame({ card, isFocused, menus, context }: {
   const frame = useRef<HTMLDivElement>(null)
   const suppressClick = useRef(false)
   const strip = useRef<HTMLDivElement>(null)
+  const head = useRef<HTMLDivElement>(null)
   const { record, tabs, selected } = card
   const cardId: CardId = record.id
   const rect: WorldRect = { x: record.x, y: record.y, w: record.w, h: record.h }
@@ -147,7 +148,20 @@ export function CardFrame({ card, isFocused, menus, context }: {
     }
     stage.focusCard(cardId, true)
   }
-  const headMenu = menus.getTriggerProps({ kind: CANVAS_CARD_MENU_TARGET, value: { canvasId: stage.canvasId, cardId } })
+  // The header menu opens below the header, so it never covers the title (spec 4-12): from the pointer across for a
+  // right click, from the header's outer corner for ⋮. The keyboard menu keys keep the menu service's own placement.
+  const openHeadMenu = (pointerX?: number): void => {
+    const header = head.current?.getBoundingClientRect()
+    /* v8 ignore next -- the header is mounted while it takes input */
+    if (header === undefined) return
+    stage.openCardMenu(cardId, { x: pointerX ?? header.right, y: header.bottom })
+  }
+  const headMenu = menus.getTriggerProps({ kind: CANVAS_CARD_MENU_TARGET, value: { canvasId: stage.canvasId, cardId } }, {
+    onContextMenu: (event) => {
+      event.preventDefault()
+      openHeadMenu(event.clientX)
+    },
+  })
 
   return <div
     ref={frame}
@@ -156,7 +170,7 @@ export function CardFrame({ card, isFocused, menus, context }: {
     data-focused={isFocused ? '' : undefined}
     style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: record.z }}
   >
-    <div className={css.head} data-oa-card-head='' onPointerDown={onHeadPointerDown} onClick={onHeadClick} {...headMenu}>
+    <div ref={head} className={css.head} data-oa-card-head='' onPointerDown={onHeadPointerDown} onClick={onHeadClick} {...headMenu}>
       {tabs.length > 1
         ? <div ref={strip} className={css.tabs} role='tablist'>
           {tabs.map(tab => <div
@@ -213,8 +227,7 @@ export function CardFrame({ card, isFocused, menus, context }: {
         aria-haspopup='menu'
         onClick={(event) => {
           event.stopPropagation()
-          const bounds = event.currentTarget.getBoundingClientRect()
-          stage.openCardMenu(cardId, { x: bounds.left, y: bounds.bottom })
+          openHeadMenu()
         }}
       >
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>

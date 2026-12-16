@@ -11,6 +11,7 @@ import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '
 import type { Config } from '../index.ts'
 import { ChatBody, ChatIcon, CreateChat, NewSession, contentHook } from './content.tsx'
 import { IslandSessions, recentSessions } from './recent.tsx'
+import { registerCardMenu } from './card-menu.ts'
 import { CanvasSessions } from './sessions.ts'
 import { observe, sessionTarget, Targets } from './targets.ts'
 
@@ -22,7 +23,7 @@ const en = {
   back: 'Back', close: 'Close', noResults: 'No sessions found', searchFailed: 'Content search failed. Showing local results.',
   chat: 'Chat', newSession: 'New session', newChat: 'New chat', cancel: 'Cancel',
   unsupported: 'This conversation cannot be displayed yet.', conflict: 'Two providers claimed this conversation.',
-  loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.',
+  loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.', thisMachine: 'This computer',
 }
 const zh = {
   sessions: '会话', recent: '最近的会话', filter: '按标题或工作区搜索', opening: '这个会话正在打开。',
@@ -30,7 +31,7 @@ const zh = {
   back: '返回', close: '关闭', noResults: '没有找到会话', searchFailed: '正文搜索失败，已显示本地结果。',
   chat: '对话', newSession: '新会话', newChat: '新建对话', cancel: '取消',
   unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
-  loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区',
+  loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区', thisMachine: '本机',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -129,5 +130,6 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     id: 'component-chat.new', target: 'canvas', order: 20,
     resolve: ({ at }) => [{ id: 'new-chat', label: t('newChat'), run: () => sessions.newAt(at) }],
   }), 'component-chat: canvas menu')
+  ctx.effect(() => registerCardMenu(ctx, targets, t), 'component-chat: card menu')
   ctx.effect(() => ctx.uiWorkspace.registerNavigationOwner(sessions), 'component-chat: navigation')
 }

@@ -652,6 +652,46 @@ it('interrupts only the focused run on double Escape', async () => {
   await second.getByRole('button', { name: 'Stop generating', exact: true }).first().waitFor()
 })
 
+it('opens one header menu from ⋮ and a right click, below the header, with the conversation actions above closing', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'menu')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const card = page.locator(cards).first()
+  const head = card.locator('[data-oa-card-head]')
+  const header = await head.boundingBox()
+  if (!header) throw new Error('No card header')
+  const menu = page.getByRole('menu')
+  const readMenu = async () => {
+    await menu.waitFor()
+    const box = await menu.boundingBox()
+    const items = await menu.getByRole('menuitem').allInnerTexts()
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'detached' })
+    return { box, items: items.map(item => item.split('\n')[0]?.trim()) }
+  }
+  await page.mouse.click(header.x + 60, header.y + header.height / 2, { button: 'right' })
+  const fromRightClick = await readMenu()
+  await card.getByRole('button', { name: 'More' }).click()
+  const fromMore = await readMenu()
+  const headerBottom = header.y + header.height
+  expect(fromRightClick.items).toEqual([
+    'default-workspace · This computer', 'Add another tab',
+    'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Open in', 'Archive session',
+    'Close this card',
+  ])
+  expect(fromMore.items).toEqual(fromRightClick.items)
+  expect(fromRightClick.box?.x).toBe(header.x + 60)
+  expect(fromMore.box?.x).toBe(header.x + header.width)
+  for (const { box } of [fromRightClick, fromMore]) expect(box?.y).toBeGreaterThanOrEqual(headerBottom)
+  await card.getByRole('button', { name: 'More' }).click()
+  await menu.getByRole('menuitem', { name: 'Rename' }).click()
+  const name = page.getByRole('dialog').locator('input')
+  await name.fill('菜单 改名')
+  await name.press('Enter')
+  await expect.poll(() => head.innerText()).toContain('菜单 改名')
+})
+
 it('pans with ⌘ + left drag across a real chat card and from inside it', async () => {
   const { page } = await openCanvas()
   await newChat(page)
