@@ -37,6 +37,9 @@ const replyMs = 180_000
 const restartMs = 150_000
 const pollMs = 250
 
+/** The published daemon-control module, typed as the runtime takes it. */
+type Control = ConstructorParameters<typeof PaseoRuntime>[0]['control']
+
 interface RelayEntry {
   readonly env: Readonly<Record<string, string>>
   readonly models: readonly unknown[]
@@ -105,11 +108,11 @@ async function start(run: Run, entry: RelayEntry) {
   const { paths } = run
   const requireServer = createRequire(join(runtimeRoot, 'package.json'))
   const controlUrl = pathToFileURL(requireServer.resolve('@getpaseo/server/daemon-control')).href
-  const control = await import(controlUrl)
+  const control = (await import(controlUrl)) as Control
   const warnings: string[] = []
   const report = (error: unknown) => { warnings.push(run.redact(String(error))) }
   const runtime = new PaseoRuntime({
-    root: paths.data, channel: 'alpha', installationId: 'real-glm', deploymentRoot: repository,
+    root: paths.data, channel: 'alpha', installationId: 'real-glm',
     control, client: createHostClient, server: serverResources(repository, controlUrl),
     command: process.execPath, executable: 'node',
     environment: {
