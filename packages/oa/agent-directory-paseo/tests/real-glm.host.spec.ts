@@ -50,17 +50,42 @@ interface RelayEntry {
 function relayEntry(): RelayEntry | undefined {
   const path = join(homedir(), '.paseo', 'config.json')
   if (!existsSync(path)) return undefined
-  const config = JSON.parse(readFileSync(path, 'utf8')) as { agents?: { providers?: Record<string, RelayEntry> } }
+  let config: { agents?: { providers?: Record<string, RelayEntry> } }
+  try {
+    config = JSON.parse(readFileSync(path, 'utf8')) as typeof config
+  } catch {
+    // The parser quotes the text around a syntax error, which may be another provider's credentials.
+    throw new Error('~/.paseo/config.json is not valid JSON')
+  }
   return config.agents?.providers?.[entryName]
+}
+
+/** Values shorter than this are not credentials, and replacing them would garble the evidence. */
+const shortestSecret = 8
+
+/** @param entry The relay entry.
+ * @returns Replaces every credential and relay address in a text, the longest first so an address goes whole.
+ */
+function redactor(entry: RelayEntry): (text: string) => string {
+  const secrets = Object.values(entry.env)
+  for (const value of Object.values(entry.env)) {
+    if (URL.canParse(value)) secrets.push(new URL(value).host)
+  }
+  const ordered = secrets.filter(secret => secret.length >= shortestSecret).sort((a, b) => b.length - a.length)
+  return text => ordered.reduce((result, secret) => result.split(secret).join('<redacted>'), text)
+}
+
+/** @param redact The run's redaction.
+ * @param error What the run failed with.
+ * @returns The failure as it may be shown: only its redacted text goes on, never the original error.
+ */
+function scrubbed(redact: (text: string) => string, error: unknown): Error {
+  return new Error(redact(error instanceof Error ? error.stack ?? error.message : String(error)))
 }
 
 /** Everything a run writes under its private root, and the evidence kept after it. */
 function workspace(entry: RelayEntry) {
-  const secrets = Object.values(entry.env).filter(value => value.length > 0)
-  for (const value of Object.values(entry.env)) {
-    if (URL.canParse(value)) secrets.push(new URL(value).host)
-  }
-  const redact = (text: string) => secrets.reduce((result, secret) => result.split(secret).join('<redacted>'), text)
+  const redact = redactor(entry)
   // The runtime only accepts a canonical root, and /tmp is a link on macOS.
   const root = realpathSync(mkdtempSync('/tmp/oa-real-glm-'))
   const evidence = mkdtempSync('/tmp/oa-real-glm-evidence-')
@@ -262,7 +287,9 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     // No mode chosen: the default asks, so the write and the command below come to the user.
     const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work }, signal)
     const listed = await host.listSessions({ hostId }, signal)
-    run.record('created', { ref, sessions: listed.length, claimed: listed.some(session => session.ref.id === ref.id) })
+    const claimed = listed.some(session => session.ref.id === ref.id)
+    run.record('created', { ref, sessions: listed.length, claimed })
+    assert.ok(claimed, 'the created Session is listed under its reserved id')
     const conversation = follow(host, ref, run)
     // The directory has no turn-end row from this provider (finding), so a turn ends when the Session is idle again
     // after a reply to the newest message.
@@ -273,6 +300,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     await host.send(ref, prompt(`Reply with exactly this word and nothing else: ${marker}`), signal)
     await until(() => ended(before), replyMs, 'the first reply')
     run.record('first-reply', { reply: conversation.reply(), kinds: conversation.kinds(), frames: conversation.state.frames })
+    assert.ok(conversation.reply().includes(marker), 'the first reply carries the marker')
     // 4. A write that needs approval: the request shows what will be written, then is allowed once.
     const content = `written-${marker}`
     before = conversation.users()
@@ -284,7 +312,9 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     await host.respond(ref, write.requestId, { kind: 'permission', optionId: allow.optionId }, signal)
     await until(() => ended(before), replyMs, 'the end of the write turn')
     const written = join(run.paths.work, 'approval.txt')
-    run.record('write-result', { exists: existsSync(written), matches: existsSync(written) && readFileSync(written, 'utf8').trim() === content })
+    const isWritten = existsSync(written) && readFileSync(written, 'utf8').trim() === content
+    run.record('write-result', { exists: existsSync(written), matches: isWritten })
+    assert.ok(isWritten, 'the approved write wrote what the request showed')
     // 5. A shell command that changes something (Claude Code runs read-only ones like echo without asking): without
     // a working directory from the daemon it can only be refused.
     before = conversation.users()
@@ -293,9 +323,12 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     run.record('shell-request', shell)
     const refuse = shell.kind === 'permission' ? shell.options.find(option => option.kind === 'reject_once') : undefined
     assert.ok(refuse, 'the shell command may be refused')
+    assert.deepEqual(shell.kind === 'permission' && shell.options.map(option => option.kind), ['reject_once'], 'a command without a directory can only be refused')
     await host.respond(ref, shell.requestId, { kind: 'permission', optionId: refuse.optionId }, signal)
     await until(() => ended(before), replyMs, 'the end of the shell turn')
-    run.record('shell-result', { created: existsSync(join(run.paths.work, 'shell-check.txt')), reply: conversation.reply(), kinds: conversation.turn().map(row => row.item.kind === 'update' ? row.item.update.sessionUpdate : row.item.kind) })
+    const isCreated = existsSync(join(run.paths.work, 'shell-check.txt'))
+    assert.ok(!isCreated, 'the refused command did not run')
+    run.record('shell-result', { created: isCreated, reply: conversation.reply(), kinds: conversation.turn().map(row => row.item.kind === 'update' ? row.item.update.sessionUpdate : row.item.kind) })
     // 6. A question, answered with its own choice ids.
     before = conversation.users()
     await host.send(ref, prompt('Use the AskUserQuestion tool to ask me one question: "Pick a color" with the options Red and Blue. Then tell me what I picked.'), signal)
@@ -313,7 +346,9 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     await until(() => conversation.users() > before && conversation.reply().includes('\n12'), replyMs, 'the count to start')
     await host.cancel(ref, signal)
     await until(async () => (await status()) === 'idle', replyMs, 'the stopped turn to end')
-    run.record('stopped', { cutShort: !conversation.reply().includes('399'), tail: conversation.reply().slice(-40) })
+    const isCutShort = !conversation.reply().includes('399')
+    run.record('stopped', { cutShort: isCutShort, tail: conversation.reply().slice(-40) })
+    assert.ok(isCutShort, 'the stop cut the count short')
     const userMessages = [...conversation.rows.values()].filter(row => row.item.kind === 'update' && row.item.update.sessionUpdate === 'user_message_chunk').length
     await conversation.close()
     // 8. Stop the Host and the private daemon, start again, find the same Session and continue it.
@@ -326,7 +361,9 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     first = await start(run, entry)
     const again = await first.host.listSessions({ hostId }, signal)
     const same = again.find(session => session.ref.id === ref.id)
-    run.record('restarted', { found: Boolean(same), sessions: again.length, newDaemon: daemon() !== undefined && daemon() !== before1 })
+    const isNewDaemon = daemon() !== undefined && daemon() !== before1
+    run.record('restarted', { found: Boolean(same), sessions: again.length, newDaemon: isNewDaemon })
+    assert.ok(isNewDaemon, 'the restart runs a new daemon')
     assert.ok(same, 'the same Session is found after the restart')
     const resumed = follow(first.host, ref, run)
     await until(() => resumed.state.frames > 0, restartMs, 'the history after the restart')
@@ -338,14 +375,17 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     const replies = resumed.reply()
     const afterUser = [...resumed.rows.values()].filter(row => row.item.kind === 'update' && row.item.update.sessionUpdate === 'user_message_chunk').length
     run.record('second-message', { reply: replies, remembers: replies.includes(marker), userMessagesBefore: userMessages, userMessagesWindow: afterUser })
+    assert.ok(replies.includes(marker), 'the resumed Session remembers its first turn')
+    assert.equal(afterUser, userMessages + 1, 'the second message was delivered once')
     await resumed.close()
     run.record('warnings', first.warnings)
     const seen = run.connections()
     run.record('connections', seen)
     assert.ok(seen.length >= 2 && seen.every(count => count.clients === 1), 'one client connection per daemon generation')
   } catch (error) {
-    run.record('failure', { message: run.redact(error instanceof Error ? error.stack ?? error.message : String(error)) })
-    throw error
+    const failure = scrubbed(run.redact, error)
+    run.record('failure', { message: failure.message })
+    throw failure
   } finally {
     if (first) run.record('stop-final', await first.stop().catch((error: unknown) => run.redact(String(error))))
     run.keepLogs()
@@ -353,4 +393,15 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     // The private root holds the relay entry, so it goes as soon as the run is over.
     rmSync(run.root, { recursive: true, force: true })
   }
+})
+
+test('a failure of the run never carries the relay credentials or address', () => {
+  const token = 'sk-relay-token-0123456789'
+  const entry: RelayEntry = { env: { ANTHROPIC_AUTH_TOKEN: token, ANTHROPIC_BASE_URL: 'https://relay.example.invalid/api', SHORT: 'ab' }, models: [] }
+  const redact = redactor(entry)
+  const failure = scrubbed(redact, new Error(`POST https://relay.example.invalid/api with ${token} failed`))
+  assert.ok(!failure.message.includes(token) && !failure.message.includes('relay.example.invalid'), failure.message)
+  assert.ok(failure.message.startsWith('Error: POST <redacted> with <redacted> failed'), failure.message)
+  // A value too short to be a credential is left alone.
+  assert.equal(redact('ab cd'), 'ab cd')
 })
