@@ -17,17 +17,21 @@ export interface HostsService {
 export const HOSTS_SERVICE = 'hosts'
 
 /**
- * How the window's link to a host is doing (G8): `starting` until the first attempt has an outcome, `reconnecting`
- * after it had been connected, `offline` while the browser says it is offline, and `failed` once it has not been
- * connected for a while (the link keeps trying, and is `connected` again as soon as it gets through).
+ * How the window's link to a host is doing (G8, S16): `starting` until it first gets through, `reconnecting` after it
+ * had been connected, and `failed` once it has not been connected for a while (the link keeps trying, and is
+ * `connected` again as soon as it gets through). A browser that says it is offline is just not connected.
  */
-export type HostLinkState = 'starting' | 'connected' | 'reconnecting' | 'offline' | 'failed'
+export type HostLinkStatus =
+  | { readonly state: 'starting' | 'connected' | 'reconnecting'; readonly since: number }
+  | {
+    readonly state: 'failed'
+    readonly since: number
+    /** Failed before it was ever connected: the waiting page turns into the failed page, rather than a notice. */
+    readonly atStart: boolean
+  }
 
-/** A link state and when it began (`Date.now()` time). */
-export interface HostLinkStatus {
-  readonly state: HostLinkState
-  readonly since: number
-}
+/** A link state; `since` is when it began (`Date.now()` time). */
+export type HostLinkState = HostLinkStatus['state']
 
 /** The window's link to one host: its status, and a retry now. */
 export interface HostLink {

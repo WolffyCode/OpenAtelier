@@ -63,13 +63,8 @@ export class ConnectionHostLink implements HostLink {
       this.show('connected')
       return
     }
-    // Offline is its own reason; the count towards failed starts again once the browser is back online.
-    if (state === 'disconnected') {
-      this.stopFailTimer()
-      this.show('offline')
-      return
-    }
-    // Before the first outcome, or connecting: a failed link stays failed until it gets through.
+    // Before the first outcome, connecting, or the browser offline (S16 has no offline state: a local Host may still
+    // answer): a failed link stays failed until it gets through.
     if (this.current.state === 'failed') return
     this.show(this.waitingState())
     if (this.failTimer === undefined) this.startFailTimer()
@@ -96,7 +91,8 @@ export class ConnectionHostLink implements HostLink {
 
   private show(state: HostLinkState): void {
     if (this.current.state === state) return
-    this.current = { state, since: Date.now() }
+    const since = Date.now()
+    this.current = state === 'failed' ? { state, since, atStart: !this.hasConnected } : { state, since }
     for (const listener of [...this.listeners]) listener()
   }
 }

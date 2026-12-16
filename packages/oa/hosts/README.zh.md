@@ -26,7 +26,7 @@ kind: "package-reference"
 
 Host 代码从 `@openatelier/hosts/types` 引 `HostId`，浏览器代码从 `./client/contract` 引。注入 `hosts` 后读 `ctx.hosts.local` 和 `ctx.hosts.list`。
 
-注入 `hostStatus` 读窗口到主机的连接：`ctx.hostStatus.local` 从窗口一启动就有，`ctx.hostStatus.of(hostId)` 按主机取。每条连接有 `status`（`starting`、`connected`、`reconnecting`、`offline` 或 `failed`，带开始的时间）和立刻重试的 `reconnect()`。
+注入 `hostStatus` 读窗口到主机的连接：`ctx.hostStatus.local` 从窗口一启动就有，`ctx.hostStatus.of(hostId)` 按主机取。每条连接有 `status`（`starting`、`connected`、`reconnecting` 或 `failed`，带开始的时间；`failed` 还说明是不是刚打开就没连上）和立刻重试的 `reconnect()`。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -35,7 +35,7 @@ Host 要求 `OA_DATA_ROOT` 是绝对路径。首次使用时，它在文件锁�
 
 `ctx.localHostIdentity.describe()` 通过 Typert 把身份返回给已连接的浏览器。浏览器收到成功响应后才发布一条本机记录，卸载时撤销。读取失败会阻止激活。
 
-本机连接跟着连接服务的状态走。连接服务从不放弃，最长约 10 秒重试一次，所以 `failed` 由这里判定：刚打开 60 秒还没连上（`FAILED_AT_START_MS`），或者断开以后 2 分钟没连回来（`FAILED_AFTER_DROP_MS`）。之后照样重试，一连上就回到 `connected`。从 `failed` 重试会重新计时。浏览器离线时是 `offline`，回到在线后才开始计时。
+本机连接跟着连接服务的状态走。连接服务从不放弃，最长约 10 秒重试一次，所以 `failed` 由这里判定：刚打开 60 秒还没连上（`FAILED_AT_START_MS`），或者断开以后 2 分钟没连回来（`FAILED_AFTER_DROP_MS`）。之后照样重试，一连上就回到 `connected`。从 `failed` 重试会重新计时。浏览器报离线也算没连上，照常计时。
 
 <a id="model-experience"></a>
 ## 模型体验

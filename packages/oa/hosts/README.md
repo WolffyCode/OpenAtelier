@@ -25,7 +25,7 @@ This package owns the browser service `ctx.hosts` for the local host identity an
 
 Import `HostId` from `@openatelier/hosts/types` in Host code and from `./client/contract` in browser code. Inject `hosts` to read `ctx.hosts.local` and `ctx.hosts.list`.
 
-Inject `hostStatus` for the window's link to a host: `ctx.hostStatus.local` from the moment the window starts, and `ctx.hostStatus.of(hostId)` per host. A link has a `status` (`starting`, `connected`, `reconnecting`, `offline` or `failed`, with the time it began) and `reconnect()`, which tries again at once.
+Inject `hostStatus` for the window's link to a host: `ctx.hostStatus.local` from the moment the window starts, and `ctx.hostStatus.of(hostId)` per host. A link has a `status` (`starting`, `connected`, `reconnecting` or `failed`, with the time it began; a `failed` one also says whether it failed at start) and `reconnect()`, which tries again at once.
 
 ## Understand the implementation
 
@@ -33,7 +33,7 @@ The Host requires an absolute `OA_DATA_ROOT`. On first use it saves a random UUI
 
 `ctx.localHostIdentity.describe()` returns this identity to the connected browser over Typert. The browser publishes one local entry after a successful reply and removes it on disposal. A failed read prevents activation.
 
-The local link follows the connection's state. The connection never gives up and retries at most about every ten seconds, so `failed` is decided here: a start that has not got through in 60 seconds (`FAILED_AT_START_MS`), or a dropped link that has not come back in 2 minutes (`FAILED_AFTER_DROP_MS`). The link keeps retrying and becomes `connected` as soon as it gets through. A retry from `failed` starts the count again. While the browser is offline the link is `offline`, and the count starts once it is back online.
+The local link follows the connection's state. The connection never gives up and retries at most about every ten seconds, so `failed` is decided here: a start that has not got through in 60 seconds (`FAILED_AT_START_MS`), or a dropped link that has not come back in 2 minutes (`FAILED_AFTER_DROP_MS`). The link keeps retrying and becomes `connected` as soon as it gets through. A retry from `failed` starts the count again. A browser that reports itself offline counts as not connected, and the count goes on.
 
 ## Model Experience
 
