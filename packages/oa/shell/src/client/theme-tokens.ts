@@ -90,9 +90,10 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--dsw-alias-scrollbar-bg-l2': { light: 'rgb(229, 229, 229)', dark: 'rgba(255, 255, 255, 0.18)' },
   '--dsw-alias-scrollbar-hover-l1': { light: 'rgb(212, 212, 212)', dark: 'rgba(255, 255, 255, 0.34)' },
   '--dsw-alias-scrollbar-hover-l2': { light: 'rgb(212, 212, 212)', dark: 'rgba(255, 255, 255, 0.34)' },
-  // Canvas: the dot grid (--canvas-dot), card shadows (--card-shadow, --card-shadow-focus), and the selected tab on
+  // Canvas: the dot grid shown while a card is moved or resized (演示页 30-卡片.css .canvas.arranging), card shadows
+  // (--card-shadow, --card-shadow-focus), and the selected tab on
   // other cards and on the focused card (--bg-tab-inactive / --border-tab-inactive, --bg-tab-selected / --border-tab-selected).
-  '--oa-canvas-dot': { light: 'rgba(0, 0, 0, 0.08)', dark: 'rgba(255, 255, 255, 0.075)' },
+  '--oa-canvas-dot': { light: 'rgba(0, 0, 0, 0.08)', dark: 'rgba(255, 255, 255, 0.13)' },
   '--oa-card-shadow': {
     light: '0 1px 2px rgba(0, 0, 0, 0.08), 0 10px 28px -10px rgba(0, 0, 0, 0.18)',
     dark: '0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 28px -10px rgba(0, 0, 0, 0.7)',

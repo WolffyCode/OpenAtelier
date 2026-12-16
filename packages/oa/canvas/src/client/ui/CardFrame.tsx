@@ -95,6 +95,14 @@ export function CardFrame({ card, isFocused, menus, context }: {
     }
   }
   const zoom = (): number => stage.viewport.camera.getSnapshot().zoom
+  // The canvas shows its dot grid only while a card is moved or resized (Canvas.module.css .stage[data-arranging]).
+  const markArranging = (isArranging: boolean): void => {
+    const canvas = frame.current?.closest<HTMLElement>('[data-oa-canvas]')
+    /* v8 ignore next -- a mounted card is always inside the canvas stage */
+    if (canvas === null || canvas === undefined) return
+    if (isArranging) canvas.dataset.arranging = ''
+    else delete canvas.dataset.arranging
+  }
 
   const onHeadPointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
     const isPlainPress = event.button === 0 && !event.metaKey
@@ -104,8 +112,12 @@ export function CardFrame({ card, isFocused, menus, context }: {
     suppressClick.current = false
     const moved = (dx: number, dy: number): Partial<WorldRect> => ({ x: rect.x + dx / zoom(), y: rect.y + dy / zoom() })
     followDrag(event, {
-      move: (dx, dy) => { preview(moved(dx, dy)) },
+      move: (dx, dy) => {
+        markArranging(true)
+        preview(moved(dx, dy))
+      },
       end: (hasMoved, dx, dy) => {
+        markArranging(false)
         suppressClick.current = hasMoved
         if (hasMoved) stage.placeCard(cardId, moved(dx, dy))
       },
@@ -118,8 +130,12 @@ export function CardFrame({ card, isFocused, menus, context }: {
     const moved = (dx: number, dy: number): Partial<WorldRect> =>
       resizedFields(resizedRect(rect, edge, { x: dx / zoom(), y: dy / zoom() }, min), edge)
     followDrag(event, {
-      move: (dx, dy) => { preview(moved(dx, dy)) },
+      move: (dx, dy) => {
+        markArranging(true)
+        preview(moved(dx, dy))
+      },
       end: (hasMoved, dx, dy) => {
+        markArranging(false)
         if (hasMoved) stage.placeCard(cardId, moved(dx, dy))
       },
     })

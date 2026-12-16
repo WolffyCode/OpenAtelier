@@ -1,9 +1,9 @@
 /*
  * Canvas, cards and the zoom chip. Colors come from DSH's alias tokens, which the shell retints to the frozen spec's
  * openIdea dark palette (shell palette.ts); shapes follow the frozen spec (画布UI设计/README.md「令牌」,
- * 整窗画布.html .canvas / .card / .card-head / .tab / .zoomchip): the 20 px dot grid that moves with the camera,
- * card radius 10, header 36 high, tabs 26 high, zoom chip 32 high 12 pixels from the bottom-right corner, and the
- * card shadows of cards and the zoom chip.
+ * 整窗画布.html .canvas / .card / .card-head / .tab / .zoomchip): the 20 px dot grid that moves with the camera and shows
+ * while a card is moved or resized, card radius 10, header 36 high, tabs 26 high, zoom chip 32 high 12 pixels from the
+ * bottom-right corner, and the card shadows of cards and the zoom chip.
  */
 
 .stage {
@@ -12,10 +12,14 @@
   overflow: hidden;
   background-color: var(--dsw-alias-bg-base);
   /* The stage writes the camera's dot spacing and offset (CanvasStage.tsx) so the grid pans and zooms with the cards. */
-  background-image: radial-gradient(circle at center, var(--oa-canvas-dot, transparent) 1px, transparent 1.2px);
   background-size: var(--oa-dot-spacing, 20px) var(--oa-dot-spacing, 20px);
   background-position: var(--oa-dot-x, 0) var(--oa-dot-y, 0);
   user-select: none;
+}
+
+/* The owner wants a plain canvas, with the dots only while a card is moved or resized (演示页 30-卡片.css .canvas.arranging). */
+.stage[data-arranging] {
+  background-image: radial-gradient(circle at center, var(--oa-canvas-dot, transparent) 1px, transparent 1.2px);
 }
 
 .stage[data-panning] {
