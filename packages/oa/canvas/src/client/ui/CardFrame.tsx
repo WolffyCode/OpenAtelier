@@ -311,11 +311,12 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
   }
   // A tab dragged along the header moves in its strip; dragged off it, the tab becomes a card of its own, as large as
   // this one, under the pointer where the tab was grabbed; resting on another card's header puts it into that card
-  // (卡片设计稿 动画二). A pinned or maximized card only reorders: its tabs cannot leave it.
+  // (卡片设计稿 动画二). The tabs of a pinned or a maximized card do not drag this round (owner via the lead, 2026-12-16).
   const onTabPointerDown = (tabId: ComponentId) => (event: ReactPointerEvent<HTMLElement>): void => {
     const isOnControl = event.target instanceof Element && event.target.closest('button[data-control]') !== null
     const isStored = stage.model.component(tabId) !== undefined
-    if (event.button !== 0 || isOnControl || !isStored) return
+    const isHeldInPlace = pinned !== undefined || isMaximized
+    if (event.button !== 0 || isOnControl || !isStored || isHeldInPlace) return
     // The header's own press moves the whole card.
     event.stopPropagation()
     suppressClick.current = false
@@ -324,7 +325,6 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     const headElement = head.current
     /* v8 ignore next -- a tab is always inside a mounted strip, header and canvas stage */
     if (canvas === null || stripElement === null || headElement === null) return
-    const canLeave = pinned === undefined && !isMaximized
     const grabbed = stage.worldAt(areaPointIn(canvas, event))
     const grabOffset = { x: grabbed.x - rect.x, y: grabbed.y - rect.y }
     let pointer = { at: areaPointIn(canvas, event), client: { x: event.clientX, y: event.clientY } }
@@ -369,7 +369,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
         const band = headElement.getBoundingClientRect()
         const isAlongHeader = next.clientY >= band.top && next.clientY <= band.bottom
           && next.clientX >= band.left && next.clientX <= band.right
-        if (isAlongHeader || !canLeave) {
+        if (isAlongHeader) {
           stage.endMove()
           detached = undefined
           delete canvas.dataset.arranging

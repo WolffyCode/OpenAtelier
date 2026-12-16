@@ -976,7 +976,7 @@ it('merges a chat card into another by its header on the real Host, and keeps bo
   expect(await strip().nth(1).getAttribute('aria-selected')).toBe('true')
   const moved = await strip().nth(1).getAttribute('data-tab')
   // Restart only once the Host stored the merge: the browser shows it before the write lands.
-  await expect.poll(() => storedCard(sandbox.home, String(secondId))?.selected).toBe(moved)
+  await expect.poll(() => storedRecord(sandbox.home, String(secondId))?.selected).toBe(moved)
   await restart()
   await expect.poll(() => page.locator(cards).count()).toBe(1)
   await expect.poll(() => strip().count()).toBe(2)
@@ -1034,7 +1034,7 @@ it('takes a chat tab out of its card into a new card on the real Host, and keeps
   // The card the tab left is back to one tab, drawn as a title line.
   await expect.poll(() => strip.count()).toBe(0)
   // The new card is as large as the card the tab came from (owner 2026-12-16).
-  const stored = () => ({ from: storedCard(sandbox.home, secondId), to: storedCard(sandbox.home, newId) })
+  const stored = () => ({ from: storedRecord(sandbox.home, secondId), to: storedRecord(sandbox.home, newId) })
   await expect.poll(() => stored().to?.w).toBe(stored().from?.w)
   expect(stored().to?.h).toBe(stored().from?.h)
   await restart()
@@ -1043,19 +1043,79 @@ it('takes a chat tab out of its card into a new card on the real Host, and keeps
   expect(leaving).not.toBe('')
 })
 
-/** The fields of a stored card these tests read. */
-interface StoredCard {
+it('moves a chat tab along its strip on the real Host and keeps the order after restart', async () => {
+  const { page, restart, sandbox } = await openCanvas()
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  const secondId = String(await second.getAttribute('data-oa-card'))
+  await mergeAt(page, first, await headerPoint(second))
+  const strip = () => page.locator('[data-oa-card="' + secondId + '"] [role="tab"]')
+  const tabIds = () => strip().evaluateAll(tabs => tabs.map(tab => tab.getAttribute('data-tab')))
+  await expect.poll(() => strip().count()).toBe(2)
+  const [leading, trailing] = await tabIds()
+  const from = await strip().nth(0).boundingBox()
+  const list = await page.locator('[data-oa-card="' + secondId + '"] [role="tablist"]').boundingBox()
+  if (!from || !list) throw new Error('No strip')
+  // Press the visible start of the first tab (the strip shows the selected second one) and take it past the second.
+  const pressX = Math.max(from.x, list.x) + 6
+  await page.mouse.move(pressX, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(list.x + list.width - 4, from.y + from.height / 2, { steps: 10 })
+  await page.mouse.up()
+  await expect.poll(tabIds).toEqual([trailing, leading])
+  // Restart only once the Host stored the new order.
+  const storedOrder = (id: string | null | undefined) => storedRecord(sandbox.home, String(id))?.order ?? Number.NaN
+  await expect.poll(() => storedOrder(leading) > storedOrder(trailing)).toBe(true)
+  await restart()
+  await expect.poll(tabIds).toEqual([trailing, leading])
+})
+
+it('puts a chat tab dropped on another card\'s header into that card on the real Host', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  const secondId = String(await second.getAttribute('data-oa-card'))
+  const firstId = String(await first.getAttribute('data-oa-card'))
+  await mergeAt(page, first, await headerPoint(second))
+  await page.keyboard.press('Meta+Alt+KeyN')
+  const third = page.locator('[data-oa-card]:not([data-oa-card="' + secondId + '"])')
+  await expect.poll(() => third.count()).toBe(1)
+  const thirdId = String(await third.getAttribute('data-oa-card'))
+  const tab = page.locator('[data-oa-card="' + secondId + '"] [role="tab"]').nth(1)
+  const moving = String(await tab.getAttribute('data-tab'))
+  const box = await tab.boundingBox()
+  if (!box) throw new Error('No tab')
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.4, box.y + 200, { steps: 6 })
+  const onto = await headerPoint(third)
+  await page.mouse.move(onto.x, onto.y, { steps: 10 })
+  await page.locator('[data-oa-merge-chip]').waitFor()
+  await page.mouse.up()
+  const thirdTabs = page.locator('[data-oa-card="' + thirdId + '"] [role="tab"]')
+  await expect.poll(() => thirdTabs.count()).toBe(2)
+  expect(await thirdTabs.nth(1).getAttribute('data-tab')).toBe(moving)
+  expect(await thirdTabs.nth(1).getAttribute('aria-selected')).toBe('true')
+  // The card it left is back to one tab, drawn as a title line.
+  await expect.poll(() => page.locator('[data-oa-card="' + secondId + '"] [role="tab"]').count()).toBe(0)
+  expect(firstId).not.toBe(thirdId)
+})
+
+/** The fields of a stored card or component these tests read. */
+interface StoredRecord {
+  readonly id?: string
   readonly selected?: string
   readonly w?: number
   readonly h?: number
+  readonly order?: number
 }
 
-/** A card record as the Host stored it under a sandbox home, read straight from its document. */
-function storedCard(home: string, cardId: string): StoredCard | undefined {
+/** A card or component record as the Host stored it under a sandbox home, read straight from its document. */
+function storedRecord(home: string, id: string): StoredRecord | undefined {
   const documents = readdirSync(home, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile() && entry.name.endsWith('.json') && entry.parentPath.includes('openatelier_canvas'))
-    .map(entry => JSON.parse(readFileSync(join(entry.parentPath, entry.name), 'utf8')) as { record?: StoredCard & { id?: string } })
-  return documents.find(document => document.record?.id === cardId)?.record
+    .map(entry => JSON.parse(readFileSync(join(entry.parentPath, entry.name), 'utf8')) as { record?: StoredRecord })
+  return documents.find(document => document.record?.id === id)?.record
 }
 
 it('pans with ⌘ + left drag across a real chat card and from inside it', async () => {

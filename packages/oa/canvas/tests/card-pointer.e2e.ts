@@ -835,6 +835,20 @@ describe('a tab dragged along its strip, off its card or onto another card (å¡ç
     expect((await cards()).length).toBe(4)
   })
 
+  it('does not take a tab out of a pinned card', async () => {
+    const { c } = await ids()
+    await page.locator(`[data-oa-card="${c}"] button[aria-label="card.pin"]`).click()
+    await expect.poll(async () => (await cardOf(c))?.pinned).toBeDefined()
+    const from = await tabCenter(c, 1)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x - 200, from.y + 300, { steps: 8 })
+    expect(await page.locator('[data-oa-detached-tab]').count()).toBe(0)
+    await page.mouse.up()
+    expect((await cards()).length).toBe(4)
+    expect((await cardOf(c))?.components).toBe(2)
+  })
+
   it('puts everything back on Escape', async () => {
     const { c } = await ids()
     const before = await tabIds(c)
