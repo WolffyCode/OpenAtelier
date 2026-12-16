@@ -16,6 +16,32 @@ import { componentSignals } from '../view-signals.ts'
 import css from './Canvas.module.css'
 import { useObserved } from './use-observed.ts'
 
+const SCROLL_IDLE_MS = 800
+
+function trackScrolling(content: HTMLDivElement | null) {
+  if (content === null) return
+  const timers = new Map<HTMLElement, number>()
+  const onScroll = (event: Event): void => {
+    const target = event.target
+    if (!(target instanceof HTMLElement)) return
+    window.clearTimeout(timers.get(target))
+    target.dataset.oaScrolling = ''
+    const timer = window.setTimeout(() => {
+      delete target.dataset.oaScrolling
+      timers.delete(target)
+    }, SCROLL_IDLE_MS)
+    timers.set(target, timer)
+  }
+  content.addEventListener('scroll', onScroll, true)
+  return () => {
+    content.removeEventListener('scroll', onScroll, true)
+    for (const [target, timer] of timers) {
+      window.clearTimeout(timer)
+      delete target.dataset.oaScrolling
+    }
+  }
+}
+
 /** The slots a card renders into. */
 export type CardSlots = PropsRenderSlots<'canvas.component.body' | 'canvas.component.create' | 'canvas.component.icon'>
 
@@ -102,7 +128,7 @@ export function ComponentContent({ record, context }: { readonly record: Compone
     case 'ok':
       return <div className={css.body} data-availability={availability.kind}>
         {availability.kind === 'archived' && <ArchivedBanner restore={availability.restore} t={t} />}
-        <div className={css.content}>
+        <div ref={trackScrolling} className={css.content}>
           <MountedBody record={record} implementation={type.implementation} context={context} />
         </div>
       </div>

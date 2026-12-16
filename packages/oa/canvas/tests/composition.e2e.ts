@@ -294,6 +294,31 @@ it('paints the spec dark palette and moves the dot grid with the camera', async 
   expect(Number.parseFloat(await dotSpacing())).toBeCloseTo(20 * percent / 100, 0)
 })
 
+it('fades only the scrollable edges of a long chat and hides its idle thumb', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  for (let turn = 0; turn < 4; turn += 1) {
+    await say(page, 'Scroll through conversation turn ' + String(turn))
+    await page.locator('p').filter({ hasText: reply }).nth(turn).waitFor()
+  }
+  const port = page.locator('[data-conversation-scroll]').first()
+  const edges = () => port.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return [style.getPropertyValue('--oa-fade-top'), style.getPropertyValue('--oa-fade-bottom')]
+  })
+  await port.evaluate((element) => { element.scrollTop = 0 })
+  await expect.poll(edges).toEqual(['0px', '18px'])
+  await port.hover()
+  await page.mouse.wheel(0, 100)
+  await expect.poll(edges).toEqual(['18px', '18px'])
+  await page.mouse.move(800, 500)
+  const thumb = () => port.evaluate(element => getComputedStyle(element).getPropertyValue('--dsh-scrollbar-thumb').trim())
+  await expect.poll(thumb).toBe('rgba(255, 255, 255, 0.18)')
+  await expect.poll(thumb).toBe('rgba(0, 0, 0, 0)')
+  await port.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  await expect.poll(edges).toEqual(['18px', '0px'])
+})
+
 it('keeps header actions aligned and moves tab creation to the strip after the first tab', async () => {
   const { page } = await openCanvas()
   await newChat(page)

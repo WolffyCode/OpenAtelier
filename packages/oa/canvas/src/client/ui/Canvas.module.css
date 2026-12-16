@@ -185,9 +185,7 @@
   }
 }
 
-/* Scrollbars appear only inside a tab's content: thin, and only while the content is pointed at (spec「滚动条」).
-   Width and thumb colours go through DSH's rebindable scrollbar variables (ui-theme scrollbar.css); a card is a surface
-   raised over the canvas, so it takes the elevated thumb pair. */
+/* Keep the gutter stable while the thumb grows from 4 to 6 px. */
 .body {
   position: relative;
   flex: 1;
@@ -195,16 +193,56 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  --dsh-scrollbar-width: 4px;
+  --dsh-scrollbar-width: 10px;
+  --dsh-scrollbar-thumb-border: 3px;
   --dsh-scrollbar-thumb: transparent;
   --dsh-scrollbar-thumb-hover: transparent;
 }
 
+.body [data-oa-scrolling] {
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+}
+
 @media (hover: hover) {
-  .body:hover {
+  .body .content:hover {
     --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
     --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   }
+
+  .body ::-webkit-scrollbar-thumb:hover {
+    --dsh-scrollbar-thumb-border: 2px;
+  }
+}
+
+/* An inactive timeline (no overflow) leaves both edges unmasked. */
+@property --oa-fade-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --oa-fade-bottom {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes fadeTop {
+  to { --oa-fade-top: 18px; }
+}
+
+@keyframes fadeBottom {
+  from { --oa-fade-bottom: 18px; }
+}
+
+.content [data-conversation-scroll] {
+  overscroll-behavior-y: contain;
+  mask-image: linear-gradient(transparent, black var(--oa-fade-top), black calc(100% - var(--oa-fade-bottom)), transparent);
+  animation-name: fadeTop, fadeBottom;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  animation-timeline: scroll(self y), scroll(self y);
+  animation-range: 0px 18px, calc(100% - 18px) 100%;
 }
 
 .body[data-availability='archived'] > .content {
