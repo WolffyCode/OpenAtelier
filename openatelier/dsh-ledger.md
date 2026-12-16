@@ -631,6 +631,7 @@
 | 0313-D42 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了提示条和确认框的类型，外壳插槽的出处行号跟着下移 |
 | 0313-D44 | `pnpm-lock.yaml` | 外壳、画布、对话插件加品牌包 ui-brand 依赖（G4 图标表只在品牌包一处） |
 | 0313-D45 | `pnpm-lock.yaml` | 设置插件加品牌包 ui-brand 依赖（浮岛的设置齿轮从图标表取） |
+| 0313-D22 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了「建会话中」的插槽 `canvas.component.starting`、打开的 inNewCard 和 placesOf，画布插槽的出处行号跟着移 |
 
 ## 迁走
 
