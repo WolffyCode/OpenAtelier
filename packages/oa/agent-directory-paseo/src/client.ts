@@ -1,5 +1,6 @@
 /** The part of the official daemon client this provider calls, narrowed so tests can stand in without the SDK. */
 import type { createHostClient } from '@getpaseo/client/node'
+import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
 
 type Official = ReturnType<typeof createHostClient>
@@ -44,9 +45,25 @@ export interface OpenedProject {
   readonly errorCode?: Opened['errorCode']
 }
 
-/** The newest whole turn of an agent's history. */
-export interface LatestTurn {
-  readonly entries: readonly { readonly item: Result<'fetchAgentTimeline'>['entries'][number]['item'] }[]
+type Page = Result<'fetchAgentTimeline'>
+
+/** One row of a timeline page, already merged by the daemon from its source events. */
+export type TimelineEntry = Pick<Page['entries'][number], 'item' | 'turnId' | 'seqStart' | 'seqEnd'>
+
+/** The newest whole turns of an agent's history and the agent as the daemon held it then. */
+export interface TimelinePage {
+  readonly epoch: string
+  readonly agent: AgentSnapshot | null
+  readonly entries: readonly TimelineEntry[]
+  readonly endCursor: Pick<NonNullable<Page['endCursor']>, 'seq'> | null
+  readonly hasOlder: boolean
+}
+
+/** Live timeline changes of one agent, delivered after the subscription is ready. */
+export interface TimelineObservation {
+  readonly ready: Promise<unknown>
+  subscribe(observer: { snapshot(): void; update(message: SessionOutboundMessage): void; error(error: unknown): void }): () => void
+  release(): Promise<void>
 }
 
 /** Calls this provider makes. The official client satisfies it structurally. */
@@ -70,7 +87,10 @@ export interface PaseoClient {
   fetchAgents(query: AgentsQuery): Promise<AgentsPage>
   fetchAgent(agentId: string): Promise<{ readonly agent: AgentSnapshot } | null>
   openProject(cwd: string): Promise<OpenedProject>
-  fetchAgentTimeline(agentId: string, options: { direction: 'tail'; limit: 1; wholeTurns: true }): Promise<LatestTurn>
+  fetchAgentTimeline(agentId: string, options: { direction: 'tail'; limit: number; wholeTurns: true }): Promise<TimelinePage>
+  observeTimeline(agentIds: [string], options: { signal: AbortSignal }): TimelineObservation
   createAgent(request: CreateRequest): Promise<AgentSnapshot>
   sendAgentMessage(agentId: string, text: string, options: { messageId: string; activeTurnBehavior: 'interrupt' }): Promise<unknown>
+  respondToPermissionAndWait(agentId: string, requestId: string, response: AgentPermissionResponse, timeout: number): Promise<unknown>
+  cancelAgent(agentId: string): Promise<void>
 }

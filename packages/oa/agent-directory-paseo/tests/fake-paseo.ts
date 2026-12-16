@@ -5,7 +5,7 @@ import type { HostId } from '@openatelier/agent-contracts/public'
 import type { Health } from '@openatelier/agent-contracts/host'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { ClaudeAccount } from '../src/account.ts'
-import type { AgentSnapshot, AgentsPage, AgentsQuery, CreateRequest, LatestTurn, PaseoClient, Snapshot } from '../src/client.ts'
+import type { AgentSnapshot, AgentsPage, AgentsQuery, CreateRequest, PaseoClient, Snapshot, TimelineObservation, TimelinePage } from '../src/client.ts'
 import { Guard } from '../src/leases.ts'
 import { UpdateBuffer } from '../src/update-buffer.ts'
 
@@ -63,7 +63,22 @@ export function diagnosticOf(auth: string | undefined): string {
   return [...rows, '  Models: 2', '  Status: Ready'].join('\n')
 }
 
+/** A row of the newest turn as a test states it; the fake numbers its source events. */
+export interface TurnRow { readonly item: TimelinePage['entries'][number]['item'] }
+
+/** @param rows The newest turn.
+ * @returns The daemon's one-turn page for it.
+ */
+export function turnPage(rows: readonly TurnRow[]): TimelinePage {
+  return {
+    epoch: 'epoch-1', agent: null, hasOlder: false,
+    entries: rows.map((row, index) => ({ ...row, seqStart: index, seqEnd: index })),
+    endCursor: rows.length === 0 ? null : { seq: rows.length - 1 },
+  }
+}
+
 type AgentObserver = Parameters<ReturnType<PaseoClient['observeAgents']>['subscribe']>[0]
+type TimelineObserver = Parameters<TimelineObservation['subscribe']>[0]
 
 /** A daemon whose answers each test can change, with a record of every call. */
 export function fakePaseo() {
@@ -83,9 +98,13 @@ export function fakePaseo() {
     deliveries: new Map<string, string>(),
     deliveryFailure: undefined as Error | undefined,
     // The newest whole turn per agent, as the daemon's timeline returns it.
-    turns: new Map<string, LatestTurn['entries']>(),
+    turns: new Map<string, readonly TurnRow[]>(),
+    // A reader's window per agent: rows merged by the daemon and the last source event they cover.
+    pages: new Map<string, { epoch: string; entries: TimelinePage['entries']; endSeq: number; hasOlder: boolean }>(),
   }
   const observers = new Set<AgentObserver>()
+  const timelineObservers = new Set<TimelineObserver>()
+  const releasedTimeline = vi.fn(async () => {})
   const releasedAgents = vi.fn(async () => {})
   const page = (cursor: string | undefined): AgentsPage => {
     const start = Number(cursor ?? 0)
@@ -141,9 +160,33 @@ export function fakePaseo() {
     openProject: vi.fn(async (_cwd: string) => ({
       workspace: state.workspace, error: state.openError?.error ?? null, errorCode: state.openError?.errorCode ?? null,
     })),
-    fetchAgentTimeline: vi.fn(async (agentId: string, _options: { direction: 'tail'; limit: 1; wholeTurns: true }) => ({
-      entries: state.turns.get(agentId) ?? [],
+    // A one-row tail is the delivery check of the newest turn. A longer one is a reader's window.
+    fetchAgentTimeline: vi.fn(async (agentId: string, options: { direction: 'tail'; limit: number; wholeTurns: true }) => {
+      const page = state.pages.get(agentId)
+      const isTurnCheck = options.limit === 1 && page === undefined
+      return {
+        epoch: page?.epoch ?? 'epoch-1',
+        agent: state.agents.find(candidate => candidate.id === agentId) ?? null,
+        entries: isTurnCheck ? turnPage(state.turns.get(agentId) ?? []).entries : (page?.entries ?? []),
+        endCursor: page && page.endSeq >= 0 ? { seq: page.endSeq } : null,
+        hasOlder: page?.hasOlder ?? false,
+      }
+    }),
+    observeTimeline: vi.fn((_agentIds: [string], _options: { signal: AbortSignal }) => ({
+      ready: Promise.resolve(),
+      subscribe: (observer: TimelineObserver) => {
+        timelineObservers.add(observer)
+        observer.snapshot()
+        return () => { timelineObservers.delete(observer) }
+      },
+      release: releasedTimeline,
     })),
+    respondToPermissionAndWait: vi.fn(async (agentId: string, requestId: string, _response: unknown, _timeout: number) => {
+      const agent = state.agents.find(candidate => candidate.id === agentId)
+      if (agent) agent.pendingPermissions = agent.pendingPermissions.filter(request => request.id !== requestId)
+      return {}
+    }),
+    cancelAgent: vi.fn(async (_agentId: string) => {}),
     createAgent: vi.fn(async (request: CreateRequest) => {
       const { idempotencyKey, ...rest } = request
       const fingerprint = JSON.stringify(rest)
@@ -189,7 +232,18 @@ export function fakePaseo() {
   const publish = (payload: Extract<Parameters<AgentObserver['update']>[0], { type: 'agent_update' }>['payload']) => {
     for (const observer of observers) observer.update({ type: 'agent_update', payload })
   }
-  return { client, calls: { ...calls, ...sessionCalls }, state, push, listeners, released, observers, releasedAgents, publish, now }
+  /** @param message Timeline change delivered to every timeline subscription. */
+  const stream = (message: Parameters<TimelineObserver['update']>[0]) => {
+    for (const observer of timelineObservers) observer.update(message)
+  }
+  /** @param error Failure of every timeline subscription. */
+  const failTimeline = (error: unknown) => {
+    for (const observer of timelineObservers) observer.error(error)
+  }
+  return {
+    client, calls: { ...calls, ...sessionCalls }, state, push, listeners, released, observers, releasedAgents, publish, now,
+    timelineObservers, releasedTimeline, stream, failTimeline,
+  }
 }
 
 /** A runtime that hands out leases on demand and records every probe report. */

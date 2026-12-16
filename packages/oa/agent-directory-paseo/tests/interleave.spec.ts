@@ -15,7 +15,7 @@ import { ClaudeAccount } from '../src/account.ts'
 import type { PaseoClient } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { ClaudeSessions, paseoProvider } from '../src/sessions.ts'
-import { agentSnapshot, diagnosticOf, fakePaseo } from './fake-paseo.ts'
+import { agentSnapshot, diagnosticOf, fakePaseo, turnPage } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
 const agent: NativeRef = { provider: paseoProvider, instance, id: brandString<NativeId>('agent-1') }
@@ -102,9 +102,9 @@ function world(options: Options) {
     return {
       ...paseo.client,
       fetchAgent: () => gate('agent', () => ({ agent: agentSnapshot({ status: daemon.status }) })),
-      fetchAgentTimeline: () => gate('turn', () => ({
-        entries: daemon.turn === undefined ? [] : [{ item: { type: 'user_message' as const, text: daemon.turn, messageId: daemon.turn } }],
-      })),
+      fetchAgentTimeline: () => gate('turn', () => turnPage(
+        daemon.turn === undefined ? [] : [{ item: { type: 'user_message', text: daemon.turn, messageId: daemon.turn } }],
+      )),
       getProviderDiagnostic: () => gate('diagnostic', () => ({ diagnostic: diagnosticOf(options.logins[owner - 1]) })),
       sendAgentMessage: (_agentId, _text, { messageId }) => gate('send', () => ({}), () => { deliver(messageId) }, () => {
         answered.set(messageId, (answered.get(messageId) ?? 0) + 1)

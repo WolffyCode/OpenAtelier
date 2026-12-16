@@ -136,7 +136,8 @@ export class Guard<C> {
     return call(this.lease.client)
   }
 
-  /** For a call that hands the daemon something to do. Only the account's permit makes one (account.ts).
+  /** For a call that hands the daemon something to do. A write that starts a turn goes through the account's permit
+   * (account.ts); answers and stops are written by interactions.ts.
    * @param call Starts the write on the client at once.
    * @returns What the call returns.
    */
@@ -304,6 +305,17 @@ export async function withLease<C, T, R>(
  * may throw the stream's failure instead, which ends the stream.
  */
 export type Offer<T> = () => T | undefined
+
+/** @param guard The request handing frames out.
+ * @param build Builds the frame, with a moment to project what it shows.
+ * @returns An offer that builds nothing once the request may not go on.
+ */
+export function offerFrom<T>(guard: Guard<unknown>, build: (moment: Moment) => T | undefined): Offer<T> {
+  return () => {
+    const moment = Moment.of(guard)
+    return moment && build(moment)
+  }
+}
 
 /** A stream's failure goes out like a frame: only while its scope holds. One that comes after the connection was
  * lost or the reader left is dropped, and the stream goes on to say so.

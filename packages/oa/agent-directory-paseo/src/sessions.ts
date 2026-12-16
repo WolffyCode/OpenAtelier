@@ -4,14 +4,14 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
   InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, ProviderKey, Reservation,
 } from '@openatelier/agent-contracts/host'
-import type { CreateInput, MessageId, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { Capability, CreateInput, MessageId, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { ClaudeAccount } from './account.ts'
 import { claudeCodeId, offeredModes, selectableModels } from './catalog.ts'
 import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, Snapshot } from './client.ts'
 import { claude } from './discovery.ts'
-import { ProviderFailure } from './failure.ts'
-import { Guard, leases, Moment, type Offer, outlet, scoped, type Stake, withLease } from './leases.ts'
+import { delivered, ProviderFailure, translate } from './failure.ts'
+import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, withLease } from './leases.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 /** Registration key of the aggregate Paseo provider. */
@@ -20,9 +20,7 @@ export const paseoProvider = brandString<ProviderKey>('paseo')
 export const sessionMetadataKey = 'oa.sessionId'
 const pageSize = 200
 const query: AgentsQuery = { filter: { includeArchived: true }, page: { limit: pageSize } }
-// The daemon's request receipts report these outcomes by message (message-receipts, creation).
-const keyConflict = 'agent_request_key_conflict'
-const outcomeUnknown = 'agent_request_outcome_unknown'
+const writes: readonly Capability[] = ['send', 'cancel', 'respond']
 const statuses: Record<AgentSnapshot['status'], SessionEntry['status']> = {
   initializing: 'running', idle: 'idle', running: 'running', error: 'error', closed: 'closed',
 }
@@ -82,24 +80,9 @@ export function nativeSession(agent: AgentSnapshot, instance: InstanceId, canWri
     ...(agent.model ? { modelId: agent.model } : {}),
     ...(agent.currentModeId ? { modeId: agent.currentModeId } : {}),
     recovery,
-    actions: canWrite && reachable && recovery !== 'history-only' ? ['send'] : [],
+    // History stays readable. Writing needs an account, a reachable provider and a Session that can continue.
+    actions: canWrite && reachable && recovery !== 'history-only' ? ['follow', ...writes] : ['follow'],
   }
-}
-
-/** @param error Failure from a daemon request.
- * @returns The failure with a public category where the daemon states one.
- */
-function translate(error: unknown): unknown {
-  if (!(error instanceof Error) || error instanceof ProviderFailure) {
-    return error
-  }
-  if (error.message === keyConflict) {
-    return new ProviderFailure('conflict', 'The daemon holds a different request under this key', { cause: error })
-  }
-  if (error.message === outcomeUnknown) {
-    return new ProviderFailure('unknown-result', 'The daemon cannot confirm the earlier request', { cause: error })
-  }
-  return error
 }
 
 /** @param client Connected daemon.
@@ -111,6 +94,25 @@ async function startedLatestTurn(client: Client, agentId: string, messageId: Mes
   const turn = await client.fetchAgentTimeline(agentId, { direction: 'tail', limit: 1, wholeTurns: true })
   return turn.entries.some(({ item }) => item.type === 'user_message'
     && (item.messageId === messageId || item.clientMessageId === messageId))
+}
+
+/** @param native Session the directory routed here.
+ * @param instance This provider's installation.
+ */
+export function requireOwnAgent(native: NativeRef, instance: InstanceId): void {
+  const foreign = foreignAgent(native, instance)
+  if (foreign) {
+    throw foreign
+  }
+}
+
+/** @param native A Session's native reference.
+ * @param instance This provider's installation.
+ * @returns The refusal for a Session of another installation, or undefined for one of ours.
+ */
+export function foreignAgent(native: NativeRef, instance: InstanceId): ProviderFailure | undefined {
+  const isOwn = native.provider === paseoProvider && native.instance === instance
+  return isOwn ? undefined : new ProviderFailure('not-found', 'The Session belongs to another installation')
 }
 
 /** Creation, delivery and the Session view for one installation's daemon. */
@@ -198,8 +200,9 @@ export class ClaudeSessions {
    * @returns The accepted receipt.
    */
   send(native: NativeRef, input: SendInput, messageId: MessageId, signal: AbortSignal): Promise<SendReceipt> {
-    if (native.provider !== paseoProvider || native.instance !== this.instance) {
-      return Promise.reject(new ProviderFailure('not-found', 'The Session belongs to another installation'))
+    const foreign = foreignAgent(native, this.instance)
+    if (foreign) {
+      return Promise.reject(foreign)
     }
     // Decided before any await, so no other message to this agent can pass the checks below meanwhile.
     const held = this.claims.get(native.id)
@@ -341,10 +344,7 @@ export class ClaudeSessions {
    */
   private async *observe(lease: Lease<Client>, scope: AbortSignal): AsyncGenerator<Offer<NativeFrame>> {
     const guard = new Guard(lease, scope)
-    const offer = (frame: (moment: Moment) => NativeFrame | undefined): Offer<NativeFrame> => () => {
-      const moment = Moment.of(guard)
-      return moment && frame(moment)
-    }
+    const offer = (frame: (moment: Moment) => NativeFrame | undefined) => offerFrom(guard, frame)
     const changes = new UpdateBuffer<ViewChange>()
     let subscription: ReturnType<Client['observeAgents']> | undefined
     let stop = () => {}
@@ -427,18 +427,6 @@ export class ClaudeSessions {
       await subscription?.release()
     }
   }
-}
-
-/** @param error Failure of a write the daemon may already have taken.
- * @returns The failure, as an unknown outcome unless the daemon itself answered.
- */
-function delivered(error: unknown): unknown {
-  const failure = translate(error)
-  if (failure instanceof ProviderFailure) {
-    return failure
-  }
-  // A failure in transit, or after the connection was lost, does not show whether the daemon took the write.
-  return new ProviderFailure('unknown-result', 'The daemon may have taken the request', { cause: error })
 }
 
 /** Selected options must be on offer now for this directory. Without a selection the daemon's default is used, and

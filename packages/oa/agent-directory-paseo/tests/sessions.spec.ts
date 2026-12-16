@@ -12,7 +12,7 @@ import { ProviderFailure } from '../src/failure.ts'
 import { Guard } from '../src/leases.ts'
 import { ClaudeAccount } from '../src/account.ts'
 import { ClaudeSessions, nativeSession, paseoProvider } from '../src/sessions.ts'
-import { agentSnapshot, claudeSnapshot, diagnosticOf, fakePaseo, fakeRuntime, forgetAccount, hostId, next } from './fake-paseo.ts'
+import { agentSnapshot, claudeSnapshot, diagnosticOf, fakePaseo, fakeRuntime, forgetAccount, hostId, next, turnPage } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
 const cwd = '/work/project'
@@ -52,20 +52,20 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
   assert.deepEqual(nativeSession(agent, instance, true), {
     native: ref('agent-1'), claimedId: 'oa-9', agentId: claudeCodeId, title: 'Fix it', cwd,
     updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), archived: true, unread: true, reachable: true,
-    status: 'idle', modelId: 'opus', modeId: 'default', recovery: 'ready', actions: ['send'],
+    status: 'idle', modelId: 'opus', modeId: 'default', recovery: 'ready', actions: ['follow', 'send', 'cancel', 'respond'],
   })
   const bare = nativeSession(agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance, true)
   assert.deepEqual([bare?.title, 'claimedId' in bare!, 'modelId' in bare!, 'modeId' in bare!], ['', false, false, false])
 })
 
 const states = [
-  [{ status: 'initializing' }, 'running', 'ready', ['send']],
-  [{ status: 'running' }, 'running', 'ready', ['send']],
-  [{ status: 'error' }, 'error', 'ready', ['send']],
-  [{ pendingPermissions: [{ id: 'p', provider: 'claude', name: 'Bash', kind: 'tool' }] }, 'needs-input', 'ready', ['send']],
-  [{ status: 'closed', persistence: { provider: 'claude', sessionId: 's' } }, 'closed', 'requires-resume', ['send']],
-  [{ status: 'closed' }, 'closed', 'history-only', []],
-  [{ providerUnavailable: true }, 'idle', 'ready', []],
+  [{ status: 'initializing' }, 'running', 'ready', ['follow', 'send', 'cancel', 'respond']],
+  [{ status: 'running' }, 'running', 'ready', ['follow', 'send', 'cancel', 'respond']],
+  [{ status: 'error' }, 'error', 'ready', ['follow', 'send', 'cancel', 'respond']],
+  [{ pendingPermissions: [{ id: 'p', provider: 'claude', name: 'Bash', kind: 'tool' }] }, 'needs-input', 'ready', ['follow', 'send', 'cancel', 'respond']],
+  [{ status: 'closed', persistence: { provider: 'claude', sessionId: 's' } }, 'closed', 'requires-resume', ['follow', 'send', 'cancel', 'respond']],
+  [{ status: 'closed' }, 'closed', 'history-only', ['follow']],
+  [{ providerUnavailable: true }, 'idle', 'ready', ['follow']],
 ] as const
 for (const [patch, status, recovery, actions] of states) {
   test(`${JSON.stringify(patch)} maps to ${status}, ${recovery}`, () => {
@@ -462,16 +462,16 @@ test('the view withdraws sending when the account is found signed out, and resto
   state.diagnostic = signedOut
   const stream = sessions.follow(signal)
   const baseline = await next(stream)
-  assert.deepEqual(baseline.kind === 'baseline' && baseline.entries[0]!.actions, ['send'])
+  assert.deepEqual(baseline.kind === 'baseline' && baseline.entries[0]!.actions, ['follow', 'send', 'cancel', 'respond'])
   const lease = await acquire(signal)
   await account.login(new Guard(lease, signal))
   const withdrawn = await next(stream)
-  assert.deepEqual(withdrawn.kind === 'upsert' && withdrawn.entry.actions, [])
+  assert.deepEqual(withdrawn.kind === 'upsert' && withdrawn.entry.actions, ['follow'])
   state.diagnostic = diagnosticOf('{"loggedIn":true}')
   forgetAccount(account)
   await account.login(new Guard(lease, signal))
   const restored = await next(stream)
-  assert.deepEqual(restored.kind === 'upsert' && restored.entry.actions, ['send'])
+  assert.deepEqual(restored.kind === 'upsert' && restored.entry.actions, ['follow', 'send', 'cancel', 'respond'])
   lease.release()
 })
 
@@ -614,6 +614,26 @@ test('a delivery the daemon answered stays accepted and frees the agent even whe
   }
 })
 
+test('a send refused before delivery has sent nothing: every refusal code comes before the daemon is given the message', async () => {
+  const refusals: [string, (doubles: ReturnType<typeof setup>) => void, NativeRef][] = [
+    ['busy', ({ state }) => { state.agents = [agentSnapshot({ status: 'running' })] }, ref('agent-1')],
+    ['login-required', ({ state }) => { state.diagnostic = diagnosticOf('{"loggedIn":false}') }, ref('agent-1')],
+    ['offline', ({ leases, calls }) => {
+      const fetch = calls.fetchAgent.getMockImplementation()!
+      calls.fetchAgent.mockImplementationOnce(async (id: string) => { leases[0]!.lost.abort(); return fetch(id) })
+    }, ref('agent-1')],
+    ['not-found', ({ state }) => { state.agents = [] }, ref('agent-1')],
+    ['not-found', () => {}, ref('agent-1', brandString<InstanceId>('installation-2'))],
+  ]
+  for (const [code, arrange, target] of refusals) {
+    const doubles = setup()
+    doubles.state.agents = [agentSnapshot()]
+    arrange(doubles)
+    await assert.rejects(doubles.sessions.send(target, prompt('hi'), messageId, signal), failsWith(code), code)
+    assert.equal(doubles.calls.sendAgentMessage.mock.calls.length, 0, code)
+  }
+})
+
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const third = brandString<MessageId>('message-3')
 const listenersOf = (account: ClaudeAccount) => (account as unknown as { listeners: Set<unknown> }).listeners
@@ -681,7 +701,7 @@ test('a history check whose connection is lost asks nothing more of it', async (
   const looked = Promise.withResolvers<undefined>()
   calls.fetchAgentTimeline.mockImplementationOnce(async () => {
     await looked.promise
-    return { entries: [{ item: { type: 'user_message', text: 'one', messageId: 'message-1' } }] }
+    return turnPage([{ item: { type: 'user_message', text: 'one', messageId: 'message-1' } }])
   })
   const pending = sessions.send(ref('agent-1'), prompt('two'), second, signal)
   await tick()
@@ -757,7 +777,7 @@ test('a held message retried during the history check keeps the agent, whether i
     const looked = Promise.withResolvers<undefined>()
     calls.fetchAgentTimeline.mockImplementationOnce(async () => {
       await looked.promise
-      return { entries: [{ item: { type: 'user_message', text: 'one', messageId: 'message-1' } }] }
+      return turnPage([{ item: { type: 'user_message', text: 'one', messageId: 'message-1' } }])
     })
     const delivering = Promise.withResolvers<undefined>()
     const deliver = calls.sendAgentMessage.getMockImplementation()!
@@ -791,7 +811,7 @@ test('a history check that comes back after the held message was released and a 
   const looked = Promise.withResolvers<undefined>()
   calls.fetchAgentTimeline.mockImplementationOnce(async () => {
     await looked.promise
-    return { entries: [{ item: { type: 'user_message', text: 'one', messageId: 'message-1' } }] }
+    return turnPage([{ item: { type: 'user_message', text: 'one', messageId: 'message-1' } }])
   })
   const next = sessions.send(ref('agent-1'), prompt('two'), second, signal)
   await tick()

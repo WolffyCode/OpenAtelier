@@ -1,0 +1,400 @@
+/** Claude Code conversations in the private daemon: the newest history window merged with live rows, and the open requests. */
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
+import type {
+  ConversationFrame, ConversationItem, Cursor, FailureCode, ItemId, MessageId, PublicUpdate, Row, TurnId,
+} from '@openatelier/agent-contracts/public'
+import type { Lease, Runtime } from '@openatelier/paseo-runtime'
+import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
+import type { PaseoClient as Client, TimelineEntry } from './client.ts'
+import { ProviderFailure } from './failure.ts'
+import { pendingOf, toolDetail } from './interactions.ts'
+import { Guard, leases, type Offer, offerFrom, outlet, scoped } from './leases.ts'
+import { requireOwnAgent } from './sessions.ts'
+import { UpdateBuffer } from './update-buffer.ts'
+
+type Item = TimelineEntry['item']
+type ToolCall = Extract<Item, { type: 'tool_call' }>
+type ToolDetail = ToolCall['detail']
+type ToolUpdate = Extract<PublicUpdate, { toolCallId: string }>
+type PlanEntry = Extract<PublicUpdate, { sessionUpdate: 'plan' }>['entries'][number]
+type Request = Parameters<typeof pendingOf>[0]
+type TimelineMessage = Extract<SessionOutboundMessage, { type: 'agent_stream' | 'agent.timeline.replacement' | 'agent.timeline.rewind' }>
+/** A daemon timeline message for this agent, or the end of the subscription. */
+type Change = TimelineMessage | { readonly type: 'failed'; readonly error: unknown }
+
+/** How much of a conversation one reader holds. Set by the deployment (§5.2). */
+export interface TimelineLimits {
+  /** Rows of the newest whole turns sent in a baseline. */
+  readonly windowRows: number
+  /** Live changes a reader may fall behind by before it gets a fresh baseline instead. */
+  readonly backlogLimit: number
+}
+
+/** Shell output beyond this is cut from the front. Approval material is never cut. */
+const outputTailChars = 4000
+const toolKinds: Record<ToolDetail['type'], ToolUpdate['kind']> = {
+  shell: 'execute', read: 'read', edit: 'edit', write: 'edit', search: 'search', fetch: 'fetch',
+  worktree_setup: 'other', sub_agent: 'other', plain_text: 'other', plan: 'other', unknown: 'other',
+}
+const toolStatuses: Record<ToolCall['status'], ToolUpdate['status']> = {
+  running: 'in_progress', completed: 'completed', failed: 'failed', canceled: 'failed',
+}
+const turnEnds = new Set(['turn_completed', 'turn_failed', 'turn_canceled'])
+
+/** @param call Daemon tool call.
+ * @returns The tool row's update, with the output tail and the outcome where the daemon reports one.
+ */
+function toolUpdate(call: ToolCall): ToolUpdate {
+  const output = call.detail.type === 'shell' ? call.detail.output : undefined
+  return {
+    sessionUpdate: 'tool_call',
+    toolCallId: call.callId,
+    title: call.name,
+    kind: toolKinds[call.detail.type],
+    status: toolStatuses[call.status],
+    detail: toolDetail(call.detail),
+    ...(output === undefined ? {} : { outputTail: output.slice(-outputTailChars) }),
+    ...(call.status === 'canceled' ? { outcome: 'cancelled' } : {}),
+  }
+}
+
+/** @param task Daemon to-do item.
+ * @returns The plan entry. The daemon gives no priority, so every entry is medium.
+ */
+function planEntry(task: Extract<Item, { type: 'todo' }>['items'][number]): PlanEntry {
+  const status = task.status ?? (task.completed ? 'completed' : 'pending')
+  return { content: task.text, priority: 'medium', status }
+}
+
+/** A turn the model or provider ended with an error. Whether it can be retried is the row's own business. */
+const TURN_FAILED_CODE: FailureCode = 'turn-failed'
+
+/** @param item Merged daemon row.
+ * @param rowId Fallback id for rows without a daemon message id.
+ * @returns What the user sees, or undefined for rows that are not part of the conversation shown here.
+ */
+export function conversationItem(item: Item, rowId: string): ConversationItem | undefined {
+  const text = (sessionUpdate: 'user_message_chunk' | 'agent_message_chunk' | 'agent_thought_chunk', body: string, id: string | undefined): ConversationItem => ({
+    kind: 'update', update: { sessionUpdate, content: { type: 'text', text: body }, messageId: brandString<MessageId>(id ?? rowId) },
+  })
+  switch (item.type) {
+    case 'user_message':
+      // The directory's message id is what this provider sent as the client id.
+      return text('user_message_chunk', item.text, item.clientMessageId ?? item.messageId)
+    case 'assistant_message':
+      return text('agent_message_chunk', item.text, item.messageId)
+    case 'reasoning':
+      return text('agent_thought_chunk', item.text, undefined)
+    case 'tool_call':
+      return { kind: 'update', update: toolUpdate(item) }
+    case 'todo':
+      return { kind: 'update', update: { sessionUpdate: 'plan', entries: item.items.map(planEntry) } }
+    case 'error':
+      return { kind: 'error', code: TURN_FAILED_CODE, message: item.message }
+    default:
+      return undefined
+  }
+}
+
+/** A row held for one reader, anchored at its first source event. */
+interface HeldRow {
+  readonly anchor: number
+  seqEnd: number
+  readonly turnId: string | undefined
+  item: Item
+}
+
+/** @param existing Earlier state of a tool call.
+ * @param incoming Later state of it.
+ * @returns The merged call, as the daemon merges it (timeline-projection mergeToolCallItems).
+ */
+function mergeToolCall(existing: ToolCall, incoming: ToolCall): ToolCall {
+  const isUnknown = (detail: ToolDetail) => detail.type === 'unknown'
+  const detail = isUnknown(incoming.detail) && !isUnknown(existing.detail) ? existing.detail : incoming.detail
+  const merged = { ...existing, ...incoming, detail }
+  if (existing.metadata || incoming.metadata) {
+    merged.metadata = { ...existing.metadata, ...incoming.metadata }
+  }
+  return merged
+}
+
+/** @param previous Row a chunk may continue.
+ * @param item The chunk.
+ * @param turnId The chunk's turn.
+ * @returns Whether it continues the same reply (assistant-message continuesAssistantMessage).
+ */
+function continuesReply(previous: HeldRow, item: Item, turnId: string | undefined): boolean {
+  return previous.item.type === 'assistant_message' && item.type === 'assistant_message' && previous.turnId === turnId
+    && (item.messageId === undefined || item.messageId === previous.item.messageId)
+}
+
+/**
+ * The rows one reader holds, folded from source events the way the daemon folds its projected pages
+ * (paseo@f2d79300:packages/server/src/server/agent/timeline-projection.ts foldTimelineRow), so a live chunk lands in
+ * the row a later page returns for it, under the same anchor.
+ */
+export class TimelineRows {
+  private rows: HeldRow[]
+  private readonly calls = new Map<string, HeldRow>()
+
+  /** @param epoch Timeline the rows belong to.
+   * @param entries Merged rows of the newest page.
+   * @param endSeq Last source event the page covers.
+   */
+  constructor(readonly epoch: string, entries: readonly TimelineEntry[], public endSeq: number) {
+    this.rows = entries.map(entry => ({ anchor: entry.seqStart, seqEnd: entry.seqEnd, turnId: entry.turnId, item: entry.item }))
+    for (const row of this.rows) {
+      if (row.item.type === 'tool_call') {
+        this.calls.set(row.item.callId, row)
+      }
+    }
+  }
+
+  /** @returns Rows in display order. */
+  held(): readonly HeldRow[] {
+    return this.rows
+  }
+
+  /** @param seq The next source event.
+   * @param item Its row.
+   * @param turnId Its turn.
+   * @returns The row it changed or started.
+   */
+  fold(seq: number, item: Item, turnId: string | undefined): HeldRow {
+    this.endSeq = seq
+    const call = item.type === 'tool_call' ? this.calls.get(item.callId) : undefined
+    if (item.type === 'tool_call' && call?.item.type === 'tool_call' && call.turnId === turnId) {
+      call.item = mergeToolCall(call.item, item)
+      call.seqEnd = Math.max(call.seqEnd, seq)
+      return call
+    }
+    const continued = this.continued(seq, item, turnId)
+    if (continued && (continued.item.type === 'assistant_message' || continued.item.type === 'reasoning')
+      && (item.type === 'assistant_message' || item.type === 'reasoning')) {
+      continued.item = { ...continued.item, text: `${continued.item.text}${item.text}` }
+      continued.seqEnd = Math.max(continued.seqEnd, seq)
+      return continued
+    }
+    const row: HeldRow = { anchor: seq, seqEnd: seq, turnId, item }
+    this.rows.push(row)
+    if (item.type === 'tool_call') {
+      this.calls.set(item.callId, row)
+    }
+    return row
+  }
+
+  /** @param retireFromSeq First anchor taken out.
+   * @param seq The retirement's own event, which also ends the range.
+   * @returns The rows taken out of the conversation.
+   */
+  retire(retireFromSeq: number, seq: number): HeldRow[] {
+    this.endSeq = seq
+    const isRetired = (row: HeldRow) => row.anchor >= retireFromSeq && row.anchor < seq
+    const retired = this.rows.filter(isRetired)
+    this.rows = this.rows.filter(row => !isRetired(row))
+    for (const [callId, row] of this.calls) {
+      if (isRetired(row)) {
+        this.calls.delete(callId)
+      }
+    }
+    return retired
+  }
+
+  /** A chunk continues the text row right before it. A reply chunk with a message id also continues its reply across
+   * user rows recorded in between, as a steer is. Either way it must directly follow what that row covers.
+   */
+  private continued(seq: number, item: Item, turnId: string | undefined): HeldRow | undefined {
+    const last = this.rows.at(-1)
+    if (!last) {
+      return undefined
+    }
+    const isAdjacent = last.seqEnd + 1 === seq
+    const isReasoning = last.item.type === 'reasoning' && item.type === 'reasoning' && last.turnId === turnId
+    if (isAdjacent && (isReasoning || continuesReply(last, item, turnId))) {
+      return last
+    }
+    if (item.type !== 'assistant_message' || item.messageId === undefined) {
+      return undefined
+    }
+    const index = this.rows.findLastIndex(row => row.item.type !== 'user_message')
+    const skipped = this.rows.slice(index + 1)
+    const coveredThrough = Math.max(last.seqEnd, ...skipped.map(row => row.seqEnd))
+    const previous = this.rows[index]
+    if (!previous || skipped.length === 0 || coveredThrough + 1 !== seq) {
+      return undefined
+    }
+    return continuesReply(previous, item, turnId) ? previous : undefined
+  }
+}
+
+/** @param epoch Timeline of the row.
+ * @param row Held row.
+ * @returns The public row, or undefined when it is not shown.
+ */
+function publicRow(epoch: string, row: HeldRow): Row | undefined {
+  const id = `${epoch}:${String(row.anchor)}`
+  const item = conversationItem(row.item, id)
+  return item && { id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId ?? id), item }
+}
+
+/** @param message Any daemon message.
+ * @param agentId Followed agent.
+ * @returns Whether it changes that agent's timeline.
+ */
+function isTimelineMessage(message: SessionOutboundMessage, agentId: string): message is TimelineMessage {
+  const isTimeline = message.type === 'agent_stream' || message.type === 'agent.timeline.replacement' || message.type === 'agent.timeline.rewind'
+  return isTimeline && message.payload.agentId === agentId
+}
+
+/** Live conversation of one Claude agent. */
+export class ClaudeTimeline {
+  /** @param runtime Shared private daemon.
+   * @param instance Installation that owns the agents.
+   * @param limits Window and backlog sizes.
+   */
+  constructor(
+    private readonly runtime: Runtime<Client>,
+    private readonly instance: InstanceId,
+    private readonly limits: TimelineLimits,
+  ) {}
+
+  /** This provider keeps nothing per reader between calls, so every follow starts with a baseline; `from` only tells
+   * the reader's position, and a cursor from another connection or timeline is never trusted.
+   * @param native Followed agent.
+   * @param _from Reader's last cursor.
+   * @param signal Ends the stream.
+   * @returns A baseline per connection, then row upserts, retirements and the open requests.
+   */
+  follow(native: NativeRef, _from: Cursor | undefined, signal: AbortSignal): AsyncIterableIterator<ConversationFrame> {
+    return outlet(this.frames(native, signal))
+  }
+
+  private async *frames(native: NativeRef, signal: AbortSignal): AsyncGenerator<Offer<ConversationFrame>> {
+    requireOwnAgent(native, this.instance)
+    for await (const lease of leases(this.runtime, signal)) {
+      // While the daemon is unavailable the reader keeps what it has.
+      if (!lease) {
+        continue
+      }
+      const scope = AbortSignal.any([signal, lease.lost])
+      yield* scoped(this.observe(lease, native.id, scope), scope)
+    }
+  }
+
+  /** Subscribes before reading the window, so nothing published while it is read is lost. */
+  private async *observe(lease: Lease<Client>, agentId: string, scope: AbortSignal): AsyncGenerator<Offer<ConversationFrame>> {
+    const guard = new Guard(lease, scope)
+    const changes = new UpdateBuffer<Change>()
+    const ended = () => scope.aborted
+    const observation = guard.use(client => client.observeTimeline([agentId], { signal: scope }))
+    const stop = observation.subscribe({
+      // The runtime turns off client reconnection and ends the lease on any disconnect, so the first snapshot is the only one.
+      snapshot: () => {},
+      update: (message) => {
+        if (isTimelineMessage(message, agentId)) {
+          changes.push(message)
+        }
+      },
+      error: (error) => { changes.push({ type: 'failed', error }) },
+    })
+    try {
+      await observation.ready
+      while (!ended()) {
+        const { windowRows } = this.limits
+        const page = (await guard.run(client => client.fetchAgentTimeline(agentId, { direction: 'tail', limit: windowRows, wholeTurns: true }))).take()
+        if (!page.agent) {
+          throw new ProviderFailure('not-found', 'The daemon has no such agent')
+        }
+        const rows = new TimelineRows(page.epoch, page.entries, page.endCursor?.seq ?? -1)
+        const pending = new Map(page.agent.pendingPermissions.map(request => [request.id, request]))
+        yield offerFrom<ConversationFrame>(guard, () => ({
+          cursor: cursorOf(lease.generation, rows),
+          kind: 'baseline',
+          page: {
+            rows: rows.held().map(row => publicRow(rows.epoch, row)).filter(row => row !== undefined),
+            pending: [...pending.values()].map(pendingOf),
+            hasEarlier: page.hasOlder,
+          },
+        }))
+        yield* this.apply(changes, rows, pending, guard, scope)
+      }
+    } catch (error) {
+      if (!scope.aborted) {
+        throw error
+      }
+    } finally {
+      stop()
+      await observation.release()
+    }
+  }
+
+  /** @yields Frames for each change, until the scope ends or the reader needs a fresh baseline. */
+  private async *apply(
+    changes: UpdateBuffer<Change>, rows: TimelineRows, pending: Map<string, Request>, guard: Guard<Client>, scope: AbortSignal,
+  ): AsyncGenerator<Offer<ConversationFrame>> {
+    const cursor = () => cursorOf(guard.lease.generation, rows)
+    const requests = (): ConversationFrame => ({ cursor: cursor(), kind: 'pending', requests: [...pending.values()].map(pendingOf) })
+    for await (const change of changes.drain(scope)) {
+      // A slow reader gets the current window instead of every change it missed.
+      if (changes.size > this.limits.backlogLimit) {
+        changes.clear()
+        return
+      }
+      if (change.type === 'failed') {
+        throw new ProviderFailure('offline', 'The timeline subscription failed', { cause: change.error })
+      }
+      if (change.type === 'agent.timeline.replacement') {
+        return
+      }
+      if (change.type === 'agent.timeline.rewind') {
+        const { epoch, seq, retireFromSeq } = change.payload
+        if (epoch !== rows.epoch || seq !== rows.endSeq + 1) {
+          return
+        }
+        for (const row of rows.retire(retireFromSeq, seq)) {
+          yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'retire', id: brandString<ItemId>(`${rows.epoch}:${String(row.anchor)}`) }))
+        }
+        continue
+      }
+      const { event, seq, epoch } = change.payload
+      if (event.type === 'timeline') {
+        // Already in the window read after subscribing.
+        if (epoch === rows.epoch && seq !== undefined && seq <= rows.endSeq) {
+          continue
+        }
+        // Another timeline, or a missing event: the daemon's own page is the only safe merge.
+        if (epoch !== rows.epoch || seq !== rows.endSeq + 1) {
+          return
+        }
+        const row = publicRow(rows.epoch, rows.fold(seq, event.item, event.turnId))
+        if (row) {
+          yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row }))
+        }
+        continue
+      }
+      if (event.type === 'permission_requested') {
+        pending.set(event.request.id, event.request)
+        yield offerFrom(guard, requests)
+        continue
+      }
+      if (event.type === 'permission_resolved' && pending.delete(event.requestId)) {
+        yield offerFrom(guard, requests)
+        continue
+      }
+      // A turn that ended no longer waits for anything it asked.
+      if (turnEnds.has(event.type) && pending.size > 0) {
+        pending.clear()
+        yield offerFrom(guard, requests)
+      }
+    }
+  }
+}
+
+/** @param generation Connection the reader follows.
+ * @param rows What it holds.
+ * @returns Its position, bound to the connection and timeline.
+ */
+function cursorOf(generation: number, rows: TimelineRows): Cursor {
+  return brandString<Cursor>(`${String(generation)}:${rows.epoch}:${String(rows.endSeq)}`)
+}

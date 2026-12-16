@@ -32,8 +32,8 @@ export const claudeCodeId = brandString<AgentId>('claude-code')
 const label = 'Claude Code'
 // Plan mode stays out of the options and defaults: 0311 offers no plan approval flow.
 const excludedModes = new Set(['plan'])
-const usable: readonly Capability[] = ['create', 'send']
-const sendOnly: readonly Capability[] = ['send']
+const usable: readonly Capability[] = ['create', 'send', 'follow', 'cancel', 'respond']
+const sendOnly: readonly Capability[] = ['send', 'follow', 'cancel', 'respond']
 const states: Record<Snapshot['status'], Availability> = {
   ready: 'ready', loading: 'loading', error: 'error', unavailable: 'error',
 }

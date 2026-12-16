@@ -220,7 +220,7 @@ test('an agent created while the account was found signed out, or after the conn
     created.resolve(undefined)
     const session = await creating
     // The agent and its claim on the reserved id are kept; only today's permissions are withheld.
-    assert.deepEqual([session.claimedId, session.actions], ['oa-1', []], turn)
+    assert.deepEqual([session.claimedId, session.actions], ['oa-1', ['follow']], turn)
   }
 })
 

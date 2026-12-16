@@ -3,6 +3,16 @@ export class UpdateBuffer<T extends object> {
   private readonly items: T[] = []
   private waiting: PromiseWithResolvers<void> | undefined
 
+  /** @returns Values pushed and not yet taken. */
+  get size(): number {
+    return this.items.length
+  }
+
+  /** Drops every value not yet taken. */
+  clear(): void {
+    this.items.length = 0
+  }
+
   /** @param item Next value in arrival order. */
   push(item: T): void {
     this.items.push(item)
