@@ -73,3 +73,11 @@ Host 根据私有守护进程的快照、安装检查和账号状态，按主机
 在 macOS 上运行 `pnpm exec vitest run packages/oa/agent-directory-paseo/tests`。交错测试枚举了在默认顺序上至多偏离固定次数的全部调度，失败时会给出确切的调度。
 
 `tests/real-glm.host.spec.ts` 经 Anthropic 兼容中转用真实的 `claude` 命令跑完整流程。只有设了 `OA_REAL_CLAUDE_GLM=1`、且本机 Paseo 配置里有那条中转条目时才运行；只读这一条，放进用完即删的私有守护进程目录，证据里的凭据一律写成 `<redacted>`。默认运行不包括它。脱敏按原样替换该条目环境里的每个值和其中每个网址的主机部分；少于 8 个字符的值、网址带端口时单独出现的主机名、大小写不同的主机名都不会被替换，那条中转条目里没有这几种。
+
+验收发布时，在发布那次提交上手动跑一次：
+
+1. 检出这次提交，用钉住的 Node，运行 `pnpm install --frozen-lockfile`。
+2. 把 `claude` 命令放进 `PATH`，中转条目放在 `~/.paseo/config.json` 的 `agents.providers["glm-opencodebay"]` 下。用例不读这个文件里的其他内容。
+3. 清掉 shell 里所有 `PASEO_*`、`DSH_*` 和 `OA_*` 变量。
+4. 运行 `OA_REAL_CLAUDE_GLM=1 pnpm exec vitest run packages/oa/agent-directory-paseo/tests/real-glm.host.spec.ts --maxWorkers=1`，约三分钟。
+5. 核对两条用例都通过；临时目录里的 `oa-real-glm-evidence-*` 有步骤、帧和守护进程日志，凭据一律写成 `<redacted>`；没有留下别的 `oa-real-glm-*` 目录。

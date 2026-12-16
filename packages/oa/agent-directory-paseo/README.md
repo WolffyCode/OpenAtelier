@@ -67,3 +67,11 @@ The checks do not change prompts or cache keys.
 Run `pnpm exec vitest run packages/oa/agent-directory-paseo/tests` on macOS. The interleaving tests enumerate every schedule within a fixed number of deviations from a default order, so a failure names the exact schedule.
 
 `tests/real-glm.host.spec.ts` runs the whole flow on the real `claude` command through an Anthropic-compatible relay. It runs only with `OA_REAL_CLAUDE_GLM=1` on a machine whose Paseo configuration has the relay entry, reads that one entry, keeps it in a private daemon home that is removed afterwards, and writes evidence with the credentials replaced by `<redacted>`. It is not part of the default run. The redaction replaces each value of the entry's environment and the host of each URL in it, exactly as written; it leaves a value shorter than eight characters, a host name that appears without its port when the URL has one, and a host name in other letter case, none of which the relay entry has.
+
+To accept a release, run it once by hand on the release commit:
+
+1. Check out the commit, use the pinned Node and run `pnpm install --frozen-lockfile`.
+2. Put the `claude` command on `PATH`, and keep the relay entry in `~/.paseo/config.json` under `agents.providers["glm-opencodebay"]`. The test reads nothing else from that file.
+3. Remove every `PASEO_*`, `DSH_*` and `OA_*` variable from the shell.
+4. Run `OA_REAL_CLAUDE_GLM=1 pnpm exec vitest run packages/oa/agent-directory-paseo/tests/real-glm.host.spec.ts --maxWorkers=1`. It takes about three minutes.
+5. Check that both tests pass, that the `oa-real-glm-evidence-*` directory in the temporary directory holds the steps, frames and daemon logs with every credential written as `<redacted>`, and that no other `oa-real-glm-*` directory is left.
