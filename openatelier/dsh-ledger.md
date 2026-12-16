@@ -610,6 +610,7 @@
 | 0313-D19 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储的 `ensureCanvas` 改成找默认画布、没有就建在最前，说明跟着改 |
 | 0313-D20 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了联动的 opens、resource 场景和摘要字段，画布插槽的出处行号跟着移 |
 | 0313-D20 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡片记录加了 links（CardLinks）、卡片补丁加了 links、组件记录加了 openedFrom |
+| 0313-D42 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了提示条和确认框的类型，外壳插槽的出处行号跟着下移 |
 
 ## 迁走
 
