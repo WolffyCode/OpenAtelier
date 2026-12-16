@@ -11,12 +11,98 @@ const disabled = [
   'antigravity', 'fx', 'goose', 'hermes', 'hoplite', 'muse',
 ]
 
+/** A thinking level a model offers, in Paseo's provider model shape. */
+export interface ClaudeThinkingOption {
+  readonly id: string
+  readonly label: string
+  readonly description?: string
+  readonly isDefault?: boolean
+}
+
+/** A model the Claude Code provider offers, in Paseo's provider model shape. */
+export interface ClaudeModel {
+  readonly id: string
+  readonly label: string
+  readonly description?: string
+  readonly isDefault?: boolean
+  readonly thinkingOptions?: readonly ClaudeThinkingOption[]
+}
+
 /**
- * Paseo's settings for its Claude Code provider (`agents.providers.claude`), passed to the daemon as they are: the
- * environment of the command (such as an Anthropic-compatible endpoint and its token), the models it offers and the
- * tools it may not use. The daemon validates them; the provider is always enabled.
+ * What the private daemon may be told about Claude Code (Paseo's `agents.providers.claude`): the environment of the
+ * command, such as an Anthropic-compatible endpoint and its token, the models it offers and the tools it may not use.
+ * Nothing else Paseo accepts for a provider is allowed here, because a replacement command, provider options or
+ * Paseo's own tools would change what runs in the private daemon.
  */
-export type ClaudeSettings = Readonly<Record<string, unknown>>
+export interface ClaudeSettings {
+  readonly env?: Readonly<Record<string, string>>
+  readonly models?: readonly ClaudeModel[]
+  readonly disallowedTools?: readonly string[]
+}
+
+type Field = 'text' | 'string' | 'boolean' | 'strings' | 'env' | 'models' | 'options'
+const settingFields: Readonly<Record<string, Field>> = { env: 'env', models: 'models', disallowedTools: 'strings' }
+const modelFields: Readonly<Record<string, Field>> = {
+  id: 'text', label: 'text', description: 'string', isDefault: 'boolean', thinkingOptions: 'options',
+}
+const optionFields: Readonly<Record<string, Field>> = { id: 'string', label: 'string', description: 'string', isDefault: 'boolean' }
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** @param value Untrusted value.
+ * @param field Its expected kind.
+ * @returns Whether it has that kind.
+ */
+function fits(value: unknown, field: Field): boolean {
+  switch (field) {
+    case 'text':
+      return typeof value === 'string' && value.length > 0
+    case 'string':
+      return typeof value === 'string'
+    case 'boolean':
+      return typeof value === 'boolean'
+    case 'strings':
+      return Array.isArray(value) && value.every(item => typeof item === 'string')
+    case 'env':
+      return isRecord(value) && Object.values(value).every(item => typeof item === 'string')
+    case 'models':
+      return Array.isArray(value) && value.every(item => hasFields(item, modelFields, ['id', 'label']))
+    case 'options':
+      return Array.isArray(value) && value.every(item => hasFields(item, optionFields, ['id', 'label']))
+  }
+}
+
+/** @param value Untrusted object.
+ * @param fields The fields it may have.
+ * @param required The fields it must have.
+ * @returns Whether it has only those fields, each of its kind.
+ */
+function hasFields(value: unknown, fields: Readonly<Record<string, Field>>, required: readonly string[] = []): boolean {
+  if (!isRecord(value)) {
+    return false
+  }
+  const isKnown = Object.entries(value).every(([key, item]) => fields[key] !== undefined && fits(item, fields[key]))
+  return isKnown && required.every(key => key in value)
+}
+
+/** @param settings Settings from the deployment, checked before anything is written.
+ * @returns The same settings.
+ * @throws TypeError naming the offending field, never a value: the environment holds credentials.
+ */
+export function checkClaudeSettings(settings: unknown): ClaudeSettings {
+  if (!isRecord(settings)) {
+    throw new TypeError('Claude settings must be an object')
+  }
+  for (const [key, value] of Object.entries(settings)) {
+    const field = settingFields[key]
+    if (field === undefined || !fits(value, field)) {
+      throw new TypeError(`Claude settings field ${field === undefined ? 'is not allowed' : 'is malformed'}: ${key}`)
+    }
+  }
+  return settings
+}
 
 /** @param listen Private socket or loopback endpoint.
  * @param claude Settings for the Claude Code provider.

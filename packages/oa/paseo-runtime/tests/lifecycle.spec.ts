@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/index.ts'
-import type { privateConfig } from '../src/policy.ts'
+import { privateConfig } from '../src/policy.ts'
 import type { Owner } from '../src/storage.ts'
 import { fixture, readJson } from './fixture.ts'
 
@@ -206,7 +208,7 @@ test('a discovery start without a finish is reported once and cleared on disconn
 
 test('settings for Claude Code reach the private daemon as given, always enabled, and a reopen with them is the same policy', async (context) => {
   const { config, configFile } = fixture(context)
-  const claude = { env: { ANTHROPIC_BASE_URL: 'https://relay.invalid' }, models: [{ id: 'm', label: 'M', isDefault: true }], enabled: false }
+  const claude = { env: { ANTHROPIC_BASE_URL: 'https://relay.invalid' }, models: [{ id: 'm', label: 'M', isDefault: true }] }
   const runtime = new PaseoRuntime({ ...config, claude })
   const lease = await runtime.acquire(signal)
   const written = readJson(configFile) as Settings
@@ -214,4 +216,41 @@ test('settings for Claude Code reach the private daemon as given, always enabled
   lease.release()
   const reopened = new PaseoRuntime({ ...config, claude })
   ;(await reopened.acquire(signal)).release()
+})
+
+test('Claude settings other than environment, models and disallowed tools are refused before anything is written', (context) => {
+  const { config, env } = fixture(context)
+  const secret = 'sk-never-in-a-message'
+  const refused: unknown[] = [
+    { command: ['/bin/sh'] }, { options: {} }, { paseoTools: { enabled: true } }, { enabled: false },
+    { env: { ANTHROPIC_AUTH_TOKEN: 1 } }, { env: [secret] }, { models: [{ id: 'm' }] }, { models: [{ id: 'm', label: 'M', extra: true }] },
+    { models: [{ id: 'm', label: 'M', thinkingOptions: [{ id: 't' }] }] }, { disallowedTools: [1] }, [secret], 'settings',
+  ]
+  for (const claude of refused) {
+    const settings = { ...config, claude } as unknown as typeof config
+    const isRefusedQuietly = (error: unknown) => error instanceof TypeError && !error.message.includes(secret)
+    assert.throws(() => new PaseoRuntime(settings), isRefusedQuietly, JSON.stringify(claude))
+  }
+  // Refused before the private home was prepared.
+  assert.equal(existsSync(join(env.PASEO_HOME, 'config.json')), false)
+  const malformed = { ...config, claude: { env: { ANTHROPIC_AUTH_TOKEN: secret, BAD: 1 } } } as unknown as typeof config
+  assert.throws(() => new PaseoRuntime(malformed), (error: unknown) => error instanceof Error && !error.message.includes(secret))
+})
+
+test('the private configuration, with and without Claude settings, is what the released daemon parses', async () => {
+  const requireServer = createRequire(join(import.meta.dirname, '../package.json'))
+  const control = requireServer.resolve('@getpaseo/server/daemon-control')
+  const { PersistedConfigSchema } = await import(pathToFileURL(join(dirname(control), 'persisted-config.js')).href) as {
+    PersistedConfigSchema: { safeParse(value: unknown): { success: boolean; data?: { agents?: { providers?: Record<string, unknown> } } } }
+  }
+  const claude = {
+    env: { ANTHROPIC_BASE_URL: 'https://relay.invalid', ANTHROPIC_AUTH_TOKEN: 'token' },
+    models: [{ id: 'm', label: 'M', isDefault: true, thinkingOptions: [{ id: 'high', label: 'High' }] }],
+    disallowedTools: ['WebSearch'],
+  }
+  for (const settings of [undefined, claude]) {
+    const parsed = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', settings))
+    assert.equal(parsed.success, true)
+    assert.deepEqual(parsed.data?.agents?.providers?.claude, { ...settings, enabled: true })
+  }
 })
