@@ -34,9 +34,14 @@ export type ComponentKind = Extract<keyof CanvasComponentStateMap, string>
 /** The state of kind `K`; `unknown` when `K` is not a merged kind (the canvas implementation passes `string`). */
 export type ComponentStateOf<K extends string> = K extends ComponentKind ? CanvasComponentStateMap[K] : unknown
 
-/** Scene to target. Cross-plugin scenes are defined by the canvas under `openatelier.core/`; 1a has `conversation`. */
+/**
+ * Scene to target. Cross-plugin scenes are defined by the canvas under `openatelier.core/`. A scene is also a kind of
+ * content a tab can open through its card's links (卡片实现规格 20: `opens` / `accepts`).
+ */
 export interface CanvasSceneMap {
   'openatelier.core/conversation': { readonly target: ConversationTarget }
+  /** Something named by an address: a file path or a web address, as the conversation's links and tools name them. */
+  'openatelier.core/resource': { readonly address: string }
 }
 /** A merged scene kind. */
 export type SceneKind = Extract<keyof CanvasSceneMap, string>
@@ -97,6 +102,11 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
   readonly accepts?: {
     readonly [S in SceneKind]?: (target: CanvasSceneMap[S], host: HostId | undefined) => CanvasComponentStateMap[K] | undefined
   }
+  /**
+   * The scenes this kind's tabs open through their card's links: opening one with `from` set to such a tab goes into
+   * the card the source card links to (a new card beside it the first time), not wherever it is already shown.
+   */
+  readonly opens?: readonly SceneKind[]
   readonly availability?: (ref: ComponentRef<K>) => HostObservable<Availability>
   /**
    * What a tab has not finished (a file edited and not written, a process still running): deleting a canvas lists it
@@ -190,6 +200,8 @@ export interface CardSummary {
   readonly componentIds: readonly ComponentId[]
   readonly selected: ComponentId | undefined
   readonly placed: boolean
+  /** Where what this card's tabs open goes: link group to card, on this canvas. */
+  readonly links: { readonly [group: string]: CardId }
 }
 
 /** A component as the canvas publishes it. */
@@ -202,6 +214,8 @@ export interface ComponentSummary {
   readonly state: unknown
   readonly title: string
   readonly status: 'open' | 'closed'
+  /** The tab that opened this one through a link, to go back to (spec 6-04). */
+  readonly openedFrom: ComponentId | undefined
 }
 
 /** `ctx.canvas`. */

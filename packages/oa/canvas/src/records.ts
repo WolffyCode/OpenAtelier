@@ -7,8 +7,8 @@ import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/types'
 import type {
-  CanvasChange, CanvasId, CanvasPatchFields, CanvasRecord, CanvasRevision, CardId, CardPatchFields, CardRecord, ComponentId,
-  ComponentRecord, StoredChange,
+  CanvasChange, CanvasId, CanvasPatchFields, CanvasRecord, CanvasRevision, CardId, CardLinks, CardPatchFields, CardRecord,
+  ComponentId, ComponentRecord, StoredChange,
 } from './types.ts'
 
 const canvasId = z.string().min(1).transform(brandString<CanvasId>)
@@ -47,6 +47,7 @@ export const cardRecordSchema: z.ZodType<CardRecord> = z.object({
   status: z.enum(['pending', 'open', 'closed']),
   closedAt: z.number().exactOptional(),
   pinned: z.object({ x: coordinate, y: coordinate, w: extent, h: extent, scale: extent }).strict().exactOptional(),
+  links: z.record(z.string().min(1), cardId).exactOptional(),
 }).strict()
 
 /** Validates a stored component; `release` is required, so a record without it is invalid and set aside. */
@@ -60,6 +61,7 @@ export const componentRecordSchema: z.ZodType<ComponentRecord> = z.object({
   alias: z.string().exactOptional(),
   release: z.enum(['none', 'releasing', 'released']),
   releaseIdentity: z.string().exactOptional(),
+  openedFrom: componentId.exactOptional(),
 }).strict()
 
 /**
@@ -73,7 +75,7 @@ export function newComponentRecord(fields: Omit<ComponentRecord, 'release' | 'al
 
 /** The card fields a patch can carry, in a fixed order. */
 const PATCHABLE_CARD_FIELDS = [
-  'x', 'y', 'w', 'h', 'z', 'selected', 'status', 'closedAt', 'pinned',
+  'x', 'y', 'w', 'h', 'z', 'selected', 'status', 'closedAt', 'pinned', 'links',
 ] as const satisfies readonly (keyof CardPatchFields)[]
 
 /**
@@ -95,9 +97,33 @@ export function isPinned(card: CardRecord): boolean {
 export function cardPatchOf(seen: CardRecord, next: CardRecord): CardPatchFields {
   const fields: Record<string, unknown> = {}
   for (const key of PATCHABLE_CARD_FIELDS) {
+    if (key === 'links') continue
     if (seen[key] !== next[key]) fields[key] = next[key] ?? null
   }
+  const links = linksPatchOf(seen.links, next.links)
+  if (links !== undefined) fields.links = links
   return fields
+}
+
+/** The link groups that differ, each set to its new card or `null` when gone; undefined when none differ. */
+function linksPatchOf(seen: CardLinks | undefined, next: CardLinks | undefined): CardPatchFields['links'] {
+  const groups = new Set([...Object.keys(seen ?? {}), ...Object.keys(next ?? {})])
+  const changed: Record<string, CardId | null> = {}
+  for (const group of groups) {
+    const nextCard = next?.[group]
+    if (seen?.[group] !== nextCard) changed[group] = nextCard ?? null
+  }
+  return Object.keys(changed).length === 0 ? undefined : changed
+}
+
+/** Link groups with a patch's groups laid over them; undefined when no group is left. */
+function patchedLinks(current: CardLinks | undefined, patch: NonNullable<CardPatchFields['links']>): CardLinks | undefined {
+  const merged: Record<string, CardId> = { ...current }
+  for (const [group, cardId] of Object.entries(patch)) {
+    if (cardId === null) Reflect.deleteProperty(merged, group)
+    else merged[group] = cardId
+  }
+  return Object.keys(merged).length === 0 ? undefined : merged
 }
 
 /**
@@ -107,11 +133,14 @@ export function cardPatchOf(seen: CardRecord, next: CardRecord): CardPatchFields
  * @returns the checked card.
  */
 export function patchedCard(current: CardRecord, fields: CardPatchFields): CardRecord {
+  const { links, ...plain } = fields
   const merged: Record<string, unknown> = { ...current }
-  for (const [key, value] of Object.entries(fields)) {
+  for (const [key, value] of Object.entries(plain)) {
     if (value === null) Reflect.deleteProperty(merged, key)
     else merged[key] = value
   }
+  if (links !== undefined) merged.links = patchedLinks(current.links, links)
+  if (merged.links === undefined) Reflect.deleteProperty(merged, 'links')
   return cardRecordSchema.parse(merged)
 }
 
@@ -321,6 +350,12 @@ function settledPatch(id: CardId, fields: CardPatchFields, records: SettlingReco
   if (current.status === 'closed' && !isReopening) throw new Error(`canvas: card ${id} is closed`)
   const isForeignSelection = typeof fields.selected === 'string' && records.component(fields.selected)?.cardId !== id
   if (isForeignSelection) throw new Error(`canvas: card ${id} has no tab ${String(fields.selected)}`)
+  // Linkage stays inside one canvas (owner 2026-12-17): a card's tabs open things only into a card beside it.
+  for (const target of Object.values(fields.links ?? {})) {
+    if (target === null) continue
+    const isOnThisCanvas = records.card(target)?.canvasId === current.canvasId
+    if (!isOnThisCanvas) throw new Error(`canvas: card ${id} cannot link to ${target}, not a card of its canvas`)
+  }
   return patchedCard(current, fields)
 }
 

@@ -43,6 +43,8 @@ export interface ErasedComponentType {
   identityOf(state: unknown): string | undefined
   /** Whether the kind accepts this scene at all. */
   acceptsScene(scene: SceneKind): boolean
+  /** Whether the kind's tabs open this scene through their card's links. */
+  opensScene(scene: SceneKind): boolean
   /** The state for a scene target; undefined when the kind does not accept it. */
   accept<S extends SceneKind>(scene: S, target: CanvasSceneMap[S], host: HostId | undefined): unknown
   /** The initial state for a create context; undefined when the kind has no `create.initial`. */
@@ -92,6 +94,7 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
       return type.identity?.(parsed.data)
     },
     acceptsScene: scene => type.accepts?.[scene] !== undefined,
+    opensScene: scene => type.opens?.includes(scene) === true,
     // Without merged kinds the state type is `never`, which the lint reads as a void call; it is the kind's state.
     // oxlint-disable-next-line typescript/no-confusing-void-expression
     accept: (scene, target, host) => type.accepts?.[scene]?.(target, host),

@@ -5,9 +5,17 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
   CanvasComponentInfo, CanvasComponentType, CanvasId, CanvasService, CardId, CardOpenResult, CardSummary,
   ComponentCreateInfo, ComponentId, ComponentKind, ComponentSummary, CreateCardOptions, NewComponent, OpenOptions,
-  OpenResult, RevealOptions, SceneRequest, UseCanvasComponentInfo,
+  OpenResult, RevealOptions, SceneRequest, UseCanvasComponentInfo, CanvasSceneMap, SceneKind,
 } from '@openatelier/canvas/client/contract'
+import type { HostId } from '@openatelier/hosts/client/contract'
 import { CHAT_KIND, type ChatKind, type ChatState } from '../../src/contract.ts'
+
+// A scene and its target taken apart from a request stay paired only through one type parameter (as in the registry).
+function acceptedFor<S extends SceneKind>(
+  type: CanvasComponentType<ChatKind>, scene: S, target: CanvasSceneMap[S], host: HostId | undefined,
+): ChatState | undefined {
+  return type.accepts?.[scene]?.(target, host)
+}
 
 /** Stateful host of the real chat slots. Closing a card preserves its records, closing a tab removes its record. */
 export class FakeCanvas implements CanvasService {
@@ -58,12 +66,12 @@ export class FakeCanvas implements CanvasService {
   }
 
   canOpen(request: SceneRequest) {
-    return createSnapshotStore(Boolean(this.type.accepts?.[request.scene]?.(request.target, request.host)))
+    return createSnapshotStore(Boolean(acceptedFor(this.type, request.scene, request.target, request.host)))
   }
 
   async open(request: SceneRequest, options: OpenOptions): Promise<OpenResult> {
     this.opens.push(options)
-    const state = this.type.accepts?.[request.scene]?.(request.target, request.host)
+    const state = acceptedFor(this.type, request.scene, request.target, request.host)
     if (!state) return { status: 'rejected', reason: 'no-acceptor' }
     const result = await this.createCard({ first: { kind: CHAT_KIND, mode: 'state', state }, userInitiated: options.userInitiated })
     if (result.status === 'empty-card') throw new Error('No chat in result')
@@ -75,7 +83,7 @@ export class FakeCanvas implements CanvasService {
     const id = brandString<CardId>('card-' + String(++this.sequence))
     this.cards.set([...this.cards.getSnapshot(), {
       id, canvasId: this.currentCanvas.getSnapshot(), status: 'open', placed: true,
-      rect: { x: 0, y: 0, ...this.type.defaultSize }, componentIds: [], selected: undefined,
+      rect: { x: 0, y: 0, ...this.type.defaultSize }, componentIds: [], selected: undefined, links: {},
     }])
     if (!options.first) return { status: 'empty-card', cardId: id }
     try {
@@ -122,7 +130,7 @@ export class FakeCanvas implements CanvasService {
       if (same) return await this.reveal(same.id, { userInitiated: options.userInitiated, focus: options.userInitiated })
       const id = brandString<ComponentId>('tab-' + String(++this.sequence))
       const publish = () => { this.components.set([...this.components.getSnapshot(), {
-        cardId, id, state: parsed, status: 'open', title: '', hostId: first.host, kind: CHAT_KIND,
+        cardId, id, state: parsed, status: 'open', title: '', hostId: first.host, kind: CHAT_KIND, openedFrom: undefined,
       }]) }
       if (this.publishAfterReturn) this.publications.push(publish)
       else publish()

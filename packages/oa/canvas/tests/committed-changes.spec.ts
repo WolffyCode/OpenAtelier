@@ -281,3 +281,42 @@ describe('canvases: create, rename, move, delete into recently deleted, restore'
     expect(changes.at(-1)).toEqual({ type: 'canvas', value: { ...a, order: 1 } })
   })
 })
+
+describe('links: where a card opens what its tabs open', () => {
+  const target = brandString<CardId>('target')
+  const other = brandString<CardId>('other')
+  const linkedTo = (cardId: CardId): CardRecord => ({ ...card, id: cardId })
+
+  it('sets and removes link groups one by one, keeping the groups a patch does not name', () => {
+    const records = stored([card, linkedTo(target), linkedTo(other)])
+    const [first] = settle([{ type: 'card-patch', id, fields: { links: { all: target } } }], records)
+    expect(first).toEqual({ type: 'card', value: { ...card, links: { all: target } } })
+    const linked = { ...card, links: { all: target, files: other } }
+    const [second] = settle([{ type: 'card-patch', id, fields: { links: { files: null } } }], stored([linked, linkedTo(target)]))
+    expect(second).toEqual({ type: 'card', value: { ...card, links: { all: target } } })
+    const [last] = settle([{ type: 'card-patch', id, fields: { links: { all: null } } }], stored([{ ...card, links: { all: target } }]))
+    expect(last?.type === 'card' && Object.hasOwn(last.value, 'links')).toBe(false)
+  })
+
+  it('sends only the groups that changed, so two windows setting different groups do not undo each other', () => {
+    const seen = { ...card, links: { all: target } }
+    expect(cardPatchOf(seen, { ...seen, links: { all: target, files: other } })).toEqual({ links: { files: other } })
+    expect(cardPatchOf(seen, card)).toEqual({ links: { all: null } })
+    expect(cardPatchOf(seen, { ...seen, links: { all: target } })).toEqual({})
+  })
+
+  it('refuses a link to a card that is gone or on another canvas', () => {
+    const elsewhere = { ...linkedTo(other), canvasId: brandString<CanvasId>('elsewhere') }
+    expect(() => settle([{ type: 'card-patch', id, fields: { links: { all: target } } }], stored([card]))).toThrow('cannot link')
+    expect(() => settle([{ type: 'card-patch', id, fields: { links: { all: other } } }], stored([card, elsewhere]))).toThrow('cannot link')
+  })
+
+  it('keeps where a tab was opened from when the tab moves to another card', () => {
+    const opened = { ...tab('opened', 3), openedFrom: x.id }
+    const move: CanvasChange = { type: 'move-tab', id: opened.id, cardId: target, before: null }
+    const [moved] = settle([move], stored([card, linkedTo(target)], [x, opened]))
+    const movedTab = moved?.type === 'component' ? moved.value : undefined
+    expect(movedTab?.cardId).toBe(target)
+    expect(movedTab?.openedFrom).toBe(x.id)
+  })
+})

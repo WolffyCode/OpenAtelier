@@ -53,7 +53,16 @@ export function apply(ctx: Context): void {
       const canvasId = ctx.canvas.currentCanvas.getSnapshot()
       const componentId = originComponent(ctx, request.origin)
       console.debug('Canvas open', { canvasId, componentId, entry: request.entry, trigger: request.trigger })
-      ctx.contextMenus.notify(t('notYet'), false)
+      if (request.entry !== 'resource') {
+        ctx.contextMenus.notify(t('notYet'), false)
+        return
+      }
+      // An address goes through the canvas, which routes it along the source card's links and says itself when no
+      // component shows it yet.
+      ctx.canvas.open(
+        { scene: 'openatelier.core/resource', target: { address: request.address } },
+        { ...componentId === undefined ? {} : { from: componentId }, userInitiated: request.trigger === 'user' },
+      ).catch((error: unknown) => { console.error('Canvas open failed', error) })
     },
   }), 'open bridge: sidebar navigation')
 }

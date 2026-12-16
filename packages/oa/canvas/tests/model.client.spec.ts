@@ -768,10 +768,12 @@ describe('published views', () => {
     const orphan = newComponentRecord({ id: brandString<ComponentId>('k'), cardId: card.id, order: 0, kind: 'unknown.kind', state: null })
     const harness = canvasHarness({ snapshot: { canvases: [], cards: [card, otherCanvas], components: [orphan] } })
     expect(harness.model.cards.getSnapshot()).toEqual([{
-      id: card.id, canvasId: CANVAS_ID, status: 'open', rect: { x: 0, y: 0, w: 10, h: 10 }, componentIds: [orphan.id], selected: orphan.id, placed: true,
+      id: card.id, canvasId: CANVAS_ID, status: 'open', rect: { x: 0, y: 0, w: 10, h: 10 },
+      componentIds: [orphan.id], selected: orphan.id, placed: true, links: {},
     }])
     expect(harness.model.components.getSnapshot()).toEqual([{
       id: orphan.id, cardId: card.id, kind: 'unknown.kind', hostId: undefined, state: null, title: 'unknown.kind', status: 'open',
+      openedFrom: undefined,
     }])
     expect(harness.model.currentCanvas.getSnapshot()).toBe(CANVAS_ID)
     const unsubscribe = harness.model.currentCanvas.subscribe(() => {})

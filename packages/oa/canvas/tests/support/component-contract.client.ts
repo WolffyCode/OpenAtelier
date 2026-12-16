@@ -9,7 +9,10 @@
  * @module
  */
 import { describe, expect, it } from 'vitest'
-import type { CanvasComponentStateMap, CanvasComponentType, ComponentKind, SceneRequest } from '../../src/contract.ts'
+import type { HostId } from '@openatelier/hosts/client/contract'
+import type {
+  CanvasComponentStateMap, CanvasComponentType, CanvasSceneMap, ComponentKind, SceneKind, SceneRequest,
+} from '../../src/contract.ts'
 import type { CanvasModel } from '../../src/client/canvas-model.ts'
 import { createOccurrence } from '../../src/client/occurrences.ts'
 import { canvasHarness, settle } from './canvas-harness.client.ts'
@@ -44,8 +47,15 @@ function canonical(value: unknown): string {
   })
 }
 
+// A scene and its target taken apart from a request stay paired only through one type parameter (as in the registry).
+function acceptedFor<K extends ComponentKind, S extends SceneKind>(
+  type: CanvasComponentType<K>, scene: S, target: CanvasSceneMap[S], host: HostId | undefined,
+): unknown {
+  return type.accepts?.[scene]?.(target, host)
+}
+
 function acceptedState<K extends ComponentKind>(type: CanvasComponentType<K>, request: SceneRequest): unknown {
-  return type.accepts?.[request.scene]?.(request.target, request.host)
+  return acceptedFor(type, request.scene, request.target, request.host)
 }
 
 /**

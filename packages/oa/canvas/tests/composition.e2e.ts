@@ -978,7 +978,8 @@ it('records only the initiating component when a different card has focus', asyn
     if (line.type() === 'debug' && line.text().startsWith('Canvas open')) events.push(line.args()[1]!.jsonValue())
   })
   await page.evaluate('window.__OA_PROBE__.addresses(' + JSON.stringify(session) + ')')
-  await page.getByText('This version cannot display this content on the canvas yet.').first().waitFor()
+  // The two addresses go through the canvas, whose notice comes after its queue and stays on the shared notice line.
+  await page.getByText('This kind of content cannot be shown on the canvas yet').first().waitFor()
   await expect.poll(() => events.length).toBe(5)
   const canvasId = await page.locator('[data-oa-canvas]').getAttribute('data-oa-canvas')
   expect(await Promise.all(events)).toEqual(['resource', 'content', 'tab', 'resource', 'tab']
@@ -1703,12 +1704,16 @@ it('opens two blank sessions in succession and does not reuse a closed blank', a
   expect(await page.locator(cards).count()).toBe(2)
 })
 
-it('opens a file link from the actual assistant message without a sidebar', async () => {
+it('opens a file link from the actual assistant message without a sidebar, through the canvas and its links', async () => {
   const { page } = await openCanvas('script')
   await newChat(page)
   await say(page, 'scenario-link')
   await page.getByRole('button', { name: 'Read the note' }).click()
-  await page.getByText('This version cannot display this content on the canvas yet.').waitFor()
+  // The address goes to the canvas as an open from this chat; no component shows files yet, so the canvas says so,
+  // once, and opens no card (the bridge's own notice is for content and tab requests only).
+  await page.getByText('This kind of content cannot be shown on the canvas yet').waitFor()
+  expect(await page.getByText('This version cannot display this content on the canvas yet.').count()).toBe(0)
+  expect(await page.getByText('This kind of content cannot be shown on the canvas yet').count()).toBe(1)
   expect(await page.locator(cards).count()).toBe(1)
 })
 

@@ -70,6 +70,13 @@ export interface PinnedPlace extends ScreenRect {
   readonly scale: number
 }
 
+/**
+ * Where a card's tabs open what they open (linkage, 卡片实现规格 20): link group to the card it goes into, on the same
+ * canvas. The owner's default puts everything a card opens into one card, so there is one group; a group per kind of
+ * content keeps this shape.
+ */
+export type CardLinks = { readonly [group: string]: CardId }
+
 /** A stored card: world rectangle, stacking order, selected tab and lifecycle. */
 export interface CardRecord {
   readonly id: CardId
@@ -84,6 +91,8 @@ export interface CardRecord {
   readonly closedAt?: number
   /** Pinned to the screen: drawn here whatever the camera does; the world rectangle is not used meanwhile. */
   readonly pinned?: PinnedPlace
+  /** Where what this card's tabs open goes; absent until one of them opened something. */
+  readonly links?: CardLinks
 }
 
 /** A stored component, one tab of a card. Only the layout fields are checked here; the kind's own schema checks `state`. */
@@ -97,6 +106,8 @@ export interface ComponentRecord {
   readonly alias?: string
   readonly release: 'none' | 'releasing' | 'released'
   readonly releaseIdentity?: string
+  /** The tab that opened this one through a link; going back to it (spec 6-04) starts here. */
+  readonly openedFrom?: ComponentId
 }
 
 /** The table names of the domain. */
@@ -124,6 +135,8 @@ export interface CardPatchFields {
   readonly status?: CardRecord['status']
   readonly closedAt?: number | null
   readonly pinned?: PinnedPlace | null
+  /** Link groups to set; `null` removes a group. Groups not named are kept, so two windows can set different ones. */
+  readonly links?: { readonly [group: string]: CardId | null }
 }
 
 /**

@@ -9,7 +9,7 @@ import { CHAT_KIND } from '@openatelier/component-chat/client/contract'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { apply, inject } from '../src/client/index.ts'
 
-it('captures the initiating chat before notification and hands navigation back on disposal', async () => {
+it('captures the initiating chat, routes an address through the canvas, and hands navigation back on disposal', async () => {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   const tabs = new SidebarRightTabRegistry(ctx)
@@ -31,9 +31,12 @@ it('captures the initiating chat before notification and hands navigation back o
     chat('child-chat', 'child'),
     chat('source-chat', parent),
   ]
-  const notify = vi.fn(() => {
+  const notify = vi.fn()
+  // The canvas changes as soon as the open is handed over, so the bridge must have read its source before.
+  const open = vi.fn(() => {
     canvasId = 'second'
     entries.length = 0
+    return Promise.resolve({ status: 'rejected', reason: 'no-acceptor' })
   })
   const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
   onTestFinished(() => { debug.mockRestore() })
@@ -43,6 +46,7 @@ it('captures the initiating chat before notification and hands navigation back o
   ctx.provide('canvas', {
     currentCanvas: { getSnapshot: () => canvasId },
     components: { getSnapshot: () => entries },
+    open,
   } as never)
   const owner = ctx.plugin({ apply, inject })
   await owner.await()
@@ -53,7 +57,12 @@ it('captures the initiating chat before notification and hands navigation back o
     ['Canvas open', { canvasId: 'first', componentId: 'source-chat', entry: 'resource', trigger: 'user' }],
     ['Canvas open', { canvasId: 'second', componentId: undefined, entry: 'tab', trigger: 'auto' }],
   ])
-  expect(notify).toHaveBeenCalledTimes(2)
+  expect(open.mock.calls).toEqual([[
+    { scene: 'openatelier.core/resource', target: { address: 'dsh-resource://subagentchat/session/child' } },
+    { from: 'source-chat', userInitiated: true },
+  ]])
+  // The address is the canvas's to report; only the tab, which the canvas cannot take yet, is reported here.
+  expect(notify).toHaveBeenCalledTimes(1)
   expect(notify).toHaveBeenCalledWith(expect.stringMatching(/这类内容|cannot display/u), false)
   expect(controller.tabsIn(parent)).toEqual([])
   await owner.dispose()

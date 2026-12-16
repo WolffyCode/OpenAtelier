@@ -113,6 +113,8 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     accepts: {
       'openatelier.core/conversation': ({ target }) => targets.has(target.type) ? { target } : undefined,
     },
+    // Files and web addresses a conversation opens go into the card its card links to (卡片实现规格 20).
+    opens: ['openatelier.core/resource'],
     title: ({ state: { target } }) => observe([ctx.sessions.list], () => {
       // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
       if (target.type !== 'session') return t('chat')

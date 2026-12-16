@@ -72,3 +72,34 @@ describe('read-time repair', () => {
     expect(first?.type === 'card' && first.value.id).toMatch(/^[0-9a-f-]{36}$/u)
   })
 })
+
+describe('read-time repair of links', () => {
+  const target = brandString<CardId>('target')
+
+  it('drops link groups naming a card that is gone, on another canvas or about to go, and keeps the live ones', () => {
+    const elsewhere = card('elsewhere', { canvasId: brandString<CanvasId>('other') })
+    const links = { all: target, files: elsewhere.id, gone: brandString<CardId>('gone') }
+    const source = card('source', { selected: brandString<ComponentId>('a'), links })
+    const changes = repairChanges({
+      canvases: [canvas], cards: [source, card('target', { selected: brandString<ComponentId>('b') }), elsewhere],
+      components: [component('a', 'source', 0), component('b', 'target', 0)],
+    }, mint)
+    expect(changes).toEqual([{ type: 'card', value: { ...source, links: { all: target } } }])
+    const empty = card('empty-pending', { status: 'pending' })
+    const onlyGone = card('only', { selected: brandString<ComponentId>('a'), links: { all: empty.id } })
+    const dropped = repairChanges({ canvases: [canvas], cards: [onlyGone, empty], components: [component('a', 'only', 0)] }, mint)
+    expect(dropped).toContainEqual({ type: 'card', value: card('only', { selected: brandString<ComponentId>('a') }) })
+  })
+
+  it('drops where a tab was opened from when that tab is gone, also for a tab gathered from a lost card', () => {
+    const opener = component('opener', 'host', 0)
+    const kept = { ...component('kept', 'host', 1), openedFrom: opener.id }
+    const stale = { ...component('stale', 'host', 2), openedFrom: brandString<ComponentId>('closed-long-ago') }
+    const orphan = { ...component('orphan', 'lost', 0), openedFrom: brandString<ComponentId>('closed-long-ago') }
+    const host = card('host', { selected: opener.id })
+    const changes = repairChanges({ canvases: [canvas], cards: [host], components: [opener, kept, stale, orphan] }, mint)
+    expect(changes).toContainEqual({ type: 'component', value: component('stale', 'host', 2) })
+    expect(changes).toContainEqual({ type: 'component', value: { ...component('orphan', 'lost', 0), cardId: mint() } })
+    expect(changes.some(change => change.type === 'component' && change.value.id === kept.id)).toBe(false)
+  })
+})
