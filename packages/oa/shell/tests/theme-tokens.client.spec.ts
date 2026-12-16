@@ -1,9 +1,9 @@
 // The dark palette carries the frozen spec's values (画布UI设计/工具/令牌.css); light values only have to stay valid.
 import { expect, it } from 'vitest'
-import { OPENATELIER_PALETTE } from '../src/client/palette.ts'
+import { OPENATELIER_THEME_TOKENS } from '../src/client/theme-tokens.ts'
 
 function dark(token: string): string | undefined {
-  return OPENATELIER_PALETTE[token]?.dark
+  return OPENATELIER_THEME_TOKENS[token]?.dark
 }
 
 /** The offsets, blur and spread of each shadow layer, without its color. */
@@ -30,7 +30,7 @@ it('keeps the spec card shadow geometry', () => {
 })
 
 it('gives every token a light value too', () => {
-  for (const [token, modes] of Object.entries(OPENATELIER_PALETTE)) {
+  for (const [token, modes] of Object.entries(OPENATELIER_THEME_TOKENS)) {
     expect(modes.light, token).not.toBe('')
     expect(modes.dark, token).not.toBe('')
   }

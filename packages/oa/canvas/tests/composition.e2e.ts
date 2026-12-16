@@ -226,6 +226,39 @@ it('stays dark in a light browser and offers only the dark appearance', async ()
   expect(await page.evaluate(() => document.documentElement.dataset.dsThemeSource)).toBe('dark')
 })
 
+it('loads bundled canvas fonts and keeps custom fonts ahead of them', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const head = page.locator('[data-oa-card-head]').first()
+  const fonts = await head.evaluate(async (element) => {
+    const text = await document.fonts.load('13px "Inter Var"', 'Canvas Ł')
+    const code = await document.fonts.load('13px "JetBrains Mono Var"', 'const')
+    const style = getComputedStyle(element)
+    return {
+      text: text.length,
+      code: code.length,
+      family: style.fontFamily,
+      size: style.fontSize,
+      height: element.getBoundingClientRect().height,
+      codeFamily: style.getPropertyValue('--ds-font-family-code').trim(),
+    }
+  })
+  expect(fonts.text).toBe(2)
+  expect(fonts.code).toBe(1)
+  expect(fonts.family).toMatch(/^"Inter Var",/u)
+  expect(fonts.codeFamily).toMatch(/^['"]JetBrains Mono Var['"],/u)
+  expect(fonts.size).toBe('13px')
+  expect(fonts.height).toBe(36)
+  await page.evaluate(() => {
+    document.body.style.setProperty('--dsh-font-family-text', 'Arial')
+    document.body.style.setProperty('--dsh-font-family-code', 'Menlo')
+    document.body.style.setProperty('--dsh-content-font-size', '18px')
+  })
+  expect(await head.evaluate(element => getComputedStyle(element).fontFamily)).toMatch(/^Arial, "Inter Var"/u)
+  expect(await head.evaluate(element => getComputedStyle(element).getPropertyValue('--ds-font-family-code').trim())).toMatch(/^Menlo, ['"]JetBrains Mono Var/u)
+  expect(await head.evaluate(element => getComputedStyle(element).fontSize)).toBe('13px')
+})
+
 it('paints the spec dark palette and moves the dot grid with the camera', async () => {
   const { page } = await openCanvas()
   const stage = page.locator('[data-oa-canvas]')

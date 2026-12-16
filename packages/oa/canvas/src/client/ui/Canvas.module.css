@@ -45,6 +45,7 @@
 }
 
 .head {
+  font-size: var(--oa-shell-font-size);
   position: relative;
   flex: none;
   height: 36px;
@@ -365,7 +366,7 @@
   background: none;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--oa-shell-font-size);
   font-variant-numeric: tabular-nums;
 }
 

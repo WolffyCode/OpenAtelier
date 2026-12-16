@@ -20,8 +20,12 @@
       "types": "./lib/types/contract.d.ts",
       "default": "./lib/types/contract.js"
     },
+    "./assets/*": "./lib/assets/*",
     "./package.json": "./package.json"
   },
+  "files": [
+    "lib"
+  ],
   "dsh": {
     "client": {
       "platform": "web",

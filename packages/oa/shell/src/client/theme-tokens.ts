@@ -1,16 +1,20 @@
-/**
- * OpenAtelier's dark palette: the openIdea Islands Dark values of the frozen canvas spec
- * (画布UI设计/工具/令牌.css) laid over DSH's dark alias tokens, plus the canvas tokens the spec adds. Only the dark side
- * is designed; each light value is DSH's own light value written out, so the kept light theme looks as before
- * (主人 2026-12-09: light is kept, not polished).
- */
+/** OpenAtelier supplies the dark canvas colors and the default stacks behind user font choices. */
 import type { ThemeTokenOverrides } from '@deepseek-ai/dsh-client-ui-theme/client'
 
 /** Override-layer source; one layer per source, so re-registering replaces it. */
-export const PALETTE_SOURCE = '@openatelier/shell'
+export const THEME_SOURCE = '@openatelier/shell'
 
-/** DSH alias tokens retinted to the spec, then the canvas tokens the spec adds. */
-export const OPENATELIER_PALETTE: ThemeTokenOverrides = {
+/** Theme colors, typography and canvas-specific tokens. */
+export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
+  '--dsh-font-family-text-default': {
+    light: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif",
+    dark: "'Inter Var', Inter, 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
+  },
+  '--dsh-font-family-code-default': {
+    light: "'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas, 'Liberation Mono', Menlo, Courier, 'PingFang SC', 'Microsoft YaHei'",
+    dark: "'JetBrains Mono Var', 'JetBrains Mono', 'PingFang SC', ui-monospace, Menlo, monospace",
+  },
+  '--oa-shell-font-size': { light: '13px', dark: '13px' },
   // Surfaces: canvas, card, popup and the raised fills on them (令牌.css --bg-canvas, --bg-card, --bg-popup, --bg-bubble).
   '--dsw-alias-bg-base': { light: 'rgb(255, 255, 255)', dark: '#131416' },
   '--dsw-alias-bg-document-preview': { light: 'rgb(235, 238, 242)', dark: '#131416' },

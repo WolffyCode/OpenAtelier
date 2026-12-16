@@ -7,7 +7,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { ShellLayout } from '../src/client/layout.ts'
 import { apply, inject } from '../src/client/index.ts'
-import { OPENATELIER_PALETTE, PALETTE_SOURCE } from '../src/client/palette.ts'
+import { OPENATELIER_THEME_TOKENS, THEME_SOURCE } from '../src/client/theme-tokens.ts'
 import { ISLAND_ITEM_SLOT, ISLAND_ORDER, SHELL_STAGE_SLOT } from '../src/contract.ts'
 
 it('keeps the conversation selected and cancels superseded or disposed navigation', () => {
@@ -51,9 +51,9 @@ async function mountShell() {
   return { runtime, shell, overrideTokens, releasePalette }
 }
 
-it('lays the openIdea palette over the theme while mounted and removes it on unmount', async () => {
+it('lays the OpenAtelier theme tokens over the theme while mounted and removes it on unmount', async () => {
   const { shell, overrideTokens, releasePalette } = await mountShell()
-  expect(overrideTokens).toHaveBeenCalledExactlyOnceWith(PALETTE_SOURCE, OPENATELIER_PALETTE)
+  expect(overrideTokens).toHaveBeenCalledExactlyOnceWith(THEME_SOURCE, OPENATELIER_THEME_TOKENS)
   expect(releasePalette).not.toHaveBeenCalled()
   await shell.dispose()
   expect(releasePalette).toHaveBeenCalledOnce()
