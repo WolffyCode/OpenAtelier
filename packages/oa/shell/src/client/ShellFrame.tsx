@@ -2,7 +2,7 @@
 import { useEffect } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { ISLAND_CANVAS_SLOT, ISLAND_ITEM_SLOT, SHELL_STAGE_SLOT } from '../contract.ts'
+import { ISLAND_ATTRIBUTE, ISLAND_CANVAS_SLOT, ISLAND_ITEM_SLOT, SHELL_STAGE_SLOT } from '../contract.ts'
 import css from './ShellFrame.module.css'
 
 type TitleProps = Pick<PropsRuntime<'root'>, 'useSessions'> & PropsLocale<'common'>
@@ -29,7 +29,7 @@ export function ShellFrame({ renderSlot, ...title }: FrameProps) {
   return <div className={css.frame}>
     <WindowTitle {...title} />
     <div className={css.stage}>{renderSlot(SHELL_STAGE_SLOT, {})}</div>
-    <div className={css.island} data-oa-island=''>
+    <div className={css.island} {...{ [ISLAND_ATTRIBUTE]: '' }}>
       <span className={css.grip} aria-hidden='true' />
       {renderSlot(ISLAND_CANVAS_SLOT, {})}
       <span className={css.divider} aria-hidden='true' />

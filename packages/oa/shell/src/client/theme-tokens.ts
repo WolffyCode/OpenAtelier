@@ -106,6 +106,17 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   // The 1px divider and keycap outline (令牌.css --border). DSH's border tokens are 0.5px hairlines by rule;
   // openIdea draws these lines a full pixel wide.
   '--oa-border': { light: '#ebecf0', dark: '#2b2d30' },
+  // Popups floating on the canvas (令牌.css --border-popup, --shadow-popup), text fields in them (--bg-field,
+  // --border-strong), the unread dot (--link-line) and the folder icon's fill (expui nodes/folder_dark).
+  '--oa-border-popup': { light: '#d3d5db', dark: '#393b40' },
+  '--oa-shadow-popup': {
+    light: '0 6px 20px rgba(0, 0, 0, 0.15), 0 0 0 0.5px rgba(0, 0, 0, 0.2)',
+    dark: '0 6px 20px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(0, 0, 0, 0.6)',
+  },
+  '--oa-bg-field': { light: '#ffffff', dark: '#191a1c' },
+  '--oa-border-strong': { light: '#c9ccd6', dark: '#40434a' },
+  '--oa-link-line': { light: '#3574f0', dark: '#5b8ff9' },
+  '--oa-folder-fill': { light: '#ebecf0', dark: '#43454a' },
   // The shade under a maximized card (演示页 30-卡片.css .maxlayer::before).
   '--oa-maximized-shade': { light: 'rgba(0, 0, 0, 0.2)', dark: 'rgba(10, 11, 13, 0.55)' },
   '--oa-card-shadow-focus': {

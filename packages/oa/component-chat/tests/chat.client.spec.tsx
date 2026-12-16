@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -7,7 +7,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { apply as conversation, inject as conversationInject } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { apply as embedded, inject as embeddedInject } from '@openatelier/chat-content-embedded/client'
-import { RemoteError, SlotTestRuntime, syncedConfig, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
+import { SlotTestRuntime, syncedConfig, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import type { WorkspaceNavigationOwner } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -25,6 +25,13 @@ import { componentContractProblems, cancelLeavesNothing } from '../../canvas/tes
 const sid = (id: string) => brandString<SessionId>(id)
 const workspaceId = brandString<WorkspaceId>('中文 目录')
 const state = (id: string) => ({ target: { type: 'session' as const, session: toOaSessionId(sid(id)) } })
+// The list groups Sessions under their workspace; a row is picked inside its workspace's group.
+const sessionRowIn = (workspace: string) => {
+  const row = screen.getByRole('group', { name: workspace }).querySelector('[data-session-row]')
+  if (!row) throw new Error('No session row in ' + workspace)
+  return row
+}
+const listedWorkspaces = () => screen.getAllByRole('group').map(group => group.getAttribute('aria-label')).filter(name => name?.endsWith('区 工作室'))
 
 async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>) {
   const runtime = await SlotTestRuntime.create()
@@ -351,7 +358,7 @@ describe('recent conversations', () => {
     })
     if (path === 'recent') {
       fireEvent.click(screen.getByRole('button', { name: 'Recent sessions' }))
-      fireEvent.click(screen.getByText('南区 工作室'))
+      fireEvent.click(sessionRowIn('南区 工作室'))
     } else {
       fireEvent.click(screen.getByRole('button', { name: 'New session' }))
     }
@@ -400,7 +407,7 @@ describe('recent conversations', () => {
     placeholder.signal.addEventListener('abort', atAbort, { once: true })
     if (path === 'recent') {
       fireEvent.click(screen.getByRole('button', { name: 'Recent sessions' }))
-      fireEvent.click(screen.getByText('南区 工作室'))
+      fireEvent.click(sessionRowIn('南区 工作室'))
     } else {
       fireEvent.click(screen.getByRole('button', { name: 'New session' }))
     }
@@ -420,7 +427,7 @@ describe('recent conversations', () => {
       ? choose()
       : canvas.createCard({ userInitiated: true, first: { kind: CHAT_KIND, mode: 'create' } })
     if (path === 'recent') {
-      fireEvent.click(screen.getByText('南区 工作室'))
+      fireEvent.click(sessionRowIn('南区 工作室'))
     } else {
       fireEvent.click(screen.getByRole('button', { name: 'New session' }))
     }
@@ -435,28 +442,22 @@ describe('recent conversations', () => {
     await runtime.sessions.add({ id: 'unused', summary: { blank: true, displayTitle: 'Unused blank', updatedAt: 100 } })
     await runtime.sessions.updateSummary('b', { updatedAt: 53 })
     void choose()
-    const titles = () => screen.getAllByText(/区 工作室/).map(item => item.textContent)
+    const titles = listedWorkspaces
     expect(titles()).toEqual(['南区 工作室', '北区 工作室'])
     expect(screen.queryByText('Unused blank')).toBeNull()
     await runtime.sessions.updateSummary('a', { updatedAt: 55 })
     expect(titles()).toEqual(['北区 工作室', '南区 工作室'])
   })
 
-  it.each([
-    'session search is unavailable: this deployment does not mount @deepseek-ai/dsh-session-query',
-    'session search failed: SessionQueryError: session search is disabled: openAt never',
-  ])('keeps local matches without an alert for %s', async (message) => {
+  it('filters by title and workspace only, never asks the Host to search contents, and leaves archived out of All', async () => {
     const { choose, runtime } = await recentBench()
-    const search = vi.spyOn(runtime.sessions, 'search').mockResolvedValue({
-      ok: false, error: new RemoteError('gateway/internal', message, {}),
-    })
+    const search = vi.spyOn(runtime.sessions, 'search')
     void choose()
-    await act(async () => {
-      fireEvent.change(screen.getByRole('searchbox'), { target: { value: '北区' } })
-    })
-    expect(search).toHaveBeenCalledOnce()
-    expect(screen.getByText('北区 工作室')).toBeDefined()
-    expect(screen.queryByText(/Content search failed/)).toBeNull()
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '北区' } })
+    expect(listedWorkspaces()).toEqual(['北区 工作室'])
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Chat child' } })
+    expect(screen.queryByRole('button', { name: /Chat child/ })).toBeNull()
+    expect(search).not.toHaveBeenCalled()
   })
 
   it('prevents another picker from taking a session whose card is still being published', async () => {
@@ -464,11 +465,11 @@ describe('recent conversations', () => {
     canvas.publishAfterReturn = true
     await owner.create({ cause: 'new', workspaceId, create: async () => sid('a') })
     const result = choose()
-    fireEvent.click(screen.getByText('北区 工作室'))
+    fireEvent.click(sessionRowIn('北区 工作室'))
     expect((await screen.findByRole('alert')).textContent).toBe('This session is opening.')
     expect(count('a')).toBe(1)
     await act(async () => { canvas.publish() })
-    fireEvent.click(screen.getByText('北区 工作室'))
+    fireEvent.click(sessionRowIn('北区 工作室'))
     const existing = canvas.components.getSnapshot()[0]!
     await expect(result).resolves.toEqual({ status: 'revealed', cardId: existing.cardId, componentId: existing.id })
     expect(count('a')).toBe(1)
@@ -481,42 +482,23 @@ describe('recent conversations', () => {
     expect(screen.getAllByText('同名会话')).toHaveLength(2)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '南区' } })
     expect(screen.queryByText('北区 工作室')).toBeNull()
-    fireEvent.click(screen.getByText('南区 工作室'))
+    fireEvent.click(sessionRowIn('南区 工作室'))
     await expect(result).resolves.toMatchObject({ status: 'opened' })
     expect(count('b')).toBe(1)
     expect(count('a')).toBe(0)
     expect(connect).not.toHaveBeenCalled()
   })
 
-  it('appends content hits once after local matches and hides archived results by default', async () => {
-    const { choose, runtime } = await recentBench()
-    runtime.sessions.stubSearch(() => ({
-      items: ['child', 'a', 'b', 'a'].map(id => ({ sessionId: sid(id), snippet: '南区' })), hasMore: false,
-    }))
+  it('folds a workspace group from its header and keeps the fold while the list stays open', async () => {
+    const { choose } = await recentBench()
     void choose()
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '南区' } })
-    await screen.findByText('北区 工作室')
-    const titles = screen.getAllByText(/区 工作室/)
-    expect(titles.map(item => item.textContent)).toEqual(['南区 工作室', '北区 工作室'])
-    expect(screen.queryByText('Chat child')).toBeNull()
-  })
-
-  it('aborts stale content reads and never shows a late result for another query', async () => {
-    const { choose, runtime } = await recentBench()
-    const first = Promise.withResolvers<Awaited<ReturnType<typeof runtime.sessions.search>>>()
-    const search = vi.spyOn(runtime.sessions, 'search').mockReturnValueOnce(first.promise)
-    void choose()
-    const input = screen.getByRole('searchbox')
-    fireEvent.change(input, { target: { value: '北区' } })
-    await act(async () => {
-      fireEvent.change(input, { target: { value: '南区' } })
-    })
-    expect(search.mock.calls[0]?.[1].aborted).toBe(true)
-    await act(async () => {
-      first.resolve({ ok: true, value: { items: [{ sessionId: sid('a'), snippet: '北区' }], hasMore: false } })
-    })
-    expect(screen.queryByText('北区 工作室')).toBeNull()
-    expect(screen.getByText('南区 工作室')).toBeDefined()
+    const header = within(screen.getByRole('group', { name: '北区 工作室' })).getByRole('button', { expanded: true })
+    fireEvent.click(header)
+    expect(header.getAttribute('aria-expanded')).toBe('false')
+    expect(within(screen.getByRole('group', { name: '北区 工作室' })).queryByRole('button', { name: /同名会话/ })).toBeNull()
+    expect(within(screen.getByRole('group', { name: '南区 工作室' })).getByRole('button', { name: /同名会话/ })).toBeDefined()
+    fireEvent.click(header)
+    expect(within(screen.getByRole('group', { name: '北区 工作室' })).getByRole('button', { name: /同名会话/ })).toBeDefined()
   })
 
   it('reveals a closed card, transfers focus and removes the new placeholder', async () => {
@@ -525,8 +507,8 @@ describe('recent conversations', () => {
     await canvas.close(original.cardId)
     const reveal = vi.spyOn(canvas, 'reveal')
     const result = choose()
-    expect(screen.getByLabelText('Locate on canvas')).toBeDefined()
-    fireEvent.click(screen.getByText('北区 工作室'))
+    expect(screen.getByLabelText('On this canvas')).toBeDefined()
+    fireEvent.click(sessionRowIn('北区 工作室'))
     await expect(result).resolves.toEqual({ status: 'revealed', cardId: original.cardId, componentId: original.componentId })
     expect(reveal).toHaveBeenCalledExactlyOnceWith(original.componentId, { userInitiated: true, focus: true })
     expect(canvas.cards.getSnapshot()).toHaveLength(1)
@@ -536,9 +518,11 @@ describe('recent conversations', () => {
   it('restores an archived session from the island and keeps the list usable after a refusal', async () => {
     const { runtime, unarchive, canvas } = await recentBench()
     runtime.renderSlot('oa.shell.island.item', {})
+    runtime.renderSlot('shell.overlay', {})
     fireEvent.click(screen.getByRole('button', { name: 'Sessions' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived' }))
-    expect(screen.getByText('Archived')).toBeDefined()
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'))
+    fireEvent.click(screen.getByRole('button', { name: /^Archived/ }))
+    expect(screen.getByRole('button', { name: /Chat child/ }).dataset.archived).toBe('true')
     unarchive.mockRejectedValueOnce(new Error('denied'))
     fireEvent.click(screen.getByRole('button', { name: 'Unarchive' }))
     await screen.findByText('denied')
@@ -547,10 +531,11 @@ describe('recent conversations', () => {
     })
     expect(unarchive).toHaveBeenCalledTimes(2)
     await runtime.workspaces.update((draft) => { draft.archivedSessionIds = [] })
-    expect(screen.queryByText('Archived')).toBeNull()
+    expect(screen.queryByText('Chat child')).toBeNull()
     expect(unarchive).toHaveBeenLastCalledWith(sid('child'))
     expect(canvas.cards.getSnapshot()).toHaveLength(0)
-    fireEvent.click(screen.getByText('Chat child'))
+    fireEvent.click(screen.getByRole('button', { name: /^All/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Chat child/ }))
     await waitFor(() => { expect(canvas.components.getSnapshot()[0]?.state).toEqual(state('child')) })
     await waitFor(() => { expect(screen.queryByRole('searchbox')).toBeNull() })
   })

@@ -68,6 +68,15 @@
     },
     {
       "path": "../../client/shortcuts/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/ui-layout"
+    },
+    {
+      "path": "../../api/remotes/tsconfig.client.json"
+    },
+    {
+      "path": "../../util/workspace-path"
     }
   ]
 }

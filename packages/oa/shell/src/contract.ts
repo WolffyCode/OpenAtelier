@@ -6,6 +6,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** The stage the shell declares; the canvas registers its single occupant. */
 export const SHELL_STAGE_SLOT = 'oa.shell.stage'
+/** Attribute on the island's root element, so an item can place what it opens against the island. */
+export const ISLAND_ATTRIBUTE = 'data-oa-island'
 /** The island's leading segment, right after the grip: the shown canvas. The shell draws a divider after it. */
 export const ISLAND_CANVAS_SLOT = 'oa.shell.island.canvas'
 /** The island item list slot after the divider, ordered by `order`. */

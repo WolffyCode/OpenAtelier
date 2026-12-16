@@ -1,6 +1,7 @@
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -10,8 +11,10 @@ import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { ISLAND_ITEM_SLOT, ISLAND_ORDER } from '@openatelier/shell/client/contract'
 import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
 import type { Config } from '../index.ts'
-import { ChatBody, ChatIcon, CreateChat, contentHook } from './content.tsx'
+import { ChatBody, CreateChat, contentHook } from './content.tsx'
+import { ChatIcon } from './icons.tsx'
 import { IslandSearch, IslandSessions, NewSession, type IslandKeys } from './island.tsx'
+import { SessionsPanel, sessionsPanelStore } from './sessions-panel.tsx'
 import { recentSessions } from './recent.tsx'
 import { registerCardMenu } from './card-menu.ts'
 import { CanvasSessions } from './sessions.ts'
@@ -20,18 +23,30 @@ import { observe, sessionTarget, Targets } from './targets.ts'
 const implementation = '@openatelier/component-chat#chat'
 const locale = 'oaChat'
 const en = {
-  sessions: 'Sessions', recent: 'Recent sessions', filter: 'Search by title or workspace', opening: 'This session is opening.',
-  showArchived: 'Show archived', archived: 'Archived', restore: 'Unarchive', locate: 'Locate on canvas',
-  back: 'Back', close: 'Close', noResults: 'No sessions found', searchFailed: 'Content search failed. Showing local results.',
+  sessions: 'Sessions', recent: 'Recent sessions', filter: 'Find sessions', opening: 'This session is opening.',
+  restore: 'Unarchive', locate: 'On this canvas', unread: 'Unread', 'state.running': 'Running', defaultWorkspace: 'Default workspace',
+  filters: 'Show', 'filter.all': 'All', 'filter.running': 'Running', 'filter.unread': 'Unread', 'filter.archived': 'Archived',
+  noMatch: 'No session matches "{query}"', emptyFilter: 'No sessions here',
+  'time.now': 'now', 'time.minutes': '{n} min', 'time.hours': '{n} h', 'time.yesterday': 'yesterday',
+  'time.weekday.0': 'Sun', 'time.weekday.1': 'Mon', 'time.weekday.2': 'Tue', 'time.weekday.3': 'Wed', 'time.weekday.4': 'Thu',
+  'time.weekday.5': 'Fri', 'time.weekday.6': 'Sat',
+  pin: 'Pin to canvas', later: 'Later',
+  back: 'Back', close: 'Close',
   sessionsUnread: 'Sessions · {count} unread', search: 'Search', searchHint: 'Find sessions, cards, canvases and commands',
   chat: 'Chat', newSession: 'New session', newChat: 'New chat', cancel: 'Cancel',
   unsupported: 'This conversation cannot be displayed yet.', conflict: 'Two providers claimed this conversation.',
   loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.', thisMachine: 'This computer',
 }
 const zh = {
-  sessions: '会话', recent: '最近的会话', filter: '按标题或工作区搜索', opening: '这个会话正在打开。',
-  showArchived: '显示已归档', archived: '已归档', restore: '取消归档', locate: '在画布上定位',
-  back: '返回', close: '关闭', noResults: '没有找到会话', searchFailed: '正文搜索失败，已显示本地结果。',
+  sessions: '会话', recent: '最近的会话', filter: '找会话', opening: '这个会话正在打开。',
+  restore: '取消归档', locate: '在这张画布上', unread: '未读', 'state.running': '在跑', defaultWorkspace: '默认工作区',
+  filters: '显示', 'filter.all': '全部', 'filter.running': '在跑', 'filter.unread': '未读', 'filter.archived': '已归档',
+  noMatch: '没有对得上「{query}」的会话', emptyFilter: '这一栏没有会话',
+  'time.now': '刚刚', 'time.minutes': '{n} 分钟', 'time.hours': '{n} 小时', 'time.yesterday': '昨天',
+  'time.weekday.0': '周日', 'time.weekday.1': '周一', 'time.weekday.2': '周二', 'time.weekday.3': '周三', 'time.weekday.4': '周四',
+  'time.weekday.5': '周五', 'time.weekday.6': '周六',
+  pin: '钉到画布', later: '以后',
+  back: '返回', close: '关闭',
   sessionsUnread: '会话 · {count} 个未读', search: '搜索', searchHint: '找会话、卡片、画布和命令',
   chat: '对话', newSession: '新会话', newChat: '新建对话', cancel: '取消',
   unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
@@ -60,7 +75,7 @@ function commandKeys(ctx: Context, id: string): IslandKeys {
 }
 
 /** Services required to present conversations and handle workspace navigation. */
-export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'shortcuts', 'uiSession', 'uiSession.sessionStatus']
+export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote']
 
 /**
  * @param ctx - browser plugin scope.
@@ -137,10 +152,18 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   ctx.effect(() => ctx.slots.inject('canvas.component.icon', () => ctx.slots.register({
     name: 'canvas.component.icon', key: implementation,
   }, ChatIcon)), 'component-chat: icon')
+  const panel = sessionsPanelStore()
   ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
     name: ISLAND_ITEM_SLOT, id: 'component-chat.sessions', order: ISLAND_ORDER.sessions, locale,
-    inject: () => ({ recent, hooks: { unreadCount: recent.unreadCount } }),
-  }, IslandSessions)), 'component-chat: recent sessions')
+    inject: () => ({ togglePanel: panel.toggle, hooks: { unreadCount: recent.unreadCount, sessionsPanel: panel.store } }),
+  }, IslandSessions)), 'component-chat: island sessions')
+  ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'component-chat.sessions-panel', locale,
+    inject: () => ({
+      recent, close: panel.close, folds: panel.folds, startSession: () => { ctx.uiWorkspace.startSession() },
+      hooks: { sessionsPanel: panel.store },
+    }),
+  }, SessionsPanel)), 'component-chat: sessions panel')
   ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
     name: ISLAND_ITEM_SLOT, id: 'component-chat.new', order: ISLAND_ORDER.newSession, locale,
     inject: () => ({ start: () => { ctx.uiWorkspace.startSession() }, hooks: { newSessionKeys: commandKeys(ctx, NEW_SESSION_COMMAND) } }),

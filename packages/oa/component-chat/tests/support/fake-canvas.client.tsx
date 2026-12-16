@@ -46,6 +46,7 @@ export class FakeCanvas implements CanvasService {
       } } },
       'canvas.component.icon': { kind: 'keyed', scope: 'root' },
       'oa.shell.island.item': { kind: 'list', scope: 'root' },
+      'shell.overlay': { kind: 'list', scope: 'root' },
     })
   }
 

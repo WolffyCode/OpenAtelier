@@ -4,9 +4,11 @@ This product includes icons developed by JetBrains s.r.o. and contributors
 as part of the IntelliJ Platform (https://github.com/JetBrains/intellij-community).
 Copyright 2000-2026 JetBrains s.r.o. and contributors.
 
-The expui icons general/add, general/close, general/moreVertical, general/pin and github/comment
+The expui icons general/add, general/chevronDown, general/close, general/locate,
+general/moreVertical, general/pin, general/search, github/comment and nodes/folder
 are adapted from OpenIDEA (https://github.com/l0ng-ai/openidea) for JSX, sizing
-and theme colors, as are OpenIDEA's own general/fullscreen and general/windowRestore.
+and theme colors, as are OpenIDEA's own general/archive, general/fullscreen,
+general/windowRestore and toolwindows/agents.
 The canvas also uses OpenIDEA design token values.
 Copyright 2026 OpenIDEA contributors.
 These assets are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.

@@ -19,6 +19,11 @@
   background: var(--dsw-alias-interactive-bg-active);
 }
 
+/* Pressed while the panel it opened is showing (冻结稿 3-11). */
+.iconButton[aria-pressed='true'] {
+  background: var(--dsw-alias-bg-multi-select);
+}
+
 /* The unread count sits on the icon's top-right corner, cut out from the island by a ring of its surface. */
 .count {
   position: absolute;

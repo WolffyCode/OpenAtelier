@@ -583,6 +583,7 @@
 | 0313-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡片记录的 pinned 换成 PinnedPlace（多了固定时的缩放比 scale） |
 | 0313-P10 | `pnpm-lock.yaml` | 对话插件加会话状态和快捷键两个开发依赖（浮岛的未读数和键位） |
 | 0313-D10 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳加了浮岛的画布段插槽 `oa.shell.island.canvas`，浮岛项顺序改了说明，对话插件的浮岛项改到 island.tsx |
+| 0313-P11 | `pnpm-lock.yaml` | 对话插件加 ui-layout、api-remotes、util-workspace-path 三个开发依赖（会话面板挂在外壳浮层、按主机家目录缩写工作区路径） |
 
 ## 迁走
 
