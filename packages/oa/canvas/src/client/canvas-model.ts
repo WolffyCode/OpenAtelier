@@ -341,12 +341,19 @@ export class CanvasModel implements CanvasService {
    * @returns true when the merge may go ahead.
    */
   canMerge(sourceId: CardId, targetId: CardId): boolean {
-    if (sourceId === targetId) return false
-    const isMergeable = (card: CardRecord | undefined): card is CardRecord => card !== undefined
-      && !isPinned(card) && this.maximized.getSnapshot() !== card.id && !this.hasPlaceholders(card.id)
-    const source = this.openCard(sourceId)
-    const target = this.openCard(targetId)
-    return isMergeable(source) && isMergeable(target) && this.componentsOf(sourceId).length > 0
+    return this.componentsOf(sourceId).length > 0 && this.canTakeFrom(sourceId, targetId)
+  }
+
+  /**
+   * Whether a tab dragged out of its card can go into another card (卡片设计稿 动画二): the tab is a stored one and
+   * both cards take part in a merge.
+   * @param tabId - the tab dragged.
+   * @param targetId - the card under the pointer.
+   * @returns true when the tab may go in.
+   */
+  canMergeTab(tabId: ComponentId, targetId: CardId): boolean {
+    const tab = this.component(tabId)
+    return tab !== undefined && this.canTakeFrom(tab.cardId, targetId)
   }
 
   /**
@@ -360,21 +367,89 @@ export class CanvasModel implements CanvasService {
    */
   mergeCard(sourceId: CardId, targetId: CardId): Promise<void> {
     const source = this.openCard(sourceId)
-    const target = this.openCard(targetId)
     const shown = source === undefined ? undefined : this.selectedOf(source)
-    const isRefused = target === undefined || shown === undefined || !this.canMerge(sourceId, targetId)
-    if (isRefused) return NOTHING_WRITTEN
-    const moves: CanvasChange[] = this.componentsOf(sourceId)
-      .map(tab => ({ type: 'move-tab', id: tab.id, cardId: targetId, before: null }))
+    if (shown === undefined || !this.canMerge(sourceId, targetId)) return NOTHING_WRITTEN
+    return this.moveInto(sourceId, this.componentsOf(sourceId).map(tab => tab.id), targetId, shown)
+  }
+
+  /**
+   * Move one tab dragged out of its card into another card, after its last tab, and show it there (卡片设计稿 动画二);
+   * the same write and the same refusal as merging a card.
+   * @param tabId - the tab dragged.
+   * @param targetId - the card it was dropped on.
+   * @returns the write.
+   */
+  mergeTab(tabId: ComponentId, targetId: CardId): Promise<void> {
+    const tab = this.component(tabId)
+    if (tab === undefined || !this.canMergeTab(tabId, targetId)) return NOTHING_WRITTEN
+    return this.moveInto(tab.cardId, [tabId], targetId, tabId)
+  }
+
+  /**
+   * Move a tab to another place in its own strip.
+   * @param tabId - the tab dragged.
+   * @param before - the tab it now comes before; null for the end.
+   * @returns the write.
+   */
+  moveTab(tabId: ComponentId, before: ComponentId | null): Promise<void> {
+    const tab = this.component(tabId)
+    if (tab === undefined || this.openCard(tab.cardId) === undefined || before === tabId) return NOTHING_WRITTEN
+    return this.write([{ type: 'move-tab', id: tabId, cardId: tab.cardId, before }])
+  }
+
+  /**
+   * Take a tab out of its card into a new card of its own, at the front, with the focus (卡片设计稿 动画二). One write:
+   * the new card, then the tab moved into it; the card it left keeps its other tabs. A refused write leaves the tab
+   * where it was, with the focus.
+   * @param tabId - the tab dragged out.
+   * @param rect - where the new card goes, as large as the card the tab left (owner 2026-12-16).
+   * @returns the write.
+   */
+  detachTab(tabId: ComponentId, rect: WorldRect): Promise<void> {
+    const tab = this.component(tabId)
+    const source = tab === undefined ? undefined : this.openCard(tab.cardId)
+    const isSoleTab = source !== undefined && this.componentsOf(source.id).length < 2
+    if (tab === undefined || source === undefined || isSoleTab || isPinned(source)) return NOTHING_WRITTEN
+    const card: CardRecord = { id: this.newComponentCardId(), canvasId: this.options.canvasId, ...rect, z: this.topZ() + 1, status: 'open' }
+    const written = this.write([{ type: 'card', value: card }, { type: 'move-tab', id: tabId, cardId: card.id, before: null }])
+    this.focus({ cardId: card.id, componentId: tabId }, true)
+    return written.catch((error: unknown) => {
+      this.restoreDroppedFocus({ cardId: source.id, componentId: tabId })
+      throw error
+    })
+  }
+
+  /** Whether a card's tabs can go into another card: both open in the world, neither pinned nor maximized nor creating. */
+  private canTakeFrom(sourceId: CardId, targetId: CardId): boolean {
+    if (sourceId === targetId) return false
+    const isMergeable = (card: CardRecord | undefined): card is CardRecord => card !== undefined
+      && !isPinned(card) && this.maximized.getSnapshot() !== card.id && !this.hasPlaceholders(card.id)
+    return isMergeable(this.openCard(sourceId)) && isMergeable(this.openCard(targetId))
+  }
+
+  /**
+   * Move tabs of one card after the last tab of another in one write, bring the target to the front showing `shown`,
+   * and give it the focus; a refused write puts the focus back where the tab still is.
+   */
+  private moveInto(sourceId: CardId, tabIds: readonly ComponentId[], targetId: CardId, shown: ComponentId): Promise<void> {
+    const target = this.openCard(targetId)
+    /* v8 ignore next -- both callers checked the target is open */
+    if (target === undefined) return NOTHING_WRITTEN
+    const moves: CanvasChange[] = tabIds.map(id => ({ type: 'move-tab', id, cardId: targetId, before: null }))
     const written = this.write([...moves, { type: 'card', value: { ...target, selected: shown, z: this.topZ() + 1 } }])
     this.focus({ cardId: targetId, componentId: shown }, true)
     return written.catch((error: unknown) => {
-      // The revert has already dropped the merge's focus, which named a tab the target no longer shows; a focus on
-      // anything else is the user's own since the release, and stays.
-      const isFocusDropped = this.focused.getSnapshot() === undefined
-      if (isFocusDropped) this.focus({ cardId: sourceId, componentId: shown }, true)
+      this.restoreDroppedFocus({ cardId: sourceId, componentId: shown })
       throw error
     })
+  }
+
+  /**
+   * After a refused move: the revert has already dropped the focus the move gave, which named a tab its card no
+   * longer shows; a focus on anything else is the user's own since the release, and stays.
+   */
+  private restoreDroppedFocus(target: FocusTarget): void {
+    if (this.focused.getSnapshot() === undefined) this.focus(target, true)
   }
 
   /**

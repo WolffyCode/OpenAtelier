@@ -5,7 +5,7 @@
  * @module
  */
 import {
-  useEffect, useLayoutEffect, useMemo, useRef,
+  useEffect, useLayoutEffect, useMemo, useRef, useState,
   type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
 } from 'react'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -20,10 +20,12 @@ import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
 import { PINNED_Z_BASE, placementStyle, screenPlacement, type ScreenPlacement } from './screen-placement.ts'
 import { clampedIntoArea } from '../screen-rect.ts'
-import { revealedScrollLeft } from './tab-strip.ts'
+import { insertionBefore, revealedScrollLeft, type TabSpan } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
 
 const EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
+/** A tab leaves its place once it is pulled this far (卡片设计稿 动画二: 挪 > 6px 脱出). */
+const TAB_DRAG_THRESHOLD_PX = 6
 /** The style property each side of a card's world rectangle is drawn with. */
 const STYLE_OF_FIELD: readonly (readonly [keyof WorldRect, 'left' | 'top' | 'width' | 'height'])[] = [
   ['x', 'left'], ['y', 'top'], ['w', 'width'], ['h', 'height'],
@@ -93,6 +95,37 @@ export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly co
   </>
 }
 
+/** A pointer position in viewport pixels, as pointer events give it. */
+interface ClientPoint {
+  readonly clientX: number
+  readonly clientY: number
+}
+
+/**
+ * A pointer position relative to the canvas area's top-left corner.
+ * @param canvas - the canvas stage element.
+ * @param pointer - the pointer.
+ * @returns the point in canvas-area pixels.
+ */
+function areaPointIn(canvas: HTMLElement, pointer: ClientPoint): Point {
+  const bounds = canvas.getBoundingClientRect()
+  return { x: pointer.clientX - bounds.left, y: pointer.clientY - bounds.top }
+}
+
+/**
+ * The card whose header is under a point, apart from one card: the topmost element there that is not inside it decides
+ * (演示页 mergeTargetAt), so a dragged card or tab lying over a header does not hide it.
+ * @param canvas - the canvas stage element.
+ * @param ownId - the card being dragged, or the card a tab is dragged out of.
+ * @param client - the point, in viewport pixels.
+ * @returns that card's id as the page holds it; undefined when the point is on no other card's header.
+ */
+function otherHeaderCardAt(canvas: HTMLElement, ownId: CardId, client: Point): string | undefined {
+  const underPointer = canvas.ownerDocument.elementsFromPoint(client.x, client.y)
+  const topmost = underPointer.find(element => element.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard !== ownId)
+  return topmost?.closest('[data-oa-card-head]')?.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard
+}
+
 /**
  * One card on the canvas.
  * @param props - the drawn card, whether it is focused, where it fills the canvas when maximized, the menu bindings and
@@ -129,8 +162,12 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
   // While a pinned card is dragged on the screen, where it is drawn before the write lands.
   const pinnedDrag = useRef<PinnedPlace | undefined>(undefined)
   const drawPinned = useRef<() => void>(() => {})
+  // Where a tab dragged along the strip would go, in pixels from the header's left edge; and which tab is dragged.
+  const [tabInsert, setTabInsert] = useState<number | undefined>(undefined)
+  const [draggedTab, setDraggedTab] = useState<ComponentId | undefined>(undefined)
   const merge = useObserved(stage.mergePreview)
-  const isMergeSource = merge?.sourceId === cardId
+  // Only a whole card moved gives way to the chip; a card a tab is dragged out of stays.
+  const isMergeSource = merge?.sourceId === cardId && merge.tabId === undefined
   const isMergeTarget = merge?.targetId === cardId
 
   // A pinned card stays put on the screen whatever the camera does, so it follows the camera outside React, as the
@@ -209,22 +246,13 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     const canvas = event.currentTarget.closest<HTMLElement>('[data-oa-canvas]')
     /* v8 ignore next -- a card header is always inside the canvas stage */
     if (canvas === null) return
-    const areaPointOf = (pointer: { readonly clientX: number; readonly clientY: number }): Point => {
-      const bounds = canvas.getBoundingClientRect()
-      return { x: pointer.clientX - bounds.left, y: pointer.clientY - bounds.top }
-    }
+    const areaPointOf = (pointer: ClientPoint): Point => areaPointIn(canvas, pointer)
     // The card keeps the world point it was grabbed at under the pointer, so it stays there while the canvas scrolls
     // at an edge (演示页 05-手势.js edgePan) as well as when the pointer moves.
     const grab = stage.worldAt(areaPointOf(event))
-    // The topmost card under the pointer apart from this one, when the pointer is on its header (演示页 mergeTargetAt).
-    const ownCard = event.currentTarget.closest('[data-oa-card]')
     const headerCardAt = (client: Point): CardId | undefined => {
-      const underPointer = canvas.ownerDocument.elementsFromPoint(client.x, client.y)
-      const topmost = underPointer.find(element => ownCard?.contains(element) !== true)
-      const header = topmost?.closest('[data-oa-card-head]')
-      const raw = header?.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard
-      if (raw === undefined) return undefined
-      return stage.cardIdOf(raw)
+      const raw = otherHeaderCardAt(canvas, cardId, client)
+      return raw === undefined ? undefined : stage.cardIdOf(raw)
     }
     let pointer = { at: areaPointOf(event), client: { x: event.clientX, y: event.clientY }, isSnapping: true }
     let place: WorldRect = rect
@@ -275,6 +303,109 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
         stage.mergeCard(cardId, mergeTarget)
       },
     })
+    view?.addEventListener('keydown', onKeyDown, true)
+    cancelMove.current = () => {
+      isCancelled = true
+      stopFollowing()
+    }
+  }
+  // A tab dragged along the header moves in its strip; dragged off it, the tab becomes a card of its own, as large as
+  // this one, under the pointer where the tab was grabbed; resting on another card's header puts it into that card
+  // (卡片设计稿 动画二). A pinned or maximized card only reorders: its tabs cannot leave it.
+  const onTabPointerDown = (tabId: ComponentId) => (event: ReactPointerEvent<HTMLElement>): void => {
+    const isOnControl = event.target instanceof Element && event.target.closest('button[data-control]') !== null
+    const isStored = stage.model.component(tabId) !== undefined
+    if (event.button !== 0 || isOnControl || !isStored) return
+    // The header's own press moves the whole card.
+    event.stopPropagation()
+    suppressClick.current = false
+    const canvas = event.currentTarget.closest<HTMLElement>('[data-oa-canvas]')
+    const stripElement = strip.current
+    const headElement = head.current
+    /* v8 ignore next -- a tab is always inside a mounted strip, header and canvas stage */
+    if (canvas === null || stripElement === null || headElement === null) return
+    const canLeave = pinned === undefined && !isMaximized
+    const grabbed = stage.worldAt(areaPointIn(canvas, event))
+    const grabOffset = { x: grabbed.x - rect.x, y: grabbed.y - rect.y }
+    let pointer = { at: areaPointIn(canvas, event), client: { x: event.clientX, y: event.clientY } }
+    let before: ComponentId | null | undefined
+    let detached: WorldRect | undefined
+    let isCancelled = false
+    const otherTabs = (): TabSpan[] => [...stripElement.querySelectorAll<HTMLElement>('[role="tab"]')]
+      .filter(element => element.dataset.tab !== tabId)
+      .map((element) => {
+        const box = element.getBoundingClientRect()
+        return { id: element.dataset.tab ?? '', left: box.left, width: box.width }
+      })
+    const followAlong = (): void => {
+      const others = otherTabs()
+      const next = insertionBefore(others, pointer.client.x)
+      before = next === null ? null : stage.componentIdOf(next)
+      const beforeSpan = others.find(tab => tab.id === next)
+      const lastSpan = others.at(-1)
+      const lineX = beforeSpan?.left ?? (lastSpan === undefined ? undefined : lastSpan.left + lastSpan.width)
+      const headLeft = headElement.getBoundingClientRect().left
+      setTabInsert(lineX === undefined ? undefined : lineX - headLeft)
+    }
+    const followOut = (): void => {
+      const under = stage.worldAt(pointer.at)
+      detached = { x: under.x - grabOffset.x, y: under.y - grabOffset.y, w: rect.w, h: rect.h }
+      const raw = otherHeaderCardAt(canvas, cardId, pointer.client)
+      stage.hoverHeader(cardId, raw === undefined ? undefined : stage.cardIdOf(raw), pointer.at, tabId)
+      const isMerging = stage.mergePreview.getSnapshot()?.tabId === tabId
+      stage.detachedTab.set(isMerging ? undefined : { cardId, tabId, rect: detached })
+    }
+    const view = canvas.ownerDocument.defaultView
+    const onKeyDown = (key: KeyboardEvent): void => {
+      if (key.key !== 'Escape') return
+      key.preventDefault()
+      key.stopPropagation()
+      cancelMove.current?.()
+    }
+    const stopFollowing = followDrag(event, {
+      move: (_dx, _dy, next) => {
+        pointer = { at: areaPointIn(canvas, next), client: { x: next.clientX, y: next.clientY } }
+        setDraggedTab(tabId)
+        const band = headElement.getBoundingClientRect()
+        const isAlongHeader = next.clientY >= band.top && next.clientY <= band.bottom
+          && next.clientX >= band.left && next.clientX <= band.right
+        if (isAlongHeader || !canLeave) {
+          stage.endMove()
+          detached = undefined
+          delete canvas.dataset.arranging
+          followAlong()
+          return
+        }
+        before = undefined
+        setTabInsert(undefined)
+        canvas.dataset.arranging = ''
+        followOut()
+        stage.edgePan(pointer.at, followOut)
+      },
+      end: (hasMoved) => {
+        view?.removeEventListener('keydown', onKeyDown, true)
+        cancelMove.current = undefined
+        delete canvas.dataset.arranging
+        const merge = stage.mergePreview.getSnapshot()
+        const mergeTarget = merge?.tabId === tabId ? merge.targetId : undefined
+        stage.endMove()
+        setTabInsert(undefined)
+        setDraggedTab(undefined)
+        suppressClick.current = hasMoved
+        if (!hasMoved || isCancelled) return
+        if (mergeTarget !== undefined) {
+          stage.mergeTab(tabId, mergeTarget)
+          return
+        }
+        if (detached !== undefined) {
+          stage.detachTab(tabId, detached)
+          return
+        }
+        const tabIds = tabs.map(tabIdOf)
+        const stays = tabIds[tabIds.indexOf(tabId) + 1] ?? null
+        if (before !== undefined && before !== stays) stage.moveTab(tabId, before)
+      },
+    }, TAB_DRAG_THRESHOLD_PX)
     view?.addEventListener('keydown', onKeyDown, true)
     cancelMove.current = () => {
       isCancelled = true
@@ -375,6 +506,8 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
             role='tab'
             aria-selected={tabIdOf(tab) === selected}
             data-tab={tabIdOf(tab)}
+            data-dragged={draggedTab === tabIdOf(tab) ? '' : undefined}
+            onPointerDown={onTabPointerDown(tabIdOf(tab))}
             onClick={(event) => {
               event.stopPropagation()
               if (suppressClick.current) {
@@ -399,6 +532,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
         </div>
         : shown !== undefined && <TabLabel tab={shown} context={context} />}
       {isMergeTarget && <span className={css.mergeInsert} data-oa-merge-insert='' />}
+      {tabInsert !== undefined && <span className={css.tabInsert} data-oa-tab-insert='' style={{ left: tabInsert }} />}
       {addKind !== undefined && <button
         type='button'
         className={css.headButton}

@@ -32,9 +32,12 @@ export interface DragHandlers {
  * Follow a press until it ends.
  * @param event - the `pointerdown`; its current target captures the pointer once the press becomes a drag.
  * @param handlers - what to do on moves and at the end.
+ * @param threshold - how far the pointer moves before the press is a drag.
  * @returns a function that stops following now and runs `end`.
  */
-export function followDrag(event: ReactPointerEvent<HTMLElement>, handlers: DragHandlers): () => void {
+export function followDrag(
+  event: ReactPointerEvent<HTMLElement>, handlers: DragHandlers, threshold: number = DRAG_THRESHOLD_PX,
+): () => void {
   const element = event.currentTarget
   const view = element.ownerDocument.defaultView
   /* v8 ignore next -- an element that receives pointer events is in a document with a window */
@@ -54,7 +57,7 @@ export function followDrag(event: ReactPointerEvent<HTMLElement>, handlers: Drag
   const onMove = (next: PointerEvent): void => {
     if (!isThisPointer(next)) return
     last = { dx: next.clientX - startX, dy: next.clientY - startY }
-    if (!hasMoved && Math.hypot(last.dx, last.dy) >= DRAG_THRESHOLD_PX) {
+    if (!hasMoved && Math.hypot(last.dx, last.dy) >= threshold) {
       hasMoved = true
       element.setPointerCapture(pointerId)
     }

@@ -942,6 +942,23 @@ it('keeps a card pinned to the screen through a restart, and closes it while pin
   await expect.poll(() => page.locator(cards).count()).toBe(0)
 })
 
+/** A point on a card's header left of its buttons: on its title, or on its tabs when it has several. */
+async function headerPoint(card: Locator) {
+  const box = await card.locator('[data-oa-card-head]').boundingBox()
+  if (!box) throw new Error('No card header')
+  return { x: box.x + box.width * 0.4, y: box.y + box.height / 2 }
+}
+
+/** Press one card's header, rest the pointer at a point until the merge chip shows, and release. */
+async function mergeAt(page: Page, card: Locator, onto: { x: number; y: number }) {
+  const from = await headerPoint(card)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(onto.x, onto.y, { steps: 12 })
+  await page.locator('[data-oa-merge-chip]').waitFor()
+  await page.mouse.up()
+}
+
 it('merges a chat card into another by its header on the real Host, and keeps both tabs after restart', async () => {
   const { page, restart, sandbox } = await openCanvas()
   const sessions = () => page.evaluate<[string, string][]>('window.__OA_PROBE__.sessions()')
@@ -949,19 +966,7 @@ it('merges a chat card into another by its header on the real Host, and keeps bo
   const { first, second } = await addSecondCard(page)
   const secondId = await second.getAttribute('data-oa-card')
   const opened = (await sessions()).map(([componentId]) => componentId).toSorted()
-  const headCenter = async (card: Locator) => {
-    const box = await card.locator('[data-oa-card-head]').boundingBox()
-    if (!box) throw new Error('No card header')
-    // Left of the header buttons, on the title.
-    return { x: box.x + box.width * 0.4, y: box.y + box.height / 2 }
-  }
-  const from = await headCenter(first)
-  const onto = await headCenter(second)
-  await page.mouse.move(from.x, from.y)
-  await page.mouse.down()
-  await page.mouse.move(onto.x, onto.y, { steps: 12 })
-  await page.locator('[data-oa-merge-chip]').waitFor()
-  await page.mouse.up()
+  await mergeAt(page, first, await headerPoint(second))
   await expect.poll(() => page.locator(cards).count()).toBe(1)
   const strip = () => page.locator('[data-oa-card="' + String(secondId) + '"] [role="tab"]')
   const tabIds = () => strip().evaluateAll(tabs => tabs.map(tab => tab.getAttribute('data-tab')))
@@ -978,11 +983,77 @@ it('merges a chat card into another by its header on the real Host, and keeps bo
   expect(await strip().nth(1).getAttribute('aria-selected')).toBe('true')
 })
 
+it('merges three chat cards into one card one after another, dropped on a tab, on the strip and on the new-tab button (owner 2026-12-16)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const target = page.locator(cards).first()
+  const targetId = await target.getAttribute('data-oa-card')
+  const into = page.locator('[data-oa-card="' + String(targetId) + '"]')
+  const tabs = into.locator('[role="tab"]')
+  const others = page.locator('[data-oa-card]:not([data-oa-card="' + String(targetId) + '"])')
+  const center = async (element: Locator) => {
+    const box = await element.boundingBox()
+    if (!box) throw new Error('Nothing to drop on')
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  const spots = [
+    () => headerPoint(into),
+    () => center(tabs.first()),
+    () => center(into.getByRole('button', { name: 'Add another tab', exact: true })),
+  ]
+  for (const [index, spot] of spots.entries()) {
+    await page.keyboard.press('Meta+Alt+KeyN')
+    await expect.poll(() => others.count()).toBe(1)
+    await mergeAt(page, others.first(), await spot())
+    await expect.poll(() => page.locator(cards).count()).toBe(1)
+    await expect.poll(() => tabs.count()).toBe(index + 2)
+  }
+})
+
+it('takes a chat tab out of its card into a new card on the real Host, and keeps both cards after restart', async () => {
+  const { page, restart, sandbox } = await openCanvas()
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  const secondId = String(await second.getAttribute('data-oa-card'))
+  await mergeAt(page, first, await headerPoint(second))
+  const strip = page.locator('[data-oa-card="' + secondId + '"] [role="tab"]')
+  await expect.poll(() => strip.count()).toBe(2)
+  const leaving = String(await strip.nth(0).getAttribute('data-tab'))
+  const box = await strip.nth(0).boundingBox()
+  if (!box) throw new Error('No tab to take out')
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.4 - 300, box.y + 420, { steps: 12 })
+  await page.locator('[data-oa-detached-tab]').waitFor()
+  await page.mouse.up()
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  const outside = page.locator('[data-oa-card]:not([data-oa-card="' + secondId + '"])')
+  await expect.poll(() => outside.locator('[data-oa-card-head]').textContent()).toBeTruthy()
+  const newId = String(await outside.getAttribute('data-oa-card'))
+  // The card the tab left is back to one tab, drawn as a title line.
+  await expect.poll(() => strip.count()).toBe(0)
+  // The new card is as large as the card the tab came from (owner 2026-12-16).
+  const stored = () => ({ from: storedCard(sandbox.home, secondId), to: storedCard(sandbox.home, newId) })
+  await expect.poll(() => stored().to?.w).toBe(stored().from?.w)
+  expect(stored().to?.h).toBe(stored().from?.h)
+  await restart()
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  expect(await page.locator('[data-oa-card="' + newId + '"]').count()).toBe(1)
+  expect(leaving).not.toBe('')
+})
+
+/** The fields of a stored card these tests read. */
+interface StoredCard {
+  readonly selected?: string
+  readonly w?: number
+  readonly h?: number
+}
+
 /** A card record as the Host stored it under a sandbox home, read straight from its document. */
-function storedCard(home: string, cardId: string): { readonly selected?: string } | undefined {
+function storedCard(home: string, cardId: string): StoredCard | undefined {
   const documents = readdirSync(home, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile() && entry.name.endsWith('.json') && entry.parentPath.includes('openatelier_canvas'))
-    .map(entry => JSON.parse(readFileSync(join(entry.parentPath, entry.name), 'utf8')) as { record?: { id?: string; selected?: string } })
+    .map(entry => JSON.parse(readFileSync(join(entry.parentPath, entry.name), 'utf8')) as { record?: StoredCard & { id?: string } })
   return documents.find(document => document.record?.id === cardId)?.record
 }
 

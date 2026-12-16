@@ -368,7 +368,7 @@ describe('body actions', () => {
 })
 
 describe('header gestures that do nothing', () => {
-  it('ignores ⌘ and right presses on the header, small moves, and a click right after a drag on a tab', async () => {
+  it('ignores ⌘ and right presses on the header, small moves, and a click right after a tab is dragged out', async () => {
     const { canvas, stage, store, runtime } = await mountCanvasUi()
     act(() => { canvas.registerType(testNoteType({ availability: () => ({ getSnapshot: () => soon, subscribe: () => () => {} }) })) })
     const soon = { kind: 'not-supported-yet' as const, label: () => 'later' }
@@ -401,8 +401,10 @@ describe('header gestures that do nothing', () => {
     fireEvent.pointerUp(tab, { clientX: 50, clientY: 0 })
     fireEvent.click(tab)
     await settled(() => runtime.flush())
-    const second = canvas.components.getSnapshot()[1]?.id
-    expect(store.snapshot.cards[0]).toMatchObject({ x: 12 + 50, selected: second })
+    // The dragged tab left for a card of its own; the card stays where it was, still showing its second tab.
+    const second = canvas.components.getSnapshot().find(component => component.cardId === cardId)?.id
+    expect(store.snapshot.cards).toHaveLength(2)
+    expect(store.snapshot.cards.find(stored => stored.id === cardId)).toMatchObject({ x: 12, selected: second })
   })
 
   it('shows no canvas name until the canvas record arrives', async () => {

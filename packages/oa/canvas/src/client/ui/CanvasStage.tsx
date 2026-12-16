@@ -7,9 +7,9 @@ import { useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SnapGuide } from '../../layout/snap.ts'
 import { CARD_GAP, type AreaSize, type Camera } from '../../layout/world.ts'
-import type { CardId } from '../../types.ts'
+import type { CardId, ComponentId } from '../../types.ts'
 import type { DrawnCard, FocusTarget } from '../canvas-model.ts'
-import type { StageController } from '../stage.ts'
+import type { DetachedTab, StageController } from '../stage.ts'
 import type { GestureHint, GestureHints } from '../gesture-hints.ts'
 import type { CardContext, CardSlots } from './CardContent.tsx'
 import { CardFrame, TabLabel, tabIdOf } from './CardFrame.tsx'
@@ -75,7 +75,12 @@ const MERGE_CHIP_OFFSET = { x: 14, y: 12 }
  * @param props - the moved card and the card context.
  * @returns the chip.
  */
-function MergeChip({ card, context }: { readonly card: DrawnCard; readonly context: CardContext }) {
+function MergeChip({ card, tabId, context }: {
+  readonly card: DrawnCard
+  /** The one tab dragged out of `card`; undefined when the whole card is moved. */
+  readonly tabId: ComponentId | undefined
+  readonly context: CardContext
+}) {
   const chip = useRef<HTMLDivElement>(null)
   const { stage, t } = context
   useLayoutEffect(() => {
@@ -90,10 +95,28 @@ function MergeChip({ card, context }: { readonly card: DrawnCard; readonly conte
     place()
     return stage.mergePointer.subscribe(place)
   }, [stage])
-  const shown = card.tabs.find(tab => tabIdOf(tab) === card.selected)
+  const shown = card.tabs.find(tab => tabIdOf(tab) === (tabId ?? card.selected))
   return <div ref={chip} className={css.mergeChip} data-oa-merge-chip=''>
     {shown !== undefined && <TabLabel tab={shown} context={context} />}
     <em>{t('merge.release')}</em>
+  </div>
+}
+
+/**
+ * A tab dragged off its card, drawn where the card it becomes lands on release: as large as its card, with the tab's
+ * title in its header (卡片设计稿 动画二). It lies in the world, so it pans and zooms with the cards.
+ * @param props - the card the tab comes from, the dragged tab and the card context.
+ * @returns the card it becomes.
+ */
+function DetachedTabCard({ card, detached, context }: {
+  readonly card: DrawnCard
+  readonly detached: DetachedTab
+  readonly context: CardContext
+}) {
+  const tab = card.tabs.find(candidate => tabIdOf(candidate) === detached.tabId)
+  const { x, y, w, h } = detached.rect
+  return <div className={css.detachedTab} data-oa-detached-tab='' style={{ left: x, top: y, width: w, height: h }}>
+    <div className={css.head}>{tab !== undefined && <TabLabel tab={tab} context={context} />}</div>
   </div>
 }
 
@@ -205,8 +228,10 @@ export function CanvasStage({
     const timer = setTimeout(() => { hints.hide() }, HINT_SHOWN_MS)
     return () => { clearTimeout(timer) }
   }, [hint, hints])
-  const mergeSourceId = useObserved(stage.mergePreview)?.sourceId
-  const mergeSource = cards.find(card => card.record.id === mergeSourceId)
+  const mergePreview = useObserved(stage.mergePreview)
+  const mergeSource = cards.find(card => card.record.id === mergePreview?.sourceId)
+  const detachedTab = useObserved(stage.detachedTab)
+  const detachedFrom = cards.find(card => card.record.id === detachedTab?.cardId)
   // The guides follow the camera in React only while there are any: a move that scrolls at an edge redraws them.
   const guideCamera = useCamera(camera => guides.length === 0 ? undefined : camera)
   const isMaximizedDrawn = cards.some(card => card.record.id === maximizedId)
@@ -401,11 +426,13 @@ export function CanvasStage({
         menus={menus}
         context={context}
       />)}
+      {detachedTab !== undefined && detachedFrom !== undefined
+        && <DetachedTabCard card={detachedFrom} detached={detachedTab} context={context} />}
     </div>
     {guideCamera !== undefined && <div className={css.guides} data-oa-guides=''>
       {guides.map(guide => <GuideMark key={guideKey(guide)} guide={guide} camera={guideCamera} />)}
     </div>}
-    {mergeSource !== undefined && <MergeChip card={mergeSource} context={context} />}
+    {mergeSource !== undefined && <MergeChip card={mergeSource} tabId={mergePreview?.tabId} context={context} />}
     {hint !== undefined && <div key={hint.seq} className={cameraCss.hint} role='status' data-oa-hint={hint.kind}>
       <HintWords kind={hint.kind} t={t} />
     </div>}

@@ -182,9 +182,10 @@ describe('clicks land where the pointer is', () => {
     expect((await cardOf(c))?.selected).toBe(await second.getAttribute('data-tab'))
   })
 
-  it('does not switch tabs when a drag starts on a tab', async () => {
+  it('does not switch tabs when a drag starts on a tab: the tab comes out of its card instead', async () => {
     const { c } = await ids()
     const before = await cardOf(c)
+    const cardCount = (await fixture(canvas => canvas.cards())).length
     const first = await page.locator(`[data-oa-card="${c}"] [role="tab"]`).nth(0).boundingBox()
     const strip = await page.locator(`[data-oa-card="${c}"] [role="tablist"]`).boundingBox()
     if (first === null || strip === null) throw new Error('no tab')
@@ -195,8 +196,9 @@ describe('clicks land where the pointer is', () => {
     await page.mouse.down()
     await page.mouse.move(pressX, first.y + first.height / 2 + 120, { steps: 6 })
     await page.mouse.up()
-    await expect.poll(async () => (await cardOf(c))?.y).toBe((before?.y ?? 0) + 120)
+    await expect.poll(async () => (await fixture(canvas => canvas.cards())).length).toBe(cardCount + 1)
     expect((await cardOf(c))?.selected).toBe(before?.selected)
+    expect((await cardOf(c))?.y).toBe(before?.y)
   })
 
   it('opens the zoom menu from the zoom chip', async () => {
@@ -758,6 +760,94 @@ describe('a card dropped on another card\'s header merges into it as tabs (spec 
     await page.mouse.up()
     expect((await cardOf(a))?.tabs).toBe(1)
     expect((await cardOf(b))?.tabs).toBe(1)
+  })
+})
+
+describe('a tab dragged along its strip, off its card or onto another card (卡片设计稿 动画二, owner 2026-12-16)', () => {
+  const tabIds = (id: string) => page.locator(`[data-oa-card="${id}"] [role="tab"]`)
+    .evaluateAll(tabs => tabs.map(tab => tab.getAttribute('data-tab')))
+  const tabCenter = async (id: string, index: number) => {
+    const box = await page.locator(`[data-oa-card="${id}"] [role="tab"]`).nth(index).boundingBox()
+    if (box === null) throw new Error(`no tab ${String(index)} on ${id}`)
+    return { x: box.x + box.width * 0.4, y: box.y + box.height / 2 }
+  }
+  const cards = () => fixture(canvas => canvas.cards())
+
+  it('moves a tab to another place in its strip', async () => {
+    const { c } = await ids()
+    const [first, second] = await tabIds(c)
+    const firstTab = await page.locator(`[data-oa-card="${c}"] [role="tab"]`).nth(0).boundingBox()
+    const strip = await page.locator(`[data-oa-card="${c}"] [role="tablist"]`).boundingBox()
+    if (firstTab === null || strip === null) throw new Error('no strip')
+    // The strip shows the selected second tab, so only the end of the first one may be in sight: press its visible start
+    // and take it past the second.
+    const pressX = Math.max(firstTab.x, strip.x) + 6
+    const y = firstTab.y + firstTab.height / 2
+    await page.mouse.move(pressX, y)
+    await page.mouse.down()
+    await page.mouse.move(strip.x + strip.width - 4, y, { steps: 8 })
+    await expect.poll(() => page.locator(`[data-oa-card="${c}"] [data-oa-tab-insert]`).count()).toBe(1)
+    await page.mouse.up()
+    await expect.poll(() => tabIds(c)).toEqual([second, first])
+    expect((await cards()).length).toBe(4)
+    expect(await page.locator('[data-oa-tab-insert]').count()).toBe(0)
+  })
+
+  it('takes a tab dragged off its card into a new card as large as it, under the pointer, focused', async () => {
+    const { c } = await ids()
+    const source = await cardOf(c)
+    const from = await tabCenter(c, 1)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x - 200, from.y + 400, { steps: 10 })
+    await page.locator('[data-oa-detached-tab]').waitFor()
+    await page.mouse.up()
+    await expect.poll(async () => (await cards()).length).toBe(5)
+    const fixtureCards: readonly string[] = Object.values(await ids())
+    const added = (await cards()).find(card => !fixtureCards.includes(card.id))
+    expect(added).toMatchObject({ w: source?.w, h: source?.h, components: 1 })
+    expect(await focusedCard()).toBe(added?.id)
+    expect((await cardOf(c))?.components).toBe(1)
+    expect(await page.locator('[data-oa-detached-tab]').count()).toBe(0)
+    // The tab stays under the pointer where it was grabbed.
+    const grabbedAt = { x: from.x - (source?.x ?? 0), y: from.y - (source?.y ?? 0) }
+    expect(added?.x).toBeCloseTo(from.x - 200 - grabbedAt.x, 0)
+    expect(added?.y).toBeCloseTo(from.y + 400 - grabbedAt.y, 0)
+  })
+
+  it('puts a tab dragged onto another card\'s header into that card, shown and focused', async () => {
+    const { b, c } = await ids()
+    const [, second] = await tabIds(c)
+    const from = await tabCenter(c, 1)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x, from.y + 120, { steps: 6 })
+    const spot = await headSpot(b)
+    await page.mouse.move(spot.x, spot.y, { steps: 8 })
+    await page.locator('[data-oa-merge-chip]').waitFor()
+    // The card the tab comes from stays; only a whole card moved gives way to the chip.
+    expect(await page.locator(`[data-oa-card="${c}"][data-merge-source]`).count()).toBe(0)
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(b))?.components).toBe(2)
+    expect((await cardOf(b))?.selected).toBe(second)
+    expect(await focusedCard()).toBe(b)
+    expect((await cardOf(c))?.components).toBe(1)
+    expect((await cards()).length).toBe(4)
+  })
+
+  it('puts everything back on Escape', async () => {
+    const { c } = await ids()
+    const before = await tabIds(c)
+    const from = await tabCenter(c, 1)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x - 200, from.y + 300, { steps: 8 })
+    await page.locator('[data-oa-detached-tab]').waitFor()
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    expect(await page.locator('[data-oa-detached-tab]').count()).toBe(0)
+    expect(await tabIds(c)).toEqual(before)
+    expect((await cards()).length).toBe(4)
   })
 })
 

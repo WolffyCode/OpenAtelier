@@ -68,10 +68,22 @@ export function edgePanStep(pointer: Point, area: AreaSize): Point {
 /** How long a moved card's pointer rests on another card's header before a release merges them (演示页 MERGE_DELAY). */
 export const MERGE_DELAY_MS = 120
 
-/** A moved card that merges into another as tabs when it is released now (spec 4-09). */
+/**
+ * A moved card, or one tab dragged out of it, that merges into another card as tabs when it is released now (spec
+ * 4-09, 卡片设计稿 动画二).
+ */
 export interface MergePreview {
   readonly sourceId: CardId
   readonly targetId: CardId
+  /** The one tab dragged out of `sourceId`; undefined when the whole card is moved. */
+  readonly tabId?: ComponentId
+}
+
+/** A tab dragged out of its card, drawn as the new card it becomes where it is released (卡片设计稿 动画二). */
+export interface DetachedTab {
+  readonly cardId: CardId
+  readonly tabId: ComponentId
+  readonly rect: WorldRect
 }
 
 /** An edge or corner being dragged. */
@@ -147,6 +159,15 @@ export class StageController {
    */
   cardIdOf(raw: string): CardId {
     return brandString<CardId>(raw)
+  }
+
+  /**
+   * Read a tab id off the DOM.
+   * @param raw - the `data-tab` value.
+   * @returns the component id.
+   */
+  componentIdOf(raw: string): ComponentId {
+    return brandString<ComponentId>(raw)
   }
 
   /**
@@ -389,11 +410,12 @@ export class StageController {
     return snapped.rect
   }
 
-  /** The move ended: take the guides and the merge preview away and stop scrolling at the edge. */
+  /** The move ended: take the guides, the merge preview and a dragged-out tab away and stop scrolling at the edge. */
   endMove(): void {
     this.stopEdgePan()
     this.clearMerge()
     this.guides.set([])
+    this.detachedTab.set(undefined)
   }
 
   /** The merge a release makes now; undefined while the pointer has not rested on a header that takes the card. */
@@ -406,13 +428,14 @@ export class StageController {
   /**
    * Follow the card header under a moved card's pointer (spec 4-09): resting {@link MERGE_DELAY_MS} on the header of a
    * card that takes it shows the merge preview; another header or none takes the preview away.
-   * @param sourceId - the card moved.
+   * @param sourceId - the card moved, or the card a dragged-out tab comes from.
    * @param targetId - the card whose header is under the pointer; undefined over anything else.
    * @param pointer - the pointer relative to the canvas area.
+   * @param tabId - the tab dragged out of `sourceId`; undefined when the whole card is moved.
    */
-  hoverHeader(sourceId: CardId, targetId: CardId | undefined, pointer: Point): void {
+  hoverHeader(sourceId: CardId, targetId: CardId | undefined, pointer: Point, tabId?: ComponentId): void {
     this.mergePointer.set(pointer)
-    const isTarget = targetId !== undefined && this.isMergeTarget(sourceId, targetId)
+    const isTarget = targetId !== undefined && this.isMergeTarget(sourceId, targetId, tabId)
     const candidate = isTarget ? targetId : undefined
     if (candidate === this.mergeCandidate) return
     this.clearMerge()
@@ -421,7 +444,7 @@ export class StageController {
     // About to merge, the card is a chip that lines up with nothing: its guides go with the preview.
     this.mergeTimer = setTimeout(() => {
       this.guides.set([])
-      this.mergePreview.set({ sourceId, targetId: candidate })
+      this.mergePreview.set(tabId === undefined ? { sourceId, targetId: candidate } : { sourceId, targetId: candidate, tabId })
     }, MERGE_DELAY_MS)
   }
 
@@ -432,6 +455,36 @@ export class StageController {
    */
   mergeCard(sourceId: CardId, targetId: CardId): void {
     this.model.mergeCard(sourceId, targetId).catch(reportFailure)
+  }
+
+  /** Where a tab dragged out of its card is drawn as the card it becomes; undefined while none is. */
+  readonly detachedTab = new ValueSource<DetachedTab | undefined>(undefined)
+
+  /**
+   * Put one tab dragged out of its card into another card: a release over the merge preview.
+   * @param tabId - the tab.
+   * @param targetId - the card it goes into.
+   */
+  mergeTab(tabId: ComponentId, targetId: CardId): void {
+    this.model.mergeTab(tabId, targetId).catch(reportFailure)
+  }
+
+  /**
+   * Take a tab out of its card into a new card: a release of a dragged-out tab anywhere but a header that takes it.
+   * @param tabId - the tab.
+   * @param rect - the new card, as large as the card the tab left.
+   */
+  detachTab(tabId: ComponentId, rect: WorldRect): void {
+    this.model.detachTab(tabId, rect).catch(reportFailure)
+  }
+
+  /**
+   * Move a tab to another place in its own strip: a release of a tab dragged along it.
+   * @param tabId - the tab.
+   * @param before - the tab it now comes before; null for the end.
+   */
+  moveTab(tabId: ComponentId, before: ComponentId | null): void {
+    this.model.moveTab(tabId, before).catch(reportFailure)
   }
 
   private clearMerge(): void {
@@ -445,9 +498,10 @@ export class StageController {
    * Whether a card takes a moved card as tabs: the model allows the merge and the tab it shows opens (an archived or
    * broken card takes nothing, 演示页 mergeTargetAt).
    */
-  private isMergeTarget(sourceId: CardId, targetId: CardId): boolean {
+  private isMergeTarget(sourceId: CardId, targetId: CardId, tabId: ComponentId | undefined): boolean {
     const target = this.drawnCard(targetId)
-    if (target === undefined || !this.model.canMerge(sourceId, targetId)) return false
+    const isAllowed = tabId === undefined ? this.model.canMerge(sourceId, targetId) : this.model.canMergeTab(tabId, targetId)
+    if (target === undefined || !isAllowed) return false
     const shown = target.tabs.find(tab => tab.kind === 'component' && tab.record.id === target.selected)
     if (shown?.kind !== 'component') return false
     const { record } = shown
