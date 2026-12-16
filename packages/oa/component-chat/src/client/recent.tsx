@@ -20,7 +20,8 @@ import type { ChatKind } from '../contract.ts'
 import type { CanvasSessions } from './sessions.ts'
 import { observe } from './targets.ts'
 import { sessionTime } from './session-time.ts'
-import { ArchiveIcon, ChatIcon, ChevronDownIcon, FolderIcon, LocateIcon, SearchIcon, Spinner } from './icons.tsx'
+import { Icon } from '@openatelier/ui-brand/client/icons'
+import { ChatIcon } from './icons.tsx'
 import css from './Recent.module.css'
 
 /** Row icons are 16 px (演示页 .row .ic). */
@@ -165,8 +166,8 @@ function rowTime(t: Copy['t'], row: SessionRow, now: number): string {
 }
 
 function RowIcon({ row }: { readonly row: SessionRow }) {
-  if (row.running) return <Spinner className={css.spinner} />
-  if (row.archived) return <ArchiveIcon />
+  if (row.running) return <Icon name='spinner' className={css.spinner} />
+  if (row.archived) return <Icon name='oi/general/archive' />
   return <ChatIcon size={ROW_ICON_SIZE} />
 }
 
@@ -228,7 +229,7 @@ export function RecentSessions({ t, recent, creation, close, folds: keptFolds }:
 
   return <section className={css.list} aria-label={t('recent')}>
     <label className={css.search}>
-      <SearchIcon />
+      <Icon name='general/search' size={14} />
       <input type="search" value={text} aria-label={t('filter')} placeholder={t('filter')} spellCheck={false} autoFocus onChange={change} />
     </label>
     <div className={css.filters} role="group" aria-label={t('filters')}>
@@ -243,8 +244,8 @@ export function RecentSessions({ t, recent, creation, close, folds: keptFolds }:
       {groups.map(group => <div key={group.key} role="group" aria-label={group.workspace}>
         <button type="button" className={css.groupRow} aria-expanded={!folded.has(group.key)}
           onClick={() => { toggleFold(folds, group.key) }}>
-          <span className={css.chevron}><ChevronDownIcon /></span>
-          <span className={css.folder}><FolderIcon /></span>
+          <span className={css.chevron}><Icon name='general/chevronDown' size={12} /></span>
+          <span className={css.folder}><Icon name='nodes/folder' /></span>
           <span className={css.label}>{group.workspace}</span>
           {group.path !== group.workspace && <span className={css.hint}>{group.path}</span>}
         </button>
@@ -256,7 +257,7 @@ export function RecentSessions({ t, recent, creation, close, folds: keptFolds }:
             {row.unread && <span className={css.unread} aria-label={t('unread')} />}
             <span className={css.label}>{row.title}</span>
             <span className={css.meta}>
-              {row.present && <LocateIcon label={t('locate')} />}
+              {row.present && <Icon name='general/locate' size={13} label={t('locate')} />}
               {rowTime(t, row, now)}
             </span>
           </button>

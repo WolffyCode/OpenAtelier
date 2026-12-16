@@ -29,18 +29,8 @@
 }
 
 .icon {
-  width: 14px;
-  height: 14px;
   flex: none;
   color: var(--dsw-alias-label-tertiary);
-}
-
-.warningFill {
-  fill: var(--oa-attention);
-}
-
-.warningMark {
-  fill: var(--oa-fg-on-attention);
 }
 
 .separator {
@@ -110,11 +100,6 @@
   .closeButton:hover {
     background: var(--dsw-alias-interactive-bg-hover);
   }
-}
-
-.closeIcon {
-  width: 12px;
-  height: 12px;
 }
 
 /* A click anywhere outside the confirmation answers no. */

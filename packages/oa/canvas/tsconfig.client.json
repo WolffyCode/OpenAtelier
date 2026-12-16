@@ -26,6 +26,7 @@
     { "path": "../../client/ui-session" },
     { "path": "../../client/locale/tsconfig.client.json" },
     { "path": "../shell" },
+    { "path": "../ui-brand" },
     { "path": "../../client/ui-renderer" },
     { "path": "../../typert/protocol" },
     { "path": "../../util/crypto" },

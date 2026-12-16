@@ -8,7 +8,7 @@ import { Tooltip, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-
 import type { InjectFace, HostObservable, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { ISLAND_ATTRIBUTE } from '@openatelier/shell/client/contract'
-import { AddIcon, PinIcon } from './icons.tsx'
+import { Icon } from '@openatelier/ui-brand/client/icons'
 import { groupFolds, RecentSessions, type GroupFolds, type recentSessions } from './recent.tsx'
 import css from './SessionsPanel.module.css'
 
@@ -94,9 +94,9 @@ export function SessionsPanel({ t, recent, close, startSession, folds, useSessio
       <span className={css.grow} />
       {/* Pinning becomes the session list card (spec 3-12, 5-10), which does not exist yet: shown, not clickable. */}
       <Tooltip label={t('later')} side="bottom" delayMs={TOOLTIP_DELAY_MS}>
-        <button type="button" className={css.headButton} aria-label={t('pin')} aria-disabled='true'><PinIcon /></button>
+        <button type="button" className={css.headButton} aria-label={t('pin')} aria-disabled='true'><Icon name='general/pin' /></button>
       </Tooltip>
-      <button type="button" className={css.headButton} aria-label={t('newSession')} title={t('newSession')} onClick={start}><AddIcon /></button>
+      <button type="button" className={css.headButton} aria-label={t('newSession')} title={t('newSession')} onClick={start}><Icon name='session-new' /></button>
     </header>
     <RecentSessions recent={recent} close={close} folds={folds} t={t} />
   </section>

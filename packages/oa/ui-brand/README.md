@@ -23,6 +23,8 @@ This private browser plugin replaces the blank conversation artwork. It register
 
 Set `DSH_CLIENT_PRODUCT_NAME` at build time. The desktop profile loads this plugin and disables the official artwork. Both local and official builds use the same slots.
 
+Draw interface icons with `Icon` from `@openatelier/ui-brand/client/icons`: `<Icon name='general/pin' />` takes an icon's S8 name, an optional `size` (its own grid when left out) and a `label` when nothing beside it says what it does. Every package draws from this one table; add a missing icon here rather than keeping a copy.
+
 ## Understand the implementation
 
 The Host entry loads no services. The browser fills the conversation mark and a frame that passes through its children. Disposing the plugin removes the rules and both occupants.

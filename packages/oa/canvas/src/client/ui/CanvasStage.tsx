@@ -14,6 +14,7 @@ import type { DrawnCard } from '../canvas-model.ts'
 import type { StageController } from '../stage.ts'
 import type { GestureHints } from '../gesture-hints.ts'
 import type { CardSlots } from './CardContent.tsx'
+import { Icon } from '@openatelier/ui-brand/client/icons'
 import { CardLayer, CardOverlays } from './CardLayer.tsx'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
@@ -308,7 +309,7 @@ export function CanvasStage({
         }}
       >
         <span>{percent}%</span>
-        <span aria-hidden='true'>⌄</span>
+        <Icon name='general/chevronDown' size={12} />
       </button>
     </div>
   </div>

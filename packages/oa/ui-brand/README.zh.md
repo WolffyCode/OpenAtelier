@@ -24,6 +24,8 @@ kind: "package-reference"
 
 构建时设置 `DSH_CLIENT_PRODUCT_NAME`。桌面组合加载这个插件并停用官方图案。本地构建和官方构建使用相同的插槽。
 
+界面图标一律用 `@openatelier/ui-brand/client/icons` 的 `Icon` 画：`<Icon name='general/pin' />` 取 S8 里的图标名，`size` 可选（不给就按它自己的网格），旁边没有文字说明它做什么时给 `label`。所有包都从这一张表取；缺的图标加进这张表，不在别处另存一份。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

@@ -117,7 +117,6 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-bg-field': { light: '#ffffff', dark: '#191a1c' },
   '--oa-border-strong': { light: '#c9ccd6', dark: '#40434a' },
   '--oa-link-line': { light: '#3574f0', dark: 'var(--oa-tone-primary)' },
-  '--oa-folder-fill': { light: '#ebecf0', dark: '#43454a' },
   '--oa-card-shadow-focus': {
     light: '0 1px 2px rgba(0, 0, 0, 0.1), 0 18px 44px -14px rgba(0, 0, 0, 0.24)',
     dark: '0 0 0 4px rgba(155, 124, 255, .14), 0 0 40px -6px rgba(155, 124, 255, .42), 0 1px 0 #111214, 0 14px 28px -6px rgba(0, 0, 0, .58), 0 38px 72px -14px rgba(0, 0, 0, .82)',

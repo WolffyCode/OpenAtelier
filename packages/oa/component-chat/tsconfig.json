@@ -40,6 +40,9 @@
       "path": "../shell"
     },
     {
+      "path": "../ui-brand"
+    },
+    {
       "path": "../chat-content-embedded/tsconfig.ids.json"
     },
     {

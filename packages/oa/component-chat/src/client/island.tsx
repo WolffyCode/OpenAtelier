@@ -5,7 +5,7 @@
 import { ShortcutKeys, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, HostObservable, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionsPanelState } from './sessions-panel.tsx'
-import { AddIcon, SearchIcon, SessionsIcon } from './icons.tsx'
+import { Icon } from '@openatelier/ui-brand/client/icons'
 import css from './Island.module.css'
 
 type Copy = PropsLocale<'oaChat'>
@@ -38,7 +38,7 @@ export function IslandSessions({ t, togglePanel, useUnreadCount, useSessionsPane
   return <Tooltip label={label} side="bottom" delayMs={TOOLTIP_DELAY_MS} disabled={isOpen}>
     <button type="button" className={css.iconButton} aria-label={label} aria-pressed={isOpen} data-oa-island-sessions=''
       onClick={(event) => { togglePanel(event.currentTarget) }}>
-      <SessionsIcon />
+      <Icon name='oi/toolwindows/agents' />
       {hasUnread && <span className={css.count} aria-hidden='true'>{shownUnread}</span>}
     </button>
   </Tooltip>
@@ -55,7 +55,7 @@ export type NewSessionInjected = { readonly start: () => void; readonly hooks: {
 export function NewSession({ t, start, useNewSessionKeys }: Copy & InjectFace<NewSessionInjected>) {
   const keys = useNewSessionKeys(value => value)
   return <Tooltip label={t('newSession')} shortcutKeys={keys} side="bottom" delayMs={TOOLTIP_DELAY_MS}>
-    <button type="button" className={css.iconButton} aria-label={t('newSession')} onClick={start}><AddIcon /></button>
+    <button type="button" className={css.iconButton} aria-label={t('newSession')} onClick={start}><Icon name='session-new' /></button>
   </Tooltip>
 }
 
@@ -72,7 +72,7 @@ export function IslandSearch({ t, useSearchKeys }: Copy & InjectFace<IslandSearc
   const keys = useSearchKeys(value => value)
   return <Tooltip label={t('searchHint')} side="bottom" delayMs={TOOLTIP_DELAY_MS}>
     <button type="button" className={css.search}>
-      <SearchIcon />
+      <Icon name='general/search' size={14} />
       <span>{t('search')}</span>
       {keys.length > 0 && <ShortcutKeys keys={keys} className={css.keys} />}
     </button>
