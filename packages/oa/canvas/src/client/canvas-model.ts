@@ -24,7 +24,7 @@ import type {
 } from '../contract.ts'
 import { isPinned, newComponentRecord } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
-import { isClearSpot, placeBeside, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
+import { isClearSpot, placeBeside, placeHeadAt, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
 import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
 import { derived, sameItems, ValueSource } from './observable.ts'
 import type { CameraController } from './camera-controller.ts'
@@ -132,6 +132,8 @@ type StateOutcome = { readonly ok: true; readonly state: unknown } | { readonly 
 
 /** Where a new card goes. */
 interface Placement {
+  /** The user's pointer: the header's centre goes there, over other cards. */
+  readonly pointer?: { readonly x: number; readonly y: number } | undefined
   readonly at?: { readonly x: number; readonly y: number } | undefined
   readonly nearCard?: CardId | undefined
 }
@@ -315,7 +317,7 @@ export class CanvasModel implements CanvasService {
 
   createCard(options: CreateCardOptions): Promise<OpenResult> {
     const first = eraseFirst(options.first)
-    const placement: Placement = { at: options.at, nearCard: options.near }
+    const placement: Placement = { pointer: options.pointer, at: options.at, nearCard: options.near }
     if (first === undefined) {
       return this.settle(this.enqueue(() => this.placeAnew(this.gridType(), null, undefined, { placement }, options.userInitiated)))
     }
@@ -1455,6 +1457,7 @@ export class CanvasModel implements CanvasService {
   }
 
   private placeRect(size: Extent, placement: Placement, near: CardRecord | undefined, others: readonly WorldRect[]): WorldRect {
+    if (placement.pointer !== undefined) return placeHeadAt(size, placement.pointer)
     if (placement.at !== undefined) return placeNear(size, placement.at, others)
     if (near !== undefined) return placeBeside(size, rectOf(near), others)
     const { camera } = this.options

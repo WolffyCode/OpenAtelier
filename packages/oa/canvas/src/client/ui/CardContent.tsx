@@ -173,11 +173,38 @@ export function PlaceholderContent({ placeholder, failed, context }: {
   </div>
 }
 
+/**
+ * Mark a scrolling grid while icons lie below what it shows, so its bottom edge fades; it follows scrolling and every
+ * change of size (the card resized, plugins coming and going).
+ * @param grid - the grid's scrolling element, or null when it unmounts.
+ * @returns the cleanup.
+ */
+function trackMoreBelow(grid: HTMLDivElement | null) {
+  if (grid === null) return
+  const update = (): void => {
+    const isMoreBelow = grid.scrollTop + grid.clientHeight < grid.scrollHeight - 1
+    if (isMoreBelow) grid.dataset.more = ''
+    else delete grid.dataset.more
+  }
+  const resizes = new ResizeObserver(update)
+  resizes.observe(grid)
+  if (grid.firstElementChild !== null) resizes.observe(grid.firstElementChild)
+  grid.addEventListener('scroll', update, { passive: true })
+  update()
+  return () => {
+    resizes.disconnect()
+    grid.removeEventListener('scroll', update)
+  }
+}
+
 /** The grid's columns as laid out now, for moving between icons by row and column. */
 function columnsOf(tiles: HTMLElement): number {
   const template = getComputedStyle(tiles).gridTemplateColumns
   return Math.max(1, template.split(' ').filter(track => track !== '').length)
 }
+
+/** A narrow card's grid has three columns (卡片实现规格 10.2 紧凑格), or fewer when it has fewer icons. */
+const COMPACT_COLUMNS = 3
 
 const NEXT_TILE: Readonly<Record<string, (index: number, columns: number) => number>> = {
   ArrowLeft: index => index - 1,
@@ -221,10 +248,11 @@ export function GridContent({ record, context }: { readonly record: ComponentRec
     target?.focus()
   }
   if (kinds.length === 0) return <Message>{t('grid.empty')}</Message>
-  return <div className={css.gridArea}><div className={css.grid} data-oa-grid=''>
+  return <div className={css.gridArea}><div ref={trackMoreBelow} className={css.grid} data-oa-grid=''>
     <div
       ref={tilesRef}
       className={css.gridTiles}
+      style={{ '--oa-grid-count': kinds.length, '--oa-grid-compact-columns': Math.min(COMPACT_COLUMNS, kinds.length) } as CSSProperties}
       data-keyboard={isKeyboardUsed ? '' : undefined}
       onKeyDown={onKeyDown}
       onPointerDown={() => { setKeyboardUsed(false) }}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   cameraFitting, cameraRevealing, nextZoomStep, READABLE_ZOOM, visibleShareOf, wheelZoomedCamera, zoomAroundCenter,
 } from '../src/layout/camera.ts'
-import { isClearSpot, placeBeside, placeInView, placeNear, slideRightToClear } from '../src/layout/placement.ts'
+import { isClearSpot, placeBeside, placeHeadAt, placeInView, placeNear, slideRightToClear } from '../src/layout/placement.ts'
 import {
   boundsOf, CARD_GAP, clampZoom, HOME_CAMERA, pannedCamera, rectsOverlap, viewportOf, worldPointAt, ZOOM_MAX, ZOOM_MIN,
   zoomCameraAt,
@@ -156,4 +156,8 @@ describe('placement', () => {
     const huge = { x: -1000, y: -1000, w: 3000, h: 3000 }
     expect(placeNear(SIZE, { x: 0, y: 0 }, [huge])).toEqual({ x: 0, y: 0, ...SIZE })
   })
+  it('puts a card down by its header where the user points, over any card there (D1, S10 §4)', () => {
+    expect(placeHeadAt({ w: 480, h: 360 }, { x: 1000, y: 300 })).toEqual({ x: 760, y: 282, w: 480, h: 360 })
+  })
+
 })

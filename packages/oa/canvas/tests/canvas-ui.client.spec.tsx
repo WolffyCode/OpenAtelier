@@ -88,8 +88,26 @@ describe('canvas plugin', () => {
     fireEvent.click(tile)
     await act(async () => { await runtime.flush() })
     expect(stage.view.getByTestId('note-body').textContent).toContain('note:initial')
-    expect(store.snapshot.cards[0]).toMatchObject({ x: 300, y: 200, w: 480, h: 360 })
+    // The header's centre lands on the pointer (D1).
+    expect(store.snapshot.cards[0]).toMatchObject({ x: 300 - 240, y: 200 - 18, w: 480, h: 360 })
     expect(store.snapshot.components.map(component => component.kind)).toEqual([TEST_NOTE_KIND])
+  })
+
+  it('fades the grid\'s bottom edge while icons lie below what it shows', async () => {
+    const { canvas, stage } = await mountWithNotes()
+    await opened(canvas.createCard({ userInitiated: false }))
+    const grid = stage.container.querySelector('[data-oa-grid]')
+    if (!(grid instanceof HTMLElement)) throw new Error('no grid')
+    // jsdom lays nothing out: give the grid the sizes of one that scrolls.
+    let scrollTop = 0
+    Object.defineProperty(grid, 'scrollHeight', { value: 500 })
+    Object.defineProperty(grid, 'clientHeight', { value: 200 })
+    Object.defineProperty(grid, 'scrollTop', { get: () => scrollTop })
+    fireEvent.scroll(grid)
+    expect(grid.hasAttribute('data-more')).toBe(true)
+    scrollTop = 300
+    fireEvent.scroll(grid)
+    expect(grid.hasAttribute('data-more')).toBe(false)
   })
 
   it('gives the header click the keyboard and a click in the body only the focus', async () => {

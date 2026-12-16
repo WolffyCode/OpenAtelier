@@ -351,14 +351,24 @@ describe('open a scene', () => {
 })
 
 describe('new cards and components', () => {
-  it.each([{ x: 400, y: 300 }, { x: 313, y: 12 }])('opens a new card with one grid tab where the user clicked: %j', async (at) => {
+  it.each([{ x: 400, y: 300 }, { x: 313, y: 12 }])('opens a new card with one grid tab, its header centred where the user clicked: %j', async (pointer) => {
     const harness = noteHarness()
-    const result = placeOf(await harness.model.createCard({ at, userInitiated: true }))
-    expect(cardOf(harness, result.cardId)).toMatchObject({ ...at, ...GRID_CARD_SIZE, status: 'open', selected: result.componentId })
+    const result = placeOf(await harness.model.createCard({ pointer, userInitiated: true }))
+    expect(cardOf(harness, result.cardId)).toMatchObject({
+      x: pointer.x - GRID_CARD_SIZE.w / 2, y: pointer.y - 18, ...GRID_CARD_SIZE, status: 'open', selected: result.componentId,
+    })
     expect(harness.model.component(result.componentId)).toMatchObject({ kind: GRID_KIND, state: null })
     expect(harness.sent).toHaveLength(1)
     // Its first icon takes the keyboard (卡片实现规格 10.1).
     expect(harness.model.focusRequestOf(result.componentId).getSnapshot().seq).toBe(1)
+  })
+
+  it('lays a card the user puts on another card over it, on top, instead of moving it aside', async () => {
+    const harness = noteHarness()
+    const below = placeOf(await harness.model.createCard({ at: { x: 0, y: 0 }, userInitiated: false }))
+    const above = placeOf(await harness.model.createCard({ pointer: { x: 240, y: 18 }, userInitiated: true }))
+    expect(cardOf(harness, above.cardId)).toMatchObject({ x: 0, y: 0 })
+    expect(cardOf(harness, above.cardId)?.z).toBeGreaterThan(cardOf(harness, below.cardId)?.z ?? 0)
   })
 
   it('places a new card beside the card it is created near', async () => {

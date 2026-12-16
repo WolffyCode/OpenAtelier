@@ -67,6 +67,7 @@ const DEFAULT_GRID_ORDER = 1000
 /** What a kind naming a drawing outside the icon table shows. */
 const UNKNOWN_GLYPH: IconName = 'status/warning'
 
+/** The drawing a kind names, checked at run time: a plugin built against another table may name one this one lacks. */
 function glyphOf(name: string): IconName {
   return ICON_NAMES.find(known => known === name) ?? UNKNOWN_GLYPH
 }

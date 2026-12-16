@@ -3,7 +3,7 @@
  * drags can overlap. Ported from OpenAtelier 1.x `client-core/src/layout/placement.ts` (1.20.1-alpha).
  * @module
  */
-import { CARD_GAP, rectsOverlap, type Extent, type Point, type WorldRect } from './world.ts'
+import { CARD_GAP, CARD_HEAD_HEIGHT, rectsOverlap, type Extent, type Point, type WorldRect } from './world.ts'
 
 /** How far from a right-click point a free spot may be before the card simply goes at the point. */
 const NEAR_REACH_PX = 300
@@ -93,7 +93,18 @@ function distanceBetween(first: Point, second: Point): number {
 }
 
 /**
- * Top-left at the right-click point; when taken, the nearest free spot within 300 pixels; when none, at the point
+ * A card put down where the user points, as if held by its header: the header's centre on the point, over any card
+ * there (卡片实现规格 D1, S10 §4).
+ * @param size - the new card's size.
+ * @param pointer - the world point.
+ * @returns the new card's rectangle.
+ */
+export function placeHeadAt(size: Extent, pointer: Point): WorldRect {
+  return { x: pointer.x - size.w / 2, y: pointer.y - CARD_HEAD_HEIGHT / 2, ...size }
+}
+
+/**
+ * Top-left at a given point; when taken, the nearest free spot within 300 pixels; when none, at the point
  * anyway (overlapping, as the user chose the spot).
  * @param size - the new card's size.
  * @param at - the world point clicked.

@@ -244,6 +244,28 @@ it('turns a grid tab into a chat where it is: the card keeps its place and size 
   expect(await card.boundingBox()).toEqual(grid)
 })
 
+it('keeps a grid tab whose Session could not be made, with what was typed, and makes it on retry (K2)', async () => {
+  const { page } = await openCanvas()
+  await page.mouse.click(350, 200, { button: 'right' })
+  await page.getByText('New card', { exact: true }).click()
+  let failNext = true
+  await page.route('**/*', async (route) => {
+    const isCreate = (route.request().postData() ?? '').includes('"method":"session/create"')
+    if (!isCreate || !failNext) return route.fallback()
+    failNext = false
+    await route.abort('failed')
+  })
+  await page.getByText('Chat', { exact: true }).click()
+  const failure = page.locator('[data-oa-start-failed]')
+  await failure.waitFor()
+  expect(await page.locator('[data-oa-card-head]').innerText()).toContain('Not created')
+  await page.locator(cards).locator('textarea').fill('typed while it failed')
+  await failure.getByRole('button', { name: 'Retry', exact: true }).click()
+  await failure.waitFor({ state: 'detached' })
+  await expect.poll(() => page.locator('[data-composer-input]').first().innerText()).toBe('typed while it failed')
+  expect(await page.locator(cards).count()).toBe(1)
+})
+
 it('keeps the original card and draft when selecting a workspace with a non-ASCII path', async () => {
   const { page, sandbox } = await openCanvas()
   const directory = join(sandbox.home, '中文 目录')

@@ -207,11 +207,11 @@ export class StageController {
   }
 
   /**
-   * A new card with a grid tab where the user right-clicked (卡片实现规格 9.4).
-   * @param at - the world point.
+   * A new card with a grid tab where the user right-clicked (卡片实现规格 9.4): its header's centre on the point.
+   * @param pointer - the world point.
    */
-  newCardAt(at: Point): void {
-    this.model.createCard({ at, userInitiated: true }).catch(reportFailure)
+  newCardAt(pointer: Point): void {
+    this.model.createCard({ pointer, userInitiated: true }).catch(reportFailure)
   }
 
   /**

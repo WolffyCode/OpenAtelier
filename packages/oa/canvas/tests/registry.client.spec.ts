@@ -51,7 +51,7 @@ describe('type registry', () => {
 
   it('draws a kind naming a drawing outside the icon table with the warning', () => {
     const registry = new TypeRegistry()
-    registry.register(testNoteType({ glyph: 'not-in-the-table' }))
+    registry.register(testNoteType({ glyph: 'not-in-the-table' as never }))
     expect(registry.effective(TEST_NOTE_KIND)?.glyph).toBe('status/warning')
   })
 

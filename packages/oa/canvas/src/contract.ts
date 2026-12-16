@@ -9,6 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { z } from 'zod'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { HostId } from '@openatelier/hosts/client/contract'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type { CanvasId, CardId, ComponentId } from './types.ts'
 
@@ -88,11 +89,10 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
   /** The kind's name: under its grid icon, a new tab's name, menu headings, the 「打不开」 line (卡片实现规格 3.1). */
   readonly label: () => string
   /**
-   * The kind's drawing, by its name in the icon table of `@openatelier/ui-brand/client/icons` (24 in a grid, 16 on a
-   * tab), drawn in its color; a name outside the table draws as `status/warning`. A plain string, as `color`'s check
-   * is, because a plugin built apart from this program may name any drawing.
+   * The kind's drawing, by its name in the icon table (24 in a grid, 16 on a tab), drawn in its color. A plugin built
+   * against another version of the table may name one this one lacks: that draws as `status/warning`.
    */
-  readonly glyph: string
+  readonly glyph: IconName
   /** The kind's color, by palette name; a name outside the palette draws in graphite. */
   readonly color: PaletteName
   readonly defaultSize: Size
@@ -195,6 +195,12 @@ export type NewComponent = {
 
 /** Options of {@link CanvasService.createCard}; without `first` the card opens with a grid tab (卡片实现规格 10.1). */
 export interface CreateCardOptions {
+  /**
+   * Where the user asked for the card (新增卡片 on the empty canvas, the key with the pointer on the canvas): the
+   * card's header centre lands on this world point, over whatever is there (卡片实现规格 D1, S10 §4).
+   */
+  readonly pointer?: WorldPoint
+  /** The card's top-left; when another card is there, the nearest free spot. */
   readonly at?: WorldPoint
   readonly near?: CardId
   readonly first?: NewComponent

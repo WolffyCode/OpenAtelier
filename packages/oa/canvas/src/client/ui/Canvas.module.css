@@ -606,9 +606,16 @@
   scrollbar-width: none;
 }
 
+/* More icons below what shows: the bottom edge fades (卡片设计稿 .grid-pane.more). */
+.grid[data-more] {
+  mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+}
+
 .gridTiles {
   width: 100%;
-  max-width: 640px;
+  /* As wide as its icons in one row at most (a tile 104 and a column gap 6 each), so a few icons sit in the middle
+     (卡片实现规格 10.2: 图标区居中); a full row keeps the auto-fill columns and the last row starts at the left. */
+  max-width: min(640px, calc(var(--oa-grid-count) * 110px - 6px));
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   justify-items: center;
@@ -689,7 +696,7 @@
 }
 
 @container oa-grid (width < 360px) {
-  .gridTiles { grid-template-columns: repeat(3, 1fr); }
+  .gridTiles { grid-template-columns: repeat(var(--oa-grid-compact-columns), 1fr); }
 }
 
 @container oa-grid (width < 360px) or (height < 224px) {
