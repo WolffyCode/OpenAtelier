@@ -1,10 +1,30 @@
 /** OpenAtelier supplies the dark canvas colors and the default stacks behind user font choices. */
 import type { ThemeTokenOverrides } from '@deepseek-ai/dsh-client-ui-theme/client'
+import { PALETTE_NAMES, paletteToken, paletteVar, type PaletteName } from '@openatelier/ui-brand/client/palette'
 
 /** Override-layer source; one layer per source, so re-registering replaces it. */
 export const THEME_SOURCE = '@openatelier/shell'
 
 /** Theme colors, typography and canvas-specific tokens. */
+/** The palette's values (S6 色板, S8 种类色); only the dark ones are designed, light keeps the same. */
+const PALETTE_VALUES: Record<PaletteName, string> = {
+  sky: '#33beeb',
+  'sky-light': '#90d6f2',
+  lime: '#abb74f',
+  'lime-light': '#c8d195',
+  'lime-deep': '#8a9434',
+  orchid: '#d790db',
+  apricot: '#f6a97a',
+  'apricot-light': '#efbf9f',
+  paper: '#ccd1d9',
+  graphite: '#8c939b',
+}
+
+/** @returns the palette's variables, named by the palette itself. */
+function paletteTokens(): ThemeTokenOverrides {
+  return Object.fromEntries(PALETTE_NAMES.map(name => [paletteToken(name), { light: PALETTE_VALUES[name], dark: PALETTE_VALUES[name] }]))
+}
+
 export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--dsh-font-family-text-default': {
     light: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif",
@@ -181,26 +201,17 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-canvas-glow-reach': { light: '70%', dark: '70%' },
   // The palette kinds pick their colors from (S6), the kind colors, and the link lines by the kind of card they lead
   // to.
-  '--oa-hue-sky': { light: '#33beeb', dark: '#33beeb' },
-  '--oa-hue-sky-light': { light: '#90d6f2', dark: '#90d6f2' },
-  '--oa-hue-lime': { light: '#abb74f', dark: '#abb74f' },
-  '--oa-hue-lime-light': { light: '#c8d195', dark: '#c8d195' },
-  '--oa-hue-lime-deep': { light: '#8a9434', dark: '#8a9434' },
-  '--oa-hue-orchid': { light: '#d790db', dark: '#d790db' },
-  '--oa-hue-apricot': { light: '#f6a97a', dark: '#f6a97a' },
-  '--oa-hue-apricot-light': { light: '#efbf9f', dark: '#efbf9f' },
-  '--oa-hue-paper': { light: '#ccd1d9', dark: '#ccd1d9' },
-  '--oa-hue-graphite': { light: '#8c939b', dark: '#8c939b' },
-  '--oa-kind-chat': { light: 'var(--oa-hue-sky)', dark: 'var(--oa-hue-sky)' },
-  '--oa-kind-sessions': { light: 'var(--oa-hue-sky-light)', dark: 'var(--oa-hue-sky-light)' },
-  '--oa-kind-editor': { light: 'var(--oa-hue-lime)', dark: 'var(--oa-hue-lime)' },
-  '--oa-kind-diff': { light: 'var(--oa-hue-lime-light)', dark: 'var(--oa-hue-lime-light)' },
-  '--oa-kind-git': { light: 'var(--oa-hue-lime-deep)', dark: 'var(--oa-hue-lime-deep)' },
-  '--oa-kind-browser': { light: 'var(--oa-hue-orchid)', dark: 'var(--oa-hue-orchid)' },
-  '--oa-kind-image': { light: 'var(--oa-hue-apricot)', dark: 'var(--oa-hue-apricot)' },
-  '--oa-kind-doc': { light: 'var(--oa-hue-paper)', dark: 'var(--oa-hue-paper)' },
-  '--oa-kind-files': { light: 'var(--oa-hue-apricot-light)', dark: 'var(--oa-hue-apricot-light)' },
-  '--oa-kind-terminal': { light: 'var(--oa-hue-graphite)', dark: 'var(--oa-hue-graphite)' },
+  ...paletteTokens(),
+  '--oa-kind-chat': { light: paletteVar('sky'), dark: paletteVar('sky') },
+  '--oa-kind-sessions': { light: paletteVar('sky-light'), dark: paletteVar('sky-light') },
+  '--oa-kind-editor': { light: paletteVar('lime'), dark: paletteVar('lime') },
+  '--oa-kind-diff': { light: paletteVar('lime-light'), dark: paletteVar('lime-light') },
+  '--oa-kind-git': { light: paletteVar('lime-deep'), dark: paletteVar('lime-deep') },
+  '--oa-kind-browser': { light: paletteVar('orchid'), dark: paletteVar('orchid') },
+  '--oa-kind-image': { light: paletteVar('apricot'), dark: paletteVar('apricot') },
+  '--oa-kind-doc': { light: paletteVar('paper'), dark: paletteVar('paper') },
+  '--oa-kind-files': { light: paletteVar('apricot-light'), dark: paletteVar('apricot-light') },
+  '--oa-kind-terminal': { light: paletteVar('graphite'), dark: paletteVar('graphite') },
   '--oa-link-line-code': { light: 'var(--oa-kind-editor)', dark: 'var(--oa-kind-editor)' },
   '--oa-link-line-doc': { light: 'var(--oa-kind-doc)', dark: 'var(--oa-kind-doc)' },
   '--oa-link-line-web': { light: 'var(--oa-kind-browser)', dark: 'var(--oa-kind-browser)' },

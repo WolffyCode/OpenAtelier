@@ -11,6 +11,7 @@
     ".": { "types": "./lib/types/index.d.ts", "default": "./lib/index.js" },
     "./client": { "types": "./lib/types/client/index.d.ts", "default": "./lib/client.js" },
     "./client/icons": { "types": "./lib/types/client/icons.d.ts", "default": "./lib/types/client/icons.js" },
+    "./client/palette": { "types": "./lib/types/client/palette.d.ts", "default": "./lib/types/client/palette.js" },
     "./package.json": "./package.json"
   },
   "dsh": {
