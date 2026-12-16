@@ -581,6 +581,37 @@ describe('WorkspaceAnalyzer', { timeout: 60_000 }, () => {
       && node.target.symbol === payload?.id)).toBe(true)
   })
 
+  it('follows a package export whose source is written in JSX to its declaration', () => {
+    const root = copyFixture('typert-same-face-jsx-')
+    const hostRoot = join(root, 'packages/host')
+    // A table of drawings keyed by name, as an icon table written in JSX is; its names are the type.
+    writeFileSync(join(hostRoot, 'src/marks.tsx'), [
+      'const MARKS = { dot: 1, ring: 2 }',
+      '/** A mark by its name in the table. */',
+      'export type MarkName = keyof typeof MARKS',
+      '',
+    ].join('\n'))
+    const manifestPath = join(hostRoot, 'package.json')
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { exports: Record<string, unknown> }
+    manifest.exports['./marks'] = { types: './lib/types/marks.d.ts', default: './lib/marks.js' }
+    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+    const basePath = join(root, 'tsconfig.base.json')
+    const base = JSON.parse(readFileSync(basePath, 'utf8')) as { compilerOptions: Record<string, unknown> }
+    base.compilerOptions.jsx = 'preserve'
+    writeFileSync(basePath, `${JSON.stringify(base, null, 2)}\n`)
+    addSameFacePackage(root, '@fixture/host/marks', 'MarkName')
+
+    const model = new WorkspaceAnalyzer({ root }).analyze()
+    const host = model.faces.find(face => face.face === 'host')
+    const markName = host?.graph.declarations.find(declaration => declaration.name === 'MarkName')
+    expect(markName?.kind).toBe('alias')
+    expect(host?.graph.nodes.some(node => node.id.includes('packages/consumer/src/index.ts')
+      && node.kind === 'reference'
+      && node.name === 'MarkName'
+      && node.target.kind === 'declaration'
+      && node.target.symbol === markName?.id)).toBe(true)
+  })
+
   it('resolves explicit same-face package re-exports to their declaration owner', () => {
     const root = copyFixture('typert-same-face-reexport-')
     const packageRoot = join(root, 'packages/barrel')

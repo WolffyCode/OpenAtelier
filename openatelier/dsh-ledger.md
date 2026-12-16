@@ -357,6 +357,8 @@
 | 0313-D21 | `packages/client/ui-conversation/README.md` | 说明同一 Session 可以同时在几个输入框里编辑 |
 | 0313-D21 | `packages/client/ui-conversation/README.zh.md` | 同上，中文 |
 | 0313-D21 | `packages/client/ui-conversation/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D23 | `packages/typert/generator/src/analyzer.ts` | 包导出 `lib/types/x.d.ts` 找源码时，`src/x.ts` 不在而 `src/x.tsx` 在就用 `.tsx`（OA 品牌包的图标表是 JSX 写的，画布契约引它的 IconName 时 inspect 目录生成器崩） |
+| 0313-D23 | `packages/typert/generator/tests/type-model.spec.ts` | 加一条：同面包导出的源码是 `.tsx`（keyof typeof 一张表）时，引用连到它的声明 |
 
 ## 定制
 

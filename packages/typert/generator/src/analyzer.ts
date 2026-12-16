@@ -3010,12 +3010,19 @@ function exportTarget(value: unknown): string | undefined {
 function sourcePathForExport(packageRoot: string, target: string): string {
   const normalized = target.replace(/^\.\//, '')
   if (normalized.startsWith('lib/types/')) {
-    return resolve(packageRoot, 'src', normalized.slice('lib/types/'.length).replace(/\.d\.(?:mts|cts|ts)$/, '.ts'))
+    return sourceModulePath(resolve(packageRoot, 'src', normalized.slice('lib/types/'.length).replace(/\.d\.(?:mts|cts|ts)$/, '')))
   }
   if (normalized.startsWith('lib/')) {
-    return resolve(packageRoot, 'src', normalized.slice('lib/'.length).replace(/\.(?:mjs|cjs|js|d\.ts)$/, '.ts'))
+    return sourceModulePath(resolve(packageRoot, 'src', normalized.slice('lib/'.length).replace(/\.(?:mjs|cjs|js|d\.ts)$/, '')))
   }
   return resolve(packageRoot, normalized)
+}
+
+/** A built module's source: `.ts`, or `.tsx` for a module written in JSX (an icon table built to `icons.d.ts`). */
+function sourceModulePath(withoutExtension: string): string {
+  const typescript = `${withoutExtension}.ts`
+  const jsx = `${withoutExtension}.tsx`
+  return !existsSync(typescript) && existsSync(jsx) ? jsx : typescript
 }
 
 function preferredDeclaration(symbol: ts.Symbol): ts.Declaration | undefined {
