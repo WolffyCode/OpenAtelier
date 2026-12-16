@@ -136,13 +136,14 @@ describe('clicks land where the pointer is', () => {
     expect(await cardOf(a)).toMatchObject({ x: before?.x, y: before?.y })
   })
 
-  it('runs the header buttons: + adds a tab, × closes the card', async () => {
-    const { b } = await ids()
-    await page.locator(`[data-oa-card="${b}"] button[aria-label="card.add"]`).click()
-    await expect.poll(async () => (await cardOf(b))?.tabs).toBe(2)
-    await page.locator(`[data-oa-card="${b}"] button[aria-label="card.close"]`).click()
-    await expect.poll(async () => (await cardOf(b))?.status).toBe('closed')
-    expect(await page.locator(`[data-oa-card="${b}"]`).count()).toBe(0)
+  it('runs the header buttons: + at the end of a tab strip adds a tab, × closes the card', async () => {
+    const { b, c } = await ids()
+    expect(await page.locator(`[data-oa-card="${b}"] button[aria-label="card.add"]`).count()).toBe(0)
+    await page.locator(`[data-oa-card="${c}"] button[aria-label="card.add"]`).click()
+    await expect.poll(async () => (await cardOf(c))?.tabs).toBe(3)
+    await page.locator(`[data-oa-card="${c}"] button[aria-label="card.close"]`).click()
+    await expect.poll(async () => (await cardOf(c))?.status).toBe('closed')
+    expect(await page.locator(`[data-oa-card="${c}"]`).count()).toBe(0)
   })
 
   it('closes a card whose first tab is still waiting from its header ×', async () => {
