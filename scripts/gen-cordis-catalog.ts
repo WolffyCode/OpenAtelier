@@ -237,6 +237,8 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   chatComponent: 'client-side conversation target and content registry — packages/oa/component-chat/README.md owns the API',
   hosts: 'client-side reachable Host registry — packages/oa/hosts/README.md owns the API',
   hostStatus: 'client-side link state per Host — packages/oa/hosts/README.md owns the API',
+  toasts: 'client-side bar at the bottom centre of the window — packages/oa/shell/README.md owns the API',
+  confirm: 'client-side confirmation grown from what asked — packages/oa/shell/README.md owns the API',
   uiSession: 'client-side Session source adapter — packages/client/ui-session/README.md owns the API',
   // The panel exists only in a browser with settings access and has no Host class to project.
   settingsPanel: 'client-side settings navigation — packages/oa/settings/README.md owns the API',
