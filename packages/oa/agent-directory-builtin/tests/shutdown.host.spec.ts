@@ -1,5 +1,5 @@
 /** Real shell IPC and Desktop Host teardown, with no window or installer. */
-import { appendFileSync, readFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, vi, type TestContext } from 'vitest'
 import { DesktopHostUncleanExitError } from '../../../../apps/desktop/src/host-process.ts'
@@ -29,10 +29,13 @@ async function launch(test: TestContext, behavior: string) {
   expect(await request.text()).toBe('ready')
   const timer = vi.spyOn(globalThis, 'setTimeout')
   test.onTestFinished(() => { timer.mockRestore() })
-  return {
-    host, deadlines: () => timer.mock.calls.map(call => call[1]),
-    trace: () => readFileSync(join(root, 'events'), 'utf8').trim().split('\n'),
+  const trace = () => readFileSync(join(root, 'events'), 'utf8').trim().split('\n')
+  /** Leave a file the probe's owner acts on, and wait until it traced the action. */
+  const tell = async (name: string, event: string) => {
+    writeFileSync(join(root, name), '')
+    await vi.waitFor(() => { expect(trace()).toContain(event) })
   }
+  return { host, deadlines: () => timer.mock.calls.map(call => call[1]), trace, tell }
 }
 
 it.for([
@@ -79,3 +82,34 @@ it('abandons silent checks inside the Host before the shell deadline and recover
   expect(trace()).toEqual(['inspection-aborted', 'freeze', 'inspection-aborted', 'thaw'])
   await host.stop()
 })
+
+it('refuses updates while a revoked source that failed to thaw awaits its owner, and locks again once the owner confirms',
+  { timeout: scenarioTimeoutMs }, async (test) => {
+    const { host, trace, tell } = await launch(test, 'revoked')
+    expect(await host.updateTasks('lock')).toBe(false)
+    await tell('revoke', 'revoked')
+    await expect(host.updateTasks('unlock')).rejects.toThrow('did not thaw')
+    await expect(host.updateTasks('lock')).rejects.toThrow('admission already locked')
+    await tell('confirm', 'confirmed')
+    expect(await host.updateTasks('lock')).toBe(false)
+    expect(await host.updateTasks('unlock')).toBe(false)
+    await host.stop()
+    expect(trace()).toEqual(['freeze', 'revoked', 'thaw-failed', 'confirmed', 'disposed', 'acknowledged'])
+  })
+
+// The lock stays held until the owner confirms, so the Host stops for an update and withholds the acknowledgement an
+// install needs: a quit still completes, an update install is refused.
+it.for([
+  ['quits', false],
+  ['refuses an update install', true],
+] as const)('%s while a revoked source that failed to thaw still awaits its owner', { timeout: scenarioTimeoutMs },
+  async ([, isUpdate], test) => {
+    const { host, trace, tell } = await launch(test, 'revoked')
+    expect(await host.updateTasks('lock')).toBe(false)
+    await tell('revoke', 'revoked')
+    await expect(host.updateTasks('unlock')).rejects.toThrow('did not thaw')
+    const stopping = host.stop(isUpdate)
+    if (isUpdate) await expect(stopping).rejects.toBeInstanceOf(DesktopHostUncleanExitError)
+    else await stopping
+    expect(trace()).toEqual(['freeze', 'revoked', 'thaw-failed', 'disposed'])
+  })
