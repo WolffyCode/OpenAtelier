@@ -12,7 +12,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { CardId, ComponentId, ScreenRect } from '../../types.ts'
 import type { Attention } from '../../contract.ts'
-import type { WorldRect } from '../../layout/world.ts'
+import type { Point, WorldRect } from '../../layout/world.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
 import { resizedFields, resizedRect, type ResizeEdge } from '../stage.ts'
 import { CANVAS_CARD_MENU_TARGET } from '../../contract.ts'
@@ -187,6 +187,9 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     if (isArranging) canvas.dataset.arranging = ''
     else delete canvas.dataset.arranging
   }
+  // Ends a header move without writing it: Escape, or the card going away mid-move (another window closed it).
+  const cancelMove = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => () => { cancelMove.current?.() }, [])
 
   const onHeadPointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
     const isOnControl = event.target instanceof Element && event.target.closest('button[data-control]') !== null
@@ -198,21 +201,58 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
       followPinnedDrag(event, (dx, dy) => ({ ...pinned, x: pinned.x + dx, y: pinned.y + dy }))
       return
     }
+    const canvas = event.currentTarget.closest<HTMLElement>('[data-oa-canvas]')
+    /* v8 ignore next -- a card header is always inside the canvas stage */
+    if (canvas === null) return
+    const areaPointOf = (pointer: { readonly clientX: number; readonly clientY: number }): Point => {
+      const bounds = canvas.getBoundingClientRect()
+      return { x: pointer.clientX - bounds.left, y: pointer.clientY - bounds.top }
+    }
+    // The card keeps the world point it was grabbed at under the pointer, so it stays there while the canvas scrolls
+    // at an edge (演示页 05-手势.js edgePan) as well as when the pointer moves.
+    const grab = stage.worldAt(areaPointOf(event))
+    let pointer = { at: areaPointOf(event), isSnapping: true }
     let place: WorldRect = rect
-    followDrag(event, {
+    let isMoving = false
+    let isCancelled = false
+    const follow = (): void => {
+      const under = stage.worldAt(pointer.at)
       // The card snaps to the cards in sight; holding ⌘ moves it freely (spec 4-06).
-      move: (dx, dy, next) => {
-        markArranging(true)
-        place = stage.movedPlace(cardId, { ...rect, x: rect.x + dx / zoom(), y: rect.y + dy / zoom() }, !next.metaKey)
-        preview({ x: place.x, y: place.y })
+      place = stage.movedPlace(cardId, { ...rect, x: rect.x + under.x - grab.x, y: rect.y + under.y - grab.y }, pointer.isSnapping)
+      preview({ x: place.x, y: place.y })
+    }
+    const view = canvas.ownerDocument.defaultView
+    // Escape puts the card back where the move began; the canvas stays where it scrolled (演示页 cancelDrag).
+    const onKeyDown = (key: KeyboardEvent): void => {
+      if (key.key !== 'Escape' || !isMoving) return
+      key.preventDefault()
+      key.stopPropagation()
+      preview({ x: rect.x, y: rect.y })
+      cancelMove.current?.()
+    }
+    const stopFollowing = followDrag(event, {
+      move: (_dx, _dy, next) => {
+        isMoving = true
+        canvas.dataset.arranging = ''
+        pointer = { at: areaPointOf(next), isSnapping: !next.metaKey }
+        follow()
+        stage.edgePan(pointer.at, follow)
       },
+      // The canvas is the one found at the press: when the card goes away mid-move, the frame is gone already.
       end: (hasMoved) => {
-        markArranging(false)
+        view?.removeEventListener('keydown', onKeyDown, true)
+        cancelMove.current = undefined
+        delete canvas.dataset.arranging
         stage.endMove()
         suppressClick.current = hasMoved
-        if (hasMoved) stage.placeCard(cardId, { x: place.x, y: place.y })
+        if (hasMoved && !isCancelled) stage.placeCard(cardId, { x: place.x, y: place.y })
       },
     })
+    view?.addEventListener('keydown', onKeyDown, true)
+    cancelMove.current = () => {
+      isCancelled = true
+      stopFollowing()
+    }
   }
   // A pinned card moves and resizes on the screen and does not snap: it lines up with nothing in the world.
   const followPinnedDrag = (event: ReactPointerEvent<HTMLElement>, moved: (dx: number, dy: number) => ScreenRect): void => {

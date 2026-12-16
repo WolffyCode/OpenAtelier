@@ -425,6 +425,130 @@ describe('a card pinned to the screen (owner 2026-12-16)', () => {
   })
 })
 
+describe('a moved card scrolls the canvas at the edge of the canvas area (owner 2026-12-16)', () => {
+  /** Long enough for several animation frames. */
+  const FRAMES_MS = 200
+  const camera = () => fixture(canvas => canvas.camera())
+  const screenBoxOf = async (id: string) => {
+    const box = await page.locator(`[data-oa-card="${id}"]`).boundingBox()
+    if (box === null) throw new Error(`no box for ${id}`)
+    return box
+  }
+  /** The camera does not move over a few frames. */
+  const expectCameraStill = async () => {
+    const before = await camera()
+    await page.waitForTimeout(FRAMES_MS)
+    expect(await camera()).toEqual(before)
+  }
+  /** Where the card's style draws it in the world, unrounded. */
+  const leftOf = (id: string) => page.locator(`[data-oa-card="${id}"]`).evaluate((element: HTMLElement) => Number.parseFloat(element.style.left))
+  const pressHead = async (id: string) => {
+    const spot = await headSpot(id)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    return spot
+  }
+
+  it('scrolls while the pointer rests at an edge, keeps the card under it, stops off the edge and lands on release', async () => {
+    const { a } = await ids()
+    const before = await camera()
+    const grabbed = await screenBoxOf(a)
+    // ⌘ on the bare header moves the card without snapping, so it sits exactly under the pointer.
+    await page.keyboard.down('Meta')
+    const spot = await pressHead(a)
+    const offset = { x: spot.x - grabbed.x, y: spot.y - grabbed.y }
+    await page.mouse.move(spot.x + 300, 450, { steps: 6 })
+    await page.mouse.move(4, 450, { steps: 6 })
+    await expect.poll(async () => (await camera()).x).toBeLessThan(before.x - 100)
+    expect((await camera()).y).toBe(before.y)
+    const atEdge = await screenBoxOf(a)
+    expect(Math.abs(atEdge.x - (4 - offset.x))).toBeLessThanOrEqual(1)
+    expect(Math.abs(atEdge.y - (450 - offset.y))).toBeLessThanOrEqual(1)
+    await page.mouse.move(600, 450, { steps: 4 })
+    await expectCameraStill()
+    expect(Math.abs((await screenBoxOf(a)).x - (600 - offset.x))).toBeLessThanOrEqual(1)
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    await expectCameraStill()
+    const drawnLeft = await leftOf(a)
+    await expect.poll(async () => (await cardOf(a))?.x).toBe(drawnLeft)
+    // At 100% the scroll goes by whole pixels, so the camera stays on the pixel grid.
+    expect(Number.isInteger((await camera()).x)).toBe(true)
+  })
+
+  it('scrolls down at the bottom edge, snapping as it goes', async () => {
+    const { a } = await ids()
+    const before = await camera()
+    const spot = await pressHead(a)
+    await page.mouse.move(spot.x + 300, 898, { steps: 8 })
+    await expect.poll(async () => (await camera()).y).toBeGreaterThan(before.y + 100)
+    await page.mouse.up()
+    await expectCameraStill()
+    const drawnTop = await page.locator(`[data-oa-card="${a}"]`).evaluate((element: HTMLElement) => Number.parseFloat(element.style.top))
+    await expect.poll(async () => (await cardOf(a))?.y).toBe(drawnTop)
+  })
+
+  it('stops and puts the card back on Escape; the canvas stays where it scrolled', async () => {
+    const { a } = await ids()
+    const start = await cardOf(a)
+    const before = await camera()
+    await pressHead(a)
+    await page.mouse.move(1396, 450, { steps: 8 })
+    await expect.poll(async () => (await camera()).x).toBeGreaterThan(before.x + 50)
+    await page.keyboard.press('Escape')
+    await expectCameraStill()
+    expect((await drawnRectOf(a)).x).toBe(start?.x)
+    expect(await page.locator('[data-oa-canvas]').evaluate(element => element.hasAttribute('data-arranging'))).toBe(false)
+    expect(await head(a).evaluate(element => element.hasPointerCapture(1))).toBe(false)
+    await page.mouse.move(700, 450, { steps: 4 })
+    await page.mouse.up()
+    await page.waitForTimeout(FRAMES_MS)
+    expect((await cardOf(a))?.x).toBe(start?.x)
+    expect((await cardOf(a))?.y).toBe(start?.y)
+  })
+
+  it('stops when another window closes the card mid-move', async () => {
+    const { a } = await ids()
+    const before = await camera()
+    await pressHead(a)
+    await page.mouse.move(4, 450, { steps: 8 })
+    await expect.poll(async () => (await camera()).x).toBeLessThan(before.x - 50)
+    await fixture((canvas) => { canvas.elsewhere.closeCard(canvas.ids.a) })
+    await expect.poll(() => page.locator(`[data-oa-card="${a}"]`).count()).toBe(0)
+    await expectCameraStill()
+    expect(await page.locator('[data-oa-canvas]').evaluate(element => element.hasAttribute('data-arranging'))).toBe(false)
+    await page.mouse.up()
+  })
+
+  it('does not scroll for a pinned card, a maximized card or a resize', async () => {
+    const { a, b } = await ids()
+    const before = await camera()
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.pin"]`).click()
+    await expect.poll(async () => (await cardOf(a))?.pinned).toBeDefined()
+    await pressHead(a)
+    await page.mouse.move(4, 450, { steps: 8 })
+    await page.waitForTimeout(FRAMES_MS)
+    await page.mouse.up()
+    expect(await camera()).toEqual(before)
+    await page.locator(`[data-oa-card="${b}"] button[aria-label="card.maximize"]`).click()
+    await page.locator(`[data-oa-card="${b}"][data-maximized]`).waitFor()
+    await pressHead(b)
+    await page.mouse.move(4, 450, { steps: 8 })
+    await page.waitForTimeout(FRAMES_MS)
+    await page.mouse.up()
+    expect(await camera()).toEqual(before)
+    await page.locator(`[data-oa-card="${b}"] button[aria-label="card.restore"]`).click()
+    await expect.poll(() => page.locator(`[data-oa-card="${b}"][data-maximized]`).count()).toBe(0)
+    const card = await screenBoxOf(b)
+    await page.mouse.move(card.x + card.width - 4, card.y + card.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(1396, card.y + card.height / 2, { steps: 8 })
+    await page.waitForTimeout(FRAMES_MS)
+    await page.mouse.up()
+    expect(await camera()).toEqual(before)
+  })
+})
+
 describe('another window changes the card while this one drags it (N3)', () => {
   it('keeps the width another window set while this window moved the card by its header', async () => {
     const { a } = await ids()

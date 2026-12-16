@@ -29,6 +29,39 @@ import type { TypeRegistry } from './registry.ts'
 export const DRAG_THRESHOLD_PX = 4
 /** Minimum card size when none of its kinds names one. */
 export const DEFAULT_MIN_SIZE: Extent = { w: 160, h: 100 }
+/** How near an edge of the canvas area the pointer of a moved card scrolls the canvas that way (演示页 EDGE_PAN_ZONE). */
+export const EDGE_PAN_ZONE_PX = 28
+/**
+ * How far the canvas scrolls in one frame with the pointer at the edge or past it, in screen pixels. Nearer the edge is
+ * faster (owner 2026-12-16): the step falls off in a straight line to nothing at {@link EDGE_PAN_ZONE_PX} from it.
+ */
+export const EDGE_PAN_MAX_STEP_PX = 18
+
+/**
+ * The scroll along one axis: toward the near edge positive, the far edge negative, as a pan by the pointer would.
+ * @param position - the pointer along the axis, relative to the area's near edge.
+ * @param length - the area's length along the axis.
+ * @returns whole screen pixels for this frame.
+ */
+function edgePanAlong(position: number, length: number): number {
+  const fromNear = Math.max(0, position)
+  const fromFar = Math.max(0, length - position)
+  // Whole pixels: at 100% a camera between pixels would blur every card's text.
+  if (fromNear < EDGE_PAN_ZONE_PX) return Math.round(EDGE_PAN_MAX_STEP_PX * (1 - fromNear / EDGE_PAN_ZONE_PX))
+  if (fromFar < EDGE_PAN_ZONE_PX) return -Math.round(EDGE_PAN_MAX_STEP_PX * (1 - fromFar / EDGE_PAN_ZONE_PX))
+  return 0
+}
+
+/**
+ * One frame of the scroll while a moved card's pointer is near an edge of the canvas area: a pan delta that shows more
+ * of the world beyond that edge, zero away from the edges.
+ * @param pointer - the pointer relative to the canvas area; it may be outside it.
+ * @param area - the canvas area.
+ * @returns the pan delta in screen pixels, for {@link StageController.panBy}.
+ */
+export function edgePanStep(pointer: Point, area: AreaSize): Point {
+  return { x: edgePanAlong(pointer.x, area.width), y: edgePanAlong(pointer.y, area.height) }
+}
 
 /** An edge or corner being dragged. */
 export type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
@@ -306,9 +339,46 @@ export class StageController {
     return snapped.rect
   }
 
-  /** The move ended: take the guides away. */
+  /** The move ended: take the guides away and stop scrolling at the edge. */
   endMove(): void {
+    this.stopEdgePan()
     this.guides.set([])
+  }
+
+  private edgePanFrame: number | undefined
+  private edgePanPointer: Point = { x: 0, y: 0 }
+  private afterEdgePan: () => void = () => {}
+
+  /**
+   * Scroll the canvas while a moved card's pointer is near an edge of the canvas area, faster nearer it, until it
+   * leaves the edge or the move ends ({@link endMove}). Call it on every move. The scroll goes on without new pointer
+   * events, so after each frame the card is drawn again under the pointer, which now covers another world point.
+   * @param pointer - the pointer relative to the canvas area.
+   * @param redraw - places the moved card again.
+   */
+  edgePan(pointer: Point, redraw: () => void): void {
+    this.edgePanPointer = pointer
+    this.afterEdgePan = redraw
+    const step = edgePanStep(pointer, this.viewport.area.getSnapshot())
+    const isAtEdge = step.x !== 0 || step.y !== 0
+    if (!isAtEdge) {
+      this.stopEdgePan()
+      return
+    }
+    this.edgePanFrame ??= requestAnimationFrame(this.edgePanTick)
+  }
+
+  /** Stop scrolling at the edge. */
+  stopEdgePan(): void {
+    if (this.edgePanFrame !== undefined) cancelAnimationFrame(this.edgePanFrame)
+    this.edgePanFrame = undefined
+    this.afterEdgePan = () => {}
+  }
+
+  private readonly edgePanTick = (): void => {
+    this.panBy(edgePanStep(this.edgePanPointer, this.viewport.area.getSnapshot()))
+    this.afterEdgePan()
+    this.edgePanFrame = requestAnimationFrame(this.edgePanTick)
   }
 
   /**

@@ -4,7 +4,9 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { CameraStore } from '../src/client/camera-store.ts'
 import { streamEndError } from '../src/client/connection.ts'
 import { ValueSource } from '../src/client/observable.ts'
-import { DEFAULT_MIN_SIZE, resizedFields, resizedRect, StageController } from '../src/client/stage.ts'
+import {
+  DEFAULT_MIN_SIZE, EDGE_PAN_MAX_STEP_PX, EDGE_PAN_ZONE_PX, edgePanStep, resizedFields, resizedRect, StageController,
+} from '../src/client/stage.ts'
 import { componentSignals, VIEWED_SHARE, windowForeground } from '../src/client/view-signals.ts'
 import type { AreaSize } from '../src/layout/world.ts'
 import type { CanvasId, ComponentId } from '../src/types.ts'
@@ -40,6 +42,43 @@ describe('resizing', () => {
     expect(resizedRect(START, 'nw', { x: 1000, y: 1000 }, MIN)).toEqual({ x: 280, y: 220, w: 120, h: 80 })
   })
 })
+
+describe('scrolling at an edge while a card is moved', () => {
+  const AREA = { width: 1000, height: 800 }
+
+  it('is still away from the edges and fastest at them, falling off in a straight line across the zone', () => {
+    expect(edgePanStep({ x: 500, y: 400 }, AREA)).toEqual({ x: 0, y: 0 })
+    expect(edgePanStep({ x: EDGE_PAN_ZONE_PX, y: AREA.height - EDGE_PAN_ZONE_PX }, AREA)).toEqual({ x: 0, y: 0 })
+    expect(edgePanStep({ x: 0, y: 400 }, AREA)).toEqual({ x: EDGE_PAN_MAX_STEP_PX, y: 0 })
+    expect(edgePanStep({ x: EDGE_PAN_ZONE_PX / 2, y: 400 }, AREA)).toEqual({ x: EDGE_PAN_MAX_STEP_PX / 2, y: 0 })
+    expect(edgePanStep({ x: AREA.width - EDGE_PAN_ZONE_PX / 2, y: 400 }, AREA)).toEqual({ x: -EDGE_PAN_MAX_STEP_PX / 2, y: 0 })
+    // Rounded to whole pixels: 18 × 3/4 = 13.5 scrolls 14.
+    expect(edgePanStep({ x: 500, y: EDGE_PAN_ZONE_PX / 4 }, AREA)).toEqual({ x: 0, y: 14 })
+    expect(edgePanStep({ x: AREA.width - 27, y: 400 }, AREA)).toEqual({ x: -1, y: 0 })
+    // Past the edge, as a captured pointer may go, it stays at the fastest.
+    expect(edgePanStep({ x: -40, y: AREA.height + 40 }, AREA)).toEqual({ x: EDGE_PAN_MAX_STEP_PX, y: -EDGE_PAN_MAX_STEP_PX })
+  })
+})
+
+/** Animation frames the test runs one at a time. */
+function manualFrames() {
+  const queued = new Map<number, FrameRequestCallback>()
+  let next = 0
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    next += 1
+    queued.set(next, callback)
+    return next
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => { queued.delete(id) })
+  return {
+    pending: () => queued.size,
+    run: () => {
+      const callbacks = [...queued.values()]
+      queued.clear()
+      for (const callback of callbacks) callback(0)
+    },
+  }
+}
 
 function stageOf(harness: ReturnType<typeof canvasHarness>) {
   const area = new ValueSource<AreaSize>({ width: 1000, height: 800 })
@@ -95,6 +134,30 @@ describe('stage controller', () => {
     expect(error).toHaveBeenCalledWith('canvas: a card change failed', expect.any(Error))
     error.mockRestore()
     expect(stage.cardIdOf('raw')).toBe('raw')
+  })
+
+  it('scrolls every frame while the pointer stays at an edge, redraws the card, and stops off the edge or at the end', () => {
+    const frames = manualFrames()
+    const harness = canvasHarness()
+    const { stage } = stageOf(harness)
+    let redraws = 0
+    const redraw = (): void => { redraws += 1 }
+    stage.edgePan({ x: 500, y: 400 }, redraw)
+    expect(frames.pending()).toBe(0)
+    stage.edgePan({ x: 0, y: 400 }, redraw)
+    stage.edgePan({ x: 0, y: 400 }, redraw)
+    expect(frames.pending()).toBe(1)
+    frames.run()
+    frames.run()
+    expect(harness.camera.getSnapshot().x).toBe(-2 * EDGE_PAN_MAX_STEP_PX)
+    expect(redraws).toBe(2)
+    stage.edgePan({ x: 500, y: 400 }, redraw)
+    expect(frames.pending()).toBe(0)
+    stage.edgePan({ x: 1000, y: 800 }, redraw)
+    stage.endMove()
+    expect(frames.pending()).toBe(0)
+    expect(harness.camera.getSnapshot()).toEqual({ x: -2 * EDGE_PAN_MAX_STEP_PX, y: 0, zoom: 1 })
+    vi.unstubAllGlobals()
   })
 })
 

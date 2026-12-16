@@ -127,7 +127,7 @@ export function CanvasStage({
   const maximizedCamera = useCamera(camera => maximizedId === undefined ? undefined : camera)
   const area = useArea(size => size)
   const guides = useGuides(drawn => drawn)
-  // The camera stays put while a card is moved, so the guides follow it in React only then.
+  // The guides follow the camera in React only while there are any: a move that scrolls at an edge redraws them.
   const guideCamera = useCamera(camera => guides.length === 0 ? undefined : camera)
   const isMaximizedDrawn = cards.some(card => card.record.id === maximizedId)
   const maximizedView = isMaximizedDrawn ? maximizedCamera : undefined
