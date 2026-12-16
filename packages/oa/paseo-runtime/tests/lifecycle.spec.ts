@@ -223,7 +223,8 @@ test('Claude settings other than environment, models and disallowed tools are re
   const secret = 'sk-never-in-a-message'
   const refused: unknown[] = [
     { command: ['/bin/sh'] }, { options: {} }, { paseoTools: { enabled: true } }, { enabled: false },
-    { env: { ANTHROPIC_AUTH_TOKEN: 1 } }, { env: [secret] }, { models: [{ id: 'm' }] }, { models: [{ id: 'm', label: 'M', extra: true }] },
+    { env: { ANTHROPIC_AUTH_TOKEN: 1 } }, { env: [secret] }, { models: [{ id: 'm' }] }, { models: ['m'] },
+    { models: [{ id: 'm', label: 'M', extra: true }] },
     { models: [{ id: 'm', label: 'M', thinkingOptions: [{ id: 't' }] }] }, { disallowedTools: [1] }, [secret], 'settings',
   ]
   for (const claude of refused) {

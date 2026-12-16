@@ -6687,11 +6687,45 @@ export interface PaseoInstallation {
 }
 
 /**
- * Paseo's settings for its Claude Code provider (`agents.providers.claude`), passed to the daemon as they are: the
- * environment of the command (such as an Anthropic-compatible endpoint and its token), the models it offers and the
- * tools it may not use. The daemon validates them; the provider is always enabled.
+ * What the private daemon may be told about Claude Code (Paseo's `agents.providers.claude`): the environment of the
+ * command, such as an Anthropic-compatible endpoint and its token, the models it offers and the tools it may not use.
+ * Nothing else Paseo accepts for a provider is allowed here, because a replacement command, provider options or
+ * Paseo's own tools would change what runs in the private daemon.
  */
-export type ClaudeSettings = Readonly<Record<string, unknown>>
+export interface ClaudeSettings {
+  /** Environment of the command, such as `ANTHROPIC_BASE_URL` and its token; every value is a string. */
+  readonly env?: Readonly<Record<string, string>>
+  /** Models the provider offers in place of the ones the command reports. */
+  readonly models?: readonly ClaudeModel[]
+  /** Tools the command may not use. */
+  readonly disallowedTools?: readonly string[]
+}
+
+/** A model the Claude Code provider offers, in Paseo's provider model shape. */
+export interface ClaudeModel {
+  /** Identifier the command is started with, such as an endpoint's own model name. */
+  readonly id: string
+  /** Name shown for the model. */
+  readonly label: string
+  /** One line about the model, shown beside its name. */
+  readonly description?: string
+  /** Whether a new conversation starts with this model. */
+  readonly isDefault?: boolean
+  /** Thinking levels the model offers. */
+  readonly thinkingOptions?: readonly ClaudeThinkingOption[]
+}
+
+/** A thinking level a model offers, in Paseo's provider model shape. */
+export interface ClaudeThinkingOption {
+  /** Identifier the model takes for this thinking level. */
+  readonly id: string
+  /** Name shown for the level. */
+  readonly label: string
+  /** One line about the level, shown beside its name. */
+  readonly description?: string
+  /** Whether a new conversation starts with this level. */
+  readonly isDefault?: boolean
+}
 ```
 <!-- END GENERATED config-catalog:@openatelier/paseo-runtime -->
 

@@ -23,6 +23,7 @@ import type {
 import { DirectoryHost } from '../../agent-directory/src/directory.ts'
 import { IndexStore } from '../../agent-directory/src/index-store.ts'
 import { PaseoRuntime } from '../../paseo-runtime/src/index.ts'
+import type { ClaudeModel } from '../../paseo-runtime/src/policy.ts'
 import { serverResources } from '../../paseo-runtime/src/resources.ts'
 import { claudeProvider } from '../src/index.ts'
 
@@ -42,7 +43,7 @@ type Control = ConstructorParameters<typeof PaseoRuntime>[0]['control']
 
 interface RelayEntry {
   readonly env: Readonly<Record<string, string>>
-  readonly models: readonly unknown[]
+  readonly models: readonly ClaudeModel[]
   readonly disallowedTools?: readonly string[]
 }
 
