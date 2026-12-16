@@ -1,6 +1,6 @@
 /** Class names exported by the canvas stylesheet. */
 declare const classes: Record<
-  'badge' | 'banner' | 'body' | 'button' | 'canvasName' | 'card' | 'content' | 'grid' | 'gridDescription' | 'gridItem' | 'gridItems' | 'gridTitle' | 'grow' | 'guide' | 'guides' | 'head' | 'headButton' | 'icon' | 'message' | 'resize' | 'shade' | 'stage' | 'tab' | 'tabClose' | 'tabs' | 'title' | 'world' | 'zoomButton' | 'zoomChip',
+  'badge' | 'banner' | 'body' | 'button' | 'canvasName' | 'card' | 'content' | 'grid' | 'gridDescription' | 'gridItem' | 'gridItems' | 'gridTitle' | 'grow' | 'guide' | 'guides' | 'head' | 'headButton' | 'icon' | 'mergeChip' | 'mergeInsert' | 'message' | 'resize' | 'shade' | 'stage' | 'tab' | 'tabClose' | 'tabs' | 'title' | 'world' | 'zoomButton' | 'zoomChip',
   string
 >
 export default classes

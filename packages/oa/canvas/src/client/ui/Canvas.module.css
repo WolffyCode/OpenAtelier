@@ -203,6 +203,54 @@
   color: var(--dsw-alias-brand-primary);
 }
 
+/* Merging a moved card into another as tabs (演示页 30-卡片.css .merge-src, .merge-target, .merge-chip, spec 4-09):
+   the moved card gives way to a chip at the pointer, the target's header turns green with a line where the tabs go. */
+.card[data-merge-source] {
+  opacity: 0;
+}
+
+.card[data-merge-target] {
+  box-shadow: 0 0 0 1.5px var(--oa-merge), var(--oa-card-shadow-focus);
+}
+
+.card[data-merge-target] .head {
+  background: var(--oa-merge-bg);
+}
+
+.mergeInsert {
+  flex: none;
+  align-self: stretch;
+  width: 2px;
+  margin: 7px 0;
+  border-radius: 1px;
+  background: var(--oa-merge);
+  box-shadow: 0 0 8px var(--oa-merge);
+}
+
+.mergeChip {
+  position: absolute;
+  z-index: 2147483647;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border-radius: 7px;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: 0 0 0 1px var(--oa-merge), 0 10px 28px rgba(0, 0, 0, 0.6);
+  font-size: var(--oa-shell-font-size);
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+}
+
+.mergeChip > em {
+  margin-left: 6px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--oa-merge);
+}
+
 /* Snap guides while a card is moved (演示页 30-卡片.css .guides): 1 px pink lines, the 12-pixel gap with its number. */
 .guides {
   position: absolute;

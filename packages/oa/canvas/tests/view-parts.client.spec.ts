@@ -5,11 +5,11 @@ import { CameraStore } from '../src/client/camera-store.ts'
 import { streamEndError } from '../src/client/connection.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import {
-  DEFAULT_MIN_SIZE, EDGE_PAN_MAX_STEP_PX, EDGE_PAN_ZONE_PX, edgePanStep, resizedFields, resizedRect, StageController,
+  DEFAULT_MIN_SIZE, EDGE_PAN_MAX_STEP_PX, EDGE_PAN_ZONE_PX, edgePanStep, MERGE_DELAY_MS, resizedFields, resizedRect, StageController,
 } from '../src/client/stage.ts'
 import { componentSignals, VIEWED_SHARE, windowForeground } from '../src/client/view-signals.ts'
 import type { AreaSize } from '../src/layout/world.ts'
-import type { CanvasId, ComponentId } from '../src/types.ts'
+import type { CanvasId, CardId, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { memoryStorage } from './support/canvas-ui.client.tsx'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
@@ -134,6 +134,68 @@ describe('stage controller', () => {
     expect(error).toHaveBeenCalledWith('canvas: a card change failed', expect.any(Error))
     error.mockRestore()
     expect(stage.cardIdOf('raw')).toBe('raw')
+  })
+
+  it('shows the merge after the pointer rests on a header that takes the card, and merges it there (spec 4-09)', async () => {
+    const harness = canvasHarness()
+    harness.model.registerType(testNoteType({
+      availability: ref => ({
+        getSnapshot: () => ref.state.note === 'archived' ? { kind: 'archived', restore: () => Promise.resolve() } : { kind: 'ok' },
+        subscribe: () => () => {},
+      }),
+    }))
+    const { stage } = stageOf(harness)
+    const note = (text: string) => ({ kind: TEST_NOTE_KIND, mode: 'state', state: { note: text } }) as const
+    const opened = async (text: string): Promise<CardId> => {
+      const result = await harness.model.createCard({ first: note(text), userInitiated: false })
+      if (result.status !== 'opened') throw new Error(`no card for ${text}`)
+      return result.cardId
+    }
+    const [a, b, archived, pinned] = [await opened('a'), await opened('b'), await opened('archived'), await opened('pinned')]
+    await harness.model.addComponent(a, note('a2'), { userInitiated: false })
+    await harness.model.pinCard(pinned, { x: 0, y: 0, w: 300, h: 200 })
+    await settle()
+    vi.useFakeTimers()
+    const at = { x: 10, y: 10 }
+    for (const refused of [a, archived, pinned]) {
+      stage.hoverHeader(a, refused, at)
+      vi.advanceTimersByTime(MERGE_DELAY_MS)
+      expect(stage.mergePreview.getSnapshot()).toBeUndefined()
+    }
+    harness.model.maximize(b)
+    stage.hoverHeader(a, b, at)
+    vi.advanceTimersByTime(MERGE_DELAY_MS)
+    expect(stage.mergePreview.getSnapshot()).toBeUndefined()
+    harness.model.restore()
+    stage.hoverHeader(a, undefined, at)
+    stage.hoverHeader(a, b, at)
+    vi.advanceTimersByTime(MERGE_DELAY_MS - 1)
+    expect(stage.mergePreview.getSnapshot()).toBeUndefined()
+    stage.hoverHeader(a, b, { x: 20, y: 30 })
+    vi.advanceTimersByTime(1)
+    expect(stage.mergePreview.getSnapshot()).toEqual({ sourceId: a, targetId: b })
+    expect(stage.mergePointer.getSnapshot()).toEqual({ x: 20, y: 30 })
+    stage.hoverHeader(a, undefined, at)
+    expect(stage.mergePreview.getSnapshot()).toBeUndefined()
+    stage.hoverHeader(a, b, at)
+    stage.endMove()
+    vi.advanceTimersByTime(MERGE_DELAY_MS)
+    expect(stage.mergePreview.getSnapshot()).toBeUndefined()
+    vi.useRealTimers()
+    const shownBefore = harness.records.getSnapshot().cards.get(a)?.selected
+    expect(shownBefore).toBeDefined()
+    stage.mergeCard(a, b)
+    await settle()
+    const { cards, components } = harness.records.getSnapshot()
+    expect(cards.has(a)).toBe(false)
+    const strip = [...components.values()].filter(component => component.cardId === b).toSorted((left, right) => left.order - right.order)
+    expect(strip.map(component => component.state)).toEqual([{ note: 'b' }, { note: 'a' }, { note: 'a2' }])
+    expect(cards.get(b)?.selected).toBe(shownBefore)
+    expect(harness.model.focused.getSnapshot()).toEqual({ cardId: b, componentId: shownBefore })
+    // Nothing is left to merge: the card is gone.
+    stage.mergeCard(a, b)
+    await settle()
+    expect(harness.records.getSnapshot().cards.get(b)?.selected).toBe(shownBefore)
   })
 
   it('scrolls every frame while the pointer stays at an edge, redraws the card, and stops off the edge or at the end', () => {

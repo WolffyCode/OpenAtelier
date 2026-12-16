@@ -32,7 +32,11 @@ const STYLE_OF_FIELD: readonly (readonly [keyof WorldRect, 'left' | 'top' | 'wid
 const NO_TITLE: HostObservable<string | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
 const NO_ATTENTION: HostObservable<Attention | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
 
-function tabIdOf(tab: DrawnTab): ComponentId {
+/**
+ * @param tab - a drawn tab.
+ * @returns its component or placeholder id.
+ */
+export function tabIdOf(tab: DrawnTab): ComponentId {
   return tab.kind === 'component' ? tab.record.id : tab.placeholder.id
 }
 
@@ -68,7 +72,12 @@ function RestoreIcon() {
   </svg>
 }
 
-function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly context: CardContext }) {
+/**
+ * A tab's icon and title, in the header and on the merge chip.
+ * @param props - the tab and the card context.
+ * @returns the label.
+ */
+export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly context: CardContext }) {
   const { stage, renderSlot, t } = context
   const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
   const type = stage.registry.effective(kind)
@@ -127,6 +136,9 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     return shownType?.attention(place, shownRecord.state) ?? NO_ATTENTION
   }, [shownType, shownRecord])
   const attention = useObserved(attentionSource)
+  const merge = useObserved(stage.mergePreview)
+  const isMergeSource = merge?.sourceId === cardId
+  const isMergeTarget = merge?.targetId === cardId
 
   // A pinned card stays put on the screen whatever the camera does, so it follows the camera outside React, as the
   // world itself does (CanvasStage), drawn at screen size and kept inside the canvas area.
@@ -211,14 +223,27 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     // The card keeps the world point it was grabbed at under the pointer, so it stays there while the canvas scrolls
     // at an edge (演示页 05-手势.js edgePan) as well as when the pointer moves.
     const grab = stage.worldAt(areaPointOf(event))
-    let pointer = { at: areaPointOf(event), isSnapping: true }
+    // The topmost card under the pointer apart from this one, when the pointer is on its header (演示页 mergeTargetAt).
+    const ownCard = event.currentTarget.closest('[data-oa-card]')
+    const headerCardAt = (client: Point): CardId | undefined => {
+      const underPointer = canvas.ownerDocument.elementsFromPoint(client.x, client.y)
+      const topmost = underPointer.find(element => ownCard?.contains(element) !== true)
+      const header = topmost?.closest('[data-oa-card-head]')
+      const raw = header?.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard
+      if (raw === undefined) return undefined
+      return stage.cardIdOf(raw)
+    }
+    let pointer = { at: areaPointOf(event), client: { x: event.clientX, y: event.clientY }, isSnapping: true }
     let place: WorldRect = rect
     let isMoving = false
     let isCancelled = false
     const follow = (): void => {
       const under = stage.worldAt(pointer.at)
-      // The card snaps to the cards in sight; holding ⌘ moves it freely (spec 4-06).
-      place = stage.movedPlace(cardId, { ...rect, x: rect.x + under.x - grab.x, y: rect.y + under.y - grab.y }, pointer.isSnapping)
+      stage.hoverHeader(cardId, headerCardAt(pointer.client), pointer.at)
+      // The card snaps to the cards in sight; holding ⌘ moves it freely (spec 4-06), as does a card about to merge.
+      const isMerging = stage.mergePreview.getSnapshot()?.sourceId === cardId
+      const moved = { ...rect, x: rect.x + under.x - grab.x, y: rect.y + under.y - grab.y }
+      place = stage.movedPlace(cardId, moved, pointer.isSnapping && !isMerging)
       preview({ x: place.x, y: place.y })
     }
     const view = canvas.ownerDocument.defaultView
@@ -234,7 +259,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
       move: (_dx, _dy, next) => {
         isMoving = true
         canvas.dataset.arranging = ''
-        pointer = { at: areaPointOf(next), isSnapping: !next.metaKey }
+        pointer = { at: areaPointOf(next), client: { x: next.clientX, y: next.clientY }, isSnapping: !next.metaKey }
         follow()
         stage.edgePan(pointer.at, follow)
       },
@@ -243,9 +268,18 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
         view?.removeEventListener('keydown', onKeyDown, true)
         cancelMove.current = undefined
         delete canvas.dataset.arranging
+        const merge = stage.mergePreview.getSnapshot()
+        const mergeTarget = merge?.sourceId === cardId ? merge.targetId : undefined
         stage.endMove()
         suppressClick.current = hasMoved
-        if (hasMoved && !isCancelled) stage.placeCard(cardId, { x: place.x, y: place.y })
+        if (!hasMoved || isCancelled) return
+        if (mergeTarget === undefined) {
+          stage.placeCard(cardId, { x: place.x, y: place.y })
+          return
+        }
+        // The card goes with the merge; should the Host refuse it, the card is back where it was.
+        preview({ x: rect.x, y: rect.y })
+        stage.mergeCard(cardId, mergeTarget)
       },
     })
     view?.addEventListener('keydown', onKeyDown, true)
@@ -334,6 +368,8 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     data-maximized={isMaximized ? '' : undefined}
     onKeyDown={onKeyDown}
     data-pinned={pinned === undefined ? undefined : ''}
+    data-merge-source={isMergeSource ? '' : undefined}
+    data-merge-target={isMergeTarget ? '' : undefined}
     style={cardStyle}
   >
     <div
@@ -376,6 +412,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
           </div>)}
         </div>
         : shown !== undefined && <TabLabel tab={shown} context={context} />}
+      {isMergeTarget && <span className={css.mergeInsert} data-oa-merge-insert='' />}
       {addKind !== undefined && <button
         type='button'
         className={css.headButton}

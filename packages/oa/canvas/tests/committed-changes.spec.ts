@@ -166,3 +166,58 @@ describe('releasing a card written for a placeholder', () => {
     expect(settle([release], stored([]))).toEqual([])
   })
 })
+
+describe('moving a tab (merging cards, spec 4-09)', () => {
+  const otherId = brandString<CardId>('other')
+  const other: CardRecord = { ...card, id: otherId, x: 500, selected: brandString<ComponentId>('p') }
+  const [p, q] = [tab('p', 0, otherId), tab('q', 1, otherId)]
+  const move = (component: ComponentRecord, cardId: CardId, before: ComponentRecord | null = null): CanvasChange => (
+    { type: 'move-tab', id: component.id, cardId, before: before?.id ?? null }
+  )
+  const moved = (component: ComponentRecord, cardId: CardId, order: number) => (
+    { type: 'component', value: { ...component, cardId, order } }
+  )
+
+  it('refuses a tab that is gone, a card that is gone or not open, and a before that is not another tab of the card', () => {
+    const records = stored([card, other], [x, y, p, q])
+    expect(() => settle([move(z, otherId)], records)).toThrow('component z is gone')
+    expect(() => settle([move(x, brandString<CardId>('nowhere'))], records)).toThrow('card nowhere is gone')
+    expect(() => settle([move(x, otherId)], stored([card, { ...other, status: 'closed', closedAt: 1 }], [x, p]))).toThrow('is closed')
+    expect(() => settle([move(x, otherId)], stored([{ ...card, status: 'pending' }, other], [x, p]))).toThrow('is pending')
+    expect(() => settle([move(x, otherId, y)], records)).toThrow('has no other tab y')
+    expect(() => settle([move(p, otherId, p)], records)).toThrow('has no other tab p')
+  })
+
+  it('puts the tab after the last one or between its new neighbours, without renumbering them', () => {
+    const records = stored([{ ...card, selected: y.id }, other], [x, y, p, q])
+    expect(settle([move(x, otherId)], records)).toEqual([moved(x, otherId, 2)])
+    expect(settle([move(x, otherId, q)], records)).toEqual([moved(x, otherId, 0.5)])
+    expect(settle([move(x, otherId, p)], records)).toEqual([moved(x, otherId, -1)])
+    expect(settle([move(x, otherId)], stored([card, { ...card, id: otherId }], [x]))[0]).toEqual(moved(x, otherId, 0))
+    // Within one card the strip is read without the moved tab: z goes to the front.
+    expect(settle([move(z, id, x)], stored([card], [x, y, z]))).toEqual([moved(z, id, -1)])
+  })
+
+  it('moves the left card off a tab it showed, and deletes the card the last tab leaves', () => {
+    expect(settle([move(x, otherId)], stored([{ ...card, selected: x.id }, other], [x, y, p])))
+      .toEqual([moved(x, otherId, 1), { type: 'card', value: { ...card, selected: y.id } }])
+    expect(settle([move(x, otherId)], stored([card, other], [x, p])))
+      .toEqual([moved(x, otherId, 1), { type: 'delete', table: 'cards', id }])
+  })
+
+  it('merges a card in one write: every tab moves, the target shows the merged one and the merged card goes', () => {
+    const records = stored([{ ...card, selected: y.id }, other], [x, y, p, q])
+    expect(settle([move(x, otherId), move(y, otherId), { type: 'card-patch', id: otherId, fields: { selected: y.id, z: 9 } }], records))
+      .toEqual([
+        moved(x, otherId, 2),
+        moved(y, otherId, 3), { type: 'delete', table: 'cards', id },
+        { type: 'card', value: { ...other, selected: y.id, z: 9 } },
+      ])
+  })
+
+  it('refuses the whole merge when one of its moves no longer fits', () => {
+    // Another window closed the target's tab q meanwhile; the window still names it as the place to insert before.
+    const records = stored([card, other], [x, y, p])
+    expect(() => settle([move(x, otherId), move(y, otherId, q)], records)).toThrow('has no other tab q')
+  })
+})

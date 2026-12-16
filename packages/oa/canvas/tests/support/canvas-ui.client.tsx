@@ -232,6 +232,8 @@ export interface CanvasUiOptions {
 export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
   vi.stubGlobal('ResizeObserver', ImmediateResizeObserver)
   stubPointerCapture()
+  // jsdom lays nothing out, so nothing is under a point; a moved card then finds no header to merge into.
+  Reflect.set(Document.prototype, 'elementsFromPoint', () => [])
   const runtime = await SlotTestRuntime.create()
   onTestFinished(() => runtime.dispose())
   const { ctx } = runtime

@@ -32,7 +32,8 @@ function sentLabel(change: CanvasChange): string {
     case 'component-state':
     case 'close-tab':
     case 'close-card':
-    case 'release-card': return `${change.type}:`
+    case 'release-card':
+    case 'move-tab': return `${change.type}:`
   }
 }
 

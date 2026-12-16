@@ -95,7 +95,9 @@ export interface CardPatchFields {
  * `keepsCard` of `close-tab` says the window still holds a placeholder tab in the card (memory only, 0310 §3.1), so the
  * card stays open when its last stored tab closes. `release-card` takes back a card a window wrote for a placeholder
  * whose tab did not land: the Host deletes it only while it is still pending with no tab, so a window that cannot tell
- * whether its write landed (the reply was lost) never closes a card that did open.
+ * whether its write landed (the reply was lost) never closes a card that did open. `move-tab` moves a tab into a card,
+ * before one of its tabs or, with `before: null`, after the last; a card it leaves empty goes (merging a card into
+ * another, spec 4-09, moves each of its tabs in one write).
  */
 export type CanvasChange =
   | { readonly type: 'card'; readonly value: CardRecord }
@@ -105,6 +107,7 @@ export type CanvasChange =
   | { readonly type: 'close-tab'; readonly id: ComponentId; readonly keepsCard: boolean }
   | { readonly type: 'close-card'; readonly id: CardId }
   | { readonly type: 'release-card'; readonly id: CardId }
+  | { readonly type: 'move-tab'; readonly id: ComponentId; readonly cardId: CardId; readonly before: ComponentId | null }
 
 /** A change as storage takes it and the follow stream sends it back: a whole record put into its table, or a delete. */
 export type StoredChange =

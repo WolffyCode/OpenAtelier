@@ -100,6 +100,9 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   },
   // Snap guides while a card is moved (令牌.css --guide).
   '--oa-guide': { light: '#ef6aa3', dark: '#ef6aa3' },
+  // Merging a moved card into another as tabs (令牌.css --merge, --merge-bg): the target's ring, header and insert line.
+  '--oa-merge': { light: '#5fb878', dark: '#5fb878' },
+  '--oa-merge-bg': { light: 'rgba(95, 184, 120, 0.14)', dark: 'rgba(95, 184, 120, 0.14)' },
   // The shade under a maximized card (演示页 30-卡片.css .maxlayer::before).
   '--oa-maximized-shade': { light: 'rgba(0, 0, 0, 0.2)', dark: 'rgba(10, 11, 13, 0.55)' },
   '--oa-card-shadow-focus': {

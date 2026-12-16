@@ -63,6 +63,15 @@ export function edgePanStep(pointer: Point, area: AreaSize): Point {
   return { x: edgePanAlong(pointer.x, area.width), y: edgePanAlong(pointer.y, area.height) }
 }
 
+/** How long a moved card's pointer rests on another card's header before a release merges them (演示页 MERGE_DELAY). */
+export const MERGE_DELAY_MS = 120
+
+/** A moved card that merges into another as tabs when it is released now (spec 4-09). */
+export interface MergePreview {
+  readonly sourceId: CardId
+  readonly targetId: CardId
+}
+
 /** An edge or corner being dragged. */
 export type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 
@@ -339,10 +348,72 @@ export class StageController {
     return snapped.rect
   }
 
-  /** The move ended: take the guides away and stop scrolling at the edge. */
+  /** The move ended: take the guides and the merge preview away and stop scrolling at the edge. */
   endMove(): void {
     this.stopEdgePan()
+    this.clearMerge()
     this.guides.set([])
+  }
+
+  /** The merge a release makes now; undefined while the pointer has not rested on a header that takes the card. */
+  readonly mergePreview = new ValueSource<MergePreview | undefined>(undefined)
+  /** Where the merge chip follows the pointer, relative to the canvas area. */
+  readonly mergePointer = new ValueSource<Point>({ x: 0, y: 0 })
+  private mergeCandidate: CardId | undefined
+  private mergeTimer: ReturnType<typeof setTimeout> | undefined
+
+  /**
+   * Follow the card header under a moved card's pointer (spec 4-09): resting {@link MERGE_DELAY_MS} on the header of a
+   * card that takes it shows the merge preview; another header or none takes the preview away.
+   * @param sourceId - the card moved.
+   * @param targetId - the card whose header is under the pointer; undefined over anything else.
+   * @param pointer - the pointer relative to the canvas area.
+   */
+  hoverHeader(sourceId: CardId, targetId: CardId | undefined, pointer: Point): void {
+    this.mergePointer.set(pointer)
+    const isTarget = targetId !== undefined && this.isMergeTarget(sourceId, targetId)
+    const candidate = isTarget ? targetId : undefined
+    if (candidate === this.mergeCandidate) return
+    this.clearMerge()
+    this.mergeCandidate = candidate
+    if (candidate === undefined) return
+    // About to merge, the card is a chip that lines up with nothing: its guides go with the preview.
+    this.mergeTimer = setTimeout(() => {
+      this.guides.set([])
+      this.mergePreview.set({ sourceId, targetId: candidate })
+    }, MERGE_DELAY_MS)
+  }
+
+  /**
+   * Merge a card into another as tabs: a release over the merge preview.
+   * @param sourceId - the card moved.
+   * @param targetId - the card it merges into.
+   */
+  mergeCard(sourceId: CardId, targetId: CardId): void {
+    this.model.mergeCard(sourceId, targetId).catch(reportFailure)
+  }
+
+  private clearMerge(): void {
+    clearTimeout(this.mergeTimer)
+    this.mergeTimer = undefined
+    this.mergeCandidate = undefined
+    if (this.mergePreview.getSnapshot() !== undefined) this.mergePreview.set(undefined)
+  }
+
+  /**
+   * Whether a card takes a moved card as tabs: the model allows the merge and the tab it shows opens (an archived or
+   * broken card takes nothing, 演示页 mergeTargetAt).
+   */
+  private isMergeTarget(sourceId: CardId, targetId: CardId): boolean {
+    const target = this.drawnCard(targetId)
+    if (target === undefined || !this.model.canMerge(sourceId, targetId)) return false
+    const shown = target.tabs.find(tab => tab.kind === 'component' && tab.record.id === target.selected)
+    if (shown?.kind !== 'component') return false
+    const { record } = shown
+    const type = this.registry.effective(record.kind)
+    if (type === undefined || !type.parse(record.state).ok) return false
+    const availability = type.availability({ id: record.id, cardId: record.cardId, hostId: record.hostId }, record.state)
+    return (availability?.getSnapshot().kind ?? 'ok') === 'ok'
   }
 
   private edgePanFrame: number | undefined

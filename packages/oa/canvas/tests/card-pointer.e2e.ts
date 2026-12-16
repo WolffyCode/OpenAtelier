@@ -549,6 +549,91 @@ describe('a moved card scrolls the canvas at the edge of the canvas area (owner 
   })
 })
 
+describe('a card dropped on another card\'s header merges into it as tabs (spec 4-09)', () => {
+  const chip = () => page.locator('[data-oa-merge-chip]')
+  const marked = (id: string, mark: 'merge-source' | 'merge-target') => page.locator(`[data-oa-card="${id}"][data-${mark}]`).count()
+  /** Press card `from`'s header and rest the pointer on card `onto`'s header. */
+  const dragOntoHeader = async (from: string, onto: string) => {
+    const spot = await headSpot(from)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    const target = await headSpot(onto)
+    await page.mouse.move(target.x, target.y, { steps: 8 })
+  }
+  const showsNoMerge = async () => {
+    await page.waitForTimeout(300)
+    expect(await chip().count()).toBe(0)
+  }
+
+  it('shows the merge after a short rest, and a release adds the tab at the end, shown and focused', async () => {
+    const { a, b } = await ids()
+    const moved = (await fixture(canvas => canvas.cards())).find(card => card.id === a)?.selected
+    await dragOntoHeader(a, b)
+    await chip().waitFor()
+    expect(await chip().textContent()).toContain('merge.release')
+    expect(await marked(a, 'merge-source')).toBe(1)
+    expect(await marked(b, 'merge-target')).toBe(1)
+    expect(await page.locator(`[data-oa-card="${b}"] [data-oa-merge-insert]`).count()).toBe(1)
+    expect(await page.locator('[data-oa-guides] [data-guide]').count()).toBe(0)
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(a)) === undefined).toBe(true)
+    await expect.poll(async () => (await cardOf(b))?.tabs).toBe(2)
+    expect((await cardOf(b))?.selected).toBe(moved)
+    expect(await focusedCard()).toBe(b)
+    expect(await page.locator(`[data-oa-card="${b}"] [role="tab"][aria-selected="true"]`).getAttribute('data-tab')).toBe(moved)
+    expect(await chip().count()).toBe(0)
+    expect(await marked(b, 'merge-target')).toBe(0)
+  })
+
+  it('does not merge when the pointer leaves the header before the release', async () => {
+    const { a, b } = await ids()
+    await dragOntoHeader(a, b)
+    await chip().waitFor()
+    await page.mouse.move(700, 650, { steps: 6 })
+    await expect.poll(() => chip().count()).toBe(0)
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(a))?.status).toBe('open')
+    expect((await cardOf(b))?.tabs).toBe(1)
+    expect(await marked(a, 'merge-source')).toBe(0)
+  })
+
+  it('cancels the merge and the move on Escape', async () => {
+    const { a, b } = await ids()
+    const start = await cardOf(a)
+    await dragOntoHeader(a, b)
+    await chip().waitFor()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => chip().count()).toBe(0)
+    await page.mouse.up()
+    await page.waitForTimeout(200)
+    expect(await cardOf(a)).toEqual(start)
+    expect((await cardOf(b))?.tabs).toBe(1)
+  })
+
+  it('takes nothing into its own header, a card still being created or a pinned card, and moves no pinned card', async () => {
+    const { a, b, p } = await ids()
+    const spot = await headSpot(a)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 30, spot.y, { steps: 6 })
+    await showsNoMerge()
+    await page.mouse.up()
+    await dragOntoHeader(a, p)
+    await showsNoMerge()
+    await page.mouse.up()
+    await page.locator(`[data-oa-card="${b}"] button[aria-label="card.pin"]`).click()
+    await expect.poll(async () => (await cardOf(b))?.pinned).toBeDefined()
+    await dragOntoHeader(a, b)
+    await showsNoMerge()
+    await page.mouse.up()
+    await dragOntoHeader(b, a)
+    await showsNoMerge()
+    await page.mouse.up()
+    expect((await cardOf(a))?.tabs).toBe(1)
+    expect((await cardOf(b))?.tabs).toBe(1)
+  })
+})
+
 describe('another window changes the card while this one drags it (N3)', () => {
   it('keeps the width another window set while this window moved the card by its header', async () => {
     const { a } = await ids()

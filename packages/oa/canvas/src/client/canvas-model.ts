@@ -334,6 +334,43 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
+   * Whether one card can be merged into another as tabs (spec 4-09): both open in the world, neither pinned nor
+   * maximized nor still holding a tab that is being created, and the dragged one has a tab to give.
+   * @param sourceId - the card dragged.
+   * @param targetId - the card under the pointer.
+   * @returns true when the merge may go ahead.
+   */
+  canMerge(sourceId: CardId, targetId: CardId): boolean {
+    if (sourceId === targetId) return false
+    const isMergeable = (card: CardRecord | undefined): card is CardRecord => card !== undefined
+      && !isPinned(card) && this.maximized.getSnapshot() !== card.id && !this.hasPlaceholders(card.id)
+    const source = this.openCard(sourceId)
+    const target = this.openCard(targetId)
+    return isMergeable(source) && isMergeable(target) && this.componentsOf(sourceId).length > 0
+  }
+
+  /**
+   * Merge a card into another as tabs (spec 4-09): its tabs go after the target's last tab in their strip order, the
+   * target comes to the front showing the tab the merged card showed, with the focus and the keyboard, and the merged
+   * card goes. One write, so all of it lands or none of it does.
+   * @param sourceId - the card dragged.
+   * @param targetId - the card it was dropped on.
+   * @returns the write.
+   */
+  mergeCard(sourceId: CardId, targetId: CardId): Promise<void> {
+    const source = this.openCard(sourceId)
+    const target = this.openCard(targetId)
+    const shown = source === undefined ? undefined : this.selectedOf(source)
+    const isRefused = target === undefined || shown === undefined || !this.canMerge(sourceId, targetId)
+    if (isRefused) return NOTHING_WRITTEN
+    const moves: CanvasChange[] = this.componentsOf(sourceId)
+      .map(tab => ({ type: 'move-tab', id: tab.id, cardId: targetId, before: null }))
+    const written = this.write([...moves, { type: 'card', value: { ...target, selected: shown, z: this.topZ() + 1 } }])
+    this.focus({ cardId: targetId, componentId: shown }, true)
+    return written
+  }
+
+  /**
    * Pin a card to the screen, or move a pinned card on it.
    * @param cardId - the card.
    * @param pinned - where it stays on the screen.

@@ -177,6 +177,37 @@ describe('canvas store', () => {
     expect(stored.components).toEqual([neighbour])
   })
 
+  it('merges a card into another in one write that a refused move undoes whole, and keeps it after a restart', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { ctx, store } = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const targetId = brandString<CardId>('card-2')
+    const dragged = newComponentRecord({ id: componentId, cardId, order: 0, kind: 'test.note', state: 'a' })
+    const kept = newComponentRecord({ id: brandString<ComponentId>('component-2'), cardId: targetId, order: 0, kind: 'test.note', state: 'b' })
+    const target = cardOf(canvasId, { id: targetId, x: 400, selected: kept.id })
+    await store.write([
+      { type: 'card', value: cardOf(canvasId, { selected: componentId }) },
+      { type: 'card', value: target },
+      { type: 'component', value: dragged },
+      { type: 'component', value: kept },
+    ])
+    const before = await baselineOf(store)
+    const merge: CanvasChange[] = [
+      { type: 'move-tab', id: componentId, cardId: targetId, before: null },
+      { type: 'card-patch', id: targetId, fields: { selected: componentId, z: 5 } },
+    ]
+    // A move another window's close made stale refuses the merge; nothing of it is stored.
+    await expect(store.write([...merge, { type: 'move-tab', id: brandString<ComponentId>('gone'), cardId: targetId, before: null }]))
+      .rejects.toThrow('is gone')
+    expect(await baselineOf(store)).toEqual(before)
+    await store.write(merge)
+    const reopened = await restart(ctx, root)
+    const merged = await baselineOf(reopened)
+    expect(merged.cards).toEqual([{ ...target, selected: componentId, z: 5 }])
+    const strip = merged.components.toSorted((left, right) => left.order - right.order)
+    expect(strip).toEqual([kept, { ...dragged, cardId: targetId, order: 1 }])
+  })
+
   it('repairs what an interrupted write order left when it opens', async () => {
     const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
     const { ctx, store } = await startHost(root)

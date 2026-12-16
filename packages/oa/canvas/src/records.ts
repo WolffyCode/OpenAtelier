@@ -172,7 +172,10 @@ export function selectionAfterClosing(components: readonly ComponentRecord[], cl
  * - closing a tab needs the tab in an open card; it deletes the tab, closes the card when that was its last tab
  *   (unless the window keeps a placeholder there), and else moves `selected` off it;
  * - closing a card needs it not closed; a pending card with no tab goes, any other is kept closed with its tabs;
- * - releasing a card deletes it while it is pending with no tab and leaves it alone otherwise, never refusing.
+ * - releasing a card deletes it while it is pending with no tab and leaves it alone otherwise, never refusing;
+ * - moving a tab needs the tab in an open card and an open card to go to, and a `before` that is another tab of that
+ *   card; it goes between its new neighbours without renumbering them, the card it leaves moves `selected` off it, and
+ *   a card it leaves empty is deleted: nothing is left in it to open again (spec 4-09).
  * @param changes - the write, in order.
  * @param stored - reads what is stored.
  * @param now - the time a card closes at.
@@ -207,6 +210,8 @@ function settledChange(change: CanvasChange, records: SettlingRecords, now: numb
       return settledCardClose(change.id, records, now)
     case 'release-card':
       return settledCardRelease(change.id, records)
+    case 'move-tab':
+      return settledTabMove(change.id, change.cardId, change.before, records)
   }
 }
 
@@ -241,6 +246,43 @@ function settledTabClose(id: ComponentId, keepsCard: boolean, records: SettlingR
   if (card.selected !== id) return [deleted]
   const next = selectionAfterClosing(tabs, id) ?? null
   return [deleted, { type: 'card', value: patchedCard(card, { selected: next }) }]
+}
+
+function settledTabMove(id: ComponentId, cardId: CardId, before: ComponentId | null, records: SettlingRecords): StoredChange[] {
+  const component = records.component(id)
+  if (component === undefined) throw new Error(`canvas: component ${id} is gone`)
+  const source = openCard(component.cardId, records)
+  const target = openCard(cardId, records)
+  const neighbours = records.componentsOf(target.id).filter(tab => tab.id !== id)
+  const beforeIndex = before === null ? neighbours.length : neighbours.findIndex(tab => tab.id === before)
+  if (beforeIndex < 0) throw new Error(`canvas: card ${target.id} has no other tab ${String(before)}`)
+  const moved: StoredChange = { type: 'component', value: { ...component, cardId: target.id, order: orderBetween(neighbours, beforeIndex) } }
+  if (source.id === target.id) return [moved]
+  const left = records.componentsOf(source.id)
+  if (left.length === 1) return [moved, { type: 'delete', table: 'cards', id: source.id }]
+  if (source.selected !== id) return [moved]
+  const next = selectionAfterClosing(left, id) ?? null
+  return [moved, { type: 'card', value: patchedCard(source, { selected: next }) }]
+}
+
+/**
+ * The order of a tab put before the tab at an index of a strip, or after the last: halfway between its neighbours.
+ * @param tabs - the strip in order, the moved tab left out.
+ * @param index - where it goes.
+ * @returns its order.
+ */
+function orderBetween(tabs: readonly ComponentRecord[], index: number): number {
+  const previous = tabs[index - 1]
+  const next = tabs[index]
+  if (next === undefined) return previous === undefined ? 0 : previous.order + 1
+  if (previous === undefined) return next.order - 1
+  return (previous.order + next.order) / 2
+}
+
+function openCard(id: CardId, records: SettlingRecords): CardRecord {
+  const card = records.card(id)
+  if (card?.status !== 'open') throw new Error(`canvas: card ${id} is ${card?.status ?? 'gone'}`)
+  return card
 }
 
 function settledCardRelease(id: CardId, records: SettlingRecords): StoredChange[] {

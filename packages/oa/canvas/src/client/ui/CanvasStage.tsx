@@ -3,18 +3,19 @@
  * world through its `transform` without re-rendering React.
  * @module
  */
-import { useEffect, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SnapGuide } from '../../layout/snap.ts'
 import { CARD_GAP, type AreaSize, type Camera } from '../../layout/world.ts'
 import type { CardId } from '../../types.ts'
 import type { DrawnCard, FocusTarget } from '../canvas-model.ts'
 import type { StageController } from '../stage.ts'
-import type { CardSlots } from './CardContent.tsx'
-import { CardFrame } from './CardFrame.tsx'
+import type { CardContext, CardSlots } from './CardContent.tsx'
+import { CardFrame, TabLabel, tabIdOf } from './CardFrame.tsx'
 import { placementStyle, screenPlacement } from './screen-placement.ts'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
+import { useObserved } from './use-observed.ts'
 
 /** What the canvas registration injects. */
 export type StageInjected = {
@@ -52,6 +53,37 @@ const MAXIMIZED_INSET = { top: 52, side: 12, bottom: 12 }
 /** A maximized card and its shade stay above every card the records raise (CSS z-index limit). */
 const MAXIMIZED_Z = 2147483646
 const SHADE_Z = MAXIMIZED_Z - 1
+
+/** Where the merge chip sits from the pointer (演示页 05-手势.js showMergePreview). */
+const MERGE_CHIP_OFFSET = { x: 14, y: 12 }
+
+/**
+ * The chip a moved card turns into while a release merges it into another card (spec 4-09). It follows the pointer
+ * outside React, as the world follows the camera.
+ * @param props - the moved card and the card context.
+ * @returns the chip.
+ */
+function MergeChip({ card, context }: { readonly card: DrawnCard; readonly context: CardContext }) {
+  const chip = useRef<HTMLDivElement>(null)
+  const { stage, t } = context
+  useLayoutEffect(() => {
+    const element = chip.current
+    /* v8 ignore next -- the effect runs after the chip mounted */
+    if (element === null) return undefined
+    const place = (): void => {
+      const pointer = stage.mergePointer.getSnapshot()
+      element.style.left = `${String(pointer.x + MERGE_CHIP_OFFSET.x)}px`
+      element.style.top = `${String(pointer.y + MERGE_CHIP_OFFSET.y)}px`
+    }
+    place()
+    return stage.mergePointer.subscribe(place)
+  }, [stage])
+  const shown = card.tabs.find(tab => tabIdOf(tab) === card.selected)
+  return <div ref={chip} className={css.mergeChip} data-oa-merge-chip=''>
+    {shown !== undefined && <TabLabel tab={shown} context={context} />}
+    <em>{t('merge.release')}</em>
+  </div>
+}
 
 function guideKey(guide: SnapGuide): string {
   return Object.values(guide).join(':')
@@ -127,6 +159,8 @@ export function CanvasStage({
   const maximizedCamera = useCamera(camera => maximizedId === undefined ? undefined : camera)
   const area = useArea(size => size)
   const guides = useGuides(drawn => drawn)
+  const mergeSourceId = useObserved(stage.mergePreview)?.sourceId
+  const mergeSource = cards.find(card => card.record.id === mergeSourceId)
   // The guides follow the camera in React only while there are any: a move that scrolls at an edge redraws them.
   const guideCamera = useCamera(camera => guides.length === 0 ? undefined : camera)
   const isMaximizedDrawn = cards.some(card => card.record.id === maximizedId)
@@ -276,6 +310,7 @@ export function CanvasStage({
     {guideCamera !== undefined && <div className={css.guides} data-oa-guides=''>
       {guides.map(guide => <GuideMark key={guideKey(guide)} guide={guide} camera={guideCamera} />)}
     </div>}
+    {mergeSource !== undefined && <MergeChip card={mergeSource} context={context} />}
     <div className={css.zoomChip} data-oa-canvas-control=''>
       <button
         type='button'
