@@ -233,6 +233,8 @@ test('Claude settings other than environment, models and disallowed tools are re
     { models: [{ id: 'm', label: 'M', extra: true }] },
     { models: [{ id: 'm', label: 'M', thinkingOptions: [{ id: 't' }] }] }, { disallowedTools: [1] },
     { env: { ANTHROPIC_AUTH_TOKEN: BigInt(1) } }, [secret], 'settings',
+    { get env() { throw new Error(secret) } },
+    new Proxy({}, { ownKeys: () => { throw new Error(secret) } }),
   ]
   // The fixture's own runtime prepared the private home; start from a desktop root that only has its marker.
   rmSync(env.PASEO_HOME, { recursive: true })
