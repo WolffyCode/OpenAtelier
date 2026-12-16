@@ -492,6 +492,7 @@
 | 0310-D7 | `docs/capability-seams.i18n.yaml` | 同步本机身份服务关系图的双语记录 |
 | 0310-D7 | `scripts/gen-cordis-catalog.ts` | 画布存储服务归存储页，它的记录类型和提交版本由画布说明承担文档 |
 | 0313-D16 | `scripts/gen-cordis-catalog.ts` | 主机连接状态 `ctx.hostStatus` 是浏览器服务，登记由主机包 README 承担文档 |
+| 0313-D18 | `scripts/gen-cordis-catalog.ts` | 画布列表 `ctx.canvases` 是浏览器服务，登记由画布包 README 承担文档 |
 | 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉画布存储服务的页面映射、记录类型或提交版本的归属会报错 |
 | 0310-D7 | `scripts/gen-doc-graphs.ts` | 登记画布存储服务的提供方和消费方 |
 | 0310-D7 | `docs/capability-seams.md` | 生成画布存储服务关系图 |

@@ -233,6 +233,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   deviceInfo: 'client-side browser information service — packages/client/ui-device-info/README.md owns the API',
   uiRenderer: 'client-side interface-typed browser service — packages/client/ui-renderer/README.md owns the API',
   canvas: 'client-side card placement and focus service — packages/oa/canvas/README.md owns the API',
+  canvases: 'client-side canvas list and the canvas a window shows — packages/oa/canvas/README.md owns the API',
   chatComponent: 'client-side conversation target and content registry — packages/oa/component-chat/README.md owns the API',
   hosts: 'client-side reachable Host registry — packages/oa/hosts/README.md owns the API',
   hostStatus: 'client-side link state per Host — packages/oa/hosts/README.md owns the API',
