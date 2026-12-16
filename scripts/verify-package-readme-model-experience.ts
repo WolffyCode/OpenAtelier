@@ -196,6 +196,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/oa/hosts': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/settings': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/shell': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
+  'packages/oa/search': { kind: 'none', reason: 'Desktop browser search panel only. No model input or Session events.' },
   'packages/client/ui-approval': { kind: 'none', reason: 'Browser-side approval presentation; registers nothing model-facing.' },
   'packages/client/ui-chat': { kind: 'none', reason: 'Browser-side Chat presentation; registers nothing model-facing.' },
   'packages/client/ui-connector-account': { kind: 'none', reason: 'Plugins page account surfaces over Host-registered accounts; each registrant documents the tools and skills its account enables.' },

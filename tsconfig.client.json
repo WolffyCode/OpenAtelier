@@ -136,6 +136,7 @@
     { "path": "./packages/oa/ui-brand" },
     { "path": "./packages/oa/hosts/tsconfig.client.json" },
     { "path": "./packages/oa/shell" },
+    { "path": "./packages/oa/search" },
     { "path": "./packages/oa/canvas/tsconfig.client.json" },
     { "path": "./packages/oa/settings" },
     { "path": "./packages/oa/component-chat" },

@@ -25,6 +25,7 @@
     "@openatelier/dsh-open-bridge": "workspace:*",
     "@openatelier/hosts": "workspace:*",
     "@openatelier/settings": "workspace:*",
+    "@openatelier/search": "workspace:*",
     "@openatelier/shell": "workspace:*",
     "@openatelier/ui-brand": "workspace:*",
     "koffi": "3.1.1",
