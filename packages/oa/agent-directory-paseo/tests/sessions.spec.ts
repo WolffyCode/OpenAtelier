@@ -588,6 +588,30 @@ test('a lookup answered after its connection was lost reports offline, not what 
   }
 })
 
+test('a delivery the daemon answered stays accepted and frees the agent even when the connection drops right after; a lost answer keeps it held', async () => {
+  const claimsOf = (sessions: ClaudeSessions) => (sessions as unknown as { claims: Map<string, unknown> }).claims
+  for (const answer of ['answered', 'dropped'] as const) {
+    const { sessions, state, calls, leases } = setup()
+    state.agents = [agentSnapshot()]
+    const deliver = calls.sendAgentMessage.getMockImplementation()!
+    calls.sendAgentMessage.mockImplementationOnce(async (...args) => {
+      const result = await deliver(...args)
+      // The connection is lost after the daemon answered, before the provider resumes.
+      leases[0]!.lost.abort()
+      if (answer === 'dropped') throw new Error('socket closed')
+      return result
+    })
+    const sending = sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)
+    if (answer === 'answered') {
+      assert.equal((await sending).status, 'accepted')
+      assert.equal(claimsOf(sessions).size, 0)
+    } else {
+      await assert.rejects(sending, failsWith('unknown-result'))
+      assert.equal(claimsOf(sessions).size, 1)
+    }
+  }
+})
+
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const third = brandString<MessageId>('message-3')
 const listenersOf = (account: ClaudeAccount) => (account as unknown as { listeners: Set<unknown> }).listeners

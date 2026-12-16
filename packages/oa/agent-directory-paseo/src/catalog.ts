@@ -153,24 +153,24 @@ export class ClaudeCatalog {
    */
   async refresh(query: CatalogQuery, signal: AbortSignal): Promise<void> {
     await withLease(this.runtime, signal, async (guard) => {
-      const { client, generation } = guard.lease
+      const { generation } = guard.lease
       const request = query.cwd === undefined ? {} : { cwd: query.cwd }
-      const { entries } = await guard.after(client.getProvidersSnapshot(request))
+      const { entries } = (await guard.run(client => client.getProvidersSnapshot(request))).take()
       if (!entries.find(entry => entry.provider === claude)?.enabled) {
         return
       }
       // Several catalogs may share the runtime, so the key must not repeat across them.
       const key = `refresh:${randomUUID()}`
+      // The snapshot was taken in this synchronous run, so the refresh below goes out on the same check.
       this.runtime.recordProbe(key, generation, 'start')
       try {
-        const { acknowledged } = await client.refreshProvidersSnapshot({ providers: [claude], ...request })
+        const { acknowledged } = (await guard.run(client => client.refreshProvidersSnapshot({ providers: [claude], ...request }))).take()
         if (!acknowledged) {
           throw new ProviderFailure('unknown-result', 'Claude refresh was not acknowledged')
         }
       } finally {
         this.runtime.recordProbe(key, generation, 'finish')
       }
-      guard.check()
       this.account.forget()
       for (const view of this.views) {
         const isSameView = view.query.hostId === query.hostId && view.query.cwd === query.cwd && view.generation === generation
@@ -182,7 +182,8 @@ export class ClaudeCatalog {
   }
 
   private async *observe(lease: Lease<Client>, query: CatalogQuery, scope: AbortSignal): AsyncGenerator<AgentEntry> {
-    const watch = new SnapshotWatch({ runtime: this.runtime, lease, cwd: query.cwd, report: this.report })
+    const guard = new Guard(lease, scope)
+    const watch = new SnapshotWatch({ runtime: this.runtime, guard, cwd: query.cwd, report: this.report })
     const view: View = { query, generation: lease.generation, watch }
     const wakes = watch.changes(scope)
     // The account is shared by every directory on the connection, so a read for any of them updates this view.
@@ -235,7 +236,7 @@ export class ClaudeCatalog {
           enablements = watch.enablements
           this.account.forget()
         }
-        for await (const stage of this.check(new Guard(lease, scope), isCurrent)) {
+        for await (const stage of this.check(guard, isCurrent)) {
           if (!isCurrent()) {
             break
           }
@@ -268,10 +269,10 @@ export class ClaudeCatalog {
     const { lease } = guard
     let installation: Installation
     try {
-      installation = await inspectClaude(lease.client)
+      installation = (await guard.run(client => inspectClaude(client))).take()
     } catch (error) {
-      // A failed inspection reads as an error. A lost connection explains its own failure.
-      if (!lease.lost.aborted) {
+      // A failed inspection reads as an error. A lost connection, a reader that left or a later check explains it.
+      if (!lease.lost.aborted && isCurrent()) {
         this.report(error)
       }
       installation = { availability: 'error' }
@@ -284,6 +285,7 @@ export class ClaudeCatalog {
     if (!isCurrent()) {
       return
     }
-    yield { installation, login: await this.account.read(guard) }
+    const { login } = (await this.account.read(guard)).take()
+    yield { installation, login }
   }
 }

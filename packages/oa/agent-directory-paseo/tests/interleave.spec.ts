@@ -50,6 +50,8 @@ function world(options: Options) {
   const paseo = fakePaseo()
   const daemon = { status: 'idle' as 'idle' | 'running', turn: undefined as string | undefined }
   const receipts = new Set<string>()
+  // Deliveries the daemon answered as taken, per message.
+  const answered = new Map<string, number>()
   const interrupts: string[] = []
   const staleCalls: string[] = []
   const gates: Gate[] = []
@@ -73,7 +75,7 @@ function world(options: Options) {
     daemon.turn = messageId
   }
   const clientOf = (owner: number): PaseoClient => {
-    const gate = <T>(call: Call, answer: () => T, effect?: () => void) => {
+    const gate = <T>(call: Call, answer: () => T, effect?: () => void, onAnswered?: () => void) => {
       if (lost[owner - 1]?.signal.aborted) {
         staleCalls.push(`${call}@${String(owner)}`)
       }
@@ -91,6 +93,7 @@ function world(options: Options) {
               reject(new Error('socket closed'))
               return
             }
+            onAnswered?.()
             resolve(answer())
           },
         })
@@ -103,7 +106,9 @@ function world(options: Options) {
         entries: daemon.turn === undefined ? [] : [{ item: { type: 'user_message' as const, text: daemon.turn, messageId: daemon.turn } }],
       })),
       getProviderDiagnostic: () => gate('diagnostic', () => ({ diagnostic: diagnosticOf(options.logins[owner - 1]) })),
-      sendAgentMessage: (_agentId, _text, { messageId }) => gate('send', () => ({}), () => { deliver(messageId) }),
+      sendAgentMessage: (_agentId, _text, { messageId }) => gate('send', () => ({}), () => { deliver(messageId) }, () => {
+        answered.set(messageId, (answered.get(messageId) ?? 0) + 1)
+      }),
     }
   }
   const clients = [clientOf(1), clientOf(2)]
@@ -117,7 +122,7 @@ function world(options: Options) {
   const account = new ClaudeAccount(runtime, () => {})
   const sessions = new ClaudeSessions(runtime, instance, account)
   return {
-    gates, receipts, interrupts, staleCalls, account, sessions, daemon,
+    gates, receipts, answered, interrupts, staleCalls, account, sessions, daemon,
     generation: () => generation,
     loseConnection,
     /** @param gate Gate to settle. The first delivery may be forced to lose its answer. */
@@ -133,9 +138,12 @@ function world(options: Options) {
 }
 
 type World = ReturnType<typeof world>
-type Action = () => void
+type Action = () => void | Promise<void>
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
+/** Microtasks between an answer and a loss: the depths at which a request resumes and makes its next call. */
+const resumeDelays = [1, 3, 6, 10, 15]
+const publicCodes = new Set(['accepted', 'busy', 'offline', 'login-required', 'not-found', 'unknown-result', 'conflict'])
 
 /** @returns The default action first, then the deviations available now. */
 function actions(run: World, options: Options, started: { count: number; start(): void }, hasLost: () => boolean): Action[] {
@@ -174,6 +182,16 @@ function actions(run: World, options: Options, started: { count: number; start()
   if (canLoseNow) {
     deviations.push(() => { run.loseConnection() })
   }
+  // The answer arrives and the connection is lost a few microtasks later, while the request resumes.
+  if (target && canLoseNow && target.generation === run.generation()) {
+    for (const delay of resumeDelays) {
+      deviations.push(async () => {
+        run.settle(target, 'answer')
+        for (let tick = 0; tick < delay; tick++) await Promise.resolve()
+        run.loseConnection()
+      })
+    }
+  }
   const isStartDefault = !free && !isTurnOver
   if (canStart && !isStartDefault) {
     deviations.push(() => { started.start() })
@@ -194,6 +212,8 @@ async function execute(options: Options, prefix: readonly number[]): Promise<Out
   const run = world(options)
   const results: (string | undefined)[] = options.messages.map(() => undefined)
   const sends: Promise<void>[] = []
+  // Send indexes in the order they finished.
+  const finished: number[] = []
   const started = {
     count: 0,
     start() {
@@ -202,8 +222,8 @@ async function execute(options: Options, prefix: readonly number[]): Promise<Out
       const input = { operationId: brandString<OperationId>(`operation-${id}`), prompt: [{ type: 'text' as const, text: id }] }
       sends.push(run.sessions.send(agent, input, brandString<MessageId>(id), signal).then(
         (receipt) => { results[index] = receipt.status },
-        (error: unknown) => { results[index] = error instanceof ProviderFailure ? error.code : String(error) },
-      ))
+        (error: unknown) => { results[index] = error instanceof ProviderFailure ? error.code : `untyped ${String(error)}` },
+      ).finally(() => { finished.push(index) }))
     },
   }
   let lostAt: { readonly known: string | undefined } | undefined
@@ -216,7 +236,7 @@ async function execute(options: Options, prefix: readonly number[]): Promise<Out
     }
     widths.push(available.length)
     const before = run.generation()
-    available[prefix[step] ?? 0]!()
+    await available[prefix[step] ?? 0]!()
     if (run.generation() !== before) {
       lostAt = { known: run.account.known(before) }
     }
@@ -226,7 +246,9 @@ async function execute(options: Options, prefix: readonly number[]): Promise<Out
       // A lost connection only ever loses what it showed. The newer connection keeps what it read.
       assert.ok([undefined, lostAt.known].includes(run.account.known(1)), `a lost connection publishes nothing new: ${trace}`)
       newer ??= run.account.known(2)
-      assert.equal(run.account.known(2) ?? newer, newer, `the newer account is not changed by the older connection: ${trace}`)
+      if (newer !== undefined) {
+        assert.equal(run.account.known(2), newer, `the newer account stays what it read: ${trace}`)
+      }
     }
     assert.ok(step < 200, 'a schedule ran away')
   }
@@ -235,11 +257,21 @@ async function execute(options: Options, prefix: readonly number[]): Promise<Out
   assert.deepEqual(run.interrupts, [], `at most one message owns the agent: ${trace}`)
   assert.deepEqual(run.staleCalls, [], `nothing is asked of a lost connection: ${trace}`)
   for (const [index, result] of results.entries()) {
-    assert.ok(result !== undefined, `every send finishes: ${trace}`)
-    assert.ok(!result.startsWith('Error'), `every failure has a public category: ${trace}`)
+    assert.ok(result !== undefined && publicCodes.has(result), `every send ends in a public category: ${trace}`)
     if (result === 'accepted') {
       assert.ok(run.receipts.has(options.messages[index]!), `accepted means the daemon took it: ${trace}`)
     }
+  }
+  for (const message of new Set(options.messages)) {
+    const accepted = results.filter((result, index) => result === 'accepted' && options.messages[index] === message).length
+    assert.equal(accepted, run.answered.get(message) ?? 0, `every delivery the daemon answered is reported accepted: ${message} ${trace}`)
+  }
+  // A claim outlives the sends only for a message with an unknown outcome that no later acceptance settled.
+  const claims = (run.sessions as unknown as { claims: Map<string, { messageId: string }> }).claims
+  for (const claim of claims.values()) {
+    const outcomes = finished.filter(index => options.messages[index] === claim.messageId).map(index => results[index])
+    const isStillUnknown = outcomes.lastIndexOf('unknown-result') > outcomes.lastIndexOf('accepted')
+    assert.ok(isStillUnknown, `only an unknown outcome keeps the claim: ${claim.messageId} ${trace}`)
   }
   return { widths, results }
 }
@@ -265,25 +297,32 @@ async function enumerate(options: Options): Promise<{ count: number; results: Se
   return { count, results }
 }
 
+/** Schedules run per order: every schedule within two deviations. A change in what the enumeration reaches shows here. */
+const oneConnectionCounts = [195, 191, 204]
+const acrossCounts = [616, 720]
 const deliveryOrders = [['P', 'Q', 'P', 'R'], ['P', 'P', 'Q', 'R'], ['P', 'Q', 'R', 'P']]
 
 test('three messages on one connection: a lost answer, held gates and early starts never let two messages own the agent', async () => {
+  const counts: number[] = []
   for (const messages of deliveryOrders) {
     const { count, results } = await enumerate({
       messages, logins: [signedIn, signedIn], dropsFirstDelivery: true, canDrop: true, canLose: false, deviations: 2,
     })
-    assert.ok(count > 50, `${messages.join('')} ran ${String(count)} schedules`)
+    counts.push(count)
     // The schedules reach both a refused and an accepted new message.
     assert.ok([...results].some(result => result.includes('busy')) && [...results].some(result => result.includes('accepted')))
   }
+  assert.deepEqual(counts, oneConnectionCounts)
 }, 120_000)
 
 test('three messages across a lost connection: an older connection never reads again nor changes the newer account', async () => {
+  const counts: number[] = []
   for (const messages of [['P', 'Q', 'R'], ['P', 'P', 'Q']]) {
     const { count, results } = await enumerate({
       messages, logins: [signedIn, signedOut], dropsFirstDelivery: false, canDrop: false, canLose: true, deviations: 2,
     })
-    assert.ok(count > 50, `${messages.join('')} ran ${String(count)} schedules`)
+    counts.push(count)
     assert.ok([...results].some(result => result.includes('login-required')) && [...results].some(result => result.includes('offline')))
   }
+  assert.deepEqual(counts, acrossCounts)
 }, 120_000)

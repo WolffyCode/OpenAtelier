@@ -4,7 +4,7 @@ import type { Login } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoClient as Client } from './client.ts'
 import { readLogin } from './discovery.ts'
-import type { Guard } from './leases.ts'
+import { Guard, type Resumed } from './leases.ts'
 
 /** What reading the account can find. */
 export type AccountLogin = Extract<Login, 'authenticated' | 'required' | 'unknown'>
@@ -13,6 +13,12 @@ export type AccountLogin = Extract<Login, 'authenticated' | 'required' | 'unknow
 interface Reading {
   readonly generation: number
   readonly login: Promise<AccountLogin>
+}
+
+/** A finished read, and which shared read it came from, so a write can tell whether it is still the account's. */
+export interface AccountRead {
+  readonly login: AccountLogin
+  readonly source: Reading
 }
 
 /**
@@ -38,16 +44,25 @@ export class ClaudeAccount {
   /** A read that a refresh replaced on the same live connection is not used: the waiter joins the newer read instead.
    * A waiter whose connection was lost stops before it can start or replace the shared read.
    * @param guard The reading request.
-   * @returns The latest read on this connection, joining one in progress or starting one.
+   * @returns The latest read on this connection, joining one in progress or starting one, to be taken where it is used.
    */
-  async read(guard: Guard<Client>): Promise<AccountLogin> {
+  async read(guard: Guard<Client>): Promise<Resumed<AccountRead>> {
     for (;;) {
+      guard.check()
       const reading = this.current(guard.lease)
-      const login = await guard.after(reading.login)
+      const login = await reading.login
       if (this.reading === reading) {
-        return login
+        return guard.resumed({ login, source: reading })
       }
     }
+  }
+
+  /** Checked in the same synchronous run as the write it allows: a refresh may have replaced the read since.
+   * @param read What the writer read.
+   * @returns Whether that read is still the account's.
+   */
+  isCurrent(read: AccountRead): boolean {
+    return this.reading === read.source
   }
 
   private current(lease: Lease<Client>): Reading {
@@ -82,12 +97,14 @@ export class ClaudeAccount {
   }
 
   private async ask(lease: Lease<Client>): Promise<AccountLogin> {
+    // The read is shared by every waiter on the connection, so only the connection, not one waiter leaving, ends it.
+    const connection = new Guard(lease, lease.lost)
     // The daemon refreshes its global snapshot to build the diagnostic, and may publish nothing when it is unchanged.
     // The probe ends when the daemon answers, not when a reader takes the result.
     const key = `diagnostic:${randomUUID()}`
     this.runtime.recordProbe(key, lease.generation, 'start')
     try {
-      return await readLogin(lease.client)
+      return (await connection.run(client => readLogin(client))).take()
     } catch (error) {
       // Unknown never blocks a write. A lost connection explains its own failure.
       if (!lease.lost.aborted) {

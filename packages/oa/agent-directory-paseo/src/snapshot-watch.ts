@@ -1,7 +1,8 @@
 /** Claude's daemon snapshots for one directory and the global catalog, with every probe recorded as it is observed. */
 import { createHash } from 'node:crypto'
-import type { Lease, Runtime } from '@openatelier/paseo-runtime'
+import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoClient as Client, Snapshot } from './client.ts'
+import type { Guard } from './leases.ts'
 import { claude } from './discovery.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
@@ -26,7 +27,8 @@ interface Observed {
 /** Dependencies of one watch. */
 export interface WatchOptions {
   readonly runtime: Runtime<Client>
-  readonly lease: Lease<Client>
+  /** The reader's request on its connection. Only the connection, not the reader leaving, ends the probes it follows. */
+  readonly guard: Guard<Client>
   /** Directory described, or undefined for the global catalog. */
   readonly cwd: string | undefined
   /** Host warning for a cleanup that failed after the reader left. */
@@ -86,25 +88,25 @@ export class SnapshotWatch {
    * @param scope Ends the watch for the reader.
    */
   async open(scope: AbortSignal): Promise<void> {
-    const { client } = this.options.lease
+    const { guard } = this.options
     this.listening = true
     // A reader parked on a frame may never ask for the next one, so leaving is noticed here.
     this.scope = scope
     scope.addEventListener('abort', this.left, { once: true })
-    this.unsubscribe = client.subscribe((event) => {
+    this.unsubscribe = guard.use(client => client.subscribe((event) => {
       if (event.type === updateEvent) {
         this.observe(event.payload)
       }
-    })
+    }))
     // The interest outlives the reader while a probe it saw is loading, so only the connection ends it on its own.
-    const interest = client.observeEvents([updateEvent] satisfies ['providers_snapshot_update'], { signal: this.options.lease.lost })
+    const interest = guard.use(client => client.observeEvents([updateEvent] satisfies ['providers_snapshot_update'], { signal: guard.lease.lost }))
     this.interest = interest
     await interest.ready
     for (const cwd of this.scopes.keys()) {
-      scope.throwIfAborted()
       // The read answers for the requested scope. Only updates say which scope they belong to.
       const request = cwd === undefined ? {} : { cwd }
-      this.observe({ ...await client.getProvidersSnapshot(request), ...request })
+      const snapshot = (await guard.run(client => client.getProvidersSnapshot(request))).take()
+      this.observe({ ...snapshot, ...request })
     }
   }
 
@@ -130,11 +132,11 @@ export class SnapshotWatch {
   close(): void {
     this.closing = true
     const isProbing = [...this.scopes.values()].some(observed => observed.loading)
-    if (!isProbing || this.options.lease.lost.aborted) {
+    if (!isProbing || this.options.guard.lease.lost.aborted) {
       this.dispose()
       return
     }
-    this.options.lease.lost.addEventListener('abort', this.lost, { once: true })
+    this.options.guard.lease.lost.addEventListener('abort', this.lost, { once: true })
   }
 
   private observe(payload: Reading): void {
@@ -143,7 +145,7 @@ export class SnapshotWatch {
     if (!this.listening || !observed || at < observed.at) {
       return
     }
-    const { runtime, lease } = this.options
+    const { runtime, guard: { lease } } = this.options
     const key = snapshotKey(payload.cwd)
     const snapshot = payload.entries.find(entry => entry.provider === claude)
     const isLoading = snapshot?.status === 'loading'
@@ -174,7 +176,7 @@ export class SnapshotWatch {
       return
     }
     this.listening = false
-    this.options.lease.lost.removeEventListener('abort', this.lost)
+    this.options.guard.lease.lost.removeEventListener('abort', this.lost)
     this.scope?.removeEventListener('abort', this.left)
     this.unsubscribe()
     this.interest?.release().catch(this.options.report)

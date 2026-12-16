@@ -83,11 +83,19 @@ export interface Stake {
   readonly failure: () => ProviderFailure
 }
 
+/** A value a request awaited. Taking it checks the request first, at the moment it is used. */
+export interface Resumed<T> {
+  take(): T
+}
+
 /**
- * Every suspension of a request on one lease resumes through its guard. After each await the guard checks that the
- * caller still waits, that the connection is still the one the request started on, and that every stake the request
- * holds (a delivery claim, a shared read) is still its own; otherwise the request stops there. Checking in one place
- * keeps a late answer from acting on state that changed hands while it was awaited.
+ * The only way a request reaches its connection's client. Each use checks, in the same synchronous run as the call
+ * it guards, that the caller still waits, that the connection is the one the request started on, and that every stake
+ * the request holds (a delivery claim, a shared read) is still its own. Nothing may be awaited between a check and
+ * what it guards: an async helper that checks and then returns resumes its caller a microtask later, after which the
+ * connection may already be gone. So the client is only handed to a callback that runs right after the check, an
+ * awaited value is only handed out by a `take` that checks as it is used, and a request checks again, synchronously,
+ * right before it hands over a claim or publishes anything.
  */
 export class Guard<C> {
   private readonly stakes = new Set<Stake>()
@@ -107,28 +115,39 @@ export class Guard<C> {
     }
   }
 
-  /** A step that failed because the caller left or the connection was lost reports that instead of its transport
-   * error. Any other failure is the caller's to interpret.
-   * @param pending One suspension of the request.
-   * @returns Its value, once the request may still go on.
+  /** For a write, or anything whose failure the caller interprets itself: the call goes out only if the check passes.
+   * @param call Uses the client at once.
+   * @returns What the call returns.
    */
-  async after<T>(pending: PromiseLike<T>): Promise<T> {
-    let value: T
-    try {
-      value = await pending
-    } catch (error) {
-      this.checkConnection(error)
-      throw error
-    }
+  use<T>(call: (client: C) => T): T {
     this.check()
-    return value
+    return call(this.lease.client)
   }
 
-  /** @param cause Failure of the step, if it failed. */
-  private checkConnection(cause?: unknown): void {
-    this.signal.throwIfAborted()
-    if (this.lease.lost.aborted) {
-      throw new ProviderFailure('offline', 'The connection to the Paseo daemon was lost', { cause })
+  /** For a read. A read that failed because the caller left or the connection was lost reports that instead of its
+   * transport error.
+   * @param read Starts the read on the client at once.
+   * @returns The read's value, handed out by `take`, which checks again in the same synchronous run as the use.
+   */
+  run<T>(read: (client: C) => PromiseLike<T>): Promise<Resumed<T>> {
+    return Promise.resolve(this.use(read)).then(
+      value => this.resumed(value),
+      (error: unknown) => {
+        this.checkConnection(error)
+        throw error
+      },
+    )
+  }
+
+  /** @param value What a suspension of the request brought back.
+   * @returns The value, given out only once the request may still go on.
+   */
+  resumed<T>(value: T): Resumed<T> {
+    return {
+      take: () => {
+        this.check()
+        return value
+      },
     }
   }
 
@@ -139,9 +158,17 @@ export class Guard<C> {
     this.stakes.add(stake)
     return () => { this.stakes.delete(stake) }
   }
+
+  /** @param cause Failure of the step, if it failed. */
+  private checkConnection(cause?: unknown): void {
+    this.signal.throwIfAborted()
+    if (this.lease.lost.aborted) {
+      throw new ProviderFailure('offline', 'The connection to the Paseo daemon was lost', { cause })
+    }
+  }
 }
 
-/** Runs one request on one lease, guarded at every suspension, so nothing more is asked of an old connection.
+/** Runs one request on one lease through its guard, so nothing more is asked of an old connection.
  * @param runtime Shared private daemon.
  * @param signal Caller cancellation.
  * @param request The request's steps.
