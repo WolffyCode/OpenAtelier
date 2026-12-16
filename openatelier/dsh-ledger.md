@@ -292,6 +292,28 @@
 | 0310-D3 | `packages/client/ui-skill/tests/browser-plugin.client.spec.ts` | 验证技能文档携带来源会话 |
 | 0310-D3 | `packages/client/ui-subagent/src/client/index.ts` | 子会话侧开以父会话为发起者 |
 | 0310-D3 | `packages/client/ui-subagent/tests/browser-plugin.client.spec.ts` | 验证子会话侧开以父会话为发起者 |
+| 0313-D1 | `apps/desktop/src/welcome-backend.ts` | 桌面窗口开机外观按部署方给的可选外观收窄 |
+| 0313-D1 | `apps/desktop/tests/welcome-host.spec.ts` | 验证桌面窗口开机外观按可选外观收窄 |
+| 0313-D1 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成，主题快照的可选外观字段和 setTheme 拒绝不给的外观的说明进了它 |
+| 0313-D1 | `packages/client/ui-layout/tests/theme-presenter.client.spec.ts` | 主题快照夹具补可选外观字段 |
+| 0313-D1 | `packages/client/ui-settings-account/tests/account.client.spec.tsx` | 主题快照夹具补可选外观字段 |
+| 0313-D1 | `packages/client/ui-settings-account/tests/onboarding.client.spec.tsx` | 主题快照夹具补可选外观字段 |
+| 0313-D1 | `packages/client/ui-sidebar-terminal/tests/terminal-body.client.spec.tsx` | 主题快照夹具补可选外观字段 |
+| 0313-D1 | `packages/client/ui-theme/README.i18n.yaml` | 说明部署方可选外观 |
+| 0313-D1 | `packages/client/ui-theme/README.md` | 说明部署方可选外观 |
+| 0313-D1 | `packages/client/ui-theme/README.zh.md` | 说明部署方可选外观 |
+| 0313-D1 | `packages/client/ui-theme/src/client/AppearanceRow.module.css` | 部署方不给的外观方块灰掉 |
+| 0313-D1 | `packages/client/ui-theme/src/client/AppearanceRow.tsx` | 部署方不给的外观方块灰掉 |
+| 0313-D1 | `packages/client/ui-theme/src/client/index.ts` | 主题运行时按可选外观收窄偏好、拒绝不给的外观，快照带可选外观 |
+| 0313-D1 | `packages/client/ui-theme/src/client/settings-store.ts` | 外观行镜像可选外观 |
+| 0313-D1 | `packages/client/ui-theme/src/index.ts` | 部署方配置可选外观，开机注入按它收窄 |
+| 0313-D1 | `packages/client/ui-theme/src/theme-settings.ts` | 可选外观字段、校验和收窄规则 |
+| 0313-D1 | `packages/client/ui-theme/tests/appearance-row.client.spec.tsx` | 验证不给的外观方块灰掉 |
+| 0313-D1 | `packages/client/ui-theme/tests/apply.client.spec.ts` | 设置夹具补可选外观字段 |
+| 0313-D1 | `packages/client/ui-theme/tests/config.host.spec.ts` | 验证可选外观默认值、空列表拒绝和开机注入收窄 |
+| 0313-D1 | `packages/client/ui-theme/tests/settings-store.client.spec.ts` | 验证外观行镜像可选外观 |
+| 0313-D1 | `packages/client/ui-theme/tests/theme.client.spec.ts` | 验证偏好收窄和拒绝不给的外观 |
+| 0313-D1 | `packages/test-support/client-runtime/src/theme.ts` | 主题快照夹具补可选外观字段 |
 
 ## 定制
 
@@ -538,6 +560,8 @@
 | 0310-D7 | `pnpm-lock.yaml` | desktop-host 增加七个画布插件依赖 |
 | 0310-P9 | `pnpm-lock.yaml` | 品牌插件移除旧侧栏开发依赖 |
 | 0310-P9 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 移除品牌插件在旧侧栏的标记和标题登记 |
+| 0313-D1 | `docs/config-catalog.md` | ui-theme 的 allowedPreferences 配置 |
+| 0313-D1 | `docs/config-catalog.zh.md` | ui-theme 的 allowedPreferences 配置 |
 
 ## 迁走
 

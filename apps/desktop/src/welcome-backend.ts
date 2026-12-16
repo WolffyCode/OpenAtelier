@@ -93,10 +93,20 @@ export function connectDesktopWelcome(
   const themePreference = (namespaces: unknown[]): WelcomeState['themePreference'] => {
     const theme = namespaces.find(item => record(item) && item.ns === 'ui-theme')
     if (theme === undefined) return 'system'
-    const preference = record(theme) && record(theme.value) ? theme.value.preference : undefined
-    if (preference === 'light' || preference === 'dark' || preference === 'system') return preference
-    console.warn('desktop appearance: invalid Host theme preference; using system appearance')
-    return 'system'
+    const value = record(theme) && record(theme.value) ? theme.value : undefined
+    const preference = value?.preference
+    if (preference !== 'light' && preference !== 'dark' && preference !== 'system') {
+      console.warn('desktop appearance: invalid Host theme preference; using system appearance')
+      return 'system'
+    }
+    // A deployment that offers fewer preferences pins the window to its first offered one, as ui-theme does.
+    const offered = Array.isArray(value?.allowedPreferences) ? value.allowedPreferences : undefined
+    const fallback: unknown = offered?.[0]
+    const isOffered = offered === undefined || offered.includes(preference)
+    if (isOffered) return preference
+    if (fallback === 'light' || fallback === 'dark' || fallback === 'system') return fallback
+    console.warn('desktop appearance: invalid offered theme preferences; using the stored preference')
+    return preference
   }
   const read = async (): Promise<WelcomeState> => {
     const { settings, ref } = await settingsAndReference()

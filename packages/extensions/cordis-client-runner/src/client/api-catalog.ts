@@ -272,7 +272,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'setTheme(id: string): void',
         description: 'Switch the theme preference — the only user preference write entry. Built-in preferences are written through the settings scope and every accepted value emits `theme/change`.',
-        parameters: [{ name: 'id', description: 'a registered theme id or `system`; unknown ids throw.' }],
+        parameters: [{ name: 'id', description: 'a registered theme id or `system`; unknown ids and built-in preferences the deployment does not offer throw.' }],
       },
       {
         signature: 'setFontSize(role: FontRole, px: number): void',
@@ -1117,7 +1117,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ThemeSnapshot',
-    declaration: 'export interface ThemeSnapshot {\n    preference: ThemePreference;\n    fontSizes: FontSizes;\n    fontFamilies: FontFamilies;\n    active: ThemeDefinition;\n    themes: readonly ThemeDefinition[];\n    revision: number;\n}',
+    declaration: 'export interface ThemeSnapshot {\n    preference: ThemePreference;\n    allowedPreferences: readonly ThemePreference[];\n    fontSizes: FontSizes;\n    fontFamilies: FontFamilies;\n    active: ThemeDefinition;\n    themes: readonly ThemeDefinition[];\n    revision: number;\n}',
   },
   {
     name: 'ThemeTokenModes',

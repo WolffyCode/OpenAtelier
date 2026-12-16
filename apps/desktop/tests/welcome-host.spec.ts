@@ -42,6 +42,17 @@ describe('desktop welcome Web operations', () => {
     expect(await backend.read()).toMatchObject({ themePreference: 'system' })
   })
 
+  it('pins the window theme to the first preference a deployment offers', async () => {
+    const host = transport()
+    const theme = { ns: 'ui-theme', value: { preference: 'system', allowedPreferences: ['dark'] } }
+    const namespaces: unknown[] = host.namespaces
+    namespaces.push(theme)
+    const backend = connectDesktopWelcome(url, cookie, host.send)
+    expect(await backend.read()).toMatchObject({ themePreference: 'dark' })
+    theme.value = { preference: 'light', allowedPreferences: ['light', 'dark', 'system'] }
+    expect(await backend.read()).toMatchObject({ themePreference: 'light' })
+  })
+
   it('falls back for an invalid optional theme without blocking startup metadata', async () => {
     const host = transport()
     host.namespaces.push({ ns: 'ui-theme', value: { preference: 'invalid' } })

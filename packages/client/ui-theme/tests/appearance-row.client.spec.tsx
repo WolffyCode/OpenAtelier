@@ -41,10 +41,10 @@ type AttentionSnapshot = Parameters<Parameters<AppearanceRowComponentProps['useS
 const noAttention: AttentionSnapshot = new Map()
 const useSessionStatus: AppearanceRowComponentProps['useSessionStatus'] = selector => selector(noAttention)
 
-function mount(preference: ThemePreference = 'system') {
+function mount(preference: ThemePreference = 'system', allowedPreferences: ThemePreference[] = ['light', 'dark', 'system']) {
   // Real store instance — the sanctioned zero-machinery path for tests.
   const store = createAppearanceRowStore().create()
-  store.actions.sync(preference, 0)
+  store.actions.sync(preference, allowedPreferences, 0)
   const setTheme = vi.fn()
   const props: AppearanceRowComponentProps = {
     useSessions: emptySessions(),
@@ -81,8 +81,18 @@ describe('AppearanceRow', () => {
     expect(b.setTheme).toHaveBeenCalledWith('light')
     // No store write yet: selection is unchanged.
     expect(pressed(/Dark/)).toBe('true')
-    act(() => { b.store.actions.sync('light', 1) })
+    act(() => { b.store.actions.sync('light', ['light', 'dark', 'system'], 1) })
     expect(pressed(/Light/)).toBe('true')
     expect(pressed(/Dark/)).toBe('false')
+  })
+
+  it('disables the cubes a deployment does not offer', () => {
+    const b = mount('dark', ['dark'])
+    const light = screen.getByRole('button', { name: /Light/ })
+    expect(light).toHaveProperty('disabled', true)
+    expect(screen.getByRole('button', { name: /System/ })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('button', { name: /Dark/ })).toHaveProperty('disabled', false)
+    fireEvent.click(light)
+    expect(b.setTheme).not.toHaveBeenCalled()
   })
 })

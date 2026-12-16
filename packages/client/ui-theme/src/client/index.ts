@@ -29,9 +29,9 @@ import { installIconSprite, type IconReplacements } from './icon-sprite.ts'
 import { installThemeStyles } from './styles.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type ThemeKey } from './locales.ts'
 import {
-  DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
+  allowedPreference, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
   fontFamilyVariable, isFontSize, isThemePreference, normalizeFontFamily, sectionFontSizes,
-  THEME_PREFERENCE_FIELD, THEME_SETTINGS_NAMESPACE,
+  THEME_PREFERENCE_FIELD, THEME_PREFERENCES, THEME_SETTINGS_NAMESPACE,
   type FontFamilies, type FontRole, type FontSizes, type ThemePreference, type ThemeSettings,
 } from '../theme-settings.ts'
 
@@ -115,8 +115,10 @@ export interface ThemeDefinition {
 
 /** Immutable theme state published on every change. */
 export interface ThemeSnapshot {
-  /** The persisted preference (may be `system`). */
+  /** The persisted preference (may be `system`), narrowed to the offered preferences. */
   preference: ThemePreference
+  /** Built-in preferences the deployment offers; the Appearance row disables the rest. */
+  allowedPreferences: readonly ThemePreference[]
   /** Integer px font sizes by role, each within its `FONT_SIZE_SPECS` range (`text` is the conversation content size). */
   fontSizes: FontSizes
   /** Normalized user font lists by role; `''` selects the role's built-in stack. */
@@ -200,6 +202,7 @@ export class ThemeRuntime {
   private readonly host: ConfigForm<ThemeSettings>
   private themes: ThemeDefinition[] = [...BUILTIN_THEMES]
   private preference: ThemePreference
+  private allowedPreferences: readonly ThemePreference[] = THEME_PREFERENCES
   private fontSizes: FontSizes = bootstrapFontSizes()
   private fontFamilies: FontFamilies = bootstrapFontFamilies()
   private revision = 0
@@ -270,11 +273,15 @@ export class ThemeRuntime {
    * Switch the theme preference — the only user preference write entry.
    * Built-in preferences are written through the settings scope and every
    * accepted value emits `theme/change`.
-   * @param id - a registered theme id or `system`; unknown ids throw.
+   * @param id - a registered theme id or `system`; unknown ids and built-in
+   * preferences the deployment does not offer throw.
    */
   setTheme(id: string): void {
     if (id !== 'system' && !this.themes.some(t => t.id === id)) {
       throw new Error(`theme "${id}" is not registered`)
+    }
+    if (isThemePreference(id) && !this.allowedPreferences.includes(id)) {
+      throw new Error(`theme preference "${id}" is not offered; offered: ${this.allowedPreferences.join(', ')}`)
     }
     if (this.preference === id) return
     this.preference = id as ThemePreference
@@ -350,9 +357,12 @@ export class ThemeRuntime {
     if (section === undefined) return
     const fontFamilies = durableFontFamilies(section)
     const fontSizes = sectionFontSizes(section)
-    if (this.preference === section.preference
+    const preference = allowedPreference(section.preference, section.allowedPreferences)
+    const isSameOffer = sameItems(this.allowedPreferences, section.allowedPreferences)
+    if (this.preference === preference && isSameOffer
       && FONT_ROLES.every(role => this.fontSizes[role] === fontSizes[role] && this.fontFamilies[role] === fontFamilies[role])) return
-    this.preference = section.preference
+    this.preference = preference
+    this.allowedPreferences = Object.freeze([...section.allowedPreferences])
     this.fontSizes = fontSizes
     this.fontFamilies = fontFamilies
     this.publish()
@@ -424,6 +434,7 @@ export class ThemeRuntime {
     if (active === undefined) throw new Error(`theme registry lost "${resolvedId}"`)
     return Object.freeze({
       preference: this.preference,
+      allowedPreferences: this.allowedPreferences,
       fontSizes: this.fontSizes,
       fontFamilies: this.fontFamilies,
       active: this.composeActive(active),
@@ -454,6 +465,11 @@ export class ThemeRuntime {
     this.snapshot = this.buildSnapshot()
     this.ctx.emit('theme/change', this.snapshot)
   }
+}
+
+/** Whether two preference lists hold the same entries in the same order. */
+function sameItems(left: readonly ThemePreference[], right: readonly ThemePreference[]): boolean {
+  return left.length === right.length && left.every((preference, index) => preference === right[index])
 }
 
 /** Preserve the Host boot palette while the settings scope is loading. */
@@ -641,7 +657,7 @@ export function apply(ctx: ClientContext): void {
   const fontStore = createFontRowStore()
   let fontBound: BoundActions<typeof fontStore> | undefined
   const sync = (snapshot: ThemeSnapshot): void => {
-    bound?.sync(snapshot.preference, snapshot.revision)
+    bound?.sync(snapshot.preference, snapshot.allowedPreferences, snapshot.revision)
     fontBound?.sync(snapshot.fontSizes, snapshot.fontFamilies, snapshot.revision)
   }
   ctx.on('theme/change', sync)
