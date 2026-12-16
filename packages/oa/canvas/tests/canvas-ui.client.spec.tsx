@@ -116,7 +116,7 @@ describe('canvas plugin', () => {
 })
 
 describe('gestures', () => {
-  it('pans with ⌘ + drag on the empty canvas only, and zooms with ⌘ + wheel but not a plain wheel', async () => {
+  it('pans with ⌘ + drag from the empty canvas and from card content, and zooms with ⌘ + wheel but not a plain wheel', async () => {
     const { canvas, stage, storage } = await mountWithNotes()
     await addNote(canvas, 'a', false)
     const root = stage.container.querySelector('[data-oa-canvas]')
@@ -133,18 +133,20 @@ describe('gestures', () => {
     fireEvent.pointerUp(root, { pointerId: 1 })
     fireEvent.pointerMove(root, { metaKey: true, clientX: 200, clientY: 40, pointerId: 1 })
     expect(world.style.transform).toBe(panned)
-    fireEvent.pointerDown(stage.view.getByTestId('note-input'), { button: 0, metaKey: true, clientX: 10, clientY: 10 })
-    fireEvent.pointerMove(root, { metaKey: true, clientX: 300, clientY: 300 })
-    expect(world.style.transform).toBe(panned)
+    fireEvent.pointerDown(stage.view.getByTestId('note-input'), { button: 0, metaKey: true, clientX: 10, clientY: 10, pointerId: 2 })
+    fireEvent.pointerMove(root, { metaKey: true, clientX: 300, clientY: 300, pointerId: 2 })
+    fireEvent.pointerUp(root, { pointerId: 2 })
+    const pannedFromContent = 'translate(350px, 320px) scale(1)'
+    expect(world.style.transform).toBe(pannedFromContent)
     fireEvent.wheel(root, { deltaY: 100 })
-    expect(world.style.transform).toBe(panned)
+    expect(world.style.transform).toBe(pannedFromContent)
     fireEvent.wheel(root, { deltaY: -100, metaKey: true, clientX: 0, clientY: 0 })
     expect(world.style.transform).toContain('scale(1.1)')
     vi.useFakeTimers()
     fireEvent.wheel(root, { deltaY: 100, ctrlKey: true, clientX: 0, clientY: 0 })
     vi.advanceTimersByTime(300)
     vi.useRealTimers()
-    expect(storage.getItem('openatelier.canvas.camera.canvas-ui')).toBe(JSON.stringify({ x: -60, y: -30, zoom: 1 }))
+    expect(storage.getItem('openatelier.canvas.camera.canvas-ui')).toBe(JSON.stringify({ x: -350, y: -320, zoom: 1 }))
   })
 
   it('does nothing for a plain drag on the empty canvas, even if ⌘ is pressed during it', async () => {

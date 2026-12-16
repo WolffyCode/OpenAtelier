@@ -30,6 +30,8 @@ export interface CanvasFixture {
   readonly focusedCard: () => string | undefined
   readonly cards: () => readonly FixtureCard[]
   readonly camera: () => { readonly x: number; readonly y: number; readonly zoom: number }
+  /** Clicks the link in a card body received. */
+  readonly linkClicks: () => number
   readonly menus: string[]
   /** Another window writing to the same Host. */
   readonly elsewhere: {
@@ -253,6 +255,82 @@ describe('drags capture the pointer only while they drag', () => {
     const moved = { dx: Math.round((after.x - before.x) * after.zoom), dy: Math.round((after.y - before.y) * after.zoom) }
     expect(moved).toEqual({ dx: 60, dy: 40 })
     expect(await page.locator('[data-oa-canvas]').evaluate(element => element.hasPointerCapture(1))).toBe(false)
+  })
+})
+
+describe('⌘ + left drag pans the whole canvas (frozen spec 1-01, 1-02)', () => {
+  /** How far the camera moved on screen since `before`; it moves against the pointer, as the cards follow it. */
+  const pannedSince = async (before: { x: number; y: number }) => {
+    const after = await fixture(canvas => canvas.camera())
+    return { dx: Math.round((after.x - before.x) * after.zoom), dy: Math.round((after.y - before.y) * after.zoom) }
+  }
+  const boxOf = async (selector: string) => {
+    const box = await page.locator(selector).first().boundingBox()
+    if (box === null) throw new Error(`no box for ${selector}`)
+    return box
+  }
+  const isPanning = () => page.locator('[data-oa-canvas]').evaluate(element => element.hasAttribute('data-panning'))
+
+  it('keeps panning from the empty canvas while the pointer slides across a card', async () => {
+    const { p } = await ids()
+    const card = await boxOf(`[data-oa-card="${p}"]`)
+    const before = await fixture(canvas => canvas.camera())
+    const placeBefore = await cardOf(p)
+    const start = { x: card.x + card.width + 80, y: card.y + card.height / 2 }
+    await page.mouse.move(start.x, start.y)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(card.x + 20, start.y + 10, { steps: 16 })
+    expect(await isPanning()).toBe(true)
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    expect(await pannedSince(before)).toEqual({ dx: Math.round(start.x - card.x - 20), dy: -10 })
+    expect(await isPanning()).toBe(false)
+    expect(await cardOf(p)).toEqual(placeBefore)
+  })
+
+  it('pans from a card body that keeps its own presses, without moving the card or selecting text', async () => {
+    const { a } = await ids()
+    const body = await boxOf(`[data-oa-card="${a}"] [data-fixture-body]`)
+    const before = await fixture(canvas => canvas.camera())
+    const placeBefore = await cardOf(a)
+    await page.mouse.move(body.x + 10, body.y + body.height / 2)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(body.x + 90, body.y + body.height / 2 + 50, { steps: 10 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    expect(await pannedSince(before)).toEqual({ dx: -80, dy: -50 })
+    expect(await cardOf(a)).toEqual(placeBefore)
+    expect(await page.evaluate(() => document.getSelection()?.toString() ?? '')).toBe('')
+    expect(await fixture(canvas => canvas.linkClicks())).toBe(0)
+  })
+
+  it('leaves a ⌘ click that does not drag to the card: the link gets it and the card is focused', async () => {
+    const { a } = await ids()
+    const link = await boxOf(`[data-oa-card="${a}"] [data-fixture-link]`)
+    const before = await fixture(canvas => canvas.camera())
+    await page.mouse.move(link.x + link.width / 2, link.y + link.height / 2)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    expect(await fixture(canvas => canvas.linkClicks())).toBe(1)
+    expect(await pannedSince(before)).toEqual({ dx: 0, dy: 0 })
+    expect(await focusedCard()).toBe(a)
+  })
+
+  it('stops the moment ⌘ is released, though the button stays down', async () => {
+    const before = await fixture(canvas => canvas.camera())
+    await page.mouse.move(700, 800)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(660, 780, { steps: 6 })
+    await page.keyboard.up('Meta')
+    expect(await isPanning()).toBe(false)
+    await page.mouse.move(600, 740, { steps: 6 })
+    await page.mouse.up()
+    expect(await pannedSince(before)).toEqual({ dx: 40, dy: 20 })
   })
 })
 

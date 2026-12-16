@@ -1,9 +1,9 @@
 /**
  * The page the real-browser pointer tests load (card-pointer.e2e.ts): the real `CanvasStage`, `CardFrame`,
- * `StageController` and `CanvasModel` over an in-memory Host, with four cards. A and B hold one tab each and B is
- * focused; C holds two tabs, the first with a title far wider than the card; P is a card whose first tab still waits
- * for its `init`. The page publishes what the tests read on `window.oaCanvasFixture`, and stands in for another window
- * writing to the same Host.
+ * `StageController` and `CanvasModel` over an in-memory Host, with four cards whose bodies hold a link and keep their own
+ * presses. A and B hold one tab each and B is focused; C holds two tabs, the first with a title far wider than the card;
+ * P is a card whose first tab still waits for its `init`. The page publishes what the tests read on
+ * `window.oaCanvasFixture`, and stands in for another window writing to the same Host.
  */
 import { createElement, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -27,8 +27,18 @@ function selectorHook<T>(source: HostObservable<T>) {
   }
 }
 
+/** Clicks the link inside a card body received; a ⌘ click that does not drag must still land there. */
+let linkClicks = 0
+
+/** Card content that keeps its own pointer presses, as editors and terminals do: a pan must start in the capture phase. */
 function renderSlot(name: string): ReactNode {
-  return name === 'canvas.component.body' ? <p data-fixture-body=''>body</p> : null
+  if (name !== 'canvas.component.body') return null
+  return <p data-fixture-body='' onPointerDown={(event) => { event.stopPropagation() }}>
+    body text to press on <a href='#link' data-fixture-link='' onClick={(event) => {
+      event.preventDefault()
+      linkClicks += 1
+    }}>link</a>
+  </p>
 }
 
 async function start(): Promise<void> {
@@ -65,6 +75,7 @@ async function start(): Promise<void> {
     holdEchoes: () => { echoes.hold() },
     releaseEchoes: () => { echoes.release() },
     camera: () => camera.getSnapshot(),
+    linkClicks: () => linkClicks,
     menus,
   }
   const props = {

@@ -652,6 +652,39 @@ it('interrupts only the focused run on double Escape', async () => {
   await second.getByRole('button', { name: 'Stop generating', exact: true }).first().waitFor()
 })
 
+it('pans with ⌘ + left drag across a real chat card and from inside it', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards).first()
+  const world = page.locator('[data-oa-world]')
+  const offset = () => world.evaluate((element: HTMLElement) => {
+    const transform = new DOMMatrix(getComputedStyle(element).transform)
+    return { x: Math.round(transform.e), y: Math.round(transform.f) }
+  })
+  const box = await card.boundingBox()
+  if (!box) throw new Error('No chat card')
+  const metaDrag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    await page.mouse.move(from.x, from.y)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 16 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+  }
+  const start = await offset()
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  await metaDrag(center, { x: center.x + 150, y: center.y - 60 })
+  const fromInside = await offset()
+  expect({ dx: fromInside.x - start.x, dy: fromInside.y - start.y }).toEqual({ dx: 150, dy: -60 })
+  const moved = await card.boundingBox()
+  if (!moved) throw new Error('No panned card')
+  const middle = moved.y + moved.height / 2
+  await metaDrag({ x: moved.x + moved.width + 120, y: middle }, { x: moved.x + 40, y: middle + 20 })
+  const crossed = await offset()
+  expect({ dx: crossed.x - fromInside.x, dy: crossed.y - fromInside.y }).toEqual({ dx: -Math.round(moved.width + 80), dy: 20 })
+  expect(await page.evaluate(() => document.getSelection()?.toString() ?? '')).toBe('')
+})
+
 it('restores moved and resized cards and the pointer-anchored camera after restart', async () => {
   const { page, restart } = await openCanvas()
   await newChat(page)

@@ -22,8 +22,17 @@
   background-image: radial-gradient(circle at center, var(--oa-canvas-dot, transparent) 1px, transparent 1.2px);
 }
 
-.stage[data-panning] {
+/* ⌘ held: a drag pans anywhere, so the hand shows over the cards too (演示页 10-页面和画布.css .canvas.meta-held). */
+.stage[data-meta-held],
+.stage[data-meta-held] * {
+  cursor: grab;
+}
+
+/* A pan keeps its hand and selects no text over whatever card it crosses. */
+.stage[data-panning],
+.stage[data-panning] * {
   cursor: grabbing;
+  user-select: none;
 }
 
 .world {

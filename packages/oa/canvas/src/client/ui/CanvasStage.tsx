@@ -57,6 +57,17 @@ function isOnEmptyCanvas(target: EventTarget | null, root: HTMLElement): boolean
 }
 
 /**
+ * Whether ⌘ + left press here may pan: anywhere on the canvas and the cards (spec「平移」, 1-01, 1-02), except the canvas's
+ * own controls and the bare part of a card header, where a press drags the card (演示页 05-手势.js).
+ */
+function isPanSurface(target: Element): boolean {
+  if (target.closest('[data-oa-canvas-control]') !== null) return false
+  const isOnHead = target.closest('[data-oa-card-head]') !== null
+  const isOnHeadControl = target.closest('button[data-control], [role="tab"]') !== null
+  return !isOnHead || isOnHeadControl
+}
+
+/**
  * The canvas.
  * @param props - card slots, copy, the stage controller and its observables, and the context-menu hook.
  * @returns the stage.
@@ -95,19 +106,74 @@ export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCam
       stage.wheelZoom(event, { x: event.clientX - bounds.left, y: event.clientY - bounds.top })
     }
     element.addEventListener('wheel', onWheel, { passive: false })
+    // While ⌘ is held the pointer is a hand everywhere on the canvas: a drag now pans (spec 1-01).
+    const view = element.ownerDocument.defaultView
+    const holdMeta = (isHeld: boolean): void => {
+      if (isHeld) element.dataset.metaHeld = ''
+      else delete element.dataset.metaHeld
+    }
+    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Meta') holdMeta(true) }
+    const onKeyUp = (event: KeyboardEvent): void => { if (event.key === 'Meta') holdMeta(false) }
+    const onBlur = (): void => { holdMeta(false) }
+    view?.addEventListener('keydown', onKeyDown)
+    view?.addEventListener('keyup', onKeyUp)
+    view?.addEventListener('blur', onBlur)
     return () => {
       releaseCamera()
       observer.disconnect()
       element.removeEventListener('wheel', onWheel)
+      view?.removeEventListener('keydown', onKeyDown)
+      view?.removeEventListener('keyup', onKeyUp)
+      view?.removeEventListener('blur', onBlur)
     }
   }, [stage])
 
 
-  // Focus follows the pointer and the keyboard into cards; the header's own click asks for the keyboard.
+  // ⌘ + left drag pans wherever it starts and whatever it crosses; releasing the button or ⌘ stops it. A ⌘ press that
+  // never moves stays the card's own ⌘ click (a link), so nothing is prevented and the card is focused only then.
+  const startPan = (event: ReactPointerEvent<HTMLDivElement>, cardId: string | undefined): void => {
+    const element = event.currentTarget
+    const view = element.ownerDocument.defaultView
+    /* v8 ignore next -- an element that receives pointer events is in a document with a window */
+    if (view === null) return
+    let last = { dx: 0, dy: 0 }
+    const onKeyUp = (key: KeyboardEvent): void => {
+      if (key.key === 'Meta') stop()
+    }
+    const stop = followDrag(event, {
+      move: (dx, dy, next) => {
+        if (!next.metaKey) {
+          stop()
+          return
+        }
+        if (element.dataset.panning === undefined) {
+          // The press may have begun a text selection in the card it started on; a pan selects nothing.
+          element.ownerDocument.getSelection()?.removeAllRanges()
+          element.dataset.panning = ''
+        }
+        stage.panBy({ x: dx - last.dx, y: dy - last.dy })
+        last = { dx, dy }
+      },
+      end: (hasMoved) => {
+        view.removeEventListener('keyup', onKeyUp)
+        delete element.dataset.panning
+        if (!hasMoved && cardId !== undefined) stage.focusCard(stage.cardIdOf(cardId), false)
+      },
+    })
+    view.addEventListener('keyup', onKeyUp)
+  }
+
+  // Focus follows the pointer and the keyboard into cards; the header's own click asks for the keyboard. The capture
+  // phase sees every press first, so a pan also starts on card content that stops its own pointer events.
   const onPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>): void => {
     const target = elementOf(event.target)
-    if (target.closest('[data-oa-canvas-control]') !== null) return
     const cardId = cardIdAt(target)
+    const isPanStart = event.button === 0 && event.metaKey && isPanSurface(target)
+    if (isPanStart) {
+      startPan(event, cardId)
+      return
+    }
+    if (target.closest('[data-oa-canvas-control]') !== null) return
     if (cardId === undefined) {
       stage.clearFocus()
       return
@@ -117,26 +183,6 @@ export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCam
   const onFocusCapture = (event: { readonly target: EventTarget }): void => {
     const cardId = cardIdAt(elementOf(event.target))
     if (cardId !== undefined) stage.focusCard(stage.cardIdOf(cardId), false)
-  }
-  // ⌘ + left drag on the empty canvas pans; releasing the button or ⌘ stops it (spec「平移」, 1a: empty canvas only).
-  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    const element = root.current
-    const isPanStart = event.button === 0 && event.metaKey && element !== null && isOnEmptyCanvas(event.target, element)
-    if (!isPanStart) return
-    event.preventDefault()
-    let last = { dx: 0, dy: 0 }
-    const stop = followDrag(event, {
-      move: (dx, dy, next) => {
-        if (!next.metaKey) {
-          stop()
-          return
-        }
-        element.dataset.panning = ''
-        stage.panBy({ x: dx - last.dx, y: dy - last.dy })
-        last = { dx, dy }
-      },
-      end: () => { delete element.dataset.panning },
-    })
   }
   const onContextMenu = (event: ReactMouseEvent<HTMLDivElement>): void => {
     const element = root.current
@@ -153,7 +199,6 @@ export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCam
     data-oa-canvas={stage.canvasId}
     onPointerDownCapture={onPointerDownCapture}
     onFocusCapture={onFocusCapture}
-    onPointerDown={onPointerDown}
     onContextMenu={onContextMenu}
   >
     <div ref={world} className={css.world} data-oa-world=''>
