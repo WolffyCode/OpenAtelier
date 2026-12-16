@@ -694,6 +694,22 @@ describe('focus, tabs and edits', () => {
     expect(harness.model.focused.getSnapshot()).toBeUndefined()
   })
 
+  it('gives up a keyboard request the focus has left, so a body mounting later does not take the keyboard back', async () => {
+    const harness = noteHarness()
+    const first = await harness.model.open(openRequest('a'), { userInitiated: false })
+    const second = await harness.model.open(openRequest('b'), { userInitiated: false })
+    if (first.status !== 'opened' || second.status !== 'opened') throw new Error('not opened')
+    const firstRequests = harness.model.focusRequestOf(first.componentId)
+    const secondRequests = harness.model.focusRequestOf(second.componentId)
+    harness.model.focus({ cardId: first.cardId, componentId: first.componentId }, true)
+    expect(firstRequests.getSnapshot()).toEqual({ seq: 1, taken: 0 })
+    harness.model.focus({ cardId: second.cardId, componentId: second.componentId }, true)
+    expect(firstRequests.getSnapshot()).toEqual({ seq: 1, taken: 1 })
+    expect(secondRequests.getSnapshot()).toEqual({ seq: 1, taken: 0 })
+    harness.model.focus(undefined, false)
+    expect(secondRequests.getSnapshot()).toEqual({ seq: 1, taken: 1 })
+  })
+
   it('raises a focused card above the others once', async () => {
     const harness = noteHarness()
     const first = await harness.model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: false })

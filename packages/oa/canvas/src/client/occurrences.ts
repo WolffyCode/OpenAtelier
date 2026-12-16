@@ -6,7 +6,7 @@
  */
 import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
-  CanvasComponentInfo, ComponentCreateInfo, UseCanvasComponentInfo, UseComponentCreate,
+  CanvasComponentInfo, ComponentCreateInfo, FocusRequest, UseCanvasComponentInfo, UseComponentCreate,
 } from '../contract.ts'
 import type { ComponentId, ComponentRecord } from '../types.ts'
 import type { CanvasModel, Placeholder } from './canvas-model.ts'
@@ -42,6 +42,16 @@ export function bodyOccurrence(record: ComponentRecord, model: CanvasModel, sign
     claimFocus: () => { model.focus({ cardId: latest.cardId, componentId: id }, false) },
     focusTaken: (seq) => { model.focusTaken(id, seq) },
   }
+  // A body still mounted in the card its tab has just left (dragged out, merged into another card) answers no keyboard
+  // request: the body the tab gets in its new card does, so the keyboard and the front do not go to the card left
+  // behind. Requests stay in the canvas, so the new body still receives the one made before it mounted.
+  const requests = model.focusRequestOf(id)
+  const sameRequest = (left: FocusRequest, right: FocusRequest): boolean => left.seq === right.seq && left.taken === right.taken
+  const focusRequest = derived([requests, model.drawn], () => {
+    const request = requests.getSnapshot()
+    const isInMountedCard = (model.component(id)?.cardId ?? record.cardId) === record.cardId
+    return isInMountedCard ? request : { seq: request.taken, taken: request.taken }
+  }, sameRequest)
   let info: CanvasComponentInfo | undefined
   const infoOf = (current: ComponentRecord): CanvasComponentInfo => {
     if (info !== undefined && current === latest) return info
@@ -57,7 +67,7 @@ export function bodyOccurrence(record: ComponentRecord, model: CanvasModel, sign
         visible: signals.visible,
         viewed: signals.viewed,
         focused: signals.focused,
-        focusRequest: model.focusRequestOf(id),
+        focusRequest,
         signal: controller.signal,
       },
       actions,

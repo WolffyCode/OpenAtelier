@@ -6,6 +6,7 @@ import { ValueSource } from '../src/client/observable.ts'
 import {
   DEFAULT_MIN_SIZE, EDGE_PAN_MAX_STEP_PX, EDGE_PAN_ZONE_PX, edgePanStep, MERGE_DELAY_MS, resizedFields, resizedRect, StageController,
 } from '../src/client/stage.ts'
+import { bodyOccurrence } from '../src/client/occurrences.ts'
 import { componentSignals, VIEWED_SHARE, windowForeground } from '../src/client/view-signals.ts'
 import type { AreaSize } from '../src/layout/world.ts'
 import type { CardId, ComponentId } from '../src/types.ts'
@@ -270,8 +271,23 @@ describe('stage controller', () => {
     expect(harness.records.getSnapshot().components.get(second.componentId)?.cardId).toBe(opened.cardId)
     expect(harness.model.focused.getSnapshot()).toEqual({ cardId: opened.cardId, componentId: second.componentId })
     failure.mockRestore()
+    // The body the tab had in the old card answers no keyboard request once the tab is out; its body in the new card does.
+    const stored = harness.records.getSnapshot().components.get(second.componentId)
+    if (stored === undefined) throw new Error('no tab')
+    const viewport = { camera: harness.camera, area: harness.area }
+    const signals = componentSignals(second.componentId, harness.model, viewport, new ValueSource(true))
+    const left = bodyOccurrence(stored, harness.model, signals)
+    const pendingOf = (body: ReturnType<typeof bodyOccurrence>) => {
+      const { seq, taken } = body.source.getSnapshot().component.focusRequest.getSnapshot()
+      return seq > taken
+    }
     stage.detachTab(second.componentId, { x: 900, y: 600, w: source.w, h: source.h })
+    expect(pendingOf(left)).toBe(false)
     await settle()
+    const arrived = harness.records.getSnapshot().components.get(second.componentId)
+    if (arrived === undefined) throw new Error('no moved tab')
+    expect(pendingOf(bodyOccurrence(arrived, harness.model, signals))).toBe(true)
+    left.dispose()
     const moved = harness.records.getSnapshot().components.get(second.componentId)
     const created = moved === undefined ? undefined : harness.records.getSnapshot().cards.get(moved.cardId)
     expect(created).toMatchObject({ x: 900, y: 600, w: source.w, h: source.h, status: 'open' })

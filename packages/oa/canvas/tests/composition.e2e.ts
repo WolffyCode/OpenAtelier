@@ -1340,6 +1340,90 @@ it('takes a chat tab out of its card into a new card on the real Host, and keeps
   expect(leaving).not.toBe('')
 })
 
+/**
+ * Two chat tabs in one card, the user typing in the second; that tab is dragged off by (40, 90), over the card it
+ * leaves, and held there: the caller releases it and does what the user does right after.
+ */
+async function holdTabOverItsCard(page: Page) {
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  const sourceId = String(await second.getAttribute('data-oa-card'))
+  await mergeAt(page, first, await headerPoint(second))
+  const source = page.locator('[data-oa-card="' + sourceId + '"]')
+  const strip = source.locator('[role="tab"]')
+  await expect.poll(() => strip.count()).toBe(2)
+  await source.locator(editor).first().click()
+  await source.locator(editor + ':focus').waitFor()
+  const before = await source.boundingBox()
+  const tab = await strip.nth(1).boundingBox()
+  if (!before || !tab) throw new Error('No tab to take out')
+  const grab = { x: tab.x + tab.width / 2, y: tab.y + tab.height / 2 }
+  const moved = { x: 40, y: 90 }
+  await page.mouse.move(grab.x, grab.y)
+  await page.mouse.down()
+  await page.mouse.move(grab.x + moved.x, grab.y + moved.y, { steps: 10 })
+  const ghost = page.locator('[data-oa-detached-tab]')
+  await ghost.waitFor()
+  const created = page.locator('[data-oa-card]:not([data-oa-card="' + sourceId + '"])')
+  return { source, ghost, created, before, moved }
+}
+
+function zIndexOf(element: Locator) {
+  return element.evaluate((node: HTMLElement) => Number(getComputedStyle(node).zIndex))
+}
+
+it('draws a tab taken out over its own card on top, where the pointer left it, with the keyboard (owner 2026-12-16)', async () => {
+  const { page } = await openCanvas()
+  const { source, ghost, created, before, moved } = await holdTabOverItsCard(page)
+  // While dragged over the card it leaves, the card it becomes is drawn in front of it, as it will land.
+  expect(await zIndexOf(ghost)).toBeGreaterThan(await zIndexOf(source))
+  await page.mouse.up()
+  // A key typed right after the release, before the new card's input is up, is dropped: never into the card left
+  // (lead 2026-12-17, T-O8).
+  await page.keyboard.type('z')
+  await expect.poll(() => created.count()).toBe(1)
+  const newId = String(await created.getAttribute('data-oa-card'))
+  // Where the pointer let go: the new card keeps the offset the tab was grabbed at, so it sits off the source by the move.
+  const landed = await created.boundingBox()
+  expect(Math.abs((landed?.x ?? 0) - (before.x + moved.x))).toBeLessThanOrEqual(1)
+  expect(Math.abs((landed?.y ?? 0) - (before.y + moved.y))).toBeLessThanOrEqual(1)
+  // In front of the card it left: what is under its middle and under the part both cards cover is the new card, and the
+  // keyboard is in it, also once every body has mounted.
+  const topCardAt = (x: number, y: number) => page.evaluate(([px, py]) =>
+    document.elementFromPoint(px ?? 0, py ?? 0)?.closest('[data-oa-card]')?.getAttribute('data-oa-card') ?? null, [x, y])
+  const overlap = { x: before.x + moved.x + 20, y: before.y + moved.y + 60 }
+  for (let check = 0; check < 3; check += 1) {
+    const middle = { x: (landed?.x ?? 0) + (landed?.width ?? 0) / 2, y: (landed?.y ?? 0) + (landed?.height ?? 0) / 2 }
+    await expect.poll(() => topCardAt(middle.x, middle.y)).toBe(newId)
+    expect(await topCardAt(overlap.x, overlap.y)).toBe(newId)
+    await created.locator(editor + ':focus').waitFor()
+    await page.waitForTimeout(300)
+  }
+  expect(await zIndexOf(created)).toBeGreaterThan(await zIndexOf(source))
+  // Once the new card's input is up, typing goes there and only there.
+  await page.keyboard.type('j')
+  await expect.poll(() => created.locator(editor).textContent()).toContain('j')
+  const leftDraft = await source.locator(editor).textContent()
+  expect(leftDraft).not.toContain('z')
+  expect(leftDraft).not.toContain('j')
+})
+
+it('leaves no card focused and the keyboard in no card after a click on the empty canvas right after a tab is taken out', async () => {
+  const { page } = await openCanvas()
+  const { created } = await holdTabOverItsCard(page)
+  await page.mouse.up()
+  const viewport = page.viewportSize()
+  if (!viewport) throw new Error('No viewport')
+  await page.mouse.click(viewport.width - 40, viewport.height / 2)
+  await expect.poll(() => created.count()).toBe(1)
+  // Spec 12: the empty canvas holds no focus, also once the new card's body has mounted (it used to take the keyboard
+  // it was asked for before the click, 1.2 s later).
+  await page.waitForTimeout(1200)
+  expect(await page.locator('[data-oa-card][data-focused]').count()).toBe(0)
+  const keyboardCard = await page.evaluate(() => document.activeElement?.closest('[data-oa-card]')?.getAttribute('data-oa-card') ?? null)
+  expect(keyboardCard).toBeNull()
+})
+
 it('moves a chat tab along its strip on the real Host and keeps the order after restart', async () => {
   const { page, restart, sandbox } = await openCanvas()
   await newChat(page)

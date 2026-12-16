@@ -106,18 +106,20 @@ function MergeChip({ card, tabId, context }: {
 
 /**
  * A tab dragged off its card, drawn where the card it becomes lands on release: as large as its card, with the tab's
- * title in its header (卡片设计稿 动画二). It lies in the world, so it pans and zooms with the cards.
- * @param props - the card the tab comes from, the dragged tab and the card context.
+ * title in its header (卡片设计稿 动画二). It lies in the world, so it pans and zooms with the cards. It is drawn above
+ * every card, as the card it becomes will be, so it is not hidden under the card it leaves.
+ * @param props - the card the tab comes from, the dragged tab, its stacking order and the card context.
  * @returns the card it becomes.
  */
-function DetachedTabCard({ card, detached, context }: {
+function DetachedTabCard({ card, detached, zIndex, context }: {
   readonly card: DrawnCard
   readonly detached: DetachedTab
+  readonly zIndex: number
   readonly context: CardContext
 }) {
   const tab = card.tabs.find(candidate => tabIdOf(candidate) === detached.tabId)
   const { x, y, w, h } = detached.rect
-  return <div className={css.detachedTab} data-oa-detached-tab='' style={{ left: x, top: y, width: w, height: h }}>
+  return <div className={css.detachedTab} data-oa-detached-tab='' style={{ left: x, top: y, width: w, height: h, zIndex }}>
     <div className={css.head}>{tab !== undefined && <TabLabel tab={tab} context={context} />}</div>
   </div>
 }
@@ -223,6 +225,23 @@ export function CanvasStage({
     const active = layer?.ownerDocument.activeElement
     if (tier !== 'normal' && active instanceof HTMLElement && layer?.contains(active) === true) active.blur()
   }, [tier])
+  // The canvas moving its focus to another card (a tab dragged out or merged in, a card opened for the user) takes the
+  // keyboard out of the card it was in at once. The body in the other card takes the keyboard only once it has
+  // mounted; a key typed meanwhile must not land in the card left behind (tester T-O8: typed right after a release).
+  useEffect(() => {
+    const element = root.current
+    /* v8 ignore next -- the effect runs after the stage mounted */
+    if (element === null) return undefined
+    const { focused } = stage.model
+    return focused.subscribe(() => {
+      const focusedCardId = focused.getSnapshot()?.cardId
+      const active = element.ownerDocument.activeElement
+      if (focusedCardId === undefined || !(active instanceof HTMLElement) || !element.contains(active)) return
+      const activeCardId = cardIdAt(active)
+      const isInOtherCard = activeCardId !== undefined && activeCardId !== focusedCardId
+      if (isInOtherCard) active.blur()
+    })
+  }, [stage])
   const hint = useObserved(hints.shown)
   useEffect(() => {
     if (hint === undefined) return undefined
@@ -233,6 +252,7 @@ export function CanvasStage({
   const mergeSource = cards.find(card => card.record.id === mergePreview?.sourceId)
   const detachedTab = useObserved(stage.detachedTab)
   const detachedFrom = cards.find(card => card.record.id === detachedTab?.cardId)
+  const aboveEveryCard = Math.max(0, ...cards.map(card => card.record.z)) + 1
   // The guides follow the camera in React only while there are any: a move that scrolls at an edge redraws them.
   const guideCamera = useCamera(camera => guides.length === 0 ? undefined : camera)
   const isMaximizedDrawn = cards.some(card => card.record.id === maximizedId)
@@ -449,7 +469,7 @@ export function CanvasStage({
         context={context}
       />)}
       {detachedTab !== undefined && detachedFrom !== undefined
-        && <DetachedTabCard card={detachedFrom} detached={detachedTab} context={context} />}
+        && <DetachedTabCard card={detachedFrom} detached={detachedTab} zIndex={aboveEveryCard} context={context} />}
     </div>
     {guideCamera !== undefined && <div className={css.guides} data-oa-guides=''>
       {guides.map(guide => <GuideMark key={guideKey(guide)} guide={guide} camera={guideCamera} />)}

@@ -193,6 +193,7 @@ export class CanvasModel implements CanvasService {
     canvas.subscribe(() => { this.switchCanvas() })
     // A start comes back to the card that had the focus where the canvas was left; the keyboard waits for a click.
     this.focused.set(this.leftFocusOn(this.shownCanvasId))
+    this.focused.subscribe(() => { this.dropKeyboardRequestsBesides(this.focused.getSnapshot()?.componentId) })
   }
 
   registerType<K extends ComponentKind>(type: CanvasComponentType<K>): () => void {
@@ -1218,6 +1219,19 @@ export class CanvasModel implements CanvasService {
     const isOnTop = this.canvasCards().every(other => other.id === cardId || other.z < card.z)
     if (isOnTop) return
     void this.write([{ type: 'card', value: { ...card, z: this.topZ() + 1 } }]).catch(reportWriteFailure)
+  }
+
+  /**
+   * Only the focused component can be waiting to take the keyboard. One the focus has left gives its request up, so a
+   * body that mounts after the user moved on (a click on the empty canvas or in another card right after a tab was
+   * taken out) does not take the keyboard back (spec 12: the empty canvas holds no focus).
+   */
+  private dropKeyboardRequestsBesides(focusedId: ComponentId | undefined): void {
+    for (const [componentId, requests] of this.focusRequests) {
+      const { seq, taken } = requests.getSnapshot()
+      if (componentId === focusedId || seq === taken) continue
+      requests.set({ seq, taken: seq })
+    }
   }
 
   private requestKeyboard(componentId: ComponentId): void {

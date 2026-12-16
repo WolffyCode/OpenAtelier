@@ -114,6 +114,20 @@ describe('canvas plugin', () => {
     fireEvent.pointerDown(root)
     expect(canvas.focused.getSnapshot()).toBeUndefined()
   })
+
+  it('takes the keyboard out of a card at once when the focus goes to another card, and leaves it in the same card', async () => {
+    const { canvas, stage } = await mountWithNotes()
+    const typedIn = await addNote(canvas, 'typed in', false)
+    const other = await addNote(canvas, 'other', false)
+    const input = cardElement(stage.container, typedIn.cardId).querySelector('input')
+    if (input === null) throw new Error('no input')
+    act(() => { input.focus() })
+    expect(canvas.focused.getSnapshot()?.cardId).toBe(typedIn.cardId)
+    fireEvent.click(headOf(cardElement(stage.container, typedIn.cardId)))
+    expect(document.activeElement).toBe(input)
+    fireEvent.click(headOf(cardElement(stage.container, other.cardId)))
+    expect(document.activeElement).not.toBe(input)
+  })
 })
 
 describe('gestures', () => {
