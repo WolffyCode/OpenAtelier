@@ -7,6 +7,7 @@
   "type": "module",
   "main": "lib/types/index.js",
   "types": "lib/types/index.d.ts",
+  "files": ["lib/types"],
   "exports": {
     ".": { "types": "./lib/types/index.d.ts", "default": "./lib/types/index.js" },
     "./ids": { "types": "./lib/types/ids.d.ts", "default": "./lib/types/ids.js" },

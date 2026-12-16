@@ -47,6 +47,22 @@ function checkCanvas(problems: Problems, actual: Importer, original: Importer, r
   expectEqual(problems, { ...actual, devDependencies }, original, 'Importer drift in ' + canvas)
 }
 
+const desktopHost = 'apps/desktop-host'
+/** The 0311 Host plugins and what they need at run time may ship with the Desktop Host, only as workspace links. */
+const hostPackages = ['agent-contracts', 'agent-directory', 'agent-directory-builtin', 'agent-directory-paseo', 'identity', 'paseo-runtime']
+
+function checkDesktopHost(problems: Problems, actual: Importer, original: Importer): void {
+  const dependencies = { ...actual['dependencies'] }
+  for (const name of hostPackages) {
+    const key = '@openatelier/' + name
+    if (dependencies[key] === undefined) continue
+    expectEqual(problems, dependencies[key], { specifier: 'workspace:*', version: 'link:../../packages/oa/' + name },
+      'Desktop Host dependency ' + key + ' is not the workspace package')
+    delete dependencies[key]
+  }
+  expectEqual(problems, { ...actual, dependencies }, original, 'Importer drift in ' + desktopHost)
+}
+
 function checkImporters(problems: Problems, base: Lock, candidate: Lock): void {
   for (const [path, original] of Object.entries(base.importers)) {
     const actual = candidate.importers[path]
@@ -56,6 +72,10 @@ function checkImporters(problems: Problems, base: Lock, candidate: Lock): void {
     }
     if (path === canvas) {
       checkCanvas(problems, actual, original, candidate.importers['.'])
+      continue
+    }
+    if (path === desktopHost) {
+      checkDesktopHost(problems, actual, original)
       continue
     }
     if (path !== contracts) {

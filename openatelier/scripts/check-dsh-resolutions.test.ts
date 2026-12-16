@@ -52,6 +52,18 @@ test('canvas may only add the root typescript', () => {
   assert.deepEqual(problems, ['Canvas typescript differs from the root'])
 })
 
+test('the Desktop Host may only add the 0311 packages as workspace links', () => {
+  const { problems } = checkResolutions(alpha, reviewed, edited((lock) => {
+    const host = lock.importers['apps/desktop-host']!['dependencies']!
+    host['@openatelier/paseo-runtime'] = { specifier: '0.1.0', version: '0.1.0' }
+    host['lodash'] = { specifier: '^4.17.21', version: '4.17.21' }
+  }))
+  assert.deepEqual(problems, [
+    'Desktop Host dependency @openatelier/paseo-runtime is not the workspace package',
+    'Importer drift in apps/desktop-host',
+  ])
+})
+
 test('the reference must be reviewed before the integration and differ from the checked commit', () => {
   assert.throws(() => checkResolutions(alpha, 'HEAD', lockText), /checked commit itself/)
   assert.throws(() => checkResolutions(alpha, integration, lockText), /already contains/)
