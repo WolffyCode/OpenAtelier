@@ -103,6 +103,9 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   // Merging a moved card into another as tabs (令牌.css --merge, --merge-bg): the target's ring, header and insert line.
   '--oa-merge': { light: '#5fb878', dark: '#5fb878' },
   '--oa-merge-bg': { light: 'rgba(95, 184, 120, 0.14)', dark: 'rgba(95, 184, 120, 0.14)' },
+  // The 1px divider and keycap outline (令牌.css --border). DSH's border tokens are 0.5px hairlines by rule;
+  // openIdea draws these lines a full pixel wide.
+  '--oa-border': { light: '#ebecf0', dark: '#2b2d30' },
   // The shade under a maximized card (演示页 30-卡片.css .maxlayer::before).
   '--oa-maximized-shade': { light: 'rgba(0, 0, 0, 0.2)', dark: 'rgba(10, 11, 13, 0.55)' },
   '--oa-card-shadow-focus': {

@@ -1,5 +1,6 @@
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -9,8 +10,9 @@ import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { ISLAND_ITEM_SLOT, ISLAND_ORDER } from '@openatelier/shell/client/contract'
 import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
 import type { Config } from '../index.ts'
-import { ChatBody, ChatIcon, CreateChat, NewSession, contentHook } from './content.tsx'
-import { IslandSessions, recentSessions } from './recent.tsx'
+import { ChatBody, ChatIcon, CreateChat, contentHook } from './content.tsx'
+import { IslandSearch, IslandSessions, NewSession, type IslandKeys } from './island.tsx'
+import { recentSessions } from './recent.tsx'
 import { registerCardMenu } from './card-menu.ts'
 import { CanvasSessions } from './sessions.ts'
 import { observe, sessionTarget, Targets } from './targets.ts'
@@ -21,6 +23,7 @@ const en = {
   sessions: 'Sessions', recent: 'Recent sessions', filter: 'Search by title or workspace', opening: 'This session is opening.',
   showArchived: 'Show archived', archived: 'Archived', restore: 'Unarchive', locate: 'Locate on canvas',
   back: 'Back', close: 'Close', noResults: 'No sessions found', searchFailed: 'Content search failed. Showing local results.',
+  sessionsUnread: 'Sessions · {count} unread', search: 'Search', searchHint: 'Find sessions, cards, canvases and commands',
   chat: 'Chat', newSession: 'New session', newChat: 'New chat', cancel: 'Cancel',
   unsupported: 'This conversation cannot be displayed yet.', conflict: 'Two providers claimed this conversation.',
   loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.', thisMachine: 'This computer',
@@ -29,6 +32,7 @@ const zh = {
   sessions: '会话', recent: '最近的会话', filter: '按标题或工作区搜索', opening: '这个会话正在打开。',
   showArchived: '显示已归档', archived: '已归档', restore: '取消归档', locate: '在画布上定位',
   back: '返回', close: '关闭', noResults: '没有找到会话', searchFailed: '正文搜索失败，已显示本地结果。',
+  sessionsUnread: '会话 · {count} 个未读', search: '搜索', searchHint: '找会话、卡片、画布和命令',
   chat: '对话', newSession: '新会话', newChat: '新建对话', cancel: '取消',
   unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
   loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区', thisMachine: '本机',
@@ -40,8 +44,23 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   }
 }
 
+// Commands registered by ui-workspace (packages/client/ui-workspace/src/client/shortcuts.ts); the island shows their keys.
+const NEW_SESSION_COMMAND = 'session.new'
+const SEARCH_COMMAND = 'session.search'
+
+/**
+ * Follow a command's effective keycaps in the shortcut catalog, so a user rebinding shows on the island.
+ * @param ctx - plugin scope with the shortcuts service.
+ * @param id - the command.
+ * @returns the keycaps, empty while the command is absent or unbound.
+ */
+function commandKeys(ctx: Context, id: string): IslandKeys {
+  const catalog = ctx.shortcuts.catalog
+  return observe([catalog], () => catalog.getSnapshot().find(entry => entry.id === id)?.keys ?? [])
+}
+
 /** Services required to present conversations and handle workspace navigation. */
-export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts']
+export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'shortcuts', 'uiSession', 'uiSession.sessionStatus']
 
 /**
  * @param ctx - browser plugin scope.
@@ -120,12 +139,16 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   }, ChatIcon)), 'component-chat: icon')
   ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
     name: ISLAND_ITEM_SLOT, id: 'component-chat.sessions', order: ISLAND_ORDER.sessions, locale,
-    inject: () => ({ recent }),
+    inject: () => ({ recent, hooks: { unreadCount: recent.unreadCount } }),
   }, IslandSessions)), 'component-chat: recent sessions')
   ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
     name: ISLAND_ITEM_SLOT, id: 'component-chat.new', order: ISLAND_ORDER.newSession, locale,
-    inject: () => ({ start: () => { ctx.uiWorkspace.startSession() } }),
+    inject: () => ({ start: () => { ctx.uiWorkspace.startSession() }, hooks: { newSessionKeys: commandKeys(ctx, NEW_SESSION_COMMAND) } }),
   }, NewSession)), 'component-chat: new session')
+  ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
+    name: ISLAND_ITEM_SLOT, id: 'component-chat.search', order: ISLAND_ORDER.search, locale,
+    inject: () => ({ hooks: { searchKeys: commandKeys(ctx, SEARCH_COMMAND) } }),
+  }, IslandSearch)), 'component-chat: search')
   ctx.effect(() => ctx.contextMenus.register({
     id: 'component-chat.new', target: 'canvas', order: 20,
     resolve: ({ at }) => [{ id: 'new-chat', label: t('newChat'), run: () => sessions.newAt(at) }],

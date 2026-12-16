@@ -1,5 +1,5 @@
 /**
- * The canvas name in the floating island (spec 3-01, `ISLAND_ORDER.canvasName`): a badge in the canvas color with its
+ * The canvas name in the floating island (spec 3-01, `ISLAND_CANVAS_SLOT`): a badge in the canvas color with its
  * first letter, then the name. 1a has one canvas, so it is only shown; switching comes with multiple canvases.
  * @module
  */

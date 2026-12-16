@@ -28,6 +28,7 @@ export function apply(ctx: Context): void {
       locale: 'common',
       children: {
         'oa.shell.stage': { kind: 'single', scope: 'root' },
+        'oa.shell.island.canvas': { kind: 'single', scope: 'root' },
         'oa.shell.island.item': { kind: 'list', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
         'shell.bottom': { kind: 'single', scope: 'root' },

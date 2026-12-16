@@ -62,6 +62,12 @@
     },
     {
       "path": "../../client/locale/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/ui-session-status/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/shortcuts/tsconfig.client.json"
     }
   ]
 }

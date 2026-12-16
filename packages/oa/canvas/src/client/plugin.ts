@@ -12,7 +12,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
-import { ISLAND_ITEM_SLOT, ISLAND_ORDER, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
+import { ISLAND_CANVAS_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_CREATE_SLOT, COMPONENT_ICON_SLOT, type CanvasService,
 } from '../contract.ts'
@@ -34,7 +34,6 @@ import { windowForeground } from './view-signals.ts'
 
 /** The canvas's copy namespace. */
 export const CANVAS_LOCALE = 'oaCanvas'
-const CANVAS_NAME_ITEM = 'openatelier.canvas.name'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -131,10 +130,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
         stage,
       }),
     }, CanvasStage)),
-    ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
-      name: ISLAND_ITEM_SLOT,
-      id: CANVAS_NAME_ITEM,
-      order: ISLAND_ORDER.canvasName,
+    ctx.slots.inject(ISLAND_CANVAS_SLOT, () => ctx.slots.register({
+      name: ISLAND_CANVAS_SLOT,
       inject: () => ({ hooks: { canvasLabel } }),
     }, CanvasName)),
   ]

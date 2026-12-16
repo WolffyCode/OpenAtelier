@@ -11,7 +11,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { PageCommandHandler } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import { ISLAND_ITEM_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
+import { ISLAND_CANVAS_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
 import type { CanvasService } from '../../src/contract.ts'
 import type { CanvasStoreRemote } from '../../src/client/connection.ts'
 import { installCanvas } from '../../src/client/plugin.ts'
@@ -252,7 +252,7 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
   const store = options.store ?? new MemoryCanvasStore()
   const storage = options.storage ?? memoryStorage()
   if (options.standInShell !== false) {
-    await runtime.declare({ [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [ISLAND_ITEM_SLOT]: { kind: 'list', scope: 'root' } })
+    await runtime.declare({ [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [ISLAND_CANVAS_SLOT]: { kind: 'single', scope: 'root' } })
   }
   return { runtime, menus, store, storage, sidebar, shortcuts }
 }
@@ -273,7 +273,7 @@ export async function mountCanvasUi(options: CanvasUiOptions = {}) {
   })
   const canvas = ctx.get('canvas') as CanvasService
   const stage = runtime.renderSlot(SHELL_STAGE_SLOT, {})
-  const island = runtime.renderSlot(ISLAND_ITEM_SLOT, {})
+  const island = runtime.renderSlot(ISLAND_CANVAS_SLOT, {})
   const dispose = async (): Promise<void> => {
     await act(async () => { await release?.() })
   }

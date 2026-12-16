@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ChangeEvent } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
-import { Button, Checkbox, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComponentCreateInfo } from '@openatelier/canvas/client/contract'
@@ -47,8 +48,19 @@ export function recentSessions(ctx: Context, sessions: CanvasSessions) {
     result.sort((left, right) => right.updatedAt - left.updatedAt)
     return result
   })
+  const status = ctx.uiSession.sessionStatus
+  // Archived Sessions are out of sight in the list, so their reminders do not count on the island.
+  const unreadCount = observe([status, ctx.workspaces.list], () => {
+    const archived = new Set(ctx.workspaces.list.getSnapshot().archivedSessionIds)
+    let count = 0
+    for (const [id, entry] of status.getSnapshot()) {
+      if (entry.completionUnread && !archived.has(id)) count += 1
+    }
+    return count
+  })
   return {
     rows,
+    unreadCount,
     async search(query: string, signal: AbortSignal) {
       const result = await ctx.sessions.search(query, signal)
       if (result.ok) return result.value.items.map(item => item.sessionId)
@@ -146,16 +158,4 @@ export function RecentSessions({ t, recent, creation, close }: RecentProps) {
     </div>
     {creation && <Button size="sm" onClick={close}>{t('back')}</Button>}
   </section>
-}
-
-export function IslandSessions({ t, recent }: Omit<RecentProps, 'creation' | 'close'>) {
-  const [open, setOpen] = useState(false)
-  const show = useCallback(() => { setOpen(true) }, [])
-  const close = useCallback(() => { setOpen(false) }, [])
-  return <>
-    <Button variant="toolbar" size="sm" onClick={show}>{t('sessions')}</Button>
-    <Modal open={open} title={t('recent')} closeLabel={t('close')} onClose={close}>
-      {open && <RecentSessions recent={recent} close={close} t={t} />}
-    </Modal>
-  </>
 }

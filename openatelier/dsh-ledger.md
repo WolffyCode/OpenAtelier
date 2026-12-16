@@ -581,6 +581,7 @@
 | 0313-D5 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布写入的 CanvasChange 加了 move-tab（并成页签） |
 | 0313-D6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布组件契约删了 attention（Esc 不再还原放大的卡） |
 | 0313-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡片记录的 pinned 换成 PinnedPlace（多了固定时的缩放比 scale） |
+| 0313-P10 | `pnpm-lock.yaml` | 对话插件加会话状态和快捷键两个开发依赖（浮岛的未读数和键位） |
 
 ## 迁走
 

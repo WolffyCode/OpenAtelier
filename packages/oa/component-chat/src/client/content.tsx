@@ -127,10 +127,6 @@ export function CreateChat({ useComponentCreate, choose, recent, t }: PropsRunti
   </div>
 }
 
-export function NewSession({ start, t }: Copy & { start: () => void }) {
-  return <Button variant="toolbar" size="sm" aria-label={t('newSession')} title={t('newSession')} onClick={start}>+</Button>
-}
-
 export function ChatIcon({ size }: PropsRuntime<'canvas.component.icon'>) {
   // IntelliJ Platform expui github/comment, adapted to JSX. See packages/oa/NOTICE.
   return <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden>

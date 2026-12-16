@@ -47,6 +47,7 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>) {
     defaultWorkspace: () => workspaceId, connectWorkspace: connect, unarchiveSession: unarchive,
   } as never)
   ctx.provide('contextMenus', { register: () => () => {} } as never)
+  ctx.provide('shortcuts', { catalog: createSnapshotStore([]) } as never)
   ctx.provide('hosts', { local: real ? LOCAL_HOST : brandString<HostId>('local') } as never)
   for (const id of ['a', 'b', 'child']) {
     const title = 'Chat ' + id
@@ -291,7 +292,6 @@ it('mounts the shared conversation factory and gives keyboard focus to the embed
   ctx.provide('configForms', {
     developerTools: { enabled: createSnapshotStore(true) }, get: () => stubConfigForm().scope,
   } as never)
-  ctx.provide('shortcuts', { catalog: createSnapshotStore([]) })
   await runtime.mount({ inject: [...conversationInject], apply: conversation }, syncedConfig({
     busyEnter: 'queue', maxConcurrentFileUploads: 2,
   }))

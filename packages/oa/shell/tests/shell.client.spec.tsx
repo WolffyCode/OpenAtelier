@@ -8,7 +8,7 @@ import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { ShellLayout } from '../src/client/layout.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { OPENATELIER_THEME_TOKENS, THEME_SOURCE } from '../src/client/theme-tokens.ts'
-import { ISLAND_ITEM_SLOT, ISLAND_ORDER, SHELL_STAGE_SLOT } from '../src/contract.ts'
+import { ISLAND_CANVAS_SLOT, ISLAND_ITEM_SLOT, ISLAND_ORDER, SHELL_STAGE_SLOT } from '../src/contract.ts'
 
 it('keeps the conversation selected and cancels superseded or disposed navigation', () => {
   const layout = new ShellLayout()
@@ -81,12 +81,17 @@ it('renders the stage, ordered island, bottom and overlay without mounting the o
   expect(slots.spec('sidebar')).toBeUndefined()
   expect(slots.spec('rightbar')).toBeUndefined()
   slots.register({ name: SHELL_STAGE_SLOT }, () => <div>Stage</div>)
-  slots.register({ name: ISLAND_ITEM_SLOT, id: 'settings', order: ISLAND_ORDER.settings }, () => <button>Settings</button>)
-  slots.register({ name: ISLAND_ITEM_SLOT, id: 'name', order: ISLAND_ORDER.canvasName }, () => <button>Canvas</button>)
+  slots.register({ name: ISLAND_ITEM_SLOT, id: 'search', order: ISLAND_ORDER.search }, () => <button>Search</button>)
+  slots.register({ name: ISLAND_ITEM_SLOT, id: 'sessions', order: ISLAND_ORDER.sessions }, () => <button>Sessions</button>)
+  slots.register({ name: ISLAND_CANVAS_SLOT }, () => <button>Canvas</button>)
   slots.register({ name: 'shell.bottom' }, () => <div>Bottom</div>)
   slots.register({ name: 'shell.overlay', id: 'dialog' }, () => <div>Overlay</div>)
   const view = runtime.renderRoot()
-  expect(view.container.textContent).toBe('StageCanvasSettingsBottomOverlay')
+  expect(view.container.textContent).toBe('StageCanvasSessionsSearchBottomOverlay')
+  const island = view.container.querySelector('[data-oa-island]')
+  const parts = [...island?.children ?? []].map(child => child.getAttribute('aria-hidden') === 'true' ? 'decoration' : child.textContent)
+  // Grip, canvas, divider, then the ordered items (each slot renders inside one layout-neutral anchor).
+  expect(parts).toEqual(['decoration', 'Canvas', 'decoration', 'SessionsSearch'])
 })
 
 it('tracks focus and list renames and restores the product title on unmount', async () => {

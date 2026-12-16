@@ -4,11 +4,9 @@ import { expect, it } from 'vitest'
 const css = readFileSync(new URL('../src/client/ShellFrame.module.css', import.meta.url), 'utf8')
 const island = css.match(/\.island\s*\{([^}]*)\}/u)?.[1]
 
-it('gives the whole island the card surface, outer ring and two shadow layers', () => {
+it('gives the whole island the card surface, outer ring and card shadow', () => {
   expect(island).toContain('background: var(--dsw-alias-bg-layer-1)')
-  expect(island).toMatch(/box-shadow:\s*0 0 0 1px var\(--dsw-alias-border-l1\),/u)
-  expect(island).toContain('0 1px 2px rgba(0, 0, 0, 0.45)')
-  expect(island).toContain('0 10px 28px -10px rgba(0, 0, 0, 0.7)')
+  expect(island).toContain('box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow);')
 })
 
 it('keeps the controls on one rounded strip beside the window buttons', () => {

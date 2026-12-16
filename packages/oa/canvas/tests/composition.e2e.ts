@@ -441,12 +441,44 @@ it('renames the focused conversation and restores its archived entry from the is
   await page.keyboard.press('Meta+Alt+KeyA')
   await page.getByText('Unarchive', { exact: true }).waitFor()
   await page.keyboard.press('Meta+Alt+KeyW')
-  await page.getByText('Sessions', { exact: true }).click()
+  await page.getByRole('button', { name: 'Sessions', exact: true }).click()
   await page.getByText('Show archived', { exact: true }).click()
   await page.locator('[data-archived=true]').filter({ hasText: '山 谷' }).waitFor()
   await page.getByText('Unarchive', { exact: true }).click()
   await page.locator('[data-archived=false]').filter({ hasText: '山 谷' }).click()
   await page.locator(focus).waitFor()
+})
+
+it('draws the island as grip, canvas name, divider, Sessions, New session, Search and the gear on one 36 high strip', async () => {
+  const { page } = await openCanvas()
+  const island = page.locator('[data-oa-island]')
+  await island.locator('[data-oa-canvas-name]').waitFor()
+  const layout = await island.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    // Slots render inside layout-neutral anchors; the parts are what the flex strip actually lays out.
+    const laidOut = (node: Element): Element[] => getComputedStyle(node).display === 'contents' ? [...node.children].flatMap(laidOut) : [node]
+    const parts = [...element.children].flatMap(laidOut)
+    return {
+      box: { left: box.left, top: box.top, height: box.height },
+      parts: parts.map((part) => {
+        const rect = part.getBoundingClientRect()
+        const name = part.getAttribute('aria-label') ?? (part.textContent ?? '').trim()
+        return { name, decoration: part.getAttribute('aria-hidden') === 'true', width: rect.width, height: rect.height, middle: rect.top + rect.height / 2 }
+      }),
+    }
+  })
+  expect(layout.box).toEqual({ left: 76, top: 8, height: 36 })
+  const names = layout.parts.map(part => part.decoration ? '|' : part.name)
+  expect(names).toEqual(['|', 'CCanvas 1', '|', 'Sessions', 'New session', expect.stringMatching(/^Search/u), 'Settings'])
+  const [grip, , divider, sessions, newSession, search] = layout.parts
+  expect([grip?.width, grip?.height]).toEqual([12, 28])
+  expect([divider?.width, divider?.height]).toEqual([1, 16])
+  for (const button of [sessions, newSession]) expect([button?.width, button?.height]).toEqual([28, 28])
+  expect(search?.height).toBe(28)
+  // Every part sits on the strip's center line.
+  for (const part of layout.parts) expect(Math.abs(part.middle - (layout.box.top + layout.box.height / 2))).toBeLessThanOrEqual(0.5)
+  // Nothing unread yet, so the Sessions icon carries no count.
+  expect(await island.getByRole('button', { name: 'Sessions', exact: true }).textContent()).toBe('')
 })
 
 it('keeps an empty card through restart and accepts new chats beside it', async () => {
