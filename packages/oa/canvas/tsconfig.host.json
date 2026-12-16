@@ -14,7 +14,8 @@
     "src/host/repair.ts",
     "src/layout/world.ts",
     "src/layout/camera.ts",
-    "src/layout/placement.ts"
+    "src/layout/placement.ts",
+    "src/layout/snap.ts"
   ],
   "references": [
     { "path": "../../util/brand" },
