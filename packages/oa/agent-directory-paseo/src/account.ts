@@ -34,21 +34,33 @@ export class ClaudeAccount {
     this.reading = undefined
   }
 
-  /** @param lease Connection to read on.
+  /** A read that a refresh replaced while it was awaited is not used: the waiter joins the newer read instead.
+   * @param lease Connection to read on.
    * @returns The latest read on this connection, joining one in progress or starting one.
    */
-  read(lease: Lease<Client>): Promise<AccountLogin> {
-    if (this.reading?.generation !== lease.generation) {
-      const reading = { generation: lease.generation, login: this.ask(lease) }
-      this.reading = reading
-      void reading.login.then((login) => {
-        if (this.reading === reading) {
-          this.latest = { generation: lease.generation, login }
-          this.changed()
-        }
-      })
+  async read(lease: Lease<Client>): Promise<AccountLogin> {
+    for (;;) {
+      const reading = this.current(lease)
+      const login = await reading.login
+      if (this.reading === reading) {
+        return login
+      }
     }
-    return this.reading.login
+  }
+
+  private current(lease: Lease<Client>): Reading {
+    if (this.reading?.generation === lease.generation) {
+      return this.reading
+    }
+    const reading = { generation: lease.generation, login: this.ask(lease) }
+    this.reading = reading
+    void reading.login.then((login) => {
+      if (this.reading === reading) {
+        this.latest = { generation: lease.generation, login }
+        this.changed()
+      }
+    })
+    return reading
   }
 
   /** @param listener Called when a read finishes, so views can withdraw or restore actions.

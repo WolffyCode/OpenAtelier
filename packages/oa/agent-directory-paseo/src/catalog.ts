@@ -185,8 +185,13 @@ export class ClaudeCatalog {
     const watch = new SnapshotWatch({ runtime: this.runtime, lease, cwd: query.cwd, report: this.report })
     const view: View = { query, generation: lease.generation, watch }
     const wakes = watch.changes(scope)
+    // The account is shared by every directory on the connection, so a read for any of them updates this view.
+    const unwatch = this.account.watch(() => { watch.notify() })
     // A reader parked on a frame may never resume, so its view leaves the live set as soon as it leaves.
-    const leave = () => { this.views.delete(view) }
+    const leave = () => {
+      this.views.delete(view)
+      unwatch()
+    }
     this.views.add(view)
     scope.addEventListener('abort', leave, { once: true })
     let check: Check | undefined
@@ -209,6 +214,11 @@ export class ClaudeCatalog {
         const isOwed = snapshot?.enabled === true && watch.checks !== checked
         if (isOwed) {
           check = undefined
+        }
+        const known = this.account.known(lease.generation)
+        const isAccountShown = check?.installation.availability === 'installed' && check.login !== 'checking'
+        if (check && isAccountShown && known !== undefined) {
+          check = { ...check, login: known }
         }
         const entry = claudeEntry(query, snapshot, check)
         // A wake may bring no visible change, such as a global probe or a repeated snapshot.

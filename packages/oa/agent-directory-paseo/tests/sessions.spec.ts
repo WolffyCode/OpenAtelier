@@ -560,3 +560,226 @@ test('a retry whose connection is lost while its own turn is looked up is not de
   await assert.rejects(sending, failsWith('offline'))
   assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
 })
+
+const tick = () => new Promise(resolve => setImmediate(resolve))
+const third = brandString<MessageId>('message-3')
+const listenersOf = (account: ClaudeAccount) => (account as unknown as { listeners: Set<unknown> }).listeners
+
+test('while a new message checks the history for the held one, even its own retry is refused', async () => {
+  const { sessions, state, calls } = setup()
+  state.agents = [agentSnapshot()]
+  state.deliveryFailure = new Error('socket closed')
+  await assert.rejects(sessions.send(ref('agent-1'), prompt('one'), messageId, signal), failsWith('unknown-result'))
+  state.deliveryFailure = undefined
+  const looked = Promise.withResolvers<undefined>()
+  const lookUp = calls.fetchAgentTimeline.getMockImplementation()!
+  calls.fetchAgentTimeline.mockImplementationOnce(async (...args) => {
+    await looked.promise
+    return lookUp(...args)
+  })
+  const first = sessions.send(ref('agent-1'), prompt('two'), second, signal)
+  await tick()
+  await assert.rejects(sessions.send(ref('agent-1'), prompt('two'), second, signal), failsWith('busy'))
+  looked.resolve(undefined)
+  await assert.rejects(first, failsWith('busy'))
+  assert.equal(calls.sendAgentMessage.mock.calls.length, 1)
+  // The held message still holds: only its own retry goes out.
+  assert.equal((await sessions.send(ref('agent-1'), prompt('one'), messageId, signal)).status, 'accepted')
+})
+
+test('a confirmed delivery stays confirmed when an earlier attempt of it fails late', async () => {
+  const { sessions, state, calls } = setup()
+  state.agents = [agentSnapshot()]
+  const late = Promise.withResolvers<never>()
+  calls.sendAgentMessage.mockReturnValueOnce(late.promise)
+  const first = sessions.send(ref('agent-1'), prompt('one'), messageId, signal)
+  await tick()
+  state.agents[0]!.status = 'idle'
+  assert.equal((await sessions.send(ref('agent-1'), prompt('one'), messageId, signal)).status, 'accepted')
+  late.reject(new Error('socket closed'))
+  await assert.rejects(first, failsWith('unknown-result'))
+  state.agents[0]!.status = 'idle'
+  state.turns.delete('agent-1')
+  assert.equal((await sessions.send(ref('agent-1'), prompt('two'), second, signal)).status, 'accepted')
+})
+
+test('a held message found in the history is released, so a running turn alone refuses the next one', async () => {
+  const { sessions, state, calls } = setup()
+  state.agents = [agentSnapshot()]
+  const deliver = calls.sendAgentMessage.getMockImplementation()!
+  calls.sendAgentMessage.mockImplementationOnce(async (...args) => {
+    await deliver(...args)
+    throw new Error('acknowledgement lost')
+  })
+  await assert.rejects(sessions.send(ref('agent-1'), prompt('one'), messageId, signal), failsWith('unknown-result'))
+  await assert.rejects(sessions.send(ref('agent-1'), prompt('two'), second, signal), failsWith('busy'))
+  // Later the turn ends and newer history hides the message: nothing holds the agent any more.
+  state.agents[0]!.status = 'idle'
+  state.turns.delete('agent-1')
+  assert.equal((await sessions.send(ref('agent-1'), prompt('three'), third, signal)).status, 'accepted')
+})
+
+test('a history check whose connection is lost asks nothing more of it', async () => {
+  const { sessions, state, calls, leases } = setup()
+  state.agents = [agentSnapshot()]
+  state.deliveryFailure = new Error('socket closed')
+  await assert.rejects(sessions.send(ref('agent-1'), prompt('one'), messageId, signal), failsWith('unknown-result'))
+  state.deliveryFailure = undefined
+  const looked = Promise.withResolvers<undefined>()
+  calls.fetchAgentTimeline.mockImplementationOnce(async () => {
+    await looked.promise
+    return { entries: [{ item: { type: 'user_message', text: 'one', messageId: 'message-1' } }] }
+  })
+  const pending = sessions.send(ref('agent-1'), prompt('two'), second, signal)
+  await tick()
+  leases.at(-1)!.lost.abort()
+  looked.resolve(undefined)
+  await assert.rejects(pending, failsWith('offline'))
+  assert.equal(calls.fetchAgent.mock.calls.length, 1)
+})
+
+test('a write waiting on an account read that a refresh replaced uses the newer read', async () => {
+  const { sessions, state, calls, account } = setup()
+  state.agents = [agentSnapshot()]
+  for (const write of ['send', 'create'] as const) {
+    account.forget()
+    const old = Promise.withResolvers<{ diagnostic: string }>()
+    calls.getProviderDiagnostic.mockReturnValueOnce(old.promise)
+    const pending = write === 'send'
+      ? sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)
+      : sessions.create(reservation({ modeId: 'default' }), signal)
+    await tick()
+    account.forget()
+    state.diagnostic = signedOut
+    old.resolve({ diagnostic: diagnosticOf('{"loggedIn":true}') })
+    await assert.rejects(pending, failsWith('login-required'))
+  }
+  assert.equal(calls.sendAgentMessage.mock.calls.length + calls.createAgent.mock.calls.length, 0)
+})
+
+test('a sign-out read while the directory is opened stops the creation before it is sent', async () => {
+  const { sessions, state, calls, account } = setup()
+  const opened = Promise.withResolvers<undefined>()
+  const open = calls.openProject.getMockImplementation()!
+  calls.openProject.mockImplementationOnce(async (cwd: string) => {
+    await opened.promise
+    return open(cwd)
+  })
+  const creating = sessions.create(reservation({ modeId: 'default' }), signal)
+  await tick()
+  account.forget()
+  state.diagnostic = signedOut
+  opened.resolve(undefined)
+  await assert.rejects(creating, failsWith('login-required'))
+  assert.equal(calls.createAgent.mock.calls.length, 0)
+})
+
+test('an account change that withdraws sending stops at a lost connection, and leaving drops the listener', async () => {
+  const { sessions, state, account, acquire, leases } = setup()
+  state.agents = [agentSnapshot({ id: 'a' }), agentSnapshot({ id: 'b' })]
+  state.diagnostic = signedOut
+  const controller = new AbortController()
+  const stream = sessions.follow(controller.signal)
+  await next(stream)
+  const lease = await acquire(signal)
+  await account.read(lease)
+  const first = await next(stream)
+  assert.deepEqual(first.kind === 'upsert' && first.entry.native.id, 'a')
+  leases[0]!.lost.abort()
+  // The second agent's update belongs to the lost connection; the new connection starts with a baseline.
+  assert.equal((await next(stream)).kind, 'baseline')
+  assert.equal(listenersOf(account).size, 1)
+  controller.abort()
+  assert.equal(listenersOf(account).size, 0)
+  assert.equal((await stream.next()).done, true)
+})
+
+test('a held message retried during the history check keeps the agent, whether its retry is in flight or answered', async () => {
+  for (const retry of ['in flight', 'answered'] as const) {
+    const { sessions, state, calls } = setup()
+    state.agents = [agentSnapshot()]
+    state.deliveryFailure = new Error('socket closed')
+    await assert.rejects(sessions.send(ref('agent-1'), prompt('one'), messageId, signal), failsWith('unknown-result'))
+    state.deliveryFailure = undefined
+    const looked = Promise.withResolvers<undefined>()
+    calls.fetchAgentTimeline.mockImplementationOnce(async () => {
+      await looked.promise
+      return { entries: [{ item: { type: 'user_message', text: 'one', messageId: 'message-1' } }] }
+    })
+    const delivering = Promise.withResolvers<undefined>()
+    const deliver = calls.sendAgentMessage.getMockImplementation()!
+    if (retry === 'in flight') {
+      calls.sendAgentMessage.mockImplementationOnce(async (...args) => {
+        await delivering.promise
+        return deliver(...args)
+      })
+    }
+    const next = sessions.send(ref('agent-1'), prompt('two'), second, signal)
+    await tick()
+    const again = sessions.send(ref('agent-1'), prompt('one'), messageId, signal)
+    await tick()
+    if (retry === 'answered') {
+      assert.equal((await again).status, 'accepted')
+    }
+    looked.resolve(undefined)
+    await assert.rejects(next, failsWith('busy'))
+    delivering.resolve(undefined)
+    assert.equal((await again).status, 'accepted')
+    assert.deepEqual(calls.sendAgentMessage.mock.calls.map(([, text]) => text), ['one', 'one'])
+  }
+})
+
+test('a history check that finds nothing can be repeated, and passes once the held message shows up', async () => {
+  const { sessions, state } = setup()
+  state.agents = [agentSnapshot()]
+  state.deliveryFailure = new Error('socket closed')
+  await assert.rejects(sessions.send(ref('agent-1'), prompt('one'), messageId, signal), failsWith('unknown-result'))
+  state.deliveryFailure = undefined
+  await assert.rejects(sessions.send(ref('agent-1'), prompt('two'), second, signal), failsWith('busy'))
+  // The daemon took the first message late, and its turn is over by now.
+  state.turns.set('agent-1', [{ item: { type: 'user_message', text: 'one', messageId: 'message-1' } }])
+  assert.equal((await sessions.send(ref('agent-1'), prompt('two'), second, signal)).status, 'accepted')
+})
+
+test('a retry of the new message is refused while its first attempt checks the history, even when the check would pass', async () => {
+  const { sessions, state, calls } = setup()
+  state.agents = [agentSnapshot()]
+  const deliver = calls.sendAgentMessage.getMockImplementation()!
+  calls.sendAgentMessage.mockImplementationOnce(async (...args) => {
+    await deliver(...args)
+    throw new Error('acknowledgement lost')
+  })
+  await assert.rejects(sessions.send(ref('agent-1'), prompt('one'), messageId, signal), failsWith('unknown-result'))
+  state.agents[0]!.status = 'idle'
+  const looked = Promise.withResolvers<undefined>()
+  const lookUp = calls.fetchAgentTimeline.getMockImplementation()!
+  calls.fetchAgentTimeline.mockImplementationOnce(async (...args) => {
+    await looked.promise
+    return lookUp(...args)
+  })
+  const first = sessions.send(ref('agent-1'), prompt('two'), second, signal)
+  await tick()
+  await assert.rejects(sessions.send(ref('agent-1'), prompt('two'), second, signal), failsWith('busy'))
+  looked.resolve(undefined)
+  assert.equal((await first).status, 'accepted')
+  assert.deepEqual(calls.sendAgentMessage.mock.calls.map(([, text]) => text), ['one', 'two'])
+})
+
+test('a sign-out read while a busy agent is checked for this message stops the delivery before it goes out', async () => {
+  const { sessions, state, calls, account } = setup()
+  state.agents = [agentSnapshot({ status: 'running' })]
+  state.turns.set('agent-1', [{ item: { type: 'user_message', text: 'hi', messageId: 'message-1' } }])
+  const looked = Promise.withResolvers<undefined>()
+  const lookUp = calls.fetchAgentTimeline.getMockImplementation()!
+  calls.fetchAgentTimeline.mockImplementationOnce(async (...args) => {
+    await looked.promise
+    return lookUp(...args)
+  })
+  const sending = sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)
+  await tick()
+  account.forget()
+  state.diagnostic = signedOut
+  looked.resolve(undefined)
+  await assert.rejects(sending, failsWith('login-required'))
+  assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
+})

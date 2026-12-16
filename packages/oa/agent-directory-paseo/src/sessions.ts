@@ -42,6 +42,10 @@ interface DeliveryClaim {
   attempts: number
   /** Sent, and no answer has said whether the daemon took it. */
   isUnsettled: boolean
+  /** An answer or the agent's history showed the daemon took it. A later failure cannot undo that. */
+  isConfirmed: boolean
+  /** Another message is checking the agent's history for it, so every other message waits its turn. */
+  isVerifying: boolean
 }
 
 /** What one delivery attempt established about its message. */
@@ -156,6 +160,8 @@ export class ClaudeSessions {
           const code = opened.errorCode === 'directory_not_found' ? 'invalid' : 'offline'
           throw new ProviderFailure(code, opened.error ?? 'The daemon did not open the directory')
         }
+        // The account may have been read again while the directory was opened.
+        await this.requireAccount(lease, current)
         let agent: AgentSnapshot
         try {
           agent = await client.createAgent({
@@ -189,23 +195,27 @@ export class ClaudeSessions {
     if (native.provider !== paseoProvider || native.instance !== this.instance) {
       throw new ProviderFailure('not-found', 'The Session belongs to another installation')
     }
-    // Claimed before any await, so no other message to this agent can pass the checks below meanwhile.
-    const earlier = this.claims.get(native.id)
-    const isOtherMessage = earlier !== undefined && earlier.messageId !== messageId
-    if (isOtherMessage && earlier.attempts > 0) {
+    // Decided before any await, so no other message to this agent can pass the checks below meanwhile.
+    const held = this.claims.get(native.id)
+    const isOtherMessage = held !== undefined && held.messageId !== messageId
+    if (isOtherMessage && (held.attempts > 0 || held.isVerifying)) {
       throw new ProviderFailure('busy', 'Another message to this agent is being delivered')
     }
-    const claim = isOtherMessage || !earlier ? { messageId, attempts: 0, isUnsettled: false } : earlier
-    claim.attempts++
-    this.claims.set(native.id, claim)
+    let claim: DeliveryClaim | undefined
+    if (isOtherMessage) {
+      held.isVerifying = true
+    } else {
+      claim = held ?? { messageId, attempts: 0, isUnsettled: false, isConfirmed: false, isVerifying: false }
+      claim.attempts++
+      this.claims.set(native.id, claim)
+    }
     // Set inside the request, read after it: a record keeps the compiler from fixing it at its first value.
     const progress: { attempt: Attempt } = { attempt: 'not-sent' }
     try {
       return await withLease(this.runtime, signal, async (lease, current) => {
         const { client } = lease
-        // An earlier message whose outcome is unknown counts as delivered only once the agent's history shows it.
-        if (isOtherMessage && !(await startedLatestTurn(client, native.id, earlier.messageId))) {
-          throw new ProviderFailure('busy', 'An earlier message to this agent has no confirmed outcome')
+        if (isOtherMessage) {
+          claim = await this.handOver(lease, current, native.id, messageId)
         }
         const found = await client.fetchAgent(native.id)
         current()
@@ -221,6 +231,8 @@ export class ClaudeSessions {
           throw new ProviderFailure('busy', 'The agent is working on another turn')
         }
         current()
+        // The account may have been read again while the agent was checked.
+        await this.requireAccount(lease, current)
         const text = input.prompt.map(block => block.text).join('\n\n')
         progress.attempt = 'unsettled'
         try {
@@ -237,14 +249,39 @@ export class ClaudeSessions {
         return { operationId: input.operationId, messageId, status: 'accepted' }
       })
     } catch (error) {
-      if (isOtherMessage && progress.attempt === 'not-sent' && earlier.isUnsettled) {
-        // Nothing of this message went out, so the earlier one keeps holding the agent.
-        this.claims.set(native.id, earlier)
-      }
       throw translate(error)
     } finally {
-      this.settle(native.id, claim, progress.attempt)
+      if (isOtherMessage) {
+        held.isVerifying = false
+      }
+      if (claim) {
+        this.settle(native.id, claim, progress.attempt)
+      }
     }
+  }
+
+  /** The held message counts as delivered only once the agent's newest turn shows it. Only then is the agent claimed
+   * for the new message. The turn the held message started still refuses the new message while it runs.
+   * @param lease Connection of the delivery.
+   * @param current Throws once the delivery is late.
+   * @param agentId Agent the held message went to.
+   * @param messageId New message.
+   * @returns The new message's claim.
+   */
+  private async handOver(lease: Lease<Client>, current: Current, agentId: string, messageId: MessageId): Promise<DeliveryClaim> {
+    const held = this.claims.get(agentId)
+    const isDelivered = held !== undefined && await startedLatestTurn(lease.client, agentId, held.messageId)
+    current()
+    if (!held || !isDelivered) {
+      throw new ProviderFailure('busy', 'An earlier message to this agent has no confirmed outcome')
+    }
+    // Its own retry may still be in flight. Its outcome settles the held message, and this one waits for that.
+    if (held.attempts > 0) {
+      throw new ProviderFailure('busy', 'Another message to this agent is being delivered')
+    }
+    const claim = { messageId, attempts: 1, isUnsettled: false, isConfirmed: false, isVerifying: false }
+    this.claims.set(agentId, claim)
+    return claim
   }
 
   /** A write never goes out for an account the catalog shows signed out, and waits while the account is checked.
@@ -265,9 +302,11 @@ export class ClaudeSessions {
    */
   private settle(agentId: string, claim: DeliveryClaim, attempt: Attempt): void {
     claim.attempts--
-    if (attempt !== 'not-sent') {
-      claim.isUnsettled = attempt === 'unsettled'
+    // An outcome only moves forward: once confirmed, a failure that arrives later changes nothing.
+    if (attempt === 'answered') {
+      claim.isConfirmed = true
     }
+    claim.isUnsettled = !claim.isConfirmed && (claim.isUnsettled || attempt === 'unsettled')
     const isFree = claim.attempts === 0 && !claim.isUnsettled
     if (isFree && this.claims.get(agentId) === claim) {
       this.claims.delete(agentId)
@@ -280,6 +319,8 @@ export class ClaudeSessions {
     let subscription: ReturnType<Client['observeAgents']> | undefined
     let stop = () => {}
     const unwatch = this.account.watch(() => { changes.push({ kind: 'account' }) })
+    // A reader parked on a frame may never resume, so the listener goes as soon as the scope ends.
+    scope.addEventListener('abort', unwatch, { once: true })
     // Awaits below can end the scope, so read the flag afresh instead of relying on narrowing.
     const ended = () => scope.aborted
     const ref = (id: string): NativeRef => ({ provider: paseoProvider, instance: this.instance, id: brandString<NativeId>(id) })
@@ -325,6 +366,9 @@ export class ClaudeSessions {
         if (change.kind === 'account') {
           // Sending may have been withdrawn or restored for every agent.
           for (const session of [...agents.values()].map(project)) {
+            if (ended()) {
+              return
+            }
             if (session) {
               yield { kind: 'upsert', entry: session }
             }
@@ -347,6 +391,7 @@ export class ClaudeSessions {
         throw error
       }
     } finally {
+      scope.removeEventListener('abort', unwatch)
       unwatch()
       stop()
       await subscription?.release()

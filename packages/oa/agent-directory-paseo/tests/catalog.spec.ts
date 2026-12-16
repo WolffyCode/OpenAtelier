@@ -704,3 +704,19 @@ test('an inspection that fails because its connection was lost is not reported',
   assert.equal(entryOf(await next(stream)).availability, 'unreachable')
   assert.equal(report.mock.calls.length, 0)
 })
+
+test('an account read for one directory updates every live view on the connection, and leaving drops the listener', async () => {
+  const { catalog, state, account, stream, controller } = await follow()
+  const other = catalog.follow({ hostId, cwd: '/work/other' }, new AbortController().signal)
+  await until(stream, entry => entry.login === 'authenticated')
+  await until(other, entry => entry.login === 'authenticated')
+  state.diagnostic = signedOut
+  await catalog.refresh(query, new AbortController().signal)
+  await until(stream, entry => entry.login === 'required')
+  // The other directory was not refreshed and runs no check of its own, yet it shows the same account.
+  assert.equal((await until(other, entry => entry.login === 'required')).availability, 'ready')
+  const listeners = (account as unknown as { listeners: Set<unknown> }).listeners
+  assert.equal(listeners.size, 2)
+  controller.abort()
+  assert.equal(listeners.size, 1)
+})

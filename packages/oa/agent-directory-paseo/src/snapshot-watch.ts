@@ -111,11 +111,16 @@ export class SnapshotWatch {
   /** Asks the reader to check the installation and account again. */
   recheck(): void {
     this.rechecks++
+    this.notify()
+  }
+
+  /** Wakes the reader to show something that changed outside the snapshots, such as the account. */
+  notify(): void {
     this.wake.push({})
   }
 
   /** @param scope Ends the wait.
-   * @yields Each time the directory's snapshot changes or a check is requested.
+   * @yields Each time the directory's snapshot changes, a check is requested or the reader is notified.
    */
   changes(scope: AbortSignal): AsyncGenerator<object> {
     return this.wake.drain(scope)
