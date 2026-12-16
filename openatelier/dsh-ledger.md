@@ -326,6 +326,15 @@
 | 0313-D2 | `packages/client/ui-theme/tests/apply.client.spec.ts` | 验证外观行按 base 灰掉、用户层的值不算 |
 | 0313-D2 | `packages/client/ui-theme/tests/config.host.spec.ts` | 验证开机注入按 base 收窄、用户层的值不算 |
 | 0313-D2 | `packages/client/ui-theme/tests/theme.client.spec.ts` | 验证偏好按 base 收窄、拒绝不给的外观 |
+| 0313-D12 | `packages/client/ui-theme/src/client/index.ts` | 拿掉桌面字号固定键 ⌘= ⌘−（给画布缩放），字号只在设置里调 |
+| 0313-D12 | `packages/client/ui-theme/tests/apply.client.spec.ts` | 字号快捷键用例换成「不登记任何快捷键」 |
+| 0313-D12 | `packages/client/ui-theme/package.json` | 不再注入快捷键服务 |
+| 0313-D12 | `packages/client/ui-theme/tsconfig.client.json` | 源码不再引用快捷键包 |
+| 0313-D12 | `packages/client/ui-theme/README.md` | 说明不再登记字号快捷键 |
+| 0313-D12 | `packages/client/ui-theme/README.zh.md` | 说明不再登记字号快捷键 |
+| 0313-D12 | `packages/client/ui-theme/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D12 | `packages/client/ui-shortcuts/src/client/Reference.tsx` | 快捷键参考里删掉已不存在的两个字号命令的排序 |
+| 0313-D12 | `packages/client/ui-shortcuts/tests/reference.client.spec.tsx` | 参考排序用例去掉两个字号命令 |
 
 ## 定制
 

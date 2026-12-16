@@ -35,7 +35,7 @@ The plugin registers Appearance preference cubes and the text font-size stepper 
 
 A deployment can narrow the offered preferences with `allowedPreferences` (all three by default, at least one) in a bundle patch layer. Saving any theme setting stores the row's whole config in the user's patch layer, which replaces the deployment's config of the row, so every reader takes the list only from the layers beneath the user's: the Settings descriptor's `base` (`offeredPreferences`), never the live value. Cubes outside the list stay visible but disabled, and `setTheme` refuses them. A stored preference outside the list resolves to the first offered one in the Host boot script, in `ThemeRuntime`, and for the desktop window background, so a deployment that offers only `dark` stays dark whatever the operating system, an earlier release or the user's patch layer selected.
 
-Desktop's fixed `Cmd`/`Ctrl` + `+` (or `=`) and `Cmd`/`Ctrl` + `-` shortcuts change the text, code, and terminal font sizes together by 1 px, each within its own range. Each physical key press saves the changed fields in one settings mutation; holding a key does not repeat the adjustment. The actions appear in the shortcut reference and work in the main document, including dialogs and text inputs, unless a local control consumes the input; terminal input retains its own key handling. Web retains the browser's zoom shortcuts.
+The plugin registers no keyboard command: font sizes change only through the settings steppers, and a deployment's own shell can give `Cmd`/`Ctrl` + `=` and `-` to something else.
 
 ### Fonts
 
