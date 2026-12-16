@@ -9,7 +9,7 @@ import type { PaseoClient as Client, Snapshot } from './client.ts'
 import type { ClaudeAccount } from './account.ts'
 import { claude, inspectClaude } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
-import { leases, withLease } from './leases.ts'
+import { Guard, leases, withLease } from './leases.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
 
 type Installation = Awaited<ReturnType<typeof inspectClaude>>
@@ -152,10 +152,10 @@ export class ClaudeCatalog {
    * @param signal Caller cancellation.
    */
   async refresh(query: CatalogQuery, signal: AbortSignal): Promise<void> {
-    await withLease(this.runtime, signal, async ({ client, generation }, current) => {
+    await withLease(this.runtime, signal, async (guard) => {
+      const { client, generation } = guard.lease
       const request = query.cwd === undefined ? {} : { cwd: query.cwd }
-      const { entries } = await client.getProvidersSnapshot(request)
-      current()
+      const { entries } = await guard.after(client.getProvidersSnapshot(request))
       if (!entries.find(entry => entry.provider === claude)?.enabled) {
         return
       }
@@ -170,7 +170,7 @@ export class ClaudeCatalog {
       } finally {
         this.runtime.recordProbe(key, generation, 'finish')
       }
-      current()
+      guard.check()
       this.account.forget()
       for (const view of this.views) {
         const isSameView = view.query.hostId === query.hostId && view.query.cwd === query.cwd && view.generation === generation
@@ -235,7 +235,7 @@ export class ClaudeCatalog {
           enablements = watch.enablements
           this.account.forget()
         }
-        for await (const stage of this.check(lease, isCurrent)) {
+        for await (const stage of this.check(new Guard(lease, scope), isCurrent)) {
           if (!isCurrent()) {
             break
           }
@@ -257,14 +257,15 @@ export class ClaudeCatalog {
 
   /** Inspection comes first. The account is read only for an installed command. No command starts once the check is
    * late, including when the reader resumes after a frame.
-   * @param lease Connection the check runs on.
+   * @param guard The check's request on its connection.
    * @param isCurrent Whether the check is still wanted.
    * @yields The installation, then the account.
    */
-  private async *check(lease: Lease<Client>, isCurrent: () => boolean): AsyncGenerator<Check> {
+  private async *check(guard: Guard<Client>, isCurrent: () => boolean): AsyncGenerator<Check> {
     if (!isCurrent()) {
       return
     }
+    const { lease } = guard
     let installation: Installation
     try {
       installation = await inspectClaude(lease.client)
@@ -283,6 +284,6 @@ export class ClaudeCatalog {
     if (!isCurrent()) {
       return
     }
-    yield { installation, login: await this.account.read(lease) }
+    yield { installation, login: await this.account.read(guard) }
   }
 }

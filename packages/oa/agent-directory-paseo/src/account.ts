@@ -4,6 +4,7 @@ import type { Login } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoClient as Client } from './client.ts'
 import { readLogin } from './discovery.ts'
+import type { Guard } from './leases.ts'
 
 /** What reading the account can find. */
 export type AccountLogin = Extract<Login, 'authenticated' | 'required' | 'unknown'>
@@ -34,14 +35,15 @@ export class ClaudeAccount {
     this.reading = undefined
   }
 
-  /** A read that a refresh replaced while it was awaited is not used: the waiter joins the newer read instead.
-   * @param lease Connection to read on.
+  /** A read that a refresh replaced on the same live connection is not used: the waiter joins the newer read instead.
+   * A waiter whose connection was lost stops before it can start or replace the shared read.
+   * @param guard The reading request.
    * @returns The latest read on this connection, joining one in progress or starting one.
    */
-  async read(lease: Lease<Client>): Promise<AccountLogin> {
+  async read(guard: Guard<Client>): Promise<AccountLogin> {
     for (;;) {
-      const reading = this.current(lease)
-      const login = await reading.login
+      const reading = this.current(guard.lease)
+      const login = await guard.after(reading.login)
       if (this.reading === reading) {
         return login
       }
@@ -55,7 +57,8 @@ export class ClaudeAccount {
     const reading = { generation: lease.generation, login: this.ask(lease) }
     this.reading = reading
     void reading.login.then((login) => {
-      if (this.reading === reading) {
+      // A read that outlived its connection describes nothing current, so it is not shown.
+      if (this.reading === reading && !lease.lost.aborted) {
         this.latest = { generation: lease.generation, login }
         this.changed()
       }

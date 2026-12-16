@@ -9,6 +9,7 @@ import type { AgentId, MessageId, OperationId, SendInput } from '@openatelier/ag
 import { claudeCodeId } from '../src/catalog.ts'
 import type { PaseoClient } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
+import { Guard } from '../src/leases.ts'
 import { ClaudeAccount } from '../src/account.ts'
 import { ClaudeSessions, nativeSession, paseoProvider } from '../src/sessions.ts'
 import { agentSnapshot, claudeSnapshot, diagnosticOf, fakePaseo, fakeRuntime, hostId, next } from './fake-paseo.ts'
@@ -461,12 +462,12 @@ test('the view withdraws sending when the account is found signed out, and resto
   const baseline = await next(stream)
   assert.deepEqual(baseline.kind === 'baseline' && baseline.entries[0]!.actions, ['send'])
   const lease = await acquire(signal)
-  await account.read(lease)
+  await account.read(new Guard(lease, signal))
   const withdrawn = await next(stream)
   assert.deepEqual(withdrawn.kind === 'upsert' && withdrawn.entry.actions, [])
   state.diagnostic = diagnosticOf('{"loggedIn":true}')
   account.forget()
-  await account.read(lease)
+  await account.read(new Guard(lease, signal))
   const restored = await next(stream)
   assert.deepEqual(restored.kind === 'upsert' && restored.entry.actions, ['send'])
   lease.release()
@@ -559,6 +560,32 @@ test('a retry whose connection is lost while its own turn is looked up is not de
   looked.resolve(undefined)
   await assert.rejects(sending, failsWith('offline'))
   assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
+})
+
+test('a lookup answered after its connection was lost reports offline, not what the late answer says', async () => {
+  for (const step of ['fetchAgent', 'fetchAgentTimeline', 'openProject'] as const) {
+    const { sessions, state, calls, leases } = setup()
+    state.agents = [agentSnapshot({ status: step === 'fetchAgentTimeline' ? 'running' : 'idle' })]
+    const answered = Promise.withResolvers<undefined>()
+    const late = {
+      fetchAgent: () => { state.agents = [] },
+      fetchAgentTimeline: () => { state.turns.set('agent-1', []) },
+      openProject: () => { state.workspace = null; state.openError = { error: 'gone', errorCode: 'directory_not_found' } },
+    }
+    const original = calls[step].getMockImplementation()!
+    calls[step].mockImplementationOnce(async (argument: string) => {
+      await answered.promise
+      late[step]()
+      return original(argument, { direction: 'tail', limit: 1, wholeTurns: true }) as never
+    })
+    const pending = step === 'openProject'
+      ? sessions.create(reservation({ modeId: 'default' }), signal)
+      : sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)
+    await tick()
+    leases[0]!.lost.abort()
+    answered.resolve(undefined)
+    await assert.rejects(pending, failsWith('offline'), step)
+  }
 })
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
@@ -682,7 +709,7 @@ test('an account change that withdraws sending stops at a lost connection, and l
   const stream = sessions.follow(controller.signal)
   await next(stream)
   const lease = await acquire(signal)
-  await account.read(lease)
+  await account.read(new Guard(lease, signal))
   const first = await next(stream)
   assert.deepEqual(first.kind === 'upsert' && first.entry.native.id, 'a')
   leases[0]!.lost.abort()
@@ -727,6 +754,37 @@ test('a held message retried during the history check keeps the agent, whether i
     assert.equal((await again).status, 'accepted')
     assert.deepEqual(calls.sendAgentMessage.mock.calls.map(([, text]) => text), ['one', 'one'])
   }
+})
+
+test('a history check that comes back after the held message was released and a third one claimed the agent gives way', async () => {
+  const { sessions, state, calls } = setup()
+  state.agents = [agentSnapshot()]
+  state.deliveryFailure = new Error('socket closed')
+  await assert.rejects(sessions.send(ref('agent-1'), prompt('one'), messageId, signal), failsWith('unknown-result'))
+  state.deliveryFailure = undefined
+  const looked = Promise.withResolvers<undefined>()
+  calls.fetchAgentTimeline.mockImplementationOnce(async () => {
+    await looked.promise
+    return { entries: [{ item: { type: 'user_message', text: 'one', messageId: 'message-1' } }] }
+  })
+  const next = sessions.send(ref('agent-1'), prompt('two'), second, signal)
+  await tick()
+  // The held message's own retry is answered and its turn ends, which frees the agent.
+  assert.equal((await sessions.send(ref('agent-1'), prompt('one'), messageId, signal)).status, 'accepted')
+  state.agents[0]!.status = 'idle'
+  const delivering = Promise.withResolvers<undefined>()
+  const deliver = calls.sendAgentMessage.getMockImplementation()!
+  calls.sendAgentMessage.mockImplementationOnce(async (...args) => {
+    await delivering.promise
+    return deliver(...args)
+  })
+  const last = sessions.send(ref('agent-1'), prompt('three'), third, signal)
+  await tick()
+  looked.resolve(undefined)
+  await assert.rejects(next, failsWith('busy'))
+  delivering.resolve(undefined)
+  assert.equal((await last).status, 'accepted')
+  assert.deepEqual(calls.sendAgentMessage.mock.calls.map(([, text]) => text), ['one', 'one', 'three'])
 })
 
 test('a history check that finds nothing can be repeated, and passes once the held message shows up', async () => {

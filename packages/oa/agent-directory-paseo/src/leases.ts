@@ -77,11 +77,71 @@ function* held<C>(lease: Lease<C>, signal: AbortSignal): Generator<Lease<C>> {
   }
 }
 
-/** Checks between the steps of one request. */
-export type Current = () => void
+/** Something a request relies on across its suspensions, and the failure to report once it no longer holds. */
+export interface Stake {
+  readonly isHeld: () => boolean
+  readonly failure: () => ProviderFailure
+}
 
-/** Runs one request on one lease. Between its steps the request calls `current`, which throws once the caller
- * cancels or the connection is lost, so nothing more is asked of an old connection.
+/**
+ * Every suspension of a request on one lease resumes through its guard. After each await the guard checks that the
+ * caller still waits, that the connection is still the one the request started on, and that every stake the request
+ * holds (a delivery claim, a shared read) is still its own; otherwise the request stops there. Checking in one place
+ * keeps a late answer from acting on state that changed hands while it was awaited.
+ */
+export class Guard<C> {
+  private readonly stakes = new Set<Stake>()
+
+  /** @param lease Connection the request runs on.
+   * @param signal Caller cancellation.
+   */
+  constructor(readonly lease: Lease<C>, private readonly signal: AbortSignal) {}
+
+  /** Throws the reason the request may not go on, if there is one. */
+  check(): void {
+    this.checkConnection()
+    for (const stake of this.stakes) {
+      if (!stake.isHeld()) {
+        throw stake.failure()
+      }
+    }
+  }
+
+  /** A step that failed because the caller left or the connection was lost reports that instead of its transport
+   * error. Any other failure is the caller's to interpret.
+   * @param pending One suspension of the request.
+   * @returns Its value, once the request may still go on.
+   */
+  async after<T>(pending: PromiseLike<T>): Promise<T> {
+    let value: T
+    try {
+      value = await pending
+    } catch (error) {
+      this.checkConnection(error)
+      throw error
+    }
+    this.check()
+    return value
+  }
+
+  /** @param cause Failure of the step, if it failed. */
+  private checkConnection(cause?: unknown): void {
+    this.signal.throwIfAborted()
+    if (this.lease.lost.aborted) {
+      throw new ProviderFailure('offline', 'The connection to the Paseo daemon was lost', { cause })
+    }
+  }
+
+  /** @param stake What the rest of the request relies on.
+   * @returns Stops relying on it.
+   */
+  hold(stake: Stake): () => void {
+    this.stakes.add(stake)
+    return () => { this.stakes.delete(stake) }
+  }
+}
+
+/** Runs one request on one lease, guarded at every suspension, so nothing more is asked of an old connection.
  * @param runtime Shared private daemon.
  * @param signal Caller cancellation.
  * @param request The request's steps.
@@ -90,19 +150,13 @@ export type Current = () => void
 export async function withLease<C, T>(
   runtime: Runtime<C>,
   signal: AbortSignal,
-  request: (lease: Lease<C>, current: Current) => Promise<T>,
+  request: (guard: Guard<C>) => Promise<T>,
 ): Promise<T> {
-  const lease = await runtime.acquire(signal)
-  const current = () => {
-    signal.throwIfAborted()
-    if (lease.lost.aborted) {
-      throw new ProviderFailure('offline', 'The connection to the Paseo daemon was lost')
-    }
-  }
+  const guard = new Guard(await runtime.acquire(signal), signal)
   try {
-    current()
-    return await request(lease, current)
+    guard.check()
+    return await request(guard)
   } finally {
-    lease.release()
+    guard.lease.release()
   }
 }

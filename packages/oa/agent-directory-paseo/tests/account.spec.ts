@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
 import { ClaudeAccount } from '../src/account.ts'
+import { ProviderFailure } from '../src/failure.ts'
+import { Guard } from '../src/leases.ts'
 import { diagnosticOf, fakePaseo, fakeRuntime } from './fake-paseo.ts'
 
 const signal = new AbortController().signal
@@ -13,12 +15,33 @@ test('a read replaced while it was awaited answers with the newer read', async (
   const lease = await acquire(signal)
   const old = Promise.withResolvers<{ diagnostic: string }>()
   calls.getProviderDiagnostic.mockReturnValueOnce(old.promise)
-  const reading = account.read(lease)
-  const joined = account.read(lease)
+  const reading = account.read(new Guard(lease, signal))
+  const joined = account.read(new Guard(lease, signal))
   account.forget()
   state.diagnostic = diagnosticOf('{"loggedIn":false}')
   old.resolve({ diagnostic: diagnosticOf('{"loggedIn":true}') })
   assert.deepEqual(await Promise.all([reading, joined]), ['required', 'required'])
   assert.equal(account.known(lease.generation), 'required')
   assert.equal(calls.getProviderDiagnostic.mock.calls.length, 2)
+})
+
+test('a read that outlives its connection neither reads again on it nor changes the newer connection', async () => {
+  const { client, calls, state } = fakePaseo()
+  const { runtime, acquire, leases } = fakeRuntime(client)
+  const account = new ClaudeAccount(runtime, vi.fn())
+  const notified = vi.fn()
+  account.watch(notified)
+  const first = await acquire(signal)
+  const old = Promise.withResolvers<{ diagnostic: string }>()
+  calls.getProviderDiagnostic.mockReturnValueOnce(old.promise)
+  const stale = account.read(new Guard(first, signal))
+  leases[0]?.lost.abort()
+  const second = await acquire(signal)
+  state.diagnostic = diagnosticOf('{"loggedIn":false}')
+  assert.equal(await account.read(new Guard(second, signal)), 'required')
+  old.resolve({ diagnostic: diagnosticOf('{"loggedIn":true}') })
+  await assert.rejects(stale, (error: unknown) => error instanceof ProviderFailure && error.code === 'offline')
+  assert.equal(calls.getProviderDiagnostic.mock.calls.length, 2)
+  assert.deepEqual([account.known(first.generation), account.known(second.generation)], [undefined, 'required'])
+  assert.equal(notified.mock.calls.length, 1)
 })
