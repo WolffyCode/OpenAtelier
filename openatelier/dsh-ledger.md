@@ -579,6 +579,7 @@
 | 0313-D3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布组件契约加了 attention（对话组件报在跑），画布插槽的出处行号跟着移 |
 | 0313-D4 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡片记录加了 pinned 和 ScreenRect |
 | 0313-D5 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布写入的 CanvasChange 加了 move-tab（并成页签） |
+| 0313-D6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布组件契约删了 attention（Esc 不再还原放大的卡） |
 
 ## 迁走
 
