@@ -6615,6 +6615,8 @@ export interface Config {
 export interface Config {
   /** Time to wait for a provider snapshot or Session identity, in milliseconds. */
   timeoutMs: number
+  /** Time to wait for the previous Host to release the index writer lock, in milliseconds. */
+  writerWaitMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-directory -->

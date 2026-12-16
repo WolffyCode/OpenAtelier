@@ -2,11 +2,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { ActivitySource, AgentProvider, Reservation, SessionChannel } from '@openatelier/agent-contracts/host'
+import type { ActivitySource, ProviderKey, AgentProvider, Reservation, SessionChannel } from '@openatelier/agent-contracts/host'
 import type { CreateInput, MessageId, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
 import { bind } from './bindings.ts'
 import type { Binding, IndexStore, Snapshot } from './index-store.ts'
 import { failure, providerFailure, uncertain, type Report } from './failures.ts'
+import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { waitFor } from './subscriptions.ts'
 
 function digest(parts: readonly unknown[]): string {
@@ -64,6 +65,14 @@ export class Operations implements ActivitySource {
     return waitFor(task, signal)
   }
 
+  private async persist<T>(provider: ProviderKey, operation: string, edit: (state: Snapshot) => T): Promise<T> {
+    try { return await this.store.update(edit) }
+    catch (error) {
+      if (remoteErrorOf(error)?.code === 'oa/storage') this.report({ provider, operation, category: 'storage' })
+      throw error
+    }
+  }
+
   async create(input: CreateInput, select: () => Promise<{ provider: AgentProvider; signal: AbortSignal }>): Promise<SessionRef> {
     const { hostId, operationId, agentId, cwd } = input
     const hash = digest([agentId, cwd, input.modelId, input.modeId])
@@ -83,7 +92,7 @@ export class Operations implements ActivitySource {
       const { provider, signal } = await select()
       const proposedId = brandString<OaSessionId>(randomUUID())
       const reservation: Reservation = { input, proposedId }
-      await this.store.update((state) => {
+      await this.persist(provider.key, 'create', (state) => {
         state.creates.push({
           operationId, digest: hash, agentId, cwd, proposedId, phase: 'reserved',
           provider: provider.key, instance: provider.instance,
@@ -98,7 +107,7 @@ export class Operations implements ActivitySource {
       } catch (error) {
         const problem = providerFailure(error, provider.key, 'create', this.report)
         const code = problem.details.code
-        const recovered = await this.store.update((state) => {
+        const recovered = await this.persist(provider.key, 'create', (state) => {
           const entry = state.creates.find(row => row.operationId === operationId)
           if (!entry) throw failure('storage')
           if (entry.phase === 'bound') return entry.proposedId
@@ -111,10 +120,10 @@ export class Operations implements ActivitySource {
         })
         this.publish()
         if (recovered) return { hostId, id: recovered }
-        if (code === 'offline' || code === 'timeout') throw failure('unknown-result', error)
+        if (code === 'offline' || code === 'timeout' || code === 'cancelled') throw failure('unknown-result', error)
         throw problem
       }
-      const id = await this.store.update((state) => {
+      const id = await this.persist(provider.key, 'create', (state) => {
         if (signal.aborted) throw failure('unknown-result')
         return bind(state, provider, created, reservation)
       })
@@ -149,13 +158,17 @@ export class Operations implements ActivitySource {
       if (previous) {
         if (previous.digest !== hash) throw failure('conflict')
         if (previous.status === 'failed') throw failure(previous.failure)
-        return { operationId, messageId: previous.messageId, status: previous.status }
+        if (previous.status === 'accepted') return { operationId, messageId: previous.messageId, status: previous.status }
+      } else if (this.store.state.sends.some(row => row.id === id && row.status === 'unknown')) {
+        throw failure('busy')
       }
       const { channel, signal, binding } = select()
-      const messageId = brandString<MessageId>(randomUUID())
-      await this.store.update((state) => {
-        state.sends.push({ id, operationId, digest: hash, messageId, status: 'unknown' })
-      })
+      const messageId = previous?.messageId ?? brandString<MessageId>(randomUUID())
+      if (!previous) {
+        await this.persist(binding.native.provider, 'send', (state) => {
+          state.sends.push({ id, operationId, digest: hash, messageId, status: 'unknown' })
+        })
+      }
       let receipt: SendReceipt
       try {
         signal.throwIfAborted()
@@ -165,7 +178,7 @@ export class Operations implements ActivitySource {
         const problem = providerFailure(error, binding.native.provider, 'send', this.report)
         const code = problem.details.code
         if (!uncertain(code)) {
-          const accepted = await this.store.update((state) => {
+          const accepted = await this.persist(binding.native.provider, 'send', (state) => {
             const index = state.sends.findIndex(entry => entry.messageId === messageId)
             const row = state.sends[index]
             if (!row) throw failure('storage')
@@ -178,19 +191,23 @@ export class Operations implements ActivitySource {
         receipt = { operationId, messageId, status: 'unknown' }
       }
       if (receipt.operationId !== operationId || receipt.messageId !== messageId) throw failure('conflict')
-      const status = await this.confirm(id, messageId, receipt.status)
+      const status = await this.confirm(id, messageId, receipt.status, binding.native.provider)
       return { operationId, messageId, status }
     }))
   }
 
-  async confirm(id: OaSessionId, message: MessageId, status: SendReceipt['status']): Promise<SendReceipt['status']> {
+  async confirm(id: OaSessionId, message: MessageId, status: SendReceipt['status'], provider?: ProviderKey): Promise<SendReceipt['status']> {
     const receipt = this.store.state.sends.find(send => send.id === id && send.messageId === message)
-    if (!receipt || receipt.status === 'failed') return status
-    if (receipt.status === 'accepted' || status === 'unknown') return receipt.status
-    await this.store.update((state) => {
-      const row = state.sends.find(send => send.id === id && send.messageId === message)
-      if (row?.status === 'unknown') row.status = status
-    })
+    if (!receipt || receipt.status === 'accepted') return receipt?.status ?? status
+    if (status === 'unknown') return status
+    const edit = (state: Snapshot): void => {
+      const index = state.sends.findIndex(send => send.id === id && send.messageId === message)
+      const row = state.sends[index]
+      if (!row) throw failure('storage')
+      state.sends[index] = { id, operationId: row.operationId, messageId: message, digest: row.digest, status }
+    }
+    if (provider) await this.persist(provider, 'send', edit)
+    else await this.store.update(edit)
     return status
   }
 }

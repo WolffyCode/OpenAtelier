@@ -27,7 +27,7 @@ class AgentView {
     this.feed = new SharedFeed(timeoutMs, (registration) => {
       for (const id of registration.provider.agentIds) {
         this.entries.set(id, {
-          hostId: query.hostId, id, label: id, availability: 'loading', login: 'checking',
+          hostId: query.hostId, id, label: 'Loading…', availability: 'loading', login: 'checking',
           models: [], modes: [], defaults: {}, capabilities: [],
         })
       }

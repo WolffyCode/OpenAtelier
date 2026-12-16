@@ -46,7 +46,10 @@ export function bind(state: Snapshot, provider: AgentProvider, session: NativeSe
     creation.phase = 'ready'
   } else {
     const pending = state.creates.find(row => row.proposedId === id)
-    if (pending && pending.phase !== 'ready') pending.phase = 'bound'
+    if (pending && pending.phase !== 'ready') {
+      delete pending.failure
+      pending.phase = 'bound'
+    }
   }
   if (existing && existing.updatedAt > session.updatedAt) {
     existing.removed = false

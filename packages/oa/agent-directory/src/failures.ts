@@ -3,8 +3,11 @@ import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { ProviderKey } from '@openatelier/agent-contracts/host'
 import type { Failure, FailureCode } from '@openatelier/agent-contracts/public'
 
+/** Turn failures belong to conversation items, never to operation receipts. */
+type OperationFailureCode = Exclude<FailureCode, 'turn-failed'>
+
 declare module '@deepseek-ai/dsh-typert-protocol' {
-  interface RemoteErrorDetailsMap extends Record<`oa/${FailureCode}`, Failure> {}
+  interface RemoteErrorDetailsMap extends Record<`oa/${OperationFailureCode}`, Failure & { code: OperationFailureCode }> {}
 }
 
 const messages = {
@@ -20,12 +23,12 @@ const messages = {
   storage: 'Cannot safely update the Session index',
   timeout: 'Provider did not answer in time',
   cancelled: 'Directory request cancelled',
-} satisfies Record<FailureCode, string>
+} satisfies Record<OperationFailureCode, string>
 
 const transient = new Set<FailureCode>(['busy', 'offline', 'timeout', 'cancelled'])
 
 /** Only the stable category and safe message travel to the client. */
-export function failure(code: FailureCode, cause?: unknown) {
+export function failure(code: OperationFailureCode, cause?: unknown) {
   const message = messages[code]
   return new RemoteError(`oa/${code}`, message, { code, message, retryable: transient.has(code) }, { cause })
 }
@@ -34,7 +37,7 @@ export type Report = (diagnostic: { provider: ProviderKey; operation: string; ca
 
 /** A missing acknowledgement cannot be treated as a confirmed rejection. */
 export function uncertain(code: FailureCode) {
-  return code === 'offline' || code === 'timeout' || code === 'busy' || code === 'unknown-result'
+  return code === 'offline' || code === 'timeout' || code === 'busy' || code === 'unknown-result' || code === 'cancelled'
 }
 
 /** Keep the cause on the Host error and pass only safe fields to the logger. */
@@ -43,9 +46,10 @@ export function providerFailure(error: unknown, provider: ProviderKey, operation
   const detail = remote?.details ?? error
   if (typeof detail === 'object' && detail !== null && 'code' in detail
     && typeof detail.code === 'string' && Object.hasOwn(messages, detail.code)) {
-    if (remote && detail.code === 'conflict') report({ provider, operation, category: detail.code })
-    return failure(detail.code as FailureCode, error)
+    if (remote && (detail.code === 'conflict' || detail.code === 'storage')) report({ provider, operation, category: detail.code })
+    return failure(detail.code as OperationFailureCode, error)
   }
+  if (error instanceof Error && error.name === 'AbortError') return failure('cancelled', error)
   const category = error instanceof Error ? error.constructor.name : typeof error
   report({ provider, operation, category })
   return failure('offline', error)

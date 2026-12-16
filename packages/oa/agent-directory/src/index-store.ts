@@ -14,6 +14,8 @@ import { failure } from './failures.ts'
 const directoryMode = 0o700
 const fileMode = 0o600
 const formatVersion = 1
+// A replacement Host can start while the old process drains interruptible work.
+export const writerHandoffMs = 8_000
 
 function identifier<T extends Branded<string>>() {
   return z.string().min(1).refine(id => id.trim() === id && !id.includes('\0')).transform(value => brandString<T>(value))
@@ -35,7 +37,7 @@ const binding = z.strictObject({
   recovery: z.enum(['ready', 'requires-resume', 'history-only', 'unknown']),
   actions: z.array(z.enum(['create', 'send', 'follow', 'cancel', 'respond', 'rename', 'archive', 'unarchive', 'mark-read'])),
 })
-const rejection = z.enum(['invalid', 'unsupported', 'not-found', 'conflict', 'stale', 'login-required', 'storage', 'cancelled'])
+const rejection = z.enum(['invalid', 'unsupported', 'not-found', 'conflict', 'stale', 'login-required', 'storage'])
 const snapshot = z.strictObject({
   formatVersion: z.literal(formatVersion), hostId,
   bindings: z.array(binding),
@@ -119,7 +121,7 @@ export class IndexStore {
   private constructor(private readonly path: string, private committed: Snapshot) {}
 
   /** Open under the deployment root. A damaged or foreign snapshot is never overwritten. */
-  static async open(root: string, owner: HostId): Promise<IndexStore> {
+  static async open(root: string, owner: HostId, waitMs = writerHandoffMs): Promise<IndexStore> {
     const directory = join(root, 'oa', 'contract')
     await privateDirectory(join(root, 'oa'))
     await privateDirectory(directory)
@@ -129,7 +131,7 @@ export class IndexStore {
     store.writer = withFileLock(path, async () => {
       acquired.resolve(undefined)
       await store.release.promise
-    })
+    }, { waitMs })
     await Promise.race([store.writer, acquired.promise])
     try {
       const stat = lstatSync(path, { throwIfNoEntry: false })

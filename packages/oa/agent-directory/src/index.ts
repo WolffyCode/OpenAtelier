@@ -9,7 +9,7 @@ import type { Directory, HostSource, EmbeddedClaim, ProviderRegistry } from '@op
 import { isAbsolute } from 'node:path'
 import { Catalog, Conversations, Index } from './remote.ts'
 import { DirectoryHost } from './directory.ts'
-import { IndexStore } from './index-store.ts'
+import { IndexStore, writerHandoffMs } from './index-store.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -29,10 +29,15 @@ export const inject = ['oaHostSource', 'workspaceRegistry', 'typert']
 export interface Config {
   /** Time to wait for a provider snapshot or Session identity, in milliseconds. */
   timeoutMs: number
+  /** Time to wait for the previous Host to release the index writer lock, in milliseconds. */
+  writerWaitMs?: number
 }
 
 /** Directory wait policy in milliseconds. */
-export const Config: z<Config> = z.object({ timeoutMs: z.natural().min(1).default(10_000) })
+export const Config: z<Config> = z.object({
+  timeoutMs: z.natural().min(1).default(10_000),
+  writerWaitMs: z.natural().default(writerHandoffMs),
+})
 
 /**
  * Install the public services and Host registration ports on the injected local Host.
@@ -43,7 +48,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const owner = ctx.oaHostSource.local()
   const root = process.env.OA_DATA_ROOT
   if (!owner.isLocal || !root || !isAbsolute(root)) throw new Error('Local Host identity and OA_DATA_ROOT are required')
-  const store = await IndexStore.open(root, owner.id)
+  const store = await IndexStore.open(root, owner.id, config.writerWaitMs)
   const host = new DirectoryHost(store, config.timeoutMs, (error) => { ctx.logger.warn('Agent provider operation failed', error) })
   ctx.effect(() => () => host.close())
   ctx.effect(() => ctx.workspaceRegistry.activities.register(host.operations))
