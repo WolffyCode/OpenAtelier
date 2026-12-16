@@ -89,6 +89,24 @@ export interface CameraFlightView {
   readonly isFocusShown: boolean
 }
 
+/**
+ * What a card shows of a flight (S3 2.2, 3): the target holds its focus frame back until its moment, then fades it in;
+ * the others are dimmed on a far flight until then.
+ */
+export type CardFlightRole = 'arriving' | 'target' | 'dimmed' | 'flying'
+
+/**
+ * A card's part in a flight.
+ * @param flight - the flight in progress, if any.
+ * @param cardId - the card.
+ * @returns its role; undefined while no flight is on.
+ */
+export function cardFlightRole(flight: CameraFlightView | undefined, cardId: CardId): CardFlightRole | undefined {
+  if (flight === undefined) return undefined
+  if (flight.targetCardId === cardId) return flight.isFocusShown ? 'target' : 'arriving'
+  return flight.dimsOthers ? 'dimmed' : 'flying'
+}
+
 interface Playing {
   readonly flight: CameraFlight
   readonly startedAt: number

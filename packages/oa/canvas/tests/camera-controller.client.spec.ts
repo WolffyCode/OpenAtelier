@@ -1,6 +1,6 @@
 /** The camera's flights (C9, S3): played frame by frame, held tiers, interruptions, the focus moment and reduced motion. */
 import { describe, expect, it } from 'vitest'
-import { CameraController, type CameraMotion } from '../src/client/camera-controller.ts'
+import { CameraController, cardFlightRole, type CameraMotion } from '../src/client/camera-controller.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import type { Camera, WorldRect } from '../src/layout/world.ts'
 import type { CardId } from '../src/types.ts'
@@ -156,4 +156,14 @@ describe('camera flights', () => {
     expect(camera.getSnapshot()).toEqual({ x: 380, y: 200, zoom: 1 })
     expect(controller.jumps.getSnapshot()).toBe(1)
   })
+})
+
+it('gives each card its part in a flight: the target arriving then focused, the others flying or dimmed', () => {
+  const target = 'a' as CardId
+  const other = 'b' as CardId
+  expect(cardFlightRole(undefined, target)).toBeUndefined()
+  expect(cardFlightRole({ targetCardId: target, dimsOthers: true, isFocusShown: false }, target)).toBe('arriving')
+  expect(cardFlightRole({ targetCardId: target, dimsOthers: true, isFocusShown: false }, other)).toBe('dimmed')
+  expect(cardFlightRole({ targetCardId: target, dimsOthers: false, isFocusShown: true }, target)).toBe('target')
+  expect(cardFlightRole({ targetCardId: undefined, dimsOthers: false, isFocusShown: false }, other)).toBe('flying')
 })

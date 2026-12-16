@@ -13,6 +13,7 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../../types.ts'
 import type { Extent, Point, WorldRect } from '../../layout/world.ts'
+import type { CardFlightRole } from '../camera-controller.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
 import { resizedFields, resizedRect, type ResizeEdge } from '../stage.ts'
 import { CANVAS_CARD_MENU_TARGET, type ContentPlace } from '../../contract.ts'
@@ -174,11 +175,13 @@ function otherHeaderCardAt(canvas: HTMLElement, ownId: CardId, client: Point): s
  * the card context.
  * @returns the card.
  */
-export function CardFrame({ card, isFocused, maximized, menus, context }: {
+export function CardFrame({ card, isFocused, maximized, flight, menus, context }: {
   readonly card: DrawnCard
   readonly isFocused: boolean
   /** Where the card fills the canvas while it is maximized (spec 4-11). */
   readonly maximized: ScreenPlacement | undefined
+  /** Its part in a camera flight (C9, S3), drawn by the stylesheet. */
+  readonly flight: CardFlightRole | undefined
   readonly menus: ContextMenuBindings
   readonly context: CardContext
 }) {
@@ -535,6 +538,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     data-oa-card={cardId}
     data-focused={isFocused ? '' : undefined}
     data-oa-paired={isPaired ? '' : undefined}
+    data-oa-flight={flight}
     data-maximized={isMaximized ? '' : undefined}
     data-pinned={pinned === undefined ? undefined : ''}
     data-merge-source={isMergeSource ? '' : undefined}

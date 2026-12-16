@@ -453,6 +453,39 @@ it('flies ⇧⌘2 to a far card by zooming out to no less than 50% and lands it 
   expect(await offMiddle(page, card)).toBeLessThan(2)
 })
 
+it('dims the other cards on a far flight and fades the focus frame in late, with nothing left after it lands (C9)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const { first } = await addSecondCard(page)
+  await first.locator('[data-oa-card-head]').click()
+  const target = String(await first.getAttribute('data-oa-card'))
+  await sendCardFarAway(page)
+  const record = page.evaluate(async (targetId) => {
+    const frames: { target: string | null; others: string[]; dimmedOpacity: number }[] = []
+    const end = performance.now() + 1200
+    while (performance.now() < end) {
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      const all = [...document.querySelectorAll<HTMLElement>('[data-oa-card]')]
+      const others = all.filter(card => card.dataset.oaCard !== targetId)
+      const dimmed = others.find(card => card.dataset.oaFlight === 'dimmed')
+      frames.push({
+        target: all.find(card => card.dataset.oaCard === targetId)?.dataset.oaFlight ?? null,
+        others: others.map(card => card.dataset.oaFlight ?? ''),
+        dimmedOpacity: dimmed === undefined ? 1 : Number(getComputedStyle(dimmed).opacity),
+      })
+    }
+    return frames
+  }, target)
+  const [frames] = await Promise.all([record, page.keyboard.press('Meta+Shift+Digit2')])
+  const targetRoles = frames.map(frame => frame.target)
+  expect(targetRoles).toContain('arriving')
+  expect(targetRoles).toContain('target')
+  expect(targetRoles.indexOf('arriving')).toBeLessThan(targetRoles.indexOf('target'))
+  expect(frames.some(frame => frame.others.includes('dimmed'))).toBe(true)
+  expect(Math.min(...frames.map(frame => frame.dimmedOpacity))).toBeLessThan(0.9)
+  expect(frames.at(-1)).toMatchObject({ target: null, others: [''] })
+})
+
 it('stops a flight where it is on a wheel, and jumps with reduced motion (C9)', async () => {
   const { page } = await openCanvas()
   await newChat(page)

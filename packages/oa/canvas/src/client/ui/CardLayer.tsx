@@ -10,6 +10,7 @@ import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-men
 import type { SnapGuide } from '../../layout/snap.ts'
 import { CARD_GAP, type Camera } from '../../layout/world.ts'
 import type { ComponentId } from '../../types.ts'
+import { cardFlightRole } from '../camera-controller.ts'
 import type { DrawnCard } from '../canvas-model.ts'
 import type { DetachedTab } from '../stage.ts'
 import type { CardContext } from './CardContent.tsx'
@@ -134,6 +135,7 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
   const maximizedCamera = useCamera(camera => maximizedId === undefined ? undefined : camera)
   const area = useArea(size => size)
   const tier = useObserved(stage.camera.tier)
+  const flight = useObserved(stage.camera.flight)
   // Below 50% cards only show (spec 1-07): what was half typed in one stops taking keys.
   useEffect(() => {
     const layer = world.current
@@ -184,6 +186,7 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
       card={card}
       isFocused={card.record.id === focusedCard}
       maximized={card.record.id === maximizedId ? maximized : undefined}
+      flight={cardFlightRole(flight, card.record.id)}
       menus={menus}
       context={context}
     />)}
