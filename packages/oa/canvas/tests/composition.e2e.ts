@@ -533,6 +533,28 @@ it('zooms the canvas with ⌥⌘= ⌥⌘− ⌥⌘0 on the web, frames all with 
   await expect.poll(async () => (await cameraOf(page)).zoom).toBe('100%')
 })
 
+it('draws a ⌘ + drag pan at once while a key zoom is still gliding, without sliding after it', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const world = page.locator('[data-oa-world]')
+  await page.mouse.move(900, 600)
+  // The pan starts inside the 220 ms glide of the key zoom.
+  await page.keyboard.press('Meta+Alt+Minus')
+  await page.keyboard.down('Meta')
+  await page.mouse.down()
+  await page.mouse.move(600, 500, { steps: 3 })
+  const drawn = await world.evaluate((element) => {
+    const layer = element as HTMLElement
+    const shown = new DOMMatrix(getComputedStyle(layer).transform)
+    const target = new DOMMatrix(layer.style.transform)
+    return { transition: layer.style.transition, offset: Math.hypot(shown.e - target.e, shown.f - target.f) }
+  })
+  await page.mouse.up()
+  await page.keyboard.up('Meta')
+  expect(drawn.transition).toBe('')
+  expect(drawn.offset).toBeLessThan(0.5)
+})
+
 it('does nothing for a plain wheel or a plain drag on the empty canvas, and says so the first 3 times only', async () => {
   const { page } = await openCanvas()
   const before = await cameraOf(page)

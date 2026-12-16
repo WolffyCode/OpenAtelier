@@ -252,7 +252,12 @@ export function CanvasStage({
     /* v8 ignore next -- the effect runs after both elements mounted */
     if (element === null || layer === null) return undefined
     const { camera, area } = stage.viewport
+    // A move that did not ask to glide (a pan, a ⌘ + wheel zoom) is drawn at once, even during an earlier glide.
+    let glidesSeen = stage.glides.getSnapshot()
     const place = (): void => {
+      const glides = stage.glides.getSnapshot()
+      if (glides === glidesSeen) layer.style.transition = ''
+      glidesSeen = glides
       const current = camera.getSnapshot()
       layer.style.transform = worldTransformOf(current)
       placeDotGrid(element, current)
