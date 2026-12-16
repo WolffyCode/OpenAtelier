@@ -9,7 +9,7 @@ import type { HostObservable, PropsRenderSlots, Translate } from '@deepseek-ai/d
 import type { Availability } from '../../contract.ts'
 import type { CardId, ComponentRecord } from '../../types.ts'
 import type { Placeholder } from '../canvas-model.ts'
-import { bodyOccurrence, createOccurrence, type BodyOccurrence } from '../occurrences.ts'
+import { bodyOccurrence, createOccurrence, startingOccurrence, type BodyOccurrence } from '../occurrences.ts'
 import type { CanvasLocaleKey } from '../locales.ts'
 import type { StageController } from '../stage.ts'
 import { componentSignals } from '../view-signals.ts'
@@ -43,7 +43,9 @@ function trackScrolling(content: HTMLDivElement | null) {
 }
 
 /** The slots a card renders into. */
-export type CardSlots = PropsRenderSlots<'canvas.component.body' | 'canvas.component.create' | 'canvas.component.icon'>
+export type CardSlots = PropsRenderSlots<
+  'canvas.component.body' | 'canvas.component.create' | 'canvas.component.starting' | 'canvas.component.icon'
+>
 
 /** What every part of a card gets. */
 export interface CardContext extends CardSlots {
@@ -136,13 +138,19 @@ export function ComponentContent({ record, context }: { readonly record: Compone
 }
 
 /**
- * A placeholder: the kind's create view, or a waiting line while `init` runs.
+ * A placeholder: the kind's create view; while `init` runs, the kind's starting view, or a waiting line.
  * @param props - the placeholder and the card context.
  * @returns the tab content.
  */
 export function PlaceholderContent({ placeholder, context }: { readonly placeholder: Placeholder; readonly context: CardContext }) {
   const { stage, renderSlot, t } = context
   const source = useMemo(() => createOccurrence(placeholder, stage.model), [placeholder, stage])
+  const startingSource = useMemo(() => startingOccurrence(placeholder, stage.model), [placeholder, stage])
+  if (placeholder.hasStartingView) {
+    return <div className={css.body}>
+      {renderSlot('canvas.component.starting', {}, { entryKey: placeholder.type.implementation, hookContext: startingSource })}
+    </div>
+  }
   if (placeholder.mode === 'init') return <Message>{t('tab.creating')}</Message>
   return <div className={css.body}>
     {renderSlot('canvas.component.create', {}, { entryKey: placeholder.type.implementation, hookContext: source })}

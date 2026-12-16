@@ -84,6 +84,12 @@
   box-shadow: 0 0 0 1px var(--dsw-alias-border-selected), var(--oa-card-shadow-focus);
 }
 
+/* Another card shows what the focused card shows (S12 6.1): a dashed ring of the secondary tone, 4 outside. */
+.card[data-oa-paired] {
+  outline: 1.5px dashed color-mix(in srgb, var(--oa-tone-secondary) 70%, transparent);
+  outline-offset: 4px;
+}
+
 .head {
   font-size: var(--oa-shell-font-size);
   position: relative;
@@ -105,6 +111,22 @@
   text-overflow: ellipsis;
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
+}
+
+/* How many cards show this tab's content (S12 6.1): the sync icon and the count, in the secondary tone. */
+.syncBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--oa-tone-secondary);
+  background: color-mix(in srgb, var(--oa-tone-secondary) 14%, transparent);
 }
 
 .card[data-focused] .head > .title {

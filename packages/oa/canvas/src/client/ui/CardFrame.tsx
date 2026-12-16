@@ -9,12 +9,13 @@ import {
   type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
 } from 'react'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import type { CardId, ComponentId, PinnedPlace } from '../../types.ts'
+import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../../types.ts'
 import type { Extent, Point, WorldRect } from '../../layout/world.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
 import { resizedFields, resizedRect, type ResizeEdge } from '../stage.ts'
-import { CANVAS_CARD_MENU_TARGET } from '../../contract.ts'
+import { CANVAS_CARD_MENU_TARGET, type ContentPlace } from '../../contract.ts'
 import { ComponentContent, NewComponentGrid, PlaceholderContent, type CardContext } from './CardContent.tsx'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
@@ -77,6 +78,46 @@ function RestoreIcon() {
  * @param props - the tab and the card context.
  * @returns the label.
  */
+/**
+ * Where a content is open besides here, for the sync badge's tip: this canvas first, then each other canvas by name.
+ * @param places - every tab showing the content.
+ * @param shownCanvas - the canvas in front.
+ * @param context - the card context (model, words).
+ * @returns the tip, e.g. 「开在 2 张卡里：这张画布 1 张、『周报』1 张」.
+ */
+function syncTipOf(places: readonly ContentPlace[], shownCanvas: CanvasId, context: CardContext): string {
+  const { stage, t } = context
+  const cardsByCanvas = new Map<CanvasId, Set<CardId>>()
+  for (const place of places) cardsByCanvas.set(place.canvasId, (cardsByCanvas.get(place.canvasId) ?? new Set()).add(place.cardId))
+  const canvases = [...cardsByCanvas.keys()].sort((left, right) => Number(right === shownCanvas) - Number(left === shownCanvas))
+  const parts = canvases.map((canvasId) => {
+    const count = cardsByCanvas.get(canvasId)?.size ?? 0
+    if (canvasId === shownCanvas) return t('tab.sync.here', { count })
+    return t('tab.sync.there', { count, name: stage.model.canvasName(canvasId) ?? '' })
+  })
+  const cardCount = new Set(places.map(place => place.cardId)).size
+  return t('tab.sync.title', { count: cardCount, where: parts.join(t('tab.sync.separator')) })
+}
+
+/**
+ * The sync badge after a tab's title: how many cards show the same content, on every canvas (S12 6.1, K12). Nothing
+ * while only this card shows it.
+ * @param props - the tab and the card context.
+ * @returns the badge, or nothing.
+ */
+function SyncBadge({ componentId, context }: { readonly componentId: ComponentId; readonly context: CardContext }) {
+  const { stage } = context
+  const placesSource = useMemo(() => stage.model.placesOfComponent(componentId), [stage, componentId])
+  const places = useObserved(placesSource)
+  const cardCount = new Set(places.map(place => place.cardId)).size
+  if (cardCount < 2) return null
+  const tip = syncTipOf(places, stage.canvasId, context)
+  return <span className={css.syncBadge} data-oa-sync-badge={cardCount} title={tip} aria-label={tip}>
+    <Icon name='sync-cards' size={11} />
+    {cardCount}
+  </span>
+}
+
 export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly context: CardContext }) {
   const { stage, renderSlot, t } = context
   const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
@@ -92,6 +133,7 @@ export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly co
   return <>
     {type !== undefined && <span className={css.icon}>{renderSlot('canvas.component.icon', { size: 16 }, { entryKey: type.implementation })}</span>}
     <span className={css.title}>{isCreating ? t('tab.creating') : label}</span>
+    {record !== undefined && <SyncBadge componentId={record.id} context={context} />}
   </>
 }
 
@@ -167,6 +209,8 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
   const [draggedTab, setDraggedTab] = useState<ComponentId | undefined>(undefined)
   // The size a resize gives the card, shown beside it while the drag lasts (演示页 .guide.size).
   const [resizedSize, setResizedSize] = useState<Extent | undefined>(undefined)
+  // The focused tab's content is open here too (S12 6.1): a dashed ring says the two cards are one.
+  const isPaired = useObserved(stage.model.pairedCards).has(cardId)
   const merge = useObserved(stage.mergePreview)
   // Only a whole card moved gives way to the chip; a card a tab is dragged out of stays.
   const isMergeSource = merge?.sourceId === cardId && merge.tabId === undefined
@@ -490,6 +534,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     className={css.card}
     data-oa-card={cardId}
     data-focused={isFocused ? '' : undefined}
+    data-oa-paired={isPaired ? '' : undefined}
     data-maximized={isMaximized ? '' : undefined}
     data-pinned={pinned === undefined ? undefined : ''}
     data-merge-source={isMergeSource ? '' : undefined}

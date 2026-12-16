@@ -7,6 +7,7 @@ import type { PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deep
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ChatContentInfo } from '@openatelier/component-chat/client/contract'
 import { toDshSessionId, toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
+import css from './Body.module.css'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
@@ -107,8 +108,12 @@ export class EmbeddedSessions {
     }
   }
 
-  focus(reference: SessionReference): void {
-    this.ctx.conversation.input.for(reference.binding.ctx).focus()
+  /**
+   * Give the keyboard to one card's composer of the Session: a Session open in several cards has one per card, named
+   * by the tab's component id (its surface instance).
+   */
+  focus(reference: SessionReference, instance: string): void {
+    this.ctx.conversation.input.for(reference.binding.ctx).focus(instance)
   }
 
   dispose(): void {
@@ -125,7 +130,7 @@ interface Mount {
 interface EmbeddedProps {
   acquire: (info: ChatContentInfo) => SessionReference
   picker: (info: ChatContentInfo, lifetime: AbortSignal) => WorkspaceSelectedHandler
-  focus: (reference: SessionReference) => void
+  focus: (reference: SessionReference, instance: string) => void
 }
 
 export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRenderSlots<'oa.chat.embedded.panel'> & EmbeddedProps) {
@@ -172,7 +177,7 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
       if (!live || signal.aborted) return
       const { seq, taken } = focusRequest.getSnapshot()
       if (seq <= taken) return
-      focus(mount.reference)
+      focus(mount.reference, info.component.id)
       info.focus.focusTaken(seq)
     }
     const stop = focusRequest.subscribe(receive)
@@ -186,7 +191,7 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
     }
   }, [mount, info, focus])
 
-  return <div className="oa-embedded-chat" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+  return <div className={css.root}>
     {failure && <div role="alert">{failure}</div>}
     {mount && <SessionProvider session={mount.reference}>
       {renderSlot('oa.chat.embedded.panel', { info, select: mount.select })}

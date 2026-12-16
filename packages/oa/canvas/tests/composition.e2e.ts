@@ -289,6 +289,87 @@ it('approves one workspace action on the card', async () => {
   await page.locator('p').filter({ hasText: 'script completed' }).waitFor()
 })
 
+/** The one chat card's Session opened again in a second card, as 「新建卡片打开」 does (K12, S12 5.1). */
+async function openSessionAgain(page: Page) {
+  const firstId = String(await page.locator(cards).getAttribute('data-oa-card'))
+  const [opened] = await page.evaluate<[string, string][]>('window.__OA_PROBE__.sessions()')
+  const session = opened?.[1]
+  if (session === undefined) throw new Error('no chat on the canvas')
+  const status = await page.evaluate((id: string) => (window as unknown as { __OA_PROBE__: { openAgain(id: string): Promise<string> } })
+    .__OA_PROBE__.openAgain(id), session)
+  expect(status).toBe('opened')
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  const first = page.locator('[data-oa-card="' + firstId + '"]')
+  const second = page.locator('[data-oa-card]:not([data-oa-card="' + firstId + '"])')
+  await second.locator(editor).waitFor()
+  return { first, second }
+}
+
+const isPaired = (card: Locator) => card.evaluate((element: HTMLElement) => element.hasAttribute('data-oa-paired'))
+const typingElsewhereLine = (card: Locator) => card.locator('[data-composer-typing-elsewhere]')
+
+it('keeps one Session in two cards in step: what is typed, where it is typed, and a message sent from either (K12)', async () => {
+  const { page } = await openCanvas('script')
+  await newChat(page)
+  const { first, second } = await openSessionAgain(page)
+  await expect.poll(() => first.locator('[data-oa-sync-badge="2"]').count()).toBe(1)
+  await expect.poll(() => second.locator('[data-oa-sync-badge="2"]').count()).toBe(1)
+  // The card opened again holds the keyboard from the start: typing there, the first card says so.
+  await second.locator(focus).waitFor()
+  await page.keyboard.type('hey, ')
+  await expect.poll(() => first.locator(editor).textContent()).toBe('hey, ')
+  await expect.poll(() => typingElsewhereLine(first).count()).toBe(1)
+  await first.locator(editor).click()
+  await first.locator(focus).waitFor()
+  await page.keyboard.type('hello')
+  // The other card shows the same text with no caret, rings its input and says it is typed elsewhere.
+  await expect.poll(() => second.locator(editor).textContent()).toBe('hey, hello')
+  await expect.poll(() => typingElsewhereLine(second).textContent()).toBe('Typing in another card…')
+  expect(await second.locator('[data-composer-card][data-typing-elsewhere]').count()).toBe(1)
+  expect(await typingElsewhereLine(first).count()).toBe(0)
+  expect(await isPaired(second)).toBe(true)
+  expect(await isPaired(first)).toBe(false)
+  // Clicking into the other card types on there, in the same draft.
+  await second.locator(editor).click()
+  await page.keyboard.type(' world')
+  await expect.poll(() => first.locator(editor).textContent()).toBe('hey, hello world')
+  await expect.poll(() => typingElsewhereLine(first).count()).toBe(1)
+  expect(await typingElsewhereLine(second).count()).toBe(0)
+  await page.keyboard.press('Enter')
+  for (const card of [first, second]) {
+    await card.locator('p').filter({ hasText: 'script completed' }).waitFor()
+    await expect.poll(() => card.locator(editor).textContent()).toBe('')
+  }
+})
+
+it('keeps what is typed right after ⌥⌘N, while the Host is still making the Session, in its input (K12)', async () => {
+  const { page } = await openCanvas()
+  // No wait at all: the card's input is there from the first frame, before the Session exists.
+  await page.keyboard.press('Meta+Alt+KeyN')
+  await page.keyboard.type('hi')
+  const card = page.locator(cards)
+  await expect.poll(() => card.locator(editor).textContent(), { timeout: 8000 }).toBe('hi')
+  await card.locator(focus).waitFor()
+  await page.keyboard.type('!')
+  await expect.poll(() => card.locator(editor).textContent()).toBe('hi!')
+})
+
+it('shows one approval in both cards of a Session, and an approval in either answers it in both (K12)', async () => {
+  const { page } = await openCanvas('script')
+  await newChat(page)
+  await page.locator('[aria-label^="Access mode"]').click()
+  await page.getByRole('menuitem', { name: 'Read Only' }).click()
+  const { first, second } = await openSessionAgain(page)
+  await first.locator(editor).click()
+  await say(page, 'scenario-approval')
+  await first.getByRole('button', { name: 'Allow once' }).waitFor()
+  await second.getByRole('button', { name: 'Allow once' }).click()
+  for (const card of [first, second]) {
+    await card.locator('p').filter({ hasText: 'script completed' }).waitFor()
+    expect(await card.getByRole('button', { name: 'Allow once' }).count()).toBe(0)
+  }
+})
+
 it('queues on a busy conversation', async () => {
   const { page } = await openCanvas('script')
   await newChat(page)

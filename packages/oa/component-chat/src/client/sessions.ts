@@ -6,6 +6,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { ComponentId, ComponentCreateInfo, OpenResult, WorldPoint } from '@openatelier/canvas/client/contract'
 import { toDshSessionId, toDshSessionTarget, toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
+import type { StartingDrafts } from './starting.tsx'
 import { CHAT_KIND, type ChatKind, type ChatState, type ConversationTargetOf } from '../contract.ts'
 import { observe, type Targets } from './targets.ts'
 
@@ -34,7 +35,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   readonly sessionsOnCanvas
   readonly locations
 
-  constructor(private readonly ctx: Context, private readonly targets: Targets) {
+  constructor(private readonly ctx: Context, private readonly targets: Targets, private readonly starting: StartingDrafts) {
     this.locations = observe([ctx.canvas.components], () => {
       const locations = new Map<OaSessionId, ComponentId>()
       for (const { item, target } of this.entries()) locations.set(target.session, item.id)
@@ -200,6 +201,8 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
           first: { kind: CHAT_KIND, mode: 'init', init: async (signal) => {
             const state = await this.initialize(request, signal, 'init')
             if (state?.target.type === 'session') created = toDshSessionId(state.target.session)
+            // The card showed an input while the Session was made; what was typed there becomes its draft (K12).
+            if (state !== undefined) await this.starting.settle(signal, state.target, this.ctx.hosts.local)
             return state
           } },
         })

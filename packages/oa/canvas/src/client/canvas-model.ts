@@ -19,8 +19,8 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type {
   CanvasComponentType, CanvasService, CardOpenResult, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
-  CreateCardOptions, FocusRequest, FocusTarget, NewComponent, OpenOptions, OpenResult, RevealOptions, SceneKind,
-  SceneRequest, UnfinishedTab,
+  ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, NewComponent, OpenOptions, OpenResult, RevealOptions,
+  SceneKind, SceneRequest, UnfinishedTab,
 } from '../contract.ts'
 import { isPinned, newComponentRecord } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
@@ -35,6 +35,8 @@ import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 export const EMPTY_CARD_SIZE: Extent = { w: 420, h: 300 }
 /** The host part of an identity key for a component that has no host. */
 const CLIENT_HOST = 'client'
+const NO_PLACES: readonly ContentPlace[] = []
+const NO_CARDS: ReadonlySet<CardId> = new Set()
 /** The one link group of the owner's default: a card opens everything into one card. */
 const ALL_IN_ONE_LINK_GROUP = 'all'
 // Reserve the island's 36px height plus 12px clearance on each side in screen coordinates.
@@ -72,6 +74,8 @@ export interface CanvasModelOptions {
   readonly camera: CameraController
   /** Whether an implementation registered a create view in `canvas.component.create`. */
   readonly hasCreateView: (implementation: string) => boolean
+  /** Whether an implementation registered a starting view in `canvas.component.starting`. */
+  readonly hasStartingView: (implementation: string) => boolean
   /** Say on the canvas that this kind of content cannot be shown yet. */
   readonly notifyUnsupported: () => void
   readonly newId: () => string
@@ -98,6 +102,8 @@ export interface Placeholder {
   readonly type: ErasedComponentType
   readonly hostId: HostId | undefined
   readonly mode: 'init' | 'create'
+  /** An `init` placeholder whose kind shows its starting view meanwhile (K12), rather than saying it is being made. */
+  readonly hasStartingView: boolean
   /** The card was written for this placeholder and goes with it when it is withdrawn empty. */
   readonly isNewCard: boolean
   readonly near: ComponentId | undefined
@@ -186,6 +192,20 @@ const NOTHING_WRITTEN: Promise<void> = Promise.resolve()
 /** The links of a card that has none, shared so the summaries compare equal. */
 const NO_LINKS: CardSummary['links'] = Object.freeze({})
 
+/** One content, whichever tab shows it: kind, host and identity; undefined for a kind whose state has no identity. */
+function contentKeyOf(type: ErasedComponentType, hostId: HostId | undefined, state: unknown): string | undefined {
+  const identity = type.identityOf(state)
+  return identity === undefined ? undefined : JSON.stringify([type.kind, hostId ?? CLIENT_HOST, identity])
+}
+
+function samePlace(left: ContentPlace, right: ContentPlace): boolean {
+  return left.canvasId === right.canvasId && left.cardId === right.cardId && left.componentId === right.componentId
+}
+
+function sameCardSet(left: ReadonlySet<CardId>, right: ReadonlySet<CardId>): boolean {
+  return left.size === right.size && [...left].every(cardId => right.has(cardId))
+}
+
 function sameFocus(left: FocusTarget | undefined, right: FocusTarget | undefined): boolean {
   return left?.cardId === right?.cardId && left?.componentId === right?.componentId
 }
@@ -221,6 +241,13 @@ export class CanvasModel implements CanvasService {
   readonly drawn: HostObservable<readonly DrawnCard[]>
   readonly cards: HostObservable<readonly CardSummary[]>
   readonly components: HostObservable<readonly ComponentSummary[]>
+  /**
+   * Every open tab of every canvas but deleted ones, by the content it shows (kind, host, identity): one content can be
+   * open in several cards (K12), and the sync badge, the paired cards and `placesOf` all read this one index.
+   */
+  private readonly placesByContent: HostObservable<ReadonlyMap<string, readonly ContentPlace[]>>
+  /** The other cards of the canvas shown whose tab shows what the focused tab shows (S12 6.1 配对描边). */
+  readonly pairedCards: HostObservable<ReadonlySet<CardId>>
 
   /** @param options - records, registry, camera and the plugin's helpers. */
   constructor(private readonly options: CanvasModelOptions) {
@@ -231,6 +258,8 @@ export class CanvasModel implements CanvasService {
     this.drawn = derived(sources, () => this.computeDrawn(), sameItemsBy(sameDrawnCard))
     this.cards = derived([records, canvas], () => this.computeCards(), sameItemsBy(sameCardSummary))
     this.components = derived(sources, () => this.computeComponents(), sameItemsBy(sameComponentSummary))
+    this.placesByContent = derived([records, registry.revision], () => this.computePlacesByContent())
+    this.pairedCards = derived([this.focused, this.drawn, this.placesByContent], () => this.computePairedCards(), sameCardSet)
     // The records and the model are made together for one connection and dropped together, so this needs no release.
     records.subscribe(() => { this.reconcile() })
     canvas.subscribe(() => { this.switchCanvas() })
@@ -245,6 +274,38 @@ export class CanvasModel implements CanvasService {
 
   open(request: SceneRequest, options: OpenOptions): Promise<OpenResult> {
     return this.settle(this.enqueue(() => this.openStep(request, options)))
+  }
+
+  placesOf(request: SceneRequest): HostObservable<readonly ContentPlace[]> {
+    return derived([this.placesByContent, this.options.registry.revision], () => {
+      const acceptor = this.acceptorOf(request)
+      if (!acceptor.ok) return NO_PLACES
+      const parsed = acceptor.type.parse(acceptor.state)
+      if (!parsed.ok) return NO_PLACES
+      const key = contentKeyOf(acceptor.type, this.hostFor(acceptor.type, request.host), parsed.state)
+      return key === undefined ? NO_PLACES : this.placesByContent.getSnapshot().get(key) ?? NO_PLACES
+    }, sameItemsBy(samePlace))
+  }
+
+  /**
+   * Every open tab showing what this tab shows, itself included (the sync badge on its label).
+   * @param componentId - a committed tab.
+   * @returns the places; just this tab, or none, while nothing else shows it.
+   */
+  placesOfComponent(componentId: ComponentId): HostObservable<readonly ContentPlace[]> {
+    return derived([this.placesByContent], () => {
+      const key = this.contentKeyOfComponent(componentId)
+      return key === undefined ? NO_PLACES : this.placesByContent.getSnapshot().get(key) ?? NO_PLACES
+    }, sameItemsBy(samePlace))
+  }
+
+  /**
+   * A canvas's name, for saying where else a tab is open.
+   * @param canvasId - the canvas.
+   * @returns its name; undefined when there is no such canvas.
+   */
+  canvasName(canvasId: CanvasId): string | undefined {
+    return this.view.canvases.get(canvasId)?.name
   }
 
   canOpen(request: SceneRequest): HostObservable<boolean> {
@@ -660,6 +721,13 @@ export class CanvasModel implements CanvasService {
     const parsed = acceptor.type.parse(acceptor.state)
     if (!parsed.ok) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
     const hostId = this.hostFor(acceptor.type, request.host)
+    const fromCard = options.from === undefined ? undefined : this.cardOfComponent(options.from)
+    const nearCard = options.near ?? fromCard?.id
+    if (options.inNewCard === true) {
+      // Asked for a second card of what is open already (S12 5.1): no pick, no link, no reveal of the one open.
+      if (options.userInitiated) this.openChoice.set(undefined)
+      return this.placeAnew(acceptor.type, parsed.state, hostId, { placement: { nearCard } }, options.userInitiated)
+    }
     // A newer open of the user's makes a waiting pick stale. Only the user is asked: a background open (an agent's)
     // reveals one of the cards as before and moves nothing.
     if (options.userInitiated) {
@@ -671,8 +739,6 @@ export class CanvasModel implements CanvasService {
     const explicit = options.card === undefined ? undefined : this.openCard(options.card)
     const linked = explicit === undefined ? this.linkedRoute(request.scene, options.from) : undefined
     if (linked !== undefined) return this.openLinked(linked, acceptor.type, parsed.state, hostId, options.userInitiated)
-    const fromCard = options.from === undefined ? undefined : this.cardOfComponent(options.from)
-    const nearCard = options.near ?? fromCard?.id
     const target: ResolvedDestination = explicit === undefined ? { placement: { nearCard } } : { card: explicit }
     return this.placeState(acceptor.type, parsed.state, hostId, target, options.userInitiated)
   }
@@ -758,6 +824,7 @@ export class CanvasModel implements CanvasService {
       type,
       hostId,
       mode: component.mode,
+      hasStartingView: component.mode === 'init' && this.options.hasStartingView(type.implementation),
       isNewCard,
       near: focusedHere?.componentId,
       userInitiated,
@@ -775,6 +842,8 @@ export class CanvasModel implements CanvasService {
     const written = this.write(changes)
     if (userInitiated) {
       this.focused.set({ cardId: card.id, componentId: placeholder.id })
+      // A starting view takes the keyboard while its tab is made, so what the user types right away is kept (K12).
+      if (placeholder.hasStartingView) this.requestKeyboard(placeholder.id)
       this.bringIntoView(card)
     }
     return { result: { status: 'held', placeholder }, written }
@@ -854,6 +923,14 @@ export class CanvasModel implements CanvasService {
   ): StepOutcome<OpenResult> {
     const existing = this.findSame(this.currentCanvasId(), type, hostId, state)
     if (existing !== undefined) return this.revealComponent(existing, userInitiated, userInitiated)
+    return this.placeAnew(type, state, hostId, target, userInitiated)
+  }
+
+  /** Put the state in a tab of its own where the open goes, whether or not the canvas already shows it. */
+  private placeAnew(
+    type: ErasedComponentType, state: unknown, hostId: HostId | undefined,
+    target: ResolvedDestination, userInitiated: boolean,
+  ): StepOutcome<OpenResult> {
     if ('card' in target) {
       this.decidePlacement({ kind: 'into-card', cardId: target.card.id, userInitiated })
       return this.commitInto(target.card, type, hostId, state, userInitiated)
@@ -1249,7 +1326,38 @@ export class CanvasModel implements CanvasService {
     return components.find(component => component.id === card.selected)?.id ?? components[0]?.id
   }
 
-  /** The same content on this canvas: same host, kind and identity, in an open or closed card. */
+  private contentKeyOfComponent(componentId: ComponentId): string | undefined {
+    const component = this.view.components.get(componentId)
+    const type = component === undefined ? undefined : this.options.registry.effective(component.kind)
+    return component === undefined || type === undefined ? undefined : contentKeyOf(type, component.hostId, component.state)
+  }
+
+  private computePlacesByContent(): ReadonlyMap<string, readonly ContentPlace[]> {
+    const { canvases, cards, components } = this.view
+    const places = new Map<string, ContentPlace[]>()
+    for (const component of components.values()) {
+      const card = cards.get(component.cardId)
+      const isCardOpen = card?.status === 'open' && canvases.get(card.canvasId)?.status !== 'deleted'
+      if (card === undefined || !isCardOpen) continue
+      const key = this.contentKeyOfComponent(component.id)
+      if (key === undefined) continue
+      const place: ContentPlace = { canvasId: card.canvasId, cardId: card.id, componentId: component.id }
+      places.set(key, [...places.get(key) ?? [], place])
+    }
+    return places
+  }
+
+  private computePairedCards(): ReadonlySet<CardId> {
+    const focus = this.focused.getSnapshot()
+    const key = focus === undefined ? undefined : this.contentKeyOfComponent(focus.componentId)
+    if (focus === undefined || key === undefined) return NO_CARDS
+    const shownTabs = new Set(this.drawn.getSnapshot().map(card => card.selected))
+    const paired = (this.placesByContent.getSnapshot().get(key) ?? NO_PLACES)
+      .filter(place => place.cardId !== focus.cardId && shownTabs.has(place.componentId))
+      .map(place => place.cardId)
+    return paired.length === 0 ? NO_CARDS : new Set(paired)
+  }
+
   /** The committed tabs of a canvas, in open or closed cards, that show the same content as this state. */
   private sameComponents(canvasId: CanvasId, type: ErasedComponentType, hostId: HostId | undefined, state: unknown): ComponentRecord[] {
     const identity = type.identityOf(state)

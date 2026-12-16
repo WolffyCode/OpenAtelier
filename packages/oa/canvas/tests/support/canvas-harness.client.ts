@@ -10,6 +10,7 @@ export { CANVAS_ID, LOCAL_HOST } from './memory-canvas.client.ts'
 export interface HarnessOptions {
   readonly snapshot?: CanvasSnapshot
   readonly createViews?: readonly string[]
+  readonly startingViews?: readonly string[]
   readonly area?: AreaSize
   readonly decidePlacement?: MemoryCanvasOptions['decidePlacement']
 }

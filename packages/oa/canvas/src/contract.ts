@@ -127,7 +127,19 @@ export interface OpenOptions {
   readonly card?: CardId
   /** A new card goes beside this card (K10), like `createCard`'s `near`; it wins over the card of `from`. */
   readonly near?: CardId
+  /**
+   * Open in a new card even when this canvas already shows the same content (S12 5.1 「新建卡片打开」): it then shows in
+   * both cards, kept in step by its kind (K12). `card` and links do not apply.
+   */
+  readonly inNewCard?: boolean
   readonly userInitiated: boolean
+}
+
+/** One open tab showing a content, its card and its canvas (K12: one Session can be open in several cards). */
+export interface ContentPlace {
+  readonly canvasId: CanvasId
+  readonly cardId: CardId
+  readonly componentId: ComponentId
 }
 
 /** A tab and the card it is in: the focused component, or a card an open could go to. */
@@ -232,6 +244,11 @@ export interface CanvasService {
   readonly components: HostObservable<readonly ComponentSummary[]>
   readonly focused: HostObservable<FocusTarget | undefined>
   readonly currentCanvas: HostObservable<CanvasId>
+  /**
+   * Every open tab showing what this request opens, on every canvas but deleted ones, in no particular order (S12 6.1:
+   * one notice for a Session open in several cards, the 「画布 › 卡」 pick, the sync badge). Empty when no kind takes it.
+   */
+  placesOf(request: SceneRequest): HostObservable<readonly ContentPlace[]>
 }
 
 /** A request for the body to take keyboard focus: `seq` only grows; `taken` is the largest `seq` the body took. */
@@ -279,6 +296,20 @@ export interface ComponentCreateInfo<K extends string = string> {
 /** The `useComponentCreate` hook a creation view receives. */
 export type UseComponentCreate = <K extends string = string>() => ComponentCreateInfo<K>
 
+/**
+ * What a starting view gets while its kind's `init` runs: the tab's create context (its `signal` is the one `init`
+ * receives, so the two can find each other) and the tab's keyboard requests (K12: ⌥⌘N shows the new Session's input
+ * at once, before the Host has made it).
+ */
+export interface ComponentStartingInfo {
+  readonly context: ComponentCreateContext
+  readonly focusRequest: HostObservable<FocusRequest>
+  /** Report that the view took the keyboard for this request. */
+  readonly focusTaken: (seq: number) => void
+}
+/** The `useComponentStarting` hook a starting view receives. */
+export type UseComponentStarting = () => ComponentStartingInfo
+
 /** Context menu target value of the canvas background. */
 export interface CanvasMenuTarget { readonly canvasId: CanvasId; readonly at: WorldPoint }
 /** Context menu target value of a card. */
@@ -292,6 +323,8 @@ export const COMPONENT_BODY_SLOT = 'canvas.component.body'
 export const COMPONENT_ICON_SLOT = 'canvas.component.icon'
 /** Keyed slot of creation views; keys are implementations. */
 export const COMPONENT_CREATE_SLOT = 'canvas.component.create'
+/** Keyed slot of starting views, shown while a kind's `init` runs; keys are implementations. */
+export const COMPONENT_STARTING_SLOT = 'canvas.component.starting'
 /** Context menu target of the canvas background. */
 export const CANVAS_MENU_TARGET = 'canvas'
 /** Context menu target of a card. */
@@ -325,6 +358,16 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
       scope: 'root'
       hookContext: HostObservable<ComponentCreateInfo>
       inject: { hooks: { componentCreate: SlotHookFactory<'canvas.component.create', UseComponentCreate> } }
+    }
+    /**
+     * What one component kind shows in its tab while its `init` runs. Register under the kind's `implementation`; the
+     * component receives `useComponentStarting`. Without a registration the tab says it is being made.
+     */
+    'canvas.component.starting': {
+      kind: 'keyed'
+      scope: 'root'
+      hookContext: HostObservable<ComponentStartingInfo>
+      inject: { hooks: { componentStarting: SlotHookFactory<'canvas.component.starting', UseComponentStarting> } }
     }
     /**
      * The icon of one component kind. Register under the kind's `implementation`; the component receives the pixel

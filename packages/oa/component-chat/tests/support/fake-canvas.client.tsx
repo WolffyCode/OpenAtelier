@@ -3,7 +3,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
-  CanvasComponentInfo, CanvasComponentType, CanvasId, CanvasService, CardId, CardOpenResult, CardSummary,
+  CanvasComponentInfo, CanvasComponentType, CanvasId, CanvasService, CardId, CardOpenResult, CardSummary, ContentPlace,
   ComponentCreateInfo, ComponentId, ComponentKind, ComponentSummary, CreateCardOptions, NewComponent, OpenOptions,
   OpenResult, RevealOptions, SceneRequest, UseCanvasComponentInfo, CanvasSceneMap, SceneKind,
 } from '@openatelier/canvas/client/contract'
@@ -23,6 +23,8 @@ export class FakeCanvas implements CanvasService {
   readonly components = createSnapshotStore<readonly ComponentSummary[]>([])
   readonly focused = createSnapshotStore<{ componentId: ComponentId; cardId: CardId } | undefined>(undefined)
   readonly currentCanvas = createSnapshotStore(brandString<CanvasId>('test'))
+  /** The chat tests show each Session in one card; the places a test sets stand for every request. */
+  readonly places = createSnapshotStore<readonly ContentPlace[]>([])
   readonly requests: CreateCardOptions[] = []
   readonly opens: OpenOptions[] = []
   readonly visible = createSnapshotStore(true)
@@ -36,6 +38,10 @@ export class FakeCanvas implements CanvasService {
   type!: CanvasComponentType<ChatKind>
 
   constructor(readonly runtime: SlotTestRuntime) {}
+
+  placesOf(_request: SceneRequest) {
+    return this.places
+  }
 
   publish() {
     for (const commit of this.publications.splice(0)) commit()

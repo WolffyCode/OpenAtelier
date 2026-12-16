@@ -42,6 +42,18 @@ export interface ChatContentProvider {
   /** Also the key in the keyed slot `oa.chat.content`. */
   readonly id: string
   resolve(target: ConversationTarget, host: HostId | undefined, signal: AbortSignal): Promise<'mine' | 'not-mine'>
+  /**
+   * The same answer without waiting, for a provider that knows it at once (the local Sessions: local host, Session
+   * target). When every provider answers here, a body mounts in the same render as its tab, with no 「正在加载」 between
+   * (K12: the input of a Session just made is there for the keys typed while it was made).
+   */
+  claimNow?(target: ConversationTarget, host: HostId | undefined): 'mine' | 'not-mine'
+  /**
+   * Take the text the user typed into a chat card while its conversation was still being made, as its draft (K12:
+   * ⌥⌘N shows an input at once). Called once the conversation exists, then again with each change until the card's
+   * own body shows; without it that text is dropped.
+   */
+  adoptDraft?(target: ConversationTarget, host: HostId | undefined, text: string): void
 }
 
 /** `ctx.chatComponent`. */

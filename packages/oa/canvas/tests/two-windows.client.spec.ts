@@ -142,6 +142,7 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
     localHost: LOCAL_HOST,
     camera,
     hasCreateView: () => false,
+    hasStartingView: () => false,
     notifyUnsupported: () => {},
     newId: () => `${name}-${String(++next)}`,
   })

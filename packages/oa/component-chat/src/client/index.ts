@@ -18,6 +18,7 @@ import { SessionsPanel, sessionsPanelStore } from './sessions-panel.tsx'
 import { recentSessions } from './recent.tsx'
 import { registerCardMenu } from './card-menu.ts'
 import { CanvasSessions } from './sessions.ts'
+import { StartingChat, StartingDrafts } from './starting.tsx'
 import { observe, sessionTarget, Targets } from './targets.ts'
 
 const implementation = '@openatelier/component-chat#chat'
@@ -36,6 +37,7 @@ const en = {
   chat: 'Chat', newSession: 'New session', newChat: 'New chat', cancel: 'Cancel',
   unsupported: 'This conversation cannot be displayed yet.', conflict: 'Two providers claimed this conversation.',
   loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.', thisMachine: 'This computer',
+  'starting.placeholder': 'Describe what you want to build',
 }
 const zh = {
   sessions: '会话', recent: '最近的会话', filter: '找会话', opening: '这个会话正在打开。',
@@ -51,6 +53,7 @@ const zh = {
   chat: '对话', newSession: '新会话', newChat: '新建对话', cancel: '取消',
   unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
   loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区', thisMachine: '本机',
+  'starting.placeholder': '描述你想要构建的内容',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -83,9 +86,10 @@ export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 
  */
 export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const targets = new Targets()
-  const sessions = new CanvasSessions(ctx, targets)
-  const recent = recentSessions(ctx, sessions)
   const providers = createSnapshotStore<readonly ChatContentProvider[]>([])
+  const starting = new StartingDrafts(providers)
+  const sessions = new CanvasSessions(ctx, targets, starting)
+  const recent = recentSessions(ctx, sessions)
   const service: ChatComponentService = {
     sessionsOnCanvas: sessions.sessionsOnCanvas,
     registerTargetType: definition => targets.register(definition),
@@ -151,6 +155,10 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     name: 'canvas.component.create', key: implementation, locale,
     inject: () => ({ choose: sessions.choose.bind(sessions), recent }),
   }, CreateChat)), 'component-chat: creation')
+  ctx.effect(() => ctx.slots.inject('canvas.component.starting', () => ctx.slots.register({
+    name: 'canvas.component.starting', key: implementation, locale,
+    inject: () => ({ drafts: starting }),
+  }, StartingChat)), 'component-chat: starting')
   ctx.effect(() => ctx.slots.inject('canvas.component.icon', () => ctx.slots.register({
     name: 'canvas.component.icon', key: implementation,
   }, ChatIcon)), 'component-chat: icon')

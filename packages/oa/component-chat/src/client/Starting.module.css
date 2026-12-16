@@ -1,0 +1,29 @@
+/* A chat card whose Session is being made: the input sits where the card's own input will be. */
+.starting {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+  padding: 0 24px;
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 112px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--dsw-radius-panel);
+  outline: none;
+  resize: none;
+  font: inherit;
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-specific-input-major);
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l2);
+}
+
+.input::placeholder {
+  color: var(--dsw-alias-label-caption);
+}

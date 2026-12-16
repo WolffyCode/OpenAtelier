@@ -1,7 +1,9 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@openatelier/hosts/client/contract'
+import type { HostId } from '@openatelier/hosts/client/contract'
+import type { ConversationTarget } from '@openatelier/canvas/client/contract'
 import { CHAT_CONTENT_SLOT, type ChatContentProvider } from '@openatelier/component-chat/client/contract'
 import { ConversationPanel, EmbeddedBody, EmbeddedSessions } from './body.tsx'
+import { toDshSessionId } from '../session-ids.ts'
 
 /** Services used by the embedded DSH renderer. */
 export const inject = ['chatComponent', 'sessions', 'uiWorkspace', 'conversation', 'slots', 'hosts']
@@ -12,12 +14,22 @@ export const inject = ['chatComponent', 'sessions', 'uiWorkspace', 'conversation
  */
 export function apply(ctx: Context): void {
   const sessions = new EmbeddedSessions(ctx)
+  const claim = (target: ConversationTarget, host: HostId | undefined): 'mine' | 'not-mine' => {
+    const local = host === undefined || host === ctx.hosts.local
+    // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
+    return local && target.type === 'session' ? 'mine' : 'not-mine'
+  }
   const provider: ChatContentProvider = {
     id: 'dsh-session',
-    resolve(target, host) {
-      const local = host === undefined || host === ctx.hosts.local
+    resolve: (target, host) => Promise.resolve(claim(target, host)),
+    claimNow: claim,
+    // What was typed into a card while its Session was made becomes that Session's draft, caret at the end.
+    adoptDraft: (target, _host, text) => {
       // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
-      return Promise.resolve(local && target.type === 'session' ? 'mine' : 'not-mine')
+      if (target.type !== 'session') return
+      const binding = ctx.sessions.binding(toDshSessionId(target.session))
+      if (binding === undefined) return
+      ctx.conversation.input.requestDraftInitialization(binding, { prompt: text, whenDraftExists: 'replace' })
     },
   }
   ctx.effect(() => () => { sessions.dispose() }, 'embedded: pending references')

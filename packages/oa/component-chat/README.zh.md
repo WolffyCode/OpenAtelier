@@ -31,7 +31,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-打开的对话会在切换页签时保留本地会话状态。新建会话时会跳过画布上已有的空白会话，包括已关闭的卡。所有提供者都答复且只有一个认领目标时才显示正文。默认等待三秒，可通过 `contentResolveTimeoutMs` 调整。
+打开的对话会在切换页签时保留本地会话状态。新建会话时会跳过画布上已有的空白会话，包括已关闭的卡。所有提供者都答复且只有一个认领目标时才显示正文；能马上知道的提供者经 `claimNow` 答复，这时正文跟页签同一次渲染出来。Host 还在建新会话时，卡里马上就有输入框；在里面打的字，会话一建好就交给认领它的提供者的 `adoptDraft`，卡自己的输入框里就有这些字。默认等待三秒，可通过 `contentResolveTimeoutMs` 调整。
 
 <a id="model-experience"></a>
 ## 模型体验

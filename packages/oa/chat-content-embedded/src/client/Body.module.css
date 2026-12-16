@@ -1,0 +1,17 @@
+/* The embedded conversation fills its tab. */
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Another card's composer of this Session holds the keyboard (S12 6.2): this composer's ring and its typed-elsewhere
+   line take the secondary tone. */
+.root :global([data-composer-card][data-typing-elsewhere]) {
+  --dsw-elevation-stroke-color: color-mix(in srgb, var(--oa-tone-secondary) 45%, transparent);
+}
+
+.root :global([data-composer-typing-elsewhere]) {
+  color: var(--oa-tone-secondary);
+}

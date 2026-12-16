@@ -267,6 +267,18 @@ describe('content ownership', () => {
     if (claims.length === 2) expect(error).toHaveBeenCalledWith(expect.any(String), ['p0', 'p1'])
   })
 
+  it('mounts the body in the same render when every provider can answer at once, with no loading line (K12)', async () => {
+    const { canvas, first, service, runtime } = await bench()
+    const { componentId } = await first()
+    const resolve = vi.fn(async () => 'mine' as const)
+    service.registerContentProvider({ id: 'probe', resolve, claimNow: () => 'mine' })
+    runtime.slots.register({ name: 'oa.chat.content', key: 'probe' }, Probe)
+    canvas.mountBody(componentId)
+    await screen.findByText(/"session":"a"/)
+    expect(screen.queryByText('Loading…')).toBeNull()
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
   it('waits for all providers, aborts timeouts and ignores a late claim after retry', async () => {
     const { canvas, first, service, runtime } = await bench(50)
     const { componentId } = await first()

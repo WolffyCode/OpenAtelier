@@ -28,6 +28,8 @@ export const LOCAL_HOST = brandString<HostId>('host-local')
 export interface MemoryCanvasOptions {
   readonly snapshot?: CanvasSnapshot
   readonly createViews?: readonly string[]
+  /** Implementations that show a starting view while their `init` runs. */
+  readonly startingViews?: readonly string[]
   readonly area?: AreaSize
   readonly notifyUnsupported: () => void
   readonly decidePlacement?: CanvasModelOptions['decidePlacement']
@@ -90,6 +92,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
   })
   const shownCanvas = new ValueSource<CanvasId>(CANVAS_ID)
   const createViews = new Set(options.createViews ?? [])
+  const startingViews = new Set(options.startingViews ?? [])
   let next = 0
   const model: CanvasModel = new CanvasModel({
     records,
@@ -98,6 +101,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     localHost: LOCAL_HOST,
     camera: cameraControl,
     hasCreateView: implementation => createViews.has(implementation),
+    hasStartingView: implementation => startingViews.has(implementation),
     notifyUnsupported: options.notifyUnsupported,
     newId: () => `id-${String(++next)}`,
     ...options.decidePlacement === undefined ? {} : { decidePlacement: options.decidePlacement },

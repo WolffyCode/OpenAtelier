@@ -24,7 +24,7 @@ kind: "package-reference"
 
 本包负责浏览器服务 `ctx.canvas`，提供卡片放置、组件登记和焦点请求。公开类型由 `./client/contract` 声明。
 
-组件插件把自己的种类合并进 `CanvasComponentStateMap`，经 `ctx.canvas.registerType` 登记 `CanvasComponentType`，正文画在 `canvas.component.body` 里、键是它的实现名；可选的创建界面登记在 `canvas.component.create`，图标登记在 `canvas.component.icon`。契约用 `import type` 引，服务注入 `canvas`。页签里可能有没收尾的东西（没写盘的改动、在跑的进程）的种类经 `unfinished` 报出来，删画布前的确认会列出它们。
+组件插件把自己的种类合并进 `CanvasComponentStateMap`，经 `ctx.canvas.registerType` 登记 `CanvasComponentType`，正文画在 `canvas.component.body` 里、键是它的实现名；可选的创建界面登记在 `canvas.component.create`，`init` 还在跑时页签里显示的界面登记在 `canvas.component.starting`（它接页签的键盘请求，这段时间打的字不丢），图标登记在 `canvas.component.icon`。同一个内容可以开在几张卡里：`open` 带 `inNewCard` 时，画布上已经有它也再开一张卡；`placesOf` 说出这个内容开在哪些地方，跨画布，不算删掉的画布。契约用 `import type` 引，服务注入 `canvas`。页签里可能有没收尾的东西（没写盘的改动、在跑的进程）的种类经 `unfinished` 报出来，删画布前的确认会列出它们。
 
 本包还负责画布列表 `ctx.canvases`，类型在 `./client/canvases-contract`：按顺序的打开的画布、这个窗口在看的那张、最近删除的画布，以及切换、新建、改名改色、排顺序、删除、找回这些命令。第一次打开时建的默认画布不能删；删掉的画布连同上面的卡留在最近删除的画布里，直到找回到原来的位置。⇧⌘E 直接新建一张；⇧⌘J 打开切换、⇧⌘⌫（网页版 ⌥⇧⌘⌫，Linux 没有默认键）删除前先问，二者只是 `switcher`、`removal` 里的状态，由画布下拉画出来。
 

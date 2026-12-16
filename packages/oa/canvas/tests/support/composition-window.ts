@@ -28,6 +28,8 @@ function overlay(home: string, scripted: boolean) {
           required:window.__DSH_BOOT__.required,
           ready:()=>ctx.uiWorkspace.defaultWorkspace()!==undefined,
           sessions:()=>ctx.canvas.components.getSnapshot().map(row=>[row.id,row.state.target?.session]),
+          openAgain:session=>ctx.canvas.open({scene:'openatelier.core/conversation',target:{target:{type:'session',session}}},
+            {userInitiated:true,inNewCard:true}).then(result=>result.status),
           hostLink:()=>ctx.hostStatus.local.status.getSnapshot().state,
           canvases:()=>({current:ctx.canvases.current.getSnapshot(),list:ctx.canvases.list.getSnapshot(),trash:ctx.canvases.trash.getSnapshot(),
             switcher:ctx.canvases.switcher.getSnapshot()??null,removal:ctx.canvases.removal.getSnapshot()??null}),

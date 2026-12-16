@@ -25,7 +25,7 @@ Convert ids only with `toOaSessionId` and `toDshSessionId`; never assert one bra
 
 ## Understand the implementation
 
-The mounted body retains the conversation facet. The first-screen Workspace picker obtains the destination reference before moving the draft. A superseded selection cannot replace the target. Keyboard focus follows explicit canvas requests once the binding is ready.
+The mounted body retains the conversation facet. The first-screen Workspace picker obtains the destination reference before moving the draft. A superseded selection cannot replace the target. Keyboard focus follows explicit canvas requests from the moment the body mounts, to the composer of that card; a Session open in several cards has one composer per card over one draft. A body leaving lets go of its Session only after the render that removed it, so a tab moved to another card keeps the live Session. Text typed while a Session was being made becomes its draft through `adoptDraft`.
 
 ## Model Experience
 

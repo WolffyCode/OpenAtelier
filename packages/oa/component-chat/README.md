@@ -29,7 +29,7 @@ Open Recent sessions from the island or a new card. Both lists match Session tit
 
 ## Understand the implementation
 
-Each open conversation holds its local Session state across tab changes. Creating a Session excludes blanks already on the canvas, including closed cards. Content appears only after all registered providers respond and exactly one claims the target. Set `contentResolveTimeoutMs` to change the three-second deadline.
+Each open conversation holds its local Session state across tab changes. Creating a Session excludes blanks already on the canvas, including closed cards. Content appears only after all registered providers respond and exactly one claims the target; a provider that knows at once answers through `claimNow`, and then the content appears in the same render as its tab. While the Host makes a new Session, its card shows an input at once; what is typed there goes to the claiming provider's `adoptDraft` as soon as the Session exists, so the card's own input shows it. Set `contentResolveTimeoutMs` to change the three-second deadline.
 
 ## Model Experience
 

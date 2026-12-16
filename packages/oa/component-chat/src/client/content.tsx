@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Button, useValueSource } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, PropsLocale, PropsRenderSlots, PropsRuntime, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ComponentCreateInfo } from '@openatelier/canvas/client/contract'
+import type { ComponentCreateInfo, ConversationTarget } from '@openatelier/canvas/client/contract'
+import type { HostId } from '@openatelier/hosts/client/contract'
 import {
   CHAT_CONTENT_SLOT, type ChatContentInfo, type ChatContentProvider, type ChatKind, type UseChatContentInfo,
 } from '../contract.ts'
@@ -40,6 +41,14 @@ function claimKeyOf(target: unknown, host: string | undefined): string {
   return JSON.stringify([host ?? null, target])
 }
 
+/** The one provider claiming a conversation when every provider can say so at once; otherwise they must be asked. */
+function claimedNow(registered: readonly ChatContentProvider[], target: ConversationTarget, host: HostId | undefined): string | undefined {
+  const answers = registered.map(provider => provider.claimNow?.(target, host))
+  if (answers.some(answer => answer === undefined)) return undefined
+  const claimants = registered.filter((_provider, index) => answers[index] === 'mine')
+  return claimants.length === 1 ? claimants[0]?.id : undefined
+}
+
 function rememberClaim(registered: readonly ChatContentProvider[], key: string, providerId: string): void {
   const claims = claimedBy.get(registered) ?? new Map<string, string>()
   claims.set(key, providerId)
@@ -63,7 +72,7 @@ export function ChatBody({ useComponentInfo, renderSlot, providers, timeout, t }
     [registered, target, host, component.signal, retry])
   const [result, setResult] = useState<{ round: typeof round; verdict: Verdict }>()
   const claimKey = claimKeyOf(target, host)
-  const knownProvider = claimedBy.get(registered)?.get(claimKey)
+  const knownProvider = claimedBy.get(registered)?.get(claimKey) ?? claimedNow(registered, target, host)
   useEffect(() => {
     if (knownProvider !== undefined) return undefined
     const controller = new AbortController()

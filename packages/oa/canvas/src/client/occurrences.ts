@@ -6,7 +6,8 @@
  */
 import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
-  CanvasComponentInfo, ComponentCreateInfo, FocusRequest, UseCanvasComponentInfo, UseComponentCreate,
+  CanvasComponentInfo, ComponentCreateInfo, ComponentStartingInfo, FocusRequest, UseCanvasComponentInfo,
+  UseComponentCreate, UseComponentStarting,
 } from '../contract.ts'
 import type { ComponentId, ComponentRecord } from '../types.ts'
 import type { CanvasModel, Placeholder } from './canvas-model.ts'
@@ -92,6 +93,26 @@ export function createOccurrence(placeholder: Placeholder, model: CanvasModel): 
     cancel: () => { placeholder.settle(undefined) },
   })
 }
+
+/**
+ * The context of a starting view: the tab's create context and its keyboard requests.
+ * @param placeholder - the tab being made.
+ * @param model - the canvas.
+ * @returns a constant observable.
+ */
+export function startingOccurrence(placeholder: Placeholder, model: CanvasModel): HostObservable<ComponentStartingInfo> {
+  return new ValueSource<ComponentStartingInfo>({
+    context: model.createContextOf(placeholder),
+    focusRequest: model.focusRequestOf(placeholder.id),
+    focusTaken: (seq) => { model.focusTaken(placeholder.id, seq) },
+  })
+}
+
+/** Hook factory of `canvas.component.starting`: the starting context becomes `useComponentStarting`. */
+export const componentStartingFactory: SlotHookFactory<'canvas.component.starting', UseComponentStarting> = (_standard, source) =>
+  function useComponentStarting(): ComponentStartingInfo {
+    return useObserved(source)
+  }
 
 /** Hook factory of `canvas.component.body`: the occurrence context becomes `useComponentInfo`. */
 export const componentInfoFactory: SlotHookFactory<'canvas.component.body', UseCanvasComponentInfo> = (_standard, source) =>
