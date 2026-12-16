@@ -582,6 +582,7 @@
 | 0313-D6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布组件契约删了 attention（Esc 不再还原放大的卡） |
 | 0313-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡片记录的 pinned 换成 PinnedPlace（多了固定时的缩放比 scale） |
 | 0313-P10 | `pnpm-lock.yaml` | 对话插件加会话状态和快捷键两个开发依赖（浮岛的未读数和键位） |
+| 0313-D10 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳加了浮岛的画布段插槽 `oa.shell.island.canvas`，浮岛项顺序改了说明，对话插件的浮岛项改到 island.tsx |
 
 ## 迁走
 
