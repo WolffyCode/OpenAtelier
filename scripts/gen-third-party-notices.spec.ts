@@ -9,6 +9,7 @@ import {
   claudeDistributionFromManifest,
   collectPythonDependencies,
   collectBundledPythonDependencies,
+  isAcceptedRuntimeLicense,
   isOwnerAuthorizedRuntime,
   isPermissive,
   type Manifest,
@@ -116,6 +117,12 @@ describe('tierExternalDeps', () => {
       expect(() => { assertRuntimeLicenses([dependency]) }).toThrow(`${dependency.name} (${dependency.license})`)
     }
     expect(isPermissive('MPL-2.0')).toBe(false)
+    // The single-package judgment is the same policy the assertion applies.
+    expect(isAcceptedRuntimeLicense('@deepseek-ai/libreoffice-kit', 'MPL-2.0')).toBe(true)
+    expect(isAcceptedRuntimeLicense('unrelated-library', 'MPL-2.0')).toBe(false)
+    expect(isAcceptedRuntimeLicense(CLAUDE_AGENT_SDK_PACKAGE, 'SEE LICENSE IN README.md')).toBe(true)
+    expect(isAcceptedRuntimeLicense('argparse', 'Python-2.0')).toBe(true)
+    expect(isAcceptedRuntimeLicense('@img/sharp-libvips-darwin-arm64', 'LGPL-3.0-or-later')).toBe(false)
   })
 
   it('keeps license rejection active when a browser library is declared for development', () => {

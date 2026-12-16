@@ -59,6 +59,9 @@ External packages installed for runtime use or embedded in distributed Host or b
 | [`@fortune-sheet/core`](https://github.com/ruilisi/fortune-sheet) | MIT |
 | [`@fortune-sheet/react`](https://github.com/ruilisi/fortune-sheet) | MIT |
 | [`@fuman/node`](https://github.com/teidesu/fuman) | MIT |
+| [`@getpaseo/client`](https://github.com/getpaseo/paseo) | Apache-2.0 |
+| [`@getpaseo/protocol`](https://github.com/getpaseo/paseo) | Apache-2.0 |
+| [`@getpaseo/server`](https://github.com/getpaseo/paseo) | Apache-2.0 |
 | [`@joplin/turndown-plugin-gfm`](https://github.com/laurent22/joplin-turndown-plugin-gfm) | MIT |
 | [`@jridgewell/gen-mapping`](https://github.com/jridgewell/sourcemaps) | MIT |
 | [`@js-temporal/polyfill`](https://github.com/js-temporal/temporal-polyfill) | ISC |

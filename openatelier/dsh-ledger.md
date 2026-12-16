@@ -516,6 +516,9 @@
 | 0311-D2 | `apps/desktop-host/package.json` | 桌面宿主依赖 0311 的四个 Host 插件及运行时要用的 agent-contracts、identity，随包但默认不启用 |
 | 0311-D2 | `apps/desktop/scripts/prepare-package-set.ts` | 私有包清单加上 0311 的六个包，逐个核在生产闭包里 |
 | 0311-D2 | `apps/desktop/tests/prepare-package-set.spec.ts` | 夹具直接用私有包清单，不再抄一份 |
+| 0311-D2 | `scripts/gen-third-party-notices.ts` | 把单个运行时包的许可判定（宽松许可、项目方授权、LibreOffice Kit 的 MPL-2.0）导出成 isAcceptedRuntimeLicense，供成品闭包逐包复用，原断言改用它 |
+| 0311-D2 | `scripts/gen-third-party-notices.spec.ts` | 验证单包判定与断言用同一套政策 |
+| 0311-D2 | `THIRD_PARTY_NOTICES.md` | 重生成：paseo-runtime 运行时依赖的 @getpaseo/client、protocol、server 三个 Apache-2.0 包补进第三方声明 |
 | 0310-D7 | `tsconfig.base.json` | agent-contracts 和画布七个包按导出子路径加编译路径 |
 | 0310-D7 | `tsconfig.host.json` | agent-contracts、hosts / canvas 的 Host 项目、会话 id 转换子项目进根 Host 项目；隔离样例不进 Host 汇总 |
 | 0310-D7 | `tsconfig.client.json` | 画布七个包的 Client 项目进根 Client 项目 |
