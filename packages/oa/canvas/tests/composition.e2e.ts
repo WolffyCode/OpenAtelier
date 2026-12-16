@@ -144,9 +144,31 @@ async function openCanvas(mode: 'fixed' | 'keyed' | 'script' = 'fixed', colorSch
   } }
 }
 
+/** How long a focused input has to stay the same element before a test types into it. */
+const INPUT_SETTLE_MS = 250
+/** How long a sent message may take to leave the input before Enter is pressed again. */
+const SEND_SETTLE_MS = 1000
+/** How many times a message is sent before the test gives up. */
+const SEND_ATTEMPTS = 4
+
+/**
+ * Wait until the focused input stays the same element. DSH builds a new session's input once more right after it takes
+ * the focus (about 25 ms later); what is typed or marked in the first one is gone with it (T-L5f).
+ * @param page - the page.
+ */
+async function settledInput(page: Page) {
+  const input = page.locator(focus)
+  await input.waitFor()
+  await expect.poll(() => input.evaluate((element: HTMLElement) => {
+    const isSeen = element.dataset.settleSeen === ''
+    element.dataset.settleSeen = ''
+    return isSeen
+  }), { interval: INPUT_SETTLE_MS, timeout: 8000 }).toBe(true)
+}
+
 async function newChat(page: Page) {
   await page.getByRole('button', { name: 'New session', exact: true }).click()
-  await page.locator(focus).waitFor()
+  await settledInput(page)
 }
 
 // The stage orders DOM nodes by UUID. Preserve the identity of A before creating B.
@@ -157,14 +179,28 @@ async function addSecondCard(page: Page) {
   const second = page.locator('[data-oa-card]:not([data-oa-card="' + id + '"])')
   await page.keyboard.press('Meta+Alt+KeyN')
   await second.locator(focus).waitFor()
+  await settledInput(page)
   return { first, second }
 }
 
+/**
+ * Type a message into the focused input and send it. An Enter that reaches a session not ready yet is swallowed, so
+ * the text stays in the input; Enter is pressed again until the input lets the message go (T-L5f).
+ * @param page - the page.
+ * @param text - the message.
+ */
 async function say(page: Page, text: string) {
-  await page.locator(focus).waitFor()
+  await settledInput(page)
   await page.keyboard.insertText(text)
   await expect.poll(() => page.locator(focus).textContent()).toContain(text)
-  await page.keyboard.press('Enter')
+  const input = page.locator(focus)
+  for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt += 1) {
+    await page.keyboard.press('Enter')
+    const isSent = await expect.poll(async () => (await input.textContent()) ?? '', { timeout: SEND_SETTLE_MS })
+      .not.toContain(text).then(() => true, () => false)
+    if (isSent) return
+  }
+  throw new Error(`the message "${text}" did not leave the input after ${String(SEND_ATTEMPTS)} presses of Enter`)
 }
 
 async function firstCardPosition(card: Locator) {
@@ -814,13 +850,7 @@ it('opens a session from the Sessions panel beside the focused card, or brings i
   await page.getByRole('menuitem', { name: 'Add another tab' }).click()
   await page.getByText('Chat', { exact: true }).click()
   await home.getByRole('button', { name: 'New session' }).click()
-  // The new tab's editor can be swapped right after it takes focus, so typing waits for the text to stay.
-  await expect.poll(async () => {
-    const typed = await page.locator(focus).textContent()
-    if (typed?.includes('leaves the canvas') !== true) await page.keyboard.insertText('leaves the canvas')
-    return page.locator(focus).textContent()
-  }, { timeout: 8000, interval: 500 }).toBe('leaves the canvas')
-  await page.keyboard.press('Enter')
+  await say(page, 'leaves the canvas')
   await home.locator('p').filter({ hasText: reply }).filter({ visible: true }).waitFor()
   // Closing the tab drops the component, so the session is no longer on this canvas; its card stays focused.
   await page.keyboard.press('Meta+Alt+KeyW')
