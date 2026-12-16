@@ -12,6 +12,8 @@ import { IdentityConflict, type PaseoInstallation, type Owner } from './storage.
 const stopBudgetMs = 6_000
 const healthEvent = 'health'
 const shutdownReserveMs = 2000
+/** Lifecycle owner named to the activity registry, which must confirm the runtime's destruction. */
+const owner = 'oa-paseo-runtime'
 const defaultTimeoutMs = 15_000
 const defaultRetries = 2
 const defaultDelayMs = 250
@@ -62,11 +64,20 @@ export async function apply(ctx: Host, config: Config): Promise<void> {
       process.emitWarning(error instanceof Error ? error : new Error('Paseo lifecycle failure', { cause: error }))
     },
   })
-  ctx.effect(() => ctx.workspaceRegistry.activities.register(runtime))
-  ctx.effect(() => async () => {
-    const signal = AbortSignal.timeout(stopBudgetMs + shutdownReserveMs)
-    await runtime.freeze(signal)
-    await runtime.stop('dispose', performance.now() + stopBudgetMs, signal)
+  ctx.effect(() => {
+    const unregister = ctx.workspaceRegistry.activities.register(runtime, owner)
+    return async () => {
+      const signal = AbortSignal.timeout(stopBudgetMs + shutdownReserveMs)
+      let result: StopResult | undefined
+      try {
+        await runtime.freeze(signal)
+        result = await runtime.stop('dispose', performance.now() + stopBudgetMs, signal)
+      } finally {
+        // Only a confirmed stop tells the registry this source is destroyed. Without it, a source whose thaw failed
+        // keeps updates blocked until the Host restarts (dsh-workspace ActivityRegistry.register).
+        unregister(result)
+      }
+    }
   })
   ctx.provide(name, runtime)
 }
