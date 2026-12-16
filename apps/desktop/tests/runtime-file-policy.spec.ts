@@ -13,6 +13,12 @@ it.each(['sharp', '@img/sharp-linux-x64', 'plugin/node_modules/@img/sharp-libvip
   expect(desktopRuntimeFileExclusion(path, windows, 'win32-x64')).toBeUndefined()
 })
 
+it('leaves out directory placeholders, which the application archive does not pack', () => {
+  expect(desktopRuntimeFileExclusion('@getpaseo/server/node_modules/undici/lib/llhttp/.gitkeep', windows, 'win32-x64'))
+    .toBe('directory placeholder')
+  expect(desktopRuntimeFileExclusion('undici/lib/llhttp/llhttp.wasm', windows, 'win32-x64')).toBeUndefined()
+})
+
 it('leaves out the Paseo bundled plugins and keeps the rest of the server', () => {
   const bundled = '@getpaseo/server/dist/server/builtin-plugins'
   for (const path of [bundled, bundled + '/claude-usage-source/package.json', 'host/node_modules/' + bundled + '/zai-usage-source/index.js']) {

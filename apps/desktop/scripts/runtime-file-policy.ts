@@ -17,6 +17,8 @@ export function desktopRuntimeFileExclusion(
     return 'package-manager metadata'
   }
   const file = parts.at(-1)!
+  // An empty placeholder only keeps a directory in git; the application archive leaves it out, so the inventory must too.
+  if (file === '.gitkeep') return 'directory placeholder'
   if (/\.(?:[cm]?[jt]s|css)\.map$/u.test(file)) return 'source map'
   if (/\.d\.[cm]?ts$/u.test(file)) return 'TypeScript declaration'
   if (/\.tsbuildinfo$/u.test(file)) return 'TypeScript build cache'

@@ -511,8 +511,8 @@
 | 0311-D3 | `apps/desktop/tests/runtime-overrides.spec.ts` | 验证只取精确父版本的删除项、不带版本改写，锁里还解析被删的包时拒绝 |
 | 0311-D3 | `apps/desktop/src/project-manager.ts` | 运行时工作区配置带上构建传入的可选包删除项，Paseo 带来的 esbuild、msgpackr-extract 安装脚本不放行 |
 | 0311-D3 | `apps/desktop/scripts/prepare-dsh.ts` | 构建运行时时传入源码工作区的删除项，生成锁后核对 |
-| 0311-D2 | `apps/desktop/scripts/runtime-file-policy.ts` | 桌面运行时不带 Paseo 随包插件（其中有的会读本机凭据、连厂商服务），私有守护进程不靠它们也能启动 |
-| 0311-D2 | `apps/desktop/tests/runtime-file-policy.spec.ts` | 验证只去掉 Paseo server 的随包插件目录，server 其余文件和别的包同名目录都保留 |
+| 0311-D2 | `apps/desktop/scripts/runtime-file-policy.ts` | 桌面运行时不带 Paseo 随包插件（其中有的会读本机凭据、连厂商服务），私有守护进程不靠它们也能启动；不拷应用归档不收的 .gitkeep 占位文件 |
+| 0311-D2 | `apps/desktop/tests/runtime-file-policy.spec.ts` | 验证只去掉 Paseo server 的随包插件目录，server 其余文件和别的包同名目录都保留；.gitkeep 不拷 |
 | 0311-D2 | `apps/desktop-host/package.json` | 桌面宿主依赖 0311 的四个 Host 插件及运行时要用的 agent-contracts、identity，随包但默认不启用 |
 | 0311-D2 | `apps/desktop/scripts/prepare-package-set.ts` | 私有包清单加上 0311 的六个包，逐个核在生产闭包里 |
 | 0311-D2 | `apps/desktop/tests/prepare-package-set.spec.ts` | 夹具直接用私有包清单，不再抄一份 |
