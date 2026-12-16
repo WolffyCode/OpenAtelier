@@ -238,3 +238,22 @@ test('a caller who leaves before a stop or an answer goes out gets the cancellat
     assert.equal(calls.cancelAgent.mock.calls.length + calls.respondToPermissionAndWait.mock.calls.length, 0, step)
   }
 })
+
+test('a call whose own input does more than its detail shows can only be refused, and a forged allow is refused', () => {
+  const allowIds = (pending: ReturnType<typeof pendingOf>) => (pending.kind === 'permission' ? pending.options.filter(option => option.kind === 'allow_once').map(option => option.optionId) : [])
+  const edit = { type: 'edit', filePath: '/p/a.ts', oldString: 'foo', newString: 'bar' } as const
+  const command = { type: 'shell', command: 'npm test', cwd: '/p' } as const
+  // The same material without the widening field stays approvable.
+  assert.deepEqual(allowIds(pendingOf(request({ name: 'Edit', input: { file_path: '/p/a.ts', old_string: 'foo', new_string: 'bar' }, detail: edit }))), ['p1:allow'])
+  assert.deepEqual(allowIds(pendingOf(request({ input: { command: 'npm test' }, detail: command }))), ['p1:allow'])
+  const widened = [
+    request({ name: 'Edit', input: { file_path: '/p/a.ts', old_string: 'foo', new_string: 'bar', replace_all: true }, detail: edit }),
+    request({ input: { command: 'npm test', run_in_background: true }, detail: command }),
+    request({ input: { command: 'npm test', dangerouslyDisableSandbox: true }, detail: command }),
+  ]
+  for (const asked of widened) {
+    const pending = pendingOf(asked)
+    assert.deepEqual([allowIds(pending), pending.kind === 'permission' && pending.detail.kind], [[], 'incomplete'], asked.name)
+    assert.throws(() => nativeResponse(asked, allow), failsWith('invalid'))
+  }
+})

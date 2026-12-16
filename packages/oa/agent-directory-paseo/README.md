@@ -53,6 +53,7 @@ The checks do not change prompts or cache keys.
 - Paseo 0.21.4 reports some ordinary refusals of a request as a plain error without a code, so a refused write reads as an unknown outcome. The provider never resends on that basis.
 - Claude's shell approvals can only be refused for now. Paseo's Claude tool details carry no working directory, and the Session's directory is no proof of where a command runs, because Claude Code keeps shell state across commands. Allowing them needs the directory from upstream or a later package, or an owner decision to fall back to the Session directory and mark it so. The rule is `SHELL_APPROVAL_WITHOUT_CWD` in `src/interactions.ts`.
 - A plan cannot be approved here. The refusal tells Claude that this version does not approve plans. Plan mode is not offered at creation, so such requests are rare.
+- A call whose own input widens its effect beyond what Paseo's tool detail shows can only be refused: an Edit that replaces every match, or a shell command that runs in the background or outside the sandbox. Paseo 0.21.4 drops these fields from the detail, so approving would allow more than the user saw.
 - Renaming, archiving, restoring and marking read are not offered for Claude Sessions, and the provider refuses them as unsupported.
 - A reader always starts from a window of the newest whole turns. Earlier history and resuming from a cursor are deferred.
 

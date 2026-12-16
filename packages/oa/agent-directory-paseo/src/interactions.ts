@@ -26,6 +26,17 @@ export const SHELL_APPROVAL_WITHOUT_CWD: Detail = { kind: 'incomplete', reason: 
  */
 export const planRejection = 'Approving a plan is not supported in this version of OpenAtelier, so the plan was not approved.'
 
+/** Fields of Claude's own tool input that widen what a call does beyond what Paseo's tool detail shows: 0.21.4 keeps
+ * none of them (tool-call-detail-primitives ToolEditInputSchema keeps only the old and new text, the shell detail only
+ * the command). A call with one of them set can only be refused, since approving would allow more than the user saw.
+ * Write has no such field: it always replaces the whole file with the content shown.
+ */
+const unshownEffects: readonly (readonly [field: string, reason: string])[] = [
+  ['replace_all', 'The edit replaces every match, not only the one shown'],
+  ['run_in_background', 'The command keeps running in the background'],
+  ['dangerouslyDisableSandbox', 'The command runs outside the sandbox'],
+]
+
 /** @param reason Missing user-visible material.
  * @returns A detail that only refusal and stopping may act on.
  */
@@ -121,6 +132,11 @@ function detailOf(request: Request): Detail {
   }
   if (request.kind !== 'tool') {
     return incomplete(`Requests of kind ${request.kind} are not shown`)
+  }
+  const { input } = request
+  const unshown = isRecord(input) ? unshownEffects.find(([field]) => input[field] === true) : undefined
+  if (unshown) {
+    return incomplete(unshown[1])
   }
   return request.detail ? toolDetail(request.detail) : incomplete('The request has no tool detail')
 }
