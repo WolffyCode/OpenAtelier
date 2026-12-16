@@ -226,6 +226,18 @@ it('stays dark in a light browser and offers only the dark appearance', async ()
   expect(await page.evaluate(() => document.documentElement.dataset.dsThemeSource)).toBe('dark')
 })
 
+it('opens an untitled chat at 440 by 360 without showing its workspace name', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards)
+  const head = card.locator('[data-oa-card-head]')
+  await expect.poll(() => head.innerText()).toContain('New session')
+  expect(await card.boundingBox()).toMatchObject({ width: 440, height: 360 })
+  await page.keyboard.type('Check the new chat title')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => head.innerText(), { timeout: 15_000 }).toContain('canvas test reply')
+})
+
 it('loads bundled canvas fonts and keeps custom fonts ahead of them', async () => {
   const { page } = await openCanvas()
   await newChat(page)

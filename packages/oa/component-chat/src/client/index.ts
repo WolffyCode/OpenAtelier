@@ -71,7 +71,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   ctx.effect(() => targets.register(sessionTarget), 'component-chat: sessions')
   const type: CanvasComponentType = {
     kind: CHAT_KIND, implementation, label: () => t('chat'), icon: 'chat', color: 'chat',
-    defaultSize: { w: 560, h: 720 }, minSize: { w: 260, h: 180 },
+    defaultSize: { w: 440, h: 360 }, minSize: { w: 260, h: 180 },
     host: 'per-host', multiple: true, create: { order: 10 },
     state: targets.state,
     identity: state => targets.identity(state),
@@ -81,7 +81,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     title: ({ state: { target } }) => observe([ctx.sessions.list], () => {
       // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
       if (target.type !== 'session') return t('chat')
-      return ctx.sessions.list.getSnapshot().byId[toDshSessionId(target.session)]?.displayTitle ?? t('newSession')
+      return ctx.sessions.list.getSnapshot().byId[toDshSessionId(target.session)]?.title?.trim() || t('newSession')
     }),
     availability: ({ state: { target } }) => observe<Availability>(
       [ctx.sessions.list, ctx.workspaces.list, targets.revision], () => {

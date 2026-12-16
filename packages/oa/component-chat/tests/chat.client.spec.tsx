@@ -48,7 +48,10 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>) {
   } as never)
   ctx.provide('contextMenus', { register: () => () => {} } as never)
   ctx.provide('hosts', { local: real ? LOCAL_HOST : brandString<HostId>('local') } as never)
-  for (const id of ['a', 'b', 'child']) await runtime.sessions.add({ id, summary: { displayTitle: 'Chat ' + id } })
+  for (const id of ['a', 'b', 'child']) {
+    const title = 'Chat ' + id
+    await runtime.sessions.add({ id, summary: { title, displayTitle: title } })
+  }
   const plugin = await runtime.mount({ apply, inject }, syncedConfig({ contentResolveTimeoutMs: timeout }))
   const first = async () => {
     const result = await canvas.createCard({ first: { kind: CHAT_KIND, mode: 'state', state: state('a') }, userInitiated: true })
