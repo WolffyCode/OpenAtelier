@@ -16,6 +16,9 @@
       "path": "../shell"
     },
     {
+      "path": "../ui-brand"
+    },
+    {
       "path": "../../api/remote-access/tsconfig.client.json"
     },
     {

@@ -1,10 +1,11 @@
 /** Panel chrome and onboarding navigation shared by registered settings sections. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { IconCloseOutlineRegular, IconSettingsOutlineMedium, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconCloseOutlineRegular, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { Icon } from '@openatelier/ui-brand/client/icons'
 import css from './SettingsOverlay.module.css'
 
 /** Selected section is retained when the panel closes. */
@@ -38,7 +39,7 @@ type OverlayProps = PropsRuntime<'shell.overlay'> & PropsRenderFactories & Props
  */
 export function Gear({ open, t }: PropsLocale<'settings'> & { open: () => void }) {
   return <button type="button" className={css.gear} aria-label={t('title')} title={t('shortcut.open')}
-    onClick={() => { open() }}><IconSettingsOutlineMedium size={18} /></button>
+    onClick={() => { open() }}><Icon name='general/settings' /></button>
 }
 
 type DialogProps = Pick<OverlayProps, 'renderFactorySlot' | 't' | 'open' | 'close' | 'useSections'>

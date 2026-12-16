@@ -613,6 +613,7 @@
 | 0313-D20 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡片记录加了 links（CardLinks）、卡片补丁加了 links、组件记录加了 openedFrom |
 | 0313-D42 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了提示条和确认框的类型，外壳插槽的出处行号跟着下移 |
 | 0313-D44 | `pnpm-lock.yaml` | 外壳、画布、对话插件加品牌包 ui-brand 依赖（G4 图标表只在品牌包一处） |
+| 0313-D45 | `pnpm-lock.yaml` | 设置插件加品牌包 ui-brand 依赖（浮岛的设置齿轮从图标表取） |
 
 ## 迁走
 
