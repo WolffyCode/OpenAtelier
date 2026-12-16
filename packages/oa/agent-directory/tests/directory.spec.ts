@@ -1,4 +1,3 @@
-import { failure } from '../src/failures.ts'
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -9,6 +8,7 @@ import type { NativeSession } from '@openatelier/agent-contracts/host'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { applyFrame, bind } from '../src/bindings.ts'
+import { failure } from '../src/failures.ts'
 import { Changes } from '../src/subscriptions.ts'
 import { DirectoryHost } from '../src/directory.ts'
 import { IndexStore } from '../src/index-store.ts'
@@ -443,13 +443,16 @@ it('serializes independent sends per Session through receipt persistence without
   expect(fake.channel.send).toHaveBeenCalledTimes(3)
 })
 
-it('records busy after dispatch as unknown-result without resending before timeline confirmation', async () => {
+it('records first-attempt busy as a retryable rejection and admits a fresh operation', async () => {
   const ref = await chat.create(fake.input, live)
   fake.channel.send.mockRejectedValueOnce({ code: 'busy' })
-  const receipt = await chat.send(ref, prompt, live)
-  expect(receipt.status).toBe('unknown')
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/busy', details: { retryable: true } })
+  }
+  expect(store.state.sends).toMatchObject([{ status: 'failed', failure: 'busy' }])
   expect(fake.channel.send).toHaveBeenCalledOnce()
-  expect(store.state.sends).toMatchObject([{ id: ref.id, ...receipt }])
+  const operationId = brandString<OperationId>('fresh')
+  expect(await chat.send(ref, { ...prompt, operationId }, live)).toMatchObject({ status: 'accepted' })
 })
 
 it.each(['busy', 'invalid'])('keeps a user message confirmed before a late %s reply', async (code) => {
@@ -699,7 +702,7 @@ it('a provider whose catalog never answers must not hide another provider', asyn
   host.register(slow.adapter)
   const result = await catalog.list(query, live)
   expect(result.map(row => row.id)).toContain(fake.entry.id)
-  expect(result.find(row => row.id === slow.entry.id)?.label).not.toBe(slow.entry.id)
+  expect(result.find(row => row.id === slow.entry.id)?.label).toBe('')
   expect(result.find(row => row.id === slow.entry.id)).toMatchObject({ availability: 'loading', capabilities: [] })
 })
 
@@ -999,20 +1002,38 @@ it('rejects a damaged failure record and a missing receipt at commit time', asyn
 
 it('keeps an aborted registration out of diagnostic logs', async () => {
   const ref = await chat.create(fake.input, live)
-  fake.channel.send.mockRejectedValueOnce(new DOMException('revoked', 'AbortError'))
+  fake.channel.send.mockImplementationOnce(async () => {
+    remove()
+    throw new DOMException('revoked', 'AbortError')
+  })
   expect(await chat.send(ref, prompt, live)).toMatchObject({ status: 'unknown' })
   expect(report).not.toHaveBeenCalled()
 })
 
-it('releases the Session for a new operation after a confirmed rejection', async () => {
+it.each(['invalid', 'login-required', 'busy'])('retains an unknown send after %s preflight in a new generation', async (code) => {
   const ref = await chat.create(fake.input, live)
-  fake.channel.send.mockRejectedValueOnce({ code: 'timeout' }).mockRejectedValueOnce({ code: 'invalid' })
-  const unknown = await chat.send(ref, prompt, live)
-  await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/invalid', details: { retryable: false } })
-  await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/invalid' })
-  expect(fake.channel.send.mock.calls.map(call => call[2])).toEqual([unknown.messageId, unknown.messageId])
+  fake.channel.send.mockRejectedValueOnce({ code: 'timeout' })
+  const original = await chat.send(ref, prompt, live)
+  remove()
+  const replacement = provider()
+  host.register(replacement.adapter)
+  replacement.channel.send.mockRejectedValueOnce({ code })
+  if (code === 'busy') expect(await chat.send(ref, prompt, live)).toEqual(original)
+  else await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/' + code })
+  expect(store.state.sends).toMatchObject([original])
   const next = { ...prompt, operationId: brandString<OperationId>('fresh') }
+  await expect(chat.send(ref, next, live)).rejects.toMatchObject({ code: 'oa/busy' })
+  expect(replacement.channel.send.mock.calls.map(call => call[2])).toEqual([original.messageId])
+  expect(await chat.send(ref, prompt, live)).toEqual({ ...original, status: 'accepted' })
   expect(await chat.send(ref, next, live)).toMatchObject({ status: 'accepted' })
+})
+
+it('reports a provider AbortError without an aborted owner or caller', async () => {
+  const ref = await chat.create(fake.input, live)
+  const cause = new DOMException('private', 'AbortError')
+  fake.adapter.mutate.mockRejectedValueOnce(cause)
+  await expect(index.archive(ref, live)).rejects.toMatchObject({ code: 'oa/offline', cause })
+  expect(report.mock.calls).toEqual([[{ provider: fake.adapter.key, operation: 'archive', category: 'DOMException' }]])
 })
 
 it('reports a write failure before dispatch with its cause only on the Host', async () => {
@@ -1021,4 +1042,27 @@ it('reports a write failure before dispatch with its cause only on the Host', as
   await expect(chat.create(fake.input, live)).rejects.toMatchObject({ code: 'oa/storage', cause })
   expect(report.mock.calls).toEqual([[{ provider: fake.adapter.key, operation: 'create', category: 'storage' }]])
   expect(fake.adapter.create).not.toHaveBeenCalled()
+})
+
+it('prioritizes timeline proof over a rejected retry still in flight', async () => {
+  const ref = await chat.create(fake.input, live)
+  fake.channel.send.mockRejectedValueOnce({ code: 'timeout' })
+  const first = await chat.send(ref, prompt, live)
+  fake.channel.send.mockImplementationOnce(async () => {
+    await host.operations.confirm(ref.id, first.messageId, 'accepted')
+    throw Object.assign(new Error('refused'), { code: 'login-required' })
+  })
+  expect(await chat.send(ref, prompt, live)).toEqual({ ...first, status: 'accepted' })
+})
+
+it('reports failed receipt persistence once with the original Host cause', async () => {
+  const ref = await chat.create(fake.input, live)
+  const cause = new Error('disk unavailable')
+  fake.channel.send.mockImplementationOnce(async (_native, { operationId }, messageId) => {
+    vi.spyOn(store, 'update').mockRejectedValueOnce(failure('storage', cause))
+    return { operationId, messageId, status: 'accepted' }
+  })
+  await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/storage', cause: { cause } })
+  expect(report.mock.calls).toEqual([[{ provider: fake.adapter.key, operation: 'send', category: 'storage' }]])
+  expect(store.state.sends[0]?.status).toBe('unknown')
 })

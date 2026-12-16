@@ -1,13 +1,13 @@
 /** Durable idempotency keys. Write admission and transport completion have separate lifetimes. */
 import { createHash, randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { ActivitySource, ProviderKey, AgentProvider, Reservation, SessionChannel } from '@openatelier/agent-contracts/host'
 import type { CreateInput, MessageId, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
 import { bind } from './bindings.ts'
 import type { Binding, IndexStore, Snapshot } from './index-store.ts'
 import { failure, providerFailure, uncertain, type Report } from './failures.ts'
-import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { waitFor } from './subscriptions.ts'
 
 function digest(parts: readonly unknown[]): string {
@@ -105,13 +105,13 @@ export class Operations implements ActivitySource {
         created = await provider.create(reservation, signal)
         signal.throwIfAborted()
       } catch (error) {
-        const problem = providerFailure(error, provider.key, 'create', this.report)
+        const problem = providerFailure(error, provider.key, 'create', this.report, signal)
         const code = problem.details.code
         const recovered = await this.persist(provider.key, 'create', (state) => {
           const entry = state.creates.find(row => row.operationId === operationId)
           if (!entry) throw failure('storage')
           if (entry.phase === 'bound') return entry.proposedId
-          if (uncertain(code)) entry.phase = 'unknown'
+          if (uncertain(code) || code === 'busy') entry.phase = 'unknown'
           else {
             entry.phase = 'failed'
             entry.failure = code
@@ -120,7 +120,7 @@ export class Operations implements ActivitySource {
         })
         this.publish()
         if (recovered) return { hostId, id: recovered }
-        if (code === 'offline' || code === 'timeout' || code === 'cancelled') throw failure('unknown-result', error)
+        if (uncertain(code) && code !== 'unknown-result') throw failure('unknown-result', error)
         throw problem
       }
       const id = await this.persist(provider.key, 'create', (state) => {
@@ -175,9 +175,14 @@ export class Operations implements ActivitySource {
         receipt = await channel.send(binding.native, input, messageId, signal)
         signal.throwIfAborted()
       } catch (error) {
-        const problem = providerFailure(error, binding.native.provider, 'send', this.report)
+        const problem = providerFailure(error, binding.native.provider, 'send', this.report, signal)
         const code = problem.details.code
-        if (!uncertain(code)) {
+        // A preflight refusal says nothing about delivery on an earlier attempt.
+        if (previous && !uncertain(code) && code !== 'busy') {
+          const current = this.store.state.sends.find(row => row.messageId === messageId)
+          if (current?.status !== 'accepted') throw problem
+        }
+        if (!previous && !uncertain(code)) {
           const accepted = await this.persist(binding.native.provider, 'send', (state) => {
             const index = state.sends.findIndex(entry => entry.messageId === messageId)
             const row = state.sends[index]
@@ -191,23 +196,25 @@ export class Operations implements ActivitySource {
         receipt = { operationId, messageId, status: 'unknown' }
       }
       if (receipt.operationId !== operationId || receipt.messageId !== messageId) throw failure('conflict')
-      const status = await this.confirm(id, messageId, receipt.status, binding.native.provider)
-      return { operationId, messageId, status }
+      try {
+        const status = await this.confirm(id, messageId, receipt.status)
+        return { operationId, messageId, status }
+      } catch (error) {
+        throw providerFailure(error, binding.native.provider, 'send', this.report, signal)
+      }
     }))
   }
 
-  async confirm(id: OaSessionId, message: MessageId, status: SendReceipt['status'], provider?: ProviderKey): Promise<SendReceipt['status']> {
+  async confirm(id: OaSessionId, message: MessageId, status: SendReceipt['status']): Promise<SendReceipt['status']> {
     const receipt = this.store.state.sends.find(send => send.id === id && send.messageId === message)
     if (!receipt || receipt.status === 'accepted') return receipt?.status ?? status
     if (status === 'unknown') return status
-    const edit = (state: Snapshot): void => {
+    await this.store.update((state) => {
       const index = state.sends.findIndex(send => send.id === id && send.messageId === message)
       const row = state.sends[index]
       if (!row) throw failure('storage')
       state.sends[index] = { id, operationId: row.operationId, messageId: message, digest: row.digest, status }
-    }
-    if (provider) await this.persist(provider, 'send', edit)
-    else await this.store.update(edit)
+    })
     return status
   }
 }

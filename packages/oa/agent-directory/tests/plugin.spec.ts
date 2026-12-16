@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { it, expect, vi } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
+import { IndexStore } from '../src/index-store.ts'
 import * as directory from '../src/index.ts'
 import { provider, hostId } from './provider.ts'
 
@@ -18,7 +19,10 @@ it('binds directory ports and activity registration to the Cordis owner', async 
     ctx.provide('workspaceRegistry', { activities } as never)
     ctx.provide('oaHostSource', { local: () => ({ id: hostId, name: 'test', isLocal: true, online: true }) })
     await ctx.plugin(TypertRegistry)
+    const open = vi.spyOn(IndexStore, 'open')
     await ctx.plugin(directory, { timeoutMs: 500 })
+    expect(open).toHaveBeenCalledWith(env.OA_DATA_ROOT, hostId, 8_000)
+    open.mockRestore()
     const { adapter, input } = provider()
     const release = ctx.oaProviderRegistry.register(adapter)
     const signal = new AbortController().signal

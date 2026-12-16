@@ -27,7 +27,7 @@ class AgentView {
     this.feed = new SharedFeed(timeoutMs, (registration) => {
       for (const id of registration.provider.agentIds) {
         this.entries.set(id, {
-          hostId: query.hostId, id, label: 'Loading…', availability: 'loading', login: 'checking',
+          hostId: query.hostId, id, label: '', availability: 'loading', login: 'checking',
           models: [], modes: [], defaults: {}, capabilities: [],
         })
       }
@@ -57,7 +57,7 @@ class AgentView {
         this.feed.changes.publish()
       }
     }, (registration, error) => {
-      if (error) providerFailure(error, registration.provider.key, 'catalog', report)
+      if (error) providerFailure(error, registration.provider.key, 'catalog', report, registration.lifetime.signal)
       for (const id of registration.provider.agentIds) {
         const agent = this.entries.get(id)
         if (agent) this.entries.set(id, { ...agent, availability: 'unreachable', capabilities: [] })
@@ -83,7 +83,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   constructor(private readonly store: IndexStore, private readonly timeoutMs: number,
     private readonly report: Report) {
     const unavailable = (registration: Registration, error?: unknown): void => {
-      if (error) providerFailure(error, registration.provider.key, 'sessions', this.report)
+      if (error) providerFailure(error, registration.provider.key, 'sessions', this.report, registration.lifetime.signal)
       if (this.registrations.get(registration.provider.key) === registration) {
         this.offline.add(registration)
         this.loaded.add(registration)
@@ -200,8 +200,10 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
 
   async refresh(query: CatalogQuery, signal: AbortSignal): Promise<void> {
     check(signal)
-    const results = await Promise.allSettled([...this.registrations.values()].map(({ provider, lifetime }) =>
-      callProvider(provider.key, 'refresh', this.report, () => provider.refresh(query, AbortSignal.any([signal, lifetime.signal])))))
+    const results = await Promise.allSettled([...this.registrations.values()].map(({ provider, lifetime }) => {
+      const scope = AbortSignal.any([signal, lifetime.signal])
+      return callProvider(provider.key, 'refresh', this.report, scope, () => provider.refresh(query, scope))
+    }))
     for (const result of results) {
       if (result.status === 'rejected') throw result.reason
     }
@@ -278,7 +280,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     if (command.kind === 'rename' && !validText(command.title)) throw failure('invalid')
     await this.operations.admit(signal, async () => {
       const route = this.route(ref, command.kind)
-      await callProvider(route.provider.key, command.kind, this.report, () =>
+      await callProvider(route.provider.key, command.kind, this.report, route.signal, () =>
         route.provider.mutate(route.binding.native, command, route.signal))
     })
   }
@@ -320,7 +322,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
         yield frame
       }
     } catch (error) {
-      if (!scope.aborted) throw providerFailure(error, route.provider.key, 'follow', this.report)
+      if (!scope.aborted) throw providerFailure(error, route.provider.key, 'follow', this.report, scope)
     }
     if (route.signal.aborted && !signal.aborted) throw failure('offline')
   }
@@ -336,7 +338,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     if (!valid(requestId)) throw failure('invalid')
     await this.operations.admit(signal, async () => {
       const route = this.channel(ref, 'respond')
-      await callProvider(route.provider.key, 'respond', this.report, () =>
+      await callProvider(route.provider.key, 'respond', this.report, route.signal, () =>
         route.channel.respond(route.binding.native, requestId, answer, route.signal))
     })
   }
@@ -344,7 +346,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   async cancel(ref: SessionRef, signal: AbortSignal): Promise<void> {
     await this.operations.admit(signal, async () => {
       const route = this.channel(ref, 'cancel')
-      await callProvider(route.provider.key, 'cancel', this.report, () => route.channel.cancel(route.binding.native, route.signal))
+      await callProvider(route.provider.key, 'cancel', this.report, route.signal, () => route.channel.cancel(route.binding.native, route.signal))
     })
   }
 

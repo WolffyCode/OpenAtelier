@@ -37,11 +37,11 @@ export type Report = (diagnostic: { provider: ProviderKey; operation: string; ca
 
 /** A missing acknowledgement cannot be treated as a confirmed rejection. */
 export function uncertain(code: FailureCode) {
-  return code === 'offline' || code === 'timeout' || code === 'busy' || code === 'unknown-result' || code === 'cancelled'
+  return code === 'offline' || code === 'timeout' || code === 'unknown-result' || code === 'cancelled'
 }
 
 /** Keep the cause on the Host error and pass only safe fields to the logger. */
-export function providerFailure(error: unknown, provider: ProviderKey, operation: string, report: Report) {
+export function providerFailure(error: unknown, provider: ProviderKey, operation: string, report: Report, signal: AbortSignal) {
   const remote = remoteErrorOf(error)
   const detail = remote?.details ?? error
   if (typeof detail === 'object' && detail !== null && 'code' in detail
@@ -49,14 +49,16 @@ export function providerFailure(error: unknown, provider: ProviderKey, operation
     if (remote && (detail.code === 'conflict' || detail.code === 'storage')) report({ provider, operation, category: detail.code })
     return failure(detail.code as OperationFailureCode, error)
   }
-  if (error instanceof Error && error.name === 'AbortError') return failure('cancelled', error)
+  if (signal.aborted && error instanceof Error && error.name === 'AbortError') return failure('cancelled', error)
   const category = error instanceof Error ? error.constructor.name : typeof error
   report({ provider, operation, category })
   return failure('offline', error)
 }
 
 /** Normalize both a synchronous throw and a rejected provider call. */
-export async function callProvider(provider: ProviderKey, operation: string, report: Report, call: () => Promise<void>) {
+export async function callProvider(
+  provider: ProviderKey, operation: string, report: Report, signal: AbortSignal, call: () => Promise<void>,
+) {
   try { await call() }
-  catch (error) { throw providerFailure(error, provider, operation, report) }
+  catch (error) { throw providerFailure(error, provider, operation, report, signal) }
 }
