@@ -368,6 +368,9 @@
 | 0311-P2 | `docs/config-catalog.md` | 目录插件的注入项、首帧时限和写锁交接等待时限 |
 | 0311-P2 | `docs/config-catalog.zh.md` | 目录插件的注入项、首帧时限和写锁交接等待时限 |
 | 0311-P2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 将目录列入可加载插件 |
+| 0311-P3 | `docs/config-catalog.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
+| 0311-P3 | `docs/config-catalog.zh.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
+| 0311-P3 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
 
 ## 暂缓（没改）
 

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Host package for built-in DeepSeek Sessions.
+Manage embedded DeepSeek Sessions through the Host directory.
 
 ## Table of Contents
 
@@ -21,15 +21,15 @@ Host package for built-in DeepSeek Sessions.
 
 ## Use this package
 
-Use `AgentProvider` from `@openatelier/agent-contracts/host` for the directory registration.
+Load this plugin after the Host directory and the Session, Workspace, model and permission services. Use the directory for creation, rename, archive and restore. With Session status installed, the provider also offers read acknowledgements.
 
 ## Understand the implementation
 
-The Host project references Session and workspace controllers, models, permission presets and Session status.
+The provider lists enabled model routes and permission presets. It creates a fresh Session in the selected Workspace or directory, then reads back the actual identity and choices. Retrying configuration applies only missing choices. Read acknowledgements stop at the latest completion in a published snapshot.
 
 ## Model Experience
 
-None, as the manifest makes no model requests.
+None, as managing Sessions and selecting models make no model requests.
 
 #### KV Cache effect
 
@@ -37,10 +37,10 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- The package has no registered provider yet.
+- The embedded DSH client still owns the conversation. Follow, send, respond and cancel through the directory return `unsupported`.
 
 ### Dev Note
 
 In 0312, the embedded client will retire its own Session id conversions and use the exports of this package.
 
-The catalog generator requires a `.` entry for each workspace package, so the X3 implementation will replace this type-only entry.
+The Host exports `toOaSessionId` and `toDshSessionId`. Run `pnpm exec vitest run packages/oa/agent-directory-builtin` after building the Desktop Host. The integration test uses an isolated profile and a local model adapter.

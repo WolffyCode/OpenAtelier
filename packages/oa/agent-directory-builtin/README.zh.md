@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-面向内置 DeepSeek 会话的 Host 包。
+通过 Host 目录管理内置 DeepSeek 会话。
 
 ## 目录
 
@@ -22,17 +22,17 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-使用 `@openatelier/agent-contracts/host` 的 `AgentProvider` 接口向目录登记。
+在 Host 目录及会话、工作区、模型和权限服务之后加载本插件。通过目录创建、改名、归档和还原会话。安装会话状态服务后还可标为已读。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-Host 工程引用会话控制器、工作区控制器、模型、权限预设和会话状态。
+提供方列出已启用的模型通路和权限预设。在选定的工作区或目录中新建会话后，读回实际标识和设置。重试时只补未完成的选择。已读确认只推进到已发布快照中的最近一次完成。
 
 <a id="model-experience"></a>
 ## 模型体验
 
-无，包清单不发起模型请求。
+无，会话管理与模型选择不发起模型请求。
 
 #### KV Cache 影响
 
@@ -41,11 +41,11 @@ Host 工程引用会话控制器、工作区控制器、模型、权限预设和
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 本包尚未登记提供方。
+- 正文仍由嵌入的 DSH 客户端持有。通过目录跟随正文、发送、答复或取消均返回 `unsupported`。
 
 <a id="dev-note"></a>
 ### 开发备注
 
 会话标识转换在 0312 收口，嵌入正文插件届时删除自己的转换函数，改用本包的导出。
 
-目录生成器要求每个工作区包都有 `.` 入口，X3 线交付真实入口时会替换当前的纯类型导出。
+Host 导出 `toOaSessionId` 和 `toDshSessionId`。构建桌面 Host 后运行 `pnpm exec vitest run packages/oa/agent-directory-builtin`。集成测试使用隔离的配置目录和本地模型替身。
