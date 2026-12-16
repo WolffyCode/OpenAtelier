@@ -54,6 +54,7 @@ export type Login = 'checking' | 'authenticated' | 'required' | 'unknown' | 'not
 export interface AgentEntry {
   readonly hostId: HostId
   readonly id: AgentId
+  /** May be empty while loading. Render the localized loading state from availability. */
   readonly label: string
   readonly icon?: string
   readonly availability: Availability

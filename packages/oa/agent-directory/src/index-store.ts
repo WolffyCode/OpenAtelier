@@ -47,7 +47,7 @@ const snapshot = z.strictObject({
   })),
   sends: z.array(z.discriminatedUnion('status', [
     z.strictObject({ ...operation, id: sessionId, messageId: identifier<MessageId>(), status: z.enum(['accepted', 'unknown']) }),
-    z.strictObject({ ...operation, id: sessionId, messageId: identifier<MessageId>(), status: z.literal('failed'), failure: rejection.or(z.literal('busy')) }),
+    z.strictObject({ ...operation, id: sessionId, messageId: identifier<MessageId>(), status: z.literal('failed'), failure: rejection }),
   ])),
 })
 

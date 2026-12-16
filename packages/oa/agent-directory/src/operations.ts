@@ -108,10 +108,12 @@ export class Operations implements ActivitySource {
         const problem = providerFailure(error, provider.key, 'create', this.report, signal)
         const code = problem.details.code
         const recovered = await this.persist(provider.key, 'create', (state) => {
-          const entry = state.creates.find(row => row.operationId === operationId)
+          const index = state.creates.findIndex(row => row.operationId === operationId)
+          const entry = state.creates[index]
           if (!entry) throw failure('storage')
           if (entry.phase === 'bound') return entry.proposedId
-          if (uncertain(code) || code === 'busy') entry.phase = 'unknown'
+          if (code === 'busy') state.creates.splice(index, 1)
+          else if (uncertain(code)) entry.phase = 'unknown'
           else {
             entry.phase = 'failed'
             entry.failure = code
@@ -188,7 +190,8 @@ export class Operations implements ActivitySource {
             const row = state.sends[index]
             if (!row) throw failure('storage')
             if (row.status === 'accepted') return true
-            state.sends[index] = { ...row, status: 'failed', failure: code }
+            if (code === 'busy') state.sends.splice(index, 1)
+            else state.sends[index] = { ...row, status: 'failed', failure: code }
             return false
           })
           if (!accepted) throw problem

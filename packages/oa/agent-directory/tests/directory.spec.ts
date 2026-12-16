@@ -443,16 +443,30 @@ it('serializes independent sends per Session through receipt persistence without
   expect(fake.channel.send).toHaveBeenCalledTimes(3)
 })
 
-it('records first-attempt busy as a retryable rejection and admits a fresh operation', async () => {
+it.each(['the same', 'a new'])('retries a first-attempt busy after restart with %s operation id', async (kind) => {
   const ref = await chat.create(fake.input, live)
   fake.channel.send.mockRejectedValueOnce({ code: 'busy' })
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/busy', details: { retryable: true } })
-  }
-  expect(store.state.sends).toMatchObject([{ status: 'failed', failure: 'busy' }])
-  expect(fake.channel.send).toHaveBeenCalledOnce()
-  const operationId = brandString<OperationId>('fresh')
-  expect(await chat.send(ref, { ...prompt, operationId }, live)).toMatchObject({ status: 'accepted' })
+  await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/busy', details: { retryable: true } })
+  await host.close()
+  store = await IndexStore.open(root, hostId)
+  host = new DirectoryHost(store, 500, report)
+  host.register(fake.adapter)
+  expect(store.state.sends).toEqual([])
+  const input = kind === 'the same' ? prompt : { ...prompt, operationId: brandString<OperationId>('fresh') }
+  const receipt = await host.send(ref, input, live)
+  expect(receipt.status).toBe('accepted')
+  expect(await host.send(ref, input, live)).toEqual(receipt)
+  expect(fake.channel.send).toHaveBeenCalledTimes(2)
+})
+
+it('releases only the unbound reservation after creation preflight is busy', async () => {
+  const kept = await chat.create(fake.input, live)
+  const second = { ...fake.input, operationId: brandString<OperationId>('second') }
+  fake.adapter.create.mockRejectedValueOnce({ code: 'busy' })
+  await expect(chat.create(second, live)).rejects.toMatchObject({ code: 'oa/busy', details: { retryable: true } })
+  expect(store.state.creates).toMatchObject([{ proposedId: kept.id }])
+  expect(await chat.create(second, live)).not.toEqual(kept)
+  expect(fake.adapter.create).toHaveBeenCalledTimes(3)
 })
 
 it.each(['busy', 'invalid'])('keeps a user message confirmed before a late %s reply', async (code) => {
