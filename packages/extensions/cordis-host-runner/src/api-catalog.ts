@@ -8004,12 +8004,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CardId = Branded<\'openatelier.cardId\'>;',
   },
   {
+    name: 'CardLinks',
+    declaration: 'export type CardLinks = {\n    readonly [group: string]: CardId;\n};',
+  },
+  {
     name: 'CardPatchFields',
-    declaration: 'export interface CardPatchFields {\n    readonly x?: number;\n    readonly y?: number;\n    readonly w?: number;\n    readonly h?: number;\n    readonly z?: number;\n    readonly selected?: ComponentId | null;\n    readonly status?: CardRecord[\'status\'];\n    readonly closedAt?: number | null;\n    readonly pinned?: PinnedPlace | null;\n}',
+    declaration: 'export interface CardPatchFields {\n    readonly x?: number;\n    readonly y?: number;\n    readonly w?: number;\n    readonly h?: number;\n    readonly z?: number;\n    readonly selected?: ComponentId | null;\n    readonly status?: CardRecord[\'status\'];\n    readonly closedAt?: number | null;\n    readonly pinned?: PinnedPlace | null;\n    readonly links?: {\n        readonly [group: string]: CardId | null;\n    };\n}',
   },
   {
     name: 'CardRecord',
-    declaration: 'export interface CardRecord {\n    readonly id: CardId;\n    readonly canvasId: CanvasId;\n    readonly x: number;\n    readonly y: number;\n    readonly w: number;\n    readonly h: number;\n    readonly z: number;\n    readonly selected?: ComponentId;\n    readonly status: \'pending\' | \'open\' | \'closed\';\n    readonly closedAt?: number;\n    readonly pinned?: PinnedPlace;\n}',
+    declaration: 'export interface CardRecord {\n    readonly id: CardId;\n    readonly canvasId: CanvasId;\n    readonly x: number;\n    readonly y: number;\n    readonly w: number;\n    readonly h: number;\n    readonly z: number;\n    readonly selected?: ComponentId;\n    readonly status: \'pending\' | \'open\' | \'closed\';\n    readonly closedAt?: number;\n    readonly pinned?: PinnedPlace;\n    readonly links?: CardLinks;\n}',
   },
   {
     name: 'ChangeRequestActivity',
@@ -8269,7 +8273,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ComponentRecord',
-    declaration: 'export interface ComponentRecord {\n    readonly id: ComponentId;\n    readonly cardId: CardId;\n    readonly order: number;\n    readonly kind: string;\n    readonly hostId?: HostId;\n    readonly state: JsonValue;\n    readonly alias?: string;\n    readonly release: \'none\' | \'releasing\' | \'released\';\n    readonly releaseIdentity?: string;\n}',
+    declaration: 'export interface ComponentRecord {\n    readonly id: ComponentId;\n    readonly cardId: CardId;\n    readonly order: number;\n    readonly kind: string;\n    readonly hostId?: HostId;\n    readonly state: JsonValue;\n    readonly alias?: string;\n    readonly release: \'none\' | \'releasing\' | \'released\';\n    readonly releaseIdentity?: string;\n    readonly openedFrom?: ComponentId;\n}',
   },
   {
     name: 'CompositionRowEnablement',

@@ -607,6 +607,8 @@
 | 0313-D17 | `pnpm-lock.yaml` | 主机包加连接服务 dsh-client-connection 开发依赖（G8 跟着连接状态判断启动、重连、失败） |
 | 0313-D19 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了没收尾的东西 `unfinished`，画布插槽的出处行号跟着下移 |
 | 0313-D19 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储的 `ensureCanvas` 改成找默认画布、没有就建在最前，说明跟着改 |
+| 0313-D20 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了联动的 opens、resource 场景和摘要字段，画布插槽的出处行号跟着移 |
+| 0313-D20 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡片记录加了 links（CardLinks）、卡片补丁加了 links、组件记录加了 openedFrom |
 
 ## 迁走
 
