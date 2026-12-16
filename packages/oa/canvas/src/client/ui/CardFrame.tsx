@@ -10,7 +10,7 @@ import {
 } from 'react'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import type { CardId, ComponentId, ScreenRect } from '../../types.ts'
+import type { CardId, ComponentId, PinnedPlace } from '../../types.ts'
 import type { Point, WorldRect } from '../../layout/world.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
 import { resizedFields, resizedRect, type ResizeEdge } from '../stage.ts'
@@ -119,25 +119,29 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
   const addKind = tabs.length > 1 ? stage.creatableKind(cardId) : undefined
   const isMaximized = maximized !== undefined
   const pinned = isMaximized ? undefined : record.pinned
-  const placedStyle = { left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: record.z }
-  // While a pinned card is dragged on the screen, where it is drawn before the write lands.
+  // Every property a pinned card's drawing writes (below) is set here too, so a card that stops being pinned, or is
+  // maximized while pinned, is drawn by React alone.
+  const placedStyle = {
+    left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: record.z, transform: 'none', transformOrigin: '0 0',
+  }
   // A pinned card's place is written outside React (below); React leaves those properties alone.
   const cardStyle = maximized === undefined ? (pinned === undefined ? placedStyle : undefined) : placementStyle(maximized)
-  const pinnedDrag = useRef<ScreenRect | undefined>(undefined)
+  // While a pinned card is dragged on the screen, where it is drawn before the write lands.
+  const pinnedDrag = useRef<PinnedPlace | undefined>(undefined)
   const drawPinned = useRef<() => void>(() => {})
   const merge = useObserved(stage.mergePreview)
   const isMergeSource = merge?.sourceId === cardId
   const isMergeTarget = merge?.targetId === cardId
 
   // A pinned card stays put on the screen whatever the camera does, so it follows the camera outside React, as the
-  // world itself does (CanvasStage), drawn at screen size and kept inside the canvas area.
+  // world itself does (CanvasStage), drawn at the zoom it was pinned at and kept inside the canvas area.
   useLayoutEffect(() => {
     const element = frame.current
     if (pinned === undefined || element === null) return undefined
     const { camera, area } = stage.viewport
     const draw = (): void => {
       const screen = clampedIntoArea(pinnedDrag.current ?? pinned, area.getSnapshot())
-      const placement = screenPlacement(camera.getSnapshot(), screen, PINNED_Z_BASE + record.z)
+      const placement = screenPlacement(camera.getSnapshot(), screen, PINNED_Z_BASE + record.z, screen.scale)
       element.style.left = `${String(placement.left)}px`
       element.style.top = `${String(placement.top)}px`
       element.style.width = `${String(placement.width)}px`
@@ -150,12 +154,12 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     draw()
     const releaseCamera = camera.subscribe(draw)
     const releaseArea = area.subscribe(draw)
+    // The style React gives the card next overwrites all of it: clearing it here would undo a maximized card's scale,
+    // which React has already set by the time this runs.
     return () => {
       releaseCamera()
       releaseArea()
       drawPinned.current = () => {}
-      element.style.transform = ''
-      element.style.transformOrigin = ''
     }
   }, [stage, pinned, record.z])
   const maximizeLabel = isMaximized ? t('card.restore') : t('card.maximize')
@@ -278,7 +282,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     }
   }
   // A pinned card moves and resizes on the screen and does not snap: it lines up with nothing in the world.
-  const followPinnedDrag = (event: ReactPointerEvent<HTMLElement>, moved: (dx: number, dy: number) => ScreenRect): void => {
+  const followPinnedDrag = (event: ReactPointerEvent<HTMLElement>, moved: (dx: number, dy: number) => PinnedPlace): void => {
     followDrag(event, {
       move: (dx, dy) => {
         markArranging(true)
@@ -299,7 +303,9 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     event.stopPropagation()
     const min = stage.minSizeOf(card)
     if (pinned !== undefined) {
-      followPinnedDrag(event, (dx, dy) => resizedRect(pinned, edge, { x: dx, y: dy }, min))
+      // On the screen a pinned card's least size is its kinds' least size drawn at its scale.
+      const screenMin = { w: min.w * pinned.scale, h: min.h * pinned.scale }
+      followPinnedDrag(event, (dx, dy) => ({ ...pinned, ...resizedRect(pinned, edge, { x: dx, y: dy }, screenMin) }))
       return
     }
     const moved = (dx: number, dy: number): Partial<WorldRect> =>

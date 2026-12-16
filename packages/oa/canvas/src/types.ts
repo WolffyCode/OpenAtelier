@@ -32,6 +32,16 @@ export interface ScreenRect {
   readonly h: number
 }
 
+/**
+ * Where a card pinned to the screen stays, and how large it is drawn there. The card keeps the zoom it was pinned at,
+ * so pinning and unpinning at one zoom do not resize its header and content (owner 2026-12-16), and zooming the canvas
+ * later leaves it as it is; its layout size is the screen size divided by `scale`.
+ */
+export interface PinnedPlace extends ScreenRect {
+  /** The canvas zoom when the card was pinned. */
+  readonly scale: number
+}
+
 /** A stored card: world rectangle, stacking order, selected tab and lifecycle. */
 export interface CardRecord {
   readonly id: CardId
@@ -45,7 +55,7 @@ export interface CardRecord {
   readonly status: 'pending' | 'open' | 'closed'
   readonly closedAt?: number
   /** Pinned to the screen: drawn here whatever the camera does; the world rectangle is not used meanwhile. */
-  readonly pinned?: ScreenRect
+  readonly pinned?: PinnedPlace
 }
 
 /** A stored component, one tab of a card. Only the layout fields are checked here; the kind's own schema checks `state`. */
@@ -85,7 +95,7 @@ export interface CardPatchFields {
   readonly selected?: ComponentId | null
   readonly status?: CardRecord['status']
   readonly closedAt?: number | null
-  readonly pinned?: ScreenRect | null
+  readonly pinned?: PinnedPlace | null
 }
 
 /**

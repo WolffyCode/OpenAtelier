@@ -21,7 +21,7 @@ import {
 } from '../layout/world.ts'
 import { ValueSource } from './observable.ts'
 import { clampedIntoArea, screenRectOf, worldRectOf } from './screen-rect.ts'
-import type { CanvasId, CardId, ComponentId, ScreenRect } from '../types.ts'
+import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../types.ts'
 import type { CanvasModel, DrawnCard, Viewport } from './canvas-model.ts'
 import type { TypeRegistry } from './registry.ts'
 
@@ -453,8 +453,9 @@ export class StageController {
   }
 
   /**
-   * Pin a card to the screen where it is seen, or put a pinned card back in the world where it is seen (no smaller
-   * than its kinds allow). A pinned card is kept wholly inside the canvas area.
+   * Pin a card to the screen where it is seen, at the zoom it is seen at, or put a pinned card back in the world where
+   * it is seen (no smaller than its kinds allow). A pinned card is kept wholly inside the canvas area. Back in the world
+   * it takes the zoom of the moment, so it changes size only when the canvas was zoomed meanwhile (owner 2026-12-16).
    * @param cardId - the card.
    */
   togglePin(cardId: CardId): void {
@@ -464,8 +465,8 @@ export class StageController {
     const view = camera.getSnapshot()
     const pinned = card.record.pinned
     if (pinned === undefined) {
-      const seen = clampedIntoArea(screenRectOf(card.record, view), area.getSnapshot())
-      this.model.pinCard(cardId, seen).catch(reportFailure)
+      const seen = { ...screenRectOf(card.record, view), scale: view.zoom }
+      this.model.pinCard(cardId, clampedIntoArea(seen, area.getSnapshot())).catch(reportFailure)
       return
     }
     const min = this.minSizeOf(card)
@@ -487,7 +488,7 @@ export class StageController {
    * @param cardId - the card.
    * @param pinned - its new place on the screen.
    */
-  placePinned(cardId: CardId, pinned: ScreenRect): void {
+  placePinned(cardId: CardId, pinned: PinnedPlace): void {
     this.model.pinCard(cardId, clampedIntoArea(pinned, this.viewport.area.getSnapshot())).catch(reportFailure)
   }
 

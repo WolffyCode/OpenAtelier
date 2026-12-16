@@ -27,7 +27,7 @@ function settle(changes: readonly CanvasChange[], records: StoredRecords) {
 }
 
 describe('pinning a card to the screen', () => {
-  const pinned = { x: 40, y: 60, w: 300, h: 200 }
+  const pinned = { x: 40, y: 60, w: 300, h: 200, scale: 0.9 }
 
   it('stores the screen rectangle and takes it away again with null, the way every optional field goes', () => {
     const [pin] = settle([{ type: 'card-patch', id, fields: { pinned } }], stored([card]))

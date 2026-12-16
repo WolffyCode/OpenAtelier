@@ -22,7 +22,7 @@ import type {
   CreateCardOptions, FocusRequest, NewComponent, OpenOptions, OpenResult, RevealOptions, SceneRequest,
 } from '../contract.ts'
 import { isPinned, newComponentRecord } from '../records.ts'
-import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, ScreenRect } from '../types.ts'
+import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
 import { cameraRevealing } from '../layout/camera.ts'
 import { isClearSpot, placeBeside, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
 import { CARD_GAP, viewportOf, type AreaSize, type Camera, type Extent, type WorldRect } from '../layout/world.ts'
@@ -373,10 +373,10 @@ export class CanvasModel implements CanvasService {
   /**
    * Pin a card to the screen, or move a pinned card on it.
    * @param cardId - the card.
-   * @param pinned - where it stays on the screen.
+   * @param pinned - where it stays on the screen, and at what scale.
    * @returns the write.
    */
-  pinCard(cardId: CardId, pinned: ScreenRect): Promise<void> {
+  pinCard(cardId: CardId, pinned: PinnedPlace): Promise<void> {
     const card = this.cardRecord(cardId)
     if (card === undefined) return NOTHING_WRITTEN
     return this.write([{ type: 'card', value: { ...card, pinned } }])

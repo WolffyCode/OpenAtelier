@@ -28,12 +28,12 @@ export function worldRectOf(rect: ScreenRect, camera: Camera): WorldRect {
 
 /**
  * A screen rectangle moved, and shrunk when larger, so it lies wholly inside the canvas area.
- * @param rect - on the screen.
+ * @param rect - on the screen; its other fields are kept.
  * @param area - the canvas area.
  * @returns the rectangle inside the area.
  */
-export function clampedIntoArea(rect: ScreenRect, area: AreaSize): ScreenRect {
+export function clampedIntoArea<Rect extends ScreenRect>(rect: Rect, area: AreaSize): Rect {
   const w = Math.min(rect.w, area.width)
   const h = Math.min(rect.h, area.height)
-  return { x: Math.min(Math.max(rect.x, 0), area.width - w), y: Math.min(Math.max(rect.y, 0), area.height - h), w, h }
+  return { ...rect, x: Math.min(Math.max(rect.x, 0), area.width - w), y: Math.min(Math.max(rect.y, 0), area.height - h), w, h }
 }

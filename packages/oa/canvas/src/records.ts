@@ -40,7 +40,7 @@ export const cardRecordSchema: z.ZodType<CardRecord> = z.object({
   selected: componentId.exactOptional(),
   status: z.enum(['pending', 'open', 'closed']),
   closedAt: z.number().exactOptional(),
-  pinned: z.object({ x: coordinate, y: coordinate, w: extent, h: extent }).strict().exactOptional(),
+  pinned: z.object({ x: coordinate, y: coordinate, w: extent, h: extent, scale: extent }).strict().exactOptional(),
 }).strict()
 
 /** Validates a stored component; `release` is required, so a record without it is invalid and set aside. */

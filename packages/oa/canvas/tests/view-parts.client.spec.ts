@@ -153,7 +153,7 @@ describe('stage controller', () => {
     }
     const [a, b, archived, pinned] = [await opened('a'), await opened('b'), await opened('archived'), await opened('pinned')]
     await harness.model.addComponent(a, note('a2'), { userInitiated: false })
-    await harness.model.pinCard(pinned, { x: 0, y: 0, w: 300, h: 200 })
+    await harness.model.pinCard(pinned, { x: 0, y: 0, w: 300, h: 200, scale: 1 })
     await settle()
     vi.useFakeTimers()
     const at = { x: 10, y: 10 }

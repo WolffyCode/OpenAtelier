@@ -22,7 +22,7 @@ export interface FixtureCard {
   /** Component records of the card, shown or not. */
   readonly components: number
   readonly selected?: string
-  readonly pinned?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+  readonly pinned?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly scale: number }
 }
 
 /** What the page publishes. */
@@ -422,6 +422,112 @@ describe('a card pinned to the screen (owner 2026-12-16)', () => {
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.restore"]`).click()
     await expect.poll(() => boxOf(a)).toEqual(pinnedBox)
     expect((await cardOf(a))?.pinned).toBeDefined()
+  })
+})
+
+describe('a card header is as tall as the frozen spec, at its zoom (令牌.css --card-head-h, owner 2026-12-16)', () => {
+  /** The header height at 100% (令牌.css --card-head-h). */
+  const HEAD_HEIGHT_PX = 36
+  /** Measured heights are fractions of a pixel at a zoom other than 100%. */
+  const PIXEL_DIGITS = 1
+  /** The test note kind's least size (support/test-note.client.ts minSize; a client file the Host project cannot import). */
+  const TEST_NOTE_LEAST = { w: 120, h: 80 }
+  const headHeight = (id: string) => head(id).evaluate(element => element.getBoundingClientRect().height)
+  const tabHeights = (id: string) => page.locator(`[data-oa-card="${id}"] [role="tab"]`)
+    .evaluateAll(elements => elements.map(element => element.getBoundingClientRect().height))
+  const zoom = () => fixture(canvas => canvas.camera().zoom)
+  const zoomOut = async () => {
+    const before = await zoom()
+    await page.mouse.move(900, 600)
+    await page.keyboard.down('Meta')
+    await page.mouse.wheel(0, 300)
+    await page.keyboard.up('Meta')
+    await expect.poll(zoom).toBeLessThan(before)
+  }
+  const pin = async (id: string) => {
+    await page.locator(`[data-oa-card="${id}"] button[aria-label="card.pin"]`).click()
+    await expect.poll(async () => (await cardOf(id))?.pinned).toBeDefined()
+  }
+  const unpin = async (id: string) => {
+    await page.locator(`[data-oa-card="${id}"] button[aria-label="card.unpin"]`).click()
+    await expect.poll(async () => (await cardOf(id))?.pinned).toBeUndefined()
+  }
+
+  it('keeps one header height at 100% with one tab or a strip of them, pinned or not, maximized or not', async () => {
+    const { a, c } = await ids()
+    const heights: number[] = [await headHeight(a), await headHeight(c)]
+    await pin(a)
+    heights.push(await headHeight(a))
+    await unpin(a)
+    heights.push(await headHeight(a))
+    await pin(c)
+    heights.push(await headHeight(c))
+    await page.locator(`[data-oa-card="${c}"] button[aria-label="card.maximize"]`).click()
+    await page.locator(`[data-oa-card="${c}"][data-maximized]`).waitFor()
+    heights.push(await headHeight(c))
+    expect(heights.every(height => height === HEAD_HEIGHT_PX)).toBe(true)
+    expect(new Set(await tabHeights(c)).size).toBe(1)
+  })
+
+  it('pins and unpins at a zoom other than 100% without the header changing height, and keeps it while the canvas zooms', async () => {
+    const { a } = await ids()
+    await zoomOut()
+    const pinnedAt = await zoom()
+    const seen = await headHeight(a)
+    expect(seen).toBeCloseTo(HEAD_HEIGHT_PX * pinnedAt, PIXEL_DIGITS)
+    const before = await cardOf(a)
+    await pin(a)
+    expect((await cardOf(a))?.pinned?.scale).toBe(pinnedAt)
+    expect(await headHeight(a)).toBeCloseTo(seen, PIXEL_DIGITS)
+    // Unpinned at the zoom it was pinned at, it is back in the world at the same size.
+    await unpin(a)
+    expect(await headHeight(a)).toBeCloseTo(seen, PIXEL_DIGITS)
+    const after = await cardOf(a)
+    expect(after?.w).toBeCloseTo(before?.w ?? 0, PIXEL_DIGITS)
+    expect(after?.h).toBeCloseTo(before?.h ?? 0, PIXEL_DIGITS)
+    await pin(a)
+    await zoomOut()
+    expect(await headHeight(a)).toBeCloseTo(seen, PIXEL_DIGITS)
+  })
+
+  it('keeps the zoom a card was pinned at through maximizing and restoring it, at 100% while maximized', async () => {
+    const { a } = await ids()
+    await zoomOut()
+    const seen = await headHeight(a)
+    const before = await cardOf(a)
+    await pin(a)
+    const pinnedBox = await page.locator(`[data-oa-card="${a}"]`).boundingBox()
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.maximize"]`).click()
+    await page.locator(`[data-oa-card="${a}"][data-maximized]`).waitFor()
+    expect(await headHeight(a)).toBeCloseTo(HEAD_HEIGHT_PX, PIXEL_DIGITS)
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.restore"]`).click()
+    await expect.poll(() => page.locator(`[data-oa-card="${a}"][data-maximized]`).count()).toBe(0)
+    expect(await headHeight(a)).toBeCloseTo(seen, PIXEL_DIGITS)
+    expect(await page.locator(`[data-oa-card="${a}"]`).boundingBox()).toEqual(pinnedBox)
+    await unpin(a)
+    expect(await headHeight(a)).toBeCloseTo(seen, PIXEL_DIGITS)
+    const after = await cardOf(a)
+    expect(after?.w).toBeCloseTo(before?.w ?? 0, PIXEL_DIGITS)
+    expect(after?.h).toBeCloseTo(before?.h ?? 0, PIXEL_DIGITS)
+  })
+
+  it('resizes a pinned card no smaller than its kind allows at the zoom it was pinned at', async () => {
+    const { a } = await ids()
+    await zoomOut()
+    const pinnedAt = await zoom()
+    await pin(a)
+    const grip = await page.locator(`[data-oa-card="${a}"] [data-edge="se"]`).boundingBox()
+    if (grip === null) throw new Error('no resize grip')
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(1, 1, { steps: 6 })
+    await page.mouse.up()
+    const least = { w: TEST_NOTE_LEAST.w * pinnedAt, h: TEST_NOTE_LEAST.h * pinnedAt }
+    await expect.poll(async () => (await cardOf(a))?.pinned?.w).toBeCloseTo(least.w, PIXEL_DIGITS)
+    expect((await cardOf(a))?.pinned?.h).toBeCloseTo(least.h, PIXEL_DIGITS)
+    const box = await page.locator(`[data-oa-card="${a}"]`).boundingBox()
+    expect(box?.width).toBeCloseTo(least.w, PIXEL_DIGITS)
+    expect(box?.height).toBeCloseTo(least.h, PIXEL_DIGITS)
   })
 })
 

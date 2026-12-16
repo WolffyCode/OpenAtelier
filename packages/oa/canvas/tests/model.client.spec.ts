@@ -123,7 +123,7 @@ describe('open a scene', () => {
     const first = await model.open(openRequest('s1'), { userInitiated: false })
     if (first.status !== 'opened') throw new Error('not opened')
     const placed = cardOf(harness, first.cardId)
-    harness.externalWrite([{ type: 'card-patch', id: first.cardId, fields: { pinned: { x: 500, y: 300, w: 300, h: 200 } } }])
+    harness.externalWrite([{ type: 'card-patch', id: first.cardId, fields: { pinned: { x: 500, y: 300, w: 300, h: 200, scale: 1 } } }])
     await settle()
     const next = await model.open(openRequest('s2'), { userInitiated: false })
     if (next.status !== 'opened') throw new Error('not opened')
