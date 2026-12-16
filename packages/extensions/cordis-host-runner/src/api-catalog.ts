@@ -7965,7 +7965,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CanvasChange',
-    declaration: 'export type CanvasChange = {\n    readonly type: \'card\';\n    readonly value: CardRecord;\n} | {\n    readonly type: \'card-patch\';\n    readonly id: CardId;\n    readonly fields: CardPatchFields;\n} | {\n    readonly type: \'component\';\n    readonly value: ComponentRecord;\n} | {\n    readonly type: \'component-state\';\n    readonly id: ComponentId;\n    readonly state: JsonValue;\n} | {\n    readonly type: \'close-tab\';\n    readonly id: ComponentId;\n    readonly keepsCard: boolean;\n} | {\n    readonly type: \'close-card\';\n    readonly id: CardId;\n} | {\n    readonly type: \'release-card\';\n    readonly id: CardId;\n};',
+    declaration: 'export type CanvasChange = {\n    readonly type: \'card\';\n    readonly value: CardRecord;\n} | {\n    readonly type: \'card-patch\';\n    readonly id: CardId;\n    readonly fields: CardPatchFields;\n} | {\n    readonly type: \'component\';\n    readonly value: ComponentRecord;\n} | {\n    readonly type: \'component-state\';\n    readonly id: ComponentId;\n    readonly state: JsonValue;\n} | {\n    readonly type: \'close-tab\';\n    readonly id: ComponentId;\n    readonly keepsCard: boolean;\n} | {\n    readonly type: \'close-card\';\n    readonly id: CardId;\n} | {\n    readonly type: \'release-card\';\n    readonly id: CardId;\n} | {\n    readonly type: \'move-tab\';\n    readonly id: ComponentId;\n    readonly cardId: CardId;\n    readonly before: ComponentId | null;\n};',
   },
   {
     name: 'CanvasFollowFrame',
