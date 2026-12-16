@@ -201,7 +201,8 @@ Serve the canvas records: one domain, repaired once at open, followed by every w
 @Remote async write(changes: readonly CanvasChange[]): Promise<CanvasRevision>
 
 /**
- * The first open canvas, created with the given name and color when there is none.
+ * The default canvas, created first in the list with the given name and color when there is none: on first start,
+ * and over a store from before the default canvas, whose canvases stay ordinary ones.
  * @param name - name of a canvas created now.
  * @param color - color of a canvas created now.
  * @returns the canvas id.
