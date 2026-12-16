@@ -111,6 +111,15 @@ test('checks both cumulative changes and transient commits after the snapshot me
   run('read-tree', side)
   commit('merge: side', side)
   verify()
+  // A product line is checked commit by commit like this one: an edit to a listed DSH file needs its own dsh: commit.
+  run('update-ref', 'HEAD', side)
+  run('read-tree', side)
+  put('COPYING', license + 'side edit\n')
+  const unrecorded = commit('feat: side edit')
+  run('update-ref', 'HEAD', merged)
+  run('read-tree', unrecorded)
+  commit('merge: unrecorded side', unrecorded)
+  assert.throws(verify, /expected dsh:/)
   // Merging anything else still has to be an upstream merge.
   run('update-ref', 'HEAD', merged)
   run('read-tree', merged)

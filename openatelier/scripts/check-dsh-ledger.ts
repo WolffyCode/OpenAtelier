@@ -143,13 +143,15 @@ function upstreamOf(ref: string, join: string): string {
   return git('rev-parse', merge ? `${merge}^2` : `${join}^1`)
 }
 
-/** A product line merged in carries its own checked history; the newer of the two upstreams stays integrated.
+/** A product line merged in must pass this check on its own: its commits never appear on this line's first parent, so
+ * an unrecorded edit there would otherwise only be caught if its path is missing from the ledger altogether.
  * @param upstream The upstream integrated so far.
  * @param incoming The product commit merged in.
  * @param join The first integration both lines share.
- * @returns The upstream integrated after the merge.
+ * @returns The upstream integrated after the merge: the newer of the two.
  */
 function afterProductMerge(upstream: string, incoming: string, join: string): string {
+  checkLedger(incoming)
   const theirs = upstreamOf(incoming, join)
   if (contains(upstream, theirs)) return upstream
   if (!contains(theirs, upstream)) throw new Error(`Diverged upstream in ${incoming}`)
