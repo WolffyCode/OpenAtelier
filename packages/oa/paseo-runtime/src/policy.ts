@@ -99,21 +99,46 @@ function hasFields(value: unknown, fields: Readonly<Record<string, Field>>, requ
   return isKnown && required.every(key => key in value)
 }
 
+/** @param value Untrusted value.
+ * @returns Plain data read from it once, which a getter, a proxy or a later change to the value cannot alter.
+ * @throws TypeError, never quoting the value, when it cannot be read as plain data.
+ */
+function plainCopy(value: unknown): unknown {
+  let text: string
+  try {
+    // Wrapped, so a value the serializer drops still gives text and reads back as missing.
+    text = JSON.stringify({ value })
+  } catch {
+    // The serializer's message may name a key or quote part of the value.
+    throw new TypeError('Claude settings must be plain data')
+  }
+  return (JSON.parse(text) as { value?: unknown }).value
+}
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null) {
+    Object.values(value).forEach(deepFreeze)
+    Object.freeze(value)
+  }
+  return value
+}
+
 /** @param settings Settings from the deployment, checked before anything is written.
- * @returns The same settings.
+ * @returns A frozen copy of the settings, which is what was checked and what the daemon is told.
  * @throws TypeError naming the offending field, never a value: the environment holds credentials.
  */
-export function checkClaudeSettings(settings: unknown): ClaudeSettings {
-  if (!isRecord(settings)) {
+export function checkedClaudeSettings(settings: unknown): ClaudeSettings {
+  const copy = plainCopy(settings)
+  if (!isRecord(copy)) {
     throw new TypeError('Claude settings must be an object')
   }
-  for (const [key, value] of Object.entries(settings)) {
+  for (const [key, value] of Object.entries(copy)) {
     const field = settingFields[key]
     if (field === undefined || !fits(value, field)) {
       throw new TypeError(`Claude settings field ${field === undefined ? 'is not allowed' : 'is malformed'}: ${key}`)
     }
   }
-  return settings
+  return deepFreeze(copy)
 }
 
 /** @param listen Private socket or loopback endpoint.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -17,6 +17,12 @@ const deadline = () => performance.now() + 8000
 const stopped = { kind: 'stopped' }
 const pending = (reason: string) => ({ kind: 'pending', reason })
 afterEach(() => { vi.useRealTimers() })
+
+/** @returns Every entry under a directory with its mode, so a made or re-permissioned entry shows. */
+function tree(root: string): string[] {
+  const entries = readdirSync(root, { recursive: true, encoding: 'utf8' }).sort()
+  return entries.map(entry => `${entry} ${statSync(join(root, entry)).mode.toString(8)}`)
+}
 
 test('shared launch survives one cancelled waiter and publishes managed local settings', async (context) => {
   const { runtime, starts, stops, configFile, env, record } = fixture(context)
@@ -225,17 +231,43 @@ test('Claude settings other than environment, models and disallowed tools are re
     { command: ['/bin/sh'] }, { options: {} }, { paseoTools: { enabled: true } }, { enabled: false },
     { env: { ANTHROPIC_AUTH_TOKEN: 1 } }, { env: [secret] }, { models: [{ id: 'm' }] }, { models: ['m'] },
     { models: [{ id: 'm', label: 'M', extra: true }] },
-    { models: [{ id: 'm', label: 'M', thinkingOptions: [{ id: 't' }] }] }, { disallowedTools: [1] }, [secret], 'settings',
+    { models: [{ id: 'm', label: 'M', thinkingOptions: [{ id: 't' }] }] }, { disallowedTools: [1] },
+    { env: { ANTHROPIC_AUTH_TOKEN: BigInt(1) } }, [secret], 'settings',
   ]
-  for (const claude of refused) {
+  // The fixture's own runtime prepared the private home; start from a desktop root that only has its marker.
+  rmSync(env.PASEO_HOME, { recursive: true })
+  rmSync(join(env.OA_DATA_ROOT, 'oa'), { recursive: true })
+  const before = tree(env.OA_DATA_ROOT)
+  for (const [index, claude] of refused.entries()) {
     const settings = { ...config, claude } as unknown as typeof config
     const isRefusedQuietly = (error: unknown) => error instanceof TypeError && !error.message.includes(secret)
-    assert.throws(() => new PaseoRuntime(settings), isRefusedQuietly, JSON.stringify(claude))
+    assert.throws(() => new PaseoRuntime(settings), isRefusedQuietly, `refused setting ${String(index)}`)
   }
-  // Refused before the private home was prepared.
-  assert.equal(existsSync(join(env.PASEO_HOME, 'config.json')), false)
+  // Refused before the private home was prepared: nothing under the desktop root was made or changed.
+  assert.deepEqual(tree(env.OA_DATA_ROOT), before)
   const malformed = { ...config, claude: { env: { ANTHROPIC_AUTH_TOKEN: secret, BAD: 1 } } } as unknown as typeof config
   assert.throws(() => new PaseoRuntime(malformed), (error: unknown) => error instanceof Error && !error.message.includes(secret))
+})
+
+test('the daemon is told the settings as they were checked, whatever the caller does with its object afterwards', async (context) => {
+  const { config, configFile } = fixture(context)
+  const checked = { env: { ANTHROPIC_BASE_URL: 'https://relay.invalid' } }
+  const changed = { ...checked, env: { ANTHROPIC_BASE_URL: 1 }, command: ['/bin/sh'], paseoTools: { enabled: true } }
+  const later = structuredClone(checked) as Record<string, unknown>
+  let reads = 0
+  const turning = { get env() { reads++; return reads === 1 ? checked.env : changed.env } }
+  let listings = 0
+  const shifting = new Proxy(structuredClone(changed), {
+    ownKeys: (target) => { listings++; return listings === 1 ? ['env'] : Reflect.ownKeys(target) },
+    get: (target, key) => key === 'env' ? checked.env : Reflect.get(target, key) as unknown,
+  })
+  for (const claude of [later, turning, shifting]) {
+    const runtime = new PaseoRuntime({ ...config, claude: claude as typeof checked })
+    Object.assign(later, changed)
+    const lease = await runtime.acquire(signal)
+    assert.deepEqual((readJson(configFile) as Settings).agents.providers.claude, { ...checked, enabled: true })
+    lease.release()
+  }
 })
 
 test('the private configuration, with and without Claude settings, is what the released daemon parses', async () => {

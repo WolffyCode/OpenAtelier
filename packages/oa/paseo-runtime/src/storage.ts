@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { ShutdownReason } from '@deepseek-ai/dsh-workspace'
 import { preparePaseoHome } from './environment.ts'
 import { isObject, parseObject } from './json.ts'
-import { checkClaudeSettings, type ClaudeSettings, isLocal, privateConfig } from './policy.ts'
+import { checkedClaudeSettings, type ClaudeSettings, isLocal, privateConfig } from './policy.ts'
 
 const formatVersion = 1
 const mode = 0o600
@@ -118,7 +118,7 @@ export class ChannelFiles {
   constructor(installation: PaseoInstallation) {
     const { root, channel, installationId } = installation
     // Checked before any directory or file is made, so a refused setting leaves nothing behind.
-    this.claude = installation.claude === undefined ? undefined : checkClaudeSettings(installation.claude)
+    this.claude = installation.claude === undefined ? undefined : checkedClaudeSettings(installation.claude)
     this.home = preparePaseoHome(root, channel)
     const oa = join(root, 'oa')
     privateDirectory(oa)
