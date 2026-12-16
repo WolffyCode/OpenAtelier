@@ -177,7 +177,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
   useLayoutEffect(() => {
     const element = frame.current
     if (pinned === undefined || element === null) return undefined
-    const { camera, area } = stage.viewport
+    const { camera, area } = stage.camera
     const draw = (): void => {
       const screen = clampedIntoArea(pinnedDrag.current ?? pinned, area.getSnapshot())
       const placement = screenPlacement(camera.getSnapshot(), screen, PINNED_Z_BASE + record.z, screen.scale)
@@ -222,7 +222,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
       if (value !== undefined) style[property] = `${String(value)}px`
     }
   }
-  const zoom = (): number => stage.viewport.camera.getSnapshot().zoom
+  const zoom = (): number => stage.camera.camera.getSnapshot().zoom
   // The canvas shows its dot grid only while a card is moved or resized (Canvas.module.css .stage[data-arranging]).
   const markArranging = (isArranging: boolean): void => {
     const canvas = frame.current?.closest<HTMLElement>('[data-oa-canvas]')
@@ -251,7 +251,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     const areaPointOf = (pointer: ClientPoint): Point => areaPointIn(canvas, pointer)
     // The card keeps the world point it was grabbed at under the pointer, so it stays there while the canvas scrolls
     // at an edge (演示页 05-手势.js edgePan) as well as when the pointer moves.
-    const grab = stage.worldAt(areaPointOf(event))
+    const grab = stage.camera.worldAt(areaPointOf(event))
     const headerCardAt = (client: Point): CardId | undefined => {
       const raw = otherHeaderCardAt(canvas, cardId, client)
       return raw === undefined ? undefined : stage.cardIdOf(raw)
@@ -261,7 +261,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     let isMoving = false
     let isCancelled = false
     const follow = (): void => {
-      const under = stage.worldAt(pointer.at)
+      const under = stage.camera.worldAt(pointer.at)
       stage.hoverHeader(cardId, headerCardAt(pointer.client), pointer.at)
       // The card snaps to the cards in sight; holding ⌘ moves it freely (spec 4-06), as does a card about to merge.
       const isMerging = stage.mergePreview.getSnapshot()?.sourceId === cardId
@@ -327,7 +327,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     const headElement = head.current
     /* v8 ignore next -- a tab is always inside a mounted strip, header and canvas stage */
     if (canvas === null || stripElement === null || headElement === null) return
-    const grabbed = stage.worldAt(areaPointIn(canvas, event))
+    const grabbed = stage.camera.worldAt(areaPointIn(canvas, event))
     const grabOffset = { x: grabbed.x - rect.x, y: grabbed.y - rect.y }
     let pointer = { at: areaPointIn(canvas, event), client: { x: event.clientX, y: event.clientY } }
     let before: ComponentId | null | undefined
@@ -350,7 +350,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
       setTabInsert(lineX === undefined ? undefined : lineX - headLeft)
     }
     const followOut = (): void => {
-      const under = stage.worldAt(pointer.at)
+      const under = stage.camera.worldAt(pointer.at)
       detached = { x: under.x - grabOffset.x, y: under.y - grabOffset.y, w: rect.w, h: rect.h }
       const raw = otherHeaderCardAt(canvas, cardId, pointer.client)
       stage.hoverHeader(cardId, raw === undefined ? undefined : stage.cardIdOf(raw), pointer.at, tabId)

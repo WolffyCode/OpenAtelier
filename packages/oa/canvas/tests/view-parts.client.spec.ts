@@ -8,7 +8,6 @@ import {
 } from '../src/client/stage.ts'
 import { bodyOccurrence } from '../src/client/occurrences.ts'
 import { componentSignals, VIEWED_SHARE, windowForeground } from '../src/client/view-signals.ts'
-import type { AreaSize } from '../src/layout/world.ts'
 import type { CardId, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
@@ -80,12 +79,11 @@ function manualFrames() {
 }
 
 function stageOf(harness: ReturnType<typeof canvasHarness>) {
-  const area = new ValueSource<AreaSize>({ width: 1000, height: 800 })
   const opened: unknown[] = []
-  const stage = new StageController(harness.model, harness.registry, { camera: harness.camera, area }, new ValueSource(true), (target) => {
+  const stage = new StageController(harness.model, harness.registry, harness.cameraControl, new ValueSource(true), (target) => {
     opened.push(target)
   })
-  return { stage, area, opened }
+  return { stage, area: harness.area, opened }
 }
 
 describe('stage controller', () => {
@@ -93,7 +91,7 @@ describe('stage controller', () => {
     const harness = canvasHarness()
     const { stage } = stageOf(harness)
     const anchor = { x: 500, y: 400 }
-    const pinch = (deltaY: number) => { stage.wheelZoom({ deltaY, deltaMode: 0 }, anchor) }
+    const pinch = (deltaY: number) => { stage.camera.wheelZoom({ deltaY, deltaMode: 0 }, anchor) }
     pinch(4)
     expect(harness.camera.getSnapshot().zoom).toBeCloseTo(Math.exp(-0.04), 9)
     pinch(-2)
@@ -107,7 +105,7 @@ describe('stage controller', () => {
     pinch(2)
     expect(harness.camera.getSnapshot().zoom).toBe(1)
     // A pan in between: the next pinch goes on from what shows.
-    stage.panBy({ x: 10, y: 0 })
+    stage.camera.panBy({ x: 10, y: 0 })
     pinch(-2)
     expect(harness.camera.getSnapshot().zoom).toBe(1)
     pinch(-2)
@@ -119,7 +117,7 @@ describe('stage controller', () => {
     const { minSize: _minSize, ...withoutMinimum } = testNoteType()
     harness.model.registerType(withoutMinimum)
     const { stage } = stageOf(harness)
-    stage.fitAll()
+    stage.camera.fitAll()
     expect(harness.camera.getSnapshot()).toEqual({ x: 0, y: 0, zoom: 1 })
     const empty = await harness.model.createCard({ userInitiated: false })
     const [card] = harness.model.drawn.getSnapshot()
@@ -281,8 +279,7 @@ describe('stage controller', () => {
     // The body the tab had in the old card answers no keyboard request once the tab is out; its body in the new card does.
     const stored = harness.records.getSnapshot().components.get(second.componentId)
     if (stored === undefined) throw new Error('no tab')
-    const viewport = { camera: harness.camera, area: harness.area }
-    const signals = componentSignals(second.componentId, harness.model, viewport, new ValueSource(true))
+    const signals = componentSignals(second.componentId, harness.model, harness.cameraControl, new ValueSource(true))
     const left = bodyOccurrence(stored, harness.model, signals)
     const pendingOf = (body: ReturnType<typeof bodyOccurrence>) => {
       const { seq, taken } = body.source.getSnapshot().component.focusRequest.getSnapshot()
@@ -358,7 +355,7 @@ describe('component signals', () => {
     const opened = await harness.model.createCard({ at: { x: 0, y: 0 }, first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: false })
     if (opened.status !== 'opened') throw new Error('not opened')
     const foreground = new ValueSource(true)
-    const signals = componentSignals(opened.componentId, harness.model, { camera: harness.camera, area: harness.area }, foreground)
+    const signals = componentSignals(opened.componentId, harness.model, harness.cameraControl, foreground)
     const all = [signals.selected, signals.visible, signals.viewed, signals.focused]
     expect(all.map(signal => signal.getSnapshot())).toEqual([true, true, true, false])
     harness.camera.set({ x: 300 * (1 - VIEWED_SHARE) + 1, y: 0, zoom: 1 })

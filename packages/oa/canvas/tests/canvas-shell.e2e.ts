@@ -1,0 +1,713 @@
+/**
+ * The canvas and the shell in the whole window (开发员乙): boot, the Host link, the canvas list, settings and theme, the
+ * island, the camera's keys and gestures, and the Sessions panel. The cards' own suite is composition.e2e.ts.
+ */
+import type { Locator, Page } from 'playwright'
+import { expect, it } from 'vitest'
+import {
+  cards, editor, focus, reply, verifyBoot, openCanvas, newChat, addSecondCard, say, headerPoint, storedRecord, VIEW_SAVED_TIMEOUT_MS,
+} from './support/composition-window.ts'
+
+async function firstCardPosition(card: Locator) {
+  return card.evaluate((element: HTMLElement) => {
+    const name = document.querySelector('[data-oa-canvas-name]')
+    const island = name?.closest('[class*="_island"]')
+    const head = element.querySelector('[data-oa-card-head]')
+    if (!island || !head) throw new Error('Missing canvas island or card header')
+    const a = island.getBoundingClientRect()
+    const b = head.getBoundingClientRect()
+    if (!a.width || !a.height || !b.width || !b.height) throw new Error('Missing layout boxes')
+    const overlaps = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+    return { x: element.offsetLeft, y: element.offsetTop, islandBottom: a.bottom, headTop: b.top, overlaps }
+  })
+}
+
+interface CanvasListProbe {
+  current: string
+  list: { id: string; name: string; isDefault: boolean; cardCount: number }[]
+  trash: { id: string; name: string }[]
+  switcher: { selected: string } | null
+  removal: { canvasId: string; refused?: string } | null
+}
+
+/** The canvas list as the window's model has it; the menu that draws it comes with S13's interface. */
+function canvasList(page: Page) {
+  return page.evaluate(() => (window as unknown as { __OA_PROBE__: { canvases(): CanvasListProbe } }).__OA_PROBE__.canvases())
+}
+
+/** Send a canvas list command the menu will send once it is drawn (S13, 乙 item 8). */
+function canvasCommand(page: Page, name: 'confirmSwitcher' | 'confirmRemoval' | 'switchTo' | 'restore', id?: string) {
+  return page.evaluate(([command, canvasId]) => {
+    const probe = (window as unknown as { __OA_PROBE__: Record<string, (id?: string) => unknown> }).__OA_PROBE__
+    return probe[command]!(canvasId)
+  }, [name, id] as const)
+}
+
+// The zoom chip reads the camera's zoom; the world layer's transform is where the camera is.
+async function cameraOf(page: Page) {
+  const zoom = await page.locator('[data-oa-canvas-control] button[aria-haspopup="menu"]').innerText()
+  const transform = await page.locator('[data-oa-world]').evaluate(element => (element as HTMLElement).style.transform)
+  return { zoom: zoom.replace(/\s*⌄$/u, ''), transform }
+}
+
+it('boots the complete graph, sends on the focused card and restores it after restart', async () => {
+  const { page, restart } = await openCanvas()
+  await newChat(page)
+  const initial = await firstCardPosition(page.locator(cards))
+  expect(initial.overlaps, JSON.stringify(initial)).toBe(false)
+  expect(initial.headTop - initial.islandBottom).toBeGreaterThanOrEqual(12)
+  await say(page, '你好')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const { first, second } = await addSecondCard(page)
+  await second.getByText('Default workspace', { exact: true }).waitFor()
+  // Wait for the editable hero, which can replace the settling composer after the initial focus request.
+  await second.locator(focus).hover({ trial: true })
+  await page.keyboard.insertText('草稿二')
+  await expect.poll(() => second.locator(editor).textContent()).toContain('草稿二')
+  await first.locator('[data-oa-card-head]').click({ position: { x: 40, y: 18 } })
+  await first.locator(focus).waitFor()
+  await page.keyboard.insertText('草稿一')
+  await expect.poll(() => first.locator(editor).textContent()).toContain('草稿一')
+  expect(await second.locator(editor).textContent()).toContain('草稿二')
+  await page.reload()
+  await verifyBoot(page)
+  await page.locator(cards).nth(1).waitFor()
+  await restart()
+  await page.locator(cards).nth(1).waitFor()
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  expect(await firstCardPosition(first)).toEqual(initial)
+})
+
+it('tells the link to the Host: connected, reconnecting while the Host is down, connected again once it is back (G8)', async () => {
+  const { page, stopHost, startHost } = await openCanvas()
+  const hostLink = () => page.evaluate(() => (window as unknown as { __OA_PROBE__: { hostLink(): string } }).__OA_PROBE__.hostLink())
+  await expect.poll(hostLink).toBe('connected')
+  await stopHost()
+  await expect.poll(hostLink, { timeout: 15_000 }).toBe('reconnecting')
+  await startHost()
+  await expect.poll(hostLink, { timeout: 30_000 }).toBe('connected')
+})
+
+it('makes a canvas with ⇧⌘E, each canvas keeping its cards, camera and focused card on the Host; ⇧⌘J and ⌥⇧⌘⌫ (web) only ask (C7)', async () => {
+  const { page, sandbox, restart } = await openCanvas()
+  const canvasName = page.locator('[data-oa-canvas-name]')
+  await newChat(page)
+  await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
+  const home = (await canvasList(page)).current
+  // A real ⌘ + drag moves the camera of the first canvas.
+  await page.keyboard.down('Meta')
+  await page.mouse.move(900, 600)
+  await page.mouse.down()
+  await page.mouse.move(700, 500, { steps: 6 })
+  await page.mouse.up()
+  await page.keyboard.up('Meta')
+  const panned = await cameraOf(page)
+  expect(panned.transform).not.toBe('translate(0px, 0px) scale(1)')
+  const focusedCard = await page.locator(cards + '[data-focused]').getAttribute('data-oa-card')
+
+  await page.keyboard.press('Shift+Meta+KeyE')
+  await canvasName.filter({ hasText: 'Canvas 2' }).waitFor()
+  expect(await page.locator(cards).count()).toBe(0)
+  expect((await cameraOf(page)).transform).toBe('translate(0px, 0px) scale(1)')
+  const made = await canvasList(page)
+  expect(made.list.map(canvas => [canvas.name, canvas.isDefault, canvas.cardCount])).toEqual([['Canvas 1', true, 1], ['Canvas 2', false, 0]])
+  const second = made.current
+  // Where the first canvas was left is on the Host, camera and focused card.
+  await expect.poll(() => storedRecord(sandbox.home, home)?.view?.camera, { timeout: VIEW_SAVED_TIMEOUT_MS }).toBeDefined()
+  expect(storedRecord(sandbox.home, home)?.view?.focusCardId).toBe(focusedCard)
+
+  // ⇧⌘⌫ (⌥⇧⌘⌫ on the web) asks about the canvas shown; nothing is deleted until the user says yes.
+  await page.keyboard.press('Alt+Shift+Meta+Backspace')
+  await expect.poll(async () => (await canvasList(page)).removal).toEqual({ canvasId: second })
+  expect((await canvasList(page)).list).toHaveLength(2)
+  // ⇧⌘J opens the switcher on the canvas shown; a second press picks the next, going round.
+  await page.keyboard.press('Shift+Meta+KeyJ')
+  await expect.poll(async () => (await canvasList(page)).switcher).toEqual({ selected: second })
+  await page.keyboard.press('Shift+Meta+KeyJ')
+  await expect.poll(async () => (await canvasList(page)).switcher).toEqual({ selected: home })
+  await canvasCommand(page, 'confirmSwitcher')
+  await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
+  await page.locator(cards + '[data-focused]').waitFor()
+  expect(await cameraOf(page)).toEqual(panned)
+
+  // A restart comes back to the canvas this client showed last, at the camera and focused card it was left with.
+  await restart()
+  await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
+  await page.locator(cards + '[data-focused]').waitFor()
+  expect((await cameraOf(page)).transform).toBe(panned.transform)
+
+  // Deleting the canvas shown goes to the one above; restoring brings it back to its place and shows it.
+  await canvasCommand(page, 'switchTo', second)
+  await canvasName.filter({ hasText: 'Canvas 2' }).waitFor()
+  await page.keyboard.press('Alt+Shift+Meta+Backspace')
+  await expect.poll(async () => (await canvasList(page)).removal).toEqual({ canvasId: second })
+  await canvasCommand(page, 'confirmRemoval')
+  await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
+  expect((await canvasList(page)).trash.map(canvas => canvas.name)).toEqual(['Canvas 2'])
+  await canvasCommand(page, 'restore', second)
+  await canvasName.filter({ hasText: 'Canvas 2' }).waitFor()
+  expect((await canvasList(page)).list.map(canvas => canvas.name)).toEqual(['Canvas 1', 'Canvas 2'])
+
+  // The default canvas is never deleted: ⇧⌘⌫ there only says so.
+  await canvasCommand(page, 'switchTo', home)
+  await page.keyboard.press('Alt+Shift+Meta+Backspace')
+  await expect.poll(async () => (await canvasList(page)).removal).toEqual({ canvasId: home, refused: 'default' })
+})
+
+it('keeps the active tab when closing settings', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await page.keyboard.press('Meta+Alt+Comma')
+  const panel = page.locator('[data-shortcut-modal=settings]')
+  await panel.waitFor()
+  await panel.getByText('General', { exact: true }).first().waitFor()
+  await page.keyboard.press('Meta+Alt+KeyW')
+  await panel.waitFor({ state: 'hidden' })
+  expect(await page.locator(cards).count()).toBe(1)
+})
+
+it('stays dark in a light browser and offers only the dark appearance', async () => {
+  const { page } = await openCanvas('fixed', 'light')
+  expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: light)').matches)).toBe(true)
+  await page.keyboard.press('Meta+Alt+Comma')
+  const panel = page.locator('[data-shortcut-modal=settings]')
+  await panel.waitFor()
+  const appearance = (name: string) => panel.getByRole('button', { name, exact: true })
+  await appearance('Dark').waitFor()
+  expect(await appearance('Dark').getAttribute('aria-pressed')).toBe('true')
+  expect(await appearance('Dark').isDisabled()).toBe(false)
+  expect(await appearance('Light').isDisabled()).toBe(true)
+  expect(await appearance('System').isDisabled()).toBe(true)
+  await appearance('Light').click({ force: true })
+  expect(await page.evaluate(() => document.documentElement.dataset.dsThemeSource)).toBe('dark')
+})
+
+it('loads bundled canvas fonts and keeps custom fonts ahead of them', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const head = page.locator('[data-oa-card-head]').first()
+  const fonts = await head.evaluate(async (element) => {
+    const text = await document.fonts.load('13px "Inter Var"', 'Canvas Ł')
+    const code = await document.fonts.load('13px "JetBrains Mono Var"', 'const')
+    const style = getComputedStyle(element)
+    return {
+      text: text.length,
+      code: code.length,
+      family: style.fontFamily,
+      size: style.fontSize,
+      height: element.getBoundingClientRect().height,
+      codeFamily: style.getPropertyValue('--ds-font-family-code').trim(),
+    }
+  })
+  expect(fonts.text).toBe(2)
+  expect(fonts.code).toBe(1)
+  expect(fonts.family).toMatch(/^"Inter Var",/u)
+  expect(fonts.codeFamily).toMatch(/^['"]JetBrains Mono Var['"],/u)
+  expect(fonts.size).toBe('13px')
+  expect(fonts.height).toBe(36)
+  await page.evaluate(() => {
+    document.body.style.setProperty('--dsh-font-family-text', 'Arial')
+    document.body.style.setProperty('--dsh-font-family-code', 'Menlo')
+    document.body.style.setProperty('--dsh-content-font-size', '18px')
+  })
+  expect(await head.evaluate(element => getComputedStyle(element).fontFamily)).toMatch(/^Arial, "Inter Var"/u)
+  expect(await head.evaluate(element => getComputedStyle(element).getPropertyValue('--ds-font-family-code').trim())).toMatch(/^Menlo, ['"]JetBrains Mono Var/u)
+  expect(await head.evaluate(element => getComputedStyle(element).fontSize)).toBe('13px')
+})
+
+it('paints the spec dark palette and shows the camera-bound dot grid only while a card is arranged', async () => {
+  const { page } = await openCanvas()
+  const stage = page.locator('[data-oa-canvas]')
+  const dotSpacing = () => stage.evaluate(element => element.style.getPropertyValue('--oa-dot-spacing'))
+  expect(await stage.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(19, 20, 22)')
+  const dots = () => stage.evaluate(element => getComputedStyle(element).backgroundImage)
+  expect(await dots()).toBe('none')
+  expect(await dotSpacing()).toBe('20px')
+  await newChat(page)
+  const card = page.locator(cards).first()
+  const head = await card.locator('[data-oa-card-head]').boundingBox()
+  if (!head) throw new Error('No card head')
+  // The middle of the header is clear of the title and of the buttons on the right (the pin sits at width - 120).
+  await page.mouse.move(head.x + head.width / 2, head.y + 18)
+  await page.mouse.down()
+  await page.mouse.move(head.x + head.width / 2 + 40, head.y + 38, { steps: 6 })
+  expect(await dots()).toBe('radial-gradient(circle, rgba(255, 255, 255, 0.13) 1px, rgba(0, 0, 0, 0) 1.2px)')
+  await page.mouse.up()
+  expect(await dots()).toBe('none')
+  expect(await card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(30, 31, 34)')
+  expect(await card.evaluate(element => getComputedStyle(element).boxShadow)).toContain('rgba(84, 138, 247, 0.7)')
+  const box = await stage.boundingBox()
+  if (!box) throw new Error('canvas stage has no box')
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.keyboard.down('Meta')
+  for (let notch = 0; notch < 5; notch += 1) await page.mouse.wheel(0, 100)
+  await page.keyboard.up('Meta')
+  const zoomLabel = page.locator('[data-oa-canvas-control]').getByRole('button').first()
+  await expect.poll(() => zoomLabel.innerText()).not.toBe('100%')
+  const percent = Number.parseInt(await zoomLabel.innerText(), 10)
+  expect(Number.parseFloat(await dotSpacing())).toBeCloseTo(20 * percent / 100, 0)
+})
+
+it('opens on the canvas without asking for an API key when no model has credentials (owner 2026-12-16)', async () => {
+  const { page } = await openCanvas('keyed')
+  await page.locator('[data-oa-canvas]').waitFor()
+  // The official-DeepSeek step used to open by itself a moment after boot.
+  await page.waitForTimeout(1500)
+  expect(await page.getByText('Add an API key to get started', { exact: true }).count()).toBe(0)
+  expect(await page.getByRole('dialog').count()).toBe(0)
+  await newChat(page)
+})
+
+it('routes the first credential through Settings to the keyed loopback model', async () => {
+  const { page, model, restart } = await openCanvas('keyed')
+  if (!model) throw new Error('Missing keyed endpoint')
+  await newChat(page)
+  await say(page, 'before credentials')
+  await page.getByText(/This model needs credentials/).first().waitFor()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const panel = page.locator('[data-shortcut-modal=settings]')
+  await panel.getByText('Models', { exact: true }).click()
+  expect(model.requests()).toEqual([])
+  await panel.getByLabel('API key', { exact: true }).waitFor()
+  await panel.getByLabel('API key', { exact: true }).fill('wrong-key')
+  await panel.getByText('Apply', { exact: true }).click()
+  await panel.getByRole('button', { name: 'Apply' }).waitFor({ state: 'hidden' })
+  await page.keyboard.press('Meta+Alt+KeyW')
+  await page.locator(editor).click()
+  await say(page, 'wrong key')
+  await expect.poll(() => model.requests().map(request => request.status)).toContain(401)
+  await page.getByText(/API key is invalid/).first().waitFor()
+  await page.keyboard.press('Meta+Alt+Comma')
+  await panel.getByRole('button', { name: /Edit DeepSeek/ }).click()
+  await panel.getByLabel('Replace API key').click()
+  await panel.getByLabel('API key', { exact: true }).fill(model.key)
+  await panel.getByText('Apply', { exact: true }).click()
+  await panel.getByRole('button', { name: 'Apply' }).waitFor({ state: 'hidden' })
+  await page.keyboard.press('Meta+Alt+KeyW')
+  await page.locator(editor).click()
+  await say(page, 'correct key')
+  const responses = page.locator('p').filter({ hasText: 'mock response recovered' })
+  await responses.first().waitFor()
+  for (const [index, action] of ['reload', 'restart'].entries()) {
+    const before = model.requests().length
+    if (action === 'reload') {
+      await page.reload()
+      await verifyBoot(page)
+    } else await restart()
+    await responses.first().waitFor()
+    await page.locator(editor).click()
+    await say(page, action)
+    await responses.nth(index + 1).waitFor()
+    expect(model.requests().length).toBeGreaterThan(before)
+    expect(model.requests().at(-1)).toEqual({ path: '/v1/messages', status: 200 })
+  }
+  expect(model.requests().every(request => request.path === '/v1/messages')).toBe(true)
+})
+
+it('renames the focused conversation and restores its archived entry from the island', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'record')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  await page.keyboard.press('Meta+Alt+KeyG')
+  const name = page.getByRole('dialog').locator('input')
+  await name.fill('山 谷')
+  await name.press('Enter')
+  await expect.poll(() => page.title()).toContain('山 谷')
+  await page.keyboard.press('Meta+Alt+KeyA')
+  await page.getByText('Unarchive', { exact: true }).waitFor()
+  await page.keyboard.press('Meta+Alt+KeyW')
+  await page.getByRole('button', { name: 'Sessions', exact: true }).click()
+  await page.getByRole('button', { name: /^Archived/u }).click()
+  await page.locator('[data-archived=true]').filter({ hasText: '山 谷' }).waitFor()
+  await page.getByText('Unarchive', { exact: true }).click()
+  await page.getByRole('button', { name: /^All/u }).click()
+  await page.locator('[data-archived=false]').filter({ hasText: '山 谷' }).click()
+  await page.locator(focus).waitFor()
+})
+
+it('draws the island as grip, canvas name, divider, Sessions, New session, Search and the gear on one 36 high strip', async () => {
+  const { page } = await openCanvas()
+  const island = page.locator('[data-oa-island]')
+  await island.locator('[data-oa-canvas-name]').waitFor()
+  const layout = await island.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    // Slots render inside layout-neutral anchors; the parts are what the flex strip actually lays out.
+    const laidOut = (node: Element): Element[] => getComputedStyle(node).display === 'contents' ? [...node.children].flatMap(laidOut) : [node]
+    const parts = [...element.children].flatMap(laidOut)
+    return {
+      box: { left: box.left, top: box.top, height: box.height },
+      parts: parts.map((part) => {
+        const rect = part.getBoundingClientRect()
+        const name = part.getAttribute('aria-label') ?? (part.textContent ?? '').trim()
+        return { name, decoration: part.getAttribute('aria-hidden') === 'true', width: rect.width, height: rect.height, middle: rect.top + rect.height / 2 }
+      }),
+    }
+  })
+  expect(layout.box).toEqual({ left: 76, top: 8, height: 36 })
+  const names = layout.parts.map(part => part.decoration ? '|' : part.name)
+  expect(names).toEqual(['|', 'CCanvas 1', '|', 'Sessions', 'New session', expect.stringMatching(/^Search/u), 'Settings'])
+  const [grip, , divider, sessions, newSession, search] = layout.parts
+  expect([grip?.width, grip?.height]).toEqual([12, 28])
+  expect([divider?.width, divider?.height]).toEqual([1, 16])
+  for (const button of [sessions, newSession]) expect([button?.width, button?.height]).toEqual([28, 28])
+  expect(search?.height).toBe(28)
+  // Every part sits on the strip's center line.
+  for (const part of layout.parts) expect(Math.abs(part.middle - (layout.box.top + layout.box.height / 2))).toBeLessThanOrEqual(0.5)
+  // Nothing unread yet, so the Sessions icon carries no count.
+  expect(await island.getByRole('button', { name: 'Sessions', exact: true }).textContent()).toBe('')
+})
+
+it('zooms the canvas with ⌥⌘= ⌥⌘− ⌥⌘0 on the web, frames all with ⇧⌘1, brings the focused card back with ⇧⌘2, and draws by tier', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const canvas = page.locator('[data-oa-canvas]')
+  expect((await cameraOf(page)).zoom).toBe('100%')
+  await page.keyboard.press('Meta+Alt+Equal')
+  await expect.poll(async () => (await cameraOf(page)).zoom).toBe('110%')
+  for (const expected of ['100%', '90%', '80%', '70%', '60%', '50%']) {
+    await page.keyboard.press('Meta+Alt+Minus')
+    await expect.poll(async () => (await cameraOf(page)).zoom).toBe(expected)
+  }
+  expect(await canvas.getAttribute('data-oa-tier')).toBe('normal')
+  await page.keyboard.press('Meta+Alt+Minus')
+  await expect.poll(() => canvas.getAttribute('data-oa-tier')).toBe('thumb')
+  // Below 50% what was half typed stops taking keys.
+  expect(await page.locator(focus).count()).toBe(0)
+  for (let step = 0; step < 2; step += 1) await page.keyboard.press('Meta+Alt+Minus')
+  await expect.poll(() => canvas.getAttribute('data-oa-tier')).toBe('summary')
+  await page.keyboard.press('Meta+Alt+Digit0')
+  await expect.poll(async () => (await cameraOf(page)).zoom).toBe('100%')
+  expect(await canvas.getAttribute('data-oa-tier')).toBe('normal')
+  // Pan the card out of sight, then ⇧⌘2 brings the focused card back whole.
+  const card = page.locator(cards)
+  await page.keyboard.down('Meta')
+  await page.mouse.move(900, 600)
+  await page.mouse.down()
+  await page.mouse.move(-900, 600, { steps: 8 })
+  await page.mouse.up()
+  await page.keyboard.up('Meta')
+  const outOfSight = await card.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    return box.right < 0 || box.left > window.innerWidth
+  })
+  expect(outOfSight).toBe(true)
+  await page.keyboard.press('Meta+Shift+Digit2')
+  await expect.poll(() => card.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    return box.left >= 0 && box.right <= window.innerWidth && box.top >= 0 && box.bottom <= window.innerHeight
+  })).toBe(true)
+  await page.keyboard.press('Meta+Shift+Digit1')
+  await expect.poll(async () => (await cameraOf(page)).zoom).toBe('100%')
+})
+
+it('draws a ⌘ + drag pan at once while a key zoom is still gliding, without sliding after it', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const world = page.locator('[data-oa-world]')
+  await page.mouse.move(900, 600)
+  // The pan starts inside the 220 ms glide of the key zoom.
+  await page.keyboard.press('Meta+Alt+Minus')
+  await page.keyboard.down('Meta')
+  await page.mouse.down()
+  await page.mouse.move(600, 500, { steps: 3 })
+  const drawn = await world.evaluate((element) => {
+    const layer = element as HTMLElement
+    const shown = new DOMMatrix(getComputedStyle(layer).transform)
+    const target = new DOMMatrix(layer.style.transform)
+    return { transition: layer.style.transition, offset: Math.hypot(shown.e - target.e, shown.f - target.f) }
+  })
+  await page.mouse.up()
+  await page.keyboard.up('Meta')
+  expect(drawn.transition).toBe('')
+  expect(drawn.offset).toBeLessThan(0.5)
+})
+
+it('keeps the canvas still when focus lands in a card out of sight, by Tab or by script', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const { second } = await addSecondCard(page)
+  const chip = page.locator('[data-oa-canvas-control]')
+  const chipBefore = await chip.boundingBox()
+  // Off to the right: the browser scrolls a box only to positive offsets.
+  await page.keyboard.down('Meta')
+  for (let pan = 0; pan < 2; pan += 1) {
+    await page.mouse.move(100, 800)
+    await page.mouse.down()
+    await page.mouse.move(1500, 800, { steps: 6 })
+    await page.mouse.up()
+  }
+  await page.keyboard.up('Meta')
+  expect(await page.locator(cards).evaluateAll(elements => elements.every((element) => {
+    const box = element.getBoundingClientRect()
+    return box.right < 0 || box.left > window.innerWidth
+  }))).toBe(true)
+  await page.mouse.click(800, 500)
+  for (let press = 0; press < 12; press += 1) await page.keyboard.press('Tab')
+  await second.locator(editor).evaluate((element) => { (element as HTMLElement).focus() })
+  const scrolled = await page.locator('[data-oa-canvas]').evaluate((stage) => {
+    const moved: string[] = []
+    for (let box: Element | null = stage; box !== null; box = box.parentElement) {
+      if (box.scrollLeft !== 0 || box.scrollTop !== 0) moved.push(box.tagName + ' ' + String(box.scrollLeft) + ',' + String(box.scrollTop))
+    }
+    return moved
+  })
+  expect(scrolled).toEqual([])
+  expect(await chip.boundingBox()).toEqual(chipBefore)
+})
+
+it('pans with ⌘ from a chat card\'s header and title, and rests a trackpad pinch at exactly 100% within 3%', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards).first()
+  const placeOf = () => card.evaluate((element: HTMLElement) => ({ x: element.offsetLeft, y: element.offsetTop }))
+  const place = await placeOf()
+  const head = await headerPoint(card)
+  const title = await card.locator('[data-oa-card-head] [class*="title"]').first().boundingBox()
+  if (!title) throw new Error('No card title')
+  for (const start of [head, { x: title.x + 4, y: title.y + title.height / 2 }]) {
+    const before = await cameraOf(page)
+    await page.mouse.move(start.x, start.y)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(start.x + 50, start.y + 30, { steps: 6 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    expect((await cameraOf(page)).transform).not.toBe(before.transform)
+    expect(await placeOf()).toEqual(place)
+  }
+  // A trackpad pinch is a ⌃ + wheel of small pixel steps; 0.97 to 1.03 shows exactly 100%.
+  const scaleOf = async () => Number(/scale\((?<zoom>[^)]+)\)/u.exec((await cameraOf(page)).transform)?.groups?.zoom)
+  await page.mouse.move(800, 500)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, 5)
+  await expect.poll(scaleOf).toBeCloseTo(Math.exp(-0.05), 4)
+  await page.mouse.wheel(0, -3)
+  await expect.poll(scaleOf).toBe(1)
+  await page.mouse.wheel(0, -3)
+  await expect.poll(scaleOf).toBe(1)
+  await page.mouse.wheel(0, -3)
+  await expect.poll(scaleOf).toBeCloseTo(Math.exp(0.04), 4)
+  await page.keyboard.up('Control')
+})
+
+it('does nothing for a plain wheel or a plain drag on the empty canvas, and says so the first 3 times only', async () => {
+  const { page } = await openCanvas()
+  const before = await cameraOf(page)
+  const hint = page.locator('[data-oa-hint]')
+  await page.mouse.move(700, 500)
+  await page.mouse.wheel(0, 300)
+  await expect.poll(() => hint.getAttribute('data-oa-hint')).toBe('wheel-blank')
+  expect(await hint.innerText()).toContain('⌘')
+  for (let wheel = 0; wheel < 4; wheel += 1) await page.mouse.wheel(0, 300)
+  expect(await cameraOf(page)).toEqual(before)
+  expect(await page.evaluate(() => localStorage.getItem('openatelier.canvas.hint.wheel-blank'))).toBe('3')
+  await page.mouse.move(600, 400)
+  await page.mouse.down()
+  await page.mouse.move(760, 520, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(() => hint.getAttribute('data-oa-hint')).toBe('drag-blank')
+  expect(await cameraOf(page)).toEqual(before)
+  await hint.waitFor({ state: 'detached', timeout: 4000 })
+})
+
+it('opens the Sessions panel on the canvas under the island with the cursor in the filter, and closes it on Esc or outside', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'panel record')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const sessions = page.getByRole('button', { name: 'Sessions', exact: true })
+  await sessions.click()
+  const panel = page.getByRole('region', { name: 'Sessions', exact: true })
+  const filter = panel.getByRole('searchbox', { name: 'Find sessions' })
+  await expect.poll(() => filter.evaluate(element => element === document.activeElement)).toBe(true)
+  const geometry = await panel.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    const island = document.querySelector('[data-oa-island]')?.getBoundingClientRect()
+    const opener = document.querySelector('[data-oa-island-sessions]')?.getBoundingClientRect()
+    if (!island || !opener) throw new Error('Missing island')
+    // No scrim: a point beside the panel still reaches the canvas.
+    const beside = document.elementFromPoint(box.right + 40, box.top + 40)
+    return { left: box.left, top: box.top, width: box.width, islandBottom: island.bottom, openerLeft: opener.left, besideCanvas: beside?.closest('[data-oa-canvas]') !== null }
+  })
+  expect(geometry.width).toBe(324)
+  expect(geometry.top - geometry.islandBottom).toBe(8)
+  expect(geometry.left).toBe(geometry.openerLeft - 40)
+  expect(geometry.besideCanvas).toBe(true)
+  expect(await sessions.getAttribute('aria-pressed')).toBe('true')
+  // One workspace group holding the conversation; the state tabs count it.
+  const group = panel.getByRole('group', { name: 'Default workspace' })
+  await group.locator('[data-session-row]').first().waitFor()
+  expect(await panel.getByRole('button', { name: /^All/u }).getAttribute('aria-pressed')).toBe('true')
+  // The pin is always there and not usable until the session list card exists.
+  expect(await panel.getByRole('button', { name: 'Pin to canvas' }).getAttribute('aria-disabled')).toBe('true')
+  // A folded group stays folded when the panel opens again.
+  await group.getByRole('button', { expanded: true }).click()
+  expect(await group.locator('[data-session-row]').count()).toBe(0)
+  await page.keyboard.press('Escape')
+  await sessions.click()
+  expect(await group.getByRole('button', { expanded: false }).count()).toBe(1)
+  expect(await group.locator('[data-session-row]').count()).toBe(0)
+  await group.getByRole('button', { expanded: false }).click()
+  await group.locator('[data-session-row]').first().waitFor()
+  await filter.focus()
+  await page.keyboard.insertText('no such session')
+  await panel.getByText('No session matches "no such session"', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'detached' })
+  await expect.poll(() => sessions.evaluate(element => element === document.activeElement)).toBe(true)
+  await sessions.click()
+  await panel.waitFor()
+  await page.mouse.click(900, 600)
+  await panel.waitFor({ state: 'detached' })
+})
+
+it('opens a session from the Sessions panel beside the focused card, or brings its card on this canvas back into view (L5)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'stays on the canvas')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  // The stage orders cards by UUID, so the first card is held by its id.
+  const homeId = await page.locator(cards).getAttribute('data-oa-card') ?? ''
+  const home = page.locator('[data-oa-card="' + homeId + '"]')
+  await home.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Add another tab' }).click()
+  await page.getByText('Chat', { exact: true }).click()
+  await home.getByRole('button', { name: 'New session' }).click()
+  await say(page, 'leaves the canvas')
+  await home.locator('p').filter({ hasText: reply }).filter({ visible: true }).waitFor()
+  // Closing the tab drops the component, so the session is no longer on this canvas; its card stays focused.
+  await page.keyboard.press('Meta+Alt+KeyW')
+  // One tab left draws as the card's title row, not a tab strip.
+  await expect.poll(() => home.getByRole('tab').count()).toBeLessThan(2)
+  const worldRect = (card: Locator) => card.evaluate((element: HTMLElement) =>
+    ({ x: element.offsetLeft, y: element.offsetTop, w: element.offsetWidth }))
+  const origin = await worldRect(home)
+  const panel = page.getByRole('region', { name: 'Sessions', exact: true })
+  const rows = panel.locator('[data-session-row]')
+  const openFromPanel = async (row: Locator) => {
+    await page.getByRole('button', { name: 'Sessions', exact: true }).click()
+    await rows.nth(1).waitFor()
+    await row.click()
+    await panel.waitFor({ state: 'detached' })
+  }
+  const metaDrag = async (fromX: number, toX: number) => {
+    await page.mouse.move(fromX, 900)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(toX, 900, { steps: 12 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+  }
+  // With the card in the middle of the screen a free spot in view would be on its left; beside it is on its right.
+  await metaDrag(300, 900)
+  await openFromPanel(rows.filter({ hasNot: page.getByLabel('On this canvas') }))
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  const opened = page.locator('[data-oa-card]:not([data-oa-card="' + homeId + '"])')
+  expect(await worldRect(opened)).toMatchObject({ x: origin.x + origin.w + 12, y: origin.y })
+  await opened.locator(focus).waitFor()
+  // Pan the first card out of sight, then open its session again: the camera brings that card back, no third card.
+  await metaDrag(1500, 100)
+  const isInView = (card: Locator) => card.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    return box.left >= 0 && box.right <= window.innerWidth && box.top >= 0 && box.bottom <= window.innerHeight
+  })
+  expect(await isInView(home)).toBe(false)
+  // Both sessions are on the canvas now; the one not marked current is the first card's.
+  await openFromPanel(panel.locator('[data-session-row][aria-current="false"]'))
+  await expect.poll(() => isInView(home)).toBe(true)
+  await home.locator(focus).waitFor()
+  expect(await page.locator(cards).count()).toBe(2)
+})
+
+it('keeps the focused card through a ⌘ pan from anywhere: header, tab, its ×, buttons, body, edge, empty canvas (owner 2026-12-17)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  await second.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Add another tab' }).click()
+  await page.getByText('Chat', { exact: true }).click()
+  await second.getByRole('button', { name: 'New session' }).click()
+  await second.locator(focus).waitFor()
+  await expect.poll(() => second.getByRole('tab').count()).toBe(2)
+  const focusedCards = () => page.locator('[data-oa-card][data-focused]').evaluateAll(elements =>
+    elements.map(element => element.getAttribute('data-oa-card')))
+  const metaDragFrom = async (start: Locator) => {
+    const box = await start.boundingBox()
+    if (!box) throw new Error('No place to start the pan')
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    await page.mouse.move(from.x, from.y)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(from.x + 90, from.y + 40, { steps: 10 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    // Back again from the empty canvas below the cards, so the next start is where it was.
+    await page.mouse.move(800, 900)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(710, 860, { steps: 10 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+  }
+  const starts: [string, Locator][] = [
+    ['header blank', second.locator('[data-oa-card-head] > [class*="grow"]')],
+    ['tab', second.getByRole('tab').first()],
+    ['tab ×', second.getByRole('button', { name: 'Close tab' }).first()],
+    ['pin', second.getByRole('button', { name: 'Pin to screen' })],
+    ['close', second.getByRole('button', { name: 'Close this card' })],
+    ['body', second.locator('[data-composer-input]')],
+    ['edge', second.locator('[data-edge="e"]')],
+    ['empty canvas', page.locator('[data-oa-canvas]')],
+  ]
+  await first.locator(editor).click()
+  const focusedId = await first.getAttribute('data-oa-card')
+  await expect.poll(focusedCards).toEqual([focusedId])
+  for (const [name, start] of starts.filter(([name]) => name !== 'empty canvas')) {
+    await metaDragFrom(start)
+    expect(await focusedCards(), name).toEqual([focusedId])
+    expect(await page.locator(cards).count(), name).toBe(2)
+    expect(await second.getByRole('tab').count(), name).toBe(2)
+    expect(await second.getAttribute('data-pinned'), name).toBeNull()
+  }
+  // With no card focused, a ⌘ pan from a card brings no focus with it.
+  await page.mouse.click(800, 900)
+  expect(await focusedCards()).toEqual([])
+  for (const [name, start] of starts) {
+    await metaDragFrom(start)
+    expect(await focusedCards(), name).toEqual([])
+  }
+})
+
+it('pans with ⌘ + left drag across a real chat card and from inside it', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards).first()
+  const world = page.locator('[data-oa-world]')
+  const offset = () => world.evaluate((element: HTMLElement) => {
+    const transform = new DOMMatrix(getComputedStyle(element).transform)
+    return { x: Math.round(transform.e), y: Math.round(transform.f) }
+  })
+  const box = await card.boundingBox()
+  if (!box) throw new Error('No chat card')
+  const metaDrag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    await page.mouse.move(from.x, from.y)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 16 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+  }
+  const start = await offset()
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  await metaDrag(center, { x: center.x + 150, y: center.y - 60 })
+  const fromInside = await offset()
+  expect({ dx: fromInside.x - start.x, dy: fromInside.y - start.y }).toEqual({ dx: 150, dy: -60 })
+  const moved = await card.boundingBox()
+  if (!moved) throw new Error('No panned card')
+  const middle = moved.y + moved.height / 2
+  await metaDrag({ x: moved.x + moved.width + 120, y: middle }, { x: moved.x + 40, y: middle + 20 })
+  const crossed = await offset()
+  expect({ dx: crossed.x - fromInside.x, dy: crossed.y - fromInside.y }).toEqual({ dx: -Math.round(moved.width + 80), dy: 20 })
+  expect(await page.evaluate(() => document.getSelection()?.toString() ?? '')).toBe('')
+})

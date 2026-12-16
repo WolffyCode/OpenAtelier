@@ -1,0 +1,241 @@
+/**
+ * The whole canvas window for the browser-driven suites (composition.e2e.ts for the cards, canvas-shell.e2e.ts for the
+ * canvas and the shell): a real Host and Web build in an isolated home, a probe plugin, and the helpers that open
+ * sessions and type into them the way a person does.
+ * @module
+ */
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { chromium, type Locator, type Page } from 'playwright'
+import { expect, onTestFinished } from 'vitest'
+import { isolatedEnvironment, startCanvasWeb, startKeyedModel } from '../../../shell/tests/composition/isolation.ts'
+import { additions, disabled, required } from '../../../shell/tests/composition/roster.ts'
+
+function overlay(home: string, scripted: boolean) {
+  const root = join(home, 'probe')
+  mkdirSync(root)
+  const name = '@fixture/oa-probe'
+  writeFileSync(join(root, 'package.json'), JSON.stringify({
+    name, version: '1.0.0', type: 'module', exports: { '.': './index.js', './client': './client.js' },
+    dsh: { client: { platform: 'web', inject: ['@openatelier/shell'] } },
+  }))
+  writeFileSync(join(root, 'index.js'), 'export function apply() {}')
+  writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:()=>({
+    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus'],apply(ctx){
+      void ctx.loader.await().then(()=>{
+        const slots=ctx.slots
+        window.__OA_PROBE__={
+          required:window.__DSH_BOOT__.required,
+          ready:()=>ctx.uiWorkspace.defaultWorkspace()!==undefined,
+          sessions:()=>ctx.canvas.components.getSnapshot().map(row=>[row.id,row.state.target?.session]),
+          hostLink:()=>ctx.hostStatus.local.status.getSnapshot().state,
+          canvases:()=>({current:ctx.canvases.current.getSnapshot(),list:ctx.canvases.list.getSnapshot(),trash:ctx.canvases.trash.getSnapshot(),
+            switcher:ctx.canvases.switcher.getSnapshot()??null,removal:ctx.canvases.removal.getSnapshot()??null}),
+          confirmSwitcher:()=>ctx.canvases.confirmSwitcher(),
+          switchTo:id=>ctx.canvases.switchTo(id),
+          confirmRemoval:()=>ctx.canvases.confirmRemoval(),
+          restore:id=>ctx.canvases.restore(id),
+          addresses:origin=>{
+            const nav=ctx.sidebarRight
+            nav.openResource('dsh-resource://file/one',{origin})
+            nav.openContent('file',{},{origin})
+            nav.openTab('browser',{origin,trigger:'auto'})
+            nav.openResourceIn(origin,'dsh-resource://file/two')
+            nav.openTabIn(origin,'browser')
+          },
+          states:Object.fromEntries(Array.from(ctx.loader.entries(), e=>[e.options.name,e.fiber?.state])),
+          root:slots.entries('root').map(e=>e.module),
+          content:slots.snapshot('factory:conversation.content').length===1,
+          children:['hero.workspace','view','composer.dock'].map(k=>slots.entries('conversation.'+k).length)
+        }
+      })
+    }
+  })})`)
+  const patch = join(root, 'probe.yml')
+  const insert = [{ id: 'oa-probe', name: join(root, 'index.js') }]
+  if (scripted) insert.push({ id: 'canvas-script', name: join(import.meta.dirname, 'scripted-model.mjs') })
+  writeFileSync(patch, JSON.stringify([{ insert }]))
+  return patch
+}
+
+interface Probe {
+  states: Record<string, number>
+  root: string[]
+  content: boolean
+  children: number[]
+  required: string[]
+}
+
+export const cards = '[data-oa-card]'
+export const editor = '[data-composer-input][contenteditable=true]'
+export const focus = editor + ':focus'
+export const reply = 'canvas test reply'
+
+export async function verifyBoot(page: Page) {
+  await page.waitForFunction('!!window.__OA_PROBE__')
+  await page.locator('[data-oa-canvas]').waitFor()
+  await page.waitForFunction('window.__OA_PROBE__.ready()')
+  expect(await page.evaluate(() => [document.documentElement.dataset.dsThemeSource, document.body.hasAttribute('data-ds-dark-theme')]))
+    .toEqual(['dark', true])
+  const probe = await page.evaluate<Probe>('window.__OA_PROBE__')
+  const inactive = disabled.map(id => '@deepseek-ai/dsh-client-' + id.replace(/^client-/u, '').replace(/^entry-/u, 'ui-entry-'))
+  for (const name of inactive) expect(probe.states[name], name).toBeUndefined()
+  for (const name of [...additions.map(row => row.name), '@openatelier/ui-brand']) {
+    const file = join(import.meta.dirname, '../../..', name.slice('@openatelier/'.length), 'package.json')
+    const manifest = JSON.parse(readFileSync(file, 'utf8')) as { dsh: { client: { inject?: string[] } } }
+    for (const provider of manifest.dsh.client.inject ?? []) expect(inactive, name).not.toContain(provider)
+  }
+  expect(Object.entries(probe.states).filter(([, state]) => state !== 2)).toEqual([])
+  expect(probe.root).toEqual(['@openatelier/shell'])
+  expect(probe.content).toBe(true)
+  expect(probe.children).toHaveLength(3)
+  expect(probe.children.every(count => count > 0)).toBe(true)
+  expect(probe.required.sort()).toEqual([...required].sort())
+  for (const name of [...required, '@openatelier/ui-brand', '@deepseek-ai/dsh-client-ui-workspace',
+    '@deepseek-ai/dsh-client-ui-sidebar-right', ...['agent-loop', 'shell', 'subagent', 'web-search']
+      .map(id => '@deepseek-ai/dsh-client-ui-settings-' + id)]) {
+    expect(probe.states[name], name).toBe(2)
+  }
+  expect(Object.keys(probe.states).some(name => name.includes('liveshare'))).toBe(false)
+}
+
+async function launch(page: Page, url: string, first: boolean) {
+  await page.goto(url)
+  await verifyBoot(page)
+  if (first) {
+    const next = page.getByRole('button', { name: 'Continue', exact: true })
+    await next.waitFor()
+    await page.getByText('About OpenAtelier 2.0', { exact: true }).waitFor()
+    expect(await page.getByText('Preview Notice', { exact: true }).count()).toBe(0)
+    await next.click()
+    await next.waitFor({ state: 'hidden' })
+  }
+}
+
+export async function openCanvas(mode: 'fixed' | 'keyed' | 'script' = 'fixed', colorScheme: 'dark' | 'light' = 'dark') {
+  const sandbox = isolatedEnvironment()
+  const probe = overlay(sandbox.home, mode === 'script')
+  const model = mode === 'keyed' ? await startKeyedModel(sandbox) : undefined
+  if (model) onTestFinished(model.stop)
+  const options = model ? { probe, model } : { probe, scripted: mode === 'script' }
+  let web = await startCanvasWeb(sandbox, options)
+  onTestFinished(() => web.stop())
+  const browser = await chromium.launch({ headless: true })
+  onTestFinished(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: 'en-US', colorScheme })
+  page.setDefaultTimeout(8000)
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', (line) => {
+    if (/web boot: warning:|did not activate|is not declared|layout compat:/u.test(line.text())) errors.push(line.text())
+  })
+  await page.route('**/*', async (route) => {
+    if (new URL(route.request().url()).hostname === '127.0.0.1') return route.continue()
+    errors.push('Unexpected browser request to ' + new URL(route.request().url()).hostname)
+    await route.abort()
+  })
+  onTestFinished(() => {
+    expect(errors).toEqual([])
+  })
+  await launch(page, web.url, true)
+  const stopHost = () => web.stop()
+  const startHost = async () => {
+    web = await startCanvasWeb(sandbox, { ...options, port: new URL(web.url).port })
+  }
+  return { page, sandbox, model, stopHost, startHost, restart: async () => {
+    await page.goto('about:blank')
+    await stopHost()
+    await startHost()
+    await launch(page, web.url, false)
+  } }
+}
+
+/**
+ * How long a test waits for where a canvas was left to reach its record on the Host: the camera rests a second first,
+ * then the write goes through the Host, which takes longer on a busy machine (T-L5f follow-up).
+ */
+export const VIEW_SAVED_TIMEOUT_MS = 8000
+/** How long a focused input has to stay the same element before a test types into it. */
+const INPUT_SETTLE_MS = 250
+/** How long a sent message may take to leave the input before Enter is pressed again. */
+const SEND_SETTLE_MS = 1000
+/** How many times a message is sent before the test gives up. */
+const SEND_ATTEMPTS = 4
+
+/**
+ * Wait until the focused input stays the same element. DSH builds a new session's input once more right after it takes
+ * the focus (about 25 ms later); what is typed or marked in the first one is gone with it (T-L5f).
+ * @param page - the page.
+ */
+async function settledInput(page: Page) {
+  const input = page.locator(focus)
+  await input.waitFor()
+  await expect.poll(() => input.evaluate((element: HTMLElement) => {
+    const isSeen = element.dataset.settleSeen === ''
+    element.dataset.settleSeen = ''
+    return isSeen
+  }), { interval: INPUT_SETTLE_MS, timeout: 8000 }).toBe(true)
+}
+
+export async function newChat(page: Page) {
+  await page.getByRole('button', { name: 'New session', exact: true }).click()
+  await settledInput(page)
+}
+
+// The stage orders DOM nodes by UUID. Preserve the identity of A before creating B.
+export async function addSecondCard(page: Page) {
+  const id = await page.locator(cards).getAttribute('data-oa-card')
+  if (!id) throw new Error('No source card')
+  const first = page.locator('[data-oa-card="' + id + '"]')
+  const second = page.locator('[data-oa-card]:not([data-oa-card="' + id + '"])')
+  await page.keyboard.press('Meta+Alt+KeyN')
+  await second.locator(focus).waitFor()
+  await settledInput(page)
+  return { first, second }
+}
+
+/**
+ * Type a message into the focused input and send it. An Enter that reaches a session not ready yet is swallowed, so
+ * the text stays in the input; Enter is pressed again until the input lets the message go (T-L5f).
+ * @param page - the page.
+ * @param text - the message.
+ */
+export async function say(page: Page, text: string) {
+  await settledInput(page)
+  await page.keyboard.insertText(text)
+  await expect.poll(() => page.locator(focus).textContent()).toContain(text)
+  const input = page.locator(focus)
+  for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt += 1) {
+    await page.keyboard.press('Enter')
+    const isSent = await expect.poll(async () => (await input.textContent()) ?? '', { timeout: SEND_SETTLE_MS })
+      .not.toContain(text).then(() => true, () => false)
+    if (isSent) return
+  }
+  throw new Error(`the message "${text}" did not leave the input after ${String(SEND_ATTEMPTS)} presses of Enter`)
+}
+
+/** A point on a card's header left of its buttons: on its title, or on its tabs when it has several. */
+export async function headerPoint(card: Locator) {
+  const box = await card.locator('[data-oa-card-head]').boundingBox()
+  if (!box) throw new Error('No card header')
+  return { x: box.x + box.width * 0.4, y: box.y + box.height / 2 }
+}
+
+/** The fields of a stored card or component these tests read. */
+interface StoredRecord {
+  readonly id?: string
+  readonly view?: { readonly camera: unknown; readonly focusCardId?: string }
+  readonly selected?: string
+  readonly y?: number
+  readonly w?: number
+  readonly h?: number
+  readonly order?: number
+}
+
+/** A card or component record as the Host stored it under a sandbox home, read straight from its document. */
+export function storedRecord(home: string, id: string): StoredRecord | undefined {
+  const documents = readdirSync(home, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.json') && entry.parentPath.includes('openatelier_canvas'))
+    .map(entry => JSON.parse(readFileSync(join(entry.parentPath, entry.name), 'utf8')) as { record?: StoredRecord })
+  return documents.find(document => document.record?.id === id)?.record
+}

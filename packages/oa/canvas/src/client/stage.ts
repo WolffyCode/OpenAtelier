@@ -1,8 +1,6 @@
 /**
- * What the canvas view does with gestures, kept out of React so each rule reads and tests on its own
- * (0310 §6.2, frozen spec「交互规则 · 手势」):
- * - ⌘ + left drag on the empty canvas pans, from 4 pixels on, until the button or ⌘ is released (1a: empty canvas only);
- * - ⌘ + wheel and pinch zoom around the pointer; a plain wheel on the empty canvas does nothing;
+ * What the canvas view does with the cards' gestures, kept out of React so each rule reads and tests on its own
+ * (0310 §6.2, frozen spec「交互规则 · 手势」); the camera's moves are in `camera-controller.ts`:
  * - a click on the empty canvas clears the focus; a pointer or focus inside a card makes its shown tab the focused
  *   component, and only a click on its header or a tab asks the body for the keyboard;
  * - dragging a header moves the card, dragging an edge or a corner resizes it, never below its kinds' minimum size.
@@ -12,19 +10,15 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { CANVAS_CARD_MENU_TARGET, CANVAS_MENU_TARGET } from '../contract.ts'
-import { CANVAS_ZOOM_MENU_TARGET } from './menus.ts'
-import {
-  cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter, zoomTier, type WheelDelta, type WheelZoom, type ZoomTier,
-} from '../layout/camera.ts'
+import type { CameraController } from './camera-controller.ts'
+import { CANVAS_ZOOM_MENU_TARGET } from './zoom-menu.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
 import { isPinned } from '../records.ts'
-import {
-  ACTUAL_SIZE, pannedCamera, rectsOverlap, viewportOf, worldPointAt, type AreaSize, type Extent, type Point, type WorldRect,
-} from '../layout/world.ts'
+import { rectsOverlap, type AreaSize, type Extent, type Point, type WorldRect } from '../layout/world.ts'
 import { ValueSource } from './observable.ts'
 import { clampedIntoArea, screenRectOf, worldRectOf } from './screen-rect.ts'
 import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../types.ts'
-import type { CanvasModel, DrawnCard, Viewport } from './canvas-model.ts'
+import type { CanvasModel, DrawnCard } from './canvas-model.ts'
 import type { TypeRegistry } from './registry.ts'
 
 /** A pointer has to move this far before a press becomes a drag (spec「平移」). */
@@ -59,7 +53,7 @@ function edgePanAlong(position: number, length: number): number {
  * of the world beyond that edge, zero away from the edges.
  * @param pointer - the pointer relative to the canvas area; it may be outside it.
  * @param area - the canvas area.
- * @returns the pan delta in screen pixels, for {@link StageController.panBy}.
+ * @returns the pan delta in screen pixels, for {@link CameraController.panBy}.
  */
 export function edgePanStep(pointer: Point, area: AreaSize): Point {
   return { x: edgePanAlong(pointer.x, area.width), y: edgePanAlong(pointer.y, area.height) }
@@ -151,14 +145,14 @@ export class StageController {
   /**
    * @param model - the canvas.
    * @param registry - the registered types.
-   * @param viewport - camera and canvas area.
+   * @param camera - the window's camera.
    * @param foreground - whether the window is in front.
    * @param openMenu - opens the shared context menu for a target at a viewport point.
    */
   constructor(
     readonly model: CanvasModel,
     readonly registry: TypeRegistry,
-    readonly viewport: Viewport & { readonly area: HostObservable<AreaSize> & { set(area: AreaSize): void } },
+    readonly camera: CameraController,
     readonly foreground: HostObservable<boolean>,
     private readonly openMenu: (target: ContextMenuTarget, point: Point) => void,
   ) {}
@@ -226,7 +220,7 @@ export class StageController {
    * @param point - the pointer in viewport pixels, where the menu opens.
    */
   openCanvasMenu(screen: Point, point: Point): void {
-    this.openMenu({ kind: CANVAS_MENU_TARGET, value: { canvasId: this.canvasId, at: this.worldAt(screen) } }, point)
+    this.openMenu({ kind: CANVAS_MENU_TARGET, value: { canvasId: this.canvasId, at: this.camera.worldAt(screen) } }, point)
   }
 
   /**
@@ -238,104 +232,12 @@ export class StageController {
   }
 
   /**
-   * The world point under a screen point of the canvas area.
-   * @param screen - pixels relative to the canvas area's top-left corner.
-   * @returns the world point.
-   */
-  worldAt(screen: Point): Point {
-    return worldPointAt(this.viewport.camera.getSnapshot(), screen)
-  }
-
-  /**
-   * Pan by a pointer movement.
-   * @param delta - screen pixels moved since the last call.
-   */
-  panBy(delta: Point): void {
-    // A maximized card covers the canvas; the camera under it stays put (spec 4-11).
-    if (this.isMaximized()) return
-    const { camera } = this.viewport
-    camera.set(pannedCamera(camera.getSnapshot(), delta))
-  }
-
-  private lastWheelZoom: WheelZoom | undefined
-
-  /**
-   * Zoom by one ⌘ + wheel or pinch event.
-   * @param wheel - the event's delta.
-   * @param anchor - the pointer relative to the canvas area.
-   */
-  wheelZoom(wheel: WheelDelta, anchor: Point): void {
-    if (this.isMaximized()) return
-    const { camera } = this.viewport
-    const current = camera.getSnapshot()
-    const last = this.lastWheelZoom
-    // The pinch goes on from the hand's zoom only while nothing else moved the camera since its last event.
-    const handZoom = last !== undefined && last.camera === current ? last.handZoom : current.zoom
-    const zoomed = wheelZoomedCamera(current, wheel, anchor, handZoom)
-    camera.set(zoomed.camera)
-    // The camera keeps its old value when the new one is the same, as while a pinch rests at 100%.
-    this.lastWheelZoom = { camera: camera.getSnapshot(), handZoom: zoomed.handZoom }
-  }
-
-  /**
-   * Counts the camera moves that should glide rather than jump (演示页 applyView glide): a key or menu zoom, framing all
-   * cards and bringing one into view. The stage animates the move that follows each count.
-   */
-  readonly glides = new ValueSource(0)
-
-  /** The tier cards draw in at the camera's zoom (spec「缩放三档」). */
-  readonly tier = new ValueSource<ZoomTier>('normal')
-
-  /**
-   * Keep {@link tier} following the camera.
-   * @returns stop following.
-   */
-  followZoomTier(): () => void {
-    const { camera } = this.viewport
-    const update = (): void => { this.tier.set(zoomTier(camera.getSnapshot().zoom, this.tier.getSnapshot())) }
-    update()
-    return camera.subscribe(update)
-  }
-
-  private glideNext(): void {
-    this.glides.set(this.glides.getSnapshot() + 1)
-  }
-
-  /**
-   * Zoom one 10% step around the middle of the canvas area.
-   * @param direction - 1 in, -1 out.
-   */
-  zoomStep(direction: 1 | -1): void {
-    const { camera, area } = this.viewport
-    const current = camera.getSnapshot()
-    this.glideNext()
-    camera.set(zoomAroundCenter(current, area.getSnapshot(), nextZoomStep(current.zoom, direction)))
-  }
-
-  /** Back to 100% around the middle of the canvas area. */
-  actualSize(): void {
-    const { camera, area } = this.viewport
-    this.glideNext()
-    camera.set(zoomAroundCenter(camera.getSnapshot(), area.getSnapshot(), ACTUAL_SIZE))
-  }
-
-  /** Frame every open card; with none, nothing moves. */
-  fitAll(): void {
-    const { camera, area } = this.viewport
-    const worldCards = this.model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card))
-    const fitted = cameraFitting(worldCards, area.getSnapshot())
-    if (fitted === undefined) return
-    this.glideNext()
-    camera.set(fitted)
-  }
-
-  /**
    * Bring a card into view the way every opening does (spec 2-06 ⇧⌘2): no move when it shows whole, else the least
    * move, and back to 100% first when zoomed below readable; a maximized other card is restored first.
    * @param cardId - the card.
    */
   revealCard(cardId: CardId): void {
-    this.glideNext()
+    this.camera.glideNext()
     // The card is already the focused one; moving the camera must not take the keyboard from where it is.
     this.model.reveal(cardId, { userInitiated: true, focus: false }).catch(reportFailure)
   }
@@ -423,7 +325,7 @@ export class StageController {
       this.guides.set([])
       return moved
     }
-    const snapped = snapMove(moved, this.othersInSight(cardId), this.viewport.camera.getSnapshot().zoom)
+    const snapped = snapMove(moved, this.othersInSight(cardId), this.camera.camera.getSnapshot().zoom)
     this.guides.set(snapped.guides)
     return snapped.rect
   }
@@ -444,15 +346,14 @@ export class StageController {
       return resized
     }
     const sides = { across: sideOf(edge, 'w', 'e'), down: sideOf(edge, 'n', 's') }
-    const snapped = snapResize(resized, sides, least, this.othersInSight(cardId), this.viewport.camera.getSnapshot().zoom)
+    const snapped = snapResize(resized, sides, least, this.othersInSight(cardId), this.camera.camera.getSnapshot().zoom)
     this.guides.set(snapped.guides)
     return snapped.rect
   }
 
   /** The other open cards in the world that are in sight: what a moved or resized card snaps to (演示页 viewportShare). */
   private othersInSight(cardId: CardId): WorldRect[] {
-    const { camera, area } = this.viewport
-    const inSight = viewportOf(camera.getSnapshot(), area.getSnapshot())
+    const inSight = this.camera.viewport()
     return this.model.drawn.getSnapshot()
       .filter(card => card.record.id !== cardId && card.record.status === 'open' && !isPinned(card.record))
       .map(card => ({ x: card.record.x, y: card.record.y, w: card.record.w, h: card.record.h }))
@@ -574,7 +475,7 @@ export class StageController {
   edgePan(pointer: Point, redraw: () => void): void {
     this.edgePanPointer = pointer
     this.afterEdgePan = redraw
-    const step = edgePanStep(pointer, this.viewport.area.getSnapshot())
+    const step = edgePanStep(pointer, this.camera.area.getSnapshot())
     const isAtEdge = step.x !== 0 || step.y !== 0
     if (!isAtEdge) {
       this.stopEdgePan()
@@ -591,7 +492,7 @@ export class StageController {
   }
 
   private readonly edgePanTick = (): void => {
-    this.panBy(edgePanStep(this.edgePanPointer, this.viewport.area.getSnapshot()))
+    this.camera.panBy(edgePanStep(this.edgePanPointer, this.camera.area.getSnapshot()))
     this.afterEdgePan()
     this.edgePanFrame = requestAnimationFrame(this.edgePanTick)
   }
@@ -605,7 +506,7 @@ export class StageController {
   togglePin(cardId: CardId): void {
     const card = this.drawnCard(cardId)
     if (card === undefined) return
-    const { camera, area } = this.viewport
+    const { camera, area } = this.camera
     const view = camera.getSnapshot()
     const pinned = card.record.pinned
     if (pinned === undefined) {
@@ -633,7 +534,7 @@ export class StageController {
    * @param pinned - its new place on the screen.
    */
   placePinned(cardId: CardId, pinned: PinnedPlace): void {
-    this.model.pinCard(cardId, clampedIntoArea(pinned, this.viewport.area.getSnapshot())).catch(reportFailure)
+    this.model.pinCard(cardId, clampedIntoArea(pinned, this.camera.area.getSnapshot())).catch(reportFailure)
   }
 
   /** Clear the focus: a click on the empty canvas. */

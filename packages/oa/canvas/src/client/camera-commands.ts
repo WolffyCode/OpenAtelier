@@ -52,10 +52,10 @@ export function cameraCommands(stage: StageController, copy: CameraCommandCopy):
     },
   })
   return [
-    command(CAMERA_COMMANDS.zoomIn, copy.zoomIn, ['zoom in'], primaryKey('Equal'), () => { stage.zoomStep(1) }),
-    command(CAMERA_COMMANDS.zoomOut, copy.zoomOut, ['zoom out'], primaryKey('Minus'), () => { stage.zoomStep(-1) }),
-    command(CAMERA_COMMANDS.actualSize, copy.actualSize, ['actual size', 'reset zoom'], primaryKey('Digit0'), () => { stage.actualSize() }),
-    command(CAMERA_COMMANDS.fitAll, copy.fitAll, ['fit all', 'show all cards'], shiftPrimaryKey('Digit1'), () => { stage.fitAll() }),
+    command(CAMERA_COMMANDS.zoomIn, copy.zoomIn, ['zoom in'], primaryKey('Equal'), () => { stage.camera.zoomStep(1) }),
+    command(CAMERA_COMMANDS.zoomOut, copy.zoomOut, ['zoom out'], primaryKey('Minus'), () => { stage.camera.zoomStep(-1) }),
+    command(CAMERA_COMMANDS.actualSize, copy.actualSize, ['actual size', 'reset zoom'], primaryKey('Digit0'), () => { stage.camera.actualSize() }),
+    command(CAMERA_COMMANDS.fitAll, copy.fitAll, ['fit all', 'show all cards'], shiftPrimaryKey('Digit1'), () => { stage.camera.fitAll() }),
     {
       id: CAMERA_COMMANDS.revealFocused,
       label: copy.revealFocused,

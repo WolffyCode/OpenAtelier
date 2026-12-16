@@ -18,6 +18,8 @@ import {
 } from '../contract.ts'
 import type { AreaSize } from '../layout/world.ts'
 import { CANVASES_SERVICE, type CanvasesService } from '../canvases-contract.ts'
+import { isPinned } from '../records.ts'
+import { CameraController } from './camera-controller.ts'
 import { CameraStore } from './camera-store.ts'
 import type { DeviceStorage } from './device-storage.ts'
 import { CanvasModel } from './canvas-model.ts'
@@ -29,6 +31,7 @@ import { canvasListCommands } from './canvas-commands.ts'
 import { CanvasesModel } from './canvases-model.ts'
 import { GestureHints } from './gesture-hints.ts'
 import { registerCanvasMenus } from './menus.ts'
+import { registerZoomMenu } from './zoom-menu.ts'
 import { derived, ValueSource } from './observable.ts'
 import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
 import { componentCreateFactory, componentInfoFactory } from './occurrences.ts'
@@ -140,25 +143,32 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const canvases = new CanvasesModel({
     records, defaultCanvas: canvasId, storage: environment.storage, newId: environment.newId, defaultName,
   })
-  const camera = CameraStore.source()
+  const cameraSource = CameraStore.source()
   const hints = new GestureHints(environment.storage)
   const area = new ValueSource<AreaSize>({ width: environment.window.innerWidth, height: environment.window.innerHeight })
   const foreground = windowForeground(environment.window)
   const registry = new TypeRegistry()
-  const model = new CanvasModel({
+  // The camera reads the model only when it moves, after both are made.
+  const camera: CameraController = new CameraController({
+    camera: cameraSource,
+    area,
+    isLocked: () => model.maximized.getSnapshot() !== undefined,
+    worldCards: () => model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card)),
+  })
+  const model: CanvasModel = new CanvasModel({
     records,
     canvas: canvases.current,
     registry,
     localHost: ctx.hosts.local,
-    viewport: { camera, area },
+    camera,
     hasCreateView: implementation => ctx.slots.entriesOfSlot(COMPONENT_CREATE_SLOT).some(entry => entry.options.key === implementation),
     notifyUnsupported: () => { ctx.contextMenus.notify(t('canvas.unsupported'), false) },
     newId: environment.newId,
   })
   const views = new CameraStore({
-    camera, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
+    camera: cameraSource, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
   })
-  const stage = new StageController(model, registry, { camera, area }, foreground.source, (target, point) => {
+  const stage = new StageController(model, registry, camera, foreground.source, (target, point) => {
     ctx.contextMenus.open(target, point)
   })
   const canvasLabel = derived([canvases.list, canvases.current], () => {
@@ -175,8 +185,9 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases)),
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, model, reasons) }),
-    registerCanvasMenus(ctx.contextMenus, stage, t),
-    stage.followZoomTier(),
+    registerCanvasMenus(ctx.contextMenus, stage, camera, t),
+    registerZoomMenu(ctx.contextMenus, camera, t),
+    camera.followZoomTier(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),
     ...cameraCommands(stage, {
       zoomIn: () => t('menu.zoomIn'),
@@ -206,7 +217,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       },
       inject: () => ({
         hooks: {
-          drawn: model.drawn, focused: model.focused, camera, maximized: model.maximized, area, guides: stage.guides,
+          drawn: model.drawn, focused: model.focused, camera: cameraSource, maximized: model.maximized, area, guides: stage.guides,
           canvas: model.currentCanvas,
         },
         stage,

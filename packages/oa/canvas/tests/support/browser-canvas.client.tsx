@@ -68,7 +68,7 @@ function memoryStorage(): DeviceStorage {
 
 async function start(): Promise<void> {
   const world = memoryCanvas({ area: { width: window.innerWidth, height: window.innerHeight }, notifyUnsupported: () => {} })
-  const { model, registry, camera, area, records, echoes, externalWrite, failures } = world
+  const { model, registry, camera, cameraControl, area, records, echoes, externalWrite, failures } = world
   // Tabs are titled by their note, so one card can carry a title far longer than its header.
   model.registerType(testNoteType({ title: ref => ({ getSnapshot: () => ref.state.note, subscribe: () => () => {} }) }))
   const note = (text: string) => ({ kind: TEST_NOTE_KIND, mode: 'state', state: { note: text } }) as const
@@ -81,7 +81,7 @@ async function start(): Promise<void> {
   if (pending === undefined || c.status !== 'opened' || a.status !== 'opened' || b.status !== 'opened') throw new Error('fixture: cards not opened')
   await model.addComponent(c.cardId, note('c2'), { userInitiated: false })
   const menus: string[] = []
-  const stage = new StageController(model, registry, { camera, area }, new ValueSource(true), (target: ContextMenuTarget) => {
+  const stage = new StageController(model, registry, cameraControl, new ValueSource(true), (target: ContextMenuTarget) => {
     menus.push(target.kind)
   })
   window.oaCanvasFixture = {

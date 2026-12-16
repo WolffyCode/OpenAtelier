@@ -10,7 +10,8 @@
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { READABLE_ZOOM, visibleShareOf } from '../layout/camera.ts'
 import type { ComponentId } from '../types.ts'
-import type { CanvasModel, DrawnCard, Viewport } from './canvas-model.ts'
+import type { CameraController } from './camera-controller.ts'
+import type { CanvasModel, DrawnCard } from './canvas-model.ts'
 import { derived, ValueSource } from './observable.ts'
 
 /** Share of a card that must be in the viewport for it to count as looked at (spec 4-02). */
@@ -54,12 +55,12 @@ function cardShowing(drawn: readonly DrawnCard[], componentId: ComponentId): Dra
  * Build the signals of one component.
  * @param componentId - the component.
  * @param model - the canvas.
- * @param viewport - camera and canvas area.
+ * @param viewport - the window's camera and canvas area.
  * @param foreground - whether the window is in front.
  * @returns its signals.
  */
 export function componentSignals(
-  componentId: ComponentId, model: CanvasModel, viewport: Viewport, foreground: HostObservable<boolean>,
+  componentId: ComponentId, model: CanvasModel, viewport: CameraController, foreground: HostObservable<boolean>,
 ): ComponentSignals {
   const shareOf = (): number => {
     const card = cardShowing(model.drawn.getSnapshot(), componentId)

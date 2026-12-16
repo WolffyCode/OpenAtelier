@@ -24,10 +24,10 @@ import type {
 } from '../contract.ts'
 import { isPinned, newComponentRecord } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
-import { cameraRevealing } from '../layout/camera.ts'
 import { isClearSpot, placeBeside, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
-import { CARD_GAP, viewportOf, type AreaSize, type Camera, type Extent, type WorldRect } from '../layout/world.ts'
+import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
 import { derived, sameItems, ValueSource } from './observable.ts'
+import type { CameraController } from './camera-controller.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 
@@ -39,12 +39,6 @@ const CLIENT_HOST = 'client'
 const ALL_IN_ONE_LINK_GROUP = 'all'
 // Reserve the island's 36px height plus 12px clearance on each side in screen coordinates.
 const DEFAULT_CARD_TOP_PX = 60
-
-/** Where the canvas is looking, owned by the view. */
-export interface Viewport {
-  readonly camera: ValueSource<Camera>
-  readonly area: HostObservable<AreaSize>
-}
 
 /** What the model needs from its plugin. */
 /**
@@ -74,7 +68,8 @@ export interface CanvasModelOptions {
   readonly canvas: HostObservable<CanvasId>
   readonly registry: TypeRegistry
   readonly localHost: HostId
-  readonly viewport: Viewport
+  /** The window's camera: where new cards go in sight, and what brings a card into view. */
+  readonly camera: CameraController
   /** Whether an implementation registered a create view in `canvas.component.create`. */
   readonly hasCreateView: (implementation: string) => boolean
   /** Say on the canvas that this kind of content cannot be shown yet. */
@@ -227,7 +222,7 @@ export class CanvasModel implements CanvasService {
   readonly cards: HostObservable<readonly CardSummary[]>
   readonly components: HostObservable<readonly ComponentSummary[]>
 
-  /** @param options - records, registry, viewport and the plugin's helpers. */
+  /** @param options - records, registry, camera and the plugin's helpers. */
   constructor(private readonly options: CanvasModelOptions) {
     const { records, registry, canvas } = options
     this.currentCanvas = canvas
@@ -1328,9 +1323,9 @@ export class CanvasModel implements CanvasService {
   private placeRect(size: Extent, placement: Placement, near: CardRecord | undefined, others: readonly WorldRect[]): WorldRect {
     if (placement.at !== undefined) return placeNear(size, placement.at, others)
     if (near !== undefined) return placeBeside(size, rectOf(near), others)
-    const { camera, area } = this.options.viewport
-    const view = camera.getSnapshot()
-    const viewport = viewportOf(view, area.getSnapshot())
+    const { camera } = this.options
+    const view = camera.camera.getSnapshot()
+    const viewport = camera.viewport()
     // placeInView already adds one world-space gap around its search area.
     const inset = Math.max(0, DEFAULT_CARD_TOP_PX / view.zoom - CARD_GAP)
     return placeInView(size, { ...viewport, y: viewport.y + inset, h: viewport.h - inset }, others)
@@ -1385,8 +1380,7 @@ export class CanvasModel implements CanvasService {
     const maximized = this.maximized.getSnapshot()
     if (maximized === card.id) return
     if (maximized !== undefined) this.restore()
-    const { camera, area } = this.options.viewport
-    camera.set(cameraRevealing(camera.getSnapshot(), rectOf(card), area.getSnapshot()))
+    this.options.camera.reveal(rectOf(card), { userInitiated: true })
   }
 
   private bumpLocal(): void {

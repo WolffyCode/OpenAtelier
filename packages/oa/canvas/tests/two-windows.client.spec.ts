@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, type Plugin } from '@deepseek-ai/cordis'
+import { CameraController } from '../src/client/camera-controller.ts'
 import { CanvasModel } from '../src/client/canvas-model.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import { resolvePageCommand } from '../src/client/page-commands.ts'
@@ -128,12 +129,18 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
   }
   await deliver()
   let next = 0
+  const camera = new CameraController({
+    camera: new ValueSource<Camera>(HOME_CAMERA),
+    area: new ValueSource<AreaSize>({ width: 1000, height: 800 }),
+    isLocked: () => false,
+    worldCards: () => [],
+  })
   const model = new CanvasModel({
     records,
     canvas: new ValueSource(canvasId),
     registry: new TypeRegistry(),
     localHost: LOCAL_HOST,
-    viewport: { camera: new ValueSource<Camera>(HOME_CAMERA), area: new ValueSource<AreaSize>({ width: 1000, height: 800 }) },
+    camera,
     hasCreateView: () => false,
     notifyUnsupported: () => {},
     newId: () => `${name}-${String(++next)}`,

@@ -4,12 +4,13 @@
  */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import { CanvasModel, type CanvasModelOptions, type Viewport } from '../../src/client/canvas-model.ts'
+import { CameraController } from '../../src/client/camera-controller.ts'
+import { CanvasModel, type CanvasModelOptions } from '../../src/client/canvas-model.ts'
 import { ValueSource } from '../../src/client/observable.ts'
 import { CanvasRecords } from '../../src/client/records.ts'
 import { TypeRegistry } from '../../src/client/registry.ts'
 import { HOME_CAMERA, type AreaSize, type Camera } from '../../src/layout/world.ts'
-import { committedChanges, type StoredRecords } from '../../src/records.ts'
+import { committedChanges, isPinned, type StoredRecords } from '../../src/records.ts'
 import type {
   CanvasChange, CanvasId, CanvasRecord, CanvasSnapshot, CardRecord, ComponentRecord, StoredChange,
 } from '../../src/types.ts'
@@ -80,22 +81,28 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
   const registry = new TypeRegistry()
   const camera = new ValueSource<Camera>(HOME_CAMERA)
   const area = new ValueSource<AreaSize>(options.area ?? { width: 1000, height: 800 })
-  const viewport: Viewport = { camera, area }
+  // The camera reads the model only when it moves, after both are made.
+  const cameraControl: CameraController = new CameraController({
+    camera,
+    area,
+    isLocked: () => model.maximized.getSnapshot() !== undefined,
+    worldCards: () => model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card)),
+  })
   const shownCanvas = new ValueSource<CanvasId>(CANVAS_ID)
   const createViews = new Set(options.createViews ?? [])
   let next = 0
-  const model = new CanvasModel({
+  const model: CanvasModel = new CanvasModel({
     records,
     canvas: shownCanvas,
     registry,
     localHost: LOCAL_HOST,
-    viewport,
+    camera: cameraControl,
     hasCreateView: implementation => createViews.has(implementation),
     notifyUnsupported: options.notifyUnsupported,
     newId: () => `id-${String(++next)}`,
     ...options.decidePlacement === undefined ? {} : { decidePlacement: options.decidePlacement },
   })
-  return { model, records, registry, camera, area, shownCanvas, sent, failures, external: commit, externalWrite, echoes }
+  return { model, records, registry, camera, cameraControl, area, shownCanvas, sent, failures, external: commit, externalWrite, echoes }
 }
 
 /**
