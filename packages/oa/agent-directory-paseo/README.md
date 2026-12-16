@@ -56,6 +56,8 @@ The checks do not change prompts or cache keys.
 - A call whose own input widens its effect beyond what Paseo's tool detail shows can only be refused: an Edit that replaces every match, or a shell command that runs in the background or outside the sandbox. Paseo 0.21.4 drops these fields from the detail, so approving would allow more than the user saw.
 - Renaming, archiving, restoring and marking read are not offered for Claude Sessions, and the provider refuses them as unsupported.
 - A reader always starts from a window of the newest whole turns. Earlier history and resuming from a cursor are deferred.
+- While a refresh reads the account again, the catalog and the Sessions keep showing the previous read until the new one finishes. Writes wait for the new read.
+- A send judges whether the agent is busy from the status it read before the account check. Only this provider drives the private daemon, and its hold lets one message at a time through to an agent, so no other turn can start in between.
 
 ### Dev Note
 

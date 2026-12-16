@@ -284,6 +284,8 @@ export async function withLease<C, T, R>(
   finish: (settled: Settled<T>) => R,
 ): Promise<R> {
   let guard: Guard<C> | undefined
+  // No cap on the reruns: one happens only when a newer account read replaced the one a sign-out rested on, which takes
+  // a refresh or a source enabled again in between, so the loop runs as often as the user refreshes and no more.
   for (;;) {
     let outcome: Outcome<T>
     try {
