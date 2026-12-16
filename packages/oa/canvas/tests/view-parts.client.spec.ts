@@ -209,8 +209,15 @@ describe('stage controller', () => {
     vi.useRealTimers()
     const shownBefore = harness.records.getSnapshot().cards.get(a)?.selected
     expect(shownBefore).toBeDefined()
+    // The focus follows the merged tab into the target and never passes through no focus, so the keyboard stays with it.
+    if (shownBefore === undefined) throw new Error('the dragged card shows no tab')
+    harness.model.focus({ cardId: a, componentId: shownBefore }, false)
+    const focusesSeen: unknown[] = []
+    const stopWatching = harness.model.focused.subscribe(() => { focusesSeen.push(harness.model.focused.getSnapshot()) })
     stage.mergeCard(a, b)
     await settle()
+    stopWatching()
+    expect(focusesSeen).not.toContain(undefined)
     const { cards, components } = harness.records.getSnapshot()
     expect(cards.has(a)).toBe(false)
     const strip = [...components.values()].filter(component => component.cardId === b).toSorted((left, right) => left.order - right.order)

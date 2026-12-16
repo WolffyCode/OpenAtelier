@@ -50,6 +50,20 @@ describe('browser canvas records', () => {
     expect(listener).toHaveBeenCalledTimes(5)
   })
 
+  it('keeps the object of a record the Host sends back unchanged, and takes a changed one', async () => {
+    const { records, sends } = controlled()
+    records.replace({ ...EMPTY, cards: [card(0)] }, at(1))
+    const written = records.write([{ type: 'card', value: card(1) }])
+    const shown = records.getSnapshot().cards.get(cardId)
+    await Promise.resolve()
+    sends[0]?.answer.resolve(at(2))
+    await written
+    records.confirm({ type: 'card', value: card(1) }, at(2))
+    expect(records.getSnapshot().cards.get(cardId)).toBe(shown)
+    records.confirm({ type: 'card', value: card(1, { z: 3 }) }, at(3))
+    expect(records.getSnapshot().cards.get(cardId)).toEqual(card(1, { z: 3 }))
+  })
+
   it('keeps its own write over a commit made before it, and shows a commit made after it', async () => {
     const { records, sends } = controlled()
     records.replace({ ...EMPTY, cards: [card(0)] }, at(1))

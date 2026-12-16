@@ -225,20 +225,26 @@ export function CanvasStage({
     const active = layer?.ownerDocument.activeElement
     if (tier !== 'normal' && active instanceof HTMLElement && layer?.contains(active) === true) active.blur()
   }, [tier])
-  // The canvas moving its focus to another card (a tab dragged out or merged in, a card opened for the user) takes the
+  // The canvas moving its focus to another component (a card opened for the user, a click on another card) takes the
   // keyboard out of the card it was in at once. The body in the other card takes the keyboard only once it has
   // mounted; a key typed meanwhile must not land in the card left behind (tester T-O8: typed right after a release).
+  // A component that only changed cards (its card merged into another, its tab dragged out) keeps the keyboard where
+  // it is: its old body and its new one edit the same draft, so a key typed before the new body mounts is the
+  // component's own and shows in its new card (owner 2026-12-17: a merge loses no key).
   useEffect(() => {
     const element = root.current
     /* v8 ignore next -- the effect runs after the stage mounted */
     if (element === null) return undefined
     const { focused } = stage.model
+    let previousComponentId = focused.getSnapshot()?.componentId
     return focused.subscribe(() => {
-      const focusedCardId = focused.getSnapshot()?.cardId
+      const focus = focused.getSnapshot()
+      const hasComponentChanged = focus?.componentId !== previousComponentId
+      previousComponentId = focus?.componentId
       const active = element.ownerDocument.activeElement
-      if (focusedCardId === undefined || !(active instanceof HTMLElement) || !element.contains(active)) return
+      if (focus === undefined || !hasComponentChanged || !(active instanceof HTMLElement) || !element.contains(active)) return
       const activeCardId = cardIdAt(active)
-      const isInOtherCard = activeCardId !== undefined && activeCardId !== focusedCardId
+      const isInOtherCard = activeCardId !== undefined && activeCardId !== focus.cardId
       if (isInOtherCard) active.blur()
     })
   }, [stage])

@@ -6,6 +6,7 @@
  * stale write hiding newer values from other windows.
  * @module
  */
+import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import { cardPatchOf, committedChanges, isCoveredBy, type StoredRecords } from '../records.ts'
 import type {
   CanvasChange, CanvasRecord, CanvasRevision, CanvasSnapshot, CanvasTable, CardRecord, ComponentRecord, StoredChange,
@@ -33,6 +34,8 @@ class TableMirror<T extends { readonly id: string }> {
   private readonly confirmed = new Map<string, T>()
   private readonly pending = new Map<string, PendingWrite<T>[]>()
   private view: Map<string, T> | undefined
+  /** The view last handed out; kept across changes so a record that comes back unchanged keeps its object. */
+  private shown: ReadonlyMap<string, T> = new Map()
 
   replace(records: readonly T[]): void {
     this.confirmed.clear()
@@ -78,7 +81,15 @@ class TableMirror<T extends { readonly id: string }> {
       if (latest === undefined) view.delete(key)
       else view.set(key, latest)
     }
+    // The Host sends back every record a write touched, as new objects with the same values as the ones this window
+    // already shows. Taken as they come, each looked changed: a tab's body read its target as a new one, started over
+    // and rebuilt its input, and the keys typed meanwhile were lost (tester, 0313 K1 merge and K12 new session).
+    for (const [key, record] of view) {
+      const before = this.shown.get(key)
+      if (before !== undefined && before !== record && deepEqualJson(before, record)) view.set(key, before)
+    }
     this.view = view
+    this.shown = view
     return view
   }
 

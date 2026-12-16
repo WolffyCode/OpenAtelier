@@ -326,6 +326,8 @@ it('mounts the shared conversation factory and gives keyboard focus to the embed
   expect(ctx.uiSession.surfaces.shown.getSnapshot().has(sid('a'))).toBe(true)
   expect(ctx.uiSession.surfaces.viewing.getSnapshot().has(sid('a'))).toBe(false)
   canvas.unmountBody()
+  // The body lets go of the session after the commit that unmounted it (a tab moving cards keeps it open).
+  await act(async () => { await Promise.resolve() })
   expect(count('a')).toBe(1)
 })
 

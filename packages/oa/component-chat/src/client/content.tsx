@@ -28,6 +28,24 @@ interface ContentProps extends Copy {
 
 type BodyProps = PropsRuntime<'canvas.component.body'> & PropsRenderSlots<'oa.chat.content'> & ContentProps
 
+/**
+ * The provider that claimed a conversation, per list of registered providers. A tab moved to another card (its card
+ * merged into another, the tab dragged out) mounts its body again in the new card; asking the providers again showed
+ * 「正在加载」 for a moment, and a key typed then found no input (owner 2026-12-17: a merge loses no key). A changed
+ * provider list asks again.
+ */
+const claimedBy = new WeakMap<readonly ChatContentProvider[], Map<string, string>>()
+
+function claimKeyOf(target: unknown, host: string | undefined): string {
+  return JSON.stringify([host ?? null, target])
+}
+
+function rememberClaim(registered: readonly ChatContentProvider[], key: string, providerId: string): void {
+  const claims = claimedBy.get(registered) ?? new Map<string, string>()
+  claims.set(key, providerId)
+  claimedBy.set(registered, claims)
+}
+
 /** One effect owns one round. A late response cannot publish after timeout, retry or unmount. */
 export function ChatBody({ useComponentInfo, renderSlot, providers, timeout, t }: BodyProps) {
   const { component, actions } = useComponentInfo<ChatKind>()
@@ -44,7 +62,10 @@ export function ChatBody({ useComponentInfo, renderSlot, providers, timeout, t }
   const round = useMemo(() => ({ registered, target, host, signal: component.signal, retry }),
     [registered, target, host, component.signal, retry])
   const [result, setResult] = useState<{ round: typeof round; verdict: Verdict }>()
+  const claimKey = claimKeyOf(target, host)
+  const knownProvider = claimedBy.get(registered)?.get(claimKey)
   useEffect(() => {
+    if (knownProvider !== undefined) return undefined
     const controller = new AbortController()
     const signal = AbortSignal.any([round.signal, controller.signal])
     if (signal.aborted) return
@@ -68,6 +89,7 @@ export function ChatBody({ useComponentInfo, renderSlot, providers, timeout, t }
         console.error('Conflicting conversation providers', claims)
         finish({ kind: 'conflict' })
       } else if (claims[0] !== undefined) {
+        rememberClaim(round.registered, claimKey, claims[0])
         finish({ kind: 'ready', id: claims[0] })
       } else {
         finish({ kind: 'unsupported' })
@@ -82,9 +104,10 @@ export function ChatBody({ useComponentInfo, renderSlot, providers, timeout, t }
       clearTimeout(timer)
       controller.abort()
     }
-  }, [round, timeout])
+  }, [round, timeout, claimKey, knownProvider])
 
-  const verdict = result?.round === round ? result.verdict : undefined
+  const knownVerdict: Verdict | undefined = knownProvider === undefined ? undefined : { kind: 'ready', id: knownProvider }
+  const verdict = result?.round === round ? result.verdict : knownVerdict
   if (verdict?.kind === 'ready') return renderSlot(CHAT_CONTENT_SLOT, {}, { entryKey: verdict.id, hookContext: source })
   if (verdict?.kind === 'conflict') return <div role="alert">{t('conflict')}</div>
   if (verdict?.kind === 'unsupported') return <div>{t('unsupported')}</div>

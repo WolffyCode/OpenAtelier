@@ -501,11 +501,13 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
-   * After a refused move: the revert has already dropped the focus the move gave, which named a tab its card no
-   * longer shows; a focus on anything else is the user's own since the release, and stays.
+   * After a refused move: the revert has brought the focus back with the tab to the card it never left, or dropped it;
+   * either way that card comes to the front and its body takes the keyboard again. A focus on anything else is the
+   * user's own since the release, and stays.
    */
   private restoreDroppedFocus(target: FocusTarget): void {
-    if (this.focused.getSnapshot() === undefined) this.focus(target, true)
+    const focus = this.focused.getSnapshot()
+    if (focus === undefined || sameFocus(focus, target)) this.focus(target, true)
   }
 
   /**
@@ -954,8 +956,7 @@ export class CanvasModel implements CanvasService {
     for (const placeholder of [...this.placeholders.values()]) {
       if (!this.isPlaceholderHome(placeholder)) this.dropPlaceholder(placeholder)
     }
-    const focus = this.focused.getSnapshot()
-    if (focus !== undefined && !this.isShown(focus)) this.focused.set(undefined)
+    this.keepFocusOnItsComponent()
     const maximized = this.maximized.getSnapshot()
     if (maximized !== undefined && this.openCard(maximized) === undefined) this.restore()
     this.dropGoneCandidates()
@@ -1010,6 +1011,21 @@ export class CanvasModel implements CanvasService {
    */
   private holdFocusOn(canvasId: CanvasId, target: FocusTarget): void {
     this.heldOnCanvas.set(canvasId, { ...this.heldOnCanvas.get(canvasId), focus: target })
+  }
+
+  /**
+   * The focus rests on a component, not on a card: a focused tab that went into another card (its card merged, the tab
+   * dragged out, either from another window too) keeps the focus there when that card shows it, so the focus never
+   * passes through nothing while a tab moves and the keyboard stays with it. A tab no card shows any more drops it.
+   */
+  private keepFocusOnItsComponent(): void {
+    const focus = this.focused.getSnapshot()
+    if (focus === undefined || this.isShown(focus)) return
+    const component = this.view.components.get(focus.componentId)
+    const followed: FocusTarget | undefined = component === undefined
+      ? undefined
+      : { cardId: component.cardId, componentId: component.id }
+    this.focused.set(followed !== undefined && this.isShown(followed) ? followed : undefined)
   }
 
   /**

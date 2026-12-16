@@ -118,6 +118,7 @@ it('takes a pending keyboard request once across remounts and ignores focus alon
   await waitFor(() => { expect(focus).toHaveBeenCalledOnce() })
   expect(focusRequest.getSnapshot().taken).toBe(1)
   first.unmount()
+  await act(async () => { await Promise.resolve() })
   expect(count('old')).toBe(0)
   const second = mount()
   await act(async () => { await Promise.resolve() })
@@ -125,6 +126,25 @@ it('takes a pending keyboard request once across remounts and ignores focus alon
   act(() => { focusRequest.set({ seq: 2, taken: 1 }) })
   expect(focus).toHaveBeenCalledTimes(2)
   second.unmount()
+})
+
+it('keeps the session open for a body of the same session mounted in the same commit (a tab moved to another card)', async () => {
+  const { sessions, info, count, runtime } = await setup()
+  const props = {
+    useChatContentInfo: () => info, SessionProvider: Provider, renderSlot: () => null,
+    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions), focus: sessions.focus.bind(sessions),
+  }
+  const Body = EmbeddedBody as (props: unknown) => ReactNode
+  const view = render(<div><Body key='old-card' {...props} /></div>)
+  await act(async () => { await Promise.resolve() })
+  const scopeBefore = runtime.sessions.binding(sid('old'))?.ctx
+  view.rerender(<div><Body key='new-card' {...props} /></div>)
+  await act(async () => { await Promise.resolve() })
+  expect(count('old')).toBe(1)
+  expect(runtime.sessions.binding(sid('old'))?.ctx).toBe(scopeBefore)
+  view.unmount()
+  await act(async () => { await Promise.resolve() })
+  expect(count('old')).toBe(0)
 })
 
 it('passes the actual instance and visibility to the factory and keeps the hero directory picker', async () => {

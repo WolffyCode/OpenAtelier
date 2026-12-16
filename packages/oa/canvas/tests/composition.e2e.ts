@@ -1378,8 +1378,8 @@ it('draws a tab taken out over its own card on top, where the pointer left it, w
   // While dragged over the card it leaves, the card it becomes is drawn in front of it, as it will land.
   expect(await zIndexOf(ghost)).toBeGreaterThan(await zIndexOf(source))
   await page.mouse.up()
-  // A key typed right after the release, before the new card's input is up, is dropped: never into the card left
-  // (lead 2026-12-17, T-O8).
+  // A key typed right after the release goes with the tab or is dropped, never into the card left (lead 2026-12-17,
+  // T-O8).
   await page.keyboard.type('z')
   await expect.poll(() => created.count()).toBe(1)
   const newId = String(await created.getAttribute('data-oa-card'))
@@ -1406,6 +1406,23 @@ it('draws a tab taken out over its own card on top, where the pointer left it, w
   const leftDraft = await source.locator(editor).textContent()
   expect(leftDraft).not.toContain('z')
   expect(leftDraft).not.toContain('j')
+})
+
+it('puts a key typed right after a card is merged by its header into the merged card, as later keys (owner 2026-12-17)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  const mergedId = String(await second.getAttribute('data-oa-card'))
+  // The user types the moment the pointer is up, before the moved tab's body is drawn in its new card.
+  await mergeAt(page, first, await headerPoint(second))
+  await page.keyboard.type('v')
+  await expect.poll(() => page.locator(cards).count()).toBe(1)
+  const merged = page.locator('[data-oa-card="' + mergedId + '"]')
+  const shownInput = merged.locator(editor)
+  await expect.poll(() => shownInput.textContent()).toContain('v')
+  await merged.locator(editor + ':focus').waitFor()
+  await page.keyboard.type('w')
+  await expect.poll(() => shownInput.textContent()).toContain('vw')
 })
 
 it('leaves no card focused and the keyboard in no card after a click on the empty canvas right after a tab is taken out', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionReference, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -133,7 +133,9 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
   const info = useChatContentInfo()
   const [mount, setMount] = useState<Mount>()
   const [failure, setFailure] = useState<string>()
-  useEffect(() => {
+  // In the commit that mounts the body, not after it: React draws the conversation before the browser takes the next
+  // key, so a tab moved to another card has its input in the same task its old card went away in.
+  useLayoutEffect(() => {
     const lifetime = new AbortController()
     const reference = acquire(info)
     const select = picker(info, lifetime.signal)
@@ -151,11 +153,18 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
     })
     return () => {
       lifetime.abort()
-      reference.release()
+      // Let go only after this commit: a tab moved to another card (its card merged, the tab dragged out) unmounts its
+      // body here and mounts one in the new card in the same commit. Releasing at once dropped the last reference, so
+      // DSH tore the session down and opened it again, and for that time no input took a key (owner 2026-12-17: a
+      // merge loses no key). Held across the commit, the new body gets the live session with the same draft editor.
+      queueMicrotask(() => { reference.release() })
     }
   }, [acquire, picker, info.target, info.component.signal])
 
-  useEffect(() => {
+  // The keyboard request is answered in the commit that mounts the body, not once the session reports ready: that
+  // waits on the Host even for a session already open, and a key typed meanwhile found no input. The input takes the
+  // keyboard as soon as its editor is on the page (DraftEditorRuntime.focus waits for its root).
+  useLayoutEffect(() => {
     if (!mount) return
     const { focusRequest, signal } = info.component
     let live = true
@@ -166,17 +175,14 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
       focus(mount.reference)
       info.focus.focusTaken(seq)
     }
-    let stop: (() => void) | undefined
-    void mount.reference.ready.then(() => {
-      if (!live) return
-      stop = focusRequest.subscribe(receive)
-      receive()
-    }, (error: unknown) => {
+    const stop = focusRequest.subscribe(receive)
+    receive()
+    mount.reference.ready.catch((error: unknown) => {
       if (live && !signal.aborted) setFailure(error instanceof Error ? error.message : String(error))
     })
     return () => {
       live = false
-      stop?.()
+      stop()
     }
   }, [mount, info, focus])
 
