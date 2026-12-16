@@ -86,3 +86,7 @@
       name: '@openatelier/chat-content-embedded'
     - id: oa-dsh-open-bridge
       name: '@openatelier/dsh-open-bridge'
+- id: ui-theme
+  config:
+    preference: dark
+    allowedPreferences: [dark]

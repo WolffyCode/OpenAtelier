@@ -62,7 +62,8 @@ async function verifyBoot(page: Page) {
   await page.waitForFunction('!!window.__OA_PROBE__')
   await page.locator('[data-oa-canvas]').waitFor()
   await page.waitForFunction('window.__OA_PROBE__.ready()')
-  expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true)
+  expect(await page.evaluate(() => [document.documentElement.dataset.dsThemeSource, document.body.hasAttribute('data-ds-dark-theme')]))
+    .toEqual(['dark', true])
   const probe = await page.evaluate<Probe>('window.__OA_PROBE__')
   const inactive = disabled.map(id => '@deepseek-ai/dsh-client-' + id.replace(/^client-/u, '').replace(/^entry-/u, 'ui-entry-'))
   for (const name of inactive) expect(probe.states[name], name).toBeUndefined()
@@ -98,7 +99,7 @@ async function launch(page: Page, url: string, first: boolean) {
   }
 }
 
-async function openCanvas(mode: 'fixed' | 'keyed' | 'script' = 'fixed') {
+async function openCanvas(mode: 'fixed' | 'keyed' | 'script' = 'fixed', colorScheme: 'dark' | 'light' = 'dark') {
   const sandbox = isolatedEnvironment()
   const probe = overlay(sandbox.home, mode === 'script')
   const model = mode === 'keyed' ? await startKeyedModel(sandbox) : undefined
@@ -108,7 +109,7 @@ async function openCanvas(mode: 'fixed' | 'keyed' | 'script' = 'fixed') {
   onTestFinished(() => web.stop())
   const browser = await chromium.launch({ headless: true })
   onTestFinished(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: 'en-US', colorScheme: 'dark' })
+  const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: 'en-US', colorScheme })
   page.setDefaultTimeout(8000)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -207,6 +208,22 @@ it('keeps the active tab when closing settings', async () => {
   await page.keyboard.press('Meta+Alt+KeyW')
   await panel.waitFor({ state: 'hidden' })
   expect(await page.locator(cards).count()).toBe(1)
+})
+
+it('stays dark in a light browser and offers only the dark appearance', async () => {
+  const { page } = await openCanvas('fixed', 'light')
+  expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: light)').matches)).toBe(true)
+  await page.keyboard.press('Meta+Alt+Comma')
+  const panel = page.locator('[data-shortcut-modal=settings]')
+  await panel.waitFor()
+  const appearance = (name: string) => panel.getByRole('button', { name, exact: true })
+  await appearance('Dark').waitFor()
+  expect(await appearance('Dark').getAttribute('aria-pressed')).toBe('true')
+  expect(await appearance('Dark').isDisabled()).toBe(false)
+  expect(await appearance('Light').isDisabled()).toBe(true)
+  expect(await appearance('System').isDisabled()).toBe(true)
+  await appearance('Light').click({ force: true })
+  expect(await page.evaluate(() => document.documentElement.dataset.dsThemeSource)).toBe('dark')
 })
 
 it('creates a tab from the real menu and switches back to its draft', async () => {
