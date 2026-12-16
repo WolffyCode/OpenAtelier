@@ -164,6 +164,8 @@ export class StageController {
    * @param delta - screen pixels moved since the last call.
    */
   panBy(delta: Point): void {
+    // A maximized card covers the canvas; the camera under it stays put (spec 4-11).
+    if (this.isMaximized()) return
     const { camera } = this.viewport
     camera.set(pannedCamera(camera.getSnapshot(), delta))
   }
@@ -174,6 +176,7 @@ export class StageController {
    * @param anchor - the pointer relative to the canvas area.
    */
   wheelZoom(wheel: WheelDelta, anchor: Point): void {
+    if (this.isMaximized()) return
     const { camera } = this.viewport
     camera.set(wheelZoomedCamera(camera.getSnapshot(), wheel, anchor))
   }
@@ -249,6 +252,24 @@ export class StageController {
    */
   closeCard(cardId: CardId): void {
     this.model.close(cardId).catch(reportFailure)
+  }
+
+  /**
+   * Maximize a card, or restore the maximized one (spec 4-11): the header's buttons, a double click on the header,
+   * ⇧⌘↩ and the card menu.
+   * @param cardId - the card asking.
+   */
+  toggleMaximize(cardId: CardId): void {
+    if (this.isMaximized()) {
+      this.model.restore()
+      return
+    }
+    this.model.maximize(cardId)
+  }
+
+  /** @returns whether a card fills the canvas. */
+  isMaximized(): boolean {
+    return this.model.maximized.getSnapshot() !== undefined
   }
 
   /** Clear the focus: a click on the empty canvas. */

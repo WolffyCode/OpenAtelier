@@ -10,6 +10,7 @@ import type { ContextMenuTarget, MenuAction, MenuContribution, MenuPoint } from 
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { PageCommandHandler } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { ISLAND_ITEM_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
 import type { CanvasService } from '../../src/contract.ts'
 import type { CanvasStoreRemote } from '../../src/client/connection.ts'
@@ -164,6 +165,19 @@ export class RecordingSidebar {
   }
 }
 
+/** Stands in for the shortcut service: keeps the commands the canvas registers so tests can resolve them. */
+export class RecordingShortcuts {
+  readonly commands = new Map<ShortcutCommandId, ShortcutCommand>()
+
+  register(command: ShortcutCommand): () => void {
+    if (this.commands.has(command.id)) throw new Error(`shortcuts: ${command.id} already registered`)
+    this.commands.set(command.id, command)
+    return () => {
+      if (this.commands.get(command.id) === command) this.commands.delete(command.id)
+    }
+  }
+}
+
 /** Pointer ids each element holds captured; jsdom has no pointer capture of its own. */
 export const capturedPointers = new WeakMap<Element, Set<number>>()
 
@@ -231,12 +245,14 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
   ctx.provide('hosts', { local: UI_HOST, list: { getSnapshot: () => [], subscribe: () => () => {} } })
   const sidebar = new RecordingSidebar()
   ctx.provide('sidebarRight', sidebar as never)
+  const shortcuts = new RecordingShortcuts()
+  ctx.provide('shortcuts', shortcuts as never)
   const store = options.store ?? new MemoryCanvasStore()
   const storage = options.storage ?? memoryStorage()
   if (options.standInShell !== false) {
     await runtime.declare({ [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [ISLAND_ITEM_SLOT]: { kind: 'list', scope: 'root' } })
   }
-  return { runtime, menus, store, storage, sidebar }
+  return { runtime, menus, store, storage, sidebar, shortcuts }
 }
 
 /**

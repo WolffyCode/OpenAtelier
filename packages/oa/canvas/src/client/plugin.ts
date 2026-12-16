@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import { ISLAND_ITEM_SLOT, ISLAND_ORDER, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_CREATE_SLOT, COMPONENT_ICON_SLOT, type CanvasService,
@@ -20,6 +21,7 @@ import { CameraStore, type CameraStorage } from './camera-store.ts'
 import { CanvasModel } from './canvas-model.ts'
 import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
 import { dictionaries, type CanvasLocaleKey } from './locales.ts'
+import { maximizeCommand } from './maximize-command.ts'
 import { registerCanvasMenus } from './menus.ts'
 import { derived, ValueSource } from './observable.ts'
 import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
@@ -112,6 +114,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, model, reasons) }),
     registerCanvasMenus(ctx.contextMenus, stage, t),
+    ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),
     ctx.uiSession.surfaces.registerFocusOwner({
       commandInstance: derived([model.focused], () => model.focused.getSnapshot()?.componentId),
     }),
@@ -123,7 +126,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
         [COMPONENT_CREATE_SLOT]: { kind: 'keyed', scope: 'root', inject: { hooks: { componentCreate: componentCreateFactory } } },
         [COMPONENT_ICON_SLOT]: { kind: 'keyed', scope: 'root' },
       },
-      inject: () => ({ hooks: { drawn: model.drawn, focused: model.focused, camera }, stage }),
+      inject: () => ({ hooks: { drawn: model.drawn, focused: model.focused, camera, maximized: model.maximized, area }, stage }),
     }, CanvasStage)),
     ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
       name: ISLAND_ITEM_SLOT,

@@ -676,7 +676,7 @@ it('opens one header menu from ⋮ and a right click, below the header, with the
   const fromMore = await readMenu()
   const headerBottom = header.y + header.height
   expect(fromRightClick.items).toEqual([
-    'default-workspace · This computer', 'Add another tab',
+    'default-workspace · This computer', 'Maximize', 'Add another tab',
     'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Open in', 'Archive session',
     'Close this card',
   ])
@@ -690,6 +690,80 @@ it('opens one header menu from ⋮ and a right click, below the header, with the
   await name.fill('菜单 改名')
   await name.press('Enter')
   await expect.poll(() => head.innerText()).toContain('菜单 改名')
+})
+
+/** The world's translation and scale, which a maximized card must leave alone. */
+async function worldView(page: Page) {
+  return page.locator('[data-oa-world]').evaluate((element: HTMLElement) => getComputedStyle(element).transform)
+}
+
+it('maximizes a chat card over the canvas and restores it, keeping its draft and its editor', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await page.keyboard.insertText('half a thought')
+  const card = page.locator(cards).first()
+  await page.locator(focus).evaluate((element: HTMLElement) => { element.dataset.probe = 'same editor' })
+  const placed = await card.boundingBox()
+  const view = await worldView(page)
+  const stage = await page.locator('[data-oa-canvas]').boundingBox()
+  if (!placed || !stage) throw new Error('No card or canvas')
+  const isMaximized = () => card.evaluate(element => element.hasAttribute('data-maximized'))
+  const filled = { x: stage.x + 12, y: stage.y + 52, width: stage.width - 24, height: stage.height - 64 }
+  const box = async () => {
+    const current = await card.boundingBox()
+    if (!current) throw new Error('No card box')
+    return { x: Math.round(current.x), y: Math.round(current.y), width: Math.round(current.width), height: Math.round(current.height) }
+  }
+  await card.getByRole('button', { name: 'Maximize' }).click()
+  await expect.poll(isMaximized).toBe(true)
+  expect(await box()).toEqual(filled)
+  expect(await page.locator('[data-oa-shade]').count()).toBe(1)
+  // Neither pan nor zoom moves the canvas under a maximized card.
+  await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2)
+  await page.keyboard.down('Meta')
+  await page.mouse.down()
+  await page.mouse.move(stage.x + stage.width / 2 + 120, stage.y + stage.height / 2 + 40, { steps: 8 })
+  await page.mouse.up()
+  await page.mouse.wheel(0, -200)
+  await page.keyboard.up('Meta')
+  expect(await worldView(page)).toBe(view)
+  expect(await box()).toEqual(filled)
+  await page.locator(editor).click()
+  await page.keyboard.press('Escape')
+  await expect.poll(isMaximized).toBe(false)
+  expect(await card.boundingBox()).toEqual(placed)
+  await page.locator(editor).click()
+  await page.keyboard.press('Meta+Shift+Enter')
+  await expect.poll(isMaximized).toBe(true)
+  await page.keyboard.press('Meta+Shift+Enter')
+  await expect.poll(isMaximized).toBe(false)
+  const head = await card.locator('[data-oa-card-head]').boundingBox()
+  if (!head) throw new Error('No card header')
+  await page.mouse.dblclick(head.x + 160, head.y + head.height / 2)
+  await expect.poll(isMaximized).toBe(true)
+  await card.getByRole('button', { name: 'Restore' }).click()
+  await expect.poll(isMaximized).toBe(false)
+  expect(await page.locator(editor).getAttribute('data-probe')).toBe('same editor')
+  expect(await page.locator(editor).textContent()).toContain('half a thought')
+})
+
+it('restores a maximized card before a new card opens, and leaves a running one to the stop sequence on Escape', async () => {
+  const { page } = await openCanvas('script')
+  await newChat(page)
+  await say(page, 'scenario-hold')
+  await page.locator('p').filter({ hasText: 'waiting on the card' }).waitFor()
+  const first = page.locator(cards).first()
+  const maximized = page.locator('[data-maximized]')
+  await page.keyboard.press('Meta+Shift+Enter')
+  await maximized.waitFor()
+  await page.locator(editor).click()
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(150)
+  expect(await maximized.count()).toBe(1)
+  await page.keyboard.press('Meta+Alt+KeyN')
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  expect(await maximized.count()).toBe(0)
+  expect(await first.isVisible()).toBe(true)
 })
 
 it('pans with ⌘ + left drag across a real chat card and from inside it', async () => {

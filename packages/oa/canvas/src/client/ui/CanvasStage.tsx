@@ -5,11 +5,13 @@
  */
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { Camera } from '../../layout/world.ts'
+import type { AreaSize, Camera } from '../../layout/world.ts'
+import type { CardId } from '../../types.ts'
 import type { DrawnCard, FocusTarget } from '../canvas-model.ts'
 import type { StageController } from '../stage.ts'
 import type { CardSlots } from './CardContent.tsx'
 import { CardFrame } from './CardFrame.tsx'
+import { placementStyle, screenPlacement } from './screen-placement.ts'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
 
@@ -19,6 +21,8 @@ export type StageInjected = {
     readonly drawn: HostObservable<readonly DrawnCard[]>
     readonly focused: HostObservable<FocusTarget | undefined>
     readonly camera: HostObservable<Camera>
+    readonly maximized: HostObservable<CardId | undefined>
+    readonly area: HostObservable<AreaSize>
   }
   readonly stage: StageController
 }
@@ -40,6 +44,12 @@ function placeDotGrid(element: HTMLElement, camera: Camera): void {
   element.style.setProperty('--oa-dot-x', `${String(-camera.x * camera.zoom)}px`)
   element.style.setProperty('--oa-dot-y', `${String(-camera.y * camera.zoom)}px`)
 }
+
+/** Where a maximized card sits in the canvas area (演示页 05-手势.js maxArea): clear of the island above it. */
+const MAXIMIZED_INSET = { top: 52, side: 12, bottom: 12 }
+/** A maximized card and its shade stay above every card the records raise (CSS z-index limit). */
+const MAXIMIZED_Z = 2147483646
+const SHADE_Z = MAXIMIZED_Z - 1
 
 function elementOf(target: EventTarget | null): Element {
   /* v8 ignore next -- pointer and focus events inside the stage always come from an element */
@@ -72,7 +82,7 @@ function isPanSurface(target: Element): boolean {
  * @param props - card slots, copy, the stage controller and its observables, and the context-menu hook.
  * @returns the stage.
  */
-export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCamera, useContextMenu }: StageProps) {
+export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCamera, useMaximized, useArea, useContextMenu }: StageProps) {
   const root = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
   const menus = useContextMenu()
@@ -81,6 +91,21 @@ export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCam
   const cards = useDrawn(drawn => drawn).toSorted((left, right) => left.record.id.localeCompare(right.record.id))
   const focusedCard = useFocused(focus => focus?.cardId)
   const percent = useCamera(camera => Math.round(camera.zoom * PERCENT))
+  const maximizedId = useMaximized(cardId => cardId)
+  // The camera stays put while a card is maximized, so only then does the stage follow it in React.
+  const maximizedCamera = useCamera(camera => maximizedId === undefined ? undefined : camera)
+  const area = useArea(size => size)
+  const isMaximizedDrawn = cards.some(card => card.record.id === maximizedId)
+  const maximizedView = isMaximizedDrawn ? maximizedCamera : undefined
+  const maximized = maximizedView === undefined ? undefined : screenPlacement(maximizedView, {
+    x: MAXIMIZED_INSET.side,
+    y: MAXIMIZED_INSET.top,
+    w: area.width - 2 * MAXIMIZED_INSET.side,
+    h: area.height - MAXIMIZED_INSET.top - MAXIMIZED_INSET.bottom,
+  }, MAXIMIZED_Z)
+  const shade = maximizedView === undefined
+    ? undefined
+    : screenPlacement(maximizedView, { x: 0, y: 0, w: area.width, h: area.height }, SHADE_Z)
 
   useEffect(() => {
     const element = root.current
@@ -167,8 +192,10 @@ export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCam
   // phase sees every press first, so a pan also starts on card content that stops its own pointer events.
   const onPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>): void => {
     const target = elementOf(event.target)
+    // The shade under a maximized card is not the empty canvas: a click there neither clears the focus nor pans.
+    if (target.hasAttribute('data-oa-shade')) return
     const cardId = cardIdAt(target)
-    const isPanStart = event.button === 0 && event.metaKey && isPanSurface(target)
+    const isPanStart = event.button === 0 && event.metaKey && !stage.isMaximized() && isPanSurface(target)
     if (isPanStart) {
       startPan(event, cardId)
       return
@@ -202,10 +229,12 @@ export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCam
     onContextMenu={onContextMenu}
   >
     <div ref={world} className={css.world} data-oa-world=''>
+      {shade !== undefined && <div className={css.shade} data-oa-shade='' style={placementStyle(shade)} />}
       {cards.map(card => <CardFrame
         key={card.record.id}
         card={card}
         isFocused={card.record.id === focusedCard}
+        maximized={card.record.id === maximizedId ? maximized : undefined}
         menus={menus}
         context={context}
       />)}

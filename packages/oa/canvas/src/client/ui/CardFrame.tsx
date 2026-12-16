@@ -4,10 +4,14 @@
  * once when the pointer is released.
  * @module
  */
-import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useEffect, useMemo, useRef,
+  type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
+} from 'react'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { CardId, ComponentId } from '../../types.ts'
+import type { Attention } from '../../contract.ts'
 import type { WorldRect } from '../../layout/world.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
 import { resizedFields, resizedRect, type ResizeEdge } from '../stage.ts'
@@ -15,6 +19,7 @@ import { CANVAS_CARD_MENU_TARGET } from '../../contract.ts'
 import { ComponentContent, NewComponentGrid, PlaceholderContent, type CardContext } from './CardContent.tsx'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
+import { placementStyle, type ScreenPlacement } from './screen-placement.ts'
 import { revealedScrollLeft } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
 
@@ -24,6 +29,7 @@ const STYLE_OF_FIELD: readonly (readonly [keyof WorldRect, 'left' | 'top' | 'wid
   ['x', 'left'], ['y', 'top'], ['w', 'width'], ['h', 'height'],
 ]
 const NO_TITLE: HostObservable<string | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
+const NO_ATTENTION: HostObservable<Attention | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
 
 function tabIdOf(tab: DrawnTab): ComponentId {
   return tab.kind === 'component' ? tab.record.id : tab.placeholder.id
@@ -33,6 +39,23 @@ function tabIdOf(tab: DrawnTab): ComponentId {
 function CloseIcon({ size }: { readonly size: number }) {
   return <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden>
     <path d="M3.5 12.5L12.5 3.5M12.5 12.5L3.5 3.5" stroke="currentColor" strokeLinecap="round" />
+  </svg>
+}
+
+// OpenIDEA's fullscreen and window-restore glyphs, adapted to JSX and currentColor. See packages/oa/NOTICE.
+function MaximizeIcon() {
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+    <path d="M6 2.5H3.5C2.94772 2.5 2.5 2.94772 2.5 3.5V6" stroke="currentColor" strokeLinecap="round" />
+    <path d="M10 2.5H12.5C13.0523 2.5 13.5 2.94772 13.5 3.5V6" stroke="currentColor" strokeLinecap="round" />
+    <path d="M13.5 10V12.5C13.5 13.0523 13.0523 13.5 12.5 13.5H10" stroke="currentColor" strokeLinecap="round" />
+    <path d="M6 13.5H3.5C2.94772 13.5 2.5 13.0523 2.5 12.5V10" stroke="currentColor" strokeLinecap="round" />
+  </svg>
+}
+
+function RestoreIcon() {
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+    <rect x="3.5" y="5.5" width="7" height="7" rx="1" stroke="currentColor" />
+    <path d="M5.5 3.5H11.5C12.0523 3.5 12.5 3.94772 12.5 4.5V10.5" stroke="currentColor" />
   </svg>
 }
 
@@ -56,12 +79,15 @@ function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly context: 
 
 /**
  * One card on the canvas.
- * @param props - the drawn card, whether it is focused, the menu bindings and the card context.
+ * @param props - the drawn card, whether it is focused, where it fills the canvas when maximized, the menu bindings and
+ * the card context.
  * @returns the card.
  */
-export function CardFrame({ card, isFocused, menus, context }: {
+export function CardFrame({ card, isFocused, maximized, menus, context }: {
   readonly card: DrawnCard
   readonly isFocused: boolean
+  /** Where the card fills the canvas while it is maximized (spec 4-11). */
+  readonly maximized: ScreenPlacement | undefined
   readonly menus: ContextMenuBindings
   readonly context: CardContext
 }) {
@@ -75,6 +101,18 @@ export function CardFrame({ card, isFocused, menus, context }: {
   const rect: WorldRect = { x: record.x, y: record.y, w: record.w, h: record.h }
   const shown = tabs.find(tab => tabIdOf(tab) === selected)
   const addKind = tabs.length > 1 ? stage.creatableKind(cardId) : undefined
+  const isMaximized = maximized !== undefined
+  const placedStyle = { left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: record.z }
+  const shownRecord = shown?.kind === 'component' ? shown.record : undefined
+  const shownType = shownRecord === undefined ? undefined : stage.registry.effective(shownRecord.kind)
+  // A new state or a new type asks again, as the card content does for availability.
+  const attentionSource = useMemo(() => {
+    if (shownRecord === undefined) return NO_ATTENTION
+    const place = { id: shownRecord.id, cardId: shownRecord.cardId, hostId: shownRecord.hostId }
+    return shownType?.attention(place, shownRecord.state) ?? NO_ATTENTION
+  }, [shownType, shownRecord])
+  const attention = useObserved(attentionSource)
+  const maximizeLabel = isMaximized ? t('card.restore') : t('card.maximize')
 
   useEffect(() => {
     const tab = strip.current?.querySelector<HTMLElement>(`[data-tab="${String(selected)}"]`)
@@ -108,7 +146,8 @@ export function CardFrame({ card, isFocused, menus, context }: {
   const onHeadPointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
     const isPlainPress = event.button === 0 && !event.metaKey
     const isOnControl = event.target instanceof Element && event.target.closest('button[data-control]') !== null
-    if (!isPlainPress || isOnControl) return
+    // A maximized card cannot be moved or resized (spec 4-11).
+    if (!isPlainPress || isOnControl || isMaximized) return
     // A drag swallows the click that follows it; a fresh press starts clean even if that click never came.
     suppressClick.current = false
     const moved = (dx: number, dy: number): Partial<WorldRect> => ({ x: rect.x + dx / zoom(), y: rect.y + dy / zoom() })
@@ -141,6 +180,18 @@ export function CardFrame({ card, isFocused, menus, context }: {
       },
     })
   }
+  // Escape restores a maximized card that nothing inside handled (spec 4-11). While its run goes on, Escape stays the
+  // run's stop sequence (DSH: press it twice), so then only ⇧⌘↩, a double click or the restore button restore it.
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    const isRestoreKey = isMaximized && event.key === 'Escape' && !event.defaultPrevented
+    if (!isRestoreKey || attention?.state === 'running') return
+    event.preventDefault()
+    stage.toggleMaximize(cardId)
+  }
+  const onHeadDoubleClick = (event: ReactMouseEvent<HTMLElement>): void => {
+    const isOnControl = event.target instanceof Element && event.target.closest('button[data-control], [role="tab"]') !== null
+    if (!isOnControl) stage.toggleMaximize(cardId)
+  }
   const onHeadClick = (): void => {
     if (suppressClick.current) {
       suppressClick.current = false
@@ -168,9 +219,19 @@ export function CardFrame({ card, isFocused, menus, context }: {
     className={css.card}
     data-oa-card={cardId}
     data-focused={isFocused ? '' : undefined}
-    style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: record.z }}
+    data-maximized={isMaximized ? '' : undefined}
+    onKeyDown={onKeyDown}
+    style={maximized === undefined ? placedStyle : placementStyle(maximized)}
   >
-    <div ref={head} className={css.head} data-oa-card-head='' onPointerDown={onHeadPointerDown} onClick={onHeadClick} {...headMenu}>
+    <div
+      ref={head}
+      className={css.head}
+      data-oa-card-head=''
+      onPointerDown={onHeadPointerDown}
+      onClick={onHeadClick}
+      onDoubleClick={onHeadDoubleClick}
+      {...headMenu}
+    >
       {tabs.length > 1
         ? <div ref={strip} className={css.tabs} role='tablist'>
           {tabs.map(tab => <div
@@ -222,6 +283,18 @@ export function CardFrame({ card, isFocused, menus, context }: {
         type='button'
         className={css.headButton}
         data-control=''
+        data-hover-only={isMaximized ? undefined : ''}
+        aria-label={maximizeLabel}
+        title={maximizeLabel}
+        onClick={(event) => {
+          event.stopPropagation()
+          stage.toggleMaximize(cardId)
+        }}
+      >{isMaximized ? <RestoreIcon /> : <MaximizeIcon />}</button>
+      <button
+        type='button'
+        className={css.headButton}
+        data-control=''
         aria-label={t('card.more')}
         title={t('card.more')}
         aria-haspopup='menu'
@@ -251,6 +324,8 @@ export function CardFrame({ card, isFocused, menus, context }: {
     {shown === undefined && <NewComponentGrid cardId={cardId} context={context} />}
     {shown?.kind === 'component' && <ComponentContent key={shown.record.id} record={shown.record} context={context} />}
     {shown?.kind === 'placeholder' && <PlaceholderContent key={shown.placeholder.id} placeholder={shown.placeholder} context={context} />}
-    {EDGES.map(edge => <div key={edge} className={css.resize} data-edge={edge} onPointerDown={onResizePointerDown(edge)} />)}
+    {!isMaximized && EDGES.map(edge => (
+      <div key={edge} className={css.resize} data-edge={edge} onPointerDown={onResizePointerDown(edge)} />
+    ))}
   </div>
 }

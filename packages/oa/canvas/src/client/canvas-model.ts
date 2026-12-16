@@ -157,6 +157,8 @@ export class CanvasModel implements CanvasService {
   private queue: Promise<unknown> = Promise.resolve()
 
   readonly focused = new ValueSource<FocusTarget | undefined>(undefined, sameFocus)
+  /** The card filling the canvas (spec 4-11): a view of this window only, never written to the records. */
+  readonly maximized = new ValueSource<CardId | undefined>(undefined)
   readonly currentCanvas: HostObservable<CanvasId>
   /** The cards to draw, lowest first. */
   readonly drawn: HostObservable<readonly DrawnCard[]>
@@ -268,6 +270,23 @@ export class CanvasModel implements CanvasService {
     if (target === undefined) return
     this.raise(target.cardId)
     if (requestKeyboard) this.requestKeyboard(target.componentId)
+  }
+
+  /**
+   * Fill the canvas with a card. The maximized card is the focused one, so shortcuts act on the card in sight.
+   * @param cardId - an open card.
+   */
+  maximize(cardId: CardId): void {
+    const card = this.openCard(cardId)
+    if (card === undefined) return
+    this.maximized.set(cardId)
+    const shown = this.shownTabOf(card)
+    if (shown !== undefined) this.focus({ cardId, componentId: shown }, false)
+  }
+
+  /** Put a maximized card back in its place on the canvas. */
+  restore(): void {
+    this.maximized.set(undefined)
   }
 
   /**
@@ -702,6 +721,8 @@ export class CanvasModel implements CanvasService {
     }
     const focus = this.focused.getSnapshot()
     if (focus !== undefined && !this.isShown(focus)) this.focused.set(undefined)
+    const maximized = this.maximized.getSnapshot()
+    if (maximized !== undefined && this.openCard(maximized) === undefined) this.restore()
   }
 
   /**
@@ -876,6 +897,10 @@ export class CanvasModel implements CanvasService {
   }
 
   private bringIntoView(card: CardRecord): void {
+    // Going to another card while one is maximized restores it first (spec 4-11, as VS Code's maximized editor group).
+    const maximized = this.maximized.getSnapshot()
+    if (maximized === card.id) return
+    if (maximized !== undefined) this.restore()
     const { camera, area } = this.options.viewport
     camera.set(cameraRevealing(camera.getSnapshot(), rectOf(card), area.getSnapshot()))
   }

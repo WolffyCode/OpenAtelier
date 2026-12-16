@@ -85,6 +85,8 @@ async function start(): Promise<void> {
     useDrawn: selectorHook(model.drawn),
     useFocused: selectorHook(model.focused),
     useCamera: selectorHook(camera),
+    useMaximized: selectorHook(model.maximized),
+    useArea: selectorHook(area),
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
   }
   const container = document.getElementById('root')

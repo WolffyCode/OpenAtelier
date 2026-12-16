@@ -72,6 +72,15 @@ export type Availability =
   /** The kind the state refers to has no registered implementation (its plugin was removed); not corrupt state. */
   | { readonly kind: 'needs-plugin'; readonly label: () => string }
 
+/**
+ * What a component asks the user to notice (实施方案 §2 `attention`). The canvas only draws and reads it; it never
+ * reads session state itself. `running`: a run is in progress, so Escape belongs to the run's stop sequence.
+ */
+export interface Attention {
+  readonly state: 'running'
+  readonly label: () => string
+}
+
 /** One component kind's implementation, registered with {@link CanvasService.registerType}. */
 export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
   /** `<package>#<name>`, unique; the keyed slots dispatch on it. */
@@ -98,6 +107,8 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
     readonly [S in SceneKind]?: (target: CanvasSceneMap[S], host: HostId | undefined) => CanvasComponentStateMap[K] | undefined
   }
   readonly availability?: (ref: ComponentRef<K>) => HostObservable<Availability>
+  /** What the component asks the user to notice; undefined while nothing. */
+  readonly attention?: (ref: ComponentRef<K>) => HostObservable<Attention | undefined>
 }
 
 /** A request to open a scene; omitting `host` means the local host. */

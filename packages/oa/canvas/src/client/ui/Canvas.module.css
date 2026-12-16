@@ -177,6 +177,28 @@
   min-width: 4px;
 }
 
+/* The maximize button shows on the card under the pointer and on the focused card (整窗画布.html .hover-only). */
+.headButton[data-hover-only] {
+  opacity: 0;
+}
+
+.card[data-focused] .headButton[data-hover-only],
+.headButton[data-hover-only]:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .card:hover .headButton[data-hover-only] {
+    opacity: 1;
+  }
+}
+
+/* A maximized card fills the canvas over this shade; a click on the shade does nothing (spec 4-11). */
+.shade {
+  position: absolute;
+  background: var(--oa-maximized-shade);
+}
+
 .headButton {
   width: 24px;
   height: 24px;

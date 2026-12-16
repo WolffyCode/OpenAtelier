@@ -1,6 +1,6 @@
 /**
  * The canvas's own menu items (0310 §6.2, spec 2-14): on the empty canvas "New card", "Fit all cards" and "Zoom to
- * 100%"; on a card header tab creation and closing; and the zoom chip's menu. Component plugins add their own items to the
+ * 100%"; on a card header maximizing, tab creation and closing; and the zoom chip's menu. Component plugins add their own items to the
  * same targets (the chat component adds "New conversation" to `canvas`).
  * @module
  */
@@ -9,6 +9,7 @@ import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { CANVAS_CARD_MENU_TARGET, CANVAS_MENU_TARGET } from '../contract.ts'
 import type { CanvasId } from '../types.ts'
 import type { CanvasLocaleKey } from './locales.ts'
+import { MAXIMIZE_COMMAND } from './maximize-command.ts'
 import type { StageController } from './stage.ts'
 
 /** The zoom chip's menu target; private to the canvas. */
@@ -20,6 +21,8 @@ declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
   }
 }
 
+/** The card menu opens with Maximize (spec 4-12), below the chat card's workspace line (order 0). */
+const MAXIMIZE_ORDER = 5
 const NEW_CARD_ORDER = 10
 const VIEW_ORDER = 80
 const CLOSE_ORDER = 90
@@ -46,6 +49,15 @@ export function registerCanvasMenus(menus: ContextMenus, stage: StageController,
       target: CANVAS_MENU_TARGET,
       order: VIEW_ORDER,
       resolve: () => [{ ...fitAll, separatorBefore: true }, actualSize],
+    }),
+    menus.register({
+      id: 'openatelier.canvas.maximize',
+      target: CANVAS_CARD_MENU_TARGET,
+      order: MAXIMIZE_ORDER,
+      resolve: (target) => {
+        const label = stage.isMaximized() ? t('card.restore') : t('card.maximize')
+        return [{ id: 'maximize', label, commandId: MAXIMIZE_COMMAND, run: () => { stage.toggleMaximize(target.cardId) } }]
+      },
     }),
     menus.register({
       id: 'openatelier.canvas.add-tab',

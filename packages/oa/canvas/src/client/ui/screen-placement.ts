@@ -1,0 +1,51 @@
+/**
+ * Rectangles drawn in the world at screen size. The camera translates and scales the world; a maximized card and its
+ * shade fill the canvas at 100% whatever the zoom, without leaving the world and remounting the card's content.
+ * @module
+ */
+import type { Camera } from '../../layout/world.ts'
+
+/** A rectangle drawn in world coordinates at screen size: the world's own scale is undone with `scale`. */
+export interface ScreenPlacement {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+  readonly scale: number
+  readonly z: number
+}
+
+/**
+ * Place a screen rectangle in the world.
+ * @param camera - the camera.
+ * @param screen - the rectangle in canvas-area pixels.
+ * @param z - its stacking order.
+ * @returns the placement.
+ */
+export function screenPlacement(camera: Camera, screen: { x: number; y: number; w: number; h: number }, z: number): ScreenPlacement {
+  return {
+    left: camera.x + screen.x / camera.zoom,
+    top: camera.y + screen.y / camera.zoom,
+    width: screen.w,
+    height: screen.h,
+    scale: 1 / camera.zoom,
+    z,
+  }
+}
+
+/**
+ * The style that draws a placement.
+ * @param placement - where and how large, in world and screen terms.
+ * @returns the element style.
+ */
+export function placementStyle(placement: ScreenPlacement) {
+  return {
+    left: placement.left,
+    top: placement.top,
+    width: placement.width,
+    height: placement.height,
+    transform: `scale(${String(placement.scale)})`,
+    transformOrigin: '0 0',
+    zIndex: placement.z,
+  }
+}
