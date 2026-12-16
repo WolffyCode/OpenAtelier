@@ -250,7 +250,7 @@ export interface Conversation {
 
 /** Stable failure categories shared by all three services. */
 export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict'
-  | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled'
+  | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled' | 'turn-failed'
 
 /** Public error details exclude the underlying provider exception. */
 export interface Failure { readonly code: FailureCode; readonly message: string; readonly retryable: boolean }

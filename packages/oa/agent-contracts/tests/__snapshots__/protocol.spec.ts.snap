@@ -311,7 +311,7 @@ export interface Conversation {
     respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void>;
     cancel(ref: SessionRef, signal: AbortSignal): Promise<void>;
 }
-export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled';
+export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled' | 'turn-failed';
 export interface Failure {
     readonly code: FailureCode;
     readonly message: string;

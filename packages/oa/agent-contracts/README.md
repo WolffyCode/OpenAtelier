@@ -27,6 +27,8 @@ Import the three services from `@openatelier/agent-contracts/public` with `impor
 
 The public entry projects selected ACP fields. The Host entry re-exports activity types from the workspace service.
 
+A conversation error item carries `turn-failed` when the model or provider ends a turn with an error. An individual operation reports its own failure code.
+
 ## Model Experience
 
 None, as the package only declares types.

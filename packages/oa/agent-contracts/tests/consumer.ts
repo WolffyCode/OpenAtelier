@@ -35,3 +35,7 @@ export const always: OA.OnceOption = { ...approve, kind: 'allow_always' }
 export const raw: OA.TextBlock = { type: 'text', text: 'Hello', _meta: {} }
 // @ts-expect-error An operation id cannot be used to answer an interaction.
 export const answer = directory.conversation.respond(ref, operationId, { kind: 'permission', optionId: 'yes' }, signal)
+
+export const turnFailure: OA.ConversationItem = { kind: 'error', code: 'turn-failed', message: 'Model stopped' }
+// @ts-expect-error A provider diagnostic cannot replace the public failure code.
+export const rawTurnError: OA.ConversationItem = { kind: 'error', code: 'provider/internal', message: 'Model stopped' }

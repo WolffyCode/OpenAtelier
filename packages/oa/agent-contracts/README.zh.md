@@ -29,6 +29,8 @@ kind: "package-reference"
 
 公共入口只投影选定的 ACP 字段。Host 入口从工作区服务转出活动类型。
 
+模型或提供方出错导致本轮对话终止时，正文中的错误条目使用 `turn-failed`。单次操作失败沿用该操作的错误码。
+
 <a id="model-experience"></a>
 ## 模型体验
 
