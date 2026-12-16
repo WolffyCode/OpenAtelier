@@ -50,8 +50,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   if (!owner.isLocal || !root || !isAbsolute(root)) throw new Error('Local Host identity and OA_DATA_ROOT are required')
   const store = await IndexStore.open(root, owner.id, config.writerWaitMs)
   const host = new DirectoryHost(store, config.timeoutMs, (error) => { ctx.logger.warn('Agent provider operation failed', error) })
-  ctx.effect(() => () => host.close())
-  ctx.effect(() => ctx.workspaceRegistry.activities.register(host.operations))
+  ctx.effect(() => {
+    const remove = ctx.workspaceRegistry.activities.register(host.operations, name)
+    return async () => {
+      remove()
+      await host.close()
+      host.operations.whenDrained(() => { remove({ kind: 'stopped' }) })
+    }
+  })
   const catalog = new Catalog(ctx, host)
   const index = new Index(ctx, host)
   const conversation = new Conversations(ctx, host)

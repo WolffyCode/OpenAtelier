@@ -1159,3 +1159,16 @@ it.each(['mode', 'model', 'native', 'late', 'outdated'])('rejects an incorrect %
     await expect(host.create(options, live)).rejects.toMatchObject({ code: 'oa/offline', details: { stage: 'configure' } })
   }
 })
+
+it('waits for the last admitted write before the owner confirms release', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const write = host.operations.admit(live, () => pending.promise)
+  const confirm = vi.fn()
+  await host.close()
+  host.operations.whenDrained(confirm)
+  await new Promise(resolve => setImmediate(resolve))
+  expect(confirm).not.toHaveBeenCalled()
+  pending.resolve(undefined)
+  await write
+  await vi.waitFor(() => { expect(confirm).toHaveBeenCalledOnce() })
+})

@@ -14,6 +14,7 @@ it('binds directory ports and activity registration to the Cordis owner', async 
   const { env } = isolation(context)
   const activities = new InterruptibleActivityRegistry({ warn: vi.fn() })
   const registration = vi.spyOn(activities, 'register')
+  const signal = new AbortController().signal
   vi.stubEnv('OA_DATA_ROOT', env.OA_DATA_ROOT)
   try {
     ctx.provide('workspaceRegistry', { activities } as never)
@@ -25,7 +26,6 @@ it('binds directory ports and activity registration to the Cordis owner', async 
     open.mockRestore()
     const { adapter, input } = provider()
     const release = ctx.oaProviderRegistry.register(adapter)
-    const signal = new AbortController().signal
     const ref = await ctx.oaAgentDirectory.conversation.create(input, signal)
     expect(await ctx.oaEmbeddedClaim.resolve(ref, signal)).toBe('not-mine')
     expect(registration).toHaveBeenCalledOnce()
@@ -38,12 +38,17 @@ it('binds directory ports and activity registration to the Cordis owner', async 
     await reader.return?.()
     await activities.freeze(signal)
     await expect(ctx.oaConversation.create(input, signal)).rejects.toMatchObject({ code: 'oa/busy' })
-    activities.thaw()
+    const [work, owner] = registration.mock.calls[0]!
+    expect(owner).toBe(directory.name)
+    vi.spyOn(work, 'thaw').mockImplementation(() => { throw new Error('failed') })
+    expect(() => { activities.thaw() }).toThrow('thaw')
+    expect(await activities.inspect(signal)).toBe('unknown')
     release()
   } finally {
     vi.unstubAllEnvs()
     await ctx.fiber.dispose()
   }
+  expect(await activities.inspect(new AbortController().signal)).toBe('idle')
   expect(existsSync(join(env.OA_DATA_ROOT, 'oa/contract/index.json.lock'))).toBe(false)
 })
 

@@ -56,6 +56,11 @@ export class Operations implements ActivitySource {
     return Promise.resolve({ kind: 'stopped' } as const)
   }
 
+  /** After owner shutdown, confirm only once the last admitted write has finished. */
+  whenDrained(confirm: () => void): void {
+    void Promise.allSettled(this.writes).then(confirm)
+  }
+
   async admit<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
     if (signal.aborted) throw failure('cancelled')
     if (this.frozen) throw failure('busy')
