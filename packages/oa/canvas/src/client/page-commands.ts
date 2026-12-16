@@ -6,7 +6,7 @@
  */
 import type { ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { ComponentId } from '../types.ts'
-import type { FocusTarget } from './canvas-model.ts'
+import type { FocusTarget } from '../contract.ts'
 
 /** What the shortcut service gets back. */
 export type PageCommandResolution = ReturnType<ShortcutCommand['resolve']>

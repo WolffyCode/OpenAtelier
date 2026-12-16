@@ -19,7 +19,7 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type {
   CanvasComponentType, CanvasService, CardOpenResult, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
-  CreateCardOptions, FocusRequest, NewComponent, OpenOptions, OpenResult, RevealOptions, SceneRequest,
+  CreateCardOptions, FocusRequest, FocusTarget, NewComponent, OpenOptions, OpenResult, RevealOptions, SceneRequest,
 } from '../contract.ts'
 import { isPinned, newComponentRecord } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
@@ -80,10 +80,10 @@ export interface CanvasModelOptions {
   readonly decidePlacement?: (candidate: PlacementCandidate) => PlacementDecision
 }
 
-/** The focused component. */
-export interface FocusTarget {
-  readonly cardId: CardId
-  readonly componentId: ComponentId
+/** An open the user started that several open cards of this canvas show, waiting for them to pick one (L5). */
+export interface OpenChoice {
+  /** The tabs showing it, the card on top first. */
+  readonly candidates: readonly FocusTarget[]
 }
 
 /** A tab still waiting for its state: a create view or a running `init`. Memory only. */
@@ -159,6 +159,8 @@ export class CanvasModel implements CanvasService {
   readonly focused = new ValueSource<FocusTarget | undefined>(undefined, sameFocus)
   /** The card filling the canvas (spec 4-11): a view of this window only, never written to the records. */
   readonly maximized = new ValueSource<CardId | undefined>(undefined)
+  /** The open waiting for the user to pick a card; the selector draws it. A view of this window only. */
+  readonly openChoice = new ValueSource<OpenChoice | undefined>(undefined)
   readonly currentCanvas: HostObservable<CanvasId>
   /** The cards to draw, lowest first. */
   readonly drawn: HostObservable<readonly DrawnCard[]>
@@ -215,6 +217,23 @@ export class CanvasModel implements CanvasService {
 
   reveal(target: CardId | ComponentId, options: RevealOptions): Promise<CardOpenResult> {
     return this.settle(this.enqueue(() => this.revealStep(target, options)))
+  }
+
+  /**
+   * Finish the open waiting for a pick: bring the picked tab to the user.
+   * @param componentId - one of the candidates.
+   * @returns the reveal's result; rejected when it is not a candidate of the waiting open.
+   */
+  pickOpenChoice(componentId: ComponentId): Promise<CardOpenResult> {
+    const isCandidate = this.openChoice.getSnapshot()?.candidates.some(candidate => candidate.componentId === componentId) ?? false
+    if (!isCandidate) return Promise.resolve({ status: 'rejected', reason: 'invalid-target' })
+    this.openChoice.set(undefined)
+    return this.reveal(componentId, { userInitiated: true, focus: true })
+  }
+
+  /** Give up the open waiting for a pick: nothing moves. */
+  dismissOpenChoice(): void {
+    this.openChoice.set(undefined)
   }
 
   close(target: CardId | ComponentId): Promise<boolean> {
@@ -559,10 +578,29 @@ export class CanvasModel implements CanvasService {
     const parsed = acceptor.type.parse(acceptor.state)
     if (!parsed.ok) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
     const hostId = this.hostFor(acceptor.type, request.host)
+    // A newer open of the user's makes a waiting pick stale. Only the user is asked: a background open (an agent's)
+    // reveals one of the cards as before and moves nothing.
+    if (options.userInitiated) {
+      this.openChoice.set(undefined)
+      const shownInOpenCards = this.sameComponents(acceptor.type, hostId, parsed.state)
+        .filter(component => this.openCard(component.cardId) !== undefined)
+      if (shownInOpenCards.length > 1) return this.offerChoice(shownInOpenCards)
+    }
     const explicit = options.card === undefined ? undefined : this.openCard(options.card)
     const fromCard = options.from === undefined ? undefined : this.cardOfComponent(options.from)
-    const target: ResolvedDestination = explicit === undefined ? { placement: { nearCard: fromCard?.id } } : { card: explicit }
+    const nearCard = options.near ?? fromCard?.id
+    const target: ResolvedDestination = explicit === undefined ? { placement: { nearCard } } : { card: explicit }
     return this.placeState(acceptor.type, parsed.state, hostId, target, options.userInitiated)
+  }
+
+  /** Several open cards show what the user opened: keep the pick for the selector, move nothing. */
+  private offerChoice(components: readonly ComponentRecord[]): StepOutcome<OpenResult> {
+    const zOf = (component: ComponentRecord): number => this.cardRecord(component.cardId)?.z ?? 0
+    const candidates = [...components]
+      .sort((left, right) => zOf(right) - zOf(left))
+      .map(component => ({ cardId: component.cardId, componentId: component.id }))
+    this.openChoice.set({ candidates })
+    return { result: { status: 'choosing', candidates }, written: NOTHING_WRITTEN }
   }
 
   private addNew(target: Destination, erased: ErasedNewComponent, userInitiated: boolean): Promise<OpenResult> {
@@ -870,6 +908,26 @@ export class CanvasModel implements CanvasService {
     if (focus !== undefined && !this.isShown(focus)) this.focused.set(undefined)
     const maximized = this.maximized.getSnapshot()
     if (maximized !== undefined && this.openCard(maximized) === undefined) this.restore()
+    this.dropGoneCandidates()
+  }
+
+  /**
+   * Keep the waiting pick in step with the records: a tab moved to another card is a candidate there, one closed (or
+   * in a closed card) is not; with one left there is nothing to choose.
+   */
+  private dropGoneCandidates(): void {
+    const choice = this.openChoice.getSnapshot()
+    if (choice === undefined) return
+    const remaining: FocusTarget[] = []
+    for (const candidate of choice.candidates) {
+      const component = this.view.components.get(candidate.componentId)
+      if (component === undefined || this.openCard(component.cardId) === undefined) continue
+      remaining.push({ cardId: component.cardId, componentId: component.id })
+    }
+    const isUnchanged = remaining.length === choice.candidates.length
+      && remaining.every((candidate, index) => candidate.cardId === choice.candidates[index]?.cardId)
+    if (isUnchanged) return
+    this.openChoice.set(remaining.length > 1 ? { candidates: remaining } : undefined)
   }
 
   /**
@@ -956,15 +1014,20 @@ export class CanvasModel implements CanvasService {
   }
 
   /** The same content on this canvas: same host, kind and identity, in an open or closed card. */
-  private findSame(type: ErasedComponentType, hostId: HostId | undefined, state: unknown): ComponentRecord | undefined {
+  /** The committed tabs of this canvas, in open or closed cards, that show the same content as this state. */
+  private sameComponents(type: ErasedComponentType, hostId: HostId | undefined, state: unknown): ComponentRecord[] {
     const identity = type.identityOf(state)
-    if (identity === undefined) return undefined
+    if (identity === undefined) return []
     const hostKey = hostId ?? CLIENT_HOST
     const cardIds = new Set(this.canvasCards().filter(card => card.status !== 'pending').map(card => card.id))
-    return [...this.view.components.values()].find(component => cardIds.has(component.cardId)
+    return [...this.view.components.values()].filter(component => cardIds.has(component.cardId)
       && component.kind === type.kind
       && (component.hostId ?? CLIENT_HOST) === hostKey
       && type.identityOf(component.state) === identity)
+  }
+
+  private findSame(type: ErasedComponentType, hostId: HostId | undefined, state: unknown): ComponentRecord | undefined {
+    return this.sameComponents(type, hostId, state)[0]
   }
 
   private hostFor(type: ErasedComponentType, requested: HostId | undefined): HostId | undefined {

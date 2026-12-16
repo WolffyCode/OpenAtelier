@@ -179,6 +179,16 @@ describe('conversation card', () => {
     expect(canvas.cards.getSnapshot()).toHaveLength(0)
   })
 
+  it('opens a conversation the user asks for beside the focused card (L5)', async () => {
+    const { canvas, owner } = await bench()
+    owner.open(sid('a'))
+    await waitFor(() => { expect(canvas.components.getSnapshot()).toHaveLength(1) })
+    const focusedCard = canvas.focused.getSnapshot()?.cardId
+    owner.open(sid('b'))
+    await waitFor(() => { expect(canvas.components.getSnapshot()).toHaveLength(2) })
+    expect(canvas.opens).toEqual([{ userInitiated: true }, { userInitiated: true, near: focusedCard }])
+  })
+
   it('round-trips a child, excludes routing from identity and preserves absent target data', async () => {
     const { canvas, owner } = await bench()
     owner.open({ parentSessionId: sid('a'), childSessionId: sid('child'), mode: 'continuable' })

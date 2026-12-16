@@ -7,7 +7,7 @@ import { allowEveryPlacement, EMPTY_CARD_SIZE, type PlacementCandidate } from '.
 import { committedChanges, newComponentRecord } from '../src/records.ts'
 import { MEMORY_NOW, memoryStoredRecords } from './support/memory-canvas.client.ts'
 import { CanvasRecords } from '../src/client/records.ts'
-import type { CanvasChange, CardId, CardRecord, ComponentId } from '../src/types.ts'
+import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId } from '../src/types.ts'
 import { CANVAS_ID, canvasHarness, LOCAL_HOST, settle } from './support/canvas-harness.client.ts'
 import { DECLINED_SESSION, TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 import { resolvePageCommand } from '../src/client/page-commands.ts'
@@ -35,6 +35,15 @@ function sentLabel(change: CanvasChange): string {
     case 'release-card':
     case 'move-tab': return `${change.type}:`
   }
+}
+
+/** A card of its own holding one test note, as another window or an earlier run left it. */
+function sameNoteCard(id: string, note: string, fields: Partial<CardRecord> = {}) {
+  const card: CardRecord = { id: brandString<CardId>(id), canvasId: CANVAS_ID, x: 0, y: 0, w: 300, h: 200, z: 0, status: 'open', ...fields }
+  const component = newComponentRecord({
+    id: brandString<ComponentId>(`${id}-note`), cardId: card.id, order: 0, kind: TEST_NOTE_KIND, hostId: LOCAL_HOST, state: { note },
+  })
+  return { card, component, target: { cardId: card.id, componentId: component.id } }
 }
 
 function noteHarness(options: Parameters<typeof canvasHarness>[0] = {}) {
@@ -138,6 +147,80 @@ describe('open a scene', () => {
     expect(harness.model.focused.getSnapshot()).toBeUndefined()
     expect(harness.camera.getSnapshot()).toEqual({ x: 5000, y: 5000, zoom: 1 })
     expect(harness.model.focusRequestOf(result.componentId).getSnapshot().seq).toBe(0)
+  })
+
+  it('reveals a card already there for a background open without moving the camera, the focus or a maximized card (L7)', async () => {
+    const harness = noteHarness()
+    const { model } = harness
+    const shown = await model.open(openRequest('s1'), { userInitiated: true })
+    const looked = await model.open(openRequest('s2'), { userInitiated: true })
+    if (shown.status !== 'opened' || looked.status !== 'opened') throw new Error('not opened')
+    model.maximize(looked.cardId)
+    harness.camera.set({ x: 5000, y: 5000, zoom: 1 })
+    expect(await model.open(openRequest('s1'), { userInitiated: false })).toEqual({ ...shown, status: 'revealed' })
+    expect(harness.camera.getSnapshot()).toEqual({ x: 5000, y: 5000, zoom: 1 })
+    expect(model.focused.getSnapshot()).toEqual({ cardId: looked.cardId, componentId: looked.componentId })
+    expect(model.maximized.getSnapshot()).toBe(looked.cardId)
+  })
+
+  it('opens what the user opens beside the card named near, as from would (L5)', async () => {
+    const harness = noteHarness()
+    const first = await harness.model.open(openRequest('s1'), { userInitiated: false })
+    if (first.status !== 'opened') throw new Error('not opened')
+    const beside = await harness.model.open(openRequest('s2'), { userInitiated: true, near: first.cardId })
+    if (beside.status !== 'opened') throw new Error('not opened')
+    expect(cardOf(harness, beside.cardId)).toMatchObject({ x: 12 + 300 + 12, y: 60 })
+  })
+
+  it('opens a new card on this canvas when only another canvas shows the content (L5)', async () => {
+    const elsewhere = sameNoteCard('elsewhere', 's1', { canvasId: brandString<CanvasId>('canvas-2') })
+    const harness = noteHarness({ snapshot: { canvases: [], cards: [elsewhere.card], components: [elsewhere.component] } })
+    const result = await harness.model.open(openRequest('s1'), { userInitiated: true })
+    if (result.status !== 'opened') throw new Error('not opened')
+    expect(cardOf(harness, result.cardId)?.canvasId).toBe(CANVAS_ID)
+    expect(cardOf(harness, elsewhere.card.id)).toEqual(elsewhere.card)
+  })
+
+  it('asks which card when several open cards show what the user opens, moves nothing, and reveals the pick (L5)', async () => {
+    const lower = sameNoteCard('lower', 's1', { z: 0 })
+    const upper = sameNoteCard('upper', 's1', { x: 400, z: 1 })
+    const closed = sameNoteCard('closed', 's1', { x: 800, z: 2, status: 'closed' })
+    const harness = noteHarness({ snapshot: {
+      canvases: [], cards: [lower.card, upper.card, closed.card], components: [lower.component, upper.component, closed.component],
+    } })
+    const { model } = harness
+    harness.camera.set({ x: 5000, y: 5000, zoom: 1 })
+    const candidates = [upper.target, lower.target]
+    expect(await model.open(openRequest('s1'), { userInitiated: true })).toEqual({ status: 'choosing', candidates })
+    expect(model.openChoice.getSnapshot()).toEqual({ candidates })
+    expect(harness.camera.getSnapshot()).toEqual({ x: 5000, y: 5000, zoom: 1 })
+    expect(model.focused.getSnapshot()).toBeUndefined()
+    expect(await model.pickOpenChoice(closed.component.id)).toEqual({ status: 'rejected', reason: 'invalid-target' })
+    expect(await model.pickOpenChoice(lower.component.id)).toEqual({ status: 'revealed', ...lower.target })
+    expect(model.openChoice.getSnapshot()).toBeUndefined()
+    expect(model.focused.getSnapshot()).toEqual(lower.target)
+    expect(harness.camera.getSnapshot()).not.toEqual({ x: 5000, y: 5000, zoom: 1 })
+    expect(await model.open(openRequest('s1'), { userInitiated: false })).toMatchObject({ status: 'revealed' })
+    expect(model.openChoice.getSnapshot()).toBeUndefined()
+  })
+
+  it('lets a waiting pick go on a newer open, on dismiss, and when one candidate is left (L5)', async () => {
+    const left = sameNoteCard('left', 's1', { z: 0 })
+    const right = sameNoteCard('right', 's1', { x: 400, z: 1 })
+    const harness = noteHarness({
+      snapshot: { canvases: [], cards: [left.card, right.card], components: [left.component, right.component] },
+    })
+    const { model } = harness
+    await model.open(openRequest('s1'), { userInitiated: true })
+    expect(await model.open(openRequest('s2'), { userInitiated: true })).toMatchObject({ status: 'opened' })
+    expect(model.openChoice.getSnapshot()).toBeUndefined()
+    await model.open(openRequest('s1'), { userInitiated: true })
+    model.dismissOpenChoice()
+    expect(model.openChoice.getSnapshot()).toBeUndefined()
+    await model.open(openRequest('s1'), { userInitiated: true })
+    harness.externalWrite([{ type: 'close-card', id: left.card.id }])
+    await settle()
+    expect(model.openChoice.getSnapshot()).toBeUndefined()
   })
 
   it('tells whether a scene can open as types come and go', () => {

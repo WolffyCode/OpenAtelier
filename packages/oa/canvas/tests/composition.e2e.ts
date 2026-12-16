@@ -694,6 +694,70 @@ it('opens the Sessions panel on the canvas under the island with the cursor in t
   await panel.waitFor({ state: 'detached' })
 })
 
+it('opens a session from the Sessions panel beside the focused card, or brings its card on this canvas back into view (L5)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'stays on the canvas')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  // The stage orders cards by UUID, so the first card is held by its id.
+  const homeId = await page.locator(cards).getAttribute('data-oa-card') ?? ''
+  const home = page.locator('[data-oa-card="' + homeId + '"]')
+  await home.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Add another tab' }).click()
+  await page.getByText('Chat', { exact: true }).click()
+  await home.getByRole('button', { name: 'New session' }).click()
+  // The new tab's editor can be swapped right after it takes focus, so typing waits for the text to stay.
+  await expect.poll(async () => {
+    const typed = await page.locator(focus).textContent()
+    if (typed?.includes('leaves the canvas') !== true) await page.keyboard.insertText('leaves the canvas')
+    return page.locator(focus).textContent()
+  }, { timeout: 8000, interval: 500 }).toBe('leaves the canvas')
+  await page.keyboard.press('Enter')
+  await home.locator('p').filter({ hasText: reply }).filter({ visible: true }).waitFor()
+  // Closing the tab drops the component, so the session is no longer on this canvas; its card stays focused.
+  await page.keyboard.press('Meta+Alt+KeyW')
+  // One tab left draws as the card's title row, not a tab strip.
+  await expect.poll(() => home.getByRole('tab').count()).toBeLessThan(2)
+  const worldRect = (card: Locator) => card.evaluate((element: HTMLElement) =>
+    ({ x: element.offsetLeft, y: element.offsetTop, w: element.offsetWidth }))
+  const origin = await worldRect(home)
+  const panel = page.getByRole('region', { name: 'Sessions', exact: true })
+  const rows = panel.locator('[data-session-row]')
+  const openFromPanel = async (row: Locator) => {
+    await page.getByRole('button', { name: 'Sessions', exact: true }).click()
+    await rows.nth(1).waitFor()
+    await row.click()
+    await panel.waitFor({ state: 'detached' })
+  }
+  const metaDrag = async (fromX: number, toX: number) => {
+    await page.mouse.move(fromX, 900)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(toX, 900, { steps: 12 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+  }
+  // With the card in the middle of the screen a free spot in view would be on its left; beside it is on its right.
+  await metaDrag(300, 900)
+  await openFromPanel(rows.filter({ hasNot: page.getByLabel('On this canvas') }))
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  const opened = page.locator('[data-oa-card]:not([data-oa-card="' + homeId + '"])')
+  expect(await worldRect(opened)).toMatchObject({ x: origin.x + origin.w + 12, y: origin.y })
+  await opened.locator(focus).waitFor()
+  // Pan the first card out of sight, then open its session again: the camera brings that card back, no third card.
+  await metaDrag(1500, 100)
+  const isInView = (card: Locator) => card.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    return box.left >= 0 && box.right <= window.innerWidth && box.top >= 0 && box.bottom <= window.innerHeight
+  })
+  expect(await isInView(home)).toBe(false)
+  // Both sessions are on the canvas now; the one not marked current is the first card's.
+  await openFromPanel(panel.locator('[data-session-row][aria-current="false"]'))
+  await expect.poll(() => isInView(home)).toBe(true)
+  await home.locator(focus).waitFor()
+  expect(await page.locator(cards).count()).toBe(2)
+})
+
 it('keeps an empty card through restart and accepts new chats beside it', async () => {
   const { page, restart } = await openCanvas()
   await page.mouse.click(250, 150, { button: 'right' })

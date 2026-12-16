@@ -109,12 +109,24 @@ export type SceneRequest = {
 export interface OpenOptions {
   readonly from?: ComponentId
   readonly card?: CardId
+  /** A new card goes beside this card (K10), like `createCard`'s `near`; it wins over the card of `from`. */
+  readonly near?: CardId
   readonly userInitiated: boolean
 }
 
-/** The outcome of opening or adding a component. */
+/** A tab and the card it is in: the focused component, or a card an open could go to. */
+export interface FocusTarget {
+  readonly cardId: CardId
+  readonly componentId: ComponentId
+}
+
+/**
+ * The outcome of opening or adding a component. `choosing`: the user opened something that several open cards of the
+ * current canvas show, so nothing moved; the canvas waits for the user to pick one (L5).
+ */
 export type OpenResult =
   | { readonly status: 'opened' | 'revealed'; readonly cardId: CardId; readonly componentId: ComponentId }
+  | { readonly status: 'choosing'; readonly candidates: readonly FocusTarget[] }
   | { readonly status: 'cancelled' }
   | { readonly status: 'rejected'; readonly reason: 'no-acceptor' | 'unsupported' | 'invalid-target' }
 
@@ -183,7 +195,7 @@ export interface CanvasService {
   close(target: CardId | ComponentId): Promise<boolean>
   readonly cards: HostObservable<readonly CardSummary[]>
   readonly components: HostObservable<readonly ComponentSummary[]>
-  readonly focused: HostObservable<{ readonly cardId: CardId; readonly componentId: ComponentId } | undefined>
+  readonly focused: HostObservable<FocusTarget | undefined>
   readonly currentCanvas: HostObservable<CanvasId>
 }
 

@@ -16,6 +16,7 @@ export class FakeCanvas implements CanvasService {
   readonly focused = createSnapshotStore<{ componentId: ComponentId; cardId: CardId } | undefined>(undefined)
   readonly currentCanvas = createSnapshotStore(brandString<CanvasId>('test'))
   readonly requests: CreateCardOptions[] = []
+  readonly opens: OpenOptions[] = []
   readonly visible = createSnapshotStore(true)
   readonly focus = createSnapshotStore({ seq: 0, taken: 0 })
   readonly pending = new Map<CardId, AbortController>()
@@ -61,6 +62,7 @@ export class FakeCanvas implements CanvasService {
   }
 
   async open(request: SceneRequest, options: OpenOptions): Promise<OpenResult> {
+    this.opens.push(options)
     const state = this.type.accepts?.[request.scene]?.(request.target, request.host)
     if (!state) return { status: 'rejected', reason: 'no-acceptor' }
     const result = await this.createCard({ first: { kind: CHAT_KIND, mode: 'state', state }, userInitiated: options.userInitiated })
