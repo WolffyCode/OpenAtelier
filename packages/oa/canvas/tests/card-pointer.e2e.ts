@@ -243,6 +243,29 @@ describe('drags capture the pointer only while they drag', () => {
     await page.keyboard.up('Meta')
   })
 
+  it('snaps a moved card to the top of the card beside it and moves it freely with ⌘ held (spec 4-06)', async () => {
+    const { a, b } = await ids()
+    const top = (await cardOf(b))?.y
+    const guides = () => page.locator('[data-oa-guides] [data-guide]').count()
+    const spot = await headSpot(a)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 20, spot.y + 5, { steps: 6 })
+    expect(await guides()).toBeGreaterThan(0)
+    await page.mouse.up()
+    expect(await guides()).toBe(0)
+    await expect.poll(async () => (await cardOf(a))?.y).toBe(top)
+    const again = await headSpot(a)
+    await page.keyboard.down('Meta')
+    await page.mouse.move(again.x, again.y)
+    await page.mouse.down()
+    await page.mouse.move(again.x + 20, again.y + 5, { steps: 6 })
+    expect(await guides()).toBe(0)
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    await expect.poll(async () => (await cardOf(a))?.y).toBe((top ?? 0) + 5)
+  })
+
   it('pans with ⌘ and left drag on the empty canvas', async () => {
     const before = await fixture(canvas => canvas.camera())
     await page.mouse.move(700, 800)

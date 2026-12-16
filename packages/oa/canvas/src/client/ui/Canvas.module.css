@@ -193,6 +193,46 @@
   }
 }
 
+/* Snap guides while a card is moved (演示页 30-卡片.css .guides): 1 px pink lines, the 12-pixel gap with its number. */
+.guides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.guide {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  background: var(--oa-guide);
+}
+
+.guide[data-guide='vertical'] {
+  width: 1px;
+}
+
+.guide[data-guide='horizontal'] {
+  height: 1px;
+}
+
+.guide[data-guide='gap-across'] {
+  height: 1px;
+}
+
+.guide[data-guide='gap-down'] {
+  width: 1px;
+}
+
+.guide > b {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--oa-guide);
+  color: var(--dsw-alias-label-on-color);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
 /* A maximized card fills the canvas over this shade; a click on the shade does nothing (spec 4-11). */
 .shade {
   position: absolute;

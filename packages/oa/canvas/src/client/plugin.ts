@@ -126,7 +126,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
         [COMPONENT_CREATE_SLOT]: { kind: 'keyed', scope: 'root', inject: { hooks: { componentCreate: componentCreateFactory } } },
         [COMPONENT_ICON_SLOT]: { kind: 'keyed', scope: 'root' },
       },
-      inject: () => ({ hooks: { drawn: model.drawn, focused: model.focused, camera, maximized: model.maximized, area }, stage }),
+      inject: () => ({
+        hooks: { drawn: model.drawn, focused: model.focused, camera, maximized: model.maximized, area, guides: stage.guides },
+        stage,
+      }),
     }, CanvasStage)),
     ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
       name: ISLAND_ITEM_SLOT,

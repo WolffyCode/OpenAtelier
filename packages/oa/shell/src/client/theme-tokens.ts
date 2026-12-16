@@ -98,6 +98,8 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
     light: '0 1px 2px rgba(0, 0, 0, 0.08), 0 10px 28px -10px rgba(0, 0, 0, 0.18)',
     dark: '0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 28px -10px rgba(0, 0, 0, 0.7)',
   },
+  // Snap guides while a card is moved (令牌.css --guide).
+  '--oa-guide': { light: '#ef6aa3', dark: '#ef6aa3' },
   // The shade under a maximized card (演示页 30-卡片.css .maxlayer::before).
   '--oa-maximized-shade': { light: 'rgba(0, 0, 0, 0.2)', dark: 'rgba(10, 11, 13, 0.55)' },
   '--oa-card-shadow-focus': {

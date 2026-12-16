@@ -144,22 +144,24 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
   }
 
   const onHeadPointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
-    const isPlainPress = event.button === 0 && !event.metaKey
     const isOnControl = event.target instanceof Element && event.target.closest('button[data-control]') !== null
     // A maximized card cannot be moved or resized (spec 4-11).
-    if (!isPlainPress || isOnControl || isMaximized) return
+    if (event.button !== 0 || isOnControl || isMaximized) return
     // A drag swallows the click that follows it; a fresh press starts clean even if that click never came.
     suppressClick.current = false
-    const moved = (dx: number, dy: number): Partial<WorldRect> => ({ x: rect.x + dx / zoom(), y: rect.y + dy / zoom() })
+    let place: WorldRect = rect
     followDrag(event, {
-      move: (dx, dy) => {
+      // The card snaps to the cards in sight; holding ⌘ moves it freely (spec 4-06).
+      move: (dx, dy, next) => {
         markArranging(true)
-        preview(moved(dx, dy))
+        place = stage.movedPlace(cardId, { ...rect, x: rect.x + dx / zoom(), y: rect.y + dy / zoom() }, !next.metaKey)
+        preview({ x: place.x, y: place.y })
       },
-      end: (hasMoved, dx, dy) => {
+      end: (hasMoved) => {
         markArranging(false)
+        stage.endMove()
         suppressClick.current = hasMoved
-        if (hasMoved) stage.placeCard(cardId, moved(dx, dy))
+        if (hasMoved) stage.placeCard(cardId, { x: place.x, y: place.y })
       },
     })
   }

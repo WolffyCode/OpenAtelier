@@ -3,9 +3,10 @@
  * world through its `transform` without re-rendering React.
  * @module
  */
-import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { AreaSize, Camera } from '../../layout/world.ts'
+import type { SnapGuide } from '../../layout/snap.ts'
+import { CARD_GAP, type AreaSize, type Camera } from '../../layout/world.ts'
 import type { CardId } from '../../types.ts'
 import type { DrawnCard, FocusTarget } from '../canvas-model.ts'
 import type { StageController } from '../stage.ts'
@@ -23,6 +24,7 @@ export type StageInjected = {
     readonly camera: HostObservable<Camera>
     readonly maximized: HostObservable<CardId | undefined>
     readonly area: HostObservable<AreaSize>
+    readonly guides: HostObservable<readonly SnapGuide[]>
   }
   readonly stage: StageController
 }
@@ -50,6 +52,33 @@ const MAXIMIZED_INSET = { top: 52, side: 12, bottom: 12 }
 /** A maximized card and its shade stay above every card the records raise (CSS z-index limit). */
 const MAXIMIZED_Z = 2147483646
 const SHADE_Z = MAXIMIZED_Z - 1
+
+function guideKey(guide: SnapGuide): string {
+  return Object.values(guide).join(':')
+}
+
+/** Where a snap guide sits on screen, from its world coordinates. */
+function guideStyle(guide: SnapGuide, camera: Camera): CSSProperties {
+  const toX = (x: number): number => (x - camera.x) * camera.zoom
+  const toY = (y: number): number => (y - camera.y) * camera.zoom
+  const gap = CARD_GAP * camera.zoom
+  switch (guide.kind) {
+    case 'vertical':
+      return { left: toX(guide.x), top: toY(guide.y1), height: (guide.y2 - guide.y1) * camera.zoom }
+    case 'horizontal':
+      return { top: toY(guide.y), left: toX(guide.x1), width: (guide.x2 - guide.x1) * camera.zoom }
+    case 'gap-across':
+      return { left: toX(guide.x), top: toY(guide.y), width: gap }
+    case 'gap-down':
+      return { top: toY(guide.y), left: toX(guide.x), height: gap }
+  }
+}
+
+/** One snap guide on screen (演示页 05-手势.js drawGuides): a pink line, or the 12-pixel gap with its number. */
+function GuideMark({ guide, camera }: { readonly guide: SnapGuide; readonly camera: Camera }) {
+  const isGap = guide.kind === 'gap-across' || guide.kind === 'gap-down'
+  return <i className={css.guide} data-guide={guide.kind} style={guideStyle(guide, camera)}>{isGap && <b>{CARD_GAP}</b>}</i>
+}
 
 function elementOf(target: EventTarget | null): Element {
   /* v8 ignore next -- pointer and focus events inside the stage always come from an element */
@@ -82,7 +111,9 @@ function isPanSurface(target: Element): boolean {
  * @param props - card slots, copy, the stage controller and its observables, and the context-menu hook.
  * @returns the stage.
  */
-export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCamera, useMaximized, useArea, useContextMenu }: StageProps) {
+export function CanvasStage({
+  renderSlot, t, stage, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useContextMenu,
+}: StageProps) {
   const root = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
   const menus = useContextMenu()
@@ -95,6 +126,9 @@ export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCam
   // The camera stays put while a card is maximized, so only then does the stage follow it in React.
   const maximizedCamera = useCamera(camera => maximizedId === undefined ? undefined : camera)
   const area = useArea(size => size)
+  const guides = useGuides(drawn => drawn)
+  // The camera stays put while a card is moved, so the guides follow it in React only then.
+  const guideCamera = useCamera(camera => guides.length === 0 ? undefined : camera)
   const isMaximizedDrawn = cards.some(card => card.record.id === maximizedId)
   const maximizedView = isMaximizedDrawn ? maximizedCamera : undefined
   const maximized = maximizedView === undefined ? undefined : screenPlacement(maximizedView, {
@@ -239,6 +273,9 @@ export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCam
         context={context}
       />)}
     </div>
+    {guideCamera !== undefined && <div className={css.guides} data-oa-guides=''>
+      {guides.map(guide => <GuideMark key={guideKey(guide)} guide={guide} camera={guideCamera} />)}
+    </div>}
     <div className={css.zoomChip} data-oa-canvas-control=''>
       <button
         type='button'

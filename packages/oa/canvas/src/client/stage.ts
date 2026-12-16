@@ -14,7 +14,11 @@ import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/
 import { CANVAS_CARD_MENU_TARGET, CANVAS_MENU_TARGET } from '../contract.ts'
 import { CANVAS_ZOOM_MENU_TARGET } from './menus.ts'
 import { cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter, type WheelDelta } from '../layout/camera.ts'
-import { ACTUAL_SIZE, pannedCamera, worldPointAt, type AreaSize, type Extent, type Point, type WorldRect } from '../layout/world.ts'
+import { snapMove, type SnapGuide } from '../layout/snap.ts'
+import {
+  ACTUAL_SIZE, pannedCamera, rectsOverlap, viewportOf, worldPointAt, type AreaSize, type Extent, type Point, type WorldRect,
+} from '../layout/world.ts'
+import { ValueSource } from './observable.ts'
 import type { CanvasId, CardId, ComponentId } from '../types.ts'
 import type { CanvasModel, DrawnCard, Viewport } from './canvas-model.ts'
 import type { TypeRegistry } from './registry.ts'
@@ -270,6 +274,38 @@ export class StageController {
   /** @returns whether a card fills the canvas. */
   isMaximized(): boolean {
     return this.model.maximized.getSnapshot() !== undefined
+  }
+
+  /** The guides of the card being moved, in world coordinates; empty when no card snaps. */
+  readonly guides = new ValueSource<readonly SnapGuide[]>([])
+
+  /**
+   * Where a moved card goes: snapped to the cards in sight, unless ⌘ is held (spec 4-06). Shows the guides it snaps to.
+   * @param cardId - the card being moved.
+   * @param moved - where the drag puts it.
+   * @param isSnapping - false while ⌘ is held.
+   * @returns the place to draw it and, on release, to write.
+   */
+  movedPlace(cardId: CardId, moved: WorldRect, isSnapping: boolean): WorldRect {
+    if (!isSnapping) {
+      this.guides.set([])
+      return moved
+    }
+    const { camera, area } = this.viewport
+    const view = camera.getSnapshot()
+    const inSight = viewportOf(view, area.getSnapshot())
+    const others = this.model.drawn.getSnapshot()
+      .filter(card => card.record.id !== cardId && card.record.status === 'open')
+      .map(card => ({ x: card.record.x, y: card.record.y, w: card.record.w, h: card.record.h }))
+      .filter(rect => rectsOverlap(rect, inSight))
+    const snapped = snapMove(moved, others, view.zoom)
+    this.guides.set(snapped.guides)
+    return snapped.rect
+  }
+
+  /** The move ended: take the guides away. */
+  endMove(): void {
+    this.guides.set([])
   }
 
   /** Clear the focus: a click on the empty canvas. */
