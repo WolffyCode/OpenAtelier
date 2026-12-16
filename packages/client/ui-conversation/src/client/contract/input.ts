@@ -229,10 +229,12 @@ export interface SessionInput extends InputTarget {
   notify(level: 'info' | 'error', text: string): void
 
   /**
-   * Return the keyboard to the composer with the caret it last held, for
+   * Return the keyboard to a composer with the caret it last held, for
    * callers that took focus away from it (an overlay that held its own).
+   * @param instance - which composer, when the Session shows in several (its
+   * surface instance); without it, the one the user last typed in.
    */
-  focus(): void
+  focus(instance?: string): void
   /** Input state store (InputZone currency + decorations read here). */
   readonly state: SnapshotStore<InputState>
 }

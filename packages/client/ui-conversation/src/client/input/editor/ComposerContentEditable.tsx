@@ -35,7 +35,11 @@ export function ComposerContentEditable({ editor, editable, ...rest }: ComposerC
     // that could add this one; an empty update would be dropped before the commit, tags and all.
     editor._updateTags.add(SKIP_DOM_SELECTION_TAG)
     editor.setRootElement(el)
-    return () => { editor.setRootElement(null) }
+    // Two mounts of one composer bind its editor in turn (a tab moving to another card): the one leaving lets go only
+    // of a root that is still its own, never of the newer mount's.
+    return () => {
+      if (editor.getRootElement() === el) editor.setRootElement(null)
+    }
   }, [editor])
   useLayoutEffect(() => {
     if (editor !== null) editor.setEditable(editable)

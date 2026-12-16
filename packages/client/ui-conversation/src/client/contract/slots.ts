@@ -598,6 +598,11 @@ export interface ComposerBarOwnerProps {
   variant: 'hero' | 'composer'
   /** Conversation content occurrence rendering this composer; an unaddressed document paste reaches the main one. */
   occurrence: ConversationContentInputProps['variant']
+  /**
+   * The surface instance of the occurrence (its host's identity for it); one Session shown in several occurrences has a
+   * composer, editor and caret per instance over its one draft. The main occurrence has none and is `main`.
+   */
+  instance?: string
   /** A feature-owned reason that makes message input inert while leaving model selection live. */
   blocked?: { readonly reason: string }
   /** Lock all message actions while preserving the resident composer surface. */

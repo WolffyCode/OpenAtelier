@@ -1,12 +1,12 @@
 /** The Composer model's private Lexical editor, projections, and node operations. */
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { LexicalEditor, NodeKey } from 'lexical'
+import type { LexicalEditor, NodeKey, SerializedEditorState } from 'lexical'
 import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   $addUpdateTag, $createParagraphNode, $createTextNode, $getAdjacentNode, $isTextNode,
-  $getRoot, $getSelection, $getNodeByKey, $isRangeSelection, $setSelection,
+  $getRoot, $getSelection, $getNodeByKey, $isRangeSelection, $parseSerializedNode, $setSelection,
   BLUR_COMMAND, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_BEFORE_CRITICAL, COMMAND_PRIORITY_CRITICAL, createEditor,
-  HISTORY_MERGE_TAG, PASTE_TAG,
+  HISTORIC_TAG, HISTORY_MERGE_TAG, PASTE_TAG,
   RootNode, SELECTION_CHANGE_COMMAND, SKIP_DOM_SELECTION_TAG, KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, HISTORY_PUSH_TAG,
 } from 'lexical'
 import { registerPlainText } from '@lexical/plain-text'
@@ -31,7 +31,8 @@ type Lexicon = ReadonlyMap<'/' | '@', readonly string[]>
 
 /** Model callbacks read at the same editor registration and update points. */
 interface DraftEditorRuntimeDeps {
-  readonly onUpdate: () => void
+  /** After every commit; `isSync` when the commit only took content another composer of the Session wrote. */
+  readonly onUpdate: (isSync: boolean) => void
   readonly quoteLabels: () => QuoteNodeLabels
   readonly openReference: (source: string | undefined, reference: Pick<ReferenceInsert, 'ref' | 'appearance'>) => boolean
   readonly lexicon: () => Lexicon
@@ -66,6 +67,8 @@ const HISTORY_MERGE_DELAY_MS = 1000
 
 /** Editor update that removes submitted content while retaining any newer draft suffix. */
 export const DRAFT_SUBMITTED_TAG = 'dsh-draft-submitted'
+/** Editor update that takes content another composer of the same Session wrote; it is not sent on again. */
+const DRAFT_SYNC_TAG = 'dsh-draft-sync'
 
 /** One model-owned editor; registration and disposal remain with its model. */
 export class DraftEditorRuntime {
@@ -126,7 +129,7 @@ export class DraftEditorRuntime {
       registerReferenceActivation(this.editor, (source, reference) =>
         this.deps.openReference(source, reference)),
       registerHistory(this.editor, this.history, HISTORY_MERGE_DELAY_MS),
-      this.editor.registerUpdateListener(() => { this.deps.onUpdate() }),
+      this.editor.registerUpdateListener(({ tags }) => { this.deps.onUpdate(tags.has(DRAFT_SYNC_TAG)) }),
       registerCommandChipSeat(this.editor),
       registerCommandChipSelection(this.editor),
       registerTextRefDecoration(this.editor, () => this.deps.lexicon()),
@@ -195,6 +198,34 @@ export class DraftEditorRuntime {
     root.focus({ preventScroll: true })
     this.editor.focus()
     if (stored !== null) this.editor.update(() => { $setSelection(stored.clone()) })
+  }
+
+  /**
+   * The draft's content without any selection, as another composer of the Session takes it.
+   * @returns the serialized document.
+   */
+  serializedContent(): string {
+    return JSON.stringify(this.editor.getEditorState().toJSON())
+  }
+
+  /**
+   * Take the content another composer of the Session wrote. It leaves this composer's caret, the keyboard and the page's
+   * selection where they are, and clears this composer's undo history: undoing here must not take back text typed in
+   * the other composer.
+   * @param serialized - the document from {@link serializedContent}.
+   */
+  adoptContent(serialized: string): void {
+    const { root } = JSON.parse(serialized) as SerializedEditorState
+    this.editor.update(() => {
+      $addUpdateTag(DRAFT_SYNC_TAG)
+      $addUpdateTag(SKIP_DOM_SELECTION_TAG)
+      $addUpdateTag(HISTORIC_TAG)
+      const own = $getRoot()
+      own.clear()
+      own.append(...root.children.map(child => $parseSerializedNode(child)))
+      $setSelection(null)
+    }, { discrete: true })
+    this.editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined)
   }
 
   /**

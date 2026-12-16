@@ -23,7 +23,7 @@ import type {
   SessionInput, SubmitAttempt, SubmitAttachment, SubmitOutcome,
 } from '../contract/input.ts'
 import type {
-  ArbitrateKey, ArbitrateOutcome, ComposerKeyboard, DraftInput, DraftSnapshot, ReferenceInsert, TokenSpan,
+  ArbitrateKey, ArbitrateOutcome, ComposerView, DraftInput, DraftSnapshot, ReferenceInsert, TokenSpan,
 } from '../contract/draft-editor.ts'
 import type { InputSubmitMode, MessageSubmission, MessageSubmissionState } from '../contract/composer-submission.ts'
 import type { ComposerBlock } from '../contract/composer-blocks.ts'
@@ -32,6 +32,22 @@ import { SubmitMachine } from './machine.ts'
 import { resolveDraftInput, snapshotDraft } from '../draft.ts'
 import { DraftEditorRuntime } from './editor/runtime.ts'
 import type { EditorProjection } from './editor/projection.ts'
+import { DraftDocument, type DraftWriter } from './draft-document.ts'
+
+/** A file dialog a composer binds: its availability and its opener. */
+type FilePicker = Parameters<ComposerView['bindFilePicker']>[0]
+
+/**
+ * One composer showing the Session: its editor runtime, the file dialog it bound, how many mounts hold it, and how to
+ * let it go. A composer is its surface instance (one tab), not one mount of it: a tab moved to another card mounts its
+ * composer there before the old mount goes, and both bind the same editor, so a key typed in between is the tab's.
+ */
+interface ShellView {
+  readonly runtime: DraftEditorRuntime
+  filePicker: FilePicker | undefined
+  mounts: number
+  readonly release: () => void
+}
 
 /** Popup face the shell needs (dismissal only; typed structurally to avoid a value import). */
 export interface PopupDismissFace {
@@ -175,7 +191,12 @@ export class SessionInputShell implements SessionInput {
   readonly state: SnapshotStore<InputState>
   /** Latest surfaced notice (null after clear); the bar renders errors as banners and information inline. */
   readonly notices: SnapshotStore<InputNotice | null> = createSnapshotStore<InputNotice | null>(null)
-  /** The shell-owned editor (text + chip truth); the composer binds its contenteditable to it. */
+  /** The composer of this Session that holds the keyboard now, by instance; undefined when none does. */
+  readonly typingIn: SnapshotStore<string | undefined> = createSnapshotStore<string | undefined>(undefined)
+  /**
+   * The editor the draft's operations act on: the composer the user last typed in, else the last composer attached,
+   * else the one holding the draft while no composer shows it. Composers bind their own through `attachView`.
+   */
   get editor(): LexicalEditor {
     return this.draftEditor.editor
   }
@@ -197,7 +218,21 @@ export class SessionInputShell implements SessionInput {
   }
 
   private readonly core = new SubmitMachine()
-  private readonly draftEditor: DraftEditorRuntime
+  /** The editor that holds the draft while no composer shows it; the first composer to attach uses it. */
+  private readonly home: DraftEditorRuntime
+  /** The composers showing this Session, by surface instance. */
+  private readonly views = new Map<string, ShellView>()
+  /** The composer the user last typed in (it held the keyboard last); the draft's operations act there. */
+  private current: string | undefined
+  /** The Session's one draft content, which every composer writes and takes (OpenAtelier K12). */
+  private readonly document = new DraftDocument()
+  /** A composer the host gave the keyboard before it attached. */
+  private focusOnAttach: string | undefined
+  /** The editor the draft's operations act on: where the user last typed, else the last composer attached. */
+  private get draftEditor(): DraftEditorRuntime {
+    const instance = this.current ?? [...this.views.keys()].at(-1)
+    return (instance === undefined ? undefined : this.views.get(instance)?.runtime) ?? this.home
+  }
   private get projection(): EditorProjection {
     return this.draftEditor.projection
   }
@@ -215,7 +250,6 @@ export class SessionInputShell implements SessionInput {
   /** The in-flight claim resolution for a restored command chip. */
   private commandRestore: AbortController | undefined
   /** The mounted composer's file-picker opener (scoped pick-files event target). */
-  private filePicker: Parameters<ComposerKeyboard['bindFilePicker']>[0] | undefined
   private readonly unsubscribeInbox: (() => void) | undefined
   /**
    * The log seq of the recalled prompt the draft shows and the draft revision
@@ -227,29 +261,69 @@ export class SessionInputShell implements SessionInput {
   private recallPosition: { readonly seq: SessionSeq; readonly rev: number } | undefined
 
   constructor(private readonly deps: SessionInputDeps) {
-    this.draftEditor = new DraftEditorRuntime({
-      onUpdate: () => { this.onEditorUpdate() },
-      quoteLabels: () => ({ remove: this.deps.quoteRemoveLabel?.() ?? '' }),
-      openReference: (source, reference) =>
-        this.deps.inputTriggers?.()?.openReference(source, reference) ?? false,
-      lexicon: () => this.lexicon.getSnapshot(),
-      resolveLexicon: () => this.deps.inputTriggers?.()?.lexicon,
-    })
-    this.unregister = this.draftEditor.register()
+    this.home = this.newRuntime()
+    const unregisterHome = this.home.register()
+    const unfollow = this.document.subscribe((writer) => { this.takeDraft(writer) })
+    this.unregister = () => {
+      unfollow()
+      for (const view of this.views.values()) view.release()
+      this.views.clear()
+      unregisterHome()
+    }
     this.state = createSnapshotStore<InputState>(this.compose())
     this.unsubscribeInbox = deps.inbox?.subscribe(() => { this.publish() })
   }
 
   // ---- editor plumbing ----
 
-  /** Re-project, sync the claim with the leading command chip, publish, and feed trigger tracking after every editor commit. */
-  private onEditorUpdate(): void {
+  private newRuntime(): DraftEditorRuntime {
+    const runtime: DraftEditorRuntime = new DraftEditorRuntime({
+      onUpdate: (isSync) => { this.onRuntimeUpdate(runtime, isSync) },
+      quoteLabels: () => ({ remove: this.deps.quoteRemoveLabel?.() ?? '' }),
+      openReference: (source, reference) =>
+        this.deps.inputTriggers?.()?.openReference(source, reference) ?? false,
+      lexicon: () => this.lexicon.getSnapshot(),
+      resolveLexicon: () => this.deps.inputTriggers?.()?.lexicon,
+    })
+    return runtime
+  }
+
+  /**
+   * Only the editor the draft's operations act on drives the draft; the other composers follow it. What it typed goes
+   * to the document, and the document hands it to the others.
+   */
+  private onRuntimeUpdate(runtime: DraftEditorRuntime, isSync: boolean): void {
+    if (runtime !== this.draftEditor) {
+      // Kept current, so becoming the composer the operations act on is no change of content.
+      runtime.refreshProjection()
+      return
+    }
+    const isContentChange = this.onEditorUpdate()
+    if (isContentChange && !isSync) this.document.write(runtime.serializedContent(), runtime)
+  }
+
+  /** Give every editor but the writer the content the document now holds. */
+  private takeDraft(writer: DraftWriter): void {
+    const { content } = this.document.getSnapshot()
+    if (content === undefined) return
+    const runtimes = new Set([this.home, ...[...this.views.values()].map(view => view.runtime)])
+    for (const runtime of runtimes) {
+      if (runtime !== writer) runtime.adoptContent(content)
+    }
+  }
+
+  /**
+   * Re-project, sync the claim with the leading command chip, publish, and feed trigger tracking after every editor commit.
+   * @returns whether the draft's content changed (not only the caret).
+   */
+  private onEditorUpdate(): boolean {
     const prev = this.draftEditor.refreshProjection()
     // Selection-only commits advance neither the revision nor the published
     // state: menus still track the caret below, while draftRev moves only
     // with content so a snapshot-built span (apply.ts) stays CAS-valid across
     // caret motion and subscribers do not re-render per caret move.
-    if (projectionContentChanged(prev, this.projection)) {
+    const isContentChange = projectionContentChanged(prev, this.projection)
+    if (isContentChange) {
       this.rev += 1
       this.dispatchRun(({ type: 'draft-changed', command: this.projection.command }))
     }
@@ -259,6 +333,7 @@ export class SessionInputShell implements SessionInput {
         this.projection.detectText, caret, { tier: guardOf(this.core.state.phase) }, this.rev,
       )
     }
+    return isContentChange
   }
 
   // ---- SessionInput face ----
@@ -685,11 +760,112 @@ export class SessionInputShell implements SessionInput {
   }
 
   /**
-   * Return the keyboard to the composer with the caret its editor last held;
+   * Return the keyboard to a composer with the caret its editor last held;
    * a bare DOM focus on the contenteditable would land the caret at the start instead.
+   * @param instance - the composer the host means (one Session can show in several); without it, where the user last
+   * typed. A composer not attached yet takes the keyboard when it attaches.
    */
-  focus(): void {
-    this.draftEditor.focus()
+  focus(instance?: string): void {
+    const view = instance === undefined ? undefined : this.views.get(instance)
+    this.focusOnAttach = view === undefined ? instance : undefined
+    if (instance !== undefined && view === undefined) return
+    ;(view?.runtime ?? this.draftEditor).focus()
+  }
+
+  /**
+   * Join the Session's draft as one composer: the first composer uses the editor that held the draft so far, each
+   * further one gets its own editor holding the same content.
+   * @param instance - the composer's surface instance.
+   * @returns the composer's view.
+   */
+  attachView(instance: string): ComposerView {
+    const view = this.views.get(instance) ?? this.addView(instance)
+    view.mounts += 1
+    if (this.focusOnAttach === instance) {
+      this.focusOnAttach = undefined
+      view.runtime.focus()
+    }
+    let isAttached = true
+    return {
+      editor: view.runtime.editor,
+      bindFilePicker: (picker) => {
+        view.filePicker = picker
+        return () => {
+          if (view.filePicker === picker) view.filePicker = undefined
+        }
+      },
+      detach: () => {
+        if (!isAttached) return
+        isAttached = false
+        this.detachView(instance, view)
+      },
+    }
+  }
+
+  /** A composer joining the draft: the first uses the editor that held it so far, each further one its own editor. */
+  private addView(instance: string): ShellView {
+    const isHomeFree = ![...this.views.values()].some(view => view.runtime === this.home)
+    const runtime = isHomeFree ? this.home : this.newRuntime()
+    const unregisterRuntime = isHomeFree ? undefined : runtime.register()
+    if (!isHomeFree) runtime.adoptContent(this.draftEditor.serializedContent())
+    const stopFollowingKeyboard = this.followKeyboard(runtime, instance)
+    const view: ShellView = {
+      runtime,
+      filePicker: undefined,
+      mounts: 0,
+      release: () => {
+        stopFollowingKeyboard()
+        unregisterRuntime?.()
+      },
+    }
+    this.views.set(instance, view)
+    return view
+  }
+
+  private detachView(instance: string, view: ShellView): void {
+    view.mounts -= 1
+    if (view.mounts > 0 || this.views.get(instance) !== view) return
+    view.release()
+    this.views.delete(instance)
+    if (this.current === instance) this.current = undefined
+    if (this.typingIn.getSnapshot() === instance) this.typingIn.set(undefined)
+    this.draftEditor.refreshProjection()
+    this.publish()
+  }
+
+  /** Where the keyboard is among the composers: the one it enters becomes where the draft's operations act. */
+  private followKeyboard(runtime: DraftEditorRuntime, instance: string): () => void {
+    const onFocusIn = (): void => {
+      this.typingIn.set(instance)
+      if (this.current === instance) return
+      this.current = instance
+      runtime.refreshProjection()
+      this.publish()
+    }
+    const onFocusOut = (event: FocusEvent): void => {
+      const root = runtime.editor.getRootElement()
+      // The node test reads the target's own realm; a plugin page and the composer can differ.
+      const related = event.relatedTarget as Node | null
+      const isStillInside = root?.contains(related) === true
+      if (!isStillInside && this.typingIn.getSnapshot() === instance) this.typingIn.set(undefined)
+    }
+    let watched: HTMLElement | null = null
+    const watch = (root: HTMLElement | null): void => {
+      watched?.removeEventListener('focusin', onFocusIn)
+      watched?.removeEventListener('focusout', onFocusOut)
+      watched = root
+      watched?.addEventListener('focusin', onFocusIn)
+      watched?.addEventListener('focusout', onFocusOut)
+      // A keyboard asked for before this root was on the page lands as the root binds, before this listener hears of
+      // it (the editor's own root listener comes first): a root that already holds the keyboard counts as entered.
+      if (root !== null && root.contains(root.ownerDocument.activeElement)) onFocusIn()
+    }
+    watch(runtime.editor.getRootElement())
+    const stopRoots = runtime.editor.registerRootListener((root) => { watch(root) })
+    return () => {
+      stopRoots()
+      watch(null)
+    }
   }
 
   // ---- wiring-layer extras (not on the frozen SessionInput face) ----
@@ -733,11 +909,9 @@ export class SessionInputShell implements SessionInput {
    * @param picker - availability query and native file-dialog opener.
    * @returns the unbind disposer.
    */
-  bindFilePicker(picker: Parameters<ComposerKeyboard['bindFilePicker']>[0]): () => void {
-    this.filePicker = picker
-    return () => {
-      if (this.filePicker === picker) this.filePicker = undefined
-    }
+  /** The file dialog of the composer the draft's operations act on. */
+  private get filePicker(): FilePicker | undefined {
+    return [...this.views.values()].find(view => view.runtime === this.draftEditor)?.filePicker
   }
 
   /**

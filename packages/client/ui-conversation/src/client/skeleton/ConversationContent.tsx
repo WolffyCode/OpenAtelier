@@ -188,6 +188,7 @@ export function ConversationContent(props: ConversationContentProps) {
   const inputBar = renderSlot('conversation.composer.bar', {
     variant: hero ? 'hero' : 'composer',
     occurrence: props.variant,
+    ...(surfaceInstance === undefined ? {} : { instance: surfaceInstance }),
     ...(inert
       ? {
         disabled: true,

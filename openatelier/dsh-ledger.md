@@ -340,6 +340,23 @@
 | 0313-D8 | `packages/client/ui-conversation/src/client/input/editor/ComposerContentEditable.tsx` | 绑 root 时不把保留的光标写进页面（写了会顺手抢键盘），键盘只经 focus() 给 |
 | 0313-D8 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 验证嵌入的输入框解锁、换会话都不抢键盘 |
 | 0313-D8 | `packages/client/ui-conversation/tests/editor-focus.client.spec.ts` | 验证先要的焦点等编辑器挂上才落、只落一次；挂上不抢键盘；拿着键盘被重建后接回 |
+| 0313-D21 | `packages/client/ui-conversation/src/client/input/draft-document.ts` | 新文件：一个 Session 的草稿内容，几个输入框各写各的、互相拿对方写的（画布 K12：同一会话开在几张卡里） |
+| 0313-D21 | `packages/client/ui-conversation/src/client/input/facade.ts` | 每个输入框（表面 instance）一个编辑器，第一个用 Session 的编辑器；草稿操作作用在最后打字的那个；同一 instance 挂两次共用一个编辑器；typingIn、focus(instance) |
+| 0313-D21 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 整篇内容导出、按别的输入框写的内容换掉自己的（不动光标、不抢键盘、清自己的撤销历史），更新时说明是不是同步来的 |
+| 0313-D21 | `packages/client/ui-conversation/src/client/input/editor/ComposerContentEditable.tsx` | 卸载时只解绑仍是自己的那个 root，不解掉同一编辑器新挂上的 |
+| 0313-D21 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 文件对话框绑在输入框自己的 view 上 |
+| 0313-D21 | `packages/client/ui-conversation/src/client/contract/draft-editor.ts` | ComposerKeyboard 去掉共享 editor 和 bindFilePicker，改成 attachView(instance) 返回 ComposerView，加 typingIn |
+| 0313-D21 | `packages/client/ui-conversation/src/client/contract/input.ts` | SessionInput.focus 可以指定给哪个输入框 |
+| 0313-D21 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 输入框插槽多一个 instance |
+| 0313-D21 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 把表面 instance 传给输入框 |
+| 0313-D21 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 按 instance 接入草稿；别的输入框拿着键盘时卡上标 data-typing-elsewhere、下沿左边写「在另一张卡里输入…」 |
+| 0313-D21 | `packages/client/ui-conversation/src/client/skeleton/InputBar.module.css` | 「在另一张卡里输入…」那一行的样子（颜色由宿主上） |
+| 0313-D21 | `packages/client/ui-conversation/src/client/locales.ts` | 八种语言加「在另一张卡里输入…」 |
+| 0313-D21 | `packages/client/ui-conversation/tests/composer-views.client.spec.ts` | 新文件：两个输入框同步文字、不给另一个光标、哪个拿键盘、只撤自己的、同一 instance 挂两次共用编辑器、先要键盘后挂上 |
+| 0313-D21 | `packages/client/ui-conversation/tests/apply-inject.client.spec.tsx` | 文件按钮用例改成经输入框的 view 绑文件对话框 |
+| 0313-D21 | `packages/client/ui-conversation/README.md` | 说明同一 Session 可以同时在几个输入框里编辑 |
+| 0313-D21 | `packages/client/ui-conversation/README.zh.md` | 同上，中文 |
+| 0313-D21 | `packages/client/ui-conversation/README.i18n.yaml` | 同步上面说明的翻译记录 |
 
 ## 定制
 

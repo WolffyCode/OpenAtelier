@@ -1,5 +1,6 @@
 /** Editor-facing ranges, reference projections, and the composer keyboard interface. */
 import type { LexicalEditor } from 'lexical'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputState } from './input.ts'
 import type { InputSubmitMode } from './composer-submission.ts'
@@ -65,19 +66,42 @@ export type ArbitrateKey = 'up' | 'down' | 'enter' | 'escape' | 'tab' | 'tabBack
 export type ArbitrateOutcome = 'consumed' | 'pick-highlighted' | 'pass'
 
 /**
+ * One mounted composer of a Session. Several composers can show one Session (cards on a canvas); each has its own
+ * Lexical editor, caret and undo history over the Session's one draft, and the text typed in one shows in the others.
+ */
+export interface ComposerView {
+  /** This composer's editor; its contenteditable binds to it. */
+  readonly editor: LexicalEditor
+  /**
+   * Bind this composer's file action and live intake availability.
+   * @param picker - availability query and native file-dialog opener.
+   * @returns the unbind disposer.
+   */
+  bindFilePicker(picker: { available(): boolean; open(): void }): () => void
+  /** Leave the Session's draft; the editor goes with the composer. */
+  detach(): void
+}
+
+/**
  * The InputBar-exclusive keyboard/DOM command face: synchronous
  * returns and event-handler semantics that must not enter the public provide
  * channel. Handed to the composer-bar entry through its own inject —
  * package-internal, never across a plugin boundary. The session shell
- * satisfies it structurally. Text editing itself rides the shell's Lexical
- * editor (exposed here for the contenteditable binding); the members below
- * are the submit-plane and trigger-pipeline verbs the editor does not own.
+ * satisfies it structurally. Text editing itself rides each composer's own
+ * editor (from `attachView`); the members below are the submit-plane and
+ * trigger-pipeline verbs, which act where the user last typed.
  */
 export interface ComposerKeyboard {
   /** Live machine state for event-handler reads (render reads go through useInput). */
   readonly snapshot: InputState
-  /** The shell-owned Lexical editor the composer binds its contenteditable to. */
-  readonly editor: LexicalEditor
+  /**
+   * Join the Session's draft as one composer.
+   * @param instance - the composer's surface instance; one Session shown twice has two.
+   * @returns the composer's view; detach it when the composer unmounts.
+   */
+  attachView(instance: string): ComposerView
+  /** The composer of this Session that holds the keyboard now, by instance; undefined when none does. */
+  readonly typingIn: ObservableSnapshot<string | undefined>
   /** Submit with an explicit delivery mode resolved by the submission policy (Enter gestures and the primary Send button). */
   submit(mode: InputSubmitMode, source?: 'click' | 'enter'): void
   /**
@@ -112,12 +136,6 @@ export interface ComposerKeyboard {
    * inside a key command it runs after that update, and the caller consumes the key.
    */
   recallHistory(direction: 'older' | 'newer'): boolean
-  /**
-   * Bind the mounted composer's file action and live intake availability.
-   * @param picker - availability query and native file-dialog opener.
-   * @returns the unbind disposer.
-   */
-  bindFilePicker(picker: { available(): boolean; open(): void }): () => void
 }
 
 /** Half-open [start, end) range/selection in detect-projection coordinates. */

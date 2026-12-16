@@ -13,11 +13,11 @@
  * trigger instead of a parallel tree.
  */
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from 'react'
 import clsx from 'clsx'
 import {
-  focusWithoutRing, IconPlusOutlineMedium, IconTriangleRightFillRegular, IconWarningOutlineRegular, Toast, Tooltip,
+  focusWithoutRing, IconCopyOutlineRegular, IconPlusOutlineMedium, IconTriangleRightFillRegular, IconWarningOutlineRegular, Toast, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 // Type-only: the `useMobile` standard prop merge.
 import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
@@ -31,6 +31,7 @@ import type {} from '@deepseek-ai/dsh-goal/client'
 // api-remotes import already places it in every client program.
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComposerBarProps, inputBarChildren } from '../contract/slots.ts'
+import type { ComposerView } from '../contract/draft-editor.ts'
 import { DraftEditor } from '../input/editor/DraftEditor.tsx'
 import {
   focusDraftEditor, installDraftFilePicker, installDraftKeyboardDismissal, installDraftKeymap, installDraftWheel,
@@ -45,13 +46,17 @@ import css from './InputBar.module.css'
 
 export type InputBarProps = ComposerBarProps<keyof typeof inputBarChildren>
 
+/** The instance of the main occurrence's composer, which no host names. */
+const MAIN_COMPOSER_INSTANCE = 'main'
+const NO_UNSUBSCRIBE = (): void => {}
+
 export const InputBar = memo(function InputBar({
   useSession, useInput, inputActions, keyboard, addFiles, removeAttachment, resolveDraftAttachments,
   retryFileUpload, registerFileIntake,
   toggleCommandMenu, stop, retry, t,
   renderSlot, renderSlotChain, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
   useAccess, useMobile, useDocumentPortal,
-  useProjection, sessionId, variant, occurrence, disabled: inert = false, blocked,
+  useProjection, sessionId, variant, occurrence, instance = MAIN_COMPOSER_INSTANCE, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
   placeholder, accessory,
 }: InputBarProps) {
@@ -93,7 +98,25 @@ export const InputBar = memo(function InputBar({
   // current; the bar renders the same DOM inert instead of a parallel tree.
   const live = input !== undefined && keyboard !== undefined && inputActions !== undefined
   const draft = input?.draft ?? ''
-  const editor = keyboard?.editor ?? null
+  // Every composer has its own editor over the Session's one draft, so the same Session shown twice types in both.
+  const [view, setView] = useState<ComposerView | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (keyboard === undefined) {
+      setView(undefined)
+      return undefined
+    }
+    const attached = keyboard.attachView(instance)
+    setView(attached)
+    return () => { attached.detach() }
+  }, [keyboard, instance])
+  const editor = view?.editor ?? null
+  const typingElsewhere = useSyncExternalStore(
+    listener => keyboard?.typingIn.subscribe(listener) ?? NO_UNSUBSCRIBE,
+    () => {
+      const typingIn = keyboard?.typingIn.getSnapshot()
+      return typingIn !== undefined && typingIn !== instance
+    },
+  )
   const attachments = useMemo(
     () => input === undefined || resolveDraftAttachments === undefined ? [] : resolveDraftAttachments(input.attachmentIds),
     [resolveDraftAttachments, input?.attachmentIds],
@@ -302,9 +325,9 @@ export const InputBar = memo(function InputBar({
   }
 
   useEffect(() => {
-    if (keyboard === undefined) return
-    return installDraftFilePicker(keyboard, gate, fileInputRef)
-  }, [keyboard])
+    if (view === undefined) return
+    return installDraftFilePicker(view, gate, fileInputRef)
+  }, [view])
 
   useEffect(() => {
     if (editor === null || keyboard === undefined) return
@@ -465,6 +488,7 @@ export const InputBar = memo(function InputBar({
         tabIndex={-1}
         className={clsx(css.card, workspaceTrigger && css.cardWorkspaceTrigger)}
         data-composer-card
+        data-typing-elsewhere={typingElsewhere ? '' : undefined}
         onClick={workspaceTrigger ? onRequestWorkspace : undefined}
         onPointerDown={workspaceTrigger ? (e) => { e.stopPropagation() } : undefined}
         onMouseDown={onCardMouseDown}
@@ -509,7 +533,13 @@ export const InputBar = memo(function InputBar({
           showPlaceholder={draft === '' && attachments.length === 0 && !claimActive}
         />
         <div ref={rowRef} className={css.row}>
-          <div className={css.tools} hidden={activity}>
+          {/* Another composer of this Session holds the keyboard: its text shows here as it is typed, with no caret,
+              and this line says where it comes from (OpenAtelier K12, S12 6.2). Clicking in here types here. */}
+          {typingElsewhere && <div className={css.typingElsewhere} data-composer-typing-elsewhere role="status">
+            <IconCopyOutlineRegular size={12} />
+            {t('input.typingElsewhere')}
+          </div>}
+          <div className={css.tools} hidden={activity || typingElsewhere}>
             <Tooltip label={t('input.commands')} side="top" delayMs={500} portal>
               <button
                 type="button"

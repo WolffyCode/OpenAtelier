@@ -3,7 +3,7 @@ import type { MouseEvent, RefObject } from 'react'
 import type { LexicalEditor } from 'lexical'
 import { $getRoot } from 'lexical'
 import { focusWithoutRing, isMobileDevice } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { ComposerKeyboard } from '../../contract/draft-editor.ts'
+import type { ComposerKeyboard, ComposerView } from '../../contract/draft-editor.ts'
 import type { BusyEnterBehavior } from '../../contract/composer-submission.ts'
 import { resolveSubmitMode } from '../submission-policy.ts'
 import { registerComposerKeymap } from './keymap.ts'
@@ -101,18 +101,18 @@ export function installDraftWheel(scrollRef: RefObject<HTMLDivElement | null>): 
 }
 
 /**
- * Bind this view's file dialog through the existing keyboard face.
- * @param keyboard - the Session-owned composer operations.
+ * Bind this view's file dialog on its composer view.
+ * @param view - this composer's view of the Session's draft.
  * @param gate - live intake availability retained by InputBar.
  * @param fileInputRef - the view's native file input.
  * @returns the picker unbind disposer.
  */
 export function installDraftFilePicker(
-  keyboard: ComposerKeyboard,
+  view: Pick<ComposerView, 'bindFilePicker'>,
   gate: RefObject<Pick<DraftViewGate, 'canAcceptDrop'>>,
   fileInputRef: RefObject<HTMLInputElement | null>,
 ): () => void {
-  return keyboard.bindFilePicker({
+  return view.bindFilePicker({
     available: () => gate.current.canAcceptDrop && fileInputRef.current !== null && !fileInputRef.current.disabled,
     open: () => { fileInputRef.current?.click() },
   })

@@ -321,10 +321,11 @@ describe('Conversation inject API', () => {
     expect(file.available({ sessionId: 'missing' as SessionId })).toBe(false)
     if (file.ui.kind !== 'action') throw new Error('File must be an action')
     file.ui.run({ sessionId: 'missing' as SessionId })
-    const keyboard = b.composerApi(ROOT).keyboard!
+    // The file dialog belongs to a mounted composer, which joins the Session's draft as a view.
+    const view = b.composerApi(ROOT).keyboard!.attachView('main')
     const open = vi.fn()
     let available = true
-    const unbind = keyboard.bindFilePicker({ open, available: () => available })
+    const unbind = view.bindFilePicker({ open, available: () => available })
     expect(file.available(target)).toBe(true)
     file.ui.run(target)
     expect(open).toHaveBeenCalledOnce()
@@ -333,7 +334,7 @@ describe('Conversation inject API', () => {
     file.ui.run(target)
     expect(open).toHaveBeenCalledOnce()
     const replacement = vi.fn()
-    const removeReplacement = keyboard.bindFilePicker({ open: replacement, available: () => true })
+    const removeReplacement = view.bindFilePicker({ open: replacement, available: () => true })
     unbind()
     expect(file.available(target)).toBe(true)
     file.ui.run(target)
@@ -638,7 +639,7 @@ describe('Conversation inject API', () => {
     const b = await bench()
     onTestFinished(() => b.runtime.dispose())
     const composer = b.composerApi(ROOT)
-    const editor = composer.keyboard!.editor
+    const editor = composer.keyboard!.attachView('main').editor
     const { state, actions } = b.inputApi(ROOT)
     actions.setDraft('读取')
     editor.update(() => {
