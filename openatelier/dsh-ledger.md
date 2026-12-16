@@ -509,6 +509,9 @@
 | 0311-D3 | `scripts/gen-cordis-catalog-partition.spec.ts` | 逐项检查七个私有服务的说明和漏登报错 |
 | 0311-D2 | `apps/desktop/scripts/runtime-file-policy.ts` | 桌面运行时不带 Paseo 随包插件（其中有的会读本机凭据、连厂商服务），私有守护进程不靠它们也能启动 |
 | 0311-D2 | `apps/desktop/tests/runtime-file-policy.spec.ts` | 验证只去掉 Paseo server 的随包插件目录，server 其余文件和别的包同名目录都保留 |
+| 0311-D2 | `apps/desktop-host/package.json` | 桌面宿主依赖 0311 的四个 Host 插件及运行时要用的 agent-contracts、identity，随包但默认不启用 |
+| 0311-D2 | `apps/desktop/scripts/prepare-package-set.ts` | 私有包清单加上 0311 的六个包，逐个核在生产闭包里 |
+| 0311-D2 | `apps/desktop/tests/prepare-package-set.spec.ts` | 夹具直接用私有包清单，不再抄一份 |
 | 0310-D7 | `tsconfig.base.json` | agent-contracts 和画布七个包按导出子路径加编译路径 |
 | 0310-D7 | `tsconfig.host.json` | agent-contracts、hosts / canvas 的 Host 项目、会话 id 转换子项目进根 Host 项目；隔离样例不进 Host 汇总 |
 | 0310-D7 | `tsconfig.client.json` | 画布七个包的 Client 项目进根 Client 项目 |
@@ -643,6 +646,7 @@
 | 0313-P11 | `pnpm-lock.yaml` | 对话插件加 ui-layout、api-remotes、util-workspace-path 三个开发依赖（会话面板挂在外壳浮层、按主机家目录缩写工作区路径） |
 | 0313-D11 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了浮岛元素属性 ISLAND_ATTRIBUTE，浮岛插槽的出处行号跟着移；对话插件的浮岛项和会话面板换了文件 |
 | 0311-P5 | `pnpm-lock.yaml` | 0310 画布补声明 typescript，vite-tsconfig-paths 的对等依赖回到 6.0.3 |
+| 0311-D2 | `pnpm-lock.yaml` | 桌面宿主链接 0311 的六个工作区包 |
 
 ## 迁走
 

@@ -1046,6 +1046,18 @@ importers:
       '@deepseek-ai/dsh-workspace':
         specifier: workspace:*
         version: link:../../packages/workspace/workspace
+      '@openatelier/agent-contracts':
+        specifier: workspace:*
+        version: link:../../packages/oa/agent-contracts
+      '@openatelier/agent-directory':
+        specifier: workspace:*
+        version: link:../../packages/oa/agent-directory
+      '@openatelier/agent-directory-builtin':
+        specifier: workspace:*
+        version: link:../../packages/oa/agent-directory-builtin
+      '@openatelier/agent-directory-paseo':
+        specifier: workspace:*
+        version: link:../../packages/oa/agent-directory-paseo
       '@openatelier/canvas':
         specifier: workspace:*
         version: link:../../packages/oa/canvas
@@ -1061,6 +1073,12 @@ importers:
       '@openatelier/hosts':
         specifier: workspace:*
         version: link:../../packages/oa/hosts
+      '@openatelier/identity':
+        specifier: workspace:*
+        version: link:../../packages/oa/identity
+      '@openatelier/paseo-runtime':
+        specifier: workspace:*
+        version: link:../../packages/oa/paseo-runtime
       '@openatelier/settings':
         specifier: workspace:*
         version: link:../../packages/oa/settings

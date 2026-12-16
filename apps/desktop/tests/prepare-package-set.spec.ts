@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { DESKTOP_HOST_RUNTIME_FILES, DESKTOP_PACKAGES_DIR } from '../src/core-package-set.ts'
 import {
   assertDesktopHostPackageFiles,
+  desktopPlugins,
   prepareDesktopPackageSet,
   selectDesktopPackageClosure,
   type PackedDesktopPackage,
@@ -105,8 +106,7 @@ describe('desktop package-set selection', () => {
 
 const macProvider = '@deepseek-ai/dsh-cua-macos'
 const webBundle = '@deepseek-ai/dsh-web-app'
-const plugins = ['ui-brand', 'hosts', 'shell', 'canvas', 'settings', 'component-chat', 'chat-content-embedded', 'dsh-open-bridge']
-  .map(name => '@openatelier/' + name)
+const plugins = desktopPlugins.map(name => '@openatelier/' + name)
 const targetManifests = () => new Map<string, PackedDesktopPackage>([
   ['@deepseek-ai/dsh', packed('@deepseek-ai/dsh', { dependencies: { [webBundle]: '1.0.0' } })],
   ['@deepseek-ai/dsh-desktop-host', packed('@deepseek-ai/dsh-desktop-host', {

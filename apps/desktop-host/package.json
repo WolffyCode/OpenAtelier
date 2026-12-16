@@ -19,11 +19,17 @@
     "openatelier.patch.yml"
   ],
   "dependencies": {
+    "@openatelier/agent-contracts": "workspace:*",
+    "@openatelier/agent-directory": "workspace:*",
+    "@openatelier/agent-directory-builtin": "workspace:*",
+    "@openatelier/agent-directory-paseo": "workspace:*",
     "@openatelier/canvas": "workspace:*",
     "@openatelier/chat-content-embedded": "workspace:*",
     "@openatelier/component-chat": "workspace:*",
     "@openatelier/dsh-open-bridge": "workspace:*",
     "@openatelier/hosts": "workspace:*",
+    "@openatelier/identity": "workspace:*",
+    "@openatelier/paseo-runtime": "workspace:*",
     "@openatelier/settings": "workspace:*",
     "@openatelier/shell": "workspace:*",
     "@openatelier/ui-brand": "workspace:*",
